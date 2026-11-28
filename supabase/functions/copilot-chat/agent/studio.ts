@@ -573,7 +573,7 @@ export function validerOptionsRendu(type: unknown, brut: unknown, proprietaire: 
   const o = (brut ?? {}) as Obj;
   // VIS-17 : `qualite` (image) — « apercu » = rendu rapide de l'étape Aperçu du parcours ; absente ou « finale » : comme avant.
   // VIS-18b : `qualite` aussi pour le film et la visite (aperçu = essai court / panoramas 3K ; migration 20261120080000).
-  const permises = type === 'film' ? ['duree_s', 'ambiance', 'format', 'interieurs', 'musique', 'qualite'] : type === 'visite360' ? ['ambiance', 'interieurs', 'resolution', 'qualite'] : ['vues', 'ambiance', 'livraison', 'qualite', ...CLES_FOND];
+  const permises = type === 'film' ? ['duree_s', 'ambiance', 'format', 'interieurs', 'musique', 'qualite'] : type === 'visite360' ? ['ambiance', 'interieurs', 'resolution', 'qualite', 'nuit'] : ['vues', 'ambiance', 'livraison', 'qualite', ...CLES_FOND];
   const inconnue = Object.keys(o).find((k) => !permises.includes(k));
   if (inconnue) return { ok: false, erreur: `Option inconnue : ${inconnue}.` };
   if (type === 'image') {
@@ -625,7 +625,10 @@ export function validerOptionsRendu(type: unknown, brut: unknown, proprietaire: 
   }
   const resolution = o.resolution ?? '6k';
   if (resolution !== '6k' && resolution !== '8k') return { ok: false, erreur: 'La qualité doit être 6K ou 8K.' };
-  return { ok: true, valeur: { ambiance, interieurs, resolution, ...apercuFV } };
+  // VIS-77 : variante nuit aux mêmes points de vue (bascule jour / nuit dans la visite).
+  const nuit = o.nuit ?? false;
+  if (typeof nuit !== 'boolean') return { ok: false, erreur: 'Indiquez si la visite doit aussi être rendue de nuit.' };
+  return { ok: true, valeur: { ambiance, interieurs, resolution, ...(nuit ? { nuit: true } : {}), ...apercuFV } };
 }
 
 // LOT P2 : « Image du projet » — le résultat peut être une image d'étude ou une image insérée dans une photo de rue.

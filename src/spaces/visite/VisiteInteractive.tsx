@@ -40,8 +40,8 @@ interface Fiche {
 
 const INCLINAISON_INTERIEUR = -8;
 
-/** VIS-71 (27/11/2026) — rendu de nuit cassé : aucune bascule jour / nuit dans la visite (repasser à true une fois réparé). */
-const VISITE_NUIT_PROPOSEE: boolean = false;
+/** VIS-77 (28/11/2026) — nuit réparée (banc de nuit renforcé) : bascule jour / nuit proposée quand la visite a une variante nuit. */
+const VISITE_NUIT_PROPOSEE: boolean = true;
 
 export default function VisiteInteractive({ visite, manifeste, dossier, visiteId }: VisiteInteractiveProps) {
   const [recherche, setRecherche] = useSearchParams();
@@ -56,7 +56,7 @@ export default function VisiteInteractive({ visite, manifeste, dossier, visiteId
   const depart = parId.get(recherche.get("p") ?? "") ?? parId.get(visite.departConseille) ?? visite.panoramas[0];
   const [courant, setCourant] = useState<PanoramaInteractif>(depart);
   const courantRef = useRef(courant);
-  // VIS-71 : la bascule « jour et nuit » n'est PAS proposée tant que le rendu de nuit est cassé (VISITE_NUIT_PROPOSEE).
+  // VIS-77 : bascule « jour et nuit » si la visite publie des panoramas de nuit acceptés par le banc.
   const nuitPossible = VISITE_NUIT_PROPOSEE && visite.ambiances.includes("nuit");
   const [ambiance, setAmbiance] = useState<Ambiance>(recherche.get("ambiance") === "nuit" && nuitPossible ? "nuit" : "jour");
   const ambianceRef = useRef(ambiance);

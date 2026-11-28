@@ -310,7 +310,7 @@ export const OUTIL_STUDIO_LANCER_RENDU: OutilDef = {
       options: {
         type: 'object',
         description: "film : duree_s (30|60|90), ambiance (jour|fin_de_journee|nuit), format ('16:9'|'9:16'), interieurs, musique (booléens) ; " +
-          "visite360 : ambiance, interieurs, resolution ('6k'|'8k') ; image : vues (1 à 6 identifiants du catalogue : trois_quarts_gauche, " +
+          "visite360 : ambiance, interieurs, resolution ('6k'|'8k'), nuit (booléen : ajoute la variante de nuit aux mêmes points de vue, bascule jour/nuit dans la visite ; rendu environ deux fois plus long) ; image : vues (1 à 6 identifiants du catalogue : trois_quarts_gauche, " +
           "trois_quarts_droite, face, angle_rue, aerienne, entree, coeur_ilot, terrasse, balcon, jardin_prive, rooftop, sejour, chambre, vue_baie ; " +
           "OMETS `vues` sauf demande précise de l'utilisateur : le serveur prend celles du brief projet, sinon une vue 3/4 gauche ; " +
           "plaquette → `pack`), ambiance (jour|fin_de_journee|crepuscule), fond (etude|photo_rue ; photo_client seulement via la carte « Fond de l'image »), " +
