@@ -35,7 +35,7 @@ AS $function$
   select case
     when jsonb_typeof(p_options) is distinct from 'object' then false
     when p_type = 'film' then
-          (select coalesce(bool_and(k in ('duree_s', 'ambiance', 'format', 'interieurs', 'musique', 'qualite', 'soleil')), true)
+          (select coalesce(bool_and(k in ('duree_s', 'ambiance', 'format', 'interieurs', 'musique', 'qualite', 'soleil', 'scenario')), true)
              from jsonb_object_keys(p_options) as k)
       and coalesce(p_options->>'duree_s', '60') in ('30', '60', '90')
       and coalesce(p_options->>'ambiance', 'jour') in ('jour', 'fin_de_journee', 'nuit')
@@ -44,6 +44,8 @@ AS $function$
       and coalesce(jsonb_typeof(p_options->'musique'), 'boolean') = 'boolean'
       and coalesce(p_options->>'qualite', 'finale') in ('finale', 'apercu')
       and public._studio_soleil_valide(p_options->'soleil')
+      -- VIS-46 conservé : option `scenario` du film (20261125120000), à ne pas perdre en recréant la fonction
+      and (p_options->'scenario' is null or public._studio_scenario_film_valide(p_options->'scenario'))
     when p_type = 'visite360' then
           (select coalesce(bool_and(k in ('ambiance', 'interieurs', 'resolution', 'qualite', 'nuit')), true)
              from jsonb_object_keys(p_options) as k)
