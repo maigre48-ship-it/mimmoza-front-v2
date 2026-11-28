@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Camera, Info, Loader2, Mail, Map as IconePlan, Maximize2, Minimize2, Moon, Printer, Smartphone, Sun, X } from "lucide-react";
+import { Camera, Glasses, Info, Loader2, Mail, Map as IconePlan, Maximize2, Minimize2, Moon, Printer, RectangleGoggles, Smartphone, Sun, X } from "lucide-react";
 import { urlFichier, type ManifesteVisite } from "../../pages/visite/manifeste";
 import { Visionneuse, estMobile } from "../../pages/visite/visionneuse";
 import {
@@ -22,6 +22,9 @@ import {
 } from "../../lib/visiteInteractive/metadonnees";
 import { composerCapture, telecharger } from "../../lib/visiteInteractive/capture";
 import MiniPlan from "./MiniPlan";
+// VIS-84 : casque VR (WebXR) / mode carton, et revue collaborative (?revue=… dans l'adresse).
+import { useImmersion } from "../../lib/visiteInteractive/xrReact";
+import { BoutonRevue, CalqueRevue, useRevueVisite } from "../revue/RevueVisite";
 import "./visiteInteractive.css";
 
 export interface VisiteInteractiveProps {
@@ -306,6 +309,19 @@ export default function VisiteInteractive({ visite, manifeste, dossier, visiteId
 
   const vues = entree && entree.panoramas.length > 1 ? entree.panoramas : [];
 
+  // VIS-84 — casque VR / carton : à la sortie, la visite reprend la pièce, l'ambiance et le regard du visiteur.
+  const immersion = useImmersion({
+    visite, url, panorama: courant.id, ambiance, nuitPossible, mobile, surMessage: setMessage,
+    cap: () => visionneuse.current?.orientation.cap ?? courant.cap_initial_deg,
+    surRetour: async (fin) => {
+      if (fin.ambiance !== ambianceRef.current) await changerAmbiance(fin.ambiance);
+      if (fin.panorama !== courantRef.current.id) await aller(fin.panorama);
+      const p = courantRef.current;
+      visionneuse.current?.regarder(fin.cap, p.lieu === "interieur" ? INCLINAISON_INTERIEUR : 0);
+    },
+  });
+  const revueVisite = useRevueVisite(recherche.get("revue"), visiteId, visite);
+
   return (
     <div ref={racine} className={`vi-racine ${ambiance === "nuit" ? "vi-nuit" : ""} ${fiche ? "vi-impression-en-cours" : ""}`} onKeyDown={clavier}>
       <div
@@ -368,6 +384,17 @@ export default function VisiteInteractive({ visite, manifeste, dossier, visiteId
               </button>
             </div>
           )}
+          <button type="button" className={`vi-bouton ${immersion.enCours === "casque" ? "actif" : ""} ${immersion.casque.etat === "disponible" ? "" : "vi-bouton-indispo"}`}
+            aria-pressed={immersion.enCours === "casque"} onClick={() => void immersion.entrerCasque()} title={immersion.aide}>
+            <RectangleGoggles aria-hidden="true" /><span className="vi-libelle">Casque VR</span>
+          </button>
+          {immersion.carton && (
+            <button type="button" className={`vi-bouton ${immersion.enCours === "carton" ? "actif" : ""}`} aria-pressed={immersion.enCours === "carton"}
+              onClick={() => void immersion.entrerCarton()} title="Mode carton : glissez le téléphone dans un visiocasque, fixez une pastille pour avancer">
+              <Glasses aria-hidden="true" /><span className="vi-libelle">Carton</span>
+            </button>
+          )}
+          <BoutonRevue etat={revueVisite} />
           <button type="button" className="vi-bouton" onClick={() => void capturer()} title="Enregistrer une capture (PNG)">
             <Camera aria-hidden="true" /><span className="vi-libelle">Capture</span>
           </button>
@@ -440,6 +467,8 @@ export default function VisiteInteractive({ visite, manifeste, dossier, visiteId
           </div>
         )}
       </nav>
+
+      <CalqueRevue etat={revueVisite} visite={visite} visiteId={visiteId} visionneuse={visionneuse} courant={courant} ambiance={ambiance} aller={(id) => aller(id)} />
 
       <footer className="vi-pied">
         <span>{visite.mentions[0]}</span>
