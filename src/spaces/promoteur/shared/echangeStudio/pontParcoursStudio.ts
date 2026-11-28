@@ -31,7 +31,8 @@ export const CANAUX_PONT: readonly CanalPont[] = ['etape.ouvrir', 'etape.accuse'
 export const SOUS_ONGLETS_STUDIO = {
   projet: ['resume', 'ensemble'],
   terrain: ['terrain'],
-  batiment: ['batiment', 'plans', 'bibliotheque', 'style', 'materiaux'],
+  // VIS-81 — « Maquette de l'architecte » (import IFC / DXF).
+  batiment: ['batiment', 'plans', 'import-maquette', 'bibliotheque', 'style', 'materiaux'],
   amenagement: ['quartier', 'voisinage', 'vegetation', 'objets', 'interieur'],
   images: ['archviz', 'lumiere', 'rendu', 'visite', 'production-images'],
   film: ['film-auto', 'film', 'livraison', 'grille-vente'],
