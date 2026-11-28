@@ -167,6 +167,38 @@ export const CATALOGUE_COMMANDES_CHAT: readonly EntreeCatalogueChat[] = [
   { id: 'grille-vente-exporter', libelle: 'Exporter la grille de vente', contrat: 'VIS-67', confirmation: true,
     quoi: 'Télécharge la grille de vente (lots, surfaces, annexes, orientation, parkings, prix, statuts) en Excel (.xlsx) ou CSV.',
     params: { format: { type: 'choix', description: 'Format', valeurs: ['xlsx', 'csv'] } } },
+  // VIS-81 — maquette de l'architecte (IFC de Revit / ArchiCAD / SketchUp, plan DXF) : ouvre le dépôt dans le Studio.
+  { id: 'importer-maquette', libelle: 'Importer la maquette de l’architecte', contrat: 'VIS-81', confirmation: false,
+    quoi: 'Ouvre dans le Studio le dépôt de la maquette de l’architecte (IFC exporté par Revit, ArchiCAD, SketchUp, Allplan… ou plan DXF ; un DWG ou un Revit natif ne se lit pas : demander l’export IFC). Le Studio montre l’aperçu 3D et ce qu’il a reconnu (niveaux, pièces, baies, matières) ; le bâtiment sert ensuite aux images, au film, à la visite, aux plans et à la grille de vente.',
+    params: {} },
+  // VIS-83 — itération rapide (vente et conception) : variantes de façade côte à côte, configurateur acquéreur par lot.
+  { id: 'variantes-facade', libelle: 'Variantes de façade', contrat: 'VIS-83', confirmation: false,
+    quoi: 'Compare dans le Studio 2 à 4 variantes de la façade du bâtiment en 3D temps réel (côte à côte, ou séparateur avant / après glissant ; caméra synchronisée) : style du kit, matières de façade, soubassement, couleur des menuiseries, garde-corps, toiture. « retenir » : la variante part dans la fiche du prochain rendu Unreal (style de façade et matières). Gratuit, sans Unreal.',
+    params: {
+      action: { type: 'choix', description: 'comparer (défaut), ajouter, modifier, retenir, separateur, cote, fermer', valeurs: ['comparer', 'ajouter', 'modifier', 'retenir', 'separateur', 'cote', 'fermer'] },
+      demande: { type: 'texte', description: 'La demande de l’utilisateur en français (« la façade en bois et zinc et en néo-basque côte à côte »), lue par le Studio sans IA', max: 300 },
+      styles: { type: 'texte', description: 'Styles séparés par des virgules : contemporain_sobre, contemporain_bois_zinc, neo_basque, haussmannien_moderne, mediterraneen, beton_brut, traditionnel_sobre, tel_que_dessine', max: 200 },
+      variante: { type: 'texte', description: 'Variante visée (A, B, C ou D) pour retenir ou modifier', max: 12 },
+      mode: { type: 'choix', description: 'Mode de comparaison', valeurs: ['cote', 'separateur'] },
+      facade: { type: 'texte', description: 'Matière de façade (enduit blanc, bardage bois, zinc, brique, pierre, béton)', max: 60 },
+      soubassement: { type: 'texte', description: 'Soubassement (pierre, béton, brique)', max: 60 },
+      menuiseries: { type: 'texte', description: 'Couleur des menuiseries (anthracite, blanc, gris, bronze, bois)', max: 60 },
+      garde_corps: { type: 'texte', description: 'Garde-corps (verre, acier, barreaudage noir, bois)', max: 60 },
+      toiture: { type: 'texte', description: 'Toiture (tuiles, ardoise, zinc, végétalisée)', max: 60 },
+    } },
+  { id: 'configurateur-lot', libelle: 'Finitions d’un lot (configurateur acquéreur)', contrat: 'VIS-83', confirmation: false,
+    quoi: 'Configurateur acquéreur d’un lot de la grille de vente : sol (parquet chêne clair, parquet foncé, carrelage grand format), faïence de salle de bain, façades de cuisine, peinture ; plus-values (prix modifiables) et prix avec finitions, aperçu 3D du logement, fiche PDF « Choix de finitions — Lot … » (action pdf), pose dans le logement aménagé avant l’image Unreal (action image, puis interieur-images).',
+    params: {
+      lot: { type: 'texte', description: 'Numéro du lot (« A305 »)', requis: true, max: 12 },
+      action: { type: 'choix', description: 'choisir (défaut), apercu, pdf, poser, image, prix', valeurs: ['choisir', 'apercu', 'pdf', 'poser', 'image', 'prix'] },
+      sol: { type: 'texte', description: 'Sol : parquet chêne clair, parquet foncé, carrelage grand format', max: 60 },
+      faience: { type: 'texte', description: 'Faïence de salle de bain : blanche, grand format gris, effet béton', max: 60 },
+      cuisine: { type: 'texte', description: 'Façades de cuisine : blanc mat, chêne, anthracite', max: 60 },
+      peinture: { type: 'texte', description: 'Peinture : blanc cassé, gris perle, vert sauge, gris profond', max: 60 },
+      demande: { type: 'texte', description: 'La demande de l’utilisateur en français, lue par le Studio sans IA', max: 300 },
+      option: { type: 'choix', description: 'Option dont le prix change (action prix)', valeurs: ['parquet_fonce', 'carrelage_grand_format', 'faience_grand_format', 'faience_effet_beton', 'cuisine_chene', 'cuisine_anthracite', 'peinture_gris_perle', 'peinture_vert_sauge', 'peinture_gris_profond'] },
+      prix: { type: 'nombre', description: 'Nouveau prix unitaire TTC de l’option (€)' },
+    } },
 ];
 
 export function entreeCatalogue(id: string): EntreeCatalogueChat | null {
