@@ -18,7 +18,7 @@
 // =============================================================
 import type { OutilDef, ResultatOutil } from './types.ts';
 import {
-  CATALOGUE_COMMANDES_CHAT, entreeCatalogue, PHRASE_EN_ATTENTE, validerCommandeChat,
+  CATALOGUE_COMMANDES_CHAT, entreeCatalogue, PHRASE_EN_ATTENTE, phraseDevisVoirLot, validerCommandeChat,
 } from '../../../../src/spaces/promoteur/shared/echangeStudio/pontCommandesStudio.ts';
 
 export const OUTIL_STUDIO_COMMANDER = 'studio_commander';
@@ -107,7 +107,10 @@ export function executerOutilStudioCommander(input: Record<string, unknown>, env
       if (!accord) {
         return {
           status: 'ok', source: SOURCE_COMMANDES,
-          message: `« ${e.libelle} » est une action longue : demande l'accord de l'utilisateur en UNE question courte (« Je lance ${e.libelle.toLowerCase()} dans le Studio ? »). Rien n'a été envoyé. Quand il répond « oui », rappelle l'outil avec confirme: true.`,
+          message: e.id === 'configurateur-voir-lot'
+            // VIS-89 — devis dit AVANT l'accord (jamais d'image lancée sur la seule demande, même explicite).
+            ? `« ${e.libelle} » : demande l'accord en UNE question courte qui DIT LE DEVIS : « Je pose les finitions du lot et je lance les images intérieures ? ${phraseDevisVoirLot()} » Rien n'a été envoyé. Quand il répond « oui », rappelle l'outil avec confirme: true.`
+            : `« ${e.libelle} » est une action longue : demande l'accord de l'utilisateur en UNE question courte (« Je lance ${e.libelle.toLowerCase()} dans le Studio ? »). Rien n'a été envoyé. Quand il répond « oui », rappelle l'outil avec confirme: true.`,
           data: { carte: 'attente-accord', commande: v.id },
         };
       }

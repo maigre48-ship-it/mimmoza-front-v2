@@ -199,6 +199,10 @@ export const CATALOGUE_COMMANDES_CHAT: readonly EntreeCatalogueChat[] = [
       option: { type: 'choix', description: 'Option dont le prix change (action prix)', valeurs: ['parquet_fonce', 'carrelage_grand_format', 'faience_grand_format', 'faience_effet_beton', 'cuisine_chene', 'cuisine_anthracite', 'peinture_gris_perle', 'peinture_vert_sauge', 'peinture_gris_profond'] },
       prix: { type: 'nombre', description: 'Nouveau prix unitaire TTC de l’option (€)' },
     } },
+  // VIS-89 — un seul geste : finitions du lot posées dans son logement aménagé (aménagé d'abord si besoin), puis images intérieures.
+  { id: 'configurateur-voir-lot', libelle: 'Voir ce lot avec ses finitions', contrat: 'VIS-89', confirmation: true,
+    quoi: 'Pose les finitions choisies pour le lot (sol, peinture, faïence, façades de cuisine) dans son logement aménagé — en l’aménageant d’abord si besoin, et en le disant —, puis demande les images intérieures (chaîne « Images de l’intérieur » du PC de rendu). ACCORD requis, devis dit avant : pose gratuite, images calculées par le PC de rendu du Studio sans jeton débité ; même lot et mêmes finitions : jamais relancé deux fois.',
+    params: { lot: { type: 'texte', description: 'Numéro du lot (« A305 »)', requis: true, max: 12 } } },
   // VIS-88 — plaquette commerciale automatique en PDF (« fais-moi la plaquette »).
   { id: 'plaquette-generer', libelle: 'Plaquette commerciale (PDF)', contrat: 'VIS-88', confirmation: true,
     quoi: 'Compose dans le Studio la plaquette de commercialisation du projet en PDF A4 (8 à 16 pages, prête à imprimer et à envoyer) : couverture, projet en chiffres, architecture, intérieurs, prestations, plan de masse et ensoleillement, typologies et plans de lots, grille des lots disponibles (prix masquables), quartier, contact avec QR code de la visite 360°, mentions légales. Une rubrique sans donnée est omise, aucun chiffre n’est inventé ; le compte rendu dit les pages omises et les avertissements (résolution des images, prix par défaut). Les images se déposent dans le panneau « Plaquette » du Studio (action ouvrir).',
@@ -215,6 +219,14 @@ export const CATALOGUE_COMMANDES_CHAT: readonly EntreeCatalogueChat[] = [
       demande: { type: 'texte', description: 'La demande de l’utilisateur en français (« la plaquette en thème pierre, sans les prix »), lue par le Studio sans IA', max: 300 },
     } },
 ];
+
+/**
+ * VIS-89 — devis dit AVANT l'accord de « Voir ce lot avec ses finitions » (`configurateur-voir-lot`), même texte dans le
+ * Studio (question d'accord, bouton de la fiche du lot), la carte du chat et la consigne du modèle. Sans point final.
+ */
+export const DEVIS_VOIR_LOT = 'devis : pose des finitions gratuite ; images intérieures calculées par le PC de rendu du Studio (Unreal, de quelques minutes à une heure ; Unreal Editor doit être fermé), aucun jeton débité ; une seule demande par lot et par choix de finitions';
+/** Le devis en phrase (majuscule, point final). Pur. */
+export const phraseDevisVoirLot = (): string => `${DEVIS_VOIR_LOT.charAt(0).toUpperCase()}${DEVIS_VOIR_LOT.slice(1)}.`;
 
 export function entreeCatalogue(id: string): EntreeCatalogueChat | null {
   return CATALOGUE_COMMANDES_CHAT.find((e) => e.id === id) ?? null;

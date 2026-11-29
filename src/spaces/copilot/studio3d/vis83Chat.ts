@@ -22,5 +22,6 @@ export function lireCartesVis83(tc: AppelOutil): { variantes: CarteVariantes | n
 /** Commande envoyée au Studio par un bouton de carte (null : pas de conversation, ou réponse non persistée). */
 export function demandeDuBouton(b: CommandeBouton, conversationId: string | null | undefined, messageId: string): DemandeCommande | null {
   if (!conversationId || messageId.startsWith('local-')) return null;
-  return { projetId: projetIdChat(conversationId), conversationId, messageId, appelId: b.cle, libelle: b.libelle, commande: { id: b.id, params: b.params } };
+  // VIS-89 — bouton à devis : l'accord a été donné dans la carte (« Oui, lancer ») ; la commande part confirmée.
+  return { projetId: projetIdChat(conversationId), conversationId, messageId, appelId: b.cle, libelle: b.libelle, commande: { id: b.id, params: b.params, ...(b.confirme === true ? { confirme: true } : {}) } };
 }

@@ -177,6 +177,12 @@ export interface TemoinPersonnalise {
    * suppressions, ajustements, pointsEau, planLogement). Relu par le worker avec `normaliserReglage` ; absent si trop gros.
    */
   readonly reglage?: Readonly<Record<string, unknown>>;
+  /**
+   * VIS-89 — façades de cuisine choisies pour ce lot au configurateur acquéreur (`cuisine_blanc_mat`, `cuisine_chene`,
+   * `cuisine_anthracite`) : le worker les écrit dans `interieurs.json` (`temoin.facadesCuisine`) et Unreal les pose.
+   * Absent : façades du style.
+   */
+  readonly facadesCuisine?: string;
   /** Une ligne : « T3 A204 · séjour scandinave · parquet · 18 meubles ». */
   readonly resume: string;
   /** `fnv1a32:` du contenu (hors `majLe`, `resume`) : idempotence des envois et des écritures. */
@@ -225,6 +231,9 @@ const txt = (v: unknown, max: number): string | null => (typeof v === 'string' &
 const nombre = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const entier = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.min(100_000, Math.round(v)) : 0);
 
+/** VIS-89 — identifiant d'option de façades de cuisine (configurateur acquéreur). */
+export const RE_FACADES_CUISINE = /^cuisine_[a-z_]{2,30}$/;
+
 /** Valide un témoin reçu (message, base, stockage local). null : illisible ou d'un autre format. */
 export function lireTemoin(v: unknown): TemoinPersonnalise | null {
   if (!estObj(v) || v.format !== FORMAT_TEMOIN || v.version !== VERSION_TEMOIN || !estObj(v.logement)) return null;
@@ -241,6 +250,7 @@ export function lireTemoin(v: unknown): TemoinPersonnalise | null {
     if (octetsJson(v.reglage) <= TAILLE_MAX_REGLAGE) reglage = v.reglage;
   }
   const meubles = nombre(v.meubles);
+  const facadesCuisine = typeof v.facadesCuisine === 'string' && RE_FACADES_CUISINE.test(v.facadesCuisine) ? v.facadesCuisine : null;
   const base = {
     format: FORMAT_TEMOIN, version: VERSION_TEMOIN, personnalise: v.personnalise === true,
     logement: {
@@ -251,6 +261,7 @@ export function lireTemoin(v: unknown): TemoinPersonnalise | null {
     meubles: meubles === null ? null : entier(meubles), finitions,
     modifications: { ajouts: entier(m.ajouts), suppressions: entier(m.suppressions), ajustements: entier(m.ajustements), finitions: entier(m.finitions), planModifie: m.planModifie === true },
     ...(reglage ? { reglage } : {}),
+    ...(facadesCuisine ? { facadesCuisine } : {}),
   } as const;
   const majLe = txt(v.majLe, 40) ?? new Date(0).toISOString();
   const complet = (b: Omit<TemoinPersonnalise, 'resume' | 'empreinte' | 'majLe'>): TemoinPersonnalise => ({ ...b, resume: resumeTemoin(b), empreinte: empreinteTemoin(b), majLe });

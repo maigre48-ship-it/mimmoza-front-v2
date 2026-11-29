@@ -3,6 +3,8 @@
  * Lisibles dans `.jarvis-dossier` (où `* { color: inherit !important }`) : chaque texte porte sa couleur sur un élément
  * qui la DÉFINIT lui-même (fond clair + encre sombre). Un bouton par action ; bouton actif #dbeafe / #1e3a8a.
  * `envoyer` est branché par CopilotMessage sur `envoyerCommandeStudio` (clé d'unicité = `cle` du bouton).
+ * VIS-89 — un bouton à DEVIS (« Voir ce lot avec ses finitions ») ne part pas au premier clic : la carte montre le devis
+ * et demande l'accord (« Oui, lancer » envoie la commande confirmée, une seule fois ; « Annuler » ne fait rien).
  */
 import { useState, type JSX } from 'react';
 import { boutonsConfigurateur, boutonsVariantes, type CarteConfigurateur, type CarteVariantes, type CommandeBouton } from './cartesVis83.ts';
@@ -44,6 +46,13 @@ const LIBELLES_CHOIX: Readonly<Record<string, string>> = { sol: 'Sol', faience: 
 
 export function CarteFinitionsLot({ carte, appelId, envoyer }: { carte: CarteConfigurateur; appelId: string; envoyer?: (b: CommandeBouton) => void }): JSX.Element {
   const [actif, setActif] = useState<string | null>(null);
+  const [accord, setAccord] = useState<CommandeBouton | null>(null);
+  const [lances, setLances] = useState<readonly string[]>([]);
+  const cliquer = (b: CommandeBouton): void => {
+    setActif(b.cle);
+    if (b.devis) { setAccord(accord?.cle === b.cle ? null : b); return; }
+    envoyer?.(b);
+  };
   const lignes = Object.entries(carte.choix);
   return (
     <div data-carte="configurateur-lot" style={CADRE}>
@@ -56,7 +65,22 @@ export function CarteFinitionsLot({ carte, appelId, envoyer }: { carte: CarteCon
       <p style={{ color: DOUX, fontSize: 12, margin: '2px 0 6px' }}>Plus-values et prix avec finitions : dans le compte rendu du Studio, ci-dessous.</p>
       {envoyer && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {boutonsConfigurateur(carte, appelId).map((b) => <Bouton key={b.cle} b={b} actif={actif === b.cle} onClick={() => { setActif(b.cle); envoyer(b); }} />)}
+          {boutonsConfigurateur(carte, appelId).map((b) => <Bouton key={b.cle} b={b} actif={actif === b.cle} onClick={() => cliquer(b)} />)}
+        </div>
+      )}
+      {envoyer && accord && (
+        <div data-accord="voir-lot" role="dialog" aria-label="Accord avant les images" style={{ marginTop: 8, padding: '8px 10px', borderRadius: 8, background: '#eff6ff', color: '#1e3a8a', border: '1px solid #93c5fd' }}>
+          <p style={{ color: '#1e3a8a', fontSize: 12.5, margin: '0 0 6px' }}>
+            Poser les finitions du lot {carte.lot} dans son logement (aménagé d’abord si besoin), puis demander les images intérieures. {accord.devis}
+          </p>
+          {lances.includes(accord.cle)
+            ? <p style={{ color: '#14532d', fontSize: 12.5, margin: 0 }}>Demande envoyée au Studio : le compte rendu s’affiche sous ce message.</p>
+            : (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <Bouton b={{ ...accord, libelle: 'Oui, lancer' }} actif={false} onClick={() => { setLances([...lances, accord.cle]); envoyer({ ...accord, confirme: true }); }} />
+                <Bouton b={{ ...accord, libelle: 'Annuler' }} actif={false} onClick={() => { setAccord(null); setActif(null); }} />
+              </div>
+            )}
         </div>
       )}
     </div>

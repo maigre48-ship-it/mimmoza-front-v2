@@ -4,8 +4,15 @@
 // variantes-configurateur.ts) pour les cartes du chat, et les commandes de leurs boutons (une par action).
 // =============================================================================
 import { libelleStyleVariante, LETTRES_VARIANTES } from './varianteFacade.ts';
+import { phraseDevisVoirLot } from '../../spaces/promoteur/shared/echangeStudio/pontCommandesStudio.ts';
 
-export interface CommandeBouton { readonly id: string; readonly params: Record<string, string | number | boolean>; readonly libelle: string; readonly cle: string }
+export interface CommandeBouton {
+  readonly id: string; readonly params: Record<string, string | number | boolean>; readonly libelle: string; readonly cle: string;
+  /** VIS-89 — action longue (rendu) : la carte montre le DEVIS et demande l'accord ; l'envoi porte alors `confirme: true`. */
+  readonly devis?: string;
+  readonly confirme?: boolean;
+}
+
 
 export interface CarteVariantes { readonly styles: readonly string[]; readonly mode: 'cote' | 'separateur'; readonly matieres: Readonly<Record<string, string>> }
 export interface CarteConfigurateur { readonly lot: string; readonly choix: Readonly<Record<string, string>>; readonly action: string }
@@ -43,6 +50,7 @@ export function boutonsConfigurateur(c: CarteConfigurateur, appelId: string): Co
   return [
     { id: 'configurateur-lot', params: { lot: c.lot, action: 'apercu' }, libelle: 'Aperçu 3D du logement', cle: `${appelId}:apercu` },
     { id: 'configurateur-lot', params: { lot: c.lot, action: 'pdf' }, libelle: `Fiche PDF du lot ${c.lot}`, cle: `${appelId}:pdf` },
-    { id: 'configurateur-lot', params: { lot: c.lot, action: 'image' }, libelle: 'Préparer l’image Unreal avec ces finitions', cle: `${appelId}:image` },
+    // VIS-89 — un seul bouton : pose des finitions (aménagement d'abord si besoin) puis images intérieures, accord et devis avant.
+    { id: 'configurateur-voir-lot', params: { lot: c.lot }, libelle: 'Voir ce lot avec ses finitions', cle: `${appelId}:voir-lot`, devis: phraseDevisVoirLot() },
   ];
 }

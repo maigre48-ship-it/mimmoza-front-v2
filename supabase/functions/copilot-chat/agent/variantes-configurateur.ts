@@ -59,6 +59,8 @@ export const OUTIL_CONFIGURATEUR_LOT_DEF: OutilDef = {
     "« la fiche des finitions du A305 », « l'image du logement A305 avec ces finitions ». " +
     "COMMENT : `lot` requis ; finitions en mots français ; `action` : choisir (défaut), apercu, pdf, image (pose les finitions dans le " +
     "logement aménagé ; l'image Unreal se lance ensuite avec studio_commander interieur-images, après accord), prix (`option`, `prix`). " +
+    "VIS-89 : pour VOIR le lot avec ses finitions en image, en un seul geste (pose + images intérieures), c'est studio_commander " +
+    "`configurateur-voir-lot` (lot), ACCORD requis — la carte des finitions porte aussi ce bouton, avec son devis. " +
     "APRÈS L'APPEL : ne cite AUCUN montant — le compte rendu du Studio (sous ta réponse) donne les plus-values et le prix.",
   input_schema: {
     type: 'object',
@@ -144,7 +146,7 @@ export function executerOutilConfigurateurLot(input: Record<string, unknown>, en
   if (!v.ok) return { status: 'error', source: SOURCE_CONFIGURATEUR, message: `Commande refusée : ${(v as { erreur: string }).erreur}. Rien n’a été envoyé au Studio.` };
   const choix = Object.fromEntries(POSTES.filter((k) => params[k]).map((k) => [k, params[k] as string]));
   const suite = action === 'image'
-    ? ' Les finitions seront posées dans le logement aménagé ; pour l’image Unreal, propose ensuite « fais les images de l’intérieur » (studio_commander interieur-images, accord requis).'
+    ? ' Les finitions seront posées dans le logement aménagé ; pour l’image, propose le bouton « Voir ce lot avec ses finitions » de la carte (studio_commander configurateur-voir-lot : pose puis interieur-images, accord requis, devis affiché).'
     : action === 'pdf' ? ' La fiche PDF « Choix de finitions » sera jointe au compte rendu du Studio.' : '';
   return {
     status: 'ok', source: SOURCE_CONFIGURATEUR,
