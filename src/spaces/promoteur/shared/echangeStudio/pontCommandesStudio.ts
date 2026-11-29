@@ -199,6 +199,21 @@ export const CATALOGUE_COMMANDES_CHAT: readonly EntreeCatalogueChat[] = [
       option: { type: 'choix', description: 'Option dont le prix change (action prix)', valeurs: ['parquet_fonce', 'carrelage_grand_format', 'faience_grand_format', 'faience_effet_beton', 'cuisine_chene', 'cuisine_anthracite', 'peinture_gris_perle', 'peinture_vert_sauge', 'peinture_gris_profond'] },
       prix: { type: 'nombre', description: 'Nouveau prix unitaire TTC de l’option (€)' },
     } },
+  // VIS-88 — plaquette commerciale automatique en PDF (« fais-moi la plaquette »).
+  { id: 'plaquette-generer', libelle: 'Plaquette commerciale (PDF)', contrat: 'VIS-88', confirmation: true,
+    quoi: 'Compose dans le Studio la plaquette de commercialisation du projet en PDF A4 (8 à 16 pages, prête à imprimer et à envoyer) : couverture, projet en chiffres, architecture, intérieurs, prestations, plan de masse et ensoleillement, typologies et plans de lots, grille des lots disponibles (prix masquables), quartier, contact avec QR code de la visite 360°, mentions légales. Une rubrique sans donnée est omise, aucun chiffre n’est inventé ; le compte rendu dit les pages omises et les avertissements (résolution des images, prix par défaut). Les images se déposent dans le panneau « Plaquette » du Studio (action ouvrir).',
+    params: {
+      action: { type: 'choix', description: 'generer (défaut) : télécharge le PDF ; ouvrir : ouvre seulement le panneau (images, ordre des pages, textes)', valeurs: ['generer', 'ouvrir'] },
+      theme: { type: 'choix', description: 'Thème de la plaquette', valeurs: ['clair', 'sombre', 'pierre'] },
+      format: { type: 'choix', description: 'Format A4', valeurs: ['paysage', 'portrait'] },
+      prix: { type: 'booleen', description: 'Prix imprimés dans la grille des lots (faux : « prix sur demande »)' },
+      accroche: { type: 'texte', description: 'Accroche de couverture', max: 140 },
+      accent: { type: 'texte', description: 'Couleur d’accent du promoteur (#rrggbb)', max: 7 },
+      visite: { type: 'texte', description: 'Lien public https de la visite 360° (QR code de la page de contact)', max: 200 },
+      commune: { type: 'texte', description: 'Commune du projet', max: 60 },
+      promoteur: { type: 'texte', description: 'Nom du promoteur', max: 80 },
+      demande: { type: 'texte', description: 'La demande de l’utilisateur en français (« la plaquette en thème pierre, sans les prix »), lue par le Studio sans IA', max: 300 },
+    } },
 ];
 
 export function entreeCatalogue(id: string): EntreeCatalogueChat | null {
