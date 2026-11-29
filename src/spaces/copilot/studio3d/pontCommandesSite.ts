@@ -18,6 +18,8 @@ import {
   MAX_MESSAGES_FIL, MAX_TEXTE_FIL, nouvelIdRequete, PHRASE_EN_ATTENTE, phraseCompteRendu, prendreComptesRendusEnAttente, retirerEnAttente,
   type ChargeCommande, type ChargeCompteRendu, type FichierCompteRendu, type MessageCommandes, type MessageFil, type StockageSimple, type SurfacesPlans,
 } from '../../promoteur/shared/echangeStudio/pontCommandesStudio.ts';
+// VIS-85 (VIS-83) : variante de façade retenue dans le Studio → trace « Habiller le projet » (fiche du prochain rendu).
+import { NOM_FICHIER_VARIANTE, traceVarianteRetenue, varianteDuFichier, varianteRetenuePartagee, type VarianteRetenue } from '../../../lib/variantes/varianteFacade.ts';
 
 /* ─── État des commandes (cartes du chat) ─── */
 
@@ -215,14 +217,38 @@ export interface DepsPontSite {
   stockage?: StockageSimple | null;
 }
 
+/** VIS-85 (VIS-83) — commande du pont dont le compte rendu peut porter une variante de façade retenue. */
+export const COMMANDE_VARIANTES_FACADE = 'variantes-facade';
+/** « Variante B retenue » dans le compte rendu du Studio → « B » ; null sinon. Pur. */
+export function lettreVarianteRetenue(message: string | null | undefined): string | null {
+  return /\bVariante\s+([A-D])\s+retenue\b/i.exec(message ?? '')?.[1]?.toUpperCase() ?? null;
+}
+
+/**
+ * VIS-85 (VIS-83) — variante retenue d'un compte rendu `variantes-facade` réussi qui dit « Variante X retenue » :
+ * lue dans le fichier joint (`variante-facade-retenue.json`), sinon dans le stockage partagé avec le Studio (même
+ * origine). La lettre doit être celle du compte rendu ; sinon null (rien n'est rangé, jamais de variante devinée). Pur.
+ */
+export function varianteDuCompteRendu(c: ChargeCompteRendu, stockage: { getItem(k: string): string | null } | null): VarianteRetenue | null {
+  if (c.commandeId !== COMMANDE_VARIANTES_FACADE || c.statut !== 'fait') return null;
+  const lettre = lettreVarianteRetenue(c.message);
+  if (!lettre) return null;
+  let v: VarianteRetenue | null = null;
+  for (const f of c.fichiers) v = v ?? varianteDuFichier({ nom: f.nom, octets: f.octets ?? null });
+  v = v ?? varianteRetenuePartagee(stockage, c.projetId);
+  return v && v.variante === lettre ? v : null;
+}
+
 /** Traitement d'un compte rendu (testé) : fichiers déposés, trace rangée, carte mise à jour. Une fois par requête. */
-export async function recevoirCompteRendu(c: ChargeCompteRendu, deps: Pick<DepsPontSite, 'ranger' | 'deposer' | 'messages' | 'conversationCourante'>, vus: Set<string>): Promise<SuiviCommande | null> {
+export async function recevoirCompteRendu(c: ChargeCompteRendu, deps: Pick<DepsPontSite, 'ranger' | 'deposer' | 'messages' | 'conversationCourante'> & { stockage?: StockageSimple | null }, vus: Set<string>): Promise<SuiviCommande | null> {
   if (vus.has(c.requeteId)) return null;
   vus.add(c.requeteId);
   const conversationId = c.origine.conversationId ?? conversationDuProjet(c.projetId);
   if (!conversationId) return null;
   const fichiers: LienFichier[] = [];
   for (const f of c.fichiers) {
+    // VIS-85 (VIS-83) : le JSON de la variante retenue est un transport (lu plus bas), pas un document à déposer.
+    if (f.nom === NOM_FICHIER_VARIANTE) continue;
     if (!f.octets) { fichiers.push({ nom: f.nom, format: f.format, url: null, chemin: null, note: 'téléchargé dans l’onglet du Studio' }); continue; }
     try { fichiers.push(await deps.deposer(f, conversationId, c.requeteId)); } catch (e) {
       fichiers.push({ nom: f.nom, format: f.format, url: null, chemin: null, note: `dépôt impossible : ${e instanceof Error ? e.message : String(e)}` });
@@ -232,6 +258,10 @@ export async function recevoirCompteRendu(c: ChargeCompteRendu, deps: Pick<DepsP
     ? c.origine.messageId
     : conversationId === deps.conversationCourante() ? dernierMessagePersiste(deps.messages()) : null;
   if (messageId) deps.ranger(traceCompteRendu(c, messageId, fichiers, new Date(c.termineLe || Date.now()).toISOString()), conversationId);
+  // VIS-85 (VIS-83) : « Variante X retenue » → trace « Habiller le projet » (thème Matières, choisi) : le style suit le
+  // chemin VIS-71 et les matières par zone partent dans la fiche du prochain rendu (studio.ts › lancerRendu).
+  const variante = varianteDuCompteRendu(c, deps.stockage === undefined ? stockageParDefaut() : deps.stockage);
+  if (variante && messageId) deps.ranger(traceVarianteRetenue(variante, messageId), conversationId);
   const etat: EtatCommande = c.statut === 'fait' ? 'fait' : c.statut === 'confirmation' ? 'confirmation' : c.statut === 'echec' || c.statut === 'occupe' ? 'echec' : 'refus';
   const suivi: SuiviCommande = { requeteId: c.requeteId, appelId: c.origine.appelId, libelle: c.libelle, etat, message: phraseCompteRendu(c), fichiers, surfaces: c.surfaces };
   if (c.origine.appelId) majSuivi(c.origine.appelId, suivi);
@@ -301,6 +331,9 @@ export function installerPontCommandesSite(deps: DepsPontSite): () => void {
 export const OUTIL_STUDIO_COMMANDER = 'studio_commander';
 /** VIS-67 / VIS-71 : l'outil `grille_vente` rend AUSSI une carte `commande-studio` (commande `grille-vente`), transmise pareil. */
 export const OUTIL_GRILLE_VENTE = 'grille_vente';
+/** VIS-85 (VIS-83) : `variantes_facade` et `configurateur_lot` rendent AUSSI une carte `commande-studio`, transmise pareil. */
+export const OUTIL_VARIANTES_FACADE = 'variantes_facade';
+export const OUTIL_CONFIGURATEUR_LOT = 'configurateur_lot';
 /** Au-delà, une carte relue (ancienne conversation) n'envoie plus rien d'elle-même. */
 export const FENETRE_ENVOI_MS = 15 * 60_000;
 
@@ -316,7 +349,7 @@ const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /** PURE — carte d'un appel `studio_commander` terminé (null : autre outil, en cours, ou attente de l'accord). */
 export function lireCarteCommande(tc: { id: string; name: string; status?: string; output?: unknown }): CarteCommande | null {
-  if ((tc.name !== OUTIL_STUDIO_COMMANDER && tc.name !== OUTIL_GRILLE_VENTE) || tc.status === 'running') return null;
+  if ((tc.name !== OUTIL_STUDIO_COMMANDER && tc.name !== OUTIL_GRILLE_VENTE && tc.name !== OUTIL_VARIANTES_FACADE && tc.name !== OUTIL_CONFIGURATEUR_LOT) || tc.status === 'running') return null;
   const o = tc.output;
   if (!estObjet(o) || o.status !== 'ok' || !estObjet(o.data) || o.data.carte !== 'commande-studio') return null;
   const d = o.data;

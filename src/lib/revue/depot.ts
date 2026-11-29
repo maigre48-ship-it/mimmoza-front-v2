@@ -68,7 +68,10 @@ const COLONNES = "id, job_id, parent_id, auteur_id, lien_id, auteur_nom, support
 
 function message(e: { message?: string; code?: string } | null, defaut: string): string {
   if (!e) return defaut;
-  if (e.code === "42P01" || /relation .* does not exist/.test(e.message ?? "")) return "La revue n'est pas encore activée sur ce projet.";
+  // VIS-85 : migration de la revue non appliquée — table absente (42P01, ou PGRST205 « table introuvable » de PostgREST)
+  // ou fonction absente (42883, ou PGRST202 « fonction introuvable ») : même message clair, jamais une erreur technique.
+  if (e.code === "42P01" || e.code === "PGRST205" || e.code === "42883" || e.code === "PGRST202"
+    || /relation .* does not exist|Could not find the (table|function) /.test(e.message ?? "")) return "La revue n'est pas encore activée sur ce projet.";
   if (e.code === "42501" || /row-level security/.test(e.message ?? "")) return "Ce lien de revue ne permet pas cette action (lien expiré ou révoqué ?).";
   return defaut;
 }
@@ -166,6 +169,8 @@ export function depotSupabase(o: OptionsSupabase): DepotRevue {
           headers: { "content-type": "application/json", ...(o.cleAnon ? { apikey: o.cleAnon, authorization: `Bearer ${o.cleAnon}` } : {}), [EN_TETE_JETON]: o.mode.jeton },
           body: "{}",
         });
+        // VIS-85 : fonction revue-media-v1 pas encore déployée (404) — dit clairement, sans promettre de fichier.
+        if (rep.status === 404) throw new ErreurRevue("La relecture des images et du film n'est pas encore activée (service de fichiers non déployé). Les visites 360° se relisent déjà par leur lien.");
         if (!rep.ok) throw new ErreurRevue("Les fichiers à relire ne sont pas accessibles.");
         const j = (await rep.json()) as { medias?: Array<MediaRevue & { url: string; urlPoster: string | null }> };
         return j.medias ?? [];

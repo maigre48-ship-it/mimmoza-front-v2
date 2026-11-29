@@ -123,6 +123,7 @@ import { idusDeLaConception, idusDeLaDemande, libelleAssiette, type AssietteFonc
 import { lireSignalMachine, phraseMachineSignal } from './machine-rendu.ts';
 // VIS-71 : style de façade du kit VIS-65 (carte « Habiller le projet » ou phrase du chat) → habillage_batiments.details.style_facade.
 import { ficheAvecStyleFacade, libelleStyleFacade, styleDuChat, styleFacadeRetenu, type StyleDate } from '../../../../src/lib/studio/styleFacade.ts';
+import { ficheAvecVarianteRetenue } from '../../../../src/lib/variantes/varianteFacade.ts';
 import type { SignalMachine } from '../../../../src/lib/studio/etatMachineRendu.ts';
 import { LIBELLES_PARTIE_CATALOGUE, PARTIES_CATALOGUE, lireMatieresBrief, matiereAutorisee, type MatieresBrief, type PartieCatalogue } from '../../../../src/spaces/copilot/studio3d/matieresParPartie.ts';
 
@@ -567,13 +568,44 @@ const VUES: readonly string[] = VUES_DISPONIBLES;
  * LOT P2 : une image accepte aussi `fond`, `photo_rue`, `photo_client`, `calage_client` (fondImage.ts) ;
  * `proprietaire` (utilisateur du JWT) : la photo du client doit être dans SON dossier du seau.
  */
+/**
+ * VIS-85 (VIS-82) — option `soleil` : soleil RÉEL au lieu du projet. « auto » (le serveur de rendu choisit un jour de
+ * mai en fin d'après-midi où la façade est au soleil) ou une date et une heure réelles « AAAA-MM-JJTHH:MM » (heure
+ * légale). Mêmes règles que le worker (worker/src/options.ts `lireSoleil`) : la base ne vérifie que la forme
+ * (`_studio_soleil_valide`), le 30 février est refusé ICI avec un message lisible. Absente : `{ ok, valeur: null }`.
+ */
+export function validerSoleil(v: unknown): Validation<string | null> {
+  if (v === undefined) return { ok: true, valeur: null };
+  if (v === 'auto') return { ok: true, valeur: 'auto' };
+  const forme = 'Soleil réel : indiquez « auto » ou une date et une heure au format AAAA-MM-JJTHH:MM (exemple : 2026-06-21T17:30).';
+  if (typeof v !== 'string') return { ok: false, erreur: forme };
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(v);
+  if (!m) return { ok: false, erreur: forme };
+  const [a, mo, j, h, mi] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])];
+  const d = new Date(Date.UTC(a, mo - 1, j));
+  if (mo < 1 || mo > 12 || j < 1 || d.getUTCFullYear() !== a || d.getUTCMonth() !== mo - 1 || d.getUTCDate() !== j) return { ok: false, erreur: `Soleil réel : le ${m[3]}/${m[2]}/${m[1]} n’existe pas au calendrier. Demandez une autre date.` };
+  if (a < 1950 || a > 2100) return { ok: false, erreur: 'Soleil réel : année entre 1950 et 2100 attendue.' };
+  if (h > 23 || mi > 59) return { ok: false, erreur: 'Soleil réel : heure entre 00:00 et 23:59 attendue.' };
+  return { ok: true, valeur: v };
+}
+
+/** VIS-85 — « 2026-06-21T17:30 » → « 21/06/2026 à 17 h 30 » ; « auto » → date choisie par le serveur de rendu. */
+export function soleilLisible(s: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(s);
+  return m ? `soleil réel du ${m[3]}/${m[2]}/${m[1]} à ${String(Number(m[4]))} h ${m[5]}` : 'soleil réel (jour de mai en fin d’après-midi, façade au soleil)';
+}
+
+/** VIS-85 — facteur de durée de la qualité « plaquette » (path tracing renforcé), comme le worker (image.ts). */
+export const FACTEUR_DUREE_PLAQUETTE = 2.4;
+
 export function validerOptionsRendu(type: unknown, brut: unknown, proprietaire: string | null = null): Validation<Obj> {
   if (type !== 'film' && type !== 'visite360' && type !== 'image') return { ok: false, erreur: 'Type de rendu inconnu (film, visite360 ou image).' };
   if (brut !== undefined && brut !== null && !estObj(brut)) return { ok: false, erreur: 'Options illisibles.' };
   const o = (brut ?? {}) as Obj;
   // VIS-17 : `qualite` (image) — « apercu » = rendu rapide de l'étape Aperçu du parcours ; absente ou « finale » : comme avant.
   // VIS-18b : `qualite` aussi pour le film et la visite (aperçu = essai court / panoramas 3K ; migration 20261120080000).
-  const permises = type === 'film' ? ['duree_s', 'ambiance', 'format', 'interieurs', 'musique', 'qualite'] : type === 'visite360' ? ['ambiance', 'interieurs', 'resolution', 'qualite', 'nuit'] : ['vues', 'ambiance', 'livraison', 'qualite', ...CLES_FOND];
+  // VIS-85 (VIS-82, SQL 20261128200000 appliquée) : `soleil` (film, image) et `rendu` (image : « path_tracing » = qualité plaquette).
+  const permises = type === 'film' ? ['duree_s', 'ambiance', 'format', 'interieurs', 'musique', 'qualite', 'soleil'] : type === 'visite360' ? ['ambiance', 'interieurs', 'resolution', 'qualite', 'nuit'] : ['vues', 'ambiance', 'livraison', 'qualite', 'rendu', 'soleil', ...CLES_FOND];
   const inconnue = Object.keys(o).find((k) => !permises.includes(k));
   if (inconnue) return { ok: false, erreur: `Option inconnue : ${inconnue}.` };
   if (type === 'image') {
@@ -605,7 +637,13 @@ export function validerOptionsRendu(type: unknown, brut: unknown, proprietaire: 
     // photomontage suit la photo, jamais l'ambiance d'un brief).
     const fondPhoto = (fond.valeur as Obj).fond === 'photo_rue' || (fond.valeur as Obj).fond === 'photo_client';
     const ambianceFinale = ambiance ?? (fondPhoto ? 'jour' : undefined);
-    return { ok: true, valeur: { vues: VUES.filter((v) => (vues as unknown[]).includes(v)), ...(ambianceFinale !== undefined ? { ambiance: ambianceFinale } : {}), ...fond.valeur, ...(livraison && !apercu ? { livraison } : {}), ...(apercu ? { qualite: 'apercu' } : {}) } };
+    // VIS-85 (VIS-82) : qualité « plaquette » (path tracing renforcé, plus longue) et soleil réel — image d'étude seulement.
+    if (o.rendu !== undefined && o.rendu !== 'path_tracing') return { ok: false, erreur: 'Rendu : seule la qualité « plaquette » (rendu: "path_tracing") est proposée en plus du rendu habituel ; sans elle, omettez `rendu`.' };
+    const soleil = validerSoleil(o.soleil);
+    if (!soleil.ok) return { ok: false, erreur: soleil.erreur };
+    if (fondPhoto && (o.rendu !== undefined || soleil.valeur !== null)) return { ok: false, erreur: 'La qualité « plaquette » et le soleil réel ne valent que pour l’image d’étude : la lumière d’une image insérée dans une photo est celle de la photo.' };
+    if (apercu && o.rendu !== undefined) return { ok: false, erreur: 'La qualité « plaquette » vaut pour le rendu final : pour un aperçu rapide, omettez `rendu`.' };
+    return { ok: true, valeur: { vues: VUES.filter((v) => (vues as unknown[]).includes(v)), ...(ambianceFinale !== undefined ? { ambiance: ambianceFinale } : {}), ...fond.valeur, ...(livraison && !apercu ? { livraison } : {}), ...(apercu ? { qualite: 'apercu' } : {}), ...(o.rendu === 'path_tracing' ? { rendu: 'path_tracing' } : {}), ...(soleil.valeur !== null ? { soleil: soleil.valeur } : {}) } };
   }
   // VIS-18b : aperçu du film / de la visite ; « finale » (ou absente) n'est pas recopiée : sortie IDENTIQUE à avant.
   if (o.qualite !== undefined && o.qualite !== null && o.qualite !== 'finale' && o.qualite !== 'apercu') return { ok: false, erreur: 'Choisissez une définition : finale ou aperçu.' };
@@ -621,7 +659,11 @@ export function validerOptionsRendu(type: unknown, brut: unknown, proprietaire: 
     if (format !== '16:9' && format !== '9:16') return { ok: false, erreur: 'Le format doit être paysage (16:9) ou vertical (9:16).' };
     const musique = o.musique ?? true;
     if (typeof musique !== 'boolean') return { ok: false, erreur: 'Indiquez si le film a une musique.' };
-    return { ok: true, valeur: { duree_s: duree, ambiance, format, interieurs, musique, ...apercuFV } };
+    // VIS-85 (VIS-82) : soleil réel du film (hauteur du soleil au lieu du projet, à la date et à l'heure données).
+    const soleil = validerSoleil(o.soleil);
+    if (!soleil.ok) return { ok: false, erreur: soleil.erreur };
+    if (soleil.valeur !== null && ambiance === 'nuit') return { ok: false, erreur: 'Le soleil réel ne vaut pas pour un film de nuit : choisissez la journée ou la fin de journée, ou retirez `soleil`.' };
+    return { ok: true, valeur: { duree_s: duree, ambiance, format, interieurs, musique, ...apercuFV, ...(soleil.valeur !== null ? { soleil: soleil.valeur } : {}) } };
   }
   const resolution = o.resolution ?? '6k';
   if (resolution !== '6k' && resolution !== '8k') return { ok: false, erreur: 'La qualité doit être 6K ou 8K.' };
@@ -648,6 +690,13 @@ export function dureeAnnoncee(type: TypeRendu, options: Obj, extension = false):
     const vues = Array.isArray(options.vues) ? (options.vues as unknown[]).slice(0, n).map(String) : [];
     const RUE = ['trois_quarts_gauche', 'trois_quarts_droite', 'face', 'angle_rue', 'entree', 'coeur_ilot'];
     const f = (v: string): [number, number] => (v === 'aerienne' ? [1.6, 2.3] : RUE.includes(v) ? [1, 1.6] : [1, 1]);
+    // VIS-85 (VIS-82) : qualité « plaquette » — path tracing renforcé, ≈ 2,4 fois plus long par vue (estimation du worker).
+    if (options.rendu === 'path_tracing') {
+      const k = FACTEUR_DUREE_PLAQUETTE;
+      const minP = vues.length ? Math.round(17 + vues.reduce((s, v) => s + 20 * k * f(v)[0], 0)) : Math.round(17 + 20 * k * n);
+      const maxP = vues.length ? Math.round(17 + vues.reduce((s, v) => s + 60 * k * f(v)[1], 0)) : Math.round(17 + 60 * k * n);
+      return `environ ${h(minP)} à ${h(maxP)} une fois le rendu démarré (qualité plaquette : environ 2,4 fois plus long que le rendu habituel — préparation, aperçu de contrôle, puis 50 min à 2 h 30 par vue, jusqu’au double pour une vue décentrée ou aérienne)`;
+    }
     const min = vues.length ? Math.round(17 + vues.reduce((s, v) => s + 20 * f(v)[0], 0)) : 17 + 20 * n;
     const max = vues.length ? Math.round(17 + vues.reduce((s, v) => s + 60 * f(v)[1], 0)) : 17 + 60 * n;
     return `environ ${h(min)} à ${h(max)} une fois le rendu démarré (préparation, aperçu de contrôle, puis 20 à 60 min par vue, jusqu’au double pour une vue décentrée ou aérienne rendue plus grande)`;
@@ -669,11 +718,12 @@ export function resumeOptions(type: TypeRendu, o: Obj): string {
     const fond = fondDe(o);
     // VIS-14 (I2) : sans ambiance choisie, celle du brief projet (worker), sinon la journée.
     return `${(o.vues as string[]).map((v) => (estVueCatalogue(v) ? libelleCourtVue(v) : v)).join(', ')} · ${o.ambiance !== undefined ? amb[String(o.ambiance)] : 'lumière du brief projet (sinon en journée)'}` +
-      (fond !== 'etude' ? ` · fond : ${LIBELLES_FOND[fond].toLowerCase()}` : '') + (o.calage_client ? ' · placement ajusté' : '') + (o.qualite === 'apercu' ? ' · aperçu rapide' : '');
+      (fond !== 'etude' ? ` · fond : ${LIBELLES_FOND[fond].toLowerCase()}` : '') + (o.calage_client ? ' · placement ajusté' : '') + (o.qualite === 'apercu' ? ' · aperçu rapide' : '') +
+      (o.rendu === 'path_tracing' ? ' · qualité plaquette (plus longue)' : '') + (typeof o.soleil === 'string' ? ` · ${soleilLisible(o.soleil)}` : '');
   }
   // VIS-18b : « · aperçu » en fin de résumé (film / visite) ; finale : résumé inchangé.
   const ap = o.qualite === 'apercu';
-  if (type === 'film') return [`${String(o.duree_s)} s`, amb[String(o.ambiance)], o.format === '9:16' ? 'vertical' : 'paysage', o.interieurs ? 'intérieurs' : null, o.musique ? 'musique' : null, ap ? 'aperçu (film court basse définition, sans musique)' : null].filter(Boolean).join(' · ');
+  if (type === 'film') return [`${String(o.duree_s)} s`, amb[String(o.ambiance)], o.format === '9:16' ? 'vertical' : 'paysage', o.interieurs ? 'intérieurs' : null, o.musique ? 'musique' : null, ap ? 'aperçu (film court basse définition, sans musique)' : null, typeof o.soleil === 'string' ? `${soleilLisible(o.soleil)} (hauteur du soleil)` : null].filter(Boolean).join(' · ');
   return [amb[String(o.ambiance)], ap ? 'aperçu 3K' : String(o.resolution).toUpperCase(), o.interieurs ? 'intérieurs' : null].filter(Boolean).join(' · ');
 }
 
@@ -2504,6 +2554,9 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
     if (!ext) {
       const sf = await styleFacadeDuProjet(env.depot, uid, j.c, tracesHab);
       if (sf) fiche = ficheAvecStyleFacade(fiche, sf.id);
+      // VIS-85 (VIS-83) — variante de façade RETENUE dans le Studio : ses matières par zone (liste blanche) sont posées
+      // dans `habillage_batiments.details.matieres` (la variante l'emporte zone par zone). Sans variante : fiche inchangée.
+      if (tracesHab) fiche = ficheAvecVarianteRetenue(fiche, tracesHab);
     }
     const rappelHab = estObj(fiche.habillage_projet) && Array.isArray(fiche.habillage_projet.rappel) ? (fiche.habillage_projet.rappel as string[]) : [];
     // FINITIONS 18/11 — plans seuls : la machine de rendu saute l'image et ne produit que les plans.

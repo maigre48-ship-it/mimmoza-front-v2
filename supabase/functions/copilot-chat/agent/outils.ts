@@ -315,7 +315,13 @@ export const OUTIL_STUDIO_LANCER_RENDU: OutilDef = {
           "OMETS `vues` sauf demande précise de l'utilisateur : le serveur prend celles du brief projet, sinon une vue 3/4 gauche ; " +
           "plaquette → `pack`), ambiance (jour|fin_de_journee|crepuscule), fond (etude|photo_rue ; photo_client seulement via la carte « Fond de l'image »), " +
           "qualite ('apercu' = APERÇU RAPIDE de l'étape « Aperçu » du parcours, à proposer AVANT tout rendu final ; absente = finale ; " +
-          "VAUT AUSSI pour film et visite360 : film court basse définition mêmes plans / panoramas 3K). Absentes : valeurs par défaut.",
+          "VAUT AUSSI pour film et visite360 : film court basse définition mêmes plans / panoramas 3K). Absentes : valeurs par défaut. " +
+          "QUALITÉ PLAQUETTE (image d'étude, rendu final seulement) : rendu: 'path_tracing' quand l'utilisateur demande la qualité plaquette, " +
+          "la meilleure qualité ou une image pour l'impression — DIS-LUI qu'elle est environ 2,4 fois plus longue (le devis donne la durée) ; " +
+          "jamais par défaut. SOLEIL RÉEL (image d'étude et film) : soleil: 'auto' (le serveur choisit un jour de mai en fin d'après-midi où la " +
+          "façade est au soleil) ou soleil: 'AAAA-MM-JJTHH:MM' (date et heure légales demandées, ex. '2026-06-21T17:30') : le soleil est calculé " +
+          "au lieu réel de la parcelle ; pour un film, seule la hauteur du soleil est réelle (sa direction reste calée sur la façade). " +
+          "Ne promets pas un ensoleillement : si le soleil réel n'éclaire pas la façade, le rendu le dit.",
       },
       source: { type: 'string', enum: ['auto', 'version', 'preparation'], description: '« auto » (défaut) : version enregistrée si elle existe, sinon 3D préparée.' },
       // VIS-16 : pack plaquette (catalogue commun des vues).

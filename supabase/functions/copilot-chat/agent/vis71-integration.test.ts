@@ -214,3 +214,25 @@ Deno.test('PROPOSITION AU TOUR — phrases réelles', async () => {
   ok(/aperçu, matières incomplètes/.test(commandeStyleFacade('style de façade : béton brut')!.reponse));
   eq(commandeStyleFacade('fais-moi un film du projet'), null);
 });
+
+// ── VIS-85 (lot d'intégration) : variante de façade retenue dans le Studio (VIS-83) → fiche du rendu ───────────────
+Deno.test('VIS-85 — variante retenue : style ET matières par zone posés dans habillage_batiments.details du travail lancé', async () => {
+  const { lireVarianteRetenue, paramsTraceVariante } = await import('../../../../src/lib/variantes/varianteFacade.ts');
+  const b = base({ scenarioAccepte: true });
+  const v = lireVarianteRetenue({ format: 'mimmozia.variante-facade-retenue', v: 1, variante: 'B', style_facade: 'neo_basque', matieres: { menuiseries: 'av-aluminium-blanc', toiture: 'av-ardoise', facade: 'qm-inconnue' }, resume: 'néo-basque', empreinte_modele: 'mb1-0000abcd', le: minute(22, 1) })!;
+  b.habillage.push(paramsTraceVariante(v)); choisir(b, 'deco', 'delegue', 2); choisir(b, 'exterieur', 'delegue', 3);
+  const r = await clicFilm(b);
+  eq(r?.status, 'ok', r?.message);
+  const d = detailsDe(b.travaux[0].fiche as Record<string, any>);
+  eq(d?.style_facade, 'neo_basque');
+  eq(d?.matieres, { menuiseries: 'av-aluminium-blanc', toiture: 'av-ardoise' }, 'matières de la variante, liste blanche (référence inconnue écartée)');
+});
+
+Deno.test('VIS-85 — sans variante retenue : aucune matière ajoutée à la fiche (non-régression)', async () => {
+  const b = base({ scenarioAccepte: true });
+  choisir(b, 'matieres', 'choisi', 1, null, 'neo_basque'); choisir(b, 'deco', 'delegue', 2); choisir(b, 'exterieur', 'delegue', 3);
+  eq((await clicFilm(b))?.status, 'ok');
+  const d = detailsDe(b.travaux[0].fiche as Record<string, any>);
+  eq(d?.style_facade, 'neo_basque');
+  ok(!('matieres' in d), 'pas de clé matieres');
+});

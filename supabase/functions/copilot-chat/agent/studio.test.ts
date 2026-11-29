@@ -13,7 +13,7 @@ import {
   BRIEF_BALCONS, BRIEF_DEFAUT, BRIEF_STYLES, briefDuJeton, clausesBrief, commandeAvecBrief, encoderBrief, habillageBatiments, questionBrief, reservesBrief, validerBrief,
   controlerVolume, depotStudioSupabase, dureeAnnoncee, etatMachine, executerOutilStudio, ficheDepuisPreparation, formuleRecul,
   idRequete, jsonCanonique, lireJeton, lireRegles, niveauxDuGabarit, preparerVolume, programmeVolume, reglesVolume, signerJeton,
-  studioPertinent, validerOptionsRendu,
+  studioPertinent, validerOptionsRendu, resumeOptions, soleilLisible,
   apercuVolume, BRIEF_BLOC_LANGUE, briefDuMessage, consigneBriefCarte, briefDuFil,
   BRIEF_TOITURES, BRIEF_TEINTES, BRIEF_GARDE_CORPS, BRIEF_MENUISERIES, BRIEF_SOUBASSEMENTS, BRIEF_FACADES, TEINTES_PAR_FACADE, detailsHabillage, libelleBrief,
   batimentsAAiles, RAISON_PENTE_AILES,
@@ -1259,4 +1259,85 @@ Deno.test('BF-2 : toit à deux pans sur un bâtiment à ailes — refusé (rien 
   eq(ru!.data!.limites, { batiments: 1, balcons: true, ailes: true });
   eq(dp.inserts, 0);
   eq([batimentsAAiles(null), batimentsAAiles({ batiments: [{ ailes: [] }] }), batimentsAAiles({ batiments: [{ ailes: [1, 2] }] })], [false, false, true]);
+});
+
+// ── VIS-85 (lot d'intégration de VIS-82) : qualité « plaquette » et soleil réel exposés à Mimmo ─────────────────────
+Deno.test('VIS-85 : options rendu (path_tracing) et soleil — acceptées, normalisées, refusées avec un message lisible', () => {
+  // Sans les nouvelles options : sortie IDENTIQUE à avant (aucune clé ajoutée).
+  const sans = validerOptionsRendu('image', { vues: ['face'] });
+  ok(sans.ok && !('rendu' in sans.valeur) && !('soleil' in sans.valeur));
+  eq(validerOptionsRendu('film', {}), { ok: true, valeur: { duree_s: 60, ambiance: 'jour', format: '16:9', interieurs: true, musique: true } });
+  const img = validerOptionsRendu('image', { vues: ['face'], rendu: 'path_tracing', soleil: '2026-06-21T17:30' });
+  ok(img.ok);
+  if (img.ok) { eq(img.valeur.rendu, 'path_tracing'); eq(img.valeur.soleil, '2026-06-21T17:30'); }
+  const auto = validerOptionsRendu('image', { soleil: 'auto' });
+  ok(auto.ok && auto.valeur.soleil === 'auto' && !('rendu' in auto.valeur));
+  const film = validerOptionsRendu('film', { duree_s: 30, soleil: '2026-09-15T18:00' });
+  ok(film.ok && film.valeur.soleil === '2026-09-15T18:00');
+  // Refus lisibles.
+  const refus = (type: string, o: unknown, motif: RegExp) => {
+    const r = validerOptionsRendu(type, o);
+    eq(r.ok, false, JSON.stringify(o));
+    if (!r.ok) ok(motif.test(r.erreur), r.erreur);
+  };
+  refus('image', { soleil: '2026-02-30T10:00' }, /le 30\/02\/2026 n’existe pas/);
+  refus('image', { soleil: '21 juin à 17h' }, /AAAA-MM-JJTHH:MM/);
+  refus('image', { soleil: null }, /AAAA-MM-JJTHH:MM/);
+  refus('image', { rendu: 'lumen' }, /qualité « plaquette »/);
+  refus('image', { rendu: 'path_tracing', qualite: 'apercu' }, /rendu final/);
+  refus('image', { fond: 'photo_rue', soleil: 'auto' }, /image d’étude/);
+  refus('film', { soleil: '2026-13-01T10:00' }, /n’existe pas/);
+  refus('film', { soleil: 'auto', ambiance: 'nuit' }, /film de nuit/);
+  refus('film', { rendu: 'path_tracing' }, /Option inconnue : rendu/);
+  refus('visite360', { soleil: 'auto' }, /Option inconnue : soleil/);
+});
+
+Deno.test('VIS-85 : le devis dit la qualité plaquette (plus longue) et le soleil réel', () => {
+  const normal = dureeAnnoncee('image', { vues: ['face'] });
+  const plaquette = dureeAnnoncee('image', { vues: ['face'], rendu: 'path_tracing' });
+  ok(/2,4 fois plus long/.test(plaquette), plaquette);
+  ok(!/2,4 fois/.test(normal), normal);
+  // 17 + 20 × 2,4 = 65 min ; 17 + 60 × 2,4 × 1,6 = 247 min (vue de rue piéton).
+  ok(/environ 1 h 05 à 4 h 07/.test(plaquette), plaquette);
+  const r = resumeOptions('image', { vues: ['face'], rendu: 'path_tracing', soleil: '2026-06-21T17:30' });
+  ok(/qualité plaquette \(plus longue\)/.test(r) && /soleil réel du 21\/06\/2026 à 17 h 30/.test(r), r);
+  ok(!/plaquette|soleil réel/.test(resumeOptions('image', { vues: ['face'] })));
+  const f = resumeOptions('film', { duree_s: 30, ambiance: 'jour', format: '16:9', interieurs: false, musique: true, soleil: 'auto' });
+  ok(/soleil réel \(jour de mai/.test(f), f);
+  eq(soleilLisible('2026-12-01T09:05'), 'soleil réel du 01/12/2026 à 9 h 05');
+});
+
+Deno.test('VIS-85 : options rendu / soleil — mêmes règles que la base (migration 20261128200000, PGlite)', async () => {
+  const db = new PGlite();
+  let sql: string;
+  try { sql = await Deno.readTextFile(new URL('../../../migrations/20261128200000_vis82_rendu_soleil_image.sql', import.meta.url)); } catch { await db.close(); return; }
+  // La migration appelle des contrôles posés par d'AUTRES migrations (scénario du film, photo du client…) : un bouchon
+  // « vrai » par fonction manquante permet de la rejouer seule. Les règles `rendu` / `soleil` sont celles du fichier.
+  for (let i = 0; i < 12; i++) {
+    try { await db.exec(sql); break; } catch (e) {
+      const m = /function (public\._studio_\w+)\(([^)]*)\) does not exist/.exec(e instanceof Error ? e.message : String(e));
+      if (!m || i === 11) throw e;
+      await db.exec(`create or replace function ${m[1]}(${m[2]}) returns boolean language sql immutable as $$ select true $$;`);
+    }
+  }
+  // La base refuse bien une forme illisible et un moteur inconnu (le test n'est pas vide).
+  for (const [type, o] of [['image', { soleil: 'demain' }], ['image', { rendu: 'raytracing' }], ['film', { soleil: 12 }]] as Array<[string, unknown]>) {
+    eq((await db.query<{ v: boolean }>('select public._studio_job_options_valides($1, $2::jsonb) as v', [type, JSON.stringify(o)])).rows[0].v, false, `base refuse ${JSON.stringify(o)}`);
+    eq(validerOptionsRendu(type, o).ok, false);
+  }
+  for (const [type, o] of [
+    ['image', { vues: ['face'], rendu: 'path_tracing', soleil: '2026-06-21T17:30' }], ['image', { soleil: 'auto' }],
+    ['film', { duree_s: 30, soleil: '2026-09-15T18:00' }], ['film', { soleil: 'auto' }],
+  ] as Array<[string, unknown]>) {
+    const ts = validerOptionsRendu(type, o);
+    ok(ts.ok, JSON.stringify(o));
+    if (ts.ok) eq((await db.query<{ v: boolean }>('select public._studio_job_options_valides($1, $2::jsonb) as v', [type, JSON.stringify(ts.valeur)])).rows[0].v, true, `base : ${JSON.stringify(ts.valeur)}`);
+  }
+  await db.close();
+});
+
+Deno.test('VIS-85 : l’outil studio_lancer_rendu décrit la qualité plaquette et le soleil réel à Mimmo', () => {
+  const d = JSON.stringify(OUTILS_STUDIO_CHAT.find((o) => o.name === 'studio_lancer_rendu'));
+  ok(/rendu: 'path_tracing'/.test(d) && /2,4 fois plus longue/.test(d), 'qualité plaquette décrite, durée dite');
+  ok(/soleil: 'auto'/.test(d) && /AAAA-MM-JJTHH:MM/.test(d), 'soleil réel décrit');
 });

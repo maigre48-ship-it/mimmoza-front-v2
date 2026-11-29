@@ -57,6 +57,9 @@ import { ficheAvecHabillage, habillageComplet } from '@/lib/studio/habillageProj
 import { derniereCarteScenarios } from './scenarioFilmChat';
 import { messageScenario } from '@/lib/studio/filmsChat';
 import type { ChatMessage } from '../types/copilot.types';
+// VIS-85 (VIS-84) : revue client — commentaires épinglés sur le film et les images livrés, lien de relecture.
+import RevueDuRendu from '@/spaces/revue/RevueDuRendu';
+import { LIBELLE_BOUTON_REVUE, mediasDuPanneau, type MediaAffichePanneau } from '@/lib/revue/mediasPanneau';
 
 /** VIS-46 — texte EXACT du bouton « Proposer des scénarios » (demande de film reconnue par le serveur). */
 export const DEMANDE_SCENARIOS_FILM = 'Propose-moi 3 scénarios de film pour ce projet.';
@@ -151,7 +154,9 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
   const [relance, setRelance] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [annonce, setAnnonce] = useState<TravailStudio | null>(null);
-  const [lecteur, setLecteur] = useState<{ id: string; url: string; poster: string | null; apercu?: boolean } | null>(null);
+  const [lecteur, setLecteur] = useState<{ id: string; url: string; poster: string | null; apercu?: boolean; resultat?: unknown } | null>(null);
+  // VIS-85 (VIS-84) : revue ouverte (plein écran) sur le film ou les images affichés.
+  const [revueOuverte, setRevueOuverte] = useState<{ jobId: string; support: 'film' | 'image'; medias: MediaAffichePanneau[] } | null>(null);
   const [copie, setCopie] = useState<string | null>(null);
   const suivis = useRef(new Map<string, () => void>());
 
@@ -293,7 +298,7 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
         urlSigneeRendu(r.video_path),
         r.poster_path ? urlSigneeRendu(r.poster_path).catch(() => null) : Promise.resolve(null),
       ]);
-      setLecteur({ id: t.id, url, poster, apercu: estApercu(t) });
+      setLecteur({ id: t.id, url, poster, apercu: estApercu(t), resultat: r });
       setAnnonce(null);
     } catch (erreur) {
       setMessage(erreur instanceof Error ? erreur.message : 'Le film n’est pas accessible.');
@@ -504,6 +509,8 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
       {lecteur && <div className="mzia-rendu__lecteur">
         <video src={lecteur.url} poster={lecteur.poster ?? undefined} controls autoPlay playsInline preload="metadata" />
         <div><a className="mzia-rendu__bouton" href={lecteur.url} download target="_blank" rel="noreferrer">Télécharger</a>
+          {/* VIS-85 (VIS-84) : commentaires épinglés sur le film, lien de relecture pour le client. */}
+          <button type="button" onClick={() => setRevueOuverte({ jobId: lecteur.id, support: 'film', medias: mediasDuPanneau('film', lecteur.resultat, { film: { url: lecteur.url, urlPoster: lecteur.poster } }) })}>{LIBELLE_BOUTON_REVUE}</button>
           <button type="button" onClick={() => setLecteur(null)}>Fermer le lecteur</button></div>
         {/* VIS-18b : étape 7 du parcours Film — l'aperçu regardé se valide ici (message dans la conversation). */}
         {lecteur.apercu && onValiderApercu && (apercuValide === lecteur.id
@@ -540,8 +547,13 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
         {visionneuse.avertissements.length > 0 && <ul className="mzia-rendu__avertissements">
           {visionneuse.avertissements.map(a => <li key={a}>{a}</li>)}
         </ul>}
-        <div><button type="button" onClick={() => setVisionneuse(null)}>Fermer</button></div>
+        <div>
+          {/* VIS-85 (VIS-84) : commentaires épinglés sur les images, lien de relecture pour le client. */}
+          <button type="button" onClick={() => setRevueOuverte({ jobId: visionneuse.id, support: 'image', medias: mediasDuPanneau('image', visionneuse.resultat, Object.fromEntries(visionneuse.images.map((i) => [i.vue, { url: i.url }]))) })}>{LIBELLE_BOUTON_REVUE}</button>
+          <button type="button" onClick={() => setVisionneuse(null)}>Fermer</button>
+        </div>
       </div>}
+      {revueOuverte && <RevueDuRendu jobId={revueOuverte.jobId} support={revueOuverte.support} medias={revueOuverte.medias} onFermer={() => setRevueOuverte(null)} />}
 
       {/* VIS-28 : rendus du type du parcours seulement (les autres derrière « Autres rendus (n) ») ; « Relancer » en échec. */}
       <HistoriqueRendus travaux={historique} tous={travaux} type={typeParcours} onVoirFilm={t => void voirFilm(t)} onVoirImage={t => void voirImage(t)}

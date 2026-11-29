@@ -97,6 +97,14 @@ import { demandeDossierClient, depotDossierClientSupabase, executerOutilDossierC
 import { CONSIGNE_QUARTIER, demandeQuartier, depotQuartierSupabase, executerOutilQuartier, OUTIL_QUARTIER_VENTE, OUTIL_QUARTIER_VENTE_DEF } from './agent/quartier-vente.ts';
 import { executerOutilGrilleVente, grilleVentePertinente, lecteurLotsSupabase, OUTIL_GRILLE_VENTE, OUTIL_GRILLE_VENTE_DEF } from './agent/grille-vente.ts';
 import { commandeStyleFacade, MENTION_APERCU_STYLE } from '../../../src/lib/studio/styleFacade.ts';
+// VIS-85 — lot d'intégration du 28/11 (outils SANS débit, proposés seulement quand le tour en parle) :
+//   · VIS-83 variantes de façade (variantes_facade) et configurateur acquéreur (configurateur_lot) : commandes du Studio ;
+//   · VIS-84 revue client (revue_commentaires) : lecture des commentaires épinglés, rien n'est relancé.
+import {
+  configurateurPertinent, executerOutilConfigurateurLot, executerOutilVariantesFacade, OUTIL_CONFIGURATEUR_LOT, OUTIL_CONFIGURATEUR_LOT_DEF,
+  OUTIL_VARIANTES_FACADE, OUTIL_VARIANTES_FACADE_DEF, variantesPertinentes,
+} from './agent/variantes-configurateur.ts';
+import { executerOutilRevueCommentaires, lecteurRevueSupabase, OUTIL_REVUE_COMMENTAIRES, OUTIL_REVUE_COMMENTAIRES_DEF, revueCommentairesPertinente } from './agent/revue-commentaires.ts';
 /** VIS-71 — style de façade demandé dans le message REÇU : enregistré par le serveur (relu au prochain devis / lancement). */
 function consigneStyleFacade(texte: string): string | null {
   const c = commandeStyleFacade(texte);
@@ -4659,6 +4667,10 @@ const TOOLS: ToolDef[] = [
   OUTIL_DOSSIER_CLIENT_DEF,
   OUTIL_QUARTIER_VENTE_DEF,
   OUTIL_GRILLE_VENTE_DEF,
+  // VIS-85 (lots VIS-83 / VIS-84) : proposés seulement quand le tour en parle ; aucun débit.
+  OUTIL_VARIANTES_FACADE_DEF,
+  OUTIL_CONFIGURATEUR_LOT_DEF,
+  OUTIL_REVUE_COMMENTAIRES_DEF,
 ];
 
 /**
@@ -4850,6 +4862,26 @@ async function executeTool(
         texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '',
         conversationId: typeof brut.conversation_id === 'string' ? brut.conversation_id : null,
         lireLots: lecteurLotsSupabase(getAdmin(), auth?.userId ?? null),
+      })) as ToolResult;
+    }
+    case OUTIL_VARIANTES_FACADE: {
+      // VIS-83 : styles lus dans le message REÇU (sans IA), commande `variantes-facade` validée et transmise au Studio par le site.
+      const brut = ctx as unknown as Record<string, unknown>;
+      return executerOutilVariantesFacade(input, { texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '' }) as ToolResult;
+    }
+    case OUTIL_CONFIGURATEUR_LOT: {
+      // VIS-83 : finitions d'un lot — commande `configurateur-lot` validée ; les montants viennent du compte rendu du Studio.
+      const brut = ctx as unknown as Record<string, unknown>;
+      return executerOutilConfigurateurLot(input, { texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '' }) as ToolResult;
+    }
+    case OUTIL_REVUE_COMMENTAIRES: {
+      // VIS-84 : LECTURE des commentaires de revue des livrables de l'utilisateur (JWT vérifié) ; rien n'est écrit, relancé ni débité.
+      // Tables absentes (migration 20261128230000 non appliquée) : l'outil répond « revue pas encore activée », sans rien inventer.
+      const brut = ctx as unknown as Record<string, unknown>;
+      const base = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '');
+      return (await executerOutilRevueCommentaires(input, {
+        userId: auth?.userId ?? null, conversationId: typeof brut.conversation_id === 'string' ? brut.conversation_id : null,
+        lire: lecteurRevueSupabase(getAdmin(), base ? (chemin) => `${base}/storage/v1/object/public/visites/${chemin}` : null),
       })) as ToolResult;
     }
     default:
@@ -11151,6 +11183,8 @@ async function runOrchestrator(params: {
       || tool.name === OUTIL_DESSINER_BATIMENT || tool.name === OUTIL_RETOUCHER_BATIMENT || tool.name === OUTIL_PROPOSER_FILM || tool.name === OUTIL_STUDIO_COMMANDER))
     // VIS-71 : outils du bureau de vente et du dossier client, réservés eux aussi au vertical promoteur.
     .filter((tool) => agentDisponible(ctx.vertical) || !(tool.name === OUTIL_DOSSIER_CLIENT || tool.name === OUTIL_QUARTIER_VENTE || tool.name === OUTIL_GRILLE_VENTE))
+    // VIS-85 : variantes de façade, configurateur du lot et revue client, réservés eux aussi au vertical promoteur.
+    .filter((tool) => agentDisponible(ctx.vertical) || !(tool.name === OUTIL_VARIANTES_FACADE || tool.name === OUTIL_CONFIGURATEUR_LOT || tool.name === OUTIL_REVUE_COMMENTAIRES))
     .filter((tool) => !outilHorsChat(tool.name, ctx.route));
   const lastUserMessage = [...params.messages].reverse().find((message) => message.role === 'user');
   const userText = lastUserMessage ? extractText(lastUserMessage.content) : '';
@@ -11230,6 +11264,10 @@ async function runOrchestrator(params: {
   const dossierClientAuTour = agentDisponible(ctx.vertical) && demandeDossierClient(userText);
   const quartierAuTour = agentDisponible(ctx.vertical) && demandeQuartier(userText);
   const grilleVenteAuTour = agentDisponible(ctx.vertical) && !filmAuTour && grilleVentePertinente([userText]);
+  // VIS-85 — variantes de façade (VIS-83), configurateur du lot (VIS-83), revue client (VIS-84) : mêmes règles que la grille.
+  const variantesAuTour = agentDisponible(ctx.vertical) && !filmAuTour && variantesPertinentes([userText]);
+  const configurateurAuTour = agentDisponible(ctx.vertical) && !filmAuTour && configurateurPertinent([userText]);
+  const revueAuTour = agentDisponible(ctx.vertical) && revueCommentairesPertinente([userText]);
   if (quartierAuTour) system = `${system}\n\n${CONSIGNE_QUARTIER}`;
   // VIS-65 / VIS-71 — style de façade demandé en une phrase (« passe la façade en contemporain bois et zinc »).
   const consigneStyle = agentDisponible(ctx.vertical) ? consigneStyleFacade(userText) : null;
@@ -11255,6 +11293,10 @@ async function runOrchestrator(params: {
     ...(dossierClientAuTour ? [OUTIL_DOSSIER_CLIENT] : []),
     ...(quartierAuTour ? [OUTIL_QUARTIER_VENTE] : []),
     ...(grilleVenteAuTour ? [OUTIL_GRILLE_VENTE] : []),
+    // VIS-85 : variantes de façade et configurateur du lot (VIS-83), commentaires de revue (VIS-84).
+    ...(variantesAuTour ? [OUTIL_VARIANTES_FACADE] : []),
+    ...(configurateurAuTour ? [OUTIL_CONFIGURATEUR_LOT] : []),
+    ...(revueAuTour ? [OUTIL_REVUE_COMMENTAIRES] : []),
   ]);
 
   // VIS-46 : tour « film » (hors clic) → pas de devis direct aux anciennes options ; le lancement passe par la carte.
