@@ -12,6 +12,11 @@ import {
   bilanVersion, conformiteAffichee, ecartsBilan, entreesConception, modeleRapportVersion, resumeConformite, texteDelta,
   texteTypologies, VOIES_PLAN, type Conception, type VersionConception,
 } from './conceptionLogique';
+// BIM-04 : coût des travaux tiré du chiffrage du modèle 3D (Studio) quand il existe.
+import { useChiffrageModele } from '../../../../lib/bim/useChiffrageModele';
+import { projetIdChat } from '../../studio3d/projetChat';
+import { conversationConception } from './projetConception';
+import { jeuAvecChiffrage, modeleAvecChiffrage, terrainSansCoutPropre } from '../rapport/chiffrageBilanChat';
 
 interface Props {
   conception: Conception;
@@ -32,11 +37,16 @@ interface Props {
 
 export function BilanVivant({ conception, voie, rapport, terrain, surface, courant, versions, ouvert, onBasculer, onEnregistrer, enregistrement, message, studioAncien = false }: Props) {
   const [export_, setExport] = useState(false);
+  const chiffrageBim = useChiffrageModele(null, projetIdChat(conversationConception(conception.id)));
+  const coutBim = chiffrageBim.choix === 'ratio' ? null : chiffrageBim.cout;
   const calcul = useMemo(() => {
     if (!courant) return null;
-    const e = entreesConception(rapport, terrain, courant.metriques, conception.regles, surface);
+    // BIM-04 : chiffrage du modèle → coût €/m² SDP et aléas du bilan (source dite) ; sans chiffrage : inchangé.
+    const rapportBim = rapport && coutBim ? { ...rapport, hypotheses: jeuAvecChiffrage(rapport.hypotheses, coutBim, courant.metriques.sdp_m2).jeu } : rapport;
+    const terrainBim = rapport && coutBim && terrain ? terrainSansCoutPropre(terrain) : terrain;
+    const e = entreesConception(rapportBim, terrainBim, courant.metriques, conception.regles, surface);
     return { e, ...bilanVersion(e) };
-  }, [courant, rapport, terrain, conception.regles, surface]);
+  }, [courant, rapport, terrain, conception.regles, surface, coutBim]);
   const derniere = versions[0] ?? null;
   const ecarts = useMemo(() => {
     if (!calcul || !derniere?.bilan) return null;
@@ -53,7 +63,7 @@ export function BilanVivant({ conception, voie, rapport, terrain, surface, coura
     if (!calcul || export_) return;
     setExport(true);
     try {
-      const m = modeleRapportVersion(rapport, conception, calcul.e, null);
+      const m = modeleAvecChiffrage(modeleRapportVersion(rapport, conception, calcul.e, null), coutBim, courant?.metriques.sdp_m2 ?? null);
       const { construireClasseurBilan } = await import('../rapport/bilanExcel');
       const buffer = await construireClasseurBilan(m).xlsx.writeBuffer();
       const url = URL.createObjectURL(new Blob([new Uint8Array(buffer as ArrayBuffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
@@ -103,6 +113,7 @@ export function BilanVivant({ conception, voie, rapport, terrain, surface, coura
               <Ligne libelle="… par m² de SDP" valeur={fEurM2(calcul!.bilan.charge_fonciere_eur_m2_sdp)} />
             </tbody>
           </table>
+          {coutBim && rapport && <p className="mzag-petit">Coût des travaux : chiffrage du modèle 3D ({coutBim.libelleNiveau}, {coutBim.precisionTexte}) — {coutBim.mention.toLowerCase()}.</p>}
           {derniere && <p className="mzag-petit">Écarts comparés à la version {derniere.n} enregistrée.</p>}
           <p className="mzag-petit">Suivent le modèle : surfaces (SDP, SHAB) et nombre de logements{conception.regles.some((x) => x.cle === 'mixite_sociale_pct' && x.statut !== 'manquant') ? ', part sociale (règle de mixité)' : ''}. Taxes d’urbanisme, VRD et démolition restent ceux de la prospection : ils ne suivent pas le modèle.</p>
           {calcul!.bilan.manques.length > 0 && (

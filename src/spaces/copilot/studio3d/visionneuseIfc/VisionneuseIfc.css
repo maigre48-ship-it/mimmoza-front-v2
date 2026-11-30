@@ -1,0 +1,145 @@
+/* BIM-05 — Visionneuse IFC : carte blanche, thème clair, accent violet (charte Mimmoza). */
+section.mzia-ifc {
+  --ifc-encre: var(--fen-texte, #1f1d3d);
+  --ifc-doux: var(--fen-texte-doux, #6b6890);
+  --ifc-bord: var(--fen-bord, #e4e1ef);
+  --ifc-accent: var(--fen-accent, #6a4fe0);
+  --ifc-accent-fort: #4a33b8;
+  --ifc-accent-fond: #f3f0ff;
+  --ifc-ambre: #7d5200;
+  --ifc-ambre-fond: #fff6e2;
+  container: mzia-ifc / inline-size;
+  position: relative;
+  display: flex; flex-direction: column;
+  margin: 0 0 16px; border: 1px solid var(--ifc-bord); border-radius: 14px; background: #fff;
+  box-shadow: 0 1px 2px rgba(31, 29, 61, .04), 0 8px 24px -12px rgba(74, 51, 184, .14);
+  color: var(--ifc-encre); font: 400 13px/1.5 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  min-height: 520px;
+}
+section.mzia-ifc * { box-sizing: border-box; }
+section.mzia-ifc :focus-visible { outline: 2px solid var(--ifc-accent); outline-offset: 2px; }
+section.mzia-ifc.mzia-ifc--survol { outline: 2px dashed var(--ifc-accent); outline-offset: -6px; }
+
+.mzia-ifc__tete { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--ifc-bord); }
+.mzia-ifc__titre { display: flex; align-items: center; gap: 10px; color: var(--ifc-accent-fort); min-width: 0; }
+.mzia-ifc__titre h2 { margin: 0; font-size: 15px; font-weight: 650; color: var(--ifc-encre); }
+.mzia-ifc__sous { margin: 0; color: var(--ifc-doux); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mzia-ifc__actions { display: flex; gap: 6px; flex: none; }
+
+section.mzia-ifc .mzia-ifc__btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px;
+  border: 1px solid var(--ifc-bord); border-radius: 8px; background: #fff; color: var(--ifc-encre);
+  font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap;
+}
+section.mzia-ifc .mzia-ifc__btn:hover:not(:disabled) { border-color: var(--ifc-accent); color: var(--ifc-accent-fort); }
+section.mzia-ifc .mzia-ifc__btn.is-actif { background: var(--ifc-accent-fond); border-color: var(--ifc-accent); color: var(--ifc-accent-fort); }
+section.mzia-ifc .mzia-ifc__btn:disabled { opacity: .5; cursor: default; }
+section.mzia-ifc .mzia-ifc__btn--icone { width: 30px; justify-content: center; padding: 0; }
+
+.mzia-ifc__etat { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; flex: 1; padding: 48px 24px; text-align: center; }
+.mzia-ifc__etat p { margin: 0; max-width: 560px; }
+.mzia-ifc__etat--refus { color: var(--ifc-encre); }
+.mzia-ifc__etat--refus > svg { color: var(--ifc-ambre); }
+.mzia-ifc__etat code { padding: 2px 6px; border-radius: 6px; background: var(--ifc-accent-fond); color: var(--ifc-accent-fort); font-size: 12.5px; user-select: all; }
+.mzia-ifc__barre { width: min(360px, 80%); height: 6px; border-radius: 3px; background: var(--ifc-accent-fond); overflow: hidden; }
+.mzia-ifc__barre span { display: block; height: 100%; background: var(--ifc-accent); transition: width .15s ease-out; }
+.mzia-ifc__tourne { color: var(--ifc-accent); animation: mzia-ifc-tourne 1s linear infinite; }
+@keyframes mzia-ifc-tourne { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mzia-ifc__tourne { animation: none; } }
+
+.mzia-ifc__corps { display: grid; grid-template-columns: 270px minmax(0, 1fr) 320px; flex: 1; min-height: 0; }
+.mzia-ifc__panneau { padding: 12px; overflow: auto; max-height: 72vh; }
+.mzia-ifc__panneau--arbre { border-right: 1px solid var(--ifc-bord); }
+.mzia-ifc__panneau--props { border-left: 1px solid var(--ifc-bord); }
+.mzia-ifc__panneau h3 { margin: 0 0 8px; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; color: var(--ifc-doux); }
+.mzia-ifc__panneau h4 { margin: 14px 0 6px; font-size: 12.5px; font-weight: 650; }
+.mzia-ifc__doux { color: var(--ifc-doux); }
+.mzia-ifc__mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 11.5px; word-break: break-all; }
+.mzia-ifc__avert { margin: 8px 0 0; padding: 6px 8px; border-radius: 8px; background: var(--ifc-ambre-fond); color: var(--ifc-ambre); font-size: 12px; list-style: none; }
+ul.mzia-ifc__avert { padding-left: 8px; }
+
+.mzia-ifc__arbre, .mzia-ifc__arbre ul { list-style: none; margin: 0; padding: 0; }
+.mzia-ifc__arbre ul { padding-left: 14px; }
+.mzia-ifc__ligne { display: flex; align-items: center; gap: 2px; border-radius: 6px; }
+.mzia-ifc__ligne:hover { background: #f7f6fb; }
+.mzia-ifc__ligne.is-choisi { background: var(--ifc-accent-fond); }
+section.mzia-ifc .mzia-ifc__plier { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 22px; flex: none; padding: 0; border: 0; background: none; color: var(--ifc-doux); cursor: pointer; }
+section.mzia-ifc .mzia-ifc__nom { flex: 1; min-width: 0; padding: 2px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mzia-ifc__ligne.is-choisi .mzia-ifc__nom { color: var(--ifc-accent-fort); font-weight: 600; }
+section.mzia-ifc .mzia-ifc__isoler { flex: none; padding: 0 6px; border: 0; background: none; color: var(--ifc-accent); font: inherit; font-size: 11.5px; cursor: pointer; opacity: 0; }
+.mzia-ifc__ligne:hover .mzia-ifc__isoler, section.mzia-ifc .mzia-ifc__isoler:focus-visible { opacity: 1; }
+
+.mzia-ifc__lots { margin-top: 16px; }
+.mzia-ifc__lots table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.mzia-ifc__lots th { text-align: left; font-weight: 600; color: var(--ifc-doux); padding: 4px 2px; border-bottom: 1px solid var(--ifc-bord); }
+.mzia-ifc__lots td { padding: 4px 2px; border-bottom: 1px solid #f1eff7; vertical-align: top; }
+.mzia-ifc__lots tr.is-actif td { background: var(--ifc-accent-fond); }
+section.mzia-ifc .mzia-ifc__lots td button { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+section.mzia-ifc .mzia-ifc__lots td button:disabled { cursor: default; color: var(--ifc-doux); }
+.mzia-ifc__lots i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.mzia-ifc__lots p { margin: 6px 0 0; font-size: 11.5px; }
+
+.mzia-ifc__vue { display: flex; flex-direction: column; min-width: 0; }
+.mzia-ifc__outils { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--ifc-bord); }
+.mzia-ifc__champ { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ifc-doux); }
+.mzia-ifc__champ select { height: 30px; max-width: 190px; border: 1px solid var(--ifc-bord); border-radius: 8px; background: #fff; color: var(--ifc-encre); font: inherit; font-size: 12.5px; }
+.mzia-ifc__menu { position: relative; }
+.mzia-ifc__menu summary { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border: 1px solid var(--ifc-bord); border-radius: 8px; cursor: pointer; list-style: none; font-size: 12.5px; }
+.mzia-ifc__menu summary::-webkit-details-marker { display: none; }
+.mzia-ifc__menu[open] summary { border-color: var(--ifc-accent); color: var(--ifc-accent-fort); }
+.mzia-ifc__menu-liste { position: absolute; z-index: 5; top: 34px; left: 0; display: flex; flex-direction: column; gap: 3px; min-width: 210px; max-height: 300px; overflow: auto; padding: 8px 10px; border: 1px solid var(--ifc-bord); border-radius: 10px; background: #fff; box-shadow: 0 10px 30px -12px rgba(31, 29, 61, .3); }
+.mzia-ifc__menu-liste label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
+.mzia-ifc__coupe { display: inline-flex; align-items: center; gap: 6px; }
+.mzia-ifc__coupe input[type="range"] { width: 120px; accent-color: var(--ifc-accent); }
+
+.mzia-ifc__scene { position: relative; flex: 1; min-height: 420px; background: linear-gradient(180deg, #fbfaff 0%, #eeebf7 100%); touch-action: none; overflow: hidden; }
+.mzia-ifc__scene.is-mesure { cursor: crosshair; }
+.mzia-ifc__sans3d { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 24px; text-align: center; color: var(--ifc-doux); }
+.mzia-ifc__pied { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; padding: 6px 10px; border-top: 1px solid var(--ifc-bord); color: var(--ifc-doux); font-size: 12px; }
+.mzia-ifc__pied strong { color: var(--ifc-accent-fort); }
+
+.mzia-ifc__props h3 { text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--ifc-encre); margin-bottom: 2px; }
+.mzia-ifc__props > p { margin: 0 0 8px; }
+.mzia-ifc__props-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.mzia-ifc__dl { display: grid; grid-template-columns: minmax(90px, 40%) 1fr; gap: 3px 8px; margin: 0; font-size: 12px; }
+.mzia-ifc__dl > div { display: contents; }
+.mzia-ifc__dl dt { color: var(--ifc-doux); overflow-wrap: anywhere; }
+.mzia-ifc__dl dd { margin: 0; overflow-wrap: anywhere; }
+.mzia-ifc__jeu { margin: 0 0 6px; border: 1px solid var(--ifc-bord); border-radius: 8px; padding: 4px 8px; }
+.mzia-ifc__jeu summary { cursor: pointer; font-size: 12px; font-weight: 600; }
+.mzia-ifc__jeu[open] summary { margin-bottom: 4px; }
+.mzia-ifc__chiffrage, .mzia-ifc__liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.mzia-ifc__chiffrage li { display: flex; flex-direction: column; padding: 6px 8px; border-radius: 8px; background: var(--ifc-accent-fond); }
+.mzia-ifc__chiffrage b { color: var(--ifc-accent-fort); }
+
+@container mzia-ifc (max-width: 980px) {
+  .mzia-ifc__corps { grid-template-columns: 1fr; }
+  .mzia-ifc__vue { order: -1; }
+  .mzia-ifc__panneau { max-height: none; border: 0; border-top: 1px solid var(--ifc-bord); }
+  .mzia-ifc__scene { min-height: 360px; }
+}
+
+/* Lots de travaux : cases à cocher, montants, bandeau de sélection */
+.mzia-ifc__lots { margin: 0 0 16px; }
+.mzia-ifc__lots-tete { display: flex; align-items: center; justify-content: space-between; }
+.mzia-ifc__lots-tete h3 { margin: 0; }
+section.mzia-ifc .mzia-ifc__lots-tete button { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--ifc-accent); font: inherit; font-size: 12px; cursor: pointer; }
+section.mzia-ifc .mzia-ifc__lots-tete button:disabled { color: var(--ifc-doux); cursor: default; }
+.mzia-ifc__bascule { display: flex; margin: 8px 0; border: 1px solid var(--ifc-bord); border-radius: 8px; overflow: hidden; }
+section.mzia-ifc .mzia-ifc__bascule button { flex: 1; height: 28px; border: 0; background: #fff; color: var(--ifc-doux); font: inherit; font-size: 12px; cursor: pointer; }
+section.mzia-ifc .mzia-ifc__bascule button.is-actif { background: var(--ifc-accent-fond); color: var(--ifc-accent-fort); font-weight: 600; }
+.mzia-ifc__lots-liste { list-style: none; margin: 0; padding: 0; }
+.mzia-ifc__lots-liste li { border-radius: 8px; }
+.mzia-ifc__lots-liste li.is-actif { background: var(--ifc-accent-fond); }
+.mzia-ifc__lots-liste label { display: flex; align-items: flex-start; gap: 6px; padding: 4px 6px; cursor: pointer; font-size: 12px; }
+.mzia-ifc__lots-liste input { margin: 2px 0 0; accent-color: var(--ifc-accent); }
+.mzia-ifc__lots-liste i { display: inline-block; width: 10px; height: 10px; margin-top: 3px; border-radius: 3px; flex: none; }
+.mzia-ifc__lot-nom { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mzia-ifc__lot-nom small, .mzia-ifc__lot-montant small { color: var(--ifc-doux); font-size: 11px; }
+.mzia-ifc__lot-montant { flex: none; display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; font-weight: 600; }
+.mzia-ifc__h3-arbre { margin-top: 4px; }
+.mzia-ifc__bandeau { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 8px 12px; border-bottom: 1px solid var(--ifc-bord); background: #faf9fe; font-size: 12.5px; }
+.mzia-ifc__bandeau.is-actif { background: var(--ifc-accent-fond); }
+.mzia-ifc__bandeau-total b { font-size: 16px; color: var(--ifc-accent-fort); }
+.mzia-ifc__bandeau-note { flex-basis: 100%; color: var(--ifc-ambre); font-size: 12px; }

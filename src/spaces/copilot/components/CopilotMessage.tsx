@@ -53,6 +53,9 @@ import { lireCarteCommande, OUTIL_GRILLE_VENTE } from '../studio3d/pontCommandes
 // VIS-85 (VIS-83) : cartes « Variantes de façade » et « Finitions du lot » (outils variantes_facade / configurateur_lot).
 import { CartesVis83Chat } from '../studio3d/CartesVis83Chat';
 import { lireCartesVis83 } from '../studio3d/vis83Chat';
+// BIM-04 : carte « BIM & coût des travaux » (outil bim_cout_travaux).
+import { CarteBimChat } from '../studio3d/bim/CarteBimChat';
+import { lireCarteBim } from '../studio3d/bim/bimChat';
 // VIS-71 : cartes des lots du 27/11 — quartier (VIS-70), grille de vente (VIS-67), dossier client mis en évidence (VIS-60).
 import { CarteQuartierChat } from '@/spaces/quartier/CarteQuartierChat';
 import { lireCarteQuartier } from '@/lib/quartier/texteAtouts';
@@ -256,6 +259,7 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
               if (gv) { const cmd = lireCarteCommande(tc); return <><CarteGrilleVente carte={gv} />{cmd && <CarteCommandeStudio key={tc.id} carte={cmd} messageId={message.id} />}</>; } }
             // VIS-85 (VIS-83) : variantes de façade / finitions du lot → carte (un bouton par action) + carte de la commande.
             if (lireCartesVis83(tc)) return <CartesVis83Chat key={tc.id} tc={tc} messageId={message.id} conversationId={conversationId} />;
+            if (lireCarteBim(tc)) return <CarteBimChat key={tc.id} tc={tc} messageId={message.id} conversationId={conversationId} />;
             // VIS-45 : le chat commande le Studio → carte de la commande (envoi unique, compte rendu, fichiers des plans).
             { const cmd = lireCarteCommande(tc); if (cmd) return <CarteCommandeStudio key={tc.id} carte={cmd} messageId={message.id} />; }
             // VIS-70 / VIS-71 : atouts du quartier → carte « Le quartier » et bouton « Ouvrir la page Quartier ».
@@ -325,6 +329,7 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
     || !!lireCarteBatiment(tc)
     || !!lireCarteModele(tc)
     || !!lireCarteCommande(tc)
+    || !!lireCarteBim(tc)
     || !!lireCarteQuartier(tc)
     || !!lireCarteScenarios(tc)
     || !!lireDemandeBrief(tc)

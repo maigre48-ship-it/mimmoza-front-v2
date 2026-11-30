@@ -1,0 +1,38 @@
+/* BIM-04 — carte du chat et écran « BIM & coût des travaux » de l'Espace 3D (couleur de l'étape : --etape). */
+.mzbim { --etape: #4d7c0f; border: 1px solid color-mix(in srgb, var(--etape) 45%, #e2e8f0); border-left: 4px solid var(--etape); border-radius: 12px; background: #fff; padding: 12px 14px; margin: 8px 0; color: #0f172a; font-size: 13px; }
+.mzbim__tete { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; justify-content: space-between; }
+.mzbim__titre { margin: 0; font-size: 14px; font-weight: 700; color: var(--etape); }
+.mzbim__total { font-size: 20px; font-weight: 800; }
+.mzbim__sous { color: #475569; font-size: 12px; }
+.mzbim__mention { margin: 6px 0; font-size: 12px; color: var(--etape); font-weight: 600; }
+.mzbim__barres { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; }
+.mzbim__barre { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; font-size: 12px; }
+.mzbim__barre > span:last-child { font-variant-numeric: tabular-nums; }
+.mzbim__jauge { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: #ecfccb; overflow: hidden; }
+.mzbim__jauge > i { display: block; height: 100%; background: var(--etape); }
+.mzbim__actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.mzbim__btn { padding: 6px 12px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--etape) 60%, #94a3b8); background: #fff; color: #0f172a; font-weight: 600; font-size: 12.5px; cursor: pointer; }
+.mzbim__btn.is-primaire { background: var(--etape); border-color: var(--etape); color: #fff; }
+.mzbim__btn:disabled { opacity: .55; cursor: default; }
+.mzbim__note { margin: 6px 0 0; font-size: 12px; color: #64748b; }
+.mzbim__alerte { margin: 6px 0 0; font-size: 12px; color: #92400e; }
+.mzbim__table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12.5px; }
+.mzbim__table th, .mzbim__table td { padding: 4px 6px; border-bottom: 1px solid #f1f5f9; text-align: left; vertical-align: top; }
+.mzbim__table td.n, .mzbim__table th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mzbim__lot { cursor: pointer; }
+.mzbim__lot:hover { background: #f7fee7; }
+.mzbim__lien { background: none; border: 0; padding: 0; color: var(--etape); font-weight: 600; cursor: pointer; text-align: left; font-size: inherit; }
+.mzbim__lignes td { color: #475569; font-size: 12px; }
+.mzbim__section { margin: 12px 0 4px; font-size: 13px; font-weight: 700; }
+.mzbim__reglages { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.mzbim__reglages label { display: grid; gap: 2px; font-size: 12px; color: #475569; }
+.mzbim__reglages input, .mzbim__reglages select { padding: 5px 7px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 13px; width: 96px; }
+.mzbim__maquette-vide { padding: 10px; border: 1px dashed #cbd5e1; border-radius: 10px; margin: 8px 0; }
+.mzbim__puces { margin: 4px 0; padding-left: 18px; font-size: 12px; color: #334155; }
+
+/* BIM-10 — livrables conservés, éditeur de mes prix */
+.mzbim__livrables { margin-top: 10px; }
+.mzbim__defile { max-height: 320px; overflow: auto; border: 1px solid rgba(0,0,0,.08); border-radius: 8px; }
+.mzbim__cellule { width: 7.5em; text-align: right; font: inherit; padding: 2px 6px; border: 1px solid rgba(0,0,0,.18); border-radius: 6px; }
+.mzbim__filtre { font: inherit; padding: 4px 8px; border: 1px solid rgba(0,0,0,.18); border-radius: 6px; min-width: 14em; }
+.mzbim__table tr.is-alerte td { background: #fff7e6; }
