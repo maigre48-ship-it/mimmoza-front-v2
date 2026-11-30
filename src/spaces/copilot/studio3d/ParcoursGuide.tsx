@@ -19,6 +19,8 @@ import {
   type ActionParcours, type EtapeParcours, type Parcours, type StatutEtape, type TypeParcours,
 } from '../../../lib/studio/parcours.ts';
 import './ParcoursGuide.css';
+// BIM-04 : onglet « BIM & coût des travaux » (après le volume 3D), écran fourni par l'Espace 3D.
+import { ETAPE_BIM, type EtapeBim } from './bim/bimChat';
 
 export type ActionnerParcours = (etape: EtapeParcours, action: ActionParcours) => void;
 
@@ -55,17 +57,53 @@ function TexteEtape({ p, e }: { p: Parcours; e: EtapeParcours }) {
  * En-tête de l'Espace 3D : une pastille colorée par étape (navigation : quelle étape l'Espace 3D détaille) et le résumé
  * de l'étape AFFICHÉE. Aucune commande du parcours ici (elles sont dans la carte du chat).
  */
-export function ParcoursPanneau({ parcours, active, onChoisir, notice, detail }: {
+export function ParcoursPanneau({ parcours, active, onChoisir, notice, detail, bim }: {
   parcours: Parcours;
   /** Étape détaillée par l'Espace 3D (défaut : la courante). */
   active?: string | null;
-  onChoisir?: (cle: EtapeParcours['cle']) => void;
+  onChoisir?: (cle: EtapeParcours['cle'] | typeof ETAPE_BIM | 'plans') => void;
+  /** BIM-04 — étape « BIM & coût des travaux » (onglet après le volume) et son écran ; absente : rien ne change.
+   *  BIM-10 — `plans` : étape « Plans d'architecte » (onglet après BIM) et son écran dédié. */
+  bim?: { etape: EtapeBim; ecran: ReactNode; plans?: { etape: EtapeBim; ecran: ReactNode } | null } | null;
   /** Retour de la dernière action (en cours, erreur). */
   notice?: string | null;
   /** Détail affiché sous l'étape (ex. carte cadastrale ouverte depuis le chat) ; null : rien. */
   detail?: (e: EtapeParcours) => ReactNode;
 }) {
   const e = parcours.etapes.find((x) => x.cle === active) ?? prochaineEtape(parcours) ?? parcours.etapes[0];
+  // BIM-10 : onglets BIM et Plans (même rendu) ; « à mettre à jour » quand le modèle a changé depuis le chiffrage.
+  const extraActif = bim ? (active === ETAPE_BIM ? { etape: bim.etape, ecran: bim.ecran } : active === 'plans' && bim.plans ? bim.plans : null) : null;
+  const statutTexte = (x: EtapeBim) => (x.aRefaire ? 'à mettre à jour' : LIBELLES_STATUT_ETAPE[x.statut]);
+  const ongletExtra = (x: EtapeBim, cle: typeof ETAPE_BIM | 'plans') => <button key={cle} type="button" role="tab" aria-selected={active === cle} style={{ ['--etape' as string]: x.couleur }}
+    className={`mz-parcours__onglet is-${x.statut}${active === cle ? ' is-actif' : ''}`} title={`${x.titre} — ${statutTexte(x)}`}
+    aria-label={`Afficher l’étape ${x.titre}`} onClick={() => onChoisir?.(cle)}>
+    <IconeStatut statut={x.statut} numero={0} />
+    <span className="mz-parcours__onglet-libelle" aria-hidden="true">{x.libelleCourt}{x.aRefaire ? ' ↻' : ''}</span>
+  </button>;
+  const ongletBim = bim ? <>{ongletExtra(bim.etape, ETAPE_BIM)}{bim.plans ? ongletExtra(bim.plans.etape, 'plans') : null}</> : null;
+  const apresVolume = parcours.etapes.some((x) => x.cle === 'volume');
+  if (bim && extraActif) {
+    return <section className="mz-parcours mz-parcours--recap" aria-label="Étape affichée dans l’Espace 3D" style={{ ['--etape' as string]: extraActif.etape.couleur }}>
+      <nav className="mz-parcours__onglets" role="tablist" aria-label="Étapes du parcours">
+        {parcours.etapes.map((x) => [<button key={x.cle} type="button" role="tab" aria-selected={false} style={styleEtape(x)}
+          className={`mz-parcours__onglet is-${x.statut}`} title={`${String(x.numero)}. ${x.titre} — ${LIBELLES_STATUT_ETAPE[x.statut]}`}
+          aria-label={`Afficher l’étape ${String(x.numero)} — ${x.titre}`} onClick={() => onChoisir?.(x.cle)}>
+          <IconeStatut statut={x.statut} numero={x.numero} />
+          <span className="mz-parcours__onglet-libelle" aria-hidden="true"><b>{String(x.numero)}</b> {LIBELLES_COURTS_ETAPE[x.cle]}</span>
+        </button>, x.cle === 'volume' ? ongletBim : null])}
+        {!apresVolume && ongletBim}
+      </nav>
+      <div className={`mz-parcours__etape is-${extraActif.etape.statut} is-courante`}>
+        <div className="mz-parcours__ligne"><span className="mz-parcours__texte">
+          <span className="mz-parcours__titre">{extraActif.etape.titre} <em>{statutTexte(extraActif.etape)}</em></span>
+          <span className="mz-parcours__resume">{extraActif.etape.resume}</span>
+          {extraActif.etape.raison && <span className="mz-parcours__raison">{extraActif.etape.raison}</span>}
+        </span></div>
+        {extraActif.ecran}
+      </div>
+      {notice && <p className="mz-parcours__notice" role="status">{notice}</p>}
+    </section>;
+  }
   return <section className="mz-parcours mz-parcours--recap" aria-label="Étape affichée dans l’Espace 3D" style={styleEtape(e)}>
     <nav className="mz-parcours__onglets" role="tablist" aria-label="Étapes du parcours">
       {parcours.etapes.map((x) => <button key={x.cle} type="button" role="tab" aria-selected={x.cle === e.cle} style={styleEtape(x)}
@@ -74,7 +112,8 @@ export function ParcoursPanneau({ parcours, active, onChoisir, notice, detail }:
         <IconeStatut statut={x.statut} numero={x.numero} />
         {/* 24/11 : numéro + libellé court visibles sous chaque pastille (on sait quelle étape est laquelle). */}
         <span className="mz-parcours__onglet-libelle" aria-hidden="true"><b>{String(x.numero)}</b> {LIBELLES_COURTS_ETAPE[x.cle]}</span>
-      </button>)}
+      </button>).flatMap((b, i) => [b, parcours.etapes[i]!.cle === 'volume' ? ongletBim : null])}
+      {!apresVolume && ongletBim}
     </nav>
     <div className={`mz-parcours__etape is-${e.statut} is-courante`}>
       <div className="mz-parcours__ligne"><TexteEtape p={parcours} e={e} /></div>
@@ -87,8 +126,10 @@ export function ParcoursPanneau({ parcours, active, onChoisir, notice, detail }:
 /** Cibles réglées DANS la carte du chat (champ terrain, champs du programme) : le bouton de l'étape les déplie. */
 const CIBLES_DANS_LA_CARTE: ReadonlySet<string> = new Set(['terrain', 'programme']);
 
-export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, notice }: {
+export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, notice, bim }: {
   parcours: Parcours; onAction: ActionnerParcours; onType?: (t: TypeParcours) => void;
+  /** BIM-10 — étapes « BIM & coût des travaux » et « Plans d'architecte » (éléments <li>), après les étapes du parcours. */
+  bim?: ReactNode;
   /** Retour de la dernière action (en cours, erreur), affiché en tête de la carte. */
   notice?: string | null;
   /** Réglage de l'étape (terrain, programme, cible, gamme, fond) ; `ouvert` : déplié à la demande de l'utilisateur. */
@@ -136,6 +177,7 @@ export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, n
           {montrerReglage && reglage?.(e, depliee ? ouverte : null)}
         </li>;
       })}
+      {bim}
     </ol>
     {parcours.termine && <p className="mz-parcours__fini"><Circle size={10} aria-hidden="true" /> Toutes les étapes sont faites.</p>}
     {onDetail && <button type="button" className="mz-parcours__detail" onClick={onDetail}>Voir le récapitulatif dans l’Espace 3D</button>}

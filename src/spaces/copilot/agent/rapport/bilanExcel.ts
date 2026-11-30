@@ -19,6 +19,8 @@ import {
 import {
   calculerBilan, chargeFonciereSensibilite, entreesDepuisJeu, libelleEtatBilan, type ResultatBilan,
 } from './bilanCalcul.ts';
+// BIM-04 : onglet « Travaux par lot » (chiffrage du modèle 3D) relié aux hypothèses.
+import { ajouterOngletTravaux, relierHypothesesTravaux } from './travauxLotsExcel.ts';
 
 // ── Charte ───────────────────────────────────────────────────────────────────
 const VIOLET = 'FF6D5DFC', TITRE = 'FF233451', GRIS = 'FF5B5F78', FOND_TITRE = 'FFF1EFFF', ENCRE = 'FF172238';
@@ -407,6 +409,12 @@ export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport): voi
   if (m.noteBilanIdentique) bloc('À savoir', [m.noteBilanIdentique]);
   bloc('Limites', m.limites);
   bloc('Avertissement', [m.avertissement]);
+
+  // BIM-04 — chiffrage du modèle 3D : détail par lot (et lignes DPGF), relié aux hypothèses communes.
+  if (m.chiffrageTravaux) {
+    const refs = ajouterOngletTravaux(wb, m.chiffrageTravaux);
+    relierHypothesesTravaux(h, refs, LIGNE_HYP.cout_travaux_eur_m2_sdp, LIGNE_HYP.aleas_pct_travaux, m.chiffrageTravaux);
+  }
 }
 
 export function preparerClasseur(wb: ExcelJS.Workbook, m: ModeleRapport): void {

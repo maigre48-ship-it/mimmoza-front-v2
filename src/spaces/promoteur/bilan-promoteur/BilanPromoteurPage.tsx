@@ -47,6 +47,10 @@ import { BandeauSynchroModele } from "./BandeauSynchroModele";
 import { metreV2Present, publierResumeBilan } from "./canalMetreStudio";
 import { calculerSyntheseBilan, ecartProgrammationModele, logementsDuMassing, resoudreSurfaces, type ResumeBilan } from "./metreStudio";
 import { useSynchroModeleStudio } from "./useSynchroModeleStudio";
+// BIM-04 : coût des travaux tiré du chiffrage du modèle 3D (Studio), prioritaire sur le ratio quand il existe.
+import { BandeauChiffrageTravaux } from "./BandeauChiffrageTravaux";
+import { useChiffrageModele } from "../../../lib/bim/useChiffrageModele";
+import { assumptionsAvecChiffrage, lignesTravauxBilan, notesTravauxModele, sourceTravaux } from "../../../lib/bim/chiffrageVersBilan";
 import { deriveConstructionCosts } from "../terrain3d/massingConstructionCosts";
 import { shabSdpCoef } from "../shared/surfaceCoefficients";
 import { writeSyntheseRawInput } from "../shared/syntheseRawInput.store";
@@ -242,6 +246,8 @@ export const BilanPromoteurPage: React.FC = () => {
   const [studioBimLink, setStudioBimLink] = useState<StudioBimLink | null>(() => readStudioBimLink());
   // R5 — abonnement au métré v2 de Studio : chaque modification du modèle recalcule le bilan, sans clic.
   const synchro = useSynchroModeleStudio(studyId);
+  // BIM-04 — chiffrage du modèle relié à l'étude (même canal que le métré), mis à jour par empreinte.
+  const chiffrageModele = useChiffrageModele(studyId, studioBimLink?.studyId === studyId ? studioBimLink.projectId : (synchro.metre?.architectureId ?? null));
 
   useEffect(() => {
     const refresh = () => {
@@ -511,10 +517,16 @@ export const BilanPromoteurPage: React.FC = () => {
   const marcheFromLS = useMemo(() => { try { const raw = userStorage.getItem(LS_MARKET_STUDY); if (!raw) return null; const p = JSON.parse(raw); return p?.data?.market ?? null; } catch { return null; } }, []);  
   const risquesFromSnap = useMemo(() => { try { const snap = getSnapshot() as any; return snap?.risks?.data ?? null; } catch { return null; } }, []);  
 
+  // BIM-04 — priorité : chiffrage du modèle > ratio (sauf « Revenir au ratio » ou mode réhabilitation).
+  const sourceTravauxBilan = sourceTravaux({ cout: chiffrageModele.cout, choix: chiffrageModele.choix, rehabMode: ass.rehabMode });
+  const coutModele = sourceTravauxBilan === "modele" ? chiffrageModele.cout : null;
+  // Hypothèses passées au moteur unique : identiques à `ass` sans chiffrage du modèle.
+  const assMoteur = useMemo(() => (coutModele ? assumptionsAvecChiffrage(ass, coutModele) : ass), [ass, coutModele]);
+
   // ── Computed ──────────────────────────────────────────────────────────────
   const computed = useMemo(() => {
     // Moteur unique (computeProForma) via la synthèse pure partagée avec le canal temps réel.
-    const synthese = calculerSyntheseBilan({ ass, sdpM2: sdpEstimatedM2, surfaceVendableM2, massing, regionFactor: regionInfo.factor, levelsCount, parkingCost: 0 });
+    const synthese = calculerSyntheseBilan({ ass: assMoteur, sdpM2: sdpEstimatedM2, surfaceVendableM2, massing, regionFactor: regionInfo.factor, levelsCount, parkingCost: 0 });
     const pf = synthese.pf;
     const pfCoutTotal    = synthese.coutTotal;
     const pfMarge        = synthese.marge;
@@ -525,7 +537,7 @@ export const BilanPromoteurPage: React.FC = () => {
       ? programmeMix.nbParkings
       : (footprintParkingsM2 > 0 ? Math.max(1, Math.round(footprintParkingsM2 / M2_PAR_PLACE)) : 0);
     const parkingCost = nbParkingsEff * n(ass.parkingCostPerPlace, 0);
-    const pfTotalTravaux = pf.totalTravaux + ass.terrassementEur + parkingCost;
+    const pfTotalTravaux = pf.totalTravaux + assMoteur.terrassementEur + parkingCost;
 
     const lines: Line[] = [];
     lines.push({ section: "RECETTES", label: "CA logements", valueEur: pf.caLogements, hint: `${m2(surfaceVendableM2)} × ${ass.salePriceEurM2Hab} €/m²` });
@@ -542,7 +554,9 @@ export const BilanPromoteurPage: React.FC = () => {
     lines.push({ section: "B) ÉTUDES & MONTAGE", label: "Assurance DO", valueEur: pf.insuranceDo, hint: `${ass.insuranceDoPct.toFixed(1)}% travaux` });
     lines.push({ section: "B) ÉTUDES & MONTAGE", label: "Divers montage", valueEur: pf.misc, hint: "forfait" });
     lines.push({ section: "B) ÉTUDES & MONTAGE", label: "Total études & montage", valueEur: pf.totalEtudes, kind: "subtotal" });
-    if (pf.useRehab) {
+    if (coutModele) {
+      for (const l of lignesTravauxBilan(coutModele)) lines.push({ section: "C) TRAVAUX", ...l });
+    } else if (pf.useRehab) {
       lines.push({ section: "C) TRAVAUX", label: "🔧 Travaux réhabilitation (simulation)", valueEur: pf.travauxBase, hint: `${m2(ass.surfaceRehabM2)} · total + buffer` });
     } else if (pf.useMassing && massing) {
       lines.push({ section: "C) TRAVAUX", label: "Gros œuvre / structure", valueEur: pf.structureCost, hint: `${m2(sdpEstimatedM2)} × ${ass.structureCostEurM2Sdp} €/m² SDP${regionInfo.factor !== 1 ? ` · rég. ×${regionInfo.factor.toFixed(2)}` : ""}` });
@@ -555,16 +569,16 @@ export const BilanPromoteurPage: React.FC = () => {
     } else {
       lines.push({ section: "C) TRAVAUX", label: "Travaux principaux", valueEur: pf.travauxBase, hint: `${m2(sdpEstimatedM2)} × ${ass.worksCostEurM2Sdp} €/m² SDP${regionInfo.factor !== 1 ? ` · rég. ×${regionInfo.factor.toFixed(2)}` : ""}` });
     }
-    lines.push({ section: "C) TRAVAUX", label: "VRD / raccordements", valueEur: pf.vrd, hint: `${ass.vrdPct.toFixed(1)}% travaux` });
-    if (ass.terrassementEur > 0) lines.push({ section: "C) TRAVAUX", label: "Terrassement / nivellement", valueEur: ass.terrassementEur, hint: terrassementHint || "Massing 3D" });
+    if (!coutModele || pf.vrd > 0) lines.push({ section: "C) TRAVAUX", label: "VRD / raccordements", valueEur: pf.vrd, hint: `${assMoteur.vrdPct.toFixed(1)}% travaux${coutModele ? " · hors chiffrage du modèle" : ""}` });
+    if (assMoteur.terrassementEur > 0) lines.push({ section: "C) TRAVAUX", label: "Terrassement / nivellement", valueEur: assMoteur.terrassementEur, hint: terrassementHint || "Massing 3D" });
     if (parkingCost > 0) lines.push({ section: "C) TRAVAUX", label: "Parking", valueEur: parkingCost, hint: `${nbParkingsEff} pl × ${ass.parkingCostPerPlace} € · ${PARKING_LABEL[ass.parkingType]}` });
     if (pf.ascenseursCost > 0) {
       const coef = ascenseurHeightCoef(levelsCount);
       lines.push({ section: "C) TRAVAUX", label: "Ascenseurs", valueEur: pf.ascenseursCost, hint: `${n(ass.nbAscenseurs, 0)} u × ${n(ass.ascenseurBaseCostEur, 0).toLocaleString("fr-FR")} € · coeff hauteur ×${coef}` });
     }
     if (pf.sousSolCost > 0) lines.push({ section: "C) TRAVAUX", label: "Sous-sol", valueEur: pf.sousSolCost, hint: `${m2(n(ass.surfaceSousSolM2, 0))}/niv. × ${n(ass.nbSousSols, 0)} niveaux × ${n(ass.coutSousSolEurM2, 0)} €/m²` });
-    lines.push({ section: "C) TRAVAUX", label: "Aménagements extérieurs", valueEur: pf.ext, hint: `${ass.extPct.toFixed(1)}% travaux` });
-    lines.push({ section: "C) TRAVAUX", label: "Aléas travaux", valueEur: pf.aleas, hint: `${ass.contingencyPct.toFixed(1)}% travaux` });
+    if (!coutModele || pf.ext > 0) lines.push({ section: "C) TRAVAUX", label: "Aménagements extérieurs", valueEur: pf.ext, hint: `${assMoteur.extPct.toFixed(1)}% travaux${coutModele ? " · hors chiffrage du modèle" : ""}` });
+    lines.push({ section: "C) TRAVAUX", label: "Aléas travaux", valueEur: pf.aleas, hint: `${assMoteur.contingencyPct.toFixed(1)}% travaux${coutModele ? " · aléas du chiffrage" : ""}` });
     lines.push({ section: "C) TRAVAUX", label: "Total travaux", valueEur: pfTotalTravaux, kind: "subtotal" });
     if (sdpEstimatedM2 > 0) lines.push({ section: "C) TRAVAUX", label: "↳ Prix moyen travaux", valueEur: Math.round(pfTotalTravaux / sdpEstimatedM2), hint: "€/m² SDP — indicatif (tous lots)" });
     lines.push({ section: "D) TAXES", label: "Taxe d'aménagement", valueEur: pf.taxeAmenagement, hint: `${ass.taxeAmenagementEurM2Sdp} €/m² SDP` });
@@ -582,13 +596,14 @@ export const BilanPromoteurPage: React.FC = () => {
     if (sdpEstimatedM2 <= 0) notes.push("Surface SDP = 0 : renseignez la surface réhabilitée.");
     if (ass.salePriceEurM2Hab <= 0) notes.push("Prix de vente €/m² non renseigné : CA = 0.");
     if (!n(ass.landPriceEur, 0)) notes.push("Foncier non renseigné : le bilan est incomplet.");
-    if (ass.terrassementEur > 0) notes.push(`Terrassement intégré : ${eur(ass.terrassementEur)} HT (${terrassementHint}).`);
-    if (pf.useRehab) notes.push(`Mode Réhabilitation — Travaux = ${eur(pf.travauxBase)} · Surface = ${m2(ass.surfaceRehabM2)}.`);
+    if (assMoteur.terrassementEur > 0) notes.push(`Terrassement intégré : ${eur(assMoteur.terrassementEur)} HT (${terrassementHint}).`);
+    if (coutModele) notes.push(...notesTravauxModele(coutModele));
+    if (pf.useRehab && !coutModele) notes.push(`Mode Réhabilitation — Travaux = ${eur(pf.travauxBase)} · Surface = ${m2(ass.surfaceRehabM2)}.`);
     if (sdpSource === "programmation") notes.push(`SDP pilotée par la Programmation — ${m2(sdpEstimatedM2)} (Σ ${programmeMix.batiments.length} bâtiment(s), proxy SHAB + commerce).`);
     if (sdpSource === "massing" && sdpProgrammeValue > 0) notes.push(`SDP pilotée par le modèle 3D — ${m2(sdpEstimatedM2)} ; la Programmation (${m2(sdpProgrammeValue)}) reste l'objectif affiché.`);
-    if (massing && !ass.rehabMode) notes.push(`Massing 3D connecté — chiffrage détaillé actif (façade, toiture, menuiseries)${sdpSource === "massing" ? ` · SDP métré ${m2(massing.totaux.sdpM2)}` : ""} · ${nbLogementsEffectif} logement(s).`);
+    if (massing && !ass.rehabMode && !coutModele) notes.push(`Massing 3D connecté — chiffrage détaillé actif (façade, toiture, menuiseries)${sdpSource === "massing" ? ` · SDP métré ${m2(massing.totaux.sdpM2)}` : ""} · ${nbLogementsEffectif} logement(s).`);
     if (pf.useMassing && ass.autoCosts && derivedCosts) notes.push(`Prix construction auto — ${derivedCosts.basis}.`);
-    if (regionInfo.factor !== 1) notes.push(`Coefficient régional ×${regionInfo.factor.toFixed(2)} (${regionInfo.label}) appliqué aux coûts de construction principaux.`);
+    if (regionInfo.factor !== 1 && !coutModele) notes.push(`Coefficient régional ×${regionInfo.factor.toFixed(2)} (${regionInfo.label}) appliqué aux coûts de construction principaux.`);
 
     const safeNb = nbLogementsEffectif > 0 ? nbLogementsEffectif : 1;
     return {
@@ -601,7 +616,7 @@ export const BilanPromoteurPage: React.FC = () => {
       coutParLogement: pfCoutTotal / safeNb,
       margeParLogement: pfMarge / safeNb,
     };
-  }, [ass, sdpEstimatedM2, surfaceVendableM2, nbLogementsEffectif, terrassementHint, massing, derivedCosts, programmeMix, footprintParkingsM2, regionInfo, levelsCount, sdpSource, sdpProgrammeValue]);
+  }, [ass, assMoteur, coutModele, sdpEstimatedM2, surfaceVendableM2, nbLogementsEffectif, terrassementHint, massing, derivedCosts, programmeMix, footprintParkingsM2, regionInfo, levelsCount, sdpSource, sdpProgrammeValue]);
 
   // Les montants affichés dans Studio viennent du calcul effectif de ce Bilan.
   useEffect(() => {
@@ -639,15 +654,15 @@ export const BilanPromoteurPage: React.FC = () => {
 
   // ── Stress test (sensibilité) ───────────────────────────────────────────────
   const sensitivity = useMemo(() => {
-    const pfA = computeProForma(ass, sdpEstimatedM2, surfaceVendableM2, massing, 1.05, regionInfo.factor, levelsCount);
-    const pfB = computeProForma({ ...ass, salePriceEurM2Hab: ass.salePriceEurM2Hab * 0.95 }, sdpEstimatedM2, surfaceVendableM2, massing, 1, regionInfo.factor, levelsCount);
-    const terr = ass.terrassementEur;
+    const pfA = computeProForma(assMoteur, sdpEstimatedM2, surfaceVendableM2, massing, 1.05, regionInfo.factor, levelsCount);
+    const pfB = computeProForma({ ...assMoteur, salePriceEurM2Hab: ass.salePriceEurM2Hab * 0.95 }, sdpEstimatedM2, surfaceVendableM2, massing, 1, regionInfo.factor, levelsCount);
+    const terr = assMoteur.terrassementEur;
     return {
       base: { marge: computed.marge, margePct: computed.margePct },
       scenarioA: { label: "+5% coût travaux",  marge: pfA.caTotal - pfA.coutTotal - terr, margePct: pfA.caTotal > 0 ? ((pfA.caTotal - pfA.coutTotal - terr) / pfA.caTotal) * 100 : 0, deltaMarge: (pfA.caTotal - pfA.coutTotal - terr) - computed.marge, deltaPct: (pfA.caTotal > 0 ? ((pfA.caTotal - pfA.coutTotal - terr) / pfA.caTotal) * 100 : 0) - computed.margePct },
       scenarioB: { label: "-5% prix de vente", marge: pfB.caTotal - pfB.coutTotal - terr, margePct: pfB.caTotal > 0 ? ((pfB.caTotal - pfB.coutTotal - terr) / pfB.caTotal) * 100 : 0, deltaMarge: (pfB.caTotal - pfB.coutTotal - terr) - computed.marge, deltaPct: (pfB.caTotal > 0 ? ((pfB.caTotal - pfB.coutTotal - terr) / pfB.caTotal) * 100 : 0) - computed.margePct },
     };
-  }, [ass, sdpEstimatedM2, surfaceVendableM2, computed.marge, computed.margePct, massing, regionInfo, levelsCount]);
+  }, [ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, computed.marge, computed.margePct, massing, regionInfo, levelsCount]);
 
   // ── Faisabilité foncière : foncier max exact, charge foncière marché, planning, TRI, scores ──
   const feasibility = useMemo(() => {
@@ -656,9 +671,9 @@ export const BilanPromoteurPage: React.FC = () => {
 
     // ── ÉV.1 — Foncier max admissible EXACT (dichotomie). ──
     const foncierMaxExact = computeFoncierMaxAdmissible({
-      ass, sdpEstimatedM2, surfaceVendableM2, massing,
+      ass: assMoteur, sdpEstimatedM2, surfaceVendableM2, massing,
       regionFactor: regionInfo.factor, levelsCount,
-      terrassementEur: ass.terrassementEur, parkingCost: computed.parkingCost, targetMarginPct: tPct,
+      terrassementEur: assMoteur.terrassementEur, parkingCost: computed.parkingCost, targetMarginPct: tPct,
     });
     const foncierMax    = foncierMaxExact;
     const foncierActuel = n(ass.landPriceEur, 0);
@@ -909,7 +924,7 @@ export const BilanPromoteurPage: React.FC = () => {
       smartLabel, smartColor, hasPlu,
       label, color,
     };
-  }, [computed.caTotal, computed.coutTotal, computed.marge, computed.margePct, computed.parkingCost, ass, sdpEstimatedM2, surfaceVendableM2, totalHeightM, massing, regionInfo, levelsCount, sensitivity, study?.marche, study?.plu, marcheFromLS, risquesFromSnap]);
+  }, [computed.caTotal, computed.coutTotal, computed.marge, computed.margePct, computed.parkingCost, ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, totalHeightM, massing, regionInfo, levelsCount, sensitivity, study?.marche, study?.plu, marcheFromLS, risquesFromSnap]);
 
   // ── rawInput synthèse ─────────────────────────────────────────────────────
   const synthesisRawInput = useMemo((): PromoteurRawInput => {
@@ -935,9 +950,9 @@ export const BilanPromoteurPage: React.FC = () => {
       marche: { prixNeufM2: study?.marche?.prix_m2_neuf ?? (pricesLS?.median_eur_m2 > 0 ? pricesLS.median_eur_m2 : undefined) ?? (ass.salePriceEurM2Hab > 0 ? ass.salePriceEurM2Hab : undefined), prixAncienM2: study?.marche?.prix_m2_ancien ?? (dvfLS?.prix_m2_median > 0 ? dvfLS.prix_m2_median : undefined) ?? undefined, nbTransactionsDvf: (dvfForInput.nbTransactions ?? undefined) ?? (dvfLS?.nb_transactions > 0 ? dvfLS.nb_transactions : undefined) ?? (transactionsLS?.count > 0 ? transactionsLS.count : undefined) ?? undefined, prixMoyenDvf: (dvfForInput.prixMoyen ?? undefined) ?? (dvfLS?.prix_m2_moyen > 0 ? dvfLS.prix_m2_moyen : undefined) ?? (pricesLS?.mean_eur_m2 > 0 ? pricesLS.mean_eur_m2 : undefined) ?? undefined, offreConcurrente: (study?.marche as Record<string, any> | undefined)?.nb_programmes_concurrents ?? undefined, absorptionMensuelle: (dvfForInput.absorptionMensuelle ?? undefined) ?? (dvfLS?.absorption_mensuelle ?? undefined) ?? undefined },
       risques: { risquesIdentifies, zonageRisque, scoreGlobal: riskScoreGlobal ?? undefined, nbCatnat: riskData?.gaspar?.catnat_count ?? undefined, nbSeveso: riskData?.icpe ? (riskData.icpe.seveso_haut_count ?? 0) + (riskData.icpe.seveso_bas_count ?? 0) : undefined, pprCount: riskData?.gaspar?.ppr_count ?? undefined, classeRadon: riskData?.radon?.classe_potentiel ?? undefined } as any,
       evaluation: { prixVenteM2: ass.salePriceEurM2Hab > 0 ? ass.salePriceEurM2Hab : undefined, prixVenteTotal: computed.caTotal > 0 ? computed.caTotal : undefined, nbLogementsLibres: nbLogementsEffectif > 0 ? nbLogementsEffectif : undefined },
-      bilan: { coutFoncier: prixFoncierBrut > 0 ? prixFoncierBrut : undefined, coutTravaux: computed.totalTravaux > 0 ? computed.totalTravaux : undefined, coutTravauxM2: ass.rehabMode ? undefined : (ass.worksCostEurM2Sdp > 0 ? ass.worksCostEurM2Sdp : undefined), fraisFinanciers: computed.totalFin > 0 ? computed.totalFin : undefined, fraisCommercialisation: computed.totalCom > 0 ? computed.totalCom : undefined, fraisGestion: computed.totalEtudes > 0 ? computed.totalEtudes : undefined, chiffreAffaires: computed.caTotal > 0 ? computed.caTotal : undefined, margeNette: computed.marge, margeNettePercent: computed.margePct, trnRendement: computed.caTotal > 0 && computed.coutTotal > 0 ? (computed.marge / computed.coutTotal) * 100 : undefined, fondsPropres: undefined, creditPromoteur: undefined },
+      bilan: { coutFoncier: prixFoncierBrut > 0 ? prixFoncierBrut : undefined, coutTravaux: computed.totalTravaux > 0 ? computed.totalTravaux : undefined, coutTravauxM2: coutModele ? (coutModele.parM2SDP ?? undefined) : ass.rehabMode ? undefined : (ass.worksCostEurM2Sdp > 0 ? ass.worksCostEurM2Sdp : undefined), fraisFinanciers: computed.totalFin > 0 ? computed.totalFin : undefined, fraisCommercialisation: computed.totalCom > 0 ? computed.totalCom : undefined, fraisGestion: computed.totalEtudes > 0 ? computed.totalEtudes : undefined, chiffreAffaires: computed.caTotal > 0 ? computed.caTotal : undefined, margeNette: computed.marge, margeNettePercent: computed.margePct, trnRendement: computed.caTotal > 0 && computed.coutTotal > 0 ? (computed.marge / computed.coutTotal) * 100 : undefined, fondsPropres: undefined, creditPromoteur: undefined },
     };
-  }, [study, ass, computed, sdpEstimatedM2, nbLogementsEffectif, levelsCount, totalHeightM, footprintBuildingsM2, buildingKind, communeNom, codePostal, marcheFromLS, risquesFromSnap]);
+  }, [study, ass, coutModele, computed, sdpEstimatedM2, nbLogementsEffectif, levelsCount, totalHeightM, footprintBuildingsM2, buildingKind, communeNom, codePostal, marcheFromLS, risquesFromSnap]);
 
   useEffect(() => {
     if (!(computed.caTotal > 0)) return;
@@ -1250,6 +1265,7 @@ export const BilanPromoteurPage: React.FC = () => {
               </div>
             </div>}
             {studioBimLink?.studyId === studyId && <p style={{ marginBottom: 16, fontSize: 12, color: '#065f46' }}>Studio 3D relié à cette étude : les changements de la maquette actualisent le métré, et les prix du Bilan sont renvoyés dans Studio.</p>}
+            <BandeauChiffrageTravaux cout={chiffrageModele.cout} source={sourceTravauxBilan} rehab={ass.rehabMode} onChoisir={chiffrageModele.choisir} />
             <BandeauSynchroModele modeleActif={modeleActif} origine={origineModele} majLe={synchro.majModeleLe} metre={origineModele === "studio" ? synchro.metre : null} ecart={ecartModele} programmationPresente={sdpProgrammeValue > 0} />
             {realConflict && <ConflictBanner rehabTotal={ass.travauxRehabTotal} onUseNeuf={activateNeufMode} onUseRehab={activateRehabMode} />}
             {!realConflict && ass.rehabMode && ass.travauxRehabTotal > 0 && <RehabBanner rehabTotal={ass.travauxRehabTotal} surfaceM2={ass.surfaceRehabM2} onClear={clearRehabMode} />}

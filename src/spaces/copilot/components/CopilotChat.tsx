@@ -27,6 +27,7 @@ import './CopilotFenetres.css';
 // VIS-17 — parcours guidé (image / film / visite) : calculé une fois ici, montré dans l'Espace 3D et dans le chat.
 import { useParcours } from '../studio3d/useParcours';
 import { CarteParcours, type ActionnerParcours } from '../studio3d/ParcoursGuide';
+import { EtapesBimChat } from '../studio3d/bim/EtapesBimChat'; // BIM-10 : étapes BIM et Plans dans la carte du parcours
 // VIS-20 : champs des étapes 1 (terrain) et 2 (programme) aussi dans la carte du chat.
 import { reglageDeLEtape } from '../studio3d/ReglagesParcours';
 import { ancreCarteParcours } from '../studio3d/parcoursEcran';
@@ -35,6 +36,8 @@ import { EVENEMENT_PARCOURS_STUDIO, type DemandeParcoursStudio } from '../studio
 import { messageValidationApercu } from '@/lib/studio/parcours';
 import { lancerMissionDuDevis, suivreMissionUi } from '../agent/lancementMission';
 import { adresseCatalogueConversation } from '../studio3d/selectionCatalogue';
+// BIM-04 : « Voir le détail » / « Voir les lots sur la maquette » de la carte du chat → Espace 3D sur l'étape BIM.
+import { ETAPE_BIM, EVENEMENT_OUVRIR_BIM, type DemandeOuvertureBim } from '../studio3d/bim/bimChat';
 
 /** Fenêtre « Espace 3D » : ouverte, agrandie, réduite en bande sur le côté, ou fermée. */
 type EtatFenetre3D = 'ouvert' | 'large' | 'reduit' | 'ferme';
@@ -221,6 +224,16 @@ export function CopilotChat({
     });
     setPleinEcran(false);
   };
+  useEffect(() => {
+    const ouvrirBim = (e: Event) => {
+      const d = (e as CustomEvent<DemandeOuvertureBim>).detail;
+      if (!d || d.conversationId !== (currentConversationId ?? null)) return;
+      montrerPanneau3D();
+      setEtapePanneau((p) => ({ cle: d.vue === 'plans' ? 'plans' : ETAPE_BIM, jeton: (p?.jeton ?? 0) + 1 }));
+    };
+    window.addEventListener(EVENEMENT_OUVRIR_BIM, ouvrirBim);
+    return () => window.removeEventListener(EVENEMENT_OUVRIR_BIM, ouvrirBim);
+  }, [currentConversationId]);
   const commanderPanneau = (cible: CommandeParcours['cible']) => {
     montrerPanneau3D();
     setCommandeParcours((p) => ({ cible, type: parcoursEcran.parcours.type, jeton: (p?.jeton ?? 0) + 1, conversation: currentConversationId ?? null }));
@@ -412,6 +425,7 @@ export function CopilotChat({
             if (index !== messages.length - 1 || !ancreParcours || isStreaming || m.status === 'streaming' || !parcoursEcran.charge) return message;
             return <Fragment key={m.id}>{message}<CarteParcours parcours={parcoursEcran.parcours} onAction={actionnerParcours}
               onType={parcoursEcran.choisirType} onDetail={() => commanderPanneau('parcours')} notice={noticeParcours}
+              bim={<EtapesBimChat conversationId={currentConversationId ?? null} statutVolume={parcoursEcran.parcours.etapes.find((x) => x.cle === 'volume')?.statut ?? null} />}
               reglage={(e, ouvert) => reglageDeLEtape(e, { conversationId: currentConversationId ?? null, messages: messages as never, onSend: (t) => handleSend(t), dansLeChat: true, onOuvrirCarte: () => commanderPanneau('terrain-carte'),
                 ouvert: ouvert ? { cle: ouvert.cle, carte: false, jeton: ouvert.jeton } : null })} /></Fragment>;
           })

@@ -104,6 +104,8 @@ import {
   configurateurPertinent, executerOutilConfigurateurLot, executerOutilVariantesFacade, OUTIL_CONFIGURATEUR_LOT, OUTIL_CONFIGURATEUR_LOT_DEF,
   OUTIL_VARIANTES_FACADE, OUTIL_VARIANTES_FACADE_DEF, variantesPertinentes,
 } from './agent/variantes-configurateur.ts';
+// BIM-04 : maquette BIM (IFC), chiffrage des travaux (par corps d'état, DPGF), prix de l'utilisateur, téléchargements.
+import { bimPertinent, executerOutilBimTravaux, OUTIL_BIM_TRAVAUX, OUTIL_BIM_TRAVAUX_DEF } from './agent/bim-travaux.ts';
 import { executerOutilRevueCommentaires, lecteurRevueSupabase, OUTIL_REVUE_COMMENTAIRES, OUTIL_REVUE_COMMENTAIRES_DEF, revueCommentairesPertinente } from './agent/revue-commentaires.ts';
 /** VIS-71 — style de façade demandé dans le message REÇU : enregistré par le serveur (relu au prochain devis / lancement). */
 function consigneStyleFacade(texte: string): string | null {
@@ -4671,6 +4673,8 @@ const TOOLS: ToolDef[] = [
   OUTIL_VARIANTES_FACADE_DEF,
   OUTIL_CONFIGURATEUR_LOT_DEF,
   OUTIL_REVUE_COMMENTAIRES_DEF,
+  // BIM-04 : BIM et coût des travaux (proposé seulement quand le tour en parle) ; aucun débit.
+  OUTIL_BIM_TRAVAUX_DEF,
 ];
 
 /**
@@ -4883,6 +4887,11 @@ async function executeTool(
         userId: auth?.userId ?? null, conversationId: typeof brut.conversation_id === 'string' ? brut.conversation_id : null,
         lire: lecteurRevueSupabase(getAdmin(), base ? (chemin) => `${base}/storage/v1/object/public/visites/${chemin}` : null),
       })) as ToolResult;
+    }
+    case OUTIL_BIM_TRAVAUX: {
+      // BIM-04 : geste BIM lu dans le message REÇU (sans IA), commande du pont validée et transmise au Studio par le site.
+      const brut = ctx as unknown as Record<string, unknown>;
+      return executerOutilBimTravaux(input, { texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '' }) as ToolResult;
     }
     default:
       return { status: 'error', source: 'copilot', message: `Tool inconnu : ${name}` };
@@ -11185,6 +11194,8 @@ async function runOrchestrator(params: {
     .filter((tool) => agentDisponible(ctx.vertical) || !(tool.name === OUTIL_DOSSIER_CLIENT || tool.name === OUTIL_QUARTIER_VENTE || tool.name === OUTIL_GRILLE_VENTE))
     // VIS-85 : variantes de façade, configurateur du lot et revue client, réservés eux aussi au vertical promoteur.
     .filter((tool) => agentDisponible(ctx.vertical) || !(tool.name === OUTIL_VARIANTES_FACADE || tool.name === OUTIL_CONFIGURATEUR_LOT || tool.name === OUTIL_REVUE_COMMENTAIRES))
+    // BIM-04 : BIM et coût des travaux, réservé lui aussi au vertical promoteur.
+    .filter((tool) => agentDisponible(ctx.vertical) || tool.name !== OUTIL_BIM_TRAVAUX)
     .filter((tool) => !outilHorsChat(tool.name, ctx.route));
   const lastUserMessage = [...params.messages].reverse().find((message) => message.role === 'user');
   const userText = lastUserMessage ? extractText(lastUserMessage.content) : '';
@@ -11268,6 +11279,8 @@ async function runOrchestrator(params: {
   const variantesAuTour = agentDisponible(ctx.vertical) && !filmAuTour && variantesPertinentes([userText]);
   const configurateurAuTour = agentDisponible(ctx.vertical) && !filmAuTour && configurateurPertinent([userText]);
   const revueAuTour = agentDisponible(ctx.vertical) && revueCommentairesPertinente([userText]);
+  // BIM-04 — BIM et coût des travaux : proposé quand le tour (ou la question précédente de Mimmo) en parle.
+  const bimAuTour = agentDisponible(ctx.vertical) && !filmAuTour && bimPertinent([userText, lastAssistantMessage ? extractText(lastAssistantMessage.content) : '']);
   if (quartierAuTour) system = `${system}\n\n${CONSIGNE_QUARTIER}`;
   // VIS-65 / VIS-71 — style de façade demandé en une phrase (« passe la façade en contemporain bois et zinc »).
   const consigneStyle = agentDisponible(ctx.vertical) ? consigneStyleFacade(userText) : null;
@@ -11297,6 +11310,7 @@ async function runOrchestrator(params: {
     ...(variantesAuTour ? [OUTIL_VARIANTES_FACADE] : []),
     ...(configurateurAuTour ? [OUTIL_CONFIGURATEUR_LOT] : []),
     ...(revueAuTour ? [OUTIL_REVUE_COMMENTAIRES] : []),
+    ...(bimAuTour ? [OUTIL_BIM_TRAVAUX] : []),
   ]);
 
   // VIS-46 : tour « film » (hors clic) → pas de devis direct aux anciennes options ; le lancement passe par la carte.

@@ -9,6 +9,9 @@
 
 import { mettreEnForme, phrasesLisibles } from '../../utils/lisibilite.ts';
 
+// BIM-04 : type seul (aucun code importé).
+import type { CoutTravauxModele } from '../../../../lib/bim/chiffrageVersBilan.ts';
+
 export type Nombre = number | null;
 
 type Obj = Record<string, unknown>;
@@ -315,6 +318,8 @@ export interface ModeleRapport {
   /** Message honnête quand tous les terrains ont la même charge foncière. */
   noteBilanIdentique: string | null;
   avertissement: string;
+  /** BIM-04 — chiffrage du modèle 3D (détail par lot, onglet « Travaux par lot » de l'Excel) ; absent : ratio. */
+  chiffrageTravaux?: CoutTravauxModele | null;
 }
 
 export const AVERTISSEMENT =

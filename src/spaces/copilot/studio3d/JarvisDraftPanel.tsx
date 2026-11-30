@@ -48,6 +48,11 @@ import { limitesDossier } from './briefCreatif';
 // VIS-17 — parcours guidé en tête du panneau ; les étapes ouvrent les outils existants (fiche, habillage, brief relié
 // au rendu, feuille « Film, visite 360° ou image »).
 import { ParcoursPanneau, type ActionnerParcours } from './ParcoursGuide';
+// BIM-04 : écran « BIM & coût des travaux » (onglet après le volume 3D).
+import { EcranBimCout } from './bim/EcranBimCout';
+import { useEtapeBim, useEtapePlans } from './bim/useEtapeBim';
+import { EcranPlansArchitecte } from './bim/EcranPlansArchitecte'; // BIM-10
+import { ETAPE_BIM } from './bim/bimChat';
 // VIS-18b : petits réglages dans les étapes (cible, gamme sans étude ; fond de l'image).
 import { reglageDeLEtape } from './ReglagesParcours';
 import { COULEURS_ETAPE, type CibleParcours, type Parcours, type TypeParcours } from '@/lib/studio/parcours';
@@ -239,6 +244,8 @@ export function JarvisDraftPanel({ messages, conversationId, onOpenStudio, onPre
   // 23/11 — UN ÉCRAN PAR ÉTAPE : l'Espace 3D n'affiche que le contenu de l'étape active (celle cliquée dans le chat,
   // sinon l'étape courante du parcours) ; les pastilles de l'en-tête changent l'étape affichée.
   const [etapeChoisie, setEtapeChoisie] = useState<string | null>(null);
+  const etapeBimEcran = useEtapeBim(conversationId ?? null, parcours?.etapes.find((x) => x.cle === 'volume')?.statut ?? null);
+  const etapePlansEcran = useEtapePlans(conversationId ?? null, parcours?.etapes.find((x) => x.cle === 'volume')?.statut ?? null); // BIM-10
   const jetonEtape = etapeDemandee?.jeton ?? 0;
   // L'étape choisie retombe sur l'étape courante quand la conversation change ou que le parcours avance (pas au montage :
   // le panneau peut s'ouvrir justement parce qu'une étape vient d'être cliquée).
@@ -250,7 +257,7 @@ export function JarvisDraftPanel({ messages, conversationId, onOpenStudio, onPre
   useEffect(() => { if (etapeDemandee && jetonEtape > 0) setEtapeChoisie(etapeDemandee.cle); }, [jetonEtape]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (habillage?.ouverte) setEtapeChoisie('style'); }, [habillage?.jeton, habillage?.ouverte]);
   const clesEtapes = parcours?.etapes.map((e) => e.cle as string) ?? [];
-  const etapeActive = parcours ? (etapeChoisie && clesEtapes.includes(etapeChoisie) ? etapeChoisie : parcours.courante ?? clesEtapes[clesEtapes.length - 1] ?? null) : null;
+  const etapeActive = parcours ? (etapeChoisie === ETAPE_BIM || etapeChoisie === 'plans' ? etapeChoisie : etapeChoisie && clesEtapes.includes(etapeChoisie) ? etapeChoisie : parcours.courante ?? clesEtapes[clesEtapes.length - 1] ?? null) : null;
   /** Vrai si l'écran de l'une de ces étapes est affiché (sans parcours : tout est affiché, comme avant). */
   const vu = (...cles: string[]) => !etapeActive || cles.includes(etapeActive);
   const cache = (...cles: string[]) => (vu(...cles) ? undefined : { display: 'none' as const });
@@ -272,6 +279,7 @@ export function JarvisDraftPanel({ messages, conversationId, onOpenStudio, onPre
   // l'étape 1, quand le chat la demande (« Choisir sur la carte »).
   const parcoursUi = parcours ? <div ref={refParcours}>
     <ParcoursPanneau parcours={parcours} active={etapeActive} onChoisir={(cle) => setEtapeChoisie(cle)} notice={noticeParcours ?? null}
+      bim={{ etape: etapeBimEcran, ecran: <EcranBimCout conversationId={conversationId ?? null} />, plans: { etape: etapePlansEcran, ecran: <EcranPlansArchitecte conversationId={conversationId ?? null} /> } }}
       detail={(e) => (e.cle === 'terrain' && reglageOuvert?.cle === 'terrain' && reglageOuvert.carte
         ? reglageDeLEtape(e, { conversationId, messages: messages as never, onSend, ouvert: reglageOuvert }) : null)} />
     {noteParcours && <p role="status" className="jarvis-dossier__proposal">{noteParcours}</p>}

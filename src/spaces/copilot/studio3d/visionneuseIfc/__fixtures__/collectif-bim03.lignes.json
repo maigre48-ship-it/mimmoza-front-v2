@@ -1,0 +1,52 @@
+[
+ {
+  "id": "03.voile-beton-ext-20.b1.L0",
+  "lot": "03",
+  "ouvrage": "voile-beton-ext-20",
+  "designation": "Voile béton extérieur 20 cm",
+  "unite": "m2",
+  "quantite": 100,
+  "source": "mesure",
+  "regle": "longueur × hauteur − baies"
+ },
+ {
+  "id": "06.ite-pse-14.b1.L0",
+  "lot": "06",
+  "ouvrage": "ite-pse-14",
+  "designation": "ITE PSE 14 cm",
+  "unite": "m2",
+  "quantite": 90,
+  "source": "mesure",
+  "regle": "surface nette de façade"
+ },
+ {
+  "id": "02.semelle-filante.b1.L0",
+  "lot": "02",
+  "ouvrage": "semelle-filante",
+  "designation": "Semelle filante béton armé",
+  "unite": "m3",
+  "quantite": 12,
+  "source": "estime",
+  "regle": "section supposée"
+ },
+ {
+  "id": "07.fenetre-pvc.b1.L0",
+  "lot": "07",
+  "ouvrage": "fenetre-pvc",
+  "designation": "Fenêtre PVC",
+  "unite": "U",
+  "quantite": 13,
+  "source": "mesure",
+  "regle": "comptage"
+ },
+ {
+  "id": "00.installation.b1",
+  "lot": "00",
+  "ouvrage": "installation",
+  "designation": "Installation de chantier",
+  "unite": "forfait",
+  "quantite": 1,
+  "source": "estime",
+  "regle": "forfait"
+ }
+]
