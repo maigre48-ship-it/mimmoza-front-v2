@@ -2,6 +2,8 @@
 import { AlertTriangle, Check, Info, Loader2, Wrench } from 'lucide-react';
 import type { ActiveToolCall } from '../types/copilot.types';
 import { COPILOT_THEME as T } from './copilotTheme';
+// BIM-17 : étapes de l'agent (commande au Studio, attente, état du projet) affichées en clair.
+import { libelleEtapeAgent } from '../lib/etapesAgent';
 
 function readWebSources(output: unknown): { title: string; url: string }[] {
   if (!output || typeof output !== 'object') return [];
@@ -113,7 +115,7 @@ export function CopilotToolCallCard({ call }: { call: ActiveToolCall }) {
     : isFetch ? 'Cette page n’a pas pu être lue. Les sources déjà trouvées par la recherche restent disponibles ; leur contenu intégral n’est pas confirmé par cette lecture.'
     : 'Cet appel de recherche n’a pas abouti. Les autres recherches et les outils métier conservent leurs résultats.';
   const Icon = v.icon;
-  const label = TOOL_LABELS[call.name] ?? call.name;
+  const label = libelleEtapeAgent(call.name, call.input, call.output) ?? TOOL_LABELS[call.name] ?? call.name;
 
   return (
     <div>

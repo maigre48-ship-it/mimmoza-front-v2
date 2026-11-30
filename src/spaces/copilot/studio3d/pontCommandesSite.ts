@@ -334,6 +334,8 @@ export const OUTIL_GRILLE_VENTE = 'grille_vente';
 /** VIS-85 (VIS-83) : `variantes_facade` et `configurateur_lot` rendent AUSSI une carte `commande-studio`, transmise pareil. */
 export const OUTIL_VARIANTES_FACADE = 'variantes_facade';
 export const OUTIL_CONFIGURATEUR_LOT = 'configurateur_lot';
+/** BIM-17 : `studio_commande` (catalogue complet du Studio) rend la MÊME carte `commande-studio`, transmise pareil. */
+export const OUTIL_STUDIO_COMMANDE = 'studio_commande';
 /** Au-delà, une carte relue (ancienne conversation) n'envoie plus rien d'elle-même. */
 export const FENETRE_ENVOI_MS = 15 * 60_000;
 
@@ -349,7 +351,7 @@ const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /** PURE — carte d'un appel `studio_commander` terminé (null : autre outil, en cours, ou attente de l'accord). */
 export function lireCarteCommande(tc: { id: string; name: string; status?: string; output?: unknown }): CarteCommande | null {
-  if ((tc.name !== OUTIL_STUDIO_COMMANDER && tc.name !== OUTIL_GRILLE_VENTE && tc.name !== OUTIL_VARIANTES_FACADE && tc.name !== OUTIL_CONFIGURATEUR_LOT) || tc.status === 'running') return null;
+  if ((tc.name !== OUTIL_STUDIO_COMMANDER && tc.name !== OUTIL_GRILLE_VENTE && tc.name !== OUTIL_VARIANTES_FACADE && tc.name !== OUTIL_CONFIGURATEUR_LOT && tc.name !== OUTIL_STUDIO_COMMANDE) || tc.status === 'running') return null;
   const o = tc.output;
   if (!estObjet(o) || o.status !== 'ok' || !estObjet(o.data) || o.data.carte !== 'commande-studio') return null;
   const d = o.data;
