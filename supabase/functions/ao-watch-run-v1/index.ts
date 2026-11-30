@@ -22,6 +22,7 @@
 // =============================================================================
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { identifierAppelant, reponseNonAutorise } from '../_shared/auth/appelant.ts';
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -80,6 +81,8 @@ async function chercherAvis(v: Veille): Promise<Record<string, unknown>[]> {
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  // SÉCURITÉ P0 : verify_jwt = false — seuls pg_cron (secret partagé) et la clé de service déclenchent le run.
+  if (!(await identifierAppelant(req, ['cron', 'service']))) return reponseNonAutorise(CORS);
 
   if (!SUPABASE_URL || !SERVICE_KEY) {
     return json({ status: 'error', summary: 'SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY absent.' });

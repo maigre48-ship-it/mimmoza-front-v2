@@ -33,6 +33,7 @@
 //   - INTERNAL_ANON_JWT (JWT anon "eyJ...", used ONLY as fallback for internal calls)
 
 import { corsHeaders } from "../_shared/cors.ts";
+import { identifierAppelant, reponseNonAutorise } from "../_shared/auth/appelant.ts";
 
 // -----------------------------
 // Versioning (single source of truth)
@@ -849,6 +850,8 @@ function buildStatsSamplePointsAdaptive(
 // -----------------------------
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  // SÉCURITÉ P0 : verify_jwt = false en production — l'appelant est vérifié ici (service, utilisateur).
+  if (!(await identifierAppelant(req, ["service", "utilisateur"]))) return reponseNonAutorise(corsHeaders);
 
   const started = Date.now();
 

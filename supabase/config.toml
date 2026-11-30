@@ -44,7 +44,8 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.ao-watch-run-v1]
-verify_jwt = true
+# SÉCURITÉ P0 : contrôle de l'appelant dans le code (_shared/auth/appelant.ts).
+verify_jwt = false
 
 [functions.api-gateway]
 verify_jwt = false
@@ -59,6 +60,7 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.auth-bridge]
+# SÉCURITÉ P0 : contrôle de l'appelant dans le code (_shared/auth/appelant.ts ; auth-bridge : 410).
 verify_jwt = false
 
 [functions.banque-committee-report-v1]
@@ -83,6 +85,7 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.bpe-proxy]
+# SÉCURITÉ P0 : contrôle de l'appelant dans le code (_shared/auth/appelant.ts ; auth-bridge : 410).
 verify_jwt = false
 
 [functions.bpe-score-v1]
@@ -170,7 +173,8 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.gtfs-ingest-v1]
-verify_jwt = true
+# SÉCURITÉ P0 : contrôle de l'appelant dans le code (_shared/auth/appelant.ts).
+verify_jwt = false
 
 [functions.import-maires-rne-v1]
 verify_jwt = true
@@ -179,7 +183,8 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.macro-rates-refresh-v1]
-verify_jwt = true
+# SÉCURITÉ P0 : contrôle de l'appelant dans le code (_shared/auth/appelant.ts).
+verify_jwt = false
 
 [functions.marchand-risques-v1]
 verify_jwt = true
@@ -233,7 +238,8 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.opportunity-watch-run]
-verify_jwt = true
+# SÉCURITÉ P0 : contrôle de l'appelant dans le code (_shared/auth/appelant.ts).
+verify_jwt = false
 
 [functions.org_api]
 verify_jwt = true
@@ -266,6 +272,7 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.plu-from-parcelle-v2]
+# SÉCURITÉ P0 : contrôle de l'appelant dans le code (_shared/auth/appelant.ts ; auth-bridge : 410).
 verify_jwt = false
 
 [functions.plu-get-rules-for-zone]
@@ -415,7 +422,8 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.terrain-analysis-v1]
-verify_jwt = true
+# SÉCURITÉ P0 : contrôle de l'appelant dans le code (_shared/auth/appelant.ts).
+verify_jwt = false
 
 [functions.transcribe-rehab-plan]
 verify_jwt = true

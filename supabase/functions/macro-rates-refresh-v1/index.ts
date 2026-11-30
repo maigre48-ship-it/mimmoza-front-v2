@@ -1,6 +1,7 @@
 // supabase/functions/macro-rates-refresh-v1/index.ts
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { identifierAppelant, reponseNonAutorise } from "../_shared/auth/appelant.ts";
 
 type SeriesSpec = {
   seriesKey: "ESTR" | "YC_10Y_AAA_EA";
@@ -95,6 +96,8 @@ function parseSdmxJson(data: any): Array<{ date: string; value: number }> {
 }
 
 serve(async (req) => {
+  // SÉCURITÉ P0 : verify_jwt = false en production — l'appelant est vérifié ici (cron, service).
+  if (!(await identifierAppelant(req, ["cron", "service"]))) return reponseNonAutorise();
   try {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
