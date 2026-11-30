@@ -676,6 +676,8 @@ function contexteMission(m: MissionRow): Record<string, unknown> {
   // Contexte minimal : les outils retombent sur leurs entrées explicites.
   return {
     vertical: 'promoteur', route: '/mimmozia/missions',
+    // SÉCURITÉ P0 : propriétaire lu en base, seule identité des outils bornés à l'utilisateur (get_bilan_promoteur).
+    mission_user_id: m.user_id,
     ...(m.projet_id ? { projet_id: m.projet_id } : {}),
     pageContext: { space: 'promoteur', mode: 'mission' },
   };
