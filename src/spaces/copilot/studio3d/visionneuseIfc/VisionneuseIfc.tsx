@@ -36,6 +36,8 @@ export interface VisionneuseIfcProps {
   readonly titre?: string;
   /** Lots cochés (surlignés) à l'ouverture, ex. ['03'] après un clic sur « Gros œuvre » dans le chiffrage. */
   readonly lotsInitiaux?: readonly CodeLot[];
+  /** BIM-16 — « montre-moi SEULEMENT l'électricité » (chat) : seuls les lots cochés visibles à l'ouverture (« Isoler »). */
+  readonly isolerInitial?: boolean;
 }
 
 type Etat =
@@ -51,7 +53,7 @@ const MAX_FEUILLES = 200;
 const FANTOME: Rgba = [0.74, 0.74, 0.78, 0.14];
 const COULEUR_NON_CLASSE = [0.93, 0.55, 0.16] as const;
 
-export default function VisionneuseIfc({ source, chiffrage = null, onFermer, titre = 'Maquette BIM', lotsInitiaux }: VisionneuseIfcProps) {
+export default function VisionneuseIfc({ source, chiffrage = null, onFermer, titre = 'Maquette BIM', lotsInitiaux, isolerInitial }: VisionneuseIfcProps) {
   const [sourceLocale, setSourceLocale] = useState<SourceIfc | null>(null);
   const sourceActive = sourceLocale ?? source;
   const [etat, setEtat] = useState<Etat>({ phase: 'chargement', part: 0, etape: 'fichier' });
@@ -104,7 +106,7 @@ export default function VisionneuseIfc({ source, chiffrage = null, onFermer, tit
       </header>
       {etat.phase === 'chargement' && <Chargement part={etat.part} etape={etat.etape} />}
       {etat.phase === 'refus' && <RefusMotive refus={etat.refus} onChoisir={() => champFichier.current?.click()} />}
-      {etat.phase === 'pret' && <Explorateur key={etat.numero} ouverte={etat.ouverte} chiffrage={chiffrage} lotsInitiaux={lotsInitiaux} />}
+      {etat.phase === 'pret' && <Explorateur key={etat.numero} ouverte={etat.ouverte} chiffrage={chiffrage} lotsInitiaux={lotsInitiaux} isolerInitial={isolerInitial} />}
     </section>
   );
 }
@@ -139,7 +141,7 @@ function RefusMotive({ refus, onChoisir }: { refus: Refus; onChoisir: () => void
 
 /* ───────────────────────────── Explorateur (maquette prête) ───────────────────────────── */
 
-function Explorateur({ ouverte, chiffrage, lotsInitiaux }: { ouverte: MaquetteOuverte; chiffrage: Chiffrage | null; lotsInitiaux?: readonly CodeLot[] }) {
+function Explorateur({ ouverte, chiffrage, lotsInitiaux, isolerInitial }: { ouverte: MaquetteOuverte; chiffrage: Chiffrage | null; lotsInitiaux?: readonly CodeLot[]; isolerInitial?: boolean }) {
   const { maquette, morceaux } = ouverte;
   const index = useMemo(() => (chiffrage ? indexerChiffrage(chiffrage) : null), [chiffrage]);
   const lots = useMemo(() => lotsDesElements(maquette, index), [maquette, index]);
@@ -162,17 +164,20 @@ function Explorateur({ ouverte, chiffrage, lotsInitiaux }: { ouverte: MaquetteOu
   const [deplies, setDeplies] = useState<Set<string>>(() => new Set(arbreInitial(arbre)));
   const [sansWebgl, setSansWebgl] = useState(false);
   const [coches, setCoches] = useState<ReadonlySet<CleLot>>(() => cochesInitiales(lotsInitiaux));
-  const [isolerLots, setIsolerLots] = useState(false);
+  const [isolerLots, setIsolerLots] = useState(isolerInitial === true);
   const chantier = useMemo(() => elementsPhaseChantier(maquette), [maquette]);
   const [afficherChantier, setAfficherChantier] = useState(() => cochesInitiales(lotsInitiaux).has('00'));
   const sb = useMemo(() => surbrillance(maquette, lots, coches), [maquette, lots, coches]);
   const bandeau = useMemo(() => bandeauSelection(tableau, coches, chiffrage, sb.surlignes.size), [tableau, coches, chiffrage, sb]);
   // BIM-10 : `lotsInitiaux` RÉAPPLIQUÉS quand ils changent (clic sur un autre lot du tableau), sans relire l'IFC.
   const cleLotsInitiaux = (lotsInitiaux ?? []).join(',');
-  const [cleAppliquee, setCleAppliquee] = useState(cleLotsInitiaux);
-  if (cleAppliquee !== cleLotsInitiaux) {
+  // BIM-16 : la demande « isoler » fait partie de la clé (même lots, isolés ou non → réappliqué).
+  const cleDemande = `${cleLotsInitiaux}|${isolerInitial === true ? 'isoler' : ''}`;
+  const [cleAppliquee, setCleAppliquee] = useState(cleDemande);
+  if (cleAppliquee !== cleDemande) {
     // Ajustement pendant le rendu (pas d'effet en cascade) : nouveaux lots demandés → nouvelles cases cochées.
-    setCleAppliquee(cleLotsInitiaux);
+    setCleAppliquee(cleDemande);
+    setIsolerLots(isolerInitial === true);
     setCoches(cochesInitiales(cleLotsInitiaux ? cleLotsInitiaux.split(',') : []));
     if (cleLotsInitiaux.split(',').includes('00')) setAfficherChantier(true);
   }

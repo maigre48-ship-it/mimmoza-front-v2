@@ -9,7 +9,7 @@
 //   · demandes d'ouverture de l'écran BIM / de la visionneuse (événement de page + dernière demande gardée en mémoire,
 //     pour un Espace 3D monté APRÈS le clic).
 // =============================================================================
-import { OUTIL_BIM_TRAVAUX, type ActionBim, ACTIONS_BIM, lotsDepuisTexte } from '../../../../lib/bim/commandesBim.ts';
+import { OUTIL_BIM_TRAVAUX, type ActionBim, ACTIONS_BIM, lotsDepuisTexte, type OptionsBim16 } from '../../../../lib/bim/commandesBim.ts';
 import type { CodeLot, LigneChiffree } from '../../../../lib/bim/contratChiffrage.ts';
 import type { CoutTravauxModele } from '../../../../lib/bim/chiffrageVersBilan.ts';
 
@@ -32,6 +32,8 @@ export interface CarteBim {
   commande: { id: string; params: Record<string, string | number | boolean> } | null;
   lots: CodeLot[];
   emisLe: number;
+  /** BIM-16 : seuls les lots demandés visibles sur la maquette. */
+  isoler?: boolean;
 }
 
 export function lireCarteBim(tc: { id: string; name: string; status?: string; output?: unknown }): CarteBim | null {
@@ -46,10 +48,11 @@ export function lireCarteBim(tc: { id: string; name: string; status?: string; ou
   return {
     appelId: tc.id, action: b.action as ActionBim, libelle: typeof d.libelle === 'string' ? d.libelle : b.action,
     commande, lots: lotsDepuisTexte(b.lots ?? []), emisLe: typeof d.emis_le === 'number' ? d.emis_le : 0,
+    ...(b.isoler === true ? { isoler: true } : {}),
   };
 }
 
-export const ACTIONS_CHIFFRAGE: ReadonlySet<ActionBim> = new Set(['chiffrer-lots', 'chiffrer-dpgf', 'appliquer-prix']);
+export const ACTIONS_CHIFFRAGE: ReadonlySet<ActionBim> = new Set(['chiffrer-lots', 'chiffrer-dpgf', 'appliquer-prix', 'prix-ouvrage', 'regenerer']);
 
 /** « a-jour » : chiffrage émis après l'appel ; « ancien » : un chiffrage antérieur existe ; « attente » : aucun. */
 export function etatChiffrage(cout: Pick<CoutTravauxModele, 'provenance' | 'niveau'> | null, carte: Pick<CarteBim, 'action' | 'emisLe'>): 'a-jour' | 'ancien' | 'attente' {
@@ -109,18 +112,20 @@ export interface DemandeOuvertureBim {
   lots: CodeLot[];
   jeton: number;
   quand: number;
+  /** BIM-16 : seuls les lots demandés visibles. */
+  isoler?: boolean;
 }
 let derniere: DemandeOuvertureBim | null = null;
 let compteur = 0;
 
-export function creerDemandeOuverture(conversationId: string | null, vue: DemandeOuvertureBim['vue'], lots: readonly CodeLot[] = [], maintenant = Date.now()): DemandeOuvertureBim {
+export function creerDemandeOuverture(conversationId: string | null, vue: DemandeOuvertureBim['vue'], lots: readonly CodeLot[] = [], maintenant = Date.now(), isoler = false): DemandeOuvertureBim {
   compteur += 1;
-  return { conversationId, vue, lots: [...lots], jeton: compteur, quand: maintenant };
+  return { conversationId, vue, lots: [...lots], jeton: compteur, quand: maintenant, ...(isoler ? { isoler: true } : {}) };
 }
 
 /** Diffuse la demande (CopilotChat ouvre l'Espace 3D sur l'étape BIM ; l'écran BIM ouvre la visionneuse). */
-export function demanderOuvertureBim(conversationId: string | null, vue: DemandeOuvertureBim['vue'], lots: readonly CodeLot[] = []): DemandeOuvertureBim {
-  const d = creerDemandeOuverture(conversationId, vue, lots);
+export function demanderOuvertureBim(conversationId: string | null, vue: DemandeOuvertureBim['vue'], lots: readonly CodeLot[] = [], isoler = false): DemandeOuvertureBim {
+  const d = creerDemandeOuverture(conversationId, vue, lots, Date.now(), isoler);
   derniere = d;
   try { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(EVENEMENT_OUVRIR_BIM, { detail: d })); } catch { /* */ }
   return d;
@@ -149,4 +154,24 @@ export function etapeBim(cout: Pick<CoutTravauxModele, 'totalHT' | 'libelleNivea
   if (cout) return { ...base, statut: 'fait', resume: `${eur(cout.totalHT)} HT · ${cout.libelleNiveau} · ${cout.precisionTexte}`, raison: null };
   if (statutVolume === 'fait') return { ...base, statut: 'a_faire', resume: 'Chiffrer les travaux depuis la maquette : par corps d’état, puis DPGF détaillée.', raison: null };
   return { ...base, statut: 'bloquee', resume: 'Coût des travaux tiré de la maquette 3D.', raison: 'Faites d’abord le volume 3D' };
+}
+
+/* ─── BIM-16 — geste suivant proposé par la carte du chat (une ou deux actions, jamais une étape faite redemandée) ─── */
+
+export type GesteSuivantBim =
+  | { readonly libelle: string; readonly action: ActionBim; readonly options?: OptionsBim16 }
+  | { readonly libelle: string; readonly ouvrir: DemandeOuvertureBim['vue'] };
+
+/** Après chaque geste BIM, l'action suivante logique (pure, testée). */
+export function gestesSuivants(action: ActionBim): GesteSuivantBim[] {
+  switch (action) {
+    case 'maquette-ifc': return [{ libelle: 'Chiffrer par corps d’état', action: 'chiffrer-lots' }];
+    case 'chiffrer-lots': return [{ libelle: 'Passer en DPGF détaillée', action: 'chiffrer-dpgf' }];
+    case 'chiffrer-dpgf': case 'prix-ouvrage': case 'appliquer-prix': return [{ libelle: 'Exporter la DPGF en Excel', action: 'telecharger-dpgf' }];
+    case 'controle-pmr': return [{ libelle: 'Produire la notice d’accessibilité', action: 'plans', options: { planches: ['accessibilite'] } }];
+    case 'plans': return [{ libelle: 'Ouvrir l’onglet Plans', ouvrir: 'plans' }];
+    case 'structure': return [{ libelle: 'Régénérer le BIM', action: 'regenerer' }];
+    case 'regenerer': return [{ libelle: 'Ouvrir la maquette BIM', ouvrir: 'maquette' }];
+    default: return [];
+  }
 }

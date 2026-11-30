@@ -28,7 +28,7 @@ export function EcranBimCout({ conversationId }: { conversationId: string | null
   const bim = useBimConversation(conversationId);
   const cout = bim.cout;
   const etape = useEtapeBim(conversationId, 'fait');
-  const [maquette, setMaquette] = useState<{ lots: CodeLot[]; jeton: number } | null>(null);
+  const [maquette, setMaquette] = useState<{ lots: CodeLot[]; jeton: number; isoler?: boolean } | null>(null);
   const [envois, setEnvois] = useState<string[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [reglages, setReglages] = useState({ departement: '', aleasPct: '', tvaPct: '20' });
@@ -38,7 +38,7 @@ export function EcranBimCout({ conversationId }: { conversationId: string | null
   useEffect(() => {
     const appliquer = (d: DemandeOuvertureBim | null) => {
       if (!d || d.conversationId !== conversationId) return;
-      if (d.vue === 'maquette') setMaquette({ lots: d.lots, jeton: d.jeton });
+      if (d.vue === 'maquette') setMaquette({ lots: d.lots, jeton: d.jeton, isoler: d.isoler === true });
     };
     appliquer(demandeEnAttente(conversationId));
     const f = (e: Event) => appliquer((e as CustomEvent<DemandeOuvertureBim>).detail);
@@ -122,7 +122,7 @@ export function EcranBimCout({ conversationId }: { conversationId: string | null
 
       {maquette && <div ref={refMaquette}>
         {cout && maquette.lots.length > 0 && <p className="mzbim__sous">Sélection : lots {maquette.lots.join(', ')} — {eur(montantLots(cout, maquette.lots))} HT</p>}
-        <MaquetteBim urlIfc={bim.urlIfc} nomIfc={bim.ifc?.nom} chiffrage={bim.enveloppe?.chiffrage ?? null} lotsInitiaux={maquette.lots}
+        <MaquetteBim urlIfc={bim.urlIfc} nomIfc={bim.ifc?.nom} chiffrage={bim.enveloppe?.chiffrage ?? null} lotsInitiaux={maquette.lots} isoler={maquette.isoler === true}
           onFermer={() => setMaquette(null)} onProduire={() => geste('maquette-ifc')} />
       </div>}
     </section>
