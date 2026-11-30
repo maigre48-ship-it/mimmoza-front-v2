@@ -40,6 +40,7 @@
     "react-router-dom": "^7.12.0",
     "recharts": "^3.8.1",
     "three": "^0.183.2",
+    "web-ifc": "^0.0.77",
     "zustand": "^5.0.10"
   },
   "devDependencies": {
