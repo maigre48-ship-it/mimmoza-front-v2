@@ -20,6 +20,7 @@
 // compte ; jetons maintenant, Stripe plus tard au-delà de 500 € ; pas de délai garanti ; actualisation à 50 % pour
 // les modules calculés, prix plein pour les rendus ; mention « à valider par un professionnel » obligatoire ;
 // messages inclus ; rapport express à 29 € ; lecture de plan incluse.
+// Décision d'Albé du 01/12/2026, 17 h 30 (MC-0b) : grille de packs de jetons 2026-12-a VALIDÉE, prix inchangés.
 //
 // Tous les montants sont HORS TAXES, en euros. 1 jeton = 0,10 € HT : un prix en jetons = prix en euros ÷ 0,10.
 // =============================================================================
@@ -81,7 +82,14 @@ export interface PackJetons {
 }
 
 /**
- * Grille unique PROPOSÉE (à valider par Albé) : remise dégressive modérée, plafonnée à 15 %, pour que le débit
+ * Statut de la grille de packs de jetons de la version 2026-12-a. Hors empreinte (empreinteCatalogue ne lit que la
+ * version, la valeur du jeton et les lignes) : changer le statut ne change ni un prix ni la table sœur.
+ */
+export const STATUT_GRILLE_PACKS = 'validée par Albé le 01/12/2026' as const;
+
+/**
+ * Grille unique VALIDÉE par Albé le 01/12/2026 (proposée par MC-0 le même jour ; prix inchangés) : 200 j. = 20 €,
+ * 1 000 j. = 95 €, 2 500 j. = 225 €, 5 000 j. = 425 € HT. Remise dégressive modérée, plafonnée à 15 %, pour que le débit
  * du chat rapporte encore au moins 2,55 × le coût fournisseur (marge ×3 × 0,85). Le pack Faisabilité (1 190 jetons)
  * tient dans 1 000 + 200 jetons.
  */

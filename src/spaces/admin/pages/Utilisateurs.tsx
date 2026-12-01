@@ -1,14 +1,22 @@
 // src/spaces/admin/pages/Utilisateurs.tsx
 // ─── changelog ────────────────────────────────────────────────────────────────
-// • addCreditsToUser : si Supabase échoue (RLS), fallback localStorage sur
-//   mimmoza.user pour l'utilisateur courant (cas admin se créditant lui-même).
+// • MC-0b (01/12/2026) : un solde ne se modifie QUE par les trois RPC journalisées
+//   (admin_attribuer_jetons, admin_retirer_jetons, admin_corriger_solde), avec un
+//   motif saisi. Plus d'écriture directe dans credit_accounts, plus de solde de
+//   secours dans le navigateur : le solde affiché est credit_accounts.current_credits.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { Ban, CheckCircle, History, Loader2, Plus, RefreshCw, Search, X } from "lucide-react";
+import { Ban, CheckCircle, Coins, History, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../../lib/supabase";
 import { StatusBadge } from "../components/StatusBadge";
 import { UserHistoryModal } from "../components/UserHistoryModal";
+import {
+  messageErreurSolde,
+  preparerModificationSolde,
+  type ModeModificationSolde,
+  type ModificationSoldePreparee,
+} from "../lib/modificationSolde";
 
 type LiveAdminUserRow = {
   userId: string;
@@ -66,80 +74,21 @@ function statusTone(status: string): "emerald" | "amber" | "rose" | "slate" {
   return "slate";
 }
 
-// ── Fallback localStorage ─────────────────────────────────────────────────────
-// Utilisé quand Supabase RLS bloque l'écriture sur credit_accounts.
-// Écrit directement dans mimmoza.user si l'email cible correspond à l'utilisateur connecté.
-
-function addCreditsLocalStorage(targetEmail: string, amount: number): boolean {
-  try {
-    const raw = localStorage.getItem("mimmoza.user");
-    if (!raw) return false;
-    const user = JSON.parse(raw) as {
-      email?: string;
-      tokens?: number;
-      [key: string]: unknown;
-    };
-    // On ne touche que si l'email correspond
-    if ((user.email ?? "").toLowerCase() !== targetEmail.toLowerCase()) return false;
-    const current = typeof user.tokens === "number" ? user.tokens : 0;
-    localStorage.setItem(
-      "mimmoza.user",
-      JSON.stringify({ ...user, tokens: current + amount })
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function readLocalCredits(targetEmail: string): number {
-  try {
-    const raw = localStorage.getItem("mimmoza.user");
-    if (!raw) return 0;
-    const user = JSON.parse(raw) as { email?: string; tokens?: number };
-    if ((user.email ?? "").toLowerCase() !== targetEmail.toLowerCase()) return 0;
-    return typeof user.tokens === "number" ? user.tokens : 0;
-  } catch {
-    return 0;
-  }
-}
-
 // ── Services Supabase ─────────────────────────────────────────────────────────
 
-async function addCreditsToUser(
-  userId: string,
-  userEmail: string,
-  amount: number
-): Promise<{ source: "supabase" | "localStorage" }> {
-  // ── Tentative Supabase ────────────────────────────────────────────────────
-  try {
-    // SÉCURITÉ P0 : plus d'écriture directe dans credit_accounts / credit_transactions
-    // depuis le navigateur. La RPC SECURITY DEFINER vérifie le rôle admin, crédite le
-    // solde et journalise dans la même transaction (migration 20261130230000).
-    const { error } = await supabase.rpc("admin_attribuer_jetons", {
-      p_user_id:     userId,
-      p_amount:      amount,
-      p_description: "Attribution manuelle admin",
-    });
-    if (error) throw new Error(error.message);
-
-    return { source: "supabase" };
-
-  } catch (supabaseError) {
-    // ── Fallback localStorage ─────────────────────────────────────────────
-    // Supabase a échoué (typiquement RLS en mode proto local).
-    // On écrit dans localStorage si l'email cible correspond à l'utilisateur connecté.
-    console.warn(
-      "[addCreditsToUser] Supabase échoué, fallback localStorage :",
-      (supabaseError as Error).message
-    );
-
-    const ok = addCreditsLocalStorage(userEmail, amount);
-    if (ok) return { source: "localStorage" };
-
-    // Si même le fallback échoue (email différent, utilisateur non connecté…), on propage
-    throw supabaseError;
-  }
+/**
+ * MC-0b : modifie un solde de jetons par une RPC SECURITY DEFINER qui vérifie le
+ * rôle admin, écrit credit_accounts ET une ligne de credit_transactions (motif,
+ * auteur, solde avant / après) dans la même transaction (migration 20261201140000).
+ * Renvoie le solde réel après l'opération.
+ */
+async function modifierSoldeJetons(m: ModificationSoldePreparee): Promise<number> {
+  const { data, error } =
+    m.rpc === "admin_attribuer_jetons" ? await supabase.rpc("admin_attribuer_jetons", m.params)
+    : m.rpc === "admin_retirer_jetons" ? await supabase.rpc("admin_retirer_jetons", m.params)
+    : await supabase.rpc("admin_corriger_solde", m.params);
+  if (error) throw new Error(messageErreurSolde(error.message));
+  return typeof data === "number" ? data : Number(data ?? m.soldeApres);
 }
 
 async function toggleUserBlock(userId: string, currentlyActive: boolean): Promise<void> {
@@ -150,32 +99,49 @@ async function toggleUserBlock(userId: string, currentlyActive: boolean): Promis
   if (error) throw new Error(error.message);
 }
 
-// ── Modal ajout jetons ────────────────────────────────────────────────────────
+// ── Modal modification du solde (MC-0b) ───────────────────────────────────────
 
-interface AddCreditsModalProps {
+const MODES_SOLDE: { mode: ModeModificationSolde; libelle: string; champ: string; bouton: string }[] = [
+  { mode: "attribuer", libelle: "Ajouter",  champ: "Nombre de jetons à ajouter",  bouton: "Ajouter" },
+  { mode: "retirer",   libelle: "Retirer",  champ: "Nombre de jetons à retirer",  bouton: "Retirer" },
+  { mode: "corriger",  libelle: "Corriger", champ: "Nouveau solde",               bouton: "Corriger le solde" },
+];
+
+interface SoldeJetonsModalProps {
   user: LiveAdminUserRow;
   onClose: () => void;
-  onSuccess: (userId: string, added: number, source: "supabase" | "localStorage") => void;
+  onSuccess: (userId: string, nouveauSolde: number) => void;
 }
 
-function AddCreditsModal({ user, onClose, onSuccess }: AddCreditsModalProps) {
-  const [amount, setAmount] = useState("10");
+function SoldeJetonsModal({ user, onClose, onSuccess }: SoldeJetonsModalProps) {
+  const [mode, setMode] = useState<ModeModificationSolde>("attribuer");
+  const [valeur, setValeur] = useState("10");
+  const [motif, setMotif] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Affiche le solde localStorage si disponible (proto)
-  const localCredits = readLocalCredits(user.email);
-  const displayCredits = localCredits > 0 ? localCredits : user.currentCredits;
+  const config = MODES_SOLDE.find((m) => m.mode === mode) ?? MODES_SOLDE[0];
+  const preparation = preparerModificationSolde(user.userId, {
+    mode,
+    soldeActuel: user.currentCredits,
+    valeur,
+    motif,
+  });
+
+  const choisirMode = (m: ModeModificationSolde) => {
+    setMode(m);
+    setError(null);
+    setValeur(m === "corriger" ? String(user.currentCredits) : "10");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const n = parseInt(amount, 10);
-    if (!n || n <= 0) { setError("Montant invalide."); return; }
+    if (!preparation.ok) { setError(preparation.erreur); return; }
     setLoading(true);
     setError(null);
     try {
-      const { source } = await addCreditsToUser(user.userId, user.email, n);
-      onSuccess(user.userId, n, source);
+      const nouveauSolde = await modifierSoldeJetons(preparation.modification);
+      onSuccess(user.userId, nouveauSolde);
       onClose();
     } catch (err) {
       setError((err as Error).message);
@@ -191,7 +157,7 @@ function AddCreditsModal({ user, onClose, onSuccess }: AddCreditsModalProps) {
         <div className="flex items-start justify-between">
           <div>
             <h2 className="text-base font-semibold text-slate-950">
-              Ajouter des jetons
+              Modifier le solde de jetons
             </h2>
             <p className="mt-1 text-sm text-slate-500">{user.email}</p>
           </div>
@@ -206,49 +172,70 @@ function AddCreditsModal({ user, onClose, onSuccess }: AddCreditsModalProps) {
         <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
           <div className="text-xs text-slate-400">Solde actuel</div>
           <div className="mt-1 text-2xl font-semibold text-slate-950">
-            {displayCredits}
+            {user.currentCredits}
             <span className="ml-1 text-sm font-normal text-slate-400">jetons</span>
           </div>
         </div>
 
+        <div className="mt-4 flex gap-2" role="tablist" aria-label="Type de modification">
+          {MODES_SOLDE.map((m) => (
+            <button
+              key={m.mode}
+              type="button"
+              role="tab"
+              aria-selected={mode === m.mode}
+              onClick={() => choisirMode(m.mode)}
+              className={`flex-1 rounded-xl border py-1.5 text-xs font-medium transition-colors ${
+                mode === m.mode
+                  ? "border-slate-950 bg-slate-950 text-white"
+                  : "border-slate-200 text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {m.libelle}
+            </button>
+          ))}
+        </div>
+
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-slate-600">
-              Nombre de jetons à ajouter
+            <label htmlFor="solde-valeur" className="mb-1.5 block text-sm font-medium text-slate-600">
+              {config.champ}
             </label>
             <input
+              id="solde-valeur"
               type="number"
-              min="1"
+              min={mode === "corriger" ? "0" : "1"}
               step="1"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              value={valeur}
+              onChange={(e) => setValeur(e.target.value)}
               className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
               autoFocus
             />
           </div>
 
-          <div className="flex gap-2">
-            {[5, 10, 20, 50].map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setAmount(String(n))}
-                className={`flex-1 rounded-xl border py-1.5 text-xs font-medium transition-colors ${
-                  amount === String(n)
-                    ? "border-slate-950 bg-slate-950 text-white"
-                    : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                +{n}
-              </button>
-            ))}
+          <div>
+            <label htmlFor="solde-motif" className="mb-1.5 block text-sm font-medium text-slate-600">
+              Motif <span className="text-rose-600">*</span>
+            </label>
+            <textarea
+              id="solde-motif"
+              value={motif}
+              onChange={(e) => setMotif(e.target.value)}
+              rows={2}
+              maxLength={500}
+              placeholder="Ex. : geste commercial, doublon d'attribution, rapprochement…"
+              className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-100"
+            />
+            <p className="mt-1 text-xs text-slate-400">
+              Obligatoire. Inscrit au journal des jetons avec votre identifiant, l'ancien et le nouveau solde.
+            </p>
           </div>
 
-          {parseInt(amount, 10) > 0 && (
+          {preparation.ok && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm">
               <span className="text-emerald-700">
                 Nouveau solde :{" "}
-                <strong>{displayCredits + (parseInt(amount, 10) || 0)}</strong>
+                <strong>{preparation.modification.soldeApres}</strong>
                 {" jetons"}
               </span>
             </div>
@@ -270,11 +257,11 @@ function AddCreditsModal({ user, onClose, onSuccess }: AddCreditsModalProps) {
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !preparation.ok}
               className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-slate-950 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60 transition-colors"
             >
               {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Ajouter
+              {config.bouton}
             </button>
           </div>
         </form>
@@ -424,22 +411,13 @@ export default function AdminUtilisateursPage() {
     });
   }, [query, roleFilter, statusFilter, users]);
 
-  const handleCreditsSuccess = (
-    userId: string,
-    added: number,
-    source: "supabase" | "localStorage"
-  ) => {
-    // Met à jour le state UI dans tous les cas
+  // MC-0b : on affiche le solde RENVOYÉ par la RPC (credit_accounts), pas un calcul local.
+  const handleCreditsSuccess = (userId: string, nouveauSolde: number) => {
     setUsers((prev) =>
       prev.map((u) =>
-        u.userId === userId ? { ...u, currentCredits: u.currentCredits + added } : u
+        u.userId === userId ? { ...u, currentCredits: nouveauSolde } : u
       )
     );
-    if (source === "localStorage") {
-      console.info(
-        `[Credits] +${added} jetons écrits dans localStorage (Supabase RLS indisponible)`
-      );
-    }
   };
 
   const handleBlockConfirm = async (user: LiveAdminUserRow) => {
@@ -512,12 +490,12 @@ export default function AdminUtilisateursPage() {
         {state === "error" && (
           <div className="rounded-[28px] border border-amber-200 bg-amber-50 p-6 shadow-sm">
             <div className="text-sm font-semibold uppercase tracking-[0.18em] text-amber-700">
-              Supabase indisponible — mode local
+              Supabase indisponible
             </div>
             <p className="mt-2 text-sm leading-6 text-slate-600">
               La RPC <code className="rounded bg-amber-100 px-1">admin_users_list</code> est
-              inaccessible. Le tableau est vide mais les actions (jetons) fonctionnent
-              via localStorage.
+              inaccessible. Le tableau est vide ; aucun solde ne peut être modifié tant que
+              la base ne répond pas.
             </p>
           </div>
         )}
@@ -552,9 +530,7 @@ export default function AdminUtilisateursPage() {
                     const profile   = deriveProfile(user);
                     const status    = deriveStatus(user);
                     const isBlocked = user.isAdmin && !user.adminIsActive;
-                    // Affiche les crédits localStorage si disponibles
-                    const localC    = readLocalCredits(user.email);
-                    const credits   = localC > 0 ? localC : user.currentCredits;
+                    const credits   = user.currentCredits; // credit_accounts.current_credits (MC-0b)
 
                     return (
                       <tr
@@ -608,10 +584,10 @@ export default function AdminUtilisateursPage() {
                             <button
                               type="button"
                               onClick={() => setCreditsTarget(user)}
-                              title="Ajouter des jetons"
+                              title="Ajouter, retirer ou corriger des jetons (journalisé)"
                               className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
                             >
-                              <Plus className="h-3.5 w-3.5 text-slate-500" />
+                              <Coins className="h-3.5 w-3.5 text-slate-500" />
                               Jetons
                             </button>
 
@@ -656,7 +632,7 @@ export default function AdminUtilisateursPage() {
       </div>
 
       {creditsTarget && (
-        <AddCreditsModal
+        <SoldeJetonsModal
           user={creditsTarget}
           onClose={() => setCreditsTarget(null)}
           onSuccess={handleCreditsSuccess}

@@ -8,18 +8,19 @@ import type {
 // ─── Lecture solde ────────────────────────────────────────────────────────────
 
 /**
- * Lit le solde de jetons actuel depuis billing_profiles.
- * Source de vérité : la colonne token_balance (mise à jour par trigger ou RPC).
+ * Lit le solde de jetons actuel.
+ * Source de vérité UNIQUE (MC-0b, 01/12/2026) : credit_accounts.current_credits.
+ * billing_profiles.token_balance est obsolète (valeur figée, plus lue).
  */
 export async function getTokenBalance(userId: string): Promise<number> {
   const { data, error } = await supabase
-    .from("billing_profiles")
-    .select("token_balance")
+    .from("credit_accounts")
+    .select("current_credits")
     .eq("user_id", userId)
     .maybeSingle();
 
   if (error) throw error;
-  return (data as { token_balance: number } | null)?.token_balance ?? 0;
+  return (data as { current_credits: number } | null)?.current_credits ?? 0;
 }
 
 // ─── Écriture ledger ──────────────────────────────────────────────────────────
@@ -36,10 +37,12 @@ type WriteLedgerParams = {
 };
 
 /**
- * Inscrit un mouvement dans le ledger et met à jour le solde atomiquement.
+ * Inscrit un mouvement et met à jour le solde atomiquement.
  *
  * Utilise la RPC `apply_token_ledger_entry` côté Supabase pour garantir
- * l'atomicité (lecture + calcul + écriture en une transaction).
+ * l'atomicité (lecture + calcul + écriture en une transaction). Depuis MC-0b,
+ * elle déplace credit_accounts et journalise dans credit_transactions (plus
+ * token_balance ni token_ledger).
  *
  * Retourne l'entrée créée avec le solde après mouvement.
  */
@@ -177,6 +180,10 @@ export async function debitTokensForFeature(params: {
 }
 
 // ─── Historique ───────────────────────────────────────────────────────────────
+//
+// ⚠️ MC-0b : token_ledger est OBSOLÈTE (vide, plus écrit). Le journal des jetons
+// est credit_transactions. getTokenLedgerHistory est conservé pour les anciens
+// appelants (aucun dans src/) et renvoie donc une liste vide.
 
 type LedgerHistoryParams = {
   userId: string;
@@ -213,27 +220,31 @@ export type TokenLedgerSummary = {
   balance: number;
 };
 
+/**
+ * Totaux crédités / consommés (journal credit_transactions : montant > 0 = crédit,
+ * < 0 = débit) et solde (credit_accounts, source unique — MC-0b).
+ */
 export async function getTokenLedgerSummary(userId: string): Promise<TokenLedgerSummary> {
-  const { data, error } = await supabase
-    .from("token_ledger")
-    .select("direction, amount")
-    .eq("user_id", userId);
+  const [{ data, error }, balance] = await Promise.all([
+    supabase.from("credit_transactions").select("amount").eq("user_id", userId),
+    getTokenBalance(userId),
+  ]);
 
   if (error) throw error;
 
-  const rows = (data ?? []) as { direction: TokenLedgerDirection; amount: number }[];
+  const rows = (data ?? []) as { amount: number }[];
 
   const totalPurchased = rows
-    .filter((r) => r.direction === "credit")
+    .filter((r) => r.amount > 0)
     .reduce((sum, r) => sum + r.amount, 0);
 
   const totalConsumed = rows
-    .filter((r) => r.direction === "debit")
-    .reduce((sum, r) => sum + r.amount, 0);
+    .filter((r) => r.amount < 0)
+    .reduce((sum, r) => sum - r.amount, 0);
 
   return {
     total_purchased: totalPurchased,
     total_consumed: totalConsumed,
-    balance: totalPurchased - totalConsumed,
+    balance,
   };
 }

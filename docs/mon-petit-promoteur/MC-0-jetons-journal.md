@@ -535,3 +535,410 @@ POINTS OUVERTS POUR ALBÉ : valider la grille de packs ; le pack Commercialisati
 faisabilité n'est pas déjà faite ; 1 000 + 200 jetons (115 €) couvrent le pack Faisabilité à 119 € ; credit_accounts
 modifiable par un admin depuis le navigateur sans journal (I-6) ; deux soldes divergents (I-7).
 ```
+
+---
+
+# MC-0b « Un seul solde de jetons, et un journal pour chaque modification par l'administrateur »
+
+Date : 01/12/2026. Branche `mc-jetons`, à la suite de `1941ae1a`. Rien n'est poussé, rien n'est déployé, aucun paquet
+installé, aucune migration appliquée. Base `fwvrqngbafqdaekbdfnm` lue en SELECT seulement (structure, définitions,
+comptages ; aucune donnée personnelle). Aucun solde de `credit_accounts` modifié.
+
+## MC-0b.0 Fil de l'eau (UTC)
+
+- 17:35 Lecture : § 1 de ce journal (I-6, I-7), `SECURITE-P0-journal.md` (`git show mpp-integration:…`, § 2 et § 7),
+  migrations P0 `20261130230000` et `20261130230300`.
+- 17:40-17:55 Audit en base (SELECT) : politiques, privilèges, colonnes, contraintes de `credit_accounts`,
+  `billing_profiles`, `credit_transactions`, `token_ledger` ; toutes les fonctions de `public` qui citent
+  `token_balance`, `credit_accounts` ou `billing_profiles` ; vues ; comptages de divergence.
+- 17:55 Audit du code (grep `src/`, `supabase/functions/`).
+- ~18:00 Coupure du serveur (session interrompue après ~19 min) ; reprise : vérifié `git log` (tête `1941ae1a`, rien
+  de commité), aucun fichier MC-0b écrit, aucun verrou `index.lock` nouveau ; ce fil reprend ici.
+- 18:05-18:20 Bouchon PostgreSQL 16 jetable (espace de travail cloud) reconstruit pour MC-0b : tables de facturation
+  (colonnes, contraintes, RLS, politiques et privilèges de production), **13 fonctions qui débitent ou créditent recopiées
+  à l'identique** (`pg_get_functiondef`), `apply_token_ledger_entry`, vue `admin_user_billing_summary`, déclencheur
+  `on_auth_user_created_credits`, privilèges EXECUTE de production. Le serveur PostgreSQL du cloud s'était arrêté avec la
+  coupure : redémarré.
+- 18:20-18:35 Migration `20261201140000_mc0b_solde_unique.sql` et retour arrière écrits ; exécutés sur le bouchon :
+  migration OK, rejouée OK (idempotente), retour arrière → `pg_dump -s` identique à l'avant (lignes triées : seul l'ordre
+  des entrées d'ACL diffère, mêmes droits).
+- 18:35-18:50 Script de vérification (`supabase/scripts/mc0b_verification.sql`, 17 contrôles), scénarios
+  (`mc0b_scenarios.sql`, 70 assertions), rapprochement facultatif (`mc0b_rapprochement_token_balance.sql`, NON exécuté
+  sur Supabase ; essai à blanc sur la base jetable, données synthétiques, terminé par ROLLBACK). Exécution complète
+  (`supabase/scripts/mc0b_bouchon/run.sh`) : voir MC-0b.6. Contrôle négatif : les scénarios lancés SANS la migration
+  échouent dès la 1re assertion (le client peut écrire son solde : faille I-6 reproduite sur le bouchon).
+- 18:50 Fichiers SQL recopiés dans le worktree (migration, retour arrière, 3 scripts, bouchon).
+- 18:50-19:20 Front : `Utilisateurs.tsx` (3 RPC, motif), module pur `src/spaces/admin/lib/modificationSolde.ts` + test,
+  `tokenLedger.ts`, `adminAnalytics.ts`, `subscriptions.ts`, `billing.types.ts`. Catalogue : statut de la grille.
+  Documents du Studio (ajouts). Tests, tsc ciblé.
+- 19:20-19:45 ESLint : lancé depuis le worktree, coupé 3 fois (chargement de `@typescript-eslint` depuis le disque
+  Windows monté : 20 à 40 s par paquet, aucun cache) — **résultats non comptés**. Contournement : copie locale dans la
+  VM (`$HOME/lint`, hors dépôt) des paquets ESLint/TypeScript et de copies **identiques** (vérifiées par `cmp`) des
+  9 fichiers, même `eslint.config.js` ; exécution terminée en 32 s.
+
+## MC-0b.1 Audit : qui lit et qui écrit chaque solde (01/12/2026)
+
+Comptages en base (SELECT, aucune donnée personnelle) : 13 comptes, 13 profils, les 13 ont les deux lignes ;
+**13 comptes divergents sur 13** : `credit_accounts` plus grand sur 12 (où `token_balance` = 0), plus petit sur 1 ;
+Σ `current_credits` = 4 921, Σ `token_balance` = 847 ; `token_ledger` : 0 ligne ; `credit_transactions` : 1 106 lignes,
+dont 35 `admin_grant` (toutes avec une description).
+
+| Solde | Lecteurs (avant MC-0b) | Écrivains (avant MC-0b) |
+|---|---|---|
+| `credit_accounts.current_credits` | Front : `DashboardHomePage`, `JetonsPage`, `ComptePage`, `copilotClient`, `projectUnlock`, `Utilisateurs` (via `admin_users_list`). Edge : `agent-proactif-v1`, `emails-cycle-vie`, `_shared/billing/featureBilling.ts`, `delete-account-v1` (suppression). SQL : `admin_users_list`, `admin_dashboard_metrics`, `agent_mission_valider_devis`, toutes les RPC de débit | 13 fonctions SECURITY DEFINER (propriétaire `postgres`) : `copilot_reserve/settle/refund_credits`, `feature_spend/refund_credits`, `spend_credits`, `debit_quick_analysis`, `refund_quick_analysis`, `debloquer_apporteur_deal`, `unlock_project`, `purchase_credit_pack`, `handle_new_user_credits`, `admin_attribuer_jetons`. **Plus (I-6)** : politiques `credit_accounts_insert_admin` / `credit_accounts_update_admin` et privilèges INSERT/UPDATE/DELETE/TRUNCATE de `anon` et `authenticated` → écriture directe possible depuis un navigateur admin, sans journal |
+| `billing_profiles.token_balance` | Front : `tokenLedger.getTokenBalance` (aucun appelant), `adminAnalytics.buildAdminUserBillingView` (aucun appelant ; `index.ts` les réexporte, personne n'importe `@/lib/billing`). SQL : vue `admin_user_billing_summary` (aucun lecteur dans le code ; pas de SELECT pour `authenticated`) | SQL : `apply_token_ledger_entry` (+ journal `token_ledger`), appelée par `stripe-webhook` (Stripe non déployé) et `tokenLedger.writeLedgerEntry` (aucun appelant). Front : `subscriptions.getOrCreateBillingProfile` insère `token_balance: 2` (aucun appelant ; refusé par la RLS : `billing_profiles` n'a qu'une politique SELECT) |
+
+Signalé, non modifié : `src/spaces/admin/services/adminStorage.ts` `addAdminUserTokens` écrit
+`admin_users.tokens_remaining`, colonne **inexistante** en base (code de prototype, aucun appelant) ;
+`billing_profiles` garde INSERT/UPDATE/DELETE pour `anon`/`authenticated` (bloqués par la RLS, à retirer dans un lot
+ultérieur) ; `copilot_credit_ledger` / vue `copilot_credits_balance` : ancien troisième compteur, vide.
+
+## MC-0b.2 Migration `20261201140000_mc0b_solde_unique.sql` (écrite, NON appliquée)
+
+Retour arrière : `supabase/migrations_rollback/20261201140000_mc0b_solde_unique_rollback.sql`. Vérification :
+`supabase/scripts/mc0b_verification.sql`. Scénarios : `supabase/scripts/mc0b_scenarios.sql`. Bouchon et exécution :
+`supabase/scripts/mc0b_bouchon/` (`stub.sql`, `stub_fonctions.sql`, `stub_p0.sql`, `donnees.sql` synthétiques, `run.sh`).
+
+| Partie | Contenu |
+|---|---|
+| 0 | Refuse de s'appliquer si SÉCURITÉ P0 n'est pas en place (`_garde_admin_uniquement`, `admin_attribuer_jetons`) |
+| 1. Journal | `credit_transactions` + `admin_id`, `motif`, `solde_avant`, `solde_apres` (nullables) ; contrainte `credit_transactions_admin_motif` (types `admin_grant`/`admin_retrait`/`admin_correction` ⇒ motif ≥ 3 caractères), **NOT VALID** : l'historique n'est ni réécrit ni rejeté |
+| 2. I-6 | `credit_accounts` : suppression de TOUTE politique non-SELECT (boucle sur `pg_policies` + `drop policy if exists` nominatifs) ; REVOKE INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER à `authenticated`, REVOKE ALL à `anon`, GRANT SELECT conservé. Même traitement pour `token_ledger`. Commentaire SQL : source unique |
+| 3. RPC | `_admin_mouvement_jetons` (interne, EXECUTE `service_role` seul) : garde admin, motif 3-500 caractères, verrou `for update`, solde + ligne de journal dans la même transaction. `admin_attribuer_jetons(user, montant, description)` : **même signature**, motif désormais obligatoire. `admin_retirer_jetons(user, montant, motif)` : 1-100 000, jamais sous zéro (`SOLDE_INSUFFISANT`). `admin_corriger_solde(user, ancien_solde, nouveau_solde, motif)` : refusée si le solde a changé depuis la lecture (`SOLDE_MODIFIE`), si inchangé (`SOLDE_INCHANGE`), nouveau solde 0-1 000 000 ; journal `admin_correction`, montant = écart, description lisible « Correction admin : 40 → 100. Motif : … ». Les trois : SECURITY DEFINER, `search_path` fixé, gardées par `_garde_admin_uniquement()`, EXECUTE retiré à `public`/`anon` |
+| 4. I-7 | `apply_token_ledger_entry` : même signature, même autorisation, même forme de retour ; écrit `credit_accounts` + `credit_transactions` (crédit : compte créé s'il manque ; action admin du `service_role` journalisée en `admin_grant`/`admin_retrait` avec motif = `metadata.note` ou la raison) ; n'écrit plus `token_balance` ni `token_ledger` |
+| 5 | Vue `admin_user_billing_summary` (`security_invoker` conservé) : `token_balance` = `coalesce(credit_accounts.current_credits, 0)` (valeur dérivée, nom conservé) ; totaux crédité / consommé lus dans `credit_transactions` |
+| 6 | `comment on column billing_profiles.token_balance is 'OBSOLÈTE depuis MC-0b …'` (colonne **conservée**) ; `token_ledger` commentée obsolète |
+
+**Aucun solde de `credit_accounts` n'est modifié** (vérifié par empreinte md5 des soldes avant / après migration et
+après retour arrière). Les 13 fonctions de débit/crédit ne sont pas modifiées (seule `admin_attribuer_jetons` l'est, à
+signature identique) ; propriétaire `postgres` : ni la RLS ni les privilèges retirés ne les concernent.
+
+Rapprochement facultatif (NON exécuté sur Supabase) : `supabase/scripts/mc0b_rapprochement_token_balance.sql` —
+comptages, `update billing_profiles set token_balance = greatest(current_credits, 0)` pour les lignes divergentes,
+comptages après, **`rollback` par défaut** (remplacer par `commit` pour appliquer). Essai à blanc sur la base jetable :
+13 à réaligner, puis 0, Σ 4 921 = 4 921.
+
+## MC-0b.3 Changements de code (AVANT → APRÈS)
+
+Fichiers nouveaux (complets dans le commit) : `src/spaces/admin/lib/modificationSolde.ts`,
+`src/spaces/admin/lib/modificationSolde.test.ts`, `src/lib/billing/grilleValidee.test.ts`, la migration, le retour
+arrière, les 3 scripts et le bouchon.
+
+### `src/spaces/admin/pages/Utilisateurs.tsx` — écriture du solde
+
+AVANT
+```tsx
+async function addCreditsToUser(userId: string, userEmail: string, amount: number): Promise<{ source: "supabase" | "localStorage" }> {
+  try {
+    const { error } = await supabase.rpc("admin_attribuer_jetons", {
+      p_user_id: userId, p_amount: amount, p_description: "Attribution manuelle admin",
+    });
+    if (error) throw new Error(error.message);
+    return { source: "supabase" };
+  } catch (supabaseError) {
+    // Fallback localStorage …
+    const ok = addCreditsLocalStorage(userEmail, amount);
+    if (ok) return { source: "localStorage" };
+    throw supabaseError;
+  }
+}
+```
+APRÈS
+```tsx
+async function modifierSoldeJetons(m: ModificationSoldePreparee): Promise<number> {
+  const { data, error } =
+    m.rpc === "admin_attribuer_jetons" ? await supabase.rpc("admin_attribuer_jetons", m.params)
+    : m.rpc === "admin_retirer_jetons" ? await supabase.rpc("admin_retirer_jetons", m.params)
+    : await supabase.rpc("admin_corriger_solde", m.params);
+  if (error) throw new Error(messageErreurSolde(error.message));
+  return typeof data === "number" ? data : Number(data ?? m.soldeApres);
+}
+```
+(`addCreditsLocalStorage` et `readLocalCredits` supprimés : plus de solde de secours dans le navigateur.)
+
+### `Utilisateurs.tsx` — fenêtre
+
+AVANT : `AddCreditsModal` — « Ajouter des jetons », un champ montant, boutons +5/+10/+20/+50, solde affiché = solde
+`localStorage` s'il existe, sinon `current_credits`, nouveau solde = calcul local.
+
+APRÈS : `SoldeJetonsModal` — « Modifier le solde de jetons », onglets **Ajouter / Retirer / Corriger**, champ montant
+(ou nouveau solde), **champ Motif obligatoire** (« inscrit au journal avec votre identifiant, l'ancien et le nouveau
+solde »), aperçu du nouveau solde calculé par `preparerModificationSolde`, bouton désactivé tant que la saisie est
+invalide ; le tableau affiche le solde **renvoyé par la RPC**.
+
+AVANT
+```tsx
+                    const localC    = readLocalCredits(user.email);
+                    const credits   = localC > 0 ? localC : user.currentCredits;
+```
+APRÈS
+```tsx
+                    const credits   = user.currentCredits; // credit_accounts.current_credits (MC-0b)
+```
+AVANT
+```tsx
+              inaccessible. Le tableau est vide mais les actions (jetons) fonctionnent
+              via localStorage.
+```
+APRÈS
+```tsx
+              inaccessible. Le tableau est vide ; aucun solde ne peut être modifié tant que
+              la base ne répond pas.
+```
+
+### `src/lib/billing/tokenLedger.ts`
+
+AVANT
+```ts
+  const { data, error } = await supabase
+    .from("billing_profiles")
+    .select("token_balance")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as { token_balance: number } | null)?.token_balance ?? 0;
+```
+APRÈS
+```ts
+  const { data, error } = await supabase
+    .from("credit_accounts")
+    .select("current_credits")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data as { current_credits: number } | null)?.current_credits ?? 0;
+```
+AVANT (`getTokenLedgerSummary`)
+```ts
+  const { data, error } = await supabase.from("token_ledger").select("direction, amount").eq("user_id", userId);
+  …
+  return { total_purchased: totalPurchased, total_consumed: totalConsumed, balance: totalPurchased - totalConsumed };
+```
+APRÈS
+```ts
+  const [{ data, error }, balance] = await Promise.all([
+    supabase.from("credit_transactions").select("amount").eq("user_id", userId),
+    getTokenBalance(userId),
+  ]);
+  …  // crédits = montants > 0, consommés = montants < 0
+  return { total_purchased: totalPurchased, total_consumed: totalConsumed, balance };
+```
+
+### `src/lib/billing/adminAnalytics.ts`
+
+AVANT
+```ts
+  const [ledgerSummary, invoiceSummary] = await Promise.all([getTokenLedgerSummary(userId), getUserInvoiceSummary(userId)]);
+  const { data: lastUsage } = await supabase.from("token_ledger").select("created_at")
+    .eq("user_id", userId).eq("direction", "debit") …
+    token_balance: p.token_balance,
+```
+APRÈS
+```ts
+  const [ledgerSummary, invoiceSummary, tokenBalance] = await Promise.all([
+    getTokenLedgerSummary(userId), getUserInvoiceSummary(userId), getTokenBalance(userId),
+  ]);
+  const { data: lastUsage } = await supabase.from("credit_transactions").select("created_at")
+    .eq("user_id", userId).lt("amount", 0) …
+    token_balance: tokenBalance, // MC-0b : solde unique credit_accounts
+```
+
+### `src/lib/billing/subscriptions.ts`
+
+AVANT
+```ts
+      subscription_status: null,
+      token_balance: 2, // jetons offerts à l'inscription
+      is_admin: false,
+```
+APRÈS
+```ts
+      subscription_status: null,
+      // MC-0b : plus de token_balance (colonne obsolète). Le bonus d'inscription est
+      // crédité dans credit_accounts par le déclencheur handle_new_user_credits.
+      is_admin: false,
+```
+
+### `src/lib/billing/billing.types.ts`
+
+AVANT
+```ts
+  trial_end: string | null;
+  token_balance: number;
+```
+APRÈS
+```ts
+  trial_end: string | null;
+  /**
+   * @deprecated MC-0b (01/12/2026) : colonne obsolète, valeur figée, ne plus lire.
+   * Solde de jetons = credit_accounts.current_credits (getTokenBalance).
+   */
+  token_balance: number;
+```
+(et `AdminUserBillingView.token_balance` documenté « = credit_accounts.current_credits ».)
+
+### `supabase/functions/_shared/billing/catalogue.ts` — statut de la grille (prix inchangés)
+
+AVANT
+```ts
+/**
+ * Grille unique PROPOSÉE (à valider par Albé) : remise dégressive modérée, plafonnée à 15 %, pour que le débit
+```
+APRÈS
+```ts
+/**
+ * Statut de la grille de packs de jetons de la version 2026-12-a. Hors empreinte (…) : changer le statut ne change
+ * ni un prix ni la table sœur.
+ */
+export const STATUT_GRILLE_PACKS = 'validée par Albé le 01/12/2026' as const;
+
+/**
+ * Grille unique VALIDÉE par Albé le 01/12/2026 (proposée par MC-0 le même jour ; prix inchangés) : 200 j. = 20 €,
+ * 1 000 j. = 95 €, 2 500 j. = 225 €, 5 000 j. = 425 € HT. Remise dégressive modérée, plafonnée à 15 %, pour que le débit
+```
+(+ une ligne dans l'en-tête « Décision d'Albé du 01/12/2026, 17 h 30 (MC-0b) ». Empreinte `0a393c07` inchangée, testée.)
+
+Edge Functions : **aucune modifiée**. `stripe-webhook` continue d'appeler `apply_token_ledger_entry`, qui écrit
+désormais le solde unique (son commentaire l. 4 « token_ledger » est à mettre à jour par l'agent B).
+
+Documents du Studio (non suivis par git dans ce dépôt, ajouts seulement) : `MISSION-A-LA-CARTE.md` § 8.3 ;
+`DECISIONS-A-PRENDRE.md`, une ligne au tableau « Décisions prises ».
+
+Tests existants modifiés : **aucun**.
+
+## MC-0b.4 Tests exacts et résultats
+
+Seules les commandes **terminées** sont comptées.
+
+| Test | Commande | Résultat |
+|---|---|---|
+| Écran admin, saisie, I-6 / I-7 statiques (pas d'écriture `credit_accounts` dans `src/`, plus de `token_balance` lu ou écrit), migration | `node --test src/spaces/admin/lib/modificationSolde.test.ts` | **9/9** |
+| SÉCURITÉ P0 (existant, inchangé) | `node --test src/lib/securite/securiteP0.test.ts` | **7/7** |
+| Grille validée, prix et empreinte inchangés + tests billing existants | `node --experimental-transform-types --no-warnings --test src/lib/billing/*.test.ts` | **16/16** (dont 3 nouveaux) |
+| Catalogue et mission (MC-0, non modifiés) | `node --experimental-transform-types --no-warnings --test supabase/functions/_shared/billing/mission.test.ts supabase/functions/_shared/billing/catalogue-table.test.ts` | **31/31** |
+| SQL, base jetable : bouchon + données synthétiques, vérification avant, migration ×2, md5 des soldes, scénarios, vérification après, retour arrière ×2, `pg_dump -s` | `supabase/scripts/mc0b_bouchon/run.sh` (PostgreSQL 16, espace de travail cloud) | avant : 15 ECHEC / 17 (faille constatée) ; migration OK ×2 ; soldes et `token_balance` identiques ; **`MC0B_SCENARIOS_OK` (70 assertions)** ; après : **17 OK, 0 ECHEC** ; retour arrière OK ×2 ; schéma identique à l'avant (lignes triées : seul l'ordre des ACL diffère) ; soldes identiques |
+| Contrôle négatif | `mc0b_scenarios.sql` sur le bouchon SANS la migration | échoue à la 1re assertion : le client modifie son propre solde (I-6 reproduite) |
+| tsc ciblé (module pur + tests, types Node) | `node node_modules/typescript/bin/tsc -p _to_delete/mc0b/tsconfig.mc0b-tests.json` | **rc 0** |
+| tsc ciblé (front : Utilisateurs, modificationSolde, tokenLedger, adminAnalytics, subscriptions, billing.types, index) | `node node_modules/typescript/bin/tsc -p _to_delete/mc0b/tsconfig.mc0b-front.json` | 1 erreur **préexistante** (relevée par MC-0) : `adminAnalytics.ts(131,30) Cannot find name 'require'` (ligne 130 avant, décalée d'une ligne) |
+| ESLint (configuration du dépôt) sur les 9 fichiers modifiés ou créés | `node node_modules/eslint/bin/eslint.js --no-warn-ignored src supabase` dans `$HOME/lint` (copies identiques) | 5 erreurs, **toutes préexistantes** : même lint sur les versions `1941ae1a` → les 5 mêmes (`adminAnalytics.ts` : 3 `no-unused-vars`, 1 `no-require-imports` ; `Utilisateurs.tsx` : `set-state-in-effect` sur `useEffect(() => { void loadUsers(); }, [])`). **0 nouvelle** |
+| `npm test` complet, Deno | — | **non exécutés** (coupure des appels ; Deno absent) : à lancer sous Windows |
+
+Scénarios SQL (`mc0b_scenarios.sql`, une transaction annulée par `ROLLBACK`) : S0 inscription → compte à 20 + journal
+(`handle_new_user_credits`) ; S1 client : UPDATE / INSERT / DELETE de `credit_accounts`, INSERT dans
+`credit_transactions` et `token_ledger` **refusés** (`permission denied`), ne lit que son compte, les 3 RPC admin
+refusées (`FORBIDDEN_ADMIN_ONLY`), `_admin_mouvement_jetons` refusée, crédit par `apply_token_ledger_entry` refusé ;
+S2 anon : aucune lecture, aucune écriture, aucune RPC ; S3 **admin connecté : UPDATE direct du solde refusé**, lit tous
+les comptes, motif vide ou absent refusé, montants hors bornes refusés, attribution 20 → 70, retrait > solde refusé,
+retrait 70 → 40, correction avec mauvais ancien solde refusée (`SOLDE_MODIFIE`), inchangée refusée, négative refusée,
+motif trop court refusé, corrections 40 → 100 et 100 → 25 ; **4 lignes de journal, chacune avec auteur, motif,
+solde avant + montant = solde après** ; une ligne `admin_*` sans motif refusée même pour la clé de service ;
+S4 clé de service : `admin_attribuer_jetons` (auteur NULL), `feature_spend_credits`, `feature_refund_credits`,
+`copilot_reserve_credits`, `copilot_settle_credits` (remboursement 6 puis complément 7), `copilot_refund_credits`,
+`purchase_credit_pack`, `apply_token_ledger_entry` (crédit Stripe journalisé, action admin journalisée avec motif,
+compte absent créé) ; S5 client : `spend_credits`, `debit_quick_analysis`, `refund_quick_analysis`, `unlock_project`,
+`debloquer_apporteur_deal`, débit de soi-même par `apply_token_ledger_entry`, débit d'un tiers refusé ;
+S6 invariants : pour chaque compte, solde = somme du journal ; `token_balance` inchangé ; `token_ledger` vide ; la vue
+admin lit `credit_accounts`. **Les 13 fonctions qui débitent ou créditent fonctionnent toutes après la migration.**
+
+## MC-0b.5 Commandes PowerShell
+
+```powershell
+cd C:\Users\maigr\Dev\mimmoza-front-v2-jetons
+# Index du worktree sur la tête de la branche (commit fait par plomberie)
+git read-tree HEAD
+git status --short
+
+# Tests MC-0b
+node --test src/spaces/admin/lib/modificationSolde.test.ts src/lib/securite/securiteP0.test.ts
+node --experimental-transform-types --no-warnings --test src/lib/billing/grilleValidee.test.ts src/lib/billing/grilleCatalogue.test.ts
+npx tsc -p _to_delete/mc0b/tsconfig.mc0b-tests.json
+npx eslint src/spaces/admin/pages/Utilisateurs.tsx src/spaces/admin/lib src/lib/billing/tokenLedger.ts src/lib/billing/adminAnalytics.ts src/lib/billing/subscriptions.ts src/lib/billing/billing.types.ts
+npm test
+
+# Comptages en production, LECTURE SEULE (avant et après) : à coller dans l'éditeur SQL de Supabase
+Get-Content .\supabase\scripts\mc0b_verification.sql -Raw | Set-Clipboard
+
+# Préproduction SEULEMENT, dans cet ordre : site déployé avec le nouvel écran Utilisateurs, PUIS la migration
+psql $env:PREPROD_DB_URL -v ON_ERROR_STOP=1 -f supabase/migrations/20261201140000_mc0b_solde_unique.sql
+psql $env:PREPROD_DB_URL -v ON_ERROR_STOP=1 -f supabase/scripts/mc0b_scenarios.sql
+psql $env:PREPROD_DB_URL -f supabase/scripts/mc0b_verification.sql
+# Retour arrière si besoin (rétablit aussi la faille I-6)
+psql $env:PREPROD_DB_URL -v ON_ERROR_STOP=1 -f supabase/migrations_rollback/20261201140000_mc0b_solde_unique_rollback.sql
+
+# FACULTATIF, sur décision d'Albé : réaligner l'ancienne colonne token_balance (essai à blanc par défaut)
+Get-Content .\supabase\scripts\mc0b_rapprochement_token_balance.sql -Raw | Set-Clipboard
+```
+(Sans `psql` sous Windows : `Get-Content <fichier> -Raw | Set-Clipboard`, puis coller dans l'éditeur SQL de Supabase en
+préproduction. Ne jamais utiliser `supabase db push`.)
+
+Vérification fonctionnelle après déploiement : connecté en admin, page Utilisateurs → « Jetons » → Ajouter 1 jeton
+avec un motif : une ligne `admin_grant` apparaît (motif, auteur, solde avant / après) ; Retirer 1 : ligne
+`admin_retrait` ; Corriger : ligne `admin_correction`. Dans la console du navigateur, en admin :
+`supabase.from('credit_accounts').update({ current_credits: 1 }).eq('user_id', '<id>')` doit échouer (`permission denied`).
+
+## MC-0b.6 Commit
+
+Un commit sur `mc-jetons` (plomberie : index temporaire, `write-tree` / `commit-tree` / `update-ref`), parent
+`1941ae1a`. Hors commit : `_to_delete\mc0b\` (configurations tsc), copie de lint de la VM (`$HOME/lint`, hors dépôt),
+documents du Studio (non suivis par git ici, modifiés sur disque par ajouts).
+
+## MC-0b.7 Récapitulatif pour Codex
+
+```
+MIMMOZA — LOT MC-0b « Un seul solde de jetons, et un journal pour chaque modification par l'administrateur » (01/12/2026)
+Dépôt site mimmoza-front-v2, worktree C:\Users\maigr\Dev\mimmoza-front-v2-jetons, branche mc-jetons (après MC-0
+1941ae1a), 1 commit, rien de poussé, rien de déployé, AUCUNE migration appliquée, aucun solde credit_accounts modifié.
+
+DÉCISIONS D'ALBÉ (01/12/2026, 17 h 30)
+- Grille de packs VALIDÉE : 200 j. = 20 €, 1 000 = 95 €, 2 500 = 225 €, 5 000 = 425 € HT ; 1 jeton = 0,10 € HT.
+  → catalogue.ts : STATUT_GRILLE_PACKS = 'validée par Albé le 01/12/2026' ; prix et empreinte 0a393c07 inchangés.
+- credit_accounts.current_credits = SEULE source de vérité du solde.
+- Toute modification d'un solde passe par une fonction journalisée (credit_transactions).
+
+CONSTAT (SELECT, comptages seulement)
+- I-7 : 13 comptes, 13 divergents (token_balance 847 au total, 12 comptes à 0 ; credit_accounts 4 921). token_balance
+  n'était écrit que par apply_token_ledger_entry (stripe-webhook) et lu par du code mort (tokenLedger.getTokenBalance,
+  adminAnalytics) et la vue admin_user_billing_summary. token_ledger : vide.
+- I-6 : credit_accounts avait les politiques credit_accounts_insert_admin / credit_accounts_update_admin et tous les
+  privilèges pour anon/authenticated : un admin pouvait écrire un solde depuis le navigateur sans journal.
+
+MIGRATION supabase/migrations/20261201140000_mc0b_solde_unique.sql (NON appliquée, idempotente)
+  + supabase/migrations_rollback/20261201140000_mc0b_solde_unique_rollback.sql
+- credit_transactions : colonnes admin_id, motif, solde_avant, solde_apres ; contrainte NOT VALID « admin_* ⇒ motif ».
+- credit_accounts et token_ledger : politiques d'écriture supprimées, REVOKE écriture à authenticated, REVOKE ALL à
+  anon, SELECT conservé.
+- RPC SECURITY DEFINER gardées par _garde_admin_uniquement(), solde + journal dans la même transaction :
+  admin_attribuer_jetons(user, montant, description) [signature inchangée, motif désormais OBLIGATOIRE],
+  admin_retirer_jetons(user, montant, motif) [jamais sous zéro],
+  admin_corriger_solde(user, ancien_solde, nouveau_solde, motif) [refus SOLDE_MODIFIE si le solde a changé] ;
+  interne _admin_mouvement_jetons (service_role seul).
+- apply_token_ledger_entry : écrit credit_accounts + credit_transactions (plus token_balance ni token_ledger).
+- Vue admin_user_billing_summary : token_balance = credit_accounts.current_credits ; totaux = credit_transactions.
+- COMMENT : billing_profiles.token_balance « OBSOLÈTE » (colonne conservée), token_ledger obsolète.
+- Scripts : supabase/scripts/mc0b_verification.sql (17 contrôles, lecture seule), mc0b_scenarios.sql (70 assertions,
+  ROLLBACK), mc0b_rapprochement_token_balance.sql (FACULTATIF, non exécuté, ROLLBACK par défaut),
+  mc0b_bouchon/ (bouchon de la structure de production + run.sh).
+
+FRONT
+- src/spaces/admin/pages/Utilisateurs.tsx : fenêtre « Modifier le solde de jetons » (Ajouter / Retirer / Corriger,
+  motif obligatoire), appelle les 3 RPC, affiche le solde renvoyé ; fallback localStorage supprimé.
+- src/spaces/admin/lib/modificationSolde.ts (pur) : validation + choix de la RPC + messages d'erreur.
+- tokenLedger.getTokenBalance → credit_accounts ; getTokenLedgerSummary → credit_transactions ; adminAnalytics →
+  credit_accounts ; subscriptions n'écrit plus token_balance ; billing.types : token_balance @deprecated.
+- Edge Functions : aucune modifiée.
+
+TESTS : modificationSolde.test.ts 9/9 ; securiteP0.test.ts 7/7 (inchangé) ; src/lib/billing/*.test.ts 16/16 (dont
+grilleValidee.test.ts 3) ; mission + catalogue-table 31/31 ; SQL sur PostgreSQL 16 jetable : migration ×2 OK, soldes
+identiques (md5), MC0B_SCENARIOS_OK, 17/17 OK après (15 ECHEC avant), retour arrière ×2 → schéma identique ; contrôle
+négatif sans migration : échoue (faille reproduite). tsc ciblé : rc 0 (tests) ; front : 1 erreur préexistante
+(adminAnalytics require). ESLint : 0 nouvelle erreur (5 préexistantes identiques sur 1941ae1a). npm test complet et
+Deno : NON exécutés. Aucun test existant modifié.
+
+ORDRE DE DÉPLOIEMENT : site (nouvel Utilisateurs.tsx) AVANT ou en même temps que la migration ; préproduction d'abord ;
+jamais supabase db push.
+
+À FAIRE (agent B / plus tard) : commentaire l. 4 de stripe-webhook (token_ledger → credit_transactions) ; idempotence
+de purchase_credit_pack / apply_token_ledger_entry sur l'identifiant de paiement (I-4) ; retirer INSERT/UPDATE/DELETE
+de billing_profiles à anon/authenticated ; supprimer adminStorage.addAdminUserTokens (écrit une colonne inexistante) ;
+après stabilisation, supprimer token_balance / token_ledger / copilot_credit_ledger dans une migration dédiée.
+```

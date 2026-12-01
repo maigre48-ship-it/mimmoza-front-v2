@@ -7,7 +7,7 @@ import type {
 } from "./billing.types";
 import { getUserInvoiceSummary } from "./invoices";
 import { profileMrr } from "./subscriptions";
-import { getTokenLedgerSummary } from "./tokenLedger";
+import { getTokenBalance, getTokenLedgerSummary } from "./tokenLedger";
 
 // ─── Fiche utilisateur ────────────────────────────────────────────────────────
 
@@ -30,17 +30,18 @@ export async function buildAdminUserBillingView(
 
   const p = profile as BillingProfile;
 
-  const [ledgerSummary, invoiceSummary] = await Promise.all([
+  const [ledgerSummary, invoiceSummary, tokenBalance] = await Promise.all([
     getTokenLedgerSummary(userId),
     getUserInvoiceSummary(userId),
+    getTokenBalance(userId), // credit_accounts.current_credits (MC-0b)
   ]);
 
-  // Lecture du dernier usage token depuis le ledger
+  // Dernier débit de jetons (journal credit_transactions, montant négatif)
   const { data: lastUsage } = await supabase
-    .from("token_ledger")
+    .from("credit_transactions")
     .select("created_at")
     .eq("user_id", userId)
-    .eq("direction", "debit")
+    .lt("amount", 0)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -52,7 +53,7 @@ export async function buildAdminUserBillingView(
     subscription_status: p.subscription_status,
     subscription_current_period_end: p.subscription_current_period_end,
     subscription_canceled_at: p.subscription_canceled_at,
-    token_balance: p.token_balance,
+    token_balance: tokenBalance, // MC-0b : solde unique credit_accounts (billing_profiles.token_balance obsolète)
     tokens_total_purchased: ledgerSummary.total_purchased,
     tokens_total_consumed: ledgerSummary.total_consumed,
     total_billed_cents: invoiceSummary.total_billed_cents,

@@ -46,6 +46,10 @@ export type BillingProfile = {
   subscription_current_period_end: string | null;
   subscription_canceled_at: string | null;
   trial_end: string | null;
+  /**
+   * @deprecated MC-0b (01/12/2026) : colonne obsolète, valeur figée, ne plus lire.
+   * Solde de jetons = credit_accounts.current_credits (getTokenBalance).
+   */
   token_balance: number;
   is_admin: boolean;
   created_at: string;
@@ -158,6 +162,7 @@ export type AdminUserBillingView = {
   subscription_status: SubscriptionStatus | null;
   subscription_current_period_end: string | null;
   subscription_canceled_at: string | null;
+  /** Solde de jetons = credit_accounts.current_credits (MC-0b ; nom conservé pour compatibilité). */
   token_balance: number;
   tokens_total_purchased: number;
   tokens_total_consumed: number;
