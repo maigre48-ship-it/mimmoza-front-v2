@@ -3374,5 +3374,83 @@
         }
       }
     }
+  },
+  {
+    "name": "projet_choisir",
+    "description": "PROJET DE LA CONVERSATION : rattache cette conversation à un projet de l’utilisateur (`projet_id` rendu par projet_etat ou par une recherche), cherche ses projets par nom ou commune (`recherche`), ou CRÉE un projet (`creer` : nom, commune, parcelles) quand l’utilisateur le demande. Ne demande jamais d’identifiant à l’utilisateur.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "projet_id": {
+          "type": "string",
+          "description": "Projet à rattacher (identifiant rendu par un outil)."
+        },
+        "recherche": {
+          "type": "string",
+          "description": "Nom ou commune (« Saint-Cloud »)."
+        },
+        "creer": {
+          "type": "object",
+          "description": "Nouveau projet (seulement si l’utilisateur le demande).",
+          "properties": {
+            "nom": {
+              "type": "string"
+            },
+            "commune_nom": {
+              "type": "string"
+            },
+            "commune_insee": {
+              "type": "string"
+            },
+            "parcelles_idu": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "projet_bilan",
+    "description": "BILAN PROMOTEUR du projet : lit le bilan enregistré de l’étude la plus récente de l’utilisateur (ou `etude` = identifiant) ; sans bilan enregistré, calcule un PREMIER bilan avec le moteur financier unique, hypothèses marquées (de l’utilisateur, de l’étude, de la 3D, par défaut), à rebours si le prix du terrain est inconnu. `hypotheses` : uniquement des valeurs écrites par l’utilisateur. Ne calcule jamais toi-même.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "etude": {
+          "type": "string",
+          "description": "« plus_recente » (défaut) ou identifiant d’étude rendu par un outil."
+        },
+        "hypotheses": {
+          "type": "object",
+          "description": "Valeurs données par l’utilisateur dans la conversation (jamais estimées).",
+          "properties": {
+            "sdp_m2": {
+              "type": "number"
+            },
+            "surface_vendue_m2": {
+              "type": "number"
+            },
+            "prix_vente_eur_m2": {
+              "type": "number"
+            },
+            "prix_foncier_eur": {
+              "type": "number"
+            },
+            "terrain_m2": {
+              "type": "number"
+            },
+            "cout_travaux_eur_m2_sdp": {
+              "type": "number"
+            },
+            "marge_cible_pct": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    }
   }
 ]

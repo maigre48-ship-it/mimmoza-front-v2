@@ -1,7 +1,7 @@
 {
   "format": "mimmoza-registre-outils",
-  "version": "1.0.0+meta-1",
-  "nombre": 259,
+  "version": "1.0.0+meta-2",
+  "nombre": 261,
   "outils": [
     {
       "id": "get_etude_parcelle",
@@ -4152,12 +4152,116 @@
       "preconditions": [],
       "dependances": {
         "lit": [
+          "projet",
+          "versions",
+          "jobs",
           "programme",
           "maquette",
           "chiffrage",
           "controles",
           "livrables",
           "historique"
+        ],
+        "ecrit": []
+      },
+      "cout": {
+        "jetonsMimmoza": 0,
+        "eurFournisseur": "inconnu",
+        "gpu": false,
+        "source": "commentaire du case (executeTool) ou du module agent : aucun jeton débité par l’outil"
+      },
+      "duree": {
+        "typiqueS": "inconnu",
+        "maxS": "inconnu"
+      },
+      "validationEntree": "signalee",
+      "retry": {
+        "tentatives": 1,
+        "backoffMs": 0,
+        "surCodes": []
+      },
+      "journalisation": "complete",
+      "idempotence": "non-idempotent",
+      "modes": [
+        "quick",
+        "advanced",
+        "report"
+      ],
+      "schemaSortieDetaille": false
+    },
+    {
+      "id": "projet_choisir",
+      "origine": "copilot-chat",
+      "visibleDuModele": true,
+      "alias": [],
+      "famille": "projet",
+      "executant": "edge",
+      "effet": "modification",
+      "risque": "faible",
+      "risqueVariable": false,
+      "confirmation": "jamais",
+      "permissions": {
+        "portee": "utilisateur",
+        "sessionRequise": true
+      },
+      "preconditions": [],
+      "dependances": {
+        "lit": [
+          "projets"
+        ],
+        "ecrit": [
+          "conversation",
+          "projets"
+        ]
+      },
+      "cout": {
+        "jetonsMimmoza": 0,
+        "eurFournisseur": "inconnu",
+        "gpu": false,
+        "source": "commentaire du case (executeTool) ou du module agent : aucun jeton débité par l’outil"
+      },
+      "duree": {
+        "typiqueS": "inconnu",
+        "maxS": "inconnu"
+      },
+      "validationEntree": "signalee",
+      "retry": {
+        "tentatives": 1,
+        "backoffMs": 0,
+        "surCodes": []
+      },
+      "journalisation": "complete",
+      "idempotence": "non-idempotent",
+      "modes": [
+        "quick",
+        "advanced",
+        "report"
+      ],
+      "schemaSortieDetaille": false
+    },
+    {
+      "id": "projet_bilan",
+      "origine": "copilot-chat",
+      "visibleDuModele": true,
+      "alias": [
+        "get_developer_budget"
+      ],
+      "famille": "projet",
+      "executant": "edge",
+      "effet": "lecture",
+      "risque": "faible",
+      "risqueVariable": false,
+      "confirmation": "jamais",
+      "permissions": {
+        "portee": "utilisateur",
+        "sessionRequise": true
+      },
+      "preconditions": [],
+      "dependances": {
+        "lit": [
+          "etudes",
+          "bilan",
+          "programme"
         ],
         "ecrit": []
       },

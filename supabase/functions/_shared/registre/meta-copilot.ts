@@ -1,5 +1,5 @@
 // supabase/functions/_shared/registre/meta-copilot.ts
-// T1.4 — MÉTADONNÉES § 8 des 84 outils de copilot-chat (tableau TOOLS d'index.ts et OutilDef d'agent/*.ts).
+// T1.4 — MÉTADONNÉES § 8 des 86 outils (84 + projet_choisir et projet_bilan, ORCH/T1.7) de copilot-chat (tableau TOOLS d'index.ts et OutilDef d'agent/*.ts).
 // Le ToolDef n'est PAS déplacé (ARCHITECTURE_CIBLE § 4.2) : ce fichier le référence par son `name` et ajoute ce qui
 // manque. Les descriptions et schémas vus par le modèle restent ceux du ToolDef (golden test T0.4).
 //
@@ -137,7 +137,10 @@ const LIGNES: Record<string, Ligne> = {
   action_creer_operation: { famille: 'projet', gabarit: 'proposition', risque: 'moyen', note: 'propose ; l’utilisateur crée l’opération' },
   action_lancer_etape: { famille: 'projet', gabarit: 'proposition', risque: 'moyen', note: 'propose ; l’utilisateur lance l’étape' },
   memoriser: { famille: 'projet', gabarit: 'ecriture', risque: 'faible', session: true, ecrit: ['memoire'], note: 'même clé = mise à jour' },
-  projet_etat: LV('projet', { alias: ['get_project_state'], session: true, sansDebit: true, lit: ['programme', 'maquette', 'chiffrage', 'controles', 'livrables', 'historique'] }),
+  // ORCH / T1.7 (01/12) : projet_etat lit d'abord le Project Core (projet, versions, v_jobs).
+  projet_etat: LV('projet', { alias: ['get_project_state'], session: true, sansDebit: true, lit: ['projet', 'versions', 'jobs', 'programme', 'maquette', 'chiffrage', 'controles', 'livrables', 'historique'] }),
+  projet_choisir: { famille: 'projet', gabarit: 'ecriture', risque: 'faible', session: true, sansDebit: true, lit: ['projets'], ecrit: ['conversation', 'projets'], note: 'rattache la conversation à un projet de l’utilisateur ; ne crée un projet (code de projet-core-v1) que si le message de l’utilisateur le demande' },
+  projet_bilan: LV('projet', { alias: ['get_developer_budget'], session: true, sansDebit: true, lit: ['etudes', 'bilan', 'programme'], note: 'bilan enregistré, sinon premier bilan du moteur unique _shared/finance/bilan (hypothèses marquées)' }),
   // ── Missions autonomes ───────────────────────────────────────────────────────────────────────────
   proposer_mission: { famille: 'mission', gabarit: 'proposition', effet: 'production', risque: 'eleve', confirmation: 'carte', cout: { jetonsMimmoza: 'devis', eurFournisseur: 'inconnu', gpu: false, source: 'devis affiché avant lancement (agent/mission.ts)' }, note: 'dépense de crédits : devis puis accord de l’utilisateur sur la carte' },
   etat_mission: LV('mission', { session: true, lit: ['missions'] }),

@@ -15,7 +15,8 @@ export { versOutilMcp, depuisOutilMcp } from './mcp.ts';
  * Version du REGISTRE (métadonnées). Toute modification de META_COPILOT ou du contrat l'incrémente ; l'instantané
  * `registre.json` (test registre.test.ts) rend chaque changement visible dans le diff git.
  */
-export const VERSION_REGISTRE = `${VERSION_CONTRAT_REGISTRE}+meta-1`;
+// ORCH (01/12) : meta-2 = projet_choisir, projet_bilan (T1.7) et lectures du Project Core par projet_etat.
+export const VERSION_REGISTRE = `${VERSION_CONTRAT_REGISTRE}+meta-2`;
 
 export interface ToolDefLike {
   name: string;

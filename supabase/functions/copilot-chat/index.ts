@@ -114,6 +114,14 @@ import {
   executerStudioAttendre, executerStudioCatalogue, executerStudioCommande, lecteurEtatProjet, lecteurTracesAppel, NOMS_OUTILS_BIM17,
   modeleReflexionAdaptative, OUTIL_PROJET_ETAT, OUTIL_STUDIO_ATTENDRE, OUTIL_STUDIO_CATALOGUE, OUTIL_STUDIO_COMMANDE, OUTILS_BIM17, plafondJetonsAtteint,
 } from './agent/agent-bim17.ts';
+// T1.7 — contexte projet du nouveau Mimmo (même interrupteur) : projet de la conversation, création par le code de
+// projet-core-v1, bilan de l'étude la plus récente (moteur unique). Client de l'UTILISATEUR (RLS) seulement.
+import {
+  createurProjet, executerProjetBilan, executerProjetChoisir, lecteurCore, lecteurEtatCore, lecteurProjets, lecteurRattachement, lecteursEtudes,
+  inseeDeIdu, OUTIL_PROJET_BILAN, OUTIL_PROJET_CHOISIR, rattacheurConversation,
+} from './agent/projet-contexte.ts';
+import { traiterRequete as traiterRequeteProjetCore } from '../projet-core-v1/handler.ts';
+import { grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
 import { CATALOGUE as CATALOGUE_STUDIO_REGISTRE } from './agent/agent-bim17.ts';
 import { construireRegistre } from '../_shared/registre/mod.ts';
@@ -132,6 +140,11 @@ const ETAT_AGENT_BIM17 = new WeakMap<object, { texteAssistantPrecedent: string; 
  */
 function mimmoBim17Actif(lire: (k: string) => string | undefined = (k) => Deno.env.get(k)): boolean {
   return lire('COPILOT_MIMMO_BIM17') === 'actif';
+}
+/** T1.7 : lieu de la page (parcelle ouverte) pour détecter un projet AMBIGU. Lecture du contexte seulement. */
+function lieuDuContexte(ctx: MimmozaContext): { commune: string | null; insee: string | null; idu: string | null } {
+  const idu = typeof ctx.parcel?.id === 'string' ? ctx.parcel.id : null;
+  return { commune: ctx.parcel?.commune ?? null, insee: ctx.parcel?.code_insee ?? inseeDeIdu(idu), idu };
 }
 import { executerOutilRevueCommentaires, lecteurRevueSupabase, OUTIL_REVUE_COMMENTAIRES, OUTIL_REVUE_COMMENTAIRES_DEF, revueCommentairesPertinente } from './agent/revue-commentaires.ts';
 /** VIS-71 — style de façade demandé dans le message REÇU : enregistré par le serveur (relu au prochain devis / lancement). */
@@ -821,6 +834,10 @@ interface MimmozaContext {
   // V1.1 — Deal actif et contexte de page (transmis par le front)
   activeDeal?: Record<string, unknown> | null;
   pageContext?: { pathname?: string; space?: string; mode?: string; tab?: string } | null;
+  // T1.7 — projet du Project Core rattaché à la conversation (copilot_conversations.projet_id) et sa version courante.
+  // Renseignés par le serveur seulement quand le nouveau Mimmo est actif (COPILOT_MIMMO_BIM17=actif), jamais persistés.
+  projet_id?: string | null;
+  version_id?: string | null;
 }
 
 // V1.7 — Pieces jointes du message courant (images + PDF).
@@ -4979,7 +4996,32 @@ async function executeToolBrut(
       if (!auth) return { status: 'error', source: 'copilot', message: 'Session requise pour lire l’état du projet.' };
       const brut = ctx as unknown as Record<string, unknown>;
       const conversationId = typeof brut.conversation_id === 'string' ? brut.conversation_id : null;
-      return (await executerProjetEtat(input, lecteurEtatProjet(getUserClient(auth.authHeader), auth.userId, conversationId))) as ToolResult;
+      const client = getUserClient(auth.authHeader);
+      // T1.7 : le Project Core d'abord (projet résolu, version courante, v_jobs), puis les anciennes sources.
+      const lireCore = lecteurEtatCore({
+        projets: lecteurProjets(client, auth.userId), rattache: lecteurRattachement(client, conversationId),
+        core: lecteurCore(client, { lireProjet: lireProjet as never, lireVersionParId: lireVersionParId as never, grapheDeVersion: grapheDeVersion as never }),
+        message: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '',
+        lieu: lieuDuContexte(ctx),
+      });
+      return (await executerProjetEtat(input, lecteurEtatProjet(client, auth.userId, conversationId, lireCore))) as ToolResult;
+    }
+    case OUTIL_PROJET_CHOISIR: {
+      if (!auth) return { status: 'error', source: 'copilot', message: 'Session requise.' };
+      const brut = ctx as unknown as Record<string, unknown>;
+      const conversationId = typeof brut.conversation_id === 'string' ? brut.conversation_id : null;
+      const client = getUserClient(auth.authHeader);
+      return (await executerProjetChoisir(input, {
+        listerProjets: lecteurProjets(client, auth.userId),
+        rattacher: rattacheurConversation(client, auth.userId, conversationId),
+        creer: createurProjet(client, auth.userId, traiterRequeteProjetCore as never),
+      }, { texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '' })) as ToolResult;
+    }
+    case OUTIL_PROJET_BILAN: {
+      if (!auth) return { status: 'error', source: 'copilot', message: 'Session requise pour lire vos études.' };
+      const brut = ctx as unknown as Record<string, unknown>;
+      const conversationId = typeof brut.conversation_id === 'string' ? brut.conversation_id : null;
+      return (await executerProjetBilan(input, lecteursEtudes(getUserClient(auth.authHeader), auth.userId, conversationId), { projetId: ctx.projet_id ?? null })) as ToolResult;
     }
     default:
       return { status: 'error', source: 'copilot', message: `Tool inconnu : ${name}` };
@@ -12377,6 +12419,21 @@ async function traiterRequete(req: Request): Promise<Response> {
     (effectiveContext as unknown as Record<string,unknown>).conversation_id = conversationId;
     // Purement local (sanitisation + SHA-256) : aucun aller-retour réseau.
     contextSnapshot = await createContextSnapshot(effectiveContext);
+    // T1.7 : projet rattaché à la conversation et sa version courante (nouveau Mimmo seulement ; posés APRÈS l'instantané,
+    // jamais persistés). Lecture bornée au propriétaire ; une panne laisse le projet inconnu (projet_etat le relira).
+    if (mimmoBim17Actif()) {
+      try {
+        const { data: conv } = await getAdmin().from('copilot_conversations').select('projet_id').eq('id', conversationId).eq('user_id', userId).maybeSingle();
+        const projetId = typeof conv?.projet_id === 'string' ? conv.projet_id : null;
+        effectiveContext.projet_id = projetId;
+        if (projetId) {
+          const { data: pr } = await getAdmin().from('projects').select('version_courante_id').eq('id', projetId).eq('user_id', userId).maybeSingle();
+          effectiveContext.version_id = typeof pr?.version_courante_id === 'string' ? pr.version_courante_id : null;
+        }
+      } catch (e) {
+        console.warn('[copilot] T1.7 projet de la conversation illisible', errMsg(e));
+      }
+    }
     // Brief créatif : posé APRÈS l'instantané (jamais persisté ni fusionné dans une requête suivante),
     // et à chaque requête (null sans bloc) pour qu'un ancien brief ne puisse pas resservir.
     (effectiveContext as unknown as Record<string,unknown>).brief_carte = briefDuMessage(payload.message);

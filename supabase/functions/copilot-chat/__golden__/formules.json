@@ -79,7 +79,9 @@
       "studio_catalogue",
       "studio_commande",
       "studio_attendre",
-      "projet_etat"
+      "projet_etat",
+      "projet_choisir",
+      "projet_bilan"
     ]
   },
   "advanced": {
@@ -173,7 +175,9 @@
       "studio_catalogue",
       "studio_commande",
       "studio_attendre",
-      "projet_etat"
+      "projet_etat",
+      "projet_choisir",
+      "projet_bilan"
     ]
   },
   "pro": {
@@ -268,7 +272,9 @@
       "studio_catalogue",
       "studio_commande",
       "studio_attendre",
-      "projet_etat"
+      "projet_etat",
+      "projet_choisir",
+      "projet_bilan"
     ]
   }
 }

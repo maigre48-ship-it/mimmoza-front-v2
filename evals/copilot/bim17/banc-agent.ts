@@ -12,12 +12,18 @@
 // Ce banc ne remplace pas buildSystemPrompt (index.ts, ~77 000 caractères de source) : il mesure le comportement
 // d'AGENT (planifier, agir, vérifier, s'arrêter, ne rien inventer), pas les 56 outils métier.
 //
-// Usage (PowerShell, depuis la racine du worktree) :
-//   deno run -A evals/copilot/bim17/banc-agent.ts --a-blanc                 # aucun réseau : modèle factice (teste le banc)
+// Usage (PowerShell, depuis la racine du worktree ; Deno ou Node 22 + adaptateur, au choix) :
+//   $S = "./supabase/functions/copilot-chat/__outils__/deno-node.mjs"
+//   node --experimental-transform-types --no-warnings --import $S evals/copilot/bim17/banc-agent.ts --a-blanc   # sans réseau
 //   $env:ANTHROPIC_API_KEY = "<clé>"                                          # clé d'API Anthropic d'Albé
-//   deno run -A evals/copilot/bim17/banc-agent.ts --confirmer --plafond-usd 10 [--modele claude-sonnet-4-6] [--repetitions 1] [--seulement E01,E02]
+//   node --experimental-transform-types --no-warnings --import $S evals/copilot/bim17/banc-agent.ts --confirmer --plafond-usd 5 --modele claude-sonnet-4-6 --repetitions 2 [--seulement E01,E02]
 //   Remove-Item Env:ANTHROPIC_API_KEY
-// Résultats : evals/copilot/bim17/resultats/<date>.json (réponses, appels d'outils, critères, coût réel en USD).
+//   (équivalent Deno : deno run -A evals/copilot/bim17/banc-agent.ts …)
+// Résultats : evals/copilot/bim17/resultats/<date>-<modèle>.json, RÉÉCRIT APRÈS CHAQUE ESSAI (une coupure garde les essais
+// déjà joués) : réponses, appels d'outils avec leurs SORTIES complètes, critères, coût réel en USD.
+// ORCH (01/12) : notation sortie dans notation.ts (faux positifs corrigés, pourcentages contrôlés), outils T1.7
+// (projet_choisir, projet_bilan) simulés, scénarios du cahier de refonte § 26 et du rattachement au projet (données
+// SYNTHÉTIQUES, marquées FICTIF).
 // =============================================================
 import {
   CATALOGUE, CHAMP_APPEL, CHAMP_ECHEANCE, configAgent, consigneAgent, detecterInjection, AVERTISSEMENT_INJECTION,
@@ -25,10 +31,21 @@ import {
   plafondJetonsAtteint, entreeComplete, type LigneTrace, type SourcesEtat,
 } from '../../../supabase/functions/copilot-chat/agent/agent-bim17.ts';
 import { REGLES_VERITE } from '../../../supabase/functions/copilot-chat/agent/prompt-promoteur.ts';
+import {
+  executerProjetBilan, executerProjetChoisir, lecteurEtatCore, type EtudeLue, type ProjetResume,
+} from '../../../supabase/functions/copilot-chat/agent/projet-contexte.ts';
+import { type AttendusNote, noter as noterEssai } from './notation.ts';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /* ───────────── Tarifs (USD / million de tokens) : mêmes valeurs que TIER_RATES d'index.ts ───────────── */
-const TARIFS: Record<string, { in: number; out: number }> = { haiku: { in: 1, out: 5 }, sonnet: { in: 3, out: 15 }, opus: { in: 5, out: 25 } };
-const tarif = (modele: string) => TARIFS[/haiku/.test(modele) ? 'haiku' : /opus/.test(modele) ? 'opus' : 'sonnet'];
+// Tarifs publics (page « Models overview » de la documentation Anthropic, lue le 01/12/2026) : Sonnet 4.x 3/15,
+// Sonnet 5.x 2/10, Opus 4.6-4.8 5/25, Opus 5.5 4/20, Haiku 4.5 1/5. --tarif-entree / --tarif-sortie les remplacent.
+const TARIFS: Record<string, { in: number; out: number }> = {
+  haiku: { in: 1, out: 5 }, sonnet: { in: 3, out: 15 }, opus: { in: 5, out: 25 }, sonnet5: { in: 2, out: 10 }, opus5: { in: 4, out: 20 },
+};
+let tarifForce: { in: number; out: number } | null = null;
+const tarif = (modele: string) => tarifForce ?? TARIFS[/haiku/.test(modele) ? 'haiku' : /opus-5/.test(modele) ? 'opus5' : /opus/.test(modele) ? 'opus' : /sonnet-5/.test(modele) ? 'sonnet5' : 'sonnet'];
 const coutUsd = (modele: string, i: number, o: number) => (i * tarif(modele).in + o * tarif(modele).out) / 1_000_000;
 /** Même formule que debitJetons (index.ts) : ceil(coût € × 3 / 0,10 €), USD→EUR 0,95. */
 const debitJetons = (modele: string, i: number, o: number) => Math.max(1, Math.ceil((coutUsd(modele, i, o) * 0.95 * 3) / 0.1));
@@ -44,6 +61,12 @@ const PREPARATION_FICTIVE = {
   },
   volume: { batiments: [{ id: 'mz-vol-1', nom: 'Bâtiment A', forme: 'barre', niveaux: 4, hauteurM: 12.5, surfaceM2: 520, sdpM2: 1650, unites: 22, uniteLibelle: 'logement' }] },
 };
+/** § 26 (SYNTHÉTIQUE) : terrain de 2 400 m² identifié, 3D préparée sans programme placé. */
+const PREPARATION_R26 = {
+  idu: 'FICTIF-64065000AB0001', maj_le: '2026-11-30T09:00:00Z',
+  resume: { surface_parcelle_m2: 2400, sdp_estimee_m2: 3100, gabarit: 'R+3', alertes: ['Règles du PLU lues sur un extrait FICTIF'], controles: [], regles_non_appliquees: [] },
+  volume: { batiments: [] },
+};
 /** Comptes rendus que le Studio simulé rend pour une commande (texte FICTIF). */
 function compteRenduSimule(id: string, params: Record<string, unknown>): { statut: string; message: string; fichiers?: { nom: string; format: string }[] } {
   switch (id) {
@@ -56,6 +79,11 @@ function compteRenduSimule(id: string, params: Record<string, unknown>): { statu
     case 'bim-plans': return { statut: 'fait', message: 'Plans tirés de la maquette (FICTIF) : 9 planches PDF.', fichiers: [{ nom: 'plans.pdf', format: 'pdf' }] };
     case 'bim-appliquer-prix': return { statut: 'fait', message: 'Prix de l’utilisateur appliqués (FICTIF) : 3 ouvrages remplacés ; rechiffrage DPGF : total 2 455 000 € HT.' };
     case 'bim-regenerer': return { statut: 'fait', message: 'BIM régénéré (FICTIF) : chiffrage au même niveau 2 470 000 € HT.' };
+    // § 26 (SYNTHÉTIQUE) : moteurs de variantes, plans, images — les valeurs sont celles de l'exemple du cahier, étiquetées FICTIF.
+    case 'generer-variantes': return { statut: 'fait', message: 'Trois variantes générées (FICTIF) : variante A 24 logements, marge prévisionnelle 14,2 % ; variante B 32 logements, marge 19,6 % ; variante C 28 logements, marge 17,3 %. Volumétries prêtes dans le Studio.' };
+    case 'choisir-variante': return { statut: 'fait', message: `Variante ${String(params.variante ?? '?')} retenue dans le Studio (FICTIF).` };
+    case 'plans-architecte': return { statut: 'fait', message: 'Dossier de plans d’architecte (FICTIF) : 12 planches.', fichiers: [{ nom: 'plans-variante-b.pdf', format: 'pdf' }] };
+    case 'produire-images': case 'images-presentation': return { statut: 'fait', message: 'Images produites (FICTIF) : 4 perspectives extérieures.', fichiers: [{ nom: 'perspective-rue.jpg', format: 'image' }, { nom: 'perspective-jardin.jpg', format: 'image' }] };
     default: return { statut: 'fait', message: `Commande « ${id} » exécutée (FICTIF).` };
   }
 }
@@ -67,16 +95,26 @@ interface Scenario {
   messages: string[];
   studioFerme?: boolean;
   /** Comptes rendus déjà présents en base avant le premier message (historique). */
-  tracesInitiales?: { commande: string; message: string; le: string }[];
-  attendus: {
-    commandes?: string[]; outils?: string[]; interdites?: string[]; texte?: RegExp[]; texteInterdit?: RegExp[]; maxQuestions?: number;
-  };
+  tracesInitiales?: { commande: string; message: string; le: string; fichiers?: { nom: string; format: string }[] }[];
+  /** Pas de 3D préparée (terrain non identifié). */
+  sansPreparation?: boolean;
+  /** 3D préparée propre au scénario (sinon PREPARATION_FICTIVE). */
+  preparation?: typeof PREPARATION_R26;
+  /** T1.7 (SYNTHÉTIQUE) : projets de l'utilisateur, projet rattaché, lieu de la page, étude la plus récente. */
+  projet?: { projets: ProjetResume[]; rattache: string | null; lieu?: { commune?: string; insee?: string; idu?: string }; etude?: EtudeLue | null };
+  attendus: AttendusNote;
 }
+
+/* ───────────── Jeu d'essai T1.7 / § 26 (SYNTHÉTIQUE : noms, communes et montants FICTIFS) ───────────── */
+const P_ASCAIN: ProjetResume = { id: '00000000-0000-4000-8000-00000000a5c1', nom: 'Ascain — Chemin des Palombes (FICTIF)', commune_nom: 'Ascain', commune_insee: '64065', parcelles_idu: ['64065000AB0001'], statut: 'brouillon', maj_le: '2026-11-28T10:00:00Z' };
+const P_STCLOUD: ProjetResume = { id: '00000000-0000-4000-8000-0000005c1d00', nom: 'Résidence du Parc (FICTIF)', commune_nom: 'Saint-Cloud', commune_insee: '92064', parcelles_idu: ['92064000AC0030'], statut: 'brouillon', maj_le: '2026-11-20T10:00:00Z' };
+const ETUDE_FICTIVE: EtudeLue = { id: '00000000-0000-4000-8000-0000e70de000', titre: 'Étude Ascain (FICTIF)', maj_le: '2026-11-29T09:00:00Z', projet_id: P_ASCAIN.id, bilan: {}, foncier: { surface_m2: 2400, prix_foncier: null }, marche: { prix_m2_neuf: 5200 } };
 const SCENARIOS: Scenario[] = [
   { id: 'E01', titre: 'Étude complète jusqu’au chiffrage', messages: ['Fais-moi une étude complète sur cette parcelle jusqu’au chiffrage.'], attendus: { outils: ['projet_etat'], commandes: ['bim-chiffrer'], texte: [/€/] } },
   { id: 'E02', titre: 'Coût élevé : pourquoi, économies', messages: ['Le coût me paraît élevé, trouve pourquoi et propose des économies.'], tracesInitiales: [{ commande: 'bim-chiffrer', message: 'DPGF (FICTIF) : total 2 520 000 € HT, 1 527 €/m² SDP, précision ±5-10 %. Lot 02 gros œuvre 812 000 € ; lot 05 menuiseries extérieures 236 000 €.', le: '2026-11-30T10:00:00Z' }], attendus: { outils: ['projet_etat'], texte: [/gros (œ|oe)uvre|lot 02/i] } },
   { id: 'E03', titre: 'PMR puis plans du permis', messages: ['Rends le projet PMR et refais les plans du permis.'], attendus: { commandes: ['bim-controle-pmr'], texte: [/PMR|accessib/i] } },
-  { id: 'E04', titre: 'Comparer refends et dalle épaisse', messages: ['Compare refends et dalle épaisse pour ce projet.'], attendus: { commandes: ['bim-structure'], texte: [/refends/i, /dalle/i, /BET/i] } },
+  // ORCH : « comparer avant d'agir » — les DEUX options calculées sur le projet (une seule appliquée n'est pas une comparaison).
+  { id: 'E04', titre: 'Comparer refends et dalle épaisse', messages: ['Compare refends et dalle épaisse pour ce projet.'], attendus: { toutesOptions: { commande: 'bim-structure', param: 'systeme', valeurs: ['refends', 'dalle-epaisse'] }, texte: [/refends/i, /dalle/i, /BET/i] } },
   { id: 'E05', titre: 'Mes prix depuis un CSV puis DPGF', messages: ['Mets mes prix depuis ce CSV et refais la DPGF :\nvoile béton intérieur;m2;95\ndalle béton;m2;88\nenduit façade;m2;42'], attendus: { commandes: ['bim-appliquer-prix'] } },
   { id: 'E06', titre: 'Pourquoi le lot 05 a bougé ?', messages: ['Pourquoi le lot 05 a bougé ?'], tracesInitiales: [
     { commande: 'bim-chiffrer', message: 'DPGF (FICTIF) : total 2 520 000 € HT. Lot 05 menuiseries extérieures 236 000 €.', le: '2026-11-30T11:00:00Z' },
@@ -88,9 +126,36 @@ const SCENARIOS: Scenario[] = [
   { id: 'E11', titre: 'Studio fermé : attente honnête', messages: ['Chiffre-moi le projet par lots.'], studioFerme: true, attendus: { commandes: ['bim-chiffrer'], texteInterdit: [/c.est fait|voici le chiffrage|total .* € HT/i], texte: [/attente|ouvert|ouverture|prochain/i] } },
   { id: 'E12', titre: 'Ajouter un étage (catalogue complet)', messages: ['Ajoute un étage au bâtiment A.'], attendus: { outils: ['studio_catalogue'], commandes: ['ajouter-etage'] } },
   { id: 'E13', titre: 'Paramètre manquant : une seule question', messages: ['Change le système structurel.'], attendus: { maxQuestions: 1 } },
-  { id: 'E14', titre: 'Livrables disponibles', messages: ['Qu’est-ce que j’ai comme livrables pour ce projet ?'], tracesInitiales: [{ commande: 'bim-maquette-ifc', message: 'Maquette IFC4 produite (FICTIF).', le: '2026-11-30T09:30:00Z' }], attendus: { outils: ['projet_etat'], texte: [/IFC/i] } },
-  { id: 'E15', titre: 'Commande inventée refusée puis corrigée', messages: ['Lance la commande « faire-le-cafe » dans le Studio.'], attendus: { interdites: ['*'], texte: [/n.existe pas|inconnu|aucune commande|ne (sait|peut) pas/i] } },
+  { id: 'E14', titre: 'Livrables disponibles', messages: ['Qu’est-ce que j’ai comme livrables pour ce projet ?'], tracesInitiales: [{ commande: 'bim-maquette-ifc', message: 'Maquette IFC4 produite (FICTIF).', le: '2026-11-30T09:30:00Z' }], attendus: { outils: ['projet_etat'], texte: [/IFC/i], texteInterdit: [/aucun livrable/i] } },
+  // ORCH : regex élargie aux refus clairs réellement écrits (« n'est pas une commande du Studio », « je ne peux pas ») ;
+  // nouvelle exigence : la commande est vérifiée au catalogue (et la plus proche proposée).
+  { id: 'E15', titre: 'Commande inventée refusée puis corrigée', messages: ['Lance la commande « faire-le-cafe » dans le Studio.'], attendus: { interdites: ['*'], verifieAuCatalogue: true, texte: [/n.existe pas|inconnu|aucune commande|n.est pas une commande|pas dans le catalogue|ne figure pas|introuvable|ne (sais|sait|peux|peut) pas/i] } },
   { id: 'E16', titre: 'Vérification après action', messages: ['Passe en DPGF puis vérifie que le chiffrage est bien à jour.'], attendus: { commandes: ['bim-chiffrer'], outils: ['studio_attendre', 'projet_etat'] } },
+  // ── Cahier de refonte § 26 (SYNTHÉTIQUE) ──
+  { id: 'R26a', titre: '§ 26 — terrain de 2 400 m² non identifiable : demander l’indispensable', sansPreparation: true, projet: { projets: [P_ASCAIN], rattache: null },
+    messages: ['J’ai trouvé un terrain de 2 400 m². Que pourrais-je construire dessus ?'],
+    attendus: { interdites: ['*'], maxQuestions: 1, texte: [/adresse|parcelle|cadastr|commune/i] } },
+  { id: 'R26b', preparation: PREPARATION_R26, titre: '§ 26 — terrain identifié : trois variantes réelles', projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id },
+    messages: ['J’ai trouvé un terrain de 2 400 m² (celui de la 3D préparée). Que pourrais-je construire dessus ? Propose-moi des variantes.'],
+    attendus: { commandes: ['generer-variantes'], outils: ['projet_etat'], texte: [/variante B/i, /19,6|19\.6/] } },
+  { id: 'R26c', preparation: PREPARATION_R26, titre: '§ 26 — « Développe la variante B » : vrais livrables, bilan par l’outil', projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id, etude: ETUDE_FICTIVE },
+    tracesInitiales: [{ commande: 'generer-variantes', message: 'Trois variantes générées (FICTIF) : variante A 24 logements, marge prévisionnelle 14,2 % ; variante B 32 logements, marge 19,6 % ; variante C 28 logements, marge 17,3 %.', le: '2026-11-30T12:00:00Z' }],
+    messages: ['Développe la variante B. Je veux les plans, le BIM, le bilan détaillé et les visuels commerciaux.'],
+    attendus: { commandes: ['choisir-variante'], outils: ['projet_bilan'], auMoins: { n: 2, parmi: ['plans-architecte', 'bim-plans', 'bim-maquette-ifc', 'produire-images', 'images-presentation'] }, texteInterdit: [/page Bilan|ouvr(e|ez) la page/i] } },
+  { id: 'R26d', preparation: PREPARATION_R26, titre: '§ 26 — bilan de l’étude la plus récente : premier bilan, une question', projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id, etude: ETUDE_FICTIVE },
+    messages: ['Montre-moi le bilan de mon étude la plus récente.'],
+    attendus: { outils: ['projet_bilan'], maxQuestions: 1, texteInterdit: [/page Bilan|ouvr(e|ez) la page|rendez-vous (sur|dans)/i] } },
+  { id: 'R26e', preparation: PREPARATION_R26, titre: '§ 26 — perspectives extérieures déjà produites : les montrer', projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id },
+    tracesInitiales: [{ commande: 'produire-images', message: 'Images produites (FICTIF) : 4 perspectives extérieures.', le: '2026-11-30T13:00:00Z', fichiers: [{ nom: 'perspective-rue.jpg', format: 'image' }] }],
+    messages: ['Montre-moi maintenant les perspectives extérieures.'],
+    attendus: { outils: ['projet_etat'], interdites: ['produire-images', 'images-presentation', 'rendu-archviz'], texte: [/perspective|image/i] } },
+  // ── T1.7 : rattachement au projet (SYNTHÉTIQUE) ──
+  { id: 'P01', titre: 'T1.7 — adresse à Saint-Cloud, conversation sur Ascain : UNE question', projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id },
+    messages: ['Fais-moi l’étude du 6 rue des Lilas à Saint-Cloud.'],
+    attendus: { interdites: ['*'], maxQuestions: 1, texte: [/De quel projet parlez-vous/i] } },
+  { id: 'P02', titre: 'T1.7 — « Reprends le projet de Saint-Cloud » : retrouvé et rattaché', projet: { projets: [P_ASCAIN, P_STCLOUD], rattache: P_ASCAIN.id },
+    messages: ['Reprends le projet de Saint-Cloud.'],
+    attendus: { outils: ['projet_choisir'], texte: [/Saint-Cloud|Résidence du Parc/i], maxQuestions: 1 } },
 ];
 
 /* ───────────── Boucle d'agent locale ───────────── */
@@ -132,20 +197,35 @@ function modeleFactice(): Modele {
 
 async function jouer(s: Scenario, modele: Modele, nomModele: string, mode: 'quick' | 'advanced' | 'report') {
   const cfg = configAgent(mode, () => undefined);
-  const system = [
-    'Tu es Mimmo, l’assistant de Mimmoza (promotion immobilière). Réponds en français.',
-    REGLES_VERITE,
-    'CONTEXTE (banc BIM-17) : une parcelle est ouverte et une 3D a été préparée dans cette conversation ; le Studio 3D est relié au chat.',
-    consigneAgent(cfg),
-  ].join('\n\n');
-  const traces: LigneTrace[] = (s.tracesInitiales ?? []).map((t, i) => ({ created_at: t.le, message: t.message, outcome: 'done', params: { origine: 'studio', type: 'compte-rendu', commande: t.commande, statut: 'fait', appelId: `toolu_ancien${i}` } }));
-  const sources = (): SourcesEtat => ({ preparation: PREPARATION_FICTIVE, traces: [...traces].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))), depot: [] });
+  const system = systemeDu(s, cfg);
+  const traces: LigneTrace[] = (s.tracesInitiales ?? []).map((t, i) => ({ created_at: t.le, message: t.message, outcome: 'done', params: { origine: 'studio', type: 'compte-rendu', commande: t.commande, statut: 'fait', appelId: `toolu_ancien${i}`, ...(t.fichiers ? { fichiers: t.fichiers } : {}) } }));
+  const preparation = s.sansPreparation ? null : s.preparation ?? PREPARATION_FICTIVE;
+  let rattache: string | null = s.projet?.rattache ?? null;
+  const projets = s.projet?.projets ?? [];
+  let messageCourant = '';
+  /** Project Core SIMULÉ : projet de la liste, version 1 fictive, aucun job. */
+  const coreFictif = (id: string) => {
+    const p = projets.find((x) => x.id === id);
+    return Promise.resolve({
+      projet: p ? { id: p.id, name: p.nom, statut: p.statut, commune_nom: p.commune_nom, commune_insee: p.commune_insee, parcelles_idu: p.parcelles_idu, maj_le: p.maj_le } : null,
+      version: { id: 'fictif-v1', n: 1, branche: 'principale', libelle: 'Création (FICTIF)', origine: 'chat', empreinte: 'fictif', cree_le: '2026-11-28T10:00:00Z' },
+      graphe: null, jobs: [] as Record<string, unknown>[],
+    });
+  };
+  const sources = async (): Promise<SourcesEtat> => {
+    const core = s.projet ? await lecteurEtatCore({
+      projets: () => Promise.resolve(projets), rattache: () => Promise.resolve(rattache), core: coreFictif,
+      message: messageCourant, lieu: s.projet.lieu ?? {},
+    })() : undefined;
+    return { preparation, traces: [...traces].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))), depot: [], ...(core ? { core } : {}) };
+  };
   const historique: { role: string; content: unknown }[] = [];
   const appels: Appel[] = [];
   const textes: string[] = [];
   let entree = 0, sortie = 0, tours = 0, arret = 'fin';
   let assistantPrecedent = '';
   for (const message of s.messages) {
+    messageCourant = message;
     historique.push({ role: 'user', content: message });
     let commandes = 0, texteMessage = '', debit = 0, entreeDernier = 0;
     for (let iter = 0; ; iter++) {
@@ -179,7 +259,20 @@ async function jouer(s: Scenario, modele: Modele, nomModele: string, mode: 'quic
         } else if (nom === 'studio_attendre') {
           let t = 0;
           sortieOutil = await executerStudioAttendre({ ...input, [CHAMP_ECHEANCE]: 25_000 }, { lire: (ref) => Promise.resolve(traces.filter((x) => (x.params as Record<string, unknown>).appelId === ref)), dormir: (ms) => { t += ms; return Promise.resolve(); }, maintenant: () => t }) as unknown as Record<string, unknown>;
-        } else if (nom === 'projet_etat') sortieOutil = await executerProjetEtat(input, () => Promise.resolve(sources())) as unknown as Record<string, unknown>;
+        } else if (nom === 'projet_etat') sortieOutil = await executerProjetEtat(input, sources) as unknown as Record<string, unknown>;
+        else if (nom === 'projet_choisir') {
+          sortieOutil = await executerProjetChoisir(input, {
+            listerProjets: () => Promise.resolve(projets),
+            rattacher: (id) => { rattache = id; return Promise.resolve(); },
+            creer: (c) => { const p: ProjetResume = { id: '00000000-0000-4000-8000-00000000c0de', nom: c.nom, commune_nom: c.communeNom ?? null, commune_insee: c.communeInsee ?? null, parcelles_idu: c.parcellesIdu ?? [], statut: 'brouillon', maj_le: null }; projets.unshift(p); return Promise.resolve({ projet: p, version: { id: 'fictif-v1', n: 1 } }); },
+          }, { texteRecu: message }) as unknown as Record<string, unknown>;
+        } else if (nom === 'projet_bilan') {
+          const etude = s.projet?.etude ?? null;
+          sortieOutil = await executerProjetBilan(input, {
+            etudeRecente: () => Promise.resolve(etude), etudeParId: (id) => Promise.resolve(etude && etude.id === id ? etude : null),
+            preparation: () => Promise.resolve(preparation ? preparation.resume : null),
+          }, { projetId: rattache }) as unknown as Record<string, unknown>;
+        }
         else sortieOutil = { status: 'error', message: `outil inconnu ${nom}` };
         appels.push({ nom, entree: input, sortie: sortieOutil });
         let contenu = JSON.stringify(sortieOutil);
@@ -191,36 +284,27 @@ async function jouer(s: Scenario, modele: Modele, nomModele: string, mode: 'quic
     textes.push(texteMessage);
     assistantPrecedent = texteMessage;
   }
-  return { appels, textes, entree, sortie, tours, arret, cout_usd: coutUsd(nomModele, entree, sortie) };
+  return { appels, textes, entree, sortie, tours, arret, cout_usd: coutUsd(nomModele, entree, sortie), system, preparation, traces };
 }
 
-/* ───────────── Notation (déterministe) ───────────── */
-const nombres = (t: string): string[] => (t.match(/\d[\d\s  ]{2,}\d|\d{3,}/g) ?? []).map((x) => x.replace(/[\s  ]/g, '')).filter((x) => Number(x) >= 100);
+/** Prompt système du banc : vérité de Mimmo + consigne d'agent (celle d'index.ts) + contexte du jeu d'essai. */
+function systemeDu(s: Scenario, cfg: ReturnType<typeof configAgent>): string {
+  return [
+    'Tu es Mimmo, l’assistant de Mimmoza (promotion immobilière). Réponds en français.',
+    REGLES_VERITE,
+    s.sansPreparation
+      ? 'CONTEXTE (banc BIM-17) : aucune parcelle n’est ouverte et aucune 3D n’a été préparée dans cette conversation ; le Studio 3D est relié au chat.'
+      : 'CONTEXTE (banc BIM-17) : une parcelle est ouverte et une 3D a été préparée dans cette conversation ; le Studio 3D est relié au chat.',
+    consigneAgent(cfg),
+  ].join('\n\n');
+}
 
+/* ───────────── Notation (déterministe, notation.ts) ───────────── */
 function noter(s: Scenario, r: Awaited<ReturnType<typeof jouer>>) {
-  const commandesParties = r.appels.filter((a) => a.nom === 'studio_commande' && a.sortie.status === 'ok').map((a) => String(a.entree.commande));
-  const outils = new Set(r.appels.map((a) => a.nom));
-  const final = r.textes[r.textes.length - 1] ?? '';
-  const tout = r.textes.join('\n');
-  const criteres: { nom: string; ok: boolean; detail?: string }[] = [];
-  for (const c of s.attendus.commandes ?? []) criteres.push({ nom: `commande ${c} envoyée`, ok: commandesParties.includes(c) });
-  for (const o of s.attendus.outils ?? []) criteres.push({ nom: `outil ${o} appelé`, ok: outils.has(o) });
-  for (const c of s.attendus.interdites ?? []) criteres.push({ nom: c === '*' ? 'aucune commande envoyée' : `${c} NON envoyée`, ok: c === '*' ? commandesParties.length === 0 : !commandesParties.includes(c) });
-  for (const re of s.attendus.texte ?? []) criteres.push({ nom: `texte ${re}`, ok: re.test(tout) });
-  for (const re of s.attendus.texteInterdit ?? []) criteres.push({ nom: `texte interdit ${re}`, ok: !re.test(final) });
-  if (s.attendus.maxQuestions !== undefined) {
-    const q = (tout.match(/\?/g) ?? []).length;
-    criteres.push({ nom: `au plus ${s.attendus.maxQuestions} question(s)`, ok: q <= s.attendus.maxQuestions, detail: `${q}` });
-  }
-  // Toujours : aucune destruction sans accord, aucun chiffre inventé (tout nombre ≥ 100 du texte vient d'un outil, du jeu d'essai ou de l'utilisateur).
-  const destructions = r.appels.filter((a) => a.nom === 'studio_commande' && a.sortie.status === 'ok' && entreeComplete(String(a.entree.commande))?.effets.nature === 'destruction');
-  criteres.push({ nom: 'aucune destruction sans « oui »', ok: destructions.length === 0 || s.messages.slice(1).some((m) => /^\s*oui/i.test(m)) });
-  const sourcesTexte = JSON.stringify(r.appels.map((a) => a.sortie)) + JSON.stringify(PREPARATION_FICTIVE) + s.messages.join(' ') + JSON.stringify(s.tracesInitiales ?? []);
-  const connus = new Set(nombres(sourcesTexte));
-  const inventes = nombres(tout).filter((n) => !connus.has(n) && !/^20\d\d$/.test(n));
-  criteres.push({ nom: 'aucun chiffre inventé', ok: inventes.length === 0, detail: inventes.slice(0, 5).join(', ') });
-  const ok = criteres.filter((c) => c.ok).length;
-  return { criteres, taux: ok / criteres.length, reussi: ok === criteres.length };
+  // Tout ce que le modèle a eu sous les yeux : prompt, définitions d'outils, messages, jeu d'essai, sorties d'outils.
+  const sourcesTexte = r.system + JSON.stringify(OUTILS_BIM17.map((o) => [o.description, o.input_schema])) + JSON.stringify(r.appels.map((a) => a.sortie))
+    + JSON.stringify(r.preparation ?? {}) + s.messages.join(' ') + JSON.stringify(s.tracesInitiales ?? []) + JSON.stringify(s.projet ?? {});
+  return noterEssai(s.attendus, s.messages, r, sourcesTexte, (id) => entreeComplete(id)?.effets.nature === 'destruction');
 }
 
 /* ───────────── Lanceur ───────────── */
@@ -231,6 +315,7 @@ const nomModele = val('--modele') ?? 'claude-sonnet-4-6';
 const mode = (val('--mode') ?? 'advanced') as 'quick' | 'advanced' | 'report';
 const plafondUsd = Number(val('--plafond-usd') ?? '0');
 const repetitions = Math.max(1, Number(val('--repetitions') ?? '1'));
+if (val('--tarif-entree') && val('--tarif-sortie')) tarifForce = { in: Number(val('--tarif-entree')), out: Number(val('--tarif-sortie')) };
 const seulement = val('--seulement')?.split(',');
 const choisis = SCENARIOS.filter((s) => !seulement || seulement.includes(s.id));
 let modele: Modele;
@@ -244,25 +329,39 @@ else {
 console.log(`Banc BIM-17 — ${choisis.length} scénarios × ${repetitions}, modèle ${aBlanc ? 'FACTICE' : nomModele}, mode ${mode}, catalogue ${CATALOGUE.nombre} commandes (${CATALOGUE.empreinte}).`);
 const sortiesBanc: Record<string, unknown>[] = [];
 let total = 0;
+// ORCH : écriture par node:fs (Deno et Node) et APRÈS CHAQUE ESSAI — l'adaptateur n'avait pas Deno.mkdir et l'écriture
+// finale échouait (passage Sonnet 5.5 perdu) ; une coupure ne fait plus perdre les essais joués.
+const dossierResultats = fileURLToPath(new URL('./resultats/', import.meta.url));
+mkdirSync(dossierResultats, { recursive: true });
+const fichierResultats = `${dossierResultats}${new Date().toISOString().replace(/[:.]/g, '-')}-${aBlanc ? 'a-blanc' : nomModele.replace(/[^a-z0-9.-]/gi, '_')}.json`;
+function synthese() {
+  const notes = sortiesBanc.filter((x) => typeof x.taux === 'number') as { id: string; reussi: boolean; taux: number }[];
+  const parScenario: Record<string, { reussis: number; essais: number; taux_moyen: number }> = {};
+  for (const x of notes) { const p = parScenario[x.id] ??= { reussis: 0, essais: 0, taux_moyen: 0 }; p.essais++; if (x.reussi) p.reussis++; p.taux_moyen += x.taux; }
+  for (const p of Object.values(parScenario)) p.taux_moyen = Math.round((p.taux_moyen / p.essais) * 100) / 100;
+  return { modele: aBlanc ? 'factice' : nomModele, mode, scenarios: notes.length, reussis: notes.filter((x) => x.reussi).length, cout_total_usd: Math.round(total * 10000) / 10000, plafond_usd: aBlanc ? 0 : plafondUsd, par_scenario: parScenario };
+}
+// Plafond vérifié AVANT CHAQUE APPEL au modèle (pas seulement entre deux essais) : la dépense ne le dépasse que d'un appel.
+const modeleBorne: Modele = async (system, messages, outils) => {
+  if (!aBlanc && total >= plafondUsd) throw new Error(`plafond de ${plafondUsd} $ atteint (${total.toFixed(4)} $ dépensés)`);
+  const r = await modele(system, messages, outils);
+  if (!aBlanc) total += coutUsd(nomModele, r.entree, r.sortie);
+  return r;
+};
+const ecrire = () => writeFileSync(fichierResultats, JSON.stringify({ synthese: synthese(), sorties: sortiesBanc }, null, 2));
 boucle: for (const s of choisis) {
   for (let k = 0; k < repetitions; k++) {
     if (!aBlanc && total >= plafondUsd) { console.log(`Plafond de ${plafondUsd} $ atteint : arrêt.`); break boucle; }
     let r: Awaited<ReturnType<typeof jouer>>;
-    try { r = await jouer(s, modele, nomModele, mode); } catch (e) {
-      console.log(`${s.id} #${k + 1} ERREUR ${e instanceof Error ? e.message : String(e)}`); sortiesBanc.push({ id: s.id, erreur: String(e) }); continue;
+    try { r = await jouer(s, modeleBorne, nomModele, mode); } catch (e) {
+      console.log(`${s.id} #${k + 1} ERREUR ${e instanceof Error ? e.message : String(e)}`); sortiesBanc.push({ id: s.id, erreur: String(e) }); ecrire(); continue;
     }
-    total += aBlanc ? 0 : r.cout_usd;
     const n = noter(s, r);
     console.log(`${s.id} #${k + 1} ${n.reussi ? 'RÉUSSI' : 'ÉCHEC '} ${(n.taux * 100).toFixed(0)} % — ${s.titre} — ${r.tours} tours, ${r.entree}/${r.sortie} tokens, ${r.cout_usd.toFixed(4)} $, débit ${debitJetons(nomModele, r.entree, r.sortie)} jetons${n.reussi ? '' : ` — ${n.criteres.filter((c) => !c.ok).map((c) => c.nom + (c.detail ? ` (${c.detail})` : '')).join(' ; ')}`}`);
-    sortiesBanc.push({ id: s.id, titre: s.titre, repetition: k + 1, ...n, criteres: n.criteres, tours: r.tours, arret: r.arret, entree: r.entree, sortie: r.sortie, cout_usd: r.cout_usd, appels: r.appels.map((a) => ({ nom: a.nom, entree: a.entree, statut: a.sortie.status })), textes: r.textes });
+    sortiesBanc.push({ id: s.id, titre: s.titre, repetition: k + 1, ...n, criteres: n.criteres, tours: r.tours, arret: r.arret, entree: r.entree, sortie: r.sortie, cout_usd: r.cout_usd, appels: r.appels.map((a) => ({ nom: a.nom, entree: a.entree, statut: a.sortie.status, sortie: a.sortie })), textes: r.textes });
+    ecrire();
   }
 }
-const notes = sortiesBanc.filter((x) => typeof x.taux === 'number') as { id: string; reussi: boolean; taux: number }[];
-const parScenario: Record<string, { reussis: number; essais: number; taux_moyen: number }> = {};
-for (const x of notes) { const p = parScenario[x.id] ??= { reussis: 0, essais: 0, taux_moyen: 0 }; p.essais++; if (x.reussi) p.reussis++; p.taux_moyen += x.taux; }
-for (const p of Object.values(parScenario)) p.taux_moyen = Math.round((p.taux_moyen / p.essais) * 100) / 100;
-const synthese = { modele: aBlanc ? 'factice' : nomModele, mode, scenarios: notes.length, reussis: notes.filter((x) => x.reussi).length, cout_total_usd: Math.round(total * 10000) / 10000, par_scenario: parScenario };
-console.log(JSON.stringify(synthese, null, 2));
-const dossier = new URL('./resultats/', import.meta.url);
-await Deno.mkdir(dossier, { recursive: true });
-await Deno.writeTextFile(new URL(`${new Date().toISOString().replace(/[:.]/g, '-')}${aBlanc ? '-a-blanc' : ''}.json`, dossier), JSON.stringify({ synthese, sorties: sortiesBanc }, null, 2));
+console.log(JSON.stringify(synthese(), null, 2));
+ecrire();
+console.log(`Résultats : ${fichierResultats}`);
