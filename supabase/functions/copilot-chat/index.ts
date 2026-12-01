@@ -116,6 +116,10 @@ import {
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
 import { CATALOGUE as CATALOGUE_STUDIO_REGISTRE } from './agent/agent-bim17.ts';
 import { construireRegistre } from '../_shared/registre/mod.ts';
+// T1.8 — prompt caching, coût en euros par appel (usage_couts, M7), routage par tâche (D-4, désactivé par défaut).
+import { construireCorpsAnthropic, promptCacheActif } from './requete-anthropic.ts';
+import { avecContexteCouts, configurerCouts, definirContexteCouts, lireEntree, noterUsageAppel } from '../_shared/registre/couts.ts';
+import { routageParTacheActif, routerModele } from '../_shared/registre/routage.ts';
 /** BIM-17 : état de l'agent pour la requête en cours (question précédente de Mimmo, quota de commandes). */
 const ETAT_AGENT_BIM17 = new WeakMap<object, { texteAssistantPrecedent: string; commandesEmises: number; maxCommandes: number }>();
 import { executerOutilRevueCommentaires, lecteurRevueSupabase, OUTIL_REVUE_COMMENTAIRES, OUTIL_REVUE_COMMENTAIRES_DEF, revueCommentairesPertinente } from './agent/revue-commentaires.ts';
@@ -4735,6 +4739,13 @@ const REGISTRE = construireRegistre({
   outils: TOOLS,
   catalogue: CATALOGUE_STUDIO_REGISTRE as unknown as Parameters<typeof construireRegistre>[0]['catalogue'],
   options: { modeValidation: Deno.env.get('COPILOT_REGISTRE_VALIDATION') === 'bloquante' ? 'bloquante' : null },
+});
+
+// T1.8 — coût de chaque appel IA : calculé toujours, ÉCRIT dans usage_couts seulement avec le secret
+// COPILOT_USAGE_COUTS=actif (table de la migration M7) ; coupé seul si la table manque ; jamais bloquant.
+configurerCouts({
+  usdVersEur: USD_TO_EUR,
+  inserer: Deno.env.get('COPILOT_USAGE_COUTS') === 'actif' ? (ligne) => getAdmin().from('usage_couts').insert(ligne) : null,
 });
 
 function executeTool(
@@ -10960,27 +10971,16 @@ async function streamLLMTurn(params: {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
   if (!apiKey) throw new CopilotError('LLM_ERROR', 'ANTHROPIC_API_KEY manquant');
 
-  const body = {
-    model: params.model,
-    max_tokens: params.maxTokens,
-    system: params.system,
-    messages: params.messages,
-    stream: true,
-    ...(params.tools.length > 0 || params.webBudget.search > 0 || params.webBudget.fetch > 0
-      ? {
-          tools: [...params.tools.map((t) => ({
-            name: t.name,
-            description: t.description,
-            input_schema: t.input_schema,
-          })), ...anthropicWebTools(params.webBudget)],
-        }
-      : {}),
-    ...(params.toolChoice && params.tools.some((t) => t.name === params.toolChoice?.name)
-      ? { tool_choice: params.toolChoice }
-      : {}),
-    // BIM-17 : réflexion adaptative, jamais avec un outil imposé (combinaison refusée par l'API).
-    ...(params.thinking && !params.toolChoice ? { thinking: { type: 'adaptive' } } : {}),
-  };
+  // T1.8 : corps identique à l'ancien littéral (requete-anthropic.ts), plus les marqueurs de prompt caching
+  // (secret COPILOT_PROMPT_CACHE=desactive pour les retirer). Golden test : registre-golden.test.ts.
+  const body = construireCorpsAnthropic({
+    model: params.model, maxTokens: params.maxTokens, system: params.system, messages: params.messages,
+    tools: params.tools, outilsWeb: anthropicWebTools(params.webBudget),
+    webActif: params.webBudget.search > 0 || params.webBudget.fetch > 0,
+    toolChoice: params.toolChoice,
+    // BIM-17 : réflexion adaptative (jamais avec un outil imposé : filtré dans construireCorpsAnthropic).
+    ...(params.thinking ? { thinking: { type: 'adaptive' } as const } : {}),
+  }, { cache: promptCacheActif((k) => Deno.env.get(k)) });
 
   // ── Timeout d'INACTIVITÉ, et non de durée totale ─────────────
   //
@@ -11051,6 +11051,9 @@ async function streamLLMTurn(params: {
   let stopReason = 'end_turn';
   let inputTokens = 0;
   let outputTokens = 0;
+  // T1.8 : avec le cache, `input_tokens` ne compte que l'entrée non cachée. `inputTokens` garde le TOTAL (non caché +
+  // cache lu + cache écrit) : la facturation en jetons Mimmoza reste celle d'avant le cache. Détail pour usage_couts.
+  let entreeDetail = lireEntree(null);
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -11085,8 +11088,9 @@ async function streamLLMTurn(params: {
 
         switch (evt.type) {
           case 'message_start': {
-  const usage = (evt.message as { usage?: { input_tokens?: number } })?.usage;
-  inputTokens = usage?.input_tokens ?? 0;
+  const usage = (evt.message as { usage?: Parameters<typeof lireEntree>[0] })?.usage;
+  entreeDetail = lireEntree(usage);
+  inputTokens = entreeDetail.total;
   params.onGenerationStart?.(inputTokens);   // pivot de non-remboursement + usage
   break;
 }
@@ -11169,7 +11173,16 @@ async function streamLLMTurn(params: {
             // inclut les résultats web ; message_start ne contient que l'amorce.
             const usage = (evt.usage as { input_tokens?: number; output_tokens?: number;
               server_tool_use?: { web_search_requests?: number; web_fetch_requests?: number } }) ?? {};
-            if (typeof usage.input_tokens === 'number') inputTokens = usage.input_tokens;
+            if (typeof usage.input_tokens === 'number') {
+              const u = usage as Parameters<typeof lireEntree>[0];
+              // Les champs de cache absents du message_delta : ceux du message_start sont gardés.
+              entreeDetail = lireEntree({
+                ...u,
+                cache_read_input_tokens: u?.cache_read_input_tokens ?? entreeDetail.cacheLu,
+                cache_creation_input_tokens: u?.cache_creation_input_tokens ?? (entreeDetail.cacheEcrit5m + entreeDetail.cacheEcrit1h),
+              });
+              inputTokens = entreeDetail.total;
+            }
             if (typeof usage.output_tokens === 'number') outputTokens = usage.output_tokens;
             if (typeof usage.server_tool_use?.web_search_requests === 'number') webSearches = usage.server_tool_use.web_search_requests;
             if (typeof usage.server_tool_use?.web_fetch_requests === 'number') webFetches = usage.server_tool_use.web_fetch_requests;
@@ -11187,6 +11200,11 @@ async function streamLLMTurn(params: {
     clearTimeout(timeoutId);
   }
 
+  // T1.8 : coût en euros de cet appel (journal usage_couts ; ne lève jamais, n'est pas attendu).
+  noterUsageAppel(params.model, {
+    entreeNonCachee: entreeDetail.nonCachee, cacheLu: entreeDetail.cacheLu, cacheEcrit5m: entreeDetail.cacheEcrit5m,
+    cacheEcrit1h: entreeDetail.cacheEcrit1h, sortie: outputTokens, recherchesWeb: webSearches,
+  });
   return { textBlocks, contentBlocks, toolUses, webSearches, webFetches, stopReason, inputTokens, outputTokens };
 }
 
@@ -12237,7 +12255,7 @@ async function blocAgentChat(userId: string, ctx: MimmozaContext): Promise<strin
 }
 
 // Une requête entrante = une trace Supabase = un budget d'appels imbriqués.
-Deno.serve((req: Request) => avecBudgetTrace(() => traiterRequete(req)));
+Deno.serve((req: Request) => avecContexteCouts(() => avecBudgetTrace(() => traiterRequete(req))));
 
 async function traiterRequete(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') {
@@ -12367,6 +12385,16 @@ async function traiterRequete(req: Request): Promise<Response> {
     mode = PLAN_POLICY[plan].mode;
     const requestedTier = (payload as any).tier as ModelTier | undefined;
     tier = resolveTier(plan, plan === 'pro' ? requestedTier : undefined);
+    definirContexteCouts({ userId, conversationId: conversationId ?? null });
+    // T1.8 / D-4 : routage par tâche, DÉSACTIVÉ par défaut (secret COPILOT_ROUTAGE=par-tache), plafonné par la formule.
+    if (routageParTacheActif((k) => Deno.env.get(k))) {
+      const decision = routerModele({
+        paliersFormule: PLAN_POLICY[plan].tiers, palierActuel: tier, palierDemande: plan === 'pro' ? requestedTier : undefined,
+        texte: typeof payload.message === 'string' ? payload.message : '', piecesJointes: (payload.attachments ?? []).length,
+      });
+      console.log('[copilot] routage par tâche', JSON.stringify(decision));
+      tier = decision.palier;
+    }
 
     // ── V1.8 : documents du tour, AVANT la réservation ──────────
     // La réservation doit couvrir la lecture (comptage exact des tokens par

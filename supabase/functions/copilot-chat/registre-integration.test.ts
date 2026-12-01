@@ -3,6 +3,7 @@
 // et schémas identiques à TOOLS (le modèle ne voit rien de nouveau), instantané versionné `registre.json`.
 //   node --experimental-transform-types --no-warnings --import ./supabase/functions/copilot-chat/__outils__/deno-node.mjs --test supabase/functions/copilot-chat/registre-integration.test.ts
 //   Regénérer l'instantané (changement VOULU des métadonnées) : MAJ_GOLDEN=1 (voir registre-golden.test.ts).
+/* eslint-disable @typescript-eslint/no-explicit-any -- index.ts est importé dynamiquement, sans types (test) */
 import * as na from 'node:assert/strict';
 import { META_COPILOT } from '../_shared/registre/meta-copilot.ts';
 import { exporterRegistre } from '../_shared/registre/mod.ts';

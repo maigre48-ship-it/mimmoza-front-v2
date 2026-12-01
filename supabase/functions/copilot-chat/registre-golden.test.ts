@@ -6,8 +6,10 @@
 //   PowerShell : $env:MAJ_GOLDEN='1'; node --experimental-transform-types --no-warnings --import ./supabase/functions/copilot-chat/__outils__/deno-node.mjs --test supabase/functions/copilot-chat/registre-golden.test.ts; Remove-Item Env:MAJ_GOLDEN
 //   Deno       : MAJ_GOLDEN=1 deno test --no-lock --no-check -A supabase/functions/copilot-chat/registre-golden.test.ts
 // Lancement normal (sans MAJ_GOLDEN) : la référence n'est JAMAIS réécrite.
+/* eslint-disable @typescript-eslint/no-explicit-any -- index.ts est importé dynamiquement, sans types (test) */
 import * as na from 'node:assert/strict';
 import { anthropicWebTools, WEB_LIMITS } from './webTools.ts';
+import { construireCorpsAnthropic } from './requete-anthropic.ts';
 
 type Mode = 'quick' | 'advanced' | 'report';
 const MODES: Mode[] = ['quick', 'advanced', 'report'];
@@ -81,3 +83,27 @@ Deno.test('T0.4 golden — invariants : noms uniques, schéma objet, aucun outil
     na.ok(Array.isArray(t.available_in_modes), `${t.name} : available_in_modes`);
   }
 });
+
+// T1.8 — golden test ADAPTÉ au seul ajout des marqueurs de prompt caching : le corps réel de la requête (construit par
+// requete-anthropic.ts, comme streamLLMTurn) est figé par mode ; une fois les marqueurs retirés, il redonne EXACTEMENT
+// les références T0.4 ci-dessus (outils et prompt système) : le texte vu par le modèle n'a pas changé.
+// deno-lint-ignore no-explicit-any
+const sansMarqueurs = (v: any): any => Array.isArray(v) ? v.map(sansMarqueurs)
+  : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'cache_control').map(([k, x]) => [k, sansMarqueurs(x)])) : v;
+for (const mode of MODES) {
+  Deno.test(`T1.8 golden — corps de requête avec marqueurs de cache, mode ${mode}`, () => {
+    const web = (WEB_LIMITS as Record<Mode, { search: number; fetch: number }>)[mode];
+    const systeme = index.buildSystemPrompt(CONTEXTE_FIXE('promoteur'), mode);
+    const corps = construireCorpsAnthropic({
+      model: 'claude-sonnet-4-6', maxTokens: 4096, system: systeme, messages: [{ role: 'user', content: 'Bonjour' }],
+      tools: index.toolsForMode(mode), outilsWeb: anthropicWebTools(web), webActif: web.search > 0 || web.fetch > 0,
+    }, { cache: true });
+    comparer(`corps-requete-${mode}.json`, json(corps));
+    // deno-lint-ignore no-explicit-any
+    const nu = sansMarqueurs(corps) as any;
+    const nOutils = index.toolsForMode(mode).length;
+    na.equal(json(nu.tools.slice(0, nOutils)), Deno.readTextFileSync(new URL(`outils-${mode}.json`, dossier)), 'outils ≠ référence T0.4');
+    na.equal(json(nu.tools.slice(nOutils)), Deno.readTextFileSync(new URL(`outils-web-${mode}.json`, dossier)), 'outils web ≠ référence T0.4');
+    na.equal(nu.system[0].text + '\n', Deno.readTextFileSync(new URL(`prompt-systeme-promoteur-${mode}.txt`, dossier)), 'système ≠ référence T0.4');
+  });
+}
