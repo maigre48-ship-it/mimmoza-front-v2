@@ -23,6 +23,9 @@ Zone : `supabase/functions/**`, `evals/**` (+ ce journal).
   (truncate) les seuls fichiers de ce clone, sans suppression. Un `git stash` pris dans un appel coupé a été restauré
   (`git stash pop`, état vérifié : 8 fichiers modifiés, pile vide).
 - 21:25 Journal ; recopie dans le worktree (contrôle `cmp` : 14 fichiers identiques) ; commits par plomberie (§ 6).
+- 21:35 Contrôle du CONTENU du worktree après les commits (empreinte SHA-1 de chaque fichier suivi contre l'index : 3 370
+  fichiers) : 1 fichier vide, écrit par un `checkout-index` coupé à 70 s (`supabase/scripts/sne_regions/Nord-Pas-de-Calais/…/
+  Tab03-01_C - Demandes en cours par anciennete par commune-2024.xlsx`) → réécrit depuis `HEAD` ; 0 écart ensuite.
 
 ## 1. Classement des 8 échecs (textes réels du passage Sonnet 4.6 de 19:10, 31/39)
 
