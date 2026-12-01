@@ -30,6 +30,50 @@ export interface DemandeWorkspace {
   conversationId?: string | null;
   /** Ouverture voulue : côté (défaut), agrandi ou plein écran. */
   affichage?: Exclude<AffichageWorkspace, 'ferme'>;
+  /** Cible d'origine transmise telle quelle à la vue (ex. `detail` de `mimmoza:workspace:ouvrir` émis par UI-2). */
+  cible?: Readonly<Record<string, unknown>>;
+}
+
+/* ---------------- Événement de UI-2 : `mimmoza:workspace:ouvrir` (src/spaces/copilot/rendu/workspace.ts) ---------------- */
+
+export const EVENEMENT_OUVRIR_WORKSPACE = 'mimmoza:workspace:ouvrir';
+
+/** Type du workspace pour une cible de UI-2 (`genre`, et `typeLivrable` pour un livrable générique), sinon null. Pur. */
+export function typeDepuisCibleUi2(genre: unknown, typeLivrable?: unknown): TypeWorkspace | null {
+  switch (genre) {
+    case 'bilan': return 'bilan';
+    case 'plan': return 'plan';
+    case 'bim': return 'bim';
+    case 'image': return 'images';
+    case 'video': return 'film';
+    case 'visite': return 'visite';
+    case 'document': return 'document';
+    case 'etude_marche': return 'etude-marche';
+    case 'variante': return 'variantes';
+    case 'livrable':
+      switch (typeLivrable) {
+        case 'bilan': return 'bilan';
+        case 'plans': return 'plan';
+        case 'bim': return 'bim';
+        case 'perspectives': return 'images';
+        case 'film': return 'film';
+        case 'visite': return 'visite';
+        case 'etude_marche': return 'etude-marche';
+        case 'faisabilite': case 'dossier_banque': case 'brochure': case 'document': return 'document';
+        default: return null;
+      }
+    default: return null;
+  }
+}
+
+/**
+ * Le workspace prend-il la cible (→ `preventDefault()`) ? Oui seulement s'il la MONTRE vraiment : une vue enregistrée
+ * pour ce type, ou le dossier de projet pour la maquette BIM et les plans. Sinon le composant de UI-2 garde son repli
+ * (image en plein écran, visionneuse IFC, page de visite…), plus juste qu'un workspace qui dirait « pas encore ». Pur.
+ */
+export function workspacePrendCible(type: TypeWorkspace | null, vueEnregistree: boolean): boolean {
+  if (!type) return false;
+  return vueEnregistree || type === 'bim' || type === 'plan';
 }
 
 export const LIBELLES_WORKSPACE: Readonly<Record<TypeWorkspace, string>> = {
@@ -76,12 +120,14 @@ export function normaliserDemande(d: unknown): DemandeWorkspace | null {
   const o = d as Record<string, unknown>;
   if (!TYPES_WORKSPACE.includes(o.type as TypeWorkspace)) return null;
   const affichage = o.affichage === 'cote' || o.affichage === 'large' || o.affichage === 'plein' ? o.affichage : undefined;
+  const cible = o.cible && typeof o.cible === 'object' && !Array.isArray(o.cible) ? o.cible as Record<string, unknown> : null;
   return {
     type: o.type as TypeWorkspace,
     projetId: texteCourt(o.projetId),
     livrableId: texteCourt(o.livrableId),
     conversationId: texteCourt(o.conversationId),
     ...(affichage ? { affichage } : {}),
+    ...(cible ? { cible } : {}),
   };
 }
 

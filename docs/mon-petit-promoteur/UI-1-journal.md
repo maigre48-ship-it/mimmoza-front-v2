@@ -371,3 +371,65 @@ ESLint 38 → 29 problèmes sur les fichiers touchés, 0 nouveau. Captures NON f
 StudioIntegre) avec l'agent 4 ; vues bilan/document du workspace (UI-2) ; documents projet_artefacts dans la colonne ;
 épurer les anciennes feuilles CSS après validation.
 ```
+
+## 11. Complément après le retour de UI-2 (commit 2 sur `ui-design`)
+
+Demande de la coordination : écouter l'événement `mimmoza:workspace:ouvrir` de UI-2 et définir les jetons qu'il lit.
+
+- **Événement** : `CopilotChat.tsx` écoute `mimmoza:workspace:ouvrir` sur `window` (page Mimmo seulement). Le
+  `detail` de UI-2 (`{ genre, id, titre, projetId?, typeLivrable?, media?, visiteId? }`) est traduit par la fonction
+  pure `typeDepuisCibleUi2` (`workspaceLogique.ts`), puis passé tel quel à la vue (`demande.cible`).
+  `preventDefault()` est appelé **seulement si le workspace montre vraiment la cible** (`workspacePrendCible`) :
+  une vue est enregistrée pour ce type, ou c'est une maquette BIM ou des plans (dossier du projet). Pour une image, un
+  film, une visite, un bilan ou un document sans vue enregistrée, le composant de UI-2 garde son repli (plein écran,
+  visionneuse IFC, `/visite/<id>`), plus juste qu'un workspace qui dirait « pas encore ».
+
+AVANT (`CopilotChat.tsx`)
+```tsx
+  // Nouvelle conversation (ou autre conversation) : le workspace repart fermé.
+  useEffect(() => { fermerWorkspace(); }, [currentConversationId]);
+```
+APRÈS
+```tsx
+  // Nouvelle conversation (ou autre conversation) : le workspace repart fermé.
+  useEffect(() => { fermerWorkspace(); }, [currentConversationId]);
+  // UI-2 : … `mimmoza:workspace:ouvrir` (annulable) …
+  useEffect(() => {
+    if (!showStudioDraft) return;
+    const surOuvrir = (e: Event) => {
+      const d = (e as CustomEvent<Record<string, unknown> | null>).detail;
+      if (!d || typeof d !== 'object') return;
+      const type = typeDepuisCibleUi2(d.genre, d.typeLivrable);
+      if (!workspacePrendCible(type, type !== null && vueWorkspace(type) !== null) || !type) return;
+      const ok = ouvrirWorkspace({ type, conversationId: currentConversationId ?? null, cible: d,
+        projetId: typeof d.projetId === 'string' ? d.projetId : null, livrableId: typeof d.id === 'string' ? d.id : null });
+      if (ok) { e.preventDefault(); setPleinEcran(false); }
+    };
+    window.addEventListener(EVENEMENT_OUVRIR_WORKSPACE, surOuvrir);
+    return () => window.removeEventListener(EVENEMENT_OUVRIR_WORKSPACE, surOuvrir);
+  }, [showStudioDraft, currentConversationId]);
+```
+
+- **Jetons** : `mpp-tokens.css` définit aussi les noms lus par `rendu.css` de UI-2, en alias des miens :
+  `--mpp-bleu-ciel`, `--mpp-accent` (= `--mpp-bleu`), `--mpp-accent-2/3/4` (`#5B8DB8`, `#9DBEDB`, `#C9DCEC`, valeurs de
+  UI-2), `--mpp-texte-secondaire`, `--mpp-bordure`, `--mpp-rayon-petit`, `--mpp-espace` (14 px), `--mpp-taille-texte`,
+  `--mpp-taille-titre-composant`. Les noms déjà communs (`--mpp-fond`, `--mpp-surface`, `--mpp-texte`, `--mpp-vert`,
+  `--mpp-orange`, `--mpp-rouge`, `--mpp-rayon`, `--mpp-ombre`, `--mpp-taille-secondaire`, `--mpp-taille-chiffre`) prennent
+  mes valeurs : orange `#9A5B00` (5,4:1) au lieu du défaut `#A15C07`, texte secondaire `#6B7177`, conversation 15,5 px,
+  chiffres 30 px.
+- **COORDINATION-UI.md** : seulement un ajout (section « UI-1 — suite »). La section de UI-2 est intacte (vérifié).
+- **Tests** : `node --test src/spaces/copilot/workspace/workspaceLogique.test.ts` → **5/5** (1 test ajouté) ;
+  tsc morceaux a et c → rc 0 ; ESLint : toujours 29 problèmes (38 avant), aucun nouveau ; tests qui lisent
+  `CopilotChat.tsx` (`missionPreparation3D`, `vis21`, `vis30`, `vis33`) : 39 réussis, 1 ignoré, 3 échecs esbuild de la VM
+  (les mêmes qu'au § 6).
+- **Fusion avec `ui-composants`** : les deux branches touchent `CopilotMessage.tsx` (UI-1 : 3 `className` seulement).
+  En cas de conflit, garder la version de UI-2 et y remettre les trois classes du § 4.
+
+Ajout au récapitulatif pour Codex :
+```text
+11. Workspace ↔ UI-2 : CopilotChat écoute `mimmoza:workspace:ouvrir` (détail de UI-2 : genre, id, projetId, typeLivrable…),
+    le traduit (typeDepuisCibleUi2) et appelle preventDefault() seulement s'il montre vraiment la cible (vue enregistrée,
+    ou BIM / plans dans le dossier) ; sinon le repli de UI-2 s'applique. La cible est transmise à la vue (demande.cible).
+12. mpp-tokens.css définit aussi les alias lus par rendu.css de UI-2 (--mpp-accent, --mpp-bleu-ciel, --mpp-accent-2/3/4,
+    --mpp-texte-secondaire, --mpp-bordure, --mpp-rayon-petit, --mpp-espace, --mpp-taille-texte, --mpp-taille-titre-composant).
+```

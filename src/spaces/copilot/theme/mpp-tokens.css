@@ -76,6 +76,20 @@
   --mpp-workspace: clamp(380px, 42vw, 720px);
   --mpp-focus: 0 0 0 3px rgb(36 87 125 / 0.35);
   --mpp-transition: 160ms ease;
+
+  /* Alias lus par les rendus riches de UI-2 (src/spaces/copilot/rendu/rendu.css) : un seul jeu de jetons pilote tout.
+     Table de correspondance : COORDINATION-UI.md (sections UI-2 et UI-1). */
+  --mpp-bleu-ciel: var(--mpp-ciel);
+  --mpp-accent: var(--mpp-bleu);
+  --mpp-accent-2: #5B8DB8;         /* séries de graphiques : déclinaisons du bleu (valeurs de UI-2) */
+  --mpp-accent-3: #9DBEDB;
+  --mpp-accent-4: #C9DCEC;
+  --mpp-texte-secondaire: var(--mpp-texte-2);
+  --mpp-bordure: var(--mpp-bord);
+  --mpp-rayon-petit: var(--mpp-rayon-s);
+  --mpp-espace: 14px;
+  --mpp-taille-texte: var(--mpp-taille-conversation);
+  --mpp-taille-titre-composant: var(--mpp-taille-composant);
 }
 
 @media (prefers-reduced-motion: reduce) {

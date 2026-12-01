@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  affichageApresOuverture, classeAffichage, etapeDuDossier, largeurPreferee, montreParLeDossier, normaliserDemande,
+  affichageApresOuverture, classeAffichage, typeDepuisCibleUi2, workspacePrendCible, EVENEMENT_OUVRIR_WORKSPACE, etapeDuDossier, largeurPreferee, montreParLeDossier, normaliserDemande,
   LIBELLES_WORKSPACE, TYPES_WORKSPACE,
 } from './workspaceLogique.ts';
 
@@ -38,4 +38,22 @@ test('workspace : classes CSS historiques et préférence de largeur (jamais d�
   assert.equal(largeurPreferee('large'), 'large');
   assert.equal(largeurPreferee('ouvert'), 'cote');
   assert.equal(largeurPreferee(null), 'cote');
+});
+
+test('événement de UI-2 : genre → type du workspace ; on ne prend que ce qu’on montre vraiment', () => {
+  assert.equal(EVENEMENT_OUVRIR_WORKSPACE, 'mimmoza:workspace:ouvrir');
+  assert.equal(typeDepuisCibleUi2('bim'), 'bim');
+  assert.equal(typeDepuisCibleUi2('image'), 'images');
+  assert.equal(typeDepuisCibleUi2('video'), 'film');
+  assert.equal(typeDepuisCibleUi2('etude_marche'), 'etude-marche');
+  assert.equal(typeDepuisCibleUi2('livrable', 'plans'), 'plan');
+  assert.equal(typeDepuisCibleUi2('livrable', 'brochure'), 'document');
+  assert.equal(typeDepuisCibleUi2('livrable', 'inconnu'), null);
+  assert.equal(typeDepuisCibleUi2('autre'), null);
+  assert.equal(workspacePrendCible('bim', false), true);
+  assert.equal(workspacePrendCible('plan', false), true);
+  assert.equal(workspacePrendCible('images', false), false, 'repli de UI-2 (plein écran de l’image)');
+  assert.equal(workspacePrendCible('bilan', true), true, 'vue enregistrée');
+  assert.equal(workspacePrendCible(null, true), false);
+  assert.deepEqual(normaliserDemande({ type: 'bilan', cible: { genre: 'bilan', id: 'b1' } })?.cible, { genre: 'bilan', id: 'b1' });
 });

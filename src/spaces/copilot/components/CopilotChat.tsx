@@ -41,7 +41,7 @@ import { ETAPE_BIM, EVENEMENT_OUVRIR_BIM, type DemandeOuvertureBim } from '../st
 // UI-1 (01/12) : l'ancien panneau « Espace 3D » devient le WORKSPACE du chat — fermé par défaut, ouvert à la demande
 // (à droite, agrandi ou en plein écran), même style que le chat. API : ouvrirWorkspace({ type, projetId, livrableId }).
 import { changerAffichageWorkspace, fermerWorkspace, ouvrirWorkspace, useWorkspaceStore, vueWorkspace } from '../workspace/workspace.store';
-import { classeAffichage, etapeDuDossier, LIBELLES_WORKSPACE, montreParLeDossier } from '../workspace/workspaceLogique';
+import { classeAffichage, etapeDuDossier, EVENEMENT_OUVRIR_WORKSPACE, LIBELLES_WORKSPACE, montreParLeDossier, typeDepuisCibleUi2, workspacePrendCible } from '../workspace/workspaceLogique';
 import { estPlanDxf } from '../pieces-jointes/piecesJointesLogique';
 
 export function CopilotChat({
@@ -106,6 +106,25 @@ export function CopilotChat({
   const [habillage, setHabillage] = useState<EtatHabillage & { conversation: string | null }>({ ouverte: false, demande: null, jeton: 0, conversation: null });
   // Nouvelle conversation (ou autre conversation) : le workspace repart fermé.
   useEffect(() => { fermerWorkspace(); }, [currentConversationId]);
+  // UI-2 : ses composants (cartes de livrables, bilan, BIM…) émettent `mimmoza:workspace:ouvrir` (annulable). Le workspace
+  // le prend (preventDefault) seulement s'il montre vraiment la cible ; sinon le composant applique son propre repli.
+  useEffect(() => {
+    if (!showStudioDraft) return;
+    const surOuvrir = (e: Event) => {
+      const d = (e as CustomEvent<Record<string, unknown> | null>).detail;
+      if (!d || typeof d !== 'object') return;
+      const type = typeDepuisCibleUi2(d.genre, d.typeLivrable);
+      if (!workspacePrendCible(type, type !== null && vueWorkspace(type) !== null) || !type) return;
+      const ok = ouvrirWorkspace({
+        type, conversationId: currentConversationId ?? null, cible: d,
+        projetId: typeof d.projetId === 'string' ? d.projetId : null,
+        livrableId: typeof d.id === 'string' ? d.id : null,
+      });
+      if (ok) { e.preventDefault(); setPleinEcran(false); }
+    };
+    window.addEventListener(EVENEMENT_OUVRIR_WORKSPACE, surOuvrir);
+    return () => window.removeEventListener(EVENEMENT_OUVRIR_WORKSPACE, surOuvrir);
+  }, [showStudioDraft, currentConversationId]);
   /**
    * Lot brief-unifié : ouvre le workspace sur l'habillage. Grand écran : agrandi (la carte d'habillage y est plus
    * confortable) ; petit écran : ouvert (plein écran sous 900 px).
