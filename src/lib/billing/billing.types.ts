@@ -1,5 +1,7 @@
 // src/lib/billing/billing.types.ts
 
+import type { CodePackJetons, CodePackJetonsHistorique } from "../../../supabase/functions/_shared/billing/catalogue.ts";
+
 // ─── Plans ────────────────────────────────────────────────────────────────────
 
 export type PlanCode =
@@ -13,12 +15,12 @@ export type PlanCode =
 
 // ─── Packs de jetons ──────────────────────────────────────────────────────────
 
-// Packs de la grille du 21/10/2026 (src/lib/billing/grille.ts) :
-// 100 jetons = 10 € HT · 500 = 45 € HT · 2 000 = 160 € HT.
-export type TokenPackCode =
-  | "tokens_100"
-  | "tokens_500"
-  | "tokens_2000";
+// Packs vendus : grille unique MC-0 (catalogue partagé _shared/billing/catalogue.ts, table billing_catalogue) :
+// 200 jetons = 20 € HT · 1 000 = 95 € HT · 2 500 = 225 € HT · 5 000 = 425 € HT.
+// Les codes de la grille du 21/10/2026 (tokens_100 / 500 / 2000) restent lisibles (factures, webhook) mais ne
+// sont plus vendus.
+export type TokenPackCodeVendu = CodePackJetons;
+export type TokenPackCode = CodePackJetons | CodePackJetonsHistorique;
 
 // ─── Abonnement ───────────────────────────────────────────────────────────────
 

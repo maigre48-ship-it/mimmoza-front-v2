@@ -25,9 +25,32 @@
 
 import { normaliserPlan, type ModuleSpace, type PlanId } from "./planAccess.ts";
 import { API_ESSAI, API_FORMULES_PAYANTES } from "../api/catalogueApi.ts";
+// MC-0 (01/12/2026) : packs de jetons, prix à l'acte et mission à la carte viennent du CATALOGUE UNIQUE partagé
+// avec les fonctions serveur (table sœur billing_catalogue). Chemin relatif et non alias @shared : ce fichier est
+// importé par les tests Node (npm test), qui ne résolvent pas les alias de Vite.
+import {
+  ACTES_EUROS,
+  JETON_VALEUR_EUR as JETON_VALEUR_CATALOGUE,
+  MODULES_MISSION,
+  PACKS_JETONS as PACKS_JETONS_CATALOGUE,
+  PACKS_MISSION,
+  VERSION_GRILLE,
+  sommeModulesPackHT,
+  type PackJetons as PackJetonsCatalogue,
+} from "../../../supabase/functions/_shared/billing/catalogue.ts";
 
-/** Valeur d'un jeton, partout dans l'application. 1 jeton = 0,10 € HT. */
-export const JETON_VALEUR_EUR = 0.1;
+/** Valeur d'un jeton, partout dans l'application. 1 jeton = 0,10 € HT (catalogue unique). */
+export const JETON_VALEUR_EUR = JETON_VALEUR_CATALOGUE;
+
+/** Version de la grille affichée (catalogue unique, table billing_catalogue_versions). */
+export const VERSION_GRILLE_TARIFS = VERSION_GRILLE;
+
+/** Prix HT d'un acte du catalogue unique (lève une erreur si le code n'existe pas : grille désynchronisée). */
+function prixActe(code: string): number {
+  const acte = ACTES_EUROS.find((a) => a.code === code);
+  if (!acte) throw new Error(`Acte absent du catalogue : ${code}`);
+  return acte.prixHT;
+}
 
 /** Tant que Stripe n'est pas branché, les formules payantes s'ouvrent sur demande. */
 export const PAIEMENT_EN_LIGNE_DISPONIBLE = false;
@@ -201,7 +224,8 @@ export interface ProduitUnitaire {
 export const RAPPORT_FAISABILITE_PARCELLE: ProduitUnitaire = {
   code: "rapport_faisabilite_parcelle",
   libelle: "Rapport de faisabilité d'une parcelle (PDF)",
-  prixHT: 29,
+  prixHT: prixActe("rapport_faisabilite_parcelle"),
+  detail: "Pack express de la mission à la carte : parcelle, PLU, risques",
 };
 
 /**
@@ -213,20 +237,24 @@ export const RAPPORT_FAISABILITE_PARCELLE: ProduitUnitaire = {
 export const ANALYSE_PARTICULIER_UNITE: ProduitUnitaire = {
   code: "analyse_particulier_unite",
   libelle: "Analyse express d'un bien (particulier)",
-  prixHT: 4.9,
+  prixHT: prixActe("analyse_particulier_unite"),
 };
 
-export interface PackJetons {
-  code: "tokens_100" | "tokens_500" | "tokens_2000";
-  jetons: number;
-  prixHT: number;
-}
+export type PackJetons = PackJetonsCatalogue;
 
-export const PACKS_JETONS: readonly PackJetons[] = [
-  { code: "tokens_100", jetons: 100, prixHT: 10 },
-  { code: "tokens_500", jetons: 500, prixHT: 45 },
-  { code: "tokens_2000", jetons: 2000, prixHT: 160 },
-];
+/**
+ * Packs de jetons — grille unique MC-0 (200 / 1 000 / 2 500 / 5 000 jetons), identique à la table credit_packs
+ * après la migration 20261201120000. Avant MC-0 : 100 / 500 / 2 000 ici, 20 à 1 000 crédits en base.
+ */
+export const PACKS_JETONS: readonly PackJetons[] = PACKS_JETONS_CATALOGUE;
+
+// ── Mission à la carte (MC-0) ────────────────────────────────────────────────
+
+/** Modules et packs de la mission à la carte, pour l'affichage des tarifs (le devis : src/lib/billing/mission.ts). */
+export const MISSION_A_LA_CARTE = {
+  modules: MODULES_MISSION,
+  packs: PACKS_MISSION.map((p) => ({ ...p, sommeModulesHT: sommeModulesPackHT(p) })),
+} as const;
 
 /**
  * Formules API payantes, telles qu'affichées sur /tarifs et /admin/tarifs.
@@ -329,24 +357,24 @@ export const STUDIO_3D = {
     },
   ] as readonly OffreStudio[],
   aLActe: [
-    { code: "image_4k", libelle: "Image 4K", prixHT: 149, detail: "1 vue extérieure ou intérieure" },
-    { code: "pack_5_images", libelle: "Pack 5 images 4K", prixHT: 590, detail: "Extérieur et intérieur" },
-    { code: "film_60s", libelle: "Film 60 s 4K", prixHT: 1490, detail: "Storyboard, musique libre de droits, 1 reprise" },
-    { code: "visite_6_mois", libelle: "Visite virtuelle 6 mois", prixHT: 1490, detail: "100 h de visite incluses" },
+    { code: "image_4k", libelle: "Image 4K", prixHT: prixActe("image_4k"), detail: "1 vue extérieure ou intérieure" },
+    { code: "pack_5_images", libelle: "Pack 5 images 4K", prixHT: prixActe("pack_5_images"), detail: "Extérieur et intérieur" },
+    { code: "film_60s", libelle: "Film 60 s 4K", prixHT: prixActe("film_60s"), detail: "Storyboard, musique libre de droits, 1 reprise" },
+    { code: "visite_6_mois", libelle: "Visite virtuelle 6 mois", prixHT: prixActe("visite_6_mois"), detail: "100 h de visite incluses" },
     {
       code: "pack_lancement",
       libelle: "Pack lancement commercial",
-      prixHT: 3290,
+      prixHT: prixActe("pack_lancement"),
       detail: "5 images 4K + film 60 s + visite virtuelle 6 mois",
     },
   ] as readonly OffreStudio[],
   /** Au-delà des quotas (abonnés) ou de la visite (à l'acte). */
   depassements: [
-    { code: "image_sup", libelle: "Image 4K supplémentaire (abonnés)", prixHT: 49 },
-    { code: "film_sup", libelle: "Film 60 s supplémentaire (abonnés)", prixHT: 990 },
-    { code: "visite_sup", libelle: "Visite supplémentaire 6 mois, 50 h (abonnés)", prixHT: 690 },
-    { code: "heure_visite_abonne", libelle: "Heure de visite au-delà (abonnés)", prixHT: 5 },
-    { code: "heure_visite", libelle: "Heure de visite au-delà (à l'acte)", prixHT: 6 },
+    { code: "image_sup", libelle: "Image 4K supplémentaire (abonnés)", prixHT: prixActe("image_sup") },
+    { code: "film_sup", libelle: "Film 60 s supplémentaire (abonnés)", prixHT: prixActe("film_sup") },
+    { code: "visite_sup", libelle: "Visite supplémentaire 6 mois, 50 h (abonnés)", prixHT: prixActe("visite_sup") },
+    { code: "heure_visite_abonne", libelle: "Heure de visite au-delà (abonnés)", prixHT: prixActe("heure_visite_abonne") },
+    { code: "heure_visite", libelle: "Heure de visite au-delà (à l'acte)", prixHT: prixActe("heure_visite") },
   ] as readonly OffreStudio[],
   offrePilote: {
     libelle: "Offre pilote",

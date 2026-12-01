@@ -10,6 +10,7 @@
 // Ne jamais calculer le débit côté client : il serait falsifiable.
 
 import { JETON_VALEUR_EUR } from "./grille";
+import { MARGE_CHAT, USD_VERS_EUR } from "../../../supabase/functions/_shared/billing/catalogue.ts";
 
 // ─────────────────────────────────────────────────────────────────────────
 // CONSTANTES ÉCONOMIQUES — les SEULS nombres à ajuster
@@ -19,13 +20,13 @@ import { JETON_VALEUR_EUR } from "./grille";
 export const JETON_VALUE_EUR = JETON_VALEUR_EUR;
 
 /** Marge cible sur le coût API. ×3 => on encaisse 3× ce que la requête coûte. */
-export const MARGIN = 3;
+export const MARGIN = MARGE_CHAT; // 3, catalogue unique (MC-0)
 
 /**
  * Taux USD→EUR volontairement prudent (surestime légèrement le coût, donc
  * la marge réelle est toujours >= marge affichée). À réviser si l'euro bouge.
  */
-export const USD_TO_EUR = 0.95;
+export const USD_TO_EUR = USD_VERS_EUR; // 0,95, catalogue unique (MC-0)
 
 /**
  * Tarifs API Anthropic, en USD par MILLION de tokens (entrée / sortie).

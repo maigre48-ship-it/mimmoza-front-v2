@@ -11,7 +11,12 @@
 // JETON_VALEUR_EUR, identique a JETON_VALUE_EUR de pricingPolicy.ts et du
 // copilot-chat). Les couts ci-dessous sont en JETONS, jamais en euros.
 
-export const ACTION_COSTS = {
+import { ACTES_JETONS } from "../../../supabase/functions/_shared/billing/catalogue.ts";
+
+// MC-0 (01/12/2026) : ces valeurs sont désormais dans le catalogue unique (ACTES_JETONS, table billing_catalogue,
+// genre acte_jetons) ; la liste ci-dessous en garde la documentation et un test vérifie l'égalité
+// (src/lib/billing/grilleCatalogue.test.ts).
+type ActionCostsDocumentes = {
   copilot_quick:      5,
   copilot_advanced:   15,
   analyse_rapide:     10,
@@ -29,7 +34,10 @@ export const ACTION_COSTS = {
   // LOT F5 (17/11/2026) : rehab_analyse_plan (3) et rehab_transcription (5) RETIRES — la lecture de plan se fait
   // dans le Studio (calcul local, gratuit) ; les deux fonctions serveur repondent 410 sans debiter.
   export_rapport_ia:  10,   // Anthropic sonnet, jusqu'a 8 600 tokens (~0,25 € reel)
-} as const;
+};
+
+/** Coûts en jetons des actions IA : catalogue unique ; le type ci-dessus refuse à la compilation tout écart. */
+export const ACTION_COSTS: Readonly<ActionCostsDocumentes> = ACTES_JETONS;
 
 export type ActionCostKey = keyof typeof ACTION_COSTS;
 

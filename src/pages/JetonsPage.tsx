@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CreditCard,
   History,
+  Layers,
   Loader2,
   Sparkles,
   Ticket,
@@ -12,7 +13,20 @@ import {
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../lib/supabase";
-import { PACKS_JETONS, formatEurHT } from "../lib/billing/grille";
+import {
+  MESSAGE_PAIEMENT_INDISPONIBLE,
+  PACKS_JETONS,
+  PAIEMENT_EN_LIGNE_DISPONIBLE,
+  formatEurHT,
+} from "../lib/billing/grille";
+
+// Présentation des 4 packs de la grille unique (MC-0) ; les quantités et les prix viennent du catalogue.
+const PRESENTATION_PACKS = [
+  { icon: Ticket, color: "text-amber-500", label: "Pack découverte", desc: "Idéal pour tester quelques analyses et exports." },
+  { icon: Sparkles, color: "text-sky-500", label: "Pack standard", desc: "Couvre une mission Faisabilité avec le pack découverte." },
+  { icon: History, color: "text-indigo-500", label: "Pack intensif", desc: "Adapté aux usages fréquents et aux exports réguliers." },
+  { icon: Layers, color: "text-violet-500", label: "Pack volume", desc: "Pour plusieurs missions à la carte dans le mois." },
+] as const;
 
 type LoadState = "loading" | "ready" | "error";
 
@@ -200,12 +214,13 @@ export default function JetonsPage() {
             </div>
 
             {/* Packs */}
-            <div className="grid gap-5 md:grid-cols-3">
-              {[
-                { icon: Ticket,   color: "text-amber-500",  label: "Pack découverte", pack: PACKS_JETONS[0], desc: "Idéal pour tester quelques analyses et exports." },
-                { icon: Sparkles, color: "text-sky-500",    label: "Pack standard",   pack: PACKS_JETONS[1], desc: "Un format équilibré pour un usage plus régulier." },
-                { icon: History,  color: "text-indigo-500", label: "Pack intensif",   pack: PACKS_JETONS[2], desc: "Adapté aux usages fréquents et aux exports réguliers." },
-              ].map(({ icon: Icon, color, label, pack, desc }) => ({ icon: Icon, color, label, qty: pack.jetons, prix: pack.prixHT, desc })).map(({ icon: Icon, color, label, qty, prix, desc }) => (
+            <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+              {PACKS_JETONS.map((pack, i) => ({
+                ...PRESENTATION_PACKS[i % PRESENTATION_PACKS.length],
+                qty: pack.jetons,
+                prix: pack.prixHT,
+                remise: pack.remisePct,
+              })).map(({ icon: Icon, color, label, qty, prix, remise, desc }) => (
                 <div
                   key={label}
                   className="rounded-3xl border border-slate-200 bg-white/95 p-6 shadow-[0_10px_30px_rgba(15,23,42,0.04)]"
@@ -214,12 +229,20 @@ export default function JetonsPage() {
                     <Icon className={`h-4 w-4 ${color}`} />
                     {label}
                   </div>
-                  <div className="mt-4 text-3xl font-semibold text-slate-950">{qty}</div>
-                  <div className="mt-1 text-sm text-slate-500">jetons · {formatEurHT(prix)}</div>
+                  <div className="mt-4 text-3xl font-semibold text-slate-950">{qty.toLocaleString("fr-FR")}</div>
+                  <div className="mt-1 text-sm text-slate-500">
+                    jetons · {formatEurHT(prix)}
+                    {remise > 0 && <span className="ml-1 font-medium text-emerald-600">(−{remise} %)</span>}
+                  </div>
                   <p className="mt-4 text-sm leading-6 text-slate-600">{desc}</p>
                 </div>
               ))}
             </div>
+            {!PAIEMENT_EN_LIGNE_DISPONIBLE && (
+              <p className="text-sm text-slate-500">
+                {MESSAGE_PAIEMENT_INDISPONIBLE}. 1 jeton = 0,10 € HT.
+              </p>
+            )}
           </div>
 
           <div className="space-y-5">
