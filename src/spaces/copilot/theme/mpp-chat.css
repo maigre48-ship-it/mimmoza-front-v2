@@ -348,3 +348,25 @@ body:has(.mzia-page.has-sidebar:not(.sidebar-collapsed)) .mzia-shell-logo { tran
 @media (prefers-reduced-motion: reduce) {
   .mzia-side, .mzia-page.has-sidebar, .copilot-chat--jarvis, .copilot-message-actions { transition: none !important; }
 }
+
+/* Intégration MPP 2 — grille d'accueil (9 cartes, 3 × 3 ; 2 colonnes sous 860 px, 1 sous 420 px) et anciennes analyses. */
+.mpp-accueil { display: grid; gap: 10px; }
+.mpp-accueil__grille, .mpp-accueil__autres { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.mpp-accueil__autres[hidden] { display: none; }
+.mpp-accueil__item { min-width: 0; }
+.mpp-accueil__carte { width: 100%; height: 100%; min-height: 76px; display: flex; align-items: flex-start; gap: 11px; padding: 14px; text-align: left; font: inherit; color: var(--mpp-texte); background: var(--mpp-fond); border: 1px solid var(--mpp-bord); border-radius: var(--mpp-rayon); cursor: pointer; }
+.mpp-accueil__carte:hover { border-color: var(--mpp-bord-fort); background: var(--mpp-surface); }
+.mpp-accueil__carte:focus-visible { outline: 2px solid var(--mpp-bleu); outline-offset: 2px; }
+.mpp-accueil__carte--compacte { min-height: 60px; padding: 10px 12px; }
+.mpp-accueil__icone { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; color: var(--mpp-bleu); background: var(--mpp-bleu-doux); }
+.mpp-accueil__texte { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mpp-accueil__titre { font-size: 15px; font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mpp-accueil__explication { font-size: 13px; color: var(--mpp-texte-2); line-height: 1.35; }
+.mpp-accueil__bientot { font-size: 11px; font-weight: 600; color: var(--mpp-texte-2); border: 1px solid var(--mpp-bord-fort); border-radius: 999px; padding: 0 7px; }
+.mpp-accueil__annonce { margin: 0; min-height: 0; font-size: 13px; color: var(--mpp-texte-2); }
+.mpp-accueil__annonce:empty { display: none; }
+.mpp-accueil__toutes { justify-self: start; display: inline-flex; align-items: center; gap: 4px; padding: 4px 2px; font: inherit; font-size: 13px; color: var(--mpp-bleu); background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.mpp-accueil__toutes:focus-visible { outline: 2px solid var(--mpp-bleu); outline-offset: 2px; }
+.mpp-accueil__toutes svg.is-ouvert { transform: rotate(180deg); }
+@media (max-width: 860px) { .mpp-accueil__grille, .mpp-accueil__autres { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .mpp-accueil__grille, .mpp-accueil__autres { grid-template-columns: minmax(0, 1fr); } }

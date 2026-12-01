@@ -11,7 +11,9 @@ import { CarrouselStudio3D } from './accueil/CarrouselStudio3D';
 import { useCopilot } from './hooks/useCopilot';
 import { MimmozIAOrb, type MimmozIAOrbState } from './components/MimmozIAOrb';
 import { phaseReponseEnFlux, reponseClairementNegative } from './components/orbResponseOutcome';
-import { MimmozIAQuickAction } from './components/MimmozIAQuickAction';
+// Intégration MPP 2 : grille d'accueil « tout le champ des possibles » (9 cartes + anciennes analyses dépliables).
+import { AccueilCartes } from './accueil/AccueilCartes';
+import { lecturePlansActive } from './accueil/cartesAccueil';
 import { MimmozIAStatus } from './components/MimmozIAStatus';
 import { MimmozIASidebar } from './MimmozIASidebar';
 import { PanneauAgent } from './agent/PanneauAgent';
@@ -91,14 +93,11 @@ import { useSuiviExportPdf } from './onboarding/useSuiviExportPdf';
 import { affichageMemorise } from './onboarding/reserve';
 // V1.8 — pièces jointes par stockage (PDF ≤ 50 Mo, lecture ciblée des gros documents).
 import { piecesBase64, preparerPiecesJointes, versPayload, type CopilotAttachment, type UiAttachment } from './pieces-jointes/televersement';
-import { ACCEPT_FILES, AVERTISSEMENT_TAILLE, estPlanDxf } from './pieces-jointes/piecesJointesLogique';
+import { ACCEPT_FILES, AVERTISSEMENT_TAILLE, estPlanCao, estPlanDxf } from './pieces-jointes/piecesJointesLogique';
 const PremierContact = lazy(() => import('./onboarding/PremierContact'));
 
-/** CH2 — pièce jointe base64 du tchat → File (pour l'envoyer au Studio 3D). */
-async function versFichier(a: { mediaType: string; data: string; name?: string }): Promise<File> {
-  const blob = await (await fetch(`data:${a.mediaType};base64,${a.data}`)).blob();
-  return new File([blob], a.name ?? 'piece-jointe', { type: a.mediaType });
-}
+// Intégration MPP 2 (« une seule interface ») : `versFichier` et `ouvrirPrepa3d` ne servaient qu'au bouton « Ouvrir
+// l'atelier 3D » de l'accueil, remplacé par « Déposer un plan » ; le Studio reste accessible en mode expert (Paramètres).
 
 /* =========================================================================
    ⚠️  POINTS D'INTÉGRATION (à vérifier une fois dans useCopilot.ts).
@@ -387,10 +386,6 @@ export default function MimmozIAPage() {
     window.addEventListener('message', onStudioVolume);
     window.addEventListener('storage', onStorage);
     return () => { window.removeEventListener('message', onStudioVolume); window.removeEventListener('storage', onStorage); channel?.close(); };
-  }, []);
-  const ouvrirPrepa3d = useCallback(async (brief?: string, pj?: { mediaType: string; data: string; name?: string }[]) => {
-    const fichiers = pj && pj.length > 0 ? await Promise.all(pj.map(versFichier)) : undefined;
-    setPrepa3d({ ouvert: true, key: crypto.randomUUID(), brief, fichiers });
   }, []);
   const ouvrirFicheStudio = useCallback(async (fiche: JarvisDraft, conversationId: string, terrain?: ConfirmedTerrain) => {
     const conserves = await listJarvisTransferFiles(conversationId).catch(() => [] as JarvisStoredFile[]);
@@ -822,7 +817,8 @@ export default function MimmozIAPage() {
     if (iPlan >= 0) {
       const pj = liste[iPlan]!;
       const nom = pj.name ?? 'plan';
-      pieces = liste.filter((_, i) => i !== iPlan);
+      // Intégration MPP 2 : un plan DÉPOSÉ (référence Storage) part AUSSI au serveur pour l'outil analyser_plan.
+      pieces = liste.filter((p, i) => i !== iPlan || Boolean(p.storagePath));
       let octets: ArrayBuffer | null = null;
       try {
         if (typeof pj.data === 'string') octets = base64VersOctets(pj.data);
@@ -839,9 +835,12 @@ export default function MimmozIAPage() {
         setAttachError(`Le plan « ${nom} » n’a pas pu être gardé pour la lecture (${c.raison}) : il n’est pas envoyé.`);
       }
     }
-    // Un plan DXF n'est jamais envoyé au modèle de langage (format refusé par le serveur) : les DXF restants sont ôtés.
-    const restants = pieces.filter((p) => !estPlanDxf({ name: p.name, type: p.mediaType }));
-    if (restants.length < pieces.length) setAttachError('Un seul plan DXF est lu par message : les autres n’ont pas été envoyés.');
+    // Un plan DXF n'est jamais envoyé au modèle de langage. Intégration MPP 2 : un plan DXF/DWG déposé part en RÉFÉRENCE
+    // (sans son contenu base64) pour l'outil analyser_plan ; un DXF non déposé (dépôt échoué) reste dans l'onglet.
+    const restants = pieces
+      .filter((p) => !estPlanDxf({ name: p.name, type: p.mediaType }) || Boolean(p.storagePath))
+      .map((p) => (estPlanCao({ name: p.name, type: p.mediaType }) && p.storagePath ? { ...p, data: undefined } : p));
+    if (restants.length < pieces.length) setAttachError('Un seul plan DXF non déposé est lu par message : les autres n’ont pas été envoyés.');
     return { pieces: restants, texte };
   }, []);
 
@@ -1130,7 +1129,8 @@ export default function MimmozIAPage() {
                   icon: Box, title: 'Créer une maquette 3D', subtitle: '', side: 'left',
                   prompt: 'Prépare une maquette 3D d’un immeuble collectif R+5 de 30 m sur 14 m, avec 12 logements.',
                 })}>Demander une maquette 3D</button>
-                <button type="button" className="mzia-studio-hero__secondary" onClick={() => void ouvrirPrepa3d()}>Ouvrir l’atelier 3D</button>
+                {/* Intégration MPP 2 : l'action reste dans le chat (sélecteur de fichiers), rien n'est envoyé. */}
+                <button type="button" className="mzia-studio-hero__secondary" onClick={() => fileInputRef.current?.click()}>Déposer un plan</button>
               </div>
             </div>
             <div className="mzia-studio-hero__art">
@@ -1143,12 +1143,12 @@ export default function MimmozIAPage() {
           <AlertesAccueil />
 
           <div className="mzia-home-actions-heading">OU COMMENCEZ PAR UNE ANALYSE</div>
-          <div className="mzia-home-actions">
-            {QUICK_ACTIONS.map((qa) => (
-              <MimmozIAQuickAction key={qa.title} icon={qa.icon} title={qa.title}
-                subtitle={qa.subtitle} side={qa.side} onClick={() => handleQuickAction(qa)} />
-            ))}
-          </div>
+          <AccueilCartes
+            lecturePlans={lecturePlansActive(import.meta.env as unknown as Record<string, unknown>)}
+            onPreremplir={(texte) => handleQuickAction({ icon: MapPin, title: '', subtitle: '', side: 'left', prompt: texte })}
+            onOuvrirFichiers={() => fileInputRef.current?.click()}
+            analysesHistoriques={QUICK_ACTIONS.filter((qa) => qa.title !== 'Étudier un terrain').map((qa) => ({ title: qa.title, subtitle: qa.subtitle, icon: qa.icon, onClick: () => handleQuickAction(qa) }))}
+          />
 
           <div className="mzia-launcher">
             {/* UI-1 : glisser-déposer de fichiers (images, PDF, plans DXF) sur la barre d'accueil aussi. */}
