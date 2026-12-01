@@ -1,5 +1,5 @@
 -- =============================================================================
--- 20261201120000_import_plans_pieces_jointes.sql — Intégration MPP 2 (import de plans)
+-- 20261201120500_import_plans_pieces_jointes.sql (renommée à l’intégration 3 : 20261201120000 était aussi pris par mc0_catalogue_facturation) — Intégration MPP 2 (import de plans)
 -- -----------------------------------------------------------------------------
 -- Les plans de CAO joints au chat (DXF, DWG) sont déposés dans le bucket privé copilot-pieces-jointes, puis lus par
 -- l'Edge import-plans-v1 (outil analyser_plan) sous le JWT de l'utilisateur. Jamais transmis au modèle de langage.

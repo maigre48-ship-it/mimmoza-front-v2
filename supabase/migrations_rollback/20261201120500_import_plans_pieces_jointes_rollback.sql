@@ -1,4 +1,4 @@
--- Retour arrière de 20261201120000_import_plans_pieces_jointes.sql : règle de dépôt et types du bucket d'avant
+-- Retour arrière de 20261201120500_import_plans_pieces_jointes.sql : règle de dépôt et types du bucket d'avant
 -- (20261101_gros_documents.sql). Les plans DXF/DWG déjà déposés restent lisibles par leur propriétaire (aucune
 -- suppression) ; les nouveaux dépôts de plans échouent (le front garde alors le DXF dans l'onglet).
 begin;

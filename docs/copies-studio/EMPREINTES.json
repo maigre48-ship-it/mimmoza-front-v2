@@ -2,7 +2,7 @@
   "format": "mimmoza.copies-studio",
   "version": 1,
   "note": "Écrit par mimmozia-studio/scripts/synchroniser-copies-site.mjs. Ne pas éditer à la main : modifier la source dans le Studio puis relancer le script.",
-  "commitStudio": "acda2a68a7bc83f855cf289420902a4a00c838f3",
+  "commitStudio": "88a00670975e9da1a151a342b0ad61ba4bb3313f",
   "dossiers": [
     {
       "cible": "supabase/functions/interior-architect-v1/moteur",
@@ -312,9 +312,9 @@
       "source": "paquets/importPlans/importPlans.mjs",
       "cible": "supabase/functions/_shared/importPlans/importPlans.mjs",
       "mode": "identique",
-      "sha256Source": "d1cb55c6c08e5e561c0a81e953164e4fa48a72a7143eca609dc6c73ea3d0d8f9",
-      "sha256Cible": "d1cb55c6c08e5e561c0a81e953164e4fa48a72a7143eca609dc6c73ea3d0d8f9",
-      "octets": 2844796
+      "sha256Source": "26dfa77195d8ba1cb89f98a1940e4282eddc17ab4ae7c668df7add50ad204ecc",
+      "sha256Cible": "26dfa77195d8ba1cb89f98a1940e4282eddc17ab4ae7c668df7add50ad204ecc",
+      "octets": 2899598
     },
     {
       "source": "paquets/importPlans/LICENCES-TIERS.txt",
@@ -323,6 +323,22 @@
       "sha256Source": "526fbe35a871944bd4258898da35398c9c806c5bfc500d0113419491bc76eb50",
       "sha256Cible": "526fbe35a871944bd4258898da35398c9c806c5bfc500d0113419491bc76eb50",
       "octets": 8042
+    },
+    {
+      "source": "services/moteur/migrations/20261201130000_moteur_t15_file.sql",
+      "cible": "supabase/migrations/20261201130000_moteur_t15_file.sql",
+      "mode": "identique",
+      "sha256Source": "3f3833771eb7b1f4b4cadfd318ac37d4c72c89ce726026d918b2888d349aad8d",
+      "sha256Cible": "3f3833771eb7b1f4b4cadfd318ac37d4c72c89ce726026d918b2888d349aad8d",
+      "octets": 25622
+    },
+    {
+      "source": "services/moteur/migrations/20261201130000_moteur_t15_file_rollback.sql",
+      "cible": "supabase/migrations_rollback/20261201130000_moteur_t15_file_rollback.sql",
+      "mode": "identique",
+      "sha256Source": "ac5aa61ddc30dc1cf3b7b7bd9b8fa661a8bf23f853517bbad8d817d57c6b2bac",
+      "sha256Cible": "ac5aa61ddc30dc1cf3b7b7bd9b8fa661a8bf23f853517bbad8d817d57c6b2bac",
+      "octets": 4875
     }
   ]
 }
