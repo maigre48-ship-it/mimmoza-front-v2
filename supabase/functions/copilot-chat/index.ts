@@ -113,6 +113,9 @@ import {
   executerStudioAttendre, executerStudioCatalogue, executerStudioCommande, lecteurEtatProjet, lecteurTracesAppel, NOMS_OUTILS_BIM17,
   modeleReflexionAdaptative, OUTIL_PROJET_ETAT, OUTIL_STUDIO_ATTENDRE, OUTIL_STUDIO_CATALOGUE, OUTIL_STUDIO_COMMANDE, OUTILS_BIM17, plafondJetonsAtteint,
 } from './agent/agent-bim17.ts';
+// T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
+import { CATALOGUE as CATALOGUE_STUDIO_REGISTRE } from './agent/agent-bim17.ts';
+import { construireRegistre } from '../_shared/registre/mod.ts';
 /** BIM-17 : état de l'agent pour la requête en cours (question précédente de Mimmo, quota de commandes). */
 const ETAT_AGENT_BIM17 = new WeakMap<object, { texteAssistantPrecedent: string; commandesEmises: number; maxCommandes: number }>();
 import { executerOutilRevueCommentaires, lecteurRevueSupabase, OUTIL_REVUE_COMMENTAIRES, OUTIL_REVUE_COMMENTAIRES_DEF, revueCommentairesPertinente } from './agent/revue-commentaires.ts';
@@ -4725,7 +4728,25 @@ function toolsForMode(mode: CopilotMode): ToolDef[] {
 // alors normalement, ce que getAdmin() court-circuiterait.
 interface AuthCtx { userId: string; authHeader: string }
 
-async function executeTool(
+// T1.4 — REGISTRE : chaque appel d'outil passe par registre.executer (validation de l'entrée, confirmation du registre,
+// idempotence dans la requête, retry selon la politique, journal) ; les `case` d'executeToolBrut restent les
+// implémentations. Validation « signalée » par défaut (journal seul) ; secret COPILOT_REGISTRE_VALIDATION=bloquante.
+const REGISTRE = construireRegistre({
+  outils: TOOLS,
+  catalogue: CATALOGUE_STUDIO_REGISTRE as unknown as Parameters<typeof construireRegistre>[0]['catalogue'],
+  options: { modeValidation: Deno.env.get('COPILOT_REGISTRE_VALIDATION') === 'bloquante' ? 'bloquante' : null },
+});
+
+function executeTool(
+  name: string,
+  input: Record<string, unknown>,
+  ctx: MimmozaContext,
+  auth: AuthCtx | null = null,
+): Promise<ToolResult> {
+  return REGISTRE.executer(name, input, { portee: ctx, userId: auth?.userId ?? null }, () => executeToolBrut(name, input, ctx, auth)) as Promise<ToolResult>;
+}
+
+async function executeToolBrut(
   name: string,
   input: Record<string, unknown>,
   ctx: MimmozaContext,
@@ -12796,4 +12817,4 @@ async function traiterRequete(req: Request): Promise<Response> {
 }
 
 // T0.4 (golden test) — lectures pour les tests, sans effet sur le serveur : Deno.serve ci-dessus est inchangé.
-export { buildSystemPrompt, PLAN_POLICY, TOOLS, toolsForMode };
+export { buildSystemPrompt, PLAN_POLICY, REGISTRE, TOOLS, toolsForMode };
