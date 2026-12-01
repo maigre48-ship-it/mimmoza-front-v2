@@ -10,6 +10,7 @@
 // Sert de valeur en cache dans le classeur et de contrôle dans les tests.
 // Fractions : 0,08 = 8 %.
 import { DEFINITIONS_HYPOTHESES, type CleHypothese, type JeuHypotheses, type Nombre } from './rapportModele.ts';
+import { empreinte, executerOmbre, ombreRebours, type HypothesesRebours } from '../../../../../supabase/functions/_shared/finance/bilan/ombre.ts';
 
 export type EntreesBilan = Record<CleHypothese, Nombre> & { surface_terrain_m2: Nombre; prix_negocie_eur: Nombre };
 
@@ -68,6 +69,7 @@ export function calculerBilan(e: EntreesBilan): ResultatBilan {
   const margeCible = ok(ca, e.marge_cible_pct_ca) ? ca! * e.marge_cible_pct_ca! : null;
   const chargeFonciere = ok(ca, coutsHorsFoncier, e.marge_cible_pct_ca, e.frais_acquisition_pct_foncier)
     ? (ca! * (1 - e.marge_cible_pct_ca!) - coutsHorsFoncier!) / (1 + e.frais_acquisition_pct_foncier!) : null;
+  if (chargeFonciere != null) ombreBilanCalcul(e, ca, coutsHorsFoncier, chargeFonciere);
   const nego = e.prix_negocie_eur;
   const fraisAcquisition = ok(nego, e.frais_acquisition_pct_foncier) ? nego! * e.frais_acquisition_pct_foncier! : null;
   const margeReelle = ok(nego, ca, coutsHorsFoncier, e.frais_acquisition_pct_foncier)
@@ -84,6 +86,25 @@ export function calculerBilan(e: EntreesBilan): ResultatBilan {
     prixNegocie: nego, fraisAcquisition, margeReelle,
     margeReellePct: margeReelle != null && ca ? margeReelle / ca : null,
   };
+}
+
+/**
+ * T3.5 — mode ombre : le moteur de bilan unique recalcule la charge foncière (pourcentages convertis de FRACTION
+ * en POURCENT) et journalise l'écart, en différé. Rien de renvoyé par calculerBilan ne change.
+ */
+function ombreBilanCalcul(e: EntreesBilan, ca: Nombre, couts: Nombre, chargeFonciere: number): void {
+  try {
+    const p = (v: Nombre) => (v == null ? null : v * 100);
+    const h: HypothesesRebours = {
+      shab_m2: e.shab_m2, sdp_m2: e.sdp_m2, prix_vente_libre_eur_m2_shab: e.prix_vente_libre_eur_m2_shab, part_lls_pct: p(e.part_lls_pct) ?? 0,
+      prix_cession_lls_eur_m2_shab: e.prix_cession_lls_eur_m2_shab, cout_travaux_eur_m2_sdp: e.cout_travaux_eur_m2_sdp,
+      honoraires_pct_travaux: p(e.honoraires_pct_travaux), aleas_pct_travaux: p(e.aleas_pct_travaux), commercialisation_pct_ca: p(e.commercialisation_pct_ca),
+      frais_financiers_pct_ca: p(e.frais_financiers_pct_ca), frais_acquisition_pct_foncier: p(e.frais_acquisition_pct_foncier),
+      taxes_urbanisme_eur: e.taxes_urbanisme_eur, vrd_eur: e.vrd_eur, demolition_eur: e.demolition_eur, marge_cible_pct_ca: p(e.marge_cible_pct_ca),
+      surface_terrain_m2: e.surface_terrain_m2,
+    };
+    executerOmbre('bilanCalcul', empreinte(h), () => ombreRebours('bilanCalcul', h, { ca, coutsHorsFoncier: couts, chargeFonciere }));
+  } catch { /* le mode ombre ne casse jamais le rapport */ }
 }
 
 /** Phrase d'état, identique à celle que calcule la formule Excel. */

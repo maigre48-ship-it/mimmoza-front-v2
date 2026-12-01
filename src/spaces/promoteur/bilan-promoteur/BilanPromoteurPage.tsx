@@ -13,6 +13,7 @@
 // v3.1 — surfaceRehabM2 : champ surface en mode Réhabilitation.
 
 import { computeProForma, computeFoncierMaxAdmissible, ascenseurHeightCoef, SOIL_MULT, type Assumptions } from "@shared/finance/proForma";
+import { cleOmbrePage, executerOmbre, ombrePage, type EntreePage } from "@shared/finance/bilan/ombre";
 import * as turf from "@turf/turf";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -925,6 +926,20 @@ export const BilanPromoteurPage: React.FC = () => {
       label, color,
     };
   }, [computed.caTotal, computed.coutTotal, computed.marge, computed.margePct, computed.parkingCost, ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, totalHeightM, massing, regionInfo, levelsCount, sensitivity, study?.marche, study?.plu, marcheFromLS, risquesFromSnap]);
+
+  // ── T3.5 — mode ombre : le moteur de bilan unique recalcule ce bilan et journalise l'écart ──
+  // (console.debug « [bilan-ombre] » et globalThis.__mimmozaBilanOmbre). AUCUN montant affiché ne change.
+  useEffect(() => {
+    try {
+      const entree: EntreePage = {
+        ass: assMoteur, sdpM2: sdpEstimatedM2, surfaceVendableM2, pf: computed,
+        terrassementEur: Number.isFinite(assMoteur.terrassementEur) ? assMoteur.terrassementEur : 0, parkingCost: computed.parkingCost,
+        coutTotalAffiche: computed.coutTotal, margeAffichee: computed.marge, foncierMaxAffiche: feasibility.foncierMax,
+        triAffichePct: feasibility.triPromoteurPct, dureeOperationMois: feasibility.dureeOperationMois,
+      };
+      executerOmbre("proForma", cleOmbrePage(entree), () => ombrePage(entree));
+    } catch { /* le mode ombre ne casse jamais la page */ }
+  }, [assMoteur, sdpEstimatedM2, surfaceVendableM2, computed, feasibility]);
 
   // ── rawInput synthèse ─────────────────────────────────────────────────────
   const synthesisRawInput = useMemo((): PromoteurRawInput => {

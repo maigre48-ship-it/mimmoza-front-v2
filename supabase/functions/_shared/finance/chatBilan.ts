@@ -1,4 +1,5 @@
 import { computeFinancialBalance } from './proForma.ts';
+import { empreinte, executerOmbre, ombreTchat, type MontantsTchat } from './bilan/ombre.ts';
 
 export const COST_FIELDS = {
   foncier_eur: 'Foncier / acquisition',
@@ -102,6 +103,13 @@ export function calculateChatBilan(input: Record<string, unknown>) {
     part_travaux_dans_couts_pct: pf.coutTotal > 0 ? round(amounts.travaux_eur / pf.coutTotal * 100) : null,
     interpretation: 'Décrire le signe des quatre résultats et leur écart à la cible. Un résultat positif sous la cible reste positif. Quantifier la réserve de résultat ; ne pas la qualifier de quasi nulle sans seuil défini. La pondération d’un coût ne prouve pas sa probabilité de dépassement. Les leviers de prix et de coûts sont des possibilités arithmétiques ; leur priorité nécessite marché, devis et calendrier.',
   };
+  // T3.5 — mode ombre : le moteur de bilan unique refait l'addition et journalise l'écart. Rien de renvoyé ne change.
+  try {
+    const montantsOmbre = { ...amounts, recettes: ca! } as unknown as MontantsTchat;
+    executerOmbre('chatBilan', empreinte(montantsOmbre), () => ombreTchat(montantsOmbre, {
+      recettes_eur: round(pf.caTotal), cout_total_eur: round(pf.coutTotal), resultat_eur: round(pf.marge), marge_sur_ca_pct: round(pf.margePct),
+    }));
+  } catch { /* le mode ombre ne casse jamais l'outil */ }
   return {
     status: 'ok' as const, source,
     message: 'Restituer uniquement les chiffres calculés ici, y compris leviers et ratios des scénarios. Aucun calcul supplémentaire de mémoire. Les économies se lisent à recettes constantes, les recettes cibles à coûts constants : ce sont des options distinctes. La surface cible mathématique ne prouve pas la constructibilité et doit garder sa réserve. Un ratio sur fonds propres non annualisé ne permet pas de juger une rémunération du risque suffisante ou insuffisante sans durée et exigences de l’utilisateur. Résultat avant fiscalité, pas une validation de faisabilité ni un bénéfice net fiscal.',

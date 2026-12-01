@@ -37,6 +37,9 @@
 //     charge foncière admissible = (CA × (1 − marge%) − coûts hors foncier) / (1 + frais d'acquisition%).
 // =============================================================
 
+// T3.5 (équipe E, fonction calculerChargeFonciere seulement) : mode ombre du moteur de bilan unique.
+import { empreinte, executerOmbre, ombreRebours, type HypothesesRebours } from '../../_shared/finance/bilan/ombre.ts';
+
 const texte = (v: unknown, max: number): string => {
   const s = typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v);
   return s.length > max ? `${s.slice(0, max)}…` : s;
@@ -262,6 +265,17 @@ export function calculerChargeFonciere(
   const fraisFin = ca * ff! / 100;
   const couts = travaux + honoraires + aleas + (demo ?? 0) + (vrd ?? 0) + (taxes ?? 0) + commercialisation + fraisFin;
   const cf = (ca * (1 - marge! / 100) - couts) / (1 + fa! / 100);
+  // T3.5 — mode ombre : le moteur de bilan unique recalcule la charge foncière et journalise l'écart (différé).
+  // Rien de renvoyé ne change ; une erreur du mode ombre est ignorée.
+  try {
+    const hOmbre: HypothesesRebours = {
+      shab_m2: shab, sdp_m2: sdp, prix_vente_libre_eur_m2_shab: prixLibre, part_lls_pct: lls ?? 0, prix_cession_lls_eur_m2_shab: prixLls,
+      cout_travaux_eur_m2_sdp: cout, honoraires_pct_travaux: hon, aleas_pct_travaux: ale, commercialisation_pct_ca: com,
+      frais_financiers_pct_ca: ff, frais_acquisition_pct_foncier: fa, taxes_urbanisme_eur: taxes, vrd_eur: vrd, demolition_eur: demo,
+      marge_cible_pct_ca: marge, surface_terrain_m2: surfaceTerrain,
+    };
+    executerOmbre('calculerChargeFonciere', empreinte(hOmbre), () => ombreRebours('calculerChargeFonciere', hOmbre, { ca: arrondi(ca), coutsHorsFoncier: arrondi(couts), chargeFonciere: arrondi(cf) }));
+  } catch { /* le mode ombre ne casse jamais l'outil */ }
   return {
     ...vide,
     ca_ht: arrondi(ca),
