@@ -25,7 +25,7 @@ Deno.test('Intégration — usage_couts : clés envoyées par le registre = colo
     const l = noterUsageAppel('claude-sonnet-4-6', { entreeNonCachee: 10, cacheLu: 20, cacheEcrit5m: 5, cacheEcrit1h: 0, sortie: 30, recherchesWeb: 1 })!;
     for (const k of Object.keys(l)) na.ok(colonnes.has(k), `colonne absente de M7 : ${k}`);
     for (const [col, def] of colonnes) {
-      if (/not null/.test(def) && !/default/.test(def) && col !== 'id') na.ok((l as Record<string, unknown>)[col] != null, `NOT NULL sans défaut non renseignée : ${col}`);
+      if (/not null/.test(def) && !/default/.test(def) && col !== 'id') na.ok((l as unknown as Record<string, unknown>)[col] != null, `NOT NULL sans défaut non renseignée : ${col}`);
     }
     na.ok(enumDe('categorie')!.includes(l.categorie));
     na.ok(enumDe('source')!.includes(l.source));

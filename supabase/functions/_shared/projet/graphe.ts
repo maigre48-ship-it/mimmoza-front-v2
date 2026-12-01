@@ -64,11 +64,12 @@ const CLES_V1: readonly string[] = [
   'derived', 'extensions',
 ];
 /** Clés de premier niveau de la v2 : lues dans le schéma v2 copié du Studio (source unique). */
-const CLES_V2: readonly string[] = Object.keys((SCHEMA_V2 as { properties: Obj }).properties);
+const SCHEMA_V2_OBJ = SCHEMA_V2 as unknown as { properties: Obj; definitions: Record<string, { properties?: Obj }> };
+const CLES_V2: readonly string[] = Object.keys(SCHEMA_V2_OBJ.properties);
 const CLES_OBJET: readonly string[] = ['regulation', 'extensions', 'idMap'];
 const CLES_REVISION: Readonly<Record<number, readonly string[]>> = {
   1: ['number', 'previousNumber', 'createdAt', 'author', 'note', 'removedIds'],
-  2: Object.keys(((SCHEMA_V2 as { definitions: Record<string, { properties: Obj }> }).definitions['Revision']).properties),
+  2: Object.keys(SCHEMA_V2_OBJ.definitions['Revision']?.properties ?? {}),
 };
 
 /** Clés de premier niveau admises par majeure. Une majeure absente de cette table est refusée. */
