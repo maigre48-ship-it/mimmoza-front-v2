@@ -7,9 +7,12 @@
 //   · bilan « à l'endroit » (foncier connu → marge)   : computeProForma (proForma.ts) ;
 //   · bilan « à rebours »  (marge cible → charge foncière) : calculerChargeFonciere
 //     (copilot-chat/agent/rapport.ts) et sa copie du site (bilanCalcul.ts).
-// Il documente aussi, par des tests « skip », les écarts entre ces moteurs :
-// chaque test ignoré échoue aujourd'hui, et dit pourquoi. Aucun n'est à
-// « réparer » sans la réponse d'Albé (voir ECARTS.md et RAPPORT.md du lot).
+// Il documentait aussi, par 4 tests « skip », les écarts entre ces moteurs.
+// D-5 (01/12/2026) : Albé applique la recommandation. Les 4 tests suspendus sont
+// remplacés (section 6) par des tests positifs sur le moteur de bilan unique
+// (_shared/finance/bilan/, mode ombre). Les moteurs actuels restent figés :
+// aucun montant affiché ne change avant la bascule (T3.7). Écarts expliqués :
+// docs/mon-petit-promoteur/T3.5-ecarts-bilans.md.
 //
 // TOUTES LES ENTRÉES SONT DES VALEURS D'ESSAI, NON REPRÉSENTATIVES : chiffres
 // ronds arbitraires, ni prix de marché ni coûts réels. Seules les surfaces des
@@ -26,6 +29,9 @@ import { computeFoncierMaxAdmissible, computeProForma, type Assumptions } from '
 import { calculateChatBilan } from './chatBilan.ts';
 import { calculerChargeFonciere, hypothesesVides, type Hypotheses } from '../../copilot-chat/agent/rapport.ts';
 import { calculerBilan, type EntreesBilan } from '../../../../src/spaces/copilot/agent/rapport/bilanCalcul.ts';
+import { calculerBilanUnique } from './bilan/moteur.ts';
+import { chargeFonciereMaximale } from './bilan/inversion.ts';
+import { entreesDepuisPage, entreesDepuisRebours, ombreRebours, type HypothesesRebours } from './bilan/ombre.ts';
 
 // ── Jeu d'entrées commun — VALEURS D'ESSAI, NON REPRÉSENTATIVES ──────────────
 const H = { prix: 5000, cout: 2000, hon: 10, ale: 5, com: 2, ff: 3, fa: 8, marge: 15, taxes: 100_000, vrd: 50_000, demo: 30_000 };
@@ -75,6 +81,15 @@ function hypothesesProForma(c: Cas, foncier: number, surcharge: Partial<Assumpti
     nbAscenseurs: 0, ascenseurBaseCostEur: 0, nbSousSols: 0, surfaceSousSolM2: 0, coutSousSolEurM2: 0,
     dureeAcquisitionMois: 3, dureePermisMois: 6, dureePurgeMois: 3, dureeTravauxMois: 18, dureeCommercialisationMois: 24,
     margeSecuriteFoncierPct: 15, ...surcharge,
+  };
+}
+/** Mêmes hypothèses pour l'adaptateur du moteur unique (pourcent, comme le serveur). */
+function hypothesesRebours(c: Cas): HypothesesRebours {
+  return {
+    shab_m2: shabDe(c), sdp_m2: c.sdp, prix_vente_libre_eur_m2_shab: H.prix, part_lls_pct: c.lls, prix_cession_lls_eur_m2_shab: c.prixLls,
+    cout_travaux_eur_m2_sdp: H.cout, honoraires_pct_travaux: H.hon, aleas_pct_travaux: H.ale, commercialisation_pct_ca: H.com,
+    frais_financiers_pct_ca: H.ff, frais_acquisition_pct_foncier: H.fa, taxes_urbanisme_eur: H.taxes, vrd_eur: H.vrd, demolition_eur: H.demo,
+    marge_cible_pct_ca: H.marge, surface_terrain_m2: c.terrain,
   };
 }
 const proche = (obtenu: number, attendu: number, tolerance = 0.5) =>
@@ -249,30 +264,73 @@ test('ÉCART figé — même terrain, mêmes taux : le pro forma annonce 16,63 %
   proche(rebours.detail.frais_financiers_ht! - pf.totalFin, 75_821);
   proche(pf.marge - 4_649_400 * 0.15, 75_821);
 });
-test('CONVERGENCE — la charge foncière à rebours, injectée comme foncier dans le pro forma, redonne la marge cible', {
-  skip: 'Échoue aujourd\'hui : 16,63 % au lieu de 15 % (cas A). Les deux moteurs n\'ont pas la même assiette de frais financiers (% du CA contre taux × (foncier + 0,5 × travaux)). Attend la réponse d\'Albé (question 1).',
-}, () => {
+// ═════════════════════════════════════════════════════════════════════════════
+// 6. D-5 (01/12/2026) — RÉPONSES D'ALBÉ : les 4 anciens tests « skip » deviennent
+//    des tests POSITIFS sur le MOTEUR DE BILAN UNIQUE (_shared/finance/bilan/),
+//    qui tourne en MODE OMBRE. Les moteurs actuels ne sont PAS modifiés : les
+//    montants affichés (sections 1 à 5 ci-dessus) restent figés. Les écarts entre
+//    moteurs actuels et moteur unique sont journalisés par le mode ombre et
+//    expliqués dans docs/mon-petit-promoteur/T3.5-ecarts-bilans.md.
+//      q. 1 — frais financiers : intérêts sur l'encours réel de la trésorerie mensuelle ;
+//      q. 3 — postes de la page comptés par défaut, chacun modifiable ;
+//      q. 6 — prix multiples par type de lot.
+// ═════════════════════════════════════════════════════════════════════════════
+test('D-5 q. 1 — CONVERGENCE (moteur unique) : la charge foncière à rebours, injectée comme foncier, redonne la marge cible (cas A, à 1 € près)', () => {
+  const e = entreesDepuisRebours(hypothesesRebours(CAS_A), { postesPage: true, encours: true });
+  const inv = chargeFonciereMaximale(e);
+  const r = calculerBilanUnique({ ...e, foncier: { ...e.foncier, prixEur: inv.chargeFonciereMax } });
+  assert.equal(r.statut, 'complet');
+  const ecart = r.indicateurs.margeNette.valeur - r.indicateurs.caHT.valeur * H.marge / 100;
+  assert.ok(ecart >= -0.01 && ecart <= 1, `écart ${ecart} €`);
+  proche(r.indicateurs.margeSurCaPct.valeur, H.marge, 0.01);
+  // Frais financiers = intérêts sur l'encours mensuel (plus de % du CA ni de « 0,5 × travaux ») :
+  const interets = r.tresorerie.reduce((s, m) => s + m.interets, 0);
+  proche(r.couts.find((c) => c.cle === 'financier.interets')!.montantHT.valeur, interets, 0.05);
+});
+test('D-5 q. 1 — CONVERGENCE (moteur unique) : « foncier max » par dichotomie (méthode de la page) = « charge foncière » par inversion (méthode du rapport), à 1 € près', () => {
+  // Hypothèses de la page à taux égaux (comme la section 3), traduites pour le moteur unique.
   const cf = calculerBilan(entreesSite(CAS_A)).chargeFonciere!;
   const pf = computeProForma(hypothesesProForma(CAS_A, cf), CAS_A.sdp, shabDe(CAS_A), null, 1, 1, 6);
-  proche(pf.margePct, H.marge, 0.01);
+  const e = entreesDepuisPage({ ass: hypothesesProForma(CAS_A, 0), sdpM2: CAS_A.sdp, surfaceVendableM2: shabDe(CAS_A), pf, terrassementEur: 0, parkingCost: 0,
+    coutTotalAffiche: pf.coutTotal, margeAffichee: pf.marge, foncierMaxAffiche: null, triAffichePct: null, dureeOperationMois: null }, { encours: true, parkingDansCout: true });
+  // Dichotomie indépendante, écrite comme computeFoncierMaxAdmissible (tolérance 1 €), sur le moteur unique.
+  const margeAt = (x: number) => { const r = calculerBilanUnique({ ...e, foncier: { ...e.foncier, prixEur: x } }); return r.indicateurs.margeNette.valeur - r.indicateurs.caHT.valeur * H.marge / 100; };
+  let lo = 0, hi = 4_649_400;
+  for (let i = 0; i < 80 && hi - lo > 1; i++) { const mid = (lo + hi) / 2; if (margeAt(mid) > 0) lo = mid; else hi = mid; }
+  const dichotomiePage = Math.round((lo + hi) / 2);
+  proche(chargeFonciereMaximale(e).chargeFonciereMax!, dichotomiePage, 1);
 });
-test('CONVERGENCE — « foncier max admissible » de la page Bilan = « charge foncière admissible » du rapport, à hypothèses égales', {
-  skip: 'Échoue aujourd\'hui : 930 494 € (page, dichotomie sur le pro forma) contre 862 333 € (rapport, formule à rebours), soit +68 161 € sur le cas A. Même cause que le test précédent.',
-}, () => {
-  const ass = hypothesesProForma(CAS_A, 0);
-  const max = computeFoncierMaxAdmissible({ ass, sdpEstimatedM2: CAS_A.sdp, surfaceVendableM2: shabDe(CAS_A), massing: null, regionFactor: 1, levelsCount: 6, terrassementEur: 0, parkingCost: 0, targetMarginPct: H.marge });
-  const rebours = calculerChargeFonciere(hypothesesServeur(CAS_A), {}, CAS_A.terrain);
-  proche(max, rebours.charge_fonciere_admissible_ht!, 1);
+test('D-5 q. 6 — le moteur unique chiffre une part de logements sociaux à prix de cession distinct (cas C : 10 824 000 €)', () => {
+  const r = calculerBilanUnique({ ...entreesDepuisRebours(hypothesesRebours(CAS_C), { postesPage: true, encours: true }), foncier: { prixEur: 0 } });
+  assert.deepEqual(r.recettes.map((x) => [x.type, x.montantHT.valeur]), [['libre', 8_610_000], ['social', 2_214_000]]);
+  assert.equal(r.indicateurs.caHT.valeur, calculerChargeFonciere(hypothesesServeur(CAS_C), {}, CAS_C.terrain).ca_ht);
+  // Le pro forma actuel (un seul prix) reste figé à 12 300 000 € : écart documenté, montant affiché inchangé.
+  proche(computeProForma(hypothesesProForma(CAS_C, 0), CAS_C.sdp, shabDe(CAS_C), null, 1, 1, 6).caTotal, 12_300_000);
 });
-test('CONVERGENCE — le pro forma sait chiffrer une part de logements sociaux à prix de cession distinct', {
-  skip: 'Échoue aujourd\'hui : computeProForma n\'a qu\'un prix de vente. Cas C : CA 12 300 000 € au pro forma contre 10 824 000 € à rebours (30 % de LLS à 3 000 €/m² d\'essai). Attend la réponse d\'Albé (question 6).',
-}, () => {
-  const pf = computeProForma(hypothesesProForma(CAS_C, 0), CAS_C.sdp, shabDe(CAS_C), null, 1, 1, 6);
-  proche(pf.caTotal, calculerChargeFonciere(hypothesesServeur(CAS_C), {}, CAS_C.terrain).ca_ht!);
+test('D-5 q. 3 — le moteur unique compte par défaut les postes de la page (BET, assurance DO, géomètre, étude de sol, SPS/CT/OPC, extérieurs), chacun modifiable', () => {
+  const e = entreesDepuisRebours(hypothesesRebours(CAS_A), { postesPage: true, encours: true });
+  const r = calculerBilanUnique({ ...e, foncier: { ...e.foncier, prixEur: 862_333 } });
+  const travaux = 2_268_000;
+  const attendu: Record<string, [string, number]> = {
+    'honoraires.bet': ['betPct', travaux * 0.03], 'honoraires.do': ['assuranceDoPct', travaux * 0.02],
+    'honoraires.geometre': ['geometreEur', 6000], 'honoraires.etudeSol': ['etudeSolEur', 12000],
+    'honoraires.spsCtOpc': ['spsCtOpcEur', 15000], 'travaux.exterieurs': ['exterieursPct', travaux * 0.03],
+  };
+  for (const [ligne, [hyp, montant]] of Object.entries(attendu)) {
+    proche(r.couts.find((c) => c.cle === ligne)!.montantHT.valeur, montant, 0.005);
+    const h = r.hypotheses.find((x) => x.cle === hyp)!;
+    assert.equal(h.source, 'defaut', hyp);
+    assert.match(h.origine, /BilanPromoteurPage\.tsx/);
+  }
+  // Modifiable : un BET saisi à 0 vaut 0 et est marqué « saisi ».
+  const r0 = calculerBilanUnique({ ...e, foncier: { ...e.foncier, prixEur: 862_333 }, honoraires: { ...e.honoraires, betPct: 0 } });
+  assert.equal(r0.couts.find((c) => c.cle === 'honoraires.bet')!.montantHT.valeur, 0);
+  assert.equal(r0.hypotheses.find((x) => x.cle === 'betPct')!.source, 'saisi');
 });
-test('CONVERGENCE — le bilan à rebours connaît les postes que la page Bilan compte par défaut (BET, assurance DO, géomètre, étude de sol, SPS/CT/OPC, extérieurs)', {
-  skip: 'Échoue aujourd\'hui : ces postes n\'existent pas dans calculerChargeFonciere / bilanCalcul. Avec les taux par défaut de la page (VRD 6 %, extérieurs 3 %, BET 3 %, DO 2 %), le cas A passe de 16,63 % à 10,81 % de marge pour le même foncier. Attend la réponse d\'Albé (question 3).',
-}, () => {
-  const cles = Object.keys(hypothesesVides());
-  for (const attendu of ['bet_pct_travaux', 'assurance_do_pct_travaux']) assert.ok(cles.includes(attendu), `clé absente : ${attendu}`);
+test('D-5 — mode ombre : les moteurs actuels gardent leurs montants ; l\'écart avec le moteur unique est journalisé et expliqué', () => {
+  const s = calculerChargeFonciere(hypothesesServeur(CAS_A), {}, CAS_A.terrain);
+  assert.equal(s.charge_fonciere_admissible_ht, 862_333);              // montant affiché inchangé
+  const o = ombreRebours('calculerChargeFonciere', hypothesesRebours(CAS_A), { ca: s.ca_ht, coutsHorsFoncier: s.couts_hors_foncier_ht, chargeFonciere: s.charge_fonciere_admissible_ht });
+  assert.equal(o.ecarts[1].cause, 'aucune');                          // à règle égale : aucun défaut
+  assert.ok(o.ecarts.slice(2, 4).every((x) => x.cause === 'regle'));   // q. 3 puis q. 1
 });

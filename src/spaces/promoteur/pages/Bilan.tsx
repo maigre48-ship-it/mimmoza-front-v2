@@ -34,6 +34,7 @@ import {
   totalVendableM2,
 } from "../plan2d/implantation2d.snapshot";
 import { getSnapshot, patchModule } from "../shared/promoteurSnapshot.store";
+import { empreinte, executerOmbre, ombreBilanSaisi, type EntreeBilanSaisi } from "@shared/finance/bilan/ombre";
 import { usePromoteurStudy } from "../shared/usePromoteurStudy";
 type ProgrammationSnapshot = {
   nbLogements:  number;
@@ -225,6 +226,17 @@ export default function Bilan(): React.ReactElement {
       : null;
     return { roiCalc, interets, totalFinancement, couvertureFoncier };
   }, [fondsPropres, margeRef, creditPromotion, tauxCreditPct, dureeMois, prixFoncier]);
+
+  // ── T3.5 — mode ombre : le moteur de bilan unique compare intérêts et TRI (journal seulement, rien d'affiché) ──
+  useEffect(() => {
+    try {
+      const entree: EntreeBilanSaisi = {
+        prixFoncier, coutTotal: coutRef, ca: caRef, marge: margeRef, fondsPropres, creditPromotion, tauxCreditPct, dureeMois,
+        interetsAffiches: computed.interets, roiAffichePct: roiPct ?? computed.roiCalc, triSaisiPct: triPct,
+      };
+      executerOmbre("bilanSaisi", empreinte(entree), () => ombreBilanSaisi(entree));
+    } catch { /* le mode ombre ne casse jamais la page */ }
+  }, [prixFoncier, coutRef, caRef, margeRef, fondsPropres, creditPromotion, tauxCreditPct, dureeMois, computed, roiPct, triPct]);
 
   const foncierManquant = !prixFoncier;
 
