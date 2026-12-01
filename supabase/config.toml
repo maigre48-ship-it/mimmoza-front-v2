@@ -179,6 +179,10 @@ verify_jwt = false
 [functions.import-maires-rne-v1]
 verify_jwt = true
 
+[functions.import-plans-v1]
+# Intégration MPP 2 : lecture d'un plan joint au chat. JWT de l'utilisateur exigé (et revérifié par auth.getUser()).
+verify_jwt = true
+
 [functions.loyers-reference-v1]
 verify_jwt = true
 

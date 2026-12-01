@@ -200,3 +200,17 @@
   .mzr-rotation, .mzr-progression--indeterminee { animation: none; }
   .mzr-actions--survol, .mzr-livrable, .mzr-variante__corps .mzr-media { transition: none; }
 }
+
+/* Intégration MPP 2 — carte « plan reconnu » (outil analyser_plan). Natures : mesuré vert, lu bleu, déduit gris, hypothèse orange. */
+.mzr-plan-reconnu .mzr-plan { max-width: 760px; }
+.mzr-plan-pieces { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; font-size: 13px; }
+.mzr-plan-pieces li { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--mzr-bordure); padding: 3px 0; }
+.mzr-plan-nature { font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.mzr-plan-nature--mesure { color: var(--mzr-vert); }
+.mzr-plan-nature--lu { color: var(--mzr-accent); }
+.mzr-plan-nature--deduit { color: var(--mzr-texte-2); }
+.mzr-plan-nature--hypothese { color: var(--mzr-orange); }
+.mzr-plan-incertitudes ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.mzr-plan-incertitude--bloquante { color: var(--mzr-orange); font-weight: 600; }
+.mzr-plan-question { border: 0; margin: 6px 0 0; padding: 0; }
+.mzr-plan-question legend { font-size: 14px; margin-bottom: 4px; }

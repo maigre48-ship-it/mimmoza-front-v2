@@ -46,7 +46,17 @@ export const MAX_PAGES_TEXTE = 2000;
 export const MAX_CARACTERES_PAGE = 60_000;
 
 export const TYPES_IMAGE = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
-export const TYPES_ACCEPTES = new Set<string>([...TYPES_IMAGE, 'application/pdf']);
+/**
+ * Intégration MPP 2 (import de plans) : plans de CAO joints au chat. JAMAIS envoyés au modèle de langage ni lus comme
+ * document : seul l'outil `analyser_plan` (Edge import-plans-v1) les lit, sous le JWT de l'utilisateur.
+ * Le navigateur normalise le type : `.dxf` → image/vnd.dxf, `.dwg` → image/vnd.dwg.
+ */
+export const TYPES_PLANS_CAO = ['image/vnd.dxf', 'image/vnd.dwg'] as const;
+/** Plafond d'un plan de CAO (= plafond du front, TAILLE_MAX_PLAN_DXF ; le module importPlans accepte 25 Mo). */
+export const TAILLE_MAX_PLAN_CAO = 20 * 1024 * 1024;
+export const TYPES_ACCEPTES = new Set<string>([...TYPES_IMAGE, 'application/pdf', ...TYPES_PLANS_CAO]);
+/** Plan de CAO (DXF, DWG) : jamais transmis au modèle (outil analyser_plan). */
+export const estPlanCao = (mediaType: string): boolean => (TYPES_PLANS_CAO as readonly string[]).includes(mediaType);
 
 const EXT_PAR_TYPE: Record<string, RegExp> = {
   'application/pdf': /\.pdf$/,
@@ -54,6 +64,8 @@ const EXT_PAR_TYPE: Record<string, RegExp> = {
   'image/jpeg': /\.jpe?g$/,
   'image/gif': /\.gif$/,
   'image/webp': /\.webp$/,
+  'image/vnd.dxf': /\.dxf$/,
+  'image/vnd.dwg': /\.dwg$/,
 };
 
 const RE_UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -94,7 +106,7 @@ export function validerReference(brut: unknown, userId: string): ValidationRefer
   if (!EXT_PAR_TYPE[type].test(m[3])) return { ok: false, erreur: 'extension incohérente avec le type du fichier' };
   const taille = Number(r.size);
   if (!Number.isFinite(taille) || taille <= 0) return { ok: false, erreur: 'taille de pièce jointe invalide' };
-  const max = type === 'application/pdf' ? TAILLE_MAX_PIECE_JOINTE : TAILLE_MAX_IMAGE;
+  const max = type === 'application/pdf' ? TAILLE_MAX_PIECE_JOINTE : estPlanCao(type) ? TAILLE_MAX_PLAN_CAO : TAILLE_MAX_IMAGE;
   if (taille > max) return { ok: false, erreur: `pièce jointe trop volumineuse (${Math.round(taille / 1048576)} Mo > ${Math.round(max / 1048576)} Mo)` };
   let textePath: string | undefined;
   if (r.textePath !== undefined && r.textePath !== null) {
@@ -112,6 +124,20 @@ export function validerReference(brut: unknown, userId: string): ValidationRefer
 }
 
 export const cheminTexte = (chemin: string) => `${chemin}${SUFFIXE_TEXTE}`;
+
+/**
+ * Intégration MPP 2 : chemin d'une pièce jointe passé à un OUTIL (analyser_plan) — même règle que validerReference
+ * (dossier de l'utilisateur authentifié, motif du bucket), sans type ni taille (lus ensuite sur le fichier lui-même).
+ */
+export function validerCheminPieceJointe(chemin: unknown, userId: string): { ok: true; chemin: string; nom: string } | { ok: false; erreur: string } {
+  if (typeof chemin !== 'string' || !chemin || chemin.length > 400 || chemin.includes('..') || chemin.includes('\\') || chemin.startsWith('/')) {
+    return { ok: false, erreur: 'chemin de pièce jointe invalide' };
+  }
+  const m = RE_CHEMIN.exec(chemin);
+  if (!m) return { ok: false, erreur: 'chemin de pièce jointe invalide' };
+  if (m[1] !== userId.toLowerCase()) return { ok: false, erreur: "pièce jointe hors du dossier de l'utilisateur" };
+  return { ok: true, chemin, nom: m[3].replace(/^\d{8}-\d{6}-/, '') };
+}
 
 /** Une entrée d'`attachments` est une référence Storage (et non l'ancien base64). */
 export function estReferenceStockage(a: unknown): boolean {
@@ -193,6 +219,11 @@ export interface EntreePlan {
  */
 export function planifierLecture(e: EntreePlan): PlanLecture {
   const budgetCar = Math.max(0, e.budgetTokens) * 3;   // 3 caractères par token (prudent)
+  // Intégration MPP 2 : un plan de CAO n'est jamais lu comme document (ni envoyé au modèle) : outil analyser_plan.
+  if (estPlanCao(e.mediaType)) {
+    return { mode: 'refus', pages: [], tokensEstimes: 0, nbPages: null,
+      description: `« ${e.nom} » est un fichier de plan (DXF/DWG) : il n'est pas transmis au modèle ; l'outil analyser_plan le lit.` };
+  }
   if (e.mediaType !== 'application/pdf') {
     return { mode: 'image', pages: [], tokensEstimes: 1600, description: `image « ${e.nom} »`, nbPages: null };
   }

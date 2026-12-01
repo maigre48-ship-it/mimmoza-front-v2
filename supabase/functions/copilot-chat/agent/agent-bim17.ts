@@ -22,6 +22,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import type { OutilDef, ResultatOutil } from './types.ts';
 import { accordDansLeMessage } from './studio-commandes.ts';
 import { type EtatProjetCore, OUTIL_PROJET_BILAN, OUTIL_PROJET_BILAN_DEF, OUTIL_PROJET_CHOISIR, OUTIL_PROJET_CHOISIR_DEF } from './projet-contexte.ts';
+// Intégration MPP 2 : lecture d'un plan joint (import de plans du Studio), même famille et même interrupteur que BIM-17.
+import { CONSIGNE_ANALYSER_PLAN, OUTIL_ANALYSER_PLAN, OUTIL_ANALYSER_PLAN_DEF } from './outil-analyser-plan.ts';
 import { PHRASE_EN_ATTENTE } from '../../../../src/spaces/promoteur/shared/echangeStudio/pontCommandesStudio.ts';
 import CATALOGUE_BRUT from '../../../../src/spaces/promoteur/shared/echangeStudio/catalogueCommandesStudio.json' with { type: 'json' };
 
@@ -30,7 +32,7 @@ export const OUTIL_STUDIO_COMMANDE = 'studio_commande';
 export const OUTIL_STUDIO_ATTENDRE = 'studio_attendre';
 export const OUTIL_PROJET_ETAT = 'projet_etat';
 /** T1.7 : projet_choisir et projet_bilan font partie du nouveau Mimmo (même interrupteur COPILOT_MIMMO_BIM17). */
-export const NOMS_OUTILS_BIM17: ReadonlySet<string> = new Set([OUTIL_STUDIO_CATALOGUE, OUTIL_STUDIO_COMMANDE, OUTIL_STUDIO_ATTENDRE, OUTIL_PROJET_ETAT, OUTIL_PROJET_CHOISIR, OUTIL_PROJET_BILAN]);
+export const NOMS_OUTILS_BIM17: ReadonlySet<string> = new Set([OUTIL_STUDIO_CATALOGUE, OUTIL_STUDIO_COMMANDE, OUTIL_STUDIO_ATTENDRE, OUTIL_PROJET_ETAT, OUTIL_PROJET_CHOISIR, OUTIL_PROJET_BILAN, OUTIL_ANALYSER_PLAN]);
 export const SOURCE_AGENT = 'MimmozIA · Studio 3D (catalogue complet)';
 /** Champ technique ajouté par la boucle (identifiant de l'appel d'outil = référence du compte rendu). */
 export const CHAMP_APPEL = '__appel_id';
@@ -678,7 +680,7 @@ export const OUTIL_PROJET_ETAT_DEF: OutilDef = {
   available_in_modes: ['quick', 'advanced', 'report'],
 };
 
-export const OUTILS_BIM17: readonly OutilDef[] = [OUTIL_STUDIO_CATALOGUE_DEF, OUTIL_STUDIO_COMMANDE_DEF, OUTIL_STUDIO_ATTENDRE_DEF, OUTIL_PROJET_ETAT_DEF, OUTIL_PROJET_CHOISIR_DEF, OUTIL_PROJET_BILAN_DEF];
+export const OUTILS_BIM17: readonly OutilDef[] = [OUTIL_STUDIO_CATALOGUE_DEF, OUTIL_STUDIO_COMMANDE_DEF, OUTIL_STUDIO_ATTENDRE_DEF, OUTIL_PROJET_ETAT_DEF, OUTIL_PROJET_CHOISIR_DEF, OUTIL_PROJET_BILAN_DEF, OUTIL_ANALYSER_PLAN_DEF];
 
 /** Le tour concerne-t-il le projet / le Studio / le BIM (outils d'agent proposés) ? Pure. */
 export function agentPertinent(textes: readonly string[]): boolean {
@@ -742,5 +744,6 @@ export function consigneAgent(c: ConfigAgent): string {
     '13. COMPARER AVANT D’AGIR : quand on te demande de COMPARER des options, tu ne choisis pas à la place de l’utilisateur. Si le catalogue permet de calculer chaque option sur le projet (ex. bim-structure refends puis dalle-epaisse), calcule-les TOUTES, une commande par option, avec studio_attendre après chacune, puis compare uniquement à partir des comptes rendus et dis sur quelle option le Studio est resté ; sinon, compare sans chiffre en le disant et propose le calcul. Une seule option appliquée sans l’autre n’est pas une comparaison. Termine par UNE question : quelle option garder.',
     '14. PROJET : chaque conversation porte sur UN projet. projet_etat le résout (rubrique projet.resolution). Si elle est « ambigu » (ex. une adresse d’une autre commune que le projet actif), n’agis pas : pose UNE question, « De quel projet parlez-vous ? », avec les projets proposés et « un nouveau projet ». Rattache ensuite avec projet_choisir (projet_id) ; crée un projet (projet_choisir, creer) seulement si l’utilisateur le demande ou le choisit. Jamais d’identifiant demandé à l’utilisateur.',
     '15. BILAN : « montre-moi le bilan » → projet_bilan (étude la plus récente de l’utilisateur ou celle du projet). S’il manque des données, présente le PREMIER bilan calculé par l’outil avec ses hypothèses marquées (saisies, de l’étude, par défaut) et demande UNE seule donnée, la plus utile, au lieu d’une liste de questions. Tous les montants viennent de l’outil ; ne renvoie pas l’utilisateur vers une page.',
+    CONSIGNE_ANALYSER_PLAN,
   ].join('\n');
 }

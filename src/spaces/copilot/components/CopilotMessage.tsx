@@ -103,6 +103,8 @@ const CopilotChart = lazy(() =>
 );
 // UI-2 : module des composants chargé seulement pour un message qui porte des blocs (anciens messages : rien).
 const RenduRiche = lazy(() => import('../rendu/RenduRiche').then((m) => ({ default: m.RenduRiche })));
+// Intégration MPP 2 : carte « plan reconnu » (outil analyser_plan), chargée seulement si un message en porte une.
+const CartesPlan = lazy(() => import('../rendu/composants/CartePlanReconnu').then((m) => ({ default: m.CartesPlan })));
 const ParcelDecisionDossier = lazy(() =>
   import('../dossier/ParcelDecisionDossier').then((m) => ({ default: m.ParcelDecisionDossier })),
 );
@@ -390,6 +392,10 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
           />
         ),
       )}
+      {/* Intégration MPP 2 : plan joint lu par analyser_plan (aperçu, natures des valeurs, incertitudes, questions). */}
+      {rendus.plans.length > 0 && <CopilotRenderBoundary label="Plan reconnu"><Suspense fallback={<div style={{ minHeight: 120 }} />}>
+        <CartesPlan cartes={rendus.plans} envoyer={onSend} />
+      </Suspense></CopilotRenderBoundary>}
       {/* UI-2 : composants métiers des réponses structurées (registre fermé, données validées). */}
       {rendus.rendus.length > 0 && <CopilotRenderBoundary label="Contenu structuré"><Suspense fallback={<div style={{ minHeight: 120 }} />}>
         <RenduRiche rendus={rendus.rendus} envoyer={onSend} />

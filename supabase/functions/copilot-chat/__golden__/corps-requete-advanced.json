@@ -3470,6 +3470,90 @@
             }
           }
         }
+      }
+    },
+    {
+      "name": "analyser_plan",
+      "description": "Lit un PLAN joint au chat (DXF, ou PDF issu d’un logiciel de dessin ; un DWG ou un scan reçoit un diagnostic et la question utile) et en tire un plan reconnu : niveaux, murs, ouvertures, pièces et surfaces, chaque valeur avec sa nature (mesurée, lue, déduite, hypothèse), les incertitudes et les questions à poser (hauteur sous plafond, nombre de niveaux, épaisseur des planchers…). Enregistre le résultat comme nouvelle version du projet (maquette ModeleBatiment + ProjectGraph v2) dont découlent quantitatif, chiffrage, IFC, plans et bilan. À appeler dès qu’un plan est joint. Ne complète jamais une dimension manquante : pose les questions rendues, puis rappelle l’outil avec les réponses.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pieces_jointes"
+        ],
+        "properties": {
+          "pieces_jointes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "description": "Chemins Storage (bucket copilot-pieces-jointes) des fichiers du même bâtiment : un plan par niveau, ou un PDF de plusieurs pages.",
+            "items": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 300
+            }
+          },
+          "adresse": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Adresse ou parcelle du projet, si l’utilisateur l’a donnée."
+          },
+          "reponses": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Réponses de l’utilisateur aux questions d’un appel précédent.",
+            "properties": {
+              "hauteurSousPlafondM": {
+                "type": "number",
+                "minimum": 1.8,
+                "maximum": 8
+              },
+              "epaisseurDalleM": {
+                "type": "number",
+                "minimum": 0.1,
+                "maximum": 0.6
+              },
+              "nombreNiveaux": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "indexNiveauPlan": {
+                "type": "integer",
+                "minimum": -3,
+                "maximum": 30
+              },
+              "denominateurEchelle": {
+                "type": "integer",
+                "enum": [
+                  20,
+                  25,
+                  50,
+                  75,
+                  100,
+                  125,
+                  150,
+                  200,
+                  250,
+                  500
+                ]
+              },
+              "formeToit": {
+                "type": "string",
+                "enum": [
+                  "plat",
+                  "terrasse",
+                  "deux_pans",
+                  "quatre_pans"
+                ]
+              }
+            }
+          },
+          "enregistrer": {
+            "type": "boolean",
+            "description": "Enregistrer la version du projet (défaut : oui quand le plan est exploitable ou partiel)."
+          }
+        }
       },
       "cache_control": {
         "type": "ephemeral"

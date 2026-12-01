@@ -1,7 +1,7 @@
 {
   "format": "mimmoza-registre-outils",
-  "version": "1.0.0+meta-2",
-  "nombre": 261,
+  "version": "1.0.0+meta-3",
+  "nombre": 262,
   "outils": [
     {
       "id": "get_etude_parcelle",
@@ -4282,6 +4282,71 @@
         "surCodes": []
       },
       "journalisation": "complete",
+      "idempotence": "non-idempotent",
+      "modes": [
+        "quick",
+        "advanced",
+        "report"
+      ],
+      "schemaSortieDetaille": false
+    },
+    {
+      "id": "analyser_plan",
+      "origine": "copilot-chat",
+      "visibleDuModele": true,
+      "alias": [
+        "import_plan",
+        "importer_plan"
+      ],
+      "famille": "bim17",
+      "executant": "edge",
+      "effet": "modification",
+      "risque": "moyen",
+      "risqueVariable": false,
+      "confirmation": "jamais",
+      "permissions": {
+        "portee": "utilisateur",
+        "sessionRequise": true
+      },
+      "preconditions": [
+        "pièce jointe du tour (copilot-pieces-jointes, dossier de l’utilisateur)",
+        "conversation rattachée à un projet (copilot_conversations.projet_id)"
+      ],
+      "dependances": {
+        "lit": [
+          "piece-jointe",
+          "projet",
+          "versions"
+        ],
+        "ecrit": [
+          "projet-version",
+          "modele-batiment",
+          "plan-import"
+        ],
+        "services": [
+          "import-plans-v1",
+          "storage",
+          "projet-core-v1"
+        ]
+      },
+      "cout": {
+        "jetonsMimmoza": 0,
+        "eurFournisseur": "inconnu",
+        "gpu": false,
+        "source": "commentaire du case (executeTool) ou du module agent : aucun jeton débité par l’outil"
+      },
+      "duree": {
+        "typiqueS": "inconnu",
+        "maxS": 45,
+        "source": "agent/outil-analyser-plan.ts (délai d’appel 45 s) ; mesures Node seulement (journal IMPORT-PLANS § 6)"
+      },
+      "validationEntree": "bloquante",
+      "retry": {
+        "tentatives": 1,
+        "backoffMs": 0,
+        "surCodes": []
+      },
+      "journalisation": "sans-entrees-sensibles",
       "idempotence": "non-idempotent",
       "modes": [
         "quick",

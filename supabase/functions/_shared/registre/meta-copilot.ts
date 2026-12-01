@@ -1,5 +1,5 @@
 // supabase/functions/_shared/registre/meta-copilot.ts
-// T1.4 — MÉTADONNÉES § 8 des 86 outils (84 + projet_choisir et projet_bilan, ORCH/T1.7) de copilot-chat (tableau TOOLS d'index.ts et OutilDef d'agent/*.ts).
+// T1.4 — MÉTADONNÉES § 8 des 87 outils (84 + projet_choisir et projet_bilan, ORCH/T1.7, + analyser_plan, intégration MPP 2) de copilot-chat (tableau TOOLS d'index.ts et OutilDef d'agent/*.ts).
 // Le ToolDef n'est PAS déplacé (ARCHITECTURE_CIBLE § 4.2) : ce fichier le référence par son `name` et ajoute ce qui
 // manque. Les descriptions et schémas vus par le modèle restent ceux du ToolDef (golden test T0.4).
 //
@@ -37,6 +37,9 @@ interface Ligne {
   ecrit?: string[];
   services?: string[];
   pre?: Precondition[];
+  /** Intégration MPP 2 : validation d'entrée propre à l'outil (défaut « signalee »). */
+  validation?: 'signalee' | 'bloquante';
+  duree?: Duree;
   note?: string;
 }
 
@@ -55,10 +58,10 @@ function construire(l: Ligne): MetaOutil {
     preconditions: l.pre ?? [],
     dependances: { lit: l.lit ?? [], ecrit: l.ecrit ?? [], services: l.services },
     cout: l.cout ?? (l.sansDebit ? SANS_DEBIT : COUT_INCONNU),
-    duree: l.edge ? DUREE_EDGE_INTERNE : DUREE_INCONNUE,
+    duree: l.duree ?? (l.edge ? DUREE_EDGE_INTERNE : DUREE_INCONNUE),
     risque,
     confirmation,
-    validationEntree: 'signalee',
+    validationEntree: l.validation ?? 'signalee',
     retry: l.gabarit === 'lecture' ? RETRY_LECTURE : RETRY_AUCUN,
     journalisation: l.sensible ? 'sans-entrees-sensibles' : 'complete',
     idempotence: l.gabarit === 'lecture' ? IDEMPOTENCE_LECTURE : 'non-idempotent',
@@ -140,6 +143,19 @@ const LIGNES: Record<string, Ligne> = {
   // ORCH / T1.7 (01/12) : projet_etat lit d'abord le Project Core (projet, versions, v_jobs).
   projet_etat: LV('projet', { alias: ['get_project_state'], session: true, sansDebit: true, lit: ['projet', 'versions', 'jobs', 'programme', 'maquette', 'chiffrage', 'controles', 'livrables', 'historique'] }),
   projet_choisir: { famille: 'projet', gabarit: 'ecriture', risque: 'faible', session: true, sansDebit: true, lit: ['projets'], ecrit: ['conversation', 'projets'], note: 'rattache la conversation à un projet de l’utilisateur ; ne crée un projet (code de projet-core-v1) que si le message de l’utilisateur le demande' },
+  // Intégration MPP 2 : lecture d'un plan joint (META_ANALYSER_PLAN du Studio, src/core/importPlans/outilChat.ts), famille
+  // du nouveau Mimmo (interrupteur COPILOT_MIMMO_BIM17). Nouvel outil : validation d'entrée BLOQUANTE.
+  analyser_plan: {
+    famille: 'bim17', gabarit: 'ecriture', alias: ['import_plan', 'importer_plan'], risque: 'moyen', session: true, sansDebit: true, sensible: true,
+    validation: 'bloquante',
+    duree: { typiqueS: 'inconnu', maxS: 45, source: 'agent/outil-analyser-plan.ts (délai d’appel 45 s) ; mesures Node seulement (journal IMPORT-PLANS § 6)' },
+    lit: ['piece-jointe', 'projet', 'versions'], ecrit: ['projet-version', 'modele-batiment', 'plan-import'], services: ['import-plans-v1', 'storage', 'projet-core-v1'],
+    pre: [
+      { sujet: 'pièce jointe du tour (copilot-pieces-jointes, dossier de l’utilisateur)', etat: 'present', verifieeParRegistre: false, note: 'validerCheminPieceJointe dans import-plans-v1 (RLS du bucket)' },
+      { sujet: 'conversation rattachée à un projet (copilot_conversations.projet_id)', etat: 'present', verifieeParRegistre: false, note: 'sinon le plan est rendu sans être enregistré ; versions v2 : PROJET_CORE_ACCEPTER_V2=1' },
+    ],
+    note: 'aucun appel à un fournisseur externe ; écrit une NOUVELLE version (les précédentes restent) ; carte du plan pour l’interface, retirée de ce que lit le modèle',
+  },
   projet_bilan: LV('projet', { alias: ['get_developer_budget'], session: true, sansDebit: true, lit: ['etudes', 'bilan', 'programme'], note: 'bilan enregistré, sinon premier bilan du moteur unique _shared/finance/bilan (hypothèses marquées)' }),
   // ── Missions autonomes ───────────────────────────────────────────────────────────────────────────
   proposer_mission: { famille: 'mission', gabarit: 'proposition', effet: 'production', risque: 'eleve', confirmation: 'carte', cout: { jetonsMimmoza: 'devis', eurFournisseur: 'inconnu', gpu: false, source: 'devis affiché avant lancement (agent/mission.ts)' }, note: 'dépense de crédits : devis puis accord de l’utilisateur sur la carte' },

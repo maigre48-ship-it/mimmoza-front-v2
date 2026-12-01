@@ -2,7 +2,7 @@
   "format": "mimmoza.copies-studio",
   "version": 1,
   "note": "Écrit par mimmozia-studio/scripts/synchroniser-copies-site.mjs. Ne pas éditer à la main : modifier la source dans le Studio puis relancer le script.",
-  "commitStudio": "89f96dbf9b52e9269d437a4cc1f8e4b87105f743",
+  "commitStudio": "dfec8512446e9a102fd72032add718a9a1d918c3",
   "dossiers": [
     {
       "cible": "supabase/functions/interior-architect-v1/moteur",
@@ -307,6 +307,22 @@
       "sha256Source": "077a25c065a20a4e4eea0e64e3af87e02846c395d75dc8b884d65dd98b78754d",
       "sha256Cible": "077a25c065a20a4e4eea0e64e3af87e02846c395d75dc8b884d65dd98b78754d",
       "octets": 9264
+    },
+    {
+      "source": "paquets/importPlans/importPlans.mjs",
+      "cible": "supabase/functions/_shared/importPlans/importPlans.mjs",
+      "mode": "identique",
+      "sha256Source": "d1cb55c6c08e5e561c0a81e953164e4fa48a72a7143eca609dc6c73ea3d0d8f9",
+      "sha256Cible": "d1cb55c6c08e5e561c0a81e953164e4fa48a72a7143eca609dc6c73ea3d0d8f9",
+      "octets": 2844796
+    },
+    {
+      "source": "paquets/importPlans/LICENCES-TIERS.txt",
+      "cible": "supabase/functions/_shared/importPlans/LICENCES-TIERS.txt",
+      "mode": "identique",
+      "sha256Source": "526fbe35a871944bd4258898da35398c9c806c5bfc500d0113419491bc76eb50",
+      "sha256Cible": "526fbe35a871944bd4258898da35398c9c806c5bfc500d0113419491bc76eb50",
+      "octets": 8042
     }
   ]
 }

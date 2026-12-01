@@ -25,7 +25,7 @@
 import { supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/supabaseClient';
 import {
   BUCKET_PIECES_JOINTES, champsOriginal, cheminPieceJointe, cheminTexte, dossierConversation, estimerLecture, MAX_PAGES_TEXTE, MAX_PIECES, modeEnvoi,
-  estPlanDxf, nomOriginal, resumePiece, semblerScanne, TAILLE_MAX_INLINE, texteExtraitJson, TOTAL_MAX_INLINE, type NiveauModele,
+  estPlanCao, nomOriginal, resumePiece, TYPE_DWG, TYPE_DXF, semblerScanne, TAILLE_MAX_INLINE, texteExtraitJson, TOTAL_MAX_INLINE, type NiveauModele,
 } from './piecesJointesLogique';
 import { SEUIL_UPLOAD_REPRENABLE, televerserTus } from './televersementTus';
 import { preparerPhotoTelephone } from '@/lib/studio/photoTelephone';
@@ -184,7 +184,7 @@ export async function preparerPiecesJointes(
     let file: File = choisi;
     let pourCalage: File | null = null;
     let notePhoto = '';
-    if (!estPlanDxf(choisi) && (choisi.type.startsWith('image/') || /\.hei[cf]$/i.test(choisi.name))) {
+    if (!estPlanCao(choisi) && (choisi.type.startsWith('image/') || /\.hei[cf]$/i.test(choisi.name))) {
       p.surEtape?.(`Préparation de la photo « ${choisi.name} »…`);
       const ph = await preparerPhotoTelephone(choisi);
       if (!ph.ok) { erreur ??= ph.raison; continue; }
@@ -212,10 +212,29 @@ export async function preparerPiecesJointes(
       // UI-1 : plan DXF — gardé en base64 dans l'onglet pour la lecture de plan (Studio, sans jeton) ; la page l'ôte
       // des pièces envoyées au modèle (MimmozIAPage : routerPlanJoint). Il ne compte pas dans le plafond base64 des images.
       if (m.mode === 'local') {
+        // Intégration MPP 2 : AUSSI déposé dans le bucket (référence) pour l'outil analyser_plan. Si le dépôt échoue
+        // (ex. bucket pas encore ouvert aux DXF), le plan reste lu dans l'onglet seulement, et la pastille le dit.
+        let cheminPlan: string | null = null;
+        try {
+          const chemin = cheminPieceJointe(await utilisateur(), dossier, file.name, TYPE_DXF);
+          await televerser(chemin, file, TYPE_DXF, (e, t) => p.surEtape?.(`Envoi du plan « ${file.name} » : ${Math.round((100 * e) / Math.max(1, t))} %`));
+          cheminPlan = chemin;
+        } catch (e) {
+          console.warn('[MimmozIA] plan DXF non déposé (lecture dans l’onglet seulement) :', e);
+        }
         acceptees.push({
-          id, name: file.name, size: file.size, mediaType: 'application/dxf', data: await readAsBase64(file),
-          detail: 'Plan DXF · lu par Mimmoza, jamais envoyé au modèle',
+          id, name: file.name, size: file.size, mediaType: TYPE_DXF, data: await readAsBase64(file),
+          ...(cheminPlan ? { storagePath: cheminPlan } : {}),
+          detail: cheminPlan ? 'Plan DXF · lu par Mimmo (lecture de plans), jamais envoyé au modèle de langage' : 'Plan DXF · lu dans cet onglet seulement, jamais envoyé au modèle',
         });
+        nb++;
+        continue;
+      }
+      if (m.mode === 'plan') {
+        // Intégration MPP 2 : DWG déposé pour analyser_plan (qui en lit la version et demande un export DXF ou PDF).
+        const chemin = cheminPieceJointe(await utilisateur(), dossier, file.name, TYPE_DWG);
+        await televerser(chemin, file, TYPE_DWG, (e, t) => p.surEtape?.(`Envoi du plan « ${file.name} » : ${Math.round((100 * e) / Math.max(1, t))} %`));
+        acceptees.push({ id, name: file.name, size: file.size, mediaType: TYPE_DWG, storagePath: chemin, detail: 'Plan DWG · examiné par Mimmo, jamais envoyé au modèle de langage' });
         nb++;
         continue;
       }

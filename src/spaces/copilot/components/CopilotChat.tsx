@@ -212,8 +212,9 @@ export function CopilotChat({
     setStudioRecoveryHint(false);
     if (onIntercept?.(text, options as never)) return;
     // UI-1 : un plan DXF n'est jamais envoyé au modèle. Sans écran hôte pour le lire (tiroir global), il est retiré et on le dit.
-    const pieces = options?.attachments;
-    const sansDxf = pieces?.filter((a) => !estPlanDxf({ name: a.name, type: a.mediaType }));
+    // Intégration MPP 2 : un plan DÉPOSÉ (référence Storage) part en référence, sans son contenu, pour l'outil analyser_plan.
+    const pieces = options?.attachments?.map((a) => (estPlanDxf({ name: a.name, type: a.mediaType }) && a.storagePath ? { ...a, data: undefined } : a));
+    const sansDxf = pieces?.filter((a) => !estPlanDxf({ name: a.name, type: a.mediaType }) || Boolean(a.storagePath));
     if (pieces && sansDxf && sansDxf.length < pieces.length) {
       options = { ...options, attachments: sansDxf.length ? sansDxf : undefined };
       setAvisDxf('Les plans DXF se lisent depuis la page Mimmo (barre de saisie de la conversation) : le plan n’a pas été envoyé.');

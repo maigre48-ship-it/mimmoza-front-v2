@@ -16,7 +16,8 @@ export { versOutilMcp, depuisOutilMcp } from './mcp.ts';
  * `registre.json` (test registre.test.ts) rend chaque changement visible dans le diff git.
  */
 // ORCH (01/12) : meta-2 = projet_choisir, projet_bilan (T1.7) et lectures du Project Core par projet_etat.
-export const VERSION_REGISTRE = `${VERSION_CONTRAT_REGISTRE}+meta-2`;
+// Intégration MPP 2 (01/12) : meta-3 = analyser_plan (import de plans, Edge import-plans-v1).
+export const VERSION_REGISTRE = `${VERSION_CONTRAT_REGISTRE}+meta-3`;
 
 export interface ToolDefLike {
   name: string;

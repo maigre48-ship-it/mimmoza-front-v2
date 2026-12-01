@@ -126,6 +126,8 @@ import {
   assemblerMessage, composantsDeSortie, ComposantsDuTour, CONSIGNE_BLOCS, consigneAction, type EtatAppel, neutraliserBlocsDuModele, offreAuModele, progressionDuTour,
   referencesLivrables, reponseBlocsActive, suffixeBlocs, texteHistorique,
 } from './agent/reponse-blocs.ts';
+// Intégration MPP 2 : outil analyser_plan (import de plans, Edge import-plans-v1), famille BIM-17.
+import { executerAnalyserPlanDistant, notePlansJoints, OUTIL_ANALYSER_PLAN, sortiePourModele } from './agent/outil-analyser-plan.ts';
 import { lireAction } from '../_shared/conversation/blocs.ts';
 import { grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
@@ -241,7 +243,7 @@ import { clesServiceRole, estCleServiceRole } from './agent/interne.ts';
 import type { MoteurDeps } from './agent/types.ts';
 // Gros documents (V1.8) : pièces jointes par stockage, lecture ciblée, règlement GPU.
 import {
-  BUCKET_PIECES_JOINTES, estReferenceStockage, jetonsSupplementairesDocuments, marqueurPieces, validerReference,
+  BUCKET_PIECES_JOINTES, estPlanCao, estReferenceStockage, jetonsSupplementairesDocuments, marqueurPieces, validerReference,
   type PieceTracee,
 } from '../_shared/documents/piecesJointes.ts';
 import { normaliserCodeZone, zoneDepuisMessage } from '../_shared/documents/lectureCiblee.ts';
@@ -5035,6 +5037,23 @@ async function executeToolBrut(
       const brut = ctx as unknown as Record<string, unknown>;
       const conversationId = typeof brut.conversation_id === 'string' ? brut.conversation_id : null;
       return (await executerProjetBilan(input, lecteursEtudes(getUserClient(auth.authHeader), auth.userId, conversationId), { projetId: ctx.projet_id ?? null })) as ToolResult;
+    }
+    // Intégration MPP 2 : lecture d'un plan joint par l'Edge import-plans-v1, sous le JWT de l'UTILISATEUR (jamais la clé
+    // de service) ; la version du projet est enregistrée par le code de projet-core-v1 quand la conversation y est rattachée.
+    case OUTIL_ANALYSER_PLAN: {
+      if (!auth) return { status: 'error', source: 'import-plans', message: 'Session requise pour lire un plan joint.' };
+      const budget = budgetTraceCourant();
+      if (budget) {
+        try { await acquerirBudget(budget, 1, 'import-plans-v1'); } catch (e) {
+          if (e instanceof ErreurBudgetTrace) return { status: 'error', source: 'import-plans', message: e.message };
+          throw e;
+        }
+      }
+      const brut = ctx as unknown as Record<string, unknown>;
+      return (await executerAnalyserPlanDistant(input, {
+        url: getSupabaseUrl(), apikey: getSupabasePublishableKey(), authHeader: auth.authHeader,
+        conversationId: typeof brut.conversation_id === 'string' ? brut.conversation_id : null,
+      })) as unknown as ToolResult;
     }
     default:
       return { status: 'error', source: 'copilot', message: `Tool inconnu : ${name}` };
@@ -10765,7 +10784,8 @@ async function buildPriorToolResultsBlock(conversationId: string): Promise<strin
       vus.add(signature);
 
       const entree = compactJson(row.tool_input, 200);
-      const sortie = compactJson(row.tool_output, PRIOR_RESULT_MAX_CHARS);
+      // Intégration MPP 2 : la carte du plan (SVG) n'est jamais rappelée au modèle.
+      const sortie = compactJson(nom === OUTIL_ANALYSER_PLAN ? sortiePourModele(row.tool_output) : row.tool_output, PRIOR_RESULT_MAX_CHARS);
       const ligne = `### ${nom} ${entree}\n${sortie}`;
       if (ligne.length > budget) break;
       budget -= ligne.length;
@@ -11778,6 +11798,8 @@ async function runOrchestrator(params: {
         // Le rapport factuel est suivi d'une analyse dans tous les modes.
         // En rapide, le tour suivant utilise ces faits sans autre outil.
         let contenuResultat = tronquerSortieOutil(output, aExtraitReglement(output) ? TOOL_OUTPUT_REGLEMENT_MAX_CHARS : TOOL_OUTPUT_MAX_CHARS);
+        // Intégration MPP 2 : la carte du plan (SVG) va à l'interface, pas au modèle.
+        if (tu.name === OUTIL_ANALYSER_PLAN) contenuResultat = tronquerSortieOutil(sortiePourModele(output), TOOL_OUTPUT_MAX_CHARS);
 
         // LOT X3 : le parcours d'extension AFFICHE lui-même son texte (estimation, verdicts) ; ses questions à choix
         // sont posées à la toute fin de la réponse. Le modèle ne reçoit qu'une consigne courte : aucun chiffre à réécrire.
@@ -12437,6 +12459,13 @@ async function traiterRequete(req: Request): Promise<Response> {
       return await repondrePreparation3DDirecte(corpsRequete as Record<string, unknown>, userId, req.headers.get('Authorization') ?? '');
     }
     payload = validateRequest(corpsRequete, userId);
+    // Intégration MPP 2 : plans joints (DXF/DWG, et PDF quand l'outil est disponible) — le modèle reçoit leurs CHEMINS
+    // pour analyser_plan ; ils ne sont jamais lus comme documents. Sans l'outil (interrupteur BIM-17 éteint), la note le dit.
+    {
+      const note = notePlansJoints((payload.attachments ?? []).filter(estReferenceStockage) as unknown as { storagePath: string; mediaType: string; name?: string }[],
+        mimmoBim17Actif() && agentDisponible(payload.context.vertical));
+      if (note) payload.message = `${payload.message}${note}`;
+    }
     // VIS-17 : l'instantané du parcours change à chaque message : relu à part, jamais fusionné ni persisté.
     {
       const ctxBrut = payload.context as unknown as Record<string, unknown>;
@@ -12554,7 +12583,8 @@ async function traiterRequete(req: Request): Promise<Response> {
       ?? normaliserCodeZone(ctxBrut.predictive_snapshot?.plu_zone);
     documentsTour = await preparerDocumentsDuTour({
       userId, conversationId,
-      refs: (payload.attachments ?? []).filter(estReferenceStockage),
+      // Intégration MPP 2 : un plan de CAO n'est jamais lu comme document (outil analyser_plan).
+      refs: (payload.attachments ?? []).filter(estReferenceStockage).filter((a) => !estPlanCao(String((a as { mediaType?: unknown }).mediaType ?? ''))),
       message: payload.message,
       zone: zoneConnue,
       // Zone lue au GPU au point de la parcelle, seulement si un gros PDF en a besoin.

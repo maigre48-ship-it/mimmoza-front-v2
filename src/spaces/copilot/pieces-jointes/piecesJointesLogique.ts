@@ -18,7 +18,9 @@
 export const BUCKET_PIECES_JOINTES = 'copilot-pieces-jointes';
 // UI-1 (01/12) : les plans DXF sont acceptés (sélecteur et glisser-déposer). Ils restent dans le navigateur et sont lus
 // par Mimmoza (lecture de plan du Studio, sans jeton) — jamais envoyés au modèle de langage (voie « locale »).
-const ACCEPT_BASE = 'image/png,image/jpeg,image/gif,image/webp,application/pdf,.dxf,application/dxf,image/vnd.dxf';
+// Intégration MPP 2 : DXF et DWG sont AUSSI déposés dans le bucket (référence) pour l'outil analyser_plan (Edge
+// import-plans-v1) ; un fichier de plan n'est jamais transmis au modèle de langage (vérifié aussi côté serveur).
+const ACCEPT_BASE = 'image/png,image/jpeg,image/gif,image/webp,application/pdf,.dxf,application/dxf,image/vnd.dxf,.dwg,image/vnd.dwg';
 /**
  * LOT G9 — formats proposés par le sélecteur. Hors iPhone / iPad, les photos HEIC sont acceptées : elles sont
  * converties en JPEG dans le navigateur avant l'envoi (src/lib/studio/photoTelephone.ts). Sur iPhone / iPad, on garde
@@ -73,7 +75,8 @@ export const TAILLE_MAX_INLINE = 3 * 1024 * 1024;
 export const TOTAL_MAX_INLINE = 4 * 1024 * 1024;
 export const MAX_PIECES = 5;
 
-export type ModeEnvoi = 'inline' | 'stockage' | 'local';
+/** `local` : plan DXF gardé dans l'onglet (lecture de plan du Studio) ET déposé pour analyser_plan ; `plan` : DWG déposé. */
+export type ModeEnvoi = 'inline' | 'stockage' | 'local' | 'plan';
 
 /** Plafond d'un plan DXF gardé dans l'onglet (= TAILLE_MAX_FICHIER_PLAN de la lecture de plan, studio3d/planExistantStudio.ts). */
 export const TAILLE_MAX_PLAN_DXF = 20 * 1024 * 1024;
@@ -84,6 +87,17 @@ export function estPlanDxf(f: { name?: string; type?: string }): boolean {
   return /\.dxf$/i.test(f.name ?? '') || t === 'application/dxf' || t === 'image/vnd.dxf' || t === 'image/x-dxf';
 }
 
+/** Types MIME des plans de CAO côté serveur (supabase/functions/_shared/documents/piecesJointes.ts, TYPES_PLANS_CAO). */
+export const TYPE_DXF = 'image/vnd.dxf';
+export const TYPE_DWG = 'image/vnd.dwg';
+/** Plan DWG (extension .dwg, ou type MIME DWG). Pur. */
+export function estPlanDwg(f: { name?: string; type?: string }): boolean {
+  const t = (f.type ?? '').toLowerCase();
+  return /\.dwg$/i.test(f.name ?? '') || t === 'image/vnd.dwg' || t === 'application/acad' || t === 'image/x-dwg' || t === 'application/dwg';
+}
+/** Plan de CAO (DXF ou DWG) : jamais envoyé au modèle de langage. Pur. */
+export const estPlanCao = (f: { name?: string; type?: string }): boolean => estPlanDxf(f) || estPlanDwg(f);
+
 const mo = (o: number) => `${Math.round(o / 1048576)} Mo`;
 
 /** Comment envoyer ce fichier — ou pourquoi le refuser (message pour l'utilisateur). */
@@ -91,6 +105,10 @@ export function modeEnvoi(f: { name: string; type: string; size: number }): { ok
   if (estPlanDxf(f)) {
     if (f.size > TAILLE_MAX_PLAN_DXF) return { ok: false, erreur: `« ${f.name} » dépasse ${mo(TAILLE_MAX_PLAN_DXF)} (limite des plans DXF).` };
     return { ok: true, mode: 'local' };
+  }
+  if (estPlanDwg(f)) {
+    if (f.size > TAILLE_MAX_PLAN_DXF) return { ok: false, erreur: `« ${f.name} » dépasse ${mo(TAILLE_MAX_PLAN_DXF)} (limite des plans DWG).` };
+    return { ok: true, mode: 'plan' };
   }
   if (f.type === 'application/pdf') {
     if (f.size > TAILLE_MAX_PIECE_JOINTE) {
@@ -103,12 +121,12 @@ export function modeEnvoi(f: { name: string; type: string; size: number }): { ok
     if (f.size <= TAILLE_MAX_IMAGE) return { ok: true, mode: 'stockage' };
     return { ok: false, erreur: `« ${f.name} » dépasse ${mo(TAILLE_MAX_IMAGE)} (limite des images) : réduisez-la ou exportez-la en PDF.` };
   }
-  return { ok: false, erreur: `« ${f.name} » : format non pris en charge (images PNG, JPEG, GIF, WebP, PDF ou plan DXF).` };
+  return { ok: false, erreur: `« ${f.name} » : format non pris en charge (images PNG, JPEG, GIF, WebP, PDF ou plan DXF / DWG).` };
 }
 
 /** Nom de fichier sûr pour le Storage : minuscules, sans accents, [a-z0-9._-], extension gardée. */
 export function nomFichierStockage(nom: string, type: string): string {
-  const ext = type === 'application/pdf' ? 'pdf' : type === 'image/jpeg' ? 'jpg' : type.split('/')[1] ?? 'bin';
+  const ext = type === 'application/pdf' ? 'pdf' : type === 'image/jpeg' ? 'jpg' : type === TYPE_DXF ? 'dxf' : type === TYPE_DWG ? 'dwg' : type.split('/')[1] ?? 'bin';
   const base = nom.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
     .replace(/\.[a-z0-9]{2,5}$/, '')
     .replace(/[^a-z0-9._-]+/g, '-').replace(/-{2,}/g, '-').replace(/^[-._]+|[-._]+$/g, '')

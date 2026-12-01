@@ -14,7 +14,7 @@ import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type R
 import type { CopilotMode } from '../types/copilot.types';
 import { CopilotModeSelector } from './CopilotModeSelector';
 import { useComposerTools, ACCEPT_FILES, type CopilotAttachment } from '../hooks/useComposerTools';
-import { AVERTISSEMENT_TAILLE, estPlanDxf } from '../pieces-jointes/piecesJointesLogique';
+import { AVERTISSEMENT_TAILLE, estPlanCao, estPlanDwg, estPlanDxf } from '../pieces-jointes/piecesJointesLogique';
 import { useCopilotStore } from '../store/copilotStore';
 import '../theme/mpp-tokens.css';
 import './CopilotInput.css';
@@ -33,13 +33,13 @@ function poids(octets: number): string {
 }
 
 function IconePiece({ nom, type }: { nom: string; type: string }) {
-  if (estPlanDxf({ name: nom, type })) return <PenTool size={16} aria-hidden="true" />;
+  if (estPlanCao({ name: nom, type })) return <PenTool size={16} aria-hidden="true" />;
   if (type.startsWith('image/')) return <IconeImage size={16} aria-hidden="true" />;
   return <FileText size={16} aria-hidden="true" />;
 }
 
 const libelleType = (nom: string, type: string): string =>
-  estPlanDxf({ name: nom, type }) ? 'Plan DXF' : type === 'application/pdf' ? 'PDF' : type.startsWith('image/') ? 'Image' : 'Fichier';
+  estPlanDxf({ name: nom, type }) ? 'Plan DXF' : estPlanDwg({ name: nom, type }) ? 'Plan DWG' : type === 'application/pdf' ? 'PDF' : type.startsWith('image/') ? 'Image' : 'Fichier';
 
 export function CopilotInput({
   mode, onChangeMode, onSend, onCancel, isStreaming, hideModeSelector, toolbar, remplissage,
@@ -212,7 +212,7 @@ export function CopilotInput({
             )}
             {error && <p role="alert" className="copilot-composer__erreur">{error}</p>}
             {/* V1.8 : le coût suit le poids du document (décision d'Albé). Un plan DXF n'est jamais lu par le modèle. */}
-            {attachments.some((a) => !estPlanDxf({ name: a.name, type: a.mediaType })) && (
+            {attachments.some((a) => !estPlanCao({ name: a.name, type: a.mediaType })) && (
               <p className="copilot-composer__note">{AVERTISSEMENT_TAILLE}</p>
             )}
           </div>

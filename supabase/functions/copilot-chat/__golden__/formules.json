@@ -81,7 +81,8 @@
       "studio_attendre",
       "projet_etat",
       "projet_choisir",
-      "projet_bilan"
+      "projet_bilan",
+      "analyser_plan"
     ]
   },
   "advanced": {
@@ -177,7 +178,8 @@
       "studio_attendre",
       "projet_etat",
       "projet_choisir",
-      "projet_bilan"
+      "projet_bilan",
+      "analyser_plan"
     ]
   },
   "pro": {
@@ -274,7 +276,8 @@
       "studio_attendre",
       "projet_etat",
       "projet_choisir",
-      "projet_bilan"
+      "projet_bilan",
+      "analyser_plan"
     ]
   }
 }

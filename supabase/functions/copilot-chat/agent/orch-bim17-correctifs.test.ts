@@ -102,7 +102,8 @@ Deno.test('ORCH — consigne d’agent : règles 2 et 11 à 15, règles BIM-17 c
 
 Deno.test('ORCH T1.7 — projet_choisir et projet_bilan rejoignent la famille BIM-17 (même interrupteur)', () => {
   for (const n of ['studio_catalogue', 'studio_commande', 'studio_attendre', 'projet_etat', 'projet_choisir', 'projet_bilan']) na.ok(NOMS_OUTILS_BIM17.has(n), n);
-  na.deepEqual(OUTILS_BIM17.map((o) => o.name), ['studio_catalogue', 'studio_commande', 'studio_attendre', 'projet_etat', 'projet_choisir', 'projet_bilan']);
+  // Intégration MPP 2 (règle changée) : analyser_plan (import de plans) rejoint la même famille, en dernier.
+  na.deepEqual(OUTILS_BIM17.map((o) => o.name), ['studio_catalogue', 'studio_commande', 'studio_attendre', 'projet_etat', 'projet_choisir', 'projet_bilan', 'analyser_plan']);
 });
 
 Deno.test('ORCH — câblage index.ts : outils T1.7, Project Core dans projet_etat, projet_id seulement sous l’interrupteur', async () => {

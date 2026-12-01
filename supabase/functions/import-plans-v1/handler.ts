@@ -1,0 +1,231 @@
+// supabase/functions/import-plans-v1/handler.ts
+// =============================================================================
+// import-plans-v1 — lecture d'un PLAN joint au chat (intégration MPP 2 ; journal IMPORT-PLANS § 7, Studio).
+// -----------------------------------------------------------------------------
+// Logique sans Deno ni réseau : `traiterImportPlans` reçoit le client Supabase de l'UTILISATEUR (JWT vérifié par
+// index.ts) et le module pur du Studio (`executerAnalyserPlan`, paquet _shared/importPlans/importPlans.mjs) INJECTÉS.
+//
+//   POST { pieces_jointes: string[], adresse?, reponses?, enregistrer?, conversation_id? }
+//   → 200 { ok: true, resultat: { status, source, message, data }, mimmoza_plan, enregistrement }
+//
+// Règles :
+//   · JWT de l'utilisateur obligatoire ; la clé service_role n'est JAMAIS lue : fichiers (bucket copilot-pieces-jointes)
+//     et projet lus/écrits sous la RLS « propriétaire » ;
+//   · chaque chemin doit être dans le dossier de l'utilisateur (validerCheminPieceJointe, même règle que le chat) ;
+//   · PDF : au plus 4 pages PAR APPEL (toutes pièces confondues) tant que le coût CPU d'un PDF en edge n'est pas mesuré ;
+//   · enregistrement : seulement si la conversation est rattachée à un projet, par le code de projet-core-v1
+//     (même validation) ; un document ProjectGraph v2 n'y est accepté qu'avec PROJET_CORE_ACCEPTER_V2=1 (non posé ici) :
+//     sans lui, le plan est rendu et la raison du non-enregistrement est dite, rien n'est inventé.
+// =============================================================================
+import { validerCheminPieceJointe } from '../_shared/documents/piecesJointes.ts';
+import { type ClientDb, grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
+import { traiterRequete as traiterProjetCore } from '../projet-core-v1/handler.ts';
+
+export const MAX_PAGES_PDF_PAR_APPEL = 4;
+export const MAX_FICHIERS = 12;
+/** Plafond par fichier (= TAILLE_MAX_PLAN du module importPlans). */
+export const TAILLE_MAX_FICHIER = 25 * 1024 * 1024;
+const RE_EXTENSION = /\.(dxf|dwg|pdf|png|jpe?g)$/i;
+const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const CORS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+type Obj = Record<string, unknown>;
+
+/** Sortie de executerAnalyserPlan (module du Studio). */
+export interface ResultatAnalyse { status: 'ok' | 'partial' | 'not_found' | 'error'; source: string; message: string; data?: Obj }
+export interface DependancesAnalyse {
+  lireFichier(chemin: string): Promise<{ nom: string; octets: Uint8Array; mime: string | null } | null>;
+  readonly pdfjs?: unknown;
+  maintenant(): string;
+  readonly projet?: { readonly nom: string; readonly id?: string } | null;
+  readonly precedent?: Obj | null;
+}
+export interface ModuleImportPlans {
+  executerAnalyserPlan(entree: { pieces_jointes: readonly string[]; adresse?: string; reponses?: Obj; enregistrer?: boolean }, d: DependancesAnalyse): Promise<ResultatAnalyse>;
+  donneesCarte?(plan: unknown, o?: Obj): Obj;
+}
+
+export interface DependancesImport {
+  readonly userId: string;
+  /** Client Supabase de l'utilisateur (RLS) : projet-core et dépôt du projet. */
+  readonly db: ClientDb;
+  /** Octets d'une pièce jointe, lus SOUS LA RLS (client de l'utilisateur) ; null si absente ou refusée. */
+  telecharger(chemin: string): Promise<Uint8Array | null>;
+  /** Nombre de pages d'un PDF (pdf.js) ; lève si illisible. */
+  compterPagesPdf(octets: Uint8Array): Promise<number>;
+  /** Bibliothèque pdf.js (unpdf) injectée dans le module. */
+  readonly pdfjs?: unknown;
+  readonly module: ModuleImportPlans;
+  /** Projet rattaché à la conversation (copilot_conversations.projet_id, RLS) ; null sinon. */
+  projetDeConversation(conversationId: string): Promise<string | null>;
+  /** PROJET_CORE_ACCEPTER_V2=1 (lu par index.ts ; jamais posé par ce code). */
+  readonly accepterV2: boolean;
+  readonly maintenant?: () => Date;
+}
+
+function json(corps: unknown, statut = 200): Response {
+  return new Response(JSON.stringify(corps), { status: statut, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } });
+}
+const refus = (statut: number, code: string, message: string) => json({ ok: false, code, message }, statut);
+
+export interface EntreeImport { pieces_jointes: string[]; adresse?: string; reponses?: Obj; enregistrer?: boolean; conversation_id?: string }
+
+/** Validation de l'entrée (mêmes bornes que le schéma de l'outil analyser_plan). */
+export function lireEntree(corps: unknown, userId: string): { ok: true; entree: EntreeImport } | { ok: false; message: string } {
+  const c = (corps && typeof corps === 'object' && !Array.isArray(corps) ? corps : null) as Obj | null;
+  if (!c) return { ok: false, message: 'corps JSON attendu' };
+  const pj = c['pieces_jointes'];
+  if (!Array.isArray(pj) || pj.length < 1 || pj.length > MAX_FICHIERS) return { ok: false, message: `pieces_jointes : 1 à ${MAX_FICHIERS} chemins` };
+  const chemins: string[] = [];
+  for (const x of pj) {
+    const v = validerCheminPieceJointe(x, userId);
+    if (!v.ok) return { ok: false, message: v.erreur };
+    if (!RE_EXTENSION.test(v.chemin)) return { ok: false, message: `format non lu par l'import de plans : ${v.nom}` };
+    chemins.push(v.chemin);
+  }
+  const entree: EntreeImport = { pieces_jointes: chemins };
+  if (c['adresse'] !== undefined) {
+    if (typeof c['adresse'] !== 'string' || c['adresse'].length > 300) return { ok: false, message: 'adresse : texte de 300 caractères au plus' };
+    entree.adresse = c['adresse'];
+  }
+  if (c['reponses'] !== undefined) {
+    if (!c['reponses'] || typeof c['reponses'] !== 'object' || Array.isArray(c['reponses'])) return { ok: false, message: 'reponses : objet attendu' };
+    entree.reponses = c['reponses'] as Obj;
+  }
+  if (c['enregistrer'] !== undefined) {
+    if (typeof c['enregistrer'] !== 'boolean') return { ok: false, message: 'enregistrer : booléen attendu' };
+    entree.enregistrer = c['enregistrer'];
+  }
+  if (c['conversation_id'] !== undefined && c['conversation_id'] !== null) {
+    if (typeof c['conversation_id'] !== 'string' || !RE_UUID.test(c['conversation_id'])) return { ok: false, message: 'conversation_id : uuid attendu' };
+    entree.conversation_id = c['conversation_id'];
+  }
+  return { ok: true, entree };
+}
+
+const estPdf = (octets: Uint8Array) => octets.length >= 5 && String.fromCharCode(...octets.slice(0, 5)) === '%PDF-';
+const majeure = (g: Obj | null): number | null => {
+  const sv = g?.['schemaVersion'];
+  const m = typeof sv === 'string' ? /^(\d+)\./.exec(sv) : null;
+  return m ? Number(m[1]) : typeof sv === 'number' ? sv : null;
+};
+
+export type Enregistrement =
+  | { enregistre: true; projetId: string; version: Obj; invariants: unknown }
+  | { enregistre: false; raison: string; projetId: string | null; details?: unknown };
+
+/** Traite POST /import-plans-v1. Ne lève pas : toute erreur devient une réponse JSON. */
+export async function traiterImportPlans(req: Request, d: DependancesImport): Promise<Response> {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return refus(405, 'methode', 'POST attendu.');
+  let corps: unknown;
+  try { corps = await req.json(); } catch { return refus(400, 'requete_invalide', 'corps JSON illisible'); }
+  const e = lireEntree(corps, d.userId);
+  if (!e.ok) return refus(400, 'requete_invalide', e.message);
+  const entree = e.entree;
+
+  // 1. Fichiers (RLS) + plafonds (taille, pages de PDF).
+  const fichiers = new Map<string, Uint8Array>();
+  let pagesPdf = 0;
+  for (const chemin of entree.pieces_jointes) {
+    const octets = await d.telecharger(chemin);
+    if (!octets) return refus(404, 'introuvable', `Pièce jointe introuvable : ${chemin.split('/').pop()}`);
+    if (octets.length > TAILLE_MAX_FICHIER) return refus(413, 'trop_lourd', `Fichier de plus de ${TAILLE_MAX_FICHIER / 1048576} Mo : envoyez un plan par niveau.`);
+    if (estPdf(octets)) {
+      let n: number;
+      try { n = await d.compterPagesPdf(octets); } catch { return refus(422, 'pdf_illisible', `PDF illisible : ${chemin.split('/').pop()}`); }
+      pagesPdf += n;
+      if (pagesPdf > MAX_PAGES_PDF_PAR_APPEL) {
+        return refus(422, 'trop_de_pages', `Au plus ${MAX_PAGES_PDF_PAR_APPEL} pages de PDF par analyse (${pagesPdf} pages reçues au moins) : joignez seulement les pages des plans de niveaux, en plusieurs fois si besoin.`);
+      }
+    }
+    fichiers.set(chemin, octets);
+  }
+
+  // 2. Projet de la conversation (RLS) et sa version courante (précédent v2 éventuel).
+  const projetId = entree.conversation_id ? await d.projetDeConversation(entree.conversation_id).catch(() => null) : null;
+  let projet: Obj | null = null;
+  let courante: Obj | null = null;
+  let grapheCourant: Obj | null = null;
+  if (projetId) {
+    projet = await lireProjet(d.db, projetId).catch(() => null);
+    if (projet && typeof projet['version_courante_id'] === 'string') {
+      courante = await lireVersionParId(d.db, projet['version_courante_id']).catch(() => null);
+      if (courante) grapheCourant = await grapheDeVersion(d.db, courante).catch(() => null);
+    }
+  }
+  const precedentV2 = majeure(grapheCourant) === 2 ? grapheCourant : null;
+
+  // 3. Analyse par le module pur du Studio.
+  const maintenant = (d.maintenant ?? (() => new Date()))().toISOString();
+  const r = await d.module.executerAnalyserPlan(
+    { pieces_jointes: entree.pieces_jointes, ...(entree.adresse ? { adresse: entree.adresse } : {}), ...(entree.reponses ? { reponses: entree.reponses } : {}), ...(entree.enregistrer === false ? { enregistrer: false } : {}) },
+    {
+      lireFichier: async (chemin) => {
+        const octets = fichiers.get(chemin);
+        return octets ? { nom: chemin.split('/').pop()!.replace(/^\d{8}-\d{6}-/, ''), octets, mime: null } : null;
+      },
+      pdfjs: d.pdfjs ?? null,
+      maintenant: () => maintenant,
+      projet: projet ? { nom: String(projet['name'] ?? 'Projet'), id: String(projet['id']) } : null,
+      precedent: precedentV2,
+    },
+  );
+
+  // 4. Enregistrement de la version (code de projet-core-v1, client de l'utilisateur).
+  const data: Obj = { ...(r.data ?? {}) };
+  const graphe = (data['graphe'] && typeof data['graphe'] === 'object') ? data['graphe'] as Obj : null;
+  delete data['graphe'];
+  let enregistrement: Enregistrement;
+  if (!projetId || !projet) {
+    enregistrement = { enregistre: false, projetId: null, raison: entree.conversation_id ? 'conversation non rattachée à un projet : le plan est lu, rien n’est enregistré' : 'aucune conversation indiquée : rien n’est enregistré' };
+  } else if (!graphe) {
+    enregistrement = { enregistre: false, projetId, raison: entree.enregistrer === false ? 'enregistrement non demandé' : 'plan non exploitable ou maquette non construite : aucune version préparée' };
+  } else {
+    // Première version v2 d'un projet dont la version courante est v1 : le graphe v2 vient du plan SEUL (rien du v1
+    // n'est repris, la version v1 reste dans l'historique) ; il est numéroté à la suite de la version courante.
+    const doc: Obj = structuredClone(graphe);
+    const revParent = courante ? Number(courante['revision']) : null;
+    if (courante && !precedentV2 && doc['revision'] && typeof doc['revision'] === 'object') {
+      const rev = doc['revision'] as Obj;
+      rev['number'] = (revParent ?? 0) + 1;
+      rev['previousNumber'] = revParent;
+    }
+    const corpsVersion = {
+      ...(courante ? { parentN: Number(courante['n']) } : {}),
+      graphe: doc, origine: 'import', libelle: `Plan importé : ${String(data['plan'] && (data['plan'] as Obj)['fichier'] || 'plan')}`.slice(0, 200),
+      note: precedentV2 || !courante ? null : 'Première version ProjectGraph v2 du projet, issue du plan importé seul (la version précédente, v1, n’est pas reprise).',
+    };
+    const rep = await traiterProjetCore(new Request(`https://local/projet-core-v1/projets/${projetId}/versions`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpsVersion),
+    }), { db: d.db, userId: d.userId, validation: { accepterV2: d.accepterV2 } });
+    const j = await rep.json().catch(() => ({})) as Obj;
+    if (rep.status === 201 && j['ok'] === true) {
+      const v = j['version'] as Obj;
+      enregistrement = { enregistre: true, projetId, version: { id: v['id'], n: v['n'], revision: v['revision'], schemaVersion: v['schemaVersion'] }, invariants: v['invariants'] ?? null };
+    } else {
+      const v2Refusee = !d.accepterV2 && JSON.stringify(j['details'] ?? '').includes('PROJET_CORE_ACCEPTER_V2');
+      enregistrement = {
+        enregistre: false, projetId, details: j['details'] ?? null,
+        raison: v2Refusee
+          ? 'les versions ProjectGraph v2 ne sont pas encore acceptées par le cœur de projet (option PROJET_CORE_ACCEPTER_V2 non activée) : plan lu, rien n’est enregistré'
+          : `version refusée par le cœur de projet (${String(j['code'] ?? rep.status)}) : ${String(j['message'] ?? '')}`.slice(0, 400),
+      };
+    }
+  }
+  data['enregistre'] = enregistrement.enregistre;
+  data['enregistrement'] = enregistrement;
+
+  // 5. Carte du chat : SVG par niveau (pour l'interface), séparée de ce que lit le modèle.
+  const bloc = typeof data['bloc'] === 'string' ? data['bloc'] as string : null;
+  delete data['bloc'];
+  let carte: unknown = null;
+  if (bloc) { try { carte = JSON.parse(bloc.replace(/^```mimmoza-plan\n/, '').replace(/\n```$/, '')); } catch { carte = null; } }
+  const message = `${r.message.replace(' Version du projet préparée (à enregistrer par projet-core-v1).', '')}${enregistrement.enregistre ? ` Enregistré comme version ${String(enregistrement.version['n'])} du projet.` : ` Non enregistré : ${enregistrement.raison}.`}`;
+  return json({ ok: true, resultat: { status: r.status, source: r.source, message, data }, mimmoza_plan: carte, enregistrement });
+}
