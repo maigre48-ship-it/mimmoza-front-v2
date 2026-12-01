@@ -4754,8 +4754,11 @@ function executeTool(
   input: Record<string, unknown>,
   ctx: MimmozaContext,
   auth: AuthCtx | null = null,
+  // SÉCURITÉ P0 (intégration) : identité de mission transmise jusqu'à executeToolBrut — sans elle,
+  // get_bilan_promoteur lancé par le moteur de mission perdrait son propriétaire vérifié.
+  missionUserId: string | null = null,
 ): Promise<ToolResult> {
-  return REGISTRE.executer(name, input, { portee: ctx, userId: auth?.userId ?? null }, () => executeToolBrut(name, input, ctx, auth)) as Promise<ToolResult>;
+  return REGISTRE.executer(name, input, { portee: ctx, userId: auth?.userId ?? missionUserId ?? null }, () => executeToolBrut(name, input, ctx, auth, missionUserId)) as Promise<ToolResult>;
 }
 
 async function executeToolBrut(

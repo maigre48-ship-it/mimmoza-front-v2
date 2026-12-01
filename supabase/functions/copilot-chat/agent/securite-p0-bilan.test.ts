@@ -99,6 +99,13 @@ Deno.test('Câblage — index.ts et mission.ts passent une identité vérifiée,
   na.equal(/from\(\s*['"]promoteur_studies['"]\s*\)/.test(index), false);
   na.match(index, /case 'get_bilan_promoteur':\s+return await toolBilanPromoteur\(input, ctx, auth\?\.userId \?\? missionUserId\);/);
   na.match(index, /executeTool: \(n, i, c\) => executeTool\(n, i, c as unknown as MimmozaContext, null, utilisateurDeMission\(c\)\)/);
+  // Intégration (registre T1.4) : si executeTool enveloppe l'exécution (REGISTRE.executer → executeToolBrut),
+  // l'enveloppe doit recevoir ET transmettre missionUserId ; sinon le 5e argument ci-dessus serait perdu.
+  if (/function executeToolBrut\(/.test(index)) {
+    na.match(index, /function executeTool\(\s*name: string,[\s\S]{0,500}?missionUserId: string \| null = null,\s*\): Promise<ToolResult> \{\s*return REGISTRE\.executer\(/);
+    na.match(index, /\(\) => executeToolBrut\(name, input, ctx, auth, missionUserId\)/);
+    na.match(index, /async function executeToolBrut\([\s\S]{0,500}?missionUserId: string \| null = null,/);
+  }
   // Le chemin du chat (traiterRequete) appelle executeTool avec 4 arguments : missionUserId reste null.
   na.equal((index.match(/await executeTool\(tu\.name, tu\.input, ctx, auth\)/g) ?? []).length, 2);
   na.match(mission, /mission_user_id: m\.user_id,/);
