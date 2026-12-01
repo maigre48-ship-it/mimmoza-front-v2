@@ -8,6 +8,9 @@
 // Lien <a> ordinaire (rechargement complet, voulu : /studio/ n'est pas une route React — cf.
 // StudioHorsApplication) ; Ctrl/Cmd+clic ou clic du milieu l'ouvrent dans un nouvel onglet.
 // Visible pour les utilisateurs connectés uniquement (Studio exige le compte Mimmoza).
+//
+// UI-1 (01/12/2026) — consigne d'Albé « je n'aime pas avoir 2 interfaces différentes » : le bouton n'est plus dans
+// l'en-tête. Il reste disponible en `variante="expert"` (lien discret des paramètres de la colonne du chat).
 
 import { Cuboid } from "lucide-react";
 import { useMemo } from "react";
@@ -22,8 +25,8 @@ const TITRE =
   "Ouvrir MimmozIA Studio sur un nouveau projet 3D vierge. " +
   "Votre projet Studio précédent est mis de côté, intact ; « ← Mimmoza » vous ramène ici.";
 
-export function BoutonStudio3D(props: { compact?: boolean }) {
-  const { compact = false } = props;
+export function BoutonStudio3D(props: { compact?: boolean; variante?: "entete" | "expert" }) {
+  const { compact = false, variante = "entete" } = props;
   const { chargement, session } = useSessionSupabase();
   const location = useLocation();
   const conversationId = useCopilotStore((s) => s.currentConversationId);
@@ -40,6 +43,18 @@ export function BoutonStudio3D(props: { compact?: boolean }) {
 
   // Non connecté (ou session en cours de lecture) : pas de bouton, pas de clignotement.
   if (chargement || !session) return null;
+
+  if (variante === "expert") {
+    return cible.href ? (
+      <a href={cible.href} className="mzia-settings__link mpp-expert" title={TITRE}>
+        <Cuboid size={14} aria-hidden="true" /> Mode expert : Studio 3D
+      </a>
+    ) : (
+      <span className="mzia-settings__link mpp-expert is-indisponible" role="note">
+        <Cuboid size={14} aria-hidden="true" /> Studio 3D indisponible{cible.erreur ? ` : ${cible.erreur}` : ""}
+      </span>
+    );
+  }
 
   if (compact) {
     const cls =

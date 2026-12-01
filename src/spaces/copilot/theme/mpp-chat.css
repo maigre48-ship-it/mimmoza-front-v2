@@ -1,0 +1,350 @@
+/* =============================================================================
+   Mimmoza — Mon petit promoteur : refonte de la page du chat (UI-1, 01/12/2026)
+   -----------------------------------------------------------------------------
+   Chargée APRÈS MimmozIAPage.css, MimmozIASidebar.css, CopilotFenetres.css et
+   CopilotMessage.css : elle les surcharge zone par zone, sans les réécrire (les
+   anciennes feuilles restent la base ; on les épurera quand la refonte sera validée).
+   Toutes les valeurs viennent de mpp-tokens.css.
+
+   Zones (cahier § 4) :
+     A. colonne gauche bleu ciel translucide, 264 px, rétractable (64 px) ;
+     B. conversation centrée (1 040 px max), réponses sur fond blanc sans bulle,
+        messages de l'utilisateur en bloc gris clair arrondi ;
+     C. workspace fermé par défaut, à droite / agrandi / plein écran.
+   ============================================================================= */
+
+/* ── Page ───────────────────────────────────────────────────────────────── */
+.mzia-page,
+.mzia-page.is-chatting,
+.mzia-page.is-welcome {
+  background: var(--mpp-fond);
+  color: var(--mpp-texte);
+  font-family: var(--mpp-police);
+}
+.mzia-page::before,
+.mzia-page::after,
+.mzia-page.is-chatting::before,
+.mzia-page.is-chatting::after { display: none; }
+
+/* L'en-tête de la page du chat n'a plus qu'une ligne (Modules repliés) : 4 rem au lieu de 8. */
+@media (min-width: 861px) {
+  .mzia-page { height: calc(100dvh - 4rem - 1px - 53px); }
+  .mzia-page.is-welcome { min-height: calc(100dvh - 4rem - 1px - 53px); height: auto; }
+}
+
+.mzia-page :focus-visible,
+.mzia-side :focus-visible { outline: 2px solid var(--mpp-bleu); outline-offset: 2px; }
+
+/* ── A. Colonne gauche ──────────────────────────────────────────────────── */
+.mzia-side {
+  --mz-accent: var(--mpp-bleu);
+  --mz-accent-soft: var(--mpp-ciel-actif);
+  --mz-accent-softer: rgb(36 87 125 / .08);
+  --mz-accent-text: var(--mpp-bleu);
+  --mz-surface: var(--mpp-ciel-translucide);
+  --mz-surface-raised: var(--mpp-fond);
+  --mz-text: var(--mpp-texte);
+  --mz-text-dim: var(--mpp-texte-2-ciel);
+  --mz-border: rgb(36 87 125 / .12);
+  --mz-hover: rgb(36 87 125 / .07);
+  --mz-hover-strong: rgb(36 87 125 / .12);
+  --mz-danger: var(--mpp-rouge);
+  width: var(--mpp-colonne);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-font-smoothing: auto;
+  font-family: var(--mpp-police);
+}
+.mzia-side.is-collapsed { width: var(--mpp-colonne-rail); }
+.mzia-page.has-sidebar { padding-left: var(--mpp-colonne); }
+.mzia-page.has-sidebar.sidebar-collapsed { padding-left: var(--mpp-colonne-rail); }
+body:has(.mzia-page.has-sidebar:not(.sidebar-collapsed)) .mzia-shell-logo { transform: translateX(calc(var(--mpp-colonne) - 98px)); }
+
+.mzia-side__new {
+  background: var(--mpp-fond);
+  color: var(--mpp-bleu);
+  border: 1px solid rgb(36 87 125 / .18);
+  border-radius: var(--mpp-rayon-s);
+  box-shadow: var(--mpp-ombre);
+  font-weight: 600;
+}
+.mzia-side__new:hover { background: var(--mpp-bleu-doux); }
+.mzia-side__search { background: rgb(255 255 255 / .7); border-radius: var(--mpp-rayon-s); }
+.mzia-side__search input { color: var(--mpp-texte); }
+.mzia-side__search input::placeholder { color: var(--mpp-texte-2-ciel); }
+.mzia-side__sectionhead { color: var(--mpp-texte-2-ciel); letter-spacing: 0; text-transform: none; font-size: 12.5px; font-weight: 600; }
+.mzia-side__hint { color: var(--mpp-texte-2-ciel); font-size: 12.5px; }
+.mzia-conv { border-radius: 10px; }
+.mzia-conv.is-active { background: var(--mpp-ciel-actif); }
+.mzia-conv__title { font-size: 14px; color: var(--mpp-texte); }
+.mzia-conv__date { color: var(--mpp-texte-2-ciel); }
+.mzia-side__scroll::-webkit-scrollbar-thumb { background: rgb(36 87 125 / .18); }
+.mzia-side__scroll::-webkit-scrollbar-thumb:hover { background: rgb(36 87 125 / .28); }
+.mzia-toggle { background: #B8C3CC; }
+.mzia-foot__avatar { background: var(--mpp-bleu); }
+.mzia-settings__danger { background: var(--mpp-rouge-doux); }
+.mzia-settings__danger:hover:not(:disabled) { background: #F8DAD7; }
+
+/* Documents du projet (sidebar/DocumentsConversation.tsx) */
+.mpp-docs__liste { margin: 0 0 6px; padding: 0; list-style: none; }
+.mpp-docs__item {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  padding: 8px 10px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--mpp-texte); font: inherit; font-size: 13.5px;
+  text-align: left; cursor: pointer;
+}
+.mpp-docs__item:hover { background: var(--mz-hover); }
+.mpp-docs__item svg { flex: 0 0 auto; color: var(--mpp-bleu); }
+.mpp-docs__nom { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpp-docs__meta { flex: 0 0 auto; font-size: 12px; color: var(--mpp-texte-2-ciel); }
+
+/* Mode expert (Studio 3D) : une ligne discrète des paramètres */
+.mpp-expert { color: var(--mpp-texte-2-ciel); }
+.mpp-expert.is-indisponible { cursor: default; }
+
+/* Bouton mobile du menu : il flotte sur la page claire */
+.mzia-side__mobiletoggle { background: var(--mpp-fond); color: var(--mpp-texte); border-color: var(--mpp-bord); box-shadow: var(--mpp-ombre); }
+@media (max-width: 860px) {
+  .mzia-side { width: min(var(--mpp-colonne), calc(100vw - 48px)); background: rgb(220 236 248 / .97); }
+  .mzia-side.is-collapsed { width: min(var(--mpp-colonne), calc(100vw - 48px)); }
+  .mpp-docs__item { min-height: 44px; }
+}
+
+/* ── En-tête : bouton « Modules » et volet (AppShell, page du chat seulement) ── */
+.mpp-modules__bouton {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 12px;
+  border: 1px solid var(--mpp-bord); border-radius: var(--mpp-rayon-pilule);
+  background: var(--mpp-fond); color: var(--mpp-texte-2);
+  font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.mpp-modules__bouton:hover { color: var(--mpp-texte); background: var(--mpp-surface); }
+.mpp-modules__bouton[aria-expanded="true"] { color: var(--mpp-bleu); background: var(--mpp-bleu-doux); border-color: rgb(36 87 125 / .25); }
+.mpp-modules__bouton:focus-visible { outline: 2px solid var(--mpp-bleu); outline-offset: 2px; }
+.mpp-modules {
+  position: absolute; left: 0; right: 0; top: 100%; z-index: 45;
+  padding: 2px 16px 6px;
+  background: var(--mpp-fond);
+  border-bottom: 1px solid var(--mpp-bord);
+  box-shadow: var(--mpp-ombre-flottante);
+}
+.mpp-modules[hidden] { display: none; }
+
+/* ── B. Conversation ────────────────────────────────────────────────────── */
+.mzia-page.is-chatting .mzia-chat-content { padding: 0; }
+.mzia-page.is-chatting .copilot-chat--jarvis {
+  --jarvis-rail: var(--mpp-workspace);
+  border: 0; border-radius: 0; background: var(--mpp-fond); box-shadow: none;
+  /* Couleurs de la barre de titre et du workspace (variables de CopilotFenetres.css) */
+  --fen-bord: var(--mpp-bord);
+  --fen-barre: var(--mpp-fond);
+  --fen-texte: var(--mpp-texte);
+  --fen-texte-doux: var(--mpp-texte-2);
+  --fen-accent: var(--mpp-bleu);
+  --fen-survol: var(--mpp-surface);
+  --fen-appui: var(--mpp-surface-2);
+}
+.mzia-page.is-chatting .copilot-chat--jarvis.is-3d-large { --jarvis-rail: clamp(380px, 50%, 820px); }
+.mzia-page.is-chatting .copilot-chat--jarvis.is-3d-ferme { --jarvis-rail: 0px; }
+
+/* Orbe compacte : identité gardée, sans réserver de gouttière ; seulement sur grand écran. */
+.mzia-page.is-chatting .mzia-chat-orb { left: 16px; bottom: 22px; }
+@media (max-width: 1279px) { .mzia-page.is-chatting .mzia-chat-orb { display: none; } }
+
+/* Barre de titre de la conversation : légère, sans « fenêtre » */
+.copilot-chat--jarvis > .mzia-fen__barre { height: 48px; min-height: 48px; border-bottom-color: transparent; }
+.mzia-fen__titre { font-family: var(--mpp-police); font-size: 15px; font-weight: 600; color: var(--mpp-texte); }
+.mzia-fen__outil { font-family: var(--mpp-police); font-size: 13px; border-radius: 10px; height: 32px; }
+.mzia-fen__outil[aria-pressed="true"] { color: var(--mpp-bleu); background: var(--mpp-bleu-doux); }
+.mzia-fen__outil--nouvelle { color: var(--mpp-bleu); border-color: rgb(36 87 125 / .22); }
+.mzia-fen__outil--nouvelle:hover { background: var(--mpp-bleu-doux); color: var(--mpp-bleu); }
+.mzia-fen__statut { font-family: var(--mpp-police); }
+.mzia-fen__statut i { background: var(--mpp-vert); }
+.mzia-fen__statut.is-actif i { background: var(--mpp-bleu); }
+.mzia-fen__pastille { background: var(--mpp-marque); }
+
+/* Fil : colonne centrée, 1 040 px au plus */
+.mzia-page.is-chatting .copilot-chat--jarvis .copilot-chat__messages {
+  padding: 16px max(20px, calc((100% - var(--mpp-conversation-max)) / 2)) 24px;
+  background: var(--mpp-fond);
+}
+.mzia-page.is-chatting .copilot-chat--jarvis .copilot-composer,
+.mzia-page.is-chatting .copilot-chat--jarvis .copilot-chat__disclaimer {
+  padding-left: max(16px, calc((100% - var(--mpp-conversation-max)) / 2));
+  padding-right: max(16px, calc((100% - var(--mpp-conversation-max)) / 2));
+  background: var(--mpp-fond);
+  border-color: transparent !important;
+}
+.mzia-page.is-chatting .copilot-chat--jarvis .copilot-chat__disclaimer {
+  padding-top: 0; padding-bottom: 10px; text-align: center;
+  font-size: 12px; color: var(--mpp-texte-2) !important;
+}
+.mzia-chat-content .copilot-chat__disclaimer { color: var(--mpp-texte-2) !important; }
+
+/* Messages de l'utilisateur : bloc gris clair arrondi (les styles en ligne de CopilotMessage sont écrasés ici) */
+.copilot-message--utilisateur { margin: 18px 0 !important; }
+.copilot-message__bulle {
+  max-width: min(80%, 720px) !important;
+  padding: 12px 16px !important;
+  border: 0 !important;
+  border-radius: var(--mpp-rayon-l) !important;
+  background: var(--mpp-surface) !important;
+  font-size: var(--mpp-taille-conversation) !important;
+  line-height: var(--mpp-interligne) !important;
+}
+.mzia-chat-content [style*='border-radius: 14px 14px 4px 14px'] { background: var(--mpp-surface) !important; border-color: transparent !important; }
+
+/* Réponses de Mimmo : directement sur le fond blanc, sans bulle */
+.copilot-message--assistant { margin: 14px 0 22px !important; }
+.copilot-message--assistant .copilot-message-markdown {
+  font-size: var(--mpp-taille-conversation) !important;
+  line-height: var(--mpp-interligne) !important;
+}
+.copilot-message--assistant .copilot-message-markdown h1,
+.copilot-message--assistant .copilot-message-markdown h2 { font-size: var(--mpp-taille-section); letter-spacing: -.01em; }
+.copilot-message--assistant .copilot-message-markdown h3 { font-size: var(--mpp-taille-composant); }
+.copilot-message-markdown .mz-reponse-dabord { border-left-color: var(--mpp-bleu); background: var(--mpp-bleu-doux); border-radius: 0 var(--mpp-rayon-s) var(--mpp-rayon-s) 0; }
+
+/* Exports sous chaque réponse : discrets, révélés au survol ou au clavier (toujours visibles au toucher et à l'impression écartée) */
+.copilot-message-actions { border-top: 0; padding-top: 2px; }
+.copilot-message-actions button { color: var(--mpp-texte-2); border-radius: 8px; }
+.copilot-message-actions button:hover:not(:disabled),
+.copilot-message-actions button:focus-visible { color: var(--mpp-bleu); background: var(--mpp-bleu-doux); outline: 2px solid transparent; }
+.mzia-chat-content .copilot-message-actions button,
+.mzia-chat-content .copilot-message-actions .copilot-message-export-label { color: var(--mpp-texte-2) !important; }
+@media (hover: hover) and (pointer: fine) {
+  .copilot-message--assistant .copilot-message-actions { opacity: 0; transition: opacity var(--mpp-transition); }
+  .copilot-message--assistant:hover .copilot-message-actions,
+  .copilot-message--assistant:focus-within .copilot-message-actions,
+  .copilot-message--assistant .copilot-message-actions[aria-busy="true"],
+  .copilot-message--assistant .copilot-message-actions:has([role="alert"]) { opacity: 1; }
+}
+.copilot-message-upgrade { border-color: var(--mpp-bord); background: var(--mpp-surface); }
+.mzia-chat-content .copilot-message-upgrade a { color: var(--mpp-bleu) !important; }
+.mzia-chat-content .copilot-message-upgrade strong { color: var(--mpp-texte) !important; }
+
+/* Barre de saisie dans la page : la règle historique `.mzia-chat-content .copilot-composer * { color … !important }`
+   repeignait tout en encre ; on rend leurs couleurs aux boutons et aux textes secondaires. */
+.mzia-chat-content .copilot-composer .copilot-composer__envoi,
+.mzia-chat-content .copilot-composer .copilot-composer__arret { color: #fff !important; }
+.mzia-chat-content .copilot-composer .copilot-composer__envoi:disabled { color: var(--mpp-texte-2) !important; }
+.mzia-chat-content .copilot-composer .copilot-composer__tool:not(.copilot-composer__envoi):not(.copilot-composer__arret),
+.mzia-chat-content .copilot-composer .copilot-piece__info,
+.mzia-chat-content .copilot-composer .copilot-piece__retirer,
+.mzia-chat-content .copilot-composer .copilot-composer__note,
+.mzia-chat-content .copilot-composer .copilot-composer__avis,
+.mzia-chat-content .copilot-composer .copilot-composer__saisie::placeholder { color: var(--mpp-texte-2) !important; }
+.mzia-chat-content .copilot-composer .copilot-composer__tool.is-enregistrement { color: var(--mpp-rouge) !important; }
+.mzia-chat-content .copilot-composer .copilot-piece__icone { color: var(--mpp-bleu) !important; }
+.mzia-chat-content .copilot-composer .copilot-composer__erreur { color: var(--mpp-rouge) !important; }
+.mzia-chat-content .copilot-composer .copilot-composer__depot { color: var(--mpp-bleu) !important; }
+.mzia-chat-content .mzia-iconbtn { color: var(--mpp-texte-2) !important; }
+
+/* ── C. Workspace (ancien « Espace 3D ») ────────────────────────────────── */
+.mzia-page.is-chatting .copilot-chat--jarvis .jarvis-console-rail {
+  background: var(--mpp-fond);
+  border-left: 1px solid var(--mpp-bord);
+  scrollbar-color: var(--mpp-bord-fort) transparent;
+}
+.mzia-fen3d .mzia-fen__barre { background: var(--mpp-fond); height: 48px; min-height: 48px; }
+.mpp-workspace__retour { margin-left: 6px; }
+.mpp-workspace__plein { display: inline-grid; place-items: center; }
+.mpp-workspace__vue { padding: 16px 18px 24px; }
+.mpp-workspace__repli { padding: 28px 22px; color: var(--mpp-texte); }
+.mpp-workspace__repli h2 { margin: 0 0 8px; font-size: var(--mpp-taille-section); font-weight: 650; }
+.mpp-workspace__repli p { margin: 0; max-width: 520px; color: var(--mpp-texte-2); font-size: var(--mpp-taille-conversation); line-height: var(--mpp-interligne); }
+.mzia-fen3d .jarvis-dossier { font-family: var(--mpp-police); font-size: 14px; }
+.mzia-fen3d .jarvis-dossier__massing,
+.mzia-fen3d .jarvis-dossier__fields { border-radius: var(--mpp-rayon-s); }
+.mzia-fen3d__vide-visuel { background: var(--mpp-surface); border-color: var(--mpp-bord-fort); color: var(--mpp-bleu); }
+.mzia-fen3d__vide li::before { background: var(--mpp-bleu-doux); color: var(--mpp-bleu); }
+
+/* Plein écran : le workspace couvre la page ; « Conversation » (ou Échap) y ramène instantanément. */
+.mzia-page.is-chatting .copilot-chat--jarvis.is-3d-plein { --jarvis-rail: 0px; }
+.mzia-page.is-chatting .copilot-chat--jarvis.is-3d-plein .jarvis-console-rail {
+  position: fixed; inset: 0; z-index: 1300; width: auto; border-left: 0;
+}
+/* Suivi du projet dans le workspace (followup.css garde la base) */
+.mpp-workspace .mzia-followup { background: transparent; border-bottom: 0; color: var(--mpp-texte); font-size: 14px; }
+.mpp-workspace .mzia-followup-toggle { color: var(--mpp-bleu); padding-left: 0; }
+.mpp-workspace .mzia-followup > div { max-height: none; padding: 4px 0; }
+.mpp-workspace .mzia-followup button { background: var(--mpp-surface); border-radius: 10px; color: var(--mpp-texte); }
+.mpp-workspace .mzia-followup-stats { color: var(--mpp-bleu); }
+.mpp-workspace .mzia-followup input:not([type=checkbox]),
+.mpp-workspace .mzia-followup textarea,
+.mpp-workspace .mzia-followup select { border-color: var(--mpp-bord-fort); border-radius: 10px; }
+.mpp-workspace .mzia-followup fieldset { border-color: var(--mpp-bord); border-radius: var(--mpp-rayon-s); }
+
+/* Petits écrans : tout workspace ouvert passe en plein écran (retour au chat par « Conversation »). */
+@media (max-width: 900px) {
+  .mzia-page.is-chatting .copilot-chat--jarvis:not(.is-3d-ferme) .jarvis-console-rail {
+    position: fixed; inset: 0; z-index: 1300; width: auto; max-height: none; border: 0;
+  }
+  .mzia-page.is-chatting .copilot-chat--jarvis .copilot-chat__messages { padding: 56px 12px 16px; }
+  .mzia-page.is-chatting .copilot-chat--jarvis .copilot-composer,
+  .mzia-page.is-chatting .copilot-chat--jarvis .copilot-chat__disclaimer { padding-left: 8px; padding-right: 8px; }
+}
+
+/* ── Accueil ────────────────────────────────────────────────────────────── */
+.mzia-page.is-welcome { background: var(--mpp-fond); }
+.mzia-home-intro h1 { color: var(--mpp-texte); font-size: clamp(24px, 2.4vw, 30px); font-weight: 650; letter-spacing: -.02em; }
+.mzia-home-intro p { color: var(--mpp-texte-2); font-size: var(--mpp-taille-conversation); }
+.mzia-home-actions-heading { color: var(--mpp-texte-2); letter-spacing: 0; font-size: 13px; font-weight: 600; text-transform: none; }
+
+/* Bandeau 3D : sobre (plus de dégradé violet), mêmes deux actions réelles */
+.mzia-studio-hero { background: var(--mpp-surface); color: var(--mpp-texte); border-radius: var(--mpp-rayon-l); }
+.mzia-studio-hero::before { display: none; }
+.mzia-studio-hero__eyebrow { color: var(--mpp-bleu); letter-spacing: 0; font-size: 13px; font-weight: 600; }
+.mzia-studio-hero h2 { color: var(--mpp-texte); font-size: clamp(24px, 2.4vw, 30px); font-weight: 650; letter-spacing: -.02em; }
+.mzia-studio-hero__copy p { color: var(--mpp-texte-2); font-size: 14px; }
+.mzia-studio-hero__actions button { border-radius: var(--mpp-rayon-s); font-size: 14px; font-weight: 600; }
+.mzia-studio-hero__actions button:hover { transform: none; }
+.mzia-studio-hero__actions button:focus-visible { outline: 2px solid var(--mpp-bleu); outline-offset: 2px; }
+.mzia-studio-hero__primary { background: var(--mpp-bleu); border-color: var(--mpp-bleu); color: #fff; }
+.mzia-studio-hero__primary:hover { background: var(--mpp-bleu-survol); }
+.mzia-studio-hero__secondary { background: var(--mpp-fond); border: 1px solid var(--mpp-bord-fort); color: var(--mpp-texte); }
+.mzia-studio-hero__secondary:hover { background: var(--mpp-surface-2); }
+.mzia-studio-hero__caption { background: rgb(32 36 40 / .55); }
+
+/* Actions rapides : cartes sobres, une seule couleur d'accent, plus de liseré coloré */
+.mzia-home-actions .mzia-qa { border-color: var(--mpp-bord); border-radius: var(--mpp-rayon); box-shadow: none; }
+.mzia-home-actions .mzia-qa::before { display: none; }
+.mzia-home-actions .mzia-qa .mzia-qa__icon { color: var(--mpp-bleu); background: var(--mpp-bleu-doux); border-radius: 10px; }
+.mzia-home-actions .mzia-qa .mzia-qa__title { color: var(--mpp-texte); font-size: 15px; }
+.mzia-home-actions .mzia-qa .mzia-qa__subtitle { color: var(--mpp-texte-2); font-size: 13px; }
+.mzia-home-actions .mzia-qa:hover,
+.mzia-home-actions .mzia-qa:focus-visible { transform: none; border-color: var(--mpp-bord-fort); box-shadow: var(--mpp-ombre); background: var(--mpp-surface); }
+
+/* Barre de saisie de l'accueil : même langage que celle de la conversation */
+.mzia-page.is-welcome .mzia-launcher__field,
+.mzia-launcher__field {
+  border-radius: var(--mpp-rayon-l); background: var(--mpp-fond);
+  border: 1px solid var(--mpp-bord-fort); box-shadow: var(--mpp-ombre);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.mzia-launcher__field:focus-within { border-color: var(--mpp-bleu); box-shadow: var(--mpp-ombre), var(--mpp-focus); }
+.mzia-launcher__field.is-depot { border-style: dashed; border-color: var(--mpp-bleu); background: var(--mpp-bleu-doux); }
+.mzia-launcher__input { color: var(--mpp-texte); font-size: var(--mpp-taille-conversation); }
+.mzia-launcher__input::placeholder { color: var(--mpp-texte-2); }
+.mzia-iconbtn { color: var(--mpp-texte-2); border-radius: var(--mpp-rayon-s); }
+.mzia-iconbtn:hover { background: var(--mpp-surface); color: var(--mpp-texte); }
+.mzia-iconbtn--rec { color: var(--mpp-texte-2); }
+.mzia-iconbtn--rec.is-active { background: var(--mpp-rouge-doux); color: var(--mpp-rouge); animation: none; }
+.mzia-send { background: var(--mpp-bleu); box-shadow: none; border-radius: var(--mpp-rayon-pilule); }
+.mzia-send:hover:not(:disabled) { transform: none; background: var(--mpp-bleu-survol); }
+.mzia-send:disabled { background: var(--mpp-surface-2); color: var(--mpp-texte-2); opacity: 1; }
+.mzia-chip { color: var(--mpp-texte); background: var(--mpp-surface); border-color: var(--mpp-bord); border-radius: var(--mpp-rayon-s); padding: 6px 6px 6px 10px; }
+.mzia-chip svg { color: var(--mpp-bleu); }
+.mzia-chip__x:hover { background: var(--mpp-surface-2); }
+.mzia-attachments__err { color: var(--mpp-rouge); }
+.mzia-trust__item { color: var(--mpp-texte-2); font-size: 12.5px; }
+.mzia-trust__item svg { color: var(--mpp-bleu); }
+.mzia-model__trigger,
+.mzia-model--locked,
+.mzia-chat-content .mzia-model__trigger,
+.mzia-chat-content .mzia-model--locked { color: var(--mpp-bleu) !important; border-color: rgb(36 87 125 / .22); background: var(--mpp-bleu-doux); }
+
+/* ── Mouvement réduit ───────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .mzia-side, .mzia-page.has-sidebar, .copilot-chat--jarvis, .copilot-message-actions { transition: none !important; }
+}

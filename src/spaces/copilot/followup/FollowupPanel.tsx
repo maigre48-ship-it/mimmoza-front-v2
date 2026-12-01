@@ -5,8 +5,9 @@ import { chooseFolder, folderStore, listFollowups, saveFollowup, pendingFolder, 
 import './followup.css';
 const today=()=>new Intl.DateTimeFormat('fr-CA',{timeZone:'Europe/Paris'}).format(new Date());
 const statuses={a_faire:'À faire',en_cours:'En cours',attente:'En attente',termine:'Terminé'};
-export function FollowupPanel({conversationId,onSend,isStreaming}:{conversationId:string|null;onSend:(s:string)=>void;isStreaming:boolean}){
-  const [uid,setUid]=useState(''),[folders,setFolders]=useState<{id:string;name:string}[]>([]),[rows,setRows]=useState<SavedFollowup[]>([]),[key,setKey]=useState(''),[name,setName]=useState(''),[draft,setDraft]=useState<Followup>(emptyFollowup),[revision,setRevision]=useState(0),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[dirty,setDirty]=useState(false),[opened,setOpened]=useState(false);
+// UI-1 (01/12) : `ouvertParDefaut` — dans le workspace du chat, le suivi s'affiche déplié (un clic de moins).
+export function FollowupPanel({conversationId,onSend,isStreaming,ouvertParDefaut=false}:{conversationId:string|null;onSend:(s:string)=>void;isStreaming:boolean;ouvertParDefaut?:boolean}){
+  const [uid,setUid]=useState(''),[folders,setFolders]=useState<{id:string;name:string}[]>([]),[rows,setRows]=useState<SavedFollowup[]>([]),[key,setKey]=useState(''),[name,setName]=useState(''),[draft,setDraft]=useState<Followup>(emptyFollowup),[revision,setRevision]=useState(0),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[dirty,setDirty]=useState(false),[opened,setOpened]=useState(ouvertParDefaut);
   const identity=useRef(0);
   const previousConversation=useRef<string|null>(conversationId);
   const refresh=useCallback(async()=>{const token=++identity.current;const {data}=await supabase.auth.getUser();if(token!==identity.current)return;const user=data.user?.id??'';setUid(user);if(!user){setRows([]);setFolders([]);setKey('');setDraft(emptyFollowup());return;}const s=folderStore(user);setFolders(s.projects);try{const saved=await listFollowups();if(token===identity.current)setRows(saved);}catch{if(token===identity.current)setNotice('Le suivi n’a pas pu être chargé. Réessayez avant de modifier le dossier.');}},[]);

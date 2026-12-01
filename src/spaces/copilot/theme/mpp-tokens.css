@@ -1,0 +1,83 @@
+/* =============================================================================
+   Mimmoza — Mon petit promoteur : jetons de design (UI-1, 01/12/2026)
+   -----------------------------------------------------------------------------
+   Source unique des couleurs, typographies, rayons, espacements et ombres de la
+   page du chat (colonne gauche, conversation, saisie, workspace). Les autres
+   composants les lisent par `var(--mpp-…)` ; aucun ne doit recoder ces valeurs.
+
+   Accord avec la marque : le logo et l'orbe gardent leur violet. Le violet n'est
+   plus une couleur d'interface : les actions, liens et états actifs passent au
+   bleu Mimmoza (#24577D), le violet reste l'identité (logo, orbe, une pastille).
+   Les deux se répondent par le bleu ciel de la colonne (#DCECF8), qui tient des
+   deux. Contrastes vérifiés (WCAG 2.1) : voir docs/mon-petit-promoteur/UI-1-journal.md § 3.
+   ============================================================================= */
+
+:root {
+  /* Fonds */
+  --mpp-fond: #FFFFFF;
+  --mpp-surface: #F5F6F7;          /* messages utilisateur, champs, survols */
+  --mpp-surface-2: #EEF0F2;        /* survol d'une surface */
+  --mpp-ciel: #DCECF8;             /* colonne latérale */
+  --mpp-ciel-translucide: rgb(220 236 248 / 0.78);
+  --mpp-ciel-actif: #C9E0F2;       /* élément actif de la colonne */
+
+  /* Texte */
+  --mpp-texte: #202428;            /* 15,6:1 sur blanc */
+  --mpp-texte-2: #6B7177;          /* 4,9:1 sur blanc (le #777C82 du cahier fait 4,2:1, trop juste) */
+  --mpp-texte-2-ciel: #565C62;     /* texte secondaire posé sur le bleu ciel (≥ 4,5:1) */
+
+  /* Bordures */
+  --mpp-bord: #E7E9EC;
+  --mpp-bord-fort: #D5D9DE;
+
+  /* Accent et marque */
+  --mpp-bleu: #24577D;             /* actions, liens, focus — blanc dessus : 7,7:1 */
+  --mpp-bleu-survol: #1C4766;
+  --mpp-bleu-doux: #E8F1F8;
+  --mpp-marque: #6D5DFC;           /* violet du logo : identité seulement, jamais une surface */
+
+  /* Sémantique (résultats) */
+  --mpp-vert: #087C3E;             /* résultat favorable — 5,3:1 */
+  --mpp-vert-doux: #E6F4EC;
+  --mpp-orange: #9A5B00;           /* vigilance — 5,4:1 */
+  --mpp-orange-doux: #FBF1E2;
+  --mpp-rouge: #B42318;            /* alerte, risque significatif — 6,6:1 */
+  --mpp-rouge-doux: #FCEBEA;
+
+  /* Typographie : la police système déjà utilisée par le site (pile Tailwind). */
+  --mpp-police: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mpp-taille-conversation: 15.5px;   /* 15-16 px */
+  --mpp-taille-composant: 17px;        /* titres de composants 16-18 px */
+  --mpp-taille-secondaire: 13.5px;     /* 13-14 px */
+  --mpp-taille-section: 22px;          /* titres de sections 20-24 px */
+  --mpp-taille-chiffre: 30px;          /* grands indicateurs 26-32 px */
+  --mpp-interligne: 1.6;
+
+  /* Formes */
+  --mpp-rayon-s: 12px;
+  --mpp-rayon: 14px;
+  --mpp-rayon-l: 18px;
+  --mpp-rayon-pilule: 999px;
+  --mpp-ombre: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.05);
+  --mpp-ombre-flottante: 0 8px 24px rgb(16 24 40 / 0.08);
+
+  /* Espacements (base 4) */
+  --mpp-e1: 4px;
+  --mpp-e2: 8px;
+  --mpp-e3: 12px;
+  --mpp-e4: 16px;
+  --mpp-e5: 24px;
+  --mpp-e6: 32px;
+
+  /* Structure */
+  --mpp-colonne: 264px;            /* colonne gauche : 240-280 px */
+  --mpp-colonne-rail: 64px;        /* colonne repliée */
+  --mpp-conversation-max: 1040px;  /* 1 000-1 100 px */
+  --mpp-workspace: clamp(380px, 42vw, 720px);
+  --mpp-focus: 0 0 0 3px rgb(36 87 125 / 0.35);
+  --mpp-transition: 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --mpp-transition: 0ms linear; }
+}

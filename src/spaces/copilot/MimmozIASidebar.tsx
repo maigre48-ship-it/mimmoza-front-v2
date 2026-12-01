@@ -10,6 +10,9 @@ import { getLearningEnabled, setLearningEnabled, purgeMyAiMemory } from '@/lib/m
 import { MimmozIAOrb } from './components/MimmozIAOrb';
 import './MimmozIASidebar.css';
 import { BoutonAgentRail, EntreeAgentSidebar } from './agent/EntreeAgentSidebar';
+// UI-1 (01/12) : documents réels de la conversation active ; Studio en « mode expert » (entrée discrète des paramètres).
+import { DocumentsConversation } from './sidebar/DocumentsConversation';
+import { BoutonStudio3D } from '@/components/BoutonStudio3D';
 import { ReglageVeilleProactive } from './agent/ReglageVeilleProactive';
 
 /* =========================================================================
@@ -310,6 +313,9 @@ export function MimmozIASidebar({
           className="mzia-side__collapse"
           onClick={onToggleCollapsed}
           title={collapsed ? 'Déployer le menu' : 'Réduire le menu'}
+          aria-label={collapsed ? 'Déployer le menu' : 'Réduire le menu'}
+          aria-expanded={!collapsed}
+          aria-controls="mzia-conversation-sidebar"
         >
           {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </button>
@@ -324,17 +330,18 @@ export function MimmozIASidebar({
       {collapsed ? (
         /* Rail réduit : icônes seules */
         <div className="mzia-side__rail">
-          <button className="mzia-rail__btn" title="Conversations" onClick={onToggleCollapsed}><MessageSquare size={18} /></button>
-          <button className="mzia-rail__btn" title="Projets" onClick={onToggleCollapsed}><Folder size={18} /></button>
+          <button type="button" className="mzia-rail__btn" title="Conversations" aria-label="Conversations" onClick={onToggleCollapsed}><MessageSquare size={18} aria-hidden="true" /></button>
+          <button type="button" className="mzia-rail__btn" title="Projets" aria-label="Projets" onClick={onToggleCollapsed}><Folder size={18} aria-hidden="true" /></button>
           <BoutonAgentRail />
-          <button className="mzia-rail__btn" title="Paramètres" onClick={() => { onToggleCollapsed(); setShowSettings(true); }}><Settings size={18} /></button>
+          <button type="button" className="mzia-rail__btn" title="Paramètres" aria-label="Paramètres" onClick={() => { onToggleCollapsed(); setShowSettings(true); }}><Settings size={18} aria-hidden="true" /></button>
         </div>
       ) : (
         <>
           {/* Recherche */}
           <div className="mzia-side__search">
-            <Search size={15} />
+            <Search size={15} aria-hidden="true" />
             <input
+              aria-label="Rechercher une conversation"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Rechercher une conversation…"
@@ -398,6 +405,9 @@ export function MimmozIASidebar({
                 </div>
               );
             })}
+
+            {/* UI-1 : documents du projet (conversation active) — un clic les ouvre dans l'espace de travail. */}
+            <DocumentsConversation conversationId={activeId ?? null} onCloseMobile={onCloseMobile} />
 
             {/* Conversations sans projet */}
             <div className="mzia-side__sectionhead mzia-side__sectionhead--tight">
@@ -581,6 +591,9 @@ function SettingsPanel({ uid, onClose }: { uid: string | null; onClose: () => vo
       <a className="mzia-settings__link" href="/compte" title="Paramètres du compte">
         <LogOut size={14} /> Paramètres du compte
       </a>
+      {/* UI-1 / consigne d'Albé (01/12) : le Studio 3D n'est plus une seconde interface visible. Il reste accessible ici,
+          en « mode expert » (nouveau projet vierge), pour ce qui ne se fait encore que dans le Studio. */}
+      <BoutonStudio3D variante="expert" />
       {/* ⚠️ route /compte supposée — remplace par ta vraie route ComptePage si besoin */}
     </div>
   );

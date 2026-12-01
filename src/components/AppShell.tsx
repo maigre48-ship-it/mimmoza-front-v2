@@ -13,6 +13,7 @@ import {
   Eye,
   FileSearch,
   Landmark,
+  LayoutGrid,
   FileText,
   FolderKanban,
   Grid3X3,
@@ -68,7 +69,8 @@ import { CopilotCreditsPill } from "@/spaces/copilot/components/CopilotCreditsPi
 import { useCopilotStore } from "@/spaces/copilot/store/copilotStore";
 import { syncPlanFromServer } from "@/lib/billing/syncPlanFromServer";
 // ── Accès direct à MimmozIA Studio (nouveau projet vierge, même adresse /studio/) ─
-import { BoutonStudio3D } from "./BoutonStudio3D";
+// UI-1 (01/12/2026) : le bouton « Studio 3D » quitte l'en-tête (consigne d'Albé : une seule interface). Le Studio reste
+// accessible en « mode expert » dans les paramètres de la colonne du chat (BoutonStudio3D variante="expert").
 
 type Space = "none" | "promoteur" | "agence" | "marchand" | "banque" | "rehabilitation" | "mimmozia";
 
@@ -600,6 +602,21 @@ function TopNavigation(props: {
   const location = useLocation();
   const navigate  = useNavigate();
   const studyId   = useMemo(() => extractStudyId(location.search), [location.search]);
+
+  // UI-1 (01/12/2026) — page du chat : les onglets métier (Investissement, Promotion, Réhabilitation…) et les outils
+  // transverses (Analyse rapide, Veille marché, API) ne sont plus visibles en permanence. Un bouton discret « Modules »
+  // les déplie sous l'en-tête ; aucune page ne disparaît. Les autres pages gardent les deux lignes, inchangées.
+  const estChat = location.pathname === "/mimmozia";
+  // Ouvert « sur » une page : changer de page ou d'espace le referme de lui-même (pas d'effet qui remet l'état).
+  const clePage = location.pathname + "|" + currentSpace;
+  const [modulesOuvertsSur, setModulesOuvertsSur] = useState<string | null>(null);
+  const modulesOuverts = modulesOuvertsSur === clePage;
+  useEffect(() => {
+    if (!modulesOuverts) return;
+    const surTouche = (e: KeyboardEvent) => { if (e.key === "Escape") setModulesOuvertsSur(null); };
+    window.addEventListener("keydown", surTouche);
+    return () => window.removeEventListener("keydown", surTouche);
+  }, [modulesOuverts]);
   const account = useSupabaseAccount();
 
   // Plan MimmozIA courant (pour le menu d'abonnements + la pastille compte).
@@ -677,7 +694,7 @@ function TopNavigation(props: {
 
   return (
     <>
-      <div className="border-b border-slate-200/70 bg-white/90 backdrop-blur-md overflow-x-hidden">
+      <div className={estChat ? "mpp-entete relative border-b border-slate-200/70 bg-white/90 backdrop-blur-md" : "border-b border-slate-200/70 bg-white/90 backdrop-blur-md overflow-x-hidden"}>
         <div className="mx-auto max-w-7xl px-4 lg:px-6">
           {/* ── Ligne 1 : logo · abonnements MimmozIA · compte ────────────── */}
           <div className="flex h-16 items-center justify-between gap-4 min-w-0">
@@ -699,8 +716,19 @@ function TopNavigation(props: {
                 currentPlan={plan}
                 onSelectPlan={(p) => navigate(`/abonnement?plan=${p}`)}
               />
-              {/* Studio 3D : nouveau projet vierge, sans passer par une conversation. */}
-              <BoutonStudio3D />
+              {estChat && (
+                <button
+                  type="button"
+                  className="mpp-modules__bouton"
+                  aria-expanded={modulesOuverts}
+                  aria-controls="mpp-modules"
+                  onClick={() => setModulesOuvertsSur(modulesOuverts ? null : clePage)}
+                  title="Modules métier et outils (Investissement, Promotion, Réhabilitation, Analyse rapide, Veille marché…)"
+                >
+                  <LayoutGrid size={15} aria-hidden="true" />
+                  <span className="hidden lg:inline">Modules</span>
+                </button>
+              )}
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
@@ -750,6 +778,8 @@ function TopNavigation(props: {
             </div>
           </div>
 
+          {/* Lignes 2 et 3 : visibles partout, sauf sur la page du chat où « Modules » les déplie. */}
+          <div id="mpp-modules" className={estChat ? "mpp-modules" : undefined} hidden={estChat && !modulesOuverts}>
           {/* ── Ligne 2 : espaces métier (filtrés par formule) ───────────── */}
           <SpaceTabs currentSpace={currentSpace} onChangeSpace={onChangeSpace} />
 
@@ -799,6 +829,7 @@ function TopNavigation(props: {
                 return (<><Code2 className={cls} /><span>API</span></>);
               }}
             </NavLink>
+          </div>
           </div>
         </div>
       </div>
@@ -1397,8 +1428,6 @@ export function AppShell(props: AppShellProps) {
               <MimmozaLogo className="h-8 w-auto object-contain" />
             </NavLink>
             <div className="flex items-center gap-2">
-              {/* Studio 3D (icône seule sur mobile) : nouveau projet vierge. */}
-              <BoutonStudio3D compact />
               {isAdmin && (
                 <button
                   type="button"

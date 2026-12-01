@@ -2,7 +2,7 @@
 import { lireMissionParId } from '../agent/agentApi';
 import { demanderOuvertureProjet3D } from '../agent/BoutonProjet3D';
 import type { Mission } from '../agent/agent.types';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createElement, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useCopilot } from '../hooks/useCopilot';
 import { useCopilotContext } from '../hooks/useCopilotContext';
 import { getCopilotQuickQuestions } from '../utils/quickQuestions';
@@ -21,8 +21,8 @@ import { EVENEMENT_CONVERSATION_PREMIER_PLAN } from '../agent/projet3DMission';
 import type { EtatHabillage } from '../studio3d/FicheProjet3D';
 import type { ConfirmedTerrain } from '../studio3d/terrainCadastre';
 import { is3DPreparationRequest, readJarvisDraft, withoutJarvisDraft, type JarvisDraft } from '../studio3d/jarvisDraft';
-import { Box, Plus, Volume2, VolumeX } from 'lucide-react';
-import { BoutonFenetre, GlypheAgrandir, GlypheFermer, GlypheReduire, GlypheRestaurer } from './FenetreBoutons';
+import { ArrowLeft, ClipboardList, Maximize2, Minimize2, PanelRight, Plus, Volume2, VolumeX } from 'lucide-react';
+import { BoutonFenetre, GlypheAgrandir, GlypheFermer, GlypheRestaurer } from './FenetreBoutons';
 import './CopilotFenetres.css';
 // VIS-17 — parcours guidé (image / film / visite) : calculé une fois ici, montré dans l'Espace 3D et dans le chat.
 import { useParcours } from '../studio3d/useParcours';
@@ -38,20 +38,11 @@ import { lancerMissionDuDevis, suivreMissionUi } from '../agent/lancementMission
 import { adresseCatalogueConversation } from '../studio3d/selectionCatalogue';
 // BIM-04 : « Voir le détail » / « Voir les lots sur la maquette » de la carte du chat → Espace 3D sur l'étape BIM.
 import { ETAPE_BIM, EVENEMENT_OUVRIR_BIM, type DemandeOuvertureBim } from '../studio3d/bim/bimChat';
-
-/** Fenêtre « Espace 3D » : ouverte, agrandie, réduite en bande sur le côté, ou fermée. */
-type EtatFenetre3D = 'ouvert' | 'large' | 'reduit' | 'ferme';
-const CLE_FENETRE_3D = 'mzia.atelier3d.fenetre';
-const ETATS_FENETRE_3D: readonly EtatFenetre3D[] = ['ouvert', 'large', 'reduit', 'ferme'];
-
-function lireEtatFenetre3D(): EtatFenetre3D {
-  try {
-    const valeur = window.localStorage.getItem(CLE_FENETRE_3D);
-    return ETATS_FENETRE_3D.includes(valeur as EtatFenetre3D) ? valeur as EtatFenetre3D : 'ouvert';
-  } catch {
-    return 'ouvert';
-  }
-}
+// UI-1 (01/12) : l'ancien panneau « Espace 3D » devient le WORKSPACE du chat — fermé par défaut, ouvert à la demande
+// (à droite, agrandi ou en plein écran), même style que le chat. API : ouvrirWorkspace({ type, projetId, livrableId }).
+import { changerAffichageWorkspace, fermerWorkspace, ouvrirWorkspace, useWorkspaceStore, vueWorkspace } from '../workspace/workspace.store';
+import { classeAffichage, etapeDuDossier, LIBELLES_WORKSPACE, montreParLeDossier } from '../workspace/workspaceLogique';
+import { estPlanDxf } from '../pieces-jointes/piecesJointesLogique';
 
 export function CopilotChat({
   forceMode,
@@ -99,7 +90,11 @@ export function CopilotChat({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [voiceReplies, setVoiceReplies] = useState(false);
   const [studioRecoveryHint, setStudioRecoveryHint] = useState(false);
-  const [fenetre3D, setFenetre3D] = useState<EtatFenetre3D>(lireEtatFenetre3D);
+  const [avisDxf, setAvisDxf] = useState<string | null>(null);
+  // UI-1 : état du workspace (fermé par défaut à chaque chargement et à chaque conversation).
+  const workspace = useWorkspaceStore((s) => s.affichage);
+  const demandeWorkspace = useWorkspaceStore((s) => s.demande);
+  useWorkspaceStore((s) => s.versionVues); // relit le registre quand une vue est enregistrée
   const [pleinEcran, setPleinEcran] = useState(false);
   // LOT CHOIX-CLIQUABLES : les puces d'une question à choix écrivent dans le champ de saisie (sans envoyer).
   const [remplissage, setRemplissage] = useState<RemplissageSaisie | null>(null);
@@ -109,21 +104,15 @@ export function CopilotChat({
   // Lot brief-unifié : section habillage du panneau (ouverte, demande du chat, jeton = une ouverture par demande),
   // propre à la conversation (une autre conversation repart fermée).
   const [habillage, setHabillage] = useState<EtatHabillage & { conversation: string | null }>({ ouverte: false, demande: null, jeton: 0, conversation: null });
-  const changerFenetre3D = (etat: EtatFenetre3D) => {
-    setFenetre3D(etat);
-    try { window.localStorage.setItem(CLE_FENETRE_3D, etat); } catch { /* stockage indisponible : l'état reste en mémoire */ }
-  };
+  // Nouvelle conversation (ou autre conversation) : le workspace repart fermé.
+  useEffect(() => { fermerWorkspace(); }, [currentConversationId]);
   /**
-   * Lot brief-unifié : ouvre le panneau Espace 3D sur l'habillage. Fermé, réduit ou à sa largeur normale sur un
-   * grand écran : il est agrandi (la carte d'habillage y est plus confortable) ; petit écran : simplement ouvert.
+   * Lot brief-unifié : ouvre le workspace sur l'habillage. Grand écran : agrandi (la carte d'habillage y est plus
+   * confortable) ; petit écran : ouvert (plein écran sous 900 px).
    */
   const ouvrirHabillage = useCallback((demande: DemandeBrief | null) => {
     const large = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1200px)').matches;
-    setFenetre3D((etat) => {
-      const suivant: EtatFenetre3D = large ? 'large' : etat === 'large' ? 'large' : 'ouvert';
-      try { window.localStorage.setItem(CLE_FENETRE_3D, suivant); } catch { /* stockage indisponible */ }
-      return suivant;
-    });
+    ouvrirWorkspace({ type: 'projet3d', conversationId: currentConversationId ?? null, ...(large ? { affichage: 'large' as const } : {}) });
     setPleinEcran(false);
     setHabillage((p) => ({ ouverte: true, demande, jeton: p.jeton + 1, conversation: currentConversationId ?? null }));
   }, [currentConversationId]);
@@ -143,13 +132,17 @@ export function CopilotChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cleDemande, ouvrirHabillage]);
 
-  // Échap quitte le plein écran (comme une fenêtre agrandie qu'on restaure).
+  // Échap quitte le plein écran (comme une fenêtre agrandie qu'on restaure) ; workspace en plein écran : retour au chat.
   useEffect(() => {
-    if (!pleinEcran) return;
-    const surTouche = (event: KeyboardEvent) => { if (event.key === 'Escape') setPleinEcran(false); };
+    if (!pleinEcran && workspace !== 'plein') return;
+    const surTouche = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (workspace === 'plein') { changerAffichageWorkspace('cote'); return; }
+      setPleinEcran(false);
+    };
     window.addEventListener('keydown', surTouche);
     return () => window.removeEventListener('keydown', surTouche);
-  }, [pleinEcran]);
+  }, [pleinEcran, workspace]);
   const lastSpokenRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -199,6 +192,13 @@ export function CopilotChat({
     }
     setStudioRecoveryHint(false);
     if (onIntercept?.(text, options as never)) return;
+    // UI-1 : un plan DXF n'est jamais envoyé au modèle. Sans écran hôte pour le lire (tiroir global), il est retiré et on le dit.
+    const pieces = options?.attachments;
+    const sansDxf = pieces?.filter((a) => !estPlanDxf({ name: a.name, type: a.mediaType }));
+    if (pieces && sansDxf && sansDxf.length < pieces.length) {
+      options = { ...options, attachments: sansDxf.length ? sansDxf : undefined };
+      setAvisDxf('Les plans DXF se lisent depuis la page Mimmo (barre de saisie de la conversation) : le plan n’a pas été envoyé.');
+    } else setAvisDxf(null);
     if (voiceReplies && 'speechSynthesis' in window) window.speechSynthesis.cancel();
     if (forceMode && mode !== forceMode) {
       setMode(forceMode);
@@ -216,19 +216,26 @@ export function CopilotChat({
   const [noticeParcours, setNoticeParcours] = useState<string | null>(null);
   const [etapePanneau, setEtapePanneau] = useState<{ cle: string; jeton: number } | null>(null);
   const ancreParcours = useMemo(() => (showStudioDraft ? ancreCarteParcours(messages as never, parcoursEcran.sources) : null), [showStudioDraft, messages, parcoursEcran.sources]);
-  const montrerPanneau3D = () => {
-    setFenetre3D((etat) => {
-      const suivant: EtatFenetre3D = etat === 'ferme' || etat === 'reduit' ? 'ouvert' : etat;
-      try { window.localStorage.setItem(CLE_FENETRE_3D, suivant); } catch { /* stockage indisponible */ }
-      return suivant;
-    });
+  const montrerPanneau3D = (type: 'projet3d' | 'bim' | 'plan' = 'projet3d') => {
+    ouvrirWorkspace({ type, conversationId: currentConversationId ?? null });
     setPleinEcran(false);
   };
+  // UI-1 : une demande ouvrirWorkspace({ type… }) venue d'ailleurs (colonne, carte de UI-2) amène le dossier sur la
+  // bonne étape quand il sait montrer ce livrable (3D, terrain, BIM, plans, rendus).
+  // (Abonnement au store plutôt qu'un effet sur le jeton : l'étape suit chaque ouverture, sans rendu en cascade.)
+  useEffect(() => useWorkspaceStore.subscribe((etat, avant) => {
+    if (etat.jeton === avant.jeton || !etat.demande) return;
+    const d = etat.demande;
+    if (d.conversationId && d.conversationId !== (currentConversationId ?? null)) return;
+    const cle = etapeDuDossier(d.type, ETAPE_BIM);
+    if (cle && d.type !== 'projet3d') setEtapePanneau((p) => ({ cle, jeton: (p?.jeton ?? 0) + 1 }));
+  }), [currentConversationId]);
   useEffect(() => {
     const ouvrirBim = (e: Event) => {
       const d = (e as CustomEvent<DemandeOuvertureBim>).detail;
       if (!d || d.conversationId !== (currentConversationId ?? null)) return;
-      montrerPanneau3D();
+      ouvrirWorkspace({ type: d.vue === 'plans' ? 'plan' : 'bim', conversationId: currentConversationId ?? null });
+      setPleinEcran(false);
       setEtapePanneau((p) => ({ cle: d.vue === 'plans' ? 'plans' : ETAPE_BIM, jeton: (p?.jeton ?? 0) + 1 }));
     };
     window.addEventListener(EVENEMENT_OUVRIR_BIM, ouvrirBim);
@@ -317,13 +324,21 @@ export function CopilotChat({
   const strategyQuestions = pathname === '/promoteur/strategie-projet'
     ? getCopilotQuickQuestions({ pathname, mode: effectiveMode === 'quick' ? 'quick' : 'advanced' }) : null;
 
+  // UI-1 : contenu du workspace — le dossier de projet (3D, terrain, BIM, plans, rendus) reste monté ; les autres
+  // livrables passent par la vue enregistrée (registre), sinon par un repli qui dit honnêtement ce qui manque.
+  const typeWorkspace = demandeWorkspace?.type ?? 'projet3d';
+  const vueEnregistree = montreParLeDossier(typeWorkspace) ? null : vueWorkspace(typeWorkspace);
+  const titreWorkspace = LIBELLES_WORKSPACE[typeWorkspace];
+  const workspaceOuvert = workspace !== 'ferme';
+  const basculerWorkspace = () => (workspaceOuvert ? fermerWorkspace() : ouvrirWorkspace({ type: 'projet3d', conversationId: currentConversationId ?? null }));
+
   return (
-    <div className={`copilot-chat${showStudioDraft ? ` copilot-chat--jarvis is-3d-${fenetre3D}${pleinEcran ? ' is-plein-ecran' : ''}` : ''}`}>
+    <div className={`copilot-chat${showStudioDraft ? ` copilot-chat--jarvis ${classeAffichage(workspace)}${pleinEcran ? ' is-plein-ecran' : ''}` : ''}`}>
       {showStudioDraft && <header className="mzia-fen__barre" onDoubleClick={event => {
         if ((event.target as HTMLElement).closest('button')) return;
         setPleinEcran(value => !value);
       }}>
-        <div className="mzia-fen__titre">Mimmo<small>Atelier 3D</small></div>
+        <div className="mzia-fen__titre">Mimmo</div>
         <div className="mzia-fen__espace" />
         <div className="mzia-fen__outils">
           {onNewConversation && <button type="button" className="mzia-fen__outil mzia-fen__outil--nouvelle"
@@ -340,53 +355,79 @@ export function CopilotChat({
             onClick={() => setVoiceReplies(value => !value)}>
             {voiceReplies ? <Volume2 size={15} /> : <VolumeX size={15} />}<span>Voix</span>
           </button>}
-          <button type="button" className="mzia-fen__outil" aria-pressed={fenetre3D !== 'ferme'}
-            title={fenetre3D === 'ferme' ? 'Afficher l’espace 3D' : 'Masquer l’espace 3D'}
-            aria-label={fenetre3D === 'ferme' ? 'Afficher l’espace 3D' : 'Masquer l’espace 3D'}
-            onClick={() => changerFenetre3D(fenetre3D === 'ferme' ? 'ouvert' : 'ferme')}>
-            <Box size={15} /><span>Espace 3D</span>
-            {fenetre3D === 'ferme' && projetEnCours && <i className="mzia-fen__pastille" aria-hidden="true" />}
+          {/* UI-1 : le « Suivi de projet » (bandeau permanent au-dessus du fil) s'ouvre dans le workspace. */}
+          <button type="button" className="mzia-fen__outil" aria-pressed={workspaceOuvert && typeWorkspace === 'suivi'}
+            title="Suivi du projet (tâches, relances, échéances)" aria-label="Ouvrir le suivi du projet"
+            onClick={() => (workspaceOuvert && typeWorkspace === 'suivi' ? fermerWorkspace() : ouvrirWorkspace({ type: 'suivi', conversationId: currentConversationId ?? null }))}>
+            <ClipboardList size={15} /><span>Suivi</span>
+          </button>
+          <button type="button" className="mzia-fen__outil" aria-pressed={workspaceOuvert}
+            aria-controls="mzia-workspace"
+            title={workspaceOuvert ? 'Fermer l’espace de travail' : 'Ouvrir l’espace de travail (projet, 3D, plans, rendus)'}
+            aria-label={workspaceOuvert ? 'Fermer l’espace de travail' : 'Ouvrir l’espace de travail'}
+            onClick={basculerWorkspace}>
+            <PanelRight size={15} /><span>Espace de travail</span>
+            {!workspaceOuvert && projetEnCours && <i className="mzia-fen__pastille" aria-hidden="true" />}
           </button>
         </div>
         <div className="mzia-fen__boutons">
-          <BoutonFenetre libelle={pleinEcran ? 'Restaurer (Échap)' : 'Agrandir'} onClick={() => setPleinEcran(value => !value)}>
+          <BoutonFenetre libelle={pleinEcran ? 'Restaurer (Échap)' : 'Agrandir la conversation'} onClick={() => setPleinEcran(value => !value)}>
             {pleinEcran ? <GlypheRestaurer /> : <GlypheAgrandir />}
           </BoutonFenetre>
         </div>
       </header>}
-      <FollowupPanel conversationId={currentConversationId} onSend={handleSend} isStreaming={isStreaming} />
+      {!showStudioDraft && <FollowupPanel conversationId={currentConversationId} onSend={handleSend} isStreaming={isStreaming} />}
       {showStudioDraft && <div className="jarvis-console-rail">
-        {fenetre3D === 'reduit' && <button type="button" className="mzia-fen3d__bande"
-          onClick={() => changerFenetre3D('ouvert')} title="Rouvrir l’espace 3D" aria-label="Rouvrir l’espace 3D">
-          <Box size={16} /><span>Espace 3D</span>
-        </button>}
-        {/* Le dossier reste monté quand la fenêtre est réduite ou fermée : une saisie en cours n'est pas perdue. */}
-        <section className="mzia-fen3d" aria-label="Espace 3D" hidden={fenetre3D === 'reduit'}>
+        {/* Le contenu reste monté quand le workspace est fermé : une saisie en cours n'est pas perdue. */}
+        <section id="mzia-workspace" className="mzia-fen3d mpp-workspace" role="region" aria-label={`Espace de travail : ${titreWorkspace}`}>
           <header className="mzia-fen__barre" onDoubleClick={event => {
             if ((event.target as HTMLElement).closest('button')) return;
-            changerFenetre3D(fenetre3D === 'large' ? 'ouvert' : 'large');
+            changerAffichageWorkspace(workspace === 'cote' ? 'large' : 'cote');
           }}>
-            <div className="mzia-fen__titre">Espace 3D<small>Dossier du projet</small></div>
+            <button type="button" className="mzia-fen__outil mpp-workspace__retour" onClick={fermerWorkspace}
+              title="Revenir à la conversation (Échap en plein écran)" aria-label="Revenir à la conversation">
+              <ArrowLeft size={15} /><span>Conversation</span>
+            </button>
+            <div className="mzia-fen__titre">{titreWorkspace}</div>
             <div className="mzia-fen__espace" />
             <div className="mzia-fen__boutons">
-              <BoutonFenetre libelle="Réduire sur le côté" onClick={() => changerFenetre3D('reduit')}><GlypheReduire /></BoutonFenetre>
               <span className="mzia-fen__btn--agrandir3d">
-                <BoutonFenetre libelle={fenetre3D === 'large' ? 'Restaurer' : 'Agrandir'}
-                  onClick={() => changerFenetre3D(fenetre3D === 'large' ? 'ouvert' : 'large')}>
-                  {fenetre3D === 'large' ? <GlypheRestaurer /> : <GlypheAgrandir />}
+                <BoutonFenetre libelle={workspace === 'large' ? 'Réduire la largeur' : 'Agrandir (moitié de l’écran)'}
+                  onClick={() => changerAffichageWorkspace(workspace === 'large' ? 'cote' : 'large')}>
+                  {workspace === 'large' ? <GlypheRestaurer /> : <GlypheAgrandir />}
                 </BoutonFenetre>
               </span>
-              <BoutonFenetre libelle="Fermer l’espace 3D" fermer onClick={() => changerFenetre3D('ferme')}><GlypheFermer /></BoutonFenetre>
+              <button type="button" className="mzia-fen__btn mpp-workspace__plein"
+                title={workspace === 'plein' ? 'Quitter le plein écran (Échap)' : 'Plein écran'}
+                aria-label={workspace === 'plein' ? 'Quitter le plein écran' : 'Afficher en plein écran'}
+                aria-pressed={workspace === 'plein'}
+                onClick={() => changerAffichageWorkspace(workspace === 'plein' ? 'cote' : 'plein')}>
+                {workspace === 'plein' ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
+              </button>
+              <BoutonFenetre libelle="Fermer l’espace de travail" fermer onClick={fermerWorkspace}><GlypheFermer /></BoutonFenetre>
             </div>
           </header>
           <div className="mzia-fen3d__contenu">
-            <JarvisDraftPanel key={currentConversationId ?? 'new'} messages={messages} conversationId={currentConversationId} onOpenStudio={onOpenStudioDraft} onPrepareDetailed={onPrepareStudioDetailed} onSend={(texte) => handleSend(texte)} habillage={habillageConversation} onHabillage={changerHabillage}
-              parcours={parcoursEcran.charge ? parcoursEcran.parcours : undefined} onParcours={actionnerParcours} onTypeParcours={parcoursEcran.choisirType} commandeParcours={commandeConversation} etapeDemandee={etapePanneau}
-              noticeParcours={noticeParcours} onValiderApercu={validerApercu} apercuValide={parcoursEcran.sources.apercuValide} />
+            <div hidden={!montreParLeDossier(typeWorkspace)}>
+              <JarvisDraftPanel key={currentConversationId ?? 'new'} messages={messages} conversationId={currentConversationId} onOpenStudio={onOpenStudioDraft} onPrepareDetailed={onPrepareStudioDetailed} onSend={(texte) => handleSend(texte)} habillage={habillageConversation} onHabillage={changerHabillage}
+                parcours={parcoursEcran.charge ? parcoursEcran.parcours : undefined} onParcours={actionnerParcours} onTypeParcours={parcoursEcran.choisirType} commandeParcours={commandeConversation} etapeDemandee={etapePanneau}
+                noticeParcours={noticeParcours} onValiderApercu={validerApercu} apercuValide={parcoursEcran.sources.apercuValide} />
+            </div>
+            {typeWorkspace === 'suivi' && <div className="mpp-workspace__vue">
+              <FollowupPanel conversationId={currentConversationId} onSend={handleSend} isStreaming={isStreaming} ouvertParDefaut />
+            </div>}
+            {!montreParLeDossier(typeWorkspace) && typeWorkspace !== 'suivi' && (vueEnregistree && demandeWorkspace
+              ? <div className="mpp-workspace__vue">{createElement(vueEnregistree, { demande: demandeWorkspace, conversationId: currentConversationId ?? null,
+                  onSend: (texte: string) => handleSend(texte), isStreaming, fermer: fermerWorkspace })}</div>
+              : <div className="mpp-workspace__repli" role="status">
+                  <h2>{titreWorkspace}</h2>
+                  <p>Ce livrable ne s’affiche pas encore dans l’espace de travail. Demandez-le à Mimmo dans la conversation : il le présente directement dans sa réponse.</p>
+                </div>)}
           </div>
         </section>
       </div>}
       <div ref={scrollRef} className="copilot-chat__messages">
+        {avisDxf && <p role="status" className="jarvis-legacy-reply">{avisDxf}</p>}
         {studioRecoveryHint && <div role="status" className="jarvis-legacy-reply">
           <strong>Cette action se fait dans l’onglet Mimmoza Studio.</strong>
           <p>Dans la fenêtre « Sauvegarde locale disponible », cliquez sur « Charger la nouvelle maquette ». Si Studio n’est pas ouvert, utilisez « Préparer dans Studio » dans le dossier 3D ci-dessus.</p>

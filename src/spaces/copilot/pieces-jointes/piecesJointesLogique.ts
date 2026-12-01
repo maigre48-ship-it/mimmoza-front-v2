@@ -16,7 +16,9 @@
 // =============================================================
 
 export const BUCKET_PIECES_JOINTES = 'copilot-pieces-jointes';
-const ACCEPT_BASE = 'image/png,image/jpeg,image/gif,image/webp,application/pdf';
+// UI-1 (01/12) : les plans DXF sont acceptés (sélecteur et glisser-déposer). Ils restent dans le navigateur et sont lus
+// par Mimmoza (lecture de plan du Studio, sans jeton) — jamais envoyés au modèle de langage (voie « locale »).
+const ACCEPT_BASE = 'image/png,image/jpeg,image/gif,image/webp,application/pdf,.dxf,application/dxf,image/vnd.dxf';
 /**
  * LOT G9 — formats proposés par le sélecteur. Hors iPhone / iPad, les photos HEIC sont acceptées : elles sont
  * converties en JPEG dans le navigateur avant l'envoi (src/lib/studio/photoTelephone.ts). Sur iPhone / iPad, on garde
@@ -71,12 +73,25 @@ export const TAILLE_MAX_INLINE = 3 * 1024 * 1024;
 export const TOTAL_MAX_INLINE = 4 * 1024 * 1024;
 export const MAX_PIECES = 5;
 
-export type ModeEnvoi = 'inline' | 'stockage';
+export type ModeEnvoi = 'inline' | 'stockage' | 'local';
+
+/** Plafond d'un plan DXF gardé dans l'onglet (= TAILLE_MAX_FICHIER_PLAN de la lecture de plan, studio3d/planExistantStudio.ts). */
+export const TAILLE_MAX_PLAN_DXF = 20 * 1024 * 1024;
+
+/** Plan DXF (extension .dxf, ou type MIME DXF). Pur. */
+export function estPlanDxf(f: { name?: string; type?: string }): boolean {
+  const t = (f.type ?? '').toLowerCase();
+  return /\.dxf$/i.test(f.name ?? '') || t === 'application/dxf' || t === 'image/vnd.dxf' || t === 'image/x-dxf';
+}
 
 const mo = (o: number) => `${Math.round(o / 1048576)} Mo`;
 
 /** Comment envoyer ce fichier — ou pourquoi le refuser (message pour l'utilisateur). */
 export function modeEnvoi(f: { name: string; type: string; size: number }): { ok: true; mode: ModeEnvoi } | { ok: false; erreur: string } {
+  if (estPlanDxf(f)) {
+    if (f.size > TAILLE_MAX_PLAN_DXF) return { ok: false, erreur: `« ${f.name} » dépasse ${mo(TAILLE_MAX_PLAN_DXF)} (limite des plans DXF).` };
+    return { ok: true, mode: 'local' };
+  }
   if (f.type === 'application/pdf') {
     if (f.size > TAILLE_MAX_PIECE_JOINTE) {
       return { ok: false, erreur: `« ${f.name} » dépasse ${mo(TAILLE_MAX_PIECE_JOINTE)} : joignez seulement les pages utiles (pour un règlement de PLU : dispositions générales et chapitre de votre zone).` };
@@ -88,7 +103,7 @@ export function modeEnvoi(f: { name: string; type: string; size: number }): { ok
     if (f.size <= TAILLE_MAX_IMAGE) return { ok: true, mode: 'stockage' };
     return { ok: false, erreur: `« ${f.name} » dépasse ${mo(TAILLE_MAX_IMAGE)} (limite des images) : réduisez-la ou exportez-la en PDF.` };
   }
-  return { ok: false, erreur: `« ${f.name} » : format non pris en charge (images PNG, JPEG, GIF, WebP ou PDF).` };
+  return { ok: false, erreur: `« ${f.name} » : format non pris en charge (images PNG, JPEG, GIF, WebP, PDF ou plan DXF).` };
 }
 
 /** Nom de fichier sûr pour le Storage : minuscules, sans accents, [a-z0-9._-], extension gardée. */
