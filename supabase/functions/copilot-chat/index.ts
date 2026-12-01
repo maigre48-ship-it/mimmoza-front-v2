@@ -128,6 +128,10 @@ import {
 } from './agent/reponse-blocs.ts';
 // Intégration MPP 2 : outil analyser_plan (import de plans, Edge import-plans-v1), famille BIM-17.
 import { executerAnalyserPlanDistant, notePlansJoints, OUTIL_ANALYSER_PLAN, sortiePourModele } from './agent/outil-analyser-plan.ts';
+// Intégration MPP 3 : catalogue unique de facturation (MC-0) pour la valeur du jeton, la marge et le taux USD→EUR.
+import { JETON_VALEUR_EUR as JETON_VALEUR_EUR_CATALOGUE, MARGE_CHAT as MARGE_CHAT_CATALOGUE, USD_VERS_EUR as USD_VERS_EUR_CATALOGUE } from '../_shared/billing/catalogue.ts';
+// Intégration MPP 3 : suivi des travaux du service moteur (file moteur_jobs, T1.5) de la conversation.
+import { blocSuiviMoteur, type ClientMoteur, portMoteurSupabase } from '../_shared/moteur/fileMoteur.ts';
 import { lireAction } from '../_shared/conversation/blocs.ts';
 import { grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
@@ -462,10 +466,12 @@ const ANTHROPIC_VERSION = '2023-06-01';
 const UUID_V4_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-// ─── Constantes économiques (les SEULS nombres à ajuster) ────
-const JETON_VALUE_EUR = 0.10;
-const MARGIN = 3;
-const USD_TO_EUR = 0.95;
+// ─── Constantes économiques : catalogue UNIQUE de facturation (MC-0, report de l'intégration MPP 3) ────
+// Valeur du jeton (0,10 €), marge du chat (×3) et taux USD→EUR (0,95) : _shared/billing/catalogue.ts, lu aussi par le
+// front (pricingPolicy.ts, grille.ts) et par agent-proactif-v1. Ne plus les recopier ici.
+const JETON_VALUE_EUR = JETON_VALEUR_EUR_CATALOGUE;
+const MARGIN = MARGE_CHAT_CATALOGUE;
+const USD_TO_EUR = USD_VERS_EUR_CATALOGUE;
 /**
  * Entrée supposée pour le calcul de la RÉSERVATION, par mode.
  *
@@ -10827,6 +10833,20 @@ async function buildPriorToolResultsBlock(conversationId: string): Promise<strin
  * VIS-19 : injecté seulement si le tour concerne la 3D / la plaquette / les missions, ou si une mission a bougé depuis
  * le dernier message (agent/etat-missions.ts) — plus à chaque message de chaque conversation ayant une mission.
  */
+/**
+ * Intégration MPP 3 : état RÉEL des travaux du service moteur de la conversation (lecture de moteur_jobs sous le JWT de
+ * l'utilisateur, RLS « propriétaire »). Vide s'il n'y en a aucun, ou si la file n'existe pas encore (migration T1.5 non
+ * appliquée) : le prompt est alors inchangé. Jamais bloquant.
+ */
+async function buildSuiviMoteurBlock(conversationId: string, authHeader: string): Promise<string> {
+  try {
+    const travaux = await portMoteurSupabase(getUserClient(authHeader) as unknown as ClientMoteur).travauxConversation(conversationId);
+    return blocSuiviMoteur(travaux);
+  } catch {
+    return '';
+  }
+}
+
 async function buildEtatMissionsBlock(conversationId: string, userId: string, tour: { messageCourant: string; carte: boolean }): Promise<string> {
   try {
     const [lues, dernier] = await Promise.all([
@@ -12730,7 +12750,7 @@ async function traiterRequete(req: Request): Promise<Response> {
     //
     // `payload.message` est passé en clair : le message du tour n'a pas besoin
     // d'être déjà en base pour figurer dans ce qui part au modèle.
-    const [messages, priorToolResults, savedStudioDraft, blocAgent, etatMissions, blocParcours] = await Promise.all([
+    const [messages, priorToolResults, savedStudioDraft, blocAgent, etatMissions, blocParcours, blocMoteur] = await Promise.all([
       buildMessages(conversationId, payload.message, mode, payload.attachments, documentsTour),
       // Jamais bloquant — en cas d'échec, le bloc est vide.
       buildPriorToolResultsBlock(conversationId),
@@ -12747,6 +12767,8 @@ async function traiterRequete(req: Request): Promise<Response> {
         : Promise.resolve(''),
       // VIS-17 : parcours guidé (étapes, statuts calculés, prochaine étape). Jamais bloquant.
       agentDisponible(effectiveContext.vertical) ? buildParcoursBlock(conversationId, userId, instantaneParcours, payload.message) : Promise.resolve(''),
+      // Intégration MPP 3 : suivi des travaux du service moteur (en file / en cours / terminé / échec), nouveau Mimmo seulement.
+      mimmoBim17Actif() && req.headers.get('Authorization') ? buildSuiviMoteurBlock(conversationId, req.headers.get('Authorization') ?? '') : Promise.resolve(''),
     ]);
 
     // Demande de SUITE (reprise automatique d'une réponse coupée, envoyée par
@@ -12779,7 +12801,7 @@ async function traiterRequete(req: Request): Promise<Response> {
 
     const result = await runOrchestrator({
       mode, tier, ctx: effectiveContext, messages, sse,
-      priorToolResults: [priorToolResults, savedStudioDraft, blocAgent, etatMissions, blocParcours].filter(Boolean).join('\n\n'),
+      priorToolResults: [priorToolResults, savedStudioDraft, blocAgent, etatMissions, blocParcours, blocMoteur].filter(Boolean).join('\n\n'),
       // userId vient de requireUserId() (JWT vérifié) ; l'en-tête est réutilisé
       // tel quel pour que les écritures passent par le client UTILISATEUR.
       auth: { userId, authHeader: req.headers.get('Authorization') ?? '' },

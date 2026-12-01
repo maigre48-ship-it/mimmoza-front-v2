@@ -113,13 +113,19 @@ test('packs de jetons : remise dégressive modérée (≤ 15 %), jamais au-dessu
   assert.ok(1000 + 200 >= jetonsDepuisEur(119));
 });
 
-test('serveur : constantes encore dupliquées identiques au catalogue (marge ×3, USD→EUR, jeton)', () => {
+test('serveur : constantes lues dans le catalogue unique, plus recopiées (marge ×3, USD→EUR, jeton) — intégration MPP 3', () => {
+  // Règle changée à l'intégration MPP 3 (report demandé par MC-0 § 6.1) : avant, ce test exigeait des valeurs recopiées
+  // ÉGALES au catalogue ; désormais il exige qu'elles soient IMPORTÉES du catalogue et qu'aucun nombre ne soit recopié.
   for (const f of ['supabase/functions/copilot-chat/index.ts', 'supabase/functions/agent-proactif-v1/logique.ts']) {
-    const src = lire(f);
-    assert.match(src, new RegExp(`MARGIN = ${MARGE_CHAT}\\b`), f);
-    assert.match(src, new RegExp(`USD_TO_EUR = ${USD_VERS_EUR}\\b`), f);
-    assert.match(src, /JETON_VALUE_EUR = 0\.10?\b/, f);
+    const src = lire(f).replace(/^\s*\/\/.*$/gm, '');
+    assert.match(src, /from '\.\.\/_shared\/billing\/catalogue\.ts'/, f);
+    assert.match(src, /MARGIN = MARGE_CHAT(_CATALOGUE)?\b/, f);
+    assert.match(src, /USD_TO_EUR = USD_VERS_EUR(_CATALOGUE)?\b/, f);
+    assert.match(src, /JETON_VALUE_EUR = JETON_VALEUR_EUR(_CATALOGUE)?\b/, f);
+    assert.doesNotMatch(src, /\b(MARGIN|USD_TO_EUR|JETON_VALUE_EUR)\s*=\s*\d/, `${f} : aucune valeur recopiée`);
   }
+  assert.equal(MARGE_CHAT, 3);
+  assert.equal(USD_VERS_EUR, 0.95);
   // Le front (pricingPolicy.ts) lit désormais la marge et le taux dans le catalogue.
   const politique = lire('src/lib/billing/pricingPolicy.ts');
   assert.match(politique, /export const MARGIN = MARGE_CHAT;/);

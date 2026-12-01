@@ -8,6 +8,8 @@
 // (projects, projet_versions) passent par la RLS « propriétaire ». La clé service_role n'est JAMAIS lue ici.
 // PDF : pdf.js d'unpdf (même version que _shared/documents/extractionPdf.ts), au plus 4 pages par appel.
 // Option lue (jamais posée) : PROJET_CORE_ACCEPTER_V2=1 (enregistrement des versions ProjectGraph v2).
+// Intégration MPP 3 : planche lourde → file du service moteur (RPC moteur_job_demander, même client UTILISATEUR) ;
+// la taille d'une pièce jointe est lue dans les métadonnées du stockage (un PDF de plus de 10 Mo n'est pas téléchargé).
 // =============================================================================
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getDocumentProxy, getResolvedPDFJS } from 'npm:unpdf@1.4.0';
@@ -15,6 +17,7 @@ import * as importPlans from '../_shared/importPlans/importPlans.mjs';
 import type { ClientDb } from '../_shared/projet/depot.ts';
 import { BUCKET_PIECES_JOINTES } from '../_shared/documents/piecesJointes.ts';
 import { CORS, type ModuleImportPlans, traiterImportPlans } from './handler.ts';
+import { type ClientMoteur, portMoteurSupabase } from '../_shared/moteur/fileMoteur.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const SUPABASE_URL = env('SUPABASE_URL');
@@ -55,6 +58,13 @@ Deno.serve(async (req: Request) => {
         return typeof c?.projet_id === 'string' ? c.projet_id : null;
       },
       accepterV2: env('PROJET_CORE_ACCEPTER_V2') === '1',
+      taille: async (chemin) => {
+        const i = chemin.lastIndexOf('/');
+        const { data: l, error: e } = await client.storage.from(BUCKET_PIECES_JOINTES).list(chemin.slice(0, i), { search: chemin.slice(i + 1), limit: 5 });
+        const f = e ? null : (l ?? []).find((x: { name: string }) => x.name === chemin.slice(i + 1)) as { metadata?: { size?: number } } | undefined;
+        return typeof f?.metadata?.size === 'number' ? f.metadata.size : null;
+      },
+      moteur: portMoteurSupabase(client as unknown as ClientMoteur),
     });
   } catch (e) {
     console.error('[import-plans-v1] erreur', e instanceof Error ? e.message : String(e));

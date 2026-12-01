@@ -16,15 +16,23 @@
 //   · enregistrement : seulement si la conversation est rattachée à un projet, par le code de projet-core-v1
 //     (même validation) ; un document ProjectGraph v2 n'y est accepté qu'avec PROJET_CORE_ACCEPTER_V2=1 (non posé ici) :
 //     sans lui, le plan est rendu et la raison du non-enregistrement est dite, rien n'est inventé.
+//   · Intégration MPP 3 (LECTURE-PLANS-2 § 7) : une planche LOURDE (PDF de plus de 10 Mo, ou plus de 512 Ko de dessin
+//     hors images : `orientationAnalyse` du paquet) n'est PAS analysée ici (2 s CPU, 256 Mo) : un travail
+//     « analyser-plan » est mis dans la file du service moteur (RPC moteur_job_demander, JWT de l'utilisateur ; projet
+//     rattaché requis). La réponse dit honnêtement l'état (en file / en cours / terminé / échec) ; une fois le travail
+//     terminé, le même appel relit son résultat et l'enregistre comme une lecture faite ici.
 // =============================================================================
 import { validerCheminPieceJointe } from '../_shared/documents/piecesJointes.ts';
 import { type ClientDb, grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 import { traiterRequete as traiterProjetCore } from '../projet-core-v1/handler.ts';
+import { canonique, cleIdempotenceMoteur, OPERATION_ANALYSER_PLAN, PHRASE_DEPEND_DU_PC, type PortMoteur, suiviTravail, type TravailMoteurLu } from '../_shared/moteur/fileMoteur.ts';
 
 export const MAX_PAGES_PDF_PAR_APPEL = 4;
 export const MAX_FICHIERS = 12;
 /** Plafond par fichier (= TAILLE_MAX_PLAN du module importPlans). */
 export const TAILLE_MAX_FICHIER = 25 * 1024 * 1024;
+/** Au-delà, un PDF part au service moteur sans être téléchargé ici (= SEUIL_SERVICE_MOTEUR_PDF_OCTETS du paquet). */
+export const SEUIL_MOTEUR_PDF = 10 * 1024 * 1024;
 const RE_EXTENSION = /\.(dxf|dwg|pdf|png|jpe?g)$/i;
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -48,6 +56,8 @@ export interface DependancesAnalyse {
 export interface ModuleImportPlans {
   executerAnalyserPlan(entree: { pieces_jointes: readonly string[]; adresse?: string; reponses?: Obj; enregistrer?: boolean }, d: DependancesAnalyse): Promise<ResultatAnalyse>;
   donneesCarte?(plan: unknown, o?: Obj): Obj;
+  /** LECTURE-PLANS-2 : edge ou service moteur (PDF > 10 Mo ou dessin > 512 Ko). Absent : tout est lu ici. */
+  orientationAnalyse?(fichiers: readonly { nom: string; octets: Uint8Array }[]): { cible: 'edge' | 'service-moteur'; raison: string };
 }
 
 export interface DependancesImport {
@@ -66,6 +76,10 @@ export interface DependancesImport {
   /** PROJET_CORE_ACCEPTER_V2=1 (lu par index.ts ; jamais posé par ce code). */
   readonly accepterV2: boolean;
   readonly maintenant?: () => Date;
+  /** Intégration MPP 3 : taille d'une pièce jointe (métadonnées du stockage, RLS) ; null si inconnue. */
+  taille?(chemin: string): Promise<number | null>;
+  /** Intégration MPP 3 : file du service moteur sous le JWT de l'utilisateur (RLS) ; absente : pas de lecture lourde. */
+  readonly moteur?: PortMoteur | null;
 }
 
 function json(corps: unknown, statut = 200): Response {
@@ -129,22 +143,29 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   if (!e.ok) return refus(400, 'requete_invalide', e.message);
   const entree = e.entree;
 
-  // 1. Fichiers (RLS) + plafonds (taille, pages de PDF).
+  // 1. Fichiers (RLS) + plafonds (taille) ; une planche lourde part au service moteur (intégration MPP 3).
   const fichiers = new Map<string, Uint8Array>();
-  let pagesPdf = 0;
-  for (const chemin of entree.pieces_jointes) {
-    const octets = await d.telecharger(chemin);
-    if (!octets) return refus(404, 'introuvable', `Pièce jointe introuvable : ${chemin.split('/').pop()}`);
-    if (octets.length > TAILLE_MAX_FICHIER) return refus(413, 'trop_lourd', `Fichier de plus de ${TAILLE_MAX_FICHIER / 1048576} Mo : envoyez un plan par niveau.`);
-    if (estPdf(octets)) {
-      let n: number;
-      try { n = await d.compterPagesPdf(octets); } catch { return refus(422, 'pdf_illisible', `PDF illisible : ${chemin.split('/').pop()}`); }
-      pagesPdf += n;
-      if (pagesPdf > MAX_PAGES_PDF_PAR_APPEL) {
-        return refus(422, 'trop_de_pages', `Au plus ${MAX_PAGES_PDF_PAR_APPEL} pages de PDF par analyse (${pagesPdf} pages reçues au moins) : joignez seulement les pages des plans de niveaux, en plusieurs fois si besoin.`);
-      }
+  let versMoteur: string | null = null;
+  if (d.moteur && d.taille) {
+    for (const chemin of entree.pieces_jointes) {
+      const t = /\.pdf$/i.test(chemin) ? await d.taille(chemin).catch(() => null) : null;
+      if (t !== null && t > SEUIL_MOTEUR_PDF) { versMoteur = `PDF de ${Math.round(t / 1048576)} Mo`; break; }
     }
-    fichiers.set(chemin, octets);
+  }
+  if (!versMoteur) {
+    for (const chemin of entree.pieces_jointes) {
+      const octets = await d.telecharger(chemin);
+      if (!octets) return refus(404, 'introuvable', `Pièce jointe introuvable : ${chemin.split('/').pop()}`);
+      if (octets.length > TAILLE_MAX_FICHIER) {
+        if (d.moteur && estPdf(octets)) { versMoteur = `PDF de ${Math.round(octets.length / 1048576)} Mo`; break; }
+        return refus(413, 'trop_lourd', `Fichier de plus de ${TAILLE_MAX_FICHIER / 1048576} Mo : envoyez un plan par niveau.`);
+      }
+      fichiers.set(chemin, octets);
+    }
+  }
+  if (!versMoteur && d.moteur && d.module.orientationAnalyse) {
+    const o = d.module.orientationAnalyse([...fichiers].map(([c, octets]) => ({ nom: c.split('/').pop()!, octets })));
+    if (o.cible === 'service-moteur') versMoteur = o.raison;
   }
 
   // 2. Projet de la conversation (RLS) et sa version courante (précédent v2 éventuel).
@@ -161,9 +182,31 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   }
   const precedentV2 = majeure(grapheCourant) === 2 ? grapheCourant : null;
 
+  // 2 bis. Planche lourde : file du service moteur (rien n'est analysé ici).
+  let r: ResultatAnalyse;
+  let viaMoteur: Obj | null = null;
+  if (versMoteur && d.moteur) {
+    const m = await passerParLeMoteur(d.moteur, entree, versMoteur, projetId && projet ? projetId : null, courante);
+    if (m.reponse) return m.reponse;
+    r = m.resultat!;
+    viaMoteur = m.suivi!;
+  } else {
+  // 1 bis. Lecture ICI : au plus 4 pages de PDF par appel.
+  let pagesPdf = 0;
+  for (const [chemin, octets] of fichiers) {
+    if (estPdf(octets)) {
+      let n: number;
+      try { n = await d.compterPagesPdf(octets); } catch { return refus(422, 'pdf_illisible', `PDF illisible : ${chemin.split('/').pop()}`); }
+      pagesPdf += n;
+      if (pagesPdf > MAX_PAGES_PDF_PAR_APPEL) {
+        return refus(422, 'trop_de_pages', `Au plus ${MAX_PAGES_PDF_PAR_APPEL} pages de PDF par analyse (${pagesPdf} pages reçues au moins) : joignez seulement les pages des plans de niveaux, en plusieurs fois si besoin.`);
+      }
+    }
+  }
+
   // 3. Analyse par le module pur du Studio.
   const maintenant = (d.maintenant ?? (() => new Date()))().toISOString();
-  const r = await d.module.executerAnalyserPlan(
+  r = await d.module.executerAnalyserPlan(
     { pieces_jointes: entree.pieces_jointes, ...(entree.adresse ? { adresse: entree.adresse } : {}), ...(entree.reponses ? { reponses: entree.reponses } : {}), ...(entree.enregistrer === false ? { enregistrer: false } : {}) },
     {
       lireFichier: async (chemin) => {
@@ -176,6 +219,7 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
       precedent: precedentV2,
     },
   );
+  }
 
   // 4. Enregistrement de la version (code de projet-core-v1, client de l'utilisateur).
   const data: Obj = { ...(r.data ?? {}) };
@@ -220,12 +264,61 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   }
   data['enregistre'] = enregistrement.enregistre;
   data['enregistrement'] = enregistrement;
+  if (viaMoteur) data['service_moteur'] = viaMoteur;
 
   // 5. Carte du chat : SVG par niveau (pour l'interface), séparée de ce que lit le modèle.
   const bloc = typeof data['bloc'] === 'string' ? data['bloc'] as string : null;
   delete data['bloc'];
   let carte: unknown = null;
   if (bloc) { try { carte = JSON.parse(bloc.replace(/^```mimmoza-plan\n/, '').replace(/\n```$/, '')); } catch { carte = null; } }
-  const message = `${r.message.replace(' Version du projet préparée (à enregistrer par projet-core-v1).', '')}${enregistrement.enregistre ? ` Enregistré comme version ${String(enregistrement.version['n'])} du projet.` : ` Non enregistré : ${enregistrement.raison}.`}`;
+  const message = `${viaMoteur ? 'Plan lu par le service moteur (planche lourde). ' : ''}${r.message.replace(' Version du projet préparée (à enregistrer par projet-core-v1).', '')}${enregistrement.enregistre ? ` Enregistré comme version ${String(enregistrement.version['n'])} du projet.` : ` Non enregistré : ${enregistrement.raison}.`}`;
   return json({ ok: true, resultat: { status: r.status, source: r.source, message, data }, mimmoza_plan: carte, enregistrement });
+}
+
+/**
+ * Intégration MPP 3 — planche lourde : travail « analyser-plan » de la file du service moteur. Rend soit une RÉPONSE
+ * (en file, en cours, échec, annulé, refus), soit le RÉSULTAT d'un travail terminé (relu, puis enregistré par l'appelant
+ * exactement comme une lecture faite ici). Le travail d'une même demande (mêmes chemins, adresse et réponses) est
+ * retrouvé dans les travaux récents du projet, quelle que soit la version source : redemander suit le même travail.
+ */
+async function passerParLeMoteur(
+  moteur: PortMoteur, entree: EntreeImport, raison: string, projetId: string | null, courante: Obj | null,
+): Promise<{ reponse?: Response; resultat?: ResultatAnalyse; suivi?: Obj }> {
+  const lourd = `Plan trop lourd pour une lecture immédiate (${raison})`;
+  if (!projetId) {
+    return { reponse: refus(422, 'projet_requis', `${lourd} : il doit être lu par le service moteur de Mimmoza, qui travaille sur un projet. Rattachez la conversation à un projet, puis redemandez la lecture.`) };
+  }
+  if (!courante || typeof courante['id'] !== 'string') {
+    return { reponse: refus(422, 'version_requise', `${lourd} : le projet n’a pas encore de version, le service moteur ne peut pas y rattacher la lecture.`) };
+  }
+  const params: Obj = { pieces_jointes: entree.pieces_jointes, ...(entree.adresse ? { adresse: entree.adresse } : {}), ...(entree.reponses ? { reponses: entree.reponses } : {}) };
+  let job: TravailMoteurLu | null = null;
+  let nouveau = false;
+  try {
+    const cible = canonique(params);
+    job = (await moteur.travauxRecents(projetId, OPERATION_ANALYSER_PLAN)).find((j) => canonique(j.params ?? {}) === cible) ?? null;
+    if (!job) {
+      const cle = await cleIdempotenceMoteur(String(courante['id']), OPERATION_ANALYSER_PLAN, params);
+      const rep = await moteur.demander({ projetId, versionId: String(courante['id']), operation: OPERATION_ANALYSER_PLAN, params, cle, conversationId: entree.conversation_id ?? null });
+      job = rep.job; nouveau = !rep.deja;
+    }
+  } catch (e) {
+    return { reponse: refus(503, 'moteur_indisponible', `${lourd} et la file du service moteur est indisponible (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}). Rien n’est lu ; réessayez plus tard ou envoyez un plan par niveau plus léger.`) };
+  }
+  const s = suiviTravail(job);
+  const suivi: Obj = { job_id: job.id, etat: s.etat, libelle: s.libelle, raison_orientation: raison, ...(typeof job.progression === 'number' ? { progression: job.progression } : {}), ...(job.erreur ? { erreur: job.erreur } : {}) };
+  const analyse = (job.resultat && typeof job.resultat === 'object' ? (job.resultat['donnees'] as Obj | undefined)?.['analysePlan'] : null) as ResultatAnalyse | null;
+  if (s.etat === 'termine' && analyse && typeof analyse.message === 'string') return { resultat: analyse, suivi };
+  const court = job.id.slice(0, 8);
+  const message = s.etat === 'en_file'
+    ? `${lourd} : lecture ${nouveau ? 'mise' : 'toujours'} EN FILE sur le service moteur (travail ${court}). ${PHRASE_DEPEND_DU_PC} Rien n’est encore lu : redemandez la lecture (mêmes fichiers) pour suivre ou afficher le résultat.`
+    : s.etat === 'en_cours'
+      ? `Lecture du plan EN COURS sur le service moteur (travail ${court}) : ${s.phrase} Rien n’est encore lu : redemandez la lecture (mêmes fichiers) pour afficher le résultat.`
+      : s.etat === 'termine'
+        ? `Le service moteur a terminé le travail ${court} sans résultat de lecture exploitable : rien n’est enregistré.`
+        : s.etat === 'annule'
+          ? `La lecture du plan par le service moteur a été annulée (travail ${court}) : rien n’est lu ni enregistré.`
+          : `La lecture du plan par le service moteur a ÉCHOUÉ (travail ${court}). ${s.phrase} Rien n’est enregistré. Pour réessayer, déposez à nouveau le plan (ou un plan par niveau).`;
+  const status: ResultatAnalyse['status'] = s.etat === 'en_file' || s.etat === 'en_cours' ? 'partial' : 'error';
+  return { reponse: json({ ok: true, resultat: { status, source: 'import-plans', message, data: { enregistre: false, service_moteur: suivi } }, mimmoza_plan: null, service_moteur: suivi }) };
 }

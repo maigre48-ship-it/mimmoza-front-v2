@@ -10,6 +10,8 @@
 // · Sortie : `mimmoza_plan` (carte avec SVG) va à l'interface ; le modèle reçoit la même sortie SANS la carte ni la
 //   maquette complète (sortiePourModele) — il n'a ni à recopier un bloc, ni à lire du SVG.
 // Module pur (fetch injecté) : testé sous Node par l'adaptateur Deno.
+// Intégration MPP 3 : une planche lourde est confiée par import-plans-v1 au service moteur (file moteur_jobs) ; la
+// sortie porte alors `data.service_moteur` (état honnête) et aucune carte ; la consigne n° 16 dit comment en parler.
 // =============================================================================
 import type { OutilDef, ResultatOutil } from './types.ts';
 
@@ -58,7 +60,10 @@ export const CONSIGNE_ANALYSER_PLAN =
   + '(pieces_jointes = ces chemins) AVANT de répondre. La carte du plan (aperçu, incertitudes, questions) s’affiche seule : ne recopie ni '
   + 'le plan ni ses chiffres en tableau ; résume en deux phrases ce qui est lu et ce qui est supposé. Pose d’abord les questions BLOQUANTES '
   + 'rendues par l’outil ; ne complète jamais une dimension manquante ; rappelle analyser_plan avec `reponses` quand l’utilisateur répond. '
-  + 'Dis si le plan est enregistré comme version du projet, sinon pourquoi (rubrique enregistrement).';
+  + 'Dis si le plan est enregistré comme version du projet, sinon pourquoi (rubrique enregistrement). '
+  + 'PLANCHE LOURDE (rubrique service_moteur) : la lecture est confiée au service moteur et dépend du PC moteur ; dis l’état tel quel '
+  + '(« en file », « en cours », « échec » avec sa raison), sans délai promis et sans décrire un plan non lu ; rappelle analyser_plan '
+  + 'avec les mêmes chemins quand l’utilisateur demande où en est la lecture.';
 
 type Obj = Record<string, unknown>;
 

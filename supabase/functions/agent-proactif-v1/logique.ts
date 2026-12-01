@@ -13,6 +13,7 @@
 // bloque la création d'une nouvelle (les événements attendent le passage suivant).
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { JETON_VALEUR_EUR, MARGE_CHAT, USD_VERS_EUR } from '../_shared/billing/catalogue.ts';
 import {
   briefingDeterministe,
   dedoublonner,
@@ -83,7 +84,8 @@ export type Tier = 'haiku' | 'sonnet' | 'opus';
 const TIER_RATES: Record<Tier, { in: number; out: number }> = {
   haiku: { in: 1, out: 5 }, sonnet: { in: 3, out: 15 }, opus: { in: 5, out: 25 },
 };
-const JETON_VALUE_EUR = 0.10, MARGIN = 3, USD_TO_EUR = 0.95;
+// Intégration MPP 3 : valeur du jeton, marge et taux lus dans le catalogue UNIQUE de facturation (MC-0), comme copilot-chat.
+const JETON_VALUE_EUR = JETON_VALEUR_EUR, MARGIN = MARGE_CHAT, USD_TO_EUR = USD_VERS_EUR;
 export function debitJetons(tier: Tier, entree: number, sortie: number, recherches = 0): number {
   const r = TIER_RATES[tier];
   const eur = ((entree * r.in + sortie * r.out) / 1_000_000) * USD_TO_EUR + recherches * 0.01 * USD_TO_EUR;
