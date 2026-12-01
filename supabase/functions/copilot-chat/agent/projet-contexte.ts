@@ -233,6 +233,46 @@ function indicateursBilan(r: ResultatBilanUnique): Record<string, unknown> {
   };
 }
 
+/* ───── ORCH-2 (01/12, soir — banc R26d) : montants à citer, ARRONDIS PAR LE CODE ─────
+ * Le moteur rend des décimales (11015333.33 €, 351.58 €/m²) ; le modèle arrondissait de tête, et tronquait parfois
+ * (« 351 €/m² » pour 351,58). Le code fournit la forme à citer : euros à l'unité (arrondi au plus proche), pourcentages
+ * à une décimale, séparateur de milliers français. */
+const milliers = (n: number): string => String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+/** 11015333.33 → « 11 015 333 € » ; -5000 → « -5 000 € ». Pure. */
+export function euros(n: number | null | undefined, suffixe = '€'): string | null {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+  const r = Math.round(n);
+  return `${r < 0 ? '-' : ''}${milliers(r)} ${suffixe}`;
+}
+/** 18 → « 18 % » ; 104.224 → « 104,2 % ». Pure. */
+export function pourcent(n: number | null | undefined): string | null {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return null;
+  return `${String(Math.round(n * 10) / 10).replace('.', ',')} %`;
+}
+const valeurDe = (x: unknown): number | null => {
+  if (typeof x === 'number') return x;
+  const o = obj(x);
+  return typeof o.valeur === 'number' ? o.valeur : null;
+};
+/** Montants à citer tels quels, depuis une sortie de projet_bilan (clés *_eur, *_eur_m2…, *_pct). Pure. */
+export function aCiter(data: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  const parcourir = (o: Record<string, unknown>, prefixe: string) => {
+    for (const [k, x] of Object.entries(o)) {
+      if (k === 'hypotheses' || k === 'hypotheses_moteur_par_defaut' || k === 'etude' || k === 'a_citer') continue;
+      const v = valeurDe(x);
+      const cle = prefixe ? `${prefixe}.${k}` : k;
+      if (v !== null && /_pct(_ca)?$/.test(k)) { const f = pourcent(v); if (f) out[cle] = f; }
+      else if (v !== null && /par_m2|_eur_m2/.test(k)) { const f = euros(v, '€/m²'); if (f) out[cle] = f; }
+      else if (v !== null && /_eur$/.test(k)) { const f = euros(v); if (f) out[cle] = f; }
+      else if (x && typeof x === 'object' && !Array.isArray(x) && !('valeur' in (x as object))) parcourir(x as Record<string, unknown>, cle);
+    }
+  };
+  parcourir(data, '');
+  return out;
+}
+const avecACiter = (data: Record<string, unknown>): Record<string, unknown> => ({ ...data, a_citer: aCiter(data) });
+
 /** Lit les hypothèses (message de l'utilisateur → étude → 3D préparée → coefficient de l'existant) ; aucune n'est inventée. Pure. */
 export function hypothesesPremierBilan(h: Record<string, unknown>, etude: EtudeLue | null, prep: { sdp_estimee_m2?: unknown; surface_parcelle_m2?: unknown } | null): { hyps: Hypothese[]; entrees: EntreesBilan | null; manques: string[]; question: string | null } {
   const hyps: Hypothese[] = [];
@@ -282,13 +322,13 @@ export async function executerProjetBilan(input: Record<string, unknown>, deps: 
   if (etude && ca !== null && ca > 0) {
     return {
       status: 'ok', source: 'Bilan promoteur enregistré (Mimmoza)',
-      message: 'Bilan ENREGISTRÉ de l’étude : présente ces montants tels quels (convention : marge / CA).',
-      data: {
+      message: 'Bilan ENREGISTRÉ de l’étude : présente ces montants tels quels, sous la forme de « a_citer » (convention : marge / CA).',
+      data: avecACiter({
         nature: 'bilan enregistré', etude: { id: etude.id, titre: etude.titre, maj_le: etude.maj_le },
         bilan_finalise: bilan.done === true, ca_previsionnel_eur: ca, prix_revient_total_eur: nb(bilan.prix_revient_total), marge_nette_eur: nb(bilan.marge_nette),
         taux_marge_nette_pct: nb(bilan.taux_marge_nette_pct), prix_foncier_eur: nb(bilan.prix_foncier), fonds_propres_eur: nb(bilan.fonds_propres),
         duree_operation_mois: nb(bilan.duree_mois), tri_pct: nb(bilan.tri_pct),
-      },
+      }),
     };
   }
   let prep: Awaited<ReturnType<DepsBilan['preparation']>> = null;
@@ -307,29 +347,29 @@ export async function executerProjetBilan(input: Record<string, unknown>, deps: 
     const r = calculerBilanUnique(h.entrees);
     return {
       status: 'ok', source: SOURCE_BILAN,
-      message: 'PREMIER BILAN calculé par le moteur unique : cite ces montants tels quels, marque chaque hypothèse (provenance) et pose UNE question, celle de « question_unique ». Aucun autre chiffre.',
-      data: {
+      message: 'PREMIER BILAN calculé par le moteur unique : cite ces montants sous la forme de « a_citer » (arrondis par le code), marque chaque hypothèse (provenance) et pose UNE question, celle de « question_unique ». Aucun autre chiffre.',
+      data: avecACiter({
         ...base, nature: 'premier bilan — hypothèses marquées', sens: 'à l’endroit (foncier connu)', statut_moteur: r.statut,
         indicateurs: indicateursBilan(r),
         hypotheses_moteur_par_defaut: r.hypotheses.filter((x) => x.source === 'defaut').slice(0, 14).map((x) => ({ libelle: x.libelle, valeur: x.valeur, unite: x.unite })),
         avertissements: r.avertissements.slice(0, 6), manques_moteur: r.manques,
         question_unique: h.hyps.some((x) => x.cle === 'prix_vente_eur_m2' && x.provenance !== 'utilisateur') ? 'Gardez-vous ce prix de vente au m² pour la suite ?' : 'Quelle hypothèse voulez-vous ajuster en premier ?',
-      },
+      }),
     };
   }
   const inv = chargeFonciereMaximale(h.entrees);
   const r = inv.chargeFonciereMax !== null ? calculerBilanUnique({ ...h.entrees, foncier: { ...h.entrees.foncier, prixEur: inv.chargeFonciereMax } }) : null;
   return {
     status: inv.chargeFonciereMax !== null ? 'ok' : 'incomplet', source: SOURCE_BILAN,
-    message: 'PREMIER BILAN À REBOURS (prix du terrain inconnu) : charge foncière maximale pour la marge cible, calculée par le moteur unique. Cite ces montants tels quels, marque les hypothèses, puis UNE question : « Quel prix d’acquisition du terrain retenez-vous ? »',
-    data: {
+    message: 'PREMIER BILAN À REBOURS (prix du terrain inconnu) : charge foncière maximale pour la marge cible, calculée par le moteur unique. Cite ces montants sous la forme de « a_citer » (arrondis par le code), marque les hypothèses, puis UNE question : « Quel prix d’acquisition du terrain retenez-vous ? »',
+    data: avecACiter({
       ...base, nature: 'premier bilan — hypothèses marquées', sens: 'à rebours (foncier inconnu)',
       charge_fonciere_max_ht_eur: inv.chargeFonciereMax, par_m2_sdp_eur: inv.parM2Sdp, par_m2_terrain_eur: inv.parM2Terrain,
       marge_cible_pct_ca: inv.margeCiblePctCa, marge_cible_source: inv.margeCibleSource === 'defaut' ? 'défaut du moteur' : 'utilisateur',
       ...(inv.motif ? { motif: inv.motif } : {}),
       ...(r ? { indicateurs_au_prix_maximal: indicateursBilan(r), hypotheses_moteur_par_defaut: r.hypotheses.filter((x) => x.source === 'defaut').slice(0, 14).map((x) => ({ libelle: x.libelle, valeur: x.valeur, unite: x.unite })) } : {}),
       question_unique: 'Quel prix d’acquisition du terrain retenez-vous ?',
-    },
+    }),
   };
 }
 

@@ -35,7 +35,7 @@ import type {
 import { STATUTS_FINAUX, TYPES_MISSION } from './types.ts';
 import { memeTerrainCriteres, missionConceptionDeReference } from '../../../../src/lib/studio/parcours.ts';
 // VIS-21 : panne du fournisseur d'IA → mission EN PAUSE (reprenable), jamais en échec ni débitée pour l'étape perdue.
-import { CODE_JOURNAL_FOURNISSEUR, panneFournisseurIA, questionPauseFournisseur, type PanneFournisseur } from '../../_shared/copilot-stream/fournisseurIA.ts';
+import { alerteAdminFournisseur, CODE_JOURNAL_FOURNISSEUR, panneBloquante, panneFournisseurIA, questionPauseFournisseur, type PanneFournisseur } from '../../_shared/copilot-stream/fournisseurIA.ts';
 import {
   calculerDevis, devisExpire, devisViable, ENTREE_MAX_TOKENS, estimerTokens, ETAPES_TECHNIQUES_RESERVEES, pireCasEtapeMission,
   pireCasRapportMission, SORTIE_ETAPE_MAX_TOKENS, SORTIE_RAPPORT_MAX_TOKENS,
@@ -1610,9 +1610,7 @@ async function mettreEnPauseFournisseur(c: CtxEtape, panne: PanneFournisseur, ms
   if (!ok) { c.etat.attente = null; c.etat.pause_fournisseur = null; return false; }
   await c.depot.journal(c.m.id, 'question', null, { panne }, question, 0).catch(() => {});
   await c.depot.alerteAdmin?.(CODE_JOURNAL_FOURNISSEUR,
-    panne === 'credit_epuise'
-      ? `ALERTE ADMIN — crédit du compte API Anthropic épuisé (recharger Plans & Billing) ; mission ${c.m.id.slice(0, 8)} en pause : ${texte(msg, 400)}`
-      : `fournisseur d'IA saturé ; mission ${c.m.id.slice(0, 8)} en pause : ${texte(msg, 400)}`,
+    alerteAdminFournisseur(panne, `mission ${c.m.id.slice(0, 8)} en pause : ${texte(msg, 400)}`),
     c.m.user_id, { panne, mission: c.m.id }).catch(() => {});
   return true;
 }
@@ -2001,7 +1999,7 @@ export async function travaillerMission(
       await journalErreur(c, null, `Étape interrompue : ${texte(msg, 800)}`);
       // VIS-21 : crédit du fournisseur épuisé → pause tout de suite ; surcharge répétée → pause au lieu de l'échec.
       const panne = panneFournisseurIA(msg);
-      if (panne && !etat.en_vol && (panne === 'credit_epuise' || n >= ERREURS_IDENTIQUES_MAX)) {
+      if (panne && !etat.en_vol && (panneBloquante(panne) || n >= ERREURS_IDENTIQUES_MAX)) {
         if (await mettreEnPauseFournisseur(c, panne, msg)) return { etapes: etapes + 1, issue: 'pause_fournisseur' };
       }
       if (n >= ERREURS_IDENTIQUES_MAX) {

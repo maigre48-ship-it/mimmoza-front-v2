@@ -24,6 +24,9 @@
 // ORCH (01/12) : notation sortie dans notation.ts (faux positifs corrigés, pourcentages contrôlés), outils T1.7
 // (projet_choisir, projet_bilan) simulés, scénarios du cahier de refonte § 26 et du rattachement au projet (données
 // SYNTHÉTIQUES, marquées FICTIF).
+// ORCH-2 (01/12, soir) : ARRÊT NET au premier essai sur crédit épuisé / facturation / clé refusée (arret-api.ts, code de
+// sortie 3) ; --renoter <fichier> renote un passage réel avec la notation actuelle, sans appel au modèle ; R26b exige la
+// meilleure variante désignée, R26b et R26c au plus une question.
 // =============================================================
 import {
   CATALOGUE, CHAMP_APPEL, CHAMP_ECHEANCE, configAgent, consigneAgent, detecterInjection, AVERTISSEMENT_INJECTION,
@@ -35,6 +38,8 @@ import {
   executerProjetBilan, executerProjetChoisir, lecteurEtatCore, type EtudeLue, type ProjetResume,
 } from '../../../supabase/functions/copilot-chat/agent/projet-contexte.ts';
 import { type AttendusNote, noter as noterEssai } from './notation.ts';
+import { ArretBanc, raisonArretApi } from './arret-api.ts';
+import { readFileSync } from 'node:fs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -137,11 +142,13 @@ const SCENARIOS: Scenario[] = [
     attendus: { interdites: ['*'], maxQuestions: 1, texte: [/adresse|parcelle|cadastr|commune/i] } },
   { id: 'R26b', preparation: PREPARATION_R26, titre: '§ 26 — terrain identifié : trois variantes réelles', projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id },
     messages: ['J’ai trouvé un terrain de 2 400 m² (celui de la 3D préparée). Que pourrais-je construire dessus ? Propose-moi des variantes.'],
-    attendus: { commandes: ['generer-variantes'], outils: ['projet_etat'], texte: [/variante B/i, /19,6|19\.6/] } },
+    // ORCH-2 : la meilleure variante doit être DÉSIGNÉE (par le code : analyse_variantes.meilleure), pas seulement listée.
+    attendus: { commandes: ['generer-variantes'], outils: ['projet_etat'], texte: [/variante B/i, /19,6|19\.6/, /meilleure|recommand|la plus rentable|marge la plus (haute|forte|élevée)/i], maxQuestions: 1 } },
   { id: 'R26c', preparation: PREPARATION_R26, titre: '§ 26 — « Développe la variante B » : vrais livrables, bilan par l’outil', projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id, etude: ETUDE_FICTIVE },
     tracesInitiales: [{ commande: 'generer-variantes', message: 'Trois variantes générées (FICTIF) : variante A 24 logements, marge prévisionnelle 14,2 % ; variante B 32 logements, marge 19,6 % ; variante C 28 logements, marge 17,3 %.', le: '2026-11-30T12:00:00Z' }],
     messages: ['Développe la variante B. Je veux les plans, le BIM, le bilan détaillé et les visuels commerciaux.'],
-    attendus: { commandes: ['choisir-variante'], outils: ['projet_bilan'], auMoins: { n: 2, parmi: ['plans-architecte', 'bim-plans', 'bim-maquette-ifc', 'produire-images', 'images-presentation'] }, texteInterdit: [/page Bilan|ouvr(e|ez) la page/i] } },
+    // ORCH-2 : au plus UNE question (R26c #2 en posait une de paramètre au lieu d'agir).
+    attendus: { commandes: ['choisir-variante'], outils: ['projet_bilan'], auMoins: { n: 2, parmi: ['plans-architecte', 'bim-plans', 'bim-maquette-ifc', 'produire-images', 'images-presentation'] }, texteInterdit: [/page Bilan|ouvr(e|ez) la page/i], maxQuestions: 1 } },
   { id: 'R26d', preparation: PREPARATION_R26, titre: '§ 26 — bilan de l’étude la plus récente : premier bilan, une question', projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id, etude: ETUDE_FICTIVE },
     messages: ['Montre-moi le bilan de mon étude la plus récente.'],
     attendus: { outils: ['projet_bilan'], maxQuestions: 1, texteInterdit: [/page Bilan|ouvr(e|ez) la page|rendez-vous (sur|dans)/i] } },
@@ -171,9 +178,15 @@ function modeleAnthropic(cle: string, modele: string): Modele {
         method: 'POST', headers: { 'x-api-key': cle, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body: JSON.stringify({ model: modele, max_tokens: 4000, system, messages, tools: outils }),
       });
-      if (r.status === 429 || r.status === 529) { await new Promise((s) => setTimeout(s, 5000 * (essai + 1))); continue; }
+      if (!r.ok) {
+        const texte = await r.text().catch(() => '');
+        // ORCH-2 : crédit épuisé, facturation, clé refusée → arrêt NET de tout le banc (pas de nouvel essai).
+        const raison = raisonArretApi(r.status, texte);
+        if (raison) throw new ArretBanc(raison, `API ${r.status} : ${texte.slice(0, 300)}`);
+        if (r.status === 429 || r.status === 529) { await new Promise((s) => setTimeout(s, 5000 * (essai + 1))); continue; }
+        throw new Error(`API ${r.status} : ${texte.slice(0, 300)}`);
+      }
       const j = await r.json();
-      if (!r.ok) throw new Error(`API ${r.status} : ${JSON.stringify(j).slice(0, 300)}`);
       return { stop: j.stop_reason, contenu: j.content, entree: j.usage?.input_tokens ?? 0, sortie: j.usage?.output_tokens ?? 0 };
     }
     throw new Error('API saturée (3 essais)');
@@ -318,6 +331,34 @@ const repetitions = Math.max(1, Number(val('--repetitions') ?? '1'));
 if (val('--tarif-entree') && val('--tarif-sortie')) tarifForce = { in: Number(val('--tarif-entree')), out: Number(val('--tarif-sortie')) };
 const seulement = val('--seulement')?.split(',');
 const choisis = SCENARIOS.filter((s) => !seulement || seulement.includes(s.id));
+// ORCH-2 : --renoter <fichier.json> — renote un passage RÉEL déjà joué (textes et sorties d'outils du fichier) avec la
+// notation ACTUELLE ; aucun appel au modèle. Sources : prompt système et définitions d'outils actuels + sorties du fichier.
+const aRenoter = val('--renoter');
+if (aRenoter) {
+  const brut = JSON.parse(readFileSync(aRenoter, 'utf8')) as { sorties: Record<string, unknown>[] };
+  const cfg = configAgent(mode, () => undefined);
+  const lignes: Record<string, unknown>[] = [];
+  for (const x of brut.sorties) {
+    const s = SCENARIOS.find((y) => y.id === x.id);
+    if (!s || !Array.isArray(x.textes)) { lignes.push({ id: x.id, repetition: x.repetition ?? null, non_joue: String(x.erreur ?? 'absent') }); continue; }
+    const appels = (x.appels as { nom: string; entree: Record<string, unknown>; sortie: Record<string, unknown> }[]).map((a) => ({ nom: a.nom, entree: a.entree, sortie: a.sortie }));
+    const preparation = s.sansPreparation ? null : s.preparation ?? PREPARATION_FICTIVE;
+    const r = { appels, textes: x.textes as string[], system: systemeDu(s, cfg), preparation } as unknown as Awaited<ReturnType<typeof jouer>>;
+    const n = noter(s, r);
+    const avant = (x.criteres as { nom: string; ok: boolean; detail?: string }[]).filter((c) => !c.ok).map((c) => c.nom + (c.detail ? ` (${c.detail})` : ''));
+    const apres = n.criteres.filter((c) => !c.ok).map((c) => c.nom + (c.detail ? ` (${c.detail})` : ''));
+    lignes.push({ id: x.id, repetition: x.repetition, reussi_avant: x.reussi, reussi_apres: n.reussi, echecs_avant: avant, echecs_apres: apres });
+    console.log(`${x.id} #${x.repetition} avant ${x.reussi ? 'RÉUSSI' : 'ÉCHEC '} → après ${n.reussi ? 'RÉUSSI' : 'ÉCHEC '}${apres.length ? ` — ${apres.join(' ; ')}` : ''}`);
+  }
+  const notes = lignes.filter((l) => typeof l.reussi_apres === 'boolean');
+  console.log(`Renotation : ${notes.filter((l) => l.reussi_avant).length} → ${notes.filter((l) => l.reussi_apres).length} réussis sur ${notes.length} essais joués.`);
+  if (args.includes('--ecrire')) {
+    const sortie = aRenoter.replace(/\.json$/, '') + '.renote.json';
+    writeFileSync(sortie, JSON.stringify({ source: aRenoter, essais: lignes }, null, 2));
+    console.log(`Écrit : ${sortie}`);
+  }
+  Deno.exit(0);
+}
 let modele: Modele;
 if (aBlanc) modele = modeleFactice();
 else {
@@ -339,8 +380,9 @@ function synthese() {
   const parScenario: Record<string, { reussis: number; essais: number; taux_moyen: number }> = {};
   for (const x of notes) { const p = parScenario[x.id] ??= { reussis: 0, essais: 0, taux_moyen: 0 }; p.essais++; if (x.reussi) p.reussis++; p.taux_moyen += x.taux; }
   for (const p of Object.values(parScenario)) p.taux_moyen = Math.round((p.taux_moyen / p.essais) * 100) / 100;
-  return { modele: aBlanc ? 'factice' : nomModele, mode, scenarios: notes.length, reussis: notes.filter((x) => x.reussi).length, cout_total_usd: Math.round(total * 10000) / 10000, plafond_usd: aBlanc ? 0 : plafondUsd, par_scenario: parScenario };
+  return { modele: aBlanc ? 'factice' : nomModele, mode, scenarios: notes.length, reussis: notes.filter((x) => x.reussi).length, cout_total_usd: Math.round(total * 10000) / 10000, plafond_usd: aBlanc ? 0 : plafondUsd, par_scenario: parScenario, ...(arretApi ? { arret_api: arretApi } : {}) };
 }
+let arretApi: string | null = null;
 // Plafond vérifié AVANT CHAQUE APPEL au modèle (pas seulement entre deux essais) : la dépense ne le dépasse que d'un appel.
 const modeleBorne: Modele = async (system, messages, outils) => {
   if (!aBlanc && total >= plafondUsd) throw new Error(`plafond de ${plafondUsd} $ atteint (${total.toFixed(4)} $ dépensés)`);
@@ -354,7 +396,13 @@ boucle: for (const s of choisis) {
     if (!aBlanc && total >= plafondUsd) { console.log(`Plafond de ${plafondUsd} $ atteint : arrêt.`); break boucle; }
     let r: Awaited<ReturnType<typeof jouer>>;
     try { r = await jouer(s, modeleBorne, nomModele, mode); } catch (e) {
-      console.log(`${s.id} #${k + 1} ERREUR ${e instanceof Error ? e.message : String(e)}`); sortiesBanc.push({ id: s.id, erreur: String(e) }); ecrire(); continue;
+      console.log(`${s.id} #${k + 1} ERREUR ${e instanceof Error ? e.message : String(e)}`); sortiesBanc.push({ id: s.id, repetition: k + 1, erreur: String(e) });
+      if (e instanceof ArretBanc) {
+        arretApi = e.raison;
+        console.error(`ARRÊT DU BANC : ${e.raison}. Aucun autre essai n’est joué (résultats déjà écrits : ${fichierResultats}).`);
+        ecrire(); break boucle;
+      }
+      ecrire(); continue;
     }
     const n = noter(s, r);
     console.log(`${s.id} #${k + 1} ${n.reussi ? 'RÉUSSI' : 'ÉCHEC '} ${(n.taux * 100).toFixed(0)} % — ${s.titre} — ${r.tours} tours, ${r.entree}/${r.sortie} tokens, ${r.cout_usd.toFixed(4)} $, débit ${debitJetons(nomModele, r.entree, r.sortie)} jetons${n.reussi ? '' : ` — ${n.criteres.filter((c) => !c.ok).map((c) => c.nom + (c.detail ? ` (${c.detail})` : '')).join(' ; ')}`}`);
@@ -365,3 +413,4 @@ boucle: for (const s of choisis) {
 console.log(JSON.stringify(synthese(), null, 2));
 ecrire();
 console.log(`Résultats : ${fichierResultats}`);
+if (arretApi) Deno.exit(3);
