@@ -34,7 +34,7 @@ export function ApercuPlan({ bloc }: { bloc: BlocApercuPlan }) {
       )}
       <div ref={cadre} className="mzr-plan" tabIndex={0} aria-label={`Plan ${libelleNiveau ?? ''} — utilisez les barres de défilement ou les flèches pour vous déplacer`}>
         {etat.phase === 'ok'
-          ? <img src={etat.url} alt={`${bloc.titre}${libelleNiveau ? `, ${libelleNiveau}` : ''}`} style={{ width: `${zoom * 100}%` }} loading="lazy" decoding="async" />
+          ? <img src={etat.url} alt={`${bloc.titre}${libelleNiveau ? `, ${libelleNiveau}` : ''}`} style={zoom === 1 ? { maxWidth: '100%', maxHeight: 500, margin: '0 auto' } : { width: `${zoom * 100}%` }} loading="lazy" decoding="async" />
           : <p className="mzr-secondaire">{etat.phase === 'erreur' ? 'Plan inaccessible.' : 'Chargement du plan…'}</p>}
       </div>
       <div className="mzr-outils">

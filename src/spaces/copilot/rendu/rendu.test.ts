@@ -258,7 +258,7 @@ test('workspace : événement annulable ; non traité → false (repli du compos
 });
 
 test('format : montants courts, pourcentages, meilleure marge unique', () => {
-  assert.equal(eurosCourts(12_480_000), '12,5 M€');
+  assert.equal(eurosCourts(12_480_000), '12,48 M€');
   assert.equal(eurosCourts(845_000), '845 k€');
   assert.equal(afficherChiffre({ valeur: 19.6, unite: 'PCT', source: 'calcule', ref: 'x' }), '19,6 %');
   const m = (v: number) => ({ valeur: v, unite: 'PCT' as const, source: 'calcule' as const, ref: 'x' });

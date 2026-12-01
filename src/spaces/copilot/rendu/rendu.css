@@ -54,8 +54,13 @@
 /* Actions contextuelles : au survol, au focus, ou après sélection ; toujours visibles sur écran tactile. */
 .mzr-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .mzr-actions--survol { opacity: 0; transition: opacity 0.15s; }
+/* Sur une variante, les actions se superposent au haut de l'image : aucune place réservée quand elles sont masquées. */
+.mzr-variante { position: relative; }
+.mzr-variante .mzr-actions--survol { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 1; }
+.mzr-variante .mzr-actions--survol .mzr-bouton { padding: 5px 10px; font-size: 13px; box-shadow: 0 1px 3px rgb(16 24 40 / 0.12); }
 .mzr-variante:hover .mzr-actions--survol, .mzr-variante:focus-within .mzr-actions--survol, .mzr-variante--choisie .mzr-actions--survol { opacity: 1; }
-@media (hover: none) { .mzr-actions--survol { opacity: 1; } }
+/* Écran tactile : pas de survol ; les actions apparaissent après sélection (toucher la carte). */
+@media (hover: none) { .mzr-variante:hover .mzr-actions--survol { opacity: 0; } .mzr-variante--choisie .mzr-actions--survol { opacity: 1; } }
 .mzr-actions--compact .mzr-bouton { padding: 4px 10px; font-size: 13px; }
 .mzr-actions--sombre { justify-content: center; }
 .mzr-actions--sombre .mzr-bouton { background: rgb(255 255 255 / 0.12); color: #fff; border-color: rgb(255 255 255 / 0.25); }
@@ -83,7 +88,8 @@
 
 /* ── Livrables (§ 7) ─────────────────────────────────────────────────────── */
 .mzr-livrables { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.mzr-livrable-cellule { display: grid; gap: 6px; min-width: 0; }
+.mzr-livrable-cellule { position: relative; min-width: 0; }
+.mzr-livrable-cellule .mzr-actions--compact { position: absolute; right: 14px; bottom: 12px; }
 .mzr-livrable { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 90px; max-height: 120px; padding: 14px 16px; text-align: left; font: inherit; color: inherit;
   background: var(--mzr-fond); border: 1px solid var(--mzr-bordure); border-radius: var(--mzr-rayon); box-shadow: var(--mzr-ombre); cursor: pointer; transition: border-color 0.15s; }
 .mzr-livrable:hover { border-color: color-mix(in srgb, var(--mzr-accent) 40%, var(--mzr-bordure)); }
@@ -165,7 +171,7 @@
 .mzr-onglet { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--mzr-bordure); background: var(--mzr-fond); color: var(--mzr-texte); cursor: pointer; }
 .mzr-onglet[aria-pressed="true"] { background: var(--mzr-bleu-ciel); border-color: transparent; font-weight: 600; }
 .mzr-plan { overflow: auto; max-height: 520px; border: 1px solid var(--mzr-bordure); border-radius: var(--mzr-rayon); background: #fff; }
-.mzr-plan img { display: block; max-width: none; height: auto; }
+.mzr-plan img { display: block; height: auto; }
 .mzr-plan:fullscreen { max-height: none; }
 .mzr-apercu-3d { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--mzr-rayon); text-align: left; }
 .mzr-apercu-3d__action, .mzr-visite__action { position: absolute; left: 16px; bottom: 16px; }
@@ -174,6 +180,7 @@
 .mzr-duree { position: absolute; right: 12px; bottom: 12px; padding: 2px 8px; border-radius: 6px; background: rgb(0 0 0 / 0.6); color: #fff; font-size: 13px; }
 .mzr-video { width: 100%; border-radius: var(--mzr-rayon); background: #000; aspect-ratio: 16 / 9; }
 .mzr-attente-media { display: grid; gap: 8px; }
+.mzr-apercu-3d, .mzr-visite, .mzr-attente-media, .mzr-video, .mzr-plan { max-width: 760px; }
 
 /* ── Responsive : carrousel sur mobile (§ 21) ────────────────────────────── */
 @media (max-width: 720px) {

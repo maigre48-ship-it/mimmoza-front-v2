@@ -7,7 +7,7 @@ const nf = (max: number, min = 0) => new Intl.NumberFormat('fr-FR', { maximumFra
 /** « 12,4 M€ », « 845 k€ », « 9 500 € » : montants importants lisibles en grand. */
 export function eurosCourts(v: number): string {
   const a = Math.abs(v);
-  if (a >= 1_000_000) return `${nf(a >= 10_000_000 ? 1 : 2).format(v / 1_000_000)} M€`;
+  if (a >= 1_000_000) return `${nf(2).format(v / 1_000_000)} M€`;
   if (a >= 10_000) return `${nf(0).format(Math.round(v / 1000))} k€`;
   return `${nf(0).format(Math.round(v))} €`;
 }

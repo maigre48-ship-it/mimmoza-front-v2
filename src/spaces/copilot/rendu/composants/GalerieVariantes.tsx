@@ -34,10 +34,9 @@ function CarteVariante({ v, meilleure, choisie, onChoisir, actions }: {
         {v.indicateur && <span className="mzr-variante__ligne" title={titreChiffre(v.indicateur.chiffre)}>{v.indicateur.libelle} : {afficherChiffre(v.indicateur.chiffre)}</span>}
         {v.image && <MentionNature nature={v.image.nature} />}
       </button>
-      <BarreActions classe="mzr-actions--survol" actions={actions} nomObjet={v.nom} versionObjet={versionObjet} surLocale={surLocale} />
-      {!v.image && !v.volumetrie && ctx.projetId && (
-        <BarreActions classe="mzr-actions--survol" actions={[{ action: 'produire_rendu', objet: { type: 'variante', id: v.id } }]} nomObjet={v.nom} versionObjet={versionObjet} />
-      )}
+      {/* Sans visuel : « Produire un rendu » rejoint les actions (outil de rendu réel, via l'orchestrateur). */}
+      <BarreActions classe="mzr-actions--survol" nomObjet={v.nom} versionObjet={versionObjet} surLocale={surLocale}
+        actions={!v.image && !v.volumetrie ? [{ action: 'produire_rendu', objet: { type: 'variante', id: v.id } }, ...actions] : actions} />
     </li>
   );
 }
