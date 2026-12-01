@@ -65,6 +65,7 @@ import type { DispositifCode, NiveauLoyer } from '../_shared/dispositifs/types.t
 // Le moteur ne s'importe pas l'index : ses dépendances lui sont injectées (depsMoteur).
 import { TOOL_RECHERCHER_PARCELLES, executerRechercherParcelles } from './agent/outil-rechercher-parcelles.ts';
 import { briefingPourMissionVeille } from './agent/briefing.ts';
+import { lireEtudePromoteurDuProprietaire, utilisateurDeMission } from './agent/bilan-promoteur.ts';
 import { OUTILS_AGENT_CHAT, NOMS_OUTILS_AGENT_CHAT, OUTILS_STUDIO_CHAT, NOMS_OUTILS_STUDIO } from './agent/outils.ts';
 // Lot E1 : Mimmo pilote le Studio (préparation 3D déterministe, rendus avec devis, suivi).
 import { ACTION_PREPARER_3D_CONCEPTION, preparer3DDirect, briefDuMessage, consigneBriefCarte, CONSIGNE_RENDU_STUDIO, demandePlansSeuls, depotStudioSupabase, doitForcerLancerRendu, executerOutilStudio, idRequete, ORIGINE_MIMMOZA_DEFAUT, studioPertinent, type EnvStudio } from './agent/studio.ts';
@@ -4719,6 +4720,8 @@ async function executeTool(
   input: Record<string, unknown>,
   ctx: MimmozaContext,
   auth: AuthCtx | null = null,
+  // SÉCURITÉ P0 : propriétaire d'une mission (agent_missions.user_id, lu en base) ; null hors mission.
+  missionUserId: string | null = null,
 ): Promise<ToolResult> {
   switch (name) {
     case 'get_suivi_projet': return await toolSuiviProjet(ctx, auth);
@@ -4769,7 +4772,7 @@ async function executeTool(
     case 'get_logement_social':      return await toolLogementSocial(input, ctx);
     case 'get_contexte_commune':     return await toolContexteCommune(input, ctx);
     case 'get_contacts_mairies':     return await toolContactsMairies(input, ctx);
-    case 'get_bilan_promoteur':      return await toolBilanPromoteur(input, ctx);
+    case 'get_bilan_promoteur':      return await toolBilanPromoteur(input, ctx, auth?.userId ?? missionUserId);
     case 'calculer_bilan_financier': return calculateChatBilan(input);
     case 'get_analyse_predictive':   return await toolAnalysePredictive(input, ctx);
     case 'get_dispositif_fiscal':    return await toolDispositifFiscal(input, ctx);
@@ -7692,6 +7695,8 @@ async function toolAnalysePredictive(
 async function toolBilanPromoteur(
   input: Record<string, unknown>,
   ctx: MimmozaContext,
+  // SÉCURITÉ P0 : identité VÉRIFIÉE (JWT du chat ou propriétaire de la mission), jamais ctx.user.id.
+  userId: string | null,
 ): Promise<ToolResult> {
   const studyId = str(input.study_id) ?? readChain(ctx).study_id ?? null;
   if (!studyId) {
@@ -7705,11 +7710,12 @@ async function toolBilanPromoteur(
   }
 
   try {
-    const { data, error } = await getAdmin()
-      .from('promoteur_studies')
-      .select('id, title, bilan, foncier, updated_at')
-      .eq('id', studyId)
-      .maybeSingle();
+    // SÉCURITÉ P0 : lecture bornée au propriétaire (id ET user_id) — voir agent/bilan-promoteur.ts.
+    const lu = await lireEtudePromoteurDuProprietaire(getAdmin(), studyId, userId);
+    if (lu.refus === 'identite') {
+      return { status: 'error', source: 'Bilan promoteur', message: 'Lecture du bilan impossible : identité non vérifiée.' };
+    }
+    const { data, error } = lu;
 
     if (error) {
       return { status: 'error', source: 'Bilan promoteur', message: error.message };
@@ -12086,7 +12092,7 @@ function depsMoteur(): MoteurDeps {
   return {
     // Mission : aucune session utilisateur → auth null (les outils d'écriture
     // sous identité utilisateur sont de toute façon exclus des missions).
-    executeTool: (n, i, c) => executeTool(n, i, c as unknown as MimmozaContext, null),
+    executeTool: (n, i, c) => executeTool(n, i, c as unknown as MimmozaContext, null, utilisateurDeMission(c)),
     streamLLMTurn: (p) => streamLLMTurn({
       model: p.model, system: p.system, maxTokens: p.maxTokens,
       messages: p.messages as AnthropicMessage[], tools: p.tools as ToolDef[],

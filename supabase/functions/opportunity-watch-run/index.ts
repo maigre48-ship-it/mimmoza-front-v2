@@ -17,6 +17,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { identifierAppelant, reponseNonAutorise } from "../_shared/auth/appelant.ts";
 
 const HANDLER_VERSION = "opportunity-watch-run-v1";
 const PRICE_DROP_THRESHOLD = 0.03; // >= 3 %
@@ -140,6 +141,11 @@ serve(async (req) => {
     return new Response("ok", { status: 200, headers: corsHeaders });
   }
 
+  // SÉCURITÉ P0 : verify_jwt = false — pg_cron (secret partagé), clé de service, ou compte connecté
+  // (bouton « Lancer maintenant » : UNE veille, la sienne, voir plus bas).
+  const appelant = await identifierAppelant(req, ["cron", "service", "utilisateur"]);
+  if (!appelant) return reponseNonAutorise(corsHeaders);
+
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !serviceRoleKey) {
@@ -162,6 +168,16 @@ serve(async (req) => {
       )
       .eq("active", true);
 
+    if (appelant.type === "utilisateur") {
+      // Un utilisateur ne lance que SA veille, et une seule : jamais le run global ni celle d'un autre compte.
+      if (typeof body.watch_id !== "string" || !body.watch_id) {
+        return new Response(
+          JSON.stringify({ ok: false, error: "watch_id requis", handler_version: HANDLER_VERSION }),
+          { status: 400, headers: corsHeaders },
+        );
+      }
+      query = query.eq("user_id", appelant.userId);
+    }
     if (body.watch_id) query = query.eq("id", body.watch_id);
 
     const { data: watchesData, error: watchesErr } = await query;

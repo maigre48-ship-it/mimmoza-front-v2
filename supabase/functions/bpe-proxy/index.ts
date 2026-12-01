@@ -3,6 +3,7 @@
 
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { corsHeaders } from "../_shared/cors.ts";
+import { identifierAppelant, reponseNonAutorise } from "../_shared/auth/appelant.ts";
 
 const ODS_API_URL = "https://public.opendatasoft.com/api/records/1.0/search/";
 const ODS_DATASET = "buildingref-france-bpe-all-geolocated";
@@ -145,7 +146,8 @@ async function fetchBpeFromODS(
       refineQS +
       apiKeyQS;
 
-    const entry: any = { url, status: null, recordCount: 0 };
+    // SÉCURITÉ P0 : la clé ODS ne doit jamais sortir dans la réponse (mode debug public).
+    const entry: any = { url: url.replace(/([?&]api_key=)[^&]*/, "$1***"), status: null, recordCount: 0 };
     debugInfo.requests.push(entry);
 
     const resp = await fetch(url, {
@@ -231,6 +233,8 @@ async function fetchBpeFromODS(
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json(405, { success: false, error: "Method not allowed" });
+  // SÉCURITÉ P0 : verify_jwt = false en production — l'appelant est vérifié ici (service, utilisateur).
+  if (!(await identifierAppelant(req, ["service", "utilisateur"]))) return reponseNonAutorise(corsHeaders);
 
   const payload = await req.json().catch(() => null);
   if (!payload) return json(400, { success: false, error: "Invalid JSON" });

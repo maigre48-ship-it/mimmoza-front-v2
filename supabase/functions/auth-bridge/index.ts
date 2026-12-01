@@ -1,32 +1,16 @@
-// Follow this setup guide to integrate the Deno language server with your editor:
-// https://deno.land/manual/getting_started/setup_your_environment
-// This enables autocomplete, go to definition, etc.
+// supabase/functions/auth-bridge/index.ts
+// =============================================================================
+// SÉCURITÉ P0 (30/11/2026) — fonction modèle « Hello » de la CLI, déployée en
+// production avec verify_jwt = false et appelée par aucun code (site, Edge
+// Functions, Mimmoza_backend). Elle renvoyait le champ `name` reçu, sans contrôle.
+// Désormais : 410 Gone pour tout le monde (aucune lecture du corps).
+// Recommandation : la supprimer du projet (`npx supabase functions delete auth-bridge`).
+// =============================================================================
 
-// Setup type definitions for built-in Supabase Runtime APIs
-import "jsr:@supabase/functions-js/edge-runtime.d.ts"
-
-console.log("Hello from Functions!")
-
-Deno.serve(async (req) => {
-  const { name } = await req.json()
-  const data = {
-    message: `Hello ${name}!`,
-  }
-
-  return new Response(
-    JSON.stringify(data),
-    { headers: { "Content-Type": "application/json" } },
-  )
-})
-
-/* To invoke locally:
-
-  1. Run `supabase start` (see: https://supabase.com/docs/reference/cli/supabase-start)
-  2. Make an HTTP request:
-
-  curl -i --location --request POST 'http://127.0.0.1:54321/functions/v1/auth-bridge' \
-    --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0' \
-    --header 'Content-Type: application/json' \
-    --data '{"name":"Functions"}'
-
-*/
+Deno.serve((req: Request) => {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204 });
+  return new Response(JSON.stringify({ success: false, error: 'GONE' }), {
+    status: 410,
+    headers: { 'Content-Type': 'application/json' },
+  });
+});

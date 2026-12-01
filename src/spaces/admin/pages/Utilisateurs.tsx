@@ -113,34 +113,15 @@ async function addCreditsToUser(
 ): Promise<{ source: "supabase" | "localStorage" }> {
   // ── Tentative Supabase ────────────────────────────────────────────────────
   try {
-    const { data: existing, error: fetchError } = await supabase
-      .from("credit_accounts")
-      .select("id, current_credits")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (fetchError) throw new Error(fetchError.message);
-
-    if (existing) {
-      const { error } = await supabase
-        .from("credit_accounts")
-        .update({ current_credits: existing.current_credits + amount })
-        .eq("id", existing.id);
-      if (error) throw new Error(error.message);
-    } else {
-      const { error } = await supabase
-        .from("credit_accounts")
-        .insert({ user_id: userId, current_credits: amount });
-      if (error) throw new Error(error.message);
-    }
-
-    // Transaction log (non bloquant — on ignore l'erreur si RLS bloque aussi cette table)
-    await supabase.from("credit_transactions").insert({
-      user_id:     userId,
-      amount:      amount,
-      type:        "admin_grant",
-      description: "Attribution manuelle admin",
+    // SÉCURITÉ P0 : plus d'écriture directe dans credit_accounts / credit_transactions
+    // depuis le navigateur. La RPC SECURITY DEFINER vérifie le rôle admin, crédite le
+    // solde et journalise dans la même transaction (migration 20261130230000).
+    const { error } = await supabase.rpc("admin_attribuer_jetons", {
+      p_user_id:     userId,
+      p_amount:      amount,
+      p_description: "Attribution manuelle admin",
     });
+    if (error) throw new Error(error.message);
 
     return { source: "supabase" };
 
