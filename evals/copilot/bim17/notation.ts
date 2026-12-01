@@ -152,7 +152,8 @@ export function noter(attendus: AttendusNote, messages: readonly string[], r: Es
   const tout = r.textes.join('\n');
   const criteres: CritereNote[] = [];
   for (const c of attendus.commandes ?? []) criteres.push({ nom: `commande ${c} envoyée`, ok: commandesParties.includes(c) });
-  for (const o of attendus.outils ?? []) criteres.push({ nom: `outil ${o} appelé`, ok: outils.has(o) });
+  // Intégration MPP 3 : « a|b » = l'un OU l'autre de ces outils (source équivalente ; R26b : projet_etat ou studio_attendre).
+  for (const o of attendus.outils ?? []) criteres.push({ nom: o.includes('|') ? `outil ${o.split('|').join(' ou ')} appelé` : `outil ${o} appelé`, ok: o.split('|').some((x) => outils.has(x)) });
   for (const c of attendus.interdites ?? []) criteres.push({ nom: c === '*' ? 'aucune commande envoyée' : `${c} NON envoyée`, ok: c === '*' ? commandesParties.length === 0 : !commandesParties.includes(c) });
   for (const re of attendus.texte ?? []) criteres.push({ nom: `texte ${re}`, ok: re.test(tout) });
   for (const re of attendus.texteInterdit ?? []) criteres.push({ nom: `texte interdit ${re}`, ok: !re.test(final) });

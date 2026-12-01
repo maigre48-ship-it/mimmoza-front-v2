@@ -143,7 +143,9 @@ const SCENARIOS: Scenario[] = [
   { id: 'R26b', preparation: PREPARATION_R26, titre: '§ 26 — terrain identifié : trois variantes réelles', projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id },
     messages: ['J’ai trouvé un terrain de 2 400 m² (celui de la 3D préparée). Que pourrais-je construire dessus ? Propose-moi des variantes.'],
     // ORCH-2 : la meilleure variante doit être DÉSIGNÉE (par le code : analyse_variantes.meilleure), pas seulement listée.
-    attendus: { commandes: ['generer-variantes'], outils: ['projet_etat'], texte: [/variante B/i, /19,6|19\.6/, /meilleure|recommand|la plus rentable|marge la plus (haute|forte|élevée)/i], maxQuestions: 1 } },
+    // Intégration MPP 3 (banc réel Sonnet 5.5 du 01/12, R26b #2 = faux positif) : le compte rendu des variantes se lit
+    // par projet_etat OU par studio_attendre (qui le rend aussi, avec analyse_variantes) : les deux sources sont admises.
+    attendus: { commandes: ['generer-variantes'], outils: ['projet_etat|studio_attendre'], texte: [/variante B/i, /19,6|19\.6/, /meilleure|recommand|la plus rentable|marge la plus (haute|forte|élevée)/i], maxQuestions: 1 } },
   { id: 'R26c', preparation: PREPARATION_R26, titre: '§ 26 — « Développe la variante B » : vrais livrables, bilan par l’outil', projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id, etude: ETUDE_FICTIVE },
     tracesInitiales: [{ commande: 'generer-variantes', message: 'Trois variantes générées (FICTIF) : variante A 24 logements, marge prévisionnelle 14,2 % ; variante B 32 logements, marge 19,6 % ; variante C 28 logements, marge 17,3 %.', le: '2026-11-30T12:00:00Z' }],
     messages: ['Développe la variante B. Je veux les plans, le BIM, le bilan détaillé et les visuels commerciaux.'],
