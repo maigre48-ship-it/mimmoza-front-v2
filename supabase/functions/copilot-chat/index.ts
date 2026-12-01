@@ -12794,3 +12794,6 @@ async function traiterRequete(req: Request): Promise<Response> {
     },
   });
 }
+
+// T0.4 (golden test) — lectures pour les tests, sans effet sur le serveur : Deno.serve ci-dessus est inchangé.
+export { buildSystemPrompt, PLAN_POLICY, TOOLS, toolsForMode };
