@@ -1,0 +1,3141 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://mimmozia.local/schemas/project-graph.v2.schema.json",
+  "title": "MimmozIA ProjectGraph v2",
+  "description": "ProjectGraph v2 (T1.2, programme « Mon petit promoteur »). Extension ADDITIVE du contrat v1 (FUS-02) : toutes les définitions v1 sont reprises avec le même sens ; la v2 ajoute niveaux, locaux (logements, commerces…), pièces, objets constructifs, programmes, livrables, décisions, validations, jalons, la table de correspondance des clés naturelles et de nouveaux types de résultats dérivés. Invariants R1-R19 (v1) + V1-V12 (v2) contrôlés par un vérificateur complémentaire (src/core/projectGraph/v2/invariantsV2.ts). Un document v1 se lit toujours avec le schéma v1 ; il se convertit en v2 sans perte (montee.ts).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "schemaVersion",
+    "project",
+    "revision"
+  ],
+  "properties": {
+    "format": {
+      "const": "mimmozia.project-graph"
+    },
+    "schemaVersion": {
+      "description": "MAJEURE.MINEURE. Ce schéma accepte uniquement la version majeure 2.",
+      "type": "string",
+      "pattern": "^2\\.(0|[1-9][0-9]*)$"
+    },
+    "project": {
+      "$ref": "#/definitions/Project"
+    },
+    "revision": {
+      "$ref": "#/definitions/Revision"
+    },
+    "spatialReferences": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/SpatialReference"
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Source"
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Assumption"
+      }
+    },
+    "externalRefs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ExternalRef"
+      }
+    },
+    "parcels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Parcel"
+      }
+    },
+    "planDocuments": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/PlanDocument"
+      }
+    },
+    "buildings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Building"
+      }
+    },
+    "levels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Level"
+      }
+    },
+    "units": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Local"
+      }
+    },
+    "rooms": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Room"
+      }
+    },
+    "constructionElements": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ConstructionElement"
+      }
+    },
+    "regulation": {
+      "$ref": "#/definitions/Regulation"
+    },
+    "economicModels": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/EconomicModel"
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Scenario"
+      }
+    },
+    "programmes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Programme"
+      }
+    },
+    "derived": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/DerivedResult"
+      }
+    },
+    "deliverables": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Deliverable"
+      }
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Decision"
+      }
+    },
+    "validations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ValidationRecord"
+      }
+    },
+    "milestones": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Milestone"
+      }
+    },
+    "idMap": {
+      "$ref": "#/definitions/KeyMap"
+    },
+    "extensions": {
+      "$ref": "#/definitions/Extensions"
+    }
+  },
+  "definitions": {
+    "Uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "Timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "EntityRev": {
+      "description": "Révision propre à l'entité, incrémentée à chaque modification de son contenu (toutes collections sauf les dérivés, immuables).",
+      "type": "integer",
+      "minimum": 1
+    },
+    "IdSpatialRef": {
+      "type": "string",
+      "pattern": "^sr_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdSource": {
+      "type": "string",
+      "pattern": "^src_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdAssumption": {
+      "type": "string",
+      "pattern": "^asm_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdExternalRef": {
+      "type": "string",
+      "pattern": "^ext_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdParcel": {
+      "type": "string",
+      "pattern": "^par_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdPlan": {
+      "type": "string",
+      "pattern": "^pln_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdBuilding": {
+      "type": "string",
+      "pattern": "^bld_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdRuleSet": {
+      "type": "string",
+      "pattern": "^rs_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdRule": {
+      "type": "string",
+      "pattern": "^rul_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdEconomic": {
+      "type": "string",
+      "pattern": "^eco_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdScenario": {
+      "type": "string",
+      "pattern": "^scn_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdDerived": {
+      "type": "string",
+      "pattern": "^drv_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdAny": {
+      "description": "Référence vers n'importe quelle entité identifiée du graphe (préfixe typé).",
+      "type": "string",
+      "pattern": "^(sr|src|asm|ext|par|pln|bld|rs|rul|eco|scn|drv|lvl|unt|rom|cel|prg|dlv|dec|val|mst)_[A-Za-z0-9_-]{1,64}$"
+    },
+    "Extensions": {
+      "description": "Seul emplacement autorisé pour des données non normalisées. Clés préfixées x-<espace>. Aucune extension ne peut modifier le sens d'un champ normalisé.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^x-[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
+    "Project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/Uuid",
+          "description": "Identité durable, attribuée une fois par le ProjectGraph et jamais réutilisée."
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "createdAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "owner": {
+          "$ref": "#/definitions/Text",
+          "description": "Maître d'ouvrage (raison sociale ou nom), tel que saisi."
+        },
+        "location": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "communeInsee": {
+              "type": "string",
+              "pattern": "^[0-9]{2}[0-9AB][0-9]{2}$"
+            },
+            "address": {
+              "$ref": "#/definitions/Text"
+            }
+          }
+        }
+      }
+    },
+    "Revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "createdAt",
+        "previousNumber"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "previousNumber": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "createdAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "author": {
+          "$ref": "#/definitions/Text"
+        },
+        "note": {
+          "$ref": "#/definitions/Text"
+        },
+        "removedIds": {
+          "description": "Identifiants supprimés depuis la révision précédente. Toute disparition d'identifiant non listée ici est une rupture d'identité.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdAny"
+          },
+          "uniqueItems": true
+        },
+        "parentGraphSha256": {
+          "$ref": "#/definitions/Sha256",
+          "description": "Empreinte (graphSha256) de la révision précédente, quand elle est connue."
+        },
+        "label": {
+          "$ref": "#/definitions/Text",
+          "description": "Libellé de la révision (« présentée à la banque »). Les jalons datés sont dans milestones."
+        }
+      },
+      "if": {
+        "properties": {
+          "number": {
+            "const": 1
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "previousNumber": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "previousNumber": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "Unit": {
+      "description": "Unités fermées. Un ratio est une fraction 0..1 ; un pourcentage est 0..100. Les deux ne sont jamais convertis implicitement. V2 : + kg (aciers) et lump-sum (ensemble, forfait).",
+      "enum": [
+        "m",
+        "m2",
+        "m3",
+        "deg",
+        "ratio",
+        "percent",
+        "count",
+        "level",
+        "EUR",
+        "EUR/m2",
+        "month",
+        "m/px",
+        "places/dwelling",
+        "places/100m2",
+        "kg",
+        "lump-sum"
+      ]
+    },
+    "Provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "origin"
+      ],
+      "properties": {
+        "origin": {
+          "description": "source = lu dans une source ; user-input = saisi par une personne ; assumption = hypothèse déclarée ; derived = calculé à partir d'autres données du graphe ; declared-default = valeur par défaut explicite, toujours rattachée à une hypothèse ; external-system = recopié d'un système tiers référencé.",
+          "enum": [
+            "source",
+            "user-input",
+            "assumption",
+            "derived",
+            "declared-default",
+            "external-system"
+          ]
+        },
+        "sourceIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdSource"
+          },
+          "uniqueItems": true
+        },
+        "assumptionIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdAssumption"
+          },
+          "uniqueItems": true
+        },
+        "derivedFromIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdAny"
+          },
+          "uniqueItems": true
+        },
+        "externalRefId": {
+          "$ref": "#/definitions/IdExternalRef"
+        },
+        "recordedAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "recordedBy": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "const": "source"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "sourceIds"
+            ],
+            "properties": {
+              "sourceIds": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "enum": [
+                  "assumption",
+                  "declared-default"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "assumptionIds"
+            ],
+            "properties": {
+              "assumptionIds": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "const": "derived"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "derivedFromIds"
+            ],
+            "properties": {
+              "derivedFromIds": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "const": "external-system"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "externalRefId"
+            ]
+          }
+        }
+      ]
+    },
+    "Validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "unvalidated",
+            "validated",
+            "rejected",
+            "disputed"
+          ]
+        },
+        "by": {
+          "$ref": "#/definitions/Text"
+        },
+        "at": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "note": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "validated",
+              "rejected"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "by",
+          "at"
+        ]
+      }
+    },
+    "Quantity": {
+      "description": "Valeur métier. 'unknown' n'a jamais de valeur numérique : inconnu n'est pas zéro.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "value",
+            "unit",
+            "provenance"
+          ],
+          "properties": {
+            "state": {
+              "const": "known"
+            },
+            "value": {
+              "type": "number"
+            },
+            "unit": {
+              "$ref": "#/definitions/Unit"
+            },
+            "provenance": {
+              "$ref": "#/definitions/Provenance"
+            },
+            "validation": {
+              "$ref": "#/definitions/Validation"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "reason"
+          ],
+          "properties": {
+            "state": {
+              "const": "unknown"
+            },
+            "expectedUnit": {
+              "$ref": "#/definitions/Unit"
+            },
+            "reason": {
+              "$ref": "#/definitions/Text"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "reason"
+          ],
+          "properties": {
+            "state": {
+              "const": "not-applicable"
+            },
+            "reason": {
+              "$ref": "#/definitions/Text"
+            }
+          }
+        }
+      ]
+    },
+    "AxisDirection": {
+      "enum": [
+        "east",
+        "west",
+        "north",
+        "south",
+        "up",
+        "down"
+      ]
+    },
+    "SpatialReference": {
+      "oneOf": [
+        {
+          "title": "CRS publié",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "rev",
+            "kind",
+            "code",
+            "axisOrder",
+            "horizontalUnit",
+            "verticalDatum",
+            "provenance"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/IdSpatialRef"
+            },
+            "rev": {
+              "$ref": "#/definitions/EntityRev"
+            },
+            "kind": {
+              "const": "crs"
+            },
+            "code": {
+              "enum": [
+                "EPSG:2154",
+                "EPSG:4326"
+              ]
+            },
+            "axisOrder": {
+              "description": "Ordre des composantes TEL QU'ÉCRIT dans ce graphe (pas l'ordre officiel EPSG).",
+              "enum": [
+                [
+                  "easting",
+                  "northing"
+                ],
+                [
+                  "longitude",
+                  "latitude"
+                ]
+              ]
+            },
+            "horizontalUnit": {
+              "enum": [
+                "m",
+                "deg"
+              ]
+            },
+            "verticalDatum": {
+              "enum": [
+                "NGF-IGN69",
+                "relative",
+                "unknown"
+              ]
+            },
+            "verticalUnit": {
+              "const": "m"
+            },
+            "provenance": {
+              "$ref": "#/definitions/Provenance"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "code": {
+                    "const": "EPSG:2154"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "axisOrder": {
+                    "const": [
+                      "easting",
+                      "northing"
+                    ]
+                  },
+                  "horizontalUnit": {
+                    "const": "m"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "code": {
+                    "const": "EPSG:4326"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "axisOrder": {
+                    "const": [
+                      "longitude",
+                      "latitude"
+                    ]
+                  },
+                  "horizontalUnit": {
+                    "const": "deg"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "verticalDatum": {
+                    "enum": [
+                      "NGF-IGN69",
+                      "relative"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "verticalUnit"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "title": "Repère local d'ingénierie",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "rev",
+            "kind",
+            "unit",
+            "axes",
+            "handedness",
+            "anchoring",
+            "verticalDatum",
+            "provenance"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/IdSpatialRef"
+            },
+            "rev": {
+              "$ref": "#/definitions/EntityRev"
+            },
+            "kind": {
+              "const": "local-frame"
+            },
+            "unit": {
+              "const": "m"
+            },
+            "axes": {
+              "description": "Direction physique de chaque axe local. x, y et z doivent former une base (une direction par ligne est-ouest, nord-sud, haut-bas), planAxes doit désigner les deux axes horizontaux et la chiralité doit correspondre (R3b).",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "x",
+                "y",
+                "z",
+                "planAxes"
+              ],
+              "properties": {
+                "x": {
+                  "$ref": "#/definitions/AxisDirection"
+                },
+                "y": {
+                  "$ref": "#/definitions/AxisDirection"
+                },
+                "z": {
+                  "$ref": "#/definitions/AxisDirection"
+                },
+                "planAxes": {
+                  "enum": [
+                    [
+                      "x",
+                      "z"
+                    ],
+                    [
+                      "x",
+                      "y"
+                    ]
+                  ]
+                }
+              }
+            },
+            "handedness": {
+              "enum": [
+                "right",
+                "left"
+              ]
+            },
+            "anchoring": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "parentId",
+                    "originInParent",
+                    "rotationDeg",
+                    "rotationDefinition"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "anchored"
+                    },
+                    "parentId": {
+                      "$ref": "#/definitions/IdSpatialRef"
+                    },
+                    "originInParent": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "rotationDeg": {
+                      "type": "number",
+                      "minimum": -360,
+                      "maximum": 360
+                    },
+                    "rotationDefinition": {
+                      "const": "azimut, en degrés sens horaire depuis le nord de la grille parente, de l'axe local orienté 'north' (ou opposé à l'axe 'south')"
+                    },
+                    "originElevation": {
+                      "$ref": "#/definitions/Quantity"
+                    }
+                  },
+                  "description": "Chaîne de parents aboutissant à un CRS publié (vérifié par R3)."
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "parentId",
+                    "originInParent",
+                    "rotationDeg",
+                    "rotationDefinition"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "relative"
+                    },
+                    "parentId": {
+                      "$ref": "#/definitions/IdSpatialRef"
+                    },
+                    "originInParent": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    "rotationDeg": {
+                      "type": "number",
+                      "minimum": -360,
+                      "maximum": 360
+                    },
+                    "rotationDefinition": {
+                      "const": "rotation, en degrés sens horaire vue du dessus, des axes horizontaux du repère enfant par rapport à ceux du repère parent"
+                    },
+                    "originElevation": {
+                      "$ref": "#/definitions/Quantity"
+                    }
+                  },
+                  "description": "Positionné relativement à un autre repère local dont la chaîne aboutit à un repère NON ancré : aucun géoréférencement résolu (R3)."
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "reason"
+                  ],
+                  "properties": {
+                    "state": {
+                      "const": "unanchored"
+                    },
+                    "reason": {
+                      "$ref": "#/definitions/Text"
+                    }
+                  }
+                }
+              ]
+            },
+            "verticalDatum": {
+              "enum": [
+                "NGF-IGN69",
+                "relative",
+                "unknown"
+              ]
+            },
+            "provenance": {
+              "$ref": "#/definitions/Provenance"
+            }
+          }
+        }
+      ]
+    },
+    "Geometry": {
+      "description": "Coordonnées toujours interprétées dans spatialRefId. Aucune géométrie sans repère.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spatialRefId",
+        "type",
+        "coordinates"
+      ],
+      "properties": {
+        "spatialRefId": {
+          "$ref": "#/definitions/IdSpatialRef"
+        },
+        "type": {
+          "enum": [
+            "Point",
+            "LineString",
+            "Polygon"
+          ]
+        },
+        "coordinates": {
+          "type": "array",
+          "minItems": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Point"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "coordinates": {
+                "$ref": "#/definitions/Position"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "LineString"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "coordinates": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "$ref": "#/definitions/Position"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Polygon"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "coordinates": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "array",
+                  "minItems": 4,
+                  "items": {
+                    "$ref": "#/definitions/Position"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "Position": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "GeometryValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "value",
+            "provenance"
+          ],
+          "properties": {
+            "state": {
+              "const": "known"
+            },
+            "value": {
+              "$ref": "#/definitions/Geometry"
+            },
+            "provenance": {
+              "$ref": "#/definitions/Provenance"
+            },
+            "validation": {
+              "$ref": "#/definitions/Validation"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "reason"
+          ],
+          "properties": {
+            "state": {
+              "const": "unknown"
+            },
+            "reason": {
+              "$ref": "#/definitions/Text"
+            }
+          }
+        }
+      ]
+    },
+    "Source": {
+      "description": "Document ou jeu de données tel que reçu. Les métadonnées absentes sont inconnues (jamais déduites).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "kind",
+        "title"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdSource"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "kind": {
+          "enum": [
+            "regulatory-document",
+            "cadastral-dataset",
+            "plan-document",
+            "photo",
+            "dataset",
+            "user-statement",
+            "external-system-record",
+            "other"
+          ]
+        },
+        "title": {
+          "$ref": "#/definitions/Text"
+        },
+        "issuer": {
+          "$ref": "#/definitions/Text"
+        },
+        "uri": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "mediaType": {
+          "type": "string",
+          "pattern": "^[a-z]+/[a-z0-9.+-]+$"
+        },
+        "sha256": {
+          "$ref": "#/definitions/Sha256"
+        },
+        "documentDate": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Date propre au document (approbation, millésime). Absente = inconnue."
+        },
+        "retrievedAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "rights": {
+          "$ref": "#/definitions/Text"
+        },
+        "note": {
+          "$ref": "#/definitions/Text"
+        }
+      }
+    },
+    "Assumption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "statement",
+        "kind",
+        "status",
+        "introducedAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdAssumption"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "statement": {
+          "$ref": "#/definitions/Text"
+        },
+        "kind": {
+          "enum": [
+            "interpretation",
+            "declared-default",
+            "scenario-hypothesis",
+            "measurement-hypothesis"
+          ]
+        },
+        "status": {
+          "enum": [
+            "open",
+            "accepted",
+            "rejected",
+            "superseded"
+          ]
+        },
+        "introducedBy": {
+          "$ref": "#/definitions/Text"
+        },
+        "introducedAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "supersededBy": {
+          "$ref": "#/definitions/IdAssumption"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "superseded"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "supersededBy"
+        ]
+      }
+    },
+    "ExternalRef": {
+      "description": "Correspondance entre une entité du graphe (ou le projet) et un identifiant d'un système existant. La cible fait autorité selon 'relation'.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "system",
+        "externalId",
+        "relation",
+        "targetId"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdExternalRef"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "system": {
+          "enum": [
+            "mimmoza.promoteur_studies",
+            "mimmoza.promoteur_study_steps",
+            "mimmoza.local.massing-metrics",
+            "mimmoza.local.massing-scene",
+            "mimmozia-studio.project",
+            "mimmozia-studio.site-project",
+            "mimmozia-studio.architectural-project",
+            "mimmozia-studio.building-request",
+            "mimmozia-studio.plan-document",
+            "mimmozia-studio.scene-package",
+            "mimmozia-studio.unreal-level",
+            "cadastre.idu",
+            "insee.commune",
+            "other",
+            "mimmozia-studio.modele-batiment",
+            "mimmozia-studio.frozen-interiors",
+            "mimmozia-studio.quantity-line",
+            "ifc.global-id",
+            "projet-core.version",
+            "storage.object"
+          ]
+        },
+        "externalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "relation": {
+          "description": "authoritative-model = le système externe détient le modèle détaillé ; projection = le système externe détient une copie dérivée du graphe ; identifier = simple identifiant public (IDU, INSEE).",
+          "enum": [
+            "authoritative-model",
+            "projection",
+            "identifier"
+          ]
+        },
+        "targetId": {
+          "description": "'project' ou l'identifiant d'une entité du graphe.",
+          "anyOf": [
+            {
+              "const": "project"
+            },
+            {
+              "$ref": "#/definitions/IdAny"
+            }
+          ]
+        },
+        "observedVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Version ou horodatage de l'objet externe au moment de la correspondance (ex. updated_at)."
+        },
+        "observedAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "note": {
+          "$ref": "#/definitions/Text"
+        }
+      },
+      "if": {
+        "properties": {
+          "system": {
+            "const": "other"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "note"
+        ]
+      }
+    },
+    "Parcel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "label",
+        "geometry",
+        "area"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdParcel"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "label": {
+          "$ref": "#/definitions/Text"
+        },
+        "cadastralRef": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "idu",
+            "provenance"
+          ],
+          "properties": {
+            "idu": {
+              "type": "string",
+              "pattern": "^[0-9]{2}[0-9AB][0-9]{2}[0-9]{3}[0-9A-Z]{2}[0-9]{4}$"
+            },
+            "communeInsee": {
+              "type": "string",
+              "pattern": "^[0-9]{2}[0-9AB][0-9]{2}$"
+            },
+            "provenance": {
+              "$ref": "#/definitions/Provenance"
+            }
+          }
+        },
+        "geometry": {
+          "$ref": "#/definitions/GeometryValue"
+        },
+        "area": {
+          "$ref": "#/definitions/Quantity"
+        },
+        "extensions": {
+          "$ref": "#/definitions/Extensions"
+        }
+      }
+    },
+    "PlanDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "sourceId",
+        "scale",
+        "placement"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdPlan"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "sourceId": {
+          "$ref": "#/definitions/IdSource"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "levelLabel": {
+          "$ref": "#/definitions/Text"
+        },
+        "scale": {
+          "$ref": "#/definitions/Quantity"
+        },
+        "scaleMethod": {
+          "enum": [
+            "reference-length",
+            "scale-and-resolution",
+            "detected",
+            "unknown"
+          ]
+        },
+        "pixelAxes": {
+          "const": "origin-top-left, x-right, y-down"
+        },
+        "placement": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "state",
+                "spatialRefId",
+                "anchorPx",
+                "anchorAt",
+                "rotationDeg",
+                "imageUpDirection",
+                "provenance"
+              ],
+              "properties": {
+                "state": {
+                  "const": "placed"
+                },
+                "spatialRefId": {
+                  "$ref": "#/definitions/IdSpatialRef"
+                },
+                "anchorPx": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "anchorAt": {
+                  "$ref": "#/definitions/Position"
+                },
+                "rotationDeg": {
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                },
+                "imageUpDirection": {
+                  "description": "Direction physique du haut de l'image avant rotation. Rend explicite le point laissé ouvert par FUS-01 (calque).",
+                  "enum": [
+                    "north",
+                    "south",
+                    "east",
+                    "west",
+                    "unknown"
+                  ]
+                },
+                "provenance": {
+                  "$ref": "#/definitions/Provenance"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "state",
+                "reason"
+              ],
+              "properties": {
+                "state": {
+                  "const": "unplaced"
+                },
+                "reason": {
+                  "$ref": "#/definitions/Text"
+                }
+              }
+            }
+          ]
+        },
+        "extensions": {
+          "$ref": "#/definitions/Extensions"
+        }
+      }
+    },
+    "Building": {
+      "description": "Référence minimale d'un bâtiment. La géométrie détaillée reste dans le modèle faisant autorité (authorityRefId). BuildingModel canonique : PLAN-05.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "scenarioId",
+        "name",
+        "origin",
+        "authorityRefId",
+        "footprint",
+        "levelsAboveGround",
+        "height"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdBuilding"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "scenarioId": {
+          "$ref": "#/definitions/IdScenario"
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "origin": {
+          "enum": [
+            "plan-import",
+            "generated",
+            "user-modelled",
+            "massing",
+            "external"
+          ]
+        },
+        "authorityRefId": {
+          "description": "ExternalRef (relation authoritative-model) du modèle détaillé, ou null si aucun modèle détaillé n'existe encore.",
+          "anyOf": [
+            {
+              "$ref": "#/definitions/IdExternalRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "planIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdPlan"
+          },
+          "uniqueItems": true
+        },
+        "parcelIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdParcel"
+          },
+          "uniqueItems": true
+        },
+        "footprint": {
+          "$ref": "#/definitions/GeometryValue"
+        },
+        "levelsAboveGround": {
+          "$ref": "#/definitions/Quantity"
+        },
+        "height": {
+          "$ref": "#/definitions/Quantity"
+        },
+        "extensions": {
+          "$ref": "#/definitions/Extensions"
+        },
+        "naturalKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Clé du bâtiment dans le modèle (BuildingRequest.uid ou id de ModeleBatiment)."
+        },
+        "model": {
+          "description": "D-9 (option a) : le modèle détaillé est un ArchitecturalProject OU un ModeleBatiment v1.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "key"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "architectural-project",
+                "modele-batiment"
+              ]
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "fingerprint": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Empreinte du modèle (empreinteModele, empreinte du quantitatif…)."
+            }
+          }
+        }
+      }
+    },
+    "Regulation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ruleSets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RuleSet"
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Rule"
+          }
+        }
+      }
+    },
+    "RuleSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "label",
+        "jurisdiction",
+        "sourceIds",
+        "parcelIds"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdRuleSet"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "label": {
+          "$ref": "#/definitions/Text"
+        },
+        "jurisdiction": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "communeInsee": {
+              "type": "string",
+              "pattern": "^[0-9]{2}[0-9AB][0-9]{2}$"
+            },
+            "documentType": {
+              "enum": [
+                "PLU",
+                "PLUi",
+                "carte-communale",
+                "RNU",
+                "PSMV",
+                "servitude",
+                "other",
+                "unknown"
+              ]
+            },
+            "zoneCode": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            }
+          }
+        },
+        "sourceIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdSource"
+          },
+          "uniqueItems": true
+        },
+        "parcelIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdParcel"
+          },
+          "uniqueItems": true
+        },
+        "validation": {
+          "$ref": "#/definitions/Validation"
+        }
+      }
+    },
+    "Rule": {
+      "description": "Contrat minimal d'une règle. RegulatoryModel calculable : REG-03 (extensions bornées). 'confirmed' = règle acquise, citée et validée.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "ruleSetId",
+        "topic",
+        "statement",
+        "value",
+        "epistemicStatus",
+        "validation"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdRule"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "ruleSetId": {
+          "$ref": "#/definitions/IdRuleSet"
+        },
+        "topic": {
+          "enum": [
+            "max-height",
+            "setback-road",
+            "setback-lateral",
+            "setback-rear",
+            "footprint-ratio",
+            "floor-area-ratio",
+            "parking",
+            "green-space",
+            "access",
+            "architectural",
+            "servitude",
+            "risk",
+            "other"
+          ]
+        },
+        "statement": {
+          "$ref": "#/definitions/Text"
+        },
+        "value": {
+          "$ref": "#/definitions/Quantity"
+        },
+        "epistemicStatus": {
+          "enum": [
+            "confirmed",
+            "interpreted",
+            "assumed",
+            "unknown",
+            "not-applicable"
+          ]
+        },
+        "citation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sourceId",
+            "locator"
+          ],
+          "properties": {
+            "sourceId": {
+              "$ref": "#/definitions/IdSource"
+            },
+            "locator": {
+              "$ref": "#/definitions/Text",
+              "description": "Article, page, alinéa."
+            },
+            "excerpt": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          }
+        },
+        "interpretation": {
+          "$ref": "#/definitions/Text"
+        },
+        "assumptionIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdAssumption"
+          },
+          "uniqueItems": true
+        },
+        "validation": {
+          "$ref": "#/definitions/Validation"
+        },
+        "extensions": {
+          "$ref": "#/definitions/Extensions"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "epistemicStatus": {
+                "const": "confirmed"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "citation"
+            ],
+            "properties": {
+              "validation": {
+                "properties": {
+                  "status": {
+                    "const": "validated"
+                  }
+                }
+              },
+              "value": {
+                "not": {
+                  "properties": {
+                    "state": {
+                      "const": "unknown"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "epistemicStatus": {
+                "const": "interpreted"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "citation",
+              "interpretation"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "epistemicStatus": {
+                "const": "assumed"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "assumptionIds"
+            ],
+            "properties": {
+              "assumptionIds": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "epistemicStatus": {
+                "const": "unknown"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "properties": {
+                  "state": {
+                    "const": "unknown"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "epistemicStatus": {
+                "const": "not-applicable"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "properties": {
+                  "state": {
+                    "const": "not-applicable"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "EconomicModel": {
+      "description": "Référence minimale d'un modèle économique. Le calcul reste dans le système faisant autorité (bilan Mimmoza). Moteurs ECO-01..04 hors FUS-02.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "scenarioId",
+        "authorityRefId",
+        "currency",
+        "inputs"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdEconomic"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "scenarioId": {
+          "$ref": "#/definitions/IdScenario"
+        },
+        "authorityRefId": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/IdExternalRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "currency": {
+          "const": "EUR"
+        },
+        "inputs": {
+          "description": "Hypothèses économiques nommées (clé libre bornée). Une entrée absente n'est pas une entrée nulle.",
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-zA-Z0-9]{0,63}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/Quantity"
+          }
+        },
+        "extensions": {
+          "$ref": "#/definitions/Extensions"
+        }
+      }
+    },
+    "Scenario": {
+      "description": "Variante indépendante. L'appartenance d'un bâtiment ou d'un modèle économique est portée par l'entité (scenarioId), jamais recopiée ici.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "name",
+        "status",
+        "parcelIds",
+        "ruleSetIds"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdScenario"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "candidate",
+            "retained",
+            "discarded"
+          ]
+        },
+        "parcelIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdParcel"
+          },
+          "uniqueItems": true
+        },
+        "ruleSetIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdRuleSet"
+          },
+          "uniqueItems": true
+        },
+        "assumptionIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdAssumption"
+          },
+          "uniqueItems": true
+        },
+        "forkedFrom": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scenarioId",
+            "scenarioRev"
+          ],
+          "properties": {
+            "scenarioId": {
+              "$ref": "#/definitions/IdScenario"
+            },
+            "scenarioRev": {
+              "$ref": "#/definitions/EntityRev"
+            }
+          }
+        },
+        "programmeId": {
+          "$ref": "#/definitions/IdProgramme"
+        }
+      }
+    },
+    "DerivedResult": {
+      "description": "Résultat recalculable. Jamais source de vérité. inputs[] contient la fermeture des dépendances non dérivées lues au moment du calcul (R17, mesurée sur la révision lue ; R17b à la création) ; le graphe des dérivés est acyclique (R18). La fraîcheur se calcule, elle n'est pas stockée.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "kind",
+        "producer",
+        "sourceRevision",
+        "inputs",
+        "createdAt",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdDerived"
+        },
+        "rev": {
+          "const": 1,
+          "description": "Contenu immuable : rev reste 1. Seuls status, supersededBy et supersededAtRevision (métadonnées de cycle de vie) peuvent changer, selon les transitions de CONTRAT §7."
+        },
+        "kind": {
+          "enum": [
+            "massing-metrics",
+            "buildable-envelope",
+            "compliance-check",
+            "economic-summary",
+            "scene-package",
+            "render-image",
+            "render-film",
+            "unreal-level",
+            "report",
+            "other",
+            "distribution",
+            "surfaces",
+            "quantity-takeoff",
+            "cost-estimate",
+            "revenue",
+            "developer-balance",
+            "cashflow",
+            "financing",
+            "bim-model",
+            "ifc",
+            "floor-plans",
+            "bim-check",
+            "virtual-tour",
+            "document"
+          ]
+        },
+        "scenarioId": {
+          "$ref": "#/definitions/IdScenario"
+        },
+        "producer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "system",
+            "component"
+          ],
+          "properties": {
+            "system": {
+              "enum": [
+                "mimmoza",
+                "mimmozia-studio",
+                "blender",
+                "unreal",
+                "other"
+              ]
+            },
+            "component": {
+              "$ref": "#/definitions/Text"
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        },
+        "sourceRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Révision du graphe lue par le producteur."
+        },
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "rev"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/IdAny"
+              },
+              "rev": {
+                "$ref": "#/definitions/EntityRev"
+              }
+            }
+          }
+        },
+        "inputsFingerprint": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "algorithm",
+            "value"
+          ],
+          "properties": {
+            "algorithm": {
+              "enum": [
+                "sha256-canonical-json",
+                "mimmozia.scene-fingerprint",
+                "mimmoza.hash-inputs"
+              ]
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        },
+        "createdAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "status": {
+          "enum": [
+            "valid",
+            "failed",
+            "superseded"
+          ],
+          "description": "Métadonnée de cycle de vie. Transitions permises : valid→superseded, failed→superseded. 'superseded' est terminal."
+        },
+        "supersededBy": {
+          "$ref": "#/definitions/IdDerived"
+        },
+        "supersededAtRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "artifact": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uri"
+          ],
+          "properties": {
+            "uri": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            "mediaType": {
+              "type": "string",
+              "pattern": "^[a-z]+/[a-z0-9.+-]+$"
+            },
+            "sha256": {
+              "$ref": "#/definitions/Sha256"
+            },
+            "externalRefId": {
+              "$ref": "#/definitions/IdExternalRef"
+            }
+          }
+        },
+        "summary": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-zA-Z0-9]{0,63}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/Quantity"
+          }
+        },
+        "extensions": {
+          "$ref": "#/definitions/Extensions"
+        },
+        "lines": {
+          "description": "Lignes détaillées (quantitatif : une ligne par ouvrage ; chiffrage : montants). Clé = identifiant DÉTERMINISTE de la ligne du moteur (`<lot>.<ouvrage>[.<bâtiment>[.<niveau>]]`).",
+          "type": "array",
+          "maxItems": 20000,
+          "items": {
+            "$ref": "#/definitions/ResultLine"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "superseded"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "supersededBy",
+          "supersededAtRevision"
+        ]
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "supersededBy"
+              ]
+            },
+            {
+              "required": [
+                "supersededAtRevision"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "IdLevel": {
+      "type": "string",
+      "pattern": "^lvl_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdUnit": {
+      "type": "string",
+      "pattern": "^unt_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdRoom": {
+      "type": "string",
+      "pattern": "^rom_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdConstructionElement": {
+      "type": "string",
+      "pattern": "^cel_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdProgramme": {
+      "type": "string",
+      "pattern": "^prg_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdDeliverable": {
+      "type": "string",
+      "pattern": "^dlv_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdDecision": {
+      "type": "string",
+      "pattern": "^dec_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdValidationRecord": {
+      "type": "string",
+      "pattern": "^val_[A-Za-z0-9_-]{1,64}$"
+    },
+    "IdMilestone": {
+      "type": "string",
+      "pattern": "^mst_[A-Za-z0-9_-]{1,64}$"
+    },
+    "ResultLine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "quantity"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "lot": {
+          "type": "string",
+          "pattern": "^[0-9]{2}$"
+        },
+        "work": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Ouvrage (clé de prix de la bibliothèque)."
+        },
+        "label": {
+          "$ref": "#/definitions/Text"
+        },
+        "quantity": {
+          "$ref": "#/definitions/Quantity"
+        },
+        "unitPriceHT": {
+          "$ref": "#/definitions/Quantity"
+        },
+        "amountHT": {
+          "$ref": "#/definitions/Quantity"
+        },
+        "buildingId": {
+          "$ref": "#/definitions/IdBuilding"
+        },
+        "levelId": {
+          "$ref": "#/definitions/IdLevel"
+        },
+        "constructionElementIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdConstructionElement"
+          },
+          "uniqueItems": true
+        },
+        "measure": {
+          "enum": [
+            "measured",
+            "estimated",
+            "entered"
+          ],
+          "description": "Nature de la quantité dans le moteur (mesure, estime, saisi)."
+        },
+        "unitLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "description": "Unité d'origine du moteur (U, ml, m2, m3, kg, ens, forfait)."
+        },
+        "classification": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Code Uniformat II, s'il est connu."
+        },
+        "otherElementKeys": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "uniqueItems": true,
+          "description": "Éléments du modèle comptés par la ligne SANS objet constructif (aménagements de site, ouvrages hors bâtiment)."
+        }
+      }
+    },
+    "Outline": {
+      "description": "Contour plan dans le repère LOCAL du bâtiment (mètres), premier point non répété. Sert au rapprochement géométrique ; la géométrie qui fait foi reste dans le modèle détaillé.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "frame",
+        "points"
+      ],
+      "properties": {
+        "frame": {
+          "const": "building-local"
+        },
+        "points": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 512,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
+          }
+        }
+      }
+    },
+    "ModelRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "key"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "architectural-project",
+            "modele-batiment",
+            "frozen-interiors"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      }
+    },
+    "HistoricId": {
+      "description": "Identifiant d'une entité d'une révision ANTÉRIEURE (filiation). Ce n'est PAS une référence : l'entité peut avoir disparu.",
+      "type": "string",
+      "pattern": "^(unt|rom)_[A-Za-z0-9_-]{1,64}$"
+    },
+    "Lineage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event",
+        "fromIds",
+        "atRevision"
+      ],
+      "properties": {
+        "event": {
+          "enum": [
+            "split",
+            "merge",
+            "reshaped"
+          ]
+        },
+        "fromIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/HistoricId"
+          },
+          "uniqueItems": true
+        },
+        "atRevision": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "Level": {
+      "description": "Niveau d'un bâtiment.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "buildingId",
+        "index",
+        "naturalKey"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdLevel"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "buildingId": {
+          "$ref": "#/definitions/IdBuilding"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": -10,
+          "maximum": 200,
+          "description": "0 = rez-de-chaussée, négatif = sous-sol."
+        },
+        "naturalKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "elevation": {
+          "$ref": "#/definitions/Quantity"
+        },
+        "height": {
+          "$ref": "#/definitions/Quantity"
+        },
+        "usage": {
+          "enum": [
+            "housing",
+            "commercial",
+            "office",
+            "parking",
+            "mixed",
+            "technical",
+            "attic",
+            "other"
+          ]
+        },
+        "modelRef": {
+          "$ref": "#/definitions/ModelRef"
+        },
+        "extensions": {
+          "$ref": "#/definitions/Extensions"
+        }
+      }
+    },
+    "Local": {
+      "description": "Local : logement, commerce, bureau, stationnement, espace commun, local technique.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "buildingId",
+        "levelId",
+        "kind",
+        "naturalKey"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdUnit"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "buildingId": {
+          "$ref": "#/definitions/IdBuilding"
+        },
+        "levelId": {
+          "$ref": "#/definitions/IdLevel"
+        },
+        "otherLevelIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdLevel"
+          },
+          "uniqueItems": true,
+          "description": "Duplex : niveaux supplémentaires."
+        },
+        "kind": {
+          "enum": [
+            "dwelling",
+            "commercial",
+            "office",
+            "parking",
+            "common",
+            "technical"
+          ]
+        },
+        "typology": {
+          "enum": [
+            "T1",
+            "T2",
+            "T3",
+            "T4",
+            "T5",
+            "T6"
+          ]
+        },
+        "naturalKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "bat:<uid>/niv:<index>/cage:<n>/pos:<rang>"
+        },
+        "label": {
+          "$ref": "#/definitions/Text"
+        },
+        "surfaces": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "shab": {
+              "$ref": "#/definitions/Quantity"
+            },
+            "su": {
+              "$ref": "#/definitions/Quantity"
+            },
+            "sdp": {
+              "$ref": "#/definitions/Quantity"
+            },
+            "outdoor": {
+              "$ref": "#/definitions/Quantity"
+            }
+          }
+        },
+        "orientations": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "N",
+              "NE",
+              "E",
+              "SE",
+              "S",
+              "SW",
+              "W",
+              "NW"
+            ]
+          },
+          "uniqueItems": true
+        },
+        "outdoorSpaces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "area"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "balcony",
+                  "terrace",
+                  "loggia",
+                  "garden"
+                ]
+              },
+              "area": {
+                "$ref": "#/definitions/Quantity"
+              }
+            }
+          }
+        },
+        "outline": {
+          "$ref": "#/definitions/Outline"
+        },
+        "modelRef": {
+          "$ref": "#/definitions/ModelRef"
+        },
+        "lineage": {
+          "$ref": "#/definitions/Lineage"
+        },
+        "frozenBy": {
+          "$ref": "#/definitions/IdValidationRecord"
+        },
+        "extensions": {
+          "$ref": "#/definitions/Extensions"
+        }
+      }
+    },
+    "Room": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "unitId",
+        "function",
+        "naturalKey"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdRoom"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "unitId": {
+          "$ref": "#/definitions/IdUnit"
+        },
+        "function": {
+          "enum": [
+            "living",
+            "kitchen",
+            "bedroom",
+            "bathroom",
+            "wc",
+            "entrance",
+            "circulation",
+            "office",
+            "storage",
+            "commercial",
+            "open-plan",
+            "stair",
+            "other"
+          ]
+        },
+        "naturalKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 320
+        },
+        "label": {
+          "$ref": "#/definitions/Text"
+        },
+        "area": {
+          "$ref": "#/definitions/Quantity"
+        },
+        "outline": {
+          "$ref": "#/definitions/Outline"
+        },
+        "modelRef": {
+          "$ref": "#/definitions/ModelRef"
+        },
+        "lineage": {
+          "$ref": "#/definitions/Lineage"
+        },
+        "extensions": {
+          "$ref": "#/definitions/Extensions"
+        }
+      }
+    },
+    "ConstructionElement": {
+      "description": "Objet constructif : RÉFÉRENCE vers le modèle détaillé (jamais une copie de sa géométrie), avec ses GlobalId IFC et les lignes de quantitatif qui le comptent.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "buildingId",
+        "category",
+        "modelRef"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdConstructionElement"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "buildingId": {
+          "$ref": "#/definitions/IdBuilding"
+        },
+        "levelId": {
+          "$ref": "#/definitions/IdLevel"
+        },
+        "category": {
+          "enum": [
+            "wall",
+            "slab",
+            "opening",
+            "roof",
+            "core",
+            "stair",
+            "balcony",
+            "partition",
+            "door",
+            "window",
+            "foundation",
+            "equipment",
+            "space",
+            "other"
+          ]
+        },
+        "modelRef": {
+          "$ref": "#/definitions/ModelRef"
+        },
+        "ifcGlobalIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-3][0-9A-Za-z_$]{21}$"
+          },
+          "uniqueItems": true
+        },
+        "takeoffLineKeys": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "uniqueItems": true
+        },
+        "extensions": {
+          "$ref": "#/definitions/Extensions"
+        }
+      }
+    },
+    "Programme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "name",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdProgramme"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "name": {
+          "$ref": "#/definitions/Text"
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "proposed",
+            "validated",
+            "abandoned"
+          ]
+        },
+        "scenarioId": {
+          "$ref": "#/definitions/IdScenario"
+        },
+        "mix": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "typology",
+              "count"
+            ],
+            "properties": {
+              "typology": {
+                "enum": [
+                  "T1",
+                  "T2",
+                  "T3",
+                  "T4",
+                  "T5",
+                  "T6"
+                ]
+              },
+              "count": {
+                "$ref": "#/definitions/Quantity"
+              },
+              "averageShab": {
+                "$ref": "#/definitions/Quantity"
+              }
+            }
+          }
+        },
+        "targets": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[a-z][a-zA-Z0-9]{0,63}$"
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/Quantity"
+          }
+        },
+        "validationId": {
+          "$ref": "#/definitions/IdValidationRecord"
+        },
+        "extensions": {
+          "$ref": "#/definitions/Extensions"
+        }
+      }
+    },
+    "Deliverable": {
+      "description": "Livrable (IFC, plans, DPGF, rapport, image, film, visite). Il référence la VERSION SOURCE (révision + empreinte du graphe).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "kind",
+        "title",
+        "sourceVersion",
+        "createdAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdDeliverable"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "kind": {
+          "enum": [
+            "ifc",
+            "floor-plans",
+            "dpgf",
+            "report",
+            "image",
+            "film",
+            "virtual-tour",
+            "balance-sheet",
+            "other"
+          ]
+        },
+        "title": {
+          "$ref": "#/definitions/Text"
+        },
+        "sourceVersion": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "revision"
+          ],
+          "properties": {
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "graphSha256": {
+              "$ref": "#/definitions/Sha256"
+            },
+            "versionId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        },
+        "derivedId": {
+          "$ref": "#/definitions/IdDerived"
+        },
+        "formerDerivedId": {
+          "type": "string",
+          "pattern": "^drv_[A-Za-z0-9_-]{1,64}$",
+          "description": "Résultat source RETIRÉ du graphe (il lisait une entité disparue) : le livrable est périmé. Ce n'est pas une référence."
+        },
+        "scenarioId": {
+          "$ref": "#/definitions/IdScenario"
+        },
+        "uri": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "mediaType": {
+          "type": "string",
+          "pattern": "^[a-z]+/[a-z0-9.+-]+$"
+        },
+        "sha256": {
+          "$ref": "#/definitions/Sha256"
+        },
+        "createdAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "extensions": {
+          "$ref": "#/definitions/Extensions"
+        }
+      }
+    },
+    "Decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "statement",
+        "status",
+        "decidedAt"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdDecision"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "statement": {
+          "$ref": "#/definitions/Text"
+        },
+        "status": {
+          "enum": [
+            "proposed",
+            "adopted",
+            "reverted"
+          ]
+        },
+        "decidedAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "decidedBy": {
+          "$ref": "#/definitions/Text"
+        },
+        "subjectIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/IdAny"
+          },
+          "uniqueItems": true
+        },
+        "validationId": {
+          "$ref": "#/definitions/IdValidationRecord"
+        },
+        "atRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "formerSubjectIds": {
+          "description": "Sujets DISPARUS du graphe (identifiants historiques, pas des références).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}_[A-Za-z0-9_-]{1,64}$"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "ValidationRecord": {
+      "description": "Demande ou accord de validation par une personne. Une validation APPROUVÉE de kind unit-layout FIGE le découpage des logements cités.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "kind",
+        "status",
+        "subjectIds",
+        "requestedAt",
+        "atRevision"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdValidationRecord"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "kind": {
+          "enum": [
+            "unit-layout",
+            "programme",
+            "geometry",
+            "economic-balance",
+            "deliverable",
+            "assumption",
+            "version",
+            "other"
+          ]
+        },
+        "status": {
+          "enum": [
+            "requested",
+            "approved",
+            "rejected",
+            "withdrawn"
+          ]
+        },
+        "subjectIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/IdAny"
+          },
+          "uniqueItems": true
+        },
+        "requestedAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "decidedAt": {
+          "$ref": "#/definitions/Timestamp"
+        },
+        "decidedBy": {
+          "$ref": "#/definitions/Text"
+        },
+        "note": {
+          "$ref": "#/definitions/Text"
+        },
+        "atRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "layoutSha256": {
+          "$ref": "#/definitions/Sha256",
+          "description": "unit-layout : empreinte du découpage figé (locaux + pièces cités)."
+        },
+        "formerSubjectIds": {
+          "description": "Sujets DISPARUS du graphe (identifiants historiques, pas des références).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z]{2,3}_[A-Za-z0-9_-]{1,64}$"
+          },
+          "uniqueItems": true
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "approved",
+              "rejected"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "decidedAt",
+          "decidedBy"
+        ]
+      }
+    },
+    "Milestone": {
+      "description": "Jalon : étiquette posée sur une révision (« présentée à la banque ») ou échéance de planning.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "rev",
+        "kind",
+        "label"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/IdMilestone"
+        },
+        "rev": {
+          "$ref": "#/definitions/EntityRev"
+        },
+        "kind": {
+          "enum": [
+            "revision-tag",
+            "schedule"
+          ]
+        },
+        "label": {
+          "$ref": "#/definitions/Text"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "graphSha256": {
+          "$ref": "#/definitions/Sha256"
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "scenarioId": {
+          "$ref": "#/definitions/IdScenario"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "revision-tag"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "revision"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "schedule"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "date"
+            ]
+          }
+        }
+      ]
+    },
+    "KeyMap": {
+      "description": "Table clé naturelle → identifiant durable (la clé n'est jamais une identité globale).",
+      "type": "object",
+      "properties": {
+        "levels": {
+          "type": "object",
+          "propertyNames": {
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/IdLevel"
+          }
+        },
+        "units": {
+          "type": "object",
+          "propertyNames": {
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/IdUnit"
+          }
+        },
+        "rooms": {
+          "type": "object",
+          "propertyNames": {
+            "minLength": 1,
+            "maxLength": 320
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/IdRoom"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

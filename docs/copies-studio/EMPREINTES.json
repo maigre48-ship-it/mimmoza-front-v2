@@ -1,0 +1,312 @@
+{
+  "format": "mimmoza.copies-studio",
+  "version": 1,
+  "note": "Écrit par mimmozia-studio/scripts/synchroniser-copies-site.mjs. Ne pas éditer à la main : modifier la source dans le Studio puis relancer le script.",
+  "commitStudio": "89f96dbf9b52e9269d437a4cc1f8e4b87105f743",
+  "dossiers": [
+    {
+      "cible": "supabase/functions/interior-architect-v1/moteur",
+      "exclure": [
+        "VERSION.md"
+      ]
+    }
+  ],
+  "copies": [
+    {
+      "source": "src/core/echange/catalogueCommandesStudio.json",
+      "cible": "src/spaces/promoteur/shared/echangeStudio/catalogueCommandesStudio.json",
+      "mode": "identique",
+      "sha256Source": "a75d5c09797b43b1188c55349ca18863e412bd9664d736e0db17b8b0abdcf7b8",
+      "sha256Cible": "a75d5c09797b43b1188c55349ca18863e412bd9664d736e0db17b8b0abdcf7b8",
+      "octets": 228725
+    },
+    {
+      "source": "src/core/echange/pontCommandesStudio.ts",
+      "cible": "src/spaces/promoteur/shared/echangeStudio/pontCommandesStudio.ts",
+      "mode": "identique",
+      "sha256Source": "e322f01850a4a64158ca0c117bf2b0aa571f0f8c29271fb4d697726d3d63ad63",
+      "sha256Cible": "e322f01850a4a64158ca0c117bf2b0aa571f0f8c29271fb4d697726d3d63ad63",
+      "octets": 52369
+    },
+    {
+      "source": "src/core/echange/pontParcoursStudio.ts",
+      "cible": "src/spaces/promoteur/shared/echangeStudio/pontParcoursStudio.ts",
+      "mode": "identique",
+      "sha256Source": "8baabbee99c2397cddd90d5c34050dd595316cc5600f913aadeee2b068ddf6d7",
+      "sha256Cible": "8baabbee99c2397cddd90d5c34050dd595316cc5600f913aadeee2b068ddf6d7",
+      "octets": 26336
+    },
+    {
+      "source": "src/core/echange/mimmozaProjetV2.ts",
+      "cible": "src/spaces/promoteur/shared/echangeStudio/mimmozaProjetV2.ts",
+      "mode": "identique",
+      "sha256Source": "01692a5af918ab8d627d668100261800520edb281af5710ddcd1b2a026dbd4e5",
+      "sha256Cible": "01692a5af918ab8d627d668100261800520edb281af5710ddcd1b2a026dbd4e5",
+      "octets": 79222
+    },
+    {
+      "source": "tests/fixturesProjetV2L3.ts",
+      "cible": "src/spaces/promoteur/shared/echangeStudio/fixturesProjetV2.ts",
+      "mode": "remplacer",
+      "sha256Source": "b7ae03675ff9fbeda47aedfc544c55d05d310dc993fc6b48b47e769e0ead3199",
+      "sha256Cible": "e2048b49a4deb18074faf01c932eafea979c9006ddef83109d7359f47cdf1b67",
+      "octets": 7330
+    },
+    {
+      "source": "src/core/echange/modeleBatiment.ts",
+      "cible": "src/lib/studio/modeleBatiment.ts",
+      "mode": "identique",
+      "sha256Source": "9495f3a0570c6c36a0b129d7af381d97bd4850c3652afc31d4db1cf9f6e43ca6",
+      "sha256Cible": "9495f3a0570c6c36a0b129d7af381d97bd4850c3652afc31d4db1cf9f6e43ca6",
+      "octets": 106407
+    },
+    {
+      "source": "src/core/echange/modeleBatimentExemples.ts",
+      "cible": "src/lib/studio/modeleBatimentExemples.ts",
+      "mode": "identique",
+      "sha256Source": "ad00864e704eb91f68009be8fe5d17f08809d65265b92bdd538e11079554a156",
+      "sha256Cible": "ad00864e704eb91f68009be8fe5d17f08809d65265b92bdd538e11079554a156",
+      "octets": 10308
+    },
+    {
+      "source": "src/core/echange/modeleBatimentMessage.ts",
+      "cible": "src/lib/studio/modeleBatimentMessage.ts",
+      "mode": "identique",
+      "sha256Source": "41502bf49f133c2887c374d5fd6279f99e0b02263136d2f3ae02df25403bedf6",
+      "sha256Cible": "41502bf49f133c2887c374d5fd6279f99e0b02263136d2f3ae02df25403bedf6",
+      "octets": 11244
+    },
+    {
+      "source": "src/core/echange/scenarioFilm.ts",
+      "cible": "src/lib/studio/scenarioFilm.ts",
+      "mode": "identique",
+      "sha256Source": "7ff8c0a0972ae346af80af64fde09b9c481558e5521cbb1247e3b1457ba809ee",
+      "sha256Cible": "7ff8c0a0972ae346af80af64fde09b9c481558e5521cbb1247e3b1457ba809ee",
+      "octets": 14989
+    },
+    {
+      "source": "src/core/vente/filtreVente.ts",
+      "cible": "src/lib/vente/filtreVente.ts",
+      "mode": "identique",
+      "sha256Source": "cfd3a91c31791767d071b59cc567ffeb34f2c017b4cd76f53d3c63ed448fc8e2",
+      "sha256Cible": "cfd3a91c31791767d071b59cc567ffeb34f2c017b4cd76f53d3c63ed448fc8e2",
+      "octets": 24899
+    },
+    {
+      "source": "src/core/maisonNeuve/contratMaison.ts",
+      "cible": "supabase/functions/_shared/maisonNeuve/contratMaison.ts",
+      "mode": "identique",
+      "sha256Source": "85b2c4f9964948a31c308f25129bb1b697893b46576c3cdf2dadc9be45704a29",
+      "sha256Cible": "85b2c4f9964948a31c308f25129bb1b697893b46576c3cdf2dadc9be45704a29",
+      "octets": 13332
+    },
+    {
+      "source": "src/core/bim/chiffrage/contrat.ts",
+      "cible": "src/lib/bim/contratChiffrage.ts",
+      "mode": "entete",
+      "sha256Source": "17d8e0c037981a0ed76c581a4e1644c55a89eb7afbd1e31ad583b77c2c640fa6",
+      "sha256Cible": "fe2b8bed6f003c6150de4dda0b713dfa8c2374bfd0b838e5661f8d2c631867aa",
+      "octets": 8774
+    },
+    {
+      "source": "docs/coordination/CONTRAT_FILM_VISITE.md",
+      "cible": "docs/studio/CONTRAT_FILM_VISITE.md",
+      "mode": "identique",
+      "sha256Source": "0d448d19614aadc36da68cac76203bc6a63dc325320c85839e52ee3f3df4f388",
+      "sha256Cible": "0d448d19614aadc36da68cac76203bc6a63dc325320c85839e52ee3f3df4f388",
+      "octets": 5971
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/analyzer/index.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/analyzer/index.ts",
+      "mode": "identique",
+      "sha256Source": "a8684690fd70e9658ff711ac7ea68640a9d7946afaa75d0b15692131d6bf3556",
+      "sha256Cible": "a8684690fd70e9658ff711ac7ea68640a9d7946afaa75d0b15692131d6bf3556",
+      "octets": 18764
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/analyzer/nuInterieur.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/analyzer/nuInterieur.ts",
+      "mode": "identique",
+      "sha256Source": "93e5121c28733ce80422bce5512e1635fc00854fc1f26afafdf6675a6084d531",
+      "sha256Cible": "93e5121c28733ce80422bce5512e1635fc00854fc1f26afafdf6675a6084d531",
+      "octets": 8771
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/critic/checks.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/critic/checks.ts",
+      "mode": "identique",
+      "sha256Source": "564598a7165dfae62cd4d7254c199289da63a5b2a77bdd76030ea86aeff54d13",
+      "sha256Cible": "564598a7165dfae62cd4d7254c199289da63a5b2a77bdd76030ea86aeff54d13",
+      "octets": 61656
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/critic/geo.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/critic/geo.ts",
+      "mode": "identique",
+      "sha256Source": "1f07c2edf58b1c36e708de3851911f4caeec1c267c59f6c8fc14f70ffbffed5b",
+      "sha256Cible": "1f07c2edf58b1c36e708de3851911f4caeec1c267c59f6c8fc14f70ffbffed5b",
+      "octets": 8826
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/critic/index.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/critic/index.ts",
+      "mode": "identique",
+      "sha256Source": "40d19b7872b8ef4a692b56b8f4bbeeffd0d60c48df0e8608394b2394780d50fd",
+      "sha256Cible": "40d19b7872b8ef4a692b56b8f4bbeeffd0d60c48df0e8608394b2394780d50fd",
+      "octets": 8715
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/critic/style-mesures.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/critic/style-mesures.ts",
+      "mode": "identique",
+      "sha256Source": "04206abea212def39217b49ec82bbd2a84ce1736aa03735b96b3330d975e0787",
+      "sha256Cible": "04206abea212def39217b49ec82bbd2a84ce1736aa03735b96b3330d975e0787",
+      "octets": 3796
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/data/CHECKS.md",
+      "cible": "supabase/functions/interior-architect-v1/moteur/data/CHECKS.md",
+      "mode": "identique",
+      "sha256Source": "265bf3fc6aaa9d0e5470b98a56679df7ad2c5f4f5c77b6b3c75dbb6603d400e7",
+      "sha256Cible": "265bf3fc6aaa9d0e5470b98a56679df7ad2c5f4f5c77b6b3c75dbb6603d400e7",
+      "octets": 33382
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/data/catalog.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/data/catalog.ts",
+      "mode": "identique",
+      "sha256Source": "2f82e30c04f3ed9e0751fc8709614550fb9d586536efc949efeed01fdcf9e4df",
+      "sha256Cible": "2f82e30c04f3ed9e0751fc8709614550fb9d586536efc949efeed01fdcf9e4df",
+      "octets": 37581
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/data/rules.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/data/rules.ts",
+      "mode": "identique",
+      "sha256Source": "2b3ab148c2c781d191e584c6bf7c10e5a4dccec778c95453e3275841d6341b82",
+      "sha256Cible": "2b3ab148c2c781d191e584c6bf7c10e5a4dccec778c95453e3275841d6341b82",
+      "octets": 52567
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/data/schemas.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/data/schemas.ts",
+      "mode": "identique",
+      "sha256Source": "5b361601bfd31bb3bf49265fcbdf22364e1a908c89d57d18cc78d9ce9ad7ce73",
+      "sha256Cible": "5b361601bfd31bb3bf49265fcbdf22364e1a908c89d57d18cc78d9ce9ad7ce73",
+      "octets": 12157
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/edition/index.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/edition/index.ts",
+      "mode": "identique",
+      "sha256Source": "c6921da145fa8091c29d34e8423f58956fedbaadaee34af7383b2208623bd271",
+      "sha256Cible": "c6921da145fa8091c29d34e8423f58956fedbaadaee34af7383b2208623bd271",
+      "octets": 3891
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/geometry/index.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/geometry/index.ts",
+      "mode": "identique",
+      "sha256Source": "4f145ffb80d27b9dfab72efdc69a430cfce1b341e8e48442de326fe2e4ea0bbd",
+      "sha256Cible": "4f145ffb80d27b9dfab72efdc69a430cfce1b341e8e48442de326fe2e4ea0bbd",
+      "octets": 11590
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/hypotheses/pointsEau.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/hypotheses/pointsEau.ts",
+      "mode": "identique",
+      "sha256Source": "abe34fa749d758ce3b37863d469ecc772f42ada626eef05a1f8ef3d2def9ca88",
+      "sha256Cible": "abe34fa749d758ce3b37863d469ecc772f42ada626eef05a1f8ef3d2def9ca88",
+      "octets": 21369
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/index.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/index.ts",
+      "mode": "identique",
+      "sha256Source": "efbb2eaa2204eb91c527e94ec5be9645601c04b8a848f5b3765dec1da5b7b4f9",
+      "sha256Cible": "efbb2eaa2204eb91c527e94ec5be9645601c04b8a848f5b3765dec1da5b7b4f9",
+      "octets": 2067
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/pipeline.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/pipeline.ts",
+      "mode": "identique",
+      "sha256Source": "5d06f8ad2cf93dc92dd192f1565c824b970813e32ccd17b4bf5e8d149ab50400",
+      "sha256Cible": "5d06f8ad2cf93dc92dd192f1565c824b970813e32ccd17b4bf5e8d149ab50400",
+      "octets": 15431
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/programmer/index.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/programmer/index.ts",
+      "mode": "identique",
+      "sha256Source": "4067e44e6841eb2c65309d5a9a115c493e5ce15e5f40666e64791bb7fe481a77",
+      "sha256Cible": "4067e44e6841eb2c65309d5a9a115c493e5ce15e5f40666e64791bb7fe481a77",
+      "octets": 48028
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/solver/index.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/solver/index.ts",
+      "mode": "identique",
+      "sha256Source": "4dc5c525747f5646d86a06371cdb9fefce48450751166c66578744d896394649",
+      "sha256Cible": "4dc5c525747f5646d86a06371cdb9fefce48450751166c66578744d896394649",
+      "octets": 98312
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/style/bibliotheque-studio.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/style/bibliotheque-studio.ts",
+      "mode": "identique",
+      "sha256Source": "66fa3d16af6dc3cd6c34f27586d791c4b4105858522af9b20b7bd3574fb9100c",
+      "sha256Cible": "66fa3d16af6dc3cd6c34f27586d791c4b4105858522af9b20b7bd3574fb9100c",
+      "octets": 2605
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/style/index.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/style/index.ts",
+      "mode": "identique",
+      "sha256Source": "035a253c17784d406461ea5442f6761658c0bd3e0be7e61c0d4586476ebe3306",
+      "sha256Cible": "035a253c17784d406461ea5442f6761658c0bd3e0be7e61c0d4586476ebe3306",
+      "octets": 14241
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/style/styles.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/style/styles.ts",
+      "mode": "identique",
+      "sha256Source": "497ad973104f903a521ec9236244f131e7e51eec7413e13858edfec1a02dd8c3",
+      "sha256Cible": "497ad973104f903a521ec9236244f131e7e51eec7413e13858edfec1a02dd8c3",
+      "octets": 34644
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/style/types.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/style/types.ts",
+      "mode": "identique",
+      "sha256Source": "0e9672a2a16634ac513476682498772935619c706507352107676a67b76fe363",
+      "sha256Cible": "0e9672a2a16634ac513476682498772935619c706507352107676a67b76fe363",
+      "octets": 3967
+    },
+    {
+      "source": "src/core/interieurArchitecte/moteur/types.ts",
+      "cible": "supabase/functions/interior-architect-v1/moteur/types.ts",
+      "mode": "identique",
+      "sha256Source": "ed8f6c9844cf6e67f25571aa650c8c55ec43206a64fec3b04f08a66ca1928ecb",
+      "sha256Cible": "ed8f6c9844cf6e67f25571aa650c8c55ec43206a64fec3b04f08a66ca1928ecb",
+      "octets": 14532
+    },
+    {
+      "source": "src/core/projectGraph/schema/project-graph.v2.schema.json",
+      "cible": "supabase/functions/_shared/projet/projectGraph/project-graph.v2.schema.json",
+      "mode": "identique",
+      "sha256Source": "85e6c3ea875f576c610e27ce0ee567c277989d8ac23ac89488970f2c6de1c54b",
+      "sha256Cible": "85e6c3ea875f576c610e27ce0ee567c277989d8ac23ac89488970f2c6de1c54b",
+      "octets": 79976
+    },
+    {
+      "source": "src/core/projectGraph/jsonSchema.ts",
+      "cible": "supabase/functions/_shared/projet/projectGraph/jsonSchema.ts",
+      "mode": "identique",
+      "sha256Source": "077a25c065a20a4e4eea0e64e3af87e02846c395d75dc8b884d65dd98b78754d",
+      "sha256Cible": "077a25c065a20a4e4eea0e64e3af87e02846c395d75dc8b884d65dd98b78754d",
+      "octets": 9264
+    }
+  ]
+}
