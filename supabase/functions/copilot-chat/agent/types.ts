@@ -154,7 +154,7 @@ export interface EtatMission {
   /** Lot Q3 : dernière erreur d'étape (signature normalisée, occurrences consécutives) — clôture à la 3e identique. */
   derniere_erreur?: { signature: string; n: number; le?: string } | null;
   /** VIS-21 : mission mise en pause (attente_utilisateur) par une panne du fournisseur d'IA ; « Reprendre » la relance. */
-  pause_fournisseur?: { panne: 'credit_epuise' | 'surcharge'; le: string } | null;
+  pause_fournisseur?: { panne: 'credit_epuise' | 'surcharge' | 'acces_refuse'; le: string } | null;
   /** Lot Q3 : occurrences journalisées par signature d'erreur (journal dédoublonné). */
   journal_erreurs?: Record<string, number>;
   /** Lot Q3 : étapes techniques débitées (lecture IA du règlement, sortie coupée) — hors budget « métier » dans la limite réservée. */

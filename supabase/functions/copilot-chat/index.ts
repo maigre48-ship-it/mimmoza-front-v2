@@ -43,7 +43,7 @@ import { reparerEncodageProfond } from '../_shared/texte/reparerEncodage.ts';
 import { estDemandeDeSuite, retirerMarqueursInterruption } from '../_shared/copilot-stream/reprise.ts';
 import { journaliserEchecEdge, type EchecEdge } from '../_shared/copilot-stream/journal.ts';
 // VIS-21 : panne du fournisseur d'IA (crédit du compte Anthropic de Mimmoza épuisé, surcharge) ≠ solde de l'utilisateur.
-import { CODE_JOURNAL_FOURNISSEUR, panneFournisseurIA } from '../_shared/copilot-stream/fournisseurIA.ts';
+import { alerteAdminFournisseur, CODE_JOURNAL_FOURNISSEUR, panneFournisseurIA } from '../_shared/copilot-stream/fournisseurIA.ts';
 // Moteur prédictif — MÊME code que la page Analyse prédictive du front, qui le
 // réexporte depuis ici. Deux copies auraient produit deux projections
 // différentes pour le même bien selon qu'on la demande à l'écran ou au chat.
@@ -12865,9 +12865,7 @@ async function traiterRequete(req: Request): Promise<Response> {
     if (panne) {
       journal.push({
         fonction: 'copilot-chat', code: CODE_JOURNAL_FOURNISSEUR, etape: billable ? 'generation' : 'preparation',
-        message: panne === 'credit_epuise'
-          ? `ALERTE ADMIN — crédit du compte API Anthropic épuisé (recharger Plans & Billing) : ${msg}`
-          : `fournisseur d'IA saturé : ${msg}`,
+        message: alerteAdminFournisseur(panne, msg),
         userId, dureeMs: Date.now() - startedAt, contexte: { ...contexteJournal(), panne },
       });
     }
