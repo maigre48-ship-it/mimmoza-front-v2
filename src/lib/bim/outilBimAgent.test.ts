@@ -12,7 +12,8 @@ type Data = { carte: string; commande?: { id: string; params: Record<string, unk
 test('déclaration : nom, actions et argument lots', () => {
   assert.equal(OUTIL_BIM_TRAVAUX_DEF.name, 'bim_cout_travaux');
   const p = OUTIL_BIM_TRAVAUX_DEF.input_schema.properties as Record<string, { enum?: string[] }>;
-  assert.deepEqual(p.action!.enum, ['maquette-ifc', 'chiffrer-lots', 'chiffrer-dpgf', 'appliquer-prix', 'telecharger-dpgf', 'telecharger-ifc', 'voir-maquette']);
+  // BIM-16 (règle changée : 6 actions ajoutées pour tout piloter par le chat).
+  assert.deepEqual(p.action!.enum, ['maquette-ifc', 'chiffrer-lots', 'chiffrer-dpgf', 'appliquer-prix', 'telecharger-dpgf', 'telecharger-ifc', 'voir-maquette', 'controle-pmr', 'plans', 'prix-ouvrage', 'structure', 'regenerer', 'contexte-reel']);
   assert.ok('lots' in p);
 });
 

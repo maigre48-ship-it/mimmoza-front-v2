@@ -236,6 +236,41 @@ export const CATALOGUE_COMMANDES_CHAT: readonly EntreeCatalogueChat[] = [
   { id: 'bim-telecharger', libelle: 'Télécharger un livrable BIM', contrat: 'BIM-04', confirmation: false,
     quoi: 'Joint au compte rendu la DPGF / le chiffrage en Excel (dpgf-xlsx) ou la maquette IFC (ifc).',
     params: { fichier: { type: 'choix', description: 'Livrable', requis: true, valeurs: ['dpgf-xlsx', 'ifc'] } } },
+  // BIM-13 — contrôle PMR de la maquette (pas une attestation).
+  { id: 'bim-controle-pmr', libelle: 'Contrôler l’accessibilité PMR', contrat: 'BIM-13', confirmation: false,
+    quoi: 'Contrôle l’accessibilité PMR de la maquette du Studio (≥ 20 % de logements accessibles, autres évolutifs, cercles Ø 1,50 et espaces d’usage posés, parties communes) ; le compte rendu donne le quota et les écarts, à vérifier par un architecte / contrôleur technique.',
+    params: {} },
+  // BIM-16 — tout le BIM piloté par le chat : plans tirés de la maquette BIM (planches choisies ; PDF, DXF, PNG, IFC), prix d'un
+  // ouvrage, système structurel (BIM-15), régénération après une modification du programme, contexte réel de la vue 3D.
+  { id: 'bim-plans', libelle: 'Plans tirés de la maquette BIM', contrat: 'BIM-16', confirmation: false,
+    quoi: 'Produit le dossier de plans tiré de la maquette BIM (mêmes ids que l’IFC et le quantitatif) avec les planches choisies ; les fichiers (PDF, DXF, PNG, IFC) sont joints au compte rendu. Document à vérifier par un architecte.',
+    params: {
+      planches: { type: 'texte', description: 'Planches, séparées par des virgules (garde, masse, niveaux, logements, coupes, facades, toiture, fondations, techniques, vrd, nomenclatures, accessibilite) ; vide : toutes', max: 200 },
+      lots: { type: 'texte', description: 'Lots des plans techniques, séparés par des virgules (01, 14, 15, 16) ; vide : 14, 15, 16', max: 20 },
+      formats: { type: 'texte', description: 'Fichiers, séparés par des virgules (pdf, dxf, png, ifc) ; vide : pdf, dxf', max: 40 },
+      papier: { type: 'choix', description: 'Format des planches', valeurs: ['A3', 'A1', 'auto'] },
+      echelle: { type: 'choix', description: 'Échelle des plans de niveau', valeurs: ['100', '50'] },
+    } },
+  { id: 'bim-prix-ouvrage', libelle: 'Changer le prix d’un ouvrage', contrat: 'BIM-16', confirmation: false,
+    quoi: 'Fixe le prix unitaire HT de l’utilisateur pour UN ouvrage de la grille (« mon béton à 180 €/m³ »), cherché par son identifiant ou ses mots et son unité ; plusieurs candidats : le compte rendu les liste et rien ne change ; sinon rechiffrage au même niveau.',
+    params: {
+      ouvrage: { type: 'texte', description: 'Identifiant de l’ouvrage ou ses mots (« béton », « voile béton intérieur »)', requis: true, max: 80 },
+      prix: { type: 'nombre', description: 'Prix unitaire HT en euros', requis: true },
+      unite: { type: 'choix', description: 'Unité du prix', valeurs: ['U', 'ml', 'm2', 'm3', 'kg', 'ens', 'forfait'] },
+    } },
+  { id: 'bim-structure', libelle: 'Choisir le système structurel', contrat: 'BIM-16', confirmation: false,
+    quoi: 'Choisit le système porteur de la maquette (lot BIM-15) : refends porteurs, dalle épaisse, ou choix automatique ; maquette, chiffrage et plans suivent. Prédimensionnement à valider par un BET structure.',
+    params: { systeme: { type: 'choix', description: 'refends : refends porteurs ; dalle-epaisse : dalle épaisse ; auto : choix de Mimmoza', requis: true, valeurs: ['refends', 'dalle-epaisse', 'auto'] } } },
+  { id: 'bim-regenerer', libelle: 'Régénérer le BIM', contrat: 'BIM-16', confirmation: false,
+    quoi: 'Après une modification du programme ou du bâtiment : refait le chiffrage (même niveau), la maquette IFC et, si demandé, le dossier de plans, à partir de la maquette en vigueur ; fichiers joints au compte rendu.',
+    params: { plans: { type: 'booleen', description: 'Refaire aussi le dossier de plans (PDF, DXF)' } } },
+  { id: 'contexte-reel', libelle: 'Contexte réel de la vue 3D', contrat: 'BIM-16', confirmation: false,
+    quoi: 'Affiche ou masque dans la vue 3D du Studio les bâtiments voisins IGN (BD TOPO, chargés au besoin) et le relief avec la photo aérienne IGN.',
+    params: {
+      voisins: { type: 'booleen', description: 'Afficher les bâtiments voisins IGN' },
+      relief: { type: 'booleen', description: 'Afficher le relief et la photo aérienne IGN' },
+      rayon: { type: 'nombre', description: 'Rayon du voisinage en mètres (50 à 500)' },
+    } },
 ];
 
 /**

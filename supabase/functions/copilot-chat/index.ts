@@ -107,6 +107,22 @@ import {
 } from './agent/variantes-configurateur.ts';
 // BIM-04 : maquette BIM (IFC), chiffrage des travaux (par corps d'état, DPGF), prix de l'utilisateur, téléchargements.
 import { bimPertinent, executerOutilBimTravaux, OUTIL_BIM_TRAVAUX, OUTIL_BIM_TRAVAUX_DEF } from './agent/bim-travaux.ts';
+// BIM-17 : agent du projet — catalogue complet des commandes du Studio, état du projet (lecture seule, RLS), attente des
+// comptes rendus du Studio, plafonds de tours / jetons par message, garde contre l'injection, accord des commandes destructrices.
+import {
+  agentPertinent, AVERTISSEMENT_INJECTION, CHAMP_APPEL, CHAMP_ECHEANCE, configAgent, consigneAgent, detecterInjection, executerProjetEtat,
+  executerStudioAttendre, executerStudioCatalogue, executerStudioCommande, lecteurEtatProjet, lecteurTracesAppel, NOMS_OUTILS_BIM17,
+  modeleReflexionAdaptative, OUTIL_PROJET_ETAT, OUTIL_STUDIO_ATTENDRE, OUTIL_STUDIO_CATALOGUE, OUTIL_STUDIO_COMMANDE, OUTILS_BIM17, plafondJetonsAtteint,
+} from './agent/agent-bim17.ts';
+// T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
+import { CATALOGUE as CATALOGUE_STUDIO_REGISTRE } from './agent/agent-bim17.ts';
+import { construireRegistre } from '../_shared/registre/mod.ts';
+// T1.8 — prompt caching, coût en euros par appel (usage_couts, M7), routage par tâche (D-4, désactivé par défaut).
+import { construireCorpsAnthropic, promptCacheActif } from './requete-anthropic.ts';
+import { avecContexteCouts, configurerCouts, definirContexteCouts, lireEntree, noterUsageAppel } from '../_shared/registre/couts.ts';
+import { routageParTacheActif, routerModele } from '../_shared/registre/routage.ts';
+/** BIM-17 : état de l'agent pour la requête en cours (question précédente de Mimmo, quota de commandes). */
+const ETAT_AGENT_BIM17 = new WeakMap<object, { texteAssistantPrecedent: string; commandesEmises: number; maxCommandes: number }>();
 import { executerOutilRevueCommentaires, lecteurRevueSupabase, OUTIL_REVUE_COMMENTAIRES, OUTIL_REVUE_COMMENTAIRES_DEF, revueCommentairesPertinente } from './agent/revue-commentaires.ts';
 /** VIS-71 — style de façade demandé dans le message REÇU : enregistré par le serveur (relu au prochain devis / lancement). */
 function consigneStyleFacade(texte: string): string | null {
@@ -4676,6 +4692,8 @@ const TOOLS: ToolDef[] = [
   OUTIL_REVUE_COMMENTAIRES_DEF,
   // BIM-04 : BIM et coût des travaux (proposé seulement quand le tour en parle) ; aucun débit.
   OUTIL_BIM_TRAVAUX_DEF,
+  // BIM-17 : agent du projet (proposé quand le tour parle du projet) ; lecture seule ou commandes du Studio validées ; aucun débit.
+  ...OUTILS_BIM17,
 ];
 
 /**
@@ -4715,7 +4733,32 @@ function toolsForMode(mode: CopilotMode): ToolDef[] {
 // alors normalement, ce que getAdmin() court-circuiterait.
 interface AuthCtx { userId: string; authHeader: string }
 
-async function executeTool(
+// T1.4 — REGISTRE : chaque appel d'outil passe par registre.executer (validation de l'entrée, confirmation du registre,
+// idempotence dans la requête, retry selon la politique, journal) ; les `case` d'executeToolBrut restent les
+// implémentations. Validation « signalée » par défaut (journal seul) ; secret COPILOT_REGISTRE_VALIDATION=bloquante.
+const REGISTRE = construireRegistre({
+  outils: TOOLS,
+  catalogue: CATALOGUE_STUDIO_REGISTRE as unknown as Parameters<typeof construireRegistre>[0]['catalogue'],
+  options: { modeValidation: Deno.env.get('COPILOT_REGISTRE_VALIDATION') === 'bloquante' ? 'bloquante' : null },
+});
+
+// T1.8 — coût de chaque appel IA : calculé toujours, ÉCRIT dans usage_couts seulement avec le secret
+// COPILOT_USAGE_COUTS=actif (table de la migration M7) ; coupé seul si la table manque ; jamais bloquant.
+configurerCouts({
+  usdVersEur: USD_TO_EUR,
+  inserer: Deno.env.get('COPILOT_USAGE_COUTS') === 'actif' ? (ligne) => getAdmin().from('usage_couts').insert(ligne) : null,
+});
+
+function executeTool(
+  name: string,
+  input: Record<string, unknown>,
+  ctx: MimmozaContext,
+  auth: AuthCtx | null = null,
+): Promise<ToolResult> {
+  return REGISTRE.executer(name, input, { portee: ctx, userId: auth?.userId ?? null }, () => executeToolBrut(name, input, ctx, auth)) as Promise<ToolResult>;
+}
+
+async function executeToolBrut(
   name: string,
   input: Record<string, unknown>,
   ctx: MimmozaContext,
@@ -4895,6 +4938,35 @@ async function executeTool(
       // BIM-04 : geste BIM lu dans le message REÇU (sans IA), commande du pont validée et transmise au Studio par le site.
       const brut = ctx as unknown as Record<string, unknown>;
       return executerOutilBimTravaux(input, { texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '' }) as ToolResult;
+    }
+    // BIM-17 : catalogue complet (lecture), commande générique validée, attente du compte rendu, état du projet (lecture seule).
+    case OUTIL_STUDIO_CATALOGUE: return executerStudioCatalogue(input) as ToolResult;
+    case OUTIL_STUDIO_COMMANDE: {
+      const brut = ctx as unknown as Record<string, unknown>;
+      const etat = ETAT_AGENT_BIM17.get(ctx) ?? { texteAssistantPrecedent: '', commandesEmises: 0, maxCommandes: 8 };
+      const r = executerStudioCommande(input, {
+        texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '',
+        texteAssistantPrecedent: etat.texteAssistantPrecedent, commandesEmises: etat.commandesEmises, maxCommandes: etat.maxCommandes,
+      });
+      if (r.status === 'ok') etat.commandesEmises += 1;
+      return r as ToolResult;
+    }
+    case OUTIL_STUDIO_ATTENDRE: {
+      if (!auth) return { status: 'error', source: 'copilot', message: 'Session requise pour lire le compte rendu du Studio.' };
+      const brut = ctx as unknown as Record<string, unknown>;
+      const conversationId = typeof brut.conversation_id === 'string' ? brut.conversation_id : null;
+      // Client de l'UTILISATEUR : la RLS de copilot_action_runs ne laisse lire que ses propres traces.
+      return (await executerStudioAttendre(input, {
+        lire: lecteurTracesAppel(getUserClient(auth.authHeader), conversationId),
+        dormir: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        maintenant: () => Date.now(),
+      })) as ToolResult;
+    }
+    case OUTIL_PROJET_ETAT: {
+      if (!auth) return { status: 'error', source: 'copilot', message: 'Session requise pour lire l’état du projet.' };
+      const brut = ctx as unknown as Record<string, unknown>;
+      const conversationId = typeof brut.conversation_id === 'string' ? brut.conversation_id : null;
+      return (await executerProjetEtat(input, lecteurEtatProjet(getUserClient(auth.authHeader), auth.userId, conversationId))) as ToolResult;
     }
     default:
       return { status: 'error', source: 'copilot', message: `Tool inconnu : ${name}` };
@@ -10899,29 +10971,22 @@ async function streamLLMTurn(params: {
   onWebUnavailable?: () => void;
   /** Impose un outil (ex. proposer_mission). Absent : choix libre du modèle. */
   toolChoice?: { type: 'tool'; name: string };
+  /** BIM-17 : réflexion adaptative (option COPILOT_AGENT_THINKING=adaptive, modèles 4.6 et suivants). */
+  thinking?: boolean;
 }): Promise<LLMTurnResult> {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
   if (!apiKey) throw new CopilotError('LLM_ERROR', 'ANTHROPIC_API_KEY manquant');
 
-  const body = {
-    model: params.model,
-    max_tokens: params.maxTokens,
-    system: params.system,
-    messages: params.messages,
-    stream: true,
-    ...(params.tools.length > 0 || params.webBudget.search > 0 || params.webBudget.fetch > 0
-      ? {
-          tools: [...params.tools.map((t) => ({
-            name: t.name,
-            description: t.description,
-            input_schema: t.input_schema,
-          })), ...anthropicWebTools(params.webBudget)],
-        }
-      : {}),
-    ...(params.toolChoice && params.tools.some((t) => t.name === params.toolChoice?.name)
-      ? { tool_choice: params.toolChoice }
-      : {}),
-  };
+  // T1.8 : corps identique à l'ancien littéral (requete-anthropic.ts), plus les marqueurs de prompt caching
+  // (secret COPILOT_PROMPT_CACHE=desactive pour les retirer). Golden test : registre-golden.test.ts.
+  const body = construireCorpsAnthropic({
+    model: params.model, maxTokens: params.maxTokens, system: params.system, messages: params.messages,
+    tools: params.tools, outilsWeb: anthropicWebTools(params.webBudget),
+    webActif: params.webBudget.search > 0 || params.webBudget.fetch > 0,
+    toolChoice: params.toolChoice,
+    // BIM-17 : réflexion adaptative (jamais avec un outil imposé : filtré dans construireCorpsAnthropic).
+    ...(params.thinking ? { thinking: { type: 'adaptive' } as const } : {}),
+  }, { cache: promptCacheActif((k) => Deno.env.get(k)) });
 
   // ── Timeout d'INACTIVITÉ, et non de durée totale ─────────────
   //
@@ -10984,12 +11049,17 @@ async function streamLLMTurn(params: {
   const toolUses: Array<{ id: string; name: string; input: Record<string, unknown> }> = [];
   const partialBlocks: Record<number, {
     type: string; raw: Record<string, unknown>; text?: string; id?: string; name?: string; partialJson?: string; citations?: unknown[];
+    /** BIM-17 : signature d'un bloc de réflexion (renvoyé tel quel au tour suivant). */
+    signature?: string;
   }> = {};
   let webSearches = 0;
   let webFetches = 0;
   let stopReason = 'end_turn';
   let inputTokens = 0;
   let outputTokens = 0;
+  // T1.8 : avec le cache, `input_tokens` ne compte que l'entrée non cachée. `inputTokens` garde le TOTAL (non caché +
+  // cache lu + cache écrit) : la facturation en jetons Mimmoza reste celle d'avant le cache. Détail pour usage_couts.
+  let entreeDetail = lireEntree(null);
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -11024,8 +11094,9 @@ async function streamLLMTurn(params: {
 
         switch (evt.type) {
           case 'message_start': {
-  const usage = (evt.message as { usage?: { input_tokens?: number } })?.usage;
-  inputTokens = usage?.input_tokens ?? 0;
+  const usage = (evt.message as { usage?: Parameters<typeof lireEntree>[0] })?.usage;
+  entreeDetail = lireEntree(usage);
+  inputTokens = entreeDetail.total;
   params.onGenerationStart?.(inputTokens);   // pivot de non-remboursement + usage
   break;
 }
@@ -11037,6 +11108,10 @@ async function streamLLMTurn(params: {
                 type: block.type, raw: block, id: block.id as string,
                 name: block.name as string, partialJson: '',
               };
+            } else if (block.type === 'thinking') {
+              // BIM-17 : réflexion adaptative (option) — gardée intacte (texte + signature) pour le tour suivant, jamais affichée.
+              partialBlocks[idx] = { type: 'thinking', raw: block, text: typeof block.thinking === 'string' ? block.thinking : '',
+                signature: typeof block.signature === 'string' ? block.signature : '' };
             } else if (block.type === 'text') {
               partialBlocks[idx] = { type: 'text', raw: block, text: typeof block.text === 'string' ? block.text : '',
                 citations: Array.isArray(block.citations) ? [...block.citations] : [] };
@@ -11066,6 +11141,10 @@ async function streamLLMTurn(params: {
               params.onToken(t);
             } else if (delta.type === 'input_json_delta') {
               pb.partialJson = (pb.partialJson ?? '') + (delta.partial_json as string);
+            } else if (delta.type === 'thinking_delta' && pb.type === 'thinking') {
+              pb.text = (pb.text ?? '') + String(delta.thinking ?? '');
+            } else if (delta.type === 'signature_delta' && pb.type === 'thinking') {
+              pb.signature = String(delta.signature ?? '');
             } else if (delta.type === 'citations_delta' && delta.citation && pb.type === 'text') {
               pb.citations = [...(pb.citations ?? []), delta.citation];
             }
@@ -11080,6 +11159,8 @@ async function streamLLMTurn(params: {
               if (pb.text || cited) textBlocks.push((pb.text ?? '') + cited);
               if (cited) params.onToken(cited);
               contentBlocks.push({ ...pb.raw, text: pb.text ?? '', ...(pb.citations?.length ? { citations: pb.citations } : {}) });
+            } else if (pb.type === 'thinking') {
+              contentBlocks.push({ type: 'thinking', thinking: pb.text ?? '', signature: pb.signature ?? '' });
             } else if (pb.type === 'tool_use' || pb.type === 'server_tool_use') {
               let parsedInput: Record<string, unknown> = (pb.raw.input && typeof pb.raw.input === 'object'
                 ? pb.raw.input : {}) as Record<string, unknown>;
@@ -11098,7 +11179,16 @@ async function streamLLMTurn(params: {
             // inclut les résultats web ; message_start ne contient que l'amorce.
             const usage = (evt.usage as { input_tokens?: number; output_tokens?: number;
               server_tool_use?: { web_search_requests?: number; web_fetch_requests?: number } }) ?? {};
-            if (typeof usage.input_tokens === 'number') inputTokens = usage.input_tokens;
+            if (typeof usage.input_tokens === 'number') {
+              const u = usage as Parameters<typeof lireEntree>[0];
+              // Les champs de cache absents du message_delta : ceux du message_start sont gardés.
+              entreeDetail = lireEntree({
+                ...u,
+                cache_read_input_tokens: u?.cache_read_input_tokens ?? entreeDetail.cacheLu,
+                cache_creation_input_tokens: u?.cache_creation_input_tokens ?? (entreeDetail.cacheEcrit5m + entreeDetail.cacheEcrit1h),
+              });
+              inputTokens = entreeDetail.total;
+            }
             if (typeof usage.output_tokens === 'number') outputTokens = usage.output_tokens;
             if (typeof usage.server_tool_use?.web_search_requests === 'number') webSearches = usage.server_tool_use.web_search_requests;
             if (typeof usage.server_tool_use?.web_fetch_requests === 'number') webFetches = usage.server_tool_use.web_fetch_requests;
@@ -11116,6 +11206,11 @@ async function streamLLMTurn(params: {
     clearTimeout(timeoutId);
   }
 
+  // T1.8 : coût en euros de cet appel (journal usage_couts ; ne lève jamais, n'est pas attendu).
+  noterUsageAppel(params.model, {
+    entreeNonCachee: entreeDetail.nonCachee, cacheLu: entreeDetail.cacheLu, cacheEcrit5m: entreeDetail.cacheEcrit5m,
+    cacheEcrit1h: entreeDetail.cacheEcrit1h, sortie: outputTokens, recherchesWeb: webSearches,
+  });
   return { textBlocks, contentBlocks, toolUses, webSearches, webFetches, stopReason, inputTokens, outputTokens };
 }
 
@@ -11202,6 +11297,8 @@ async function runOrchestrator(params: {
     .filter((tool) => agentDisponible(ctx.vertical) || !(tool.name === OUTIL_VARIANTES_FACADE || tool.name === OUTIL_CONFIGURATEUR_LOT || tool.name === OUTIL_REVUE_COMMENTAIRES))
     // BIM-04 : BIM et coût des travaux, réservé lui aussi au vertical promoteur.
     .filter((tool) => agentDisponible(ctx.vertical) || tool.name !== OUTIL_BIM_TRAVAUX)
+    // BIM-17 : outils d'agent du projet, réservés eux aussi au vertical promoteur.
+    .filter((tool) => agentDisponible(ctx.vertical) || !NOMS_OUTILS_BIM17.has(tool.name))
     .filter((tool) => !outilHorsChat(tool.name, ctx.route));
   const lastUserMessage = [...params.messages].reverse().find((message) => message.role === 'user');
   const userText = lastUserMessage ? extractText(lastUserMessage.content) : '';
@@ -11317,12 +11414,23 @@ async function runOrchestrator(params: {
     ...(configurateurAuTour ? [OUTIL_CONFIGURATEUR_LOT] : []),
     ...(revueAuTour ? [OUTIL_REVUE_COMMENTAIRES] : []),
     ...(bimAuTour ? [OUTIL_BIM_TRAVAUX] : []),
+    // BIM-17 : le tour (ou la question précédente de Mimmo) parle du projet → outils d'agent (catalogue, commande, attente, état).
+    ...(agentDisponible(ctx.vertical) && !filmAuTour && agentPertinent([userText, texteAssistantPrecedent]) ? [...NOMS_OUTILS_BIM17] : []),
   ]);
 
   // VIS-46 : tour « film » (hors clic) → pas de devis direct aux anciennes options ; le lancement passe par la carte.
   if (filmAuTour) selectedNames.delete('studio_lancer_rendu');
   const tools = availableTools.filter((tool) => selectedNames.has(tool.name));
-  const maxIter = MAX_TOOL_ITERATIONS[mode];
+  // BIM-17 : agent du projet — plafonds de tours et de jetons du message (secrets COPILOT_AGENT_MAX_TOURS / _JETONS /
+  // _COMMANDES, sinon défauts par mode), consigne d'agent (planifier, agir, vérifier, dire « je ne sais pas »).
+  const configBim17 = configAgent(mode, (k) => Deno.env.get(k));
+  const agentAuTour = tools.some((tool) => NOMS_OUTILS_BIM17.has(tool.name));
+  const maxIter = agentAuTour ? configBim17.maxTours : MAX_TOOL_ITERATIONS[mode];
+  ETAT_AGENT_BIM17.set(ctx, { texteAssistantPrecedent, commandesEmises: 0, maxCommandes: configBim17.maxCommandes });
+  if (agentAuTour) system = `${system}\n\n${consigneAgent(configBim17)}`;
+  // BIM-17 : réflexion adaptative pour les tâches d'agent — OPTION, désactivée par défaut (secret COPILOT_AGENT_THINKING=adaptive),
+  // modèles Sonnet / Opus 4.6 et suivants seulement (Haiku 4.5 : non). Coût : jetons de réflexion facturés en sortie (journal BIM-17 § 4).
+  const reflexionBim17 = agentAuTour && Deno.env.get('COPILOT_AGENT_THINKING') === 'adaptive' && modeleReflexionAdaptative(model);
 
   // Demande multi-terrains (prospection, « les N meilleurs terrains »,
   // comparaison, dossier multi-parcelles) : incident du 02/11, le modèle
@@ -11384,6 +11492,7 @@ async function runOrchestrator(params: {
   let webUnavailable = false;
   let finishReason = 'end_turn';
   let rapportParcellaireAffiche = false;
+  let entreeDernierTourBim17 = 0;
 
   // Échéance globale. Dépassée, on cesse d'appeler des outils : on sort de la
   // boucle vers la passe de synthèse finale, qui rédige avec ce qu'on a déjà.
@@ -11425,6 +11534,21 @@ async function runOrchestrator(params: {
       finishReason = 'deadline';
       break;
     }
+    // BIM-17 : plafond de jetons du message, vérifié AVANT chaque tour (projection : un tour de plus, même entrée que le
+    // précédent, 4 000 tokens de sortie). Atteint → arrêt propre : passe de clôture sans outils, qui explique.
+    if (agentAuTour && iter > 0 && plafondJetonsAtteint({
+      debitActuel: debitJetons(tier, totalIn, totalOut, webSearches),
+      debitTourSuivant: debitJetons(tier, entreeDernierTourBim17, 4_000),
+      plafond: configBim17.maxJetons,
+    })) {
+      console.warn('[copilot] BIM-17 plafond de jetons du message atteint au tour', iter);
+      finishReason = 'plafond_jetons';
+      const dernier = messages[messages.length - 1];
+      if (dernier && dernier.role === 'user' && Array.isArray(dernier.content)) {
+        (dernier.content as unknown[]).push({ type: 'text', text: `[PLAFOND DU MESSAGE ATTEINT : ${configBim17.maxJetons} jetons] Plus aucun outil. Dis ce qui est fait (avec les comptes rendus), ce qui ne l'est pas, et propose de continuer au message suivant.` });
+      }
+      break;
+    }
 
     const forcerMission = intentionMission.mission && !missionProposee && !missionForcee && iter >= 1;
     if (forcerMission) missionForcee = true;
@@ -11462,6 +11586,7 @@ async function runOrchestrator(params: {
         : { search: Math.max(0, WEB_LIMITS[mode].search - webSearches),
           fetch: Math.max(0, WEB_LIMITS[mode].fetch - webFetches) },
       maxTokens: budgetSortie(mode, tier),
+      thinking: reflexionBim17 && !intentionMission.mission,
       onToken: (delta) => sse.send({ type: 'token', delta }),
       onGenerationStart: demarrageGeneration,
       onWebToolStart,
@@ -11477,6 +11602,7 @@ async function runOrchestrator(params: {
 
     totalIn += turn.inputTokens;
     totalOut += turn.outputTokens;
+    entreeDernierTourBim17 = turn.inputTokens;
     webSearches += turn.webSearches;
     webFetches += turn.webFetches;
     finalText += turn.textBlocks.join('\n');
@@ -11502,7 +11628,12 @@ async function runOrchestrator(params: {
       sse.send({ type: 'tool_use_start', call: { id: tu.id, name: tu.name, input: tu.input } });
       const started = Date.now();
       try {
-        const output = await executeTool(tu.name, tu.input, ctx, auth);
+        // BIM-17 : la référence d'un appel studio_commande est l'identifiant de l'appel (celui que le site range avec le
+        // compte rendu) ; studio_attendre reçoit le temps restant avant la synthèse. Valeurs du SERVEUR, jamais du modèle.
+        const entreeOutil = tu.name === OUTIL_STUDIO_COMMANDE ? { ...tu.input, [CHAMP_APPEL]: tu.id }
+          : tu.name === OUTIL_STUDIO_ATTENDRE ? { ...tu.input, [CHAMP_ECHEANCE]: Number.isFinite(echeance) ? Math.max(0, echeance - Date.now() - 5_000) : 25_000 }
+          : tu.input;
+        const output = await executeTool(tu.name, entreeOutil, ctx, auth);
         const durationMs = Date.now() - started;
         // Le statut métier (not_configured, not_found…) n'est PAS une erreur
         // technique : on le transmet au LLM qui sait l'interpréter.
@@ -11625,6 +11756,10 @@ async function runOrchestrator(params: {
           }
         }
 
+        // BIM-17 : garde contre les instructions injectées (document, page, compte rendu) — signalées au modèle comme DONNÉES.
+        if (typeof contenuResultat === 'string' && !contenuResultat.includes(AVERTISSEMENT_INJECTION) && detecterInjection(contenuResultat)) {
+          contenuResultat = `${AVERTISSEMENT_INJECTION}\n${contenuResultat}`;
+        }
         toolResults.push({
           type: 'tool_result',
           tool_use_id: tu.id,
@@ -11666,7 +11801,7 @@ async function runOrchestrator(params: {
   // leurs résultats sont dans `messages`. Sans cette passe, ils seraient
   // simplement jetés et l'utilisateur recevrait la narration d'avant-outil
   // présentée comme une réponse aboutie.
-  if (finishReason === 'tool_use' || finishReason === 'deadline' || finishReason === 'pause_turn') {
+  if (finishReason === 'tool_use' || finishReason === 'deadline' || finishReason === 'pause_turn' || finishReason === 'plafond_jetons') {
     // Lot C1 (essai témoin du 10/11/2026) : sans consigne, le modèle ignorait que c'était sa dernière passe,
     // annonçait encore une lecture et réclamait un outil — la réponse s'arrêtait sans conclusion. La consigne
     // de clôture est ajoutée au dernier message utilisateur (résultats d'outils) ; reprise pause_turn inchangée.
@@ -11679,6 +11814,7 @@ async function runOrchestrator(params: {
           : { search: Math.max(0, WEB_LIMITS[mode].search - webSearches),
             fetch: Math.max(0, WEB_LIMITS[mode].fetch - webFetches) },
         maxTokens: budgetSortie(mode, tier),
+        thinking: reflexionBim17 && !intentionMission.mission,
         onToken: (delta) => sse.send({ type: 'token', delta }),
         onGenerationStart: demarrageGeneration,
         onWebToolStart,
@@ -12125,7 +12261,7 @@ async function blocAgentChat(userId: string, ctx: MimmozaContext): Promise<strin
 }
 
 // Une requête entrante = une trace Supabase = un budget d'appels imbriqués.
-Deno.serve((req: Request) => avecBudgetTrace(() => traiterRequete(req)));
+Deno.serve((req: Request) => avecContexteCouts(() => avecBudgetTrace(() => traiterRequete(req))));
 
 async function traiterRequete(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') {
@@ -12255,6 +12391,16 @@ async function traiterRequete(req: Request): Promise<Response> {
     mode = PLAN_POLICY[plan].mode;
     const requestedTier = (payload as any).tier as ModelTier | undefined;
     tier = resolveTier(plan, plan === 'pro' ? requestedTier : undefined);
+    definirContexteCouts({ userId, conversationId: conversationId ?? null });
+    // T1.8 / D-4 : routage par tâche, DÉSACTIVÉ par défaut (secret COPILOT_ROUTAGE=par-tache), plafonné par la formule.
+    if (routageParTacheActif((k) => Deno.env.get(k))) {
+      const decision = routerModele({
+        paliersFormule: PLAN_POLICY[plan].tiers, palierActuel: tier, palierDemande: plan === 'pro' ? requestedTier : undefined,
+        texte: typeof payload.message === 'string' ? payload.message : '', piecesJointes: (payload.attachments ?? []).length,
+      });
+      console.log('[copilot] routage par tâche', JSON.stringify(decision));
+      tier = decision.palier;
+    }
 
     // ── V1.8 : documents du tour, AVANT la réservation ──────────
     // La réservation doit couvrir la lecture (comptage exact des tokens par
@@ -12703,3 +12849,6 @@ async function traiterRequete(req: Request): Promise<Response> {
     },
   });
 }
+
+// T0.4 (golden test) — lectures pour les tests, sans effet sur le serveur : Deno.serve ci-dessus est inchangé.
+export { buildSystemPrompt, PLAN_POLICY, REGISTRE, TOOLS, toolsForMode };

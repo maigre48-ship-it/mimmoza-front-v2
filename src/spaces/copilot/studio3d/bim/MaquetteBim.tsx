@@ -11,11 +11,13 @@ import { Suspense } from 'react';
 import { VisionneuseIfcParesseuse as Visionneuse } from '../visionneuseIfc';
 import type { Chiffrage, CodeLot } from '../../../../lib/bim/contratChiffrage';
 
-export function MaquetteBim({ urlIfc, nomIfc, chiffrage, lotsInitiaux, onFermer, onProduire, note }: {
+export function MaquetteBim({ urlIfc, nomIfc, chiffrage, lotsInitiaux, isoler, onFermer, onProduire, note }: {
   urlIfc: string | null;
   nomIfc?: string | null;
   chiffrage: Chiffrage | null;
   lotsInitiaux: readonly CodeLot[];
+  /** BIM-16 : seuls ces lots visibles (« montre-moi seulement l'électricité »). */
+  isoler?: boolean;
   onFermer: () => void;
   onProduire: () => void;
   note?: string | null;
@@ -31,6 +33,6 @@ export function MaquetteBim({ urlIfc, nomIfc, chiffrage, lotsInitiaux, onFermer,
     </div>;
   }
   return <Suspense fallback={<p className="mzbim__note" role="status">Ouverture de la maquette…</p>}>
-    <Visionneuse source={{ url: urlIfc, ...(nomIfc ? { nom: nomIfc } : {}) }} chiffrage={chiffrage} lotsInitiaux={lotsInitiaux} onFermer={onFermer} titre="Maquette BIM du projet" />
+    <Visionneuse source={{ url: urlIfc, ...(nomIfc ? { nom: nomIfc } : {}) }} chiffrage={chiffrage} lotsInitiaux={lotsInitiaux} isolerInitial={isoler === true} onFermer={onFermer} titre="Maquette BIM du projet" />
   </Suspense>;
 }

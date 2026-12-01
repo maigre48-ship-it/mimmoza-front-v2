@@ -12,7 +12,7 @@ import { dernierMessagePersiste, envoyerCommandeStudio, estTraceStudio, useComma
 import { lienSigne } from '../usePontCommandesStudio';
 import { projetIdChat } from '../projetChat';
 import { useChiffrageModele, type ChiffrageModele } from '../../../../lib/bim/useChiffrageModele';
-import { commandeBim, type ActionBim, type ReglagesBim } from '../../../../lib/bim/commandesBim';
+import { commandeBim, type ActionBim, type OptionsBim16, type ReglagesBim } from '../../../../lib/bim/commandesBim';
 import { trouverIfc, type FichierConnu } from './bimChat';
 // BIM-10 : sans IFC dans cette session, la dernière maquette CONSERVÉE (bucket bim-livrables) est rouverte.
 import { lienLivrable, useLivrablesBim } from './useLivrablesBim';
@@ -22,7 +22,8 @@ export interface BimConversation extends ChiffrageModele {
   ifc: FichierConnu | null;
   /** URL utilisable par la visionneuse (signée à la demande si le fichier vient d'une session précédente). */
   urlIfc: string | null;
-  envoyer(action: ActionBim, reglages?: ReglagesBim, prixCsv?: string | null): { ok: true; appelId: string } | { ok: false; erreur: string };
+  /** BIM-16 : `options` = réglages des gestes BIM-16 (planches, prix d'un ouvrage, structure, contexte réel…). */
+  envoyer(action: ActionBim, reglages?: ReglagesBim, prixCsv?: string | null, options?: OptionsBim16): { ok: true; appelId: string } | { ok: false; erreur: string };
 }
 
 export function useBimConversation(conversationId: string | null): BimConversation {
@@ -50,9 +51,9 @@ export function useBimConversation(conversationId: string | null): BimConversati
   const urlIfc = ifc?.url ?? (ifc?.chemin && signee?.chemin === ifc.chemin ? signee.url : null)
     ?? (ifcConserve && signee?.chemin === ifcConserve.chemin ? signee.url : null);
 
-  const envoyer = useCallback((action: ActionBim, reglages: ReglagesBim = {}, prixCsv: string | null = null) => {
+  const envoyer = useCallback((action: ActionBim, reglages: ReglagesBim = {}, prixCsv: string | null = null, options: OptionsBim16 = {}) => {
     if (!conversationId || !projetId) return { ok: false as const, erreur: 'ouvrez d’abord une conversation avec un projet 3D' };
-    const c = commandeBim(action, reglages, prixCsv);
+    const c = commandeBim(action, reglages, prixCsv, options);
     if (!c.ok) return { ok: false as const, erreur: (c as { erreur: string }).erreur };
     const appelId = `bim:${action}:${Date.now().toString(36)}`;
     const messageId = dernierMessagePersiste(useCopilotStore.getState().messages as never);
