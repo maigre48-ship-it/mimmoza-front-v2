@@ -1,0 +1,195 @@
+/* src/spaces/copilot/rendu/rendu.css
+ * UI-2 — Composants conversationnels. Jetons : variables --mpp-* de UI-1 si elles existent, sinon valeurs par
+ * défaut proches du cahier (§ 3). Correspondance notée dans COORDINATION-UI.md (section UI-2).
+ * Sobre : fond blanc, bordures fines, angles 12-18 px, ombres très discrètes, aucun dégradé.
+ */
+.mzr {
+  --mzr-fond: var(--mpp-fond, #FFFFFF);
+  --mzr-surface: var(--mpp-surface, #F5F6F7);
+  --mzr-bleu-ciel: var(--mpp-bleu-ciel, #DCECF8);
+  --mzr-accent: var(--mpp-accent, #24577D);
+  --mzr-texte: var(--mpp-texte, #202428);
+  --mzr-texte-2: var(--mpp-texte-secondaire, #6B7076);
+  --mzr-bordure: var(--mpp-bordure, #E7E9EC);
+  --mzr-vert: var(--mpp-vert, #087C3E);
+  --mzr-orange: var(--mpp-orange, #A15C07);
+  --mzr-rouge: var(--mpp-rouge, #B42318);
+  --mzr-rayon: var(--mpp-rayon, 14px);
+  --mzr-rayon-petit: var(--mpp-rayon-petit, 12px);
+  --mzr-ombre: var(--mpp-ombre, 0 1px 2px rgb(16 24 40 / 0.05));
+  --mzr-espace: var(--mpp-espace, 14px);
+  color: var(--mzr-texte);
+  font-size: var(--mpp-taille-texte, 15px);
+  line-height: 1.55;
+  display: grid;
+  gap: 18px;
+  margin: 12px 0;
+}
+.mzr *, .mzr *::before, .mzr *::after { box-sizing: border-box; }
+.mzr-bloc { display: grid; gap: 10px; min-width: 0; }
+.mzr-titre { margin: 0; font-size: var(--mpp-taille-titre-composant, 17px); font-weight: 600; letter-spacing: -0.005em; }
+.mzr-sous-titre { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--mzr-texte-2); }
+.mzr-texte { margin: 0; }
+.mzr-secondaire { margin: 0; font-size: var(--mpp-taille-secondaire, 13px); color: var(--mzr-texte-2); }
+.mzr-secondaire:empty { display: none; }
+.mzr-positif { color: var(--mzr-vert) !important; }
+.mzr-negatif { color: var(--mzr-rouge) !important; }
+.mzr-visuellement-cache { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Focus visible partout (clavier). */
+.mzr button:focus-visible, .mzr [tabindex]:focus-visible, .mzr a:focus-visible,
+.mzr-plein-ecran button:focus-visible { outline: 2px solid var(--mzr-accent, #24577D); outline-offset: 2px; }
+
+/* ── Boutons ─────────────────────────────────────────────────────────────── */
+.mzr-bouton { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 14px; border-radius: 10px; cursor: pointer; padding: 7px 12px; border: 1px solid transparent; }
+.mzr-bouton--principal { background: var(--mzr-accent); color: #fff; font-weight: 600; }
+.mzr-bouton--discret { background: var(--mzr-fond); color: var(--mzr-texte); border-color: var(--mzr-bordure); }
+.mzr-bouton--discret:hover { background: var(--mzr-surface); }
+.mzr-bouton--clair { background: rgb(255 255 255 / 0.12); color: #fff; border-color: rgb(255 255 255 / 0.25); }
+.mzr-bouton:disabled { opacity: 0.5; cursor: default; }
+.mzr-lien { justify-self: start; background: none; border: 0; padding: 2px 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--mzr-accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.mzr-lien--petit { font-size: 13px; font-weight: 500; }
+.mzr-outils { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Actions contextuelles : au survol, au focus, ou après sélection ; toujours visibles sur écran tactile. */
+.mzr-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.mzr-actions--survol { opacity: 0; transition: opacity 0.15s; }
+.mzr-variante:hover .mzr-actions--survol, .mzr-variante:focus-within .mzr-actions--survol, .mzr-variante--choisie .mzr-actions--survol { opacity: 1; }
+@media (hover: none) { .mzr-actions--survol { opacity: 1; } }
+.mzr-actions--compact .mzr-bouton { padding: 4px 10px; font-size: 13px; }
+.mzr-actions--sombre { justify-content: center; }
+.mzr-actions--sombre .mzr-bouton { background: rgb(255 255 255 / 0.12); color: #fff; border-color: rgb(255 255 255 / 0.25); }
+
+/* ── Médias ──────────────────────────────────────────────────────────────── */
+.mzr-media { position: relative; width: 100%; overflow: hidden; border-radius: var(--mzr-rayon-petit); background: var(--mzr-surface); }
+.mzr-media img { display: block; width: 100%; height: 100%; }
+.mzr-media__attente { position: absolute; inset: 0; background: var(--mzr-surface); }
+.mzr-media__vide { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--mzr-texte-2); font-size: 13px; text-align: center; padding: 10px; }
+.mzr-nature { font-size: 12px; color: var(--mzr-texte-2); }
+.mzr-nature--inspiration_ia { color: var(--mzr-orange); }
+
+/* ── Variantes (§ 6) ─────────────────────────────────────────────────────── */
+.mzr-variantes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.mzr-variantes[data-nombre="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mzr-variantes[data-nombre="1"] { grid-template-columns: minmax(0, 420px); }
+.mzr-variante { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.mzr-variante__corps { display: grid; gap: 4px; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; border-radius: var(--mzr-rayon); }
+.mzr-variante__corps .mzr-media { margin-bottom: 6px; transition: box-shadow 0.15s; }
+.mzr-variante--choisie .mzr-media { box-shadow: 0 0 0 2px var(--mzr-accent); }
+.mzr-variante__nom { font-size: 16px; font-weight: 600; }
+.mzr-variante__ligne { font-size: 14px; color: var(--mzr-texte-2); }
+.mzr-variante__marge { font-size: var(--mpp-taille-chiffre, 28px); font-weight: 650; line-height: 1.15; letter-spacing: -0.01em; }
+.mzr-variante__marge small { font-size: 14px; font-weight: 500; color: var(--mzr-texte-2); }
+
+/* ── Livrables (§ 7) ─────────────────────────────────────────────────────── */
+.mzr-livrables { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mzr-livrable-cellule { display: grid; gap: 6px; min-width: 0; }
+.mzr-livrable { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 90px; max-height: 120px; padding: 14px 16px; text-align: left; font: inherit; color: inherit;
+  background: var(--mzr-fond); border: 1px solid var(--mzr-bordure); border-radius: var(--mzr-rayon); box-shadow: var(--mzr-ombre); cursor: pointer; transition: border-color 0.15s; }
+.mzr-livrable:hover { border-color: color-mix(in srgb, var(--mzr-accent) 40%, var(--mzr-bordure)); }
+.mzr-livrable[aria-disabled="true"] { cursor: default; opacity: 0.7; }
+.mzr-livrable__icone { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--mzr-surface); color: var(--mzr-accent); }
+.mzr-livrable__texte { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.mzr-livrable__titre { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mzr-livrable__apercu { flex: none; width: 64px; }
+.mzr-statut { margin: 0; font-size: 13px; font-weight: 500; color: var(--mzr-texte-2); }
+.mzr-statut--a_actualiser { color: var(--mzr-orange); }
+.mzr-statut--en_cours { color: var(--mzr-accent); }
+.mzr-progression { height: 4px; border-radius: 4px; background: var(--mzr-surface); overflow: hidden; }
+.mzr-progression span { display: block; height: 100%; background: var(--mzr-accent); border-radius: 4px; }
+.mzr-progression--indeterminee { animation: mzr-va-et-vient 1.4s ease-in-out infinite; }
+@keyframes mzr-va-et-vient { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+
+/* ── Synthèse financière (§ 8) et marché (§ 9) ───────────────────────────── */
+.mzr-kpis { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 20px; }
+.mzr-kpi { min-width: 0; }
+.mzr-kpi dt { font-size: 13px; color: var(--mzr-texte-2); }
+.mzr-kpi dd { margin: 2px 0 0; }
+.mzr-kpi__valeur { font-size: var(--mpp-taille-chiffre, 28px); font-weight: 650; letter-spacing: -0.01em; line-height: 1.15; overflow-wrap: anywhere; }
+.mzr-kpi__valeur--moyen { font-size: 20px; }
+.mzr-repartition { display: grid; gap: 8px; }
+.mzr-repartition__barre { display: flex; height: 10px; border-radius: 6px; overflow: hidden; gap: 2px; }
+.mzr-repartition__liste { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; font-size: 14px; }
+.mzr-repartition__liste li { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 8px; }
+.mzr-repartition__montant { font-weight: 600; }
+.mzr-pastille { width: 10px; height: 10px; border-radius: 3px; }
+.mzr-vigilance { margin: 0; padding: 0 0 0 18px; font-size: 13px; color: var(--mzr-orange); }
+.mzr-repli { margin: 0; padding: 10px 14px; font-size: 14px; color: var(--mzr-texte-2); background: var(--mzr-surface); border-radius: var(--mzr-rayon-petit); }
+.mzr-courbe { margin: 0; max-width: 420px; }
+.mzr-courbe svg { width: 100%; height: 80px; display: block; }
+.mzr-tableau { overflow-x: auto; margin-top: 6px; }
+.mzr-tableau table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.mzr-tableau th, .mzr-tableau td { padding: 6px 10px; border-bottom: 1px solid var(--mzr-bordure); text-align: left; white-space: nowrap; }
+.mzr-tableau th { font-weight: 600; color: var(--mzr-texte-2); font-size: 13px; }
+
+/* ── Galerie d'images (§ 12) ─────────────────────────────────────────────── */
+.mzr-galerie { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.mzr-galerie--seule { grid-template-columns: minmax(0, 1fr); }
+.mzr-figure { margin: 0; display: grid; gap: 6px; }
+.mzr-figure__bouton { padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: var(--mzr-rayon-petit); }
+.mzr-figure figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: 14px; }
+.mzr-plein-ecran { position: fixed; inset: 0; z-index: 2000; background: rgb(12 14 16 / 0.92); display: grid; place-items: center; padding: 16px; }
+.mzr-plein-ecran__contenu { width: min(1400px, 100%); max-height: 100%; display: grid; grid-template-rows: auto 1fr auto; gap: 10px; color: #fff; }
+.mzr-plein-ecran__barre { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
+.mzr-plein-ecran__barre .mzr-nature { color: rgb(255 255 255 / 0.75); }
+.mzr-plein-ecran__boutons { display: flex; gap: 8px; }
+.mzr-plein-ecran__image { position: relative; display: grid; place-items: center; min-height: 0; }
+.mzr-plein-ecran__image img { max-width: 100%; max-height: calc(100vh - 160px); object-fit: contain; border-radius: 8px; }
+.mzr-plein-ecran__nav { position: absolute; top: 50%; transform: translateY(-50%); background: rgb(0 0 0 / 0.4); color: #fff; border: 0; border-radius: 999px; width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer; }
+.mzr-plein-ecran__nav--g { left: 8px; }
+.mzr-plein-ecran__nav--d { right: 8px; }
+
+/* ── Documents, tâches ───────────────────────────────────────────────────── */
+.mzr-documents { list-style: none; margin: 0; padding: 0; border: 1px solid var(--mzr-bordure); border-radius: var(--mzr-rayon); overflow: hidden; }
+.mzr-document { display: flex; align-items: center; gap: 8px; padding-right: 10px; border-top: 1px solid var(--mzr-bordure); }
+.mzr-document:first-child { border-top: 0; }
+.mzr-document__corps { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 12px; padding: 12px 14px; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.mzr-document__corps:disabled { cursor: default; }
+.mzr-document__corps:not(:disabled):hover { background: var(--mzr-surface); }
+.mzr-document__icone { color: var(--mzr-accent); }
+.mzr-document__titre { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mzr-etapes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mzr-etape { display: grid; grid-template-columns: 24px 1fr auto; align-items: start; gap: 10px; }
+.mzr-etape__icone { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; background: var(--mzr-surface); color: var(--mzr-texte-2); }
+.mzr-etape--termine .mzr-etape__icone { color: var(--mzr-vert); }
+.mzr-etape--en_cours .mzr-etape__icone { color: var(--mzr-accent); }
+.mzr-etape--echec .mzr-etape__icone { color: var(--mzr-rouge); }
+.mzr-etape--attente_utilisateur .mzr-etape__icone { color: var(--mzr-orange); }
+.mzr-etape__texte { display: grid; gap: 1px; }
+.mzr-etape__detail { font-size: 13px; color: var(--mzr-texte-2); white-space: pre-wrap; }
+.mzr-rotation { animation: mzr-rotation 1s linear infinite; }
+@keyframes mzr-rotation { to { transform: rotate(360deg); } }
+
+/* ── Plan, BIM, film, visite ─────────────────────────────────────────────── */
+.mzr-onglets { display: flex; flex-wrap: wrap; gap: 6px; }
+.mzr-onglet { font: inherit; font-size: 13px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--mzr-bordure); background: var(--mzr-fond); color: var(--mzr-texte); cursor: pointer; }
+.mzr-onglet[aria-pressed="true"] { background: var(--mzr-bleu-ciel); border-color: transparent; font-weight: 600; }
+.mzr-plan { overflow: auto; max-height: 520px; border: 1px solid var(--mzr-bordure); border-radius: var(--mzr-rayon); background: #fff; }
+.mzr-plan img { display: block; max-width: none; height: auto; }
+.mzr-plan:fullscreen { max-height: none; }
+.mzr-apercu-3d { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; border-radius: var(--mzr-rayon); text-align: left; }
+.mzr-apercu-3d__action, .mzr-visite__action { position: absolute; left: 16px; bottom: 16px; }
+.mzr-visite { position: relative; }
+.mzr-lecture { position: absolute; inset: 0; margin: auto; width: 64px; height: 64px; border-radius: 999px; background: rgb(0 0 0 / 0.55); color: #fff; display: grid; place-items: center; }
+.mzr-duree { position: absolute; right: 12px; bottom: 12px; padding: 2px 8px; border-radius: 6px; background: rgb(0 0 0 / 0.6); color: #fff; font-size: 13px; }
+.mzr-video { width: 100%; border-radius: var(--mzr-rayon); background: #000; aspect-ratio: 16 / 9; }
+.mzr-attente-media { display: grid; gap: 8px; }
+
+/* ── Responsive : carrousel sur mobile (§ 21) ────────────────────────────── */
+@media (max-width: 720px) {
+  .mzr-variantes { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; padding-bottom: 6px; }
+  .mzr-variante { flex: 0 0 78%; scroll-snap-align: start; }
+  .mzr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mzr-galerie { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
+  .mzr-galerie > li { flex: 0 0 85%; scroll-snap-align: start; }
+  .mzr-repartition__liste { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 420px) {
+  .mzr-livrables { grid-template-columns: minmax(0, 1fr); }
+  .mzr-kpi__valeur { font-size: 24px; }
+  .mzr-variante__marge { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mzr-rotation, .mzr-progression--indeterminee { animation: none; }
+  .mzr-actions--survol, .mzr-livrable, .mzr-variante__corps .mzr-media { transition: none; }
+}

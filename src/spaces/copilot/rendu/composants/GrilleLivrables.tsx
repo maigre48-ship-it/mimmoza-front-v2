@@ -1,0 +1,67 @@
+// src/spaces/copilot/rendu/composants/GrilleLivrables.tsx
+// UI-2 — Grille de livrables (cahier § 7) : 2 colonnes, cartes sobres de 90 à 120 px, cliquables en entier,
+// ouverture du livrable dans le workspace (API de UI-1 par l'événement `mimmoza:workspace:ouvrir`).
+import { useState } from 'react';
+import {
+  BookOpen, Box, Calculator, ClipboardCheck, Compass, FileText, Film, Image as IconeImage, Landmark, Map as IconePlan, TrendingUp,
+  type LucideIcon,
+} from 'lucide-react';
+import type { BlocGrilleLivrables, Livrable, TypeLivrable } from '@shared/conversation/blocs';
+import { LIBELLES_STATUT } from '../format';
+import { ouvrirDansWorkspace } from '../workspace';
+import { useRendu } from '../contexte';
+import { messageVersOrchestrateur } from '../actions';
+import { BarreActions, BarreProgression, ImageMedia, TitreBloc } from './communs';
+
+const ICONES: Readonly<Record<TypeLivrable, LucideIcon>> = {
+  etude_marche: TrendingUp, faisabilite: ClipboardCheck, bilan: Calculator, plans: IconePlan, bim: Box, perspectives: IconeImage,
+  film: Film, visite: Compass, dossier_banque: Landmark, brochure: BookOpen, document: FileText,
+};
+
+function CarteLivrable({ l, onNonOuvert }: { l: Livrable; onNonOuvert: (l: Livrable) => void }) {
+  const ctx = useRendu();
+  const Icone = ICONES[l.type];
+  const inactif = l.statut === 'indisponible';
+  const ouvrir = () => {
+    if (inactif) return;
+    const pris = ouvrirDansWorkspace({ genre: 'livrable', id: l.id, titre: l.titre, typeLivrable: l.type, projetId: ctx.projetId, versionProjet: l.versionSource ?? ctx.versionProjet, media: l.apercu ?? null });
+    if (!pris) onNonOuvert(l);
+  };
+  const statut = l.statut === 'en_cours' && typeof l.progression === 'number' ? `${LIBELLES_STATUT.en_cours} · ${Math.round(l.progression)} %` : LIBELLES_STATUT[l.statut];
+  return (
+    <li className="mzr-livrable-cellule">
+      <button type="button" className={`mzr-livrable mzr-livrable--${l.statut}`} onClick={ouvrir} aria-disabled={inactif || undefined}
+        aria-label={`${l.titre}${l.format ? ` (${l.format})` : ''} — ${statut}${inactif ? '' : ' — ouvrir'}`}>
+        <span className="mzr-livrable__icone" aria-hidden><Icone size={20} /></span>
+        <span className="mzr-livrable__texte">
+          <span className="mzr-livrable__titre">{l.titre}</span>
+          {(l.info || l.format) && <span className="mzr-secondaire">{[l.format, l.info].filter(Boolean).join(' · ')}</span>}
+          {l.statut !== 'pret' && <span className={`mzr-statut mzr-statut--${l.statut}`}>{statut}</span>}
+          {l.statut === 'en_cours' && <BarreProgression valeur={l.progression} libelle={`Production — ${l.titre}`} />}
+        </span>
+        {l.apercu && <span className="mzr-livrable__apercu"><ImageMedia media={l.apercu} alt="" ratio="1 / 1" /></span>}
+      </button>
+      {l.statut === 'a_actualiser' && ctx.projetId && (
+        <BarreActions classe="mzr-actions--compact" actions={[{ action: 'actualiser_livrable', objet: { type: 'livrable', id: l.id } }]} nomObjet={l.titre} />
+      )}
+    </li>
+  );
+}
+
+export function GrilleLivrables({ bloc }: { bloc: BlocGrilleLivrables }) {
+  const ctx = useRendu();
+  const [note, setNote] = useState<string | null>(null);
+  // Workspace absent (page sans zone C) : la demande part à l'orchestrateur, sinon une phrase l'explique.
+  const nonOuvert = (l: Livrable) => {
+    const t = messageVersOrchestrateur({ action: 'ouvrir_livrable', objet: { type: 'livrable', id: l.id } }, ctx, l.titre, l.versionSource ?? undefined);
+    if (t && ctx.envoyer) { ctx.envoyer(t); setNote(null); } else setNote(`« ${l.titre} » ne peut pas être ouvert ici : l’espace de travail n’est pas disponible sur cette page.`);
+  };
+  return (
+    <section className="mzr-bloc" aria-label={bloc.titre ?? 'Livrables du projet'}>
+      {bloc.titre && <TitreBloc>{bloc.titre}</TitreBloc>}
+      <ul className="mzr-livrables">{bloc.livrables.map((l) => <CarteLivrable key={l.id} l={l} onNonOuvert={nonOuvert} />)}</ul>
+      <p className="mzr-secondaire" role="status" aria-live="polite">{note}</p>
+      {bloc.actions && <BarreActions actions={bloc.actions} />}
+    </section>
+  );
+}

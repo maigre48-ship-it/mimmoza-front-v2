@@ -1,0 +1,16 @@
+// src/spaces/copilot/rendu/contexte.ts
+// UI-2 — Contexte du rendu riche : projet et version du message, envoi au chat, résolution des médias.
+import { createContext, useContext } from 'react';
+import type { RefMedia } from '@shared/conversation/blocs';
+
+export interface ValeurRendu {
+  readonly projetId?: string;
+  readonly versionProjet?: string;
+  /** Envoie un message dans le chat (actions transmises à l'orchestrateur). Absent : actions orchestrateur masquées. */
+  readonly envoyer?: (texte: string) => void;
+  /** URL affichable d'un fichier du projet (signée pour les seaux privés) ; null si inaccessible. */
+  readonly resoudreMedia: (ref: RefMedia, telecharger?: string) => Promise<string | null>;
+}
+
+export const ContexteRendu = createContext<ValeurRendu>({ resoudreMedia: async () => null });
+export const useRendu = (): ValeurRendu => useContext(ContexteRendu);

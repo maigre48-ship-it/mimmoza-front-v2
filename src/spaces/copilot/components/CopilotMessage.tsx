@@ -90,6 +90,8 @@ import { choixTerrainDeSecours, lireBlocChoix, situationChoix } from '../utils/c
 import { ApercuDocument } from '../document/ApercuDocument';
 import { estReponseDocument } from '../document/documentModele';
 import { useDocumentUi } from '../document/documentUi.store';
+// UI-2 (MPP) : réponses structurées — blocs du contrat `_shared/conversation/blocs.ts` rendus par un registre fermé.
+import { extraireRendus, texteBulleUtilisateur } from '../rendu/extraction';
 const CopilotThematicMaps = lazy(() => import('../maps/CopilotThematicMaps').then(m => ({ default: m.CopilotThematicMaps })));
 
 // recharts pèse plusieurs centaines de Ko et n'est utilisé QUE par les
@@ -99,6 +101,8 @@ const CopilotThematicMaps = lazy(() => import('../maps/CopilotThematicMaps').the
 const CopilotChart = lazy(() =>
   import('../charts/CopilotChart').then((m) => ({ default: m.CopilotChart })),
 );
+// UI-2 : module des composants chargé seulement pour un message qui porte des blocs (anciens messages : rien).
+const RenduRiche = lazy(() => import('../rendu/RenduRiche').then((m) => ({ default: m.RenduRiche })));
 const ParcelDecisionDossier = lazy(() =>
   import('../dossier/ParcelDecisionDossier').then((m) => ({ default: m.ParcelDecisionDossier })),
 );
@@ -131,6 +135,8 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
   // complète en base (sans coût) ou demande la suite une seule fois.
   const incomplet = useCopilotStore((s) => Boolean(s.incomplets?.[message.id]));
   const { resume } = useCopilotStreaming();
+  // UI-2 : blocs validés (sorties d'outils, flux, ```mimmoza-blocs```) ; texte sans les blocs techniques.
+  const rendus = useMemo(() => extraireRendus(message), [message]);
   // VIS-60 / VIS-71 : Mimmo propose le dossier client (outil studio_dossier_client, `pret`) → le bouton de l'Espace 3D
   // se met en évidence. Une fois par appel ; aucune préparation automatique.
   useEffect(() => {
@@ -148,12 +154,13 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
   // la fin de la réponse.
   const dossier = useMemo(() => buildParcelDossier(message.toolCalls, message.createdAt), [message.toolCalls, message.createdAt]);
   const { visibleText, factualReport } = useMemo(() => {
-    if (!dossier || message.status !== 'complete') return { visibleText: message.text, factualReport: '' };
-    const match = /(^|\n)#{1,3}\s+Ce qu['’]il faut retenir\b/im.exec(message.text);
-    if (!match || match.index < 100) return { visibleText: message.text, factualReport: '' };
+    const texte = rendus.texteVisible;
+    if (!dossier || message.status !== 'complete') return { visibleText: texte, factualReport: '' };
+    const match = /(^|\n)#{1,3}\s+Ce qu['’]il faut retenir\b/im.exec(texte);
+    if (!match || match.index < 100) return { visibleText: texte, factualReport: '' };
     const splitAt = match.index + match[1].length;
-    return { visibleText: message.text.slice(splitAt), factualReport: message.text.slice(0, splitAt).trim() };
-  }, [dossier, message.status, message.text]);
+    return { visibleText: texte.slice(splitAt), factualReport: texte.slice(0, splitAt).trim() };
+  }, [dossier, message.status, rendus.texteVisible]);
   // LOT CHOIX-CLIQUABLES : le bloc ```mimmoza-choix n'est jamais affiché tel quel (puces sous le texte).
   const choix = useMemo(() => {
     const lu = lireBlocChoix(visibleText);
@@ -222,7 +229,9 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
     const blocParcours = lireBlocParcours(blocBatiment.visible);
     // VIS-46 : bloc ```mimmoza-scenario``` (clic de la carte « Scénario du film ») masqué ; une pastille le signale.
     const blocFilm = lireBlocScenario(blocParcours.visible);
-    const texteVisible = blocFilm ? sansBlocScenario(blocParcours.visible) : blocParcours.visible;
+    // UI-2 : bloc ```mimmoza-action``` (action d'un composant : projet, version, objet) masqué ; une pastille le signale.
+    const blocAction = texteBulleUtilisateur(blocFilm ? sansBlocScenario(blocParcours.visible) : blocParcours.visible);
+    const texteVisible = blocAction.visible;
     return (
       <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '10px 0' }}>
         <div style={{
@@ -236,6 +245,8 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
           {blocParcours.apercuValide && <br />}
           {blocFilm && <span style={{ display: 'inline-block', marginBottom: 4, padding: '1px 8px', borderRadius: 999, background: '#dbeafe', color: '#1e3a8a', fontSize: 11, fontWeight: 600 }}>Scénario du film</span>}
           {blocFilm && <br />}
+          {blocAction.action && <span style={{ display: 'inline-block', marginBottom: 4, padding: '1px 8px', borderRadius: 999, background: '#e0f2fe', color: '#075985', fontSize: 11, fontWeight: 600 }}>Action</span>}
+          {blocAction.action && <br />}
           {texteVisible}
         </div>
       </div>
@@ -379,6 +390,10 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
           />
         ),
       )}
+      {/* UI-2 : composants métiers des réponses structurées (registre fermé, données validées). */}
+      {rendus.rendus.length > 0 && <CopilotRenderBoundary label="Contenu structuré"><Suspense fallback={<div style={{ minHeight: 120 }} />}>
+        <RenduRiche rendus={rendus.rendus} envoyer={onSend} />
+      </Suspense></CopilotRenderBoundary>}
       {appelsAction.length > 0 && (
         <div style={{ marginTop: 8 }}>
           {appelsAction.map((tc) => <CopilotRenderBoundary key={tc.id} label="Action proposée">{rendreAppel(tc)}</CopilotRenderBoundary>)}
