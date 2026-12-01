@@ -1,0 +1,42 @@
+-- Données SYNTHÉTIQUES (aucune donnée de production) : 13 comptes aux mêmes agrégats que la production
+-- (Σ credit_accounts = 4 921, min 111, max 635 ; Σ token_balance = 847 sur un seul compte, 12 à 0).
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000100');
+update public.credit_accounts set current_credits = 111 where user_id = '00000000-0000-0000-0000-000000000100';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-000000000100', 'pro', 0);
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000101');
+update public.credit_accounts set current_credits = 635 where user_id = '00000000-0000-0000-0000-000000000101';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-000000000101', 'pro', 0);
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000102');
+update public.credit_accounts set current_credits = 400 where user_id = '00000000-0000-0000-0000-000000000102';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-000000000102', 'pro', 0);
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000103');
+update public.credit_accounts set current_credits = 380 where user_id = '00000000-0000-0000-0000-000000000103';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-000000000103', 'pro', 0);
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000104');
+update public.credit_accounts set current_credits = 350 where user_id = '00000000-0000-0000-0000-000000000104';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-000000000104', 'pro', 0);
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000105');
+update public.credit_accounts set current_credits = 420 where user_id = '00000000-0000-0000-0000-000000000105';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-000000000105', 'pro', 0);
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000106');
+update public.credit_accounts set current_credits = 390 where user_id = '00000000-0000-0000-0000-000000000106';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-000000000106', 'pro', 0);
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000107');
+update public.credit_accounts set current_credits = 360 where user_id = '00000000-0000-0000-0000-000000000107';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-000000000107', 'pro', 0);
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000108');
+update public.credit_accounts set current_credits = 330 where user_id = '00000000-0000-0000-0000-000000000108';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-000000000108', 'pro', 0);
+insert into auth.users (id) values ('00000000-0000-0000-0000-000000000109');
+update public.credit_accounts set current_credits = 300 where user_id = '00000000-0000-0000-0000-000000000109';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-000000000109', 'pro', 0);
+insert into auth.users (id) values ('00000000-0000-0000-0000-00000000010a');
+update public.credit_accounts set current_credits = 345 where user_id = '00000000-0000-0000-0000-00000000010a';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-00000000010a', 'pro', 0);
+insert into auth.users (id) values ('00000000-0000-0000-0000-00000000010b');
+update public.credit_accounts set current_credits = 400 where user_id = '00000000-0000-0000-0000-00000000010b';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-00000000010b', 'pro', 0);
+insert into auth.users (id) values ('00000000-0000-0000-0000-00000000010c');
+update public.credit_accounts set current_credits = 500 where user_id = '00000000-0000-0000-0000-00000000010c';
+insert into public.billing_profiles (user_id, plan_code, token_balance) values ('00000000-0000-0000-0000-00000000010c', 'pro', 847);
+delete from public.credit_transactions; -- journal du bouchon remis à zéro (les scénarios vérifient leurs propres lignes)

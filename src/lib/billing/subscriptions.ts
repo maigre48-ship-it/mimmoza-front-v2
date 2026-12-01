@@ -37,7 +37,8 @@ export async function getOrCreateBillingProfile(
       email,
       plan_code: "free",
       subscription_status: null,
-      token_balance: 2, // jetons offerts à l'inscription
+      // MC-0b : plus de token_balance (colonne obsolète). Le bonus d'inscription est
+      // crédité dans credit_accounts par le déclencheur handle_new_user_credits.
       is_admin: false,
     })
     .select("*")

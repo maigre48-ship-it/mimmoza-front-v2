@@ -20,6 +20,7 @@ import {
   STUDIO_3D,
   formatEurHT,
 } from "@/lib/billing/grille";
+import { MARGIN } from "@/lib/billing/pricingPolicy";
 
 /**
  * Coût réel moyen d'un jeton côté fournisseur IA. Le débit copilote est
@@ -27,7 +28,7 @@ import {
  * marge sur un jeton consommé est structurellement de ×3 ; ce coût sert
  * seulement à estimer la marge d'un jeton VENDU en pack.
  */
-const COUT_REEL_PAR_JETON_EUR = JETON_VALEUR_EUR / 3;
+const COUT_REEL_PAR_JETON_EUR = JETON_VALEUR_EUR / MARGIN;
 
 function margePct(prixParJeton: number): number {
   return ((prixParJeton - COUT_REEL_PAR_JETON_EUR) / prixParJeton) * 100;

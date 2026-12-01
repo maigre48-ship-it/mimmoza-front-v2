@@ -1,4 +1,4 @@
-import type { PlanCode, TokenPackCode } from "./billing.types";
+import type { PlanCode, TokenPackCode, TokenPackCodeVendu } from "./billing.types";
 import { PACKS_JETONS, formule, type Formule } from "./grille";
 
 // ─── Alignement sur la grille unique (audit du 21/10/2026) ───────────────────
@@ -136,7 +136,7 @@ export const PLAN_CATALOG: Readonly<Record<PlanCode, PlanCatalogEntry>> = {
 // ─── Catalogue des packs de jetons ────────────────────────────────────────────
 
 export type TokenPackCatalogEntry = {
-  code: TokenPackCode;
+  code: TokenPackCodeVendu;
   label: string;
   tokens: number;
   price_cents: number;
@@ -149,8 +149,9 @@ export type TokenPackCatalogEntry = {
   is_active: boolean;
 };
 
+// Packs VENDUS seulement (grille unique MC-0) ; un ancien code (tokens_100…) n'a pas d'entrée.
 export const TOKEN_PACK_CATALOG: Readonly<
-  Record<TokenPackCode, TokenPackCatalogEntry>
+  Record<TokenPackCodeVendu, TokenPackCatalogEntry>
 > = Object.fromEntries(
   PACKS_JETONS.map((p) => {
     const base = PACKS_JETONS[0].prixHT / PACKS_JETONS[0].jetons;
@@ -164,12 +165,12 @@ export const TOKEN_PACK_CATALOG: Readonly<
       // Stripe non branché : à renseigner à l'ouverture du paiement en ligne.
       stripe_price_id: null,
       price_per_token_cents: Math.round(parJeton * 100 * 10) / 10,
-      savings_pct: parJeton < base ? Math.round((1 - parJeton / base) * 100) : null,
+      savings_pct: p.remisePct > 0 ? p.remisePct : parJeton < base ? Math.round((1 - parJeton / base) * 100) : null,
       is_active: true,
     };
     return [p.code, entry];
   }),
-) as Record<TokenPackCode, TokenPackCatalogEntry>;
+) as Record<TokenPackCodeVendu, TokenPackCatalogEntry>;
 
 // ─── Listes dérivées ──────────────────────────────────────────────────────────
 
@@ -200,8 +201,8 @@ export function getPlanEntry(
 
 export function getTokenPackEntry(
   code: TokenPackCode
-): TokenPackCatalogEntry {
-  return TOKEN_PACK_CATALOG[code];
+): TokenPackCatalogEntry | null {
+  return (TOKEN_PACK_CATALOG as Partial<Record<TokenPackCode, TokenPackCatalogEntry>>)[code] ?? null;
 }
 
 /**

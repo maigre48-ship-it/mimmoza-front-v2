@@ -1,0 +1,139 @@
+// Cohérence du catalogue unique (lot MC-0) : catalogue.ts ⇄ migration (table billing_catalogue) ⇄ constantes
+// encore dupliquées côté serveur (marge du chat, TARIFS de featureBilling.ts).
+// Node : node --experimental-transform-types --no-warnings --test supabase/functions/_shared/billing/catalogue-table.test.ts
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  ACTES_EUROS, ACTES_JETONS, JETON_VALEUR_EUR, MARGE_CHAT, MODULES_MISSION, PACKS_JETONS, PACKS_MISSION, USD_VERS_EUR,
+  VERSION_GRILLE, empreinteCatalogue, jetonsDepuisEur, lignesCatalogue, sommeModulesPackHT,
+} from './catalogue.ts';
+import { DEBUT_BLOC, FIN_BLOC, catalogueEnSql } from './catalogue-sql.ts';
+import { calculerDevisMission } from './mission.ts';
+
+const racine = fileURLToPath(new URL('../../../../', import.meta.url));
+const lire = (chemin: string) => readFileSync(racine + chemin, 'utf8');
+const MIGRATION = 'supabase/migrations/20261201120000_mc0_catalogue_facturation.sql';
+const RETOUR = 'supabase/migrations_rollback/20261201120000_mc0_catalogue_facturation_rollback.sql';
+
+test('table : la migration contient le bloc généré à l’octet près (mêmes lignes, même empreinte)', () => {
+  const sql = lire(MIGRATION);
+  const debut = sql.indexOf(DEBUT_BLOC);
+  const fin = sql.indexOf(FIN_BLOC);
+  assert.ok(debut >= 0 && fin > debut, 'marqueurs du bloc présents');
+  assert.equal(sql.slice(debut, fin + FIN_BLOC.length), catalogueEnSql());
+  assert.ok(sql.includes(`values ('${VERSION_GRILLE}', '${empreinteCatalogue()}', 0.1)`));
+  assert.ok(sql.includes(`set active = (version_grille = '${VERSION_GRILLE}')`), 'la version du fichier est celle activée');
+});
+
+test('table : aucune autre migration ne réécrit la grille 2026-12-a (une version publiée est figée)', () => {
+  const autres = readdirSync(racine + 'supabase/migrations').filter((f) => f.endsWith('.sql') && !MIGRATION.endsWith(f));
+  for (const f of autres) {
+    assert.ok(!lire('supabase/migrations/' + f).includes(`'${VERSION_GRILLE}'`), f);
+  }
+});
+
+test('table : les devis figés des scénarios SQL portent l’empreinte et la version courantes', () => {
+  for (const f of ['devis_faisabilite.json', 'devis_m04.json']) {
+    const d = JSON.parse(lire('supabase/scripts/mc0_devis/' + f));
+    assert.equal(d.empreinte_catalogue, empreinteCatalogue(), f);
+    assert.equal(d.version_grille, VERSION_GRILLE, f);
+    const recalcule = calculerDevisMission(
+      d.lignes.filter((l: { origine: string }) => l.origine === 'coche').map((l: { code: string; quantite: number }) => ({ code: l.code, quantite: l.quantite })),
+      { maintenant: Date.parse(d.cree_le), etats: f === 'devis_m04.json' ? { M01: { etat: 'deja_fait' } } : {} },
+    );
+    assert.deepEqual(recalcule, d, `${f} : reproduit par calculerDevisMission`);
+  }
+});
+
+test('table : retour arrière présent et symétrique', () => {
+  assert.ok(existsSync(racine + RETOUR));
+  const r = lire(RETOUR);
+  for (const objet of ['billing_catalogue', 'billing_catalogue_versions', 'agent_mission_modules', 'mission_carte_enregistrer_devis',
+    'mission_module_terminer', 'mission_carte_cloturer', 'agent_missions_carte_active_uidx', 'agent_mission_debits_forfait',
+    'credit_packs_code_uidx', 'v_billing_catalogue', 'v_mission_carte_modules']) {
+    assert.ok(r.includes(objet), `retour arrière : ${objet}`);
+  }
+  assert.ok(!/update\s+public\.credit_accounts/i.test(r) && !/credit_transactions/i.test(r.replace(/^--.*$/gm, '')), 'aucun solde touché');
+});
+
+test('migration : aucune écriture de solde ni de transaction de crédit', () => {
+  const sql = lire(MIGRATION).replace(/^\s*--.*$/gm, '');
+  assert.ok(!/update\s+public\.credit_accounts/i.test(sql));
+  assert.ok(!/insert\s+into\s+public\.credit_transactions/i.test(sql));
+});
+
+test('catalogue : 1 jeton = 0,10 € ; prix en jetons = euros × 10 ; 51 lignes', () => {
+  assert.equal(JETON_VALEUR_EUR, 0.1);
+  const lignes = lignesCatalogue();
+  assert.equal(lignes.length, 51);
+  for (const l of lignes) {
+    if (l.genre !== 'pack_jetons') assert.equal(l.prix_jetons, Math.round(l.prix_ht_eur * 10), l.code);
+  }
+  assert.equal(new Set(lignes.map((l) => `${l.genre}:${l.code}`)).size, lignes.length, 'codes uniques');
+});
+
+test('catalogue : prix validés par Albé (01/12/2026) et sommes des packs du document', () => {
+  const prix = Object.fromEntries(MODULES_MISSION.map((m) => [m.code, m.prixHT]));
+  assert.deepEqual(
+    { M01: prix.M01, M03: prix.M03, M04: prix.M04, M05: prix.M05, M06: prix.M06, M13: prix.M13 },
+    { M01: 9, M03: 19, M04: 5, M05: 29, M06: 49, M13: 39 },
+  );
+  assert.equal(prix.M02, 0, 'D-MC10 : lecture de plan incluse');
+  const packs = Object.fromEntries(PACKS_MISSION.map((p) => [p.code, [p.prixHT, sommeModulesPackHT(p)]]));
+  assert.deepEqual(packs, { express: [29, 33], faisabilite: [119, 150], dossier_banque: [479, 555], commercialisation: [3390, 3768] });
+  assert.equal(ACTES_EUROS.find((a) => a.code === 'rapport_faisabilite_parcelle')!.prixHT, 29, 'D-MC9');
+  // Chaque pack ne contient que des modules connus, et est fermé pour ses dépendances obligatoires… sauf
+  // Commercialisation, qui suppose la faisabilité déjà faite (M01, M03, M06 ajoutés sinon : testé dans mission.test.ts).
+  for (const p of PACKS_MISSION.filter((x) => x.code !== 'commercialisation')) {
+    const codes = new Set(p.modules.map((l) => l.code));
+    for (const l of p.modules) {
+      for (const d of MODULES_MISSION.find((m) => m.code === l.code)!.dependances) {
+        if (d.sorte === 'obligatoire') assert.ok(codes.has(d.code), `${p.code} : ${l.code} demande ${d.code}`);
+      }
+    }
+  }
+});
+
+test('packs de jetons : remise dégressive modérée (≤ 15 %), jamais au-dessus de la valeur nominale', () => {
+  let precedent = Infinity;
+  for (const p of PACKS_JETONS) {
+    const nominal = p.jetons * JETON_VALEUR_EUR;
+    assert.ok(p.prixHT <= nominal + 1e-9, p.code);
+    assert.equal(Math.round((1 - p.prixHT / nominal) * 100), p.remisePct, p.code);
+    assert.ok(p.remisePct <= 15, p.code);
+    const parJeton = p.prixHT / p.jetons;
+    assert.ok(parJeton <= precedent, `${p.code} : prix par jeton décroissant`);
+    precedent = parJeton;
+  }
+  // Marge plancher du chat même au pack le plus remisé : 3 × 0,85 = 2,55 × le coût fournisseur.
+  assert.ok(MARGE_CHAT * (1 - Math.max(...PACKS_JETONS.map((p) => p.remisePct)) / 100) >= 2.5);
+  // Le pack Faisabilité (1 190 jetons) tient dans 1 000 + 200 jetons, pour 115 €.
+  assert.ok(1000 + 200 >= jetonsDepuisEur(119));
+});
+
+test('serveur : constantes encore dupliquées identiques au catalogue (marge ×3, USD→EUR, jeton)', () => {
+  for (const f of ['supabase/functions/copilot-chat/index.ts', 'supabase/functions/agent-proactif-v1/logique.ts']) {
+    const src = lire(f);
+    assert.match(src, new RegExp(`MARGIN = ${MARGE_CHAT}\\b`), f);
+    assert.match(src, new RegExp(`USD_TO_EUR = ${USD_VERS_EUR}\\b`), f);
+    assert.match(src, /JETON_VALUE_EUR = 0\.10?\b/, f);
+  }
+  // Le front (pricingPolicy.ts) lit désormais la marge et le taux dans le catalogue.
+  const politique = lire('src/lib/billing/pricingPolicy.ts');
+  assert.match(politique, /export const MARGIN = MARGE_CHAT;/);
+  assert.match(politique, /export const USD_TO_EUR = USD_VERS_EUR;/);
+});
+
+test('serveur : TARIFS de featureBilling.ts = actes en jetons du catalogue (écarts connus listés)', () => {
+  const src = lire('supabase/functions/_shared/billing/featureBilling.ts');
+  const bloc = src.slice(src.indexOf('export const TARIFS'), src.indexOf('}', src.indexOf('export const TARIFS')));
+  const tarifs = Object.fromEntries([...bloc.matchAll(/^\s*(\w+):\s*(\d+),/gm)].map((m) => [m[1], Number(m[2])]));
+  assert.equal(tarifs.rendu_ia, ACTES_JETONS.rendu_ia);
+  assert.equal(tarifs.export_rapport_ia, ACTES_JETONS.export_rapport_ia);
+  assert.equal(tarifs.refresh_veille, ACTES_JETONS.refresh_veille);
+  // Écarts relevés par l'audit MC-0 (journal § 1, I-9) : à reporter par l'agent B, pas ici.
+  assert.equal(tarifs.facade_ia, ACTES_JETONS.facade_high, 'facade_ia (serveur) = qualité haute seulement');
+  assert.deepEqual(Object.keys(tarifs).filter((k) => k.startsWith('rehab_')).sort(), ['rehab_analyse_plan', 'rehab_transcription']);
+});

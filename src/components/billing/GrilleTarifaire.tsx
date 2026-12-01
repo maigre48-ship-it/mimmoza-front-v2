@@ -7,13 +7,14 @@
 // JAMAIS accordées depuis le navigateur : le bouton ouvre un e-mail de demande
 // d'ouverture d'accès (CONTACT_ACCES).
 
-import { ArrowRight, Box, CheckCircle2, Coins, FileText, KeyRound, Mail } from "lucide-react";
+import { ArrowRight, Box, CheckCircle2, ClipboardList, Coins, FileText, KeyRound, Mail } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
   FORMULES,
   MESSAGE_PAIEMENT_INDISPONIBLE,
+  MISSION_A_LA_CARTE,
   ESSAI_API,
   PACKS_API,
   PACKS_JETONS,
@@ -171,7 +172,10 @@ export function GrilleTarifaire({ formuleActuelle, enAvant, publique = false }: 
           <ul className="mt-3 space-y-1 text-xs text-slate-600">
             {PACKS_JETONS.map((p) => (
               <li key={p.code} className="flex justify-between gap-2">
-                <span>{p.jetons.toLocaleString("fr-FR")} jetons</span>
+                <span>
+                  {p.jetons.toLocaleString("fr-FR")} jetons
+                  {p.remisePct > 0 && <span className="text-emerald-600"> (−{p.remisePct} %)</span>}
+                </span>
                 <strong className="text-slate-900">{formatEurHT(p.prixHT)}</strong>
               </li>
             ))}
@@ -216,6 +220,48 @@ export function GrilleTarifaire({ formuleActuelle, enAvant, publique = false }: 
             Voir les tarifs du Studio 3D
           </a>
         </div>
+      </div>
+
+      {/* Mission à la carte (MC-0) : packs et modules disponibles aujourd'hui, prix du catalogue unique */}
+      <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-5">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <ClipboardList className="h-4 w-4 text-sky-500" /> Mission à la carte dans le chat
+        </div>
+        <p className="mt-2 text-xs text-slate-600">
+          Mimmo prépare un devis : vous cochez les études voulues, les étapes indispensables sont ajoutées et
+          expliquées. Seuls les livrables produits sont débités, jamais plus que le devis. Un module est remboursé
+          s'il n'a produit aucun résultat visible.
+        </p>
+        <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <ul className="space-y-1 text-xs text-slate-600">
+            {MISSION_A_LA_CARTE.packs.map((p) => (
+              <li key={p.code} className="flex justify-between gap-2">
+                <span>
+                  {p.libelle}
+                  {p.statutOffre !== "disponible" && <span className="text-slate-400"> · bientôt</span>}
+                </span>
+                <span>
+                  <span className="mr-2 text-slate-400 line-through">{formatEurHT(p.sommeModulesHT)}</span>
+                  <strong className="text-slate-900">{formatEurHT(p.prixHT)}</strong>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <ul className="space-y-1 text-xs text-slate-600">
+            {MISSION_A_LA_CARTE.modules
+              .filter((m) => m.statutOffre === "disponible" && m.prixHT > 0)
+              .map((m) => (
+                <li key={m.code} className="flex justify-between gap-2">
+                  <span>{m.libelle}</span>
+                  <strong className="text-slate-900">{formatEurHT(m.prixHT)}</strong>
+                </li>
+              ))}
+          </ul>
+        </div>
+        <p className="mt-2 text-[11px] leading-4 text-slate-500">
+          Payable en jetons. Délais indicatifs, non garantis. Études d'urbanisme et de faisabilité : documents
+          indicatifs, à valider par un professionnel.
+        </p>
       </div>
 
       <GrilleStudio3D />
