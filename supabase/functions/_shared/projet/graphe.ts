@@ -14,14 +14,19 @@
 // quand le paquet esbuild du Studio sera importable par Deno (T1.2). Tant qu'il ne l'est pas, la
 // réponse le dit : `invariants: 'non_verifies'` — jamais passé sous silence.
 //
-// VERSIONS : `schemaVersion` porte la majeure. v1 (« 1.0 ») est acceptée. v2 est PRÉPARÉE de façon
-// additive (mêmes clés que v1 + levels, units, rooms, planning, authorizations, decisions, cf.
-// ARCHITECTURE_CIBLE § 3.2) mais refusée tant que l'option `accepterV2` n'est pas activée : le schéma
-// v2 est en cours d'écriture dans le Studio (branche mpp-projectgraph).
+// VERSIONS : `schemaVersion` porte la majeure. v1 (« 1.0 ») est acceptée. v2 (« 2.0 », T1.2) est
+// acceptée seulement avec l'option `accepterV2` (secret PROJET_CORE_ACCEPTER_V2=1) et, dans ce cas,
+// VALIDÉE CONTRE LE SCHÉMA JSON v2 du Studio (intégration T0.6/T1.3) : `./projectGraph/` contient la
+// copie identique de `project-graph.v2.schema.json` et du validateur draft-07 sans dépendance
+// (`jsonSchema.ts`), recopiés par mimmozia-studio/scripts/synchroniser-copies-site.mjs — ne pas les
+// modifier ici. Les invariants (R1-R19, V1-V12) restent à brancher : réponse `invariants: 'schema_seul'`.
 //
 // EMPREINTE : SHA-256 du JSON canonique (clés triées, `undefined` omis), même définition que
 // graphSha256 du Studio (vecteur de contrôle dans graphe.test.ts).
 // =============================================================================
+
+import { JsonSchemaValidator } from './projectGraph/jsonSchema.ts';
+import SCHEMA_V2 from './projectGraph/project-graph.v2.schema.json' with { type: 'json' };
 
 export type Obj = Record<string, unknown>;
 
@@ -34,7 +39,8 @@ export interface Probleme {
   readonly message: string;
 }
 
-export type EtatInvariants = 'ok' | 'non_verifies';
+/** `schema_seul` : document v2 conforme au schéma JSON v2, invariants R1-R19 / V1-V12 non vérifiés. */
+export type EtatInvariants = 'ok' | 'non_verifies' | 'schema_seul';
 
 export interface ResultatValidation {
   readonly ok: boolean;
@@ -57,14 +63,27 @@ const CLES_V1: readonly string[] = [
   'externalRefs', 'parcels', 'planDocuments', 'buildings', 'regulation', 'economicModels', 'scenarios',
   'derived', 'extensions',
 ];
-const CLES_V2_AJOUTEES: readonly string[] = ['levels', 'units', 'rooms', 'planning', 'authorizations', 'decisions'];
-const CLES_OBJET: readonly string[] = ['regulation', 'extensions'];
+/** Clés de premier niveau de la v2 : lues dans le schéma v2 copié du Studio (source unique). */
+const CLES_V2: readonly string[] = Object.keys((SCHEMA_V2 as { properties: Obj }).properties);
+const CLES_OBJET: readonly string[] = ['regulation', 'extensions', 'idMap'];
+const CLES_REVISION: Readonly<Record<number, readonly string[]>> = {
+  1: ['number', 'previousNumber', 'createdAt', 'author', 'note', 'removedIds'],
+  2: Object.keys(((SCHEMA_V2 as { definitions: Record<string, { properties: Obj }> }).definitions['Revision']).properties),
+};
 
 /** Clés de premier niveau admises par majeure. Une majeure absente de cette table est refusée. */
 export const CLES_PAR_MAJEURE: Readonly<Record<number, readonly string[]>> = {
   1: CLES_V1,
-  2: [...CLES_V1, ...CLES_V2_AJOUTEES],
+  2: CLES_V2,
 };
+
+let validateurV2: JsonSchemaValidator | null = null;
+/** Erreurs du schéma JSON v2 (copie du Studio), au plus `max`. */
+export function erreursSchemaV2(doc: unknown, max = 20): Probleme[] {
+  validateurV2 ??= new JsonSchemaValidator(SCHEMA_V2);
+  return validateurV2.validate(doc).slice(0, max)
+    .map((e) => ({ regle: 'SCHÉMA-v2', message: `${e.path || '/'} (${e.keyword}) : ${e.message}` }));
+}
 /** Plus haute mineure acceptée en écriture par majeure (règle du Studio : une mineure supérieure ne s'écrit jamais). */
 const MINEURE_MAX: Readonly<Record<number, number>> = { 1: 0, 2: 0 };
 
@@ -111,7 +130,7 @@ export function validerGraphe(doc: unknown, options: OptionsValidation = {}): Re
   const cles = CLES_PAR_MAJEURE[sv.majeure];
   if (!cles) { E('VERSION', `version majeure ${sv.majeure} non prise en charge`); return refus(sv.majeure, svTexte); }
   if (sv.majeure === 2 && !options.accepterV2) {
-    E('VERSION', 'ProjectGraph v2 préparé mais pas encore activé côté serveur (schéma v2 en cours de validation dans le Studio)');
+    E('VERSION', 'ProjectGraph v2 pas encore activé côté serveur (secret PROJET_CORE_ACCEPTER_V2=1)');
     return refus(2, svTexte);
   }
   if (sv.mineure > (MINEURE_MAX[sv.majeure] ?? 0)) {
@@ -153,7 +172,7 @@ export function validerGraphe(doc: unknown, options: OptionsValidation = {}): Re
       else if (new Set(removed).size !== removed.length) E('SCHÉMA', 'revision.removedIds : doublons');
     }
     for (const k of Object.keys(r)) {
-      if (!['number', 'previousNumber', 'createdAt', 'author', 'note', 'removedIds'].includes(k)) E('SCHÉMA', `revision : clé inconnue ${k}`);
+      if (!(CLES_REVISION[sv.majeure] ?? CLES_REVISION[1]).includes(k)) E('SCHÉMA', `revision : clé inconnue ${k}`);
     }
     if (estObjet(p) && horodatageValide(p['createdAt']) && horodatageValide(r['createdAt'])
         && Date.parse(String(r['createdAt'])) < Date.parse(String(p['createdAt']))) {
@@ -163,12 +182,18 @@ export function validerGraphe(doc: unknown, options: OptionsValidation = {}): Re
 
   if (erreurs.length) return refus(sv.majeure, svTexte);
 
+  // v2 : le schéma JSON complet du Studio (types, motifs d'identifiants, collections, idMap…).
+  if (sv.majeure === 2) {
+    const schema = erreursSchemaV2(doc);
+    if (schema.length) { erreurs.push(...schema); return refus(2, svTexte); }
+  }
+
   if (options.validateurComplet) {
     const complet = options.validateurComplet(doc, sv.majeure);
     if (complet.length) { erreurs.push(...complet); return refus(sv.majeure, svTexte); }
     return { ok: true, majeure: sv.majeure, schemaVersion: svTexte, erreurs: [], invariants: 'ok' };
   }
-  return { ok: true, majeure: sv.majeure, schemaVersion: svTexte, erreurs: [], invariants: 'non_verifies' };
+  return { ok: true, majeure: sv.majeure, schemaVersion: svTexte, erreurs: [], invariants: sv.majeure === 2 ? 'schema_seul' : 'non_verifies' };
 }
 
 /** JSON canonique : clés triées (ordre des unités UTF-16, comme Array.prototype.sort), `undefined` omis. */

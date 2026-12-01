@@ -7,8 +7,9 @@
 // « propriétaire » (migrations M1/M3). La clé service_role n'est jamais lue par cette fonction.
 // Le jeton est vérifié par auth.getUser() avant toute opération (en plus de verify_jwt).
 //
-// Option : PROJET_CORE_ACCEPTER_V2=1 active l'acceptation des documents ProjectGraph v2 (enveloppe
-// additive), à n'activer qu'une fois le schéma v2 du Studio validé (T1.2).
+// Option : PROJET_CORE_ACCEPTER_V2=1 active l'acceptation des documents ProjectGraph v2, validés contre
+// le schéma JSON v2 du Studio (copie identique dans _shared/projet/projectGraph/, T0.6) ; les invariants
+// R1-R19 / V1-V12 ne sont pas encore vérifiés côté serveur (réponse `invariants: 'schema_seul'`).
 // =============================================================================
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { CORS, traiterRequete } from './handler.ts';

@@ -54,7 +54,10 @@ Deno.test('v2 préparée : refusée par défaut, acceptée (clés additives) qua
   assert.equal(refus.majeure, 2);
   assert.match(refus.erreurs[0].message, /v2/);
   assert.equal(validerGraphe(v2, { accepterV2: true }).ok, true);
-  assert.equal(validerGraphe({ ...v2, schemaVersion: 2 }, { accepterV2: true }).ok, true);
+  // Intégration (schéma v2 du Studio branché) : schemaVersion est une CHAÎNE « 2.N » ; le nombre 2 est refusé par le schéma.
+  const v2Nombre = validerGraphe({ ...v2, schemaVersion: 2 }, { accepterV2: true });
+  assert.equal(v2Nombre.ok, false);
+  assert.ok(v2Nombre.erreurs.some((e) => e.regle === 'SCHÉMA-v2'));
   assert.equal(validerGraphe({ ...grapheInitial(P, 'X', T), levels: [] }).ok, false, 'une clé v2 dans un document v1 est refusée');
   assert.deepEqual(lireSchemaVersion('1.0'), { majeure: 1, mineure: 0 });
   assert.equal(lireSchemaVersion('1'), null);
@@ -77,4 +80,50 @@ Deno.test('rebaserGraphe : nouvelle révision, removedIds = entités disparues, 
   assert.notEqual(await empreinteGraphe(r), await empreinteGraphe(v1));
   assert.deepEqual([...identifiantsEntites(v2)].sort(), ['bld_a', 'bld_b', 'xx_interne']);
   assert.equal(validerGraphe(r).ok, true);
+});
+
+// Intégration T0.6 / T1.3 — schéma JSON v2 du Studio (copie identique dans ./projectGraph/) branché sur la v2.
+const ext = { origin: 'user-input' };
+const m = (v: number) => ({ state: 'known', value: v, unit: 'm', provenance: ext });
+const m2 = (v: number) => ({ state: 'known', value: v, unit: 'm2', provenance: ext });
+function grapheV2Complet(): Record<string, unknown> {
+  return {
+    format: 'mimmozia.project-graph', schemaVersion: '2.0',
+    project: { id: P, name: 'Résidence des Tilleuls', createdAt: T, owner: 'SCCV Les Tilleuls', location: { communeInsee: '64065' } },
+    revision: { number: 1, previousNumber: null, createdAt: T, label: 'esquisse' },
+    buildings: [{
+      id: 'bld_A', rev: 1, scenarioId: 'scn_1', name: 'Bâtiment A', origin: 'generated', authorityRefId: null, naturalKey: 'bat:uid-A',
+      model: { kind: 'architectural-project', key: 'uid-A' }, footprint: { state: 'unknown', reason: 'modèle détaillé' },
+      levelsAboveGround: { state: 'known', value: 1, unit: 'level', provenance: ext }, height: m(3),
+    }],
+    levels: [{ id: 'lvl_0', rev: 1, buildingId: 'bld_A', index: 0, naturalKey: 'bat:uid-A/niv:0', name: 'RDC', elevation: m(0), height: m(3) }],
+    units: [{ id: 'unt_a', rev: 1, buildingId: 'bld_A', levelId: 'lvl_0', kind: 'dwelling', typology: 'T2', naturalKey: 'bat:uid-A/niv:0/cage:1/pos:1',
+      surfaces: { shab: m2(45) }, outline: { frame: 'building-local', points: [[0, 0], [6, 0], [6, 8], [0, 8]] } }],
+    scenarios: [{ id: 'scn_1', rev: 1, name: 'Architecture Studio', status: 'candidate', parcelIds: [], ruleSetIds: [] }],
+    idMap: { levels: { 'bat:uid-A/niv:0': 'lvl_0' }, units: { 'bat:uid-A/niv:0/cage:1/pos:1': 'unt_a' }, rooms: {} },
+    milestones: [{ id: 'mst_esq', rev: 1, kind: 'schedule', label: 'Dépôt du permis', date: '2027-03-01' }],
+  };
+}
+
+Deno.test('v2 activée : validée contre le schéma JSON v2 du Studio (invariants signalés « schema_seul »)', () => {
+  const ok = validerGraphe(grapheV2Complet(), { accepterV2: true });
+  assert.deepEqual(ok.erreurs, []);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.invariants, 'schema_seul');
+  // Exemple i09 du Studio : un local qui référence une pièce comme niveau → refus du schéma (motif d'identifiant).
+  const g = grapheV2Complet();
+  (g['units'] as Record<string, unknown>[])[0]['levelId'] = 'rom_a1';
+  const refus = validerGraphe(g, { accepterV2: true });
+  assert.equal(refus.ok, false);
+  assert.ok(refus.erreurs.every((e) => e.regle === 'SCHÉMA-v2'), JSON.stringify(refus.erreurs));
+  // Clés v2 lues dans le schéma : constructionElements, programmes, deliverables, validations… et non « planning ».
+  assert.equal(validerGraphe({ ...grapheV2Complet(), planning: [] }, { accepterV2: true }).ok, false);
+  assert.equal(validerGraphe({ ...grapheV2Complet(), constructionElements: [] }, { accepterV2: true }).ok, true);
+  // Une entité v2 sans champ obligatoire est refusée.
+  const sansIndex = grapheV2Complet();
+  delete (sansIndex['levels'] as Record<string, unknown>[])[0]['index'];
+  assert.equal(validerGraphe(sansIndex, { accepterV2: true }).ok, false);
+  // Sans l'option, la v2 reste refusée ; la v1 n'est pas touchée par le schéma v2.
+  assert.equal(validerGraphe(grapheV2Complet()).ok, false);
+  assert.equal(validerGraphe(grapheInitial(P, 'v1', T), { accepterV2: true }).invariants, 'non_verifies');
 });
