@@ -114,6 +114,20 @@ import {
   executerStudioAttendre, executerStudioCatalogue, executerStudioCommande, lecteurEtatProjet, lecteurTracesAppel, NOMS_OUTILS_BIM17,
   modeleReflexionAdaptative, OUTIL_PROJET_ETAT, OUTIL_STUDIO_ATTENDRE, OUTIL_STUDIO_CATALOGUE, OUTIL_STUDIO_COMMANDE, OUTILS_BIM17, plafondJetonsAtteint,
 } from './agent/agent-bim17.ts';
+// T1.7 — contexte projet du nouveau Mimmo (même interrupteur) : projet de la conversation, création par le code de
+// projet-core-v1, bilan de l'étude la plus récente (moteur unique). Client de l'UTILISATEUR (RLS) seulement.
+import {
+  createurProjet, executerProjetBilan, executerProjetChoisir, lecteurCore, lecteurEtatCore, lecteurProjets, lecteurRattachement, lecteursEtudes,
+  inseeDeIdu, OUTIL_PROJET_BILAN, OUTIL_PROJET_CHOISIR, rattacheurConversation,
+} from './agent/projet-contexte.ts';
+import { traiterRequete as traiterRequeteProjetCore } from '../projet-core-v1/handler.ts';
+// ORCH (c) — réponses en BLOCS (contrat UI-2 _shared/conversation/blocs.ts), derrière COPILOT_REPONSE_BLOCS=actif (éteint par défaut).
+import {
+  assemblerMessage, composantsDeSortie, ComposantsDuTour, CONSIGNE_BLOCS, consigneAction, type EtatAppel, neutraliserBlocsDuModele, offreAuModele, progressionDuTour,
+  referencesLivrables, reponseBlocsActive, suffixeBlocs, texteHistorique,
+} from './agent/reponse-blocs.ts';
+import { lireAction } from '../_shared/conversation/blocs.ts';
+import { grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
 import { CATALOGUE as CATALOGUE_STUDIO_REGISTRE } from './agent/agent-bim17.ts';
 import { construireRegistre } from '../_shared/registre/mod.ts';
@@ -132,6 +146,18 @@ const ETAT_AGENT_BIM17 = new WeakMap<object, { texteAssistantPrecedent: string; 
  */
 function mimmoBim17Actif(lire: (k: string) => string | undefined = (k) => Deno.env.get(k)): boolean {
   return lire('COPILOT_MIMMO_BIM17') === 'actif';
+}
+/** ORCH (c) : interrupteur des réponses en blocs — COPILOT_REPONSE_BLOCS=actif ; éteint, rien ne change. */
+function blocsActifs(): boolean {
+  return reponseBlocsActive((k) => Deno.env.get(k));
+}
+/** ORCH (c) : composants construits par le code pendant la requête (clés B1, B2…), et consigne d'une action de composant. */
+const COMPOSANTS_BLOCS = new WeakMap<object, ComposantsDuTour>();
+const CONSIGNE_ACTION_COMPOSANT = new WeakMap<object, string>();
+/** T1.7 : lieu de la page (parcelle ouverte) pour détecter un projet AMBIGU. Lecture du contexte seulement. */
+function lieuDuContexte(ctx: MimmozaContext): { commune: string | null; insee: string | null; idu: string | null } {
+  const idu = typeof ctx.parcel?.id === 'string' ? ctx.parcel.id : null;
+  return { commune: ctx.parcel?.commune ?? null, insee: ctx.parcel?.code_insee ?? inseeDeIdu(idu), idu };
 }
 import { executerOutilRevueCommentaires, lecteurRevueSupabase, OUTIL_REVUE_COMMENTAIRES, OUTIL_REVUE_COMMENTAIRES_DEF, revueCommentairesPertinente } from './agent/revue-commentaires.ts';
 /** VIS-71 — style de façade demandé dans le message REÇU : enregistré par le serveur (relu au prochain devis / lancement). */
@@ -821,6 +847,10 @@ interface MimmozaContext {
   // V1.1 — Deal actif et contexte de page (transmis par le front)
   activeDeal?: Record<string, unknown> | null;
   pageContext?: { pathname?: string; space?: string; mode?: string; tab?: string } | null;
+  // T1.7 — projet du Project Core rattaché à la conversation (copilot_conversations.projet_id) et sa version courante.
+  // Renseignés par le serveur seulement quand le nouveau Mimmo est actif (COPILOT_MIMMO_BIM17=actif), jamais persistés.
+  projet_id?: string | null;
+  version_id?: string | null;
 }
 
 // V1.7 — Pieces jointes du message courant (images + PDF).
@@ -4979,7 +5009,32 @@ async function executeToolBrut(
       if (!auth) return { status: 'error', source: 'copilot', message: 'Session requise pour lire l’état du projet.' };
       const brut = ctx as unknown as Record<string, unknown>;
       const conversationId = typeof brut.conversation_id === 'string' ? brut.conversation_id : null;
-      return (await executerProjetEtat(input, lecteurEtatProjet(getUserClient(auth.authHeader), auth.userId, conversationId))) as ToolResult;
+      const client = getUserClient(auth.authHeader);
+      // T1.7 : le Project Core d'abord (projet résolu, version courante, v_jobs), puis les anciennes sources.
+      const lireCore = lecteurEtatCore({
+        projets: lecteurProjets(client, auth.userId), rattache: lecteurRattachement(client, conversationId),
+        core: lecteurCore(client, { lireProjet: lireProjet as never, lireVersionParId: lireVersionParId as never, grapheDeVersion: grapheDeVersion as never }),
+        message: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '',
+        lieu: lieuDuContexte(ctx),
+      });
+      return (await executerProjetEtat(input, lecteurEtatProjet(client, auth.userId, conversationId, lireCore))) as ToolResult;
+    }
+    case OUTIL_PROJET_CHOISIR: {
+      if (!auth) return { status: 'error', source: 'copilot', message: 'Session requise.' };
+      const brut = ctx as unknown as Record<string, unknown>;
+      const conversationId = typeof brut.conversation_id === 'string' ? brut.conversation_id : null;
+      const client = getUserClient(auth.authHeader);
+      return (await executerProjetChoisir(input, {
+        listerProjets: lecteurProjets(client, auth.userId),
+        rattacher: rattacheurConversation(client, auth.userId, conversationId),
+        creer: createurProjet(client, auth.userId, traiterRequeteProjetCore as never),
+      }, { texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '' })) as ToolResult;
+    }
+    case OUTIL_PROJET_BILAN: {
+      if (!auth) return { status: 'error', source: 'copilot', message: 'Session requise pour lire vos études.' };
+      const brut = ctx as unknown as Record<string, unknown>;
+      const conversationId = typeof brut.conversation_id === 'string' ? brut.conversation_id : null;
+      return (await executerProjetBilan(input, lecteursEtudes(getUserClient(auth.authHeader), auth.userId, conversationId), { projetId: ctx.projet_id ?? null })) as ToolResult;
     }
     default:
       return { status: 'error', source: 'copilot', message: `Tool inconnu : ${name}` };
@@ -10501,7 +10556,8 @@ async function buildMessages(
   const msgs: AnthropicMessage[] = [];
 
   for (const m of ordered) {
-    const text = extractText(m.content);
+    // ORCH (c) : un message en blocs est relu par le modèle sans le JSON (« [composants affichés : …] ») ; sans bloc, identique.
+    const text = texteHistorique(extractText(m.content));
     if (text.trim()) {
       msgs.push({ role: m.role as 'user' | 'assistant', content: text });
     }
@@ -10884,7 +10940,10 @@ type StreamEvent =
       erreurs: string[]; tokens: number; jetons_supplementaires: number;
     }
   // Agent autonome : carte de devis d'une mission proposée (rien n'est réservé).
-  | { type: 'mission_devis'; mission: Record<string, unknown> };
+  | { type: 'mission_devis'; mission: Record<string, unknown> }
+  // ORCH (c), seulement si COPILOT_REPONSE_BLOCS=actif : message de blocs du contrat UI-2 (transport 3). `final: false` =
+  // progression du tour (vrais appels d'outils) ; `final: true` = message de la réponse (aussi persisté dans le texte).
+  | { type: 'blocs'; blocs: unknown; final: boolean };
 
 class SSEWriter {
   private encoder = new TextEncoder();
@@ -11443,6 +11502,13 @@ async function runOrchestrator(params: {
   const maxIter = agentAuTour ? configBim17.maxTours : MAX_TOOL_ITERATIONS[mode];
   ETAT_AGENT_BIM17.set(ctx, { texteAssistantPrecedent, commandesEmises: 0, maxCommandes: configBim17.maxCommandes });
   if (agentAuTour) system = `${system}\n\n${consigneAgent(configBim17)}`;
+  // ORCH (c) : réponse en composants (interrupteur) ; action d'un composant reçue dans ce message.
+  if (blocsActifs()) {
+    if (!COMPOSANTS_BLOCS.has(ctx)) COMPOSANTS_BLOCS.set(ctx, new ComposantsDuTour());
+    system = `${system}\n\n${CONSIGNE_BLOCS}`;
+    const consigneActionTour = CONSIGNE_ACTION_COMPOSANT.get(ctx);
+    if (consigneActionTour) system = `${system}\n\n${consigneActionTour}`;
+  }
   // BIM-17 : réflexion adaptative pour les tâches d'agent — OPTION, désactivée par défaut (secret COPILOT_AGENT_THINKING=adaptive),
   // modèles Sonnet / Opus 4.6 et suivants seulement (Haiku 4.5 : non). Coût : jetons de réflexion facturés en sortie (journal BIM-17 § 4).
   const reflexionBim17 = agentAuTour && Deno.env.get('COPILOT_AGENT_THINKING') === 'adaptive' && modeleReflexionAdaptative(model);
@@ -11500,6 +11566,8 @@ async function runOrchestrator(params: {
     webStarted.delete(id);
   };
   let finalText = '';
+  // ORCH (c) : états RÉELS des appels d'outils du tour (progression affichée), seulement si l'interrupteur est posé.
+  const appelsBlocs: EtatAppel[] = [];
   let totalIn = 0;
   let totalOut = 0;
   let webSearches = 0;
@@ -11641,6 +11709,10 @@ async function runOrchestrator(params: {
     const toolResults: unknown[] = [];
     for (const tu of turn.toolUses) {
       sse.send({ type: 'tool_use_start', call: { id: tu.id, name: tu.name, input: tu.input } });
+      if (blocsActifs()) {
+        appelsBlocs.push({ id: tu.id, nom: tu.name, statut: 'en_cours', etape: typeof tu.input?.etape_du_plan === 'string' ? tu.input.etape_du_plan : null });
+        sse.send({ type: 'blocs', blocs: progressionDuTour(appelsBlocs), final: false });
+      }
       const started = Date.now();
       try {
         // BIM-17 : la référence d'un appel studio_commande est l'identifiant de l'appel (celui que le site range avec le
@@ -11676,6 +11748,11 @@ async function runOrchestrator(params: {
             error: isOk ? undefined : output.message,
           },
         });
+        if (blocsActifs()) {
+          const a = appelsBlocs.find((x) => x.id === tu.id);
+          if (a) a.statut = isOk ? 'termine' : 'echec';
+          sse.send({ type: 'blocs', blocs: progressionDuTour(appelsBlocs), final: false });
+        }
         if (tu.name === 'proposer_mission') {
           const devisMission = evenementDevis(output);
           if (devisMission) {
@@ -11772,6 +11849,12 @@ async function runOrchestrator(params: {
         }
 
         // BIM-17 : garde contre les instructions injectées (document, page, compte rendu) — signalées au modèle comme DONNÉES.
+        // ORCH (c) : composants construits par le CODE depuis cette sortie ; le modèle ne reçoit que leurs marqueurs.
+        if (blocsActifs() && typeof contenuResultat === 'string') {
+          const composants = COMPOSANTS_BLOCS.get(ctx);
+          const offre = composants ? offreAuModele(composants.ajouter(tu.name, composantsDeSortie(tu.name, output))) : '';
+          if (offre) contenuResultat = `${contenuResultat}\n${offre}`;
+        }
         if (typeof contenuResultat === 'string' && !contenuResultat.includes(AVERTISSEMENT_INJECTION) && detecterInjection(contenuResultat)) {
           contenuResultat = `${AVERTISSEMENT_INJECTION}\n${contenuResultat}`;
         }
@@ -11791,6 +11874,11 @@ async function runOrchestrator(params: {
           type: 'tool_use_end',
           call: { id: tu.id, name: tu.name, output: null, duration_ms: durationMs, status: 'error', error: msg },
         });
+        if (blocsActifs()) {
+          const a = appelsBlocs.find((x) => x.id === tu.id);
+          if (a) a.statut = 'echec';
+          sse.send({ type: 'blocs', blocs: progressionDuTour(appelsBlocs), final: false });
+        }
         toolResults.push({
           type: 'tool_result',
           tool_use_id: tu.id,
@@ -12059,8 +12147,11 @@ async function loadLatestUserContext(conversationId: string): Promise<unknown> {
 async function saveAssistantMessage(p: {
   conversationId: string; userId: string; result: OrchestratorResult;
   mode: CopilotMode; latencyMs: number; creditsCost?: number;
+  /** ORCH (c) : références des livrables (id, type, version source) d'un message en blocs ; ignorées par les lecteurs de texte. */
+  references?: unknown;
 }): Promise<string> {
   const content: unknown[] = [{ type: 'text', text: p.result.finalText }];
+  if (p.references) content.push({ type: 'mimmoza_references', ...(p.references as Record<string, unknown>) });
   const { data, error } = await getAdmin().from('copilot_messages').insert({
     conversation_id: p.conversationId, user_id: p.userId, role: 'assistant',
     content, mode: p.mode, model: p.result.model,
@@ -12377,6 +12468,41 @@ async function traiterRequete(req: Request): Promise<Response> {
     (effectiveContext as unknown as Record<string,unknown>).conversation_id = conversationId;
     // Purement local (sanitisation + SHA-256) : aucun aller-retour réseau.
     contextSnapshot = await createContextSnapshot(effectiveContext);
+    // T1.7 : projet rattaché à la conversation et sa version courante (nouveau Mimmo seulement ; posés APRÈS l'instantané,
+    // jamais persistés). Lecture bornée au propriétaire ; une panne laisse le projet inconnu (projet_etat le relira).
+    if (mimmoBim17Actif()) {
+      try {
+        const { data: conv } = await getAdmin().from('copilot_conversations').select('projet_id').eq('id', conversationId).eq('user_id', userId).maybeSingle();
+        const projetId = typeof conv?.projet_id === 'string' ? conv.projet_id : null;
+        effectiveContext.projet_id = projetId;
+        if (projetId) {
+          const { data: pr } = await getAdmin().from('projects').select('version_courante_id').eq('id', projetId).eq('user_id', userId).maybeSingle();
+          effectiveContext.version_id = typeof pr?.version_courante_id === 'string' ? pr.version_courante_id : null;
+        }
+      } catch (e) {
+        console.warn('[copilot] T1.7 projet de la conversation illisible', errMsg(e));
+      }
+    }
+    // ORCH (c) : action d'un composant (```mimmoza-action```, interrupteur posé). Projet vérifié (propriétaire), conversation
+    // rattachée par le client de l'UTILISATEUR (trigger M2), consigne pour l'orchestrateur : aucun identifiant demandé.
+    if (blocsActifs()) {
+      const lu = lireAction(payload.message);
+      if (lu.action) {
+        const a = lu.action;
+        const { data: pr } = await getAdmin().from('projects').select('id, name, version_courante_id').eq('id', a.projetId).eq('user_id', userId).maybeSingle();
+        if (pr?.id) {
+          const { error: errRattache } = await getUserClient(req.headers.get('Authorization') ?? '').from('copilot_conversations')
+            .update({ projet_id: pr.id }).eq('id', conversationId).eq('user_id', userId);
+          if (errRattache) console.warn('[copilot] ORCH rattachement par action refusé', errRattache.message);
+          effectiveContext.projet_id = pr.id;
+          effectiveContext.version_id = a.versionProjet ?? (typeof pr.version_courante_id === 'string' ? pr.version_courante_id : null);
+        }
+        CONSIGNE_ACTION_COMPOSANT.set(effectiveContext, consigneAction(a, { nom: typeof pr?.name === 'string' ? pr.name : null, verifie: Boolean(pr?.id) }));
+        (effectiveContext as unknown as Record<string,unknown>).message_utilisateur = lu.visible;
+      } else if (lu.erreur) {
+        console.warn('[copilot] ORCH action de composant refusée', lu.erreur);
+      }
+    }
     // Brief créatif : posé APRÈS l'instantané (jamais persisté ni fusionné dans une requête suivante),
     // et à chaque requête (null sans bloc) pour qu'un ancien brief ne puisse pas resservir.
     (effectiveContext as unknown as Record<string,unknown>).brief_carte = briefDuMessage(payload.message);
@@ -12633,6 +12759,24 @@ async function traiterRequete(req: Request): Promise<Response> {
       usageSink: usageReel,
     });
 
+    // ORCH (c) : réponse en blocs (interrupteur). Composants référencés par le modèle → message validé du contrat, ajouté
+    // au texte (bloc ```mimmoza-blocs```, persisté) et diffusé (dernier jeton + événement `blocs`). Sinon : rien ne change.
+    let referencesBlocs: unknown = undefined;
+    if (blocsActifs()) {
+      result.finalText = neutraliserBlocsDuModele(result.finalText);
+      const composants = COMPOSANTS_BLOCS.get(effectiveContext);
+      const messageBlocs = composants && composants.taille
+        ? assemblerMessage(result.finalText, composants, { projetId: effectiveContext.projet_id ?? null, versionProjet: effectiveContext.version_id ?? null })
+        : null;
+      if (messageBlocs) {
+        const suffixe = suffixeBlocs(messageBlocs);
+        sse.send({ type: 'token', delta: suffixe });
+        sse.send({ type: 'blocs', blocs: messageBlocs, final: true });
+        result.finalText += suffixe;
+        referencesBlocs = referencesLivrables(messageBlocs);
+      }
+    }
+
     const latencyMs = Date.now() - startedAt;
     // ── Débit RÉEL calculé sur l'usage renvoyé par l'API ────────
     const debit = debitJetons(tier, result.totalInputTokens, result.totalOutputTokens, result.webSearches);
@@ -12642,7 +12786,7 @@ async function traiterRequete(req: Request): Promise<Response> {
     await messageUtilisateurEcrit;
 
     const messageId = messageAssistantId = await saveAssistantMessage({
-      conversationId, userId, result, mode, latencyMs, creditsCost: debit,
+      conversationId, userId, result, mode, latencyMs, creditsCost: debit, references: referencesBlocs,
     });
 
     await settleCredits({

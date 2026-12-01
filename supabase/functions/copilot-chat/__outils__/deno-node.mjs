@@ -7,7 +7,7 @@
 // Ce n'est PAS `deno test` : pas de vérification de types Deno, pas de permissions. C'est un filet, signalé comme tel.
 import { test } from 'node:test';
 import { register } from 'node:module';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -44,6 +44,11 @@ if (!globalThis.Deno) {
     readFileSync: (p) => new Uint8Array(readFileSync(chemin(p))),
     readFile: async (p) => new Uint8Array(await readFile(chemin(p))),
     writeTextFileSync: (p, t) => writeFileSync(chemin(p), t),
+    // ORCH (01/12) : le banc BIM-17 écrivait ses résultats par Deno.mkdir / Deno.writeTextFile, absents ici
+    // (« Deno.mkdir is not a function » à la fin du passage réel). Ajoutés pour tout script Deno lancé par l'adaptateur.
+    writeTextFile: async (p, t) => writeFileSync(chemin(p), t),
+    mkdirSync: (p, o) => { mkdirSync(chemin(p), o); },
+    mkdir: async (p, o) => { mkdirSync(chemin(p), o); },
     // Deno.serve neutre : importer index.ts dans un test ne démarre aucun serveur.
     serve: () => ({ finished: Promise.resolve(), shutdown: async () => {}, ref() {}, unref() {} }),
     args: process.argv.slice(2),
