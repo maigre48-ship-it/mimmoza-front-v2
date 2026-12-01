@@ -107,6 +107,9 @@ Deno.test('Câblage — index.ts et mission.ts passent une identité vérifiée,
     na.match(index, /async function executeToolBrut\([\s\S]{0,500}?missionUserId: string \| null = null,/);
   }
   // Le chemin du chat (traiterRequete) appelle executeTool avec 4 arguments : missionUserId reste null.
-  na.equal((index.match(/await executeTool\(tu\.name, tu\.input, ctx, auth\)/g) ?? []).length, 2);
+  // (BIM-17, intégration : la boucle de Mimmo passe `entreeOutil`, l'entrée du modèle complétée par le SERVEUR.)
+  na.equal((index.match(/await executeTool\(tu\.name, (?:tu\.input|entreeOutil), ctx, auth\)/g) ?? []).length, 2);
+  // Aucun autre appel ne passe un 5e argument (identité de mission) que le moteur de mission.
+  na.equal((index.match(/(?<!function )\bexecuteTool\(/g) ?? []).length, 3, 'appels de executeTool : 2 boucles du chat + depsMoteur');
   na.match(mission, /mission_user_id: m\.user_id,/);
 });
