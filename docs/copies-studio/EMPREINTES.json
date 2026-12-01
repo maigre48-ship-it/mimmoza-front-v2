@@ -2,7 +2,7 @@
   "format": "mimmoza.copies-studio",
   "version": 1,
   "note": "Écrit par mimmozia-studio/scripts/synchroniser-copies-site.mjs. Ne pas éditer à la main : modifier la source dans le Studio puis relancer le script.",
-  "commitStudio": "dfec8512446e9a102fd72032add718a9a1d918c3",
+  "commitStudio": "acda2a68a7bc83f855cf289420902a4a00c838f3",
   "dossiers": [
     {
       "cible": "supabase/functions/interior-architect-v1/moteur",
