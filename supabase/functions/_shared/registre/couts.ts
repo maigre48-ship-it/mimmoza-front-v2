@@ -20,27 +20,33 @@ export interface ContexteCouts {
 }
 
 /**
- * Colonnes visées dans `usage_couts`. Le brouillon M7 (audit/CANDIDATS-PROJECT-CORE.md) prévoit `jetons_cache` ;
- * l'architecture (§ 10.3) distingue cache lu et cache écrit : les deux sont gardés ici. À aligner sur la migration M7
- * définitive (équipe A) — seul ce type et `versLigneSql` changent.
+ * Une ligne de `usage_couts`, colonnes de la migration M7 écrite par l'équipe A
+ * (`mimmoza-front-v2-core`, branche mpp-core, 20261201100400_projet_m7_usage_couts.sql, NON appliquée au 01/12/2026).
+ * `id` et `cree_le` prennent leur valeur par défaut. `tarif_ids` reste vide tant que `tarifs_fournisseurs` est vide :
+ * la référence du tarif utilisé est dans `details` (tarifs.ts, source et date).
+ * `jetons_mimmoza_debites` : 0 ici — le débit Mimmoza est réglé par MESSAGE (copilot_settle_credits), pas par appel.
  */
 export interface LigneUsageCout {
-  user_id: string | null;
+  user_id: string | null;       // NOT NULL en base : ligne non écrite sans compte (gardée en mémoire)
   projet_id: string | null;
   version_id: string | null;
-  conversation_id: string | null;
-  source: string;
+  categorie: 'ia';
+  source: 'copilot' | 'mission';
   fournisseur: 'anthropic';
   modele: string;
-  jetons_in: number;            // entrée non cachée
-  jetons_out: number;
+  jetons_entree: number;        // entrée NON cachée
+  jetons_sortie: number;
   jetons_cache_lu: number;
   jetons_cache_ecrit: number;   // 5 min + 1 h
-  recherches_web: number;
-  cout_usd: number | null;      // null : modèle sans tarif relevé
-  cout_eur: number | null;
-  tarif_ref: string;
-  cree_le: string;
+  cout_eur: number | null;      // NOT NULL en base : ligne non écrite si le modèle n'a pas de tarif relevé
+  tarif_ids: string[];
+  jetons_mimmoza_debites: number;
+  ref_type: 'conversation' | null;
+  ref_id: string | null;
+  details: {
+    cout_usd: number | null; usd_vers_eur: number | null; tarif_ref: string; recherches_web: number;
+    cache_ecrit_5m: number; cache_ecrit_1h: number;
+  };
 }
 
 type Inserer = (ligne: LigneUsageCout) => PromiseLike<{ error?: { code?: string; message?: string } | null } | null | undefined>;
@@ -48,8 +54,8 @@ type Inserer = (ligne: LigneUsageCout) => PromiseLike<{ error?: { code?: string;
 const ALS = new AsyncLocalStorage<ContexteCouts>();
 const CODES_TABLE_ABSENTE = new Set(['42P01', '42703', 'PGRST204', 'PGRST205']);
 
-const etat: { usdVersEur: number | null; inserer: Inserer | null; coupe: boolean; maintenant: () => Date } = {
-  usdVersEur: null, inserer: null, coupe: false, maintenant: () => new Date(),
+const etat: { usdVersEur: number | null; inserer: Inserer | null; coupe: boolean } = {
+  usdVersEur: null, inserer: null, coupe: false,
 };
 
 /**
@@ -57,11 +63,10 @@ const etat: { usdVersEur: number | null; inserer: Inserer | null; coupe: boolean
  * `usdVersEur` : taux interne d'index.ts (USD_TO_EUR), le même que la facturation — pas un taux de marché vérifié.
  * `inserer` : null = écriture désactivée.
  */
-export function configurerCouts(c: { usdVersEur: number; inserer: Inserer | null; maintenant?: () => Date }): void {
+export function configurerCouts(c: { usdVersEur: number; inserer: Inserer | null }): void {
   etat.usdVersEur = c.usdVersEur;
   etat.inserer = c.inserer;
   etat.coupe = false;
-  if (c.maintenant) etat.maintenant = c.maintenant;
 }
 
 export const ecritureCoutsActive = (): boolean => Boolean(etat.inserer) && !etat.coupe;
@@ -103,11 +108,15 @@ export function ligneUsage(modele: string, j: JetonsAppel, c: ContexteCouts | un
   const usd = coutUsd(modele, j);
   return {
     user_id: c?.userId ?? null, projet_id: c?.projetId ?? null, version_id: c?.versionId ?? null,
-    conversation_id: c?.conversationId ?? null, source: c?.source ?? 'copilot', fournisseur: 'anthropic', modele,
-    jetons_in: j.entreeNonCachee, jetons_out: j.sortie, jetons_cache_lu: j.cacheLu, jetons_cache_ecrit: j.cacheEcrit5m + j.cacheEcrit1h,
-    recherches_web: j.recherchesWeb,
-    cout_usd: arrondi(usd), cout_eur: usd === null || etat.usdVersEur === null ? null : arrondi(usd * etat.usdVersEur),
-    tarif_ref: tarifDe(modele) ? VERSION_TARIFS : 'inconnu', cree_le: etat.maintenant().toISOString(),
+    categorie: 'ia', source: c?.source ?? 'copilot', fournisseur: 'anthropic', modele,
+    jetons_entree: j.entreeNonCachee, jetons_sortie: j.sortie, jetons_cache_lu: j.cacheLu, jetons_cache_ecrit: j.cacheEcrit5m + j.cacheEcrit1h,
+    cout_eur: usd === null || etat.usdVersEur === null ? null : arrondi(usd * etat.usdVersEur),
+    tarif_ids: [], jetons_mimmoza_debites: 0,
+    ref_type: c?.conversationId ? 'conversation' : null, ref_id: c?.conversationId ?? null,
+    details: {
+      cout_usd: arrondi(usd), usd_vers_eur: etat.usdVersEur, tarif_ref: tarifDe(modele) ? VERSION_TARIFS : 'inconnu',
+      recherches_web: j.recherchesWeb, cache_ecrit_5m: j.cacheEcrit5m, cache_ecrit_1h: j.cacheEcrit1h,
+    },
   };
 }
 
@@ -117,7 +126,8 @@ export function noterUsageAppel(modele: string, j: JetonsAppel): LigneUsageCout 
     const c = ALS.getStore();
     const ligne = ligneUsage(modele, j, c);
     c?.appels.push(ligne);
-    if (etat.inserer && !etat.coupe) {
+    // Colonnes NOT NULL de M7 : sans compte ou sans tarif, la ligne reste en mémoire et n'est pas écrite.
+    if (etat.inserer && !etat.coupe && ligne.user_id && ligne.cout_eur !== null) {
       const ecrire = async () => {
         try {
           const r = await etat.inserer!(ligne);

@@ -33,18 +33,23 @@ Deno.test('T1.8 coûts — jetons de cache lus dans usage, total conservé pour 
 });
 
 Deno.test('T1.8 coûts — ligne usage_couts en euros, rattachée au compte et à la conversation', async () => {
-  configurerCouts({ usdVersEur: 0.95, inserer: null, maintenant: () => new Date('2026-12-01T10:00:00Z') });
+  configurerCouts({ usdVersEur: 0.95, inserer: null });
   na.equal(ecritureCoutsActive(), false, 'écriture désactivée par défaut');
   await avecContexteCouts(async () => {
     definirContexteCouts({ userId: 'u1', conversationId: 'c1' });
     await attendre();
     const l = noterUsageAppel('claude-sonnet-4-6', J)!;
     na.equal(l.user_id, 'u1');
-    na.equal(l.conversation_id, 'c1');
-    na.equal(l.cout_usd, 0.063);
+    na.deepEqual([l.ref_type, l.ref_id], ['conversation', 'c1']);
+    na.equal(l.categorie, 'ia');
+    na.equal(l.details.cout_usd, 0.063);
     na.equal(l.cout_eur, 0.05985);
+    na.equal(l.jetons_entree, 1_000);
     na.equal(l.jetons_cache_lu, 100_000);
-    na.equal(l.tarif_ref, 'anthropic@2026-12-01');
+    na.equal(l.details.tarif_ref, 'anthropic@2026-12-01');
+    // Colonnes de la migration M7 (équipe A) — rien d'autre n'est envoyé.
+    na.deepEqual(Object.keys(l).sort(), ['categorie', 'cout_eur', 'details', 'fournisseur', 'jetons_cache_ecrit', 'jetons_cache_lu', 'jetons_entree',
+      'jetons_mimmoza_debites', 'jetons_sortie', 'modele', 'projet_id', 'ref_id', 'ref_type', 'source', 'tarif_ids', 'user_id', 'version_id']);
     na.equal(contexteCoutsCourant()!.appels.length, 1);
   });
   na.equal(noterUsageAppel('modele-inconnu', J)!.cout_eur, null, 'coût inconnu : null, jamais inventé');
@@ -57,15 +62,22 @@ Deno.test('T1.8 coûts — écriture : coupée si la table manque (M7 non appliq
   na.equal(ecritureCoutsActive(), true);
   noterUsageAppel('claude-sonnet-4-6', J);
   await attendre();
+  na.equal(appels, 0, 'sans compte (user_id NOT NULL) : pas d’écriture');
+  await avecContexteCouts(async () => { definirContexteCouts({ userId: 'u1' }); noterUsageAppel('modele-inconnu', J); await attendre(); });
+  na.equal(appels, 0, 'sans tarif (cout_eur NOT NULL) : pas d’écriture');
+  await avecContexteCouts(async () => { definirContexteCouts({ userId: 'u1' }); noterUsageAppel('claude-sonnet-4-6', J); await attendre(); });
+  na.equal(appels, 1);
   na.equal(ecritureCoutsActive(), false, 'coupée après « table absente »');
-  noterUsageAppel('claude-sonnet-4-6', J);
-  await attendre();
+  await avecContexteCouts(async () => { definirContexteCouts({ userId: 'u1' }); noterUsageAppel('claude-sonnet-4-6', J); await attendre(); });
   na.equal(appels, 1, 'plus aucune tentative');
-  configurerCouts({ usdVersEur: 0.95, inserer: () => { throw new Error('réseau'); } });
-  na.doesNotThrow(() => noterUsageAppel('claude-sonnet-4-6', J));
-  await attendre();
-  configurerCouts({ usdVersEur: 0.95, inserer: () => new Promise(() => {}) });
-  na.ok(noterUsageAppel('claude-sonnet-4-6', J), 'une écriture qui ne répond pas ne bloque pas');
+  await avecContexteCouts(async () => {
+    definirContexteCouts({ userId: 'u1' });
+    configurerCouts({ usdVersEur: 0.95, inserer: () => { throw new Error('réseau'); } });
+    na.doesNotThrow(() => noterUsageAppel('claude-sonnet-4-6', J));
+    await attendre();
+    configurerCouts({ usdVersEur: 0.95, inserer: () => new Promise(() => {}) });
+    na.ok(noterUsageAppel('claude-sonnet-4-6', J), 'une écriture qui ne répond pas ne bloque pas');
+  });
   configurerCouts({ usdVersEur: 0.95, inserer: null });
 });
 
