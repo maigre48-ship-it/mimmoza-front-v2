@@ -123,6 +123,16 @@ import { avecContexteCouts, configurerCouts, definirContexteCouts, lireEntree, n
 import { routageParTacheActif, routerModele } from '../_shared/registre/routage.ts';
 /** BIM-17 : état de l'agent pour la requête en cours (question précédente de Mimmo, quota de commandes). */
 const ETAT_AGENT_BIM17 = new WeakMap<object, { texteAssistantPrecedent: string; commandesEmises: number; maxCommandes: number }>();
+/**
+ * Intégration MPP — INTERRUPTEUR du nouveau Mimmo (BIM-17), DÉSACTIVÉ par défaut tant que les évaluations ne sont pas
+ * faites. Activation : secret COPILOT_MIMMO_BIM17=actif (retour arrière : le retirer ou le mettre à « desactive »).
+ * Désactivé, aucun outil BIM-17 n'est proposé au modèle : la boucle, les plafonds, la consigne d'agent et la réflexion
+ * adaptative retombent sur le comportement d'avant BIM-17 (agentAuTour reste faux). Le golden T0.4 (tools par mode)
+ * n'est pas concerné : seule la sélection par tour l'est.
+ */
+function mimmoBim17Actif(lire: (k: string) => string | undefined = (k) => Deno.env.get(k)): boolean {
+  return lire('COPILOT_MIMMO_BIM17') === 'actif';
+}
 import { executerOutilRevueCommentaires, lecteurRevueSupabase, OUTIL_REVUE_COMMENTAIRES, OUTIL_REVUE_COMMENTAIRES_DEF, revueCommentairesPertinente } from './agent/revue-commentaires.ts';
 /** VIS-71 — style de façade demandé dans le message REÇU : enregistré par le serveur (relu au prochain devis / lancement). */
 function consigneStyleFacade(texte: string): string | null {
@@ -11302,6 +11312,8 @@ async function runOrchestrator(params: {
     .filter((tool) => agentDisponible(ctx.vertical) || tool.name !== OUTIL_BIM_TRAVAUX)
     // BIM-17 : outils d'agent du projet, réservés eux aussi au vertical promoteur.
     .filter((tool) => agentDisponible(ctx.vertical) || !NOMS_OUTILS_BIM17.has(tool.name))
+    // Intégration MPP : nouveau Mimmo (BIM-17) seulement si l'interrupteur est posé (COPILOT_MIMMO_BIM17=actif).
+    .filter((tool) => mimmoBim17Actif() || !NOMS_OUTILS_BIM17.has(tool.name))
     .filter((tool) => !outilHorsChat(tool.name, ctx.route));
   const lastUserMessage = [...params.messages].reverse().find((message) => message.role === 'user');
   const userText = lastUserMessage ? extractText(lastUserMessage.content) : '';
