@@ -25,7 +25,7 @@
 import { supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/supabaseClient';
 import {
   BUCKET_PIECES_JOINTES, champsOriginal, cheminPieceJointe, cheminTexte, dossierConversation, estimerLecture, MAX_PAGES_TEXTE, MAX_PIECES, modeEnvoi,
-  nomOriginal, resumePiece, semblerScanne, TAILLE_MAX_INLINE, texteExtraitJson, TOTAL_MAX_INLINE, type NiveauModele,
+  estPlanDxf, nomOriginal, resumePiece, semblerScanne, TAILLE_MAX_INLINE, texteExtraitJson, TOTAL_MAX_INLINE, type NiveauModele,
 } from './piecesJointesLogique';
 import { SEUIL_UPLOAD_REPRENABLE, televerserTus } from './televersementTus';
 import { preparerPhotoTelephone } from '@/lib/studio/photoTelephone';
@@ -184,7 +184,7 @@ export async function preparerPiecesJointes(
     let file: File = choisi;
     let pourCalage: File | null = null;
     let notePhoto = '';
-    if (choisi.type.startsWith('image/') || /\.hei[cf]$/i.test(choisi.name)) {
+    if (!estPlanDxf(choisi) && (choisi.type.startsWith('image/') || /\.hei[cf]$/i.test(choisi.name))) {
       p.surEtape?.(`Préparation de la photo « ${choisi.name} »…`);
       const ph = await preparerPhotoTelephone(choisi);
       if (!ph.ok) { erreur ??= ph.raison; continue; }
@@ -208,6 +208,16 @@ export async function preparerPiecesJointes(
           console.warn('[MimmozIA] original de la photo non déposé :', e);
           notePhoto = notePhoto ? `${notePhoto} (original non envoyé : la copie réduite servira)` : 'Original non envoyé : la copie réduite servira';
         }
+      }
+      // UI-1 : plan DXF — gardé en base64 dans l'onglet pour la lecture de plan (Studio, sans jeton) ; la page l'ôte
+      // des pièces envoyées au modèle (MimmozIAPage : routerPlanJoint). Il ne compte pas dans le plafond base64 des images.
+      if (m.mode === 'local') {
+        acceptees.push({
+          id, name: file.name, size: file.size, mediaType: 'application/dxf', data: await readAsBase64(file),
+          detail: 'Plan DXF · lu par Mimmoza, jamais envoyé au modèle',
+        });
+        nb++;
+        continue;
       }
       if (m.mode === 'inline') {
         if (totalInline + file.size > TOTAL_MAX_INLINE) { erreur ??= 'Taille cumulée des images dépassée (4 Mo) : envoyez-les en plusieurs messages.'; continue; }

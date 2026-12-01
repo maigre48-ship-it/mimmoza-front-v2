@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   MapPin, Home, TrendingUp, Gauge, LandPlot, Sparkles,
   Paperclip, Mic, ArrowUp, X, Box,
-  ShieldCheck, Lock, BrainCircuit, GitBranch, Menu,
+  ShieldCheck, Lock, BrainCircuit, GitBranch, Menu, PanelRight,
 } from 'lucide-react';
 
 import { CopilotChat } from './components/CopilotChat';
@@ -38,6 +38,10 @@ import { usePlanAccess } from '@/lib/billing/usePlanAccess';
 import { supabase } from '@/lib/supabaseClient';
 import { track, type MimmoziaEventPayload } from '@/lib/mimmozia/track';
 import './MimmozIAPage.css';
+// UI-1 (01/12) : jetons de design et refonte « Mon petit promoteur » (chargés APRÈS les feuilles historiques).
+import './theme/mpp-tokens.css';
+import './theme/mpp-chat.css';
+import { ouvrirWorkspace } from './workspace/workspace.store';
 import { useMimmozIAProfile } from '@/lib/mimmozia/useMimmozIAProfile';
 import AlertesAccueil from '@/components/AlertesAccueil';
 import { useCopilotStore } from './store/copilotStore';
@@ -87,7 +91,7 @@ import { useSuiviExportPdf } from './onboarding/useSuiviExportPdf';
 import { affichageMemorise } from './onboarding/reserve';
 // V1.8 — pièces jointes par stockage (PDF ≤ 50 Mo, lecture ciblée des gros documents).
 import { piecesBase64, preparerPiecesJointes, versPayload, type CopilotAttachment, type UiAttachment } from './pieces-jointes/televersement';
-import { ACCEPT_FILES, AVERTISSEMENT_TAILLE } from './pieces-jointes/piecesJointesLogique';
+import { ACCEPT_FILES, AVERTISSEMENT_TAILLE, estPlanDxf } from './pieces-jointes/piecesJointesLogique';
 const PremierContact = lazy(() => import('./onboarding/PremierContact'));
 
 /** CH2 — pièce jointe base64 du tchat → File (pour l'envoyer au Studio 3D). */
@@ -288,6 +292,7 @@ export default function MimmozIAPage() {
   const activeTools = deriveActiveTools(copilot);
 
   const [draft, setDraft] = useState('');
+  const [depotAccueil, setDepotAccueil] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   // --- V1.7 : pièces jointes (images + PDF) --------------------------------
@@ -788,15 +793,9 @@ export default function MimmozIAPage() {
     void voirEn3D(fiche, state.currentConversationId).catch(error => setAttachError(error instanceof Error ? error.message : 'Ouverture de Studio impossible.'));
     return true;
   }, [voirEn3D]);
-  const boutonStudio3d = useCallback(() => {
-    const state = useCopilotStore.getState();
-    const fiche = latestJarvisDraft(state.messages);
-    if (fiche && state.currentConversationId) {
-      void voirEn3D(fiche, state.currentConversationId).catch(error => setAttachError(error instanceof Error ? error.message : 'Ouverture de Studio impossible.'));
-      return;
-    }
-    void ouvrirPrepa3d();
-  }, [voirEn3D, ouvrirPrepa3d]);
+  // UI-1 (01/12) : l'ancien bouton « Voir en 3D (Studio) » de la barre de saisie ouvre désormais l'espace de travail du
+  // chat (ouvrirWorkspace). L'ouverture du Studio reste faite par le dossier du projet (« Valider et préparer dans
+  // Studio »), par la demande écrite « génère la 3D » (intercepter3d) et par le mode expert (paramètres).
   const conserverPieces3d = useCallback(async (text: string, options?: { attachments?: { mediaType: string; data?: string; name?: string }[] }) => {
     // V1.8 : seules les pièces encore en base64 (≤ 3 Mo) sont recopiées au dossier 3D.
     const files = (options?.attachments ?? []).filter((a) => typeof a.data === 'string');
@@ -811,35 +810,50 @@ export default function MimmozIAPage() {
     }
   }, []);
 
+  /**
+   * LOT G6 (extrait par UI-1) — si une pièce est un plan (DXF toujours ; PDF ou image quand le message parle de plan),
+   * elle est gardée dans l'onglet pour la lecture de plan (Studio, sans jeton) et retirée des pièces envoyées ; le
+   * texte reçoit le marqueur « [Plan de la maison joint …] ». Renvoie les pièces restantes et le texte à envoyer.
+   */
+  const routerPlanJoint = useCallback(async <P extends { name?: string; mediaType: string; data?: string; storagePath?: string }>(liste: readonly P[], message: string): Promise<{ pieces: P[]; texte: string }> => {
+    let pieces = [...liste];
+    let texte = message;
+    const iPlan = indicePlanJoint(liste, message);
+    if (iPlan >= 0) {
+      const pj = liste[iPlan]!;
+      const nom = pj.name ?? 'plan';
+      pieces = liste.filter((_, i) => i !== iPlan);
+      let octets: ArrayBuffer | null = null;
+      try {
+        if (typeof pj.data === 'string') octets = base64VersOctets(pj.data);
+        else if (pj.storagePath) { const { data } = await supabase.storage.from(BUCKET_PIECES_JOINTES).download(pj.storagePath); octets = data ? await data.arrayBuffer() : null; }
+      } catch { octets = null; }
+      const c = octets ? deposerPlanEnAttente({ nom, type: pj.mediaType || 'application/octet-stream', taille: octets.byteLength, octets, provenance: 'conversation', deposeLeMs: Date.now() }) : { ok: false as const, raison: 'fichier illisible' };
+      if (c.ok) {
+        texte = texteAvecMarqueurPlan(message, nom);
+        setCartePlan({ mode: 'attente', nom });
+        const vue = derniereVueExtension(useCopilotStore.getState().messages as never);
+        if (etatLirePlanExistant(vue)) window.setTimeout(() => window.dispatchEvent(new Event(EVENEMENT_IMPORTER_PLAN_EXISTANT)), 0);
+        else setNoticePlan(`Plan « ${nom} » gardé : il sera lu dans le Studio dès que la maison est identifiée et conservée (parcours « agrandir ma maison »), avec le bouton « Lire le plan de l’existant » de la carte. ${MENTION_LECTURE_LOCALE}`);
+      } else {
+        setAttachError(`Le plan « ${nom} » n’a pas pu être gardé pour la lecture (${c.raison}) : il n’est pas envoyé.`);
+      }
+    }
+    // Un plan DXF n'est jamais envoyé au modèle de langage (format refusé par le serveur) : les DXF restants sont ôtés.
+    const restants = pieces.filter((p) => !estPlanDxf({ name: p.name, type: p.mediaType }));
+    if (restants.length < pieces.length) setAttachError('Un seul plan DXF est lu par message : les autres n’ont pas été envoyés.');
+    return { pieces: restants, texte };
+  }, []);
+
   const startWith = useCallback(async (text: string) => {
     const message = text.trim();
     if (!message) return;
     void track('search', { source: 'mimmozia' });
     if (preparationPj) { setAttachError('Patientez : la pièce jointe est en cours de préparation.'); return; }
     // LOT G6 — plan de la maison joint : gardé dans l'onglet et lu dans le Studio (sans jeton), JAMAIS envoyé au modèle
-    // de langage ; le message part avec un marqueur « [Plan de la maison joint …] ».
-    let pieces = attachments;
-    let texte = message;
-    const iPlan = indicePlanJoint(attachments, message);
-    if (iPlan >= 0) {
-      const pj = attachments[iPlan]!;
-      pieces = attachments.filter((_, i) => i !== iPlan);
-      let octets: ArrayBuffer | null = null;
-      try {
-        if (typeof pj.data === 'string') octets = base64VersOctets(pj.data);
-        else if (pj.storagePath) { const { data } = await supabase.storage.from(BUCKET_PIECES_JOINTES).download(pj.storagePath); octets = data ? await data.arrayBuffer() : null; }
-      } catch { octets = null; }
-      const c = octets ? deposerPlanEnAttente({ nom: pj.name, type: pj.mediaType || 'application/octet-stream', taille: octets.byteLength, octets, provenance: 'conversation', deposeLeMs: Date.now() }) : { ok: false as const, raison: 'fichier illisible' };
-      if (c.ok) {
-        texte = texteAvecMarqueurPlan(message, pj.name);
-        setCartePlan({ mode: 'attente', nom: pj.name });
-        const vue = derniereVueExtension(useCopilotStore.getState().messages as never);
-        if (etatLirePlanExistant(vue)) window.setTimeout(() => window.dispatchEvent(new Event(EVENEMENT_IMPORTER_PLAN_EXISTANT)), 0);
-        else setNoticePlan(`Plan « ${pj.name} » gardé : il sera lu dans le Studio dès que la maison est identifiée et conservée (parcours « agrandir ma maison »), avec le bouton « Lire le plan de l’existant » de la carte. ${MENTION_LECTURE_LOCALE}`);
-      } else {
-        setAttachError(`Le plan « ${pj.name} » n’a pas pu être gardé pour la lecture (${c.raison}) : il n’est pas envoyé.`);
-      }
-    }
+    // de langage ; le message part avec un marqueur « [Plan de la maison joint …] ». (UI-1 : logique sortie dans
+    // routerPlanJoint, partagée avec la barre de saisie de la conversation pour les plans DXF.)
+    const { pieces, texte } = await routerPlanJoint(attachments, message);
     // V1.8 : une pièce stockée part en RÉFÉRENCE ; le dossier 3D ne reçoit que le base64.
     const files = versPayload(pieces);
     try {
@@ -853,7 +867,27 @@ export default function MimmozIAPage() {
     } catch (err) {
       console.error('[MimmozIA] Échec de l’envoi :', err);
     }
-  }, [send, attachments, conserverPieces3d, preparationPj]);
+  }, [send, attachments, conserverPieces3d, preparationPj, routerPlanJoint]);
+
+  // UI-1 : barre de saisie de la CONVERSATION — un plan DXF joint (ou déposé) suit la même voie que sur l'accueil
+  // (lecture de plan, jamais envoyé au modèle). Sans DXF, rien ne change (interception 3D d'avant).
+  const intercepterConversation = useCallback((text: string, options?: { attachments?: { mediaType: string; data?: string; name?: string; storagePath?: string }[] }) => {
+    const pieces = options?.attachments ?? [];
+    if (pieces.some((p) => estPlanDxf({ name: p.name, type: p.mediaType }))) {
+      void (async () => {
+        const r = await routerPlanJoint(pieces, text);
+        try {
+          if (!send) return;
+          await send(r.texte, r.pieces.length ? { attachments: r.pieces as CopilotAttachment[] } : undefined);
+          await conserverPieces3d(r.texte, { attachments: r.pieces });
+        } catch (err) {
+          console.error('[MimmozIA] Échec de l’envoi :', err);
+        }
+      })();
+      return true;
+    }
+    return intercepter3d(text);
+  }, [routerPlanJoint, send, conserverPieces3d, intercepter3d]);
 
   // V1.8 : rien ne part (et le brouillon reste) tant qu'une pièce jointe est en préparation.
   const handleLauncherSend = useCallback(() => { if (preparationPj) return; void startWith(draft); setDraft(''); }, [draft, startWith, preparationPj]);
@@ -1028,7 +1062,7 @@ export default function MimmozIAPage() {
               onOpenStudioDraft={voirEn3D}
               onVisualiserMission={preparerMission3D}
               onPrepareStudioDetailed={ouvrirFicheStudio}
-              onIntercept={intercepter3d}
+              onIntercept={intercepterConversation}
               onMessageSent={conserverPieces3d}
               /* Le sélecteur de niveau ne vivait que dans la branche « accueil »
                  ci-dessous : dès le premier message la vue basculait ici et le
@@ -1045,8 +1079,10 @@ export default function MimmozIAPage() {
                  mais en cours de conversation il n'apporte rien. */
               composerToolbar={
                 <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                  <button type="button" className="mzia-iconbtn" title="Voir en 3D (Studio dans cette page)"
-                    onClick={boutonStudio3d}><Box size={18} /></button>
+                  {/* UI-1 : « Voir en 3D » ouvre l'espace de travail du chat sur le projet (plus d'autre interface). */}
+                  <button type="button" className="mzia-iconbtn" title="Voir le projet en 3D dans l’espace de travail"
+                    aria-label="Voir le projet en 3D dans l’espace de travail"
+                    onClick={() => ouvrirWorkspace({ type: 'projet3d', conversationId: copilot.currentConversationId ?? null })}><PanelRight size={18} /></button>
                   {plan === 'pro' && (
                     <MimmozIAModelPicker
                       plan={plan}
@@ -1084,11 +1120,11 @@ export default function MimmozIAPage() {
             />
           </Suspense>
 
-          <section className="mzia-studio-hero" aria-label="Mimmoza Studio 3D">
+          <section className="mzia-studio-hero" aria-label="Votre projet en 3D">
             <div className="mzia-studio-hero__copy">
-              <span className="mzia-studio-hero__eyebrow"><Box size={15} /> MIMMOZA STUDIO · 3D</span>
+              <span className="mzia-studio-hero__eyebrow"><Box size={15} aria-hidden="true" /> Projet en 3D</span>
               <h2>Donnez vie à vos projets en 3D.</h2>
-              <p>Décrivez un bâtiment à Mimmo, puis explorez et ajustez sa maquette dans Studio.</p>
+              <p>Décrivez un bâtiment à Mimmo, puis explorez et ajustez sa maquette sans quitter la conversation.</p>
               <div className="mzia-studio-hero__actions">
                 <button type="button" className="mzia-studio-hero__primary" onClick={() => handleQuickAction({
                   icon: Box, title: 'Créer une maquette 3D', subtitle: '', side: 'left',
@@ -1115,17 +1151,21 @@ export default function MimmozIAPage() {
           </div>
 
           <div className="mzia-launcher">
-            <div className="mzia-launcher__field">
+            {/* UI-1 : glisser-déposer de fichiers (images, PDF, plans DXF) sur la barre d'accueil aussi. */}
+            <div className={`mzia-launcher__field${depotAccueil ? ' is-depot' : ''}`}
+              onDragOver={(e) => { if (Array.from(e.dataTransfer.types).includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDepotAccueil(true); } }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDepotAccueil(false); }}
+              onDrop={(e) => { if (!Array.from(e.dataTransfer.types).includes('Files')) return; e.preventDefault(); setDepotAccueil(false); void handleFiles(e.dataTransfer.files); inputRef.current?.focus(); }}>
               {(attachments.length > 0 || attachError || preparationPj) && (
                 <div className="mzia-attachments">
                   {preparationPj && <span className="mzia-chip__name" role="status">{preparationPj}</span>}
                   {attachments.map((a) => (
                     <span key={a.id} className="mzia-chip" title={a.detail ? `${a.name} — ${a.detail}` : a.name}>
-                      <Paperclip size={13} />
+                      <Paperclip size={13} aria-hidden="true" />
                       <span className="mzia-chip__name">{a.name}</span>
                       <button type="button" className="mzia-chip__x"
-                        onClick={() => removeAttachment(a.id)} title="Retirer">
-                        <X size={12} />
+                        onClick={() => removeAttachment(a.id)} title="Retirer" aria-label={`Retirer ${a.name}`}>
+                        <X size={12} aria-hidden="true" />
                       </button>
                     </span>
                   ))}
@@ -1135,7 +1175,7 @@ export default function MimmozIAPage() {
                 </div>
               )}
 
-              <textarea ref={inputRef} className="mzia-launcher__input" rows={1}
+              <textarea ref={inputRef} className="mzia-launcher__input" rows={1} aria-label="Votre message à Mimmo"
                 placeholder="Écrivez ou dictez votre message…" value={draft}
                 onChange={(e) => setDraft(e.target.value)} onKeyDown={handleKeyDown} />
 
@@ -1151,17 +1191,14 @@ export default function MimmozIAPage() {
                   onChange={(t) => copilot.setTier?.(t)}
                   disabled={busy}
                 />
-                <button type="button" className="mzia-iconbtn" title="Joindre un fichier (image ou PDF)"
-                  onClick={() => fileInputRef.current?.click()}><Paperclip size={18} /></button>
-                <button type="button" className="mzia-iconbtn" title="Prévisualisation 3D (parcelle, photos, plans)"
-                  onClick={() => void ouvrirPrepa3d(draft.trim() || undefined, piecesBase64(attachments))}>
-                  <Box size={18} />
-                </button>
+                <button type="button" className="mzia-iconbtn" title="Joindre un fichier (image, PDF, plan DXF) — ou glissez-le ici"
+                  aria-label="Joindre un fichier" onClick={() => fileInputRef.current?.click()}><Paperclip size={18} aria-hidden="true" /></button>
                 <button type="button" disabled={!dictationSupported}
                   title={dictationSupported ? 'Dicter' : 'Dictée non prise en charge par ce navigateur'}
+                  aria-label={recording ? 'Arrêter la dictée' : 'Dicter votre message'} aria-pressed={recording}
                   className={`mzia-iconbtn mzia-iconbtn--rec${recording ? ' is-active' : ''}`}
-                  onClick={toggleDictation}><Mic size={18} /></button>
-                <button type="button" className="mzia-send" title={preparationPj ? 'Pièce jointe en préparation…' : 'Envoyer'}
+                  onClick={toggleDictation}><Mic size={18} aria-hidden="true" /></button>
+                <button type="button" className="mzia-send" aria-label="Envoyer le message" title={preparationPj ? 'Pièce jointe en préparation…' : 'Envoyer'}
                   disabled={!draft.trim() || !!preparationPj} onClick={handleLauncherSend}><ArrowUp size={18} /></button>
               </div>
             </div>

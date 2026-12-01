@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  acceptPourAppareil, champsOriginal, cheminPieceJointe, cheminTexte, dossierConversation, estimerLecture, horodatage, modeEnvoi, nomFichierStockage, nomOriginal, resumePiece,
+  acceptPourAppareil, champsOriginal, estPlanDxf, cheminPieceJointe, cheminTexte, dossierConversation, estimerLecture, horodatage, modeEnvoi, nomFichierStockage, nomOriginal, resumePiece,
   semblerScanne, TAILLE_MAX_PIECE_JOINTE, texteExtraitJson,
 } from './piecesJointesLogique.ts';
 
@@ -17,6 +17,15 @@ test('voie d’envoi : PDF par stockage jusqu’à 50 Mo, petites images en base
   assert.equal(r.ok, false);
   assert.match(!r.ok ? r.erreur : '', /5 Mo/);
   assert.equal(modeEnvoi({ name: 'a.zip', type: 'application/zip', size: 10 }).ok, false);
+});
+
+test('UI-1 : plan DXF accepté en voie locale (jamais envoyé au modèle), 20 Mo au plus ; listé par le sélecteur', () => {
+  assert.deepEqual(modeEnvoi({ name: 'RDC.dxf', type: '', size: 2 * Mo }), { ok: true, mode: 'local' });
+  assert.deepEqual(modeEnvoi({ name: 'plan', type: 'application/dxf', size: 10 }), { ok: true, mode: 'local' });
+  assert.equal(modeEnvoi({ name: 'gros.DXF', type: 'application/octet-stream', size: 21 * Mo }).ok, false);
+  assert.equal(estPlanDxf({ name: 'facade.pdf', type: 'application/pdf' }), false);
+  assert.match(acceptPourAppareil(false), /\.dxf/);
+  assert.match(acceptPourAppareil(true), /\.dxf/);
 });
 
 test('chemin : <uid>/<conversation|brouillon>/<horodatage>-<nom sûr>, conforme à la politique du bucket', () => {

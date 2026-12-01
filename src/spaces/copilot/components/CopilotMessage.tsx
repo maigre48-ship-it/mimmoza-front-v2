@@ -233,8 +233,8 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
     const blocAction = texteBulleUtilisateur(blocFilm ? sansBlocScenario(blocParcours.visible) : blocParcours.visible);
     const texteVisible = blocAction.visible;
     return (
-      <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '10px 0' }}>
-        <div style={{
+      <div className="copilot-message copilot-message--utilisateur" style={{ display: 'flex', justifyContent: 'flex-end', margin: '10px 0' }}>
+        <div className="copilot-message__bulle" style={{
           maxWidth: '82%', padding: '10px 14px', borderRadius: '14px 14px 4px 14px',
           background: T.userBubble, border: `1px solid ${T.border}`,
           color: T.text, fontSize: 14, lineHeight: 1.5, whiteSpace: 'pre-wrap',
@@ -352,7 +352,7 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
   const appelsAction = message.toolCalls.filter(estInteractif);
 
   return (
-    <div style={{ margin: '10px 0' }}>
+    <div className="copilot-message copilot-message--assistant" style={{ margin: '10px 0' }}>
       {decisionLimits.length > 0 && <aside role="status" style={{ padding: 12, marginBottom: 12, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, color: '#9a3412', fontSize: 13 }}>
         <strong>Comparaison exploratoire · décision à confirmer</strong>
         <ul>{decisionLimits.map(reason => <li key={reason}>{reason}</li>)}</ul>
