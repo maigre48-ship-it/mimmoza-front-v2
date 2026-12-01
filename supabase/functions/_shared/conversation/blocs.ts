@@ -1,0 +1,930 @@
+// supabase/functions/_shared/conversation/blocs.ts
+// =============================================================================
+// « Mimmoza — Mon petit promoteur » — CONTRAT DES BLOCS de réponse (UI-2, v1).
+//
+// Module PUR : aucune dépendance, aucun accès réseau, navigateur ou horloge.
+// Importable par les Edge Functions (Deno : `../_shared/conversation/blocs.ts`),
+// par le front (alias Vite `@shared/conversation/blocs`) et par Node (`node --test`).
+//
+// Principes (cahier §§ 5, 17, 18, 19) :
+//   · l'orchestrateur choisit la PRÉSENTATION, jamais les chiffres : tout montant
+//     porte sa provenance (calculé / saisi / défaut) et la référence du calcul ;
+//   · le front n'exécute aucun code venu du modèle : un registre FERMÉ de
+//     composants rend les types ci-dessous, rien d'autre ;
+//   · les seules images admises sont des fichiers des seaux du projet
+//     (`studio-rendus`, `bim-livrables`, `visites`) : aucune URL arbitraire,
+//     donc aucune photo d'un programme réel ou d'un site tiers ;
+//   · un bloc invalide n'empêche jamais l'affichage du reste : il est remplacé
+//     par un bloc `bloc_invalide` lisible (fallback), produit par le validateur.
+//
+// Transport (voir `extraireMessagesBlocs`) :
+//   1. bloc de code ```mimmoza-blocs``` dans le texte de la réponse (persisté avec
+//      le message, relu tel quel au rechargement) ;
+//   2. clé `mimmoza_blocs` dans la sortie d'un outil (persistée dans copilot_tool_calls) ;
+//   3. champ `blocs` d'un événement de flux (facultatif, même format).
+// Action utilisateur → orchestrateur : bloc ```mimmoza-action``` ajouté au message
+// envoyé (masqué dans la bulle, comme ```mimmoza-brief```), voir `encoderAction`.
+// =============================================================================
+
+export const VERSION_BLOCS = 1 as const;
+export const LANGAGE_BLOCS = 'mimmoza-blocs';
+export const LANGAGE_ACTION = 'mimmoza-action';
+export const CLE_SORTIE_OUTIL = 'mimmoza_blocs';
+
+// ── Limites (validation sans confiance) ───────────────────────────────────────
+export const LIMITES = Object.freeze({
+  blocs: 40,
+  elements: 60,
+  texte: 20_000,
+  libelle: 300,
+  identifiant: 200,
+  chemin: 500,
+  actions: 8,
+  json: 400_000,
+});
+
+// ── Chiffres ──────────────────────────────────────────────────────────────────
+
+/** Provenance, même vocabulaire que le moteur de bilan unique (`_shared/finance/bilan/types.ts`). */
+export type Provenance = 'calcule' | 'saisi' | 'defaut';
+export const PROVENANCES: readonly Provenance[] = ['calcule', 'saisi', 'defaut'];
+
+export type Unite = 'EUR' | 'EUR_M2' | 'PCT' | 'M2' | 'MOIS' | 'NOMBRE';
+export const UNITES: readonly Unite[] = ['EUR', 'EUR_M2', 'PCT', 'M2', 'MOIS', 'NOMBRE'];
+
+/**
+ * Un chiffre affiché. `ref` : référence du calcul ou de la donnée (ex. `bilan-unique:v1:<empreinte>#indicateurs.caHT`,
+ * `promoteur_studies:<id>#bilan.ca_previsionnel`, `dvf-comparables-v1:<insee>#stats.price_median_eur_m2`).
+ * OBLIGATOIRES : `source` et `ref`. Un chiffre sans l'un des deux rend son bloc invalide.
+ */
+export interface Chiffre {
+  readonly valeur: number;
+  readonly unite: Unite;
+  readonly source: Provenance;
+  readonly ref: string;
+  /** Formule en clair (moteur de bilan) ; facultative. */
+  readonly formule?: string;
+}
+
+// ── Médias : uniquement des fichiers des seaux du projet ──────────────────────
+
+export type Seau = 'studio-rendus' | 'bim-livrables' | 'visites';
+export const SEAUX: readonly Seau[] = ['studio-rendus', 'bim-livrables', 'visites'];
+
+/**
+ * Référence à un fichier produit pour le projet. Le front signe l'URL à l'affichage (seaux privés) ;
+ * `url` facultative = URL déjà signée/publique de CE fichier (https, chemin `/storage/v1/object/`).
+ */
+export interface RefMedia {
+  readonly seau: Seau;
+  readonly chemin: string;
+  readonly url?: string;
+  readonly largeur?: number;
+  readonly hauteur?: number;
+}
+
+/** Origine vérifiable d'un fichier : un travail du Studio (`studio_jobs.id`) ou un livrable (`bim-livrables`, artefact). */
+export interface OrigineMedia {
+  readonly type: 'studio_job' | 'livrable';
+  readonly id: string;
+}
+
+/** Nature d'une image : TOUJOURS distinguée à l'écran (cahier § 12). */
+export type NatureImage = 'rendu_fidele' | 'inspiration_ia';
+export const NATURES_IMAGE: readonly NatureImage[] = ['rendu_fidele', 'inspiration_ia'];
+
+export interface ImageProjet {
+  readonly id: string;
+  readonly media: RefMedia;
+  readonly nature: NatureImage;
+  readonly legende: string;
+  readonly origine: OrigineMedia;
+  readonly versionSource?: string | null;
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+
+export type NomAction =
+  | 'developper_variante' | 'comparer_variantes' | 'modifier_variante' | 'afficher_bilan' | 'visualiser_3d'
+  | 'ouvrir_livrable' | 'actualiser_livrable' | 'produire_rendu' | 'regenerer_image' | 'modifier_image'
+  | 'telecharger' | 'annuler_tache' | 'reprendre_tache' | 'commencer_visite' | 'detailler_marche';
+export const NOMS_ACTION: readonly NomAction[] = [
+  'developper_variante', 'comparer_variantes', 'modifier_variante', 'afficher_bilan', 'visualiser_3d',
+  'ouvrir_livrable', 'actualiser_livrable', 'produire_rendu', 'regenerer_image', 'modifier_image',
+  'telecharger', 'annuler_tache', 'reprendre_tache', 'commencer_visite', 'detailler_marche',
+];
+
+/** Libellés par défaut (le bloc peut en fournir un plus précis). */
+export const LIBELLES_ACTION: Readonly<Record<NomAction, string>> = {
+  developper_variante: 'Développer cette variante', comparer_variantes: 'Comparer', modifier_variante: 'Modifier',
+  afficher_bilan: 'Afficher le bilan', visualiser_3d: 'Visualiser en 3D', ouvrir_livrable: 'Ouvrir',
+  actualiser_livrable: 'Actualiser', produire_rendu: 'Produire un rendu', regenerer_image: 'Régénérer',
+  modifier_image: 'Modifier cette image', telecharger: 'Télécharger', annuler_tache: 'Annuler', reprendre_tache: 'Reprendre',
+  commencer_visite: 'Commencer la visite', detailler_marche: 'Voir le détail du marché',
+};
+
+export type TypeObjet = 'variante' | 'livrable' | 'image' | 'tache' | 'projet' | 'document' | 'etude_marche' | 'bilan';
+export const TYPES_OBJET: readonly TypeObjet[] = ['variante', 'livrable', 'image', 'tache', 'projet', 'document', 'etude_marche', 'bilan'];
+
+export interface ObjetCible { readonly type: TypeObjet; readonly id: string }
+export type Contexte = Readonly<Record<string, string | number | boolean | null>>;
+
+/** Action proposée dans un bloc (bouton contextuel). */
+export interface ActionProposee {
+  readonly action: NomAction;
+  readonly objet: ObjetCible;
+  readonly libelle?: string;
+  readonly contexte?: Contexte;
+}
+
+/** Action renvoyée par un composant à l'orchestrateur. L'utilisateur ne recopie jamais d'identifiant. */
+export interface ActionUtilisateur {
+  readonly action: NomAction;
+  readonly projetId: string;
+  readonly versionProjet?: string;
+  readonly objet: ObjetCible;
+  readonly contexte?: Contexte;
+}
+
+// ── Blocs ─────────────────────────────────────────────────────────────────────
+
+interface BlocBase {
+  /** Identifiant du bloc dans le message (facultatif). */
+  readonly id?: string;
+  /** Résumé en une phrase : texte de secours et libellé accessible. */
+  readonly resume?: string;
+  readonly actions?: readonly ActionProposee[];
+}
+
+export interface BlocTexte extends BlocBase { readonly type: 'texte'; readonly markdown: string }
+
+export interface Variante {
+  /** Identifiant du Project Core (projet_versions.id ou identifiant de variante du graphe). */
+  readonly id: string;
+  readonly nom: string;
+  readonly logements: number | null;
+  /** Taux de marge sur CA, en PCT. */
+  readonly marge: Chiffre | null;
+  readonly indicateur?: { readonly libelle: string; readonly chiffre: Chiffre } | null;
+  /** Image : rendu réel de la variante, sinon absente (le front montre la volumétrie ou « aucun visuel »). */
+  readonly image: ImageProjet | null;
+  /** Aperçu de volumétrie ou de plan (fichier réel), utilisé quand `image` est absente. */
+  readonly volumetrie?: RefMedia | null;
+  readonly versionProjet?: string;
+}
+export interface BlocGalerieVariantes extends BlocBase {
+  readonly type: 'galerie_variantes';
+  readonly titre?: string;
+  readonly variantes: readonly Variante[];
+  /** Actions proposées sur chaque variante (au survol ou après sélection). */
+  readonly actionsVariante?: readonly NomAction[];
+}
+
+export type TypeLivrable =
+  | 'etude_marche' | 'faisabilite' | 'bilan' | 'plans' | 'bim' | 'perspectives' | 'film' | 'visite'
+  | 'dossier_banque' | 'brochure' | 'document';
+export const TYPES_LIVRABLE: readonly TypeLivrable[] = [
+  'etude_marche', 'faisabilite', 'bilan', 'plans', 'bim', 'perspectives', 'film', 'visite', 'dossier_banque', 'brochure', 'document',
+];
+export type StatutLivrable = 'pret' | 'en_cours' | 'a_actualiser' | 'indisponible';
+export const STATUTS_LIVRABLE: readonly StatutLivrable[] = ['pret', 'en_cours', 'a_actualiser', 'indisponible'];
+
+export interface Livrable {
+  readonly id: string;
+  readonly type: TypeLivrable;
+  readonly titre: string;
+  readonly format?: string;
+  readonly statut: StatutLivrable;
+  /** Version du projet dont le livrable est issu (projet_versions.id) ; null si inconnue. */
+  readonly versionSource: string | null;
+  readonly info?: string;
+  readonly apercu?: RefMedia | null;
+  /** 0-100, seulement `en_cours`. */
+  readonly progression?: number | null;
+}
+export interface BlocGrilleLivrables extends BlocBase { readonly type: 'grille_livrables'; readonly titre?: string; readonly livrables: readonly Livrable[] }
+
+/** Référence au calcul du moteur de bilan (jamais de calcul du LLM). */
+export interface ReferenceCalcul {
+  readonly moteur: 'bilan-unique' | 'chat-bilan-vente' | 'bilan-enregistre';
+  readonly ref: string;
+  readonly version?: string | number;
+  readonly calculeLe?: string | null;
+}
+export interface PosteCout { readonly cle: string; readonly libelle: string; readonly montant: Chiffre }
+export interface BlocSyntheseFinanciere extends BlocBase {
+  readonly type: 'synthese_financiere';
+  readonly titre?: string;
+  readonly base: 'HT' | 'TTC';
+  readonly ca: Chiffre;
+  readonly prixRevient: Chiffre;
+  readonly marge: Chiffre;
+  readonly tauxMarge: Chiffre;
+  readonly repartitionCouts: readonly PosteCout[];
+  readonly reference: ReferenceCalcul;
+  readonly statut?: 'complet' | 'incomplet' | 'brouillon';
+  readonly avertissements?: readonly string[];
+  /** Livrable « bilan détaillé » ouvert dans le workspace. */
+  readonly livrableId?: string;
+}
+
+export interface SourceDonnee { readonly nom: string; readonly date: string | null; readonly ref?: string }
+export interface Comparable {
+  readonly date: string | null;
+  readonly prixM2: number;
+  readonly surfaceM2?: number | null;
+  readonly typeLocal?: string | null;
+  readonly distanceM?: number | null;
+  readonly commune?: string | null;
+  readonly adresse?: string | null;
+}
+export interface BlocEtudeMarche extends BlocBase {
+  readonly type: 'etude_marche';
+  readonly titre?: string;
+  readonly zone?: string;
+  readonly synthese?: string;
+  readonly prixM2: { readonly statistique: 'median' | 'moyen'; readonly chiffre: Chiffre } | null;
+  readonly transactions: number | null;
+  readonly fourchette?: { readonly nature: 'q1_q3' | 'min_max'; readonly bas: Chiffre; readonly haut: Chiffre } | null;
+  readonly evolution?: { readonly chiffre: Chiffre; readonly periode: string } | null;
+  /** Série datée (graphique affiché seulement à partir de 3 points). */
+  readonly serie?: readonly { readonly periode: string; readonly valeur: number }[];
+  readonly comparables?: readonly Comparable[];
+  readonly sources: readonly SourceDonnee[];
+  readonly confiance: 'elevee' | 'moyenne' | 'faible';
+}
+
+export interface BlocGalerieImages extends BlocBase { readonly type: 'galerie_images'; readonly titre?: string; readonly images: readonly ImageProjet[] }
+
+export interface DocumentProjet {
+  readonly id: string;
+  readonly titre: string;
+  readonly format: 'PDF' | 'XLSX' | 'DOCX' | 'PPTX' | 'CSV' | 'ZIP' | 'IFC' | 'DXF';
+  readonly statut: StatutLivrable;
+  readonly media?: RefMedia | null;
+  readonly tailleOctets?: number | null;
+  readonly versionSource?: string | null;
+}
+export const FORMATS_DOCUMENT: readonly DocumentProjet['format'][] = ['PDF', 'XLSX', 'DOCX', 'PPTX', 'CSV', 'ZIP', 'IFC', 'DXF'];
+export interface BlocListeDocuments extends BlocBase { readonly type: 'liste_documents'; readonly titre?: string; readonly documents: readonly DocumentProjet[] }
+
+export type StatutEtape = 'en_attente' | 'en_cours' | 'attente_utilisateur' | 'termine' | 'echec' | 'annule';
+export const STATUTS_ETAPE: readonly StatutEtape[] = ['en_attente', 'en_cours', 'attente_utilisateur', 'termine', 'echec', 'annule'];
+export interface EtapeTache {
+  readonly id: string;
+  readonly libelle: string;
+  readonly statut: StatutEtape;
+  readonly progression?: number | null;
+  readonly detail?: string | null;
+  /** v_jobs.id lorsque l'étape est un travail suivi. */
+  readonly jobId?: string | null;
+}
+export interface BlocProgressionTaches extends BlocBase {
+  readonly type: 'progression_taches';
+  readonly titre?: string;
+  /** D'où viennent les états : la vue `v_jobs` ou le gestionnaire de tâches de l'orchestrateur. */
+  readonly origine: 'v_jobs' | 'gestionnaire_taches';
+  readonly etapes: readonly EtapeTache[];
+}
+
+export interface BlocApercuPlan extends BlocBase {
+  readonly type: 'apercu_plan';
+  readonly livrableId: string;
+  readonly titre: string;
+  /** PNG ou SVG du plan (le PDF/DXF s'ouvre dans le workspace). */
+  readonly media: RefMedia;
+  readonly niveaux?: readonly { readonly id: string; readonly libelle: string; readonly media: RefMedia }[];
+  readonly versionSource: string | null;
+}
+export interface BlocApercuBim extends BlocBase {
+  readonly type: 'apercu_bim';
+  readonly livrableId: string;
+  readonly titre: string;
+  /** Fichier IFC réel (une maquette de meshes n'est pas une maquette BIM). */
+  readonly ifc: RefMedia;
+  readonly apercu?: RefMedia | null;
+  readonly versionSource: string | null;
+}
+export interface BlocVideo extends BlocBase {
+  readonly type: 'video';
+  readonly livrableId: string;
+  readonly titre: string;
+  readonly statut: StatutLivrable;
+  readonly media: RefMedia | null;
+  readonly affiche?: RefMedia | null;
+  readonly dureeS?: number | null;
+  readonly progression?: number | null;
+  readonly origine: OrigineMedia;
+}
+export interface BlocVisiteVirtuelle extends BlocBase {
+  readonly type: 'visite_virtuelle';
+  readonly livrableId: string;
+  readonly titre: string;
+  readonly statut: StatutLivrable;
+  /** `visites` : identifiant de la visite (page /visite/<id>). */
+  readonly visiteId: string | null;
+  readonly apercu?: RefMedia | null;
+  readonly progression?: number | null;
+  readonly origine: OrigineMedia;
+}
+export interface BlocAction extends BlocBase { readonly type: 'action'; readonly actions: readonly ActionProposee[] }
+
+/** Produit par le VALIDATEUR seulement (jamais accepté en entrée) : remplace un bloc invalide. */
+export interface BlocInvalide {
+  readonly type: 'bloc_invalide';
+  readonly typeOrigine: string;
+  readonly raison: string;
+  readonly resume?: string;
+}
+
+export type Bloc =
+  | BlocTexte | BlocGalerieVariantes | BlocGrilleLivrables | BlocSyntheseFinanciere | BlocEtudeMarche
+  | BlocGalerieImages | BlocListeDocuments | BlocProgressionTaches | BlocApercuPlan | BlocApercuBim
+  | BlocVideo | BlocVisiteVirtuelle | BlocAction;
+export type BlocAffiche = Bloc | BlocInvalide;
+export type TypeBloc = Bloc['type'];
+export const TYPES_BLOCS: readonly TypeBloc[] = [
+  'texte', 'galerie_variantes', 'grille_livrables', 'synthese_financiere', 'etude_marche', 'galerie_images',
+  'liste_documents', 'progression_taches', 'apercu_plan', 'apercu_bim', 'video', 'visite_virtuelle', 'action',
+];
+
+/** Libellés lisibles (fallback, accessibilité). */
+export const LIBELLES_BLOC: Readonly<Record<TypeBloc, string>> = {
+  texte: 'texte', galerie_variantes: 'comparaison des variantes', grille_livrables: 'livrables du projet',
+  synthese_financiere: 'synthèse financière', etude_marche: 'étude de marché', galerie_images: 'galerie d’images',
+  liste_documents: 'liste de documents', progression_taches: 'avancement des tâches', apercu_plan: 'aperçu du plan',
+  apercu_bim: 'aperçu de la maquette BIM', video: 'film', visite_virtuelle: 'visite virtuelle', action: 'actions proposées',
+};
+
+export interface MessageBlocs {
+  readonly version: 1;
+  readonly projetId?: string;
+  readonly versionProjet?: string;
+  readonly blocs: readonly Bloc[];
+}
+export interface MessageBlocsValide {
+  readonly version: 1;
+  readonly projetId?: string;
+  readonly versionProjet?: string;
+  readonly blocs: readonly BlocAffiche[];
+}
+
+// ── Validation ────────────────────────────────────────────────────────────────
+
+export interface ErreurBloc { readonly indice: number; readonly type: string; readonly chemin: string; readonly message: string }
+export type ResultatValidation =
+  | { readonly ok: true; readonly message: MessageBlocsValide; readonly erreurs: readonly ErreurBloc[] }
+  | { readonly ok: false; readonly message: null; readonly erreurs: readonly ErreurBloc[] };
+
+type Obj = Record<string, unknown>;
+class Refus extends Error {
+  readonly chemin: string;
+  constructor(chemin: string, message: string) { super(message); this.chemin = chemin; }
+}
+
+const estObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const RE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:\-/#]*$/;
+const RE_CHEMIN = /^(?!\/)(?!.*\.\.)(?!.*\/\/)[^\\\0<>"'`]+$/;
+// Contrôle des caractères de contrôle (sauf \t \n \r) dans les textes.
+// eslint-disable-next-line no-control-regex
+const RE_CONTROLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+
+function cles(o: Obj, chemin: string, permises: readonly string[]): void {
+  for (const k of Object.keys(o)) if (!permises.includes(k)) throw new Refus(`${chemin}.${k}`, `clé inconnue « ${k} »`);
+}
+function objet(v: unknown, chemin: string): Obj {
+  if (!estObj(v)) throw new Refus(chemin, 'objet attendu');
+  return v;
+}
+function texte(v: unknown, chemin: string, max: number = LIMITES.libelle, vide = false): string {
+  if (typeof v !== 'string') throw new Refus(chemin, 'texte attendu');
+  if (!vide && !v.trim()) throw new Refus(chemin, 'texte vide');
+  if (v.length > max) throw new Refus(chemin, `texte trop long (${v.length} > ${max})`);
+  if (RE_CONTROLE.test(v)) throw new Refus(chemin, 'caractère de contrôle interdit');
+  return v;
+}
+function texteOuNull(v: unknown, chemin: string, max: number = LIMITES.libelle): string | null {
+  return v === null || v === undefined ? null : texte(v, chemin, max);
+}
+function ident(v: unknown, chemin: string): string {
+  const s = texte(v, chemin, LIMITES.identifiant);
+  if (!RE_ID.test(s)) throw new Refus(chemin, 'identifiant mal formé');
+  return s;
+}
+function identOpt(v: unknown, chemin: string): string | undefined { return v === undefined ? undefined : ident(v, chemin); }
+function identOuNull(v: unknown, chemin: string): string | null { return v === null || v === undefined ? null : ident(v, chemin); }
+function nombre(v: unknown, chemin: string, min = -Infinity, max = Infinity, entier = false): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw new Refus(chemin, 'nombre fini attendu');
+  if (v < min || v > max) throw new Refus(chemin, `nombre hors bornes [${min}, ${max}]`);
+  if (entier && !Number.isInteger(v)) throw new Refus(chemin, 'entier attendu');
+  return v;
+}
+function nombreOuNull(v: unknown, chemin: string, min = -Infinity, max = Infinity, entier = false): number | null {
+  return v === null || v === undefined ? null : nombre(v, chemin, min, max, entier);
+}
+function parmi<T extends string>(v: unknown, chemin: string, valeurs: readonly T[]): T {
+  if (typeof v !== 'string' || !(valeurs as readonly string[]).includes(v)) throw new Refus(chemin, `valeur non permise (${valeurs.join(', ')})`);
+  return v as T;
+}
+function liste(v: unknown, chemin: string, min = 0, max: number = LIMITES.elements): unknown[] {
+  if (!Array.isArray(v)) throw new Refus(chemin, 'liste attendue');
+  if (v.length < min) throw new Refus(chemin, `au moins ${min} élément(s)`);
+  if (v.length > max) throw new Refus(chemin, `au plus ${max} éléments`);
+  return v;
+}
+
+/** Chiffre : provenance ET référence obligatoires. */
+export function validerChiffre(v: unknown, chemin: string, unites?: readonly Unite[]): Chiffre {
+  const o = objet(v, chemin);
+  cles(o, chemin, ['valeur', 'unite', 'source', 'ref', 'formule']);
+  if (o.source === undefined) throw new Refus(`${chemin}.source`, 'montant sans source (calculé / saisi / défaut)');
+  if (o.ref === undefined) throw new Refus(`${chemin}.ref`, 'montant sans référence de calcul');
+  const unite = parmi(o.unite, `${chemin}.unite`, unites ?? UNITES);
+  return {
+    valeur: nombre(o.valeur, `${chemin}.valeur`, -1e12, 1e12),
+    unite,
+    source: parmi(o.source, `${chemin}.source`, PROVENANCES),
+    ref: texte(o.ref, `${chemin}.ref`, LIMITES.chemin),
+    ...(o.formule !== undefined ? { formule: texte(o.formule, `${chemin}.formule`, 1000) } : {}),
+  };
+}
+const chiffreOuNull = (v: unknown, chemin: string, unites?: readonly Unite[]): Chiffre | null =>
+  v === null || v === undefined ? null : validerChiffre(v, chemin, unites);
+
+/** URL admise : https vers le stockage Supabase (`/storage/v1/object/`) du même fichier. */
+export function urlStockageAdmise(url: string, ref: { seau: string; chemin: string }): boolean {
+  // Sans dépendance à `URL` (lib ES seule) : https, hôte simple sans identifiants, chemin du stockage, requête facultative.
+  const m = /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?(\/storage\/v1\/object\/(?:sign|public|authenticated)\/[^?#\s]+)(?:\?[^#\s]*)?$/i.exec(url);
+  if (!m) return false;
+  let p: string;
+  try { p = decodeURIComponent(m[1]); } catch { return false; }
+  const x = /^\/storage\/v1\/object\/(?:sign|public|authenticated)\/([^/]+)\/(.+)$/.exec(p);
+  return !!x && x[1] === ref.seau && x[2] === ref.chemin;
+}
+
+export function validerMedia(v: unknown, chemin: string): RefMedia {
+  const o = objet(v, chemin);
+  cles(o, chemin, ['seau', 'chemin', 'url', 'largeur', 'hauteur']);
+  const seau = parmi(o.seau, `${chemin}.seau`, SEAUX);
+  const c = texte(o.chemin, `${chemin}.chemin`, LIMITES.chemin);
+  if (!RE_CHEMIN.test(c)) throw new Refus(`${chemin}.chemin`, 'chemin de fichier mal formé');
+  const r: { seau: Seau; chemin: string; url?: string; largeur?: number; hauteur?: number } = { seau, chemin: c };
+  if (o.url !== undefined) {
+    const url = texte(o.url, `${chemin}.url`, 2000);
+    if (!urlStockageAdmise(url, r)) throw new Refus(`${chemin}.url`, 'URL non admise : seuls les fichiers du projet (stockage Mimmoza) sont affichables');
+    r.url = url;
+  }
+  if (o.largeur !== undefined) r.largeur = nombre(o.largeur, `${chemin}.largeur`, 1, 20_000, true);
+  if (o.hauteur !== undefined) r.hauteur = nombre(o.hauteur, `${chemin}.hauteur`, 1, 20_000, true);
+  return r;
+}
+const mediaOuNull = (v: unknown, chemin: string): RefMedia | null => (v === null || v === undefined ? null : validerMedia(v, chemin));
+
+function origine(v: unknown, chemin: string): OrigineMedia {
+  const o = objet(v, chemin);
+  cles(o, chemin, ['type', 'id']);
+  return { type: parmi(o.type, `${chemin}.type`, ['studio_job', 'livrable'] as const), id: ident(o.id, `${chemin}.id`) };
+}
+
+function image(v: unknown, chemin: string): ImageProjet {
+  const o = objet(v, chemin);
+  cles(o, chemin, ['id', 'media', 'nature', 'legende', 'origine', 'versionSource']);
+  if (o.nature === undefined) throw new Refus(`${chemin}.nature`, 'nature de l’image obligatoire (rendu_fidele ou inspiration_ia)');
+  return {
+    id: ident(o.id, `${chemin}.id`),
+    media: validerMedia(o.media, `${chemin}.media`),
+    nature: parmi(o.nature, `${chemin}.nature`, NATURES_IMAGE),
+    legende: texte(o.legende, `${chemin}.legende`),
+    origine: origine(o.origine, `${chemin}.origine`),
+    ...(o.versionSource !== undefined ? { versionSource: identOuNull(o.versionSource, `${chemin}.versionSource`) } : {}),
+  };
+}
+
+function contexte(v: unknown, chemin: string): Contexte {
+  const o = objet(v, chemin);
+  const r: Record<string, string | number | boolean | null> = {};
+  const k = Object.keys(o);
+  if (k.length > 20) throw new Refus(chemin, 'contexte trop grand (20 clés au plus)');
+  for (const cle of k) {
+    if (!/^[a-zA-Z_][a-zA-Z0-9_]{0,40}$/.test(cle)) throw new Refus(`${chemin}.${cle}`, 'clé de contexte mal formée');
+    const x = o[cle];
+    if (x === null || typeof x === 'boolean') r[cle] = x;
+    else if (typeof x === 'number') r[cle] = nombre(x, `${chemin}.${cle}`);
+    else r[cle] = texte(x, `${chemin}.${cle}`, 500, true);
+  }
+  return r;
+}
+function objetCible(v: unknown, chemin: string): ObjetCible {
+  const o = objet(v, chemin);
+  cles(o, chemin, ['type', 'id']);
+  return { type: parmi(o.type, `${chemin}.type`, TYPES_OBJET), id: ident(o.id, `${chemin}.id`) };
+}
+function actionProposee(v: unknown, chemin: string): ActionProposee {
+  const o = objet(v, chemin);
+  cles(o, chemin, ['action', 'objet', 'libelle', 'contexte']);
+  return {
+    action: parmi(o.action, `${chemin}.action`, NOMS_ACTION),
+    objet: objetCible(o.objet, `${chemin}.objet`),
+    ...(o.libelle !== undefined ? { libelle: texte(o.libelle, `${chemin}.libelle`, 80) } : {}),
+    ...(o.contexte !== undefined ? { contexte: contexte(o.contexte, `${chemin}.contexte`) } : {}),
+  };
+}
+
+const CLES_BASE = ['type', 'id', 'resume', 'actions'] as const;
+function base(o: Obj, chemin: string, autres: readonly string[]): { id?: string; resume?: string; actions?: ActionProposee[] } {
+  cles(o, chemin, [...CLES_BASE, ...autres]);
+  const r: { id?: string; resume?: string; actions?: ActionProposee[] } = {};
+  if (o.id !== undefined) r.id = ident(o.id, `${chemin}.id`);
+  if (o.resume !== undefined) r.resume = texte(o.resume, `${chemin}.resume`, 500);
+  if (o.actions !== undefined) r.actions = liste(o.actions, `${chemin}.actions`, 0, LIMITES.actions).map((a, i) => actionProposee(a, `${chemin}.actions[${i}]`));
+  return r;
+}
+
+function variante(v: unknown, chemin: string): Variante {
+  const o = objet(v, chemin);
+  cles(o, chemin, ['id', 'nom', 'logements', 'marge', 'indicateur', 'image', 'volumetrie', 'versionProjet']);
+  let indicateur: Variante['indicateur'];
+  if (o.indicateur !== undefined && o.indicateur !== null) {
+    const i = objet(o.indicateur, `${chemin}.indicateur`);
+    cles(i, `${chemin}.indicateur`, ['libelle', 'chiffre']);
+    indicateur = { libelle: texte(i.libelle, `${chemin}.indicateur.libelle`, 80), chiffre: validerChiffre(i.chiffre, `${chemin}.indicateur.chiffre`) };
+  }
+  if (!('image' in o)) throw new Refus(`${chemin}.image`, 'image : référence réelle ou null explicite');
+  return {
+    id: ident(o.id, `${chemin}.id`),
+    nom: texte(o.nom, `${chemin}.nom`, 80),
+    logements: nombreOuNull(o.logements, `${chemin}.logements`, 0, 100_000, true),
+    marge: chiffreOuNull(o.marge, `${chemin}.marge`, ['PCT']),
+    ...(indicateur !== undefined ? { indicateur } : {}),
+    image: o.image === null ? null : image(o.image, `${chemin}.image`),
+    ...(o.volumetrie !== undefined ? { volumetrie: mediaOuNull(o.volumetrie, `${chemin}.volumetrie`) } : {}),
+    ...(o.versionProjet !== undefined ? { versionProjet: ident(o.versionProjet, `${chemin}.versionProjet`) } : {}),
+  };
+}
+
+function livrable(v: unknown, chemin: string): Livrable {
+  const o = objet(v, chemin);
+  cles(o, chemin, ['id', 'type', 'titre', 'format', 'statut', 'versionSource', 'info', 'apercu', 'progression']);
+  if (!('versionSource' in o)) throw new Refus(`${chemin}.versionSource`, 'version source obligatoire (null si inconnue)');
+  return {
+    id: ident(o.id, `${chemin}.id`),
+    type: parmi(o.type, `${chemin}.type`, TYPES_LIVRABLE),
+    titre: texte(o.titre, `${chemin}.titre`, 120),
+    ...(o.format !== undefined ? { format: texte(o.format, `${chemin}.format`, 20) } : {}),
+    statut: parmi(o.statut, `${chemin}.statut`, STATUTS_LIVRABLE),
+    versionSource: identOuNull(o.versionSource, `${chemin}.versionSource`),
+    ...(o.info !== undefined ? { info: texte(o.info, `${chemin}.info`, 160) } : {}),
+    ...(o.apercu !== undefined ? { apercu: mediaOuNull(o.apercu, `${chemin}.apercu`) } : {}),
+    ...(o.progression !== undefined ? { progression: nombreOuNull(o.progression, `${chemin}.progression`, 0, 100) } : {}),
+  };
+}
+
+/** Tolérance de cohérence (euros) : la marge doit égaler CA − prix de revient, au centime près (arrondis). */
+export const TOLERANCE_EUR = 1;
+export const TOLERANCE_PCT = 0.05;
+
+function synthese(o: Obj, chemin: string): Omit<BlocSyntheseFinanciere, keyof BlocBase | 'type'> {
+  const ref = objet(o.reference, `${chemin}.reference`);
+  cles(ref, `${chemin}.reference`, ['moteur', 'ref', 'version', 'calculeLe']);
+  const reference: ReferenceCalcul = {
+    moteur: parmi(ref.moteur, `${chemin}.reference.moteur`, ['bilan-unique', 'chat-bilan-vente', 'bilan-enregistre'] as const),
+    ref: texte(ref.ref, `${chemin}.reference.ref`, LIMITES.chemin),
+    ...(ref.version !== undefined ? { version: typeof ref.version === 'number' ? nombre(ref.version, `${chemin}.reference.version`) : texte(ref.version, `${chemin}.reference.version`, 40) } : {}),
+    ...(ref.calculeLe !== undefined ? { calculeLe: texteOuNull(ref.calculeLe, `${chemin}.reference.calculeLe`, 40) } : {}),
+  };
+  const ca = validerChiffre(o.ca, `${chemin}.ca`, ['EUR']);
+  const prixRevient = validerChiffre(o.prixRevient, `${chemin}.prixRevient`, ['EUR']);
+  const marge = validerChiffre(o.marge, `${chemin}.marge`, ['EUR']);
+  const tauxMarge = validerChiffre(o.tauxMarge, `${chemin}.tauxMarge`, ['PCT']);
+  // Cohérence (sans confiance) : un bloc qui contredit sa propre arithmétique n'est pas affiché.
+  if (Math.abs(ca.valeur - prixRevient.valeur - marge.valeur) > TOLERANCE_EUR) throw new Refus(`${chemin}.marge`, 'incohérent : marge ≠ CA − prix de revient');
+  if (ca.valeur > 0 && Math.abs((marge.valeur / ca.valeur) * 100 - tauxMarge.valeur) > TOLERANCE_PCT) throw new Refus(`${chemin}.tauxMarge`, 'incohérent : taux ≠ marge / CA');
+  const repartitionCouts = liste(o.repartitionCouts, `${chemin}.repartitionCouts`, 0, 30).map((p, i) => {
+    const c = `${chemin}.repartitionCouts[${i}]`;
+    const x = objet(p, c);
+    cles(x, c, ['cle', 'libelle', 'montant']);
+    return { cle: ident(x.cle, `${c}.cle`), libelle: texte(x.libelle, `${c}.libelle`, 80), montant: validerChiffre(x.montant, `${c}.montant`, ['EUR']) };
+  });
+  return {
+    ...(o.titre !== undefined ? { titre: texte(o.titre, `${chemin}.titre`, 120) } : {}),
+    base: parmi(o.base, `${chemin}.base`, ['HT', 'TTC'] as const),
+    ca, prixRevient, marge, tauxMarge, repartitionCouts, reference,
+    ...(o.statut !== undefined ? { statut: parmi(o.statut, `${chemin}.statut`, ['complet', 'incomplet', 'brouillon'] as const) } : {}),
+    ...(o.avertissements !== undefined ? { avertissements: liste(o.avertissements, `${chemin}.avertissements`, 0, 10).map((a, i) => texte(a, `${chemin}.avertissements[${i}]`, 300)) } : {}),
+    ...(o.livrableId !== undefined ? { livrableId: ident(o.livrableId, `${chemin}.livrableId`) } : {}),
+  };
+}
+
+function marche(o: Obj, chemin: string): Omit<BlocEtudeMarche, keyof BlocBase | 'type'> {
+  let prixM2: BlocEtudeMarche['prixM2'] = null;
+  if (o.prixM2 !== null) {
+    const p = objet(o.prixM2, `${chemin}.prixM2`);
+    cles(p, `${chemin}.prixM2`, ['statistique', 'chiffre']);
+    prixM2 = { statistique: parmi(p.statistique, `${chemin}.prixM2.statistique`, ['median', 'moyen'] as const), chiffre: validerChiffre(p.chiffre, `${chemin}.prixM2.chiffre`, ['EUR_M2']) };
+  }
+  let fourchette: BlocEtudeMarche['fourchette'];
+  if (o.fourchette !== undefined && o.fourchette !== null) {
+    const f = objet(o.fourchette, `${chemin}.fourchette`);
+    cles(f, `${chemin}.fourchette`, ['nature', 'bas', 'haut']);
+    const bas = validerChiffre(f.bas, `${chemin}.fourchette.bas`, ['EUR_M2']);
+    const haut = validerChiffre(f.haut, `${chemin}.fourchette.haut`, ['EUR_M2']);
+    if (bas.valeur > haut.valeur) throw new Refus(`${chemin}.fourchette`, 'fourchette inversée');
+    fourchette = { nature: parmi(f.nature, `${chemin}.fourchette.nature`, ['q1_q3', 'min_max'] as const), bas, haut };
+  }
+  let evolution: BlocEtudeMarche['evolution'];
+  if (o.evolution !== undefined && o.evolution !== null) {
+    const e = objet(o.evolution, `${chemin}.evolution`);
+    cles(e, `${chemin}.evolution`, ['chiffre', 'periode']);
+    evolution = { chiffre: validerChiffre(e.chiffre, `${chemin}.evolution.chiffre`, ['PCT']), periode: texte(e.periode, `${chemin}.evolution.periode`, 60) };
+  }
+  const sources = liste(o.sources, `${chemin}.sources`, 1, 10).map((s, i) => {
+    const c = `${chemin}.sources[${i}]`;
+    const x = objet(s, c);
+    cles(x, c, ['nom', 'date', 'ref']);
+    if (!('date' in x)) throw new Refus(`${c}.date`, 'date de la source obligatoire (null si inconnue)');
+    return { nom: texte(x.nom, `${c}.nom`, 120), date: texteOuNull(x.date, `${c}.date`, 40), ...(x.ref !== undefined ? { ref: texte(x.ref, `${c}.ref`, LIMITES.chemin) } : {}) };
+  });
+  return {
+    ...(o.titre !== undefined ? { titre: texte(o.titre, `${chemin}.titre`, 120) } : {}),
+    ...(o.zone !== undefined ? { zone: texte(o.zone, `${chemin}.zone`, 120) } : {}),
+    ...(o.synthese !== undefined ? { synthese: texte(o.synthese, `${chemin}.synthese`, 1000) } : {}),
+    prixM2,
+    transactions: nombreOuNull(o.transactions, `${chemin}.transactions`, 0, 10_000_000, true),
+    ...(fourchette !== undefined ? { fourchette } : {}),
+    ...(evolution !== undefined ? { evolution } : {}),
+    ...(o.serie !== undefined ? { serie: liste(o.serie, `${chemin}.serie`, 0, 120).map((p, i) => {
+      const c = `${chemin}.serie[${i}]`; const x = objet(p, c); cles(x, c, ['periode', 'valeur']);
+      return { periode: texte(x.periode, `${c}.periode`, 40), valeur: nombre(x.valeur, `${c}.valeur`, 0, 1e7) };
+    }) } : {}),
+    ...(o.comparables !== undefined ? { comparables: liste(o.comparables, `${chemin}.comparables`, 0, 50).map((p, i) => {
+      const c = `${chemin}.comparables[${i}]`; const x = objet(p, c);
+      cles(x, c, ['date', 'prixM2', 'surfaceM2', 'typeLocal', 'distanceM', 'commune', 'adresse']);
+      return {
+        date: texteOuNull(x.date, `${c}.date`, 40), prixM2: nombre(x.prixM2, `${c}.prixM2`, 0, 1e6),
+        surfaceM2: nombreOuNull(x.surfaceM2, `${c}.surfaceM2`, 0, 1e6), typeLocal: texteOuNull(x.typeLocal, `${c}.typeLocal`, 60),
+        distanceM: nombreOuNull(x.distanceM, `${c}.distanceM`, 0, 1e6), commune: texteOuNull(x.commune, `${c}.commune`, 120),
+        adresse: texteOuNull(x.adresse, `${c}.adresse`, 200),
+      };
+    }) } : {}),
+    sources,
+    confiance: parmi(o.confiance, `${chemin}.confiance`, ['elevee', 'moyenne', 'faible'] as const),
+  };
+}
+
+function validerBlocBrut(v: unknown, chemin: string): Bloc {
+  const o = objet(v, chemin);
+  const type = parmi(o.type, `${chemin}.type`, TYPES_BLOCS);
+  switch (type) {
+    case 'texte': {
+      const b = base(o, chemin, ['markdown']);
+      return { type, ...b, markdown: texte(o.markdown, `${chemin}.markdown`, LIMITES.texte) };
+    }
+    case 'galerie_variantes': {
+      const b = base(o, chemin, ['titre', 'variantes', 'actionsVariante']);
+      const variantes = liste(o.variantes, `${chemin}.variantes`, 1, 12).map((x, i) => variante(x, `${chemin}.variantes[${i}]`));
+      const ids = new Set(variantes.map((x) => x.id));
+      if (ids.size !== variantes.length) throw new Refus(`${chemin}.variantes`, 'identifiants de variantes en double');
+      return {
+        type, ...b, variantes,
+        ...(o.titre !== undefined ? { titre: texte(o.titre, `${chemin}.titre`, 120) } : {}),
+        ...(o.actionsVariante !== undefined ? { actionsVariante: liste(o.actionsVariante, `${chemin}.actionsVariante`, 0, LIMITES.actions).map((a, i) => parmi(a, `${chemin}.actionsVariante[${i}]`, NOMS_ACTION)) } : {}),
+      };
+    }
+    case 'grille_livrables': {
+      const b = base(o, chemin, ['titre', 'livrables']);
+      return { type, ...b, ...(o.titre !== undefined ? { titre: texte(o.titre, `${chemin}.titre`, 120) } : {}), livrables: liste(o.livrables, `${chemin}.livrables`, 1, 24).map((x, i) => livrable(x, `${chemin}.livrables[${i}]`)) };
+    }
+    case 'synthese_financiere': {
+      const b = base(o, chemin, ['titre', 'base', 'ca', 'prixRevient', 'marge', 'tauxMarge', 'repartitionCouts', 'reference', 'statut', 'avertissements', 'livrableId']);
+      return { type, ...b, ...synthese(o, chemin) };
+    }
+    case 'etude_marche': {
+      const b = base(o, chemin, ['titre', 'zone', 'synthese', 'prixM2', 'transactions', 'fourchette', 'evolution', 'serie', 'comparables', 'sources', 'confiance']);
+      return { type, ...b, ...marche(o, chemin) };
+    }
+    case 'galerie_images': {
+      const b = base(o, chemin, ['titre', 'images']);
+      return { type, ...b, ...(o.titre !== undefined ? { titre: texte(o.titre, `${chemin}.titre`, 120) } : {}), images: liste(o.images, `${chemin}.images`, 1, 24).map((x, i) => image(x, `${chemin}.images[${i}]`)) };
+    }
+    case 'liste_documents': {
+      const b = base(o, chemin, ['titre', 'documents']);
+      return {
+        type, ...b, ...(o.titre !== undefined ? { titre: texte(o.titre, `${chemin}.titre`, 120) } : {}),
+        documents: liste(o.documents, `${chemin}.documents`, 1, 30).map((x, i) => {
+          const c = `${chemin}.documents[${i}]`; const d = objet(x, c);
+          cles(d, c, ['id', 'titre', 'format', 'statut', 'media', 'tailleOctets', 'versionSource']);
+          return {
+            id: ident(d.id, `${c}.id`), titre: texte(d.titre, `${c}.titre`, 120), format: parmi(d.format, `${c}.format`, FORMATS_DOCUMENT),
+            statut: parmi(d.statut, `${c}.statut`, STATUTS_LIVRABLE),
+            ...(d.media !== undefined ? { media: mediaOuNull(d.media, `${c}.media`) } : {}),
+            ...(d.tailleOctets !== undefined ? { tailleOctets: nombreOuNull(d.tailleOctets, `${c}.tailleOctets`, 0, 1e11, true) } : {}),
+            ...(d.versionSource !== undefined ? { versionSource: identOuNull(d.versionSource, `${c}.versionSource`) } : {}),
+          };
+        }),
+      };
+    }
+    case 'progression_taches': {
+      const b = base(o, chemin, ['titre', 'origine', 'etapes']);
+      return {
+        type, ...b, ...(o.titre !== undefined ? { titre: texte(o.titre, `${chemin}.titre`, 120) } : {}),
+        origine: parmi(o.origine, `${chemin}.origine`, ['v_jobs', 'gestionnaire_taches'] as const),
+        etapes: liste(o.etapes, `${chemin}.etapes`, 1, 20).map((x, i) => {
+          const c = `${chemin}.etapes[${i}]`; const e = objet(x, c);
+          cles(e, c, ['id', 'libelle', 'statut', 'progression', 'detail', 'jobId']);
+          return {
+            id: ident(e.id, `${c}.id`), libelle: texte(e.libelle, `${c}.libelle`, 120), statut: parmi(e.statut, `${c}.statut`, STATUTS_ETAPE),
+            ...(e.progression !== undefined ? { progression: nombreOuNull(e.progression, `${c}.progression`, 0, 100) } : {}),
+            ...(e.detail !== undefined ? { detail: texteOuNull(e.detail, `${c}.detail`, 600) } : {}),
+            ...(e.jobId !== undefined ? { jobId: identOuNull(e.jobId, `${c}.jobId`) } : {}),
+          };
+        }),
+      };
+    }
+    case 'apercu_plan': {
+      const b = base(o, chemin, ['livrableId', 'titre', 'media', 'niveaux', 'versionSource']);
+      const media = validerMedia(o.media, `${chemin}.media`);
+      if (!/\.(png|svg)$/i.test(media.chemin)) throw new Refus(`${chemin}.media.chemin`, 'aperçu de plan : PNG ou SVG');
+      if (!('versionSource' in o)) throw new Refus(`${chemin}.versionSource`, 'version source obligatoire (null si inconnue)');
+      return {
+        type, ...b, livrableId: ident(o.livrableId, `${chemin}.livrableId`), titre: texte(o.titre, `${chemin}.titre`, 120), media,
+        versionSource: identOuNull(o.versionSource, `${chemin}.versionSource`),
+        ...(o.niveaux !== undefined ? { niveaux: liste(o.niveaux, `${chemin}.niveaux`, 0, 40).map((x, i) => {
+          const c = `${chemin}.niveaux[${i}]`; const n = objet(x, c); cles(n, c, ['id', 'libelle', 'media']);
+          return { id: ident(n.id, `${c}.id`), libelle: texte(n.libelle, `${c}.libelle`, 60), media: validerMedia(n.media, `${c}.media`) };
+        }) } : {}),
+      };
+    }
+    case 'apercu_bim': {
+      const b = base(o, chemin, ['livrableId', 'titre', 'ifc', 'apercu', 'versionSource']);
+      const ifc = validerMedia(o.ifc, `${chemin}.ifc`);
+      if (!/\.ifc$/i.test(ifc.chemin)) throw new Refus(`${chemin}.ifc.chemin`, 'maquette BIM : fichier IFC attendu');
+      if (!('versionSource' in o)) throw new Refus(`${chemin}.versionSource`, 'version source obligatoire (null si inconnue)');
+      return {
+        type, ...b, livrableId: ident(o.livrableId, `${chemin}.livrableId`), titre: texte(o.titre, `${chemin}.titre`, 120), ifc,
+        versionSource: identOuNull(o.versionSource, `${chemin}.versionSource`),
+        ...(o.apercu !== undefined ? { apercu: mediaOuNull(o.apercu, `${chemin}.apercu`) } : {}),
+      };
+    }
+    case 'video': {
+      const b = base(o, chemin, ['livrableId', 'titre', 'statut', 'media', 'affiche', 'dureeS', 'progression', 'origine']);
+      const statut = parmi(o.statut, `${chemin}.statut`, STATUTS_LIVRABLE);
+      const media = mediaOuNull(o.media, `${chemin}.media`);
+      if (statut === 'pret' && !media) throw new Refus(`${chemin}.media`, 'film prêt sans fichier : aucun lecteur fictif');
+      return {
+        type, ...b, livrableId: ident(o.livrableId, `${chemin}.livrableId`), titre: texte(o.titre, `${chemin}.titre`, 120), statut, media,
+        origine: origine(o.origine, `${chemin}.origine`),
+        ...(o.affiche !== undefined ? { affiche: mediaOuNull(o.affiche, `${chemin}.affiche`) } : {}),
+        ...(o.dureeS !== undefined ? { dureeS: nombreOuNull(o.dureeS, `${chemin}.dureeS`, 0, 36_000) } : {}),
+        ...(o.progression !== undefined ? { progression: nombreOuNull(o.progression, `${chemin}.progression`, 0, 100) } : {}),
+      };
+    }
+    case 'visite_virtuelle': {
+      const b = base(o, chemin, ['livrableId', 'titre', 'statut', 'visiteId', 'apercu', 'progression', 'origine']);
+      const statut = parmi(o.statut, `${chemin}.statut`, STATUTS_LIVRABLE);
+      const visiteId = identOuNull(o.visiteId, `${chemin}.visiteId`);
+      if (statut === 'pret' && !visiteId) throw new Refus(`${chemin}.visiteId`, 'visite prête sans identifiant de visite');
+      return {
+        type, ...b, livrableId: ident(o.livrableId, `${chemin}.livrableId`), titre: texte(o.titre, `${chemin}.titre`, 120), statut, visiteId,
+        origine: origine(o.origine, `${chemin}.origine`),
+        ...(o.apercu !== undefined ? { apercu: mediaOuNull(o.apercu, `${chemin}.apercu`) } : {}),
+        ...(o.progression !== undefined ? { progression: nombreOuNull(o.progression, `${chemin}.progression`, 0, 100) } : {}),
+      };
+    }
+    case 'action': {
+      const b = base(o, chemin, []);
+      if (!b.actions?.length) throw new Refus(`${chemin}.actions`, 'au moins une action');
+      return { type, ...b, actions: b.actions };
+    }
+  }
+}
+
+/** Fallback lisible d'un bloc refusé. */
+export function blocInvalide(brut: unknown, raison: string): BlocInvalide {
+  const o = estObj(brut) ? brut : {};
+  const typeOrigine = typeof o.type === 'string' && o.type.length <= 40 ? o.type : 'inconnu';
+  const resume = typeof o.resume === 'string' && o.resume.trim() && o.resume.length <= 500 && !RE_CONTROLE.test(o.resume) ? o.resume : undefined;
+  return { type: 'bloc_invalide', typeOrigine, raison, ...(resume ? { resume } : {}) };
+}
+
+/** Phrase de fallback affichée à l'utilisateur (sans détail technique). */
+export function texteFallback(b: BlocInvalide): string {
+  const nom = (LIBELLES_BLOC as Record<string, string>)[b.typeOrigine];
+  const quoi = nom ? `Ce contenu (${nom})` : 'Ce contenu';
+  return `${quoi} n’a pas pu être affiché : ses données sont incomplètes ou non vérifiées.${b.resume ? ` Résumé : ${b.resume}` : ''}`;
+}
+
+/** Valide un seul bloc. Ne lève jamais : renvoie le bloc ou un `bloc_invalide`. */
+export function validerBloc(v: unknown, indice = 0): { bloc: BlocAffiche; erreur: ErreurBloc | null } {
+  try {
+    return { bloc: validerBlocBrut(v, `blocs[${indice}]`), erreur: null };
+  } catch (e) {
+    const chemin = e instanceof Refus ? e.chemin : `blocs[${indice}]`;
+    const message = e instanceof Error ? e.message : 'erreur inconnue';
+    const type = estObj(v) && typeof v.type === 'string' ? v.type.slice(0, 40) : 'inconnu';
+    return { bloc: blocInvalide(v, message), erreur: { indice, type, chemin, message } };
+  }
+}
+
+/**
+ * Valide un message de blocs reçu (JSON non fiable). L'enveloppe invalide → `ok: false` (le front garde le texte) ;
+ * un bloc invalide → remplacé par `bloc_invalide`, les autres sont rendus.
+ */
+export function validerMessageBlocs(v: unknown): ResultatValidation {
+  const refus = (chemin: string, message: string): ResultatValidation => ({ ok: false, message: null, erreurs: [{ indice: -1, type: 'message', chemin, message }] });
+  if (!estObj(v)) return refus('message', 'objet attendu');
+  if (v.version !== VERSION_BLOCS) return refus('version', `version ${String(v.version)} non prise en charge (attendu ${VERSION_BLOCS})`);
+  for (const k of Object.keys(v)) if (!['version', 'projetId', 'versionProjet', 'blocs'].includes(k)) return refus(k, `clé inconnue « ${k} »`);
+  let projetId: string | undefined; let versionProjet: string | undefined;
+  try {
+    projetId = identOpt(v.projetId, 'projetId');
+    versionProjet = identOpt(v.versionProjet, 'versionProjet');
+  } catch (e) { return refus(e instanceof Refus ? e.chemin : 'message', e instanceof Error ? e.message : 'erreur'); }
+  if (!Array.isArray(v.blocs)) return refus('blocs', 'liste attendue');
+  if (v.blocs.length > LIMITES.blocs) return refus('blocs', `au plus ${LIMITES.blocs} blocs`);
+  const erreurs: ErreurBloc[] = [];
+  const blocs = v.blocs.map((b, i) => { const r = validerBloc(b, i); if (r.erreur) erreurs.push(r.erreur); return r.bloc; });
+  return { ok: true, message: { version: 1, ...(projetId ? { projetId } : {}), ...(versionProjet ? { versionProjet } : {}), blocs }, erreurs };
+}
+
+/** Valide une action utilisateur (côté orchestrateur, à la réception). */
+export function validerActionUtilisateur(v: unknown): { ok: true; action: ActionUtilisateur } | { ok: false; erreur: string } {
+  try {
+    const o = objet(v, 'action');
+    cles(o, 'action', ['action', 'projetId', 'versionProjet', 'objet', 'contexte']);
+    return {
+      ok: true,
+      action: {
+        action: parmi(o.action, 'action.action', NOMS_ACTION),
+        projetId: ident(o.projetId, 'action.projetId'),
+        ...(o.versionProjet !== undefined ? { versionProjet: ident(o.versionProjet, 'action.versionProjet') } : {}),
+        objet: objetCible(o.objet, 'action.objet'),
+        ...(o.contexte !== undefined ? { contexte: contexte(o.contexte, 'action.contexte') } : {}),
+      },
+    };
+  } catch (e) {
+    return { ok: false, erreur: e instanceof Refus ? `${e.chemin} : ${e.message}` : 'action illisible' };
+  }
+}
+
+// ── Transport ─────────────────────────────────────────────────────────────────
+
+const RE_BLOC_BLOCS = /```mimmoza-blocs[ \t]*\r?\n([\s\S]*?)\r?\n```/g;
+const RE_BLOC_ACTION = /\n*```mimmoza-action[ \t]*\r?\n([\s\S]*?)\r?\n```\s*$/;
+
+function lireJson(s: string): unknown {
+  if (s.length > LIMITES.json) return undefined;
+  try { return JSON.parse(s); } catch { return undefined; }
+}
+
+/** Sérialise un message de blocs en bloc de code (côté orchestrateur). */
+export function encoderBlocsDansTexte(m: MessageBlocs): string {
+  return `\`\`\`${LANGAGE_BLOCS}\n${JSON.stringify(m)}\n\`\`\``;
+}
+
+/**
+ * Sépare le texte visible des blocs ```mimmoza-blocs``` (fermés). Une ouverture jamais refermée (flux en cours
+ * ou coupé) est retirée du texte visible, sans être interprétée.
+ */
+export function separerBlocsDuTexte(texteBrut: string): { visible: string; bruts: unknown[]; illisibles: number } {
+  const bruts: unknown[] = [];
+  let illisibles = 0;
+  RE_BLOC_BLOCS.lastIndex = 0;
+  let visible = texteBrut.replace(RE_BLOC_BLOCS, (_m, json: string) => {
+    const v = lireJson(json);
+    if (v === undefined) illisibles++; else bruts.push(v);
+    return '';
+  });
+  const ouvert = visible.indexOf('```mimmoza-blocs');
+  if (ouvert !== -1) visible = visible.slice(0, ouvert);
+  return { visible: visible.replace(/\n{3,}/g, '\n\n').trim(), bruts, illisibles };
+}
+
+/** Message de blocs porté par la sortie d'un outil (`output.mimmoza_blocs` ou `output.data.mimmoza_blocs`). */
+export function blocsDeSortieOutil(sortie: unknown): unknown | undefined {
+  if (!estObj(sortie)) return undefined;
+  if (sortie[CLE_SORTIE_OUTIL] !== undefined) return sortie[CLE_SORTIE_OUTIL];
+  const data = sortie.data;
+  return estObj(data) && data[CLE_SORTIE_OUTIL] !== undefined ? data[CLE_SORTIE_OUTIL] : undefined;
+}
+
+/** Ajoute une action au texte envoyé par l'utilisateur (le libellé reste lisible dans la bulle). */
+export function encoderAction(a: ActionUtilisateur, libelle: string): string {
+  return `${libelle.trim()}\n\n\`\`\`${LANGAGE_ACTION}\n${JSON.stringify(a)}\n\`\`\``;
+}
+
+/** Lit l'action d'un message utilisateur (côté orchestrateur) et rend le texte sans le bloc (côté bulle). */
+export function lireAction(texteMessage: string): { visible: string; action: ActionUtilisateur | null; erreur: string | null } {
+  const m = RE_BLOC_ACTION.exec(texteMessage);
+  if (!m) return { visible: texteMessage, action: null, erreur: null };
+  const visible = texteMessage.slice(0, m.index).trimEnd();
+  const brut = lireJson(m[1]);
+  if (brut === undefined) return { visible, action: null, erreur: 'action illisible' };
+  const r = validerActionUtilisateur(brut);
+  return r.ok ? { visible, action: r.action, erreur: null } : { visible, action: null, erreur: r.erreur };
+}
+
+/** Libellé lisible d'une action (bulle de l'utilisateur), sans identifiant. */
+export function phraseAction(action: NomAction, nomObjet?: string): string {
+  const l = LIBELLES_ACTION[action];
+  return nomObjet ? `${l} — ${nomObjet}` : l;
+}
