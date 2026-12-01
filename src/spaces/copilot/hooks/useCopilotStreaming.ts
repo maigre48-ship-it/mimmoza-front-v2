@@ -14,6 +14,7 @@ import {
   reponseComplete,
 } from '../store/repriseFlux';
 import type { CopilotChatRequest } from '../types/copilot.types';
+import { appliquerEvenementBlocs, type EvenementBlocs } from '../rendu/blocsFlux';
 import { track } from '@/lib/mimmozia/track';
 import { signalerErreur } from '@/lib/monitoring';
 
@@ -72,6 +73,14 @@ let abortCourant: AbortController | null = null;
 let derniereRequete: CopilotChatRequest | null = null;
 
 const actif = (requestId: string) => useCopilotStore.getState().activeRequestId === requestId;
+
+/** Intégration MPP 2 : événement final `blocs` → champ `blocs` du message en cours de flux (rendu/blocsFlux.ts). */
+function poserBlocsFinaux(event: EvenementBlocs, requestId: string): void {
+  if (!actif(requestId)) return;
+  const etat = useCopilotStore.getState();
+  const messages = appliquerEvenementBlocs(etat.messages, etat.streamingId, event);
+  if (messages !== etat.messages) useCopilotStore.setState({ messages: [...messages] });
+}
 
 /** Relit en base la réponse d'une requête dont le flux s'est coupé. */
 async function relireServeur(
@@ -170,6 +179,9 @@ async function demarrer(
           suivi.messageIdPartiel = event.message_id ?? null;
         }
         try { maybeTrackToolCall(event); } catch { /* silencieux par conception */ }
+        // Intégration MPP 2 (demande de l'agent B à UI-2) : les blocs du flux ne s'affichent qu'à l'événement FINAL
+        // `blocs` ; les événements intermédiaires (progression) et les jetons ne portent jamais de composant affiché.
+        if (event.type === 'blocs') { poserBlocsFinaux(event, requestId); return; }
         useCopilotStore.getState().handleStreamEvent(event, requestId);
       },
     });

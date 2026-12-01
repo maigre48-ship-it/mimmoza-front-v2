@@ -3,6 +3,7 @@ import { buildApiResult, record, number, safeSourceUrl } from '../results/apiRes
 import { decouperSegments } from '../charts/copilotChart.types.ts';
 import { decouperReponse, etudeEnTableaux, nettoyerSynthese, titreDepuisQuestion } from '../utils/rapportAnalyse.ts';
 import { sansBlocsChoix } from '../utils/choixCliquables.ts';
+import { texteExportable } from '../utils/exportCopilotPdf.ts';
 
 export type ExportCell = string | number | boolean | null;
 export type ReportTable = { title: string; columns: string[]; rows: ExportCell[][];
@@ -51,11 +52,13 @@ export function chartTable(chart: ReportChart): ReportTable {
 const STATES = { running: 'Recherche en cours', ready: 'Résultats disponibles', partial: 'Données partielles', empty: 'Aucun résultat', error: 'Source indisponible' };
 
 export function buildResponseReport(params: { response: ChatMessage; question?: string | null }, exportedAt = new Date().toISOString()): ResponseReport {
-  const report: ResponseReport = { title: 'Analyse immobilière Mimmoza', question: params.question ?? '', responseDate: params.response.createdAt, exportDate: exportedAt,
-    narrative: parseReportText(params.response.text), sections: [], notice: 'Cet export reprend la réponse et les résultats disponibles à sa date. Les données ne se mettent pas à jour automatiquement. Les valeurs absentes restent non renseignées. Les chiffres fournis par les API sont distingués du texte de l’IA.' };
+  // Intégration MPP 2 : blocs techniques (```mimmoza-blocs```, ```mimmoza-action```, marqueurs) retirés avant l'export.
+  const texte = texteExportable(params.response.text);
+  const report: ResponseReport = { title: 'Analyse immobilière Mimmoza', question: params.question ? texteExportable(params.question) : '', responseDate: params.response.createdAt, exportDate: exportedAt,
+    narrative: parseReportText(texte), sections: [], notice: 'Cet export reprend la réponse et les résultats disponibles à sa date. Les données ne se mettent pas à jour automatiquement. Les valeurs absentes restent non renseignées. Les chiffres fournis par les API sont distingués du texte de l’IA.' };
   // Étude de parcelle : synthèse rédigée en tête, rapport du moteur en annexe
   // traduite (mêmes règles que le PDF), préambule de travail écarté.
-  const etude = decouperReponse(params.response.text);
+  const etude = decouperReponse(texte);
   const annexe: ReportSection[] = [];
   if (etude) {
     const tab = etudeEnTableaux(etude.factuel), adresse = titreDepuisQuestion(params.question);

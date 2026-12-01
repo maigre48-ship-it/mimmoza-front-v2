@@ -44,8 +44,10 @@ test('blocs du texte, de la sortie d’outil et du flux : validés, texte nettoy
     role: 'assistant', text: `Intro.\n\n${encoderBlocsDansTexte(m)}`, blocs: m,
     toolCalls: [{ id: 't1', status: 'success', output: { status: 'ok', data: { mimmoza_blocs: mauvais } } }, { id: 't2', status: 'running', output: { mimmoza_blocs: m } }],
   });
-  assert.equal(r.texteVisible, 'Intro.');
-  assert.equal(r.rendus.length, 3, 'outil (t1), flux, texte ; t2 en cours ignoré');
+  // Intégration MPP 2 (règle changée, demande de l'agent B) : une réponse en blocs « texte » est rendue par ses blocs
+  // seuls, et le message reçu par le flux n'est pas relu une seconde fois dans le texte.
+  assert.equal(r.texteVisible, '');
+  assert.equal(r.rendus.length, 2, 'outil (t1), flux ; copie du texte non relue ; t2 en cours ignoré');
   assert.equal(r.rendus[0].blocs[0].type, 'bloc_invalide');
   assert.equal(r.rendus[1].blocs[0].type, 'texte');
   assert.equal(r.erreurs.length, 1);

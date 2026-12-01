@@ -13,8 +13,22 @@ import { graphiquesEnTableaux } from '../charts/copilotChart.types.ts';
 import { decouperReponse, nettoyerSynthese, structurerRapportFactuel, titreDepuisQuestion } from './rapportAnalyse.ts';
 import { htmlImage, htmlLien } from './imagesMarkdown.ts';
 import { sansBlocsChoix } from './choixCliquables.ts';
+import { lireAction, separerBlocsDuTexte } from '../../../../supabase/functions/_shared/conversation/blocs.ts';
+import { sansMarqueursBlocs } from '../rendu/extraction.ts';
 
 const LOGO_URL = '/Logo/Logo_mimmoza_base_line_redecoupe.png';
+
+/**
+ * Intégration MPP 2 (raccord signalé par UI-2) : texte d'un message tel qu'il doit être exporté (PDF, Word, Excel,
+ * PowerPoint) — sans les blocs techniques ```mimmoza-blocs``` (JSON des composants) ni ```mimmoza-action```, ni les
+ * marqueurs `<!-- bloc:Bn -->`. Un texte sans eux est rendu tel quel.
+ */
+export function texteExportable(texte: string): string {
+  let t = texte;
+  if (t.includes('```mimmoza-blocs')) t = separerBlocsDuTexte(t).visible;
+  if (t.includes('```mimmoza-action')) t = lireAction(t).visible;
+  return sansMarqueursBlocs(t);
+}
 
 export interface ExportableMessage {
   role: 'user' | 'assistant';
@@ -264,6 +278,7 @@ export async function exportCopilotConversationToPdf(params: {
   const logo = await loadLogoBase64();
 
   const exchanges = messages
+    .map((m) => ({ ...m, text: texteExportable(m.text) }))
     .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.text.trim())
     .map((m) => {
       const isUser = m.role === 'user';
@@ -422,8 +437,9 @@ export function buildCopilotResponsePrintHtml(
 ): string {
   const logo = options.logo ?? null;
   const generatedAt = options.generatedAt ?? new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-  const question = params.question?.trim();
-  const decoupage = decouperReponse(params.response.text);
+  const question = params.question ? texteExportable(params.question).trim() : params.question?.trim();
+  const texteReponse = texteExportable(params.response.text);
+  const decoupage = decouperReponse(texteReponse);
   const etude = decoupage ? structurerRapportFactuel(decoupage.factuel, markdownToSafeHtml) : null;
   const adresse = titreDepuisQuestion(question);
   const typeDoc = etude ? 'Rapport d’analyse foncière' : 'Note d’analyse';
@@ -446,7 +462,7 @@ export function buildCopilotResponsePrintHtml(
          <p class="intro">Données collectées automatiquement auprès des sources publiques citées. L’échelle indique à quoi la donnée s’applique (parcelle, abords, commune) ; la fiabilité reflète la qualité de la source et la précision de la correspondance avec le bien.</p>
          ${etude.annexeHtml}
        </section>`
-    : `<section class="synthese">${markdownToSafeHtml(params.response.text)}</section>`;
+    : `<section class="synthese">${markdownToSafeHtml(texteReponse)}</section>`;
 
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Rapport Mimmoza — Analyse immobilière</title><style>${RAPPORT_CSS}</style></head><body>
 <table class="page">

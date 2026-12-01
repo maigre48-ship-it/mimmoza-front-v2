@@ -503,6 +503,9 @@ export type CopilotStreamEvent =
   // Forme tolérante (champs à plat ou sous `mission`), lue par
   // agent/agentLogique.ts → lirePropositionDevis.
   | { type: 'mission_devis'; id?: string; mission_id?: string; objectif?: string; devis?: unknown; mission?: unknown }
+  // ORCH (c) / intégration MPP 2 : réponse en composants (interrupteur COPILOT_REPONSE_BLOCS). `final: false` =
+  // progression du tour (ignorée par l'interface) ; `final: true` = message de blocs validé par le serveur.
+  | { type: 'blocs'; blocs: unknown; final: boolean }
   // V1.8 — documents lus à ce tour (pièces par stockage) et supplément de jetons réservé.
   | {
       type: 'documents';
@@ -588,6 +591,12 @@ export interface ChatMessage {
   status: ChatMessageStatus;
   error?: string;
   createdAt: string;
+  /**
+   * Intégration MPP 2 (contrat UI-2 `_shared/conversation/blocs.ts`) : message de blocs reçu par l'événement SSE FINAL
+   * `blocs` (`final: true`) de copilot-chat. Jamais rempli par les événements intermédiaires ni par les jetons ; absent
+   * des messages relus (les blocs sont alors lus dans le ```mimmoza-blocs``` persisté du texte). Validé à l'affichage.
+   */
+  blocs?: unknown;
 }
 
 export type CopilotStatus = 'idle' | 'streaming' | 'error';

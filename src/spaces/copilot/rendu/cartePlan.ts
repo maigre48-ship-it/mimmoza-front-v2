@@ -1,0 +1,118 @@
+// src/spaces/copilot/rendu/cartePlan.ts
+// =============================================================================
+// Intégration MPP 2 — carte « plan reconnu » (outil analyser_plan, import de plans du Studio). Module PUR (node --test).
+//
+// Source : la clé `mimmoza_plan` de la SORTIE de l'outil (Edge import-plans-v1 : donneesCarte du module importPlans),
+// persistée dans copilot_tool_calls — jamais le texte du modèle (qui ne la voit pas). Le contrat `apercu_plan` des
+// blocs exige un fichier PNG/SVG d'un seau du projet ; la carte d'un plan déposé n'en a pas (SVG calculé à la volée)
+// et porte en plus les incertitudes et les questions : d'où ce composant dédié, validé ici sans confiance.
+// Le SVG est affiché par <img src="data:image/svg+xml…"> (aucun script exécuté) ET refusé s'il contient script,
+// gestionnaire d'événement, lien externe ou foreignObject.
+// =============================================================================
+
+export type NatureValeur = 'mesure' | 'lu' | 'deduit' | 'hypothese';
+export interface PieceCarte { readonly nom: string | null; readonly surface: number | null; readonly nature: NatureValeur | null; readonly isolee: boolean }
+export interface NiveauCarte {
+  readonly id: string; readonly libelle: string; readonly murs: number; readonly ouvertures: number;
+  readonly hauteurSousPlafond: { readonly valeur: number | null; readonly nature: NatureValeur | null } | null;
+  readonly pieces: readonly PieceCarte[]; readonly svg: string | null;
+}
+export interface QuestionCarte { readonly id: string; readonly priorite: string; readonly question: string; readonly choix: readonly string[]; readonly proposition: string | null }
+export interface CartePlan {
+  readonly statut: 'exploitable' | 'partiel' | 'non-exploitable';
+  readonly fichier: string; readonly resume: string;
+  readonly echelle: { readonly valeur: number | null; readonly nature: NatureValeur | null } | null;
+  readonly nombreNiveaux: number | null;
+  readonly niveaux: readonly NiveauCarte[];
+  readonly incertitudes: readonly { readonly gravite: string; readonly message: string }[];
+  readonly incertitudesEnPlus: number;
+  readonly questions: readonly QuestionCarte[];
+  readonly questionsEnPlus: number;
+}
+
+const MAX_SVG = 300_000;
+const NATURES: readonly NatureValeur[] = ['mesure', 'lu', 'deduit', 'hypothese'];
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : null);
+/** Caractère de contrôle (hors tabulation, saut de ligne, retour chariot). */
+const controle = (s: string): boolean => { for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); if (c < 32 && c !== 9 && c !== 10 && c !== 13) return true; } return false; };
+const txt = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length <= max && !controle(v) ? v : null);
+const nb = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const ent = (v: unknown, max: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max ? v : 0);
+const nature = (v: unknown): NatureValeur | null => (NATURES.includes(v as NatureValeur) ? v as NatureValeur : null);
+
+/** SVG sûr : un seul élément <svg> racine, sans script, gestionnaire, lien ni objet étranger. */
+export function svgSur(v: unknown): string | null {
+  if (typeof v !== 'string' || v.length > MAX_SVG) return null;
+  const s = v.trim();
+  if (!/^<svg[\s>]/i.test(s) || !/<\/svg>$/i.test(s)) return null;
+  if (/<\s*(script|foreignObject|iframe|object|embed|image|use|a)\b/i.test(s)) return null;
+  if (/\son[a-z]+\s*=/i.test(s) || /(href|src)\s*=/i.test(s) || /javascript:|url\s*\(/i.test(s)) return null;
+  return s;
+}
+
+export const svgEnDataUrl = (svg: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+/** Valide une carte (forme de donneesCarte du module importPlans) ; null si elle est inutilisable. */
+export function validerCartePlan(brut: unknown): CartePlan | null {
+  const c = obj(brut);
+  if (!c) return null;
+  const statut = c['statut'];
+  if (statut !== 'exploitable' && statut !== 'partiel' && statut !== 'non-exploitable') return null;
+  const fichier = txt(c['fichier'], 400); const resume = txt(c['resume'], 2000);
+  if (fichier === null || resume === null || !Array.isArray(c['niveaux']) || c['niveaux'].length > 30) return null;
+  const niveaux: NiveauCarte[] = [];
+  for (const nBrut of c['niveaux']) {
+    const n = obj(nBrut);
+    if (!n) return null;
+    const hsp = obj(n['hauteurSousPlafond']);
+    const pieces: PieceCarte[] = [];
+    for (const pBrut of Array.isArray(n['pieces']) ? n['pieces'].slice(0, 200) : []) {
+      const p = obj(pBrut);
+      if (!p) continue;
+      pieces.push({ nom: txt(p['nom'], 120), surface: nb(p['surface']), nature: nature(p['nature']), isolee: p['isolee'] === true });
+    }
+    niveaux.push({
+      id: txt(n['id'], 80) ?? `n${niveaux.length}`, libelle: txt(n['libelle'], 120) ?? `Niveau ${niveaux.length + 1}`,
+      murs: ent(n['murs'], 100_000), ouvertures: ent(n['ouvertures'], 100_000),
+      hauteurSousPlafond: hsp ? { valeur: nb(hsp['valeur']), nature: nature(hsp['nature']) } : null,
+      pieces, svg: svgSur(n['svg']),
+    });
+  }
+  const ech = obj(c['echelle']);
+  const incertitudes = (Array.isArray(c['incertitudes']) ? c['incertitudes'].slice(0, 12) : []).map(obj).filter((x): x is Obj => !!x)
+    .map((i) => ({ gravite: txt(i['gravite'], 40) ?? 'information', message: txt(i['message'], 600) ?? '' })).filter((i) => i.message);
+  const questions = (Array.isArray(c['questions']) ? c['questions'].slice(0, 6) : []).map(obj).filter((x): x is Obj => !!x)
+    .map((q) => ({
+      id: txt(q['id'], 80) ?? '', priorite: txt(q['priorite'], 40) ?? 'utile', question: txt(q['question'], 600) ?? '',
+      choix: (Array.isArray(q['choix']) ? q['choix'] : []).map((x) => txt(x, 120)).filter((x): x is string => !!x).slice(0, 8),
+      proposition: txt(q['proposition'], 120),
+    })).filter((q) => q.question);
+  return {
+    statut, fichier, resume,
+    echelle: ech ? { valeur: nb(ech['valeur']), nature: nature(ech['nature']) } : null,
+    nombreNiveaux: nb(c['nombreNiveaux']), niveaux, incertitudes, questions,
+    incertitudesEnPlus: ent(c['incertitudesEnPlus'], 10_000), questionsEnPlus: ent(c['questionsEnPlus'], 10_000),
+  };
+}
+
+/** Cartes des appels TERMINÉS de l'outil analyser_plan (clé `mimmoza_plan` de la sortie). */
+export function cartesPlanDesOutils(toolCalls: readonly { readonly status: string; readonly output?: unknown; readonly name?: string }[]): CartePlan[] {
+  const out: CartePlan[] = [];
+  for (const tc of toolCalls) {
+    if (tc.status === 'running') continue;
+    const o = obj(tc.output);
+    if (!o || o['mimmoza_plan'] === undefined) continue;
+    const c = validerCartePlan(o['mimmoza_plan']);
+    if (c) out.push(c);
+  }
+  return out;
+}
+
+/** Message envoyé quand l'utilisateur choisit une réponse : Mimmo rappelle analyser_plan avec `reponses`. */
+export function messageReponsePlan(q: QuestionCarte, choix: string, fichier: string): string {
+  return `Pour le plan « ${fichier} » — ${q.question} Réponse : ${choix}`;
+}
+
+/** Libellé et couleur (jetons UI-1) d'une nature de valeur. */
+export const LIBELLE_NATURE: Readonly<Record<NatureValeur, string>> = { mesure: 'mesuré', lu: 'lu', deduit: 'déduit', hypothese: 'hypothèse' };
