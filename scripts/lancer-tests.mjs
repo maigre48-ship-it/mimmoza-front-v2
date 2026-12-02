@@ -14,6 +14,7 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const racine = process.cwd();
 
@@ -41,5 +42,7 @@ if (ecartes.length) {
 }
 console.log(`Tests node --test : ${retenus.length} fichiers\n`);
 
-const r = spawnSync(process.execPath, ["--test", ...retenus], { stdio: "inherit" });
+// QUALITE-1 : crochets de chargement (imports relatifs sans extension, composants .tsx) — voir crochets-tests.mjs.
+const crochets = pathToFileURL(join(racine, "scripts", "crochets-tests.mjs")).href;
+const r = spawnSync(process.execPath, ["--import", crochets, "--test", ...retenus], { stdio: "inherit" });
 process.exit(r.status ?? 1);
