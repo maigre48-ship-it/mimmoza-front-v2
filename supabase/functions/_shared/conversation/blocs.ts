@@ -359,6 +359,54 @@ export interface BlocConfigurateurMission extends BlocBase {
   readonly statut?: 'proposition' | 'validee';
 }
 
+/**
+ * URBA-1 — contraintes réglementaires d'une parcelle (cahier de refonte du chat § 5), construit PAR LE CODE depuis la
+ * sortie de l'outil `synthese_urbanisme` (jamais par le modèle). Chaque ligne porte sa source ; les liens ne peuvent
+ * viser que les sites publics du Géoportail de l'urbanisme et de Géorisques. `statutGlobal` n'a AUCUNE valeur
+ * « conforme » : le bloc ne peut pas déclarer un projet conforme.
+ */
+export type StatutContrainte = 'lue' | 'a_verifier' | 'ambigue' | 'non_reglementee' | 'constate' | 'non_constate' | 'non_verifie';
+export const STATUTS_CONTRAINTE: readonly StatutContrainte[] = ['lue', 'a_verifier', 'ambigue', 'non_reglementee', 'constate', 'non_constate', 'non_verifie'];
+export type StatutGlobalUrbanisme = 'indicatif' | 'a_verifier_professionnel' | 'insuffisant';
+export const STATUTS_GLOBAUX_URBANISME: readonly StatutGlobalUrbanisme[] = ['indicatif', 'a_verifier_professionnel', 'insuffisant'];
+export interface LigneContrainte {
+  readonly libelle: string;
+  readonly valeur: string;
+  readonly statut: StatutContrainte;
+  readonly source: string;
+  /** Article et page (« Article UC 10, p. 29 »). */
+  readonly reference?: string | null;
+  readonly date?: string | null;
+  readonly lien?: string | null;
+}
+export interface EnveloppeAffichee {
+  readonly empriseMax: Chiffre | null;
+  readonly hauteurMaxM: number | null;
+  readonly niveaux: number | null;
+  readonly surfacePlancherBrute: Chiffre | null;
+  readonly limitantes: readonly string[];
+}
+export interface BlocContraintesReglementaires extends BlocBase {
+  readonly type: 'contraintes_reglementaires';
+  readonly titre?: string;
+  readonly zone: string | null;
+  readonly document: string;
+  readonly statutGlobal: StatutGlobalUrbanisme;
+  readonly messageStatut: string;
+  readonly regles: readonly LigneContrainte[];
+  readonly risques: readonly LigneContrainte[];
+  readonly enveloppe?: EnveloppeAffichee | null;
+  readonly nonResolues: readonly string[];
+  /** Carte publique du Géoportail de l'urbanisme centrée sur la parcelle. */
+  readonly lienCarte?: string | null;
+  readonly dateConsultation: string;
+}
+
+/** URBA-1 : liens publics admis dans un bloc de contraintes (Géoportail de l'urbanisme, Géorisques). */
+export function lienPublicAdmis(url: string): boolean {
+  return /^https:\/\/(?:www\.)?(?:geoportail-urbanisme\.gouv\.fr|georisques\.gouv\.fr)\/[^\s<>"'`]*$/i.test(url);
+}
+
 /** Produit par le VALIDATEUR seulement (jamais accepté en entrée) : remplace un bloc invalide. */
 export interface BlocInvalide {
   readonly type: 'bloc_invalide';
@@ -370,13 +418,13 @@ export interface BlocInvalide {
 export type Bloc =
   | BlocTexte | BlocGalerieVariantes | BlocGrilleLivrables | BlocSyntheseFinanciere | BlocEtudeMarche
   | BlocGalerieImages | BlocListeDocuments | BlocProgressionTaches | BlocApercuPlan | BlocApercuBim
-  | BlocVideo | BlocVisiteVirtuelle | BlocAction | BlocConfigurateurMission;
+  | BlocVideo | BlocVisiteVirtuelle | BlocAction | BlocConfigurateurMission | BlocContraintesReglementaires;
 export type BlocAffiche = Bloc | BlocInvalide;
 export type TypeBloc = Bloc['type'];
 export const TYPES_BLOCS: readonly TypeBloc[] = [
   'texte', 'galerie_variantes', 'grille_livrables', 'synthese_financiere', 'etude_marche', 'galerie_images',
   'liste_documents', 'progression_taches', 'apercu_plan', 'apercu_bim', 'video', 'visite_virtuelle', 'action',
-  'configurateur_mission',
+  'configurateur_mission', 'contraintes_reglementaires',
 ];
 
 /** Libellés lisibles (fallback, accessibilité). */
@@ -385,7 +433,7 @@ export const LIBELLES_BLOC: Readonly<Record<TypeBloc, string>> = {
   synthese_financiere: 'synthèse financière', etude_marche: 'étude de marché', galerie_images: 'galerie d’images',
   liste_documents: 'liste de documents', progression_taches: 'avancement des tâches', apercu_plan: 'aperçu du plan',
   apercu_bim: 'aperçu de la maquette BIM', video: 'film', visite_virtuelle: 'visite virtuelle', action: 'actions proposées',
-  configurateur_mission: 'configurateur de mission',
+  configurateur_mission: 'configurateur de mission', contraintes_reglementaires: 'contraintes réglementaires',
 };
 
 export interface MessageBlocs {
@@ -860,6 +908,46 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
         ...(o.soldeJetons !== undefined ? { soldeJetons: nombreOuNull(o.soldeJetons, `${chemin}.soldeJetons`, 0, 1e9, true) } : {}),
         ...(o.fictif !== undefined ? { fictif: booleen(o.fictif, `${chemin}.fictif`) } : {}),
         ...(o.statut !== undefined ? { statut: parmi(o.statut, `${chemin}.statut`, ['proposition', 'validee'] as const) } : {}),
+      };
+    }
+    case 'contraintes_reglementaires': {
+      const b = base(o, chemin, ['titre', 'zone', 'document', 'statutGlobal', 'messageStatut', 'regles', 'risques', 'enveloppe', 'nonResolues', 'lienCarte', 'dateConsultation']);
+      const lien = (v: unknown, c: string): string | null => {
+        const u = texteOuNull(v, c, 600);
+        if (u !== null && !lienPublicAdmis(u)) throw new Refus(c, 'lien non admis : Géoportail de l’urbanisme ou Géorisques seulement');
+        return u;
+      };
+      const ligne = (x: unknown, c: string): LigneContrainte => {
+        const m = objet(x, c); cles(m, c, ['libelle', 'valeur', 'statut', 'source', 'reference', 'date', 'lien']);
+        return {
+          libelle: texte(m.libelle, `${c}.libelle`, 200), valeur: texte(m.valeur, `${c}.valeur`, 400), statut: parmi(m.statut, `${c}.statut`, STATUTS_CONTRAINTE),
+          source: texte(m.source, `${c}.source`, 300),
+          ...(m.reference !== undefined ? { reference: texteOuNull(m.reference, `${c}.reference`, 200) } : {}),
+          ...(m.date !== undefined ? { date: texteOuNull(m.date, `${c}.date`, 40) } : {}),
+          ...(m.lien !== undefined ? { lien: lien(m.lien, `${c}.lien`) } : {}),
+        };
+      };
+      let enveloppe: EnveloppeAffichee | null | undefined;
+      if (o.enveloppe !== undefined && o.enveloppe !== null) {
+        const c = `${chemin}.enveloppe`; const m = objet(o.enveloppe, c); cles(m, c, ['empriseMax', 'hauteurMaxM', 'niveaux', 'surfacePlancherBrute', 'limitantes']);
+        enveloppe = {
+          empriseMax: chiffreOuNull(m.empriseMax, `${c}.empriseMax`, ['M2']), hauteurMaxM: nombreOuNull(m.hauteurMaxM, `${c}.hauteurMaxM`, 0, 1000),
+          niveaux: nombreOuNull(m.niveaux, `${c}.niveaux`, 0, 200, true), surfacePlancherBrute: chiffreOuNull(m.surfacePlancherBrute, `${c}.surfacePlancherBrute`, ['M2']),
+          limitantes: liste(m.limitantes, `${c}.limitantes`, 0, 8).map((x, i) => texte(x, `${c}.limitantes[${i}]`, 600)),
+        };
+      } else if (o.enveloppe === null) enveloppe = null;
+      return {
+        type, ...b,
+        ...(o.titre !== undefined ? { titre: texte(o.titre, `${chemin}.titre`, 160) } : {}),
+        zone: texteOuNull(o.zone, `${chemin}.zone`, 40), document: texte(o.document, `${chemin}.document`, 400),
+        statutGlobal: parmi(o.statutGlobal, `${chemin}.statutGlobal`, STATUTS_GLOBAUX_URBANISME),
+        messageStatut: texte(o.messageStatut, `${chemin}.messageStatut`, 600),
+        regles: liste(o.regles, `${chemin}.regles`, 0, 20).map((x, i) => ligne(x, `${chemin}.regles[${i}]`)),
+        risques: liste(o.risques, `${chemin}.risques`, 0, 20).map((x, i) => ligne(x, `${chemin}.risques[${i}]`)),
+        ...(enveloppe !== undefined ? { enveloppe } : {}),
+        nonResolues: liste(o.nonResolues, `${chemin}.nonResolues`, 0, 40).map((x, i) => texte(x, `${chemin}.nonResolues[${i}]`, 600)),
+        ...(o.lienCarte !== undefined ? { lienCarte: lien(o.lienCarte, `${chemin}.lienCarte`) } : {}),
+        dateConsultation: texte(o.dateConsultation, `${chemin}.dateConsultation`, 40),
       };
     }
   }

@@ -101,6 +101,9 @@
 .mzr-statut { margin: 0; font-size: 13px; font-weight: 500; color: var(--mzr-texte-2); }
 .mzr-statut--a_actualiser { color: var(--mzr-orange); }
 .mzr-statut--en_cours { color: var(--mzr-accent); }
+/* URBA-1 : contraintes réglementaires — jamais de vert « conforme » ; orange = à vérifier, rouge = constaté. */
+.mzr-statut--a_verifier, .mzr-statut--ambigue, .mzr-statut--non_verifie, .mzr-statut--a_verifier_professionnel, .mzr-statut--insuffisant { color: var(--mzr-orange); }
+.mzr-statut--constate { color: var(--mzr-rouge, #b42318); }
 .mzr-progression { height: 4px; border-radius: 4px; background: var(--mzr-surface); overflow: hidden; }
 .mzr-progression span { display: block; height: 100%; background: var(--mzr-accent); border-radius: 4px; }
 .mzr-progression--indeterminee { animation: mzr-va-et-vient 1.4s ease-in-out infinite; }

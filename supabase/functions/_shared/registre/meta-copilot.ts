@@ -205,4 +205,10 @@ export const META_INTERRUPTEURS: Readonly<Record<string, MetaOutil>> = {
     lit: ['catalogue-facturation'], ecrit: ['mission-carte'],
     note: 'CONFIG-1 : aucun débit avant la validation explicite lue dans le message ; débit module par module au livrable ; ce lot : exécution SIMULÉE (données fictives, port en mémoire, aucune écriture en base)',
   }),
+  // URBA-1 — COPILOT_SYNTHESE_URBANISME=actif : synthèse d'urbanisme (lecture seule, assemblage par le code des outils existants).
+  synthese_urbanisme: construire({
+    famille: 'urbanisme', gabarit: 'lecture', alias: ['urban_planning_summary'], edge: true, pre: [PRE_PARCELLE],
+    lit: ['plu', 'risques', 'parcelle'], services: ['gpu-parcelle-v1', 'plu-reglement-v1', 'servitudes-gpu-v1', 'risques-v1', 'ppr-detail-v1', 'patrimoine-merimee-v1'],
+    note: 'URBA-1 : règles extraites par le code (article, page, document), SUP et risques datés, enveloppe indicative ; jamais « conforme »',
+  }),
 };

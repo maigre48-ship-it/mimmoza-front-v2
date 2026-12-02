@@ -136,6 +136,9 @@ import { lireAction } from '../_shared/conversation/blocs.ts';
 // CONFIG-1 : mission à la carte dans le chat, derrière COPILOT_MISSION_CARTE=actif (éteint : TOOLS, golden et registre inchangés).
 import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte, missionCartePertinente, OUTIL_MISSION_CARTE, outilsMissionCarte } from './agent/mission-carte.ts';
 import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
+// URBA-1 : synthèse d'urbanisme dans le chat, derrière COPILOT_SYNTHESE_URBANISME=actif (éteint : TOOLS, golden et registre inchangés).
+import { executerSyntheseUrbanisme, OUTIL_URBANISME, outilsUrbanisme, type SourcesUrbanisme, urbanismeActif, urbanismePertinent } from './agent/urbanisme.ts';
+import { chercherContourParcelle } from './agent/conception.ts';
 import { grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
 import { CATALOGUE as CATALOGUE_STUDIO_REGISTRE } from './agent/agent-bim17.ts';
@@ -4769,6 +4772,8 @@ const TOOLS: ToolDef[] = [
   OUTIL_BIM_TRAVAUX_DEF,
   // BIM-17 : agent du projet (proposé quand le tour parle du projet) ; lecture seule ou commandes du Studio validées ; aucun débit.
   ...OUTILS_BIM17,
+  // URBA-1 : synthèse d'urbanisme — AUCUN outil ajouté quand COPILOT_SYNTHESE_URBANISME n'est pas « actif ».
+  ...outilsUrbanisme((k) => Deno.env.get(k)),
   // CONFIG-1 : mission à la carte — AUCUN outil ajouté quand COPILOT_MISSION_CARTE n'est pas « actif ».
   ...outilsMissionCarte((k) => Deno.env.get(k)),
 ];
@@ -4848,6 +4853,8 @@ async function executeToolBrut(
 ): Promise<ToolResult> {
   // CONFIG-1 (interrupteur COPILOT_MISSION_CARTE) : configurateur, devis recalculé, validation explicite lue dans le message.
   if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>) as ToolResult;
+  // URBA-1 (interrupteur COPILOT_SYNTHESE_URBANISME) : assemblage par le code des exécuteurs EXISTANTS ci-dessous.
+  if (name === OUTIL_URBANISME && urbanismeActif((k) => Deno.env.get(k))) return await executerSyntheseUrbanisme(input, sourcesUrbanisme(input, ctx) as unknown as SourcesUrbanisme, new Date()) as ToolResult;
   switch (name) {
     case 'get_suivi_projet': return await toolSuiviProjet(ctx, auth);
     case 'proposer_suivi_projet': return await toolSuiviProjet(ctx, auth, input);
@@ -9417,6 +9424,38 @@ async function toolAppelsOffres(input: Record<string, unknown>, ctx: MimmozaCont
   }
 }
 
+// URBA-1 — sources de synthese_urbanisme : les exécuteurs EXISTANTS, sans rien changer à leur comportement.
+function sourcesUrbanisme(input: Record<string, unknown>, ctx: MimmozaContext) {
+  return {
+    point: async () => {
+      const loc = await resolvePointPrecis(input, ctx);
+      if (!loc.pt) return { echec: loc.echec ? `Parcelle non localisée (${loc.echec}).` : 'Parcelle non localisée (ni coordonnées, ni identifiant cadastral).' };
+      const ref = resolveParcelRef(input, ctx);
+      const idu = [str(input.cadastral_ref), str(input.parcel_id), ref.cadastral_ref, ref.parcel_id].map((x) => (x ?? '').replace(/\s/g, '').toUpperCase())
+        .find((x) => /^(?:2[AB]\d{3}|\d{5})\d{3}[0-9A-Z]{2}\d{4}$/.test(x)) ?? null;
+      return { lat: loc.pt.lat, lon: loc.pt.lon, idu };
+    },
+    zonage: () => toolZonagePlu(input, ctx),
+    prescriptions: () => toolPrescriptionsUrbanisme(input, ctx),
+    reglement: (lat: number, lon: number, zone: string | null) => lireReglementGpuBrut(lat, lon, zone, LECTURE_REGLEMENT_CHAT_MS),
+    servitudes: () => toolServitudes(input, ctx),
+    risques: () => toolRisksGeorisques(input, ctx),
+    ppr: () => toolPprDetail(input, ctx),
+    monuments: () => toolMonumentsHistoriques(input, ctx),
+    parcelle: async (idu: string | null) => {
+      if (!idu) return null;
+      const p = await chercherContourParcelle(idu, fetch);
+      return p ? { surface_m2: p.surface_m2, geometrie: p.geometrie } : null;
+    },
+    // Calcul hors de copilot-chat (limite de 5 Mo de sa source) : plu-reglement-v1, action « synthese », sans réseau.
+    synthetiser: async (entree: unknown) => {
+      if (!INTERNAL_FUNCTIONS.plu_reglement) return { erreur: 'calcul non branché (COPILOT_FN_PLU_REGLEMENT)' };
+      const r = await callInternalFunction(INTERNAL_FUNCTIONS.plu_reglement, { action: 'synthese', entree }) as Record<string, unknown>;
+      return r?.statut === 'pret' && r.synthese ? { synthese: r.synthese, bloc: r.bloc } : { erreur: String(r?.message ?? 'réponse illisible') };
+    },
+  };
+}
+
 async function toolZonagePlu(input: Record<string, unknown>, ctx: MimmozaContext): Promise<ToolResult> {
   return await callGpu(input, ctx, ['municipality', 'zone-urba'], 'zonage', 'Zonage PLU (GPU)');
 }
@@ -11570,6 +11609,8 @@ async function runOrchestrator(params: {
     ...(bimAuTour ? [OUTIL_BIM_TRAVAUX] : []),
     // CONFIG-1 : mission à la carte (interrupteur COPILOT_MISSION_CARTE ; éteint, jamais proposée).
     ...(missionCartePertinente([userText, texteAssistantPrecedent], (k) => Deno.env.get(k)) ? [OUTIL_MISSION_CARTE] : []),
+    // URBA-1 : synthèse d'urbanisme (interrupteur COPILOT_SYNTHESE_URBANISME ; éteint, jamais proposée).
+    ...(urbanismePertinent([userText, texteAssistantPrecedent], (k) => Deno.env.get(k)) ? [OUTIL_URBANISME] : []),
     // BIM-17 : le tour (ou la question précédente de Mimmo) parle du projet → outils d'agent (catalogue, commande, attente, état).
     ...(agentDisponible(ctx.vertical) && !filmAuTour && agentPertinent([userText, texteAssistantPrecedent]) ? [...NOMS_OUTILS_BIM17] : []),
   ]);

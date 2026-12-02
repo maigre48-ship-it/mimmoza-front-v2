@@ -27,6 +27,8 @@
 //     `dispositions_communes` (stationnement, mixité : pages jointes, déjà lues, ou « non trouvé dans le
 //     document »), `pages_dispositions_communes`, `dispositions_communes_tronque`, `caracteres_texte_zone` ;
 //     les pages jointes sont ajoutées À LA FIN de `texte`, sous une étiquette, dans le même budget.
+//   { action: 'synthese', entree } (URBA-1) : synthèse d'urbanisme PURE à partir des sorties des outils du chat
+//     (règles extraites avec article/page, SUP et risques datés, enveloppe indicative, points non résolus) + bloc du chat.
 //   { action: 'extraire', bucket, chemin }
 //     Texte page par page d'un PDF DÉJÀ dans le Storage (pièce jointe ou
 //     règlement déposé), quand le navigateur n'a pas pu l'extraire.
@@ -52,6 +54,10 @@ import {
 } from '../_shared/documents/gpuReglement.ts';
 import { decouperCodeZone, enteteDecoupage } from '../_shared/documents/reglementIndices.ts';
 import { joindreDispositionsCommunes, type ChampsDispositionsCommunes } from '../_shared/documents/dispositionsCommunes.ts';
+// URBA-1 : synthèse d'urbanisme (extraction des règles, risques, enveloppe) calculée ICI et non dans copilot-chat,
+// dont la source approche la limite de 5 Mo du déploiement Supabase.
+import { construireSynthese, type EntreeSynthese } from '../_shared/urbanisme/synthese.ts';
+import { blocContraintes } from '../_shared/urbanisme/bloc.ts';
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -414,6 +420,18 @@ async function actionExtraire(body: Record<string, unknown>): Promise<Record<str
   return { statut: 'pret', nb_pages: c.nb_pages, pages: await lirePages(c) };
 }
 
+// ── Action « synthese » (URBA-1) ─────────────────────────────────────────────
+/**
+ * Corps : { action: 'synthese', entree: EntreeSynthese } — les sorties des outils du chat (zonage, prescriptions,
+ * règlement lu, servitudes, Géorisques, PPR, Mérimée, contour). Calcul PUR (aucun réseau) : synthèse + bloc du chat.
+ */
+function actionSynthese(body: Record<string, unknown>): Record<string, unknown> {
+  const e = body.entree as EntreeSynthese | undefined;
+  if (!e || typeof e !== 'object' || typeof e.dateConsultation !== 'string' || !e.point) return { statut: 'erreur', message: 'entree de synthèse incomplète' };
+  const synthese = construireSynthese(e);
+  return { statut: 'pret', synthese, bloc: blocContraintes(synthese) };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ statut: 'erreur', message: 'POST uniquement' }, 405);
@@ -426,7 +444,8 @@ Deno.serve(async (req: Request) => {
   try {
     const r = body.action === 'extraire' ? await actionExtraire(body)
       : body.action === 'gpu' ? await actionGpu(body)
-      : { statut: 'erreur', message: "action inconnue (attendu : 'gpu' ou 'extraire')" };
+      : body.action === 'synthese' ? actionSynthese(body)
+      : { statut: 'erreur', message: "action inconnue (attendu : 'gpu', 'extraire' ou 'synthese')" };
     return json({ ...r, duree_ms: Date.now() - debut });
   } catch (e) {
     console.error('[plu-reglement]', errMsg(e));

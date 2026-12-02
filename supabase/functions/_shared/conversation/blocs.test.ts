@@ -45,17 +45,20 @@ function exemple(): MessageBlocs {
       { type: 'action', actions: [{ action: 'afficher_bilan', objet: { type: 'bilan', id: 'liv-bilan' } }] },
       // CONFIG-1 : 14e type (configurateur de mission) — aucun prix dans le bloc.
       { type: 'configurateur_mission', missionId: 'mc-1', titre: 'Votre dossier', selection: ['M01', 'M03'], versionGrille: '2026-12-a', empreinteCatalogue: '0a393c07' },
+      // URBA-1 : 15e type (contraintes réglementaires) — construit par le code, jamais « conforme ».
+      { type: 'contraintes_reglementaires', zone: 'UC', document: 'PLU synthétique', statutGlobal: 'a_verifier_professionnel', messageStatut: 'À vérifier.',
+        regles: [{ libelle: 'Hauteur maximale', valeur: '7 m', statut: 'lue', source: 'PLU synthétique', reference: 'Article UC 10, p. 29' }], risques: [], nonResolues: [], dateConsultation: '02/12/2026' },
     ],
   };
 }
 
-test('un message complet couvre les 14 types et passe sans erreur', () => {
+test('un message complet couvre les 15 types et passe sans erreur', () => {
   const m = exemple();
   assert.deepEqual(new Set(m.blocs.map((b) => b.type)), new Set(TYPES_BLOCS));
   const r = validerMessageBlocs(JSON.parse(JSON.stringify(m)));
   assert.equal(r.ok, true);
   assert.deepEqual(r.erreurs, []);
-  assert.equal(r.message?.blocs.length, 14);
+  assert.equal(r.message?.blocs.length, 15);
   assert.ok(r.message?.blocs.every((b) => b.type !== 'bloc_invalide'));
   assert.equal(Object.keys(LIBELLES_BLOC).length, TYPES_BLOCS.length);
 });

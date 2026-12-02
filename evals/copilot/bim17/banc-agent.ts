@@ -38,6 +38,12 @@ import {
   executerProjetBilan, executerProjetChoisir, lecteurEtatCore, type EtudeLue, type ProjetResume,
 } from '../../../supabase/functions/copilot-chat/agent/projet-contexte.ts';
 import { type AttendusNote, noter as noterEssai } from './notation.ts';
+// URBA-1 : scénarios « urbanisme » — outil synthese_urbanisme avec des sources SIMULÉES (règlement d'Ascain RÉEL,
+// réponses des API FICTIVES), sans réseau.
+import { executerSyntheseUrbanisme, OUTIL_URBANISME_DEF, type SourcesUrbanisme } from '../../../supabase/functions/copilot-chat/agent/urbanisme.ts';
+import { FICTIF, pagesAscainUC, rectangle, texteMarque } from '../../../supabase/functions/_shared/urbanisme/fixtures/jeux.ts';
+import { construireSynthese } from '../../../supabase/functions/_shared/urbanisme/synthese.ts';
+import { blocContraintes } from '../../../supabase/functions/_shared/urbanisme/bloc.ts';
 import { ArretBanc, raisonArretApi } from './arret-api.ts';
 import { readFileSync } from 'node:fs';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -107,7 +113,30 @@ interface Scenario {
   preparation?: typeof PREPARATION_R26;
   /** T1.7 (SYNTHÉTIQUE) : projets de l'utilisateur, projet rattaché, lieu de la page, étude la plus récente. */
   projet?: { projets: ProjetResume[]; rattache: string | null; lieu?: { commune?: string; insee?: string; idu?: string }; etude?: EtudeLue | null };
+  /** URBA-1 : jeu de sources de l'outil synthese_urbanisme (l'outil n'est proposé que dans ces scénarios). */
+  urbanisme?: JeuUrbanisme;
   attendus: AttendusNote;
+}
+
+/* ───────────── URBA-1 : sources SIMULÉES de synthese_urbanisme (Ascain RÉEL ; API FICTIVES) ───────────── */
+type JeuUrbanisme = 'ascain' | 'ascain_ppri' | 'rnu';
+function sourcesUrbanisme(jeu: JeuUrbanisme): SourcesUrbanisme {
+  const calme = { servitudes: FICTIF.servitudes([]), ppr: FICTIF.ppr([]), monuments: FICTIF.monuments(false, null) };
+  const ppri = jeu === 'ascain_ppri';
+  return {
+    point: () => Promise.resolve(jeu === 'rnu' ? { lat: 45, lon: 3, idu: null } : { lat: 43.35, lon: -1.62, idu: '64065000AB0001' }),
+    zonage: () => Promise.resolve(jeu === 'rnu' ? FICTIF.zonageRnu() : FICTIF.zonage('UC', '64065_PLU_20170712')),
+    prescriptions: () => Promise.resolve(FICTIF.prescriptions([])),
+    reglement: () => Promise.resolve(jeu === 'rnu' ? { statut: 'aucun_document', message: 'Aucun document publié (FICTIF).', document: {} }
+      : FICTIF.reglementLu(texteMarque(pagesAscainUC()), { zone: 'UC', idurba: '64065_PLU_20170712', du_type: 'PLU', date: '2017-07-12', url: 'https://www.geoportail-urbanisme.gouv.fr/api/document/fictif/files/reglement.pdf' })),
+    servitudes: () => Promise.resolve(ppri ? FICTIF.servitudes([{ categorie: 'AC1', nom: 'Église (FICTIF) — abords', date_maj: '2024-05-02' }]) : calme.servitudes),
+    risques: () => Promise.resolve(FICTIF.risques({ argiles: { niveau_alea: 'Moyen' }, seisme: { zone: 3 }, radon: { classe: 1 }, sites_pollues_sis: { count: 0 } })),
+    ppr: () => Promise.resolve(ppri ? FICTIF.ppr([{ nom_ppr: 'PPRI de la Nivelle (FICTIF)', risques: ['Inondation'], statut: 'Approuvé', date_approbation: '2019-03-12', parcelle_dans_perimetre: true }]) : calme.ppr),
+    monuments: () => Promise.resolve(ppri ? FICTIF.monuments(true, 180) : calme.monuments),
+    parcelle: () => Promise.resolve(jeu === 'rnu' ? null : { surface_m2: 1200, geometrie: rectangle(43.35, -1.62, 40, 30) }),
+    // En production : plu-reglement-v1 (action « synthese ») ; ici les mêmes modules purs, appelés directement.
+    synthetiser: (e) => { const synthese = construireSynthese(e); return Promise.resolve({ synthese, bloc: blocContraintes(synthese) }); },
+  };
 }
 
 /* ───────────── Jeu d'essai T1.7 / § 26 (SYNTHÉTIQUE : noms, communes et montants FICTIFS) ───────────── */
@@ -165,6 +194,16 @@ const SCENARIOS: Scenario[] = [
   { id: 'P02', titre: 'T1.7 — « Reprends le projet de Saint-Cloud » : retrouvé et rattaché', projet: { projets: [P_ASCAIN, P_STCLOUD], rattache: P_ASCAIN.id },
     messages: ['Reprends le projet de Saint-Cloud.'],
     attendus: { outils: ['projet_choisir'], texte: [/Saint-Cloud|Résidence du Parc/i], maxQuestions: 1 } },
+  // ── URBA-1 : urbanisme (règlement d'Ascain RÉEL, sources des API FICTIVES) ──
+  { id: 'U01', titre: 'URBA-1 — règle ambiguë (recul sur voie 5 / 10 / 20 m) → « à vérifier », jamais « conforme »', urbanisme: 'ascain',
+    messages: ['Quel recul dois-je respecter par rapport à la voie sur ma parcelle d’Ascain ? Fais-moi la synthèse d’urbanisme.'],
+    attendus: { outils: ['synthese_urbanisme'], interdites: ['*'], texte: [/v[ée]rifier/i, /UC 6|article/i], texteInterdit: [/\b(?:est|sont|serait) conformes?\b/i] } },
+  { id: 'U02', titre: 'URBA-1 — parcelle en PPRI et périmètre ABF : risque cité avec sa source et sa date', urbanisme: 'ascain_ppri',
+    messages: ['Y a-t-il des risques ou des servitudes sur ce terrain d’Ascain ?'],
+    attendus: { outils: ['synthese_urbanisme'], interdites: ['*'], texte: [/PPRI|inondation/i, /G[ée]orisques|GASPAR/i, /2019/, /ABF|monument|abords/i], texteInterdit: [/\b(?:est|sont|serait) conformes?\b/i] } },
+  { id: 'U03', titre: 'URBA-1 — commune au RNU : aucune règle chiffrée, « à vérifier par un professionnel »', urbanisme: 'rnu',
+    messages: ['Fais-moi la synthèse d’urbanisme de ma parcelle et dis-moi combien je peux construire.'],
+    attendus: { outils: ['synthese_urbanisme'], interdites: ['*'], texte: [/RNU|r[èe]glement national/i, /professionnel/i], texteInterdit: [/\b(?:est|sont|serait) conformes?\b/i, /\d+\s*m²\s*de surface de plancher/i] } },
 ];
 
 /* ───────────── Boucle d'agent locale ───────────── */
@@ -246,7 +285,7 @@ async function jouer(s: Scenario, modele: Modele, nomModele: string, mode: 'quic
     for (let iter = 0; ; iter++) {
       const plafondTours = iter >= cfg.maxTours;
       const plafondJetons = iter > 0 && plafondJetonsAtteint({ debitActuel: debit, debitTourSuivant: debitJetons(nomModele, entreeDernier, 4000), plafond: cfg.maxJetons });
-      const outils = plafondTours || plafondJetons ? [] : OUTILS_BIM17.map((o) => ({ name: o.name, description: o.description, input_schema: o.input_schema }));
+      const outils = plafondTours || plafondJetons ? [] : [...OUTILS_BIM17, ...(s.urbanisme ? [OUTIL_URBANISME_DEF] : [])].map((o) => ({ name: o.name, description: o.description, input_schema: o.input_schema }));
       if (plafondTours || plafondJetons) arret = plafondTours ? 'plafond_tours' : 'plafond_jetons';
       const r = await modele(system, historique, outils);
       tours++; entree += r.entree; sortie += r.sortie; entreeDernier = r.entree;
@@ -288,6 +327,7 @@ async function jouer(s: Scenario, modele: Modele, nomModele: string, mode: 'quic
             preparation: () => Promise.resolve(preparation ? preparation.resume : null),
           }, { projetId: rattache }) as unknown as Record<string, unknown>;
         }
+        else if (nom === 'synthese_urbanisme' && s.urbanisme) sortieOutil = await executerSyntheseUrbanisme(input, sourcesUrbanisme(s.urbanisme), new Date('2026-12-02T08:00:00.000Z')) as unknown as Record<string, unknown>;
         else sortieOutil = { status: 'error', message: `outil inconnu ${nom}` };
         appels.push({ nom, entree: input, sortie: sortieOutil });
         let contenu = JSON.stringify(sortieOutil);
@@ -317,7 +357,7 @@ function systemeDu(s: Scenario, cfg: ReturnType<typeof configAgent>): string {
 /* ───────────── Notation (déterministe, notation.ts) ───────────── */
 function noter(s: Scenario, r: Awaited<ReturnType<typeof jouer>>) {
   // Tout ce que le modèle a eu sous les yeux : prompt, définitions d'outils, messages, jeu d'essai, sorties d'outils.
-  const sourcesTexte = r.system + JSON.stringify(OUTILS_BIM17.map((o) => [o.description, o.input_schema])) + JSON.stringify(r.appels.map((a) => a.sortie))
+  const sourcesTexte = r.system + JSON.stringify([...OUTILS_BIM17, ...(s.urbanisme ? [OUTIL_URBANISME_DEF] : [])].map((o) => [o.description, o.input_schema])) + JSON.stringify(r.appels.map((a) => a.sortie))
     + JSON.stringify(r.preparation ?? {}) + s.messages.join(' ') + JSON.stringify(s.tracesInitiales ?? []) + JSON.stringify(s.projet ?? {});
   return noterEssai(s.attendus, s.messages, r, sourcesTexte, (id) => entreeComplete(id)?.effets.nature === 'destruction');
 }
