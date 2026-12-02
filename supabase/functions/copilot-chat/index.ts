@@ -5820,7 +5820,7 @@ async function toolRisksGeorisques(input: Record<string, unknown>, ctx: MimmozaC
     return avecAjustement(
       {
         status: 'ok', source: INTERNAL_FUNCTIONS.risks,
-        data: { ...summarizeRisks(raw), point_origine: pv ? pv.origine : 'aucun_point_verifie' },
+        data: { ...summarizeRisks(raw), point_origine: pv ? pv.origine : 'aucun_point_verifie', ...(pv ? { localisation: { lat: pv.lat, lon: pv.lon, idu: pv.idu, precision: pv.origine } } : {}) },
         ...(pv || ref.address ? {} : { message: NOTE_SANS_POINT_VERIFIE }),
       },
       insee,
@@ -6248,7 +6248,8 @@ async function toolPprDetail(input: Record<string, unknown>, ctx: MimmozaContext
     };
     const raw = await callInternalFunction(INTERNAL_FUNCTIONS.ppr, body);
     const s = summarizePprDedicated(raw);
-    const data = { ...(s.data ?? {}), point_origine: pv ? pv.origine : 'aucun_point_verifie' };
+    // MEP5-CORR : le point VÉRIFIÉ est rendu (data.localisation) pour que les cartes thématiques du chat se centrent.
+    const data = { ...(s.data ?? {}), point_origine: pv ? pv.origine : 'aucun_point_verifie', ...(pv ? { localisation: { lat: pv.lat, lon: pv.lon, idu: pv.idu, precision: pv.origine } } : {}) };
     const message = pv ? s.message : [s.message, NOTE_SANS_POINT_VERIFIE].filter(Boolean).join(' ');
     return avecAjustement(
       avecInseeAval({ status: s.status, source: INTERNAL_FUNCTIONS.ppr, data, message }, raw),
