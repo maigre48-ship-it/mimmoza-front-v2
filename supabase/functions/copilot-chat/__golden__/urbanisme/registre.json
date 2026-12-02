@@ -1,7 +1,7 @@
 {
   "format": "mimmoza-registre-outils",
-  "version": "1.0.0+meta-3+synthese_urbanisme",
-  "nombre": 263,
+  "version": "1.0.0+meta-4+synthese_urbanisme",
+  "nombre": 264,
   "outils": [
     {
       "id": "get_etude_parcelle",
@@ -4348,6 +4348,58 @@
       },
       "journalisation": "sans-entrees-sensibles",
       "idempotence": "non-idempotent",
+      "modes": [
+        "quick",
+        "advanced",
+        "report"
+      ],
+      "schemaSortieDetaille": false
+    },
+    {
+      "id": "calculer_capacite",
+      "origine": "copilot-chat",
+      "visibleDuModele": true,
+      "alias": [],
+      "famille": "bim17",
+      "executant": "edge",
+      "effet": "lecture",
+      "risque": "faible",
+      "risqueVariable": false,
+      "confirmation": "jamais",
+      "permissions": {
+        "portee": "public",
+        "sessionRequise": false
+      },
+      "preconditions": [],
+      "dependances": {
+        "lit": [
+          "plu"
+        ],
+        "ecrit": []
+      },
+      "cout": {
+        "jetonsMimmoza": 0,
+        "eurFournisseur": "inconnu",
+        "gpu": false,
+        "source": "commentaire du case (executeTool) ou du module agent : aucun jeton débité par l’outil"
+      },
+      "duree": {
+        "typiqueS": "inconnu",
+        "maxS": "inconnu"
+      },
+      "validationEntree": "signalee",
+      "retry": {
+        "tentatives": 2,
+        "backoffMs": 400,
+        "surCodes": [
+          "indisponible"
+        ]
+      },
+      "journalisation": "complete",
+      "idempotence": {
+        "portee": "requete",
+        "dureeS": 120
+      },
       "modes": [
         "quick",
         "advanced",

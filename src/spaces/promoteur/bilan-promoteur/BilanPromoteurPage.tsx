@@ -147,7 +147,7 @@ const DEFAULT_ASSUMPTIONS: Assumptions = {
   salePriceEurM2Hab: 5200, commercialisationPct: 100, coefVendable: 1.0, landPriceEur: NaN,
   notaryFeesPct: 7.5, acquisitionTaxesPct: 0, worksCostEurM2Sdp: COUT_BATIMENT_REF_EUR_M2_SDP, vrdPct: 6, extPct: 3,
   contingencyPct: 3, surveyorEur: 6000, geotechEur: 12000, moePct: 10, betPct: 3,
-  spsCtOpcEur: 15000, insuranceDoPct: 2, miscEur: 8000, marketingPctCa: 2, marketingFixedEur: 0,
+  spsCtOpcEur: 15000, insuranceDoPct: 2, miscEur: 8000, marketingPctCa: 5, marketingFixedEur: 0,
   financingRatePct: 4, financingFeesEur: 8000, taxeAmenagementEurM2Sdp: TAXE_AMENAGEMENT_EUR_M2_SDP,
   terrassementEur: 0,
   structureCostEurM2Sdp: 1100, facadeCostEurM2: 180, roofTerrasseCostEurM2: 180,

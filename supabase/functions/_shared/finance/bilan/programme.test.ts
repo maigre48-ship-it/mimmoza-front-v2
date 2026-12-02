@@ -10,7 +10,9 @@ import { calculerBilanUnique } from './moteur.ts';
 import { calculateChatBilan } from '../chatBilan.ts';
 
 /** Ascain, 02/12 : « Sdp 350 m², prix de vente 5 500 €/m², foncier 500 100 € » ; coût 2 145 €/m² SDP de get_couts_construction. */
-const ASCAIN: EntreesProgramme = { titre: 'Ascain AI0001+AI0002', sdpM2: 350, prixVenteEurM2: 5500, foncierEur: 500_100, coutTravauxEurM2Sdp: 2145, provenances: { coutTravauxEurM2Sdp: 'outil' } };
+// Intégration 5 : le cas de référence garde la commercialisation à 2 % du CA, celle du calcul à la main de BILAN-2
+// (journal § 2) ; le nouveau défaut (5 %, décision D2) est vérifié à part, plus bas (« Ascain — défaut D2 »).
+const ASCAIN: EntreesProgramme = { titre: 'Ascain AI0001+AI0002', sdpM2: 350, prixVenteEurM2: 5500, foncierEur: 500_100, coutTravauxEurM2Sdp: 2145, provenances: { coutTravauxEurM2Sdp: 'outil' }, taux: { commercialisationPctCa: 2 } };
 const poste = (r: ReturnType<typeof bilanProgramme>, cle: string) => r.bilan!.postes.find((x) => x.cle === cle)?.montant_eur;
 
 test('Ascain — programme : SHAB = 350 × 0,85 = 297,5 m², 4 logements de 62 m² (arrondi inférieur)', () => {
@@ -152,14 +154,29 @@ test('calculer_bilan_financier en mode programme : postes déclarés refusés ; 
   assert.equal(d.kind, 'chat_bilan_vente_v1');
   assert.equal(d.base_montants, 'HT');
   assert.equal(d.recettes_eur, 1_363_542);
-  assert.equal(d.cout_total_eur, 1_590_398);
-  assert.equal(d.resultat_eur, -226_856);
+  // Défaut D2 (5 %) : 1 590 398 + 40 906 (commercialisation) + 2 609 (intérêts) — voir le test « Ascain — défaut D2 ».
+  assert.equal(d.cout_total_eur, 1_633_913);
+  assert.equal(d.resultat_eur, -270_371);
   assert.ok(Math.abs(d.recettes_eur - d.cout_total_eur - d.resultat_eur) <= 1, 'contrôle de la fiche (rendu/adaptateurs/bilan.ts)');
-  assert.equal(d.a_citer.resultat_eur, '-226 856 €');
+  assert.equal(d.a_citer.resultat_eur, '-270 371 €');
   assert.match(String(d.question_unique), /TTC/);
   assert.ok((d.hypotheses as unknown as string[]).every((x) => typeof x === 'string'));
   assert.ok((d.hypotheses as unknown as string[]).some((x) => /Coût des travaux : 2145 €\/m² SDP HT — get_couts_construction/.test(x)));
   assert.doesNotMatch(String((ok as { source: string }).source), /fiscalité du résultat/);
   const sansFoncier = calculateChatBilan({ sdp_m2: 350, prix_vente_m2_eur: 5500 });
   assert.equal(sansFoncier.status, 'partial');
+});
+
+test('Ascain — défaut D2 (intégration 5) : commercialisation 5 % du CA ; écart au cas à 2 % recalculé à la main', () => {
+  const { taux: _taux, ...sansTaux } = ASCAIN;
+  const d2 = bilanProgramme(sansTaux), ref = bilanProgramme(ASCAIN);
+  // Commercialisation : 5 % × 1 363 541,67 = 68 177,08 → 68 177 (contre 2 % → 27 271 ; écart 40 906).
+  assert.equal(poste(d2, 'commercial.pct'), 68_177);
+  assert.equal(poste(ref, 'commercial.pct'), 27_271);
+  // Intérêts : la commercialisation est financée pendant les ventes → 30 783,08 € devient 33 392,12 € (écart 2 609).
+  const i = calculerBilanUnique(entreesDepuisProgramme(sansTaux).entrees).couts.find((x) => x.cle === 'financier.interets')!.montantHT.valeur;
+  assert.ok(Math.abs(i - 33_392.12) <= 0.01, String(i));
+  // Résultat : −226 856 − 40 906 − 2 609 = −270 371 €.
+  assert.equal(d2.bilan!.resultat_eur, -270_371);
+  assert.equal(d2.a_citer.resultat_eur, '-270 371 €');
 });

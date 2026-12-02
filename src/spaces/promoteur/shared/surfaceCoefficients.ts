@@ -27,7 +27,9 @@ export type BuildingKind = 'COLLECTIF' | 'INDIVIDUEL';
  * habitable une fois déduits circulations communes, murs, gaines et locaux
  * techniques.
  */
-export const SHAB_SDP_COLLECTIF = 0.82;
+// Intégration 5 (décision D1 d'Albé, 02/12/2026) : 0,82 → 0,85, aligné sur le moteur de bilan du tchat
+// (supabase/functions/_shared/finance/bilan/programme.ts, ratioShabSdp 0,85 [H] : borne basse 0,85–0,92 en collectif).
+export const SHAB_SDP_COLLECTIF = 0.85;
 
 /**
  * SHAB / SDP en logement INDIVIDUEL — pas de circulation commune, donc un
