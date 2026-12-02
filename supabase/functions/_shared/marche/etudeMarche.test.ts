@@ -69,8 +69,9 @@ test('grande ville FICTIVE : pas d’élargissement, neuf et ancien distincts, �
   const derniere = [...e.comparables.map((c) => c.date)].sort().pop()!;
   assert.equal(e.sources[0].luLe, AUJ);
   assert.ok(e.sources[0].donneesJusquau! >= derniere);
-  assert.match(e.synthese, /Ancien : médiane .* €\/m² sur \d+ ventes/);
-  assert.match(e.synthese, /Neuf \(VEFA\) : médiane/);
+  // MARCHE-2 (règle changée) : médianes par type, référence en tête.
+  assert.match(e.synthese, /Ancien — appartements : médiane .* €\/m² sur \d+ ventes/);
+  assert.match(e.synthese, /Neuf \(VEFA\) — appartements : médiane/);
   assert.ok(e.avertissements.some((a) => /Nettoyage DVF/.test(a) && /vente groupée/.test(a)));
 });
 
@@ -85,22 +86,24 @@ test('ville moyenne FICTIVE : rayon élargi et DÉCLARÉ, neuf absent dit absent
   assert.equal(e.segments.neuf.fourchette, null);
   const manque = e.manques.find((m) => m.startsWith('Prix du neuf'));
   assert.ok(manque && /3 VEFA sans surface/.test(manque) && /ne l’estime pas/.test(manque), manque);
-  assert.match(e.synthese, /Neuf : aucune vente en VEFA dans DVF, référence absente \(non estimée\)/);
+  assert.match(e.synthese, /Neuf : aucune vente en VEFA exploitable dans DVF, référence absente \(non estimée\)/); // MARCHE-2 : libellé
   assert.notEqual(e.confiance, 'elevee', 'élargi : jamais « élevée »');
 });
 
 test('village FICTIF : échantillon faible signalé, commune entière sur 60 mois, min–max, évolution non calculée', () => {
   const e = construireEtudeMarche(villageFictif(), params(VILLAGE_FICTIF));
   assert.deepEqual(e.perimetre.retenu, { rayonM: null, mois: 60 });
-  assert.equal(e.transactions, 5, 'la vente de 09/2021 est hors des 60 mois');
+  // MARCHE-2 (règle changée) : 60 mois comptés depuis la fin des données (08/10/2025), plus depuis le 02/12/2026 :
+  // la vente du 14/09/2021 y entre.
+  assert.equal(e.transactions, 6, 'la vente de 09/2021 est dans les 60 mois de données');
   assert.equal(e.echantillonFaible, true);
   assert.equal(e.confiance, 'faible');
-  assert.ok(e.avertissements[0].startsWith('Échantillon faible : 5 vente(s)'));
+  assert.ok(e.avertissements[0].startsWith('Échantillon faible : 6 vente(s)'));
   assert.ok(e.avertissements.some((a) => /communes voisines ne sont pas lues/.test(a)));
-  assert.equal(e.segments.ancien.mediane, 1409, '1195, 1406, 1409, 1467, 1571 €/m² (calcul à la main)');
+  assert.equal(e.segments.ancien.mediane, 1408, '1195, 1347, 1406, 1409, 1467, 1571 €/m² → (1406 + 1409) / 2 (calcul à la main)');
   assert.equal(e.segments.ancien.fourchette?.nature, 'min_max');
   assert.equal(e.evolution.pct, null);
-  assert.ok(e.manques.some((m) => m.startsWith('Évolution des prix : évolution non calculée')));
+  assert.ok(e.manques.some((m) => m.startsWith('Évolution des prix (ancien, maisons) : évolution non calculée'))); // MARCHE-2 : par type
   assert.ok(e.manques.some((m) => /pièces non renseignées/i.test(m)));
 });
 
@@ -157,7 +160,8 @@ function bloc(e: EtudeMarcheDvf) {
 test('bloc etude_marche : valide, chaque chiffre porte sa référence ET sa date, neuf / ancien séparés', () => {
   const e = construireEtudeMarche(grandeVilleFictive(), params(GRANDE_VILLE_FICTIVE));
   const b = bloc(e);
-  assert.equal(b.prixM2?.chiffre.valeur, e.segments.ancien.mediane);
+  assert.equal(b.prixM2?.chiffre.valeur, e.reference.ancien.mediane); // MARCHE-2 : prix principal = type de référence
+  assert.equal(b.typeReference, e.reference.type);
   assert.equal(b.transactions, e.transactions);
   const chiffres = [b.prixM2!.chiffre, b.fourchette!.bas, b.fourchette!.haut, b.evolution!.chiffre,
     ...b.segments!.flatMap((s) => [s.mediane, s.moyenne, s.fourchette?.bas, s.fourchette?.haut]),
@@ -168,7 +172,8 @@ test('bloc etude_marche : valide, chaque chiffre porte sa référence ET sa date
     assert.match(c!.ref, /^dvf-comparables-v1:99101#/);
     assert.equal(c!.date, e.sources[0].donneesJusquau);
   }
-  assert.deepEqual(b.segments!.map((s) => s.segment), ['ancien', 'neuf']);
+  // MARCHE-2 : totaux (tous types) puis une ligne par type vendu.
+  assert.deepEqual(b.segments!.map((s) => `${s.segment}${s.typeBien ? `:${s.typeBien}` : ''}`), ['ancien', 'neuf', 'ancien:Appartement', 'ancien:Maison', 'neuf:Appartement']);
   assert.equal(b.sources[0].date, e.sources[0].donneesJusquau);
   assert.ok(b.carte && b.carte.points.length === e.carte.points.length);
   assert.ok(b.serie!.length >= 3);

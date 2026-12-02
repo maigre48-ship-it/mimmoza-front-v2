@@ -63,23 +63,28 @@ const nomSur = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace
 
 export function documentDepuisBloc(bloc: BlocEtudeMarche, editeLe: string): DocumentEtudeMarche {
   const segs = bloc.segments ?? [];
-  const ancien = segs.find((s) => s.segment === 'ancien') ?? null;
-  const neuf = segs.find((s) => s.segment === 'neuf') ?? null;
+  // MARCHE-2 : prix principal = type de référence ; les lignes sans typeBien sont des totaux tous types.
+  const ref = bloc.typeReference;
+  const lib = (t?: string) => (t === 'Appartement' ? 'appartements' : t === 'Maison' ? 'maisons' : '');
+  const suffixeRef = ref ? `, ${lib(ref)}` : '';
+  const ancien = segs.find((s) => s.segment === 'ancien' && !!ref && s.typeBien === ref) ?? segs.find((s) => s.segment === 'ancien' && !s.typeBien) ?? null;
+  const neuf = segs.find((s) => s.segment === 'neuf' && !!ref && s.typeBien === ref) ?? segs.find((s) => s.segment === 'neuf' && !s.typeBien) ?? null;
+  const parType = segs.some((s) => !!s.typeBien);
   const zone = bloc.zone ?? 'zone non précisée';
   const indicateurs: LigneIndicateur[] = [];
   const ajouter = (libelle: string, valeur: string, c?: Chiffre | null) => indicateurs.push({ libelle, valeur, source: sourceDe(bloc, c) });
-  if (bloc.prixM2) ajouter(`Prix ${bloc.prixM2.statistique === 'median' ? 'médian' : 'moyen'} au m² — ancien`, eurM2(bloc.prixM2.chiffre), bloc.prixM2.chiffre);
-  else ajouter('Prix médian au m² — ancien', 'non publié (trop peu de ventes)');
-  if (ancien?.moyenne) ajouter('Prix moyen au m² — ancien', eurM2(ancien.moyenne), ancien.moyenne);
-  if (bloc.fourchette) ajouter('Fourchette de prix — ancien', fourchetteTexte(bloc.fourchette), bloc.fourchette.bas);
+  if (bloc.prixM2) ajouter(`Prix ${bloc.prixM2.statistique === 'median' ? 'médian' : 'moyen'} au m² — ancien${suffixeRef}`, eurM2(bloc.prixM2.chiffre), bloc.prixM2.chiffre);
+  else ajouter(`Prix médian au m² — ancien${suffixeRef}`, 'non publié (trop peu de ventes)');
+  if (ancien?.moyenne) ajouter(`Prix moyen au m² — ancien${suffixeRef}`, eurM2(ancien.moyenne), ancien.moyenne);
+  if (bloc.fourchette) ajouter(`Fourchette de prix — ancien${suffixeRef}`, fourchetteTexte(bloc.fourchette), bloc.fourchette.bas);
   ajouter('Ventes retenues (neuf et ancien)', bloc.transactions === null ? '—' : grouper(bloc.transactions));
-  if (neuf) ajouter('Prix médian au m² — neuf (VEFA)', neuf.mediane ? eurM2(neuf.mediane) : 'absent des données — non estimé', neuf.mediane);
+  if (neuf) ajouter(`Prix médian au m² — neuf (VEFA)${neuf.typeBien ? `, ${lib(neuf.typeBien)}` : ''}`, neuf.mediane ? eurM2(neuf.mediane) : 'absent des données — non estimé', neuf.mediane);
   if (bloc.evolution) ajouter(`Évolution des prix (${bloc.evolution.periode})`, `${bloc.evolution.chiffre.valeur > 0 ? '+' : ''}${grouper(bloc.evolution.chiffre.valeur, 1)} %`, bloc.evolution.chiffre);
   else ajouter('Évolution des prix', 'non calculée (voir données manquantes)');
 
   const segments = {
     tete: ['Segment', 'Ventes', 'Médiane', 'Moyenne', 'Fourchette', 'Remarque'],
-    lignes: segs.map((s) => [LIB_SEGMENT[s.segment], grouper(s.transactions), eurM2(s.mediane), eurM2(s.moyenne), fourchetteTexte(s.fourchette ?? null), s.motif ?? '']),
+    lignes: segs.map((s) => [`${LIB_SEGMENT[s.segment]}${s.typeBien ? ` — ${lib(s.typeBien)}` : parType ? ' — tous types' : ''}`, grouper(s.transactions), eurM2(s.mediane), eurM2(s.moyenne), fourchetteTexte(s.fourchette ?? null), s.motif ?? '']),
   };
   const typologies = bloc.typologies?.length
     ? { tete: ['Typologie', 'Ventes', 'Part', 'Médiane'], lignes: bloc.typologies.map((t) => [t.libelle, grouper(t.transactions), `${grouper(t.partPct, 1)} %`, t.mediane ? eurM2(t.mediane) : 'moins de 5 ventes']) }

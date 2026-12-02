@@ -38,7 +38,7 @@ test('adaptateur : sortie get_dvf_comparables avec `etude` → bloc enrichi ; sa
   const e = JSON.parse(JSON.stringify(etude(grandeVilleFictive(), GRANDE_VILLE_FICTIVE)));
   const b = etudeMarcheDepuisDvf({ id: 'tc-1', name: 'get_dvf_comparables', status: 'success', output: { status: 'ok', source: 'dvf-comparables-v1', data: { empty: false, etude: e } } }, 'Grande-Ville-FICTIF');
   assert.ok(b && b.segments && b.carte && b.typologies);
-  assert.equal(b!.prixM2?.chiffre.ref, 'dvf-comparables-v1:tc-1#segments.ancien.mediane');
+  assert.equal(b!.prixM2?.chiffre.ref, 'dvf-comparables-v1:tc-1#parType.ancien.Appartement.mediane'); // MARCHE-2 : type de référence
   const ancien = etudeMarcheDepuisDvf({ id: 'tc-2', name: 'get_dvf_comparables', status: 'success', output: { status: 'ok', source: 'dvf-comparables-v1', data: { empty: false, stats: { transactions_count: 12, price_median_eur_m2: 4000 }, comparables: [] } } });
   assert.equal(ancien?.segments, undefined);
   assert.equal(ancien?.prixM2?.chiffre.valeur, 4000);

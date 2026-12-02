@@ -40,8 +40,13 @@ export function EtudeMarche({ bloc }: { bloc: BlocEtudeMarche }) {
   const [erreurExport, setErreurExport] = useState<string | null>(null);
   const comps = bloc.comparables ?? [];
   const segs = bloc.segments ?? [];
-  const ancien = segs.find((s) => s.segment === 'ancien');
-  const neuf = segs.find((s) => s.segment === 'neuf');
+  // MARCHE-2 : lignes par type (typeBien) ; le prix principal est celui du type de référence, les totaux restent des effectifs.
+  const ref = bloc.typeReference;
+  const lib = (t?: string) => (t === 'Appartement' ? 'appartements' : t === 'Maison' ? 'maisons' : '');
+  const ancien = segs.find((s) => s.segment === 'ancien' && !!ref && s.typeBien === ref) ?? segs.find((s) => s.segment === 'ancien' && !s.typeBien);
+  const neuf = segs.find((s) => s.segment === 'neuf' && !!ref && s.typeBien === ref) ?? segs.find((s) => s.segment === 'neuf' && !s.typeBien);
+  const autreAncien = ref ? segs.find((s) => s.segment === 'ancien' && !!s.typeBien && s.typeBien !== ref && !!s.mediane) : undefined;
+  const suffixeRef = ref ? `, ${lib(ref)}` : '';
   const typos = bloc.typologies ?? [];
   const avecCarte = !!bloc.carte && bloc.carte.points.length > 0;
   const enrichi = segs.length > 0;
@@ -68,11 +73,12 @@ export function EtudeMarche({ bloc }: { bloc: BlocEtudeMarche }) {
       )}
       {bloc.synthese && <p className="mzr-texte">{bloc.synthese}</p>}
       <dl className="mzr-kpis">
-        {bloc.prixM2 && <div className="mzr-kpi" title={titreChiffre(bloc.prixM2.chiffre)}><dt>Prix {bloc.prixM2.statistique === 'median' ? 'médian' : 'moyen'}{enrichi ? ' — ancien' : ''}</dt><dd className="mzr-kpi__valeur">{afficherChiffre(bloc.prixM2.chiffre)}</dd></div>}
-        {ancien?.moyenne && <div className="mzr-kpi" title={titreChiffre(ancien.moyenne)}><dt>Prix moyen — ancien</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{afficherChiffre(ancien.moyenne)}</dd></div>}
+        {bloc.prixM2 && <div className="mzr-kpi" title={titreChiffre(bloc.prixM2.chiffre)}><dt>Prix {bloc.prixM2.statistique === 'median' ? 'médian' : 'moyen'}{enrichi ? ` — ancien${suffixeRef}` : ''}</dt><dd className="mzr-kpi__valeur">{afficherChiffre(bloc.prixM2.chiffre)}</dd></div>}
+        {ancien?.moyenne && <div className="mzr-kpi" title={titreChiffre(ancien.moyenne)}><dt>Prix moyen — ancien{suffixeRef}</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{afficherChiffre(ancien.moyenne)}</dd></div>}
+        {autreAncien?.mediane && <div className="mzr-kpi" title={titreChiffre(autreAncien.mediane)}><dt>Prix médian — ancien, {lib(autreAncien.typeBien)}</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{afficherChiffre(autreAncien.mediane)}</dd></div>}
         {bloc.transactions !== null && <div className="mzr-kpi"><dt>Transactions analysées</dt><dd className="mzr-kpi__valeur">{bloc.transactions.toLocaleString('fr-FR')}</dd></div>}
         {bloc.fourchette && <div className="mzr-kpi" title={`${titreChiffre(bloc.fourchette.bas)} — ${titreChiffre(bloc.fourchette.haut)}`}><dt>{bloc.fourchette.nature === 'q1_q3' ? 'Fourchette (1er – 3e quartile)' : 'Fourchette (min – max)'}</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{afficherChiffre(bloc.fourchette.bas)} – {afficherChiffre(bloc.fourchette.haut)}</dd></div>}
-        {neuf && <div className="mzr-kpi" title={neuf.mediane ? titreChiffre(neuf.mediane) : (neuf.motif ?? undefined)}><dt>Prix médian — neuf (VEFA)</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{neuf.mediane ? afficherChiffre(neuf.mediane) : <span className="mzr-absent">Absent — non estimé</span>}</dd></div>}
+        {neuf && <div className="mzr-kpi" title={neuf.mediane ? titreChiffre(neuf.mediane) : (neuf.motif ?? undefined)}><dt>Prix médian — neuf (VEFA){neuf?.typeBien ? `, ${lib(neuf.typeBien)}` : ''}</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{neuf.mediane ? afficherChiffre(neuf.mediane) : <span className="mzr-absent">Absent — non estimé</span>}</dd></div>}
         {bloc.evolution && <div className="mzr-kpi" title={titreChiffre(bloc.evolution.chiffre)}><dt>Évolution ({bloc.evolution.periode})</dt><dd className={`mzr-kpi__valeur${bloc.evolution.chiffre.valeur > 0 ? ' mzr-positif' : bloc.evolution.chiffre.valeur < 0 ? ' mzr-negatif' : ''}`}>{bloc.evolution.chiffre.valeur > 0 ? '+' : ''}{afficherChiffre(bloc.evolution.chiffre)}</dd></div>}
       </dl>
       {bloc.serie && bloc.serie.length >= 3 && <Courbe serie={bloc.serie} />}
@@ -87,7 +93,7 @@ export function EtudeMarche({ bloc }: { bloc: BlocEtudeMarche }) {
             <caption className="mzr-visuellement-cache">Neuf et ancien</caption>
             <thead><tr><th scope="col">Segment</th><th scope="col">Ventes</th><th scope="col">Médiane</th><th scope="col">Moyenne</th><th scope="col">Fourchette</th></tr></thead>
             <tbody>{segs.map((s) => (
-              <tr key={s.segment}><td>{s.segment === 'neuf' ? 'Neuf (VEFA)' : 'Ancien'}</td><td>{s.transactions.toLocaleString('fr-FR')}</td>
+              <tr key={`${s.segment}-${s.typeBien ?? 'tous'}`}><td>{s.segment === 'neuf' ? 'Neuf (VEFA)' : 'Ancien'}{s.typeBien ? ` — ${lib(s.typeBien)}` : (segs.some((x) => !!x.typeBien) ? ' — tous types' : '')}</td><td>{s.transactions.toLocaleString('fr-FR')}</td>
                 <td>{s.mediane ? eur(s.mediane) : <span className="mzr-absent">{s.motif ?? 'non publiée'}</span>}</td><td>{eur(s.moyenne)}</td>
                 <td>{s.fourchette ? `${eur(s.fourchette.bas)} – ${eur(s.fourchette.haut)}` : '—'}</td></tr>
             ))}</tbody>

@@ -254,9 +254,14 @@ export interface Comparable {
 /** MARCHE-1 : neuf = ventes en VEFA ; ancien = ventes (« Vente »). Jamais confondus. */
 export type SegmentMarche = 'ancien' | 'neuf';
 export const SEGMENTS_MARCHE: readonly SegmentMarche[] = ['ancien', 'neuf'];
+/** MARCHE-2 : appartements et maisons ont des médianes séparées (absent = tous types confondus). */
+export type TypeBienMarche = 'Appartement' | 'Maison';
+export const TYPES_BIEN_MARCHE: readonly TypeBienMarche[] = ['Appartement', 'Maison'];
 /** MARCHE-1 : chiffres d'un segment. Médiane ou moyenne absentes = effectif insuffisant (`motif` le dit). */
 export interface SegmentEtude {
   readonly segment: SegmentMarche;
+  /** MARCHE-2 : type de bien de la ligne ; absent = tous types confondus. */
+  readonly typeBien?: TypeBienMarche;
   readonly transactions: number;
   readonly mediane: Chiffre | null;
   readonly moyenne: Chiffre | null;
@@ -294,6 +299,8 @@ export interface BlocEtudeMarche extends BlocBase {
   /** MARCHE-1 (facultatifs) : périmètre réel, segments neuf / ancien, typologies, carte, données manquantes, avertissements. */
   readonly perimetre?: string;
   readonly segments?: readonly SegmentEtude[];
+  /** MARCHE-2 : type de bien du prix principal (`prixM2`, `fourchette`, `evolution`, `serie`). */
+  readonly typeReference?: TypeBienMarche;
   readonly typologies?: readonly TypologieEtude[];
   readonly carte?: CarteEtude | null;
   readonly manques?: readonly string[];
@@ -727,7 +734,7 @@ function marche(o: Obj, chemin: string): Omit<BlocEtudeMarche, keyof BlocBase | 
   if (o.evolution !== undefined && o.evolution !== null) {
     const e = objet(o.evolution, `${chemin}.evolution`);
     cles(e, `${chemin}.evolution`, ['chiffre', 'periode']);
-    evolution = { chiffre: validerChiffre(e.chiffre, `${chemin}.evolution.chiffre`, ['PCT']), periode: texte(e.periode, `${chemin}.evolution.periode`, 60) };
+    evolution = { chiffre: validerChiffre(e.chiffre, `${chemin}.evolution.chiffre`, ['PCT']), periode: texte(e.periode, `${chemin}.evolution.periode`, 160) };
   }
   const sources = liste(o.sources, `${chemin}.sources`, 1, 10).map((s, i) => {
     const c = `${chemin}.sources[${i}]`;
@@ -743,17 +750,19 @@ function marche(o: Obj, chemin: string): Omit<BlocEtudeMarche, keyof BlocBase | 
   // MARCHE-1 : champs facultatifs (segments neuf / ancien, typologies, carte, manques, avertissements, périmètre).
   let segments: SegmentEtude[] | undefined;
   if (o.segments !== undefined) {
-    segments = liste(o.segments, `${chemin}.segments`, 0, 2).map((s, i) => {
+    segments = liste(o.segments, `${chemin}.segments`, 0, 6).map((s, i) => {
       const c = `${chemin}.segments[${i}]`; const x = objet(s, c);
-      cles(x, c, ['segment', 'transactions', 'mediane', 'moyenne', 'fourchette', 'motif']);
+      cles(x, c, ['segment', 'typeBien', 'transactions', 'mediane', 'moyenne', 'fourchette', 'motif']);
       return {
-        segment: parmi(x.segment, `${c}.segment`, SEGMENTS_MARCHE), transactions: nombre(x.transactions, `${c}.transactions`, 0, 10_000_000, true),
+        segment: parmi(x.segment, `${c}.segment`, SEGMENTS_MARCHE),
+        ...(x.typeBien !== undefined ? { typeBien: parmi(x.typeBien, `${c}.typeBien`, TYPES_BIEN_MARCHE) } : {}),
+        transactions: nombre(x.transactions, `${c}.transactions`, 0, 10_000_000, true),
         mediane: chiffreOuNull(x.mediane, `${c}.mediane`, ['EUR_M2']), moyenne: chiffreOuNull(x.moyenne, `${c}.moyenne`, ['EUR_M2']),
         ...(x.fourchette !== undefined ? { fourchette: x.fourchette === null ? null : fourchetteM2(x.fourchette, `${c}.fourchette`) } : {}),
         ...(x.motif !== undefined ? { motif: texteOuNull(x.motif, `${c}.motif`, 300) } : {}),
       };
     });
-    if (new Set(segments.map((x) => x.segment)).size !== segments.length) throw new Refus(`${chemin}.segments`, 'segment en double');
+    if (new Set(segments.map((x) => `${x.segment}|${x.typeBien ?? ''}`)).size !== segments.length) throw new Refus(`${chemin}.segments`, 'segment en double');
   }
   let carte: CarteEtude | null | undefined;
   if (o.carte !== undefined) {
@@ -803,6 +812,7 @@ function marche(o: Obj, chemin: string): Omit<BlocEtudeMarche, keyof BlocBase | 
     confiance: parmi(o.confiance, `${chemin}.confiance`, ['elevee', 'moyenne', 'faible'] as const),
     ...(o.perimetre !== undefined ? { perimetre: texte(o.perimetre, `${chemin}.perimetre`, 200) } : {}),
     ...(segments !== undefined ? { segments } : {}),
+    ...(o.typeReference !== undefined ? { typeReference: parmi(o.typeReference, `${chemin}.typeReference`, TYPES_BIEN_MARCHE) } : {}),
     ...(o.typologies !== undefined ? { typologies: liste(o.typologies, `${chemin}.typologies`, 0, 20).map((t, i) => {
       const c = `${chemin}.typologies[${i}]`; const x = objet(t, c);
       cles(x, c, ['libelle', 'transactions', 'partPct', 'mediane']);
@@ -846,7 +856,7 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
     }
     case 'etude_marche': {
       const b = base(o, chemin, ['titre', 'zone', 'synthese', 'prixM2', 'transactions', 'fourchette', 'evolution', 'serie', 'comparables', 'sources', 'confiance',
-        'perimetre', 'segments', 'typologies', 'carte', 'manques', 'avertissements']);
+        'perimetre', 'segments', 'typeReference', 'typologies', 'carte', 'manques', 'avertissements']);
       return { type, ...b, ...marche(o, chemin) };
     }
     case 'galerie_images': {

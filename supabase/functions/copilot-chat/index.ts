@@ -2540,7 +2540,9 @@ function summarizeMarketStudy(
           + "N'écris jamais « rayon X km » pour ces chiffres : cite le périmètre réel. "
           + "Si perimetre = 'departement', dis explicitement qu'aucune médiane communale n'était calculable et que le chiffre est départemental. "
           + "Si nb_transactions_plafonne est vrai, écris « au moins N », jamais « N ». "
-          + "Les bornes min/max sont écrêtées à 500 et 25 000 €/m² par le filtrage : ne présente pas la fourchette comme l'amplitude réelle du marché.",
+          + "Les bornes min/max sont écrêtées à 500 et 25 000 €/m² par le filtrage : ne présente pas la fourchette comme l'amplitude réelle du marché. "
+          + "Ce bloc MÉLANGE neuf (VEFA) et ancien, maisons et appartements : ce n'est ni un prix du neuf ni un prix par type ; pour ceux-là, get_dvf_comparables.",
+        segments: 'neuf_et_ancien_melanges',
       } : null,
       // market-study « correctif B » : les onze parts démographiques ne sont
       // alimentées par AUCUNE requête communale — elles sortaient d'une table

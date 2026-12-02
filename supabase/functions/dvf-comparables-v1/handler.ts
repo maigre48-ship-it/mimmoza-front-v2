@@ -1,5 +1,10 @@
 // supabase/functions/dvf-comparables-v1/handler.ts
 // MARCHE-1 : logique de la fonction, SANS `serve` (importable par les tests sous Node / Deno). Point d'entrée : index.ts.
+// VERSION 2.2.0 — MARCHE-2 (02/12/2026, essai sur DVF réelles)
+//   - Période ancrée sur la dernière date des données (plus sur la date du jour) ; 12 mois de plus lus.
+//   - Neuf : VEFA sans surface bâtie lues par la surface Carrez du lot unique ; appartements et maisons séparés.
+//   - `stats` / `comps` = ancien du TYPE DE RÉFÉRENCE ; `evolution_pct` null quand l'évolution n'est qu'indicative.
+//   - Cache : clé « dvfc3:… » (forme de l'étude changée).
 // VERSION 2.1.0 — MARCHE-1 (02/12/2026)
 //   - Le calcul passe par le moteur PARTAGÉ _shared/marche/etudeMarche.ts : regroupement par mutation (les lignes
 //     répétées par parcelle ne comptent plus deux fois), ventes groupées écartées (la valeur foncière est celle de
@@ -261,8 +266,10 @@ async function saveToCache(key: string, payload: any): Promise<void> {
  */
 async function lireLignesDvf(dvfCode: string, moisMin: number): Promise<{ rows: Array<Record<string, string>>; anneesLues: number[] }> {
   const dep = dvfCode.slice(0, 2);
+  // MARCHE-2 : la période du moteur part de la DERNIÈRE date des données (DVF publiée avec ~6 à 12 mois de retard) :
+  // on lit 12 mois de plus que demandé, sinon le début de la période tomberait dans un millésime non lu.
   const dateLimit = new Date();
-  dateLimit.setMonth(dateLimit.getMonth() - Math.max(moisMin, 1));
+  dateLimit.setMonth(dateLimit.getMonth() - Math.max(moisMin, 1) - 12);
   const currentYear = new Date().getFullYear();
   const startYear = Math.max(2014, dateLimit.getFullYear());
   const years: number[] = [];
@@ -325,7 +332,7 @@ async function fetchDvfLive(params: {
   const etudier = () => construireEtudeMarche(lu.rows, {
     centre: { lat: refLat, lon: refLon },
     centreOrigine: pointSource === "payload" ? "point" : "centre_commune",
-    rayonM: radiusM, mois: horizonMonths, aujourdhui, moisDisponibles: moisLus, typeBien,
+    rayonM: radiusM, mois: horizonMonths, aujourdhui, moisDisponibles: 12 * lu.anneesLues.length, typeBien,
     commune: { insee: dvfCode, nom: lu.rows.find((r) => r.nom_commune)?.nom_commune ?? null },
     source: SOURCE_DVF(lu.anneesLues),
   });
@@ -337,7 +344,8 @@ async function fetchDvfLive(params: {
     etude = etudier();
   }
 
-  const a = etude.segments.ancien;
+  // MARCHE-2 : contrat historique = ANCIEN du type de référence (type demandé, sinon le plus vendu), jamais tous types mêlés.
+  const a = etude.reference.ancien;
   const q = a.fourchette?.nature === "q1_q3" ? a.fourchette : null;
   const stats: DvfStats = {
     transactions_count: a.transactions,
@@ -345,10 +353,10 @@ async function fetchDvfLive(params: {
     price_mean_eur_m2: a.moyenne,
     price_q1_eur_m2: q ? q.bas : null,
     price_q3_eur_m2: q ? q.haut : null,
-    evolution_pct: etude.evolution.pct,
+    evolution_pct: etude.evolution.indicatif ? null : etude.evolution.pct, // MARCHE-2 : jamais un % brut indicatif sans son avertissement
     surface_mean_m2: a.surfaceMoyenne,
   };
-  const comps: DvfComp[] = etude.comparables.filter((c) => c.segment === "ancien").slice(0, 8).map((c) => ({
+  const comps: DvfComp[] = etude.comparables.filter((c) => c.segment === "ancien" && c.type === etude.reference.type).slice(0, 8).map((c) => ({
     adresse: c.adresse, price_m2: c.prixM2, surface_m2: c.surfaceM2, date: c.date, type_local: c.type, distance_m: c.distanceM, commune: c.commune,
   }));
   return { stats, comps, etude };
@@ -399,7 +407,7 @@ export async function getDvfComparables(input: {
   // 2. Cache (résultat compact uniquement).
   // MARCHE-1 : préfixe « dvfc2 » — les anciennes entrées (sans étude, doublons non traités) ne sont plus relues.
   // Le point (parcelle) entre dans la clé : deux parcelles d'une même commune n'ont pas le même rayon.
-  const cacheKey = `dvfc2:${communeCode}:${lat.toFixed(4)},${lon.toFixed(4)}:${horizon_months}:${radius_km}:${type_local ?? "all"}`;
+  const cacheKey = `dvfc3:${communeCode}:${lat.toFixed(4)},${lon.toFixed(4)}:${horizon_months}:${radius_km}:${type_local ?? "all"}`;
   const cached = await getFromCache(cacheKey);
 
   // 3. Lecture live (ou cache).

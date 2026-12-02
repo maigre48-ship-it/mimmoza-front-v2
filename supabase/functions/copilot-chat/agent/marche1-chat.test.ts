@@ -47,9 +47,9 @@ Deno.test('MARCHE-1 — avec etude : relayée bornée, composant etude_marche va
   na.equal(validerBloc(b).erreur, null);
   na.equal(b.type, 'etude_marche');
   na.equal(b.zone, 'Grande-Ville-FICTIF');
-  na.equal(b.prixM2.chiffre.ref, 'dvf-comparables-v1:99101#segments.ancien.mediane');
+  na.equal(b.prixM2.chiffre.ref, 'dvf-comparables-v1:99101#parType.ancien.Appartement.mediane'); // MARCHE-2 : prix principal = ancien du type de référence
   na.equal(b.prixM2.chiffre.date, e.sources[0].donneesJusquau);
-  na.deepEqual(b.segments.map((x: any) => x.segment), ['ancien', 'neuf']);
+  na.deepEqual(b.segments.filter((x: any) => !x.typeBien).map((x: any) => x.segment), ['ancien', 'neuf']); // MARCHE-2 : + lignes par type
   // Offre au modèle : un marqueur, aucun chiffre recopié dans la description.
   const offre = offreAuModele(new ComposantsDuTour().ajouter('get_dvf_comparables', blocs));
   na.match(offre, /<!-- bloc:B1 --> → etude_marche : Étude de marché DVF — Grande-Ville-FICTIF/);

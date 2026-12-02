@@ -42,10 +42,12 @@ test('grande ville FICTIVE : contrat historique conservé (stats = ancien) + ét
     const r = await getDvfComparables({ commune_insee: c.insee, lat: c.lat, lon: c.lon, radius_km: 1, horizon_months: 24 }) as Record<string, any>;
     assert.equal(r.status, 'ok');
     assert.ok(r.etude, 'champ etude présent');
-    assert.equal(r.stats.transactions_count, r.etude.segments.ancien.transactions);
-    assert.equal(r.stats.price_median_eur_m2, r.etude.segments.ancien.mediane);
-    assert.equal(r.stats.price_q1_eur_m2, r.etude.segments.ancien.fourchette.bas);
-    assert.equal(r.stats.evolution_pct, r.etude.evolution.pct);
+    // MARCHE-2 (règle changée) : le contrat historique décrit l'ancien du TYPE DE RÉFÉRENCE, plus tous types mêlés ;
+    // une évolution seulement « indicative » n'y est pas recopiée en pourcentage brut.
+    assert.equal(r.stats.transactions_count, r.etude.reference.ancien.transactions);
+    assert.equal(r.stats.price_median_eur_m2, r.etude.reference.ancien.mediane);
+    assert.equal(r.stats.price_q1_eur_m2, r.etude.reference.ancien.fourchette.bas);
+    assert.equal(r.stats.evolution_pct, r.etude.evolution.indicatif ? null : r.etude.evolution.pct);
     assert.ok(r.comps.length > 0 && r.comps.length <= 8);
     assert.ok(Object.keys(r.comps[0]).sort().join() === 'adresse,commune,date,distance_m,price_m2,surface_m2,type_local');
     assert.equal(r.summary, r.etude.synthese);
@@ -79,5 +81,18 @@ test('aucune vente : no_data, sans chiffre', async () => {
     assert.equal(r.status, 'no_data');
     assert.equal(r.stats.price_median_eur_m2, null);
     assert.equal(r.comps.length, 0);
+  } finally { definirFetchPourTests(null); }
+});
+
+test('MARCHE-2 : période ancrée sur les données → 12 mois de plus lus (millésime de « aujourd’hui − 36 mois »)', async () => {
+  const c = GRANDE_VILLE_FICTIVE;
+  const s = fauxServeur(grandeVilleFictive(), c);
+  definirFetchPourTests(s.f);
+  try {
+    const r = await getDvfComparables({ commune_insee: c.insee, lat: c.lat, lon: c.lon, radius_km: 1, horizon_months: 24 }) as Record<string, any>;
+    const d = new Date(); d.setMonth(d.getMonth() - 36);
+    assert.ok(s.demandes.some((u) => u.includes(`/${d.getFullYear()}/communes/`)), `millésime ${d.getFullYear()} lu`);
+    assert.equal(r.etude.perimetre.jusquau, r.etude.sources[0].donneesJusquau, 'la période finit à la dernière date des données');
+    assert.equal(r.stats.price_median_eur_m2, r.etude.reference.ancien.mediane);
   } finally { definirFetchPourTests(null); }
 });
