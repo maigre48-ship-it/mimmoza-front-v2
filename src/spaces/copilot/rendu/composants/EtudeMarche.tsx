@@ -1,12 +1,18 @@
 // src/spaces/copilot/rendu/composants/EtudeMarche.tsx
 // UI-2 — Étude de marché (cahier § 9) : synthèse courte, indicateurs, courbe seulement si au moins 3 points datés,
 // comparables dépliables, sources et dates, niveau de confiance. Zéro invention : un indicateur absent n'est pas affiché.
+// MARCHE-1 : prix médian ET moyen, neuf / ancien distincts (le neuf absent est DIT absent, jamais estimé), typologies,
+// carte des ventes, données manquantes, avertissements (échantillon faible, périmètre élargi), export PDF et Word.
+// Les détails (neuf / ancien, typologies, carte, comparables) s'ouvrent à la demande.
 import { useState } from 'react';
-import type { BlocEtudeMarche } from '@shared/conversation/blocs';
+import type { BlocEtudeMarche, Chiffre } from '@shared/conversation/blocs';
 import { afficherChiffre, titreChiffre } from '../format';
 import { BarreActions, TitreBloc } from './communs';
+import { CarteVentes } from './CarteVentes';
 
 const CONFIANCE: Readonly<Record<BlocEtudeMarche['confiance'], string>> = { elevee: 'Confiance élevée', moyenne: 'Confiance moyenne', faible: 'Confiance faible' };
+const dateCourte = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : null);
+const eur = (c: Chiffre | null | undefined) => (c ? afficherChiffre(c) : '—');
 
 function Courbe({ serie }: { serie: NonNullable<BlocEtudeMarche['serie']> }) {
   const L = 320, H = 80, m = 6;
@@ -21,48 +27,119 @@ function Courbe({ serie }: { serie: NonNullable<BlocEtudeMarche['serie']> }) {
       <svg viewBox={`0 0 ${L} ${H}`} role="img" aria-label={resume} preserveAspectRatio="none">
         <path d={d} fill="none" stroke="var(--mpp-accent, #24577D)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
       </svg>
-      <figcaption className="mzr-secondaire">{serie[0].periode} → {serie[serie.length - 1].periode}</figcaption>
+      <figcaption className="mzr-secondaire">{serie[0].periode} → {serie[serie.length - 1].periode} (médiane annuelle de l’ancien)</figcaption>
     </figure>
   );
 }
 
+type Volet = 'segments' | 'typologies' | 'carte' | 'comparables';
+
 export function EtudeMarche({ bloc }: { bloc: BlocEtudeMarche }) {
-  const [details, setDetails] = useState(false);
+  const [volet, setVolet] = useState<Volet | null>(null);
+  const [export_, setExport] = useState<'pdf' | 'docx' | null>(null);
+  const [erreurExport, setErreurExport] = useState<string | null>(null);
   const comps = bloc.comparables ?? [];
+  const segs = bloc.segments ?? [];
+  // MARCHE-2 : lignes par type (typeBien) ; le prix principal est celui du type de référence, les totaux restent des effectifs.
+  const ref = bloc.typeReference;
+  const lib = (t?: string) => (t === 'Appartement' ? 'appartements' : t === 'Maison' ? 'maisons' : '');
+  const ancien = segs.find((s) => s.segment === 'ancien' && !!ref && s.typeBien === ref) ?? segs.find((s) => s.segment === 'ancien' && !s.typeBien);
+  const neuf = segs.find((s) => s.segment === 'neuf' && !!ref && s.typeBien === ref) ?? segs.find((s) => s.segment === 'neuf' && !s.typeBien);
+  const autreAncien = ref ? segs.find((s) => s.segment === 'ancien' && !!s.typeBien && s.typeBien !== ref && !!s.mediane) : undefined;
+  const suffixeRef = ref ? `, ${lib(ref)}` : '';
+  const typos = bloc.typologies ?? [];
+  const avecCarte = !!bloc.carte && bloc.carte.points.length > 0;
+  const enrichi = segs.length > 0;
+  const basculer = (v: Volet) => setVolet((x) => (x === v ? null : v));
+  const exporter = async (format: 'pdf' | 'docx') => {
+    setExport(format); setErreurExport(null);
+    try {
+      const { exporterEtudeMarche } = await import('../export/exporterEtudeMarche');
+      await exporterEtudeMarche(format, bloc);
+    } catch { setErreurExport('Le document n’a pas pu être généré. Réessayez.'); } finally { setExport(null); }
+  };
+  const volets: [Volet, string, boolean][] = [
+    ['segments', 'Neuf et ancien', segs.length > 0],
+    ['typologies', `Typologies (${typos.length})`, typos.length > 0],
+    ['carte', 'Carte des ventes', avecCarte],
+    ['comparables', `${comps.length} ventes comparables`, comps.length > 0],
+  ];
   return (
     <section className="mzr-bloc" aria-label={bloc.titre ?? 'Étude de marché'}>
       <TitreBloc>{bloc.titre ?? 'Étude de marché'}{bloc.zone ? ` — ${bloc.zone}` : ''}</TitreBloc>
+      {bloc.perimetre && <p className="mzr-secondaire">Périmètre : {bloc.perimetre}</p>}
+      {bloc.avertissements && bloc.avertissements.length > 0 && (
+        <ul className="mzr-avertissements" aria-label="Avertissements">{bloc.avertissements.map((a, i) => <li key={i}>{a}</li>)}</ul>
+      )}
       {bloc.synthese && <p className="mzr-texte">{bloc.synthese}</p>}
       <dl className="mzr-kpis">
-        {bloc.prixM2 && <div className="mzr-kpi" title={titreChiffre(bloc.prixM2.chiffre)}><dt>Prix {bloc.prixM2.statistique === 'median' ? 'médian' : 'moyen'}</dt><dd className="mzr-kpi__valeur">{afficherChiffre(bloc.prixM2.chiffre)}</dd></div>}
+        {bloc.prixM2 && <div className="mzr-kpi" title={titreChiffre(bloc.prixM2.chiffre)}><dt>Prix {bloc.prixM2.statistique === 'median' ? 'médian' : 'moyen'}{enrichi ? ` — ancien${suffixeRef}` : ''}</dt><dd className="mzr-kpi__valeur">{afficherChiffre(bloc.prixM2.chiffre)}</dd></div>}
+        {ancien?.moyenne && <div className="mzr-kpi" title={titreChiffre(ancien.moyenne)}><dt>Prix moyen — ancien{suffixeRef}</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{afficherChiffre(ancien.moyenne)}</dd></div>}
+        {autreAncien?.mediane && <div className="mzr-kpi" title={titreChiffre(autreAncien.mediane)}><dt>Prix médian — ancien, {lib(autreAncien.typeBien)}</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{afficherChiffre(autreAncien.mediane)}</dd></div>}
         {bloc.transactions !== null && <div className="mzr-kpi"><dt>Transactions analysées</dt><dd className="mzr-kpi__valeur">{bloc.transactions.toLocaleString('fr-FR')}</dd></div>}
         {bloc.fourchette && <div className="mzr-kpi" title={`${titreChiffre(bloc.fourchette.bas)} — ${titreChiffre(bloc.fourchette.haut)}`}><dt>{bloc.fourchette.nature === 'q1_q3' ? 'Fourchette (1er – 3e quartile)' : 'Fourchette (min – max)'}</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{afficherChiffre(bloc.fourchette.bas)} – {afficherChiffre(bloc.fourchette.haut)}</dd></div>}
+        {neuf && <div className="mzr-kpi" title={neuf.mediane ? titreChiffre(neuf.mediane) : (neuf.motif ?? undefined)}><dt>Prix médian — neuf (VEFA){neuf?.typeBien ? `, ${lib(neuf.typeBien)}` : ''}</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{neuf.mediane ? afficherChiffre(neuf.mediane) : <span className="mzr-absent">Absent — non estimé</span>}</dd></div>}
         {bloc.evolution && <div className="mzr-kpi" title={titreChiffre(bloc.evolution.chiffre)}><dt>Évolution ({bloc.evolution.periode})</dt><dd className={`mzr-kpi__valeur${bloc.evolution.chiffre.valeur > 0 ? ' mzr-positif' : bloc.evolution.chiffre.valeur < 0 ? ' mzr-negatif' : ''}`}>{bloc.evolution.chiffre.valeur > 0 ? '+' : ''}{afficherChiffre(bloc.evolution.chiffre)}</dd></div>}
       </dl>
       {bloc.serie && bloc.serie.length >= 3 && <Courbe serie={bloc.serie} />}
-      {comps.length > 0 && (
-        <div>
-          <button type="button" className="mzr-lien" aria-expanded={details} onClick={() => setDetails((d) => !d)}>
-            {details ? 'Masquer' : 'Voir'} les {comps.length} transactions comparables
-          </button>
-          {details && (
-            <div className="mzr-tableau">
-              <table>
-                <caption className="mzr-visuellement-cache">Transactions comparables</caption>
-                <thead><tr><th scope="col">Date</th><th scope="col">Type</th><th scope="col">Surface</th><th scope="col">Prix / m²</th><th scope="col">Distance</th></tr></thead>
-                <tbody>{comps.map((c, i) => (
-                  <tr key={i}><td>{c.date ? new Date(c.date).toLocaleDateString('fr-FR') : '—'}</td><td>{c.typeLocal ?? '—'}</td>
-                    <td>{c.surfaceM2 != null ? `${Math.round(c.surfaceM2)} m²` : '—'}</td><td>{Math.round(c.prixM2).toLocaleString('fr-FR')} €</td>
-                    <td>{c.distanceM != null ? `${c.distanceM} m` : '—'}</td></tr>
-                ))}</tbody>
-              </table>
-            </div>
-          )}
+      <div className="mzr-volets" role="group" aria-label="Détails de l’étude">
+        {volets.filter(([, , ok]) => ok).map(([v, libelle]) => (
+          <button key={v} type="button" className="mzr-lien" aria-expanded={volet === v} onClick={() => basculer(v)}>{volet === v ? 'Masquer' : 'Voir'} : {libelle}</button>
+        ))}
+      </div>
+      {volet === 'segments' && (
+        <div className="mzr-tableau">
+          <table>
+            <caption className="mzr-visuellement-cache">Neuf et ancien</caption>
+            <thead><tr><th scope="col">Segment</th><th scope="col">Ventes</th><th scope="col">Médiane</th><th scope="col">Moyenne</th><th scope="col">Fourchette</th></tr></thead>
+            <tbody>{segs.map((s) => (
+              <tr key={`${s.segment}-${s.typeBien ?? 'tous'}`}><td>{s.segment === 'neuf' ? 'Neuf (VEFA)' : 'Ancien'}{s.typeBien ? ` — ${lib(s.typeBien)}` : (segs.some((x) => !!x.typeBien) ? ' — tous types' : '')}</td><td>{s.transactions.toLocaleString('fr-FR')}</td>
+                <td>{s.mediane ? eur(s.mediane) : <span className="mzr-absent">{s.motif ?? 'non publiée'}</span>}</td><td>{eur(s.moyenne)}</td>
+                <td>{s.fourchette ? `${eur(s.fourchette.bas)} – ${eur(s.fourchette.haut)}` : '—'}</td></tr>
+            ))}</tbody>
+          </table>
         </div>
       )}
+      {volet === 'typologies' && (
+        <div className="mzr-tableau">
+          <table>
+            <caption className="mzr-visuellement-cache">Répartition des typologies</caption>
+            <thead><tr><th scope="col">Typologie</th><th scope="col">Ventes</th><th scope="col">Part</th><th scope="col">Médiane</th></tr></thead>
+            <tbody>{typos.map((t) => (
+              <tr key={t.libelle}><td>{t.libelle}</td><td>{t.transactions.toLocaleString('fr-FR')}</td>
+                <td><span className="mzr-barre" style={{ width: `${Math.max(2, t.partPct)}%` }} aria-hidden />{t.partPct.toLocaleString('fr-FR')} %</td>
+                <td>{t.mediane ? eur(t.mediane) : <span className="mzr-absent">moins de 5 ventes</span>}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      {volet === 'carte' && bloc.carte && <CarteVentes carte={bloc.carte} />}
+      {volet === 'comparables' && (
+        <div className="mzr-tableau">
+          <table>
+            <caption className="mzr-visuellement-cache">Transactions comparables</caption>
+            <thead><tr><th scope="col">Date</th>{enrichi && <th scope="col">Segment</th>}<th scope="col">Type</th><th scope="col">Surface</th><th scope="col">Prix / m²</th><th scope="col">Distance</th></tr></thead>
+            <tbody>{comps.map((c, i) => (
+              <tr key={i}><td>{dateCourte(c.date) ?? '—'}</td>{enrichi && <td>{c.segment === 'neuf' ? 'Neuf' : c.segment === 'ancien' ? 'Ancien' : '—'}</td>}<td>{c.typeLocal ?? '—'}</td>
+                <td>{c.surfaceM2 != null ? `${Math.round(c.surfaceM2)} m²` : '—'}</td><td>{Math.round(c.prixM2).toLocaleString('fr-FR')} €</td>
+                <td>{c.distanceM != null ? `${c.distanceM} m` : '—'}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      {bloc.manques && bloc.manques.length > 0 && (
+        <details className="mzr-manques"><summary>Données manquantes ({bloc.manques.length})</summary><ul>{bloc.manques.map((m, i) => <li key={i}>{m}</li>)}</ul></details>
+      )}
       <p className="mzr-secondaire">
-        {CONFIANCE[bloc.confiance]} · Sources : {bloc.sources.map((s) => `${s.nom}${s.date ? ` (données jusqu’au ${new Date(s.date).toLocaleDateString('fr-FR')})` : ' (date non précisée)'}`).join(' ; ')}
+        {CONFIANCE[bloc.confiance]} · Sources : {bloc.sources.map((s) => `${s.nom}${s.licence ? `, ${s.licence}` : ''}${s.date ? ` (données jusqu’au ${dateCourte(s.date) ?? s.date})` : ' (date non précisée)'}`).join(' ; ')}
       </p>
+      {enrichi && (
+        <div className="mzr-actions" role="group" aria-label="Exporter l’étude de marché">
+          <button type="button" className="mzr-bouton mzr-bouton--discret" disabled={export_ !== null} onClick={() => { void exporter('pdf'); }}>{export_ === 'pdf' ? 'Génération…' : 'Télécharger l’étude (PDF)'}</button>
+          <button type="button" className="mzr-bouton mzr-bouton--discret" disabled={export_ !== null} onClick={() => { void exporter('docx'); }}>{export_ === 'docx' ? 'Génération…' : 'Télécharger l’étude (Word)'}</button>
+          {erreurExport && <span role="alert" className="mzr-secondaire">{erreurExport}</span>}
+        </div>
+      )}
       {bloc.actions && <BarreActions actions={bloc.actions} />}
     </section>
   );

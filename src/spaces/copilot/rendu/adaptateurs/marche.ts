@@ -9,6 +9,8 @@
 // =============================================================================
 import type { BlocEtudeMarche, Chiffre, Comparable } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 import type { AppelOutil } from './bilan.ts';
+// MARCHE-1 : sortie enrichie (champ `data.etude`, dvf-comparables-v1 ≥ 2.1.0) → bloc complet (neuf / ancien, carte…).
+import { blocDepuisEtude } from '../../../../../supabase/functions/_shared/marche/blocEtudeMarche.ts';
 
 const estObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const fini = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -39,8 +41,12 @@ export function etudeMarcheDepuisDvf(appel: AppelOutil, zone?: string): BlocEtud
   const out = appel.output;
   if (!estObj(out) || out.status !== 'ok' || !estObj(out.data)) return null;
   const d = out.data;
-  if (d.empty === true) return null;
   const nomSource = txt(out.source, 80) ?? 'DVF';
+  if (estObj(d.etude)) {
+    const enrichi = blocDepuisEtude(d.etude, { ref: `${nomSource}:${appel.id}`, zone: zone ?? null });
+    if (enrichi) return enrichi;
+  }
+  if (d.empty === true) return null;
   const stats = estObj(d.stats) ? d.stats : estObj(d.prix) ? d.prix : null;
   const cle = estObj(d.stats) ? 'stats' : 'prix';
   const ref = (k: string) => `${nomSource}:${appel.id}#${cle}.${k}`;

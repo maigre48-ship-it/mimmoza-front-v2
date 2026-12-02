@@ -133,6 +133,8 @@ import { JETON_VALEUR_EUR as JETON_VALEUR_EUR_CATALOGUE, MARGE_CHAT as MARGE_CHA
 // Intégration MPP 3 : suivi des travaux du service moteur (file moteur_jobs, T1.5) de la conversation.
 import { blocSuiviMoteur, type ClientMoteur, portMoteurSupabase } from '../_shared/moteur/fileMoteur.ts';
 import { lireAction } from '../_shared/conversation/blocs.ts';
+// MARCHE-1 : étude de marché DVF (dvf-comparables-v1 ≥ 2.1.0) relayée au modèle, bornée.
+import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
 // CONFIG-1 : mission à la carte dans le chat, derrière COPILOT_MISSION_CARTE=actif (éteint : TOOLS, golden et registre inchangés).
 import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte, missionCartePertinente, OUTIL_MISSION_CARTE, outilsMissionCarte } from './agent/mission-carte.ts';
 import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
@@ -1760,6 +1762,9 @@ function summarizeDvfDedicated(
         comparables: comps.slice(0, 10).map((c) =>
           pick(c, ['date', 'price_m2', 'surface_m2', 'type_local', 'distance_m', 'commune', 'adresse']),
         ),
+        // MARCHE-1 : étude complète (neuf / ancien, typologies, évolution, carte, sources datées), seulement si la
+        // fonction la fournit (v2.1.0) : sans elle, la sortie est identique à avant.
+        ...(etudePourChat(root.etude) ? { etude: etudePourChat(root.etude) } : {}),
       },
     };
   }
@@ -2541,7 +2546,9 @@ function summarizeMarketStudy(
           + "N'écris jamais « rayon X km » pour ces chiffres : cite le périmètre réel. "
           + "Si perimetre = 'departement', dis explicitement qu'aucune médiane communale n'était calculable et que le chiffre est départemental. "
           + "Si nb_transactions_plafonne est vrai, écris « au moins N », jamais « N ». "
-          + "Les bornes min/max sont écrêtées à 500 et 25 000 €/m² par le filtrage : ne présente pas la fourchette comme l'amplitude réelle du marché.",
+          + "Les bornes min/max sont écrêtées à 500 et 25 000 €/m² par le filtrage : ne présente pas la fourchette comme l'amplitude réelle du marché. "
+          + "Ce bloc MÉLANGE neuf (VEFA) et ancien, maisons et appartements : ce n'est ni un prix du neuf ni un prix par type ; pour ceux-là, get_dvf_comparables.",
+        segments: 'neuf_et_ancien_melanges',
       } : null,
       // market-study « correctif B » : les onze parts démographiques ne sont
       // alimentées par AUCUNE requête communale — elles sortaient d'une table
@@ -13142,3 +13149,5 @@ async function traiterRequete(req: Request): Promise<Response> {
 export { buildSystemPrompt, PLAN_POLICY, REGISTRE, TOOLS, toolsForMode };
 // INTEGRATION-4 — lectures pour les tests (débit par modèle réel, B1/B2) ; aucun effet sur le serveur.
 export { debitJetons, TIER_MODEL_ID, TIER_RATES, toolDispositifFiscal, worstCaseJetons };
+// MARCHE-1 — lecture pour les tests (relais de l'étude de marché DVF) ; aucun effet sur le serveur.
+export { summarizeDvfDedicated };

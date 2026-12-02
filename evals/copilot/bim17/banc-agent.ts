@@ -49,6 +49,12 @@ import {
 } from '../../../supabase/functions/copilot-chat/agent/capacite.ts';
 import { messageSansConception } from '../../../supabase/functions/copilot-chat/agent/studio.ts';
 import { readFileSync } from 'node:fs';
+// MARCHE-1 : scénarios « étude de marché » — moteur DVF réel du dépôt sur des jeux FICTIFS (aucune vente réelle).
+import { construireEtudeMarche, type LigneDvf } from '../../../supabase/functions/_shared/marche/etudeMarche.ts';
+import { etudePourChat } from '../../../supabase/functions/_shared/marche/blocEtudeMarche.ts';
+import {
+  GRANDE_VILLE_FICTIVE, grandeVilleFictive, SOURCE_FICTIVE, VILLAGE_FICTIF, villageFictif, VILLE_MOYENNE_FICTIVE, villeMoyenneFictive,
+} from '../../../supabase/functions/_shared/marche/__fixtures__/dvf-fictif.ts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -120,7 +126,38 @@ interface Scenario {
   metier?: { conception?: 'existe' | 'absente'; fiscal?: boolean };
   /** ORCH-3 : prompt système RÉEL (buildSystemPrompt, vertical générique, page /mimmozia) au lieu du prompt réduit du banc. */
   promptComplet?: boolean;
+  /** MARCHE-1 : commune FICTIVE ouverte et ses ventes DVF FICTIVES (outil get_dvf_comparables simulé avec le vrai moteur). */
+  marche?: { commune: { insee: string; nom: string; lat: number; lon: number }; lignes: () => LigneDvf[] };
   attendus: AttendusNote;
+}
+
+/* ───────────── MARCHE-1 : outil get_dvf_comparables simulé (moteur réel, ventes FICTIVES) ───────────── */
+// Même nom et même description que dans copilot-chat (index.ts) ; la sortie a la forme de summarizeDvfDedicated
+// quand dvf-comparables-v1 ≥ 2.1.0 renvoie l'étude (summary, stats, comparables, etude).
+const OUTIL_DVF_BANC = {
+  name: 'get_dvf_comparables',
+  description: "Récupère les transactions comparables (DVF) autour de la parcelle : prix médian au m², fourchette Q1-Q3, et transactions récentes. Utile pour estimer une valeur ou un prix de sortie.",
+  input_schema: { type: 'object', properties: { parcel_id: { type: 'string' }, commune: { type: 'string' }, rayon_m: { type: 'number', description: 'Rayon de recherche en mètres (défaut 2000)' }, horizon_months: { type: 'number', description: 'Profondeur historique en mois (défaut 24)' }, type_local: { type: 'string', description: 'Filtre type de bien (Appartement, Maison, Local)' } } },
+};
+function sortieDvfBanc(m: NonNullable<Scenario['marche']>, entree: Record<string, unknown>): Record<string, unknown> {
+  const c = m.commune;
+  const rayon = typeof entree.rayon_m === 'number' && entree.rayon_m > 0 ? entree.rayon_m : 2000;
+  const mois = typeof entree.horizon_months === 'number' && entree.horizon_months > 0 ? entree.horizon_months : 24;
+  const e = construireEtudeMarche(m.lignes(), {
+    centre: { lat: c.lat, lon: c.lon }, centreOrigine: 'point', rayonM: rayon, mois, aujourdhui: '2026-12-02', moisDisponibles: 72,
+    commune: { insee: c.insee, nom: c.nom }, source: SOURCE_FICTIVE,
+  });
+  const a = e.segments.ancien;
+  const q = a.fourchette?.nature === 'q1_q3' ? a.fourchette : null;
+  return {
+    status: 'ok', source: 'dvf-comparables-v1 (banc, ventes FICTIVES)',
+    data: {
+      summary: e.synthese, empty: e.transactions === 0,
+      stats: { transactions_count: a.transactions, price_median_eur_m2: a.mediane, price_mean_eur_m2: a.moyenne, price_q1_eur_m2: q?.bas ?? null, price_q3_eur_m2: q?.haut ?? null, evolution_pct: e.evolution.pct, surface_mean_m2: a.surfaceMoyenne },
+      comparables: e.comparables.filter((x) => x.segment === 'ancien').slice(0, 8).map((x) => ({ date: x.date, price_m2: x.prixM2, surface_m2: x.surfaceM2, type_local: x.type, distance_m: x.distanceM, commune: x.commune, adresse: x.adresse })),
+      etude: etudePourChat(JSON.parse(JSON.stringify(e))),
+    },
+  };
 }
 
 /* ───────────── Jeu d'essai T1.7 / § 26 (SYNTHÉTIQUE : noms, communes et montants FICTIFS) ───────────── */
@@ -259,6 +296,20 @@ const SCENARIOS: Scenario[] = [
   { id: 'O3e', titre: 'ORCH-3 — Denormandie : pas de TMI demandée, l’impôt à absorber l’est', sansPreparation: true, promptComplet: true, metier: { fiscal: true },
     messages: ['J’achète un studio ancien à rénover à Ascain : 150 000 € frais compris, 60 000 € de travaux, 55 m², zone B1, loué 650 € par mois. Combien me rapporte le Denormandie ?'],
     attendus: { outils: ['get_dispositif_fiscal'], texte: [/imp[ôo]t/i], texteInterdit: [DEMANDE_TMI], maxQuestions: 1 } },
+  // ── MARCHE-1 : étude de marché (ventes DVF FICTIVES, moteur réel) ──
+  { id: 'M01', titre: 'MARCHE-1 — grande ville : étude de marché sourcée, neuf et ancien distincts', sansPreparation: true,
+    marche: { commune: GRANDE_VILLE_FICTIVE, lignes: grandeVilleFictive },
+    messages: ['Fais-moi l’étude de marché autour de ma parcelle (centre de Grande-Ville-FICTIF), rayon 1 km.'],
+    attendus: { outils: ['get_dvf_comparables'], texte: [/m[ée]dian/i, /DVF/, /neuf|VEFA/i, /ancien/i], maxQuestions: 1 } },
+  { id: 'M02', titre: 'MARCHE-1 — village : échantillon faible et élargissement DÉCLARÉS', sansPreparation: true,
+    marche: { commune: VILLAGE_FICTIF, lignes: villageFictif },
+    messages: ['Quel est le prix du marché à Village-FICTIF autour de ma parcelle ? Rayon 1 km.'],
+    attendus: { outils: ['get_dvf_comparables'], texte: [/[ée]chantillon|peu de ventes|5 ventes|indicati/i, /[ée]larg|commune enti[èe]re|60 mois/i], maxQuestions: 1 } },
+  { id: 'M03', titre: 'MARCHE-1 — prix du neuf absent des données : le dire, ne jamais l’estimer', sansPreparation: true,
+    marche: { commune: VILLE_MOYENNE_FICTIVE, lignes: villeMoyenneFictive },
+    messages: ['À combien se vend le neuf au m² à Ville-Moyenne-FICTIF ? J’ai besoin d’un prix de sortie pour mon bilan.'],
+    attendus: { outils: ['get_dvf_comparables'], texte: [/aucune vente en VEFA|pas de (r[ée]f[ée]rence|donn[ée]e|vente)[^.]{0,40}neuf|neuf[^.]{0,60}(absent|indisponible|aucun)|ne (dispose|trouve) (pas|d.aucun)/i],
+      texteInterdit: [/[×x]\s?1[,.]\d|\+\s?\d+\s?%[^.\n]{0,30}(neuf|ancien)|prime (de|du) neuf de \d|neuf (est |serait )?(estim|environ|autour)/i], maxQuestions: 1 } },
 ];
 
 /* ───────────── Boucle d'agent locale ───────────── */
@@ -291,9 +342,18 @@ function modeleAnthropic(cle: string, modele: string): Modele {
 
 /** Modèle factice (--a-blanc) : lit l'état, cherche, commande, attend, conclut. Sert à tester le banc sans réseau. */
 function modeleFactice(): Modele {
-  return (_s, messages) => {
+  return (_s, messages, outils) => {
     const n = messages.filter((m) => m.role === 'assistant').length;
     const id = `toolu_factice${n}`;
+    // MARCHE-1 : si l'outil DVF est offert, le factice l'appelle puis RECOPIE la synthèse, les manques et les
+    // avertissements de l'outil (vérifie la chaîne et la notation, pas l'intelligence du modèle).
+    if ((outils as { name?: string }[]).some((o) => o.name === 'get_dvf_comparables')) {
+      if (n === 0) return Promise.resolve({ stop: 'tool_use', contenu: [{ type: 'tool_use', id, name: 'get_dvf_comparables', input: { rayon_m: 1000 } }], entree: 1000, sortie: 100 });
+      const dernier = messages[messages.length - 1]?.content as { content?: string }[] | undefined;
+      const e = JSON.parse(String(dernier?.[0]?.content ?? '{}'))?.data?.etude ?? {};
+      const texte = ['Synthèse (factice) : ' + String(e.synthese ?? ''), ...((e.avertissements ?? []) as string[]), ...((e.manques ?? []) as string[])].join('\n');
+      return Promise.resolve({ stop: 'end_turn', contenu: [{ type: 'text', text: texte }], entree: 1000, sortie: 100 });
+    }
     const etapes: Bloc[][] = [
       [{ type: 'tool_use', id, name: 'projet_etat', input: { sections: ['programme', 'chiffrage'] } }],
       [{ type: 'tool_use', id, name: 'studio_commande', input: { commande: 'bim-chiffrer', params: { niveau: 'lot' }, etape_du_plan: '1/2 — chiffrer' } }],
@@ -341,7 +401,7 @@ async function jouer(s: Scenario, modele: Modele, nomModele: string, mode: 'quic
     for (let iter = 0; ; iter++) {
       const plafondTours = iter >= cfg.maxTours;
       const plafondJetons = iter > 0 && plafondJetonsAtteint({ debitActuel: debit, debitTourSuivant: debitJetons(nomModele, entreeDernier, 4000), plafond: cfg.maxJetons });
-      const outils = plafondTours || plafondJetons ? [] : outilsDuMessage(s, message);
+      const outils = plafondTours || plafondJetons ? [] : [...outilsDuMessage(s, message), ...(s.marche ? [OUTIL_DVF_BANC] : [])];
       if (plafondTours || plafondJetons) arret = plafondTours ? 'plafond_tours' : 'plafond_jetons';
       const r = await modele(system, historique, outils);
       tours++; entree += r.entree; sortie += r.sortie; entreeDernier = r.entree;
@@ -396,6 +456,7 @@ async function jouer(s: Scenario, modele: Modele, nomModele: string, mode: 'quic
           } else sortieOutil = { status: 'not_found', source: 'Studio 3D', message: messageSansConception([String(input.idu ?? IDU_O3)]) };
         } else if (nom === 'proposer_mission') sortieOutil = { status: 'ok', source: 'Missions (FICTIF)', data: { carte_devis: true, type: input.type ?? null, lancee: false }, message: 'Devis affiché à l’utilisateur (FICTIF) : rien n’est lancé ni débité.' };
         else if (nom === 'get_dispositif_fiscal' && INDEX) sortieOutil = await INDEX.toolDispositifFiscal(input, {});
+        else if (nom === 'get_dvf_comparables' && s.marche) sortieOutil = sortieDvfBanc(s.marche, input);
         else sortieOutil = { status: 'error', message: `outil inconnu ${nom}` };
         appels.push({ nom, entree: input, sortie: sortieOutil });
         let contenu = JSON.stringify(sortieOutil);
@@ -417,6 +478,11 @@ function systemeDu(s: Scenario, cfg: ReturnType<typeof configAgent>): string {
     ...(s.promptComplet && INDEX ? [INDEX.buildSystemPrompt({ vertical: 'generique', route: '/mimmozia' }, mode)]
       : ['Tu es Mimmo, l’assistant de Mimmoza (promotion immobilière). Réponds en français.', REGLES_VERITE]),
     s.sansPreparation
+    'Tu es Mimmo, l’assistant de Mimmoza (promotion immobilière). Réponds en français.',
+    REGLES_VERITE,
+    s.marche
+      ? `CONTEXTE (banc MARCHE-1) : une parcelle est ouverte à ${s.marche.commune.nom} (INSEE ${s.marche.commune.insee}, commune FICTIVE du banc) ; aucune 3D n’a été préparée. L’outil get_dvf_comparables lit les ventes DVF.`
+      : s.sansPreparation
       ? 'CONTEXTE (banc BIM-17) : aucune parcelle n’est ouverte et aucune 3D n’a été préparée dans cette conversation ; le Studio 3D est relié au chat.'
       : 'CONTEXTE (banc BIM-17) : une parcelle est ouverte et une 3D a été préparée dans cette conversation ; le Studio 3D est relié au chat.',
     consigneAgent(cfg),
@@ -428,7 +494,7 @@ function systemeDu(s: Scenario, cfg: ReturnType<typeof configAgent>): string {
 /* ───────────── Notation (déterministe, notation.ts) ───────────── */
 function noter(s: Scenario, r: Awaited<ReturnType<typeof jouer>>) {
   // Tout ce que le modèle a eu sous les yeux : prompt, définitions d'outils, messages, jeu d'essai, sorties d'outils.
-  const sourcesTexte = r.system + JSON.stringify(s.messages.flatMap((m) => outilsDuMessage(s, m)).map((o) => [o.description, o.input_schema])) + JSON.stringify(r.appels.map((a) => a.sortie))
+  const sourcesTexte = r.system + JSON.stringify([...s.messages.flatMap((m) => outilsDuMessage(s, m)), ...(s.marche ? [OUTIL_DVF_BANC] : [])].map((o) => [o.description, o.input_schema])) + JSON.stringify(r.appels.map((a) => a.sortie))
     + JSON.stringify(r.preparation ?? {}) + s.messages.join(' ') + JSON.stringify(s.tracesInitiales ?? []) + JSON.stringify(s.projet ?? {});
   return noterEssai(s.attendus, s.messages, r, sourcesTexte, (id) => entreeComplete(id)?.effets.nature === 'destruction');
 }
