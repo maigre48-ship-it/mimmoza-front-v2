@@ -15,6 +15,7 @@ import { htmlImage, htmlLien } from './imagesMarkdown.ts';
 import { sansBlocsChoix } from './choixCliquables.ts';
 import { lireAction, separerBlocsDuTexte } from '../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { sansMarqueursBlocs } from '../rendu/extraction.ts';
+import { documentMarkdown, type SyntheseUrbanisme } from '../../../../supabase/functions/_shared/urbanisme/synthese.ts';
 
 const LOGO_URL = '/Logo/Logo_mimmoza_base_line_redecoupe.png';
 
@@ -34,6 +35,8 @@ export interface ExportableMessage {
   role: 'user' | 'assistant';
   text: string;
   createdAt?: string;
+  /** URBA-1 : appels d'outils de la réponse (facultatif) ; seule la sortie de synthese_urbanisme est lue (annexe). */
+  toolCalls?: ReadonlyArray<{ name: string; output?: unknown }>;
 }
 
 // ── Sécurité : échappe le HTML ───────────────────────────────────────────────
@@ -463,6 +466,15 @@ export function buildCopilotResponsePrintHtml(
          ${etude.annexeHtml}
        </section>`
     : `<section class="synthese">${markdownToSafeHtml(texteReponse)}</section>`;
+  // URBA-1 : la synthèse d'urbanisme calculée par le code (outil synthese_urbanisme) est jointe telle quelle en annexe :
+  // le document exporté ne dépend pas de ce que le modèle a recopié.
+  const urba = (params.response.toolCalls ?? []).find((c: { name: string; output?: unknown }) => c.name === 'synthese_urbanisme' && (c.output as { status?: unknown } | null)?.status === 'ok');
+  const dUrba = urba ? (urba.output as { data?: unknown }).data as SyntheseUrbanisme | undefined : undefined;
+  // URBA-2 : la synthèse porte la version « urba-2 » (champs ajoutés, tous facultatifs) ; une synthèse « urba-1 » déjà
+  // enregistrée dans une conversation reste exportée.
+  const annexeUrba = dUrba && (dUrba.version === 'urba-2' || (dUrba.version as string) === 'urba-1')
+    ? `<section class="annexe"><h2>Annexe — Synthèse d’urbanisme (assemblée par le code à partir des sources publiques)</h2>${markdownToSafeHtml(documentMarkdown(dUrba))}</section>`
+    : '';
 
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><title>Rapport Mimmoza — Analyse immobilière</title><style>${RAPPORT_CSS}</style></head><body>
 <table class="page">
@@ -477,6 +489,7 @@ export function buildCopilotResponsePrintHtml(
     <p class="sous-titre">${escapeHtml(sousTitre)}</p>
     ${question ? `<div class="demande"><b>Demande</b>${escapeHtml(question).replace(/\n/g, '<br>')}</div>` : ''}
     ${corps}
+    ${annexeUrba}
     <footer class="report-end">Mimmoza · Plateforme d’analyse immobilière<br>Rapport établi automatiquement à partir de sources publiques. Il ne remplace ni un certificat d’urbanisme, ni l’avis d’un professionnel.</footer>
   </main></td></tr></tbody>
 </table>

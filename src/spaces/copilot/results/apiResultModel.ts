@@ -23,6 +23,8 @@ const PROFILES: Record<string, [ApiFamily, string]> = {
   get_couts_construction: ['cost', 'Budget de construction'], get_couts_renovation: ['cost', 'Budget de rénovation'],
   get_contexte_commune: ['context', 'Contexte de la commune'], get_equipements_proches: ['context', 'Équipements à proximité'], get_sitadel: ['context', 'Permis de construire · Sitadel'], get_logement_social: ['context', 'Logement social'],
   get_etablissements_proches: ['business', 'Établissements à proximité'], get_operateurs_candidats: ['business', 'Exploitants à qualifier'], get_proprietaire_parcelle: ['business', 'Propriétaires personnes morales'], get_contacts_mairies: ['business', 'Contacts des mairies'], get_appels_offres: ['business', 'Appels d’offres publics'], lister_nouveautes_appels_offres: ['business', 'Nouveaux appels d’offres'], lister_watchlists: ['business', 'Recherches enregistrées'], lister_zones_veille: ['business', 'Zones surveillées'], lister_veilles_appels_offres: ['business', 'Veilles appels d’offres'],
+  // URBA-1 : synthèse d'urbanisme (interrupteur COPILOT_SYNTHESE_URBANISME côté serveur).
+  synthese_urbanisme: ['urbanism', 'Synthèse d’urbanisme'],
   get_taxes_locales: ['finance', 'Fiscalité locale'], get_dispositif_fiscal: ['finance', 'Dispositif fiscal'], get_bilan_promoteur: ['finance', 'Bilan enregistré'],
 };
 export const record = (v: unknown): RecordData => v && typeof v === 'object' && !Array.isArray(v) ? v as RecordData : {};
@@ -285,6 +287,34 @@ export function buildApiResult(call: ActiveToolCall, options: { tableLimit?: num
     case 'get_prescriptions_urbanisme':
       metric('Prescriptions retournées', d.nb_prescriptions); metric('Prescriptions signalées', d.nb_prescriptions_impactantes);
       table('Prescriptions du GPU', d.prescriptions, [['Prescription', ['libelle', 'nom']], ['Portée', ['portee']], ['Lecture indicative', ['enjeu_probable']]]); note('L’enjeu probable est une lecture indicative, à confronter au règlement écrit.'); break;
+    case 'synthese_urbanisme': {
+      // URBA-1 : statut global (jamais « conforme »), règles citées (article, page, lien), risques datés, enveloppe, points ouverts.
+      const doc = record(d.document), zone = record(d.zone), env = record(d.enveloppe);
+      metric('Statut', ({ indicatif: 'Indicatif', a_verifier_professionnel: 'À vérifier par un professionnel', insuffisant: 'Insuffisant — à vérifier par un professionnel' } as Record<string, string>)[text(d.statut_global) ?? ''] ?? null);
+      metric('Document', doc.libelle_type); metric('Zone', zone.code);
+      if (Object.keys(env).length && env.statut !== 'impossible') {
+        metric('Emprise plafond indicative', env.emprise_max_m2, 'm²'); metric('Hauteur plafond', env.hauteur_max_m, 'm'); metric('Niveaux', env.niveaux); metric('Surface de plancher brute', env.surface_plancher_brute_m2, 'm²');
+      }
+      const statutRegle: Record<string, string> = { extraite: 'lue', a_verifier: 'à vérifier', ambigue: 'ambiguë', non_reglementee: 'non réglementée' };
+      const regles = (Array.isArray(d.regles) ? d.regles : []).map((x) => {
+        const r = record(x), c = record(r.citation);
+        const vals = (Array.isArray(r.valeurs) ? r.valeurs : []).map((v) => { const o = record(v); return `${String(o.valeur)} ${String(r.unite ?? '')}${o.bande ? ` bande ${String(o.bande)}` : ''}`.trim(); });
+        const valeur = r.statut === 'non_reglementee' ? 'non réglementée' : number(r.valeur) !== null ? `${String(r.valeur)} ${String(r.unite ?? '')}${r.mesure ? ` (${String(r.mesure)})` : ''}${r.formule ? ` ; ${String(r.formule)}` : ''}` : vals.join(' / ') || (r.formule ? String(r.formule) : null);
+        return { regle: r.libelle, valeur, statut: statutRegle[String(r.statut)] ?? r.statut, article: c.article, page: c.page, lien: c.lien };
+      });
+      table('Règles extraites du règlement', regles, [['Règle', ['regle']], ['Valeur', ['valeur']], ['Statut', ['statut']], ['Article', ['article']], ['Page', ['page']]], ['lien']);
+      const statutRisque: Record<string, string> = { constate: 'constaté', non_constate: 'non constaté par la source', a_verifier: 'à vérifier', non_verifie: 'non vérifié' };
+      table('Servitudes et risques', (Array.isArray(d.risques) ? d.risques : []).map((x) => ({ ...record(x), statut: statutRisque[String(record(x).statut)] ?? record(x).statut })),
+        [['Sujet', ['libelle']], ['Statut', ['statut']], ['Détail', ['detail']], ['Source', ['source']], ['Date de la donnée', ['date_donnee']]]);
+      table('Contraintes reportées au plan', d.contraintes_graphiques, [['Nature', ['nature']], ['Libellé officiel', ['libelle']], ['Portée', ['portee']]]);
+      table('Points à vérifier par un professionnel', d.non_resolues, [['Sujet', ['sujet']], ['Raison', ['raison']], ['Page', ['page']]]);
+      for (const t of Array.isArray(env.explications) ? env.explications : []) note(t);
+      for (const t of Array.isArray(env.hypotheses) ? env.hypotheses : []) note(`Hypothèse : ${String(t)}`);
+      note(d.mention);
+      if (d.statut_global !== 'indicatif' && model.state === 'ready') model.state = 'partial';
+      model.url = safeSourceUrl(doc.lien_carte_gpu) ?? safeSourceUrl(doc.url_reglement);
+      break;
+    }
     case 'get_ppr_detail': table('Plans de prévention', d.ppr, [['Plan', ['nom', 'nom_ppr']], ['Risque', ['risques', 'risque']], ['Statut', ['statut']], ['Date', ['date_approbation']]]); note('Le périmètre d’un PPR ne donne pas ici sa zone réglementaire rouge ou bleue.'); break;
     case 'get_classement_sonore': table('Secteurs sonores', d.secteurs, [['Voie / secteur', ['libelle', 'nom']], ['Catégorie', ['categorie']], ['Largeur', ['largeur_secteur_m', 'largeur_m'], 'm']]); break;
     case 'get_contexte_commune': model.summary = text(d.description) ?? text(d.summary); note('Contexte encyclopédique ; ne constitue pas une source réglementaire ou une étude de marché.'); break;

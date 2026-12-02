@@ -32,7 +32,9 @@ Deno.test('Q3-10 : plusieurs valeurs d’une même famille → toutes remontées
 });
 
 Deno.test('Q3-10 : contour récupéré au cadastre à partir de l’idu (API Carto, fetch simulé)', async () => {
-  assert.deepEqual(urlsCadastre('92050000AE0414'), ['https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=92050&section=AE&numero=0414', 'https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=92050&section=AE&numero=414']);
+  // URBA-3 (règle changée) : la variante « numero=414 » est retirée — API Carto répond 400 « Le numéro de parcelle est
+  // sur 4 caractères » (collecte réelle du 02/12/2026, Paris et Lyon).
+  assert.deepEqual(urlsCadastre('92050000AE0414'), ['https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=92050&section=AE&numero=0414']);
   assert.deepEqual(urlsCadastre('pas un idu'), []);
   const vus: string[] = [];
   const f = (async (u: string) => { vus.push(String(u)); return new Response(JSON.stringify({ features: [{ geometry: CONTOUR }] })); }) as unknown as typeof fetch;

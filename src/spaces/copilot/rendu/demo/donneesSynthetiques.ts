@@ -105,6 +105,16 @@ export const MESSAGES_SYNTHETIQUES: readonly { readonly titre: string; readonly 
     { type: 'configurateur_mission', missionId: 'synth-mission-0001', titre: 'Votre dossier pour 12 rue de l’Exemple (fictive)', adresse: '12 rue de l’Exemple, 00000 Villefictive',
       selection: ['M01', 'M03', 'M04', 'M05', 'M06', 'M13'], impossibles: [], versionGrille: '2026-12-a', empreinteCatalogue: '0a393c07', soldeJetons: 2000, fictif: true, statut: 'proposition' },
   ] } },
+  // URBA-1 : contraintes réglementaires (données FICTIVES ; aucune règle réelle).
+  { titre: 'Contraintes réglementaires', message: { version: 1, projetId: P, blocs: [
+    { type: 'contraintes_reglementaires', titre: 'Urbanisme — parcelle fictive', zone: 'UX1', document: 'PLU de Villefictive (FICTIF), approuvé le 01/01/2020',
+      statutGlobal: 'a_verifier_professionnel', messageStatut: 'Synthèse indicative avec 2 point(s) non résolu(s) : à vérifier par un professionnel.',
+      regles: [{ libelle: 'Hauteur maximale', valeur: '9 m (égout)', statut: 'lue', source: 'PLU (FICTIF)', reference: 'Article UX1 10, p. 12' },
+        { libelle: 'Recul sur voie', valeur: '5 m / 10 m', statut: 'ambigue', source: 'PLU (FICTIF)', reference: 'Article UX1 6, p. 11' }],
+      risques: [{ libelle: 'PPRI', valeur: 'Parcelle dans le périmètre (FICTIF)', statut: 'constate', source: 'Géorisques — BD GASPAR', date: '01/01/2020' }],
+      enveloppe: { empriseMax: { valeur: 300, unite: 'M2', source: 'calcule', ref: 'urba-1:synthetique#emprise' }, hauteurMaxM: 9, niveaux: 3, surfacePlancherBrute: { valeur: 900, unite: 'M2', source: 'calcule', ref: 'urba-1:synthetique#sdp' }, limitantes: ['Emprise limitée par les reculs (FICTIF).'] },
+      nonResolues: ['Recul sur voie : plusieurs valeurs selon la voie.', 'Document graphique cité par le règlement.'], lienCarte: 'https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=2.000000&lat=46.000000&zoom=18', dateConsultation: '02/12/2026' },
+  ] } },
   { titre: 'Repli (bloc refusé)', message: { version: 1, projetId: P, blocs: [
     // Volontairement invalide : marge sans référence → fallback lisible.
     { type: 'galerie_variantes', resume: 'Deux variantes comparées (synthétique).', variantes: [

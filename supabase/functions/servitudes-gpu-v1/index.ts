@@ -60,7 +60,9 @@ const SUP_CATEGORIES: Record<string, string> = {
   INT1: 'Voisinage des cimetières',
   PM1: 'Plan de prévention des risques naturels (PPRn)',
   PM2: 'Risques technologiques / installations classées (PPRt)',
-  PM3: 'Plan de prévention des risques miniers',
+  // URBA-2 : PM3 = plans de prévention des risques TECHNOLOGIQUES (nomenclature CNIG ; jeux data.gouv.fr « Assiettes des
+  // servitudes de la catégorie PM3 - Plan de prévention des risques technologiques »). L'ancien libellé (« miniers ») était faux.
+  PM3: 'Plan de prévention des risques technologiques (PPRT)',
   PT2: 'Télécommunications — protection contre les obstacles',
   PT3: 'Réseaux de télécommunications',
   T1: 'Voies ferrées',
@@ -271,6 +273,8 @@ Deno.serve(async (req: Request) => {
         categorie_deduite_de: cat?.origine ?? null,
         nom: nom ?? null,
         type_assiette: prop(p, ['typeass', 'type']) ?? null,
+        // URBA-2 : nom de l'assiette (porte parfois la zone réglementaire d'un PPR : « Zone rouge », « zone R1 »).
+        nom_assiette: prop(p, ['nomass']) ?? null,
         idass: idass ?? null,
         idgen: prop(p, ['idgen']) ?? null,
         partition: prop(p, ['partition']) ?? null,

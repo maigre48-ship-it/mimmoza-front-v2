@@ -120,7 +120,15 @@ const RE_TITRE = new RegExp(
 // « ZONE UC » en début de ligne (pdfjs sépare les lignes par \n), en majuscules :
 // les en-têtes courants de page (« PLU de X – Zone UC ») sont aussi captés par
 // la seconde forme, après un tiret ou un séparateur.
-const RE_ENTETE = new RegExp(`(?:^|\\n|[–—|-]\\s*)\\s*(?:ZONES?|Zones?)\\s+${MOTIF_CODE_ZONE}\\b(?!\\s*(?:et|,)\\s*[1-9]?(?:AU|U|A|N))`, 'g');
+// URBA-3 : ni une PLAGE de zones (« Zones UPr1 à UPr7 »), ni une ligne de SOMMAIRE (points de conduite « ..... »,
+// « p. 119/142 ») — le sommaire du PLU-H de Lyon (p. 115) faisait commencer la zone UPr1 en page 115.
+const RE_ENTETE = new RegExp(`(?:^|\\n|[–—|-]\\s*)\\s*(?:ZONES?|Zones?)\\s+${MOTIF_CODE_ZONE}\\b(?!\\s*(?:et|,|à)\\s*[1-9]?(?:AU|U|A|N))(?![ \\t]*\\.{4,})(?!\\s*p\\.\\s*\\d)`, 'g');
+
+/**
+ * URBA-3 — en-tête « ZONE URBAINE GÉNÉRALE (UG) » (PLU bioclimatique de Paris, 2026) : le code est entre parenthèses
+ * après le nom de la zone, en majuscules. Vaut un TITRE.
+ */
+const RE_TITRE_PAREN = new RegExp(`(?:^|\\n|TOME\\s+\\d+\\s+)\\s*ZONES?\\s+[A-ZÀ-ÝÉÈ'’ ,-]{3,80}?\\(\\s*${MOTIF_CODE_ZONE}\\s*\\)(?![ \\t]*\\.{3,})`, 'g');
 
 /**
  * En-têtes de zone page par page. Une page qui cite trois zones différentes ou
@@ -133,9 +141,16 @@ export function enTetesZones(pages: readonly string[]): { entetes: EnTeteZone[];
   pages.forEach((brut, i) => {
     const texte = brut ?? '';
     const trouves = new Map<string, EnTeteZone['force']>();
+    // URBA-3 : page de SOMMAIRE nommée comme telle (Paris p. 2-5 : une zone par page, avec points de conduite).
+    if (/(?:^|\n)\s*(?:[A-ZÀ-Ý ]{0,40}\s)?(?:SOMMAIRE|TABLE DES MATI[ÈE]RES)\b/.test(texte.slice(0, 300))) { sommaires.push(i + 1); return; }
     let m: RegExpExecArray | null;
     RE_TITRE.lastIndex = 0;
     while ((m = RE_TITRE.exec(texte)) !== null) {
+      const z = normaliserCodeZone(m[1]);
+      if (z) trouves.set(z, 'titre');
+    }
+    RE_TITRE_PAREN.lastIndex = 0;
+    while ((m = RE_TITRE_PAREN.exec(texte)) !== null) {
       const z = normaliserCodeZone(m[1]);
       if (z) trouves.set(z, 'titre');
     }
@@ -161,6 +176,10 @@ export interface ChapitreZone { zone: string; debut: number; fin: number }
  */
 export function chapitresZones(pages: readonly string[]): ChapitreZone[] {
   const { entetes } = enTetesZones(pages);
+  // URBA-3 — une « sous-zone » par le code (UGSU commence par UG) qui a son propre TITRE sur une page où la zone
+  // mère n'apparaît pas est une AUTRE zone (Paris : « ZONE URBAINE DE GRANDS SERVICES URBAINS (UGSU) » p. 125).
+  const titrePropre = (zone: string, page: number, mere: string) =>
+    entetes.some((e) => e.zone === zone && e.page === page && e.force === 'titre') && !entetes.some((e) => e.zone === mere && e.page === page);
   const premierePage = new Map<string, number>();
   // Titres forts d'abord : ils fixent le début du chapitre.
   for (const f of ['titre', 'entete'] as const) {
@@ -179,7 +198,7 @@ export function chapitresZones(pages: readonly string[]): ChapitreZone[] {
     for (let j = k + 1; j < debuts.length; j++) {
       const autre = debuts[j];
       if (autre.debut <= debut) continue;
-      if (estSousZone(autre.zone, zone)) continue;
+      if (estSousZone(autre.zone, zone) && !titrePropre(autre.zone, autre.debut, zone)) continue;
       fin = autre.debut - 1;
       break;
     }
@@ -250,6 +269,14 @@ export function selectionnerPages(pages: readonly string[], zone: string | null,
       chapitre = chapitres.find((c) => c.zone === z) ?? null;
       if (chapitre) break;
     }
+  }
+  // URBA-3 — le chapitre de la zone mère est TROP LONG pour le budget, et le code exact a son propre chapitre
+  // (PLU-H de la Métropole de Lyon : « UPr » p. 379-392, puis « Zone UPr1 » p. 401-420 ; la zone mère englobait
+  // jusqu'à 80 pages et la lecture finissait en « selection_trop_longue ») : le chapitre du code exact est lu.
+  if (zoneNorm && chapitre && chapitre.zone !== zoneNorm) {
+    const taille = plage(chapitre.debut, chapitre.fin).reduce((s2, p) => s2 + (pages[p - 1] ?? '').length + 16, 0);
+    const precis = zonesCandidates(zoneNorm).map((z) => chapitres.find((c) => c.zone === z)).find((c) => c && c.zone.length > chapitre!.zone.length) ?? null;
+    if (precis && taille > Math.max(0, maxCaracteres)) chapitre = precis;
   }
   const pagesZone = chapitre ? plage(chapitre.debut, chapitre.fin) : [];
   const dejaPrises = new Set([...pagesZone, ...dg]);

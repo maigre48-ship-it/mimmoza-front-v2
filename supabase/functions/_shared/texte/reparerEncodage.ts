@@ -65,11 +65,68 @@ export function ressembleAMojibake(texte: string): boolean {
   return SIGNES_MOJIBAKE.test(texte);
 }
 
+// =============================================================================
+// URBA-3 — ACCENTS PERDUS À LA SOURCE (« Lin?aire de diversit? commerciale »)
+// -----------------------------------------------------------------------------
+// Autre défaut, constaté le 02/12/2026 dans les prescriptions du GPU de Saint-Cloud (92064_PLU_20120705) : les
+// octets de la réponse contiennent un VRAI « ? » (0x3F) à la place de chaque lettre accentuée — la donnée a été
+// convertie en ASCII avant publication. Aucun décodage ne peut la retrouver : on ne rétablit un mot QUE s'il figure
+// dans un lexique fermé du vocabulaire de l'urbanisme (sinon le « ? » reste, et rien n'est inventé). Une URL ou une
+// requête (« parcelle?code_insee= ») ne forme jamais un mot du lexique : elle n'est pas touchée.
+// =============================================================================
+
+const LEXIQUE_ACCENTS = (
+  'linéaire linéaires diversité remplacé remplacée chaussée chaussées réservé réservée réservés réservées élargissement ' +
+  'boisé boisés classé classés classée protégé protégée protégés protégées élément éléments intérêt végétal végétale ' +
+  'végétalisé végétalisée végétalisés aménagement aménagements aménager préservation préserver périmètre périmètres ' +
+  'opération opérations création sécurité accès désigné désignée délimité délimitée délimités écologique écologiques ' +
+  'continuité continuités paysagère paysagères entrée façade façades défini définie définies hauteur général générale ' +
+  'règlement réglementaire réglementaires équipement équipements public publique collectivité propriété propriétés ' +
+  'emprise réservation bâti bâtie bâtis bâtiment bâtiments patrimoine patrimoniale remarquable remarquables arbre ' +
+  'secteur secteurs zone zones constructibilité inconstructible récréatif récréative sportif loisirs agricole ' +
+  'implantation implantations prescription prescriptions alignement alignements ilôt îlot îlots voirie piéton piétons ' +
+  'piétonnier piétonnière cyclable cheminement cheminements liaison liaisons accessibilité activité activités ' +
+  'artisanat artisanale commerce commerces commerciale commerciaux rez-de-chaussée étage étages logement logements ' +
+  'aéroport aérodrome dégagement télécommunications électrique électricité hydraulique énergie géométrique ' +
+  'intérieur extérieur dépôt dépôts école écoles collège lycée crèche hôpital hôpitaux église château châteaux ' +
+  'forêt forêts rivière rivières étang étangs fossé fossés ruisseau marché marchés théâtre musée ' +
+  'où là déjà même mêmes être après très'
+).split(' ');
+const LEXIQUE_ACCENTS_SET = new Set(LEXIQUE_ACCENTS);
+const VARIANTES_ACCENT = ['é', 'è', 'ê', 'à', 'â', 'ô', 'î', 'û', 'ù', 'ç', 'ë', 'ï'];
+
+/** Mot avec « ? » → mot du lexique (casse conservée), ou null. Au plus deux « ? » par mot. */
+function motRetabli(mot: string): string | null {
+  const bas = mot.toLowerCase();
+  const nb = (bas.match(/\?/g) ?? []).length;
+  if (!nb || nb > 2) return null;
+  let candidats = [bas];
+  for (let k = 0; k < nb; k++) candidats = candidats.flatMap((c) => VARIANTES_ACCENT.map((v) => c.replace('?', v)));
+  const trouve = candidats.find((c) => LEXIQUE_ACCENTS_SET.has(c));
+  if (!trouve) return null;
+  return [...trouve].map((ch, i) => (mot[i] && mot[i] !== '?' && mot[i] === mot[i].toUpperCase() && mot[i] !== mot[i].toLowerCase() ? ch.toUpperCase() : ch)).join('');
+}
+
+/** Le texte porte-t-il un « ? » DANS un mot (signe d'accents perdus à la source) ? */
+export function accentsPerdus(texte: string): boolean {
+  return /[A-Za-zÀ-ÿ]\?[A-Za-zÀ-ÿ]|[A-Za-zÀ-ÿ]{2}\?(?=[\s,.;:)]|$)/.test(texte);
+}
+
+/** URBA-3 — rétablit les mots du lexique dont les accents ont été remplacés par « ? », et « 5? du Code » → « 5° du Code ». */
+export function retablirAccentsPerdus(texte: string): string {
+  if (!texte || !texte.includes('?') || !accentsPerdus(texte)) return texte;
+  return texte
+    .replace(/(?<=[\s(]|^)(?:[A-Za-zÀ-ÿ-]*\?[A-Za-zÀ-ÿ-]*)+(?=[\s,.;:)']|$)/g, (mot) => (/[A-Za-zÀ-ÿ]/.test(mot) ? motRetabli(mot) ?? mot : mot))
+    .replace(/\b(\d{1,2}|[IVX]{1,4}|n)\?(?=\s*(?:du|de|des|\d))/g, '$1°');
+}
+
 /**
  * Répare un texte doublement encodé. Retourne l'entrée inchangée si elle est
  * saine, ou si la réparation produit un résultat pire.
+ * URBA-3 : rétablit aussi les accents remplacés par « ? » à la source (lexique fermé, voir plus haut).
  */
 export function reparerEncodage(texte: string): string {
+  if (texte && texte.includes('?')) texte = retablirAccentsPerdus(texte);
   if (!texte || !ressembleAMojibake(texte)) return texte;
 
   try {

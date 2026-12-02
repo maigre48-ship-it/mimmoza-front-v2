@@ -21,6 +21,7 @@ import { CarteVideo } from './composants/CarteVideo';
 import { CarteVisite } from './composants/CarteVisite';
 import { BlocActions } from './composants/BlocActions';
 import { ConfigurateurMission } from './composants/ConfigurateurMission';
+import { ContraintesReglementaires } from './composants/ContraintesReglementaires';
 import { BlocInvalideRendu } from './composants/BlocInvalideRendu';
 
 type Registre = { readonly [K in TypeRendu]: ComponentType<{ bloc: Extract<BlocAffiche, { type: K }> }> };
@@ -40,6 +41,7 @@ const REGISTRE: Registre = {
   visite_virtuelle: CarteVisite,
   action: BlocActions,
   configurateur_mission: ConfigurateurMission,
+  contraintes_reglementaires: ContraintesReglementaires,
   bloc_invalide: BlocInvalideRendu,
 };
 

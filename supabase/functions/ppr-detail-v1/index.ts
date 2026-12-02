@@ -25,19 +25,17 @@
 //   status ∈ 'ok' | 'no_data' | 'no_localization' | 'error'
 // =============================================================
 
-// gaspar/ppr n'existe PAS en v1 (404 « No endpoint »). On tente d'abord la v2
-// (schéma riche : nom_ppr, etat, risque, geom_perimetre — le mapping ci-dessous
-// est calé dessus, comme le package R officiel), puis repli sur v1 gaspar/risques
-// (confirmé en prod, sans jeton). La fonction logue l'endpoint réellement retenu.
-const PPR_ENDPOINTS: Array<(insee: string) => string> = [
-  (insee) => `https://georisques.gouv.fr/api/v2/gaspar/ppr?code_insee=${encodeURIComponent(insee)}&page_size=20`,
-  (insee) => `https://georisques.gouv.fr/api/v1/gaspar/risques?code_insee=${encodeURIComponent(insee)}&rayon=1000`,
-];
+// URBA-3 (02/12/2026) — AVANT : v2 gaspar/ppr (401 : la v2 exige un jeton) puis repli sur v1 gaspar/risques, qui
+// liste des TYPES DE RISQUES et non des PPR : en production, la fonction présentait des risques comme des « PPR »
+// sans nom ni statut. APRÈS : points d'accès v1 actuels, sans jeton, /api/v1/gaspar/pprn|pprt|pprm (commune et
+// point) + fiche détaillée par idGaspar pour le statut et les dates (voir logique.ts).
+import { FAMILLES_PPR, itemsPpr, listeGaspar, urlPprCommune, urlPprDetail, urlPprPoint, type FamillePpr } from './logique.ts';
+const MAX_DETAILS = 8;
 const FETCH_TIMEOUT_MS = 9000;
 
 const NOTE_ZONAGE =
   "L'API Géorisques donne le périmètre et le statut de chaque PPR, PAS le zonage réglementaire interne (zone rouge/bleue) ni son règlement. Pour la zone précise applicable à la parcelle et ses prescriptions, consulter le règlement du PPR (Géorisques / errial.georisques.gouv.fr) ou la DDT.";
-const SOURCE = 'Géorisques — BD GASPAR (API v1)';
+const SOURCE = 'Géorisques — BD GASPAR (API v1 : gaspar/pprn, pprt, pprm)';
 
 function cors(): HeadersInit {
   return {
@@ -394,66 +392,8 @@ async function resoudreInsee(p: { codeInsee?: string; commune?: string; zipCode?
   return sansCode ?? { origine: 'introuvable', ajustement: null };
 }
 
-// ── Point-in-polygon (ray casting), Polygon + MultiPolygon + trous ──
-function pointInRing(lon: number, lat: number, ring: number[][]): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0], yi = ring[i][1];
-    const xj = ring[j][0], yj = ring[j][1];
-    const intersect = ((yi > lat) !== (yj > lat)) && (lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi);
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-function pointInPolygon(lon: number, lat: number, poly: number[][][]): boolean {
-  if (!poly?.length || !pointInRing(lon, lat, poly[0])) return false;
-  for (let k = 1; k < poly.length; k++) if (pointInRing(lon, lat, poly[k])) return false; // trou
-  return true;
-}
-function pointInGeoJSON(lon: number, lat: number, geom: any): boolean {
-  if (!geom || !geom.type) return false;
-  try {
-    if (geom.type === 'Polygon') return pointInPolygon(lon, lat, geom.coordinates);
-    if (geom.type === 'MultiPolygon') return geom.coordinates.some((p: number[][][]) => pointInPolygon(lon, lat, p));
-  } catch { /* géométrie inattendue */ }
-  return false;
-}
-
-// ── Normalisation d'un item PPR (tolérante aux variations de champs) ──
-function normalizePpr(it: Record<string, any>): Record<string, any> {
-  const nom = it.nom_ppr ?? it.libelle_ppr ?? it.libelle ?? null;
-  const id = it.id_gaspar ?? it.code_national_ppr ?? it.code_ppr ?? null;
-
-  // état : string ou objet { code_etat, libelle_etat }
-  let etat: string | null = null;
-  if (typeof it.etat === 'string') etat = it.etat;
-  else if (it.etat && typeof it.etat === 'object') etat = it.etat.libelle_etat ?? it.etat.libelle ?? it.etat.code_etat ?? null;
-  etat = etat ?? it.libelle_etat ?? it.code_etat ?? null;
-
-  // risque(s) : objet, tableau, ou champ plat
-  const risques: string[] = [];
-  const pushRisque = (r: any) => {
-    if (!r) return;
-    if (typeof r === 'string') risques.push(r);
-    else if (typeof r === 'object') { const l = r.libelle_risque ?? r.libelle ?? r.code_risque; if (l) risques.push(String(l)); }
-  };
-  if (Array.isArray(it.risques)) it.risques.forEach(pushRisque);
-  else if (Array.isArray(it.risque)) it.risque.forEach(pushRisque);
-  else { pushRisque(it.risque); pushRisque(it.libelle_risque); }
-
-  const opposable = typeof etat === 'string' && /approuv/i.test(etat);
-
-  return {
-    nom_ppr: nom,
-    id_gaspar: id,
-    risques: [...new Set(risques)],
-    statut: etat,
-    opposable,                                   // approuvé => opposable (vaut SUP)
-    date_approbation: it.date_approbation ?? it.dat_approbation ?? null,
-    date_fin_validite: it.date_fin_validite ?? null,
-    _geom: it.geom_perimetre ?? it.perimetre ?? it.geom ?? null,
-  };
-}
+// URBA-3 : le test point-dans-périmètre local (géométrie `geom_perimetre` de la v2) et `normalizePpr` sont remplacés
+// par la recherche AU POINT de l'API v1 (latitude/longitude) et `normaliserPprGaspar` (logique.ts).
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() });
@@ -513,38 +453,28 @@ Deno.serve(async (req: Request) => {
   const codesAInterroger = [codeInsee, communeGlobaleDArrondissement(codeInsee)]
     .filter((c): c is string => typeof c === 'string');
 
-  /** Les trois endpoints Géorisques n'enveloppent pas leur liste de la même façon. */
-  const extraitListe = (r: any): any[] =>
-    Array.isArray(r?.results) ? r.results
-      : Array.isArray(r?.data) ? r.data
-      : Array.isArray(r) ? r : [];
-
   try {
-    let raw: any = null;
-    let usedUrl = '';
+    // Liste à la COMMUNE, par famille (pprn, pprt, pprm), sur le code retenu puis, si rien, sur la commune globale (PLM).
     let codeInterroge: string | null = null;
-    let list: any[] = [];
-    // ⚠️ Distinct de `raw == null` : « aucun endpoint n'a répondu » (panne) et
-    //   « un endpoint a répondu une liste vide » (pas de PPR) sont deux faits
-    //   différents et ne doivent pas produire le même statut.
     let auMoinsUneReponse = false;
-
+    let commune: Partial<Record<FamillePpr, unknown>> = {};
     for (const candidat of codesAInterroger) {
-      for (const build of PPR_ENDPOINTS) {
-        const url = build(candidat);
-        const r = await fetchJson(url);
-        if (r == null) continue; // endpoint muet : on tente le suivant
-        auMoinsUneReponse = true;
-        const l = extraitListe(r);
-        // Première réponse obtenue, même vide : mémorisée pour ne pas perdre
-        // la trace du service qui a effectivement répondu.
-        if (raw == null) { raw = r; usedUrl = url; codeInterroge = candidat; list = l; }
-        if (l.length) { raw = r; usedUrl = url; codeInterroge = candidat; list = l; break; }
-      }
-      if (list.length) break; // trouvé sur ce code : inutile de replier
+      const reps = await Promise.all(FAMILLES_PPR.map((f) => fetchJson(urlPprCommune(f, candidat))));
+      if (reps.every((r) => r == null)) continue; // service muet sur ce code : on tente le suivant
+      auMoinsUneReponse = true;
+      const c: Partial<Record<FamillePpr, unknown>> = {};
+      FAMILLES_PPR.forEach((f, k) => { if (reps[k] != null) c[f] = reps[k]; });
+      if (codeInterroge == null) { codeInterroge = candidat; commune = c; }
+      if (FAMILLES_PPR.some((f) => listeGaspar(c[f]).length)) { codeInterroge = candidat; commune = c; break; }
     }
-
-    console.log('[ppr-detail] endpoint retenu:', usedUrl || 'AUCUN (tous en échec)', '| code interrogé:', codeInterroge ?? '—');
+    // Recherche AU POINT (périmètres numérisés), si des coordonnées sont fournies.
+    const hasPoint = lat != null && lon != null;
+    let point: Partial<Record<FamillePpr, unknown>> | null = null;
+    if (hasPoint) {
+      const reps = await Promise.all(FAMILLES_PPR.map((f) => fetchJson(urlPprPoint(f, lat!, lon!))));
+      if (reps.some((r) => r != null)) { auMoinsUneReponse = true; point = {}; FAMILLES_PPR.forEach((f, k) => { if (reps[k] != null) point![f] = reps[k]; }); }
+    }
+    console.log('[ppr-detail] GASPAR v1 | code interrogé:', codeInterroge ?? '—', '| point:', hasPoint ? (point ? 'interrogé' : 'échec') : 'non fourni');
 
     if (!auMoinsUneReponse) {
       return json({
@@ -561,26 +491,26 @@ Deno.serve(async (req: Request) => {
     _insee.interroge = codeInterroge;
     _insee.repli_plm = repliPlm;
 
-    if (list.length) console.log('[ppr-detail] item brut[0]:', JSON.stringify(list[0]).slice(0, 600));
+    // Fiches détaillées (statut, dates d'approbation) des premiers PPR.
+    const ids: Array<[FamillePpr, string]> = [];
+    for (const f of FAMILLES_PPR) for (const it of [...listeGaspar(commune[f]), ...listeGaspar(point?.[f])]) {
+      const id = typeof it.idGaspar === 'string' ? it.idGaspar : null;
+      if (id && !ids.some(([, x]) => x === id)) ids.push([f, id]);
+    }
+    const details: Record<string, unknown> = {};
+    const reponses = await Promise.all(ids.slice(0, MAX_DETAILS).map(([f, id]) => fetchJson(urlPprDetail(f, id))));
+    ids.slice(0, MAX_DETAILS).forEach(([, id], k) => { if (reponses[k] != null) details[id] = reponses[k]; });
 
-    if (list.length === 0) {
+    const items = itemsPpr({ commune, point, details, insee: codeInterroge });
+    if (items.length) console.log('[ppr-detail] item[0]:', JSON.stringify(items[0]).slice(0, 600));
+
+    if (items.length === 0) {
       return json({
         status: 'no_data',
-        summary: `Aucun PPR recensé pour la commune (INSEE ${codeInterroge}) dans la BD GASPAR.` + suffixeRepli + suffixeAjustement,
+        summary: `Aucun PPR recensé pour la commune (INSEE ${codeInterroge ?? codeInsee}) dans la BD GASPAR.` + suffixeRepli + suffixeAjustement,
         stats: { code_insee: codeInsee, code_insee_interroge: codeInterroge, nb_ppr: 0, source: SOURCE }, items: [], _insee,
       }, 200);
     }
-
-    const hasPoint = lat != null && lon != null;
-    const items = list.map((it: Record<string, any>) => {
-      const n = normalizePpr(it);
-      // null = non testé (pas de point, ou PPR sans géométrie). Ne JAMAIS rendre
-      // `false` dans ces cas : « hors périmètre » et « périmètre non testé » sont
-      // deux faits distincts, et le second ne rassure pas.
-      const dans = hasPoint && n._geom ? pointInGeoJSON(lon!, lat!, n._geom) : null;
-      const { _geom, ...rest } = n;
-      return { ...rest, parcelle_dans_perimetre: dans };
-    });
 
     const nbApprouves = items.filter((i: any) => i.opposable).length;
     const nbPrescrits = items.length - nbApprouves;
@@ -595,7 +525,9 @@ Deno.serve(async (req: Request) => {
       (hasPoint
         ? (couvrants.length
             ? ` La parcelle est DANS le périmètre de : ${couvrants.map((i: any) => i.nom_ppr).join(', ')}.`
-            : ` La parcelle ne ressort dans aucun périmètre PPR testé (vérifier le règlement en cas de doute).`)
+            : point
+              ? ` Aucun PPR n'est retourné par la recherche au point (périmètres numérisés seulement : un PPR sans périmètre numérisé n'est PAS exclu — vérifier le PPR).`
+              : ` Recherche au point indisponible : périmètre parcelle non testé.`)
         : ' (Aucune coordonnée fournie : liste au niveau commune, périmètre parcelle non testé.)') +
       ` ${NOTE_ZONAGE}` + suffixeRepli + suffixeAjustement;
 
@@ -609,8 +541,8 @@ Deno.serve(async (req: Request) => {
         nb_ppr: items.length,
         nb_approuves: nbApprouves,
         nb_prescrits_autres: nbPrescrits,
-        test_perimetre_parcelle: hasPoint,
-        nb_ppr_couvrant_parcelle: hasPoint ? couvrants.length : null,
+        test_perimetre_parcelle: hasPoint && !!point,
+        nb_ppr_couvrant_parcelle: hasPoint && point ? couvrants.length : null,
         note_zonage: NOTE_ZONAGE,
         note_statut: "Un PPR approuvé est opposable (vaut servitude, annexé au PLU). Un PPR prescrit permet un sursis à statuer et l'application anticipée de mesures.",
         source: SOURCE,

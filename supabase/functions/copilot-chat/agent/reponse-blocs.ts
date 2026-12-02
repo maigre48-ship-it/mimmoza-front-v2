@@ -158,11 +158,24 @@ export function etudeMarcheDepuisDvf(sortie: unknown): Bloc | null {
   return blocDepuisEtude(etude, { ref });
 }
 
+/**
+ * URBA-1 : bloc « contraintes réglementaires » de la sortie de synthese_urbanisme (versions urba-1 et urba-2). Le bloc
+ * est construit par le code dans plu-reglement-v1 (action « synthese ») ; il est REVALIDÉ ici par le contrat.
+ */
+export function contraintesDepuisSynthese(sortie: unknown): Bloc | null {
+  const s = obj(sortie);
+  const d = obj(s.data);
+  if (s.status !== 'ok' || (d.version !== 'urba-1' && d.version !== 'urba-2')) return null;
+  const v = validerBloc(d.bloc_affichage);
+  return v.erreur === null && v.bloc.type === 'contraintes_reglementaires' ? v.bloc as Bloc : null;
+}
+
 /** Composants que la sortie d'un outil permet (validés par le contrat ; un composant refusé n'est jamais proposé). */
 export function composantsDeSortie(nomOutil: string, sortie: unknown): Bloc[] {
   const brut: (Bloc | null)[] = nomOutil === 'projet_bilan' ? [syntheseDepuisBilan(sortie)]
     : nomOutil === 'projet_etat' ? [variantesDepuisEtat(sortie), grilleDepuisEtat(sortie), tachesDepuisEtat(sortie)]
     : nomOutil === 'get_dvf_comparables' ? [etudeMarcheDepuisDvf(sortie)]
+    : nomOutil === 'synthese_urbanisme' ? [contraintesDepuisSynthese(sortie)]
     : [];
   return brut.filter((b): b is Bloc => b !== null).filter((b) => validerBloc(b).erreur === null);
 }
@@ -193,6 +206,7 @@ function resumeBloc(b: Bloc): string {
     case 'galerie_variantes': return `${b.variantes.length} variante(s) du projet : ${b.variantes.map((v) => v.nom).join(', ')}`;
     case 'progression_taches': return `${b.etapes.length} tâche(s) suivie(s) (v_jobs)`;
     case 'etude_marche': return `Étude de marché DVF${b.zone ? ` — ${b.zone}` : ''} : neuf / ancien, typologies, carte, sources datées, export PDF et Word`;
+    case 'contraintes_reglementaires': return `Contraintes réglementaires${b.zone ? ` (zone ${b.zone})` : ''} : ${b.regles.length} règle(s), ${b.risques.length} servitude(s) ou risque(s), statut ${b.statutGlobal}`;
     default: return b.type;
   }
 }
@@ -275,6 +289,7 @@ const LIBELLES_OUTIL: Record<string, string> = {
   studio_catalogue: 'Recherche dans le catalogue du Studio', studio_commande: 'Commande envoyée au Studio', studio_attendre: 'Attente du compte rendu du Studio',
   get_parcel_summary: 'Analyse du terrain', get_etude_parcelle: 'Analyse du terrain', get_parcel_plu: 'Vérification des contraintes (PLU)',
   get_dvf_comparables: 'Étude du marché', get_bilan_promoteur: 'Lecture du bilan', calculer_bilan_financier: 'Calcul du bilan',
+  synthese_urbanisme: 'Synthèse d’urbanisme (règlement, servitudes, risques)',
 };
 
 export interface EtatAppel { id: string; nom: string; statut: 'en_cours' | 'termine' | 'echec'; etape?: string | null }
