@@ -2753,6 +2753,7 @@ function estLibelle(t) {
   const x2 = t.trim();
   if (x2.length < 2) return false;
   if (lireCote(x2) || lireSurface(x2) !== null || lireDimensionsBaie(x2) || lireAllege(x2) !== null || lireNiveau(x2) !== null) return false;
+  if (/^(?:s|surf(?:ace)?|shab|su|sdp|sp)\b\.?\s*(?:[\p{L}\s]{0,24})?[:=]?\s*\d+(?:[,.]\d+)?\s*(?:m(?:²|2)?)?\s*$/iu.test(x2)) return false;
   return /\p{L}{2,}/u.test(x2);
 }
 function libelleNiveauDans(x2) {
@@ -3961,7 +3962,7 @@ function reconnaitre(e) {
         if (Math.abs(cm2 - h.c) + m3.e / 2 > h.e / 2 + Math.max(0.02, 2 * tolPos)) continue;
         const sa = seg.s0 * dot(m3.dir, h.dir), sb = seg.s1 * dot(m3.dir, h.dir);
         const lo = Math.min(sa, sb), hi = Math.max(sa, sb);
-        if (interruptions(h).some(([x2, y2]) => lo >= x2 - 0.06 && hi <= y2 + 0.06)) {
+        if (interruptions(h).some(([x2, y2]) => y2 - x2 <= REGLAGES.ouvertureMax + 0.12 && lo >= x2 - 0.06 && hi <= y2 + 0.06)) {
           hote = h;
           break;
         }
@@ -4098,6 +4099,95 @@ function reconnaitre(e) {
     murs0 = coupes;
     indexerMurs();
   }
+  let combleesPoche = 0, combleesRideau = 0;
+  const remplie = (l, p3, q4) => {
+    let n16 = 0, k2 = 0;
+    for (let s2 = p3 + 0.02; s2 <= q4 - 0.02 + 1e-9; s2 += 0.05) {
+      k2 += 1;
+      if (dansPoche(pointLigne(l, s2))) n16 += 1;
+    }
+    if (k2 && n16 / k2 >= 0.8) return "poche";
+    for (const r5 of rideaux) {
+      if (r5 === l || ecartAngles(Math.atan2(r5.dir.y, r5.dir.x), Math.atan2(l.dir.y, l.dir.x)) > 2 * tolAng) continue;
+      const cr = r5.c * dot(r5.n, l.n);
+      if (Math.abs(cr - l.c) > (l.e + r5.e) / 2 + 0.05) continue;
+      const [ra, rb] = etendue(r5);
+      const sa = ra * dot(r5.dir, l.dir), sb = rb * dot(r5.dir, l.dir);
+      const lo = Math.max(Math.min(sa, sb), p3), hi = Math.min(Math.max(sa, sb), q4);
+      if (hi - lo >= 0.8 * (q4 - p3)) return "rideau";
+    }
+    return null;
+  };
+  let prolongesJonction = 0, prolongesOuverture = 0;
+  const seuilDans = (l, p3, q4) => {
+    const [bx0, by0, bx1, by1] = boiteLigne(l, p3, q4, 0.02);
+    const angL = Math.atan2(l.dir.y, l.dir.x);
+    return gT.chercher(bx0, by0, bx1, by1, (i) => {
+      const t = T2[i];
+      if (roles[i] === "cotation" || roles[i] === "hachure" || ecartAngles(t.ang, angL) > tolAng) return false;
+      if ([t.a, t.b].some((pt5) => Math.abs(dot(pt5, l.n) - l.c) > l.e / 2 + 0.01 + tolPos)) return false;
+      const sa = dot(t.a, l.dir), sb = dot(t.b, l.dir);
+      return Math.min(Math.max(sa, sb), q4) - Math.max(Math.min(sa, sb), p3) >= 0.8 * (q4 - p3);
+    });
+  };
+  for (const l of murs0) {
+    if (rideaux.has(l) || l.e > 0.45) continue;
+    for (const bout of ["debut", "fin"]) {
+      const [a3, b] = etendue(l);
+      const sBout = bout === "debut" ? a3 : b;
+      const sens = bout === "debut" ? -1 : 1;
+      let touche = false;
+      let proche = null;
+      for (const w2 of voisins(l, sBout - 1.9, sBout + 1.9, 0.5)) {
+        if (w2 === l || !perp2(l, w2)) continue;
+        const c3 = coupe2(l, w2);
+        if (!c3) continue;
+        const [wa, wb] = etendue(w2);
+        const marge = l.e / 2 / c3.sin + 0.03;
+        if (c3.sB < wa - marge || c3.sB > wb + marge) continue;
+        const demi = w2.e / 2 / c3.sin;
+        if ((c3.s - sBout) * sens < -demi - tolPos) continue;
+        const face2 = c3.s - sens * demi;
+        const delta = (face2 - sBout) * sens;
+        if (delta <= 0.02 + tolPos) {
+          touche = true;
+          break;
+        }
+        if (!proche || delta < proche.delta) proche = { face: face2, delta };
+      }
+      if (!touche) for (const w2 of voisins(l, sBout - 1.9, sBout + 1.9, 0.3)) {
+        if (w2 === l || perp2(l, w2) || rideaux.has(w2)) continue;
+        if (ecartAngles(Math.atan2(w2.dir.y, w2.dir.x), Math.atan2(l.dir.y, l.dir.x)) > 2 * tolAng) continue;
+        if (Math.abs(w2.c * dot(w2.n, l.n) - l.c) > Math.min(l.e, w2.e) / 2) continue;
+        const [wa, wb] = etendue(w2);
+        const sa = wa * dot(w2.dir, l.dir), sb = wb * dot(w2.dir, l.dir);
+        const pres = sens > 0 ? Math.min(sa, sb) : Math.max(sa, sb), loin = sens > 0 ? Math.max(sa, sb) : Math.min(sa, sb);
+        if ((loin - sBout) * sens <= 0) continue;
+        const delta = (pres - sBout) * sens;
+        if (delta <= 0.02 + tolPos) {
+          touche = true;
+          break;
+        }
+        if (!proche || delta < proche.delta) proche = { face: pres, delta };
+      }
+      if (touche || !proche || proche.delta > 1.8) continue;
+      const g2 = proche.delta;
+      let ok = g2 <= 0.3;
+      if (!ok && g2 >= REGLAGES.ouvertureMin - 2 * tolPos) {
+        const P0 = pointLigne(l, sBout), P1 = pointLigne(l, proche.face);
+        ok = page.arcs.some((arc) => arc.rayon >= 0.3 && arc.rayon <= REGLAGES.arcRayonMax && (Math.abs(arc.rayon - g2) <= 0.15 * g2 + 0.04 || Math.abs(arc.rayon - g2 / 2) <= 0.12 * (g2 / 2) + 0.02) && Math.abs(dot(arc.centre, l.n) - l.c) <= l.e / 2 + 0.08 + tolPos && Math.min(dist(arc.centre, P0), dist(arc.centre, P1)) <= l.e / 2 + 0.17 + tolPos) || seuilDans(l, Math.min(sBout, proche.face), Math.max(sBout, proche.face));
+      }
+      if (!ok) continue;
+      if (bout === "fin") l.segments.push({ s0: proche.face, s1: proche.face + 1e-3, traits: /* @__PURE__ */ new Set() });
+      else l.segments.unshift({ s0: proche.face - 1e-3, s1: proche.face, traits: /* @__PURE__ */ new Set() });
+      if (g2 <= 0.3) prolongesJonction += 1;
+      else prolongesOuverture += 1;
+    }
+  }
+  if (prolongesJonction || prolongesOuverture) {
+    av.push(`${vue} : bouts de murs libres prolong\xE9s jusqu'au mur voisin : ${prolongesJonction} jonction(s) de moins de 30 cm, ${prolongesOuverture} ouverture(s) ferm\xE9e(s) par leur symbole (arc, seuil).`);
+    indexerMurs();
+  }
   for (const l of murs0) {
     if (rideaux.has(l)) continue;
     const gaps = interruptions(l);
@@ -4124,11 +4214,24 @@ function reconnaitre(e) {
         cur = Math.max(cur, q4);
       }
       if (cur < y2 - tolPos) libres.push([cur, y2]);
-      const ouvr = libres.filter(([p3, q4]) => q4 - p3 >= REGLAGES.ouvertureMin - 2 * tolPos && q4 - p3 <= REGLAGES.ouvertureMax);
+      const ouvr0 = libres.filter(([p3, q4]) => q4 - p3 >= REGLAGES.ouvertureMin - 2 * tolPos && q4 - p3 <= REGLAGES.ouvertureMax);
+      const ouvr = ouvr0.filter(([p3, q4]) => {
+        const r5 = remplie(l, p3, q4);
+        if (r5 === "poche") {
+          combleesPoche += 1;
+          return false;
+        }
+        if (r5 === "rideau") {
+          (l.coupures ??= []).push({ s0: p3, s1: q4, motif: "remplie par un mur-rideau" });
+          combleesRideau += 1;
+          return false;
+        }
+        return true;
+      });
       const menus = segmentsMenuiserie.get(l) ?? [];
       if (!ouvr.length) {
         const g2 = y2 - x2;
-        const justifie = couverts.length > 0 || g2 < REGLAGES.interruptionComblee;
+        const justifie = couverts.length > 0 || g2 < REGLAGES.interruptionComblee || ouvr0.length > 0;
         if (!justifie) {
           const large = libres.some(([p3, q4]) => q4 - p3 > REGLAGES.ouvertureMax);
           av.push(large ? `${vue} ${l.id} : interruption de ${fr(g2)} m sans mur perpendiculaire, PLUS LARGE qu\u2019une ouverture (> ${fr(REGLAGES.ouvertureMax, 0)} m) : combl\xE9e, \xE0 v\xE9rifier (mur manquant ou plan coup\xE9 ?).` : `${vue} ${l.id} : interruption de ${fr(g2)} m sans mur perpendiculaire, trop \xE9troite pour une ouverture : combl\xE9e.`);
@@ -4145,6 +4248,8 @@ function reconnaitre(e) {
     }
     l.segments = nouveaux;
   }
+  if (combleesPoche) av.push(`${vue} : ${combleesPoche} interruption(s) de mur remplie(s) de poch\xE9 (poteau, mur d'un autre calque) : pas des ouvertures.`);
+  if (combleesRideau) av.push(`${vue} : ${combleesRideau} interruption(s) de mur remplie(s) par un mur-rideau : le mur s'interrompt, pas de \xAB baie \xBB.`);
   for (const l of murs0) {
     for (const bout of ["debut", "fin"]) {
       const [a3, b] = etendue(l);
@@ -4191,11 +4296,48 @@ function reconnaitre(e) {
     const [a3, b] = etendue(l);
     polys.push([anneauPc(rectangle(l, a3, b))]);
   }
+  let pochesAjoutes = 0;
+  const dansUnMur = (q4) => gM.chercher(q4.x - 0.02, q4.y - 0.02, q4.x + 0.02, q4.y + 0.02, (i) => {
+    const l = murs0[i];
+    const [a3, b] = etendue(l);
+    const sq = dot(q4, l.dir);
+    return Math.abs(dot(q4, l.n) - l.c) <= l.e / 2 + 0.015 && sq >= a3 - 0.015 && sq <= b + 0.015;
+  });
+  const accroche = (r5) => {
+    const out = [];
+    for (const q4 of r5) {
+      const x2 = Math.round(q4.x * 1e3) / 1e3, y2 = Math.round(q4.y * 1e3) / 1e3;
+      const d3 = out[out.length - 1];
+      if (!d3 || d3.x !== x2 || d3.y !== y2) out.push({ x: x2, y: y2 });
+    }
+    while (out.length > 1 && out[0].x === out[out.length - 1].x && out[0].y === out[out.length - 1].y) out.pop();
+    return out;
+  };
+  const polysPoche = [];
+  for (const { s: sp, b: bp } of poches) {
+    const touche = gM.chercher(bp.minX - 0.05, bp.minY - 0.05, bp.maxX + 0.05, bp.maxY + 0.05, () => true);
+    if (!touche) continue;
+    const anneaux = sp.anneaux.filter((r5) => r5.length >= 3).map((r5) => accroche(simplifierLineaire(r5, 3e-3))).filter((r5) => r5.length >= 3 && aire(r5) > 1e-4);
+    if (!anneaux.length) continue;
+    if (anneaux.every((r5) => r5.every(dansUnMur))) continue;
+    anneaux.sort((x2, y2) => aire(y2) - aire(x2));
+    polysPoche.push(anneaux.map((r5) => anneauPc(r5)));
+    pochesAjoutes += 1;
+  }
+  if (pochesAjoutes) av.push(`${vue} : ${pochesAjoutes} remplissage(s) de poch\xE9 (murs, cloisons, poteaux) int\xE9gr\xE9s au contour des pi\xE8ces.`);
   let union4 = [];
   try {
     union4 = polys.length ? index.union(polys[0], ...polys.slice(1)) : [];
   } catch (x2) {
     av.push(`${vue} : union des murs impossible (${String(x2)}).`);
+  }
+  if (polysPoche.length && union4.length) {
+    try {
+      union4 = index.union(union4, ...polysPoche);
+    } catch (x2) {
+      av.push(`${vue} : poch\xE9 non int\xE9gr\xE9 au contour (${String(x2)}).`);
+      pochesAjoutes = 0;
+    }
   }
   const anneauxP2 = (r5) => simplifierAnneau(r5.slice(0, -1).map(([x2, y2]) => ({ x: x2, y: y2 })), 1e-4);
   let contourExterieur = null;
@@ -4262,6 +4404,29 @@ function reconnaitre(e) {
     };
   });
   const ouvertures = [];
+  let baiesEcartees = 0;
+  const tableauFerme = (l, s0, versOuverture) => {
+    if (dansPoche(pointLigne(l, s0 - versOuverture * 0.03)) && !dansPoche(pointLigne(l, s0 + versOuverture * 0.03))) return true;
+    const P2 = pointLigne(l, s0), r5 = l.e / 2 + 0.05;
+    const angN = Math.atan2(l.n.y, l.n.x);
+    const iv = [];
+    for (const i of gT.liste(P2.x - r5, P2.y - r5, P2.x + r5, P2.y + r5)) {
+      const t = T2[i];
+      if (roles[i] === "cotation" || roles[i] === "hachure") continue;
+      if (ecartAngles(t.ang, angN) > Math.max(tolAng, 3 * Math.PI / 180)) continue;
+      if ([t.a, t.b].some((q4) => Math.abs(dot(q4, l.dir) - s0) > 0.03 + tolPos)) continue;
+      const oa = dot(t.a, l.n) - l.c, ob = dot(t.b, l.n) - l.c;
+      iv.push([Math.max(-l.e / 2, Math.min(oa, ob)), Math.min(l.e / 2, Math.max(oa, ob))]);
+    }
+    iv.sort((x2, y2) => x2[0] - y2[0]);
+    let tot = 0, cur = -Infinity;
+    for (const [p3, q4] of iv) {
+      const lo = Math.max(p3, cur);
+      if (q4 > lo) tot += q4 - lo;
+      cur = Math.max(cur, q4);
+    }
+    return tot >= 0.6 * l.e;
+  };
   const etiquettes2 = page.textes.map((t) => ({ t, dims: lireDimensionsBaie(t.contenu), all: lireAllege(t.contenu) }));
   const arcsUtilises = /* @__PURE__ */ new Set();
   for (const l of murs0) {
@@ -4289,20 +4454,38 @@ function reconnaitre(e) {
       const id = `${murId}/o${k2 + 1}`;
       let battement = null;
       let preuvePorte = "";
+      const surTableau = (arc) => {
+        const sC = dot(arc.centre, l.dir), oC = dot(arc.centre, l.n) - l.c;
+        if (Math.abs(oC) > l.e / 2 + 0.06 + tolPos) return null;
+        const charniere = Math.abs(sC - o.s0) < Math.abs(sC - o.s1) ? "u0" : "u1";
+        const ecart2 = Math.min(Math.abs(sC - o.s0), Math.abs(sC - o.s1));
+        return ecart2 <= 0.15 + tolPos ? { charniere, ecart: ecart2 } : null;
+      };
+      const coteArc = (arc) => {
+        const mid = (arc.debut + arc.fin) / 2;
+        return dot({ x: Math.cos(mid), y: Math.sin(mid) }, l.n) >= 0 ? 1 : -1;
+      };
       for (const arc of page.arcs) {
         if (arcsUtilises.has(arc.id)) continue;
-        if (arc.rayon < REGLAGES.arcRayonMin || arc.rayon > REGLAGES.arcRayonMax || Math.abs(arc.rayon - g2) > 0.12 * g2 + tolPos * 2) continue;
-        const sC = dot(arc.centre, l.dir), oC = dot(arc.centre, l.n) - l.c;
-        if (Math.abs(oC) > l.e / 2 + 0.06 + tolPos) continue;
-        const charniere = Math.abs(sC - o.s0) < Math.abs(sC - o.s1) ? "u0" : "u1";
-        if (Math.min(Math.abs(sC - o.s0), Math.abs(sC - o.s1)) > 0.08 + tolPos) continue;
-        const mid = (arc.debut + arc.fin) / 2;
-        const pm = { x: Math.cos(mid), y: Math.sin(mid) };
-        const cote = dot(pm, l.n) >= 0 ? 1 : -1;
-        battement = { cote, charniere, provenance: { statut: "lu", source: `arc de battement ${arc.origine} (rayon ${fr(arc.rayon)} m)` } };
+        if (arc.rayon < REGLAGES.arcRayonMin || arc.rayon > REGLAGES.arcRayonMax) continue;
+        const st = surTableau(arc);
+        if (!st) continue;
+        const juste = st.ecart <= 0.08 + tolPos && Math.abs(arc.rayon - g2) <= 0.12 * g2 + tolPos * 2 || st.ecart >= 0.02 && arc.rayon >= g2 - 2 * st.ecart - 0.1 * g2 - tolPos * 2 && arc.rayon <= g2 + 0.05 * g2 + tolPos * 2;
+        if (!juste) continue;
+        battement = { cote: coteArc(arc), charniere: st.charniere, provenance: { statut: "lu", source: `arc de battement ${arc.origine} (rayon ${fr(arc.rayon)} m${st.ecart >= 0.02 && Math.abs(arc.rayon - g2) > 0.12 * g2 + tolPos * 2 ? `, centre \xE0 ${fr(st.ecart * 100, 0)} cm du tableau : dormant` : ""})` } };
         arcsUtilises.add(arc.id);
         preuvePorte = arc.origine;
         break;
+      }
+      if (!battement) {
+        const demis = page.arcs.filter((arc) => !arcsUtilises.has(arc.id) && arc.rayon >= 0.3 && arc.rayon <= REGLAGES.arcRayonMax && Math.abs(arc.rayon - g2 / 2) <= 0.12 * (g2 / 2) + tolPos * 2).map((arc) => ({ arc, st: surTableau(arc) })).filter((x2) => x2.st !== null);
+        const a0 = demis.find((x2) => x2.st.charniere === "u0"), a1 = demis.find((x2) => x2.st.charniere === "u1");
+        if (a0 && a1) {
+          battement = { cote: coteArc(a0.arc), charniere: "u0", provenance: { statut: "lu", source: `porte DOUBLE : arcs ${a0.arc.origine} et ${a1.arc.origine} (rayons ${fr(a0.arc.rayon)} et ${fr(a1.arc.rayon)} m), un sur chaque tableau` } };
+          arcsUtilises.add(a0.arc.id);
+          arcsUtilises.add(a1.arc.id);
+          preuvePorte = `${a0.arc.origine} + ${a1.arc.origine}`;
+        }
       }
       if (!battement && page.encre) {
         let best = null;
@@ -4357,6 +4540,15 @@ function reconnaitre(e) {
       } else {
         type = "baie";
         tp = { statut: "a-confirmer", source: "interruption de mur sans arc ni menuiserie : passage, porte ou fen\xEAtre ?" };
+      }
+      if (type === "baie") {
+        const coherent = g2 >= 0.6 - tolPos && g2 <= 4 && tableauFerme(l, o.s0, 1) && tableauFerme(l, o.s1, -1);
+        if (!coherent) {
+          (l.coupures ??= []).push({ s0: o.s0, s1: o.s1, motif: g2 < 0.6 || g2 > 4 ? `interruption de ${fr(g2)} m sans symbole` : "interruption sans symbole ni tableaux" });
+          baiesEcartees += 1;
+          return;
+        }
+        tp = { statut: "a-confirmer", source: "interruption de mur entre deux tableaux dessin\xE9s, sans arc ni menuiserie : passage, porte ou fen\xEAtre ?" };
       }
       for (const ti of o.menuiseries) roles[ti] = "menuiserie";
       let z0, z1, hp;
@@ -4450,6 +4642,36 @@ function reconnaitre(e) {
       if (Math.min(dist(t.a, H), dist(t.b, H)) < 0.08) roles[i] = "vantail";
     }
   }
+  let nCoupures = 0;
+  for (const l of murs0) {
+    if (!l.coupures?.length) continue;
+    const murId = `${vue}/${l.id}`;
+    const iM = murs.findIndex((m4) => m4.id === murId);
+    if (iM < 0) continue;
+    const m3 = murs[iM];
+    const [a3, b] = etendue(l);
+    const parts = [];
+    let cur = a3;
+    for (const c3 of [...l.coupures].sort((x2, y2) => x2.s0 - y2.s0)) {
+      if (c3.s0 > cur + 0.01) parts.push([cur, c3.s0]);
+      cur = Math.max(cur, c3.s1);
+      nCoupures += 1;
+    }
+    if (b > cur + 0.01) parts.push([cur, b]);
+    const motifs = l.coupures.map((c3) => c3.motif).join(", ");
+    const morceaux2 = parts.map(([p3, q4], i) => ({ ...m3, id: i === 0 ? murId : `${murId}-m${i + 1}`, a: pointLigne(l, p3), b: pointLigne(l, q4), geometrie: { ...m3.geometrie, source: `${m3.geometrie.source} ; morceau ${i + 1}/${parts.length} (interrompu : ${motifs})` } }));
+    murs.splice(iM, 1, ...morceaux2);
+    for (let i = 0; i < ouvertures.length; i += 1) {
+      const o = ouvertures[i];
+      if (o.murId !== murId) continue;
+      const s0 = a3 + o.u0, s1 = a3 + o.u1;
+      const j = parts.findIndex(([p3, q4]) => s0 >= p3 - 0.02 && s1 <= q4 + 0.02);
+      if (j < 0) continue;
+      ouvertures[i] = { ...o, murId: morceaux2[j].id, u0: s0 - parts[j][0], u1: s1 - parts[j][0] };
+    }
+  }
+  if (baiesEcartees) av.push(`${vue} : ${baiesEcartees} interruption(s) sans symbole (ni arc, ni menuiserie) et sans tableaux coh\xE9rents : pas des ouvertures ; murs rendus en morceaux, contour des pi\xE8ces ferm\xE9 au seuil.`);
+  if (nCoupures > baiesEcartees) av.push(`${vue} : ${nCoupures} interruption(s) de mur sans ouverture (dont remplies par un mur-rideau).`);
   const textesLibres = page.textes;
   const pieces = [];
   let nPetits = 0;
@@ -4723,11 +4945,11 @@ function construireRapport(b) {
     const vues = b.vues.filter((v2) => v2.page === pl.page.numero);
     if (!vues.length) continue;
     const marge = pl.echelle.metresParUnite ? 0.4 / pl.echelle.metresParUnite : 0;
-    const dans2 = (x2, y2) => vues.some((v2) => x2 >= v2.boiteDoc.minX - marge && x2 <= v2.boiteDoc.maxX + marge && y2 >= v2.boiteDoc.minY - marge && y2 <= v2.boiteDoc.maxY + marge);
+    const dans3 = (x2, y2) => vues.some((v2) => x2 >= v2.boiteDoc.minX - marge && x2 <= v2.boiteDoc.maxX + marge && y2 >= v2.boiteDoc.minY - marge && y2 <= v2.boiteDoc.maxY + marge);
     pl.page.traits.forEach((t, i) => {
       const r5 = pl.roles[i];
       if (r5 === "cotation" || r5 === "habillage") return;
-      if (!dans2(t.a.x, t.a.y) || !dans2(t.b.x, t.b.y)) return;
+      if (!dans3(t.a.x, t.a.y) || !dans3(t.b.x, t.b.y)) return;
       const L = dist(t.a, t.b) * (pl.echelle.metresParUnite ?? 1);
       total += L;
       if (EXPLIQUE.has(r5)) expl += L;
@@ -12003,10 +12225,10 @@ function resoudreToiture(ailes, params2) {
         const suivantes = [];
         for (const c3 of cellules) {
           suivantes.push(...priveDe(c3, f2.contour));
-          const dans2 = demiPlansInterieurs(f2.contour).reduce((acc, h) => acc.length ? couper(acc, h) : acc, c3);
-          if (!dans2.length) continue;
-          if (tout) suivantes.push(dans2);
-          else suivantes.push(...interUnion(dans2, hs));
+          const dans3 = demiPlansInterieurs(f2.contour).reduce((acc, h) => acc.length ? couper(acc, h) : acc, c3);
+          if (!dans3.length) continue;
+          if (tout) suivantes.push(dans3);
+          else suivantes.push(...interUnion(dans3, hs));
         }
         cellules = suivantes;
       }
@@ -17642,12 +17864,12 @@ function echappeeEscalier(floors, servis, rel) {
     return { i, z0: f2.elevation, geo: geometrieEscalier(rel, suivant.elevation - f2.elevation, servis.includes(suivant.key)) };
   });
   if (etages.length === 0) return { minM: null, ou: null };
-  const dans2 = (r5, x2, z2) => x2 > r5.x0 + 1e-6 && x2 < r5.x1 - 1e-6 && z2 > r5.z0 + 1e-6 && z2 < r5.z1 - 1e-6;
+  const dans3 = (r5, x2, z2) => x2 > r5.x0 + 1e-6 && x2 < r5.x1 - 1e-6 && z2 > r5.z0 + 1e-6 && z2 < r5.z1 - 1e-6;
   const obstacles = (x2, z2, i) => {
     const out = [];
     for (let j = i + 1; j < floors.length; j += 1) {
       const fj = floors[j];
-      const trouee = etages.some((e) => e.i === j - 1 && e.geo.tremie.some((r5) => dans2(r5, x2, z2)));
+      const trouee = etages.some((e) => e.i === j - 1 && e.geo.tremie.some((r5) => dans3(r5, x2, z2)));
       if (!trouee) out.push(fj.elevation - fj.slab.thickness);
     }
     const dernier = floors[floors.length - 1];
@@ -17655,12 +17877,12 @@ function echappeeEscalier(floors, servis, rel) {
     for (const e of etages) {
       if (e.i <= i) continue;
       for (const v2 of e.geo.volees) {
-        if (!dans2(v2.rect, x2, z2)) continue;
+        if (!dans3(v2.rect, x2, z2)) continue;
         const le = v2.surX ? x2 : z2;
         const k2 = Math.min(v2.marches - 1, Math.max(0, Math.floor(Math.abs(le - v2.debut) / v2.gironM)));
         out.push(Math.max(e.z0 + v2.basM, e.z0 + v2.basM + k2 * v2.contremarcheM - PAILLASSE_M));
       }
-      for (const p3 of e.geo.paliers) if (dans2(p3.rect, x2, z2)) out.push(e.z0 + p3.altM - EPAISSEUR_PALIER_M);
+      for (const p3 of e.geo.paliers) if (dans3(p3.rect, x2, z2)) out.push(e.z0 + p3.altM - EPAISSEUR_PALIER_M);
     }
     return out;
   };
@@ -38899,8 +39121,8 @@ function typologiePourSurface(surfaceM2, preferee, permises = TYPOLOGIES_LOT) {
     if (surfaceM2 >= a3 - EPS6 && surfaceM2 <= b + EPS6) return preferee;
   }
   const liste = permises.length > 0 ? permises : TYPOLOGIES_LOT;
-  const dans2 = liste.filter((t) => surfaceM2 >= FOURCHETTES_M2[t][0] - EPS6 && surfaceM2 <= FOURCHETTES_M2[t][1] + EPS6);
-  const parmi = dans2.length > 0 ? dans2 : liste;
+  const dans3 = liste.filter((t) => surfaceM2 >= FOURCHETTES_M2[t][0] - EPS6 && surfaceM2 <= FOURCHETTES_M2[t][1] + EPS6);
+  const parmi = dans3.length > 0 ? dans3 : liste;
   return [...parmi].sort((x2, y2) => Math.abs(SURFACES_CIBLES_M2[x2] - surfaceM2) - Math.abs(SURFACES_CIBLES_M2[y2] - surfaceM2))[0];
 }
 function plusFortsRestes(n16, poids) {
@@ -39701,10 +39923,10 @@ function decouperDansLeSensLong(e) {
               }
               return null;
             };
-            const dans2 = (tu, k3) => tu !== null && surface <= FOURCHETTES_M2[tu][1] * k3 + EPS6;
+            const dans3 = (tu, k3) => tu !== null && surface <= FOURCHETTES_M2[tu][1] * k3 + EPS6;
             const t1 = choisir2(dansLot2);
             const t2 = choisir2(capaLot2);
-            const retenue = [t1, t2].find((tu) => dans2(tu, 1)) ?? [t1, t2].find((tu) => dans2(tu, 1.1));
+            const retenue = [t1, t2].find((tu) => dans3(tu, 1)) ?? [t1, t2].find((tu) => dans3(tu, 1.1));
             if (retenue !== void 0 && retenue !== null) typologie2 = retenue;
           }
           return typologie2;
@@ -43987,10 +44209,10 @@ function lodGarde(lod, ferronnerie) {
 var GROUPES_EXCLUS2 = ["/massing", "/structure", "/core", "/parkings"];
 function trianglesGardeCorps(noeud, niveau, facadeRue = null) {
   const ferro = niveau !== "legere";
-  const compter3 = (x2, dans2, profondeur, heritee) => {
+  const compter3 = (x2, dans3, profondeur, heritee) => {
     if (x2.hidden === true) return 0;
     const facade = facadeDuNoeud(x2, heritee);
-    const ici = dans2 || estGardeCorps(x2);
+    const ici = dans3 || estGardeCorps(x2);
     if (ici && !lodGarde(x2.params["lod"], ferro)) return 0;
     if (!ici && (x2.params["lod"] === "massing" || x2.params["lod"] === "apercu")) return 0;
     if (profondeur > 0 && profondeur <= 2 && GROUPES_EXCLUS2.some((g2) => x2.id.endsWith(g2))) return 0;
@@ -48044,13 +48266,13 @@ function groupe2(id, kind, enfants, params2 = {}) {
   };
 }
 function panDeFacade(cle, r5, zones, obstacles, etendue2, sol, profondeurM = Infinity) {
-  const dans2 = (z2) => recouvreIntervalle(z2.u0, z2.u1, etendue2.u0, etendue2.u1) && recouvreIntervalle(z2.y0, z2.y1, etendue2.y0, etendue2.y1);
+  const dans3 = (z2) => recouvreIntervalle(z2.u0, z2.u1, etendue2.u0, etendue2.u1) && recouvreIntervalle(z2.y0, z2.y1, etendue2.y0, etendue2.y1);
   return {
     cle,
     repere: r5,
     ...etendue2,
-    zones: zones.filter(dans2).map((z2) => ({ u0: Math.max(z2.u0, etendue2.u0), u1: Math.min(z2.u1, etendue2.u1), y0: Math.max(z2.y0, etendue2.y0), y1: Math.min(z2.y1, etendue2.y1) })),
-    obstacles: obstacles.filter((o) => dans2(o) && o.s0 < profondeurM + 5e-3),
+    zones: zones.filter(dans3).map((z2) => ({ u0: Math.max(z2.u0, etendue2.u0), u1: Math.min(z2.u1, etendue2.u1), y0: Math.max(z2.y0, etendue2.y0), y1: Math.min(z2.y1, etendue2.y1) })),
+    obstacles: obstacles.filter((o) => dans3(o) && o.s0 < profondeurM + 5e-3),
     sol
   };
 }
@@ -60706,6 +60928,7 @@ async function lirePdfVectoriel(octets, bib, o = {}) {
       let ctm = [1, 0, 0, 1, 0, 0];
       const pile = [];
       let lw = 1, tirets = false, alpha = 1;
+      let melange = false;
       const calques = [];
       let tm = [1, 0, 0, 1, 0, 0], tlm = [1, 0, 0, 1, 0, 0], interligne = 0;
       const affichages = [];
@@ -60717,12 +60940,13 @@ async function lirePdfVectoriel(octets, bib, o = {}) {
         const m3 = mulM(ctm, tm);
         affichages.push({ x: m3[4], y: m3[5], ordre, calque: calques.length ? calques[calques.length - 1] : null });
       };
-      let nChemin = 0, nImages = 0;
+      let nChemin = 0, nImages = 0, formulaires = 0;
+      const imagesPeintes = [];
       const T2 = (x2, y2) => ({ x: (ctm[0] * x2 + ctm[2] * y2 + ctm[4] - v2[0]) * PT_MM, y: (ctm[1] * x2 + ctm[3] * y2 + ctm[5] - v2[1]) * PT_MM });
       const echelleCtm = () => Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2]));
       for (let i = 0; i < ol.fnArray.length; i += 1) {
         const fn = ol.fnArray[i], args = ol.argsArray[i];
-        if (fn === O2["save"]) pile.push({ ctm: [...ctm], lw, tirets, alpha });
+        if (fn === O2["save"]) pile.push({ ctm: [...ctm], lw, tirets, alpha, melange });
         else if (fn === O2["restore"]) {
           const s2 = pile.pop();
           if (s2) {
@@ -60730,6 +60954,7 @@ async function lirePdfVectoriel(octets, bib, o = {}) {
             lw = s2.lw;
             tirets = s2.tirets;
             alpha = s2.alpha;
+            melange = s2.melange;
           }
         } else if (fn === O2["beginText"]) {
           tm = [1, 0, 0, 1, 0, 0];
@@ -60750,11 +60975,30 @@ async function lirePdfVectoriel(octets, bib, o = {}) {
           afficher(i);
         } else if (fn === O2["setGState"]) {
           const st = args[0] ?? [];
-          if (Array.isArray(st)) {
-            for (const kv of st) if (Array.isArray(kv) && kv[0] === "ca" && typeof kv[1] === "number") alpha = kv[1];
+          if (Array.isArray(st)) for (const kv of st) {
+            if (Array.isArray(kv) && kv[0] === "ca" && typeof kv[1] === "number") alpha = kv[1];
+            if (Array.isArray(kv) && kv[0] === "BM") {
+              const bm = Array.isArray(kv[1]) ? kv[1][0] : kv[1];
+              const nom = typeof bm === "string" ? bm : bm?.name ?? "Normal";
+              melange = !/^(?:Normal|Compatible)$/.test(String(nom));
+            }
           }
         } else if (fn === O2["transform"]) ctm = mulM(ctm, args);
-        else if (fn === O2["setLineWidth"]) lw = Number(args[0]);
+        else if (fn === O2["paintFormXObjectBegin"]) {
+          pile.push({ ctm: [...ctm], lw, tirets, alpha, melange });
+          const m3 = args?.[0] ?? null;
+          if (m3 && m3.length >= 6) ctm = mulM(ctm, [m3[0], m3[1], m3[2], m3[3], m3[4], m3[5]]);
+          formulaires += 1;
+        } else if (fn === O2["paintFormXObjectEnd"]) {
+          const s2 = pile.pop();
+          if (s2) {
+            ctm = s2.ctm;
+            lw = s2.lw;
+            tirets = s2.tirets;
+            alpha = s2.alpha;
+            melange = s2.melange;
+          }
+        } else if (fn === O2["setLineWidth"]) lw = Number(args[0]);
         else if (fn === O2["setFillAlpha"]) alpha = Number(args[0]);
         else if (fn === O2["setDash"]) {
           const d3 = args[0];
@@ -60772,8 +61016,11 @@ async function lirePdfVectoriel(octets, bib, o = {}) {
           calques.push(nom);
         } else if (fn === O2["beginMarkedContent"]) calques.push(null);
         else if (fn === O2["endMarkedContent"]) calques.pop();
-        else if (fn === O2["paintImageXObject"] || fn === O2["paintInlineImageXObject"] || fn === O2["paintImageMaskXObject"]) nImages += 1;
-        else if (fn === O2["constructPath"] && args) {
+        else if (fn === O2["paintImageXObject"] || fn === O2["paintInlineImageXObject"] || fn === O2["paintImageMaskXObject"]) {
+          nImages += 1;
+          const cs = [T2(0, 0), T2(1, 0), T2(0, 1), T2(1, 1)];
+          if (fn !== O2["paintImageMaskXObject"]) imagesPeintes.push({ ordre: i, x0: Math.min(...cs.map((q4) => q4.x)), x1: Math.max(...cs.map((q4) => q4.x)), y0: Math.min(...cs.map((q4) => q4.y)), y1: Math.max(...cs.map((q4) => q4.y)) });
+        } else if (fn === O2["constructPath"] && args) {
           const op = args[0];
           const remplit = op === O2["fill"] || op === O2["eoFill"] || op === O2["fillStroke"] || op === O2["eoFillStroke"] || op === O2["closeFillStroke"] || op === O2["closeEOFillStroke"];
           const trace = op === O2["stroke"] || op === O2["closeStroke"] || op === O2["fillStroke"] || op === O2["eoFillStroke"] || op === O2["closeFillStroke"] || op === O2["closeEOFillStroke"];
@@ -60880,7 +61127,7 @@ async function lirePdfVectoriel(octets, bib, o = {}) {
               i2 = j;
             }
           }
-          if (anneauxRemplis.length) surfaces.push({ id: `${id0}s${k2++}`, anneaux: anneauxRemplis, calque, origine: `PDF p${n16} remplissage ${nChemin}`, ordre: i, opaque: alpha >= 0.99 });
+          if (anneauxRemplis.length) surfaces.push({ id: `${id0}s${k2++}`, anneaux: anneauxRemplis, calque, origine: `PDF p${n16} remplissage ${nChemin}`, ordre: i, opaque: alpha >= 0.99 && !melange });
         }
       }
       const pileTx = [];
@@ -60934,7 +61181,7 @@ async function lirePdfVectoriel(octets, bib, o = {}) {
         }
         return { q: q4, x0, y0, x1, y1 };
       });
-      let masques = 0;
+      let masques = 0, masquesImage = 0;
       for (const t of textesBruts) {
         if (t.ordre === void 0) {
           textes.push(t);
@@ -60944,11 +61191,28 @@ async function lirePdfVectoriel(octets, bib, o = {}) {
         const R = 0.8;
         const coins = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([su, sn]) => ({ x: t.position.x + R * su * ux * t.largeur / 2 - R * sn * uy * t.hauteur / 2, y: t.position.y + R * su * uy * t.largeur / 2 + R * sn * ux * t.hauteur / 2 }));
         const bx0 = Math.min(...coins.map((p3) => p3.x)), bx1 = Math.max(...coins.map((p3) => p3.x)), by0 = Math.min(...coins.map((p3) => p3.y)), by1 = Math.max(...coins.map((p3) => p3.y));
-        const couvert = fonds.some((f2) => f2.q.ordre > t.ordre && f2.x0 <= bx0 && f2.x1 >= bx1 && f2.y0 <= by0 && f2.y1 >= by1 && coins.every((p3) => dedansAnneaux(p3, f2.q.anneaux)));
-        if (couvert) masques += 1;
-        else textes.push(t);
+        const sousUn = fonds.some((f2) => f2.q.ordre > t.ordre && f2.x0 <= bx0 && f2.x1 >= bx1 && f2.y0 <= by0 && f2.y1 >= by1 && coins.every((p3) => dedansAnneaux(p3, f2.q.anneaux)));
+        const apres = o.masquageEtendu && !sousUn ? fonds.filter((f2) => f2.q.ordre > t.ordre && f2.x0 <= bx1 && f2.x1 >= bx0 && f2.y0 <= by1 && f2.y1 >= by0) : [];
+        const imgs = o.imagesMasquent ? imagesPeintes.filter((im) => im.ordre > t.ordre && im.x0 <= bx1 && im.x1 >= bx0 && im.y0 <= by1 && im.y1 >= by0) : [];
+        let couvert = sousUn, parImage = false;
+        if (!couvert && (apres.length || imgs.length)) {
+          couvert = true;
+          for (let gu = -2; gu <= 2 && couvert; gu += 1) for (let gn = -1; gn <= 1 && couvert; gn += 1) {
+            const q4 = { x: t.position.x + R * gu * ux * t.largeur / 4 - R * gn * uy * t.hauteur / 2, y: t.position.y + R * gu * uy * t.largeur / 4 + R * gn * ux * t.hauteur / 2 };
+            const sousFond = apres.some((f2) => q4.x >= f2.x0 && q4.x <= f2.x1 && q4.y >= f2.y0 && q4.y <= f2.y1 && dedansAnneaux(q4, f2.q.anneaux));
+            const sousImage = !sousFond && imgs.some((im) => q4.x >= im.x0 && q4.x <= im.x1 && q4.y >= im.y0 && q4.y <= im.y1);
+            if (sousImage) parImage = true;
+            if (!sousFond && !sousImage) couvert = false;
+          }
+        }
+        if (couvert) {
+          masques += 1;
+          if (parImage) masquesImage += 1;
+        } else textes.push(t);
       }
+      if (formulaires) av.push(`page ${n16} : ${formulaires} formulaire(s) PDF (XObject) lu(s) avec leur matrice.`);
       if (masques) av.push(`page ${n16} : ${masques} texte(s) recouvert(s) par un remplissage opaque peint apr\xE8s eux (invisibles sur la feuille) \xE9cart\xE9(s).`);
+      if (masquesImage) av.push(`page ${n16} : dont ${masquesImage} recouvert(s) (au moins en partie) par une image peinte apr\xE8s eux.`);
       const rec = recollerExposants(textes);
       if (rec.recolles) {
         textes.length = 0;
@@ -61044,6 +61308,17 @@ function lirePages(pages, o = {}) {
       return pm.textes.filter((t) => lireSurface(t.contenu) !== null && dansB(t.position) && dedans(t.position, c3)).length + pm.arcs.filter((a3) => a3.rayon >= 0.45 && a3.rayon <= 1.4 && dansB(a3.centre) && dedans(a3.centre, c3)).length;
     };
     const enPlan = grands0.filter((c3) => indicesPlan(c3) > 0);
+    if (grands0.length && !enPlan.length && p3.precision === 0 && (p3.images ?? 0) > 0 && !pm.arcs.some((a3) => a3.rayon >= 0.45 && a3.rayon <= 1.4) && !grands0.some((c3) => {
+      const b = boiteDe(c3);
+      return pm.textes.some((t) => estLibelle(t.contenu) && t.position.x >= b.minX && t.position.x <= b.maxX && t.position.y >= b.minY && t.position.y <= b.maxY && dedans(t.position, c3));
+    })) {
+      av.push(`Page ${p3.numero} : aucun contour ne porte d'\xE9tiquette de surface, d'arc de porte ni de nom de local (fa\xE7ades, coupes, perspectives ?) : pas un plan de niveau.`);
+      continue;
+    }
+    if (p3.cadre && !enPlan.length) {
+      av.push(`Page ${p3.numero} : vue ${p3.cadre.rang}/${p3.cadre.nombre} de la planche sans \xE9tiquette de local ni porte (fa\xE7ade, coupe, d\xE9tail ?) : pas un plan de niveau.`);
+      continue;
+    }
     const grands = enPlan.length ? enPlan : grands0;
     if (enPlan.length && enPlan.length < grands0.length) av.push(`Page ${p3.numero} : ${grands0.length - enPlan.length} dessin(s) sans \xE9tiquette de local ni porte (fa\xE7ade, coupe, d\xE9tail ?) \xE9cart\xE9(s) de la vue en plan.`);
     const titres = p3.textes.filter((t) => lireLibelleNiveau(t.contenu));
@@ -61201,6 +61476,122 @@ function questionsDuPlan(e) {
   return q4.filter((x2) => vus.has(x2.id) ? false : (vus.add(x2.id), true)).sort((a3, b) => ORDRE[a3.priorite] - ORDRE[b.priorite]);
 }
 
+// src/core/importPlans/vues.ts
+var dans = (b, x2, y2, m3 = 0) => x2 >= b.minX - m3 && x2 <= b.maxX + m3 && y2 >= b.minY - m3 && y2 <= b.maxY + m3;
+var aireB = (b) => (b.maxX - b.minX) * (b.maxY - b.minY);
+function estTitreDeVue(t) {
+  const x2 = t.trim();
+  if (x2.length > 80) return false;
+  return /^(?:plan|coupe|fa[cç]ade|[ée]l[ée]vation|vue|d[ée]tail|niveau)(?![\p{L}])/iu.test(x2) || lireLibelleNiveau(x2) !== null;
+}
+function cadresDeVue(p3) {
+  const parChemin = /* @__PURE__ */ new Map();
+  for (const t of p3.traits) {
+    const k2 = t.id.includes("#") ? t.id.slice(0, t.id.lastIndexOf("#")) : null;
+    if (!k2) continue;
+    const l = parChemin.get(k2) ?? [];
+    l.push({ ax: t.a.x, ay: t.a.y, bx: t.b.x, by: t.b.y });
+    parChemin.set(k2, l);
+  }
+  const W = p3.largeur || 1, H = p3.hauteur || 1;
+  const cands = [];
+  for (const segs of parChemin.values()) {
+    if (segs.length !== 4) continue;
+    const tol = 0.5;
+    if (!segs.every((s2) => Math.abs(s2.ax - s2.bx) < tol || Math.abs(s2.ay - s2.by) < tol)) continue;
+    const xs = segs.flatMap((s2) => [s2.ax, s2.bx]), ys = segs.flatMap((s2) => [s2.ay, s2.by]);
+    const b = { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+    if (b.maxX - b.minX < 0.15 * W && b.maxY - b.minY < 0.15 * H) continue;
+    if (aireB(b) > 0.9 * W * H) continue;
+    cands.push(b);
+  }
+  const avecTitre = cands.filter((b) => p3.textes.some((t) => dans(b, t.position.x, t.position.y) && (lireMentionEchelle(t.contenu) !== null || estTitreDeVue(t.contenu))));
+  const ext = avecTitre.filter((b) => !avecTitre.some((c3) => c3 !== b && aireB(c3) > aireB(b) && dans(c3, b.minX, b.minY, 0.5) && dans(c3, b.maxX, b.maxY, 0.5)));
+  const uniques = ext.filter((b, i) => !ext.slice(0, i).some((c3) => Math.abs(c3.minX - b.minX) < 0.5 && Math.abs(c3.minY - b.minY) < 0.5 && Math.abs(c3.maxX - b.maxX) < 0.5 && Math.abs(c3.maxY - b.maxY) < 0.5));
+  const disjoints = uniques.every((b, i) => uniques.every((c3, j) => i === j || b.maxX <= c3.minX || c3.maxX <= b.minX || b.maxY <= c3.minY || c3.maxY <= b.minY));
+  return uniques.length >= 2 && disjoints ? uniques.sort((a3, b) => b.maxY - a3.maxY || a3.minX - b.minX) : [];
+}
+function decouperParCadres(prep) {
+  const p3 = prep.page;
+  const cadres = prep.cadres ? [...prep.cadres] : cadresDeVue(p3);
+  if (cadres.length < 2) return [prep];
+  const total = p3.traits.length + p3.arcs.length + p3.surfaces.length + p3.textes.length;
+  let gardes = 0;
+  const vues = cadres.map((b, rang2) => {
+    const tIn = (t) => dans(b, t.a.x, t.a.y) && dans(b, t.b.x, t.b.y);
+    const sIn = (s2) => s2.anneaux.every((r5) => r5.every((q4) => dans(b, q4.x, q4.y)));
+    const page = {
+      ...p3,
+      traits: p3.traits.filter(tIn),
+      arcs: p3.arcs.filter((a3) => dans(b, a3.centre.x, a3.centre.y)),
+      surfaces: p3.surfaces.filter(sIn),
+      textes: p3.textes.filter((t) => dans(b, t.position.x, t.position.y)),
+      cotesNatives: p3.cotesNatives.filter((c3) => dans(b, c3.a.x, c3.a.y)),
+      ...p3.traitsMurRideau ? { traitsMurRideau: p3.traitsMurRideau.filter(tIn) } : {},
+      cadre: { ...b, rang: rang2 + 1, nombre: cadres.length }
+    };
+    gardes += page.traits.length + page.arcs.length + page.surfaces.length + page.textes.length;
+    const titre = (page.textes.find((t) => estTitreDeVue(t.contenu) && lireLibelleNiveau(t.contenu) === null) ?? page.textes.find((t) => estTitreDeVue(t.contenu)))?.contenu ?? null;
+    const mention = page.textes.map((t) => lireMentionEchelle(t.contenu)).find((x2) => x2 !== null) ?? null;
+    return {
+      ...prep,
+      page,
+      hsp: prep.hsp.filter((h) => dans(b, h.position.x, h.position.y)),
+      zones: (prep.zones ?? []).filter(sIn),
+      masse: prep.masse ? { limite: prep.masse.limite.filter(tIn), cadastre: prep.masse.cadastre.filter(tIn), dalles: prep.masse.dalles.filter(sIn) } : prep.masse ?? null,
+      notes: [...prep.notes, `Vue ${rang2 + 1}/${cadres.length} de la planche (cadre de ${Math.round(b.maxX - b.minX)} \xD7 ${Math.round(b.maxY - b.minY)} mm)${titre ? ` \xAB ${titre} \xBB` : ""}${mention ? `, mention 1/${mention}` : ""} : lue avec SA propre \xE9chelle.`]
+    };
+  });
+  vues[0] = { ...vues[0], notes: [...vues[0].notes, `Planche d\xE9coup\xE9e en ${cadres.length} vues par leurs cadres ; ${total - gardes} \xE9l\xE9ment(s) hors cadre (cartouche, l\xE9gende) \xE9cart\xE9(s).`] };
+  return vues;
+}
+function lireAltitude(t) {
+  const x2 = t.trim().replace(/−/g, "-");
+  const ngf = /\bNGF\b/i.test(x2);
+  const y2 = x2.replace(/\bNGF\b/i, "").replace(/[:=]/g, " ").trim();
+  const m3 = /^([±+\-])?\s*(\d{1,4}(?:[,.]\d{1,3})?)\s*(?:m)?$/.exec(y2);
+  if (!m3) return null;
+  if (!m3[1] && !ngf) return null;
+  const v2 = Number(m3[2].replace(",", "."));
+  if (!Number.isFinite(v2)) return null;
+  return { valeur: m3[1] === "-" ? -v2 : v2, ngf };
+}
+function lireHspTexte(t) {
+  const m3 = /^h\.?\s*s\.?\s*p\.?\s*[:=]?\s*(\d+(?:[,.]\d+)?)\s*(?:m)?$/i.exec(t.trim());
+  if (!m3) return null;
+  const v2 = Number(m3[1].replace(",", "."));
+  return v2 > 1.8 && v2 < 8 ? v2 : v2 > 180 && v2 < 800 ? v2 / 100 : null;
+}
+function lireAltitudesElevations(textes, horsPlan) {
+  const ts = textes.filter(horsPlan);
+  const noms = ts.map((t) => ({ t, n: lireLibelleNiveau(t.contenu) })).filter((x2) => x2.n && x2.n.index !== null);
+  const alts = ts.map((t) => ({ t, a: lireAltitude(t.contenu) })).filter((x2) => x2.a !== null);
+  const parIndex = /* @__PURE__ */ new Map();
+  for (const { t, n: n16 } of noms) {
+    const h = Math.max(t.hauteur, 1);
+    const cand = alts.filter((x2) => Math.abs(x2.t.position.y - t.position.y) <= 1.5 * h && Math.abs(x2.t.position.x - t.position.x) <= 60).sort((p3, q4) => Math.abs(p3.t.position.x - t.position.x) - Math.abs(q4.t.position.x - t.position.x))[0];
+    if (!cand) continue;
+    const e = parIndex.get(n16.index) ?? { libelle: n16.libelle, vals: [] };
+    e.vals.push({ v: cand.a.valeur, ngf: cand.a.ngf });
+    parIndex.set(n16.index, e);
+  }
+  const hsps = ts.map((t) => lireHspTexte(t.contenu)).filter((x2) => x2 !== null).sort((a3, b) => a3 - b);
+  if (!parIndex.size && !hsps.length) return null;
+  const niveaux = [...parIndex].map(([index2, e]) => {
+    const compte = /* @__PURE__ */ new Map();
+    for (const x2 of e.vals) compte.set(`${x2.v}|${x2.ngf}`, (compte.get(`${x2.v}|${x2.ngf}`) ?? 0) + 1);
+    const [cle, n16] = [...compte].sort((a3, b) => b[1] - a3[1])[0];
+    const [v2, g2] = cle.split("|");
+    return { index: index2, libelle: e.libelle, altitude: Number(v2), ngf: g2 === "true", lectures: n16 };
+  }).sort((a3, b) => a3.index - b.index);
+  const coherent = niveaux.every((x2, i) => i === 0 || x2.altitude > niveaux[i - 1].altitude);
+  return {
+    niveaux: coherent ? niveaux : [],
+    hsp: hsps.length ? hsps[Math.floor(hsps.length / 2)] : null,
+    source: `${noms.length} nom(s) de niveau et ${alts.length} altitude(s) lus hors des vues en plan (coupes, fa\xE7ades)${coherent ? "" : " \u2014 altitudes NON croissantes : \xE9cart\xE9es"}`
+  };
+}
+
 // src/core/importPlans/analyser.ts
 var HYPOTHESES_DEFAUT = { hauteurSousPlafondM: 2.5, epaisseurDalleM: 0.2 };
 var TAILLE_MAX_PLAN = 25 * 1024 * 1024;
@@ -61320,7 +61711,8 @@ function preparerPagePdf(p3, nomFichier) {
     page = { ...p3, traits, arcs, surfaces, ...rideau.length ? { traitsMurRideau: rideau } : {} };
   }
   const en = enrichirPageDxf(page, rec, null);
-  return { page: en.page, nomFichier, hsp: en.hsp, recensement: rec.calques.length ? rec : null, notes: [...notes, ...en.notes], zones, masse };
+  const cadres = cadresDeVue(p3);
+  return { page: en.page, nomFichier, hsp: en.hsp, recensement: rec.calques.length ? rec : null, notes: [...notes, ...en.notes], zones, masse, ...cadres.length ? { cadres } : {} };
 }
 function preparerDxf(texte, nomFichier, enc) {
   const rec = recenserDxf(texte, enc);
@@ -61437,6 +61829,82 @@ function niveauDuNomDeFichier(nom) {
   }
   return null;
 }
+function enveloppe(pts2) {
+  const P2 = [...pts2].sort((a3, b) => a3.x - b.x || a3.y - b.y);
+  if (P2.length < 3) return P2;
+  const cr = (o, a3, b) => (a3.x - o.x) * (b.y - o.y) - (a3.y - o.y) * (b.x - o.x);
+  const lo = [], hi = [];
+  for (const p3 of P2) {
+    while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p3) <= 0) lo.pop();
+    lo.push(p3);
+  }
+  for (const p3 of [...P2].reverse()) {
+    while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], p3) <= 0) hi.pop();
+    hi.push(p3);
+  }
+  return [...lo.slice(0, -1), ...hi.slice(0, -1)];
+}
+function reunirParOuvertures(pieces0, res, vue, ets, inc) {
+  const pieces = [...pieces0];
+  const murs = new Map(res.murs.filter((m3) => m3.vue === vue).map((m3) => [m3.id, m3]));
+  const ouvs = res.ouvertures.filter((o) => o.vue === vue).map((o) => {
+    const m3 = murs.get(o.murId);
+    if (!m3) return null;
+    const L = Math.hypot(m3.b.x - m3.a.x, m3.b.y - m3.a.y) || 1, d3 = { x: (m3.b.x - m3.a.x) / L, y: (m3.b.y - m3.a.y) / L }, n16 = { x: -d3.y, y: d3.x };
+    const P2 = (u5, o2) => ({ x: m3.a.x + d3.x * u5 + n16.x * o2, y: m3.a.y + d3.y * u5 + n16.y * o2 });
+    const h = m3.epaisseur / 2 + 0.03;
+    return { o, c: P2((o.u0 + o.u1) / 2, 0), r: [P2(o.u0, -h), P2(o.u1, -h), P2(o.u1, h), P2(o.u0, h)], e: m3.epaisseur };
+  }).filter((x2) => x2 !== null);
+  const etiqDe = (p3) => ets.filter((e) => dedans3(e.position, p3.anneau));
+  const pc2 = (r5) => [[...r5.map((q4) => [q4.x, q4.y]), [r5[0].x, r5[0].y]]];
+  let reunies = 0;
+  for (const p3 of [...pieces]) {
+    if (!pieces.includes(p3)) continue;
+    const es = etiqDe(p3).filter((e) => e.surface);
+    if (es.length !== 1) continue;
+    const sv = es[0].surface.v;
+    if (p3.surfaceM2 >= 0.9 * sv) continue;
+    const libres = pieces.filter((q4) => q4 !== p3 && !etiqDe(q4).length);
+    const sel = [];
+    let A5 = p3.surfaceM2;
+    for (let pas = 0; pas < 4 && Math.abs(A5 - sv) > 0.02 * sv; pas += 1) {
+      const membres = [p3, ...sel.map((x2) => x2.q)];
+      let mieux = null;
+      for (const q4 of libres) {
+        if (sel.some((x2) => x2.q === q4) || A5 + q4.surfaceM2 > 1.08 * sv) continue;
+        if (mieux && Math.abs(A5 + q4.surfaceM2 - sv) >= Math.abs(A5 + mieux.q.surfaceM2 - sv)) continue;
+        const o = ouvs.find((x2) => membres.some((m3) => distanceAuContour2(x2.c, m3.anneau) <= x2.e / 2 + 0.1) && distanceAuContour2(x2.c, q4.anneau) <= x2.e / 2 + 0.1) ?? null;
+        if (o || membres.some((m3) => q4.anneau.some((pt5) => distanceAuContour2(pt5, m3.anneau) <= 0.4))) mieux = { q: q4, o };
+      }
+      if (!mieux) break;
+      sel.push(mieux);
+      A5 += mieux.q.surfaceM2;
+    }
+    if (!sel.length || Math.abs(A5 - sv) > (sel.every((x2) => x2.o) ? 0.1 : 0.08) * sv) continue;
+    const best = { sel, A: A5 };
+    let u5 = [pc2(p3.anneau)];
+    const pont = (q4) => {
+      const m3 = [p3, ...best.sel.map((x2) => x2.q)].map((x2) => x2.anneau).find((r5) => r5 !== q4 && q4.some((pt5) => distanceAuContour2(pt5, r5) <= 0.4)) ?? p3.anneau;
+      return enveloppe([...m3.filter((pt5) => distanceAuContour2(pt5, q4) <= 0.45), ...q4.filter((pt5) => distanceAuContour2(pt5, m3) <= 0.45)]);
+    };
+    try {
+      u5 = index.union(pc2(p3.anneau), ...best.sel.flatMap((x2) => {
+        const pt5 = x2.o ? x2.o.r : pont(x2.q.anneau);
+        return pt5.length >= 3 ? [pc2(x2.q.anneau), pc2(pt5)] : [pc2(x2.q.anneau)];
+      }));
+    } catch {
+      continue;
+    }
+    const ext = u5.map((pg) => pg[0].slice(0, -1).map(([x2, y2]) => ({ x: x2, y: y2 }))).sort((a22, b2) => aire6(b2) - aire6(a22))[0];
+    if (!ext) continue;
+    const i0 = pieces.indexOf(p3);
+    pieces[i0] = { ...p3, anneau: ext, surfaceM2: best.A, geometrie: { ...p3.geometrie, source: `${p3.geometrie.source} ; r\xE9unie \xE0 ${best.sel.length} pi\xE8ce(s) sans \xE9tiquette ${best.sel.map((x2) => x2.o ? `par l\u2019ouverture ${x2.o.o.id}` : "accol\xE9e (sans ouverture reconnue)").join(", ")} (aire r\xE9unie ${fr4(best.A)} m\xB2, concordante avec la surface \xE9crite)` } };
+    for (const x2 of best.sel) pieces.splice(pieces.indexOf(x2.q), 1);
+    reunies += 1;
+  }
+  if (reunies) inc.push({ id: `inc-reunies-${vue}`, element: `niveau:${vue}`, gravite: "mineure", message: `${reunies} pi\xE8ce(s) r\xE9unie(s) \xE0 un espace voisin SANS \xE9tiquette (placard, dressing, d\xE9gagement) par l\u2019ouverture qui les relie : l\u2019aire r\xE9unie concorde avec la surface \xE9crite.` });
+  return pieces;
+}
 function construireNiveaux(res, preps, ctx) {
   const inc = ctx.incertitudes;
   const rep = ctx.reponses;
@@ -61508,7 +61976,7 @@ function construireNiveaux(res, preps, ctx) {
     });
     const dx = v2.alignement.dx, dy = v2.alignement.dy;
     const ets = prep ? etiquettes(prep.page.textes, prep.hsp, k2).map((e) => ({ ...e, position: { x: e.position.x + dx, y: e.position.y + dy } })) : [];
-    const piecesLues = res.pieces.filter((p3) => p3.vue === v2.id);
+    const piecesLues = reunirParOuvertures(res.pieces.filter((p3) => p3.vue === v2.id), res, v2.id, ets, inc);
     const zonesM = ctx.zones && prep?.zones?.length ? prep.zones.map((z2) => {
       const r0 = z2.anneaux.reduce((b, x2) => aire6(x2) > aire6(b) ? x2 : b);
       const r5 = r0.map((q4) => ({ x: q4.x * k2 + v2.alignement.dx, y: q4.y * k2 + v2.alignement.dy }));
@@ -61620,6 +62088,7 @@ function construireNiveaux(res, preps, ctx) {
       hauteurSousPlafond: hsp,
       epaisseurDalle: dalle2,
       hauteurEtage: etage,
+      ...pageLue ? { echelleVue: { denominateur: pageLue.echelle.denominateur, nature: natureDe(pageLue.echelle.statut), source: pageLue.echelle.source } } : {},
       contourExterieur: contourExt,
       murs,
       ouvertures,
@@ -61715,10 +62184,11 @@ function lireMasse(m3, k2, nature, dx = 0, dy = 0) {
     source: `calques : limite de site (${m3.limite.length} traits), cadastre (${m3.cadastre.length} traits), dalles (${m3.dalles.length} remplissages)`
   };
 }
-function planDepuisPages(preps, meta, o = {}) {
+function planDepuisPages(preps0, meta, o = {}) {
   const rep = o.reponses ?? {};
   const incertitudes = [];
   const avertissements = [];
+  const preps = preps0.flatMap((p3) => decouperParCadres(p3));
   const opts = rep.denominateurEchelle ? { echelle: { "*": { denominateurDeclare: rep.denominateurEchelle } } } : {};
   const res = lirePages(preps.map((p3, i) => ({ ...p3.page, numero: i + 1 })), { format: meta.format, ...opts });
   avertissements.push(...res.rapport.avertissements, ...preps.flatMap((p3) => p3.notes));
@@ -61735,6 +62205,28 @@ function planDepuisPages(preps, meta, o = {}) {
   for (const c3 of res.rapport.conflits.filter((x2) => x2.genre !== "surface-ecrite")) incertitudes.push({ id: `inc-conflit-${c3.element}`, element: c3.element, gravite: c3.genre === "echelle" ? "bloquante" : "mineure", message: c3.message });
   const ctx = { reponses: rep, incertitudes, zones: o.zonesCommeContours !== false };
   const niveaux = construireNiveaux(res, preps, ctx);
+  const elevations = lireAltitudesElevations(preps.flatMap((p3, i) => [...p3.page.textes, ...p3.hsp.map((h, j) => ({ id: `hsp${j}`, contenu: `HSP ${fr4(h.valeurM)}`, position: h.position, angleDeg: 0, hauteur: 0, largeur: 0, calque: null, origine: h.origine, confiance: 1 }))].map((t) => ({ ...t, id: `${i}|${t.id}` }))), (t) => {
+    const i = Number(t.id.slice(0, t.id.indexOf("|")));
+    const vs = res.vues.filter((v2) => v2.page === i + 1);
+    return !vs.some((v2) => t.position.x >= v2.boiteDoc.minX - 5 && t.position.x <= v2.boiteDoc.maxX + 5 && t.position.y >= v2.boiteDoc.minY - 5 && t.position.y <= v2.boiteDoc.maxY + 5);
+  });
+  if (elevations) {
+    const parIndex = new Map(elevations.niveaux.map((x2) => [x2.index, x2]));
+    niveaux.forEach((n16, j) => {
+      const i = n16.index.valeur;
+      if (i === null) return;
+      const ici = parIndex.get(i), dessus = parIndex.get(i + 1), dessous = parIndex.get(i - 1);
+      let m3 = n16;
+      if (ici && n16.altitude.nature !== "lu") m3 = { ...m3, altitude: V2(ici.altitude, "lu", `coupe / fa\xE7ade : niveau \xAB ${ici.libelle} \xBB \xE0 ${ici.altitude >= 0 ? "+" : ""}${fr4(ici.altitude)} m${ici.ngf ? " NGF" : ""} (${ici.lectures} lecture(s))`) };
+      if (ici && (dessus || dessous) && m3.hauteurEtage.nature !== "lu") {
+        const [b2, h2] = dessus ? [ici, dessus] : [dessous, ici];
+        m3 = { ...m3, hauteurEtage: V2(r2(h2.altitude - b2.altitude), "deduit", `coupe / fa\xE7ade : altitudes de \xAB ${b2.libelle} \xBB et \xAB ${h2.libelle} \xBB (${fr4(b2.altitude)} et ${fr4(h2.altitude)} m)`) };
+      }
+      if (elevations.hsp !== null && m3.hauteurSousPlafond.nature === "hypothese") m3 = { ...m3, hauteurSousPlafond: V2(elevations.hsp, "lu", `coupe : \xAB HSP ${fr4(elevations.hsp)} \xBB`) };
+      niveaux[j] = m3;
+    });
+    avertissements.push(`Coupes / fa\xE7ades : ${elevations.source} ; ${elevations.niveaux.map((x2) => `${x2.libelle} ${x2.altitude >= 0 ? "+" : ""}${fr4(x2.altitude)}${x2.ngf ? " NGF" : ""}`).join(", ") || "aucune altitude retenue"}${elevations.hsp !== null ? ` ; HSP ${fr4(elevations.hsp)} m` : ""}.`);
+  }
   const avecMasse = preps.some((p3) => p3.masse && (p3.masse.limite.length || p3.masse.dalles.length));
   if (!niveaux.length && e.metresParUnite !== null) incertitudes.push(avecMasse ? { id: "inc-murs", element: "plan", gravite: "mineure", message: "Plan de masse : aucun plan de niveau lisible (pas de murs reconnus) ; limite de site et emprises lues sur leurs calques." } : { id: "inc-murs", element: "plan", gravite: "bloquante", message: "Aucun mur reconnu : ce n\u2019est peut-\xEAtre pas un plan de niveau (plan de masse, fa\xE7ade, coupe, cartouche seul)." });
   const couverture2 = [r2(res.rapport.couverture.taux)];
@@ -61773,7 +62265,8 @@ function planDepuisPages(preps, meta, o = {}) {
     diagnostic: { lignes: meta.diagnostic, avertissements },
     couverture: couverture2,
     resume,
-    masse
+    masse,
+    elevations
   };
 }
 function analyserDxfTexte(texte, nom = "plan.dxf", o = {}) {
@@ -62246,7 +62739,7 @@ function centresGroupe(longueur, position, nombre, entraxe2) {
   return Array.from({ length: nombre }, (_2, i) => debut + i * e);
 }
 var estObj = (v2) => typeof v2 === "object" && v2 !== null && !Array.isArray(v2);
-var dans = (liste, v2) => typeof v2 === "string" && liste.includes(v2);
+var dans2 = (liste, v2) => typeof v2 === "string" && liste.includes(v2);
 function texteCourt(v2, max) {
   if (typeof v2 !== "string") return null;
   const t = Array.from(v2, (ch) => ch.charCodeAt(0) < 32 || ch === "`" ? " " : ch).join("").replace(/\s+/g, " ").trim();
@@ -62294,7 +62787,7 @@ function lireMatiere(v2, quoi, note, refs) {
   }
   let famille = null;
   if (v2.famille !== void 0 && v2.famille !== null) {
-    if (dans(FAMILLES_MATIERE, v2.famille)) famille = v2.famille;
+    if (dans2(FAMILLES_MATIERE, v2.famille)) famille = v2.famille;
     else {
       famille = "autre";
       note(`mati\xE8re ${quoi} : famille \xAB ${String(v2.famille).slice(0, 20)} \xBB inconnue, not\xE9e \xAB autre \xBB`);
@@ -62311,7 +62804,7 @@ function lireMatieres(v2, quoi, note, refs) {
     return out;
   }
   for (const [k2, x2] of Object.entries(v2)) {
-    if (!dans(PARTIES_MATIERE, k2)) {
+    if (!dans2(PARTIES_MATIERE, k2)) {
       note(`mati\xE8res ${quoi} : partie \xAB ${k2.slice(0, 20)} \xBB inconnue, ignor\xE9e`);
       continue;
     }
@@ -62335,7 +62828,7 @@ function lirePlan(v2, quoi, note) {
       const epaisseurY = n16(v2.epaisseurY, B2.dimMin, profondeur - B2.dimMin, r22(Math.min(profondeur - B2.dimMin, Math.max(B2.dimMin, profondeur * 0.45))), "\xE9paisseur de branche (y)");
       let coinVide = "arriere_droit";
       if (v2.coinVide !== void 0 && v2.coinVide !== null) {
-        if (dans(COINS_PLAN, v2.coinVide)) coinVide = v2.coinVide;
+        if (dans2(COINS_PLAN, v2.coinVide)) coinVide = v2.coinVide;
         else note(`${quoi} : coin vide inconnu, \xAB arri\xE8re droit \xBB retenu`);
       }
       return { type, largeur, profondeur, epaisseurX, epaisseurY, coinVide };
@@ -62386,19 +62879,19 @@ function lireToit(v2, quoi, note, refs) {
   if (t.forme !== void 0 && t.forme !== null) {
     const alias = { mansarde: "mansart", monopente: "un_pan", croupes: "quatre_pans", cone: "conique", vegetalisee: "terrasse" };
     const f2 = typeof t.forme === "string" ? alias[t.forme] ?? t.forme : t.forme;
-    if (dans(FORMES_TOIT_MODELE, f2)) forme = f2;
+    if (dans2(FORMES_TOIT_MODELE, f2)) forme = f2;
     else note(`${quoi} : forme \xAB ${String(t.forme).slice(0, 20)} \xBB inconnue, deux pans retenus`);
   }
   const pente = toitEnPente(forme) ? lireNombre(t.pente, 5, forme === "conique" ? 80 : B2.penteMax, PENTE_DEFAUT[forme], note, `${quoi} : pente`, r1) : 0;
   const debord = lireNombre(t.debord, 0, B2.debordMax, toitEnPente(forme) ? TOIT_DEFAUT.debord : 0, note, `${quoi} : d\xE9bord`);
   let faitage = "largeur";
   if (t.faitage !== void 0 && t.faitage !== null) {
-    if (dans(FAITAGES, t.faitage)) faitage = t.faitage;
+    if (dans2(FAITAGES, t.faitage)) faitage = t.faitage;
     else note(`${quoi} : fa\xEEtage inconnu, parall\xE8le \xE0 la largeur`);
   }
   let basVers = "arriere";
   if (t.basVers !== void 0 && t.basVers !== null) {
-    if (dans(COTES_FACADE, t.basVers)) basVers = t.basVers;
+    if (dans2(COTES_FACADE, t.basVers)) basVers = t.basVers;
     else note(`${quoi} : c\xF4t\xE9 bas inconnu, vers l'arri\xE8re`);
   }
   const acrotere = toitEnPente(forme) ? 0 : lireNombre(t.acrotere, 0, B2.acrotereMax, forme === "terrasse" ? 0.5 : 0.15, note, `${quoi} : acrot\xE8re`);
@@ -62433,7 +62926,7 @@ function fabriqueIds() {
   };
 }
 function lireRefFacade(v2) {
-  if (dans(COTES_FACADE, v2)) return v2;
+  if (dans2(COTES_FACADE, v2)) return v2;
   if (typeof v2 === "number" && Number.isInteger(v2) && v2 >= 0 && v2 < 200) return v2;
   if (typeof v2 === "string" && /^\d{1,3}$/.test(v2)) return Number(v2);
   const alias = { rue: "avant", devant: "avant", fond: "arriere", derriere: "arriere", jardin: "arriere", "arri\xE8re": "arriere" };
@@ -62444,7 +62937,7 @@ function lireBrique(v2, quoi, note, refs) {
   const B2 = BORNES_MODELE;
   if (!estObj(v2)) return null;
   let forme = "boite";
-  if (dans(FORMES_BRIQUE, v2.forme)) forme = v2.forme;
+  if (dans2(FORMES_BRIQUE, v2.forme)) forme = v2.forme;
   else if (v2.forme !== void 0) note(`${quoi} : forme \xAB ${String(v2.forme).slice(0, 20)} \xBB inconnue, bo\xEEte retenue`);
   const d3 = (x2, def, nom) => lireNombre(x2, B2.briqueDimMin, B2.briqueDimMax, def, note, `${quoi} : ${nom}`);
   const c3 = (x2, nom) => lireNombre(x2, -B2.coordMax, B2.coordMax, 0, note, `${quoi} : ${nom}`);
@@ -62517,12 +63010,12 @@ function validerInterne(brut, options, note, remarquer, corrections, avertisseme
   if (!estObj(brut)) return echec("Mod\xE8le illisible : objet attendu.");
   if (brut.v !== void 0 && brut.v !== MODELE_VERSION) return echec("Mod\xE8le d\u2019une version inconnue.");
   const ids = fabriqueIds();
-  const origine = dans(ORIGINES_MODELE, brut.origine) ? brut.origine : "texte";
-  if (brut.origine !== void 0 && !dans(ORIGINES_MODELE, brut.origine)) note("origine inconnue : \xAB texte \xBB retenu");
+  const origine = dans2(ORIGINES_MODELE, brut.origine) ? brut.origine : "texte";
+  if (brut.origine !== void 0 && !dans2(ORIGINES_MODELE, brut.origine)) note("origine inconnue : \xAB texte \xBB retenu");
   const nom = texteCourt(brut.nom, B2.texteMax);
   let type = "maison";
   if (brut.type !== void 0 && brut.type !== null) {
-    if (dans(TYPES_BATIMENT, brut.type)) type = brut.type;
+    if (dans2(TYPES_BATIMENT, brut.type)) type = brut.type;
     else {
       type = "autre";
       note("type de b\xE2timent inconnu : \xAB autre b\xE2timent \xBB");
@@ -62531,7 +63024,7 @@ function validerInterne(brut, options, note, remarquer, corrections, avertisseme
   let style = "contemporain";
   let styleLibre = texteCourt(brut.styleLibre, B2.texteMax);
   if (brut.style !== void 0 && brut.style !== null) {
-    if (dans(STYLES_BATIMENT2, brut.style)) style = brut.style;
+    if (dans2(STYLES_BATIMENT2, brut.style)) style = brut.style;
     else {
       style = "autre";
       styleLibre ??= texteCourt(brut.style, B2.texteMax);
@@ -62579,8 +63072,8 @@ function validerInterne(brut, options, note, remarquer, corrections, avertisseme
       }
       if (Math.abs(niveaux * hauteurEtage - hDonnee) > 0.05) note(`${quoi} : hauteur ${String(r22(hDonnee)).replace(".", ",")} m incompatible avec ${niveaux} niveau(x) de ${String(hauteurEtage).replace(".", ",")} m, recalcul\xE9e`);
     }
-    const role = dans(ROLES_VOLUME, vb.role) ? vb.role : i === 0 ? "principal" : "annexe";
-    if (vb.role !== void 0 && vb.role !== null && !dans(ROLES_VOLUME, vb.role)) note(`${quoi} : r\xF4le inconnu`);
+    const role = dans2(ROLES_VOLUME, vb.role) ? vb.role : i === 0 ? "principal" : "annexe";
+    if (vb.role !== void 0 && vb.role !== null && !dans2(ROLES_VOLUME, vb.role)) note(`${quoi} : r\xF4le inconnu`);
     const toit = lireToit(vb.toit, `${quoi} : toit`, note, refs);
     const soubassement = lireNombre(vb.soubassement, 0, Math.min(B2.soubassementMax, hauteurEtage), 0, note, `${quoi} : soubassement`);
     volumes.push({
@@ -62673,7 +63166,7 @@ function validerInterne(brut, options, note, remarquer, corrections, avertisseme
     const alias = { porte_entree: "porte", baie_vitree: "baie", garage: "porte_garage", oeil_boeuf: "oeil_de_boeuf", hublot: "oeil_de_boeuf", fenetre_toit: "lucarne", chien_assis: "lucarne" };
     let typeO = "fenetre";
     const tb = typeof ob.type === "string" ? alias[ob.type] ?? ob.type : ob.type;
-    if (dans(TYPES_OUVERTURE, tb)) typeO = tb;
+    if (dans2(TYPES_OUVERTURE, tb)) typeO = tb;
     else note(`ouverture n\xB0 ${i + 1} : type inconnu, fen\xEAtre retenue`);
     const quoi = `ouverture \xAB ${typeof ob.id === "string" ? ob.id.slice(0, 20) : `n\xB0 ${i + 1}`} \xBB (${LIBELLES_OUVERTURE[typeO].toLowerCase()})`;
     let v2 = volumes.find((x2) => x2.id === ob.volume);
@@ -62774,7 +63267,7 @@ function validerInterne(brut, options, note, remarquer, corrections, avertisseme
     }
     let volets = "aucun";
     if (ob.volets !== void 0 && ob.volets !== null) {
-      if (dans(VOLETS_MODELE, ob.volets)) volets = ob.volets;
+      if (dans2(VOLETS_MODELE, ob.volets)) volets = ob.volets;
       else note(`${quoi} : volets inconnus, ignor\xE9s`);
     }
     if (volets !== "aucun" && (typeO === "lucarne" || typeO === "oeil_de_boeuf" || typeO === "porte_garage" || typeO === "porte")) {
@@ -62823,7 +63316,7 @@ function validerInterne(brut, options, note, remarquer, corrections, avertisseme
     const tb = typeof eb2.type === "string" ? alias[eb2.type] ?? eb2.type : eb2.type;
     let typeE = "autre";
     let nomE = texteCourt(eb2.nom, B2.texteMax);
-    if (dans(TYPES_ELEMENT_MODELE, tb)) typeE = tb;
+    if (dans2(TYPES_ELEMENT_MODELE, tb)) typeE = tb;
     else if (typeof eb2.type === "string") nomE ??= texteCourt(eb2.type.replace(/_/g, " "), B2.texteMax);
     const quoi = `\xE9l\xE9ment \xAB ${nomE ?? (typeof eb2.id === "string" ? eb2.id.slice(0, 20) : typeE)} \xBB`;
     let volume = null;
@@ -62887,7 +63380,7 @@ function validerInterne(brut, options, note, remarquer, corrections, avertisseme
       }
     }
     const parametres = lireParametres(eb2.parametres, quoi, note);
-    if (typeE === "volets" && !dans(VOLETS_MODELE, parametres.type)) {
+    if (typeE === "volets" && !dans2(VOLETS_MODELE, parametres.type)) {
       if (parametres.type !== void 0) note(`${quoi} : type de volets inconnu, battants retenus`);
       parametres.type = "battants";
     }
@@ -69485,9 +69978,9 @@ function rapprocherLocaux(connus, candidats, options = {}) {
   for (const { c: c3, k: k2, r: r5 } of paires3) if (!res.has(c3.cle) && !pris.has(k2.id)) reprendre(c3, k2, "geometrie", r5);
   const nouveaux = restants.filter((c3) => !res.has(c3.cle));
   const anciens = libres.filter((k2) => !pris.has(k2.id));
-  const inclusion = (x2, dans2) => {
+  const inclusion = (x2, dans3) => {
     const a3 = aire7(x2);
-    return a3 > 0 ? aireIntersection(x2, dans2) / a3 : 0;
+    return a3 > 0 ? aireIntersection(x2, dans3) / a3 : 0;
   };
   const enfants = /* @__PURE__ */ new Map();
   for (const k2 of anciens) enfants.set(k2.id, nouveaux.filter((c3) => c3.niveauCle === k2.niveauCle && inclusion(c3.contour, k2.contour) >= SEUIL_INCLUSION_FILIATION));
