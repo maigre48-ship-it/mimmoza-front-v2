@@ -1,0 +1,146 @@
+// src/spaces/copilot/rendu/composants/ConfigurateurMission.tsx
+// =============================================================================
+// CONFIG-1 — Configurateur de mission à la carte, DANS le fil du chat (pas de nouvel écran, pas de route).
+// Modules à cocher par groupe, dépendances (« Exige », « Remplaçable », « Conseillé »), prix de chaque module en
+// jetons. Les prix et le total sont CALCULÉS PAR LE CODE (catalogue validé + `calculerDevisMission`), jamais lus dans
+// le bloc ni écrits par le modèle ; le serveur les recalcule à la validation. « Valider la mission » ouvre une
+// confirmation explicite ; seule la confirmation envoie la validation au chat. Aucun débit n'a lieu avant.
+// Accessible au clavier (cases et boutons natifs, focus déplacé sur la confirmation, Échap pour revenir), annonces
+// polies des ajouts / retraits de dépendances, jetons `--mpp-*` (via les variables `--mzr-*` de rendu.css), mobile :
+// liste verticale, total collé en bas du bloc.
+// =============================================================================
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { BlocConfigurateurMission } from '@shared/conversation/blocs';
+import { MENTION_PROFESSIONNEL, eurDepuisJetons, jetonsDepuisEur, moduleMission, sommeModulesPackHT, type CodeModule } from '@shared/billing/catalogue';
+import {
+  basculerModule, devisDeSelection, estCodeModule, etatOffre, grilleAJour, messageValidation, modulesParGroupe, packsDisponibles,
+  phrasePrerequis, prixModuleJetons, selectionDuPack,
+} from '@shared/mission-carte/configurateur';
+import { useRendu } from '../contexte';
+import { TitreBloc } from './communs';
+import './configurateur.css';
+
+const jetons = (n: number) => `${n.toLocaleString('fr-FR')} jetons`;
+const euros = (n: number) => `${eurDepuisJetons(n).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} € HT`;
+const BADGE: Readonly<Record<string, string>> = { bientot: 'Bientôt', impossible: 'Impossible ici', retire: 'Retiré' };
+
+export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission }) {
+  const ctx = useRendu();
+  const id = useId();
+  const impossibles = useMemo(() => bloc.impossibles ?? [], [bloc.impossibles]);
+  const [selection, setSelection] = useState<CodeModule[]>(() =>
+    bloc.selection.filter((c): c is CodeModule => estCodeModule(c) && etatOffre(c, impossibles).etat === 'disponible'));
+  const [annonce, setAnnonce] = useState<{ code: string; textes: string[] } | null>(null);
+  const [phase, setPhase] = useState<'choix' | 'confirmation' | 'envoyee'>(bloc.statut === 'validee' ? 'envoyee' : 'choix');
+  const confirmationRef = useRef<HTMLHeadingElement>(null);
+  // Horloge figée à l'affichage : le devis affiché est un aperçu, le serveur recalcule et date le sien.
+  const [maintenant] = useState(() => Date.now());
+  const devis = useMemo(() => devisDeSelection(selection, { maintenant, impossibles }), [selection, maintenant, impossibles]);
+  const aJour = grilleAJour(bloc);
+  const lectureSeule = phase !== 'choix';
+  const peutValider = aJour && !!ctx.envoyer && devis.lignes.length > 0 && devis.erreurs.length === 0;
+
+  useEffect(() => { if (phase === 'confirmation') confirmationRef.current?.focus(); }, [phase]);
+
+  const basculer = (code: CodeModule, coche: boolean) => {
+    const r = basculerModule(selection, code, coche, impossibles);
+    if (r.refus) { setAnnonce({ code, textes: [r.refus] }); return; }
+    setSelection(r.selection);
+    setAnnonce(r.messages.length ? { code, textes: r.messages } : null);
+  };
+  const prendrePack = (code: string) => { setSelection(selectionDuPack(code)); setAnnonce(null); };
+  const confirmer = () => {
+    if (!peutValider || !ctx.envoyer) return;
+    ctx.envoyer(messageValidation({
+      missionId: bloc.missionId, selection, totalJetons: devis.total_jetons,
+      versionGrille: devis.version_grille, empreinteCatalogue: devis.empreinte_catalogue,
+    }, ctx.projetId));
+    setPhase('envoyee');
+  };
+
+  return (
+    <section className="mzr-bloc mzr-config" aria-labelledby={`${id}-titre`}>
+      <TitreBloc><span id={`${id}-titre`}>{bloc.titre}</span></TitreBloc>
+      {bloc.fictif && <p className="mzr-config__fictif" role="note">Données FICTIVES — démonstration : aucun jeton réel n’est débité.</p>}
+      {bloc.adresse && <p className="mzr-secondaire">{bloc.adresse}</p>}
+      {!aJour && <p className="mzr-config__alerte" role="alert">La grille de prix a changé depuis ce devis : demandez un nouveau devis à Mimmo.</p>}
+
+      <div className="mzr-config__packs" role="group" aria-label="Packs">
+        {packsDisponibles().map((p) => (
+          <button key={p.code} type="button" className="mzr-bouton mzr-bouton--discret" disabled={lectureSeule} onClick={() => prendrePack(p.code)}>
+            {p.libelle} : {jetons(jetonsDepuisEur(p.prixHT))} au lieu de {jetons(jetonsDepuisEur(sommeModulesPackHT(p)))}
+          </button>
+        ))}
+      </div>
+
+      {modulesParGroupe().map((g) => (
+        <fieldset key={g.groupe} className="mzr-config__groupe" disabled={lectureSeule}>
+          <legend className="mzr-sous-titre">{g.libelle}</legend>
+          <ul className="mzr-config__liste">
+            {g.modules.map((m) => {
+              const e = etatOffre(m.code, impossibles);
+              const coche = selection.includes(m.code);
+              const pre = phrasePrerequis(m.code);
+              const idCase = `${id}-${m.code}`;
+              const ligne = devis.lignes.find((l) => l.code === m.code);
+              return (
+                <li key={m.code} className={`mzr-config__module mzr-config__module--${e.etat}`}>
+                  <input id={idCase} type="checkbox" checked={coche} disabled={e.etat !== 'disponible'}
+                    aria-describedby={`${idCase}-info`} onChange={(ev) => basculer(m.code, ev.currentTarget.checked)} />
+                  <label htmlFor={idCase} className="mzr-config__libelle">{m.libelle}</label>
+                  <span className="mzr-config__prix">
+                    {e.etat === 'disponible' ? (m.prixHT === 0 ? 'inclus' : jetons(prixModuleJetons(m.code))) : <span className="mzr-config__badge">{BADGE[e.etat]}</span>}
+                  </span>
+                  <span id={`${idCase}-info`} className="mzr-config__info">
+                    {e.etat !== 'disponible' && e.raison ? `${e.raison}. ` : ''}
+                    {pre ?? ''}
+                    {ligne?.origine === 'ajoute_dependance' ? ` · ${ligne.explication ?? ''}` : ''}
+                    {m.mentionProfessionnel ? ' · À valider par un professionnel.' : ''}
+                  </span>
+                  {annonce?.code === m.code && <span className="mzr-config__annonce">{annonce.textes.join(' ')}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </fieldset>
+      ))}
+
+      <p className="mzr-visuellement-cache" aria-live="polite">{annonce?.textes.join(' ') ?? ''}</p>
+
+      <div className="mzr-config__total" aria-live="polite">
+        <div>
+          <strong>Total : {jetons(devis.total_jetons)}</strong> <span className="mzr-secondaire">({euros(devis.total_jetons)})</span>
+          {devis.economie_jetons > 0 && <span className="mzr-secondaire"> · {devis.packs_appliques.map((p) => p.libelle).join(', ')} : {jetons(devis.economie_jetons)} d’économie</span>}
+          {typeof bloc.soldeJetons === 'number' && <span className="mzr-secondaire"> · Solde : {jetons(bloc.soldeJetons)}{bloc.fictif ? ' (fictif)' : ''}</span>}
+        </div>
+        {phase === 'choix' && (
+          <button type="button" className="mzr-bouton mzr-bouton--principal" disabled={!peutValider} onClick={() => setPhase('confirmation')}>
+            Valider la mission
+          </button>
+        )}
+      </div>
+      {!ctx.envoyer && phase === 'choix' && <p className="mzr-secondaire">La validation se fait dans la conversation.</p>}
+
+      {phase === 'confirmation' && (
+        <div className="mzr-config__confirmation" role="region" aria-labelledby={`${id}-conf`}
+          onKeyDown={(e) => { if (e.key === 'Escape') setPhase('choix'); }}>
+          <h4 id={`${id}-conf`} ref={confirmationRef} tabIndex={-1} className="mzr-titre">Confirmer la mission ?</h4>
+          <p className="mzr-texte">
+            {devis.lignes.length} module(s) : {jetons(devis.total_jetons)} ({euros(devis.total_jetons)}) seront réservés.
+            Chaque module est débité seulement quand il est livré ; le total ne dépasse jamais ce devis.
+          </p>
+          <ul className="mzr-config__recap">
+            {devis.lignes.map((l) => <li key={l.code}>{moduleMission(l.code)?.libelle ?? l.code} — {l.prix_jetons === 0 ? 'inclus' : jetons(l.prix_jetons)}</li>)}
+          </ul>
+          <p className="mzr-secondaire">{devis.regle_remboursement}</p>
+          {devis.mentions.length > 0 && <p className="mzr-secondaire">{MENTION_PROFESSIONNEL}</p>}
+          <div className="mzr-outils">
+            <button type="button" className="mzr-bouton mzr-bouton--principal" onClick={confirmer}>Confirmer et lancer</button>
+            <button type="button" className="mzr-bouton mzr-bouton--discret" onClick={() => setPhase('choix')}>Revenir</button>
+          </div>
+        </div>
+      )}
+      {phase === 'envoyee' && <p className="mzr-secondaire" role="status">Mission validée : Mimmo exécute les modules un par un.</p>}
+    </section>
+  );
+}

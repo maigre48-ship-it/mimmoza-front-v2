@@ -283,6 +283,8 @@ const CONSIGNES_ACTION: Partial<Record<ActionUtilisateur['action'], string>> = {
 
 /** Consigne système pour une action reçue d'un composant (projet vérifié par le serveur). Pure. */
 export function consigneAction(a: ActionUtilisateur, projet: { nom: string | null; verifie: boolean }): string {
+  // CONFIG-1 : la validation d'une mission à la carte ne dépend d'aucun projet ; la consigne vient de agent/mission-carte.ts.
+  if (a.action === 'valider_mission') return 'ACTION D’UN COMPOSANT : validation explicite du configurateur de mission. Si l’outil mission_carte est disponible, appelle-le avec operation « valider » ; sinon, dis en une phrase que la mission à la carte n’est pas encore ouverte (rien n’est débité).';
   const quoi = LIBELLES_ACTION[a.action];
   return [
     `ACTION D’UN COMPOSANT (clic de l’utilisateur, pas une phrase à interpréter) : « ${quoi} » sur ${a.objet.type} « ${a.objet.id} »,`

@@ -133,6 +133,9 @@ import { JETON_VALEUR_EUR as JETON_VALEUR_EUR_CATALOGUE, MARGE_CHAT as MARGE_CHA
 // Intégration MPP 3 : suivi des travaux du service moteur (file moteur_jobs, T1.5) de la conversation.
 import { blocSuiviMoteur, type ClientMoteur, portMoteurSupabase } from '../_shared/moteur/fileMoteur.ts';
 import { lireAction } from '../_shared/conversation/blocs.ts';
+// CONFIG-1 : mission à la carte dans le chat, derrière COPILOT_MISSION_CARTE=actif (éteint : TOOLS, golden et registre inchangés).
+import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte, missionCartePertinente, OUTIL_MISSION_CARTE, outilsMissionCarte } from './agent/mission-carte.ts';
+import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
 import { grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
 import { CATALOGUE as CATALOGUE_STUDIO_REGISTRE } from './agent/agent-bim17.ts';
@@ -4765,6 +4768,8 @@ const TOOLS: ToolDef[] = [
   OUTIL_BIM_TRAVAUX_DEF,
   // BIM-17 : agent du projet (proposé quand le tour parle du projet) ; lecture seule ou commandes du Studio validées ; aucun débit.
   ...OUTILS_BIM17,
+  // CONFIG-1 : mission à la carte — AUCUN outil ajouté quand COPILOT_MISSION_CARTE n'est pas « actif ».
+  ...outilsMissionCarte((k) => Deno.env.get(k)),
 ];
 
 /**
@@ -4840,6 +4845,8 @@ async function executeToolBrut(
   // SÉCURITÉ P0 : propriétaire d'une mission (agent_missions.user_id, lu en base) ; null hors mission.
   missionUserId: string | null = null,
 ): Promise<ToolResult> {
+  // CONFIG-1 (interrupteur COPILOT_MISSION_CARTE) : configurateur, devis recalculé, validation explicite lue dans le message.
+  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>) as ToolResult;
   switch (name) {
     case 'get_suivi_projet': return await toolSuiviProjet(ctx, auth);
     case 'proposer_suivi_projet': return await toolSuiviProjet(ctx, auth, input);
@@ -11529,6 +11536,9 @@ async function runOrchestrator(params: {
   // VIS-65 / VIS-71 — style de façade demandé en une phrase (« passe la façade en contemporain bois et zinc »).
   const consigneStyle = agentDisponible(ctx.vertical) ? consigneStyleFacade(userText) : null;
   if (consigneStyle) system = `${system}\n\n${consigneStyle}`;
+  // CONFIG-1 : validation explicite du configurateur dans ce message → consigne d'appel de mission_carte (interrupteur).
+  const consigneMission = consigneMissionCarte(((ctx as unknown as Record<string, unknown>).mission_carte_action ?? null) as Parameters<typeof consigneMissionCarte>[0]);
+  if (consigneMission) system = `${system}\n\n${consigneMission}`;
   const selectedNames = new Set([
     ...selection.toolNames,
     ...(filmAuTour ? [OUTIL_PROPOSER_FILM] : []),
@@ -11555,6 +11565,8 @@ async function runOrchestrator(params: {
     ...(configurateurAuTour ? [OUTIL_CONFIGURATEUR_LOT] : []),
     ...(revueAuTour ? [OUTIL_REVUE_COMMENTAIRES] : []),
     ...(bimAuTour ? [OUTIL_BIM_TRAVAUX] : []),
+    // CONFIG-1 : mission à la carte (interrupteur COPILOT_MISSION_CARTE ; éteint, jamais proposée).
+    ...(missionCartePertinente([userText, texteAssistantPrecedent], (k) => Deno.env.get(k)) ? [OUTIL_MISSION_CARTE] : []),
     // BIM-17 : le tour (ou la question précédente de Mimmo) parle du projet → outils d'agent (catalogue, commande, attente, état).
     ...(agentDisponible(ctx.vertical) && !filmAuTour && agentPertinent([userText, texteAssistantPrecedent]) ? [...NOMS_OUTILS_BIM17] : []),
   ]);
@@ -12582,6 +12594,8 @@ async function traiterRequete(req: Request): Promise<Response> {
     // Brief créatif : posé APRÈS l'instantané (jamais persisté ni fusionné dans une requête suivante),
     // et à chaque requête (null sans bloc) pour qu'un ancien brief ne puisse pas resservir.
     (effectiveContext as unknown as Record<string,unknown>).brief_carte = briefDuMessage(payload.message);
+    // CONFIG-1 : validation EXPLICITE du configurateur de mission, lue dans le message reçu (jamais persistée ; interrupteur).
+    (effectiveContext as unknown as Record<string,unknown>).mission_carte_action = missionCarteActive((k) => Deno.env.get(k)) ? actionMissionDuMessage(payload.message) : null;
     // Lot formes-batiment : même principe pour la forme choisie dans la fiche (bloc ```mimmoza-forme```).
     (effectiveContext as unknown as Record<string,unknown>).forme_carte = formeDuMessage(payload.message);
     // VIS-22 : même principe pour le bâtiment décrit (bloc ```mimmoza-batiment``` du bouton « Reproduire en 3D »).

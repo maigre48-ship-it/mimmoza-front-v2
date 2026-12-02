@@ -1,0 +1,37 @@
+/* src/spaces/copilot/rendu/composants/configurateur.css
+ * CONFIG-1 — configurateur de mission (bloc `configurateur_mission`). Uniquement les variables du rendu (`--mzr-*`,
+ * elles-mêmes lues dans les jetons `--mpp-*` de theme/mpp-tokens.css) : aucune couleur recodée hors repli.
+ */
+.mzr-config__fictif { margin: 0; padding: 6px 10px; border-radius: var(--mzr-rayon-petit); background: var(--mpp-orange-doux, #FBF1E2); color: var(--mzr-orange); font-size: 13px; font-weight: 600; }
+.mzr-config__alerte { margin: 0; color: var(--mzr-rouge); font-size: 14px; }
+.mzr-config__packs { display: flex; flex-wrap: wrap; gap: 8px; }
+.mzr-config__groupe { border: 0; margin: 0; padding: 0; min-width: 0; }
+.mzr-config__liste { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.mzr-config__module {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; align-items: center;
+  padding: 8px 10px; border: 1px solid var(--mzr-bordure); border-radius: var(--mzr-rayon-petit); background: var(--mzr-fond);
+}
+.mzr-config__module input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--mzr-accent); }
+.mzr-config__module input[type="checkbox"]:focus-visible { outline: 2px solid var(--mzr-accent); outline-offset: 2px; }
+.mzr-config__libelle { font-size: 14px; cursor: pointer; }
+.mzr-config__prix { font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mzr-config__info, .mzr-config__annonce { grid-column: 2 / -1; font-size: var(--mpp-taille-secondaire, 13px); color: var(--mzr-texte-2); }
+.mzr-config__info:empty { display: none; }
+.mzr-config__annonce { color: var(--mzr-accent); }
+.mzr-config__module--bientot, .mzr-config__module--impossible, .mzr-config__module--retire { background: var(--mzr-surface); }
+.mzr-config__module--bientot .mzr-config__libelle, .mzr-config__module--impossible .mzr-config__libelle { color: var(--mzr-texte-2); cursor: default; }
+.mzr-config__badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--mzr-bordure); color: var(--mzr-texte-2); }
+.mzr-config__total {
+  position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+  padding: 10px 12px; border: 1px solid var(--mzr-bordure); border-radius: var(--mzr-rayon-petit); background: var(--mzr-fond); box-shadow: var(--mzr-ombre);
+}
+.mzr-config__confirmation { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--mzr-accent); border-radius: var(--mzr-rayon); background: var(--mzr-fond); }
+.mzr-config__confirmation h4:focus-visible { outline: 2px solid var(--mzr-accent); outline-offset: 2px; }
+.mzr-config__recap { margin: 0; padding-left: 18px; font-size: 14px; }
+/* Mobile : prix sous le libellé, boutons pleine largeur, total collé en bas du bloc. */
+@media (max-width: 560px) {
+  .mzr-config__module { grid-template-columns: auto minmax(0, 1fr); }
+  .mzr-config__prix { grid-column: 2; }
+  .mzr-config__total { flex-direction: column; align-items: stretch; }
+  .mzr-config__total .mzr-bouton, .mzr-config__packs .mzr-bouton, .mzr-config__confirmation .mzr-bouton { width: 100%; justify-content: center; }
+}

@@ -1,0 +1,248 @@
+// supabase/functions/_shared/mission-carte/configurateur.ts
+// =============================================================================
+// CONFIG-1 — Configurateur de mission à la carte dans le chat (MISSION-A-LA-CARTE § 1.5, § 3.2, § 5.6 ; décisions § 8).
+// -----------------------------------------------------------------------------
+// Module PUR (aucune E/S, aucune horloge implicite), partagé par :
+//   · le composant du chat `ConfigurateurMission.tsx` (cases à cocher, dépendances, total) ;
+//   · l'outil de l'agent `mission_carte` (copilot-chat/agent/mission-carte.ts), derrière l'interrupteur
+//     COPILOT_MISSION_CARTE=actif (ÉTEINT par défaut).
+// Les prix viennent UNIQUEMENT du catalogue validé (`_shared/billing/catalogue.ts`, grille 2026-12-a) et le total
+// UNIQUEMENT de `calculerDevisMission` (`_shared/billing/mission.ts`) : jamais du modèle, jamais du navigateur.
+// =============================================================================
+
+import {
+  CODES_MODULES, MODULES_MISSION, PACKS_MISSION, VERSION_GRILLE, empreinteCatalogue, eurDepuisJetons, jetonsDepuisEur,
+  moduleMission, packMission, prixModuleHT,
+  type CodeModule, type CodePackMission, type GroupeModule, type ModuleMission,
+} from '../billing/catalogue.ts';
+import { calculerDevisMission, type DevisMission, type EtatProjetModule } from '../billing/mission.ts';
+import {
+  encoderAction, lireAction,
+  type ActionUtilisateur, type BlocConfigurateurMission, type ModuleImpossible,
+} from '../conversation/blocs.ts';
+
+// ── Interrupteur ─────────────────────────────────────────────────────────────
+
+/** Secret de l'Edge Function. SEULE la valeur exacte « actif » allume le configurateur ; tout le reste l'éteint. */
+export const INTERRUPTEUR_MISSION_CARTE = 'COPILOT_MISSION_CARTE';
+export function missionCarteActive(lire: (cle: string) => string | undefined): boolean {
+  return lire(INTERRUPTEUR_MISSION_CARTE) === 'actif';
+}
+
+// ── Catalogue lu par le configurateur ────────────────────────────────────────
+
+export const PACK_PAR_DEFAUT: CodePackMission = 'faisabilite';
+export const LIBELLES_GROUPE: Readonly<Record<GroupeModule, string>> = {
+  terrain: 'Terrain', conception: 'Conception', economie: 'Économie', visuels: 'Visuels', documents: 'Documents',
+};
+export const ORDRE_GROUPES: readonly GroupeModule[] = ['terrain', 'conception', 'economie', 'visuels', 'documents'];
+
+export const estCodeModule = (c: unknown): c is CodeModule => typeof c === 'string' && (CODES_MODULES as readonly string[]).includes(c);
+const rang = (c: string) => (CODES_MODULES as readonly string[]).indexOf(c);
+const trier = (codes: Iterable<CodeModule>): CodeModule[] => [...new Set(codes)].sort((a, b) => rang(a) - rang(b));
+
+export type EtatOffreModule = 'disponible' | 'bientot' | 'impossible' | 'retire';
+/** État d'un module dans CE configurateur : statut du catalogue, ou « impossible ici » (pré-vol). */
+export function etatOffre(code: CodeModule, impossibles: readonly ModuleImpossible[] = []): { etat: EtatOffreModule; raison: string | null } {
+  const m = moduleMission(code);
+  if (!m || m.statutOffre === 'retire') return { etat: 'retire', raison: 'retiré de l’offre' };
+  if (m.statutOffre === 'bientot') return { etat: 'bientot', raison: 'bientôt disponible' };
+  const imp = impossibles.find((i) => i.code === code);
+  return imp ? { etat: 'impossible', raison: imp.raison } : { etat: 'disponible', raison: null };
+}
+export const cochable = (code: CodeModule, impossibles: readonly ModuleImpossible[] = []) => etatOffre(code, impossibles).etat === 'disponible';
+
+/** Prix d'UNE unité du module, en jetons, lu dans le catalogue (affichage ligne à ligne). */
+export function prixModuleJetons(code: CodeModule): number {
+  const m = moduleMission(code);
+  return m ? jetonsDepuisEur(prixModuleHT(m, 1)) : 0;
+}
+
+/** Dépendances lisibles d'un module (une ligne sous le module). */
+export function prerequis(code: CodeModule): { obligatoires: CodeModule[]; substituables: { code: CodeModule; substitut: string }[]; conseillees: CodeModule[] } {
+  const deps = moduleMission(code)?.dependances ?? [];
+  return {
+    obligatoires: deps.filter((d) => d.sorte === 'obligatoire').map((d) => d.code),
+    substituables: deps.filter((d) => d.sorte === 'substituable').map((d) => ({ code: d.code, substitut: d.substitut ?? '' })),
+    conseillees: deps.filter((d) => d.sorte === 'conseillee').map((d) => d.code),
+  };
+}
+export function phrasePrerequis(code: CodeModule): string | null {
+  const p = prerequis(code);
+  const lib = (c: CodeModule) => moduleMission(c)?.libelle ?? c;
+  const morceaux = [
+    p.obligatoires.length ? `Exige : ${p.obligatoires.map(lib).join(', ')}` : '',
+    p.substituables.length ? `Remplaçable : ${p.substituables.map((s) => `${lib(s.code)} (sinon ${s.substitut})`).join(', ')}` : '',
+    p.conseillees.length ? `Conseillé : ${p.conseillees.map(lib).join(', ')}` : '',
+  ].filter(Boolean);
+  return morceaux.length ? morceaux.join(' · ') : null;
+}
+
+/** Modules d'un pack (codes), si le pack est disponible ; sinon liste vide. */
+export function selectionDuPack(code: string): CodeModule[] {
+  const p = packMission(code);
+  if (!p || p.statutOffre !== 'disponible') return [];
+  return trier(p.modules.map((l) => l.code));
+}
+
+// ── Cases à cocher et dépendances (règles 1 et 4 du § 3.2, déterministes) ─────
+
+function amontsObligatoires(code: CodeModule): CodeModule[] {
+  return (moduleMission(code)?.dependances ?? []).filter((d) => d.sorte === 'obligatoire').map((d) => d.code);
+}
+function fermetureAmont(code: CodeModule, acc = new Set<CodeModule>()): Set<CodeModule> {
+  for (const a of amontsObligatoires(code)) if (!acc.has(a)) { acc.add(a); fermetureAmont(a, acc); }
+  return acc;
+}
+
+export interface Bascule {
+  readonly selection: CodeModule[];
+  /** Phrases d'explication (ajout d'un prérequis, retrait d'un module qui en dépendait), en français. */
+  readonly messages: string[];
+  /** Raison du refus (module non cochable) ; la sélection est alors inchangée. */
+  readonly refus: string | null;
+}
+
+/**
+ * Coche ou décoche un module. Cocher ajoute ses prérequis OBLIGATOIRES (avec leur prix, lu dans le catalogue) ; un
+ * prérequis non disponible rend le module non cochable. Décocher retire aussi les modules cochés qui l'exigent.
+ */
+export function basculerModule(selection: readonly string[], code: string, coche: boolean, impossibles: readonly ModuleImpossible[] = []): Bascule {
+  const actuelle = trier(selection.filter(estCodeModule));
+  if (!estCodeModule(code)) return { selection: actuelle, messages: [], refus: `Module inconnu : ${code}.` };
+  const lib = (c: CodeModule) => moduleMission(c)?.libelle ?? c;
+  if (coche) {
+    const e = etatOffre(code, impossibles);
+    if (e.etat !== 'disponible') return { selection: actuelle, messages: [], refus: `${lib(code)} : ${e.raison}.` };
+    const amonts = [...fermetureAmont(code)];
+    const bloquant = amonts.find((a) => !cochable(a, impossibles));
+    if (bloquant) return { selection: actuelle, messages: [], refus: `${lib(code)} demande ${lib(bloquant)} (${etatOffre(bloquant, impossibles).raison}).` };
+    const ajoutes = trier(amonts.filter((a) => !actuelle.includes(a)));
+    const messages = ajoutes.map((a) => `${lib(a)} ajouté (${prixModuleJetons(a)} jetons) : ${lib(code)} en a besoin.`);
+    return { selection: trier([...actuelle, code, ...ajoutes]), messages, refus: null };
+  }
+  const retires = actuelle.filter((c) => c !== code && fermetureAmont(c).has(code));
+  const messages = trier(retires).map((c) => `${lib(c)} retiré : il exige ${lib(code)}.`);
+  return { selection: actuelle.filter((c) => c !== code && !retires.includes(c)), messages, refus: null };
+}
+
+// ── Devis (calcul par le CODE) ───────────────────────────────────────────────
+
+/**
+ * Devis d'une sélection. Seul l'état « impossible ici » est accepté de l'extérieur : il RETIRE un module, il ne baisse
+ * jamais un prix (aucun « déjà fait », « réduit » ou « actualisation » venu d'un bloc : ces états ne viendront que du
+ * pré-vol serveur, lot MC-3).
+ */
+export function devisDeSelection(selection: readonly string[], options: { maintenant: number; impossibles?: readonly ModuleImpossible[] }): DevisMission {
+  const etats: Partial<Record<CodeModule, EtatProjetModule>> = {};
+  for (const i of options.impossibles ?? []) if (estCodeModule(i.code)) etats[i.code] = { etat: 'impossible', raison: i.raison };
+  return calculerDevisMission(trier(selection.filter(estCodeModule)).map((code) => ({ code })), { maintenant: options.maintenant, etats });
+}
+
+/** La grille du bloc est-elle celle du catalogue chargé ? (sinon : validation bloquée, nouveau devis à demander) */
+export function grilleAJour(b: Pick<BlocConfigurateurMission, 'versionGrille' | 'empreinteCatalogue'>): boolean {
+  return b.versionGrille === VERSION_GRILLE && b.empreinteCatalogue === empreinteCatalogue();
+}
+
+export function blocConfigurateur(p: {
+  missionId: string;
+  titre: string;
+  adresse?: string | null;
+  selection?: readonly string[];
+  impossibles?: readonly ModuleImpossible[];
+  soldeJetons?: number | null;
+  fictif?: boolean;
+  statut?: 'proposition' | 'validee';
+}): BlocConfigurateurMission {
+  const impossibles = (p.impossibles ?? []).filter((i) => estCodeModule(i.code));
+  const depart = p.selection ?? selectionDuPack(PACK_PAR_DEFAUT);
+  const selection = trier(depart.filter((c): c is CodeModule => estCodeModule(c) && cochable(c, impossibles)));
+  return {
+    type: 'configurateur_mission',
+    missionId: p.missionId,
+    titre: p.titre,
+    ...(p.adresse !== undefined ? { adresse: p.adresse } : {}),
+    selection,
+    ...(impossibles.length ? { impossibles } : {}),
+    versionGrille: VERSION_GRILLE,
+    empreinteCatalogue: empreinteCatalogue(),
+    ...(p.soldeJetons !== undefined ? { soldeJetons: p.soldeJetons } : {}),
+    ...(p.fictif ? { fictif: true } : {}),
+    statut: p.statut ?? 'proposition',
+    resume: `Configurateur de mission : ${selection.length} module(s) coché(s) ; prix et total calculés par le catalogue Mimmoza.`,
+  };
+}
+
+/** Groupes du configurateur, dans l'ordre d'affichage. */
+export function modulesParGroupe(): { groupe: GroupeModule; libelle: string; modules: ModuleMission[] }[] {
+  return ORDRE_GROUPES.map((g) => ({ groupe: g, libelle: LIBELLES_GROUPE[g], modules: MODULES_MISSION.filter((m) => m.groupe === g) }))
+    .filter((g) => g.modules.length > 0);
+}
+export const packsDisponibles = () => PACKS_MISSION.filter((p) => p.statutOffre === 'disponible');
+
+// ── Validation explicite (action du composant → serveur) ──────────────────────
+
+/** Ce que l'utilisateur a VU et CONFIRMÉ dans le bloc : le serveur le compare à son propre recalcul. */
+export interface ValidationMission {
+  readonly missionId: string;
+  readonly selection: CodeModule[];
+  readonly totalJetons: number;
+  readonly versionGrille: string;
+  readonly empreinteCatalogue: string;
+}
+
+/** Projet de repli de l'action quand la conversation n'a pas encore de projet (le serveur ne s'en sert pas). */
+export const PROJET_SANS_PROJET = 'mission-sans-projet';
+
+export function actionValidation(v: ValidationMission, projetId?: string): ActionUtilisateur {
+  return {
+    action: 'valider_mission',
+    projetId: projetId ?? PROJET_SANS_PROJET,
+    objet: { type: 'mission', id: v.missionId },
+    contexte: {
+      selection: trier(v.selection).join(','),
+      total_jetons: v.totalJetons,
+      version_grille: v.versionGrille,
+      empreinte_catalogue: v.empreinteCatalogue,
+      confirmation: 'explicite',
+    },
+  };
+}
+
+/** Message envoyé au chat après la confirmation explicite (libellé lisible + bloc ```mimmoza-action``` masqué). */
+export function messageValidation(v: ValidationMission, projetId?: string): string {
+  // Format fixe (indépendant de l'ICU du moteur) : le message est relu par le serveur et par les tests.
+  const total = `${v.totalJetons} jetons (${String(eurDepuisJetons(v.totalJetons)).replace('.', ',')} € HT)`;
+  return encoderAction(actionValidation(v, projetId), `Je valide la mission : ${v.selection.length} module(s), ${total}.`);
+}
+
+/**
+ * Lit la validation EXPLICITE portée par le message de l'utilisateur (serveur). null si le message n'en porte pas,
+ * si l'action n'est pas `valider_mission`, ou si la confirmation explicite manque. Le modèle ne peut pas la fabriquer :
+ * elle est lue dans le message reçu, pas dans les paramètres d'un outil.
+ */
+export function lireValidation(texteMessage: string): ValidationMission | null {
+  if (typeof texteMessage !== 'string' || !texteMessage.includes('```mimmoza-action')) return null;
+  const { action } = lireAction(texteMessage);
+  if (!action || action.action !== 'valider_mission' || action.objet.type !== 'mission') return null;
+  const c = action.contexte ?? {};
+  if (c.confirmation !== 'explicite') return null;
+  if (typeof c.selection !== 'string' || typeof c.total_jetons !== 'number' || typeof c.version_grille !== 'string' || typeof c.empreinte_catalogue !== 'string') return null;
+  const codes = c.selection.split(',').map((x) => x.trim()).filter(Boolean);
+  if (!codes.length || codes.some((x) => !estCodeModule(x))) return null;
+  if (!Number.isInteger(c.total_jetons) || c.total_jetons < 0) return null;
+  return { missionId: action.objet.id, selection: trier(codes as CodeModule[]), totalJetons: c.total_jetons, versionGrille: c.version_grille, empreinteCatalogue: c.empreinte_catalogue };
+}
+
+/** Le devis recalculé par le serveur est-il exactement celui que l'utilisateur a confirmé ? */
+export function verifierValidation(v: ValidationMission, devis: DevisMission): { ok: true } | { ok: false; raison: string } {
+  if (v.versionGrille !== devis.version_grille || v.empreinteCatalogue !== devis.empreinte_catalogue) {
+    return { ok: false, raison: 'La grille de prix a changé depuis l’affichage du devis : un nouveau devis est proposé.' };
+  }
+  if (devis.erreurs.length) return { ok: false, raison: `Devis invalide : ${devis.erreurs.join(' ')}` };
+  if (!devis.lignes.length) return { ok: false, raison: 'Aucun module disponible dans la sélection.' };
+  if (devis.total_jetons !== v.totalJetons) {
+    return { ok: false, raison: `Le total recalculé (${devis.total_jetons} jetons) diffère du total confirmé (${v.totalJetons} jetons) : rien n’est lancé, un nouveau devis est proposé.` };
+  }
+  return { ok: true };
+}

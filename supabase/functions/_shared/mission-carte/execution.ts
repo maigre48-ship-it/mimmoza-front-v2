@@ -1,0 +1,290 @@
+// supabase/functions/_shared/mission-carte/execution.ts
+// =============================================================================
+// CONFIG-1 — Exécution d'une mission à la carte, MODULE PAR MODULE, et règles de débit.
+// -----------------------------------------------------------------------------
+// Module PUR : les effets passent par deux ports injectés —
+//   · `PortFacturationMission` : miroir un pour un des RPC de la migration MC-0 (écrite, NON appliquée) :
+//       reserver            → mission_carte_enregistrer_devis + agent_mission_reserver (réservation du devis)
+//       demarrer            → mission_module_demarrer
+//       marquerVisible      → mission_module_marquer_visible (resultat_visible_le, ineffaçable)
+//       terminer            → mission_module_terminer (débit au livrable, règle d'Albé, cascade des dépendants)
+//       cloturer            → mission_carte_cloturer (reste de la réservation rendu)
+//     `PortFacturationMemoire` (ci-dessous) applique EXACTEMENT les mêmes règles, sans base : simulation et tests ;
+//   · les exécutants des modules (`Executeurs`) : fictifs dans ce lot (simulation.ts), réels au lot MC-6.
+//
+// Règles (testées dans execution.test.ts) :
+//   R1 aucun débit avant la validation explicite : sans confirmation valide, AUCUN appel au port ;
+//   R2 débit module par module : un module est débité au moment où il est livré, de son forfait figé au devis ;
+//   R3 panne d'un module (ORCH-2) : aucun débit pour ce module s'il n'a rien montré (il est remboursé) ; ses dépendants
+//      non démarrés sont retirés et remboursés ; l'exécution continue pour les modules indépendants ;
+//   R4 règle d'Albé (MC-0) : dès que resultat_visible_le est posé, plus de remboursement (le forfait est dû, même en
+//      cas de panne ou d'annulation ensuite) — préséance fixée à l'intégration 3 (§ 3) : la panne ne débite rien de
+//      NOUVEAU au-delà du forfait, et ne rembourse pas ce qui a déjà été montré ;
+//   R5 plafond : le total débité ne dépasse jamais le devis (excédent absorbé par Mimmoza).
+// =============================================================================
+
+import { decisionModule, type DevisMission, type LigneDevis, type StatutModule } from '../billing/mission.ts';
+import type { CodeModule } from '../billing/catalogue.ts';
+import type { Bloc } from '../conversation/blocs.ts';
+import { verifierValidation, type ValidationMission } from './configurateur.ts';
+
+// ── Ports ────────────────────────────────────────────────────────────────────
+
+export interface EtatLigne {
+  readonly code: CodeModule;
+  readonly statut: StatutModule;
+  readonly prixJetons: number;
+  readonly jetonsDebites: number;
+  readonly jetonsRembourses: number;
+  readonly resultatVisibleLe: string | null;
+  readonly raison: string | null;
+  readonly regle: boolean;
+}
+
+export interface BilanCloture {
+  readonly lignes: readonly EtatLigne[];
+  readonly totalDebite: number;
+  readonly totalRembourse: number;
+  readonly perteAbsorbee: number;
+  readonly reserve: number;
+  readonly rendu: number;
+}
+
+export interface PortFacturationMission {
+  reserver(devis: DevisMission): Promise<{ ok: true } | { ok: false; raison: string }>;
+  demarrer(code: CodeModule): Promise<void>;
+  marquerVisible(code: CodeModule): Promise<void>;
+  terminer(code: CodeModule, issue: 'livre' | 'echec' | 'annule', artefacts: readonly string[], raison?: string): Promise<EtatLigne>;
+  etat(code: CodeModule): EtatLigne | undefined;
+  cloturer(): Promise<BilanCloture>;
+}
+
+// ── Exécutants ───────────────────────────────────────────────────────────────
+
+export interface ResultatModule {
+  /** Blocs du chat qui montrent le résultat (validés par le contrat avant affichage). */
+  readonly blocs: readonly Bloc[];
+  /** Artefacts vérifiés (MC-M2 a : pas de « livré » sans artefact). */
+  readonly artefacts: readonly string[];
+  /** Données transmises aux modules en aval (ex. programme → bilan). */
+  readonly donnees?: Readonly<Record<string, unknown>>;
+}
+
+export interface ContexteExecution {
+  readonly ligne: LigneDevis;
+  /** Résultats des modules déjà livrés (amonts). */
+  readonly livres: ReadonlyMap<CodeModule, ResultatModule>;
+  /** Montre une PARTIE du résultat avant la fin : marque le module « visible » (plus remboursable), puis émet. */
+  montrerPartiel(blocs: readonly Bloc[]): Promise<void>;
+}
+
+export type Executeur = (c: ContexteExecution) => Promise<ResultatModule>;
+export type Executeurs = Partial<Record<CodeModule, Executeur>>;
+
+/** Panne d'un module (outil ou fournisseur en panne, délai dépassé). */
+export class PanneModule extends Error {
+  constructor(message: string) { super(message); this.name = 'PanneModule'; }
+}
+
+// ── Moteur ───────────────────────────────────────────────────────────────────
+
+export interface EmissionBlocs { readonly code: CodeModule; readonly blocs: readonly Bloc[]; readonly partiel: boolean }
+
+export interface RapportExecution {
+  readonly statut: 'refusee' | 'terminee';
+  readonly raison: string | null;
+  readonly emissions: readonly EmissionBlocs[];
+  readonly bilan: BilanCloture | null;
+  /** Journal lisible (une ligne par événement), pour le récapitulatif du chat et les tests. */
+  readonly journal: readonly string[];
+}
+
+export interface ParametresExecution {
+  readonly devis: DevisMission;
+  /** Validation explicite lue dans le message de l'utilisateur ; null = pas de validation → rien ne se passe. */
+  readonly validation: ValidationMission | null;
+  readonly executeurs: Executeurs;
+  readonly port: PortFacturationMission;
+  readonly maintenant: number;
+}
+
+export async function executerMission(p: ParametresExecution): Promise<RapportExecution> {
+  const journal: string[] = [];
+  const refus = (raison: string): RapportExecution => ({ statut: 'refusee', raison, emissions: [], bilan: null, journal: [...journal, `refus : ${raison}`] });
+  // R1 — aucune réservation, aucun débit sans validation explicite conforme au devis recalculé.
+  if (!p.validation) return refus('Aucune validation explicite de l’utilisateur : rien n’est lancé, aucun jeton n’est débité.');
+  const v = verifierValidation(p.validation, p.devis);
+  if (!v.ok) return refus(v.raison);
+  if (p.maintenant > Date.parse(p.devis.expire_le)) return refus('Devis expiré (24 h) : un nouveau devis est proposé.');
+  const r = await p.port.reserver(p.devis);
+  if (!r.ok) return refus(r.raison);
+  journal.push(`réservation : ${p.devis.total_jetons} jetons`);
+
+  const emissions: EmissionBlocs[] = [];
+  const livres = new Map<CodeModule, ResultatModule>();
+  const lignes = [...p.devis.lignes].sort((a, b) => a.ordre - b.ordre);
+  for (const ligne of lignes) {
+    const code = ligne.code;
+    const avant = p.port.etat(code);
+    if (avant?.regle) { journal.push(`${code} : ${avant.statut} (${avant.raison ?? ''})`); continue; }
+    const ex = p.executeurs[code];
+    await p.port.demarrer(code);
+    if (!ex) {
+      const e = await p.port.terminer(code, 'echec', [], 'Exécutant non branché');
+      journal.push(`${code} : ${e.statut}, ${e.raison}`);
+      continue;
+    }
+    try {
+      const res = await ex({
+        ligne, livres,
+        montrerPartiel: async (blocs) => {
+          await p.port.marquerVisible(code); // AVANT l'envoi au chat (§ 8.1)
+          emissions.push({ code, blocs, partiel: true });
+        },
+      });
+      if (!res.artefacts.length) throw new PanneModule('livrable sans artefact vérifié');
+      await p.port.marquerVisible(code);
+      emissions.push({ code, blocs: res.blocs, partiel: false });
+      const e = await p.port.terminer(code, 'livre', res.artefacts);
+      livres.set(code, res);
+      journal.push(`${code} : livré, ${e.jetonsDebites} jetons débités`);
+    } catch (err) {
+      const raison = err instanceof Error ? err.message : 'panne inconnue';
+      const e = await p.port.terminer(code, 'echec', [], `Panne : ${raison}`);
+      journal.push(`${code} : panne, ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus (résultat déjà montré)` : 'aucun débit, remboursé'}`);
+    }
+  }
+  const bilan = await p.port.cloturer();
+  journal.push(`clôture : ${bilan.totalDebite} débités, ${bilan.totalRembourse} remboursés, ${bilan.rendu} rendus sur ${bilan.reserve} réservés`);
+  return { statut: 'terminee', raison: null, emissions, bilan, journal };
+}
+
+// ── Port en mémoire (simulation et tests) : mêmes règles que les RPC SQL de MC-0 ──
+
+export interface OperationPort { readonly op: 'reserver' | 'demarrer' | 'marquerVisible' | 'debiter' | 'rembourser' | 'cloturer'; readonly code?: CodeModule; readonly jetons?: number }
+
+export class PortFacturationMemoire implements PortFacturationMission {
+  /** Journal des opérations (les tests vérifient qu'aucun débit n'a lieu avant la validation, etc.). */
+  readonly operations: OperationPort[] = [];
+  private lignes = new Map<CodeModule, { l: LigneDevis; e: EtatLigne }>();
+  private reserve = 0;
+  private consomme = 0;
+  private perte = 0;
+  private cloturee = false;
+  private solde: number;
+  private horloge: () => number;
+  /** `solde` : jetons disponibles ; `horloge` : pour resultat_visible_le. */
+  constructor(solde: number, horloge: () => number = () => Date.now()) {
+    this.solde = solde;
+    this.horloge = horloge;
+  }
+
+  get soldeRestant(): number { return this.solde; }
+
+  reserver(devis: DevisMission): Promise<{ ok: true } | { ok: false; raison: string }> {
+    if (this.reserve > 0) return Promise.resolve({ ok: false, raison: 'Mission déjà réservée.' });
+    if (devis.total_jetons > this.solde) return Promise.resolve({ ok: false, raison: `Solde insuffisant : ${devis.total_jetons - this.solde} jetons manquent. Rien n’est réservé.` });
+    this.reserve = devis.total_jetons;
+    this.solde -= devis.total_jetons; // bloqués le temps de la mission, le reste est rendu à la clôture
+    for (const l of devis.lignes) {
+      this.lignes.set(l.code, { l, e: { code: l.code, statut: 'en_attente', prixJetons: l.prix_jetons, jetonsDebites: 0, jetonsRembourses: 0, resultatVisibleLe: null, raison: null, regle: false } });
+    }
+    this.operations.push({ op: 'reserver', jetons: devis.total_jetons });
+    return Promise.resolve({ ok: true });
+  }
+
+  etat(code: CodeModule): EtatLigne | undefined { return this.lignes.get(code)?.e; }
+
+  private maj(code: CodeModule, e: Partial<EtatLigne>): EtatLigne {
+    const x = this.lignes.get(code)!;
+    x.e = { ...x.e, ...e };
+    return x.e;
+  }
+
+  demarrer(code: CodeModule): Promise<void> {
+    const x = this.lignes.get(code);
+    if (!x || this.reserve === 0) return Promise.reject(new Error('MISSION_NON_RESERVEE'));
+    if (x.e.regle) return Promise.reject(new Error(`MODULE_DEJA_TERMINE ${code}`));
+    const amontNonLivre = x.l.depend_de.find((a) => this.lignes.get(a)?.e.statut !== 'livre');
+    if (amontNonLivre) return Promise.reject(new Error(`AMONT_NON_LIVRE ${code}`));
+    this.maj(code, { statut: 'en_cours' });
+    this.operations.push({ op: 'demarrer', code });
+    return Promise.resolve();
+  }
+
+  marquerVisible(code: CodeModule): Promise<void> {
+    const x = this.lignes.get(code);
+    if (!x) return Promise.reject(new Error('MODULE_INTROUVABLE'));
+    if (x.e.resultatVisibleLe) return Promise.resolve();
+    if (x.e.jetonsRembourses > 0 || x.e.statut === 'rembourse' || x.e.statut === 'retire') return Promise.reject(new Error(`MODULE_DEJA_REMBOURSE ${code}`));
+    if (x.e.statut === 'devis' || x.e.statut === 'en_attente') return Promise.reject(new Error(`MODULE_NON_DEMARRE ${code}`));
+    this.maj(code, { resultatVisibleLe: new Date(this.horloge()).toISOString() });
+    this.operations.push({ op: 'marquerVisible', code });
+    return Promise.resolve();
+  }
+
+  private debiter(code: CodeModule, prix: number): number {
+    const reste = Math.max(this.reserve - this.consomme, 0);
+    const debit = this.cloturee ? 0 : Math.min(prix, reste);
+    this.perte += prix - debit;
+    this.consomme += debit;
+    if (debit > 0) this.operations.push({ op: 'debiter', code, jetons: debit });
+    return debit;
+  }
+
+  terminer(code: CodeModule, issue: 'livre' | 'echec' | 'annule', artefacts: readonly string[], raison?: string): Promise<EtatLigne> {
+    const x = this.lignes.get(code);
+    if (!x) return Promise.reject(new Error('MODULE_INTROUVABLE'));
+    if (x.e.regle) return Promise.resolve(x.e);
+    if (issue === 'livre') {
+      if (!artefacts.length) return Promise.reject(new Error(`LIVRE_SANS_ARTEFACT ${code}`));
+      if (x.e.statut !== 'en_cours' && x.e.statut !== 'attente_utilisateur') return Promise.reject(new Error(`MODULE_NON_DEMARRE ${code}`));
+      const debit = this.debiter(code, x.l.prix_jetons);
+      return Promise.resolve(this.maj(code, { statut: 'livre', jetonsDebites: debit, raison: raison ?? 'Livrable livré et vérifié.', regle: true }));
+    }
+    // Échec ou annulation : même décision que decisionModule (règle d'Albé) et que mission_module_terminer.
+    const d = decisionModule({ code, statut: issue, resultat_visible_le: x.e.resultatVisibleLe }, true);
+    const prefixe = raison ? `${raison} — ` : '';
+    let e: EtatLigne;
+    if (d.action === 'debiter') {
+      const debit = this.debiter(code, x.l.prix_jetons);
+      e = this.maj(code, { statut: issue, jetonsDebites: debit, raison: `${prefixe}${d.raison}`, regle: true });
+    } else {
+      this.operations.push({ op: 'rembourser', code, jetons: x.l.prix_jetons });
+      e = this.maj(code, { statut: 'rembourse', jetonsRembourses: x.l.prix_jetons, raison: `${prefixe}${d.raison}`, regle: true });
+    }
+    // Cascade : dépendants (obligatoires, transitifs) non démarrés → retirés et remboursés.
+    const file: CodeModule[] = [code];
+    while (file.length) {
+      const c = file.shift()!;
+      for (const y of this.lignes.values()) {
+        if (!y.l.depend_de.includes(c) || y.e.regle) continue;
+        if (y.e.statut !== 'devis' && y.e.statut !== 'en_attente') continue;
+        this.operations.push({ op: 'rembourser', code: y.l.code, jetons: y.l.prix_jetons });
+        y.e = { ...y.e, statut: 'retire', jetonsRembourses: y.l.prix_jetons, raison: `Dépend de ${code}, arrêté : non démarré, remboursé.`, regle: true };
+        file.push(y.l.code);
+      }
+    }
+    return Promise.resolve(e);
+  }
+
+  async cloturer(): Promise<BilanCloture> {
+    if (!this.cloturee) {
+      for (const x of [...this.lignes.values()].sort((a, b) => a.l.ordre - b.l.ordre)) {
+        if (!x.e.regle) await this.terminer(x.l.code, 'annule', [], 'Mission close avant la fin de ce module');
+      }
+      this.cloturee = true;
+      this.solde += this.reserve - this.consomme; // reste rendu
+      this.operations.push({ op: 'cloturer', jetons: this.consomme });
+    }
+    const lignes = [...this.lignes.values()].sort((a, b) => a.l.ordre - b.l.ordre).map((x) => x.e);
+    return {
+      lignes,
+      totalDebite: this.consomme,
+      totalRembourse: lignes.reduce((s, l) => s + l.jetonsRembourses, 0),
+      perteAbsorbee: this.perte,
+      reserve: this.reserve,
+      rendu: this.reserve - this.consomme,
+    };
+  }
+}

@@ -191,3 +191,18 @@ export const META_COPILOT: Readonly<Record<string, MetaOutil>> = Object.fromEntr
 );
 // Durée vérifiée dans le code (remplace l'inconnu) : attente bornée de studio_attendre.
 (META_COPILOT.studio_attendre as MetaOutil).duree = { typiqueS: 'inconnu', maxS: 25, source: 'agent-bim17.ts ATTENTE_MAX_MS = 25 000' };
+
+/**
+ * CONFIG-1 — métadonnées des outils posés DERRIÈRE UN INTERRUPTEUR, gardées HORS de META_COPILOT : interrupteur éteint,
+ * l'outil n'est pas dans TOOLS et le registre (registre.json, 87 outils) est inchangé ; allumé, `definitionsCopilot`
+ * les lit ici (instantané allumé : copilot-chat/__golden__/mission-carte/registre.json).
+ */
+export const META_INTERRUPTEURS: Readonly<Record<string, MetaOutil>> = {
+  // COPILOT_MISSION_CARTE=actif : configurateur de mission à la carte (proposer / devis / valider).
+  mission_carte: construire({
+    famille: 'mission', gabarit: 'proposition', effet: 'production', risque: 'eleve', confirmation: 'carte', session: true,
+    cout: { jetonsMimmoza: 'devis', eurFournisseur: 'inconnu', gpu: false, source: 'devis calculé par _shared/billing/mission.ts (catalogue 2026-12-a), validé explicitement dans le configurateur' },
+    lit: ['catalogue-facturation'], ecrit: ['mission-carte'],
+    note: 'CONFIG-1 : aucun débit avant la validation explicite lue dans le message ; débit module par module au livrable ; ce lot : exécution SIMULÉE (données fictives, port en mémoire, aucune écriture en base)',
+  }),
+};

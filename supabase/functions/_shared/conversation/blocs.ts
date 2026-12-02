@@ -107,11 +107,13 @@ export interface ImageProjet {
 export type NomAction =
   | 'developper_variante' | 'comparer_variantes' | 'modifier_variante' | 'afficher_bilan' | 'visualiser_3d'
   | 'ouvrir_livrable' | 'actualiser_livrable' | 'produire_rendu' | 'regenerer_image' | 'modifier_image'
-  | 'telecharger' | 'annuler_tache' | 'reprendre_tache' | 'commencer_visite' | 'detailler_marche';
+  | 'telecharger' | 'annuler_tache' | 'reprendre_tache' | 'commencer_visite' | 'detailler_marche'
+  // CONFIG-1 : validation EXPLICITE d'une mission à la carte (configurateur du chat), toujours confirmée dans le bloc.
+  | 'valider_mission';
 export const NOMS_ACTION: readonly NomAction[] = [
   'developper_variante', 'comparer_variantes', 'modifier_variante', 'afficher_bilan', 'visualiser_3d',
   'ouvrir_livrable', 'actualiser_livrable', 'produire_rendu', 'regenerer_image', 'modifier_image',
-  'telecharger', 'annuler_tache', 'reprendre_tache', 'commencer_visite', 'detailler_marche',
+  'telecharger', 'annuler_tache', 'reprendre_tache', 'commencer_visite', 'detailler_marche', 'valider_mission',
 ];
 
 /** Libellés par défaut (le bloc peut en fournir un plus précis). */
@@ -120,11 +122,11 @@ export const LIBELLES_ACTION: Readonly<Record<NomAction, string>> = {
   afficher_bilan: 'Afficher le bilan', visualiser_3d: 'Visualiser en 3D', ouvrir_livrable: 'Ouvrir',
   actualiser_livrable: 'Actualiser', produire_rendu: 'Produire un rendu', regenerer_image: 'Régénérer',
   modifier_image: 'Modifier cette image', telecharger: 'Télécharger', annuler_tache: 'Annuler', reprendre_tache: 'Reprendre',
-  commencer_visite: 'Commencer la visite', detailler_marche: 'Voir le détail du marché',
+  commencer_visite: 'Commencer la visite', detailler_marche: 'Voir le détail du marché', valider_mission: 'Valider la mission',
 };
 
-export type TypeObjet = 'variante' | 'livrable' | 'image' | 'tache' | 'projet' | 'document' | 'etude_marche' | 'bilan';
-export const TYPES_OBJET: readonly TypeObjet[] = ['variante', 'livrable', 'image', 'tache', 'projet', 'document', 'etude_marche', 'bilan'];
+export type TypeObjet = 'variante' | 'livrable' | 'image' | 'tache' | 'projet' | 'document' | 'etude_marche' | 'bilan' | 'mission';
+export const TYPES_OBJET: readonly TypeObjet[] = ['variante', 'livrable', 'image', 'tache', 'projet', 'document', 'etude_marche', 'bilan', 'mission'];
 
 export interface ObjetCible { readonly type: TypeObjet; readonly id: string }
 export type Contexte = Readonly<Record<string, string | number | boolean | null>>;
@@ -329,6 +331,34 @@ export interface BlocVisiteVirtuelle extends BlocBase {
 }
 export interface BlocAction extends BlocBase { readonly type: 'action'; readonly actions: readonly ActionProposee[] }
 
+/**
+ * CONFIG-1 — configurateur de mission à la carte (MISSION-A-LA-CARTE § 1.5 et § 5.6). Le bloc ne porte AUCUN prix ni
+ * total : le composant les lit dans le catalogue validé (`_shared/billing/catalogue.ts`) et les calcule par le code
+ * (`_shared/billing/mission.ts`), le serveur les recalcule à la validation. Un prix écrit par le modèle serait refusé
+ * (clé inconnue). `versionGrille` et `empreinteCatalogue` désignent la grille du devis : si elle n'est plus celle du
+ * catalogue chargé, la validation est bloquée.
+ */
+export interface ModuleImpossible { readonly code: string; readonly raison: string }
+export interface BlocConfigurateurMission extends BlocBase {
+  readonly type: 'configurateur_mission';
+  /** Identifiant de la proposition (pas encore une mission en base). */
+  readonly missionId: string;
+  readonly titre: string;
+  readonly adresse?: string | null;
+  /** Modules cochés au départ (codes du catalogue, ex. pack Faisabilité). */
+  readonly selection: readonly string[];
+  /** Modules impossibles ici (pré-vol), avec la raison : ils restent visibles, non cochables. */
+  readonly impossibles?: readonly ModuleImpossible[];
+  readonly versionGrille: string;
+  readonly empreinteCatalogue: string;
+  /** Solde lu côté serveur (credit_accounts), en jetons ; null si inconnu. */
+  readonly soldeJetons?: number | null;
+  /** Données FICTIVES (démonstration, simulation) : un bandeau le dit, toujours. */
+  readonly fictif?: boolean;
+  /** `validee` : déjà validée (le bloc relu dans l'historique est en lecture seule). */
+  readonly statut?: 'proposition' | 'validee';
+}
+
 /** Produit par le VALIDATEUR seulement (jamais accepté en entrée) : remplace un bloc invalide. */
 export interface BlocInvalide {
   readonly type: 'bloc_invalide';
@@ -340,12 +370,13 @@ export interface BlocInvalide {
 export type Bloc =
   | BlocTexte | BlocGalerieVariantes | BlocGrilleLivrables | BlocSyntheseFinanciere | BlocEtudeMarche
   | BlocGalerieImages | BlocListeDocuments | BlocProgressionTaches | BlocApercuPlan | BlocApercuBim
-  | BlocVideo | BlocVisiteVirtuelle | BlocAction;
+  | BlocVideo | BlocVisiteVirtuelle | BlocAction | BlocConfigurateurMission;
 export type BlocAffiche = Bloc | BlocInvalide;
 export type TypeBloc = Bloc['type'];
 export const TYPES_BLOCS: readonly TypeBloc[] = [
   'texte', 'galerie_variantes', 'grille_livrables', 'synthese_financiere', 'etude_marche', 'galerie_images',
   'liste_documents', 'progression_taches', 'apercu_plan', 'apercu_bim', 'video', 'visite_virtuelle', 'action',
+  'configurateur_mission',
 ];
 
 /** Libellés lisibles (fallback, accessibilité). */
@@ -354,6 +385,7 @@ export const LIBELLES_BLOC: Readonly<Record<TypeBloc, string>> = {
   synthese_financiere: 'synthèse financière', etude_marche: 'étude de marché', galerie_images: 'galerie d’images',
   liste_documents: 'liste de documents', progression_taches: 'avancement des tâches', apercu_plan: 'aperçu du plan',
   apercu_bim: 'aperçu de la maquette BIM', video: 'film', visite_virtuelle: 'visite virtuelle', action: 'actions proposées',
+  configurateur_mission: 'configurateur de mission',
 };
 
 export interface MessageBlocs {
@@ -421,6 +453,12 @@ function nombre(v: unknown, chemin: string, min = -Infinity, max = Infinity, ent
 }
 function nombreOuNull(v: unknown, chemin: string, min = -Infinity, max = Infinity, entier = false): number | null {
   return v === null || v === undefined ? null : nombre(v, chemin, min, max, entier);
+}
+/** CONFIG-1 : même motif que la contrainte SQL de agent_mission_modules.module_code. */
+const RE_CODE_MODULE = /^M[0-9]{2}[ab]?$/;
+function booleen(v: unknown, chemin: string): boolean {
+  if (typeof v !== 'boolean') throw new Refus(chemin, 'booléen attendu');
+  return v;
 }
 function parmi<T extends string>(v: unknown, chemin: string, valeurs: readonly T[]): T {
   if (typeof v !== 'string' || !(valeurs as readonly string[]).includes(v)) throw new Refus(chemin, `valeur non permise (${valeurs.join(', ')})`);
@@ -794,6 +832,35 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
       const b = base(o, chemin, []);
       if (!b.actions?.length) throw new Refus(`${chemin}.actions`, 'au moins une action');
       return { type, ...b, actions: b.actions };
+    }
+    case 'configurateur_mission': {
+      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut']);
+      const code = (v: unknown, c: string): string => {
+        const s = texte(v, c, 8);
+        if (!RE_CODE_MODULE.test(s)) throw new Refus(c, 'code de module mal formé');
+        return s;
+      };
+      const selection = liste(o.selection, `${chemin}.selection`, 0, 30).map((x, i) => code(x, `${chemin}.selection[${i}]`));
+      if (new Set(selection).size !== selection.length) throw new Refus(`${chemin}.selection`, 'module coché deux fois');
+      const versionGrille = texte(o.versionGrille, `${chemin}.versionGrille`, 20);
+      if (!/^\d{4}-\d{2}-[a-z]$/.test(versionGrille)) throw new Refus(`${chemin}.versionGrille`, 'version de grille mal formée');
+      const empreinteCatalogue = texte(o.empreinteCatalogue, `${chemin}.empreinteCatalogue`, 8);
+      if (!/^[0-9a-f]{8}$/.test(empreinteCatalogue)) throw new Refus(`${chemin}.empreinteCatalogue`, 'empreinte mal formée');
+      return {
+        type, ...b,
+        missionId: ident(o.missionId, `${chemin}.missionId`),
+        titre: texte(o.titre, `${chemin}.titre`, 160),
+        ...(o.adresse !== undefined ? { adresse: texteOuNull(o.adresse, `${chemin}.adresse`, 200) } : {}),
+        selection,
+        ...(o.impossibles !== undefined ? { impossibles: liste(o.impossibles, `${chemin}.impossibles`, 0, 30).map((x, i) => {
+          const c = `${chemin}.impossibles[${i}]`; const m = objet(x, c); cles(m, c, ['code', 'raison']);
+          return { code: code(m.code, `${c}.code`), raison: texte(m.raison, `${c}.raison`, 200) };
+        }) } : {}),
+        versionGrille, empreinteCatalogue,
+        ...(o.soldeJetons !== undefined ? { soldeJetons: nombreOuNull(o.soldeJetons, `${chemin}.soldeJetons`, 0, 1e9, true) } : {}),
+        ...(o.fictif !== undefined ? { fictif: booleen(o.fictif, `${chemin}.fictif`) } : {}),
+        ...(o.statut !== undefined ? { statut: parmi(o.statut, `${chemin}.statut`, ['proposition', 'validee'] as const) } : {}),
+      };
     }
   }
 }
