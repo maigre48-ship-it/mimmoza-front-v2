@@ -2,7 +2,7 @@
 // T1.4 — construction du registre : outils de copilot-chat (ToolDef + META_COPILOT) et commandes du catalogue Studio.
 // Le ToolDef fournit ce que voit le modèle (description, input_schema, modes) ; le registre n'y touche pas.
 import { COUT_INCONNU, DUREE_INCONNUE, RETRY_AUCUN, schemaSortieDe, VERSION_CONTRAT_REGISTRE, type DefinitionOutil, type MetaOutil } from './contrat.ts';
-import { META_COPILOT } from './meta-copilot.ts';
+import { META_COPILOT, META_INTERRUPTEURS } from './meta-copilot.ts';
 import { definitionsCatalogue, PREFIXE_STUDIO, risqueCommande, type Catalogue } from './catalogue-studio.ts';
 import { Registre, type OptionsRegistre } from './executer.ts';
 
@@ -37,13 +37,14 @@ const META_PAR_DEFAUT: MetaOutil = {
 export function definitionsCopilot(outils: readonly ToolDefLike[], catalogue: Catalogue | null): DefinitionOutil[] {
   const parId = new Map((catalogue?.commandes ?? []).map((c) => [c.id, c] as const));
   return outils.map((t) => {
-    const meta = META_COPILOT[t.name];
+    // CONFIG-1 : un outil posé derrière un interrupteur n'existe dans TOOLS que si l'interrupteur est allumé.
+    const meta = META_COPILOT[t.name] ?? META_INTERRUPTEURS[t.name];
     if (!meta) console.error(`[registre] outil « ${t.name} » sans métadonnées : valeurs prudentes appliquées`);
     const m = meta ?? META_PAR_DEFAUT;
     const def: DefinitionOutil = {
       ...m,
       id: t.name,
-      version: VERSION_REGISTRE,
+      version: META_INTERRUPTEURS[t.name] ? `${VERSION_REGISTRE}+${t.name}` : VERSION_REGISTRE,
       description: t.description,
       schemaEntree: t.input_schema,
       schemaSortie: schemaSortieDe(m.schemaDonnees),
@@ -64,7 +65,9 @@ export function definitionsCopilot(outils: readonly ToolDefLike[], catalogue: Ca
 
 export function construireRegistre(p: { outils: readonly ToolDefLike[]; catalogue: Catalogue | null; options?: OptionsRegistre }): Registre {
   const defs = [...definitionsCopilot(p.outils, p.catalogue), ...(p.catalogue ? definitionsCatalogue(p.catalogue) : [])];
-  return new Registre(defs, VERSION_REGISTRE, p.options);
+  // CONFIG-1 : outils d'interrupteur allumés → version suffixée (« meta-3+mission_carte ») ; éteints → version inchangée.
+  const allumes = p.outils.map((t) => t.name).filter((n) => META_INTERRUPTEURS[n]).sort();
+  return new Registre(defs, allumes.length ? `${VERSION_REGISTRE}+${allumes.join('+')}` : VERSION_REGISTRE, p.options);
 }
 
 /** Instantané sérialisable (documentation, contrôle, diff git) : sans fonctions, sans descriptions longues. */

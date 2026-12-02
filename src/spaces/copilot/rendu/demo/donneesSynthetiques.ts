@@ -99,6 +99,12 @@ export const MESSAGES_SYNTHETIQUES: readonly { readonly titre: string; readonly 
     { type: 'video', livrableId: 'synth-liv-film', titre: 'Film commercial', statut: 'en_cours', media: null, progression: 42, origine: { type: 'studio_job', id: 'synth-job-film' } },
     { type: 'visite_virtuelle', livrableId: 'synth-liv-visite', titre: 'Visite virtuelle', statut: 'pret', visiteId: 'synthetique-visite', apercu: img('jardin.svg'), origine: { type: 'studio_job', id: 'synth-job-visite' } },
   ] } },
+  // CONFIG-1 : configurateur de mission (adresse FICTIVE) ; prix et total calculés par le composant depuis le catalogue.
+  { titre: 'Configurateur de mission', message: { version: 1, projetId: P, blocs: [
+    { type: 'texte', markdown: 'Voici le dossier que je peux préparer (adresse **fictive**). Cochez les modules voulus.' },
+    { type: 'configurateur_mission', missionId: 'synth-mission-0001', titre: 'Votre dossier pour 12 rue de l’Exemple (fictive)', adresse: '12 rue de l’Exemple, 00000 Villefictive',
+      selection: ['M01', 'M03', 'M04', 'M05', 'M06', 'M13'], impossibles: [], versionGrille: '2026-12-a', empreinteCatalogue: '0a393c07', soldeJetons: 2000, fictif: true, statut: 'proposition' },
+  ] } },
   { titre: 'Repli (bloc refusé)', message: { version: 1, projetId: P, blocs: [
     // Volontairement invalide : marge sans référence → fallback lisible.
     { type: 'galerie_variantes', resume: 'Deux variantes comparées (synthétique).', variantes: [

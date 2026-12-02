@@ -20,6 +20,7 @@ import { ApercuBim } from './composants/ApercuBim';
 import { CarteVideo } from './composants/CarteVideo';
 import { CarteVisite } from './composants/CarteVisite';
 import { BlocActions } from './composants/BlocActions';
+import { ConfigurateurMission } from './composants/ConfigurateurMission';
 import { BlocInvalideRendu } from './composants/BlocInvalideRendu';
 
 type Registre = { readonly [K in TypeRendu]: ComponentType<{ bloc: Extract<BlocAffiche, { type: K }> }> };
@@ -38,6 +39,7 @@ const REGISTRE: Registre = {
   video: CarteVideo,
   visite_virtuelle: CarteVisite,
   action: BlocActions,
+  configurateur_mission: ConfigurateurMission,
   bloc_invalide: BlocInvalideRendu,
 };
 

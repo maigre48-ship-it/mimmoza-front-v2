@@ -1,0 +1,49 @@
+// supabase/functions/_shared/mission-carte/recapitulatif.ts
+// CONFIG-1 — Blocs du chat après l'exécution : progression réelle (statuts du port), résultats montrés, livrables
+// livrés, récapitulatif des débits et remboursements (§ 1.7, § 5.6 points 5 à 7). Module pur.
+import type { DevisMission } from '../billing/mission.ts';
+import { eurDepuisJetons, type CodeModule } from '../billing/catalogue.ts';
+import type { Bloc, EtapeTache, Livrable, StatutEtape, TypeLivrable } from '../conversation/blocs.ts';
+import type { RapportExecution } from './execution.ts';
+
+const ETAPE: Readonly<Record<string, StatutEtape>> = {
+  devis: 'en_attente', en_attente: 'en_attente', en_cours: 'en_cours', attente_utilisateur: 'attente_utilisateur',
+  livre: 'termine', echec: 'echec', rembourse: 'echec', retire: 'annule', annule: 'annule',
+};
+const TYPE_LIVRABLE: Partial<Record<CodeModule, TypeLivrable>> = { M05: 'etude_marche', M06: 'faisabilite', M13: 'bilan' };
+const j = (n: number) => `${n} jetons (${String(eurDepuisJetons(n)).replace('.', ',')} € HT)`;
+
+export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o: { fictif: boolean; missionId: string }): Bloc[] {
+  const prefixe = o.fictif ? '[SIMULATION — DONNÉES FICTIVES] ' : '';
+  if (rapport.statut === 'refusee' || !rapport.bilan) {
+    return [{ type: 'texte', markdown: `${prefixe}**Mission non lancée.** ${rapport.raison ?? ''} Aucun jeton n’est débité.`, resume: 'Mission non lancée, aucun débit.' }];
+  }
+  const b = rapport.bilan;
+  const libelle = new Map(devis.lignes.map((l) => [l.code, l.libelle]));
+  const etapes: EtapeTache[] = b.lignes.map((l) => ({
+    id: `${o.missionId}-${l.code}`, libelle: `${l.code} ${libelle.get(l.code) ?? ''}`.trim().slice(0, 120), statut: ETAPE[l.statut] ?? 'en_attente',
+    ...(l.raison ? { detail: l.raison.slice(0, 600) } : {}),
+  }));
+  const livres: Livrable[] = b.lignes.filter((l) => l.statut === 'livre').map((l) => ({
+    id: `${o.missionId}-${l.code}`, type: TYPE_LIVRABLE[l.code] ?? 'document', titre: `${libelle.get(l.code) ?? l.code}${o.fictif ? ' (FICTIF)' : ''}`.slice(0, 120),
+    statut: 'pret', versionSource: null, ...(o.fictif ? { info: 'Données fictives — démonstration' } : {}),
+  }));
+  const debits = b.lignes.filter((l) => l.jetonsDebites > 0).map((l) => `- ${l.code} ${libelle.get(l.code) ?? ''} : ${j(l.jetonsDebites)} débités${l.statut === 'livre' ? '' : ` — ${l.raison ?? ''}`}`);
+  const rembourses = b.lignes.filter((l) => l.jetonsRembourses > 0).map((l) => `- ${l.code} ${libelle.get(l.code) ?? ''} : ${j(l.jetonsRembourses)} remboursés — ${l.raison ?? ''}`);
+  const recap = [
+    `${prefixe}### Récapitulatif de la mission`,
+    `Devis : ${j(devis.total_jetons)} réservés. Débité : ${j(b.totalDebite)}. Rendu à la clôture : ${j(b.rendu)}.`,
+    o.fictif ? '_Simulation : aucun jeton n’a été réellement réservé ni débité sur votre compte._' : '',
+    debits.length ? `**Débités (module par module, au livrable)**\n${debits.join('\n')}` : '',
+    rembourses.length ? `**Remboursés**\n${rembourses.join('\n')}` : '',
+    b.perteAbsorbee > 0 ? `Dépassement absorbé par Mimmoza : ${j(b.perteAbsorbee)} (jamais facturé).` : '',
+    devis.regle_remboursement,
+  ].filter(Boolean).join('\n\n');
+  const resultats = rapport.emissions.flatMap((e) => e.blocs);
+  return [
+    { type: 'progression_taches', titre: `${prefixe}Avancement de la mission`.slice(0, 120), origine: 'gestionnaire_taches', etapes: etapes.slice(0, 20) },
+    ...resultats,
+    ...(livres.length ? [{ type: 'grille_livrables' as const, titre: `${prefixe}Livrables`.slice(0, 120), livrables: livres.slice(0, 24) }] : []),
+    { type: 'texte', markdown: recap, resume: `Mission close : ${b.totalDebite} jetons débités, ${b.totalRembourse} remboursés.` },
+  ];
+}
