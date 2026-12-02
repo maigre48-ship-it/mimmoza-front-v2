@@ -332,23 +332,9 @@ export function reponseErreurFacturation(
 }
 
 /**
- * Tarifs, en jetons (1 jeton = 0,10 €).
- *
- * Calibrés sur le coût réel constaté, avec la marge ×3 déjà appliquée ailleurs
- * dans la plateforme. Ils DOIVENT rester cohérents avec `ACTION_COSTS` côté
- * front (src/lib/billing/actionCosts.ts), qui sert à l'affichage des prix.
+ * Tarifs, en jetons (1 jeton = 0,10 €) : catalogue UNIQUE (MC-0), via tarifsFonctionnalites.ts (module pur).
+ * Mêmes valeurs que `ACTION_COSTS` côté front (src/lib/billing/actionCosts.ts), qui sert à l'affichage des prix.
+ * CORRECTIFS-PROD : `facade_ia` (40 pour toute qualité, constante inutilisée) remplacé par facade_low / medium / high et
+ * `tarifFacade(qualite)` ; `rehab_analyse_plan` / `rehab_transcription` (fonctions en 410, aucun appelant) supprimés.
  */
-export const TARIFS = {
-  /** gpt-image-1.5, 1536x1024 qualité high ≈ 0,25 € l'image. */
-  facade_ia: 40,
-  /** gpt-image-1, qualité medium, edits ≈ 0,08 € l'image. */
-  rendu_ia: 15,
-  /** gpt-4o vision, image detail high, 4 000 tokens de sortie ≈ 0,05 €. */
-  rehab_analyse_plan: 3,
-  /** gpt-4o vision, 16 000 tokens de sortie ≈ 0,16 €. */
-  rehab_transcription: 5,
-  /** Anthropic sonnet, jusqu'à 8 600 tokens de sortie ≈ 0,25 €. */
-  export_rapport_ia: 10,
-  /** Ingestion Stream Estate ≈ 0,50 € le run (tarif déjà appliqué côté front). */
-  refresh_veille: 30,
-} as const;
+export { TARIFS, tarifFacade, type QualiteFacade } from './tarifsFonctionnalites.ts';

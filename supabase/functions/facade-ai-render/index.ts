@@ -5,20 +5,15 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   debiter,
   reponseErreurFacturation,
+  tarifFacade,
   verifierSolde,
 } from "../_shared/billing/featureBilling.ts";
 
-/**
- * Tarif en jetons selon la qualité demandée, aligné sur ACTION_COSTS côté front
- * (facade_low / facade_medium / facade_high).
- *
- * La qualité vient du corps de requête, ce qui est légitime : elle détermine
- * aussi le coût réel chez OpenAI. Une valeur inconnue retombe sur le tarif le
- * plus élevé — le client ne doit jamais pouvoir baisser son prix en envoyant
- * n'importe quoi.
- */
-const TARIF_FACADE: Record<string, number> = { low: 10, medium: 20, high: 40 };
-const tarifFacade = (q: string): number => TARIF_FACADE[q] ?? 40;
+// Tarif en jetons selon la qualité demandée : `tarifFacade` (catalogue UNIQUE, facade_low / medium / high = prix
+// affichés par ACTION_COSTS côté front). La qualité vient du corps de requête, ce qui est légitime : elle détermine
+// aussi le coût réel chez OpenAI. Une valeur inconnue (« auto »…) retombe sur le tarif le plus élevé — le client ne doit
+// jamais pouvoir baisser son prix en envoyant n'importe quoi. (CORRECTIFS-PROD : table locale { low: 10, medium: 20,
+// high: 40 } remplacée par le catalogue ; montants identiques.)
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

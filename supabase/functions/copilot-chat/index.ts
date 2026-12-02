@@ -519,6 +519,12 @@ const ASSUMED_MAX_INPUT_TOKENS: Record<CopilotMode, number> = {
   report: 160_000,
 };
 
+// TIER_RATES = GRILLE DE DÉBIT en jetons, par palier (USD / million, × USD_TO_EUR × MARGIN / JETON_VALUE_EUR) :
+// c'est le PRIX payé par l'utilisateur, décision d'Albé, volontairement indépendant du modèle réellement appelé
+// (CORRECTIFS-PROD, 02/12/2026 : inchangé). Le COÛT RÉEL (usage_couts) est calculé à part, sur l'identifiant réel du
+// modèle (TIER_MODEL_ID → noterUsageAppel → _shared/registre/tarifs.ts, repli prudent si le modèle est inconnu).
+// Avec COPILOT_MODEL_SONNET=claude-sonnet-5-5 (2 / 10), le palier « sonnet » reste débité à 3 / 15 : marge réelle × 4,5
+// au lieu de × 3 ; avec COPILOT_MODEL_OPUS=claude-opus-5-5 (4 / 20), « opus » reste à 5 / 25 : × 3,75.
 const TIER_RATES = {
   haiku:  { in: 1, out: 5  },
   sonnet: { in: 3, out: 15 },
