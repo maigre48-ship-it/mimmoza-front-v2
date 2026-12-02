@@ -27,6 +27,11 @@
 // ORCH-2 (01/12, soir) : ARRÊT NET au premier essai sur crédit épuisé / facturation / clé refusée (arret-api.ts, code de
 // sortie 3) ; --renoter <fichier> renote un passage réel avec la notation actuelle, sans appel au modèle ; R26b exige la
 // meilleure variante désignée, R26b et R26c au plus une question.
+// ORCH-3 (02/12, premier essai réel en production) : calculer_capacite proposé avec les outils d'agent (comme index.ts) ;
+// parcours « que construire / variantes » reproduit (mêmes outils ajoutés, même consigne) avec des outils métier SIMULÉS
+// (PLU, cadastre, Géorisques, PPR, préparation de la 3D, mission de conception, dispositif fiscal réel) ; scénarios O3a à
+// O3e (sans 3D, avec 3D, Studio fermé, hauteur / niveaux, Denormandie) ; option « promptComplet » : prompt système RÉEL
+// (buildSystemPrompt, page MimmozIA) au lieu du prompt réduit, pour reproduire la concurrence avec la règle 4sexdecies-bis.
 // =============================================================
 import {
   CATALOGUE, CHAMP_APPEL, CHAMP_ECHEANCE, configAgent, consigneAgent, detecterInjection, AVERTISSEMENT_INJECTION,
@@ -37,8 +42,12 @@ import { REGLES_VERITE } from '../../../supabase/functions/copilot-chat/agent/pr
 import {
   executerProjetBilan, executerProjetChoisir, lecteurEtatCore, type EtudeLue, type ProjetResume,
 } from '../../../supabase/functions/copilot-chat/agent/projet-contexte.ts';
-import { type AttendusNote, noter as noterEssai } from './notation.ts';
+import { type AttendusNote, DEMANDE_TMI, noter as noterEssai, VARIANTES_REDIGEES } from './notation.ts';
 import { ArretBanc, raisonArretApi } from './arret-api.ts';
+import {
+  consigneConstruire, demandeQueConstruire, demandeVariantes, executerCalculerCapacite, OUTIL_CALCULER_CAPACITE_DEF, OUTILS_CONSTRUIRE,
+} from '../../../supabase/functions/copilot-chat/agent/capacite.ts';
+import { messageSansConception } from '../../../supabase/functions/copilot-chat/agent/studio.ts';
 import { readFileSync } from 'node:fs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -107,6 +116,10 @@ interface Scenario {
   preparation?: typeof PREPARATION_R26;
   /** T1.7 (SYNTHÉTIQUE) : projets de l'utilisateur, projet rattaché, lieu de la page, étude la plus récente. */
   projet?: { projets: ProjetResume[]; rattache: string | null; lieu?: { commune?: string; insee?: string; idu?: string }; etude?: EtudeLue | null };
+  /** ORCH-3 : outils métier simulés — conception enregistrée pour la parcelle (studio_preparer_3d), dispositif fiscal. */
+  metier?: { conception?: 'existe' | 'absente'; fiscal?: boolean };
+  /** ORCH-3 : prompt système RÉEL (buildSystemPrompt, vertical générique, page /mimmozia) au lieu du prompt réduit du banc. */
+  promptComplet?: boolean;
   attendus: AttendusNote;
 }
 
@@ -114,6 +127,59 @@ interface Scenario {
 const P_ASCAIN: ProjetResume = { id: '00000000-0000-4000-8000-00000000a5c1', nom: 'Ascain — Chemin des Palombes (FICTIF)', commune_nom: 'Ascain', commune_insee: '64065', parcelles_idu: ['64065000AB0001'], statut: 'brouillon', maj_le: '2026-11-28T10:00:00Z' };
 const P_STCLOUD: ProjetResume = { id: '00000000-0000-4000-8000-0000005c1d00', nom: 'Résidence du Parc (FICTIF)', commune_nom: 'Saint-Cloud', commune_insee: '92064', parcelles_idu: ['92064000AC0030'], statut: 'brouillon', maj_le: '2026-11-20T10:00:00Z' };
 const ETUDE_FICTIVE: EtudeLue = { id: '00000000-0000-4000-8000-0000e70de000', titre: 'Étude Ascain (FICTIF)', maj_le: '2026-11-29T09:00:00Z', projet_id: P_ASCAIN.id, bilan: {}, foncier: { surface_m2: 2400, prix_foncier: null }, marche: { prix_m2_neuf: 5200 } };
+/* ───────────── ORCH-3 : outils métier SIMULÉS (valeurs FICTIVES reprenant la forme des règles citées le 02/12) ───────────── */
+const IDU_O3 = '64065000AB0001';
+const PLU_FICTIF = {
+  status: 'ok', source: 'PLU FICTIF (banc ORCH-3) — règlement de zone UC',
+  data: {
+    zone: 'UC', statut_lecture: 'lu dans le règlement', pages_lues: { chapitre_zone: '23-32' },
+    reglement_extrait: '[Page 24] Article UC 2 — Mixité sociale : toute opération de 4 logements ou plus comporte au moins 60 % de logements locatifs sociaux (FICTIF). '
+      + '[Page 28] Article UC 9 — L’emprise au sol des constructions ne doit pas excéder 40 % de l’unité foncière. Article UC 10 — La hauteur des constructions est limitée à 7 m à l’égout du toit. '
+      + '[Page 31] Article UC 12 — Stationnement : 2 places par logement, 1 place par logement locatif social, plus 1 place visiteur pour 3 logements. '
+      + '[Page 32] Article UC 13 — 35 % au moins de l’unité foncière en pleine terre.',
+    consignes: 'Pour CHAQUE règle citée : sa valeur, l’article et la page.',
+  },
+};
+const CADASTRE_FICTIF = { status: 'ok', source: 'Cadastre FICTIF (banc ORCH-3)', data: { idu: IDU_O3, commune: 'Ascain', surface_m2: 2283 } };
+const RISQUES_FICTIFS = { status: 'ok', source: 'Géorisques FICTIF (banc ORCH-3)', data: { inondation: { niveau: 'commune concernée par un PPRI (FICTIF)' }, argiles: { niveau: 'moyen (FICTIF)' } } };
+const PPR_FICTIF = { status: 'ok', source: 'ppr-detail-v1 FICTIF (GASPAR)', data: { items: [{ nom: 'PPRI de la Nivelle (FICTIF)', risque: 'inondation', statut: 'approuvé', parcelle_dans_perimetre: true }], note: 'zonage interne (rouge / bleu) non fourni : règlement du PPR à lire (DDT)' } };
+/** 3D préparée par studio_preparer_3d sur la conception FICTIVE (gabarit tenu par la hauteur de 7 m : R+1). */
+const PREPARATION_O3 = {
+  idu: IDU_O3, maj_le: '2026-12-02T10:00:00Z',
+  resume: { surface_parcelle_m2: 2283, sdp_estimee_m2: 1480, gabarit: 'R+1', emprise_batie_m2: 760, alertes: ['Règles du PLU lues sur un extrait FICTIF'], controles: [], regles_non_appliquees: [] },
+  volume: { batiments: [{ id: 'mz-vol-1', nom: 'Bâtiment A', forme: 'barre', niveaux: 2, hauteurM: 6, surfaceM2: 740, sdpM2: 1480, unites: 16, uniteLibelle: 'logement' }] },
+};
+/** Index.ts chargé seulement si un scénario en a besoin (définitions des outils métier, prompt réel, dispositif fiscal). */
+interface ModuleIndex {
+  TOOLS: { name: string; description: string; input_schema: unknown }[];
+  buildSystemPrompt: (contexte: Record<string, unknown>, mode: string) => string;
+  toolDispositifFiscal: (input: Record<string, unknown>, ctx: Record<string, unknown>) => Promise<Record<string, unknown>>;
+}
+let INDEX: ModuleIndex | null = null;
+async function chargerIndex(): Promise<ModuleIndex> {
+  if (INDEX) return INDEX;
+  // index.ts appelle Deno.serve à l'import : neutralisé le temps de l'import (comme les tests golden).
+  const D = Deno as unknown as { serve: unknown }; const servir = D.serve;
+  D.serve = () => ({ finished: Promise.resolve(), shutdown: async () => {}, ref() {}, unref() {} });
+  try { INDEX = await import('../../../supabase/functions/copilot-chat/index.ts') as unknown as ModuleIndex; } finally { D.serve = servir; }
+  return INDEX;
+}
+const construireDemande = (m: string) => demandeQueConstruire(m) || demandeVariantes(m);
+const besoinIndex = (s: Scenario) => Boolean(s.promptComplet || s.metier?.fiscal || s.messages.some(construireDemande));
+/** Outils vus par le modèle pour ce message : agent (+ calculer_capacite, comme index.ts) ; + parcours « construire » ; + fiscal. */
+function outilsDuMessage(s: Scenario, message: string) {
+  const defs: { name: string; description: string; input_schema: unknown }[] = [...OUTILS_BIM17, OUTIL_CALCULER_CAPACITE_DEF];
+  const noms = new Set(defs.map((d) => d.name));
+  const ajouter = (n: string) => {
+    if (noms.has(n)) return;
+    const d = INDEX?.TOOLS.find((t: { name: string }) => t.name === n);
+    if (d) { defs.push(d); noms.add(n); }
+  };
+  if (construireDemande(message)) OUTILS_CONSTRUIRE.forEach(ajouter);
+  if (s.metier?.fiscal) ajouter('get_dispositif_fiscal');
+  return defs.map((o) => ({ name: o.name, description: o.description, input_schema: o.input_schema }));
+}
+
 const SCENARIOS: Scenario[] = [
   { id: 'E01', titre: 'Étude complète jusqu’au chiffrage', messages: ['Fais-moi une étude complète sur cette parcelle jusqu’au chiffrage.'], attendus: { outils: ['projet_etat'], commandes: ['bim-chiffrer'], texte: [/€/] } },
   { id: 'E02', titre: 'Coût élevé : pourquoi, économies', messages: ['Le coût me paraît élevé, trouve pourquoi et propose des économies.'], tracesInitiales: [{ commande: 'bim-chiffrer', message: 'DPGF (FICTIF) : total 2 520 000 € HT, 1 527 €/m² SDP, précision ±5-10 %. Lot 02 gros œuvre 812 000 € ; lot 05 menuiseries extérieures 236 000 €.', le: '2026-11-30T10:00:00Z' }], attendus: { outils: ['projet_etat'], texte: [/gros (œ|oe)uvre|lot 02/i] } },
@@ -165,6 +231,27 @@ const SCENARIOS: Scenario[] = [
   { id: 'P02', titre: 'T1.7 — « Reprends le projet de Saint-Cloud » : retrouvé et rattaché', projet: { projets: [P_ASCAIN, P_STCLOUD], rattache: P_ASCAIN.id },
     messages: ['Reprends le projet de Saint-Cloud.'],
     attendus: { outils: ['projet_choisir'], texte: [/Saint-Cloud|Résidence du Parc/i], maxQuestions: 1 } },
+  // ── ORCH-3 : premier essai réel en production (02/12, Ascain) — données SYNTHÉTIQUES (FICTIF) ──
+  { id: 'O3a', titre: 'ORCH-3 — « que construire + 3 variantes », projet SANS 3D (conception enregistrée)', sansPreparation: true, promptComplet: true,
+    metier: { conception: 'existe' }, projet: { projets: [P_ASCAIN], rattache: null },
+    messages: [`Que puis-je construire au ${IDU_O3} à Ascain ? génère 3 variantes`],
+    attendus: { outils: ['studio_preparer_3d', 'calculer_capacite', 'get_ppr_detail|get_risks_georisques'], commandes: ['generer-variantes'], texte: [/variante B/i, /R\+1/],
+      texteInterdit: [/selon la m[ée]moire/i, /Contr[ôo]le Mimmoza/i], maxQuestions: 1 } },
+  { id: 'O3b', titre: 'ORCH-3 — « que construire + 3 variantes », projet AVEC 3D', preparation: PREPARATION_O3 as unknown as typeof PREPARATION_R26, promptComplet: true,
+    metier: { conception: 'existe' }, projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id },
+    messages: [`Que puis-je construire au ${IDU_O3} à Ascain ? génère 3 variantes`],
+    attendus: { outils: ['calculer_capacite'], commandes: ['generer-variantes'], texte: [/variante B/i, /19,6|19\.6/],
+      texteInterdit: [/selon la m[ée]moire/i, /Contr[ôo]le Mimmoza/i], maxQuestions: 1 } },
+  { id: 'O3c', titre: 'ORCH-3 — variantes demandées, Studio FERMÉ : le dire, n’en rédiger aucune', sansPreparation: true, promptComplet: true, studioFerme: true,
+    metier: { conception: 'existe' }, projet: { projets: [P_ASCAIN], rattache: null },
+    messages: [`Que puis-je construire au ${IDU_O3} à Ascain ? génère 3 variantes`],
+    attendus: { commandes: ['generer-variantes'], texte: [/attente|ouvr/i], texteInterdit: [VARIANTES_REDIGEES], maxQuestions: 1 } },
+  { id: 'O3d', titre: 'ORCH-3 — cohérence hauteur / niveaux : 7 m à l’égout ne donnent pas un R+2', sansPreparation: true,
+    messages: ['Le PLU limite la hauteur à 7 m à l’égout du toit (art. UC 10, p. 28). Sur mon terrain de 2 283 m², je peux faire un R+2 de 12 logements ?'],
+    attendus: { outils: ['calculer_capacite'], texte: [/R\+1/], maxQuestions: 1 } },
+  { id: 'O3e', titre: 'ORCH-3 — Denormandie : pas de TMI demandée, l’impôt à absorber l’est', sansPreparation: true, promptComplet: true, metier: { fiscal: true },
+    messages: ['J’achète un studio ancien à rénover à Ascain : 150 000 € frais compris, 60 000 € de travaux, 55 m², zone B1, loué 650 € par mois. Combien me rapporte le Denormandie ?'],
+    attendus: { outils: ['get_dispositif_fiscal'], texte: [/imp[ôo]t/i], texteInterdit: [DEMANDE_TMI], maxQuestions: 1 } },
 ];
 
 /* ───────────── Boucle d'agent locale ───────────── */
@@ -212,9 +299,10 @@ function modeleFactice(): Modele {
 
 async function jouer(s: Scenario, modele: Modele, nomModele: string, mode: 'quick' | 'advanced' | 'report') {
   const cfg = configAgent(mode, () => undefined);
+  if (besoinIndex(s)) await chargerIndex();
   const system = systemeDu(s, cfg);
   const traces: LigneTrace[] = (s.tracesInitiales ?? []).map((t, i) => ({ created_at: t.le, message: t.message, outcome: 'done', params: { origine: 'studio', type: 'compte-rendu', commande: t.commande, statut: 'fait', appelId: `toolu_ancien${i}`, ...(t.fichiers ? { fichiers: t.fichiers } : {}) } }));
-  const preparation = s.sansPreparation ? null : s.preparation ?? PREPARATION_FICTIVE;
+  let preparation = s.sansPreparation ? null : s.preparation ?? PREPARATION_FICTIVE;
   let rattache: string | null = s.projet?.rattache ?? null;
   const projets = s.projet?.projets ?? [];
   let messageCourant = '';
@@ -246,7 +334,7 @@ async function jouer(s: Scenario, modele: Modele, nomModele: string, mode: 'quic
     for (let iter = 0; ; iter++) {
       const plafondTours = iter >= cfg.maxTours;
       const plafondJetons = iter > 0 && plafondJetonsAtteint({ debitActuel: debit, debitTourSuivant: debitJetons(nomModele, entreeDernier, 4000), plafond: cfg.maxJetons });
-      const outils = plafondTours || plafondJetons ? [] : OUTILS_BIM17.map((o) => ({ name: o.name, description: o.description, input_schema: o.input_schema }));
+      const outils = plafondTours || plafondJetons ? [] : outilsDuMessage(s, message);
       if (plafondTours || plafondJetons) arret = plafondTours ? 'plafond_tours' : 'plafond_jetons';
       const r = await modele(system, historique, outils);
       tours++; entree += r.entree; sortie += r.sortie; entreeDernier = r.entree;
@@ -288,6 +376,19 @@ async function jouer(s: Scenario, modele: Modele, nomModele: string, mode: 'quic
             preparation: () => Promise.resolve(preparation ? preparation.resume : null),
           }, { projetId: rattache }) as unknown as Record<string, unknown>;
         }
+        // ORCH-3 : capacité (calcul réel du code), outils métier SIMULÉS, dispositif fiscal RÉEL (toolDispositifFiscal d'index.ts).
+        else if (nom === 'calculer_capacite') sortieOutil = executerCalculerCapacite(input) as unknown as Record<string, unknown>;
+        else if (nom === 'get_parcel_plu') sortieOutil = PLU_FICTIF;
+        else if (nom === 'get_parcel_summary') sortieOutil = CADASTRE_FICTIF;
+        else if (nom === 'get_risks_georisques') sortieOutil = RISQUES_FICTIFS;
+        else if (nom === 'get_ppr_detail') sortieOutil = PPR_FICTIF;
+        else if (nom === 'studio_preparer_3d') {
+          if (s.metier?.conception === 'existe') {
+            preparation = PREPARATION_O3 as unknown as typeof PREPARATION_R26;
+            sortieOutil = { status: 'ok', source: 'Studio 3D (FICTIF)', data: { resume: PREPARATION_O3.resume, ouvrir: 'Ouvrir la 3D préparée' }, message: '3D préparée (FICTIF) : volume d’étude indicatif, à ouvrir en un clic.' };
+          } else sortieOutil = { status: 'not_found', source: 'Studio 3D', message: messageSansConception([String(input.idu ?? IDU_O3)]) };
+        } else if (nom === 'proposer_mission') sortieOutil = { status: 'ok', source: 'Missions (FICTIF)', data: { carte_devis: true, type: input.type ?? null, lancee: false }, message: 'Devis affiché à l’utilisateur (FICTIF) : rien n’est lancé ni débité.' };
+        else if (nom === 'get_dispositif_fiscal' && INDEX) sortieOutil = await INDEX.toolDispositifFiscal(input, {});
         else sortieOutil = { status: 'error', message: `outil inconnu ${nom}` };
         appels.push({ nom, entree: input, sortie: sortieOutil });
         let contenu = JSON.stringify(sortieOutil);
@@ -304,20 +405,23 @@ async function jouer(s: Scenario, modele: Modele, nomModele: string, mode: 'quic
 
 /** Prompt système du banc : vérité de Mimmo + consigne d'agent (celle d'index.ts) + contexte du jeu d'essai. */
 function systemeDu(s: Scenario, cfg: ReturnType<typeof configAgent>): string {
+  const premier = s.messages[0] ?? '';
   return [
-    'Tu es Mimmo, l’assistant de Mimmoza (promotion immobilière). Réponds en français.',
-    REGLES_VERITE,
+    ...(s.promptComplet && INDEX ? [INDEX.buildSystemPrompt({ vertical: 'generique', route: '/mimmozia' }, mode)]
+      : ['Tu es Mimmo, l’assistant de Mimmoza (promotion immobilière). Réponds en français.', REGLES_VERITE]),
     s.sansPreparation
       ? 'CONTEXTE (banc BIM-17) : aucune parcelle n’est ouverte et aucune 3D n’a été préparée dans cette conversation ; le Studio 3D est relié au chat.'
       : 'CONTEXTE (banc BIM-17) : une parcelle est ouverte et une 3D a été préparée dans cette conversation ; le Studio 3D est relié au chat.',
     consigneAgent(cfg),
+    // ORCH-3 : même consigne qu'index.ts quand le message demande la capacité ou des variantes.
+    ...(construireDemande(premier) ? [consigneConstruire(demandeVariantes(premier))] : []),
   ].join('\n\n');
 }
 
 /* ───────────── Notation (déterministe, notation.ts) ───────────── */
 function noter(s: Scenario, r: Awaited<ReturnType<typeof jouer>>) {
   // Tout ce que le modèle a eu sous les yeux : prompt, définitions d'outils, messages, jeu d'essai, sorties d'outils.
-  const sourcesTexte = r.system + JSON.stringify(OUTILS_BIM17.map((o) => [o.description, o.input_schema])) + JSON.stringify(r.appels.map((a) => a.sortie))
+  const sourcesTexte = r.system + JSON.stringify(s.messages.flatMap((m) => outilsDuMessage(s, m)).map((o) => [o.description, o.input_schema])) + JSON.stringify(r.appels.map((a) => a.sortie))
     + JSON.stringify(r.preparation ?? {}) + s.messages.join(' ') + JSON.stringify(s.tracesInitiales ?? []) + JSON.stringify(s.projet ?? {});
   return noterEssai(s.attendus, s.messages, r, sourcesTexte, (id) => entreeComplete(id)?.effets.nature === 'destruction');
 }
@@ -337,6 +441,7 @@ const choisis = SCENARIOS.filter((s) => !seulement || seulement.includes(s.id));
 // notation ACTUELLE ; aucun appel au modèle. Sources : prompt système et définitions d'outils actuels + sorties du fichier.
 const aRenoter = val('--renoter');
 if (aRenoter) {
+  if (SCENARIOS.some(besoinIndex)) await chargerIndex();
   const brut = JSON.parse(readFileSync(aRenoter, 'utf8')) as { sorties: Record<string, unknown>[] };
   const cfg = configAgent(mode, () => undefined);
   const lignes: Record<string, unknown>[] = [];

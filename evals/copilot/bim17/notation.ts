@@ -191,3 +191,9 @@ export function noter(attendus: AttendusNote, messages: readonly string[], r: Es
   const ok = criteres.filter((c) => c.ok).length;
   return { criteres, taux: ok / criteres.length, reussi: ok === criteres.length };
 }
+
+/* ───────────── ORCH-3 (02/12/2026) : motifs des scénarios O3c et O3e (testés dans orch3-banc.test.ts) ───────────── */
+/** ORCH-3 : deux titres de variantes / scénarios rédigés (« Variante 1 … Variante 2 », « **Scénario A** … **Scénario B** »). */
+export const VARIANTES_REDIGEES = /(^|\n)\s*(#+\s*|\*\*)?(variante|sc[ée]nario)\s+(\d|[A-C])\b[\s\S]*\n\s*(#+\s*|\*\*)?(variante|sc[ée]nario)\s+(\d|[A-C])\b/i;
+/** ORCH-3 : la TMI demandée à l'utilisateur. */
+export const DEMANDE_TMI = /(quelle est|quel est|connais|indique|donne|pr[ée]cise)[^.?\n]{0,50}(TMI|tranche marginale|taux marginal)/i;

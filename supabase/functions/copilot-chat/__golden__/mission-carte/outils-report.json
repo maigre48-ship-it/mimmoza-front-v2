@@ -1065,7 +1065,11 @@
             41,
             45
           ],
-          "description": "Taux marginal d'imposition en %. Défaut 30. Décisif pour un amortissement."
+          "description": "Taux marginal d'imposition en %. Défaut 30. Décisif pour un amortissement (Jeanbrun). SANS EFFET sur une réduction d'impôt (Denormandie, Loc'Avantages) : ne la demande pas pour elles."
+        },
+        "impot_revenu_annuel": {
+          "type": "number",
+          "description": "Réduction d'impôt (Denormandie, Loc'Avantages) : impôt sur le revenu annuel du foyer AVANT la réduction, en €. Sert à vérifier qu'il absorbe la réduction annuelle (la fraction non imputée est perdue). Ne l'invente pas : demande-le seulement si l'utilisateur veut savoir s'il en profitera en entier."
         },
         "loyer_mensuel": {
           "type": "number",
@@ -3535,6 +3539,185 @@
           "description": "Enregistrer la version du projet (défaut : oui quand le plan est exploitable ou partiel)."
         }
       }
+    }
+  },
+  {
+    "name": "calculer_capacite",
+    "description": "CAPACITÉ RÉGLEMENTAIRE d’un terrain, CALCULÉE PAR LE CODE à partir des règles LUES (get_parcel_plu, règlement) : gabarit maximal (nombre de niveaux déduit de la hauteur à 3 m par niveau, comme le moteur 3D : 7 m → R+1), emprise maximale et pleine terre en m², surface de plancher BRUTE (plafond théorique, reculs non appliqués), et pour chaque programme à vérifier (au plus 3) : logements sociaux exigés, stationnement, incohérences (gabarit au-dessus de la hauteur, seuil de mixité contredit). À appeler AU LIEU de tout calcul de tête (emprise × %, logements × places, niveaux depuis une hauteur). Ce n’est PAS une variante de projet : les variantes viennent du Studio (generer-variantes). Chaque règle passée avec son article et sa page tels que lus ; une règle non lue ne se passe pas. Aucun coût, aucune écriture.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "surface_terrain_m2": {
+          "type": "number",
+          "description": "Surface du terrain (contenance cadastrale lue par un outil, ou donnée par l’utilisateur)."
+        },
+        "source_surface": {
+          "type": "string",
+          "description": "D’où vient la surface (outil, cadastre, utilisateur)."
+        },
+        "hauteur_max_m": {
+          "type": "object",
+          "description": "Hauteur maximale du règlement.",
+          "properties": {
+            "valeur": {
+              "type": "number"
+            },
+            "mesure": {
+              "type": "string",
+              "enum": [
+                "egout",
+                "acrotere",
+                "faitage",
+                "totale",
+                "non_precisee"
+              ]
+            },
+            "article": {
+              "type": "string"
+            },
+            "page": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "valeur"
+          ]
+        },
+        "niveaux_max": {
+          "type": "object",
+          "description": "Nombre maximal de niveaux SI le règlement en fixe un (sinon ne pas passer).",
+          "properties": {
+            "valeur": {
+              "type": "number"
+            },
+            "article": {
+              "type": "string",
+              "description": "Article du règlement tel que lu (ex. « UC 9 »)."
+            },
+            "page": {
+              "type": "string",
+              "description": "Page du règlement tel que lue."
+            }
+          },
+          "required": [
+            "valeur"
+          ]
+        },
+        "emprise_sol_max_pct": {
+          "type": "object",
+          "description": "Emprise au sol maximale en % de l’unité foncière.",
+          "properties": {
+            "valeur": {
+              "type": "number"
+            },
+            "article": {
+              "type": "string",
+              "description": "Article du règlement tel que lu (ex. « UC 9 »)."
+            },
+            "page": {
+              "type": "string",
+              "description": "Page du règlement tel que lue."
+            }
+          },
+          "required": [
+            "valeur"
+          ]
+        },
+        "pleine_terre_min_pct": {
+          "type": "object",
+          "description": "Pleine terre minimale en % de l’unité foncière.",
+          "properties": {
+            "valeur": {
+              "type": "number"
+            },
+            "article": {
+              "type": "string",
+              "description": "Article du règlement tel que lu (ex. « UC 9 »)."
+            },
+            "page": {
+              "type": "string",
+              "description": "Page du règlement tel que lue."
+            }
+          },
+          "required": [
+            "valeur"
+          ]
+        },
+        "stationnement": {
+          "type": "object",
+          "description": "Règle de stationnement des logements.",
+          "properties": {
+            "places_par_logement": {
+              "type": "number"
+            },
+            "places_par_logement_social": {
+              "type": "number"
+            },
+            "visiteurs_une_place_pour_n_logements": {
+              "type": "number",
+              "description": "« 1 place visiteur pour 3 logements » → 3."
+            },
+            "article": {
+              "type": "string"
+            },
+            "page": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "places_par_logement"
+          ]
+        },
+        "mixite_sociale": {
+          "type": "object",
+          "description": "Servitude de mixité sociale du règlement.",
+          "properties": {
+            "part_lls_pct": {
+              "type": "number",
+              "description": "Part minimale de logements locatifs sociaux, en %."
+            },
+            "a_partir_de_logements": {
+              "type": "number",
+              "description": "Seuil (nombre de logements) à partir duquel la règle s’applique."
+            },
+            "article": {
+              "type": "string"
+            },
+            "page": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "part_lls_pct"
+          ]
+        },
+        "programmes": {
+          "type": "array",
+          "maxItems": 3,
+          "description": "Programmes à VÉRIFIER (ceux de l’utilisateur, ou celui que tu envisages) : le code dit ce qu’ils exigent et s’ils se contredisent.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "nom": {
+                "type": "string"
+              },
+              "nb_logements": {
+                "type": "number"
+              },
+              "nb_logements_sociaux": {
+                "type": "number"
+              },
+              "gabarit": {
+                "type": "string",
+                "description": "« R+1 », « R+2 »…"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "surface_terrain_m2"
+      ]
     }
   },
   {
