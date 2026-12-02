@@ -13,7 +13,9 @@ Deno.test('T1.8 tarifs — table sourcée et datée, relevé du 01/12/2026, aucu
   for (const t of Object.values(TARIFS_MODELES)) {
     na.ok(t.source.startsWith(SOURCE_TARIFS_ANTHROPIC));
     na.equal(t.releveLe, DATE_TARIFS_ANTHROPIC);
-    na.equal(t.cacheLecture, Math.round(t.entree * 0.1 * 100) / 100, 'lecture du cache = 0,1 × entrée');
+    // CORRECTIFS-PROD (règle changée par Anthropic) : lecture du cache = 0,05 × entrée pour les modèles 5.5, 0,1 × sinon.
+    const facteurLecture = /-5-5$/.test(t.modele) ? 0.05 : 0.1;
+    na.equal(t.cacheLecture, Math.round(t.entree * facteurLecture * 100) / 100, 'lecture du cache = 0,1 × entrée (0,05 × en 5.5)');
     na.equal(t.cacheEcriture5m, t.entree * 1.25, 'écriture 5 min = 1,25 × entrée');
   }
   na.deepEqual([TARIFS_MODELES['claude-sonnet-4-6'].entree, TARIFS_MODELES['claude-sonnet-4-6'].sortie], [3, 15]);
@@ -52,7 +54,10 @@ Deno.test('T1.8 coûts — ligne usage_couts en euros, rattachée au compte et �
       'jetons_mimmoza_debites', 'jetons_sortie', 'modele', 'projet_id', 'ref_id', 'ref_type', 'source', 'tarif_ids', 'user_id', 'version_id']);
     na.equal(contexteCoutsCourant()!.appels.length, 1);
   });
-  na.equal(noterUsageAppel('modele-inconnu', J)!.cout_eur, null, 'coût inconnu : null, jamais inventé');
+  // CORRECTIFS-PROD (règle changée) : modèle inconnu → tarif le plus haut connu (repli prudent), jamais null ni sous-estimé.
+  const inconnu = noterUsageAppel('modele-inconnu', J)!;
+  na.equal(inconnu.cout_eur, Math.round(coutUsd('claude-opus-4-8', J)! * 0.95 * 1e6) / 1e6, 'coût inconnu : repli au tarif le plus haut');
+  na.equal(inconnu.details.tarif_ref, 'repli:claude-opus-4-8@anthropic@2026-12-01');
 });
 
 Deno.test('T1.8 coûts — écriture : coupée si la table manque (M7 non appliquée), jamais d’exception, jamais attendue', async () => {
@@ -63,10 +68,10 @@ Deno.test('T1.8 coûts — écriture : coupée si la table manque (M7 non appliq
   noterUsageAppel('claude-sonnet-4-6', J);
   await attendre();
   na.equal(appels, 0, 'sans compte (user_id NOT NULL) : pas d’écriture');
+  // CORRECTIFS-PROD (règle changée) : un modèle sans tarif relevé est ÉCRIT au tarif de repli (plus haut connu).
   await avecContexteCouts(async () => { definirContexteCouts({ userId: 'u1' }); noterUsageAppel('modele-inconnu', J); await attendre(); });
-  na.equal(appels, 0, 'sans tarif (cout_eur NOT NULL) : pas d’écriture');
-  await avecContexteCouts(async () => { definirContexteCouts({ userId: 'u1' }); noterUsageAppel('claude-sonnet-4-6', J); await attendre(); });
-  na.equal(appels, 1);
+  na.equal(appels, 1, 'modèle inconnu : écrit au tarif de repli');
+  na.equal(ecrites[0].details.tarif_ref, 'repli:claude-opus-4-8@anthropic@2026-12-01');
   na.equal(ecritureCoutsActive(), false, 'coupée après « table absente »');
   await avecContexteCouts(async () => { definirContexteCouts({ userId: 'u1' }); noterUsageAppel('claude-sonnet-4-6', J); await attendre(); });
   na.equal(appels, 1, 'plus aucune tentative');

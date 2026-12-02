@@ -8,7 +8,7 @@
 //   · elle n'est JAMAIS attendue par la réponse et ne lève jamais : un incident de journal n'est pas un incident de chat.
 // Rattachement : contexte de la requête (AsyncLocalStorage, comme budget-trace.ts) — compte, conversation, projet.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { coutUsd, tarifDe, VERSION_TARIFS, type JetonsAppel } from './tarifs.ts';
+import { coutUsdSuivi, VERSION_TARIFS, type JetonsAppel } from './tarifs.ts';
 
 export interface ContexteCouts {
   userId: string | null;
@@ -38,7 +38,7 @@ export interface LigneUsageCout {
   jetons_sortie: number;
   jetons_cache_lu: number;
   jetons_cache_ecrit: number;   // 5 min + 1 h
-  cout_eur: number | null;      // NOT NULL en base : ligne non écrite si le modèle n'a pas de tarif relevé
+  cout_eur: number | null;      // NOT NULL en base : null seulement sans taux USD→EUR configuré (modèle inconnu : repli prudent)
   tarif_ids: string[];
   jetons_mimmoza_debites: number;
   ref_type: 'conversation' | null;
@@ -105,16 +105,18 @@ export function lireEntree(u: UsageAnthropic | undefined | null): { nonCachee: n
 const arrondi = (v: number | null, n = 6): number | null => (v === null ? null : Math.round(v * 10 ** n) / 10 ** n);
 
 export function ligneUsage(modele: string, j: JetonsAppel, c: ContexteCouts | undefined): LigneUsageCout {
-  const usd = coutUsd(modele, j);
+  // CORRECTIFS-PROD : tarif de l'identifiant RÉEL du modèle ; modèle inconnu → tarif le plus haut connu (avertissement
+  // journalisé par tarifSuivi), noté dans details.tarif_ref (« repli:<modèle du tarif>@<version> »).
+  const { usd, tarif, repli } = coutUsdSuivi(modele, j);
   return {
     user_id: c?.userId ?? null, projet_id: c?.projetId ?? null, version_id: c?.versionId ?? null,
     categorie: 'ia', source: c?.source ?? 'copilot', fournisseur: 'anthropic', modele,
     jetons_entree: j.entreeNonCachee, jetons_sortie: j.sortie, jetons_cache_lu: j.cacheLu, jetons_cache_ecrit: j.cacheEcrit5m + j.cacheEcrit1h,
-    cout_eur: usd === null || etat.usdVersEur === null ? null : arrondi(usd * etat.usdVersEur),
+    cout_eur: etat.usdVersEur === null ? null : arrondi(usd * etat.usdVersEur),
     tarif_ids: [], jetons_mimmoza_debites: 0,
     ref_type: c?.conversationId ? 'conversation' : null, ref_id: c?.conversationId ?? null,
     details: {
-      cout_usd: arrondi(usd), usd_vers_eur: etat.usdVersEur, tarif_ref: tarifDe(modele) ? VERSION_TARIFS : 'inconnu',
+      cout_usd: arrondi(usd), usd_vers_eur: etat.usdVersEur, tarif_ref: repli ? `repli:${tarif.modele}@${VERSION_TARIFS}` : VERSION_TARIFS,
       recherches_web: j.recherchesWeb, cache_ecrit_5m: j.cacheEcrit5m, cache_ecrit_1h: j.cacheEcrit1h,
     },
   };
@@ -126,7 +128,7 @@ export function noterUsageAppel(modele: string, j: JetonsAppel): LigneUsageCout 
     const c = ALS.getStore();
     const ligne = ligneUsage(modele, j, c);
     c?.appels.push(ligne);
-    // Colonnes NOT NULL de M7 : sans compte ou sans tarif, la ligne reste en mémoire et n'est pas écrite.
+    // Colonnes NOT NULL de M7 : sans compte (ou sans taux USD→EUR configuré), la ligne reste en mémoire et n'est pas écrite.
     if (etat.inserer && !etat.coupe && ligne.user_id && ligne.cout_eur !== null) {
       const ecrire = async () => {
         try {

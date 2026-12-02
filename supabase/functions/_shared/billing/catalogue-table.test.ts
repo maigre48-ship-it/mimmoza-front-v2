@@ -132,14 +132,16 @@ test('serveur : constantes lues dans le catalogue unique, plus recopiées (marge
   assert.match(politique, /export const USD_TO_EUR = USD_VERS_EUR;/);
 });
 
-test('serveur : TARIFS de featureBilling.ts = actes en jetons du catalogue (écarts connus listés)', () => {
+test('serveur : TARIFS de featureBilling.ts = actes en jetons du catalogue (CORRECTIFS-PROD : plus d\'écart)', () => {
+  // Règle changée par CORRECTIFS-PROD (I-9 corrigé) : featureBilling.ts réexporte les tarifs du module pur
+  // tarifsFonctionnalites.ts, qui les lit dans le catalogue ; aucun montant recopié ; plus de facade_ia ni de rehab_*.
   const src = lire('supabase/functions/_shared/billing/featureBilling.ts');
-  const bloc = src.slice(src.indexOf('export const TARIFS'), src.indexOf('}', src.indexOf('export const TARIFS')));
-  const tarifs = Object.fromEntries([...bloc.matchAll(/^\s*(\w+):\s*(\d+),/gm)].map((m) => [m[1], Number(m[2])]));
-  assert.equal(tarifs.rendu_ia, ACTES_JETONS.rendu_ia);
-  assert.equal(tarifs.export_rapport_ia, ACTES_JETONS.export_rapport_ia);
-  assert.equal(tarifs.refresh_veille, ACTES_JETONS.refresh_veille);
-  // Écarts relevés par l'audit MC-0 (journal § 1, I-9) : à reporter par l'agent B, pas ici.
-  assert.equal(tarifs.facade_ia, ACTES_JETONS.facade_high, 'facade_ia (serveur) = qualité haute seulement');
-  assert.deepEqual(Object.keys(tarifs).filter((k) => k.startsWith('rehab_')).sort(), ['rehab_analyse_plan', 'rehab_transcription']);
+  assert.match(src, /export \{ TARIFS, tarifFacade, type QualiteFacade \} from '\.\/tarifsFonctionnalites\.ts';/);
+  assert.doesNotMatch(src, /export const TARIFS/);
+  const pur = lire('supabase/functions/_shared/billing/tarifsFonctionnalites.ts');
+  const bloc = pur.slice(pur.indexOf('export const TARIFS'), pur.indexOf('} as const;', pur.indexOf('export const TARIFS')));
+  const lignes = [...bloc.matchAll(/^\s*(\w+):\s*([^,]+),/gm)].map((m) => [m[1], m[2].trim()]);
+  assert.deepEqual(lignes.map(([k]) => k).sort(), ['export_rapport_ia', 'facade_high', 'facade_low', 'facade_medium', 'refresh_veille', 'rendu_ia']);
+  for (const [k, v] of lignes) assert.equal(v, `ACTES_JETONS.${k}`, `${k} lu dans le catalogue, pas recopié`);
+  for (const [k] of lignes) assert.ok(Number.isInteger((ACTES_JETONS as Record<string, number>)[k]), `${k} existe au catalogue`);
 });
