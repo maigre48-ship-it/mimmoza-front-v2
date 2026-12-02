@@ -21,6 +21,14 @@ ni appliqué en base. Aucun appel au modèle. Les interrupteurs restent éteints
   lot TAILLE-1 en cours). Le calcul a été SORTI de copilot-chat : il vit dans `plu-reglement-v1` (action « synthese ») ;
   copilot-chat n'importe que des TYPES des modules de calcul. Taille ajoutée au graphe de copilot-chat : § 4.
 - 09:20-09:50 Tests (§ 5) : suite Deno complète, `npm test` complet, tsc, ESLint, banc à blanc.
+- 09:50 Commit **f8d18818** dans le clone, ramené dans `C:\Users\maigr\Dev\mimmoza-front-v2` (`git fetch` : branche
+  `urba-1`). Le fetch a laissé `.git\objects\maintenance.lock` (maintenance automatique de git ; suppression et
+  déplacement refusés depuis la VM) : **à supprimer par Albé** (§ 11).
+- 09:14-09:37 Worktree `C:\Users\maigr\Dev\mimmoza-front-v2-urba` (`worktree add --no-checkout`, `.git` et `gitdir`
+  réécrits en chemins Windows, fichiers écrits par lots depuis `git archive`, index construit hors montage) :
+  **3 468 / 3 468 fichiers contrôlés (SHA-1)** ; `.env.local` copié (ignoré). Fumée dans le worktree Windows :
+  `regles` 8/8, `synthese` 4/4, `agent/urbanisme` 5/5, `urbanisme-golden` 11/11, `registre-golden` 17/17.
+  Pas de lien `node_modules` de la VM dans ce worktree (rien à renommer) : la jonction est l'étape 0 du § 10.
 - 09:30 Un test existant échouait (`mission-carte-interrupteur` n° 2 : il exige que `...outilsMissionCarte(…)` soit la
   DERNIÈRE ligne de `TOOLS`). Le test n'a PAS été modifié : la ligne d'URBA-1 a été placée AVANT celle de CONFIG-1.
 
@@ -354,4 +362,54 @@ node node_modules/typescript/bin/tsc -p supabase/functions/copilot-chat/__outils
 node --experimental-transform-types --no-warnings --import $S evals/copilot/bim17/banc-agent.ts --a-blanc --seulement U01,U02,U03
 # 4. Démonstration visuelle du composant (données FICTIVES)
 npm run dev   # puis http://localhost:5173/src/spaces/copilot/rendu/demo/index.html (page de démonstration des blocs, données FICTIVES ; adresse à confirmer)
+```
+
+
+## 11. Commits, restes, verrous
+| Dépôt | Branche | Commits | Worktree |
+|---|---|---|---|
+| Site | `urba-1` (base `mpp-integration-4` 054be145) | f8d18818 (code, tests, journal) ; puis commit du journal final | `C:\Users\maigr\Dev\mimmoza-front-v2-urba` |
+| Studio | — | aucun (non modifié, pas de worktree `mimmozia-studio-urba`) | — |
+Rien poussé, rien déployé, aucune migration, aucune écriture en base, aucun appel au modèle. Zones marché / DVF / loyers
+non touchées. Restes (suppression interdite depuis la VM) : `mimmoza-front-v2\.git\objects\maintenance.lock` (laissé
+par le `git fetch`, à supprimer : `Remove-Item C:\Users\maigr\Dev\mimmoza-front-v2\.git\objects\maintenance.lock`
+quand aucun git ne tourne) ; `mimmoza-front-v2\.git\worktrees\mimmoza-front-v2-urba\locked` (verrou de création,
+inoffensif ; `git worktree unlock ..\mimmoza-front-v2-urba` le retire). Dans la VM : `/tmp/urba` (clone),
+`$HOME/urba` (scripts et journaux de tests, non commités).
+
+## 12. Récapitulatif pour Codex (autonome)
+```
+LOT URBA-1 — urbanisme de Mimmoza (dépôt mimmoza-front-v2, branche urba-1, base mpp-integration-4 054be145, commit f8d18818
++ commit du journal). Worktree : C:\Users\maigr\Dev\mimmoza-front-v2-urba. Rien poussé / déployé / appliqué en base.
+
+CE QUI EXISTE MAINTENANT
+- supabase/functions/_shared/urbanisme/ (modules PURS, sans réseau) :
+  document.ts (PLU/PLUi/POS/CC/PSMV/RNU depuis du_type ou idurba, liens GPU, indices de procédure),
+  regles.ts (extraction déterministe : hauteur, niveaux, emprise, recul voie, retrait limites + formule, pleine terre,
+  stationnement ; article, page, document, extrait, lien #page=N ; sous-secteurs, bandes, alternatives, renvois,
+  graphique, OAP ; statuts extraite / a_verifier / ambigue / non_reglementee ; points non résolus),
+  risques.ts (9 sujets toujours listés : SUP, PPRI, PPRN, PPRT, argiles, sismicité, radon, ABF/MH, sols pollués ;
+  constaté / non constaté / à vérifier / non vérifié ; source, date de la donnée, date de consultation),
+  enveloppe.ts (emprise = min(CES, pleine terre, reculs), hauteur = min(Hmax, prospect), niveaux, SDP brute, règle limitante),
+  synthese.ts (statut global indicatif / a_verifier_professionnel / insuffisant — JAMAIS « conforme » ; documentMarkdown),
+  bloc.ts (bloc contraintes_reglementaires), fixtures/jeux.ts (jeux de test, jamais importés par index.ts).
+- plu-reglement-v1 : action « synthese » (calcul pur ; corps { action:'synthese', entree }).
+- copilot-chat : outil synthese_urbanisme (agent/urbanisme.ts, types seulement) derrière COPILOT_SYNTHESE_URBANISME=actif
+  (éteint : golden et registre.json inchangés) ; modes advanced/report ; 5 points de câblage dans index.ts ; +19 Ko au graphe.
+- Contrat des blocs : type contraintes_reglementaires (liens limités à geoportail-urbanisme.gouv.fr et georisques.gouv.fr),
+  composant rendu/composants/ContraintesReglementaires.tsx, sortie revalidée dans reponse-blocs.ts (COPILOT_REPONSE_BLOCS).
+- Export : carte apiResultModel 'synthese_urbanisme' (Word), annexe PDF dans exportCopilotPdf.ts.
+- Banc evals/copilot/bim17 : scénarios U01 (règle ambiguë), U02 (PPRI + ABF), U03 (RNU).
+
+TESTS (VM, adaptateur Node pour Deno) : nouveaux 40/40 (regles 8, document 4, risques 3, enveloppe 3, synthese 4, agent 5, golden allumé 11, front 2) ; golden éteint 17/17 sans régénération ; golden allumé urbanisme
+11/11 ; mission-carte 11/11 ; Deno 150 fichiers 1 220 / 11 (anciens d'environnement) ; npm test 197 fichiers 1 442 / 0 ;
+tsc index.ts 0 ; tsc front des fichiers touchés 0 ; ESLint 0 sur 31 fichiers ; banc à blanc 26 scénarios rc 0.
+Tests existants modifiés (règle changée) : blocs.test.ts (15 types au lieu de 14) ; mission-carte-golden.test.ts
+(complétude limitée aux interrupteurs allumés). Données : Ascain UC et PLUi Est Ensemble RÉELS (textes déjà au dépôt),
+le reste FICTIF ; réseau public refusé dans la VM : validation sur données réelles À FAIRE.
+
+À FAIRE ENSUITE : valider sur 4 parcelles réelles ; lire les valeurs des règles graphiques et des OAP ; liste officielle
+des procédures ; enveloppe avec façade sur rue identifiée et épannelage par bande ; brancher le Studio (src/core foncier) ;
+sous Windows : supprimer .git\objects\maintenance.lock, jonction node_modules, npm test, tsc -b ; allumer les
+interrupteurs sur un environnement d'essai après déploiement de plu-reglement-v1 ET copilot-chat (après TAILLE-1).
 ```
