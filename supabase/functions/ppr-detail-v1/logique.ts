@@ -19,15 +19,17 @@
 // de la recherche au point n'est PAS « hors périmètre », il est « non testé ».
 // =============================================================
 
+// Correctif MEP-5 (02/12, production) : la page de l'API GASPAR v1 commence à 1 ; « page=0 » est refusé en 400
+// (« Le numéro de page et la taille de page doivent être strictement positifs »).
 export type FamillePpr = 'pprn' | 'pprt' | 'pprm';
 export const FAMILLES_PPR: readonly FamillePpr[] = ['pprn', 'pprt', 'pprm'];
 export const BASE_GEORISQUES_V1 = 'https://georisques.gouv.fr/api/v1';
 
 export function urlPprCommune(f: FamillePpr, insee: string, pageSize = 50): string {
-  return `${BASE_GEORISQUES_V1}/gaspar/${f}?codeInsee=${encodeURIComponent(insee)}&page=0&page_size=${pageSize}`;
+  return `${BASE_GEORISQUES_V1}/gaspar/${f}?codeInsee=${encodeURIComponent(insee)}&page=1&page_size=${pageSize}`;
 }
 export function urlPprPoint(f: FamillePpr, lat: number, lon: number, pageSize = 50): string {
-  return `${BASE_GEORISQUES_V1}/gaspar/${f}?latitude=${lat}&longitude=${lon}&page=0&page_size=${pageSize}`;
+  return `${BASE_GEORISQUES_V1}/gaspar/${f}?latitude=${lat}&longitude=${lon}&page=1&page_size=${pageSize}`;
 }
 export function urlPprDetail(f: FamillePpr, idGaspar: string): string {
   return `${BASE_GEORISQUES_V1}/gaspar/${f}/${encodeURIComponent(idGaspar)}`;
