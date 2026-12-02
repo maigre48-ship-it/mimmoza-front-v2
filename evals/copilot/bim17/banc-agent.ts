@@ -522,9 +522,6 @@ function systemeDu(s: Scenario, cfg: ReturnType<typeof configAgent>): string {
   return [
     ...(s.promptComplet && INDEX ? [INDEX.buildSystemPrompt({ vertical: 'generique', route: '/mimmozia' }, mode)]
       : ['Tu es Mimmo, l’assistant de Mimmoza (promotion immobilière). Réponds en français.', REGLES_VERITE]),
-    s.sansPreparation
-    'Tu es Mimmo, l’assistant de Mimmoza (promotion immobilière). Réponds en français.',
-    REGLES_VERITE,
     s.marche
       ? `CONTEXTE (banc MARCHE-1) : une parcelle est ouverte à ${s.marche.commune.nom} (INSEE ${s.marche.commune.insee}, commune FICTIVE du banc) ; aucune 3D n’a été préparée. L’outil get_dvf_comparables lit les ventes DVF.`
       : s.sansPreparation
