@@ -76,3 +76,13 @@ Deno.test('MARCHE-1 — consigne (interrupteur allumé seulement) : neuf jamais 
   const src = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
   na.ok(src.includes('...(etudePourChat(root.etude) ? { etude: etudePourChat(root.etude) } : {}),'));
 });
+
+Deno.test('MARCHE-1 — graphe de copilot-chat : le moteur et les jeux FICTIFS n’y entrent pas (limite de 5 Mo)', () => {
+  const bloc = readFileSync(new URL('../../_shared/marche/blocEtudeMarche.ts', import.meta.url), 'utf8');
+  const imports = [...bloc.matchAll(/^import (?!type).*from '([^']+)'/gm)].map((m) => m[1]);
+  na.deepEqual(imports, ['./version.ts'], 'seul import non typé : la version');
+  for (const f of ['../index.ts', './reponse-blocs.ts']) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+    na.doesNotMatch(src, /marche\/etudeMarche\.ts|__fixtures__/, f);
+  }
+});

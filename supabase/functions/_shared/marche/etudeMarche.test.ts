@@ -208,6 +208,7 @@ test('contrat : champs MARCHE-1 refusés s’ils sont mal formés', () => {
   assert.notEqual(validerBloc({ ...b, prixM2: { statistique: 'median', chiffre: { ...b.prixM2!.chiffre, date: '02/12/2026' } } }).erreur, null, 'date non ISO');
   assert.notEqual(validerBloc({ ...b, carte: { ...b.carte!, points: [{ lat: 95, lon: 0, prixM2: 1, segment: 'ancien', date: null }] } }).erreur, null);
   // Ancien bloc (sans les champs MARCHE-1) : toujours valide.
-  const { segments: _s, typologies: _t, carte: _c, manques: _m, avertissements: _a, perimetre: _p, ...ancienFormat } = b;
+  const ancienFormat: Record<string, unknown> = { ...b };
+  for (const k of ['segments', 'typologies', 'carte', 'manques', 'avertissements', 'perimetre']) delete ancienFormat[k];
   assert.equal(validerBloc({ ...ancienFormat, prixM2: { statistique: 'median', chiffre: { valeur: 4000, unite: 'EUR_M2', source: 'calcule', ref: 'x' } } }).erreur, null);
 });

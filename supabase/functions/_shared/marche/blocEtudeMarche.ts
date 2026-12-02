@@ -9,7 +9,8 @@
 // (« données jusqu'au … » = vente la plus récente du périmètre retenu).
 // =============================================================================
 import type { BlocEtudeMarche, Chiffre, SegmentEtude, SegmentMarche } from '../conversation/blocs.ts';
-import { VERSION_ETUDE_MARCHE } from './etudeMarche.ts';
+// Seulement la version (fichier minuscule) : le moteur n'entre pas dans le graphe de copilot-chat.
+import { VERSION_ETUDE_MARCHE } from './version.ts';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});

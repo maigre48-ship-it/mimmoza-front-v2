@@ -22,7 +22,8 @@
 // =============================================================================
 import { DVF_PRIX_M2_MAX, DVF_PRIX_M2_MIN, quantileTrie } from '../dvf/stats.ts';
 
-export const VERSION_ETUDE_MARCHE = 'marche-1/v1';
+import { VERSION_ETUDE_MARCHE } from './version.ts';
+export { VERSION_ETUDE_MARCHE };
 export const NATURE_ANCIEN = 'Vente';
 export const NATURE_VEFA = "Vente en l'état futur d'achèvement";
 
