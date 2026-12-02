@@ -5806,17 +5806,23 @@ async function toolRisksGeorisques(input: Record<string, unknown>, ctx: MimmozaC
   }
 
   try {
+    // MEP5-CORR : le point de mesure est le centre cadastral ou la parcelle ouverte, jamais des lat/lng écrits par le modèle.
+    const pv = await pointVerifie(input, ctx);
     const body = {
-      lat:           ref.lat        ?? undefined,
-      lon:           ref.lng        ?? undefined,
+      lat:           pv?.lat        ?? undefined,
+      lon:           pv?.lon        ?? undefined,
       commune_insee: ref.code_insee ?? undefined,
-      parcel_id:     ref.parcel_id  ?? undefined,
+      parcel_id:     pv?.idu ?? ref.parcel_id ?? undefined,
       address:       ref.address    ?? undefined,
       radius_km: num(input.rayon_m) != null ? num(input.rayon_m)! / 1000 : undefined,
     };
     const raw = await callInternalFunction(INTERNAL_FUNCTIONS.risks, body);
     return avecAjustement(
-      { status: 'ok', source: INTERNAL_FUNCTIONS.risks, data: summarizeRisks(raw) },
+      {
+        status: 'ok', source: INTERNAL_FUNCTIONS.risks,
+        data: { ...summarizeRisks(raw), point_origine: pv ? pv.origine : 'aucun_point_verifie' },
+        ...(pv || ref.address ? {} : { message: NOTE_SANS_POINT_VERIFIE }),
+      },
       insee,
     );
   } catch (e) {
@@ -6184,6 +6190,33 @@ async function toolTaxesLocales(input: Record<string, unknown>, ctx: MimmozaCont
   }
 }
 
+// ─── MEP5-CORR (02/12, production) : point VÉRIFIÉ pour un test « au point » ──
+// En production, get_ppr_detail a reçu {commune:"Ascain", lat:43.3486, lng:-1.6603} : des coordonnées ÉCRITES PAR
+// LE MODÈLE, à ~3 km de la parcelle AI 0001 (lon −1,6214), et la réponse a parlé de « périmètre parcellaire confirmé
+// par test géométrique ». Règle : un test au point n'utilise QUE le centre cadastral d'un identifiant parcellaire
+// (entrée ou contexte) ou la parcelle ouverte à l'écran ; sinon AUCUN point (réponse à la commune, dite comme telle).
+const RE_IDU_PARCELLE = /^(?:2[AB]\d{3}|\d{5})\d{3}[0-9A-Z]{2}\d{4}$/;
+export async function pointVerifie(
+  input: Record<string, unknown>,
+  ctx: MimmozaContext,
+  centroide: (idu: string) => Promise<{ lat: number | null; lon: number | null; echec: unknown }> = parcelCentroidDetaille,
+): Promise<{ lat: number; lon: number; origine: 'cadastre' | 'parcelle_ouverte'; idu: string | null } | null> {
+  const idu = [str(input.cadastral_ref), str(input.parcel_id), ctx.parcel?.cadastral_ref, ctx.parcel?.id]
+    .map((x) => (x ?? '').replace(/\s/g, '').toUpperCase())
+    .find((x) => RE_IDU_PARCELLE.test(x)) ?? null;
+  if (idu) {
+    const c = await centroide(idu);
+    if (c.echec === null && c.lat != null && c.lon != null) return { lat: c.lat, lon: c.lon, origine: 'cadastre', idu };
+  }
+  const p = ctx.parcel;
+  if (p && typeof p.lat === 'number' && typeof p.lng === 'number') return { lat: p.lat, lon: p.lng, origine: 'parcelle_ouverte', idu: null };
+  return null;
+}
+const NOTE_SANS_POINT_VERIFIE =
+  "Aucune parcelle vérifiée (identifiant cadastral ou parcelle ouverte) : résultat À LA COMMUNE. Ne parle PAS de test " +
+  "au point, de périmètre parcellaire ni de parcelle « dans » ou « hors » d'un PPR ; pour le savoir, demande ou utilise " +
+  "l'identifiant cadastral (ex. 64065000AI0001).";
+
 // ─── get_ppr_detail (branché sur ppr-detail-v1 via COPILOT_FN_PPR) ──
 // Détail PPR par commune (Géorisques GASPAR) + test dans-périmètre si lat/lng.
 // Le tool résout l'INSEE ; passe aussi lat/lon pour affiner à la parcelle.
@@ -6198,8 +6231,10 @@ async function toolPprDetail(input: Record<string, unknown>, ctx: MimmozaContext
   // Correctif A : supprime le repli geo.api local, qui ne s'activait qu'en
   // l'absence de code proposé et laissait donc passer tout code inventé.
   const ref = resolveParcelRef(input, ctx);
-  const lat = num(input.lat) ?? ref.lat;
-  const lng = num(input.lng) ?? ref.lng;
+  // MEP5-CORR : jamais les lat/lng du modèle (voir pointVerifie).
+  const pv = await pointVerifie(input, ctx);
+  const lat = pv?.lat ?? null;
+  const lng = pv?.lon ?? null;
   const insee = await resoudreInseeFiable(input, ctx, ref);
   if (!insee.code) return echecInsee(insee, 'PPR (Géorisques)');
 
@@ -6213,8 +6248,10 @@ async function toolPprDetail(input: Record<string, unknown>, ctx: MimmozaContext
     };
     const raw = await callInternalFunction(INTERNAL_FUNCTIONS.ppr, body);
     const s = summarizePprDedicated(raw);
+    const data = { ...(s.data ?? {}), point_origine: pv ? pv.origine : 'aucun_point_verifie' };
+    const message = pv ? s.message : [s.message, NOTE_SANS_POINT_VERIFIE].filter(Boolean).join(' ');
     return avecAjustement(
-      avecInseeAval({ status: s.status, source: INTERNAL_FUNCTIONS.ppr, data: s.data, message: s.message }, raw),
+      avecInseeAval({ status: s.status, source: INTERNAL_FUNCTIONS.ppr, data, message }, raw),
       insee,
     );
   } catch (e) {
