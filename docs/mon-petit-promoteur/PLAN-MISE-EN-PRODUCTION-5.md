@@ -14,7 +14,7 @@ git status
 ```powershell
 New-Item -ItemType Junction -Path .\node_modules -Target C:\Users\maigr\Dev\mimmoza-front-v2\node_modules
 ```
-0.3 Tests que la VM ne peut pas lancer (esbuild Windows) — 16 fichiers front, dont les 4 exports PDF/Word :
+0.3 Tests que la VM ne peut pas lancer (esbuild Windows) : les 4 exports PDF/Word et les fichiers studio3d :
 ```powershell
 npm test
 ```

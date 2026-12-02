@@ -35,7 +35,7 @@ Contrôle de `corps-requete-advanced.json` champ par champ : nouveau = changemen
 |---|---|
 | Serveur : 195 fichiers `supabase/functions/**/*.test.ts`, un processus par fichier | 1 439 réussis. Avant D2 : 30 échecs = 7 du bilan (corrigés, § 2) + 3 registre-golden + 4 urbanisme-golden (régénérés, § 3) + 16 d'environnement (PGlite : `contrat-sql`, `extension-sql`, `studio-sql`, `studio`, `vis04/10/14/18b/19-temoins-sql`, `conception-c9` n° 18 ; `unpdf` : `extractionPdf` ; imports sans extension, propres à Deno : `interior-architect-v1/tests/*` ×4, `agent-action-envoyer-v1`). Ces 16 fichiers n'ont pas changé depuis integ4. |
 | Après corrections : `programme` / `moteur` / `registre-golden` / `urbanisme-golden` | 14/14 / 30/30 / 17/17 / 11/11 |
-| Front : 199 fichiers par lots | 0 échec hors esbuild. Les échecs esbuild (paquet Windows dans `node_modules`) touchent 16 fichiers (exports PDF/Word, studio3d) : **à lancer sous Windows** (plan, 0.3) |
+| Front : 199 fichiers par lots | 0 échec hors esbuild. Les échecs esbuild (paquet Windows dans `node_modules`) touchent les 4 fichiers d’export PDF/Word (`chiffrageBilanChat`, `rapportExport`, `responseExport`, `etudeMarche`) et les fichiers `studio3d` déjà signalés à l’intégration 4 : **à lancer sous Windows** (plan, 0.3) |
 | evals : `notation`, `orch2/orch3/bilan2/marche1/integration3-banc` ; `node --test evals/copilot/` | 6/6, 4/4, 4/4, 3/3, 3/3, 2/2 ; 37/37 |
 | Banc à blanc `banc-agent.ts --a-blanc` | 35 scénarios joués et notés (23 + 5 O3 + B01 + 3 M + 3 U) ; réussis (modèle factice) : E13, E16, M01–M03 |
 | tsc `copilot-chat/index.ts` (`__outils__/tsc/tsconfig.index.json`) | **0 erreur** |
