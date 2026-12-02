@@ -82,7 +82,8 @@
       "projet_etat",
       "projet_choisir",
       "projet_bilan",
-      "analyser_plan"
+      "analyser_plan",
+      "calculer_capacite"
     ]
   },
   "advanced": {
@@ -179,7 +180,8 @@
       "projet_etat",
       "projet_choisir",
       "projet_bilan",
-      "analyser_plan"
+      "analyser_plan",
+      "calculer_capacite"
     ]
   },
   "pro": {
@@ -277,7 +279,8 @@
       "projet_etat",
       "projet_choisir",
       "projet_bilan",
-      "analyser_plan"
+      "analyser_plan",
+      "calculer_capacite"
     ]
   }
 }

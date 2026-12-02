@@ -1,5 +1,5 @@
 // supabase/functions/_shared/registre/meta-copilot.ts
-// T1.4 — MÉTADONNÉES § 8 des 87 outils (84 + projet_choisir et projet_bilan, ORCH/T1.7, + analyser_plan, intégration MPP 2) de copilot-chat (tableau TOOLS d'index.ts et OutilDef d'agent/*.ts).
+// T1.4 — MÉTADONNÉES § 8 des 88 outils (84 + projet_choisir et projet_bilan, ORCH/T1.7, + analyser_plan, intégration MPP 2, + calculer_capacite, ORCH-3) de copilot-chat (tableau TOOLS d'index.ts et OutilDef d'agent/*.ts).
 // Le ToolDef n'est PAS déplacé (ARCHITECTURE_CIBLE § 4.2) : ce fichier le référence par son `name` et ajoute ce qui
 // manque. Les descriptions et schémas vus par le modèle restent ceux du ToolDef (golden test T0.4).
 //
@@ -156,6 +156,8 @@ const LIGNES: Record<string, Ligne> = {
     ],
     note: 'aucun appel à un fournisseur externe ; écrit une NOUVELLE version (les précédentes restent) ; carte du plan pour l’interface, retirée de ce que lit le modèle',
   },
+  // ORCH-3 (02/12) : capacité réglementaire calculée par le code (agent/capacite.ts), famille du nouveau Mimmo (interrupteur COPILOT_MIMMO_BIM17).
+  calculer_capacite: L('bim17', { sansDebit: true, lit: ['plu'], note: 'calcul pur du code (gabarit depuis la hauteur à 3 m par niveau, emprise, pleine terre, logements sociaux, stationnement) à partir des règles lues passées par le modèle ; aucune lecture ni écriture' }),
   projet_bilan: LV('projet', { alias: ['get_developer_budget'], session: true, sansDebit: true, lit: ['etudes', 'bilan', 'programme'], note: 'bilan enregistré, sinon premier bilan du moteur unique _shared/finance/bilan (hypothèses marquées)' }),
   // ── Missions autonomes ───────────────────────────────────────────────────────────────────────────
   proposer_mission: { famille: 'mission', gabarit: 'proposition', effet: 'production', risque: 'eleve', confirmation: 'carte', cout: { jetonsMimmoza: 'devis', eurFournisseur: 'inconnu', gpu: false, source: 'devis affiché avant lancement (agent/mission.ts)' }, note: 'dépense de crédits : devis puis accord de l’utilisateur sur la carte' },

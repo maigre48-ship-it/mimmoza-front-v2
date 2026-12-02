@@ -17,7 +17,8 @@ export { versOutilMcp, depuisOutilMcp } from './mcp.ts';
  */
 // ORCH (01/12) : meta-2 = projet_choisir, projet_bilan (T1.7) et lectures du Project Core par projet_etat.
 // Intégration MPP 2 (01/12) : meta-3 = analyser_plan (import de plans, Edge import-plans-v1).
-export const VERSION_REGISTRE = `${VERSION_CONTRAT_REGISTRE}+meta-3`;
+// ORCH-3 (02/12) : meta-4 = calculer_capacite (capacité réglementaire calculée par le code).
+export const VERSION_REGISTRE = `${VERSION_CONTRAT_REGISTRE}+meta-4`;
 
 export interface ToolDefLike {
   name: string;

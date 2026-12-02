@@ -235,6 +235,12 @@ import { chargerBlocMemoire, projetDuContexte } from './agent/memoire.ts';
 import { DOCTRINE_MISSIONS_CHAT } from './agent/prompt-promoteur.ts';
 import { AVIS_SANS_CONCLUSION, avecConsigneCloture, clotureSansConclusion } from './agent/cloture-tour.ts';
 import { avisCalculNonMoteur, calculParMoteur, CONSIGNE_PAS_DE_CALCUL, expressionsCalculees } from './agent/garde-calcul.ts';
+import { situationFiscale } from '../_shared/dispositifs/situation-fiscale.ts';
+// ORCH-3 : capacité réglementaire calculée par le code, parcours « que construire + variantes », garde des variantes rédigées.
+import {
+  AVIS_VARIANTES_REDIGEES, consigneConstruire, demandeQueConstruire, demandeVariantes, executerCalculerCapacite, OUTIL_CALCULER_CAPACITE,
+  OUTIL_CALCULER_CAPACITE_DEF, OUTILS_CONSTRUIRE, variantesDuStudio, variantesRedigees,
+} from './agent/capacite.ts';
 import { messageNumeroNonReconnu, numeroNonReconnu } from './agent/adresse-precision.ts';
 // Lot C3 : la note affichée dans la carte et la consigne destinée au modèle sont deux champs distincts.
 import { textesRepliZonageSeul } from './agent/cartes-plu.ts';
@@ -4074,7 +4080,11 @@ const TOOLS: ToolDef[] = [
         tmi: {
           type: 'number',
           enum: [0, 11, 30, 41, 45],
-          description: "Taux marginal d'imposition en %. Défaut 30. Décisif pour un amortissement.",
+          description: "Taux marginal d'imposition en %. Défaut 30. Décisif pour un amortissement (Jeanbrun). SANS EFFET sur une réduction d'impôt (Denormandie, Loc'Avantages) : ne la demande pas pour elles.",
+        },
+        impot_revenu_annuel: {
+          type: 'number',
+          description: "Réduction d'impôt (Denormandie, Loc'Avantages) : impôt sur le revenu annuel du foyer AVANT la réduction, en €. Sert à vérifier qu'il absorbe la réduction annuelle (la fraction non imputée est perdue). Ne l'invente pas : demande-le seulement si l'utilisateur veut savoir s'il en profitera en entier.",
         },
         loyer_mensuel: { type: 'number', description: 'Loyer mensuel hors charges envisagé en €, pour vérifier le plafond.' },
         duree_engagement: {
@@ -4769,6 +4779,8 @@ const TOOLS: ToolDef[] = [
   OUTIL_BIM_TRAVAUX_DEF,
   // BIM-17 : agent du projet (proposé quand le tour parle du projet) ; lecture seule ou commandes du Studio validées ; aucun débit.
   ...OUTILS_BIM17,
+  // ORCH-3 : capacité réglementaire calculée par le code (famille BIM-17 : même interrupteur, filtré au tour ; aucun débit).
+  OUTIL_CALCULER_CAPACITE_DEF,
   // CONFIG-1 : mission à la carte — AUCUN outil ajouté quand COPILOT_MISSION_CARTE n'est pas « actif ».
   ...outilsMissionCarte((k) => Deno.env.get(k)),
 ];
@@ -5023,6 +5035,8 @@ async function executeToolBrut(
     }
     // BIM-17 : catalogue complet (lecture), commande générique validée, attente du compte rendu, état du projet (lecture seule).
     case OUTIL_STUDIO_CATALOGUE: return executerStudioCatalogue(input) as ToolResult;
+    // ORCH-3 : capacité réglementaire (calcul pur du code, aucune lecture ni écriture).
+    case OUTIL_CALCULER_CAPACITE: return executerCalculerCapacite(input) as ToolResult;
     case OUTIL_STUDIO_COMMANDE: {
       const brut = ctx as unknown as Record<string, unknown>;
       const etat = ETAT_AGENT_BIM17.get(ctx) ?? { texteAssistantPrecedent: '', commandesEmises: 0, maxCommandes: 8 };
@@ -7755,6 +7769,13 @@ async function toolDispositifFiscal(
   }
 
   const bloquants = resultat.constats.filter((c) => c.niveau === 'bloquant');
+  // ORCH-3 : la TMI ne compte que pour un AMORTISSEMENT. Pour une RÉDUCTION d'impôt (Denormandie, Loc'Avantages), ce qui
+  // compte est un impôt annuel suffisant pour absorber la réduction (fraction non imputée perdue) — avant : « demande la TMI »
+  // pour tous les dispositifs, alors que Mimmo disait lui-même qu'elle n'influençait rien.
+  const situationImpot = situationFiscale({
+    mecanique: resultat.mecanique, tmiFournie: !tmiParDefaut, reductionAnnuelleEur: resultat.avantageAnnuelEur,
+    impotAnnuelEur: num(input.impot_revenu_annuel),
+  });
 
   return {
     status: 'ok',
@@ -7767,11 +7788,7 @@ async function toolDispositifFiscal(
       eligible: resultat.eligible,
       motifs_de_refus: bloquants.map((c) => c.message),
       tmi_par_defaut: tmiParDefaut,
-      avertissement_tmi: tmiParDefaut
-        ? "TMI non fournie : 30 % retenu par défaut. Sur un amortissement, le gain varie " +
-          "du simple au double entre 11 % et 45 % — demande-la avant de présenter le chiffre " +
-          'comme celui de l\'utilisateur.'
-        : null,
+      ...situationImpot,
       mention_obligatoire: 'À faire valider par un professionnel.',
     },
   };
@@ -10317,7 +10334,7 @@ function buildSystemPrompt(ctx: MimmozaContext, mode: CopilotMode): string {
 
     "4tertricies. TROIS DISPOSITIFS SONT OUVERTS, ET UN SEUL EST NEUF. Au 1er septembre 2026, les dispositifs ouverts aux nouveaux investisseurs sont : JEANBRUN NEUF et JEANBRUN ANCIEN (déduction du revenu foncier au titre de l'amortissement, loi de finances 2026, acquisitions du 21/02/2026 au 31/12/2028), DENORMANDIE (réduction d'impôt, ancien à rénover, jusqu'au 31/12/2027) et LOC'AVANTAGES (réduction d'impôt, conventionnement Anah, demande jusqu'au 31/12/2027). Le PINEL est CLOS aux nouveaux investissements depuis le 01/01/2025 : si l'utilisateur en parle au présent, tu le corriges et tu l'orientes vers le Jeanbrun, son successeur — sans jamais laisser entendre qu'il pourrait encore y souscrire. Sont également clos : Pinel+, Censi-Bouvard, Cosse, Scellier, Duflot, Borloo, Robien, Besson. Ne présente JAMAIS un dispositif clos comme une option.",
 
-    "4quattuortricies. AMORTISSEMENT ET RÉDUCTION D'IMPÔT NE SONT PAS LA MÊME CHOSE, et confondre les deux fausse tout. Le Jeanbrun est un AMORTISSEMENT : il diminue le revenu foncier imposable, donc son gain dépend du taux marginal d'imposition — 8 000 € d'amortissement rapportent environ 3 776 € à 30 % de TMI et 4 992 € à 45 %. Il échappe au plafonnement global des niches fiscales. Le Denormandie et le Loc'Avantages sont des RÉDUCTIONS D'IMPÔT : elles s'imputent directement sur l'impôt dû, indépendamment de la TMI, mais entrent dans le plafond de 10 000 € des niches. Tu ne compares donc JAMAIS un taux d'amortissement et un taux de réduction comme s'ils étaient de même nature : 3,5 % d'amortissement et 18 % de réduction ne se comparent pas terme à terme. Si la TMI n'a pas été fournie, l'outil retient 30 % par défaut et te le signale : dis-le, et demande-la, plutôt que de présenter le chiffre comme celui de l'utilisateur.",
+    "4quattuortricies. AMORTISSEMENT ET RÉDUCTION D'IMPÔT NE SONT PAS LA MÊME CHOSE, et confondre les deux fausse tout. Le Jeanbrun est un AMORTISSEMENT : il diminue le revenu foncier imposable, donc son gain dépend du taux marginal d'imposition — 8 000 € d'amortissement rapportent environ 3 776 € à 30 % de TMI et 4 992 € à 45 %. Il échappe au plafonnement global des niches fiscales. Le Denormandie et le Loc'Avantages sont des RÉDUCTIONS D'IMPÔT : elles s'imputent directement sur l'impôt dû, indépendamment de la TMI, mais entrent dans le plafond de 10 000 € des niches. Tu ne compares donc JAMAIS un taux d'amortissement et un taux de réduction comme s'ils étaient de même nature : 3,5 % d'amortissement et 18 % de réduction ne se comparent pas terme à terme. Pour un AMORTISSEMENT, si la TMI n'a pas été fournie, l'outil retient 30 % par défaut et te le signale : dis-le, et demande-la, plutôt que de présenter le chiffre comme celui de l'utilisateur. Pour une RÉDUCTION d'impôt, ne demande JAMAIS la TMI (elle ne change rien) : ce qui compte est que l'impôt annuel du foyer soit au moins égal à la réduction annuelle, sinon l'excédent est perdu (ni report, ni restitution) ; relaie le champ `impot_a_absorber` de l'outil.",
 
     "4quintricies. UN CONSTAT BLOQUANT ANNULE LE CHIFFRE. Le résultat de get_dispositif_fiscal porte un tableau `constats` et un champ `eligible`. Quand `eligible` vaut false, tu n'annonces PAS l'avantage fiscal comme acquis : tu dis d'abord que la condition n'est pas remplie, tu cites le motif exact, et tu ne présentes le montant que comme ce qu'il SERAIT si la condition l'était. Les constats de niveau `avertissement` signalent une condition que l'outil n'a PAS pu vérifier faute d'information — tu les relaies, en demandant la donnée manquante. Trois pièges reviennent constamment et tu dois les démentir activement si l'utilisateur les énonce : (a) le Denormandie exige 25 % de travaux du COÛT TOTAL de l'opération, travaux compris, soit environ un tiers du prix d'acquisition et non un quart ; (b) il n'existe AUCUN engagement Denormandie de 12 ans — les 21 % s'obtiennent par prorogations triennales décidées à l'échéance ; (c) le niveau très social de Loc'Avantages (65 %) n'existe PAS en location directe, il suppose une intermédiation locative.",
 
@@ -11450,6 +11467,8 @@ async function runOrchestrator(params: {
     .filter((tool) => agentDisponible(ctx.vertical) || !NOMS_OUTILS_BIM17.has(tool.name))
     // Intégration MPP : nouveau Mimmo (BIM-17) seulement si l'interrupteur est posé (COPILOT_MIMMO_BIM17=actif).
     .filter((tool) => mimmoBim17Actif() || !NOMS_OUTILS_BIM17.has(tool.name))
+    // ORCH-3 : calculer_capacite suit le même interrupteur et le même vertical que les outils BIM-17.
+    .filter((tool) => (mimmoBim17Actif() && agentDisponible(ctx.vertical)) || tool.name !== OUTIL_CALCULER_CAPACITE)
     .filter((tool) => !outilHorsChat(tool.name, ctx.route));
   const lastUserMessage = [...params.messages].reverse().find((message) => message.role === 'user');
   const userText = lastUserMessage ? extractText(lastUserMessage.content) : '';
@@ -11540,6 +11559,12 @@ async function runOrchestrator(params: {
   const consigneStyle = agentDisponible(ctx.vertical) ? consigneStyleFacade(userText) : null;
   if (consigneStyle) system = `${system}\n\n${consigneStyle}`;
   // CONFIG-1 : validation explicite du configurateur dans ce message → consigne d'appel de mission_carte (interrupteur).
+  // ORCH-3 — « que puis-je construire ? » / « génère 3 variantes » (nouveau Mimmo seulement) : règles, risques, capacité par le
+  // code, puis variantes du Studio (studio_preparer_3d d'abord si aucune 3D). Avant : outils du Studio absents de ce tour
+  // (studioPertinent ne reconnaît ni « construire » ni « variantes »), règle 17 limitée à un projet déjà en 3D, règle
+  // 4sexdecies-bis (« propose deux ou trois scénarios ») seule applicable → variantes rédigées en texte (Ascain, 02/12).
+  const variantesDemandees = demandeVariantes(userText);
+  const construireAuTour = mimmoBim17Actif() && agentDisponible(ctx.vertical) && !filmAuTour && (demandeQueConstruire(userText) || variantesDemandees);
   const consigneMission = consigneMissionCarte(((ctx as unknown as Record<string, unknown>).mission_carte_action ?? null) as Parameters<typeof consigneMissionCarte>[0]);
   if (consigneMission) system = `${system}\n\n${consigneMission}`;
   const selectedNames = new Set([
@@ -11571,7 +11596,9 @@ async function runOrchestrator(params: {
     // CONFIG-1 : mission à la carte (interrupteur COPILOT_MISSION_CARTE ; éteint, jamais proposée).
     ...(missionCartePertinente([userText, texteAssistantPrecedent], (k) => Deno.env.get(k)) ? [OUTIL_MISSION_CARTE] : []),
     // BIM-17 : le tour (ou la question précédente de Mimmo) parle du projet → outils d'agent (catalogue, commande, attente, état).
-    ...(agentDisponible(ctx.vertical) && !filmAuTour && agentPertinent([userText, texteAssistantPrecedent]) ? [...NOMS_OUTILS_BIM17] : []),
+    ...(agentDisponible(ctx.vertical) && !filmAuTour && agentPertinent([userText, texteAssistantPrecedent]) ? [...NOMS_OUTILS_BIM17, OUTIL_CALCULER_CAPACITE] : []),
+    // ORCH-3 : parcours « que construire + variantes » — agent, capacité, règles, risques, préparation de la 3D, mission de conception.
+    ...(construireAuTour ? [...NOMS_OUTILS_BIM17, ...OUTILS_CONSTRUIRE] : []),
   ]);
 
   // VIS-46 : tour « film » (hors clic) → pas de devis direct aux anciennes options ; le lancement passe par la carte.
@@ -11584,6 +11611,7 @@ async function runOrchestrator(params: {
   const maxIter = agentAuTour ? configBim17.maxTours : MAX_TOOL_ITERATIONS[mode];
   ETAT_AGENT_BIM17.set(ctx, { texteAssistantPrecedent, commandesEmises: 0, maxCommandes: configBim17.maxCommandes });
   if (agentAuTour) system = `${system}\n\n${consigneAgent(configBim17)}`;
+  if (construireAuTour) system = `${system}\n\n${consigneConstruire(variantesDemandees)}`;
   // ORCH (c) : réponse en composants (interrupteur) ; action d'un composant reçue dans ce message.
   if (blocsActifs()) {
     if (!COMPOSANTS_BLOCS.has(ctx)) COMPOSANTS_BLOCS.set(ctx, new ComposantsDuTour());
@@ -12112,6 +12140,12 @@ async function runOrchestrator(params: {
       sse.send({ type: 'token', delta: avis });
       finalText += avis;
     }
+  }
+  // ORCH-3 : variantes demandées, RÉDIGÉES en texte sans que generer-variantes soit parti → signalées (jamais réécrites).
+  if (construireAuTour && variantesDemandees && !variantesDuStudio(toolCallsLog) && variantesRedigees(finalText)) {
+    console.warn('[copilot] variantes rédigées sans le Studio');
+    sse.send({ type: 'token', delta: AVIS_VARIANTES_REDIGEES });
+    finalText += AVIS_VARIANTES_REDIGEES;
   }
 
   return {
