@@ -483,14 +483,14 @@ export function construireEtudeMarche(lignes: readonly LigneDvf[], p: Parametres
   const ecartees = (Object.keys(LIBELLES_ECART) as MotifEcart[]).filter((m) => m !== 'nature_non_retenue' && m !== 'sans_logement' && m !== 'hors_type' && exclusions[m] > 0);
   if (ecartees.length || exclusions.doublons_lignes) {
     avertissements.push(`Nettoyage DVF : ${[
-      ...ecartees.map((m) => `${exclusions[m]} ${LIBELLES_ECART[m]}`),
-      ...(exclusions.doublons_lignes ? [`${exclusions.doublons_lignes} ligne(s) en double fusionnée(s)`] : []),
+      ...ecartees.map((m) => `${LIBELLES_ECART[m]} : ${exclusions[m]}`),
+      ...(exclusions.doublons_lignes ? [`lignes en double fusionnées : ${exclusions.doublons_lignes}`] : []),
     ].join(' ; ')}.`);
   }
   if (p.centreOrigine === 'centre_commune' && retenue.rayonM !== null) avertissements.push('Rayon centré sur le centre de la commune (aucune parcelle ni coordonnée transmise).');
 
   const confiance: EtudeMarcheDvf['confiance'] = selection.length >= SEUILS.eleve && retenue === demande ? 'elevee' : selection.length >= SEUILS.robuste ? 'moyenne' : 'faible';
-  const libelle = `${libelleEtape(retenue)} (ventes depuis le ${dateFr(moisAvant(p.aujourdhui, retenue.mois))})`;
+  const libelle = `${libelleEtape(retenue)}, ventes depuis le ${dateFr(moisAvant(p.aujourdhui, retenue.mois))}`;
 
   const phrases: string[] = [];
   if (selection.length === 0) {
