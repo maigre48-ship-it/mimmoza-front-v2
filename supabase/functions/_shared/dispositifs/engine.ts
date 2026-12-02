@@ -62,7 +62,6 @@ import type {
   DispositifResultat,
   JeanbrunInput,
   LocAvantagesInput,
-  LogementInput,
   NiveauLoyer,
   PlafondLoyerResultat,
   PlafondRessourcesResultat,

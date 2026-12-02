@@ -5,6 +5,11 @@ import { cacheGet, cachePut } from "./cache.ts";
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import type { FinessResult, FinessEhpad } from "./types.ts";
 
+/** QUALITE-1 — ressource FHIR (annuaire santé) et ligne de cache lues sans schéma : chaque champ est ensuite
+ *  converti (String, Number). L'ancien `any`, nommé en un seul point. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON FHIR sans schéma, voir ci-dessus
+type JsonFhir = any;
+
 function distM(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371000;
   const toRad = (d: number) => (d * Math.PI) / 180;
@@ -56,9 +61,9 @@ export async function finessEhpadNearby(
   const cached = await cacheGet(supabase, provider, cache_key);
 
   // FIX TS: cached.response est typé trop génériquement ({}). On caste en any.
-  if ((cached as any)?.response) {
-    const c: any = cached as any;
-    const r: any = c.response ?? {};
+  if ((cached as JsonFhir)?.response) {
+    const c: JsonFhir = cached;
+    const r: JsonFhir = c.response ?? {};
     return {
       provider,
       source: "api",
@@ -118,7 +123,7 @@ export async function finessEhpadNearby(
       };
     }
 
-    const entries: any[] = Array.isArray(payload?.entry) ? payload.entry : [];
+    const entries: JsonFhir[] = Array.isArray(payload?.entry) ? payload.entry : [];
     const items: FinessEhpad[] = [];
 
     for (const e of entries) {
@@ -126,7 +131,7 @@ export async function finessEhpadNearby(
       if (!res) continue;
 
       const name = res.name ?? res?.identifier?.[0]?.value ?? "Organisation";
-      const finess = (Array.isArray(res.identifier) ? res.identifier : []).find((id: any) =>
+      const finess = (Array.isArray(res.identifier) ? res.identifier : []).find((id: JsonFhir) =>
         String(id?.system || "").toLowerCase().includes("finess")
       )?.value;
 
@@ -136,7 +141,7 @@ export async function finessEhpadNearby(
 
       const pos =
         res.position ??
-        res?.extension?.find((x: any) =>
+        res?.extension?.find((x: JsonFhir) =>
           String(x?.url || "").toLowerCase().includes("position")
         )?.valuePoint;
 

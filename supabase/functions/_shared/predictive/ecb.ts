@@ -76,9 +76,6 @@ const SERIES = {
   marginal:    "FM/B.U2.EUR.4F.KR.MLFR.LEV",
 } as const;
 
-const CACHE_KEY = "mimmoza.ecb.rates_analysis";
-const CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12h
-
 const FETCH_TIMEOUT_MS = 10_000;
 
 const FALLBACK_RATES: Pick<EcbRatesAnalysis, "depositRate" | "refinancingRate" | "marginalRate"> = {

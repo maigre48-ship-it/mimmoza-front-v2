@@ -103,7 +103,7 @@ export interface ReponseInterne {
   ok: boolean;
   status: number;
   // deno-lint-ignore no-explicit-any
-  json: any;
+  json: any; // eslint-disable-line @typescript-eslint/no-explicit-any -- corps JSON d'une fonction interne, lu librement par l'appelant
   /** Cause d'échec technique (jamais le corps). */
   cause?: "http" | "delai" | "exception" | "json";
 }

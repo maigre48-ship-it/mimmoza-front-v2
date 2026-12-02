@@ -83,7 +83,7 @@ export interface RegimeIndicatif {
   readonly mention: string;
 }
 
-const fr = (v: number, d = 0): string => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('fr-FR', { maximumFractionDigits: d }).replace(/ | /g, ' ');
+const fr = (v: number, d = 0): string => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('fr-FR', { maximumFractionDigits: d }).replace(/\u202f|\u00a0/g, ' ');
 const num = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
 /** Régime selon F36777 pour une surface créée, une zone et une surface totale après travaux (SDP ou emprise). */

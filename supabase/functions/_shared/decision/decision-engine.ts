@@ -113,7 +113,7 @@ type RedFlagResult = {
 };
 
 function detectRedFlags(input: DecisionInput): RedFlagResult {
-  const { totalScore, riskScore, breakdown, riskDetails } = input.smartScore;
+  const { riskScore, breakdown, riskDetails } = input.smartScore;
 
   const criticalFlags: string[] = [];
   const nonCriticalFlags: string[] = [];
@@ -373,7 +373,7 @@ function buildSummary(
 // ---------------------------------------------------------------------------
 
 function buildInfoReasons(input: DecisionInput): DecisionReason[] {
-  const { totalScore, riskScore, breakdown } = input.smartScore;
+  const { totalScore, breakdown } = input.smartScore;
   const reasons: DecisionReason[] = [];
 
   // Score global

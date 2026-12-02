@@ -19,7 +19,7 @@ export function stableStringify(value: unknown): string {
   return JSON.stringify(sortKeysDeep(value));
 }
 
-function sortKeysDeep(value: any): any {
+function sortKeysDeep(value: unknown): unknown {
   if (value === null || value === undefined) return value;
 
   if (Array.isArray(value)) {
@@ -27,9 +27,9 @@ function sortKeysDeep(value: any): any {
   }
 
   if (typeof value === "object") {
-    const out: Record<string, any> = {};
+    const out: Record<string, unknown> = {};
     for (const k of Object.keys(value).sort()) {
-      out[k] = sortKeysDeep(value[k]);
+      out[k] = sortKeysDeep((value as Record<string, unknown>)[k]); // objet non nul (typeof ci-dessus) : lecture par clé
     }
     return out;
   }

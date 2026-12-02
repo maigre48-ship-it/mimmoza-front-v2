@@ -933,7 +933,7 @@ export function computePredictiveSnapshot(
     : 58;
 
    
-  const forecast: any = {
+  const forecast: any = { // eslint-disable-line @typescript-eslint/no-explicit-any -- horizons 36/60 ajoutés plus bas selon la détention ; sort par le type PredictiveAnalysisSnapshot
     horizon6m:  buildPoint(spotPsm, surfaceM2, rate6,  6,  forecastConf),
     horizon12m: buildPoint(spotPsm, surfaceM2, rate12, 12, forecastConf),
     horizon18m: buildPoint(spotPsm, surfaceM2, rate18, 18, forecastConf),
@@ -954,7 +954,7 @@ export function computePredictiveSnapshot(
     Math.round(spotPsm * (1 + rate * factor) * surfaceM2);
 
    
-  const scenarios: any = {
+  const scenarios: any = { // eslint-disable-line @typescript-eslint/no-explicit-any -- idem forecast : objet complété selon l'horizon
     prudent: {
       horizon6m:  sv(rate6,  -stressFactor),
       horizon12m: sv(rate12, -stressFactor),

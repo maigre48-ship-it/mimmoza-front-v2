@@ -267,7 +267,7 @@ export function lireReponses(etat: EtatParcours, texte: string, attendues: reado
   if (!texte) return etat;
   const segs = segments(texte);
   const t = normaliser(texte);
-  let e: { -readonly [K in keyof EtatParcours]: EtatParcours[K] } = { ...etat };
+  const e: { -readonly [K in keyof EtatParcours]: EtatParcours[K] } = { ...etat };
 
   // Conserver / démolir.
   const c = valeurDe(segs, Q.conserver.libelle);
@@ -343,9 +343,9 @@ export function lireReponses(etat: EtatParcours, texte: string, attendues: reado
   // Surface de plancher existante : saisie, ou « je ne sais pas ».
   const s = valeurDe(segs, Q.surface.libelle);
   const nombreSurface = (x: string): number | null => {
-    const m = /(\d{1,3}(?:[   ]\d{3})*(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s*(?:m2|m²|metres? carres?)?/.exec(normaliser(x));
+    const m = /(\d{1,3}(?:[ \u00a0\u202f]\d{3})*(?:[.,]\d+)?|\d+(?:[.,]\d+)?)\s*(?:m2|m²|metres? carres?)?/.exec(normaliser(x));
     if (!m) return null;
-    const v = versNombre(m[1]!.replace(/[   ]/g, ''));
+    const v = versNombre(m[1]!.replace(/[ \u00a0\u202f]/g, ''));
     return v >= 1 && v <= 100_000 ? v : null;
   };
   const libreSurface = (): number | null => {
@@ -473,7 +473,7 @@ export function reglesMoteur(regles: readonly RegleSite[]): { regles: ReglesExte
   return { regles: out, reculs, lignes };
 }
 
-const fr = (v: number, d = 1): string => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('fr-FR', { maximumFractionDigits: d }).replace(/ | /g, ' ');
+const fr = (v: number, d = 1): string => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('fr-FR', { maximumFractionDigits: d }).replace(/\u202f|\u00a0/g, ' ');
 
 /** Parcelle dans le repère de calcul ; limite « voie » = arête du contour portée par une façade sur voie (≤ 1 m). */
 export function parcelleMoteur(contourL93: readonly SommetL93[], origine: SommetL93, facades: ContexteParcours['facadesVoie'], surfaceM2: number | null): ParcelleMoteur {
