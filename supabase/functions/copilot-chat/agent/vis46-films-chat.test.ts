@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test : lecture libre des sorties JSON des outils (assertions sur des champs imbriqués) */
 // deno test --no-lock --no-check --node-modules-dir=none -A supabase/functions/copilot-chat/agent/vis46-films-chat.test.ts
 // =============================================================================
 // VIS-46 — FILMS COMMANDÉS PAR LE CHAT, sur le CAS RÉEL de VIS-34 (Ascain AI0002, « Maison hexagonale avec tourelle et

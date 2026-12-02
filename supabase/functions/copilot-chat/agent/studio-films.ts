@@ -17,7 +17,7 @@ import { lireProjetEnVigueur } from '../../../../src/lib/studio/projetEnVigueur.
 import { habillageComplet, habillageDesTraces, rappelHabillage, themesManquants } from '../../../../src/lib/studio/habillageProjet.ts';
 import { empreinteScenario, resumerScenario, validerScenario, type ScenarioFilm } from '../../../../src/lib/studio/scenarioFilm.ts';
 import {
-  BLOC_SCENARIO, capacitesDepuisBrief, capacitesDepuisModele, differencesScenarios, lireBlocScenario, modifierScenarioParPhrase,
+  BLOC_SCENARIO, capacitesDepuisBrief, capacitesDepuisModele, differencesScenarios, modifierScenarioParPhrase,
   OUTIL_PROPOSER_FILM, plansImpossibles, proposerScenarios, type BlocScenario, type CapacitesFilm, type DifferencesScenario,
 } from '../../../../src/lib/studio/filmsChat.ts';
 
@@ -55,7 +55,7 @@ export interface DepotFilms {
   scenariosMessages(userId: string, conversationId: string): Promise<{ texte: string; cree_le: string }[]>;
 }
 
-type Admin = { from(t: string): any };
+type Admin = { from(t: string): any }; // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base) : chaînes de requêtes libres
 const estObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 export function depotFilmsSupabase(admin: Admin): DepotFilms {

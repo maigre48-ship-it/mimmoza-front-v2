@@ -184,6 +184,7 @@ export class Base {
     return { deposer: async (u, octets, type) => { const c = `${u}/${crypto.randomUUID()}.${type === 'image/png' ? 'png' : 'jpg'}`; this.photosDeposees.push(`${c}:${octets.length}`); return c; } };
   }
   depotStudio(): DepotStudio {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias -- les méthodes du dépôt factice sont des fonctions « async m() » à leur propre this
     const b = this;
     return {
       async conception(u, q) { return (b.conceptions.filter((c) => c.user_id === u && (!q.id || c.id === q.id) && (!q.idu || c.idu === q.idu)).at(-1) ?? null) as never; },

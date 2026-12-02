@@ -13,7 +13,7 @@ import type {
 import { journaliserEchecEdge } from '../../_shared/copilot-stream/journal.ts';
 
 // deno-lint-ignore no-explicit-any
-type Requete = any;
+type Requete = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base) : chaînes de requêtes libres
 /** Sous-ensemble structurel de SupabaseClient. */
 export interface ClientSupabaseMin {
   from(table: string): Requete;

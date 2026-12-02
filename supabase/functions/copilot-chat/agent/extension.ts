@@ -716,7 +716,7 @@ export function depotPhotoProjetSupabase(admin: ClientSb): DepotPhotoProjet {
 
 // ── Supabase ────────────────────────────────────────────────────────────────────────────────────────────────
 // deno-lint-ignore no-explicit-any
-type ClientSb = any;
+type ClientSb = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base) : chaînes de requêtes libres
 
 /** Lectures bornées à l'utilisateur ET à la conversation ; l'état relu est revalidé (lireEtat, lireProjetExtension). */
 export function depotExtensionSupabase(admin: ClientSb, utilisateur: ClientSb | null): DepotExtension {

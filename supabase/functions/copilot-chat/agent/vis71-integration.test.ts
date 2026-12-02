@@ -1,17 +1,18 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test : lecture libre des sorties JSON des outils (assertions sur des champs imbriqués) */
 // supabase/functions/copilot-chat/agent/vis71-integration.test.ts
 // VIS-71 — intégration des lots du 27/11 dans copilot-chat : style de façade (carte « Habiller le projet » et phrase du
 // chat) reporté dans la fiche du rendu, phrase de la machine par le signal de vie (repli sur la file), branchement des
 // outils studio_dossier_client / quartier_atouts / grille_vente dans index.ts. Base en mémoire reprise de vis57-habillage.
 import * as na from 'node:assert/strict';
 import { executerOutilDessinerBatiment } from './dessin-batiment.ts';
-import { etatMachine, executerOutilStudio, phraseMachine, styleFacadeDuProjet, plusRecente, studioPertinent, type ConceptionLue, type DepotStudio, type EnvStudio, type PreparationLue } from './studio.ts';
+import { etatMachine, executerOutilStudio, phraseMachine, styleFacadeDuProjet, type ConceptionLue, type DepotStudio, type EnvStudio, type PreparationLue } from './studio.ts';
 import { executerOutilProposerFilm, type DepotFilms } from './studio-films.ts';
 import { empreinteModele, type ModeleBatiment } from '../../../../src/lib/studio/modeleBatiment.ts';
 import { messageReproduireModele, referenceModeleDuMessage } from '../../../../src/lib/studio/modeleBatimentMessage.ts';
 import { descriptionDuMessage } from '../../../../src/lib/studio/descriptionBatiment.ts';
 import { type ScenarioFilm } from '../../../../src/lib/studio/scenarioFilm.ts';
 import { lireBlocScenario, messageScenario } from '../../../../src/lib/studio/filmsChat.ts';
-import { habillageDesTraces, messageHabillageTermine, paramsTraceHabillage, type ThemeHabillage, type ModeTheme } from '../../../../src/lib/studio/habillageProjet.ts';
+import { habillageDesTraces, paramsTraceHabillage, type ThemeHabillage, type ModeTheme } from '../../../../src/lib/studio/habillageProjet.ts';
 
 globalThis.fetch = (() => { throw new Error('RÉSEAU INTERDIT EN TEST'); }) as typeof fetch;
 const ok = (v: unknown, m?: string) => na.ok(v, m);
@@ -102,14 +103,6 @@ async function proposer(b: ReturnType<typeof base>, input: Record<string, unknow
 }
 const props = (r: { data?: Record<string, unknown> }) => (r.data!.propositions as ScenarioFilm[]);
 
-const AMENAGEMENT = {
-  format: 'mimmozia.amenagement-exterieur', version: 1, pris: true, densite: null, contexteHorsParcelle: true, parcelleRef: [], compteur: 3,
-  elements: [
-    { id: 'e1', famille: 'arbre', modele: 'island_tree_01', hauteurM: 5, position: { x: 2, z: 3 } },
-    { id: 'e2', famille: 'arbre', modele: 'island_tree_01', hauteurM: 5, position: { x: 6, z: 3 } },
-    { id: 'e3', famille: 'haie', modele: 'haie_charmille', hauteurM: 1.6, points: [{ x: 0, z: 0 }, { x: 10, z: 0 }] },
-  ],
-};
 function choisir(b: ReturnType<typeof base>, theme: ThemeHabillage, mode: ModeTheme, minute: number, amenagement: Record<string, unknown> | null = null, styleFacade: string | null = null) {
   b.habillage.push(paramsTraceHabillage(theme, mode, { resume: mode === 'choisi' && theme !== 'exterieur' ? 'réglé dans le Studio' : null, amenagement, styleFacade, le: new Date(Date.UTC(2026, 10, 26, 22, minute)).toISOString() }));
 }

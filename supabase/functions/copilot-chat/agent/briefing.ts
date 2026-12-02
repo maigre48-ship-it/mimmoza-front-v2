@@ -55,7 +55,7 @@ function texte(v: unknown, max: number): string {
   if (typeof v !== 'string') return '';
   // Espaces normalisés, caractères de contrôle retirés.
   // deno-lint-ignore no-control-regex
-  const t = v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim();
+  const t = v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').replace(/\s+/g, ' ').trim(); // eslint-disable-line no-control-regex -- retrait voulu des caractères de contrôle
   return t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t;
 }
 

@@ -138,7 +138,7 @@ export async function executerOutilQuartier(input: Record<string, unknown>, env:
 
 /* ─── Dépôt de production ─── */
 
-type ClientAdmin = { from: (t: string) => any; rpc: (f: string, a: Record<string, unknown>) => any };
+type ClientAdmin = { from: (t: string) => any; rpc: (f: string, a: Record<string, unknown>) => any }; // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base) : chaînes de requêtes libres
 
 function rectangle(lat: number, lon: number, rayonM: number) {
   const dLat = rayonM / 111_320, dLon = rayonM / (111_320 * Math.cos((lat * Math.PI) / 180));

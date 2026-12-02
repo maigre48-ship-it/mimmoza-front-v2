@@ -73,7 +73,7 @@ export async function executerOutilDossierClient(_input: Record<string, unknown>
 }
 
 /** Dépôt Supabase (client service) : lecture bornée à l'utilisateur ET à la conversation. */
-export function depotDossierClientSupabase(admin: { from: (t: string) => any }): DepotDossierClient {
+export function depotDossierClientSupabase(admin: { from: (t: string) => any }): DepotDossierClient { // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base) : chaînes de requêtes libres
   return {
     async travaux(userId, conversationId) {
       const { data, error } = await admin.from('studio_jobs').select('id,type,statut,resultat,cree_le,termine_le')

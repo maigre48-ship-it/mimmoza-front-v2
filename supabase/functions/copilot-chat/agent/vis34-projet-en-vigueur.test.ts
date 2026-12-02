@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test : lecture libre des sorties JSON des outils (assertions sur des champs imbriqués) */
 // deno test --no-lock --no-check --node-modules-dir=none -A supabase/functions/copilot-chat/agent/vis34-projet-en-vigueur.test.ts
 // =============================================================================
 // VIS-34 — LE PROJET EN VIGUEUR, de bout en bout, sur le CAS RÉEL du 24/11 (conversation 0113d281, Ascain AI0002 :

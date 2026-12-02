@@ -47,7 +47,7 @@ const LIBELLES: Partial<Record<RegleCle, string>> = {
 };
 
 const court = (idu: string) => idu.length === 14 ? idu.slice(8) : idu;
-const m2 = (n: number) => `${Math.round(n).toLocaleString('fr-FR').replace(/ | /g, ' ')} m²`;
+const m2 = (n: number) => `${Math.round(n).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ')} m²`;
 const surf = (p: ParcelleAvecCentre) => p.surface_m2 ?? p.surface_calculee_m2 ?? 0;
 
 /**

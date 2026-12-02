@@ -153,7 +153,7 @@ export function lecteurRevueSupabase(admin: { from(t: string): unknown; storage?
   if (!admin) return undefined;
   return async ({ userId, jobId, support }) => {
     // deno-lint-ignore no-explicit-any
-    let q = (admin as any).from('studio_jobs').select('id, type, conversation_id, resultat, termine_le')
+    let q = (admin as any).from('studio_jobs').select('id, type, conversation_id, resultat, termine_le') // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base) : chaînes de requêtes libres
       .eq('user_id', userId).eq('statut', 'termine').in('type', support ? [support] : ['visite360', 'image', 'film'])
       .order('termine_le', { ascending: false }).limit(30);
     if (jobId) q = q.eq('id', jobId);
@@ -161,7 +161,7 @@ export function lecteurRevueSupabase(admin: { from(t: string): unknown; storage?
     if (e1 || !Array.isArray(jobs)) return null;
     if (!jobs.length) return { livrables: [], lignes: [] };
     // deno-lint-ignore no-explicit-any
-    const { data: lignes, error: e2 } = await (admin as any).from('revue_commentaires')
+    const { data: lignes, error: e2 } = await (admin as any).from('revue_commentaires') // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base) : chaînes de requêtes libres
       .select('id, job_id, parent_id, auteur_id, lien_id, auteur_nom, support, ancrage, texte, statut, cree_le, maj_le, traite_le')
       .in('job_id', jobs.map((j: LivrableRevue) => j.id)).order('cree_le').limit(1000);
     if (e2 || !Array.isArray(lignes)) return null; // table absente (migration non appliquée)

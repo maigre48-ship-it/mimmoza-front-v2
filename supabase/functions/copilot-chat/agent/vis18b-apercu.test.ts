@@ -26,7 +26,6 @@ const IDU = '93048000AS0249';
 
 const CADASTRE = JSON.parse(await Deno.readTextFile(new URL('../../../../src/spaces/copilot/studio3d/__fixtures__/cadastre-93048000AS0249.json', import.meta.url)));
 const PANORAMAX = JSON.parse(await Deno.readTextFile(new URL('../../../../src/lib/studio/__fixtures__/panoramax-montreuil-AS0249.json', import.meta.url)));
-const PREPARATION_AE0414 = JSON.parse(await Deno.readTextFile(new URL('../../../../src/spaces/copilot/studio3d/__fixtures__/preparation-AE0414.json', import.meta.url))).ligne as PreparationLue;
 
 /** Parcelle telle que la conception la conserve (lot C7b) : contour + voisines. */
 const parcelleAS0249 = () => ({

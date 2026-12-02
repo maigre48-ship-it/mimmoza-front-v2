@@ -21,7 +21,7 @@
 // =============================================================
 
 import {
-  BUCKET_PIECES_JOINTES, lireTexteExtrait, planifierLecture, piecesARetransmettre, validerReference,
+  lireTexteExtrait, planifierLecture, piecesARetransmettre, validerReference,
   type PieceConservee, type PlanLecture, type ReferencePieceJointe,
 } from '../_shared/documents/piecesJointes.ts';
 import { normaliserCodeZone, plagesLisibles } from '../_shared/documents/lectureCiblee.ts';

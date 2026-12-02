@@ -142,7 +142,7 @@ export function lecteurLotsSupabase(admin: { from(t: string): unknown } | null, 
   if (!admin || !userId) return undefined;
   return async (conversationId: string) => {
     // deno-lint-ignore no-explicit-any
-    const q = (admin as any).from('vente_lots')
+    const q = (admin as any).from('vente_lots') // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base) : chaînes de requêtes libres
       .select('lot_id, niveau, typologie, shab_m2, exterieur_m2, orientation, azimuts_deg, parkings, prix_grille_eur, prix_force_eur, statut, empreinte_modele, maj_le')
       .eq('conversation_id', conversationId).eq('user_id', userId).limit(2000);
     const { data, error } = await q;

@@ -871,6 +871,7 @@ export function ajusterToiture(regles: RegleConception[], toiture: Toiture | nul
     const e = r.valeurs_par_secteur?.find((x) => x.secteur === r.secteur);
     if (!e) return r;
     const choix = valeurRetenue(e, toiture);
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omission volontaire : la propriété est retirée par déstructuration
     const { toiture: _t, ...sans } = r;
     return { ...sans, valeur: choix.valeur, mesure_retenue: choix.mesure, ...(toiture ? { toiture } : {}), texte: texteSecteurRetenu(r, e, choix) };
   });
@@ -1031,13 +1032,16 @@ export function construireQuestionRegles(
   // Trop long : on RÉDUIT le contenu (jamais de JSON tronqué) — citations, puis sources,
   // puis message, puis articles. 9 règles sans citation tiennent toujours sous 4 000 caractères.
   // Lot Q1 : les citations par secteur et la règle relative suivent le même sort que `texte`.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omission volontaire : la propriété est retirée par déstructuration
   const sansCitations = ({ texte: _t, regle_relative: _rr, ...r }: RegleConception): RegleConception =>
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omission volontaire : la propriété est retirée par déstructuration
     (r.valeurs_par_secteur ? { ...r, valeurs_par_secteur: r.valeurs_par_secteur.map(({ texte: _x, ...e }) => e) } : r);
   const etapes: Array<(r: RegleConception) => RegleConception> = [
     (r) => r,
     (r) => sansCitations(r),
     (r0) => { const r = sansCitations(r0); return { ...r, source: texte(r.source, 60) }; },
     (r0) => { const r = sansCitations(r0); return { ...r, source: texte(r.source, 30) }; },
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omission volontaire : la propriété est retirée par déstructuration
     (r0) => { const { article: _a, ...r } = sansCitations(r0); return { ...r, source: texte(r.source, 30) }; },
   ];
   let s = '';

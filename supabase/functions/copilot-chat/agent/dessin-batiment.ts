@@ -164,7 +164,7 @@ export async function modeleParEmpreinte(depot: DepotModele, userId: string, con
 }
 
 /** Lecture Supabase (service), bornée à l'utilisateur ET à la conversation ; le modèle est revalidé à la lecture. */
-export function depotModeleSupabase(admin: { from(t: string): any }): DepotModele {
+export function depotModeleSupabase(admin: { from(t: string): any }): DepotModele { // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base) : chaînes de requêtes libres
   return {
     async sortiesModele(userId, conversationId) {
       const { data, error } = await admin.from('copilot_tool_calls').select('tool_output')

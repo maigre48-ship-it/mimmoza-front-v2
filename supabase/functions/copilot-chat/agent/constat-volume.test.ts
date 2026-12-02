@@ -5,7 +5,7 @@
 //   · enregistrer_regles_conception : le message ne dit plus « statut estime » pour des règles restées confirmées.
 // Le montage (dépôt en mémoire, faux LLM scripté, outil Studio réel) est repris de studio-mission.test.ts.
 import * as na from 'node:assert/strict';
-import type { ContexteOutilStudio, DepotMission, EtatMission, MissionRow, MoteurDeps, OutilDef, StatutMission, TourLLM } from './types.ts';
+import type { DepotMission, EtatMission, MissionRow, MoteurDeps, OutilDef, StatutMission, TourLLM } from './types.ts';
 import { STATUTS_FINAUX } from './types.ts';
 import { calculerDevis } from './devis.ts';
 import { etatInitial, normaliserRapport, tickMissions } from './mission.ts';
