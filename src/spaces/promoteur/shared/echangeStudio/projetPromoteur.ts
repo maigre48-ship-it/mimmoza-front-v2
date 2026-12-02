@@ -22,7 +22,7 @@ import { controlerImplantation, type ControleImplantation, type Verdict } from "
 import { CATEGORIES_REGLE, extraireReglesRetrait, type EtatRuleset, type ValidationsRegles } from "../../implantation/rulesetReculs.ts";
 import {
   ecartAngle, validerProjet,
-  type BatimentV2, type Changement, type ControleV2, type LectureProjet, type LonLat, type ProjetMimmozaV2, type RegleV2, type SessionV2, type TypeChangement,
+  type BatimentV2, type Changement, type ControleV2, type EnveloppeV2, type LectureProjet, type LonLat, type ProjetMimmozaV2, type RegleV2, type SessionV2, type TypeChangement,
 } from "./mimmozaProjetV2.ts";
 
 /** Mêmes valeurs que `shared/buildingMetrics.ts` (non importé : ce module reste sans alias « @/ »). */
@@ -91,6 +91,8 @@ export interface EntreeProjetPromoteur {
   readonly validations: ValidationsRegles;
   readonly controle: ControleImplantation | null;
   readonly logementsVises: number | null;
+  /** URBA-2 — enveloppe réglementaire indicative (synthèse d'urbanisme, champ `enveloppe_studio`) ; facultative. */
+  readonly enveloppe?: EnveloppeV2 | null;
 }
 
 function geometrieDe(feature: unknown): unknown {
@@ -227,6 +229,8 @@ export function projetDepuisPromoteur(e: EntreeProjetPromoteur): LectureProjet {
     regles: [...reglesFront, ...(base?.regles ?? []).filter((r) => !idsFront.has(r.id))],
     controle: e.controle ? controleVersContrat(e.controle, e.refsFront, e.horodatage) : null,
     extensionsV1: base?.extensionsV1 ?? { implantation: null, compositionArchitecture: null, volumeAiles: null },
+    // URBA-2 : l'enveloppe fournie, sinon celle de la base ; absente → champ omis (copie identique à avant le lot).
+    ...((e.enveloppe ?? base?.enveloppe) ? { enveloppe: e.enveloppe ?? base?.enveloppe } : {}),
   });
 }
 

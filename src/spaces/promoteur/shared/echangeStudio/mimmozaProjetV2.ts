@@ -216,6 +216,39 @@ export interface RenduV2 {
   readonly saison: SaisonV2 | null;
 }
 
+/** URBA-2 — bande de constructibilité (épannelage) comptée depuis la façade sur rue. */
+export interface BandeEnveloppeV2 {
+  readonly nom: string;
+  readonly profondeurDebutM: number;
+  /** null : jusqu'au fond de la parcelle. */
+  readonly profondeurFinM: number | null;
+  readonly hauteurMaxM: number | null;
+  readonly niveauxMax: number | null;
+}
+
+/**
+ * URBA-2 — enveloppe réglementaire INDICATIVE calculée par Mimmoza (synthèse d'urbanisme) : emprise constructible
+ * (intérieur des reculs, WGS 84), plafonds d'emprise, de hauteur et de niveaux, reculs, façade sur rue, bandes. Le
+ * Studio contraint la 3D et les variantes avec elle, ou signale les dépassements. Jamais un avis de conformité.
+ */
+export interface EnveloppeV2 {
+  readonly nature: 'estime';
+  readonly calculeLe: string;
+  readonly zone: string | null;
+  readonly statut: 'calculee' | 'partielle';
+  readonly emprise: GeometrieParcelle | null;
+  readonly empriseMaxM2: number | null;
+  readonly hauteurMaxM: number | null;
+  readonly niveauxMax: number | null;
+  readonly reculs: { readonly voieM: number | null; readonly limitesM: number | null; readonly mode: 'facade_identifiee' | 'pourtour' | 'aucun' };
+  /** Segments de façade sur rue (limite de parcelle côté voie). */
+  readonly facade: readonly (readonly [LonLat, LonLat])[];
+  readonly bandes: readonly BandeEnveloppeV2[];
+  readonly sources: readonly SourceRegleV2[];
+  readonly avertissements: readonly string[];
+  readonly indicatif: true;
+}
+
 export interface PhotoV2 {
   readonly id: string;
   readonly nom: string;
@@ -322,6 +355,8 @@ export interface ProjetMimmozaV2 {
   readonly brief?: BriefV2;
   /** VIS-04 — rendu souhaité (vues, ambiance, saison) ; FACULTATIF, même règle. */
   readonly rendu?: RenduV2;
+  /** URBA-2 — enveloppe réglementaire indicative ; FACULTATIVE (absente : copie validée identique à celle d'avant le lot). */
+  readonly enveloppe?: EnveloppeV2;
 }
 
 export type LectureProjet =
@@ -687,6 +722,64 @@ function renduProjet(v: unknown): RenduV2 {
   };
 }
 
+/** URBA-2 — enveloppe réglementaire (bornes larges, textes bornés, toujours indicative). */
+function enveloppeProjet(v: unknown): EnveloppeV2 {
+  const o = objet(v, 'enveloppe');
+  if (o['nature'] !== 'estime') echec('enveloppe.nature', '« estime » attendu');
+  if (o['indicatif'] !== true) echec('enveloppe.indicatif', 'true attendu');
+  const r = objet(o['reculs'], 'enveloppe.reculs');
+  const emprise = geometrie(o['emprise'], 'enveloppe.emprise');
+  if (emprise !== null && emprise.type !== 'Polygon') echec('enveloppe.emprise', 'Polygon attendu');
+  const nv = o['niveauxMax'];
+  return {
+    nature: 'estime',
+    calculeLe: horodatageValide(o['calculeLe'], 'enveloppe.calculeLe'),
+    zone: texteOuNull(o['zone'], 'enveloppe.zone', 40),
+    statut: parmi(o['statut'], 'enveloppe.statut', ['calculee', 'partielle'] as const),
+    emprise,
+    empriseMaxM2: nombreOuNull(o['empriseMaxM2'], 'enveloppe.empriseMaxM2', 0, 10_000_000),
+    hauteurMaxM: nombreOuNull(o['hauteurMaxM'], 'enveloppe.hauteurMaxM', 0, 400),
+    niveauxMax: nv === null || nv === undefined ? null : entier(nv, 'enveloppe.niveauxMax', 0, 150),
+    reculs: {
+      voieM: nombreOuNull(r['voieM'], 'enveloppe.reculs.voieM', 0, 200),
+      limitesM: nombreOuNull(r['limitesM'], 'enveloppe.reculs.limitesM', 0, 200),
+      mode: parmi(r['mode'], 'enveloppe.reculs.mode', ['facade_identifiee', 'pourtour', 'aucun'] as const),
+    },
+    facade: tableau(o['facade'] ?? [], 'enveloppe.facade', 50).map((x, i) => {
+      const t = tableau(x, `enveloppe.facade[${String(i)}]`, 2);
+      if (t.length !== 2) echec(`enveloppe.facade[${String(i)}]`, 'segment [a, b] attendu');
+      return [lonLat(t[0], `enveloppe.facade[${String(i)}][0]`), lonLat(t[1], `enveloppe.facade[${String(i)}][1]`)] as const;
+    }),
+    bandes: tableau(o['bandes'] ?? [], 'enveloppe.bandes', 6).map((x, i) => {
+      const c = `enveloppe.bandes[${String(i)}]`;
+      const b = objet(x, c);
+      const n = b['niveauxMax'];
+      return {
+        nom: texteNonVide(b['nom'], `${c}.nom`, 60),
+        profondeurDebutM: nombre(b['profondeurDebutM'], `${c}.profondeurDebutM`, 0, 500),
+        profondeurFinM: nombreOuNull(b['profondeurFinM'], `${c}.profondeurFinM`, 0, 500),
+        hauteurMaxM: nombreOuNull(b['hauteurMaxM'], `${c}.hauteurMaxM`, 0, 400),
+        niveauxMax: n === null || n === undefined ? null : entier(n, `${c}.niveauxMax`, 0, 150),
+      };
+    }),
+    sources: tableau(o['sources'] ?? [], 'enveloppe.sources', 20).map((x, i) => {
+      const c = `enveloppe.sources[${String(i)}]`;
+      const s = objet(x, c);
+      const page = s['page'];
+      return {
+        documentId: texteOuNull(s['documentId'], `${c}.documentId`, 120),
+        intitule: texteOuNull(s['intitule'], `${c}.intitule`, 300),
+        article: texteOuNull(s['article'], `${c}.article`, 120),
+        extrait: texteOuNull(s['extrait'], `${c}.extrait`, 600),
+        page: page === null || page === undefined ? null : entier(page, `${c}.page`, 0, 100_000),
+        date: texteOuNull(s['date'], `${c}.date`, 40),
+      };
+    }),
+    avertissements: tableau(o['avertissements'] ?? [], 'enveloppe.avertissements', 20).map((x, i) => texte(x, `enveloppe.avertissements[${String(i)}]`, 400)),
+    indicatif: true,
+  };
+}
+
 /** Une adresse de photo : https, sans donnée binaire embarquée. */
 export function urlPhotoAdmise(u: unknown): u is string {
   if (typeof u !== 'string' || u.length > 2000) return false;
@@ -882,13 +975,14 @@ function omissions(v: unknown): ProjetMimmozaV2['omissions'] {
 }
 
 const CLES: Readonly<Record<string, readonly string[]>> = {
-  projet: ['format', 'version', 'projetId', 'etudeId', 'revision', 'parentEmpreinte', 'horodatage', 'origine', 'session', 'site', 'repere', 'batiments', 'acces', 'programme', 'photos', 'regles', 'controle', 'extensionsV1', 'omissions', 'brief', 'rendu'],
+  projet: ['format', 'version', 'projetId', 'etudeId', 'revision', 'parentEmpreinte', 'horodatage', 'origine', 'session', 'site', 'repere', 'batiments', 'acces', 'programme', 'photos', 'regles', 'controle', 'extensionsV1', 'omissions', 'brief', 'rendu', 'enveloppe'],
   site: ['communeInsee', 'adresse', 'pointAdresse', 'parcelles', 'relief', 'reliefOmis'],
   batiments: ['id', 'nom', 'nature', 'centre', 'rotationDeg', 'largeurM', 'profondeurM', 'niveaux', 'hauteurM', 'niveauEntree', 'ailes', 'emprise', 'refs'],
   acces: ['id', 'type', 'position', 'largeurM', 'nature'],
   programme: ['logementsVises', 'logementsModelises', 'surfacePlancherM2', 'brief', 'commandeArchitecture', 'typologies', 'mix'],
   brief: ['cible', 'gamme', 'directionStyle', 'palette', 'materiaux', 'references', 'precisions'],
   rendu: ['vues', 'ambiance', 'saison'],
+  enveloppe: ['nature', 'calculeLe', 'zone', 'statut', 'emprise', 'empriseMaxM2', 'hauteurMaxM', 'niveauxMax', 'reculs', 'facade', 'bandes', 'sources', 'avertissements', 'indicatif'],
   photos: ['id', 'nom', 'type', 'url', 'priseLe', 'position', 'directionDeg'],
   regles: ['id', 'champ', 'categorie', 'valeur', 'unite', 'zone', 'source', 'provenance', 'validation', 'etat'],
 };
@@ -905,6 +999,7 @@ function champsInconnus(o: Record<string, unknown>): string[] {
   verifier(o['programme'], CLES['programme']!, 'programme.');
   verifier(o['brief'], CLES['brief']!, 'brief.');
   verifier(o['rendu'], CLES['rendu']!, 'rendu.');
+  verifier(o['enveloppe'], CLES['enveloppe']!, 'enveloppe.');
   for (const liste of ['batiments', 'acces', 'photos', 'regles'] as const) {
     const t = o[liste];
     if (Array.isArray(t)) t.forEach((x, i) => verifier(x, CLES[liste]!, `${liste}[${String(i)}].`));
@@ -946,6 +1041,8 @@ export function validerProjet(v: unknown): LectureProjet {
       // VIS-04 : facultatifs, posés SEULEMENT s'ils sont présents (rétrocompatibilité octet pour octet).
       ...(o['brief'] === null || o['brief'] === undefined ? {} : { brief: briefProjet(o['brief']) }),
       ...(o['rendu'] === null || o['rendu'] === undefined ? {} : { rendu: renduProjet(o['rendu']) }),
+      // URBA-2 : facultative, posée SEULEMENT si présente (même règle).
+      ...(o['enveloppe'] === null || o['enveloppe'] === undefined ? {} : { enveloppe: enveloppeProjet(o['enveloppe']) }),
     };
     return { ok: true, projet, migreDepuisV1: false, avertissements: champsInconnus(o) };
   } catch (e) {

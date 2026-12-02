@@ -52,7 +52,10 @@ for (const mode of MODES) {
 
 Deno.test('CONFIG-1 registre ALLUMÉ — complétude : TOOLS ⇄ META_COPILOT ∪ META_INTERRUPTEURS', () => {
   const noms: string[] = index.TOOLS.map((t: { name: string }) => t.name);
-  na.deepEqual([...noms].sort(), [...Object.keys(META_COPILOT), ...Object.keys(META_INTERRUPTEURS)].sort());
+  // URBA-1 : META_INTERRUPTEURS porte aussi synthese_urbanisme (interrupteur COPILOT_SYNTHESE_URBANISME, ÉTEINT ici) :
+  // la complétude porte sur les interrupteurs ALLUMÉS dans ce test, soit mission_carte seul.
+  na.ok(META_INTERRUPTEURS.mission_carte);
+  na.deepEqual([...noms].sort(), [...Object.keys(META_COPILOT), 'mission_carte'].sort());
   const d = index.REGISTRE.obtenir('mission_carte');
   na.equal(d.confirmation, 'carte');
   na.equal(d.risque, 'eleve');

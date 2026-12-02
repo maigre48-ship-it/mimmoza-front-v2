@@ -1,6 +1,8 @@
 import { corsHeaders } from "../_shared/cors.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, StandardFonts } from "https://esm.sh/pdf-lib@1.17.1";
+// URBA-3 : points d'accès Géorisques actuels + lecture des réponses (partagés avec le rejeu hors ligne).
+import { buildV1Endpoints, fusionnerPpr, mapCount, mapPprFlags } from "./logique.ts";
 
 type Niveau = "faible" | "modere" | "eleve" | "tres_eleve";
 
@@ -465,47 +467,8 @@ async function fetchJson(url: string, retries = 2): Promise<any> {
   throw lastErr;
 }
 
-function buildV1Endpoints(input: {
-  lat: number;
-  lon: number;
-  commune_insee?: string;
-  radius_m: number;
-}) {
-  const { lat, lon, commune_insee, radius_m } = input;
-  const latlon = `${lon},${lat}`;
-
-  return {
-    radon: commune_insee
-      ? `https://georisques.gouv.fr/api/v1/radon?code_insee=${commune_insee}`
-      : `https://georisques.gouv.fr/api/v1/radon?latlon=${latlon}`,
-
-    zonage_sismique:
-      `https://georisques.gouv.fr/api/v1/zonage_sismique?latlon=${latlon}`,
-
-    // ✅ RGA: candidates (latlon + code_insee fallback)
-    rga_candidates: [
-      `https://georisques.gouv.fr/api/v1/rga?latlon=${latlon}`,
-      ...(commune_insee ? [`https://georisques.gouv.fr/api/v1/rga?code_insee=${commune_insee}`] : []),
-    ],
-
-    cavites:
-      `https://georisques.gouv.fr/api/v1/cavites?latlon=${latlon}&rayon=${radius_m}`,
-
-    ppr: commune_insee
-      ? `https://georisques.gouv.fr/api/v1/ppr?code_insee=${commune_insee}`
-      : `https://georisques.gouv.fr/api/v1/ppr?latlon=${latlon}`,
-
-    icpe:
-      `https://georisques.gouv.fr/api/v1/installations_classees?latlon=${latlon}&rayon=${radius_m}`,
-
-    // ⚠️ SIS: endpoint v1 non exposé sous /sis dans ton cas (404).
-    sis_candidates: [
-      `https://georisques.gouv.fr/api/v1/sis?latlon=${latlon}&rayon=${radius_m}`,
-      `https://georisques.gouv.fr/api/v1/infosols?latlon=${latlon}&rayon=${radius_m}`,
-      `https://georisques.gouv.fr/api/v1/sites_sols_pollues?latlon=${latlon}&rayon=${radius_m}`,
-    ],
-  } as const;
-}
+// URBA-3 : points d'accès Géorisques ACTUELS (les anciens /api/v1/ppr, /sis, /infosols, /sites_sols_pollues répondent
+// 404 « No endpoint ») et lecture des réponses : logique.ts, partagé avec le rejeu hors ligne.
 
 // Mappers permissifs (MVP)
 function mapRadon(json: any): number | undefined {
@@ -515,44 +478,6 @@ function mapRadon(json: any): number | undefined {
 function mapSismique(json: any): number | undefined {
   const v = Number(json?.zone ?? json?.niveau ?? json?.zonage ?? NaN);
   return Number.isFinite(v) ? v : undefined;
-}
-
-function mapCount(json: any): number {
-  if (!json) return 0;
-  if (Array.isArray(json)) return json.length;
-  if (Array.isArray(json?.data)) return json.data.length;
-  if (Array.isArray(json?.features)) return json.features.length;
-  const n = Number(json?.count ?? json?.total ?? json?.nombre ?? 0);
-  return Number.isFinite(n) ? n : 0;
-}
-
-// ✅ PPR mapping plus robuste (liste-aware)
-function mapPprFlags(json: any): { pprn?: boolean; pprt?: boolean; inond?: boolean } {
-  if (!json) return { pprn: false, pprt: false, inond: false };
-
-  const arr =
-    Array.isArray(json) ? json
-      : Array.isArray(json?.data) ? json.data
-      : Array.isArray(json?.features) ? json.features
-      : null;
-
-  if (!arr) {
-    const pprn = Boolean(json?.pprn ?? json?.has_pprn ?? false);
-    const pprt = Boolean(json?.pprt ?? json?.has_pprt ?? false);
-    const inond = Boolean(json?.inondation ?? json?.zone_inondable ?? false);
-    return { pprn, pprt, inond };
-  }
-
-  const hasAny = arr.length > 0;
-  const text = JSON.stringify(arr).toLowerCase();
-
-  const pprt = hasAny && (text.includes("pprt") || text.includes("technologique"));
-  const inond =
-    hasAny &&
-    (text.includes("inond") || text.includes("inondation") || text.includes("submersion"));
-  const pprn = hasAny && !pprt;
-
-  return { pprn, pprt, inond };
 }
 
 // ---------------------------------------------------------------------------
@@ -752,13 +677,18 @@ Deno.serve(async (req) => {
       }
     }
 
-    const [radon, sism, cavites, ppr, icpe] = await Promise.all([
+    const [radon, sism, cavites, icpe, ...pprPoint] = await Promise.all([
       tryFetch("radon", urls.radon),
       tryFetch("zonage_sismique", urls.zonage_sismique),
       tryFetch("cavites", urls.cavites),
-      tryFetch("ppr", urls.ppr),
       tryFetch("icpe", urls.icpe),
+      ...urls.ppr_point.map((u, k) => tryFetch(`ppr_${k}`, u)),
     ]);
+    // URBA-3 : PPR au POINT (pprn, pprt, pprm) ; repli à la commune si la recherche au point a entièrement échoué.
+    let ppr = fusionnerPpr(pprPoint);
+    if (!ppr && urls.ppr_commune.length) ppr = fusionnerPpr(await Promise.all(urls.ppr_commune.map((u, k) => tryFetch(`ppr_commune_${k}`, u))));
+    coverage["ppr"] = ppr ? "ok" : (Object.keys(coverage).filter((k) => k.startsWith("ppr_")).some((k) => coverage[k] === "error") ? "error" : "missing");
+    for (const k of Object.keys(coverage)) if (k.startsWith("ppr_")) delete coverage[k];
 
     // ✅ RGA via fallback candidates (latlon + code_insee)
     const rgaRaw = await tryFetchFallback("rga", [...urls.rga_candidates], coverage, fetch_debug);

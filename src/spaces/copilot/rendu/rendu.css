@@ -101,6 +101,9 @@
 .mzr-statut { margin: 0; font-size: 13px; font-weight: 500; color: var(--mzr-texte-2); }
 .mzr-statut--a_actualiser { color: var(--mzr-orange); }
 .mzr-statut--en_cours { color: var(--mzr-accent); }
+/* URBA-1 : contraintes réglementaires — jamais de vert « conforme » ; orange = à vérifier, rouge = constaté. */
+.mzr-statut--a_verifier, .mzr-statut--ambigue, .mzr-statut--non_verifie, .mzr-statut--a_verifier_professionnel, .mzr-statut--insuffisant { color: var(--mzr-orange); }
+.mzr-statut--constate { color: var(--mzr-rouge, #b42318); }
 .mzr-progression { height: 4px; border-radius: 4px; background: var(--mzr-surface); overflow: hidden; }
 .mzr-progression span { display: block; height: 100%; background: var(--mzr-accent); border-radius: 4px; }
 .mzr-progression--indeterminee { animation: mzr-va-et-vient 1.4s ease-in-out infinite; }
@@ -214,3 +217,14 @@
 .mzr-plan-incertitude--bloquante { color: var(--mzr-orange); font-weight: 600; }
 .mzr-plan-question { border: 0; margin: 6px 0 0; padding: 0; }
 .mzr-plan-question legend { font-size: 14px; margin-bottom: 4px; }
+
+/* MARCHE-1 — étude de marché : avertissements, donnée absente, volets de détail, typologies, carte des ventes. */
+.mzr-avertissements { margin: 4px 0 8px; padding: 6px 10px 6px 26px; border-left: 3px solid var(--mzr-orange); background: color-mix(in srgb, var(--mzr-orange) 8%, transparent); font-size: 13px; }
+.mzr-absent { color: var(--mzr-texte-2); font-style: italic; font-size: 0.8em; }
+.mzr-volets { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; }
+.mzr-barre { display: inline-block; height: 8px; max-width: 80px; margin-right: 6px; border-radius: 2px; background: var(--mzr-accent); vertical-align: middle; }
+.mzr-carte { margin: 6px 0; max-width: 360px; }
+.mzr-carte svg { width: 100%; height: auto; display: block; }
+.mzr-pastille { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; }
+.mzr-manques { font-size: 13px; margin: 6px 0; }
+.mzr-manques ul { margin: 4px 0 0; padding-left: 18px; }

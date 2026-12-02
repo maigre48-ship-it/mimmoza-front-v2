@@ -1296,7 +1296,7 @@ if (!generatedImageUrl) return null;
     const salePriceEurM2Hab = Number((bilanAss?.salePriceEurM2Hab as number | undefined) ?? 0);
     const worksCostEurM2Sdp = Number((bilanAss?.worksCostEurM2Sdp as number | undefined) ?? 0);
     const _financingRatePct = Number((bilanAss?.financingRatePct as number | undefined) ?? 4);
-    const _marketingPctCa   = Number((bilanAss?.marketingPctCa as number | undefined) ?? 2);
+    const _marketingPctCa   = Number((bilanAss?.marketingPctCa as number | undefined) ?? 5);
     const _moePct           = Number((bilanAss?.moePct as number | undefined) ?? 10);
 
     // Extraire PLU depuis ruleset Supabase

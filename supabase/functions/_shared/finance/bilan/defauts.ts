@@ -44,7 +44,7 @@ export const DEFAUTS = {
   diversEur: { valeur: 8000, unite: '€', libelle: 'Divers montage', origine: `${PAGE} miscEur` },
   tvaHonorairesPct: { valeur: 20, unite: '%', libelle: 'TVA sur honoraires', origine: 'src/lib/bim/commandesBim.ts TAUX_TVA_ADMIS (taux normal)' },
   // ── Commercial, taxes, structure ──
-  commercialisationPctCa: { valeur: 2, unite: '% CA', libelle: 'Commercialisation', origine: `${PAGE} marketingPctCa` },
+  commercialisationPctCa: { valeur: 5, unite: '% CA', libelle: 'Commercialisation', origine: `${PAGE} marketingPctCa (5 % : décision D2 d'Albé, intégration 5)` },
   commercialisationFixeEur: { valeur: 0, unite: '€', libelle: 'Commercialisation (forfait)', origine: `${PAGE} marketingFixedEur` },
   communicationEur: { valeur: 0, unite: '€', libelle: 'Communication', origine: NON_RENSEIGNE },
   taxeAmenagementEurM2Sdp: { valeur: 80, unite: '€/m² SDP', libelle: 'Taxe d\'aménagement', origine: `${REFS} TAXE_AMENAGEMENT_EUR_M2_SDP` },

@@ -76,7 +76,7 @@ export function casDuRapport(): LigneRapport[] {
     travaux_eur: r.travaux! + H.vrd + H.demo, honoraires_eur: r.honoraires!, assurances_eur: 0, taxes_eur: H.taxes,
     commercialisation_eur: r.commercialisation!, financement_eur: r.fraisFinanciers!, aleas_eur: r.aleas!, autres_couts_eur: 0,
   };
-  const b = calculateChatBilan({ base_montants: 'HT', surface_vendable_m2: shabDe(CAS_A), prix_vente_m2_eur: H.prix, ...tchat, recettes: undefined, marge_cible_pct: H.marge }) as unknown as { data: { recettes_eur: number; cout_total_eur: number; resultat_eur: number; marge_sur_ca_pct: number } };
+  const b = calculateChatBilan({ base_montants: 'HT', base_prix_vente: 'HT', surface_vendable_m2: shabDe(CAS_A), prix_vente_m2_eur: H.prix, ...tchat, recettes: undefined, marge_cible_pct: H.marge }) as unknown as { data: { recettes_eur: number; cout_total_eur: number; resultat_eur: number; marge_sur_ca_pct: number } };
   out.push({ id: 'SYNTH-3', titre: 'SYNTHÉTIQUE — tchat (calculateChatBilan), postes du cas A déclarés en montants', entree: ombreTchat(tchat, b.data) });
   const saisi = { prixFoncier: 900_000, coutTotal: 3_900_000, ca: 4_650_000, marge: 750_000, fondsPropres: 500_000, creditPromotion: 2_000_000, tauxCreditPct: 4, dureeMois: 24, triSaisiPct: 15 };
   out.push({ id: 'SYNTH-4', titre: 'SYNTHÉTIQUE — bilan saisi (pages/Bilan.tsx) : crédit 2 M€ à 4 % sur 24 mois, FP 500 k€, TRI saisi 15 %', entree: ombreBilanSaisi({ ...saisi, interetsAffiches: 2_000_000 * 0.04 * 24 / 12, roiAffichePct: 750_000 / 500_000 * 100 }) });

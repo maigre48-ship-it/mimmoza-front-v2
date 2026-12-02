@@ -23,5 +23,6 @@ export const COMPOSANT_PAR_TYPE: Readonly<Record<TypeRendu, { readonly composant
   visite_virtuelle: { composant: 'CarteVisite', fichier: 'composants/CarteVisite.tsx' },
   action: { composant: 'BlocActions', fichier: 'composants/BlocActions.tsx' },
   configurateur_mission: { composant: 'ConfigurateurMission', fichier: 'composants/ConfigurateurMission.tsx' },
+  contraintes_reglementaires: { composant: 'ContraintesReglementaires', fichier: 'composants/ContraintesReglementaires.tsx' },
   bloc_invalide: { composant: 'BlocInvalideRendu', fichier: 'composants/BlocInvalideRendu.tsx' },
 };

@@ -27,6 +27,8 @@ import {
   type MessageBlocs, type MessageBlocsValide, type Provenance, separerBlocsDuTexte, type StatutEtape, type TypeLivrable,
   validerBloc, validerMessageBlocs,
 } from '../../_shared/conversation/blocs.ts';
+// MARCHE-1 : étude de marché DVF (neuf / ancien, typologies, carte, sources datées) → bloc `etude_marche`.
+import { blocDepuisEtude } from '../../_shared/marche/blocEtudeMarche.ts';
 
 /** Interrupteur : COPILOT_REPONSE_BLOCS=actif (comparaison stricte), éteint par défaut. */
 export function reponseBlocsActive(lire: (k: string) => string | undefined): boolean {
@@ -142,10 +144,38 @@ export function tachesDepuisEtat(sortie: unknown): BlocProgressionTaches | null 
   return etapes.length ? { type: 'progression_taches', titre: 'Tâches du projet', origine: 'v_jobs', etapes } : null;
 }
 
+/**
+ * MARCHE-1 : étude de marché depuis la sortie de get_dvf_comparables (champ `data.etude`, relayé par summarizeDvfDedicated
+ * depuis dvf-comparables-v1 ≥ 2.1.0). Null sans étude (ancienne fonction, repli SmartScore, erreur) : rien n'est inventé.
+ */
+export function etudeMarcheDepuisDvf(sortie: unknown): Bloc | null {
+  const s = obj(sortie);
+  if (s.status !== 'ok') return null;
+  const etude = obj(obj(s.data).etude);
+  const insee = tx(obj(obj(etude.perimetre).commune).insee, 10);
+  const ref = `${idSur(tx(s.source, 60) ?? 'dvf')}:${insee ? idSur(insee) : 'commune'}`;
+  // Les boutons d'export PDF / Word sont ceux du composant (générés dans le navigateur depuis CE bloc).
+  return blocDepuisEtude(etude, { ref });
+}
+
+/**
+ * URBA-1 : bloc « contraintes réglementaires » de la sortie de synthese_urbanisme (versions urba-1 et urba-2). Le bloc
+ * est construit par le code dans plu-reglement-v1 (action « synthese ») ; il est REVALIDÉ ici par le contrat.
+ */
+export function contraintesDepuisSynthese(sortie: unknown): Bloc | null {
+  const s = obj(sortie);
+  const d = obj(s.data);
+  if (s.status !== 'ok' || (d.version !== 'urba-1' && d.version !== 'urba-2')) return null;
+  const v = validerBloc(d.bloc_affichage);
+  return v.erreur === null && v.bloc.type === 'contraintes_reglementaires' ? v.bloc as Bloc : null;
+}
+
 /** Composants que la sortie d'un outil permet (validés par le contrat ; un composant refusé n'est jamais proposé). */
 export function composantsDeSortie(nomOutil: string, sortie: unknown): Bloc[] {
   const brut: (Bloc | null)[] = nomOutil === 'projet_bilan' ? [syntheseDepuisBilan(sortie)]
     : nomOutil === 'projet_etat' ? [variantesDepuisEtat(sortie), grilleDepuisEtat(sortie), tachesDepuisEtat(sortie)]
+    : nomOutil === 'get_dvf_comparables' ? [etudeMarcheDepuisDvf(sortie)]
+    : nomOutil === 'synthese_urbanisme' ? [contraintesDepuisSynthese(sortie)]
     : [];
   return brut.filter((b): b is Bloc => b !== null).filter((b) => validerBloc(b).erreur === null);
 }
@@ -175,6 +205,8 @@ function resumeBloc(b: Bloc): string {
     case 'grille_livrables': return `${b.livrables.length} livrable(s) réel(s) : ${b.livrables.slice(0, 4).map((l) => l.titre).join(', ')}`;
     case 'galerie_variantes': return `${b.variantes.length} variante(s) du projet : ${b.variantes.map((v) => v.nom).join(', ')}`;
     case 'progression_taches': return `${b.etapes.length} tâche(s) suivie(s) (v_jobs)`;
+    case 'etude_marche': return `Étude de marché DVF${b.zone ? ` — ${b.zone}` : ''} : neuf / ancien, typologies, carte, sources datées, export PDF et Word`;
+    case 'contraintes_reglementaires': return `Contraintes réglementaires${b.zone ? ` (zone ${b.zone})` : ''} : ${b.regles.length} règle(s), ${b.risques.length} servitude(s) ou risque(s), statut ${b.statutGlobal}`;
     default: return b.type;
   }
 }
@@ -192,6 +224,7 @@ export const CONSIGNE_BLOCS = [
   '- Choisis ceux qui servent la demande et écris leur marqueur, seul sur sa ligne, là où le composant doit apparaître ; écris le texte autour (court).',
   '- Tu ne crées aucun composant et tu ne recopies pas leurs chiffres dans le texte : le composant les affiche, avec leur source.',
   '- Sans composant proposé, réponds en texte comme d’habitude.',
+  '- Étude de marché : le composant porte les chiffres sourcés et datés, la carte et les boutons d’export PDF / Word. Pour un document d’étude de marché, affiche-le ; écris autour la lecture du marché, les données manquantes (prix du neuf absent : dis-le, ne l’estime jamais) et les avertissements (échantillon faible, périmètre élargi).',
 ].join('\n');
 
 /**
@@ -256,6 +289,7 @@ const LIBELLES_OUTIL: Record<string, string> = {
   studio_catalogue: 'Recherche dans le catalogue du Studio', studio_commande: 'Commande envoyée au Studio', studio_attendre: 'Attente du compte rendu du Studio',
   get_parcel_summary: 'Analyse du terrain', get_etude_parcelle: 'Analyse du terrain', get_parcel_plu: 'Vérification des contraintes (PLU)',
   get_dvf_comparables: 'Étude du marché', get_bilan_promoteur: 'Lecture du bilan', calculer_bilan_financier: 'Calcul du bilan',
+  synthese_urbanisme: 'Synthèse d’urbanisme (règlement, servitudes, risques)',
 };
 
 export interface EtatAppel { id: string; nom: string; statut: 'en_cours' | 'termine' | 'echec'; etape?: string | null }

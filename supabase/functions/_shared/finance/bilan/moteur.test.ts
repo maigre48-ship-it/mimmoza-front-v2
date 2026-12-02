@@ -135,7 +135,7 @@ test('postes de la page comptés par défaut, avec leur source, et modifiables u
   assert.equal(ligne('honoraires.divers'), 8000);
   assert.equal(ligne('foncier.frais'), 500_000 * 0.075);
   assert.equal(ligne('taxes.amenagement'), 1000 * 80);
-  assert.equal(ligne('commercial.pct'), 820 * 5000 * 0.02);
+  assert.equal(ligne('commercial.pct'), 820 * 5000 * 0.05);                // 5 % du CA : décision D2 (intégration 5)
   assert.equal(ligne('financier.dossier'), 8000);
   const h = (cle: string) => r.hypotheses.find((x) => x.cle === cle)!;
   assert.equal(h('betPct').source, 'defaut');
@@ -355,10 +355,10 @@ test('sensibilité : 6 variables × 4 pas, sens de variation attendus', () => {
   assert.ok(d('taux', 10) < 0 && d('taux', -10) > 0);
   assert.ok(d('duree', 10) < 0);                                     // chantier plus long : plus d'intérêts
   assert.ok(d('vitesse', 10) >= 0 && d('vitesse', -10) <= 0);       // ventes plus rapides : encours plus court
-  // Prix +10 % : la marge gagne 10 % du CA moins la commercialisation (2 %), plus les intérêts économisés
+  // Prix +10 % : la marge gagne 10 % du CA moins la commercialisation (5 %, décision D2), plus les intérêts économisés
   // (encaissements plus forts → encours plus faible) — décomposition exacte.
   const base = calculerBilanUnique(e), haut = calculerBilanUnique(e, { prix: 1.1 });
-  proche(d('prix', 10), 0.1 * 4_649_400 * 0.98 + (base.indicateurs.interets.valeur - haut.indicateurs.interets.valeur), 0.02);
+  proche(d('prix', 10), 0.1 * 4_649_400 * 0.95 + (base.indicateurs.interets.valeur - haut.indicateurs.interets.valeur), 0.02);
   assert.ok(base.indicateurs.interets.valeur > haut.indicateurs.interets.valeur);
 });
 

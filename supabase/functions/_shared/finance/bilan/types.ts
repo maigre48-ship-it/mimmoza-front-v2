@@ -116,6 +116,9 @@ export interface EntreesFoncier {
   readonly liberationEur?: number;
   /** TVA grevant le prix du foncier (%) — 0 par défaut (vendeur non assujetti). */
   readonly tvaPct?: number;
+  /** BILAN-2 : droit fixe d'enregistrement (€), ex. 125 € pour un assujetti qui prend l'engagement de construire
+   *  (CGI art. 1594-0 G A et 691 bis ; BOI-ENR-DMTOI-10-40). Absent : aucune ligne. */
+  readonly droitFixeEur?: number;
 }
 
 export interface EntreesSurfaces {
@@ -167,6 +170,24 @@ export interface EntreesCommercial {
   /** Autres coûts déclarés (forfait, adaptateur du tchat). */
   readonly autresEur?: number;
   readonly tvaPct?: number;
+  /** BILAN-2 : taxe d'aménagement et redevance d'archéologie préventive au calcul réglementaire.
+   *  Fournie, elle REMPLACE le forfait `taxeAmenagementEurM2Sdp`. */
+  readonly taxeAmenagement?: TaxeAmenagementDetail;
+}
+
+/**
+ * BILAN-2 — taxe d'aménagement (C. urb. L. 331-1 s., CGI art. 1635 quater A s.) et RAP (C. patrimoine L. 524-7) :
+ * assiette = (surface taxable − 50 % × surface abattue) × valeur forfaitaire de l'année ;
+ * TA = assiette × (taux communal + taux départemental) ; RAP = assiette × taux RAP.
+ */
+export interface TaxeAmenagementDetail {
+  readonly surfaceTaxableM2: number;
+  /** Surface bénéficiant de l'abattement de 50 % (logements aidés, 100 premiers m² d'une résidence principale). */
+  readonly surfaceAbattueM2?: number;
+  readonly valeurForfaitaireEurM2: number;
+  readonly tauxCommunalPct: number;
+  readonly tauxDepartementalPct: number;
+  readonly tauxRapPct: number;
 }
 
 /**

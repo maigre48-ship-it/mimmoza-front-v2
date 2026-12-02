@@ -133,9 +133,14 @@ import { JETON_VALEUR_EUR as JETON_VALEUR_EUR_CATALOGUE, MARGE_CHAT as MARGE_CHA
 // Intégration MPP 3 : suivi des travaux du service moteur (file moteur_jobs, T1.5) de la conversation.
 import { blocSuiviMoteur, type ClientMoteur, portMoteurSupabase } from '../_shared/moteur/fileMoteur.ts';
 import { lireAction } from '../_shared/conversation/blocs.ts';
+// MARCHE-1 : étude de marché DVF (dvf-comparables-v1 ≥ 2.1.0) relayée au modèle, bornée.
+import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
 // CONFIG-1 : mission à la carte dans le chat, derrière COPILOT_MISSION_CARTE=actif (éteint : TOOLS, golden et registre inchangés).
 import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte, missionCartePertinente, OUTIL_MISSION_CARTE, outilsMissionCarte } from './agent/mission-carte.ts';
 import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
+// URBA-1 : synthèse d'urbanisme dans le chat, derrière COPILOT_SYNTHESE_URBANISME=actif (éteint : TOOLS, golden et registre inchangés).
+import { executerSyntheseUrbanisme, OUTIL_URBANISME, outilsUrbanisme, type SourcesUrbanisme, urbanismeActif, urbanismePertinent } from './agent/urbanisme.ts';
+import { chercherContourParcelle } from './agent/conception.ts';
 import { grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
 import { CATALOGUE as CATALOGUE_STUDIO_REGISTRE } from './agent/agent-bim17.ts';
@@ -235,6 +240,12 @@ import { chargerBlocMemoire, projetDuContexte } from './agent/memoire.ts';
 import { DOCTRINE_MISSIONS_CHAT } from './agent/prompt-promoteur.ts';
 import { AVIS_SANS_CONCLUSION, avecConsigneCloture, clotureSansConclusion } from './agent/cloture-tour.ts';
 import { avisCalculNonMoteur, calculParMoteur, CONSIGNE_PAS_DE_CALCUL, expressionsCalculees } from './agent/garde-calcul.ts';
+import { situationFiscale } from '../_shared/dispositifs/situation-fiscale.ts';
+// ORCH-3 : capacité réglementaire calculée par le code, parcours « que construire + variantes », garde des variantes rédigées.
+import {
+  AVIS_VARIANTES_REDIGEES, consigneConstruire, demandeQueConstruire, demandeVariantes, executerCalculerCapacite, OUTIL_CALCULER_CAPACITE,
+  OUTIL_CALCULER_CAPACITE_DEF, OUTILS_CONSTRUIRE, variantesDuStudio, variantesRedigees,
+} from './agent/capacite.ts';
 import { messageNumeroNonReconnu, numeroNonReconnu } from './agent/adresse-precision.ts';
 // Lot C3 : la note affichée dans la carte et la consigne destinée au modèle sont deux champs distincts.
 import { textesRepliZonageSeul } from './agent/cartes-plu.ts';
@@ -1754,6 +1765,9 @@ function summarizeDvfDedicated(
         comparables: comps.slice(0, 10).map((c) =>
           pick(c, ['date', 'price_m2', 'surface_m2', 'type_local', 'distance_m', 'commune', 'adresse']),
         ),
+        // MARCHE-1 : étude complète (neuf / ancien, typologies, évolution, carte, sources datées), seulement si la
+        // fonction la fournit (v2.1.0) : sans elle, la sortie est identique à avant.
+        ...(etudePourChat(root.etude) ? { etude: etudePourChat(root.etude) } : {}),
       },
     };
   }
@@ -2535,7 +2549,9 @@ function summarizeMarketStudy(
           + "N'écris jamais « rayon X km » pour ces chiffres : cite le périmètre réel. "
           + "Si perimetre = 'departement', dis explicitement qu'aucune médiane communale n'était calculable et que le chiffre est départemental. "
           + "Si nb_transactions_plafonne est vrai, écris « au moins N », jamais « N ». "
-          + "Les bornes min/max sont écrêtées à 500 et 25 000 €/m² par le filtrage : ne présente pas la fourchette comme l'amplitude réelle du marché.",
+          + "Les bornes min/max sont écrêtées à 500 et 25 000 €/m² par le filtrage : ne présente pas la fourchette comme l'amplitude réelle du marché. "
+          + "Ce bloc MÉLANGE neuf (VEFA) et ancien, maisons et appartements : ce n'est ni un prix du neuf ni un prix par type ; pour ceux-là, get_dvf_comparables.",
+        segments: 'neuf_et_ancien_melanges',
       } : null,
       // market-study « correctif B » : les onze parts démographiques ne sont
       // alimentées par AUCUNE requête communale — elles sortaient d'une table
@@ -4074,7 +4090,11 @@ const TOOLS: ToolDef[] = [
         tmi: {
           type: 'number',
           enum: [0, 11, 30, 41, 45],
-          description: "Taux marginal d'imposition en %. Défaut 30. Décisif pour un amortissement.",
+          description: "Taux marginal d'imposition en %. Défaut 30. Décisif pour un amortissement (Jeanbrun). SANS EFFET sur une réduction d'impôt (Denormandie, Loc'Avantages) : ne la demande pas pour elles.",
+        },
+        impot_revenu_annuel: {
+          type: 'number',
+          description: "Réduction d'impôt (Denormandie, Loc'Avantages) : impôt sur le revenu annuel du foyer AVANT la réduction, en €. Sert à vérifier qu'il absorbe la réduction annuelle (la fraction non imputée est perdue). Ne l'invente pas : demande-le seulement si l'utilisateur veut savoir s'il en profitera en entier.",
         },
         loyer_mensuel: { type: 'number', description: 'Loyer mensuel hors charges envisagé en €, pour vérifier le plafond.' },
         duree_engagement: {
@@ -4102,7 +4122,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'calculer_bilan_financier',
-    description: "CALCULE un bilan de promotion / achat-travaux-revente directement dans le tchat, sans ouvrir de page, à partir des montants fournis ou expressément acceptés par l’utilisateur. Utilise le moteur financier partagé avec la page Bilan. Recettes de VENTE totales, dix postes de coûts, base HT ou TTC confirmée. Réutilise les chiffres déjà donnés dans l’échange ; lors d’une variante, conserve les autres données du dernier bilan du même projet. Ne transforme jamais un montant absent en zéro. L’outil retourne les données manquantes, ou le coût total, le solde avant fiscalité, la marge sur CA, le seuil d’équilibre et des sensibilités. Les chiffres issus des outils de coûts ou du marché restent des hypothèses à faire accepter. Ne remplace pas un business plan d’EXPLOITATION hôtelière, EHPAD ou locative par un bilan de vente ; clarifie si l’utilisateur souhaite vendre le bâtiment ou l’exploiter. Ne persiste pas de bilan dans l’opération et ne valide pas sa faisabilité.",
+    description: "CALCULE un bilan de promotion / achat-travaux-revente directement dans le tchat, sans ouvrir de page, à partir des montants fournis ou expressément acceptés par l’utilisateur. Utilise le moteur financier partagé avec la page Bilan. MODE PROGRAMME dès qu’une SDP est connue : passe sdp_m2, prix_vente_m2_eur, foncier_eur et seulement ce que l’utilisateur a dit (base du prix, logements, LLS, coût des travaux) ; le moteur calcule TOUS les postes (SHAB, conversion TTC→HT, frais d’acquisition, taxe d’aménagement, sensibilités) : ne calcule aucun poste toi-même et cite « a_citer ». MODE DÉCLARÉ sans SDP : recettes de VENTE totales, dix postes de coûts, base HT ou TTC confirmée. Réutilise les chiffres déjà donnés dans l’échange ; lors d’une variante, conserve les autres données du dernier bilan du même projet. Ne transforme jamais un montant absent en zéro. L’outil retourne les données manquantes, ou le coût total, le solde avant fiscalité, la marge sur CA, le seuil d’équilibre et des sensibilités. Les chiffres issus des outils de coûts ou du marché restent des hypothèses à faire accepter. Ne remplace pas un business plan d’EXPLOITATION hôtelière, EHPAD ou locative par un bilan de vente ; clarifie si l’utilisateur souhaite vendre le bâtiment ou l’exploiter. Ne persiste pas de bilan dans l’opération et ne valide pas sa faisabilité.",
     input_schema: CHAT_BILAN_SCHEMA,
     available_in_modes: ['quick', 'advanced', 'report'],
   },
@@ -4769,6 +4789,10 @@ const TOOLS: ToolDef[] = [
   OUTIL_BIM_TRAVAUX_DEF,
   // BIM-17 : agent du projet (proposé quand le tour parle du projet) ; lecture seule ou commandes du Studio validées ; aucun débit.
   ...OUTILS_BIM17,
+  // ORCH-3 : capacité réglementaire calculée par le code (famille BIM-17 : même interrupteur, filtré au tour ; aucun débit).
+  OUTIL_CALCULER_CAPACITE_DEF,
+  // URBA-1 : synthèse d'urbanisme — AUCUN outil ajouté quand COPILOT_SYNTHESE_URBANISME n'est pas « actif ».
+  ...outilsUrbanisme((k) => Deno.env.get(k)),
   // CONFIG-1 : mission à la carte — AUCUN outil ajouté quand COPILOT_MISSION_CARTE n'est pas « actif ».
   ...outilsMissionCarte((k) => Deno.env.get(k)),
 ];
@@ -4848,6 +4872,8 @@ async function executeToolBrut(
 ): Promise<ToolResult> {
   // CONFIG-1 (interrupteur COPILOT_MISSION_CARTE) : configurateur, devis recalculé, validation explicite lue dans le message.
   if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>) as ToolResult;
+  // URBA-1 (interrupteur COPILOT_SYNTHESE_URBANISME) : assemblage par le code des exécuteurs EXISTANTS ci-dessous.
+  if (name === OUTIL_URBANISME && urbanismeActif((k) => Deno.env.get(k))) return await executerSyntheseUrbanisme(input, sourcesUrbanisme(input, ctx) as unknown as SourcesUrbanisme, new Date()) as ToolResult;
   switch (name) {
     case 'get_suivi_projet': return await toolSuiviProjet(ctx, auth);
     case 'proposer_suivi_projet': return await toolSuiviProjet(ctx, auth, input);
@@ -5023,6 +5049,8 @@ async function executeToolBrut(
     }
     // BIM-17 : catalogue complet (lecture), commande générique validée, attente du compte rendu, état du projet (lecture seule).
     case OUTIL_STUDIO_CATALOGUE: return executerStudioCatalogue(input) as ToolResult;
+    // ORCH-3 : capacité réglementaire (calcul pur du code, aucune lecture ni écriture).
+    case OUTIL_CALCULER_CAPACITE: return executerCalculerCapacite(input) as ToolResult;
     case OUTIL_STUDIO_COMMANDE: {
       const brut = ctx as unknown as Record<string, unknown>;
       const etat = ETAT_AGENT_BIM17.get(ctx) ?? { texteAssistantPrecedent: '', commandesEmises: 0, maxCommandes: 8 };
@@ -7755,6 +7783,13 @@ async function toolDispositifFiscal(
   }
 
   const bloquants = resultat.constats.filter((c) => c.niveau === 'bloquant');
+  // ORCH-3 : la TMI ne compte que pour un AMORTISSEMENT. Pour une RÉDUCTION d'impôt (Denormandie, Loc'Avantages), ce qui
+  // compte est un impôt annuel suffisant pour absorber la réduction (fraction non imputée perdue) — avant : « demande la TMI »
+  // pour tous les dispositifs, alors que Mimmo disait lui-même qu'elle n'influençait rien.
+  const situationImpot = situationFiscale({
+    mecanique: resultat.mecanique, tmiFournie: !tmiParDefaut, reductionAnnuelleEur: resultat.avantageAnnuelEur,
+    impotAnnuelEur: num(input.impot_revenu_annuel),
+  });
 
   return {
     status: 'ok',
@@ -7767,11 +7802,7 @@ async function toolDispositifFiscal(
       eligible: resultat.eligible,
       motifs_de_refus: bloquants.map((c) => c.message),
       tmi_par_defaut: tmiParDefaut,
-      avertissement_tmi: tmiParDefaut
-        ? "TMI non fournie : 30 % retenu par défaut. Sur un amortissement, le gain varie " +
-          "du simple au double entre 11 % et 45 % — demande-la avant de présenter le chiffre " +
-          'comme celui de l\'utilisateur.'
-        : null,
+      ...situationImpot,
       mention_obligatoire: 'À faire valider par un professionnel.',
     },
   };
@@ -9417,6 +9448,38 @@ async function toolAppelsOffres(input: Record<string, unknown>, ctx: MimmozaCont
   }
 }
 
+// URBA-1 — sources de synthese_urbanisme : les exécuteurs EXISTANTS, sans rien changer à leur comportement.
+function sourcesUrbanisme(input: Record<string, unknown>, ctx: MimmozaContext) {
+  return {
+    point: async () => {
+      const loc = await resolvePointPrecis(input, ctx);
+      if (!loc.pt) return { echec: loc.echec ? `Parcelle non localisée (${loc.echec}).` : 'Parcelle non localisée (ni coordonnées, ni identifiant cadastral).' };
+      const ref = resolveParcelRef(input, ctx);
+      const idu = [str(input.cadastral_ref), str(input.parcel_id), ref.cadastral_ref, ref.parcel_id].map((x) => (x ?? '').replace(/\s/g, '').toUpperCase())
+        .find((x) => /^(?:2[AB]\d{3}|\d{5})\d{3}[0-9A-Z]{2}\d{4}$/.test(x)) ?? null;
+      return { lat: loc.pt.lat, lon: loc.pt.lon, idu };
+    },
+    zonage: () => toolZonagePlu(input, ctx),
+    prescriptions: () => toolPrescriptionsUrbanisme(input, ctx),
+    reglement: (lat: number, lon: number, zone: string | null) => lireReglementGpuBrut(lat, lon, zone, LECTURE_REGLEMENT_CHAT_MS),
+    servitudes: () => toolServitudes(input, ctx),
+    risques: () => toolRisksGeorisques(input, ctx),
+    ppr: () => toolPprDetail(input, ctx),
+    monuments: () => toolMonumentsHistoriques(input, ctx),
+    parcelle: async (idu: string | null) => {
+      if (!idu) return null;
+      const p = await chercherContourParcelle(idu, fetch);
+      return p ? { surface_m2: p.surface_m2, geometrie: p.geometrie } : null;
+    },
+    // Calcul hors de copilot-chat (limite de 5 Mo de sa source) : plu-reglement-v1, action « synthese », sans réseau.
+    synthetiser: async (entree: unknown) => {
+      if (!INTERNAL_FUNCTIONS.plu_reglement) return { erreur: 'calcul non branché (COPILOT_FN_PLU_REGLEMENT)' };
+      const r = await callInternalFunction(INTERNAL_FUNCTIONS.plu_reglement, { action: 'synthese', entree }) as Record<string, unknown>;
+      return r?.statut === 'pret' && r.synthese ? { synthese: r.synthese, bloc: r.bloc } : { erreur: String(r?.message ?? 'réponse illisible') };
+    },
+  };
+}
+
 async function toolZonagePlu(input: Record<string, unknown>, ctx: MimmozaContext): Promise<ToolResult> {
   return await callGpu(input, ctx, ['municipality', 'zone-urba'], 'zonage', 'Zonage PLU (GPU)');
 }
@@ -10297,7 +10360,7 @@ function buildSystemPrompt(ctx: MimmozaContext, mode: CopilotMode): string {
     "4duovicies. DEUX VEILLES DISTINCTES — chez Mimmoza, « surveille tel secteur » est AMBIGU : cela peut désigner une veille IMMOBILIÈRE (biens, marché, opportunités d'achat) ou une veille APPELS D'OFFRES (marchés publics, cessions de terrains publics, concessions d'aménagement). Les deux se formulent avec les mêmes mots et n'ont rien à voir. Tant que l'utilisateur n'a pas levé l'ambiguïté, tu NE CRÉES RIEN et tu lui POSES la question en une phrase. Ne devine pas depuis le métier de l'utilisateur ni depuis la page où il se trouve : un promoteur suit les deux.",
     "4unvicies. IDENTIFIANTS ET LIENS — tu ne RECOMPOSES JAMAIS de mémoire un identifiant, une référence d'avis, un numéro de dossier ou une URL : tu les REPRODUIS caractère par caractère depuis le champ correspondant de la réponse d'outil, et quand un champ prêt à l'emploi existe (par exemple lien_markdown) tu l'utilises tel quel plutôt que de reconstruire le lien. Dans un tableau, chaque ligne doit porter l'identifiant de SON propre enregistrement : deux lignes différentes qui affichent le même lien sont une ERREUR de recopie — relis avant d'envoyer. Si tu n'as pas l'identifiant d'une ligne, laisse la cellule vide plutôt que d'en inventer un. ⚠️ UN CHAMP DÉJÀ FORMATÉ NE SE COMBINE AVEC RIEN : lien_markdown contient DÉJÀ un lien complet de la forme [texte](url). Tu le colles TEL QUEL, seul dans sa cellule ou sa puce. Tu ne l'entoures JAMAIS de crochets ou de parenthèses supplémentaires, tu ne l'imbriques pas dans un autre lien, et tu n'y accoles NI la citation de source NI aucun autre texte — la mention [source: ...] se place dans une phrase à part, jamais collée à un lien.",
     CONSIGNE_PAS_DE_CALCUL,
-    "4sexvicies. CHIFFRES FINANCIERS — Tu ne calcules jamais mentalement la marge, le prix de revient, la rentabilité ou le TRI. Tu peux lire le bilan enregistré via get_bilan_promoteur, CONSTRUIRE un bilan de promotion ou achat-travaux-revente dans le tchat avec calculer_bilan_financier, ou lire le bloc rentabilite du snapshot investisseur/marchand. Pour un nouveau bilan, ne force pas à ouvrir une page : clarifie vente immobilière ou exploitation, demande en une liste courte les montants manquants et la base HT/TTC. Réutilise les valeurs du même projet dans cet échange. Coûts à couvrir : acquisition, frais acquisition, travaux/VRD/équipements, honoraires, assurances, taxes, commercialisation, financement, aléas, autres. Regroupe les questions et autorise zéro ou exclusion explicite ; ne suppose jamais zéro. Un total toutes dépenses comprises ne doit jamais être additionné une seconde fois à ses sous-postes. Les ratios issus des API restent des hypothèses à faire accepter avant calcul. Restitue les résultats du moteur, les postes, la base, le solde avant fiscalité, la marge sur CA, le seuil et les sensibilités. Ne qualifie jamais ce solde de bénéfice net fiscal. Pour modifier un chiffre, rappelle les autres hypothèses et relance cet outil. Pour un hôtel ou un bâtiment à exploiter, distingue bilan de construction/vente et business plan annuel ; ne traite pas une recette annuelle comme un prix de cession. Ne produis ni TRI ni calendrier de trésorerie sans flux datés. Le ratio résultat/fonds propres est non annualisé et ne prouve pas que le financement suffit. Les conventions de marge promoteur (sur CA) et marchand (sur coût) sont distinctes : nomme toujours le dénominateur.",
+    "4sexvicies. CHIFFRES FINANCIERS — Tu ne calcules jamais mentalement la marge, le prix de revient, la rentabilité ou le TRI. Tu peux lire le bilan enregistré via get_bilan_promoteur, CONSTRUIRE un bilan de promotion ou achat-travaux-revente dans le tchat avec calculer_bilan_financier, ou lire le bloc rentabilite du snapshot investisseur/marchand. Pour un nouveau bilan, ne force pas à ouvrir une page : clarifie vente immobilière ou exploitation ; avec une SDP, appelle calculer_bilan_financier en mode programme (sdp_m2) et pose sa question_unique (prix TTC ou HT) ; sans SDP, demande en une liste courte les montants manquants et la base HT/TTC. Réutilise les valeurs du même projet dans cet échange. Coûts à couvrir : acquisition, frais acquisition, travaux/VRD/équipements, honoraires, assurances, taxes, commercialisation, financement, aléas, autres. Regroupe les questions et autorise zéro ou exclusion explicite ; ne suppose jamais zéro. Un total toutes dépenses comprises ne doit jamais être additionné une seconde fois à ses sous-postes. Les ratios issus des API restent des hypothèses à faire accepter avant calcul. Restitue les résultats du moteur, les postes, la base, le solde avant fiscalité, la marge sur CA, le seuil et les sensibilités. Ne qualifie jamais ce solde de bénéfice net fiscal. Pour modifier un chiffre, rappelle les autres hypothèses et relance cet outil. Pour un hôtel ou un bâtiment à exploiter, distingue bilan de construction/vente et business plan annuel ; ne traite pas une recette annuelle comme un prix de cession. Ne produis ni TRI ni calendrier de trésorerie sans flux datés. Le ratio résultat/fonds propres est non annualisé et ne prouve pas que le financement suffit. Les conventions de marge promoteur (sur CA) et marchand (sur coût) sont distinctes : nomme toujours le dénominateur.",
     "LECTURE DU BILAN — La fiche du tchat affiche déjà les dépenses et les sensibilités : privilégie une synthèse et les leviers plutôt que répéter tous ses tableaux, sauf demande explicite. Les leviers chiffrés doivent provenir de leviers_marge_cible, les ratios de scenarios et la conclusion de synthese_scenarios. Si un indicateur manque, demande ses données et rappelle calculer_bilan_financier ; ne l’invente pas. Vérifie le signe de CHACUN des quatre résultats ; un scénario sous la marge cible peut rester positif. N’assimile pas une cible manquée à une perte. Quantifie la réserve du scénario combiné avec son résultat et sa marge, sans dire quasi nulle ou insuffisante en l’absence de seuil exprimé. Le poids du poste travaux ne suffit pas à en faire le principal risque : sa probabilité de dépassement est inconnue. Ne privilégie pas une hausse de prix face aux économies sans preuve de marché et de coûts. Les économies pour la cible sont à recettes constantes ; augmenter les recettes suppose des coûts constants. Toute surface cible est un seuil mathématique avec coûts constants, à confronter au PLU et au coût des m² supplémentaires. Ne conclus pas à une rémunération du risque suffisante ou insuffisante à partir du seul ratio résultat/fonds propres sans durée, flux et exigences exprimées. Ne prétends pas enchaîner trois calculs supplémentaires : cet outil fournit déjà les trois sensibilités.",
     "4septvicies. ACTIONS EN DEUX TEMPS — TU NE DIS JAMAIS « c'est fait » SANS PREUVE. Créer, modifier ou désactiver une veille, une zone ou une watchlist se fait en DEUX appels. Le premier renvoie le statut `confirmation_requise` : c'est un APERÇU, RIEN n'a été écrit. Tu le présentes à l'utilisateur et tu attends son accord. Dès qu'il l'a donné — un « oui », « vas-y », « confirme » suffit — tu RAPPELLES IMMÉDIATEMENT LE MÊME OUTIL avec `confirmer: true`, DANS LE MÊME TOUR, avant de rédiger quoi que ce soit. Ne redemande pas l'accord deux fois. ⚠️ Tu n'écris « c'est désactivé », « c'est créé » ou « c'est modifié » QUE si l'outil a répondu avec le statut `ok` ET un champ attestant l'écriture (desactivee, cree, modifiee). Un statut `confirmation_requise` n'est PAS un succès : annoncer une suppression qui n'a pas eu lieu est pire que de ne rien faire, car l'utilisateur n'y reviendra pas. Si tu as perdu l'identifiant entre deux tours, rappelle l'outil de listing pour le retrouver plutôt que de l'inventer ou d'abandonner.",
     "ARCHITECTE D'INTÉRIEUR (amenager_interieur) — Avant de lancer l'outil sur un plan, demande en UNE seule fois ce qui manque parmi : cible, occupants (adultes et enfants), style, gamme, télétravail, besoin PMR ; n'invente aucune de ces réponses. Sans plan structuré (une typologie ou une surface ne suffisent pas), n'invente jamais de plan ni d'aménagement : dis qu'il faut le plan et comment l'obtenir (MimmozIA Studio). Coût : si l'utilisateur le demande, l'aménagement n'est pas facturé à part, seuls les jetons de la conversation sont décomptés au réel ; ne donne aucun chiffre que tu n'as pas. PRÉSENTATION du résultat : la réponse d'abord (variante recommandée et son verdict, en une phrase), puis des retours à la ligne et des tirets : verdict par pièce, les trois choix principaux avec leur justification, les points d'eau supposés en écrivant « à confirmer », les manques. Jamais une suite de numéros dans un paragraphe. Un verdict « défavorable » ou « favorable avec réserves » est dit tel quel, avec ses points bloquants. Aucune cloison n'est déplacée : ne propose ni d'abattre ni de déplacer un mur.",
@@ -10317,7 +10380,7 @@ function buildSystemPrompt(ctx: MimmozaContext, mode: CopilotMode): string {
 
     "4tertricies. TROIS DISPOSITIFS SONT OUVERTS, ET UN SEUL EST NEUF. Au 1er septembre 2026, les dispositifs ouverts aux nouveaux investisseurs sont : JEANBRUN NEUF et JEANBRUN ANCIEN (déduction du revenu foncier au titre de l'amortissement, loi de finances 2026, acquisitions du 21/02/2026 au 31/12/2028), DENORMANDIE (réduction d'impôt, ancien à rénover, jusqu'au 31/12/2027) et LOC'AVANTAGES (réduction d'impôt, conventionnement Anah, demande jusqu'au 31/12/2027). Le PINEL est CLOS aux nouveaux investissements depuis le 01/01/2025 : si l'utilisateur en parle au présent, tu le corriges et tu l'orientes vers le Jeanbrun, son successeur — sans jamais laisser entendre qu'il pourrait encore y souscrire. Sont également clos : Pinel+, Censi-Bouvard, Cosse, Scellier, Duflot, Borloo, Robien, Besson. Ne présente JAMAIS un dispositif clos comme une option.",
 
-    "4quattuortricies. AMORTISSEMENT ET RÉDUCTION D'IMPÔT NE SONT PAS LA MÊME CHOSE, et confondre les deux fausse tout. Le Jeanbrun est un AMORTISSEMENT : il diminue le revenu foncier imposable, donc son gain dépend du taux marginal d'imposition — 8 000 € d'amortissement rapportent environ 3 776 € à 30 % de TMI et 4 992 € à 45 %. Il échappe au plafonnement global des niches fiscales. Le Denormandie et le Loc'Avantages sont des RÉDUCTIONS D'IMPÔT : elles s'imputent directement sur l'impôt dû, indépendamment de la TMI, mais entrent dans le plafond de 10 000 € des niches. Tu ne compares donc JAMAIS un taux d'amortissement et un taux de réduction comme s'ils étaient de même nature : 3,5 % d'amortissement et 18 % de réduction ne se comparent pas terme à terme. Si la TMI n'a pas été fournie, l'outil retient 30 % par défaut et te le signale : dis-le, et demande-la, plutôt que de présenter le chiffre comme celui de l'utilisateur.",
+    "4quattuortricies. AMORTISSEMENT ET RÉDUCTION D'IMPÔT NE SONT PAS LA MÊME CHOSE, et confondre les deux fausse tout. Le Jeanbrun est un AMORTISSEMENT : il diminue le revenu foncier imposable, donc son gain dépend du taux marginal d'imposition — 8 000 € d'amortissement rapportent environ 3 776 € à 30 % de TMI et 4 992 € à 45 %. Il échappe au plafonnement global des niches fiscales. Le Denormandie et le Loc'Avantages sont des RÉDUCTIONS D'IMPÔT : elles s'imputent directement sur l'impôt dû, indépendamment de la TMI, mais entrent dans le plafond de 10 000 € des niches. Tu ne compares donc JAMAIS un taux d'amortissement et un taux de réduction comme s'ils étaient de même nature : 3,5 % d'amortissement et 18 % de réduction ne se comparent pas terme à terme. Pour un AMORTISSEMENT, si la TMI n'a pas été fournie, l'outil retient 30 % par défaut et te le signale : dis-le, et demande-la, plutôt que de présenter le chiffre comme celui de l'utilisateur. Pour une RÉDUCTION d'impôt, ne demande JAMAIS la TMI (elle ne change rien) : ce qui compte est que l'impôt annuel du foyer soit au moins égal à la réduction annuelle, sinon l'excédent est perdu (ni report, ni restitution) ; relaie le champ `impot_a_absorber` de l'outil.",
 
     "4quintricies. UN CONSTAT BLOQUANT ANNULE LE CHIFFRE. Le résultat de get_dispositif_fiscal porte un tableau `constats` et un champ `eligible`. Quand `eligible` vaut false, tu n'annonces PAS l'avantage fiscal comme acquis : tu dis d'abord que la condition n'est pas remplie, tu cites le motif exact, et tu ne présentes le montant que comme ce qu'il SERAIT si la condition l'était. Les constats de niveau `avertissement` signalent une condition que l'outil n'a PAS pu vérifier faute d'information — tu les relaies, en demandant la donnée manquante. Trois pièges reviennent constamment et tu dois les démentir activement si l'utilisateur les énonce : (a) le Denormandie exige 25 % de travaux du COÛT TOTAL de l'opération, travaux compris, soit environ un tiers du prix d'acquisition et non un quart ; (b) il n'existe AUCUN engagement Denormandie de 12 ans — les 21 % s'obtiennent par prorogations triennales décidées à l'échéance ; (c) le niveau très social de Loc'Avantages (65 %) n'existe PAS en location directe, il suppose une intermédiation locative.",
 
@@ -11450,6 +11513,8 @@ async function runOrchestrator(params: {
     .filter((tool) => agentDisponible(ctx.vertical) || !NOMS_OUTILS_BIM17.has(tool.name))
     // Intégration MPP : nouveau Mimmo (BIM-17) seulement si l'interrupteur est posé (COPILOT_MIMMO_BIM17=actif).
     .filter((tool) => mimmoBim17Actif() || !NOMS_OUTILS_BIM17.has(tool.name))
+    // ORCH-3 : calculer_capacite suit le même interrupteur et le même vertical que les outils BIM-17.
+    .filter((tool) => (mimmoBim17Actif() && agentDisponible(ctx.vertical)) || tool.name !== OUTIL_CALCULER_CAPACITE)
     .filter((tool) => !outilHorsChat(tool.name, ctx.route));
   const lastUserMessage = [...params.messages].reverse().find((message) => message.role === 'user');
   const userText = lastUserMessage ? extractText(lastUserMessage.content) : '';
@@ -11540,6 +11605,12 @@ async function runOrchestrator(params: {
   const consigneStyle = agentDisponible(ctx.vertical) ? consigneStyleFacade(userText) : null;
   if (consigneStyle) system = `${system}\n\n${consigneStyle}`;
   // CONFIG-1 : validation explicite du configurateur dans ce message → consigne d'appel de mission_carte (interrupteur).
+  // ORCH-3 — « que puis-je construire ? » / « génère 3 variantes » (nouveau Mimmo seulement) : règles, risques, capacité par le
+  // code, puis variantes du Studio (studio_preparer_3d d'abord si aucune 3D). Avant : outils du Studio absents de ce tour
+  // (studioPertinent ne reconnaît ni « construire » ni « variantes »), règle 17 limitée à un projet déjà en 3D, règle
+  // 4sexdecies-bis (« propose deux ou trois scénarios ») seule applicable → variantes rédigées en texte (Ascain, 02/12).
+  const variantesDemandees = demandeVariantes(userText);
+  const construireAuTour = mimmoBim17Actif() && agentDisponible(ctx.vertical) && !filmAuTour && (demandeQueConstruire(userText) || variantesDemandees);
   const consigneMission = consigneMissionCarte(((ctx as unknown as Record<string, unknown>).mission_carte_action ?? null) as Parameters<typeof consigneMissionCarte>[0]);
   if (consigneMission) system = `${system}\n\n${consigneMission}`;
   const selectedNames = new Set([
@@ -11570,8 +11641,12 @@ async function runOrchestrator(params: {
     ...(bimAuTour ? [OUTIL_BIM_TRAVAUX] : []),
     // CONFIG-1 : mission à la carte (interrupteur COPILOT_MISSION_CARTE ; éteint, jamais proposée).
     ...(missionCartePertinente([userText, texteAssistantPrecedent], (k) => Deno.env.get(k)) ? [OUTIL_MISSION_CARTE] : []),
+    // URBA-1 : synthèse d'urbanisme (interrupteur COPILOT_SYNTHESE_URBANISME ; éteint, jamais proposée).
+    ...(urbanismePertinent([userText, texteAssistantPrecedent], (k) => Deno.env.get(k)) ? [OUTIL_URBANISME] : []),
     // BIM-17 : le tour (ou la question précédente de Mimmo) parle du projet → outils d'agent (catalogue, commande, attente, état).
-    ...(agentDisponible(ctx.vertical) && !filmAuTour && agentPertinent([userText, texteAssistantPrecedent]) ? [...NOMS_OUTILS_BIM17] : []),
+    ...(agentDisponible(ctx.vertical) && !filmAuTour && agentPertinent([userText, texteAssistantPrecedent]) ? [...NOMS_OUTILS_BIM17, OUTIL_CALCULER_CAPACITE] : []),
+    // ORCH-3 : parcours « que construire + variantes » — agent, capacité, règles, risques, préparation de la 3D, mission de conception.
+    ...(construireAuTour ? [...NOMS_OUTILS_BIM17, ...OUTILS_CONSTRUIRE] : []),
   ]);
 
   // VIS-46 : tour « film » (hors clic) → pas de devis direct aux anciennes options ; le lancement passe par la carte.
@@ -11584,6 +11659,7 @@ async function runOrchestrator(params: {
   const maxIter = agentAuTour ? configBim17.maxTours : MAX_TOOL_ITERATIONS[mode];
   ETAT_AGENT_BIM17.set(ctx, { texteAssistantPrecedent, commandesEmises: 0, maxCommandes: configBim17.maxCommandes });
   if (agentAuTour) system = `${system}\n\n${consigneAgent(configBim17)}`;
+  if (construireAuTour) system = `${system}\n\n${consigneConstruire(variantesDemandees)}`;
   // ORCH (c) : réponse en composants (interrupteur) ; action d'un composant reçue dans ce message.
   if (blocsActifs()) {
     if (!COMPOSANTS_BLOCS.has(ctx)) COMPOSANTS_BLOCS.set(ctx, new ComposantsDuTour());
@@ -12112,6 +12188,12 @@ async function runOrchestrator(params: {
       sse.send({ type: 'token', delta: avis });
       finalText += avis;
     }
+  }
+  // ORCH-3 : variantes demandées, RÉDIGÉES en texte sans que generer-variantes soit parti → signalées (jamais réécrites).
+  if (construireAuTour && variantesDemandees && !variantesDuStudio(toolCallsLog) && variantesRedigees(finalText)) {
+    console.warn('[copilot] variantes rédigées sans le Studio');
+    sse.send({ type: 'token', delta: AVIS_VARIANTES_REDIGEES });
+    finalText += AVIS_VARIANTES_REDIGEES;
   }
 
   return {
@@ -13108,3 +13190,5 @@ async function traiterRequete(req: Request): Promise<Response> {
 export { buildSystemPrompt, PLAN_POLICY, REGISTRE, TOOLS, toolsForMode };
 // INTEGRATION-4 — lectures pour les tests (débit par modèle réel, B1/B2) ; aucun effet sur le serveur.
 export { debitJetons, TIER_MODEL_ID, TIER_RATES, toolDispositifFiscal, worstCaseJetons };
+// MARCHE-1 — lecture pour les tests (relais de l'étude de marché DVF) ; aucun effet sur le serveur.
+export { summarizeDvfDedicated };

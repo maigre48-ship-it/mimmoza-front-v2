@@ -207,6 +207,10 @@ Deno.serve(async (req: Request) => {
         // Codes CNIG relayés BRUTS : on ne prétend pas les décoder.
         typepsc: s(p.typepsc),
         stypepsc: s(p.stypepsc),
+        // URBA-2 : texte et pièce publiés (la VALEUR d'une hauteur ou d'un recul n'est lue que s'ils l'écrivent).
+        txt: s(p.txt),
+        nomfic: s(p.nomfic),
+        urlfic: s(p.urlfic),
         enjeu_probable: enjeuDe(lib),
       });
     }
@@ -220,7 +224,7 @@ Deno.serve(async (req: Request) => {
   // ── Informations (non opposables directement) ────────────────
   const infos = (parCouche.get('info-surf') ?? []).map((f: any) => {
     const p = f?.properties ?? {};
-    return { libelle: s(p.libelle), typeinf: s(p.typeinf), stypeinf: s(p.stypeinf) };
+    return { libelle: s(p.libelle), typeinf: s(p.typeinf), stypeinf: s(p.stypeinf), txt: s(p.txt) };   // URBA-2 : txt (titre d'OAP…)
   });
 
   // ── Statut global ────────────────────────────────────────────

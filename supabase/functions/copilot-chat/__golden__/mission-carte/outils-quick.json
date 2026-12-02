@@ -728,7 +728,7 @@
   },
   {
     "name": "calculer_bilan_financier",
-    "description": "CALCULE un bilan de promotion / achat-travaux-revente directement dans le tchat, sans ouvrir de page, à partir des montants fournis ou expressément acceptés par l’utilisateur. Utilise le moteur financier partagé avec la page Bilan. Recettes de VENTE totales, dix postes de coûts, base HT ou TTC confirmée. Réutilise les chiffres déjà donnés dans l’échange ; lors d’une variante, conserve les autres données du dernier bilan du même projet. Ne transforme jamais un montant absent en zéro. L’outil retourne les données manquantes, ou le coût total, le solde avant fiscalité, la marge sur CA, le seuil d’équilibre et des sensibilités. Les chiffres issus des outils de coûts ou du marché restent des hypothèses à faire accepter. Ne remplace pas un business plan d’EXPLOITATION hôtelière, EHPAD ou locative par un bilan de vente ; clarifie si l’utilisateur souhaite vendre le bâtiment ou l’exploiter. Ne persiste pas de bilan dans l’opération et ne valide pas sa faisabilité.",
+    "description": "CALCULE un bilan de promotion / achat-travaux-revente directement dans le tchat, sans ouvrir de page, à partir des montants fournis ou expressément acceptés par l’utilisateur. Utilise le moteur financier partagé avec la page Bilan. MODE PROGRAMME dès qu’une SDP est connue : passe sdp_m2, prix_vente_m2_eur, foncier_eur et seulement ce que l’utilisateur a dit (base du prix, logements, LLS, coût des travaux) ; le moteur calcule TOUS les postes (SHAB, conversion TTC→HT, frais d’acquisition, taxe d’aménagement, sensibilités) : ne calcule aucun poste toi-même et cite « a_citer ». MODE DÉCLARÉ sans SDP : recettes de VENTE totales, dix postes de coûts, base HT ou TTC confirmée. Réutilise les chiffres déjà donnés dans l’échange ; lors d’une variante, conserve les autres données du dernier bilan du même projet. Ne transforme jamais un montant absent en zéro. L’outil retourne les données manquantes, ou le coût total, le solde avant fiscalité, la marge sur CA, le seuil d’équilibre et des sensibilités. Les chiffres issus des outils de coûts ou du marché restent des hypothèses à faire accepter. Ne remplace pas un business plan d’EXPLOITATION hôtelière, EHPAD ou locative par un bilan de vente ; clarifie si l’utilisateur souhaite vendre le bâtiment ou l’exploiter. Ne persiste pas de bilan dans l’opération et ne valide pas sa faisabilité.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -736,90 +736,211 @@
           "type": "string",
           "description": "Nom du projet ou de la variante."
         },
+        "sdp_m2": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10000000,
+          "description": "MODE PROGRAMME (à privilégier dès qu’une SDP est connue) : surface de plancher. Le moteur passe à la SHAB, convertit le prix TTC en HT et calcule frais d’acquisition, travaux, honoraires, DO, aléas, taxe d’aménagement + RAP, commercialisation et financement. Ne passe alors AUCUN montant de poste ni recettes_eur."
+        },
+        "base_prix_vente": {
+          "type": "string",
+          "enum": [
+            "TTC",
+            "HT"
+          ],
+          "description": "Base du prix de vente au m², SEULEMENT si l’utilisateur l’a dite. Absente : prix retenu TTC (usage) et question posée par l’outil."
+        },
+        "tva_vente_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "TVA des ventes libres si l’utilisateur l’indique (5,5 en ANRU/QPV ou PSLA). Défaut 20."
+        },
+        "surface_habitable_m2": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10000000,
+          "description": "SHAB vendue, si l’utilisateur la donne (sinon SDP × ratio)."
+        },
+        "ratio_shab_sdp": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "Ratio SHAB/SDP si l’utilisateur le donne."
+        },
+        "nombre_logements": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000,
+          "description": "Nombre de logements SEULEMENT si l’utilisateur l’a dit (sinon le moteur l’estime)."
+        },
+        "part_lls_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Part de logements sociaux (servitude de mixité) si elle s’applique, en % du nombre de logements."
+        },
+        "logements_lls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Nombre de logements sociaux si l’utilisateur le donne."
+        },
+        "prix_lls_m2_ht_eur": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000000,
+          "description": "Prix HT au m² SHAB de la vente en bloc des logements sociaux au bailleur (prix plafonné). Absent avec des LLS : bilan bloquant, l’outil donne le prix d’équilibre."
+        },
+        "tva_lls_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 20,
+          "description": "TVA de la vente en bloc des LLS (10 ou 5,5)."
+        },
+        "regime_acquisition": {
+          "type": "string",
+          "enum": [
+            "promoteur",
+            "droit_commun"
+          ],
+          "description": "promoteur (défaut : assujetti TVA avec engagement de construire, droit fixe) ou droit_commun (droits de mutation)."
+        },
+        "cout_travaux_eur_m2_sdp": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000000,
+          "description": "Coût des travaux HT au m² de SDP (de l’utilisateur ou de get_couts_construction)."
+        },
+        "cout_travaux_source": {
+          "type": "string",
+          "description": "Source du coût des travaux si ce n’est pas l’utilisateur (ex. « get_couts_construction, barème Mimmoza indexé BT01 »)."
+        },
+        "commune_insee": {
+          "type": "string",
+          "description": "Code INSEE de la commune (valeur de la taxe d’aménagement en Île-de-France)."
+        },
+        "taux_ta_communal_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Taux communal de la taxe d’aménagement s’il est connu (outil ou utilisateur)."
+        },
+        "taux_ta_departemental_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Taux départemental de la taxe d’aménagement s’il est connu."
+        },
+        "moe_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Honoraires de MOE en % des travaux, si l’utilisateur le donne."
+        },
+        "assurance_do_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Assurance dommages-ouvrage en % des travaux, si l’utilisateur le donne."
+        },
+        "aleas_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Aléas en % des travaux, si l’utilisateur le donne."
+        },
+        "commercialisation_pct": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Commercialisation en % du CA HT, si l’utilisateur le donne."
+        },
         "base_montants": {
           "type": "string",
           "enum": [
             "HT",
             "TTC"
           ],
-          "description": "Base commune confirmée par l’utilisateur. Aucune conversion de TVA implicite."
+          "description": "Mode déclaré : base commune confirmée par l’utilisateur. Aucune conversion de TVA implicite des coûts."
         },
         "recettes_eur": {
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Recettes totales de vente du programme, pas un revenu annuel d’exploitation."
+          "description": "Mode déclaré : recettes totales de vente du programme, pas un revenu annuel d’exploitation."
         },
         "surface_vendable_m2": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "maximum": 100000000
+          "maximum": 100000000,
+          "description": "Mode déclaré : surface habitable vendue (SHAB), pas la SDP."
         },
         "prix_vente_m2_eur": {
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Prix sur la surface vendable, dans la même base que les coûts."
+          "description": "Prix de vente au m² de surface habitable (logements libres). Base : base_prix_vente (défaut TTC, converti en HT)."
         },
         "foncier_eur": {
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Foncier / acquisition : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
+          "description": "Prix d’acquisition du terrain (les deux modes)."
         },
         "frais_acquisition_eur": {
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Frais d’acquisition : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
+          "description": "Frais d’acquisition (mode déclaré seulement) : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
         },
         "travaux_eur": {
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Travaux, VRD et équipements : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
+          "description": "Travaux, VRD et équipements : total HT donné par l’utilisateur (les deux modes ; en mode programme, remplace le coût au m²)."
         },
         "honoraires_eur": {
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Études et honoraires : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
+          "description": "Études et honoraires (mode déclaré seulement) : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
         },
         "assurances_eur": {
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Assurances : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
+          "description": "Assurances (mode déclaré seulement) : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
         },
         "taxes_eur": {
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Taxes de l’opération : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
+          "description": "Taxes de l’opération (mode déclaré seulement) : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
         },
         "commercialisation_eur": {
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Commercialisation : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
+          "description": "Commercialisation (mode déclaré seulement) : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
         },
         "financement_eur": {
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Intérêts et frais de financement : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
+          "description": "Intérêts et frais de financement (mode déclaré seulement) : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
         },
         "aleas_eur": {
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Provision pour aléas : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
+          "description": "Provision pour aléas (mode déclaré seulement) : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
         },
         "autres_couts_eur": {
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Autres coûts : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
+          "description": "Autres coûts (mode déclaré seulement) : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur."
         },
         "fonds_propres_eur": {
           "type": "number",
@@ -3012,7 +3133,7 @@
   },
   {
     "name": "projet_bilan",
-    "description": "BILAN PROMOTEUR du projet : lit le bilan enregistré de l’étude la plus récente de l’utilisateur (ou `etude` = identifiant) ; sans bilan enregistré, calcule un PREMIER bilan avec le moteur financier unique, hypothèses marquées (de l’utilisateur, de l’étude, de la 3D, par défaut), à rebours si le prix du terrain est inconnu. `hypotheses` : uniquement des valeurs écrites par l’utilisateur. Ne calcule jamais toi-même.",
+    "description": "BILAN PROMOTEUR du projet : lit le bilan enregistré de l’étude la plus récente de l’utilisateur (ou `etude` = identifiant) ; sans bilan enregistré, calcule un PREMIER bilan avec le moteur financier unique, hypothèses marquées (de l’utilisateur, de l’étude, de la 3D, par défaut), à rebours si le prix du terrain est inconnu. `hypotheses` : TOUTES les valeurs écrites par l’utilisateur dans la conversation (SDP, prix de vente, foncier, logements, LLS…), jamais estimées. Ne calcule jamais toi-même.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -3044,6 +3165,29 @@
             },
             "marge_cible_pct": {
               "type": "number"
+            },
+            "base_prix_vente": {
+              "type": "string",
+              "enum": [
+                "TTC",
+                "HT"
+              ]
+            },
+            "nombre_logements": {
+              "type": "number"
+            },
+            "part_lls_pct": {
+              "type": "number"
+            },
+            "prix_lls_m2_ht_eur": {
+              "type": "number"
+            },
+            "regime_acquisition": {
+              "type": "string",
+              "enum": [
+                "promoteur",
+                "droit_commun"
+              ]
             }
           }
         }
@@ -3132,6 +3276,185 @@
           "description": "Enregistrer la version du projet (défaut : oui quand le plan est exploitable ou partiel)."
         }
       }
+    }
+  },
+  {
+    "name": "calculer_capacite",
+    "description": "CAPACITÉ RÉGLEMENTAIRE d’un terrain, CALCULÉE PAR LE CODE à partir des règles LUES (get_parcel_plu, règlement) : gabarit maximal (nombre de niveaux déduit de la hauteur à 3 m par niveau, comme le moteur 3D : 7 m → R+1), emprise maximale et pleine terre en m², surface de plancher BRUTE (plafond théorique, reculs non appliqués), et pour chaque programme à vérifier (au plus 3) : logements sociaux exigés, stationnement, incohérences (gabarit au-dessus de la hauteur, seuil de mixité contredit). À appeler AU LIEU de tout calcul de tête (emprise × %, logements × places, niveaux depuis une hauteur). Ce n’est PAS une variante de projet : les variantes viennent du Studio (generer-variantes). Chaque règle passée avec son article et sa page tels que lus ; une règle non lue ne se passe pas. Aucun coût, aucune écriture.",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "surface_terrain_m2": {
+          "type": "number",
+          "description": "Surface du terrain (contenance cadastrale lue par un outil, ou donnée par l’utilisateur)."
+        },
+        "source_surface": {
+          "type": "string",
+          "description": "D’où vient la surface (outil, cadastre, utilisateur)."
+        },
+        "hauteur_max_m": {
+          "type": "object",
+          "description": "Hauteur maximale du règlement.",
+          "properties": {
+            "valeur": {
+              "type": "number"
+            },
+            "mesure": {
+              "type": "string",
+              "enum": [
+                "egout",
+                "acrotere",
+                "faitage",
+                "totale",
+                "non_precisee"
+              ]
+            },
+            "article": {
+              "type": "string"
+            },
+            "page": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "valeur"
+          ]
+        },
+        "niveaux_max": {
+          "type": "object",
+          "description": "Nombre maximal de niveaux SI le règlement en fixe un (sinon ne pas passer).",
+          "properties": {
+            "valeur": {
+              "type": "number"
+            },
+            "article": {
+              "type": "string",
+              "description": "Article du règlement tel que lu (ex. « UC 9 »)."
+            },
+            "page": {
+              "type": "string",
+              "description": "Page du règlement tel que lue."
+            }
+          },
+          "required": [
+            "valeur"
+          ]
+        },
+        "emprise_sol_max_pct": {
+          "type": "object",
+          "description": "Emprise au sol maximale en % de l’unité foncière.",
+          "properties": {
+            "valeur": {
+              "type": "number"
+            },
+            "article": {
+              "type": "string",
+              "description": "Article du règlement tel que lu (ex. « UC 9 »)."
+            },
+            "page": {
+              "type": "string",
+              "description": "Page du règlement tel que lue."
+            }
+          },
+          "required": [
+            "valeur"
+          ]
+        },
+        "pleine_terre_min_pct": {
+          "type": "object",
+          "description": "Pleine terre minimale en % de l’unité foncière.",
+          "properties": {
+            "valeur": {
+              "type": "number"
+            },
+            "article": {
+              "type": "string",
+              "description": "Article du règlement tel que lu (ex. « UC 9 »)."
+            },
+            "page": {
+              "type": "string",
+              "description": "Page du règlement tel que lue."
+            }
+          },
+          "required": [
+            "valeur"
+          ]
+        },
+        "stationnement": {
+          "type": "object",
+          "description": "Règle de stationnement des logements.",
+          "properties": {
+            "places_par_logement": {
+              "type": "number"
+            },
+            "places_par_logement_social": {
+              "type": "number"
+            },
+            "visiteurs_une_place_pour_n_logements": {
+              "type": "number",
+              "description": "« 1 place visiteur pour 3 logements » → 3."
+            },
+            "article": {
+              "type": "string"
+            },
+            "page": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "places_par_logement"
+          ]
+        },
+        "mixite_sociale": {
+          "type": "object",
+          "description": "Servitude de mixité sociale du règlement.",
+          "properties": {
+            "part_lls_pct": {
+              "type": "number",
+              "description": "Part minimale de logements locatifs sociaux, en %."
+            },
+            "a_partir_de_logements": {
+              "type": "number",
+              "description": "Seuil (nombre de logements) à partir duquel la règle s’applique."
+            },
+            "article": {
+              "type": "string"
+            },
+            "page": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "part_lls_pct"
+          ]
+        },
+        "programmes": {
+          "type": "array",
+          "maxItems": 3,
+          "description": "Programmes à VÉRIFIER (ceux de l’utilisateur, ou celui que tu envisages) : le code dit ce qu’ils exigent et s’ils se contredisent.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "nom": {
+                "type": "string"
+              },
+              "nb_logements": {
+                "type": "number"
+              },
+              "nb_logements_sociaux": {
+                "type": "number"
+              },
+              "gabarit": {
+                "type": "string",
+                "description": "« R+1 », « R+2 »…"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "surface_terrain_m2"
+      ]
     }
   }
 ]

@@ -27,6 +27,7 @@ import type {
   RisqueItem,
   Scenario,
 } from './promoteurSynthese.types';
+import { SHAB_SDP_COLLECTIF } from '../shared/surfaceCoefficients';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -89,7 +90,7 @@ export function generatePromoteurSynthese(raw: PromoteurRawInput): PromoteurSynt
   const fraisGestion      = n(bilan.fraisGestion, 0);
   const coutRevientTotal  = caTotal - margeNette;
 
-  const surfaceVendableEstim = sdp > 0 ? sdp * 0.82 : 1;
+  const surfaceVendableEstim = sdp > 0 ? sdp * SHAB_SDP_COLLECTIF : 1;
   const chiffreAffairesM2    = Math.round(caTotal / surfaceVendableEstim);
   const coutRevientM2        = coutRevientTotal > 0 ? Math.round(coutRevientTotal / surfaceVendableEstim) : 0;
   const bilancielRatio       = caTotal > 0 ? (coutFoncier / caTotal) * 100 : 0;

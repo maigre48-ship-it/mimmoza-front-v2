@@ -70,6 +70,13 @@ export function buildResponseReport(params: { response: ChatMessage; question?: 
       tables: [...(b.lignes.length ? [{ title: b.titre, columns: b.colonnes, rows: b.lignes, widths: b.colonnes.length === 5 ? [24, 36, 12, 20, 8] : [32, 68] }] : []), ...b.tableaux.map((t) => ({ title: 'Illustration', columns: t.colonnes, rows: t.lignes }))] });
     if (tab.sources.length) annexe.push({ title: 'Sources', status: '', source: '', scope: '', date: '', url: null, summary: tab.sources.join('\n'), annexe: true, tables: [], charts: [], notes: [] });
   }
+  // URBA-1 : réponse portant une synthèse d'urbanisme → titre et avertissement du document de synthèse.
+  const urba = params.response.toolCalls.find((c) => c.name === 'synthese_urbanisme' && record(c.output).status === 'ok');
+  if (urba) {
+    const d = record(record(urba.output).data), parcelle = record(d.parcelle);
+    report.title = `Synthèse d’urbanisme${str(parcelle.idu) ? ` — ${str(parcelle.idu)}` : ''}${str(parcelle.commune) ? `, ${str(parcelle.commune)}` : ''}`;
+    if (str(d.mention)) report.notice = str(d.mention);
+  }
   for (const call of params.response.toolCalls) {
     if (etude && call.name === 'get_etude_parcelle') continue;
     const model = buildApiResult(call, { tableLimit: Number.MAX_SAFE_INTEGER });
