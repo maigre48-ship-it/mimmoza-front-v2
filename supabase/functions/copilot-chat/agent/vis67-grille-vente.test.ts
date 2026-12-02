@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test : lecture libre des sorties JSON des outils (assertions sur des champs imbriqués) */
 // VIS-67 — outil `grille_vente` : phrase → filtre → commande `grille-vente` validée (carte commande-studio) ; synthèse
 // quand les lots du projet sont connus (table vente_lots) ; pertinence du tour.
 // deno test --no-lock --no-check --node-modules-dir=none -A supabase/functions/copilot-chat/agent/vis67-grille-vente.test.ts

@@ -131,9 +131,11 @@ export function appliquerAccordPhoto(p: PhotoProjet | null, texte: string, horod
   const reponse = accordPhotoDuTexte(texte);
   if (!p || !reponse) return { photo: p, reponse: null, ligne: null };
   if (reponse === 'oui') {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omission volontaire : la propriété est retirée par déstructuration
     const { accord_refuse_le: _r, ...reste } = p;
     return { photo: { ...reste, accord_le: horodatageIso }, reponse, ligne: 'C’est noté : votre photo servira de fond à l’image du projet (visages et plaques non floutés).' };
   }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omission volontaire : la propriété est retirée par déstructuration
   const { accord_le: _a, ...reste } = p;
   return { photo: { ...reste, accord_refuse_le: horodatageIso }, reponse, ligne: 'C’est noté : votre photo ne sera pas utilisée. L’image se fera sur une autre vraie photo (photo de la rue, ou une photo que vous enverrez).' };
 }

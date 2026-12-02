@@ -15,7 +15,7 @@ export const COST_FIELDS = {
 } as const;
 const money = { type: 'number', minimum: 0, maximum: 1e12 };
 export const CHAT_BILAN_SCHEMA = {
-  type: 'object',
+  type: 'object' as const, // QUALITE-1 : littéral attendu par ToolDef.input_schema (valeur inchangée)
   properties: {
     titre: { type: 'string', description: 'Nom du projet ou de la variante.' },
     base_montants: { type: 'string', enum: ['HT', 'TTC'], description: 'Base commune confirmée par l’utilisateur. Aucune conversion de TVA implicite.' },

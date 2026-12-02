@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test : lecture libre des sorties JSON des outils (assertions sur des champs imbriqués) */
 // deno test --no-lock --no-check --node-modules-dir=none -A supabase/functions/copilot-chat/agent/vis50-dessin-du-fil.test.ts
 // =============================================================================
 // VIS-50 — CAS RÉEL du 26/11 (conversation 0113d281, travail film 153e93ee) : la maison hexagonale a été dessinée et

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test : lecture libre des sorties JSON des outils (assertions sur des champs imbriqués) */
 // deno test --no-lock --no-check --node-modules-dir=none -A supabase/functions/copilot-chat/agent/quartier-vente.test.ts
 // =============================================================================
 // VIS-70 — outil `quartier_atouts` : atouts du quartier (lecture seule), carte du chat, lien vers la page Quartier.

@@ -18,7 +18,6 @@ import { verifierCouverture } from '../../../../src/lib/studio/couverturePhotoRu
 
 
 const FX = JSON.parse(Deno.readTextFileSync(new URL('../../../../src/spaces/copilot/studio3d/__fixtures__/extension-x3-reel.json', import.meta.url)));
-const CADASTRE = JSON.parse(Deno.readTextFileSync(new URL('../../../../src/spaces/copilot/studio3d/__fixtures__/cadastre-93048000AS0249.json', import.meta.url)));
 const PANORAMAX = JSON.parse(Deno.readTextFileSync(new URL('../../../../src/lib/studio/__fixtures__/panoramax-montreuil-AS0249.json', import.meta.url)));
 type SiteFx = { idu: string; contourWgs84: [number, number][]; batiments: BatimentBdTopo[] };
 const P0646 = '930470000P0646';

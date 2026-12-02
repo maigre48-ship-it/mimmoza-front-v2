@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test : lecture libre des sorties JSON des outils (assertions sur des champs imbriqués) */
 // VIS-84 — outil `revue_commentaires` : lecture des remarques de revue, synthèse et propositions ; pertinence du tour.
 // deno test --no-lock --no-check --node-modules-dir=none -A supabase/functions/copilot-chat/agent/vis84-revue-commentaires.test.ts
 import * as na from 'node:assert/strict';

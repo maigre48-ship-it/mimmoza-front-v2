@@ -26,7 +26,7 @@ function fauxClientService(lignes: Ligne[]) {
       const appel = { table, filtres: [] as Array<[string, unknown]> };
       journal.push(appel);
       const chaine = {
-        select(_c: string) { return chaine; },
+        select() { return chaine; },
         eq(col: string, val: unknown) { appel.filtres.push([col, val]); return chaine; },
         maybeSingle() {
           const r = lignes.filter((l) => appel.filtres.every(([c, v]) => l[c] === v));

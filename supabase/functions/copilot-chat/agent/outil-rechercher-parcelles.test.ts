@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test : lecture libre des sorties JSON des outils (assertions sur des champs imbriqués) */
 // Tests sans réseau de l'outil chat `rechercher_parcelles`.
 // Lancer : deno test --allow-read --allow-env supabase/functions/copilot-chat/agent/outil-rechercher-parcelles.test.ts
 import assert from 'node:assert/strict';

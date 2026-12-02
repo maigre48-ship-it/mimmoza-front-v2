@@ -1,0 +1,23 @@
+{
+  "//": "QUALITE-1 — tsc de copilot-chat/index.ts (et de ce qu'il importe) sous Node : node node_modules/typescript/bin/tsc -p supabase/functions/copilot-chat/__outils__/tsc/tsconfig.index.json. Reprend la configuration non commitée des intégrations 2 et 3, plus les types vite/client : des fichiers du front tirés en TYPE seulement (ouvrirStudio3D.ts → supabaseClient.ts) lisent import.meta.env.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "types": ["node", "vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "npm:@supabase/supabase-js@2": ["../../../../../node_modules/@supabase/supabase-js"],
+      "https://esm.sh/@supabase/supabase-js@2": ["../../../../../node_modules/@supabase/supabase-js"]
+    }
+  },
+  "files": ["deno-globals.d.ts", "../../index.ts"]
+}

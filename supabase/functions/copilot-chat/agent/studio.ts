@@ -36,7 +36,7 @@
 
 import {
   calculerVolumeProgramme, construireProjetChat, corpsAffiches, draftBrief, exigerPreparation3D, ficheStudioDepuisVolume,
-  HYPOTHESES_VOLUME, libelleNiveaux, programmeBatiDepuisTexte, rotationContrat, studioCommand,
+  libelleNiveaux, programmeBatiDepuisTexte, rotationContrat, studioCommand,
   studioComposition, studioSegmentedVolume, volumeBatimentsStudio,
   type GeometrieParcelle, type JarvisDraft, type ProgrammeVolume, type VolumePropose,
 } from './studio-front.ts';
@@ -166,12 +166,14 @@ export const ORIGINE_MIMMOZA_DEFAUT = 'https://mimmoza.vercel.app';
 
 type Obj = Record<string, unknown>;
 const estObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** QUALITE-1 (typage seul) : même valeur que `'erreur' in o ? o.erreur : ''`. Fonction pour que tsc accepte la lecture là
+ *  où il croit `o` déjà réduit (variable réassignée dans une fermeture, que tsc ne suit pas). */
+const erreurDesOptions = (o: object): unknown => ('erreur' in o ? o.erreur : '');
 const fini = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const txt = (v: unknown, max = 500): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const estUuid = (v: unknown): v is string => typeof v === 'string' && RE_UUID.test(v);
 const RE_IDU = /^(2[AB]\d{3}|\d{5})\d{3}[0-9A-Z]{2}\d{4}$/;
-const fr = (v: number, d = 0) => v.toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: 0 });
 
 // =============================================================
 // 1. Conception → entrées du moteur du Dossier 3D
@@ -1256,8 +1258,10 @@ export async function persisterDessinDuFil(env: Pick<EnvStudio, 'depot' | 'conve
   if (!env.conversationId || env.mission) return null;
   if (lireProjetEnVigueur(prep.entree, env.conversationId)) return null;
   try {
-    const entree = (estObj(prep.entree) ? prep.entree : {}) as EntreePreparation;
-    const resume = (estObj(prep.resume) ? prep.resume : {}) as ResumePreparation;
+    // QUALITE-1 : conversion seulement (aucun contrôle ajouté ni retiré) ; jsonb écrit par studio_preparer_3d, lu tel
+    // quel comme avant ; « unknown » intermédiaire exigé par tsc, comme ailleurs dans ce fichier (l. 203, 350).
+    const entree = (estObj(prep.entree) ? prep.entree : {}) as unknown as EntreePreparation;
+    const resume = (estObj(prep.resume) ? prep.resume : {}) as unknown as ResumePreparation;
     const contradiction = contradictionProgramme(modele, entree.programme_volume as { logements?: number | null; libelle?: string | null } | null);
     const projet = creerProjetEnVigueur(modele, { portee: PORTEE_DEFAUT, porteeChoisie: false, questionPosee: false, contradiction, conversationId: env.conversationId });
     const bats = fini((resume as { batiments?: unknown }).batiments) ? (resume as { batiments: number }).batiments : 1;
@@ -2582,6 +2586,7 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
       } catch (e) {
         // VIS-46 : base qui n'a pas répondu au contrôle puis refuse la clé `scenario` → options d'avant, DIT.
         if (!(optionsTravail.scenario && /Options du travail invalides/.test(e instanceof Error ? e.message : String(e)))) throw e;
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omission volontaire : la propriété est retirée par déstructuration
         const { scenario: _s, ...sans } = optionsTravail;
         optionsTravail = sans; noteScenario = AVERTISSEMENT_SCENARIO_SANS_MIGRATION;
         t = await env.depot.insererTravail(uid, { conversation_id: j.c, type: j.t, fiche, options: optionsTravail });
@@ -2682,7 +2687,7 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
   if (type === 'image') {
     let autorise = await env.depot.typeRenduAutorise('image', opts0.valeur);
     if (autorise === false && fondPhoto(opts0.valeur) && sansFondParcours('image sur photo non ouverte pour ce compte') && opts0.ok) autorise = await env.depot.typeRenduAutorise('image', opts0.valeur);
-    if (!opts0.ok) return erreur(`${'erreur' in opts0 ? opts0.erreur : ''} RIEN N’A ÉTÉ LANCÉ.`);
+    if (!opts0.ok) return erreur(`${erreurDesOptions(opts0)} RIEN N’A ÉTÉ LANCÉ.`);
     if (autorise === false) return fondPhoto(opts0.valeur) ? refusFondPhoto() : refusImage();
   }
   // LOT G10b — maison neuve placée dans le parcours (dernier parcours de la conversation) : devis de SON image.
@@ -2886,7 +2891,7 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
   // travail (travailParDevis répond « déjà lancé » à un second clic, même après rechargement de la page).
   // Un film de ce scénario en ÉCHEC ou ANNULÉ peut être relancé (nouvel identifiant, rang suivant) ; terminé ou en cours :
   // même identifiant → « déjà lancé », rien n'est relancé.
-  let idDevis = crypto.randomUUID();
+  let idDevis: string = crypto.randomUUID();
   if (sf) {
     for (let rang = 0; rang < 6; rang++) {
       idDevis = await idDevisScenario(uid, env.conversationId, sf, sourceJeton, mb, brief ? encoderBrief(brief) : null, opts.valeur, rang);
@@ -3348,7 +3353,7 @@ export const MESSAGE_ETAT_EN_DIRECT =
 // =============================================================
 
 // deno-lint-ignore no-explicit-any
-type ClientSb = any;
+type ClientSb = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base) : chaînes de requêtes libres
 
 const COLONNES_TRAVAIL = 'id,conversation_id,type,statut,progression,etape,resultat,elements_omis,erreur,cree_le,demarre_le,termine_le';
 const COLONNES_PREP = 'id,conception_id,conversation_id,idu,empreinte,entree,volume,resume,cree_le';

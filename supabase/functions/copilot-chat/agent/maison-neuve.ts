@@ -438,7 +438,7 @@ export async function executerOutilMaisonNeuve(input: Obj, env: EnvMaison): Prom
 
 // ── Supabase ────────────────────────────────────────────────────────────────────────────────────────────────
 // deno-lint-ignore no-explicit-any
-type ClientSb = any;
+type ClientSb = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base) : chaînes de requêtes libres
 
 /** Lectures bornées à l'utilisateur ET à la conversation ; le dossier de parcelle passe par le dépôt de l'extension. */
 export function depotMaisonSupabase(admin: ClientSb, extension: DepotExtension): DepotMaison {

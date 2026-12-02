@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test : lecture libre des sorties JSON des outils (assertions sur des champs imbriqués) */
 // supabase/functions/copilot-chat/agent/vis57-habillage.test.ts
 // VIS-57 — « Habiller le projet » avant le rendu (garde du serveur, rappel, fiche), aménagement extérieur transmis,
 // vraie cause d'un échec, durée de l'état de la machine de rendu. Même base en mémoire que vis46-films-chat.test.ts.

@@ -32,7 +32,8 @@ export function calculParMoteur(outilsAppeles: ReadonlyArray<{ name: string }>):
 }
 
 // Un nombre (« 563 », « 2 390 », « 0,85 », « 1.5 ») éventuellement suivi d'une unité courte.
-const NOMBRE = String.raw`\d(?:[\d   .,]*\d)?`;
+// QUALITE-1 : espaces insécables écrites en échappements (\u00a0, \u202f), lues pareil par RegExp.
+const NOMBRE = String.raw`\d(?:[\d\u00a0\u202f .,]*\d)?`;
 const UNITE = String.raw`(?:\s?(?:m²|m2|m|%|€|k€|M€|€\/m²|niveaux?|logements?|lgts?|places?))?`;
 // Opérateur de multiplication : « × » partout ; « x » et « * » seulement entre espaces (« 12 x 18 »).
 const FOIS = String.raw`(?:\s?×\s?|\s[x*]\s)`;

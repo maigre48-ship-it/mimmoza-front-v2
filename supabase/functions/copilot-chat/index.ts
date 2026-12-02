@@ -268,18 +268,9 @@ const CREDIT_COST: Record<CopilotMode, number> = {
   report: 30,
 };
 
-// Modes ouverts en V1 (report arrive en V2)
-const V1_MODES: CopilotMode[] = ['quick', 'advanced'];
-
-// Modèle de base (ton secret existant) — fallback pour tous les modes.
-const BASE_MODEL = Deno.env.get('ANTHROPIC_MODEL') ?? 'claude-sonnet-4-6';
-
-// Modèles par mode : override optionnel par mode, sinon BASE_MODEL.
-const MODEL_BY_MODE: Record<CopilotMode, string> = {
-  quick: Deno.env.get('COPILOT_MODEL_QUICK') ?? BASE_MODEL,
-  advanced: Deno.env.get('COPILOT_MODEL_ADVANCED') ?? BASE_MODEL,
-  report: Deno.env.get('COPILOT_MODEL_REPORT') ?? BASE_MODEL,
-};
+// QUALITE-1 : BASE_MODEL et la table MODEL_BY_MODE (secrets COPILOT_MODEL_QUICK / _ADVANCED / _REPORT) n'étaient lus
+// nulle part : retirés. Le modèle vient de TIER_MODEL_ID (COPILOT_MODEL_HAIKU / _SONNET / _OPUS ; ANTHROPIC_MODEL
+// reste le repli du palier sonnet).
 
 // Plafond global défini dans tes secrets (garde-fou absolu).
 //
@@ -867,6 +858,23 @@ interface MimmozaContext {
   version_id?: string | null;
 }
 
+/** QUALITE-1 (typage seul) — champs « à plat » que certaines pages (Réhabilitation, analyse de plan, fiche INSEE)
+ *  poussent dans le contexte sans qu'ils figurent dans MimmozaContext. `unknown` : le code les lit déjà avec ses
+ *  propres contrôles (typeof, Number, gabarits) ; rien n'est validé de plus ni de moins qu'avec l'ancien `as any`. */
+interface ChampsPageHerites {
+  code_insee?: string; // lu comme une chaîne par resoudreInseeFiable (toUpperCase), comme avant
+  renovation_cost_total?: unknown;
+  renovation_cost_per_m2?: unknown;
+  renovation_level?: unknown;
+  renovation_gamme?: unknown;
+  plan_summary?: unknown;
+  plan_rooms?: unknown;
+  plan_surface_retenue_m2?: unknown;
+  plan_room_count?: unknown;
+  plan_anomalies?: unknown;
+}
+type ContexteAvecChampsPage = MimmozaContext & ChampsPageHerites;
+
 // V1.7 — Pieces jointes du message courant (images + PDF).
 // Encodees en base64 par le front. NON persistees : l'historique relu depuis
 // copilot_messages est du texte, donc le modele ne "revoit" pas le fichier
@@ -948,7 +956,9 @@ interface ToolDef {
 // était désactivée alors qu'aucune écriture n'avait eu lieu, et le second appel
 // n'arrivait jamais. Une promesse tenue pour un fait est le pire mode d'échec
 // d'un assistant — l'utilisateur croit son action faite et n'y revient pas.
-type ToolStatus = 'ok' | 'confirmation_requise' | 'not_configured' | 'not_found' | 'partial' | 'error';
+// QUALITE-1 (typage seul) : `empty` est renvoyé par cinq outils (analyse prédictive, bilan promoteur, contacts des
+// mairies, veille marché) ; l'orchestrateur le traite comme `not_found` (ni ok, ni partial). Il manquait au type.
+type ToolStatus = 'ok' | 'confirmation_requise' | 'not_configured' | 'not_found' | 'partial' | 'error' | 'empty';
 
 interface ToolResult {
   status: ToolStatus;
@@ -956,6 +966,13 @@ interface ToolResult {
   data?: Record<string, unknown>;
   message?: string;
 }
+
+/** QUALITE-1 — JSON lu sans schéma (réponses des fonctions internes et des API publiques) : accès libre assumé, chaque
+ *  valeur passe ensuite par str()/num()/coupe() ou part telle quelle au modèle. C'est l'ancien `any`, NOMMÉ et
+ *  documenté en un seul endroit : le remplacer par `unknown` imposerait des gardes à chaque accès, donc une réécriture
+ *  des résumés d'outils, hors du périmètre « aucun changement de comportement » (QUALITE-1). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- point d'entrée unique du JSON sans schéma (voir ci-dessus)
+type JsonLibre = any;
 
 // ─── Résolution de l'identifiant parcelle ────────────────────
 interface ParcelRef {
@@ -1226,9 +1243,9 @@ async function resoudreInseeFiable(
   refIn?: ParcelRef,
 ): Promise<ResolutionInsee> {
   const ref = refIn ?? resolveParcelRef(input, ctx);
-  const propose = str(input.code_insee) ?? str(input.commune_insee) ?? ref.code_insee ?? (ctx as any).code_insee;
-  const nom = str(input.commune) ?? str(input.city) ?? ref.commune ?? (ctx as any).city;
-  const cp = str(input.zip_code) ?? ctx.parcel?.code_postal ?? (ctx as any).zip_code;
+  const propose = str(input.code_insee) ?? str(input.commune_insee) ?? ref.code_insee ?? (ctx as ContexteAvecChampsPage).code_insee;
+  const nom = str(input.commune) ?? str(input.city) ?? ref.commune ?? ctx.city;
+  const cp = str(input.zip_code) ?? ctx.parcel?.code_postal ?? ctx.zip_code;
 
   // Recherche par nom, affinée par code postal pour Paris/Lyon/Marseille :
   // geo.api rend la commune globale sur un nom, l'arrondissement sur un CP.
@@ -1420,7 +1437,7 @@ function avecAjustement(res: ToolResult, r: ResolutionInsee): ToolResult {
  *  survivait que par la concaténation au résumé côté fonction — un fil ténu,
  *  qu'une réécriture d'un summarize romprait sans bruit. On la réinjecte ici. */
 function avecInseeAval(res: ToolResult, raw: unknown): ToolResult {
-  const t = (raw as any)?._insee;
+  const t = (raw as JsonLibre)?._insee;
   if (!t || typeof t !== 'object' || !t.ajustement) return res;
   return {
     ...res,
@@ -1707,7 +1724,7 @@ function summarizeDvfFromSmartScore(raw: unknown, limit = 10): Record<string, un
 function summarizeDvfDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse DVF illisible.' };
   }
@@ -1783,7 +1800,7 @@ function summarizePluContext(plu: Record<string, unknown> | undefined): Record<s
   };
 
   // Règles : format résolu (plu_ruleset_v1) prioritaire, avec repli générique.
-  const rs = plu.ruleset as Record<string, any> | undefined;
+  const rs = plu.ruleset as Record<string, JsonLibre> | undefined;
   if (rs) {
     const hauteur = rs.hauteur ?? {};
     const ces     = rs.ces ?? rs.emprise_sol ?? {};
@@ -1807,7 +1824,7 @@ function summarizePluContext(plu: Record<string, unknown> | undefined): Record<s
   }
 
   // OAP : trois états distincts, jamais inventés.
-  const oap = plu.oap as Record<string, any> | undefined;
+  const oap = plu.oap as Record<string, JsonLibre> | undefined;
   if (oap && oap.has_oap === true) {
     const constraints = oap.constraints
       ? Object.fromEntries(
@@ -1846,7 +1863,7 @@ function summarizePluContext(plu: Record<string, unknown> | undefined): Record<s
  *    Le champ "level"/"niveau_risque" reste un niveau de RISQUE (fort = mauvais).
  */
 function summarizeRisks(raw: unknown): Record<string, unknown> {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || root.success === false) {
     return { note: 'Réponse Géorisques vide ou en erreur', error: root?.error ?? null };
   }
@@ -1883,7 +1900,7 @@ function summarizeRisks(raw: unknown): Record<string, unknown> {
 
   // Niveau de RISQUE par catégorie (level = niveau de risque, pas de sécurité).
   if (categories.length > 0) {
-    out.categories = categories.map((c: any) => ({
+    out.categories = categories.map((c: JsonLibre) => ({
       nom: c.name ?? null,
       score_securite: c.score ?? null,
       niveau_risque: c.level ?? null,
@@ -1954,7 +1971,7 @@ function summarizeRisks(raw: unknown): Record<string, unknown> {
 
   // Les insights sont déjà des phrases synthétiques rédigées : on les garde (limités).
   if (insights.length > 0) {
-    out.insights = insights.slice(0, 12).map((i: any) => ({
+    out.insights = insights.slice(0, 12).map((i: JsonLibre) => ({
       type: i.type ?? null,
       categorie: i.category ?? null,
       message: i.message ?? null,
@@ -1972,7 +1989,7 @@ function summarizeRisks(raw: unknown): Record<string, unknown> {
 function summarizeDpeDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse DPE illisible.' };
   }
@@ -2014,7 +2031,7 @@ function summarizeDpeDedicated(
 function summarizeMerimeeDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Mérimée illisible.' };
   }
@@ -2054,7 +2071,7 @@ function summarizeMerimeeDedicated(
 function summarizeBdnbDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse BDNB illisible.' };
   }
@@ -2088,7 +2105,7 @@ function summarizeBdnbDedicated(
 function summarizeLoyersDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Loyers illisible.' };
   }
@@ -2128,7 +2145,7 @@ function summarizeLoyersDedicated(
 function summarizeServitudesDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Servitudes illisible.' };
   }
@@ -2164,7 +2181,7 @@ function summarizeServitudesDedicated(
 function summarizePotentielSolaireDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Potentiel solaire illisible.' };
   }
@@ -2200,7 +2217,7 @@ function summarizePotentielSolaireDedicated(
 function summarizeZonageDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Zonage ABC illisible.' };
   }
@@ -2238,7 +2255,7 @@ function summarizeZonageDedicated(
 function summarizeTaxesDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Taxes locales illisible.' };
   }
@@ -2274,7 +2291,7 @@ function summarizeTaxesDedicated(
 function summarizePprDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse PPR illisible.' };
   }
@@ -2310,7 +2327,7 @@ function summarizePprDedicated(
 function summarizeAssainissementDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Assainissement illisible.' };
   }
@@ -2345,7 +2362,7 @@ function summarizeAssainissementDedicated(
 function summarizeAltimetrieDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Altimétrie illisible.' };
   }
@@ -2380,7 +2397,7 @@ function summarizeAltimetrieDedicated(
 function summarizeBruitDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Classement sonore illisible.' };
   }
@@ -2415,7 +2432,7 @@ function summarizeBruitDedicated(
 function summarizeEtudeParcelle(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Étude de parcelle illisible.' };
   }
@@ -2439,7 +2456,7 @@ function summarizeEtudeParcelle(
         evidences: root.stats?.evidences ?? [],
         verdict: root.stats?.verdict ?? null,
         plan_action: root.stats?.plan_action ?? [],
-        donnees: items.map((i: any) => ({
+        donnees: items.map((i: JsonLibre) => ({
           domaine: i.label ?? i.cle,
           statut: i.status,
           resume: i.summary ?? null,
@@ -2468,7 +2485,7 @@ function summarizeEtudeParcelle(
 function summarizeMarketStudy(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const r = raw as Record<string, any>;
+  const r = raw as Record<string, JsonLibre>;
   if (!r || typeof r !== 'object') return { status: 'error', message: 'Réponse Étude de marché illisible.' };
   if (r.success !== true) return { status: 'error', message: r.error ?? 'Étude de marché en erreur.' };
 
@@ -2563,7 +2580,7 @@ function summarizeMarketStudy(
         ...pick(bpe, ['total_equipements', 'score', 'nb_ecoles', 'nb_pharmacies', 'nb_supermarches', 'nb_universites', 'coverage']),
         qualite: bpe.bpe_quality ?? null,
       } : null,
-      constats: Array.isArray(r.insights) ? r.insights.slice(0, 10).map((i: any) => ({ type: i.type, categorie: i.category, message: i.message })) : [],
+      constats: Array.isArray(r.insights) ? r.insights.slice(0, 10).map((i: JsonLibre) => ({ type: i.type, categorie: i.category, message: i.message })) : [],
       avertissements: r.warnings ?? [],
       adequation_programme: (() => {
         const type = (r.meta as Record<string, unknown> | undefined)?.project_type;
@@ -2588,7 +2605,7 @@ function summarizeMarketStudy(
 function summarizeCoutsConstruction(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Coûts de construction illisible.' };
   }
@@ -2630,7 +2647,7 @@ function summarizeCoutsConstruction(
 function summarizeCoutsRenovation(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Coûts de rénovation illisible.' };
   }
@@ -2674,12 +2691,12 @@ function summarizeSitadel(
   raw: unknown,
   meta?: { rayonKm?: number; periodMonths?: number; precision?: 'parcelle' | 'point' | 'centre_commune' },
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse Sitadel illisible.' };
   }
 
-  const items = Array.isArray(root.items) ? (root.items as Record<string, any>[]) : null;
+  const items = Array.isArray(root.items) ? (root.items as Record<string, JsonLibre>[]) : null;
   if (!items) {
     return { status: 'error', message: "Format Sitadel inattendu (champ 'items' manquant)." };
   }
@@ -2698,7 +2715,7 @@ function summarizeSitadel(
     if (n > plusGros) plusGros = n;
   }
 
-  const compact = (it: Record<string, any>) => ({
+  const compact = (it: Record<string, JsonLibre>) => ({
     date: it.dateDepot ? String(it.dateDepot).slice(0, 10) : null,
     distance_km: typeof it.distanceKm === 'number' ? Math.round(it.distanceKm * 100) / 100 : null,
     type: it.typeAutorisation ?? null,
@@ -2761,7 +2778,7 @@ function summarizeSirene(
   raw: unknown,
   meta?: { rayonKm?: number; precision?: 'parcelle' | 'point' | 'centre_commune' },
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse SIRENE illisible.' };
   }
@@ -2777,8 +2794,8 @@ function summarizeSirene(
     };
   }
 
-  const stats = (root.stats ?? {}) as Record<string, any>;
-  const items = Array.isArray(root.items) ? (root.items as Record<string, any>[]) : [];
+  const stats = (root.stats ?? {}) as Record<string, JsonLibre>;
+  const items = Array.isArray(root.items) ? (root.items as Record<string, JsonLibre>[]) : [];
 
   return {
     status: 'ok',
@@ -2815,7 +2832,7 @@ function summarizeBpe(
   raw: unknown,
   meta?: { rayonM?: number; precision?: 'parcelle' | 'point' | 'centre_commune' },
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse BPE illisible.' };
   }
@@ -2831,7 +2848,7 @@ function summarizeBpe(
     };
   }
 
-  const items = Array.isArray(root.items) ? (root.items as Record<string, any>[]) : [];
+  const items = Array.isArray(root.items) ? (root.items as Record<string, JsonLibre>[]) : [];
   if (items.length === 0) {
     return {
       status: 'ok',
@@ -2850,7 +2867,7 @@ function summarizeBpe(
     const cat = str(it.category) ?? 'Non catégorisé';
     parCategorie[cat] = (parCategorie[cat] ?? 0) + 1;
     const d = typeof it.distance_m === 'number' ? it.distance_m : null;
-    const prev = plusProcheParCategorie[cat] as Record<string, any> | undefined;
+    const prev = plusProcheParCategorie[cat] as Record<string, JsonLibre> | undefined;
     if (d !== null && (!prev || d < (prev.distance_m ?? 1e12))) {
       plusProcheParCategorie[cat] = {
         nom: str(it.nom),
@@ -2902,7 +2919,7 @@ function summarizeBpe(
 function summarizeSru(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse logement social illisible.' };
   }
@@ -2958,7 +2975,7 @@ function summarizeSru(
 function summarizeContexteCommune(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse contexte commune illisible.' };
   }
@@ -2968,7 +2985,7 @@ function summarizeContexteCommune(
     return { status: 'not_found', message: str(root.summary) ?? 'Commune non résolue.' };
   }
 
-  const stats = (root.stats ?? {}) as Record<string, any>;
+  const stats = (root.stats ?? {}) as Record<string, JsonLibre>;
   return {
     status: 'ok',
     data: {
@@ -2998,7 +3015,7 @@ function summarizeGpu(
   raw: unknown,
   vue: 'zonage' | 'prescriptions',
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
     return { status: 'error', message: 'Réponse GPU illisible.' };
   }
@@ -3018,8 +3035,8 @@ function summarizeGpu(
     };
   }
 
-  const stats = (root.stats ?? {}) as Record<string, any>;
-  const items = (root.items ?? {}) as Record<string, any>;
+  const stats = (root.stats ?? {}) as Record<string, JsonLibre>;
+  const items = (root.items ?? {}) as Record<string, JsonLibre>;
   const commun = {
     summary: gpuEvidenceSummary(stats, vue),
     commune: stats.commune ?? null,
@@ -5562,7 +5579,7 @@ async function toolParcelPlu(input: Record<string, unknown>, ctx: MimmozaContext
   //    niveau de détail est dégradé — zonage seul, aucune règle chiffrée.
   if (INTERNAL_FUNCTIONS.gpu) {
     const gpu = await toolZonagePlu(input, ctx);
-    if (gpu.status === 'ok' && gpu.data && (gpu.data as any).empty !== true) {
+    if (gpu.status === 'ok' && gpu.data && (gpu.data as { empty?: unknown }).empty !== true) {
       return {
         status: 'ok',
         source: `${INTERNAL_FUNCTIONS.gpu} (repli GPU — aucun règlement importé)`,
@@ -5792,7 +5809,7 @@ async function toolDpeAdeme(input: Record<string, unknown>, ctx: MimmozaContext)
   // écarté par resoudreInseeFiable (qui filtre) mais retenu ici — l'inverse
   // exact de ce que ce correctif cherche à obtenir.
   const cpPropose = str(
-    str(input.code_postal) ?? str(input.zip_code) ?? ctx.parcel?.code_postal ?? (ctx as any).zip_code,
+    str(input.code_postal) ?? str(input.zip_code) ?? ctx.parcel?.code_postal ?? ctx.zip_code,
   );
   const insee = await resoudreInseeFiable({ ...input, zip_code: cpPropose }, ctx, ref);
 
@@ -6239,8 +6256,8 @@ async function toolParcelleDepuisAdresse(
   // l'utilisateur peut demander une adresse dans une autre commune que celle de
   // l'écran ouvert. Filtrer sur le code postal du contexte renverrait alors zéro
   // résultat, et l'outil conclurait à tort que l'adresse n'existe pas.
-  const cp = cpExplicite ?? str((ctx as any).zip_code);
-  const commune = communeExplicite ?? str((ctx as any).city);
+  const cp = cpExplicite ?? str(ctx.zip_code);
+  const commune = communeExplicite ?? str(ctx.city);
 
   try {
     const q = new URL(BAN_SEARCH);
@@ -6379,7 +6396,7 @@ async function toolParcelleDepuisAdresse(
 async function toolAltimetrie(input: Record<string, unknown>, ctx: MimmozaContext): Promise<ToolResult> {
   console.log('[altimetrie-tool] input=', JSON.stringify(input),
               '| parcel=', JSON.stringify(ctx.parcel),
-              '| city=', (ctx as any).city, '| zip=', (ctx as any).zip_code);
+              '| city=', ctx.city, '| zip=', ctx.zip_code);
   if (!INTERNAL_FUNCTIONS.altimetrie) {
     return {
       status: 'not_configured', source: 'Altimétrie',
@@ -6477,7 +6494,7 @@ async function urbanismeAuPoint(lat: number, lon: number): Promise<Record<string
       const features = Array.isArray(json?.features) ? json.features : [];
       return {
         couche, statut: 'interrogee',
-        elements: features.slice(0, 15).map((f: any) => ({
+        elements: features.slice(0, 15).map((f: JsonLibre) => ({
           libelle: str(f?.properties?.libelle) ?? null,
           libelle_long: str(f?.properties?.libelong) ?? null,
           type_zone: str(f?.properties?.typezone) ?? null,
@@ -6613,13 +6630,13 @@ const coupe = (s: unknown, n = 220): string => {
 function summarizeInteriorArchitect(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
-  const root = raw as Record<string, any>;
+  const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') return { status: 'error', message: "Réponse de l'architecte d'intérieur illisible." };
   const status = String(root.status ?? '');
   const resume = typeof root.resumeTexte === 'string' ? root.resumeTexte : null;
 
   if (status === 'ok' && root.synthese && Array.isArray(root.variantes) && root.variantes.length > 0) {
-    const s = root.synthese as Record<string, any>;
+    const s = root.synthese as Record<string, JsonLibre>;
     const manques: string[] = Array.isArray(s.manques) ? s.manques.map((m: unknown) => coupe(m)) : [];
     const materiaux = manques.filter((m) => m.startsWith('Matériau absent'));
     const autresManques = manques.filter((m) => !m.startsWith('Matériau absent'));
@@ -6629,22 +6646,22 @@ function summarizeInteriorArchitect(
         variante_recommandee: s.variante ?? null,
         verdict: s.verdict ?? null,
         score_de_tri: s.score ?? null,
-        verdicts_par_piece: (Array.isArray(s.verdictsParPiece) ? s.verdictsParPiece : []).map((p: any) => ({
+        verdicts_par_piece: (Array.isArray(s.verdictsParPiece) ? s.verdictsParPiece : []).map((p: JsonLibre) => ({
           piece: p.piece, verdict: p.verdict,
           ...(Array.isArray(p.bloquantes) && p.bloquantes.length ? { bloquant: p.bloquantes.slice(0, 3).map((b: unknown) => coupe(b, 180)) } : {}),
         })),
         points_bloquants_logement: (Array.isArray(s.bloquantesLogement) ? s.bloquantesLogement : []).slice(0, 5).map((b: unknown) => coupe(b, 180)),
-        choix_principaux: (Array.isArray(s.choixPrincipaux) ? s.choixPrincipaux : []).slice(0, 3).map((c: any) => ({
+        choix_principaux: (Array.isArray(s.choixPrincipaux) ? s.choixPrincipaux : []).slice(0, 3).map((c: JsonLibre) => ({
           titre: c.titre, choix: coupe(c.choix, 240), justification: coupe(c.justification, 240),
         })),
-        points_eau_supposes: (Array.isArray(s.pointsEauSupposes) ? s.pointsEauSupposes : []).map((p: any) => ({
+        points_eau_supposes: (Array.isArray(s.pointsEauSupposes) ? s.pointsEauSupposes : []).map((p: JsonLibre) => ({
           piece: p.piece, raison: coupe(p.raison, 200), statut: 'à confirmer',
         })),
         manques: autresManques.slice(0, 10),
         ...(autresManques.length > 10 ? { manques_non_listes: autresManques.length - 10 } : {}),
         ...(materiaux.length ? { materiaux_de_repli: `${materiaux.length} matériau(x) absent(s) de la bibliothèque du Studio, remplacé(s) par un matériau voisin` } : {}),
-        autres_variantes: root.variantes.slice(1).map((v: any) => ({ libelle: v.libelle, graine: v.seed, verdict: v.verdict, score_de_tri: v.score })),
-        variantes_ecartees: Array.isArray(root.ecartees) ? root.ecartees.map((e: any) => coupe(`graine ${e.seed} : ${e.motif}`, 160)) : [],
+        autres_variantes: root.variantes.slice(1).map((v: JsonLibre) => ({ libelle: v.libelle, graine: v.seed, verdict: v.verdict, score_de_tri: v.score })),
+        variantes_ecartees: Array.isArray(root.ecartees) ? root.ecartees.map((e: JsonLibre) => coupe(`graine ${e.seed} : ${e.motif}`, 160)) : [],
         recommandations: (Array.isArray(s.recommandations) ? s.recommandations : []).slice(0, 5).map((r: unknown) => coupe(r, 200)),
         limites: [
           'Aucune cloison déplacée : mobilier, matériaux et luminaires seulement.',
@@ -6666,7 +6683,7 @@ function summarizeInteriorArchitect(
     return {
       status: 'error',
       data: {
-        erreurs: (Array.isArray(root.erreurs) ? root.erreurs : []).slice(0, 10).map((e: any) => coupe(`${e.chemin} : ${e.message}`, 160)),
+        erreurs: (Array.isArray(root.erreurs) ? root.erreurs : []).slice(0, 10).map((e: JsonLibre) => coupe(`${e.chemin} : ${e.message}`, 160)),
         ...(Array.isArray(root.questions) ? { questions: root.questions } : {}),
       },
       message: resume ?? 'Entrée invalide.',
@@ -6741,8 +6758,8 @@ async function toolEtudeMarche(input: Record<string, unknown>, ctx: MimmozaConte
   // adresse ou coordonnées suffisent), mais il ne passe plus sans vérification.
   const insee = await resoudreInseeFiable(input, ctx, ref);
   const codeInsee = insee.code;
-  const city = insee.nom ?? str(input.city) ?? str(input.commune) ?? ref.commune ?? (ctx as any).city;
-  const zip = insee.cp ?? str(input.zip_code) ?? ctx.parcel?.code_postal ?? (ctx as any).zip_code;
+  const city = insee.nom ?? str(input.city) ?? str(input.commune) ?? ref.commune ?? ctx.city;
+  const zip = insee.cp ?? str(input.zip_code) ?? ctx.parcel?.code_postal ?? ctx.zip_code;
 
   // Le garde exigeait lat/adresse/ville. Sur « étude de marché de la parcelle
   // 64065000AI0002 », aucun des trois n'est connu au premier appel : l'outil
@@ -6834,7 +6851,7 @@ async function toolCoutsRenovation(input: Record<string, unknown>, ctx: MimmozaC
 
   const body = {
     surface_habitable_m2:
-      num(input.surface_habitable_m2) ?? ctx.surface ?? (ctx as any).plan_surface_retenue_m2 ?? undefined,
+      num(input.surface_habitable_m2) ?? ctx.surface ?? (ctx as ContexteAvecChampsPage).plan_surface_retenue_m2 ?? undefined,
     gamme: str(input.gamme) ?? undefined,
     alea_pct: num(input.alea_pct) ?? undefined,
     restructuration: input.restructuration === true ? true : undefined,
@@ -6990,7 +7007,7 @@ async function toolSitadel(input: Record<string, unknown>, ctx: MimmozaContext):
   // existe, jamais qu'il correspond à la parcelle demandée. Seule une commune
   // venue de l'utilisateur ou du contexte applicatif fait office d'ancrage.
   const communeAncree =
-    str(input.commune) ?? ctx.parcel?.commune ?? ctx.parcel?.code_insee ?? (ctx as any).city;
+    str(input.commune) ?? ctx.parcel?.commune ?? ctx.parcel?.code_insee ?? ctx.city;
   if (iduEchec === 'idu_invalide' && !communeAncree) {
     return avecAjustement({
       status: 'not_found', source: 'Sitadel',
@@ -7205,12 +7222,12 @@ async function toolOperateursCandidats(
   try {
     const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error(`Recherche d'entreprises HTTP ${response.status}`);
-    const raw = await response.json() as Record<string, any>;
+    const raw = await response.json() as Record<string, JsonLibre>;
     const results = Array.isArray(raw.results) ? raw.results : [];
-    const candidats = results.filter((r: any) => r?.etat_administratif === 'A' && /^\d{9}$/.test(String(r.siren ?? '')))
-      .map((r: any) => {
+    const candidats = results.filter((r: JsonLibre) => r?.etat_administratif === 'A' && /^\d{9}$/.test(String(r.siren ?? '')))
+      .map((r: JsonLibre) => {
         const local = Array.isArray(r.matching_etablissements) ? r.matching_etablissements
-          .find((e: any) => e?.etat_administratif === 'A' && typeof e?.commune === 'string' && e.commune.startsWith(departement)) : null;
+          .find((e: JsonLibre) => e?.etat_administratif === 'A' && typeof e?.commune === 'string' && e.commune.startsWith(departement)) : null;
         return {
           nom: String(r.nom_complet ?? r.nom_raison_sociale ?? '').slice(0, 160),
           siren: String(r.siren),
@@ -7565,6 +7582,7 @@ async function toolProprietaireParcelle(
 
 async function toolDispositifFiscal(
   input: Record<string, unknown>,
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- signature commune des outils (input, ctx) appelée par executeTool
   ctx: MimmozaContext,
 ): Promise<ToolResult> {
   const SOURCE = 'Dispositifs fiscaux Mimmoza (BOFiP / Legifrance)';
@@ -7804,8 +7822,8 @@ async function toolAnalysePredictive(
   const dvfData = (dvfOut?.status === 'ok' ? dvfOut.data : null) as Record<string, unknown> | null;
   const ecb = ecbRes.status === 'fulfilled' ? ecbRes.value : null;
 
-  const prixM2Median = num((dvfData as any)?.prix_m2_median ?? (dvfData as any)?.prixM2Median);
-  const nbTransactions = num((dvfData as any)?.nb_ventes ?? (dvfData as any)?.nbTransactions);
+  const prixM2Median = num(dvfData?.prix_m2_median ?? dvfData?.prixM2Median);
+  const nbTransactions = num(dvfData?.nb_ventes ?? dvfData?.nbTransactions);
 
   const moteurInput: PredictiveEngineInput = {
     surfaceM2,
@@ -8613,7 +8631,9 @@ async function compterInactives(
     return {
       inactives: lignes.length,
       exemples: lignes
-        .map((r) => String((r as Record<string, unknown>)[colonneLibelle] ?? '').trim())
+        // QUALITE-1 : la colonne est choisie à l'exécution, le client Supabase type alors chaque ligne en
+        // GenericStringError ; la ligne est lue comme un enregistrement quelconque (conversion depuis unknown).
+        .map((r: unknown) => String((r as Record<string, unknown>)[colonneLibelle] ?? '').trim())
         .filter(Boolean),
     };
   } catch {
@@ -8839,8 +8859,8 @@ async function toolVeilleMarche(
     };
   }
 
-  const cp = str(input.code_postal) ?? ctx.parcel?.code_postal ?? (ctx as any).zip_code ?? null;
-  const commune = str(input.commune) ?? ctx.parcel?.commune ?? (ctx as any).city ?? null;
+  const cp = str(input.code_postal) ?? ctx.parcel?.code_postal ?? ctx.zip_code ?? null;
+  const commune = str(input.commune) ?? ctx.parcel?.commune ?? ctx.city ?? null;
   if (!cp && !commune) {
     return {
       status: 'not_found', source: SOURCE,
@@ -9128,7 +9148,7 @@ async function toolNouveautesAo(
     // veille et a pu vieillir de plusieurs jours. Une date limite dépassée doit
     // se voir, pas se déduire.
     const maintenant = Date.now();
-    const avis = lignes.map((r: any) => {
+    const avis = lignes.map((r: JsonLibre) => {
       const t = r.date_limite ? Date.parse(r.date_limite) : NaN;
       const jours = Number.isFinite(t) ? Math.round((t - maintenant) / 86400000) : null;
       return {
@@ -9352,6 +9372,7 @@ async function toolDesactiverZoneVeille(
 // Avis BOAMP encore ouverts. Aucun ancrage géographique implicite : si le modèle
 // ne passe pas de département, la recherche est nationale et le résultat le dit
 // (règle 4vicies — le périmètre d'une réponse s'annonce, il ne se devine pas).
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- signature commune des outils (input, ctx) appelée par executeTool
 async function toolAppelsOffres(input: Record<string, unknown>, ctx: MimmozaContext): Promise<ToolResult> {
   if (!INTERNAL_FUNCTIONS.appels_offres) {
     return {
@@ -9407,12 +9428,12 @@ async function toolQuickMarketInsight(
   ctx: MimmozaContext,
 ): Promise<ToolResult> {
   const qi: QuickMarketInput = {
-    listing_id: str(input.listing_id) ?? (ctx as any).listing_id,
-    url:        str(input.url)        ?? (ctx as any).url,
-    city:       str(input.city)       ?? (ctx as any).city,
-    zip_code:   str(input.zip_code)   ?? (ctx as any).zip_code,
-    price:      num(input.price)      ?? (ctx as any).price,
-    surface:    num(input.surface)    ?? (ctx as any).surface,
+    listing_id: str(input.listing_id) ?? ctx.listing_id,
+    url:        str(input.url)        ?? ctx.url,
+    city:       str(input.city)       ?? ctx.city,
+    zip_code:   str(input.zip_code)   ?? ctx.zip_code,
+    price:      num(input.price)      ?? ctx.price,
+    surface:    num(input.surface)    ?? ctx.surface,
   };
 
   const SELECT_FIELDS = [
@@ -9424,7 +9445,7 @@ async function toolQuickMarketInsight(
   ].join(', ');
 
   const db = getAdmin();
-  let row: Record<string, any> | null = null;
+  let row: Record<string, JsonLibre> | null = null;
 
   try {
     // ── Stratégie 1 : par listing_id (UUID valide uniquement) ─
@@ -9484,7 +9505,7 @@ async function toolQuickMarketInsight(
         else { positionMarche = 'fortement surcoté'; isDiscount = false; verdict = 'prix à négocier'; }
 
         // ── Simulation travaux intégrée ──────────────────────────────────
-        const ctxAny = ctx as any;
+        const ctxAny: ContexteAvecChampsPage = ctx;
         const renovCost  = typeof ctxAny.renovation_cost_total === 'number' ? ctxAny.renovation_cost_total : 0;
         const fraisAchat = Math.round(qi.price * 0.075);
         const prixRevient = qi.price + renovCost + fraisAchat;
@@ -9585,8 +9606,8 @@ async function toolRechercheBiens(
     'position_marche', 'is_discount_opportunity', 'quick_verdict',
   ].join(', ');
 
-  const city         = str(input.city)     ?? (ctx as any).city;
-  const zip          = str(input.zip_code) ?? (ctx as any).zip_code;
+  const city         = str(input.city)     ?? ctx.city;
+  const zip          = str(input.zip_code) ?? ctx.zip_code;
   const priceMin     = num(input.price_min);
   const priceMax     = num(input.price_max);
   const surfaceMin   = num(input.surface_min);
@@ -9637,7 +9658,7 @@ async function toolRechercheBiens(
           surface: { min: surfaceMin ?? null, max: surfaceMax ?? null },
           uniquement_decotes: onlyDiscount,
         },
-        biens: rows.map((r: Record<string, any>) => ({
+        biens: rows.map((r: Record<string, JsonLibre>) => ({
           id: r.id ?? null,
           url: r.url ?? null,
           ville: r.city ?? null,
@@ -9848,7 +9869,7 @@ function buildPageSnapshotBlock(
 // =============================================================
 
 function buildRiskStudyBlock(rs: Record<string, unknown>): string {
-  const s = summarizeRisks(rs) as Record<string, any>;
+  const s = summarizeRisks(rs) as Record<string, JsonLibre>;
   if (!s || s.note) return ''; // réponse vide/en erreur → pas de bloc
 
   const lines: string[] = [
@@ -9924,7 +9945,7 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
   // des sources muettes, ce dont le modèle concluait « aucun risque identifié »
   // — juste au-dessus d'un tableau annonçant ces mêmes catégories non mesurées.
   // On ne publie un décompte que si le critère a effectivement été mesuré.
-  const compte = (bloc: any, nom: string, valeur: unknown, tronque?: boolean) => {
+  const compte = (bloc: JsonLibre, nom: string, valeur: unknown, tronque?: boolean) => {
     if (bloc?.niveau_risque === 'inconnu' || bloc?.coverage === 'error' || bloc?.coverage === 'no_data') {
       faits.push(`${nom} : NON MESURÉ (source indisponible) — ne pas écrire « 0 » ni « aucun »`);
       return;
@@ -9963,7 +9984,7 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
 // LOT 10 — Bloc implantation 2D (plan déjà dessiné par la page)
 // =============================================================
 
-function buildImplantation2DBlock(im: Record<string, any>): string {
+function buildImplantation2DBlock(im: Record<string, JsonLibre>): string {
   if (!im || typeof im !== 'object') return '';
 
   const lines: string[] = [
@@ -9985,7 +10006,7 @@ function buildImplantation2DBlock(im: Record<string, any>): string {
   if (reculs.length) lines.push(`- Reculs appliqués : ${reculs.join(' · ')}`);
 
   // ── Règles PLU utilisées ──
-  const rp = im.regles_plu as Record<string, any> | undefined;
+  const rp = im.regles_plu as Record<string, JsonLibre> | undefined;
   if (rp) {
     lines.push('', '### Règles utilisées par le moteur de conformité');
     if (rp.maxHeightMeters      != null) lines.push(`- Hauteur max : ${rp.maxHeightMeters} m`);
@@ -10014,7 +10035,7 @@ function buildImplantation2DBlock(im: Record<string, any>): string {
   if (im.surface_moy_logement_m2 != null) lines.push(`- Surface moyenne logement : ${im.surface_moy_logement_m2} m²`);
 
   // ── Conformité PLU (déjà calculée par le moteur, ne PAS recalculer) ──
-  const plu = im.plu_checks as Record<string, any> | undefined;
+  const plu = im.plu_checks as Record<string, JsonLibre> | undefined;
   if (plu) {
     lines.push('', '### Conformité — résultats du moteur PLU (déjà calculés)');
     if (Array.isArray(plu.checks)) {
@@ -10029,14 +10050,14 @@ function buildImplantation2DBlock(im: Record<string, any>): string {
   }
 
   // ── Diagnostic parcellaire ──
-  const diag = im.diagnostics as Record<string, any> | undefined;
+  const diag = im.diagnostics as Record<string, JsonLibre> | undefined;
   if (diag) {
     lines.push('', '### Diagnostic parcellaire (déjà calculé)');
     lines.push(JSON.stringify(diag).slice(0, 800));
   }
 
   // ── Scénario économique ──
-  const sc = im.scenario as Record<string, any> | undefined;
+  const sc = im.scenario as Record<string, JsonLibre> | undefined;
   if (sc) {
     lines.push('', '### Scénario d\'implantation (déjà calculé)');
     lines.push(JSON.stringify(sc).slice(0, 1200));
@@ -10116,7 +10137,7 @@ function buildSystemPrompt(ctx: MimmozaContext, mode: CopilotMode): string {
   // Annonce active transmise par le front
   const hasListing = !!(ctx.listing_id || ctx.url || (ctx.city && ctx.price && ctx.surface));
   // Travaux simulés disponibles dans le contexte
-  const ctxAny = ctx as any;
+  const ctxAny: ContexteAvecChampsPage = ctx;
   const hasRenovation = typeof ctxAny.renovation_cost_total === 'number' && ctxAny.renovation_cost_total > 0;
   const renovationLine = hasRenovation
     ? `Budget travaux simulé (Mimmoza) : ${Number(ctxAny.renovation_cost_total).toLocaleString('fr-FR')} € TTC` +
@@ -10155,23 +10176,23 @@ function buildSystemPrompt(ctx: MimmozaContext, mode: CopilotMode): string {
     : '';
 
   // LOT 6 — snapshot prédictif
-  const ps = (ctx as any).predictive_snapshot ?? null;
-  if (ps) console.log('[copilot] snapshot sources_count=', ps.sources_count, '· non-null:', Object.keys(ps).filter((k) => ps[k] != null));
+  const ps = ctx.predictive_snapshot ?? null;
+  if (ps) console.log('[copilot] snapshot sources_count=', ps.sources_count, '· non-null:', Object.keys(ps).filter((k) => ps[k as keyof typeof ps] != null)); // Object.keys rend string[] : clés de ps elles-mêmes
   const snapshotBlock = ps ? buildPredictiveSnapshotBlock(ps) : '';
   const hasSnapshot = !!snapshotBlock;
 
   // LOT 8 — snapshot de page (donnees visibles a l'ecran)
-  const psnap = (ctx as any).pageSnapshot ?? null;
+  const psnap = ctx.pageSnapshot ?? null;
   const pageSnapshotBlock = psnap ? buildPageSnapshotBlock(psnap, ctx.pageContext ?? undefined) : '';
   const hasPageSnapshot = !!pageSnapshotBlock;
 
   // LOT 9 — étude de risques déjà calculée (transmise par la page)
-  const rstudy = (ctx as any).risk_study ?? null;
+  const rstudy = ctx.risk_study ?? null;
   const riskStudyBlock = rstudy ? buildRiskStudyBlock(rstudy) : '';
   const hasRiskStudy = !!riskStudyBlock;
 
   // LOT 10 — implantation 2D dessinée (transmise par la page)
-  const impl = (ctx as any).implantation_2d ?? null;
+  const impl = ctx.implantation_2d ?? null;
   if (impl) console.log('[copilot] implantation_2d reçue · bâtiments=', impl.nb_batiments, '· parcelle_m2=', impl.parcelle_surface_m2);
   const implantationBlock = impl ? buildImplantation2DBlock(impl) : '';
   const hasImplantation = !!implantationBlock;
@@ -10260,11 +10281,11 @@ function buildSystemPrompt(ctx: MimmozaContext, mode: CopilotMode): string {
     "4bis. Les outils renvoient un champ \"status\". Si status = \"not_configured\", le service n'est pas encore disponible : mentionne-le brièvement en une phrase seulement. Si status = \"not_found\" ou \"error\", la donnée est indisponible : concentre-toi sur ce qui est disponible.",
     "4ter. Quand tu cites un chiffre issu d'un outil ou du snapshot, mentionne sa source.",
     "4quater. Tu ne traduis JAMAIS un code INSEE en nom de commune par toi-même. N'affiche un nom de commune QUE s'il est explicitement présent dans le contexte ou dans le champ \"data\" d'un outil.",
-    "4vicies. ANCRAGE GÉOGRAPHIQUE — tu annonces TOUJOURS sur quel périmètre porte ta réponse (telle parcelle, telle commune, tel rayon) dès qu\'une réponse repose sur une localisation. Tu ne RÉUTILISES JAMAIS une référence cadastrale, une commune ou des coordonnées issues d\'un tour PRÉCÉDENT de la conversation dont la résolution a ÉCHOUÉ : une référence qui n\'a pas pu être localisée est morte, elle ne sert ni d\'ancrage, ni de source de code INSEE, ni de repli. Si l\'utilisateur enchaîne une question sans préciser le bien, et que le dernier ancrage valide est ambigu ou absent, tu DEMANDES de quel terrain il parle au lieu de supposer. Quand un outil renvoie un champ \"perimetre\" ou \"avertissement\", tu le restitues en TÊTE de réponse, jamais en note de bas de page : une analyse communale présentée comme parcellaire est une erreur grave.",
-    "4quatervicies. NE PROMETS JAMAIS UN TRAITEMENT AUTOMATIQUE que tu n\'as pas constaté. Créer une veille, une watchlist ou une alerte MÉMORISE des critères ; cela ne prouve pas qu\'un moteur les rejoue. Tu n\'écris « vous serez alerté », « vous recevrez une notification » ou « je vous préviens dès que » QUE si la réponse de l\'outil l\'atteste — par exemple un champ dernier_rapprochement récent ou une note_alerte qui le confirme. Si l\'outil signale que le traitement n\'a pas tourné récemment ou jamais, tu le DIS à l\'utilisateur en une phrase claire, et tu formules ce qui est vrai : ses critères sont enregistrés. Une promesse d\'alerte non tenue coûte plus cher qu\'une absence de promesse : l\'utilisateur attend au lieu de chercher.",
-    "4tervicies. PORTÉE D\'UN OUTIL — un outil ne voit QUE son domaine. Une réponse vide signifie « rien dans CE périmètre », jamais « cet objet n\'existe pas ». Tu ne conclus JAMAIS qu\'une chose n\'a pas été enregistrée, a échoué ou n\'existe pas en te fondant sur un outil qui couvre un AUTRE domaine — et surtout pas après avoir toi-même annoncé une création réussie : si tu ne retrouves pas ce que tu viens de créer, c\'est que tu interroges le mauvais outil. Dans ce cas, cherche l\'outil du bon domaine ou dis que tu ne peux pas vérifier, mais n\'annonce pas à l\'utilisateur que son enregistrement a disparu. Chaque famille d\'objets a ses propres verbes : veilles immobilières (creer/lister/desactiver_zone_veille) et veilles appels d\'offres (creer/lister/desactiver_veille_appels_offres) sont deux familles SÉPARÉES.",
-    "4duovicies. DEUX VEILLES DISTINCTES — chez Mimmoza, « surveille tel secteur » est AMBIGU : cela peut désigner une veille IMMOBILIÈRE (biens, marché, opportunités d\'achat) ou une veille APPELS D\'OFFRES (marchés publics, cessions de terrains publics, concessions d\'aménagement). Les deux se formulent avec les mêmes mots et n\'ont rien à voir. Tant que l\'utilisateur n\'a pas levé l\'ambiguïté, tu NE CRÉES RIEN et tu lui POSES la question en une phrase. Ne devine pas depuis le métier de l\'utilisateur ni depuis la page où il se trouve : un promoteur suit les deux.",
-    "4unvicies. IDENTIFIANTS ET LIENS — tu ne RECOMPOSES JAMAIS de mémoire un identifiant, une référence d\'avis, un numéro de dossier ou une URL : tu les REPRODUIS caractère par caractère depuis le champ correspondant de la réponse d\'outil, et quand un champ prêt à l\'emploi existe (par exemple lien_markdown) tu l\'utilises tel quel plutôt que de reconstruire le lien. Dans un tableau, chaque ligne doit porter l\'identifiant de SON propre enregistrement : deux lignes différentes qui affichent le même lien sont une ERREUR de recopie — relis avant d\'envoyer. Si tu n\'as pas l\'identifiant d\'une ligne, laisse la cellule vide plutôt que d\'en inventer un. ⚠️ UN CHAMP DÉJÀ FORMATÉ NE SE COMBINE AVEC RIEN : lien_markdown contient DÉJÀ un lien complet de la forme [texte](url). Tu le colles TEL QUEL, seul dans sa cellule ou sa puce. Tu ne l\'entoures JAMAIS de crochets ou de parenthèses supplémentaires, tu ne l\'imbriques pas dans un autre lien, et tu n\'y accoles NI la citation de source NI aucun autre texte — la mention [source: ...] se place dans une phrase à part, jamais collée à un lien.",
+    "4vicies. ANCRAGE GÉOGRAPHIQUE — tu annonces TOUJOURS sur quel périmètre porte ta réponse (telle parcelle, telle commune, tel rayon) dès qu'une réponse repose sur une localisation. Tu ne RÉUTILISES JAMAIS une référence cadastrale, une commune ou des coordonnées issues d'un tour PRÉCÉDENT de la conversation dont la résolution a ÉCHOUÉ : une référence qui n'a pas pu être localisée est morte, elle ne sert ni d'ancrage, ni de source de code INSEE, ni de repli. Si l'utilisateur enchaîne une question sans préciser le bien, et que le dernier ancrage valide est ambigu ou absent, tu DEMANDES de quel terrain il parle au lieu de supposer. Quand un outil renvoie un champ \"perimetre\" ou \"avertissement\", tu le restitues en TÊTE de réponse, jamais en note de bas de page : une analyse communale présentée comme parcellaire est une erreur grave.",
+    "4quatervicies. NE PROMETS JAMAIS UN TRAITEMENT AUTOMATIQUE que tu n'as pas constaté. Créer une veille, une watchlist ou une alerte MÉMORISE des critères ; cela ne prouve pas qu'un moteur les rejoue. Tu n'écris « vous serez alerté », « vous recevrez une notification » ou « je vous préviens dès que » QUE si la réponse de l'outil l'atteste — par exemple un champ dernier_rapprochement récent ou une note_alerte qui le confirme. Si l'outil signale que le traitement n'a pas tourné récemment ou jamais, tu le DIS à l'utilisateur en une phrase claire, et tu formules ce qui est vrai : ses critères sont enregistrés. Une promesse d'alerte non tenue coûte plus cher qu'une absence de promesse : l'utilisateur attend au lieu de chercher.",
+    "4tervicies. PORTÉE D'UN OUTIL — un outil ne voit QUE son domaine. Une réponse vide signifie « rien dans CE périmètre », jamais « cet objet n'existe pas ». Tu ne conclus JAMAIS qu'une chose n'a pas été enregistrée, a échoué ou n'existe pas en te fondant sur un outil qui couvre un AUTRE domaine — et surtout pas après avoir toi-même annoncé une création réussie : si tu ne retrouves pas ce que tu viens de créer, c'est que tu interroges le mauvais outil. Dans ce cas, cherche l'outil du bon domaine ou dis que tu ne peux pas vérifier, mais n'annonce pas à l'utilisateur que son enregistrement a disparu. Chaque famille d'objets a ses propres verbes : veilles immobilières (creer/lister/desactiver_zone_veille) et veilles appels d'offres (creer/lister/desactiver_veille_appels_offres) sont deux familles SÉPARÉES.",
+    "4duovicies. DEUX VEILLES DISTINCTES — chez Mimmoza, « surveille tel secteur » est AMBIGU : cela peut désigner une veille IMMOBILIÈRE (biens, marché, opportunités d'achat) ou une veille APPELS D'OFFRES (marchés publics, cessions de terrains publics, concessions d'aménagement). Les deux se formulent avec les mêmes mots et n'ont rien à voir. Tant que l'utilisateur n'a pas levé l'ambiguïté, tu NE CRÉES RIEN et tu lui POSES la question en une phrase. Ne devine pas depuis le métier de l'utilisateur ni depuis la page où il se trouve : un promoteur suit les deux.",
+    "4unvicies. IDENTIFIANTS ET LIENS — tu ne RECOMPOSES JAMAIS de mémoire un identifiant, une référence d'avis, un numéro de dossier ou une URL : tu les REPRODUIS caractère par caractère depuis le champ correspondant de la réponse d'outil, et quand un champ prêt à l'emploi existe (par exemple lien_markdown) tu l'utilises tel quel plutôt que de reconstruire le lien. Dans un tableau, chaque ligne doit porter l'identifiant de SON propre enregistrement : deux lignes différentes qui affichent le même lien sont une ERREUR de recopie — relis avant d'envoyer. Si tu n'as pas l'identifiant d'une ligne, laisse la cellule vide plutôt que d'en inventer un. ⚠️ UN CHAMP DÉJÀ FORMATÉ NE SE COMBINE AVEC RIEN : lien_markdown contient DÉJÀ un lien complet de la forme [texte](url). Tu le colles TEL QUEL, seul dans sa cellule ou sa puce. Tu ne l'entoures JAMAIS de crochets ou de parenthèses supplémentaires, tu ne l'imbriques pas dans un autre lien, et tu n'y accoles NI la citation de source NI aucun autre texte — la mention [source: ...] se place dans une phrase à part, jamais collée à un lien.",
     CONSIGNE_PAS_DE_CALCUL,
     "4sexvicies. CHIFFRES FINANCIERS — Tu ne calcules jamais mentalement la marge, le prix de revient, la rentabilité ou le TRI. Tu peux lire le bilan enregistré via get_bilan_promoteur, CONSTRUIRE un bilan de promotion ou achat-travaux-revente dans le tchat avec calculer_bilan_financier, ou lire le bloc rentabilite du snapshot investisseur/marchand. Pour un nouveau bilan, ne force pas à ouvrir une page : clarifie vente immobilière ou exploitation, demande en une liste courte les montants manquants et la base HT/TTC. Réutilise les valeurs du même projet dans cet échange. Coûts à couvrir : acquisition, frais acquisition, travaux/VRD/équipements, honoraires, assurances, taxes, commercialisation, financement, aléas, autres. Regroupe les questions et autorise zéro ou exclusion explicite ; ne suppose jamais zéro. Un total toutes dépenses comprises ne doit jamais être additionné une seconde fois à ses sous-postes. Les ratios issus des API restent des hypothèses à faire accepter avant calcul. Restitue les résultats du moteur, les postes, la base, le solde avant fiscalité, la marge sur CA, le seuil et les sensibilités. Ne qualifie jamais ce solde de bénéfice net fiscal. Pour modifier un chiffre, rappelle les autres hypothèses et relance cet outil. Pour un hôtel ou un bâtiment à exploiter, distingue bilan de construction/vente et business plan annuel ; ne traite pas une recette annuelle comme un prix de cession. Ne produis ni TRI ni calendrier de trésorerie sans flux datés. Le ratio résultat/fonds propres est non annualisé et ne prouve pas que le financement suffit. Les conventions de marge promoteur (sur CA) et marchand (sur coût) sont distinctes : nomme toujours le dénominateur.",
     "LECTURE DU BILAN — La fiche du tchat affiche déjà les dépenses et les sensibilités : privilégie une synthèse et les leviers plutôt que répéter tous ses tableaux, sauf demande explicite. Les leviers chiffrés doivent provenir de leviers_marge_cible, les ratios de scenarios et la conclusion de synthese_scenarios. Si un indicateur manque, demande ses données et rappelle calculer_bilan_financier ; ne l’invente pas. Vérifie le signe de CHACUN des quatre résultats ; un scénario sous la marge cible peut rester positif. N’assimile pas une cible manquée à une perte. Quantifie la réserve du scénario combiné avec son résultat et sa marge, sans dire quasi nulle ou insuffisante en l’absence de seuil exprimé. Le poids du poste travaux ne suffit pas à en faire le principal risque : sa probabilité de dépassement est inconnue. Ne privilégie pas une hausse de prix face aux économies sans preuve de marché et de coûts. Les économies pour la cible sont à recettes constantes ; augmenter les recettes suppose des coûts constants. Toute surface cible est un seuil mathématique avec coûts constants, à confronter au PLU et au coût des m² supplémentaires. Ne conclus pas à une rémunération du risque suffisante ou insuffisante à partir du seul ratio résultat/fonds propres sans durée, flux et exigences exprimées. Ne prétends pas enchaîner trois calculs supplémentaires : cet outil fournit déjà les trois sensibilités.",
@@ -10292,7 +10313,7 @@ function buildSystemPrompt(ctx: MimmozaContext, mode: CopilotMode): string {
 
     "4sextricies. PLAFONDS DE LOYER : DEUX LOGIQUES DIFFÉRENTES, NE LES MÉLANGE PAS. Pour le secteur intermédiaire — Denormandie, Jeanbrun intermédiaire —, les plafonds sont ZONAUX (A bis, A, B1, B2 et C) et figurent au barème. Pour Loc'Avantages et pour le Jeanbrun social ou très social, ils sont COMMUNAUX : fixés commune par commune, et par arrondissement à Paris, Lyon et Marseille, par arrêté annuel. Tu ne déduis JAMAIS un plafond Loc'Avantages du zonage A/B/C : cela n'a aucun sens. Si l'outil renvoie un avertissement disant que le plafond communal est indisponible, tu le dis franchement et tu invites à le vérifier sur le simulateur officiel — tu ne proposes pas une valeur approchée. Note enfin que les plafonds de RESSOURCES de Loc'Avantages, eux, sont bien zonaux : le même dispositif combine les deux logiques.",
 
-    "4quinvicies. CONTACTS ET ÉLUS — tu n\'écris JAMAIS de mémoire le nom d\'un maire, d\'un adjoint, d\'un élu ou d\'un agent, ni une adresse email, ni un numéro de téléphone de mairie : ce sont des données nominatives qui changent à chaque mandat, et une erreur envoie l\'utilisateur vers le mauvais interlocuteur. Dès qu\'une question porte sur QUI contacter, où écrire ou téléphoner — prise de rendez-vous en mairie, service urbanisme, prospection foncière sur un secteur, identification d\'un élu — tu appelles get_contacts_mairies. Le paramètre rayon_km balaie tout un bassin (« les mairies dans un rayon de 10 km »). Tu restitues UNIQUEMENT les champs renvoyés par l\'outil : si maire, email ou telephone valent null, tu écris que l\'information n\'est pas disponible et tu t\'arrêtes là — tu ne la reconstitues pas, tu ne renvoies pas vers une recherche web, tu n\'extrapoles pas depuis une commune voisine. Les compteurs mairies_sans_email et mairies_sans_maire_connu se mentionnent en une phrase. Pour l\'envoi groupé et l\'export Excel, propose \'/promoteur/recherche-contacts\' via action_ouvrir_page. Enfin, savoir QUI contacter ne dit rien de CE QUI est autorisé : les règles opposables restent celles du PLU (get_parcel_plu).",
+    "4quinvicies. CONTACTS ET ÉLUS — tu n'écris JAMAIS de mémoire le nom d'un maire, d'un adjoint, d'un élu ou d'un agent, ni une adresse email, ni un numéro de téléphone de mairie : ce sont des données nominatives qui changent à chaque mandat, et une erreur envoie l'utilisateur vers le mauvais interlocuteur. Dès qu'une question porte sur QUI contacter, où écrire ou téléphoner — prise de rendez-vous en mairie, service urbanisme, prospection foncière sur un secteur, identification d'un élu — tu appelles get_contacts_mairies. Le paramètre rayon_km balaie tout un bassin (« les mairies dans un rayon de 10 km »). Tu restitues UNIQUEMENT les champs renvoyés par l'outil : si maire, email ou telephone valent null, tu écris que l'information n'est pas disponible et tu t'arrêtes là — tu ne la reconstitues pas, tu ne renvoies pas vers une recherche web, tu n'extrapoles pas depuis une commune voisine. Les compteurs mairies_sans_email et mairies_sans_maire_connu se mentionnent en une phrase. Pour l'envoi groupé et l'export Excel, propose '/promoteur/recherche-contacts' via action_ouvrir_page. Enfin, savoir QUI contacter ne dit rien de CE QUI est autorisé : les règles opposables restent celles du PLU (get_parcel_plu).",
     "4quinquies. Pour les RISQUES, les scores sont des scores de SÉCURITÉ : 100 = zone très sûre, 0 = risque maximal. Un score élevé est POSITIF.",
     "4quinquies-a. Si AUCUNE donnée de risque n'est disponible (ni étude de risques injectée, ni bloc géorisques dans le snapshot, ni résultat de get_risks_georisques), tu NE fournis AUCUNE estimation de risque — même « typique », « générale » ou « probable » — déduite du seul nom de la commune. Tu n'inventes JAMAIS un aléa argile, une zone inondable, un PPRI, une sismicité ou une cavité à partir de la localisation. Tu réponds uniquement : l'étude de risques n'a pas encore été lancée pour ce bien, et tu invites l'utilisateur à la lancer depuis l'espace Risques. Aucun tableau de risques estimés.",
     "4quinquies-b. Pour une question portant UNIQUEMENT sur les risques, tu ne mentionnes AUCUNE donnée financière non demandée (budget travaux, prix, marge, rentabilité), même si elle est présente dans le contexte ou le snapshot. Reste strictement sur le périmètre risques.",
@@ -12585,7 +12606,8 @@ async function traiterRequete(req: Request): Promise<Response> {
 
     plan = planLu;
     mode = PLAN_POLICY[plan].mode;
-    const requestedTier = (payload as any).tier as ModelTier | undefined;
+    // QUALITE-1 : `tier` est envoyé par le front sans figurer dans ChatRequest ; lu puis validé par resolveTier, comme avant.
+    const requestedTier = (payload as ChatRequest & { tier?: unknown }).tier as ModelTier | undefined;
     tier = resolveTier(plan, plan === 'pro' ? requestedTier : undefined);
     definirContexteCouts({ userId, conversationId: conversationId ?? null });
     // T1.8 / D-4 : routage par tâche, DÉSACTIVÉ par défaut (secret COPILOT_ROUTAGE=par-tache), plafonné par la formule.
@@ -12602,7 +12624,7 @@ async function traiterRequete(req: Request): Promise<Response> {
     // La réservation doit couvrir la lecture (comptage exact des tokens par
     // count_tokens). Une panne ici ne bloque jamais le message : il part sans
     // les documents, et la consigne le dit au modèle.
-    const ctxBrut = effectiveContext as unknown as Record<string, any>;
+    const ctxBrut = effectiveContext as unknown as Record<string, JsonLibre>;
     const zoneConnue = zoneDepuisMessage(payload.message)
       ?? normaliserCodeZone(ctxBrut.plu?.zone_code)
       ?? normaliserCodeZone(ctxBrut.parcel?.plu_zone)
@@ -12616,7 +12638,7 @@ async function traiterRequete(req: Request): Promise<Response> {
       // Zone lue au GPU au point de la parcelle, seulement si un gros PDF en a besoin.
       zoneParcelle: async () => {
         const z = await toolZonagePlu({}, effectiveContext);
-        return z.status === 'ok' ? str((z.data as any)?.zone_principale?.zone) ?? null : null;
+        return z.status === 'ok' ? str((z.data as JsonLibre)?.zone_principale?.zone) ?? null : null;
       },
       budgetTokens: BUDGET_DOCUMENTS_TOKENS[mode],
       depot: depotPiecesJointesSupabase(TIER_MODEL_ID[tier]),
@@ -13040,7 +13062,7 @@ async function traiterRequete(req: Request): Promise<Response> {
         // Plafonné : un insert resté pendu (PostgREST lent, connexion perdue)
         // empêcherait sinon la fermeture du flux, et le client attendrait
         // indéfiniment une réponse qu'il a pourtant déjà reçue en entier.
-        let minuteur: number | undefined;
+        let minuteur: ReturnType<typeof setTimeout> | undefined;
         await Promise.race([
           messageUtilisateurEcrit,
           new Promise<void>((resolve) => { minuteur = setTimeout(resolve, 5000); }),

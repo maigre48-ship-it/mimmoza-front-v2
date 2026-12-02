@@ -115,6 +115,7 @@ Deno.test('C7b-4 : préparation du volume — emprise 45 % (bande principale mes
 
 Deno.test('C7b-5 : conception sans voisines (avant le lot) — comportement C6 inchangé, raison dite, même empreinte', async () => {
   const { p } = await parcelleReelle();
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omission volontaire : la propriété est retirée par déstructuration
   const { voisines: _v, ...ancienne } = p;
   const r = await preparerVolume(conception(ancienne));
   na.ok(r.ok);
@@ -181,6 +182,7 @@ Deno.test('C7b-7 : côté voie non identifié ou profondeur non lue → aucune m
   const ordinaires = [{ cle: 'emprise_sol_max_pct', valeur: 50, statut: 'confirme', source: 'Règlement', article: 'UC 9' }];
   const b3 = bandesDeLaConception(p, lireRegles(ordinaires));
   na.deepEqual([b3.applicable, b3.mesure, b3.raison], [false, null, null]);
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omission volontaire : la propriété est retirée par déstructuration
   const { voisines: _v, ...ancienne } = p;
   const a = await preparerVolume(conception(p, ordinaires)), s = await preparerVolume(conception(ancienne, ordinaires));
   na.ok(a.ok && s.ok && a.empreinte === s.empreinte);

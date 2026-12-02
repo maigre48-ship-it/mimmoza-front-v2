@@ -4,22 +4,14 @@
 // `habillage_batiments.details.matieres`. Une référence hors liste est ignorée et DITE, jamais un refus.
 // Le dépôt en mémoire et la conception AE0414 sont repris de studio.test.ts (copie, même données).
 import * as na from 'node:assert/strict';
-import { PGlite } from 'npm:@electric-sql/pglite@0.5.15';
 import {
-  BRIEF_BALCONS, BRIEF_DEFAUT, BRIEF_STYLES, briefDuJeton, clausesBrief, commandeAvecBrief, encoderBrief, habillageBatiments, questionBrief, reservesBrief, validerBrief,
-  controlerVolume, depotStudioSupabase, dureeAnnoncee, etatMachine, executerOutilStudio, ficheDepuisPreparation, formuleRecul,
-  idRequete, jsonCanonique, lireJeton, lireRegles, niveauxDuGabarit, preparerVolume, programmeVolume, reglesVolume, signerJeton,
-  studioPertinent, validerOptionsRendu,
-  apercuVolume, BRIEF_BLOC_LANGUE, briefDuMessage, consigneBriefCarte, briefDuFil,
-  BRIEF_TOITURES, BRIEF_TEINTES, BRIEF_GARDE_CORPS, BRIEF_MENUISERIES, BRIEF_SOUBASSEMENTS, BRIEF_FACADES, TEINTES_PAR_FACADE, detailsHabillage, libelleBrief,
-  batimentsAAiles, RAISON_PENTE_AILES,
+  briefDuJeton, encoderBrief, reservesBrief, validerBrief,
+  executerOutilStudio,
+  BRIEF_BLOC_LANGUE, briefDuMessage, consigneBriefCarte,
+  libelleBrief,
   type ConceptionLue, type DepotStudio, type EnvStudio, type PreparationLue, type StatsFile, type TravailLu,
 } from './studio.ts';
-import { calculerVolumeProgramme } from './studio-front.ts';
-import { controlerVolume as controlerVolumeFront } from '../../../../src/spaces/copilot/studio3d/controlesVolume.ts';
 import { appliquerSecteursDeclares, completerRegles, reglesDepuisLecture, type RegleConception } from './conception.ts';
-import { NOMS_OUTILS_MISSION, outilChatAutoriseEnMission, outilsPourMission, OUTILS_CONCEPTION, OUTILS_STUDIO_CHAT } from './outils.ts';
-import type { OutilDef } from './types.ts';
 
 globalThis.fetch = (() => { throw new Error('RÉSEAU INTERDIT EN TEST'); }) as typeof fetch;
 
@@ -29,7 +21,6 @@ const eq = (a: unknown, b: unknown, m?: string) => na.deepStrictEqual(a, b, m);
 const SOURCE = 'Règlement GPU — 92050_PLU_20251209';
 const IDU = '92050000AE0414';
 const USER = '0d6f1a2b-0000-4000-8000-000000000001';
-const AUTRE = '0d6f1a2b-0000-4000-8000-000000000002';
 const CONCEPTION_ID = '5a1c0e00-0000-4000-8000-0000000000c1';
 const CONV = '7c0f0000-0000-4000-8000-0000000000aa';
 
@@ -126,9 +117,6 @@ class DepotMemoire implements DepotStudio {
       .reverse().map((m) => ({ texte: m.texte, cree_le: m.cree_le }));
   }
 }
-
-/** Brief « à toi de choisir » : valeurs proposées (E1-brief). */
-const B = { a_toi_de_choisir: true };
 
 function env(depot: DepotStudio, requete = 'requete-1', extra: Partial<EnvStudio> = {}): EnvStudio {
   return { userId: USER, depot, secret: 'secret-de-test', requete, conversationId: CONV, origine: 'https://mimmoza.vercel.app', ...extra };

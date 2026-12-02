@@ -66,7 +66,7 @@ export function analyserReferenceCadastrale(brut: string): ReferenceCadastrale |
 
 // ── Lecteur de corps avec accumulation d'erreurs ───────────────────────────
 // deno-lint-ignore no-explicit-any
-type Corps = Record<string, any>;
+type Corps = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- corps de requête non validé, chaque champ passe par un lecteur typé
 
 export class LecteurCorps {
   readonly erreurs: ErreurChamp[] = [];
@@ -119,7 +119,7 @@ export class LecteurCorps {
     }
     const t = v.trim();
     // deno-lint-ignore no-control-regex
-    if (/[\u0000-\u001f\u007f]/.test(t)) {
+    if (/[\u0000-\u001f\u007f]/.test(t)) { // eslint-disable-line no-control-regex -- refus voulu des caractères de contrôle
       this.erreur(champ, "contient des caractères de contrôle");
       return undefined;
     }

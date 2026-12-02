@@ -138,14 +138,14 @@ export function construireCorps(input: Record<string, unknown>, ctx: CtxParcelle
 const MAX_ITEMS_LLM = 15;
 
 export function resumerRechercheParcelles(raw: unknown): { status: StatutOutil; data?: Record<string, unknown>; message?: string } {
-  const r = raw as Record<string, any>;
+  const r = raw as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- JSON de la fonction interne lu sans schéma, chaque champ est ensuite contrôlé
   if (!r || typeof r !== 'object' || typeof r.status !== 'string') {
     return { status: 'error', message: 'Réponse de rechercher-parcelles illisible : aucune parcelle fiable.' };
   }
   if (r.status === 'error') {
     return { status: 'error', message: String(r.summary ?? 'Erreur de la recherche de parcelles.'), data: r.stats && Object.keys(r.stats).length ? { stats: r.stats } : undefined };
   }
-  const items: any[] = Array.isArray(r.items) ? r.items : [];
+  const items: any[] = Array.isArray(r.items) ? r.items : []; // eslint-disable-line @typescript-eslint/no-explicit-any -- JSON de la fonction interne lu sans schéma, chaque champ est ensuite contrôlé
   const st = r.stats ?? {};
   const data: Record<string, unknown> = {
     empty: items.length === 0,

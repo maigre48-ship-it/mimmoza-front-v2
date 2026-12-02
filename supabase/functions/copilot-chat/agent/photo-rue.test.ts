@@ -135,6 +135,7 @@ Deno.test('P2-2 : site et serveur appliquent les MÊMES règles aux options de f
     const f = validerOptions('image', o);
     na.equal(s.ok, f.ok, JSON.stringify(o));
     if (s.ok && f.ok) {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omission volontaire : la propriété est retirée par déstructuration
       const { qualite: _q, ...sansQualite } = f.valeur as unknown as Record<string, unknown>;
       na.deepEqual(s.valeur, sansQualite, JSON.stringify(o));
     }
@@ -189,6 +190,7 @@ Deno.test('P2-5 : fiche du travail — charge.site.facadesVoie présent si ident
   na.deepEqual(site(avec).facadesVoie, facades);
   na.equal('facadesVoie' in site(sans), false);
   // Le reste de la fiche ne change pas.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omission volontaire : la propriété est retirée par déstructuration
   const { facadesVoie: _f, ...resteSite } = site(avec);
   na.deepEqual(resteSite, site(sans));
 });

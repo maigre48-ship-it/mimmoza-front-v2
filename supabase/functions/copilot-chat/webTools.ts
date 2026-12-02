@@ -34,7 +34,7 @@ export function citationLinks(citations: unknown, documents: CitationDocumentSou
     seen.add(url);
     const rawTitle = item?.title ?? item?.document_title ?? document?.title;
     const title = (typeof rawTitle === 'string' && rawTitle.trim() ? rawTitle.trim() : new URL(url).hostname)
-      .replace(/[\[\]<>\n\r]/g, '').slice(0, 90);
+      .replace(/[[\]<>\n\r]/g, '').slice(0, 90);
     links.push(`[${title}](${url.replace(/[()]/g, (part) => encodeURIComponent(part))})`);
   }
   return links.length ? ` (Sources : ${links.join(' · ')})` : '';

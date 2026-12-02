@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- test : lecture libre des sorties JSON des outils (assertions sur des champs imbriqués) */
 // VIS-83 — outils `variantes_facade` et `configurateur_lot` : phrase → commande du pont validée (carte commande-studio),
 // pertinence du tour. Non branchés dans index.ts (branchement décrit dans le rapport VIS-83).
 // deno test --no-lock --no-check --node-modules-dir=none -A supabase/functions/copilot-chat/agent/vis83-variantes-configurateur.test.ts
