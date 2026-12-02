@@ -47,3 +47,7 @@ node_modules/
 dist/
 # Archive locale des sources (6 Mo), conservée sur le disque.
 mimmoza-src.zip
+
+
+# TAILLE-1 : copies de déploiement compactes, régénérées avant chaque déploiement (scripts/preparer-deploiement.mjs)
+supabase/.deploiement/

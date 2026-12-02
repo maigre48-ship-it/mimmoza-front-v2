@@ -1,5 +1,5 @@
 // supabase/functions/_shared/finance/bilan/mod.ts — point d'entrée du moteur de bilan unique (T3.5 / T3.6).
-// Edge : import { calculerBilanUnique } from '../_shared/finance/bilan/mod.ts'
+// Edge (depuis supabase/functions/<fonction>/index.ts) : calculerBilanUnique, à importer de '../_shared/finance/bilan/mod.ts'
 // Front : import { calculerBilanUnique } from '@shared/finance/bilan/mod'
 export * from './types.ts';
 export { DEFAUTS, PAS_SENSIBILITE_DEFAUT } from './defauts.ts';

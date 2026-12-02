@@ -5,7 +5,7 @@
 // Module autonome (aucun import de index.ts → pas d'import circulaire). Le
 // MOTEUR l'intègre ainsi dans copilot-chat/index.ts :
 //
-//   import { TOOL_RECHERCHER_PARCELLES, executerRechercherParcelles } from './agent/outil-rechercher-parcelles.ts';
+//   (importer TOOL_RECHERCHER_PARCELLES et executerRechercherParcelles de './agent/outil-rechercher-parcelles.ts')
 //   // INTERNAL_FUNCTIONS :
 //   parcelles: Deno.env.get('COPILOT_FN_PARCELLES') ?? null,       // rechercher-parcelles-v1
 //   // TOOLS :

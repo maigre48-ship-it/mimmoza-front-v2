@@ -117,6 +117,10 @@ verify_jwt = true
 
 [functions.copilot-chat]
 verify_jwt = false
+# TAILLE-1 : on déploie la COPIE compacte (commentaires retirés, JSON compacté, code identique jeton à jeton),
+# car la source brute dépasse la limite de 5 Mo du déploiement sans Docker. La régénérer JUSTE AVANT chaque
+# déploiement : node scripts/preparer-deploiement.mjs copilot-chat   (voir docs/mon-petit-promoteur/TAILLE-1-journal.md)
+entrypoint = "./.deploiement/copilot-chat/supabase/functions/copilot-chat/index.ts"
 
 [functions.copilot-errors]
 verify_jwt = true
