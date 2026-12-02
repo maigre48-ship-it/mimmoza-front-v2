@@ -47,16 +47,78 @@ function stableStringify(value: JsonValue | Record<string, JsonValue>): string {
   return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(',')}}`;
 }
 
+/**
+ * INTEGRATION-4 (B4) — clés gardées en priorité quand le contexte dépasse maxSerializedBytes : elles disent OÙ est
+ * l'utilisateur et QUI il est. Elles ne sont réduites qu'en dernier recours (s'il ne reste qu'elles).
+ */
+export const CLES_CONTEXTE_PRIORITAIRES: readonly string[] = ['vertical', 'route', 'user'];
+
+const octets = (v: JsonValue | Record<string, JsonValue>): number => new TextEncoder().encode(stableStringify(v)).length;
+
+/**
+ * Réduit une valeur pour qu'elle tienne à peu près dans `budget` octets (undefined = rien ne tient : la clé est retirée).
+ * Objet : garde ses clés de la plus PETITE à la plus grosse tant qu'elles tiennent (les petites clés d'abord).
+ * Tableau : garde un préfixe (l'ordre a un sens). Chaîne : tronquée. Nombre, booléen, null : rien à réduire.
+ */
+function reduireValeur(value: JsonValue, budget: number): JsonValue | undefined {
+  if (budget <= 2) return undefined;
+  if (typeof value === 'string') {
+    let coupe = value.slice(0, Math.max(0, budget - 2));
+    while (coupe.length && octets(coupe) > budget) coupe = coupe.slice(0, Math.floor(coupe.length * 0.9));
+    return coupe.length ? coupe : undefined;
+  }
+  if (Array.isArray(value)) {
+    const garde: JsonValue[] = [];
+    let total = 2;
+    for (const item of value) {
+      const t = octets(item) + 1;
+      if (total + t > budget) break;
+      garde.push(item);
+      total += t;
+    }
+    return garde.length ? garde : undefined;
+  }
+  if (value && typeof value === 'object') {
+    const entrees = Object.entries(value).map(([k, v]) => ({ k, v, t: octets(k) + octets(v) + 2 })).sort((a, b) => a.t - b.t);
+    const garde: Record<string, JsonValue> = {};
+    let total = 2;
+    for (const { k, v, t } of entrees) {
+      if (total + t > budget) break;
+      garde[k] = v;
+      total += t;
+    }
+    return Object.keys(garde).length ? garde : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Borne de taille (maxSerializedBytes). AVANT (QUALITE-1, B4) : retirait la DERNIÈRE clé par ordre alphabétique, donc
+ * perdait `vertical`, `user`, `route`… et gardait le bloc volumineux. APRÈS : on réduit d'abord le PLUS GROS bloc hors
+ * clés prioritaires (ses petites sous-clés sont gardées), puis le suivant ; les clés prioritaires et les petites clés
+ * restent entières. Chaque tour retire ou rétrécit strictement une valeur : la boucle termine.
+ */
 export function sanitizeContext(value: unknown): Record<string, JsonValue> {
   const sanitized = sanitizeValue(value, 0, new WeakSet());
   if (!sanitized || Array.isArray(sanitized) || typeof sanitized !== 'object') return {};
-  let result = sanitized as Record<string, JsonValue>;
-  while (new TextEncoder().encode(stableStringify(result)).length > CONTEXT_SNAPSHOT_LIMITS.maxSerializedBytes) {
-    const keys = Object.keys(result);
-    if (!keys.length) break;
-    const next = { ...result };
-    delete next[keys[keys.length - 1]];
-    result = next;
+  const result = { ...(sanitized as Record<string, JsonValue>) };
+  const max = CONTEXT_SNAPSHOT_LIMITS.maxSerializedBytes;
+  let total = octets(result);
+  while (total > max) {
+    const cles = Object.keys(result);
+    if (!cles.length) break;
+    const ordinaires = cles.filter((k) => !CLES_CONTEXTE_PRIORITAIRES.includes(k));
+    const candidates = ordinaires.length ? ordinaires : cles;
+    let cle = candidates[0];
+    let taille = octets(result[cle]);
+    for (const k of candidates.slice(1)) {
+      const t = octets(result[k]);
+      if (t > taille) { cle = k; taille = t; }
+    }
+    const reduit = reduireValeur(result[cle], taille - (total - max));
+    if (reduit === undefined || octets(reduit) >= taille) delete result[cle];
+    else result[cle] = reduit;
+    total = octets(result);
   }
   return result;
 }

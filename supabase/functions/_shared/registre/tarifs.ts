@@ -4,7 +4,9 @@
 // `tarifDe` / `coutUsd` : tarif DOCUMENTÉ seulement (null pour un modèle absent de la table).
 // Suivi des coûts réels (usage_couts) : `tarifSuivi` / `coutUsdSuivi` — un modèle absent de la table est compté au tarif
 // le PLUS HAUT connu (repli prudent : le coût réel n'est jamais sous-estimé), avec un avertissement dans le journal
-// (CORRECTIFS-PROD, 02/12/2026). Le DÉBIT en jetons de l'utilisateur n'utilise PAS cette table (TIER_RATES d'index.ts).
+// (CORRECTIFS-PROD, 02/12/2026). DÉBIT en jetons de l'utilisateur : `tauxDebit` (INTEGRATION-4, décision d'Albé du
+// 02/12/2026 07:19) — tarif entrée / sortie de l'identifiant RÉEL du modèle, même repli prudent ; lu par TIER_RATES
+// d'index.ts et par agent-proactif-v1/logique.ts. La formule et la marge du débit restent celles d'avant.
 // Préfigure la table `tarifs_fournisseurs` versionnée de la migration M7 (ARCHITECTURE_CIBLE § 10.3).
 
 export const SOURCE_TARIFS_ANTHROPIC = 'https://platform.claude.com/docs/en/about-claude/pricing';
@@ -101,4 +103,40 @@ export function coutUsd(modele: string, j: JetonsAppel): number | null {
 export function coutUsdSuivi(modele: string, j: JetonsAppel): { usd: number; tarif: TarifModele; repli: boolean } {
   const { tarif, repli } = tarifSuivi(modele);
   return { usd: coutAvecTarif(tarif, j), tarif, repli };
+}
+
+// ── DÉBIT en jetons de l'utilisateur (INTEGRATION-4, décision d'Albé du 02/12/2026 07:19) ────────────────────────────
+// Le débit suit le tarif de l'identifiant RÉEL du modèle appelé (entrée et sortie hors cache, USD par million), avec la
+// formule et la marge d'avant (× USD_VERS_EUR × MARGE_CHAT / JETON_VALEUR_EUR, dans copilot-chat et agent-proactif-v1).
+// Sonnet 4.6 (3 / 15) donne exactement les débits d'avant ; Sonnet 5.5 (2 / 10) des débits plus bas d'un tiers.
+// Modèle sans tarif relevé : tarif le PLUS HAUT connu (TARIF_REPLI), comme le suivi des coûts — la marge ne baisse jamais
+// parce qu'un identifiant est inconnu. Aucun palier n'est fixé en dur : tant que la production reste sur 4.6, rien ne bouge.
+
+export type PalierModele = 'haiku' | 'sonnet' | 'opus';
+
+/** Modèles appelés quand aucun secret n'est posé (mêmes valeurs qu'avant dans index.ts). */
+export const MODELES_PAR_DEFAUT: Readonly<Record<PalierModele, string>> = {
+  haiku: 'claude-haiku-4-5',
+  sonnet: 'claude-sonnet-4-6',
+  opus: 'claude-opus-4-8',
+};
+
+/**
+ * Identifiant RÉEL appelé pour chaque palier : secrets COPILOT_MODEL_HAIKU / _SONNET / _OPUS, ANTHROPIC_MODEL en repli
+ * du palier sonnet, sinon MODELES_PAR_DEFAUT. Même règle qu'avant dans copilot-chat (source unique désormais).
+ */
+export function modelesDesPaliers(lireEnv: (cle: string) => string | undefined): Record<PalierModele, string> {
+  return {
+    haiku: lireEnv('COPILOT_MODEL_HAIKU') ?? MODELES_PAR_DEFAUT.haiku,
+    sonnet: lireEnv('COPILOT_MODEL_SONNET') ?? (lireEnv('ANTHROPIC_MODEL') ?? MODELES_PAR_DEFAUT.sonnet),
+    opus: lireEnv('COPILOT_MODEL_OPUS') ?? MODELES_PAR_DEFAUT.opus,
+  };
+}
+
+/** Taux de DÉBIT (USD / million) : `in` / `out` = tarif entrée / sortie du modèle, ou du repli prudent s'il est inconnu. */
+export interface TauxDebit { in: number; out: number; modele: string; repli: boolean }
+
+export function tauxDebit(modele: string): TauxDebit {
+  const { tarif, repli } = tarifSuivi(modele);
+  return { in: tarif.entree, out: tarif.sortie, modele: tarif.modele, repli };
 }

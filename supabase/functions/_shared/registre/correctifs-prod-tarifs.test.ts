@@ -1,6 +1,9 @@
 // supabase/functions/_shared/registre/correctifs-prod-tarifs.test.ts
 // CORRECTIFS-PROD (02/12/2026) — suivi des coûts réels par IDENTIFIANT de modèle (usage_couts), repli prudent, et
 // débit en jetons de l'utilisateur INCHANGÉ (TIER_RATES par palier, décision d'Albé).
+// INTEGRATION-4 (règle changée par Albé le 02/12/2026 07:19) : le débit suit désormais l'identifiant RÉEL du modèle via
+// tauxDebit (tarifs.ts) ; le dernier test vérifie la nouvelle règle — débits d'avant à l'identique avec les modèles par
+// défaut (voir aussi integration4-debit.test.ts).
 // Node : node --experimental-transform-types --no-warnings --import ./supabase/functions/copilot-chat/__outils__/deno-node.mjs --test <ce fichier>
 import * as na from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -65,14 +68,15 @@ Deno.test('CORRECTIFS-PROD tarifs — modèle inconnu : tarif le plus haut connu
   }
 });
 
-Deno.test('CORRECTIFS-PROD débit — le PRIX en jetons ne dépend PAS du modèle (TIER_RATES inchangés, par palier)', () => {
+Deno.test('CORRECTIFS-PROD débit — (INTEGRATION-4) le PRIX en jetons suit le modèle réel ; modèles par défaut = débits d\'avant', () => {
   const index = lire('../../copilot-chat/index.ts');
-  na.ok(index.includes('const TIER_RATES = {\n  haiku:  { in: 1, out: 5  },\n  sonnet: { in: 3, out: 15 },\n  opus:   { in: 5, out: 25 },\n} as const;'), 'TIER_RATES inchangés');
+  na.ok(index.includes('const TIER_RATES: Record<ModelTier, { in: number; out: number }> = {\n  haiku:  tauxDebit(TIER_MODEL_ID.haiku),\n  sonnet: tauxDebit(TIER_MODEL_ID.sonnet),\n  opus:   tauxDebit(TIER_MODEL_ID.opus),\n};'), 'TIER_RATES lus dans tarifs.ts par identifiant réel');
   na.ok(index.includes('function apiCostEur(tier: ModelTier, inputTokens: number, outputTokens: number): number {\n  const r = TIER_RATES[tier];'), 'débit par palier');
   na.match(index, /return Math\.max\(1, Math\.ceil\(\(cost \* MARGIN\) \/ JETON_VALUE_EUR\)\);/);
-  na.doesNotMatch(index, /from '\.\.\/_shared\/registre\/tarifs\.ts'/, 'index.ts n\'importe pas la table des coûts réels pour le débit');
+  na.match(index, /import \{ modelesDesPaliers, tauxDebit \} from '\.\.\/_shared\/registre\/tarifs\.ts';/, 'index.ts lit la source unique des tarifs');
   const proactif = lire('../../agent-proactif-v1/logique.ts');
-  na.match(proactif, /haiku: \{ in: 1, out: 5 \}, sonnet: \{ in: 3, out: 15 \}, opus: \{ in: 5, out: 25 \}/);
+  na.match(proactif, /const r = tauxDebit\(modeles\[tier\]\);/);
   // Valeurs de référence (commentaire de logique.ts) : pire cas d'une étape = haiku 3 / sonnet 7 / opus 12 jetons.
-  na.deepEqual((['haiku', 'sonnet', 'opus'] as const).map((t) => debitProactif(t, 60_000, 4_096, 0)), [3, 7, 12]);
+  const defaut = { haiku: 'claude-haiku-4-5', sonnet: 'claude-sonnet-4-6', opus: 'claude-opus-4-8' };
+  na.deepEqual((['haiku', 'sonnet', 'opus'] as const).map((t) => debitProactif(t, 60_000, 4_096, 0, defaut)), [3, 7, 12]);
 });

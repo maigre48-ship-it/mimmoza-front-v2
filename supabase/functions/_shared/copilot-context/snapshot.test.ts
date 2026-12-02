@@ -29,7 +29,10 @@ Deno.test('sanitization retire secrets pieces jointes base64 et valeurs invalide
 Deno.test('sanitization borne profondeur tableaux chaines et taille totale', () => {
   let deep: Record<string, unknown> = { leaf: true };
   for (let i = 0; i < 20; i += 1) deep = { child: deep };
-  const result = sanitizeContext({ deep, list: Array.from({ length: 400 }, (_, i) => i), text: 'x'.repeat(CONTEXT_SNAPSHOT_LIMITS.maxStringLength + 100), huge: Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`k${i}`, 'y'.repeat(1000)])) });
+  // INTEGRATION-4 : chaînes du jeu d'essai en « é » (et non 'x' / 'y') — 'x'.repeat(16 100) et 'y'.repeat(1 000) ont une
+  // longueur multiple de 4 et l'alphabet base64 : la règle « pas de base64 » (test précédent) les retirait AVANT la borne
+  // de taille, si bien que ce test ne pouvait pas passer et ne mesurait pas la borne. Assertions inchangées.
+  const result = sanitizeContext({ deep, list: Array.from({ length: 400 }, (_, i) => i), text: 'é'.repeat(CONTEXT_SNAPSHOT_LIMITS.maxStringLength + 100), huge: Object.fromEntries(Array.from({ length: 500 }, (_, i) => [`k${i}`, 'é'.repeat(1000)])) });
   assertEquals((result.list as unknown[]).length, CONTEXT_SNAPSHOT_LIMITS.maxArrayItems);
   assertEquals((result.text as string).length, CONTEXT_SNAPSHOT_LIMITS.maxStringLength);
   assertEquals(new TextEncoder().encode(JSON.stringify(result)).length <= CONTEXT_SNAPSHOT_LIMITS.maxSerializedBytes, true);

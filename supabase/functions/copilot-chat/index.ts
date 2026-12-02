@@ -144,6 +144,7 @@ import { construireRegistre } from '../_shared/registre/mod.ts';
 import { construireCorpsAnthropic, promptCacheActif } from './requete-anthropic.ts';
 import { avecContexteCouts, configurerCouts, definirContexteCouts, lireEntree, noterUsageAppel } from '../_shared/registre/couts.ts';
 import { routageParTacheActif, routerModele } from '../_shared/registre/routage.ts';
+import { modelesDesPaliers, tauxDebit } from '../_shared/registre/tarifs.ts';
 /** BIM-17 : état de l'agent pour la requête en cours (question précédente de Mimmo, quota de commandes). */
 const ETAT_AGENT_BIM17 = new WeakMap<object, { texteAssistantPrecedent: string; commandesEmises: number; maxCommandes: number }>();
 /**
@@ -513,24 +514,24 @@ const ASSUMED_MAX_INPUT_TOKENS: Record<CopilotMode, number> = {
   report: 160_000,
 };
 
-// TIER_RATES = GRILLE DE DÉBIT en jetons, par palier (USD / million, × USD_TO_EUR × MARGIN / JETON_VALUE_EUR) :
-// c'est le PRIX payé par l'utilisateur, décision d'Albé, volontairement indépendant du modèle réellement appelé
-// (CORRECTIFS-PROD, 02/12/2026 : inchangé). Le COÛT RÉEL (usage_couts) est calculé à part, sur l'identifiant réel du
-// modèle (TIER_MODEL_ID → noterUsageAppel → _shared/registre/tarifs.ts, repli prudent si le modèle est inconnu).
-// Avec COPILOT_MODEL_SONNET=claude-sonnet-5-5 (2 / 10), le palier « sonnet » reste débité à 3 / 15 : marge réelle × 4,5
-// au lieu de × 3 ; avec COPILOT_MODEL_OPUS=claude-opus-5-5 (4 / 20), « opus » reste à 5 / 25 : × 3,75.
-const TIER_RATES = {
-  haiku:  { in: 1, out: 5  },
-  sonnet: { in: 3, out: 15 },
-  opus:   { in: 5, out: 25 },
-} as const;
+type ModelTier = 'haiku' | 'sonnet' | 'opus';
 
-type ModelTier = keyof typeof TIER_RATES;
+// Identifiant RÉEL du modèle appelé pour chaque palier : secrets COPILOT_MODEL_HAIKU / _SONNET / _OPUS (ANTHROPIC_MODEL
+// reste le repli du palier sonnet), défauts claude-haiku-4-5 / claude-sonnet-4-6 / claude-opus-4-8. Résolution unique
+// dans _shared/registre/tarifs.ts (modelesDesPaliers), lue aussi par agent-proactif-v1 (devis des missions proactives).
+const TIER_MODEL_ID: Record<ModelTier, string> = modelesDesPaliers((cle) => Deno.env.get(cle));
 
-const TIER_MODEL_ID: Record<ModelTier, string> = {
-  haiku:  Deno.env.get('COPILOT_MODEL_HAIKU')  ?? 'claude-haiku-4-5',
-  sonnet: Deno.env.get('COPILOT_MODEL_SONNET') ?? (Deno.env.get('ANTHROPIC_MODEL') ?? 'claude-sonnet-4-6'),
-  opus:   Deno.env.get('COPILOT_MODEL_OPUS')   ?? 'claude-opus-4-8',
+// TIER_RATES = GRILLE DE DÉBIT en jetons (USD / million, × USD_TO_EUR × MARGIN / JETON_VALUE_EUR) : c'est le PRIX payé
+// par l'utilisateur. INTEGRATION-4 (décision d'Albé, 02/12/2026 07:19) : il suit le tarif de l'identifiant RÉEL du modèle
+// appelé (TIER_MODEL_ID), lu dans la source unique _shared/registre/tarifs.ts, avec la MÊME marge. Sonnet 4.6 (3 / 15)
+// donne exactement les débits d'avant ; Sonnet 5.5 (2 / 10) des débits plus bas d'un tiers (pire cas d'une étape de
+// mission : 7 → 5 jetons). Modèle sans tarif relevé : tarif le plus haut connu (repli prudent, comme le suivi des coûts),
+// la marge ne baisse donc jamais par accident. Réservation, règlement, missions (deps.debitJetons) et devis passent tous
+// par debitJetons ci-dessous.
+const TIER_RATES: Record<ModelTier, { in: number; out: number }> = {
+  haiku:  tauxDebit(TIER_MODEL_ID.haiku),
+  sonnet: tauxDebit(TIER_MODEL_ID.sonnet),
+  opus:   tauxDebit(TIER_MODEL_ID.opus),
 };
 
 type Plan = 'basic' | 'advanced' | 'pro';
@@ -7587,6 +7588,8 @@ async function toolProprietaireParcelle(
   };
 }
 
+// INTEGRATION-4 (B1, B2) : chaque retour porte status: 'ok' (l'orchestrateur teste output.status === 'ok' ; `ok: true`
+// faisait afficher l'outil en échec) ; num() rend undefined, jamais null : les tests d'absence comparent à undefined.
 async function toolDispositifFiscal(
   input: Record<string, unknown>,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- signature commune des outils (input, ctx) appelée par executeTool
@@ -7602,7 +7605,7 @@ async function toolDispositifFiscal(
     const clos = trouverDispositifClos(demande.replace(/_/gu, ' '));
     if (clos) {
       return {
-        ok: true,
+        status: 'ok',
         source: SOURCE,
         data: {
           statut: 'dispositif_clos',
@@ -7632,7 +7635,7 @@ async function toolDispositifFiscal(
   if (!code) {
     if (demande) {
       return {
-        ok: true,
+        status: 'ok',
         source: SOURCE,
         data: {
           statut: 'dispositif_inconnu',
@@ -7645,7 +7648,7 @@ async function toolDispositifFiscal(
       };
     }
     return {
-      ok: true,
+      status: 'ok',
       source: SOURCE,
       data: {
         statut: 'liste',
@@ -7659,9 +7662,9 @@ async function toolDispositifFiscal(
   const fiche = FICHES_DISPOSITIFS[code];
 
   // — Mode explication —
-  if (prix === null || prix <= 0) {
+  if (prix === undefined || prix <= 0) {
     return {
-      ok: true,
+      status: 'ok',
       source: SOURCE,
       data: {
         statut: 'explication',
@@ -7699,9 +7702,9 @@ async function toolDispositifFiscal(
 
   const tmiBrut = num(input.tmi);
   const situation = {
-    tmiPct: tmiBrut !== null && [0, 11, 30, 41, 45].includes(tmiBrut) ? tmiBrut : 30,
+    tmiPct: tmiBrut !== undefined && [0, 11, 30, 41, 45].includes(tmiBrut) ? tmiBrut : 30,
   };
-  const tmiParDefaut = tmiBrut === null;
+  const tmiParDefaut = tmiBrut === undefined;
 
   let resultat;
   if (code === 'jeanbrun_neuf') {
@@ -7754,7 +7757,7 @@ async function toolDispositifFiscal(
   const bloquants = resultat.constats.filter((c) => c.niveau === 'bloquant');
 
   return {
-    ok: true,
+    status: 'ok',
     source: SOURCE,
     data: {
       statut: 'calcul',
@@ -13103,3 +13106,5 @@ async function traiterRequete(req: Request): Promise<Response> {
 
 // T0.4 (golden test) — lectures pour les tests, sans effet sur le serveur : Deno.serve ci-dessus est inchangé.
 export { buildSystemPrompt, PLAN_POLICY, REGISTRE, TOOLS, toolsForMode };
+// INTEGRATION-4 — lectures pour les tests (débit par modèle réel, B1/B2) ; aucun effet sur le serveur.
+export { debitJetons, TIER_MODEL_ID, TIER_RATES, toolDispositifFiscal, worstCaseJetons };

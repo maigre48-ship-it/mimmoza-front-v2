@@ -14,6 +14,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { JETON_VALEUR_EUR, MARGE_CHAT, USD_VERS_EUR } from '../_shared/billing/catalogue.ts';
+import { modelesDesPaliers, tauxDebit } from '../_shared/registre/tarifs.ts';
 import {
   briefingDeterministe,
   dedoublonner,
@@ -76,23 +77,27 @@ export interface SourcesBrutes {
 
 export type Tier = 'haiku' | 'sonnet' | 'opus';
 
-// ── Économie (copie EXACTE des constantes de copilot-chat au 30/10/2026) ──────
+// ── Économie (même formule et mêmes constantes que copilot-chat) ──────────────
 // Pire cas d'une ÉTAPE de mission (moteur, agent/mission.ts : ETAPE_MAX_TOKENS = 4096,
-// pas de recherche web) = debitJetons(tier, 60 000 in, 4 096 out, 0) → haiku 3 / sonnet 7 / opus 12.
+// pas de recherche web) = debitJetons(tier, 60 000 in, 4 096 out, 0) → haiku 3 / sonnet 7 / opus 12 avec les modèles
+// par défaut (Haiku 4.5, Sonnet 4.6, Opus 4.8) ; sonnet 5 avec Sonnet 5.5 (2 / 10), opus 10 avec Opus 5.5 (4 / 20).
 // Pire cas du RAPPORT final (tour sans outils) = debitJetons(tier, 60 000, 4 000, 0).
-// Si le moteur ou index.ts change ces valeurs, le test « pire cas » échoue : mettre à jour ici.
-const TIER_RATES: Record<Tier, { in: number; out: number }> = {
-  haiku: { in: 1, out: 5 }, sonnet: { in: 3, out: 15 }, opus: { in: 5, out: 25 },
-};
+// INTEGRATION-4 (décision d'Albé, 02/12/2026 07:19) : le taux suit l'identifiant RÉEL du modèle que copilot-chat
+// appellera pour la mission (mêmes secrets COPILOT_MODEL_*, projet Supabase commun), lu dans la source unique
+// _shared/registre/tarifs.ts ; modèle inconnu : tarif le plus haut connu. Le devis proactif suit donc le débit réel.
+const lireEnv = (cle: string): string | undefined =>
+  (globalThis as { Deno?: { env: { get(k: string): string | undefined } } }).Deno?.env.get(cle);
+/** Modèle appelé par palier pour ce processus (secrets lus une fois, comme copilot-chat). */
+export const MODELES_APPELES: Readonly<Record<Tier, string>> = modelesDesPaliers(lireEnv);
 // Intégration MPP 3 : valeur du jeton, marge et taux lus dans le catalogue UNIQUE de facturation (MC-0), comme copilot-chat.
 const JETON_VALUE_EUR = JETON_VALEUR_EUR, MARGIN = MARGE_CHAT, USD_TO_EUR = USD_VERS_EUR;
-export function debitJetons(tier: Tier, entree: number, sortie: number, recherches = 0): number {
-  const r = TIER_RATES[tier];
+export function debitJetons(tier: Tier, entree: number, sortie: number, recherches = 0, modeles: Readonly<Record<Tier, string>> = MODELES_APPELES): number {
+  const r = tauxDebit(modeles[tier]);
   const eur = ((entree * r.in + sortie * r.out) / 1_000_000) * USD_TO_EUR + recherches * 0.01 * USD_TO_EUR;
   return Math.max(1, Math.ceil((eur * MARGIN) / JETON_VALUE_EUR));
 }
-export const pireCasEtape = (tier: Tier) => debitJetons(tier, 60_000, 4_096, 0);
-export const pireCasRapport = (tier: Tier) => debitJetons(tier, 60_000, 4_000, 0);
+export const pireCasEtape = (tier: Tier, modeles: Readonly<Record<Tier, string>> = MODELES_APPELES) => debitJetons(tier, 60_000, 4_096, 0, modeles);
+export const pireCasRapport = (tier: Tier, modeles: Readonly<Record<Tier, string>> = MODELES_APPELES) => debitJetons(tier, 60_000, 4_000, 0, modeles);
 
 /** Plan → tier par défaut (même règle que PLAN_POLICY/normalizePlan de copilot-chat). */
 export function tierDepuisPlan(planCode: string | null | undefined, statut: string | null | undefined): Tier {

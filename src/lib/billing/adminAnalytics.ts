@@ -5,6 +5,7 @@ import type {
   BillingProfile,
   InvoiceRow,
 } from "./billing.types";
+import { getPlanEntry } from "./catalog";
 import { getUserInvoiceSummary } from "./invoices";
 import { profileMrr } from "./subscriptions";
 import { getTokenBalance, getTokenLedgerSummary } from "./tokenLedger";
@@ -126,11 +127,10 @@ export async function getAdminBillingMetrics(): Promise<AdminBillingMetrics> {
       p.plan_code !== "free"
   );
 
-  // MRR = somme des prix mensuels des abonnements actifs
-  const mrrCents = activeSubs.reduce((sum, p) => {
-    const { getPlanEntry } = require("./catalog");
-    return sum + getPlanEntry(p.plan_code).monthly_price_cents;
-  }, 0);
+  // MRR = somme des prix mensuels des abonnements actifs.
+  // INTEGRATION-4 (B3) : import statique de getPlanEntry (en tête de fichier) ; l'ancien require("./catalog")
+  // levait « ReferenceError: require is not defined » dans le navigateur (module ESM servi par Vite).
+  const mrrCents = activeSubs.reduce((sum, p) => sum + getPlanEntry(p.plan_code).monthly_price_cents, 0);
 
   // Factures ce mois
   const { data: invoicesThisMonth } = await supabase

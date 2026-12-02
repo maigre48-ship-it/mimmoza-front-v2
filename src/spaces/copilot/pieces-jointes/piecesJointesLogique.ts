@@ -164,9 +164,13 @@ export function semblerScanne(pages: readonly string[]): boolean {
 }
 
 // ── Estimation du coût AVANT envoi ─────────────────────────────────────────
-// Mêmes constantes que copilot-chat (TIER_RATES, MARGIN, JETON_VALUE_EUR,
-// USD_TO_EUR, BUDGET_DOCUMENTS_TOKENS, TOURS_SUPPOSES_DOCUMENT). Ce n'est
-// qu'un ORDRE DE GRANDEUR affiché : le serveur compte exactement et débite le réel.
+// Mêmes constantes que copilot-chat (MARGIN, JETON_VALUE_EUR, USD_TO_EUR,
+// BUDGET_DOCUMENTS_TOKENS, TOURS_SUPPOSES_DOCUMENT). Ce n'est qu'un ORDRE DE
+// GRANDEUR affiché (« ≤ ~N jetons ») : le serveur compte exactement et débite le réel.
+// INTEGRATION-4 : le serveur débite désormais au tarif du modèle RÉEL (TIER_RATES ←
+// _shared/registre/tarifs.ts). Le navigateur ne connaît pas le secret COPILOT_MODEL_* :
+// il garde les tarifs des modèles par défaut (Haiku 4.5 1, Sonnet 4.6 3, Opus 4.8 5),
+// qui restent une BORNE HAUTE vraie (avec Sonnet 5.5, le débit réel est plus bas d'un tiers).
 
 export type NiveauModele = 'haiku' | 'sonnet' | 'opus';
 const TARIF_ENTREE_USD_MTOK: Record<NiveauModele, number> = { haiku: 1, sonnet: 3, opus: 5 };
