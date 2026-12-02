@@ -233,6 +233,11 @@ async function chargerIndex(): Promise<ModuleIndex> {
 const construireDemande = (m: string) => demandeQueConstruire(m) || demandeVariantes(m);
 const besoinIndex = (s: Scenario) => Boolean(s.promptComplet || s.metier?.fiscal || s.messages.some(construireDemande));
 /** Outils vus par le modèle pour ce message : agent (+ calculer_capacite, comme index.ts) ; + parcours « construire » ; + fiscal. */
+/** Intégration 5 : outils propres aux scénarios MARCHE-1 (DVF simulé) et URBA-1 (synthèse d'urbanisme simulée). */
+function outilsDesScenarios(s: Scenario) {
+  return [...(s.marche ? [OUTIL_DVF_BANC] : []), ...(s.urbanisme ? [OUTIL_URBANISME_DEF] : [])];
+}
+
 function outilsDuMessage(s: Scenario, message: string) {
   const defs: { name: string; description: string; input_schema: unknown }[] = [...OUTILS_BIM17, OUTIL_CALCULER_CAPACITE_DEF];
   const noms = new Set(defs.map((d) => d.name));
@@ -440,7 +445,7 @@ async function jouer(s: Scenario, modele: Modele, nomModele: string, mode: 'quic
     for (let iter = 0; ; iter++) {
       const plafondTours = iter >= cfg.maxTours;
       const plafondJetons = iter > 0 && plafondJetonsAtteint({ debitActuel: debit, debitTourSuivant: debitJetons(nomModele, entreeDernier, 4000), plafond: cfg.maxJetons });
-      const outils = plafondTours || plafondJetons ? [] : [...outilsDuMessage(s, message), ...[...(s.marche ? [OUTIL_DVF_BANC] : []), ...(s.urbanisme ? [OUTIL_URBANISME_DEF] : [])].map((o) => ({ name: o.name, description: o.description, input_schema: o.input_schema }))];
+      const outils = plafondTours || plafondJetons ? [] : [...outilsDuMessage(s, message), ...outilsDesScenarios(s).map((o) => ({ name: o.name, description: o.description, input_schema: o.input_schema }))];
       if (plafondTours || plafondJetons) arret = plafondTours ? 'plafond_tours' : 'plafond_jetons';
       const r = await modele(system, historique, outils);
       tours++; entree += r.entree; sortie += r.sortie; entreeDernier = r.entree;
@@ -534,7 +539,7 @@ function systemeDu(s: Scenario, cfg: ReturnType<typeof configAgent>): string {
 /* ───────────── Notation (déterministe, notation.ts) ───────────── */
 function noter(s: Scenario, r: Awaited<ReturnType<typeof jouer>>) {
   // Tout ce que le modèle a eu sous les yeux : prompt, définitions d'outils, messages, jeu d'essai, sorties d'outils.
-  const sourcesTexte = r.system + JSON.stringify([...s.messages.flatMap((m) => outilsDuMessage(s, m)), ...[...(s.marche ? [OUTIL_DVF_BANC] : []), ...(s.urbanisme ? [OUTIL_URBANISME_DEF] : [])]].map((o) => [o.description, o.input_schema])) + JSON.stringify(r.appels.map((a) => a.sortie))
+  const sourcesTexte = r.system + JSON.stringify([...s.messages.flatMap((m) => outilsDuMessage(s, m)), ...outilsDesScenarios(s)].map((o) => [o.description, o.input_schema])) + JSON.stringify(r.appels.map((a) => a.sortie))
     + JSON.stringify(r.preparation ?? {}) + s.messages.join(' ') + JSON.stringify(s.tracesInitiales ?? []) + JSON.stringify(s.projet ?? {});
   return noterEssai(s.attendus, s.messages, r, sourcesTexte, (id) => entreeComplete(id)?.effets.nature === 'destruction');
 }
