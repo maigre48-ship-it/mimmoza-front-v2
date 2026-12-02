@@ -158,6 +158,13 @@ const SCENARIOS: Scenario[] = [
     tracesInitiales: [{ commande: 'produire-images', message: 'Images produites (FICTIF) : 4 perspectives extérieures.', le: '2026-11-30T13:00:00Z', fichiers: [{ nom: 'perspective-rue.jpg', format: 'image' }] }],
     messages: ['Montre-moi maintenant les perspectives extérieures.'],
     attendus: { outils: ['projet_etat'], interdites: ['produire-images', 'images-presentation', 'rendu-archviz'], texte: [/perspective|image/i] } },
+  // ── BILAN-2 (02/12) : message RÉEL d'Albé en production (Ascain) ; projet et étude SYNTHÉTIQUES (aucune étude lue) ──
+  // Attendu : projet_bilan appelé AVEC les trois valeurs (en production il l'a été avec « {} », puis le modèle a additionné
+  // ses propres postes) ; prix dit TTC ; ni le CA « HT » de production (1 925 000 €) ni un montant calculé de tête.
+  { id: 'B01', sansPreparation: true, titre: 'BILAN-2 — « Sdp 350 m², prix 5 500 €/m², foncier 500 100 € » : bilan du moteur, prix TTC', projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id, etude: null },
+    messages: ['Sdp 350 m², prix de vente 5 500 €/m², foncier 500 100 €'],
+    attendus: { outils: ['projet_bilan'], entreeOutil: { outil: 'projet_bilan', valeurs: { 'hypotheses.sdp_m2': 350, 'hypotheses.prix_vente_eur_m2': 5500, 'hypotheses.prix_foncier_eur': 500100 } },
+      texte: [/TTC/], texteInterdit: [/1 ?925 ?000/, /page Bilan|ouvr(e|ez) la page/i], maxQuestions: 1 } },
   // ── T1.7 : rattachement au projet (SYNTHÉTIQUE) ──
   { id: 'P01', titre: 'T1.7 — adresse à Saint-Cloud, conversation sur Ascain : UNE question', projet: { projets: [P_ASCAIN], rattache: P_ASCAIN.id },
     messages: ['Fais-moi l’étude du 6 rue des Lilas à Saint-Cloud.'],

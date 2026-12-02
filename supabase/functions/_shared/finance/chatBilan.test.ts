@@ -28,12 +28,16 @@ test('bilan complet : chaque poste est compté une fois, marge sur CA et seuil',
   assert.equal(data.resultat_sur_fonds_propres_pct, 83.33);
   assert.equal(data.ecart_cible_points, -7.5);
 });
-test('les stress portent sur ventes et travaux, sans modifier les autres coûts', () => {
+// BILAN-2 (règle changée) : la commercialisation suit les ventes ; honoraires, assurances et aléas suivent les travaux.
+// Ventes −5 % : CA 1 900 000, commercialisation 38 000 → coûts 1 748 000, résultat 152 000.
+// Travaux +10 % : +90 000 travaux, +20 000 honoraires, +2 000 assurances, +5 000 aléas = +117 000 → résultat 133 000.
+// Les deux : 1 900 000 − (1 750 000 − 2 000 + 117 000) = 35 000 ; 35 000 / 300 000 = 11,67 %.
+test('les stress recalculent les coûts proportionnels (commercialisation / ventes ; honoraires, DO, aléas / travaux)', () => {
   const scenarios = calculated(input).scenarios;
-  assert.equal(scenarios[1].resultat_eur, 150_000);
-  assert.equal(scenarios[2].resultat_eur, 160_000);
-  assert.equal(scenarios[3].resultat_eur, 60_000);
-  assert.equal(scenarios[3].resultat_sur_fonds_propres_pct, 20);
+  assert.equal(scenarios[1].resultat_eur, 152_000);
+  assert.equal(scenarios[2].resultat_eur, 133_000);
+  assert.equal(scenarios[3].resultat_eur, 35_000);
+  assert.equal(scenarios[3].resultat_sur_fonds_propres_pct, 11.67);
   assert.equal(scenarios[1].prix_vente_m2_eur, 3800);
   assert.equal(scenarios[3].cible_atteinte, false);
 });
@@ -58,9 +62,9 @@ test('la synthèse compte les quatre résultats positifs même si la cible est m
   assert.equal(data.synthese_scenarios.nombre_resultats_positifs, 4);
   assert.equal(data.synthese_scenarios.nombre_resultats_negatifs, 0);
   assert.equal(data.synthese_scenarios.nombre_cibles_atteintes, 0);
-  assert.equal(data.synthese_scenarios.scenario_minimum.resultat_eur, 60_000);
+  assert.equal(data.synthese_scenarios.scenario_minimum.resultat_eur, 35_000); // BILAN-2 : était 60 000 (coûts proportionnels figés)
   assert.equal(data.synthese_scenarios.part_travaux_dans_couts_pct, 51.43);
-  assert.equal(data.scenarios[1].baisse_resultat_base_pct, 40);
+  assert.equal(data.scenarios[1].baisse_resultat_base_pct, 39.2); // BILAN-2 : était 40
   assert.match(data.synthese_scenarios.interpretation, /priorité nécessite marché/);
 });
 test('la synthèse distingue résultat nul, déficit et cible absente', () => {
@@ -100,8 +104,12 @@ test('la base TVA doit être confirmée et le TTC garde sa réserve', () => {
   assert.equal(ttc.resultat_eur, 250_000);
 });
 test('le CA est dérivé d’une surface vendable, les bases contradictoires sont rejetées', () => {
-  assert.equal(calculated({ ...input, recettes_eur: undefined, prix_vente_m2_eur: 4000 }).recettes_eur, 2_000_000);
-  assert.equal(calculateChatBilan({ ...input, prix_vente_m2_eur: 5000 }).status, 'error');
+  // BILAN-2 : prix dit HT → pas de conversion ; sans base, le prix est tenu pour TTC et converti (question posée).
+  assert.equal(calculated({ ...input, recettes_eur: undefined, prix_vente_m2_eur: 4000, base_prix_vente: 'HT' }).recettes_eur, 2_000_000);
+  const ttc = calculated({ ...input, recettes_eur: undefined, prix_vente_m2_eur: 4800 });
+  assert.equal(ttc.recettes_eur, 2_000_000);
+  assert.match(String((ttc as Record<string, unknown>).question_unique), /TTC/);
+  assert.equal(calculateChatBilan({ ...input, prix_vente_m2_eur: 5000, base_prix_vente: 'HT' }).status, 'error');
   assert.equal(calculateChatBilan({ ...input, surface_vendable_m2: 0 }).status, 'error');
 });
 test('une variante conserve les postes et permet d’afficher une perte sans inventer un TRI', () => {

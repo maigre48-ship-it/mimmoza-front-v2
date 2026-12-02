@@ -189,6 +189,8 @@ export function calculerBilanUnique(e: EntreesBilan, aj: Ajustements = {}): Resu
   poste('foncier.prix', 'foncier', 'Prix d\'acquisition', prixF, foncierPrix === null ? 'inconnu (compté 0)' : `${fmt(e.foncier.prixEur ?? 0)} €${fFoncier !== 1 ? ` × ${fmt(fFoncier, 4)} (sensibilité)` : ''}`, tvaFoncier, foncierPrix === null ? 'calcule' : 'saisi');
   poste('foncier.frais', 'foncier', 'Frais d\'acquisition (notaire)', prixF * fa / 100, `${fmt(fa)} % × prix d'acquisition`, 0, 'calcule', origineDe('fraisAcquisitionPct'));
   poste('foncier.droits', 'foncier', 'Droits et taxes d\'acquisition', prixF * droits / 100, `${fmt(droits)} % × prix d'acquisition`, 0, 'calcule', origineDe('droitsPct'));
+  // BILAN-2 : droit fixe (engagement de construire) — ligne seulement si fourni (aucun changement pour l'existant).
+  if (fini(f.droitFixeEur)) poste('foncier.droitFixe', 'foncier', 'Droit fixe d\'enregistrement', f.droitFixeEur, `droit fixe ${fmt(f.droitFixeEur)} €`, 0, 'saisi');
   for (const [cle, k, lib] of [
     ['foncier.honoraires', 'honorairesNegociationEur', 'Honoraires de négociation'],
     ['foncier.demolition', 'demolitionEur', 'Démolition'],
@@ -299,9 +301,20 @@ export function calculerBilanUnique(e: EntreesBilan, aj: Ajustements = {}): Resu
   // Taxes, commercial, structure
   const m = e.commercial ?? {};
   const tvaCom = hyp('tvaCommercialPct', m.tvaPct);
-  const ta = hyp('taxeAmenagementEurM2Sdp', m.taxeAmenagementEurM2Sdp);
-  if (sdp === null && ta > 0) avertissements.push('Taxe d\'aménagement non calculée : SDP inconnue');
-  poste('taxes.amenagement', 'taxes', 'Taxe d\'aménagement', (sdp ?? 0) * ta, `${fmt(sdp ?? 0)} m² SDP × ${fmt(ta)} €/m²`, 0, 'calcule', origineDe('taxeAmenagementEurM2Sdp'));
+  const tad = m.taxeAmenagement;
+  if (tad) {
+    // BILAN-2 : calcul réglementaire (assiette × taux communal + départemental) et RAP, au lieu du forfait €/m² SDP.
+    const abattue = Math.min(tad.surfaceTaxableM2, Math.max(0, tad.surfaceAbattueM2 ?? 0));
+    const assiette = (tad.surfaceTaxableM2 - 0.5 * abattue) * tad.valeurForfaitaireEurM2;
+    const assietteTxt = `(${fmt(tad.surfaceTaxableM2)} m²${abattue > 0 ? ` − 50 % × ${fmt(abattue)} m²` : ''}) × ${fmt(tad.valeurForfaitaireEurM2)} €/m²`;
+    poste('taxes.amenagement', 'taxes', 'Taxe d\'aménagement', assiette * (tad.tauxCommunalPct + tad.tauxDepartementalPct) / 100,
+      `${assietteTxt} × (${fmt(tad.tauxCommunalPct)} % communal + ${fmt(tad.tauxDepartementalPct)} % départemental)`, 0, 'calcule');
+    poste('taxes.rap', 'taxes', 'Redevance d\'archéologie préventive', assiette * tad.tauxRapPct / 100, `${assietteTxt} × ${fmt(tad.tauxRapPct)} %`, 0, 'calcule');
+  } else {
+    const ta = hyp('taxeAmenagementEurM2Sdp', m.taxeAmenagementEurM2Sdp);
+    if (sdp === null && ta > 0) avertissements.push('Taxe d\'aménagement non calculée : SDP inconnue');
+    poste('taxes.amenagement', 'taxes', 'Taxe d\'aménagement', (sdp ?? 0) * ta, `${fmt(sdp ?? 0)} m² SDP × ${fmt(ta)} €/m²`, 0, 'calcule', origineDe('taxeAmenagementEurM2Sdp'));
+  }
   const taxesAutres = hyp('taxesAutresEur', m.taxesAutresEur);
   poste('taxes.autres', 'taxes', 'Autres taxes', taxesAutres, `forfait ${fmt(taxesAutres)} €`, 0, sourceDe('taxesAutresEur'), origineDe('taxesAutresEur'));
   const tCom = hyp('commercialisationPctCa', m.commercialisationPctCa);

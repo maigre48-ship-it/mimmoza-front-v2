@@ -107,7 +107,7 @@ export function bilanFictif(sdp: number, shab: number, prixM2: number) {
   const travaux = sdp * b.coutTravauxM2Sdp;
   const ca = shab * prixM2;
   return calculateChatBilan({
-    titre: `Bilan — ${MARQUE_FICTIF}`, base_montants: 'HT', surface_vendable_m2: shab, prix_vente_m2_eur: prixM2,
+    titre: `Bilan — ${MARQUE_FICTIF}`, base_montants: 'HT', base_prix_vente: 'HT', surface_vendable_m2: shab, prix_vente_m2_eur: prixM2,
     foncier_eur: b.foncier, frais_acquisition_eur: b.fraisAcquisition, travaux_eur: travaux,
     honoraires_eur: Math.round((travaux * b.honorairesPctTravaux) / 100), assurances_eur: Math.round((travaux * b.assurancesPctTravaux) / 100),
     taxes_eur: Math.round((travaux * b.taxesPctTravaux) / 100), commercialisation_eur: Math.round((ca * b.commercialisationPctCa) / 100),
