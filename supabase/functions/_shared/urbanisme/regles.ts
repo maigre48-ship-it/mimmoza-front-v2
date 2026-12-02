@@ -114,33 +114,78 @@ export const normaliserZone = (z: string | null | undefined): string | null => (
 
 // ── Articles et thèmes ────────────────────────────────────────────────────────
 
-const RE_ARTICLE = /(?:^|[\s.;:])(?:ARTICLE|Article|ART\.?)\s+((?:[1-9]?(?:AU|U|A|N)[A-Za-z0-9]{0,4})\s*[-–.]?\s*)?(\d{1,2}(?:\s*[.-]\s*\d{1,2}){0,2})\b/g;
+const RE_ARTICLE = /(?:^|[\s.;:])(?:ARTICLE|Article|ART\.?|Art\.)\s+((?:[1-9]?(?:AU|U|A|N)[A-Za-z0-9]{0,4})\s*[-–.]?\s*)?(\d{1,2}(?:\s*[.-]\s*\d{1,2}){0,2})\b/g;
 const NUMEROTATION_R123_9: Record<number, Theme> = { 6: 'voies', 7: 'limites', 8: 'interbat', 9: 'emprise', 10: 'hauteur', 12: 'stationnement', 13: 'espaces' };
 const FAMILLE_THEME: Record<string, Theme> = { voies: 'voies', limites: 'limites', emprise: 'emprise', hauteur: 'hauteur' };
 
 /** Thème d'un titre (texte qui suit « Article UC 10 », ou en-tête de fiche). */
 export function themeDuTitre(titre: string): Theme | null {
   const t = titre.toLowerCase();
+  // URBA-3 : « Clôtures en limite séparative », « Saillies » (Paris UG.2.1.6, UG.2.1.7) ne sont pas des règles d'implantation.
+  if (/^\s*(?:cl[ôo]tures?|saillies?|devantures?)/.test(t)) return null;
   if (/hauteur/.test(t)) return 'hauteur';
   if (/emprise au sol/.test(t)) return 'emprise';
-  if (/(?:voies|emprises) (?:et emprises )?publiques|alignement/.test(t)) return 'voies';
+  if (/(?:voies|emprises) (?:et emprises )?publiques|alignement|par rapport aux voies/.test(t)) return 'voies';
   if (/limites? s[ée]paratives?/.test(t)) return 'limites';
   if (/m[êe]me (?:propri[ée]t[ée]|terrain|unit[ée] fonci[èe]re)|les unes par rapport aux autres/.test(t)) return 'interbat';
   if (/stationnement/.test(t)) return 'stationnement';
-  if (/espaces? libres|pleine terre|plantations|espaces? verts|biotope|nature en ville/.test(t)) return 'espaces';
+  if (/espaces? libres|pleine terre|\bplantations|espaces? verts|biotope|nature en ville/.test(t)) return 'espaces';
   return null;
 }
 
-interface Troncon { page: number; article: string | null; theme: Theme | null; origine: RegleExtraite['theme_origine']; texte: string }
+interface Troncon { page: number; article: string | null; theme: Theme | null; origine: RegleExtraite['theme_origine']; texte: string; /** URBA-3 : sous-section « Règles alternatives ». */ alternatif?: boolean }
+
+/**
+ * URBA-3 — règlements « modernisés » (après 2016) sans « Article » : sections numérotées « 2.5 - Hauteur des
+ * constructions », « CHAPITRE 3 - LA NATURE EN VILLE » (PLU-H de la Métropole de Lyon). Seul un titre qui donne un
+ * THÈME ouvre un tronçon ; une sous-section sans thème (« 2.2.1 - Règle générale ») garde celui de sa section ; une
+ * section de premier ou deuxième niveau sans thème (« 2.3 - … », « CHAPITRE 4 - … ») le referme.
+ */
+const RE_SECTION = /(?:^|\n)[ \t]*(?:(CHAPITRE\s+\d{1,2})|(\d{1,2}(?:\.\d{1,2}){1,3}))[ \t]*[-–—][ \t]*([^\n]{3,140})|(?:^|\n)[ \t]*([1-9]?(?:AU|U|A|N)[A-Za-z]{0,5}\.\d{1,2}(?:\.\d{1,2}){0,3})\.?[ \t]+([A-ZÀ-ÝÉ][^\n]{3,140})|(?:^|\n)[ \t]*(\d{1,2})°[ \t]+([A-ZÀ-ÝÉ][^\n]{3,140})/g;
 
 /** Découpe les pages en tronçons d'article, chacun avec son thème (titre, sinon numérotation R.123-9). */
 export function tronconsArticles(pages: readonly PageLue[]): Troncon[] {
   const out: Troncon[] = [];
-  let courant: { article: string | null; theme: Theme | null; origine: RegleExtraite['theme_origine'] } = { article: null, theme: null, origine: 'titre' };
+  let courant: { article: string | null; theme: Theme | null; origine: RegleExtraite['theme_origine']; alternatif?: boolean } = { article: null, theme: null, origine: 'titre' };
+  let altSection = false, altNiveau = 0; // section entière d'exceptions (« UG.3.3 Dépassements admis … ») : ses sous-sections le restent
+  // Les sections numérotées ne sont lues que si le texte ne contient AUCUN « Article » (sinon : comportement d'URBA-1).
+  const sansArticles = !pages.some((p) => { RE_ARTICLE.lastIndex = 0; return RE_ARTICLE.test(p.texte); });
+  RE_ARTICLE.lastIndex = 0;
   for (const p of pages) {
     const marques = [...p.texte.matchAll(RE_ARTICLE)];
     let pos = 0;
     const pousser = (fin: number) => { const t = p.texte.slice(pos, fin); if (t.trim()) out.push({ page: p.page, ...courant, texte: t }); };
+    if (sansArticles) {
+      for (const m of p.texte.matchAll(RE_SECTION)) {
+        const idx = (m.index ?? 0) + (m[0].length - m[0].trimStart().length);
+        // Forme parisienne « UG.3.2.1 Limitation générale des hauteurs » : m[4] (numéro), m[5] (titre).
+        // Paragraphe « 3° Dispositions particulières applicables dans certains secteurs » : m[6], m[7] (jamais un thème).
+        const titre = (m[3] ?? m[5] ?? m[7] ?? '').trim();
+        const theme = m[6] ? null : themeDuTitre(titre);
+        const num = m[2] ?? (m[4] ? m[4].replace(/^[^.]*\./, '') : '');
+        const niveau = m[6] ? 9 : m[1] ? 1 : num.split('.').length + (m[4] ? 1 : 0);
+        let alternatif = /r[èe]gles?\s+alternatives?|d[ée]rogations?|exceptions?|d[ée]passements?\s+admis|dispositions\s+particuli[èe]res/i.test(titre);
+        if (!theme && niveau > 2) {
+          // Sous-section sans thème : même thème ; « Règles alternatives » marque ses valeurs (et celles des
+          // sous-sections suivantes) comme exceptions, jusqu'à une « Règle générale » ou une nouvelle section.
+          const alt = altSection || (/r[èe]gle\s+g[ée]n[ée]rale|dispositions\s+g[ée]n[ée]rales/i.test(titre) ? false : alternatif ? true : !!courant.alternatif);
+          if (alt === !!courant.alternatif) continue;
+          pousser(idx);
+          courant = { ...courant, alternatif: alt };
+          pos = idx;
+          continue;
+        }
+        pousser(idx);
+        // Section à thème DANS une section d'exceptions (« UG.3.3.4 Adossements en limite séparative ») : reste une exception.
+        const herite = altSection && niveau > altNiveau;
+        if (herite) alternatif = true;
+        else { altSection = alternatif; altNiveau = niveau; }
+        courant = { article: `${m[1] ? m[1].replace(/\s+/g, ' ') : `§ ${m[2] ?? m[4]}`} — ${titre.slice(0, 60)}`, theme, origine: 'titre', alternatif };
+        pos = idx;
+      }
+      pousser(p.texte.length);
+      continue;
+    }
     for (const m of marques) {
       const idx = (m.index ?? 0) + (m[0].length - m[0].trimStart().length);
       pousser(idx);
@@ -166,9 +211,9 @@ export function tronconsArticles(pages: readonly PageLue[]): Troncon[] {
 
 // ── Repérages dans une phrase ─────────────────────────────────────────────────
 
-const RE_ALTERNATIVE = /\b(toutefois|sauf (?:si|pour|en cas|dans)|à l.exception|except[ée]|peu(?:t|vent) (?:toutefois |également )?(?:[êe]tre )?(?:admise?s?|autoris[ée]e?s?|accept[ée]e?s?|impos[ée]e?s?)|pourr(?:a|ont) (?:toutefois )?[êe]tre (?:admise?s?|autoris[ée]e?s?|accept[ée]e?s?|impos[ée]e?s?)|implantation diff[ée]rente|hauteurs? sup[ée]rieures?|d[ée]rogation|cependant|n[ée]anmoins|est admise sous r[ée]serve)\b/i;
+const RE_ALTERNATIVE = /\b(toutefois|sauf (?:si|pour|en cas|dans)|à l.exception|except[ée]|peu(?:t|vent) (?:toutefois |également )?(?:[êe]tre )?(?:admise?s?|autoris[ée]e?s?|accept[ée]e?s?|impos[ée]e?s?)|pourr(?:a|ont) (?:toutefois )?[êe]tre (?:admise?s?|autoris[ée]e?s?|accept[ée]e?s?|impos[ée]e?s?)|implantation diff[ée]rente|hauteurs? sup[ée]rieures?|d[ée]rogation|cependant|n[ée]anmoins|est admise sous r[ée]serve|peu(?:t|vent) s.implanter soit sur (?:les|la|l.une des) limites?)\b/i;
 const RE_RENVOI = /(?:\b(?:à l.|aux|de l.|selon l.|par l.|conform[ée]ment à l.)\s?articles?\s+(?![LR]\s?\.?\s?\d)[1-9]?(?:AU|U|A|N)?[A-Za-z]{0,3}\s*[-.]?\s*\d{1,2}(?:\.\d{1,2})*|\bdispositions g[ée]n[ée]rales|\bse reporter|\bcf\.|\ben annexe|\b(?:pi[èe]ce|document) annex[ée]e?)/i;
-const RE_GRAPHIQUE = /\b(documents? graphiques?|plans? de zonage|r[èe]glement graphique|plan des hauteurs|report[ée]e?s? (?:au|sur le) plan|figur(?:ant|e|ent) (?:au|sur le) plan|rep[ée]r[ée]e?s? (?:au|sur le) plan|port[ée]e?s? (?:au|sur le) plan|polygones? d.implantation|marges? de recul (?:port[ée]es?|figurant|graphiques?)|emplacements? r[ée]serv[ée]s?|indice « ?[A-Za-z0-9]+ ?»)/i;
+const RE_GRAPHIQUE = /\b(documents? graphiques?|plans? de zonage|r[èe]glement graphique|plan des hauteurs|report[ée]e?s? (?:au|sur le) plan|figur(?:ant|e|ent|[ée]e?s?) (?:au|sur le) plan|rep[ée]r[ée]e?s? (?:au|sur le) plan|port[ée]e?s? (?:au|sur le) plan|polygones? d.implantation|marges? de recul (?:port[ée]es?|figurant|graphiques?)|emplacements? r[ée]serv[ée]s?|indice « ?[A-Za-z0-9]+ ?»)/i;
 const RE_OAP = /\b(orientations? d.am[ée]nagement(?: et de programmation)?|O\.?A\.?P\.?)\b/;
 const RE_COMMUNE = /\b(sur la commune de|communes? ayant de[s]? dispositions sp[ée]cifiques)/i;
 const RE_NON_REGLEMENTE = /\b(il n.est pas fix[ée] de r[èe]gle|non r[ée]glement[ée]e?|sans objet|pas de r[èe]gle)\b/i;
@@ -176,7 +221,7 @@ const RE_SECTEUR = /\b(?:en|dans l[ea]s?|pour l[ea]s?) (?:secteurs?|sous-secteur
 /** Exclut une PHRASE entière (exemple chiffré, légende de schéma). */
 const RE_EXCLU_PHRASE = /\b(exemple|sch[ée]ma ne repr[ée]sente)\b/i;
 /** Exclut une VALEUR quand ces mots l'entourent (fenêtre de 70 caractères avant, 50 après). */
-const RE_EXCLU_FENETRE = /\b(affouillements?|exhaussements?|saillies?|d[ée]bords?|cl[ôo]tures?|annexes?|piscines?|abris|coeff(?:icient)? (?:futur|existant))\b/i;
+const RE_EXCLU_FENETRE = /\b(sections?|sens de la pente|affouillements?|exhaussements?|saillies?|d[ée]bords?|cl[ôo]tures?|annexes?|piscines?|abris|coeff(?:icient)? (?:futur|existant))\b/i;
 /** Fin du contexte « avant » : on ne regarde que ce qui suit le dernier verbe de règle ou deux-points. */
 const RE_COUPURE = /(?:exc[ée]d\w*|maxim\w*|limit[ée]e?s? à|au moins(?: [ée]gale à)?|ne (?:doit|peut) (?:pas )?d[ée]passer|:)/gi;
 function exclue(phrase: string, idx: number, long: number): boolean {
@@ -188,7 +233,7 @@ function exclue(phrase: string, idx: number, long: number): boolean {
 
 /** Phrases d'un tronçon : coupe aux points, points-virgules, puces et doubles retours à la ligne. */
 export function phrases(texte: string): string[] {
-  return texte.split(/(?<=[.;!?])\s+(?=[A-ZÀ-ÝÉ«(0-9•▪◾])|\s*[•▪◾]\s*|\n{2,}|\s(?=\(\d\)\s)|\n(?=(?:La|Le|Les|En|Dans|Des|Une|Un|Il|Toute?s?|Pour|Sur|Au|Aux|Cette|Ces)\s)/).map((s) => s.trim()).filter(Boolean);
+  return texte.split(/(?<=[.;!?])\s+(?=[A-ZÀ-ÝÉ«(0-9•▪◾])|\s*[•▪◾]\s*|\n{2,}|\s(?=\(\d\)\s)|\n(?=(?:La|Le|Les|En|Dans|Des|Une|Un|Il|Toute?s?|Pour|Sur|Au|Aux|Cette|Ces)\s)/).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean); // URBA-3 : retours à la ligne du PDF → espaces (« peut être\nimposée »)
 }
 
 function secteursDe(phrase: string): string[] {
@@ -203,20 +248,26 @@ interface Candidat { cle: CleRegle; valeur: number; mesure: string | null; secte
 
 const RE_METRES = /(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:m\b|m[èe]tres?\b)/g;
 const RE_PCT = /(\d{1,3}(?:[.,]\d{1,2})?)\s*%/g;
-const AVANT_INTERDIT = /(?:d[ée]passe pas|largeur|plate-forme|profondeur(?: de)?|bande de|longueur|sur plus de|à moins de|plus de|au-del[àa] de|inf[ée]rieure? à|surface|tranche de|par tranche)\s*(?:d.une |de |d')?$/i;
+const AVANT_INTERDIT = /(?:d[ée]passe pas|largeur(?: minimale| maximale)?|plate-forme|profondeur(?: de)?|bande de|longueur|sur plus de|à moins de|plus de|au-del[àa] de|inf[ée]rieure? à|surface|tranche de|par tranche)\s*(?:d.une |de |d')?$/i;
+
+/** URBA-3 — valeur qui est une LARGEUR de voie (« voies dont la largeur est supérieure à 10 mètres », Saint-Cloud UA 10.2 p. 21). */
+const AVANT_LARGEUR = /\b(?:largeur|plate-?forme|emprise)\s+(?:de\s+la\s+voie\s+)?(?:est\s+)?(?:(?:inf|sup)[ée]rieure?|[ée]gale)(?:\s+ou\s+(?:[ée]gale|(?:inf|sup)[ée]rieure?))?\s+à\s*$/i;
+/** URBA-3 — retrait des ÉTAGES supérieurs (gabarit), pan coupé : pas un recul de la construction (Saint-Cloud UA 6 p. 18). */
+const RE_PAS_UN_RECUL = /niveaux\s+sup[ée]rieurs|[ée]tages?\s+sup[ée]rieurs|à\s+partir\s+(?:du\s+R\s*\+|de\s+l.[ée]tage)|pan\s+coup[ée]/i;
 
 function bandeDe(prefixe: string, avant: string): Valeur['bande'] {
   // La mention de bande la plus PROCHE avant la valeur l'emporte (« BP : R+5 BS : R+3 », « Dans la bande secondaire : … »).
   const t = `${avant.slice(-200)} ${prefixe}`;
   const dernier = (re: RegExp) => { let k = -1; for (const m of t.matchAll(re)) k = m.index ?? k; return k; };
-  const p = dernier(/BP\s*:|bande principale/gi), s2 = dernier(/BS\s*:|bande secondaire/gi);
+  // URBA-3 : « Au-delà de la bande de constructibilité principale » (Paris UG.3.2.1 p. 69) = bande secondaire.
+  const p = dernier(/BP\s*:|bande principale|(?<!au-del[àa] de la )bande de constructibilit[ée] principale/gi), s2 = dernier(/BS\s*:|bande secondaire|au-del[àa] de la bande(?: de constructibilit[ée])?(?: principale)?/gi);
   if (p < 0 && s2 < 0) return null;
   return s2 > p ? 'secondaire' : 'principale';
 }
 
 function mesureHauteur(fenetre: string): string | null {
   const e = /[ée]gout/i.test(fenetre), a = /acrot[èe]re/i.test(fenetre), f = /fa[iî]tage/i.test(fenetre);
-  return e && a ? 'égout ou acrotère' : e ? 'égout' : a ? 'acrotère' : f ? 'faîtage' : null;
+  return e && a ? 'égout ou acrotère' : e ? 'égout' : a ? 'acrotère' : f ? 'faîtage' : /point le plus haut/i.test(fenetre) ? 'point le plus haut' : null;
 }
 
 function candidatsDuTroncon(t: Troncon, theme: Theme): Candidat[] {
@@ -233,12 +284,18 @@ function candidatsDuTroncon(t: Troncon, theme: Theme): Candidat[] {
       if (!plafond || /distance horizontale|alignement oppos[ée]/i.test(phrase)) return;
       for (const m of phrase.matchAll(RE_METRES)) {
         const av = phrase.slice(0, m.index ?? 0);
-        if (AVANT_INTERDIT.test(av) || exclue(phrase, m.index ?? 0, m[0].length)) continue;
+        if (AVANT_INTERDIT.test(av) || AVANT_LARGEUR.test(av) || exclue(phrase, m.index ?? 0, m[0].length)) continue;
+        // URBA-3 : moins de 2,5 m n'est pas la hauteur d'une construction (garde-corps 1,20 m, pare-vues 1,90 m, Paris p. 82-83).
+        if (nombre(m[1]) < 2.5) continue;
         out.push({ ...base, cle: 'hauteur_max_m', valeur: nombre(m[1]), mesure: mesureHauteur(phrase.slice(m.index ?? 0, (m.index ?? 0) + 80)), bande: bandeDe(phrase.slice(0, m.index ?? 0), avant), formule: null });
       }
       for (const m of phrase.matchAll(/\bR\s*\+\s*(\d{1,2})\b/g)) {
+        if (/à\s+partir\s+(?:du|de\s+l.[ée]tage)\s*$/i.test(phrase.slice(Math.max(0, (m.index ?? 0) - 30), m.index ?? 0))) continue;
         out.push({ ...base, cle: 'niveaux_max', valeur: Number(m[1]) + 1, mesure: `R+${m[1]}`, bande: bandeDe(phrase.slice(0, m.index ?? 0), avant), formule: null });
       }
+      // URBA-3 — « le nombre de niveaux étant limité à 5 » (Saint-Cloud UA 10.1 c p. 21).
+      const nv = /nombre\s+de\s+niveaux[^.;]{0,30}?(?:limit[ée]e?\s+à|maximum\s+de|ne\s+peut\s+exc[ée]der)\s*(\d{1,2})\b/i.exec(phrase);
+      if (nv) out.push({ ...base, cle: 'niveaux_max', valeur: Number(nv[1]), mesure: `${nv[1]} niveaux`, bande: bandeDe(phrase.slice(0, nv.index ?? 0), avant), formule: null });
     } else if (theme === 'emprise') {
       if (/emprise au sol/i.test(phrase) && /exc[ée]d|limit[ée]e|maxim|au plus|ne (?:doit|peut)/i.test(phrase)) {
         for (const m of phrase.matchAll(RE_PCT)) if (!exclue(phrase, m.index ?? 0, m[0].length)) out.push({ ...base, cle: 'emprise_sol_max_pct', valeur: nombre(m[1]), mesure: null, bande: bandeDe(phrase.slice(0, m.index ?? 0), avant), formule: null });
@@ -247,26 +304,37 @@ function candidatsDuTroncon(t: Troncon, theme: Theme): Candidat[] {
     } else if (theme === 'espaces') {
       pleineTerre(phrase, base, out);
     } else if (theme === 'voies') {
-      if (/distance minimum|les unes par rapport aux autres/i.test(phrase)) return;
+      if (/distance minimum|les unes par rapport aux autres/i.test(phrase) || RE_PAS_UN_RECUL.test(phrase)) return;
       if (!/recul|retrait|distance|alignement|axe|implant/i.test(`${avant.slice(-160)} ${phrase}`)) return;
       // « implantées à l'alignement » sans distance chiffrée : recul nul, cité tel quel.
-      if (/implant[ée]e?s? (?:obligatoirement )?à l.alignement/i.test(phrase) && !RE_METRES.test(phrase)) {
+      // URBA-3 : « implantées en limite d'emprise des voies » (Saint-Cloud UA 6.1 p. 18) = à l'alignement.
+      if (/(?:implant[ée]e?s?|s.implanter) (?:obligatoirement )?(?:à l.alignement|en limite d.emprise (?:des|de la) voies?|en limite de r[ée]f[ée]rence|à la limite de la voie)/i.test(phrase) && !/cl[ôo]ture/i.test(phrase) && !RE_METRES.test(phrase)) {
         out.push({ ...base, cle: 'recul_voie_m', valeur: 0, mesure: 'à l’alignement', bande: null, formule: null });
       }
       RE_METRES.lastIndex = 0;
       for (const m of phrase.matchAll(RE_METRES)) {
         const av = phrase.slice(0, m.index ?? 0);
-        if (AVANT_INTERDIT.test(av) || exclue(phrase, m.index ?? 0, m[0].length)) continue;
+        if (AVANT_INTERDIT.test(av) || AVANT_LARGEUR.test(av) || exclue(phrase, m.index ?? 0, m[0].length)) continue;
         const apres = phrase.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 50);
         const mesure = /^\s*(?:par rapport à |de )?l.axe/i.test(apres) ? 'axe de la voie' : /alignement/i.test(apres) ? 'alignement' : null;
         out.push({ ...base, cle: 'recul_voie_m', valeur: nombre(m[1]), mesure, bande: null, formule: null });
       }
     } else if (theme === 'limites') {
       if (/distance minimum|les unes par rapport aux autres|m[êe]me terrain|berge|ruisseau|cours d.eau|non aedificandi|hauteur maximale|longueur/i.test(phrase)) return;
-      if (!/limite|retrait|recul|distance/i.test(`${avant.slice(-160)} ${phrase}`)) return;
+      // URBA-3 — « s'implanter … en ordre continu d'une limite latérale de propriété à l'autre » (Lyon UPr1 § 2.2.1 p. 407) : 0 m.
+      if (/implanter[^.;]{0,80}en ordre continu d.une limite lat[ée]rale/i.test(phrase)) { out.push({ ...base, cle: 'recul_limites_m', valeur: 0, mesure: 'ordre continu (sur limites latérales)', bande: bandeDe(phrase, avant), formule: null }); return; }
+      // URBA-3 — « les constructions doivent en principe être implantées en limite séparative » (Paris UG.3.1.2 p. 63) : 0 m.
+      if (/doi(?:t|vent) (?:en principe )?[êe]tre implant[ée]e?s? (?:en|sur (?:la|les)) limites? s[ée]paratives?/i.test(phrase)) { out.push({ ...base, cle: 'recul_limites_m', valeur: 0, mesure: 'en limite séparative', bande: bandeDe(phrase, avant), formule: null }); return; }
+      const motCle = /limite|retrait|recul|distance/i.test(`${avant.slice(-160)} ${phrase}`);
       const f = /(?:L|R\d?|D)?\s*[≥>]=?\s*\(?\s*H\s*[-/]\s*\d+\s*\)?|\bH\s*\/\s*\d\b|\(\s*H\s*-\s*\d+\s*\)/i.exec(phrase);
-      const formule = f ? plat(f[0]).replace(/^[A-Z]\d?\s*[≥>]=?\s*/i, '') : null;
-      const mini = /(?:sans pouvoir [êe]tre inf[ée]rieure? à|mini(?:mum)?(?: de)?|\bet)\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:m\b|m[èe]tres?\b)/i.exec(phrase);
+      // URBA-3 — formule RÉDIGÉE (symboles perdus à l'extraction du PDF, Saint-Cloud UA 7.1.3 p. 19-20) :
+      // « … égale à la hauteur … diminuée de 3 mètres » → (H - 3) ; « … à la moitié de la hauteur … » → H/2.
+      const fMoins = /hauteur[^.;]{0,160}?diminu[ée]e\s+de\s+(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:m\b|m[èe]tres?)/i.exec(phrase);
+      const fMoitie = /(?:moiti[ée]|demi)\s+(?:de\s+)?la\s+hauteur/i.test(phrase);
+      const formule = f ? plat(f[0]).replace(/^[A-Z]\d?\s*[≥>]=?\s*/i, '') : fMoins ? `(H - ${fMoins[1]})` : fMoitie ? 'H/2' : null;
+      // Une formule rédigée suffit dans l'article des limites (phrase coupée par un saut de page : « … lui | faisant face … »).
+      if (!motCle && !(formule && (fMoins || fMoitie))) return;
+      const mini = /(?:sans pouvoir [êe]tre inf[ée]rieure? à|mini(?:mum)?(?: de)?|\bet)\s*(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:m\b|m[èe]tres?\b)/i.exec(fMoins ? phrase.slice((fMoins.index ?? 0) + fMoins[0].length) : phrase);
       if (formule && mini) { out.push({ ...base, cle: 'recul_limites_m', valeur: nombre(mini[1]), mesure: 'minimum', bande: null, formule }); return; }
       if (formule) { out.push({ ...base, cle: 'recul_limites_m', valeur: NaN, mesure: null, bande: null, formule }); return; }
       for (const m of phrase.matchAll(RE_METRES)) {
@@ -284,7 +352,13 @@ function candidatsDuTroncon(t: Troncon, theme: Theme): Candidat[] {
     }
   });
   // Une valeur portée par une phrase d'EXCEPTION (« Toutefois, un retrait de 4 m peut être admis ») n'est pas la règle.
-  for (const c of out) if (RE_ALTERNATIVE.test(c.phrase)) c.alternative = true;
+  for (const c of out) if (RE_ALTERNATIVE.test(c.phrase) || t.alternatif) c.alternative = true;
+  // URBA-3 — phrase qui CONTINUE une exception (« Elles devront s'implanter … avec un recul d'au moins 2 m » après
+  // « Les agrandissements … pourront être autorisés sans respecter les règles précitées », Saint-Cloud UA 7.2 p. 20).
+  for (const c of out) {
+    const k = ph.indexOf(c.phrase);
+    if (k > 0 && /^(?:Elles?|Ils?|Celles?-ci|Ceux-ci)\b/.test(c.phrase) && RE_ALTERNATIVE.test(ph[k - 1])) c.alternative = true;
+  }
   return out;
 }
 
@@ -331,7 +405,7 @@ function conditionsDu(tr: Troncon[], doc: EntreeExtraction['document']): Conditi
       if (RE_GRAPHIQUE.test(p)) types.push('graphique');
       if (RE_OAP.test(p)) types.push('oap');
       if (RE_COMMUNE.test(p)) types.push('commune');
-      if (/distance horizontale|alignement oppos[ée]/i.test(p)) types.push('formule');
+      if (/distance horizontale|alignement oppos[ée]|plan inclin[ée] à 45|limite oppos[ée]e/i.test(p)) types.push('formule');
       for (const ty of types) {
         const cle = `${ty}:${p.slice(0, 80)}`;
         if (vus.has(cle)) continue;
@@ -391,6 +465,10 @@ export function extraireRegles(e: EntreeExtraction): ResultatExtraction {
           valeurs: [], autres_secteurs: [], conditions: conditionsDu([nonRegl], e.document), theme_origine: nonRegl.origine,
         });
       } else if (def.cle !== 'niveaux_max') {
+        // URBA-3 : « La hauteur maximale des constructions est indiquée au document graphique » (Lyon UPr1 § 2.5 p. 411).
+        const motTheme = ({ hauteur: /hauteur/i, emprise: /emprise/i, espaces: /pleine terre|espaces? verts|coefficient/i, voies: /recul|implant|alignement/i, limites: /limites?|retrait/i, stationnement: /stationnement|places?/i, interbat: /distance/i } as Record<Theme, RegExp>)[def.theme];
+        const auPlan = trDuTheme.flatMap((t) => phrases(t.texte).map((x) => ({ t, x }))).find(({ x }) => motTheme.test(x) && /(?:indiqu|report|fix|d[ée]fini|figur)[ée]e?s?\s+(?:au|sur le|aux|par le)\s+(?:r[èe]glement|documents?|plans?)\s+graphiques?/i.test(x) && !RE_ALTERNATIVE.test(x));
+        if (auPlan) { nonResolues.push({ sujet: def.libelle, raison: 'valeur reportée au document graphique : à lire sur le plan', page: auPlan.t.page, article: auPlan.t.article, extrait: extrait(auPlan.x, 200) }); continue; }
         nonResolues.push({ sujet: def.libelle, raison: trDuTheme.length ? 'article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte' : 'non trouvée dans les pages lues', page: trDuTheme[0]?.page ?? null, article: trDuTheme[0]?.article ?? null, extrait: trDuTheme[0] ? extrait(trDuTheme[0].texte, 200) : null });
       }
       continue;

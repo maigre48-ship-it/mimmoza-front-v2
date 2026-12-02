@@ -297,7 +297,9 @@ export function lireZonage(data: unknown): { valeur: boolean | null; source: str
 /** URL API Carto du cadastre pour un identifiant de parcelle (si aucune conception). */
 export function urlCadastre(idu: string): string {
   const insee = idu.slice(0, 5), prefixe = idu.slice(5, 8), section = idu.slice(8, 10), numero = idu.slice(10, 14);
-  return `https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=${insee}&section=${section}&numero=${numero}${prefixe !== '000' ? `&com_abs=${prefixe}` : ''}`;
+  // URBA-3 : arrondissement de Paris / Lyon / Marseille → commune globale + code_arr (sinon 0 parcelle).
+  const plm = /^(751(?:0[1-9]|1\d|20)|6938[1-9]|132(?:0[1-9]|1[0-6]))$/.test(insee) ? `${insee.startsWith('75') ? '75056' : insee.startsWith('69') ? '69123' : '13055'}&code_arr=${insee.slice(2)}` : insee;
+  return `https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=${plm}&section=${section}&numero=${numero}${prefixe !== '000' ? `&com_abs=${prefixe}` : ''}`;
 }
 
 /** Règles PLU de la conception (même lecture tolérante que le moteur du Dossier 3D). */

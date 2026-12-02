@@ -44,17 +44,32 @@ export function geometrieValide(g: unknown): GeometrieParcelle | null {
   return null;
 }
 
-/** URL API Carto cadastre d'un idu (14 caractères) — même requête que copilot-chat ; null si idu invalide. */
+/**
+ * URBA-3 — Paris, Lyon, Marseille : l'IDU porte le code de l'ARRONDISSEMENT (75111, 69383, 13205) mais API Carto
+ * indexe la parcelle sous la commune globale + `code_arr` (vérifié le 02/12/2026 : code_insee=75111 → 0 parcelle ;
+ * code_insee=75056&code_arr=111 → 75111000BL0012, 184 m²). null hors PLM.
+ */
+export function communeEtArrondissement(insee: string): { commune: string; arr: string } | null {
+  const m = /^(751(?:0[1-9]|1\d|20)|6938[1-9]|132(?:0[1-9]|1[0-6]))$/.exec(insee);
+  if (!m) return null;
+  return { commune: insee.startsWith('75') ? '75056' : insee.startsWith('69') ? '69123' : '13055', arr: insee.slice(2) };
+}
+
+/** URL API Carto cadastre d'un idu (14 caractères) — même requête que copilot-chat ; [] si idu invalide. */
 export function urlsCadastre(iduBrut: string): string[] {
   const idu = String(iduBrut ?? '').replace(/\s/g, '').toUpperCase();
   const m = /^(2[AB]\d{3}|\d{5})(\d{3})([0-9A-Z]{2})(\d{4})$/.exec(idu);
   if (!m) return [];
   const [, insee, prefixe, section, numero] = m;
-  return (numero === String(Number(numero)) ? [numero] : [numero, String(Number(numero))]).map((num) => {
+  // URBA-3 : le numéro est TOUJOURS sur 4 caractères (« numero=12 » → HTTP 400 « Le numéro de parcelle est sur 4
+  // caractères ») ; la variante sans zéros est retirée. Arrondissement PLM : commune globale + code_arr d'abord.
+  const plm = communeEtArrondissement(insee);
+  return [...(plm ? [{ insee: plm.commune, arr: plm.arr }] : []), { insee, arr: null as string | null }].map((x) => {
     const u = new URL('https://apicarto.ign.fr/api/cadastre/parcelle');
-    u.searchParams.set('code_insee', insee);
+    u.searchParams.set('code_insee', x.insee);
+    if (x.arr) u.searchParams.set('code_arr', x.arr);
     u.searchParams.set('section', section);
-    u.searchParams.set('numero', num);
+    u.searchParams.set('numero', numero);
     if (prefixe !== '000') u.searchParams.set('com_abs', prefixe);
     return u.toString();
   });

@@ -14,8 +14,8 @@
 //                                      informations, assiettes de SUP (sur le CONTOUR de la parcelle, lot Q3) ;
 //   · API du Géoportail de l'urbanisme : historique des documents de la partition (versions, statuts), détails du
 //                                      document en vigueur (pièces, procédure), PDF du règlement écrit et des OAP ;
-//   · Géorisques (API v1, et v2 GASPAR PPR comme ppr-detail-v1) : argiles, sismicité, radon, cavités, PPR, ICPE, SIS,
-//                                      sites et sols pollués, InfoSols, risques GASPAR, rapport de risques ;
+//   · Géorisques (API v1 sans jeton, URBA-3) : argiles, sismicité, radon, cavités, PPR GASPAR (pprn / pprt / pprm à la
+//                                      commune et au point + fiches), ICPE, SSP (SIS, CASIAS), risques GASPAR, rapport ;
 //   · Géoplateforme IGN (WFS BD TOPO) : tronçons de route autour de la parcelle (façade sur rue, largeur) ;
 //   · API tabulaire data.gouv.fr     : Mérimée (monuments historiques), même requête par bande que
 //                                      patrimoine-merimee-v1/logique.ts.
@@ -36,7 +36,7 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const VERSION_COLLECTE = 'urba-2-collecte-1';
+export const VERSION_COLLECTE = 'urba-3-collecte-1';
 const ICI = dirname(fileURLToPath(import.meta.url));
 const SORTIE_DEFAUT = resolve(ICI, '..', '..', '..', '_urba-reel');
 const UA = 'mimmoza-collecte-urba/1.0 (+donnees publiques)';
@@ -78,6 +78,10 @@ export const PARCELLES = [
     cle: 'saint-cloud', idu: '92064000AH0545', lon: 2.2193, lat: 48.8448,
     cas: 'Saint-Cloud (92064) — PLU, zone UA',
     verifie: '02/12/2026 : zone UA, PLU 92064_PLU_20120705 (règlement publié aussi sur saintcloud.fr, champ urlfic).',
+    // URBA-3 : le champ urlfic du GPU (http://www.saintcloud.fr/files/site/principal/documents/plu/12_2015/…) répond 404 ;
+    // règlement EN VIGUEUR publié par la commune (page https://www.saintcloud.fr/plan-local-durbanisme-plu, vérifiée le
+    // 02/12/2026) : « 4. Règlement avril 2024 suite à la MS3 » — postérieur à la version publiée au GPU (2012, modif. n° 1).
+    reglement_commune: 'https://www.saintcloud.fr/sites/st-cloud/files/inline-files/4.%20R%C3%A8glement_avril%202024%20suite%20%C3%A0%20la%20MS3_VF.pdf',
   },
 ];
 
@@ -104,17 +108,29 @@ const sha256 = (b) => createHash('sha256').update(b).digest('hex');
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const arr7 = (n) => Math.round(n * 1e7) / 1e7;
 
+/** URBA-3 — GASPAR indexe Paris / Lyon / Marseille sous la commune globale (75056, 69123, 13055). */
+export function inseeGlobal(insee) {
+  if (/^751(?:0[1-9]|1\d|20)$/.test(insee)) return '75056';
+  if (/^6938[1-9]$/.test(insee)) return '69123';
+  if (/^132(?:0[1-9]|1[0-6])$/.test(insee)) return '13055';
+  return insee;
+}
+
 /** Même construction que gpu-parcelle-v1/logique.ts (urlsCadastre). */
 export function urlsCadastre(iduBrut) {
   const idu = String(iduBrut ?? '').replace(/\s/g, '').toUpperCase();
   const m = /^(2[AB]\d{3}|\d{5})(\d{3})([0-9A-Z]{2})(\d{4})$/.exec(idu);
   if (!m) return [];
   const [, insee, prefixe, section, numero] = m;
-  return (numero === String(Number(numero)) ? [numero] : [numero, String(Number(numero))]).map((num) => {
+  // URBA-3 : numéro sur 4 caractères (sinon 400) ; Paris / Lyon / Marseille : commune globale + code_arr d'abord.
+  const plm = /^(751(?:0[1-9]|1\d|20)|6938[1-9]|132(?:0[1-9]|1[0-6]))$/.test(insee)
+    ? { insee: insee.startsWith('75') ? '75056' : insee.startsWith('69') ? '69123' : '13055', arr: insee.slice(2) } : null;
+  return [...(plm ? [plm] : []), { insee, arr: null }].map((x) => {
     const u = new URL('https://apicarto.ign.fr/api/cadastre/parcelle');
-    u.searchParams.set('code_insee', insee);
+    u.searchParams.set('code_insee', x.insee);
+    if (x.arr) u.searchParams.set('code_arr', x.arr);
     u.searchParams.set('section', section);
-    u.searchParams.set('numero', num);
+    u.searchParams.set('numero', numero);
     if (prefixe !== '000') u.searchParams.set('com_abs', prefixe);
     return u.toString();
   });
@@ -296,25 +312,38 @@ async function collecterParcelle(p, opts) {
   }
   const urlfic = zone.corps?.features?.[0]?.properties?.urlfic;
   if (!opts.sansPdf && typeof urlfic === 'string' && /^https?:\/\//.test(urlfic)) await c.obtenir('reglement-urlfic', 'URL du règlement publiée par la collectivité (champ urlfic du GPU)', urlfic, { pdf: true });
+  // URBA-3 : règlement publié par la commune (URL vérifiée à la main, voir PARCELLES) — pour comparaison avec le GPU.
+  if (!opts.sansPdf && p.reglement_commune) await c.obtenir('reglement-commune', 'Règlement publié par la commune (site officiel)', p.reglement_commune, { pdf: true });
 
-  // 4. Géorisques (mêmes points d'accès que risques-v1 et ppr-detail-v1).
+  // 4. Géorisques (mêmes points d'accès que risques-v1/logique.ts et ppr-detail-v1/logique.ts). URBA-3 : /api/v1/ppr,
+  //    /sis, /sites_sols_pollues, /infosols → 404 « No endpoint » ; /api/v2/gaspar/ppr → 401 (jeton). Remplacés par
+  //    /api/v1/gaspar/pprn|pprt|pprm (commune et point, + fiche détaillée) et /api/v1/ssp (conclusions_sis, casias).
   const latlon = `${point.lon},${point.lat}`;
+  const B = 'https://georisques.gouv.fr/api/v1';
   const geo = [
     ['georisques-rga', `https://georisques.gouv.fr/api/v1/rga?latlon=${latlon}`],
     ['georisques-zonage-sismique', `https://georisques.gouv.fr/api/v1/zonage_sismique?latlon=${latlon}`],
     ['georisques-radon', `https://georisques.gouv.fr/api/v1/radon?code_insee=${insee}`],
     ['georisques-cavites', `https://georisques.gouv.fr/api/v1/cavites?latlon=${latlon}&rayon=500`],
-    ['georisques-ppr', `https://georisques.gouv.fr/api/v1/ppr?latlon=${latlon}`],
-    ['georisques-ppr-commune', `https://georisques.gouv.fr/api/v1/ppr?code_insee=${insee}`],
-    ['georisques-gaspar-ppr-v2', `https://georisques.gouv.fr/api/v2/gaspar/ppr?code_insee=${encodeURIComponent(insee)}&page_size=20`],
+    ...['pprn', 'pprt', 'pprm'].flatMap((f) => [
+      [`georisques-gaspar-${f}-commune`, `${B}/gaspar/${f}?codeInsee=${encodeURIComponent(inseeGlobal(insee))}&page=0&page_size=50`],
+      [`georisques-gaspar-${f}-point`, `${B}/gaspar/${f}?latitude=${point.lat}&longitude=${point.lon}&page=0&page_size=50`],
+    ]),
     ['georisques-icpe', `https://georisques.gouv.fr/api/v1/installations_classees?latlon=${latlon}&rayon=500`],
-    ['georisques-sis', `https://georisques.gouv.fr/api/v1/sis?latlon=${latlon}&rayon=500`],
-    ['georisques-ssp', `https://georisques.gouv.fr/api/v1/sites_sols_pollues?latlon=${latlon}&rayon=500`],
-    ['georisques-infosols', `https://georisques.gouv.fr/api/v1/infosols?latlon=${latlon}&rayon=500`],
+    ['georisques-ssp-sis', `${B}/ssp/conclusions_sis?latlon=${latlon}&rayon=500&page_size=50`],
+    ['georisques-ssp-casias', `${B}/ssp/casias?latlon=${latlon}&rayon=500&page_size=50`],
+    ['georisques-ssp', `${B}/ssp?latlon=${latlon}&rayon=500&page_size=10`],
     ['georisques-gaspar-risques', `https://georisques.gouv.fr/api/v1/gaspar/risques?code_insee=${encodeURIComponent(insee)}&rayon=1000`],
     ['georisques-rapport', `https://georisques.gouv.fr/api/v1/resultats_rapport_risque?latlon=${latlon}`],
   ];
-  for (const [n, u] of geo) await c.obtenir(n, SRC.georisques, u);
+  const vusPpr = new Map();
+  for (const [n, u] of geo) {
+    const r = await c.obtenir(n, SRC.georisques, u);
+    const f = /^georisques-gaspar-(ppr[ntm])-/.exec(n)?.[1];
+    if (f && Array.isArray(r.corps?.content)) for (const it of r.corps.content) if (typeof it?.idGaspar === 'string' && !vusPpr.has(it.idGaspar)) vusPpr.set(it.idGaspar, f);
+  }
+  // Fiches détaillées (statut, dates d'approbation) : au plus 8, comme ppr-detail-v1.
+  for (const [id, f] of [...vusPpr].slice(0, 8)) await c.obtenir(`georisques-gaspar-detail--${id}`, SRC.georisques, `${B}/gaspar/${f}/${encodeURIComponent(id)}`);
 
   // 5. Voirie (BD TOPO) et parcelles voisines (cadastre) autour de la parcelle : façade sur rue, largeur de voie.
   const [x0, y0, x1, y1] = bbox(geometrie, 40);

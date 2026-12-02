@@ -66,14 +66,17 @@ export function extraireGabarit(p: { pages: readonly PageLue[]; document: { libe
     lien: p.document.url && /^https:\/\//.test(p.document.url) ? `${p.document.url.split('#')[0]}#page=${t.page}` : null,
   });
   for (const t of tronconsArticles(p.pages)) {
-    const thematique = t.theme === 'hauteur' || t.theme === 'voies' || t.theme === 'emprise' || (t.theme === null && (p.pagesThematiques ?? []).includes(t.page));
+    // URBA-3 : la bande constructible peut être écrite dans l'article des limites séparatives (« Les constructions doivent
+    // s'implanter dans une bande constructible principale de 30 mètres », Lyon UPr1 § 2.2.1.1 p. 407) — seulement sous
+    // cette forme d'OBLIGATION (« peuvent s'implanter sur les limites dans une bande de 25 m » n'est pas une bande).
+    const thematique = t.theme === 'hauteur' || t.theme === 'voies' || t.theme === 'emprise' || t.theme === 'limites' || (t.theme === null && (p.pagesThematiques ?? []).includes(t.page));
     if (!thematique) continue;
     const ph = phrases(t.texte);
     ph.forEach((s, i) => {
       const exception = RE_EXCEPTION.test(s);
       // Bandes de constructibilité.
-      const b = RE_BANDE.exec(s);
-      const bi = b ? null : (/\bbande\b/i.test(s) ? RE_BANDE_INV.exec(s) : null);
+      const b = t.theme === 'limites' && !/doi(?:t|vent)\s+s.implanter\s+dans\s+une\s+bande/i.test(s) ? null : RE_BANDE.exec(s);
+      const bi = b || t.theme === 'limites' ? null : (/\bbande\b/i.test(s) ? RE_BANDE_INV.exec(s) : null);
       if (b || bi) {
         if (exception) { alternatives.push({ texte: plat(s).slice(0, 240), page: t.page }); return; }
         const profondeur = nombre(b ? b[2] : bi![1]);
@@ -86,7 +89,7 @@ export function extraireGabarit(p: { pages: readonly PageLue[]; document: { libe
         }
       }
       // Hauteur relative à la voie.
-      if (t.theme !== 'emprise' && (t.theme === 'hauteur' || /hauteur/i.test(s))) {
+      if (t.theme !== 'emprise' && t.theme !== 'limites' && (t.theme === 'hauteur' || /hauteur/i.test(s))) {
         const f = RE_H_L_FORMULE.exec(s);
         const x = f ? null : RE_H_L_TEXTE.exec(s);
         if (f || x) {

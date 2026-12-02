@@ -29,6 +29,31 @@ export function avecDispositionsCommunes(
 }
 
 /**
+ * URBA-3 — titres d'articles ou de sections qui portent les règles de gabarit (implantation, hauteur, emprise, espaces
+ * libres / pleine terre, stationnement). Formes : « ARTICLE UC 10 », « Art. UA 9. », « 2.5 - Hauteur », « UG.3.2.1 … ».
+ */
+const RE_TITRE_THEMATIQUE = /(?:^|\n)[ \t]*(?:ARTICLE|Article|ART\.|Art\.|CHAPITRE\s+\d|[1-9]?(?:AU|U|A|N)[A-Za-z]{0,5}\.\d|\d{1,2}(?:\.\d{1,2}){1,3})[^\n]{0,40}?(?:implantation|hauteur|emprise|espaces?\s+libres|pleine\s+terre|stationnement|gabarit|limites?\s+s[ée]paratives?|nature\s+en\s+ville)/i;
+
+/**
+ * URBA-3 — chapitre de zone trop long pour le budget (Paris UG : p. 38-124, ≈ 300 000 caractères) : pages des seuls
+ * articles de gabarit (titre thématique sur la page, plus la page suivante pour la fin de l'article), dans le budget.
+ * Les autres articles ne sont PAS lus : la réponse le dit et les liste. Null si rien de thématique n'est repéré.
+ */
+export function pagesThematiques(pages: readonly string[], debut: number, fin: number, maxCar: number): number[] | null {
+  const retenues = new Set<number>();
+  for (let n = debut; n <= fin; n++) if (RE_TITRE_THEMATIQUE.test(pages[n - 1] ?? '')) { retenues.add(n); if (n + 1 <= fin) retenues.add(n + 1); }
+  if (!retenues.size) return null;
+  const out: number[] = [];
+  let total = 0;
+  for (const n of [...retenues].sort((a, b) => a - b)) {
+    const l = (pages[n - 1] ?? '').length + 16;
+    if (total + l > maxCar) break;
+    total += l; out.push(n);
+  }
+  return out.length ? out : null;
+}
+
+/**
  * Pages du règlement → réponse de plu-reglement-v1 (statuts « zonage_seul », « pret », « selection_trop_longue »,
  * « zone_non_reperee »). `base` : champs zone / document communs ; `meta` : source, fichier, url, autres pièces.
  */
@@ -98,6 +123,19 @@ export function lectureDepuisPages(p: {
   if (sel.statut === 'zone_trouvee' && sel.tronque) {
     const ch = sel.chapitres.find((c) => c.zone === sel.zoneRetenue)!;
     const articles = titresArticles(pages, ch.debut, ch.fin);
+    const them = pagesThematiques(pages, ch.debut, ch.fin, Math.floor(maxCar * 0.85));
+    if (them) {
+      const dc = avecDispositionsCommunes(pages, assemblerTexte(pages, them, maxCar), sel.chapitres, them, maxCar, avertir);
+      const texte = dc.texte;
+      return {
+        ...commun, statut: 'pret', zone_lue: sel.zoneRetenue, selection_thematique: true,
+        pages_chapitre: `${ch.debut}-${ch.fin}`, pages_retenues: them, pages_zone: plagesLisibles(them),
+        pages_dispositions_generales: '', pages_lexique: '', tronque: false,
+        message: `Le chapitre de la zone ${sel.zoneRetenue} (p. ${ch.debut}-${ch.fin}) est trop long pour être lu en une fois : seules les pages des articles d'implantation, de hauteur, d'emprise, d'espaces libres et de stationnement sont lues (p. ${plagesLisibles(them)}). ` +
+          (articles.length ? `Autres articles NON lus : ${listeArticles(articles.filter((a) => !them.includes(a.page)).slice(0, 20))}.` : ''),
+        tokens_estimes: estimerTokensTexte(texte.length), texte, ...dc.champs,
+      };
+    }
     return {
       ...commun, statut: 'selection_trop_longue', zone_lue: sel.zoneRetenue,
       pages_chapitre: `${ch.debut}-${ch.fin}`, articles,

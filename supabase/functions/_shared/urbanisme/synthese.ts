@@ -176,7 +176,7 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
   const voirie = identifierVoirie({ geometrie: e.parcelle?.geometrie ?? null, troncons: cx.troncons ?? null, voisines: cx.parcelles_voisines ?? null, idu: e.point.idu });
 
   // ── Enveloppe ──
-  const enveloppe = regles.length ? calculerEnveloppe({ regles, surface_m2: e.parcelle?.surface_m2 ?? null, geometrie: e.parcelle?.geometrie ?? null, voirie, gabarit, graphiques: valeursPourCalcul(graphiques) }) : null;
+  const enveloppe = regles.length ? calculerEnveloppe({ regles, surface_m2: e.parcelle?.surface_m2 ?? null, geometrie: e.parcelle?.geometrie ?? null, voirie, gabarit, graphiques: valeursPourCalcul(graphiques), hauteurAuPlan: graphiques.find((g) => g.nature === 'Hauteur reportée au plan' && g.statut === 'au_plan')?.libelle ?? null }) : null;
 
   // ── Statut global ──
   const insuffisant = regime === 'rnu' || regime === 'carte_communale' || !pret || !regles.some((x) => x.statut !== 'non_reglementee');

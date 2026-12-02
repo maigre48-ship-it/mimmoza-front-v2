@@ -11,8 +11,10 @@
 //   · Géorisques : champs `faits` lus par risques.ts (mêmes clés que le résumé de risques-v1 dans copilot-chat).
 // Module PUR (le texte des PDF est fourni par l'appelant). JAMAIS importé par une fonction Edge.
 //
-// Écarts assumés (écrits dans la sortie `ecarts`) : risques-v1 et ppr-detail-v1 ne sont pas rejoués eux-mêmes (leur
-// code est dans leur index.ts) ; leurs champs utiles sont lus directement dans les réponses brutes de Géorisques.
+// URBA-3 : ppr-detail-v1 est REJOUÉ par sa logique (ppr-detail-v1/logique.ts : itemsPpr, mêmes points d'accès GASPAR
+// v1) ; risques-v1 l'est pour ses points d'accès et la lecture des réponses (risques-v1/logique.ts : mapCount,
+// fusionnerPpr, mapPprFlags) — son score global n'est pas rejoué (non utilisé par la synthèse). Les réponses du GPU
+// passent par reparerEncodageProfond, comme dans gpu-parcelle-v1 et servitudes-gpu-v1.
 // Un PLUi publié en plusieurs pièces : le chat demande à l'utilisateur laquelle lire ; le rejeu lit la première du
 // classement de choisirFichiersReglement et le DIT.
 // =============================================================
@@ -24,6 +26,9 @@ import { normaliserLigne, PERIMETRE_ABF_M } from '../../patrimoine-merimee-v1/lo
 import type { ComplementsUrbanisme, EntreeSynthese } from './synthese.ts';
 import type { SortieOutil } from './risques.ts';
 import type { Geometrie } from './enveloppe.ts';
+import { FAMILLES_PPR, itemsPpr, listeGaspar, type FamillePpr } from '../../ppr-detail-v1/logique.ts';
+import { fusionnerPpr, mapCount, mapPprFlags } from '../../risques-v1/logique.ts';
+import { reparerEncodageProfond } from '../texte/reparerEncodage.ts';
 
 /** Dossier collecté : réponses JSON par nom (« gpu-zone-urba »…), textes des PDF extraits par nom de fichier. */
 export interface DossierCollecte {
@@ -103,30 +108,49 @@ export function risquesDepuisBrut(d: DossierCollecte, insee: string | null): Sor
   const sism = (Array.isArray(obj(d.json['georisques-zonage-sismique']).data) ? obj(d.json['georisques-zonage-sismique']).data as unknown[] : []).map(obj);
   const s = sism.find((x) => txt(x.code_insee) === insee) ?? sism[0] ?? {};
   const radon = (Array.isArray(obj(d.json['georisques-radon']).data) ? obj(d.json['georisques-radon']).data as unknown[] : []).map(obj)[0] ?? {};
-  const sisOk = etatReponse(d, 'georisques-sis').ok;
-  const sis = obj(d.json['georisques-sis']);
+  // URBA-3 : SIS = famille conclusions_sis de l'API SSP v1 (l'ancien /api/v1/sis répond 404).
+  const nomSis = ['georisques-ssp-sis', 'georisques-sis'].find((n) => etatReponse(d, n).ok) ?? null;
+  const sisOk = !!nomSis;
+  const sis = obj(nomSis ? d.json[nomSis] : null);
   return {
     status: 'ok', source: 'Géorisques (API publique)',
     data: { faits: {
       argiles: { niveau_alea: txt(rga.exposition) ?? txt(rga.niveau_alea) ?? txt(rga.alea) },
       seisme: { zone: txt(s.code_zone), libelle: txt(s.zone_sismicite) },
       radon: { classe: txt(radon.classe_potentiel), libelle: null },
-      sites_pollues_sis: sisOk ? { count: typeof sis.results === 'number' ? sis.results : Array.isArray(sis.data) ? (sis.data as unknown[]).length : null } : {},
+      sites_pollues_sis: sisOk ? { count: mapCount(sis) } : {},
     } },
   };
 }
 
-/** PPR : GASPAR v2 (ppr-detail-v1) si collecté, sinon v1. Le périmètre au point n'est pas testé (géométrie non rejouée). */
-export function pprDepuisBrut(d: DossierCollecte): SortieOutil {
-  const nom = ['georisques-gaspar-ppr-v2', 'georisques-ppr-commune', 'georisques-ppr'].find((n) => etatReponse(d, n).ok);
-  if (!nom) return { status: 'error', message: 'Plans de prévention non collectés (Géorisques : accès refusé ou indisponible)' };
-  const j = obj(d.json[nom]);
-  const liste = (Array.isArray(j.data) ? j.data : Array.isArray(j.results) ? j.results : []) as unknown[];
-  const ppr = liste.map(obj).map((p) => ({
-    nom_ppr: txt(p.nom_ppr) ?? txt(p.libelle_ppr) ?? txt(p.nom), statut: txt(p.etat) ?? txt(p.libelle_etat) ?? txt(p.statut),
-    date_approbation: txt(p.date_approbation) ?? txt(p.dat_approbation), risques: p.risques ?? p.risque ?? p.libelle_risque ?? null,
-  }));
-  return { status: 'ok', source: 'Géorisques — BD GASPAR', data: { ppr, empty: !ppr.length, source: 'Géorisques — BD GASPAR' } };
+/**
+ * URBA-3 — PPR : REJEU de ppr-detail-v1 (logique.ts) sur les réponses GASPAR v1 collectées (liste à la commune et au
+ * point par famille, fiches détaillées) ; même forme que summarizePprDedicated de copilot-chat ({ ppr: items }).
+ */
+export function pprDepuisBrut(d: DossierCollecte, insee: string | null = null): SortieOutil {
+  const commune: Partial<Record<FamillePpr, unknown>> = {};
+  const point: Partial<Record<FamillePpr, unknown>> = {};
+  for (const f of FAMILLES_PPR) {
+    if (etatReponse(d, `georisques-gaspar-${f}-commune`).ok) commune[f] = d.json[`georisques-gaspar-${f}-commune`];
+    if (etatReponse(d, `georisques-gaspar-${f}-point`).ok) point[f] = d.json[`georisques-gaspar-${f}-point`];
+  }
+  if (!Object.keys(commune).length && !Object.keys(point).length) {
+    return { status: 'error', message: 'Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)' };
+  }
+  const details: Record<string, unknown> = {};
+  for (const k of Object.keys(d.json)) if (k.startsWith('georisques-gaspar-detail--') && etatReponse(d, k).ok) details[k.slice('georisques-gaspar-detail--'.length)] = d.json[k];
+  const items = itemsPpr({ commune, point: Object.keys(point).length ? point : null, details, insee });
+  return { status: 'ok', source: 'Géorisques — BD GASPAR', data: { ppr: items.slice(0, 20), empty: !items.length, source: 'Géorisques — BD GASPAR' } };
+}
+
+/** URBA-3 — indicateurs de risques-v1 rejoués (PPR au point, SIS) : diagnostic écrit dans les écarts du rejeu. */
+export function indicateursRisquesV1(d: DossierCollecte): string | null {
+  const reps = FAMILLES_PPR.map((f) => (etatReponse(d, `georisques-gaspar-${f}-point`).ok ? d.json[`georisques-gaspar-${f}-point`] : null));
+  const ppr = fusionnerPpr(reps);
+  const sisNom = etatReponse(d, 'georisques-ssp-sis').ok ? 'georisques-ssp-sis' : null;
+  if (!ppr && !sisNom) return null;
+  const fl = mapPprFlags(ppr);
+  return `risques-v1 rejoué (points d'accès et lecture) : PPR au point ${ppr ? `${listeGaspar(ppr).length} (pprn ${fl.pprn ? 'oui' : 'non'}, pprt ${fl.pprt ? 'oui' : 'non'}, inondation ${fl.inond ? 'oui' : 'non'})` : 'non collecté'} ; SIS à 500 m : ${sisNom ? mapCount(d.json[sisNom]) : 'non collecté'}.`;
 }
 
 export function monumentsDepuisBrut(d: DossierCollecte, lat: number, lon: number): SortieOutil {
@@ -204,13 +228,18 @@ export function entreeDepuisDossier(d: DossierCollecte, p: { dateConsultation?: 
   const point = obj(m.point_retenu);
   const lat = typeof point.lat === 'number' ? point.lat : null, lon = typeof point.lon === 'number' ? point.lon : null;
   const insee = txt(m.code_insee);
+  // URBA-3 : réponses du GPU réparées comme dans gpu-parcelle-v1 / servitudes-gpu-v1 (mojibake, accents perdus).
+  for (const k of Object.keys(d.json)) if (k.startsWith('gpu-')) d.json[k] = reparerEncodageProfond(d.json[k]);
   const { reglement, ecarts } = reglementDepuisBrut(d, p.zoneUtilisateur ?? null);
-  ecarts.push('risques-v1 et ppr-detail-v1 non rejoués eux-mêmes : champs lus directement dans les réponses brutes de Géorisques (périmètre PPR au point non testé).');
+  const diag = indicateursRisquesV1(d);
+  if (diag) ecarts.push(diag);
+  if (!Object.keys(d.json).some((k) => /^georisques-gaspar-ppr[ntm]-/.test(k))) ecarts.push('Collecte antérieure à URBA-3 : PPR (GASPAR v1 pprn / pprt / pprm) non collectés — relancer la collecte.');
+  ecarts.push('risques-v1 : score global non rejoué (non utilisé par la synthèse).');
   const entree: EntreeSynthese = {
     dateConsultation: p.dateConsultation ?? txt(m.collecte_terminee_le) ?? new Date(0).toISOString(),
     point: { lat, lon, idu: txt(m.idu) },
     zonage: zonageDepuisBrut(d), prescriptions: prescriptionsDepuisBrut(d), reglement,
-    servitudes: servitudesDepuisBrut(d), risques: risquesDepuisBrut(d, insee), ppr: pprDepuisBrut(d),
+    servitudes: servitudesDepuisBrut(d), risques: risquesDepuisBrut(d, insee), ppr: pprDepuisBrut(d, insee),
     monuments: lat !== null && lon !== null ? monumentsDepuisBrut(d, lat, lon) : { status: 'error', message: 'point inconnu' },
     parcelle: parcelleDepuisBrut(d), zoneUtilisateur: p.zoneUtilisateur ?? null, complements: complementsDepuisBrut(d),
   };
