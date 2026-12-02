@@ -17,7 +17,8 @@
 // =============================================================
 import type { OutilDef, ResultatOutil } from './types.ts';
 import { calculerBilanUnique, chargeFonciereMaximale, type EntreesBilan, type Montant, type ResultatBilanUnique } from '../../_shared/finance/bilan/mod.ts';
-import { SHAB_SDP_COLLECTIF } from '../../../../src/spaces/promoteur/shared/surfaceCoefficients.ts';
+// BILAN-2 : SDP → SHAB, TTC → HT, régime d'acquisition, TA + RAP : mêmes règles que calculer_bilan_financier (programme.ts).
+import { bilanProgramme, DEFAUTS_PROGRAMME, entreesDepuisProgramme, estIleDeFrance, type EntreesProgramme } from '../../_shared/finance/bilan/programme.ts';
 
 export const OUTIL_PROJET_CHOISIR = 'projet_choisir';
 export const OUTIL_PROJET_BILAN = 'projet_bilan';
@@ -241,7 +242,8 @@ const milliers = (n: number): string => String(Math.abs(n)).replace(/\B(?=(\d{3}
 /** 11015333.33 → « 11 015 333 € » ; -5000 → « -5 000 € ». Pure. */
 export function euros(n: number | null | undefined, suffixe = '€'): string | null {
   if (typeof n !== 'number' || !Number.isFinite(n)) return null;
-  const r = Math.round(n);
+  // BILAN-2 : demi-euro éloigné de zéro, comme le moteur (Math.round(-2.5) donnait -2, le moteur -3).
+  const r = Math.sign(n) * Math.round(Math.abs(n) + 1e-9) || 0;
   return `${r < 0 ? '-' : ''}${milliers(r)} ${suffixe}`;
 }
 /** 18 → « 18 % » ; 104.224 → « 104,2 % ». Pure. */
@@ -274,7 +276,7 @@ export function aCiter(data: Record<string, unknown>): Record<string, string> {
 const avecACiter = (data: Record<string, unknown>): Record<string, unknown> => ({ ...data, a_citer: aCiter(data) });
 
 /** Lit les hypothèses (message de l'utilisateur → étude → 3D préparée → coefficient de l'existant) ; aucune n'est inventée. Pure. */
-export function hypothesesPremierBilan(h: Record<string, unknown>, etude: EtudeLue | null, prep: { sdp_estimee_m2?: unknown; surface_parcelle_m2?: unknown } | null): { hyps: Hypothese[]; entrees: EntreesBilan | null; manques: string[]; question: string | null } {
+export function hypothesesPremierBilan(h: Record<string, unknown>, etude: EtudeLue | null, prep: { sdp_estimee_m2?: unknown; surface_parcelle_m2?: unknown } | null, insee: string | null = null): { hyps: Hypothese[]; entrees: EntreesBilan | null; manques: string[]; question: string | null; programme?: EntreesProgramme; baseConfirmee?: boolean; hypothesesProgramme?: string[] } {
   const hyps: Hypothese[] = [];
   const pose = (cle: string, libelle: string, valeur: number | null, unite: string, provenance: Hypothese['provenance']) => { if (valeur !== null) hyps.push({ cle, libelle, valeur, unite, provenance }); return valeur; };
   const f = obj(etude?.foncier), m = obj(etude?.marche);
@@ -282,9 +284,11 @@ export function hypothesesPremierBilan(h: Record<string, unknown>, etude: EtudeL
     ?? pose('sdp_m2', 'Surface de plancher (SDP) de la 3D préparée', nb(prep?.sdp_estimee_m2), 'm²', '3d-preparee');
   const prixVente = pose('prix_vente_eur_m2', 'Prix de vente', nb(h.prix_vente_eur_m2), '€/m² TTC', 'utilisateur')
     ?? pose('prix_vente_eur_m2', 'Prix de vente (prix du neuf de l’étude de marché)', nb(m.prix_m2_neuf), '€/m² TTC', 'etude');
+  // BILAN-2 : ratio SHAB/SDP du moteur de bilan (0,85 [H], programme.ts), au lieu du 0,82 du front.
+  const ratio = DEFAUTS_PROGRAMME.ratioShabSdp.valeur;
   const vendue = nb(h.surface_vendue_m2) !== null
     ? pose('surface_vendue_m2', 'Surface vendue (SHAB)', nb(h.surface_vendue_m2), 'm²', 'utilisateur')
-    : sdp !== null ? pose('surface_vendue_m2', `Surface vendue = SDP × ${String(SHAB_SDP_COLLECTIF).replace('.', ',')} (coefficient collectif de l’existant, surfaceCoefficients.ts)`, Math.round(sdp * SHAB_SDP_COLLECTIF), 'm²', 'coefficient-existant') : null;
+    : sdp !== null ? pose('surface_vendue_m2', `Surface vendue = SDP × ${String(ratio).replace('.', ',')} [H] (${DEFAUTS_PROGRAMME.ratioShabSdp.source})`, Math.round(sdp * ratio * 100) / 100, 'm²', 'defaut-moteur') : null;
   const foncier = pose('prix_foncier_eur', 'Prix d’acquisition du terrain', nb(h.prix_foncier_eur), '€ HT', 'utilisateur')
     ?? pose('prix_foncier_eur', 'Prix d’acquisition du terrain (étude)', nb(f.prix_foncier), '€ HT', 'etude');
   const terrain = pose('terrain_m2', 'Surface du terrain', nb(h.terrain_m2), 'm²', 'utilisateur')
@@ -298,15 +302,30 @@ export function hypothesesPremierBilan(h: Record<string, unknown>, etude: EtudeL
   const question = sdp === null ? 'Quelle surface de plancher (SDP, en m²) visez-vous ?'
     : prixVente === null ? 'À quel prix de vente au m² (TTC) voulez-vous partir ?' : null;
   if (manques.length) return { hyps, entrees: null, manques, question };
-  const entrees: EntreesBilan = {
-    titre: etude?.titre ?? 'Premier bilan',
-    foncier: { prixEur: foncier },
-    surfaces: { sdpM2: sdp, shabM2: vendue, terrainM2: terrain },
-    construction: { base: { mode: 'ratio', ...(cout !== null ? { coutEurM2Sdp: cout } : {}) } },
-    recettes: [{ type: 'libre', libelle: 'Logements libres', surfaceM2: vendue ?? undefined, prixEurM2: prixVente!, basePrix: 'TTC', tvaPct: 20 }],
-    ...(marge !== null ? { margeCiblePctCa: marge } : {}),
+  // BILAN-2 : entrées construites par les règles du programme (prix TTC par défaut et converti, régime du promoteur,
+  // taxe d'aménagement + RAP au barème 2026, LLS en bloc) — le moteur reste calculerBilanUnique.
+  const base = h.base_prix_vente === 'HT' || h.base_prix_vente === 'TTC' ? h.base_prix_vente : undefined;
+  const regime = h.regime_acquisition === 'promoteur' || h.regime_acquisition === 'droit_commun' ? h.regime_acquisition : undefined;
+  const programme: EntreesProgramme = {
+    titre: etude?.titre ?? 'Premier bilan', sdpM2: sdp!, prixVenteEurM2: prixVente, basePrixVente: base,
+    ...(vendue !== null ? { shabM2: vendue } : {}),
+    ...(nb(h.nombre_logements) !== null ? { nombreLogements: nb(h.nombre_logements)! } : {}),
+    lls: { ...(nb(h.part_lls_pct) !== null ? { partPct: nb(h.part_lls_pct)! } : {}), ...(nb(h.prix_lls_m2_ht_eur) !== null ? { prixEurM2Ht: nb(h.prix_lls_m2_ht_eur)! } : {}) },
+    foncierEur: foncier, regimeAcquisition: regime,
+    ...(cout !== null ? { coutTravauxEurM2Sdp: cout } : {}),
+    taxeAmenagement: { ileDeFrance: estIleDeFrance(insee) === true },
+    ...(marge !== null ? { margeCiblePct: marge } : {}),
   };
-  return { hyps, entrees, manques, question };
+  const res = entreesDepuisProgramme(programme, res0LlsPrix(programme));
+  const entrees: EntreesBilan = { ...res.entrees, surfaces: { ...res.entrees.surfaces, terrainM2: terrain } };
+  const hypothesesProgramme = res.hypotheses.filter((x) => x.provenance === 'defaut' && x.cle !== 'ratioShabSdp').map((x) => `${x.libelle} : ${typeof x.valeur === 'number' ? String(x.valeur).replace('.', ',') : x.valeur}${x.unite ? ` ${x.unite}` : ''} — ${x.source}`);
+  hypothesesProgramme.push(...res.avertissements);
+  return { hyps, entrees, manques, question, programme, baseConfirmee: base !== undefined || prixVente === null || hyps.some((x) => x.cle === 'prix_vente_eur_m2' && x.provenance === 'etude'), hypothesesProgramme };
+}
+/** LLS sans prix : le premier bilan les compte au prix nul (signalé) ; le prix d'équilibre est rendu à part. Pure. */
+function res0LlsPrix(p: EntreesProgramme): number | undefined {
+  const lls = p.lls ?? {};
+  return (lls.partPct || lls.nombre) && !lls.prixEurM2Ht ? 0 : undefined;
 }
 
 export async function executerProjetBilan(input: Record<string, unknown>, deps: DepsBilan, env: { projetId: string | null }): Promise<ResultatOutil> {
@@ -338,22 +357,35 @@ export async function executerProjetBilan(input: Record<string, unknown>, deps: 
   if (!h.entrees) {
     return {
       status: 'incomplet', source: SOURCE_BILAN,
-      message: `Premier bilan impossible sans : ${h.manques.join(', ')}. Pose UNE seule question : « ${h.question} » — rien d’autre, aucun montant.`,
+      message: `Premier bilan impossible sans : ${h.manques.join(', ')}. Si l’utilisateur a DÉJÀ donné ces valeurs dans la conversation, rappelle projet_bilan en les passant dans « hypotheses » (sdp_m2, prix_vente_eur_m2, prix_foncier_eur…). Sinon pose UNE seule question : « ${h.question} » — rien d’autre, aucun montant.`,
       data: { ...base, manques: h.manques, question_unique: h.question },
     };
   }
+  // BILAN-2 : logements sociaux sans prix → BLOQUANT, avec le prix d'équilibre exact calculé par le moteur.
+  const llsP = h.programme?.lls ?? {};
+  if (h.programme && h.entrees.foncier.prixEur !== null && (llsP.partPct || llsP.nombre) && !llsP.prixEurM2Ht) {
+    const b = bilanProgramme(h.programme);
+    return {
+      status: 'incomplet', source: SOURCE_BILAN,
+      message: 'BILAN BLOQUANT : logements sociaux sans prix de vente. Présente le programme et « bloquant_lls » (montants de « a_citer »), puis pose UNE question : « question_unique ». Aucun autre chiffre.',
+      data: { ...base, programme: b.programme, bloquant_lls: b.bloquant_lls, question_unique: b.question_unique, a_citer: b.a_citer, hypotheses_programme: h.hypothesesProgramme },
+    };
+  }
+  const questionTtc = h.baseConfirmee === false && typeof h.programme?.prixVenteEurM2 === 'number'
+    ? `Le prix de ${String(h.programme.prixVenteEurM2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} €/m² est-il TTC (TVA 20 %, retenu ici) ou HT ?` : null;
   // Foncier connu → bilan à l'endroit ; inconnu → charge foncière maximale (inversion du MÊME moteur).
   if (h.entrees.foncier.prixEur !== null) {
     const r = calculerBilanUnique(h.entrees);
     return {
       status: 'ok', source: SOURCE_BILAN,
-      message: 'PREMIER BILAN calculé par le moteur unique : cite ces montants sous la forme de « a_citer » (arrondis par le code), marque chaque hypothèse (provenance) et pose UNE question, celle de « question_unique ». Aucun autre chiffre.',
+      message: 'PREMIER BILAN calculé par le moteur unique : cite ces montants sous la forme de « a_citer » (arrondis par le code), dis que le prix de vente est retenu TTC et converti en HT et que le CA porte sur la SHAB, marque chaque hypothèse (provenance, [H]) et pose UNE question, celle de « question_unique ». Aucun autre chiffre.',
       data: avecACiter({
         ...base, nature: 'premier bilan — hypothèses marquées', sens: 'à l’endroit (foncier connu)', statut_moteur: r.statut,
         indicateurs: indicateursBilan(r),
         hypotheses_moteur_par_defaut: r.hypotheses.filter((x) => x.source === 'defaut').slice(0, 14).map((x) => ({ libelle: x.libelle, valeur: x.valeur, unite: x.unite })),
+        hypotheses_programme: h.hypothesesProgramme,
         avertissements: r.avertissements.slice(0, 6), manques_moteur: r.manques,
-        question_unique: h.hyps.some((x) => x.cle === 'prix_vente_eur_m2' && x.provenance !== 'utilisateur') ? 'Gardez-vous ce prix de vente au m² pour la suite ?' : 'Quelle hypothèse voulez-vous ajuster en premier ?',
+        question_unique: questionTtc ?? (h.hyps.some((x) => x.cle === 'prix_vente_eur_m2' && x.provenance !== 'utilisateur') ? 'Gardez-vous ce prix de vente au m² pour la suite ?' : 'Quelle hypothèse voulez-vous ajuster en premier ?'),
       }),
     };
   }
@@ -367,6 +399,7 @@ export async function executerProjetBilan(input: Record<string, unknown>, deps: 
       charge_fonciere_max_ht_eur: inv.chargeFonciereMax, par_m2_sdp_eur: inv.parM2Sdp, par_m2_terrain_eur: inv.parM2Terrain,
       marge_cible_pct_ca: inv.margeCiblePctCa, marge_cible_source: inv.margeCibleSource === 'defaut' ? 'défaut du moteur' : 'utilisateur',
       ...(inv.motif ? { motif: inv.motif } : {}),
+      hypotheses_programme: h.hypothesesProgramme,
       ...(r ? { indicateurs_au_prix_maximal: indicateursBilan(r), hypotheses_moteur_par_defaut: r.hypotheses.filter((x) => x.source === 'defaut').slice(0, 14).map((x) => ({ libelle: x.libelle, valeur: x.valeur, unite: x.unite })) } : {}),
       question_unique: 'Quel prix d’acquisition du terrain retenez-vous ?',
     }),
@@ -398,7 +431,7 @@ export const OUTIL_PROJET_BILAN_DEF: OutilDef = {
   name: OUTIL_PROJET_BILAN,
   description: 'BILAN PROMOTEUR du projet : lit le bilan enregistré de l’étude la plus récente de l’utilisateur (ou `etude` = identifiant) ; '
     + 'sans bilan enregistré, calcule un PREMIER bilan avec le moteur financier unique, hypothèses marquées (de l’utilisateur, de l’étude, de la 3D, par défaut), '
-    + 'à rebours si le prix du terrain est inconnu. `hypotheses` : uniquement des valeurs écrites par l’utilisateur. Ne calcule jamais toi-même.',
+    + 'à rebours si le prix du terrain est inconnu. `hypotheses` : TOUTES les valeurs écrites par l’utilisateur dans la conversation (SDP, prix de vente, foncier, logements, LLS…), jamais estimées. Ne calcule jamais toi-même.',
   input_schema: {
     type: 'object',
     properties: {
@@ -408,6 +441,9 @@ export const OUTIL_PROJET_BILAN_DEF: OutilDef = {
         properties: {
           sdp_m2: { type: 'number' }, surface_vendue_m2: { type: 'number' }, prix_vente_eur_m2: { type: 'number' }, prix_foncier_eur: { type: 'number' },
           terrain_m2: { type: 'number' }, cout_travaux_eur_m2_sdp: { type: 'number' }, marge_cible_pct: { type: 'number' },
+          // BILAN-2 : base du prix (seulement si dite), programme, logements sociaux, régime d'acquisition.
+          base_prix_vente: { type: 'string', enum: ['TTC', 'HT'] }, nombre_logements: { type: 'number' }, part_lls_pct: { type: 'number' },
+          prix_lls_m2_ht_eur: { type: 'number' }, regime_acquisition: { type: 'string', enum: ['promoteur', 'droit_commun'] },
         },
       },
     },

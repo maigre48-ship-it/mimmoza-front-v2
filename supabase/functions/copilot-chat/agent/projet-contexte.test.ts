@@ -132,8 +132,9 @@ Deno.test('T1.7 — projet_bilan : PREMIER bilan du moteur unique, à rebours si
   na.equal(d.marge_cible_source, 'défaut du moteur');
   // Hypothèses marquées par provenance.
   const prov = Object.fromEntries(d.hypotheses.map((x: any) => [x.cle, x.provenance]));
-  na.deepEqual(prov, { sdp_m2: '3d-preparee', prix_vente_eur_m2: 'etude', surface_vendue_m2: 'coefficient-existant', terrain_m2: 'etude' });
-  na.equal(d.hypotheses.find((x: any) => x.cle === 'surface_vendue_m2').valeur, Math.round(3100 * 0.82));
+  // BILAN-2 (règle changée) : SHAB = SDP × 0,85 [H] du moteur de bilan (était 0,82 « coefficient de l'existant »).
+  na.deepEqual(prov, { sdp_m2: '3d-preparee', prix_vente_eur_m2: 'etude', surface_vendue_m2: 'defaut-moteur', terrain_m2: 'etude' });
+  na.equal(d.hypotheses.find((x: any) => x.cle === 'surface_vendue_m2').valeur, 2635);
   na.ok(d.hypotheses_moteur_par_defaut.some((x: any) => /travaux/i.test(x.libelle)));
   // Foncier donné par l'utilisateur → bilan à l'endroit, mêmes montants que le moteur.
   const r2 = await executerProjetBilan({ hypotheses: { prix_foncier_eur: 1500000 } }, deps, { projetId: null });

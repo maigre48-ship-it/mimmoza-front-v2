@@ -20,7 +20,8 @@ test('export complet des lignes API, types numériques et valeurs manquantes san
 test('bilan et sensibilités reprennent les chiffres du moteur et leurs unités',()=>{
   const b=report().sections.find(s=>s.title==='Opération fictive pour validation')!;
   assert.equal(b.tables.find(t=>t.title==='Résultats')!.rows.find(r=>r[0]==='Résultat avant fiscalité')![1],250000);
-  assert.deepEqual(b.tables.find(t=>t.title==='Sensibilités')!.rows.map(r=>r[3]),[250000,150000,160000,60000]);
+  // BILAN-2 (règle changée) : commercialisation suivant les ventes ; honoraires, assurances, aléas suivant les travaux (était 150000, 160000, 60000).
+  assert.deepEqual(b.tables.find(t=>t.title==='Sensibilités')!.rows.map(r=>r[3]),[250000,152000,133000,35000]);
   assert.equal(b.tables.find(t=>t.title==='Dépenses par poste')!.rows.at(-1)![1],0);
   assert.match(b.scope,/HT/);
 });

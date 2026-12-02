@@ -7,3 +7,6 @@ export { calculerBilanUnique, arrondi2, fmt, moisEntre, dateDuMois } from './mot
 export { chargeFonciereMaximale } from './inversion.ts';
 export { sensibilite, VARIABLES_SENSIBILITE, LIBELLES_SENSIBILITE } from './sensibilite.ts';
 export { van, triMensuel, annualiser } from './tri.ts';
+// BILAN-2 : bilan « programme » du tchat (SDP → SHAB, TTC → HT, régime d'acquisition, TA + RAP, arrondis uniques).
+export { bilanProgramme, entreesDepuisProgramme, arrondirBilan, estIleDeFrance, DEFAUTS_PROGRAMME, LIBELLES_SCENARIOS } from './programme.ts';
+export type { EntreesProgramme, ResultatProgramme, HypotheseProgramme, ProgrammeCalcule, BilanArrondi, ScenarioProgramme } from './programme.ts';

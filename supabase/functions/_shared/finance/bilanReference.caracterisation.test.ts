@@ -240,7 +240,8 @@ test('pro forma — foncier max admissible (dichotomie) : la marge au prix trouv
 test('tchat — avec les postes du bilan à rebours et sa charge foncière, la marge retombe sur la cible', () => {
   const r = calculerBilan(entreesSite(CAS_A)); const cf = r.chargeFonciere!;
   const b = calculateChatBilan({
-    base_montants: 'HT', surface_vendable_m2: shabDe(CAS_A), prix_vente_m2_eur: H.prix, foncier_eur: cf, frais_acquisition_eur: cf * H.fa / 100,
+    // BILAN-2 : prix du cas A saisi HT (sans base, un prix au m² est désormais tenu pour TTC et converti).
+    base_montants: 'HT', base_prix_vente: 'HT', surface_vendable_m2: shabDe(CAS_A), prix_vente_m2_eur: H.prix, foncier_eur: cf, frais_acquisition_eur: cf * H.fa / 100,
     travaux_eur: r.travaux! + H.vrd + H.demo, honoraires_eur: r.honoraires, assurances_eur: 0, taxes_eur: H.taxes,
     commercialisation_eur: r.commercialisation, financement_eur: r.fraisFinanciers, aleas_eur: r.aleas, autres_couts_eur: 0, marge_cible_pct: H.marge,
   });
