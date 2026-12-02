@@ -1,0 +1,69 @@
+# scripts/dvf/dvf-mise-a-jour.workflow.yml — À COPIER dans .github/workflows/dvf-mise-a-jour.yml (journal DVF-IMPORT-1, § 8)
+# DVF-IMPORT-1 — mise à jour automatique de public.dvf_mutations à chaque publication semestrielle geo-dvf
+# (avril et octobre en général). Le script compare l'empreinte HTTP de chaque fichier départemental (HEAD) à celle
+# du dernier import TERMINÉ : sans nouvelle publication, rien n'est téléchargé ni écrit (2 à 5 minutes).
+# Après une publication : seules les lignes nouvelles sont insérées et les lignes retirées par la DGFiP supprimées.
+#
+# Secrets à créer (une fois) : SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (voir le journal DVF-IMPORT-1, § 8).
+# Un workflow planifié ne tourne que depuis la branche PAR DÉFAUT du dépôt (main) : il ne s'active qu'après fusion.
+name: DVF — mise à jour du dépôt national
+
+on:
+  schedule:
+    # Chaque lundi à 03:17 UTC (heure creuse, minute décalée pour éviter la cohue de :00).
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      annees:
+        description: 'Millésimes (ex. 2024,2025) — vide = tous ceux publiés'
+        required: false
+        default: ''
+      departements:
+        description: 'Départements (ex. 64,69) — vide = tous'
+        required: false
+        default: ''
+      forcer:
+        description: 'Retraiter même les fichiers inchangés'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dvf-mise-a-jour
+  cancel-in-progress: false
+
+jobs:
+  importer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/dvf
+            supabase/functions/_shared/dvf
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Import (reprend là où il s'est arrêté ; idempotent)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ANNEES: ${{ github.event.inputs.annees }}
+          DEPARTEMENTS: ${{ github.event.inputs.departements }}
+          FORCER: ${{ github.event.inputs.forcer }}
+        run: |
+          ARGS=""
+          if [ -n "$ANNEES" ]; then ARGS="$ARGS --annees $ANNEES"; fi
+          if [ -n "$DEPARTEMENTS" ]; then ARGS="$ARGS --departements $DEPARTEMENTS"; fi
+          if [ "$FORCER" = "true" ]; then ARGS="$ARGS --forcer"; fi
+          node scripts/dvf/importer-dvf.mjs $ARGS
+      - name: Vérification des comptages
+        if: always()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/dvf/importer-dvf.mjs --verifier
