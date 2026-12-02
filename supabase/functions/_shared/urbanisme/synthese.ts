@@ -1,8 +1,11 @@
 // supabase/functions/_shared/urbanisme/synthese.ts
 // =============================================================
-// URBA-1 — SYNTHÈSE D'URBANISME d'une parcelle : document applicable, règles extraites (article, page, document,
+// URBA-1 / URBA-2 — SYNTHÈSE D'URBANISME d'une parcelle : document applicable, règles extraites (article, page, document,
 // lien), contraintes graphiques, SUP et risques (source, dates), enveloppe indicative et règles limitantes, points
 // non résolus, statut global et document exportable (Markdown → PDF / Word par les exports du chat).
+// URBA-2 : valeur des règles graphiques (graphiques.ts), OAP applicables (oap.ts), versions et procédures publiées
+// (procedures.ts), façade sur rue et largeur de voie (voirie.ts), bandes et hauteur relative à la voie (gabarit.ts),
+// enveloppe structurée pour le Studio (versStudio.ts). Tous FACULTATIFS : sans `complements`, sortie d'URBA-1 + champs vides.
 // Module PUR : entrées = sorties des outils existants ; aucune E/S, horloge injectée.
 //
 // RÈGLE D'HONNÊTETÉ : le statut global n'est JAMAIS « conforme ». Il vaut « indicatif » (tout est lu et résolu),
@@ -14,16 +17,21 @@ import { documentDepuisSources, indicesProcedure, regimeDe, type DocumentUrbanis
 import { extraireRegles, pagesDepuisTexte, type NonResolue, type RegleExtraite } from './regles.ts';
 import { ficheRisques, type LigneRisque, type SortieOutil } from './risques.ts';
 import { calculerEnveloppe, type Enveloppe, type Geometrie } from './enveloppe.ts';
+import { lirePrescriptions, natureDePrescription as natureGraphique, piecesGraphiques, valeursPourCalcul, type ContrainteGraphique } from './graphiques.ts';
+import { lireProcedures, type ProceduresDocument } from './procedures.ts';
+import { oapApplicables, type OapApplicable } from './oap.ts';
+import { extraireGabarit, type Gabarit } from './gabarit.ts';
+import { identifierVoirie, type Voirie } from './voirie.ts';
+import { enveloppeEchange, type EnveloppeEchange } from './versStudio.ts';
 
-export const VERSION_SYNTHESE = 'urba-1' as const;
+export type { ContrainteGraphique } from './graphiques.ts';
+export const VERSION_SYNTHESE = 'urba-2' as const;
 export type StatutGlobal = 'indicatif' | 'a_verifier_professionnel' | 'insuffisant';
 
 export const MENTION_LEGALE =
   "Synthèse INDICATIVE établie automatiquement par Mimmoza à partir de sources publiques, à la date indiquée. Elle ne vaut " +
   "ni certificat d'urbanisme, ni instruction d'une autorisation, ni avis de conformité : un professionnel (architecte, " +
   "géomètre, juriste en urbanisme) et le service instructeur de la commune font foi.";
-
-export interface ContrainteGraphique { nature: string; libelle: string; portee: string | null; codes: string | null; source: string }
 
 export interface SyntheseUrbanisme {
   version: typeof VERSION_SYNTHESE;
@@ -43,6 +51,32 @@ export interface SyntheseUrbanisme {
   non_resolues: NonResolue[];
   sources: Array<{ nom: string; date: string | null; url: string | null }>;
   mention: string;
+  /** URBA-2 — versions et procédures publiées au Géoportail de l'urbanisme. */
+  procedures: ProceduresDocument;
+  /** URBA-2 — OAP applicables (contenu cité, ou titre et lien). */
+  oap: OapApplicable[];
+  /** URBA-2 — façade sur rue et largeur de voie (BD TOPO, cadastre). */
+  voirie: Voirie;
+  /** URBA-2 — bandes de constructibilité et hauteur relative à la voie, lues dans le règlement. */
+  gabarit: Gabarit | null;
+  /** URBA-2 — enveloppe structurée destinée au Studio (contrat mimmoza-projet-v2, champ facultatif `enveloppe`). */
+  enveloppe_studio: EnveloppeEchange | null;
+}
+
+/** URBA-2 — données complémentaires (réponses brutes des sources publiques), toutes facultatives. */
+export interface ComplementsUrbanisme {
+  /** /api/document?partition=… du Géoportail de l'urbanisme (historique des versions). */
+  documents_partition?: unknown;
+  /** /api/document/<id>/details du document en vigueur (pièces écrites et graphiques, procédure). */
+  details_document?: unknown;
+  /** Tronçons de route BD TOPO autour de la parcelle (FeatureCollection). */
+  troncons?: unknown;
+  /** Parcelles cadastrales voisines (FeatureCollection API Carto). */
+  parcelles_voisines?: unknown;
+  /** Texte des pièces OAP lues : pages[i] = page i + 1. */
+  oap_textes?: ReadonlyArray<{ nom: string; pages: readonly string[] }>;
+  /** Géorisques « resultats_rapport_risque » au point. */
+  rapport_georisques?: unknown;
 }
 
 export interface EntreeSynthese {
@@ -59,24 +93,16 @@ export interface EntreeSynthese {
   parcelle?: { surface_m2: number | null; geometrie: Geometrie | null } | null;
   /** Zone désignée par l'utilisateur quand elle diffère de celle du point (sous-secteur connu de lui). */
   zoneUtilisateur?: string | null;
+  /** URBA-2 — compléments (facultatifs). */
+  complements?: ComplementsUrbanisme | null;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
 const txt = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
-/** Nature d'une prescription graphique, lue dans son LIBELLÉ officiel (les codes CNIG restent bruts). */
+/** Nature d'une prescription graphique, lue dans son LIBELLÉ officiel (les codes CNIG restent bruts). URBA-2 : graphiques.ts. */
 export function natureDePrescription(libelle: string): string {
-  const l = libelle.toLowerCase();
-  if (/emplacement r[ée]serv/.test(l)) return 'Emplacement réservé';
-  if (/espace bois[ée] class/.test(l)) return 'Espace boisé classé';
-  if (/hauteur/.test(l)) return 'Hauteur reportée au plan';
-  if (/recul|alignement|retrait|marge|implantation/.test(l)) return 'Recul ou implantation reporté au plan';
-  if (/mixit[ée] sociale|logements? sociaux|taille (?:minimale )?des logements/.test(l)) return 'Mixité sociale';
-  if (/orientation|\boap\b/.test(l)) return "Périmètre d'OAP";
-  if (/patrimoin|paysag|l\.?\s*151-1[9]|l\.?\s*151-23|[ée]l[ée]ment remarquable/.test(l)) return 'Protection patrimoniale ou paysagère';
-  if (/inond|risque|zone humide/.test(l)) return 'Secteur de risque ou zone humide';
-  if (/pleine terre|v[ée]g[ée]tal|biotope|espace vert/.test(l)) return 'Végétalisation / pleine terre';
-  return 'Prescription';
+  return natureGraphique(libelle);
 }
 
 export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
@@ -94,12 +120,16 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
   // ── Règles ──
   let regles: RegleExtraite[] = [];
   let pagesLues: number[] = [];
+  let gabarit: Gabarit | null = null;
+  const cx = e.complements ?? {};
   if (pret && regime !== 'rnu' && regime !== 'carte_communale') {
     const indices = Array.isArray(r!.decoupage_zone) ? (r!.decoupage_zone as Array<Record<string, unknown>>).map((x) => ({
       famille: String(x.famille) as 'voies' | 'limites' | 'emprise' | 'hauteur', indice: String(x.indice), pages: Array.isArray(x.pages) ? (x.pages as unknown[]).map(Number) : [],
     })) : null;
     const ex = extraireRegles({ pages: pagesDepuisTexte(r!.texte as string), zone: zoneCode, indices, document: { libelle: `${document.libelle_type}${document.territoire ? ` — ${document.territoire}` : ''}${document.date_approbation ? `, approuvé le ${document.date_approbation.split('-').reverse().join('/')}` : ''}${document.fichier_reglement ? ` (${document.fichier_reglement})` : ''}`, url: document.url_reglement } });
     regles = ex.regles; pagesLues = ex.pages_lues; nonResolues.push(...ex.non_resolues);
+    // URBA-2 : bandes de constructibilité et hauteur relative à la voie (mêmes pages, même document).
+    gabarit = extraireGabarit({ pages: pagesDepuisTexte(r!.texte as string), document: { libelle: document.libelle_type, url: document.url_reglement }, pagesThematiques: (indices ?? []).flatMap((x) => x.pages) });
     if (r!.tronque === true) nonResolues.push({ sujet: 'Fin du chapitre de zone', raison: 'non lue (budget de lecture atteint) : des règles peuvent manquer', page: null, article: null, extrait: null });
     for (const piece of Array.isArray(r!.autres_pieces_reglement) ? (r!.autres_pieces_reglement as unknown[]).slice(0, 6) : []) {
       nonResolues.push({ sujet: `Pièce du règlement non lue : ${String(piece)}`, raison: 'peut contenir des règles applicables (règlement graphique, annexes, OAP)', page: null, article: null, extrait: null });
@@ -115,11 +145,12 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
   // ── Contraintes graphiques (prescriptions du GPU) ──
   const pd = obj(e.prescriptions?.data);
   const prescriptions = Array.isArray(pd.prescriptions) ? (pd.prescriptions as Record<string, unknown>[]) : [];
-  const graphiques: ContrainteGraphique[] = prescriptions.slice(0, 30).map((p) => {
-    const libelle = txt(p.libelle) ?? 'Prescription sans libellé';
-    return { nature: natureDePrescription(libelle), libelle, portee: txt(p.portee), codes: [txt(p.typepsc), txt(p.stypepsc)].filter(Boolean).join(' / ') || null, source: "Géoportail de l'urbanisme (prescriptions) via API Carto IGN" };
-  });
-  for (const g of graphiques) nonResolues.push({ sujet: `${g.nature} : ${g.libelle}`, raison: 'contrainte reportée au document graphique : emprise exacte et valeur à lire sur le plan', page: null, article: null, extrait: null });
+  const informations = Array.isArray(pd.informations) ? (pd.informations as Record<string, unknown>[]) : [];
+  const plans = piecesGraphiques(cx.details_document);
+  const graphiques: ContrainteGraphique[] = lirePrescriptions(prescriptions.slice(0, 30), plans);
+  for (const g of graphiques) {
+    nonResolues.push({ sujet: `${g.nature} : ${g.libelle}`, raison: g.statut === 'valeur_lue' ? `valeur lue dans les attributs du GPU (${g.valeur!.valeur} ${g.valeur!.unite}) ; emprise exacte à lire sur le plan` : g.renvoi, page: null, article: null, extrait: null });
+  }
   if (e.prescriptions && e.prescriptions.status !== 'ok') nonResolues.push({ sujet: 'Prescriptions graphiques', raison: `non vérifiées : ${txt(e.prescriptions.message) ?? 'couche non lue'}`, page: null, article: null, extrait: null });
 
   // ── Risques ──
@@ -127,15 +158,25 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     const m = /[^.]{0,120}(?:PPRI|secteur inondable|zone inondable)[^.]{0,120}/i.exec(p.texte);
     return m ? [{ texte: m[0].replace(/\s+/g, ' ').trim(), page: p.page }] : [];
   }).slice(0, 2) : [];
-  const risques = ficheRisques({ servitudes: e.servitudes, risques: e.risques, ppr: e.ppr, monuments: e.monuments, mentionsReglement: mentions, dateConsultation: e.dateConsultation });
+  const risques = ficheRisques({ servitudes: e.servitudes, risques: e.risques, ppr: e.ppr, monuments: e.monuments, mentionsReglement: mentions, dateConsultation: e.dateConsultation, rapportGeorisques: cx.rapport_georisques });
   for (const l of risques) if (l.statut === 'non_verifie' || l.statut === 'a_verifier') nonResolues.push({ sujet: l.libelle, raison: l.statut === 'non_verifie' ? `non vérifié : ${l.detail}` : l.detail, page: null, article: null, extrait: null });
 
   // ── Procédure ──
   const procedure = indicesProcedure({ zones, texte: pret ? String(r!.texte) : null });
   for (const m of procedure.motifs) nonResolues.push({ sujet: 'Version du document', raison: m, page: null, article: null, extrait: null });
 
+  // ── URBA-2 : versions et procédures publiées (liste officielle du GPU) ──
+  const procedures = lireProcedures(cx.documents_partition, cx.details_document, txt(zones[0]?.document_urbanisme));
+  if (regime !== 'rnu') for (const a of procedures.alertes) nonResolues.push({ sujet: 'Procédure ou version du document', raison: a, page: null, article: null, extrait: null });
+  // ── URBA-2 : OAP applicables ──
+  const piecesDoc = (() => { const wm = obj(obj(cx.details_document).writingMaterials); return Object.entries(wm).filter(([, u]) => typeof u === 'string' && /^https:\/\//.test(u as string)).map(([nom, url]) => ({ nom, url: url as string })); })();
+  const oap = oapApplicables({ perimetres: [...prescriptions, ...informations], pieces: piecesDoc, textes: cx.oap_textes });
+  for (const n of oap.non_resolues) nonResolues.push({ sujet: 'OAP', raison: n, page: null, article: null, extrait: null });
+  // ── URBA-2 : façade sur rue et largeur de voie ──
+  const voirie = identifierVoirie({ geometrie: e.parcelle?.geometrie ?? null, troncons: cx.troncons ?? null, voisines: cx.parcelles_voisines ?? null, idu: e.point.idu });
+
   // ── Enveloppe ──
-  const enveloppe = regles.length ? calculerEnveloppe({ regles, surface_m2: e.parcelle?.surface_m2 ?? null, geometrie: e.parcelle?.geometrie ?? null }) : null;
+  const enveloppe = regles.length ? calculerEnveloppe({ regles, surface_m2: e.parcelle?.surface_m2 ?? null, geometrie: e.parcelle?.geometrie ?? null, voirie, gabarit, graphiques: valeursPourCalcul(graphiques) }) : null;
 
   // ── Statut global ──
   const insuffisant = regime === 'rnu' || regime === 'carte_communale' || !pret || !regles.some((x) => x.statut !== 'non_reglementee');
@@ -152,9 +193,11 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     { nom: `${document.libelle_type}${document.idurba ? ` (${document.idurba})` : ''}`, date: document.date_approbation, url: document.url_reglement },
     { nom: "Géoportail de l'urbanisme — zonage et prescriptions (API Carto IGN)", date: e.dateConsultation.slice(0, 10), url: document.lien_carte_gpu },
     ...[...new Set(risques.map((x) => x.source))].map((nom) => ({ nom, date: e.dateConsultation.slice(0, 10), url: null })),
+    ...(procedures.statut === 'lue' ? [{ nom: procedures.source, date: e.dateConsultation.slice(0, 10), url: null }] : []),
+    ...(voirie.statut !== 'non_verifiee' ? [{ nom: voirie.source, date: e.dateConsultation.slice(0, 10), url: null }] : []),
   ];
 
-  return {
+  const synthese: SyntheseUrbanisme = {
     version: VERSION_SYNTHESE,
     date_consultation: e.dateConsultation,
     parcelle: { idu: e.point.idu, commune: txt(commune.nom), code_insee: txt(commune.code_insee), surface_m2: e.parcelle?.surface_m2 ?? null, lat: e.point.lat, lon: e.point.lon },
@@ -166,7 +209,10 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     regles, contraintes_graphiques: graphiques, risques, enveloppe,
     non_resolues: nonResolues.slice(0, 40),
     sources, mention: MENTION_LEGALE,
+    procedures, oap: oap.oap, voirie, gabarit, enveloppe_studio: null,
   };
+  synthese.enveloppe_studio = enveloppeEchange(synthese);
+  return synthese;
 }
 
 // ── Présentation (texte exportable) ───────────────────────────────────────────
@@ -194,7 +240,11 @@ export function documentMarkdown(s: SyntheseUrbanisme): string {
     `- Zone : ${s.zone.code ?? 'non connue'}${s.zone.libelle ? ` — ${s.zone.libelle}` : ''}${s.zone.type ? ` (type ${s.zone.type})` : ''}`,
     ...(s.document.url_reglement ? [`- Règlement : ${s.document.url_reglement}`] : []),
     ...(s.document.lien_carte_gpu ? [`- Carte du Géoportail de l'urbanisme : ${s.document.lien_carte_gpu}`] : []),
-    ...s.procedure.motifs.map((m) => `- ⚠ ${m}`), '');
+    ...s.procedure.motifs.map((m) => `- ⚠ ${m}`),
+    ...(s.procedures?.statut === 'lue' && s.procedures.en_vigueur ? [`- Version en vigueur publiée : ${s.procedures.en_vigueur.nom ?? '?'} (approbation ${dateFr(s.procedures.en_vigueur.date_approbation)}, mise en ligne ${dateFr(s.procedures.en_vigueur.mise_en_ligne)}${s.procedures.en_vigueur.procedure ? `, procédure : ${s.procedures.en_vigueur.procedure}` : ''}) ; ${s.procedures.historique.length} version(s) publiée(s)`] : []),
+    ...(s.procedures?.informations ?? []).map((m) => `- ${m}`),
+    ...(s.procedures?.alertes ?? []).map((m) => `- ⚠ ${m}`),
+    ...(s.procedures ? [`- ${s.procedures.limite}`] : []), '');
   l.push('## 2. Règles extraites du règlement', '');
   if (s.regles.length) {
     l.push('| Règle | Valeur | Statut | Article | Page | Extrait |', '|---|---|---|---|---|---|');
@@ -204,10 +254,18 @@ export function documentMarkdown(s: SyntheseUrbanisme): string {
   } else l.push('Aucune règle chiffrée extraite (voir statut et points non résolus).');
   l.push('');
   if (s.contraintes_graphiques.length) {
-    l.push('## 3. Contraintes reportées au plan (prescriptions)', '', '| Nature | Libellé officiel | Portée |', '|---|---|---|');
-    for (const g of s.contraintes_graphiques) l.push(`| ${g.nature} | ${cellule(g.libelle)} | ${g.portee ?? '—'} |`);
+    l.push('## 3. Contraintes reportées au plan (prescriptions)', '', '| Nature | Libellé officiel | Portée | Valeur | Où la lire |', '|---|---|---|---|---|');
+    for (const g of s.contraintes_graphiques) l.push(`| ${g.nature} | ${cellule(g.libelle)}${g.texte ? ` — ${cellule(g.texte).slice(0, 120)}` : ''} | ${g.portee ?? '—'} | ${g.valeur ? `${g.valeur.valeur} ${g.valeur.unite}` : '—'} | ${cellule(g.renvoi ?? 'emprise exacte et valeur à lire sur le plan')}${g.document?.url ? ` (${g.document.url})` : ''} |`);
     l.push('');
   } else l.push('## 3. Contraintes reportées au plan (prescriptions)', '', "Aucune prescription publiée au Géoportail de l'urbanisme sur ce point (une absence n'est pas une preuve).", '');
+  if (s.oap?.length) {
+    l.push('### OAP (orientations d’aménagement et de programmation, opposables en compatibilité)', '');
+    for (const o of s.oap) {
+      l.push(`- **${o.titre}** — ${o.note}${o.lien ? ` Lien : ${o.lien}` : ''}`);
+      for (const x of o.orientations) l.push(`  - p. ${x.page} : « ${x.texte} »`);
+    }
+    l.push('');
+  }
   l.push('## 4. Servitudes et risques', '', '| Sujet | Statut | Détail | Source | Date de la donnée |', '|---|---|---|---|---|');
   for (const x of s.risques) l.push(`| ${x.libelle} | ${LIB_STATUT_RISQUE[x.statut]} | ${cellule(x.detail).slice(0, 220)} | ${cellule(x.source)} | ${dateFr(x.date_donnee)} |`);
   l.push('', `Sources consultées le ${dateFr(s.date_consultation)}. Une absence dans une source n'est pas une preuve d'absence.`, '');
@@ -219,6 +277,9 @@ export function documentMarkdown(s: SyntheseUrbanisme): string {
       `- Hauteur plafond : ${v.hauteur_max_m ?? '—'} m${v.hauteur_limitante ? ` — limitée par ${v.hauteur_limitante}` : ''} ; niveaux : ${v.niveaux ?? '—'}`,
       `- Surface de plancher BRUTE indicative : ${v.surface_plancher_brute_m2 ?? '—'} m²`, '', ...v.explications.map((x) => `- ${x}`), '', 'Hypothèses :', '', ...v.hypotheses.map((x) => `- ${x}`),
       ...(v.manquants.length ? ['', 'Non pris en compte :', '', ...v.manquants.map((x) => `- ${x}`)] : []));
+    if (v.facade) l.push('', `Façade sur rue : ${v.facade.voie ?? 'voie sans nom'} ; largeur de voie retenue : ${v.facade.largeur_voie_m ?? '—'} m (${v.facade.methode_largeur ?? '—'}).`);
+    if (v.hauteur_voie) l.push(`Hauteur relative à la voie : ${v.hauteur_voie.regle} → ${v.hauteur_voie.hauteur_m} m.`);
+    if (v.bandes?.length) l.push('', '| Bande | Profondeur | Emprise possible | Hauteur | Niveaux | Source |', '|---|---|---|---|---|---|', ...v.bandes.map((b) => `| ${b.nom} | ${b.profondeur_debut_m}–${b.profondeur_fin_m ?? '…'} m | ${b.aire_m2} m² | ${b.hauteur_max_m ?? 'non lue'} | ${b.niveaux ?? '—'} | ${cellule(b.source)} |`));
   }
   l.push('', '## 6. Points non résolus (à vérifier par un professionnel)', '');
   if (s.non_resolues.length) for (const n of s.non_resolues) l.push(`- **${n.sujet}** : ${n.raison}${n.article ? ` (${n.article}${n.page ? `, p. ${n.page}` : ''})` : n.page ? ` (p. ${n.page})` : ''}`);

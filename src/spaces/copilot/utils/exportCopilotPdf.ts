@@ -470,7 +470,9 @@ export function buildCopilotResponsePrintHtml(
   // le document exporté ne dépend pas de ce que le modèle a recopié.
   const urba = (params.response.toolCalls ?? []).find((c: { name: string; output?: unknown }) => c.name === 'synthese_urbanisme' && (c.output as { status?: unknown } | null)?.status === 'ok');
   const dUrba = urba ? (urba.output as { data?: unknown }).data as SyntheseUrbanisme | undefined : undefined;
-  const annexeUrba = dUrba && dUrba.version === 'urba-1'
+  // URBA-2 : la synthèse porte la version « urba-2 » (champs ajoutés, tous facultatifs) ; une synthèse « urba-1 » déjà
+  // enregistrée dans une conversation reste exportée.
+  const annexeUrba = dUrba && (dUrba.version === 'urba-2' || (dUrba.version as string) === 'urba-1')
     ? `<section class="annexe"><h2>Annexe — Synthèse d’urbanisme (assemblée par le code à partir des sources publiques)</h2>${markdownToSafeHtml(documentMarkdown(dUrba))}</section>`
     : '';
 

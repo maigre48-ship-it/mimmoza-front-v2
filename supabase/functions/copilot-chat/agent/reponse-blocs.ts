@@ -143,13 +143,13 @@ export function tachesDepuisEtat(sortie: unknown): BlocProgressionTaches | null 
 }
 
 /**
- * URBA-1 : bloc « contraintes réglementaires » de la sortie de synthese_urbanisme (version urba-1 seulement). Le bloc
+ * URBA-1 : bloc « contraintes réglementaires » de la sortie de synthese_urbanisme (versions urba-1 et urba-2). Le bloc
  * est construit par le code dans plu-reglement-v1 (action « synthese ») ; il est REVALIDÉ ici par le contrat.
  */
 export function contraintesDepuisSynthese(sortie: unknown): Bloc | null {
   const s = obj(sortie);
   const d = obj(s.data);
-  if (s.status !== 'ok' || d.version !== 'urba-1') return null;
+  if (s.status !== 'ok' || (d.version !== 'urba-1' && d.version !== 'urba-2')) return null;
   const v = validerBloc(d.bloc_affichage);
   return v.erreur === null && v.bloc.type === 'contraintes_reglementaires' ? v.bloc as Bloc : null;
 }

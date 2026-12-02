@@ -48,6 +48,18 @@ export interface EntreeRisques {
   /** Mentions du règlement lu (ex. « secteur inondable … PPRI »), citées en complément. */
   mentionsReglement?: ReadonlyArray<{ texte: string; page: number | null }>;
   dateConsultation: string;
+  /** URBA-2 — réponse brute de Géorisques « resultats_rapport_risque » (statut du risque À L'ADRESSE), facultative. */
+  rapportGeorisques?: unknown;
+}
+
+/**
+ * URBA-2 — zone réglementaire d'un PPR lue dans les attributs d'une assiette de SUP (PM1 : PPRN / PPRI, PM3 : PPRT)
+ * publiée au Géoportail de l'urbanisme (« Zone rouge », « zone R1 », « Zone bleue B2 »…). null si non écrite.
+ */
+export function zonePprEcrite(texte: string): string | null {
+  const m = /\bzones?\s+(?:r[ée]glementaire\s+)?((?:rouge|bleue?|orange|violette|verte|jaune|grise|blanche|marron)(?:\s+(?:clair|fonc[ée]e?))?(?:\s*[A-Z]?\d{1,2})?|[RBOV]\s?\d{1,2}[a-z]?)\b/i.exec(texte)
+    ?? /\b(rouge|bleue?)\s+(?:clair|fonc[ée]e?)\b/i.exec(texte);
+  return m ? m[0].trim() : null;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -109,6 +121,27 @@ export function ficheRisques(e: EntreeRisques): LigneRisque[] {
       : statut === 'non_constate' ? `Plan(s) sur la commune, parcelle hors du périmètre publié : ${g.map(nom).join(' ; ')}.`
         : `Plan(s) sur la commune, périmètre non testé pour la parcelle : ${g.map(nom).join(' ; ')}.`;
     out.push(ligne(sujet, { statut, detail, source: srcPpr, date_donnee: plusRecente(g.map((p) => p.date_approbation)), date_consultation: dc, avertissement: statut === 'constate' ? null : AVERT_ABSENCE }));
+  }
+  // URBA-2 — zonage réglementaire publié en SUP (PM1 / PM3) sur la parcelle : constaté, avec la zone si elle est écrite.
+  for (const s of sups.filter((x) => /^PM[13]$/i.test(String(x.categorie ?? '')))) {
+    const libelle = [txt(s.nom), txt(s.nom_assiette), txt(s.type_assiette)].filter(Boolean).join(' — ');
+    const sujet: SujetRisque = /^PM3$/i.test(String(s.categorie)) ? 'pprt' : /inond|crue|submersion|ppri/i.test(libelle) ? 'ppri' : 'pprn';
+    const l = out.find((x) => x.sujet === sujet)!;
+    const zone = zonePprEcrite(libelle);
+    l.statut = 'constate';
+    l.source = `${l.source} ; ${srcSup}`;
+    l.detail += ` Servitude ${String(s.categorie).toUpperCase()} publiée sur la parcelle (« ${libelle || 'sans libellé'} ») : ${zone ? `zone réglementaire écrite dans l'assiette : « ${zone} » — règlement de cette zone à lire dans le PPR.` : 'la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.'}`;
+    l.date_donnee = l.date_donnee ?? (txt(s.date_maj) ? String(s.date_maj).slice(0, 10) : null);
+    l.avertissement = null;
+  }
+  // URBA-2 — rapport Géorisques à l'adresse : inondation signalée au point → au moins « à vérifier ».
+  const rn = obj(obj(e.rapportGeorisques).risquesNaturels);
+  const inond = obj(rn.inondation);
+  if (inond.present === true && txt(inond.libelleStatutAdresse)) {
+    const l = out.find((x) => x.sujet === 'ppri')!;
+    if (l.statut !== 'constate' && /existant/i.test(String(inond.libelleStatutAdresse))) l.statut = 'a_verifier';
+    l.detail += ` Rapport Géorisques à l'adresse : inondation « ${txt(inond.libelleStatutAdresse)} » (commune : « ${txt(inond.libelleStatutCommune) ?? '?'} »).`;
+    l.source = l.source.includes('rapport') ? l.source : `${l.source} ; Géorisques (rapport de risques à l'adresse)`;
   }
   // Mentions du règlement (ex. secteur inondable indicé) : un PPRI non vu par GASPAR au point devient « à vérifier ».
   const mentionInond = (e.mentionsReglement ?? []).find((m) => /PPRI|inondable/i.test(m.texte));

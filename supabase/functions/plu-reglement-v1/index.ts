@@ -43,21 +43,20 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { clesServiceRole, estCleServiceRole } from '../copilot-chat/agent/interne.ts';
 import { extraireLot } from '../_shared/documents/extractionPdf.ts';
-import {
-  assemblerTexte, estimerTokensTexte, listeArticles, plagesLisibles, resumeChapitres, selectionnerPages, semblerScanne,
-  titresArticles,
-} from '../_shared/documents/lectureCiblee.ts';
+// URBA-2 : la lecture ciblée des pages (scanné, PLUi à indices, chapitre, dispositions communes) est dans un module PUR
+// partagé avec le rejeu hors ligne (scripts/urbanisme/essai-reel-urba.ts).
+import { lectureDepuisPages } from '../_shared/documents/lectureReglementPages.ts';
 import {
   choisirDocumentPartition, choisirFichiersReglement, cheminCacheGpu, decisionFichier, cleCacheGpu, cleCacheStockage, libelleSource,
   fichiersDepuisCache, lireDetailsDocument, lireDocumentsAuPoint, lireZonesAuPoint, urlApiCarto, urlDetailsDocument, urlDocumentsPartition,
   type FichierReglement, type ZoneAuPoint,
 } from '../_shared/documents/gpuReglement.ts';
-import { decouperCodeZone, enteteDecoupage } from '../_shared/documents/reglementIndices.ts';
-import { joindreDispositionsCommunes, type ChampsDispositionsCommunes } from '../_shared/documents/dispositionsCommunes.ts';
 // URBA-1 : synthèse d'urbanisme (extraction des règles, risques, enveloppe) calculée ICI et non dans copilot-chat,
 // dont la source approche la limite de 5 Mo du déploiement Supabase.
 import { construireSynthese, type EntreeSynthese } from '../_shared/urbanisme/synthese.ts';
 import { blocContraintes } from '../_shared/urbanisme/bloc.ts';
+// URBA-2 : compléments (versions et procédures publiées, pièces, voirie BD TOPO, parcelles voisines, rapport Géorisques).
+import { collecterComplements } from '../_shared/urbanisme/complements.ts';
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -189,26 +188,6 @@ async function fichiersEnCache(docId: string): Promise<FichierReglement[]> {
   return fichiersDepuisCache(docId, (data ?? []) as Array<{ cle: string; statut: string | null; meta: Record<string, unknown> | null }>);
 }
 
-// ── Lot C8 : dispositions communes (stationnement, mixité) ───────────────────
-
-/**
- * Ajoute au texte de la zone les pages des dispositions communes qui traitent du stationnement et de la
- * mixité (essai témoin n° 5 du 10/11/2026 : 7 règles lues sur 9, ces deux-là hors du chapitre de zone et
- * des fiches d'indices). Repérage déterministe (dispositionsCommunes.ts). Le texte de la zone reste
- * prioritaire dans le budget ; un thème déjà traité dans les pages lues n'est pas doublé ; un thème
- * introuvable est dit « non trouvé ». En cas d'erreur du repérage : le texte de la zone seul, comme avant.
- */
-function avecDispositionsCommunes(
-  pages: string[], texteZone: string, chapitres: Array<{ zone: string; debut: number; fin: number }>, pagesLues: number[], maxCar: number,
-): { texte: string; champs: Partial<ChampsDispositionsCommunes> } {
-  try {
-    return joindreDispositionsCommunes(pages, texteZone, { chapitres, pagesLues, maxCaracteres: maxCar });
-  } catch (e) {
-    console.warn('[plu-reglement] dispositions communes non repérées :', errMsg(e));
-    return { texte: texteZone, champs: {} };
-  }
-}
-
 // ── Action « gpu » ───────────────────────────────────────────────────────────
 
 async function actionGpu(body: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -308,93 +287,12 @@ async function actionGpu(body: Record<string, unknown>): Promise<Record<string, 
   }
 
   const pages = await lirePages(c);
-  if (semblerScanne(pages)) {
-    return { ...base, statut: 'zonage_seul', source, nb_pages: c.nb_pages, message: 'Règlement publié sous forme scannée (aucun texte extractible) : lecture automatique impossible.' };
-  }
-  const sel = selectionnerPages(pages, codeZone, maxCar);
-  const commun = {
-    ...base, source, nb_pages: pages.length, fichier: f.nom, url_source: f.url,
-    autres_pieces_reglement: fichiers.filter((x) => x.url !== f.url).slice(0, 6).map((x) => x.nom),
-    chapitres: sel.chapitres.slice(0, 60),
-  };
-  // Pages choisies par l'utilisateur : lues telles quelles (bornées au budget).
-  const demandees = Array.isArray(body.pages)
-    ? (body.pages as unknown[]).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= pages.length).slice(0, 300)
-    : [];
-  if (demandees.length) {
-    const texte = assemblerTexte(pages, demandees, maxCar);
-    return {
-      ...commun, statut: 'pret', zone_lue: codeZone, pages_retenues: demandees, pages_zone: plagesLisibles(demandees),
-      pages_dispositions_generales: '', pages_lexique: '', pages_choisies_par_utilisateur: true,
-      tronque: texte.includes('budget de lecture atteint'), tokens_estimes: estimerTokensTexte(texte.length), texte,
-    };
-  }
-  // Lot C5 — règlement « à indices » (PLUi Est Ensemble…) : le code de zone AU POINT (casse d'origine) est une
-  // suite d'indices. Si les fiches du règlement attestent UN SEUL découpage, on lit le chapitre de la zone mère,
-  // la légende et les fiches de CES indices, précédés d'un en-tête qui dit quel indice s'applique.
-  // Aucun découpage unique → comportement inchangé (on ne tranche pas).
-  const decoupage = decouperCodeZone(pages, zone?.zone ?? codeZone, sel.chapitres.map((c) => c.zone));
-  if (decoupage.statut === 'ambigu' || decoupage.statut === 'non_decoupe') {
-    console.warn(`[plu-reglement] code de zone « ${decoupage.code} » non découpé : ${decoupage.motif}`);
-  }
-  if (decoupage.statut === 'decoupe') {
-    const ch = sel.chapitres.find((c) => c.zone === decoupage.zoneMere) ?? null;
-    const pagesChapitre: number[] = [];
-    if (ch) for (let p = ch.debut; p <= Math.min(ch.fin, ch.debut + 11); p++) pagesChapitre.push(p);
-    const numeros = Array.from(new Set([...pagesChapitre, ...(decoupage.pages ?? [])])).sort((a, b) => a - b);
-    const entete = enteteDecoupage(decoupage);
-    const corps = assemblerTexte(pages, numeros, Math.max(5_000, maxCar - entete.length - 2));
-    // Lot C8 : stationnement et mixité ne sont ni dans le chapitre de la zone mère ni dans les fiches d'indices.
-    const dc = avecDispositionsCommunes(pages, `${entete}\n\n${corps}`, sel.chapitres, numeros, maxCar);
-    const texte = dc.texte;
-    return {
-      ...commun, statut: 'pret',
-      zone_lue: decoupage.zoneMere, zone_complete: decoupage.code,
-      reglement_a_indices: true,
-      decoupage_zone: (decoupage.indices ?? []).map((x) => ({ famille: x.famille, libelle: x.libelle, indice: x.indice, pages: x.pages })),
-      pages_retenues: numeros,
-      pages_zone: plagesLisibles(pagesChapitre),
-      pages_indices: plagesLisibles(decoupage.pages ?? []),
-      pages_dispositions_generales: '', pages_lexique: '',
-      tronque: corps.includes('budget de lecture atteint'),
-      tokens_estimes: estimerTokensTexte(texte.length),
-      texte,
-      ...dc.champs,
-    };
-  }
-  if (sel.statut === 'zone_trouvee' && sel.tronque) {
-    const ch = sel.chapitres.find((c) => c.zone === sel.zoneRetenue)!;
-    const articles = titresArticles(pages, ch.debut, ch.fin);
-    return {
-      ...commun, statut: 'selection_trop_longue', zone_lue: sel.zoneRetenue,
-      pages_chapitre: `${ch.debut}-${ch.fin}`, articles,
-      message: `Le chapitre de la zone ${sel.zoneRetenue} (p. ${ch.debut}-${ch.fin}) est trop long pour être lu en une fois. ` +
-        (articles.length ? `Articles repérés : ${listeArticles(articles)}. ` : '') + 'Quels articles ou quelles pages lire ?',
-    };
-  }
-  if (sel.statut !== 'zone_trouvee') {
-    return {
-      ...commun, statut: 'zone_non_reperee',
-      message: `${codeZone ? `Chapitre de la zone ${codeZone} non repéré` : 'Zone inconnue'} dans ce fichier. ${resumeChapitres(sel.chapitres)} ` +
-        'Quelle zone (ou quelles pages) lire ?',
-    };
-  }
-  // Lot C8 : PLU classique. Stationnement et mixité sont le plus souvent dans le chapitre de zone (déjà lu :
-  // rien n'est ajouté) ; sinon leurs pages des dispositions communes sont jointes, ou dites « non trouvées ».
-  const dc = avecDispositionsCommunes(pages, assemblerTexte(pages, sel.pages, maxCar), sel.chapitres, sel.pages, maxCar);
-  const texte = dc.texte;
-  return {
-    ...commun, statut: 'pret',
-    zone_lue: sel.zoneRetenue,
-    pages_retenues: sel.pages,
-    pages_zone: plagesLisibles(sel.pagesZone),
-    pages_dispositions_generales: plagesLisibles(sel.pagesDispositionsGenerales),
-    pages_lexique: plagesLisibles(sel.pagesLexique),
-    tronque: false,
-    tokens_estimes: estimerTokensTexte(texte.length),
-    texte,
-    ...dc.champs,
-  };
+  const demandees = Array.isArray(body.pages) ? (body.pages as unknown[]).map(Number) : [];
+  return lectureDepuisPages({
+    pages, codeZone, zone, maxCar, base, source, nbPages: c.nb_pages, fichier: { nom: f.nom, url: f.url },
+    autresPieces: fichiers.filter((x) => x.url !== f.url).map((x) => x.nom), demandees,
+    avertir: (m) => console.warn(`[plu-reglement] ${m}`),
+  });
 }
 
 // ── Action « extraire » ──────────────────────────────────────────────────────
@@ -422,13 +320,27 @@ async function actionExtraire(body: Record<string, unknown>): Promise<Record<str
 
 // ── Action « synthese » (URBA-1) ─────────────────────────────────────────────
 /**
- * Corps : { action: 'synthese', entree: EntreeSynthese } — les sorties des outils du chat (zonage, prescriptions,
- * règlement lu, servitudes, Géorisques, PPR, Mérimée, contour). Calcul PUR (aucun réseau) : synthèse + bloc du chat.
+ * Corps : { action: 'synthese', entree: EntreeSynthese, enrichir?: boolean } — les sorties des outils du chat (zonage,
+ * prescriptions, règlement lu, servitudes, Géorisques, PPR, Mérimée, contour). URBA-2 : sauf `enrichir: false` ou
+ * compléments déjà fournis, les compléments publics sont interrogés ICI (versions et procédures du GPU, pièces, voirie
+ * BD TOPO, parcelles voisines, rapport Géorisques ; délai court, échec → « non vérifié »). Puis calcul PUR.
  */
-function actionSynthese(body: Record<string, unknown>): Record<string, unknown> {
+async function actionSynthese(body: Record<string, unknown>): Promise<Record<string, unknown>> {
   const e = body.entree as EntreeSynthese | undefined;
   if (!e || typeof e !== 'object' || typeof e.dateConsultation !== 'string' || !e.point) return { statut: 'erreur', message: 'entree de synthèse incomplète' };
-  const synthese = construireSynthese(e);
+  let entree = e;
+  if (body.enrichir !== false && !e.complements && typeof e.point.lat === 'number' && typeof e.point.lon === 'number') {
+    const doc = (e.reglement?.document ?? {}) as Record<string, unknown>;
+    const zones = ((e.zonage?.data as Record<string, unknown> | undefined)?.zones ?? []) as Array<Record<string, unknown>>;
+    const idurba = typeof doc.idurba === 'string' ? doc.idurba : typeof zones[0]?.document_urbanisme === 'string' ? zones[0].document_urbanisme as string : null;
+    const insee = idurba ? /^(\d[0-9AB]\d{3}|\d{9})_/.exec(idurba)?.[1] ?? null : null;
+    const partition = typeof doc.partition === 'string' ? doc.partition : insee ? `DU_${insee}` : null;
+    const complements = await collecterComplements({
+      fetch, partition, gpuId: typeof doc.gpu_id === 'string' ? doc.gpu_id : null, lon: e.point.lon, lat: e.point.lat, geometrie: e.parcelle?.geometrie ?? null,
+    }).catch(() => null);
+    if (complements) entree = { ...e, complements };
+  }
+  const synthese = construireSynthese(entree);
   return { statut: 'pret', synthese, bloc: blocContraintes(synthese) };
 }
 
@@ -444,7 +356,7 @@ Deno.serve(async (req: Request) => {
   try {
     const r = body.action === 'extraire' ? await actionExtraire(body)
       : body.action === 'gpu' ? await actionGpu(body)
-      : body.action === 'synthese' ? actionSynthese(body)
+      : body.action === 'synthese' ? await actionSynthese(body)
       : { statut: 'erreur', message: "action inconnue (attendu : 'gpu', 'extraire' ou 'synthese')" };
     return json({ ...r, duree_ms: Date.now() - debut });
   } catch (e) {

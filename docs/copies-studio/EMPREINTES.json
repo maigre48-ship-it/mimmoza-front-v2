@@ -2,7 +2,7 @@
   "format": "mimmoza.copies-studio",
   "version": 1,
   "note": "Écrit par mimmozia-studio/scripts/synchroniser-copies-site.mjs. Ne pas éditer à la main : modifier la source dans le Studio puis relancer le script.",
-  "commitStudio": "e31ccb8b2c35527a2db7f65cb53883034b999c5c",
+  "commitStudio": "988056b92c4446b670b5dadf431c0269dcac4081",
   "dossiers": [
     {
       "cible": "supabase/functions/interior-architect-v1/moteur",
@@ -40,9 +40,9 @@
       "source": "src/core/echange/mimmozaProjetV2.ts",
       "cible": "src/spaces/promoteur/shared/echangeStudio/mimmozaProjetV2.ts",
       "mode": "identique",
-      "sha256Source": "01692a5af918ab8d627d668100261800520edb281af5710ddcd1b2a026dbd4e5",
-      "sha256Cible": "01692a5af918ab8d627d668100261800520edb281af5710ddcd1b2a026dbd4e5",
-      "octets": 79222
+      "sha256Source": "6b2afd52e37f581a9709a5b4f2226bbb55a4067e09e4ff1542b0e911fa982166",
+      "sha256Cible": "6b2afd52e37f581a9709a5b4f2226bbb55a4067e09e4ff1542b0e911fa982166",
+      "octets": 84600
     },
     {
       "source": "tests/fixturesProjetV2L3.ts",

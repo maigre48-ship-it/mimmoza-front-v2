@@ -45,7 +45,7 @@ Deno.test('exécution : synthèse urba-1 avec date de consultation injectée, co
   const r = await executerSyntheseUrbanisme({}, sources(), MAINTENANT);
   na.equal(r.status, 'ok');
   const d = r.data!;
-  na.equal(d.version, 'urba-1'); na.equal(d.date_consultation, '2026-12-02T08:00:00.000Z');
+  na.equal(d.version, 'urba-2'); na.equal(d.date_consultation, '2026-12-02T08:00:00.000Z');
   na.ok(['indicatif', 'a_verifier_professionnel', 'insuffisant'].includes(String(d.statut_global)));
   na.match(String(d.consignes), /jamais « conforme »/);
 });
