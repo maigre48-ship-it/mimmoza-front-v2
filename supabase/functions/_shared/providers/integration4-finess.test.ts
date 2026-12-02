@@ -18,8 +18,7 @@ Deno.test('INTEGRATION-4 B5 — types.ts exporte FinessResult et FinessEhpad, im
 });
 
 Deno.test('INTEGRATION-4 B5 — un résultat réel a la forme déclarée (paramètres invalides : aucun réseau, aucun cache)', async () => {
-  // deno-lint-ignore no-explicit-any
-  const r: FinessResult = await finessEhpadNearby(null as any, { lat: Number.NaN, lon: 2, radius_m: 1000 });
+  const r: FinessResult = await finessEhpadNearby(null as unknown as Parameters<typeof finessEhpadNearby>[0], { lat: Number.NaN, lon: 2, radius_m: 1000 });
   const attendu: FinessResult = { provider: 'finess', source: 'api', coverage: 'error', reason: 'Paramètres invalides (lat/lon/radius_m)', radius_m: 1000, count: 0, nearest: null, items: [] };
   na.deepEqual(r, attendu);
   const e: FinessEhpad = { name: 'EHPAD', lat: 43.4, lon: -1.5, address: '1 rue, Bayonne', distance_m: 120 };
