@@ -2,6 +2,9 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { FAMILLES_PPR, urlPprCommune, urlPprPoint } from '../ppr-detail-v1/logique.ts';
 import { fusionnerPpr } from '../risques-v1/logique.ts';
+// RISQUES-3 : lecture défensive (corps vide, 204, non JSON) et argiles lues sur /rga (au lieu d'un « faible » écrit en dur).
+import { lireReponseGeorisques } from '../_shared/georisques/lecture.ts';
+import { argilesDepuisLecture, urlsRiskStudy } from '../risk-study-v1/georisques.ts';
 
 /**
  * risks-refresh-v1 — Option 1 (audit strict)
@@ -11,7 +14,9 @@ import { fusionnerPpr } from '../risques-v1/logique.ts';
  *   - https://georisques.gouv.fr/api/v1/gaspar/risques?latlon=lon,lat&rayon=m
  *   - GASPAR v1 pprn / pprt / pprm (au point et à la commune) — RISQUES-2 : /api/v1/ppr n'existe plus
  *   - https://georisques.gouv.fr/api/v1/radon?code_insee=xxxxx
- *   - https://georisques.gouv.fr/api/v1/installations_classees?lat=..&lon=..&rayon=..
+ *   - https://georisques.gouv.fr/api/v1/installations_classees?latlon=lon,lat&rayon=m (RISQUES-3 : lat=&lon= était IGNORÉ
+ *     par l'API — 139 110 installations de toute la France renvoyées, constaté le 03/12)
+ *   - https://georisques.gouv.fr/api/v1/rga?latlon=lon,lat (RISQUES-3 : retrait-gonflement des argiles)
  * - Flags "inondations/mvt_terrain/sismicite" sont déduits depuis gaspar/risques & ppr.
  */
 
@@ -148,8 +153,11 @@ async function fetchJsonWithRetryDetailed(
       const r = await fetchWithTimeout(url, timeoutMs);
 
       if (r.ok) {
-        const data = await r.json();
-        return { ok: true, data };
+        // RISQUES-3 : la lecture JSON directe levait sur un corps vide (« Unexpected end of JSON input »), compté à tort en erreur réseau
+        // et réessayé. Corps vide / 204 / non JSON = réponse sans donnée : pas de nouvel essai, erreur nommée.
+        const lu = await lireReponseGeorisques(r);
+        if (lu.ok) return { ok: true, data: lu.json };
+        return { ok: false, error: { kind: lu.motif, status: r.status, message: lu.detail } };
       }
 
       const bodyText = await safeReadText(r);
@@ -205,10 +213,13 @@ async function fetchGeoRisques(opts: {
     },
     {
       key: "installations_classees",
-      // ⚠️ cet endpoint accepte lat/lon/rayon (comme tu l’as vu)
-      url: `${GEORISQUES_BASE}/installations_classees?lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(
-        String(lng),
-      )}&rayon=${encodeURIComponent(String(rayon_m))}`,
+      // RISQUES-3 : `lat=&lon=` n'est PAS un filtre de l'API v1 (139 110 installations de toute la France renvoyées pour
+      // Paris 16e, constaté le 03/12) ; `latlon=lon,lat&rayon=m` renvoie 92 installations autour du point.
+      url: urlsRiskStudy.icpe(lat, lng, rayon_m / 1000, 100),
+    },
+    {
+      key: "rga",
+      url: urlsRiskStudy.rga(lat, lng),
     },
   ];
 
@@ -261,6 +272,17 @@ function buildStableSummary(raw: Record<string, unknown>) {
   summary.flags.ppr = flagFrom(raw.ppr_latlon) === "ok" || flagFrom(raw.ppr_code_insee) === "ok" ? "ok" : "error";
   summary.flags.radon = flagFrom(raw.radon);
   summary.flags.installations_classees = flagFrom(raw.installations_classees);
+
+  // RISQUES-3 — argiles : niveau lu sur /rga. Réponse vide / en erreur = « error » (non disponible), jamais « faible ».
+  {
+    const v: any = raw.rga;
+    const a = argilesDepuisLecture(v?.error
+      ? { ok: false, status: v?.detail?.status ?? null, motif: v?.detail?.kind === "vide" ? "vide" : v?.detail?.kind === "non_json" ? "non_json" : v?.detail?.kind === "http" ? "http" : "reseau", detail: String(v?.detail?.message ?? "") }
+      : { ok: true, status: 200, json: v });
+    summary.flags.argiles = a.disponible ? "ok" : "error";
+    summary.levels.argiles = a.disponible ? a.risk_level : null;
+    summary.argiles = { niveau_alea: a.niveau_alea, disponible: a.disponible, detail: a.detail };
+  }
 
   // helper: extract text list from gaspar/risques
   const riskLabels: string[] = [];
@@ -408,10 +430,15 @@ function buildRisks16(summary: any): { risks: RiskItem[]; unknownKeys: string[] 
     base.radon.level = riskLevelFromFlagDefaultLow(summary?.flags?.radon);
   }
 
+  // RISQUES-3 — argiles : plus de « faible » écrit en dur. Niveau de /rga, sinon « inconnu » (non disponible).
+  const arg = summary?.levels?.argiles;
+  base.clay_shrinkage.level = arg === "fort" || arg === "moyen" || arg === "faible" ? arg : arg === "nul" ? "faible" : "inconnu";
+
   // industrial: si ICPE présent
-  base.industrial.level = (summary?.flags?.installations_classees === "ok" && (summary?.counts?.installations_classees ?? 0) > 0)
-    ? "moyen"
-    : "faible";
+  // RISQUES-3 : ICPE muette = « inconnu », plus « faible ».
+  base.industrial.level = summary?.flags?.installations_classees !== "ok"
+    ? "inconnu"
+    : (summary?.counts?.installations_classees ?? 0) > 0 ? "moyen" : "faible";
 
   const risks = Object.values(base);
 
