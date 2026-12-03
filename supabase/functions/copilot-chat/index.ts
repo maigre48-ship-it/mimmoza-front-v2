@@ -1880,12 +1880,6 @@ function summarizePluContext(plu: Record<string, unknown> | undefined): Record<s
   return out;
 }
 
-/**
- * Géorisques (risk-study v1.x) : résumé compact aligné sur le contrat réel.
- * ⚠️ CONVENTION DE SCORE : 100 = zone sûre, 0 = risque maximal (score de SÉCURITÉ).
- *    On l'annonce explicitement au LLM pour éviter toute inversion d'interprétation.
- *    Le champ "level"/"niveau_risque" reste un niveau de RISQUE (fort = mauvais).
- */
 const texteCourt = (v: unknown, max: number): string | null =>
   (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
@@ -1918,6 +1912,12 @@ function risquesNonDisponibles(f: Record<string, JsonLibre>): string[] {
   return l;
 }
 
+/**
+ * Géorisques (risk-study v1.x) : résumé compact aligné sur le contrat réel.
+ * ⚠️ CONVENTION DE SCORE : 100 = zone sûre, 0 = risque maximal (score de SÉCURITÉ).
+ *    On l'annonce explicitement au LLM pour éviter toute inversion d'interprétation.
+ *    Le champ "level"/"niveau_risque" reste un niveau de RISQUE (fort = mauvais).
+ */
 function summarizeRisks(raw: unknown): Record<string, unknown> {
   const root = raw as Record<string, JsonLibre>;
   if (!root || root.success === false) {
