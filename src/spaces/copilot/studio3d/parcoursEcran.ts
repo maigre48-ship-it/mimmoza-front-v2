@@ -12,6 +12,7 @@
 // « PARCOURS — FAIT FOI » ; le serveur relit lui-même missions, 3D préparée, rendus et aperçu validé en base.
 // =============================================================================
 import type { BriefProjet } from '../../../lib/studio/briefProjet.ts';
+import type { VueCatalogue } from '../../../lib/studio/catalogueVues.ts';
 import {
   apercuValideDesMessages, lireBlocParcours, missionConceptionDeReference, sourcesVides, programmeDesCriteres, terrainDesCriteres, travailParcours, typeParcoursDesMessages,
   type InstantaneParcours, type ReglagesFilm, type ReglagesVisite, type SourcesParcours, type TravailParcours, type TypeParcours,
@@ -41,6 +42,8 @@ export interface EntreeEcran {
   visite: ReglagesVisite | null;
   /** VIS-18b — fond de l'image mémorisé (étape 6 / carte du devis) ; prime sur celui du dernier devis. */
   fond?: OptionsFond | null;
+  /** UX-IMAGES-1 — vues validées dans l'étape 6 SANS étude rattachée (mémoire du parcours). */
+  vues?: readonly VueCatalogue[] | null;
   /** VIS-18b — gamme / cible du petit réglage (utilisées seulement SANS étude rattachée). */
   projet?: { gamme: string | null; cible: string | null } | null;
   /** VIS-18a — logement témoin personnalisé dans le Studio (temoinStudio.ts : lireTemoinPersonnalise / etatTemoinConversation). */
@@ -92,7 +95,8 @@ export function assemblerSourcesEcran(e: EntreeEcran): SourcesParcours {
   const habillage = courant ? recapitulatif(courant) : e.brief?.sources.habillage && materiaux.length ? materiaux.join(' · ') : null;
 
   const travaux = e.travaux.map(travailParcours).filter((t): t is TravailParcours => t !== null);
-  const vues = e.brief?.rendu.vues ?? [];
+  // UX-IMAGES-1 : sans vues dans le brief d'une étude, les vues validées dans l'étape 6 (mémoire du parcours) comptent.
+  const vues = e.brief?.rendu.vues?.length ? e.brief.rendu.vues : e.vues ?? [];
   return {
     ...s,
     terrain: terrainFinal,

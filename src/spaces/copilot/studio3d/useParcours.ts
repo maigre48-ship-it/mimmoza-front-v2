@@ -100,7 +100,7 @@ export function useParcours(messages: readonly ChatMessage[], conversationId: st
 
   const sources = useMemo(() => assemblerSourcesEcran({
     messages: messages as never, conversationId, typeChoisi: memoire.type, missions, travaux, parcelle, brief, film: memoire.film, visite: memoire.visite,
-    fond: memoire.fond ?? null, projet: memoire.projet ?? null, temoinStudio: temoin, preparationRef,
+    fond: memoire.fond ?? null, vues: memoire.vues ?? null, projet: memoire.projet ?? null, temoinStudio: temoin, preparationRef,
   }), [messages, conversationId, memoire, missions, travaux, parcelle, brief, temoin, preparationRef]);
   const parcours = useMemo(() => calculerParcours(sources), [sources]);
 

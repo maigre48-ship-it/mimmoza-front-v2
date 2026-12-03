@@ -12,6 +12,7 @@
 // =============================================================================
 import { lireReglageProjet, type InstantaneParcours, type ReglagesFilm, type ReglagesVisite, type TypeParcours } from '@/lib/studio/parcours';
 import { validerFond, type OptionsFond } from '@/lib/studio/fondImage';
+import { MAX_VUES_PAR_IMAGE, VUES_CATALOGUE, type VueCatalogue } from '@/lib/studio/catalogueVues';
 
 export const PARCOURS_EVENT = 'mimmoza:parcours-maj';
 export interface ReglageProjetParcours { gamme: 'entree' | 'standard' | 'premium' | null; cible: string | null }
@@ -21,6 +22,8 @@ export interface MemoireParcours {
   fond?: OptionsFond | null;
   /** VIS-18b — gamme / cible sans étude rattachée. */
   projet?: ReglageProjetParcours | null;
+  /** UX-IMAGES-1 — vues VALIDÉES dans l'étape 6 sans étude rattachée (avec étude : le brief de l'étude fait foi). */
+  vues?: VueCatalogue[] | null;
   /** VIS-94 (03/12) — consigne d'ambiance donnée à l'IA pour les abords de l'image (300 caractères au plus). */
   ambianceIA?: string | null;
 }
@@ -31,6 +34,12 @@ function fondMemorise(v: unknown): OptionsFond | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const r = validerFond(v as Record<string, unknown>);
   return r.ok ? r.valeur : null;
+}
+/** UX-IMAGES-1 — vues mémorisées, relues contre le catalogue (jamais crues sur parole) ; null : aucune. */
+function vuesMemorisees(v: unknown): VueCatalogue[] | null {
+  if (!Array.isArray(v)) return null;
+  const vues = VUES_CATALOGUE.filter((x) => v.includes(x)).slice(0, MAX_VUES_PAR_IMAGE);
+  return vues.length ? vues : null;
 }
 const cle = (conversationId: string) => `mimmoza.parcours.${conversationId}`;
 
@@ -46,6 +55,7 @@ export function lireMemoireParcours(conversationId: string | null | undefined): 
       fond: fondMemorise(brut.fond),
       projet: brut.projet ? lireReglageProjet(brut.projet) : null,
       ambianceIA: typeof brut.ambianceIA === 'string' ? brut.ambianceIA.slice(0, 300) : null,
+      vues: vuesMemorisees(brut.vues),
     };
   } catch { return VIDE; }
 }
