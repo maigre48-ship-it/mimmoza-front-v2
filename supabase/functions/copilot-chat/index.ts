@@ -138,6 +138,8 @@ import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
 // CONFIG-1 : mission à la carte dans le chat, derrière COPILOT_MISSION_CARTE=actif (éteint : TOOLS, golden et registre inchangés).
 import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte, missionCartePertinente, OUTIL_MISSION_CARTE, outilsMissionCarte } from './agent/mission-carte.ts';
 import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
+// MISSION-CARTE-2 : mode réel de la mission à la carte (solde credit_accounts, RPC MC-0, moteurs existants), même interrupteur.
+import { dependancesReelles } from './agent/mission-carte-reels.ts';
 // URBA-1 : synthèse d'urbanisme dans le chat, derrière COPILOT_SYNTHESE_URBANISME=actif (éteint : TOOLS, golden et registre inchangés).
 import { executerSyntheseUrbanisme, OUTIL_URBANISME, outilsUrbanisme, type SourcesUrbanisme, urbanismeActif, urbanismePertinent } from './agent/urbanisme.ts';
 import { chercherContourParcelle } from './agent/conception.ts';
@@ -4871,7 +4873,12 @@ async function executeToolBrut(
   missionUserId: string | null = null,
 ): Promise<ToolResult> {
   // CONFIG-1 (interrupteur COPILOT_MISSION_CARTE) : configurateur, devis recalculé, validation explicite lue dans le message.
-  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>) as ToolResult;
+  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>, dependancesReelles({
+    // MISSION-CARTE-2 : identité = JWT vérifié ; facturation = client service_role (RPC MC-0) ; modules = outils EXISTANTS
+    // appelés par executeTool (registre, coûts, même identité) ; pré-vol = services branchés sur ce serveur.
+    userId: auth?.userId ?? null, admin: getAdmin, executer: executeTool, auth, ctx,
+    services: { urbanisme: urbanismeActif((k) => Deno.env.get(k)), risques: Boolean(INTERNAL_FUNCTIONS.risks), dvf: Boolean(INTERNAL_FUNCTIONS.dvf) },
+  })) as ToolResult;
   // URBA-1 (interrupteur COPILOT_SYNTHESE_URBANISME) : assemblage par le code des exécuteurs EXISTANTS ci-dessous.
   if (name === OUTIL_URBANISME && urbanismeActif((k) => Deno.env.get(k))) return await executerSyntheseUrbanisme(input, sourcesUrbanisme(input, ctx) as unknown as SourcesUrbanisme, new Date()) as ToolResult;
   switch (name) {

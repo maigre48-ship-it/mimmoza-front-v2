@@ -189,6 +189,18 @@ export interface ValidationMission {
   readonly totalJetons: number;
   readonly versionGrille: string;
   readonly empreinteCatalogue: string;
+  /**
+   * MISSION-CARTE-2 : adresse du terrain affichée dans le configurateur (texte de l'utilisateur, ≤ 200 caractères).
+   * Facultative ; elle ne change JAMAIS le devis (prix et total ne dépendent que de la sélection et de la grille).
+   */
+  readonly adresse?: string;
+}
+
+/** Adresse lisible (≤ 200 caractères, sans saut de ligne) ou undefined. */
+function adresseNette(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const a = v.replace(/\s+/g, ' ').trim().slice(0, 200);
+  return a || undefined;
 }
 
 /** Projet de repli de l'action quand la conversation n'a pas encore de projet (le serveur ne s'en sert pas). */
@@ -205,6 +217,7 @@ export function actionValidation(v: ValidationMission, projetId?: string): Actio
       version_grille: v.versionGrille,
       empreinte_catalogue: v.empreinteCatalogue,
       confirmation: 'explicite',
+      ...(adresseNette(v.adresse) ? { adresse: adresseNette(v.adresse)! } : {}),
     },
   };
 }
@@ -231,7 +244,11 @@ export function lireValidation(texteMessage: string): ValidationMission | null {
   const codes = c.selection.split(',').map((x) => x.trim()).filter(Boolean);
   if (!codes.length || codes.some((x) => !estCodeModule(x))) return null;
   if (!Number.isInteger(c.total_jetons) || c.total_jetons < 0) return null;
-  return { missionId: action.objet.id, selection: trier(codes as CodeModule[]), totalJetons: c.total_jetons, versionGrille: c.version_grille, empreinteCatalogue: c.empreinte_catalogue };
+  const adresse = adresseNette(c.adresse);
+  return {
+    missionId: action.objet.id, selection: trier(codes as CodeModule[]), totalJetons: c.total_jetons, versionGrille: c.version_grille, empreinteCatalogue: c.empreinte_catalogue,
+    ...(adresse ? { adresse } : {}),
+  };
 }
 
 /** Le devis recalculé par le serveur est-il exactement celui que l'utilisateur a confirmé ? */

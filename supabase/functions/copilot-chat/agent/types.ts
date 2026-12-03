@@ -221,6 +221,11 @@ export interface DepotMission {
   prendreMissions(worker: string, bailS: number): Promise<MissionRow[]>;
   /** agent_mission_reserver : réserve devis.jetons_max ET passe en_cours (atomique). */
   reserver(id: string): Promise<{ ok: boolean; raison?: string; jetons_reserves?: number }>;
+  /**
+   * MISSION-CARTE-2 : mission_carte_cloturer (modules restants réglés selon la règle d'Albé, reste de la réservation
+   * rendu). Facultatif (tests) : sans lui, une mission à la carte prise par le tick est seulement relâchée.
+   */
+  cloturerMissionCarte?(id: string): Promise<void>;
   prolongerBail(id: string, worker: string, bailS: number): Promise<boolean>;
   libererBail(id: string, worker: string): Promise<void>;
   chargerMission(id: string): Promise<MissionRow | null>;

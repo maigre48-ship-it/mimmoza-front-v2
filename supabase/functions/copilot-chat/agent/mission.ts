@@ -2064,6 +2064,18 @@ export async function tickMissions(
 
   await Promise.all(missions.map(async (m) => {
     try {
+      // MISSION-CARTE-2 : une mission à la carte n'est JAMAIS exécutée par ce moteur (elle l'est dans le chat, module par
+      // module, sous un bail de 15 min). Prise ici = bail expiré = abandonnée (fonction coupée) : close et réglée par la
+      // base (non démarrés remboursés ; déjà montrés dus, règle d'Albé ; reste de la réservation rendu). Aucun appel au modèle.
+      if ((m.type as string) === 'mission_carte') {
+        if (depot.cloturerMissionCarte) {
+          await depot.cloturerMissionCarte(m.id);
+          bilan.reglees.push(m.id);
+        } else {
+          await depot.libererBail(m.id, worker);
+        }
+        return;
+      }
       if (STATUTS_FINAUX.includes(m.statut)) {
         await reglerMission(m, deps, depot);
         bilan.reglees.push(m.id);

@@ -71,6 +71,12 @@ export function depotSupabase(db: ClientSupabaseMin): DepotMission {
       return (data ?? { ok: false, raison: 'reponse_vide' }) as { ok: boolean; raison?: string; jetons_reserves?: number };
     },
 
+    async cloturerMissionCarte(id) {
+      // MISSION-CARTE-2 : idempotente ; règle aussi la réservation (agent_mission_regler).
+      const { error } = await db.rpc('mission_carte_cloturer', { p_mission_id: id, p_rapport: null });
+      if (error) throw erreur('mission_carte_cloturer', error);
+    },
+
     async prolongerBail(id, worker, bailS) {
       const { data, error } = await db.rpc('agent_mission_prolonger_bail', { p_id: id, p_worker: worker, p_lease_s: bailS });
       if (error) { console.warn('[agent] prolonger_bail', error.message); return false; }
