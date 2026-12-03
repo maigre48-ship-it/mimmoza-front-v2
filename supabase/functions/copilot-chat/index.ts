@@ -128,6 +128,8 @@ import {
 } from './agent/reponse-blocs.ts';
 // Intégration MPP 2 : outil analyser_plan (import de plans, Edge import-plans-v1), famille BIM-17.
 import { executerAnalyserPlanDistant, notePlansJoints, OUTIL_ANALYSER_PLAN, sortiePourModele } from './agent/outil-analyser-plan.ts';
+// LECTURE-REPONSES-1 : réponses d'un plan lu dans le navigateur (bloc ```mimmoza-plan-reponses```), derrière COPILOT_LECTURE_REPONSES=actif.
+import { type BlocPlanReponses, completerSortieLectureReponses, depotLectureExisteSupabase, entreeAvecReponsesDuBloc, lectureReponsesActive, lireBlocPlanReponses } from './agent/lecture-reponses.ts';
 // Intégration MPP 3 : catalogue unique de facturation (MC-0) pour la valeur du jeton, la marge et le taux USD→EUR.
 import { JETON_VALEUR_EUR as JETON_VALEUR_EUR_CATALOGUE, MARGE_CHAT as MARGE_CHAT_CATALOGUE, USD_VERS_EUR as USD_VERS_EUR_CATALOGUE } from '../_shared/billing/catalogue.ts';
 // Intégration MPP 3 : suivi des travaux du service moteur (file moteur_jobs, T1.5) de la conversation.
@@ -5146,9 +5148,19 @@ async function executeToolBrut(
         }
       }
       const brut = ctx as unknown as Record<string, unknown>;
-      return (await executerAnalyserPlanDistant(input, {
+      const reponsesActives = lectureReponsesActive((k) => Deno.env.get(k));
+      const blocReponses = reponsesActives ? (brut.plan_reponses_carte ?? null) as BlocPlanReponses | null : null;
+      if (blocReponses) input = entreeAvecReponsesDuBloc(input, blocReponses, auth.userId);
+      const sortiePlan = await executerAnalyserPlanDistant(input, {
         url: getSupabaseUrl(), apikey: getSupabasePublishableKey(), authHeader: auth.authHeader,
         conversationId: typeof brut.conversation_id === 'string' ? brut.conversation_id : null,
+      });
+      // LECTURE-REPONSES-1 (interrupteur éteint : entrée et sortie inchangées) : réponses du bloc de la carte passées telles
+      // quelles (plan du dossier de l'utilisateur du JWT) ; si la lecture faite sur l'appareil n'a pas servi, état honnête.
+      if (!reponsesActives) return sortiePlan as unknown as ToolResult;
+      return (await completerSortieLectureReponses(sortiePlan, {
+        entree: input, bloc: blocReponses,
+        depotExiste: depotLectureExisteSupabase(getUserClient(auth.authHeader) as never, BUCKET_PIECES_JOINTES),
       })) as unknown as ToolResult;
     }
     default:
@@ -12764,6 +12776,9 @@ async function traiterRequete(req: Request): Promise<Response> {
     (effectiveContext as unknown as Record<string,unknown>).portee_carte = porteeDuMessage(payload.message);
     // VIS-46 : même principe pour le scénario de film de la carte (bloc ```mimmoza-scenario```, jamais persisté).
     (effectiveContext as unknown as Record<string,unknown>).scenario_carte = lireBlocScenario(payload.message);
+    // LECTURE-REPONSES-1 : même principe pour les réponses de la carte d'un plan (bloc ```mimmoza-plan-reponses```, jamais persisté).
+    // Interrupteur éteint : aucune clé ajoutée au contexte.
+    if (lectureReponsesActive((k) => Deno.env.get(k))) (effectiveContext as unknown as Record<string,unknown>).plan_reponses_carte = lireBlocPlanReponses(payload.message);
     // VIS-18b : fond de l'image choisi dans le parcours (même principe : posé après l'instantané, jamais persisté).
     (effectiveContext as unknown as Record<string,unknown>).fond_parcours = fondDuParcours(instantaneParcours);
     // LOT X3 : le parcours d'extension lit les réponses dans le message REÇU (même principe : jamais persisté).
