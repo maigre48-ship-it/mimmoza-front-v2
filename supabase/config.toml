@@ -345,6 +345,11 @@ verify_jwt = true
 [functions.recherche-contacts-mairies-v1]
 verify_jwt = true
 
+[functions.relire-plan-v1]
+# RELECTURE-PLANS-1 : relecture visuelle d'un plan importé par Sonnet, débitée en jetons. JWT de l'utilisateur exigé
+# (et revérifié dans le code : _shared/auth/appelant.ts, la clé anon est refusée).
+verify_jwt = true
+
 [functions.rendu-travaux-v1]
 verify_jwt = true
 
