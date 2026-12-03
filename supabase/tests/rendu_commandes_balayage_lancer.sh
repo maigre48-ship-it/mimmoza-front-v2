@@ -14,7 +14,7 @@ B=images2
 M1="$R/migrations/20261203120000_images1_rendu_commandes.sql"
 M2="$R/migrations/20261203130000_images2_balayage_commandes_orphelines.sql"
 AVIS="$(mktemp)"
-M2R="$R/migrations/20261203130000_images2_balayage_commandes_orphelines_rollback.sql"
+M2R="$R/migrations_rollback/20261203130000_images2_balayage_commandes_orphelines_rollback.sql"
 $P -q -c "drop database if exists $B" -c "create database $B"
 cat "$R/scripts/mc0b_bouchon/stub.sql" "$R/scripts/mc0b_bouchon/stub_fonctions.sql" | $P -q -v ON_ERROR_STOP=1 -d $B -f -
 if $P -q -v ON_ERROR_STOP=1 -d $B -f "$M2" 2>/dev/null; then echo "ECHEC : IMAGES-2 acceptée sans IMAGES-1"; exit 1; fi
