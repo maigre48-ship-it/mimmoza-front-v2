@@ -8,6 +8,11 @@ Contenu : IMAGES-2 (carte « Commander en 4K » dans l'Espace 3D, remboursement 
 transmises), IMAGES-3 (fonction `commande-image-depot-v1` ; compilateur de la maquette côté Studio), LECTURE-PLANS-5
 (paquet importPlans), correctifs INTEGRATION-8 (la carte ne propose que ce que l'exécutant actif sait produire ; phrase
 sur le cadrage ; directives TypeScript). Détail et résultats : `INTEGRATION-8-journal.md`.
+**IMAGES-4 (branche `images-4`, avance rapide de `mpp-integration-8`)** : la vente des images 4K est **FERMÉE par
+défaut** côté serveur (`commande-image-v1`) — elle ne s'ouvre que si le module M14 passe « disponible » dans la grille
+MC-0, ou pour les comptes listés dans le nouveau secret `RENDU_COMMANDES_ESSAI` (le compte d'Albé, pour essayer) ; le
+bouton « Commander en 4K » n'apparaît qu'à ces comptes. Détail : `IMAGES-4-journal.md`. Sans IMAGES-4, la MEP-8
+ouvrirait la commande d'images à 1 490 jetons la vue à TOUS les utilisateurs.
 
 Règles : rien n'est poussé, déployé, migré ni posé sans l'accord d'Albé ; chaque étape a son retour arrière ; s'arrêter
 après n'importe quelle étape laisse la production cohérente. Supabase : `fwvrqngbafqdaekbdfnm`. CLI Supabase 3.5 :
@@ -17,6 +22,16 @@ attente : les 4K sont faites sur son PC au lancement) : ne poser ni `RENDU_EXECU
 `RUNPOD_ENDPOINT_ID`. `copilot-chat` et `relire-plan-v1` sont inchangées : ne pas les redéployer.
 
 ## Étape 0 — Vérifier sous Windows (aucun effet en production)
+
+0.0 (IMAGES-4) Avancer `mpp-integration-8` sur `images-4` (avance rapide seulement ; local, rien n'est poussé) :
+```powershell
+cd C:\Users\maigr\Dev\mimmoza-front-v2
+git log --oneline -3 images-4
+git fetch . images-4:mpp-integration-8
+git log --oneline -1 mpp-integration-8
+```
+Attendu : `mpp-integration-8` en tête « IMAGES-4 : journal… ». Si `git fetch` refuse (« refusing to fetch into branch
+… checked out ») : `git checkout main` d'abord. Retour arrière : `git branch -f mpp-integration-8 ec696e94`.
 
 0.1 Worktrees :
 ```powershell
@@ -29,20 +44,20 @@ git log --oneline -1 mpp-integration-8
 git worktree add ..\mimmozia-studio-integ8 mpp-integration-8
 New-Item -ItemType Junction -Path ..\mimmozia-studio-integ8\node_modules -Target C:\Users\maigr\Dev\mimmozia-studio\node_modules
 ```
-Attendu : site en tête « Intégration 8 : journal et plan… » ; Studio `8cf2e7e Intégration 8 (Studio) : fusion…`.
+Attendu : site en tête « IMAGES-4 : journal… » (étape 0.0) ; Studio `8cf2e7e Intégration 8 (Studio) : fusion…`.
 Retour arrière : `git -C C:\Users\maigr\Dev\mimmoza-front-v2 worktree remove ..\mimmoza-front-v2-integ8` et
 `git -C C:\Users\maigr\Dev\mimmozia-studio worktree remove ..\mimmozia-studio-integ8`.
 
-0.2 Tests du site (VM : front 1 518 / 0 ; serveur 1 561 et les 16 échecs d'environnement connus) :
+0.2 Tests du site (VM : front 212 fichiers : 1 525 réussis, 0 échec ; serveur 1 561 et les 16 échecs d'environnement connus) :
 ```powershell
 cd C:\Users\maigr\Dev\mimmoza-front-v2-integ8
 npm test
 $S = "./supabase/functions/copilot-chat/__outils__/deno-node.mjs"
-node --experimental-transform-types --no-warnings --import $S --test supabase/functions/commande-image-v1/tests/integration8-capacites.test.ts supabase/functions/commande-image-v1/tests/handler.test.ts supabase/functions/commande-image-depot-v1/tests/handler.test.ts supabase/functions/_shared/rendu/tests/commande.test.ts supabase/functions/_shared/rendu/tests/runpodCommande.test.ts supabase/functions/_shared/rendu/tests/depotSupabase.test.ts supabase/functions/_shared/rendu/tests/renouvellementDepot.test.ts
+node --experimental-transform-types --no-warnings --import $S --test supabase/functions/commande-image-v1/tests/integration8-capacites.test.ts supabase/functions/commande-image-v1/tests/handler.test.ts supabase/functions/commande-image-depot-v1/tests/handler.test.ts supabase/functions/_shared/rendu/tests/commande.test.ts supabase/functions/_shared/rendu/tests/runpodCommande.test.ts supabase/functions/_shared/rendu/tests/depotSupabase.test.ts supabase/functions/_shared/rendu/tests/renouvellementDepot.test.ts supabase/functions/commande-image-v1/tests/images4-verrou-vente.test.ts
 node --experimental-transform-types --no-warnings --import $S --test supabase/functions/import-plans-v1/tests/import-plans.test.ts supabase/functions/import-plans-v1/tests/import-plans-moteur.test.ts supabase/functions/import-plans-v1/tests/import-plans-corrections.test.ts supabase/functions/import-plans-v1/tests/lecture-navigateur.test.ts supabase/functions/import-plans-v1/tests/integration7-corrections-navigateur.test.ts supabase/functions/copilot-chat/agent/outil-analyser-plan.test.ts
 node --experimental-transform-types --no-warnings --import $S --test supabase/functions/copilot-chat/registre-golden.test.ts supabase/functions/copilot-chat/urbanisme-golden.test.ts supabase/functions/copilot-chat/mission-carte-golden.test.ts supabase/functions/copilot-chat/agent/securite-p0-bilan.test.ts
 ```
-Attendu : 3, 2, 2, 12, 3, 1, 7 ; 3, 4, 3, 7, 2, 6 ; 17, 11, 11, 7 — 0 échec.
+Attendu : 3, 2, 2, 12, 3, 1, 7, 9 (IMAGES-4) ; 3, 4, 3, 7, 2, 6 ; 17, 11, 11, 7 — 0 échec.
 
 0.3 ESLint et tsc (jamais complets dans la VM) :
 ```powershell
@@ -50,8 +65,8 @@ npx eslint src/lib/studio src/spaces/copilot/studio3d/CarteCommandeImage.tsx src
 npx tsc -p tsconfig.app.json --noEmit
 node node_modules/typescript/bin/tsc -p supabase/functions/copilot-chat/__outils__/tsc/tsconfig.index.json
 ```
-Connu (non bloquant) : `CarteCommandeImage.tsx:98 react-hooks/set-state-in-effect` (code d'IMAGES-2) et `_ok`
-inutilisé dans `copilot-chat/agent/commande-image.ts:152` (non corrigé ici : dossier du chat).
+Connu (non bloquant) : `_ok` inutilisé dans `copilot-chat/agent/commande-image.ts:152` (non corrigé ici : dossier du
+chat). `CarteCommandeImage.tsx:98` (set-state-in-effect) est corrigé par IMAGES-4.
 
 0.4 Studio :
 ```powershell
@@ -114,7 +129,30 @@ Read-Host "Coller dans l'éditeur SQL Supabase, exécuter, puis Entrée"
 ```
 
 ## Étape 3 — Fonctions Edge (accord d'Albé), depuis le worktree integ8
-Aucun nouveau secret (`commande-image-depot-v1` lit `RENDU_DEVIS_SECRET`, posé au n° 7).
+`commande-image-depot-v1` lit `RENDU_DEVIS_SECRET`, posé au n° 7. UN nouveau secret, facultatif : `RENDU_COMMANDES_ESSAI`.
+
+3.0 (IMAGES-4) Compte(s) d'essai — à poser AVANT de déployer `commande-image-v1`. Sans ce secret, la vente est fermée
+pour TOUT LE MONDE (y compris Albé) : c'est le réglage sûr par défaut.
+a) Trouver l'identifiant (uuid) du compte d'Albé — Dashboard Supabase → SQL Editor, requête en LECTURE SEULE (remplacer
+l'adresse par celle du compte Mimmoza à utiliser pour l'essai) :
+```sql
+select id, email, created_at from auth.users where lower(email) = lower('adresse-du-compte@exemple.fr');
+```
+Attendu : une ligne ; copier la colonne `id` (forme `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`).
+b) Poser le secret (plusieurs comptes : uuid séparés par des virgules, sans espace, toujours entre guillemets) :
+```powershell
+cd C:\Users\maigr\Dev\mimmoza-front-v2-integ8
+npx supabase secrets set "RENDU_COMMANDES_ESSAI=<uuid copié à l'étape a>" --project-ref fwvrqngbafqdaekbdfnm --yes
+npx supabase secrets list --project-ref fwvrqngbafqdaekbdfnm
+```
+Attendu : `RENDU_COMMANDES_ESSAI` listé (valeur masquée). Toute entrée qui n'est pas un uuid est ignorée (aucun compte
+ouvert par erreur). Retour arrière : `npx supabase secrets unset RENDU_COMMANDES_ESSAI --project-ref fwvrqngbafqdaekbdfnm --yes`
+(vente refermée pour tous, sans redéployer).
+Ouvrir la vente à TOUS (hors de ce plan, décision d'Albé) : passer M14 à `'disponible'` dans
+`supabase/functions/_shared/billing/catalogue.ts` (et son miroir SQL `billing_catalogue`, procédure MC-0), puis
+redéployer `commande-image-v1`. Il n'y a pas d'autre interrupteur.
+
+3.1 Déploiements :
 ```powershell
 cd C:\Users\maigr\Dev\mimmoza-front-v2-integ8
 node scripts/taille-fonction.mjs commande-image-depot-v1
@@ -127,7 +165,9 @@ npx supabase functions deploy import-plans-v1 --project-ref fwvrqngbafqdaekbdfnm
 Mesuré dans la VM : `commande-image-depot-v1` 0,184 Mo (NOUVELLE, sans JWT : appelée seulement par la machine louée,
 avec une capacité signée — personne ne l'appelle tant que RunPod est éteint) ; `commande-image-v1` 0,189 Mo (dépôts
 signés, capacité de renouvellement, action « capacites ») ; `import-plans-v1` 3,189 Mo (paquet LP-5).
-Avec le PC d'Albé, `commande-image-v1` répond comme avant (action `capacites` → `null` ; pas de clé `capacites` au devis).
+IMAGES-4 : action `capacites` → `{ ouverte: false, raison: "La commande d’images 4K … bientôt disponible." }` pour tout
+compte hors liste d'essai ; `devis` et `confirmer` → 403 `vente_fermee`, rien de lu ni réservé ; `suivre` / `annuler`
+inchangés. Pour un compte d'essai, avec le PC d'Albé : comme avant (`capacites: null`, `ouverte: true`).
 Contrôle : Dashboard → Edge Functions → `commande-image-depot-v1` présente, « Verify JWT » désactivé.
 Retour arrière :
 ```powershell
@@ -148,7 +188,8 @@ git log --oneline -1
 git merge --no-ff mpp-integration-8 -m "Mise en production 8 : commande d'images 4K dans l'Espace 3D, remboursement planifié, lecture des plans LP-5"
 git push origin main
 ```
-`git log --oneline -1` doit montrer a80acb32 (sinon s'arrêter). Visible : « Commander en 4K » sur un aperçu d'image
+`git log --oneline -1` doit montrer a80acb32 (sinon s'arrêter). IMAGES-4 : un compte HORS liste d'essai ne voit
+AUCUN bouton « Commander en 4K ». Visible pour le compte d'essai : « Commander en 4K » sur un aperçu d'image
 terminé (écran des rendus de l'Espace 3D et visionneuse) avec la phrase « L’image 4K est un rendu de commercialisation
 du projet, calculé à nouveau : son cadrage et sa lumière peuvent différer de ceux de l’aperçu. », vues de l'aperçu,
 trois ambiances (PC d'Albé), devis en jetons, accord explicite, suivi, livraison légendée ; plans lus avec les règles LP-5.
@@ -185,8 +226,9 @@ Attendu : ni `RENDU_EXECUTEUR`, ni `RUNPOD_API_KEY`, ni `RUNPOD_ENDPOINT_ID`. Si
 IMAGES-3 § 5 puis § 6, secret `npx supabase secrets set "RENDU_EXECUTEUR=runpod" --project-ref fwvrqngbafqdaekbdfnm`
 (la carte ne proposera alors que face / 3/4 gauche / 3/4 droite et jour / crépuscule).
 
-## Étape 7 — Essais réels (compte de TEST ; PC d'Albé allumé, worker de rendu lancé)
-7.1 Espace 3D : aperçu d'image → « terminé » → « Commander en 4K » : phrase sur le cadrage, vues cochées, trois
+## Étape 7 — Essais réels (compte d'ESSAI de l'étape 3.0 ; PC d'Albé allumé, worker de rendu lancé)
+7.0 (IMAGES-4) Avec un AUTRE compte (hors liste) : aperçu d'image terminé → aucun bouton « Commander en 4K ».
+7.1 Espace 3D (compte d'essai) : aperçu d'image → « terminé » → « Commander en 4K » : phrase sur le cadrage, vues cochées, trois
 ambiances ; « Voir le devis » (rien réservé) ; accord ; « Confirmer et réserver » (≥ 1 490 jetons) ; suivi jusqu'à la
 livraison légendée ; fermer / rouvrir : commande retrouvée.
 7.2 Contrôle (éditeur SQL, lecture seule) :
@@ -201,12 +243,14 @@ Attendu : commande `livree` (facturé = vues livrées) ; 0 orpheline si pg_cron 
 fermables justes sur F2).
 
 ## Retours arrière (résumé, ordre inverse)
-Studio : `git branch -f main 04c7de1` + `push --force-with-lease`. Site : `git revert -m 1` de la fusion. Fonctions :
+Studio : `git branch -f main 04c7de1` + `push --force-with-lease`. Site : `git revert -m 1` de la fusion. Secret
+(IMAGES-4) : `npx supabase secrets unset RENDU_COMMANDES_ESSAI --project-ref fwvrqngbafqdaekbdfnm --yes`. Fonctions :
 supprimer `commande-image-depot-v1`, redéployer `commande-image-v1` et `import-plans-v1` depuis a80acb32. Migration :
 `supabase\migrations_rollback\20261203130000_…_rollback.sql`. Branches : `push origin --delete`.
 
 ## Restes (non bloquants)
 - `_ok` inutilisé (`copilot-chat/agent/commande-image.ts:152`) et lecture des capacités par l'outil `commander_image` :
   agent du chat.
-- `CarteCommandeImage.tsx:98` (ESLint set-state-in-effect, IMAGES-2).
+- (IMAGES-4) L'outil `commander_image` du chat reste éteint (`COPILOT_COMMANDE_IMAGES`) ; allumé, il passerait par le
+  même verrou (il appelle `commande-image-v1`) et relaierait le refus « bientôt disponible ».
 - Lanceurs SQL IMAGES-1/2 à relancer sur une machine avec PostgreSQL ; RunPod sur décision d'Albé.
