@@ -7,7 +7,9 @@
 //   · marché    : bloc `etude_marche` (sortie de `get_dvf_comparables` adaptée par adaptateurs/marche.ts, ou bloc) ;
 //   · bilan     : sortie du moteur de bilan unique en mode programme (`calculer_bilan_financier`, BILAN-2), complète ou
 //                 partielle ; à défaut, bloc `synthese_financiere` (ex. `projet_bilan`) ;
-//   · visuels   : images des blocs `galerie_images` et `galerie_variantes` (fichiers réels du projet).
+//   · visuels   : images des blocs `galerie_images` et `galerie_variantes` (fichiers réels du projet) ;
+//   · proximité : sortie de `get_equipements_proches` (BPE INSEE), seulement si la recherche est centrée sur la parcelle
+//                 ou un point (BROCHURE-2 ; une recherche au centre de la commune ne décrit pas le terrain).
 // La donnée la plus RÉCENTE de chaque nature l'emporte (ordre des messages). Module PUR (testé par node --test).
 // =============================================================================
 import type {
@@ -63,6 +65,10 @@ export interface BilanProjet {
 
 export interface ParcelleProjet { readonly idu: string | null; readonly commune: string | null; readonly insee: string | null; readonly surfaceM2: number | null }
 
+/** BROCHURE-2 : équipement le plus proche d'une catégorie (BPE), tel que renvoyé par l'outil. */
+export interface EquipementProche { readonly categorie: string; readonly nom: string | null; readonly distanceM: number }
+export interface EquipementsProjet { readonly source: string; readonly millesime: string | null; readonly rayonM: number | null; readonly plusProches: readonly EquipementProche[] }
+
 export interface DonneesProjet {
   readonly titre: string | null;
   readonly parcelle: ParcelleProjet | null;
@@ -74,6 +80,8 @@ export interface DonneesProjet {
   /** Repli quand aucun bilan programme : synthèse financière d'un message (montants du moteur, sans détail). */
   readonly syntheseFinanciere: BlocSyntheseFinanciere | null;
   readonly visuels: readonly ImageProjet[];
+  /** BROCHURE-2 : équipements à proximité (BPE), facultatif. */
+  readonly equipements?: EquipementsProjet | null;
 }
 
 export const PROJET_VIDE: DonneesProjet = Object.freeze({
@@ -121,8 +129,26 @@ export function bilanDepuisSortie(output: unknown, calculeLe: string | null = nu
   return null;
 }
 
+/**
+ * BROCHURE-2 — sortie de `get_equipements_proches` → équipement le plus proche de chaque catégorie. null si erreur, vide,
+ * ou recherche au centre de la commune (distances sans rapport avec le terrain). Aucune donnée ajoutée. Pure.
+ */
+export function equipementsDepuisSortie(output: unknown): EquipementsProjet | null {
+  if (!estObj(output) || output.status !== 'ok' || !estObj(output.data)) return null;
+  const d = output.data;
+  if (d.empty === true || (d.precision !== 'parcelle' && d.precision !== 'point') || !estObj(d.plus_proche_par_categorie)) return null;
+  const plusProches = Object.entries(d.plus_proche_par_categorie)
+    .filter(([cat, v]) => cat.trim() && cat !== 'Non catégorisé' && estObj(v) && fini(v.distance_m) && v.distance_m >= 0)
+    .map(([cat, v]) => ({ categorie: cat.trim(), nom: txt((v as Record<string, unknown>).nom), distanceM: (v as Record<string, unknown>).distance_m as number }));
+  if (!plusProches.length) return null;
+  const src = txt(d.source) ?? 'Base Permanente des Équipements (INSEE)';
+  return { source: src.replace(/\s+via\s+OpenDataSoft$/i, ''), millesime: txt(d.millesime), rayonM: fini(d.rayon_m) ? d.rayon_m : null, plusProches };
+}
+
 /** Message de la conversation, tel que conservé par le chat (réduit à ce qui est lu). */
 export interface MessageProjet extends MessageSource {
+  /** BROCHURE-2 : identifiant du message (clé locale des compléments de la brochure). */
+  readonly id?: string;
   readonly createdAt?: string;
   readonly toolCalls?: readonly { readonly id: string; readonly name: string; readonly status: string; readonly output?: unknown }[];
 }
@@ -136,6 +162,7 @@ export function donneesProjetDepuisConversation(messages: readonly MessageProjet
   let marche: BlocEtudeMarche | null = null;
   let bilan: BilanProjet | null = null;
   let synthese: BlocSyntheseFinanciere | null = null;
+  let equipements: EquipementsProjet | null = null;
   const visuels = new Map<string, ImageProjet>();
   for (const m of messages) {
     if (m.role !== 'assistant' || m.status === 'streaming') continue;
@@ -152,6 +179,9 @@ export function donneesProjetDepuisConversation(messages: readonly MessageProjet
       } else if (tc.name === 'get_dvf_comparables') {
         const b = etudeMarcheDepuisDvf({ id: tc.id, name: tc.name, status: tc.status, output: tc.output }, parcelle?.commune ?? undefined);
         if (b) marche = b;
+      } else if (tc.name === 'get_equipements_proches') {
+        const e = equipementsDepuisSortie(tc.output);
+        if (e) equipements = e;
       } else if (tc.name === 'calculer_bilan_financier') {
         const b = bilanDepuisSortie(tc.output, m.createdAt ?? null);
         // Le plus récent des bilans COMPLETS l'emporte ; une demande de complément (partielle) ne remplace pas un bilan
@@ -170,7 +200,7 @@ export function donneesProjetDepuisConversation(messages: readonly MessageProjet
     }
   }
   const titre = bilan?.titre ?? urbanisme?.titre?.replace(/^Urbanisme\s*—\s*/, '') ?? null;
-  return { titre, parcelle, urbanisme, urbanismeSources, urbanismeMention, marche, bilan, syntheseFinanciere: synthese, visuels: [...visuels.values()] };
+  return { titre, parcelle, urbanisme, urbanismeSources, urbanismeMention, marche, bilan, syntheseFinanciere: synthese, visuels: [...visuels.values()], equipements };
 }
 
 /** Le projet porte-t-il assez de matière pour un dossier (au moins une des trois études) ? */

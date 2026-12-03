@@ -5,7 +5,7 @@
 // emplacement (aucune image de remplacement).
 import type { RefMedia } from '@shared/conversation/blocs';
 import { resoudreMediaSupabase } from '../medias';
-import { brochureDepuisProjet } from './brochure';
+import { brochureDepuisProjet, modeleBrochure, type ComplementsBrochure } from './brochure';
 import type { DocumentExport, ImageResolue } from './documentExport';
 import { dossierBanqueDepuisProjet } from './dossierBanque';
 import { donneesProjetDepuisConversation, type MessageProjet } from './donneesProjet';
@@ -53,12 +53,27 @@ async function imagesDu(d: DocumentExport): Promise<Map<string, ImageResolue>> {
   return res;
 }
 
-/** Construit le document depuis la conversation (jusqu'au message affiché) et le télécharge. */
-export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[]): Promise<DocumentExport> {
+/**
+ * Construit le document depuis la conversation (jusqu'au message affiché) et le télécharge. BROCHURE-2 : la brochure
+ * est mise en page par brochurePdf.ts / brochureWord.ts (version publique, rubriques vides masquées) avec les
+ * compléments saisis par l'utilisateur ; le DocumentExport renvoyé porte la liste des manques pour l'interface.
+ */
+export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[], complements: ComplementsBrochure = {}): Promise<DocumentExport> {
   const donnees = donneesProjetDepuisConversation(messages);
   const edite = new Date().toISOString().slice(0, 10);
-  const d = nature === 'dossier_banque' ? dossierBanqueDepuisProjet(donnees, edite) : brochureDepuisProjet(donnees, edite);
+  const d = nature === 'dossier_banque' ? dossierBanqueDepuisProjet(donnees, edite) : brochureDepuisProjet(donnees, edite, complements);
   const images = await imagesDu(d);
+  if (nature === 'brochure') {
+    const m = modeleBrochure(donnees, edite, complements);
+    if (format === 'pdf') {
+      const { construirePdfBrochure } = await import('./brochurePdf');
+      telecharger(construirePdfBrochure(m, images).output('blob'), `${m.nomFichier}.pdf`);
+      return d;
+    }
+    const [{ construireWordBrochure }, { Packer }] = await Promise.all([import('./brochureWord'), import('docx')]);
+    telecharger(await Packer.toBlob(construireWordBrochure(m, images)), `${m.nomFichier}.docx`);
+    return d;
+  }
   if (format === 'pdf') {
     const { construirePdfDocument } = await import('./documentExportPdf');
     telecharger(construirePdfDocument(d, images).output('blob'), `${d.nomFichier}.pdf`);

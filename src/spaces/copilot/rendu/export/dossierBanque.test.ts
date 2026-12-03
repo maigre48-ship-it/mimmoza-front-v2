@@ -173,9 +173,11 @@ test('dossier incomplet : chaque manque signalé, aucun montant inventé', () =>
   assert.match(ligne(cles, 'Nombre de logements')![1], /estimation/);
 });
 
-test('brochure : prix fourni par l’utilisateur, visuels réels marqués, emplacement sinon, mentions légales, aucun chiffre interne', () => {
+test('brochure : prix fourni par l’utilisateur, visuels réels marqués, rubriques vides masquées, mentions légales, aucun chiffre interne', () => {
+  // BROCHURE-2 : typographie française (espaces insécables) → comparaison sur le texte aux espaces normalisées ;
+  // version PUBLIQUE : une rubrique sans donnée est masquée (plus d'emplacement vide ni de « non renseignée »).
   const b = brochureDepuisProjet(complet(), EDITE);
-  const t = textesDuDocument(b).join('\n');
+  const t = textesDuDocument(b).join('\n').replace(/[\u00a0\u202f]/g, ' ');
   assert.match(t, /Prix moyen indicatif : 5 200 € par m² habitable \(TTC, base à confirmer\)/);
   assert.match(t, /neuf d’environ 16 logements \(programmation en cours, à confirmer\)/);
   const vis = b.sections.find((s) => s.titre === 'Visuels')!.elements;
@@ -186,10 +188,9 @@ test('brochure : prix fourni par l’utilisateur, visuels réels marqués, empla
   assert.doesNotMatch(t, /marge|prix de revient|\bconformes?\b/i);
   assert.doesNotMatch(t, INTERNE);
   const vide = brochureDepuisProjet(donneesProjetDepuisConversation([question, bilan({ sdp_m2: 800, foncier_eur: 400000 })]), EDITE);
-  const v = vide.sections.find((s) => s.titre === 'Visuels')!.elements;
-  assert.equal(v.length, 1);
-  assert.ok(v[0].type === 'visuel' && v[0].media === null);
-  assert.match(textesDuDocument(vide).join('\n'), /Prix : non renseignés/);
+  assert.equal(vide.sections.find((s) => s.titre === 'Visuels'), undefined);
+  assert.doesNotMatch(textesDuDocument(vide).join('\n'), /non renseign/i);
+  assert.ok(vide.manques.some((m) => /prix de vente/.test(m)));
   assert.ok(vide.manques.some((m) => /Visuels du projet/.test(m)));
 });
 
