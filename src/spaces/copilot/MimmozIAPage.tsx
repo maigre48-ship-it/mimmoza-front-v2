@@ -299,6 +299,8 @@ export default function MimmozIAPage() {
   const [attachError, setAttachError] = useState<string | null>(null);
   // V1.8 : téléversement + extraction du texte en cours (l'envoi attend).
   const [preparationPj, setPreparationPj] = useState<string | null>(null);
+  // CALCULS-NAVIGATEUR-1 : annulation de la préparation (lecture d'un plan lourd sur cet appareil).
+  const annulationPjRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // V1.8 : PDF jusqu'à 50 Mo (téléversés, texte extrait dans le navigateur),
@@ -310,14 +312,17 @@ export default function MimmozIAPage() {
     setPreparationPj(liste.length > 1 ? `Préparation de ${liste.length} fichiers…` : `Préparation de « ${liste[0].name} »…`);
     try {
       const st = useCopilotStore.getState();
+      const annulation = new AbortController();
+      annulationPjRef.current = annulation;
       const { acceptees, erreur } = await preparerPiecesJointes(liste, attachments, {
-        conversationId: st.currentConversationId, niveau: st.tier, surEtape: setPreparationPj,
+        conversationId: st.currentConversationId, niveau: st.tier, surEtape: setPreparationPj, signal: annulation.signal,
       });
       if (erreur) setAttachError(erreur);
       if (acceptees.length) {
         setAttachments((prev) => [...prev, ...acceptees.filter((a) => !prev.some((p) => p.id === a.id))]);
       }
     } finally {
+      annulationPjRef.current = null;
       setPreparationPj(null);
     }
   }, [attachments]);
@@ -1159,6 +1164,10 @@ export default function MimmozIAPage() {
               {(attachments.length > 0 || attachError || preparationPj) && (
                 <div className="mzia-attachments">
                   {preparationPj && <span className="mzia-chip__name" role="status">{preparationPj}</span>}
+                  {preparationPj && /^Plan « /.test(preparationPj) && (
+                    <button type="button" className="mzia-chip" onClick={() => annulationPjRef.current?.abort()}
+                      title="Arrêter la lecture du plan sur cet appareil (il sera lu par le service de calcul de Mimmoza)">Annuler la lecture</button>
+                  )}
                   {attachments.map((a) => (
                     <span key={a.id} className="mzia-chip" title={a.detail ? `${a.name} — ${a.detail}` : a.name}>
                       <Paperclip size={13} aria-hidden="true" />
