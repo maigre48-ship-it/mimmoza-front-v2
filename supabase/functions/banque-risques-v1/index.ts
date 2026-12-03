@@ -4,7 +4,7 @@
 // - No extra files/imports => no bundling "module not found"
 // - GeoRisques base: https://georisques.gouv.fr/api/v1
 // - GASPAR catnat/risques: latlon=lon,lat + rayon=meters
-// - PPR: /api/v1/ppr (latlon/rayon OR code_insee)
+// - PPR: GASPAR v1 pprn / pprt / pprm (point et commune) — RISQUES-2 : /api/v1/ppr n'existe plus
 // - Radon: /api/v1/radon (requires code_insee)
 // - Address geocoding: IGN Géoplateforme (data.geopf.fr)
 // - Cache via api_cache_get/api_cache_put
@@ -12,6 +12,7 @@
 // - Adds risks.scoring computed by scoreRisksV1()
 
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+import { FAMILLES_PPR, urlPprCommune, urlPprPoint } from '../ppr-detail-v1/logique.ts';
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -233,16 +234,12 @@ function buildCandidates(opts: {
     candidates.push({ key: "radon_missing_insee", url: `${GEORISQUES_BASE}/radon` });
   }
 
-  if (code_insee) {
-    candidates.push({
-      key: "ppr_code_insee",
-      url: `${GEORISQUES_BASE}/ppr?code_insee=${encodeURIComponent(code_insee)}`,
-    });
+  // RISQUES-2 (03/12) : /api/v1/ppr n'existe plus (404) → GASPAR v1 pprn / pprt / pprm, au point et à la commune.
+  // Clés « ppr_latlon_<famille> » et « ppr_code_insee_<famille> », relues ensemble par le scoring (préfixe « ppr_ »).
+  for (const f of FAMILLES_PPR) {
+    candidates.push({ key: `ppr_latlon_${f}`, url: urlPprPoint(f, lat, lng) });
+    if (code_insee) candidates.push({ key: `ppr_code_insee_${f}`, url: urlPprCommune(f, code_insee) });
   }
-  candidates.push({
-    key: "ppr_latlon",
-    url: `${GEORISQUES_BASE}/ppr?latlon=${encodeURIComponent(latlon)}&rayon=${encodeURIComponent(rayon)}`,
-  });
 
   if (debug && code_insee) {
     candidates.push({
@@ -252,10 +249,6 @@ function buildCandidates(opts: {
     candidates.push({
       key: "risques_code_insee_probe",
       url: `${GEORISQUES_BASE}/gaspar/risques?code_insee=${encodeURIComponent(code_insee)}`,
-    });
-    candidates.push({
-      key: "ppr_code_insee_probe",
-      url: `${GEORISQUES_BASE}/ppr?code_insee=${encodeURIComponent(code_insee)}&rayon=${encodeURIComponent(rayon)}`,
     });
   }
 
@@ -447,20 +440,21 @@ function scoreRisksV1(risks: any): RisksScore {
     });
   }
 
-  // PPR (accept either ppr_latlon or ppr_code_insee)
-  const pprOk =
-    (typeof status?.ppr_latlon === "number" && status.ppr_latlon >= 200 && status.ppr_latlon < 300) ||
-    (typeof status?.ppr_code_insee === "number" && status.ppr_code_insee >= 200 && status.ppr_code_insee < 300);
+  // PPR — RISQUES-2 : réponses GASPAR v1 (clés « ppr_* », une par famille et par portée), liste dans `content` ;
+  // dédoublonnées par idGaspar. Au moins une réponse 2xx = PPR vérifiés.
+  const clesPpr = Object.keys(status ?? {}).filter((k) => k.startsWith("ppr_") && typeof status[k] === "number" && status[k] >= 200 && status[k] < 300);
+  const pprOk = clesPpr.length > 0;
 
   if (pprOk) {
-    const pprPayload = results?.ppr_latlon ?? results?.ppr_code_insee;
-    const pprList =
-      pprPayload?.data ??
-      pprPayload?.results ??
-      (Array.isArray(pprPayload) ? pprPayload : []);
+    const vus = new Set<string>();
+    const pprList = clesPpr.flatMap((k) => {
+      const p = results?.[k];
+      return p?.content ?? p?.data ?? (Array.isArray(p) ? p : []);
+    }).filter((x: any) => { const id = String(x?.idGaspar ?? x?.id_gaspar ?? ""); if (!id) return true; if (vus.has(id)) return false; vus.add(id); return true; });
 
-    const count = Array.isArray(pprList) ? pprList.length : 0;
-    const text = JSON.stringify(pprList).toLowerCase();
+    const count = pprList.length;
+    // « PPRN-I » / « PPRi » = inondation ; « PPRT » = technologique (libellés GASPAR v1).
+    const text = JSON.stringify(pprList).toLowerCase().replace(/pprn-i\b|ppri\b/g, "inondation").replace(/\bpprt\b/g, "technologique");
 
     let penalty = 0;
     let sev: RiskSeverity = "low";
@@ -485,7 +479,7 @@ function scoreRisksV1(risks: any): RisksScore {
       confidence: 0.85,
       source: "georisques",
       evidence: [ev],
-      raw: pprPayload,
+      raw: { content: pprList },
     });
   } else {
     missing.push("ppr");

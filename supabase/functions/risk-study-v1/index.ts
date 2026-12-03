@@ -71,6 +71,7 @@
 // - Sources: Géorisques API (BRGM), IGN, data.gouv.fr
 // ============================================================================
 
+import { alea_rga, listeV1, pprDepuisGaspar, urlsRiskStudy } from './georisques.ts';
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 
 // ============================================================================
@@ -365,21 +366,16 @@ async function fetchGaspar(codeInsee: string): Promise<GasparData> {
       }
     }
 
-    const pprUrl = `${GEORISQUES_API}/gaspar/ppr?code_insee=${codeInsee}&page=1&page_size=${GASPAR_PPR_PAGE_SIZE}`;
-    const pprRes = await fetch(pprUrl, { signal: AbortSignal.timeout(10000) });
-
-    let pprList: Array<{ code: string; libelle: string; etat: string }> = [];
-    if (pprRes.ok) {
-      pprOk = true;
-      const pprData = await pprRes.json();
-      if (pprData?.data) {
-        pprList = pprData.data.map((p: Record<string, unknown>) => ({
-          code: p.id_gaspar || "",
-          libelle: p.libelle || "",
-          etat: p.etat || "",
-        }));
-      }
-    }
+    // RISQUES-2 : /gaspar/ppr n'existe plus → trois familles GASPAR v1 (pprn, pprt, pprm), à la commune.
+    const pprReponses = await Promise.all(urlsRiskStudy.ppr(codeInsee, GASPAR_PPR_PAGE_SIZE).map(async ({ famille, url }) => {
+      try {
+        const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
+        return { famille, json: r.ok ? await r.json() : null };
+      } catch { return { famille, json: null }; }
+    }));
+    const ppr = pprDepuisGaspar(pprReponses);
+    pprOk = ppr.ok;
+    const pprList: Array<{ code: string; libelle: string; etat: string; famille?: string }> = ppr.liste;
 
     return {
       catnat_count: catnatEvents.length,
@@ -497,9 +493,8 @@ async function fetchIcpe(lat: number, lon: number, radiusKm: number = 5): Promis
   };
 
   try {
-    const delta = radiusKm / 111;
-    const bbox = `${lon - delta},${lat - delta},${lon + delta},${lat + delta}`;
-    const url = `${GEORISQUES_API}/installations_classees?bbox=${bbox}&page=1&page_size=${ICPE_PAGE_SIZE}`;
+    // RISQUES-2 : recherche par point + rayon (la v1 n'accepte pas de bbox).
+    const url = urlsRiskStudy.icpe(lat, lon, radiusKm, ICPE_PAGE_SIZE);
 
     const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
     if (!res.ok) return indisponible;
@@ -591,18 +586,20 @@ async function fetchSis(lat: number, lon: number, codeInsee: string): Promise<Si
   const aucun: SisData = { count: 0, sites: [], risk_level: 'nul', coverage: 'ok' };
 
   try {
-    const url = `${GEORISQUES_API}/sis?code_insee=${codeInsee}&page=1&page_size=${SIS_PAGE_SIZE}`;
+    // RISQUES-2 : /sis n'existe plus → SSP « conclusions_sis » autour du point (1 km).
+    void codeInsee;
+    const url = urlsRiskStudy.sis(lat, lon, 1, SIS_PAGE_SIZE);
     const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
     if (!res.ok) return indisponible;
 
-    const data = await res.json();
-    if (!data?.data?.length) return aucun;
+    const data = { data: listeV1(await res.json()) };
+    if (!data.data.length) return aucun;
 
     const sites = data.data.map((s: Record<string, unknown>) => ({
-      id: s.id_sis || s.numero || "",
-      nom: s.nom || s.libelle || "Site pollué",
-      adresse: s.adresse || "",
-      commune: s.commune || "",
+      id: String(s.id_sis || s.numero || ""),
+      nom: String(s.nom || s.libelle || "Site pollué"),
+      adresse: String(s.adresse || ""),
+      commune: String(s.commune || s.nom_commune || ""),
       superficie_m2: s.superficie ? Number(s.superficie) : null,
     }));
 
@@ -642,9 +639,8 @@ async function fetchCavites(lat: number, lon: number, radiusKm: number = 3): Pro
   const aucune: CaviteData = { count: 0, cavites: [], risk_level: 'nul', coverage: 'ok' };
 
   try {
-    const delta = radiusKm / 111;
-    const bbox = `${lon - delta},${lat - delta},${lon + delta},${lat + delta}`;
-    const url = `${GEORISQUES_API}/cavites?bbox=${bbox}&page=1&page_size=${CAVITES_PAGE_SIZE}`;
+    // RISQUES-2 : recherche par point + rayon (la v1 n'accepte pas de bbox).
+    const url = urlsRiskStudy.cavites(lat, lon, radiusKm, CAVITES_PAGE_SIZE);
 
     const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
     if (!res.ok) return indisponible;
@@ -723,9 +719,8 @@ async function fetchMouvementsTerrain(lat: number, lon: number, radiusKm: number
   const aucun: MvtData = { count: 0, mouvements: [], risk_level: 'nul', coverage: 'ok' };
 
   try {
-    const delta = radiusKm / 111;
-    const bbox = `${lon - delta},${lat - delta},${lon + delta},${lat + delta}`;
-    const url = `${GEORISQUES_API}/mvt?bbox=${bbox}&page=1&page_size=${MVT_PAGE_SIZE}`;
+    // RISQUES-2 : recherche par point + rayon (la v1 n'accepte pas de bbox).
+    const url = urlsRiskStudy.mvt(lat, lon, radiusKm, MVT_PAGE_SIZE);
 
     const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
     if (!res.ok) return indisponible;
@@ -791,15 +786,12 @@ async function fetchArgiles(lat: number, lon: number): Promise<ArgilesData> {
   const empty: ArgilesData = { niveau_alea: null, risk_level: 'inconnu', coverage: 'no_data' };
 
   try {
-    const url = `${GEORISQUES_API}/argiles?latlon=${lon},${lat}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    // RISQUES-2 : /argiles n'existe plus → /rga (lecture tolérante : objet ou liste).
+    const res = await fetch(urlsRiskStudy.rga(lat, lon), { signal: AbortSignal.timeout(8000) });
     if (!res.ok) return empty;
 
-    const data = await res.json();
-    if (!data?.data?.length) return empty;
-
-    const argile = data.data[0];
-    const niveau = argile.niveau_alea || argile.exposition;
+    const niveau = alea_rga(await res.json());
+    if (!niveau) return empty;
 
     let riskLevel: RiskLevel = 'inconnu';
     if (niveau?.toLowerCase().includes('fort')) riskLevel = 'fort';
