@@ -252,3 +252,26 @@ export function ficheAvecHabillage<F extends object>(fiche: F, h: HabillageProje
   if (!THEMES_HABILLAGE.some((t) => h.themes[t])) return fiche;
   return { ...fiche, habillage_projet: ficheHabillage(h), ...(h.amenagement ? { amenagement_exterieur: h.amenagement } : {}) } as F;
 }
+
+/* ───────────────────────── UX-IMAGES-1 : « Mimmo choisit » par défaut ───────────────────────── */
+// Défaut du 02/12 (essais d'Albé) : le bouton de lancement restait grisé (« Habillez le projet pour lancer ») tant que
+// les 3 thèmes n'étaient pas choisis un par un. Principe validé : tout thème non choisi = « Mimmo choisit » (délégué)
+// PAR DÉFAUT, modifiable, jamais bloquant. Les fonctions ci-dessous n'altèrent pas `habillageComplet` / `gardeHabillage`
+// (toujours utilisés par le serveur) : elles complètent l'habillage AU MOMENT du lancement.
+
+/** Habillage complété : chaque thème non choisi devient « délégué » (Mimmo choisit), daté `le`. Pur. */
+export function habillageAvecDefauts(h: HabillageProjet, le: string): { habillage: HabillageProjet; parDefaut: ThemeHabillage[] } {
+  const parDefaut = themesManquants(h);
+  if (!parDefaut.length) return { habillage: h, parDefaut };
+  const themes = { ...h.themes };
+  for (const t of parDefaut) themes[t] = { mode: 'delegue', resume: null, le };
+  return { habillage: { ...h, themes }, parDefaut };
+}
+
+/** Phrase affichée près du bouton de lancement (vide si tout est déjà choisi). Pur. */
+export function phraseHabillageParDefaut(parDefaut: readonly ThemeHabillage[]): string {
+  if (!parDefaut.length) return '';
+  const noms = parDefaut.map((t) => `« ${DEFINITIONS_THEMES[t].titre} »`);
+  const liste = noms.length > 1 ? `${noms.slice(0, -1).join(', ')} et ${noms[noms.length - 1]}` : noms[0]!;
+  return `Mimmo choisit par défaut : ${liste}. Vous pouvez le modifier dans « Habillage du projet » avant de lancer.`;
+}

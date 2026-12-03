@@ -212,9 +212,9 @@ export function JarvisDraftPanel({ messages, conversationId, onOpenStudio, onPre
     dernierJetonParcours.current = jetonParcours;
     setNoteParcours(null);
     const defiler = (r: { current: HTMLElement | null }) => window.requestAnimationFrame(() => r.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }));
-    const versRendu = (feuille: CommandeRendu['feuille'], qualite?: CommandeRendu['qualite']) => {
+    const versRendu = (feuille: CommandeRendu['feuille'], qualite?: CommandeRendu['qualite'], lancer = false) => {
       if (!rendu) { setNoteParcours('Les images, films et visites se lancent depuis la 3D : préparez-la d’abord (étape 3).'); defiler(refParcours); return; }
-      setCommandeRendu((p) => ({ feuille, ...(qualite ? { qualite } : {}), jeton: (p?.jeton ?? 0) + 1 }));
+      setCommandeRendu((p) => ({ feuille, ...(qualite ? { qualite } : {}), ...(lancer ? { lancer: true } : {}), jeton: (p?.jeton ?? 0) + 1, emiseLe: Date.now() }));
     };
     switch (c.cible) {
       case 'parcours': defiler(refParcours); break;
@@ -234,8 +234,9 @@ export function JarvisDraftPanel({ messages, conversationId, onOpenStudio, onPre
       case 'feuille-film': versRendu('film'); break;
       case 'feuille-visite': versRendu('visite360'); break;
       // VIS-18b : l'aperçu du MÊME type (image rapide, film court, panoramas basse définition).
-      case 'apercu': versRendu(FEUILLE_DU_TYPE[c.type], 'apercu'); break;
-      case 'final': versRendu(FEUILLE_DU_TYPE[c.type], 'finale'); break;
+      // UX-IMAGES-1 (défaut n° 4) : « Lancer » de l'étape 7 / 8 dans le chat LANCE (un seul endroit) ; le panneau montre le suivi.
+      case 'apercu': versRendu(FEUILLE_DU_TYPE[c.type], 'apercu', true); break;
+      case 'final': versRendu(FEUILLE_DU_TYPE[c.type], 'finale', true); break;
       case 'resultats': versRendu(null); break;
       default: break;
     }

@@ -43,6 +43,8 @@ import { ETAPE_BIM, EVENEMENT_OUVRIR_BIM, type DemandeOuvertureBim } from '../st
 import { changerAffichageWorkspace, fermerWorkspace, ouvrirWorkspace, useWorkspaceStore, vueWorkspace } from '../workspace/workspace.store';
 import { classeAffichage, etapeDuDossier, EVENEMENT_OUVRIR_WORKSPACE, LIBELLES_WORKSPACE, montreParLeDossier, typeDepuisCibleUi2, workspacePrendCible } from '../workspace/workspaceLogique';
 import { estPlanDxf } from '../pieces-jointes/piecesJointesLogique';
+import { champsBriefDeLaConversation } from '@/spaces/promoteur/shared/briefProjet.store';
+import { changementFil, doitSuivreLeBas, estEnBas, signatureFil, type SignatureFil } from './defilementChat';
 
 export function CopilotChat({
   forceMode,
@@ -133,7 +135,7 @@ export function CopilotChat({
     const large = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1200px)').matches;
     ouvrirWorkspace({ type: 'projet3d', conversationId: currentConversationId ?? null, ...(large ? { affichage: 'large' as const } : {}) });
     setPleinEcran(false);
-    setHabillage((p) => ({ ouverte: true, demande, jeton: p.jeton + 1, conversation: currentConversationId ?? null }));
+    setHabillage((p) => ({ ouverte: true, demande, jeton: p.jeton + 1, emiseLe: Date.now(), conversation: currentConversationId ?? null }));
   }, [currentConversationId]);
   const habillageConversation = habillage.conversation === (currentConversationId ?? null) ? habillage : { ...habillage, ouverte: false, demande: null };
   const changerHabillage = useCallback((ouverte: boolean) => {
@@ -226,9 +228,29 @@ export function CopilotChat({
     void sendMessage(text, options).then(() => onMessageSent?.(text, options));
   };
 
+  // UX-IMAGES-1 (défaut n° 8) : on ne suit le bas que si l'utilisateur y est DÉJÀ (position relevée à chacun de ses
+  // défilements, donc AVANT le changement) et seulement à l'arrivée d'un nouveau message (ou pendant l'écriture de la
+  // réponse). Une mise à jour en place (carte de progression d'un rendu…) ne reprend jamais le défilement.
+  const enBasRef = useRef(true);
+  const signatureRef = useRef<SignatureFil | null>(null);
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages]);
+    const el = scrollRef.current;
+    if (!el) return;
+    const surDefilement = () => { enBasRef.current = estEnBas(el); };
+    el.addEventListener('scroll', surDefilement, { passive: true });
+    return () => el.removeEventListener('scroll', surDefilement);
+  }, []);
+  useEffect(() => {
+    const apres = signatureFil(currentConversationId ?? null, messages);
+    const changement = changementFil(signatureRef.current, apres);
+    signatureRef.current = apres;
+    const el = scrollRef.current;
+    if (!el || !doitSuivreLeBas(changement, enBasRef.current, apres)) return;
+    // Saut immédiat (pas d'animation) : une animation émettrait des positions intermédiaires « pas en bas » et ferait
+    // perdre le suivi de la réponse qui s'écrit.
+    el.scrollTo({ top: el.scrollHeight, behavior: 'auto' });
+    enBasRef.current = true;
+  }, [messages, currentConversationId]);
 
   // VIS-17 — parcours guidé : mêmes étapes et mêmes actions dans le panneau et dans la carte du chat.
   const parcoursEcran = useParcours(messages, currentConversationId ?? null, showStudioDraft);
@@ -311,6 +333,8 @@ export function CopilotChat({
       if (!demande.prise) setNoticeParcours('Le Studio ne peut pas s’ouvrir depuis cette page.');
       return;
     }
+    // UX-IMAGES-1 (défaut n° 4) : « Lancer » de l'étape 7 / 8 lance le rendu (une seule commande) ; l'espace de travail montre le suivi.
+    if (action.cible === 'apercu' || action.cible === 'final') setNoticeParcours('Lancement demandé : l’avancement s’affiche dans l’espace de travail, à droite.');
     commanderPanneau(action.cible);
   };
   // 23/11 — le chat est la trame principale : un clic sur une étape fait TOUJOURS son action ici (habillage, feuille des
@@ -484,10 +508,11 @@ export function CopilotChat({
             // 23/11 : la carte « Votre parcours » est la TRAME PRINCIPALE — toujours EN BAS du fil (après le dernier
             // message), une seule, dès que la conversation touche au parcours (ancre trouvée) ; jamais pendant une réponse.
             if (index !== messages.length - 1 || !ancreParcours || isStreaming || m.status === 'streaming' || !parcoursEcran.charge) return message;
-            return <Fragment key={m.id}>{message}<CarteParcours parcours={parcoursEcran.parcours} onAction={actionnerParcours}
+            return <Fragment key={m.id}>{message}<CarteParcours parcours={parcoursEcran.parcours} onAction={actionnerParcours} conversationId={currentConversationId ?? null}
               onType={parcoursEcran.choisirType} onDetail={() => commanderPanneau('parcours')} notice={noticeParcours}
               bim={<EtapesBimChat conversationId={currentConversationId ?? null} statutVolume={parcoursEcran.parcours.etapes.find((x) => x.cle === 'volume')?.statut ?? null} />}
               reglage={(e, ouvert) => reglageDeLEtape(e, { conversationId: currentConversationId ?? null, messages: messages as never, onSend: (t) => handleSend(t), dansLeChat: true, onOuvrirCarte: () => commanderPanneau('terrain-carte'),
+                vuesEtape: parcoursEcran.sources.rendu.vues, onValiderVues: (vues) => { try { if (currentConversationId) champsBriefDeLaConversation(currentConversationId, { reglages: { vues } }); } catch { /* sans étude : mémoire du parcours */ } },
                 ouvert: ouvert ? { cle: ouvert.cle, carte: false, jeton: ouvert.jeton } : null })} /></Fragment>;
           })
         )}

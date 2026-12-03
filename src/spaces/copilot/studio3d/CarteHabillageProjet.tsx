@@ -16,7 +16,7 @@ import { useMemo, useState } from 'react';
 import { useCopilotStore } from '../store/copilotStore';
 import type { ActionRun } from '../types/copilot.types';
 import {
-  DEFINITIONS_THEMES, habillageComplet, habillageDesTraces, lireAmenagementPartage, messageHabillageTermine, paramsTraceHabillage,
+  DEFINITIONS_THEMES, habillageAvecDefauts, habillageComplet, habillageDesTraces, lireAmenagementPartage, messageHabillageTermine, paramsTraceHabillage,
   rappelHabillage, resumeAmenagement, THEMES_HABILLAGE, type HabillageProjet, type ModeTheme, type ThemeHabillage, type TypeRenduHabillage,
 } from '@/lib/studio/habillageProjet';
 import { dernierMessagePersiste, envoyerCommandeStudio } from './pontCommandesSite';
@@ -30,6 +30,37 @@ import './CarteHabillageProjet.css';
 export function useHabillageProjet(): HabillageProjet {
   const runs = useCopilotStore((s) => s.actionRuns);
   return useMemo(() => habillageDesTraces(runs.map((r) => r.params)), [runs]);
+}
+
+/**
+ * UX-IMAGES-1 — « Mimmo choisit » par défaut : délègue d'un coup les thèmes non choisis, EXACTEMENT comme le bouton
+ * « Laisser Mimmo choisir » (trace de la conversation relue par le serveur + commande du Studio pour la déco et les
+ * extérieurs). Renvoie false si aucun message n'est encore rangé dans la conversation (rien n'est alors tracé).
+ */
+export function useDeleguerParDefaut(messageId: string): (themes: readonly ThemeHabillage[]) => boolean {
+  const conversationId = useCopilotStore((s) => s.currentConversationId);
+  const messages = useCopilotStore((s) => s.messages);
+  const remember = useCopilotStore((s) => s.rememberActionRun);
+  return (themes) => {
+    const attache = !messageId.startsWith('local-') ? messageId : dernierMessagePersiste(messages as never);
+    if (!attache || !themes.length) return false;
+    const le = new Date().toISOString();
+    for (const theme of themes) {
+      remember({
+        messageId: attache, actionKind: 'run_step', outcome: 'done', decidedBy: 'user', createdAt: le,
+        message: `${DEFINITIONS_THEMES[theme].titre} : Mimmo choisit (par défaut)`,
+        params: paramsTraceHabillage(theme, 'delegue', { resume: null, le }),
+      });
+      const c = DEFINITIONS_THEMES[theme].commandeMimmo;
+      if (c && conversationId) {
+        void envoyerCommandeStudio({
+          projetId: projetIdChat(conversationId), conversationId, messageId: attache, appelId: `habillage-${theme}-${attache}`,
+          libelle: c.libelle, commande: { id: c.id, params: c.params },
+        });
+      }
+    }
+    return true;
+  };
 }
 
 interface Props {
@@ -53,6 +84,9 @@ export function CarteHabillageProjet({ messageId, type, onSend, integree }: Prop
   const [suiteEnvoyee, setSuiteEnvoyee] = useState(false);
   const complet = habillageComplet(h);
   const rappel = rappelHabillage(h);
+  // UX-IMAGES-1 : un thème non choisi = « Mimmo choisit » par défaut (montré tel quel, modifiable, jamais bloquant).
+  const parDefaut = habillageAvecDefauts(h, '').parDefaut;
+  const deleguerParDefaut = useDeleguerParDefaut(messageId);
 
   const attache = !messageId.startsWith('local-') ? messageId : dernierMessagePersiste(messages as never);
 
@@ -111,7 +145,9 @@ export function CarteHabillageProjet({ messageId, type, onSend, integree }: Prop
   };
 
   const suite = () => {
-    if (!onSend || !complet || suiteEnvoyee) return;
+    if (!onSend || suiteEnvoyee) return;
+    // UX-IMAGES-1 : les thèmes non choisis partent en « Mimmo choisit » (traces écrites avant le message : le serveur les relit).
+    if (!complet && !deleguerParDefaut(parDefaut)) { setNote('Envoyez d’abord un message à Mimmo : le choix se range dans la conversation.'); return; }
     setSuiteEnvoyee(true);
     onSend(messageHabillageTermine(type));
   };
@@ -120,9 +156,9 @@ export function CarteHabillageProjet({ messageId, type, onSend, integree }: Prop
     <section className={`mz-hab${integree ? ' is-integree' : ''}`} aria-label="Habiller le projet">
       <div className="mz-hab__tete">
         <strong>{integree ? 'Habillage du projet' : 'Habiller le projet'}</strong>
-        <span className={`mz-hab__etat${complet ? ' is-ok' : ''}`}>{complet ? 'Tout est choisi' : `${THEMES_HABILLAGE.filter((t) => h.themes[t]).length} / 3 choisis`}</span>
+        <span className={`mz-hab__etat${complet ? ' is-ok' : ''}`}>{complet ? 'Tout est choisi' : `${THEMES_HABILLAGE.filter((t) => h.themes[t]).length} / 3 choisis · le reste : Mimmo`}</span>
       </div>
-      {!integree && <p className="mz-hab__sous">Avant de lancer le rendu, choisissez chaque thème dans le Studio ou laissez Mimmo choisir. Rien n’est débité ici.</p>}
+      {!integree && <p className="mz-hab__sous">Mimmo choisit par défaut ; modifiez un thème dans le Studio si vous le souhaitez. Rien n’est débité ici.</p>}
       <ul className="mz-hab__themes">
         {THEMES_HABILLAGE.map((t, i) => {
           const d = DEFINITIONS_THEMES[t];
@@ -133,6 +169,7 @@ export function CarteHabillageProjet({ messageId, type, onSend, integree }: Prop
               <div className="mz-hab__ligne">
                 <span className="mz-hab__titre">{d.titre}</span>
                 {c && <span className={`mz-hab__pastille${c.mode === 'delegue' ? ' is-delegue' : ''}`}>{c.mode === 'delegue' ? 'Mimmo choisit' : `${d.choisi.charAt(0).toUpperCase()}${d.choisi.slice(1)}`}</span>}
+                {!c && <span className="mz-hab__pastille is-delegue">Mimmo choisit (par défaut)</span>}
               </div>
               <p className="mz-hab__detail">{c ? rappel[i]!.replace(`${d.titre} : `, '') : d.detail}</p>
               <div className="mz-hab__actions">
@@ -163,9 +200,10 @@ export function CarteHabillageProjet({ messageId, type, onSend, integree }: Prop
       {note && <p className="mz-hab__note" role="status">{note}</p>}
       {!integree && onSend && (
         <div className="mz-hab__pied">
-          <button type="button" className="mz-hab__btn is-principal" disabled={!complet || suiteEnvoyee} onClick={suite}>
-            {suiteEnvoyee ? 'Devis demandé…' : complet ? 'Continuer : établir le devis' : 'Choisissez ou déléguez chaque thème'}
+          <button type="button" className="mz-hab__btn is-principal" disabled={suiteEnvoyee} onClick={suite}>
+            {suiteEnvoyee ? 'Devis demandé…' : 'Continuer : établir le devis'}
           </button>
+          {!complet && !suiteEnvoyee && <small className="mz-hab__note">Les thèmes non choisis seront choisis par Mimmo.</small>}
         </div>
       )}
     </section>

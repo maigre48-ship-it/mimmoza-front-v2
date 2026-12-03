@@ -33,6 +33,7 @@ import {
   type ResultatImage, type ResultatVisite, type TravailStudio, type TypeTravail, type VueImage,
 } from '@/lib/studio/travaux';
 import './FilmVisitePanel.css';
+import { commandeLanceType, demandeDeDefilementFraiche } from './defilementPanneau';
 // LOT X9 — image d'extension : jamais montrée sans vraie photo de la maison.
 import { extensionSansPhotoReelle } from './suiviRenduChat';
 import { photoRequiseDuResultat } from '@/lib/studio/photoReelle';
@@ -54,8 +55,8 @@ import { CarteScenarioFilm } from './CarteScenarioFilm';
 // VIS-57 — vraie barre de progression (étape en clair, %, temps restant estimé).
 import { BarreProgressionRendu } from './BarreProgressionRendu';
 // VIS-57 — « Habiller le projet » avant de lancer (matières, déco, extérieurs) ; l'aménagement extérieur part avec le travail.
-import { CarteHabillageProjet, useHabillageProjet } from './CarteHabillageProjet';
-import { ficheAvecHabillage, habillageComplet } from '@/lib/studio/habillageProjet';
+import { CarteHabillageProjet, useDeleguerParDefaut, useHabillageProjet } from './CarteHabillageProjet';
+import { ficheAvecHabillage, habillageAvecDefauts, phraseHabillageParDefaut } from '@/lib/studio/habillageProjet';
 import { derniereCarteScenarios } from './scenarioFilmChat';
 import { messageScenario } from '@/lib/studio/filmsChat';
 import type { ChatMessage } from '../types/copilot.types';
@@ -71,7 +72,9 @@ import { peutCommanderImage } from '@/lib/studio/commandeImageParcours';
 export const DEMANDE_SCENARIOS_FILM = 'Propose-moi 3 scénarios de film pour ce projet.';
 
 /** VIS-17 — commande d'une étape du parcours : ouvrir une feuille (et sa définition) ou montrer les rendus réalisés. */
-export interface CommandeRendu { feuille: TypeTravail | null; qualite?: QualiteImage; jeton: number }
+export interface CommandeRendu { feuille: TypeTravail | null; qualite?: QualiteImage; jeton: number; /** UX-IMAGES-1 : date du clic (ms) — défilement seulement si la demande est fraîche. */ emiseLe?: number;
+  /** UX-IMAGES-1 (défaut n° 4) : l'étape 7 / 8 du chat LANCE le rendu (options de la feuille) — demande fraîche seulement. */
+  lancer?: boolean }
 /**
  * VIS-28 — écran d'une étape du parcours : type du parcours (pas de nouveau choix Film / Visite / Image), étape affichée
  * et feuille à ouvrir d'office (null : rendus à revoir ou étape bloquée).
@@ -87,6 +90,8 @@ const reglagesVisite = (v: OptionsVisite): ReglagesVisite => ({ interieurs: v.in
 function vuesInitiales(conversationId: string): VueImage[] {
   let duBrief: readonly VueImage[] = [];
   try { duBrief = champsBriefDeLaConversation(conversationId)?.brief.rendu.vues ?? []; } catch { duBrief = []; }
+  // UX-IMAGES-1 : sans vues dans le brief, celles validées dans l'étape 6 du parcours (mémoire de la conversation).
+  if (!duBrief.length) duBrief = (lireMemoireParcours(conversationId).vues ?? []) as readonly VueImage[];
   const dispo = VUES_IMAGE.filter(v => duBrief.includes(v));
   return dispo.length ? dispo.slice(0, MAX_VUES_PAR_IMAGE) : [...optionsParDefaut('image').vues];
 }
@@ -127,6 +132,9 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
   const [disponible, setDisponible] = useState<boolean | null>(null);
   const [travaux, setTravaux] = useState<TravailStudio[]>([]);
   const habillage = useHabillageProjet();
+  // UX-IMAGES-1 (défaut n° 1) : thème non choisi = « Mimmo choisit » par défaut, jamais bloquant.
+  const deleguerParDefaut = useDeleguerParDefaut(`local-espace3d-habillage-${conversationId}`);
+  const phraseParDefaut = phraseHabillageParDefaut(habillageAvecDefauts(habillage, '').parDefaut);
   const [feuille, setFeuille] = useState<TypeTravail | null>(null);
   // VIS-17 : réglages film / visite repris de la mémoire du parcours (personnalisation gardée d'une visite à l'autre).
   const [film, setFilm] = useState<OptionsFilm>(() => ({ ...optionsParDefaut('film'), ...(lireMemoireParcours(conversationId).film as Partial<OptionsFilm> | null ?? {}) }));
@@ -218,6 +226,7 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
   const dernierJetonCommande = useRef(0);
   useEffect(() => {
     if (!commande || jetonCommande === 0 || jetonCommande === dernierJetonCommande.current) return;
+    const precedentJeton = dernierJetonCommande.current;
     dernierJetonCommande.current = jetonCommande;
     if (commande.feuille) {
       ouvrirFeuille(commande.feuille);
@@ -225,7 +234,18 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
       // VIS-18b : film / visite — l'étape 7 ouvre la feuille en aperçu, l'étape 8 en finale.
       if (commande.feuille !== 'image') setDefinitionFV(commande.qualite ?? 'finale');
     } else setFeuille(null);
-    racine.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    // UX-IMAGES-1 (défaut n° 7) : au remontage du panneau pendant le suivi, le même vieux jeton ne refait plus défiler.
+    const fraiche = demandeDeDefilementFraiche({ jeton: jetonCommande, dejaTraite: precedentJeton, emiseLe: commande.emiseLe, maintenant: Date.now() });
+    if (fraiche) racine.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    // UX-IMAGES-1 (défaut n° 4) : lancement commandé par le chat (jamais au remontage : demande fraîche et datée exigée).
+    const typeLance = commandeLanceType(commande, fraiche, filmParScenario);
+    if (typeLance === 'image') {
+      const optionsImage: OptionsImage = ambianceChoisie ? image : (({ ambiance: _a, ...reste }) => reste)(image);
+      void lancerTravail('image', { ...optionsImage, ...(commande.qualite ? { qualite: commande.qualite } : {}) });
+    } else if (typeLance) {
+      const apercuFV = commande.qualite === 'apercu' ? { qualite: 'apercu' as const } : {};
+      void lancerTravail(typeLance, typeLance === 'film' ? { ...film, ...apercuFV } : { ...visite, ...apercuFV });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jetonCommande]);
   // VIS-28 : l'écran d'une étape de rendu s'ouvre DIRECTEMENT sur la feuille du type du parcours — à l'arrivée (étape
@@ -250,11 +270,12 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
    */
   const lancerTravail = async (type: TypeTravail, options: unknown, relanceDe?: string) => {
     if (lancement) return;
-    // VIS-57 : aucun rendu tant que chaque thème de l'habillage n'est pas choisi ou délégué.
-    if (!habillageComplet(habillage)) { if (relanceDe) ouvrirFeuille(type); setMessage('Habillez d’abord le projet : choisissez ou déléguez chaque thème (matières, déco, extérieurs).'); return; }
+    // UX-IMAGES-1 (remplace la garde VIS-57 côté site) : les thèmes non choisis partent en « Mimmo choisit ».
+    const { habillage: habillageLance, parDefaut } = habillageAvecDefauts(habillage, new Date().toISOString());
     const terrain = parcelleRetenue(conversationId);
     if (!terrain) { if (relanceDe) ouvrirFeuille(type); else setTerrainManquant(true); return; }
     setLancement(true);
+    if (parDefaut.length) deleguerParDefaut(parDefaut);
     if (relanceDe) setRelance(relanceDe);
     setMessage('');
     try {
@@ -274,7 +295,7 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
       const dessin = await projetDeLaConversationRelu(conversationId);
       const avecDessin = travailAvecModele(travail.valeur, dessin?.modele ?? null, dessin?.portee ?? null);
       // VIS-57 : habillage choisi + aménagement extérieur placé par l'utilisateur (fiche.amenagement_exterieur).
-      const r = await creerTravail({ ...avecDessin.travail, fiche: ficheAvecHabillage(avecDessin.travail.fiche, habillage) });
+      const r = await creerTravail({ ...avecDessin.travail, fiche: ficheAvecHabillage(avecDessin.travail.fiche, habillageLance) });
       if (!r.disponible) { setDisponible(false); setFeuille(null); return; }
       setTravaux(liste => [r.valeur, ...liste.filter(x => x.id !== r.valeur.id)]);
       if (!relanceDe) setFeuille(null);
@@ -517,8 +538,9 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
             <small>Elle s’applique aux abords (rue, jardins, voisins, passants). Vos bâtiments ne sont jamais modifiés. {ambianceIA.length}/300</small>
           </label>}
           {message && <p className="mzia-rendu__erreur" role="alert">{message}</p>}
-          <button type="button" className="mzia-rendu__lancer" disabled={lancement || terrainManquant || !habillageComplet(habillage)} onClick={() => void lancer()}>
-            {lancement ? <><Loader2 size={16} className="mzia-rendu__tourne" /> Lancement…</> : habillageComplet(habillage) ? 'Lancer' : 'Habillez le projet pour lancer'}
+          {phraseParDefaut && <p className="mzia-rendu__estimation" role="note">{phraseParDefaut}</p>}
+          <button type="button" className="mzia-rendu__lancer" disabled={lancement || terrainManquant} title={terrainManquant ? 'Confirmez d’abord l’emplacement du terrain (ci-dessus).' : undefined} onClick={() => void lancer()}>
+            {lancement ? <><Loader2 size={16} className="mzia-rendu__tourne" /> Lancement…</> : terrainManquant ? 'Confirmez le terrain pour lancer' : 'Lancer'}
           </button>
           <small>Vous serez prévenu ici quand ce sera prêt. Vous pouvez continuer à travailler.</small>
         </div>}

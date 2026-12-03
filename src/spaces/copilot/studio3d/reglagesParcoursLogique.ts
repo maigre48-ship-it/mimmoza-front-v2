@@ -10,6 +10,7 @@ import { fondDe, LIBELLES_FOND, type FondImage, type OptionsFond, type PhotoClie
 import { lireContour, type LonLat } from '../../../lib/studio/couverturePhotoRue.ts';
 import { lireDevisFond, type DevisFond } from './choixFond.ts';
 import type { MessageOutils } from './preparationStudio.ts';
+import { libelleCourtVue, MAX_VUES_PAR_IMAGE, PACK_PLAQUETTE, type VueCatalogue } from '../../../lib/studio/catalogueVues.ts';
 
 /** Fond à mémoriser pour un choix (étude : objet vide, la valeur par défaut n'est jamais recopiée). */
 export function fondDuChoix(fond: FondImage, photo?: PhotoClientOption | null): OptionsFond {
@@ -69,4 +70,23 @@ export function messageFondParcours(fond: OptionsFond): string {
 /** Résumé d'une ligne du fond (étape 6). */
 export function resumeFond(fond: OptionsFond | null): string {
   return fond ? `Fond : ${LIBELLES_FOND[fondDe(fond)].toLowerCase()}.` : 'Fond : étude seule (par défaut) — ou photo de la rue, ou votre photo.';
+}
+
+/**
+ * UX-IMAGES-1 (défaut n° 3) — confirmation affichée JUSTE SOUS les tuiles du fond : « Étude seule » (ou une photo)
+ * choisie ne confirmait rien. null : aucun fond choisi.
+ */
+export function confirmationFond(fond: OptionsFond | null): string | null {
+  return fond ? `Fond retenu : « ${LIBELLES_FOND[fondDe(fond)]} ».` : null;
+}
+
+/** Vues validées par « Valider l'étape » : celles déjà choisies (brief), sinon celles proposées par l'étape (pack plaquette). */
+export function vuesAValider(choisies: readonly VueCatalogue[] | null | undefined): VueCatalogue[] {
+  const v = choisies?.length ? choisies : PACK_PLAQUETTE;
+  return [...v].slice(0, MAX_VUES_PAR_IMAGE);
+}
+
+/** Libellé du bouton de validation de l'étape 6, à côté des tuiles. */
+export function libelleValiderEtapeVues(vues: readonly VueCatalogue[]): string {
+  return `Valider l’étape : ${String(vues.length)} vue${vues.length > 1 ? 's' : ''} (${vues.map(libelleCourtVue).join(', ')})`;
 }
