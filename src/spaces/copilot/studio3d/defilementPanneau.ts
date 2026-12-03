@@ -20,3 +20,13 @@ export function demandeDeDefilementFraiche(p: { jeton: number; dejaTraite: numbe
   if (p.emiseLe === undefined || p.emiseLe === null) return true;
   return p.maintenant - p.emiseLe >= 0 && p.maintenant - p.emiseLe <= (p.delai ?? DELAI_DEMANDE_FRAICHE_MS);
 }
+
+/**
+ * UX-IMAGES-1 (défaut n° 4) — type de rendu à LANCER pour une commande d'étape venue du chat, ou null. Jamais sans
+ * demande fraîche (un remontage ne relance rien) ; jamais un film quand il se commande par la carte de scénario du chat.
+ */
+export function commandeLanceType<T extends string>(c: { lancer?: boolean; feuille: T | null; emiseLe?: number } | null | undefined, fraiche: boolean, filmParScenario: boolean): T | null {
+  if (!c?.lancer || !fraiche || c.emiseLe === undefined || !c.feuille) return null;
+  if (c.feuille === 'film' && filmParScenario) return null;
+  return c.feuille;
+}

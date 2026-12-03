@@ -31,7 +31,7 @@ import {
   type ResultatImage, type ResultatVisite, type TravailStudio, type TypeTravail, type VueImage,
 } from '@/lib/studio/travaux';
 import './FilmVisitePanel.css';
-import { demandeDeDefilementFraiche } from './defilementPanneau';
+import { commandeLanceType, demandeDeDefilementFraiche } from './defilementPanneau';
 // LOT X9 — image d'extension : jamais montrée sans vraie photo de la maison.
 import { extensionSansPhotoReelle } from './suiviRenduChat';
 import { photoRequiseDuResultat } from '@/lib/studio/photoReelle';
@@ -66,7 +66,9 @@ import { LIBELLE_BOUTON_REVUE, mediasDuPanneau, type MediaAffichePanneau } from 
 export const DEMANDE_SCENARIOS_FILM = 'Propose-moi 3 scénarios de film pour ce projet.';
 
 /** VIS-17 — commande d'une étape du parcours : ouvrir une feuille (et sa définition) ou montrer les rendus réalisés. */
-export interface CommandeRendu { feuille: TypeTravail | null; qualite?: QualiteImage; jeton: number; /** UX-IMAGES-1 : date du clic (ms) — défilement seulement si la demande est fraîche. */ emiseLe?: number }
+export interface CommandeRendu { feuille: TypeTravail | null; qualite?: QualiteImage; jeton: number; /** UX-IMAGES-1 : date du clic (ms) — défilement seulement si la demande est fraîche. */ emiseLe?: number;
+  /** UX-IMAGES-1 (défaut n° 4) : l'étape 7 / 8 du chat LANCE le rendu (options de la feuille) — demande fraîche seulement. */
+  lancer?: boolean }
 /**
  * VIS-28 — écran d'une étape du parcours : type du parcours (pas de nouveau choix Film / Visite / Image), étape affichée
  * et feuille à ouvrir d'office (null : rendus à revoir ou étape bloquée).
@@ -82,6 +84,8 @@ const reglagesVisite = (v: OptionsVisite): ReglagesVisite => ({ interieurs: v.in
 function vuesInitiales(conversationId: string): VueImage[] {
   let duBrief: readonly VueImage[] = [];
   try { duBrief = champsBriefDeLaConversation(conversationId)?.brief.rendu.vues ?? []; } catch { duBrief = []; }
+  // UX-IMAGES-1 : sans vues dans le brief, celles validées dans l'étape 6 du parcours (mémoire de la conversation).
+  if (!duBrief.length) duBrief = (lireMemoireParcours(conversationId).vues ?? []) as readonly VueImage[];
   const dispo = VUES_IMAGE.filter(v => duBrief.includes(v));
   return dispo.length ? dispo.slice(0, MAX_VUES_PAR_IMAGE) : [...optionsParDefaut('image').vues];
 }
@@ -216,8 +220,16 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
       if (commande.feuille !== 'image') setDefinitionFV(commande.qualite ?? 'finale');
     } else setFeuille(null);
     // UX-IMAGES-1 (défaut n° 7) : au remontage du panneau pendant le suivi, le même vieux jeton ne refait plus défiler.
-    if (demandeDeDefilementFraiche({ jeton: jetonCommande, dejaTraite: precedentJeton, emiseLe: commande.emiseLe, maintenant: Date.now() })) {
-      racine.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    const fraiche = demandeDeDefilementFraiche({ jeton: jetonCommande, dejaTraite: precedentJeton, emiseLe: commande.emiseLe, maintenant: Date.now() });
+    if (fraiche) racine.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    // UX-IMAGES-1 (défaut n° 4) : lancement commandé par le chat (jamais au remontage : demande fraîche et datée exigée).
+    const typeLance = commandeLanceType(commande, fraiche, filmParScenario);
+    if (typeLance === 'image') {
+      const optionsImage: OptionsImage = ambianceChoisie ? image : (({ ambiance: _a, ...reste }) => reste)(image);
+      void lancerTravail('image', { ...optionsImage, ...(commande.qualite ? { qualite: commande.qualite } : {}) });
+    } else if (typeLance) {
+      const apercuFV = commande.qualite === 'apercu' ? { qualite: 'apercu' as const } : {};
+      void lancerTravail(typeLance, typeLance === 'film' ? { ...film, ...apercuFV } : { ...visite, ...apercuFV });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jetonCommande]);
