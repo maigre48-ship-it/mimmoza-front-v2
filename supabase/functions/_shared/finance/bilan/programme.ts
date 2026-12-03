@@ -18,7 +18,7 @@
 // =============================================================================
 
 import { calculerBilanUnique } from './moteur.ts';
-import type { Ajustements, EntreesBilan, RecetteLot, ResultatBilanUnique } from './types.ts';
+import type { Ajustements, EntreesBilan, LotTravaux, RecetteLot, ResultatBilanUnique } from './types.ts';
 
 /** Hypothèse par défaut du programme : valeur + source (« [H] » quand elle n'est pas une règle officielle). */
 interface DefautProgramme { readonly valeur: number | string; readonly unite: string; readonly libelle: string; readonly source: string; readonly h: boolean }
@@ -69,6 +69,8 @@ export interface EntreesProgramme {
   readonly regimeAcquisition?: 'promoteur' | 'droit_commun';
   readonly coutTravauxEurM2Sdp?: number;
   readonly travauxEur?: number;
+  /** C2-BIM : travaux par corps d'état tirés de la DPGF de la maquette (src/lib/bim/dpgfVersBilan.ts) — prioritaire. */
+  readonly travauxParLot?: { readonly lots: readonly LotTravaux[]; readonly source: string };
   readonly taxeAmenagement?: { readonly tauxCommunalPct?: number; readonly tauxDepartementalPct?: number; readonly ileDeFrance?: boolean };
   readonly taux?: { readonly moePct?: number; readonly assuranceDoPct?: number; readonly aleasPct?: number; readonly commercialisationPctCa?: number };
   readonly fondsPropresEur?: number;
@@ -224,7 +226,12 @@ export function entreesDepuisProgramme(p: EntreesProgramme, prixLlsForce?: numbe
 
   // ── Travaux ──
   let base: EntreesBilan['construction']['base'];
-  if (fini(p.travauxEur) && p.travauxEur > 0) { base = { mode: 'montant', montantHT: p.travauxEur, libelle: 'Travaux (montant)' }; fournie('travauxEur', 'Travaux (montant HT)', p.travauxEur, '€ HT'); }
+  const lotsDpgf = (p.travauxParLot?.lots ?? []).filter((l) => fini(l.montantHT) && l.montantHT > 0);
+  if (lotsDpgf.length) {
+    base = { mode: 'lots', lots: lotsDpgf };
+    hyps.push({ cle: 'travauxParLot', libelle: 'Travaux par corps d’état (DPGF)', valeur: euro(lotsDpgf.reduce((s, l) => s + l.montantHT, 0)), unite: '€ HT', provenance: prov('travauxParLot'), source: p.travauxParLot?.source || src('travauxParLot') });
+    if ((fini(p.travauxEur) && p.travauxEur > 0) || (fini(p.coutTravauxEurM2Sdp) && p.coutTravauxEurM2Sdp > 0)) avertissements.push('Coût des travaux donné en plus de la DPGF : la DPGF fait foi, l’autre valeur n’est pas comptée');
+  } else if (fini(p.travauxEur) && p.travauxEur > 0) { base = { mode: 'montant', montantHT: p.travauxEur, libelle: 'Travaux (montant)' }; fournie('travauxEur', 'Travaux (montant HT)', p.travauxEur, '€ HT'); }
   else if (fini(p.coutTravauxEurM2Sdp) && p.coutTravauxEurM2Sdp > 0) { base = { mode: 'ratio', coutEurM2Sdp: p.coutTravauxEurM2Sdp, coefficientRegional: 1 }; fournie('coutTravauxEurM2Sdp', 'Coût des travaux', p.coutTravauxEurM2Sdp, '€/m² SDP HT'); }
   else {
     base = { mode: 'ratio' };
