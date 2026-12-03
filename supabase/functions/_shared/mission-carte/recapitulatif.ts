@@ -10,7 +10,8 @@ const ETAPE: Readonly<Record<string, StatutEtape>> = {
   devis: 'en_attente', en_attente: 'en_attente', en_cours: 'en_cours', attente_utilisateur: 'attente_utilisateur',
   livre: 'termine', echec: 'echec', rembourse: 'echec', retire: 'annule', annule: 'annule',
 };
-const TYPE_LIVRABLE: Partial<Record<CodeModule, TypeLivrable>> = { M05: 'etude_marche', M06: 'faisabilite', M13: 'bilan' };
+// MISSION-CARTE-2 : M17 / M18 prêts pour leurs exécutants (branches dossier-banque-1 / brochure-2), types déjà au contrat.
+const TYPE_LIVRABLE: Partial<Record<CodeModule, TypeLivrable>> = { M05: 'etude_marche', M06: 'faisabilite', M13: 'bilan', M17: 'dossier_banque', M18: 'brochure' };
 const j = (n: number) => `${n} jetons (${String(eurDepuisJetons(n)).replace('.', ',')} € HT)`;
 
 export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o: { fictif: boolean; missionId: string }): Bloc[] {

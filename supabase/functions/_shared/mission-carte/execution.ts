@@ -106,6 +106,24 @@ export interface ParametresExecution {
   readonly executeurs: Executeurs;
   readonly port: PortFacturationMission;
   readonly maintenant: number;
+  /**
+   * MISSION-CARTE-2 — garde de durée (exécution réelle dans une fonction Edge, horloge murale ≈ 150 s) : délai d'UN
+   * module (dépassé → panne : rien de montré = remboursé), et échéance globale (après elle, aucun module ne démarre ;
+   * la clôture rembourse les modules non démarrés). Absents : aucune limite (simulation, tests de CONFIG-1).
+   */
+  readonly delaiModuleMs?: number;
+  readonly echeance?: number;
+  readonly horloge?: () => number;
+}
+
+/** Délai dépassé d'un module : une panne comme une autre (aucun débit si rien n'a été montré). */
+function avecDelai<T>(promesse: Promise<T>, ms: number | undefined, code: CodeModule): Promise<T> {
+  if (!ms || !Number.isFinite(ms) || ms <= 0) return promesse;
+  let minuteur: ReturnType<typeof setTimeout> | undefined;
+  const delai = new Promise<never>((_, rejeter) => {
+    minuteur = setTimeout(() => rejeter(new PanneModule(`délai dépassé (${Math.round(ms / 1000)} s) pour ${code}`)), ms);
+  });
+  return Promise.race([promesse, delai]).finally(() => { if (minuteur !== undefined) clearTimeout(minuteur); });
 }
 
 export async function executerMission(p: ParametresExecution): Promise<RapportExecution> {
@@ -123,8 +141,14 @@ export async function executerMission(p: ParametresExecution): Promise<RapportEx
   const emissions: EmissionBlocs[] = [];
   const livres = new Map<CodeModule, ResultatModule>();
   const lignes = [...p.devis.lignes].sort((a, b) => a.ordre - b.ordre);
+  const horloge = p.horloge ?? Date.now;
   for (const ligne of lignes) {
     const code = ligne.code;
+    if (p.echeance !== undefined && horloge() >= p.echeance) {
+      // Échéance atteinte : rien d'autre ne démarre ; la clôture rembourse ce qui n'a pas démarré.
+      journal.push(`${code} : non démarré (temps de la mission écoulé)`);
+      continue;
+    }
     const avant = p.port.etat(code);
     if (avant?.regle) { journal.push(`${code} : ${avant.statut} (${avant.raison ?? ''})`); continue; }
     const ex = p.executeurs[code];
@@ -135,13 +159,13 @@ export async function executerMission(p: ParametresExecution): Promise<RapportEx
       continue;
     }
     try {
-      const res = await ex({
+      const res = await avecDelai(ex({
         ligne, livres,
         montrerPartiel: async (blocs) => {
           await p.port.marquerVisible(code); // AVANT l'envoi au chat (§ 8.1)
           emissions.push({ code, blocs, partiel: true });
         },
-      });
+      }), p.delaiModuleMs, code);
       if (!res.artefacts.length) throw new PanneModule('livrable sans artefact vérifié');
       await p.port.marquerVisible(code);
       emissions.push({ code, blocs: res.blocs, partiel: false });

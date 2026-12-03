@@ -54,6 +54,8 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
     ctx.envoyer(messageValidation({
       missionId: bloc.missionId, selection, totalJetons: devis.total_jetons,
       versionGrille: devis.version_grille, empreinteCatalogue: devis.empreinte_catalogue,
+      // MISSION-CARTE-2 : l'adresse du configurateur accompagne la validation (elle ne change jamais le devis).
+      ...(bloc.adresse ? { adresse: bloc.adresse } : {}),
     }, ctx.projetId));
     setPhase('envoyee');
   };

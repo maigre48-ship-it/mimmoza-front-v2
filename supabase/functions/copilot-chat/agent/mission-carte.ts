@@ -7,12 +7,15 @@
 // INTERRUPTEUR : COPILOT_MISSION_CARTE=actif (ÉTEINT par défaut). Éteint, l'outil n'est PAS dans TOOLS : ce que voit
 // le modèle (golden T0.4) et le registre (registre.json) sont inchangés.
 //
-// Ce lot n'exécute que des modules FICTIFS (simulation.ts) avec un port de facturation EN MÉMOIRE : aucune écriture en
-// base, aucun débit réel. Le branchement des vrais exécutants et des RPC MC-0 est le lot MC-6 (§ 6.1).
+// Deux modes :
+//   · RÉEL (MISSION-CARTE-2) : `deps.reel` fourni par index.ts quand l'interrupteur est allumé — solde de credit_accounts,
+//     port Supabase (RPC MC-0, _shared/mission-carte/port-supabase.ts), exécutants branchés sur les moteurs existants
+//     (agent/mission-carte-reels.ts), pré-vol des services, délai par module et durée maximale ;
+//   · SIMULATION (CONFIG-1) : sans `deps.reel` — modules FICTIFS (simulation.ts), port EN MÉMOIRE ; tests et démonstration.
 // =============================================================================
 
 import { packMission } from '../../_shared/billing/catalogue.ts';
-import type { Bloc, MessageBlocs } from '../../_shared/conversation/blocs.ts';
+import type { Bloc, MessageBlocs, ModuleImpossible } from '../../_shared/conversation/blocs.ts';
 import {
   PACK_PAR_DEFAUT, blocConfigurateur, devisDeSelection, lireValidation, missionCarteActive, selectionDuPack,
   type ValidationMission,
@@ -68,12 +71,35 @@ export function consigneMissionCarte(validation: ValidationMission | null): stri
 /** Validation explicite portée par le message reçu (posée dans le contexte du tour par index.ts). */
 export const actionMissionDuMessage = (texte: string): ValidationMission | null => lireValidation(texte);
 
+/**
+ * MISSION-CARTE-2 — mode RÉEL (fourni par index.ts quand l'interrupteur est allumé) : solde lu dans credit_accounts,
+ * port de facturation Supabase (RPC MC-0), exécutants branchés sur les moteurs existants, pré-vol des services.
+ * Absent : SIMULATION de CONFIG-1 (données fictives, port en mémoire) — tests et démonstration seulement.
+ */
+export interface ModeReelMissionCarte {
+  /** Identité VÉRIFIÉE (JWT du chat) ; null → refus, rien n'est lancé ni débité. */
+  readonly userId: string | null;
+  lireSolde(): Promise<number | null>;
+  creerPort(v: ValidationMission): PortFacturationMission;
+  executeurs(v: ValidationMission): Executeurs;
+  /** Modules impossibles sur ce serveur (service non branché) : retirés du devis, au configurateur comme à la validation. */
+  readonly impossibles: readonly ModuleImpossible[];
+  /** Délai d'un module et durée maximale de la mission (horloge murale de la fonction). */
+  readonly delaiModuleMs?: number;
+  readonly dureeMaxMs?: number;
+}
+
 export interface DependancesMissionCarte {
   maintenant?: () => number;
   nouvelId?: () => string;
   executeurs?: Executeurs;
   port?: (soldeJetons: number) => PortFacturationMission;
+  reel?: ModeReelMissionCarte;
 }
+
+/** Durées par défaut du mode réel (fonction Edge : ≈ 150 s d'horloge murale par requête, modèle compris). */
+export const DELAI_MODULE_MS = 40_000;
+export const DUREE_MAX_MISSION_MS = 95_000;
 
 /** Solde FICTIF de la simulation (aucun solde réel n'est lu ni modifié dans ce lot). */
 export const SOLDE_FICTIF_JETONS = 2000;
@@ -95,6 +121,7 @@ export async function executerOutilMissionCarte(
   const nouvelId = deps.nouvelId ?? (() => `mc-${crypto.randomUUID()}`);
   const operation = input.operation;
   const adresseBrute = typeof input.adresse === 'string' && input.adresse.trim() ? input.adresse.trim().slice(0, 200) : null;
+  if (deps.reel) return await executerReel(input, ctx, deps.reel, { maintenant, horloge: deps.maintenant ?? Date.now, projetId, nouvelId, adresseBrute });
 
   if (operation === 'proposer' || operation === 'devis') {
     const selection = operation === 'devis' && Array.isArray(input.modules)
@@ -159,4 +186,102 @@ export async function executerOutilMissionCarte(
   }
 
   return { status: 'error', source: SOURCE, message: 'operation attendue : proposer, devis ou valider.' };
+}
+
+// ── MISSION-CARTE-2 : mode réel ─────────────────────────────────────────────
+
+const SOURCE_REEL = 'mission-carte';
+
+async function executerReel(
+  input: Record<string, unknown>,
+  ctx: { projet_id?: unknown; mission_carte_action?: unknown },
+  reel: ModeReelMissionCarte,
+  o: { maintenant: number; horloge: () => number; projetId: string | null; nouvelId: () => string; adresseBrute: string | null },
+): Promise<Sortie> {
+  const operation = input.operation;
+  if (!reel.userId) {
+    return { status: 'error', source: SOURCE_REEL, message: 'Identité non vérifiée : la mission à la carte demande d’être connecté. Rien n’est lancé ni débité.' };
+  }
+  const impossibles = reel.impossibles;
+
+  if (operation === 'proposer' || operation === 'devis') {
+    if (operation === 'proposer' && !o.adresseBrute) {
+      return { status: 'error', source: SOURCE_REEL, message: 'Il manque l’adresse du terrain : demande-la (numéro, voie, commune) avant d’afficher le configurateur. Rien n’est débité.' };
+    }
+    const selection = operation === 'devis' && Array.isArray(input.modules)
+      ? input.modules.filter((x): x is string => typeof x === 'string')
+      : selectionDuPack(typeof input.pack === 'string' && packMission(input.pack) ? input.pack : PACK_PAR_DEFAUT);
+    const solde = await reel.lireSolde();
+    const bloc = blocConfigurateur({
+      missionId: o.nouvelId(),
+      titre: o.adresseBrute ? `Votre dossier pour ${o.adresseBrute}` : 'Votre dossier à la carte',
+      adresse: o.adresseBrute, selection, impossibles, soldeJetons: solde,
+    });
+    const devis = devisDeSelection(bloc.selection, { maintenant: o.maintenant, impossibles });
+    return {
+      status: 'ok', source: SOURCE_REEL,
+      message: 'Configurateur affiché dans le chat. Les prix et le total viennent du catalogue et du calcul du devis : ne les recalcule pas. ' +
+        'Invite l’utilisateur à cocher ses modules puis à cliquer « Valider la mission » ; rien n’est réservé ni débité avant sa confirmation explicite. ' +
+        (impossibles.length ? `Modules indisponibles ici : ${impossibles.map((i) => `${i.code} (${i.raison})`).join(', ')}. ` : ''),
+      data: {
+        kind: 'mission_carte_v1', operation, simulation: false, mission_id: bloc.missionId, solde_jetons: solde,
+        devis: {
+          total_jetons: devis.total_jetons, total_eur: devis.total_eur, economie_jetons: devis.economie_jetons,
+          packs: devis.packs_appliques.map((p) => p.libelle),
+          lignes: devis.lignes.map((l) => ({ code: l.code, libelle: l.libelle, prix_jetons: l.prix_jetons, origine: l.origine })),
+          indisponibles: devis.indisponibles, informations: devis.informations, version_grille: devis.version_grille,
+        },
+        mimmoza_blocs: message([bloc], o.projetId),
+      },
+    };
+  }
+
+  if (operation === 'valider') {
+    const validation = (ctx.mission_carte_action ?? null) as ValidationMission | null;
+    if (!validation) {
+      return {
+        status: 'error', source: SOURCE_REEL,
+        message: 'Aucune validation explicite dans le message de l’utilisateur : rien n’est lancé ni débité. Demande-lui de cliquer « Valider la mission » dans le configurateur, puis de confirmer.',
+      };
+    }
+    const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, impossibles });
+    const nouveau = async (titre: string) => blocConfigurateur({
+      missionId: o.nouvelId(), titre, adresse: validation.adresse ?? null, selection: validation.selection, impossibles, soldeJetons: await reel.lireSolde(),
+    });
+    if (!validation.adresse) {
+      const bloc = await nouveau('Nouveau devis');
+      return {
+        status: 'error', source: SOURCE_REEL, message: 'La validation ne porte pas l’adresse du terrain : rien n’est lancé ni débité. Demande l’adresse puis affiche un nouveau configurateur.',
+        data: { kind: 'mission_carte_v1', operation, simulation: false, mimmoza_blocs: message([bloc], o.projetId) },
+      };
+    }
+    const debut = o.maintenant;
+    const rapport = await executerMission({
+      devis, validation, executeurs: reel.executeurs(validation), port: reel.creerPort(validation), maintenant: o.maintenant,
+      delaiModuleMs: reel.delaiModuleMs ?? DELAI_MODULE_MS, echeance: debut + (reel.dureeMaxMs ?? DUREE_MAX_MISSION_MS), horloge: o.horloge,
+    });
+    const blocs = blocsDuRapport(devis, rapport, { fictif: false, missionId: validation.missionId });
+    if (rapport.statut === 'refusee') {
+      const bloc = await nouveau('Nouveau devis');
+      return {
+        status: 'error', source: SOURCE_REEL, message: `${rapport.raison} Aucun jeton n’est débité.`,
+        data: { kind: 'mission_carte_v1', operation, simulation: false, refus: rapport.raison, mimmoza_blocs: message([...blocs, bloc], o.projetId) },
+      };
+    }
+    const b = rapport.bilan!;
+    return {
+      status: 'ok', source: SOURCE_REEL,
+      message: 'Mission exécutée module par module, résultats affichés dans le chat. Restitue uniquement les montants du récapitulatif ; ' +
+        'un module remboursé n’a rien produit (dis pourquoi, sans inventer de résultat) ; ne dis jamais qu’un terrain ou un projet est « conforme ».',
+      data: {
+        kind: 'mission_carte_v1', operation, simulation: false, mission_id: validation.missionId,
+        total_devis_jetons: devis.total_jetons, total_debite_jetons: b.totalDebite, total_rembourse_jetons: b.totalRembourse, rendu_jetons: b.rendu,
+        modules: b.lignes.map((l) => ({ code: l.code, statut: l.statut, jetons_debites: l.jetonsDebites, jetons_rembourses: l.jetonsRembourses, raison: l.raison })),
+        journal: rapport.journal,
+        mimmoza_blocs: message(blocs, o.projetId),
+      },
+    };
+  }
+
+  return { status: 'error', source: SOURCE_REEL, message: 'operation attendue : proposer, devis ou valider.' };
 }
