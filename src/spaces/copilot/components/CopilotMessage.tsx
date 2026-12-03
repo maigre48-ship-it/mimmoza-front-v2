@@ -109,6 +109,8 @@ const CartesPlan = lazy(() => import('../rendu/composants/CartePlanReconnu').the
 const ParcelDecisionDossier = lazy(() =>
   import('../dossier/ParcelDecisionDossier').then((m) => ({ default: m.ParcelDecisionDossier })),
 );
+// DOSSIER-BANQUE-1 : dossier banque et brochure (PDF / Word) sous la dernière réponse, chargés à l'affichage.
+const DocumentsProjet = lazy(() => import('./DocumentsProjet').then((m) => ({ default: m.DocumentsProjet })));
 
 type MessageProps = {
   onVisualiserMission?: (mission: Mission) => void;
@@ -152,6 +154,9 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
       if (signalerDossierClient(conversationId, tc)) DOSSIERS_SIGNALES.add(tc.id);
     }
   }, [conversationId, message.status, message.toolCalls]);
+  // DOSSIER-BANQUE-1 : conversation jusqu'à ce message ; boutons du dossier seulement sous la dernière réponse.
+  const messagesProjet = useMemo(() => { const i = messages.findIndex((m) => m.id === message.id); return i < 0 ? [] : messages.slice(0, i + 1); }, [messages, message.id]);
+  const estDerniereReponse = useMemo(() => [...messages].reverse().find((m) => m.role === 'assistant')?.id === message.id, [messages, message.id]);
   const [exporting, setExporting] = useState<'pdf' | 'xlsx' | 'docx' | 'pptx' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -428,6 +433,9 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
           {exportError && <span role="alert">{exportError}</span>}
         </div>
       )}
+      {message.status === 'complete' && estDerniereReponse && <CopilotRenderBoundary label="Documents du projet"><Suspense fallback={null}>
+        <DocumentsProjet messages={messagesProjet} />
+      </Suspense></CopilotRenderBoundary>}
       {/* Le mode `quick` n'existe que sur l'offre Basique (PLAN_POLICY côté
           serveur) : la mention est donc toujours pertinente quand il s'affiche.
           Elle est rendue à partir du mode RÉELLEMENT appliqué renvoyé par le
