@@ -69,7 +69,7 @@ import { lireEtudePromoteurDuProprietaire, utilisateurDeMission } from './agent/
 import { OUTILS_AGENT_CHAT, NOMS_OUTILS_AGENT_CHAT, OUTILS_STUDIO_CHAT, NOMS_OUTILS_STUDIO } from './agent/outils.ts';
 // Lot E1 : Mimmo pilote le Studio (préparation 3D déterministe, rendus avec devis, suivi).
 import { ACTION_PREPARER_3D_CONCEPTION, preparer3DDirect, briefDuMessage, consigneBriefCarte, CONSIGNE_RENDU_STUDIO, demandePlansSeuls, depotStudioSupabase, doitForcerLancerRendu, executerOutilStudio, idRequete, ORIGINE_MIMMOZA_DEFAUT, studioPertinent, type EnvStudio } from './agent/studio.ts';
-import { consigneFormeCarte, formeDuMessage } from './agent/studio.ts';
+import { consigneFormeCarte, formeDuMessage, habillageParDefautActif } from './agent/studio.ts';
 // VIS-22 : « dessiner le bâtiment » depuis le chat (description en texte ou photo d'un bâtiment qui ressemble).
 import {
   consigneBatimentCarte, consigneDessinBatiment, descriptionDuMessage, dessinPlutotQuExtension, executerOutilDecrireBatiment, intentionDessinBatiment,
@@ -5071,6 +5071,7 @@ async function executeToolBrut(
       return (await executerOutilProposerFilm(input, {
         userId: e.userId, conversationId: e.conversationId, depot: e.depot, depotFilms: depotFilmsSupabase(getAdmin()),
         scenarioCarte: e.scenarioCarte ?? null, texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '',
+        ...(e.habillageParDefaut ? { habillageParDefaut: true } : {}),
       })) as ToolResult;
     }
     case OUTIL_DOSSIER_CLIENT: {
@@ -5299,6 +5300,8 @@ function envStudio(ctx: MimmozaContext, auth: AuthCtx | null): EnvStudio {
     depotFilms: depotFilmsSupabase(getAdmin()),
     // INTEGRATION-7 : commande d'images allumée → le devis d'un aperçu d'image annonce la commande payante (IMAGES-1).
     ...(commandeImagesActive((k) => Deno.env.get(k)) ? { commandeImages: true } : {}),
+    // INTEGRATION-9 (UX-IMAGES-1) : thème d'habillage non choisi = « Mimmo choisit » (interrupteur éteint : garde VIS-57).
+    ...(habillageParDefautActif((k) => Deno.env.get(k)) ? { habillageParDefaut: true } : {}),
   };
 }
 

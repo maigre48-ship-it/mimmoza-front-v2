@@ -146,6 +146,8 @@ export interface EnvFilms {
   scenarioCarte?: { ok: true; valeur: BlocScenario } | { ok: false; erreurs: string[] } | null;
   /** Texte du message reçu (la phrase de modification par défaut). */
   texteRecu?: string;
+  /** INTEGRATION-9 : COPILOT_HABILLAGE_PAR_DEFAUT=actif → les thèmes non choisis seront pris par Mimmo (jamais bloquant). */
+  habillageParDefaut?: boolean;
 }
 
 const COUT = 'Aucun débit pour le film : les rendus ne sont pas facturés aujourd’hui (seul ce message du chat est compté, comme d’habitude). L’aperçu est gratuit.';
@@ -187,7 +189,9 @@ export async function executerOutilProposerFilm(input: Record<string, unknown>, 
     data: { ...r.data, habillage: { complet, rappel: rappelHabillage(h), manquants: themesManquants(h) } },
     message: `${r.message ?? ''} HABILLAGE DU PROJET : ${complet
       ? `rappelle-le en une ligne (${rappelHabillage(h).join(' ; ')}).`
-      : 'la carte affiche aussi « Habillage du projet » (matières, déco, extérieurs) : le film ne se lance qu’une fois chaque thème choisi dans le Studio ou délégué à Mimmo — dis-le en une phrase.'}`,
+      : env.habillageParDefaut
+        ? 'la carte affiche aussi « Habillage du projet » (matières, déco, extérieurs) : chaque thème non choisi sera pris par Mimmo par défaut au lancement, modifiable dans le Studio — dis-le en une phrase.'
+        : 'la carte affiche aussi « Habillage du projet » (matières, déco, extérieurs) : le film ne se lance qu’une fois chaque thème choisi dans le Studio ou délégué à Mimmo — dis-le en une phrase.'}`,
   };
 }
 
