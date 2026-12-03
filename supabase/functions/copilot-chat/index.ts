@@ -140,6 +140,8 @@ import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte
 import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
 // MISSION-CARTE-2 : mode réel de la mission à la carte (solde credit_accounts, RPC MC-0, moteurs existants), même interrupteur.
 import { dependancesReelles } from './agent/mission-carte-reels.ts';
+// INTEGRATION-7 : commande d'images de commercialisation (IMAGES-1 § 8.2), derrière COPILOT_COMMANDE_IMAGES=actif (éteint : rien ne change).
+import { commandeImagePertinente, commandeImagesActive, executerOutilCommandeImage, FONCTION_COMMANDE_IMAGE, OUTIL_COMMANDE_IMAGE, outilsCommandeImage } from './agent/commande-image.ts';
 // URBA-1 : synthèse d'urbanisme dans le chat, derrière COPILOT_SYNTHESE_URBANISME=actif (éteint : TOOLS, golden et registre inchangés).
 import { executerSyntheseUrbanisme, OUTIL_URBANISME, outilsUrbanisme, type SourcesUrbanisme, urbanismeActif, urbanismePertinent } from './agent/urbanisme.ts';
 import { chercherContourParcelle } from './agent/conception.ts';
@@ -4796,6 +4798,8 @@ const TOOLS: ToolDef[] = [
   // URBA-1 : synthèse d'urbanisme — AUCUN outil ajouté quand COPILOT_SYNTHESE_URBANISME n'est pas « actif ».
   ...outilsUrbanisme((k) => Deno.env.get(k)),
   // CONFIG-1 : mission à la carte — AUCUN outil ajouté quand COPILOT_MISSION_CARTE n'est pas « actif ».
+  // INTEGRATION-7 : commande d'images de commercialisation — AUCUN outil ajouté quand COPILOT_COMMANDE_IMAGES n'est pas « actif ».
+  ...outilsCommandeImage((k) => Deno.env.get(k)),
   ...outilsMissionCarte((k) => Deno.env.get(k)),
 ];
 
@@ -4872,6 +4876,26 @@ async function executeToolBrut(
   // SÉCURITÉ P0 : propriétaire d'une mission (agent_missions.user_id, lu en base) ; null hors mission.
   missionUserId: string | null = null,
 ): Promise<ToolResult> {
+  if (name === OUTIL_COMMANDE_IMAGE && commandeImagesActive((k) => Deno.env.get(k))) {
+    // INTEGRATION-7 : identité = JWT de l'utilisateur, transmis tel quel à commande-image-v1 qui le revérifie
+    // (auth.getUser()) ; aucun identifiant dans le corps. Accord lu dans le message REÇU (jamais dans les paramètres).
+    const brut = ctx as unknown as Record<string, unknown>;
+    const authHeader = auth?.userId && auth.authHeader && /^Bearer\s+\S+/.test(auth.authHeader) ? auth.authHeader : null;
+    return (await executerOutilCommandeImage(input, {
+      appeler: authHeader ? async (corps) => {
+        const budget = budgetTraceCourant();
+        if (budget) await acquerirBudget(budget, 1, FONCTION_COMMANDE_IMAGE);
+        const r = await fetch(`${getSupabaseUrl().replace(/\/+$/, '')}/functions/v1/${FONCTION_COMMANDE_IMAGE}`, {
+          method: 'POST', headers: { Authorization: authHeader, apikey: getSupabasePublishableKey(), 'Content-Type': 'application/json' },
+          body: JSON.stringify(corps), signal: AbortSignal.timeout(30_000),
+        });
+        return { statut: r.status, corps: await r.json().catch(() => null) as Record<string, unknown> | null };
+      } : null,
+      texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '',
+      tour: ctx as unknown as object,
+      conversationId: typeof brut.conversation_id === 'string' ? brut.conversation_id : null,
+    })) as unknown as ToolResult;
+  }
   // CONFIG-1 (interrupteur COPILOT_MISSION_CARTE) : configurateur, devis recalculé, validation explicite lue dans le message.
   if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>, dependancesReelles({
     // MISSION-CARTE-2 : identité = JWT vérifié ; facturation = client service_role (RPC MC-0) ; modules = outils EXISTANTS
@@ -5213,6 +5237,8 @@ function envStudio(ctx: MimmozaContext, auth: AuthCtx | null): EnvStudio {
     // VIS-46 : bloc ```mimmoza-scenario``` de la carte « Scénario du film », relu dans le message REÇU (jamais par le modèle).
     scenarioCarte: (brut.scenario_carte ?? null) as EnvStudio['scenarioCarte'],
     depotFilms: depotFilmsSupabase(getAdmin()),
+    // INTEGRATION-7 : commande d'images allumée → le devis d'un aperçu d'image annonce la commande payante (IMAGES-1).
+    ...(commandeImagesActive((k) => Deno.env.get(k)) ? { commandeImages: true } : {}),
   };
 }
 
@@ -11686,6 +11712,8 @@ async function runOrchestrator(params: {
     ...(bimAuTour ? [OUTIL_BIM_TRAVAUX] : []),
     // CONFIG-1 : mission à la carte (interrupteur COPILOT_MISSION_CARTE ; éteint, jamais proposée).
     ...(missionCartePertinente([userText, texteAssistantPrecedent], (k) => Deno.env.get(k)) ? [OUTIL_MISSION_CARTE] : []),
+    // INTEGRATION-7 : commande d'images de commercialisation (interrupteur COPILOT_COMMANDE_IMAGES ; éteint, jamais proposée).
+    ...(commandeImagePertinente([userText, texteAssistantPrecedent], (k) => Deno.env.get(k)) ? [OUTIL_COMMANDE_IMAGE] : []),
     // URBA-1 : synthèse d'urbanisme (interrupteur COPILOT_SYNTHESE_URBANISME ; éteint, jamais proposée).
     ...(urbanismePertinent([userText, texteAssistantPrecedent], (k) => Deno.env.get(k)) ? [OUTIL_URBANISME] : []),
     // BIM-17 : le tour (ou la question précédente de Mimmo) parle du projet → outils d'agent (catalogue, commande, attente, état).

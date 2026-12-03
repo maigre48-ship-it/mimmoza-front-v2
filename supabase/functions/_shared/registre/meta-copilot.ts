@@ -207,6 +207,13 @@ export const META_INTERRUPTEURS: Readonly<Record<string, MetaOutil>> = {
     lit: ['catalogue-facturation'], ecrit: ['mission-carte'],
     note: 'CONFIG-1 : aucun débit avant la validation explicite lue dans le message ; débit module par module au livrable ; ce lot : exécution SIMULÉE (données fictives, port en mémoire, aucune écriture en base)',
   }),
+  // INTEGRATION-7 — COPILOT_COMMANDE_IMAGES=actif : commande d'images de commercialisation (IMAGES-1, commande-image-v1).
+  commander_image: construire({
+    famille: 'studio', gabarit: 'ecriture-deux-temps', effet: 'production', risque: 'eleve', confirmation: 'outil-deux-temps', session: true, edge: true,
+    cout: { jetonsMimmoza: 'devis', eurFournisseur: 'inconnu', gpu: true, source: 'devis catalogue M14 calculé et signé par commande-image-v1 ; réservation à la confirmation, règlement aux vues livrées' },
+    lit: ['rendus'], ecrit: ['rendu-commandes'], services: ['commande-image-v1'],
+    note: 'INTEGRATION-7 : devis puis confirmation dans une requête SUIVANTE avec accord explicite lu dans le message ; identité = JWT revérifié par la fonction',
+  }),
   // URBA-1 — COPILOT_SYNTHESE_URBANISME=actif : synthèse d'urbanisme (lecture seule, assemblage par le code des outils existants).
   synthese_urbanisme: construire({
     famille: 'urbanisme', gabarit: 'lecture', alias: ['urban_planning_summary'], edge: true, pre: [PRE_PARCELLE],
