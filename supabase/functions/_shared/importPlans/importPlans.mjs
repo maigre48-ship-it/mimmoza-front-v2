@@ -3679,7 +3679,7 @@ function simplifierLineaire(r5, tol) {
   }
   return out;
 }
-function bandesMurRideau(traits, tolAng) {
+function bandesMurRideau(traits, tolAng, sousBandes = true) {
   const out = [];
   const tol = Math.max(tolAng, 1 * Math.PI / 180);
   const nB = Math.max(1, Math.round(Math.PI / tol));
@@ -3717,14 +3717,25 @@ function bandesMurRideau(traits, tolAng) {
           cour = [];
           return;
         }
+        const parC = [...cour].sort((a3, b) => a3.c - b.c);
+        const sous2 = [];
+        for (const x2 of parC) {
+          const sg2 = sous2[sous2.length - 1];
+          if (sg2 && (!sousBandes || x2.c - sg2[sg2.length - 1].c <= 0.12)) sg2.push(x2);
+          else sous2.push([x2]);
+        }
+        const longueurLongs = (sg2) => sg2.reduce((s2, x2) => s2 + (x2.t.L >= 0.5 ? x2.t.L : 0), 0);
+        const iP = sous2.reduce((b, sg2, i2) => longueurLongs(sg2) > longueurLongs(sous2[b]) ? i2 : b, 0);
+        const sg = sous2[iP];
         let cmin = Infinity, cmax = -Infinity, s0 = Infinity, s1 = -Infinity;
-        for (const x2 of cour) {
+        for (const x2 of sg) {
           if (x2.c < cmin) cmin = x2.c;
           if (x2.c > cmax) cmax = x2.c;
           if (x2.s0 < s0) s0 = x2.s0;
           if (x2.s1 > s1) s1 = x2.s1;
         }
-        if (s1 - s0 >= 1) out.push({ dir, n: n16, c: (cmin + cmax) / 2, e: Math.max(0.05, cmax - cmin), s0, s1, calque: cour[0].t.calque, origine: `mur-rideau du calque \xAB ${cour[0].t.calque ?? "?"} \xBB (${cour.length} traits)` });
+        const autres = cour.length - sg.length;
+        if (s1 - s0 >= 1) out.push({ dir, n: n16, c: (cmin + cmax) / 2, e: Math.max(0.05, cmax - cmin), s0, s1, calque: sg[0].t.calque, origine: `mur-rideau du calque \xAB ${sg[0].t.calque ?? "?"} \xBB (${sg.length} traits${autres ? ` ; ${autres} trait(s) parall\xE8le(s) du m\xEAme calque, \xE0 plus de 12 cm, non compt\xE9s` : ""})` });
         cour = [];
       };
       for (const x2 of tri2) {
@@ -3745,6 +3756,7 @@ function reconnaitre(e) {
   const conflits = [];
   const tolPos = Math.max(2e-3, page.precision * 1.5);
   const tolAng = page.precision > 0 ? 2 * Math.PI / 180 : 0.3 * Math.PI / 180;
+  const LP4 = !(e.denominateur && e.denominateur > 250);
   const T2 = [...page.traits];
   const roles = [...rolesEntree];
   const membresDe = /* @__PURE__ */ new Map();
@@ -3888,7 +3900,7 @@ function reconnaitre(e) {
     }
   }
   const rideaux = /* @__PURE__ */ new Set();
-  for (const [k2, r5] of bandesMurRideau(page.traitsMurRideau ?? [], tolAng).entries()) {
+  for (const [k2, r5] of bandesMurRideau(page.traitsMurRideau ?? [], tolAng, LP4).entries()) {
     const i = T2.length;
     T2.push(versTraitM({ id: `rideau-${k2 + 1}`, a: add(mul(r5.dir, r5.s0), mul(r5.n, r5.c)), b: add(mul(r5.dir, r5.s1), mul(r5.n, r5.c)), epaisseur: null, calque: r5.calque, tirets: false, origine: r5.origine }));
     roles.push("mur");
@@ -4060,7 +4072,7 @@ function reconnaitre(e) {
     if (cur < y2 - tolPos) libres.push([cur, y2]);
     return { libres, couverts: couverts.length };
   };
-  let separes = 0;
+  let separes = 0, partiesCourtes = 0;
   const coupes = [];
   for (const l of murs0) {
     if (rideaux.has(l)) {
@@ -4073,6 +4085,11 @@ function reconnaitre(e) {
     const segsOrig = [...l.segments];
     const finirPart = (fin5) => {
       const segs = segsOrig.slice(debut, fin5 + 1);
+      if (LP4 && segs.reduce((x2, g2) => x2 + g2.s1 - g2.s0, 0) < 0.3) {
+        partiesCourtes += 1;
+        part += 1;
+        return;
+      }
       const nl = part === 0 ? l : { ...l, id: `${l.id}-${part + 1}`, ouvertures: [] };
       nl.segments = segs;
       if (part > 0) {
@@ -4094,6 +4111,7 @@ function reconnaitre(e) {
     if (part > 0) finirPart(segsOrig.length - 1);
     else coupes.push(l);
   }
+  if (partiesCourtes) av.push(`${vue} : ${partiesCourtes} partie(s) de mur s\xE9par\xE9e(s) de moins de 30 cm ignor\xE9e(s).`);
   if (separes) {
     av.push(`${vue} : ${separes} interruption(s) de plus de ${fr(REGLAGES.ouvertureMax, 0)} m sans mur perpendiculaire : murs align\xE9s S\xC9PAR\xC9S (jamais combl\xE9s).`);
     murs0 = coupes;
@@ -4118,7 +4136,7 @@ function reconnaitre(e) {
     }
     return null;
   };
-  let prolongesJonction = 0, prolongesOuverture = 0;
+  let prolongesJonction = 0, prolongesOuverture = 0, angles = 0;
   const seuilDans = (l, p3, q4) => {
     const [bx0, by0, bx1, by1] = boiteLigne(l, p3, q4, 0.02);
     const angL = Math.atan2(l.dir.y, l.dir.x);
@@ -4138,13 +4156,23 @@ function reconnaitre(e) {
       const sens = bout === "debut" ? -1 : 1;
       let touche = false;
       let proche = null;
+      let coin = null;
       for (const w2 of voisins(l, sBout - 1.9, sBout + 1.9, 0.5)) {
         if (w2 === l || !perp2(l, w2)) continue;
         const c3 = coupe2(l, w2);
         if (!c3) continue;
         const [wa, wb] = etendue(w2);
         const marge = l.e / 2 / c3.sin + 0.03;
-        if (c3.sB < wa - marge || c3.sB > wb + marge) continue;
+        if (c3.sB < wa - marge || c3.sB > wb + marge) {
+          if (!LP4 || w2.e > 0.45) continue;
+          const demiW = w2.e / 2 / c3.sin, demiL = l.e / 2 / c3.sin;
+          const dL = (c3.s - sBout) * sens, finW = c3.sB > wb;
+          const dW = finW ? c3.sB - wb : wa - c3.sB;
+          if (dL < -demiW || dL > 0.3 + demiW + tolPos || dW > 0.3 + demiL + tolPos) continue;
+          const face3 = c3.s + sens * demiW, faceW = finW ? c3.sB + demiL : c3.sB - demiL;
+          if (!coin || dL < coin.delta) coin = { face: face3, delta: Math.max(dL, 0), w: w2, finW, faceW };
+          continue;
+        }
         const demi = w2.e / 2 / c3.sin;
         if ((c3.s - sBout) * sens < -demi - tolPos) continue;
         const face2 = c3.s - sens * demi;
@@ -4170,6 +4198,26 @@ function reconnaitre(e) {
         }
         if (!proche || delta < proche.delta) proche = { face: pres, delta };
       }
+      if (LP4 && !touche && (!proche || proche.delta > 0.3 + tolPos)) {
+        let vide = false;
+        for (let d3 = 5e-3; d3 <= 0.3 + tolPos; d3 += 0.01) {
+          const s2 = sBout + sens * d3;
+          const plein = [-0.25, 0, 0.25].some((f2) => dansPoche(pointLigne(l, s2, f2 * l.e)));
+          if (!plein) vide = true;
+          else if (vide) {
+            proche = { face: s2, delta: d3 };
+            break;
+          }
+        }
+      }
+      if (!touche && coin && (!proche || proche.delta > 0.3 + tolPos)) {
+        if (bout === "fin") l.segments.push({ s0: coin.face, s1: coin.face + 1e-3, traits: /* @__PURE__ */ new Set() });
+        else l.segments.unshift({ s0: coin.face - 1e-3, s1: coin.face, traits: /* @__PURE__ */ new Set() });
+        if (coin.finW) coin.w.segments.push({ s0: coin.faceW, s1: coin.faceW + 1e-3, traits: /* @__PURE__ */ new Set() });
+        else coin.w.segments.unshift({ s0: coin.faceW - 1e-3, s1: coin.faceW, traits: /* @__PURE__ */ new Set() });
+        angles += 1;
+        continue;
+      }
       if (touche || !proche || proche.delta > 1.8) continue;
       const g2 = proche.delta;
       let ok = g2 <= 0.3;
@@ -4184,7 +4232,8 @@ function reconnaitre(e) {
       else prolongesOuverture += 1;
     }
   }
-  if (prolongesJonction || prolongesOuverture) {
+  if (angles) av.push(`${vue} : ${angles} angle(s) non raccord\xE9(s) (deux murs arr\xEAt\xE9s \xE0 moins de 30 cm de leur croisement) referm\xE9(s).`);
+  if (prolongesJonction || prolongesOuverture || angles) {
     av.push(`${vue} : bouts de murs libres prolong\xE9s jusqu'au mur voisin : ${prolongesJonction} jonction(s) de moins de 30 cm, ${prolongesOuverture} ouverture(s) ferm\xE9e(s) par leur symbole (arc, seuil).`);
     indexerMurs();
   }
@@ -4250,6 +4299,7 @@ function reconnaitre(e) {
   }
   if (combleesPoche) av.push(`${vue} : ${combleesPoche} interruption(s) de mur remplie(s) de poch\xE9 (poteau, mur d'un autre calque) : pas des ouvertures.`);
   if (combleesRideau) av.push(`${vue} : ${combleesRideau} interruption(s) de mur remplie(s) par un mur-rideau : le mur s'interrompt, pas de \xAB baie \xBB.`);
+  let nonRaccourcis = 0;
   for (const l of murs0) {
     for (const bout of ["debut", "fin"]) {
       const [a3, b] = etendue(l);
@@ -4278,6 +4328,12 @@ function reconnaitre(e) {
           return sens > 0 ? hi > sBout + demi * 0.5 && lo <= sBout + 0.02 : lo < sBout - demi * 0.5 && hi >= sBout - 0.02;
         });
         const cible = nuProlonge ? c3.s + sens * demi : c3.s - sens * demi;
+        const atteintAxe = c3.sB >= wa - 1e-3 && c3.sB <= wb + 1e-3;
+        const couvreBande = c3.sB - l.e / 2 / c3.sin >= wa - 0.01 - tolPos && c3.sB + l.e / 2 / c3.sin <= wb + 0.01 + tolPos;
+        if (LP4 && (cible - sBout) * sens < -0.02 && atteintAxe && !couvreBande) {
+          nonRaccourcis += 1;
+          continue;
+        }
         if (!meilleur || Math.abs(cible - sBout) < Math.abs(meilleur.s - sBout)) meilleur = { s: cible };
       }
       if (meilleur && Math.abs(meilleur.s - sBout) <= 0.7) {
@@ -4286,16 +4342,41 @@ function reconnaitre(e) {
       }
     }
   }
+  if (nonRaccourcis) av.push(`${vue} : ${nonRaccourcis} bout(s) de mur NON raccourci(s) au nu d'un mur qui s'arr\xEAte dans leur \xE9paisseur (angle).`);
   const polys = [];
   const anneauPc = (r5) => {
     const x2 = r5.map((p3) => [p3.x, p3.y]);
     x2.push(x2[0]);
     return x2;
   };
+  let filesPoteaux = 0;
+  const amorce = (g2) => g2.s1 - g2.s0 < 0.01;
+  const courtPoteau = (l, g2, marge = 0) => !amorce(g2) && g2.s1 - g2.s0 <= Math.max(0.6, 1.5 * l.e) + marge;
+  const estFilePoteaux = (l) => {
+    if (!LP4) return false;
+    const reels = l.segments.filter((g2) => !amorce(g2));
+    return !rideaux.has(l) && reels.length >= 2 && reels.every((g2) => courtPoteau(l, g2, 0.3));
+  };
   for (const l of murs0) {
     const [a3, b] = etendue(l);
-    polys.push([anneauPc(rectangle(l, a3, b))]);
+    const bout = amorce;
+    const pot = (g2) => courtPoteau(l, g2);
+    const file = estFilePoteaux(l);
+    let deb2 = a3, ouvertesIci = 0;
+    if (LP4 && !rideaux.has(l)) for (let k2 = 0; k2 + 1 < l.segments.length; k2 += 1) {
+      const g0 = l.segments[k2], g1 = l.segments[k2 + 1], gap = g1.s0 - g0.s1;
+      if (gap < REGLAGES.ouvertureMin - 2 * tolPos) continue;
+      if (file ? (bout(g0) || bout(g1)) && gap <= 1.8 + tolPos : !pot(g0) || !pot(g1)) continue;
+      if (l.ouvertures.some((o) => o.menuiseries.length && o.s0 < g1.s0 && o.s1 > g0.s1)) continue;
+      if (page.arcs.some((arc) => arc.rayon >= 0.3 && arc.rayon <= REGLAGES.arcRayonMax && Math.abs(dot(arc.centre, l.n) - l.c) <= l.e / 2 + 0.2 && dot(arc.centre, l.dir) >= g0.s1 - 0.2 && dot(arc.centre, l.dir) <= g1.s0 + 0.2)) continue;
+      polys.push([anneauPc(rectangle(l, deb2, g0.s1))]);
+      deb2 = g1.s0;
+      ouvertesIci += 1;
+    }
+    polys.push([anneauPc(rectangle(l, deb2, b))]);
+    if (ouvertesIci) filesPoteaux += 1;
   }
+  if (filesPoteaux) av.push(`${vue} : ${filesPoteaux} file(s) de poteaux align\xE9s : intervalles entre poteaux laiss\xE9s ouverts dans le contour des pi\xE8ces.`);
   let pochesAjoutes = 0;
   const dansUnMur = (q4) => gM.chercher(q4.x - 0.02, q4.y - 0.02, q4.x + 0.02, q4.y + 0.02, (i) => {
     const l = murs0[i];
@@ -4404,7 +4485,7 @@ function reconnaitre(e) {
     };
   });
   const ouvertures = [];
-  let baiesEcartees = 0;
+  let baiesEcartees = 0, entrePoteauxEcartes = 0;
   const tableauFerme = (l, s0, versOuverture) => {
     if (dansPoche(pointLigne(l, s0 - versOuverture * 0.03)) && !dansPoche(pointLigne(l, s0 + versOuverture * 0.03))) return true;
     const P2 = pointLigne(l, s0), r5 = l.e / 2 + 0.05;
@@ -4543,8 +4624,10 @@ function reconnaitre(e) {
       }
       if (type === "baie") {
         const coherent = g2 >= 0.6 - tolPos && g2 <= 4 && tableauFerme(l, o.s0, 1) && tableauFerme(l, o.s1, -1);
-        if (!coherent) {
-          (l.coupures ??= []).push({ s0: o.s0, s1: o.s1, motif: g2 < 0.6 || g2 > 4 ? `interruption de ${fr(g2)} m sans symbole` : "interruption sans symbole ni tableaux" });
+        const entrePoteaux = estFilePoteaux(l);
+        if (!coherent || entrePoteaux) {
+          if (entrePoteaux) entrePoteauxEcartes += 1;
+          (l.coupures ??= []).push({ s0: o.s0, s1: o.s1, motif: entrePoteaux ? "intervalle entre deux poteaux d\u2019une file" : g2 < 0.6 || g2 > 4 ? `interruption de ${fr(g2)} m sans symbole` : "interruption sans symbole ni tableaux" });
           baiesEcartees += 1;
           return;
         }
@@ -4670,6 +4753,7 @@ function reconnaitre(e) {
       ouvertures[i] = { ...o, murId: morceaux2[j].id, u0: s0 - parts[j][0], u1: s1 - parts[j][0] };
     }
   }
+  if (entrePoteauxEcartes) av.push(`${vue} : ${entrePoteauxEcartes} intervalle(s) entre poteaux align\xE9s : pas des \xAB baies \xBB (aucun mur entre les poteaux).`);
   if (baiesEcartees) av.push(`${vue} : ${baiesEcartees} interruption(s) sans symbole (ni arc, ni menuiserie) et sans tableaux coh\xE9rents : pas des ouvertures ; murs rendus en morceaux, contour des pi\xE8ces ferm\xE9 au seuil.`);
   if (nCoupures > baiesEcartees) av.push(`${vue} : ${nCoupures} interruption(s) de mur sans ouverture (dont remplies par un mur-rideau).`);
   const textesLibres = page.textes;
@@ -61293,7 +61377,7 @@ function lirePages(pages, o = {}) {
     }
     const pm = pageEnMetres(p3, res.echelle);
     const statutGeo = res.echelle.statut === "mesure" ? "mesure" : res.echelle.statut === "deduit" ? "deduit" : "suppose";
-    const r5 = reconnaitre({ vue: `p${p3.numero}`, page: pm, roles, statutGeometrie: statutGeo, sourceEchelle: res.echelle.source });
+    const r5 = reconnaitre({ vue: `p${p3.numero}`, page: pm, roles, statutGeometrie: statutGeo, sourceEchelle: res.echelle.source, denominateur: res.echelle.denominateur });
     av.push(...r5.avertissements);
     for (const c3 of r5.conflits) conflits.push({ ...c3 });
     pagesLues.push({ page: p3, echelle: res.echelle, cotes: res.cotes, roles: r5.roles, elements: { murs: r5.murs, ouvertures: r5.ouvertures, pieces: r5.pieces, escaliers: r5.escaliers } });
