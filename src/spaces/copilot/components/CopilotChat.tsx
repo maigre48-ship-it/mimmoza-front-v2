@@ -43,6 +43,7 @@ import { ETAPE_BIM, EVENEMENT_OUVRIR_BIM, type DemandeOuvertureBim } from '../st
 import { changerAffichageWorkspace, fermerWorkspace, ouvrirWorkspace, useWorkspaceStore, vueWorkspace } from '../workspace/workspace.store';
 import { classeAffichage, etapeDuDossier, EVENEMENT_OUVRIR_WORKSPACE, LIBELLES_WORKSPACE, montreParLeDossier, typeDepuisCibleUi2, workspacePrendCible } from '../workspace/workspaceLogique';
 import { estPlanDxf } from '../pieces-jointes/piecesJointesLogique';
+import { changementFil, doitSuivreLeBas, estEnBas, signatureFil, type SignatureFil } from './defilementChat';
 
 export function CopilotChat({
   forceMode,
@@ -226,9 +227,29 @@ export function CopilotChat({
     void sendMessage(text, options).then(() => onMessageSent?.(text, options));
   };
 
+  // UX-IMAGES-1 (défaut n° 8) : on ne suit le bas que si l'utilisateur y est DÉJÀ (position relevée à chacun de ses
+  // défilements, donc AVANT le changement) et seulement à l'arrivée d'un nouveau message (ou pendant l'écriture de la
+  // réponse). Une mise à jour en place (carte de progression d'un rendu…) ne reprend jamais le défilement.
+  const enBasRef = useRef(true);
+  const signatureRef = useRef<SignatureFil | null>(null);
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages]);
+    const el = scrollRef.current;
+    if (!el) return;
+    const surDefilement = () => { enBasRef.current = estEnBas(el); };
+    el.addEventListener('scroll', surDefilement, { passive: true });
+    return () => el.removeEventListener('scroll', surDefilement);
+  }, []);
+  useEffect(() => {
+    const apres = signatureFil(currentConversationId ?? null, messages);
+    const changement = changementFil(signatureRef.current, apres);
+    signatureRef.current = apres;
+    const el = scrollRef.current;
+    if (!el || !doitSuivreLeBas(changement, enBasRef.current, apres)) return;
+    // Saut immédiat (pas d'animation) : une animation émettrait des positions intermédiaires « pas en bas » et ferait
+    // perdre le suivi de la réponse qui s'écrit.
+    el.scrollTo({ top: el.scrollHeight, behavior: 'auto' });
+    enBasRef.current = true;
+  }, [messages, currentConversationId]);
 
   // VIS-17 — parcours guidé : mêmes étapes et mêmes actions dans le panneau et dans la carte du chat.
   const parcoursEcran = useParcours(messages, currentConversationId ?? null, showStudioDraft);
