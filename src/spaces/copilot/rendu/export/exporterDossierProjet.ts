@@ -1,0 +1,70 @@
+// src/spaces/copilot/rendu/export/exporterDossierProjet.ts
+// DOSSIER-BANQUE-1 — téléchargement du dossier de financement ou de la brochure (PDF ou Word) depuis le chat. Généré
+// DANS LE NAVIGATEUR, sans appel serveur de calcul ; les bibliothèques (jspdf, docx) ne sont chargées qu'au clic.
+// Visuels : fichiers du projet (stockage Supabase, URL signée) lus et intégrés ; un visuel illisible garde son
+// emplacement (aucune image de remplacement).
+import type { RefMedia } from '@shared/conversation/blocs';
+import { resoudreMediaSupabase } from '../medias';
+import { brochureDepuisProjet } from './brochure';
+import type { DocumentExport, ImageResolue } from './documentExport';
+import { dossierBanqueDepuisProjet } from './dossierBanque';
+import { donneesProjetDepuisConversation, type MessageProjet } from './donneesProjet';
+
+export type NatureDocumentProjet = 'dossier_banque' | 'brochure';
+
+function telecharger(blob: Blob, nom: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nom;
+  document.body.appendChild(a); a.click(); a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Image du projet → JPEG ou PNG (redessinée sur un canevas si besoin, ex. WebP), avec ses dimensions. */
+async function lireImage(media: RefMedia): Promise<ImageResolue | null> {
+  const url = await resoudreMediaSupabase(media);
+  if (!url) return null;
+  try {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    await new Promise<void>((ok, ko) => { img.onload = () => ok(); img.onerror = () => ko(new Error('image')); img.src = url; });
+    const largeur = Math.min(img.naturalWidth, 1800);
+    const hauteur = Math.round((img.naturalHeight * largeur) / Math.max(1, img.naturalWidth));
+    const canvas = document.createElement('canvas');
+    canvas.width = largeur; canvas.height = hauteur;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, largeur, hauteur);
+    ctx.drawImage(img, 0, 0, largeur, hauteur);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+    const binaire = atob(dataUrl.split(',')[1] ?? '');
+    const octets = new Uint8Array(binaire.length);
+    for (let i = 0; i < binaire.length; i++) octets[i] = binaire.charCodeAt(i);
+    return { dataUrl, format: 'JPEG', largeur, hauteur, octets };
+  } catch {
+    return null;
+  }
+}
+
+async function imagesDu(d: DocumentExport): Promise<Map<string, ImageResolue>> {
+  const res = new Map<string, ImageResolue>();
+  const visuels = d.sections.flatMap((s) => s.elements).filter((e): e is Extract<typeof e, { type: 'visuel' }> => e.type === 'visuel' && e.media !== null);
+  await Promise.all(visuels.map(async (v) => { const i = await lireImage(v.media!); if (i) res.set(v.id, i); }));
+  return res;
+}
+
+/** Construit le document depuis la conversation (jusqu'au message affiché) et le télécharge. */
+export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[]): Promise<DocumentExport> {
+  const donnees = donneesProjetDepuisConversation(messages);
+  const edite = new Date().toISOString().slice(0, 10);
+  const d = nature === 'dossier_banque' ? dossierBanqueDepuisProjet(donnees, edite) : brochureDepuisProjet(donnees, edite);
+  const images = await imagesDu(d);
+  if (format === 'pdf') {
+    const { construirePdfDocument } = await import('./documentExportPdf');
+    telecharger(construirePdfDocument(d, images).output('blob'), `${d.nomFichier}.pdf`);
+    return d;
+  }
+  const [{ construireWordDocument }, { Packer }] = await Promise.all([import('./documentExportWord'), import('docx')]);
+  telecharger(await Packer.toBlob(construireWordDocument(d, images)), `${d.nomFichier}.docx`);
+  return d;
+}
