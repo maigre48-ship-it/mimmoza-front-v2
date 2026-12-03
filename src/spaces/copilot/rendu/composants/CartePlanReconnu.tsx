@@ -3,11 +3,15 @@
 // injecté dans le DOM), pièces avec la NATURE de chaque surface (mesurée, lue, déduite, hypothèse), incertitudes
 // (bloquantes en tête) et questions à choix. Un choix ENVOIE un message lisible ; Mimmo rappelle analyser_plan avec la
 // réponse (rien n'est complété à la place de l'utilisateur). Données validées par cartePlan.ts.
-import { lazy, Suspense, useState } from 'react';
+// LECTURE-REPONSES-1 (interrupteur VITE_MPP_LECTURE_REPONSES) : un plan lu sur cet appareil est RELU avec la réponse avant
+// l'envoi, et le message porte les réponses exactes (bloc ```mimmoza-plan-reponses```, masqué dans la bulle).
+import { lazy, Suspense, useRef, useState } from 'react';
 import { AlertTriangle, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { LIBELLE_NATURE, messageReponsePlan, svgEnDataUrl, type CartePlan, type NatureValeur } from '../cartePlan';
 import { TitreBloc } from './communs';
 import type { SourceRelecture } from '../relecturePlan';
+import { lectureReponsesActiveSite } from '../../plans-navigateur/blocReponsesPlan';
+import { messageReponseAvecLecture } from '../../plans-navigateur/reponsesPlan';
 import '../rendu.css';
 
 // RELECTURE-PLANS-1 : revue de la relecture visuelle, chargée seulement si le plan joint est relisible (PDF, image).
@@ -25,6 +29,17 @@ export function CartePlanReconnu({ carte, envoyer, source, conversationId }: { c
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [repondues, setRepondues] = useState<Record<string, string>>({});
+  const [relecture, setRelecture] = useState<string | null>(null);
+  const annulationRef = useRef<AbortController | null>(null);
+  const repondre = async (q: CartePlan['questions'][number], c: string) => {
+    if (!envoyer) return;
+    if (!lectureReponsesActiveSite()) { envoyer(messageReponsePlan(q, c, carte.fichier)); return; }
+    const annulation = new AbortController();
+    annulationRef.current = annulation;
+    try {
+      envoyer(await messageReponseAvecLecture({ question: q, choix: c, fichier: carte.fichier, source, signal: annulation.signal, surEtape: setRelecture }));
+    } finally { annulationRef.current = null; setRelecture(null); }
+  };
   const niveau = carte.niveaux[i] ?? null;
   const incertitudes = [...carte.incertitudes].sort((a, b) => Number(b.gravite === 'bloquante') - Number(a.gravite === 'bloquante'));
   return (
@@ -86,12 +101,19 @@ export function CartePlanReconnu({ carte, envoyer, source, conversationId }: { c
               <legend>{q.priorite === 'bloquante' ? '(bloquant) ' : ''}{q.question}</legend>
               <div className="mzr-actions">
                 {q.choix.map((c) => (
-                  <button key={c} type="button" className="mzr-bouton" aria-pressed={repondues[q.id] === c} disabled={!envoyer || Boolean(repondues[q.id])}
-                    onClick={() => { setRepondues((r) => ({ ...r, [q.id]: c })); envoyer?.(messageReponsePlan(q, c, carte.fichier)); }}>{c}</button>
+                  <button key={c} type="button" className="mzr-bouton" aria-pressed={repondues[q.id] === c} disabled={!envoyer || Boolean(repondues[q.id]) || relecture !== null}
+                    onClick={() => { setRepondues((r) => ({ ...r, [q.id]: c })); void repondre(q, c); }}>{c}</button>
                 ))}
               </div>
             </fieldset>
           ))}
+          {relecture !== null && (
+            <p className="mzr-secondaire" role="status">
+              {relecture}{' '}
+              <button type="button" className="mzr-bouton mzr-bouton--discret" onClick={() => annulationRef.current?.abort()}
+                title="Arrêter la relecture sur cet appareil (votre réponse sera envoyée, le plan sera lu par le service de calcul de Mimmoza)">Annuler la lecture</button>
+            </p>
+          )}
           {carte.questionsEnPlus > 0 && <p className="mzr-secondaire">{carte.questionsEnPlus} autre(s) question(s) après celles-ci.</p>}
         </div>
       )}

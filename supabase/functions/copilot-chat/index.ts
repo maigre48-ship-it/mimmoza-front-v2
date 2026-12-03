@@ -128,6 +128,8 @@ import {
 } from './agent/reponse-blocs.ts';
 // Intégration MPP 2 : outil analyser_plan (import de plans, Edge import-plans-v1), famille BIM-17.
 import { executerAnalyserPlanDistant, notePlansJoints, OUTIL_ANALYSER_PLAN, sortiePourModele } from './agent/outil-analyser-plan.ts';
+// LECTURE-REPONSES-1 : réponses d'un plan lu dans le navigateur (bloc ```mimmoza-plan-reponses```), derrière COPILOT_LECTURE_REPONSES=actif.
+import { type BlocPlanReponses, completerSortieLectureReponses, depotLectureExisteSupabase, entreeAvecReponsesDuBloc, lectureReponsesActive, lireBlocPlanReponses } from './agent/lecture-reponses.ts';
 // Intégration MPP 3 : catalogue unique de facturation (MC-0) pour la valeur du jeton, la marge et le taux USD→EUR.
 import { JETON_VALEUR_EUR as JETON_VALEUR_EUR_CATALOGUE, MARGE_CHAT as MARGE_CHAT_CATALOGUE, USD_VERS_EUR as USD_VERS_EUR_CATALOGUE } from '../_shared/billing/catalogue.ts';
 // Intégration MPP 3 : suivi des travaux du service moteur (file moteur_jobs, T1.5) de la conversation.
@@ -1878,6 +1880,38 @@ function summarizePluContext(plu: Record<string, unknown> | undefined): Record<s
   return out;
 }
 
+const texteCourt = (v: unknown, max: number): string | null =>
+  (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+
+/**
+ * CHAT-RISQUES-1 — critères de risques que la source n'a PAS fournis, à partir des faits résumés.
+ * Fonctionne avec risk-study avant et après RISQUES-3 (`argiles.disponible` est facultatif).
+ */
+function risquesNonDisponibles(f: Record<string, JsonLibre>): string[] {
+  const l: string[] = [];
+  const gaspar = f.gaspar_coverage;
+  const gasparMuet = gaspar === 'error' || gaspar === 'no_data';
+  const gasparPartiel = gaspar === 'partial';
+  const sourceMuette = (b: JsonLibre) => b?.niveau_risque === 'inconnu' || b?.coverage === 'error' || b?.coverage === 'no_data';
+
+  if (f.inondation?.zone_inondable == null) l.push('Inondation (GASPAR indisponible)');
+  else if (f.inondation.zone_inondable === false && gasparPartiel) l.push('Inondation : « hors zone » non confirmé (GASPAR partiel : CatNat ou PPR sans réponse)');
+  if (f.seisme?.zone == null) l.push('Séisme (zone non résolue)');
+  if (f.argiles?.niveau_alea == null) l.push(`Retrait-gonflement argiles${f.argiles?.detail ? ` — ${f.argiles.detail}` : " (aléa non renvoyé par Géorisques)"}`);
+  if (f.radon?.classe == null) l.push('Radon (potentiel non renvoyé par Géorisques)');
+  if (sourceMuette(f.icpe_seveso)) l.push('ICPE / SEVESO (source indisponible)');
+  if (sourceMuette(f.sites_pollues_sis)) l.push('Sites pollués SIS (source indisponible)');
+  if (sourceMuette(f.cavites)) l.push('Cavités (source indisponible)');
+  if (sourceMuette(f.mouvements_terrain)) l.push('Mouvements de terrain (source indisponible)');
+  if (f.feux_foret?.zone_risque == null) l.push('Feux de forêt (département non résolu)');
+  if (gasparMuet) l.push('Arrêtés CatNat et PPR (GASPAR indisponible)');
+  else if (gasparPartiel) {
+    if (!f.catnat_count) l.push('Arrêtés CatNat : 0 non confirmé (GASPAR partiel)');
+    if (!f.ppr_count) l.push('PPR : 0 non confirmé (GASPAR partiel)');
+  }
+  return l;
+}
+
 /**
  * Géorisques (risk-study v1.x) : résumé compact aligné sur le contrat réel.
  * ⚠️ CONVENTION DE SCORE : 100 = zone sûre, 0 = risque maximal (score de SÉCURITÉ).
@@ -1947,6 +1981,11 @@ function summarizeRisks(raw: unknown): Record<string, unknown> {
     argiles: {
       niveau_alea: data.argiles?.niveau_alea ?? null,
       niveau_risque: data.argiles?.risk_level ?? null,
+      // CHAT-RISQUES-1 : risk-study ≥ RISQUES-3 dit si l'aléa est disponible et POURQUOI il manque
+      // (corps vide hors zone d'exposition, HTTP, réseau). Champ absent = ancienne version : rien n'est ajouté.
+      ...(typeof data.argiles?.disponible === 'boolean'
+        ? { disponible: data.argiles.disponible, detail: texteCourt(data.argiles.detail, 300) }
+        : {}),
     },
     radon: {
       classe: data.radon?.classe_potentiel ?? null,
@@ -1990,6 +2029,17 @@ function summarizeRisks(raw: unknown): Record<string, unknown> {
     ppr_tronque: data.gaspar?.ppr_truncated ?? false,
     gaspar_coverage: data.gaspar?.coverage ?? null,
   };
+
+  // CHAT-RISQUES-1 : les données manquantes sont NOMMÉES. Sans cette liste, un champ null
+  // (argiles hors zone d'exposition, radon, PPR d'une réponse GASPAR partielle…) se lisait
+  // comme une absence de risque. Clé posée seulement s'il manque quelque chose.
+  const manquantes = risquesNonDisponibles(out.faits as Record<string, JsonLibre>);
+  if (manquantes.length > 0) {
+    out.donnees_non_disponibles = {
+      consigne: "Absence de donnée ≠ absence de risque : pour chacun de ces critères, écris « non disponible » ou « non mesuré » et nomme la source ; n'écris jamais « aucun », « nul », « faible », « 0 » ni « hors zone ».",
+      liste: manquantes,
+    };
+  }
 
   // Les insights sont déjà des phrases synthétiques rédigées : on les garde (limités).
   if (insights.length > 0) {
@@ -5146,9 +5196,19 @@ async function executeToolBrut(
         }
       }
       const brut = ctx as unknown as Record<string, unknown>;
-      return (await executerAnalyserPlanDistant(input, {
+      const reponsesActives = lectureReponsesActive((k) => Deno.env.get(k));
+      const blocReponses = reponsesActives ? (brut.plan_reponses_carte ?? null) as BlocPlanReponses | null : null;
+      if (blocReponses) input = entreeAvecReponsesDuBloc(input, blocReponses, auth.userId);
+      const sortiePlan = await executerAnalyserPlanDistant(input, {
         url: getSupabaseUrl(), apikey: getSupabasePublishableKey(), authHeader: auth.authHeader,
         conversationId: typeof brut.conversation_id === 'string' ? brut.conversation_id : null,
+      });
+      // LECTURE-REPONSES-1 (interrupteur éteint : entrée et sortie inchangées) : réponses du bloc de la carte passées telles
+      // quelles (plan du dossier de l'utilisateur du JWT) ; si la lecture faite sur l'appareil n'a pas servi, état honnête.
+      if (!reponsesActives) return sortiePlan as unknown as ToolResult;
+      return (await completerSortieLectureReponses(sortiePlan, {
+        entree: input, bloc: blocReponses,
+        depotExiste: depotLectureExisteSupabase(getUserClient(auth.authHeader) as never, BUCKET_PIECES_JOINTES),
       })) as unknown as ToolResult;
     }
     default:
@@ -10067,6 +10127,9 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
   // d'origine laissait passer `false` et écrivait « hors zone » comme un fait.
   if (f.inondation?.zone_inondable == null) {
     faits.push("Inondation : non mesuré (GASPAR indisponible) — ne pas conclure « hors zone »");
+  } else if (f.inondation.zone_inondable === false && f.gaspar_coverage === 'partial') {
+    // CHAT-RISQUES-1 : GASPAR partiel = CatNat OU PPR n'a pas répondu ; « hors zone » n'est pas confirmé.
+    faits.push("Inondation : NON CONFIRMÉ (GASPAR partiel : CatNat ou PPR n'a pas répondu) — ne pas conclure « hors zone »");
   } else {
     faits.push(`Inondation : ${f.inondation.zone_inondable ? 'zone inondable ⚠️' : 'hors zone (donnée GASPAR confirmée)'}${f.inondation.ppri ? ' (PPRI)' : ''}`);
   }
@@ -10079,8 +10142,13 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
   } else {
     faits.push(`Séisme : zone ${f.seisme.zone}${f.seisme.libelle ? ` — libellé réglementaire « ${f.seisme.libelle} »` : ''}${f.seisme.niveau_risque ? `, niveau de risque Mimmoza « ${f.seisme.niveau_risque} » (échelle interne, à ne pas confondre avec le libellé réglementaire)` : ''}`);
   }
+  // CHAT-RISQUES-1 : un aléa absent était TU, et le modèle concluait à l'absence de risque
+  // (Paris : /rga renvoie un corps vide hors des zones d'exposition). Il est désormais écrit.
   if (f.argiles?.niveau_alea != null) faits.push(`Retrait-gonflement argiles : aléa ${f.argiles.niveau_alea}`);
+  else if (f.argiles?.disponible === false) faits.push(`Retrait-gonflement argiles : NON DISPONIBLE — ne pas écrire « aléa nul », « aucun » ni « faible » ; à vérifier sur georisques.gouv.fr. ${f.argiles.detail ?? "Géorisques n'a renvoyé aucune classe d'exposition pour ce point."}`);
+  else faits.push("Retrait-gonflement argiles : NON MESURÉ (aléa non renvoyé par Géorisques) — ne pas écrire « aléa nul », « aucun » ni « faible » ; à vérifier sur georisques.gouv.fr");
   if (f.radon?.classe != null) faits.push(`Radon : classe ${f.radon.classe}${f.radon.libelle ? ` (${f.radon.libelle})` : ''}`);
+  else faits.push("Radon : NON MESURÉ (potentiel radon non renvoyé par Géorisques) — ne pas écrire « faible » ni « aucun »");
   // risk-study v1.1.1 : `total` est plafonné par la pagination Géorisques.
   // « ICPE : 100 » se lisait comme un décompte exact alors que c'est le plafond.
   // v1.1.1 — Ces quatre faits sont des DÉCOMPTES, et un décompte vaut 0 même
@@ -10109,10 +10177,18 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
   compte(f.cavites, 'Cavités', f.cavites?.count, f.cavites?.tronque);
   compte(f.mouvements_terrain, 'Mouvements de terrain', f.mouvements_terrain?.count, f.mouvements_terrain?.tronque);
   if (f.feux_foret?.zone_risque != null) faits.push(`Feux de forêt : ${f.feux_foret.zone_risque ? 'zone à risque' : 'hors zone'}${f.feux_foret.obligation_debroussaillement ? ' (débroussaillement obligatoire)' : ''}`);
+  else faits.push("Feux de forêt : NON MESURÉ (département non résolu) — ne pas conclure « hors zone »");
   if (f.gaspar_coverage === 'error' || f.gaspar_coverage === 'no_data') {
     faits.push("Arrêtés CatNat : NON MESURÉ (GASPAR indisponible) — ne pas écrire « 0 »");
+    faits.push("PPR : NON MESURÉ (GASPAR indisponible) — ne pas écrire « aucun PPR »");
+  } else if (f.gaspar_coverage === 'partial' && !f.catnat_count) {
+    // CHAT-RISQUES-1 : en GASPAR partiel, un 0 peut venir de la source qui n'a pas répondu.
+    faits.push("Arrêtés CatNat : NON CONFIRMÉ (GASPAR partiel : CatNat ou PPR n'a pas répondu) — ne pas écrire « 0 » ni « aucun »");
   } else if (f.catnat_count != null) {
     faits.push(`Arrêtés CatNat : ${f.catnat_count}${f.catnat_tronque ? '+ (plafonné)' : ''}`);
+  }
+  if (f.gaspar_coverage === 'partial' && !f.ppr_count) {
+    faits.push("PPR : NON CONFIRMÉ (GASPAR partiel : CatNat ou PPR n'a pas répondu) — ne pas écrire « aucun PPR »");
   }
   if (faits.length) { lines.push('', '### Faits saillants'); for (const x of faits) lines.push(`- ${x}`); }
 
@@ -12764,6 +12840,9 @@ async function traiterRequete(req: Request): Promise<Response> {
     (effectiveContext as unknown as Record<string,unknown>).portee_carte = porteeDuMessage(payload.message);
     // VIS-46 : même principe pour le scénario de film de la carte (bloc ```mimmoza-scenario```, jamais persisté).
     (effectiveContext as unknown as Record<string,unknown>).scenario_carte = lireBlocScenario(payload.message);
+    // LECTURE-REPONSES-1 : même principe pour les réponses de la carte d'un plan (bloc ```mimmoza-plan-reponses```, jamais persisté).
+    // Interrupteur éteint : aucune clé ajoutée au contexte.
+    if (lectureReponsesActive((k) => Deno.env.get(k))) (effectiveContext as unknown as Record<string,unknown>).plan_reponses_carte = lireBlocPlanReponses(payload.message);
     // VIS-18b : fond de l'image choisi dans le parcours (même principe : posé après l'instantané, jamais persisté).
     (effectiveContext as unknown as Record<string,unknown>).fond_parcours = fondDuParcours(instantaneParcours);
     // LOT X3 : le parcours d'extension lit les réponses dans le message REÇU (même principe : jamais persisté).
@@ -13265,3 +13344,4 @@ export { buildSystemPrompt, PLAN_POLICY, REGISTRE, TOOLS, toolsForMode };
 export { debitJetons, TIER_MODEL_ID, TIER_RATES, toolDispositifFiscal, worstCaseJetons };
 // MARCHE-1 — lecture pour les tests (relais de l'étude de marché DVF) ; aucun effet sur le serveur.
 export { summarizeDvfDedicated };
+export { buildRiskStudyBlock, summarizeRisks };

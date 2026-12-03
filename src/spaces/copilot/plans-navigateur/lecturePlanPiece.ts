@@ -11,6 +11,8 @@
 import { cheminLectureNavigateur, type LectureNavigateur } from '../../../../supabase/functions/_shared/plansNavigateur/contrat.ts';
 import { choisirVoie, estCandidatLecture, lireAppareil, type Appareil } from './capaciteAppareil.ts';
 import { lirePlanDansLeNavigateur, type IssueLecturePlan, type OptionsLecturePlan } from './lecturePlanNavigateur.ts';
+import { lectureReponsesActiveSite } from './blocReponsesPlan.ts';
+import { memoriserPlanDeLOnglet } from './reponsesPlan.ts';
 
 type Obj = Record<string, unknown>;
 
@@ -28,6 +30,8 @@ export interface EntreePiecePlan {
   deposer(chemin: string, contenu: Blob): Promise<void>;
   readonly appareil?: Appareil;
   lire?(o: OptionsLecturePlan): Promise<IssueLecturePlan>;
+  /** LECTURE-REPONSES-1 : garder le fichier dans la page pour une relecture avec réponses (défaut : interrupteur du site). */
+  readonly memoriser?: boolean;
 }
 
 export interface SortiePiecePlan {
@@ -70,6 +74,8 @@ export async function lirePlanPourPiece(e: EntreePiecePlan): Promise<SortiePiece
   } catch {
     return { lecturePath: null, detail: `Plan lu sur cet appareil mais résultat non envoyé : ${REPLI}.` };
   }
+  // LECTURE-REPONSES-1 : fichier gardé dans la page pour le relire avec les réponses de la carte (interrupteur du site).
+  if (e.memoriser ?? lectureReponsesActiveSite()) memoriserPlanDeLOnglet(e.chemin, { fichier: e.fichier, deposer: e.deposer });
   return { lecturePath: cible, detail: `Plan lu sur cet appareil en ${Math.max(1, Math.round(issue.lecture.lecteur.dureeMs / 1000))} s (seul le résultat, ${Math.max(1, Math.round(json.length / 1024))} Ko, est envoyé à Mimmoza)` };
 }
 

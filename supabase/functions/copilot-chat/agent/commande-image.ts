@@ -149,7 +149,8 @@ export async function executerOutilCommandeImage(input: Obj, d: DependancesComma
     if (operation === 'annuler' && !RE_ANNULER.test(sansAccents(d.texteRecu ?? ''))) return err('Annulation refusée : l’utilisateur ne l’a pas demandée dans son message.');
     const a = await appel(d, { action: operation, commande_id: id });
     if (!a.ok) return a.r;
-    const { ok: _ok, ...reste } = a.j;
+    const reste: Obj = { ...a.j };
+    delete reste['ok'];
     return { status: 'ok', source: SOURCE, data: reste, message: 'Restitue l’état ou la livraison tels quels (images légendées « Rendu du projet — non contractuel » ; une image de synthèse n’est pas une photographie).' };
   }
   return err('Opération inconnue (devis, confirmer, suivre ou annuler).');
