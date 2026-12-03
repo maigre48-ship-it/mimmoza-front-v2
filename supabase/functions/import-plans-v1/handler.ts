@@ -32,6 +32,9 @@ import { validerCheminPieceJointe } from '../_shared/documents/piecesJointes.ts'
 import { type ClientDb, grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 import { traiterRequete as traiterProjetCore } from '../projet-core-v1/handler.ts';
 import { canonique, cleIdempotenceMoteur, OPERATION_ANALYSER_PLAN, PHRASE_DEPEND_DU_PC, type PortMoteur, suiviTravail, type TravailMoteurLu } from '../_shared/moteur/fileMoteur.ts';
+import { appliquerAdresse, type LectureNavigateur } from '../_shared/plansNavigateur/contrat.ts';
+import { executerDepuisPlanReconnu, type ModuleSuitePlan } from './suitePlanReconnu.ts';
+import { lectureNavigateurRecevable } from './lectureNavigateur.ts';
 
 export const MAX_PAGES_PDF_PAR_APPEL = 4;
 export const MAX_FICHIERS = 12;
@@ -86,6 +89,11 @@ export interface DependancesImport {
   taille?(chemin: string): Promise<number | null>;
   /** Intégration MPP 3 : file du service moteur sous le JWT de l'utilisateur (RLS) ; absente : pas de lecture lourde. */
   readonly moteur?: PortMoteur | null;
+  /**
+   * CALCULS-NAVIGATEUR-1 : octets de `<chemin>.lecture-plan.json` (plan lu dans le navigateur du client), lus SOUS LA RLS ;
+   * null si absent. Absente : la voie « navigateur » est fermée (comportement d'avant).
+   */
+  lireLectureNavigateur?(chemin: string): Promise<Uint8Array | null>;
 }
 
 function json(corps: unknown, statut = 200): Response {
@@ -178,17 +186,22 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   const entree = e.entree;
   if (e.correctionsIgnorees) console.warn('[import-plans-v1] corrections reçues sans validation de l’utilisateur : ignorées');
   const corrige = Boolean(entree.corrections?.length);
+  // CALCULS-NAVIGATEUR-1 : plan déjà lu sur l'appareil du client (dépôt à côté de la pièce jointe, ou `lecture_navigateur`
+  // du corps) — revalidé, jamais cru sur parole ; sinon (absent, refusé, autres réponses) la voie habituelle reprend.
+  // INTEGRATION-7 : avec des corrections de la relecture (RELECTURE-PLANS-2), la lecture navigateur est IGNORÉE : seule
+  // la voie du module (executerAnalyserPlan) sait appliquer les corrections ; une planche lourde garde donc le refus 422.
+  const lu: LectureNavigateur | null = corrige ? null : await lectureNavigateurRecevable(corps, entree, d);
 
   // 1. Fichiers (RLS) + plafonds (taille) ; une planche lourde part au service moteur (intégration MPP 3).
   const fichiers = new Map<string, Uint8Array>();
   let versMoteur: string | null = null;
-  if (d.moteur && d.taille) {
+  if (!lu && d.moteur && d.taille) {
     for (const chemin of entree.pieces_jointes) {
       const t = /\.pdf$/i.test(chemin) ? await d.taille(chemin).catch(() => null) : null;
       if (t !== null && t > SEUIL_MOTEUR_PDF) { versMoteur = `PDF de ${Math.round(t / 1048576)} Mo`; break; }
     }
   }
-  if (!versMoteur) {
+  if (!lu && !versMoteur) {
     for (const chemin of entree.pieces_jointes) {
       const octets = await d.telecharger(chemin);
       if (!octets) return refus(404, 'introuvable', `Pièce jointe introuvable : ${chemin.split('/').pop()}`);
@@ -199,7 +212,7 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
       fichiers.set(chemin, octets);
     }
   }
-  if (!versMoteur && d.moteur && d.module.orientationAnalyse) {
+  if (!lu && !versMoteur && d.moteur && d.module.orientationAnalyse) {
     const o = d.module.orientationAnalyse([...fichiers].map(([c, octets]) => ({ nom: c.split('/').pop()!, octets })));
     if (o.cible === 'service-moteur') versMoteur = o.raison;
   }
@@ -224,7 +237,15 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   if (versMoteur && corrige) {
     return refus(422, 'corrections_planche_lourde', 'Cette planche est lue par le service moteur : les corrections de la relecture ne peuvent pas encore y être enregistrées. Elles restent visibles dans la relecture ; rien n’est modifié.');
   }
-  if (versMoteur && d.moteur) {
+  if (lu) {
+    // CALCULS-NAVIGATEUR-1 : rien n'est téléchargé ni lu ici ; la suite (maquette, graphe, carte) est calculée PAR LE SERVEUR.
+    const maintenant = (d.maintenant ?? (() => new Date()))().toISOString();
+    r = await executerDepuisPlanReconnu(appliquerAdresse(lu.plan, entree.adresse), { ...(entree.reponses ? { reponses: entree.reponses } : {}), ...(entree.enregistrer === false ? { enregistrer: false } : {}) }, {
+      maintenant: () => maintenant,
+      projet: projet ? { nom: String(projet['name'] ?? 'Projet'), id: String(projet['id']) } : null,
+      precedent: precedentV2,
+    }, d.module as unknown as ModuleSuitePlan);
+  } else if (versMoteur && d.moteur) {
     const m = await passerParLeMoteur(d.moteur, entree, versMoteur, projetId && projet ? projetId : null, courante);
     if (m.reponse) return m.reponse;
     r = m.resultat!;
@@ -317,13 +338,14 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   data['enregistre'] = enregistrement.enregistre;
   data['enregistrement'] = enregistrement;
   if (viaMoteur) data['service_moteur'] = viaMoteur;
+  if (lu) data['lecture_navigateur'] = { duree_ms: lu.lecteur.dureeMs, pdfjs: lu.lecteur.pdfjs };
 
   // 5. Carte du chat : SVG par niveau (pour l'interface), séparée de ce que lit le modèle.
   const bloc = typeof data['bloc'] === 'string' ? data['bloc'] as string : null;
   delete data['bloc'];
   let carte: unknown = null;
   if (bloc) { try { carte = JSON.parse(bloc.replace(/^```mimmoza-plan\n/, '').replace(/\n```$/, '')); } catch { carte = null; } }
-  const message = `${viaMoteur ? 'Plan lu par le service moteur (planche lourde). ' : ''}${r.message.replace(' Version du projet préparée (à enregistrer par projet-core-v1).', '')}${enregistrement.enregistre ? ` Enregistré comme version ${String(enregistrement.version['n'])} du projet.` : ` Non enregistré : ${enregistrement.raison}.`}`;
+  const message = `${viaMoteur ? 'Plan lu par le service moteur (planche lourde). ' : lu ? 'Plan lu sur l’appareil de l’utilisateur (planche lue dans son navigateur, résultat revalidé par le serveur). ' : ''}${r.message.replace(' Version du projet préparée (à enregistrer par projet-core-v1).', '')}${enregistrement.enregistre ? ` Enregistré comme version ${String(enregistrement.version['n'])} du projet.` : ` Non enregistré : ${enregistrement.raison}.`}`;
   return json({ ok: true, resultat: { status: r.status, source: r.source, message, data }, mimmoza_plan: carte, enregistrement });
 }
 

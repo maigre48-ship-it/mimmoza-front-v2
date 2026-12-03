@@ -20,6 +20,9 @@
 // converti en JPEG, photo enregistrée tournée redressée, photo de plus de 5 Mo réduite (côté long ≤ 4096 px, qualité
 // ≥ 0,9, EXIF utiles gardés). Si la copie du chat a été réduite ou redressée, l'ORIGINAL (droit, ≤ 20 Mo) est déposé à
 // côté et référencé (`originalPath`) : il sert à placer l'extension sur la photo ; le modèle ne lit que la copie.
+// CALCULS-NAVIGATEUR-1 (03/12/2026) : un PLAN LOURD (PDF de planche, DXF) que l'appareil sait lire est lu ICI, dans un
+// Web Worker (plans-navigateur/) ; seul le résultat est déposé à côté (`<chemin>.lecture-plan.json`) et l'Edge
+// import-plans-v1 s'en sert au lieu du service moteur. Annulable (`signal`) ; tout échec laisse la voie habituelle.
 // =============================================================
 
 import { supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/supabaseClient';
@@ -29,6 +32,7 @@ import {
 } from './piecesJointesLogique';
 import { SEUIL_UPLOAD_REPRENABLE, televerserTus } from './televersementTus';
 import { preparerPhotoTelephone } from '@/lib/studio/photoTelephone';
+import { lirePlanPourPiece } from '../plans-navigateur/lecturePlanPiece';
 
 /** Pièce jointe transmise à copilot-chat (base64 V1.7 OU référence Storage V1.8). */
 export interface CopilotAttachment {
@@ -157,7 +161,7 @@ const televerser = (chemin: string, contenu: Blob, type: string, surProgres?: (e
 export async function preparerPiecesJointes(
   fichiers: readonly File[],
   existantes: readonly UiAttachment[],
-  p: { conversationId: string | null; niveau: NiveauModele; surEtape?: (texte: string) => void },
+  p: { conversationId: string | null; niveau: NiveauModele; surEtape?: (texte: string) => void; signal?: AbortSignal },
 ): Promise<{ acceptees: UiAttachment[]; erreur: string | null }> {
   const acceptees: UiAttachment[] = [];
   let erreur: string | null = null;
@@ -222,10 +226,15 @@ export async function preparerPiecesJointes(
         } catch (e) {
           console.warn('[MimmozIA] plan DXF non déposé (lecture dans l’onglet seulement) :', e);
         }
+        // CALCULS-NAVIGATEUR-1 : DXF lourd lu sur cet appareil quand il en est capable (résultat seul déposé).
+        const lu = cheminPlan
+          ? await lirePlanPourPiece({ fichier: file, type: TYPE_DXF, chemin: cheminPlan, signal: p.signal, surEtape: p.surEtape, deposer: (c, b) => televerser(c, b, 'application/json') })
+          : null;
         acceptees.push({
           id, name: file.name, size: file.size, mediaType: TYPE_DXF, data: await readAsBase64(file),
           ...(cheminPlan ? { storagePath: cheminPlan } : {}),
-          detail: cheminPlan ? 'Plan DXF · lu par Mimmo (lecture de plans), jamais envoyé au modèle de langage' : 'Plan DXF · lu dans cet onglet seulement, jamais envoyé au modèle',
+          detail: (cheminPlan ? 'Plan DXF · lu par Mimmo (lecture de plans), jamais envoyé au modèle de langage' : 'Plan DXF · lu dans cet onglet seulement, jamais envoyé au modèle')
+            + (lu?.detail ? ` · ${lu.detail}` : ''),
         });
         nb++;
         continue;
@@ -269,6 +278,11 @@ export async function preparerPiecesJointes(
         }
         const estimation = estimerLecture({ nbPages: pages?.length ?? null, caracteres: pages ? pages.reduce((s, x) => s + x.length + 16, 0) : null, scanne }, p.niveau);
         piece.detail = resumePiece({ nbPages: pages?.length ?? null, estimation, scanne });
+        // CALCULS-NAVIGATEUR-1 : planche lourde lue sur cet appareil quand il en est capable (résultat seul déposé).
+        if (!scanne) {
+          const lu = await lirePlanPourPiece({ fichier: file, type: file.type, chemin, pages: pages?.length ?? null, signal: p.signal, surEtape: p.surEtape, deposer: (c, b) => televerser(c, b, 'application/json') });
+          if (lu.detail) piece.detail = `${piece.detail} · ${lu.detail}`;
+        }
         // Préparation 3D (plans) : le base64 reste disponible pour les PDF légers.
         if (file.size <= TAILLE_MAX_INLINE) piece.data = await readAsBase64(file);
       }
