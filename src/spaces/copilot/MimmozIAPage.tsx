@@ -15,6 +15,7 @@ import { phaseReponseEnFlux, reponseClairementNegative } from './components/orbR
 import { AccueilCartes } from './accueil/AccueilCartes';
 import { lecturePlansActive } from './accueil/cartesAccueil';
 import { MimmozIAStatus } from './components/MimmozIAStatus';
+import { libelleOutil } from './lib/libellesOutils';
 import { MimmozIASidebar } from './MimmozIASidebar';
 import { PanneauAgent } from './agent/PanneauAgent';
 import { PanneauDocument } from './document/PanneauDocument';
@@ -154,7 +155,12 @@ function deriveActiveTools(a: LooseCopilotApi): string[] {
   const raw = (a.activeTools ?? a.runningTools ?? a.tools) as unknown;
   if (!Array.isArray(raw)) return [];
   return raw
-    .map((t) => (typeof t === 'string' ? t : (t as { label?: string; name?: string })?.label ?? (t as { name?: string })?.name))
+    // UX-IMAGES-1 : un nom d'outil interne n'est jamais affiché — libellé français (lib/libellesOutils.ts).
+    .map((t) => {
+      if (typeof t === 'string') return libelleOutil(t);
+      const o = t as { label?: string; name?: string } | null;
+      return o?.label ?? (o?.name ? libelleOutil(o.name) : undefined);
+    })
     .filter((x): x is string => Boolean(x))
     .slice(0, 4);
 }
