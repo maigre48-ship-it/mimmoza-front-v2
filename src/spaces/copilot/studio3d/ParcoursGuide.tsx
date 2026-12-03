@@ -173,13 +173,11 @@ export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, n
     </header>
     {notice && <p className="mz-parcours__notice" role="status">{notice}</p>}
     {validation && <p className="mz-parcours__validation" role="status"><Check size={13} aria-hidden="true" /> {validation}</p>}
-    {suivante && <div className="mz-parcours__suivante" style={styleEtape(suivante.etape)}>
+    {/* Texte seul : UN bouton par étape (celui de l'étape, plus bas, mis en avant) — pas de commande en double. */}
+    {suivante && <p className="mz-parcours__suivante" role="note" style={styleEtape(suivante.etape)}>
       <span>{suivante.texte}</span>
-      {suivanteActionnable && <button type="button" className="mz-parcours__action is-primaire" onClick={() => onAction(suivante.etape, suivante.etape.action)}>
-        {suivante.etape.action.libelle}<ChevronRight size={14} aria-hidden="true" />
-      </button>}
-      {suivante.etape.carteDansLeFil && <small>{suivante.etape.carteDansLeFil}</small>}
-    </div>}
+      <small>{suivante.etape.carteDansLeFil ?? (suivanteActionnable ? `Bouton « ${suivante.etape.action.libelle} » de l’étape ${String(suivante.numero)}, ci-dessous.` : suivante.etape.raison ?? 'Réglez-la ci-dessous, dans son étape.')}</small>
+    </p>}
     <ol className="mz-parcours__liste">
       {parcours.etapes.map((e) => {
         const courante = e.cle === parcours.courante;
