@@ -44,8 +44,11 @@ export function portCommandesSupabase(utilisateur: ClientSb, serveur: ClientSb):
     },
 
     async marquerSoumise(commandeId, ref) {
-      const { error } = await serveur.rpc('rendu_commande_soumise', { p_id: commandeId, p_ref: ref });
+      const { data, error } = await serveur.rpc('rendu_commande_soumise', { p_id: commandeId, p_ref: ref });
       if (error) throw new Error(`soumission : ${error.message}`);
+      // IMAGES-2 : false = commande déjà réglée (remboursée par le balayage des commandes orphelines, migration
+      // 20261203130000) : on lève, pour que confirmerCommande ARRÊTE le travail parti (sinon rendu gratuit).
+      if (data === false) throw new Error('soumission : commande déjà réglée (remboursée entre-temps)');
     },
 
     async lireCommande(userId, commandeId): Promise<CommandeLue | null> {
