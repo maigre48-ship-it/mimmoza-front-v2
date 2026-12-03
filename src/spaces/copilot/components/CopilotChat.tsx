@@ -134,7 +134,7 @@ export function CopilotChat({
     const large = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1200px)').matches;
     ouvrirWorkspace({ type: 'projet3d', conversationId: currentConversationId ?? null, ...(large ? { affichage: 'large' as const } : {}) });
     setPleinEcran(false);
-    setHabillage((p) => ({ ouverte: true, demande, jeton: p.jeton + 1, conversation: currentConversationId ?? null }));
+    setHabillage((p) => ({ ouverte: true, demande, jeton: p.jeton + 1, emiseLe: Date.now(), conversation: currentConversationId ?? null }));
   }, [currentConversationId]);
   const habillageConversation = habillage.conversation === (currentConversationId ?? null) ? habillage : { ...habillage, ouverte: false, demande: null };
   const changerHabillage = useCallback((ouverte: boolean) => {

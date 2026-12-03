@@ -214,7 +214,7 @@ export function JarvisDraftPanel({ messages, conversationId, onOpenStudio, onPre
     const defiler = (r: { current: HTMLElement | null }) => window.requestAnimationFrame(() => r.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }));
     const versRendu = (feuille: CommandeRendu['feuille'], qualite?: CommandeRendu['qualite']) => {
       if (!rendu) { setNoteParcours('Les images, films et visites se lancent depuis la 3D : préparez-la d’abord (étape 3).'); defiler(refParcours); return; }
-      setCommandeRendu((p) => ({ feuille, ...(qualite ? { qualite } : {}), jeton: (p?.jeton ?? 0) + 1 }));
+      setCommandeRendu((p) => ({ feuille, ...(qualite ? { qualite } : {}), jeton: (p?.jeton ?? 0) + 1, emiseLe: Date.now() }));
     };
     switch (c.cible) {
       case 'parcours': defiler(refParcours); break;

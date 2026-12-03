@@ -31,6 +31,7 @@ import {
   type ResultatImage, type ResultatVisite, type TravailStudio, type TypeTravail, type VueImage,
 } from '@/lib/studio/travaux';
 import './FilmVisitePanel.css';
+import { demandeDeDefilementFraiche } from './defilementPanneau';
 // LOT X9 — image d'extension : jamais montrée sans vraie photo de la maison.
 import { extensionSansPhotoReelle } from './suiviRenduChat';
 import { photoRequiseDuResultat } from '@/lib/studio/photoReelle';
@@ -65,7 +66,7 @@ import { LIBELLE_BOUTON_REVUE, mediasDuPanneau, type MediaAffichePanneau } from 
 export const DEMANDE_SCENARIOS_FILM = 'Propose-moi 3 scénarios de film pour ce projet.';
 
 /** VIS-17 — commande d'une étape du parcours : ouvrir une feuille (et sa définition) ou montrer les rendus réalisés. */
-export interface CommandeRendu { feuille: TypeTravail | null; qualite?: QualiteImage; jeton: number }
+export interface CommandeRendu { feuille: TypeTravail | null; qualite?: QualiteImage; jeton: number; /** UX-IMAGES-1 : date du clic (ms) — défilement seulement si la demande est fraîche. */ emiseLe?: number }
 /**
  * VIS-28 — écran d'une étape du parcours : type du parcours (pas de nouveau choix Film / Visite / Image), étape affichée
  * et feuille à ouvrir d'office (null : rendus à revoir ou étape bloquée).
@@ -203,6 +204,7 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
   const dernierJetonCommande = useRef(0);
   useEffect(() => {
     if (!commande || jetonCommande === 0 || jetonCommande === dernierJetonCommande.current) return;
+    const precedentJeton = dernierJetonCommande.current;
     dernierJetonCommande.current = jetonCommande;
     if (commande.feuille) {
       ouvrirFeuille(commande.feuille);
@@ -210,7 +212,10 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
       // VIS-18b : film / visite — l'étape 7 ouvre la feuille en aperçu, l'étape 8 en finale.
       if (commande.feuille !== 'image') setDefinitionFV(commande.qualite ?? 'finale');
     } else setFeuille(null);
-    racine.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    // UX-IMAGES-1 (défaut n° 7) : au remontage du panneau pendant le suivi, le même vieux jeton ne refait plus défiler.
+    if (demandeDeDefilementFraiche({ jeton: jetonCommande, dejaTraite: precedentJeton, emiseLe: commande.emiseLe, maintenant: Date.now() })) {
+      racine.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jetonCommande]);
   // VIS-28 : l'écran d'une étape de rendu s'ouvre DIRECTEMENT sur la feuille du type du parcours — à l'arrivée (étape
