@@ -9,6 +9,23 @@ export const FONCTION_COMMANDE_IMAGE = 'commande-image-v1';
 
 export type Ambiance = 'jour' | 'fin_de_journee' | 'crepuscule';
 
+/**
+ * INTEGRATION-8 — ce que l'exécutant actif sait produire en 4K (envoyé par commande-image-v1 : action « capacites »
+ * et réponse au devis). `null` : aucune restriction connue (comportement d'avant).
+ */
+export interface CapacitesCommande { vues: string[]; ambiances: Ambiance[] }
+
+const AMBIANCES_CONNUES: readonly string[] = ['jour', 'fin_de_journee', 'crepuscule'];
+/** Lecture prudente : forme inattendue → null (rien n'est restreint, le serveur et la machine tranchent). */
+export function lireCapacites(c: unknown): CapacitesCommande | null {
+  if (!c || typeof c !== 'object') return null;
+  const o = c as Record<string, unknown>;
+  if (!Array.isArray(o['vues']) || !Array.isArray(o['ambiances'])) return null;
+  const vues = o['vues'].filter((v): v is string => typeof v === 'string');
+  const ambiances = o['ambiances'].filter((a): a is Ambiance => typeof a === 'string' && AMBIANCES_CONNUES.includes(a));
+  return vues.length && ambiances.length ? { vues, ambiances } : null;
+}
+
 export interface DevisAffiche {
   jetonDevis: string;
   jetons: number;
@@ -18,6 +35,8 @@ export interface DevisAffiche {
   expireLe: string;
   texte: string;
   note: string | null;
+  /** INTEGRATION-8 — capacités de l'exécutant de ce devis (absent / null : aucune restriction). */
+  capacites?: CapacitesCommande | null;
 }
 
 export interface ImageLivree { vue: string; libelle: string; url: string; legende: string }
@@ -80,7 +99,13 @@ export function clientCommandeImage(invoke: Invoquer) {
       return { ok: true, valeur: {
         jetonDevis: String(c['jeton_devis']), jetons: Number(d['jetons']), prixHtEur: Number(d['prix_ht_eur']), vues: d['vues'] as string[],
         ambiance: d['ambiance'] as Ambiance, expireLe: String(d['expire_le']), texte: String(c['texte']), note: (c['note'] as string | null) ?? null,
+        ...(c['capacites'] !== undefined ? { capacites: lireCapacites(c['capacites']) } : {}),
       } };
+    },
+    /** INTEGRATION-8 — capacités de l'exécutant actif ; échec (réseau, ancienne fonction) : null, rien n'est restreint. */
+    async capacites(): Promise<CapacitesCommande | null> {
+      const c = await appeler(invoke, { action: 'capacites' });
+      return c['ok'] === true ? lireCapacites(c['capacites']) : null;
     },
     async confirmer(jetonDevis: string): Promise<Resultat<EtatCommande>> {
       const c = await appeler(invoke, { action: 'confirmer', jeton_devis: jetonDevis });

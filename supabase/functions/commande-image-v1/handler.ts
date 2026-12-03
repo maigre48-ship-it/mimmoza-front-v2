@@ -7,10 +7,11 @@
 //   POST { action: 'confirmer', jeton_devis }                                                 → commande, jetons réservés
 //   POST { action: 'suivre', commande_id }       → état ; à la fin : règlement + livraison (texte, légende, images)
 //   POST { action: 'annuler', commande_id }      → arrêt demandé ; remboursé si rien n'est livré
+//   POST { action: 'capacites' }                 → INTEGRATION-8 : vues / ambiances que l'exécutant actif sait produire
 //
 // Le prix ne vient JAMAIS du corps de la requête : il est recalculé depuis le catalogue (MC-0) et signé dans le devis.
 // =============================================================================
-import { annulerCommande, confirmerCommande, etablirDevis, suivreCommande, type DependancesCommande, type Reponse } from '../_shared/rendu/commande.ts';
+import { annulerCommande, confirmerCommande, etablirDevis, lireCapacites, suivreCommande, type DependancesCommande, type Reponse } from '../_shared/rendu/commande.ts';
 
 export const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -47,6 +48,8 @@ export async function traiterCommandeImage(req: Request, userId: string, d: Depe
       return repondre(await suivreCommande(userId, corps['commande_id'], d));
     case 'annuler':
       return repondre(await annulerCommande(userId, corps['commande_id'], d));
+    case 'capacites':
+      return repondre(lireCapacites(d));
     default:
       return repondre({ statutHttp: 400, corps: { ok: false, code: 'action_inconnue', message: 'Action inconnue.' } });
   }

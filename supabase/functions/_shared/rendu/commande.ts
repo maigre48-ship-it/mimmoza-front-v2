@@ -19,7 +19,7 @@ import {
   optionsCommande, signerDevis, texteDevis, validerDemande,
   type DemandeImage, type DevisImage, type Livraison, type NomExecuteur, type StatutFinal,
 } from './commandeImage.ts';
-import { choisirExecuteur, type EtatExecution, type ExecuteurRendu } from './executeurs.ts';
+import { capacitesExecuteur, choisirExecuteur, type EtatExecution, type ExecuteurRendu } from './executeurs.ts';
 
 type Obj = Record<string, unknown>;
 
@@ -116,8 +116,26 @@ export async function etablirDevis(userId: string, demande: DemandeImage, d: Dep
       ok: true, etape: 'devis', jeton_devis: jeton,
       devis: { jetons: devis.jetons, prix_ht_eur: devis.ht, vues: devis.vues, ambiance: devis.amb, expire_le: new Date(devis.exp).toISOString() },
       texte: texteDevis(devis), note,
+      // INTEGRATION-8 : ce que l'exécutant de ce devis sait produire (absent : aucune restriction, PC d'Albé).
+      ...capacitesDuDevis(executeur.nom),
     },
   };
+}
+
+const capacitesDuDevis = (nom: ExecuteurRendu['nom']): Obj => {
+  const c = capacitesExecuteur(nom);
+  return c ? { capacites: { vues: [...c.vues], ambiances: [...c.ambiances] } } : {};
+};
+
+/**
+ * INTEGRATION-8 — vues et ambiances que l'exécutant ACTIF (celui des nouveaux devis) sait produire, pour que la carte
+ * « Commander en 4K » ne propose rien d'autre. Rien n'est lu en base, rien n'est réservé ; le nom de l'exécutant
+ * n'est pas renvoyé. `capacites: null` : aucune restriction (PC d'Albé).
+ */
+export function lireCapacites(d: DependancesCommande): Reponse {
+  const { executeur } = choisirExecuteur(d.executeurSouhaite, d.executeurs);
+  const c = capacitesDuDevis(executeur.nom);
+  return { statutHttp: 200, corps: { ok: true, etape: 'capacites', capacites: c['capacites'] ?? null } };
 }
 
 // ── 2. Confirmation ─────────────────────────────────────────────────────────

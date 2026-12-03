@@ -14,17 +14,20 @@
 // Aucun prix n'est calculé ici (devis signé du serveur, catalogue MC-0 module M14). Aucune image n'est montrée
 // hors de la livraison du serveur. Le client (transport) et le solde sont INJECTÉS : FilmVisitePanel les lie à
 // Supabase (commandeImage.ts, fetchBalance) ; les tests à des faux.
+// INTEGRATION-8 : seules les vues et ambiances que l'exécutant ACTIF sait produire sont proposées (capacités données
+// par le serveur : action « capacites » à l'ouverture, puis réponse au devis ; aucune : comportement d'avant) ; phrase
+// honnête : la 4K est un rendu de commercialisation, son cadrage peut différer de l'aperçu.
 // Imports relatifs (pas d'alias « @ ») : le composant se rend dans les tests node (react-dom/server).
 // =============================================================================
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Download, Loader2, X } from 'lucide-react';
 import type { TravailStudio } from '../../../lib/studio/travauxLogique.ts';
 import { libelleVue, type VueCatalogue } from '../../../lib/studio/catalogueVues.ts';
-import type { Ambiance, ClientCommandeImage, DevisAffiche, EtatCommande } from '../../../lib/studio/commandeImageLogique.ts';
+import type { Ambiance, CapacitesCommande, ClientCommandeImage, DevisAffiche, EtatCommande } from '../../../lib/studio/commandeImageLogique.ts';
 import {
-  AMBIANCES_COMMANDE, ambianceDeDepart, bilanCommande, commandeMemorisee, DELAI_SUIVI_MS, devisPerime, LIBELLES_AMBIANCE_COMMANDE,
-  libelleVues, memoriserCommande, noteAmbiance, oublierCommande, phraseAvancement, phraseExpiration, phraseJetons, phraseSolde,
-  vuesProposees, type StockageSimple,
+  ambianceDeDepart, ambiancesProposees, bilanCommande, commandeMemorisee, DELAI_SUIVI_MS, devisPerime, LIBELLES_AMBIANCE_COMMANDE,
+  libelleVues, memoriserCommande, noteAmbiance, noteCapacites, oublierCommande, phraseAvancement, phraseExpiration, phraseJetons, phraseSolde,
+  PHRASE_RENDU_COMMERCIALISATION, vuesProposees, type StockageSimple,
 } from '../../../lib/studio/commandeImageParcours.ts';
 
 export interface ProprietesCarteCommandeImage {
@@ -39,15 +42,17 @@ export interface ProprietesCarteCommandeImage {
   stockage?: StockageSimple | null;
   delaiSuiviMs?: number;
   /** Tests et reprise : état de départ (devis affiché ou commande suivie). */
-  initial?: { devis?: DevisAffiche | null; solde?: number | null; etat?: EtatCommande | null };
+  initial?: { devis?: DevisAffiche | null; solde?: number | null; etat?: EtatCommande | null; capacites?: CapacitesCommande | null };
 }
 
 type Occupation = 'devis' | 'confirmer' | 'annuler' | 'suivre' | null;
 
 export function CarteCommandeImage({ source, client, lireSolde, conversationId, onFermer, stockage = null, delaiSuiviMs = DELAI_SUIVI_MS, initial }: ProprietesCarteCommandeImage) {
-  const proposees = vuesProposees(source);
+  // INTEGRATION-8 : capacités de l'exécutant actif (null : aucune restriction connue, comportement d'avant).
+  const [capacites, setCapacites] = useState<CapacitesCommande | null>(initial?.capacites ?? initial?.devis?.capacites ?? null);
+  const proposees = vuesProposees(source, capacites);
   const [vues, setVues] = useState<VueCatalogue[]>(() => (initial?.devis?.vues as VueCatalogue[] | undefined) ?? proposees);
-  const [ambiance, setAmbiance] = useState<Ambiance>(() => initial?.devis?.ambiance ?? ambianceDeDepart(source));
+  const [ambiance, setAmbiance] = useState<Ambiance>(() => initial?.devis?.ambiance ?? ambianceDeDepart(source, capacites));
   const [devis, setDevis] = useState<DevisAffiche | null>(initial?.devis ?? null);
   const [solde, setSolde] = useState<number | null>(initial?.solde ?? null);
   const [accord, setAccord] = useState(false);
@@ -64,6 +69,21 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
     if (!monte.current) return;
     setEtat(e);
   }, []);
+
+  // Capacités reçues du serveur : la sélection est ramenée à ce que l'exécutant sait produire (un devis devenu
+  // différent de la sélection est alors périmé : « Mettre à jour le devis »).
+  const appliquerCapacites = useCallback((c: CapacitesCommande | null) => {
+    if (!monte.current) return;
+    setCapacites(c);
+    if (!c) return;
+    setVues((o) => o.filter((v) => c.vues.includes(v)));
+    setAmbiance((a) => (c.ambiances.includes(a) ? a : ambianceDeDepart(source, c)));
+  }, [source]);
+
+  useEffect(() => {
+    if (initial?.etat || initial?.capacites !== undefined || typeof client.capacites !== 'function') return;
+    void client.capacites().then(appliquerCapacites).catch(() => { /* rien n'est restreint ; le serveur tranche */ });
+  }, [client, initial?.etat, initial?.capacites, appliquerCapacites]);
 
   const nouvelleCommande = () => {
     oublierCommande(stockage, source.id);
@@ -111,8 +131,10 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
     if (!monte.current) return;
     setOccupe(null);
     setSolde(s);
-    if (r.ok) setDevis(r.valeur);
-    else { setDevis(null); setErreur(r.message); }
+    if (r.ok) {
+      setDevis(r.valeur);
+      if (r.valeur.capacites !== undefined) appliquerCapacites(r.valeur.capacites ?? null);
+    } else { setDevis(null); setErreur(r.message); }
   };
 
   const confirmer = async () => {
@@ -154,6 +176,7 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
       <span>Reprend la maquette 3D de l’aperçu du {new Date(source.cree_le).toLocaleDateString('fr-FR')}.</span>
       <button type="button" className="mzia-commande__fermer" aria-label="Fermer" onClick={onFermer}><X size={14} /></button>
     </div>
+    <p className="mzia-commande__note">{PHRASE_RENDU_COMMERCIALISATION}</p>
 
     {/* ── 1-3. Choix, devis, confirmation (avant toute commande) ── */}
     {!etat && <>
@@ -162,10 +185,12 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
         <div>{proposees.map((v) => <label key={v} className="mzia-commande__case">
           <input type="checkbox" checked={vues.includes(v)} onChange={() => basculerVue(v)} /> {libelleVue(v)}
         </label>)}</div>
+        {!proposees.length && <small>Aucune vue de cet aperçu n’est produite en 4K aujourd’hui.</small>}
+        {noteCapacites(source, capacites) && <small>{noteCapacites(source, capacites)}</small>}
       </fieldset>
       <fieldset className="mzia-commande__groupe" disabled={occupe !== null}>
         <legend>Ambiance</legend>
-        <div>{AMBIANCES_COMMANDE.map((a) => <button key={a} type="button" aria-pressed={a === ambiance} className={a === ambiance ? 'is-actif' : ''}
+        <div>{ambiancesProposees(capacites).map((a) => <button key={a} type="button" aria-pressed={a === ambiance} className={a === ambiance ? 'is-actif' : ''}
           onClick={() => setAmbiance(a)}>{LIBELLES_AMBIANCE_COMMANDE[a]}</button>)}</div>
         {noteAmbiance(source) && <small>{noteAmbiance(source)}</small>}
       </fieldset>
@@ -173,7 +198,7 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
       {(!devis || perime) && <button type="button" className="is-primaire" disabled={!vues.length || occupe !== null} onClick={() => void demanderDevis()}>
         {occupe === 'devis' ? <><Loader2 size={13} className="mzia-rendu__tourne" /> Calcul du devis…</> : devis ? 'Mettre à jour le devis' : 'Voir le devis'}
       </button>}
-      {!vues.length && <small>Cochez au moins une vue.</small>}
+      {!vues.length && proposees.length > 0 && <small>Cochez au moins une vue.</small>}
 
       {devis && !perime && <div className="mzia-commande__devis" role="group" aria-label="Devis">
         <p className="mzia-commande__prix"><b>{phraseJetons(devis.jetons)}</b> <span>({String(devis.prixHtEur).replace('.', ',')} € HT)</span></p>

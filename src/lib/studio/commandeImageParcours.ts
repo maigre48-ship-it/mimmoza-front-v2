@@ -9,8 +9,8 @@
 // · Aucun prix n'est calculé ici : le devis du serveur fait foi (catalogue MC-0, module M14, signé).
 // Imports relatifs (pas d'alias « @ ») : testé sous node.
 // =============================================================================
-import { MAX_VUES_PAR_IMAGE, VUES_DISPONIBLES, estVueCatalogue, libelleVue, type VueCatalogue } from './catalogueVues.ts';
-import type { Ambiance, DevisAffiche, EtatCommande } from './commandeImageLogique.ts';
+import { MAX_VUES_PAR_IMAGE, VUES_DISPONIBLES, estVueCatalogue, libelleCourtVue, libelleVue, type VueCatalogue } from './catalogueVues.ts';
+import type { Ambiance, CapacitesCommande, DevisAffiche, EtatCommande } from './commandeImageLogique.ts';
 import type { ResultatImage, TravailStudio } from './travauxLogique.ts';
 
 export const AMBIANCES_COMMANDE: readonly Ambiance[] = ['jour', 'fin_de_journee', 'crepuscule'];
@@ -37,22 +37,62 @@ export function peutCommanderImage(t: TravailStudio): boolean {
   return vuesProposees(t).length > 0;
 }
 
-/** Vues réellement produites par l'aperçu, que la machine sait rendre en 4K aujourd'hui (ordre de l'aperçu, sans doublon). */
-export function vuesProposees(t: TravailStudio): VueCatalogue[] {
+/** Vues produites par l'aperçu, avant toute restriction d'exécutant (catalogue « disponible »). */
+function vuesDeLApercu(t: TravailStudio): VueCatalogue[] {
   const r = resultatImage(t);
   const out: VueCatalogue[] = [];
   for (const i of r?.images ?? []) {
     const v = (i as { vue?: unknown }).vue;
     if (estVueCatalogue(v) && VUES_DISPONIBLES.includes(v) && !out.includes(v)) out.push(v);
   }
-  return out.slice(0, MAX_VUES_PAR_IMAGE);
+  return out;
 }
 
-/** Ambiance de départ : celle de l'aperçu si elle se commande, sinon « jour ». */
-export function ambianceDeDepart(t: TravailStudio): Ambiance {
-  const a = (t.options as { ambiance?: unknown } | null)?.ambiance;
-  return (AMBIANCES_COMMANDE as readonly unknown[]).includes(a) ? a as Ambiance : 'jour';
+/**
+ * Vues réellement produites par l'aperçu, que la machine sait rendre en 4K aujourd'hui (ordre de l'aperçu, sans
+ * doublon). INTEGRATION-8 : `capacites` (exécutant actif, donné par le serveur) restreint encore ; null : inchangé.
+ */
+export function vuesProposees(t: TravailStudio, capacites: CapacitesCommande | null = null): VueCatalogue[] {
+  return vuesDeLApercu(t).filter((v) => !capacites || capacites.vues.includes(v)).slice(0, MAX_VUES_PAR_IMAGE);
 }
+
+/** INTEGRATION-8 — ambiances proposées : celles du catalogue, restreintes à l'exécutant actif s'il en dit moins. */
+export function ambiancesProposees(capacites: CapacitesCommande | null = null): Ambiance[] {
+  const r = AMBIANCES_COMMANDE.filter((a) => !capacites || capacites.ambiances.includes(a));
+  return r.length ? r : ['jour'];
+}
+
+/** Ambiance de départ : celle de l'aperçu si elle se commande, sinon « jour » (ou la première proposée). */
+export function ambianceDeDepart(t: TravailStudio, capacites: CapacitesCommande | null = null): Ambiance {
+  const a = (t.options as { ambiance?: unknown } | null)?.ambiance;
+  const possibles = ambiancesProposees(capacites);
+  if ((possibles as readonly unknown[]).includes(a)) return a as Ambiance;
+  return possibles.includes('jour') ? 'jour' : possibles[0]!;
+}
+
+/**
+ * INTEGRATION-8 — phrase honnête quand l'exécutant actif ne sait pas produire une vue ou l'ambiance de l'aperçu
+ * (null : rien d'écarté). Ne nomme aucune machine.
+ */
+export function noteCapacites(t: TravailStudio, capacites: CapacitesCommande | null): string | null {
+  if (!capacites) return null;
+  const ecartees = vuesDeLApercu(t).filter((v) => !capacites.vues.includes(v));
+  const a = (t.options as { ambiance?: unknown } | null)?.ambiance;
+  const ambianceEcartee = (AMBIANCES_COMMANDE as readonly unknown[]).includes(a) && !capacites.ambiances.includes(a as Ambiance);
+  if (!ecartees.length && !ambianceEcartee) return null;
+  const courts = (vs: readonly VueCatalogue[]) => vs.map(libelleCourtVue).join(', ');
+  const morceaux: string[] = [];
+  if (ecartees.length) {
+    morceaux.push(ecartees.length > 1 ? `les vues ${courts(ecartees)} ne sont pas proposées` : `la vue ${courts(ecartees)} n’est pas proposée`);
+  }
+  if (ambianceEcartee) morceaux.push(`l’ambiance « ${LIBELLES_AMBIANCE_COMMANDE[a as Ambiance].toLowerCase()} » n’est pas proposée`);
+  const ambiances = capacites.ambiances.map((x) => LIBELLES_AMBIANCE_COMMANDE[x].toLowerCase()).join(', ');
+  return `En version 4K aujourd’hui, ${morceaux.join(' et ')} (vues : ${courts(capacites.vues.filter(estVueCatalogue))} ; ambiances : ${ambiances}).`;
+}
+
+/** INTEGRATION-8 — phrase honnête de la carte : la 4K n'est pas un agrandissement de l'aperçu. */
+export const PHRASE_RENDU_COMMERCIALISATION =
+  'L’image 4K est un rendu de commercialisation du projet, calculé à nouveau : son cadrage et sa lumière peuvent différer de ceux de l’aperçu.';
 
 /** L'ambiance de l'aperçu ne se commande pas (ex. nuit) : à dire, pour qu'aucun écart ne surprenne. */
 export function noteAmbiance(t: TravailStudio): string | null {

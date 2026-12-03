@@ -16,7 +16,7 @@
 //     Tests : `fetch` SIMULÉ (executeurs.test.ts) ; aucun appel réel n'a jamais été fait.
 // Module PUR (fetch et ports injectés) : testable sous Node.
 // =============================================================================
-import type { NomExecuteur } from './commandeImage.ts';
+import type { AmbianceImage, NomExecuteur } from './commandeImage.ts';
 import type { PreparerRenouvellement } from './renouvellementDepot.ts';
 
 type Obj = Record<string, unknown>;
@@ -242,4 +242,20 @@ export function choisirExecuteur(souhait: string | undefined, executeurs: Record
     return { executeur: executeurs.pc_albe, note: `Machine louée indisponible (${d.raison}) : rendu sur la machine de rendu habituelle.` };
   }
   return { executeur: executeurs.pc_albe, note: null };
+}
+
+/**
+ * INTEGRATION-8 — ce que chaque exécutant sait PRODUIRE en 4K, pour que le site ne propose rien d'autre.
+ * `null` : aucune restriction connue au-delà du catalogue (PC d'Albé : comportement d'avant, inchangé).
+ * RunPod : compilateur de la maquette du Studio (IMAGES-3, `cloud-render-worker/compilateur/compilationVue.ts`,
+ * VUES_COMPILABLES) — face et les deux trois-quarts ; ambiances jour et crépuscule (« fin de journée » refusée).
+ * Le worker refuse de toute façon le reste (vue non produite, non débitée) : ceci évite seulement l'attente pour rien.
+ */
+export interface CapacitesExecuteur { vues: readonly string[]; ambiances: readonly AmbianceImage[] }
+export const CAPACITES_RUNPOD: CapacitesExecuteur = {
+  vues: ['face', 'trois_quarts_gauche', 'trois_quarts_droite'],
+  ambiances: ['jour', 'crepuscule'],
+};
+export function capacitesExecuteur(nom: NomExecuteur): CapacitesExecuteur | null {
+  return nom === 'runpod' ? CAPACITES_RUNPOD : null;
 }
