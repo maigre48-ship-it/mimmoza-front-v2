@@ -12,7 +12,7 @@
 //     bouton) : l'Espace 3D illustre et détaille l'étape ouverte depuis le chat.
 // Composants minces : statuts, résumés et actions viennent de src/lib/studio/parcours.ts (calculés, jamais déclarés).
 // =============================================================================
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Check, ChevronRight, Circle, Loader2, Lock, Minus } from 'lucide-react';
 import {
   avancement, COULEURS_ETAPE, LIBELLES_COURTS_ETAPE, LIBELLES_STATUT_ETAPE, LIBELLES_TYPE_PARCOURS, prochaineEtape, TYPES_PARCOURS,
@@ -21,6 +21,8 @@ import {
 import './ParcoursGuide.css';
 // BIM-04 : onglet « BIM & coût des travaux » (après le volume 3D), écran fourni par l'Espace 3D.
 import { ETAPE_BIM, type EtapeBim } from './bim/bimChat';
+// UX-IMAGES-1 (défaut n° 5) : étape suivante toujours visible, validation confirmée en clair.
+import { etapeSuivante, etapesToutJusteFaites, phraseValidation, statutsDe, type StatutsEtapes } from './etapeSuivante';
 
 export type ActionnerParcours = (etape: EtapeParcours, action: ActionParcours) => void;
 
@@ -119,6 +121,8 @@ export function ParcoursPanneau({ parcours, active, onChoisir, notice, detail, b
       <div className="mz-parcours__ligne"><TexteEtape p={parcours} e={e} /></div>
       {detail?.(e)}
     </div>
+    {/* UX-IMAGES-1 : le récapitulatif MONTRE l'étape suivante (la commande est dans la carte du chat). */}
+    {(() => { const s = etapeSuivante(parcours); return s && s.cle !== e.cle ? <p className="mz-parcours__suivante" role="note">{s.texte} — à lancer depuis la conversation.</p> : null; })()}
     {notice && <p className="mz-parcours__notice" role="status">{notice}</p>}
   </section>;
 }
@@ -139,6 +143,18 @@ export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, n
 }) {
   const { faites, total } = avancement(parcours);
   const [ouverte, setOuverte] = useState<{ cle: string; jeton: number } | null>(null);
+  // UX-IMAGES-1 (défaut n° 5) : la validation qui vient d'aboutir est dite, avec l'étape suivante et son bouton.
+  const statutsAvant = useRef<StatutsEtapes | null>(null);
+  const [validation, setValidation] = useState<string | null>(null);
+  const empreinteStatuts = parcours.etapes.map((e) => `${e.cle}:${e.statut}`).join('|');
+  useEffect(() => {
+    const phrase = phraseValidation(etapesToutJusteFaites(statutsAvant.current, parcours), parcours);
+    if (phrase) setValidation(phrase);
+    statutsAvant.current = statutsDe(parcours);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empreinteStatuts]);
+  const suivante = etapeSuivante(parcours);
+  const suivanteActionnable = suivante && suivante.etape.statut !== 'bloquee' && !suivante.etape.carteDansLeFil && !CIBLES_DANS_LA_CARTE.has(suivante.etape.action.cible);
   const basculer = (cle: string) => setOuverte((o) => (o?.cle === cle ? null : { cle, jeton: (o?.jeton ?? 0) + 1 }));
   return <aside className="mz-parcours mz-parcours--carte" aria-label="Votre parcours">
     <header className="mz-parcours__tete">
@@ -149,6 +165,14 @@ export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, n
       <SelecteurType type={parcours.type} onType={onType} />
     </header>
     {notice && <p className="mz-parcours__notice" role="status">{notice}</p>}
+    {validation && <p className="mz-parcours__validation" role="status"><Check size={13} aria-hidden="true" /> {validation}</p>}
+    {suivante && <div className="mz-parcours__suivante" style={styleEtape(suivante.etape)}>
+      <span>{suivante.texte}</span>
+      {suivanteActionnable && <button type="button" className="mz-parcours__action is-primaire" onClick={() => onAction(suivante.etape, suivante.etape.action)}>
+        {suivante.etape.action.libelle}<ChevronRight size={14} aria-hidden="true" />
+      </button>}
+      {suivante.etape.carteDansLeFil && <small>{suivante.etape.carteDansLeFil}</small>}
+    </div>}
     <ol className="mz-parcours__liste">
       {parcours.etapes.map((e) => {
         const courante = e.cle === parcours.courante;
