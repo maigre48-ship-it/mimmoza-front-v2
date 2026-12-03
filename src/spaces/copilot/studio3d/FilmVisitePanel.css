@@ -145,6 +145,14 @@
 .jarvis-dossier .mzia-rendu__actions { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .jarvis-dossier .mzia-rendu__omis { display: block; font-size: 11px; font-weight: 400; color: #7a5a14 !important; }
 .jarvis-dossier .mzia-rendu__erreur { margin: 0; font-size: 12px; color: #b3261e !important; }
+/* 03/12 (VIS-94) — consigne libre pour la retouche IA des abords, juste au-dessus de « Lancer ». */
+.jarvis-dossier .mzia-rendu__consigne-ia { display: grid; gap: 6px; margin: 4px 0; }
+.jarvis-dossier .mzia-rendu__consigne-ia > span { font-size: 13px; font-weight: 600; }
+.jarvis-dossier .mzia-rendu__consigne-ia em { font-style: normal; font-weight: 400; color: var(--rendu-doux) !important; }
+.jarvis-dossier .mzia-rendu__consigne-ia textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 64px;
+  padding: 8px 10px; border: 1px solid #d6d1f5; border-radius: 6px; font: inherit; font-size: 13px; background: #fff; }
+.jarvis-dossier .mzia-rendu__consigne-ia textarea:focus { outline: 2px solid #7456e8; outline-offset: 0; border-color: #7456e8; }
+.jarvis-dossier .mzia-rendu__consigne-ia small { font-size: 11px; color: var(--rendu-doux) !important; }
 /* 24/11 (VIS-28) — rendus d'un AUTRE type que le parcours : lien discret ; « Relancer » d'un rendu en échec. */
 .jarvis-dossier .mzia-rendu button.mzia-rendu__autres { justify-self: start; margin: 4px 0 0; padding: 2px 0; border: 0; background: none;
   font-size: 12px; font-weight: 500; text-decoration: underline; text-underline-offset: 2px; color: var(--rendu-doux) !important; cursor: pointer; }
