@@ -3773,6 +3773,17 @@ function reconnaitre(e) {
   reperHachures(T2, roles, dirs, tolAng);
   const familles = reperEscaliers(T2, roles, tolAng, tolPos);
   let gT = indexTraits(T2, 1);
+  let horsEscalier = 0;
+  if (LP4 && page.calquesEscalier?.length) {
+    const ce2 = new Set(page.calquesEscalier);
+    T2.forEach((t, i) => {
+      if (roles[i] === "libre" && t.calque !== null && ce2.has(t.calque)) {
+        roles[i] = "escalier";
+        horsEscalier += 1;
+      }
+    });
+    if (horsEscalier) av.push(`${vue} : ${horsEscalier} trait(s) des calques d\u2019escaliers / ascenseurs hors vol\xE9e reconnue : jamais pris pour des nus de murs.`);
+  }
   for (const arc of page.arcs) {
     if (arc.rayon < REGLAGES.arcRayonMin || arc.rayon > REGLAGES.arcRayonMax) continue;
     const bal = arc.fin - arc.debut;
@@ -61338,7 +61349,8 @@ function pageEnMetres(p3, e) {
     textes: p3.textes.map((t) => ({ ...t, position: P2(t.position), hauteur: t.hauteur * k2, largeur: t.largeur * k2 })),
     precision: p3.precision * k2,
     encre: p3.encre ? (x2, y2) => p3.encre(x2 / kx, y2 / ky) : null,
-    ...p3.traitsMurRideau?.length ? { traitsMurRideau: p3.traitsMurRideau.map((t) => versTraitM({ ...t, a: P2(t.a), b: P2(t.b), epaisseur: null })) } : {}
+    ...p3.traitsMurRideau?.length ? { traitsMurRideau: p3.traitsMurRideau.map((t) => versTraitM({ ...t, a: P2(t.a), b: P2(t.b), epaisseur: null })) } : {},
+    ...p3.calquesEscalier?.length ? { calquesEscalier: p3.calquesEscalier } : {}
   };
 }
 var PAS_DE_VUE = { dx: 0, dy: 0, provenance: { statut: "deduit", source: "vue de r\xE9f\xE9rence" } };
@@ -61792,7 +61804,8 @@ function preparerPagePdf(p3, nomFichier) {
     notes.push(`Calques non constructifs \xE9cart\xE9s de la reconnaissance des murs (${p3.traits.length - traits.length - rideau.length} traits, ${p3.arcs.length - arcs.length} arcs) : ${ecartes.join(", ") || "aucun"}.`);
     notes.push(`Poch\xE9 de murs : ${surfaces.length} remplissage(s) des calques de murs, cloisons et poteaux ; ${p3.surfaces.length - surfaces.length} autre(s) remplissage(s) (zones, vitrages, dalles, masques) non pris pour du poch\xE9.`);
     if (rideau.length) notes.push(`${rideau.length} trait(s) de murs-rideaux mis \xE0 part : fa\xE7ades vitr\xE9es continues, sans \xAB baie \xBB entre les montants.`);
-    page = { ...p3, traits, arcs, surfaces, ...rideau.length ? { traitsMurRideau: rideau } : {} };
+    const calquesEscalier = rec.calques.filter((c3) => c3.role === "escalier").map((c3) => c3.nom);
+    page = { ...p3, traits, arcs, surfaces, ...rideau.length ? { traitsMurRideau: rideau } : {}, ...calquesEscalier.length ? { calquesEscalier } : {} };
   }
   const en = enrichirPageDxf(page, rec, null);
   const cadres = cadresDeVue(p3);
@@ -61878,14 +61891,14 @@ function etiquettes(textes, hsp, k2) {
     const nom = noms.length ? noms.length === 1 ? noms[0].t : { ...noms[0].t, id: noms.map((x2) => x2.t.id).join("+"), contenu: noms.map((x2) => x2.t.contenu.trim()).join(" "), origine: `${noms.length} lignes : ${noms.map((x2) => x2.t.origine).join(", ")}` } : null;
     const ancre = code ?? noms[0] ?? surf;
     for (const x2 of ms) pris.add(x2.t.id);
-    out.push({ nom, surface: surf ? { t: surf.t, v: surf.surf } : null, position: ancre.p, hsp: null, code: code ? code.t.contenu.trim() : null });
+    out.push({ nom, surface: surf ? { t: surf.t, v: surf.surf } : null, position: ancre.p, hsp: null, code: code ? code.t.contenu.trim() : null, secours: [...surf ? [surf.p] : [], ...noms.map((x2) => x2.p)] });
   }
   const nomsL = libres.map((i) => parts[i]).filter((x2) => x2.nom);
   const surfsL = libres.map((i) => parts[i]).filter((x2) => x2.surf !== null);
   for (const n16 of nomsL) {
     const s2 = surfsL.filter((x2) => !pris.has(x2.t.id)).map((x2) => ({ x: x2, d: Math.hypot(x2.p.x - n16.p.x, x2.p.y - n16.p.y) })).filter((c3) => c3.d <= 1.2).sort((a3, b) => a3.d - b.d)[0];
     if (s2) pris.add(s2.x.t.id);
-    out.push({ nom: n16.t, surface: s2 ? { t: s2.x.t, v: s2.x.surf } : null, position: n16.p, hsp: null, code: null });
+    out.push({ nom: n16.t, surface: s2 ? { t: s2.x.t, v: s2.x.surf } : null, position: n16.p, hsp: null, code: null, secours: s2 ? [s2.x.p] : [] });
   }
   for (const s2 of surfsL) if (!pris.has(s2.t.id)) out.push({ nom: null, surface: { t: s2.t, v: s2.surf }, position: s2.p, hsp: null, code: null });
   for (const h of hsp) {
@@ -61928,7 +61941,7 @@ function enveloppe(pts2) {
   }
   return [...lo.slice(0, -1), ...hi.slice(0, -1)];
 }
-function reunirParOuvertures(pieces0, res, vue, ets, inc) {
+function reunirParOuvertures(pieces0, res, vue, ets, inc, lp5 = false) {
   const pieces = [...pieces0];
   const murs = new Map(res.murs.filter((m3) => m3.vue === vue).map((m3) => [m3.id, m3]));
   const ouvs = res.ouvertures.filter((o) => o.vue === vue).map((o) => {
@@ -61941,7 +61954,7 @@ function reunirParOuvertures(pieces0, res, vue, ets, inc) {
   }).filter((x2) => x2 !== null);
   const etiqDe = (p3) => ets.filter((e) => dedans3(e.position, p3.anneau));
   const pc2 = (r5) => [[...r5.map((q4) => [q4.x, q4.y]), [r5[0].x, r5[0].y]]];
-  let reunies = 0;
+  let reunies = 0, contoursDiscordants = 0;
   for (const p3 of [...pieces]) {
     if (!pieces.includes(p3)) continue;
     const es = etiqDe(p3).filter((e) => e.surface);
@@ -61951,14 +61964,14 @@ function reunirParOuvertures(pieces0, res, vue, ets, inc) {
     const libres = pieces.filter((q4) => q4 !== p3 && !etiqDe(q4).length);
     const sel = [];
     let A5 = p3.surfaceM2;
-    for (let pas = 0; pas < 4 && Math.abs(A5 - sv) > 0.02 * sv; pas += 1) {
+    for (let pas = 0; pas < (lp5 ? 8 : 4) && Math.abs(A5 - sv) > 0.02 * sv; pas += 1) {
       const membres = [p3, ...sel.map((x2) => x2.q)];
       let mieux = null;
       for (const q4 of libres) {
         if (sel.some((x2) => x2.q === q4) || A5 + q4.surfaceM2 > 1.08 * sv) continue;
         if (mieux && Math.abs(A5 + q4.surfaceM2 - sv) >= Math.abs(A5 + mieux.q.surfaceM2 - sv)) continue;
         const o = ouvs.find((x2) => membres.some((m3) => distanceAuContour2(x2.c, m3.anneau) <= x2.e / 2 + 0.1) && distanceAuContour2(x2.c, q4.anneau) <= x2.e / 2 + 0.1) ?? null;
-        if (o || membres.some((m3) => q4.anneau.some((pt5) => distanceAuContour2(pt5, m3.anneau) <= 0.4))) mieux = { q: q4, o };
+        if (o || pas < 4 && membres.some((m3) => q4.anneau.some((pt5) => distanceAuContour2(pt5, m3.anneau) <= 0.4))) mieux = { q: q4, o };
       }
       if (!mieux) break;
       sel.push(mieux);
@@ -61981,11 +61994,16 @@ function reunirParOuvertures(pieces0, res, vue, ets, inc) {
     }
     const ext = u5.map((pg) => pg[0].slice(0, -1).map(([x2, y2]) => ({ x: x2, y: y2 }))).sort((a22, b2) => aire6(b2) - aire6(a22))[0];
     if (!ext) continue;
+    if (lp5 && Math.abs(aire6(ext) - sv) > (best.sel.every((x2) => x2.o) ? 0.1 : 0.08) * sv) {
+      contoursDiscordants += 1;
+      continue;
+    }
     const i0 = pieces.indexOf(p3);
     pieces[i0] = { ...p3, anneau: ext, surfaceM2: best.A, geometrie: { ...p3.geometrie, source: `${p3.geometrie.source} ; r\xE9unie \xE0 ${best.sel.length} pi\xE8ce(s) sans \xE9tiquette ${best.sel.map((x2) => x2.o ? `par l\u2019ouverture ${x2.o.o.id}` : "accol\xE9e (sans ouverture reconnue)").join(", ")} (aire r\xE9unie ${fr4(best.A)} m\xB2, concordante avec la surface \xE9crite)` } };
     for (const x2 of best.sel) pieces.splice(pieces.indexOf(x2.q), 1);
     reunies += 1;
   }
+  if (contoursDiscordants) inc.push({ id: `inc-reunions-ecartees-${vue}`, element: `niveau:${vue}`, gravite: "mineure", message: `${contoursDiscordants} r\xE9union(s) de pi\xE8ces \xE9cart\xE9e(s) : la somme des aires concordait avec la surface \xE9crite, mais pas l\u2019aire du contour r\xE9uni (mur englob\xE9).` });
   if (reunies) inc.push({ id: `inc-reunies-${vue}`, element: `niveau:${vue}`, gravite: "mineure", message: `${reunies} pi\xE8ce(s) r\xE9unie(s) \xE0 un espace voisin SANS \xE9tiquette (placard, dressing, d\xE9gagement) par l\u2019ouverture qui les relie : l\u2019aire r\xE9unie concorde avec la surface \xE9crite.` });
   return pieces;
 }
@@ -62059,8 +62077,19 @@ function construireNiveaux(res, preps, ctx) {
       };
     });
     const dx = v2.alignement.dx, dy = v2.alignement.dy;
-    const ets = prep ? etiquettes(prep.page.textes, prep.hsp, k2).map((e) => ({ ...e, position: { x: e.position.x + dx, y: e.position.y + dy } })) : [];
-    const piecesLues = reunirParOuvertures(res.pieces.filter((p3) => p3.vue === v2.id), res, v2.id, ets, inc);
+    const ets0 = prep ? etiquettes(prep.page.textes, prep.hsp, k2).map((e) => ({ ...e, position: { x: e.position.x + dx, y: e.position.y + dy }, secours: (e.secours ?? []).map((q4) => ({ x: q4.x + dx, y: q4.y + dy })) })) : [];
+    const LP5 = !(pageLue?.echelle.denominateur && pageLue.echelle.denominateur > 250);
+    const piecesVue = res.pieces.filter((p3) => p3.vue === v2.id);
+    let ancresSecours = 0;
+    const ets = ets0.map((e) => {
+      if (!LP5 || !e.secours.length || piecesVue.some((p3) => dedans3(e.position, p3.anneau))) return e;
+      const q4 = e.secours.find((x2) => piecesVue.some((p3) => dedans3(x2, p3.anneau)));
+      if (!q4) return e;
+      ancresSecours += 1;
+      return { ...e, position: q4 };
+    });
+    if (ancresSecours) inc.push({ id: `inc-ancres-${v2.id}`, element: `niveau:${v2.id}`, gravite: "mineure", message: `${ancresSecours} \xE9tiquette(s) dont le code ou le nom est pos\xE9 hors de tout contour ferm\xE9 (sur un mur) : rattach\xE9e(s) au contour qui contient le texte de leur surface (ou de leur nom).` });
+    const piecesLues = reunirParOuvertures(res.pieces.filter((p3) => p3.vue === v2.id), res, v2.id, ets, inc, LP5);
     const zonesM = ctx.zones && prep?.zones?.length ? prep.zones.map((z2) => {
       const r0 = z2.anneaux.reduce((b, x2) => aire6(x2) > aire6(b) ? x2 : b);
       const r5 = r0.map((q4) => ({ x: q4.x * k2 + v2.alignement.dx, y: q4.y * k2 + v2.alignement.dy }));
@@ -62129,6 +62158,11 @@ function construireNiveaux(res, preps, ctx) {
         if (e?.surface && Math.abs(e.surface.v - p3.surfaceM2) > Math.max(0.5, tol(p3))) {
           inc.push({ id: `inc-surface-${p3.id}`, element: p3.id, gravite: "mineure", message: `\xAB ${e.nom?.contenu ?? "Pi\xE8ce"} \xBB : surface \xE9crite ${fr4(e.surface.v)} m\xB2, surface du contour reconnu ${fr4(p3.surfaceM2)} m\xB2 (\xE9cart ${fr4(Math.abs(e.surface.v - p3.surfaceM2))} m\xB2, au-del\xE0 des demi-\xE9paisseurs de murs). La surface \xE9crite est retenue.` });
         }
+      } else if (LP5 && es.filter((e) => e.surface).length === 1 && Math.abs(es.find((e) => e.surface).surface.v - p3.surfaceM2) <= 0.1 * es.find((e) => e.surface).surface.v) {
+        const eS = es.find((e) => e.surface);
+        pieces.push(piece(p3.id, p3.anneau, eS, null, p3.surfaceM2, geoN, `${p3.geometrie.source} ; ${es.length - 1} autre(s) \xE9tiquette(s) SANS surface \xE9crite dans ce contour (contour attribu\xE9 \xE0 l\u2019\xE9tiquette qui porte la surface, aire concordante)`));
+        es.filter((e) => e !== eS).forEach((e, i) => pieces.push(piece(`${p3.id}/e${i + 2}`, null, e, null, null, geoN, p3.geometrie.source)));
+        inc.push({ id: `inc-etiquettes-${p3.id}`, element: p3.id, gravite: "mineure", message: `${es.length - 1} \xE9tiquette(s) sans surface \xE9crite tombent dans le contour de \xAB ${eS.nom?.contenu ?? eS.code ?? "Pi\xE8ce"} \xBB (${fr4(p3.surfaceM2)} m\xB2, concordant avec la surface \xE9crite ${fr4(eS.surface.v)} m\xB2) : leur g\xE9om\xE9trie n\u2019est pas isol\xE9e.` });
       } else {
         es.forEach((e, i) => {
           const z2 = zonePour(e);
