@@ -53,8 +53,8 @@ import { CarteScenarioFilm } from './CarteScenarioFilm';
 // VIS-57 — vraie barre de progression (étape en clair, %, temps restant estimé).
 import { BarreProgressionRendu } from './BarreProgressionRendu';
 // VIS-57 — « Habiller le projet » avant de lancer (matières, déco, extérieurs) ; l'aménagement extérieur part avec le travail.
-import { CarteHabillageProjet, useHabillageProjet } from './CarteHabillageProjet';
-import { ficheAvecHabillage, habillageComplet } from '@/lib/studio/habillageProjet';
+import { CarteHabillageProjet, useDeleguerParDefaut, useHabillageProjet } from './CarteHabillageProjet';
+import { ficheAvecHabillage, habillageAvecDefauts, phraseHabillageParDefaut } from '@/lib/studio/habillageProjet';
 import { derniereCarteScenarios } from './scenarioFilmChat';
 import { messageScenario } from '@/lib/studio/filmsChat';
 import type { ChatMessage } from '../types/copilot.types';
@@ -122,6 +122,9 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
   const [disponible, setDisponible] = useState<boolean | null>(null);
   const [travaux, setTravaux] = useState<TravailStudio[]>([]);
   const habillage = useHabillageProjet();
+  // UX-IMAGES-1 (défaut n° 1) : thème non choisi = « Mimmo choisit » par défaut, jamais bloquant.
+  const deleguerParDefaut = useDeleguerParDefaut(`local-espace3d-habillage-${conversationId}`);
+  const phraseParDefaut = phraseHabillageParDefaut(habillageAvecDefauts(habillage, '').parDefaut);
   const [feuille, setFeuille] = useState<TypeTravail | null>(null);
   // VIS-17 : réglages film / visite repris de la mémoire du parcours (personnalisation gardée d'une visite à l'autre).
   const [film, setFilm] = useState<OptionsFilm>(() => ({ ...optionsParDefaut('film'), ...(lireMemoireParcours(conversationId).film as Partial<OptionsFilm> | null ?? {}) }));
@@ -240,11 +243,12 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
    */
   const lancerTravail = async (type: TypeTravail, options: unknown, relanceDe?: string) => {
     if (lancement) return;
-    // VIS-57 : aucun rendu tant que chaque thème de l'habillage n'est pas choisi ou délégué.
-    if (!habillageComplet(habillage)) { if (relanceDe) ouvrirFeuille(type); setMessage('Habillez d’abord le projet : choisissez ou déléguez chaque thème (matières, déco, extérieurs).'); return; }
+    // UX-IMAGES-1 (remplace la garde VIS-57 côté site) : les thèmes non choisis partent en « Mimmo choisit ».
+    const { habillage: habillageLance, parDefaut } = habillageAvecDefauts(habillage, new Date().toISOString());
     const terrain = parcelleRetenue(conversationId);
     if (!terrain) { if (relanceDe) ouvrirFeuille(type); else setTerrainManquant(true); return; }
     setLancement(true);
+    if (parDefaut.length) deleguerParDefaut(parDefaut);
     if (relanceDe) setRelance(relanceDe);
     setMessage('');
     try {
@@ -264,7 +268,7 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
       const dessin = await projetDeLaConversationRelu(conversationId);
       const avecDessin = travailAvecModele(travail.valeur, dessin?.modele ?? null, dessin?.portee ?? null);
       // VIS-57 : habillage choisi + aménagement extérieur placé par l'utilisateur (fiche.amenagement_exterieur).
-      const r = await creerTravail({ ...avecDessin.travail, fiche: ficheAvecHabillage(avecDessin.travail.fiche, habillage) });
+      const r = await creerTravail({ ...avecDessin.travail, fiche: ficheAvecHabillage(avecDessin.travail.fiche, habillageLance) });
       if (!r.disponible) { setDisponible(false); setFeuille(null); return; }
       setTravaux(liste => [r.valeur, ...liste.filter(x => x.id !== r.valeur.id)]);
       if (!relanceDe) setFeuille(null);
@@ -507,8 +511,9 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
             <small>Elle s’applique aux abords (rue, jardins, voisins, passants). Vos bâtiments ne sont jamais modifiés. {ambianceIA.length}/300</small>
           </label>}
           {message && <p className="mzia-rendu__erreur" role="alert">{message}</p>}
-          <button type="button" className="mzia-rendu__lancer" disabled={lancement || terrainManquant || !habillageComplet(habillage)} onClick={() => void lancer()}>
-            {lancement ? <><Loader2 size={16} className="mzia-rendu__tourne" /> Lancement…</> : habillageComplet(habillage) ? 'Lancer' : 'Habillez le projet pour lancer'}
+          {phraseParDefaut && <p className="mzia-rendu__estimation" role="note">{phraseParDefaut}</p>}
+          <button type="button" className="mzia-rendu__lancer" disabled={lancement || terrainManquant} title={terrainManquant ? 'Confirmez d’abord l’emplacement du terrain (ci-dessus).' : undefined} onClick={() => void lancer()}>
+            {lancement ? <><Loader2 size={16} className="mzia-rendu__tourne" /> Lancement…</> : terrainManquant ? 'Confirmez le terrain pour lancer' : 'Lancer'}
           </button>
           <small>Vous serez prévenu ici quand ce sera prêt. Vous pouvez continuer à travailler.</small>
         </div>}

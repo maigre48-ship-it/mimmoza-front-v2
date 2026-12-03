@@ -22,8 +22,8 @@ import { ajouterPlan, deplacerPlan, estRetouche, etatScenario, majPlan, marques,
 import { envoyerCommandeStudio, useCommandesStudio } from './pontCommandesSite';
 import { projetIdChat } from './projetChat';
 // VIS-57 — « Habiller le projet » avant le film : le lancement attend que chaque thème soit choisi ou délégué.
-import { CarteHabillageProjet, useHabillageProjet } from './CarteHabillageProjet';
-import { habillageComplet } from '@/lib/studio/habillageProjet';
+import { CarteHabillageProjet, useDeleguerParDefaut, useHabillageProjet } from './CarteHabillageProjet';
+import { habillageAvecDefauts } from '@/lib/studio/habillageProjet';
 import './CarteScenarioFilm.css';
 
 const AMB: Record<ScenarioFilm['ambiance'], string> = { jour: 'Journée', fin_de_journee: 'Fin de journée', nuit: 'Nuit', couvert: 'Ciel couvert' };
@@ -61,10 +61,13 @@ export function CarteScenarioFilm({ carte, messageId, onSend, compacte }: Props)
   const apercu = useCommandesStudio((st) => st.parAppel[appelApercu]);
   const changer = (n: ScenarioFilm) => setLocaux((l) => l.map((x, i) => (i === choix ? n : x)));
   const possibles = SUJETS_PLAN.filter((x) => carte.projet.sujets.includes(x));
-  const habille = habillageComplet(useHabillageProjet());
+  // UX-IMAGES-1 (défaut n° 1) : thèmes non choisis = « Mimmo choisit » par défaut (traces écrites au clic) — jamais bloquant.
+  const manquants = habillageAvecDefauts(useHabillageProjet(), '').parDefaut;
+  const deleguerParDefaut = useDeleguerParDefaut(messageId);
 
   const lancer = () => {
-    if (!onSend || envoi || !etat.ok || !habille) return;
+    if (!onSend || envoi || !etat.ok) return;
+    if (manquants.length) deleguerParDefaut(manquants);
     setEnvoi('lancer');
     onSend(messageScenario('lancer', s, carte.version + (retouche ? 1 : 0)));
   };
@@ -178,9 +181,9 @@ export function CarteScenarioFilm({ carte, messageId, onSend, compacte }: Props)
       {/* VIS-57 : Mimmo rappelle (et fait choisir) l'habillage du projet avant le film — matières, déco, extérieurs. */}
       <CarteHabillageProjet messageId={messageId} type="film" integree />
       <div className="mz-sf__pied">
-        <button type="button" className="mz-sf__btn is-principal" disabled={!onSend || !etat.ok || envoi !== null || !habille} onClick={lancer}
-          title={habille ? undefined : 'Choisissez ou déléguez chaque thème de l’habillage du projet (ci-dessus)'}>
-          {envoi === 'lancer' ? 'Film demandé…' : habille ? 'Valider et lancer le film' : 'Habillez le projet pour lancer le film'}
+        <button type="button" className="mz-sf__btn is-principal" disabled={!onSend || !etat.ok || envoi !== null} onClick={lancer}
+          title={manquants.length ? 'Les thèmes d’habillage non choisis seront choisis par Mimmo.' : undefined}>
+          {envoi === 'lancer' ? 'Film demandé…' : 'Valider et lancer le film'}
         </button>
         <button type="button" className="mz-sf__btn" disabled={!conversationId || !etat.ok || Boolean(apercu && apercu.etat !== 'echec')} onClick={demanderApercu}>Aperçu (gratuit)</button>
         {retouche && <button type="button" className="mz-sf__btn" disabled={!onSend || !etat.ok || envoi !== null} onClick={enregistrer}>Enregistrer mes retouches</button>}
