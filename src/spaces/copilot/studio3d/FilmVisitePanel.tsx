@@ -10,6 +10,8 @@
 //            « Voir l’image » (image affichée, JPEG et PNG à télécharger) ou
 //            « Ouvrir la visite » (/visite/<id>, lien à copier).
 // Facturation : aucune — le film et la visite ne débitent pas de jetons ; l'image non plus (02/11/2026).
+// IMAGES-2 (03/12/2026) : exception — la VERSION 4K d'un aperçu d'image se commande en jetons (« Commander en 4K »,
+// CarteCommandeImage : devis, accord, réservation, débit des seules vues livrées). Les rendus lancés ici restent gratuits.
 // Le Studio travaille en coulisses : l'utilisateur ne l'ouvre pas.
 // Si la file n'existe pas encore en base : « Bientôt disponible », sans erreur.
 
@@ -60,6 +62,10 @@ import type { ChatMessage } from '../types/copilot.types';
 // VIS-85 (VIS-84) : revue client — commentaires épinglés sur le film et les images livrés, lien de relecture.
 import RevueDuRendu from '@/spaces/revue/RevueDuRendu';
 import { LIBELLE_BOUTON_REVUE, mediasDuPanneau, type MediaAffichePanneau } from '@/lib/revue/mediasPanneau';
+// IMAGES-2 — « Commander en 4K » depuis un aperçu d'image terminé : devis en jetons, réservation, suivi, livraison légendée.
+import { CarteCommandeImage } from './CarteCommandeImage';
+import { commandeImage, lireSoldeJetons } from '@/lib/studio/commandeImage';
+import { peutCommanderImage } from '@/lib/studio/commandeImageParcours';
 
 /** VIS-46 — texte EXACT du bouton « Proposer des scénarios » (demande de film reconnue par le serveur). */
 export const DEMANDE_SCENARIOS_FILM = 'Propose-moi 3 scénarios de film pour ce projet.';
@@ -158,6 +164,8 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
   // VIS-85 (VIS-84) : revue ouverte (plein écran) sur le film ou les images affichés.
   const [revueOuverte, setRevueOuverte] = useState<{ jobId: string; support: 'film' | 'image'; medias: MediaAffichePanneau[] } | null>(null);
   const [copie, setCopie] = useState<string | null>(null);
+  // IMAGES-2 — aperçu dont la version 4K est en cours de commande (carte ouverte).
+  const [commandeSource, setCommandeSource] = useState<TravailStudio | null>(null);
   const suivis = useRef(new Map<string, () => void>());
 
   // Historique de la conversation (et détection « file pas encore installée »).
@@ -550,15 +558,22 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
         <div>
           {/* VIS-85 (VIS-84) : commentaires épinglés sur les images, lien de relecture pour le client. */}
           <button type="button" onClick={() => setRevueOuverte({ jobId: visionneuse.id, support: 'image', medias: mediasDuPanneau('image', visionneuse.resultat, Object.fromEntries(visionneuse.images.map((i) => [i.vue, { url: i.url }]))) })}>{LIBELLE_BOUTON_REVUE}</button>
+          {/* IMAGES-2 : l'aperçu regardé se commande en 4K (devis en jetons avant toute réservation). */}
+          {(() => { const t = travaux.find(x => x.id === visionneuse.id); return t && peutCommanderImage(t)
+            ? <button type="button" className="is-primaire" onClick={() => { setCommandeSource(t); setVisionneuse(null); }}>Commander en 4K</button> : null; })()}
           <button type="button" onClick={() => setVisionneuse(null)}>Fermer</button>
         </div>
       </div>}
       {revueOuverte && <RevueDuRendu jobId={revueOuverte.jobId} support={revueOuverte.support} medias={revueOuverte.medias} onFermer={() => setRevueOuverte(null)} />}
 
       {/* VIS-28 : rendus du type du parcours seulement (les autres derrière « Autres rendus (n) ») ; « Relancer » en échec. */}
+      {/* IMAGES-2 : commande de la version 4K (jetons) d'un aperçu terminé. */}
+      {commandeSource && <CarteCommandeImage key={commandeSource.id} source={commandeSource} client={commandeImage}
+        lireSolde={lireSoldeJetons} conversationId={conversationId} onFermer={() => setCommandeSource(null)}
+        stockage={typeof window !== 'undefined' ? window.localStorage : null} />}
       <HistoriqueRendus travaux={historique} tous={travaux} type={typeParcours} onVoirFilm={t => void voirFilm(t)} onVoirImage={t => void voirImage(t)}
         onCopierLien={id => void copierLien(id)} copie={copie} onValiderApercu={onValiderApercu} apercuValide={apercuValide}
-        onRelancer={indispo ? undefined : relancer} relance={relance}
+        onRelancer={indispo ? undefined : relancer} relance={relance} onCommanderImage={indispo ? undefined : setCommandeSource}
         onScenario={onSend ? (action, s) => onSend(messageScenario(action, s, 1, action === 'lancer' ? 'Relance le film avec ce scénario' : 'Je repars de ce scénario')) : undefined} />
     </section>
   );

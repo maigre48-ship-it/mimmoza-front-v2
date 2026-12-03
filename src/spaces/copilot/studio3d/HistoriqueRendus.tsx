@@ -14,6 +14,8 @@ import {
   type ResultatImage, type ResultatVisite, type TravailStudio, type TypeTravail,
 } from '../../../lib/studio/travauxLogique.ts';
 import { rendusDuType } from './renduParcours.ts';
+// IMAGES-2 — seul un aperçu d'image terminé, avec des vues réellement produites, se commande en 4K.
+import { peutCommanderImage } from '../../../lib/studio/commandeImageParcours.ts';
 // VIS-46 : scénario du film (options.scenario, sinon mémo de la fiche) — « Relancer avec ce scénario », « Repartir de ce scénario ».
 import { scenarioDuTravail } from './scenarioFilmChat.ts';
 import type { ScenarioFilm } from '../../../lib/studio/scenarioFilm.ts';
@@ -38,6 +40,8 @@ export interface ActionsHistorique {
    * a échoué ou a été annulé, sinon « déjà lancé ») ou « Repartir de ce scénario » (modifier : la carte se rouvre).
    */
   onScenario?: (action: 'lancer' | 'modifier', s: ScenarioFilm) => void;
+  /** IMAGES-2 — aperçu d'image terminé : « Commander en 4K » (carte de commande en jetons, CarteCommandeImage). */
+  onCommanderImage?: (t: TravailStudio) => void;
 }
 
 /**
@@ -79,6 +83,8 @@ function LigneRendu({ t, a, remplaceLe }: { t: TravailStudio; a: ActionsHistoriq
       {t.statut === 'termine' && t.type === 'image' && t.resultat && <button type="button" className="is-primaire" onClick={() => a.onVoirImage(t)}><IconeImage size={13} /> {(t.resultat as ResultatImage).qualite === 'apercu' ? 'Voir l’aperçu' : 'Voir l’image'}</button>}
       {t.statut === 'termine' && t.type === 'image' && (t.resultat as ResultatImage | null)?.qualite === 'apercu' && a.onValiderApercu && a.apercuValide !== t.id
         && <button type="button" onClick={() => a.onValiderApercu?.(t.id)}>Valider l’aperçu</button>}
+      {a.onCommanderImage && peutCommanderImage(t)
+        && <button type="button" className="mzia-rendu__commander" onClick={() => a.onCommanderImage?.(t)}>Commander en 4K</button>}
       {t.statut === 'termine' && resultatVisite && <span className="mzia-rendu__actions">
         <a className="mzia-rendu__bouton is-primaire" href={`/visite/${encodeURIComponent(resultatVisite.visite_id)}`} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Ouvrir la visite</a>
         <button type="button" onClick={() => a.onCopierLien(resultatVisite.visite_id)}>{a.copie === resultatVisite.visite_id ? <><Check size={13} /> Copié</> : <><Copy size={13} /> Copier le lien</>}</button>

@@ -15,3 +15,21 @@ export const commandeImage = clientCommandeImage(async (corps) => {
   }
   throw error;
 });
+
+/**
+ * IMAGES-2 — solde en jetons pour le devis (même compteur que « Mon compte » : credit_accounts.current_credits).
+ * null quand il est illisible (pas de session, erreur, pas de compte) : rien n'est affirmé, la confirmation tranche
+ * (contrairement à fetchBalance, qui renvoie 0 et ferait croire à un solde insuffisant).
+ */
+export async function lireSoldeJetons(): Promise<number | null> {
+  try {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return null;
+    const { data, error } = await supabase.from('credit_accounts').select('current_credits').eq('user_id', user.id).maybeSingle();
+    if (error || !data) return null;
+    const n = (data as { current_credits: unknown }).current_credits;
+    return typeof n === 'number' && Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
