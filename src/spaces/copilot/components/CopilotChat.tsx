@@ -43,6 +43,7 @@ import { ETAPE_BIM, EVENEMENT_OUVRIR_BIM, type DemandeOuvertureBim } from '../st
 import { changerAffichageWorkspace, fermerWorkspace, ouvrirWorkspace, useWorkspaceStore, vueWorkspace } from '../workspace/workspace.store';
 import { classeAffichage, etapeDuDossier, EVENEMENT_OUVRIR_WORKSPACE, LIBELLES_WORKSPACE, montreParLeDossier, typeDepuisCibleUi2, workspacePrendCible } from '../workspace/workspaceLogique';
 import { estPlanDxf } from '../pieces-jointes/piecesJointesLogique';
+import { champsBriefDeLaConversation } from '@/spaces/promoteur/shared/briefProjet.store';
 import { changementFil, doitSuivreLeBas, estEnBas, signatureFil, type SignatureFil } from './defilementChat';
 
 export function CopilotChat({
@@ -509,6 +510,7 @@ export function CopilotChat({
               onType={parcoursEcran.choisirType} onDetail={() => commanderPanneau('parcours')} notice={noticeParcours}
               bim={<EtapesBimChat conversationId={currentConversationId ?? null} statutVolume={parcoursEcran.parcours.etapes.find((x) => x.cle === 'volume')?.statut ?? null} />}
               reglage={(e, ouvert) => reglageDeLEtape(e, { conversationId: currentConversationId ?? null, messages: messages as never, onSend: (t) => handleSend(t), dansLeChat: true, onOuvrirCarte: () => commanderPanneau('terrain-carte'),
+                vuesEtape: parcoursEcran.sources.rendu.vues, onValiderVues: (vues) => { try { if (currentConversationId) champsBriefDeLaConversation(currentConversationId, { reglages: { vues } }); } catch { /* sans étude : mémoire du parcours */ } },
                 ouvert: ouvert ? { cle: ouvert.cle, carte: false, jeton: ouvert.jeton } : null })} /></Fragment>;
           })
         )}

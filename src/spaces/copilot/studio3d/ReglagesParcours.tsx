@@ -18,7 +18,7 @@ import { PhotoClientRue } from './PhotoClientRue';
 import { parcelleRetenue } from './parcelleConfirmee';
 import { lireMemoireParcours, majMemoireParcours, patcherInstantaneFond, PARCOURS_EVENT, type MemoireParcours } from './parcours.store';
 import { confirmationFond, contourDeParcelle, devisDeLEtape, devisImageEnAttente, fondDuChoix, libelleValiderEtapeVues, messageFondParcours, resumeFond, vuesAValider } from './reglagesParcoursLogique';
-import { champsBriefDeLaConversation } from '@/spaces/promoteur/shared/briefProjet.store';
+import type { VueCatalogue } from '@/lib/studio/catalogueVues';
 import type { MessageOutils } from './preparationStudio';
 import './ChoixFondImage.css';
 // VIS-20 : étapes 1 et 2 dans le chat (champ adresse / parcelles, carte cadastrale du panneau, programme).
@@ -49,16 +49,19 @@ export function ReglageCibleGamme({ conversationId, quoi }: { conversationId: st
   </div>;
 }
 
-export function ChoixFondParcours({ conversationId, messages, onSend, etapeFaite = false }: { conversationId: string; messages: readonly MessageOutils[]; onSend?: (texte: string) => void;
+export function ChoixFondParcours({ conversationId, messages, onSend, etapeFaite = false, vuesEtape = null, onValiderVues }: { conversationId: string; messages: readonly MessageOutils[]; onSend?: (texte: string) => void;
   /** UX-IMAGES-1 : l'étape 6 est-elle déjà faite (vues validées) ? Sinon, bouton de validation sous les tuiles. */
-  etapeFaite?: boolean }) {
+  etapeFaite?: boolean;
+  /** UX-IMAGES-1 : vues déjà connues (brief de l'étude ou mémoire) ; null : celles proposées par l'étape. */
+  vuesEtape?: readonly VueCatalogue[] | null;
+  /** UX-IMAGES-1 : report des vues validées dans le brief de l'étude rattachée (fourni par le chat). */
+  onValiderVues?: (vues: VueCatalogue[]) => void }) {
   const m = useMemoire(conversationId);
-  // UX-IMAGES-1 (défaut n° 3) : vues de l'étude si elle en a, sinon celles mémorisées, sinon celles proposées.
-  const vuesEtude = (() => { try { return champsBriefDeLaConversation(conversationId)?.brief.rendu.vues ?? null; } catch { return null; } })();
-  const vuesProposees = vuesAValider(vuesEtude?.length ? vuesEtude : m.vues ?? null);
+  // UX-IMAGES-1 (défaut n° 3) : vues connues (étude, mémoire), sinon celles proposées par l'étape.
+  const vuesProposees = vuesAValider(vuesEtape?.length ? vuesEtape : m.vues ?? null);
   const validerEtape = () => {
     majMemoireParcours(conversationId, { vues: vuesProposees, ...(m.fond ? {} : { fond: {} }) });
-    try { champsBriefDeLaConversation(conversationId, { reglages: { vues: vuesProposees } }); } catch { /* sans étude : mémoire du parcours */ }
+    onValiderVues?.(vuesProposees);
   };
   const contour = useMemo(() => contourDeParcelle(parcelleRetenue(conversationId)?.parcel), [conversationId]);
   const [couverture, setCouverture] = useState<CouverturePhotoRue | null>(null);
@@ -110,6 +113,8 @@ export function ChoixFondParcours({ conversationId, messages, onSend, etapeFaite
 export function reglageDeLEtape(e: EtapeParcours, p: {
   conversationId: string | null; messages: readonly MessageOutils[]; onSend?: (texte: string) => void;
   dansLeChat?: boolean; onOuvrirCarte?: () => void; ouvert?: { cle: string; carte: boolean; jeton: number } | null;
+  /** UX-IMAGES-1 — étape 6 : vues connues et report dans l'étude (voir ChoixFondParcours). */
+  vuesEtape?: readonly VueCatalogue[] | null; onValiderVues?: (vues: VueCatalogue[]) => void;
 }) {
   if (!e.reglage || e.statut === 'bloquee') return null;
   const ouvert = p.ouvert?.cle === e.cle;
@@ -118,6 +123,6 @@ export function reglageDeLEtape(e: EtapeParcours, p: {
   if (e.reglage === 'programme') return <ReglageProgramme key={`programme-${String(ouvert ? p.ouvert?.jeton : 0)}`} onSend={p.onSend} fait={e.statut === 'fait'} ouvert={ouvert}
     textesUtilisateur={(p.messages as readonly { role?: string; text?: string }[]).filter((m) => m.role === 'user').map((m) => m.text ?? '')} />;
   if (!p.conversationId) return null;
-  if (e.reglage === 'fond') return <ChoixFondParcours conversationId={p.conversationId} messages={p.messages} onSend={p.onSend} etapeFaite={e.statut === 'fait'} />;
+  if (e.reglage === 'fond') return <ChoixFondParcours conversationId={p.conversationId} messages={p.messages} onSend={p.onSend} etapeFaite={e.statut === 'fait'} vuesEtape={p.vuesEtape} onValiderVues={p.onValiderVues} />;
   return <ReglageCibleGamme conversationId={p.conversationId} quoi={e.reglage} />;
 }
