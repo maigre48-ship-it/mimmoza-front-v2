@@ -23,7 +23,7 @@ session ; son principe est cité par la consigne de mission et par UX-IMAGES-1).
 | 8ac52e01 | 2b : devis du chat, thème non choisi = « Mimmo choisit » derrière l'interrupteur `COPILOT_HABILLAGE_PAR_DEFAUT` (§ 4) |
 | 28c2ccdb | 2a : bouton « Lancer » retiré du panneau de droite (§ 3) |
 | 7b53130f | 2c : test `vis57HabillageProjet.test.ts` réécrit pour la nouvelle exigence (§ 5) |
-| (ce commit) | ce journal + `PLAN-MISE-EN-PRODUCTION-9.md` (remplace le n° 8) |
+| df50dc7e + commit suivant | ce journal, puis `PLAN-MISE-EN-PRODUCTION-9.md` (remplace le n° 8) |
 
 **Ordre des fusions et raison.** `risques-3` d'abord : elle part de `main` (production) et apporte donc VIS-94 dans
 `FilmVisitePanel.tsx` seule, sans mélange avec les gros changements d'interface ; ses fichiers (fonctions de risques)

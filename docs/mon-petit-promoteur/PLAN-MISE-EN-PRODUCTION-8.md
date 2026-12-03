@@ -1,5 +1,7 @@
 # PLAN DE MISE EN PRODUCTION n° 8 — site `mpp-integration-8`, Studio `mpp-integration-8` (8cf2e7e)
 
+> **REMPLACÉ par `PLAN-MISE-EN-PRODUCTION-9.md` (INTEGRATION-9, 03/12/2026) : ne pas jouer ce plan.**
+
 À jouer **APRÈS le plan n° 7, supposé entièrement appliqué** (site `main` = a80acb32 ; Studio `main` = 04c7de1 ;
 migrations `plan_relectures` et `images1_rendu_commandes` appliquées ; `RENDU_DEVIS_SECRET` posé ; `relire-plan-v1`,
 `import-plans-v1`, `commande-image-v1`, `copilot-chat` déployées). Aucune étape du n° 7 n'est rejouée ici.
