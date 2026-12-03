@@ -1,0 +1,111 @@
+// src/spaces/copilot/rendu/export/documentExportPdf.ts
+// DOSSIER-BANQUE-1 — Rendu PDF d'un DocumentExport (dossier banque, brochure), généré DANS LE NAVIGATEUR avec la
+// mécanique et la charte de l'étude de marché (etudeMarchePdf.ts : jsPDF + jspdf-autotable, police standard via
+// textePdf, en-tête « MIMMOZA », sections à filet, pied de page paginé). Visuels : image résolue par l'exporteur, sinon
+// cadre pointillé « emplacement prévu » (jamais d'image inventée).
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { textePdf as T } from '../../agent/rapport/rapportTexte.ts';
+import type { DocumentExport, ImageResolue } from './documentExport.ts';
+
+type RGB = [number, number, number];
+const NUIT: RGB = [35, 52, 81], ENCRE: RGB = [23, 34, 56], GRIS: RGB = [91, 95, 120], TRAIT: RGB = [226, 232, 240];
+const ACCENT: RGB = [36, 87, 125], ORANGE: RGB = [180, 83, 9], ORANGE_FOND: RGB = [255, 251, 235], BLEU_FOND: RGB = [239, 246, 255];
+const PW = 210, PH = 297, ML = 16, CW = PW - 2 * ML, HAUT = 22, BAS = PH - 16;
+
+export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<string, ImageResolue> = new Map()): jsPDF {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  doc.setProperties({ title: T(d.titre), creator: 'Mimmoza', subject: T(d.sujet) });
+  let y = HAUT;
+  const police = (t: number, s: 'normal' | 'bold' | 'italic' = 'normal', c: RGB = ENCRE) => { doc.setFont('helvetica', s); doc.setFontSize(t); doc.setTextColor(...c); };
+  const place = (h: number) => { if (y + h > BAS) { doc.addPage(); y = HAUT; } };
+  const section = (titre: string) => { place(16); y += 3; doc.setFillColor(...ACCENT); doc.rect(ML, y - 4.2, 1.4, 6, 'F'); police(12.5, 'bold', NUIT); doc.text(T(titre), ML + 4, y); y += 6; };
+  const paragraphe = (t: string, taille = 9.5, c: RGB = ENCRE, s: 'normal' | 'italic' | 'bold' = 'normal') => {
+    police(taille, s, c);
+    for (const l of doc.splitTextToSize(T(t), CW) as string[]) { place(taille * 0.42); doc.text(l, ML, y); y += taille * 0.42; }
+    y += 2;
+  };
+  const puces = (items: readonly string[], c: RGB = ENCRE) => {
+    for (const it of items) {
+      police(9, 'normal', c);
+      const lignes = doc.splitTextToSize(T(it), CW - 5) as string[];
+      place(3.8 * Math.min(lignes.length, 2));
+      doc.setFillColor(...ACCENT); doc.circle(ML + 1.2, y - 1.1, 0.7, 'F');
+      for (const l of lignes) { place(3.8); doc.text(l, ML + 4, y); y += 3.8; }
+      y += 0.8;
+    }
+    y += 1.5;
+  };
+  const encadre = (lignesBrutes: readonly string[], ton: 'alerte' | 'info') => {
+    const lignes = lignesBrutes.flatMap((a) => doc.splitTextToSize(T(a), CW - 8) as string[]);
+    const h = lignes.length * 3.9 + 5;
+    place(Math.min(h, BAS - HAUT));
+    doc.setFillColor(...(ton === 'alerte' ? ORANGE_FOND : BLEU_FOND)); doc.setDrawColor(...(ton === 'alerte' ? ORANGE : ACCENT)); doc.setLineWidth(0.3);
+    doc.roundedRect(ML, y - 3, CW, h, 1.5, 1.5, 'FD');
+    police(9, 'normal', ton === 'alerte' ? ORANGE : NUIT);
+    let yy = y + 1.2;
+    for (const l of lignes) { doc.text(l, ML + 4, yy); yy += 3.9; }
+    y += h + 3;
+  };
+  const tableau = (titre: string | undefined, tete: readonly string[], corps: readonly (readonly string[])[], total = false) => {
+    if (titre) { place(12); police(10, 'bold', NUIT); doc.text(T(titre), ML, y); y += 4; }
+    const n = corps.length;
+    autoTable(doc, {
+      startY: y, head: [tete.map(T)], body: corps.map((l) => l.map(T)),
+      margin: { left: ML, right: ML, top: HAUT, bottom: PH - BAS },
+      styles: { font: 'helvetica', fontSize: tete.length >= 5 ? 7.6 : 8.3, cellPadding: 1.8, textColor: ENCRE, lineColor: TRAIT, lineWidth: 0.15, overflow: 'linebreak', valign: 'top' },
+      headStyles: { fillColor: NUIT, textColor: [255, 255, 255], fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [246, 245, 255] },
+      didParseCell: (c) => { if (total && c.section === 'body' && c.row.index === n - 1) { c.cell.styles.fontStyle = 'bold'; c.cell.styles.fillColor = [232, 238, 246]; } },
+    });
+    y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
+  };
+  const visuel = (id: string, legende: string) => {
+    const img = images.get(id);
+    const largeur = CW;
+    const hauteur = img ? Math.min(150, (largeur * img.hauteur) / Math.max(1, img.largeur)) : 70;
+    const l = img && hauteur === 150 ? (150 * img.largeur) / Math.max(1, img.hauteur) : largeur;
+    place(hauteur + 9);
+    if (img) {
+      try { doc.addImage(img.dataUrl, img.format, ML + (CW - l) / 2, y, l, hauteur); }
+      catch { doc.setDrawColor(...GRIS); doc.rect(ML, y, CW, hauteur); }
+    } else {
+      doc.setDrawColor(...GRIS); doc.setLineWidth(0.3); doc.setLineDashPattern([1.5, 1.5], 0); doc.rect(ML, y, CW, hauteur); doc.setLineDashPattern([], 0);
+      police(10, 'italic', GRIS); doc.text(T('Emplacement prévu pour un visuel du projet'), ML + CW / 2, y + hauteur / 2, { align: 'center' });
+    }
+    y += hauteur + 4;
+    police(8.5, 'italic', GRIS);
+    for (const li of doc.splitTextToSize(T(legende), CW) as string[]) { doc.text(li, ML, y); y += 3.6; }
+    y += 3;
+  };
+
+  // En-tête
+  police(8, 'bold', ACCENT); doc.text('MIMMOZA', ML, 12);
+  police(19, 'bold', NUIT);
+  for (const l of doc.splitTextToSize(T(d.titre), CW) as string[]) { doc.text(l, ML, y + 2); y += 8; }
+  police(9.5, 'normal', GRIS);
+  for (const l of doc.splitTextToSize(T(d.sousTitre), CW) as string[]) { doc.text(l, ML, y); y += 4.5; }
+  y += 3;
+  if (d.bandeau.length) encadre(d.bandeau, 'info');
+
+  for (const s of d.sections) {
+    section(s.titre);
+    for (const e of s.elements) {
+      if (e.type === 'paragraphe') paragraphe(e.texte, e.ton === 'discret' ? 8.5 : 9.5, e.ton === 'discret' || e.ton === 'italique' ? GRIS : ENCRE, e.ton === 'italique' ? 'italic' : e.ton === 'fort' ? 'bold' : 'normal');
+      else if (e.type === 'puces') puces(e.items, e.discret ? GRIS : ENCRE);
+      else if (e.type === 'tableau') tableau(e.titre, e.tete, e.lignes, e.derniereLigneTotal);
+      else if (e.type === 'encadre') encadre(e.lignes, e.ton);
+      else visuel(e.id, e.legende);
+    }
+  }
+  paragraphe(d.mention, 8.5, GRIS, 'italic');
+
+  const total = doc.getNumberOfPages();
+  for (let p = 1; p <= total; p++) {
+    doc.setPage(p);
+    police(7.5, 'normal', GRIS);
+    doc.text(T(d.titre).slice(0, 90), ML, PH - 8);
+    doc.text(`${p} / ${total}`, PW - ML, PH - 8, { align: 'right' });
+  }
+  return doc;
+}

@@ -10,6 +10,7 @@
 // Option lue (jamais posée) : PROJET_CORE_ACCEPTER_V2=1 (enregistrement des versions ProjectGraph v2).
 // Intégration MPP 3 : planche lourde → file du service moteur (RPC moteur_job_demander, même client UTILISATEUR) ;
 // la taille d'une pièce jointe est lue dans les métadonnées du stockage (un PDF de plus de 10 Mo n'est pas téléchargé).
+// CALCULS-NAVIGATEUR-1 : un plan déjà lu dans le navigateur (<chemin>.lecture-plan.json) est relu et revalidé (handler.ts).
 // =============================================================================
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { getDocumentProxy, getResolvedPDFJS } from 'npm:unpdf@1.4.0';
@@ -18,6 +19,7 @@ import type { ClientDb } from '../_shared/projet/depot.ts';
 import { BUCKET_PIECES_JOINTES } from '../_shared/documents/piecesJointes.ts';
 import { CORS, type ModuleImportPlans, traiterImportPlans } from './handler.ts';
 import { type ClientMoteur, portMoteurSupabase } from '../_shared/moteur/fileMoteur.ts';
+import { cheminLectureNavigateur, TAILLE_MAX_LECTURE_NAVIGATEUR } from '../_shared/plansNavigateur/contrat.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const SUPABASE_URL = env('SUPABASE_URL');
@@ -65,6 +67,12 @@ Deno.serve(async (req: Request) => {
         return typeof f?.metadata?.size === 'number' ? f.metadata.size : null;
       },
       moteur: portMoteurSupabase(client as unknown as ClientMoteur),
+      // CALCULS-NAVIGATEUR-1 : plan lu dans le navigateur, déposé à côté de la pièce jointe (même bucket, même RLS).
+      lireLectureNavigateur: async (chemin) => {
+        const { data: f, error: e } = await client.storage.from(BUCKET_PIECES_JOINTES).download(cheminLectureNavigateur(chemin));
+        if (e || !f || f.size > TAILLE_MAX_LECTURE_NAVIGATEUR) return null;
+        return new Uint8Array(await f.arrayBuffer());
+      },
     });
   } catch (e) {
     console.error('[import-plans-v1] erreur', e instanceof Error ? e.message : String(e));

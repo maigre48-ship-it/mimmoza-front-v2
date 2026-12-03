@@ -1,0 +1,352 @@
+// supabase/functions/copilot-chat/agent/mission-carte-reels.ts
+// =============================================================================
+// MISSION-CARTE-2 — Exécutants RÉELS des modules disponibles de la mission à la carte, branchés sur les moteurs
+// EXISTANTS (aucun nouveau calcul métier, aucune donnée inventée) :
+//   M01 Identification foncière  → get_parcelle_depuis_adresse (BAN + API Carto cadastre)
+//   M03 Urbanisme et PLU         → synthese_urbanisme (URBA-1/2/3, bloc « contraintes réglementaires », jamais « conforme »)
+//   M04 Risques                  → get_risks_georisques (Géorisques, point cadastral vérifié)
+//   M05 Étude de marché          → get_dvf_comparables (étude DVF MARCHE-1/2, bloc « étude de marché »)
+//   M06 Programme et faisabilité → enveloppe constructible de M03 (calcul du code) + passage SDP → SHAB → logements
+//                                  du moteur unique (entreesDepuisProgramme, ratios documentés [H])
+//   M13 Bilan promoteur          → moteur unique (_shared/finance/bilan) : bilan À REBOURS, charge foncière admissible à
+//                                  la marge cible (chargeFonciereMaximale), prix du NEUF de M05 (jamais l'ancien)
+// Règle commune : un module qui ne peut rien produire de vrai lève une PanneModule AVANT de montrer quoi que ce soit
+// (il est alors remboursé, ses dépendants retirés et remboursés) ; un module livré porte toujours ses sources.
+// L'outil appelé passe par executeTool (registre, coûts, identité vérifiée) : ce module ne fait aucun appel réseau lui-même.
+//
+// Point d'extension (dossier banque M17, brochure M18 — branches dossier-banque-1 / brochure-2) : `extensions`, voir
+// EXTENSIONS_ATTENDUES et le journal MISSION-CARTE-2 § 6.
+// =============================================================================
+
+import { MENTION_PROFESSIONNEL, moduleMission, type CodeModule } from '../../_shared/billing/catalogue.ts';
+import type { Bloc, BlocEtudeMarche, BlocSyntheseFinanciere, Chiffre, ModuleImpossible } from '../../_shared/conversation/blocs.ts';
+import { PanneModule, type ContexteExecution, type Executeur, type Executeurs, type ResultatModule } from '../../_shared/mission-carte/execution.ts';
+import { calculerBilanUnique } from '../../_shared/finance/bilan/moteur.ts';
+import { chargeFonciereMaximale } from '../../_shared/finance/bilan/inversion.ts';
+import { arrondirBilan, enEuros, entreesDepuisProgramme, estIleDeFrance } from '../../_shared/finance/bilan/programme.ts';
+import { composantsDeSortie } from './reponse-blocs.ts';
+import { PortFacturationSupabase, lireSoldeJetons, type ClientMissionCarte } from '../../_shared/mission-carte/port-supabase.ts';
+import type { DependancesMissionCarte } from './mission-carte.ts';
+
+/** Sortie d'un outil du chat (forme de ToolResult). */
+export interface SortieOutilChat { status: string; source?: string; message?: string; data?: Record<string, unknown> }
+export type AppelerOutil = (nom: string, input: Record<string, unknown>) => Promise<SortieOutilChat>;
+
+/** Modules disponibles branchés sur un moteur réel. */
+export const MODULES_BRANCHES: readonly CodeModule[] = ['M01', 'M03', 'M04', 'M05', 'M06', 'M13'];
+
+/**
+ * Modules « bientôt » dont l'exécutant est attendu d'une branche non fusionnée : le branchement se fait par `extensions`
+ * (même signature qu'un exécutant), SANS toucher au moteur ; le module reste non cochable tant que la grille ne le
+ * déclare pas « disponible » (nouvelle version de grille, voir le journal).
+ */
+export const EXTENSIONS_ATTENDUES: Readonly<Partial<Record<CodeModule, string>>> = {
+  M17: 'dossier-banque-1 (livrables PDF / Word générés dans le navigateur)',
+  M18: 'brochure-2 (livrables PDF / Word générés dans le navigateur)',
+};
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
+const nb = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const tx = (v: unknown, max = 200): string | null => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, max) : null);
+const RE_IDU = /^(?:2[AB]\d{3}|\d{5})\d{3}[0-9A-Z]{2}\d{4}$/; // même forme que pointVerifie (index.ts)
+const m2 = (n: number) => `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} m²`;
+const texte = (markdown: string, resume: string): Bloc => ({ type: 'texte', markdown: markdown.slice(0, 19_000), resume: resume.slice(0, 280) });
+const echec = (s: SortieOutilChat, defaut: string) => tx(s.message, 400) ?? defaut;
+
+// ── Pré-vol : modules impossibles sur CE serveur (service non branché) ────────
+
+export interface ServicesMission { readonly urbanisme: boolean; readonly risques: boolean; readonly dvf: boolean }
+
+/**
+ * Modules qui ne peuvent pas être exécutés ici (service non branché), plus ceux qui en dépendent obligatoirement.
+ * Déterministe : le configurateur et la validation calculent le MÊME devis. Seuls les modules disponibles sont listés.
+ */
+export function modulesImpossiblesServeur(s: ServicesMission): ModuleImpossible[] {
+  const raisons = new Map<CodeModule, string>();
+  if (!s.urbanisme) raisons.set('M03', 'synthèse d’urbanisme pas encore ouverte sur le serveur');
+  if (!s.risques) raisons.set('M04', 'service Géorisques non branché');
+  if (!s.dvf) raisons.set('M05', 'étude de marché DVF non branchée');
+  let change = true;
+  while (change) {
+    change = false;
+    for (const code of MODULES_BRANCHES) {
+      if (raisons.has(code)) continue;
+      const amont = (moduleMission(code)?.dependances ?? []).find((d) => d.sorte === 'obligatoire' && raisons.has(d.code));
+      if (amont) { raisons.set(code, `dépend de ${moduleMission(amont.code)?.libelle ?? amont.code}, indisponible`); change = true; }
+    }
+  }
+  return MODULES_BRANCHES.filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
+}
+
+// ── Exécutants ────────────────────────────────────────────────────────────────
+
+interface Foncier { idu: string; lat: number | null; lng: number | null; code_insee: string | null; contenance_m2: number | null; commune: string | null; adresse: string }
+const foncierDe = (c: ContexteExecution): Foncier => {
+  const d = c.livres.get('M01')?.donnees as Foncier | undefined;
+  if (!d?.idu) throw new PanneModule('parcelle non identifiée');
+  return d;
+};
+const refParcelle = (f: Foncier) => ({ cadastral_ref: f.idu, parcel_id: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}), ...(f.code_insee ? { code_insee: f.code_insee } : {}) });
+
+function m01(appeler: AppelerOutil, adresse: string | null): Executeur {
+  return async () => {
+    if (!adresse) throw new PanneModule('aucune adresse de terrain dans la mission');
+    const s = await appeler('get_parcelle_depuis_adresse', { adresse });
+    if (s.status !== 'ok') throw new PanneModule(echec(s, 'adresse non résolue'));
+    const d = obj(s.data), a = obj(d.adresse), p = obj(d.parcelle), u = obj(d.a_utiliser_ensuite);
+    const idu = tx(p.idu, 20)?.toUpperCase() ?? null;
+    if (!idu || !RE_IDU.test(idu)) throw new PanneModule('aucune parcelle cadastrale identifiée à cette adresse');
+    const f: Foncier = {
+      idu, lat: nb(u.lat), lng: nb(u.lng), code_insee: tx(u.code_insee, 5) ?? tx(p.code_insee, 5), contenance_m2: nb(p.contenance_m2),
+      commune: tx(a.commune, 120), adresse: tx(a.libelle, 200) ?? adresse,
+    };
+    const score = nb(a.score_confiance);
+    const md = [
+      '### Identification foncière',
+      `- Adresse retenue : ${f.adresse}${score !== null ? ` (géocodage ${tx(a.precision, 40) ?? ''}, confiance ${score} %)` : ''}`,
+      `- Parcelle cadastrale : \`${idu}\`${tx(p.section, 4) ? ` (section ${tx(p.section, 4)}, n° ${tx(p.numero, 6) ?? '?'})` : ''}`,
+      f.contenance_m2 !== null ? `- Contenance cadastrale : ${m2(f.contenance_m2)}` : '- Contenance cadastrale : non publiée',
+      f.commune ? `- Commune : ${f.commune}${f.code_insee ? ` (INSEE ${f.code_insee})` : ''}` : '',
+      tx(d.avertissement, 600) ? `\n_${tx(d.avertissement, 600)}_` : '',
+      `\nSource : ${tx(s.source, 160) ?? 'Base Adresse Nationale, API Carto cadastre (IGN)'}.`,
+    ].filter(Boolean).join('\n');
+    return { blocs: [texte(md, `Parcelle ${idu} identifiée.`)], artefacts: [`parcelle:${idu}`], donnees: { ...f } };
+  };
+}
+
+function m03(appeler: AppelerOutil): Executeur {
+  return async (c) => {
+    const f = foncierDe(c);
+    const s = await appeler('synthese_urbanisme', { cadastral_ref: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}) });
+    if (s.status !== 'ok') throw new PanneModule(echec(s, 'synthèse d’urbanisme non calculée'));
+    const blocs = composantsDeSortie('synthese_urbanisme', s);
+    if (!blocs.length) throw new PanneModule('synthèse d’urbanisme sans bloc affichable');
+    const d = obj(s.data), e = obj(d.enveloppe);
+    // SDP retenue seulement si l'emprise ET la hauteur sont lues (statut « calculée », ou « partielle » avec les deux :
+    // les points non calculés sont alors listés dans le programme). Jamais de SDP sur une seule des deux règles.
+    const sdp = (e.statut === 'calculee' || e.statut === 'partielle') && nb(e.emprise_max_m2) !== null && nb(e.hauteur_max_m) !== null
+      ? nb(e.surface_plancher_brute_m2) : null;
+    return {
+      blocs: [...blocs, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
+      artefacts: [`synthese_urbanisme:${f.idu}:${tx(d.date_consultation, 40) ?? 'sans-date'}`],
+      donnees: {
+        statut_global: tx(d.statut_global, 60), zone: tx(obj(d.zone).code, 40), sdp_brute_m2: sdp, enveloppe_statut: tx(e.statut, 20),
+        niveaux: nb(e.niveaux), emprise_max_m2: nb(e.emprise_max_m2), surface_terrain_m2: nb(e.surface_terrain_m2),
+        limites: Array.isArray(e.explications) ? (e.explications as unknown[]).map((x) => tx(x, 300)).filter(Boolean).slice(0, 4) : [],
+        manquants: Array.isArray(e.manquants) ? (e.manquants as unknown[]).map((x) => tx(x, 200)).filter(Boolean).slice(0, 6) : [],
+      },
+    };
+  };
+}
+
+function valeurLisible(v: unknown): string | null {
+  if (v === true) return 'oui';
+  if (v === false) return 'non';
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v).replace('.', ',');
+  return tx(v, 80);
+}
+
+function m04(appeler: AppelerOutil): Executeur {
+  return async (c) => {
+    const f = foncierDe(c);
+    const s = await appeler('get_risks_georisques', refParcelle(f));
+    if (s.status !== 'ok') throw new PanneModule(echec(s, 'Géorisques indisponible'));
+    const d = obj(s.data);
+    const cats = (Array.isArray(d.categories) ? d.categories : []).map(obj).filter((x) => tx(x.nom, 80));
+    const faits = Object.entries(obj(d.faits)).flatMap(([k, v]) => {
+      const champs = Object.entries(obj(v)).map(([ck, cv]) => [ck, valeurLisible(cv)] as const).filter(([, cv]) => cv !== null);
+      return champs.length ? [`- ${k.replace(/_/g, ' ')} : ${champs.map(([ck, cv]) => `${ck.replace(/_/g, ' ')} = ${cv}`).join(' ; ')}`] : [];
+    });
+    if (!cats.length && !faits.length) throw new PanneModule('réponse Géorisques vide');
+    const point = tx(d.point_origine, 40);
+    const md = [
+      '### Risques (Géorisques)',
+      point === 'cadastre' ? `Mesure au point cadastral de la parcelle \`${f.idu}\`.` : 'Mesure à la commune (aucun point cadastral vérifié) : ne vaut pas test à la parcelle.',
+      cats.length ? `\n| Catégorie | Niveau de risque | Critères mesurés |\n|---|---|---|\n${cats.slice(0, 12).map((x) => `| ${tx(x.nom, 80)} | ${valeurLisible(x.niveau_risque) ?? 'non mesuré'} | ${nb(x.criteres_mesures) ?? '?'} / ${nb(x.criteres_total) ?? '?'} |`).join('\n')}` : '',
+      faits.length ? `\n**Faits relevés**\n${faits.slice(0, 12).join('\n')}` : '',
+      '\nUn critère non mesuré n’est ni « sûr » ni « risqué ». ' + MENTION_PROFESSIONNEL,
+      `\nSource : Géorisques (${tx(s.source, 120) ?? 'risk-study'}).`,
+    ].filter(Boolean).join('\n');
+    return { blocs: [texte(md, 'Fiche risques Géorisques.')], artefacts: [`risques:${f.idu}`] };
+  };
+}
+
+/** Prix du NEUF (appartements) lu dans le bloc de l'étude : jamais l'ancien à sa place. */
+export function prixNeufDeLEtude(b: BlocEtudeMarche): { valeur: number; ref: string; transactions: number } | null {
+  const s = (b.segments ?? []).find((x) => x.segment === 'neuf' && x.typeBien === 'Appartement' && x.mediane && x.transactions > 0);
+  return s?.mediane ? { valeur: s.mediane.valeur, ref: s.mediane.ref, transactions: s.transactions } : null;
+}
+
+function m05(appeler: AppelerOutil): Executeur {
+  return async (c) => {
+    const f = foncierDe(c);
+    const s = await appeler('get_dvf_comparables', { parcel_id: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}), ...(f.code_insee ? { code_insee: f.code_insee } : {}) });
+    if (s.status !== 'ok') throw new PanneModule(echec(s, 'étude de marché DVF indisponible'));
+    const bloc = composantsDeSortie('get_dvf_comparables', s).find((b): b is BlocEtudeMarche => b.type === 'etude_marche');
+    if (!bloc) throw new PanneModule('aucune étude de marché DVF exploitable sur ce périmètre');
+    const neuf = prixNeufDeLEtude(bloc);
+    return {
+      blocs: [bloc], artefacts: [`etude_marche:${bloc.sources[0]?.ref ?? f.idu}`],
+      donnees: { prixNeufM2: neuf?.valeur ?? null, refPrixNeuf: neuf?.ref ?? null, transactionsNeuf: neuf?.transactions ?? 0 },
+    };
+  };
+}
+
+function m06(): Executeur {
+  return (c) => Promise.resolve().then(() => {
+    const f = foncierDe(c);
+    const u = obj(c.livres.get('M03')?.donnees);
+    const sdp = nb(u.sdp_brute_m2);
+    if (sdp === null || sdp <= 0) {
+      const manque = (Array.isArray(u.manquants) ? (u.manquants as string[]) : []).slice(0, 3).join(' ; ');
+      throw new PanneModule(`enveloppe constructible non calculée par la synthèse d’urbanisme${manque ? ` (${manque})` : ''} : aucun programme sans règle chiffrée`);
+    }
+    const r = entreesDepuisProgramme({ sdpM2: sdp, foncierEur: null });
+    const p = r.programme;
+    const hyps = r.hypotheses.filter((h) => h.cle === 'ratioShabSdp' || h.cle === 'surfaceMoyenneLogementM2');
+    const limites = (Array.isArray(u.limites) ? (u.limites as string[]) : []).slice(0, 3);
+    const md = [
+      '### Programme et faisabilité — plafond théorique',
+      `Calculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (parcelle \`${f.idu}\`${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).`,
+      '\n| Indicateur | Valeur | Formule |\n|---|---|---|',
+      `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | enveloppe de la synthèse${nb(u.niveaux) !== null ? ` (${nb(u.niveaux)} niveau(x))` : ''} |`,
+      `| Surface habitable vendable (SHAB) | ${m2(p.shab_m2)} | SDP × ${String(p.ratio_shab_sdp).replace('.', ',')} |`,
+      `| Logements | ${p.logements} | ⌊SHAB ÷ ${String(p.surface_moyenne_logement_m2).replace('.', ',')} m²⌋ |`,
+      limites.length ? `\n**Règles qui limitent**\n${limites.map((l) => `- ${l}`).join('\n')}` : '',
+      u.enveloppe_statut === 'partielle' && Array.isArray(u.manquants) && (u.manquants as string[]).length
+        ? `\n**Enveloppe partielle — non pris en compte** : ${(u.manquants as string[]).join(' ; ')}.` : '',
+      hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${h.source}`).join('\n')}` : '',
+      `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
+    ].filter(Boolean).join('\n');
+    return {
+      blocs: [texte(md, `Programme théorique : ${m2(p.sdp_m2)} de SDP, ${p.logements} logements.`)],
+      artefacts: [`programme:${f.idu}:${Math.round(p.sdp_m2)}`],
+      donnees: { sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements },
+    } satisfies ResultatModule;
+  });
+}
+
+const arr2 = (v: number) => Math.round(v * 100) / 100;
+
+function m13(): Executeur {
+  return (c) => Promise.resolve().then(() => {
+    const f = foncierDe(c);
+    const g = obj(c.livres.get('M06')?.donnees);
+    const sdp = nb(g.sdp_m2);
+    if (sdp === null || sdp <= 0) throw new PanneModule('programme absent');
+    const marche = obj(c.livres.get('M05')?.donnees);
+    const prix = nb(marche.prixNeufM2);
+    if (prix === null || prix <= 0) {
+      throw new PanneModule(c.livres.has('M05')
+        ? 'aucune vente d’appartement NEUF dans l’étude de marché DVF : le prix de vente n’est pas estimé depuis l’ancien, le bilan n’est pas calculé'
+        : 'aucun prix de vente du neuf (étude de marché non commandée) : le bilan n’est pas calculé');
+    }
+    const r = entreesDepuisProgramme({
+      titre: `Bilan à rebours — parcelle ${f.idu}`, sdpM2: sdp, prixVenteEurM2: prix, foncierEur: null,
+      taxeAmenagement: { ileDeFrance: estIleDeFrance(f.code_insee) === true },
+      provenances: { prixVenteEurM2: 'etude' },
+      sources: { prixVenteEurM2: `médiane DVF des ventes d’appartements neufs (${tx(marche.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(marche.transactionsNeuf) ?? '?'} ventes)` },
+    });
+    if (r.manques.length) throw new PanneModule(`bilan incomplet : ${r.manques.join(' ; ')}`);
+    const inv = chargeFonciereMaximale(r.entrees);
+    if (inv.chargeFonciereMax === null) throw new PanneModule(`charge foncière non calculable : ${inv.motif ?? 'bilan incomplet'}`);
+    const x = inv.chargeFonciereMax;
+    const brut = calculerBilanUnique({ ...r.entrees, foncier: { ...r.entrees.foncier, prixEur: x } });
+    const b = arrondirBilan(brut);
+    // Défauts documentés du moteur appliqués aux postes non fournis (même filtre que bilanProgramme, BILAN-2).
+    const defautsMoteur = brut.hypotheses.filter((h) => h.source === 'defaut' && !/^tva|plafondAvantLivraison|fraisStructure|coefficientRegional/.test(h.cle) && h.valeur !== 0);
+    if (!(b.ca_ht_eur > 0)) throw new PanneModule('chiffre d’affaires nul');
+    const ref = `mission-carte:${f.idu}#M13`;
+    const ch = (valeur: number, cle: string, unite: Chiffre['unite'] = 'EUR'): Chiffre => ({ valeur, unite, source: 'calcule', ref: `${ref}.${cle}` });
+    const taux = arr2((b.resultat_eur / b.ca_ht_eur) * 100);
+    const inatteignable = x === 0 && !!inv.motif;
+    const bloc: BlocSyntheseFinanciere = {
+      type: 'synthese_financiere',
+      titre: 'Bilan promoteur à rebours (charge foncière admissible)',
+      base: 'HT',
+      ca: ch(b.ca_ht_eur, 'ca_ht_eur'), prixRevient: ch(b.cout_total_eur, 'cout_total_eur'), marge: ch(b.resultat_eur, 'resultat_eur'),
+      tauxMarge: ch(taux, 'marge_sur_ca_pct', 'PCT'),
+      repartitionCouts: b.postes.filter((p) => p.montant_eur !== 0).slice(0, 30).map((p, n) => ({
+        cle: `poste-${n + 1}`, libelle: p.label.slice(0, 80), montant: { valeur: p.montant_eur, unite: 'EUR' as const, source: 'calcule' as const, ref: `${ref}.postes.${n}` },
+      })),
+      reference: { moteur: 'bilan-unique', ref, version: 1 },
+      statut: 'brouillon',
+      avertissements: [
+        inatteignable
+          ? `Même avec un terrain gratuit, la marge cible de ${inv.margeCiblePctCa} % du CA n’est pas atteinte : l’opération ne tient pas avec ces hypothèses.`
+          : `Charge foncière admissible : ${enEuros(x)} HT pour une marge cible de ${inv.margeCiblePctCa} % du CA HT${inv.margeCibleSource === 'defaut' ? ' ([H] défaut de la page Bilan)' : ''}.`,
+        `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB, tenu pour TTC ([H]) et converti en HT par le moteur.`,
+        ...r.avertissements.slice(0, 3),
+        MENTION_PROFESSIONNEL,
+      ].map((a) => a.slice(0, 300)).slice(0, 10),
+      resume: inatteignable ? 'Bilan à rebours : marge cible inatteignable même avec un terrain gratuit.' : `Charge foncière admissible ${enEuros(x)} HT (moteur de bilan Mimmoza).`,
+    };
+    const hyps = r.hypotheses.filter((h) => h.provenance !== 'utilisateur');
+    const md = [
+      '### Hypothèses du bilan',
+      '| Hypothèse | Valeur | Source |\n|---|---|---|',
+      ...hyps.slice(0, 20).map((h) => `| ${h.libelle} | ${String(h.valeur).replace('.', ',')} ${h.unite} | ${h.source.replace(/\|/g, '/').slice(0, 300)} |`),
+      ...defautsMoteur.slice(0, 15).map((h) => `| ${h.libelle} | ${String(h.valeur ?? '—').replace('.', ',')} ${h.unite} | [H] défaut du moteur (${String(h.origine).replace(/\|/g, '/').slice(0, 160)}) |`),
+      `\nFormule : ${inv.formule}.`,
+      `\n_${MENTION_PROFESSIONNEL}_ Les hypothèses marquées [H] sont des valeurs par défaut documentées, à remplacer par les vôtres.`,
+    ].join('\n');
+    return {
+      blocs: [bloc, texte(md, 'Hypothèses du bilan, avec leur source.')],
+      artefacts: [`bilan:${f.idu}:${Math.round(x)}`],
+      donnees: { charge_fonciere_admissible_eur: x, resultat_eur: b.resultat_eur },
+    } satisfies ResultatModule;
+  });
+}
+
+export interface OptionsExecuteursReels {
+  readonly appeler: AppelerOutil;
+  /** Adresse du terrain (validation du configurateur). */
+  readonly adresse: string | null;
+  /** Exécutants de modules NON branchés ici (M17, M18…), fournis par une branche ; ne remplacent jamais un module branché. */
+  readonly extensions?: Executeurs;
+}
+
+export function executeursReels(o: OptionsExecuteursReels): Executeurs {
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse), M03: m03(o.appeler), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(), M13: m13() };
+  const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
+  return { ...ext, ...base };
+}
+
+// ── Dépendances réelles de l'outil (assemblées ici pour garder index.ts minimal) ─────────────────────────────
+
+/**
+ * Dépendances RÉELLES de l'outil mission_carte : solde lu dans credit_accounts, port Supabase (RPC MC-0), exécutants
+ * branchés sur les outils existants, pré-vol des services. `admin` : client service_role (getAdmin d'index.ts).
+ */
+export function dependancesReelles<C extends object, A>(p: {
+  readonly userId: string | null;
+  readonly admin: () => ClientMissionCarte;
+  /**
+   * executeTool d'index.ts. Appelé avec QUATRE arguments seulement (outil, entrée, contexte du tour, identité JWT du
+   * chat) : jamais d'identité de mission (5e argument réservé au moteur des missions longues, SÉCURITÉ P0). Le type
+   * n'en admet pas d'autre.
+   */
+  readonly executer: (nom: string, input: Record<string, unknown>, ctx: C, auth: A) => Promise<SortieOutilChat>;
+  readonly auth: A;
+  readonly ctx: C;
+  readonly services: ServicesMission;
+  readonly extensions?: Executeurs;
+}): DependancesMissionCarte {
+  const brut = p.ctx as unknown as Record<string, unknown>;
+  const conversationId = typeof brut.conversation_id === 'string' ? brut.conversation_id : null;
+  const projetId = typeof brut.projet_id === 'string' ? brut.projet_id : null;
+  const userId = p.userId;
+  const appeler: AppelerOutil = (nom, input) => p.executer(nom, input, p.ctx, p.auth);
+  return {
+    reel: {
+      userId,
+      lireSolde: () => (userId ? lireSoldeJetons(p.admin(), userId) : Promise.resolve(null)),
+      creerPort: (v) => new PortFacturationSupabase(p.admin(), {
+        userId: userId ?? '', cleMission: v.missionId, adresse: v.adresse ?? null, projetId, conversationId,
+        objectif: `Mission à la carte${v.adresse ? ` — ${v.adresse}` : ''} (${v.selection.join(', ')})`,
+      }),
+      executeurs: (v) => executeursReels({ appeler, adresse: v.adresse ?? null, extensions: p.extensions }),
+      impossibles: modulesImpossiblesServeur(p.services),
+    },
+  };
+}

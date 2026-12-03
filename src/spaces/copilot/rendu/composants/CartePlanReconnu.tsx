@@ -3,11 +3,15 @@
 // injecté dans le DOM), pièces avec la NATURE de chaque surface (mesurée, lue, déduite, hypothèse), incertitudes
 // (bloquantes en tête) et questions à choix. Un choix ENVOIE un message lisible ; Mimmo rappelle analyser_plan avec la
 // réponse (rien n'est complété à la place de l'utilisateur). Données validées par cartePlan.ts.
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { AlertTriangle, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { LIBELLE_NATURE, messageReponsePlan, svgEnDataUrl, type CartePlan, type NatureValeur } from '../cartePlan';
 import { TitreBloc } from './communs';
+import type { SourceRelecture } from '../relecturePlan';
 import '../rendu.css';
+
+// RELECTURE-PLANS-1 : revue de la relecture visuelle, chargée seulement si le plan joint est relisible (PDF, image).
+const RelecturePlan = lazy(() => import('./RelecturePlan'));
 
 const STATUT: Record<CartePlan['statut'], string> = { exploitable: 'Plan lu', partiel: 'Plan lu en partie', 'non-exploitable': 'Plan non exploitable' };
 const fr = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
@@ -17,7 +21,7 @@ function Nature({ nature }: { nature: NatureValeur | null }) {
   return <span className={`mzr-plan-nature mzr-plan-nature--${nature}`}>{LIBELLE_NATURE[nature]}</span>;
 }
 
-export function CartePlanReconnu({ carte, envoyer }: { carte: CartePlan; envoyer?: (texte: string) => void }) {
+export function CartePlanReconnu({ carte, envoyer, source, conversationId }: { carte: CartePlan; envoyer?: (texte: string) => void; source?: SourceRelecture | null; conversationId?: string | null }) {
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [repondues, setRepondues] = useState<Record<string, string>>({});
@@ -58,6 +62,11 @@ export function CartePlanReconnu({ carte, envoyer }: { carte: CartePlan; envoyer
               ))}
             </ul>
           )}
+          {source && (
+            <Suspense fallback={null}>
+              <RelecturePlan key={`${source.appelId}:${niveau.id}`} carte={carte} niveau={niveau} indexNiveau={i} source={source} conversationId={conversationId} envoyer={envoyer} />
+            </Suspense>
+          )}
         </>
       )}
       {incertitudes.length > 0 && (
@@ -91,8 +100,12 @@ export function CartePlanReconnu({ carte, envoyer }: { carte: CartePlan; envoyer
 }
 
 /** Cartes d'un message (enveloppe `.mzr` : variables de rendu.css), chargé paresseusement par CopilotMessage. */
-export function CartesPlan({ cartes, envoyer }: { cartes: readonly CartePlan[]; envoyer?: (texte: string) => void }) {
-  return <div className="mzr">{cartes.map((c, k) => <CartePlanReconnu key={k} carte={c} envoyer={envoyer} />)}</div>;
+export function CartesPlan({ cartes, envoyer, sources, conversationId }: {
+  cartes: readonly CartePlan[]; envoyer?: (texte: string) => void;
+  /** RELECTURE-PLANS-1 : pièce jointe relisible de chaque carte (même ordre ; null : pas de relecture, ex. DXF). */
+  sources?: readonly (SourceRelecture | null)[]; conversationId?: string | null;
+}) {
+  return <div className="mzr">{cartes.map((c, k) => <CartePlanReconnu key={k} carte={c} envoyer={envoyer} source={sources?.[k] ?? null} conversationId={conversationId} />)}</div>;
 }
 
 export default CartesPlan;

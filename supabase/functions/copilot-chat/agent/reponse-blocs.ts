@@ -170,9 +170,34 @@ export function contraintesDepuisSynthese(sortie: unknown): Bloc | null {
   return v.erreur === null && v.bloc.type === 'contraintes_reglementaires' ? v.bloc as Bloc : null;
 }
 
+/** INTEGRATION-7 : préfixe des livrables établis DANS LE NAVIGATEUR (dossier banque, brochure) : aucun fichier serveur. */
+export const PREFIXE_DOCUMENT_NAVIGATEUR = 'document-navigateur:';
+
+/**
+ * INTEGRATION-7 (DOSSIER-BANQUE-1 § 7) : un bilan COMPLET du moteur unique (`calculer_bilan_financier`, statut ok, mode
+ * programme, recettes / coût / résultat chiffrés) rend disponibles le dossier banque et la brochure, établis dans le
+ * navigateur par les boutons existants sous la réponse (DocumentsProjet). Aucun débit : ces livrables ne sont PAS payants
+ * (la grille de prix attend une décision d'Albé). Null sinon. Pure.
+ */
+export function documentsDepuisBilan(sortie: unknown): BlocGrilleLivrables | null {
+  const s = obj(sortie);
+  const d = obj(s.data);
+  if (s.status !== 'ok' || d.kind !== 'chat_bilan_vente_v1' || d.mode !== 'programme') return null;
+  if (nb(d.recettes_eur) === null || nb(d.cout_total_eur) === null || nb(d.resultat_eur) === null) return null;
+  const info = 'Boutons sous la réponse · établi dans votre navigateur';
+  return {
+    type: 'grille_livrables', titre: 'Documents du projet',
+    livrables: [
+      { id: `${PREFIXE_DOCUMENT_NAVIGATEUR}dossier_banque`, type: 'dossier_banque', titre: 'Dossier banque', format: 'PDF / Word', statut: 'pret', versionSource: null, info },
+      { id: `${PREFIXE_DOCUMENT_NAVIGATEUR}brochure`, type: 'brochure', titre: 'Brochure', format: 'PDF / Word', statut: 'pret', versionSource: null, info },
+    ],
+  };
+}
+
 /** Composants que la sortie d'un outil permet (validés par le contrat ; un composant refusé n'est jamais proposé). */
 export function composantsDeSortie(nomOutil: string, sortie: unknown): Bloc[] {
   const brut: (Bloc | null)[] = nomOutil === 'projet_bilan' ? [syntheseDepuisBilan(sortie)]
+    : nomOutil === 'calculer_bilan_financier' ? [documentsDepuisBilan(sortie)]
     : nomOutil === 'projet_etat' ? [variantesDepuisEtat(sortie), grilleDepuisEtat(sortie), tachesDepuisEtat(sortie)]
     : nomOutil === 'get_dvf_comparables' ? [etudeMarcheDepuisDvf(sortie)]
     : nomOutil === 'synthese_urbanisme' ? [contraintesDepuisSynthese(sortie)]
@@ -224,6 +249,7 @@ export const CONSIGNE_BLOCS = [
   '- Choisis ceux qui servent la demande et écris leur marqueur, seul sur sa ligne, là où le composant doit apparaître ; écris le texte autour (court).',
   '- Tu ne crées aucun composant et tu ne recopies pas leurs chiffres dans le texte : le composant les affiche, avec leur source.',
   '- Sans composant proposé, réponds en texte comme d’habitude.',
+  '- Dossier banque et brochure : ne rédige pas le document ; indique les boutons « Dossier banque » et « Brochure » (PDF ou Word) sous la réponse, qui l’établissent depuis les données de la conversation (aucun jeton débité).',
   '- Étude de marché : le composant porte les chiffres sourcés et datés, la carte et les boutons d’export PDF / Word. Pour un document d’étude de marché, affiche-le ; écris autour la lecture du marché, les données manquantes (prix du neuf absent : dis-le, ne l’estime jamais) et les avertissements (échantillon faible, périmètre élargi).',
 ].join('\n');
 
@@ -318,6 +344,8 @@ const CONSIGNES_ACTION: Partial<Record<ActionUtilisateur['action'], string>> = {
 /** Consigne système pour une action reçue d'un composant (projet vérifié par le serveur). Pure. */
 export function consigneAction(a: ActionUtilisateur, projet: { nom: string | null; verifie: boolean }): string {
   // CONFIG-1 : la validation d'une mission à la carte ne dépend d'aucun projet ; la consigne vient de agent/mission-carte.ts.
+  // INTEGRATION-7 : un livrable établi dans le navigateur (dossier banque, brochure) n'a ni fichier ni projet à relire.
+  if (a.action === 'ouvrir_livrable' && a.objet.id.startsWith(PREFIXE_DOCUMENT_NAVIGATEUR)) return 'ACTION D’UN COMPOSANT : ouverture d’un dossier banque ou d’une brochure. Ces documents sont établis dans le navigateur de l’utilisateur : n’appelle aucun outil ; indique en une phrase les boutons « Dossier banque » et « Brochure » (PDF ou Word) sous la réponse (aucun jeton débité).';
   if (a.action === 'valider_mission') return 'ACTION D’UN COMPOSANT : validation explicite du configurateur de mission. Si l’outil mission_carte est disponible, appelle-le avec operation « valider » ; sinon, dis en une phrase que la mission à la carte n’est pas encore ouverte (rien n’est débité).';
   const quoi = LIBELLES_ACTION[a.action];
   return [

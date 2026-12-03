@@ -55,6 +55,8 @@ import {
   FORME_BLOC_LANGUE, blocForme, type Forme, type PreparationFiche, type SaisieDimensions,
 } from './studio-front.ts';
 import type { ResultatOutil } from './types.ts';
+// INTEGRATION-7 : phrase du devis d'aperçu quand la commande d'images de commercialisation est ouverte.
+import { COUT_APERCU_AVEC_COMMANDE } from './commande-image.ts';
 // VIS-46 — films commandés par le chat : scénario (contrat ScenarioFilm v1) porté par le devis et le travail.
 import { empreinteScenario, resumerScenario, type ScenarioFilm } from '../../../../src/lib/studio/scenarioFilm.ts';
 import { lireBlocScenario, optionsFilmDepuisScenario, type BlocScenario } from '../../../../src/lib/studio/filmsChat.ts';
@@ -1859,6 +1861,8 @@ export interface DepotStudio {
 export interface EnvStudio {
   /** Utilisateur du JWT vérifié (chat) ou de la mission ; jamais une valeur du modèle. */
   userId: string | null;
+  /** INTEGRATION-7 : COPILOT_COMMANDE_IMAGES=actif (lu par index.ts) → le devis d'un aperçu d'image annonce la commande payante. */
+  commandeImages?: boolean;
   depot: DepotStudio;
   /** Secret HMAC des devis ; null = rendus indisponibles. */
   secret: string | null;
@@ -2916,7 +2920,8 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
     ...(styleDevis ? { style_facade: `${libelleStyleFacade(styleDevis.id)} (${styleDevis.source === 'chat' ? 'demandé dans le chat' : 'choisi dans « Habiller le projet »'})` } : {}),
     ...(briefProjet && bp ? { brief_projet: resumeBriefProjetDevis(briefProjet) } : {}),
     jetons: 0,
-    cout_jetons: 'Aucun jeton débité pour ce rendu : les rendus ne sont pas facturés aujourd’hui (seul ce message du chat est compté, comme d’habitude).',
+    cout_jetons: env.commandeImages && type === 'image' ? COUT_APERCU_AVEC_COMMANDE
+      : 'Aucun jeton débité pour ce rendu : les rendus ne sont pas facturés aujourd’hui (seul ce message du chat est compté, comme d’habitude).',
     calcul_gpu: 'Calcul sur la machine de rendu Mimmoza (carte graphique, Unreal), un rendu à la fois ; aucun service payant externe.',
     duree: dureeAnnoncee(type, opts.valeur, !!extension),
     file_attente: stats ? `${stats.attente} rendu(s) en attente, ${stats.enCours} en cours` : 'inconnue',

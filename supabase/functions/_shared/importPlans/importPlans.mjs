@@ -771,8 +771,8 @@ function lireDxf(texte, o = {}) {
       case "DIMENSION": {
         const a3 = appl(t, n(e.codes, 13), n(e.codes, 23)), b = appl(t, n(e.codes, 14), n(e.codes, 24));
         const m42 = s(e.codes, 42);
-        const txt = s(e.codes, 1);
-        cotes.push({ id, a: a3, b, mesure: m42 !== null ? Number(m42) * echelleT(t) : null, texte: txt && txt !== "<>" && txt.trim() !== "" ? texteMtext(txt.replace("<>", "")) : null, origine: `DXF DIMENSION ${s(e.codes, 5) ?? ""}`.trim() });
+        const txt2 = s(e.codes, 1);
+        cotes.push({ id, a: a3, b, mesure: m42 !== null ? Number(m42) * echelleT(t) : null, texte: txt2 && txt2 !== "<>" && txt2.trim() !== "" ? texteMtext(txt2.replace("<>", "")) : null, origine: `DXF DIMENSION ${s(e.codes, 5) ?? ""}`.trim() });
         const nomBloc = s(e.codes, 2);
         const bl = nomBloc ? blocs.get(nomBloc) : void 0;
         if (bl && profondeur < 8) for (const x2 of bl.ents) traiter(x2, t, calque, profondeur + 1);
@@ -3042,39 +3042,39 @@ function etablirEchelle(page, candidats, o = {}) {
   let k2 = null;
   let origine = "aucune";
   let statut = "a-confirmer";
-  let source = "aucune \xE9chelle \xE9tablie : ni cote lue concordante, ni unit\xE9 r\xE9elle, ni cote saisie";
+  let source2 = "aucune \xE9chelle \xE9tablie : ni cote lue concordante, ni unit\xE9 r\xE9elle, ni cote saisie";
   const u5 = page.unite;
   if (o.echelleConfirmee && o.echelleConfirmee > 0) {
     k2 = o.echelleConfirmee;
     origine = "echelle-confirmee";
     statut = "mesure";
-    source = "\xE9chelle confirm\xE9e par l\u2019utilisateur";
+    source2 = "\xE9chelle confirm\xE9e par l\u2019utilisateur";
   } else if (o.coteUtilisateur && o.coteUtilisateur.valeurM > 0 && dist(o.coteUtilisateur.a, o.coteUtilisateur.b) > 0) {
     k2 = o.coteUtilisateur.valeurM / dist(o.coteUtilisateur.a, o.coteUtilisateur.b);
     origine = "cote-utilisateur";
     statut = "mesure";
-    source = `cote d\xE9sign\xE9e par l\u2019utilisateur (${o.coteUtilisateur.valeurM.toFixed(2).replace(".", ",")} m)`;
+    source2 = `cote d\xE9sign\xE9e par l\u2019utilisateur (${o.coteUtilisateur.valeurM.toFixed(2).replace(".", ",")} m)`;
   } else if (kCotes !== null && nCotes >= 2 && (kMention === null || groupeConfirme || nConfirmantes < nCotes)) {
     k2 = kCotes;
     origine = "cotes-lues";
     statut = "mesure";
-    source = `${nCotes} cotes lues concordantes (m\xE9diane)${groupeConfirme ? `, confirm\xE9es par la mention \xAB 1/${mention} \xBB` : ""}`;
+    source2 = `${nCotes} cotes lues concordantes (m\xE9diane)${groupeConfirme ? `, confirm\xE9es par la mention \xAB 1/${mention} \xBB` : ""}`;
   } else if (kMention !== null && nConfirmantes >= 1) {
     k2 = mediane(confirmantes.map((q4) => q4.k));
     origine = "cotes-lues";
     statut = "mesure";
-    source = `mention \xAB 1/${mention} \xBB confirm\xE9e par ${nConfirmantes} cote(s) lue(s) concordante(s) (m\xE9diane)`;
+    source2 = `mention \xAB 1/${mention} \xBB confirm\xE9e par ${nConfirmantes} cote(s) lue(s) concordante(s) (m\xE9diane)`;
   } else if (u5.metresParUnite !== null && u5.papier === false) {
     k2 = u5.metresParUnite;
     origine = "unites-du-fichier";
     statut = "deduit";
-    source = `unit\xE9s du fichier : ${u5.source}`;
+    source2 = `unit\xE9s du fichier : ${u5.source}`;
   } else if (u5.metresParUnite !== null && u5.papier && (o.denominateurDeclare || mention)) {
     const d3 = o.denominateurDeclare ?? mention;
     k2 = u5.metresParUnite * d3;
     origine = "mention-echelle";
     statut = "deduit";
-    source = o.denominateurDeclare ? `\xE9chelle d\xE9clar\xE9e 1/${d3} sur un support en ${u5.nom}` : `mention \xAB 1/${d3} \xBB lue sur la feuille (support en ${u5.nom})`;
+    source2 = o.denominateurDeclare ? `\xE9chelle d\xE9clar\xE9e 1/${d3} sur un support en ${u5.nom}` : `mention \xAB 1/${d3} \xBB lue sur la feuille (support en ${u5.nom})`;
   } else if (kCotes !== null && nCotes === 1) {
     const d3 = u0.papier && u0.metresParUnite ? kCotes / u0.metresParUnite : null;
     if (d3 !== null && !ECHELLES_USUELLES.some((x2) => Math.abs(d3 / x2 - 1) <= 0.03)) {
@@ -3083,21 +3083,21 @@ function etablirEchelle(page, candidats, o = {}) {
       k2 = kCotes;
       origine = "cotes-lues";
       statut = "a-confirmer";
-      source = "UNE seule cote lue : \xE9chelle \xE0 confirmer";
+      source2 = "UNE seule cote lue : \xE9chelle \xE0 confirmer";
     }
   }
   if (origine === "cotes-lues" && k2 !== null && !plausible(k2)) {
-    av.push(`\xC9chelle refus\xE9e : ${source} donnerait 1/${Math.round(k2 / u0.metresParUnite)}, hors de 1/${DENOMINATEUR_MIN} \u2013 1/${DENOMINATEUR_MAX}.`);
+    av.push(`\xC9chelle refus\xE9e : ${source2} donnerait 1/${Math.round(k2 / u0.metresParUnite)}, hors de 1/${DENOMINATEUR_MIN} \u2013 1/${DENOMINATEUR_MAX}.`);
     k2 = null;
     origine = "aucune";
     statut = "a-confirmer";
-    source = "aucune \xE9chelle \xE9tablie : la seule cote lue donne une \xE9chelle impossible";
+    source2 = "aucune \xE9chelle \xE9tablie : la seule cote lue donne une \xE9chelle impossible";
   }
   const verifier = (k22, nom) => {
     if (k2 === null || k22 === null) return;
     const e = Math.abs(k22 / k2 - 1);
     if (e > TOL_CONSENSUS) {
-      conflits.push({ element: "echelle", message: `\xC9chelle : ${nom} donne ${k22.toPrecision(6)} m/unit\xE9, la source retenue (${source}) ${k2.toPrecision(6)} (\xE9cart ${(e * 100).toFixed(1)} %).`, lu: nom, mesure: source });
+      conflits.push({ element: "echelle", message: `\xC9chelle : ${nom} donne ${k22.toPrecision(6)} m/unit\xE9, la source retenue (${source2}) ${k2.toPrecision(6)} (\xE9cart ${(e * 100).toFixed(1)} %).`, lu: nom, mesure: source2 });
     }
   };
   if (origine !== "cotes-lues" && kCotes !== null && nCotes >= 2) verifier(kCotes, `${nCotes} cotes lues`);
@@ -3149,7 +3149,7 @@ function etablirEchelle(page, candidats, o = {}) {
   }
   const denominateur = k2 !== null && u5.papier && u5.metresParUnite ? Math.round(k2 / u5.metresParUnite * 10) / 10 : null;
   return {
-    echelle: { metresParUnite: k2, origine, statut, source, denominateur, residuRelatif: residu, cotesConcordantes: conc.length, cotesDiscordantes: disc.length, anisotropie },
+    echelle: { metresParUnite: k2, origine, statut, source: source2, denominateur, residuRelatif: residu, cotesConcordantes: conc.length, cotesDiscordantes: disc.length, anisotropie },
     cotes,
     conflits,
     avertissements: av
@@ -3679,7 +3679,7 @@ function simplifierLineaire(r5, tol) {
   }
   return out;
 }
-function bandesMurRideau(traits, tolAng) {
+function bandesMurRideau(traits, tolAng, sousBandes = true) {
   const out = [];
   const tol = Math.max(tolAng, 1 * Math.PI / 180);
   const nB = Math.max(1, Math.round(Math.PI / tol));
@@ -3717,14 +3717,25 @@ function bandesMurRideau(traits, tolAng) {
           cour = [];
           return;
         }
+        const parC = [...cour].sort((a3, b) => a3.c - b.c);
+        const sous2 = [];
+        for (const x2 of parC) {
+          const sg2 = sous2[sous2.length - 1];
+          if (sg2 && (!sousBandes || x2.c - sg2[sg2.length - 1].c <= 0.12)) sg2.push(x2);
+          else sous2.push([x2]);
+        }
+        const longueurLongs = (sg2) => sg2.reduce((s2, x2) => s2 + (x2.t.L >= 0.5 ? x2.t.L : 0), 0);
+        const iP = sous2.reduce((b, sg2, i2) => longueurLongs(sg2) > longueurLongs(sous2[b]) ? i2 : b, 0);
+        const sg = sous2[iP];
         let cmin = Infinity, cmax = -Infinity, s0 = Infinity, s1 = -Infinity;
-        for (const x2 of cour) {
+        for (const x2 of sg) {
           if (x2.c < cmin) cmin = x2.c;
           if (x2.c > cmax) cmax = x2.c;
           if (x2.s0 < s0) s0 = x2.s0;
           if (x2.s1 > s1) s1 = x2.s1;
         }
-        if (s1 - s0 >= 1) out.push({ dir, n: n16, c: (cmin + cmax) / 2, e: Math.max(0.05, cmax - cmin), s0, s1, calque: cour[0].t.calque, origine: `mur-rideau du calque \xAB ${cour[0].t.calque ?? "?"} \xBB (${cour.length} traits)` });
+        const autres = cour.length - sg.length;
+        if (s1 - s0 >= 1) out.push({ dir, n: n16, c: (cmin + cmax) / 2, e: Math.max(0.05, cmax - cmin), s0, s1, calque: sg[0].t.calque, origine: `mur-rideau du calque \xAB ${sg[0].t.calque ?? "?"} \xBB (${sg.length} traits${autres ? ` ; ${autres} trait(s) parall\xE8le(s) du m\xEAme calque, \xE0 plus de 12 cm, non compt\xE9s` : ""})` });
         cour = [];
       };
       for (const x2 of tri2) {
@@ -3745,6 +3756,7 @@ function reconnaitre(e) {
   const conflits = [];
   const tolPos = Math.max(2e-3, page.precision * 1.5);
   const tolAng = page.precision > 0 ? 2 * Math.PI / 180 : 0.3 * Math.PI / 180;
+  const LP4 = !(e.denominateur && e.denominateur > 250);
   const T2 = [...page.traits];
   const roles = [...rolesEntree];
   const membresDe = /* @__PURE__ */ new Map();
@@ -3888,7 +3900,7 @@ function reconnaitre(e) {
     }
   }
   const rideaux = /* @__PURE__ */ new Set();
-  for (const [k2, r5] of bandesMurRideau(page.traitsMurRideau ?? [], tolAng).entries()) {
+  for (const [k2, r5] of bandesMurRideau(page.traitsMurRideau ?? [], tolAng, LP4).entries()) {
     const i = T2.length;
     T2.push(versTraitM({ id: `rideau-${k2 + 1}`, a: add(mul(r5.dir, r5.s0), mul(r5.n, r5.c)), b: add(mul(r5.dir, r5.s1), mul(r5.n, r5.c)), epaisseur: null, calque: r5.calque, tirets: false, origine: r5.origine }));
     roles.push("mur");
@@ -4060,7 +4072,7 @@ function reconnaitre(e) {
     if (cur < y2 - tolPos) libres.push([cur, y2]);
     return { libres, couverts: couverts.length };
   };
-  let separes = 0;
+  let separes = 0, partiesCourtes = 0;
   const coupes = [];
   for (const l of murs0) {
     if (rideaux.has(l)) {
@@ -4073,6 +4085,11 @@ function reconnaitre(e) {
     const segsOrig = [...l.segments];
     const finirPart = (fin5) => {
       const segs = segsOrig.slice(debut, fin5 + 1);
+      if (LP4 && segs.reduce((x2, g2) => x2 + g2.s1 - g2.s0, 0) < 0.3) {
+        partiesCourtes += 1;
+        part += 1;
+        return;
+      }
       const nl = part === 0 ? l : { ...l, id: `${l.id}-${part + 1}`, ouvertures: [] };
       nl.segments = segs;
       if (part > 0) {
@@ -4094,6 +4111,7 @@ function reconnaitre(e) {
     if (part > 0) finirPart(segsOrig.length - 1);
     else coupes.push(l);
   }
+  if (partiesCourtes) av.push(`${vue} : ${partiesCourtes} partie(s) de mur s\xE9par\xE9e(s) de moins de 30 cm ignor\xE9e(s).`);
   if (separes) {
     av.push(`${vue} : ${separes} interruption(s) de plus de ${fr(REGLAGES.ouvertureMax, 0)} m sans mur perpendiculaire : murs align\xE9s S\xC9PAR\xC9S (jamais combl\xE9s).`);
     murs0 = coupes;
@@ -4118,7 +4136,7 @@ function reconnaitre(e) {
     }
     return null;
   };
-  let prolongesJonction = 0, prolongesOuverture = 0;
+  let prolongesJonction = 0, prolongesOuverture = 0, angles = 0;
   const seuilDans = (l, p3, q4) => {
     const [bx0, by0, bx1, by1] = boiteLigne(l, p3, q4, 0.02);
     const angL = Math.atan2(l.dir.y, l.dir.x);
@@ -4138,13 +4156,23 @@ function reconnaitre(e) {
       const sens = bout === "debut" ? -1 : 1;
       let touche = false;
       let proche = null;
+      let coin = null;
       for (const w2 of voisins(l, sBout - 1.9, sBout + 1.9, 0.5)) {
         if (w2 === l || !perp2(l, w2)) continue;
         const c3 = coupe2(l, w2);
         if (!c3) continue;
         const [wa, wb] = etendue(w2);
         const marge = l.e / 2 / c3.sin + 0.03;
-        if (c3.sB < wa - marge || c3.sB > wb + marge) continue;
+        if (c3.sB < wa - marge || c3.sB > wb + marge) {
+          if (!LP4 || w2.e > 0.45) continue;
+          const demiW = w2.e / 2 / c3.sin, demiL = l.e / 2 / c3.sin;
+          const dL = (c3.s - sBout) * sens, finW = c3.sB > wb;
+          const dW = finW ? c3.sB - wb : wa - c3.sB;
+          if (dL < -demiW || dL > 0.3 + demiW + tolPos || dW > 0.3 + demiL + tolPos) continue;
+          const face3 = c3.s + sens * demiW, faceW = finW ? c3.sB + demiL : c3.sB - demiL;
+          if (!coin || dL < coin.delta) coin = { face: face3, delta: Math.max(dL, 0), w: w2, finW, faceW };
+          continue;
+        }
         const demi = w2.e / 2 / c3.sin;
         if ((c3.s - sBout) * sens < -demi - tolPos) continue;
         const face2 = c3.s - sens * demi;
@@ -4170,6 +4198,26 @@ function reconnaitre(e) {
         }
         if (!proche || delta < proche.delta) proche = { face: pres, delta };
       }
+      if (LP4 && !touche && (!proche || proche.delta > 0.3 + tolPos)) {
+        let vide = false;
+        for (let d3 = 5e-3; d3 <= 0.3 + tolPos; d3 += 0.01) {
+          const s2 = sBout + sens * d3;
+          const plein = [-0.25, 0, 0.25].some((f2) => dansPoche(pointLigne(l, s2, f2 * l.e)));
+          if (!plein) vide = true;
+          else if (vide) {
+            proche = { face: s2, delta: d3 };
+            break;
+          }
+        }
+      }
+      if (!touche && coin && (!proche || proche.delta > 0.3 + tolPos)) {
+        if (bout === "fin") l.segments.push({ s0: coin.face, s1: coin.face + 1e-3, traits: /* @__PURE__ */ new Set() });
+        else l.segments.unshift({ s0: coin.face - 1e-3, s1: coin.face, traits: /* @__PURE__ */ new Set() });
+        if (coin.finW) coin.w.segments.push({ s0: coin.faceW, s1: coin.faceW + 1e-3, traits: /* @__PURE__ */ new Set() });
+        else coin.w.segments.unshift({ s0: coin.faceW - 1e-3, s1: coin.faceW, traits: /* @__PURE__ */ new Set() });
+        angles += 1;
+        continue;
+      }
       if (touche || !proche || proche.delta > 1.8) continue;
       const g2 = proche.delta;
       let ok = g2 <= 0.3;
@@ -4184,7 +4232,8 @@ function reconnaitre(e) {
       else prolongesOuverture += 1;
     }
   }
-  if (prolongesJonction || prolongesOuverture) {
+  if (angles) av.push(`${vue} : ${angles} angle(s) non raccord\xE9(s) (deux murs arr\xEAt\xE9s \xE0 moins de 30 cm de leur croisement) referm\xE9(s).`);
+  if (prolongesJonction || prolongesOuverture || angles) {
     av.push(`${vue} : bouts de murs libres prolong\xE9s jusqu'au mur voisin : ${prolongesJonction} jonction(s) de moins de 30 cm, ${prolongesOuverture} ouverture(s) ferm\xE9e(s) par leur symbole (arc, seuil).`);
     indexerMurs();
   }
@@ -4250,6 +4299,7 @@ function reconnaitre(e) {
   }
   if (combleesPoche) av.push(`${vue} : ${combleesPoche} interruption(s) de mur remplie(s) de poch\xE9 (poteau, mur d'un autre calque) : pas des ouvertures.`);
   if (combleesRideau) av.push(`${vue} : ${combleesRideau} interruption(s) de mur remplie(s) par un mur-rideau : le mur s'interrompt, pas de \xAB baie \xBB.`);
+  let nonRaccourcis = 0;
   for (const l of murs0) {
     for (const bout of ["debut", "fin"]) {
       const [a3, b] = etendue(l);
@@ -4278,6 +4328,12 @@ function reconnaitre(e) {
           return sens > 0 ? hi > sBout + demi * 0.5 && lo <= sBout + 0.02 : lo < sBout - demi * 0.5 && hi >= sBout - 0.02;
         });
         const cible = nuProlonge ? c3.s + sens * demi : c3.s - sens * demi;
+        const atteintAxe = c3.sB >= wa - 1e-3 && c3.sB <= wb + 1e-3;
+        const couvreBande = c3.sB - l.e / 2 / c3.sin >= wa - 0.01 - tolPos && c3.sB + l.e / 2 / c3.sin <= wb + 0.01 + tolPos;
+        if (LP4 && (cible - sBout) * sens < -0.02 && atteintAxe && !couvreBande) {
+          nonRaccourcis += 1;
+          continue;
+        }
         if (!meilleur || Math.abs(cible - sBout) < Math.abs(meilleur.s - sBout)) meilleur = { s: cible };
       }
       if (meilleur && Math.abs(meilleur.s - sBout) <= 0.7) {
@@ -4286,16 +4342,41 @@ function reconnaitre(e) {
       }
     }
   }
+  if (nonRaccourcis) av.push(`${vue} : ${nonRaccourcis} bout(s) de mur NON raccourci(s) au nu d'un mur qui s'arr\xEAte dans leur \xE9paisseur (angle).`);
   const polys = [];
   const anneauPc = (r5) => {
     const x2 = r5.map((p3) => [p3.x, p3.y]);
     x2.push(x2[0]);
     return x2;
   };
+  let filesPoteaux = 0;
+  const amorce = (g2) => g2.s1 - g2.s0 < 0.01;
+  const courtPoteau = (l, g2, marge = 0) => !amorce(g2) && g2.s1 - g2.s0 <= Math.max(0.6, 1.5 * l.e) + marge;
+  const estFilePoteaux = (l) => {
+    if (!LP4) return false;
+    const reels = l.segments.filter((g2) => !amorce(g2));
+    return !rideaux.has(l) && reels.length >= 2 && reels.every((g2) => courtPoteau(l, g2, 0.3));
+  };
   for (const l of murs0) {
     const [a3, b] = etendue(l);
-    polys.push([anneauPc(rectangle(l, a3, b))]);
+    const bout = amorce;
+    const pot = (g2) => courtPoteau(l, g2);
+    const file = estFilePoteaux(l);
+    let deb2 = a3, ouvertesIci = 0;
+    if (LP4 && !rideaux.has(l)) for (let k2 = 0; k2 + 1 < l.segments.length; k2 += 1) {
+      const g0 = l.segments[k2], g1 = l.segments[k2 + 1], gap = g1.s0 - g0.s1;
+      if (gap < REGLAGES.ouvertureMin - 2 * tolPos) continue;
+      if (file ? (bout(g0) || bout(g1)) && gap <= 1.8 + tolPos : !pot(g0) || !pot(g1)) continue;
+      if (l.ouvertures.some((o) => o.menuiseries.length && o.s0 < g1.s0 && o.s1 > g0.s1)) continue;
+      if (page.arcs.some((arc) => arc.rayon >= 0.3 && arc.rayon <= REGLAGES.arcRayonMax && Math.abs(dot(arc.centre, l.n) - l.c) <= l.e / 2 + 0.2 && dot(arc.centre, l.dir) >= g0.s1 - 0.2 && dot(arc.centre, l.dir) <= g1.s0 + 0.2)) continue;
+      polys.push([anneauPc(rectangle(l, deb2, g0.s1))]);
+      deb2 = g1.s0;
+      ouvertesIci += 1;
+    }
+    polys.push([anneauPc(rectangle(l, deb2, b))]);
+    if (ouvertesIci) filesPoteaux += 1;
   }
+  if (filesPoteaux) av.push(`${vue} : ${filesPoteaux} file(s) de poteaux align\xE9s : intervalles entre poteaux laiss\xE9s ouverts dans le contour des pi\xE8ces.`);
   let pochesAjoutes = 0;
   const dansUnMur = (q4) => gM.chercher(q4.x - 0.02, q4.y - 0.02, q4.x + 0.02, q4.y + 0.02, (i) => {
     const l = murs0[i];
@@ -4404,7 +4485,7 @@ function reconnaitre(e) {
     };
   });
   const ouvertures = [];
-  let baiesEcartees = 0;
+  let baiesEcartees = 0, entrePoteauxEcartes = 0;
   const tableauFerme = (l, s0, versOuverture) => {
     if (dansPoche(pointLigne(l, s0 - versOuverture * 0.03)) && !dansPoche(pointLigne(l, s0 + versOuverture * 0.03))) return true;
     const P2 = pointLigne(l, s0), r5 = l.e / 2 + 0.05;
@@ -4543,8 +4624,10 @@ function reconnaitre(e) {
       }
       if (type === "baie") {
         const coherent = g2 >= 0.6 - tolPos && g2 <= 4 && tableauFerme(l, o.s0, 1) && tableauFerme(l, o.s1, -1);
-        if (!coherent) {
-          (l.coupures ??= []).push({ s0: o.s0, s1: o.s1, motif: g2 < 0.6 || g2 > 4 ? `interruption de ${fr(g2)} m sans symbole` : "interruption sans symbole ni tableaux" });
+        const entrePoteaux = estFilePoteaux(l);
+        if (!coherent || entrePoteaux) {
+          if (entrePoteaux) entrePoteauxEcartes += 1;
+          (l.coupures ??= []).push({ s0: o.s0, s1: o.s1, motif: entrePoteaux ? "intervalle entre deux poteaux d\u2019une file" : g2 < 0.6 || g2 > 4 ? `interruption de ${fr(g2)} m sans symbole` : "interruption sans symbole ni tableaux" });
           baiesEcartees += 1;
           return;
         }
@@ -4670,6 +4753,7 @@ function reconnaitre(e) {
       ouvertures[i] = { ...o, murId: morceaux2[j].id, u0: s0 - parts[j][0], u1: s1 - parts[j][0] };
     }
   }
+  if (entrePoteauxEcartes) av.push(`${vue} : ${entrePoteauxEcartes} intervalle(s) entre poteaux align\xE9s : pas des \xAB baies \xBB (aucun mur entre les poteaux).`);
   if (baiesEcartees) av.push(`${vue} : ${baiesEcartees} interruption(s) sans symbole (ni arc, ni menuiserie) et sans tableaux coh\xE9rents : pas des ouvertures ; murs rendus en morceaux, contour des pi\xE8ces ferm\xE9 au seuil.`);
   if (nCoupures > baiesEcartees) av.push(`${vue} : ${nCoupures} interruption(s) de mur sans ouverture (dont remplies par un mur-rideau).`);
   const textesLibres = page.textes;
@@ -9699,11 +9783,11 @@ function withInstalledTextures(base2) {
   const archVizId = archVizEquivalent(base2.id);
   const installed = (candidate) => getImportedMaterial(candidate) !== void 0;
   const setId = textureSetFor(base2.id, installed) ?? (archVizId !== base2.id ? textureSetFor(archVizId, installed) : void 0);
-  const source = setId ? getImportedMaterial(setId) : void 0;
+  const source2 = setId ? getImportedMaterial(setId) : void 0;
   const twin = archVizId !== base2.id ? BY_ID.get(archVizId) : void 0;
   const twinSet = twin?.textureSet && Object.keys(twin.textureSet).length > 0 ? twin.textureSet : void 0;
-  const resolved = source?.textureSet && Object.keys(source.textureSet).length > 0 ? { set: source.textureSet, origin: setId ?? "" } : twinSet ? { set: twinSet, origin: archVizId } : null;
-  const licenceSource = source?.licence ?? source?.metadata?.["licence"] ?? twin?.licence;
+  const resolved = source2?.textureSet && Object.keys(source2.textureSet).length > 0 ? { set: source2.textureSet, origin: setId ?? "" } : twinSet ? { set: twinSet, origin: archVizId } : null;
+  const licenceSource = source2?.licence ?? source2?.metadata?.["licence"] ?? twin?.licence;
   const merged = resolved ? {
     ...base2,
     textureSet: resolved.set,
@@ -11168,20 +11252,20 @@ function gardeCorpsContemporain(nom, style, longueur, hauteur, t, bord, axe2, me
     }
     return archGroup("arch-railing", nom, enfants, { railing: "metal", gardeCorpsContemporain: style, longueur, hauteur });
   }
-  const V3 = VERRE_GARDE_CORPS;
-  const nP = Math.max(1, Math.ceil(longueur / V3.panneauMax));
-  const lp = (longueur - (nP - 1) * V3.joint) / nP;
+  const V4 = VERRE_GARDE_CORPS;
+  const nP = Math.max(1, Math.ceil(longueur / V4.panneauMax));
+  const lp = (longueur - (nP - 1) * V4.joint) / nP;
   const pinces = style === "verre-pinces";
   const rVerre = pinces ? -PINCE_M.saillie : 0.04;
   const y0 = pinces ? -t + 0.05 : 0.03;
   const y1 = mainCourante && !pinces ? hauteur - 0.04 : hauteur;
   const plusieurs = nP > 1;
   for (let i = 0; i < nP; i += 1) {
-    const sAbs = -longueur / 2 + lp / 2 + i * (lp + V3.joint);
+    const sAbs = -longueur / 2 + lp / 2 + i * (lp + V4.joint);
     enfants.push(archBox(
       "arch-railing-glass",
       `Verre feuillet\xE9 ${String(i + 1)}`,
-      dims(lp, y1 - y0, V3.epaisseur),
+      dims(lp, y1 - y0, V4.epaisseur),
       pos(sAbs, rVerre, (y0 + y1) / 2),
       "verre-clair",
       { part: "verre", emplacement: "garde_corps_verre" },
@@ -11197,7 +11281,7 @@ function gardeCorpsContemporain(nom, style, longueur, hauteur, t, bord, axe2, me
     enfants.push(archBox(
       "arch-railing-glass",
       "Verre feuillet\xE9 (aper\xE7u)",
-      dims(longueur, y1 - y0, V3.epaisseur),
+      dims(longueur, y1 - y0, V4.epaisseur),
       pos(0, rVerre, (y0 + y1) / 2),
       "verre-clair",
       { part: "verre", emplacement: "garde_corps_verre" },
@@ -20047,8 +20131,8 @@ function facadeAveugle(f2) {
 }
 function normaleSortante(facade, building) {
   const wing2 = building.wings.find((w2) => w2.id === facade.wingId)?.rect;
-  const fr7 = facadeFrame(facade, wing2);
-  return { x: -fr7.inX, z: -fr7.inZ };
+  const fr8 = facadeFrame(facade, wing2);
+  return { x: -fr8.inX, z: -fr8.inZ };
 }
 function centreBaie(facade, bayId, bayIndex) {
   const bay = facade.bays.find((b) => b.id === bayId) ?? facade.bays[bayIndex];
@@ -21550,8 +21634,8 @@ function balconyNodes(building) {
             (f2) => f2.orientation === acces.side && (!f2.floorKeys || f2.floorKeys.includes(terrace.floorKey))
           );
           if (fAcces) {
-            const fr7 = facadeFrame(fAcces, building.wings.find((w2) => w2.id === fAcces.wingId)?.rect);
-            const p3 = facadePoint(fAcces, fr7, acces.openingOffsetM, 0);
+            const fr8 = facadeFrame(fAcces, building.wings.find((w2) => w2.id === fAcces.wingId)?.rect);
+            const p3 = facadePoint(fAcces, fr8, acces.openingOffsetM, 0);
             decalage = (p3.x - c3.x) * Math.cos(c3.rot) + (p3.z - c3.z) * -Math.sin(c3.rot);
           }
         }
@@ -21593,8 +21677,8 @@ function balconyNodes(building) {
         (f2) => f2.orientation === accesAttique.side && (!f2.floorKeys || f2.floorKeys.includes(terrace.floorKey))
       );
       if (fAcces) {
-        const fr7 = facadeFrame(fAcces, building.wings.find((w2) => w2.id === fAcces.wingId)?.rect);
-        const p3 = facadePoint(fAcces, fr7, accesAttique.openingOffsetM, 0);
+        const fr8 = facadeFrame(fAcces, building.wings.find((w2) => w2.id === fAcces.wingId)?.rect);
+        const p3 = facadePoint(fAcces, fr8, accesAttique.openingOffsetM, 0);
         decalageAttique = p3.x - (rect4?.center.x ?? 0);
       }
     }
@@ -22350,8 +22434,8 @@ function modenatureNodes(building) {
   }
   if (m3.chainesAngle || m3.pilastresBossage) {
     const exterieur = (f2) => {
-      const fr7 = facadeFrame(f2, building.wings.find((w2) => w2.id === f2.wingId)?.rect);
-      return { d: [fr7.dirX, 0, fr7.dirZ], n: [-fr7.inX, 0, -fr7.inZ] };
+      const fr8 = facadeFrame(f2, building.wings.find((w2) => w2.id === f2.wingId)?.rect);
+      return { d: [fr8.dirX, 0, fr8.dirZ], n: [-fr8.inX, 0, -fr8.inZ] };
     };
     const libre2 = (f2, floorKey2, bout) => {
       const ouv = openingSegmentsAt(f2, floorKey2);
@@ -22389,9 +22473,9 @@ function modenatureNodes(building) {
       const F = porteuses.find((f3) => f3.id === r5.facadeId);
       const f2 = F ? etagesDe(F).find((x3) => x3.key === r5.floorKey) : void 0;
       if (!F || !f2) continue;
-      const fr7 = facadeFrame(F, building.wings.find((w2) => w2.id === F.wingId)?.rect);
-      const d3 = [fr7.dirX, 0, fr7.dirZ];
-      const x2 = [-fr7.inX, 0, -fr7.inZ];
+      const fr8 = facadeFrame(F, building.wings.find((w2) => w2.id === F.wingId)?.rect);
+      const d3 = [fr8.dirX, 0, fr8.dirZ];
+      const x2 = [-fr8.inX, 0, -fr8.inZ];
       const moins2 = (v2) => [-v2[0], 0, -v2[2]];
       const baies = F.windows.filter((w2) => w2.floorKey === r5.floorKey).map((w2) => {
         const bay = F.bays.find((b) => b.id === w2.bayId) ?? F.bays[w2.bayIndex];
@@ -22403,8 +22487,8 @@ function modenatureNodes(building) {
       const pas = f2.height / nb;
       const rang0 = f2.index * nb;
       const assises = (libreA, libreB) => Array.from({ length: nb }, (_2, k2) => ({ y: f2.elevation + (k2 + 0.5) * pas, h: pas - BOSSAGE.joint, libreA, libreB, rang: rang0 + k2 }));
-      const pFin = facadePoint(F, fr7, r5.end, -r5.offset);
-      const pDebut = facadePoint(F, fr7, r5.start, -r5.offset);
+      const pFin = facadePoint(F, fr8, r5.end, -r5.offset);
+      const pDebut = facadePoint(F, fr8, r5.start, -r5.offset);
       const base2 = `${F.id}/${r5.floorKey}/modenature/chaine-avant-corps`;
       out.push(
         ...chaineAngle(`${base2}-fin`, pFin, d3, x2, moins2(x2), d3, 0, 0, assises(libreFin, r5.offset), mat2, { lod: ORNEMENT, facade: F.orientation, part: "harpe" }),
@@ -23045,11 +23129,11 @@ var units_default = {
 
 // ../mimmozia-studio/node_modules/proj4/lib/match.js
 var ignoredChar = /[\s_\-\/\(\)]/g;
-function match(obj, key) {
-  if (obj[key]) {
-    return obj[key];
+function match(obj2, key) {
+  if (obj2[key]) {
+    return obj2[key];
   }
-  var keys = Object.keys(obj);
+  var keys = Object.keys(obj2);
   var lkey = key.toLowerCase().replace(ignoredChar, "");
   var i = -1;
   var testkey, processedKey;
@@ -23057,7 +23141,7 @@ function match(obj, key) {
     testkey = keys[i];
     processedKey = testkey.toLowerCase().replace(ignoredChar, "");
     if (processedKey === lkey) {
-      return obj[testkey];
+      return obj2[testkey];
     }
   }
 }
@@ -23629,29 +23713,29 @@ Parser.prototype.output = function() {
   }
   throw new Error('unable to parse string "' + this.text + '". State is ' + this.state);
 };
-function parseString(txt) {
-  var parser = new Parser(txt);
+function parseString(txt2) {
+  var parser = new Parser(txt2);
   return parser.output();
 }
 
 // ../mimmozia-studio/node_modules/wkt-parser/process.js
-function mapit(obj, key, value) {
+function mapit(obj2, key, value) {
   if (Array.isArray(key)) {
     value.unshift(key);
     key = null;
   }
-  var thing = key ? {} : obj;
+  var thing = key ? {} : obj2;
   var out = value.reduce(function(newObj, item) {
     sExpr(item, newObj);
     return newObj;
   }, thing);
   if (key) {
-    obj[key] = out;
+    obj2[key] = out;
   }
 }
-function sExpr(v2, obj) {
+function sExpr(v2, obj2) {
   if (!Array.isArray(v2)) {
-    obj[v2] = true;
+    obj2[v2] = true;
     return;
   }
   var key = v2.shift();
@@ -23660,53 +23744,53 @@ function sExpr(v2, obj) {
   }
   if (v2.length === 1) {
     if (Array.isArray(v2[0])) {
-      obj[key] = {};
-      sExpr(v2[0], obj[key]);
+      obj2[key] = {};
+      sExpr(v2[0], obj2[key]);
       return;
     }
-    obj[key] = v2[0];
+    obj2[key] = v2[0];
     return;
   }
   if (!v2.length) {
-    obj[key] = true;
+    obj2[key] = true;
     return;
   }
   if (key === "TOWGS84") {
-    obj[key] = v2;
+    obj2[key] = v2;
     return;
   }
   if (key === "AXIS") {
-    if (!(key in obj)) {
-      obj[key] = [];
+    if (!(key in obj2)) {
+      obj2[key] = [];
     }
-    obj[key].push(v2);
+    obj2[key].push(v2);
     return;
   }
   if (!Array.isArray(key)) {
-    obj[key] = {};
+    obj2[key] = {};
   }
   var i;
   switch (key) {
     case "UNIT":
     case "PRIMEM":
     case "VERT_DATUM":
-      obj[key] = {
+      obj2[key] = {
         name: v2[0].toLowerCase(),
         convert: v2[1]
       };
       if (v2.length === 3) {
-        sExpr(v2[2], obj[key]);
+        sExpr(v2[2], obj2[key]);
       }
       return;
     case "SPHEROID":
     case "ELLIPSOID":
-      obj[key] = {
+      obj2[key] = {
         name: v2[0],
         a: v2[1],
         rf: v2[2]
       };
       if (v2.length === 4) {
-        sExpr(v2[3], obj[key]);
+        sExpr(v2[3], obj2[key]);
       }
       return;
     case "EDATUM":
@@ -23717,7 +23801,7 @@ function sExpr(v2, obj) {
     case "VERTCRS":
     case "VERTICALCRS":
       v2[0] = ["name", v2[0]];
-      mapit(obj, key, v2);
+      mapit(obj2, key, v2);
       return;
     case "COMPD_CS":
     case "COMPOUNDCRS":
@@ -23734,17 +23818,17 @@ function sExpr(v2, obj) {
     case "ENGCRS":
     case "ENGINEERINGCRS":
       v2[0] = ["name", v2[0]];
-      mapit(obj, key, v2);
-      obj[key].type = key;
+      mapit(obj2, key, v2);
+      obj2[key].type = key;
       return;
     default:
       i = -1;
       while (++i < v2.length) {
         if (!Array.isArray(v2[i])) {
-          return sExpr(v2, obj[key]);
+          return sExpr(v2, obj2[key]);
         }
       }
-      return mapit(obj, key, v2);
+      return mapit(obj2, key, v2);
   }
 }
 
@@ -24030,13 +24114,13 @@ var knownTypes = [
   "ENGCRS",
   "ENGINEERINGCRS"
 ];
-function rename(obj, params2) {
+function rename(obj2, params2) {
   var outName = params2[0];
   var inName = params2[1];
-  if (!(outName in obj) && inName in obj) {
-    obj[outName] = obj[inName];
+  if (!(outName in obj2) && inName in obj2) {
+    obj2[outName] = obj2[inName];
     if (params2.length === 3) {
-      obj[outName] = params2[2](obj[outName]);
+      obj2[outName] = params2[2](obj2[outName]);
     }
   }
 }
@@ -24226,10 +24310,10 @@ function wkt_parser_default(wkt) {
     return transformPROJJSON(projjson);
   }
   var type = lisp[0];
-  var obj = {};
-  sExpr(lisp, obj);
-  cleanWKT(obj);
-  return obj[type];
+  var obj2 = {};
+  sExpr(lisp, obj2);
+  cleanWKT(obj2);
+  return obj2[type];
 }
 
 // ../mimmozia-studio/node_modules/proj4/lib/defs.js
@@ -24350,14 +24434,14 @@ function parse(code) {
 var parseCode_default = parse;
 
 // ../mimmozia-studio/node_modules/proj4/lib/extend.js
-function extend_default(destination, source) {
+function extend_default(destination, source2) {
   destination = destination || {};
   var value, property;
-  if (!source) {
+  if (!source2) {
     return destination;
   }
-  for (property in source) {
-    value = source[property];
+  for (property in source2) {
+    value = source2[property];
     if (value !== void 0) {
       destination[property] = value;
     }
@@ -26467,15 +26551,15 @@ Projection.projections.start();
 var Proj_default = Projection;
 
 // ../mimmozia-studio/node_modules/proj4/lib/datumUtils.js
-function compareDatums(source, dest) {
-  if (source.datum_type !== dest.datum_type) {
+function compareDatums(source2, dest) {
+  if (source2.datum_type !== dest.datum_type) {
     return false;
-  } else if (source.a !== dest.a || Math.abs(source.es - dest.es) > 5e-11) {
+  } else if (source2.a !== dest.a || Math.abs(source2.es - dest.es) > 5e-11) {
     return false;
-  } else if (source.datum_type === PJD_3PARAM) {
-    return source.datum_params[0] === dest.datum_params[0] && source.datum_params[1] === dest.datum_params[1] && source.datum_params[2] === dest.datum_params[2];
-  } else if (source.datum_type === PJD_7PARAM) {
-    return source.datum_params[0] === dest.datum_params[0] && source.datum_params[1] === dest.datum_params[1] && source.datum_params[2] === dest.datum_params[2] && source.datum_params[3] === dest.datum_params[3] && source.datum_params[4] === dest.datum_params[4] && source.datum_params[5] === dest.datum_params[5] && source.datum_params[6] === dest.datum_params[6];
+  } else if (source2.datum_type === PJD_3PARAM) {
+    return source2.datum_params[0] === dest.datum_params[0] && source2.datum_params[1] === dest.datum_params[1] && source2.datum_params[2] === dest.datum_params[2];
+  } else if (source2.datum_type === PJD_7PARAM) {
+    return source2.datum_params[0] === dest.datum_params[0] && source2.datum_params[1] === dest.datum_params[1] && source2.datum_params[2] === dest.datum_params[2] && source2.datum_params[3] === dest.datum_params[3] && source2.datum_params[4] === dest.datum_params[4] && source2.datum_params[5] === dest.datum_params[5] && source2.datum_params[6] === dest.datum_params[6];
   } else {
     return true;
   }
@@ -26626,17 +26710,17 @@ function geocentricFromWgs84(p3, datum_type, datum_params) {
 function checkParams(type) {
   return type === PJD_3PARAM || type === PJD_7PARAM;
 }
-function datum_transform_default(source, dest, point3) {
-  if (compareDatums(source, dest)) {
+function datum_transform_default(source2, dest, point3) {
+  if (compareDatums(source2, dest)) {
     return point3;
   }
-  if (source.datum_type === PJD_NODATUM || dest.datum_type === PJD_NODATUM) {
+  if (source2.datum_type === PJD_NODATUM || dest.datum_type === PJD_NODATUM) {
     return point3;
   }
-  var source_a = source.a;
-  var source_es = source.es;
-  if (source.datum_type === PJD_GRIDSHIFT) {
-    var gridShiftCode = applyGridShift(source, false, point3);
+  var source_a = source2.a;
+  var source_es = source2.es;
+  if (source2.datum_type === PJD_GRIDSHIFT) {
+    var gridShiftCode = applyGridShift(source2, false, point3);
     if (gridShiftCode !== 0) {
       return void 0;
     }
@@ -26651,12 +26735,12 @@ function datum_transform_default(source, dest, point3) {
     dest_b = SRS_WGS84_SEMIMINOR;
     dest_es = SRS_WGS84_ESQUARED;
   }
-  if (source_es === dest_es && source_a === dest_a && !checkParams(source.datum_type) && !checkParams(dest.datum_type)) {
+  if (source_es === dest_es && source_a === dest_a && !checkParams(source2.datum_type) && !checkParams(dest.datum_type)) {
     return point3;
   }
   point3 = geodeticToGeocentric(point3, source_es, source_a);
-  if (checkParams(source.datum_type)) {
-    point3 = geocentricToWgs84(point3, source.datum_type, source.datum_params);
+  if (checkParams(source2.datum_type)) {
+    point3 = geocentricToWgs84(point3, source2.datum_type, source2.datum_params);
   }
   if (checkParams(dest.datum_type)) {
     point3 = geocentricFromWgs84(point3, dest.datum_type, dest.datum_params);
@@ -26670,8 +26754,8 @@ function datum_transform_default(source, dest, point3) {
   }
   return point3;
 }
-function applyGridShift(source, inverse35, point3) {
-  if (source.grids === null || source.grids.length === 0) {
+function applyGridShift(source2, inverse35, point3) {
+  if (source2.grids === null || source2.grids.length === 0) {
     console.log("Grid shift grids not found");
     return -1;
   }
@@ -26679,8 +26763,8 @@ function applyGridShift(source, inverse35, point3) {
   var output = { x: Number.NaN, y: Number.NaN };
   var attemptedGrids = [];
   outer:
-    for (var i = 0; i < source.grids.length; i++) {
-      var grid = source.grids[i];
+    for (var i = 0; i < source2.grids.length; i++) {
+      var grid = source2.grids[i];
       attemptedGrids.push(grid.name);
       if (grid.isNull) {
         output = input;
@@ -26888,44 +26972,44 @@ function checkCoord(num3) {
 }
 
 // ../mimmozia-studio/node_modules/proj4/lib/transform.js
-function checkNotWGS(source, dest) {
-  return (source.datum.datum_type === PJD_3PARAM || source.datum.datum_type === PJD_7PARAM || source.datum.datum_type === PJD_GRIDSHIFT) && dest.datumCode !== "WGS84" || (dest.datum.datum_type === PJD_3PARAM || dest.datum.datum_type === PJD_7PARAM || dest.datum.datum_type === PJD_GRIDSHIFT) && source.datumCode !== "WGS84";
+function checkNotWGS(source2, dest) {
+  return (source2.datum.datum_type === PJD_3PARAM || source2.datum.datum_type === PJD_7PARAM || source2.datum.datum_type === PJD_GRIDSHIFT) && dest.datumCode !== "WGS84" || (dest.datum.datum_type === PJD_3PARAM || dest.datum.datum_type === PJD_7PARAM || dest.datum.datum_type === PJD_GRIDSHIFT) && source2.datumCode !== "WGS84";
 }
-function transformInternal(source, dest, point3, enforceAxis) {
+function transformInternal(source2, dest, point3, enforceAxis) {
   var wgs842;
   var hasZ = point3.z !== void 0;
   checkSanity_default(point3);
-  if (source.datum && dest.datum && checkNotWGS(source, dest)) {
+  if (source2.datum && dest.datum && checkNotWGS(source2, dest)) {
     wgs842 = new Proj_default("WGS84");
-    point3 = transformInternal(source, wgs842, point3, enforceAxis);
-    source = wgs842;
+    point3 = transformInternal(source2, wgs842, point3, enforceAxis);
+    source2 = wgs842;
   }
-  if (enforceAxis && source.axis !== "enu") {
-    point3 = adjustAxisToEnu(source, point3);
+  if (enforceAxis && source2.axis !== "enu") {
+    point3 = adjustAxisToEnu(source2, point3);
   }
-  if (source.projName === "longlat") {
+  if (source2.projName === "longlat") {
     point3 = {
       x: point3.x * D2R,
       y: point3.y * D2R,
       z: point3.z || 0
     };
   } else {
-    if (source.to_meter) {
+    if (source2.to_meter) {
       point3 = {
-        x: point3.x * source.to_meter,
-        y: point3.y * source.to_meter,
+        x: point3.x * source2.to_meter,
+        y: point3.y * source2.to_meter,
         z: point3.z || 0
       };
     }
-    point3 = source.inverse(point3);
+    point3 = source2.inverse(point3);
     if (!point3) {
       return;
     }
   }
-  if (source.from_greenwich) {
-    point3.x += source.from_greenwich;
+  if (source2.from_greenwich) {
+    point3.x += source2.from_greenwich;
   }
-  point3 = datum_transform_default(source.datum, dest.datum, point3);
+  point3 = datum_transform_default(source2.datum, dest.datum, point3);
   if (!point3) {
     return;
   }
@@ -26965,14 +27049,14 @@ function transformInternal(source, dest, point3, enforceAxis) {
   }
   return point3;
 }
-function transform(source, dest, point3, enforceAxis) {
+function transform(source2, dest, point3, enforceAxis) {
   var pt5;
   if (Array.isArray(point3)) {
     pt5 = toPoint_default(point3);
   } else {
     pt5 = { x: point3.x, y: point3.y, z: point3.z, m: point3.m };
   }
-  return transformInternal(source, dest, pt5, enforceAxis);
+  return transformInternal(source2, dest, pt5, enforceAxis);
 }
 
 // ../mimmozia-studio/node_modules/proj4/lib/core.js
@@ -27051,7 +27135,7 @@ function proj4(fromProjOrToProj, toProjOrCoord, coord) {
   var fromProj;
   var toProj;
   var single = false;
-  var obj;
+  var obj2;
   if (typeof toProjOrCoord === "undefined") {
     toProj = checkProj(fromProjOrToProj);
     fromProj = wgs84;
@@ -27077,7 +27161,7 @@ function proj4(fromProjOrToProj, toProjOrCoord, coord) {
   if (coord) {
     return transformer(fromProj, toProj, coord);
   } else {
-    obj = {
+    obj2 = {
       /**
        * @template {TemplateCoordinates} T
        * @param {T} coords
@@ -27098,9 +27182,9 @@ function proj4(fromProjOrToProj, toProjOrCoord, coord) {
       }
     };
     if (single) {
-      obj.oProj = toProj;
+      obj2.oProj = toProj;
     }
-    return obj;
+    return obj2;
   }
 }
 var core_default = proj4;
@@ -28416,15 +28500,15 @@ function init10() {
 }
 function forward9(p3) {
   var coords = {};
-  var S, T2, U, V3, W, temp, u5, v2;
+  var S, T2, U, V4, W, temp, u5, v2;
   p3.x = p3.x - this.lam0;
   if (Math.abs(Math.abs(p3.y) - HALF_PI) > EPSLN) {
     W = this.E / Math.pow(tsfnz_default(this.e, p3.y, Math.sin(p3.y)), this.B);
     temp = 1 / W;
     S = 0.5 * (W - temp);
     T2 = 0.5 * (W + temp);
-    V3 = Math.sin(this.B * p3.x);
-    U = (S * this.singam - V3 * this.cosgam) / T2;
+    V4 = Math.sin(this.B * p3.x);
+    U = (S * this.singam - V4 * this.cosgam) / T2;
     if (Math.abs(Math.abs(U) - 1) < EPSLN) {
       throw new Error();
     }
@@ -28433,7 +28517,7 @@ function forward9(p3) {
     if (Math.abs(temp) < TOL) {
       u5 = this.A * p3.x;
     } else {
-      u5 = this.ArB * Math.atan2(S * this.cosgam + V3 * this.singam, temp);
+      u5 = this.ArB * Math.atan2(S * this.cosgam + V4 * this.singam, temp);
     }
   } else {
     v2 = p3.y > 0 ? this.v_pole_n : this.v_pole_s;
@@ -29690,9 +29774,9 @@ function forward21(p3) {
     } else {
       var k2 = this.n * Math.sin(lat);
       for (var i = MAX_ITER4; i; --i) {
-        var V3 = (this.m * lat + Math.sin(lat) - k2) / (this.m + Math.cos(lat));
-        lat -= V3;
-        if (Math.abs(V3) < EPSLN) {
+        var V4 = (this.m * lat + Math.sin(lat) - k2) / (this.m + Math.cos(lat));
+        lat -= V4;
+        if (Math.abs(V4) < EPSLN) {
           break;
         }
       }
@@ -31734,26 +31818,26 @@ var util;
   }
   util2.assertNever = assertNever;
   util2.arrayToEnum = (items) => {
-    const obj = {};
+    const obj2 = {};
     for (const item of items) {
-      obj[item] = item;
+      obj2[item] = item;
     }
-    return obj;
+    return obj2;
   };
-  util2.getValidEnumValues = (obj) => {
-    const validKeys = util2.objectKeys(obj).filter((k2) => typeof obj[obj[k2]] !== "number");
+  util2.getValidEnumValues = (obj2) => {
+    const validKeys = util2.objectKeys(obj2).filter((k2) => typeof obj2[obj2[k2]] !== "number");
     const filtered = {};
     for (const k2 of validKeys) {
-      filtered[k2] = obj[k2];
+      filtered[k2] = obj2[k2];
     }
     return util2.objectValues(filtered);
   };
-  util2.objectValues = (obj) => {
-    return util2.objectKeys(obj).map(function(e) {
-      return obj[e];
+  util2.objectValues = (obj2) => {
+    return util2.objectKeys(obj2).map(function(e) {
+      return obj2[e];
     });
   };
-  util2.objectKeys = typeof Object.keys === "function" ? (obj) => Object.keys(obj) : (object) => {
+  util2.objectKeys = typeof Object.keys === "function" ? (obj2) => Object.keys(obj2) : (object) => {
     const keys = [];
     for (const key in object) {
       if (Object.prototype.hasOwnProperty.call(object, key)) {
@@ -31874,8 +31958,8 @@ var ZodIssueCode = util.arrayToEnum([
   "not_multiple_of",
   "not_finite"
 ]);
-var quotelessJson = (obj) => {
-  const json = JSON.stringify(obj, null, 2);
+var quotelessJson = (obj2) => {
+  const json = JSON.stringify(obj2, null, 2);
   return json.replace(/"([^"]+)":/g, "$1:");
 };
 var ZodError = class _ZodError extends Error {
@@ -36487,20 +36571,20 @@ function generateEntrances(buildingId, facades, balconies, requests, materials, 
     });
   }
   for (const e of entrances) {
-    const source = facadesModifiees.get(e.facadeId) ?? facades.find((f2) => f2.id === e.facadeId);
-    if (!source) continue;
+    const source2 = facadesModifiees.get(e.facadeId) ?? facades.find((f2) => f2.id === e.facadeId);
+    if (!source2) continue;
     const demiL = e.widthM / 2 + e.surroundM;
     const retirees = [];
-    const restantes = source.windows.filter((w2) => {
+    const restantes = source2.windows.filter((w2) => {
       if (w2.floorKey !== e.floorKey) return true;
-      const bay = source.bays.find((b) => b.id === w2.bayId) ?? source.bays[w2.bayIndex];
+      const bay = source2.bays.find((b) => b.id === w2.bayId) ?? source2.bays[w2.bayIndex];
       if (!bay) return true;
       const chevauche = Math.abs(bay.centerOffset - e.centerOffsetM) < demiL + w2.width / 2 && w2.sillHeight < e.heightM;
       if (chevauche) retirees.push(w2);
       return !chevauche;
     });
     if (retirees.length > 0) {
-      facadesModifiees.set(e.facadeId, { ...source, windows: restantes });
+      facadesModifiees.set(e.facadeId, { ...source2, windows: restantes });
       warnings.push(
         warn(
           "info",
@@ -36512,14 +36596,14 @@ function generateEntrances(buildingId, facades, balconies, requests, materials, 
     }
   }
   for (const e of entrances) {
-    const source = facadesModifiees.get(e.facadeId) ?? facades.find((f2) => f2.id === e.facadeId);
-    if (!source) continue;
-    const bayCible = source.bays.reduce(
+    const source2 = facadesModifiees.get(e.facadeId) ?? facades.find((f2) => f2.id === e.facadeId);
+    if (!source2) continue;
+    const bayCible = source2.bays.reduce(
       (meilleure, b) => Math.abs(b.centerOffset - e.centerOffsetM) < Math.abs(meilleure.centerOffset - e.centerOffsetM) ? b : meilleure,
-      source.bays[0] ?? { centerOffset: 0, index: 0, id: "", key: "", width: 0, corner: false }
+      source2.bays[0] ?? { centerOffset: 0, index: 0, id: "", key: "", width: 0, corner: false }
     );
-    const horsZone = source.doors.filter((d3) => d3.kind !== "entrance");
-    const absorbees = source.doors.length - horsZone.length;
+    const horsZone = source2.doors.filter((d3) => d3.kind !== "entrance");
+    const absorbees = source2.doors.length - horsZone.length;
     const porte = {
       id: `${e.id}/door`,
       facadeId: e.facadeId,
@@ -36542,7 +36626,7 @@ function generateEntrances(buildingId, facades, balconies, requests, materials, 
        */
       materialId: e.accentMaterialId
     };
-    facadesModifiees.set(e.facadeId, { ...source, doors: [...horsZone, porte] });
+    facadesModifiees.set(e.facadeId, { ...source2, doors: [...horsZone, porte] });
     if (absorbees > 0) {
       warnings.push(
         warn(
@@ -38420,7 +38504,7 @@ function planLogementDe(plan, bornes) {
   const gaines = (plan.circulations ?? []).filter((c3) => c3.type === "gaine").map((c3) => ({ x: cm((c3.emprise.x0 + c3.emprise.x1) / 2 - cx), z: cm((c3.emprise.z0 + c3.emprise.z1) / 2 - cz) }));
   return { version: 1, w: cm(b.x1 - b.x0), d: cm(b.z1 - b.z0), pieces, ouverts, portes, gaines, graine: 0, origine: "converti" };
 }
-function alignerSurBaies(U, orig, mins, bandeMin, al, b, V3) {
+function alignerSurBaies(U, orig, mins, bandeMin, al, b, V4) {
   const m3 = MARGE_BAIE_CLOISON_M;
   const n16 = orig.length;
   const fen = al.facade.filter((f2) => f2.c + f2.l / 2 > 0 && f2.c - f2.l / 2 < U);
@@ -38447,7 +38531,7 @@ function alignerSurBaies(U, orig, mins, bandeMin, al, b, V3) {
     for (let q4 = 0; q4 + 1 < tri2.length; q4++) set.add(Math.round((tri2[q4].c + tri2[q4].l / 2 + tri2[q4 + 1].c - tri2[q4 + 1].l / 2) / 2 * 1e4) / 1e4);
     return [...set].sort((a3, z2) => a3 - z2);
   });
-  const finPignon = al.pignonFinV.some((v2) => v2 > b + 0.05 && v2 < V3 - 0.05);
+  const finPignon = al.pignonFinV.some((v2) => v2 > b + 0.05 && v2 < V4 - 0.05);
   const couvre2 = (j, lo, hi) => {
     const dedans4 = fen.filter((f2) => baieEclaire(asBaie(f2), lo, hi));
     if (j === 0) {
@@ -38503,7 +38587,7 @@ function genererAvecDiagnostic(e) {
 }
 function genererMono(e, acces, variante) {
   const longZ = acces === "west" || acces === "east";
-  const U = longZ ? e.d : e.w, V3 = longZ ? e.w : e.d;
+  const U = longZ ? e.d : e.w, V4 = longZ ? e.w : e.d;
   const basVitre = longZ ? e.vitres.includes("north") : e.vitres.includes("west");
   const hautVitre = longZ ? e.vitres.includes("south") : e.vitres.includes("east");
   const sejourParDefaut = basVitre !== hautVitre ? hautVitre : variante % 2 === 1;
@@ -38513,7 +38597,7 @@ function genererMono(e, acces, variante) {
     const versU = (along) => enHaut ? U / 2 - along : along + U / 2;
     const coteSejour = enHaut ? longZ ? "south" : "east" : longZ ? "north" : "west";
     const coteFin = OPPOSE[coteSejour];
-    const versV = (across) => acces === "north" || acces === "west" ? across + V3 / 2 : V3 / 2 - across;
+    const versV = (across) => acces === "north" || acces === "west" ? across + V4 / 2 : V4 / 2 - across;
     return {
       facade: e.baies.filter((x2) => x2.cote === facadeCote).map((x2) => ({ c: versU(x2.centre), l: x2.largeur, sejour: x2.sejour })),
       pignonSejour: e.baies.filter((x2) => x2.cote === coteSejour && e.vitres.includes(coteSejour)).map((x2) => ({ sejour: x2.sejour })),
@@ -38521,10 +38605,10 @@ function genererMono(e, acces, variante) {
     };
   };
   let sejourEnHaut = sejourParDefaut;
-  let uv = planUV(U, V3, e.typologie, variante, e.doorWidthM, basVitre || hautVitre, alignement(sejourEnHaut));
-  if (uv === null) return { plan: null, raison: `emprise ${U.toFixed(2)} \xD7 ${V3.toFixed(2)} m trop juste pour un ${e.typologie} de promoteur` };
+  let uv = planUV(U, V4, e.typologie, variante, e.doorWidthM, basVitre || hautVitre, alignement(sejourEnHaut));
+  if (uv === null) return { plan: null, raison: `emprise ${U.toFixed(2)} \xD7 ${V4.toFixed(2)} m trop juste pour un ${e.typologie} de promoteur` };
   if (uv.aligne === false && basVitre === hautVitre) {
-    const miroir = planUV(U, V3, e.typologie, variante, e.doorWidthM, basVitre || hautVitre, alignement(!sejourParDefaut));
+    const miroir = planUV(U, V4, e.typologie, variante, e.doorWidthM, basVitre || hautVitre, alignement(!sejourParDefaut));
     if (miroir !== null && miroir.aligne === true) {
       uv = miroir;
       sejourEnHaut = !sejourParDefaut;
@@ -38533,7 +38617,7 @@ function genererMono(e, acces, variante) {
   const versXZ = (u5, v3) => {
     const uu = sejourEnHaut ? U - u5 : u5;
     const along = -U / 2 + uu;
-    const across = acces === "north" || acces === "west" ? -V3 / 2 + v3 : V3 / 2 - v3;
+    const across = acces === "north" || acces === "west" ? -V4 / 2 + v3 : V4 / 2 - v3;
     return longZ ? { x: across, z: along } : { x: along, z: across };
   };
   const pieces = uv.pieces.map((p3) => {
@@ -38561,7 +38645,7 @@ function genererMono(e, acces, variante) {
 }
 function genererTraversant(e, acces) {
   const longX = acces === "west" || acces === "east";
-  const U = longX ? e.w : e.d, V3 = longX ? e.d : e.w;
+  const U = longX ? e.w : e.d, V4 = longX ? e.d : e.w;
   const n16 = NB_CHAMBRES[e.typologie];
   if (n16 > 2) return { plan: null, raison: `${e.typologie} traversant desservi en bout non mod\xE9lis\xE9` };
   const lw = e.doorWidthM, demi = lw / 2 + MARGE_PORTE_M;
@@ -38569,43 +38653,43 @@ function genererTraversant(e, acces) {
   const portes = [];
   const gaines = [];
   const q4 = (x3, borne3) => Math.abs(x3) < 1e-9 ? 0 : Math.abs(x3 - borne3) < 1e-6 ? borne3 : cm(x3);
-  const P2 = (cle, fn, label2, u0, u1, v0, v1) => pieces.push({ cle, fn, label: label2, u0: q4(u0, U), u1: q4(u1, U), v0: q4(v0, V3), v1: q4(v1, V3) });
+  const P2 = (cle, fn, label2, u0, u1, v0, v1) => pieces.push({ cle, fn, label: label2, u0: q4(u0, U), u1: q4(u1, U), v0: q4(v0, V4), v1: q4(v1, V4) });
   const [pvMin, pvCible] = PIECE_DE_VIE_M2[e.typologie];
-  const c3 = cm(Math.max(1.6, Math.min(2.2, (SALLE_DE_BAIN_M2[e.typologie] + 0.1) / Math.max(1.8, V3 * 0.45))));
+  const c3 = cm(Math.max(1.6, Math.min(2.2, (SALLE_DE_BAIN_M2[e.typologie] + 0.1) / Math.max(1.8, V4 * 0.45))));
   const sv = cm(Math.max(1.8, (SALLE_DE_BAIN_M2[e.typologie] + 0.1) / c3));
   const wcv = n16 >= 2 ? 1.3 : 0;
-  if (V3 - sv - wcv < 1.3) return { plan: null, raison: `\xE9paisseur ${V3.toFixed(2)} m trop faible pour la colonne de service` };
-  const chW = n16 === 0 ? 0 : n16 === 1 ? Math.max(CHAMBRE.principaleLargeurM, CHAMBRE.principaleM2 / V3) : 0;
-  const a3 = n16 === 2 ? cm(Math.max(CHAMBRE.autreLargeurM, V3 / 2)) : 0;
-  const W2 = n16 === 2 ? Math.max(CHAMBRE.principaleM2 / a3, DEGAGEMENT_LARGEUR_M + CHAMBRE.autreM2 / (V3 - a3), 3.8) : 0;
+  if (V4 - sv - wcv < 1.3) return { plan: null, raison: `\xE9paisseur ${V4.toFixed(2)} m trop faible pour la colonne de service` };
+  const chW = n16 === 0 ? 0 : n16 === 1 ? Math.max(CHAMBRE.principaleLargeurM, CHAMBRE.principaleM2 / V4) : 0;
+  const a3 = n16 === 2 ? cm(Math.max(CHAMBRE.autreLargeurM, V4 / 2)) : 0;
+  const W2 = n16 === 2 ? Math.max(CHAMBRE.principaleM2 / a3, DEGAGEMENT_LARGEUR_M + CHAMBRE.autreM2 / (V4 - a3), 3.8) : 0;
   const nuit = n16 === 1 ? chW : W2;
-  let wJ = Math.max(3.3, pvMin / V3);
+  let wJ = Math.max(3.3, pvMin / V4);
   if (c3 + wJ + nuit > U + EPS5) return { plan: null, raison: `longueur ${U.toFixed(2)} m trop courte pour un ${e.typologie} traversant` };
-  wJ = Math.min(U - c3 - nuit, Math.max(wJ, (pvCible + 4) / V3));
+  wJ = Math.min(U - c3 - nuit, Math.max(wJ, (pvCible + 4) / V4));
   const x2 = cm(c3 + wJ);
   P2("sdb", "salle-de-bain", n16 === 0 ? "Salle d\u2019eau" : "Salle de bain", 0, c3, 0, sv);
-  P2("entree", "entree", "Entr\xE9e", 0, c3, sv, V3 - wcv);
-  if (wcv > 0) P2("wc", "wc", "WC", 0, c3, V3 - wcv, V3);
-  P2("sejour", "sejour", "S\xE9jour / cuisine", c3, n16 === 0 ? U : x2, 0, V3);
+  P2("entree", "entree", "Entr\xE9e", 0, c3, sv, V4 - wcv);
+  if (wcv > 0) P2("wc", "wc", "WC", 0, c3, V4 - wcv, V4);
+  P2("sejour", "sejour", "S\xE9jour / cuisine", c3, n16 === 0 ? U : x2, 0, V4);
   portes.push({ a: "entree", b: "sdb", u: c3 - demi, v: sv, largeur: lw, vers: "sdb", gu: c3 - MARGE_PORTE_M, gv: sv });
-  if (wcv > 0) portes.push({ a: "entree", b: "wc", u: c3 - demi, v: V3 - wcv, largeur: Math.min(lw, c3 - 2 * MARGE_PORTE_M), vers: "wc", gu: c3 - MARGE_PORTE_M, gv: V3 - wcv });
-  portes.push({ a: "entree", b: "sejour", u: c3, v: (sv + V3 - wcv) / 2, largeur: Math.min(lw, V3 - wcv - sv - 2 * MARGE_PORTE_M), genre: "passage" });
+  if (wcv > 0) portes.push({ a: "entree", b: "wc", u: c3 - demi, v: V4 - wcv, largeur: Math.min(lw, c3 - 2 * MARGE_PORTE_M), vers: "wc", gu: c3 - MARGE_PORTE_M, gv: V4 - wcv });
+  portes.push({ a: "entree", b: "sejour", u: c3, v: (sv + V4 - wcv) / 2, largeur: Math.min(lw, V4 - wcv - sv - 2 * MARGE_PORTE_M), genre: "passage" });
   gaines.push({ u: 0.2, v: 0.2 }, { u: c3 + 1, v: 0.2 });
-  if (wcv > 0) gaines.push({ u: 0.2, v: V3 - 0.2 });
+  if (wcv > 0) gaines.push({ u: 0.2, v: V4 - 0.2 });
   if (n16 === 1) {
-    P2("chambre1", "chambre", "Chambre", x2, U, 0, V3);
-    portes.push({ a: "sejour", b: "chambre1", u: x2, v: V3 - demi, largeur: lw, vers: "chambre1", gu: x2, gv: V3 - MARGE_PORTE_M });
+    P2("chambre1", "chambre", "Chambre", x2, U, 0, V4);
+    portes.push({ a: "sejour", b: "chambre1", u: x2, v: V4 - demi, largeur: lw, vers: "chambre1", gu: x2, gv: V4 - MARGE_PORTE_M });
   } else if (n16 === 2) {
     P2("chambre1", "chambre", "Chambre 1", x2, U, 0, a3);
-    P2("degagement", "degagement", "D\xE9gagement", x2, x2 + DEGAGEMENT_LARGEUR_M, a3, V3);
-    P2("chambre2", "chambre", "Chambre 2", x2 + DEGAGEMENT_LARGEUR_M, U, a3, V3);
-    portes.push({ a: "sejour", b: "degagement", u: x2, v: (a3 + V3) / 2, largeur: lw, genre: "passage" });
+    P2("degagement", "degagement", "D\xE9gagement", x2, x2 + DEGAGEMENT_LARGEUR_M, a3, V4);
+    P2("chambre2", "chambre", "Chambre 2", x2 + DEGAGEMENT_LARGEUR_M, U, a3, V4);
+    portes.push({ a: "sejour", b: "degagement", u: x2, v: (a3 + V4) / 2, largeur: lw, genre: "passage" });
     portes.push({ a: "degagement", b: "chambre1", u: x2 + DEGAGEMENT_LARGEUR_M / 2, v: a3, largeur: Math.min(lw, DEGAGEMENT_LARGEUR_M - 2 * MARGE_PORTE_M + 0.01), vers: "chambre1", gu: x2 + MARGE_PORTE_M, gv: a3 });
-    portes.push({ a: "degagement", b: "chambre2", u: x2 + DEGAGEMENT_LARGEUR_M, v: V3 - demi, largeur: lw, vers: "chambre2", gu: x2 + DEGAGEMENT_LARGEUR_M, gv: V3 - MARGE_PORTE_M });
+    portes.push({ a: "degagement", b: "chambre2", u: x2 + DEGAGEMENT_LARGEUR_M, v: V4 - demi, largeur: lw, vers: "chambre2", gu: x2 + DEGAGEMENT_LARGEUR_M, gv: V4 - MARGE_PORTE_M });
   }
   const versXZ = (u5, v2) => {
     const along = acces === "west" || acces === "north" ? -U / 2 + u5 : U / 2 - u5;
-    const across = -V3 / 2 + v2;
+    const across = -V4 / 2 + v2;
     return longX ? { x: along, z: across } : { x: across, z: along };
   };
   return assembler(e, { pieces, ouverts: [], portes, gaines }, versXZ);
@@ -38634,14 +38718,14 @@ function assembler(e, uv, versXZ) {
   const v2 = verifierPlanLogement(pl, { typologie: e.typologie, vitres: e.vitres, ...e.baies !== void 0 ? { baies: e.baies } : {} });
   return v2.bloquants.length === 0 ? { plan: pl, raison: null } : { plan: null, raison: v2.bloquants.join(" ; "), candidat: pl };
 }
-function planUV(U, V3, typ, variante, porte, pignon = false, al) {
+function planUV(U, V4, typ, variante, porte, pignon = false, al) {
   const n16 = NB_CHAMBRES[typ];
   const pieces = [];
   const portes = [];
   const ouverts = [];
   const gaines = [];
   const q4 = (x2, borne3) => Math.abs(x2) < 1e-9 ? 0 : Math.abs(x2 - borne3) < 1e-6 ? borne3 : cm(x2);
-  const P2 = (cle, fn, label2, u02, u1, v0, v1) => pieces.push({ cle, fn, label: label2, u0: q4(u02, U), u1: q4(u1, U), v0: q4(v0, V3), v1: q4(v1, V3) });
+  const P2 = (cle, fn, label2, u02, u1, v0, v1) => pieces.push({ cle, fn, label: label2, u0: q4(u02, U), u1: q4(u1, U), v0: q4(v0, V4), v1: q4(v1, V4) });
   const lw = porte;
   const demi = lw / 2 + MARGE_PORTE_M;
   const [pvMin, pvCible] = PIECE_DE_VIE_M2[typ];
@@ -38655,8 +38739,8 @@ function planUV(U, V3, typ, variante, porte, pignon = false, al) {
       sw -= placard;
     }
     const b1 = Math.min(2.3, Math.max(1.6, SALLE_DE_BAIN_M2.T1 / sw + 0.2));
-    if (U * (V3 - b1) < pvMin - 2 - EPS5) return null;
-    P2("sejour", "sejour", "S\xE9jour / cuisine", 0, U, b1, V3);
+    if (U * (V4 - b1) < pvMin - 2 - EPS5) return null;
+    P2("sejour", "sejour", "S\xE9jour / cuisine", 0, U, b1, V4);
     P2("entree", "entree", "Entr\xE9e", 0, we2, 0, b1);
     P2("sdb", "salle-de-bain", "Salle d\u2019eau", we2, we2 + sw, 0, b1);
     if (placard > 0) P2("placard", "rangement", "Placard", we2 + sw, U, 0, b1);
@@ -38666,9 +38750,9 @@ function planUV(U, V3, typ, variante, porte, pignon = false, al) {
     gaines.push({ u: we2 + 0.2, v: 0.2 }, { u: we2 + 0.2, v: b1 + 0.2 });
     return { pieces, ouverts, portes, gaines };
   }
-  let b = Math.min(3.1, Math.max(2.6, V3 - PROFONDEUR_CHAMBRE_M));
-  if (V3 - b < 3 - EPS5) b = Math.max(2.45, V3 - 3);
-  const Vch = V3 - b;
+  let b = Math.min(3.1, Math.max(2.6, V4 - PROFONDEUR_CHAMBRE_M));
+  if (V4 - b < 3 - EPS5) b = Math.max(2.45, V4 - 3);
+  const Vch = V4 - b;
   if (Vch < 2.9 - EPS5) return null;
   const dg = DEGAGEMENT_LARGEUR_M;
   const h = b - dg;
@@ -38687,15 +38771,15 @@ function planUV(U, V3, typ, variante, porte, pignon = false, al) {
       for (let i = 0; i < n16 - 1; i++) c3[i] += k2;
     }
   }
-  let wJ = Math.max(3.3, pvMin / V3);
+  let wJ = Math.max(3.3, pvMin / V4);
   let somme = c3.reduce((a3, x2) => a3 + x2, 0);
   if (wJ + somme > U + EPS5) {
-    wJ = Math.max(3.2, (pvMin - 2) / V3);
+    wJ = Math.max(3.2, (pvMin - 2) / V4);
     if (wJ + somme > U + EPS5) {
       if (!pignon || n16 < 2) return null;
       if (n16 === 2) c3[1] = Math.max(ckmin, dg + Math.max(1.4, 3.6 / b));
       somme = c3.reduce((a3, x2) => a3 + x2, 0);
-      wJ = Math.max(2.9, (pvMin - 2) / V3);
+      wJ = Math.max(2.9, (pvMin - 2) / V4);
       if (wJ + somme > U + EPS5) return null;
     }
   }
@@ -38706,7 +38790,7 @@ function planUV(U, V3, typ, variante, porte, pignon = false, al) {
     c3[k2] += x2;
     reste -= x2;
   };
-  const versSejour = Math.max(0, Math.min(reste, pvCible / V3 - wJ));
+  const versSejour = Math.max(0, Math.min(reste, pvCible / V4 - wJ));
   wJ += versSejour;
   reste -= versSejour;
   const largeur = Math.max(0, Math.min(reste, 4.2 - wJ));
@@ -38715,7 +38799,7 @@ function planUV(U, V3, typ, variante, porte, pignon = false, al) {
   donner(0, 12.5 / Vch - c3[0]);
   if (n16 > 1) donner(n16 - 1, 0.35);
   for (let k2 = 1; k2 < n16 - 1; k2++) donner(k2, 11 / Vch - c3[k2]);
-  const plus2 = Math.max(0, Math.min(reste, (pvCible + 6) / V3 - wJ));
+  const plus2 = Math.max(0, Math.min(reste, (pvCible + 6) / V4 - wJ));
   wJ += plus2;
   reste -= plus2;
   for (let k2 = 0; k2 < n16 && reste > EPS5; k2++) donner(k2, reste / (n16 - k2));
@@ -38729,7 +38813,7 @@ function planUV(U, V3, typ, variante, porte, pignon = false, al) {
     for (let k2 = 0; k2 < n16 - 1; k2++) orig.push(orig[k2] + c3[k2]);
     const hb = b - dg;
     const bandeMin = n16 === 2 ? WC.largeurM + we - dg : n16 === 3 ? WC.largeurM + Math.max(sdbMin / hb, 2.6) + we - dg : n16 >= 4 ? WC.largeurM + Math.max(sdbMin / hb, 2.6) + Math.max(SALLE_D_EAU_M2 / hb, 2) + we - dg : null;
-    const B2 = alignerSurBaies(U, orig, minimaFacade, bandeMin, al, b, V3);
+    const B2 = alignerSurBaies(U, orig, minimaFacade, bandeMin, al, b, V4);
     aligne = B2 !== null;
     if (B2 !== null) {
       wJ = B2[0];
@@ -38738,8 +38822,8 @@ function planUV(U, V3, typ, variante, porte, pignon = false, al) {
   }
   const xs = [wJ];
   for (let k2 = 0; k2 < n16; k2++) xs.push(xs[k2] + c3[k2]);
-  P2("sejour", "sejour", "S\xE9jour / cuisine", 0, wJ, 0, V3);
-  for (let k2 = 0; k2 < n16; k2++) P2(`chambre${k2 + 1}`, "chambre", n16 > 1 ? `Chambre ${k2 + 1}` : "Chambre", xs[k2], k2 === n16 - 1 ? U : xs[k2 + 1], b, V3);
+  P2("sejour", "sejour", "S\xE9jour / cuisine", 0, wJ, 0, V4);
+  for (let k2 = 0; k2 < n16; k2++) P2(`chambre${k2 + 1}`, "chambre", n16 > 1 ? `Chambre ${k2 + 1}` : "Chambre", xs[k2], k2 === n16 - 1 ? U : xs[k2 + 1], b, V4);
   P2("entree", "entree", "Entr\xE9e", wJ, wJ + we, 0, b);
   portes.push({ a: "entree", b: "sejour", u: wJ, v: b - demi, largeur: lw, genre: "passage" });
   portes.push({ a: "entree", b: "chambre1", u: wJ + we - demi, v: b, largeur: lw, vers: "chambre1", gu: wJ + we - demi - lw / 2, gv: b });
@@ -39322,18 +39406,18 @@ function planEnBandes(w2, d3, typologie, acces, vitres, options) {
   const portes = [];
   const P2 = (cle, fn, label2, u0, u1, v0, v1) => pieces.push({ cle, fn, label: label2, u0, u1, v0, v1 });
   const traversant = acces === "west" || acces === "east";
-  const U = w2, V3 = d3;
+  const U = w2, V4 = d3;
   if (!traversant) {
     if (n16 === 0) {
       const b = 2, sdb = 1.8;
-      if (V3 - b < 3 || U < sdb + 1.6 - EPS6) return null;
-      P2("sejour", "sejour", "S\xE9jour", 0, U, b, V3);
+      if (V4 - b < 3 || U < sdb + 1.6 - EPS6) return null;
+      P2("sejour", "sejour", "S\xE9jour", 0, U, b, V4);
       P2("cuisine", "cuisine", "Cuisine", 0, U - sdb, 0, b);
       P2("sdb", "salle-de-bain", "Salle d\u2019eau", U - sdb, U, 0, b);
       ouverts.push(["sejour", "cuisine"]);
       portes.push(["cuisine", "sdb"]);
     } else {
-      const b = DEGAGEMENT_M + SERVICE_M, f2 = V3 - b;
+      const b = DEGAGEMENT_M + SERVICE_M, f2 = V4 - b;
       if (f2 < 3) return null;
       const service = [
         { cle: "wc", fn: "wc", label: "WC", l: 1.1 },
@@ -39348,11 +39432,11 @@ function planEnBandes(w2, d3, typologie, acces, vitres, options) {
       lc = wN / n16;
       if (lc < 2.5 - EPS6 || wN < serviceMin - EPS6) return null;
       const wJ = U - wN;
-      P2("sejour", "sejour", "S\xE9jour", 0, wJ, b, V3);
+      P2("sejour", "sejour", "S\xE9jour", 0, wJ, b, V4);
       P2("cuisine", "cuisine", "Cuisine", 0, wJ - ENTREE_M, 0, b);
       P2("entree", "entree", "Entr\xE9e", wJ - ENTREE_M, wJ, 0, b);
       P2("degagement", "degagement", "D\xE9gagement", wJ, U, SERVICE_M, b);
-      for (let k2 = 0; k2 < n16; k2++) P2(`chambre${k2}`, "chambre", n16 > 1 ? `Chambre ${k2 + 1}` : "Chambre", wJ + k2 * lc, k2 === n16 - 1 ? U : wJ + (k2 + 1) * lc, b, V3);
+      for (let k2 = 0; k2 < n16; k2++) P2(`chambre${k2}`, "chambre", n16 > 1 ? `Chambre ${k2 + 1}` : "Chambre", wJ + k2 * lc, k2 === n16 - 1 ? U : wJ + (k2 + 1) * lc, b, V4);
       let u5 = wJ;
       service.forEach((x2, k2) => {
         const reste = U - (u5 + x2.l);
@@ -39371,33 +39455,33 @@ function planEnBandes(w2, d3, typologie, acces, vitres, options) {
     }
   } else {
     const c1 = 2.6, sdbV = 2.2, wcV = 1.4;
-    if (V3 - sdbV - wcV < 1.2 || n16 >= 3) return null;
+    if (V4 - sdbV - wcV < 1.2 || n16 >= 3) return null;
     P2("sdb", "salle-de-bain", n16 === 0 ? "Salle d\u2019eau" : "Salle de bain", 0, c1, 0, sdbV);
-    P2("entree", "entree", "Entr\xE9e", 0, c1, sdbV, n16 === 0 ? V3 : V3 - wcV);
-    if (n16 > 0) P2("wc", "wc", "WC", 0, c1, V3 - wcV, V3);
+    P2("entree", "entree", "Entr\xE9e", 0, c1, sdbV, n16 === 0 ? V4 : V4 - wcV);
+    if (n16 > 0) P2("wc", "wc", "WC", 0, c1, V4 - wcV, V4);
     portes.push(["entree", "sdb"], ...n16 > 0 ? [["entree", "wc"]] : []);
     const cuisineV = 2;
     let wC = 0, wS;
     if (n16 === 0) wS = U - c1;
     else if (n16 === 1) {
-      wC = Math.min(3.4, Math.max(2.6, 12 / V3));
+      wC = Math.min(3.4, Math.max(2.6, 12 / V4));
       wS = U - c1 - wC;
     } else {
-      wC = Math.min(4.5, Math.max(3.5, 10.5 / (V3 / 2)));
+      wC = Math.min(4.5, Math.max(3.5, 10.5 / (V4 / 2)));
       wS = U - c1 - DEGAGEMENT_M - wC;
     }
     if (wS < 3) return null;
     P2("cuisine", "cuisine", "Cuisine", c1, c1 + wS, 0, cuisineV);
-    P2("sejour", "sejour", "S\xE9jour", c1, c1 + wS, cuisineV, V3);
+    P2("sejour", "sejour", "S\xE9jour", c1, c1 + wS, cuisineV, V4);
     ouverts.push(["sejour", "cuisine"]);
     portes.push(["entree", "sejour"]);
     if (n16 === 1) {
-      P2("chambre0", "chambre", "Chambre", c1 + wS, U, 0, V3);
+      P2("chambre0", "chambre", "Chambre", c1 + wS, U, 0, V4);
       portes.push(["sejour", "chambre0"]);
     } else if (n16 === 2) {
-      P2("degagement", "degagement", "D\xE9gagement", c1 + wS, c1 + wS + DEGAGEMENT_M, 0, V3);
-      P2("chambre0", "chambre", "Chambre 1", c1 + wS + DEGAGEMENT_M, U, 0, V3 / 2);
-      P2("chambre1", "chambre", "Chambre 2", c1 + wS + DEGAGEMENT_M, U, V3 / 2, V3);
+      P2("degagement", "degagement", "D\xE9gagement", c1 + wS, c1 + wS + DEGAGEMENT_M, 0, V4);
+      P2("chambre0", "chambre", "Chambre 1", c1 + wS + DEGAGEMENT_M, U, 0, V4 / 2);
+      P2("chambre1", "chambre", "Chambre 2", c1 + wS + DEGAGEMENT_M, U, V4 / 2, V4);
       portes.push(["sejour", "degagement"], ["degagement", "chambre0"], ["degagement", "chambre1"]);
     }
   }
@@ -40014,11 +40098,11 @@ function decouperDansLeSensLong(e) {
     const optsPlan = { seed: e.seed + graine, partitionThicknessM: e.partitionThicknessM, doorWidthM: e.doorWidthM, impose: e.interieursImposes?.[id], baies: baiesLot };
     let resultat2 = planEtLogement(w2, d3, lot.typologie, lot.acces, lot.vitres, optsPlan);
     if (resultat2.aveugles.length > 0 && lot.repli !== void 0) {
-      const r24 = planEtLogement(w2, d3, lot.repli, lot.acces, lot.vitres, optsPlan);
-      if (r24.aveugles.length === 0) {
+      const r25 = planEtLogement(w2, d3, lot.repli, lot.acces, lot.vitres, optsPlan);
+      if (r25.aveugles.length === 0) {
         hyp.push(`Lot ${numero} compt\xE9 ${lot.repli} et non ${lot.typologie} : sa baie de pignon n'\xE9claire aucune pi\xE8ce de vie de son plan (VIS-08c, repli VIS-08b).`);
         lot.typologie = lot.repli;
-        resultat2 = r24;
+        resultat2 = r25;
       }
     }
     if (resultat2.aveugles.length > 0 && !imposesIci && e.interieursImposes?.[id] === void 0 && lotTouchePar(lot.rect, bornes, e.masques)) {
@@ -42180,8 +42264,8 @@ function plansDuTriangle(grille, socles, tri2, nx, nz, complet) {
   const pmin = Math.min(...proj), pmax = Math.max(...proj);
   if (ymax - ymin >= HAUTEUR_MIN_M && pmax - pmin >= LARGEUR_MIN_M / 2) {
     let derniere = ymin;
-    const source = pmax - pmin < LARGEUR_MIN_M ? hsFin : hs;
-    const hsTries = [...new Set(source.map((h) => Math.round(h * 1e3) / 1e3))].sort((a3, b) => a3 - b);
+    const source2 = pmax - pmin < LARGEUR_MIN_M ? hsFin : hs;
+    const hsTries = [...new Set(source2.map((h) => Math.round(h * 1e3) / 1e3))].sort((a3, b) => a3 - b);
     for (const h of hsTries) {
       if (h - derniere < ECART_MIN_M || ymax - h < ECART_MIN_M) continue;
       plans.push({ nx: 0, ny: 1, nz: 0, d: h });
@@ -42522,11 +42606,11 @@ function ecrireGlb(entree) {
     if (mi !== void 0) p3["material"] = mi;
     primitives.push(p3);
   }
-  const source = { ...entree.extras };
+  const source2 = { ...entree.extras };
   const decalques = entree.maillage.decalques;
-  if (decalques && decalques.length > 0 && source["mimmozia_usure_decalques"] === void 0) source["mimmozia_usure_decalques"] = decalquesEnTexte(decalques);
+  if (decalques && decalques.length > 0 && source2["mimmozia_usure_decalques"] === void 0) source2["mimmozia_usure_decalques"] = decalquesEnTexte(decalques);
   const extras = {};
-  for (const k2 of Object.keys(source).sort()) extras[k2] = source[k2];
+  for (const k2 of Object.keys(source2).sort()) extras[k2] = source2[k2];
   const gltf = {
     asset: { version: "2.0", generator: "MimmozIA Studio \u2014 moteur de quartiers Q1" },
     scene: 0,
@@ -42766,14 +42850,14 @@ function repereDepuisNormale(contourBrut, normale) {
   const nx = normale.x / l;
   const ny = normale.y / l;
   const U = { x: -ny, y: nx };
-  const V3 = { x: -nx, y: -ny };
+  const V4 = { x: -nx, y: -ny };
   let umin = Infinity;
   let vmin = Infinity;
   for (const p3 of contour) {
     umin = Math.min(umin, p3.x * U.x + p3.y * U.y);
-    vmin = Math.min(vmin, p3.x * V3.x + p3.y * V3.y);
+    vmin = Math.min(vmin, p3.x * V4.x + p3.y * V4.y);
   }
-  return { origine: { x: umin * U.x + vmin * V3.x, y: umin * U.y + vmin * V3.y }, U, V: V3 };
+  return { origine: { x: umin * U.x + vmin * V4.x, y: umin * U.y + vmin * V4.y }, U, V: V4 };
 }
 function coupe(anneaux, u5) {
   const vs = [];
@@ -46070,9 +46154,9 @@ function lettreDeNormale(v2) {
   return orientationFromAzimuth(azimuthOfNormal(v2.x, -v2.y));
 }
 function lettreDuCote(r5, cote) {
-  const V3 = r5.V;
+  const V4 = r5.V;
   const U = r5.U;
-  const v2 = cote === "rue" ? { x: -V3.x, y: -V3.y } : cote === "arriere" ? V3 : cote === "gauche" ? { x: -U.x, y: -U.y } : U;
+  const v2 = cote === "rue" ? { x: -V4.x, y: -V4.y } : cote === "arriere" ? V4 : cote === "gauche" ? { x: -U.x, y: -U.y } : U;
   return lettreDeNormale(v2);
 }
 function clesNiveauxBalcons(p3, etagesCourants) {
@@ -46605,10 +46689,10 @@ function elaguerModenature(noeud, palier, ctx) {
     if (x2.children.length === 0) return x2;
     const sansCotes = r5 >= rang("loggias-sans-cotes") && x2.kind === "arch-balcony" && ctx.loggiasEncastrees.has(String(x2.params["archId"] ?? x2.id));
     const f2 = x2.kind === "arch-window" ? x2.id : fenetre;
-    const source = x2.kind === "arch-window" && gardees && !gardees.fenetres.has(x2.id) && r5 >= rang("carreaux-fusionnes") ? fusionnerCarreaux(x2) : x2;
+    const source2 = x2.kind === "arch-window" && gardees && !gardees.fenetres.has(x2.id) && r5 >= rang("carreaux-fusionnes") ? fusionnerCarreaux(x2) : x2;
     const enfants = [];
-    let change = source !== x2;
-    for (const e of source.children) {
+    let change = source2 !== x2;
+    for (const e of source2.children) {
       if (sansCotes && e.name.startsWith("Garde-corps lat\xE9ral")) {
         change = true;
         continue;
@@ -46617,7 +46701,7 @@ function elaguerModenature(noeud, palier, ctx) {
       if (v2 !== e) change = true;
       if (v2) enfants.push(v2);
     }
-    return change ? { ...source, children: enfants } : x2;
+    return change ? { ...source2, children: enfants } : x2;
   };
   return visiter(noeud, null) ?? noeud;
 }
@@ -47565,7 +47649,7 @@ function combleQ2(collecte, nd, p3, building) {
   const couvZinc = idToiture(p3) === "zinc";
   const faces = collecte.ailes.flatMap((a3) => a3.faces);
   const num3 = (x2, cle, defaut) => typeof x2.params[cle] === "number" ? x2.params[cle] : defaut;
-  const txt = (x2, cle) => typeof x2.params[cle] === "string" ? x2.params[cle] : "";
+  const txt2 = (x2, cle) => typeof x2.params[cle] === "string" ? x2.params[cle] : "";
   return {
     souchesRemplacees: collecte.souches,
     aDesTasseaux: faces.length > 0,
@@ -47590,20 +47674,20 @@ function combleQ2(collecte, nd, p3, building) {
         const choixMoteur = (part) => part === "joue" || part === "pan" ? zingue : null;
         return { ...habillerParties(m3, ids, choixMoteur), transform: { ...m3.transform, position: { x: P2.x, y: n9(P2.y + hC), z: P2.z } } };
       }
-      const fronton = txt(m3, "fronton") || (estStyleAncien(p3) ? "triangulaire" : "");
+      const fronton = txt2(m3, "fronton") || (estStyleAncien(p3) ? "triangulaire" : "");
       const gen = DormerPlugin.generate({
         width: largeur,
         height: hauteur,
         depth: n9(profondeur),
-        dormerKind: txt(m3, "dormerKind") || "jacobine",
+        dormerKind: txt2(m3, "dormerKind") || "jacobine",
         fronton,
         variante: "mansarde",
         styleModenature: p3.style === "haussmannien" ? "haussmannien" : "sobre",
         moulures,
-        materialId: txt(m3, "materialId") || ids.facade_secondaire,
+        materialId: txt2(m3, "materialId") || ids.facade_secondaire,
         roofMaterialId: couvZinc ? ids.zinc : ids.toiture,
-        joineryMaterialId: txt(m3, "joineryMaterialId") || ids.menuiserie,
-        glazingMaterialId: txt(m3, "glazingMaterialId") || ids.vitrage
+        joineryMaterialId: txt2(m3, "joineryMaterialId") || ids.menuiserie,
+        glazingMaterialId: txt2(m3, "glazingMaterialId") || ids.vitrage
       });
       const choix2 = (part) => {
         if (part === "jouee" || part === "couverture" || part === "faitage") return zingue;
@@ -50706,7 +50790,7 @@ function planVilla(p3, etendue2, yBase = 0) {
   const revetement = alea(g2, "villa|revetement") < 0.5 ? "marbre" : "beton";
   const sousFace = alea(g2, "villa|sous-face") < 0.5 ? "poutres" : "cadre";
   const cote = alea(g2, "villa|cote") < 0.5 ? "gauche" : "droite";
-  const r24 = p3.niveaux >= 3;
+  const r25 = p3.niveaux >= 3;
   const c3 = borne2(tirage(g2, "pf-jardin", 1.5, 2.8), PLAGES_VILLA.porteAFaux[0], Math.min(sousFace === "cadre" ? 2.5 : PLAGES_VILLA.porteAFaux[1], P2 * 0.22));
   const lat = borne2(tirage(g2, "pf-lateral", 1.2, 2.6), PLAGES_VILLA.porteAFaux[0], Math.min(PLAGES_VILLA.porteAFaux[1], L * 0.15));
   const s2 = forme === "L" ? borne2(tirage(g2, "redan-rue", 2.4, 3.4), 1.5, P2 * 0.28) : 0;
@@ -50744,8 +50828,8 @@ function planVilla(p3, etendue2, yBase = 0) {
       epaisseurM: e2,
       couverture: [etendre2(B2, d22)],
       porteur: [B2],
-      dessus: r24 ? [C] : [],
-      toit: !r24,
+      dessus: r25 ? [C] : [],
+      toit: !r25,
       debords: d22
     }
   ];
@@ -50753,7 +50837,7 @@ function planVilla(p3, etendue2, yBase = 0) {
     { cle: "rez", ailes: rez, yPlancher: n13(yBase), hauteurM: hR },
     { cle: "etage", ailes: [B2], yPlancher: n13(yBase + hR), hauteurM: hE }
   ];
-  if (r24) {
+  if (r25) {
     const d3 = { jardin: tirage(g2, "d3-jardin", 1.5, 2.4), gauche: tirage(g2, "d3-gauche", 1.5, 2.2), droite: tirage(g2, "d3-droite", 0.6, 1), rue: tirage(g2, "d3-rue", 0.6, 1) };
     volumes.push({ cle: "attique", ailes: [C], yPlancher: n13(yBase + hR + hE), hauteurM: hE });
     plateaux.push({ cle: "dalle-3", yDessus: n13(yBase + hR + 2 * hE), epaisseurM: tirage(g2, "e3", 0.4, 0.5, 0.01), couverture: [etendre2(C, d3)], porteur: [C], dessus: [], toit: true, debords: d3 });
@@ -50984,12 +51068,12 @@ function structureVilla(id, plan, ids, palier) {
       }
     });
     if (pl.toit) {
-      const V3 = pl.porteur[0];
+      const V4 = pl.porteur[0];
       const i = 0.5;
-      const coupe2 = n13(V3.u0 + i + (V3.u1 - V3.u0 - 2 * i) * 0.6);
+      const coupe2 = n13(V4.u0 + i + (V4.u1 - V4.u0 - 2 * i) * 0.6);
       const gaucheVert = alea(plan.revetement + plan.forme, "villa|vegetal") < 0.5;
-      const vert = gaucheVert ? { u0: n13(V3.u0 + i), u1: coupe2, v0: n13(V3.v0 + i), v1: n13(V3.v1 - i) } : { u0: coupe2, u1: n13(V3.u1 - i), v0: n13(V3.v0 + i), v1: n13(V3.v1 - i) };
-      const deck = gaucheVert ? { u0: n13(coupe2 + 0.05), u1: n13(V3.u1 - i), v0: n13(V3.v0 + i), v1: n13(V3.v1 - i) } : { u0: n13(V3.u0 + i), u1: n13(coupe2 - 0.05), v0: n13(V3.v0 + i), v1: n13(V3.v1 - i) };
+      const vert = gaucheVert ? { u0: n13(V4.u0 + i), u1: coupe2, v0: n13(V4.v0 + i), v1: n13(V4.v1 - i) } : { u0: coupe2, u1: n13(V4.u1 - i), v0: n13(V4.v0 + i), v1: n13(V4.v1 - i) };
+      const deck = gaucheVert ? { u0: n13(coupe2 + 0.05), u1: n13(V4.u1 - i), v0: n13(V4.v0 + i), v1: n13(V4.v1 - i) } : { u0: n13(V4.u0 + i), u1: n13(coupe2 - 0.05), v0: n13(V4.v0 + i), v1: n13(V4.v1 - i) };
       noeuds.push(boite3(`${id}/villa/${pl.cle}/vegetal`, "q2-villa-vegetal", "toiture", ids, vert, pl.yDessus, n13(pl.yDessus + 0.12), { part: "toiture-vegetalisee" }));
       noeuds.push(boite3(`${id}/villa/${pl.cle}/bordure`, "q2-villa-bordure", "composite", ids, gaucheVert ? { u0: coupe2, u1: n13(coupe2 + 0.04), v0: vert.v0, v1: vert.v1 } : { u0: n13(coupe2 - 0.04), u1: coupe2, v0: vert.v0, v1: vert.v1 }, pl.yDessus, n13(pl.yDessus + 0.16), { part: "bordure" }));
       noeuds.push(boite3(`${id}/villa/${pl.cle}/platelage`, "q2-villa-platelage", "sol_balcon", ids, deck, pl.yDessus, n13(pl.yDessus + 0.04), { part: "platelage" }));
@@ -51000,9 +51084,9 @@ function structureVilla(id, plan, ids, palier) {
   if (plan.sousFace === "poutres" && toit.debords.jardin >= 2.4) {
     const yHaut = n13(toit.yDessus - toit.epaisseurM);
     const vP = n13(toit.porteur[0].v1 + toit.debords.jardin - 0.35);
-    const V3 = toit.porteur[0];
-    const xs = [n13(V3.u0 + 0.35), n13(V3.u1 - 0.35)];
-    if (V3.u1 - V3.u0 > 12) xs.splice(1, 0, n13((V3.u0 + V3.u1) / 2));
+    const V4 = toit.porteur[0];
+    const xs = [n13(V4.u0 + 0.35), n13(V4.u1 - 0.35)];
+    if (V4.u1 - V4.u0 > 12) xs.splice(1, 0, n13((V4.u0 + V4.u1) / 2));
     xs.forEach((u5, k2) => {
       const surDalle = sousToit !== void 0 && dansUn(sousToit.couverture, u5, vP);
       const yBas = surDalle ? sousToit.yDessus : yBase;
@@ -61293,7 +61377,7 @@ function lirePages(pages, o = {}) {
     }
     const pm = pageEnMetres(p3, res.echelle);
     const statutGeo = res.echelle.statut === "mesure" ? "mesure" : res.echelle.statut === "deduit" ? "deduit" : "suppose";
-    const r5 = reconnaitre({ vue: `p${p3.numero}`, page: pm, roles, statutGeometrie: statutGeo, sourceEchelle: res.echelle.source });
+    const r5 = reconnaitre({ vue: `p${p3.numero}`, page: pm, roles, statutGeometrie: statutGeo, sourceEchelle: res.echelle.source, denominateur: res.echelle.denominateur });
     av.push(...r5.avertissements);
     for (const c3 of r5.conflits) conflits.push({ ...c3 });
     pagesLues.push({ page: p3, echelle: res.echelle, cotes: res.cotes, roles: r5.roles, elements: { murs: r5.murs, ouvertures: r5.ouvertures, pieces: r5.pieces, escaliers: r5.escaliers } });
@@ -61626,7 +61710,7 @@ function orientationAnalyse(fichiers) {
 }
 var r2 = (v2) => Math.round(v2 * 100) / 100;
 var fr4 = (v2, d3 = 2) => v2.toFixed(d3).replace(".", ",");
-var V2 = (valeur, nature, source) => ({ valeur, nature, source });
+var V2 = (valeur, nature, source2) => ({ valeur, nature, source: source2 });
 var natureDe = (s2) => s2 === "lu" ? "lu" : s2 === "mesure" ? "mesure" : s2 === "deduit" ? "deduit" : "hypothese";
 var aire6 = (p3) => {
   let s2 = 0;
@@ -66902,12 +66986,12 @@ var JsonSchemaValidator = class {
       }
     }
     if (typeOf(v2) === "object") {
-      const obj = v2;
+      const obj2 = v2;
       const props = s2["properties"] ?? {};
       if (Array.isArray(s2["required"])) {
-        for (const r5 of s2["required"]) if (!(r5 in obj)) err("required", `propri\xE9t\xE9 requise absente : ${r5}`);
+        for (const r5 of s2["required"]) if (!(r5 in obj2)) err("required", `propri\xE9t\xE9 requise absente : ${r5}`);
       }
-      for (const [k2, val] of Object.entries(obj)) {
+      for (const [k2, val] of Object.entries(obj2)) {
         const child = `${path}/${k2}`;
         if (s2["propertyNames"] !== void 0) {
           const pe = [];
@@ -70603,13 +70687,13 @@ async function versProjectGraph(e, o) {
   }
   for (const h of e.hypothesesModele) enonces.set(`modele:${h.cle}`, h.enonce);
   const asmDe = /* @__PURE__ */ new Map();
-  for (const [k2, txt] of enonces) {
-    const ex = nosAnciennes.find((a4) => a4["statement"] === txt && a4["status"] === "open");
+  for (const [k2, txt2] of enonces) {
+    const ex = nosAnciennes.find((a4) => a4["statement"] === txt2 && a4["status"] === "open");
     if (ex) {
       asmDe.set(k2, ex["id"]);
       continue;
     }
-    const a3 = { id: id("asm"), rev: 1, statement: txt.slice(0, 4e3), kind: "measurement-hypothesis", status: "open", introducedBy: AUTEUR, introducedAt: o.maintenant };
+    const a3 = { id: id("asm"), rev: 1, statement: txt2.slice(0, 4e3), kind: "measurement-hypothesis", status: "open", introducedBy: AUTEUR, introducedAt: o.maintenant };
     assumptions.push(a3);
     asmDe.set(k2, a3["id"]);
   }
@@ -70678,11 +70762,13 @@ async function versProjectGraph(e, o) {
         pieces: n16.pieces.map((p3) => ({ id: p3.id, nom: p3.nom, surfaceRetenue: p3.surfaceRetenue, surfaceCalculee: p3.surface, surfaceEcrite: p3.surfaceEcrite, hauteurSousPlafond: p3.hauteurSousPlafond, contour: p3.contour ? p3.contour.map((q4) => [Math.round(q4.x * 1e3) / 1e3, Math.round(q4.y * 1e3) / 1e3]) : null }))
       })),
       incertitudes: plan.incertitudes,
-      questions: plan.questions
+      questions: plan.questions,
+      // RELECTURE-PLANS-2 : corrections validées par l'utilisateur après relecture (absentes : plan tel que lu).
+      ...plan.corrections ? { corrections: plan.corrections } : {}
     }
   };
   if (prec) {
-    const w2 = await ecrireRevision(prec, g2, o.maintenant, { note: `import de plan : ${plan.fichier.nom}`.slice(0, 4e3), author: AUTEUR });
+    const w2 = await ecrireRevision(prec, g2, o.maintenant, { note: `${plan.corrections ? `import de plan corrig\xE9 par l\u2019utilisateur apr\xE8s relecture Sonnet (${plan.corrections.appliquees.length} correction(s))` : "import de plan"} : ${plan.fichier.nom}`.slice(0, 4e3), author: AUTEUR });
     return { ok: w2.ok, graphe: w2.graphe, validation: w2.validation, avertissements: avert };
   }
   for (const { coll, e: x2 } of entitesV2(g2)) if (coll !== "derived") x2["rev"] = 1;
@@ -70725,6 +70811,13 @@ function apercuSvg(n16, largeurPx = 640) {
   return out.join("");
 }
 var BLOC_PLAN_LANGUE = "mimmoza-plan";
+function pageDocumentDuNiveau(n16) {
+  const pages = /* @__PURE__ */ new Set();
+  for (const p3 of n16.pieces) for (const v2 of [p3.nom, p3.surfaceEcrite, p3.hauteurSousPlafond]) {
+    for (const m3 of (v2?.source ?? "").matchAll(/\bPDF p(\d{1,4}) texte \d+/g)) pages.add(Number(m3[1]));
+  }
+  return pages.size === 1 ? [...pages][0] : null;
+}
 function donneesCarte(plan, o = {}) {
   return {
     version: plan.version,
@@ -70737,6 +70830,7 @@ function donneesCarte(plan, o = {}) {
     niveaux: plan.niveaux.map((n16) => ({
       id: n16.id,
       libelle: n16.libelle,
+      page: pageDocumentDuNiveau(n16),
       index: n16.index,
       hauteurSousPlafond: n16.hauteurSousPlafond,
       epaisseurDalle: n16.epaisseurDalle,
@@ -70746,7 +70840,7 @@ function donneesCarte(plan, o = {}) {
       emprise: n16.surfaces.emprise,
       sommePieces: n16.surfaces.sommePieces,
       sommeEcrite: n16.surfaces.sommeEcrite,
-      pieces: n16.pieces.map((p3) => ({ nom: p3.nom.valeur, surface: p3.surfaceRetenue.valeur, nature: p3.surfaceRetenue.nature, isolee: p3.contour !== null })),
+      pieces: n16.pieces.map((p3) => ({ id: p3.id, nom: p3.nom.valeur, surface: p3.surfaceRetenue.valeur, nature: p3.surfaceRetenue.nature, isolee: p3.contour !== null })),
       ...o.svg === false ? {} : { svg: apercuSvg(n16) }
     })),
     incertitudes: plan.incertitudes.slice(0, o.maxIncertitudes ?? 12).map((i) => ({ gravite: i.gravite, message: i.message })),
@@ -70757,6 +70851,177 @@ function donneesCarte(plan, o = {}) {
 }
 function blocPlan(plan) {
   return "```" + BLOC_PLAN_LANGUE + "\n" + JSON.stringify(donneesCarte(plan)) + "\n```";
+}
+
+// src/core/importPlans/corrections.ts
+var GENRES_CORRECTION = ["nom", "surface_ecrite", "piece_manquante", "piece_en_trop", "contour_douteux"];
+var PROVENANCE_CORRECTION = "corrig\xE9 par l\u2019utilisateur apr\xE8s relecture Sonnet";
+var MAX_CORRECTIONS = 200;
+var obj = (v2) => v2 && typeof v2 === "object" && !Array.isArray(v2) ? v2 : null;
+var controle = (s2) => {
+  for (let i = 0; i < s2.length; i++) {
+    const c3 = s2.charCodeAt(i);
+    if (c3 < 32 && c3 !== 9 && c3 !== 10 && c3 !== 13) return true;
+  }
+  return false;
+};
+var txt = (v2, max) => typeof v2 === "string" && v2.trim() && v2.length <= max && !controle(v2) ? v2.trim() : null;
+var r24 = (v2) => Math.round(v2 * 100) / 100;
+var fr7 = (v2) => r24(v2).toString().replace(".", ",");
+var V3 = (valeur, nature, source2) => ({ valeur, nature, source: source2 });
+var pire2 = (...n16) => n16.includes("hypothese") ? "hypothese" : n16.includes("deduit") ? "deduit" : n16.includes("mesure") ? "mesure" : "lu";
+var normaliserNom = (s2) => s2.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function lireCorrection(v2) {
+  const c3 = obj(v2);
+  if (!c3) return { ok: false, raison: "correction : objet attendu" };
+  const genre = c3["genre"];
+  if (!GENRES_CORRECTION.includes(genre)) return { ok: false, raison: "correction : genre inconnu" };
+  const niveauId = txt(c3["niveauId"], 120);
+  if (!niveauId) return { ok: false, raison: "correction : niveau non d\xE9sign\xE9" };
+  const pieceId = c3["pieceId"] === null || c3["pieceId"] === void 0 ? null : txt(c3["pieceId"], 160);
+  if (genre !== "piece_manquante" && !pieceId) return { ok: false, raison: "correction : pi\xE8ce non d\xE9sign\xE9e" };
+  if (genre === "piece_manquante" && pieceId) return { ok: false, raison: "pi\xE8ce manquante : aucune pi\xE8ce existante ne doit \xEAtre d\xE9sign\xE9e" };
+  const nom = c3["nom"] === null || c3["nom"] === void 0 ? null : txt(c3["nom"], 120);
+  if (c3["nom"] !== null && c3["nom"] !== void 0 && !nom) return { ok: false, raison: "correction : nom illisible" };
+  const s2 = c3["surfaceM2"];
+  const surfaceM2 = s2 === null || s2 === void 0 ? null : typeof s2 === "number" && Number.isFinite(s2) && s2 >= 0.5 && s2 <= 5e3 ? r24(s2) : NaN;
+  if (Number.isNaN(surfaceM2)) return { ok: false, raison: "correction : surface hors bornes (0,5 \xE0 5 000 m\xB2)" };
+  if ((genre === "nom" || genre === "piece_manquante") && !nom) return { ok: false, raison: "correction : nouveau nom attendu" };
+  if (genre === "surface_ecrite" && surfaceM2 === null) return { ok: false, raison: "correction : surface \xE9crite attendue" };
+  const nomAttendu = c3["nomAttendu"] === void 0 ? void 0 : c3["nomAttendu"] === null ? null : txt(c3["nomAttendu"], 120);
+  if (nomAttendu === null && c3["nomAttendu"] !== null) return { ok: false, raison: "correction : nom attendu illisible" };
+  return {
+    ok: true,
+    correction: {
+      niveauId,
+      pieceId,
+      genre,
+      ...nomAttendu !== void 0 ? { nomAttendu } : {},
+      nom,
+      surfaceM2,
+      texteLu: c3["texteLu"] === null || c3["texteLu"] === void 0 ? null : txt(c3["texteLu"], 300),
+      justification: c3["justification"] === null || c3["justification"] === void 0 ? null : txt(c3["justification"], 400)
+    }
+  };
+}
+var source = (c3) => `${PROVENANCE_CORRECTION}${c3.texteLu ? ` (\xE9crit sur le plan : \xAB ${c3.texteLu} \xBB)` : ""}`;
+var nomDe = (p3) => p3.nom.valeur ?? "pi\xE8ce sans nom";
+function sommes(n16, pieces) {
+  const mesurees = pieces.filter((p3) => p3.surface.valeur !== null);
+  const ecrites = pieces.filter((p3) => p3.surfaceEcrite && p3.surfaceEcrite.valeur !== null);
+  return {
+    sommePieces: V3(r24(mesurees.reduce((s2, p3) => s2 + (p3.surface.valeur ?? 0), 0)), pieces.length && pieces.every((p3) => p3.surface.valeur !== null) ? pire2(...pieces.map((p3) => p3.surface.nature)) : "hypothese", `somme des ${mesurees.length} contour(s) de pi\xE8ce isol\xE9(s), apr\xE8s corrections de l\u2019utilisateur`),
+    sommeEcrite: ecrites.length ? V3(r24(ecrites.reduce((s2, p3) => s2 + (p3.surfaceEcrite.valeur ?? 0), 0)), "lu", `somme des ${ecrites.length} surface(s) \xE9crite(s), apr\xE8s corrections de l\u2019utilisateur`) : null,
+    emprise: n16.surfaces.emprise
+  };
+}
+function appliquerCorrections(plan, brutes, origine = {}) {
+  const appliquees = [];
+  const refusees = [];
+  if (!Array.isArray(brutes) || !brutes.length) return { plan, appliquees, refusees };
+  if (plan.statut === "non-exploitable") return { plan, appliquees, refusees: brutes.map((c3) => ({ correction: c3, raison: "plan non lu : aucune correction ne peut y \xEAtre appliqu\xE9e" })) };
+  const niveaux = new Map(plan.niveaux.map((n17) => [n17.id, { n: n17, pieces: [...n17.pieces] }]));
+  const incertitudes = [...plan.incertitudes];
+  const touchees = /* @__PURE__ */ new Set();
+  const ajoutsParNiveau = /* @__PURE__ */ new Map();
+  for (const [i, b] of brutes.entries()) {
+    if (i >= MAX_CORRECTIONS) {
+      refusees.push({ correction: b, raison: `au plus ${MAX_CORRECTIONS} corrections par envoi` });
+      continue;
+    }
+    const l = lireCorrection(b);
+    if (!l.ok) {
+      refusees.push({ correction: b, raison: l.raison });
+      continue;
+    }
+    const c3 = l.correction;
+    const niv = niveaux.get(c3.niveauId);
+    if (!niv) {
+      refusees.push({ correction: c3, raison: `niveau \xAB ${c3.niveauId} \xBB absent de la lecture actuelle du plan` });
+      continue;
+    }
+    const tolerance = (s2) => Math.max(0.5, 0.1 * s2);
+    if (c3.genre === "piece_manquante") {
+      const nom = c3.nom;
+      if (niv.pieces.some((p4) => p4.nom.valeur && normaliserNom(p4.nom.valeur) === normaliserNom(nom))) {
+        refusees.push({ correction: c3, raison: `une pi\xE8ce \xAB ${nom} \xBB existe d\xE9j\xE0 sur ce niveau` });
+        continue;
+      }
+      const k2 = (ajoutsParNiveau.get(c3.niveauId) ?? 0) + 1;
+      ajoutsParNiveau.set(c3.niveauId, k2);
+      let id = `${c3.niveauId}/ajoutee-${k2}`;
+      while (niv.pieces.some((p4) => p4.id === id)) id = `${id}b`;
+      const surfaceEcrite = c3.surfaceM2 !== null && c3.surfaceM2 !== void 0 ? V3(c3.surfaceM2, "lu", source(c3)) : null;
+      const surface = V3(null, "hypothese", "contour non reconnu sur le plan : pi\xE8ce ajout\xE9e par l\u2019utilisateur apr\xE8s relecture, aucune g\xE9om\xE9trie invent\xE9e");
+      niv.pieces.push({ id, contour: null, nom: V3(nom, "lu", source(c3)), surface, surfaceEcrite, hauteurSousPlafond: null, surfaceRetenue: surfaceEcrite ?? surface });
+      incertitudes.push({ id: `inc-relecture-ajout-${id}`, element: id, gravite: "importante", message: `Pi\xE8ce \xAB ${nom} \xBB ajout\xE9e par l\u2019utilisateur apr\xE8s relecture : son contour n\u2019est pas reconnu sur le plan (\xE0 v\xE9rifier) ; seule sa surface \xE9crite${surfaceEcrite ? ` (${fr7(surfaceEcrite.valeur)} m\xB2)` : ""} est connue.` });
+      touchees.add(id);
+      appliquees.push({ correction: c3, effet: `pi\xE8ce \xAB ${nom} \xBB ajout\xE9e${surfaceEcrite ? `, surface \xE9crite ${fr7(surfaceEcrite.valeur)} m\xB2` : ""}, contour \xE0 v\xE9rifier` });
+      continue;
+    }
+    const idx = niv.pieces.findIndex((p4) => p4.id === c3.pieceId);
+    if (idx < 0) {
+      refusees.push({ correction: c3, raison: `pi\xE8ce \xAB ${c3.nomAttendu ?? c3.pieceId} \xBB absente de la lecture actuelle du plan (le plan a \xE9t\xE9 relu autrement)` });
+      continue;
+    }
+    const p3 = niv.pieces[idx];
+    if (touchees.has(p3.id)) {
+      refusees.push({ correction: c3, raison: `pi\xE8ce \xAB ${nomDe(p3)} \xBB d\xE9j\xE0 corrig\xE9e dans cet envoi` });
+      continue;
+    }
+    if (c3.nomAttendu !== void 0 && (c3.nomAttendu === null ? p3.nom.valeur !== null : !p3.nom.valeur || normaliserNom(p3.nom.valeur) !== normaliserNom(c3.nomAttendu))) {
+      refusees.push({ correction: c3, raison: `la pi\xE8ce d\xE9sign\xE9e s\u2019appelle maintenant \xAB ${nomDe(p3)} \xBB et non \xAB ${c3.nomAttendu ?? "sans nom"} \xBB : correction non appliqu\xE9e` });
+      continue;
+    }
+    touchees.add(p3.id);
+    switch (c3.genre) {
+      case "nom": {
+        niv.pieces[idx] = { ...p3, nom: V3(c3.nom, "lu", source(c3)) };
+        appliquees.push({ correction: c3, effet: `\xAB ${nomDe(p3)} \xBB renomm\xE9e \xAB ${c3.nom} \xBB` });
+        break;
+      }
+      case "surface_ecrite": {
+        const s2 = c3.surfaceM2;
+        const surfaceEcrite = V3(s2, "lu", source(c3));
+        niv.pieces[idx] = { ...p3, surfaceEcrite, surfaceRetenue: surfaceEcrite };
+        const m3 = p3.contour ? p3.surface.valeur : null;
+        if (m3 !== null && Math.abs(m3 - s2) > tolerance(s2)) {
+          incertitudes.push({ id: `inc-relecture-contour-${p3.id}`, element: p3.id, gravite: "importante", message: `\xAB ${nomDe(p3)} \xBB : surface \xE9crite corrig\xE9e \xE0 ${fr7(s2)} m\xB2 par l\u2019utilisateur apr\xE8s relecture ; le contour reconnu mesure ${fr7(m3)} m\xB2 (\xE9cart ${fr7(Math.abs(m3 - s2))} m\xB2) : contour \xE0 v\xE9rifier. La surface mesur\xE9e n\u2019est pas modifi\xE9e.` });
+        }
+        appliquees.push({ correction: c3, effet: `surface \xE9crite de \xAB ${nomDe(p3)} \xBB : ${p3.surfaceEcrite?.valeur !== null && p3.surfaceEcrite?.valeur !== void 0 ? `${fr7(p3.surfaceEcrite.valeur)} \u2192 ` : ""}${fr7(s2)} m\xB2 (surface mesur\xE9e inchang\xE9e)` });
+        break;
+      }
+      case "piece_en_trop": {
+        niv.pieces.splice(idx, 1);
+        incertitudes.push({ id: `inc-relecture-retrait-${p3.id}`, element: `niveau:${c3.niveauId}`, gravite: "mineure", message: `Pi\xE8ce \xAB ${nomDe(p3)} \xBB retir\xE9e par l\u2019utilisateur apr\xE8s relecture (rien de visible sur le plan ne lui correspondait).` });
+        appliquees.push({ correction: c3, effet: `pi\xE8ce \xAB ${nomDe(p3)} \xBB retir\xE9e` });
+        break;
+      }
+      case "contour_douteux": {
+        incertitudes.push({ id: `inc-relecture-contour-${p3.id}`, element: p3.id, gravite: "importante", message: `Contour de \xAB ${nomDe(p3)} \xBB \xE0 v\xE9rifier : signal\xE9 par la relecture, confirm\xE9 par l\u2019utilisateur${c3.justification ? ` (${c3.justification})` : ""}. Sa surface mesur\xE9e n\u2019est pas modifi\xE9e.` });
+        appliquees.push({ correction: c3, effet: `contour de \xAB ${nomDe(p3)} \xBB \xE0 v\xE9rifier` });
+        break;
+      }
+    }
+  }
+  if (!appliquees.length) return { plan, appliquees, refusees };
+  const nouveauxNiveaux = plan.niveaux.map((n17) => {
+    const x2 = niveaux.get(n17.id);
+    return x2.pieces === n17.pieces || x2.pieces.length === n17.pieces.length && x2.pieces.every((p3, i) => p3 === n17.pieces[i]) ? n17 : { ...n17, pieces: x2.pieces, surfaces: sommes(n17, x2.pieces) };
+  });
+  const n16 = appliquees.length;
+  const corrections = {
+    provenance: PROVENANCE_CORRECTION,
+    modele: origine.modele ?? null,
+    date: origine.date ?? null,
+    relectureId: origine.relectureId ?? null,
+    appliquees: appliquees.map((a3) => ({ ...a3.correction, effet: a3.effet }))
+  };
+  return {
+    plan: { ...plan, niveaux: nouveauxNiveaux, incertitudes, corrections, resume: `${plan.resume} ${n16} correction${n16 > 1 ? "s" : ""} valid\xE9e${n16 > 1 ? "s" : ""} par l\u2019utilisateur apr\xE8s relecture.` },
+    appliquees,
+    refusees
+  };
 }
 
 // src/core/importPlans/outilChat.ts
@@ -70817,42 +71082,56 @@ var META_ANALYSER_PLAN = {
   note: "Nouvel outil : validation d\u2019entr\xE9e bloquante. \xC9crit une NOUVELLE version (les versions pr\xE9c\xE9dentes restent) ; les hypoth\xE8ses restent ouvertes tant que l\u2019utilisateur n\u2019a pas r\xE9pondu."
 };
 async function executerAnalyserPlan(entree, d3) {
-  const source = "import-plans";
+  const source2 = "import-plans";
   const fichiers = [];
   for (const c3 of entree.pieces_jointes) {
     const f2 = await d3.lireFichier(c3);
-    if (!f2) return { status: "not_found", source, message: `Pi\xE8ce jointe introuvable : ${c3}` };
+    if (!f2) return { status: "not_found", source: source2, message: `Pi\xE8ce jointe introuvable : ${c3}` };
     fichiers.push({ nom: f2.nom, octets: f2.octets, mime: f2.mime });
   }
   const o = { adresse: entree.adresse ?? null, pdfjs: d3.pdfjs ?? null, reponses: entree.reponses ?? {} };
-  const plan = await analyserPlan(fichiers, o);
+  const lu = await analyserPlan(fichiers, o);
+  let plan = lu;
+  let corr = null;
+  if (entree.corrections?.length) {
+    corr = appliquerCorrections(lu, entree.corrections, entree.relecture ?? {});
+    plan = corr.plan;
+    if (!corr.appliquees.length) {
+      const carteLue = donneesCarte(lu, { svg: false });
+      return { status: "partial", source: source2, message: `Aucune correction n\u2019a pu \xEAtre appliqu\xE9e : ${corr.refusees.slice(0, 3).map((r5) => r5.raison).join(" ; ")}. Rien n\u2019est enregistr\xE9.`, data: { plan: carteLue, bloc: blocPlan(lu), enregistre: false, corrections: { appliquees: [], refusees: corr.refusees } } };
+    }
+  }
+  const resumeCorr = corr ? { appliquees: corr.appliquees, refusees: corr.refusees } : null;
   const carte = donneesCarte(plan, { svg: false });
-  if (plan.statut === "non-exploitable") return { status: "partial", source, message: plan.resume, data: { plan: carte, bloc: blocPlan(plan), enregistre: false } };
+  if (plan.statut === "non-exploitable") return { status: "partial", source: source2, message: plan.resume, data: { plan: carte, bloc: blocPlan(plan), enregistre: false, ...resumeCorr ? { corrections: resumeCorr } : {} } };
   const m3 = versModeleBatiment(plan, { reponses: entree.reponses ?? {} });
-  if (!m3.ok) return { status: "partial", source, message: `${plan.resume} Maquette non construite : ${m3.raison}`, data: { plan: carte, bloc: blocPlan(plan), enregistre: false } };
+  if (!m3.ok) return { status: "partial", source: source2, message: `${plan.resume} Maquette non construite : ${m3.raison}`, data: { plan: carte, bloc: blocPlan(plan), enregistre: false, ...resumeCorr ? { corrections: resumeCorr } : {} } };
   let graphe = null;
   const av = [...m3.notes];
   if (entree.enregistrer !== false && d3.projet) {
     const g2 = await versProjectGraph({ plan, modele: m3.modele, hypothesesModele: m3.hypotheses, projet: d3.projet }, { maintenant: d3.maintenant(), precedent: d3.precedent ?? null, ...d3.nouvelId ? { nouvelId: d3.nouvelId } : {} });
     av.push(...g2.avertissements);
-    if (!g2.ok) return { status: "error", source, message: `${plan.resume} Version du projet refus\xE9e par la validation : ${[...(g2.validation?.schemaErrors ?? []).slice(0, 3).map((x2) => JSON.stringify(x2)), ...(g2.validation?.errors ?? []).slice(0, 3).map((x2) => JSON.stringify(x2))].join(" ; ")}`, data: { plan: carte, bloc: blocPlan(plan) } };
+    if (!g2.ok) return { status: "error", source: source2, message: `${plan.resume} Version du projet refus\xE9e par la validation : ${[...(g2.validation?.schemaErrors ?? []).slice(0, 3).map((x2) => JSON.stringify(x2)), ...(g2.validation?.errors ?? []).slice(0, 3).map((x2) => JSON.stringify(x2))].join(" ; ")}`, data: { plan: carte, bloc: blocPlan(plan), ...resumeCorr ? { corrections: resumeCorr } : {} } };
     graphe = g2.graphe;
   }
   return {
     status: plan.statut === "exploitable" ? "ok" : "partial",
-    source,
+    source: source2,
     message: `${plan.resume}${graphe ? " Version du projet pr\xE9par\xE9e (\xE0 enregistrer par projet-core-v1)." : ""}`,
-    data: { plan: carte, bloc: blocPlan(plan), modele: m3.modele, hypotheses: m3.hypotheses, avertissements: av, graphe, enregistre: graphe !== null }
+    data: { plan: carte, bloc: blocPlan(plan), modele: m3.modele, hypotheses: m3.hypotheses, avertissements: av, graphe, enregistre: graphe !== null, ...resumeCorr ? { corrections: resumeCorr } : {} }
   };
 }
 export {
   BLOC_PLAN_LANGUE,
   EXTENSION_IMPORT,
+  GENRES_CORRECTION,
   HYPOTHESES_DEFAUT,
+  MAX_CORRECTIONS,
   META_ANALYSER_PLAN,
   NOM_OUTIL,
   OUTIL_ANALYSER_PLAN,
   PLAN_RECONNU_VERSION,
+  PROVENANCE_CORRECTION,
   SEUIL_SERVICE_MOTEUR_OCTETS,
   SEUIL_SERVICE_MOTEUR_PDF_OCTETS,
   TAILLE_MAX_PDF,
@@ -70862,6 +71141,7 @@ export {
   analyserPlan,
   anneauxDepuisTraits,
   apercuSvg,
+  appliquerCorrections,
   blocPlan,
   calquesAIgnorer,
   contratImage,
@@ -70872,10 +71152,13 @@ export {
   enrichirPageDxf,
   executerAnalyserPlan,
   identifierPlan,
+  lireCorrection,
   lireMasse,
   lireMetaImage,
   niveauDuNomDeFichier,
+  normaliserNom,
   orientationAnalyse,
+  pageDocumentDuNiveau,
   planDepuisPages,
   poidsImagesPdf,
   preparerDxf,

@@ -92,6 +92,7 @@ import { estReponseDocument } from '../document/documentModele';
 import { useDocumentUi } from '../document/documentUi.store';
 // UI-2 (MPP) : réponses structurées — blocs du contrat `_shared/conversation/blocs.ts` rendus par un registre fermé.
 import { extraireRendus, texteBulleUtilisateur } from '../rendu/extraction';
+import { sourcesRelecturePlans } from '../rendu/relecturePlan';
 const CopilotThematicMaps = lazy(() => import('../maps/CopilotThematicMaps').then(m => ({ default: m.CopilotThematicMaps })));
 
 // recharts pèse plusieurs centaines de Ko et n'est utilisé QUE par les
@@ -108,6 +109,8 @@ const CartesPlan = lazy(() => import('../rendu/composants/CartePlanReconnu').the
 const ParcelDecisionDossier = lazy(() =>
   import('../dossier/ParcelDecisionDossier').then((m) => ({ default: m.ParcelDecisionDossier })),
 );
+// DOSSIER-BANQUE-1 : dossier banque et brochure (PDF / Word) sous la dernière réponse, chargés à l'affichage.
+const DocumentsProjet = lazy(() => import('./DocumentsProjet').then((m) => ({ default: m.DocumentsProjet })));
 
 type MessageProps = {
   onVisualiserMission?: (mission: Mission) => void;
@@ -139,6 +142,9 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
   const { resume } = useCopilotStreaming();
   // UI-2 : blocs validés (sorties d'outils, flux, ```mimmoza-blocs```) ; texte sans les blocs techniques.
   const rendus = useMemo(() => extraireRendus(message), [message]);
+  // RELECTURE-PLANS-1 : pièce jointe relisible de chaque carte « plan reconnu » (relecture visuelle, validée pièce par pièce).
+  // RELECTURE-PLANS-2 : avec l'entrée de la lecture (mêmes fichiers et réponses) pour écrire les corrections dans le projet.
+  const sourcesRelecture = useMemo(() => (rendus.plans.length ? sourcesRelecturePlans(message.toolCalls, message.createdAt, Date.now(), { avecEntree: true }) : []), [rendus.plans.length, message.toolCalls, message.createdAt]);
   // VIS-60 / VIS-71 : Mimmo propose le dossier client (outil studio_dossier_client, `pret`) → le bouton de l'Espace 3D
   // se met en évidence. Une fois par appel ; aucune préparation automatique.
   useEffect(() => {
@@ -148,6 +154,9 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
       if (signalerDossierClient(conversationId, tc)) DOSSIERS_SIGNALES.add(tc.id);
     }
   }, [conversationId, message.status, message.toolCalls]);
+  // DOSSIER-BANQUE-1 : conversation jusqu'à ce message ; boutons du dossier seulement sous la dernière réponse.
+  const messagesProjet = useMemo(() => { const i = messages.findIndex((m) => m.id === message.id); return i < 0 ? [] : messages.slice(0, i + 1); }, [messages, message.id]);
+  const estDerniereReponse = useMemo(() => [...messages].reverse().find((m) => m.role === 'assistant')?.id === message.id, [messages, message.id]);
   const [exporting, setExporting] = useState<'pdf' | 'xlsx' | 'docx' | 'pptx' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -394,7 +403,7 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
       )}
       {/* Intégration MPP 2 : plan joint lu par analyser_plan (aperçu, natures des valeurs, incertitudes, questions). */}
       {rendus.plans.length > 0 && <CopilotRenderBoundary label="Plan reconnu"><Suspense fallback={<div style={{ minHeight: 120 }} />}>
-        <CartesPlan cartes={rendus.plans} envoyer={onSend} />
+        <CartesPlan cartes={rendus.plans} envoyer={onSend} sources={sourcesRelecture} conversationId={conversationId} />
       </Suspense></CopilotRenderBoundary>}
       {/* UI-2 : composants métiers des réponses structurées (registre fermé, données validées). */}
       {rendus.rendus.length > 0 && <CopilotRenderBoundary label="Contenu structuré"><Suspense fallback={<div style={{ minHeight: 120 }} />}>
@@ -424,6 +433,9 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
           {exportError && <span role="alert">{exportError}</span>}
         </div>
       )}
+      {message.status === 'complete' && estDerniereReponse && <CopilotRenderBoundary label="Documents du projet"><Suspense fallback={null}>
+        <DocumentsProjet messages={messagesProjet} />
+      </Suspense></CopilotRenderBoundary>}
       {/* Le mode `quick` n'existe que sur l'offre Basique (PLAN_POLICY côté
           serveur) : la mention est donc toujours pertinente quand il s'affiche.
           Elle est rendue à partir du mode RÉELLEMENT appliqué renvoyé par le

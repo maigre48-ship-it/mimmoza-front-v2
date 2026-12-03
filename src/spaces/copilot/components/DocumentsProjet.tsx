@@ -1,0 +1,108 @@
+// src/spaces/copilot/components/DocumentsProjet.tsx
+// DOSSIER-BANQUE-1 — Boutons « Dossier banque (PDF / Word) » et « Brochure (PDF / Word) » sous la DERNIÈRE réponse du
+// chat. Les documents sont assemblés dans le navigateur depuis les données déjà produites dans la conversation
+// (synthèse d'urbanisme, étude de marché, bilan promoteur, visuels) ; rien n'est recalculé ni envoyé à un serveur.
+// Rien n'est affiché tant que la conversation ne porte aucune de ces données.
+// BROCHURE-2 — la brochure est une brochure de promoteur (version publique : rubriques vides masquées). Le
+// RÉCAPITULATIF de ce qui manque est affiché ICI (jamais dans le document) ; « Compléter la brochure » permet de saisir
+// les informations commerciales que Mimmoza ne produit pas (nom, adresse, quartier, livraison, typologies et prix,
+// prestations, contact). Ces saisies restent dans le navigateur (stockage local), par conversation.
+import { Download } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { donneesProjetDepuisConversation, projetExploitable, type MessageProjet } from '../rendu/export/donneesProjet';
+import { modeleBrochure, recapitulatifBrochure, typologiesDepuisTexte, type ComplementsBrochure } from '../rendu/export/brochure';
+import type { NatureDocumentProjet } from '../rendu/export/exporterDossierProjet';
+
+const LIBELLES: Readonly<Record<NatureDocumentProjet, string>> = { dossier_banque: 'Dossier banque', brochure: 'Brochure' };
+
+/** Saisie brute du formulaire (textes libres), convertie en ComplementsBrochure sans rien déduire. */
+interface SaisieBrochure {
+  nomProgramme: string; adresse: string; quartier: string; livraison: string; typologies: string; prestations: string;
+  contactNom: string; contactTelephone: string; contactEmail: string; contactSite: string;
+}
+const SAISIE_VIDE: SaisieBrochure = { nomProgramme: '', adresse: '', quartier: '', livraison: '', typologies: '', prestations: '', contactNom: '', contactTelephone: '', contactEmail: '', contactSite: '' };
+const CHAMPS: readonly { cle: keyof SaisieBrochure; libelle: string; aide?: string; multiligne?: boolean }[] = [
+  { cle: 'nomProgramme', libelle: 'Nom du programme' },
+  { cle: 'adresse', libelle: 'Adresse du programme' },
+  { cle: 'quartier', libelle: 'Quartier (description factuelle)', multiligne: true },
+  { cle: 'livraison', libelle: 'Livraison prévisionnelle', aide: 'ex. 4e trimestre 2028' },
+  { cle: 'typologies', libelle: 'Typologies et prix (une ligne par typologie)', aide: 'ex. T2 : 6 logements, 42 à 46 m², à partir de 189 000 €', multiligne: true },
+  { cle: 'prestations', libelle: 'Prestations (une par ligne)', multiligne: true },
+  { cle: 'contactNom', libelle: 'Commercialisateur (nom)' },
+  { cle: 'contactTelephone', libelle: 'Téléphone' },
+  { cle: 'contactEmail', libelle: 'E-mail' },
+  { cle: 'contactSite', libelle: 'Site internet' },
+];
+const complementsDepuisSaisie = (s: SaisieBrochure): ComplementsBrochure => ({
+  nomProgramme: s.nomProgramme, adresse: s.adresse, quartier: s.quartier, livraison: s.livraison,
+  typologies: typologiesDepuisTexte(s.typologies), prestations: s.prestations.split(/\r?\n/),
+  contact: { nom: s.contactNom, telephone: s.contactTelephone, email: s.contactEmail, site: s.contactSite },
+});
+const cleStockage = (messages: readonly MessageProjet[]) => `mimmoza.brochure.complements.v1:${messages.find((m) => m.id)?.id ?? 'conversation'}`;
+function lireSaisie(cle: string): SaisieBrochure {
+  try { const v = window.localStorage.getItem(cle); return v ? { ...SAISIE_VIDE, ...(JSON.parse(v) as Partial<SaisieBrochure>) } : SAISIE_VIDE; } catch { return SAISIE_VIDE; }
+}
+
+export function DocumentsProjet({ messages }: { readonly messages: readonly MessageProjet[] }) {
+  const donnees = useMemo(() => donneesProjetDepuisConversation(messages), [messages]);
+  const exploitable = projetExploitable(donnees);
+  const cle = useMemo(() => cleStockage(messages), [messages]);
+  const [saisie, setSaisie] = useState<SaisieBrochure>(() => lireSaisie(cle));
+  useEffect(() => { setSaisie(lireSaisie(cle)); }, [cle]);
+  const complements = useMemo(() => complementsDepuisSaisie(saisie), [saisie]);
+  const recap = useMemo(() => recapitulatifBrochure(modeleBrochure(donnees, new Date().toISOString().slice(0, 10), complements)), [donnees, complements]);
+  const [enCours, setEnCours] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [formulaire, setFormulaire] = useState(false);
+  if (!exploitable) return null;
+  const modifier = (k: keyof SaisieBrochure, v: string) => {
+    const s = { ...saisie, [k]: v };
+    setSaisie(s);
+    try { window.localStorage.setItem(cle, JSON.stringify(s)); } catch { /* stockage indisponible : saisie gardée pour la session */ }
+  };
+  const exporter = async (nature: NatureDocumentProjet, format: 'pdf' | 'docx') => {
+    if (enCours) return;
+    setEnCours(`${nature}:${format}`); setInfo(null);
+    try {
+      const { exporterDossierProjet } = await import('../rendu/export/exporterDossierProjet');
+      const d = await exporterDossierProjet(nature, format, messages, complements);
+      if (nature === 'brochure') setInfo(recap);
+      else if (d.manques.length) setInfo(`${LIBELLES[nature]} : ${d.manques.length} donnée(s) non renseignée(s), listées dans le document.`);
+    } catch {
+      setInfo('Le document n’a pas pu être préparé. Réessayez dans quelques instants.');
+    } finally { setEnCours(null); }
+  };
+  return (
+    <div className="copilot-message-actions" aria-busy={enCours !== null} aria-label="Documents du projet" style={{ flexWrap: 'wrap' }}>
+      {(['dossier_banque', 'brochure'] as const).map((nature) => (
+        <span key={nature} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'inherit', fontSize: 'inherit' }}>
+          <span className="copilot-message-export-label">{LIBELLES[nature]}</span>
+          {([{ format: 'pdf', label: 'PDF' }, { format: 'docx', label: 'Word' }] as const).map(({ format, label }) => (
+            <button key={format} type="button" onClick={() => void exporter(nature, format)} disabled={enCours !== null}
+              aria-label={`Télécharger ${nature === 'dossier_banque' ? 'le dossier banque' : 'la brochure'} en ${label}`}
+              title={`${nature === 'dossier_banque' ? 'Dossier de financement pour la banque' : 'Brochure commerciale'} (${label}), établi depuis les données du projet`}>
+              <Download size={14} aria-hidden="true" /> {enCours === `${nature}:${format}` ? 'Préparation…' : label}
+            </button>
+          ))}
+        </span>
+      ))}
+      <button type="button" onClick={() => setFormulaire((v) => !v)} aria-expanded={formulaire}>Compléter la brochure</button>
+      {info && <span role="status" style={{ flexBasis: '100%' }}>{info}</span>}
+      {formulaire && (
+        <form onSubmit={(e) => e.preventDefault()} aria-label="Compléter la brochure" style={{ flexBasis: '100%', display: 'grid', gap: 8, marginTop: 6, padding: 12, border: '1px solid #e8ebf1', borderRadius: 10, background: '#f7f6fc' }}>
+          <p style={{ margin: 0, color: '#5b5f78' }}>
+            {recap ?? 'Toutes les rubriques de la brochure sont renseignées.'} Ces informations restent dans votre navigateur ; elles ne sont publiées dans la brochure que telles que vous les écrivez.
+          </p>
+          {CHAMPS.map((c) => (
+            <label key={c.cle} style={{ display: 'grid', gap: 2 }}>
+              <span style={{ fontWeight: 600, color: '#0f172a' }}>{c.libelle}</span>
+              {c.multiligne
+                ? <textarea rows={3} value={saisie[c.cle]} placeholder={c.aide} onChange={(e) => modifier(c.cle, e.target.value)} />
+                : <input type="text" value={saisie[c.cle]} placeholder={c.aide} onChange={(e) => modifier(c.cle, e.target.value)} />}
+            </label>
+          ))}
+        </form>
+      )}
+    </div>
+  );
+}
