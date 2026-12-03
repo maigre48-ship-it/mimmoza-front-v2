@@ -12,12 +12,12 @@ $P -q -v ON_ERROR_STOP=1 -d images1 -f "$R/migrations/20261203120000_images1_ren
 echo "== migration appliquée deux fois"
 $P -q -At -v ON_ERROR_STOP=1 -d images1 -f "$R/tests/rendu_commandes.test.sql"
 if $P -q -v ON_ERROR_STOP=1 -d images1 -c "update public.rendu_commandes set regle_le = null where cle_idempotence = 'img-cle-0001'" \
-   && $P -q -v ON_ERROR_STOP=1 -d images1 -f "$R/migrations/20261203120000_images1_rendu_commandes_rollback.sql" 2>/dev/null; then
+   && $P -q -v ON_ERROR_STOP=1 -d images1 -f "$R/migrations_rollback/20261203120000_images1_rendu_commandes_rollback.sql" 2>/dev/null; then
   echo "ECHEC : retour arrière accepté avec une commande non réglée"; exit 1
 fi
 echo "== retour arrière refusé tant qu'une commande n'est pas réglée"
 $P -q -v ON_ERROR_STOP=1 -d images1 -c "update public.rendu_commandes set regle_le = now()"
-$P -q -v ON_ERROR_STOP=1 -d images1 -f "$R/migrations/20261203120000_images1_rendu_commandes_rollback.sql"
-$P -q -v ON_ERROR_STOP=1 -d images1 -f "$R/migrations/20261203120000_images1_rendu_commandes_rollback.sql"
+$P -q -v ON_ERROR_STOP=1 -d images1 -f "$R/migrations_rollback/20261203120000_images1_rendu_commandes_rollback.sql"
+$P -q -v ON_ERROR_STOP=1 -d images1 -f "$R/migrations_rollback/20261203120000_images1_rendu_commandes_rollback.sql"
 test -z "$($P -At -d images1 -c "select to_regclass('public.rendu_commandes')")" && echo "== retour arrière appliqué deux fois, table retirée"
 $P -q -c 'drop database images1'
