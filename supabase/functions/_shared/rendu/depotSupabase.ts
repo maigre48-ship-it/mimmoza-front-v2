@@ -8,7 +8,8 @@
 //   · `serveur` (service_role) : SEULEMENT les trois RPC rendu_commande_* (réservées au service_role).
 // =============================================================================
 import type { CommandeLue, EntreeReglement, PortCommandes, ResultatReservation, TravailSource } from './commande.ts';
-import type { LigneStudioJob, PortFileStudio } from './executeurs.ts';
+import { cheminImageCommande, type DepotVue, type LigneStudioJob, type PortFileStudio, type PreparerDepots } from './executeurs.ts';
+import type { CommandePourDepot, DependancesDepot } from './renouvellementDepot.ts';
 
 // deno-lint-ignore no-explicit-any
 type ClientSb = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base)
@@ -44,8 +45,11 @@ export function portCommandesSupabase(utilisateur: ClientSb, serveur: ClientSb):
     },
 
     async marquerSoumise(commandeId, ref) {
-      const { error } = await serveur.rpc('rendu_commande_soumise', { p_id: commandeId, p_ref: ref });
+      const { data, error } = await serveur.rpc('rendu_commande_soumise', { p_id: commandeId, p_ref: ref });
       if (error) throw new Error(`soumission : ${error.message}`);
+      // IMAGES-2 : false = commande déjà réglée (remboursée par le balayage des commandes orphelines, migration
+      // 20261203130000) : on lève, pour que confirmerCommande ARRÊTE le travail parti (sinon rendu gratuit).
+      if (data === false) throw new Error('soumission : commande déjà réglée (remboursée entre-temps)');
     },
 
     async lireCommande(userId, commandeId): Promise<CommandeLue | null> {
@@ -86,6 +90,40 @@ export function portFileStudioSupabase(utilisateur: ClientSb): PortFileStudio {
     async annuler(id, userId) {
       const { error } = await utilisateur.from('studio_jobs').update({ statut: 'annule' }).eq('id', id).eq('user_id', userId);
       if (error) throw new Error(error.message);
+    },
+  };
+}
+
+/**
+ * IMAGES-2 — URL signées de TÉLÉVERSEMENT pour la machine louée (une par vue, chemin imposé sous
+ * `<user_id>/<commande_id>/`, valables 2 h côté Supabase). Client `serveur` (service_role) : la machine louée ne reçoit
+ * ainsi aucun secret, seulement le droit de déposer CE fichier. Vue hors charte → refus (aucune URL).
+ */
+export function preparerDepotsSupabase(serveur: ClientSb, bucket = 'studio-rendus'): PreparerDepots {
+  return async (t, vues): Promise<DepotVue[]> => Promise.all(vues.map(async (vue) => {
+    if (!/^[a-z_]{1,40}$/.test(vue)) throw new Error(`dépôt : vue invalide`);
+    const chemin = cheminImageCommande(t.userId, t.commandeId, vue);
+    const { data, error } = await serveur.storage.from(bucket).createSignedUploadUrl(chemin);
+    if (error || typeof data?.signedUrl !== 'string') throw new Error(`dépôt : ${error?.message ?? 'URL de dépôt absente'}`);
+    return { vue, chemin, url: data.signedUrl as string };
+  }));
+}
+
+/**
+ * IMAGES-3 — ports de la fonction `commande-image-depot-v1` (client `serveur`, service_role) : relire la commande
+ * (propriétaire, exécutant, statut, vues) et créer une URL de téléversement fraîche pour un chemin CALCULÉ par le serveur.
+ */
+export function portDepotSupabase(serveur: ClientSb, bucket = 'studio-rendus'): Pick<DependancesDepot, 'lireCommande' | 'creerUrl'> {
+  return {
+    async lireCommande(id) {
+      const { data, error } = await serveur.from('rendu_commandes').select('user_id, executeur, statut, vues').eq('id', id).maybeSingle();
+      if (error) throw new Error(`lecture de la commande : ${error.message}`);
+      return (data as CommandePourDepot | null) ?? null;
+    },
+    async creerUrl(chemin) {
+      const { data, error } = await serveur.storage.from(bucket).createSignedUploadUrl(chemin);
+      if (error || typeof data?.signedUrl !== 'string') throw new Error(`dépôt : URL non créée (${error?.message ?? 'réponse vide'})`);
+      return data.signedUrl as string;
     },
   };
 }

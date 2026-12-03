@@ -117,6 +117,12 @@ verify_jwt = true
 # (et revérifié par auth.getUser()).
 verify_jwt = true
 
+[functions.commande-image-depot-v1]
+# IMAGES-3 : URL de dépôt renouvelées pour la machine de rendu louée (RunPod), qui n'a pas de compte : pas de JWT ;
+# l'autorisation est une capacité signée par commande-image-v1 (RENDU_DEVIS_SECRET, domaine distinct), bornée à une
+# commande, à ses vues et à une durée liée au nombre de vues.
+verify_jwt = false
+
 [functions.contexte-commune-v1]
 verify_jwt = true
 

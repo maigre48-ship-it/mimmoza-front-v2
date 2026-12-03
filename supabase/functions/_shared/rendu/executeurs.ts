@@ -17,6 +17,7 @@
 // Module PUR (fetch et ports injectés) : testable sous Node.
 // =============================================================================
 import type { NomExecuteur } from './commandeImage.ts';
+import type { PreparerRenouvellement } from './renouvellementDepot.ts';
 
 type Obj = Record<string, unknown>;
 
@@ -140,13 +141,31 @@ export function configRunPodDepuis(env: (k: string) => string | undefined): Conf
   };
 }
 
+/**
+ * IMAGES-2 — contrat de la machine louée (Studio : cloud-render-worker/commande_rendu.py). L'entrée ne porte que des
+ * DONNÉES (fiche de l'aperçu, options) et une URL signée de TÉLÉVERSEMENT par vue : la machine n'a aucun secret
+ * Supabase ; elle dépose `image-<vue>.jpg` sous `<user_id>/<commande_id>/` et répond
+ * `{ images: [{ vue, chemin }], vues_non_produites: [vue], raisons }`.
+ */
+export const CONTRAT_COMMANDE_RUNPOD = 'mimmoza-rendu-commande-v1';
+export interface DepotVue { vue: string; chemin: string; url: string }
+/** Prépare les URL signées de dépôt (stockage studio-rendus). Absent : aucune URL ; la machine refuse alors la commande. */
+export type PreparerDepots = (t: TravailRendu, vues: readonly string[]) => Promise<DepotVue[]>;
+export const cheminImageCommande = (userId: string, commandeId: string, vue: string): string => `${userId}/${commandeId}/image-${vue}.jpg`;
+
 const ETATS_RUNPOD: Record<string, StatutExecution> = {
   IN_QUEUE: 'en_file', IN_PROGRESS: 'en_cours', COMPLETED: 'termine', FAILED: 'echec', TIMED_OUT: 'echec', CANCELLED: 'annule',
 };
 
 export class ExecuteurRunPod implements ExecuteurRendu {
   readonly nom = 'runpod' as const;
-  constructor(private readonly config: ConfigRunPod, private readonly fetchImpl: typeof fetch) {}
+  constructor(
+    private readonly config: ConfigRunPod,
+    private readonly fetchImpl: typeof fetch,
+    private readonly preparerDepots?: PreparerDepots,
+    /** IMAGES-3 — capacité de renouvellement des URL de dépôt (2 h chez Supabase ; voir renouvellementDepot.ts). */
+    private readonly preparerRenouvellement?: PreparerRenouvellement,
+  ) {}
 
   disponibilite(): Disponibilite {
     if (!this.config.apiKey || !this.config.endpointId) return { ok: false, raison: 'Rendu sur GPU loué non configuré (clé ou endpoint absent).' };
@@ -172,8 +191,17 @@ export class ExecuteurRunPod implements ExecuteurRendu {
   }
 
   async soumettre(t: TravailRendu): Promise<{ ref: string }> {
+    const d = this.disponibilite();
+    if (!d.ok) throw new Error(d.raison);
+    // IMAGES-2 : contrat de la machine louée (données + URL signées de dépôt ; voir CONTRAT_COMMANDE_RUNPOD).
+    const vues = chaines(t.options['vues']);
+    const depots = this.preparerDepots ? await this.preparerDepots(t, vues) : [];
+    const renouvellement = this.preparerRenouvellement ? await this.preparerRenouvellement(t, vues) : null;
     const r = await this.appel('POST', 'run', {
-      input: { commande_id: t.commandeId, source_travail_id: t.sourceTravailId, user_id: t.userId, options: t.options },
+      input: {
+        contrat: CONTRAT_COMMANDE_RUNPOD, commande_id: t.commandeId, source_travail_id: t.sourceTravailId, user_id: t.userId,
+        options: t.options, fiche: t.fiche, depots, ...(renouvellement ? { renouvellement } : {}),
+      },
     });
     const id = r['id'];
     if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(id)) throw new Error('Service de rendu : identifiant de travail absent');

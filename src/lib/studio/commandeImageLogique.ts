@@ -33,6 +33,10 @@ export interface EtatCommande {
   images: ImageLivree[];
   /** Phrase qui dit ce qu'est l'image (synthèse ou photomontage), à afficher sous les images. */
   nature: string | null;
+  /** IMAGES-2 — jetons réservés (réponse de confirmation seulement). */
+  jetonsReserves?: number | null;
+  /** IMAGES-2 — solde après réservation (réponse de confirmation seulement ; null : inconnu). */
+  soldeRestant?: number | null;
 }
 
 export type Resultat<T> = { ok: true; valeur: T } | { ok: false; code: string; message: string };
@@ -60,8 +64,12 @@ export function lireEtat(c: Obj): EtatCommande {
     jetonsRembourses: typeof c['jetons_rembourses'] === 'number' ? c['jetons_rembourses'] : null,
     images: Array.isArray(l?.['images']) ? (l!['images'] as ImageLivree[]) : [],
     nature: typeof l?.['nature'] === 'string' ? l['nature'] as string : null,
+    jetonsReserves: typeof c['jetons_reserves'] === 'number' ? c['jetons_reserves'] : null,
+    soldeRestant: typeof c['solde_restant'] === 'number' ? c['solde_restant'] : null,
   };
 }
+
+export type ClientCommandeImage = ReturnType<typeof clientCommandeImage>;
 
 export function clientCommandeImage(invoke: Invoquer) {
   return {
