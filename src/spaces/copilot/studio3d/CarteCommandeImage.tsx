@@ -17,13 +17,15 @@
 // INTEGRATION-8 : seules les vues et ambiances que l'exécutant ACTIF sait produire sont proposées (capacités données
 // par le serveur : action « capacites » à l'ouverture, puis réponse au devis ; aucune : comportement d'avant) ; phrase
 // honnête : la 4K est un rendu de commercialisation, son cadrage peut différer de l'aperçu.
+// IMAGES-4 : vente FERMÉE (réponse explicite du serveur) → « Bientôt disponible » et sa raison, sans formulaire ni
+// bouton de commande ; une commande déjà passée reste suivie. Le serveur refuse de toute façon devis et confirmation.
 // Imports relatifs (pas d'alias « @ ») : le composant se rend dans les tests node (react-dom/server).
 // =============================================================================
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, Download, Loader2, X } from 'lucide-react';
 import type { TravailStudio } from '../../../lib/studio/travauxLogique.ts';
 import { libelleVue, type VueCatalogue } from '../../../lib/studio/catalogueVues.ts';
-import type { Ambiance, CapacitesCommande, ClientCommandeImage, DevisAffiche, EtatCommande } from '../../../lib/studio/commandeImageLogique.ts';
+import type { Ambiance, CapacitesCommande, ClientCommandeImage, DevisAffiche, EtatCommande, EtatVenteImages } from '../../../lib/studio/commandeImageLogique.ts';
 import {
   ambianceDeDepart, ambiancesProposees, bilanCommande, commandeMemorisee, DELAI_SUIVI_MS, devisPerime, LIBELLES_AMBIANCE_COMMANDE,
   libelleVues, memoriserCommande, noteAmbiance, noteCapacites, oublierCommande, phraseAvancement, phraseExpiration, phraseJetons, phraseSolde,
@@ -42,7 +44,7 @@ export interface ProprietesCarteCommandeImage {
   stockage?: StockageSimple | null;
   delaiSuiviMs?: number;
   /** Tests et reprise : état de départ (devis affiché ou commande suivie). */
-  initial?: { devis?: DevisAffiche | null; solde?: number | null; etat?: EtatCommande | null; capacites?: CapacitesCommande | null };
+  initial?: { devis?: DevisAffiche | null; solde?: number | null; etat?: EtatCommande | null; capacites?: CapacitesCommande | null; vente?: EtatVenteImages | null };
 }
 
 type Occupation = 'devis' | 'confirmer' | 'annuler' | 'suivre' | null;
@@ -57,7 +59,10 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
   const [solde, setSolde] = useState<number | null>(initial?.solde ?? null);
   const [accord, setAccord] = useState(false);
   const [etat, setEtat] = useState<EtatCommande | null>(initial?.etat ?? null);
-  const [occupe, setOccupe] = useState<Occupation>(null);
+  // IMAGES-4 : null = inconnu (formulaire d'avant ; le serveur tranche) ; ouverte: false = « Bientôt disponible ».
+  const [vente, setVente] = useState<EtatVenteImages | null>(initial?.vente ?? null);
+  // Réouverture d'une commande mémorisée : « suivre » dès le premier rendu (au lieu d'un setState dans l'effet).
+  const [occupe, setOccupe] = useState<Occupation>(() => (!initial?.etat && commandeMemorisee(stockage, source.id) ? 'suivre' : null));
   const [erreur, setErreur] = useState<string | null>(null);
   const [annulationDemandee, setAnnulationDemandee] = useState(false);
   const monte = useRef(true);
@@ -81,9 +86,19 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
   }, [source]);
 
   useEffect(() => {
-    if (initial?.etat || initial?.capacites !== undefined || typeof client.capacites !== 'function') return;
+    if (initial?.etat || initial?.capacites !== undefined || initial?.vente !== undefined) return;
+    // IMAGES-4 : même appel (« capacites ») qui dit aussi si la vente est ouverte pour ce compte.
+    if (typeof client.vente === 'function') {
+      void client.vente().then((v) => {
+        if (!monte.current || !v) return;
+        setVente(v);
+        appliquerCapacites(v.capacites);
+      }).catch(() => { /* inconnu : le serveur tranche */ });
+      return;
+    }
+    if (typeof client.capacites !== 'function') return;
     void client.capacites().then(appliquerCapacites).catch(() => { /* rien n'est restreint ; le serveur tranche */ });
-  }, [client, initial?.etat, initial?.capacites, appliquerCapacites]);
+  }, [client, initial?.etat, initial?.capacites, initial?.vente, appliquerCapacites]);
 
   const nouvelleCommande = () => {
     oublierCommande(stockage, source.id);
@@ -94,8 +109,7 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
   useEffect(() => {
     if (initial?.etat) return;
     const id = commandeMemorisee(stockage, source.id);
-    if (!id) return;
-    setOccupe('suivre');
+    if (!id) return; // « suivre » : état de départ de `occupe` (même condition)
     void client.suivre(id).then((r) => {
       if (!monte.current) return;
       setOccupe(null);
@@ -178,8 +192,14 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
     </div>
     <p className="mzia-commande__note">{PHRASE_RENDU_COMMERCIALISATION}</p>
 
+    {/* ── IMAGES-4 : vente fermée → aucun formulaire, aucun bouton de commande ── */}
+    {!etat && vente?.ouverte === false && <div className="mzia-commande__ferme" role="status">
+      <p><b>Bientôt disponible</b></p>
+      <p>{vente.raison}</p>
+    </div>}
+
     {/* ── 1-3. Choix, devis, confirmation (avant toute commande) ── */}
-    {!etat && <>
+    {!etat && vente?.ouverte !== false && <>
       <fieldset className="mzia-commande__groupe" disabled={occupe !== null}>
         <legend>Vues (produites par l’aperçu)</legend>
         <div>{proposees.map((v) => <label key={v} className="mzia-commande__case">

@@ -26,6 +26,24 @@ export function lireCapacites(c: unknown): CapacitesCommande | null {
   return vues.length && ambiances.length ? { vues, ambiances } : null;
 }
 
+/**
+ * IMAGES-4 — la vente des images 4K est-elle ouverte pour ce compte ? (commande-image-v1, action « capacites » :
+ * `ouverte` et, fermée, une raison en français). Fermée tant que l'offre n'est pas ouverte, sauf compte d'essai.
+ */
+export interface EtatVenteImages { ouverte: boolean; raison: string | null; capacites: CapacitesCommande | null }
+
+/** Lecture prudente : seule une réponse explicite du serveur compte ; sinon null (inconnu : rien n'est proposé). */
+export function lireVente(c: unknown): EtatVenteImages | null {
+  if (!c || typeof c !== 'object') return null;
+  const o = c as Record<string, unknown>;
+  if (o['ok'] !== true || typeof o['ouverte'] !== 'boolean') return null;
+  if (!o['ouverte']) {
+    const raison = typeof o['raison'] === 'string' && o['raison'].trim() ? o['raison'].trim() : 'La commande d’images 4K sera bientôt disponible.';
+    return { ouverte: false, raison, capacites: null };
+  }
+  return { ouverte: true, raison: null, capacites: lireCapacites(o['capacites']) };
+}
+
 export interface DevisAffiche {
   jetonDevis: string;
   jetons: number;
@@ -106,6 +124,10 @@ export function clientCommandeImage(invoke: Invoquer) {
     async capacites(): Promise<CapacitesCommande | null> {
       const c = await appeler(invoke, { action: 'capacites' });
       return c['ok'] === true ? lireCapacites(c['capacites']) : null;
+    },
+    /** IMAGES-4 — vente ouverte ou non pour ce compte (+ capacités) ; null : inconnu (réseau, ancienne fonction). */
+    async vente(): Promise<EtatVenteImages | null> {
+      return lireVente(await appeler(invoke, { action: 'capacites' }));
     },
     async confirmer(jetonDevis: string): Promise<Resultat<EtatCommande>> {
       const c = await appeler(invoke, { action: 'confirmer', jeton_devis: jetonDevis });

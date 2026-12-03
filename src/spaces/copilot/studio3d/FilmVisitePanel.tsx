@@ -166,6 +166,13 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
   const [copie, setCopie] = useState<string | null>(null);
   // IMAGES-2 — aperçu dont la version 4K est en cours de commande (carte ouverte).
   const [commandeSource, setCommandeSource] = useState<TravailStudio | null>(null);
+  // IMAGES-4 — « Commander en 4K » n'apparaît que si le serveur dit la vente OUVERTE pour ce compte (sinon : rien).
+  const [venteOuverte, setVenteOuverte] = useState(false);
+  useEffect(() => {
+    let vivant = true;
+    void commandeImage.vente().then((v) => { if (vivant) setVenteOuverte(v?.ouverte === true); }).catch(() => { /* inconnu : fermé */ });
+    return () => { vivant = false; };
+  }, []);
   const suivis = useRef(new Map<string, () => void>());
 
   // Historique de la conversation (et détection « file pas encore installée »).
@@ -559,7 +566,7 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
           {/* VIS-85 (VIS-84) : commentaires épinglés sur les images, lien de relecture pour le client. */}
           <button type="button" onClick={() => setRevueOuverte({ jobId: visionneuse.id, support: 'image', medias: mediasDuPanneau('image', visionneuse.resultat, Object.fromEntries(visionneuse.images.map((i) => [i.vue, { url: i.url }]))) })}>{LIBELLE_BOUTON_REVUE}</button>
           {/* IMAGES-2 : l'aperçu regardé se commande en 4K (devis en jetons avant toute réservation). */}
-          {(() => { const t = travaux.find(x => x.id === visionneuse.id); return t && peutCommanderImage(t)
+          {(() => { const t = travaux.find(x => x.id === visionneuse.id); return t && venteOuverte && peutCommanderImage(t)
             ? <button type="button" className="is-primaire" onClick={() => { setCommandeSource(t); setVisionneuse(null); }}>Commander en 4K</button> : null; })()}
           <button type="button" onClick={() => setVisionneuse(null)}>Fermer</button>
         </div>
@@ -573,7 +580,7 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
         stockage={typeof window !== 'undefined' ? window.localStorage : null} />}
       <HistoriqueRendus travaux={historique} tous={travaux} type={typeParcours} onVoirFilm={t => void voirFilm(t)} onVoirImage={t => void voirImage(t)}
         onCopierLien={id => void copierLien(id)} copie={copie} onValiderApercu={onValiderApercu} apercuValide={apercuValide}
-        onRelancer={indispo ? undefined : relancer} relance={relance} onCommanderImage={indispo ? undefined : setCommandeSource}
+        onRelancer={indispo ? undefined : relancer} relance={relance} onCommanderImage={indispo || !venteOuverte ? undefined : setCommandeSource}
         onScenario={onSend ? (action, s) => onSend(messageScenario(action, s, 1, action === 'lancer' ? 'Relance le film avec ce scénario' : 'Je repars de ce scénario')) : undefined} />
     </section>
   );
