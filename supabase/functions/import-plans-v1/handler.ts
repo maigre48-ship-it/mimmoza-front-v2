@@ -21,6 +21,12 @@
 //     « analyser-plan » est mis dans la file du service moteur (RPC moteur_job_demander, JWT de l'utilisateur ; projet
 //     rattaché requis). La réponse dit honnêtement l'état (en file / en cours / terminé / échec) ; une fois le travail
 //     terminé, le même appel relit son résultat et l'enregistre comme une lecture faite ici.
+//   · RELECTURE-PLANS-2 : `corrections` (validées pièce par pièce par l'utilisateur après la relecture visuelle du plan)
+//     ne sont lues QUE si la requête porte l'en-tête `x-mimmoza-relecture: validee`, posé par le site (le chat, qui
+//     relaie l'entrée du modèle, ne pose pas d'en-tête : une correction venue du modèle est ignorée et ce n'est pas
+//     caché). Le plan est relu (mêmes fichiers, mêmes réponses), les corrections y sont appliquées par le module du
+//     Studio (appliquerCorrections), puis une NOUVELLE version est enregistrée (origine « utilisateur », les
+//     précédentes restent) avec la provenance « corrigé par l'utilisateur après relecture Sonnet ».
 // =============================================================================
 import { validerCheminPieceJointe } from '../_shared/documents/piecesJointes.ts';
 import { type ClientDb, grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
@@ -38,7 +44,7 @@ const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-mimmoza-relecture',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
@@ -54,7 +60,7 @@ export interface DependancesAnalyse {
   readonly precedent?: Obj | null;
 }
 export interface ModuleImportPlans {
-  executerAnalyserPlan(entree: { pieces_jointes: readonly string[]; adresse?: string; reponses?: Obj; enregistrer?: boolean }, d: DependancesAnalyse): Promise<ResultatAnalyse>;
+  executerAnalyserPlan(entree: { pieces_jointes: readonly string[]; adresse?: string; reponses?: Obj; enregistrer?: boolean; corrections?: readonly unknown[]; relecture?: Obj }, d: DependancesAnalyse): Promise<ResultatAnalyse>;
   donneesCarte?(plan: unknown, o?: Obj): Obj;
   /** LECTURE-PLANS-2 : edge ou service moteur (PDF > 10 Mo ou dessin > 512 Ko). Absent : tout est lu ici. */
   orientationAnalyse?(fichiers: readonly { nom: string; octets: Uint8Array }[]): { cible: 'edge' | 'service-moteur'; raison: string };
@@ -87,10 +93,20 @@ function json(corps: unknown, statut = 200): Response {
 }
 const refus = (statut: number, code: string, message: string) => json({ ok: false, code, message }, statut);
 
-export interface EntreeImport { pieces_jointes: string[]; adresse?: string; reponses?: Obj; enregistrer?: boolean; conversation_id?: string }
+export interface EntreeImport {
+  pieces_jointes: string[]; adresse?: string; reponses?: Obj; enregistrer?: boolean; conversation_id?: string;
+  /** RELECTURE-PLANS-2 : corrections validées par l'utilisateur (lues seulement avec l'en-tête de la relecture). */
+  corrections?: unknown[];
+  /** Origine des corrections : { modele?, date?, relectureId? } (pour la provenance). */
+  relecture?: Obj;
+}
+/** En-tête posé par le site quand l'utilisateur envoie des corrections validées après relecture. */
+export const ENTETE_RELECTURE = 'x-mimmoza-relecture';
+export const MAX_CORRECTIONS = 200;
+const RE_DATE_ISO = /^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/;
 
 /** Validation de l'entrée (mêmes bornes que le schéma de l'outil analyser_plan). */
-export function lireEntree(corps: unknown, userId: string): { ok: true; entree: EntreeImport } | { ok: false; message: string } {
+export function lireEntree(corps: unknown, userId: string, o: { correctionsAutorisees?: boolean } = {}): { ok: true; entree: EntreeImport; correctionsIgnorees?: boolean } | { ok: false; message: string } {
   const c = (corps && typeof corps === 'object' && !Array.isArray(corps) ? corps : null) as Obj | null;
   if (!c) return { ok: false, message: 'corps JSON attendu' };
   const pj = c['pieces_jointes'];
@@ -119,6 +135,24 @@ export function lireEntree(corps: unknown, userId: string): { ok: true; entree: 
     if (typeof c['conversation_id'] !== 'string' || !RE_UUID.test(c['conversation_id'])) return { ok: false, message: 'conversation_id : uuid attendu' };
     entree.conversation_id = c['conversation_id'];
   }
+  // RELECTURE-PLANS-2 : corrections validées par l'utilisateur (contenu vérifié par le module du Studio).
+  if (c['corrections'] !== undefined && c['corrections'] !== null) {
+    if (!o.correctionsAutorisees) return { ok: true, entree, correctionsIgnorees: true };
+    if (!Array.isArray(c['corrections']) || c['corrections'].length < 1 || c['corrections'].length > MAX_CORRECTIONS) return { ok: false, message: `corrections : 1 à ${MAX_CORRECTIONS} corrections` };
+    if (c['corrections'].some((x) => !x || typeof x !== 'object' || Array.isArray(x))) return { ok: false, message: 'corrections : objets attendus' };
+    entree.corrections = c['corrections'] as unknown[];
+    const r = c['relecture'];
+    if (r !== undefined && r !== null) {
+      if (typeof r !== 'object' || Array.isArray(r)) return { ok: false, message: 'relecture : objet attendu' };
+      const ro = r as Obj;
+      const t = (v: unknown, max: number) => (typeof v === 'string' && v.length <= max ? v : null);
+      entree.relecture = {
+        modele: t(ro['modele'], 80),
+        date: typeof ro['date'] === 'string' && RE_DATE_ISO.test(ro['date']) ? ro['date'] : null,
+        relectureId: typeof ro['relectureId'] === 'string' && RE_UUID.test(ro['relectureId']) ? ro['relectureId'] : null,
+      };
+    }
+  }
   return { ok: true, entree };
 }
 
@@ -139,9 +173,11 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   if (req.method !== 'POST') return refus(405, 'methode', 'POST attendu.');
   let corps: unknown;
   try { corps = await req.json(); } catch { return refus(400, 'requete_invalide', 'corps JSON illisible'); }
-  const e = lireEntree(corps, d.userId);
+  const e = lireEntree(corps, d.userId, { correctionsAutorisees: req.headers.get(ENTETE_RELECTURE) === 'validee' });
   if (!e.ok) return refus(400, 'requete_invalide', e.message);
   const entree = e.entree;
+  if (e.correctionsIgnorees) console.warn('[import-plans-v1] corrections reçues sans validation de l’utilisateur : ignorées');
+  const corrige = Boolean(entree.corrections?.length);
 
   // 1. Fichiers (RLS) + plafonds (taille) ; une planche lourde part au service moteur (intégration MPP 3).
   const fichiers = new Map<string, Uint8Array>();
@@ -185,6 +221,9 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   // 2 bis. Planche lourde : file du service moteur (rien n'est analysé ici).
   let r: ResultatAnalyse;
   let viaMoteur: Obj | null = null;
+  if (versMoteur && corrige) {
+    return refus(422, 'corrections_planche_lourde', 'Cette planche est lue par le service moteur : les corrections de la relecture ne peuvent pas encore y être enregistrées. Elles restent visibles dans la relecture ; rien n’est modifié.');
+  }
   if (versMoteur && d.moteur) {
     const m = await passerParLeMoteur(d.moteur, entree, versMoteur, projetId && projet ? projetId : null, courante);
     if (m.reponse) return m.reponse;
@@ -207,7 +246,10 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   // 3. Analyse par le module pur du Studio.
   const maintenant = (d.maintenant ?? (() => new Date()))().toISOString();
   r = await d.module.executerAnalyserPlan(
-    { pieces_jointes: entree.pieces_jointes, ...(entree.adresse ? { adresse: entree.adresse } : {}), ...(entree.reponses ? { reponses: entree.reponses } : {}), ...(entree.enregistrer === false ? { enregistrer: false } : {}) },
+    {
+      pieces_jointes: entree.pieces_jointes, ...(entree.adresse ? { adresse: entree.adresse } : {}), ...(entree.reponses ? { reponses: entree.reponses } : {}), ...(entree.enregistrer === false ? { enregistrer: false } : {}),
+      ...(corrige ? { corrections: entree.corrections, relecture: entree.relecture ?? {} } : {}),
+    },
     {
       lireFichier: async (chemin) => {
         const octets = fichiers.get(chemin);
@@ -229,7 +271,8 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   if (!projetId || !projet) {
     enregistrement = { enregistre: false, projetId: null, raison: entree.conversation_id ? 'conversation non rattachée à un projet : le plan est lu, rien n’est enregistré' : 'aucune conversation indiquée : rien n’est enregistré' };
   } else if (!graphe) {
-    enregistrement = { enregistre: false, projetId, raison: entree.enregistrer === false ? 'enregistrement non demandé' : 'plan non exploitable ou maquette non construite : aucune version préparée' };
+    const aucuneCorrection = corrige && !((data['corrections'] as Obj | undefined)?.['appliquees'] as unknown[] | undefined)?.length;
+    enregistrement = { enregistre: false, projetId, raison: entree.enregistrer === false ? 'enregistrement non demandé' : aucuneCorrection ? 'aucune correction applicable à la lecture actuelle du plan : rien n’est enregistré' : 'plan non exploitable ou maquette non construite : aucune version préparée' };
   } else {
     // Première version v2 d'un projet dont la version courante est v1 : le graphe v2 vient du plan SEUL (rien du v1
     // n'est repris, la version v1 reste dans l'historique) ; il est numéroté à la suite de la version courante.
@@ -240,10 +283,19 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
       rev['number'] = (revParent ?? 0) + 1;
       rev['previousNumber'] = revParent;
     }
+    const fichier = String(data['plan'] && (data['plan'] as Obj)['fichier'] || 'plan');
+    const nbCorr = corrige ? (((data['corrections'] as Obj | undefined)?.['appliquees'] as unknown[] | undefined)?.length ?? 0) : 0;
+    const noteV1 = precedentV2 || !courante ? null : 'Première version ProjectGraph v2 du projet, issue du plan importé seul (la version précédente, v1, n’est pas reprise).';
+    // RELECTURE-PLANS-2 : une version corrigée est une décision de l'utilisateur (origine « utilisateur ») ; sa note dit
+    // la provenance. Les versions précédentes restent (nouvelle version, rien n'est écrasé).
     const corpsVersion = {
       ...(courante ? { parentN: Number(courante['n']) } : {}),
-      graphe: doc, origine: 'import', libelle: `Plan importé : ${String(data['plan'] && (data['plan'] as Obj)['fichier'] || 'plan')}`.slice(0, 200),
-      note: precedentV2 || !courante ? null : 'Première version ProjectGraph v2 du projet, issue du plan importé seul (la version précédente, v1, n’est pas reprise).',
+      graphe: doc,
+      origine: corrige ? 'utilisateur' : 'import',
+      libelle: (corrige ? `Plan corrigé après relecture : ${fichier}` : `Plan importé : ${fichier}`).slice(0, 200),
+      note: corrige
+        ? `Corrigé par l’utilisateur après relecture Sonnet : ${nbCorr} correction${nbCorr > 1 ? 's' : ''} validée${nbCorr > 1 ? 's' : ''} pièce par pièce.${noteV1 ? ` ${noteV1}` : ''}`.slice(0, 2000)
+        : noteV1,
     };
     const rep = await traiterProjetCore(new Request(`https://local/projet-core-v1/projets/${projetId}/versions`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpsVersion),

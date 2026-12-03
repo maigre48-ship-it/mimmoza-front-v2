@@ -9,11 +9,14 @@
 // débité est TOUJOURS celui du JWT vérifié, jamais une valeur du corps.
 // MODÈLE : COPILOT_MODEL_SONNET, sinon le modèle Sonnet du chat (modelesDesPaliers : ANTHROPIC_MODEL, puis claude-sonnet-4-6).
 // SECRET : ANTHROPIC_API_KEY (existant). Aucun secret n'est journalisé.
+// MÉMOIRE (RELECTURE-PLANS-2) : table public.plan_relectures (migration 20261203100000_plan_relectures.sql), lue et
+// écrite avec la clé de service, TOUJOURS filtrée sur l'utilisateur du JWT vérifié. Table absente : pas de mémoire
+// (la relecture marche comme avant).
 // =============================================================================
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { identifierAppelant, reponseNonAutorise } from '../_shared/auth/appelant.ts';
 import { modelesDesPaliers } from '../_shared/registre/tarifs.ts';
-import { CORS, traiterRelecture, type ResultatReservation } from './handler.ts';
+import { CORS, traiterRelecture, type LigneRelecture, type ResultatReservation } from './handler.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1/messages';
@@ -81,6 +84,26 @@ Deno.serve(async (req: Request) => {
           signal: AbortSignal.timeout(120_000),
         });
         return { status: r.status, json: await r.json().catch(() => null) };
+      },
+      memoire: {
+        chercher: async ({ pieceJointe, page, empreinte }) => {
+          const { data, error } = await admin.from('plan_relectures')
+            .select('id, page, relecture, decisions, application, cout_jetons, cout_jetons_reserves, cout_eur_ht, modele, cree_le')
+            .eq('user_id', userId).eq('piece_jointe', pieceJointe).eq('page', page).eq('empreinte_plan', empreinte)
+            .order('cree_le', { ascending: false }).limit(1).maybeSingle();
+          if (error) throw new Error(error.message);
+          return (data as LigneRelecture | null) ?? null;
+        },
+        enregistrer: async (r) => {
+          const { data, error } = await admin.from('plan_relectures').insert({
+            user_id: userId, piece_jointe: r.pieceJointe, page: r.page, niveau_id: r.niveauId, empreinte_plan: r.empreinte,
+            conversation_id: r.conversationId, appel_id: r.appelId, version: r.relecture.version, relecture: r.relecture,
+            cout_jetons: r.coutJetons, cout_jetons_reserves: r.coutJetonsReserves, cout_eur_ht: r.coutEurHT,
+            jetons_entree: r.jetonsEntree, jetons_sortie: r.jetonsSortie, modele: r.modele,
+          }).select('id, cree_le').single();
+          if (error || !data) throw new Error(error?.message ?? 'insertion refusée');
+          return { id: String(data.id), cree_le: String(data.cree_le) };
+        },
       },
       conversationDeLAppelant: async (id) => {
         const { data } = await utilisateur.from('copilot_conversations').select('id').eq('id', id).maybeSingle();

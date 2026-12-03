@@ -11,9 +11,15 @@
 // =============================================================================
 
 export type NatureValeur = 'mesure' | 'lu' | 'deduit' | 'hypothese';
-export interface PieceCarte { readonly nom: string | null; readonly surface: number | null; readonly nature: NatureValeur | null; readonly isolee: boolean }
+export interface PieceCarte {
+  readonly nom: string | null; readonly surface: number | null; readonly nature: NatureValeur | null; readonly isolee: boolean;
+  /** RELECTURE-PLANS-2 : identifiant de la pièce dans la lecture (stable pour un même fichier relu avec les mêmes réponses) ; absent des cartes plus anciennes. */
+  readonly id?: string | null;
+}
 export interface NiveauCarte {
   readonly id: string; readonly libelle: string; readonly murs: number; readonly ouvertures: number;
+  /** RELECTURE-PLANS-2 : page du document (PDF) d'où vient le niveau ; null ou absente si elle n'est pas connue. */
+  readonly page?: number | null;
   readonly hauteurSousPlafond: { readonly valeur: number | null; readonly nature: NatureValeur | null } | null;
   readonly pieces: readonly PieceCarte[]; readonly svg: string | null;
 }
@@ -70,13 +76,15 @@ export function validerCartePlan(brut: unknown): CartePlan | null {
     for (const pBrut of Array.isArray(n['pieces']) ? n['pieces'].slice(0, 200) : []) {
       const p = obj(pBrut);
       if (!p) continue;
-      pieces.push({ nom: txt(p['nom'], 120), surface: nb(p['surface']), nature: nature(p['nature']), isolee: p['isolee'] === true });
+      const id = txt(p['id'], 160);
+      pieces.push({ nom: txt(p['nom'], 120), surface: nb(p['surface']), nature: nature(p['nature']), isolee: p['isolee'] === true, ...(id ? { id } : {}) });
     }
     niveaux.push({
       id: txt(n['id'], 80) ?? `n${niveaux.length}`, libelle: txt(n['libelle'], 120) ?? `Niveau ${niveaux.length + 1}`,
       murs: ent(n['murs'], 100_000), ouvertures: ent(n['ouvertures'], 100_000),
       hauteurSousPlafond: hsp ? { valeur: nb(hsp['valeur']), nature: nature(hsp['nature']) } : null,
       pieces, svg: svgSur(n['svg']),
+      ...(typeof n['page'] === 'number' && Number.isInteger(n['page']) && n['page'] >= 1 && n['page'] <= 500 ? { page: n['page'] } : {}),
     });
   }
   const ech = obj(c['echelle']);

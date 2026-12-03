@@ -141,7 +141,8 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
   // UI-2 : blocs validés (sorties d'outils, flux, ```mimmoza-blocs```) ; texte sans les blocs techniques.
   const rendus = useMemo(() => extraireRendus(message), [message]);
   // RELECTURE-PLANS-1 : pièce jointe relisible de chaque carte « plan reconnu » (relecture visuelle, validée pièce par pièce).
-  const sourcesRelecture = useMemo(() => (rendus.plans.length ? sourcesRelecturePlans(message.toolCalls, message.createdAt, Date.now()) : []), [rendus.plans.length, message.toolCalls, message.createdAt]);
+  // RELECTURE-PLANS-2 : avec l'entrée de la lecture (mêmes fichiers et réponses) pour écrire les corrections dans le projet.
+  const sourcesRelecture = useMemo(() => (rendus.plans.length ? sourcesRelecturePlans(message.toolCalls, message.createdAt, Date.now(), { avecEntree: true }) : []), [rendus.plans.length, message.toolCalls, message.createdAt]);
   // VIS-60 / VIS-71 : Mimmo propose le dossier client (outil studio_dossier_client, `pret`) → le bouton de l'Espace 3D
   // se met en évidence. Une fois par appel ; aucune préparation automatique.
   useEffect(() => {

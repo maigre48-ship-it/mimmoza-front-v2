@@ -431,6 +431,22 @@ export function validerReponse(brut: unknown, plan: PlanResume): { ok: true; rel
   return { ok: true, relecture: { version: VERSION_RELECTURE, lisible, pieces, ajouts, rejetees, remarque } };
 }
 
+// ── RELECTURE-PLANS-2 : mémoire du serveur ───────────────────────────────────
+
+/**
+ * Empreinte (SHA-256 hex) d'une relecture : version, page relue et résumé VALIDÉ du niveau (ordre des clés fixé par
+ * validerEntreeRelecture). Même fichier + même page + même lecture = même empreinte : la relecture mémorisée est rendue
+ * sans nouveau débit. WebCrypto (Deno, Node ≥ 19, navigateurs).
+ */
+export async function empreinteRelecture(e: Pick<EntreeRelecture, 'plan' | 'page'>): Promise<string> {
+  const texte = JSON.stringify({ v: VERSION_RELECTURE, page: e.page, plan: e.plan });
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texte)));
+  return [...h].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Identifiant d'appel de l'outil de lecture (clé d'affichage de la mémoire), sans confiance. */
+export const lireAppelId = (v: unknown): string | null => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(v) ? v : null);
+
 /** Nombre de propositions à valider par l'utilisateur. */
 export const propositions = (r: RelectureValidee): CorrectionPiece[] =>
   [...r.pieces.filter((p) => p.verdict !== 'ok' && p.verdict !== 'non_relue'), ...r.ajouts];

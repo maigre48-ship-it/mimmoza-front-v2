@@ -11,6 +11,13 @@
 //   · `messageCorrectionsValidees` : le seul effet des corrections acceptées est un message lisible envoyé au chat ;
 //   · `lireReponseRelecture` : réponse de relire-plan-v1 validée sans confiance, messages d'erreur en français ;
 //   · mémoire locale du résultat (une relecture payée n'est pas relancée en rouvrant la conversation).
+// RELECTURE-PLANS-2 :
+//   · la carte porte l'IDENTIFIANT de chaque pièce et la PAGE du document de chaque niveau : le résumé désigne les pièces
+//     par leurs identifiants (`p1, p2…` seulement pour une carte plus ancienne), la page relue est celle du niveau ;
+//   · `correctionsPourProjet` : corrections ACCEPTÉES → corrections du plan, écrites dans une NOUVELLE version du projet
+//     par import-plans-v1 (provenance « corrigé par l'utilisateur après relecture Sonnet ») ; `lireReponseApplication`
+//     relit la réponse sans confiance ;
+//   · mémoire SERVEUR (table plan_relectures, si elle existe) : `depuisLigneServeur` ; la mémoire locale reste le repli.
 // =============================================================================
 import { validerCartePlan, type CartePlan, type NiveauCarte } from './cartePlan.ts';
 import type { CorrectionPiece, PlanResume, RelectureValidee, VerdictAffiche } from '../../../../supabase/functions/_shared/plans/relecture.ts';
@@ -34,6 +41,20 @@ export interface SourceRelecture {
   readonly type: 'pdf' | 'image';
   /** Plan lu à l'instant : relecture lancée sans clic (décision du 03/12 : relecture systématique). */
   readonly recent: boolean;
+  /** RELECTURE-PLANS-2 : entrée de la lecture (mêmes fichiers, adresse et réponses : mêmes identifiants de pièce). */
+  readonly entree?: EntreeLecture;
+}
+/** Entrée de l'appel de lecture qui a produit la carte (relue sans confiance). */
+export interface EntreeLecture { readonly pieces_jointes: readonly string[]; readonly adresse?: string; readonly reponses?: Readonly<Record<string, unknown>> }
+
+/** Entrée de l'outil de lecture relue sans confiance ; null si elle est inutilisable. */
+export function entreeLecture(input: unknown): EntreeLecture | null {
+  const i = obj(input);
+  const pj = i?.['pieces_jointes'];
+  if (!Array.isArray(pj) || pj.length < 1 || pj.length > 12 || pj.some((c) => typeof c !== 'string' || c.length < 3 || c.length > 300)) return null;
+  const adresse = txt(i!['adresse'], 300);
+  const reponses = obj(i!['reponses']);
+  return { pieces_jointes: pj as string[], ...(adresse ? { adresse } : {}), ...(reponses ? { reponses } : {}) };
 }
 
 const RE_RELISIBLE = /\.(pdf|png|jpe?g)$/i;
@@ -53,6 +74,8 @@ export function sourcesRelecturePlans(
   toolCalls: readonly { readonly id?: string; readonly status: string; readonly output?: unknown; readonly input?: unknown }[],
   creeLe: string | number | null | undefined,
   maintenantMs: number,
+  /** RELECTURE-PLANS-2 : joindre l'entrée de la lecture (pour écrire les corrections dans le projet). */
+  options: { readonly avecEntree?: boolean } = {},
 ): (SourceRelecture | null)[] {
   const t = typeof creeLe === 'number' ? creeLe : typeof creeLe === 'string' ? Date.parse(creeLe) : NaN;
   const recent = Number.isFinite(t) && maintenantMs - t >= -60_000 && maintenantMs - t <= FENETRE_AUTOMATIQUE_MS;
@@ -64,18 +87,30 @@ export function sourcesRelecturePlans(
     const c = validerCartePlan(o['mimmoza_plan']);
     if (!c) continue;
     const s = tc.id ? sourcePourCarte(tc.input, c) : null;
-    out.push(s && tc.id ? { ...s, appelId: tc.id, recent } : null);
+    const entree = options.avecEntree ? entreeLecture(tc.input) : null;
+    out.push(s && tc.id ? { ...s, appelId: tc.id, recent, ...(entree ? { entree } : {}) } : null);
   }
   return out;
 }
 
-/** Résumé d'un niveau de la carte pour la relecture (identifiants p1, p2… dans l'ordre des pièces affichées). */
+/**
+ * RELECTURE-PLANS-2 : la carte porte-t-elle des identifiants de pièce utilisables (toutes les pièces relues, uniques,
+ * 80 caractères au plus) ? Sinon le résumé numérote les pièces (p1, p2…) et les corrections ne peuvent pas être
+ * écrites dans le projet (seulement envoyées en message).
+ */
+export function identifiantsStables(niveau: NiveauCarte): boolean {
+  const ids = niveau.pieces.slice(0, 80).map((p) => p.id);
+  return ids.length > 0 && ids.every((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 80) && new Set(ids).size === ids.length;
+}
+
+/** Résumé d'un niveau de la carte pour la relecture (identifiants de la carte, sinon p1, p2… dans l'ordre affiché). */
 export function planResumeDeNiveau(carte: CartePlan, niveau: NiveauCarte): PlanResume {
+  const stables = identifiantsStables(niveau);
   return {
     niveau: { id: niveau.id, libelle: niveau.libelle },
     echelle: carte.echelle ? { metresParUnite: carte.echelle.valeur, nature: carte.echelle.nature } : null,
     pieces: niveau.pieces.slice(0, 80).map((p, k) => ({
-      id: `p${k + 1}`,
+      id: stables ? p.id as string : `p${k + 1}`,
       nom: p.nom,
       surfaceEcrite: p.nature === 'lu' ? p.surface : null,
       aireMesuree: p.nature === 'mesure' ? p.surface : null,
@@ -92,6 +127,16 @@ export function pageParDefaut(indexNiveau: number, nbPages: number, nbNiveaux: n
   const n = Math.max(1, Math.floor(nbPages));
   if (n === 1) return { page: 1, certaine: true };
   return { page: Math.min(n, Math.max(1, indexNiveau + 1)), certaine: n === nbNiveaux };
+}
+
+/**
+ * RELECTURE-PLANS-2 : page à relire pour un niveau. La page écrite dans la carte (page du document d'où vient le
+ * niveau) fait foi quand elle existe dans le fichier ; sinon, correspondance par rang (pageParDefaut).
+ */
+export function pageDuNiveau(niveau: NiveauCarte, indexNiveau: number, nbPages: number, nbNiveaux: number): { page: number; certaine: boolean; source: 'carte' | 'rang' } {
+  const n = Math.max(1, Math.floor(nbPages));
+  if (typeof niveau.page === 'number' && niveau.page >= 1 && niveau.page <= n) return { page: niveau.page, certaine: true, source: 'carte' };
+  return { ...pageParDefaut(indexNiveau, n, nbNiveaux), source: 'rang' };
 }
 
 /** Côté long de l'image envoyée à la relecture (px), comme COTE_LONG_MAX_PX du serveur. */
@@ -148,11 +193,97 @@ export function messageCorrectionsValidees(fichier: string, niveau: string, r: R
   return `Corrections que je valide après relecture du plan « ${fichier} » (${niveau}) :\n${lignes.join('\n')}\nTiens-en compte pour la suite.`;
 }
 
+// ── RELECTURE-PLANS-2 : écrire les corrections acceptées dans le projet ──────
+
+/** Correction du plan (forme lue par le module du Studio, appliquerCorrections). */
+export interface CorrectionProjet {
+  readonly niveauId: string;
+  readonly pieceId: string | null;
+  readonly genre: 'nom' | 'surface_ecrite' | 'piece_manquante' | 'piece_en_trop' | 'contour_douteux';
+  readonly nomAttendu?: string | null;
+  readonly nom?: string;
+  readonly surfaceM2?: number;
+  readonly texteLu: string | null;
+  readonly justification: string | null;
+}
+
+/**
+ * Corrections ACCEPTÉES → corrections du plan. Vide si la carte n'a pas d'identifiants de pièce stables (carte plus
+ * ancienne) : les corrections ne peuvent alors qu'être envoyées en message.
+ */
+export function correctionsPourProjet(niveau: NiveauCarte, r: RelectureValidee, d: Decisions): CorrectionProjet[] {
+  if (!identifiantsStables(niveau)) return [];
+  const connues = new Map(niveau.pieces.map((p) => [p.id as string, p]));
+  const out: CorrectionProjet[] = [];
+  for (const c of correctionsAcceptees(r, d)) {
+    const base = { niveauId: niveau.id, texteLu: c.texteLu, justification: c.justification };
+    if (c.verdict === 'piece_manquante') {
+      if (!c.nomVu) continue;
+      out.push({ ...base, pieceId: null, genre: 'piece_manquante', nom: c.nomVu, ...(c.surfaceVueM2 !== null ? { surfaceM2: c.surfaceVueM2 } : {}) });
+      continue;
+    }
+    const p = c.pieceId ? connues.get(c.pieceId) : undefined;
+    if (!p) continue;
+    const designee = { ...base, pieceId: c.pieceId, nomAttendu: p.nom };
+    if (c.verdict === 'nom_a_corriger' && c.nomVu) out.push({ ...designee, genre: 'nom', nom: c.nomVu });
+    else if (c.verdict === 'surface_a_corriger' && c.surfaceVueM2 !== null) out.push({ ...designee, genre: 'surface_ecrite', surfaceM2: c.surfaceVueM2 });
+    else if (c.verdict === 'piece_en_trop') out.push({ ...designee, genre: 'piece_en_trop' });
+    else if (c.verdict === 'contour_douteux') out.push({ ...designee, genre: 'contour_douteux' });
+  }
+  return out;
+}
+
+/** Résultat de l'écriture dans le projet, gardé avec la relecture. */
+export interface ApplicationProjet {
+  readonly enregistre: boolean;
+  readonly versionN: number | null;
+  readonly appliquees: number;
+  readonly refusees: readonly string[];
+  /** Phrase affichée (version enregistrée, ou raison du non-enregistrement). */
+  readonly message: string;
+  readonly date: string;
+}
+export type ResultatApplication = { readonly ok: true; readonly application: ApplicationProjet } | { readonly ok: false; readonly message: string };
+
+/** Réponse HTTP de import-plans-v1 (corrections) → résultat affichable ; relue sans confiance. */
+export function lireReponseApplication(statut: number, corps: unknown, maintenantIso: string): ResultatApplication {
+  const c = obj(corps);
+  if (statut !== 200 || c?.['ok'] !== true) {
+    const message = txt(c?.['message'], 400) ?? (statut === 401 ? 'Votre session a expiré : reconnectez-vous pour enregistrer les corrections.' : 'Les corrections n’ont pas pu être enregistrées. Rien n’a été modifié.');
+    return { ok: false, message };
+  }
+  const e = obj(c['enregistrement']);
+  const data = obj(obj(c['resultat'])?.['data']);
+  const corr = obj(data?.['corrections']);
+  const appliquees = Array.isArray(corr?.['appliquees']) ? (corr!['appliquees'] as unknown[]).length : 0;
+  const refusees = (Array.isArray(corr?.['refusees']) ? corr!['refusees'] as unknown[] : []).map((x) => txt(obj(x)?.['raison'], 300)).filter((x): x is string => !!x).slice(0, 20);
+  const enregistre = e?.['enregistre'] === true;
+  const versionN = nb(obj(e?.['version'])?.['n']);
+  const raison = txt(e?.['raison'], 400);
+  const s = (n: number) => (n > 1 ? 's' : '');
+  const message = enregistre && versionN !== null
+    ? `${appliquees} correction${s(appliquees)} enregistrée${s(appliquees)} dans la version ${versionN} du projet (les versions précédentes restent).`
+    : `Corrections non enregistrées : ${raison ?? 'raison inconnue'}.`;
+  return { ok: true, application: { enregistre: enregistre && versionN !== null, versionN, appliquees, refusees, message, date: maintenantIso } };
+}
+
+/** Corps envoyé à import-plans-v1 pour écrire les corrections (mêmes fichiers, adresse et réponses que la lecture). */
+export function corpsApplication(entree: EntreeLecture, corrections: readonly CorrectionProjet[], o: { conversationId?: string | null; modele?: string | null; date?: string | null; relectureId?: string | null }): Record<string, unknown> {
+  return {
+    pieces_jointes: entree.pieces_jointes, ...(entree.adresse ? { adresse: entree.adresse } : {}), ...(entree.reponses ? { reponses: entree.reponses } : {}),
+    ...(o.conversationId ? { conversation_id: o.conversationId } : {}),
+    corrections,
+    relecture: { modele: o.modele ?? null, date: o.date ?? null, relectureId: o.relectureId ?? null },
+  };
+}
+
 // ── Réponse du serveur ───────────────────────────────────────────────────────
 
 export interface CoutRelecture { readonly jetons: number; readonly jetonsReserves: number; readonly eurHT: number }
+/** RELECTURE-PLANS-2 : relecture retrouvée dans la mémoire du serveur (aucun nouveau débit) ; identifiant de la ligne. */
+export interface InfosServeur { readonly serveurId: string | null; readonly dejaRelue: boolean; readonly modele: string | null; readonly date: string | null; readonly decisions: Decisions }
 export type ResultatRelecture =
-  | { readonly ok: true; readonly relecture: RelectureValidee; readonly cout: CoutRelecture }
+  | { readonly ok: true; readonly relecture: RelectureValidee; readonly cout: CoutRelecture; readonly serveur?: InfosServeur }
   | { readonly ok: false; readonly code: string; readonly message: string };
 
 const VERDICTS_AFFICHES: readonly VerdictAffiche[] = ['ok', 'nom_a_corriger', 'surface_a_corriger', 'piece_manquante', 'piece_en_trop', 'contour_douteux', 'non_relue'];
@@ -189,7 +320,13 @@ export function lireReponseRelecture(statut: number, corps: unknown): ResultatRe
     const relecture = relectureSure(c['relecture']);
     const k = obj(c['cout']);
     const jetons = nb(k?.['jetons']), reserves = nb(k?.['jetons_reserves']), eur = nb(k?.['eur_ht']);
-    if (relecture && jetons !== null && reserves !== null && eur !== null) return { ok: true, relecture, cout: { jetons, jetonsReserves: reserves, eurHT: eur } };
+    if (relecture && jetons !== null && reserves !== null && eur !== null) {
+      const mem = obj(c['memoire']);
+      const serveur: InfosServeur | null = mem || c['deja_relue'] === true || typeof k?.['modele'] === 'string'
+        ? { serveurId: txt(mem?.['id'], 80), dejaRelue: c['deja_relue'] === true, modele: txt(k?.['modele'], 80), date: txt(mem?.['cree_le'], 40), decisions: decisionsSures(mem?.['decisions']) }
+        : null;
+      return { ok: true, relecture, cout: { jetons, jetonsReserves: reserves, eurHT: eur }, ...(serveur ? { serveur } : {}) };
+    }
     return { ok: false, code: 'reponse_illisible', message: 'La relecture a répondu dans un format inattendu.' };
   }
   const code = txt(c?.['code'], 60) ?? (statut === 401 ? 'non_authentifie' : 'erreur');
@@ -204,7 +341,52 @@ export const libelleCout = (c: CoutRelecture): string =>
 // ── Mémoire locale ───────────────────────────────────────────────────────────
 
 export interface Memoire { getItem(k: string): string | null; setItem(k: string, v: string): void }
-export interface RelectureMemorisee { readonly page: number; readonly relecture: RelectureValidee; readonly cout: CoutRelecture; readonly decisions: Decisions; readonly envoye: boolean }
+export interface RelectureMemorisee {
+  readonly page: number; readonly relecture: RelectureValidee; readonly cout: CoutRelecture; readonly decisions: Decisions; readonly envoye: boolean;
+  /** RELECTURE-PLANS-2 : ligne de la mémoire du serveur (plan_relectures), si elle existe. */
+  readonly serveurId?: string | null;
+  /** RELECTURE-PLANS-2 : relecture retrouvée sans nouveau débit. */
+  readonly dejaRelue?: boolean;
+  readonly modele?: string | null;
+  readonly date?: string | null;
+  /** RELECTURE-PLANS-2 : corrections écrites dans le projet. */
+  readonly application?: ApplicationProjet | null;
+}
+
+/** Décisions relues sans confiance. */
+export function decisionsSures(v: unknown): Decisions {
+  const out: Record<string, Decision> = {};
+  for (const [id, d] of Object.entries(obj(v) ?? {}).slice(0, 200)) if ((d === 'accepte' || d === 'refuse') && id.length <= 160) out[id] = d;
+  return out;
+}
+function applicationSure(v: unknown): ApplicationProjet | null {
+  const a = obj(v);
+  if (!a || typeof a['enregistre'] !== 'boolean') return null;
+  const message = txt(a['message'], 600);
+  if (!message) return null;
+  return {
+    enregistre: a['enregistre'], versionN: nb(a['versionN']), appliquees: nb(a['appliquees']) ?? 0,
+    refusees: (Array.isArray(a['refusees']) ? a['refusees'] : []).map((x) => txt(x, 300)).filter((x): x is string => !!x).slice(0, 20),
+    message, date: txt(a['date'], 40) ?? '',
+  };
+}
+
+/**
+ * RELECTURE-PLANS-2 : ligne de la table plan_relectures (mémoire du serveur) → relecture mémorisée ; null si elle est
+ * inutilisable. Colonnes : id, page, relecture, decisions, cout_jetons, cout_jetons_reserves, cout_eur_ht, modele,
+ * cree_le, application.
+ */
+export function depuisLigneServeur(v: unknown): RelectureMemorisee | null {
+  const l = obj(v);
+  const relecture = relectureSure(l?.['relecture']);
+  const page = nb(l?.['page']);
+  const jetons = nb(l?.['cout_jetons']), reserves = nb(l?.['cout_jetons_reserves']), eur = typeof l?.['cout_eur_ht'] === 'string' ? Number(l['cout_eur_ht']) : nb(l?.['cout_eur_ht']);
+  if (!l || !relecture || page === null || jetons === null || reserves === null || eur === null || !Number.isFinite(eur)) return null;
+  return {
+    page, relecture, cout: { jetons, jetonsReserves: reserves, eurHT: eur }, decisions: decisionsSures(l['decisions']), envoye: false,
+    serveurId: txt(l['id'], 80), dejaRelue: true, modele: txt(l['modele'], 80), date: txt(l['cree_le'], 40), application: applicationSure(l['application']),
+  };
+}
 
 export const cleMemoire = (appelId: string, niveauId: string) => `mimmoza.relecture-plan.v1:${appelId}:${niveauId}`;
 
@@ -215,9 +397,16 @@ export function lireMemoire(m: Memoire | null | undefined, cle: string): Relectu
     const k = obj(v?.['cout']);
     const page = nb(v?.['page']);
     if (!v || !relecture || !k || page === null) return null;
-    const decisions: Record<string, Decision> = {};
-    for (const [id, d] of Object.entries(obj(v['decisions']) ?? {})) if (d === 'accepte' || d === 'refuse') decisions[id] = d;
-    return { page, relecture, cout: { jetons: nb(k['jetons']) ?? 0, jetonsReserves: nb(k['jetonsReserves']) ?? 0, eurHT: nb(k['eurHT']) ?? 0 }, decisions, envoye: v['envoye'] === true };
+    const decisions = decisionsSures(v['decisions']);
+    const application = applicationSure(v['application']);
+    return {
+      page, relecture, cout: { jetons: nb(k['jetons']) ?? 0, jetonsReserves: nb(k['jetonsReserves']) ?? 0, eurHT: nb(k['eurHT']) ?? 0 }, decisions, envoye: v['envoye'] === true,
+      ...(txt(v['serveurId'], 80) ? { serveurId: txt(v['serveurId'], 80) } : {}),
+      ...(v['dejaRelue'] === true ? { dejaRelue: true } : {}),
+      ...(txt(v['modele'], 80) ? { modele: txt(v['modele'], 80) } : {}),
+      ...(txt(v['date'], 40) ? { date: txt(v['date'], 40) } : {}),
+      ...(application ? { application } : {}),
+    };
   } catch { return null; }
 }
 

@@ -5,7 +5,7 @@
 // Logique sans Deno ni réseau : `traiterRelecture` reçoit l'appelant VÉRIFIÉ (index.ts) et ses ports INJECTÉS
 // (réservation, règlement et remboursement des jetons ; appel à Anthropic). Les tests simulent tout.
 //
-//   POST { image_png_base64, plan, page?, conversation_id? }
+//   POST { image_png_base64, plan, page?, conversation_id?, piece_jointe?, appel_id? }
 //   → 200 { ok: true, relecture, cout: { jetons, jetons_reserves, eur_ht, jetons_entree, jetons_sortie, modele } }
 //   → 400 requete_invalide · 402 solde_insuffisant · 413 trop_couteux · 502 relecture_impossible (rien débité)
 //
@@ -15,12 +15,22 @@
 //   3. appel à Sonnet ; échec réseau, réponse sans sortie exploitable → REMBOURSEMENT intégral (rien n'a été vu) ;
 //   4. sinon RÈGLEMENT au coût RÉEL (jetons du champ usage, même formule que le chat) ; la différence est rendue.
 // Aucune correction n'est appliquée ici : la réponse porte des PROPOSITIONS que l'utilisateur valide sur le site.
+// RELECTURE-PLANS-2 — MÉMOIRE DU SERVEUR (table plan_relectures, migration 20261203100000, port `memoire` facultatif) :
+//   · entrée facultative { piece_jointe (dossier de l'appelant), appel_id } ;
+//   · AVANT toute réservation : même pièce jointe + même page + même résumé (empreinteRelecture) déjà relus par cet
+//     utilisateur → la relecture mémorisée est rendue (deja_relue: true, debit_jetons: 0) : la même page n'est jamais
+//     refacturée ;
+//   · après règlement : la relecture (propositions, coût, modèle, date) est enregistrée ; décisions de l'utilisateur et
+//     écriture dans le projet sont ajoutées ensuite par le site (RLS : propriétaire seulement).
+//   · table absente (migration non appliquée) ou erreur : la relecture marche comme avant, `memoire: null` ; le site
+//     garde sa mémoire locale.
 // =============================================================================
 import {
-  construireDemande, debitRelecture, extraireSortieOutil, messageSoldeInsuffisant, plafondRelecture, usageReel,
-  validerEntreeRelecture, validerReponse, type RelectureValidee,
+  construireDemande, debitRelecture, empreinteRelecture, extraireSortieOutil, lireAppelId, messageSoldeInsuffisant, plafondRelecture, usageReel,
+  validerEntreeRelecture, validerReponse, VERSION_RELECTURE, type RelectureValidee,
 } from '../_shared/plans/relecture.ts';
 import { eurDepuisJetons } from '../_shared/billing/catalogue.ts';
+import { validerCheminPieceJointe } from '../_shared/documents/piecesJointes.ts';
 
 export const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -46,6 +56,26 @@ export interface DependancesRelecture {
   appelerAnthropic(corps: Record<string, unknown>): Promise<{ status: number; json: unknown }>;
   /** La conversation appartient-elle à l'appelant (RLS) ? Absente : la conversation n'est pas rattachée. */
   conversationDeLAppelant?(id: string): Promise<boolean>;
+  /** RELECTURE-PLANS-2 : mémoire du serveur (table plan_relectures) ; absente ou en erreur : pas de mémoire. */
+  readonly memoire?: MemoireRelectures | null;
+}
+
+/** Ligne mémorisée (colonnes de plan_relectures utiles à la réponse). */
+export interface LigneRelecture {
+  readonly id: string; readonly page: number; readonly relecture: unknown; readonly decisions: unknown; readonly application: unknown;
+  readonly cout_jetons: number; readonly cout_jetons_reserves: number; readonly cout_eur_ht: number | string; readonly modele: string; readonly cree_le: string;
+}
+export interface NouvelleRelecture {
+  readonly pieceJointe: string; readonly page: number; readonly niveauId: string; readonly empreinte: string;
+  readonly conversationId: string | null; readonly appelId: string | null; readonly relecture: RelectureValidee;
+  readonly coutJetons: number; readonly coutJetonsReserves: number; readonly coutEurHT: number;
+  readonly jetonsEntree: number | null; readonly jetonsSortie: number | null; readonly modele: string;
+}
+export interface MemoireRelectures {
+  /** Relecture déjà faite par l'appelant (même pièce jointe, page et empreinte) ; null si aucune. Lève si la table manque. */
+  chercher(c: { pieceJointe: string; page: number; empreinte: string }): Promise<LigneRelecture | null>;
+  /** Enregistre une relecture réglée ; rend la ligne créée (id, cree_le). Lève si la table manque. */
+  enregistrer(r: NouvelleRelecture): Promise<{ id: string; cree_le: string }>;
 }
 
 function json(corps: unknown, statut = 200): Response {
@@ -56,7 +86,13 @@ const refus = (statut: number, code: string, message: string, extra: Record<stri
 export interface ReponseRelecture {
   ok: true;
   relecture: RelectureValidee;
+  /** Coût de LA relecture (pour une relecture retrouvée : celui payé la première fois). */
   cout: { jetons: number; jetons_reserves: number; eur_ht: number; jetons_entree: number | null; jetons_sortie: number | null; modele: string };
+  /** RELECTURE-PLANS-2 : jetons débités par CET appel (0 pour une relecture retrouvée dans la mémoire). */
+  debit_jetons: number;
+  deja_relue: boolean;
+  /** Ligne de la mémoire du serveur ; null si la mémoire est indisponible (table absente) ou non demandée. */
+  memoire: { id: string; cree_le: string; decisions: unknown; application: unknown } | null;
 }
 
 /** Traite POST /relire-plan-v1. Ne lève pas : toute erreur devient une réponse JSON. */
@@ -69,6 +105,33 @@ export async function traiterRelecture(req: Request, d: DependancesRelecture): P
   if (!v.ok) return refus(400, 'requete_invalide', v.message);
   const entree = v.entree;
   if (entree.plan.pieces.length === 0) return refus(400, 'requete_invalide', 'Aucune pièce lue sur ce niveau : rien à relire.');
+  // RELECTURE-PLANS-2 : pièce jointe relue (dossier de l'appelant) et appel de lecture, pour la mémoire du serveur.
+  const c0 = corps as Record<string, unknown>;
+  let pieceJointe: string | null = null;
+  if (c0['piece_jointe'] !== undefined && c0['piece_jointe'] !== null) {
+    const pj = validerCheminPieceJointe(c0['piece_jointe'], d.userId);
+    if (!pj.ok) return refus(400, 'requete_invalide', `piece_jointe : ${pj.erreur}`);
+    pieceJointe = pj.chemin;
+  }
+  const appelId = lireAppelId(c0['appel_id']);
+  const avecMemoire = Boolean(d.memoire && pieceJointe && entree.page !== null);
+  const empreinte = avecMemoire ? await empreinteRelecture(entree) : null;
+  if (avecMemoire) {
+    let deja: LigneRelecture | null = null;
+    try { deja = await d.memoire!.chercher({ pieceJointe: pieceJointe!, page: entree.page!, empreinte: empreinte! }); }
+    catch (e) { console.warn('[relire-plan-v1] mémoire indisponible (lecture)', e instanceof Error ? e.message : String(e)); }
+    const rel = deja && deja.relecture && typeof deja.relecture === 'object' && (deja.relecture as Record<string, unknown>)['version'] === VERSION_RELECTURE ? deja.relecture as RelectureValidee : null;
+    if (deja && rel) {
+      const eur = typeof deja.cout_eur_ht === 'string' ? Number(deja.cout_eur_ht) : deja.cout_eur_ht;
+      const rep: ReponseRelecture = {
+        ok: true, relecture: rel,
+        cout: { jetons: deja.cout_jetons, jetons_reserves: deja.cout_jetons_reserves, eur_ht: Number.isFinite(eur) ? eur : eurDepuisJetons(deja.cout_jetons), jetons_entree: null, jetons_sortie: null, modele: deja.modele },
+        debit_jetons: 0, deja_relue: true,
+        memoire: { id: deja.id, cree_le: deja.cree_le, decisions: deja.decisions ?? {}, application: deja.application ?? null },
+      };
+      return json(rep);
+    }
+  }
 
   // Conversation : rattachée à la réservation seulement si elle appartient à l'appelant.
   const conv = (corps as Record<string, unknown>)['conversation_id'];
@@ -120,10 +183,24 @@ export async function traiterRelecture(req: Request, d: DependancesRelecture): P
     metadata: { source: 'relire-plan-v1', model: d.modele, inputTokens: usage?.entree ?? null, outputTokens: usage?.sortie ?? null, debit: jetons, plafond: plafond.jetons, page: entree.page, niveau: entree.plan.niveau.id },
   }).catch((e) => console.error('[relire-plan-v1] règlement échoué', e instanceof Error ? e.message : String(e)));
 
+  // 5. RELECTURE-PLANS-2 : mémoire du serveur (la relecture est rendue même si l'enregistrement échoue).
+  let memoire: ReponseRelecture['memoire'] = null;
+  if (avecMemoire) {
+    try {
+      const l = await d.memoire!.enregistrer({
+        pieceJointe: pieceJointe!, page: entree.page!, niveauId: entree.plan.niveau.id, empreinte: empreinte!, conversationId, appelId,
+        relecture: valide.relecture, coutJetons: jetons, coutJetonsReserves: plafond.jetons, coutEurHT: eurDepuisJetons(jetons),
+        jetonsEntree: usage?.entree ?? null, jetonsSortie: usage?.sortie ?? null, modele: d.modele,
+      });
+      memoire = { id: l.id, cree_le: l.cree_le, decisions: {}, application: null };
+    } catch (e) { console.warn('[relire-plan-v1] mémoire indisponible (écriture)', e instanceof Error ? e.message : String(e)); }
+  }
+
   const corpsReponse: ReponseRelecture = {
     ok: true,
     relecture: valide.relecture,
     cout: { jetons, jetons_reserves: plafond.jetons, eur_ht: eurDepuisJetons(jetons), jetons_entree: usage?.entree ?? null, jetons_sortie: usage?.sortie ?? null, modele: d.modele },
+    debit_jetons: jetons, deja_relue: false, memoire,
   };
   return json(corpsReponse);
 }
