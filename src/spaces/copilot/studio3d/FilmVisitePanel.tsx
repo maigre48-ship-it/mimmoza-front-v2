@@ -33,7 +33,7 @@ import {
   type ResultatImage, type ResultatVisite, type TravailStudio, type TypeTravail, type VueImage,
 } from '@/lib/studio/travaux';
 import './FilmVisitePanel.css';
-import { commandeLanceType, demandeDeDefilementFraiche } from './defilementPanneau';
+import { commandeLanceType, demandeDeDefilementFraiche, phraseLancementDansLeChat } from './defilementPanneau';
 // LOT X9 — image d'extension : jamais montrée sans vraie photo de la maison.
 import { extensionSansPhotoReelle } from './suiviRenduChat';
 import { photoRequiseDuResultat } from '@/lib/studio/photoReelle';
@@ -166,6 +166,9 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
     return () => window.removeEventListener('keydown', surTouche);
   }, [grand, visionneuse]);
   const [terrainManquant, setTerrainManquant] = useState(false);
+  // INTEGRATION-9 : lancement demandé dans la conversation alors que le terrain manquait — il part dès le terrain confirmé
+  // (le panneau ne porte plus de bouton « Lancer » : un seul endroit pour lancer, le fil du chat).
+  const [enAttenteTerrain, setEnAttenteTerrain] = useState<{ type: TypeTravail; options: unknown } | null>(null);
   const [lancement, setLancement] = useState(false);
   /** VIS-28 : rendu en échec en cours de relance (identifiant). */
   const [relance, setRelance] = useState<string | null>(null);
@@ -273,7 +276,8 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
     // UX-IMAGES-1 (remplace la garde VIS-57 côté site) : les thèmes non choisis partent en « Mimmo choisit ».
     const { habillage: habillageLance, parDefaut } = habillageAvecDefauts(habillage, new Date().toISOString());
     const terrain = parcelleRetenue(conversationId);
-    if (!terrain) { if (relanceDe) ouvrirFeuille(type); else setTerrainManquant(true); return; }
+    if (!terrain) { if (relanceDe) ouvrirFeuille(type); else { setTerrainManquant(true); setEnAttenteTerrain({ type, options }); } return; }
+    setEnAttenteTerrain(null);
     setLancement(true);
     if (parDefaut.length) deleguerParDefaut(parDefaut);
     if (relanceDe) setRelance(relanceDe);
@@ -306,17 +310,6 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
       setLancement(false);
       setRelance(null);
     }
-  };
-
-  const lancer = async () => {
-    if (!feuille || lancement) return;
-    // VIS-14 (I2) : image — `ambiance` retirée si elle n'a pas été choisie (brief projet, sinon journée, côté worker).
-    const optionsImage: OptionsImage = ambianceChoisie ? image : (({ ambiance: _a, ...reste }) => reste)(image);
-    if (feuille === 'film') majMemoireParcours(conversationId, { film: reglagesFilm(film) });
-    if (feuille === 'visite360') majMemoireParcours(conversationId, { visite: reglagesVisite(visite) });
-    // VIS-18b : `qualite: "apercu"` seulement pour un aperçu (finale : options identiques à avant).
-    const apercuFV = definitionFV === 'apercu' ? { qualite: 'apercu' as const } : {};
-    await lancerTravail(feuille, feuille === 'film' ? { ...film, ...apercuFV } : feuille === 'image' ? optionsImage : { ...visite, ...apercuFV });
   };
 
   /** VIS-28 — « Relancer » : même rendu, mêmes options que le rendu en échec (un clic, pas de nouvelle feuille). */
@@ -399,6 +392,12 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
   const confirmerTerrain = (terrain: ConfirmedTerrain & { adresse: string | null }) => {
     retenirParcelle(conversationId, terrain);
     setTerrainManquant(!parcelleRetenue(conversationId));
+    // INTEGRATION-9 : le lancement demandé dans la conversation part maintenant (aucun second clic dans le panneau).
+    if (enAttenteTerrain && parcelleRetenue(conversationId)) {
+      const attente = enAttenteTerrain;
+      setEnAttenteTerrain(null);
+      void lancerTravail(attente.type, attente.options);
+    }
   };
 
   const actifs = travaux.filter(t => estActif(t.statut));
@@ -539,9 +538,11 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
           </label>}
           {message && <p className="mzia-rendu__erreur" role="alert">{message}</p>}
           {phraseParDefaut && <p className="mzia-rendu__estimation" role="note">{phraseParDefaut}</p>}
-          <button type="button" className="mzia-rendu__lancer" disabled={lancement || terrainManquant} title={terrainManquant ? 'Confirmez d’abord l’emplacement du terrain (ci-dessus).' : undefined} onClick={() => void lancer()}>
-            {lancement ? <><Loader2 size={16} className="mzia-rendu__tourne" /> Lancement…</> : terrainManquant ? 'Confirmez le terrain pour lancer' : 'Lancer'}
-          </button>
+          {/* INTEGRATION-9 (UX-IMAGES-1, principe validé par Albé) : un seul endroit pour lancer, le fil du chat ; le panneau
+              montre (réglages, suivi), il ne commande pas — plus de bouton « Lancer » ici. */}
+          {lancement
+            ? <p className="mzia-rendu__estimation" role="status"><Loader2 size={14} className="mzia-rendu__tourne" /> Lancement…</p>
+            : <p className="mzia-rendu__estimation" role="note">{phraseLancementDansLeChat(terrainManquant, enAttenteTerrain !== null)}</p>}
           <small>Vous serez prévenu ici quand ce sera prêt. Vous pouvez continuer à travailler.</small>
         </div>}
       </div>}

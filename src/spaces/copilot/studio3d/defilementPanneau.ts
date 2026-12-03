@@ -30,3 +30,13 @@ export function commandeLanceType<T extends string>(c: { lancer?: boolean; feuil
   if (c.feuille === 'film' && filmParScenario) return null;
   return c.feuille;
 }
+
+/**
+ * INTEGRATION-9 — phrase affichée au bas de la feuille du panneau, à la place de l'ancien bouton « Lancer » : un seul
+ * endroit pour lancer (le fil du chat) ; le panneau montre (réglages, suivi), il ne commande pas. Pur.
+ */
+export function phraseLancementDansLeChat(terrainManquant: boolean, lancementEnAttente: boolean): string {
+  if (terrainManquant && lancementEnAttente) return 'Confirmez le terrain ci-dessus : le lancement demandé dans la conversation partira aussitôt.';
+  if (terrainManquant) return 'Confirmez le terrain ci-dessus, puis lancez depuis l’étape de votre parcours, dans la conversation.';
+  return 'Pour lancer, cliquez « Lancer » à l’étape de votre parcours, dans la conversation, ou demandez-le à Mimmo. Ici, vous réglez et suivez le rendu.';
+}
