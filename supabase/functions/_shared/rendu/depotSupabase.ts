@@ -9,6 +9,7 @@
 // =============================================================================
 import type { CommandeLue, EntreeReglement, PortCommandes, ResultatReservation, TravailSource } from './commande.ts';
 import { cheminImageCommande, type DepotVue, type LigneStudioJob, type PortFileStudio, type PreparerDepots } from './executeurs.ts';
+import type { CommandePourDepot, DependancesDepot } from './renouvellementDepot.ts';
 
 // deno-lint-ignore no-explicit-any
 type ClientSb = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base)
@@ -106,4 +107,23 @@ export function preparerDepotsSupabase(serveur: ClientSb, bucket = 'studio-rendu
     if (error || typeof data?.signedUrl !== 'string') throw new Error(`dépôt : ${error?.message ?? 'URL de dépôt absente'}`);
     return { vue, chemin, url: data.signedUrl as string };
   }));
+}
+
+/**
+ * IMAGES-3 — ports de la fonction `commande-image-depot-v1` (client `serveur`, service_role) : relire la commande
+ * (propriétaire, exécutant, statut, vues) et créer une URL de téléversement fraîche pour un chemin CALCULÉ par le serveur.
+ */
+export function portDepotSupabase(serveur: ClientSb, bucket = 'studio-rendus'): Pick<DependancesDepot, 'lireCommande' | 'creerUrl'> {
+  return {
+    async lireCommande(id) {
+      const { data, error } = await serveur.from('rendu_commandes').select('user_id, executeur, statut, vues').eq('id', id).maybeSingle();
+      if (error) throw new Error(`lecture de la commande : ${error.message}`);
+      return (data as CommandePourDepot | null) ?? null;
+    },
+    async creerUrl(chemin) {
+      const { data, error } = await serveur.storage.from(bucket).createSignedUploadUrl(chemin);
+      if (error || typeof data?.signedUrl !== 'string') throw new Error(`dépôt : URL non créée (${error?.message ?? 'réponse vide'})`);
+      return data.signedUrl as string;
+    },
+  };
 }

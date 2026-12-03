@@ -17,6 +17,7 @@
 // Module PUR (fetch et ports injectés) : testable sous Node.
 // =============================================================================
 import type { NomExecuteur } from './commandeImage.ts';
+import type { PreparerRenouvellement } from './renouvellementDepot.ts';
 
 type Obj = Record<string, unknown>;
 
@@ -158,7 +159,13 @@ const ETATS_RUNPOD: Record<string, StatutExecution> = {
 
 export class ExecuteurRunPod implements ExecuteurRendu {
   readonly nom = 'runpod' as const;
-  constructor(private readonly config: ConfigRunPod, private readonly fetchImpl: typeof fetch, private readonly preparerDepots?: PreparerDepots) {}
+  constructor(
+    private readonly config: ConfigRunPod,
+    private readonly fetchImpl: typeof fetch,
+    private readonly preparerDepots?: PreparerDepots,
+    /** IMAGES-3 — capacité de renouvellement des URL de dépôt (2 h chez Supabase ; voir renouvellementDepot.ts). */
+    private readonly preparerRenouvellement?: PreparerRenouvellement,
+  ) {}
 
   disponibilite(): Disponibilite {
     if (!this.config.apiKey || !this.config.endpointId) return { ok: false, raison: 'Rendu sur GPU loué non configuré (clé ou endpoint absent).' };
@@ -189,10 +196,11 @@ export class ExecuteurRunPod implements ExecuteurRendu {
     // IMAGES-2 : contrat de la machine louée (données + URL signées de dépôt ; voir CONTRAT_COMMANDE_RUNPOD).
     const vues = chaines(t.options['vues']);
     const depots = this.preparerDepots ? await this.preparerDepots(t, vues) : [];
+    const renouvellement = this.preparerRenouvellement ? await this.preparerRenouvellement(t, vues) : null;
     const r = await this.appel('POST', 'run', {
       input: {
         contrat: CONTRAT_COMMANDE_RUNPOD, commande_id: t.commandeId, source_travail_id: t.sourceTravailId, user_id: t.userId,
-        options: t.options, fiche: t.fiche, depots,
+        options: t.options, fiche: t.fiche, depots, ...(renouvellement ? { renouvellement } : {}),
       },
     });
     const id = r['id'];
