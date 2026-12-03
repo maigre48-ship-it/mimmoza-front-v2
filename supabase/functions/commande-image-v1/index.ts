@@ -12,7 +12,7 @@
 // =============================================================================
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { CORS, repondre, traiterCommandeImage } from './handler.ts';
-import { portCommandesSupabase, portFileStudioSupabase } from '../_shared/rendu/depotSupabase.ts';
+import { portCommandesSupabase, portFileStudioSupabase, preparerDepotsSupabase } from '../_shared/rendu/depotSupabase.ts';
 import { configRunPodDepuis, ExecuteurPcAlbe, ExecuteurRunPod } from '../_shared/rendu/executeurs.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? undefined;
@@ -53,7 +53,8 @@ Deno.serve(async (req: Request) => {
       port: portCommandesSupabase(utilisateur, serveur),
       executeurs: {
         pc_albe: new ExecuteurPcAlbe(portFileStudioSupabase(utilisateur)),
-        runpod: new ExecuteurRunPod(configRunPodDepuis(env), fetch),
+        // IMAGES-2 : la machine louée reçoit des URL signées de dépôt (aucun secret Supabase chez elle).
+        runpod: new ExecuteurRunPod(configRunPodDepuis(env), fetch, preparerDepotsSupabase(serveur)),
       },
       executeurSouhaite: env('RENDU_EXECUTEUR'),
       secretDevis: secret,

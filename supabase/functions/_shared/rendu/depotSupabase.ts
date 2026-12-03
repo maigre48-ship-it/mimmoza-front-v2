@@ -8,7 +8,7 @@
 //   · `serveur` (service_role) : SEULEMENT les trois RPC rendu_commande_* (réservées au service_role).
 // =============================================================================
 import type { CommandeLue, EntreeReglement, PortCommandes, ResultatReservation, TravailSource } from './commande.ts';
-import type { LigneStudioJob, PortFileStudio } from './executeurs.ts';
+import { cheminImageCommande, type DepotVue, type LigneStudioJob, type PortFileStudio, type PreparerDepots } from './executeurs.ts';
 
 // deno-lint-ignore no-explicit-any
 type ClientSb = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base)
@@ -91,4 +91,19 @@ export function portFileStudioSupabase(utilisateur: ClientSb): PortFileStudio {
       if (error) throw new Error(error.message);
     },
   };
+}
+
+/**
+ * IMAGES-2 — URL signées de TÉLÉVERSEMENT pour la machine louée (une par vue, chemin imposé sous
+ * `<user_id>/<commande_id>/`, valables 2 h côté Supabase). Client `serveur` (service_role) : la machine louée ne reçoit
+ * ainsi aucun secret, seulement le droit de déposer CE fichier. Vue hors charte → refus (aucune URL).
+ */
+export function preparerDepotsSupabase(serveur: ClientSb, bucket = 'studio-rendus'): PreparerDepots {
+  return async (t, vues): Promise<DepotVue[]> => Promise.all(vues.map(async (vue) => {
+    if (!/^[a-z_]{1,40}$/.test(vue)) throw new Error(`dépôt : vue invalide`);
+    const chemin = cheminImageCommande(t.userId, t.commandeId, vue);
+    const { data, error } = await serveur.storage.from(bucket).createSignedUploadUrl(chemin);
+    if (error || typeof data?.signedUrl !== 'string') throw new Error(`dépôt : ${error?.message ?? 'URL de dépôt absente'}`);
+    return { vue, chemin, url: data.signedUrl as string };
+  }));
 }
