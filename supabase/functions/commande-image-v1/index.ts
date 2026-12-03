@@ -9,12 +9,15 @@
 //   RENDU_DEVIS_SECRET (≥ 16 caractères) — signature des devis ; absent → fonction indisponible (aucun devis émis) ;
 //   RENDU_EXECUTEUR — « runpod » pour la machine louée ; absent → PC d'Albé (file studio_jobs) ;
 //   RUNPOD_API_KEY, RUNPOD_ENDPOINT_ID, RUNPOD_BASE_URL?, RUNPOD_USD_PAR_SECONDE? — absents → RunPod inactif, AUCUN appel.
+//   RENDU_COMMANDES_ESSAI (IMAGES-4) — uuid de comptes autorisés à commander AVANT l'ouverture de la vente ; absent →
+//     personne. La vente est FERMÉE par défaut ; elle s'ouvre à tous quand M14 est « disponible » dans le catalogue MC-0.
 // =============================================================================
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { CORS, repondre, traiterCommandeImage } from './handler.ts';
+import { CORS, repondre, traiterCommandeImageVerrouillee } from './handler.ts';
 import { portCommandesSupabase, portFileStudioSupabase, preparerDepotsSupabase } from '../_shared/rendu/depotSupabase.ts';
 import { configRunPodDepuis, ExecuteurPcAlbe, ExecuteurRunPod } from '../_shared/rendu/executeurs.ts';
 import { preparerRenouvellement } from '../_shared/rendu/renouvellementDepot.ts';
+import { lireComptesEssai } from '../_shared/rendu/venteImages.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? undefined;
 const SUPABASE_URL = env('SUPABASE_URL') ?? '';
@@ -50,7 +53,7 @@ Deno.serve(async (req: Request) => {
   const serveur = createClient(SUPABASE_URL, CLE_SERVEUR, { auth: { persistSession: false, autoRefreshToken: false } });
 
   try {
-    return await traiterCommandeImage(req, data.user.id, {
+    return await traiterCommandeImageVerrouillee(req, data.user.id, {
       port: portCommandesSupabase(utilisateur, serveur),
       executeurs: {
         pc_albe: new ExecuteurPcAlbe(portFileStudioSupabase(utilisateur)),
@@ -62,7 +65,7 @@ Deno.serve(async (req: Request) => {
       executeurSouhaite: env('RENDU_EXECUTEUR'),
       secretDevis: secret,
       maintenant: () => Date.now(),
-    });
+    }, { comptesEssai: lireComptesEssai(env('RENDU_COMMANDES_ESSAI')) }); // IMAGES-4 : statut M14 lu dans le catalogue
   } catch (e) {
     console.error('[commande-image-v1] erreur', e instanceof Error ? e.message : String(e));
     return refus(500, 'erreur_interne', 'La commande n’a pas pu être traitée : réessayez dans un instant.');
