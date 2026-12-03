@@ -334,7 +334,7 @@ export function CopilotChat({
       return;
     }
     // UX-IMAGES-1 (défaut n° 4) : « Lancer » de l'étape 7 / 8 lance le rendu (une seule commande) ; l'espace de travail montre le suivi.
-    if (action.cible === 'apercu' || action.cible === 'final') setNoticeParcours('Lancement demandé : l’avancement s’affiche dans l’espace de travail, à droite (rien n’est débité).');
+    if (action.cible === 'apercu' || action.cible === 'final') setNoticeParcours('Lancement demandé : l’avancement s’affiche dans l’espace de travail, à droite.');
     commanderPanneau(action.cible);
   };
   // 23/11 — le chat est la trame principale : un clic sur une étape fait TOUJOURS son action ici (habillage, feuille des
