@@ -71,7 +71,9 @@
 // - Sources: Géorisques API (BRGM), IGN, data.gouv.fr
 // ============================================================================
 
-import { alea_rga, listeV1, pprDepuisGaspar, urlsRiskStudy } from './georisques.ts';
+import { argilesDepuisLecture, listeV1, pprDepuisGaspar, urlsRiskStudy } from './georisques.ts';
+// RISQUES-3 : toute réponse Géorisques est lue par lireGeorisques (statut, corps vide, 204, non JSON, réseau) — plus de res.json() nu.
+import { lireGeorisques } from '../_shared/georisques/lecture.ts';
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 
 // ============================================================================
@@ -349,13 +351,14 @@ async function fetchGaspar(codeInsee: string): Promise<GasparData> {
 
   try {
     const catnatUrl = `${GEORISQUES_API}/gaspar/catnat?code_insee=${codeInsee}&page=1&page_size=${GASPAR_CATNAT_PAGE_SIZE}`;
-    const catnatRes = await fetch(catnatUrl, { signal: AbortSignal.timeout(10000) });
+    const catnatLu = await lireGeorisques(catnatUrl, { timeoutMs: 10000 });
+    if (!catnatLu.ok) console.warn("[GASPAR] CatNat non disponible :", catnatLu.detail);
 
     let catnatEvents: CatnatEvent[] = [];
-    if (catnatRes.ok) {
+    if (catnatLu.ok) {
       catnatOk = true;
-      const catnatData = await catnatRes.json();
-      if (catnatData?.data) {
+      const catnatData: any = catnatLu.json; // eslint-disable-line @typescript-eslint/no-explicit-any
+      if (Array.isArray(catnatData?.data)) {
         catnatEvents = catnatData.data.map((e: Record<string, unknown>) => ({
           code_national_catnat: e.code_national_catnat || "",
           date_debut: e.date_debut_evt || "",
@@ -368,10 +371,8 @@ async function fetchGaspar(codeInsee: string): Promise<GasparData> {
 
     // RISQUES-2 : /gaspar/ppr n'existe plus → trois familles GASPAR v1 (pprn, pprt, pprm), à la commune.
     const pprReponses = await Promise.all(urlsRiskStudy.ppr(codeInsee, GASPAR_PPR_PAGE_SIZE).map(async ({ famille, url }) => {
-      try {
-        const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
-        return { famille, json: r.ok ? await r.json() : null };
-      } catch { return { famille, json: null }; }
+      const lu = await lireGeorisques(url, { timeoutMs: 10000 });
+      return { famille, json: lu.ok ? lu.json : null };
     }));
     const ppr = pprDepuisGaspar(pprReponses);
     pprOk = ppr.ok;
@@ -407,11 +408,11 @@ async function fetchRadon(codeInsee: string): Promise<RadonData> {
 
   try {
     const url = `${GEORISQUES_API}/radon?code_insee=${codeInsee}`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return empty;
+    const lu = await lireGeorisques(url, { timeoutMs: 8000 });
+    if (!lu.ok) { console.warn("[RADON] non disponible :", lu.detail); return empty; }
 
-    const data = await res.json();
-    if (!data?.data?.length) return empty;
+    const data: any = lu.json; // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (!Array.isArray(data?.data) || !data.data.length) return empty;
 
     const radon = data.data[0];
     // v1.1.1 — FIX : Géorisques renvoie `classe_potentiel` en CHAÎNE ("1"), pas
@@ -496,11 +497,13 @@ async function fetchIcpe(lat: number, lon: number, radiusKm: number = 5): Promis
     // RISQUES-2 : recherche par point + rayon (la v1 n'accepte pas de bbox).
     const url = urlsRiskStudy.icpe(lat, lon, radiusKm, ICPE_PAGE_SIZE);
 
-    const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
-    if (!res.ok) return indisponible;
+    // RISQUES-3 : corps vide / non JSON = indisponible (jamais « aucune installation »).
+    const lu = await lireGeorisques(url, { timeoutMs: 12000 });
+    if (!lu.ok) { console.warn("[ICPE] non disponible :", lu.detail); return indisponible; }
 
-    const data = await res.json();
-    if (!data?.data?.length) return aucune;
+    const data: any = lu.json; // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (!Array.isArray(data?.data)) return indisponible;
+    if (!data.data.length) return aucune;
 
     const installations: Installation[] = data.data.map((i: Record<string, unknown>) => {
       let distance_m: number | null = null;
@@ -589,10 +592,10 @@ async function fetchSis(lat: number, lon: number, codeInsee: string): Promise<Si
     // RISQUES-2 : /sis n'existe plus → SSP « conclusions_sis » autour du point (1 km).
     void codeInsee;
     const url = urlsRiskStudy.sis(lat, lon, 1, SIS_PAGE_SIZE);
-    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
-    if (!res.ok) return indisponible;
+    const lu = await lireGeorisques(url, { timeoutMs: 10000 });
+    if (!lu.ok) { console.warn("[SIS] non disponible :", lu.detail); return indisponible; }
 
-    const data = { data: listeV1(await res.json()) };
+    const data = { data: listeV1(lu.json) };
     if (!data.data.length) return aucun;
 
     const sites = data.data.map((s: Record<string, unknown>) => ({
@@ -642,11 +645,12 @@ async function fetchCavites(lat: number, lon: number, radiusKm: number = 3): Pro
     // RISQUES-2 : recherche par point + rayon (la v1 n'accepte pas de bbox).
     const url = urlsRiskStudy.cavites(lat, lon, radiusKm, CAVITES_PAGE_SIZE);
 
-    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
-    if (!res.ok) return indisponible;
+    const lu = await lireGeorisques(url, { timeoutMs: 10000 });
+    if (!lu.ok) { console.warn("[CAVITES] non disponible :", lu.detail); return indisponible; }
 
-    const data = await res.json();
-    if (!data?.data?.length) return aucune;
+    const data: any = lu.json; // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (!Array.isArray(data?.data)) return indisponible;
+    if (!data.data.length) return aucune;
 
     const cavites = data.data.map((c: Record<string, unknown>) => {
       let distance_m: number | null = null;
@@ -722,11 +726,12 @@ async function fetchMouvementsTerrain(lat: number, lon: number, radiusKm: number
     // RISQUES-2 : recherche par point + rayon (la v1 n'accepte pas de bbox).
     const url = urlsRiskStudy.mvt(lat, lon, radiusKm, MVT_PAGE_SIZE);
 
-    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
-    if (!res.ok) return indisponible;
+    const lu = await lireGeorisques(url, { timeoutMs: 10000 });
+    if (!lu.ok) { console.warn("[MVT] non disponible :", lu.detail); return indisponible; }
 
-    const data = await res.json();
-    if (!data?.data?.length) return aucun;
+    const data: any = lu.json; // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (!Array.isArray(data?.data)) return indisponible;
+    if (!data.data.length) return aucun;
 
     const mouvements = data.data.map((m: Record<string, unknown>) => {
       let distance_m: number | null = null;
@@ -776,34 +781,23 @@ async function fetchMouvementsTerrain(lat: number, lon: number, radiusKm: number
 }
 
 // --- ARGILES (Retrait-Gonflement) ---
+// RISQUES-3 : `disponible`, `motif_indisponible` et `detail` disent POURQUOI l'aléa manque (corps vide, HTTP, non JSON, réseau).
 interface ArgilesData {
   niveau_alea: string | null;
   risk_level: RiskLevel;
   coverage: Coverage;
+  code_exposition?: string | null;
+  disponible?: boolean;
+  motif_indisponible?: string | null;
+  detail?: string;
 }
 
 async function fetchArgiles(lat: number, lon: number): Promise<ArgilesData> {
-  const empty: ArgilesData = { niveau_alea: null, risk_level: 'inconnu', coverage: 'no_data' };
-
-  try {
-    // RISQUES-2 : /argiles n'existe plus → /rga (lecture tolérante : objet ou liste).
-    const res = await fetch(urlsRiskStudy.rga(lat, lon), { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) return empty;
-
-    const niveau = alea_rga(await res.json());
-    if (!niveau) return empty;
-
-    let riskLevel: RiskLevel = 'inconnu';
-    if (niveau?.toLowerCase().includes('fort')) riskLevel = 'fort';
-    else if (niveau?.toLowerCase().includes('moyen')) riskLevel = 'moyen';
-    else if (niveau?.toLowerCase().includes('faible')) riskLevel = 'faible';
-    else if (niveau?.toLowerCase().includes('nul') || niveau?.toLowerCase().includes('a priori')) riskLevel = 'nul';
-
-    return { niveau_alea: niveau || null, risk_level: riskLevel, coverage: 'ok' };
-  } catch (e) {
-    console.error("[ARGILES] Error:", e);
-    return empty;
-  }
+  // RISQUES-3 (03/12, Paris 16e) : /rga peut répondre par un corps VIDE ; la lecture JSON directe levait
+  // « Unexpected end of JSON input ». La lecture défensive en fait une donnée NON DISPONIBLE (jamais « aléa nul »).
+  const argiles = argilesDepuisLecture(await lireGeorisques(urlsRiskStudy.rga(lat, lon), { timeoutMs: 8000 }));
+  if (!argiles.disponible) console.warn("[ARGILES] non disponible :", argiles.motif_indisponible, argiles.detail);
+  return argiles;
 }
 
 // --- INONDATIONS ---
@@ -882,11 +876,9 @@ async function fetchSeisme(codeInsee: string): Promise<SeismeData> {
   try {
     // Le zonage réglementaire est communal. Une valeur déduite du département
     // classait à tort Ascain en zone 4 alors que Géorisques indique la zone 3.
-    const res = await fetch(`${GEORISQUES_API}/zonage_sismique?code_insee=${codeInsee}`, {
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!res.ok) return empty;
-    const data = await res.json();
+    const lu = await lireGeorisques(`${GEORISQUES_API}/zonage_sismique?code_insee=${codeInsee}`, { timeoutMs: 8000 });
+    if (!lu.ok) { console.warn('[SEISME] non disponible :', lu.detail); return empty; }
+    const data: any = lu.json; // eslint-disable-line @typescript-eslint/no-explicit-any
     const row = Array.isArray(data?.data)
       ? data.data.find((item: any) => String(item?.code_insee) === codeInsee)
       : null;
@@ -1067,7 +1059,7 @@ function computeRiskScores(
     {
       name: "Argiles (RGA)",
       level: argiles.risk_level,
-      detail: argiles.niveau_alea || "Non mesuré (source indisponible)",
+      detail: argiles.niveau_alea || argiles.detail || "Non mesuré (source indisponible)",
     },
     {
       name: "Cavités souterraines",

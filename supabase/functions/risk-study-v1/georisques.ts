@@ -10,6 +10,7 @@
 //   argiles : /rga?latlon ; cavités, mouvements de terrain, ICPE : ?latlon&rayon.
 // =============================================================
 import { FAMILLES_PPR, urlPprCommune, type FamillePpr } from '../ppr-detail-v1/logique.ts';
+import { phraseNonDisponible, type LectureGeorisques, type MotifIndisponible } from '../_shared/georisques/lecture.ts';
 
 export const BASE_V1 = 'https://georisques.gouv.fr/api/v1';
 const latlon = (lat: number, lon: number) => `${lon},${lat}`;
@@ -67,4 +68,57 @@ export function alea_rga(json: unknown): string | null {
     }
   }
   return null;
+}
+
+// =============================================================
+// RISQUES-3 (03/12/2026) — argiles lues depuis une lecture DÉFENSIVE (_shared/georisques/lecture.ts).
+// /rga répond {"codeExposition":"2","exposition":"Exposition moyenne"} (Ascain, 02-03/12) ou un corps VIDE (Paris 16e,
+// 03/12 : « Unexpected end of JSON input » en production). Corps vide, 204, 404, HTML, réseau : NON DISPONIBLE.
+// Jamais « nul » sans un libellé explicite de Géorisques.
+// =============================================================
+export type NiveauArgiles = 'fort' | 'moyen' | 'faible' | 'nul' | 'inconnu';
+export interface ArgilesLues {
+  niveau_alea: string | null;
+  code_exposition: string | null;
+  risk_level: NiveauArgiles;
+  coverage: 'ok' | 'no_data' | 'error';
+  disponible: boolean;
+  motif_indisponible: MotifIndisponible | 'sans_libelle' | null;
+  detail: string;
+}
+
+export function niveauArgiles(libelle: string): NiveauArgiles {
+  const n = libelle.toLowerCase();
+  if (n.includes('fort')) return 'fort';
+  if (n.includes('moyen')) return 'moyen';
+  if (n.includes('faible')) return 'faible';
+  if (n.includes('nul') || n.includes('a priori')) return 'nul';
+  return 'inconnu';
+}
+
+export function argilesDepuisLecture(l: LectureGeorisques): ArgilesLues {
+  if (!l.ok) {
+    return {
+      niveau_alea: null, code_exposition: null, risk_level: 'inconnu',
+      coverage: l.motif === 'vide' ? 'no_data' : 'error',
+      disponible: false, motif_indisponible: l.motif,
+      detail: phraseNonDisponible(l, 'Aléa retrait-gonflement des argiles'),
+    };
+  }
+  const niveau = alea_rga(l.json);
+  if (!niveau) {
+    return {
+      niveau_alea: null, code_exposition: null, risk_level: 'inconnu', coverage: 'no_data',
+      disponible: false, motif_indisponible: 'sans_libelle',
+      detail: 'Aléa retrait-gonflement des argiles : non disponible (réponse Géorisques sans classe d’exposition) — à vérifier, ce n’est pas une absence de risque.',
+    };
+  }
+  const o = (l.json && typeof l.json === 'object' && !Array.isArray(l.json)) ? l.json as Record<string, unknown> : {};
+  const code = o.codeExposition ?? o.code_exposition;
+  return {
+    niveau_alea: niveau,
+    code_exposition: typeof code === 'string' || typeof code === 'number' ? String(code) : null,
+    risk_level: niveauArgiles(niveau), coverage: 'ok', disponible: true, motif_indisponible: null,
+    detail: `Aléa retrait-gonflement des argiles : ${niveau}.`,
+  };
 }

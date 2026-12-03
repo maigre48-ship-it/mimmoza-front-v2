@@ -140,6 +140,9 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
   const [image, setImage] = useState<OptionsImage>(() => ({ ...optionsParDefaut('image'), vues: vuesInitiales(conversationId), ambiance: ambianceDuBrief(conversationId) ?? 'jour' }));
   // VIS-14 (I2) : l'ambiance n'est envoyée que si l'utilisateur l'a CHOISIE ; sinon le worker applique celle du brief.
   const [ambianceChoisie, setAmbianceChoisie] = useState(false);
+  // VIS-94 (03/12) : consigne libre pour la retouche IA des abords (les bâtiments ne sont jamais modifiés) ; gardée par conversation.
+  const [ambianceIA, setAmbianceIA] = useState<string>(() => lireMemoireParcours(conversationId).ambianceIA ?? '');
+  const changerAmbianceIA = (v: string) => { const t = v.slice(0, 300); setAmbianceIA(t); majMemoireParcours(conversationId, { ambianceIA: t || null }); };
   const [visionneuse, setVisionneuse] = useState<{ id: string; images: { libelle: string; url: string; jpeg: string; png: string | null; vue: VueImage }[]; avertissements: string[]; resultat: ResultatImage } | null>(null);
   // 23/11 — image vue EN GRAND (plein écran, par-dessus toute la page) : index dans la visionneuse ; Échap, ← → .
   const [grand, setGrand] = useState<number | null>(null);
@@ -259,7 +262,10 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
       // Même charge Studio que « Voir en 3D » (terrain, relief connu, architecture, plans).
       const { construit } = await preparerChargeVoirEn3D(draft, conversationId, terrain);
       if (!construit.ok) { setMessage(`Le projet n’a pas pu être préparé : ${construit.erreur}.`); return; }
-      const charge = avecProchaineRevision(construit.projet, conversationId);
+      const chargeBase = avecProchaineRevision(construit.projet, conversationId);
+      // VIS-94 : la consigne d'ambiance voyage dans la charge (lue par le worker : charge.json → ambianceIA).
+      const consigneIA = type === 'image' ? ambianceIA.trim() : '';
+      const charge = consigneIA ? ({ ...chargeBase, ambianceIA: consigneIA } as typeof chargeBase) : chargeBase;
       const travail = construireTravail(type, draft, conversationId, charge, options);
       if (!travail.ok) { setMessage(travail.erreur); return; }
       // VIS-26 lot D : même dessin que « Voir en 3D » (dernier « Reproduire en 3D »), ramené à la hauteur de la 3D préparée.
@@ -504,6 +510,12 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
               onConfirmer={confirmerTerrain} onAnnuler={() => setFeuille(null)} />
           </div>}
           <CarteHabillageProjet messageId={`local-espace3d-habillage-${conversationId}`} type={feuille} integree />
+          {feuille === 'image' && <label className="mzia-rendu__consigne-ia">
+            <span>Consigne pour l’IA <em>(facultatif)</em></span>
+            <textarea rows={3} maxLength={300} value={ambianceIA} onChange={e => changerAmbianceIA(e.target.value)}
+              placeholder="Ex. : village basque, maisons blanches aux volets rouges, platanes, fronton de pelote au loin, fin d’après-midi d’été" />
+            <small>Elle s’applique aux abords (rue, jardins, voisins, passants). Vos bâtiments ne sont jamais modifiés. {ambianceIA.length}/300</small>
+          </label>}
           {message && <p className="mzia-rendu__erreur" role="alert">{message}</p>}
           <button type="button" className="mzia-rendu__lancer" disabled={lancement || terrainManquant || !habillageComplet(habillage)} onClick={() => void lancer()}>
             {lancement ? <><Loader2 size={16} className="mzia-rendu__tourne" /> Lancement…</> : habillageComplet(habillage) ? 'Lancer' : 'Habillez le projet pour lancer'}

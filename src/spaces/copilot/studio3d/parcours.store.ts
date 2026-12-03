@@ -21,6 +21,8 @@ export interface MemoireParcours {
   fond?: OptionsFond | null;
   /** VIS-18b — gamme / cible sans étude rattachée. */
   projet?: ReglageProjetParcours | null;
+  /** VIS-94 (03/12) — consigne d'ambiance donnée à l'IA pour les abords de l'image (300 caractères au plus). */
+  ambianceIA?: string | null;
 }
 const VIDE: MemoireParcours = { type: null, film: null, visite: null, fond: null, projet: null };
 
@@ -43,6 +45,7 @@ export function lireMemoireParcours(conversationId: string | null | undefined): 
       visite: brut.visite && typeof brut.visite === 'object' ? brut.visite : null,
       fond: fondMemorise(brut.fond),
       projet: brut.projet ? lireReglageProjet(brut.projet) : null,
+      ambianceIA: typeof brut.ambianceIA === 'string' ? brut.ambianceIA.slice(0, 300) : null,
     };
   } catch { return VIDE; }
 }
