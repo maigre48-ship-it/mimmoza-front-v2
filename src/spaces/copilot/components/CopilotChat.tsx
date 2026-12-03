@@ -505,7 +505,7 @@ export function CopilotChat({
             // 23/11 : la carte « Votre parcours » est la TRAME PRINCIPALE — toujours EN BAS du fil (après le dernier
             // message), une seule, dès que la conversation touche au parcours (ancre trouvée) ; jamais pendant une réponse.
             if (index !== messages.length - 1 || !ancreParcours || isStreaming || m.status === 'streaming' || !parcoursEcran.charge) return message;
-            return <Fragment key={m.id}>{message}<CarteParcours parcours={parcoursEcran.parcours} onAction={actionnerParcours}
+            return <Fragment key={m.id}>{message}<CarteParcours parcours={parcoursEcran.parcours} onAction={actionnerParcours} conversationId={currentConversationId ?? null}
               onType={parcoursEcran.choisirType} onDetail={() => commanderPanneau('parcours')} notice={noticeParcours}
               bim={<EtapesBimChat conversationId={currentConversationId ?? null} statutVolume={parcoursEcran.parcours.etapes.find((x) => x.cle === 'volume')?.statut ?? null} />}
               reglage={(e, ouvert) => reglageDeLEtape(e, { conversationId: currentConversationId ?? null, messages: messages as never, onSend: (t) => handleSend(t), dansLeChat: true, onOuvrirCarte: () => commanderPanneau('terrain-carte'),

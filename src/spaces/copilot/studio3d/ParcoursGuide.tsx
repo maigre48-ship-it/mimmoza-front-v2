@@ -130,8 +130,13 @@ export function ParcoursPanneau({ parcours, active, onChoisir, notice, detail, b
 /** Cibles réglées DANS la carte du chat (champ terrain, champs du programme) : le bouton de l'étape les déplie. */
 const CIBLES_DANS_LA_CARTE: ReadonlySet<string> = new Set(['terrain', 'programme']);
 
-export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, notice, bim }: {
+/** UX-IMAGES-1 : statuts vus par conversation — la carte est remontée sous chaque nouveau message, la mémoire reste. */
+const statutsVusParConversation = new Map<string, StatutsEtapes>();
+
+export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, notice, bim, conversationId }: {
   parcours: Parcours; onAction: ActionnerParcours; onType?: (t: TypeParcours) => void;
+  /** UX-IMAGES-1 : conversation (mémoire des statuts d'un montage à l'autre, pour annoncer une validation). */
+  conversationId?: string | null;
   /** BIM-10 — étapes « BIM & coût des travaux » et « Plans d'architecte » (éléments <li>), après les étapes du parcours. */
   bim?: ReactNode;
   /** Retour de la dernière action (en cours, erreur), affiché en tête de la carte. */
@@ -144,15 +149,17 @@ export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, n
   const { faites, total } = avancement(parcours);
   const [ouverte, setOuverte] = useState<{ cle: string; jeton: number } | null>(null);
   // UX-IMAGES-1 (défaut n° 5) : la validation qui vient d'aboutir est dite, avec l'étape suivante et son bouton.
-  const statutsAvant = useRef<StatutsEtapes | null>(null);
+  const cleMemoire = `${conversationId ?? 'sans-conversation'}|${parcours.type}`;
+  const statutsAvant = useRef<StatutsEtapes | null>(statutsVusParConversation.get(cleMemoire) ?? null);
   const [validation, setValidation] = useState<string | null>(null);
   const empreinteStatuts = parcours.etapes.map((e) => `${e.cle}:${e.statut}`).join('|');
   useEffect(() => {
     const phrase = phraseValidation(etapesToutJusteFaites(statutsAvant.current, parcours), parcours);
     if (phrase) setValidation(phrase);
     statutsAvant.current = statutsDe(parcours);
+    statutsVusParConversation.set(cleMemoire, statutsAvant.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [empreinteStatuts]);
+  }, [empreinteStatuts, cleMemoire]);
   const suivante = etapeSuivante(parcours);
   const suivanteActionnable = suivante && suivante.etape.statut !== 'bloquee' && !suivante.etape.carteDansLeFil && !CIBLES_DANS_LA_CARTE.has(suivante.etape.action.cible);
   const basculer = (cle: string) => setOuverte((o) => (o?.cle === cle ? null : { cle, jeton: (o?.jeton ?? 0) + 1 }));
