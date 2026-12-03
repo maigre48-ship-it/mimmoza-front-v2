@@ -23,9 +23,11 @@ export interface TableauDpgfProps {
   /** Lots dépliés à l'ouverture (par défaut : ceux qui ont des lignes à renseigner). */
   readonly lotsOuverts?: readonly string[];
   readonly onVoirLot?: (code: VueLotDpgf['code']) => void;
+  /** C2-BIM-CHIFFRAGE-3 : note sur les quantités venues du métré de la maquette (noteQuantitatif) ; absente → rien. */
+  readonly noteQuantitatif?: string | null;
 }
 
-export function TableauDpgf({ dpgf, saisies, orphelines = 0, onSaisir, onTelecharger, lotsOuverts, onVoirLot }: TableauDpgfProps) {
+export function TableauDpgf({ dpgf, saisies, orphelines = 0, onSaisir, onTelecharger, lotsOuverts, onVoirLot, noteQuantitatif = null }: TableauDpgfProps) {
   const [refus, setRefus] = useState<Record<string, string>>({});
   const totaux = vueTotauxDpgf(dpgf);
   const lots = dpgf.lots.map((l) => vueLotDpgf(l, saisies));
@@ -39,6 +41,7 @@ export function TableauDpgf({ dpgf, saisies, orphelines = 0, onSaisir, onTelecha
   return <div className="mzbim__dpgf" aria-label="DPGF détaillée">
     <p className="mzbim__section">DPGF détaillée <span className="mzbim__sous">({dpgf.lignesChiffrees} ligne(s) chiffrée(s){dpgf.lignesARenseigner ? `, ${dpgf.lignesARenseigner} à renseigner` : ''} · valeur {dpgf.dateValeur})</span></p>
     {totaux.alertePartiel && <p className="mzbim__alerte" role="status">{totaux.alertePartiel}</p>}
+    {noteQuantitatif && <p className="mzbim__note">{noteQuantitatif}</p>}
     {orphelines > 0 && <p className="mzbim__note">{orphelines} prix saisi(s) pour une version précédente du modèle ne sont plus appliqués (ces lignes n’existent plus).</p>}
     {lots.map((lot) => <details key={lot.code} className="mzbim__dpgf-lot" open={ouverts.has(lot.code)}
       onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; setOuverts((p) => (o === p.has(lot.code) ? p : new Set(o ? [...p, lot.code] : [...p].filter((c) => c !== lot.code)))); }}>
@@ -79,7 +82,7 @@ function LigneDpgfVue({ l, refus, saisir }: { l: VueLigneDpgf; refus: Readonly<R
           onChange={(e) => saisir(l.id, 'unite', e.target.value)}>
           <option value="">unité…</option>{UNITES_DPGF.map((u) => <option key={u} value={u}>{uniteTexte(u)}</option>)}
         </select>}
-        <br /><span className="mzbim__sous">{l.origineQuantite}</span>
+        <br /><span className="mzbim__sous">{l.origineQuantite}{l.regleQuantite ? ` — règle : ${l.regleQuantite}` : ''}</span>
       </td>
       <td className="n" title={l.sourcePrix}>
         {l.champs.prix ? champ('prix', l.valeurPrix, 'Prix unitaire HT') : l.prixUnitaire}

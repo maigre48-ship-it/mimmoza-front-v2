@@ -10,10 +10,15 @@
 // Tout ce qui arrive passe par lireChiffrage (lecture sans confiance). Le choix « modèle / ratio » de l'utilisateur est
 // mémorisé par étude (ou par modèle) et diffusé à la page (événement) : chat, Espace 3D et bilan disent la même chose.
 // API navigateur injectables (tests node).
+// C2-BIM-CHIFFRAGE-3 (additif) : la VALEUR STOCKÉE peut porter `quantitatif` (contrat `mimmoza-quantitatif` v1, lu sans
+// confiance par lectureQuantitatif.ts, gardé seulement pour un chiffrage « dpgf » du même état du modèle) et `nomProjet`.
+// Le message du canal reste celui de BIM-04 (inchangé côté Studio) : à sa réception, le quantitatif est repris dans le
+// stockage (écrit par le Studio AVANT la diffusion), à empreinte de chiffrage égale. Sans quantitatif : comme avant.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { Chiffrage } from './contratChiffrage.ts';
+import type { Chiffrage, Quantitatif } from './contratChiffrage.ts';
 import { doitRemplacerChiffrage, lireChiffrage } from './lectureChiffrage.ts';
+import { lireQuantitatifDetaille } from './lectureQuantitatif.ts';
 
 /** Même canal que le métré (bilan-promoteur/metreStudio.ts CANAL_METRE, Studio src/core/bim/canalMetre.ts). */
 export const CANAL_CHIFFRAGE = 'mimmoza-metre-v2';
@@ -33,6 +38,29 @@ export interface EnveloppeChiffrage {
   readonly etudeId: string | null;
   readonly architectureId: string;
   readonly chiffrage: Chiffrage;
+  /** C2-BIM-CHIFFRAGE-3 : quantitatif du même état du modèle (chiffrage « dpgf »), lu sans confiance. */
+  readonly quantitatif?: Quantitatif;
+  /** C2-BIM-CHIFFRAGE-3 : lignes du quantitatif reçues invalides et écartées (> 0 seulement). */
+  readonly quantitatifEcartees?: number;
+  /** C2-BIM-CHIFFRAGE-3 : nom du projet donné par le Studio (nom du fichier CSV). */
+  readonly nomProjet?: string;
+}
+
+/** Champs additifs C2-BIM-CHIFFRAGE-3 d'une enveloppe brute (absents si invalides ou sans rapport avec le chiffrage). */
+function lireComplements(o: Record<string, unknown>, chiffrage: Chiffrage): Pick<EnveloppeChiffrage, 'quantitatif' | 'quantitatifEcartees' | 'nomProjet'> {
+  const out: { quantitatif?: Quantitatif; quantitatifEcartees?: number; nomProjet?: string } = {};
+  if (o.quantitatif !== undefined && o.quantitatif !== null && chiffrage.niveau === 'dpgf') {
+    const r = lireQuantitatifDetaille(o.quantitatif);
+    if (r.ok && r.quantitatif.empreinteModele === chiffrage.empreinteModele) {
+      out.quantitatif = r.quantitatif;
+      if (r.ecartees.length > 0) out.quantitatifEcartees = r.ecartees.length;
+    }
+  }
+  if (typeof o.nomProjet === 'string') {
+    const n = o.nomProjet.trim();
+    if (n.length > 0 && n.length <= 120) out.nomProjet = n;
+  }
+  return out;
 }
 
 export interface CanalLike {
@@ -71,7 +99,7 @@ export function lireEnveloppeChiffrage(v: unknown): EnveloppeChiffrage | null {
   if (!ident(o.architectureId)) return null;
   if (o.etudeId !== null && o.etudeId !== undefined && !ident(o.etudeId)) return null;
   const chiffrage = lireChiffrage(o.chiffrage);
-  return chiffrage ? { etudeId: (o.etudeId as string | null | undefined) ?? null, architectureId: o.architectureId, chiffrage } : null;
+  return chiffrage ? { etudeId: (o.etudeId as string | null | undefined) ?? null, architectureId: o.architectureId, chiffrage, ...lireComplements(o, chiffrage) } : null;
 }
 
 /** Message du canal → enveloppe (null : autre message, ou chiffrage refusé). */
@@ -92,6 +120,33 @@ function lireStocke(s: StockageLike | null, cle: string): EnveloppeChiffrage | n
     const brut = s?.getItem(cle);
     return brut && brut.length < MAX_OCTETS ? lireEnveloppeChiffrage(JSON.parse(brut)) : null;
   } catch { return null; }
+}
+
+/**
+ * C2-BIM-CHIFFRAGE-3 : un chiffrage reçu par le canal (message sans quantitatif) est complété par le quantitatif que le
+ * Studio a rangé avec LE MÊME chiffrage (même modèle, même empreinte) ; sinon l'enveloppe est rendue telle quelle.
+ */
+export function completerEnveloppeDepuisStockage(e: EnveloppeChiffrage, s: StockageLike | null): EnveloppeChiffrage {
+  if (e.quantitatif || !s) return e;
+  const cles = [cleChiffrageModele(e.architectureId), ...(e.etudeId ? [cleChiffrageEtude(e.etudeId)] : []), CLE_CHIFFRAGE_DERNIER];
+  for (const cle of cles) {
+    const x = lireStocke(s, cle);
+    if (x?.quantitatif && x.architectureId === e.architectureId && x.chiffrage.empreinte === e.chiffrage.empreinte) {
+      return { ...e, quantitatif: x.quantitatif, ...(x.quantitatifEcartees ? { quantitatifEcartees: x.quantitatifEcartees } : {}), ...(e.nomProjet || !x.nomProjet ? {} : { nomProjet: x.nomProjet }) };
+    }
+  }
+  return e;
+}
+
+/**
+ * L'enveloppe reçue remplace-t-elle l'actuelle ? Nouveau chiffrage (empreinte, date) ; ou MÊME chiffrage qui apporte
+ * enfin son quantitatif ou le nom du projet (C2-BIM-CHIFFRAGE-3). Même empreinte, rien de nouveau → non.
+ */
+export function doitRemplacerEnveloppe(actuel: EnveloppeChiffrage | null, recu: EnveloppeChiffrage): boolean {
+  if (!actuel) return true;
+  if (doitRemplacerChiffrage(actuel.chiffrage, recu.chiffrage)) return true;
+  if (actuel.chiffrage.empreinte !== recu.chiffrage.empreinte) return false;
+  return (!!recu.quantitatif && !actuel.quantitatif) || (!!recu.nomProjet && !actuel.nomProjet);
 }
 
 export interface CibleChiffrage {
@@ -123,8 +178,11 @@ export function lireChiffragePersistant(c: CibleChiffrage, s: StockageLike | nul
 export function enregistrerChiffrage(e: EnveloppeChiffrage, c: CibleChiffrage, s: StockageLike | null): boolean {
   if (!s) return false;
   const actuel = lireChiffragePersistant(c, s);
-  if (actuel && !doitRemplacerChiffrage(actuel.chiffrage, e.chiffrage)) return false;
-  const valeur = JSON.stringify({ format: 'mimmoza-chiffrage', version: 1, etudeId: e.etudeId ?? c.etudeId, architectureId: e.architectureId, chiffrage: e.chiffrage });
+  if (actuel && !doitRemplacerEnveloppe(actuel, e)) return false;
+  const base = { format: 'mimmoza-chiffrage', version: 1, etudeId: e.etudeId ?? c.etudeId, architectureId: e.architectureId, chiffrage: e.chiffrage, ...(e.nomProjet ? { nomProjet: e.nomProjet } : {}) };
+  // C2-BIM-CHIFFRAGE-3 : le quantitatif est gardé avec le chiffrage s'il tient sous la limite de lecture ; sinon, chiffrage seul.
+  const avecQ = e.quantitatif ? JSON.stringify({ ...base, quantitatif: e.quantitatif }) : null;
+  const valeur = avecQ && avecQ.length < MAX_OCTETS ? avecQ : JSON.stringify(base);
   try {
     if (c.etudeId) s.setItem(cleChiffrageEtude(c.etudeId), valeur);
     s.setItem(cleChiffrageModele(e.architectureId), valeur);
@@ -138,7 +196,7 @@ export function enregistrerChiffrage(e: EnveloppeChiffrage, c: CibleChiffrage, s
  */
 export function ecouterChiffrage(c: CibleChiffrage, surChiffrage: (e: EnveloppeChiffrage) => void, env: EnvChiffrage = envChiffrageParDefaut(), possedeCanal = true): () => void {
   const origine = env.fenetre?.location.origin ?? null;
-  const traiter = (data: unknown): void => { const e = lireMessageChiffrage(data); if (e) surChiffrage(e); };
+  const traiter = (data: unknown): void => { const e = lireMessageChiffrage(data); if (e) surChiffrage(completerEnveloppeDepuisStockage(e, env.stockage)); };
   const surCanal = (ev: { data: unknown }): void => traiter(ev.data);
   const surMessage = (ev: { origin: string; data: unknown }): void => { if (origine && ev.origin === origine) traiter(ev.data); };
   const surStockage = (ev: { key: string | null; newValue: string | null }): void => {

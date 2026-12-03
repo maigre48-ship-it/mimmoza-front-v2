@@ -13,7 +13,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { construireDpgf, PRIX_SAISI_MAX, QUANTITE_SAISIE_MAX, UNITES_DPGF, type Dpgf, type LigneDpgf, type PrixGrilleSource, type SaisieDpgf } from './dpgf.ts';
-import type { Chiffrage, Unite } from './contratChiffrage.ts';
+import type { Chiffrage, Quantitatif, Unite } from './contratChiffrage.ts';
 
 export const cleSaisiesDpgf = (architectureId: string): string => `mimmoza.bim.saisies-dpgf.v1.${architectureId}`;
 export const MAX_SAISIES_DPGF = 2000;
@@ -95,6 +95,11 @@ export function saisirDpgf(
     if (champ === 'quantite' && ligne.sourceQuantite === 'mesure' && ligne.quantite !== null) {
       return { ok: false, erreur: `la quantité de la ligne ${nom} est mesurée sur la maquette : elle ne se change pas ici` };
     }
+    // C2-BIM-CHIFFRAGE-3 : une quantité ESTIMÉE par le métré de la maquette (règle dite) ne se change pas ici non plus —
+    // on la corrige dans le modèle, qui est rechiffré ; seule une quantité déjà saisie dans la DPGF reste modifiable.
+    if (champ === 'quantite' && ligne.sourceQuantite === 'estime' && ligne.quantite !== null && saisies[ligne.id]?.quantite === undefined) {
+      return { ok: false, erreur: `la quantité de la ligne ${nom} vient du métré de la maquette (estimée, règle dite) : elle ne se change pas ici — corrigez le modèle dans le Studio puis rechiffrez` };
+    }
     if (v === null) delete avant[cle];
     else if (v < 0) return { ok: false, erreur: `${quoi} ne peut pas être ${champ === 'quantite' ? 'négative' : 'négatif'}` };
     else if (v === 0) return { ok: false, erreur: `${quoi} ne peut pas être ${champ === 'quantite' ? 'nulle' : 'nul'} : laissez la case vide tant que ${champ === 'prix' ? 'le prix n’est pas connu' : 'la quantité n’est pas connue'}` };
@@ -115,12 +120,14 @@ export interface DpgfAvecSaisies {
 }
 
 /** DPGF du chiffrage courant avec les saisies qui le concernent (les autres sont comptées, pas appliquées). */
-export function dpgfAvecSaisies(c: Chiffrage, o: { grille?: readonly PrixGrilleSource[] | null; saisies?: SaisiesDpgf | null } = {}): DpgfAvecSaisies {
-  const base = construireDpgf(c, { grille: o.grille ?? null });
+export function dpgfAvecSaisies(c: Chiffrage, o: { grille?: readonly PrixGrilleSource[] | null; saisies?: SaisiesDpgf | null; quantitatif?: Quantitatif | null } = {}): DpgfAvecSaisies {
+  // C2-BIM-CHIFFRAGE-3 : quantitatif reçu du Studio (quantité, unité et source des lignes sans prix) ; absent → comme avant.
+  const q = o.quantitatif ?? null;
+  const base = construireDpgf(c, { grille: o.grille ?? null, quantitatif: q });
   const cibles = new Set(base.lots.flatMap((l) => l.lignes.filter((x) => x.statut !== 'chiffree').map((x) => x.id)));
   const appliquees: Record<string, SaisieDateeDpgf> = {};
   const orphelines: string[] = [];
   for (const [id, s] of Object.entries(o.saisies ?? {})) (cibles.has(id) ? (appliquees[id] = s) : orphelines.push(id));
   if (Object.keys(appliquees).length === 0) return { dpgf: base, orphelines };
-  return { dpgf: construireDpgf(c, { grille: o.grille ?? null, saisies: appliquees }), orphelines };
+  return { dpgf: construireDpgf(c, { grille: o.grille ?? null, saisies: appliquees, quantitatif: q }), orphelines };
 }

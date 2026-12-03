@@ -10,9 +10,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   annoncerChiffrage, chiffrageConcerne, ecouterChiffrage, ecrireModeTravaux, enregistrerChiffrage, envChiffrageParDefaut,
   EVENEMENT_MODE_TRAVAUX, lireChiffragePersistant, lireModeTravaux, type EnveloppeChiffrage, type SourceTravauxChoisie,
+  doitRemplacerEnveloppe,
 } from './canalChiffrage.ts';
 import { coutTravauxDepuisChiffrage, type CoutTravauxModele } from './chiffrageVersBilan.ts';
-import { doitRemplacerChiffrage } from './lectureChiffrage.ts';
 
 export interface ChiffrageModele {
   enveloppe: EnveloppeChiffrage | null;
@@ -46,7 +46,8 @@ export function useChiffrageModele(etudeId: string | null, architectureId: strin
     const cible = { etudeId, architectureId };
     const recevoir = (e: EnveloppeChiffrage): void => {
       if (!chiffrageConcerne(e, cible)) return;
-      setEtat((prev) => (prev.cle !== cle || (prev.enveloppe && !doitRemplacerChiffrage(prev.enveloppe.chiffrage, e.chiffrage)) ? prev : { ...prev, enveloppe: e }));
+      // C2-BIM-CHIFFRAGE-3 : le même chiffrage qui arrive avec son quantitatif remplace aussi l'actuel.
+      setEtat((prev) => (prev.cle !== cle || (prev.enveloppe && !doitRemplacerEnveloppe(prev.enveloppe, e)) ? prev : { ...prev, enveloppe: e }));
       if (enregistrerChiffrage(e, cible, env.stockage)) annoncerChiffrage(e);
     };
     const stop = ecouterChiffrage(cible, recevoir, env);

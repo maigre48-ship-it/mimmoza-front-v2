@@ -38,7 +38,13 @@ export interface VueLigneDpgf {
   readonly unite: Unite | null;
   /** Cases de saisie à proposer sur la ligne. */
   readonly champs: { readonly prix: boolean; readonly quantite: boolean; readonly unite: boolean };
+  /** C2-BIM-CHIFFRAGE-3 : règle de calcul de la quantité venue du métré, sur une ligne à renseigner (sinon null). */
+  readonly regleQuantite: string | null;
 }
+
+/** C2-BIM-CHIFFRAGE-3 : quantité donnée par le métré de la maquette (mesurée ou estimée), pas par une saisie. */
+const quantiteDuModele = (l: LigneDpgf, s: SaisiesDpgf[string] | undefined): boolean =>
+  (l.sourceQuantite === 'mesure' || l.sourceQuantite === 'estime') && l.quantite !== null && s?.quantite === undefined;
 
 export function vueLigneDpgf(l: LigneDpgf, saisies: SaisiesDpgf = {}): VueLigneDpgf {
   const saisissable = ligneSaisissable(l, saisies);
@@ -58,9 +64,11 @@ export function vueLigneDpgf(l: LigneDpgf, saisies: SaisiesDpgf = {}): VueLigneD
     aRenseigner: l.statut !== 'chiffree', saisie: !!s && l.statut === 'chiffree', motif: l.motif,
     champs: {
       prix: saisissable,
-      quantite: saisissable && !(l.sourceQuantite === 'mesure' && l.quantite !== null && s?.quantite === undefined),
+      // C2-BIM-CHIFFRAGE-3 : quantité et unité du métré affichées avec leur source, plus saisissables (seul le prix reste).
+      quantite: saisissable && !quantiteDuModele(l, s),
       unite: saisissable && (l.unite === null || s?.unite !== undefined),
     },
+    regleQuantite: l.statut !== 'chiffree' && quantiteDuModele(l, s) && l.regle ? l.regle : null,
   };
 }
 
@@ -121,6 +129,16 @@ export function selectionDpgf(d: Dpgf, lots: readonly CodeLot[]): SelectionDpgf 
   if (aRenseigner) morceaux.push(`total partiel : ${pluriel(aRenseigner, 'ligne à renseigner non comptée', 'lignes à renseigner non comptées')}`);
   if (absents.length) morceaux.push(`${absents.length > 1 ? 'lots' : 'lot'} ${absents.join(', ')} sans ligne dans la DPGF (non chiffré${absents.length > 1 ? 's' : ''})`);
   return { montantHT: montantC / 100, partiel: aRenseigner > 0, texte: morceaux.join(' · ') };
+}
+
+/**
+ * C2-BIM-CHIFFRAGE-3 : note de la DPGF quand le quantitatif du Studio est arrivé avec le chiffrage (null sinon : rien ne
+ * change à l'écran). `ecartees` = lignes du métré reçues invalides, écartées.
+ */
+export function noteQuantitatif(recu: boolean, ecartees = 0): string | null {
+  if (!recu) return null;
+  const base = 'Quantités et unités des lignes à renseigner : métré de la maquette, avec leur source — seul le prix reste à saisir.';
+  return ecartees > 0 ? `${base} ${pluriel(ecartees, 'ligne du métré reçue illisible a été écartée', 'lignes du métré reçues illisibles ont été écartées')} : leur quantité reste à renseigner.` : base;
 }
 
 /** Nom du fichier CSV : « dpgf-<projet>-<AAAA-MM-JJ>.csv » (caractères sûrs uniquement). */
