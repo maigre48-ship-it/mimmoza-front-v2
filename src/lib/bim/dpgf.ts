@@ -120,6 +120,8 @@ export interface SaisieDpgf {
   readonly prixUnitaireHT?: number;
   readonly quantite?: number;
   readonly unite?: Unite;
+  /** C2-BIM-CHIFFRAGE-2 : date de CETTE saisie (AAAA-MM-JJ) ; prime sur `saisiesLe`. */
+  readonly le?: string;
 }
 
 /** Prix de la grille publiée par le Studio (prixUtilisateurBim.lireGrillePubliee) : sert à citer la source. */
@@ -215,11 +217,12 @@ export function construireDpgf(c: Chiffrage, o: OptionsDpgf = {}): Dpgf {
   });
 
   // 3) Saisies de l'utilisateur sur les lignes à renseigner (jamais d'autre source de prix ici).
-  const quand = o.saisiesLe && /^\d{4}-\d{2}-\d{2}$/.test(o.saisiesLe) ? ` le ${o.saisiesLe}` : '';
+  const quandGeneral = o.saisiesLe && /^\d{4}-\d{2}-\d{2}$/.test(o.saisiesLe) ? ` le ${o.saisiesLe}` : '';
   let saisiesAppliquees = 0;
   const aRenseigner: LigneDpgf[] = brouillons.map((b) => {
     const s = saisies[b.id];
     if (s) saisiesUtilisees.add(b.id);
+    const quand = s?.le && /^\d{4}-\d{2}-\d{2}$/.test(s.le) ? ` le ${s.le}` : quandGeneral;
     let quantite = b.quantite, sourceQuantite = b.sourceQuantite, unite = b.unite, regle = b.regle;
     let prix: number | null = null;
     if (s) {
@@ -292,7 +295,7 @@ export function construireDpgf(c: Chiffrage, o: OptionsDpgf = {}): Dpgf {
   const hypotheses = [
     `DPGF tirée du chiffrage du modèle (${c.niveau === 'dpgf' ? 'détail par ouvrage' : 'ratios par corps d’état'}), valeur ${c.dateValeur}.`,
     `Aléas et imprévus : ${fr(Math.round(c.aleas.taux * 1000) / 10)} % du total HT, présentés à part ; TVA ${fr(Math.round(c.tauxTVA * 1000) / 10)} %.`,
-    ...(saisiesAppliquees > 0 ? [`${saisiesAppliquees} ligne(s) complétée(s) par des prix saisis par l’utilisateur${quand}.`] : []),
+    ...(saisiesAppliquees > 0 ? [`${saisiesAppliquees} ligne(s) complétée(s) par des prix saisis par l’utilisateur${quandGeneral}.`] : []),
     ...c.hypotheses,
   ];
 

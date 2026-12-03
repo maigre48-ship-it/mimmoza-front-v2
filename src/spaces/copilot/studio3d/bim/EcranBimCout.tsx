@@ -5,8 +5,10 @@
 // sélectionné), part mesurée et précision, hypothèses et non chiffré, réglages (département, aléas, TVA), import de vos
 // prix (CSV), téléchargements, maquette BIM (visionneuse BIM-05 via MaquetteBim). Même source que la carte du chat
 // (useBimConversation) : ce qui est validé d'un côté l'est de l'autre. Chaque geste part au Studio par le pont.
+// C2-BIM-CHIFFRAGE-2 : DPGF détaillée (TableauDpgf) avec saisie datée des lignes « à renseigner » (gardée dans le
+// navigateur, comme « Vos prix »), téléchargement CSV, et visionneuse alimentée par les montants de la DPGF.
 // =============================================================================
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CodeLot } from '../../../../lib/bim/contratChiffrage';
 import type { ActionBim } from '../../../../lib/bim/commandesBim';
 import { MENTION_ESTIMATION } from '../../../../lib/bim/chiffrageVersBilan';
@@ -18,7 +20,16 @@ import { SuiviBim } from './SuiviBim';
 import { ListeLivrablesBim } from './ListeLivrablesBim';
 import { EditeurPrixBim } from './EditeurPrixBim';
 import { useEtapeBim } from './useEtapeBim';
+// C2-BIM-CHIFFRAGE-2 : DPGF à l'écran.
+import { chiffragePourMaquette } from '../../../../lib/bim/dpgf';
+import { dpgfEnCsv, MIME_CSV } from '../../../../lib/bim/dpgfCsv';
+import { dpgfAvecSaisies, ecrireSaisiesDpgf, lireSaisiesDpgf, saisirDpgf, type ChampSaisieDpgf, type SaisiesDpgf } from '../../../../lib/bim/saisiesDpgf';
+import { CLE_GRILLE_PRIX_DERNIER, cleGrillePrix, lireGrillePubliee } from '../../../../lib/bim/prixUtilisateurBim';
+import { dateDuJour, nomFichierDpgf, selectionDpgf } from './dpgfPresentation';
+import { TableauDpgf } from './TableauDpgf';
 import './Bim.css';
+
+const stockage = () => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
 
 const eur = (x: number) => `${Math.round(x).toLocaleString('fr-FR')} €`;
 const nb = (x: number) => x.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
@@ -33,6 +44,36 @@ export function EcranBimCout({ conversationId }: { conversationId: string | null
   const [note, setNote] = useState<string | null>(null);
   const [reglages, setReglages] = useState({ departement: '', aleasPct: '', tvaPct: '20' });
   const refMaquette = useRef<HTMLDivElement | null>(null);
+
+  // C2-BIM-CHIFFRAGE-2 : DPGF du chiffrage courant + saisies de l'utilisateur (par modèle, dans le navigateur).
+  const architectureId = bim.enveloppe?.architectureId ?? bim.projetId;
+  const chiffrage = bim.enveloppe?.chiffrage ?? null;
+  const [saisiesEtat, setSaisiesEtat] = useState<{ cle: string | null; saisies: SaisiesDpgf }>(() => ({ cle: architectureId, saisies: architectureId ? lireSaisiesDpgf(stockage(), architectureId) : {} }));
+  if (saisiesEtat.cle !== architectureId) setSaisiesEtat({ cle: architectureId, saisies: architectureId ? lireSaisiesDpgf(stockage(), architectureId) : {} });
+  const saisies = saisiesEtat.saisies;
+  const grille = useMemo(() => {
+    const s = stockage();
+    return (architectureId ? lireGrillePubliee(s?.getItem(cleGrillePrix(architectureId)) ?? null) : null) ?? lireGrillePubliee(s?.getItem(CLE_GRILLE_PRIX_DERNIER) ?? null);
+  }, [architectureId, chiffrage?.empreinte]); // eslint-disable-line react-hooks/exhaustive-deps
+  const dpgfEtat = useMemo(() => (chiffrage ? dpgfAvecSaisies(chiffrage, { grille: grille?.grille ?? null, saisies }) : null), [chiffrage, grille, saisies]);
+  const dpgf = dpgfEtat?.dpgf ?? null;
+  // Visionneuse : montants par lot de la DPGF (saisies comprises) ; même objet tant que la DPGF ne change pas.
+  const chiffrageMaquette = useMemo(() => (dpgf && chiffrage ? chiffragePourMaquette(dpgf, chiffrage) : chiffrage), [dpgf, chiffrage]);
+  const saisirLigne = useCallback((ligneId: string, champ: ChampSaisieDpgf, texte: string): string | null => {
+    const ligne = dpgf?.lots.flatMap((l) => l.lignes).find((l) => l.id === ligneId);
+    if (!ligne) return 'cette ligne n’existe plus dans la DPGF (le chiffrage a changé)';
+    const r = saisirDpgf(saisies, ligne, champ, texte, dateDuJour());
+    if (!r.ok) return r.erreur;
+    setSaisiesEtat({ cle: architectureId, saisies: r.saisies });
+    if (architectureId) ecrireSaisiesDpgf(stockage(), architectureId, r.saisies);
+    return null;
+  }, [dpgf, saisies, architectureId]);
+  const telechargerDpgf = useCallback(() => {
+    if (!dpgf) return;
+    const url = URL.createObjectURL(new Blob([dpgfEnCsv(dpgf)], { type: MIME_CSV }));
+    const a = document.createElement('a'); a.href = url; a.download = nomFichierDpgf(null, dateDuJour()); a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }, [dpgf]);
 
   // Demandes venues du chat (« Voir les lots sur la maquette », « montre-moi le gros œuvre ») : à l'ouverture et ensuite.
   useEffect(() => {
@@ -94,6 +135,7 @@ export function EcranBimCout({ conversationId }: { conversationId: string | null
           {cout.hypotheses.length > 0 && <ul className="mzbim__puces">{cout.hypotheses.map((h) => <li key={h}>{h}</li>)}</ul>}
           {cout.nonChiffre.length > 0 && <ul className="mzbim__puces">{cout.nonChiffre.map((x) => <li key={`${x.lot}-${x.ouvrage}`}>Lot {x.lot} — {x.ouvrage} : {x.raison}</li>)}</ul>}
         </details>}
+        {dpgf && <TableauDpgf dpgf={dpgf} saisies={saisies} orphelines={dpgfEtat?.orphelines.length ?? 0} onSaisir={saisirLigne} onTelecharger={telechargerDpgf} onVoirLot={(code) => ouvrirMaquette([code])} />}
       </> : <p className="mzbim__note">Aucun chiffrage pour ce projet. Lancez le chiffrage par corps d’état (±15 %) après la 3D ; la DPGF détaillée (±5-10 %) vient ensuite. Le bilan se mettra à jour seul.</p>}
 
       <p className="mzbim__section">Réglages du chiffrage</p>
@@ -121,8 +163,9 @@ export function EcranBimCout({ conversationId }: { conversationId: string | null
       <ListeLivrablesBim conversationId={conversationId} empreinte={bim.enveloppe?.chiffrage.empreinte ?? null} />
 
       {maquette && <div ref={refMaquette}>
-        {cout && maquette.lots.length > 0 && <p className="mzbim__sous">Sélection : lots {maquette.lots.join(', ')} — {eur(montantLots(cout, maquette.lots))} HT</p>}
-        <MaquetteBim urlIfc={bim.urlIfc} nomIfc={bim.ifc?.nom} chiffrage={bim.enveloppe?.chiffrage ?? null} lotsInitiaux={maquette.lots} isoler={maquette.isoler === true}
+        {dpgf ? <p className={`mzbim__sous${selectionDpgf(dpgf, maquette.lots).partiel ? ' mzbim__alerte' : ''}`} role="status">{selectionDpgf(dpgf, maquette.lots).texte}</p>
+          : cout && maquette.lots.length > 0 && <p className="mzbim__sous">Sélection : lots {maquette.lots.join(', ')} — {eur(montantLots(cout, maquette.lots))} HT</p>}
+        <MaquetteBim urlIfc={bim.urlIfc} nomIfc={bim.ifc?.nom} chiffrage={chiffrageMaquette} lotsInitiaux={maquette.lots} isoler={maquette.isoler === true}
           onFermer={() => setMaquette(null)} onProduire={() => geste('maquette-ifc')} />
       </div>}
     </section>
