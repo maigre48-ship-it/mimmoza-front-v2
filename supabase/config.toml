@@ -112,6 +112,11 @@ verify_jwt = true
 [functions.cadastre-parcelles-bbox-v1]
 verify_jwt = true
 
+[functions.commande-image-v1]
+# IMAGES-1 : commande d'images de commercialisation (devis, réservation de jetons, règlement). JWT de l'utilisateur exigé
+# (et revérifié par auth.getUser()).
+verify_jwt = true
+
 [functions.contexte-commune-v1]
 verify_jwt = true
 
