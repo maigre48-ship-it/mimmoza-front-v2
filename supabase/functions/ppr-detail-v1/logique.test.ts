@@ -25,3 +25,12 @@ Deno.test('Ascain (réel) : PPR de 1997 approuvé (fiche), révision au point ; 
   // Sans fiche détaillée : statut non publié (null), jamais « approuvé » deviné.
   na.equal(normaliserPprGaspar(GASPAR_PPRN_COMMUNE_64065.content[0], 'pprn').statut, null);
 });
+
+// Correctif MEP-5 (02/12, journaux de production) : GASPAR v1 refuse « page=0 » (400) ; la première page est 1.
+Deno.test('MEP-5 — URL GASPAR : première page = 1, jamais 0 (commune et point)', () => {
+  for (const f of ['pprn', 'pprt', 'pprm'] as const) {
+    const c = urlPprCommune(f, '64065'), p = urlPprPoint(f, 43.3484, -1.6214);
+    if (!c.includes('&page=1&') || c.includes('page=0')) throw new Error(c);
+    if (!p.includes('&page=1&') || p.includes('page=0')) throw new Error(p);
+  }
+});

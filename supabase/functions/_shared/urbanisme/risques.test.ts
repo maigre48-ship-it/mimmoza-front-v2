@@ -1,6 +1,6 @@
 // supabase/functions/_shared/urbanisme/risques.test.ts — URBA-1 : fiche SUP et risques (réponses FICTIVES des sources).
 import * as na from 'node:assert/strict';
-import { ficheRisques, SUJETS_RISQUES } from './risques.ts';
+import { datesDuTexte, ficheRisques, phraseAbf, SUJETS_RISQUES } from './risques.ts';
 import { FICTIF } from './fixtures/jeux.ts';
 
 const DC = '2026-12-02T08:00:00.000Z';
@@ -38,4 +38,36 @@ Deno.test('source en échec → « non vérifié » ; PPR communal sans test de 
   na.equal(p('argiles').statut, 'non_verifie'); na.match(p('argiles').detail, /injoignable/);
   na.equal(p('ppri').statut, 'a_verifier'); na.match(p('ppri').detail, /p\. 27/);
   na.equal(p('abf_mh').statut, 'non_verifie');
+});
+
+// MEP5-CORR (02/12, production, Ascain) : GASPAR 26/03/1997 contre « PPRI approuvé le 06/02/2014 » dans le règlement.
+Deno.test('MEP-5 — dates du PPRI différentes (GASPAR / règlement) : écart DIT, aucune date retenue d’office', () => {
+  const f = ficheRisques({
+    dateConsultation: DC,
+    ppr: FICTIF.ppr([{ nom_ppr: 'PPR - ASCAIN (FICTIF)', risques: ['Inondation'], statut: 'approuvé', date_approbation: '1997-03-26', parcelle_dans_perimetre: true }]),
+    mentionsReglement: [{ texte: 'les règles du PPRI approuvé le 06/02/2014 s’imposent à celles du PLU', page: 23 }],
+  });
+  const l = f.find((x) => x.sujet === 'ppri')!;
+  na.equal(l.statut, 'constate');
+  na.match(l.detail, /Dates différentes : GASPAR donne une approbation le 26\/03\/1997, le règlement du PLU cite 06\/02\/2014/);
+  na.match(l.detail, /aucune des deux dates n’est retenue d’office/);
+});
+
+Deno.test('MEP-5 — mêmes dates : aucun avertissement ; dates en lettres reconnues', () => {
+  const f = ficheRisques({
+    dateConsultation: DC,
+    ppr: FICTIF.ppr([{ nom_ppr: 'PPRI (FICTIF)', risques: ['Inondation'], statut: 'approuvé', date_approbation: '2014-02-06', parcelle_dans_perimetre: true }]),
+    mentionsReglement: [{ texte: 'PPRI approuvé le 6 février 2014', page: 23 }],
+  });
+  na.doesNotMatch(f.find((x) => x.sujet === 'ppri')!.detail, /Dates différentes/);
+  na.deepEqual(datesDuTexte('approuvé le 1er mars 2019 puis modifié le 04/7/2021'), ['2021-07-04', '2019-03-01']);
+});
+
+Deno.test('MEP-5 — ABF : accord requis seulement en PDA ou en covisibilité (AC1) ; site inscrit = avis simple', () => {
+  const t = phraseAbf(['AC1', 'AC2']);
+  na.match(t, /son avis s’impose\) requis dans un périmètre délimité des abords \(PDA\) ou, sans PDA, à moins de 500 m ET en covisibilité/);
+  na.doesNotMatch(t, /\bconforme\b/i);   // mot banni de la synthèse (rejeu.test.ts)
+  na.match(t, /hors covisibilité, pas d’avis à ce titre/);
+  na.match(t, /site inscrit : avis simple/);
+  na.doesNotMatch(t, /toute autorisation/);
 });

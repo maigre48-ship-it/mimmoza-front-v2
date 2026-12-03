@@ -83,6 +83,32 @@ function ligne(sujet: SujetRisque, p: Omit<LigneRisque, 'sujet' | 'libelle'>): L
 /** Catégories SUP liées au patrimoine (abords MH, sites, sites patrimoniaux remarquables). */
 const SUP_PATRIMOINE = /^(AC1|AC2|AC4)$/i;
 
+const MOIS_FR: Record<string, string> = { janvier: '01', fevrier: '02', février: '02', mars: '03', avril: '04', mai: '05', juin: '06', juillet: '07', aout: '08', août: '08', septembre: '09', octobre: '10', novembre: '11', decembre: '12', décembre: '12' };
+/** MEP5-CORR : dates citées dans un texte (« 06/02/2014 », « 6 février 2014 ») → AAAA-MM-JJ. */
+export function datesDuTexte(t: string): string[] {
+  const out: string[] = [];
+  for (const m of t.matchAll(/\b(\d{1,2})[/.](\d{1,2})[/.](\d{4})\b/g)) out.push(`${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`);
+  for (const m of t.matchAll(/\b(\d{1,2})(?:er)?\s+(janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)\s+(\d{4})\b/gi)) {
+    const mois = MOIS_FR[m[2].toLowerCase()];
+    if (mois) out.push(`${m[3]}-${mois}-${m[1].padStart(2, '0')}`);
+  }
+  return out;
+}
+/** MEP5-CORR (02/12) : en production, le modèle a écrit « avis conforme de l'ABF pour toute autorisation dans les abords ».
+ * Code du patrimoine : accord de l'ABF (avis qui s'impose) dans un PDA, ou sans PDA à moins de 500 m ET en covisibilité ;
+ * site inscrit : avis simple (accord pour une démolition) ; site classé : autorisation spéciale.
+ * Le mot « conforme » reste banni de toute la synthèse (rejeu.test.ts). */
+export function phraseAbf(categories: string[]): string {
+  const c = new Set(categories.map((x) => x.toUpperCase()));
+  const morceaux: string[] = [];
+  if (c.has('AC1')) morceaux.push('Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre');
+  if (c.has('AC2')) morceaux.push('site inscrit : avis simple de l’ABF (accord requis pour une démolition) ; site classé : autorisation spéciale');
+  if (c.has('AC4')) morceaux.push('site patrimonial remarquable (AC4) : accord de l’ABF');
+  if (!morceaux.length) return 'Le projet peut relever de l’avis de l’architecte des Bâtiments de France.';
+  return `${morceaux.join(' ; ')}. PDA, covisibilité et nature du site : à vérifier auprès de l’UDAP.`;
+}
+const dateFr = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+
 export function ficheRisques(e: EntreeRisques): LigneRisque[] {
   const dc = e.dateConsultation;
   const out: LigneRisque[] = [];
@@ -150,6 +176,16 @@ export function ficheRisques(e: EntreeRisques): LigneRisque[] {
     if (l.statut !== 'constate') { l.statut = 'a_verifier'; }
     l.detail += ` Le règlement lu cite un secteur inondable / PPRI${mentionInond.page ? ` (p. ${mentionInond.page})` : ''} : « ${mentionInond.texte.slice(0, 160)} ».`;
   }
+  // MEP5-CORR (02/12, production, Ascain) : GASPAR date le PPRI au 26/03/1997, le règlement du PLU cite un PPRI approuvé
+  // le 06/02/2014. Deux dates différentes = deux versions possibles (révision non saisie ?) : on le DIT, sans trancher.
+  const datesGaspar = [...new Set(groupes.ppri.map((p) => txt(p.date_approbation)?.slice(0, 10)).filter((d): d is string => !!d))];
+  const datesReglement = [...new Set((e.mentionsReglement ?? []).filter((m) => /PPRI|inondab|pr[ée]vention/i.test(m.texte)).flatMap((m) => datesDuTexte(m.texte)))];
+  if (ok(e.ppr) && datesGaspar.length && datesReglement.length && !datesReglement.some((d) => datesGaspar.includes(d))) {
+    const l = out.find((x) => x.sujet === 'ppri')!;
+    if (l.statut === 'non_constate') l.statut = 'a_verifier';
+    l.detail += ` ⚠ Dates différentes : GASPAR donne une approbation le ${datesGaspar.map(dateFr).join(', ')}, le règlement du PLU cite ${datesReglement.map(dateFr).join(', ')}. ` +
+      'Version du PPR applicable (révision ?) à vérifier auprès de la DDT : aucune des deux dates n’est retenue d’office.';
+  }
   // ── Géorisques : argiles, sismicité, radon, sols pollués ──
   const f = obj(obj(e.risques?.data).faits);
   const srcGeo = srcDe(e.risques, 'Géorisques (API publique)');
@@ -168,7 +204,7 @@ export function ficheRisques(e: EntreeRisques): LigneRisque[] {
   const ms = obj(md.stats);
   const srcMh = [supPat.length || ok(e.servitudes) ? srcSup : null, ok(e.monuments) ? 'Mérimée (ministère de la Culture)' : null].filter(Boolean).join(' ; ') || 'non interrogé';
   if (supPat.length) {
-    out.push(ligne('abf_mh', { statut: 'constate', detail: `Servitude patrimoniale publiée : ${supPat.map((s) => `${txt(s.categorie)} — ${txt(s.nom) ?? txt(s.categorie_label) ?? ''}`).join(' ; ')}. Le projet relève de l'avis de l'architecte des Bâtiments de France.`, source: srcMh, date_donnee: plusRecente(supPat.map((s) => s.date_maj)), date_consultation: dc, avertissement: null }));
+    out.push(ligne('abf_mh', { statut: 'constate', detail: `Servitude patrimoniale publiée : ${supPat.map((s) => `${txt(s.categorie)} — ${txt(s.nom) ?? txt(s.categorie_label) ?? ''}`).join(' ; ')}. ${phraseAbf(supPat.map((s) => String(s.categorie ?? '')))}`, source: srcMh, date_donnee: plusRecente(supPat.map((s) => s.date_maj)), date_consultation: dc, avertissement: null }));
   } else if (ok(e.monuments) && ms.dans_perimetre_abf_500m === true) {
     out.push(ligne('abf_mh', { statut: 'a_verifier', detail: `Monument historique à ${ms.distance_plus_proche_m ?? '?'} m : la parcelle est dans le rayon de 500 m des abords par défaut ; un périmètre délimité des abords peut le remplacer (à vérifier au PLU / à l'UDAP).`, source: srcMh, date_donnee: null, date_consultation: dc, avertissement: null }));
   } else if (ok(e.servitudes) && ok(e.monuments)) {

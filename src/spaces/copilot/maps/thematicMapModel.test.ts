@@ -30,3 +30,13 @@ test('géométries non localisées ou dans une autre projection rejetées', () =
   assert.equal(validGeometry({type:'Polygon',coordinates:[]}),false);
   assert.equal(validGeometry({type:'Point',coordinates:[NaN,43]}),false);
 });
+// MEP5-CORR (02/12, production) : après une synthèse d'urbanisme ou une question de risques, la carte disait « point vérifié nécessaire ».
+test('MEP-5 — synthèse d’urbanisme et PPR avec point vérifié : la carte se centre sur la parcelle', () => {
+  const synthese: ActiveToolCall = { id:'s', name:'synthese_urbanisme', status:'success', output:{ status:'ok', data:{ parcelle:{ idu:'64065000AI0001', lat:43.3484, lon:-1.6214 } } } };
+  const ppr: ActiveToolCall = { id:'p', name:'get_ppr_detail', status:'success', output:{ status:'ok', data:{ localisation:{ lat:43.3484, lon:-1.6214, idu:'64065000AI0001', precision:'cadastre' } } } };
+  const a = mapAnchors([synthese, ppr]);
+  assert.equal(a.length, 1);
+  assert.equal(a[0].label, '64065000AI0001');
+  // Sans point vérifié (réponse à la commune), le résultat ne porte aucune localisation : pas de centrage inventé.
+  assert.deepEqual(mapAnchors([{ id:'q', name:'get_ppr_detail', status:'success', output:{ status:'ok', data:{ point_origine:'aucun_point_verifie' } }, input:{ lat:43.3486, lng:-1.6603 } }]), []);
+});

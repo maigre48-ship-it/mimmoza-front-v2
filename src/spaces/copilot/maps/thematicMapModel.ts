@@ -11,7 +11,7 @@ export const THEMES = [
   { id: 'urbanism', label: 'Urbanisme', layers: [], note: 'Zones PLU, prescriptions et servitudes recoupant le périmètre de consultation. Leur affichage ne démontre pas la constructibilité et ne remplace pas le règlement écrit.' },
 ] as const;
 export type ThemeId = typeof THEMES[number]['id'];
-export function isGeoCall(call: ActiveToolCall) { return /^(get_(etude_parcelle|parcelle_depuis_adresse|parcel_summary|parcel_plu|zonage_plu|prescriptions_urbanisme|servitudes|risks_georisques|ppr_detail|classement_sonore|monuments_historiques|dvf_comparables|equipements_proches))$/.test(call.name); }
+export function isGeoCall(call: ActiveToolCall) { return /^(get_(etude_parcelle|parcelle_depuis_adresse|parcel_summary|parcel_plu|zonage_plu|prescriptions_urbanisme|servitudes|risks_georisques|ppr_detail|classement_sonore|monuments_historiques|dvf_comparables|equipements_proches)|synthese_urbanisme)$/.test(call.name); }  // MEP5-CORR : synthèse d'urbanisme (data.parcelle)
 // Seules les coordonnées des résultats sont utilisées, jamais celles proposées par le modèle dans input.
 export function mapAnchors(calls: ActiveToolCall[]): MapAnchor[] {
   const anchors: MapAnchor[] = [];

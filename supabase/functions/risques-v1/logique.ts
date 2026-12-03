@@ -23,8 +23,8 @@ export function buildV1Endpoints(input: { lat: number; lon: number; commune_inse
     rga_candidates: [`${BASE_V1}/rga?latlon=${latlon}`, ...(commune_insee ? [`${BASE_V1}/rga?code_insee=${commune_insee}`] : [])],
     cavites: `${BASE_V1}/cavites?latlon=${latlon}&rayon=${radius_m}`,
     // PPR : recherche AU POINT (périmètres numérisés) dans les trois familles GASPAR ; à la commune en repli.
-    ppr_point: (['pprn', 'pprt', 'pprm'] as const).map((f) => `${BASE_V1}/gaspar/${f}?latitude=${lat}&longitude=${lon}&page=0&page_size=50`),
-    ppr_commune: commune_insee ? (['pprn', 'pprt', 'pprm'] as const).map((f) => `${BASE_V1}/gaspar/${f}?codeInsee=${commune_insee}&page=0&page_size=50`) : [],
+    ppr_point: (['pprn', 'pprt', 'pprm'] as const).map((f) => `${BASE_V1}/gaspar/${f}?latitude=${lat}&longitude=${lon}&page=1&page_size=50`),
+    ppr_commune: commune_insee ? (['pprn', 'pprt', 'pprm'] as const).map((f) => `${BASE_V1}/gaspar/${f}?codeInsee=${commune_insee}&page=1&page_size=50`) : [],
     icpe: `${BASE_V1}/installations_classees?latlon=${latlon}&rayon=${radius_m}`,
     // SIS : secteurs d'information sur les sols (famille conclusions_sis de l'API SSP).
     sis_candidates: [`${BASE_V1}/ssp/conclusions_sis?latlon=${latlon}&rayon=${radius_m}&page_size=50`],

@@ -1,5 +1,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { FAMILLES_PPR, urlPprCommune, urlPprPoint } from '../ppr-detail-v1/logique.ts';
+import { fusionnerPpr } from '../risques-v1/logique.ts';
 
 /**
  * risks-refresh-v1 — Option 1 (audit strict)
@@ -7,7 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
  * - Utilise les endpoints GeoRisques qui existent (comme banque-risques-v1):
  *   - https://georisques.gouv.fr/api/v1/gaspar/catnat?latlon=lon,lat&rayon=m
  *   - https://georisques.gouv.fr/api/v1/gaspar/risques?latlon=lon,lat&rayon=m
- *   - https://georisques.gouv.fr/api/v1/ppr?latlon=lon,lat&rayon=m (+ code_insee)
+ *   - GASPAR v1 pprn / pprt / pprm (au point et à la commune) — RISQUES-2 : /api/v1/ppr n'existe plus
  *   - https://georisques.gouv.fr/api/v1/radon?code_insee=xxxxx
  *   - https://georisques.gouv.fr/api/v1/installations_classees?lat=..&lon=..&rayon=..
  * - Flags "inondations/mvt_terrain/sismicite" sont déduits depuis gaspar/risques & ppr.
@@ -202,12 +204,6 @@ async function fetchGeoRisques(opts: {
       )}`,
     },
     {
-      key: "ppr_latlon",
-      url: `${GEORISQUES_BASE}/ppr?latlon=${encodeURIComponent(latlon)}&rayon=${encodeURIComponent(
-        String(rayon_m),
-      )}`,
-    },
-    {
       key: "installations_classees",
       // ⚠️ cet endpoint accepte lat/lon/rayon (comme tu l’as vu)
       url: `${GEORISQUES_BASE}/installations_classees?lat=${encodeURIComponent(String(lat))}&lon=${encodeURIComponent(
@@ -220,10 +216,6 @@ async function fetchGeoRisques(opts: {
     candidates.push({
       key: "radon",
       url: `${GEORISQUES_BASE}/radon?code_insee=${encodeURIComponent(code_insee)}`,
-    });
-    candidates.push({
-      key: "ppr_code_insee",
-      url: `${GEORISQUES_BASE}/ppr?code_insee=${encodeURIComponent(code_insee)}`,
     });
   } else {
     candidates.push({
@@ -242,6 +234,15 @@ async function fetchGeoRisques(opts: {
     }
     out[c.key] = { error: true, url: c.url, detail: res.error };
   }
+
+  // RISQUES-2 (03/12) : /api/v1/ppr n'existe plus (404) → GASPAR v1 pprn / pprt / pprm, au point puis à la commune.
+  // Les trois réponses sont fusionnées en { content: [...] } sous les MÊMES clés qu'avant (ppr_latlon, ppr_code_insee).
+  const pprFusion = async (urls: string[]) => {
+    const r = await Promise.all(urls.map((u) => fetchJsonWithRetryDetailed(u, GEORISQUES_RETRIES, GEORISQUES_TIMEOUT_MS)));
+    return fusionnerPpr(r.map((x) => (x.ok ? x.data : null))) ?? { error: true, url: urls[0], detail: 'GASPAR pprn/pprt/pprm indisponibles' };
+  };
+  out.ppr_latlon = await pprFusion(FAMILLES_PPR.map((f) => urlPprPoint(f, lat, lng)));
+  if (code_insee) out.ppr_code_insee = await pprFusion(FAMILLES_PPR.map((f) => urlPprCommune(f, code_insee)));
 
   return out;
 }

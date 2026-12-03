@@ -9,6 +9,8 @@
 // =============================================================================
 
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+// RISQUES-2 : adresses Géorisques v1 vérifiées (mêmes que risk-study-v1 et risques-v1).
+import { alea_rga, listeV1, urlsRiskStudy } from "../risk-study-v1/georisques.ts";
 
 // ---------------------------------------------------------------------------
 // CORS
@@ -313,11 +315,9 @@ async function fetchGasparRisques(
 async function fetchGasparPpr(
   codeInsee: string
 ): Promise<{ pprs: any[]; count: number }> {
-  const url = `${GEORISQUES_BASE}/gaspar/ppr?code_insee=${codeInsee}&page=1&page_size=50`;
-  const r = await safeFetch(url);
-  if (!r.ok) return { pprs: [], count: 0 };
-  const d = r.data as any;
-  const items = d?.data ?? d?.results ?? [];
+  // RISQUES-2 : /gaspar/ppr n'existe plus → pprn / pprt / pprm ; `type` porte la famille (lu par hasPprn / hasPprt).
+  const reps = await Promise.all(urlsRiskStudy.ppr(codeInsee).map(async ({ famille, url }) => ({ famille, r: await safeFetch(url) })));
+  const items = reps.flatMap(({ famille, r }) => (r.ok ? listeV1(r.data) : []).map((p) => ({ ...p, type: famille, libelle: p.libPpr ?? p.libelle })));
   return { pprs: items, count: items.length };
 }
 
@@ -347,15 +347,11 @@ async function fetchArgiles(
   lat: number,
   lng: number
 ): Promise<{ niveau: string | null; level: RiskLevel }> {
-  const url = `${GEORISQUES_BASE}/argiles?lon=${lng}&lat=${lat}`;
-  const r = await safeFetch(url);
+  // RISQUES-2 : /argiles n'existe plus → /rga?latlon=lon,lat.
+  const r = await safeFetch(urlsRiskStudy.rga(lat, lng));
   if (!r.ok) return { niveau: null, level: "inconnu" };
-  const d = r.data as any;
-  const items = Array.isArray(d) ? d : d?.data ?? [];
-  const first = items[0];
-  if (!first) return { niveau: null, level: "non_concerne" };
-  const niveau =
-    first.niveau_alea ?? first.exposition ?? first.niveau ?? null;
+  const niveau = alea_rga(r.data);
+  if (!niveau) return { niveau: null, level: "inconnu" };
   let level: RiskLevel = "inconnu";
   if (typeof niveau === "string") {
     const n = niveau.toLowerCase();
@@ -377,11 +373,10 @@ async function fetchIcpe(
   seveso_bas: number;
   installations: any[];
 }> {
-  const url = `${GEORISQUES_BASE}/installations_classees?lon=${lng}&lat=${lat}&rayon=${rayon}&page=1&page_size=50`;
+  const url = urlsRiskStudy.icpe(lat, lng, rayon / 1000, 50); // RISQUES-2 : latlon=lon,lat&rayon (et non lon=&lat=)
   const r = await safeFetch(url);
   if (!r.ok) return { count: 0, seveso_haut: 0, seveso_bas: 0, installations: [] };
-  const d = r.data as any;
-  const items = d?.data ?? d?.results ?? [];
+  const items: any[] = listeV1(r.data);
   let seveso_haut = 0;
   let seveso_bas = 0;
   for (const inst of items) {
@@ -397,11 +392,10 @@ async function fetchSis(
   lng: number,
   rayon: number
 ): Promise<{ count: number; sites: any[] }> {
-  const url = `${GEORISQUES_BASE}/sis?lon=${lng}&lat=${lat}&rayon=${rayon}&page=1&page_size=50`;
+  const url = urlsRiskStudy.sis(lat, lng, rayon / 1000, 50); // RISQUES-2 : /sis n'existe plus → /ssp/conclusions_sis
   const r = await safeFetch(url);
   if (!r.ok) return { count: 0, sites: [] };
-  const d = r.data as any;
-  const items = d?.data ?? d?.results ?? [];
+  const items = listeV1(r.data);
   return { count: items.length, sites: items };
 }
 
@@ -410,11 +404,10 @@ async function fetchCavites(
   lng: number,
   rayon: number
 ): Promise<{ count: number; cavites: any[] }> {
-  const url = `${GEORISQUES_BASE}/cavites?lon=${lng}&lat=${lat}&rayon=${rayon}&page=1&page_size=50`;
+  const url = urlsRiskStudy.cavites(lat, lng, rayon / 1000, 50); // RISQUES-2 : latlon=lon,lat&rayon (et non lon=&lat=)
   const r = await safeFetch(url);
   if (!r.ok) return { count: 0, cavites: [] };
-  const d = r.data as any;
-  const items = d?.data ?? d?.results ?? [];
+  const items = listeV1(r.data);
   return { count: items.length, cavites: items };
 }
 
@@ -423,11 +416,10 @@ async function fetchMvt(
   lng: number,
   rayon: number
 ): Promise<{ count: number; mouvements: any[] }> {
-  const url = `${GEORISQUES_BASE}/mvt?lon=${lng}&lat=${lat}&rayon=${rayon}&page=1&page_size=50`;
+  const url = urlsRiskStudy.mvt(lat, lng, rayon / 1000, 50); // RISQUES-2 : latlon=lon,lat&rayon (et non lon=&lat=)
   const r = await safeFetch(url);
   if (!r.ok) return { count: 0, mouvements: [] };
-  const d = r.data as any;
-  const items = d?.data ?? d?.results ?? [];
+  const items = listeV1(r.data);
   return { count: items.length, mouvements: items };
 }
 
