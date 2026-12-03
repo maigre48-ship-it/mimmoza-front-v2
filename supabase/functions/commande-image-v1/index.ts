@@ -1,0 +1,66 @@
+// supabase/functions/commande-image-v1/index.ts
+// =============================================================================
+// commande-image-v1 — point d'entrée Deno (IMAGES-1). Logique : handler.ts → _shared/rendu/commande.ts.
+//
+// AUTH : JWT de l'utilisateur OBLIGATOIRE (auth.getUser()). Deux clients : celui de l'UTILISATEUR (RLS) pour tout ce
+// qui se lit ou s'écrit en son nom ; le client service_role UNIQUEMENT pour les RPC rendu_commande_* (réservation,
+// soumission, règlement), fermées aux clients.
+// SECRETS LUS (noms seulement) :
+//   RENDU_DEVIS_SECRET (≥ 16 caractères) — signature des devis ; absent → fonction indisponible (aucun devis émis) ;
+//   RENDU_EXECUTEUR — « runpod » pour la machine louée ; absent → PC d'Albé (file studio_jobs) ;
+//   RUNPOD_API_KEY, RUNPOD_ENDPOINT_ID, RUNPOD_BASE_URL?, RUNPOD_USD_PAR_SECONDE? — absents → RunPod inactif, AUCUN appel.
+// =============================================================================
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { CORS, repondre, traiterCommandeImage } from './handler.ts';
+import { portCommandesSupabase, portFileStudioSupabase } from '../_shared/rendu/depotSupabase.ts';
+import { configRunPodDepuis, ExecuteurPcAlbe, ExecuteurRunPod } from '../_shared/rendu/executeurs.ts';
+
+const env = (k: string) => Deno.env.get(k) ?? undefined;
+const SUPABASE_URL = env('SUPABASE_URL') ?? '';
+
+function premiereCleJson(raw: string | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const p = JSON.parse(raw);
+    if (typeof p === 'string') return p;
+    if (p && typeof p === 'object') { const v = Object.values(p).find((x) => typeof x === 'string'); return typeof v === 'string' ? v : null; }
+  } catch { return raw; }
+  return null;
+}
+// Même chaîne de repli que _shared/billing/featureBilling.ts (projet sur JWT Signing Keys : nouvelles clés d'abord).
+const CLE_PUBLIQUE = premiereCleJson(env('SUPABASE_PUBLISHABLE_KEYS')) ?? env('SUPABASE_ANON_KEY') ?? env('SUPABASE_PUBLISHABLE_KEY') ?? '';
+const CLE_SERVEUR = premiereCleJson(env('SUPABASE_SECRET_KEYS')) ?? env('SUPABASE_SERVICE_ROLE_KEY') ?? env('SERVICE_ROLE_KEY') ?? '';
+
+const refus = (s: number, code: string, message: string) => repondre({ statutHttp: s, corps: { ok: false, code, message } });
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const auth = req.headers.get('Authorization') ?? '';
+  if (!/^Bearer\s+\S+\.\S+\.\S+$/.test(auth)) return refus(401, 'non_authentifie', 'Authentification requise.');
+  const secret = env('RENDU_DEVIS_SECRET') ?? '';
+  if (!SUPABASE_URL || !CLE_PUBLIQUE || !CLE_SERVEUR || secret.length < 16) {
+    return refus(503, 'indisponible', 'La commande d’images n’est pas encore ouverte.');
+  }
+  const utilisateur = createClient(SUPABASE_URL, CLE_PUBLIQUE, {
+    global: { headers: { Authorization: auth } }, auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data, error } = await utilisateur.auth.getUser();
+  if (error || !data?.user?.id) return refus(401, 'non_authentifie', 'Session invalide ou expirée.');
+  const serveur = createClient(SUPABASE_URL, CLE_SERVEUR, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  try {
+    return await traiterCommandeImage(req, data.user.id, {
+      port: portCommandesSupabase(utilisateur, serveur),
+      executeurs: {
+        pc_albe: new ExecuteurPcAlbe(portFileStudioSupabase(utilisateur)),
+        runpod: new ExecuteurRunPod(configRunPodDepuis(env), fetch),
+      },
+      executeurSouhaite: env('RENDU_EXECUTEUR'),
+      secretDevis: secret,
+      maintenant: () => Date.now(),
+    });
+  } catch (e) {
+    console.error('[commande-image-v1] erreur', e instanceof Error ? e.message : String(e));
+    return refus(500, 'erreur_interne', 'La commande n’a pas pu être traitée : réessayez dans un instant.');
+  }
+});
