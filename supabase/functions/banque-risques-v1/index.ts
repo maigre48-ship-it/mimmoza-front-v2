@@ -13,6 +13,8 @@
 
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { FAMILLES_PPR, urlPprCommune, urlPprPoint } from '../ppr-detail-v1/logique.ts';
+// RISQUES-3 : lecture défensive des réponses Géorisques (corps vide, 204, non JSON, réseau).
+import { lireGeorisques, statutEffectif } from '../_shared/georisques/lecture.ts';
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -302,7 +304,8 @@ function scoreRisksV1(risks: any): RisksScore {
 
   const ensure = (k: string) => {
     const st = status?.[k];
-    if (typeof st !== "number" || st < 200 || st >= 300) {
+    // RISQUES-3 : 2xx sans corps lisible (résultat null) = indisponible, jamais « 0 », « aucun ».
+    if (typeof st !== "number" || st < 200 || st >= 300 || results?.[k] == null) {
       missing.push(k);
       return false;
     }
@@ -442,7 +445,7 @@ function scoreRisksV1(risks: any): RisksScore {
 
   // PPR — RISQUES-2 : réponses GASPAR v1 (clés « ppr_* », une par famille et par portée), liste dans `content` ;
   // dédoublonnées par idGaspar. Au moins une réponse 2xx = PPR vérifiés.
-  const clesPpr = Object.keys(status ?? {}).filter((k) => k.startsWith("ppr_") && typeof status[k] === "number" && status[k] >= 200 && status[k] < 300);
+  const clesPpr = Object.keys(status ?? {}).filter((k) => k.startsWith("ppr_") && typeof status[k] === "number" && status[k] >= 200 && status[k] < 300 && results?.[k] != null);
   const pprOk = clesPpr.length > 0;
 
   if (pprOk) {
@@ -639,7 +642,8 @@ serve(async (req) => {
     }
 
     const requestObj = { dossierId, lat, lng, rayon_m, code_insee };
-    const key = cacheKey({ v: 8, lat, lng, rayon_m, code_insee });
+    // RISQUES-3 : v 9 — les entrées v 8 pouvaient compter un 200 à corps vide comme « 0 arrêté », « aucun PPR ».
+    const key = cacheKey({ v: 9, lat, lng, rayon_m, code_insee });
 
     const cached = await cacheGet("georisques", key);
     if (cached) {
@@ -652,11 +656,16 @@ serve(async (req) => {
     const statusByKey: Record<string, number> = {};
     const debugRaw: Record<string, string | null> = {};
 
+    const httpStatus: Record<string, number | null> = {};
+    const indisponibles: Record<string, string> = {};
     for (const c of candidates) {
-      const r = await fetchJson(c.url);
-      results[c.key] = r.json ?? null;
-      statusByKey[c.key] = r.status;
-      debugRaw[c.key] = r.raw ? r.raw.slice(0, 3000) : null;
+      // RISQUES-3 : un 200 à corps vide (ou non JSON) n'est PAS une réponse « 0 résultat » : statut effectif 0 = indisponible.
+      const lu = await lireGeorisques(c.url, { timeoutMs: 15000 });
+      results[c.key] = lu.ok ? lu.json : null;
+      statusByKey[c.key] = statutEffectif(lu);
+      httpStatus[c.key] = lu.status;
+      if (!lu.ok) indisponibles[c.key] = lu.detail;
+      debugRaw[c.key] = lu.ok ? JSON.stringify(lu.json).slice(0, 3000) : lu.detail.slice(0, 3000);
     }
 
     const risks = {
@@ -667,6 +676,8 @@ serve(async (req) => {
       endpoints: Object.fromEntries(candidates.map((c) => [c.key, c.url])),
       results,
       status: statusByKey,
+      http_status: httpStatus,
+      indisponibles,
       debug_raw: debugRaw,
       computed_at: new Date().toISOString(),
     };

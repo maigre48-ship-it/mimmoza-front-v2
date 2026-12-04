@@ -98,12 +98,18 @@ test('aménagement partagé (même clé que le Studio) : lu pour le BON projet s
   try { assert.match(readFileSync(studio, 'utf8'), /CLE_AMENAGEMENT_PARTAGE = 'mimmoza\.studio\.amenagement-exterieur'/); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
 });
 
-test('lancement depuis l’Espace 3D : la fiche du travail porte l’habillage et l’aménagement ; bouton grisé tant que tout n’est pas choisi', () => {
+// INTEGRATION-9 — exigence changée par Albé (DEFAUTS-UX-parcours-images-2026-12-02 : « jamais de bouton grisé muet ; choix
+// par défaut jamais bloquants ») : un thème non choisi vaut « Mimmo choisit » ; l'habillage ne grise plus aucun lancement.
+test('lancement depuis l’Espace 3D : la fiche du travail porte l’habillage (thème non choisi = « Mimmo choisit ») et l’aménagement ; jamais grisé pour l’habillage', () => {
   const panneau = readFileSync(path.join(RACINE, 'src/spaces/copilot/studio3d/FilmVisitePanel.tsx'), 'utf8');
-  assert.match(panneau, /fiche: ficheAvecHabillage\(avecDessin\.travail\.fiche, habillage\)/);
-  assert.match(panneau, /disabled=\{lancement \|\| terrainManquant \|\| !habillageComplet\(habillage\)\}/);
+  assert.match(panneau, /const \{ habillage: habillageLance, parDefaut \} = habillageAvecDefauts\(habillage, new Date\(\)\.toISOString\(\)\);/);
+  assert.match(panneau, /if \(parDefaut\.length\) deleguerParDefaut\(parDefaut\);/);
+  assert.match(panneau, /fiche: ficheAvecHabillage\(avecDessin\.travail\.fiche, habillageLance\)/);
+  assert.doesNotMatch(panneau, /habillageComplet\(habillage\)/, 'l’habillage ne conditionne plus le lancement');
   const carte = readFileSync(path.join(RACINE, 'src/spaces/copilot/studio3d/CarteScenarioFilm.tsx'), 'utf8');
-  assert.match(carte, /if \(!onSend \|\| envoi \|\| !etat\.ok \|\| !habille\) return;/);
+  assert.match(carte, /if \(!onSend \|\| envoi \|\| !etat\.ok\) return;\s+if \(manquants\.length\) deleguerParDefaut\(manquants\);/);
+  assert.match(carte, /disabled=\{!onSend \|\| !etat\.ok \|\| envoi !== null\} onClick=\{lancer\}/);
+  assert.doesNotMatch(carte, /Habillez le projet pour lancer/);
   assert.match(carte, /<CarteHabillageProjet messageId=\{messageId\} type="film" integree \/>/);
 });
 

@@ -17,7 +17,8 @@ import { tuilesFond } from './choixFond';
 import { PhotoClientRue } from './PhotoClientRue';
 import { parcelleRetenue } from './parcelleConfirmee';
 import { lireMemoireParcours, majMemoireParcours, patcherInstantaneFond, PARCOURS_EVENT, type MemoireParcours } from './parcours.store';
-import { contourDeParcelle, devisDeLEtape, devisImageEnAttente, fondDuChoix, messageFondParcours, resumeFond } from './reglagesParcoursLogique';
+import { confirmationFond, contourDeParcelle, devisDeLEtape, devisImageEnAttente, fondDuChoix, libelleValiderEtapeVues, messageFondParcours, resumeFond, vuesAValider } from './reglagesParcoursLogique';
+import type { VueCatalogue } from '@/lib/studio/catalogueVues';
 import type { MessageOutils } from './preparationStudio';
 import './ChoixFondImage.css';
 // VIS-20 : étapes 1 et 2 dans le chat (champ adresse / parcelles, carte cadastrale du panneau, programme).
@@ -48,8 +49,20 @@ export function ReglageCibleGamme({ conversationId, quoi }: { conversationId: st
   </div>;
 }
 
-export function ChoixFondParcours({ conversationId, messages, onSend }: { conversationId: string; messages: readonly MessageOutils[]; onSend?: (texte: string) => void }) {
+export function ChoixFondParcours({ conversationId, messages, onSend, etapeFaite = false, vuesEtape = null, onValiderVues }: { conversationId: string; messages: readonly MessageOutils[]; onSend?: (texte: string) => void;
+  /** UX-IMAGES-1 : l'étape 6 est-elle déjà faite (vues validées) ? Sinon, bouton de validation sous les tuiles. */
+  etapeFaite?: boolean;
+  /** UX-IMAGES-1 : vues déjà connues (brief de l'étude ou mémoire) ; null : celles proposées par l'étape. */
+  vuesEtape?: readonly VueCatalogue[] | null;
+  /** UX-IMAGES-1 : report des vues validées dans le brief de l'étude rattachée (fourni par le chat). */
+  onValiderVues?: (vues: VueCatalogue[]) => void }) {
   const m = useMemoire(conversationId);
+  // UX-IMAGES-1 (défaut n° 3) : vues connues (étude, mémoire), sinon celles proposées par l'étape.
+  const vuesProposees = vuesAValider(vuesEtape?.length ? vuesEtape : m.vues ?? null);
+  const validerEtape = () => {
+    majMemoireParcours(conversationId, { vues: vuesProposees, ...(m.fond ? {} : { fond: {} }) });
+    onValiderVues?.(vuesProposees);
+  };
   const contour = useMemo(() => contourDeParcelle(parcelleRetenue(conversationId)?.parcel), [conversationId]);
   const [couverture, setCouverture] = useState<CouverturePhotoRue | null>(null);
   const [verification, setVerification] = useState<{ enCours: boolean; erreur: string }>({ enCours: false, erreur: '' });
@@ -77,6 +90,10 @@ export function ChoixFondParcours({ conversationId, messages, onSend }: { conver
         <b>{t.libelle}</b><small>{t.detail}</small>
       </button>)}
     </div>
+    {/* UX-IMAGES-1 (défaut n° 3) : le choix est confirmé ICI, et l'étape se valide ICI (plus de bouton « Choisir » éloigné). */}
+    {confirmationFond(m.fond ?? null) && <p className="mz-fond-image__note" role="status">✓ {confirmationFond(m.fond ?? null)}</p>}
+    {!etapeFaite && <button type="button" className="mz-parcours__action is-primaire" onClick={validerEtape}>{libelleValiderEtapeVues(vuesProposees)}</button>}
+    {!etapeFaite && <p className="mz-fond-image__note">Sans autre choix, le fond reste « étude seule ». Les vues se modifient aussi dans la feuille « Image ».</p>}
     {d.couverture && <p className="mz-fond-image__note">{phraseCouverture(d.couverture)}</p>}
     {!d.couverture && d.contour && <button type="button" className="mz-fond-image__verifier" onClick={() => void verifier()} disabled={verification.enCours}>
       <RefreshCw size={13} aria-hidden="true" /> {verification.enCours ? 'Vérification…' : 'Vérifier les photos de rue disponibles'}
@@ -96,6 +113,8 @@ export function ChoixFondParcours({ conversationId, messages, onSend }: { conver
 export function reglageDeLEtape(e: EtapeParcours, p: {
   conversationId: string | null; messages: readonly MessageOutils[]; onSend?: (texte: string) => void;
   dansLeChat?: boolean; onOuvrirCarte?: () => void; ouvert?: { cle: string; carte: boolean; jeton: number } | null;
+  /** UX-IMAGES-1 — étape 6 : vues connues et report dans l'étude (voir ChoixFondParcours). */
+  vuesEtape?: readonly VueCatalogue[] | null; onValiderVues?: (vues: VueCatalogue[]) => void;
 }) {
   if (!e.reglage || e.statut === 'bloquee') return null;
   const ouvert = p.ouvert?.cle === e.cle;
@@ -104,6 +123,6 @@ export function reglageDeLEtape(e: EtapeParcours, p: {
   if (e.reglage === 'programme') return <ReglageProgramme key={`programme-${String(ouvert ? p.ouvert?.jeton : 0)}`} onSend={p.onSend} fait={e.statut === 'fait'} ouvert={ouvert}
     textesUtilisateur={(p.messages as readonly { role?: string; text?: string }[]).filter((m) => m.role === 'user').map((m) => m.text ?? '')} />;
   if (!p.conversationId) return null;
-  if (e.reglage === 'fond') return <ChoixFondParcours conversationId={p.conversationId} messages={p.messages} onSend={p.onSend} />;
+  if (e.reglage === 'fond') return <ChoixFondParcours conversationId={p.conversationId} messages={p.messages} onSend={p.onSend} etapeFaite={e.statut === 'fait'} vuesEtape={p.vuesEtape} onValiderVues={p.onValiderVues} />;
   return <ReglageCibleGamme conversationId={p.conversationId} quoi={e.reglage} />;
 }

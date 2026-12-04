@@ -9,6 +9,41 @@ export const FONCTION_COMMANDE_IMAGE = 'commande-image-v1';
 
 export type Ambiance = 'jour' | 'fin_de_journee' | 'crepuscule';
 
+/**
+ * INTEGRATION-8 — ce que l'exécutant actif sait produire en 4K (envoyé par commande-image-v1 : action « capacites »
+ * et réponse au devis). `null` : aucune restriction connue (comportement d'avant).
+ */
+export interface CapacitesCommande { vues: string[]; ambiances: Ambiance[] }
+
+const AMBIANCES_CONNUES: readonly string[] = ['jour', 'fin_de_journee', 'crepuscule'];
+/** Lecture prudente : forme inattendue → null (rien n'est restreint, le serveur et la machine tranchent). */
+export function lireCapacites(c: unknown): CapacitesCommande | null {
+  if (!c || typeof c !== 'object') return null;
+  const o = c as Record<string, unknown>;
+  if (!Array.isArray(o['vues']) || !Array.isArray(o['ambiances'])) return null;
+  const vues = o['vues'].filter((v): v is string => typeof v === 'string');
+  const ambiances = o['ambiances'].filter((a): a is Ambiance => typeof a === 'string' && AMBIANCES_CONNUES.includes(a));
+  return vues.length && ambiances.length ? { vues, ambiances } : null;
+}
+
+/**
+ * IMAGES-4 — la vente des images 4K est-elle ouverte pour ce compte ? (commande-image-v1, action « capacites » :
+ * `ouverte` et, fermée, une raison en français). Fermée tant que l'offre n'est pas ouverte, sauf compte d'essai.
+ */
+export interface EtatVenteImages { ouverte: boolean; raison: string | null; capacites: CapacitesCommande | null }
+
+/** Lecture prudente : seule une réponse explicite du serveur compte ; sinon null (inconnu : rien n'est proposé). */
+export function lireVente(c: unknown): EtatVenteImages | null {
+  if (!c || typeof c !== 'object') return null;
+  const o = c as Record<string, unknown>;
+  if (o['ok'] !== true || typeof o['ouverte'] !== 'boolean') return null;
+  if (!o['ouverte']) {
+    const raison = typeof o['raison'] === 'string' && o['raison'].trim() ? o['raison'].trim() : 'La commande d’images 4K sera bientôt disponible.';
+    return { ouverte: false, raison, capacites: null };
+  }
+  return { ouverte: true, raison: null, capacites: lireCapacites(o['capacites']) };
+}
+
 export interface DevisAffiche {
   jetonDevis: string;
   jetons: number;
@@ -18,6 +53,8 @@ export interface DevisAffiche {
   expireLe: string;
   texte: string;
   note: string | null;
+  /** INTEGRATION-8 — capacités de l'exécutant de ce devis (absent / null : aucune restriction). */
+  capacites?: CapacitesCommande | null;
 }
 
 export interface ImageLivree { vue: string; libelle: string; url: string; legende: string }
@@ -33,6 +70,10 @@ export interface EtatCommande {
   images: ImageLivree[];
   /** Phrase qui dit ce qu'est l'image (synthèse ou photomontage), à afficher sous les images. */
   nature: string | null;
+  /** IMAGES-2 — jetons réservés (réponse de confirmation seulement). */
+  jetonsReserves?: number | null;
+  /** IMAGES-2 — solde après réservation (réponse de confirmation seulement ; null : inconnu). */
+  soldeRestant?: number | null;
 }
 
 export type Resultat<T> = { ok: true; valeur: T } | { ok: false; code: string; message: string };
@@ -60,8 +101,12 @@ export function lireEtat(c: Obj): EtatCommande {
     jetonsRembourses: typeof c['jetons_rembourses'] === 'number' ? c['jetons_rembourses'] : null,
     images: Array.isArray(l?.['images']) ? (l!['images'] as ImageLivree[]) : [],
     nature: typeof l?.['nature'] === 'string' ? l['nature'] as string : null,
+    jetonsReserves: typeof c['jetons_reserves'] === 'number' ? c['jetons_reserves'] : null,
+    soldeRestant: typeof c['solde_restant'] === 'number' ? c['solde_restant'] : null,
   };
 }
+
+export type ClientCommandeImage = ReturnType<typeof clientCommandeImage>;
 
 export function clientCommandeImage(invoke: Invoquer) {
   return {
@@ -72,7 +117,17 @@ export function clientCommandeImage(invoke: Invoquer) {
       return { ok: true, valeur: {
         jetonDevis: String(c['jeton_devis']), jetons: Number(d['jetons']), prixHtEur: Number(d['prix_ht_eur']), vues: d['vues'] as string[],
         ambiance: d['ambiance'] as Ambiance, expireLe: String(d['expire_le']), texte: String(c['texte']), note: (c['note'] as string | null) ?? null,
+        ...(c['capacites'] !== undefined ? { capacites: lireCapacites(c['capacites']) } : {}),
       } };
+    },
+    /** INTEGRATION-8 — capacités de l'exécutant actif ; échec (réseau, ancienne fonction) : null, rien n'est restreint. */
+    async capacites(): Promise<CapacitesCommande | null> {
+      const c = await appeler(invoke, { action: 'capacites' });
+      return c['ok'] === true ? lireCapacites(c['capacites']) : null;
+    },
+    /** IMAGES-4 — vente ouverte ou non pour ce compte (+ capacités) ; null : inconnu (réseau, ancienne fonction). */
+    async vente(): Promise<EtatVenteImages | null> {
+      return lireVente(await appeler(invoke, { action: 'capacites' }));
     },
     async confirmer(jetonDevis: string): Promise<Resultat<EtatCommande>> {
       const c = await appeler(invoke, { action: 'confirmer', jeton_devis: jetonDevis });

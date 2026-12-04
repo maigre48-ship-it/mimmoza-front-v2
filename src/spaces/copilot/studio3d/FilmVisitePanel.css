@@ -179,3 +179,34 @@
 /* 26/11 — échec déjà relancé : ligne discrète, sans message rouge ni « Relancer ». */
 .jarvis-dossier .mzia-rendu__remplace, .mzia-rendu__remplace { opacity: 0.7; }
 .jarvis-dossier .mzia-rendu__remplace small, .mzia-rendu__remplace small { color: #6b7280 !important; }
+
+/* IMAGES-2 — carte « Version 4K pour la commercialisation » (CarteCommandeImage) : devis en jetons, suivi, livraison. */
+.jarvis-dossier .mzia-commande {
+  margin: 4px 0 10px; padding: 12px; border: 1px solid #d9d2f7; border-radius: 8px; background: #fcfbff;
+  display: grid; gap: 8px; font-size: 12px; color: #1f1d3d !important;
+}
+.jarvis-dossier .mzia-commande p { margin: 0; }
+.jarvis-dossier .mzia-commande__entete { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: start; }
+.jarvis-dossier .mzia-commande__entete strong { font-size: 14px; font-weight: 600; }
+.jarvis-dossier .mzia-commande__entete span { grid-column: 1; font-size: 12px; color: #6b6890 !important; }
+.jarvis-dossier .mzia-commande__fermer { grid-column: 2; grid-row: 1 / span 2; border: 0; background: transparent; cursor: pointer; }
+.jarvis-dossier .mzia-commande__groupe { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; }
+.jarvis-dossier .mzia-commande__groupe legend { font-weight: 600; margin-bottom: 4px; }
+.jarvis-dossier .mzia-commande__groupe > div { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.jarvis-dossier .mzia-commande__groupe button.is-actif { border-color: #6a4fe0; color: #6a4fe0 !important; }
+.jarvis-dossier .mzia-commande__devis { display: grid; gap: 6px; padding: 10px; border-radius: 6px; background: #fff; border: 1px solid #ece9f3; }
+.jarvis-dossier .mzia-commande__devis ul { margin: 0; padding-left: 18px; color: #6b6890 !important; }
+.jarvis-dossier .mzia-commande__prix b { font-size: 16px; }
+.jarvis-dossier .mzia-commande__prix span { color: #6b6890 !important; }
+.jarvis-dossier .mzia-commande__alerte, .jarvis-dossier .mzia-commande__erreur { color: #b42318 !important; }
+.jarvis-dossier .mzia-commande__note { color: #6b6890 !important; font-style: italic; }
+.jarvis-dossier .mzia-commande__accord { display: flex; gap: 6px; align-items: flex-start; }
+.jarvis-dossier .mzia-commande__suivi { display: grid; gap: 6px; }
+.jarvis-dossier .mzia-commande__suivi progress { width: 100%; }
+.jarvis-dossier .mzia-commande__bilan { display: grid; gap: 6px; }
+.jarvis-dossier .mzia-commande__bilan.is-erreur b { color: #b42318 !important; }
+.jarvis-dossier .mzia-commande__images { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.jarvis-dossier .mzia-commande__images figure { margin: 0; display: grid; gap: 4px; }
+.jarvis-dossier .mzia-commande__images img { width: 100%; border-radius: 6px; display: block; }
+.jarvis-dossier .mzia-commande__images figcaption { font-size: 11px; color: #6b6890 !important; }
+.jarvis-dossier .mzia-commande__nature { font-size: 11px; color: #6b6890 !important; }

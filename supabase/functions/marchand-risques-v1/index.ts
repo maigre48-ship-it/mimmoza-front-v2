@@ -10,7 +10,9 @@
 
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 // RISQUES-2 : adresses Géorisques v1 vérifiées (mêmes que risk-study-v1 et risques-v1).
-import { alea_rga, listeV1, urlsRiskStudy } from "../risk-study-v1/georisques.ts";
+import { argilesDepuisLecture, listeV1, urlsRiskStudy } from "../risk-study-v1/georisques.ts";
+// RISQUES-3 : lecture défensive (statut, corps vide, 204, non JSON, réseau) de toutes les réponses Géorisques.
+import { lireGeorisques, type MotifIndisponible } from "../_shared/georisques/lecture.ts";
 
 // ---------------------------------------------------------------------------
 // CORS
@@ -145,26 +147,20 @@ const ALL_RISK_KEYS = Object.keys(RISK_CATALOG);
 // ---------------------------------------------------------------------------
 // HELPER: safe fetch with timeout
 // ---------------------------------------------------------------------------
+// RISQUES-3 (03/12) : `resp.json()` sur un corps vide levait « Unexpected end of JSON input » (/rga, Paris 16e).
+// Corps vide, 204, HTTP en erreur, non JSON ou réseau → ok:false avec un motif ; l'appelant dit « non disponible ».
 async function safeFetch(
   url: string,
   timeoutMs = 12000
-): Promise<{ ok: boolean; data: unknown; status: number }> {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const resp = await fetch(url, { signal: ctrl.signal });
-    clearTimeout(timer);
-    if (!resp.ok) {
-      return { ok: false, data: null, status: resp.status };
-    }
-    const d = await resp.json();
-    return { ok: true, data: d, status: resp.status };
-  } catch (e) {
-    clearTimeout(timer);
-    logErr(`fetch failed: ${url}`, e);
-    return { ok: false, data: null, status: 0 };
-  }
+): Promise<{ ok: boolean; data: unknown; status: number; motif: MotifIndisponible | null }> {
+  const lu = await lireGeorisques(url, { timeoutMs });
+  if (lu.ok) return { ok: true, data: lu.json, status: lu.status, motif: null };
+  logErr(`Géorisques non disponible (${lu.motif}) : ${url}`, lu.detail);
+  return { ok: false, data: null, status: lu.status ?? 0, motif: lu.motif };
 }
+
+/** RISQUES-3 : libellé d'une source muette — jamais « 0 », « aucun » ni « non concerné ». */
+const NON_DISPONIBLE = "Non disponible (Géorisques n'a pas fourni la donnée) — à vérifier, ce n'est pas une absence de risque";
 
 // ---------------------------------------------------------------------------
 // STEP 1: Resolve lat/lng + code_insee
@@ -293,23 +289,23 @@ async function reverseGeocode(
 
 async function fetchGasparCatnat(
   codeInsee: string
-): Promise<{ events: any[]; count: number }> {
+): Promise<{ events: any[]; count: number; disponible: boolean }> {
   const url = `${GEORISQUES_BASE}/gaspar/catnat?rayon=1000&code_insee=${codeInsee}&page=1&page_size=50`;
   const r = await safeFetch(url);
-  if (!r.ok) return { events: [], count: 0 };
+  if (!r.ok) return { events: [], count: 0, disponible: false };
   const d = r.data as any;
-  const items = d?.data ?? d?.results ?? [];
-  return { events: items, count: items.length };
+  const items = Array.isArray(d?.data) ? d.data : Array.isArray(d?.results) ? d.results : [];
+  return { events: items, count: items.length, disponible: true };
 }
 
 async function fetchGasparRisques(
   codeInsee: string
-): Promise<{ risques: any[] }> {
+): Promise<{ risques: any[]; disponible: boolean }> {
   const url = `${GEORISQUES_BASE}/gaspar/risques?code_insee=${codeInsee}&page=1&page_size=50`;
   const r = await safeFetch(url);
-  if (!r.ok) return { risques: [] };
+  if (!r.ok) return { risques: [], disponible: false };
   const d = r.data as any;
-  return { risques: d?.data ?? d?.results ?? [] };
+  return { risques: Array.isArray(d?.data) ? d.data : Array.isArray(d?.results) ? d.results : [], disponible: true };
 }
 
 async function fetchGasparPpr(
@@ -346,21 +342,14 @@ async function fetchRadon(
 async function fetchArgiles(
   lat: number,
   lng: number
-): Promise<{ niveau: string | null; level: RiskLevel }> {
+): Promise<{ niveau: string | null; level: RiskLevel; disponible: boolean; detail: string }> {
   // RISQUES-2 : /argiles n'existe plus → /rga?latlon=lon,lat.
-  const r = await safeFetch(urlsRiskStudy.rga(lat, lng));
-  if (!r.ok) return { niveau: null, level: "inconnu" };
-  const niveau = alea_rga(r.data);
-  if (!niveau) return { niveau: null, level: "inconnu" };
-  let level: RiskLevel = "inconnu";
-  if (typeof niveau === "string") {
-    const n = niveau.toLowerCase();
-    if (n.includes("fort")) level = "fort";
-    else if (n.includes("moyen")) level = "moyen";
-    else if (n.includes("faible") || n.includes("a priori")) level = "faible";
-    else level = "moyen";
-  }
-  return { niveau, level };
+  // RISQUES-3 : /rga peut répondre par un corps vide (Paris 16e, 03/12) → aléa NON DISPONIBLE, niveau « inconnu ».
+  const a = argilesDepuisLecture(await lireGeorisques(urlsRiskStudy.rga(lat, lng), { timeoutMs: 12000 }));
+  if (!a.disponible || !a.niveau_alea) return { niveau: null, level: "inconnu", disponible: false, detail: a.detail };
+  const level: RiskLevel = a.risk_level === "fort" ? "fort" : a.risk_level === "moyen" ? "moyen"
+    : a.risk_level === "faible" || a.risk_level === "nul" ? "faible" : "moyen"; // libellé inconnu : prudence (comme avant)
+  return { niveau: a.niveau_alea, level, disponible: true, detail: a.niveau_alea };
 }
 
 async function fetchIcpe(
@@ -372,10 +361,11 @@ async function fetchIcpe(
   seveso_haut: number;
   seveso_bas: number;
   installations: any[];
+  disponible: boolean;
 }> {
   const url = urlsRiskStudy.icpe(lat, lng, rayon / 1000, 50); // RISQUES-2 : latlon=lon,lat&rayon (et non lon=&lat=)
   const r = await safeFetch(url);
-  if (!r.ok) return { count: 0, seveso_haut: 0, seveso_bas: 0, installations: [] };
+  if (!r.ok) return { count: 0, seveso_haut: 0, seveso_bas: 0, installations: [], disponible: false };
   const items: any[] = listeV1(r.data);
   let seveso_haut = 0;
   let seveso_bas = 0;
@@ -384,43 +374,43 @@ async function fetchIcpe(
     if (s.includes("haut")) seveso_haut++;
     else if (s.includes("bas") || s.includes("seuil")) seveso_bas++;
   }
-  return { count: items.length, seveso_haut, seveso_bas, installations: items };
+  return { count: items.length, seveso_haut, seveso_bas, installations: items, disponible: true };
 }
 
 async function fetchSis(
   lat: number,
   lng: number,
   rayon: number
-): Promise<{ count: number; sites: any[] }> {
+): Promise<{ count: number; sites: any[]; disponible: boolean }> {
   const url = urlsRiskStudy.sis(lat, lng, rayon / 1000, 50); // RISQUES-2 : /sis n'existe plus → /ssp/conclusions_sis
   const r = await safeFetch(url);
-  if (!r.ok) return { count: 0, sites: [] };
+  if (!r.ok) return { count: 0, sites: [], disponible: false };
   const items = listeV1(r.data);
-  return { count: items.length, sites: items };
+  return { count: items.length, sites: items, disponible: true };
 }
 
 async function fetchCavites(
   lat: number,
   lng: number,
   rayon: number
-): Promise<{ count: number; cavites: any[] }> {
+): Promise<{ count: number; cavites: any[]; disponible: boolean }> {
   const url = urlsRiskStudy.cavites(lat, lng, rayon / 1000, 50); // RISQUES-2 : latlon=lon,lat&rayon (et non lon=&lat=)
   const r = await safeFetch(url);
-  if (!r.ok) return { count: 0, cavites: [] };
+  if (!r.ok) return { count: 0, cavites: [], disponible: false };
   const items = listeV1(r.data);
-  return { count: items.length, cavites: items };
+  return { count: items.length, cavites: items, disponible: true };
 }
 
 async function fetchMvt(
   lat: number,
   lng: number,
   rayon: number
-): Promise<{ count: number; mouvements: any[] }> {
+): Promise<{ count: number; mouvements: any[]; disponible: boolean }> {
   const url = urlsRiskStudy.mvt(lat, lng, rayon / 1000, 50); // RISQUES-2 : latlon=lon,lat&rayon (et non lon=&lat=)
   const r = await safeFetch(url);
-  if (!r.ok) return { count: 0, mouvements: [] };
+  if (!r.ok) return { count: 0, mouvements: [], disponible: false };
   const items = listeV1(r.data);
-  return { count: items.length, mouvements: items };
+  return { count: items.length, mouvements: items, disponible: true };
 }
 
 async function fetchZonageSismique(
@@ -428,7 +418,7 @@ async function fetchZonageSismique(
 ): Promise<{ zone: number | null; libelle: string }> {
   const url = `${GEORISQUES_BASE}/zonage_sismique?code_insee=${codeInsee}`;
   const r = await safeFetch(url);
-  if (!r.ok) return { zone: null, libelle: "Indisponible" };
+  if (!r.ok) return { zone: null, libelle: "Non disponible" };
   const d = r.data as any;
   const items = Array.isArray(d) ? d : d?.data ?? [];
   const first = items[0];
@@ -557,8 +547,15 @@ function scoreRisksV1(risks: RiskItem[]): RiskScoring {
     risks.length > 0 ? clamp(knownCount / risks.length, 0, 1) : 0;
 
   // Add summary rationale
+  // RISQUES-3 : « aucun risque » ne se dit que sur les données disponibles, et on nomme celles qui manquent.
+  const nonDisponibles = risks.filter((r) => r.level === "inconnu").map((r) => r.label);
   if (rationale.length === 0) {
-    rationale.push("Aucun risque significatif détecté");
+    rationale.push(nonDisponibles.length
+      ? "Aucun risque significatif parmi les données disponibles"
+      : "Aucun risque significatif détecté");
+  }
+  if (nonDisponibles.length) {
+    rationale.unshift(`Données non disponibles (à vérifier) : ${nonDisponibles.join(", ")}`); // en tête : survit au slice(0, 5)
   }
 
   return {
@@ -576,22 +573,44 @@ function scoreRisksV1(risks: RiskItem[]): RiskScoring {
 // ---------------------------------------------------------------------------
 
 function buildRisks(data: {
-  catnat: { events: any[]; count: number };
-  risques: { risques: any[] };
+  catnat: { events: any[]; count: number; disponible?: boolean };
+  risques: { risques: any[]; disponible?: boolean };
   ppr: { pprs: any[]; count: number };
   radon: { classe: number | null; libelle: string };
-  argiles: { niveau: string | null; level: RiskLevel };
+  argiles: { niveau: string | null; level: RiskLevel; disponible?: boolean; detail?: string };
   icpe: {
     count: number;
     seveso_haut: number;
     seveso_bas: number;
     installations: any[];
+    disponible?: boolean;
   };
-  sis: { count: number; sites: any[] };
-  cavites: { count: number; cavites: any[] };
-  mvt: { count: number; mouvements: any[] };
+  sis: { count: number; sites: any[]; disponible?: boolean };
+  cavites: { count: number; cavites: any[]; disponible?: boolean };
+  mvt: { count: number; mouvements: any[]; disponible?: boolean };
   seisme: { zone: number | null; libelle: string };
 }): RiskItem[] {
+  const risks: RiskItem[] = buildRisksBrut(data);
+  // RISQUES-3 : une source Géorisques muette ne vaut JAMAIS « non concerné » ni « 0 recensé ».
+  // Les risques déduits de GASPAR (CatNat + risques) ne sont non disponibles que si les DEUX ont échoué.
+  const gasparMuet = data.catnat.disponible === false && data.risques.disponible === false;
+  const muets: Record<string, boolean> = {
+    clay_shrink_swell: data.argiles.disponible === false,
+    landslide: data.mvt.disponible === false,
+    seismic: data.seisme.zone === null && data.seisme.libelle === "Non disponible",
+    industrial_tech: data.icpe.disponible === false,
+    polluted_soil: data.sis.disponible === false,
+    mining: data.cavites.disponible === false && data.risques.disponible === false,
+    flood: gasparMuet, avalanche: gasparMuet, wildfire: gasparMuet, coastal_erosion: gasparMuet,
+    dangerous_goods_transport: data.risques.disponible === false, volcanic: data.risques.disponible === false,
+    storm_wind: data.catnat.disponible === false, snow_ice: data.catnat.disponible === false, cyclone: data.catnat.disponible === false,
+  };
+  return risks.map((r) => (muets[r.key] && r.level !== "fort" && r.level !== "moyen"
+    ? { ...r, level: "inconnu" as RiskLevel, detail: r.key === "clay_shrink_swell" && data.argiles.detail ? data.argiles.detail : NON_DISPONIBLE }
+    : r));
+}
+
+function buildRisksBrut(data: Parameters<typeof buildRisks>[0]): RiskItem[] {
   const risks: RiskItem[] = [];
 
   // --- Helper: detect GASPAR risque by keyword ---
@@ -1031,7 +1050,7 @@ serve(async (req: Request): Promise<Response> => {
     // -----------------------------------------------------------------------
     const sb = getSupabaseClient();
     const cacheKey = JSON.stringify({
-      v: 1,
+      v: 2, // RISQUES-3 : les entrées v1 pouvaient présenter une source muette en « non concerné »
       lat: Math.round(lat * 100000) / 100000,
       lng: Math.round(lng * 100000) / 100000,
       rayon_m,
@@ -1156,7 +1175,9 @@ serve(async (req: Request): Promise<Response> => {
     // -----------------------------------------------------------------------
     // STEP 5b: Store in cache
     // -----------------------------------------------------------------------
-    if (sb) {
+    // RISQUES-3 : on ne met pas en cache un résultat où une source Géorisques était muette (elle peut revenir).
+    const resultatComplet = !risks.some((r) => r.level === "inconnu" && r.key !== "radon");
+    if (sb && resultatComplet) {
       const toCache = { ...risksWithScore, _computed_at: computed_at };
       // Fire-and-forget — don't block response
       cachePut(sb, CACHE_PROVIDER, cacheKey, toCache, ttl_seconds).catch(

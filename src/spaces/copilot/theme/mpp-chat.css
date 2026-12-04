@@ -180,6 +180,15 @@ body:has(.mzia-page.has-sidebar:not(.sidebar-collapsed)) .mzia-shell-logo { tran
   font-size: 12px; color: var(--mpp-texte-2) !important;
 }
 .mzia-chat-content .copilot-chat__disclaimer { color: var(--mpp-texte-2) !important; }
+/* UX-IMAGES-1 (défaut n° 6) : l'orbe compacte (en bas à gauche, ≥ 1280 px) passait par-dessus la zone de saisie quand
+   l'espace de travail est ouvert : la colonne du chat rétrécit, la marge centrée tombait à 16 px. La saisie et la mention
+   gardent toujours la gouttière de l'orbe (80 px + marges). Sous 1280 px l'orbe est masquée : rien ne change. */
+@media (min-width: 1280px) {
+  .mzia-page.is-chatting .copilot-chat--jarvis .copilot-composer,
+  .mzia-page.is-chatting .copilot-chat--jarvis .copilot-chat__disclaimer {
+    padding-left: max(112px, calc((100% - var(--mpp-conversation-max)) / 2));
+  }
+}
 
 /* Messages de l'utilisateur : bloc gris clair arrondi (les styles en ligne de CopilotMessage sont écrasés ici) */
 .copilot-message--utilisateur { margin: 18px 0 !important; }

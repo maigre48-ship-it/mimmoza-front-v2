@@ -8,10 +8,10 @@
 // Annulation : la page termine ce Worker (terminate) — rien ne reste en mémoire.
 // =============================================================================
 /// <reference lib="webworker" />
-// @ts-ignore -- paquet ESM généré par le Studio, sans déclarations de types
+// @ts-expect-error -- paquet ESM généré par le Studio, sans déclarations de types
 import * as paquetImportPlans from '../../../../supabase/functions/_shared/importPlans/importPlans.mjs';
 import * as pdfjsDist from 'pdfjs-dist';
-// @ts-ignore -- module du moteur pdf.js (sans déclarations de types)
+// @ts-expect-error -- module du moteur pdf.js (sans déclarations de types)
 import * as pdfjsMoteur from 'pdfjs-dist/build/pdf.worker.min.mjs';
 import { traiterMessageLecteur, type MessageDuLecteurPlan, type MessageVersLecteurPlan, type PaquetLecture, type PdfjsLecture } from './lecturePlanCoeur.ts';
 

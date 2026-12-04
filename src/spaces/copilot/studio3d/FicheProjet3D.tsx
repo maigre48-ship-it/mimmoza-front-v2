@@ -25,6 +25,7 @@
 // formes par le moteur (suggestion, l'utilisateur choisit) ; « Préparer la 3D avec cette
 // forme » envoie un bloc ```mimmoza-forme``` que le serveur relit et recalcule.
 // =============================================================================
+import { demandeDeDefilementFraiche } from './defilementPanneau';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowUpRight, Box, Palette, RotateCcw, Sparkles } from 'lucide-react';
 import { messageErreur } from '@/components/ui/messageErreur';
@@ -295,7 +296,7 @@ const LIB_TYPE_RENDU = { film: 'du film', visite360: 'de la visite 360°', image
  * conversation, fiche du moteur chargée après coup) : ouverte ou non, demande du chat (type du rendu attendu), jeton
  * (une valeur par ouverture demandée, pour faire défiler la section en vue).
  */
-export interface EtatHabillage { ouverte: boolean; demande: DemandeBrief | null; jeton: number }
+export interface EtatHabillage { ouverte: boolean; demande: DemandeBrief | null; jeton: number; /** UX-IMAGES-1 : date de la demande d'ouverture (ms). */ emiseLe?: number }
 
 export function StyleFiche({ messages, apercu, limites, onSend, habillage, onHabillage }: {
   messages: readonly MessageFiche[]; apercu: ReturnType<typeof apercuDepuisEvaluation> | null; limites: LimitesBrief; onSend?: (texte: string) => void;
@@ -317,8 +318,15 @@ export function StyleFiche({ messages, apercu, limites, onSend, habillage, onHab
   const ouvrir = (v: boolean) => (controle ? onHabillage(v) : setOuverteLocale(v));
   const section = useRef<HTMLDivElement | null>(null);
   const jeton = habillage?.jeton ?? 0;
+  // UX-IMAGES-1 (défaut n° 7) : défilement seulement pour une demande d'ouverture FRAÎCHE — plus à chaque remontage de
+  // la fiche (relue pendant le suivi d'un rendu), qui ramenait le panneau en haut.
+  const jetonDefile = useRef(0);
   useEffect(() => {
-    if (controle && ouverte && jeton > 0) section.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    if (!controle || !ouverte) return;
+    const frais = demandeDeDefilementFraiche({ jeton, dejaTraite: jetonDefile.current, emiseLe: habillage?.emiseLe, maintenant: Date.now() });
+    jetonDefile.current = jeton;
+    if (frais) section.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controle, ouverte, jeton]);
   // « Modifier l'habillage » sous un devis : type de CE devis ; sinon la demande de Mimmo en attente ; sinon habillage du projet.
   const demandeChat = habillage?.demande?.origine === 'devis' ? habillage.demande : null;

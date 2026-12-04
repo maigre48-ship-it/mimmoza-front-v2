@@ -61,7 +61,7 @@ import { COUT_APERCU_AVEC_COMMANDE } from './commande-image.ts';
 import { empreinteScenario, resumerScenario, type ScenarioFilm } from '../../../../src/lib/studio/scenarioFilm.ts';
 import { lireBlocScenario, optionsFilmDepuisScenario, type BlocScenario } from '../../../../src/lib/studio/filmsChat.ts';
 // VIS-57 — « Habiller le projet » (matières, déco, extérieurs) avant tout rendu, relu dans les traces de la conversation.
-import { ficheAvecHabillage, gardeHabillage, habillageDesTraces, ORIGINE_TRACE_HABILLAGE, rappelHabillage, type HabillageProjet } from '../../../../src/lib/studio/habillageProjet.ts';
+import { ficheAvecHabillage, gardeHabillage, habillageAvecDefauts, habillageDesTraces, ORIGINE_TRACE_HABILLAGE, phraseHabillageParDefaut, rappelHabillage, type HabillageProjet, type ThemeHabillage } from '../../../../src/lib/studio/habillageProjet.ts';
 // VIS-57 — vraie cause d'un échec (au lieu de « Vérifiez la description du bâtiment »).
 import { causeEchecRendu } from '../../../../src/lib/studio/causeEchecRendu.ts';
 import type { DepotFilms } from './studio-films.ts';
@@ -1858,11 +1858,22 @@ export interface DepotStudio {
   sortiesModele?(userId: string, conversationId: string): Promise<unknown[]>;
 }
 
+/** INTEGRATION-9 : interrupteur COPILOT_HABILLAGE_PAR_DEFAUT=actif (thème non choisi = « Mimmo choisit », devis jamais bloqué). */
+export function habillageParDefautActif(lire: (k: string) => string | undefined): boolean {
+  return lire('COPILOT_HABILLAGE_PAR_DEFAUT') === 'actif';
+}
+
 export interface EnvStudio {
   /** Utilisateur du JWT vérifié (chat) ou de la mission ; jamais une valeur du modèle. */
   userId: string | null;
   /** INTEGRATION-7 : COPILOT_COMMANDE_IMAGES=actif (lu par index.ts) → le devis d'un aperçu d'image annonce la commande payante. */
   commandeImages?: boolean;
+  /**
+   * INTEGRATION-9 (UX-IMAGES-1, décision d'Albé) : COPILOT_HABILLAGE_PAR_DEFAUT=actif (lu par index.ts) → un thème
+   * d'habillage non choisi vaut « Mimmo choisit » (habillageAvecDefauts) au lieu de bloquer le devis (garde VIS-57).
+   * Absent : garde VIS-57 inchangée.
+   */
+  habillageParDefaut?: boolean;
   depot: DepotStudio;
   /** Secret HMAC des devis ; null = rendus indisponibles. */
   secret: string | null;
@@ -2556,7 +2567,8 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
     let tracesHab: unknown[] | null = null;
     if (!ext && env.depot.habillageTraces) {
       tracesHab = await env.depot.habillageTraces(uid, j.c);
-      if (tracesHab) fiche = ficheAvecHabillage(fiche, habillageDesTraces(tracesHab));
+      // INTEGRATION-9 : interrupteur allumé → thèmes non choisis délégués à Mimmo dans la fiche (même règle que le devis).
+      if (tracesHab) fiche = ficheAvecHabillage(fiche, env.habillageParDefaut ? habillageAvecDefauts(habillageDesTraces(tracesHab), new Date(maintenant).toISOString()).habillage : habillageDesTraces(tracesHab));
     }
     // VIS-71 — style de façade (kit VIS-65) : `habillage_batiments.details.style_facade`, liste blanche ; jamais pour une extension.
     if (!ext) {
@@ -2860,13 +2872,21 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
   // AUCUN devis, la carte « Habiller le projet » s'affiche. Dépôt sans lecture des traces, ou lecture en panne : pas de garde.
   let habillageDevis: HabillageProjet | null = null;
   let tracesDevis: unknown[] | null = null;
+  // INTEGRATION-9 (UX-IMAGES-1) : interrupteur allumé → plus de blocage, les thèmes non choisis valent « Mimmo choisit ».
+  let habillageParDefautDevis: ThemeHabillage[] = [];
   if (!extension && env.depot.habillageTraces && env.conversationId) {
     const traces = await env.depot.habillageTraces(uid, env.conversationId);
     tracesDevis = traces;
     if (traces) {
       habillageDevis = habillageDesTraces(traces);
-      const g = gardeHabillage(habillageDevis, type);
-      if (g) return { ...g, source: SOURCE_STUDIO };
+      if (env.habillageParDefaut) {
+        const d = habillageAvecDefauts(habillageDevis, new Date(maintenant).toISOString());
+        habillageDevis = d.habillage;
+        habillageParDefautDevis = d.parDefaut;
+      } else {
+        const g = gardeHabillage(habillageDevis, type);
+        if (g) return { ...g, source: SOURCE_STUDIO };
+      }
     }
   }
   // VIS-71 — style de façade retenu (dit dans le devis ; posé dans la fiche au lancement).
@@ -2917,6 +2937,8 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
     ...(brief ? { habillage: libelleBrief(brief) } : {}),
     // VIS-57 — rappel de l'habillage du projet (choisi par l'utilisateur ou délégué à Mimmo), thème par thème.
     ...(habillageDevis ? { habillage_projet: rappelHabillage(habillageDevis) } : {}),
+    // INTEGRATION-9 : thèmes pris par défaut (interrupteur allumé), dits dans le devis et modifiables.
+    ...(habillageParDefautDevis.length ? { habillage_par_defaut: phraseHabillageParDefaut(habillageParDefautDevis) } : {}),
     ...(styleDevis ? { style_facade: `${libelleStyleFacade(styleDevis.id)} (${styleDevis.source === 'chat' ? 'demandé dans le chat' : 'choisi dans « Habiller le projet »'})` } : {}),
     ...(briefProjet && bp ? { brief_projet: resumeBriefProjetDevis(briefProjet) } : {}),
     jetons: 0,
@@ -2978,7 +3000,8 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
       "RIEN N'A ÉTÉ LANCÉ. Ceci est un DEVIS. Présente-le (rendu, source, habillage, jetons, temps de calcul, file, état de la machine de rendu, avertissements, " +
       "heure limite en heure de Paris) et demande l'accord. Si l'utilisateur répond OUI dans son PROCHAIN message, rappelle studio_lancer_rendu avec " +
       "confirmer: true (le jeton_devis est facultatif : le serveur retrouve ce devis). Ne refais pas de devis avant de confirmer. " +
-      "N'annonce jamais le rendu comme lancé avant un statut ok." + noteBrief + noteReserves + noteCarte + noteFond,
+      "N'annonce jamais le rendu comme lancé avant un statut ok." + noteBrief + noteReserves + noteCarte + noteFond +
+      (habillageParDefautDevis.length ? ' Habillage : les thèmes non choisis sont pris par Mimmo par défaut (devis.habillage_par_defaut) : dis-le en une ligne, en précisant que c’est modifiable dans « Habiller le projet ».' : ''),
   };
 }
 
