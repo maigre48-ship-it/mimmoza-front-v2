@@ -14,6 +14,7 @@
 // =============================================================================
 
 import { phrasesLisibles } from '../utils/lisibilite.ts';
+import { neutraliserFormulationsBancaires } from '../../../../supabase/functions/_shared/conversation/formulations-bancaires.ts';
 
 /** Section numérotée du document (Markdown brut, rendu ensuite par le rendu sûr du projet). */
 export interface SectionDocument {
@@ -49,6 +50,63 @@ function sansBlocsTechniques(texte: string): string {
     .replace(/```mimmoza-choix[\s\S]*?(```|$)/g, '')
     .replace(/```(?:jarvis|mimmoza-brief|mimmoza-jarvis)[\s\S]*?(```|$)/g, '')
     .trim();
+}
+
+// ── CHAT-QUALITE-1 : brouillon du modèle écrit AVANT ses appels d'outils ─────────────────────────────────────────
+// Constat de production (04/12) : la « Conclusion » du document commençait par la phrase d'annonce écrite avant les
+// appels d'outils, collée à la réponse finale : « …puis j'interroge les risques en parallèle.Voici l'analyse… ».
+// Le serveur sépare désormais les tours par un paragraphe ; les messages déjà enregistrés restent collés. Le document
+// ne garde que la réponse finale : en tête du texte (avant le premier titre), chaque segment dont la DERNIÈRE phrase
+// annonce une action du modèle (« je vais récupérer… », « je l'interroge directement ») est retiré, tant qu'il reste
+// une réponse après. Un segment = un paragraphe, une ligne, ou un morceau séparé par une jonction collée « .Voici ».
+// Rien n'est retiré au-delà du premier segment qui n'est pas une annonce, ni dans les sections.
+
+/** Phrase d'annonce d'une action du modèle (première personne : « je vais », « je commence par », « je l'interroge »…). */
+const RE_ANNONCE_ACTION = new RegExp(
+  '(?:^|[^\\p{L}])(?:je|j[\'’])\\s*(?:(?:l[\'’]|les\\s+|la\\s+|le\\s+|leur\\s+|lui\\s+)?(?:vais|commence|lance|relance|r[ée]cup[èe]re|interroge|consulte|regarde|v[ée]rifie|cherche|recherche|' +
+    'calcule|analyse|r[ée]sous|pr[ée]pare|rassemble|collecte|essaie|tente|lirai|appelle|mobilise|' +
+    'croise|contr[ôo]le|r[ée]cup[ée]rerai|interrogerai|consulterai|lancerai|attends)(?![\\p{L}]))' +
+    '|(?:^|[^\\p{L}])(?:laissez-moi|commençons|voyons\\s+(?:d[\'’]abord|ce\\s+que))',
+  'iu',
+);
+/** Jonction collée entre deux tours du modèle : ponctuation finale immédiatement suivie d'une majuscule. */
+const RE_JONCTION_COLLEE = /(?<=[.!?…:])(?=[A-ZÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ][a-zàâäéèêëîïôöùûüç])/u;
+const LONGUEUR_MAX_ANNONCE = 700;
+
+function derniereLignePhrase(segment: string): string {
+  const phrases = segment.trim().split(/(?<=[.!?…])\s+/).filter((p) => p.trim());
+  return phrases[phrases.length - 1] ?? '';
+}
+
+/** Vrai si le segment est une annonce d'action du modèle (et rien d'autre de structurant : ni titre, ni liste, ni tableau). */
+export function estAnnonceAction(segment: string): boolean {
+  const t = segment.trim();
+  if (!t || t.length > LONGUEUR_MAX_ANNONCE) return false;
+  if (/^\s*(?:#|[-*•]\s|\d{1,2}[.)]\s|\|)/m.test(t)) return false;
+  const derniere = derniereLignePhrase(t);
+  // « Je détaille ci-dessous… », « je vérifie ci-après… » : annonce du contenu de la RÉPONSE, pas d'un appel d'outil.
+  if (/ci-dessous|ci-apr[èe]s|ci-contre|suivante?s?\s*:|\bdans\s+(?:ce|cette)\s+(?:document|note|analyse|r[ée]ponse)/i.test(derniere)) return false;
+  return RE_ANNONCE_ACTION.test(derniere);
+}
+
+/**
+ * Retire du début de la réponse le brouillon écrit par le modèle avant ses appels d'outils (voir plus haut).
+ * Le texte rendu commence par la réponse finale ; s'il n'y a rien d'autre que des annonces, le texte est rendu tel quel.
+ */
+export function sansBrouillonOutils(md: string): string {
+  let reste = md.replace(/^\s+/, '');
+  for (let garde = 0; garde < 8; garde++) {
+    // Premier segment : jusqu'à une ligne vide, un retour à la ligne ou une jonction collée « .Voici ».
+    const fin = /\n/.exec(reste);
+    const ligne = fin ? reste.slice(0, fin.index) : reste;
+    const jonction = RE_JONCTION_COLLEE.exec(ligne);
+    const coupe = jonction ? jonction.index : ligne.length;
+    const segment = reste.slice(0, coupe);
+    const suite = reste.slice(coupe).replace(/^\s+/, '');
+    if (!suite || /^#/.test(segment.trim()) || !estAnnonceAction(segment)) break;
+    reste = suite;
+  }
+  return reste;
 }
 
 /** Texte visible approximatif (pour mesurer la longueur), sans blocs de code ni balises Markdown. */
@@ -141,7 +199,8 @@ export function construireDocumentReponse(params: {
   question?: string | null;
   createdAt?: string | null;
 }): DocumentReponse {
-  const md = sansBlocsTechniques(params.texte);
+  // CHAT-QUALITE-1 : réponse finale seule (sans le brouillon d'avant-outils), formulations neutres pour une banque.
+  const md = neutraliserFormulationsBancaires(sansBrouillonOutils(sansBlocsTechniques(params.texte)));
   const blocs = decouperBlocs(md);
   const type = typeDocument(params.question, md);
   const titre = titreDocument(params.question, blocs, type);

@@ -240,6 +240,9 @@ function memoireModele(ctx: unknown): MemoireTour {
 const PHOTOS_DU_TOUR = new WeakMap<object, { nom: string | null; mediaType: string; data?: string; storagePath?: string; userId: string }>();
 // Lot choix-cliquables : questions à choix fermés → bloc ```mimmoza-choix (puces cliquables du front).
 import { CONSIGNE_CHOIX } from './agent/choix.ts';
+import { emetteurDeTour, joindreSegment } from './agent/segments-texte.ts';
+import { CONSIGNE_FINANCEMENT_BANCAIRE, demandeFinancementBancaire } from './agent/financement-bancaire.ts';
+import { neutraliserFormulationsBancaires } from '../_shared/conversation/formulations-bancaires.ts';
 import { evenementDevis, executerOutilAgentChat, tickMissions } from './agent/mission.ts';
 import { depotSupabase } from './agent/depot.ts';
 import { chargerBlocMemoire, projetDuContexte } from './agent/memoire.ts';
@@ -11751,6 +11754,8 @@ async function runOrchestrator(params: {
   // BIM-04 — BIM et coût des travaux : proposé quand le tour (ou la question précédente de Mimmo) en parle.
   const bimAuTour = agentDisponible(ctx.vertical) && !filmAuTour && bimPertinent([userText, lastAssistantMessage ? extractText(lastAssistantMessage.content) : '']);
   if (quartierAuTour) system = `${system}\n\n${CONSIGNE_QUARTIER}`;
+  // CHAT-QUALITE-1 : banque, prêt, dossier de financement → formulations neutres et assurance emprunteur explicite.
+  if (demandeFinancementBancaire(userText)) system = `${system}\n\n${CONSIGNE_FINANCEMENT_BANCAIRE}`;
   // VIS-65 / VIS-71 — style de façade demandé en une phrase (« passe la façade en contemporain bois et zinc »).
   const consigneStyle = agentDisponible(ctx.vertical) ? consigneStyleFacade(userText) : null;
   if (consigneStyle) system = `${system}\n\n${consigneStyle}`;
@@ -11980,7 +11985,8 @@ async function runOrchestrator(params: {
           fetch: Math.max(0, WEB_LIMITS[mode].fetch - webFetches) },
       maxTokens: budgetSortie(mode, tier),
       thinking: reflexionBim17 && !intentionMission.mission,
-      onToken: (delta) => sse.send({ type: 'token', delta }),
+      // CHAT-QUALITE-1 : le texte d'un nouveau tour commence un nouveau paragraphe (plus de « .Voici » collé).
+      onToken: emetteurDeTour((delta) => sse.send({ type: 'token', delta }), () => sse.texteDiffuse),
       onGenerationStart: demarrageGeneration,
       onWebToolStart,
       onWebToolEnd,
@@ -11998,7 +12004,7 @@ async function runOrchestrator(params: {
     entreeDernierTourBim17 = turn.inputTokens;
     webSearches += turn.webSearches;
     webFetches += turn.webFetches;
-    finalText += turn.textBlocks.join('\n');
+    finalText = joindreSegment(finalText, turn.textBlocks.join('\n'));
     if (turn.textBlocks.length) dernierTexte = turn.textBlocks.join('\n');
     finishReason = turn.stopReason;
 
@@ -12230,7 +12236,7 @@ async function runOrchestrator(params: {
             fetch: Math.max(0, WEB_LIMITS[mode].fetch - webFetches) },
         maxTokens: budgetSortie(mode, tier),
         thinking: reflexionBim17 && !intentionMission.mission,
-        onToken: (delta) => sse.send({ type: 'token', delta }),
+        onToken: emetteurDeTour((delta) => sse.send({ type: 'token', delta }), () => sse.texteDiffuse),
         onGenerationStart: demarrageGeneration,
         onWebToolStart,
         onWebToolEnd,
@@ -12246,7 +12252,7 @@ async function runOrchestrator(params: {
       totalOut += finalTurn.outputTokens;
       webSearches += finalTurn.webSearches;
       webFetches += finalTurn.webFetches;
-      finalText += (finalText ? '\n' : '') + finalTurn.textBlocks.join('\n');
+      finalText = joindreSegment(finalText, finalTurn.textBlocks.join('\n'));
       if (finalTurn.textBlocks.length) dernierTexte = finalTurn.textBlocks.join('\n');
       texteCloture += finalTurn.textBlocks.join('\n');
       finishReason = finalTurn.stopReason;
@@ -12347,6 +12353,9 @@ async function runOrchestrator(params: {
     sse.send({ type: 'token', delta: AVIS_VARIANTES_REDIGEES });
     finalText += AVIS_VARIANTES_REDIGEES;
   }
+
+  // CHAT-QUALITE-1 : jamais « revenus non déclarés » dans le message enregistré (dossier pour une banque).
+  finalText = neutraliserFormulationsBancaires(finalText);
 
   return {
     finalText,
