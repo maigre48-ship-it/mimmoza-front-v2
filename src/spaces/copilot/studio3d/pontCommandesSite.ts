@@ -20,6 +20,9 @@ import {
 } from '../../promoteur/shared/echangeStudio/pontCommandesStudio.ts';
 // VIS-85 (VIS-83) : variante de façade retenue dans le Studio → trace « Habiller le projet » (fiche du prochain rendu).
 import { NOM_FICHIER_VARIANTE, traceVarianteRetenue, varianteDuFichier, varianteRetenuePartagee, type VarianteRetenue } from '../../../lib/variantes/varianteFacade.ts';
+// SITE-CHAINE-1 : dossier de plans reçu → version des plans mémorisée pour la conversation (lue à la création d'un rendu).
+import { versionPlansDuTexte } from '../../../lib/studio/chaineRendus/optionsChaine.ts';
+import { noterVersionPlans } from '../../../lib/studio/chaineRendus/memoireVersionPlans.ts';
 
 /* ─── État des commandes (cartes du chat) ─── */
 
@@ -262,6 +265,7 @@ export async function recevoirCompteRendu(c: ChargeCompteRendu, deps: Pick<DepsP
   // chemin VIS-71 et les matières par zone partent dans la fiche du prochain rendu (studio.ts › lancerRendu).
   const variante = varianteDuCompteRendu(c, deps.stockage === undefined ? stockageParDefaut() : deps.stockage);
   if (variante && messageId) deps.ranger(traceVarianteRetenue(variante, messageId), conversationId);
+  if (c.commandeId === 'plans-architecte' && c.statut === 'fait') noterVersionPlans(conversationId, { version: versionPlansDuTexte(c.message), dossierProduit: true, source: 'session' });
   const etat: EtatCommande = c.statut === 'fait' ? 'fait' : c.statut === 'confirmation' ? 'confirmation' : c.statut === 'echec' || c.statut === 'occupe' ? 'echec' : 'refus';
   const suivi: SuiviCommande = { requeteId: c.requeteId, appelId: c.origine.appelId, libelle: c.libelle, etat, message: phraseCompteRendu(c), fichiers, surfaces: c.surfaces };
   if (c.origine.appelId) majSuivi(c.origine.appelId, suivi);

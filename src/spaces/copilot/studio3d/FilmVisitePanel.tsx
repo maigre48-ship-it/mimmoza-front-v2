@@ -60,6 +60,8 @@ import type { ChatMessage } from '../types/copilot.types';
 // VIS-85 (VIS-84) : revue client — commentaires épinglés sur le film et les images livrés, lien de relecture.
 import RevueDuRendu from '@/spaces/revue/RevueDuRendu';
 import { LIBELLE_BOUTON_REVUE, mediasDuPanneau, type MediaAffichePanneau } from '@/lib/revue/mediasPanneau';
+// SITE-CHAINE-1 : version des plans montrée avant le lancement (et mémorisée pour la création du travail).
+import { LigneVersionPlans } from './LigneVersionPlans';
 
 /** VIS-46 — texte EXACT du bouton « Proposer des scénarios » (demande de film reconnue par le serveur). */
 export const DEMANDE_SCENARIOS_FILM = 'Propose-moi 3 scénarios de film pour ce projet.';
@@ -489,6 +491,7 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
               onConfirmer={confirmerTerrain} onAnnuler={() => setFeuille(null)} />
           </div>}
           <CarteHabillageProjet messageId={`local-espace3d-habillage-${conversationId}`} type={feuille} integree />
+          <LigneVersionPlans conversationId={conversationId} type={feuille} className="mzia-rendu__estimation" />
           {message && <p className="mzia-rendu__erreur" role="alert">{message}</p>}
           <button type="button" className="mzia-rendu__lancer" disabled={lancement || terrainManquant || !habillageComplet(habillage)} onClick={() => void lancer()}>
             {lancement ? <><Loader2 size={16} className="mzia-rendu__tourne" /> Lancement…</> : habillageComplet(habillage) ? 'Lancer' : 'Habillez le projet pour lancer'}
