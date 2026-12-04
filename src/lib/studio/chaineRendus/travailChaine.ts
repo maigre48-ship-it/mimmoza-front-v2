@@ -16,6 +16,8 @@ export interface DemandeChaine {
   readonly versionMaquette?: string | null;
   /** Fichier de séquence « mimmoza.sequence-film » (film seulement). */
   readonly sequence?: unknown;
+  /** SITE-CHAINE-2 — plan de visite validé « mimmozia.plan-visite-valide » (visite 360° seulement), s'il est connu. */
+  readonly planVisite?: unknown;
 }
 
 export type OptionsTravailChaine<T> =
@@ -27,7 +29,7 @@ export function optionsDuTravailChaine<T extends object>(
 ): OptionsTravailChaine<T> {
   if (!actif) return { ok: true, options, repli: null, notes: [] };
   const versionPlans = demande.versionPlans !== undefined ? demande.versionPlans : versionPlansMemorisee(conversationId)?.version ?? null;
-  const c = optionsChaineRendu({ type, versionPlans, versionMaquette: demande.versionMaquette ?? null, sequence: demande.sequence ?? null });
+  const c = optionsChaineRendu({ type, versionPlans, versionMaquette: demande.versionMaquette ?? null, sequence: demande.sequence ?? null, planVisite: demande.planVisite ?? null });
   if (!c.ok) return { ok: false, message: c.message };
   if (Object.keys(c.cles).length === 0) return { ok: true, options, repli: null, notes: c.notes };
   return { ok: true, options: avecOptionsChaine(options, c.cles), repli: options, notes: c.notes };

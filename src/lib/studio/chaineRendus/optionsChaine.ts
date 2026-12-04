@@ -17,6 +17,8 @@
 import type { TypeTravail } from '../travauxLogique.ts';
 import { FORMAT_SEQUENCE, VERSION_SEQUENCE, verifierSequence, type SequenceFilm } from '../film/sequenceUnreal.ts';
 import { verdictVersionRendu, versionLue, type RenduChaine, type VerdictVersionRendu } from './versionRendus.ts';
+// SITE-CHAINE-2 — plan de visite validé du Studio (« mimmozia.plan-visite-valide » v1), visite 360° seulement.
+import { planVisitePourTravail } from './planVisiteTravail.ts';
 
 /**
  * Interrupteur : les options de la chaîne partent-elles avec les travaux créés par le site ?
@@ -26,7 +28,7 @@ import { verdictVersionRendu, versionLue, type RenduChaine, type VerdictVersionR
  */
 export const CHAINE_RENDUS_OPTIONS_ACTIVES = false;
 
-export const CLES_CHAINE = ['version_plans', 'version_maquette', 'sequence_film'] as const;
+export const CLES_CHAINE = ['version_plans', 'version_maquette', 'sequence_film', 'plan_visite'] as const;
 export type CleChaine = typeof CLES_CHAINE[number];
 
 /** Type de travail du site → rendu de la règle de version (même correspondance que la machine de rendu). */
@@ -132,6 +134,8 @@ export interface EntreeOptionsChaine {
   readonly versionMaquette?: string | null;
   /** Fichier de séquence du film (FILM-1), si le chat en a préparé un pour CE film. */
   readonly sequence?: unknown;
+  /** SITE-CHAINE-2 — plan de visite validé dans le Studio (visite 360° seulement), s'il est connu. */
+  readonly planVisite?: unknown;
 }
 
 export type IssueOptionsChaine =
@@ -175,6 +179,11 @@ export function optionsChaineRendu(e: EntreeOptionsChaine): IssueOptionsChaine {
       }
     }
   }
+  // SITE-CHAINE-2 : plan de visite validé (visite 360° seulement) ; autre version que les plans / la maquette → refus.
+  const pv = planVisitePourTravail({ type: e.type, planVisite: e.planVisite, versionPlans, versionMaquette });
+  if (!pv.ok) return { ok: false, verdict, message: pv.message };
+  notes.push(...pv.notes);
+  if (pv.plan) cles.plan_visite = pv.plan;
   return { ok: true, cles, verdict, notes };
 }
 
