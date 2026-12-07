@@ -1,7 +1,7 @@
 {
   "format": "mimmoza-registre-outils",
-  "version": "1.0.0+meta-5+mission_carte",
-  "nombre": 266,
+  "version": "1.0.0+meta-4+mission_carte",
+  "nombre": 265,
   "outils": [
     {
       "id": "get_etude_parcelle",
@@ -1706,57 +1706,6 @@
       "alias": [
         "calculate_developer_budget"
       ],
-      "famille": "finance",
-      "executant": "edge",
-      "effet": "lecture",
-      "risque": "faible",
-      "risqueVariable": false,
-      "confirmation": "jamais",
-      "permissions": {
-        "portee": "public",
-        "sessionRequise": false
-      },
-      "preconditions": [],
-      "dependances": {
-        "lit": [
-          "bilan"
-        ],
-        "ecrit": []
-      },
-      "cout": {
-        "jetonsMimmoza": "inconnu",
-        "eurFournisseur": "inconnu",
-        "gpu": "inconnu"
-      },
-      "duree": {
-        "typiqueS": "inconnu",
-        "maxS": "inconnu"
-      },
-      "validationEntree": "signalee",
-      "retry": {
-        "tentatives": 2,
-        "backoffMs": 400,
-        "surCodes": [
-          "indisponible"
-        ]
-      },
-      "journalisation": "complete",
-      "idempotence": {
-        "portee": "requete",
-        "dureeS": 120
-      },
-      "modes": [
-        "quick",
-        "advanced",
-        "report"
-      ],
-      "schemaSortieDetaille": false
-    },
-    {
-      "id": "calculer_bilan_marchand",
-      "origine": "copilot-chat",
-      "visibleDuModele": true,
-      "alias": [],
       "famille": "finance",
       "executant": "edge",
       "effet": "lecture",

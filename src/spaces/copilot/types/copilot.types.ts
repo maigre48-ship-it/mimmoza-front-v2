@@ -186,7 +186,9 @@ export interface PredictiveSnapshotContext {
   sitadel_score?:     number | null;
   demographie_score?: number | null;
   loyer_median_zone?: number | null;   // €/m²/mois
-  travaux_budget?:    number | null;   // € TTC
+  travaux_budget?:    number | null;   // € HT (simulateur de travaux ou travaux saisis HT)
+  // INTÉGRATION 14 (D-MB2) : régime de TVA de la revente ; « exoneree » → travaux comptés TTC au bilan.
+  travaux_regime_tva_revente?: 'exoneree' | 'marge' | 'prix_total' | null;
   fiscal_regime?:     string | null;
   bce_rate?:          number | null;
   bce_pressure_label?: string | null;

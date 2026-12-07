@@ -119,7 +119,6 @@ const LIGNES: Record<string, Ligne> = {
   get_couts_construction: L('finance', { alias: ['estimate_construction_cost'], lit: ['bilan'] }),
   get_couts_renovation: L('finance', { alias: ['estimate_construction_cost'], lit: ['bilan'] }),
   calculer_bilan_financier: L('finance', { alias: ['calculate_developer_budget'], lit: ['bilan'], note: 'calcul déterministe (_shared/finance/chatBilan.ts)' }),
-  calculer_bilan_marchand: L('finance', { lit: ['bilan'], note: 'calcul déterministe (_shared/finance/marchand/chat.ts)' }),
   get_bilan_promoteur: LV('finance', { alias: ['calculate_developer_budget'], session: true, lit: ['bilan'], note: 'filtre user_id : correctif securite-p0' }),
   // ── Veilles et watchlists (protocole aperçu → confirmer de l'outil) ──────────────────────────────
   creer_zone_veille: { famille: 'veille', gabarit: 'ecriture-deux-temps', session: true, ecrit: ['veilles'] },
@@ -220,6 +219,11 @@ export const META_INTERRUPTEURS: Readonly<Record<string, MetaOutil>> = {
     famille: 'urbanisme', gabarit: 'lecture', alias: ['urban_planning_summary'], edge: true, pre: [PRE_PARCELLE],
     lit: ['plu', 'risques', 'parcelle'], services: ['gpu-parcelle-v1', 'plu-reglement-v1', 'servitudes-gpu-v1', 'risques-v1', 'ppr-detail-v1', 'patrimoine-merimee-v1'],
     note: 'URBA-1 : règles extraites par le code (article, page, document), SUP et risques datés, enveloppe indicative ; jamais « conforme »',
+  }),
+  // INTÉGRATION 14 — COPILOT_BILAN_MARCHAND=actif : bilan marchand de biens (moteur _shared/finance/marchand, calcul pur).
+  calculer_bilan_marchand: construire({
+    famille: 'finance', gabarit: 'lecture', lit: ['bilan'],
+    note: 'calcul déterministe (_shared/finance/marchand/chat.ts) ; INTÉGRATION 14 : derrière COPILOT_BILAN_MARCHAND, éteint par défaut',
   }),
   // FAISABILITE-VARIANTES-1 — COPILOT_VARIANTES_PROGRAMME=actif : trois programmes chiffrés et comparés (calcul pur).
   comparer_trois_programmes: construire({
