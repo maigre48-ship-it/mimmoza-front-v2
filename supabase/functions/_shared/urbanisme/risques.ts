@@ -142,10 +142,17 @@ export function ficheRisques(e: EntreeRisques): LigneRisque[] {
     const testes = g.filter((p) => typeof p.parcelle_dans_perimetre === 'boolean');
     const nom = (p: Record<string, unknown>) => `${txt(p.nom_ppr) ?? 'PPR'} (${txt(p.statut) ?? 'statut non publié'}${txt(p.date_approbation) ? `, approuvé le ${String(p.date_approbation).slice(0, 10)}` : ''})`;
     const statut: StatutRisque = dedans.length ? 'constate' : testes.length === g.length ? 'non_constate' : 'a_verifier';
+    // FIABILITE-CORR-1 (défaut 5, cas FIA-P07) : `parcelle_dans_perimetre` résulte d'une recherche sur UN point (centre de
+    // la parcelle). AVANT : « Parcelle DANS le périmètre de : … » (même surinterprétation que « formellement incluse »,
+    // retirée de ppr-detail-v1 par RISQUES-4). Désormais la portée du test est dite, comme dans ppr-detail-v1.
+    const nonRetournes = g.filter((p) => p.recherche_au_point === 'non_retourne');
     const detail = dedans.length
-      ? `Parcelle DANS le périmètre de : ${dedans.map(nom).join(' ; ')}. Le zonage réglementaire (rouge, bleu…) et son règlement ne sont pas publiés en API : à lire dans le PPR.`
-      : statut === 'non_constate' ? `Plan(s) sur la commune, parcelle hors du périmètre publié : ${g.map(nom).join(' ; ')}.`
-        : `Plan(s) sur la commune, périmètre non testé pour la parcelle : ${g.map(nom).join(' ; ')}.`;
+      ? `Le point testé (centre de la parcelle) est situé DANS le périmètre numérisé de : ${dedans.map(nom).join(' ; ')}. ` +
+        'Ce test porte sur un seul point : il n’établit ni que toute la parcelle est couverte, ni la zone réglementaire (rouge, bleue…), dont le règlement n’est pas publié en API : à lire dans le PPR.'
+      : statut === 'non_constate' ? `Plan(s) sur la commune ; le point testé (centre de la parcelle) est hors du périmètre numérisé : ${g.map(nom).join(' ; ')}. Le reste de la parcelle n’est pas testé.`
+        : nonRetournes.length
+          ? `Plan(s) sur la commune, non retourné(s) par la recherche au point testé (centre de la parcelle) : ${g.map(nom).join(' ; ')}. Ce n’est pas une absence : à vérifier sur la carte du PPR.`
+          : `Plan(s) sur la commune, périmètre non testé pour la parcelle : ${g.map(nom).join(' ; ')}.`;
     out.push(ligne(sujet, { statut, detail, source: srcPpr, date_donnee: plusRecente(g.map((p) => p.date_approbation)), date_consultation: dc, avertissement: statut === 'constate' ? null : AVERT_ABSENCE }));
   }
   // URBA-2 — zonage réglementaire publié en SUP (PM1 / PM3) sur la parcelle : constaté, avec la zone si elle est écrite.
