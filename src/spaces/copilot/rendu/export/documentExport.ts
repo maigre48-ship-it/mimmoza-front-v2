@@ -9,6 +9,7 @@
 // =============================================================================
 import type { RefMedia } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { dateFr, grouper } from './etudeMarcheDocument.ts';
+import type { CouvertureDocument } from './couverture.ts';
 
 export { dateFr, grouper };
 
@@ -34,6 +35,8 @@ export interface DocumentExport {
   readonly manques: readonly string[];
   readonly mention: string;
   readonly nomFichier: string;
+  /** COUVERTURE-1 : page de couverture (dossier de financement) ; absente = pas de couverture. */
+  readonly couverture?: CouvertureDocument;
 }
 
 /** Image résolue par l'exporteur du navigateur (jamais par les modules purs). */

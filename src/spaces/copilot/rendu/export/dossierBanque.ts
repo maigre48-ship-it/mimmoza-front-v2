@@ -10,6 +10,7 @@
 import type { LigneContrainte, StatutContrainte } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { DEFAUTS_PROGRAMME } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
 import { documentDepuisBloc } from './etudeMarcheDocument.ts';
+import { couvertureDossierBanque } from './couverture.ts';
 import type { BilanProjet, DonneesProjet, HypotheseBilan } from './donneesProjet.ts';
 import {
   dateFr, eur, grouper, m2, NON_RENSEIGNE, nomFichierSur, nombre, pct, sansConforme, sourceLisible,
@@ -331,5 +332,6 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string): Do
     bandeau, sections, manques: tousManques,
     mention: 'Document établi automatiquement par Mimmoza à partir de données publiques et des hypothèses du porteur de projet. Il ne constitue ni une expertise, ni une estimation de valeur, ni un certificat d’urbanisme ; les règles d’urbanisme et les risques sont à vérifier par un professionnel. Les hypothèses marquées [H] sont des valeurs par défaut à remplacer par celles de l’opération.',
     nomFichier: `dossier-financement-${nomFichierSur(titreProjet)}-${editeLe.slice(0, 10)}`,
+    couverture: couvertureDossierBanque(d, editeLe),
   };
 }
