@@ -282,9 +282,29 @@ export function prixModuleHT(m: ModuleMission, quantite = 1, reduit = false): nu
   return total + reste * unitaire;
 }
 
-/** Somme des modules d'un pack au prix des modules (pour afficher l'économie). */
-export function sommeModulesPackHT(p: PackMission): number {
-  return p.modules.reduce((s, l) => s + prixModuleHT(moduleMission(l.code)!, l.quantite), 0);
+/**
+ * Somme des modules d'un pack au prix des modules (pour afficher l'économie). MISSION-CARTE-3 : `modules` facultatif
+ * (par défaut ceux de la grille active), pour calculer une grille candidate sans la rendre active.
+ */
+export function sommeModulesPackHT(p: PackMission, modules: readonly ModuleMission[] = MODULES_MISSION): number {
+  return p.modules.reduce((s, l) => s + prixModuleHT(modules.find((m) => m.code === l.code)!, l.quantite), 0);
+}
+
+// ── Grille de mission (MISSION-CARTE-3) ──────────────────────────────────────
+
+/**
+ * Une grille de mission complète : version, modules et packs de mission. Les packs de jetons et les actes ne changent
+ * pas d'une grille de mission à l'autre (ils restent ceux de ce fichier).
+ */
+export interface GrilleMission {
+  readonly version: string;
+  readonly modules: readonly ModuleMission[];
+  readonly packs: readonly PackMission[];
+}
+
+/** La grille ACTIVE : celle de ce fichier (VERSION_GRILLE, MODULES_MISSION, PACKS_MISSION). */
+export function grilleActive(): GrilleMission {
+  return { version: VERSION_GRILLE, modules: MODULES_MISSION, packs: PACKS_MISSION };
 }
 
 // ── Catalogue complet, canonique, empreinte ─────────────────────────────────
@@ -305,7 +325,11 @@ export interface LigneCatalogue {
   details: Record<string, unknown>;
 }
 
-export function lignesCatalogue(): LigneCatalogue[] {
+/**
+ * Lignes du catalogue. MISSION-CARTE-3 : `grille` facultative (par défaut la grille active, résultat inchangé) — sert à
+ * générer le bloc SQL d'une grille candidate (nouvelle version) sans la rendre active.
+ */
+export function lignesCatalogue(grille: GrilleMission = grilleActive()): LigneCatalogue[] {
   const lignes: LigneCatalogue[] = [];
   for (const p of PACKS_JETONS) {
     lignes.push({
@@ -325,7 +349,7 @@ export function lignesCatalogue(): LigneCatalogue[] {
       jetons_credites: null, statut_offre: 'disponible', details: {},
     });
   }
-  for (const m of MODULES_MISSION) {
+  for (const m of grille.modules) {
     const details: Record<string, unknown> = {
       groupe: m.groupe,
       nature: m.nature,
@@ -344,11 +368,11 @@ export function lignesCatalogue(): LigneCatalogue[] {
       jetons_credites: null, statut_offre: m.statutOffre, details,
     });
   }
-  for (const p of PACKS_MISSION) {
+  for (const p of grille.packs) {
     lignes.push({
       genre: 'pack_mission', code: p.code, libelle: p.libelle, prix_ht_eur: p.prixHT, prix_jetons: jetonsDepuisEur(p.prixHT),
       jetons_credites: null, statut_offre: p.statutOffre,
-      details: { modules: p.modules.map((l) => ({ code: l.code, quantite: l.quantite })), somme_modules_ht_eur: sommeModulesPackHT(p) },
+      details: { modules: p.modules.map((l) => ({ code: l.code, quantite: l.quantite })), somme_modules_ht_eur: sommeModulesPackHT(p, grille.modules) },
     });
   }
   return lignes;
@@ -375,7 +399,10 @@ export function fnv1a(texte: string): string {
   return h.toString(16).padStart(8, '0');
 }
 
-/** Empreinte de la grille : recopiée dans billing_catalogue_versions.empreinte par la migration. */
-export function empreinteCatalogue(): string {
-  return fnv1a(jsonCanonique({ version: VERSION_GRILLE, jeton_valeur_eur: JETON_VALEUR_EUR, lignes: lignesCatalogue() }));
+/**
+ * Empreinte de la grille : recopiée dans billing_catalogue_versions.empreinte par la migration. MISSION-CARTE-3 :
+ * `grille` facultative (par défaut la grille active, résultat inchangé).
+ */
+export function empreinteCatalogue(grille: GrilleMission = grilleActive()): string {
+  return fnv1a(jsonCanonique({ version: grille.version, jeton_valeur_eur: JETON_VALEUR_EUR, lignes: lignesCatalogue(grille) }));
 }

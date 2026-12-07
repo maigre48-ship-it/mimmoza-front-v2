@@ -159,7 +159,8 @@ export function modeleBrochure(d: DonneesProjet, editeLe: string, c: Complements
   const manques: ManqueBrochure[] = [];
   const manque = (cle: string, libelle: string) => manques.push({ cle, libelle });
   const b = d.bilan;
-  const prog = b?.programme ?? null;
+  // MISSION-CARTE-3 : à défaut de bilan programme, le programme théorique d'une mission (M06).
+  const prog = b?.programme ?? d.programme ?? null;
   const commune = d.parcelle?.commune ?? null;
   const dep = departement(d.parcelle?.insee);
   const nomSaisi = txt(c.nomProgramme);

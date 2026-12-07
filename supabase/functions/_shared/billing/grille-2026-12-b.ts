@@ -1,0 +1,56 @@
+// supabase/functions/_shared/billing/grille-2026-12-b.ts
+// =============================================================================
+// MISSION-CARTE-3 — GRILLE CANDIDATE 2026-12-b (PROPOSÉE, NON ACTIVE, À DÉCIDER PAR ALBÉ).
+// -----------------------------------------------------------------------------
+// Ouvre M17 (dossier banque) et M18 (brochure) dans la mission à la carte. Rien n'est actif tant que :
+//   1. la migration supabase/migrations_a_decider/20261207120000_mc3_grille_2026_12_b.sql n'est pas appliquée ;
+//   2. catalogue.ts n'est pas modifié selon le correctif docs/mon-petit-promoteur/MISSION-CARTE-3-ouverture.patch
+//      (VERSION_GRILLE → '2026-12-b', lignes M17 et M18 ci-dessous).
+// Ce fichier ne fait que DÉCRIRE la grille candidate (procédure MC-0 : une grille publiée ne se modifie pas, une
+// nouvelle grille = une nouvelle version dans une nouvelle migration). Il n'est importé par AUCUN code exécuté en
+// production : seulement par les tests et par le générateur du bloc SQL.
+//
+// Changements par rapport à la grille active 2026-12-a (et RIEN d'autre : un test le vérifie) :
+//   · M17 Dossier banque : « bientot » → « disponible » ; dépendances : M13b Trésorerie (bientôt) remplacé par
+//     M13 Bilan promoteur (disponible), M13b devient « conseillé » ; prix : voir PRIX_PROPOSES ;
+//   · M18 Brochure : « bientot » → « disponible » ; dépendances : M14 Perspective (vente fermée, IMAGES-4) n'est plus
+//     exigée mais conseillée ; M06 Programme exigé (la brochure décrit le programme) ; prix : voir PRIX_PROPOSES ;
+//   · M14 reste « bientot » (verrou de vente des images IMAGES-4 inchangé) ; packs inchangés (Dossier banque et
+//     Commercialisation restent « bientot » : ils contiennent des modules encore fermés).
+// =============================================================================
+
+import { MODULES_MISSION, PACKS_MISSION, type CodeModule, type DependanceModule, type GrilleMission, type ModuleMission } from './catalogue.ts';
+
+export const VERSION_GRILLE_B = '2026-12-b';
+
+/**
+ * Prix PROPOSÉS (HT, euros). Recommandation MISSION-CARTE-3 : « inclus » (0 €), parce que
+ *   · le coût réel mesuré d'un module est nul en jetons de modèle (aucun appel au modèle, aucun outil externe : il
+ *     assemble les résultats déjà livrés et payés par la mission) et de quelques millisecondes de calcul ;
+ *   · le MÊME document est déjà téléchargeable gratuitement par les boutons « Dossier banque » et « Brochure » sous la
+ *     réponse (aucun jeton débité, INTEGRATION-7) : le faire payer dans la mission serait faire payer deux fois.
+ * Variantes documentées dans le journal (à décider) : 49 € / 29 € ; ou les prix de la grille 2026-12-a (99 € / 149 €)
+ * si les boutons gratuits sont retirés. Changer un prix ici = régénérer le bloc SQL de la migration (commande au journal).
+ */
+export const PRIX_PROPOSES: Readonly<Record<'M17' | 'M18', number>> = { M17: 0, M18: 0 };
+
+const ob = (code: CodeModule): DependanceModule => ({ code, sorte: 'obligatoire' });
+const co = (code: CodeModule): DependanceModule => ({ code, sorte: 'conseillee' });
+
+/** Nouvelles dépendances (« Exige : … ») de M17 et M18 : seulement des modules déjà disponibles. */
+export const DEPENDANCES_PROPOSEES: Readonly<Record<'M17' | 'M18', readonly DependanceModule[]>> = {
+  M17: [ob('M13'), ob('M05'), ob('M03'), ob('M04'), co('M13b')],
+  M18: [ob('M06'), co('M05'), co('M14'), co('M08')],
+};
+
+/** Applique les changements de la grille 2026-12-b à une liste de modules (idempotent). */
+export function modulesGrilleB(base: readonly ModuleMission[] = MODULES_MISSION): ModuleMission[] {
+  return base.map((m) => (m.code === 'M17' || m.code === 'M18')
+    ? { ...m, prixHT: PRIX_PROPOSES[m.code], statutOffre: 'disponible' as const, dependances: DEPENDANCES_PROPOSEES[m.code] }
+    : m);
+}
+
+/** La grille candidate complète (version, modules, packs). */
+export function grilleB(): GrilleMission {
+  return { version: VERSION_GRILLE_B, modules: modulesGrilleB(), packs: PACKS_MISSION };
+}

@@ -60,6 +60,11 @@ export type EtatProjetModule =
 export interface CatalogueMission {
   modules: readonly ModuleMission[];
   packs: readonly PackMission[];
+  /**
+   * MISSION-CARTE-3 : version d'une grille candidate (ex. « 2026-12-b »). Présente, le devis porte CETTE version et
+   * l'empreinte de CETTE grille ; absente (tests existants), la version et l'empreinte de la grille active.
+   */
+  version?: string;
 }
 
 export interface OptionsDevis {
@@ -375,8 +380,8 @@ export function calculerDevisMission(selection: readonly ChoixModule[], options:
   const total = lignes.reduce((s, l) => s + l.prix_jetons, 0);
   const mentions = lignes.filter((l) => l.mention_professionnel).map((l) => `${l.code} ${l.libelle} : ${MENTION_PROFESSIONNEL}`);
   return {
-    version_grille: VERSION_GRILLE,
-    empreinte_catalogue: empreinteCatalogue(),
+    version_grille: catalogue.version ?? VERSION_GRILLE,
+    empreinte_catalogue: catalogue.version ? empreinteCatalogue({ version: catalogue.version, modules: catalogue.modules, packs: catalogue.packs }) : empreinteCatalogue(),
     lignes,
     indisponibles: indispoAffiches,
     informations,

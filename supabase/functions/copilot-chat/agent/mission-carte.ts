@@ -23,6 +23,7 @@ import {
 import { PortFacturationMemoire, executerMission, type Executeurs, type PortFacturationMission } from '../../_shared/mission-carte/execution.ts';
 import { MARQUE_FICTIF, executeursFictifs } from '../../_shared/mission-carte/simulation.ts';
 import { blocsDuRapport } from '../../_shared/mission-carte/recapitulatif.ts';
+import { projetMissionDuRapport } from './mission-carte-documents.ts';
 
 export const OUTIL_MISSION_CARTE = 'mission_carte';
 
@@ -269,6 +270,9 @@ async function executerReel(
       };
     }
     const b = rapport.bilan!;
+    // MISSION-CARTE-3 : parcelle et programme pour les boutons « Dossier banque » / « Brochure » du site, SEULEMENT si
+    // M17 ou M18 a été livré (grille active 2026-12-a : jamais ; la sortie est alors inchangée).
+    const projetMission = projetMissionDuRapport(rapport.donneesLivrees);
     return {
       status: 'ok', source: SOURCE_REEL,
       message: 'Mission exécutée module par module, résultats affichés dans le chat. Restitue uniquement les montants du récapitulatif ; ' +
@@ -278,6 +282,7 @@ async function executerReel(
         total_devis_jetons: devis.total_jetons, total_debite_jetons: b.totalDebite, total_rembourse_jetons: b.totalRembourse, rendu_jetons: b.rendu,
         modules: b.lignes.map((l) => ({ code: l.code, statut: l.statut, jetons_debites: l.jetonsDebites, jetons_rembourses: l.jetonsRembourses, raison: l.raison })),
         journal: rapport.journal,
+        ...(projetMission ? { projet_mission: projetMission } : {}),
         mimmoza_blocs: message(blocs, o.projetId),
       },
     };

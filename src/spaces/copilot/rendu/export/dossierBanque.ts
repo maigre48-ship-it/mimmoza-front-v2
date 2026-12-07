@@ -77,7 +77,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string): Do
   const vigilance: string[] = [];
   const b = d.bilan;
   const complet = b?.etat === 'complet' ? b : null;
-  const prog = b?.programme ?? null;
+  // MISSION-CARTE-3 : à défaut de bilan programme, le programme théorique d'une mission (M06).
+  const prog = b?.programme ?? d.programme ?? null;
   const marche = d.marche ? documentDepuisBloc(d.marche, editeLe) : null;
   const titreProjet = d.titre ?? (d.parcelle?.commune ? `Opération à ${d.parcelle.commune}` : 'Opération immobilière');
   const srcB = b ? sourceBilan(b) : NON_RENSEIGNE;
