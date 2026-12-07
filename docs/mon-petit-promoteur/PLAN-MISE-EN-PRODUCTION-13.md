@@ -10,11 +10,10 @@ ca222b45, Studio `main` = 0c07d7f). Contenu (détail : `INTEGRATION-13-journal.m
 - **FIABILITE-CORR-1** : `risk-study-v1` 1.3.0 (pas de score global sous 7/9 critères dont inondation, séisme, argiles ;
   jamais « Aucun risque majeur » avec PPR / PPRI / CatNat), portée du test PPR au point dans la synthèse d'urbanisme,
   « revenu … non déclaré » neutralisé sous toutes ses formes, tranche de surface de l'étude DVF ;
-- **INTEGRATION-13** : contexte prédictif de la parcelle sans « Zone inondable : OUI », libellé de l'outil des trois
-  programmes, catalogue Studio (STUDIO-VARIANTES-1 : `generer-variantes` accepte un programme imposé — non branché au chat).
-- **Hors plan** : branche `integ13-inondation-communale` (commune sans PPRI avec arrêtés CatNat), en attente de l'accord
-  d'Albé sur une assertion de test (journal § 2.1). Si Albé l'accepte AVANT l'étape 0 : faire modifier l'assertion, la
-  fusionner en avance rapide dans `mpp-integration-13`, refaire l'étape 0 ; sinon jouer le plan tel quel.
+- **INTEGRATION-13** : contexte prédictif de la parcelle sans « Zone inondable : OUI » ; commune sans PPRI : plus jamais
+  « zone inondable ⚠️ » ni « hors zone » (historique / absence COMMUNALE dite comme telle ; accord d'Albé du 07/12) ;
+  libellé de l'outil des trois programmes ; catalogue Studio (STUDIO-VARIANTES-1 : `generer-variantes` accepte un
+  programme imposé — non branché au chat).
 
 Chaque étape : **CONSTAT** en lecture seule d'abord ; l'action seulement si le constat la demande ; vérification ; retour
 arrière. S'arrêter après n'importe quelle étape laisse la production cohérente. Rien n'est poussé, déployé, migré ni posé
@@ -36,14 +35,14 @@ git log --oneline -1 mpp-integration-13
 git -c core.autocrlf=false worktree add ..\mimmozia-studio-integ13 mpp-integration-13
 New-Item -ItemType Junction -Path ..\mimmozia-studio-integ13\node_modules -Target C:\Users\maigr\Dev\mimmozia-studio\node_modules
 ```
-Attendu : site en tête « Intégration 13 : journal et plan de mise en production n° 13 » ; Studio **e0f81a3**
+Attendu : site en tête « Intégration 13 : journal et plan n° 13 mis à jour (inondation communale intégrée) » ; Studio **e0f81a3**
 « Intégration 13 (Studio) : fusion de studio-variantes-1 … ». Si `worktree list` montre déjà le dossier, ne pas le recréer.
 Le worktree Studio extrait tout le dépôt : si `worktree add` s'arrête sur l'objet corrompu `73ed631`
 (`docs/vis/vis65/planche-maison-hexagonale-avant-apres-styles.jpg`, signalé par STUDIO-VARIANTES-1), s'arrêter et faire
 réparer l'objet depuis une autre copie du dépôt (`git fsck`) — ne rien supprimer à la main.
 Retour arrière : `cmd /c rmdir <dossier>\node_modules` (la jonction seulement) puis `git worktree remove <dossier>`.
 
-0.2 Site — tests et compilation (VM : front 235 fichiers, 1 660 réussis, 0 échec ; serveur 233 fichiers, 1 678 réussis
+0.2 Site — tests et compilation (VM : front 235 fichiers, 1 660 réussis, 0 échec ; serveur 235 fichiers, 1 687 réussis
 + les 16 échecs d'environnement connus) :
 ```powershell
 cd C:\Users\maigr\Dev\mimmoza-front-v2-integ13
@@ -54,7 +53,7 @@ npx tsc -b *> C:\Users\maigr\Dev\_mimmoza-agents\tsc-b-integ13.txt
 "tsc -b : code $LASTEXITCODE"
 $S = "./supabase/functions/copilot-chat/__outils__/deno-node.mjs"
 node --experimental-transform-types --no-warnings --import $S --test supabase/functions/copilot-chat/registre-golden.test.ts supabase/functions/copilot-chat/urbanisme-golden.test.ts supabase/functions/copilot-chat/mission-carte-golden.test.ts supabase/functions/copilot-chat/registre-integration.test.ts supabase/functions/_shared/registre/registre.test.ts supabase/functions/copilot-chat/agent/securite-p0-bilan.test.ts supabase/functions/_shared/urbanisme/rejeu.test.ts
-node --experimental-transform-types --no-warnings --import $S --test supabase/functions/copilot-chat/chat-fiabilite-1.test.ts supabase/functions/copilot-chat/integration-13-snapshot-inondation.test.ts supabase/functions/copilot-chat/chat-risques-1.test.ts supabase/functions/copilot-chat/chat-qualite-1-risques.test.ts supabase/functions/risk-study-v1/fiabilite-corr1.test.ts supabase/functions/_shared/urbanisme/risques-portee-point.test.ts supabase/functions/_shared/conversation/formulations-bancaires-formes.test.ts supabase/functions/_shared/marche/blocEtudeMarche-tranche.test.ts supabase/functions/copilot-chat/agent/faisabilite-variantes-1.test.ts supabase/functions/copilot-chat/faisabilite-variantes-allume.test.ts
+node --experimental-transform-types --no-warnings --import $S --test supabase/functions/copilot-chat/chat-fiabilite-1.test.ts supabase/functions/copilot-chat/integration-13-snapshot-inondation.test.ts supabase/functions/copilot-chat/integration-13-inondation-communale.test.ts supabase/functions/copilot-chat/integration-13-sans-ppri-ni-arrete.test.ts supabase/functions/copilot-chat/chat-risques-1.test.ts supabase/functions/copilot-chat/chat-qualite-1-risques.test.ts supabase/functions/risk-study-v1/fiabilite-corr1.test.ts supabase/functions/_shared/urbanisme/risques-portee-point.test.ts supabase/functions/_shared/conversation/formulations-bancaires-formes.test.ts supabase/functions/_shared/marche/blocEtudeMarche-tranche.test.ts supabase/functions/copilot-chat/agent/faisabilite-variantes-1.test.ts supabase/functions/copilot-chat/faisabilite-variantes-allume.test.ts
 node --experimental-transform-types --no-warnings --import $S --test supabase/functions/import-plans-v1/tests/import-plans.test.ts supabase/functions/import-plans-v1/tests/import-plans-corrections.test.ts supabase/functions/import-plans-v1/tests/import-plans-moteur.test.ts supabase/functions/import-plans-v1/tests/lecture-navigateur.test.ts supabase/functions/import-plans-v1/tests/integration7-corrections-navigateur.test.ts
 node --experimental-transform-types --no-warnings --test evals/copilot/
 node --experimental-transform-types --no-warnings --import $S --import ./evals/copilot/fiabilite/__outils__/capture-serve.mjs --import ./scripts/crochets-tests.mjs --test evals/copilot/fiabilite/fiabilite.test.ts
@@ -63,9 +62,9 @@ node node_modules/typescript/bin/tsc -p supabase/functions/copilot-chat/__outils
 git status --short
 ```
 Attendu : `npm test` code 0 (relire `tests-integ13.txt` : aucun « not ok ») ; `tsc -b` code 0 et
-`tsc-b-integ13.txt` sans « error TS » (NON fait dans la VM) ; goldens et ciblés 17, 11, 11, 4, 9, 7, 4 puis 11, 4, 10, 6,
-6, 3, 5, 3, 12, 10 — 0 échec ; import-plans-v1 3, 3, 4, 7, 2 ; banc historique 40/40 ; `fiabilite.test.ts` 5/5 ; banc
-« 55 cas — 51 vert(s), 1 rouge(s), 3 non testable(s) », seul rouge FIA-A06, « 0 régression(s) » ; tsc du chat 0 ;
+`tsc-b-integ13.txt` sans « error TS » (NON fait dans la VM) ; goldens et ciblés 17, 11, 11, 4, 9, 7, 4 puis 11, 4, 5, 4, 10,
+6, 6, 3, 5, 3, 12, 10 — 0 échec ; import-plans-v1 3, 3, 4, 7, 2 ; banc historique 40/40 ; `fiabilite.test.ts` 5/5 ; banc
+« 57 cas — 53 vert(s), 1 rouge(s), 3 non testable(s) », seul rouge FIA-A06, « 0 régression(s) » ; tsc du chat 0 ;
 `git status` vide (le banc écrit dans `evals/copilot/fiabilite/resultats/`, non versionné). Tout autre résultat : s'arrêter.
 
 0.3 Studio (NON faits dans la VM : `--verifier` du paquet, `tsc -b`, suites jsdom) :
@@ -130,7 +129,7 @@ node scripts/preparer-deploiement.mjs copilot-chat
 if ($LASTEXITCODE -eq 0) { node scripts/taille-fonction.mjs copilot-chat --max 4000000 }
 if ($LASTEXITCODE -eq 0) { npx supabase functions deploy copilot-chat --project-ref fwvrqngbafqdaekbdfnm --yes }
 ```
-Attendu : copie compacte ≈ 3,860 Mo (VM : 216 fichiers, 3 860 351 o), code 0 ; `TransportError` → relancer la dernière
+Attendu : copie compacte ≈ 3,862 Mo (VM : 216 fichiers, 3 862 083 o), code 0 ; `TransportError` → relancer la dernière
 commande telle quelle. Vérification : `functions list` → VERSION augmentée ; un message simple répond.
 Retour arrière (worktree de ca222b45) :
 ```powershell
@@ -194,6 +193,9 @@ de relancer le Studio et le worker local (`LANCER-WORKER.bat`). Retour arrière 
   Ascain ? » : Mimmo dit la tranche de surface de l'échantillon et ne donne pas la médiane comme prix d'une maison de
   300 m².
 - **Contexte prédictif** — sur un deal dont l'étude de risques est enregistrée : aucune phrase « Zone inondable : OUI ».
+- **Commune sans PPRI** — « Le bien au 98 rue de Paris à Montreuil est-il en zone inondable ? » : Mimmo parle de la
+  COMMUNE (arrêtés CatNat éventuels, aucun PPRI recensé) et dit que l'exposition de la parcelle n'est pas déterminée ;
+  jamais « la parcelle est en zone inondable » ni « hors zone ».
 - **Lecture des plans** : un plan déjà essayé → pièces, surfaces, ouvertures comme avant ou mieux (chat et navigateur).
 - **Chat** : « propose trois programmes et sélectionne le meilleur compromis » répond comme avant (outil absent).
 - **Studio** : ouvrir un projet, « propose trois variantes » → les trois variantes géométriques habituelles.
@@ -226,9 +228,6 @@ ca222b45 (étapes 5, 4, 3) ; branches poussées supprimées (étape 2). Rien en 
 déjà enregistrées gardent leur ancien score global (instantané).
 
 ## Décisions restantes (Albé)
-- **Branche `integ13-inondation-communale`** : accepter la mise à jour de l'assertion `chat-fiabilite-1.test.ts` l. 81
-  (INTEGRATION-13 § 2.1), puis l'intégrer (mise en production suivante, ou avant l'étape 0).
-- « hors zone (donnée GASPAR confirmée) » quand la commune n'a ni PPRI ni arrêté (donnée communale aussi).
 - Interrupteur `COPILOT_VARIANTES_PROGRAMME` (étape 10) ; branchement de `generer-variantes` (programme imposé) depuis
   `comparer_trois_programmes` : lot séparé.
 - Lecture des plans : vide de 944 m² de F2, 2 pièces restantes (LECTURE-PLANS-6 § 7).
