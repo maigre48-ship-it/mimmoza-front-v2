@@ -119,22 +119,34 @@ async function clicFilm(b: ReturnType<typeof base>) {
   return executerOutilStudio('studio_lancer_rendu', {}, b.env({ scenarioCarte: lireBlocScenario(texte) }));
 }
 
-Deno.test('GARDE — clic « Valider et lancer le film » sans habillage : AUCUN devis, AUCUN travail, carte « Habiller le projet »', async () => {
+// INTEGRATION-11 — décision d'Albé du 07/12 (changement d'exigence) : les deux anciens tests « GARDE » (aucun devis tant
+// qu'un thème n'est pas choisi) sont réécrits pour la règle « habillage non choisi = Mimmo choisit par défaut, jamais
+// bloquant » ; l'interrupteur COPILOT_HABILLAGE_PAR_DEFAUT est retiré (la règle est toujours active).
+Deno.test('RÈGLE PAR DÉFAUT — clic « Valider et lancer le film » sans habillage : film lancé, les 3 thèmes « Mimmo choisit », jamais de carte bloquante', async () => {
   const b = base({ scenarioAccepte: true });
   const r = await clicFilm(b);
-  eq(r?.status, 'partial', r?.message);
-  eq(b.travaux.length, 0, 'rien n’est lancé');
+  eq(r?.status, 'ok', r?.message);
+  eq(b.travaux.length, 1, 'un seul travail lancé');
   const d = r!.data as Record<string, unknown>;
-  eq(d.habillage_requis, true); eq(d.carte, 'habillage_projet'); eq(d.type, 'film');
-  eq(d.manquants, ['matieres', 'deco', 'exterieur']);
-  ok(/AUCUN DEVIS/.test(r!.message!) && /Laisser Mimmo choisir/.test(r!.message!));
+  ok(d.habillage_requis !== true, 'aucune carte « Habiller le projet » bloquante');
+  ok(d.carte !== 'habillage_projet');
+  ok(!/AUCUN DEVIS/.test(r!.message!), r!.message);
+  const f = b.travaux[0].fiche as Record<string, any>;
+  for (const t of ['matieres', 'deco', 'exterieur']) eq(f.habillage_projet.themes[t].mode, 'delegue', t);
+  ok(!/à choisir/.test(f.habillage_projet.rappel.join(' ')), f.habillage_projet.rappel.join(' | '));
+  eq(f.amenagement_exterieur, undefined, 'extérieurs pris par Mimmo : aucun aménagement transmis');
 });
 
-Deno.test('GARDE — un seul thème manquant suffit à bloquer ; il est nommé', async () => {
+Deno.test('RÈGLE PAR DÉFAUT — un seul thème manquant ne bloque jamais : les choix faits sont gardés, le manquant est pris par Mimmo', async () => {
   const b = base({ scenarioAccepte: true });
-  choisir(b, 'matieres', 'delegue', 1); choisir(b, 'deco', 'delegue', 2);
+  choisir(b, 'matieres', 'choisi', 1); choisir(b, 'deco', 'delegue', 2);
   const r = await clicFilm(b);
-  eq(r?.status, 'partial'); eq((r!.data as any).manquants, ['exterieur']); eq(b.travaux.length, 0);
+  eq(r?.status, 'ok', r?.message); eq(b.travaux.length, 1);
+  ok((r!.data as any).habillage_requis !== true);
+  const f = b.travaux[0].fiche as Record<string, any>;
+  eq(f.habillage_projet.themes.matieres.mode, 'choisi');
+  eq(f.habillage_projet.themes.deco.mode, 'delegue');
+  eq(f.habillage_projet.themes.exterieur.mode, 'delegue', 'le thème manquant est pris par Mimmo');
 });
 
 Deno.test('LANCEMENT — tout choisi ou délégué : film lancé, rappel dans la fiche et le message, aménagement extérieur PLACÉ transmis', async () => {

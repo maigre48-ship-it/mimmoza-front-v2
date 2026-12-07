@@ -146,8 +146,6 @@ export interface EnvFilms {
   scenarioCarte?: { ok: true; valeur: BlocScenario } | { ok: false; erreurs: string[] } | null;
   /** Texte du message reçu (la phrase de modification par défaut). */
   texteRecu?: string;
-  /** INTEGRATION-9 : COPILOT_HABILLAGE_PAR_DEFAUT=actif → les thèmes non choisis seront pris par Mimmo (jamais bloquant). */
-  habillageParDefaut?: boolean;
 }
 
 const COUT = 'Aucun débit pour le film : les rendus ne sont pas facturés aujourd’hui (seul ce message du chat est compté, comme d’habitude). L’aperçu est gratuit.';
@@ -175,7 +173,8 @@ const CONSIGNE_CARTE = ' La carte « Scénario du film » s’affiche sous ta r�
 
 /**
  * Exécution de l'outil. N'écrit rien. VIS-57 : toute carte de scénarios porte le rappel de l'habillage du projet
- * (`data.habillage` : complet, rappel, manquants) ; le lancement attend que chaque thème soit choisi ou délégué.
+ * (`data.habillage` : complet, rappel, manquants) ; INTEGRATION-11 : un thème non choisi sera pris par Mimmo au
+ * lancement (jamais bloquant).
  */
 export async function executerOutilProposerFilm(input: Record<string, unknown>, env: EnvFilms): Promise<ResultatOutil> {
   const r = await proposerFilm(input, env);
@@ -189,9 +188,8 @@ export async function executerOutilProposerFilm(input: Record<string, unknown>, 
     data: { ...r.data, habillage: { complet, rappel: rappelHabillage(h), manquants: themesManquants(h) } },
     message: `${r.message ?? ''} HABILLAGE DU PROJET : ${complet
       ? `rappelle-le en une ligne (${rappelHabillage(h).join(' ; ')}).`
-      : env.habillageParDefaut
-        ? 'la carte affiche aussi « Habillage du projet » (matières, déco, extérieurs) : chaque thème non choisi sera pris par Mimmo par défaut au lancement, modifiable dans le Studio — dis-le en une phrase.'
-        : 'la carte affiche aussi « Habillage du projet » (matières, déco, extérieurs) : le film ne se lance qu’une fois chaque thème choisi dans le Studio ou délégué à Mimmo — dis-le en une phrase.'}`,
+      // INTEGRATION-11 (règle d'Albé du 07/12) : thème non choisi = « Mimmo choisit », jamais bloquant.
+      : 'la carte affiche aussi « Habillage du projet » (matières, déco, extérieurs) : chaque thème non choisi sera pris par Mimmo par défaut au lancement, modifiable dans le Studio — dis-le en une phrase.'}`,
   };
 }
 

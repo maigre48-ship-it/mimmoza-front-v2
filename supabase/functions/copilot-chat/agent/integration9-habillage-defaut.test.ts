@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- test : lecture libre des sorties JSON des outils (assertions sur des champs imbriqués) */
 // supabase/functions/copilot-chat/agent/integration9-habillage-defaut.test.ts
-// INTEGRATION-9 (UX-IMAGES-1, décision d'Albé « choix par défaut jamais bloquants ») : interrupteur
-// COPILOT_HABILLAGE_PAR_DEFAUT=actif → un thème d'habillage non choisi vaut « Mimmo choisit » ; le devis n'est plus bloqué.
-// Interrupteur éteint : garde VIS-57 inchangée (vis57-habillage.test.ts, non modifié). Base en mémoire copiée de vis57.
+// INTEGRATION-9 (UX-IMAGES-1, décision d'Albé « choix par défaut jamais bloquants ») : un thème d'habillage non choisi
+// vaut « Mimmo choisit » ; le devis n'est plus bloqué.
+// INTEGRATION-11 (décision d'Albé du 07/12) : l'interrupteur COPILOT_HABILLAGE_PAR_DEFAUT est RETIRÉ, la règle est
+// toujours active (vis57-habillage.test.ts réécrit en conséquence). Base en mémoire copiée de vis57.
 import * as na from 'node:assert/strict';
 import { executerOutilDessinerBatiment } from './dessin-batiment.ts';
-import { executerOutilStudio, habillageParDefautActif, type ConceptionLue, type DepotStudio, type EnvStudio, type PreparationLue } from './studio.ts';
+import { executerOutilStudio, type ConceptionLue, type DepotStudio, type EnvStudio, type PreparationLue } from './studio.ts';
 import { executerOutilProposerFilm, type DepotFilms } from './studio-films.ts';
 import { empreinteModele, type ModeleBatiment } from '../../../../src/lib/studio/modeleBatiment.ts';
 import { messageReproduireModele, referenceModeleDuMessage } from '../../../../src/lib/studio/modeleBatimentMessage.ts';
@@ -23,7 +24,7 @@ const USER = '0d6f1a2b-0000-4000-8000-000000000001';
 const CONV = '0113d281-835a-43af-9442-da7d4608c0a7';
 type Travail = { id: string; user_id: string; conversation_id: string; type: string; statut: string; fiche: Record<string, unknown>; options: Record<string, unknown>; cree_le: string };
 
-function base(defaut: boolean) {
+function base() {
   const habillage: Record<string, unknown>[] = [];
   const lignes: (PreparationLue & { ordre: number })[] = [];
   const messages: { texte: string; cree_le: string }[] = [];
@@ -69,8 +70,8 @@ function base(defaut: boolean) {
     sortiesFilm: () => Promise.resolve([...sortiesFilm].reverse()),
     scenariosMessages: () => Promise.resolve([...messages].reverse().filter((m) => m.texte.includes('```mimmoza-scenario'))),
   };
-  const env = (plus: Partial<EnvStudio> = {}): EnvStudio => ({ userId: USER, depot, depotFilms, secret: 's', requete: crypto.randomUUID(), conversationId: CONV, origine: 'https://mimmoza.vercel.app', ...(defaut ? { habillageParDefaut: true } : {}), ...plus });
-  const envFilms = () => ({ userId: USER, conversationId: CONV, depot, depotFilms, ...(defaut ? { habillageParDefaut: true } : {}) });
+  const env = (plus: Partial<EnvStudio> = {}): EnvStudio => ({ userId: USER, depot, depotFilms, secret: 's', requete: crypto.randomUUID(), conversationId: CONV, origine: 'https://mimmoza.vercel.app', ...plus });
+  const envFilms = () => ({ userId: USER, conversationId: CONV, depot, depotFilms });
   return { env, envFilms, messages, sortiesModele, sortiesFilm, travaux, habillage };
 }
 type Base = ReturnType<typeof base>;
@@ -102,14 +103,18 @@ async function clicFilm(b: Base) {
   return executerOutilStudio('studio_lancer_rendu', {}, b.env({ scenarioCarte: lireBlocScenario(texte) }));
 }
 
-Deno.test('INTERRUPTEUR — seul COPILOT_HABILLAGE_PAR_DEFAUT=actif l’allume', () => {
-  eq(habillageParDefautActif(() => undefined), false);
-  eq(habillageParDefautActif((k) => (k === 'COPILOT_HABILLAGE_PAR_DEFAUT' ? 'oui' : undefined)), false);
-  eq(habillageParDefautActif((k) => (k === 'COPILOT_HABILLAGE_PAR_DEFAUT' ? 'actif' : undefined)), true);
+Deno.test('INTERRUPTEUR RETIRÉ — plus aucune lecture de COPILOT_HABILLAGE_PAR_DEFAUT : la règle ne dépend d’aucun secret', async () => {
+  for (const f of ['../index.ts', './studio.ts', './studio-films.ts']) {
+    const src = Deno.readTextFileSync(new URL(f, import.meta.url));
+    ok(!/COPILOT_HABILLAGE_PAR_DEFAUT/.test(src), f);
+    ok(!/habillageParDefaut(Actif)?\b/.test(src), f);
+  }
+  const m = await import('./studio.ts') as Record<string, unknown>;
+  eq(m.habillageParDefautActif, undefined);
 });
 
-Deno.test('ALLUMÉ — film sans aucun thème choisi : lancé, les 3 thèmes « Mimmo choisit » dans la fiche', async () => {
-  const b = base(true);
+Deno.test('RÈGLE — film sans aucun thème choisi : lancé, les 3 thèmes « Mimmo choisit » dans la fiche', async () => {
+  const b = base();
   const r = await clicFilm(b);
   eq(r?.status, 'ok', r?.message);
   eq(b.travaux.length, 1);
@@ -119,8 +124,8 @@ Deno.test('ALLUMÉ — film sans aucun thème choisi : lancé, les 3 thèmes « 
   ok(/Mimmo plante/.test(f.habillage_projet.rappel[2]));
 });
 
-Deno.test('ALLUMÉ — un thème choisi par l’utilisateur est gardé ; seuls les autres passent en « Mimmo choisit »', async () => {
-  const b = base(true);
+Deno.test('RÈGLE — un thème choisi par l’utilisateur est gardé ; seuls les autres passent en « Mimmo choisit »', async () => {
+  const b = base();
   choisir(b, 'matieres', 'choisi', 1);
   const r = await clicFilm(b);
   eq(r?.status, 'ok', r?.message);
@@ -130,8 +135,8 @@ Deno.test('ALLUMÉ — un thème choisi par l’utilisateur est gardé ; seuls l
   eq(f.habillage_projet.themes.exterieur.mode, 'delegue');
 });
 
-Deno.test('ALLUMÉ — devis d’image : jamais « AUCUN DEVIS » ; thèmes par défaut dits dans le devis (modifiable)', async () => {
-  const b = base(true);
+Deno.test('RÈGLE — devis d’image : jamais « AUCUN DEVIS » ; thèmes par défaut dits dans le devis (modifiable)', async () => {
+  const b = base();
   choisir(b, 'deco', 'delegue', 1);
   await maisonHexagonale(b);
   const r = await executerOutilStudio('studio_lancer_rendu', { type: 'image' }, b.env());
@@ -145,27 +150,27 @@ Deno.test('ALLUMÉ — devis d’image : jamais « AUCUN DEVIS » ; thèmes par 
   eq(b.travaux.length, 0, 'un devis ne lance rien');
 });
 
-Deno.test('ÉTEINT — garde VIS-57 inchangée : aucun devis, carte « Habiller le projet »', async () => {
-  const b = base(false);
+Deno.test('PLUS DE GARDE BLOQUANTE — sans aucun réglage : jamais « partial », jamais la carte « Habiller le projet »', async () => {
+  const b = base();
   const r = await clicFilm(b);
-  eq(r?.status, 'partial', r?.message);
-  eq((r!.data as any).habillage_requis, true);
-  eq(b.travaux.length, 0);
+  eq(r?.status, 'ok', r?.message);
+  ok((r!.data as any)?.habillage_requis !== true);
+  ok(!/AUCUN DEVIS/.test(r!.message ?? ''), r!.message);
+  eq(b.travaux.length, 1);
 });
 
-Deno.test('CARTE DE SCÉNARIO — allumé : la phrase dit « pris par Mimmo par défaut », plus « ne se lance qu’une fois »', async () => {
-  const b = base(true);
+Deno.test('CARTE DE SCÉNARIO — la phrase dit « pris par Mimmo par défaut », jamais « ne se lance qu’une fois »', async () => {
+  const b = base();
   await maisonHexagonale(b);
   const r = await proposer(b);
   ok(/pris par Mimmo par défaut/.test(r.message!), r.message);
   ok(!/ne se lance qu’une fois/.test(r.message!), r.message);
-  const e = base(false);
-  await maisonHexagonale(e);
-  ok(/ne se lance qu’une fois/.test((await proposer(e)).message!));
+  const src = Deno.readTextFileSync(new URL('./studio-films.ts', import.meta.url));
+  ok(!/ne se lance qu’une fois/.test(src), 'l’ancienne phrase bloquante a disparu du code');
 });
 
-Deno.test('CÂBLAGE — index.ts lit l’interrupteur et le passe au Studio et à la carte de scénario', () => {
-  const src = Deno.readTextFileSync(new URL('../index.ts', import.meta.url));
-  ok(/habillageParDefautActif\(\(k\) => Deno\.env\.get\(k\)\) \? \{ habillageParDefaut: true \} : \{\}/.test(src));
-  ok(/\.\.\.\(e\.habillageParDefaut \? \{ habillageParDefaut: true \} : \{\}\)/.test(src));
+Deno.test('CÂBLAGE — le serveur n’appelle plus la garde bloquante : habillageAvecDefauts au devis ET dans la fiche', () => {
+  const src = Deno.readTextFileSync(new URL('./studio.ts', import.meta.url));
+  ok(!/gardeHabillage\(/.test(src), 'garde VIS-57 bloquante plus appelée');
+  eq((src.match(/habillageAvecDefauts\(/g) ?? []).length, 2, 'devis + fiche');
 });
