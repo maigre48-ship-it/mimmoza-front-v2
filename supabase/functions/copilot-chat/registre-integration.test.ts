@@ -32,7 +32,7 @@ Deno.test('T1.4 — complétude : chaque outil de TOOLS et chaque case d’execu
 });
 
 Deno.test('T1.4 — le registre ne change pas ce que voit le modèle : description, schéma et modes recopiés à l’identique', () => {
-  na.equal(index.REGISTRE.taille, index.TOOLS.length + 175);
+  na.equal(index.REGISTRE.taille, index.TOOLS.length + 176); // INTEGRATION-11 (D2) : catalogue du Studio à 176 commandes
   for (const t of index.TOOLS) {
     const d = index.REGISTRE.obtenir(t.name);
     na.equal(d.description, t.description, t.name);

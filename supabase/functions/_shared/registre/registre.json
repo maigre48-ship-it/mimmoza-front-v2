@@ -1,7 +1,7 @@
 {
   "format": "mimmoza-registre-outils",
   "version": "1.0.0+meta-4",
-  "nombre": 263,
+  "nombre": 264,
   "outils": [
     {
       "id": "get_etude_parcelle",
@@ -10544,6 +10544,58 @@
       },
       "journalisation": "complete",
       "idempotence": "non-idempotent",
+      "modes": [
+        "quick",
+        "advanced",
+        "report"
+      ],
+      "schemaSortieDetaille": false
+    },
+    {
+      "id": "studio:montrer-plan-visite",
+      "origine": "catalogue-studio",
+      "visibleDuModele": false,
+      "alias": [],
+      "famille": "studio/images-visite",
+      "executant": "studio-onglet",
+      "effet": "lecture",
+      "risque": "faible",
+      "risqueVariable": false,
+      "confirmation": "jamais",
+      "permissions": {
+        "portee": "projet",
+        "sessionRequise": true
+      },
+      "preconditions": [
+        "Studio ouvert sur le projet (sinon la commande attend son ouverture, 24 h au plus)",
+        "contrôle du Studio avant exécution (la raison du refus est rendue au chat)"
+      ],
+      "dependances": {
+        "lit": [],
+        "ecrit": []
+      },
+      "cout": {
+        "jetonsMimmoza": 0,
+        "eurFournisseur": "inconnu",
+        "gpu": "inconnu",
+        "source": "catalogue Studio : aucun jeton débité par le Studio (calcul local) : seul le message du chat est facturé"
+      },
+      "duree": {
+        "typiqueS": "inconnu",
+        "maxS": "inconnu",
+        "source": "catalogue : durée seulement en texte (cout.detail)"
+      },
+      "validationEntree": "bloquante",
+      "retry": {
+        "tentatives": 1,
+        "backoffMs": 0,
+        "surCodes": []
+      },
+      "journalisation": "complete",
+      "idempotence": {
+        "portee": "requete",
+        "dureeS": 120
+      },
       "modes": [
         "quick",
         "advanced",

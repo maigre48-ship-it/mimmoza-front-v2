@@ -143,10 +143,10 @@ Deno.test('registre — métadonnées copilot-chat : cohérence § 8 (coût et d
   }
 });
 
-Deno.test('registre — catalogue Studio : 175 commandes importées telles quelles, invisibles du modèle, destructions à risque élevé', () => {
+Deno.test('registre — catalogue Studio : 176 commandes importées telles quelles, invisibles du modèle, destructions à risque élevé', () => {
   const r = construireRegistre({ outils: [], catalogue: CATALOGUE as never, options: { journal: () => {} } });
   na.equal(r.taille, (CATALOGUE as { nombre: number }).nombre);
-  na.equal(r.taille, 175);
+  na.equal(r.taille, 176); // INTEGRATION-11 (D2, décision d'Albé du 07/12) : 175 → 176 (« montrer-plan-visite », lecture, chat: false)
   for (const d of r.liste()) {
     na.equal(d.visibleDuModele, false);
     na.equal(d.executant, 'studio-onglet');

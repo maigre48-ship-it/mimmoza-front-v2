@@ -1,8 +1,8 @@
 {
   "format": "mimmoza-catalogue-commandes-studio",
   "version": 1,
-  "empreinte": "fnv1a32:656714b7",
-  "nombre": 175,
+  "empreinte": "fnv1a32:2bde0238",
+  "nombre": 176,
   "commandes": [
     {
       "id": "accepter-proposition-mimmoza",
@@ -5426,6 +5426,38 @@
       },
       "exemples": [
         "charge le modèle immeuble R+4"
+      ],
+      "chat": false,
+      "contrat": null
+    },
+    {
+      "id": "montrer-plan-visite",
+      "libelle": "Montrer le plan de la visite",
+      "description": "Montre où seront les panoramas 360° de la visite et comment on passera d’une pièce à l’autre (plan de repérage par niveau, départ, meubles pris en compte), calculé sur le bâtiment dessiné, avant tout rendu.",
+      "etape": "images-visite",
+      "params": {
+        "type": "object",
+        "properties": {}
+      },
+      "listes": [],
+      "effets": {
+        "nature": "lecture",
+        "annulable": false
+      },
+      "prerequis": [
+        "Studio ouvert sur le projet (sinon la commande attend son ouverture, 24 h au plus)",
+        "contrôle du Studio avant exécution (la raison du refus est rendue au chat)"
+      ],
+      "confirmation": false,
+      "motifConfirmation": null,
+      "cout": {
+        "jetons": 0,
+        "detail": "aucun jeton débité par le Studio (calcul local) : seul le message du chat est facturé"
+      },
+      "exemples": [
+        "montre le plan de la visite",
+        "affiche le plan de visite",
+        "où seront les panoramas de la visite ?"
       ],
       "chat": false,
       "contrat": null
