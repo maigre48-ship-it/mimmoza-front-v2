@@ -311,6 +311,10 @@ export interface StatsSegment {
   readonly fourchette: { readonly nature: 'q1_q3' | 'min_max'; readonly bas: number; readonly haut: number } | null;
   readonly surfaceMediane: number | null;
   readonly surfaceMoyenne: number | null;
+  /** FIABILITE-CORR-1 : bornes de surface (m², arrondies) des ventes de l'échantillon. Le prix ne vaut que dans cette
+   *  tranche : un bien hors tranche (ex. maison de 300 m² pour des ventes de 60 à 140 m²) n'en est pas déduit. */
+  readonly surfaceMin: number | null;
+  readonly surfaceMax: number | null;
   readonly derniereVente: string | null;
   /** Pourquoi rien n'est publié (effectif insuffisant, aucune vente). */
   readonly motif: string | null;
@@ -325,7 +329,7 @@ export function statsSegment(segment: Segment, ventes: readonly Vente[]): StatsS
   const surfaces = v.map((x) => x.surfaceM2).sort((a, b) => a - b);
   const derniere = v.length ? dernier(v.map((x) => x.date).sort()) : null;
   if (n === 0) {
-    return { segment, transactions: 0, mediane: null, moyenne: null, fourchette: null, surfaceMediane: null, surfaceMoyenne: null, derniereVente: null, motif: `aucune vente ${LIBELLE_SEGMENT[segment]} exploitable` };
+    return { segment, transactions: 0, mediane: null, moyenne: null, fourchette: null, surfaceMediane: null, surfaceMoyenne: null, surfaceMin: null, surfaceMax: null, derniereVente: null, motif: `aucune vente ${LIBELLE_SEGMENT[segment]} exploitable` };
   }
   const publie = n >= SEUILS.mediane;
   const r = (x: number | null) => (x === null ? null : Math.round(x));
@@ -339,6 +343,8 @@ export function statsSegment(segment: Segment, ventes: readonly Vente[]): StatsS
     fourchette,
     surfaceMediane: publie ? r(quantileTrie(surfaces, 0.5)) : null,
     surfaceMoyenne: publie ? Math.round(surfaces.reduce((x, y) => x + y, 0) / n) : null,
+    surfaceMin: Math.round(surfaces[0]),
+    surfaceMax: Math.round(surfaces[n - 1]),
     derniereVente: derniere,
     motif: publie ? null : `${n} vente(s) ${LIBELLE_SEGMENT[segment]} seulement : moins de ${SEUILS.mediane}, aucune médiane publiée`,
   };

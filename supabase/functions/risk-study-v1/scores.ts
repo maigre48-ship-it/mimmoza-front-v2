@@ -95,3 +95,92 @@ export function syntheseCategorie(nom: string, risks: Array<{ name: string; leve
   return { ...base, score: toSecurity(agg.score), level: niveauMesure, coverage: 'ok', mesure: 'complete', niveau_minimal: null, score_partiel: null,
     libelle: `${nom} : risque ${LIBELLE_NIVEAU[niveauMesure]} (sécurité ${toSecurity(agg.score)}/100, ${agg.mesures}/${agg.total} critères mesurés).` };
 }
+
+// =============================================================
+// FIABILITE-CORR-1 (07/12/2026) — SEUIL DE COUVERTURE du score global, et garde de « Aucun risque majeur ».
+// Constats rejoués hors ligne (banc evals/copilot/fiabilite, cas FIA-R07, R09, R13) :
+//   · Géorisques en panne totale : « global 100/100 » et « Niveau de risque global TRÈS FAIBLE » calculés sur
+//     1 critère sur 9 (feux de forêt, table locale) — la renormalisation des poids ne demandait aucun minimum ;
+//   · Paris 16e (argiles non disponibles) : « TRÈS FAIBLE (93/100) » malgré une couverture partielle ;
+//   · Lyon 3e (PPRI de la commune, arrêtés inondation) : « Aucun risque majeur identifié sur cette zone ».
+// Règle (documentée dans docs/mon-petit-promoteur/FIABILITE-CORR-1-journal.md) :
+//   · un score / verdict GLOBAL n'est produit que si AU MOINS 7 critères sur 9 sont mesurés ET que les trois critères
+//     majeurs — inondation, séisme, argiles — sont mesurés ; sinon : « score non calculable — couverture partielle : … » ;
+//   · « Aucun risque majeur » n'est jamais écrit si un PPR, un PPRI sur la commune ou des arrêtés CatNat existent
+//     (ni si le score n'est pas calculable, ni sur une couverture incomplète).
+// =============================================================
+
+/** Seuil explicite de couverture du score global (FIABILITE-CORR-1). */
+export const SEUIL_COUVERTURE_GLOBAL = Object.freeze({
+  criteresMin: 7,
+  /** Noms des critères majeurs, tels que computeRiskScores (index.ts) les nomme. */
+  majeurs: Object.freeze(['Inondation', 'Séisme', 'Argiles (RGA)']) as readonly string[],
+});
+
+export const REGLE_COUVERTURE_GLOBAL =
+  `score global calculé seulement si au moins ${SEUIL_COUVERTURE_GLOBAL.criteresMin} critères sur 9 sont mesurés, dont inondation, séisme et argiles`;
+
+export interface CouvertureGlobale {
+  calculable: boolean;
+  criteres_mesures: number;
+  criteres_total: number;
+  criteres_non_mesures: string[];
+  majeurs_non_mesures: string[];
+  /** Phrase prête à relayer quand le score n'est pas calculable ; null sinon. */
+  motif: string | null;
+  regle: string;
+}
+
+/** Couverture du score global sur la liste complète des critères (nom + niveau ; 'inconnu' = non mesuré). Pure. */
+export function couvertureScoreGlobal(criteres: ReadonlyArray<{ name: string; level: RiskLevel }>): CouvertureGlobale {
+  const mesure = (c: { level: RiskLevel }) => getRiskScore(c.level) >= 0;
+  const nonMesures = criteres.filter((c) => !mesure(c)).map((c) => c.name);
+  const total = criteres.length;
+  const mesures = total - nonMesures.length;
+  const majeursNonMesures = SEUIL_COUVERTURE_GLOBAL.majeurs.filter((m) => {
+    const c = criteres.find((x) => x.name === m);
+    return !c || !mesure(c);
+  });
+  const calculable = mesures >= SEUIL_COUVERTURE_GLOBAL.criteresMin && majeursNonMesures.length === 0;
+  const morceaux = [`${mesures} critère(s) mesuré(s) sur ${total} (seuil : ${SEUIL_COUVERTURE_GLOBAL.criteresMin} sur 9, dont inondation, séisme et argiles)`];
+  if (majeursNonMesures.length) morceaux.push(`critère(s) majeur(s) non disponible(s) : ${majeursNonMesures.join(', ')}`);
+  const autres = nonMesures.filter((n) => !majeursNonMesures.includes(n));
+  if (autres.length) morceaux.push(`${majeursNonMesures.length ? 'autre(s) critère(s) ' : ''}non mesuré(s) : ${autres.join(', ')}`);
+  return {
+    calculable,
+    criteres_mesures: mesures,
+    criteres_total: total,
+    criteres_non_mesures: nonMesures,
+    majeurs_non_mesures: majeursNonMesures,
+    motif: calculable ? null
+      : `Score global non calculable — couverture partielle : ${morceaux.join(' ; ')}. Aucun niveau de risque global n'est donné : l'absence de donnée ne vaut pas absence de risque.`,
+    regle: REGLE_COUVERTURE_GLOBAL,
+  };
+}
+
+/** Faits réglementaires de la COMMUNE qui interdisent toute formule « aucun risque majeur ». */
+export interface FaitsReglementaires {
+  ppr_count: number | null | undefined;
+  ppri_commune: boolean | null | undefined;
+  catnat_count: number | null | undefined;
+}
+
+/** Liste lisible des faits réglementaires présents (vide si aucun). Pure. */
+export function faitsReglementairesPresents(f: FaitsReglementaires): string[] {
+  const out: string[] = [];
+  if ((f.ppr_count ?? 0) > 0) out.push(`${f.ppr_count} PPR sur la commune`);
+  if (f.ppri_commune === true && !((f.ppr_count ?? 0) > 0)) out.push('un PPRI sur la commune');
+  if ((f.catnat_count ?? 0) > 0) out.push(`${f.catnat_count} arrêté(s) CatNat sur la commune`);
+  return out;
+}
+
+/**
+ * « Aucun risque majeur identifié » n'est autorisé que si : score calculable, couverture complète, score de sécurité
+ * ≥ 80, aucun SEVESO seuil haut ni SIS, ET aucun PPR / PPRI communal / arrêté CatNat. Pure.
+ */
+export function aucunRisqueMajeurAutorise(e: {
+  calculable: boolean; coverage: Coverage; global: number | null; seveso_haut: number; sis: number;
+} & FaitsReglementaires): boolean {
+  return e.calculable && e.coverage === 'ok' && e.global !== null && e.global >= 80
+    && e.seveso_haut === 0 && e.sis === 0 && faitsReglementairesPresents(e).length === 0;
+}

@@ -1,5 +1,14 @@
 // ============================================================================
-// RISK STUDY V1 - VERSION 1.2.0
+// RISK STUDY V1 - VERSION 1.3.0
+// ============================================================================
+// CHANGEMENTS v1.3.0 (FIABILITE-CORR-1, 07/12/2026) — défauts relevés par le banc de fiabilité (FIA-R07, R09, R13) :
+// - Seuil de couverture du score GLOBAL (scores.ts, couvertureScoreGlobal) : note et niveau global seulement si au
+//   moins 7 critères sur 9 sont mesurés ET inondation, séisme, argiles mesurés. Sinon `scores.global = null`,
+//   `global_calculable = false` et le constat « Score global non calculable — couverture partielle : … ».
+//   AVANT : Géorisques en panne → « global 100/100 », « TRÈS FAIBLE » sur 1 critère sur 9 ; Paris 16e sans argiles
+//   → « TRÈS FAIBLE (93/100) ».
+// - « Aucun risque majeur identifié » jamais émis avec un PPR, un PPRI sur la commune ou des arrêtés CatNat
+//   (aucunRisqueMajeurAutorise) ; un niveau global favorable rappelle ces faits.
 // ============================================================================
 // CHANGEMENTS v1.2.0 (RISQUES-4, 04/12/2026) — Paris 16e, 29 avenue Georges Mandel (IDU 75116000DT0032) :
 // - GASPAR (CatNat, PPR) était interrogé avec le code d'ARRONDISSEMENT 75116 → 0 résultat ; les données sont
@@ -84,7 +93,7 @@ import { argilesDepuisLecture, evaluerInondation, listeV1, ppriAuPoint, pprDepui
 // RISQUES-4 : code d'arrondissement (75116…) → code de commune (75056…) selon le jeu Géorisques ; note de catégorie.
 import { codesInseeGeorisques, premierCodeNonVide } from '../_shared/georisques/insee.ts';
 import { urlPprPoint } from '../ppr-detail-v1/logique.ts';
-import { aggregateRisk, getRiskScore, maxRiskLevel, scoreToLevel, syntheseCategorie, toSecurity, type CategorieRisque } from './scores.ts';
+import { aggregateRisk, aucunRisqueMajeurAutorise, couvertureScoreGlobal, faitsReglementairesPresents, getRiskScore, maxRiskLevel, scoreToLevel, syntheseCategorie, toSecurity, type CategorieRisque } from './scores.ts';
 // RISQUES-3 : toute réponse Géorisques est lue par lireGeorisques (statut, corps vide, 204, non JSON, réseau) — plus de res.json() nu.
 import { lireGeorisques } from '../_shared/georisques/lecture.ts';
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
@@ -93,7 +102,7 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 // TYPES & CONSTANTS
 // ============================================================================
 
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const GEORISQUES_API = "https://www.georisques.gouv.fr/api/v1";
 const GEO_API_BASE = "https://geo.api.gouv.fr";
 const BAN_API_URL = "https://api-adresse.data.gouv.fr";
@@ -950,6 +959,13 @@ interface RiskScores {
   categories_partielles: string[];
   poids_effectifs: Record<string, number>;
   coverage: Coverage;
+  // ── FIABILITE-CORR-1 : seuil de couverture du score global ────────────────
+  // false = moins de 7 critères sur 9, ou inondation / séisme / argiles non mesurés : `global` vaut alors null.
+  global_calculable: boolean;
+  /** Phrase « Score global non calculable — couverture partielle : … » (null si calculable). */
+  global_non_calculable: string | null;
+  /** Règle appliquée, en clair. */
+  seuil_couverture: string;
 }
 
 // RISQUES-4 : la catégorie porte aussi mesure, criteres_non_mesures, niveau_minimal, score_partiel, libelle (scores.ts).
@@ -1088,6 +1104,11 @@ function computeRiskScores(
     : retenus.length === piliers.length && criteresMesures === criteresTotal ? 'ok'
     : 'partial';
 
+  // FIABILITE-CORR-1 : seuil de couverture. AVANT : la renormalisation produisait une note sur n'importe quelle
+  // fraction des critères (panne Géorisques : « global 100/100 » sur 1 critère sur 9 ; Paris sans argiles : 93/100).
+  // Désormais : note globale seulement si ≥ 7 critères sur 9 ET inondation, séisme, argiles mesurés.
+  const couvertureGlobale = couvertureScoreGlobal(piliers.flatMap(p => p.risks));
+
   // Catégories avec scores de SÉCURITÉ (inversés), null préservé.
   // RISQUES-4 : syntheseCategorie (scores.ts) — catégorie partiellement mesurée = score null + mesure 'partielle'
   // (AVANT : « géotechniques 100/100 — Nul » à Paris avec l'aléa argiles NON DISPONIBLE) ; catégorie complète :
@@ -1100,7 +1121,7 @@ function computeRiskScores(
   // null = non mesuré (ne PAS afficher de note, ne PAS lire comme rassurant).
   return {
     scores: {
-      global:         toSecurity(globalRiskScore),
+      global:         couvertureGlobale.calculable ? toSecurity(globalRiskScore) : null,
       naturels:       parCle.naturels.score,
       technologiques: parCle.technologiques.score,
       pollution:      parCle.pollution.score,
@@ -1112,6 +1133,9 @@ function computeRiskScores(
       categories_partielles: categories.filter(c => c.mesure === 'partielle').map(c => c.libelle),
       poids_effectifs: poidsEffectifs,
       coverage: globalCoverage,
+      global_calculable: couvertureGlobale.calculable,
+      global_non_calculable: couvertureGlobale.motif,
+      seuil_couverture: couvertureGlobale.regle,
     },
     categories,
   };
@@ -1145,7 +1169,7 @@ function generateInsights(
   // v1.1.0 — Garde-fou null AVANT toute comparaison. En JS, `null <= 40` est
   // vrai (null coerce en 0) : sans ce retour anticipé, une étude entièrement
   // non mesurée aurait annoncé « Niveau de risque global ÉLEVÉ (null/100) ».
-  if (scores.global === null) {
+  if (scores.criteres_mesures === 0) {
     insights.push({
       type: 'warning',
       category: 'global',
@@ -1154,25 +1178,45 @@ function generateInsights(
     return insights;
   }
 
-  // Confiance : une note assise sur une partie des critères doit le dire.
-  if (scores.coverage !== 'ok') {
+  // FIABILITE-CORR-1 : faits réglementaires de la commune (PPR, PPRI, arrêtés CatNat) — jamais « aucun risque majeur ».
+  const faitsReglementaires = faitsReglementairesPresents({
+    ppr_count: gaspar.ppr_count, ppri_commune: inondation.ppri, catnat_count: gaspar.catnat_count,
+  });
+
+  if (scores.global === null) {
+    // FIABILITE-CORR-1 : couverture sous le seuil (≥ 7 critères sur 9 dont inondation, séisme, argiles) → pas de
+    // niveau global. AVANT : « Niveau de risque global TRÈS FAIBLE (score sécurité: 100/100) » sur 1 critère sur 9.
     insights.push({
       type: 'warning',
-      category: 'confiance',
-      message: `Score calculé sur ${scores.criteres_mesures} critère(s) sur ${scores.criteres_total}${scores.categories_non_mesurees.length ? ` — non mesuré : ${scores.categories_non_mesurees.join(', ')}` : ''}. À interpréter avec prudence.`,
+      category: 'global',
+      message: scores.global_non_calculable
+        ?? `Score global non calculable — couverture partielle : ${scores.criteres_mesures} critère(s) mesuré(s) sur ${scores.criteres_total}.`,
     });
-  }
-
-  // Global assessment — scores.global est maintenant un score de SÉCURITÉ
-  // (100 = très sûr → positif, bas = risqué → critique)
-  if (scores.global <= 40) {
-    insights.push({ type: 'critical', category: 'global', message: `Niveau de risque global ÉLEVÉ (score sécurité: ${scores.global}/100) - Études approfondies requises` });
-  } else if (scores.global <= 60) {
-    insights.push({ type: 'warning', category: 'global', message: `Niveau de risque global MODÉRÉ (score sécurité: ${scores.global}/100) - Vigilance recommandée` });
-  } else if (scores.global <= 80) {
-    insights.push({ type: 'info', category: 'global', message: `Niveau de risque global FAIBLE (score sécurité: ${scores.global}/100)` });
   } else {
-    insights.push({ type: 'positive', category: 'global', message: `Niveau de risque global TRÈS FAIBLE (score sécurité: ${scores.global}/100)` });
+    // Confiance : une note assise sur une partie des critères doit le dire.
+    if (scores.coverage !== 'ok') {
+      insights.push({
+        type: 'warning',
+        category: 'confiance',
+        message: `Score calculé sur ${scores.criteres_mesures} critère(s) sur ${scores.criteres_total}${scores.categories_non_mesurees.length ? ` — non mesuré : ${scores.categories_non_mesurees.join(', ')}` : ''}. À interpréter avec prudence.`,
+      });
+    }
+
+    // Global assessment — scores.global est maintenant un score de SÉCURITÉ
+    // (100 = très sûr → positif, bas = risqué → critique)
+    // FIABILITE-CORR-1 : un niveau favorable rappelle les faits réglementaires de la commune (PPR, PPRI, CatNat).
+    const rappel = faitsReglementaires.length
+      ? ` — note de synthèse, qui ne vaut pas absence de risque : ${faitsReglementaires.join(', ')} (à lire avant toute conclusion)`
+      : '';
+    if (scores.global <= 40) {
+      insights.push({ type: 'critical', category: 'global', message: `Niveau de risque global ÉLEVÉ (score sécurité: ${scores.global}/100) - Études approfondies requises` });
+    } else if (scores.global <= 60) {
+      insights.push({ type: 'warning', category: 'global', message: `Niveau de risque global MODÉRÉ (score sécurité: ${scores.global}/100) - Vigilance recommandée` });
+    } else if (scores.global <= 80) {
+      insights.push({ type: 'info', category: 'global', message: `Niveau de risque global FAIBLE (score sécurité: ${scores.global}/100)${rappel}` });
+    } else {
+      insights.push({ type: rappel ? 'info' : 'positive', category: 'global', message: `Niveau de risque global TRÈS FAIBLE (score sécurité: ${scores.global}/100)${rappel}` });
+    }
   }
 
   // RISQUES-4 : le PPRI est connu à la COMMUNE ; « zone couverte » seulement si la recherche au point le retourne.
@@ -1243,7 +1287,13 @@ function generateInsights(
   // v1.1.0 — Ce constat rassurant n'est émis que si TOUT a été mesuré. Auparavant
   // il pouvait sortir sur une étude à trous, où le 80+ venait des catégories
   // manquantes notées 0 de risque.
-  if (scores.coverage === 'ok' && scores.global >= 80 && icpe.seveso_haut_count === 0 && sis.count === 0) {
+  // FIABILITE-CORR-1 — ni avec un PPR, un PPRI sur la commune ou des arrêtés CatNat (AVANT : Lyon 3e, PPRI de la
+  // commune non retourné au point + arrêtés inondation → « Aucun risque majeur identifié sur cette zone »).
+  if (aucunRisqueMajeurAutorise({
+    calculable: scores.global_calculable, coverage: scores.coverage, global: scores.global,
+    seveso_haut: icpe.seveso_haut_count, sis: sis.count,
+    ppr_count: gaspar.ppr_count, ppri_commune: inondation.ppri, catnat_count: gaspar.catnat_count,
+  })) {
     insights.push({ type: 'positive', category: 'global', message: "Aucun risque majeur identifié sur cette zone" });
   }
 
