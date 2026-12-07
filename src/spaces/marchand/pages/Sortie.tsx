@@ -1,4 +1,5 @@
 ﻿import { AlertTriangle, Clock, Euro, Star, TrendingUp } from "lucide-react";
+import { referenceSortie, scenarioSortie } from "../../investisseur/engine/bilanMarchandAdaptateurs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import useMarchandSnapshotTick from "../shared/hooks/useMarchandSnapshotTick";
 import {
@@ -164,11 +165,15 @@ export default function MarchandSortie() {
   const rent = activeDealId ? snapshot.rentabiliteByDeal?.[activeDealId] : undefined;
   const rc = (rent as any)?.computed;
 
-  const coutTotalProjet = typeof rc?.coutTotal === "number" ? rc.coutTotal : FALLBACK_COUT_TOTAL;
-  const margeReference = typeof rc?.marge === "number" ? rc.marge : FALLBACK_MARGE;
-  const dureeReferenceMois = typeof rc?.dureeMois === "number" ? rc.dureeMois : FALLBACK_DUREE_MOIS;
+  // MARCHAND-BILAN-1 : le panneau Rentabilité persiste coutProjet / margeBrute et
+  // inputs.dureeMois ; la page ne lisait que coutTotal / marge / computed.dureeMois
+  // (ancienne page non routée) et retombait sur 0. Lecture des deux formats.
+  const reference = referenceSortie(rc, (rent as any)?.inputs);
+  const coutTotalProjet = reference.coutTotal ?? FALLBACK_COUT_TOTAL;
+  const margeReference = reference.marge ?? FALLBACK_MARGE;
+  const dureeReferenceMois = reference.dureeMois ?? FALLBACK_DUREE_MOIS;
 
-  const hasComputedFromRentabilite = typeof rc?.coutTotal === "number";
+  const hasComputedFromRentabilite = reference.coutTotal !== null;
 
   const [holdingMensuel, setHoldingMensuel] = useState(DEFAULT_HOLDING_MENSUEL);
   const [scenarios, setScenarios] = useState<ExitScenario[]>([]);
@@ -225,18 +230,11 @@ export default function MarchandSortie() {
   const noUsableData = scenarios.every((s) => s.prixRevente === 0);
 
   const computed = useMemo(() => {
-    return scenarios.map((s) => {
-      const holding = s.delaiMois * holdingMensuel;
-      const marge = s.prixRevente - coutTotalProjet - holding;
-      const dureeTotale = dureeReferenceMois + s.delaiMois;
-
-      const tri =
-        dureeTotale > 0 && coutTotalProjet > 0
-          ? (Math.pow(1 + marge / coutTotalProjet, 12 / dureeTotale) - 1) * 100
-          : 0;
-
-      return { ...s, holding, marge, tri };
-    });
+    // MARCHAND-BILAN-1 : marge et TRI par le moteur unique du bilan marchand.
+    return scenarios.map((s) => ({
+      ...s,
+      ...scenarioSortie({ coutTotalProjet, dureeReferenceMois, holdingMensuel, prixRevente: s.prixRevente, delaiMois: s.delaiMois }),
+    }));
   }, [scenarios, holdingMensuel, coutTotalProjet, dureeReferenceMois]);
 
   const bestMarge = computed.length ? Math.max(...computed.map((c) => c.marge)) : 0;

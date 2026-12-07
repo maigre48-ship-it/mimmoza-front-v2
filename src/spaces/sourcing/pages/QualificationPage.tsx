@@ -205,7 +205,7 @@ export default function QualificationPage() {
                 <Metric label="Marge brute" value={fmtEur(result.margeBrute)} />
                 <Metric label="Marge" value={fmtPct(result.margePct)} />
                 <Metric label="ROI" value={fmtPct(result.roi)} />
-                <Metric label="TRI annualisé" value={fmtPct(result.tri)} />
+                <Metric label="Rendement annuel simple" value={fmtPct(result.tri)} />
               </div>
               {result.raisons.length > 0 && (
                 <div>

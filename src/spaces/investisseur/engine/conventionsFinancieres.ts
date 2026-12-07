@@ -13,7 +13,7 @@
 //    ci-dessous.
 //
 //    Les autres « TRI » du code ne sont pas des doublons :
-//      • rentabilite.engine.ts   → rendement linéaire sur coût total, assumé
+//      • rentabilite.engine.ts   → rendement linéaire sur coût total (fichier supprimé, D-MB5, 07/12/2026)
 //      • strategyEngine.ts       → vrai TRI par dichotomie sur les flux equity
 //    Ce sont trois indicateurs différents. Le défaut n'est pas qu'ils
 //    coexistent, c'est qu'ils portaient tous le nom « TRI » à l'écran.
