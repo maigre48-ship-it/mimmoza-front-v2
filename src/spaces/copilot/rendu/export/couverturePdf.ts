@@ -17,33 +17,36 @@ export function dessinerCouverturePdf(doc: jsPDF, c: CouvertureDocument, img: Im
   const police = (t: number, s: 'normal' | 'bold' | 'italic' = 'normal', col: RGB = NUIT) => { doc.setFont('helvetica', s); doc.setFontSize(t); doc.setTextColor(...col); };
   doc.setFillColor(...NUIT); doc.rect(0, 0, PW, PH, 'F');
   let imageOk = false;
+  // Hauteur de la zone image : 182 mm ; une image plus large (paysage, rendu du projet) est montrée ENTIÈRE sur toute
+  // la largeur et le bandeau remonte d'autant (aucun recadrage des côtés).
+  const ratio = img ? img.largeur / Math.max(1, img.hauteur) : 0;
+  const zone = img && ratio > PW / BANDEAU ? Math.max(110, PW / ratio) : BANDEAU;
   if (img) {
-    // Remplissage de la zone image (0, 0, PW, BANDEAU) sans déformation : image centrée, débord masqué.
-    const ratio = img.largeur / Math.max(1, img.hauteur);
+    // Remplissage de la zone image (0, 0, PW, zone) sans déformation : image centrée, débord masqué.
     let w = PW, h = PW / ratio;
-    if (h < BANDEAU) { h = BANDEAU; w = BANDEAU * ratio; }
-    const x = (PW - w) / 2, y = Math.min(0, (BANDEAU - h) * 0.35);
+    if (h < zone) { h = zone; w = zone * ratio; }
+    const x = (PW - w) / 2, y = Math.min(0, (zone - h) * 0.35);
     try {
       doc.saveGraphicsState();
-      doc.rect(0, 0, PW, BANDEAU, null); doc.clip(); doc.discardPath();
+      doc.rect(0, 0, PW, zone, null); doc.clip(); doc.discardPath();
       doc.addImage(img.dataUrl, img.format, x, y, w, h);
       doc.restoreGraphicsState();
       imageOk = true;
     } catch { doc.restoreGraphicsState(); }
   }
   // Filet d'accent entre l'image et le bandeau.
-  doc.setFillColor(...ACCENT); doc.rect(0, BANDEAU, PW, 1.4, 'F');
+  doc.setFillColor(...ACCENT); doc.rect(0, zone, PW, 1.4, 'F');
   if (imageOk) {
     // Mention de l'image : étiquette blanche, en bas à droite de l'image.
     police(8, 'italic', NUIT);
     const texte = T(c.image.legende), lt = doc.getTextWidth(texte) + 6;
     doc.saveGraphicsState(); doc.setGState(new GState({ opacity: 0.9 }));
-    doc.setFillColor(...BLANC); doc.roundedRect(PW - M - lt, BANDEAU - 11, lt, 6.4, 1.2, 1.2, 'F');
+    doc.setFillColor(...BLANC); doc.roundedRect(PW - M - lt, zone - 11, lt, 6.4, 1.2, 1.2, 'F');
     doc.restoreGraphicsState();
-    police(8, 'italic', NUIT); doc.text(texte, PW - M - 3, BANDEAU - 6.7, { align: 'right' });
+    police(8, 'italic', NUIT); doc.text(texte, PW - M - 3, zone - 6.7, { align: 'right' });
   }
-  police(8.5, 'bold', CLAIR); doc.text('MIMMOZA', M, imageOk ? BANDEAU + 11 : 40, { charSpace: 1.2 });
-  let y = imageOk ? BANDEAU + 21 : 120;
+  police(8.5, 'bold', CLAIR); doc.text('MIMMOZA', M, imageOk ? zone + 11 : 40, { charSpace: 1.2 });
+  let y = imageOk ? zone + 21 : 120;
   police(11, 'bold', CLAIR); doc.text(T(c.titre.toUpperCase()), M, y, { charSpace: 1 }); y += 11;
   const grand = c.nomProjet.length > 38;
   police(grand ? 20 : 26, 'bold', BLANC);
