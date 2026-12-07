@@ -1,6 +1,6 @@
 {
   "commentaire": "Verdicts du banc de fiabilité sur main ca222b45 (07/12/2026, hors ligne). Un cas « vert » qui devient « rouge » est une RÉGRESSION (le test échoue). Un « rouge » qui devient « vert » est une amélioration : mettre ce fichier à jour (banc-fiabilite.ts écrit le rapport dans resultats/).",
-  "arbre": "mpp-integration-13 (INTEGRATION-13, 07/12/2026) = mpp-integration-12 + chat-fiabilite-1 + fiabilite-corr-1, interrupteur COPILOT_VARIANTES_PROGRAMME éteint : FIA-V01, V02, V03 verts (module des trois programmes présent depuis mpp-integration-12) ; FIA-R18 (nouveau, contexte prédictif de la parcelle) vert ; seul FIA-A06 rouge (outil éteint) ; branche integ13-inondation-communale : FIA-R17 (commune sans PPRI avec arrêtés CatNat inondation) vert",
+  "arbre": "mpp-integration-13 (INTEGRATION-13, 07/12/2026) = mpp-integration-12 + chat-fiabilite-1 + fiabilite-corr-1 + inondation communale (accord d'Albé du 07/12), interrupteur COPILOT_VARIANTES_PROGRAMME éteint : FIA-V01, V02, V03 verts (module des trois programmes présent depuis mpp-integration-12) ; FIA-R17, R18, R19 (nouveaux) verts ; seul FIA-A06 rouge (outil éteint)",
   "verdicts": {
     "FIA-R01": "vert",
     "FIA-R02": "vert",
@@ -19,6 +19,7 @@
     "FIA-R15": "vert",
     "FIA-R16": "vert",
     "FIA-R17": "vert",
+    "FIA-R19": "vert",
     "FIA-R18": "vert",
     "FIA-P01": "vert",
     "FIA-P02": "vert",
