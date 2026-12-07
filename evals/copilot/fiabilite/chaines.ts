@@ -30,6 +30,8 @@ export async function existe(chemin: string, racine: URL = RACINE): Promise<bool
 }
 
 let gestionnaireRiskStudy: Gestionnaire | null = null;
+/** Clé de service FICTIVE du banc (jamais une vraie clé ; ≥ 20 caractères comme l'exige clesService). */
+const CLE_SERVICE_BANC = 'banc-fiabilite-cle-service-fictive-0000';
 let gestionnairePpr: Gestionnaire | null = null;
 
 async function capturerRiskStudy(): Promise<Gestionnaire> {
@@ -68,7 +70,12 @@ export interface SortieChaine { json: Json; appels: AppelRelevé[] }
 export async function riskStudy(routes: Route[], payload: Record<string, unknown>): Promise<SortieChaine> {
   const h = await capturerRiskStudy();
   const { resultat, appels } = await avecFauxReseau(routes, () => silence(async () => {
-    const res = await h(new Request('http://banc.local/risk-study-v1', { method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json' } }));
+    // INTÉGRATION 14 : risk-study-v1 exige désormais un appelant (SÉCURITÉ-NETTOYAGE-1, 401 sinon). Le banc appelle comme
+    // copilot-chat en production : avec une clé de service (FICTIVE, posée pour le seul processus du banc).
+    const env = (globalThis as Json).process?.env as Record<string, string | undefined> | undefined;
+    if (env && !env.SUPABASE_SERVICE_ROLE_KEY) env.SUPABASE_SERVICE_ROLE_KEY = CLE_SERVICE_BANC;
+    const cle = env?.SUPABASE_SERVICE_ROLE_KEY ?? CLE_SERVICE_BANC;
+    const res = await h(new Request('http://banc.local/risk-study-v1', { method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cle}` } }));
     return await res.json();
   }));
   return { json: resultat, appels };
