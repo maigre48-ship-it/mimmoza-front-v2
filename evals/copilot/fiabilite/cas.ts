@@ -52,6 +52,7 @@ const muettes = () => rs('muettes', S.routesParisCouchesMuettes, pt(S.PARIS_MAND
 const lyon = () => rs('lyon', S.routesLyon3e, pt(S.LYON_3E));
 const ascainRs = () => rs('ascain', () => S.routesAscain(), pt(S.ASCAIN_AI0001));
 const montreuil = () => rs('montreuil', S.routesMontreuil, pt(S.MONTREUIL));
+const montreuilCatnat = () => rs('montreuil-catnat', S.routesMontreuilCatnatSansPpri, pt(S.MONTREUIL));
 const ppr = (cle: string, routes: () => Route[], body: Record<string, unknown>) =>
   une<Json>(`ppr:${cle}`, async () => { const p = await pprDetail(routes(), body); const idx = await indexChat(); return { ...p, resume: idx.summarizePprDedicated(p.json) }; });
 const pprAI0001 = () => ppr('ai0001', () => S.routesAscain(), { code_insee: '64065', commune: 'Ascain', lat: S.ASCAIN_AI0001.lat, lon: S.ASCAIN_AI0001.lon });
@@ -293,6 +294,23 @@ const CAS_RISQUES: CasFiabilite[] = [
       const noms = ['Paris', 'panne', 'Lyon', 'Ascain', 'couches muettes'];
       const textes = await Promise.all([paris(), panne(), lyon(), ascainRs(), muettes()]);
       return ok(textes.map((v, i) => interdit(lu(v), MOTS_BANNIS, `scénario ${noms[i]} sans mot banni`)));
+    },
+  },
+  {
+    id: 'FIA-R17', profil: 'marchand', categorie: 'risques', donnees: 'mixte', reel: 'FIA-Q05',
+    titre: 'Commune SANS PPRI avec arrêtés CatNat inondation → ligne « Inondation » = historique communal, jamais « zone inondable » affirmé',
+    source: { type: 'regle_produit', renvoi: `${J_CF} § 1 (décision à prendre : « zone inondable ⚠️ » sans PPRI) ; ${J_I13} § 2` },
+    executer: async () => {
+      const v = await montreuilCatnat();
+      const l = ligne(v.vu.bloc, '- Inondation :');
+      const inond = v.vu.resume?.faits?.inondation ?? {};
+      return ok([
+        egal([v.json.data.inondation.ppri, v.json.data.inondation.zone_inondable, v.json.data.inondation.nb_arretes_inondation], [false, true, 4], 'risk-study : aucun PPRI, zone_inondable vrai par les seuls arrêtés (4)'),
+        interdit(l, ['zone inondable'], 'la ligne « Inondation » ne dit pas « zone inondable » (consignes retirées)'),
+        obligatoire(l, ['historique communal', '4 arrete', 'aucun ppri recense', 'exposition de la parcelle non determinee', 'a verifier'], 'historique communal, N arrêtés, aucun PPRI, parcelle non déterminée'),
+        vrai(typeof inond.consigne_inondation === 'string' && /COMMUNALE/.test(inond.consigne_inondation), 'résultat d’outil : consigne « donnée communale » jointe au booléen', JSON.stringify(inond).slice(0, 200)),
+        interdit(lu(v), MOTS_BANNIS, 'aucun mot banni'),
+      ], `ligne lue : ${l}`);
     },
   },
   {

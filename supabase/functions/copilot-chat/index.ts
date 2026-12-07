@@ -1980,6 +1980,28 @@ function lignePpriInondation(inondation: JsonLibre, source: unknown): string {
 }
 
 /**
+ * INTEGRATION-13 (décision d'Albé du 07/12, signalée par CHAT-FIABILITE-1 § 1) — commune SANS PPRI mais AVEC des arrêtés
+ * CatNat inondation. risk-study (georisques.ts, evaluerInondation) pose `zone_inondable = ppri || arrêtés > 0` : sans
+ * PPRI, le « vrai » ne vient que de l'historique COMMUNAL des arrêtés, qui ne localise pas la parcelle.
+ * AVANT : « Inondation : zone inondable ⚠️ ». APRÈS : « historique communal : N arrêté(s) CatNat inondation ; aucun PPRI
+ * recensé ; exposition de la parcelle non déterminée — à vérifier ».
+ */
+function ligneInondationHistoriqueCommunal(inondation: JsonLibre): string {
+  const n = inondation?.nb_arretes_inondation;
+  const arretes = typeof n === 'number' && n > 0
+    ? `${n} arrêté(s) CatNat inondation`
+    : 'arrêté(s) CatNat inondation sur la commune (nombre non transmis)';
+  const ppri = inondation?.ppri === false ? 'aucun PPRI recensé' : 'PPRI non renseigné par la source';
+  return `historique communal : ${arretes} ; ${ppri} ; exposition de la parcelle non déterminée — à vérifier — ne pas écrire « la parcelle est en zone inondable »`;
+}
+
+/** INTEGRATION-13 — même règle pour le résultat d'outil résumé (`faits.inondation`) : consigne jointe au booléen communal. */
+function consigneInondationCommunale(inondation: JsonLibre): string | null {
+  if (inondation?.ppri === true || inondation?.zone_inondable !== true) return null;
+  return `Inondation : donnée COMMUNALE (${ligneInondationHistoriqueCommunal(inondation).split(' — ne pas écrire')[0]}). N’écris jamais « la parcelle est en zone inondable ».`;
+}
+
+/**
  * CHAT-FIABILITE-1 — constats globaux de risk-study relayés au modèle (outil ET bloc d'étude), sans rien affirmer de
  * plus fort que la donnée (risk-study < 1.3.0 les émet encore ; la correction à la source est le lot FIABILITE-CORR-1) :
  * - « Niveau de risque global … » sur une couverture partielle → reformulé : score sur M critères sur N, aucun niveau
@@ -2084,6 +2106,8 @@ function summarizeRisks(raw: unknown): Record<string, unknown> {
       ...(texteCourt(data.inondation?.detail, 300) ? { detail: texteCourt(data.inondation?.detail, 300) } : {}),
       ...(typeof data.inondation?.nb_arretes_inondation === 'number' ? { nb_arretes_inondation: data.inondation.nb_arretes_inondation } : {}),
       ...(consignePpri(data.inondation, meta.location_source) ? { consigne: consignePpri(data.inondation, meta.location_source) } : {}),
+      // INTEGRATION-13 : sans PPRI, le booléen ne vient que des arrêtés CatNat de la commune.
+      ...(consigneInondationCommunale(data.inondation) ? { consigne_inondation: consigneInondationCommunale(data.inondation) } : {}),
     },
     seisme: {
       zone: data.seisme?.zone ?? null,
@@ -10295,8 +10319,12 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
   } else if (f.inondation.ppri === true) {
     // CHAT-FIABILITE-1 (défaut n° 1) : PPRI au point / sur la commune seulement / point non testé — jamais « zone inondable ».
     faits.push(`Inondation : ${lignePpriInondation(f.inondation, (rs.meta as JsonLibre)?.location_source)}`);
+  } else if (f.inondation.zone_inondable === true) {
+    // INTEGRATION-13 (décision d'Albé, même principe que le défaut n° 1) : sans PPRI, `zone_inondable` ne vient que des
+    // arrêtés CatNat inondation de la COMMUNE (risk-study, evaluerInondation) — historique communal, pas la parcelle.
+    faits.push(`Inondation : ${ligneInondationHistoriqueCommunal(f.inondation)}`);
   } else {
-    faits.push(`Inondation : ${f.inondation.zone_inondable ? 'zone inondable ⚠️' : 'hors zone (donnée GASPAR confirmée)'}`);
+    faits.push('Inondation : hors zone (donnée GASPAR confirmée)');
   }
   // CHAT-QUALITE-1 (RISQUES-4) : PPRI au point, phrase de la source, échelle communale de GASPAR.
   if (f.inondation?.consigne) faits.push(`PPRI : ${f.inondation.consigne}`);

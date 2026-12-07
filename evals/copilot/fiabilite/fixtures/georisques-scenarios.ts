@@ -117,3 +117,12 @@ export function routesParisCouchesMuettes(): Route[] {
     r(`${G}installations_classees`, '', 'synthetique'), r(`${G}ssp/conclusions_sis`, '', 'synthetique'),
     r(`${G}cavites`, '', 'synthetique'), r(`${G}mvt`, '', 'synthetique')];
 }
+
+/** INTEGRATION-13 — commune SANS PPRI mais AVEC arrêtés CatNat inondation : Montreuil, 4 arrêtés FICTIFS, aucun PPR. SYNTHÉTIQUE. */
+export function routesMontreuilCatnatSansPpri(): Route[] {
+  const evt = (i: number) => ({ code_national_catnat: `SYNTH-MT${i}`, date_debut_evt: '01/06/2016', date_fin_evt: '05/06/2016', date_publication_jo: '01/08/2016', libelle_risque_jo: 'Inondations et/ou Coulées de Boue', code_insee: '93048' });
+  return [
+    r(`${G}gaspar/catnat\\?`, { results: 4, page: 1, total_pages: 1, data: [evt(1), evt(2), evt(3), evt(4)] }, 'synthetique', 200, '4 arrêtés inondation FICTIFS, aucun PPR (commune sans PPRI)'),
+    ...routesMontreuil().filter((x) => !/gaspar\/catnat/.test(x.motif.source)),
+  ];
+}
