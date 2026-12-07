@@ -8,6 +8,7 @@ import { resoudreMediaSupabase } from '../medias';
 import { brochureDepuisProjet, modeleBrochure, type ComplementsBrochure } from './brochure';
 import type { DocumentExport, ImageResolue } from './documentExport';
 import { dossierBanqueDepuisProjet } from './dossierBanque';
+import { couvertureDossierBanque, couvertureSansVisuel, ID_IMAGE_COUVERTURE } from './couverture';
 import { donneesProjetDepuisConversation, type MessageProjet } from './donneesProjet';
 
 export type NatureDocumentProjet = 'dossier_banque' | 'brochure';
@@ -23,7 +24,11 @@ function telecharger(blob: Blob, nom: string) {
 /** Image du projet → JPEG ou PNG (redessinée sur un canevas si besoin, ex. WebP), avec ses dimensions. */
 async function lireImage(media: RefMedia): Promise<ImageResolue | null> {
   const url = await resoudreMediaSupabase(media);
-  if (!url) return null;
+  return url ? lireImageUrl(url) : null;
+}
+
+/** COUVERTURE-1 : même lecture pour une URL déjà connue (illustration générique du dossier public du site). */
+async function lireImageUrl(url: string): Promise<ImageResolue | null> {
   try {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -61,8 +66,16 @@ async function imagesDu(d: DocumentExport): Promise<Map<string, ImageResolue>> {
 export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[], complements: ComplementsBrochure = {}): Promise<DocumentExport> {
   const donnees = donneesProjetDepuisConversation(messages);
   const edite = new Date().toISOString().slice(0, 10);
-  const d = nature === 'dossier_banque' ? dossierBanqueDepuisProjet(donnees, edite) : brochureDepuisProjet(donnees, edite, complements);
+  let d = nature === 'dossier_banque' ? dossierBanqueDepuisProjet(donnees, edite) : brochureDepuisProjet(donnees, edite, complements);
   const images = await imagesDu(d);
+  // COUVERTURE-1 : visuel réel du projet, sinon (ou s'il est illisible) illustration générique AVEC sa mention.
+  if (d.couverture) {
+    let c = couvertureDossierBanque(donnees, edite, { adresse: complements.adresse });
+    let img = c.image.source === 'projet' ? await lireImage(c.image.media) : null;
+    if (!img) { c = couvertureSansVisuel(c); img = c.image.source === 'illustration' ? await lireImageUrl(c.image.chemin) : null; }
+    if (img) images.set(ID_IMAGE_COUVERTURE, img);
+    d = { ...d, couverture: c };
+  }
   if (nature === 'brochure') {
     const m = modeleBrochure(donnees, edite, complements);
     if (format === 'pdf') {

@@ -7,6 +7,8 @@ import {
   TableLayoutType, TableRow, TextRun, WidthType,
 } from 'docx';
 import type { DocumentExport, ImageResolue } from './documentExport.ts';
+import { ID_IMAGE_COUVERTURE } from './couverture.ts';
+import { sectionCouvertureWord } from './couvertureWord.ts';
 
 const LARGEUR = 9360, NUIT = '233451', GRIS = '5B5F78', ORANGE = 'B45309', ENCRE = '172238';
 const titre = (t: string) => new Paragraph({ text: t, heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { before: 240, after: 120 } });
@@ -71,7 +73,7 @@ export function construireWordDocument(d: DocumentExport, images: ReadonlyMap<st
   return new Document({
     creator: 'Mimmoza', title: d.titre, description: d.sujet,
     styles: { default: { document: { run: { font: 'Aptos' } } } },
-    sections: [{
+    sections: [...(d.couverture ? [sectionCouvertureWord(d.couverture, images.get(ID_IMAGE_COUVERTURE))] : []), {
       properties: { page: { margin: { top: 1100, bottom: 1100, left: 1250, right: 1250 } } },
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `${d.titre} — page `, size: 16, color: GRIS }), new TextRun({ children: [PageNumber.CURRENT], size: 16, color: GRIS })] })] }) },
       children: c,
