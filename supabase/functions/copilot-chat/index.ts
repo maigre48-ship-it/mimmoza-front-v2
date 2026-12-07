@@ -146,6 +146,11 @@ import { dependancesReelles } from './agent/mission-carte-reels.ts';
 import { commandeImagePertinente, commandeImagesActive, executerOutilCommandeImage, FONCTION_COMMANDE_IMAGE, OUTIL_COMMANDE_IMAGE, outilsCommandeImage } from './agent/commande-image.ts';
 // URBA-1 : synthèse d'urbanisme dans le chat, derrière COPILOT_SYNTHESE_URBANISME=actif (éteint : TOOLS, golden et registre inchangés).
 import { executerSyntheseUrbanisme, OUTIL_URBANISME, outilsUrbanisme, type SourcesUrbanisme, urbanismeActif, urbanismePertinent } from './agent/urbanisme.ts';
+// FAISABILITE-VARIANTES-1 : trois programmes chiffrés par le code, derrière COPILOT_VARIANTES_PROGRAMME=actif (éteint : TOOLS, golden et registre inchangés).
+import {
+  consigneTroisProgrammes, demandeTroisProgrammes, executerComparerProgrammes, OUTIL_VARIANTES_PROGRAMME, OUTILS_TROIS_PROGRAMMES, outilsVariantesProgramme,
+  suiteTroisProgrammes, variantesProgrammeActif,
+} from './agent/variantes-programme.ts';
 import { chercherContourParcelle } from './agent/conception.ts';
 import { grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
@@ -4898,6 +4903,8 @@ const TOOLS: ToolDef[] = [
   OUTIL_CALCULER_CAPACITE_DEF,
   // URBA-1 : synthèse d'urbanisme — AUCUN outil ajouté quand COPILOT_SYNTHESE_URBANISME n'est pas « actif ».
   ...outilsUrbanisme((k) => Deno.env.get(k)),
+  // FAISABILITE-VARIANTES-1 : trois programmes comparés — AUCUN outil ajouté quand COPILOT_VARIANTES_PROGRAMME n'est pas « actif ».
+  ...outilsVariantesProgramme((k) => Deno.env.get(k)),
   // CONFIG-1 : mission à la carte — AUCUN outil ajouté quand COPILOT_MISSION_CARTE n'est pas « actif ».
   // INTEGRATION-7 : commande d'images de commercialisation — AUCUN outil ajouté quand COPILOT_COMMANDE_IMAGES n'est pas « actif ».
   ...outilsCommandeImage((k) => Deno.env.get(k)),
@@ -5006,6 +5013,8 @@ async function executeToolBrut(
   })) as ToolResult;
   // URBA-1 (interrupteur COPILOT_SYNTHESE_URBANISME) : assemblage par le code des exécuteurs EXISTANTS ci-dessous.
   if (name === OUTIL_URBANISME && urbanismeActif((k) => Deno.env.get(k))) return await executerSyntheseUrbanisme(input, sourcesUrbanisme(input, ctx) as unknown as SourcesUrbanisme, new Date()) as ToolResult;
+  // FAISABILITE-VARIANTES-1 (interrupteur COPILOT_VARIANTES_PROGRAMME) : calcul pur, aucun débit, aucune lecture.
+  if (name === OUTIL_VARIANTES_PROGRAMME && variantesProgrammeActif((k) => Deno.env.get(k))) return executerComparerProgrammes(input) as ToolResult;
   switch (name) {
     case 'get_suivi_projet': return await toolSuiviProjet(ctx, auth);
     case 'proposer_suivi_projet': return await toolSuiviProjet(ctx, auth, input);
@@ -11725,6 +11734,8 @@ async function runOrchestrator(params: {
     .filter((tool) => mimmoBim17Actif() || !NOMS_OUTILS_BIM17.has(tool.name))
     // ORCH-3 : calculer_capacite suit le même interrupteur et le même vertical que les outils BIM-17.
     .filter((tool) => (mimmoBim17Actif() && agentDisponible(ctx.vertical)) || tool.name !== OUTIL_CALCULER_CAPACITE)
+    // FAISABILITE-VARIANTES-1 : trois programmes, réservés au vertical promoteur (et à l'interrupteur, via TOOLS).
+    .filter((tool) => agentDisponible(ctx.vertical) || tool.name !== OUTIL_VARIANTES_PROGRAMME)
     .filter((tool) => !outilHorsChat(tool.name, ctx.route));
   const lastUserMessage = [...params.messages].reverse().find((message) => message.role === 'user');
   const userText = lastUserMessage ? extractText(lastUserMessage.content) : '';
@@ -11822,6 +11833,8 @@ async function runOrchestrator(params: {
   // (studioPertinent ne reconnaît ni « construire » ni « variantes »), règle 17 limitée à un projet déjà en 3D, règle
   // 4sexdecies-bis (« propose deux ou trois scénarios ») seule applicable → variantes rédigées en texte (Ascain, 02/12).
   const variantesDemandees = demandeVariantes(userText);
+  const programmesAuTour = variantesProgrammeActif((k) => Deno.env.get(k)) && agentDisponible(ctx.vertical) && !filmAuTour
+    && (demandeTroisProgrammes(userText) || suiteTroisProgrammes(texteAssistantPrecedent));
   const construireAuTour = mimmoBim17Actif() && agentDisponible(ctx.vertical) && !filmAuTour && (demandeQueConstruire(userText) || variantesDemandees);
   const consigneMission = consigneMissionCarte(((ctx as unknown as Record<string, unknown>).mission_carte_action ?? null) as Parameters<typeof consigneMissionCarte>[0]);
   if (consigneMission) system = `${system}\n\n${consigneMission}`;
@@ -11861,6 +11874,8 @@ async function runOrchestrator(params: {
     ...(agentDisponible(ctx.vertical) && !filmAuTour && agentPertinent([userText, texteAssistantPrecedent]) ? [...NOMS_OUTILS_BIM17, OUTIL_CALCULER_CAPACITE] : []),
     // ORCH-3 : parcours « que construire + variantes » — agent, capacité, règles, risques, préparation de la 3D, mission de conception.
     ...(construireAuTour ? [...NOMS_OUTILS_BIM17, ...OUTILS_CONSTRUIRE] : []),
+    // FAISABILITE-VARIANTES-1 : « propose trois programmes » (ou suite de sa question de validation) → outil + lectures utiles.
+    ...(programmesAuTour ? OUTILS_TROIS_PROGRAMMES : []),
   ]);
 
   // VIS-46 : tour « film » (hors clic) → pas de devis direct aux anciennes options ; le lancement passe par la carte.
@@ -11874,6 +11889,8 @@ async function runOrchestrator(params: {
   ETAT_AGENT_BIM17.set(ctx, { texteAssistantPrecedent, commandesEmises: 0, maxCommandes: configBim17.maxCommandes });
   if (agentAuTour) system = `${system}\n\n${consigneAgent(configBim17)}`;
   if (construireAuTour) system = `${system}\n\n${consigneConstruire(variantesDemandees)}`;
+  // FAISABILITE-VARIANTES-1 : ajoutée APRÈS la consigne ORCH-3, qu'elle prime pour les programmes chiffrés.
+  if (programmesAuTour) system = `${system}\n\n${consigneTroisProgrammes()}`;
   // ORCH (c) : réponse en composants (interrupteur) ; action d'un composant reçue dans ce message.
   if (blocsActifs()) {
     if (!COMPOSANTS_BLOCS.has(ctx)) COMPOSANTS_BLOCS.set(ctx, new ComposantsDuTour());
