@@ -53,9 +53,8 @@ import {
 } from "../../../../marchand/shared/marchandSnapshot.store";
 
 import type { RentabiliteInput, RentabiliteResult, RentabiliteSnapshot } from "../../../types/rentabilite.types";
-import { DEFAULT_FRAIS_NOTAIRE_PCT } from "../../../types/rentabilite.types";
 import { rendementBrutPct } from "../../../engine/rendementBrut";
-import { scenarioRevente, saisieDepuisInputs } from "../../../engine/bilanMarchandAdaptateurs";
+import { fraisAcquisitionParDefaut, scenarioRevente, saisieDepuisInputs } from "../../../engine/bilanMarchandAdaptateurs";
 
 // ─── Types internes ───────────────────────────────────────────────────────────
 
@@ -617,9 +616,9 @@ function FicheDeal({ deal, inputs }: { deal: MarchandDeal | null; inputs: Rentab
 function HypothesesFinancieres({ deal, inputs }: { deal: MarchandDeal | null; inputs: RentabiliteInput | null }) {
   const rows = [
     { label: "Prix d'acquisition",    icon: Euro,       hint: "Prix net vendeur",           value: fmtEUR(deal?.prixAchat ?? inputs?.prixAchat)             },
-    { label: "Frais de notaire",      icon: Percent,    hint: "~7–8 % dans l'ancien",       value: inputs ? fmtPct(inputs.fraisNotairePct) : "—"             },
+    { label: "Frais de notaire",      icon: Percent,    hint: "Selon le profil (hypothèse modifiable) : ≈ 1,7 % marchand qui s'engage à revendre, ≈ 8 % sinon",       value: inputs ? fmtPct(inputs.fraisNotairePct) : "—"             },
     { label: "Frais divers",          icon: Euro,       hint: "Si applicable",              value: inputs?.fraisDivers != null ? fmtEUR(inputs.fraisDivers) : "—" },
-    { label: "Budget travaux",        icon: Hammer,     hint: "Estimation TCE",             value: inputs?.budgetTravaux != null ? fmtEUR(inputs.budgetTravaux) : "—" },
+    { label: "Budget travaux",        icon: Hammer,     hint: "Saisi HT ; compté TTC si la revente est exonérée de TVA (TVA non récupérable)",             value: inputs?.budgetTravaux != null ? fmtEUR(inputs.budgetTravaux) : "—" },
     { label: "Prix de revente cible", icon: TrendingUp, hint: "Prix net vendeur estimé",    value: fmtEUR(deal?.prixReventeCible ?? inputs?.prixReventeCible) },
     { label: "Durée de portage",      icon: Calendar,   hint: "En mois",                    value: inputs?.dureeMois ? `${inputs.dureeMois} mois` : "—"       },
     { label: "Apport personnel",      icon: Euro,       hint: "Fonds propres engagés",      value: inputs?.apport != null ? fmtEUR(inputs.apport) : "—"       },
@@ -1343,7 +1342,7 @@ export default function InvestmentPackTab() {
       prixAchat:             deal?.prixAchat ?? rawInputs.prixAchat ?? 0,
       // Aligné sur le repli du calcul (voir plus bas) : sans cela la fiche
       // affichait 0 % alors que le coût total intégrait 8 %.
-      fraisNotairePct:       (rawInputs.fraisNotairePct as number) ?? DEFAULT_FRAIS_NOTAIRE_PCT,
+      fraisNotairePct:       fraisAcquisitionParDefaut(rawInputs as Record<string, unknown>).pct /* D-MB1 : selon le profil */,
       budgetTravaux:         rawInputs.travauxUtilises ?? rawInputs.travauxEstimes ?? 0,
       fraisDivers:           (rawInputs.fraisDivers as number) ?? 0,
       dureeMois:             rawInputs.dureeMois            ?? 24,

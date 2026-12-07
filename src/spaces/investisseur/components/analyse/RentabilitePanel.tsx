@@ -66,7 +66,33 @@ import {
   formatPct,
   generateDefaultScenarios,
 } from "../../engine/strategyEngine";
-import { saisieDepuisInputs, scenarioRevente } from "../../engine/bilanMarchandAdaptateurs";
+import {
+  fraisAcquisitionParDefaut,
+  raisonTvaTravaux,
+  saisieDepuisInputs,
+  scenarioRevente,
+  type ProfilAcquereur,
+} from "../../engine/bilanMarchandAdaptateurs";
+import { dvfDepuisEtude, prixReventeMarche } from "../../engine/prixReventeMarche";
+import type { RegimeTvaRevente } from "../../../../../supabase/functions/_shared/finance/marchand/regles.ts";
+
+/** D-MB1 / D-MB2 : hypothèses du bilan saisies dans ce panneau (persistées dans inputs). */
+interface HypothesesBilan {
+  profilAcquereur?: ProfilAcquereur;
+  engagementRevente?: boolean;
+  fraisNotairePct?: number;
+  regimeTvaRevente?: RegimeTvaRevente;
+}
+
+function lireHypothesesBilan(inputs: Record<string, unknown> | undefined): HypothesesBilan {
+  const i = inputs ?? {};
+  const h: HypothesesBilan = {};
+  if (i.profilAcquereur === "marchand" || i.profilAcquereur === "investisseur") h.profilAcquereur = i.profilAcquereur;
+  if (typeof i.engagementRevente === "boolean") h.engagementRevente = i.engagementRevente;
+  if (typeof i.fraisNotairePct === "number" && Number.isFinite(i.fraisNotairePct)) h.fraisNotairePct = i.fraisNotairePct;
+  if (i.regimeTvaRevente === "exoneree" || i.regimeTvaRevente === "marge" || i.regimeTvaRevente === "prix_total") h.regimeTvaRevente = i.regimeTvaRevente;
+  return h;
+}
 import { fetchRiskFreeRate } from "../../services/macroRates.service";
 import { rendementBrutPct } from "../../engine/rendementBrut";
 import { DispositifFiscalCard } from "./DispositifFiscalCard";
@@ -174,6 +200,8 @@ function persistRentabiliteToSnapshot(
   fraisDossierEur: number,
   fraisGarantieEur: number,
   fraisCourtierEur: number,
+  hypotheses: HypothesesBilan = {},
+  prixReventeMarcheEur: number | null = null,
 ) {
   if (!dealId) return;
 
@@ -197,10 +225,12 @@ function persistRentabiliteToSnapshot(
   const inputs: Record<string, unknown> = {
     prixAchat: deal.prixAchat,
     surfaceM2: deal.surfaceM2,
+    // D-MB3 : plus de repli sur le prix d'achat ; à défaut de saisie, prix de marché DVF.
     prixReventeCible:
-      prixReventeEstime || deal.prixReventeEstime || deal.prixAchat,
+      prixReventeEstime || deal.prixReventeEstime || (deal as DealInputs & { prixReventeCible?: number }).prixReventeCible || prixReventeMarcheEur || undefined,
     prixReventeEstime:
-      prixReventeEstime || deal.prixReventeEstime || deal.prixAchat,
+      prixReventeEstime || deal.prixReventeEstime || (deal as DealInputs & { prixReventeCible?: number }).prixReventeCible || prixReventeMarcheEur || undefined,
+    ...hypotheses,
     strategy,
     fiscalRegime,
     travauxEstimes: travauxCanonical || undefined,
@@ -306,9 +336,8 @@ function loadKeyInputsFromSnapshot(
     loyerMensuel: 0,
     chargesMensuelles: 0,
     travauxEstimes: 0,
-    prixReventeEstime:
-      (deal.prixReventeEstime > 0 ? deal.prixReventeEstime : deal.prixAchat) ||
-      0,
+    // D-MB3 : aucun repli sur le prix d'achat (prix de marché DVF proposé plus bas).
+    prixReventeEstime: deal.prixReventeEstime > 0 ? deal.prixReventeEstime : 0,
     fiscalMode: "tmi",
     tmiPct: 30,
     pfuPct: 30,
@@ -534,6 +563,9 @@ export default function RentabilitePanel({
   // ── Travaux source toggle ──────────────────────────────────────────
   const [travauxSource, setTravauxSource] = useState<TravauxSource>("manual");
 
+  // ── Hypothèses du bilan (D-MB1, D-MB2) ─────────────────────────────
+  const [hypBilan, setHypBilan] = useState<HypothesesBilan>({});
+
   const initialLoadRef = useRef(true);
   const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loanPersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -571,7 +603,24 @@ export default function RentabilitePanel({
     setFraisDossierEur(saved.fraisDossierEur);
     setFraisGarantieEur(saved.fraisGarantieEur);
     setFraisCourtierEur(saved.fraisCourtierEur);
+    try {
+      const renta = readMarchandSnapshot().rentabiliteByDeal[id] as Record<string, unknown> | undefined;
+      setHypBilan(lireHypothesesBilan(renta?.inputs as Record<string, unknown> | undefined));
+    } catch {
+      setHypBilan({});
+    }
   }, [dealId, deal?.dealId, snapshotTick]);
+
+  // D-MB1 : frais d'acquisition selon le profil (saisie prioritaire).
+  const fraisAcq = useMemo(
+    () => fraisAcquisitionParDefaut({ strategy, ...hypBilan }),
+    [strategy, hypBilan],
+  );
+  // D-MB3 : prix de revente de marché (DVF × surface, dans la tranche de surface) ou « non disponible ».
+  const reventeMarche = useMemo(
+    () => prixReventeMarche(deal?.surfaceM2, dvfDepuisEtude(_promoteurMarketData)),
+    [deal?.surfaceM2, _promoteurMarketData],
+  );
 
   useEffect(() => {
     const maxDuration = Math.max(
@@ -646,14 +695,22 @@ export default function RentabilitePanel({
           ? safeChargesMensuelles * 12
           : deal.chargesAnnuelles || 0,
       montantTravaux: safeTravauxEffective || deal.montantTravaux || 0,
+      // D-MB1 : frais d'acquisition du profil quand le deal n'en porte pas.
+      fraisNotaire:
+        Number(deal.fraisNotaire) > 0
+          ? deal.fraisNotaire
+          : (deal.prixAchat || 0) * (fraisAcq.pct / 100),
+      // D-MB3 : saisie > prix du deal > prix de marché DVF ; sinon 0 = « non disponible ».
       prixReventeEstime:
         safePrixRevente > 0
           ? safePrixRevente
           : deal.prixReventeEstime > 0
             ? deal.prixReventeEstime
-            : deal.prixAchat || 0,
+            : Number((deal as DealInputs & { prixReventeCible?: number }).prixReventeCible) > 0
+              ? Number((deal as DealInputs & { prixReventeCible?: number }).prixReventeCible)
+              : reventeMarche.prixEur ?? 0,
     } as DealInputs;
-  }, [deal, loyerMensuel, chargesMensuelles, travauxEffective, prixReventeEstime]);
+  }, [deal, loyerMensuel, chargesMensuelles, travauxEffective, prixReventeEstime, fraisAcq.pct, reventeMarche.prixEur]);
 
   const allResults = useMemo<ScenarioResults[]>(() => {
     return scenarios.map((sc) => computeScenarioResults(dealForCalc, sc, rfRate));
@@ -753,6 +810,8 @@ export default function RentabilitePanel({
         fraisDossierEur,
         fraisGarantieEur,
         fraisCourtierEur,
+        hypBilan,
+        reventeMarche.prixEur,
       );
     }, PERSIST_DEBOUNCE_MS);
 
@@ -783,6 +842,8 @@ export default function RentabilitePanel({
     fraisDossierEur,
     fraisGarantieEur,
     fraisCourtierEur,
+    hypBilan,
+    reventeMarche.prixEur,
   ]);
 
   // ── Patch loan fields individuellement (debounced) ─────────────────
@@ -911,13 +972,16 @@ export default function RentabilitePanel({
     const meilleur = bestResult ? scenarios.find((s) => s.id === bestResult.scenarioId) : scenarios[0];
     return meilleur ? (meilleur.dureeAnnees ?? 10) * 12 : undefined;
   })();
-  const margeBruteRevente =
-    prixReventeEstime > 0 && deal.prixAchat > 0
+  const prixReventeRetenu = dealForCalc.prixReventeEstime;
+  const scenarioAffiche =
+    prixReventeRetenu > 0 && deal.prixAchat > 0
       ? scenarioRevente(
           saisieDepuisInputs({
+            ...hypBilan,
+            strategy,
             prixAchat: deal.prixAchat,
             travauxUtilises: travauxEffective,
-            prixReventeCible: prixReventeEstime,
+            prixReventeCible: prixReventeRetenu,
             dureeMois: dureeMoisAffichee,
             apportPersonnel,
             montantPret,
@@ -927,8 +991,9 @@ export default function RentabilitePanel({
             fraisGarantieEur,
             fraisCourtierEur,
           }),
-        ).margeBrute
+        )
       : null;
+  const margeBruteRevente = scenarioAffiche ? scenarioAffiche.margeBrute : null;
 
   // ── Render ─────────────────────────────────────────────────────────
 
@@ -1125,6 +1190,79 @@ export default function RentabilitePanel({
             <p className="text-[10px] text-gray-400 mt-1">
               Utilisé pour calculer marge, VAN et TRI.
             </p>
+            {!(prixReventeEstime > 0) && (
+              <p className={`text-[10px] mt-1 ${reventeMarche.prixEur ? "text-indigo-600" : "text-amber-600"}`}>
+                {reventeMarche.libelle}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* ── Hypothèses du bilan (D-MB1 frais d'acquisition, D-MB2 TVA travaux) ── */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mt-4 pt-4 border-t border-gray-100">
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1.5">Statut de l'acheteur</label>
+            <select
+              value={fraisAcq.profil}
+              onChange={(e) => setHypBilan((h) => ({ ...h, profilAcquereur: e.target.value as ProfilAcquereur }))}
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700"
+            >
+              <option value="marchand">Marchand de biens (assujetti TVA)</option>
+              <option value="investisseur">Investisseur</option>
+            </select>
+            {fraisAcq.profil === "marchand" && (
+              <label className="flex items-center gap-2 text-[11px] text-gray-600 mt-2">
+                <input
+                  type="checkbox"
+                  checked={fraisAcq.engagementRevente}
+                  onChange={(e) => setHypBilan((h) => ({ ...h, engagementRevente: e.target.checked }))}
+                />
+                Engagement de revendre dans l'acte (5 ans, 2 ans pour une vente par lots)
+              </label>
+            )}
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1.5">Frais d'acquisition (% du prix)</label>
+            <input
+              type="number"
+              value={hypBilan.fraisNotairePct ?? ""}
+              placeholder={String(fraisAcq.pct)}
+              min={0}
+              step={0.1}
+              onChange={(e) => {
+                const v = parseFloat(e.target.value);
+                setHypBilan((h) => {
+                  const { fraisNotairePct: _ancien, ...reste } = h;
+                  return Number.isFinite(v) ? { ...reste, fraisNotairePct: v } : reste;
+                });
+              }}
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700"
+            />
+            <p className="text-[10px] text-gray-400 mt-1">{fraisAcq.libelle}</p>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-500 mb-1.5">TVA à la revente</label>
+            <select
+              value={hypBilan.regimeTvaRevente ?? "exoneree"}
+              onChange={(e) => setHypBilan((h) => ({ ...h, regimeTvaRevente: e.target.value as RegimeTvaRevente }))}
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700"
+            >
+              <option value="exoneree">Exonérée (bien de plus de 5 ans, sans option)</option>
+              <option value="marge">TVA sur marge (option, achat sans TVA)</option>
+              <option value="prix_total">TVA sur le prix total (neuf ou achat avec TVA)</option>
+            </select>
+            <p className="text-[10px] text-gray-400 mt-1">
+              {hypBilan.regimeTvaRevente ? "Saisi." : "Hypothèse : bien ancien de plus de 5 ans, sans option (BOI-TVA-IMM-10-20-10)."}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs font-medium text-gray-500 mb-1.5">Travaux dans le bilan</p>
+            <p className="text-[11px] text-gray-600">
+              {scenarioAffiche
+                ? `${Math.round(scenarioAffiche.travauxRetenus).toLocaleString("fr-FR")} € retenus.`
+                : null}{" "}
+              {raisonTvaTravaux(hypBilan.regimeTvaRevente ?? "exoneree")}
+            </p>
           </div>
         </div>
 
@@ -1224,6 +1362,11 @@ export default function RentabilitePanel({
               }`}
             >
               Marge brute revente : {fmtEurSigned(margeBruteRevente)}
+            </span>
+          )}
+          {strategy === "revente" && bestResult?.prixReventeIndisponible && (
+            <span className="px-2.5 py-1 rounded-md font-medium bg-amber-50 text-amber-700">
+              TRI / VAN non disponibles : prix de revente non disponible — {reventeMarche.libelle}
             </span>
           )}
         </div>

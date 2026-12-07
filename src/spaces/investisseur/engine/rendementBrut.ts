@@ -4,7 +4,7 @@
 //
 // L'audit a relevé trois dénominateurs concurrents dans le code pour un
 // indicateur portant le même nom :
-//   • prix d'achat seul          (rentabilite.engine.ts, opportunityEngine)
+//   • prix d'achat seul          (rentabilite.engine.ts — supprimé, D-MB5 —, opportunityEngine)
 //   • prix d'achat + travaux     (RentabilitePanel, affichage utilisateur)
 //   • prix demandé OU valeur     (valuationEngine.service.ts)
 // Sur 200 000 € + 40 000 € de travaux à 900 €/mois, cela donne 5,4 % ou 4,5 %

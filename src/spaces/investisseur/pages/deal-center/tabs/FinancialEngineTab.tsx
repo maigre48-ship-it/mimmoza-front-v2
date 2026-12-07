@@ -35,9 +35,8 @@ import type {
   RentabiliteResult,
   RentabiliteSnapshot,
 } from "../../../types/rentabilite.types";
-import { DEFAULT_FRAIS_NOTAIRE_PCT } from "../../../types/rentabilite.types";
 import { rendementBrutPct } from "../../../engine/rendementBrut";
-import { scenarioRevente, saisieDepuisInputs } from "../../../engine/bilanMarchandAdaptateurs";
+import { fraisAcquisitionParDefaut, scenarioRevente, saisieDepuisInputs } from "../../../engine/bilanMarchandAdaptateurs";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -274,7 +273,7 @@ function ParametresEntree({ inputs }: { inputs: RentabiliteInput | null }) {
     {
       label: "Frais de notaire",
       unit: "%",
-      hint: "~7–8 % dans l'ancien",
+      hint: "Selon le profil (hypothèse modifiable) : ≈ 1,7 % marchand qui s'engage à revendre, ≈ 8 % sinon",
       icon: Percent,
       value: inputs ? fmtPct(inputs.fraisNotairePct) : null,
     },
@@ -288,7 +287,7 @@ function ParametresEntree({ inputs }: { inputs: RentabiliteInput | null }) {
     {
       label: "Budget travaux",
       unit: "€",
-      hint: "Estimation TCE",
+      hint: "Saisi HT ; compté TTC si la revente est exonérée de TVA (TVA non récupérable)",
       icon: Calculator,
       value: inputs ? fmtEUR(inputs.budgetTravaux) : null,
     },
@@ -1067,7 +1066,7 @@ export default function FinancialEngineTab() {
       prixAchat: rawInputs.prixAchat ?? 0,
       // Même repli que le calcul plus bas : afficher 0 % pendant que le coût
       // total intégrait 8 % faisait mentir la fiche d'hypothèses.
-      fraisNotairePct: (rawInputs.fraisNotairePct as number) ?? DEFAULT_FRAIS_NOTAIRE_PCT,
+      fraisNotairePct: fraisAcquisitionParDefaut(rawInputs as Record<string, unknown>).pct /* D-MB1 : selon le profil */,
       budgetTravaux: rawInputs.travauxUtilises ?? rawInputs.travauxEstimes ?? 0,
       fraisDivers: (rawInputs.fraisDivers as number) ?? 0,
       dureeMois: rawInputs.dureeMois ?? 24,

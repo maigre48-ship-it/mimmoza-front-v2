@@ -3,6 +3,7 @@ import jsPDF from "jspdf";
 import autoTable, { type RowInput } from "jspdf-autotable";
 import type { MarchandSnapshotV1 } from "../shared/marchandSnapshot.store";
 import { buildSyntheseInstitutionnellePage } from "./exportPdf.investisseur";
+import { fraisAcquisitionParDefaut } from "../../investisseur/engine/bilanMarchandAdaptateurs";
 
 export { autoTable };
 
@@ -552,7 +553,12 @@ export function resolveCanonicalFinancials(
   }
 
   const fraisNotaireExplicit = pickNum(d, "fraisNotaire", "notaryFees");
-  const fraisNotaire = fraisNotaireExplicit ?? (prixAchat ? Math.round(prixAchat * 0.075) : undefined);
+  // D-MB1 (07/12/2026) : défaut selon le profil, même règle que les écrans (7,5 % codé en dur auparavant).
+  const rentInputsFrais = (dealId && rentByDeal?.[dealId]
+    ? ((rentByDeal[dealId] as Record<string, unknown>).inputs as Record<string, unknown> | undefined)
+    : undefined) ?? {};
+  const fraisDefaut = fraisAcquisitionParDefaut({ strategy: pickStr(d, "strategy"), ...rentInputsFrais });
+  const fraisNotaire = fraisNotaireExplicit ?? (prixAchat ? Math.round(prixAchat * fraisDefaut.pct / 100) : undefined);
   const fraisNotaireIsFallback = fraisNotaireExplicit == null;
 
   const capitalEngage =

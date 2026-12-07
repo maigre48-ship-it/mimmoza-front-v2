@@ -35,6 +35,8 @@ export function computeQualification(
   const margePct = sc.margePct;
   const roi = sc.roiPct;
 
+  // D-MB4 (07/12/2026) : ce n'est PAS un TRI (pas d'actualisation des flux) : rendement annuel
+  // simple = marge / coût × 12 / durée. Champ `tri` conservé (données persistées), libellés renommés.
   const tri =
     coutTotalOperation > 0 && dureeMois > 0
       ? (margeBrute / coutTotalOperation) * (12 / dureeMois) * 100
@@ -54,14 +56,14 @@ export function computeQualification(
     decision = "GO";
     raisons.push(`Marge ${margePct.toFixed(1)}% ≥ 15%`);
     raisons.push(`Marge brute ${fmtN(margeBrute)} € ≥ 30 000 €`);
-    raisons.push(`TRI ${tri.toFixed(1)}% ≥ 20%`);
+    raisons.push(`Rendement annuel simple ${tri.toFixed(1)}% ≥ 20%`);
   } else if (margeReserve || triReserve) {
     decision = "GO_AVEC_RESERVES";
     if (margeReserve) {
       raisons.push(`Marge ${margePct.toFixed(1)}% entre 10% et 15%`);
     }
     if (triReserve) {
-      raisons.push(`TRI ${tri.toFixed(1)}% entre 15% et 20%`);
+      raisons.push(`Rendement annuel simple ${tri.toFixed(1)}% entre 15% et 20%`);
     }
     if (!margeBruteOk) {
       raisons.push(`Marge brute ${fmtN(margeBrute)} € < 30 000 €`);
@@ -70,7 +72,7 @@ export function computeQualification(
       raisons.push(`Marge ${margePct.toFixed(1)}% < 10%`);
     }
     if (!triOk && !triReserve) {
-      raisons.push(`TRI ${tri.toFixed(1)}% < 15%`);
+      raisons.push(`Rendement annuel simple ${tri.toFixed(1)}% < 15%`);
     }
   } else {
     decision = "NO_GO";
@@ -81,7 +83,7 @@ export function computeQualification(
       raisons.push(`Marge brute ${fmtN(margeBrute)} € < 30 000 €`);
     }
     if (tri < 15) {
-      raisons.push(`TRI ${tri.toFixed(1)}% < 15%`);
+      raisons.push(`Rendement annuel simple ${tri.toFixed(1)}% < 15%`);
     }
     if (margeBrute <= 0) {
       raisons.push("Opération déficitaire");

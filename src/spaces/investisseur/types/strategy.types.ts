@@ -118,6 +118,8 @@ export interface ScenarioResults {
   mensualite: number;         // mensualité du prêt (€)
   crdSortie: number;          // capital restant dû à la sortie (€)
   verdict: "excellent" | "bon" | "acceptable" | "insuffisant";
+  /** D-MB3 : stratégie revente sans prix de revente (marché DVF manquant, rien saisi) → résultats « non disponible ». */
+  prixReventeIndisponible?: boolean;
 }
 
 // ─── Stress test ─────────────────────────────────────────────────────

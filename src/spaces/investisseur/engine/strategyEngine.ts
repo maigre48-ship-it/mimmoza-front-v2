@@ -245,12 +245,16 @@ export function computeScenarioResults(
       (d.chargesEstimees != null ? d.chargesEstimees * 12 : undefined)
   );
   const vacanceLocativePct = safeNum(deal.vacanceLocativePct, 5);
+  // D-MB3 (07/12/2026) : en REVENTE, le prix de revente vient de la saisie ou du marché
+  // (DVF × surface, prixReventeMarche.ts) ; absent → « non disponible », plus de repli
+  // sur le prix d'achat. La location garde son repli (valeur de sortie après détention).
+  const reventeSaisie = safeNum(deal.prixReventeEstime);
   const prixReventeEstime = safeNum(deal.prixReventeEstime || prixAchat);
 
   // ── Coût total
   const coutTotal = prixAchat + fraisNotaire + fraisAgence + montantTravaux;
 
-  if (coutTotal <= 0) {
+  if (coutTotal <= 0 || (scenario.strategy === "revente" && reventeSaisie <= 0)) {
     return {
       scenarioId: scenario.id,
       discountRate: 0,
@@ -262,6 +266,7 @@ export function computeScenarioResults(
       mensualite: 0,
       crdSortie: 0,
       verdict: "insuffisant",
+      ...(scenario.strategy === "revente" && reventeSaisie <= 0 ? { prixReventeIndisponible: true } : {}),
     };
   }
 
@@ -391,11 +396,10 @@ export function computeScenarioResults(
       if (t < N) {
         flows.push(safeNum(cashflowAnnuel));
       } else {
-        const travauxInflated =
-          montantTravaux * Math.pow(1 + safeNum(scenario.inflationTravaux) / 100, N);
+        // D-MB3 : plus de « + 30 % des travaux » ajouté au prix de revente : le prix de
+        // marché après travaux (DVF × surface) inclut déjà l'effet de la rénovation.
         const prixRevente =
-          (prixReventeEstime + travauxInflated * 0.3) *
-          Math.pow(1 + safeNum(scenario.inflationMarche) / 100, N);
+          prixReventeEstime * Math.pow(1 + safeNum(scenario.inflationMarche) / 100, N);
         flows.push(safeNum(cashflowAnnuel + prixRevente - crdSortie));
       }
     }
@@ -455,7 +459,11 @@ export function computeStressTests(
   const stressDeal: DealInputs = {
     ...deal,
     montantTravaux: safeNum(deal.montantTravaux) * 1.15,
-    prixReventeEstime: safeNum(deal.prixReventeEstime || deal.prixAchat) * 0.92,
+    // D-MB3 : aucun prix de revente → reste indisponible (pas de repli sur le prix d'achat).
+    prixReventeEstime:
+      safeNum(deal.prixReventeEstime) > 0
+        ? safeNum(deal.prixReventeEstime) * 0.92
+        : scenario.strategy === "revente" ? 0 : safeNum(deal.prixAchat) * 0.92,
   };
   const stress = computeScenarioResults(stressDeal, stressScenario, riskFreeRate);
 
@@ -658,7 +666,8 @@ export function mapSnapshotToDealInputs(snapshot: any): DealInputs {
         (safeNum(p.chargesCopro) + safeNum(p.taxeFonciere) + safeNum(p.assurancePNO))
     ),
     vacanceLocativePct: safeNum(p.vacanceLocativePct, 5),
-    prixReventeEstime: safeNum(p.prixReventeEstime, price),
+    // D-MB3 : pas de repli sur le prix d'achat (0 = non disponible).
+    prixReventeEstime: safeNum(p.prixReventeEstime),
     surfaceM2: surface,
     // DPE inconnu → null, et surtout PAS "D".
     //
