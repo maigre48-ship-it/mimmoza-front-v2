@@ -8,3 +8,4 @@ export type { RegleFiscale, NatureBien, RegimeTvaRevente } from './regles.ts';
 export { computeTravauxSimulation, computeComplexityCoef, computeDefaultBufferPct } from './travaux/simulateur.ts';
 export { TRAVAUX_PRICING_V1 } from './travaux/bareme.ts';
 export type * from './travaux/types.ts';
+export { CHAT_BILAN_MARCHAND_SCHEMA, executerBilanMarchandTchat, entreesDepuisTchat } from './chat.ts';
