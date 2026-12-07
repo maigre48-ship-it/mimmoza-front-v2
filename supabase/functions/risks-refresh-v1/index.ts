@@ -4,7 +4,9 @@ import { FAMILLES_PPR, urlPprCommune, urlPprPoint } from '../ppr-detail-v1/logiq
 import { fusionnerPpr } from '../risques-v1/logique.ts';
 // RISQUES-3 : lecture défensive (corps vide, 204, non JSON) et argiles lues sur /rga (au lieu d'un « faible » écrit en dur).
 import { lireReponseGeorisques } from '../_shared/georisques/lecture.ts';
-import { argilesDepuisLecture, urlsRiskStudy } from '../risk-study-v1/georisques.ts';
+import { argilesDepuisLecture, listeV1, urlsRiskStudy } from '../risk-study-v1/georisques.ts';
+// RISQUES-4 : code d'arrondissement PLM ↔ code de commune selon le jeu Géorisques (radon : arrondissement ; GASPAR : commune).
+import { codesInseeGeorisques, premierCodeNonVide } from '../_shared/georisques/insee.ts';
 
 /**
  * risks-refresh-v1 — Option 1 (audit strict)
@@ -224,10 +226,8 @@ async function fetchGeoRisques(opts: {
   ];
 
   if (code_insee) {
-    candidates.push({
-      key: "radon",
-      url: `${GEORISQUES_BASE}/radon?code_insee=${encodeURIComponent(code_insee)}`,
-    });
+    // RISQUES-4 : le radon est interrogé à part, sur les codes candidats (radon?code_insee=75116 → classe 1 ;
+    // 75056 → 0 résultat, constaté le 04/12).
   } else {
     candidates.push({
       key: "radon",
@@ -246,6 +246,19 @@ async function fetchGeoRisques(opts: {
     out[c.key] = { error: true, url: c.url, detail: res.error };
   }
 
+  if (code_insee) {
+    const radonUrl = (c: string) => `${GEORISQUES_BASE}/radon?code_insee=${encodeURIComponent(c)}`;
+    const e = await premierCodeNonVide(
+      codesInseeGeorisques(code_insee, 'radon'),
+      (c) => fetchJsonWithRetryDetailed(radonUrl(c), GEORISQUES_RETRIES, GEORISQUES_TIMEOUT_MS),
+      (r) => r.ok && listeV1(r.data).length > 0,
+      (r) => r.ok,
+    );
+    const r = e.resultat;
+    out.radon = r && r.ok ? r.data : { error: true, url: radonUrl(code_insee), detail: r && !r.ok ? r.error : 'radon non interrogé' };
+    if (e.code && e.code !== code_insee) out.radon_code_insee_interroge = e.code;
+  }
+
   // RISQUES-2 (03/12) : /api/v1/ppr n'existe plus (404) → GASPAR v1 pprn / pprt / pprm, au point puis à la commune.
   // Les trois réponses sont fusionnées en { content: [...] } sous les MÊMES clés qu'avant (ppr_latlon, ppr_code_insee).
   const pprFusion = async (urls: string[]) => {
@@ -253,7 +266,17 @@ async function fetchGeoRisques(opts: {
     return fusionnerPpr(r.map((x) => (x.ok ? x.data : null))) ?? { error: true, url: urls[0], detail: 'GASPAR pprn/pprt/pprm indisponibles' };
   };
   out.ppr_latlon = await pprFusion(FAMILLES_PPR.map((f) => urlPprPoint(f, lat, lng)));
-  if (code_insee) out.ppr_code_insee = await pprFusion(FAMILLES_PPR.map((f) => urlPprCommune(f, code_insee)));
+  // RISQUES-4 : GASPAR est rattaché à la COMMUNE (pprn?codeInsee=75116 → 0 ; 75056 → 3 dont le PPRI, constaté le 04/12).
+  if (code_insee) {
+    const e = await premierCodeNonVide(
+      codesInseeGeorisques(code_insee, 'gaspar'),
+      (c) => pprFusion(FAMILLES_PPR.map((f) => urlPprCommune(f, c))),
+      (r) => listeV1(r).length > 0,
+      (r) => !(r as { error?: unknown }).error,
+    );
+    out.ppr_code_insee = e.resultat ?? { error: true, url: urlPprCommune('pprn', code_insee), detail: 'GASPAR pprn/pprt/pprm indisponibles' };
+    if (e.code && e.code !== code_insee) out.ppr_code_insee_interroge = e.code;
+  }
 
   return out;
 }
