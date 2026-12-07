@@ -78,9 +78,9 @@ Deno.test('PPRI sur la commune, point non testé (risk-study antérieur, sans pp
 
 Deno.test('Aucun PPRI, donnée disponible → ligne inchangée ; donnée indisponible → « non disponible »', () => {
   const catnat = paris((x) => { x.data.inondation = { zone_inondable: true, ppri: false, risk_level: 'faible', coverage: 'ok' }; });
-  na.equal(inond(catnat), '- Inondation : zone inondable ⚠️');
+  na.equal(inond(catnat), '- Inondation : historique communal : arrêté(s) CatNat inondation sur la commune (nombre non transmis) ; aucun PPRI recensé ; exposition de la parcelle non déterminée — à vérifier — ne pas écrire « la parcelle est en zone inondable »');
   const rien = paris((x) => { x.data.inondation = { zone_inondable: false, ppri: false, risk_level: 'nul', coverage: 'ok' }; });
-  na.equal(inond(rien), '- Inondation : hors zone (donnée GASPAR confirmée)');
+  na.equal(inond(rien), '- Inondation : aucun PPRI ni arrêté CatNat inondation recensé sur la commune (donnée communale) ; exposition de la parcelle non déterminée — ne pas écrire « hors zone »');
   const muet = paris((x) => { x.data.inondation = { zone_inondable: null, ppri: null, risk_level: 'inconnu', coverage: 'no_data' }; });
   na.equal(inond(muet), "- Inondation : non disponible (GASPAR n'a pas répondu) — ne pas conclure « hors zone »");
 });
