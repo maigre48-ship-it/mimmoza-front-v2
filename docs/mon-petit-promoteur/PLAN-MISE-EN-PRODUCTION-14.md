@@ -5,7 +5,7 @@ Branches : site `mpp-integration-14` (dépôt `mimmoza-front-v2`), Studio `mpp-i
 Contenu : SÉCURITÉ-NETTOYAGE-1 (contrôle d'appelant risques / DVF, JWT de session côté site, taux BCE, migrations à
 décider, script de suppression des lots A, B, C), CHAT-FIABILITE-2 (parcelle résolue transmise aux outils de lieu,
 point vérifié dans dvf-comparables-v1, tranche de surface DVF, distances, sources du marché, bulle), MISSION-CARTE-3 **ouverte** (M17 dossier banque et M18 brochure inclus,
-0 €), MARCHAND-BILAN-1 (moteur unique + outil `calculer_bilan_marchand` dans le chat), FILM-VISITE-2 (essai local de la
+0 €), MARCHAND-BILAN-1 (moteur unique ; outil `calculer_bilan_marchand` derrière `COPILOT_BILAN_MARCHAND`, **éteint**), FILM-VISITE-2 (essai local de la
 chaîne des rendus, pièces nues, passages VIS-41, fenêtres ajoutées marquées), AUDIT-PROD-1 (rapport), révocation de
 TRUNCATE (migration à décider).
 
@@ -33,7 +33,7 @@ dossier, ne pas le recréer. Retour arrière : `cmd /c rmdir <dossier>\node_modu
 0.2 Site — tests et compilation. **`npm test` est à lancer ICI sous Windows** : dans la VM, l'esbuild du dépôt (Windows)
 ne s'exécute pas ; les fichiers y ont été lancés un par un avec un esbuild Linux hors dépôt (front 240 fichiers avant
 CHAT-FIABILITE-2 : 1 688 réussis, 0 échec ; après : fichiers touchés relancés 56/56). Serveur (VM, arbre final) : 243
-fichiers, 1 749 réussis + les 16 échecs d'environnement connus.
+fichiers, 1 757 réussis + les 16 échecs d'environnement connus (tête 70bd460a).
 ```powershell
 cd C:\Users\maigr\Dev\mimmoza-front-v2-integ14
 if ($env:MAJ_GOLDEN) { Remove-Item Env:MAJ_GOLDEN }
@@ -43,7 +43,7 @@ npx tsc -b *> C:\Users\maigr\Dev\_mimmoza-agents\tsc-b-integ14.txt
 "tsc -b : code $LASTEXITCODE"
 $S = "./supabase/functions/copilot-chat/__outils__/deno-node.mjs"
 node --experimental-transform-types --no-warnings --import $S --test supabase/functions/copilot-chat/registre-golden.test.ts supabase/functions/copilot-chat/urbanisme-golden.test.ts supabase/functions/copilot-chat/mission-carte-golden.test.ts supabase/functions/copilot-chat/registre-integration.test.ts supabase/functions/copilot-chat/faisabilite-variantes-allume.test.ts supabase/functions/copilot-chat/agent/securite-p0-bilan.test.ts supabase/functions/_shared/urbanisme/rejeu.test.ts
-node --experimental-transform-types --no-warnings --import $S --test supabase/functions/copilot-chat/integration14-marchand.test.ts supabase/functions/copilot-chat/chat-fiabilite-2.test.ts supabase/functions/copilot-chat/agent/marche1-chat.test.ts supabase/functions/_shared/billing/integration14-packs.test.ts supabase/functions/_shared/billing/catalogue-table.test.ts supabase/functions/_shared/billing/mission.test.ts supabase/functions/_shared/billing/grille-2026-12-b.test.ts supabase/functions/copilot-chat/agent/mission-carte-reel.test.ts supabase/functions/copilot-chat/agent/mission-carte-documents.test.ts supabase/functions/_shared/finance/marchand/bilan.test.ts supabase/functions/_shared/auth/securite-nettoyage-1.test.ts supabase/functions/macro-rates-refresh-v1/logique.test.ts
+node --experimental-transform-types --no-warnings --import $S --test supabase/functions/copilot-chat/integration14-marchand.test.ts supabase/functions/copilot-chat/integration14-marchand-eteint.test.ts supabase/functions/copilot-chat/integration14-budget-travaux.test.ts supabase/functions/copilot-chat/chat-fiabilite-2.test.ts supabase/functions/copilot-chat/agent/marche1-chat.test.ts supabase/functions/_shared/billing/integration14-packs.test.ts supabase/functions/_shared/billing/catalogue-table.test.ts supabase/functions/_shared/billing/mission.test.ts supabase/functions/_shared/billing/grille-2026-12-b.test.ts supabase/functions/copilot-chat/agent/mission-carte-reel.test.ts supabase/functions/copilot-chat/agent/mission-carte-documents.test.ts supabase/functions/_shared/finance/marchand/bilan.test.ts supabase/functions/_shared/auth/securite-nettoyage-1.test.ts supabase/functions/macro-rates-refresh-v1/logique.test.ts
 node --experimental-transform-types --no-warnings --import $S --import ./evals/copilot/fiabilite/__outils__/capture-serve.mjs --import ./scripts/crochets-tests.mjs --test evals/copilot/fiabilite/fiabilite.test.ts
 node --experimental-transform-types --no-warnings --import $S --import ./evals/copilot/fiabilite/__outils__/capture-serve.mjs --import ./scripts/crochets-tests.mjs evals/copilot/fiabilite/banc-fiabilite.ts
 node node_modules/typescript/bin/tsc -p supabase/functions/copilot-chat/__outils__/tsc/tsconfig.index.json
@@ -53,10 +53,10 @@ node scripts/taille-fonction.mjs copilot-chat --max 4000000
 git status --short
 ```
 Attendu : `npm test` code 0 (aucun « not ok » dans `tests-integ14.txt`) ; `tsc -b` code 0 et aucun « error TS » (NON fait
-dans la VM) ; `chatFiabilite2.test.ts` 4/4 (dans `npm test`) ; goldens et ciblés 17, 11, 11, 4, 10, 7, 4 puis 4, 13, 6, 3, 10, 21, (grille-2026-12-b : réussis + sautés, 0 échec),
+dans la VM) ; `chatFiabilite2.test.ts` 4/4 (dans `npm test`) ; goldens et ciblés 17, 11, 11, 4, 10, 7, 4 (goldens d'AVANT, meta-4, aucune régénération) puis 5, 2, 5, 13, 6, 3, 10, 21, (grille-2026-12-b : réussis + sautés, 0 échec),
 8, (mission-carte-documents : 0 échec), 15, 7, 4 ; `fiabilite.test.ts` 5/5 ; banc « 67 cas — 63 vert(s), 1 rouge(s), 3 non
-testable(s) », seul rouge FIA-A06, « 0 régression(s) » ; tsc du chat sans sortie ; copie **3 965 312 octets** (226
-fichiers, 34,7 Ko sous le plafond) ; `--verifier` « 0 écart » ; `git status` vide (hors `supabase/.deploiement/`, ignoré). Sinon s'arrêter.
+testable(s) », seul rouge FIA-A06, « 0 régression(s) » ; tsc du chat sans sortie ; copie **3 967 831 octets** (228
+fichiers, **32,2 Ko** sous le plafond) ; `--verifier` « 0 écart » ; `git status` vide (hors `supabase/.deploiement/`, ignoré). Sinon s'arrêter.
 
 0.3 Studio :
 ```powershell
@@ -89,7 +89,7 @@ npx supabase functions list --project-ref fwvrqngbafqdaekbdfnm
 npx supabase secrets list --project-ref fwvrqngbafqdaekbdfnm
 ```
 Attendu : site `origin/main` = **3a1bc1c5** (« Mise en production 13 … ») ; Studio `main` = **e0f81a3** (constaté dans la VM
-le 07/12). Secret `COPILOT_VARIANTES_PROGRAMME` **absent**. Sinon s'arrêter.
+le 07/12). Secrets `COPILOT_VARIANTES_PROGRAMME` et `COPILOT_BILAN_MARCHAND` **absents** (ce plan ne les pose pas). Sinon s'arrêter.
 
 ## Étape 2 — Pousser les branches (accord d'Albé)
 ```powershell
@@ -134,7 +134,7 @@ if ($LASTEXITCODE -eq 0) { node scripts/taille-fonction.mjs copilot-chat --max 4
 if ($LASTEXITCODE -eq 0) { npx supabase functions deploy copilot-chat --project-ref fwvrqngbafqdaekbdfnm --yes }
 npx supabase functions deploy commande-image-v1 --project-ref fwvrqngbafqdaekbdfnm --yes
 ```
-Copie compacte de `copilot-chat` : VM 226 fichiers, **3 965 312 o** (marge 34,7 Ko sous 4 000 000) ; `TransportError` →
+Copie compacte de `copilot-chat` : VM 228 fichiers, **3 967 831 o** (marge **32,2 Ko** sous 4 000 000) ; `TransportError` →
 relancer la dernière commande telle quelle ; vérifier `functions list` (VERSION augmentée). Garder `--no-verify-jwt` pour les trois premières
 (verify_jwt est false en production). Enchaîner aussitôt l'étape 5.1.
 Contrôle 401 anonyme (clé anon jamais affichée) :
@@ -183,9 +183,12 @@ Retour arrière : `git branch -f main e0f81a3` puis `git push --force-with-lease
    configurateur coche M17 (« Dossier banque », 0 €) ; devis = pack Faisabilité + dossier (1 190 jetons) ; valider ; à la fin,
    carte « Dossier de financement — prêt », bouton « Dossier banque » → PDF avec parcelle et programme renseignés.
    Brochure : M18 seul = 770 jetons.
-2. **Bilan marchand dans le chat** : « Je suis marchand de biens : achat 200 000 €, travaux 40 000 € HT, revente 300 000 €,
-   crédit 80 % à 4,8 %, 4 mois de travaux et 4 de vente ; quelle marge ? » → étape « Calcul du bilan marchand », marge sur
-   coût de revient ET sur CA, TRI, hypothèses [H] citées, aucun calcul de tête.
+2. **Bilan marchand** : l'outil est ÉTEINT (interrupteur non posé) → ne PAS l'attendre dans le chat. Vérifier seulement,
+   sur une analyse marchand avec travaux et « TVA à la revente » = exonérée, que Mimmo parle d'un budget travaux « saisi HT »
+   et « retenu au bilan (travaux TTC, revente exonérée) » ; avec « sur la marge » : « HT, retenu HT ». La question
+   « Je suis marchand de biens : achat 200 000 €, travaux 40 000 € HT, revente 300 000 €, crédit 80 % à 4,8 %, 4 mois de
+   travaux et 4 de vente ; quelle marge ? » sert à l'essai APRÈS allumage (étape 9) : étape « Calcul du bilan marchand »,
+   marge sur coût de revient ET sur CA, TRI, hypothèses [H], aucun calcul de tête.
 3. **Risques** : sans connexion, contrôle 401 de l'étape 4 ; connecté, ouvrir les 3 pages (Risques du marchand, Deal
    Center, Risques promoteur) → résultats affichés, aucun 401 dans la console.
 4. **Taux macro** : le LENDEMAIN après 06:10 UTC, `select series_key, count(*), max(rate_date) from public.macro_rates group by 1;`
@@ -220,7 +223,9 @@ powershell -ExecutionPolicy Bypass -File .\docs\mon-petit-promoteur\suppression-
 Syntaxe PowerShell jamais vérifiée par un interpréteur : la première commande (`-SauvegardeSeulement`) sert aussi de test.
 Retour arrière d'une fonction : `… -Restaurer <nom> -Depuis Sauvegarde -Date <AAAA-MM-JJ>` (ou `-Depuis Depot`).
 
-## Étape 9 — `COPILOT_VARIANTES_PROGRAMME` : **à décider par Albé après essai** (rien dans ce plan).
+## Étape 9 — `COPILOT_VARIANTES_PROGRAMME` et `COPILOT_BILAN_MARCHAND` : **à décider par Albé après essai** (rien dans ce plan).
+Pour un essai ultérieur du bilan marchand (après accord) : `npx supabase secrets set COPILOT_BILAN_MARCHAND=actif --project-ref fwvrqngbafqdaekbdfnm`,
+poser la question de l'étape 7.2 ; retour arrière : `npx supabase secrets unset COPILOT_BILAN_MARCHAND --project-ref fwvrqngbafqdaekbdfnm`.
 
 ## Retours arrière (ordre inverse)
 Migrations : `.rollback.sql` de 5.7 → 5.1 ; Studio : `main` sur e0f81a3 ; fonctions : redéploiement depuis 3a1bc1c5 ;

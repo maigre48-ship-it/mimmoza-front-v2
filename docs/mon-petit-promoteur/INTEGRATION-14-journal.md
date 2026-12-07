@@ -23,7 +23,9 @@ du Studio (extrait sur une branche d'une autre conversation) n'a pas été touch
 | 0f24cbc8 | banc de fiabilité : appel de risk-study-v1 avec une clé de service fictive (§ 2) |
 | 09a09c89 | journal et plan n° 14 (première version) |
 | 64b104cf | fusion chat-fiabilite-2 (70de82b7) — aucun conflit git (`index.ts`, `mission-carte-reels.ts` fusionnés automatiquement, M04 garde le texte « point d'adresse situé dans la parcelle » ; `dvf-comparables-v1` garde `exigerAppelant` ET le point vérifié) |
-| (ce commit) | journal et plan mis à jour pour chat-fiabilite-2 |
+| 128cf2ea | journal et plan mis à jour pour chat-fiabilite-2 |
+| 70bd460a | décisions d'Albé du 07/12 : `calculer_bilan_marchand` derrière `COPILOT_BILAN_MARCHAND` (éteint), goldens d'avant ; budget travaux libellé selon D-MB2 (§ 10) |
+| (ce commit) | journal et plan mis à jour (§ 10) |
 
 ## 2. Conflits et résolutions (les deux intentions gardées)
 **`src/spaces/investisseur/components/analyse/RentabilitePanel.tsx`** (BOM + CRLF côté main/sécurité, LF côté marchand) :
@@ -105,6 +107,8 @@ Faisabilité + dossier (1 190 jetons), M18 seul 770. Sur le code d'avant : 2 éc
 ouverture : contenu et prix (ex. Dossier banque sans M17, ou prix < 456 €).
 
 ## 4. Outil `calculer_bilan_marchand` (MARCHAND-BILAN-1 § 7)
+**Mis à jour par le § 10 (décisions d'Albé du 07/12) : l'outil est désormais derrière `COPILOT_BILAN_MARCHAND`, ÉTEINT par
+défaut, et les goldens sont revenus à ceux d'avant (meta-4). Ce § décrit le premier branchement (commit a436834b).**
 Choix : **outil allumé par défaut, sans interrupteur**. Un interrupteur aurait évité de toucher aux goldens, mais l'outil
 serait resté invisible aux utilisateurs (marchands de biens servis par le bilan promoteur, convention de marge
 différente). Le diff des goldens a été vérifié strictement limité à l'ajout (ci-dessous), d'où la régénération unique.
@@ -155,7 +159,7 @@ Banc PostgreSQL 16.15 jetable (conteneur de travail ; jamais Supabase) :
 ## 6. Tests (VM Linux, Node 22.23.5 ; une commande coupée n'est jamais comptée)
 | Suite | Résultat |
 |---|---|
-| Serveur (arbre final, avec chat-fiabilite-2) : 243 fichiers, un processus par fichier, `MAJ_GOLDEN` vide | **1 749 réussis, 16 échecs** = les 16 d'environnement connus (PGlite ×10 + conception-c9 n° 18, unpdf, agent-action-envoyer-v1, interior-architect-v1 ×4) |
+| Serveur (arbre final 70bd460a) : 245 fichiers, un processus par fichier, `MAJ_GOLDEN` vide | **1 757 réussis, 16 échecs** = les 16 d'environnement connus (PGlite ×10 + conception-c9 n° 18, unpdf, agent-action-envoyer-v1, interior-architect-v1 ×4) |
 | Goldens (sans régénération après l'unique MAJ du § 4 ; relancés après chat-fiabilite-2) | registre-golden 17/17, urbanisme 11/11, mission-carte 11/11, registre-integration 4/4, faisabilité allumée 10/10 |
 | chat-fiabilite-2 · marche1-chat · chatFiabilite2 (site) | 13/13 · 6/6 · 4/4 |
 | `securite-p0-bilan` · `rejeu` | 7/7 · 4/4 |
@@ -165,7 +169,7 @@ Banc PostgreSQL 16.15 jetable (conteneur de travail ; jamais Supabase) :
 | Front après chat-fiabilite-2 : fichiers qui importent documentModele / blocEtudeMarche / etudeMarche + chatFiabilite2 (6) | 56/56 (`npm test` complet à faire sous Windows : étape 0.2) |
 | tsc `copilot-chat/__outils__/tsc/tsconfig.index.json` | **0 erreur** |
 | tsc front ciblé (30 fichiers ajoutés / modifiés, `tsconfig.app.json`, types node + vite/client ; contrôlé sur une erreur volontaire) | **0 erreur** |
-| Copie compacte `copilot-chat` (arbre final) | **226 fichiers, 3 965 312 o** < 4 000 000 (main : 3 862 083 ; chat-fiabilite-2 seule : 3 880 414 ; avant elle : 3 946 981) ; `--verifier` 0 écart ; `taille-fonction` code 0 |
+| Copie compacte `copilot-chat` (arbre final 70bd460a) | **228 fichiers, 3 967 831 o** < 4 000 000 — **marge 32 169 o (32,2 Ko)** (main : 3 862 083 ; chat-fiabilite-2 seule : 3 880 414 ; avant le § 10 : 3 965 312) ; `--verifier` 0 écart ; `taille-fonction` code 0 |
 | Tailles | risk-study-v1 0,117 Mo ; dvf-comparables-v1 0,087 Mo ; macro-rates-refresh-v1 0,014 Mo |
 | Studio `tests/worker` (47 fichiers, `build:server` fait) | **397 / 402**, 5 échecs connus (briefFormes, interieursImage, privatifs, vis35PoseDessin, vis39TemoinFormeLibre) |
 | Studio vitest touchés : filmVisite2PassageAuNu, filmVisite2FenetresAjoutees, vis42CoquePassages | 18/18 |
@@ -184,7 +188,8 @@ export-report-v1, facade-ai-render, relire-plan-v1, rendu-travaux-v1, stream-est
 2. Migrations à décider : toutes listées au plan n° 14 (ordre, vérifications) ; TRUNCATE comprise.
 3. `COPILOT_VARIANTES_PROGRAMME` : après essai.
 4. Restent ouverts : D-MB6 / D-MB7 (barèmes rénovation, BT01), D6 / D8 de FILM-VISITE-2.
-5. Copie compacte de copilot-chat à 34,7 Ko du plafond : le prochain ajout devra être mesuré (ou le plafond revu).
+5. Copie compacte de copilot-chat à **32,2 Ko** du plafond : le prochain ajout devra être mesuré (ou le plafond revu).
+7. `COPILOT_BILAN_MARCHAND` : NON posé ; à décider après essai (§ 10).
 6. Second essai cadastral `code_arr` (Paris, Lyon, Marseille) : jamais testé en réel (essai du plan n° 14, étape 7.5).
 
 ## 9. Ménage et à savoir
@@ -193,6 +198,77 @@ Clones `$HOME/work/front-integ14`, `$HOME/work/studio-integ14.git`, `$HOME/work/
 `C:\Users\maigr\Dev\_mimmoza-agents\integ14\banc-pg.tgz` (copie de fichiers du dépôt, supprimable). Le renvoi `git fetch`
 vers le dépôt Windows du site a laissé un fichier `.git/objects/pack/pack-…keep` (suppression refusée dans le montage) :
 sans effet sur Git, supprimable à la main.
+
+## 10. Décisions d'Albé du 07/12 sur ce rapport (commit 70bd460a)
+
+**10.1 Goldens** — la régénération unique du commit a436834b est **acceptée a posteriori par Albé** (07/12). La règle ne
+change pas : aucune régénération sans accord préalable. Après le § 10.2, l'état éteint coïncide avec les goldens d'AVANT :
+les 22 fichiers (`__golden__/**`, `_shared/registre/registre.json`) sont remis à l'identique de `main` (`git checkout main --`),
+c'est-à-dire l'annulation exacte de la régénération (diff limité à l'outil, à sa consigne et à la version du registre,
+vérifié au § 4) ; aucun `MAJ_GOLDEN` ; `git diff main -- __golden__ registre.json` vide.
+
+**10.2 `calculer_bilan_marchand` derrière `COPILOT_BILAN_MARCHAND`, ÉTEINT par défaut** (patron de
+`COPILOT_VARIANTES_PROGRAMME` ; option choisie : état éteint = goldens d'avant meta-4, ce qui garde intacts les tests
+« allumé » existants et ne demande aucune régénération). Nouveau `copilot-chat/agent/bilan-marchand.ts` :
+`bilanMarchandActif` (« actif » seul), `OUTIL_BILAN_MARCHAND_DEF`, `outilsBilanMarchand`, `consigneBilanMarchand`,
+`executerOutilBilanMarchand`.
+`index.ts` — déclaration, AVANT
+```ts
+  {
+    // INTÉGRATION 14 (MARCHAND-BILAN-1 § 7) : moteur du bilan marchand de biens (_shared/finance/marchand/).
+    name: 'calculer_bilan_marchand',
+    …
+  },
+```
+APRÈS
+```ts
+  // INTÉGRATION 14 : bilan marchand de biens — AUCUN outil ajouté quand COPILOT_BILAN_MARCHAND n'est pas « actif ».
+  ...outilsBilanMarchand((k) => Deno.env.get(k)),
+```
+Aiguillage, AVANT `case 'calculer_bilan_marchand': { const r = executerBilanMarchandTchat(input); … }` dans le switch ;
+APRÈS (avant le switch, comme les autres interrupteurs ; aucun `case` : complétude du registre éteint inchangée)
+```ts
+  if (name === OUTIL_BILAN_MARCHAND && bilanMarchandActif((k) => Deno.env.get(k))) return executerOutilBilanMarchand(input) as ToolResult;
+```
+Consigne 4sexvicies, AVANT `…snapshot investisseur/marchand. Pour un MARCHAND DE BIENS (…) sans les recalculer. Pour un nouveau bilan,…`
+APRÈS `…snapshot investisseur/marchand. " + consigneBilanMarchand((k) => Deno.env.get(k)) + "Pour un nouveau bilan,…` (chaîne vide si éteint).
+Registre — AVANT `META_COPILOT.calculer_bilan_marchand = L('finance', …)` et `VERSION_REGISTRE = …+meta-5` ; APRÈS entrée dans
+`META_INTERRUPTEURS` (`construire({ famille: 'finance', gabarit: 'lecture', lit: ['bilan'], … })`) et `VERSION_REGISTRE = …+meta-4`
+(allumé : version suffixée `+calculer_bilan_marchand`). Routage et libellés inchangés (sans effet quand l'outil est absent).
+Tests : `integration14-marchand.test.ts` réécrit en mode ALLUMÉ (5 : outils = golden éteint + l'outil après
+calculer_bilan_financier ; prompt = golden éteint + la seule phrase ; registre = éteint + 1 entrée, version suffixée ;
+aiguillage + cas R1 « 36 717 € » ; routage + libellé) ; nouveau `integration14-marchand-eteint.test.ts` (2 : seule « actif »
+allume ; éteint = absent de TOOLS des 3 modes, du registre et du prompt). Le plan n° 14 ne pose PAS l'interrupteur.
+
+**10.3 Packs Dossier banque et Commercialisation** : restent fermés, rien changé.
+
+**10.4 Budget travaux (vérifié contre D-MB2)** — constat : `predictive_snapshot.travaux_budget` est TOUJOURS un montant HT
+(total du simulateur « HT », ou travaux saisis HT dans la Rentabilité ; le moteur ne le majore qu'en interne). D-MB2 :
+compté TTC (+20 % [H]) au bilan si la revente est exonérée, HT si elle est soumise à TVA. Le régime n'était pas transmis :
+ajout de `travaux_regime_tva_revente` au snapshot (site `buildPredictiveSnapshotForCopilot.ts`, lu dans les entrées
+persistées de la Rentabilité ; type corrigé « € TTC » → « € HT »). `index.ts`, AVANT (commit a436834b)
+```ts
+    lines.push(`- Budget total HT : ${ps.travaux_budget.toLocaleString('fr-FR')} €`);
+```
+APRÈS (`agent/budget-travaux.ts`, pur)
+```ts
+    lines.push(...lignesBudgetTravaux(ps.travaux_budget, ps.travaux_regime_tva_revente));
+```
+| Cas | Lignes envoyées au modèle (40 000 € saisis) |
+|---|---|
+| revente exonérée | « Budget travaux saisi HT : 40 000 € » + « Budget travaux retenu au bilan (travaux TTC, revente exonérée) : 48 000 € — TVA sur travaux 20 % [H] non récupérable (D-MB2) » |
+| TVA sur la marge | « Budget travaux HT : 40 000 € — retenu HT au bilan (revente soumise à TVA sur la marge, TVA sur travaux récupérable) » |
+| TVA sur le prix total | idem « … sur le prix total … » |
+| régime non renseigné (ex. budget lu dans le simulateur marchand) | « Budget travaux saisi HT : 40 000 € — régime de TVA de la revente non renseigné : compté TTC (+20 % [H]) si la revente est exonérée, HT si elle est soumise à TVA » |
+Jamais « HT » sur un montant qui contient de la TVA. Test `integration14-budget-travaux.test.ts` (5 : un par cas + absence
+de « Budget total TTC/HT » et transmission du régime par le site).
+
+**10.5 Contrôles relancés (arbre 70bd460a)** : goldens SANS régénération registre 17/17, urbanisme 11/11, mission-carte 11/11,
+registre-integration 4/4, faisabilité allumée 10/10, `_shared/registre/registre` 9/9, mission-carte-interrupteur 3/3 ;
+securite-p0-bilan 7/7 ; rejeu 4/4 ; chat-fiabilite-2 13/13 ; marche1-chat 6/6 ; integration14 5 + 2 + 5 ; banc 67 cas, 63
+verts, seul rouge FIA-A06, 0 régression ; `fiabilite.test` 5/5 ; tsc copilot-chat 0 ; tsc front ciblé (snapshot, types,
+contexte, libellés) 0 ; front libellés + fichiers qui lisent le snapshot 34/34 ; serveur 245 fichiers **1 757 réussis + 16
+échecs d'environnement connus** ; copie compacte **3 967 831 o (228 fichiers), marge 32,2 Ko** — à surveiller.
 
 ## Récapitulatif pour Codex
 ```
@@ -208,15 +284,20 @@ Ouverture M17/M18 (inclus 0 €) : patch MC-3 appliqué (VERSION_GRILLE 2026-12-
 dans supabase/migrations_a_decider (éditeur SQL) ; tests évolués : catalogue-table 1/3/7, mission 10/11, mission-carte-reel
 1/8, grilleCatalogue 4, grilleValidee 1/3 ; integration14-packs.test.ts : packs Dossier banque/Commercialisation fermés,
 non ouvrables tels quels (prix à revoir).
-calculer_bilan_marchand branché dans copilot-chat (allumé) : déclaration, aiguillage ok/partial + a_citer, consigne 4sexvicies,
-registre meta-5, routage, libellés ; « Budget total TTC » → HT. Goldens régénérés une fois, diff limité à l'ajout + version
-du registre. integration14-marchand.test.ts 4/4 (4 échecs avant).
+calculer_bilan_marchand derrière l'interrupteur COPILOT_BILAN_MARCHAND (« actif » seul allume ; ÉTEINT par défaut, secret NON
+posé) : agent/bilan-marchand.ts (outil après calculer_bilan_financier, aiguillage avant le switch, consigne 4sexvicies
+conditionnelle, META_INTERRUPTEURS, version suffixée +calculer_bilan_marchand) ; éteint = goldens et registre d'avant (meta-4,
+fichiers remis à l'identique de main, aucun MAJ_GOLDEN) ; la régénération unique faite plus tôt a été acceptée a posteriori par
+Albé (règle inchangée : aucune régénération sans accord préalable). Tests : integration14-marchand (allumé) 5/5,
+integration14-marchand-eteint 2/2. Budget travaux du contexte (D-MB2) : agent/budget-travaux.ts lignesBudgetTravaux —
+exonérée : « saisi HT » + « retenu au bilan (travaux TTC, revente exonérée) » ×1,20 [H] ; marge / prix total : HT retenu HT ;
+régime inconnu : saisi HT + règle ; snapshot travaux_regime_tva_revente ; integration14-budget-travaux 5/5.
 TRUNCATE : migrations_a_decider/20261207170000_integ14_revoquer_truncate(.sql/.rollback.sql/.verification.sql) — instantané
 sauvegardes_securite, REVOKE + ALTER DEFAULT PRIVILEGES ; aucune fonction ni code n'utilise TRUNCATE ; banc PG16 28 OK,
 retour arrière identique ; essai.sh 40 OK ; mc3 bouchon identique avec TRUNCATE révoqué.
-Tests : serveur 243 fichiers 1749 OK + 16 échecs d'environnement connus ; front 240 fichiers 1688 OK 0 échec (avant
+Tests : serveur 245 fichiers 1757 OK + 16 échecs d'environnement connus ; front 240 fichiers 1688 OK 0 échec (avant
 chat-fiabilite-2 ; fichiers touchés ensuite 56/56 ; npm test complet à faire sous Windows) ; goldens 17/11/11/4/10 ;
-securite-p0-bilan 7/7 ; rejeu 4/4 ; tsc copilot-chat 0 ; tsc front ciblé 0 ; copie compacte 3 965 312 o (34,7 Ko de marge) ; Studio tests/worker
+securite-p0-bilan 7/7 ; rejeu 4/4 ; tsc copilot-chat 0 ; tsc front ciblé 0 ; copie compacte 3 967 831 o (32,2 Ko de marge) ; Studio tests/worker
 397/402 (5 connus), vitest touchés 18/18, Python 19/19 ; copies Studio→site 0 écart.
 Déployer : site d'abord, puis risk-study-v1, dvf-comparables-v1, macro-rates-refresh-v1 (--no-verify-jwt), copilot-chat
 (compacte), commande-image-v1 ; puis migrations à l'éditeur SQL (grille MC-3 juste après copilot-chat, dossiers de parcelle,
