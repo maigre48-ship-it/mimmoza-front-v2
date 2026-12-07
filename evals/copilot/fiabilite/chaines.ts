@@ -10,7 +10,10 @@ import { avecFauxReseau, type AppelRelevé, type Route } from './fixtures/faux-r
 type Json = any;
 type Gestionnaire = (req: Request) => Promise<Response>;
 
-const RACINE = new URL('../../../', import.meta.url);
+/** Arbre visé : le dépôt courant, ou FIABILITE_RACINE (chemin absolu d'un autre arbre de travail, ex. une branche). */
+const RACINE = process.env.FIABILITE_RACINE
+  ? new URL(`file://${process.env.FIABILITE_RACINE.replace(/\\/g, '/').replace(/^([A-Za-z]:)/, '/$1').replace(/\/?$/, '/')}`)
+  : new URL('../../../', import.meta.url);
 const cache = new Map<string, Promise<unknown>>();
 
 /** Importe un module du dépôt une seule fois. `racine` permet de viser un autre arbre de travail (--racine). */
