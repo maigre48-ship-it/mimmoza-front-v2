@@ -66,6 +66,7 @@ import {
   formatPct,
   generateDefaultScenarios,
 } from "../../engine/strategyEngine";
+import { saisieDepuisInputs, scenarioRevente } from "../../engine/bilanMarchandAdaptateurs";
 import { fetchRiskFreeRate } from "../../services/macroRates.service";
 import { rendementBrutPct } from "../../engine/rendementBrut";
 import { DispositifFiscalCard } from "./DispositifFiscalCard";
@@ -233,10 +234,13 @@ function persistRentabiliteToSnapshot(
   // masquait l'erreur et la valeur persistée valait toujours `undefined`. D'où
   // les « — » du Deal Center et les lignes vides des exports PDF. Ils sont
   // désormais calculés ici, à partir des données réellement en portée.
-  const prixReventePersiste =
-    prixReventeEstime || deal.prixReventeEstime || deal.prixAchat || 0;
-  const margeBrute = prixReventePersiste - coutTotal;
-  const margeBrutePct = coutTotal > 0 ? (margeBrute / coutTotal) * 100 : undefined;
+  // MARCHAND-BILAN-1 : marge et coût de revient persistés = moteur unique du bilan
+  // marchand, avec les MÊMES saisies et défauts que le Deal Center (qui relit ces
+  // inputs) : la « marge brute » n'a plus deux valeurs selon l'écran.
+  const scenarioPersiste = scenarioRevente(saisieDepuisInputs(inputs));
+  const coutRevientPersiste = scenarioPersiste.coutTotal;
+  const margeBrute = scenarioPersiste.margeBrute;
+  const margeBrutePct = coutRevientPersiste > 0 ? scenarioPersiste.margePct : undefined;
 
   const computed: Record<string, unknown> = bestResult
     ? {
@@ -253,9 +257,9 @@ function persistRentabiliteToSnapshot(
         rendementBrut:
           rendementBrutPct(loyerMensuel, deal.prixAchat, travauxCanonical) ?? undefined,
         margeBrutePct,
-        coutProjet: coutTotal > 0 ? coutTotal : undefined,
+        coutProjet: coutRevientPersiste > 0 ? coutRevientPersiste : undefined,
         coutAchat: deal.prixAchat > 0 ? deal.prixAchat : undefined,
-        margeBrute: coutTotal > 0 ? margeBrute : undefined,
+        margeBrute: coutRevientPersiste > 0 ? margeBrute : undefined,
         rentabiliteLocalScore:
           bestResult.triEquity != null
             ? Math.max(0, Math.min(100, Math.round(bestResult.triEquity * 5)))
@@ -901,9 +905,29 @@ export default function RentabilitePanel({
     return v >= 0 ? str : `−${str}`;
   };
 
+  // MARCHAND-BILAN-1 : même calcul que la valeur persistée et que le Deal Center
+  // (frais de notaire, frais financiers compris) au lieu de « revente − prix − travaux ».
+  const dureeMoisAffichee = (() => {
+    const meilleur = bestResult ? scenarios.find((s) => s.id === bestResult.scenarioId) : scenarios[0];
+    return meilleur ? (meilleur.dureeAnnees ?? 10) * 12 : undefined;
+  })();
   const margeBruteRevente =
     prixReventeEstime > 0 && deal.prixAchat > 0
-      ? prixReventeEstime - deal.prixAchat - travauxEffective
+      ? scenarioRevente(
+          saisieDepuisInputs({
+            prixAchat: deal.prixAchat,
+            travauxUtilises: travauxEffective,
+            prixReventeCible: prixReventeEstime,
+            dureeMois: dureeMoisAffichee,
+            apportPersonnel,
+            montantPret,
+            tauxNominalAnnuelPct,
+            tauxAssuranceAnnuelPct,
+            fraisDossierEur,
+            fraisGarantieEur,
+            fraisCourtierEur,
+          }),
+        ).margeBrute
       : null;
 
   // ── Render ─────────────────────────────────────────────────────────

@@ -1,3 +1,5 @@
+import { tvaIncluse, tvaSurMarge } from "../../../../supabase/functions/_shared/finance/marchand/regles.ts";
+
 export type TaxRegime = "marchand" | "particulier" | "societe_is";
 
 export type VatMode = "none" | "margin" | "total";
@@ -138,11 +140,18 @@ export function computeNetAfterTaxes(input: DealInputs, tax: TaxConfig): TaxBrea
   // NB: si tu veux séparer travaux HT/TTC plus tard, on le fera (v2).
   let vatDue = 0;
 
+  // MARCHAND-BILAN-1 : règles du moteur unique (_shared/finance/marchand/regles.ts).
+  //  · total : le prix de revente est le prix payé par l'acquéreur, TVA comprise →
+  //    TVA = prix × t / (100 + t) (et non prix × t, qui la comptait sur un TTC) ;
+  //  · marge : CGI art. 268, BOI-TVA-IMM-10-20-10 § 240-270 → (prix de vente − prix
+  //    d'achat y compris droits de mutation) × t / (100 + t) ; les travaux et autres
+  //    frais NE sont PAS déduits (ils l'étaient), la marge est réputée TTC (elle était
+  //    taxée à t sur une base HT).
+  const vatRatePct = Math.max(0, nn(tax.vatRatePct));
   if (tax.vatMode === "total") {
-    vatDue = prixRevente * vatRate;
+    vatDue = tvaIncluse(prixRevente, vatRatePct);
   } else if (tax.vatMode === "margin") {
-    const margeAssiette = Math.max(0, prixRevente - prixAchat - travaux - autres);
-    vatDue = margeAssiette * vatRate;
+    vatDue = tvaSurMarge(prixRevente, prixAchat + dmto, vatRatePct);
   }
 
   const vatRecoverable = (travaux + autres) * vatRate * recoverPct;

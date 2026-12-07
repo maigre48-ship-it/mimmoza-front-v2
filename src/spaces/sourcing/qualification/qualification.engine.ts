@@ -3,6 +3,7 @@ import type {
   QualificationInput,
   QualificationResult,
 } from "./qualification.types";
+import { scenarioRevente } from "../../investisseur/engine/bilanMarchandAdaptateurs";
 
 export function computeQualification(
   input: QualificationInput
@@ -17,16 +18,22 @@ export function computeQualification(
     apport,
   } = input;
 
-  const fraisNotaire = prixAchat * (fraisNotairePct / 100);
-  const coutTotalOperation =
-    prixAchat + fraisNotaire + budgetTravaux + fraisDivers;
-
-  const margeBrute = prixReventeEstime - coutTotalOperation;
-
-  const margePct =
-    coutTotalOperation > 0 ? (margeBrute / coutTotalOperation) * 100 : 0;
-
-  const roi = apport > 0 ? (margeBrute / apport) * 100 : 0;
+  // MARCHAND-BILAN-1 : coût de revient et marge par le moteur unique du bilan marchand
+  // (même calcul que le Deal Center ; aucun frais financier saisi ici).
+  const sc = scenarioRevente({
+    prixAchat,
+    fraisNotaire: prixAchat * (fraisNotairePct / 100),
+    fraisDivers,
+    travauxBase: budgetTravaux,
+    fraisFinanciers: 0,
+    reventeBase: prixReventeEstime,
+    apport,
+    dureeAnnees: Math.max(0.5, dureeMois / 12),
+  });
+  const coutTotalOperation = sc.coutTotal;
+  const margeBrute = sc.margeBrute;
+  const margePct = sc.margePct;
+  const roi = sc.roiPct;
 
   const tri =
     coutTotalOperation > 0 && dureeMois > 0
@@ -83,7 +90,7 @@ export function computeQualification(
 
   return {
     coutTotalOperation: r2(coutTotalOperation),
-    fraisNotaire: r2(fraisNotaire),
+    fraisNotaire: r2(sc.fraisNotaire),
     margeBrute: r2(margeBrute),
     margePct: r2(margePct),
     roi: r2(roi),
