@@ -1925,15 +1925,87 @@ function risquesNonDisponibles(f: Record<string, JsonLibre>): string[] {
  * un PPRI non retourné au point n'est ni « aucun PPRI » ni « la parcelle est en zone inondable ». null si `ppri` n'est
  * pas vrai (comportement antérieur inchangé).
  */
-function consignePpri(inondation: JsonLibre): string | null {
+function consignePpri(inondation: JsonLibre, source?: unknown): string | null {
   if (inondation?.ppri !== true) return null;
+  // CHAT-FIABILITE-1 : risk-study résout `parcel_id` et `commune_insee` au CENTRE DE LA COMMUNE (geo.api) ; un test
+  // « au point » fait là ne dit rien de la parcelle.
+  if (pointTesteRisques(source).commune && typeof inondation.ppri_au_point === 'boolean') {
+    return 'PPRI sur la commune ; le point testé est le centre de la commune, pas la parcelle — position de la parcelle à vérifier sur la carte du PPRI. N’écris jamais « aucun PPRI », ni « la parcelle est en zone inondable ».';
+  }
   if (inondation.ppri_au_point === false) {
     return 'PPRI sur la commune, non retourné au point — à vérifier sur la carte du PPRI. N’écris jamais « aucun PPRI », ni « la parcelle est en zone inondable ».';
   }
   if (inondation.ppri_au_point === true) {
-    return 'PPRI retourné au point interrogé (un point de la parcelle) — la zone réglementaire reste à lire dans le PPRI. N’écris jamais « aucun PPRI ».';
+    return `PPRI retourné au point testé (${pointTesteRisques(source).libelle}) — la zone réglementaire reste à lire dans le PPRI. N’écris jamais « aucun PPRI », ni que toute la parcelle est en zone inondable.`;
   }
   return 'Un PPRI existe : n’écris jamais « aucun PPRI ».';
+}
+
+/**
+ * CHAT-FIABILITE-1 — point réellement testé par risk-study (`meta.location_source`). `parcel` et `insee` sont résolus au
+ * centre de la COMMUNE (geo.api, resolveCoordinates) ; `address` = adresse géocodée ; `coordinates` (ou source absente) =
+ * point transmis, le centre de la parcelle pour l'outil du chat (pointVerifie : centroïde cadastral ou parcelle ouverte).
+ */
+function pointTesteRisques(source: unknown): { libelle: string; commune: boolean } {
+  if (source === 'parcel' || source === 'insee') return { libelle: 'centre de la commune, pas la parcelle', commune: true };
+  if (source === 'address') return { libelle: 'adresse géocodée', commune: false };
+  return { libelle: 'centre de la parcelle', commune: false };
+}
+
+/**
+ * CHAT-FIABILITE-1 (banc de fiabilité, défaut n° 1, FIA-R03) — ligne « Inondation » quand un PPRI existe sur la commune.
+ * AVANT : « zone inondable ⚠️ (PPRI) » dès que la commune a un PPRI ou des arrêtés CatNat, même quand la recherche au
+ * point ne retournait pas le PPRI (Paris 16e, 29 avenue Georges Mandel) — la consigne voisine interdisait pourtant de
+ * l'écrire. La ligne ne dit plus que ce que la donnée établit.
+ */
+function lignePpriInondation(inondation: JsonLibre, source: unknown): string {
+  const pt = pointTesteRisques(source);
+  // Garde reprise de la correction proposée par FIABILITE-CORR-1 (journal § 6) : la consigne suit le fait, sur la même ligne.
+  const garde = ' — ne pas écrire « la parcelle est en zone inondable » ni « hors zone »';
+  let l: string;
+  let g = garde;
+  if (pt.commune && typeof inondation?.ppri_au_point === 'boolean') {
+    l = 'PPRI sur la commune ; le point testé est le centre de la commune, pas la parcelle — position de la parcelle à vérifier sur la carte du PPRI';
+  } else if (inondation?.ppri_au_point === true) {
+    l = `dans le périmètre du PPRI au point testé (${pt.libelle}) — zone réglementaire à vérifier`;
+    g = ' — ne pas étendre à toute la parcelle';
+  } else if (inondation?.ppri_au_point === false) {
+    l = 'PPRI sur la commune ; le point testé n’est pas dans son périmètre numérisé — à vérifier';
+  } else {
+    l = 'PPRI sur la commune ; point non testé — position de la parcelle à vérifier sur la carte du PPRI';
+  }
+  const n = inondation?.nb_arretes_inondation;
+  if (typeof n === 'number' && n > 0) l += ` ; ${n} arrêté(s) CatNat inondation sur la commune (historique communal, ne localise pas la parcelle)`;
+  return l + g;
+}
+
+/**
+ * CHAT-FIABILITE-1 — constats globaux de risk-study relayés au modèle (outil ET bloc d'étude), sans rien affirmer de
+ * plus fort que la donnée (risk-study < 1.3.0 les émet encore ; la correction à la source est le lot FIABILITE-CORR-1) :
+ * - « Niveau de risque global … » sur une couverture partielle → reformulé : score sur M critères sur N, aucun niveau
+ *   global à en tirer (FIA-R07 : « TRÈS FAIBLE (93/100) » à Paris 16e sans argiles) ;
+ * - « Aucun risque majeur identifié » avec une couverture partielle, un PPRI / PPR ou des arrêtés CatNat sur la commune
+ *   → retiré (FIA-R13 : Lyon 3e, PPRI communal et arrêtés inondation).
+ */
+function constatsGlobauxFiables(insights: JsonLibre[], scores: JsonLibre, data: JsonLibre): JsonLibre[] {
+  const partielle = scores?.coverage != null && scores.coverage !== 'ok';
+  const risqueCommunal = data?.inondation?.ppri === true
+    || (typeof data?.gaspar?.ppr_count === 'number' && data.gaspar.ppr_count > 0)
+    || (typeof data?.gaspar?.catnat_count === 'number' && data.gaspar.catnat_count > 0);
+  const out: JsonLibre[] = [];
+  for (const i of insights) {
+    const m = typeof i?.message === 'string' ? i.message : '';
+    if (/aucun risque majeur/i.test(m) && (partielle || risqueCommunal)) continue;
+    if (partielle && i?.category === 'global' && /^Niveau de risque global/i.test(m)) {
+      out.push({
+        type: 'warning', category: 'global',
+        message: `Score de sécurité global ${scores.global ?? 'n.c.'}/100 calculé sur ${scores.criteres_mesures ?? '?'} critère(s) sur ${scores.criteres_total ?? '?'} (couverture partielle) — aucun niveau de risque global ne doit en être tiré.`,
+      });
+      continue;
+    }
+    out.push(i);
+  }
+  return out;
 }
 
 /**
@@ -2011,7 +2083,7 @@ function summarizeRisks(raw: unknown): Record<string, unknown> {
       ...(data.inondation && 'ppri_au_point' in data.inondation ? { ppri_au_point: data.inondation.ppri_au_point ?? null } : {}),
       ...(texteCourt(data.inondation?.detail, 300) ? { detail: texteCourt(data.inondation?.detail, 300) } : {}),
       ...(typeof data.inondation?.nb_arretes_inondation === 'number' ? { nb_arretes_inondation: data.inondation.nb_arretes_inondation } : {}),
-      ...(consignePpri(data.inondation) ? { consigne: consignePpri(data.inondation) } : {}),
+      ...(consignePpri(data.inondation, meta.location_source) ? { consigne: consignePpri(data.inondation, meta.location_source) } : {}),
     },
     seisme: {
       zone: data.seisme?.zone ?? null,
@@ -2084,8 +2156,10 @@ function summarizeRisks(raw: unknown): Record<string, unknown> {
   }
 
   // Les insights sont déjà des phrases synthétiques rédigées : on les garde (limités).
-  if (insights.length > 0) {
-    out.insights = insights.slice(0, 12).map((i: JsonLibre) => ({
+  // CHAT-FIABILITE-1 : sauf les deux constats globaux plus forts que la donnée (voir constatsGlobauxFiables).
+  const constats = constatsGlobauxFiables(insights, scores, data);
+  if (constats.length > 0) {
+    out.insights = constats.slice(0, 12).map((i: JsonLibre) => ({
       type: i.type ?? null,
       categorie: i.category ?? null,
       message: i.message ?? null,
@@ -2407,7 +2481,9 @@ const CONSIGNE_PORTEE_PERIMETRE_PPR =
   'Le test ne porte que sur un point (centre de la parcelle) dans le périmètre numérisé du PPR : ni sur toute la parcelle, ' +
   'ni sur la zone réglementaire. N’écris jamais « formellement incluse », « la parcelle est dans le PPR » ni « entièrement » ; ' +
   'écris « le centre de la parcelle est situé dans le périmètre numérisé de … ; la zone réglementaire reste à lire dans le PPR ». ' +
-  'Si un PPR et sa révision figurent tous deux dans la liste, signale qu’ils coexistent.';
+  'Si un PPR et sa révision figurent tous deux dans la liste, signale qu’ils coexistent. ' +
+  '« parcelle_dans_perimetre: false » = PPR non retourné par la recherche au point : ce n’est pas une exclusion certaine, ' +
+  'écris « non retourné au point testé — à vérifier sur la carte du PPR », jamais « la parcelle est hors du PPR ».';
 
 function summarizePprDedicated(
   raw: unknown,
@@ -2434,7 +2510,11 @@ function summarizePprDedicated(
             portee_test_perimetre: texteCourt((root.stats as JsonLibre)?.portee_test_perimetre, 300),
             consigne_perimetre: CONSIGNE_PORTEE_PERIMETRE_PPR,
           }
-          : {}),
+          // CHAT-FIABILITE-1 : ppr-detail-v1 antérieur à RISQUES-4 rend déjà `parcelle_dans_perimetre` par PPR, sans la
+          // portée du test : la consigne accompagne alors les items, sinon « true » se lit « parcelle incluse ».
+          : (Array.isArray(root.items) && root.items.some((i: JsonLibre) => typeof i?.parcelle_dans_perimetre === 'boolean')
+            ? { consigne_perimetre: CONSIGNE_PORTEE_PERIMETRE_PPR }
+            : {})),
       },
     };
   }
@@ -10148,8 +10228,12 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
   const sc = s.scores_securite ?? {};
   const conf = s.confiance ?? {};
   const label = (v: unknown, nom: string) => (v == null ? `${nom} non mesuré` : `${nom} ${v}/100`);
+  // CHAT-FIABILITE-1 : un score global sur une couverture partielle se lit comme tel, sur la ligne même.
+  const globalPartiel = sc.global != null && conf.coverage != null && conf.coverage !== 'ok' && conf.criteres_total != null
+    ? ` (sur ${conf.criteres_mesures ?? 0}/${conf.criteres_total} critères — couverture partielle, pas un niveau de risque global)`
+    : '';
   const scParts = [
-    label(sc.global, 'global'),
+    `${label(sc.global, 'global')}${globalPartiel}`,
     label(sc.naturels, 'naturels'),
     label(sc.technologiques, 'technologiques'),
     label(sc.pollution, 'pollution'),
@@ -10163,7 +10247,11 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
     lines.push(`- Confiance : ${conf.criteres_mesures ?? 0} critère(s) mesuré(s) sur ${conf.criteres_total} (couverture ${conf.coverage ?? 'n.c.'})`);
   }
   if (Array.isArray(conf.categories_non_mesurees) && conf.categories_non_mesurees.length) {
-    lines.push(`- ⚠️ Catégories NON MESURÉES, exclues du score global : ${conf.categories_non_mesurees.join(', ')}. Le score global a été renormalisé sur les seules catégories mesurées — signale-le si tu commentes ce score, et ne conclus rien sur les catégories exclues.`);
+    // CHAT-FIABILITE-1 (suggestion FIABILITE-CORR-1) : score global null (risk-study ≥ 1.3.0, seuil de couverture) →
+    // « renormalisé » était faux ; on dit qu'il n'est pas calculé.
+    lines.push(sc.global == null
+      ? `- ⚠️ Catégories NON MESURÉES : ${conf.categories_non_mesurees.join(', ')}. Score global non calculé (couverture insuffisante) — ne donne aucune note globale et ne conclus rien sur ces catégories.`
+      : `- ⚠️ Catégories NON MESURÉES, exclues du score global : ${conf.categories_non_mesurees.join(', ')}. Le score global a été renormalisé sur les seules catégories mesurées — signale-le si tu commentes ce score, et ne conclus rien sur les catégories exclues.`);
   }
   if (Array.isArray(conf.categories_partielles) && conf.categories_partielles.length) {
     lines.push(`- Catégories PARTIELLEMENT MESURÉES (écris « partiellement mesuré », jamais « non mesuré » ni une note) : ${conf.categories_partielles.join(' ; ')}`);
@@ -10194,12 +10282,16 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
   // v1.1.0 : `zone_inondable` peut valoir null (GASPAR muet). Le `!= null`
   // d'origine laissait passer `false` et écrivait « hors zone » comme un fait.
   if (f.inondation?.zone_inondable == null) {
-    faits.push("Inondation : non mesuré (GASPAR indisponible) — ne pas conclure « hors zone »");
+    // CHAT-FIABILITE-1 : donnée indisponible = « non disponible » (jamais « hors zone »).
+    faits.push("Inondation : non disponible (GASPAR n'a pas répondu) — ne pas conclure « hors zone »");
   } else if (f.inondation.zone_inondable === false && f.gaspar_coverage === 'partial') {
     // CHAT-RISQUES-1 : GASPAR partiel = CatNat OU PPR n'a pas répondu ; « hors zone » n'est pas confirmé.
     faits.push("Inondation : NON CONFIRMÉ (GASPAR partiel : CatNat ou PPR n'a pas répondu) — ne pas conclure « hors zone »");
+  } else if (f.inondation.ppri === true) {
+    // CHAT-FIABILITE-1 (défaut n° 1) : PPRI au point / sur la commune seulement / point non testé — jamais « zone inondable ».
+    faits.push(`Inondation : ${lignePpriInondation(f.inondation, (rs.meta as JsonLibre)?.location_source)}`);
   } else {
-    faits.push(`Inondation : ${f.inondation.zone_inondable ? 'zone inondable ⚠️' : 'hors zone (donnée GASPAR confirmée)'}${f.inondation.ppri ? ' (PPRI)' : ''}`);
+    faits.push(`Inondation : ${f.inondation.zone_inondable ? 'zone inondable ⚠️' : 'hors zone (donnée GASPAR confirmée)'}`);
   }
   // CHAT-QUALITE-1 (RISQUES-4) : PPRI au point, phrase de la source, échelle communale de GASPAR.
   if (f.inondation?.consigne) faits.push(`PPRI : ${f.inondation.consigne}`);
@@ -10248,7 +10340,9 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
   compte(f.sites_pollues_sis, 'Sites pollués (SIS)', f.sites_pollues_sis?.count, f.sites_pollues_sis?.tronque);
   compte(f.cavites, 'Cavités', f.cavites?.count, f.cavites?.tronque);
   compte(f.mouvements_terrain, 'Mouvements de terrain', f.mouvements_terrain?.count, f.mouvements_terrain?.tronque);
-  if (f.feux_foret?.zone_risque != null) faits.push(`Feux de forêt : ${f.feux_foret.zone_risque ? 'zone à risque' : 'hors zone'}${f.feux_foret.obligation_debroussaillement ? ' (débroussaillement obligatoire)' : ''}`);
+  // CHAT-FIABILITE-1 : risk-study ne lit que le DÉPARTEMENT (liste interne) : ni « zone à risque » ni « hors zone » au
+  // point, et l'obligation de débroussaillement dépend de la distance aux bois et forêts.
+  if (f.feux_foret?.zone_risque != null) faits.push(`Feux de forêt : ${f.feux_foret.zone_risque ? 'département classé à risque (liste départementale Mimmoza, pas une mesure au point)' : 'département hors de la liste des départements à risque (évaluation départementale, pas une mesure au point)'}${f.feux_foret.obligation_debroussaillement ? ' — obligation légale de débroussaillement possible : à vérifier selon la distance aux bois et forêts (arrêté préfectoral)' : ''}`);
   else faits.push("Feux de forêt : NON MESURÉ (département non résolu) — ne pas conclure « hors zone »");
   if (f.gaspar_coverage === 'error' || f.gaspar_coverage === 'no_data') {
     faits.push("Arrêtés CatNat : NON MESURÉ (GASPAR indisponible) — ne pas écrire « 0 »");
