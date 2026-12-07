@@ -24,6 +24,8 @@ import { ouvrirLeStudio } from './CarteCommandeStudio';
 import { projetIdChat } from './projetChat';
 import { briefCourant, recapitulatif } from './briefCreatif';
 import { libelleStyleFacade, STYLES_FACADE_KIT, styleFacadeKit } from '@/lib/studio/styleFacade';
+import { getActiveStudyId } from '@/spaces/promoteur/shared/promoteurSnapshot.store';
+import { estProjetPromoteur, paramsTraceUsageMaison, USAGES_MAISON, usageChoisiDesTraces, usageMaisonRetenu, type UsageMaison } from './usageMaisonStudio';
 import './CarteHabillageProjet.css';
 
 /** Habillage de la conversation courante, d'après les traces relues (rechargement compris). */
@@ -78,6 +80,13 @@ export function CarteHabillageProjet({ messageId, type, onSend, integree }: Prop
   const messages = useCopilotStore((s) => s.messages);
   const remember = useCopilotStore((s) => s.rememberActionRun);
   const h = useHabillageProjet();
+  // FACADE-PMR-3 (décision d'Albé du 07/12/2026) — usage de la maison : choisi (trace), sinon « vente ou location » par
+  // défaut pour un projet de promoteur, sinon inconnu. Envoyé au Studio avec le dessin (MimmozIAPage › voirEn3D).
+  const runs = useCopilotStore((s) => s.actionRuns);
+  const usageChoisi = useMemo(() => usageChoisiDesTraces(runs), [runs]);
+  let stockage: Storage | null = null;
+  try { stockage = localStorage; } catch { stockage = null; }
+  const usage = usageMaisonRetenu(usageChoisi, estProjetPromoteur(conversationId, getActiveStudyId(), stockage));
   const [ouverts, setOuverts] = useState<Partial<Record<ThemeHabillage, boolean>>>({});
   const [modifie, setModifie] = useState<Partial<Record<ThemeHabillage, boolean>>>({});
   const [note, setNote] = useState<string | null>(null);
@@ -131,6 +140,17 @@ export function CarteHabillageProjet({ messageId, type, onSend, integree }: Prop
   const choisirStyle = (id: string) => {
     if (!styleFacadeKit(id)) return;
     tracer('matieres', 'choisi', `style de façade « ${libelleStyleFacade(id)} »`, null, id);
+  };
+
+  /** FACADE-PMR-3 — un clic sur un usage = trace de la conversation (rien n'est lancé ni débité ; le serveur l'ignore). */
+  const choisirUsage = (u: UsageMaison) => {
+    if (!attache) { setNote('Envoyez d’abord un message à Mimmo : le choix se range dans la conversation.'); return; }
+    const le = new Date().toISOString();
+    remember({
+      messageId: attache, actionKind: 'run_step', outcome: 'done', decidedBy: 'user', createdAt: le,
+      message: `Usage de la maison : ${USAGES_MAISON.find((x) => x.id === u)!.libelle.toLowerCase()}`,
+      params: paramsTraceUsageMaison(u, le),
+    });
   };
 
   const deleguer = (theme: ThemeHabillage) => {
@@ -197,6 +217,20 @@ export function CarteHabillageProjet({ messageId, type, onSend, integree }: Prop
           );
         })}
       </ul>
+      <div className="mz-hab__styles" role="group" aria-label="Usage de la maison">
+        <span className="mz-hab__styles-titre">Usage de la maison</span>
+        <div className="mz-hab__actions">
+          {USAGES_MAISON.map((u) => (
+            <button key={u.id} type="button" title={u.description} aria-pressed={usage.usage === u.id}
+              className={`mz-hab__btn${usage.usage === u.id ? ' is-actif' : ''}`} onClick={() => choisirUsage(u.id)}>
+              {u.libelle}{usage.usage === u.id && usage.source === 'defaut-promoteur' ? ' (par défaut : projet de promoteur)' : ''}
+            </button>
+          ))}
+        </div>
+        <span className="mz-hab__styles-note">{usage.source === 'inconnu'
+          ? 'Usage non indiqué : le contrôle d’accessibilité d’une maison dira « à vérifier selon l’usage (vente/location : obligatoire) ».'
+          : 'Sert au contrôle d’accessibilité d’une maison (unité de vie au niveau d’accès) ; le dessin ne change pas.'}</span>
+      </div>
       {note && <p className="mz-hab__note" role="status">{note}</p>}
       {!integree && onSend && (
         <div className="mz-hab__pied">
