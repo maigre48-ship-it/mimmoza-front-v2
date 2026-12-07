@@ -1,7 +1,7 @@
 {
   "format": "mimmoza-catalogue-commandes-studio",
   "version": 1,
-  "empreinte": "fnv1a32:2bde0238",
+  "empreinte": "fnv1a32:4c6df38f",
   "nombre": 176,
   "commandes": [
     {
@@ -2116,7 +2116,10 @@
             "enum": [
               "compacte",
               "equilibree",
-              "qualitative"
+              "qualitative",
+              "programme-a",
+              "programme-b",
+              "programme-c"
             ]
           }
         },
@@ -3975,11 +3978,48 @@
     {
       "id": "generer-variantes",
       "libelle": "Générer trois variantes",
-      "description": "Propose trois variantes (compacte, équilibrée, qualitative).",
+      "description": "Propose trois variantes (compacte, équilibrée, qualitative). Avec un programme imposé (programmes A, B, C du chat, ou sdpCible) : une variante par programme, implantée sur la parcelle avec les règles du Studio (reculs, hauteur, emprise), surfaces calculées par le Studio et écart avec le chat ; un programme qui ne tient pas est refusé avec sa raison.",
       "etape": "batiment",
       "params": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "programmes": {
+            "description": "Programme(s) imposé(s), JSON : jusqu’à trois programme_studio (A, B, C) de comparer_trois_programmes ({ \"A\": { sdp_cible_m2, typologies, nb_logements, shab_cible_m2, gabarit }, … }, liste, ou { variantes: [...] }) ; absent : trois variantes géométriques",
+            "type": "string"
+          },
+          "sdpCible": {
+            "description": "Surface de plancher cible d’un programme unique (m²)",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "typologies": {
+            "description": "Logements du programme unique par typologie (« T2:4, T3:6 »)",
+            "type": "string"
+          },
+          "gabarit": {
+            "description": "Gabarit maximal de la capacité (« R+2 »)",
+            "type": "string"
+          },
+          "hauteurMax": {
+            "description": "Hauteur maximale de la capacité (m)",
+            "type": "number",
+            "minimum": 2,
+            "maximum": 300
+          },
+          "empriseMax": {
+            "description": "Emprise au sol maximale de la capacité (m²)",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "sdpMax": {
+            "description": "Surface de plancher maximale autorisée (m²)",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10000000
+          }
+        }
       },
       "listes": [],
       "effets": {
@@ -3997,7 +4037,8 @@
         "detail": "aucun jeton débité par le Studio (calcul local) : seul le message du chat est facturé"
       },
       "exemples": [
-        "propose trois variantes"
+        "propose trois variantes",
+        "implante les trois programmes A, B et C"
       ],
       "chat": false,
       "contrat": null

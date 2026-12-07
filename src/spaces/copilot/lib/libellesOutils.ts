@@ -14,6 +14,8 @@ export const LIBELLES_OUTILS: Readonly<Record<string, string>> = {
   calculer_bilan_financier: 'Calcul du bilan financier',
   calculer_charge_fonciere: 'Calcul de la charge foncière',
   calculer_capacite: 'Calcul de la capacité du terrain',
+  // INTEGRATION-13 : outil de FAISABILITE-VARIANTES-1 (derrière l'interrupteur, éteint par défaut), absent de la table.
+  comparer_trois_programmes: 'Comparaison de trois programmes',
   web_search: 'Recherche sur Internet',
   web_fetch: 'Vérification d’une source',
   // Parcelle et urbanisme

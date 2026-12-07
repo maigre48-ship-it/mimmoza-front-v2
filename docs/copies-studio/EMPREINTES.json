@@ -2,7 +2,7 @@
   "format": "mimmoza.copies-studio",
   "version": 1,
   "note": "Écrit par mimmozia-studio/scripts/synchroniser-copies-site.mjs. Ne pas éditer à la main : modifier la source dans le Studio puis relancer le script.",
-  "commitStudio": "0c07d7fae4239cebfd018538a224606453a268e5",
+  "commitStudio": "e0f81a3148d893fe02422b6bdebc9345ac6a7c11",
   "dossiers": [
     {
       "cible": "supabase/functions/interior-architect-v1/moteur",
@@ -16,9 +16,9 @@
       "source": "src/core/echange/catalogueCommandesStudio.json",
       "cible": "src/spaces/promoteur/shared/echangeStudio/catalogueCommandesStudio.json",
       "mode": "identique",
-      "sha256Source": "6379d1b2e825f2ae1fd5690e22fefb1a0f4c756f6bbeaada7e63c5dcea9b791e",
-      "sha256Cible": "6379d1b2e825f2ae1fd5690e22fefb1a0f4c756f6bbeaada7e63c5dcea9b791e",
-      "octets": 229905
+      "sha256Source": "0a6b2c2e5aca390c3cfd27c110d212e7f67babead741b1df2316e7dcc9ef81a2",
+      "sha256Cible": "0a6b2c2e5aca390c3cfd27c110d212e7f67babead741b1df2316e7dcc9ef81a2",
+      "octets": 231810
     },
     {
       "source": "src/core/echange/pontCommandesStudio.ts",
@@ -312,9 +312,9 @@
       "source": "paquets/importPlans/importPlans.mjs",
       "cible": "supabase/functions/_shared/importPlans/importPlans.mjs",
       "mode": "identique",
-      "sha256Source": "ea079d42a156270b049a19b43dda7e002fc39c243ef10b9e905468216d34fe95",
-      "sha256Cible": "ea079d42a156270b049a19b43dda7e002fc39c243ef10b9e905468216d34fe95",
-      "octets": 2950995
+      "sha256Source": "10e8e708b14b4ef5cd8c9de738491ccf362ca952dc6f9202be7c52b33f3eeccd",
+      "sha256Cible": "10e8e708b14b4ef5cd8c9de738491ccf362ca952dc6f9202be7c52b33f3eeccd",
+      "octets": 2957404
     },
     {
       "source": "paquets/importPlans/LICENCES-TIERS.txt",

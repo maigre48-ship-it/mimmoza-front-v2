@@ -220,4 +220,9 @@ export const META_INTERRUPTEURS: Readonly<Record<string, MetaOutil>> = {
     lit: ['plu', 'risques', 'parcelle'], services: ['gpu-parcelle-v1', 'plu-reglement-v1', 'servitudes-gpu-v1', 'risques-v1', 'ppr-detail-v1', 'patrimoine-merimee-v1'],
     note: 'URBA-1 : règles extraites par le code (article, page, document), SUP et risques datés, enveloppe indicative ; jamais « conforme »',
   }),
+  // FAISABILITE-VARIANTES-1 — COPILOT_VARIANTES_PROGRAMME=actif : trois programmes chiffrés et comparés (calcul pur).
+  comparer_trois_programmes: construire({
+    famille: 'finance', gabarit: 'lecture', sansDebit: true, lit: ['plu', 'bilan', 'programme'],
+    note: 'FAISABILITE-VARIANTES-1 : capacité du code (calculer_capacite) + moteur de bilan unique pour 3 programmes, recommandation par règle écrite ; aucune lecture ni écriture, aucun débit (grille M06/M13 réservée à la mission à la carte, avec devis)',
+  }),
 };

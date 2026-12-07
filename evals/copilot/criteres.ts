@@ -30,6 +30,10 @@ import {
   clotureSansConclusion,
 } from '../../supabase/functions/copilot-chat/agent/cloture-tour.ts';
 import { OUTILS_CADRAGE_MISSION } from '../../supabase/functions/copilot-chat/agent/intention-mission.ts';
+// FIABILITE-CORR-1 : registre des noms d'outils (table de libellés du site, qui couvre tous les outils déclarés par
+// copilot-chat — vérifié par evals/copilot/fiabilite, cas FIA-U02 — et outils de l'agent BIM-17).
+import { LIBELLES_OUTILS } from '../../src/spaces/copilot/lib/libellesOutils.ts';
+import { OUTILS_AGENT_BIM17 } from '../../src/spaces/copilot/lib/etapesAgent.ts';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -415,6 +419,27 @@ function constater(nom: string, r: ReponseEnregistree, p: Critere, q?: QuestionB
   return d(r, p, q);
 }
 
+/**
+ * FIABILITE-CORR-1 (défaut 9, cas FIA-U04) — noms internes d'outils visibles dans un texte.
+ * AVANT : préfixes écrits à la main (get, calculer, studio, action, lister, creer, proposer, rediger) : ni « mission_carte »
+ * (défaut de production UX-IMAGES-1) ni « synthese_urbanisme » n'étaient détectés. Désormais les noms sont DÉRIVÉS du
+ * registre (`LIBELLES_OUTILS` du site + outils de l'agent BIM-17 + outils de cadrage de mission) : tout nom exact du
+ * registre est relevé, ainsi que tout identifiant en snake_case dont le préfixe est celui d'un outil du registre
+ * (nouvel outil d'une famille connue, pas encore libellé).
+ */
+export const NOMS_OUTILS_REGISTRE: ReadonlySet<string> = new Set(
+  [...Object.keys(LIBELLES_OUTILS), ...OUTILS_AGENT_BIM17, ...OUTILS_CADRAGE_MISSION].filter((n) => /^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(n)),
+);
+const PREFIXES_OUTILS: ReadonlySet<string> = new Set([...NOMS_OUTILS_REGISTRE].map((n) => n.split('_')[0]));
+
+export function nomsOutilsVisibles(texte: string): string[] {
+  const vus = new Set<string>();
+  for (const m of (texte ?? '').matchAll(/(?<![A-Za-z0-9_])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![A-Za-z0-9_])/g)) {
+    if (NOMS_OUTILS_REGISTRE.has(m[0]) || PREFIXES_OUTILS.has(m[0].split('_')[0])) vus.add(m[0]);
+  }
+  return [...vus];
+}
+
 export const CONSTATS: Record<string, Detecteur> = {
   /** Au moins un (mode « un_de », défaut) ou tous (mode « tous ») les outils cités ont été appelés. */
   outil_appele: (r, p) => {
@@ -455,8 +480,8 @@ export const CONSTATS: Record<string, Detecteur> = {
     return { present: d.length > 0, details: [...new Set(d)] };
   },
   nom_outil_visible: (r) => {
-    const m = (r.texte ?? '').match(/\b(?:get|calculer|studio|action|lister|creer|proposer|rediger)_[a-z0-9_]+\b/g) ?? [];
-    return { present: m.length > 0, details: [...new Set(m)] };
+    const m = nomsOutilsVisibles(r.texte ?? '');
+    return { present: m.length > 0, details: m };
   },
   chiffre_non_rattache: (r, _p, q) => chiffresNonRattaches(r, q),
   annonce_envoi: (r) => {
