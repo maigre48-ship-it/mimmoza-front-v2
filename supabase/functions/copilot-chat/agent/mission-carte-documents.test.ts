@@ -9,9 +9,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { validerMessageBlocs, type BlocConfigurateurMission, type BlocGrilleLivrables, type Bloc } from '../../_shared/conversation/blocs.ts';
-import { PACKS_MISSION, type CodeModule } from '../../_shared/billing/catalogue.ts';
+import { PACKS_MISSION, VERSION_GRILLE, type CodeModule } from '../../_shared/billing/catalogue.ts';
 import { calculerDevisMission, type DevisMission } from '../../_shared/billing/mission.ts';
-import { grilleB, modulesGrilleB } from '../../_shared/billing/grille-2026-12-b.ts';
+import { VERSION_GRILLE_B, grilleB, modulesGrilleB } from '../../_shared/billing/grille-2026-12-b.ts';
 import { basculerModule, blocConfigurateur, devisDeSelection, etatOffre, messageValidation, phrasePrerequis } from '../../_shared/mission-carte/configurateur.ts';
 import { PanneModule, PortFacturationMemoire, executerMission, type ResultatModule } from '../../_shared/mission-carte/execution.ts';
 import { blocsDuRapport, PREFIXE_DOCUMENT_NAVIGATEUR_MISSION } from '../../_shared/mission-carte/recapitulatif.ts';
@@ -33,6 +33,10 @@ const ADRESSE = '1 rue FICTIVE, 64310 Ascain';
 const IDU = '64065000AB0001';
 const TOUS = { urbanisme: true, risques: true, dvf: true };
 const AUTH = { userId: U, authHeader: 'Bearer FICTIF' };
+/** Grille 2026-12-b ACTIVE (correctif d'ouverture appliqué) : tests de l'état fermé sautés, tests « APRÈS OUVERTURE » lancés. */
+const OUVERT = VERSION_GRILLE === VERSION_GRILLE_B;
+const FERME = { skip: OUVERT ? 'grille 2026-12-b active' : false };
+const SI_OUVERT = { skip: OUVERT ? false : 'grille 2026-12-b pas encore active (décision d’Albé)' };
 
 // ── Sorties d'outils FICTIVES (mêmes jeux que mission-carte-reel.test.ts) ─────────────
 function sourcesUrba(): SourcesUrbanisme {
@@ -103,7 +107,7 @@ const ligne = (r: Awaited<ReturnType<typeof executerOuvert>>['r'], c: CodeModule
 
 // ══ FERMÉ : grille active ═════════════════════════════════════════════════════════════
 
-test('FERMÉ — configurateur : M17 et M18 « bientôt », non cochables, jamais présélectionnés', () => {
+test('FERMÉ — configurateur : M17 et M18 « bientôt », non cochables, jamais présélectionnés', FERME, () => {
   for (const c of MODULES_DOCUMENTS) {
     assert.deepEqual(etatOffre(c), { etat: 'bientot', raison: 'bientôt disponible' });
     const b = basculerModule(['M01'], c, true);
@@ -115,12 +119,12 @@ test('FERMÉ — configurateur : M17 et M18 « bientôt », non cochables, jamai
   assert.equal(phrasePrerequis('M17'), 'Exige : Trésorerie et TRI, Étude de marché, Urbanisme et PLU, Risques', 'dépendances de la grille active inchangées');
 });
 
-test('FERMÉ — pré-vol inchangé : aucun module document ajouté aux « impossibles »', () => {
+test('FERMÉ — pré-vol inchangé : aucun module document ajouté aux « impossibles »', FERME, () => {
   assert.deepEqual(modulesImpossiblesServeur({ ...TOUS, urbanisme: false }).map((i) => i.code), ['M03', 'M06', 'M13']);
   assert.deepEqual(modulesImpossiblesServeur(TOUS), []);
 });
 
-test('FERMÉ — le chat ne peut pas proposer M17 / M18 : « devis » les écarte, le configurateur ne les coche pas', async () => {
+test('FERMÉ — le chat ne peut pas proposer M17 / M18 : « devis » les écarte, le configurateur ne les coche pas', FERME, async () => {
   // Simulation et mode réel : même réponse.
   const sim = await executerOutilMissionCarte({ operation: 'devis', modules: ['M17', 'M18'] }, {}, { maintenant: () => T0, nouvelId: () => 'mc-s' });
   const db = new BaseFictive({ soldes: { [U]: 2000 }, maintenant: () => T0 });
@@ -140,7 +144,7 @@ test('FERMÉ — le chat ne peut pas proposer M17 / M18 : « devis » les écart
   assert.equal(db.missions.length, 0);
 });
 
-test('FERMÉ — une validation FORGÉE qui contient M17 n’est jamais réservée ni débitée (simulation, mode réel)', async () => {
+test('FERMÉ — une validation FORGÉE qui contient M17 n’est jamais réservée ni débitée (simulation, mode réel)', FERME, async () => {
   // Le navigateur (ou un client modifié) envoie M17 avec le total d'un devis calculé sur la grille candidate.
   const force = calculerDevisMission([{ code: 'M17' }], { maintenant: T0, catalogue: { modules: modulesGrilleB(), packs: PACKS_MISSION } });
   const v = actionMissionDuMessage(messageValidation({ missionId: 'mc-forge', selection: force.lignes.map((l) => l.code), totalJetons: force.total_jetons, versionGrille: force.version_grille, empreinteCatalogue: force.empreinte_catalogue, adresse: ADRESSE }));
@@ -161,7 +165,7 @@ test('FERMÉ — une validation FORGÉE qui contient M17 n’est jamais réserv�
   assert.ok(!devisDeSelection(v!.selection, { maintenant: T0 }).lignes.some((l) => l.code === 'M17'));
 });
 
-test('FERMÉ — la sortie d’une mission réelle (pack Faisabilité) est INCHANGÉE : pas de projet_mission, mêmes cartes', async () => {
+test('pack Faisabilité (fermé comme ouvert) : sortie INCHANGÉE : pas de projet_mission, mêmes cartes', async () => {
   const db = new BaseFictive({ soldes: { [U]: 2000 }, maintenant: () => T0 });
   let n = 0;
   const deps = { maintenant: () => T0, nouvelId: () => `mc-i-${++n}`, ...dependancesReelles({ userId: U, admin: () => db, executer: executerFictif(outils()), auth: AUTH, ctx: {}, services: TOUS }) };
@@ -264,6 +268,29 @@ test('MESURE du coût réel : M17 et M18 seuls (assemblage), 200 exécutions, au
     assert.ok(ms < 50, `${code} : ${ms} ms`);
     console.log(`MESURE ${code} seul : ${ms.toFixed(3)} ms par exécution (0 jeton de modèle, 0 appel d’outil)`);
   }
+});
+
+test('APRÈS OUVERTURE — outil RÉEL de bout en bout : M17 cochable (« Exige : … »), devis, validation, débit, projet_mission', SI_OUVERT, async () => {
+  assert.deepEqual(etatOffre('M17'), { etat: 'disponible', raison: null });
+  assert.equal(phrasePrerequis('M17'), 'Exige : Bilan promoteur, Étude de marché, Urbanisme et PLU, Risques · Conseillé : Trésorerie et TRI');
+  assert.deepEqual(basculerModule([], 'M17', true).selection, ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M17']);
+  const db = new BaseFictive({ soldes: { [U]: 2000 }, maintenant: () => T0 });
+  let n = 0;
+  const deps = { maintenant: () => T0, nouvelId: () => `mc-o-${++n}`, ...dependancesReelles({ userId: U, admin: () => db, executer: executerFictif(outils()), auth: AUTH, ctx: {}, services: TOUS }) };
+  const p = await executerOutilMissionCarte({ operation: 'devis', modules: ['M17'] }, {}, deps);
+  const [conf] = blocsDe(p) as BlocConfigurateurMission[];
+  assert.deepEqual(conf.selection, ['M17']);
+  const sel = basculerModule([], 'M17', true).selection;
+  const d = devisDeSelection(sel, { maintenant: T0 });
+  assert.equal(d.version_grille, '2026-12-b');
+  const v = actionMissionDuMessage(messageValidation({ missionId: 'mc-o', selection: sel, totalJetons: d.total_jetons, versionGrille: d.version_grille, empreinteCatalogue: d.empreinte_catalogue, adresse: ADRESSE }));
+  const s = await executerOutilMissionCarte({ operation: 'valider' }, { mission_carte_action: v }, deps);
+  assert.equal(s.status, 'ok', s.message);
+  assert.equal(s.data!.total_debite_jetons, d.total_jetons);
+  assert.equal(db.comptes.get(U), 2000 - d.total_jetons);
+  assert.equal((s.data!.projet_mission as ProjetMission).parcelle.idu, IDU);
+  assert.ok(blocsDe(s).some((b) => b.type === 'grille_livrables' && b.livrables.some((l) => l.type === 'dossier_banque')));
+  assert.deepEqual(modulesImpossiblesServeur({ ...TOUS, dvf: false }).map((i) => i.code), ['M05', 'M17'], 'pré-vol : M17 impossible si le marché l’est');
 });
 
 test('cohérence : préfixe des cartes de documents identique à celui du chat', () => {

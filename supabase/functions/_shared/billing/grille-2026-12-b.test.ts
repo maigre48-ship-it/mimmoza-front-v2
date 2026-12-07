@@ -17,9 +17,13 @@ const racine = fileURLToPath(new URL('../../../../', import.meta.url));
 const lire = (c: string) => readFileSync(racine + c, 'utf8');
 const RETOUR_B = 'supabase/migrations_a_decider/20261207120000_mc3_grille_2026_12_b_rollback.sql';
 const T0 = Date.UTC(2026, 11, 7, 12, 0, 0);
+/** Grille 2026-12-b ACTIVE (correctif d'ouverture appliqué) : les tests de l'état fermé sont alors sautés, ceux de l'état ouvert tournent. */
+const OUVERT = VERSION_GRILLE === VERSION_GRILLE_B;
+const FERME = { skip: OUVERT ? 'grille 2026-12-b active' : false };
+const SI_OUVERT = { skip: OUVERT ? false : 'grille 2026-12-b pas encore active (décision d’Albé)' };
 const catB = () => { const g = grilleB(); return { modules: g.modules, packs: g.packs, version: g.version }; };
 
-test('grille active INCHANGÉE : 2026-12-a, empreinte 0a393c07, M17 et M18 « bientôt » (rien ne change pour l’utilisateur)', () => {
+test('grille active INCHANGÉE : 2026-12-a, empreinte 0a393c07, M17 et M18 « bientôt » (rien ne change pour l’utilisateur)', FERME, () => {
   assert.equal(VERSION_GRILLE, '2026-12-a');
   assert.equal(empreinteCatalogue(), '0a393c07');
   assert.equal(empreinteCatalogue(grilleActive()), empreinteCatalogue());
@@ -28,7 +32,14 @@ test('grille active INCHANGÉE : 2026-12-a, empreinte 0a393c07, M17 et M18 « bi
   assert.equal(moduleMission('M18')!.statutOffre, 'bientot');
 });
 
-test('grille candidate : SEULS M17 et M18 changent (statut, dépendances, prix, exécutant) ; M14 et les packs inchangés', () => {
+test('APRÈS OUVERTURE : la grille active EST la grille 2026-12-b (même empreinte que la migration)', SI_OUVERT, () => {
+  assert.equal(empreinteCatalogue(), empreinteCatalogue(grilleB()));
+  assert.equal(catalogueEnSql(), catalogueEnSql(grilleB()));
+  assert.equal(moduleMission('M17')!.statutOffre, 'disponible');
+  assert.equal(moduleMission('M14')!.statutOffre, 'bientot');
+});
+
+test('grille candidate : SEULS M17 et M18 changent (statut, dépendances, prix, exécutant) ; M14 et les packs inchangés', FERME, () => {
   const b = grilleB();
   assert.equal(b.version, VERSION_GRILLE_B);
   assert.equal(b.packs, PACKS_MISSION);
@@ -75,7 +86,9 @@ test('devis de la grille candidate : M17 = pack Faisabilité + dossier inclus (1
   const br = calculerDevisMission([{ code: 'M18' }], { maintenant: T0, catalogue: catB() });
   assert.deepEqual(br.lignes.map((l) => `${l.code}:${l.prix_jetons}`), ['M01:90', 'M03:190', 'M06:490', 'M18:0']);
   assert.equal(br.total_jetons, 770);
-  // Sur la grille ACTIVE : fermés, aucune ligne.
+});
+
+test('grille ACTIVE fermée : M17 et M18 jamais dans un devis', FERME, () => {
   const ferme = calculerDevisMission([{ code: 'M17' }, { code: 'M18' }], { maintenant: T0 });
   assert.deepEqual(ferme.lignes, []);
   assert.deepEqual(ferme.indisponibles, [{ code: 'M17', raison: 'bientôt disponible' }, { code: 'M18', raison: 'bientôt disponible' }]);
@@ -88,8 +101,11 @@ test('variante payante (49 € / 29 €, à décider) : mêmes règles, M17 ajou
   assert.equal(d.lignes.find((l) => l.code === 'M17')!.tarif, 'plein');
 });
 
-test('migration À DÉCIDER : hors supabase/migrations (db push ne l’applique pas), bloc généré à l’octet, activation de 2026-12-b seule', () => {
+test('migration À DÉCIDER : hors supabase/migrations tant que la grille n’est pas ouverte (db push ne l’applique pas)', FERME, () => {
   assert.ok(!readdirSync(racine + 'supabase/migrations').some((f) => f.includes('mc3')), 'aucune migration MC3 dans supabase/migrations');
+});
+
+test('migration de la grille 2026-12-b : bloc généré à l’octet, activation de 2026-12-b seule', () => {
   const sql = lire(MIGRATION_B);
   const debut = sql.indexOf(DEBUT_BLOC);
   const fin = sql.indexOf(FIN_BLOC);
