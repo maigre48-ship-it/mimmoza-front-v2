@@ -10101,7 +10101,12 @@ function buildPredictiveSnapshotBlock(ps: NonNullable<MimmozaContext['predictive
   if (ps.georisques) {
     lines.push('### Géorisques [source: risk-study]');
     if (ps.georisques.nb_risques != null)        lines.push(`- Risques identifiés : ${ps.georisques.nb_risques}`);
-    if (ps.georisques.inondation != null)        lines.push(`- Zone inondable : ${ps.georisques.inondation ? 'OUI ⚠️' : 'non'}`);
+    // INTEGRATION-13 : ce booléen est calculé par le site (buildPredictiveSnapshotForCopilot) depuis l'étude risk-study
+    // enregistrée : vrai = `zone_inondable` OU `ppri` (PPRI et/ou arrêtés CatNat inondation sur la COMMUNE) ; faux = niveau
+    // « nul » (ni PPRI ni arrêté sur la commune). Donnée communale : jamais « Zone inondable : OUI » ni « non » secs.
+    if (ps.georisques.inondation != null)        lines.push(`- Inondation : ${ps.georisques.inondation
+      ? 'donnée communale — PPRI et/ou arrêté(s) CatNat inondation recensé(s) sur la commune ; exposition de la parcelle non déterminée — à vérifier (ne pas écrire « la parcelle est en zone inondable »)'
+      : 'donnée communale — aucun PPRI ni arrêté CatNat inondation recensé sur la commune ; exposition de la parcelle non déterminée (ne pas écrire « hors zone inondable »)'}`);
     if (ps.georisques.sismique != null)          lines.push(`- Zone sismique : ${ps.georisques.sismique}`);
     if (ps.georisques.retrait_gonflement)        lines.push('- Retrait-gonflement argiles : ⚠️ présent');
     if (ps.georisques.radon != null)             lines.push(`- Radon classe : ${ps.georisques.radon}`);
@@ -13525,4 +13530,5 @@ export { debitJetons, TIER_MODEL_ID, TIER_RATES, toolDispositifFiscal, worstCase
 // MARCHE-1 — lecture pour les tests (relais de l'étude de marché DVF) ; aucun effet sur le serveur.
 export { summarizeDvfDedicated };
 export { buildRiskStudyBlock, summarizeRisks };
+export { buildPredictiveSnapshotBlock };
 export { summarizePprDedicated };

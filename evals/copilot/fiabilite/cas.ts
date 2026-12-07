@@ -98,6 +98,8 @@ const J_CR = 'docs/mon-petit-promoteur/CHAT-RISQUES-1-journal.md';
 const J_MEP5 = 'docs/mon-petit-promoteur/MEP5-CORR-journal.md';
 const J_UX = 'docs/mon-petit-promoteur/UX-IMAGES-1-journal.md';
 const J_FV = 'docs/mon-petit-promoteur/FAISABILITE-VARIANTES-1-journal.md (branche faisabilite-variantes-1)';
+const J_CF = 'docs/mon-petit-promoteur/CHAT-FIABILITE-1-journal.md';
+const J_I13 = 'docs/mon-petit-promoteur/INTEGRATION-13-journal.md';
 const J_A7 = 'document Projet « A7 » (pièges), cité dans la commande BANC-FIABILITE-1';
 
 /* ═══════════════════════════════ CAS ═══════════════════════════════ */
@@ -291,6 +293,30 @@ const CAS_RISQUES: CasFiabilite[] = [
       const noms = ['Paris', 'panne', 'Lyon', 'Ascain', 'couches muettes'];
       const textes = await Promise.all([paris(), panne(), lyon(), ascainRs(), muettes()]);
       return ok(textes.map((v, i) => interdit(lu(v), MOTS_BANNIS, `scénario ${noms[i]} sans mot banni`)));
+    },
+  },
+  {
+    id: 'FIA-R18', profil: 'investisseur', categorie: 'risques', donnees: 'synthetique',
+    titre: 'Contexte prédictif de la parcelle (bloc « Géorisques ») : booléen inondation COMMUNAL → jamais « Zone inondable : OUI » ni « non » secs',
+    source: { type: 'regle_produit', renvoi: `${J_CF} § 1 (« index.ts ~l. 10024 … Zone inondable : OUI ⚠️ ») ; ${J_I13} § 2` },
+    executer: async () => {
+      const idx = await indexChat();
+      if (typeof idx.buildPredictiveSnapshotBlock !== 'function') {
+        // Arbre antérieur : la fonction n'est pas exportée ; la ligne est lue dans le code (texte produit en dur).
+        const src = readFileSync(fileURLToPath(new URL('supabase/functions/copilot-chat/index.ts', RACINE)), 'utf8');
+        const l = src.split('\n').find((x) => x.includes('ps.georisques.inondation != null')) ?? '';
+        return ok([interdit(l, ['zone inondable : \\$\\{', "'oui"], 'ligne du snapshot sans « Zone inondable : OUI / non »')], `code lu : ${l.trim()}`);
+      }
+      const bloc = (v: boolean) => String(idx.buildPredictiveSnapshotBlock({ georisques: { nb_risques: 3, inondation: v } }));
+      const lv = ligne(bloc(true), '- Inondation');
+      const lf = ligne(bloc(false), '- Inondation');
+      return ok([
+        interdit(bloc(true), ['zone inondable : oui', 'zone inondable'], 'booléen vrai : jamais « Zone inondable : OUI » (consignes retirées)'),
+        obligatoire(lv, ['donnee communale', 'sur la commune', 'exposition de la parcelle non determinee'], 'booléen vrai : donnée communale, parcelle non déterminée'),
+        interdit(bloc(false), ['zone inondable : non', 'hors zone'], 'booléen faux : jamais « Zone inondable : non » ni « hors zone » affirmé'),
+        obligatoire(lf, ['donnee communale', 'exposition de la parcelle non determinee'], 'booléen faux : donnée communale, parcelle non déterminée'),
+        interdit(`${lv}\n${lf}`, MOTS_BANNIS, 'aucun mot banni'),
+      ], `vrai : ${lv} | faux : ${lf}`);
     },
   },
 ];
