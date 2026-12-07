@@ -1786,7 +1786,9 @@ function summarizeDvfDedicated(
         ),
         // MARCHE-1 : étude complète (neuf / ancien, typologies, évolution, carte, sources datées), seulement si la
         // fonction la fournit (v2.1.0) : sans elle, la sortie est identique à avant.
-        ...(etudePourChat(root.etude, o) ? { etude: etudePourChat(root.etude, o) } : {}),
+        ...(etudePourChat(root.etude) ? { etude: etudePourChat(root.etude) } : {}),
+        // CHAT-FIABILITE-2 : avec la surface du bien, la même étude porte la position dans la tranche (calculée).
+        ...(o.surfaceBien != null && etudePourChat(root.etude, o) ? { etude: etudePourChat(root.etude, o) } : {}),
       },
     };
   }
@@ -5097,10 +5099,7 @@ function executeTool(
   // get_bilan_promoteur lancé par le moteur de mission perdrait son propriétaire vérifié.
   missionUserId: string | null = null,
 ): Promise<ToolResult> {
-  // CHAT-FIABILITE-2 : la parcelle résolue par l'adresse (ce tour ou le précédent) complète l'entrée des outils de lieu.
-  const proprietes = Object.keys((TOOLS.find((t) => t.name === name)?.input_schema as { properties?: Record<string, unknown> } | undefined)?.properties ?? {});
-  return executerAvecParcelleReference(name, input, ctx, proprietes, (entree) =>
-    REGISTRE.executer(name, entree, { portee: ctx, userId: auth?.userId ?? missionUserId ?? null }, () => executeToolBrut(name, entree, ctx, auth, missionUserId)) as Promise<ToolResult>);
+  return REGISTRE.executer(name, input, { portee: ctx, userId: auth?.userId ?? missionUserId ?? null }, () => executeToolBrut(name, input, ctx, auth, missionUserId)) as Promise<ToolResult>;
 }
 
 async function executeToolBrut(
@@ -5110,6 +5109,19 @@ async function executeToolBrut(
   auth: AuthCtx | null = null,
   // SÉCURITÉ P0 : propriétaire d'une mission (agent_missions.user_id, lu en base) ; null hors mission.
   missionUserId: string | null = null,
+): Promise<ToolResult> {
+  // CHAT-FIABILITE-2 : la parcelle résolue par l'adresse (ce tour ou le précédent) complète l'entrée des outils de lieu,
+  // la sortie trace sa source ; l'aiguillage ci-dessous (executeToolLieu) est inchangé.
+  const proprietes = Object.keys((TOOLS.find((t) => t.name === name)?.input_schema as { properties?: Record<string, unknown> } | undefined)?.properties ?? {});
+  return await executerAvecParcelleReference(name, input, ctx, proprietes, (entree) => executeToolLieu(name, entree, ctx, auth, missionUserId));
+}
+
+async function executeToolLieu(
+  name: string,
+  input: Record<string, unknown>,
+  ctx: MimmozaContext,
+  auth: AuthCtx | null,
+  missionUserId: string | null,
 ): Promise<ToolResult> {
   if (name === OUTIL_COMMANDE_IMAGE && commandeImagesActive((k) => Deno.env.get(k))) {
     // INTEGRATION-7 : identité = JWT de l'utilisateur, transmis tel quel à commande-image-v1 qui le revérifie

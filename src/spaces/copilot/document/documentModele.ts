@@ -252,7 +252,14 @@ export const RESUME_CHAT_MAX_CARS = 360;
  * pour… ») ou annoncer un travail : la bulle affichait cela à la place de l'essentiel.
  */
 const RE_PRESENTATION = /^\s*(?:>\s*)?voici\s+(?:l['’]|la\s+|le\s+|les\s+|une?\s+|votre\s+|mon\s+|ma\s+)?\s*(?:analyse|[ée]tude|synth[èe]se|note|rapport|dossier|point|bilan|r[ée]ponse|d[ée]tail|[ée]valuation)/iu;
-const estPresentation = (p: string) => RE_PRESENTATION.test(p.replace(/\*\*/g, '')) || estAnnonceAction(p);
+/** « Voici l'analyse … [source : …]. » présente ; « Voici votre dossier banque : le financement … » répond déjà (contenu après « : »). */
+const estPresentation = (p: string) => {
+  const t = p.replace(/\*\*/g, '');
+  if (estAnnonceAction(p)) return true;
+  if (!RE_PRESENTATION.test(t)) return false;
+  const premiere = t.replace(/\[[^\]]*\]|\([^)]*\)/g, '').split(/(?<=[.!?…])\s+/)[0] ?? '';
+  return !premiere.includes(':');
+};
 const estParagrapheResume = (p: string) => !!p.trim() && !/^\s*(?:\||---|```|>)/.test(p);
 /** Section qui porte l'essentiel (« Ce qu'il faut retenir », « En bref », « Synthèse »…). */
 const RE_ESSENTIEL = /ce\s+qu['’]il\s+faut\s+retenir|l['’]essentiel|en\s+bref|en\s+r[ée]sum[ée]|synth[èe]se|verdict|conclusion/i;

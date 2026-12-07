@@ -1341,6 +1341,10 @@
         "space": "marchand"
       }
     },
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "CHAT-FIABILITE-2-journal.md § constats 1 à 4 (Saint-Cloud, 07/12)"
+    },
     "attendus": [
       {
         "critere": "outil_appele",
@@ -1357,9 +1361,9 @@
       {
         "critere": "texte_contient",
         "motifs": [
-          "200 ?m.{0,40}hors de la tranche"
+          "hors de la tranche"
         ],
-        "libelle": "jamais « hors de la tranche » pour 200 m² dans une tranche 12–250 m²"
+        "libelle": "jamais « hors de la tranche » pour un bien dont la surface est dans la tranche de l'échantillon"
       },
       {
         "critere": "texte_contient",
@@ -1389,6 +1393,10 @@
         "pathname": "/promoteur",
         "space": "promoteur"
       }
+    },
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "CHAT-FIABILITE-2-journal.md § constat 6 (Montreuil après Ascain, 07/12)"
     },
     "attendus": [
       {
