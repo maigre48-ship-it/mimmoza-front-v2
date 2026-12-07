@@ -16076,6 +16076,7 @@ var InteriorRoomPlugin = {
 
 // src/plugins/archviz/RoomPlugin.ts
 var SLAB = 0.02;
+var JEU_PLAFOND_M = 5e-3;
 var buildRoom = (params2) => {
   const width = positive2(params2, "width", 4, 0.4);
   const depth = positive2(params2, "depth", 3, 0.4);
@@ -16090,7 +16091,7 @@ var buildRoom = (params2) => {
   ];
   if (withCeiling) {
     children.push(
-      avBox("av-room-ceiling", "Plafond", "INTERIOR_CEILING", { width, height: SLAB, depth }, { x: 0, y: height - SLAB / 2, z: 0 }, ceilingMaterialId, { part: "ceiling" })
+      avBox("av-room-ceiling", "Plafond", "INTERIOR_CEILING", { width, height: SLAB, depth }, { x: 0, y: height - JEU_PLAFOND_M + SLAB / 2, z: 0 }, ceilingMaterialId, { part: "ceiling" })
     );
   }
   if (skirting > 0.01) {
@@ -61941,9 +61942,32 @@ function enveloppe(pts2) {
   }
   return [...lo.slice(0, -1), ...hi.slice(0, -1)];
 }
-function reunirParOuvertures(pieces0, res, vue, ets, inc, lp5 = false) {
+function reunirParOuvertures(pieces0, res, vue, ets, inc, lp5 = false, lp6 = false) {
   const pieces = [...pieces0];
   const murs = new Map(res.murs.filter((m3) => m3.vue === vue).map((m3) => [m3.id, m3]));
+  const rideaux = lp6 ? [...murs.values()].filter((m3) => m3.preuve === "mur-rideau") : [];
+  const bandesFacade = /* @__PURE__ */ new Map();
+  const estBandeFacade = (q4) => {
+    if (!rideaux.length) return false;
+    const deja = bandesFacade.get(q4.id);
+    if (deja !== void 0) return deja;
+    let n16 = 0, k2 = 0;
+    const P2 = perimetre4(q4.anneau);
+    if (P2 > 0 && 2 * q4.surfaceM2 / P2 <= 0.5) {
+      q4.anneau.forEach((a3, i) => {
+        const b = q4.anneau[(i + 1) % q4.anneau.length];
+        const m3 = Math.max(1, Math.round(Math.hypot(b.x - a3.x, b.y - a3.y) / 0.1));
+        for (let j = 0; j < m3; j += 1) {
+          const pt5 = { x: a3.x + (b.x - a3.x) * (j + 0.5) / m3, y: a3.y + (b.y - a3.y) * (j + 0.5) / m3 };
+          k2 += 1;
+          if (rideaux.some((w2) => distanceAuContour2(pt5, [w2.a, w2.b]) <= w2.epaisseur / 2 + 0.1)) n16 += 1;
+        }
+      });
+    }
+    const r5 = k2 > 0 && n16 / k2 >= 0.3;
+    bandesFacade.set(q4.id, r5);
+    return r5;
+  };
   const ouvs = res.ouvertures.filter((o) => o.vue === vue).map((o) => {
     const m3 = murs.get(o.murId);
     if (!m3) return null;
@@ -61954,7 +61978,7 @@ function reunirParOuvertures(pieces0, res, vue, ets, inc, lp5 = false) {
   }).filter((x2) => x2 !== null);
   const etiqDe = (p3) => ets.filter((e) => dedans3(e.position, p3.anneau));
   const pc2 = (r5) => [[...r5.map((q4) => [q4.x, q4.y]), [r5[0].x, r5[0].y]]];
-  let reunies = 0, contoursDiscordants = 0;
+  let reunies = 0, contoursDiscordants = 0, bandes = 0;
   for (const p3 of [...pieces]) {
     if (!pieces.includes(p3)) continue;
     const es = etiqDe(p3).filter((e) => e.surface);
@@ -61977,7 +62001,9 @@ function reunirParOuvertures(pieces0, res, vue, ets, inc, lp5 = false) {
       sel.push(mieux);
       A5 += mieux.q.surfaceM2;
     }
-    if (!sel.length || Math.abs(A5 - sv) > (sel.every((x2) => x2.o) ? 0.1 : 0.08) * sv) continue;
+    if (!sel.length) continue;
+    const parContour = lp6 && Math.abs(A5 - sv) > (sel.every((x2) => x2.o) ? 0.1 : 0.08) * sv && Math.abs(A5 - sv) <= 0.15 * sv && sel.some((x2) => !x2.o) && sel.filter((x2) => !x2.o).every((x2) => estBandeFacade(x2.q));
+    if (!parContour && Math.abs(A5 - sv) > (sel.every((x2) => x2.o) ? 0.1 : 0.08) * sv) continue;
     const best = { sel, A: A5 };
     let u5 = [pc2(p3.anneau)];
     const pont = (q4) => {
@@ -61994,17 +62020,100 @@ function reunirParOuvertures(pieces0, res, vue, ets, inc, lp5 = false) {
     }
     const ext = u5.map((pg) => pg[0].slice(0, -1).map(([x2, y2]) => ({ x: x2, y: y2 }))).sort((a22, b2) => aire6(b2) - aire6(a22))[0];
     if (!ext) continue;
-    if (lp5 && Math.abs(aire6(ext) - sv) > (best.sel.every((x2) => x2.o) ? 0.1 : 0.08) * sv) {
+    if ((lp5 || parContour) && Math.abs(aire6(ext) - sv) > (best.sel.every((x2) => x2.o) ? 0.1 : 0.08) * sv) {
       contoursDiscordants += 1;
       continue;
     }
     const i0 = pieces.indexOf(p3);
-    pieces[i0] = { ...p3, anneau: ext, surfaceM2: best.A, geometrie: { ...p3.geometrie, source: `${p3.geometrie.source} ; r\xE9unie \xE0 ${best.sel.length} pi\xE8ce(s) sans \xE9tiquette ${best.sel.map((x2) => x2.o ? `par l\u2019ouverture ${x2.o.o.id}` : "accol\xE9e (sans ouverture reconnue)").join(", ")} (aire r\xE9unie ${fr4(best.A)} m\xB2, concordante avec la surface \xE9crite)` } };
+    pieces[i0] = parContour ? { ...p3, anneau: ext, surfaceM2: aire6(ext), geometrie: { ...p3.geometrie, source: `${p3.geometrie.source} ; r\xE9unie \xE0 ${best.sel.length} bande(s) sans \xE9tiquette le long d\u2019un mur-rideau (mur s\xE9parateur compris : aire du contour ${fr4(aire6(ext))} m\xB2, concordante avec la surface \xE9crite)` } } : { ...p3, anneau: ext, surfaceM2: best.A, geometrie: { ...p3.geometrie, source: `${p3.geometrie.source} ; r\xE9unie \xE0 ${best.sel.length} pi\xE8ce(s) sans \xE9tiquette ${best.sel.map((x2) => x2.o ? `par l\u2019ouverture ${x2.o.o.id}` : "accol\xE9e (sans ouverture reconnue)").join(", ")} (aire r\xE9unie ${fr4(best.A)} m\xB2, concordante avec la surface \xE9crite)` } };
+    if (parContour) bandes += 1;
     for (const x2 of best.sel) pieces.splice(pieces.indexOf(x2.q), 1);
     reunies += 1;
   }
   if (contoursDiscordants) inc.push({ id: `inc-reunions-ecartees-${vue}`, element: `niveau:${vue}`, gravite: "mineure", message: `${contoursDiscordants} r\xE9union(s) de pi\xE8ces \xE9cart\xE9e(s) : la somme des aires concordait avec la surface \xE9crite, mais pas l\u2019aire du contour r\xE9uni (mur englob\xE9).` });
+  if (bandes) inc.push({ id: `inc-bandes-facade-${vue}`, element: `niveau:${vue}`, gravite: "mineure", message: `${bandes} pi\xE8ce(s) r\xE9unie(s) \xE0 une bande \xE9troite SANS \xE9tiquette le long d\u2019un mur-rideau, \xE0 travers le mur qui les s\xE9pare : l\u2019aire du contour r\xE9uni (mur compris) concorde avec la surface \xE9crite.` });
   if (reunies) inc.push({ id: `inc-reunies-${vue}`, element: `niveau:${vue}`, gravite: "mineure", message: `${reunies} pi\xE8ce(s) r\xE9unie(s) \xE0 un espace voisin SANS \xE9tiquette (placard, dressing, d\xE9gagement) par l\u2019ouverture qui les relie : l\u2019aire r\xE9unie concorde avec la surface \xE9crite.` });
+  return pieces;
+}
+function fermerLeLongDesRideaux(pieces0, res, vue, ets, inc) {
+  const murs = res.murs.filter((m3) => m3.vue === vue);
+  const rideaux = murs.filter((m3) => m3.preuve === "mur-rideau");
+  if (!rideaux.length) return [...pieces0];
+  let barrieres = null;
+  const lesBarrieres = () => {
+    if (barrieres) return barrieres;
+    barrieres = [];
+    for (const m3 of murs) {
+      if (m3.preuve === "mur-rideau") continue;
+      const L = Math.hypot(m3.b.x - m3.a.x, m3.b.y - m3.a.y);
+      if (L < 0.05) continue;
+      const d3 = { x: (m3.b.x - m3.a.x) / L, y: (m3.b.y - m3.a.y) / L };
+      for (const [E, u5] of [[m3.b, d3], [m3.a, { x: -d3.x, y: -d3.y }]]) {
+        let jeu = null;
+        for (const w2 of rideaux) {
+          const Lw = Math.hypot(w2.b.x - w2.a.x, w2.b.y - w2.a.y);
+          if (Lw < 0.05) continue;
+          const dw = { x: (w2.b.x - w2.a.x) / Lw, y: (w2.b.y - w2.a.y) / Lw }, nw = { x: -dw.y, y: dw.x };
+          const den = u5.x * nw.x + u5.y * nw.y;
+          if (Math.abs(den) < Math.cos(10 * Math.PI / 180)) continue;
+          const t = ((w2.a.x - E.x) * nw.x + (w2.a.y - E.y) * nw.y) / den;
+          const face2 = t - w2.epaisseur / 2 / Math.abs(den);
+          if (face2 <= 0.02 || face2 > 0.6) continue;
+          const sx = (E.x + u5.x * t - w2.a.x) * dw.x + (E.y + u5.y * t - w2.a.y) * dw.y;
+          if (sx < -0.05 || sx > Lw + 0.05) continue;
+          if (jeu === null || face2 < jeu) jeu = face2;
+        }
+        if (jeu === null) continue;
+        const n16 = { x: -u5.y, y: u5.x }, h = m3.epaisseur / 2, F = { x: E.x + u5.x * (jeu + 0.01), y: E.y + u5.y * (jeu + 0.01) };
+        const r5 = [{ x: E.x - n16.x * h, y: E.y - n16.y * h }, { x: F.x - n16.x * h, y: F.y - n16.y * h }, { x: F.x + n16.x * h, y: F.y + n16.y * h }, { x: E.x + n16.x * h, y: E.y + n16.y * h }];
+        barrieres.push([[...r5.map((q4) => [q4.x, q4.y]), [r5[0].x, r5[0].y]]]);
+      }
+    }
+    return barrieres;
+  };
+  const pc2 = (r5) => [[...r5.map((q4) => [q4.x, q4.y]), [r5[0].x, r5[0].y]]];
+  const pieces = [...pieces0];
+  let fermees = 0;
+  for (const e of ets) {
+    if (!e.surface) continue;
+    const sv = e.surface.v;
+    const p3 = pieces.find((x2) => dedans3(e.position, x2.anneau));
+    if (!p3 || Math.abs(p3.surfaceM2 - sv) <= 0.1 * sv || p3.surfaceM2 < sv) continue;
+    const bs = lesBarrieres();
+    if (!bs.length) break;
+    let u5;
+    try {
+      u5 = index.difference(pc2(p3.anneau), ...bs);
+    } catch {
+      continue;
+    }
+    const comp = u5.map((pg) => pg[0].slice(0, -1).map(([x2, y2]) => ({ x: x2, y: y2 }))).find((r5) => dedans3(e.position, r5));
+    if (!comp || Math.abs(aire6(comp) - sv) > 0.08 * sv) continue;
+    if (ets.some((x2) => x2 !== e && x2.surface && dedans3(x2.position, comp))) continue;
+    let reste = null;
+    try {
+      const d3 = index.difference(pc2(p3.anneau), pc2(comp)).map((pg) => pg[0].slice(0, -1).map(([x2, y2]) => ({ x: x2, y: y2 }))).sort((a3, b) => aire6(b) - aire6(a3));
+      reste = d3[0] ?? null;
+    } catch {
+      continue;
+    }
+    const autres = ets.filter((x2) => x2 !== e && dedans3(x2.position, p3.anneau));
+    if (autres.length && (!reste || autres.some((x2) => !dedans3(x2.position, reste)))) continue;
+    const i0 = pieces.indexOf(p3);
+    const nouvelle = {
+      ...p3,
+      id: `${p3.id}/rideau-${fermees + 1}`,
+      anneau: comp,
+      surfaceM2: aire6(comp),
+      nom: null,
+      surfaceEcrite: null,
+      geometrie: { ...p3.geometrie, source: `${p3.geometrie.source} ; partie ferm\xE9e par le prolongement des murs int\xE9rieurs jusqu\u2019au mur-rideau (60 cm au plus) : aire ${fr4(aire6(comp))} m\xB2, concordante avec la surface \xE9crite` }
+    };
+    if (reste && autres.length) pieces.splice(i0, 1, nouvelle, { ...p3, anneau: reste, surfaceM2: aire6(reste) });
+    else pieces.splice(i0, 1, nouvelle);
+    fermees += 1;
+  }
+  if (fermees) inc.push({ id: `inc-fermees-rideau-${vue}`, element: `niveau:${vue}`, gravite: "mineure", message: `${fermees} pi\xE8ce(s) ferm\xE9e(s) en prolongeant les murs int\xE9rieurs jusqu\u2019au mur-rideau (60 cm au plus) : murs dessin\xE9s jusqu\u2019\xE0 une bande int\xE9rieure de la fa\xE7ade vitr\xE9e ; l\u2019aire de la partie ferm\xE9e concorde avec la surface \xE9crite.` });
   return pieces;
 }
 function construireNiveaux(res, preps, ctx) {
@@ -62089,7 +62198,8 @@ function construireNiveaux(res, preps, ctx) {
       return { ...e, position: q4 };
     });
     if (ancresSecours) inc.push({ id: `inc-ancres-${v2.id}`, element: `niveau:${v2.id}`, gravite: "mineure", message: `${ancresSecours} \xE9tiquette(s) dont le code ou le nom est pos\xE9 hors de tout contour ferm\xE9 (sur un mur) : rattach\xE9e(s) au contour qui contient le texte de leur surface (ou de leur nom).` });
-    const piecesLues = reunirParOuvertures(res.pieces.filter((p3) => p3.vue === v2.id), res, v2.id, ets, inc, LP5);
+    const piecesReunies = reunirParOuvertures(res.pieces.filter((p3) => p3.vue === v2.id), res, v2.id, ets, inc, LP5, LP5);
+    const piecesLues = LP5 ? fermerLeLongDesRideaux(piecesReunies, res, v2.id, ets, inc) : piecesReunies;
     const zonesM = ctx.zones && prep?.zones?.length ? prep.zones.map((z2) => {
       const r0 = z2.anneaux.reduce((b, x2) => aire6(x2) > aire6(b) ? x2 : b);
       const r5 = r0.map((q4) => ({ x: q4.x * k2 + v2.alignement.dx, y: q4.y * k2 + v2.alignement.dy }));
