@@ -29,7 +29,9 @@
 // liste des TYPES DE RISQUES et non des PPR : en production, la fonction présentait des risques comme des « PPR »
 // sans nom ni statut. APRÈS : points d'accès v1 actuels, sans jeton, /api/v1/gaspar/pprn|pprt|pprm (commune et
 // point) + fiche détaillée par idGaspar pour le statut et les dates (voir logique.ts).
-import { FAMILLES_PPR, itemsPpr, listeGaspar, urlPprCommune, urlPprDetail, urlPprPoint, type FamillePpr } from './logique.ts';
+import { FAMILLES_PPR, itemsPpr, listeGaspar, phrasePerimetrePpr, urlPprCommune, urlPprDetail, urlPprPoint, type FamillePpr } from './logique.ts';
+// RISQUES-4 : conversion arrondissement → commune centralisée (un seul module, testé).
+import { communeDeArrondissement } from '../_shared/georisques/insee.ts';
 const MAX_DETAILS = 8;
 const FETCH_TIMEOUT_MS = 9000;
 
@@ -174,10 +176,7 @@ function estArrondissementDe(code: string, codeGlobal: string): boolean {
 }
 /** Code de la commune globale dont `code` est un arrondissement municipal, sinon null. */
 function communeGlobaleDArrondissement(code: string): string | null {
-  for (const global of Object.keys(PLM_ARRONDISSEMENT_RE)) {
-    if (estArrondissementDe(code, global)) return global;
-  }
-  return null;
+  return communeDeArrondissement(code);
 }
 /** Rang de l'arrondissement (1..20) : Lyon tient sur 1 chiffre, Paris/Marseille sur 2. */
 function rangArrondissement(code: string, codeGlobal: string): number {
@@ -522,13 +521,9 @@ Deno.serve(async (req: Request) => {
 
     const summary =
       `${items.length} PPR concernent la commune (${nbApprouves} approuvé(s), ${nbPrescrits} autre(s)) : ${teteliste}${items.length > 4 ? '…' : ''}.` +
-      (hasPoint
-        ? (couvrants.length
-            ? ` La parcelle est DANS le périmètre de : ${couvrants.map((i: any) => i.nom_ppr).join(', ')}.`
-            : point
-              ? ` Aucun PPR n'est retourné par la recherche au point (périmètres numérisés seulement : un PPR sans périmètre numérisé n'est PAS exclu — vérifier le PPR).`
-              : ` Recherche au point indisponible : périmètre parcelle non testé.`)
-        : ' (Aucune coordonnée fournie : liste au niveau commune, périmètre parcelle non testé.)') +
+      // RISQUES-4 : AVANT « La parcelle est DANS le périmètre de : … » — lu « formellement incluse » par le chat. Le test
+      // porte sur UN point (centre cadastral) et sur le périmètre numérisé du PPR, pas sur sa zone réglementaire.
+      ' ' + phrasePerimetrePpr(items, { pointFourni: hasPoint, pointRepondu: !!point }) +
       ` ${NOTE_ZONAGE}` + suffixeRepli + suffixeAjustement;
 
     return json({
@@ -543,6 +538,8 @@ Deno.serve(async (req: Request) => {
         nb_prescrits_autres: nbPrescrits,
         test_perimetre_parcelle: hasPoint && !!point,
         nb_ppr_couvrant_parcelle: hasPoint && point ? couvrants.length : null,
+        // RISQUES-4 : portée exacte du test, pour qu'aucun lecteur n'écrive « parcelle formellement incluse ».
+        portee_test_perimetre: hasPoint && point ? "un point (centre de la parcelle) dans le périmètre numérisé du PPR — ni toute la parcelle, ni la zone réglementaire" : null,
         note_zonage: NOTE_ZONAGE,
         note_statut: "Un PPR approuvé est opposable (vaut servitude, annexé au PLU). Un PPR prescrit permet un sursis à statuer et l'application anticipée de mesures.",
         source: SOURCE,

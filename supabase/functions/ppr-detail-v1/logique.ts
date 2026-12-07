@@ -150,3 +150,32 @@ export function itemsPpr(p: {
   }
   return [...vus.values()];
 }
+
+// =============================================================
+// RISQUES-4 (04/12/2026) — phrase du test au point, sans surinterprétation.
+// Constat (chat, Ascain AI 0001) : « la parcelle est formellement incluse dans deux périmètres PPR ». Appel réel du
+// 04/12 : gaspar/pprn?latitude=43.34837&longitude=-1.62147 (centre de AI 0001) retourne BIEN les deux PPR
+// (64DDTM19870003 « PPR - ASCAIN », 64DDTM20160015 « PPRi - ASCAIN (révision) ») ; au centre de AP 0350
+// (43.3468, -1.6245) seule la révision est retournée. La donnée est donc juste, mais elle dit : « le point testé est dans
+// le périmètre numérisé », pas « toute la parcelle est en zone réglementée », et rien sur la zone (rouge, bleue…).
+// =============================================================
+export function phrasePerimetrePpr(
+  items: ReadonlyArray<Pick<PprNormalise, 'nom_ppr' | 'parcelle_dans_perimetre' | 'recherche_au_point' | 'revision_en_cours' | 'revise' | 'id_gaspar' | 'opposable' | 'statut'>>,
+  o: { pointFourni: boolean; pointRepondu: boolean },
+): string {
+  if (!o.pointFourni) return '(Aucune coordonnée fournie : liste au niveau commune, périmètre parcelle non testé.)';
+  if (!o.pointRepondu) return 'Recherche au point indisponible : périmètre parcelle non testé.';
+  const retournes = items.filter((i) => i.recherche_au_point === 'retourne');
+  if (!retournes.length) {
+    return "Aucun PPR n'est retourné par la recherche au point (périmètres numérisés seulement : un PPR sans périmètre numérisé n'est PAS exclu — vérifier le PPR).";
+  }
+  const revisesParAutre = new Set(items.filter((i) => i.revision_en_cours).flatMap((i) => i.revise));
+  const noms = retournes.map((i) => {
+    const etat = i.revision_en_cours ? 'révision en cours, non opposable à ce titre'
+      : i.id_gaspar && revisesParAutre.has(i.id_gaspar) ? `${i.statut ?? 'statut non publié'}, en cours de révision`
+      : i.statut ?? 'statut non publié';
+    return `${i.nom_ppr ?? 'PPR'} (${etat})`;
+  });
+  return `Le point testé (centre de la parcelle) est situé dans le périmètre numérisé de ${retournes.length > 1 ? `${retournes.length} PPR` : 'ce PPR'} : ${noms.join(' ; ')}. ` +
+    "Ce test porte sur un point et sur le périmètre du PPR : il ne dit pas que toute la parcelle est concernée, ni dans quelle zone réglementaire (rouge, bleue…) elle se trouve — à lire sur la carte de zonage du PPR.";
+}

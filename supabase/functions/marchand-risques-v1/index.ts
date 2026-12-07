@@ -1073,8 +1073,10 @@ serve(async (req: Request): Promise<Response> => {
     // -----------------------------------------------------------------------
     const sb = getSupabaseClient();
     const cacheKey = JSON.stringify({
-      v: 3, // RISQUES-4 : les entrées v2 d'un arrondissement PLM avaient GASPAR vide (code 75116 au lieu de 75056).
-      // RISQUES-3 : les entrées v1 pouvaient présenter une source muette en « non concerné »
+      v: 2, // RISQUES-3 : les entrées v1 pouvaient présenter une source muette en « non concerné »
+      // RISQUES-4 : nouvelle clé `insee` — les entrées précédentes d'un arrondissement PLM avaient GASPAR vide
+      // (code 75116 au lieu de 75056) ; elles ne sont plus relues.
+      insee: "plm-commune",
       lat: Math.round(lat * 100000) / 100000,
       lng: Math.round(lng * 100000) / 100000,
       rayon_m,
