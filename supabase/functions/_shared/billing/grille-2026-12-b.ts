@@ -15,6 +15,8 @@
 //     M13 Bilan promoteur (disponible), M13b devient « conseillé » ; prix : voir PRIX_PROPOSES ;
 //   · M18 Brochure : « bientot » → « disponible » ; dépendances : M14 Perspective (vente fermée, IMAGES-4) n'est plus
 //     exigée mais conseillée ; M06 Programme exigé (la brochure décrit le programme) ; prix : voir PRIX_PROPOSES ;
+//   · M17 et M18 : exécutant « edge » (assemblage dans copilot-chat, agent/mission-carte-documents.ts ; M18 était
+//     déclaré « moteur ») ;
 //   · M14 reste « bientot » (verrou de vente des images IMAGES-4 inchangé) ; packs inchangés (Dossier banque et
 //     Commercialisation restent « bientot » : ils contiennent des modules encore fermés).
 // =============================================================================
@@ -46,7 +48,7 @@ export const DEPENDANCES_PROPOSEES: Readonly<Record<'M17' | 'M18', readonly Depe
 /** Applique les changements de la grille 2026-12-b à une liste de modules (idempotent). */
 export function modulesGrilleB(base: readonly ModuleMission[] = MODULES_MISSION): ModuleMission[] {
   return base.map((m) => (m.code === 'M17' || m.code === 'M18')
-    ? { ...m, prixHT: PRIX_PROPOSES[m.code], statutOffre: 'disponible' as const, dependances: DEPENDANCES_PROPOSEES[m.code] }
+    ? { ...m, prixHT: PRIX_PROPOSES[m.code], statutOffre: 'disponible' as const, dependances: DEPENDANCES_PROPOSEES[m.code], executant: 'edge' as const }
     : m);
 }
 
