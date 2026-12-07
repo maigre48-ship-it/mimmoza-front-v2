@@ -13,6 +13,7 @@
 
 import { supabase } from "@/lib/supabaseClient";
 import type { MacroRate } from "../types/strategy.types";
+import { SOURCE_TAUX_REPLI } from "./macroRatesAffichage";
 
 // ─── Cache mémoire (5 min) ──────────────────────────────────────────
 
@@ -57,12 +58,14 @@ export async function fetchLatestMacroRate(
     .from("macro_rates_latest")
     .select("series_key, rate_date, value_pct, source")
     .eq("series_key", seriesKey)
-    .single();
+    // SÉCURITÉ-NETTOYAGE-1 : .maybeSingle() — 0 ligne (table macro_rates vide) n'est pas une
+    // erreur. Avec .single(), PostgREST répondait 406 (PGRST116) à chaque ouverture de la page.
+    .maybeSingle();
 
   if (error || !data) {
     console.warn(
-      `[macroRates] Impossible de récupérer le taux ${seriesKey}:`,
-      error?.message
+      `[macroRates] Taux ${seriesKey} non disponible :`,
+      error?.message ?? "aucune donnée BCE en base"
     );
     // Fallback: taux par défaut raisonnables
     return getFallbackRate(seriesKey);
@@ -96,10 +99,12 @@ function getFallbackRate(seriesKey: string): MacroRate {
     YC_10Y_AAA_EA: 2.85,
   };
 
+  // SÉCURITÉ-NETTOYAGE-1 : plus de date du jour inventée — le taux n'est pas mesuré.
+  // La page affiche « non disponible » (macroRatesAffichage.ts) ; la valeur reste l'hypothèse de calcul.
   return {
     seriesKey,
     valuePct: fallbacks[seriesKey] ?? 3.0,
-    rateDate: new Date().toISOString().slice(0, 10),
-    source: "fallback",
+    rateDate: "",
+    source: SOURCE_TAUX_REPLI,
   };
 }

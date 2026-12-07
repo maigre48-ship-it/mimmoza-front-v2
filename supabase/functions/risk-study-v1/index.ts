@@ -97,6 +97,10 @@ import { aggregateRisk, aucunRisqueMajeurAutorise, couvertureScoreGlobal, faitsR
 // RISQUES-3 : toute réponse Géorisques est lue par lireGeorisques (statut, corps vide, 204, non JSON, réseau) — plus de res.json() nu.
 import { lireGeorisques } from '../_shared/georisques/lecture.ts';
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
+// SÉCURITÉ-NETTOYAGE-1 : verify_jwt = false en production → l'appelant est vérifié ici
+// (identifierAppelant ['service', 'utilisateur'] : copilot-chat, etude-parcelle-v1, smartscore-enriched-v3… avec la
+// clé de service ; le site avec le JWT de session). Clé anon seule ou aucun jeton → 401 JSON.
+import { exigerAppelant } from "../_shared/auth/exigerAppelant.ts";
 
 // ============================================================================
 // TYPES & CONSTANTS
@@ -1304,7 +1308,7 @@ function generateInsights(
 // MAIN HANDLER
 // ============================================================================
 
-serve(async (req: Request): Promise<Response> => {
+serve(exigerAppelant(["service", "utilisateur"], corsHeaders, async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders });
   }
@@ -1457,4 +1461,4 @@ serve(async (req: Request): Promise<Response> => {
     return new Response(JSON.stringify({ success: false, version: VERSION, error: String(err) }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
-});
+}));

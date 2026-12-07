@@ -42,6 +42,7 @@ import {
 
 import type { RentabiliteSnapshot } from "../../types/rentabilite.types";
 import { messageErreur } from "@/components/ui/messageErreur";
+import { entetesAppelFonction } from "@/lib/supabase/entetesFonction";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -111,9 +112,10 @@ async function runRiskStudy(deal: MarchandDeal): Promise<void> {
   const payload: Record<string, unknown> = { lat: geo.lat, lon: geo.lon, radius_km: 5 };
   if (geo.citycode) payload.commune_insee = geo.citycode;
   if (deal.address) payload.address = adresseStr;
+  // SÉCURITÉ-NETTOYAGE-1 : JWT de la session (la clé anon seule est refusée par risk-study-v1).
   const res = await fetch(`${SUPABASE_URL}/functions/v1/risk-study-v1`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${SUPABASE_ANON_KEY}`, apikey: SUPABASE_ANON_KEY },
+    headers: await entetesAppelFonction(SUPABASE_ANON_KEY),
     body: JSON.stringify(payload),
   });
   const result = await res.json();
