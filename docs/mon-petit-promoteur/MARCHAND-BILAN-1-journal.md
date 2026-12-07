@@ -10,13 +10,13 @@ aucun appel réel (seulement WebSearch / WebFetch pour les sources). `supabase/f
 | A1 | `investisseur/pages/deal-center/tabs/FinancialEngineTab.tsx` `computeLocalScenario` (route `/marchand-de-bien` → Deal Center) | site | coût = prix + prix × notaire % (défaut **8 %**) + divers + travaux + frais fin. (prêt × taux × durée + assurance + frais bancaires) ; marge = revente − coût ; marge % **coût** ; TRI = (1 + marge/apport)^(1/années) − 1 ; GO ≥ 15 % | référence de fait | **adaptateur** `scenarioRevente` |
 | A2 | `…/tabs/InvestmentPackTab.tsx` `computeLocalScenario` | site | copie littérale de A1 (prix / revente du deal prioritaires) | aucune avec A1, mais 2 copies | **adaptateur** |
 | A3 | `investisseur/components/analyse/RentabilitePanel.tsx` (route `/marchand-de-bien/analyse`) — valeur **persistée** `margeBrute`, `coutProjet` et pastille « Marge brute revente » | site | marge = revente − prix − travaux (ni notaire, ni frais financiers) | **oui** : prix 180 000, travaux 35 000, revente 280 000, prêt 150 000 à 4 % + 0,3 %, dossier 1 000, 24 mois → panneau **65 000 €**, Deal Center **36 700 €** (test « Panneau Rentabilité ») | **adaptateur** (même calcul que A1) |
-| A4 | `investisseur/engine/strategyEngine.ts` `computeScenarioResults` (VAN / TRI equity annuels, prêt amortissable) | site | revente = (prix revente + **30 % des travaux**) × inflation^N ; coût = prix + frais saisis + travaux | « +30 % des travaux » ajouté à un prix de revente déjà estimé : hypothèse cachée ; modèle investisseur long terme (2 à 20 ans) | **non modifié** → décision D-MB3 |
+| A4 | `investisseur/engine/strategyEngine.ts` `computeScenarioResults` (VAN / TRI equity annuels, prêt amortissable) | site | revente = (prix revente + **30 % des travaux**) × inflation^N ; coût = prix + frais saisis + travaux | « +30 % des travaux » ajouté à un prix de revente déjà estimé : hypothèse cachée ; modèle investisseur long terme (2 à 20 ans) | **D-MB3 appliquée** (§ 12) |
 | A5 | `marchand/pages/Sortie.tsx` (route `/marchand-de-bien/sortie`) | site | marge = revente − coût − portage (1 200 €/mois par défaut) ; TRI = (1 + marge/coût)^(12/durée) − 1 | **bogue** : lisait `computed.coutTotal / marge / dureeMois`, que A3 ne persiste pas (`coutProjet`, `margeBrute`, `inputs.dureeMois`) → coût 0, marge 0, durée 0 | **adaptateur** `referenceSortie` + `scenarioSortie` |
-| A6 | `marchand/services/taxEngine.ts` (+ `MarchandRentabilite.tsx`, **non routée**) | site | TVA sur marge = (revente − achat − **travaux − autres**) × **20 %** ; TVA totale = revente × 20 % ; notaire 8 % **et** DMTO 5,8 % cumulables | **fiscalement faux** (§ 2) : exemple BOFiP 80 000 / 50 000 / travaux 10 000 → 4 000 € au lieu de **5 000 €** ; 120 000 TTC → 24 000 au lieu de **20 000** | **adaptateur** (TVA par le moteur) ; page non routée conservée |
-| A7 | `marchand/pages/MarchandSortie.tsx` (**non routée**) | site | = A5 | — | conservée telle quelle |
-| A8 | `investisseur/engine/rentabilite.engine.ts` (**aucun import**) | site | TRI « linéaire » = marge/coût × 12/durée | nommé TRI, n'en est pas un | conservé (code mort, D-MB5) |
-| A9 | `sourcing/qualification/qualification.engine.ts` (QualificationPage) | site | coût = A1 sans frais financiers ; « TRI » linéaire (A8) ; GO si marge ≥ 15 %, ≥ 30 000 €, TRI ≥ 20 % | marge identique à A1 ; TRI linéaire ≠ TRI composé | **adaptateur** pour coût / marge ; TRI linéaire conservé (D-MB4) |
-| A10 | `marchand/services/exportPdf.ts` l. 555 | site | notaire par défaut **7,5 %** | 7,5 % ici, 8 % partout ailleurs | non modifié (D-MB1) |
+| A6 | `marchand/services/taxEngine.ts` (+ `MarchandRentabilite.tsx`, **non routée**) | site | TVA sur marge = (revente − achat − **travaux − autres**) × **20 %** ; TVA totale = revente × 20 % ; notaire 8 % **et** DMTO 5,8 % cumulables | **fiscalement faux** (§ 2) : exemple BOFiP 80 000 / 50 000 / travaux 10 000 → 4 000 € au lieu de **5 000 €** ; 120 000 TTC → 24 000 au lieu de **20 000** | **adaptateur** (TVA par le moteur) ; page non routée **supprimée** (D-MB5) |
+| A7 | `marchand/pages/MarchandSortie.tsx` (**non routée**) | site | = A5 | — | **supprimée** (D-MB5) |
+| A8 | `investisseur/engine/rentabilite.engine.ts` (**aucun import**) | site | TRI « linéaire » = marge/coût × 12/durée | nommé TRI, n'en est pas un | **supprimé** (D-MB5) |
+| A9 | `sourcing/qualification/qualification.engine.ts` (QualificationPage) | site | coût = A1 sans frais financiers ; « TRI » linéaire (A8) ; GO si marge ≥ 15 %, ≥ 30 000 €, TRI ≥ 20 % | marge identique à A1 ; TRI linéaire ≠ TRI composé | **adaptateur** pour coût / marge ; « TRI » renommé « rendement annuel simple » (D-MB4) |
+| A10 | `marchand/services/exportPdf.ts` l. 555 | site | notaire par défaut **7,5 %** | 7,5 % ici, 8 % partout ailleurs | **aligné** sur la règle par profil (D-MB1) |
 | A11 | `marchand/scoring/sourcingSmartScore.engine.ts` l. 214 | site | marge % sans frais financiers, notaire seulement s'il est saisi | proche de A3 | non modifié (score, pas un bilan) |
 | A12 | `investisseur/services/travauxCalculator.service.ts` + `travauxPricing.config.ts` (simulateur du site) | site | lots × prix unitaire (éco / standard / premium) × coef. complexité (1,00 → 1,55) ; aléas 10–25 % ; MOE 7/9/12 % en option ; montants **HT** (« Total HT » à l'écran) | — | **déplacés** dans `_shared/finance/marchand/travaux/` (inchangés), anciens chemins = réexports |
 | A13 | `supabase/functions/couts-renovation-v1` (outil `get_couts_renovation` du tchat) | serveur | autre catalogue (forfaits, fourchettes bas/haut), aléas 12 %, MO 8–12 % | **oui** : 60 m², complexité 1, cuisine + SDB + élec + plomberie complètes : simulateur « standard / lourde » **81 112 € HT (1 352 €/m²)** ; fonction serveur « lourde » **94 080 – 141 120 €** (1 568 – 2 352 €/m²) | non modifié (décision D-MB6) |
@@ -203,33 +203,128 @@ node --import ./scripts/crochets-tests.mjs --test src/spaces/investisseur/engine
 
 ## 11. Décisions pour Albé
 
-- **D-MB1** — Frais de notaire par défaut dans l'espace Marchand : 8 % (Deal Center, Rentabilité), 7,5 % (export PDF), alors
-  que le régime marchand sourcé donne 0,715 % + ≈ 1 % [H] ≈ **1,7 %**. Passer le défaut Marchand au régime « engagement de revendre » ?
-- **D-MB2** — Travaux des écrans pris comme coût définitif (sans TVA). Le simulateur produit du **HT** ; si la revente est
-  exonérée, la TVA n'est pas récupérable (+20 %). Le moteur sait le faire ; les adaptateurs l'ont neutralisé (`tvaPct: 0`).
-- **D-MB3** — `strategyEngine` (revente) ajoute 30 % des travaux au prix de revente estimé : supprimer ou rendre visible ?
-- **D-MB4** — Qualification Sourcing : « TRI » linéaire (seuil 20 %) ; passer au TRI composé du moteur (seuils à revoir) ?
-- **D-MB5** — `MarchandRentabilite.tsx`, `MarchandSortie.tsx` (non routées), `rentabilite.engine.ts` (non importé) : supprimer ?
-- **D-MB6** — Deux barèmes rénovation (simulateur du site / `couts-renovation-v1`) aux résultats différents, aucun indexé BT01 :
-  faire appeler le simulateur par `couts-renovation-v1` et dater le barème ?
-- **D-MB7** — BT01 septembre 2026 (139,1, source secondaire) à confirmer sur insee.fr avant mise à jour du Studio et de la table.
+Réponses explicites d'Albé du 07/12/2026 : D-MB1, D-MB2, D-MB3, D-MB4 et D-MB5 **appliquées** (§ 12).
+Restent ouvertes (documentées seulement) :
+- **D-MB6** — Deux barèmes rénovation (simulateur du site / `couts-renovation-v1`) aux résultats différents (A13), aucun
+  indexé BT01 ni daté : faire appeler le simulateur par `couts-renovation-v1` et dater le barème ?
+- **D-MB7** — BT01 septembre 2026 (139,1, source secondaire) à confirmer sur insee.fr avant mise à jour du Studio
+  (`DERNIER_MOIS_BT01`) et de la table `indices_construction`.
+- Points relevés en appliquant D-MB3, hors du texte de la décision : le Deal Center / Pack (`saisieDepuisInputs`)
+  retombent encore sur le prix d'achat quand aucun prix de revente n'est persisté ; la stratégie « location » de
+  `strategyEngine` garde ce repli pour la valeur de sortie ; `QualificationPage.tsx` (non routée) garde un défaut de 8 %
+  dans son formulaire. À trancher.
+
+## 12. Décisions d'Albé du 07/12/2026 — application (commit 0e84b023)
+
+| Décision | Règle | Où |
+|----------|-------|----|
+| D-MB1 | Frais d'acquisition par défaut **selon le profil** : marchand de biens qui s'engage à revendre (5 ans, 2 ans pour une vente par lots) → TPF 0,715 % (sourcé) + émoluments 1 % [H] = **1,715 %** ; investisseur ou marchand sans engagement → **8 %** [H] (droit commun). Saisie prioritaire, hypothèse affichée. Profil saisi, sinon déduit de la stratégie (revente → marchand, location → investisseur) ; engagement saisi, sinon oui pour un marchand | `bilanMarchandAdaptateurs.fraisAcquisitionParDefaut` ; panneau Rentabilité (statut de l'acheteur, case « engagement de revendre », champ « Frais d'acquisition (%) » avec le défaut en indication et le texte d'hypothèse) ; Deal Center et Pack (fiche d'hypothèses) ; `strategyEngine` via `dealForCalc.fraisNotaire` ; **export PDF** (7,5 % retiré) |
+| D-MB2 | Travaux saisis HT ; comptés **TTC** (+20 % [H]) si la revente est exonérée, **HT** si elle est taxée (marge ou prix total) ; raison affichée | `entreesDepuisSaisie` (plus de `tvaPct: 0`) ; `raisonTvaTravaux` ; panneau Rentabilité (choix « TVA à la revente », montant retenu et raison) ; indication « Saisi HT ; compté TTC si la revente est exonérée » au Deal Center / Pack |
+| D-MB3 | Plus de « + 30 % des travaux » ; prix de revente par défaut = **prix DVF au m² × surface**, seulement si la surface du bien est dans la **tranche de surface** des ventes DVF (même règle que FIABILITE-CORR-1) ; sinon « non disponible » — TRI / VAN non calculés, jamais le prix d'achat | `strategyEngine.computeScenarioResults` (+ `prixReventeIndisponible`), stress tests, `mapSnapshotToDealInputs` ; nouveau `engine/prixReventeMarche.ts` ; panneau Rentabilité (priorité : saisie > prix du deal > prix DVF ; libellé de la source ou du motif ; pastille « TRI / VAN non disponibles ») |
+| D-MB4 | Choix : **renommer** (le plus simple et sûr : seuils de décision inchangés). « TRI » → « Rendement annuel simple » (marge / coût × 12 / durée) | `qualification.engine.ts` (raisons), `QualificationPage.tsx` (libellé). Champ `tri` conservé (données persistées) |
+| D-MB5 | Suppression après recherche : aucun import ni route (`App.tsx` route `sortie` → `pages/Sortie.tsx` ; seul `App.tsx.bak.20260112-122828` citait d'anciens noms, sur un fichier `pages/Rentabilite` inexistant) | `MarchandRentabilite.tsx`, `MarchandSortie.tsx`, `rentabilite.engine.ts` supprimés ; commentaires de `conventionsFinancieres.ts` et `rendementBrut.ts` mis à jour. `taxEngine.ts` conservé (corrigé et testé) |
+
+### Blocs AVANT → APRÈS
+
+`bilanMarchandAdaptateurs.ts`
+```ts
+// AVANT
+  const fraisNotairePct = num(raw.fraisNotairePct, DEFAULT_FRAIS_NOTAIRE_PCT);            // 8 % pour tous
+    travaux: { montantHT: num(f.travauxBase) * travauxFactor, tvaPct: 0 },               // coût définitif
+    regimeTvaRevente: "exoneree",
+// APRÈS
+  const fraisNotairePct = fraisAcquisitionParDefaut(raw).pct;                             // 1,715 % ou 8 %, saisie prioritaire
+    travaux: { montantHT: num(f.travauxBase) * travauxFactor },                          // TTC si exonérée, HT sinon
+    regimeTvaRevente: f.regimeTvaRevente ?? "exoneree",
+```
+`strategyEngine.ts`
+```ts
+// AVANT
+  const prixReventeEstime = safeNum(deal.prixReventeEstime || prixAchat);
+        const prixRevente = (prixReventeEstime + travauxInflated * 0.3) * Math.pow(1 + inflationMarche / 100, N);
+    prixReventeEstime: safeNum(deal.prixReventeEstime || deal.prixAchat) * 0.92,          // stress
+// APRÈS
+  if (coutTotal <= 0 || (scenario.strategy === "revente" && reventeSaisie <= 0)) { … prixReventeIndisponible: true }
+        const prixRevente = prixReventeEstime * Math.pow(1 + inflationMarche / 100, N);
+    prixReventeEstime: deal.prixReventeEstime > 0 ? deal.prixReventeEstime * 0.92 : revente ? 0 : deal.prixAchat * 0.92,
+```
+`RentabilitePanel.tsx`
+```ts
+// AVANT
+    prixReventeEstime: (deal.prixReventeEstime > 0 ? deal.prixReventeEstime : deal.prixAchat) || 0,   // défaut du champ
+          : deal.prixReventeEstime > 0 ? deal.prixReventeEstime : deal.prixAchat || 0,           // dealForCalc
+// APRÈS
+    prixReventeEstime: deal.prixReventeEstime > 0 ? deal.prixReventeEstime : 0,
+          : deal.prixReventeEstime > 0 ? … : deal.prixReventeCible > 0 ? … : reventeMarche.prixEur ?? 0,
+      fraisNotaire: deal.fraisNotaire > 0 ? deal.fraisNotaire : prixAchat × fraisAcq.pct / 100,
+```
+`exportPdf.ts`
+```ts
+// AVANT
+  const fraisNotaire = fraisNotaireExplicit ?? (prixAchat ? Math.round(prixAchat * 0.075) : undefined);
+// APRÈS
+  const fraisDefaut = fraisAcquisitionParDefaut({ strategy: pickStr(d, "strategy"), ...rentInputsFrais });
+  const fraisNotaire = fraisNotaireExplicit ?? (prixAchat ? Math.round(prixAchat * fraisDefaut.pct / 100) : undefined);
+```
+`qualification.engine.ts` / `QualificationPage.tsx`
+```ts
+// AVANT
+    raisons.push(`TRI ${tri.toFixed(1)}% ≥ 20%`);              <Metric label="TRI annualisé" … />
+// APRÈS
+    raisons.push(`Rendement annuel simple ${tri.toFixed(1)}% ≥ 20%`);   <Metric label="Rendement annuel simple" … />
+```
+
+### Tests adaptés (ils figeaient l'ancienne règle ; tous ajoutés par cette mission, aucun test antérieur du dépôt ne figeait 8 %, + 30 % ou les pages supprimées — recherche faite)
+
+`src/spaces/investisseur/engine/bilanMarchandAdaptateurs.test.ts` :
+```ts
+// AVANT  test("Deal Center / Pack : le moteur unique redonne les chiffres d'avant …")   const avant = avantDealCenter(f, rf, tf);
+// APRÈS  test("Deal Center / Pack : même formule qu'avant, travaux comptés TTC (D-MB2)") const avant = avantDealCenter(f, rf, tf * 1.2);
+
+// AVANT  inputs sans profil ; avantDealCenter(saisieDepuisInputs(inputs), 1, 1) ; proche(dealCenter, 36_700);
+// APRÈS  inputs { profilAcquereur: "investisseur", … } ; avantDealCenter(…, 1, 1.2) ; proche(dealCenter, 29_700);
+
+// AVANT  coutTotalOperation 231 400, margeBrute 48 600, margePct 21, tri 21
+// APRÈS  coutTotalOperation 238 400, margeBrute 41 600, margePct 17,45, tri 17,45 + raisons sans « TRI »
+```
+Nouveaux tests (même fichier) : D-MB1 (profil, saisie, écrans), D-MB1 export PDF, D-MB2, D-MB3 prix de marché (tranche,
+hors tranche, prix manquant, tranche inconnue), D-MB3 `strategyEngine` (flux −240 000 / +300 000 au lieu de +312 000 ;
+revente sans prix → `triEquity` null et `prixReventeIndisponible`), D-MB5 (fichiers absents).
+
+**Contrôle sur l'ancien code** : les 7 assertions de décision (D-MB1 écrans, D-MB1 PDF, D-MB2, D-MB3 ×2, D-MB4, D-MB5)
+lancées sur 413016b2 (worktree temporaire) : **7 / 7 échouent** (ancien : 16 000 ; 15 000 ; 243 430 ; flux 312 000 ;
+pas d'indisponibilité ; « TRI 21.0% ≥ 20% » ; fichier présent) ; sur 0e84b023 : **7 / 7 passent**.
+
+| Suite (arbre 0e84b023) | Résultat |
+|-------|----------|
+| `bilanMarchandAdaptateurs.test.ts` | **12 / 12** |
+| Front complet, 236 fichiers (lots ; 3 fichiers lents relancés seuls) | **1 672 réussis, 0 échec, 6 ignorés** |
+| Serveur complet, 236 fichiers | **1 702 réussis, 16 échecs** = les 16 d'environnement connus (mêmes fichiers qu'au § 8) |
+| tsc ciblé (15 fichiers : adaptateurs, `prixReventeMarche`, `strategyEngine`, Rentabilité, AnalysePage, Deal Center, Pack, Sortie, `taxEngine`, `exportPdf`, qualification + page, `marchand/mod.ts`) | **0 erreur** |
+
+À redéployer : toujours **aucune Edge Function** ; le site après fusion.
 
 ## Récapitulatif pour Codex
 
 ```
-MISSION MARCHAND-BILAN-1 (Mimmoza, dépôt mimmoza-front-v2, branche marchand-bilan-1 depuis mpp-integration-13 ebef6aaf ; non poussée, non déployée).
+MISSION MARCHAND-BILAN-1 (Mimmoza, dépôt mimmoza-front-v2, branche marchand-bilan-1 depuis mpp-integration-13 ebef6aaf ; tête 0e84b023 + journal ; non poussée, non déployée).
 Objectif : un moteur de bilan marchand de biens unique, déterministe, partagé site / serveur / tchat.
 Fait :
-- Nouveau module supabase/functions/_shared/finance/marchand/ : regles.ts (règles fiscales sourcées BOFiP : TPF 0,715 % si engagement de revendre CGI 1115 ;
-  TVA revente exonérée / sur marge / prix total selon BOI-TVA-IMM-10-20-10 ; marge = (prix de vente − prix d'achat y compris droits) × t/(100+t), travaux non déduits ;
-  hypothèses marquées [H]), bilan.ts (calculerBilanMarchand, prixAchatCible, lignesExportMarchand ; TRI mensuel via bilan/tri.ts), chat.ts (schéma + exécuteur d'un
-  outil calculer_bilan_marchand, NON branché), travaux/ (simulateur de travaux du site déplacé sans changement ; anciens fichiers src = réexports).
-- Écrans branchés via src/spaces/investisseur/engine/bilanMarchandAdaptateurs.ts : Deal Center et Pack (chiffres identiques), panneau Rentabilité (marge alignée
-  sur le Deal Center), page Sortie (bogue de lecture coutProjet/margeBrute corrigé), taxEngine (TVA conforme), qualification Sourcing (identique).
-- bilan/mod.ts et copilot-chat NON modifiés ; aucune Edge Function à redéployer.
-Tests : marchand/bilan.test.ts 15/15 ; bilanMarchandAdaptateurs.test.ts 6/6 ; serveur 236 fichiers 1 702 OK + 16 échecs d'environnement connus ; front 236 fichiers
-1 666 OK, 0 échec ; tsc ciblé 0.
-Reste : brancher calculer_bilan_marchand dans copilot-chat (journal § 7) ; décisions D-MB1 à D-MB7 (notaire par défaut, TVA travaux, +30 % travaux de strategyEngine,
-TRI linéaire de la qualification, pages mortes, deux barèmes rénovation, BT01 09/2026 = 139,1 à confirmer sur insee.fr puis mettre à jour le Studio).
+- Module supabase/functions/_shared/finance/marchand/ : regles.ts (TPF 0,715 % si engagement de revendre, CGI 1115, BOI-ENR-DMTOI-10-50 ;
+  TVA de revente exonérée / sur marge / prix total, BOI-TVA-IMM-10-20-10 ; hypothèses [H]), bilan.ts (calculerBilanMarchand, prixAchatCible,
+  lignesExportMarchand), chat.ts (outil calculer_bilan_marchand prêt, NON branché), travaux/ (simulateur du site déplacé, anciens fichiers = réexports).
+- Écrans via src/spaces/investisseur/engine/bilanMarchandAdaptateurs.ts : Deal Center, Pack, Rentabilité, Sortie, export PDF, qualification.
+- Décisions d'Albé du 07/12/2026 appliquées :
+  D-MB1 frais d'acquisition par défaut selon le profil (marchand + engagement de revendre 1,715 % ; sinon 8 % ; saisie prioritaire ; export PDF aligné) ;
+  D-MB2 travaux TTC si revente exonérée, HT si taxée, raison affichée ;
+  D-MB3 strategyEngine sans +30 % des travaux ; prix de revente = DVF €/m² dans la tranche de surface × surface (engine/prixReventeMarche.ts), sinon « non disponible » ;
+  D-MB4 « TRI » de la qualification renommé « rendement annuel simple » ;
+  D-MB5 MarchandRentabilite.tsx, MarchandSortie.tsx, rentabilite.engine.ts supprimés (aucun import ni route).
+- bilan/mod.ts et copilot-chat NON modifiés ; aucune Edge Function à redéployer (site seulement).
+Tests : marchand/bilan.test.ts 15/15 ; bilanMarchandAdaptateurs.test.ts 12/12 (3 tests de la mission adaptés, AVANT→APRÈS au journal § 12) ;
+contrôle des 7 assertions de décision : 7/7 échouent sur l'ancien code, 7/7 passent ; front 236 fichiers 1 672 OK, 0 échec ;
+serveur 236 fichiers 1 702 OK + 16 échecs d'environnement connus ; tsc ciblé 0.
+Reste : brancher calculer_bilan_marchand dans copilot-chat (journal § 7) ; D-MB6 (deux barèmes rénovation, pas de BT01) et D-MB7
+(BT01 09/2026 = 139,1 à confirmer sur insee.fr) ouvertes ; repli « prix d'achat » encore présent au Deal Center et en location (§ 11).
 Journal : docs/mon-petit-promoteur/MARCHAND-BILAN-1-journal.md.
 ```
