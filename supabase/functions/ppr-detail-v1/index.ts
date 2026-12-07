@@ -521,7 +521,7 @@ Deno.serve(async (req: Request) => {
 
     const summary =
       `${items.length} PPR concernent la commune (${nbApprouves} approuvé(s), ${nbPrescrits} autre(s)) : ${teteliste}${items.length > 4 ? '…' : ''}.` +
-      // RISQUES-4 : AVANT « La parcelle est DANS le périmètre de : … » — lu « formellement incluse » par le chat. Le test
+      // RISQUES-4 : AVANT, la phrase affirmait que la parcelle était « DANS » le périmètre — lu « formellement incluse » par le chat. Le test
       // porte sur UN point (centre cadastral) et sur le périmètre numérisé du PPR, pas sur sa zone réglementaire.
       ' ' + phrasePerimetrePpr(items, { pointFourni: hasPoint, pointRepondu: !!point }) +
       ` ${NOTE_ZONAGE}` + suffixeRepli + suffixeAjustement;
