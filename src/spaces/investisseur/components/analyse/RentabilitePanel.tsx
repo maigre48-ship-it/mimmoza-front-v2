@@ -67,6 +67,7 @@ import {
   generateDefaultScenarios,
 } from "../../engine/strategyEngine";
 import { fetchRiskFreeRate } from "../../services/macroRates.service";
+import { affichageTauxSansRisque } from "../../services/macroRatesAffichage";
 import { rendementBrutPct } from "../../engine/rendementBrut";
 import { DispositifFiscalCard } from "./DispositifFiscalCard";
 import { estDispositif } from "../../types/strategy.types";
@@ -964,18 +965,17 @@ export default function RentabilitePanel({
             </div>
           )}
 
-          {riskFreeRate && (
-            <div className="ml-auto text-right">
-              <p className="text-xs text-gray-400">Taux sans risque (ECB)</p>
-              <p className="text-sm font-semibold text-gray-700">
-                {formatPct(riskFreeRate.valuePct)}
-                <span className="text-xs text-gray-400 ml-1">
-                  {riskFreeRate.source === "fallback" ? "(fallback)" : ""}
-                </span>
-              </p>
-              <p className="text-xs text-gray-400">{riskFreeRate.rateDate}</p>
-            </div>
-          )}
+          {riskFreeRate && (() => {
+            // SÉCURITÉ-NETTOYAGE-1 : taux de repli → « non disponible » + hypothèse de calcul nommée.
+            const taux = affichageTauxSansRisque(riskFreeRate, formatPct);
+            return (
+              <div className="ml-auto text-right">
+                <p className="text-xs text-gray-400">Taux sans risque (ECB)</p>
+                <p className="text-sm font-semibold text-gray-700">{taux.principal}</p>
+                {taux.detail && <p className="text-xs text-gray-400">{taux.detail}</p>}
+              </div>
+            );
+          })()}
         </div>
       </div>
 
