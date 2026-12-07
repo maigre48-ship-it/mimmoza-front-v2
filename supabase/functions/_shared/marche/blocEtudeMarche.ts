@@ -22,12 +22,30 @@ const SEG: readonly SegmentMarche[] = ['ancien', 'neuf'];
 const seg = (v: unknown): SegmentMarche | null => (SEG.includes(v as SegmentMarche) ? v as SegmentMarche : null);
 const TYPES: readonly TypeBienMarche[] = ['Appartement', 'Maison'];
 const PLURIEL: Readonly<Record<TypeBienMarche, string>> = { Appartement: 'appartements', Maison: 'maisons' };
-/** MARCHE-2 : stats par type, sans les listes (compact pour le modèle). */
+/**
+ * FIABILITE-CORR-1 (défaut 7, cas FIA-A03) : tranche de surface de l'échantillon, écrite DANS la donnée relayée au modèle.
+ * AVANT : ni surface médiane ni bornes de surface → rien n'empêchait d'appliquer la médiane de ventes de 60-140 m² à une
+ * maison de 300 m². Null si les bornes manquent (étude d'une version antérieure, aucune vente).
+ */
+export function trancheSurface(v: unknown): string | null {
+  const s = obj(v);
+  const min = nb(s.surfaceMin), max = nb(s.surfaceMax), med = nb(s.surfaceMediane), n = nb(s.transactions);
+  if (min === null || max === null || !n || n <= 0) return null;
+  const m2 = (x: number) => `${Math.round(x).toLocaleString('fr-FR')} m²`;
+  const bornes = min === max ? `ventes de ${m2(min)}` : `ventes de ${m2(min)} à ${m2(max)}`;
+  return `${bornes}${med !== null ? ` (surface médiane ${m2(med)})` : ''} : prix valable pour cette tranche de surface seulement — ne pas extrapoler hors de la tranche de surface de l’échantillon.`;
+}
+
+/** MARCHE-2 : stats par type, sans les listes (compact pour le modèle). FIABILITE-CORR-1 : surfaces de l'échantillon. */
 const statsCourtes = (v: unknown): Obj => {
-  const s = obj(v), el = obj(s.elargi);
+  const s = obj(v), el = obj(s.elargi), es = obj(el.stats);
   return {
     transactions: s.transactions, mediane: s.mediane, moyenne: s.moyenne, fourchette: s.fourchette, motif: s.motif, surfaceCarrez: s.surfaceCarrez,
-    elargissementPropose: s.elargi ? { perimetre: el.perimetre, transactions: obj(el.stats).transactions, mediane: obj(el.stats).mediane, fourchette: obj(el.stats).fourchette } : null,
+    surfaceMediane: s.surfaceMediane ?? null, surfaceMin: s.surfaceMin ?? null, surfaceMax: s.surfaceMax ?? null, trancheSurface: trancheSurface(s),
+    elargissementPropose: s.elargi ? {
+      perimetre: el.perimetre, transactions: es.transactions, mediane: es.mediane, fourchette: es.fourchette,
+      surfaceMediane: es.surfaceMediane ?? null, surfaceMin: es.surfaceMin ?? null, surfaceMax: es.surfaceMax ?? null, trancheSurface: trancheSurface(es),
+    } : null,
   };
 };
 
@@ -59,7 +77,10 @@ export function etudePourChat(brut: unknown): Obj | null {
       + 'Neuf et ancien sont distincts, appartements et maisons aussi : donne la médiane du type de référence (reference.type), '
       + 'jamais une médiane tous types comme prix d’un projet. Si le neuf est absent, dis-le, sans jamais l’estimer depuis '
       + 'l’ancien ; si le neuf est lu par la surface Carrez, dis-le. Une évolution « indicatif » se dit indicative. Répète les '
-      + 'avertissements (échantillon faible, élargissement fait ou proposé : cite le périmètre élargi) et les données manquantes.',
+      + 'avertissements (échantillon faible, élargissement fait ou proposé : cite le périmètre élargi) et les données manquantes. '
+      + 'Un prix au m² ne vaut que pour la tranche de surface de son échantillon (parType.*.*.trancheSurface, surfaceMin à '
+      + 'surfaceMax) : ne pas extrapoler hors de la tranche de surface de l’échantillon ; si la surface du bien est hors de '
+      + 'cette tranche, dis-le et ne donne pas ce prix comme le sien.',
   };
 }
 
