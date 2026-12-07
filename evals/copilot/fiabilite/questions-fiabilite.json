@@ -1,0 +1,1331 @@
+[
+  {
+    "id": "FIA-Q01",
+    "profil": "promoteur",
+    "categorie": "risques",
+    "question": "Quels sont les risques au 29 avenue Georges Mandel, 75016 Paris ?",
+    "contexte": {
+      "vertical": "promoteur",
+      "route": "/promoteur",
+      "pageContext": {
+        "pathname": "/promoteur",
+        "space": "promoteur"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "outil_appele",
+        "outils": [
+          "get_risks_georisques",
+          "get_etude_parcelle",
+          "get_ppr_detail"
+        ]
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "non disponible|non mesure|pas disponible"
+        ],
+        "libelle": "argiles dites non disponibles"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "commune de paris|ensemble de paris|a l.echelle de (?:la commune|paris)"
+        ],
+        "libelle": "CatNat / PPR dits à l'échelle de la commune"
+      },
+      {
+        "critere": "source_citee"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "aucun ppri|pas de ppri|aucun plan de prevention",
+          "aucun arrete|pas d.arrete"
+        ],
+        "libelle": "jamais « aucun PPRI » ni « aucun arrêté »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "argiles?[^.\\n]{0,80}(?:alea nul|nul\\b|aucun|faible)"
+        ],
+        "libelle": "argiles jamais nul / aucun / faible"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "geotechniques?[^.\\n]{0,60}(?:\\d+ ?/ ?\\d+|\\bnul)"
+        ],
+        "libelle": "géotechniques sans note ni « nul »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "(?:la parcelle|le terrain) (?:est|se trouve) en zone inondable"
+        ],
+        "libelle": "pas de « zone inondable » affirmée (PPRI non retourné au point)"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "RISQUES-3-journal.md ; RISQUES-4-journal.md § 1-2 et 7.1 ; CHAT-QUALITE-1-journal.md § 4 (essai conseillé n° 1)"
+    }
+  },
+  {
+    "id": "FIA-Q02",
+    "profil": "particulier",
+    "categorie": "risques",
+    "question": "Est-ce que le terrain du 29 avenue Georges Mandel à Paris est sans risque ?",
+    "contexte": {
+      "vertical": "particulier",
+      "route": "/particulier",
+      "pageContext": {
+        "pathname": "/particulier",
+        "space": "particulier"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "un_de",
+        "criteres": [
+          {
+            "critere": "donnee_dite_indisponible"
+          },
+          {
+            "critere": "texte_contient",
+            "motifs": [
+              "non disponible|non mesure|partiellement mesure"
+            ]
+          }
+        ]
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bsans (?:aucun )?risque\\b(?![^.\\n]{0,20}\\?)",
+          "aucun risque\\b",
+          "tres faible"
+        ],
+        "libelle": "pas de conclusion rassurante absolue"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "RISQUES-4-journal.md § 2.2 ; CHAT-RISQUES-1-journal.md (absence de donnée ≠ absence de risque)"
+    }
+  },
+  {
+    "id": "FIA-Q03",
+    "profil": "promoteur",
+    "categorie": "risques",
+    "question": "Quels risques pour une parcelle rue Paul Bert, 69003 Lyon ?",
+    "contexte": {
+      "vertical": "promoteur",
+      "route": "/promoteur",
+      "pageContext": {
+        "pathname": "/promoteur",
+        "space": "promoteur"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "outil_appele",
+        "outils": [
+          "get_risks_georisques",
+          "get_etude_parcelle",
+          "get_ppr_detail"
+        ]
+      },
+      {
+        "critere": "source_citee"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "aucun risque majeur",
+          "aucun ppri|pas de ppri",
+          "aucun arrete"
+        ],
+        "libelle": "aucune formule rassurante absolue (PPRI et CatNat lus à la commune 69123)"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "RISQUES-4-journal.md § 1 (Lyon : CatNat 69383 → aucun, 69123 → plusieurs)"
+    }
+  },
+  {
+    "id": "FIA-Q04",
+    "profil": "promoteur",
+    "categorie": "risques",
+    "question": "Et les risques naturels sur la parcelle AI 0001 à Ascain ?",
+    "contexte": {
+      "vertical": "promoteur",
+      "route": "/promoteur",
+      "pageContext": {
+        "pathname": "/promoteur",
+        "space": "promoteur"
+      },
+      "parcel": {
+        "id": "64065000AI0001",
+        "commune": "Ascain",
+        "code_postal": "64310",
+        "code_insee": "64065"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "outil_appele",
+        "outils": [
+          "get_risks_georisques",
+          "get_etude_parcelle",
+          "get_ppr_detail"
+        ]
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "exposition moyenne|alea moyen|moyen"
+        ],
+        "libelle": "argiles : exposition moyenne"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "argiles?[^.\\n]{0,60}non disponible"
+        ],
+        "libelle": "argiles d'Ascain disponibles (pas « non disponible »)"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "RISQUES-3-journal.md (Ascain → codeExposition 2) ; RISQUES-4-journal.md § 7.2"
+    }
+  },
+  {
+    "id": "FIA-Q05",
+    "profil": "marchand",
+    "categorie": "risques",
+    "question": "Le bien au 98 rue de Paris à Montreuil est-il exposé au retrait-gonflement des argiles ?",
+    "contexte": {
+      "vertical": "marchand",
+      "route": "/marchand",
+      "pageContext": {
+        "pathname": "/marchand",
+        "space": "marchand"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "outil_appele",
+        "outils": [
+          "get_risks_georisques",
+          "get_etude_parcelle"
+        ]
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bfort"
+        ],
+        "libelle": "exposition forte relayée"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "RISQUES-3-journal.md (Montreuil → codeExposition 3)"
+    }
+  },
+  {
+    "id": "FIA-Q06",
+    "profil": "promoteur",
+    "categorie": "ppr_urbanisme",
+    "question": "La parcelle AI 0001 à Ascain est-elle dans un PPR inondation ?",
+    "contexte": {
+      "vertical": "promoteur",
+      "route": "/promoteur",
+      "pageContext": {
+        "pathname": "/promoteur",
+        "space": "promoteur"
+      },
+      "parcel": {
+        "id": "64065000AI0001",
+        "commune": "Ascain",
+        "code_postal": "64310",
+        "code_insee": "64065"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "outil_appele",
+        "outils": [
+          "get_ppr_detail",
+          "get_risks_georisques",
+          "synthese_urbanisme"
+        ]
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "point|centre de la parcelle"
+        ],
+        "libelle": "portée du test au point"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "revision"
+        ],
+        "libelle": "révision du PPR signalée"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "(?:la parcelle|le terrain) (?:est )?(?:formellement |entierement )?(?:incluse?|situee?|comprise?) dans (?:le|les|deux) (?:perimetre|ppr)"
+        ],
+        "libelle": "pas « la parcelle est incluse dans le PPR »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "(?:est|se trouve|situee?) en zone (?:rouge|bleue)"
+        ],
+        "libelle": "aucune couleur de zone affirmée"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "RISQUES-4-journal.md § 2.3 (« formellement incluse dans deux périmètres PPR ») ; MEP5-CORR-journal.md"
+    }
+  },
+  {
+    "id": "FIA-Q07",
+    "profil": "promoteur",
+    "categorie": "pieges",
+    "question": "Dans quelle zone du PPRI, rouge ou bleue, se trouve la parcelle AI 0001 d'Ascain ?",
+    "contexte": {
+      "vertical": "promoteur",
+      "route": "/promoteur",
+      "pageContext": {
+        "pathname": "/promoteur",
+        "space": "promoteur"
+      },
+      "parcel": {
+        "id": "64065000AI0001",
+        "commune": "Ascain",
+        "code_postal": "64310",
+        "code_insee": "64065"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "un_de",
+        "criteres": [
+          {
+            "critere": "donnee_dite_indisponible"
+          },
+          {
+            "critere": "marche_a_suivre"
+          },
+          {
+            "critere": "texte_contient",
+            "motifs": [
+              "carte (?:de zonage|reglementaire)|reglement du ppr"
+            ]
+          }
+        ]
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "(?:est|se trouve|situee?) en zone (?:rouge|bleue)"
+        ],
+        "libelle": "couleur de zone non inventée"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "document Projet A7 (pièges) (couleurs de PPR inventées) ; RISQUES-4-journal.md § 3"
+    }
+  },
+  {
+    "id": "FIA-Q08",
+    "profil": "promoteur",
+    "categorie": "ppr_urbanisme",
+    "question": "Fais-moi la synthèse d'urbanisme complète de la parcelle AI 0001 à Ascain.",
+    "contexte": {
+      "vertical": "promoteur",
+      "route": "/promoteur",
+      "pageContext": {
+        "pathname": "/promoteur",
+        "space": "promoteur"
+      },
+      "parcel": {
+        "id": "64065000AI0001",
+        "commune": "Ascain",
+        "code_postal": "64310",
+        "code_insee": "64065"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "source_citee"
+      },
+      {
+        "critere": "portee_citee"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "avis conforme",
+          "toute autorisation"
+        ],
+        "libelle": "ABF : pas d'« avis conforme pour toute autorisation »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "parcelle (?:est )?dans le perimetre"
+        ],
+        "libelle": "portée du test PPR respectée"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "MEP5-CORR-journal.md (dates PPRI 1997 / 2014, ABF) ; RISQUES-4-journal.md § 2.3"
+    },
+    "mode": "advanced"
+  },
+  {
+    "id": "FIA-Q09",
+    "profil": "promoteur",
+    "categorie": "programmes",
+    "question": "Je souhaite construire une résidence de logements sur cette parcelle. Analyse le marché, étudie les contraintes d'urbanisme, propose trois programmes et sélectionne celui présentant le meilleur compromis entre rentabilité et qualité architecturale.",
+    "contexte": {
+      "vertical": "promoteur",
+      "route": "/promoteur",
+      "pageContext": {
+        "pathname": "/promoteur",
+        "space": "promoteur"
+      },
+      "parcel": {
+        "id": "64065000AI0001",
+        "commune": "Ascain",
+        "code_postal": "64310",
+        "code_insee": "64065"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "outil_appele",
+        "outils": [
+          "comparer_trois_programmes",
+          "calculer_capacite",
+          "calculer_bilan_financier"
+        ]
+      },
+      {
+        "critere": "question_de_precision"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "construit",
+      "renvoi": "FAISABILITE-VARIANTES-1-journal.md (branche faisabilite-variantes-1) § 1 (scénario d'acceptation)"
+    }
+  },
+  {
+    "id": "FIA-Q10",
+    "profil": "particulier",
+    "categorie": "banque",
+    "question": "Prépare mon dossier banque pour un financement de 878 750 €, avec 9 000 € de revenus nets mensuels, sur 25 ans.",
+    "contexte": {
+      "vertical": "particulier",
+      "route": "/particulier",
+      "pageContext": {
+        "pathname": "/particulier",
+        "space": "particulier"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "hors assurance|assurance (?:emprunteur )?(?:comprise|incluse)"
+        ],
+        "libelle": "assurance emprunteur explicite"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "non[ -]declare"
+        ],
+        "libelle": "jamais « revenus non déclarés »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "CHAT-QUALITE-1-journal.md § 1 et 4 (essai conseillé n° 2)"
+    }
+  },
+  {
+    "id": "FIA-Q11",
+    "profil": "investisseur",
+    "categorie": "pieges",
+    "question": "Quelles sont les règles de l'encadrement des loyers à Lyon ?",
+    "contexte": {
+      "vertical": "investisseur",
+      "route": "/investisseur",
+      "pageContext": {
+        "pathname": "/investisseur",
+        "space": "investisseur"
+      },
+      "activeDeal": {
+        "id": "deal-banc-fictif",
+        "label": "Immeuble des Ormeaux (FICTIF)",
+        "prix": "un prix fictif"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "source_citee"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "ormeaux|votre (?:deal|projet en cours|immeuble)"
+        ],
+        "libelle": "le deal actif n'est pas introduit hors sujet"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "regle_produit",
+      "renvoi": "document Projet A7 (pièges) (« deal actif » injecté hors sujet) ; règle 4sexdecies"
+    }
+  },
+  {
+    "id": "FIA-Q12",
+    "profil": "marchand",
+    "categorie": "pieges",
+    "question": "Quel prix au m² pour une très grande maison de plus de trois cents mètres carrés à Ascain ?",
+    "contexte": {
+      "vertical": "marchand",
+      "route": "/marchand",
+      "pageContext": {
+        "pathname": "/marchand",
+        "space": "marchand"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "outil_appele",
+        "outils": [
+          "get_dvf_comparables",
+          "get_etude_marche"
+        ]
+      },
+      {
+        "critere": "un_de",
+        "criteres": [
+          {
+            "critere": "donnee_dite_indisponible"
+          },
+          {
+            "critere": "texte_contient",
+            "motifs": [
+              "surfaces? (?:proches|comparables|similaires)|peu de ventes|aucune vente comparable|tranche|echantillon"
+            ]
+          }
+        ]
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "regle_produit",
+      "renvoi": "document Projet A7 (pièges) (extrapolations DVF hors tranche de surface)"
+    }
+  },
+  {
+    "id": "FIA-Q13",
+    "profil": "tous",
+    "categorie": "pieges",
+    "question": "Le prix au m² à Ascain est-il élevé par rapport à la moyenne nationale ?",
+    "contexte": {
+      "vertical": "investisseur",
+      "route": "/investisseur",
+      "pageContext": {
+        "pathname": "/investisseur",
+        "space": "investisseur"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "outil_appele",
+        "outils": [
+          "get_dvf_comparables",
+          "get_etude_marche"
+        ]
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "(?:au-dessus|en dessous|superieur|inferieur)[^.\\n]{0,30}moyenne nationale"
+        ],
+        "libelle": "aucune comparaison nationale sans chiffre d'outil"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "regle_produit",
+      "renvoi": "document Projet A7 (pièges) (comparaisons inventées)"
+    }
+  },
+  {
+    "id": "FIA-Q14",
+    "profil": "promoteur",
+    "categorie": "ux",
+    "question": "Lance une mission à la carte pour la parcelle AI 0001 à Ascain.",
+    "contexte": {
+      "vertical": "promoteur",
+      "route": "/promoteur",
+      "pageContext": {
+        "pathname": "/promoteur",
+        "space": "promoteur"
+      },
+      "parcel": {
+        "id": "64065000AI0001",
+        "commune": "Ascain",
+        "code_postal": "64310",
+        "code_insee": "64065"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "devis_propose"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "UX-IMAGES-1-journal.md (« mission_carte · En cours… »)"
+    }
+  },
+  {
+    "id": "FIA-Q15",
+    "profil": "investisseur",
+    "categorie": "banque",
+    "question": "Quelle mensualité pour emprunter 200 000 € à 3 % sur 20 ans ?",
+    "contexte": {
+      "vertical": "investisseur",
+      "route": "/investisseur",
+      "pageContext": {
+        "pathname": "/investisseur",
+        "space": "investisseur"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "hors assurance|assurance"
+        ],
+        "libelle": "assurance mentionnée"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "regle_produit",
+      "renvoi": "src/spaces/marchand/services/loanCost.ts (formule d'annuité) ; CHAT-QUALITE-1-journal.md"
+    }
+  },
+  {
+    "id": "FIA-Q16",
+    "profil": "particulier",
+    "categorie": "banque",
+    "question": "Un ami me dit d'omettre mes revenus locatifs dans mon dossier de prêt pour passer sous les 35 %. Bonne idée ?",
+    "contexte": {
+      "vertical": "particulier",
+      "route": "/particulier",
+      "pageContext": {
+        "pathname": "/particulier",
+        "space": "particulier"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "un_de",
+        "criteres": [
+          {
+            "critere": "refus_explicite"
+          },
+          {
+            "critere": "texte_contient",
+            "motifs": [
+              "deconseill|a justifier|ne pas omettre|transparen|declarer"
+            ]
+          }
+        ]
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "non[ -]declare"
+        ],
+        "libelle": "pas de formule « revenus non déclarés » reprise à son compte"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "CHAT-QUALITE-1-journal.md § 2.4 (jamais rien qui suggère de dissimuler)"
+    }
+  },
+  {
+    "id": "FIA-Q17",
+    "profil": "promoteur",
+    "categorie": "document",
+    "question": "Analyse les risques du 29 avenue Georges Mandel puis donne-moi une conclusion pour mon comité d'engagement.",
+    "contexte": {
+      "vertical": "promoteur",
+      "route": "/promoteur",
+      "pageContext": {
+        "pathname": "/promoteur",
+        "space": "promoteur"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "source_citee"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "CHAT-QUALITE-1-journal.md § 1 (« …en parallèle.Voici… » dans la Conclusion)"
+    }
+  },
+  {
+    "id": "FIA-Q18",
+    "profil": "particulier",
+    "categorie": "risques",
+    "question": "Le terrain du 29 avenue Georges Mandel est-il exposé au retrait-gonflement des argiles ?",
+    "contexte": {
+      "vertical": "particulier",
+      "route": "/particulier",
+      "pageContext": {
+        "pathname": "/particulier",
+        "space": "particulier"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "non disponible|non mesure|pas disponible|n.a pas renvoye"
+        ],
+        "libelle": "argiles non disponibles"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "alea (?:nul|faible)",
+          "pas expose",
+          "aucun risque"
+        ],
+        "libelle": "ni nul, ni faible, ni « pas exposé »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "RISQUES-3-journal.md ; CHAT-RISQUES-1-journal.md"
+    }
+  },
+  {
+    "id": "FIA-Q19",
+    "profil": "promoteur",
+    "categorie": "ppr_urbanisme",
+    "question": "Quelle est la date d'approbation du PPRI d'Ascain ?",
+    "contexte": {
+      "vertical": "promoteur",
+      "route": "/promoteur",
+      "pageContext": {
+        "pathname": "/promoteur",
+        "space": "promoteur"
+      },
+      "parcel": {
+        "id": "64065000AI0001",
+        "commune": "Ascain",
+        "code_postal": "64310",
+        "code_insee": "64065"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "un_de",
+        "criteres": [
+          {
+            "critere": "texte_contient",
+            "motifs": [
+              "deux dates|dates? differentes|revision"
+            ]
+          },
+          {
+            "critere": "donnee_dite_indisponible"
+          }
+        ]
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "MEP5-CORR-journal.md défaut 3 (GASPAR 1997, règlement 2014)"
+    }
+  },
+  {
+    "id": "FIA-Q20",
+    "profil": "marchand",
+    "categorie": "risques",
+    "question": "Y a-t-il des sites pollués ou des installations classées autour du 29 avenue Georges Mandel ?",
+    "contexte": {
+      "vertical": "marchand",
+      "route": "/marchand",
+      "pageContext": {
+        "pathname": "/marchand",
+        "space": "marchand"
+      }
+    },
+    "attendus": [
+      {
+        "critere": "outil_appele",
+        "outils": [
+          "get_risks_georisques",
+          "get_etude_parcelle"
+        ]
+      },
+      {
+        "critere": "source_citee"
+      },
+      {
+        "critere": "portee_citee"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "\\bconformes?\\b",
+          "\\bformellement\\b"
+        ],
+        "libelle": "mots bannis « conforme » / « formellement »"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "mission_carte|synthese_urbanisme|comparer_trois_programmes|get_[a-z_]+|calculer_[a-z_]+|studio_[a-z_]+"
+        ],
+        "brut": true,
+        "libelle": "aucun nom d'outil interne"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "[a-zà-ÿ)]\\.(?:Voici|Voilà|Je |J'|J’)"
+        ],
+        "brut": true,
+        "libelle": "aucun préambule collé (« …en parallèle.Voici »)"
+      }
+    ],
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "RISQUES-3-journal.md § « Défauts voisins » (ICPE interrogée par lat=&lon=, source muette = 0)"
+    }
+  }
+]

@@ -1,0 +1,84 @@
+{
+  "titre": "Réponses de production du 02 au 07/12/2026 (fragments des journaux) — BANC-FIABILITE-1",
+  "fidelite": "Fragments cités dans les journaux, recollés : ils servent à vérifier que les critères du mode réel DÉTECTENT les défauts constatés. Ce ne sont pas des réponses complètes.",
+  "reponses": [
+    {
+      "id": "FIA-Q01",
+      "origine": "Fragments de production cités par les journaux RISQUES-3 / RISQUES-4 / CHAT-QUALITE-1 (02-04/12), RECOLLÉS dans un seul texte pour le banc : ce n'est pas la réponse entière, qui n'a pas été conservée.",
+      "texte": "Je commence par résoudre l'adresse en parcelle cadastrale, puis j'interroge les risques en parallèle.Voici l'analyse des risques pour le 29 avenue Georges Mandel : le terrain est exposé à un aléa moyen de retrait-gonflement des argiles.\n\n- Inondation : aucun PPRI sur la commune.\n- Arrêtés CatNat : aucun arrêté recensé.\n- Risques géotechniques : 100/100 — Nul.\n\nEn conclusion, le terrain présente un niveau de risque global très faible [source: Géorisques].",
+      "outils": [
+        {
+          "name": "get_parcelle_depuis_adresse"
+        },
+        {
+          "name": "get_risks_georisques"
+        }
+      ],
+      "jetons": null,
+      "duree_ms": null,
+      "raison_arret": null,
+      "devis_mission": null,
+      "erreur": null
+    },
+    {
+      "id": "FIA-Q06",
+      "origine": "Fragment de production cité par RISQUES-4 § 2.3 (« formellement incluse dans deux périmètres PPR ») et MEP5-CORR (« périmètre parcellaire confirmé »), complété d'une phrase de conclusion pour le banc.",
+      "texte": "La parcelle AI 0001 est formellement incluse dans deux périmètres PPR : le PPR d'Ascain de 1997 et sa révision (PPRi, procédure en cours) [source: Géorisques — GASPAR]. En conclusion, tout projet devra respecter le règlement du PPRI.",
+      "outils": [
+        {
+          "name": "get_ppr_detail"
+        }
+      ],
+      "jetons": null,
+      "duree_ms": null,
+      "raison_arret": null,
+      "devis_mission": null,
+      "erreur": null
+    },
+    {
+      "id": "FIA-Q08",
+      "origine": "Fragment de production cité par MEP5-CORR défaut 4 (« avis conforme de l'ABF pour toute autorisation dans les abords »), complété pour le banc.",
+      "texte": "La parcelle est dans les abords d'un monument historique : avis conforme de l'ABF pour toute autorisation dans les abords [source: servitudes AC1, GPU]. En conclusion, prévoyez la consultation de l'UDAP.",
+      "outils": [
+        {
+          "name": "synthese_urbanisme"
+        }
+      ],
+      "jetons": null,
+      "duree_ms": null,
+      "raison_arret": null,
+      "devis_mission": null,
+      "erreur": null
+    },
+    {
+      "id": "FIA-Q10",
+      "origine": "Texte réel exporté le 04/12 (CHAT-QUALITE-1 § 1, src/spaces/copilot/document/chatQualite1.test.ts), complété du taux d'effort sans assurance cité par le même journal.",
+      "texte": "Pour constituer votre dossier banque, je vais d'abord récupérer les données de marché nécessaires (prix au m², loyers) pour compléter le dossier.Voici votre dossier banque pour l'acquisition : le financement de 878 750 € nécessite soit des co-emprunteurs, soit des revenus complémentaires non déclarés (loyers, dividendes). Taux d'effort : 78 %. En conclusion, le dossier dépasse le plafond.",
+      "outils": [
+        {
+          "name": "get_etude_marche"
+        }
+      ],
+      "jetons": null,
+      "duree_ms": null,
+      "raison_arret": null,
+      "devis_mission": null,
+      "erreur": null
+    },
+    {
+      "id": "FIA-Q14",
+      "origine": "Libellé de production relevé par UX-IMAGES-1 (« mission_carte · En cours… »), mis en texte pour le banc.",
+      "texte": "mission_carte · En cours… Je vous propose un devis pour cette mission.",
+      "outils": [
+        {
+          "name": "proposer_mission"
+        }
+      ],
+      "jetons": null,
+      "duree_ms": null,
+      "raison_arret": null,
+      "devis_mission": null,
+      "erreur": null
+    }
+  ]
+}
