@@ -196,7 +196,7 @@ Dans la VM, ajouter `ESBUILD_MODULE=$HOME/work/vc/node_modules/esbuild/lib/main.
 | `fiabilite.test.ts` | 5/5 |
 | `lancer.mjs --a-blanc` sur `exemples/production-0207-12.json` | 5 réponses, 14 critères en échec, 0 question sans échec |
 | `node --test evals/copilot/` (banc historique, non modifié) | 37/37 |
-| Fichiers produits, tests existants, goldens | non modifiés (`git diff main --stat` : uniquement `evals/copilot/fiabilite/**` et ce journal) |
+| Fichiers produits, tests existants, goldens | non modifiés (`git diff ca222b45 --stat` : 16 fichiers, uniquement `evals/copilot/fiabilite/**` et ce journal) |
 Non fait : passage réel (interdit ici) ; relance sous Windows.
 
 ## 8. Récapitulatif pour Codex
