@@ -15,6 +15,8 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { FAMILLES_PPR, urlPprCommune, urlPprPoint } from '../ppr-detail-v1/logique.ts';
 // RISQUES-3 : lecture défensive des réponses Géorisques (corps vide, 204, non JSON, réseau).
 import { lireGeorisques, statutEffectif } from '../_shared/georisques/lecture.ts';
+// RISQUES-4 : GASPAR est rattaché à la COMMUNE (75056, 69123, 13055), jamais à l'arrondissement (75116…).
+import { codesInseeGeorisques } from '../_shared/georisques/insee.ts';
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -238,19 +240,22 @@ function buildCandidates(opts: {
 
   // RISQUES-2 (03/12) : /api/v1/ppr n'existe plus (404) → GASPAR v1 pprn / pprt / pprm, au point et à la commune.
   // Clés « ppr_latlon_<famille> » et « ppr_code_insee_<famille> », relues ensemble par le scoring (préfixe « ppr_ »).
+  // RISQUES-4 : pour un arrondissement (75116), GASPAR est interrogé sur la commune (75056) : pprn?codeInsee=75116 → 0,
+  // 75056 → 3 PPR dont le « PPRi de Paris - Révision » (constaté le 04/12). Le radon reste à l'arrondissement.
+  const codeGaspar = code_insee ? codesInseeGeorisques(code_insee, 'gaspar')[0] ?? code_insee : null;
   for (const f of FAMILLES_PPR) {
     candidates.push({ key: `ppr_latlon_${f}`, url: urlPprPoint(f, lat, lng) });
-    if (code_insee) candidates.push({ key: `ppr_code_insee_${f}`, url: urlPprCommune(f, code_insee) });
+    if (codeGaspar) candidates.push({ key: `ppr_code_insee_${f}`, url: urlPprCommune(f, codeGaspar) });
   }
 
-  if (debug && code_insee) {
+  if (debug && codeGaspar) {
     candidates.push({
       key: "catnat_code_insee_probe",
-      url: `${GEORISQUES_BASE}/gaspar/catnat?code_insee=${encodeURIComponent(code_insee)}`,
+      url: `${GEORISQUES_BASE}/gaspar/catnat?code_insee=${encodeURIComponent(codeGaspar)}`,
     });
     candidates.push({
       key: "risques_code_insee_probe",
-      url: `${GEORISQUES_BASE}/gaspar/risques?code_insee=${encodeURIComponent(code_insee)}`,
+      url: `${GEORISQUES_BASE}/gaspar/risques?code_insee=${encodeURIComponent(codeGaspar)}`,
     });
   }
 
@@ -393,8 +398,14 @@ function scoreRisksV1(risks: any): RisksScore {
     const labels: string[] = [];
     if (Array.isArray(list)) {
       for (const it of list) {
-        const label = it?.libelle ?? it?.label ?? it?.nom ?? it?.type ?? null;
-        if (label) labels.push(String(label).toLowerCase());
+        // RISQUES-4 : gaspar/risques renvoie { data: [ { code_insee, libelle_commune, risques_detail: [ { num_risque,
+        // libelle_risque_long } ] } ] } (constaté le 04/12, Paris : « Inondation », « Transport de marchandises
+        // dangereuses »). AVANT : seul l'élément de commune était lu (sans libellé) → « Aucun risque typé détecté ».
+        const details = Array.isArray(it?.risques_detail) ? it.risques_detail : [it];
+        for (const d of details) {
+          const label = d?.libelle_risque_long ?? d?.libelle ?? d?.label ?? d?.nom ?? d?.type ?? null;
+          if (label) labels.push(String(label).toLowerCase());
+        }
       }
     }
 
@@ -643,7 +654,8 @@ serve(async (req) => {
 
     const requestObj = { dossierId, lat, lng, rayon_m, code_insee };
     // RISQUES-3 : v 9 — les entrées v 8 pouvaient compter un 200 à corps vide comme « 0 arrêté », « aucun PPR ».
-    const key = cacheKey({ v: 9, lat, lng, rayon_m, code_insee });
+    // RISQUES-4 : v 10 — PPR à la commune pour un arrondissement PLM, libellés gaspar/risques lus dans risques_detail.
+    const key = cacheKey({ v: 10, lat, lng, rayon_m, code_insee });
 
     const cached = await cacheGet("georisques", key);
     if (cached) {

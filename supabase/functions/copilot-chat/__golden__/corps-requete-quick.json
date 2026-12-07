@@ -3001,7 +3001,7 @@
     },
     {
       "name": "studio_catalogue",
-      "description": "CATALOGUE COMPLET des 175 commandes du Studio 3D (tout ce que font ses boutons : bâtiment, terrain, aménagement, BIM, plans, rendus, film, vente). Cherche par `recherche` (mots-clés français) et/ou `domaine` ; `id` rend le schéma exact d’UNE commande (paramètres, coût, prérequis). Lecture seule, gratuit. À utiliser AVANT studio_commande quand l’identifiant ou un paramètre n’est pas certain.",
+      "description": "CATALOGUE COMPLET des 176 commandes du Studio 3D (tout ce que font ses boutons : bâtiment, terrain, aménagement, BIM, plans, rendus, film, vente). Cherche par `recherche` (mots-clés français) et/ou `domaine` ; `id` rend le schéma exact d’UNE commande (paramètres, coût, prérequis). Lecture seule, gratuit. À utiliser AVANT studio_commande quand l’identifiant ou un paramètre n’est pas certain.",
       "input_schema": {
         "type": "object",
         "properties": {

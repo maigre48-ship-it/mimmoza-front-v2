@@ -36,3 +36,14 @@
 .mzbim__cellule { width: 7.5em; text-align: right; font: inherit; padding: 2px 6px; border: 1px solid rgba(0,0,0,.18); border-radius: 6px; }
 .mzbim__filtre { font: inherit; padding: 4px 8px; border: 1px solid rgba(0,0,0,.18); border-radius: 6px; min-width: 14em; }
 .mzbim__table tr.is-alerte td { background: #fff7e6; }
+
+/* C2-BIM-CHIFFRAGE-2 — DPGF détaillée (lots repliables, lignes à renseigner, totaux) */
+.mzbim__dpgf { margin-top: 8px; }
+.mzbim__dpgf-lot { border: 1px solid #e2e8f0; border-radius: 8px; margin: 6px 0; padding: 4px 8px; }
+.mzbim__dpgf-lot > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.mzbim__dpgf-titre { font-weight: 700; color: var(--etape); }
+.mzbim__dpgf-st { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mzbim__table tr.mzbim__dpgf-a-renseigner td { background: #fff7e6; }
+.mzbim__table tr.mzbim__dpgf-saisie td { background: #f0f9ff; }
+.mzbim__unite { font: inherit; padding: 2px 4px; margin-left: 4px; border: 1px solid rgba(0,0,0,.18); border-radius: 6px; }
+.mzbim__dpgf-totaux { max-width: 480px; margin-left: auto; }

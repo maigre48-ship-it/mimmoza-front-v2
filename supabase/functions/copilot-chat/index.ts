@@ -69,7 +69,7 @@ import { lireEtudePromoteurDuProprietaire, utilisateurDeMission } from './agent/
 import { OUTILS_AGENT_CHAT, NOMS_OUTILS_AGENT_CHAT, OUTILS_STUDIO_CHAT, NOMS_OUTILS_STUDIO } from './agent/outils.ts';
 // Lot E1 : Mimmo pilote le Studio (préparation 3D déterministe, rendus avec devis, suivi).
 import { ACTION_PREPARER_3D_CONCEPTION, preparer3DDirect, briefDuMessage, consigneBriefCarte, CONSIGNE_RENDU_STUDIO, demandePlansSeuls, depotStudioSupabase, doitForcerLancerRendu, executerOutilStudio, idRequete, ORIGINE_MIMMOZA_DEFAUT, studioPertinent, type EnvStudio } from './agent/studio.ts';
-import { consigneFormeCarte, formeDuMessage, habillageParDefautActif } from './agent/studio.ts';
+import { consigneFormeCarte, formeDuMessage } from './agent/studio.ts';
 // VIS-22 : « dessiner le bâtiment » depuis le chat (description en texte ou photo d'un bâtiment qui ressemble).
 import {
   consigneBatimentCarte, consigneDessinBatiment, descriptionDuMessage, dessinPlutotQuExtension, executerOutilDecrireBatiment, intentionDessinBatiment,
@@ -240,6 +240,9 @@ function memoireModele(ctx: unknown): MemoireTour {
 const PHOTOS_DU_TOUR = new WeakMap<object, { nom: string | null; mediaType: string; data?: string; storagePath?: string; userId: string }>();
 // Lot choix-cliquables : questions à choix fermés → bloc ```mimmoza-choix (puces cliquables du front).
 import { CONSIGNE_CHOIX } from './agent/choix.ts';
+import { emetteurDeTour, joindreSegment } from './agent/segments-texte.ts';
+import { CONSIGNE_FINANCEMENT_BANCAIRE, demandeFinancementBancaire } from './agent/financement-bancaire.ts';
+import { neutraliserFormulationsBancaires } from '../_shared/conversation/formulations-bancaires.ts';
 import { evenementDevis, executerOutilAgentChat, tickMissions } from './agent/mission.ts';
 import { depotSupabase } from './agent/depot.ts';
 import { chargerBlocMemoire, projetDuContexte } from './agent/memoire.ts';
@@ -1913,6 +1916,22 @@ function risquesNonDisponibles(f: Record<string, JsonLibre>): string[] {
 }
 
 /**
+ * CHAT-QUALITE-1 (demande de RISQUES-4) — consigne PPRI : un PPRI présent (sur la commune) n'est jamais « aucun PPRI » ;
+ * un PPRI non retourné au point n'est ni « aucun PPRI » ni « la parcelle est en zone inondable ». null si `ppri` n'est
+ * pas vrai (comportement antérieur inchangé).
+ */
+function consignePpri(inondation: JsonLibre): string | null {
+  if (inondation?.ppri !== true) return null;
+  if (inondation.ppri_au_point === false) {
+    return 'PPRI sur la commune, non retourné au point — à vérifier sur la carte du PPRI. N’écris jamais « aucun PPRI », ni « la parcelle est en zone inondable ».';
+  }
+  if (inondation.ppri_au_point === true) {
+    return 'PPRI retourné au point interrogé (un point de la parcelle) — la zone réglementaire reste à lire dans le PPRI. N’écris jamais « aucun PPRI ».';
+  }
+  return 'Un PPRI existe : n’écris jamais « aucun PPRI ».';
+}
+
+/**
  * Géorisques (risk-study v1.x) : résumé compact aligné sur le contrat réel.
  * ⚠️ CONVENTION DE SCORE : 100 = zone sûre, 0 = risque maximal (score de SÉCURITÉ).
  *    On l'annonce explicitement au LLM pour éviter toute inversion d'interprétation.
@@ -1951,6 +1970,8 @@ function summarizeRisks(raw: unknown): Record<string, unknown> {
       coverage: scores.coverage ?? null,
       categories_non_mesurees: Array.isArray(scores.categories_non_mesurees) ? scores.categories_non_mesurees : [],
       poids_effectifs: scores.poids_effectifs ?? null,
+      // CHAT-QUALITE-1 (RISQUES-4) : catégories partiellement mesurées (libellés). Champ absent = version antérieure.
+      ...(Array.isArray(scores.categories_partielles) ? { categories_partielles: scores.categories_partielles } : {}),
     },
   };
 
@@ -1963,7 +1984,16 @@ function summarizeRisks(raw: unknown): Record<string, unknown> {
       coverage: c.coverage ?? null,
       criteres_mesures: c.criteres_mesures ?? null,
       criteres_total: c.criteres_total ?? null,
+      // CHAT-QUALITE-1 (RISQUES-4) : mesure complète / partielle / aucune et phrase prête à relayer.
+      // Champs absents = version antérieure de risk-study : rien n'est ajouté.
+      ...(typeof c.mesure === 'string' ? { mesure: c.mesure } : {}),
+      ...(texteCourt(c.libelle, 300) ? { libelle: texteCourt(c.libelle, 300) } : {}),
+      ...(Array.isArray(c.criteres_non_mesures) ? { criteres_non_mesures: c.criteres_non_mesures } : {}),
+      ...(c.niveau_minimal !== undefined ? { niveau_minimal: c.niveau_minimal ?? null } : {}),
     }));
+    if (categories.some((c: JsonLibre) => c?.mesure === 'partielle')) {
+      out.consigne_categories = "Catégorie « mesure: partielle » : écris « partiellement mesuré » et reprends son libellé (critères non disponibles, niveau minimal) ; jamais « non mesuré », « nul » ni une note sur 100 pour cette catégorie.";
+    }
   }
 
   // Faits saillants par risque (compteurs/booléens, pas les tableaux bruts).
@@ -1972,6 +2002,11 @@ function summarizeRisks(raw: unknown): Record<string, unknown> {
       zone_inondable: data.inondation?.zone_inondable ?? null,
       ppri: data.inondation?.ppri ?? null,
       niveau_risque: data.inondation?.risk_level ?? null,
+      // CHAT-QUALITE-1 (RISQUES-4) : PPRI interrogé AU POINT, phrase de la source, arrêtés CatNat « inondation ».
+      ...(data.inondation && 'ppri_au_point' in data.inondation ? { ppri_au_point: data.inondation.ppri_au_point ?? null } : {}),
+      ...(texteCourt(data.inondation?.detail, 300) ? { detail: texteCourt(data.inondation?.detail, 300) } : {}),
+      ...(typeof data.inondation?.nb_arretes_inondation === 'number' ? { nb_arretes_inondation: data.inondation.nb_arretes_inondation } : {}),
+      ...(consignePpri(data.inondation) ? { consigne: consignePpri(data.inondation) } : {}),
     },
     seisme: {
       zone: data.seisme?.zone ?? null,
@@ -2028,6 +2063,8 @@ function summarizeRisks(raw: unknown): Record<string, unknown> {
     ppr_count: data.gaspar?.ppr_count ?? null,
     ppr_tronque: data.gaspar?.ppr_truncated ?? false,
     gaspar_coverage: data.gaspar?.coverage ?? null,
+    // CHAT-QUALITE-1 (RISQUES-4) : CatNat et PPR lus au niveau de la commune (ex. Paris : commune 75056, pas l'arrondissement).
+    ...(texteCourt(data.gaspar?.note_insee, 300) ? { gaspar_note_insee: texteCourt(data.gaspar?.note_insee, 300) } : {}),
   };
 
   // CHAT-RISQUES-1 : les données manquantes sont NOMMÉES. Sans cette liste, un champ null
@@ -2360,6 +2397,13 @@ function summarizeTaxesDedicated(
  * si coordonnées. ⚠️ Ne fournit PAS le zonage rouge/bleue : le LLM ne doit jamais l'inventer,
  * et renvoie au règlement du PPR pour la zone précise.
  */
+/** CHAT-QUALITE-1 (demande de RISQUES-4) : le test dans-périmètre ne porte que sur UN point de la parcelle. */
+const CONSIGNE_PORTEE_PERIMETRE_PPR =
+  'Le test ne porte que sur un point (centre de la parcelle) dans le périmètre numérisé du PPR : ni sur toute la parcelle, ' +
+  'ni sur la zone réglementaire. N’écris jamais « formellement incluse », « la parcelle est dans le PPR » ni « entièrement » ; ' +
+  'écris « le centre de la parcelle est situé dans le périmètre numérisé de … ; la zone réglementaire reste à lire dans le PPR ». ' +
+  'Si un PPR et sa révision figurent tous deux dans la liste, signale qu’ils coexistent.';
+
 function summarizePprDedicated(
   raw: unknown,
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
@@ -2379,6 +2423,13 @@ function summarizePprDedicated(
         stats: root.stats ?? null,
         ppr: Array.isArray(root.items) ? root.items.slice(0, 20) : [],
         source: 'Géorisques — BD GASPAR',
+        // CHAT-QUALITE-1 (RISQUES-4) : portée du test dans-périmètre (ppr-detail-v1). Champ absent = version antérieure.
+        ...(texteCourt((root.stats as JsonLibre)?.portee_test_perimetre, 300)
+          ? {
+            portee_test_perimetre: texteCourt((root.stats as JsonLibre)?.portee_test_perimetre, 300),
+            consigne_perimetre: CONSIGNE_PORTEE_PERIMETRE_PPR,
+          }
+          : {}),
       },
     };
   }
@@ -5071,7 +5122,6 @@ async function executeToolBrut(
       return (await executerOutilProposerFilm(input, {
         userId: e.userId, conversationId: e.conversationId, depot: e.depot, depotFilms: depotFilmsSupabase(getAdmin()),
         scenarioCarte: e.scenarioCarte ?? null, texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '',
-        ...(e.habillageParDefaut ? { habillageParDefaut: true } : {}),
       })) as ToolResult;
     }
     case OUTIL_DOSSIER_CLIENT: {
@@ -5300,8 +5350,6 @@ function envStudio(ctx: MimmozaContext, auth: AuthCtx | null): EnvStudio {
     depotFilms: depotFilmsSupabase(getAdmin()),
     // INTEGRATION-7 : commande d'images allumée → le devis d'un aperçu d'image annonce la commande payante (IMAGES-1).
     ...(commandeImagesActive((k) => Deno.env.get(k)) ? { commandeImages: true } : {}),
-    // INTEGRATION-9 (UX-IMAGES-1) : thème d'habillage non choisi = « Mimmo choisit » (interrupteur éteint : garde VIS-57).
-    ...(habillageParDefautActif((k) => Deno.env.get(k)) ? { habillageParDefaut: true } : {}),
   };
 }
 
@@ -10108,11 +10156,19 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
   if (Array.isArray(conf.categories_non_mesurees) && conf.categories_non_mesurees.length) {
     lines.push(`- ⚠️ Catégories NON MESURÉES, exclues du score global : ${conf.categories_non_mesurees.join(', ')}. Le score global a été renormalisé sur les seules catégories mesurées — signale-le si tu commentes ce score, et ne conclus rien sur les catégories exclues.`);
   }
+  if (Array.isArray(conf.categories_partielles) && conf.categories_partielles.length) {
+    lines.push(`- Catégories PARTIELLEMENT MESURÉES (écris « partiellement mesuré », jamais « non mesuré » ni une note) : ${conf.categories_partielles.join(' ; ')}`);
+  }
 
   if (Array.isArray(s.categories) && s.categories.length) {
     lines.push('', '### Niveau de risque par catégorie');
     for (const c of s.categories) {
       if (!c?.nom) continue;
+      // CHAT-QUALITE-1 (RISQUES-4) : catégorie partiellement mesurée → sa phrase, jamais « NON MESURÉ » ni une note.
+      if (c.mesure === 'partielle') {
+        lines.push(`- ${c.libelle ?? `${c.nom} : partiellement mesuré`} — ne PAS écrire « nul » ni de note sur 100 pour cette catégorie`);
+        continue;
+      }
       if (c.score_securite == null) {
         lines.push(`- ${c.nom} : NON MESURÉ (aucune source disponible) — ne rien conclure`);
       } else {
@@ -10136,6 +10192,10 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
   } else {
     faits.push(`Inondation : ${f.inondation.zone_inondable ? 'zone inondable ⚠️' : 'hors zone (donnée GASPAR confirmée)'}${f.inondation.ppri ? ' (PPRI)' : ''}`);
   }
+  // CHAT-QUALITE-1 (RISQUES-4) : PPRI au point, phrase de la source, échelle communale de GASPAR.
+  if (f.inondation?.consigne) faits.push(`PPRI : ${f.inondation.consigne}`);
+  if (f.inondation?.detail) faits.push(`Inondation (source) : ${f.inondation.detail}`);
+  if (f.gaspar_note_insee) faits.push(`GASPAR : ${f.gaspar_note_insee}`);
   // Le libellé (« Moyen ») est celui du zonage réglementaire français ; le
   // niveau de risque Mimmoza (« fort ») est une échelle interne. Sans cette
   // précision le modèle écrit « zone 4 (Moyen) » puis « risque fort » deux
@@ -11751,6 +11811,8 @@ async function runOrchestrator(params: {
   // BIM-04 — BIM et coût des travaux : proposé quand le tour (ou la question précédente de Mimmo) en parle.
   const bimAuTour = agentDisponible(ctx.vertical) && !filmAuTour && bimPertinent([userText, lastAssistantMessage ? extractText(lastAssistantMessage.content) : '']);
   if (quartierAuTour) system = `${system}\n\n${CONSIGNE_QUARTIER}`;
+  // CHAT-QUALITE-1 : banque, prêt, dossier de financement → formulations neutres et assurance emprunteur explicite.
+  if (demandeFinancementBancaire(userText)) system = `${system}\n\n${CONSIGNE_FINANCEMENT_BANCAIRE}`;
   // VIS-65 / VIS-71 — style de façade demandé en une phrase (« passe la façade en contemporain bois et zinc »).
   const consigneStyle = agentDisponible(ctx.vertical) ? consigneStyleFacade(userText) : null;
   if (consigneStyle) system = `${system}\n\n${consigneStyle}`;
@@ -11980,7 +12042,8 @@ async function runOrchestrator(params: {
           fetch: Math.max(0, WEB_LIMITS[mode].fetch - webFetches) },
       maxTokens: budgetSortie(mode, tier),
       thinking: reflexionBim17 && !intentionMission.mission,
-      onToken: (delta) => sse.send({ type: 'token', delta }),
+      // CHAT-QUALITE-1 : le texte d'un nouveau tour commence un nouveau paragraphe (plus de « .Voici » collé).
+      onToken: emetteurDeTour((delta) => sse.send({ type: 'token', delta }), () => sse.texteDiffuse),
       onGenerationStart: demarrageGeneration,
       onWebToolStart,
       onWebToolEnd,
@@ -11998,7 +12061,7 @@ async function runOrchestrator(params: {
     entreeDernierTourBim17 = turn.inputTokens;
     webSearches += turn.webSearches;
     webFetches += turn.webFetches;
-    finalText += turn.textBlocks.join('\n');
+    finalText = joindreSegment(finalText, turn.textBlocks.join('\n'));
     if (turn.textBlocks.length) dernierTexte = turn.textBlocks.join('\n');
     finishReason = turn.stopReason;
 
@@ -12230,7 +12293,7 @@ async function runOrchestrator(params: {
             fetch: Math.max(0, WEB_LIMITS[mode].fetch - webFetches) },
         maxTokens: budgetSortie(mode, tier),
         thinking: reflexionBim17 && !intentionMission.mission,
-        onToken: (delta) => sse.send({ type: 'token', delta }),
+        onToken: emetteurDeTour((delta) => sse.send({ type: 'token', delta }), () => sse.texteDiffuse),
         onGenerationStart: demarrageGeneration,
         onWebToolStart,
         onWebToolEnd,
@@ -12246,7 +12309,7 @@ async function runOrchestrator(params: {
       totalOut += finalTurn.outputTokens;
       webSearches += finalTurn.webSearches;
       webFetches += finalTurn.webFetches;
-      finalText += (finalText ? '\n' : '') + finalTurn.textBlocks.join('\n');
+      finalText = joindreSegment(finalText, finalTurn.textBlocks.join('\n'));
       if (finalTurn.textBlocks.length) dernierTexte = finalTurn.textBlocks.join('\n');
       texteCloture += finalTurn.textBlocks.join('\n');
       finishReason = finalTurn.stopReason;
@@ -12347,6 +12410,9 @@ async function runOrchestrator(params: {
     sse.send({ type: 'token', delta: AVIS_VARIANTES_REDIGEES });
     finalText += AVIS_VARIANTES_REDIGEES;
   }
+
+  // CHAT-QUALITE-1 : jamais « revenus non déclarés » dans le message enregistré (dossier pour une banque).
+  finalText = neutraliserFormulationsBancaires(finalText);
 
   return {
     finalText,
@@ -13348,3 +13414,4 @@ export { debitJetons, TIER_MODEL_ID, TIER_RATES, toolDispositifFiscal, worstCase
 // MARCHE-1 — lecture pour les tests (relais de l'étude de marché DVF) ; aucun effet sur le serveur.
 export { summarizeDvfDedicated };
 export { buildRiskStudyBlock, summarizeRisks };
+export { summarizePprDedicated };

@@ -13,6 +13,8 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { argilesDepuisLecture, listeV1, urlsRiskStudy } from "../risk-study-v1/georisques.ts";
 // RISQUES-3 : lecture défensive (statut, corps vide, 204, non JSON, réseau) de toutes les réponses Géorisques.
 import { lireGeorisques, type MotifIndisponible } from "../_shared/georisques/lecture.ts";
+// RISQUES-4 : Paris / Lyon / Marseille — GASPAR à la commune (75056…), radon à l'arrondissement (75116…), sismique mixte.
+import { codesInseeGeorisques, premierCodeNonVide, type JeuGeorisques } from "../_shared/georisques/insee.ts";
 
 // ---------------------------------------------------------------------------
 // CORS
@@ -159,6 +161,24 @@ async function safeFetch(
   return { ok: false, data: null, status: lu.status ?? 0, motif: lu.motif };
 }
 
+/**
+ * RISQUES-4 : même appel sur les codes INSEE candidats (arrondissement ↔ commune), première réponse NON VIDE retenue.
+ * AVANT : gaspar/catnat?code_insee=75116 (arrondissement) → 0 arrêté, alors que 75056 en compte 20 (constaté le 04/12).
+ */
+async function safeFetchInsee(
+  codeInsee: string,
+  jeu: JeuGeorisques,
+  url: (code: string) => string,
+): Promise<{ ok: boolean; data: unknown; status: number; motif: MotifIndisponible | null; code: string | null }> {
+  const e = await premierCodeNonVide(
+    codesInseeGeorisques(codeInsee, jeu),
+    (c) => safeFetch(url(c)),
+    (r) => r.ok && listeV1(r.data).length > 0,
+    (r) => r.ok,
+  );
+  return e.resultat ? { ...e.resultat, code: e.code } : { ok: false, data: null, status: 0, motif: null, code: null };
+}
+
 /** RISQUES-3 : libellé d'une source muette — jamais « 0 », « aucun » ni « non concerné ». */
 const NON_DISPONIBLE = "Non disponible (Géorisques n'a pas fourni la donnée) — à vérifier, ce n'est pas une absence de risque";
 
@@ -290,8 +310,7 @@ async function reverseGeocode(
 async function fetchGasparCatnat(
   codeInsee: string
 ): Promise<{ events: any[]; count: number; disponible: boolean }> {
-  const url = `${GEORISQUES_BASE}/gaspar/catnat?rayon=1000&code_insee=${codeInsee}&page=1&page_size=50`;
-  const r = await safeFetch(url);
+  const r = await safeFetchInsee(codeInsee, 'gaspar', (c) => `${GEORISQUES_BASE}/gaspar/catnat?rayon=1000&code_insee=${c}&page=1&page_size=50`);
   if (!r.ok) return { events: [], count: 0, disponible: false };
   const d = r.data as any;
   const items = Array.isArray(d?.data) ? d.data : Array.isArray(d?.results) ? d.results : [];
@@ -301,8 +320,7 @@ async function fetchGasparCatnat(
 async function fetchGasparRisques(
   codeInsee: string
 ): Promise<{ risques: any[]; disponible: boolean }> {
-  const url = `${GEORISQUES_BASE}/gaspar/risques?code_insee=${codeInsee}&page=1&page_size=50`;
-  const r = await safeFetch(url);
+  const r = await safeFetchInsee(codeInsee, 'gaspar', (c) => `${GEORISQUES_BASE}/gaspar/risques?code_insee=${c}&page=1&page_size=50`);
   if (!r.ok) return { risques: [], disponible: false };
   const d = r.data as any;
   return { risques: Array.isArray(d?.data) ? d.data : Array.isArray(d?.results) ? d.results : [], disponible: true };
@@ -312,7 +330,14 @@ async function fetchGasparPpr(
   codeInsee: string
 ): Promise<{ pprs: any[]; count: number }> {
   // RISQUES-2 : /gaspar/ppr n'existe plus → pprn / pprt / pprm ; `type` porte la famille (lu par hasPprn / hasPprt).
-  const reps = await Promise.all(urlsRiskStudy.ppr(codeInsee).map(async ({ famille, url }) => ({ famille, r: await safeFetch(url) })));
+  // RISQUES-4 : commune d'abord pour un arrondissement PLM (pprn?codeInsee=75116 → 0 ; 75056 → 3, constaté le 04/12).
+  const e = await premierCodeNonVide(
+    codesInseeGeorisques(codeInsee, 'gaspar'),
+    (c) => Promise.all(urlsRiskStudy.ppr(c).map(async ({ famille, url }) => ({ famille, r: await safeFetch(url) }))),
+    (rs) => rs.some(({ r }) => r.ok && listeV1(r.data).length > 0),
+    (rs) => rs.some(({ r }) => r.ok),
+  );
+  const reps = e.resultat ?? [];
   const items = reps.flatMap(({ famille, r }) => (r.ok ? listeV1(r.data) : []).map((p) => ({ ...p, type: famille, libelle: p.libPpr ?? p.libelle })));
   return { pprs: items, count: items.length };
 }
@@ -320,8 +345,7 @@ async function fetchGasparPpr(
 async function fetchRadon(
   codeInsee: string
 ): Promise<{ classe: number | null; libelle: string }> {
-  const url = `${GEORISQUES_BASE}/radon?code_insee=${codeInsee}&page=1&page_size=10`;
-  const r = await safeFetch(url);
+  const r = await safeFetchInsee(codeInsee, 'radon', (c) => `${GEORISQUES_BASE}/radon?code_insee=${c}&page=1&page_size=10`);
   if (!r.ok) return { classe: null, libelle: "Indisponible" };
   const d = r.data as any;
   const items = d?.data ?? d?.results ?? [];
@@ -416,8 +440,7 @@ async function fetchMvt(
 async function fetchZonageSismique(
   codeInsee: string
 ): Promise<{ zone: number | null; libelle: string }> {
-  const url = `${GEORISQUES_BASE}/zonage_sismique?code_insee=${codeInsee}`;
-  const r = await safeFetch(url);
+  const r = await safeFetchInsee(codeInsee, 'sismique', (c) => `${GEORISQUES_BASE}/zonage_sismique?code_insee=${c}`);
   if (!r.ok) return { zone: null, libelle: "Non disponible" };
   const d = r.data as any;
   const items = Array.isArray(d) ? d : d?.data ?? [];
@@ -1051,6 +1074,9 @@ serve(async (req: Request): Promise<Response> => {
     const sb = getSupabaseClient();
     const cacheKey = JSON.stringify({
       v: 2, // RISQUES-3 : les entrées v1 pouvaient présenter une source muette en « non concerné »
+      // RISQUES-4 : nouvelle clé `insee` — les entrées précédentes d'un arrondissement PLM avaient GASPAR vide
+      // (code 75116 au lieu de 75056) ; elles ne sont plus relues.
+      insee: "plm-commune",
       lat: Math.round(lat * 100000) / 100000,
       lng: Math.round(lng * 100000) / 100000,
       rayon_m,

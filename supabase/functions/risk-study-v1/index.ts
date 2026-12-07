@@ -1,5 +1,14 @@
 // ============================================================================
-// RISK STUDY V1 - VERSION 1.1.1
+// RISK STUDY V1 - VERSION 1.2.0
+// ============================================================================
+// CHANGEMENTS v1.2.0 (RISQUES-4, 04/12/2026) — Paris 16e, 29 avenue Georges Mandel (IDU 75116000DT0032) :
+// - GASPAR (CatNat, PPR) était interrogé avec le code d'ARRONDISSEMENT 75116 → 0 résultat ; les données sont
+//   rattachées à la COMMUNE 75056 (20 arrêtés CatNat, « PPRi de Paris - Révision »). Codes interrogés via
+//   _shared/georisques/insee.ts (GASPAR : commune d'abord ; radon : arrondissement d'abord ; sismique : mixte).
+// - PPRI reconnu par le modèle de procédure GASPAR « PPRN-I » ; recherche au point (pprn) pour savoir s'il couvre
+//   le point. Un PPRI de la commune non retourné au point n'aggrave pas le niveau, mais n'est pas « hors zone ».
+// - Note de catégorie : catégorie partiellement mesurée = score null + `mesure: 'partielle'` (jamais « Nul 100/100 »),
+//   niveau d'une catégorie complète = le plus fort de ses critères (scores.ts).
 // ============================================================================
 // CHANGEMENTS v1.1.1 — le trou laissé par v1.1.0 :
 // - v1.1.0 corrigeait l'AGRÉGATION mais pas ce que les SOURCES déclarent.
@@ -71,7 +80,11 @@
 // - Sources: Géorisques API (BRGM), IGN, data.gouv.fr
 // ============================================================================
 
-import { argilesDepuisLecture, listeV1, pprDepuisGaspar, urlsRiskStudy } from './georisques.ts';
+import { argilesDepuisLecture, evaluerInondation, listeV1, ppriAuPoint, pprDepuisGaspar, urlsRiskStudy } from './georisques.ts';
+// RISQUES-4 : code d'arrondissement (75116…) → code de commune (75056…) selon le jeu Géorisques ; note de catégorie.
+import { codesInseeGeorisques, premierCodeNonVide } from '../_shared/georisques/insee.ts';
+import { urlPprPoint } from '../ppr-detail-v1/logique.ts';
+import { aggregateRisk, getRiskScore, maxRiskLevel, scoreToLevel, syntheseCategorie, toSecurity, type CategorieRisque } from './scores.ts';
 // RISQUES-3 : toute réponse Géorisques est lue par lireGeorisques (statut, corps vide, 204, non JSON, réseau) — plus de res.json() nu.
 import { lireGeorisques } from '../_shared/georisques/lecture.ts';
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
@@ -80,7 +93,7 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 // TYPES & CONSTANTS
 // ============================================================================
 
-const VERSION = "1.1.1";
+const VERSION = "1.2.0";
 const GEORISQUES_API = "https://www.georisques.gouv.fr/api/v1";
 const GEO_API_BASE = "https://geo.api.gouv.fr";
 const BAN_API_URL = "https://api-adresse.data.gouv.fr";
@@ -102,57 +115,8 @@ const corsHeaders = {
 // RISK LEVEL HELPERS
 // ============================================================================
 
-function getRiskScore(level: RiskLevel): number {
-  switch (level) {
-    case 'tres_fort': return 100;
-    case 'fort': return 75;
-    case 'moyen': return 50;
-    case 'faible': return 25;
-    case 'nul': return 0;
-    default: return -1;
-  }
-}
-
-// v1.1.0 : accepte null — « non mesuré » n'est PAS « risque nul ».
-function scoreToLevel(score: number | null): RiskLevel {
-  if (score === null || !Number.isFinite(score) || score < 0) return 'inconnu';
-  if (score >= 80) return 'tres_fort';
-  if (score >= 60) return 'fort';
-  if (score >= 40) return 'moyen';
-  if (score >= 20) return 'faible';
-  return 'nul';
-}
-
-// v1.1.0 — Agrège les critères d'une catégorie en ne retenant que ceux qui ont
-// été RÉELLEMENT mesurés. Renvoie null si aucun ne l'a été : c'est ce null qui
-// remplace l'ancien `: 0` (lequel se traduisait en 100/100 de sécurité).
-function aggregateRisk(
-  risks: Array<{ level: RiskLevel }>,
-): { score: number | null; mesures: number; total: number; coverage: Coverage } {
-  const scores = risks.map(r => getRiskScore(r.level)).filter(s => s >= 0);
-  const total = risks.length;
-  if (scores.length === 0) {
-    return { score: null, mesures: 0, total, coverage: 'no_data' };
-  }
-  return {
-    score: Math.round(scores.reduce((a, b) => a + b, 0) / scores.length),
-    mesures: scores.length,
-    total,
-    coverage: scores.length === total ? 'ok' : 'partial',
-  };
-}
-
-// Inverse un score de risque en score de sécurité, en préservant null.
-function toSecurity(riskScore: number | null): number | null {
-  return riskScore === null ? null : 100 - riskScore;
-}
-
-function maxRiskLevel(levels: RiskLevel[]): RiskLevel {
-  const validLevels = levels.filter(l => l !== 'inconnu');
-  if (validLevels.length === 0) return 'inconnu';
-  const scores = validLevels.map(getRiskScore);
-  return scoreToLevel(Math.max(...scores));
-}
+// RISQUES-4 : getRiskScore, scoreToLevel, aggregateRisk, toSecurity, maxRiskLevel → scores.ts (importés).
+void aggregateRisk; void getRiskScore;
 
 // ============================================================================
 // GEOCODING
@@ -328,11 +292,15 @@ interface GasparData {
   catnat_count: number;
   catnat_events: CatnatEvent[];
   ppr_count: number;
-  ppr_list: Array<{ code: string; libelle: string; etat: string }>;
+  ppr_list: Array<{ code: string; libelle: string; etat: string; modele?: string | null }>;
   coverage: Coverage;
   // v1.1.1 : décomptes plafonnés par la pagination (cf. GASPAR_*_PAGE_SIZE).
   catnat_truncated?: boolean;
   ppr_truncated?: boolean;
+  // RISQUES-4 : codes réellement envoyés à GASPAR (commune 75056 pour l'arrondissement 75116…).
+  code_insee_interroge_catnat?: string | null;
+  code_insee_interroge_ppr?: string | null;
+  note_insee?: string | null;
 }
 
 const GASPAR_CATNAT_PAGE_SIZE = 100;
@@ -350,12 +318,20 @@ async function fetchGaspar(codeInsee: string): Promise<GasparData> {
   let pprOk = false;
 
   try {
-    const catnatUrl = `${GEORISQUES_API}/gaspar/catnat?code_insee=${codeInsee}&page=1&page_size=${GASPAR_CATNAT_PAGE_SIZE}`;
-    const catnatLu = await lireGeorisques(catnatUrl, { timeoutMs: 10000 });
-    if (!catnatLu.ok) console.warn("[GASPAR] CatNat non disponible :", catnatLu.detail);
+    // RISQUES-4 : GASPAR est indexé à la COMMUNE (75056, 69123, 13055), pas à l'arrondissement (constaté le 04/12 :
+    // catnat?code_insee=75116 → 0, 75056 → 20). On interroge la commune d'abord, l'arrondissement en repli.
+    const codesGaspar = codesInseeGeorisques(codeInsee, 'gaspar');
+    const catnatEssai = await premierCodeNonVide(
+      codesGaspar,
+      (c) => lireGeorisques(`${GEORISQUES_API}/gaspar/catnat?code_insee=${encodeURIComponent(c)}&page=1&page_size=${GASPAR_CATNAT_PAGE_SIZE}`, { timeoutMs: 10000 }),
+      (l) => l.ok && listeV1(l.json).length > 0,
+      (l) => l.ok,
+    );
+    const catnatLu = catnatEssai.resultat;
+    if (!catnatLu || !catnatLu.ok) console.warn("[GASPAR] CatNat non disponible :", catnatLu && !catnatLu.ok ? catnatLu.detail : 'aucun code');
 
     let catnatEvents: CatnatEvent[] = [];
-    if (catnatLu.ok) {
+    if (catnatLu && catnatLu.ok) {
       catnatOk = true;
       const catnatData: any = catnatLu.json; // eslint-disable-line @typescript-eslint/no-explicit-any
       if (Array.isArray(catnatData?.data)) {
@@ -370,13 +346,22 @@ async function fetchGaspar(codeInsee: string): Promise<GasparData> {
     }
 
     // RISQUES-2 : /gaspar/ppr n'existe plus → trois familles GASPAR v1 (pprn, pprt, pprm), à la commune.
-    const pprReponses = await Promise.all(urlsRiskStudy.ppr(codeInsee, GASPAR_PPR_PAGE_SIZE).map(async ({ famille, url }) => {
-      const lu = await lireGeorisques(url, { timeoutMs: 10000 });
-      return { famille, json: lu.ok ? lu.json : null };
-    }));
-    const ppr = pprDepuisGaspar(pprReponses);
+    const pprEssai = await premierCodeNonVide(
+      codesGaspar,
+      (c) => Promise.all(urlsRiskStudy.ppr(c, GASPAR_PPR_PAGE_SIZE).map(async ({ famille, url }) => {
+        const lu = await lireGeorisques(url, { timeoutMs: 10000 });
+        return { famille, json: lu.ok ? lu.json : null };
+      })),
+      (reps) => pprDepuisGaspar(reps).liste.length > 0,
+      (reps) => pprDepuisGaspar(reps).ok,
+    );
+    const ppr = pprDepuisGaspar(pprEssai.resultat ?? []);
     pprOk = ppr.ok;
-    const pprList: Array<{ code: string; libelle: string; etat: string; famille?: string }> = ppr.liste;
+    const pprList: Array<{ code: string; libelle: string; etat: string; famille?: string; modele?: string | null }> = ppr.liste;
+    const repli = [catnatEssai.code, pprEssai.code].filter((c): c is string => !!c && c !== codeInsee);
+    const noteInsee = repli.length
+      ? `GASPAR (CatNat, PPR) interrogé sur la commune ${[...new Set(repli)].join(', ')} : ces données ne sont pas rattachées à l'arrondissement ${codeInsee} (périmètre communal entier).`
+      : null;
 
     return {
       catnat_count: catnatEvents.length,
@@ -388,6 +373,9 @@ async function fetchGaspar(codeInsee: string): Promise<GasparData> {
       coverage: catnatOk && pprOk ? 'ok' : (catnatOk || pprOk ? 'partial' : 'error'),
       catnat_truncated: catnatEvents.length >= GASPAR_CATNAT_PAGE_SIZE,
       ppr_truncated: pprList.length >= GASPAR_PPR_PAGE_SIZE,
+      code_insee_interroge_catnat: catnatEssai.code,
+      code_insee_interroge_ppr: pprEssai.code,
+      note_insee: noteInsee,
     };
   } catch (e) {
     console.error("[GASPAR] Error:", e);
@@ -407,9 +395,15 @@ async function fetchRadon(codeInsee: string): Promise<RadonData> {
   const empty: RadonData = { classe_potentiel: null, libelle: "Inconnu", risk_level: 'inconnu', coverage: 'no_data' };
 
   try {
-    const url = `${GEORISQUES_API}/radon?code_insee=${codeInsee}`;
-    const lu = await lireGeorisques(url, { timeoutMs: 8000 });
-    if (!lu.ok) { console.warn("[RADON] non disponible :", lu.detail); return empty; }
+    // RISQUES-4 : le radon est indexé à l'ARRONDISSEMENT (radon?code_insee=75116 → classe 1 ; 75056 → 0, constaté le 04/12).
+    const essai = await premierCodeNonVide(
+      codesInseeGeorisques(codeInsee, 'radon'),
+      (c) => lireGeorisques(`${GEORISQUES_API}/radon?code_insee=${encodeURIComponent(c)}`, { timeoutMs: 8000 }),
+      (l) => l.ok && listeV1(l.json).length > 0,
+      (l) => l.ok,
+    );
+    const lu = essai.resultat;
+    if (!lu || !lu.ok) { console.warn("[RADON] non disponible :", lu && !lu.ok ? lu.detail : 'aucun code'); return empty; }
 
     const data: any = lu.json; // eslint-disable-line @typescript-eslint/no-explicit-any
     if (!Array.isArray(data?.data) || !data.data.length) return empty;
@@ -809,54 +803,39 @@ interface InondationData {
   type_zone: string | null;
   tri: string | null;
   ppri: boolean | null;
+  // RISQUES-4 : true = PPRI retourné par la recherche au point ; false = non retourné (pas une exclusion certaine) ;
+  // null = point non testé.
+  ppri_au_point?: boolean | null;
+  nb_arretes_inondation?: number;
+  detail?: string;
   risk_level: RiskLevel;
   coverage: Coverage;
 }
 
-async function fetchInondations(codeInsee: string, gasparData: GasparData): Promise<InondationData> {
-  const empty: InondationData = {
-    zone_inondable: null, type_zone: null, tri: null,
-    ppri: null, risk_level: 'inconnu', coverage: 'no_data'
+// RISQUES-4 : recherche AU POINT du PPRN (périmètres numérisés) — dit si le PPRI de la commune couvre le point.
+async function fetchPprnAuPoint(lat: number, lon: number): Promise<unknown | null> {
+  const lu = await lireGeorisques(urlPprPoint('pprn', lat, lon), { timeoutMs: 9000 });
+  if (!lu.ok) { console.warn('[PPRN point] non disponible :', lu.detail); return null; }
+  return lu.json;
+}
+
+async function fetchInondations(_codeInsee: string, gasparData: GasparData, pprnPoint: unknown | null = null): Promise<InondationData> {
+  // L'inondation est entièrement dérivée de GASPAR : si GASPAR est muet, cette sous-analyse ne peut RIEN conclure
+  // (v1.1.0). RISQUES-4 : la règle est dans georisques.ts (evaluerInondation), PPRI reconnu par « PPRN-I ».
+  const e = evaluerInondation({
+    coverage: gasparData.coverage,
+    ppr_list: gasparData.ppr_list,
+    catnat_events: gasparData.catnat_events,
+    ppri_au_point: ppriAuPoint(pprnPoint),
+    code_insee_interroge: gasparData.code_insee_interroge_catnat ?? null,
+  });
+  if (e.risk_level === 'inconnu') console.warn("[INONDATION] GASPAR non couvert → inondation non mesurée");
+  return {
+    zone_inondable: e.zone_inondable, type_zone: e.type_zone, tri: null, ppri: e.ppri,
+    ppri_au_point: e.ppri_au_point, nb_arretes_inondation: e.nb_arretes_inondation, detail: e.detail,
+    risk_level: e.risk_level,
+    coverage: e.risk_level === 'inconnu' ? 'no_data' : gasparData.coverage === 'ok' ? 'ok' : 'partial',
   };
-
-  // L'inondation est entièrement dérivée de GASPAR : si GASPAR est muet, cette
-  // sous-analyse ne peut RIEN conclure. Sans ce garde-fou, l'absence d'arrêté
-  // CatNat (parce que l'API a échoué) produisait risk_level 'nul' + coverage
-  // 'ok' — c'est-à-dire un « aucun risque d'inondation » certifié à tort.
-  if (gasparData.coverage === 'error' || gasparData.coverage === 'no_data') {
-    console.warn("[INONDATION] GASPAR non couvert → inondation non mesurée");
-    return empty;
-  }
-
-  try {
-    const ppri = gasparData.ppr_list.some(p =>
-      p.libelle?.toLowerCase().includes('inondation') ||
-      p.code?.toLowerCase().includes('ppri')
-    );
-
-    const inondationEvents = gasparData.catnat_events.filter(e =>
-      e.libelle_risque?.toLowerCase().includes('inondation')
-    );
-
-    let riskLevel: RiskLevel = 'inconnu';
-    if (ppri && inondationEvents.length > 5) riskLevel = 'fort';
-    else if (ppri || inondationEvents.length > 3) riskLevel = 'moyen';
-    else if (inondationEvents.length > 0) riskLevel = 'faible';
-    else riskLevel = 'nul';
-
-    return {
-      zone_inondable: ppri || inondationEvents.length > 0,
-      type_zone: inondationEvents.length > 0 ? "Zone historiquement inondée" : null,
-      tri: null,
-      ppri,
-      risk_level: riskLevel,
-      // Hérite de la couverture GASPAR : 'partial' ne doit pas se présenter en 'ok'.
-      coverage: gasparData.coverage === 'ok' ? 'ok' : 'partial',
-    };
-  } catch (e) {
-    console.error("[INONDATION] Error:", e);
-    return empty;
-  }
 }
 
 // --- SEISME ---
@@ -876,11 +855,20 @@ async function fetchSeisme(codeInsee: string): Promise<SeismeData> {
   try {
     // Le zonage réglementaire est communal. Une valeur déduite du département
     // classait à tort Ascain en zone 4 alors que Géorisques indique la zone 3.
-    const lu = await lireGeorisques(`${GEORISQUES_API}/zonage_sismique?code_insee=${codeInsee}`, { timeoutMs: 8000 });
-    if (!lu.ok) { console.warn('[SEISME] non disponible :', lu.detail); return empty; }
+    // RISQUES-4 : zonage sismique MIXTE (constaté le 04/12) : Paris par arrondissement (75116 → zone 1, 75056 → 0),
+    // Lyon et Marseille par commune (69123 / 13055 → zone 2 ; 69383 / 13208 → 0). On essaie les deux codes.
+    const codes = codesInseeGeorisques(codeInsee, 'sismique');
+    const essai = await premierCodeNonVide(
+      codes,
+      (c) => lireGeorisques(`${GEORISQUES_API}/zonage_sismique?code_insee=${encodeURIComponent(c)}`, { timeoutMs: 8000 }),
+      (l) => l.ok && listeV1(l.json).length > 0,
+      (l) => l.ok,
+    );
+    const lu = essai.resultat;
+    if (!lu || !lu.ok) { console.warn('[SEISME] non disponible :', lu && !lu.ok ? lu.detail : 'aucun code'); return empty; }
     const data: any = lu.json; // eslint-disable-line @typescript-eslint/no-explicit-any
     const row = Array.isArray(data?.data)
-      ? data.data.find((item: any) => String(item?.code_insee) === codeInsee)
+      ? data.data.find((item: any) => String(item?.code_insee) === essai.code)
       : null;
     const zone = Number(row?.code_zone);
     if (!Number.isInteger(zone) || zone < 1 || zone > 5) return empty;
@@ -958,21 +946,14 @@ interface RiskScores {
   criteres_total: number;
   categories_mesurees: string[];
   categories_non_mesurees: string[];
+  // RISQUES-4 : catégories dont une partie des critères seulement est mesurée (phrase prête à afficher).
+  categories_partielles: string[];
   poids_effectifs: Record<string, number>;
   coverage: Coverage;
 }
 
-interface RiskCategory {
-  name: string;
-  // null = non mesuré. Score de SÉCURITÉ quand renseigné (100 = sûr).
-  score: number | null;
-  level: RiskLevel;
-  coverage: Coverage;
-  // Traçabilité : 2 critères mesurés sur 4 ne vaut pas 4 sur 4.
-  criteres_mesures: number;
-  criteres_total: number;
-  risks: Array<{ name: string; level: RiskLevel; detail: string }>;
-}
+// RISQUES-4 : la catégorie porte aussi mesure, criteres_non_mesures, niveau_minimal, score_partiel, libelle (scores.ts).
+type RiskCategory = CategorieRisque;
 
 function computeRiskScores(
   gaspar: GasparData,
@@ -993,11 +974,10 @@ function computeRiskScores(
       name: "Inondation",
       level: inondation.risk_level,
       // v1.1.0 : ne pas afficher « 0 événement » quand GASPAR n'a pas répondu.
+      // RISQUES-4 : détail rédigé par evaluerInondation (PPRI commune / au point, arrêtés, commune interrogée).
       detail: inondation.coverage === 'no_data' || inondation.coverage === 'error'
         ? "Non mesuré (GASPAR indisponible)"
-        : inondation.ppri
-          ? "PPRI actif"
-          : `${gaspar.catnat_events.filter(e => e.libelle_risque?.toLowerCase().includes('inondation')).length} événements`,
+        : inondation.detail ?? `${gaspar.catnat_events.filter(e => e.libelle_risque?.toLowerCase().includes('inondation')).length} événements`,
     },
     {
       name: "Séisme",
@@ -1108,30 +1088,28 @@ function computeRiskScores(
     : retenus.length === piliers.length && criteresMesures === criteresTotal ? 'ok'
     : 'partial';
 
-  // Catégories avec scores de SÉCURITÉ (inversés), null préservé
-  const categories: RiskCategory[] = piliers.map(p => ({
-    name: p.nom,
-    score: toSecurity(p.agg.score),
-    level: scoreToLevel(p.agg.score),
-    coverage: p.agg.coverage,
-    criteres_mesures: p.agg.mesures,
-    criteres_total: p.agg.total,
-    risks: p.risks,
-  }));
+  // Catégories avec scores de SÉCURITÉ (inversés), null préservé.
+  // RISQUES-4 : syntheseCategorie (scores.ts) — catégorie partiellement mesurée = score null + mesure 'partielle'
+  // (AVANT : « géotechniques 100/100 — Nul » à Paris avec l'aléa argiles NON DISPONIBLE) ; catégorie complète :
+  // niveau = critère le plus fort (AVANT : moyenne, un « faible » parmi des « nul » donnait « nul »).
+  const categories: RiskCategory[] = piliers.map(p => syntheseCategorie(p.nom, p.risks));
+  const parCle: Record<string, RiskCategory> = Object.fromEntries(piliers.map((p, k) => [p.key, categories[k]]));
+  void scoreToLevel;
 
   // Scores de SÉCURITÉ exposés au frontend : 100 = zone sûre, 0 = risque maximal,
   // null = non mesuré (ne PAS afficher de note, ne PAS lire comme rassurant).
   return {
     scores: {
       global:         toSecurity(globalRiskScore),
-      naturels:       toSecurity(nat.score),
-      technologiques: toSecurity(tech.score),
-      pollution:      toSecurity(poll.score),
-      geotechniques:  toSecurity(geo.score),
+      naturels:       parCle.naturels.score,
+      technologiques: parCle.technologiques.score,
+      pollution:      parCle.pollution.score,
+      geotechniques:  parCle.geotechniques.score,
       criteres_mesures: criteresMesures,
       criteres_total: criteresTotal,
       categories_mesurees: retenus.map(p => p.nom),
       categories_non_mesurees: piliers.filter(p => p.agg.score === null).map(p => p.nom),
+      categories_partielles: categories.filter(c => c.mesure === 'partielle').map(c => c.libelle),
       poids_effectifs: poidsEffectifs,
       coverage: globalCoverage,
     },
@@ -1197,8 +1175,13 @@ function generateInsights(
     insights.push({ type: 'positive', category: 'global', message: `Niveau de risque global TRÈS FAIBLE (score sécurité: ${scores.global}/100)` });
   }
 
-  if (inondation.ppri) {
-    insights.push({ type: 'warning', category: 'inondation', message: "Zone couverte par un PPRI (Plan de Prévention du Risque Inondation)" });
+  // RISQUES-4 : le PPRI est connu à la COMMUNE ; « zone couverte » seulement si la recherche au point le retourne.
+  if (inondation.ppri && inondation.ppri_au_point === true) {
+    insights.push({ type: 'warning', category: 'inondation', message: "Point situé dans le périmètre numérisé d'un PPRI (Plan de Prévention du Risque Inondation) — zone réglementaire à lire dans le PPRI" });
+  } else if (inondation.ppri) {
+    insights.push({ type: 'warning', category: 'inondation', message: inondation.ppri_au_point === false
+      ? "PPRI approuvé ou en révision sur la commune ; non retourné par la recherche au point (périmètre numérisé) — à vérifier sur la carte du PPRI"
+      : "PPRI approuvé ou en révision sur la commune (point non testé)" });
   }
 
   const inondationEvents = gaspar.catnat_events.filter(e => e.libelle_risque?.toLowerCase().includes('inondation'));
@@ -1345,6 +1328,8 @@ serve(async (req: Request): Promise<Response> => {
       fetchSeisme(codeInsee),
     ]);
 
+    // RISQUES-4 : recherche au point du PPRN (le PPRI de la commune couvre-t-il le point ?), seulement avec des coordonnées.
+    const pprnPointPromesse = hasCoords ? fetchPprnAuPoint(lat, lon) : Promise.resolve(null);
     const [icpe, cavites, mvt, argiles] = hasCoords
       ? await Promise.all([
           fetchIcpe(lat, lon, radiusKm),
@@ -1366,7 +1351,7 @@ serve(async (req: Request): Promise<Response> => {
     timings.api_calls = Date.now() - t2;
 
     // ── Données dérivées (synchrones) ─────────────────────────────────────────
-    const inondation = await fetchInondations(codeInsee, gaspar);
+    const inondation = await fetchInondations(codeInsee, gaspar, await pprnPointPromesse);
     const feuxForet = fetchFeuxForet(dept);
 
     // ── Scoring & insights ────────────────────────────────────────────────────

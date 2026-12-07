@@ -6,6 +6,8 @@ import { commanderPlans } from './commandePlans';
 import { COULEUR_ETAPE_PLANS } from './parcoursBim';
 import { ListeLivrablesBim } from './ListeLivrablesBim';
 import { SuiviBim } from './SuiviBim';
+// SITE-CHAINE-1 : version du dernier dossier de plans (« Version des plans : pd1-… »).
+import { LigneVersionPlans } from '../LigneVersionPlans';
 import './Bim.css';
 
 export function EcranPlansArchitecte({ conversationId }: { conversationId: string | null }) {
@@ -21,6 +23,7 @@ export function EcranPlansArchitecte({ conversationId }: { conversationId: strin
     </div>
     {note && <p className="mzbim__alerte" role="status">{note}</p>}
     <SuiviBim appelIds={envois} />
+    <LigneVersionPlans conversationId={conversationId} className="mzbim__note" />
     <ListeLivrablesBim conversationId={conversationId} sortes={['plan-pdf', 'plan-dxf', 'plan-autre']} titre="Dossiers de plans conservés" />
   </section>;
 }

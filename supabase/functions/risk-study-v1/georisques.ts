@@ -38,10 +38,12 @@ export function listeV1(json: unknown): Json[] {
 }
 
 /** PPR GASPAR (une réponse par famille, null si en échec) → liste au format historique de risk-study-v1. */
-export function pprDepuisGaspar(reponses: ReadonlyArray<{ famille: FamillePpr; json: unknown | null }>): { ok: boolean; liste: Array<{ code: string; libelle: string; etat: string; famille: FamillePpr }> } {
+export function pprDepuisGaspar(reponses: ReadonlyArray<{ famille: FamillePpr; json: unknown | null }>): { ok: boolean; liste: Array<{ code: string; libelle: string; etat: string; famille: FamillePpr; modele: string | null }> } {
   const ok = reponses.some((r) => r.json != null);
   const vus = new Set<string>();
-  const liste: Array<{ code: string; libelle: string; etat: string; famille: FamillePpr }> = [];
+  // RISQUES-4 : `modele` (modeleProcedure GASPAR, ex. « PPRN-I ») est conservé : `etat` le remplaçait par « révision en
+  // cours » et le PPRI de Paris (« PPRi de Paris - Révision », 75DGPR20130001) n'était plus reconnu comme inondation.
+  const liste: Array<{ code: string; libelle: string; etat: string; famille: FamillePpr; modele: string | null }> = [];
   for (const r of reponses) {
     for (const p of listeV1(r.json)) {
       const code = txt(p.idGaspar) ?? txt(p.id_gaspar) ?? '';
@@ -51,6 +53,7 @@ export function pprDepuisGaspar(reponses: ReadonlyArray<{ famille: FamillePpr; j
         code, famille: r.famille,
         libelle: txt(p.libPpr) ?? txt(p.libelle) ?? `${r.famille.toUpperCase()} (sans libellé)`,
         etat: p.etatRevision === true ? 'révision en cours' : txt(p.modeleProcedure) ?? txt(p.etat) ?? '',
+        modele: txt(p.modeleProcedure),
       });
     }
   }
@@ -120,5 +123,77 @@ export function argilesDepuisLecture(l: LectureGeorisques): ArgilesLues {
     code_exposition: typeof code === 'string' || typeof code === 'number' ? String(code) : null,
     risk_level: niveauArgiles(niveau), coverage: 'ok', disponible: true, motif_indisponible: null,
     detail: `Aléa retrait-gonflement des argiles : ${niveau}.`,
+  };
+}
+
+// =============================================================
+// RISQUES-4 (04/12/2026) — inondation lue sur GASPAR (commune) + recherche AU POINT du PPRN.
+// Constat (Paris 16e) : « aucun PPRI, niveau nul » parce que (1) GASPAR était interrogé avec l'arrondissement 75116
+// (0 résultat ; la commune 75056 a 20 arrêtés CatNat et le « PPRi de Paris - Révision ») et (2) le PPRI n'était reconnu
+// que par « inondation » dans le libellé ou « ppri » dans l'identifiant GASPAR : « PPRi de Paris - Révision » /
+// 75DGPR20130001 n'y répondait pas. Le modèle de procédure GASPAR (« PPRN-I ») fait foi.
+// La recherche au point (périmètres numérisés) dit si le PPRI couvre le point ; un PPRI de la commune non retourné
+// au point n'est PAS « hors zone » prouvé : il n'aggrave simplement pas le niveau.
+// =============================================================
+export type NiveauInondation = 'fort' | 'moyen' | 'faible' | 'nul' | 'inconnu';
+
+/** PPR d'inondation : modèle « PPRN-I » (ou « PPRi » / « inondation » dans le libellé). */
+export function estPprInondation(p: { libelle?: string | null; code?: string | null; modele?: string | null }): boolean {
+  return /^PPRN-I\b/i.test(p.modele ?? '') || /\bppri\b|inondation/i.test(p.libelle ?? '') || /ppri/i.test(p.code ?? '');
+}
+
+/** Réponse GASPAR pprn AU POINT → le PPRI est-il retourné ? null = recherche non faite ou sans réponse. */
+export function ppriAuPoint(json: unknown | null | undefined): boolean | null {
+  if (json == null) return null;
+  const l = listeV1(json);
+  const o = obj(json);
+  if (!l.length && !Array.isArray(o.content) && !Array.isArray(o.data) && !Array.isArray(json)) return null;
+  return l.some((p) => estPprInondation({ libelle: txt(p.libPpr), code: txt(p.idGaspar), modele: txt(p.modeleProcedure) }));
+}
+
+export interface InondationEvaluee {
+  zone_inondable: boolean | null;
+  type_zone: string | null;
+  ppri: boolean | null;
+  ppri_au_point: boolean | null;
+  nb_arretes_inondation: number;
+  risk_level: NiveauInondation;
+  detail: string;
+}
+
+export function evaluerInondation(p: {
+  coverage: 'ok' | 'partial' | 'no_data' | 'error';
+  ppr_list: ReadonlyArray<{ libelle?: string | null; code?: string | null; modele?: string | null }>;
+  catnat_events: ReadonlyArray<{ libelle_risque?: string | null }>;
+  ppri_au_point?: boolean | null;
+  code_insee_interroge?: string | null;
+}): InondationEvaluee {
+  if (p.coverage === 'error' || p.coverage === 'no_data') {
+    return { zone_inondable: null, type_zone: null, ppri: null, ppri_au_point: null, nb_arretes_inondation: 0, risk_level: 'inconnu', detail: 'Inondation : non disponible (GASPAR n’a pas répondu) — à vérifier, ce n’est pas une absence de risque.' };
+  }
+  const ppri = p.ppr_list.some(estPprInondation);
+  const auPoint = p.ppri_au_point ?? null;
+  const n = p.catnat_events.filter((e) => /inondation/i.test(e.libelle_risque ?? '')).length;
+  // Le PPRI n'aggrave le niveau que s'il couvre le point, ou si le point n'a pas pu être testé.
+  const ppriRetenu = ppri && auPoint !== false;
+  let risk: NiveauInondation;
+  if (ppriRetenu && n > 5) risk = 'fort';
+  else if (ppriRetenu || n > 3) risk = 'moyen';
+  else if (n > 0) risk = 'faible';
+  else risk = ppri ? 'faible' : 'nul';
+  const commune = p.code_insee_interroge ? ` (commune ${p.code_insee_interroge})` : '';
+  const morceaux: string[] = [];
+  if (ppri) {
+    morceaux.push(auPoint === true ? 'PPRI approuvé ou en révision sur la commune, retourné par la recherche au point (périmètre numérisé)'
+      : auPoint === false ? 'PPRI sur la commune, NON retourné par la recherche au point (périmètre numérisé) — à vérifier sur la carte du PPRI, ce n’est pas une exclusion certaine'
+      : 'PPRI sur la commune (point non testé)');
+  } else morceaux.push('aucun PPR inondation recensé dans GASPAR pour la commune');
+  morceaux.push(`${n} arrêté(s) CatNat inondation${commune}`);
+  return {
+    zone_inondable: ppri || n > 0,
+    type_zone: n > 0 ? 'Zone historiquement inondée' : null,
+    ppri, ppri_au_point: auPoint, nb_arretes_inondation: n,
+    risk_level: risk,
+    detail: `Inondation : ${morceaux.join(' ; ')}.`,
   };
 }

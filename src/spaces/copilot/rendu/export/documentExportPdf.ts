@@ -7,6 +7,8 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { textePdf as T } from '../../agent/rapport/rapportTexte.ts';
 import type { DocumentExport, ImageResolue } from './documentExport.ts';
+import { ID_IMAGE_COUVERTURE } from './couverture.ts';
+import { dessinerCouverturePdf } from './couverturePdf.ts';
 
 type RGB = [number, number, number];
 const NUIT: RGB = [35, 52, 81], ENCRE: RGB = [23, 34, 56], GRIS: RGB = [91, 95, 120], TRAIT: RGB = [226, 232, 240];
@@ -79,6 +81,9 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
     y += 3;
   };
 
+  // COUVERTURE-1 : page de couverture (dossier de financement), puis le corps commence page 2.
+  if (d.couverture) { dessinerCouverturePdf(doc, d.couverture, images.get(ID_IMAGE_COUVERTURE)); doc.addPage(); }
+
   // En-tête
   police(8, 'bold', ACCENT); doc.text('MIMMOZA', ML, 12);
   police(19, 'bold', NUIT);
@@ -101,7 +106,7 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
   paragraphe(d.mention, 8.5, GRIS, 'italic');
 
   const total = doc.getNumberOfPages();
-  for (let p = 1; p <= total; p++) {
+  for (let p = d.couverture ? 2 : 1; p <= total; p++) {
     doc.setPage(p);
     police(7.5, 'normal', GRIS);
     doc.text(T(d.titre).slice(0, 90), ML, PH - 8);
