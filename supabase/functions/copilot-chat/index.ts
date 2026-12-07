@@ -137,6 +137,9 @@ import { blocSuiviMoteur, type ClientMoteur, portMoteurSupabase } from '../_shar
 import { lireAction } from '../_shared/conversation/blocs.ts';
 // MARCHE-1 : étude de marché DVF (dvf-comparables-v1 ≥ 2.1.0) relayée au modèle, bornée.
 import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
+// CHAT-FIABILITE-2 : parcelle résolue par l'adresse = référence des outils de lieu suivants ; sources de l'étude de marché.
+import { executerAvecParcelleReference, lireAppelsLieu, pointAdresseDeLaParcelle, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
+import { clarifierSourcesMarche, surfaceBienDuMessage } from './agent/sources-marche.ts';
 // CONFIG-1 : mission à la carte dans le chat, derrière COPILOT_MISSION_CARTE=actif (éteint : TOOLS, golden et registre inchangés).
 import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte, missionCartePertinente, OUTIL_MISSION_CARTE, outilsMissionCarte } from './agent/mission-carte.ts';
 import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
@@ -1752,6 +1755,8 @@ function summarizeDvfFromSmartScore(raw: unknown, limit = 10): Record<string, un
  */
 function summarizeDvfDedicated(
   raw: unknown,
+  // CHAT-FIABILITE-2 : surface du bien (question ou annonce) → position dans la tranche calculée par le code.
+  o: { surfaceBien?: number | null } = {},
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
   const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
@@ -1781,7 +1786,7 @@ function summarizeDvfDedicated(
         ),
         // MARCHE-1 : étude complète (neuf / ancien, typologies, évolution, carte, sources datées), seulement si la
         // fonction la fournit (v2.1.0) : sans elle, la sortie est identique à avant.
-        ...(etudePourChat(root.etude) ? { etude: etudePourChat(root.etude) } : {}),
+        ...(etudePourChat(root.etude, o) ? { etude: etudePourChat(root.etude, o) } : {}),
       },
     };
   }
@@ -5092,7 +5097,10 @@ function executeTool(
   // get_bilan_promoteur lancé par le moteur de mission perdrait son propriétaire vérifié.
   missionUserId: string | null = null,
 ): Promise<ToolResult> {
-  return REGISTRE.executer(name, input, { portee: ctx, userId: auth?.userId ?? missionUserId ?? null }, () => executeToolBrut(name, input, ctx, auth, missionUserId)) as Promise<ToolResult>;
+  // CHAT-FIABILITE-2 : la parcelle résolue par l'adresse (ce tour ou le précédent) complète l'entrée des outils de lieu.
+  const proprietes = Object.keys((TOOLS.find((t) => t.name === name)?.input_schema as { properties?: Record<string, unknown> } | undefined)?.properties ?? {});
+  return executerAvecParcelleReference(name, input, ctx, proprietes, (entree) =>
+    REGISTRE.executer(name, entree, { portee: ctx, userId: auth?.userId ?? missionUserId ?? null }, () => executeToolBrut(name, entree, ctx, auth, missionUserId)) as Promise<ToolResult>);
 }
 
 async function executeToolBrut(
@@ -5998,19 +6006,25 @@ async function toolDvfComparables(input: Record<string, unknown>, ctx: MimmozaCo
   const dedicated = INTERNAL_FUNCTIONS.dvf;
   if (dedicated) {
     try {
+      // CHAT-FIABILITE-2 : dvf-comparables-v1 IGNORE parcel_id (Saint-Cloud, 07/12 : rayon centré sur la commune malgré
+      // 92064000AC0030). Le point vérifié (centre cadastral, ou point d'adresse de la parcelle résolue) est transmis.
+      const pv = await pointVerifie(input, ctx);
       const body = {
-        lat: ref.lat ?? undefined,
-        lon: ref.lng ?? undefined,            // ⚠️ dvf-comparables-v1 attend "lon", pas "lng"
+        lat: pv?.lat ?? ref.lat ?? undefined,
+        lon: pv?.lon ?? ref.lng ?? undefined,  // ⚠️ dvf-comparables-v1 attend "lon", pas "lng"
         commune_insee: ref.code_insee ?? undefined,
         parcel_id: ref.parcel_id ?? undefined,
         radius_km: radiusKm,
         horizon_months: horizonMonths,
         type_local: typeLocal,
       };
+      const brutCtx = ctx as unknown as Record<string, unknown>;
+      const surfaceBien = surfaceBienDuMessage(brutCtx.message_utilisateur) ?? (typeof ctx.surface === 'number' ? ctx.surface : null);
       const raw = await callInternalFunction(dedicated, body);
-      const s = summarizeDvfDedicated(raw);
+      const s = summarizeDvfDedicated(raw, { surfaceBien });
+      const point_origine = pv ? pv.origine : body.lat != null ? 'coordonnees_transmises' : 'centre_commune';
       return avecAjustement(
-        { status: s.status, source: dedicated, data: s.data, message: s.message },
+        { status: s.status, source: dedicated, data: s.data ? { ...s.data, point_origine } : s.data, message: s.message },
         insee,
       );
     } catch (e) {
@@ -6472,13 +6486,17 @@ export async function pointVerifie(
   input: Record<string, unknown>,
   ctx: MimmozaContext,
   centroide: (idu: string) => Promise<{ lat: number | null; lon: number | null; echec: unknown }> = parcelCentroidDetaille,
-): Promise<{ lat: number; lon: number; origine: 'cadastre' | 'parcelle_ouverte'; idu: string | null } | null> {
+): Promise<{ lat: number; lon: number; origine: 'cadastre' | 'adresse_dans_parcelle' | 'parcelle_ouverte'; idu: string | null } | null> {
   const idu = [str(input.cadastral_ref), str(input.parcel_id), ctx.parcel?.cadastral_ref, ctx.parcel?.id]
     .map((x) => (x ?? '').replace(/\s/g, '').toUpperCase())
     .find((x) => RE_IDU_PARCELLE.test(x)) ?? null;
   if (idu) {
     const c = await centroide(idu);
     if (c.echec === null && c.lat != null && c.lon != null) return { lat: c.lat, lon: c.lon, origine: 'cadastre', idu };
+    // CHAT-FIABILITE-2 : centre cadastral introuvable (Paris 16e, « 0 feature ») mais parcelle résolue par l'adresse :
+    // le point d'adresse BAN est DANS cette parcelle (c'est par lui qu'elle a été trouvée). Jamais un point du modèle.
+    const pa = pointAdresseDeLaParcelle(ctx, idu);
+    if (pa) return { lat: pa.lat, lon: pa.lon, origine: 'adresse_dans_parcelle', idu };
   }
   const p = ctx.parcel;
   if (p && typeof p.lat === 'number' && typeof p.lng === 'number') return { lat: p.lat, lon: p.lng, origine: 'parcelle_ouverte', idu: null };
@@ -7139,7 +7157,8 @@ async function toolEtudeMarche(input: Record<string, unknown>, ctx: MimmozaConte
     const raw = await callInternalFunction(INTERNAL_FUNCTIONS.market, body);
     const s = summarizeMarketStudy(raw);
     return avecAjustement(
-      { status: s.status, source: INTERNAL_FUNCTIONS.market, data: s.data, message: s.message },
+      // CHAT-FIABILITE-2 : chaque valeur avec sa source (revenu socio-éco. ≠ FiLoSoFi ; score de la carte ≠ BPE brut).
+      { status: s.status, source: INTERNAL_FUNCTIONS.market, data: clarifierSourcesMarche(s.data), message: s.message },
       insee,
     );
   } catch (e) {
@@ -7243,9 +7262,16 @@ async function parcelCentroidDetaille(iduRaw: string): Promise<IduResultat> {
     : [numeroRaw, String(Number(numeroRaw))];
 
   let reseauKo = false;
-  for (const numero of numeros) {
+  // CHAT-FIABILITE-2 : Paris / Lyon / Marseille — l'IDU porte le code d'ARRONDISSEMENT (75116…) et API Carto a répondu
+  // « 0 feature » le 07/12 pour 75116000DT0032. Second essai : code de la commune + code_arr (à confirmer en production).
+  const arr = /^(751\d\d|6938\d|132\d\d)$/.test(codeInsee)
+    ? { commune: codeInsee.startsWith('751') ? '75056' : codeInsee.startsWith('6938') ? '69123' : '13055', code: codeInsee.slice(2) }
+    : null;
+  const essais = [...numeros.map((numero) => ({ numero, arr: null as typeof arr })), ...(arr ? numeros.map((numero) => ({ numero, arr })) : [])];
+  for (const { numero, arr: a } of essais) {
     const url = new URL('https://apicarto.ign.fr/api/cadastre/parcelle');
-    url.searchParams.set('code_insee', codeInsee);
+    url.searchParams.set('code_insee', a ? a.commune : codeInsee);
+    if (a) url.searchParams.set('code_arr', a.code);
     url.searchParams.set('section', section);
     url.searchParams.set('numero', numero);
     // Commune absorbee : le prefixe "000" est le cas courant (pas de fusion).
@@ -11275,6 +11301,8 @@ async function buildPriorToolResultsBlock(conversationId: string): Promise<strin
       "sur un autre bien ou une autre commune, tu as besoin d'un paramètre",
       "différent (autre rayon, autre période), ou la sortie ci-dessous est",
       'tronquée et le détail manquant est nécessaire.',
+      // CHAT-FIABILITE-2 (constat 6) : jamais « je dispose déjà des données de la parcelle d'Ascain » pour Montreuil.
+      REGLE_AUTRE_LIEU,
       '',
       "⚠️ Ces sorties peuvent être TRONQUÉES (marquées « (tronqué) ») : n'invente",
       'jamais la suite, rappelle l\'outil si le détail compte.',
@@ -13258,6 +13286,8 @@ async function traiterRequete(req: Request): Promise<Response> {
     //
     // `payload.message` est passé en clair : le message du tour n'a pas besoin
     // d'être déjà en base pour figurer dans ce qui part au modèle.
+    // CHAT-FIABILITE-2 : parcelle résolue par l'adresse au tour précédent (lecture seule, jamais bloquante), lue en parallèle.
+    const appelsLieu = lireAppelsLieu(getAdmin(), conversationId);
     const [messages, priorToolResults, savedStudioDraft, blocAgent, etatMissions, blocParcours, blocMoteur] = await Promise.all([
       buildMessages(conversationId, payload.message, mode, payload.attachments, documentsTour),
       // Jamais bloquant — en cas d'échec, le bloc est vide.
@@ -13278,6 +13308,8 @@ async function traiterRequete(req: Request): Promise<Response> {
       // Intégration MPP 3 : suivi des travaux du service moteur (en file / en cours / terminé / échec), nouveau Mimmo seulement.
       mimmoBim17Actif() && req.headers.get('Authorization') ? buildSuiviMoteurBlock(conversationId, req.headers.get('Authorization') ?? '') : Promise.resolve(''),
     ]);
+
+    retenirParcelleConversation(effectiveContext, await appelsLieu);
 
     // Demande de SUITE (reprise automatique d'une réponse coupée, envoyée par
     // le front) : le modèle doit voir sa réponse précédente telle qu'il l'a

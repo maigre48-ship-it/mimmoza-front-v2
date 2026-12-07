@@ -161,7 +161,10 @@ function m04(appeler: AppelerOutil): Executeur {
     const point = tx(d.point_origine, 40);
     const md = [
       '### Risques (Géorisques)',
-      point === 'cadastre' ? `Mesure au point cadastral de la parcelle \`${f.idu}\`.` : 'Mesure à la commune (aucun point cadastral vérifié) : ne vaut pas test à la parcelle.',
+      point === 'cadastre' ? `Mesure au point cadastral de la parcelle \`${f.idu}\`.`
+        // CHAT-FIABILITE-2 : centre cadastral introuvable, point d'adresse (BAN) contenu dans la parcelle résolue.
+        : point === 'adresse_dans_parcelle' ? `Mesure au point d’adresse situé dans la parcelle \`${f.idu}\` (centre cadastral indisponible).`
+        : 'Mesure à la commune (aucun point cadastral vérifié) : ne vaut pas test à la parcelle.',
       cats.length ? `\n| Catégorie | Niveau de risque | Critères mesurés |\n|---|---|---|\n${cats.slice(0, 12).map((x) => `| ${tx(x.nom, 80)} | ${valeurLisible(x.niveau_risque) ?? 'non mesuré'} | ${nb(x.criteres_mesures) ?? '?'} / ${nb(x.criteres_total) ?? '?'} |`).join('\n')}` : '',
       faits.length ? `\n**Faits relevés**\n${faits.slice(0, 12).join('\n')}` : '',
       '\nUn critère non mesuré n’est ni « sûr » ni « risqué ». ' + MENTION_PROFESSIONNEL,

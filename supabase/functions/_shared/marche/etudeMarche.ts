@@ -480,6 +480,9 @@ export interface StatsType extends StatsSegment {
   readonly typeNonDeclare: number;
   /** Effectif insuffisant sur le périmètre retenu : périmètre élargi PROPOSÉ (annoncé), ou null. */
   readonly elargi: { readonly perimetre: string; readonly etape: Etape; readonly stats: StatsSegment } | null;
+  /** CHAT-FIABILITE-2 : surfaces (m², arrondies, triées) des ventes de l'échantillon, pour compter par le CODE les ventes
+   *  de surface comparable à celle du bien (copilot-chat). Absent des études antérieures (cache) : rien n'est alors compté. */
+  readonly surfacesVentes: readonly number[];
 }
 
 export interface EtudeMarcheDvf {
@@ -648,7 +651,7 @@ export function etudeDepuisVentes(lu: LectureVentes, p: ParametresEtude, exclusi
         if (w.length >= SEUILS.robuste) { elargi = { perimetre: libelleEtape(e), etape: e, stats: statsSegment(seg, w) }; break; }
       }
     }
-    return { ...statsSegment(seg, v), type, surfaceCarrez: v.filter((x) => x.sourceSurface === 'carrez').length, typeNonDeclare: v.filter((x) => !x.typeDeclare).length, elargi };
+    return { ...statsSegment(seg, v), type, surfaceCarrez: v.filter((x) => x.sourceSurface === 'carrez').length, typeNonDeclare: v.filter((x) => !x.typeDeclare).length, elargi, surfacesVentes: v.filter((x) => x.segment === seg).map((x) => Math.round(x.surfaceM2)).sort((a, b) => a - b) };
   };
   const parType = {
     ancien: { Appartement: statsType('ancien', 'Appartement'), Maison: statsType('ancien', 'Maison') },
