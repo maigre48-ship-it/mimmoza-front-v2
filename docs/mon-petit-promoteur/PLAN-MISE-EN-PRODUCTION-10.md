@@ -175,7 +175,8 @@ supprimées (étape 2).
   aussi dans la 3D (décision du 03/12) ; reste à confirmer l'effet sur les plans et l'IFC (non ajoutées là).
 - **D5 — vis42PaquetPassages** (l. 106) : le test compare au dessin BRUT alors que la racine publiée porte fenêtres
   ajoutées et kit ; aucune correction de code ne le fait passer sans changer le test (GEOMETRIE-1) : autoriser ou non.
-- **D6 — Style de façade** (kit de façade VIS-65 appliqué à la racine publiée) : à choisir / valider par Albé.
+- **D6 — Style de façade** (kit de façade VIS-65, `src/core/kitFacade`, appliqué à la racine publiée) : décision listée
+  par la synthèse c2 ; son détail n'est pas repris dans les journaux lus pour cette intégration — à préciser par Albé.
 - **D7 — Quantités estimées dans la DPGF** (BIM-CHIFFRAGE-3) : une quantité « estimée » par le métré n'est pas
   modifiable dans le site (comme la mesurée) : garder ou permettre la saisie.
 - **D8 — Valeurs PMR manquantes** (PLANS-ARCHI-3 § 7) : valeurs de règles absentes, à fournir avec leur source.
