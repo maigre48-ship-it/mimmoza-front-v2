@@ -45,6 +45,10 @@ export interface VueLigneDpgf {
 /** C2-BIM-CHIFFRAGE-3 : quantité donnée par le métré de la maquette (mesurée ou estimée), pas par une saisie. */
 const quantiteDuModele = (l: LigneDpgf, s: SaisiesDpgf[string] | undefined): boolean =>
   (l.sourceQuantite === 'mesure' || l.sourceQuantite === 'estime') && l.quantite !== null && s?.quantite === undefined;
+/** INTEGRATION-11 (D7, décision d'Albé du 07/12) : seule une quantité MESURÉE sur la maquette est verrouillée ; une
+ * quantité ESTIMÉE (règle dite) garde sa case de saisie (datée), sa règle restant affichée tant qu'elle n'est pas changée. */
+const quantiteVerrouillee = (l: LigneDpgf, s: SaisiesDpgf[string] | undefined): boolean =>
+  l.sourceQuantite === 'mesure' && l.quantite !== null && s?.quantite === undefined;
 
 export function vueLigneDpgf(l: LigneDpgf, saisies: SaisiesDpgf = {}): VueLigneDpgf {
   const saisissable = ligneSaisissable(l, saisies);
@@ -64,8 +68,9 @@ export function vueLigneDpgf(l: LigneDpgf, saisies: SaisiesDpgf = {}): VueLigneD
     aRenseigner: l.statut !== 'chiffree', saisie: !!s && l.statut === 'chiffree', motif: l.motif,
     champs: {
       prix: saisissable,
-      // C2-BIM-CHIFFRAGE-3 : quantité et unité du métré affichées avec leur source, plus saisissables (seul le prix reste).
-      quantite: saisissable && !quantiteDuModele(l, s),
+      // C2-BIM-CHIFFRAGE-3 : quantité et unité du métré affichées avec leur source ; INTEGRATION-11 (D7) : la quantité
+      // estimée reste saisissable, la mesurée non ; l'unité du métré ne se change pas.
+      quantite: saisissable && !quantiteVerrouillee(l, s),
       unite: saisissable && (l.unite === null || s?.unite !== undefined),
     },
     regleQuantite: l.statut !== 'chiffree' && quantiteDuModele(l, s) && l.regle ? l.regle : null,
@@ -137,7 +142,7 @@ export function selectionDpgf(d: Dpgf, lots: readonly CodeLot[]): SelectionDpgf 
  */
 export function noteQuantitatif(recu: boolean, ecartees = 0): string | null {
   if (!recu) return null;
-  const base = 'Quantités et unités des lignes à renseigner : métré de la maquette, avec leur source — seul le prix reste à saisir.';
+  const base = 'Quantités et unités des lignes à renseigner : métré de la maquette, avec leur source — une quantité estimée se corrige ici (saisie datée), une quantité mesurée ne se change pas ; le prix reste à saisir.';
   return ecartees > 0 ? `${base} ${pluriel(ecartees, 'ligne du métré reçue illisible a été écartée', 'lignes du métré reçues illisibles ont été écartées')} : leur quantité reste à renseigner.` : base;
 }
 

@@ -38,9 +38,10 @@ test('présentation : ligne sans prix avec quantité du métré → quantité, u
   assert.equal(v.prixUnitaire, 'à renseigner');
   assert.equal(v.montant, 'à renseigner');
   assert.deepEqual(v.champs, { prix: true, quantite: false, unite: false });
-  // Quantité ESTIMÉE par le métré : pas de case non plus.
+  // INTEGRATION-11 (D7, décision d'Albé du 07/12, changement d'exigence) : quantité ESTIMÉE par le métré → case de
+  // saisie (l'unité du métré reste fixe) ; avant : pas de case.
   const ve = vueLigneDpgf({ ...l, sourceQuantite: 'estime' });
-  assert.deepEqual(ve.champs, { prix: true, quantite: false, unite: false });
+  assert.deepEqual(ve.champs, { prix: true, quantite: true, unite: false });
   // Sans quantitatif : comme avant (quantité et unité à saisir).
   const sans = dpgfAvecSaisies(c, {}).dpgf.lots.flatMap((x) => x.lignes).find((x) => x.id === ROB)!;
   assert.deepEqual(vueLigneDpgf(sans).champs, { prix: true, quantite: true, unite: true });

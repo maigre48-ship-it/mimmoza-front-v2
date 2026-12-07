@@ -6,6 +6,9 @@
 //   · chaque saisie est DATÉE (AAAA-MM-JJ, fournie par l'appelant : la fonction reste pure) ; provenance « utilisateur » ;
 //   · refus EXPLIQUÉ en français (nombre illisible, négatif, nul, trop grand, quantité mesurée, unité inconnue) :
 //     rien n'est deviné, rien n'est mis à 0 ;
+//   · INTEGRATION-11 (D7, décision d'Albé du 07/12) : une quantité ESTIMÉE par le métré de la maquette (règle dite) se
+//     CHANGE ici (saisie datée, provenance « utilisateur », vider la case rend la quantité estimée) ; une quantité MESURÉE
+//     reste verrouillée ;
 //   · persistance : le stockage du navigateur déjà utilisé par « Vos prix » (localStorage), clé par modèle
 //     `mimmoza.bim.saisies-dpgf.v1.<architectureId>` — aucune table, aucune migration ;
 //   · dpgfAvecSaisies : n'applique que les saisies qui visent une ligne à renseigner du chiffrage COURANT ; les autres
@@ -95,11 +98,8 @@ export function saisirDpgf(
     if (champ === 'quantite' && ligne.sourceQuantite === 'mesure' && ligne.quantite !== null) {
       return { ok: false, erreur: `la quantité de la ligne ${nom} est mesurée sur la maquette : elle ne se change pas ici` };
     }
-    // C2-BIM-CHIFFRAGE-3 : une quantité ESTIMÉE par le métré de la maquette (règle dite) ne se change pas ici non plus —
-    // on la corrige dans le modèle, qui est rechiffré ; seule une quantité déjà saisie dans la DPGF reste modifiable.
-    if (champ === 'quantite' && ligne.sourceQuantite === 'estime' && ligne.quantite !== null && saisies[ligne.id]?.quantite === undefined) {
-      return { ok: false, erreur: `la quantité de la ligne ${nom} vient du métré de la maquette (estimée, règle dite) : elle ne se change pas ici — corrigez le modèle dans le Studio puis rechiffrez` };
-    }
+    // INTEGRATION-11 (D7, décision d'Albé du 07/12) : une quantité ESTIMÉE par le métré (règle dite) est modifiable ici,
+    // datée comme toute saisie (C2-BIM-CHIFFRAGE-3 la verrouillait) ; seule la quantité MESURÉE reste verrouillée (ci-dessus).
     if (v === null) delete avant[cle];
     else if (v < 0) return { ok: false, erreur: `${quoi} ne peut pas être ${champ === 'quantite' ? 'négative' : 'négatif'}` };
     else if (v === 0) return { ok: false, erreur: `${quoi} ne peut pas être ${champ === 'quantite' ? 'nulle' : 'nul'} : laissez la case vide tant que ${champ === 'prix' ? 'le prix n’est pas connu' : 'la quantité n’est pas connue'}` };

@@ -150,10 +150,12 @@ test('DPGF avec le quantitatif : les lignes sans prix ont quantité, unité et s
   assert.equal(dpgf.lignesARenseigner, 3);
   assert.equal(dpgf.totalHT, 600_000, 'aucun prix inventé : le total ne compte que les lignes chiffrées');
   assert.equal(dpgf.complet, false);
-  // Saisie : quantité du métré refusée (mesurée ou estimée), unité du métré refusée ; prix accepté et daté.
+  // Saisie : quantité MESURÉE refusée, unité du métré refusée ; prix accepté et daté.
+  // INTEGRATION-11 (D7, décision d'Albé du 07/12, changement d'exigence) : la quantité ESTIMÉE devient modifiable
+  // (détail dans src/lib/bim/integration11Dpgf.test.ts).
   assert.equal(saisirDpgf({}, rob, 'quantite', '13', JOUR).ok, false);
   const rg = saisirDpgf({}, gazon, 'quantite', '40', JOUR);
-  assert.ok(!rg.ok && /vient du métré de la maquette/.test(rg.erreur));
+  assert.ok(rg.ok, 'quantité estimée modifiable (D7)');
   assert.equal(saisirDpgf({}, rob, 'unite', 'ml', JOUR).ok, false);
   const p1 = saisirDpgf({}, rob, 'prix', '85,50', JOUR);
   assert.ok(p1.ok);
