@@ -84,6 +84,7 @@ import { demandePrevisualisation } from './studio3d/intentionPrevisualisation';
 import type { IssueOuvertureStudio } from './studio3d/JarvisDraftPanel';
 import { avecProchaineRevision, preparerChargeVoirEn3D, projetDeLaConversationRelu } from './studio3d/chargeVoirEn3D';
 import { complementsDessin } from '@/lib/studio/projetEnVigueur';
+import { complementStyleFacade, styleFacadeBriefDuChat } from './studio3d/styleFacadeStudio';
 import { empreinteProjet } from '@/spaces/promoteur/shared/echangeStudio/mimmozaProjetV2';
 import { urlStudio } from '@/lib/studioConfig';
 // VIS-45 : un seul chat (celui-ci) qui pilote le Studio — commandes, comptes rendus, fil de la conversation.
@@ -436,7 +437,11 @@ export default function MimmozIAPage() {
       // VIS-34 : le dessin, sa PORTÉE ('projet' = il remplace tout, 'batiment' = un seul bâtiment) et son empreinte sont lus
       // dans la 3D préparée de la conversation (base) ; repli : mémoire du chat. Compléments : modeleBatiment, portee, empreinteModele.
       const dessin = options?.complements?.projetExtension ? null : await projetDeLaConversationRelu(conversationId);
-      if (dessin) options = { ...(options ?? {}), complements: { ...(options?.complements ?? {}), ...complementsDessin(dessin) } };
+      // FACADE-PMR-2 : style de façade du brief envoyé avec le dessin (`styleFacadeBrief`), lu dans la conversation
+      // courante (carte « Habiller le projet » ou phrase du chat, le plus récent) ; aucun style : rien n'est ajouté.
+      const st = useCopilotStore.getState();
+      const style = dessin && st.currentConversationId === conversationId ? styleFacadeBriefDuChat(st.actionRuns, st.messages) : null;
+      if (dessin) options = { ...(options ?? {}), complements: { ...(options?.complements ?? {}), ...complementsDessin(dessin), ...complementStyleFacade(style) } };
     }
     const verifierContexteMission = () => { if (options?.mission && (useCopilotStore.getState().currentConversationId !== conversationId || !options.estCourante?.())) throw new Error('La préparation de mission ou la conversation a changé. Aucun projet ne sera ouvert.'); };
     verifierContexteMission();
