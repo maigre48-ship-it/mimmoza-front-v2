@@ -18,7 +18,7 @@ const lire = (c: string) => readFileSync(racine + c, 'utf8');
 const RETOUR_B = 'supabase/migrations_a_decider/20261207120000_mc3_grille_2026_12_b_rollback.sql';
 const T0 = Date.UTC(2026, 11, 7, 12, 0, 0);
 /** Grille 2026-12-b ACTIVE (correctif d'ouverture appliqué) : les tests de l'état fermé sont alors sautés, ceux de l'état ouvert tournent. */
-const OUVERT = VERSION_GRILLE === VERSION_GRILLE_B;
+const OUVERT = (VERSION_GRILLE as string) === VERSION_GRILLE_B;
 const FERME = { skip: OUVERT ? 'grille 2026-12-b active' : false };
 const SI_OUVERT = { skip: OUVERT ? false : 'grille 2026-12-b pas encore active (décision d’Albé)' };
 const catB = () => { const g = grilleB(); return { modules: g.modules, packs: g.packs, version: g.version }; };

@@ -34,7 +34,7 @@ const IDU = '64065000AB0001';
 const TOUS = { urbanisme: true, risques: true, dvf: true };
 const AUTH = { userId: U, authHeader: 'Bearer FICTIF' };
 /** Grille 2026-12-b ACTIVE (correctif d'ouverture appliqué) : tests de l'état fermé sautés, tests « APRÈS OUVERTURE » lancés. */
-const OUVERT = VERSION_GRILLE === VERSION_GRILLE_B;
+const OUVERT = (VERSION_GRILLE as string) === VERSION_GRILLE_B;
 const FERME = { skip: OUVERT ? 'grille 2026-12-b active' : false };
 const SI_OUVERT = { skip: OUVERT ? false : 'grille 2026-12-b pas encore active (décision d’Albé)' };
 

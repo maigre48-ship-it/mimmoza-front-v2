@@ -22,7 +22,7 @@ export function devisMc3(): Record<string, unknown> {
     'devis_b_brochure.json': calculerDevisMission([{ code: 'M18' }], { maintenant: T_DEVIS, catalogue: { modules: b.modules, packs: b.packs, version: b.version } }),
     // Falsification : M17 compté « disponible » mais porté par la version et l'empreinte de la grille 2026-12-a (n'a de
     // sens, et n'est régénéré, que tant que 2026-12-a est la grille active).
-    ...(VERSION_GRILLE === '2026-12-a'
+    ...((VERSION_GRILLE as string) === '2026-12-a'
       ? { 'devis_a_m17_force.json': calculerDevisMission([{ code: 'M17' }], { maintenant: T_DEVIS, catalogue: { modules: modulesGrilleB(), packs: PACKS_MISSION } }) }
       : {}),
   };
