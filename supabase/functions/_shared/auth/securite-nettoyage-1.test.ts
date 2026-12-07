@@ -49,7 +49,8 @@ const post = (h: Record<string, string>) => new Request('https://x/functions/v1/
 });
 
 Deno.test('Appel anonyme (clé anon publique, ou rien) : 401 JSON avec CORS, corps non lu, gestionnaire non appelé', async () => {
-  for (const h of [{ Authorization: `Bearer ${JWT_ANON}`, apikey: JWT_ANON }, { Authorization: 'Bearer sb_publishable_factice' }, {}]) {
+  const cas: Record<string, string>[] = [{ Authorization: `Bearer ${JWT_ANON}`, apikey: JWT_ANON }, { Authorization: 'Bearer sb_publishable_factice' }, {}];
+  for (const h of cas) {
     const { g, recus } = temoin();
     const req = post(h);
     const r = await exigerAppelant(['service', 'utilisateur'], CORS, g, { env, fetch: fauxGoTrue().f })(req);

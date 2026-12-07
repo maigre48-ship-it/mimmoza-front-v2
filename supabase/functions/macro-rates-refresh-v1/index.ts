@@ -120,7 +120,7 @@ serve(async (req) => {
     return json(
       {
         ok: false,
-        error: String(e?.message ?? e),
+        error: String((e as Error)?.message ?? e),
       },
       500
     );
