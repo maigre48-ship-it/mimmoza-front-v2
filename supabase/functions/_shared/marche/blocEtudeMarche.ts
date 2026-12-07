@@ -36,12 +36,50 @@ export function trancheSurface(v: unknown): string | null {
   return `${bornes}${med !== null ? ` (surface médiane ${m2(med)})` : ''} : prix valable pour cette tranche de surface seulement — ne pas extrapoler hors de la tranche de surface de l’échantillon.`;
 }
 
+/** CHAT-FIABILITE-2 : écart retenu pour une « surface comparable » (±25 %). */
+export const ECART_SURFACE_COMPARABLE = 0.25;
+export type PositionSurface = 'dans_la_tranche' | 'sous_la_tranche' | 'au_dessus_de_la_tranche';
+
+/**
+ * CHAT-FIABILITE-2 (constat 2, Saint-Cloud) : « La surface de 200 m² se situe hors de la tranche … (12 m² à 250 m²) ».
+ * Le verdict DANS / HORS de la tranche est calculé ici, par le code, avec le nombre de ventes de surface comparable
+ * (±25 %) quand l'étude porte les surfaces des ventes. Null si la surface du bien ou les bornes manquent. Pure.
+ */
+export function positionSurfaceBien(v: unknown, surfaceBien: number | null | undefined): Obj | null {
+  const s = obj(v);
+  const min = nb(s.surfaceMin), max = nb(s.surfaceMax), med = nb(s.surfaceMediane), n = nb(s.transactions);
+  if (surfaceBien == null || !Number.isFinite(surfaceBien) || surfaceBien <= 0 || min === null || max === null || !n) return null;
+  const m2 = (x: number) => `${Math.round(x).toLocaleString('fr-FR').replace(/\u202f/g, ' ')} m²`;
+  const position: PositionSurface = surfaceBien < min ? 'sous_la_tranche' : surfaceBien > max ? 'au_dessus_de_la_tranche' : 'dans_la_tranche';
+  const bas = Math.round(surfaceBien * (1 - ECART_SURFACE_COMPARABLE)), haut = Math.round(surfaceBien * (1 + ECART_SURFACE_COMPARABLE));
+  const surfaces = Array.isArray(s.surfacesVentes) ? (s.surfacesVentes as unknown[]).map(nb).filter((x): x is number => x !== null) : null;
+  const comparables = surfaces ? surfaces.filter((x) => x >= bas && x <= haut).length : null;
+  const tranche = `${m2(min)} à ${m2(max)}${med !== null ? `, surface médiane ${m2(med)}` : ''}`;
+  const compte = comparables === null
+    ? 'nombre de ventes de surface comparable non calculé (étude sans le détail des surfaces)'
+    : `${comparables} vente${comparables > 1 ? 's' : ''} de surface comparable (${m2(bas)} à ${m2(haut)}, ±25 %) sur ${Math.round(n)}`;
+  const texte = position === 'dans_la_tranche'
+    ? `La surface du bien (${m2(surfaceBien)}) est DANS la tranche des ventes (${tranche}) ; ${compte}.`
+      + (med !== null && Math.abs(surfaceBien - med) > med * ECART_SURFACE_COMPARABLE ? ` Le prix médian reflète surtout des surfaces proches de ${m2(med)} : peu représentatif d’un bien de ${m2(surfaceBien)}.` : '')
+    : `La surface du bien (${m2(surfaceBien)}) est HORS de la tranche des ventes (${tranche}) : ce prix ne vaut pas pour ce bien.`;
+  return { surfaceBien, position, ventesComparables: comparables, bornesComparables: { min: bas, max: haut }, texte };
+}
+
+/** CHAT-FIABILITE-2 (constat 3) : point depuis lequel les distances des comparables sont mesurées. */
+export function distancesMesureesDepuis(centreOrigine: unknown): string | null {
+  if (centreOrigine === 'point') return 'Distances mesurées depuis le point du bien transmis (parcelle ou adresse vérifiée).';
+  if (centreOrigine === 'centre_commune') return 'Distances mesurées depuis le centre de la commune, pas depuis l’adresse du bien.';
+  return null;
+}
+
 /** MARCHE-2 : stats par type, sans les listes (compact pour le modèle). FIABILITE-CORR-1 : surfaces de l'échantillon. */
-const statsCourtes = (v: unknown): Obj => {
+const statsCourtes = (v: unknown, surfaceBien: number | null = null): Obj => {
   const s = obj(v), el = obj(s.elargi), es = obj(el.stats);
+  const position = positionSurfaceBien(s, surfaceBien);
   return {
     transactions: s.transactions, mediane: s.mediane, moyenne: s.moyenne, fourchette: s.fourchette, motif: s.motif, surfaceCarrez: s.surfaceCarrez,
     surfaceMediane: s.surfaceMediane ?? null, surfaceMin: s.surfaceMin ?? null, surfaceMax: s.surfaceMax ?? null, trancheSurface: trancheSurface(s),
+    ...(position ? { positionSurfaceBien: position } : {}),
     elargissementPropose: s.elargi ? {
       perimetre: el.perimetre, transactions: es.transactions, mediane: es.mediane, fourchette: es.fourchette,
       surfaceMediane: es.surfaceMediane ?? null, surfaceMin: es.surfaceMin ?? null, surfaceMax: es.surfaceMax ?? null, trancheSurface: trancheSurface(es),
@@ -56,14 +94,16 @@ export const LIMITES_CHAT = Object.freeze({ points: 40, comparables: 8, typologi
  * Étude relayée au modèle (et persistée avec l'appel d'outil) : mêmes chiffres, listes bornées. Null si la sortie n'est
  * pas une étude MARCHE-1. Pure.
  */
-export function etudePourChat(brut: unknown): Obj | null {
+export function etudePourChat(brut: unknown, o: { surfaceBien?: number | null } = {}): Obj | null {
   const e = obj(brut);
   if (e.version !== VERSION_ETUDE_MARCHE) return null;
   const carte = obj(e.carte);
+  const distances = distancesMesureesDepuis(obj(e.perimetre).centreOrigine);
   return {
     version: e.version, statut: e.statut, perimetre: e.perimetre, decalage: e.decalage, transactions: e.transactions, segments: e.segments,
+    ...(distances ? { distancesMesureesDepuis: distances } : {}),
     reference: { type: obj(e.reference).type, choix: obj(e.reference).choix },
-    parType: Object.fromEntries(SEG.map((k) => [k, Object.fromEntries(TYPES.map((t) => [t, statsCourtes(obj(obj(e.parType)[k])[t])]))])),
+    parType: Object.fromEntries(SEG.map((k) => [k, Object.fromEntries(TYPES.map((t) => [t, statsCourtes(obj(obj(e.parType)[k])[t], o.surfaceBien ?? null)]))])),
     surfacesNeuf: e.surfacesNeuf,
     typologies: tab(e.typologies).slice(0, LIMITES_CHAT.typologies), evolution: e.evolution, evolutionParType: e.evolutionParType, serie: e.serie,
     comparables: tab(e.comparables).slice(0, LIMITES_CHAT.comparables).map((c) => {
@@ -80,7 +120,12 @@ export function etudePourChat(brut: unknown): Obj | null {
       + 'avertissements (échantillon faible, élargissement fait ou proposé : cite le périmètre élargi) et les données manquantes. '
       + 'Un prix au m² ne vaut que pour la tranche de surface de son échantillon (parType.*.*.trancheSurface, surfaceMin à '
       + 'surfaceMax) : ne pas extrapoler hors de la tranche de surface de l’échantillon ; si la surface du bien est hors de '
-      + 'cette tranche, dis-le et ne donne pas ce prix comme le sien.',
+      + 'cette tranche, dis-le et ne donne pas ce prix comme le sien. '
+      + 'Si parType.*.*.positionSurfaceBien est présent, son verdict est calculé par le code : reprends-le tel quel — '
+      + '« hors de la tranche » seulement si position vaut sous_la_tranche ou au_dessus_de_la_tranche ; dans la tranche, '
+      + 'dis combien de ventes sont de surface comparable (ventesComparables). '
+      + 'Les distances des comparables se mesurent depuis le point dit dans distancesMesureesDepuis : n’écris « proches de votre adresse » '
+      + '(ni « proche du bien ») que si ce point est celui du bien, jamais quand il est le centre de la commune.',
   };
 }
 
