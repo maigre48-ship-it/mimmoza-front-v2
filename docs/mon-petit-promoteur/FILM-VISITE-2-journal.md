@@ -333,6 +333,21 @@ la mission (« migration … NON appliquée ») et le commentaire de `optionsCha
 d'options inconnue »). Ce n'était ni une autre fonction ni une autre contrainte : un **constat ancien** (04–07/12) repris
 comme actuel, sans vérification. Le commentaire de `optionsChaine.ts` (site) est donc périmé ; il n'est pas modifié ici.
 
+### 7.5 `test_vis42_passages.py` aligné sur DALLES-1 — **accord EXPLICITE d'Albé du 07/12** (commit 8ecb37f)
+Seule modification de test existant couverte par cet accord : `unreal/tests/test_vis42_passages.py` (l. 41, 47, 55).
+```python
+# AVANT
+        self.assertAlmostEqual(paquet[1]["y"] - paquet[0]["y"], 3.0, places=2)
+        self.assertEqual((e["volume"], e["type"], e["marches"]), ("tourelle", "helicoidal", 32))
+        self.assertTrue(any("escalier helicoidal dans tourelle : 32 marches" in l and "gabarit conforme" in l for l in lignes))
+# APRÈS
+        self.assertAlmostEqual(paquet[1]["y"] - paquet[0]["y"], 2.8, places=2)  # FILM-VISITE-2 : DALLES-1 (accord d'Albé du 07/12)
+        self.assertEqual((e["volume"], e["type"], e["marches"]), ("tourelle", "helicoidal", 30))  # FILM-VISITE-2 : DALLES-1 (accord d'Albé du 07/12)
+        self.assertTrue(any("escalier helicoidal dans tourelle : 30 marches" in l and "gabarit conforme" in l for l in lignes))
+```
+Résultats : `test_vis42_passages.py` **7/7** ; `tests/worker` **397 / 402** (47 fichiers ; les 5 échecs connus :
+briefFormes, interieursImage, privatifs, vis35PoseDessin l. 206, vis39TemoinFormeLibre). L'arrêt du § 7.1 est levé.
+
 ## Récapitulatif pour Codex
 
 ```text
@@ -354,17 +369,17 @@ SITE film-visite-2 (depuis mpp-integration-13 ebef6aaf) : 330260faa — optionsC
   défauts de etatVersionAvantLancement et optionsDuTravailChaine ; CHAINE_RENDUS_OPTIONS_ACTIVES reste false.
   Test filmVisite2EssaiLocal.test.ts 5/5.
 SUITE (décisions d'Albé du 07/12) — Studio 167a34e + fc27610 : sonde vis42 l.127 (+0,175) et fixture régénérée
-  (accord) → tests/worker 397/402 (5 connus) ; MAIS unreal/tests/test_vis42_passages.py 4/7 (attend 32 marches / 3,0 m,
-  d'avant DALLES-1) : correction proposée, accord requis (ou git revert fc27610). D9 validée. D4 994c72d + b7394b4 :
+  (accord) → tests/worker 397/402 (5 connus) ; unreal/tests/test_vis42_passages.py aligné sur DALLES-1
+  (2,80 m, 30 marches ; accord d'Albé du 07/12, commit 8ecb37f) → 7/7. D9 validée. D4 994c72d + b7394b4 :
   fenêtres ajoutées (vis56-…) dans plans (tirets + « F* », mur plein, non cotées), façades/coupes/IFC (percées,
   Pset_Mimmoza.OrigineMenuiserie), métré (lignes « -ajoutee » distinctes) ; aucune pd1 ne change avec D4 ; test
   tests/filmVisite2FenetresAjoutees 5/5. D1 : migration déjà appliquée ; guide corrigé (requête de contrôle).
-TESTS — Studio : nouveaux 20/20 ; Python touchés verts sauf test_vis42_passages (ci-dessus) ; vitest touchés verts
+TESTS — Studio : nouveaux 20/20 ; Python touchés verts (test_vis42_passages 7/7) ; vitest touchés verts
   (échecs antérieurs identiques) ; tests/worker 397/402 (5 connus) ;
   tsc ciblé 0. Site : front 233/236 fichiers, 1 643 OK, 0 échec (3 fichiers lents non conclus, hors périmètre) ;
   tsc ciblé 0.
 GUIDE D'ESSAI — C:\Users\maigr\Dev\_mimmoza-agents\essai-chaine-c2\GUIDE.md (Ascain : plans pd1 → 3D → image →
   plan de visite → film 30 s ; .env.development.local ; worktrees ; contrôles ; retour arrière).
-À DÉCIDER (Albé) — test_vis42_passages.py (2,8 m / 30 marches) ; D6 style du brief dans la 3D du Studio ; D8 valeurs
+À DÉCIDER (Albé) — D6 style du brief dans la 3D du Studio ; D8 valeurs
   PMR (lit 1,20/0,90, manœuvre de porte dans le logement, douche).
 ```
