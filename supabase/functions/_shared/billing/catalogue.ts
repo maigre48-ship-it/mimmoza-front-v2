@@ -21,12 +21,14 @@
 // les modules calculés, prix plein pour les rendus ; mention « à valider par un professionnel » obligatoire ;
 // messages inclus ; rapport express à 29 € ; lecture de plan incluse.
 // Décision d'Albé du 01/12/2026, 17 h 30 (MC-0b) : grille de packs de jetons 2026-12-a VALIDÉE, prix inchangés.
+// Grille 2026-12-b (MISSION-CARTE-3, ouverte sur décision d'Albé) : M17 Dossier banque et M18 Brochure « disponible »,
+// dépendances sur des modules ouverts, prix de grille-2026-12-b.ts ; tout le reste identique à 2026-12-a.
 //
 // Tous les montants sont HORS TAXES, en euros. 1 jeton = 0,10 € HT : un prix en jetons = prix en euros ÷ 0,10.
 // =============================================================================
 
 /** Version de la grille. À monter à chaque changement de prix (format AAAA-MM-lettre). */
-export const VERSION_GRILLE = '2026-12-a';
+export const VERSION_GRILLE = '2026-12-b';
 
 /** Valeur nominale d'un jeton, partout (débit, devis, affichage). Ne change pas : les soldes existants la gardent. */
 export const JETON_VALEUR_EUR = 0.1;
@@ -213,8 +215,8 @@ export const MODULES_MISSION: readonly ModuleMission[] = [
   { code: 'M14', libelle: 'Perspective photoréaliste', groupe: 'visuels', prixHT: 149, unite: 'vue', paliers: [{ quantite: 5, prixHT: 590 }], statutOffre: 'bientot', nature: 'rendu', executant: 'worker', mentionProfessionnel: false, dependances: [ob('M07')] },
   { code: 'M15', libelle: 'Film 60 s', groupe: 'visuels', prixHT: 1490, statutOffre: 'bientot', nature: 'rendu', executant: 'worker', mentionProfessionnel: false, dependances: [ob('M07'), co('M14')] },
   { code: 'M16', libelle: 'Visite virtuelle 360° (6 mois)', groupe: 'visuels', prixHT: 1490, statutOffre: 'bientot', nature: 'rendu', executant: 'worker', mentionProfessionnel: false, dependances: [ob('M07')] },
-  { code: 'M17', libelle: 'Dossier banque', groupe: 'documents', prixHT: 99, statutOffre: 'bientot', nature: 'calcul', executant: 'edge', mentionProfessionnel: true, dependances: [ob('M13b'), ob('M05'), ob('M03'), ob('M04')] },
-  { code: 'M18', libelle: 'Brochure commerciale (hors images)', groupe: 'documents', prixHT: 149, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: false, dependances: [ob('M14'), co('M08')] },
+  { code: 'M17', libelle: 'Dossier banque', groupe: 'documents', prixHT: 0, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: true, dependances: [ob('M13'), ob('M05'), ob('M03'), ob('M04'), co('M13b')] },
+  { code: 'M18', libelle: 'Brochure commerciale (hors images)', groupe: 'documents', prixHT: 0, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: false, dependances: [ob('M06'), co('M05'), co('M14'), co('M08')] },
   { code: 'M19', libelle: 'Pièces préparatoires au permis', groupe: 'documents', prixHT: 290, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: true, dependances: [ob('M08'), ob('M03'), ob('M10'), co('M14')] },
 ];
 

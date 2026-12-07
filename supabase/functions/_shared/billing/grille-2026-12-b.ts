@@ -1,6 +1,8 @@
 // supabase/functions/_shared/billing/grille-2026-12-b.ts
 // =============================================================================
 // MISSION-CARTE-3 — GRILLE CANDIDATE 2026-12-b (PROPOSÉE, NON ACTIVE, À DÉCIDER PAR ALBÉ).
+// INTÉGRATION 14 : OUVERTE sur décision d'Albé du 07/12/2026 (M17 / M18 inclus, 0 €) — catalogue.ts porte désormais
+// VERSION_GRILLE = '2026-12-b' ; la migration reste à appliquer par l'éditeur SQL (plan de mise en production 14).
 // -----------------------------------------------------------------------------
 // Ouvre M17 (dossier banque) et M18 (brochure) dans la mission à la carte. Rien n'est actif tant que :
 //   1. la migration supabase/migrations_a_decider/20261207120000_mc3_grille_2026_12_b.sql n'est pas appliquée ;

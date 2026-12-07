@@ -103,7 +103,7 @@ export const MESSAGES_SYNTHETIQUES: readonly { readonly titre: string; readonly 
   { titre: 'Configurateur de mission', message: { version: 1, projetId: P, blocs: [
     { type: 'texte', markdown: 'Voici le dossier que je peux préparer (adresse **fictive**). Cochez les modules voulus.' },
     { type: 'configurateur_mission', missionId: 'synth-mission-0001', titre: 'Votre dossier pour 12 rue de l’Exemple (fictive)', adresse: '12 rue de l’Exemple, 00000 Villefictive',
-      selection: ['M01', 'M03', 'M04', 'M05', 'M06', 'M13'], impossibles: [], versionGrille: '2026-12-a', empreinteCatalogue: '0a393c07', soldeJetons: 2000, fictif: true, statut: 'proposition' },
+      selection: ['M01', 'M03', 'M04', 'M05', 'M06', 'M13'], impossibles: [], versionGrille: '2026-12-b', empreinteCatalogue: '99a1fa79', soldeJetons: 2000, fictif: true, statut: 'proposition' },
   ] } },
   // URBA-1 : contraintes réglementaires (données FICTIVES ; aucune règle réelle).
   { titre: 'Contraintes réglementaires', message: { version: 1, projetId: P, blocs: [
