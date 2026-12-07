@@ -6,7 +6,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DEBUT_BLOC, FIN_BLOC, catalogueEnSql } from '../functions/_shared/billing/catalogue-sql.ts';
-import { PACKS_MISSION } from '../functions/_shared/billing/catalogue.ts';
+import { PACKS_MISSION, VERSION_GRILLE } from '../functions/_shared/billing/catalogue.ts';
 import { calculerDevisMission } from '../functions/_shared/billing/mission.ts';
 import { grilleB, modulesGrilleB } from '../functions/_shared/billing/grille-2026-12-b.ts';
 
@@ -20,8 +20,11 @@ export function devisMc3(): Record<string, unknown> {
   return {
     'devis_b_dossier_banque.json': calculerDevisMission([{ code: 'M17' }], { maintenant: T_DEVIS, catalogue: { modules: b.modules, packs: b.packs, version: b.version } }),
     'devis_b_brochure.json': calculerDevisMission([{ code: 'M18' }], { maintenant: T_DEVIS, catalogue: { modules: b.modules, packs: b.packs, version: b.version } }),
-    // Falsification : M17 compté « disponible » mais porté par la version et l'empreinte de la grille active.
-    'devis_a_m17_force.json': calculerDevisMission([{ code: 'M17' }], { maintenant: T_DEVIS, catalogue: { modules: modulesGrilleB(), packs: PACKS_MISSION } }),
+    // Falsification : M17 compté « disponible » mais porté par la version et l'empreinte de la grille 2026-12-a (n'a de
+    // sens, et n'est régénéré, que tant que 2026-12-a est la grille active).
+    ...(VERSION_GRILLE === '2026-12-a'
+      ? { 'devis_a_m17_force.json': calculerDevisMission([{ code: 'M17' }], { maintenant: T_DEVIS, catalogue: { modules: modulesGrilleB(), packs: PACKS_MISSION } }) }
+      : {}),
   };
 }
 
