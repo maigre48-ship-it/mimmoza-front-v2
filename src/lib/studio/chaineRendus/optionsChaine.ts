@@ -28,6 +28,38 @@ import { planVisitePourTravail } from './planVisiteTravail.ts';
  */
 export const CHAINE_RENDUS_OPTIONS_ACTIVES = false;
 
+/** Variables lues pour l'allumage d'essai (forme de `import.meta.env` de Vite ; champs lus seulement). */
+export interface EnvEssaiChaine {
+  readonly DEV?: unknown;
+  readonly PROD?: unknown;
+  readonly VITE_CHAINE_RENDUS_ESSAI_LOCAL?: unknown;
+}
+
+/** `import.meta.env` de Vite ; undefined hors Vite (tests `node --test`, Deno) : rien n'est allumé. */
+function envVite(): EnvEssaiChaine | undefined {
+  try {
+    return (import.meta as unknown as { env?: EnvEssaiChaine }).env;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * FILM-VISITE-2 (07/12/2026) — ALLUMAGE D'ESSAI, en développement LOCAL seulement, pour l'essai de la chaîne par Albé
+ * (`npm run dev` avec `VITE_CHAINE_RENDUS_ESSAI_LOCAL=1` dans `.env.development.local`). Jamais en production : il faut
+ * À LA FOIS le serveur de développement de Vite (`DEV === true`, `PROD !== true` : faux dans tout `vite build`, donc sur
+ * Vercel, quelle que soit la variable) ET la valeur exacte « 1 ». La constante `CHAINE_RENDUS_OPTIONS_ACTIVES` du code
+ * reste `false` : elle seule décide pour la production (D3).
+ */
+export function essaiLocalChaineActif(env: EnvEssaiChaine | undefined = envVite()): boolean {
+  return !!env && env.DEV === true && env.PROD !== true && env.VITE_CHAINE_RENDUS_ESSAI_LOCAL === '1';
+}
+
+/** Options de la chaîne actives : constante du code (production, D3) OU essai local en développement (ci-dessus). */
+export function chaineRendusOptionsActives(env: EnvEssaiChaine | undefined = envVite()): boolean {
+  return CHAINE_RENDUS_OPTIONS_ACTIVES || essaiLocalChaineActif(env);
+}
+
 export const CLES_CHAINE = ['version_plans', 'version_maquette', 'sequence_film', 'plan_visite'] as const;
 export type CleChaine = typeof CLES_CHAINE[number];
 
@@ -226,7 +258,7 @@ export interface EtatVersionAvantLancement {
  *   · version connue et transmise : elle sera comparée à la maquette avant tout calcul ;
  *   · version connue mais pas encore transmise (interrupteur éteint) : « Version non vérifiée », dit.
  */
-export function etatVersionAvantLancement(type: TypeTravail | string, versionPlans: string | null | undefined, actif: boolean = CHAINE_RENDUS_OPTIONS_ACTIVES): EtatVersionAvantLancement {
+export function etatVersionAvantLancement(type: TypeTravail | string, versionPlans: string | null | undefined, actif: boolean = chaineRendusOptionsActives()): EtatVersionAvantLancement {
   const rendu = renduDuType(type) ?? 'images';
   const v = versionLue(versionPlans);
   if (!v) { const d = verdictVersionRendu(rendu, null, null); return { ligne: null, message: d.message, statut: d.statut }; }

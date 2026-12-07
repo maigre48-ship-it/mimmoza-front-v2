@@ -4,9 +4,10 @@
 // Interrupteur éteint : options rendues TELLES QUELLES (aucun changement de comportement). Allumé : version des plans
 // (donnée, sinon mémorisée pour la conversation), version de la maquette et séquence (si données) ajoutées ; refus
 // d'un rendu périmé avant toute insertion ; options de repli SANS ces clés si la base les refuse encore.
+// FILM-VISITE-2 : « allumé » = constante du code OU essai local en développement (`chaineRendusOptionsActives`).
 // Pur (hors lecture de la mémoire de la conversation).
 // =============================================================================
-import { CHAINE_RENDUS_OPTIONS_ACTIVES, avecOptionsChaine, optionsChaineRendu } from './optionsChaine.ts';
+import { avecOptionsChaine, chaineRendusOptionsActives, optionsChaineRendu } from './optionsChaine.ts';
 import { versionPlansMemorisee } from './memoireVersionPlans.ts';
 import type { TypeTravail } from '../travauxLogique.ts';
 
@@ -25,7 +26,7 @@ export type OptionsTravailChaine<T> =
   | { readonly ok: false; readonly message: string };
 
 export function optionsDuTravailChaine<T extends object>(
-  type: TypeTravail | string, conversationId: string | null | undefined, options: T, demande: DemandeChaine = {}, actif: boolean = CHAINE_RENDUS_OPTIONS_ACTIVES,
+  type: TypeTravail | string, conversationId: string | null | undefined, options: T, demande: DemandeChaine = {}, actif: boolean = chaineRendusOptionsActives(),
 ): OptionsTravailChaine<T> {
   if (!actif) return { ok: true, options, repli: null, notes: [] };
   const versionPlans = demande.versionPlans !== undefined ? demande.versionPlans : versionPlansMemorisee(conversationId)?.version ?? null;
