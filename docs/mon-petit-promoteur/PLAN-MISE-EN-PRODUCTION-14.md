@@ -3,7 +3,8 @@
 Branches : site `mpp-integration-14` (dépôt `mimmoza-front-v2`), Studio `mpp-integration-14` = **060c254** (dépôt
 `mimmozia-studio`). Journal : `docs/mon-petit-promoteur/INTEGRATION-14-journal.md`.
 Contenu : SÉCURITÉ-NETTOYAGE-1 (contrôle d'appelant risques / DVF, JWT de session côté site, taux BCE, migrations à
-décider, script de suppression des lots A, B, C), MISSION-CARTE-3 **ouverte** (M17 dossier banque et M18 brochure inclus,
+décider, script de suppression des lots A, B, C), CHAT-FIABILITE-2 (parcelle résolue transmise aux outils de lieu,
+point vérifié dans dvf-comparables-v1, tranche de surface DVF, distances, sources du marché, bulle), MISSION-CARTE-3 **ouverte** (M17 dossier banque et M18 brochure inclus,
 0 €), MARCHAND-BILAN-1 (moteur unique + outil `calculer_bilan_marchand` dans le chat), FILM-VISITE-2 (essai local de la
 chaîne des rendus, pièces nues, passages VIS-41, fenêtres ajoutées marquées), AUDIT-PROD-1 (rapport), révocation de
 TRUNCATE (migration à décider).
@@ -29,8 +30,10 @@ New-Item -ItemType Junction -Path ..\mimmozia-studio-integ14\node_modules -Targe
 Attendu : site en tête « Intégration 14 : journal et plan n° 14 » ; Studio **060c254**. Si `worktree list` montre déjà le
 dossier, ne pas le recréer. Retour arrière : `cmd /c rmdir <dossier>\node_modules` puis `git worktree remove <dossier>`.
 
-0.2 Site — tests et compilation (VM : front 240 fichiers, 1 688 réussis, 0 échec ; serveur 242 fichiers, 1 736 réussis
-+ les 16 échecs d'environnement connus) :
+0.2 Site — tests et compilation. **`npm test` est à lancer ICI sous Windows** : dans la VM, l'esbuild du dépôt (Windows)
+ne s'exécute pas ; les fichiers y ont été lancés un par un avec un esbuild Linux hors dépôt (front 240 fichiers avant
+CHAT-FIABILITE-2 : 1 688 réussis, 0 échec ; après : fichiers touchés relancés 56/56). Serveur (VM, arbre final) : 243
+fichiers, 1 749 réussis + les 16 échecs d'environnement connus.
 ```powershell
 cd C:\Users\maigr\Dev\mimmoza-front-v2-integ14
 if ($env:MAJ_GOLDEN) { Remove-Item Env:MAJ_GOLDEN }
@@ -40,7 +43,7 @@ npx tsc -b *> C:\Users\maigr\Dev\_mimmoza-agents\tsc-b-integ14.txt
 "tsc -b : code $LASTEXITCODE"
 $S = "./supabase/functions/copilot-chat/__outils__/deno-node.mjs"
 node --experimental-transform-types --no-warnings --import $S --test supabase/functions/copilot-chat/registre-golden.test.ts supabase/functions/copilot-chat/urbanisme-golden.test.ts supabase/functions/copilot-chat/mission-carte-golden.test.ts supabase/functions/copilot-chat/registre-integration.test.ts supabase/functions/copilot-chat/faisabilite-variantes-allume.test.ts supabase/functions/copilot-chat/agent/securite-p0-bilan.test.ts supabase/functions/_shared/urbanisme/rejeu.test.ts
-node --experimental-transform-types --no-warnings --import $S --test supabase/functions/copilot-chat/integration14-marchand.test.ts supabase/functions/_shared/billing/integration14-packs.test.ts supabase/functions/_shared/billing/catalogue-table.test.ts supabase/functions/_shared/billing/mission.test.ts supabase/functions/_shared/billing/grille-2026-12-b.test.ts supabase/functions/copilot-chat/agent/mission-carte-reel.test.ts supabase/functions/copilot-chat/agent/mission-carte-documents.test.ts supabase/functions/_shared/finance/marchand/bilan.test.ts supabase/functions/_shared/auth/securite-nettoyage-1.test.ts supabase/functions/macro-rates-refresh-v1/logique.test.ts
+node --experimental-transform-types --no-warnings --import $S --test supabase/functions/copilot-chat/integration14-marchand.test.ts supabase/functions/copilot-chat/chat-fiabilite-2.test.ts supabase/functions/copilot-chat/agent/marche1-chat.test.ts supabase/functions/_shared/billing/integration14-packs.test.ts supabase/functions/_shared/billing/catalogue-table.test.ts supabase/functions/_shared/billing/mission.test.ts supabase/functions/_shared/billing/grille-2026-12-b.test.ts supabase/functions/copilot-chat/agent/mission-carte-reel.test.ts supabase/functions/copilot-chat/agent/mission-carte-documents.test.ts supabase/functions/_shared/finance/marchand/bilan.test.ts supabase/functions/_shared/auth/securite-nettoyage-1.test.ts supabase/functions/macro-rates-refresh-v1/logique.test.ts
 node --experimental-transform-types --no-warnings --import $S --import ./evals/copilot/fiabilite/__outils__/capture-serve.mjs --import ./scripts/crochets-tests.mjs --test evals/copilot/fiabilite/fiabilite.test.ts
 node --experimental-transform-types --no-warnings --import $S --import ./evals/copilot/fiabilite/__outils__/capture-serve.mjs --import ./scripts/crochets-tests.mjs evals/copilot/fiabilite/banc-fiabilite.ts
 node node_modules/typescript/bin/tsc -p supabase/functions/copilot-chat/__outils__/tsc/tsconfig.index.json
@@ -50,10 +53,10 @@ node scripts/taille-fonction.mjs copilot-chat --max 4000000
 git status --short
 ```
 Attendu : `npm test` code 0 (aucun « not ok » dans `tests-integ14.txt`) ; `tsc -b` code 0 et aucun « error TS » (NON fait
-dans la VM) ; goldens et ciblés 17, 11, 11, 4, 10, 7, 4 puis 4, 3, 10, 21, (grille-2026-12-b : réussis + sautés, 0 échec),
-8, (mission-carte-documents : 0 échec), 15, 7, 4 ; `fiabilite.test.ts` 5/5 ; banc « 57 cas — 53 vert(s), 1 rouge(s), 3 non
-testable(s) », seul rouge FIA-A06, « 0 régression(s) » ; tsc du chat sans sortie ; copie **3 946 981 octets** (224
-fichiers) ; `--verifier` « 0 écart » ; `git status` vide (hors `supabase/.deploiement/`, ignoré). Sinon s'arrêter.
+dans la VM) ; `chatFiabilite2.test.ts` 4/4 (dans `npm test`) ; goldens et ciblés 17, 11, 11, 4, 10, 7, 4 puis 4, 13, 6, 3, 10, 21, (grille-2026-12-b : réussis + sautés, 0 échec),
+8, (mission-carte-documents : 0 échec), 15, 7, 4 ; `fiabilite.test.ts` 5/5 ; banc « 67 cas — 63 vert(s), 1 rouge(s), 3 non
+testable(s) », seul rouge FIA-A06, « 0 régression(s) » ; tsc du chat sans sortie ; copie **3 965 312 octets** (226
+fichiers, 34,7 Ko sous le plafond) ; `--verifier` « 0 écart » ; `git status` vide (hors `supabase/.deploiement/`, ignoré). Sinon s'arrêter.
 
 0.3 Studio :
 ```powershell
@@ -116,7 +119,8 @@ Retour arrière : `git revert -m 1 <commit de fusion> --no-edit` puis `git push 
 
 ## Étape 4 — Fonctions (depuis `C:\Users\maigr\Dev\mimmoza-front-v2`, sur `main` à jour)
 Fonctions modifiées (graphe des imports relatifs depuis chaque `index.ts`, calculé dans la VM) : `copilot-chat`,
-`risk-study-v1`, `dvf-comparables-v1`, `macro-rates-refresh-v1`, et via `_shared/billing/catalogue.ts` : `commande-image-v1`
+`risk-study-v1`, `dvf-comparables-v1` (contrôle d'appelant de SÉCURITÉ-NETTOYAGE-1 ET point vérifié / tranche de surface /
+distances de CHAT-FIABILITE-2), `macro-rates-refresh-v1`, et via `_shared/billing/catalogue.ts` : `commande-image-v1`
 (compare la version de grille de ses devis), `agent-proactif-v1`, `commande-image-depot-v1`, `export-report-v1`,
 `facade-ai-render`, `relire-plan-v1`, `rendu-travaux-v1`, `stream-estate-ingest-v1`, `studio-ai` (ces 8 dernières ne lisent
 ni la version de grille ni M17 / M18 : redéploiement facultatif, recommandé pour rester alignées).
@@ -130,7 +134,7 @@ if ($LASTEXITCODE -eq 0) { node scripts/taille-fonction.mjs copilot-chat --max 4
 if ($LASTEXITCODE -eq 0) { npx supabase functions deploy copilot-chat --project-ref fwvrqngbafqdaekbdfnm --yes }
 npx supabase functions deploy commande-image-v1 --project-ref fwvrqngbafqdaekbdfnm --yes
 ```
-Copie compacte de `copilot-chat` : VM 224 fichiers, **3 946 981 o** (marge 53 Ko sous 4 000 000) ; `TransportError` →
+Copie compacte de `copilot-chat` : VM 226 fichiers, **3 965 312 o** (marge 34,7 Ko sous 4 000 000) ; `TransportError` →
 relancer la dernière commande telle quelle ; vérifier `functions list` (VERSION augmentée). Garder `--no-verify-jwt` pour les trois premières
 (verify_jwt est false en production). Enchaîner aussitôt l'étape 5.1.
 Contrôle 401 anonyme (clé anon jamais affichée) :
@@ -187,7 +191,21 @@ Retour arrière : `git branch -f main e0f81a3` puis `git push --force-with-lease
 4. **Taux macro** : le LENDEMAIN après 06:10 UTC, `select series_key, count(*), max(rate_date) from public.macro_rates group by 1;`
    → 2 lignes datées du jour ouvré ; sinon `select status_code, created, left(content, 600) from net._http_response where status_code <> 200 order by created desc limit 5;`
    et journaux `[macro-rates]`.
-5. **Dossiers de parcelle** : depuis le chat, enregistrer un dossier de parcelle puis le retrouver ; alerte d'accueil sans erreur.
+5. **Les 4 questions du 07/12 (CHAT-FIABILITE-2)** — nouvelles conversations sauf la 3ᵉ :
+   - « Quels sont les risques au 29 avenue Georges Mandel, 75016 Paris ? » → cartes Risques ET PPR mesurées au point de la
+     parcelle (ou « point d'adresse situé dans la parcelle »), plus jamais « à la commune » ni « Aucune coordonnée fournie » ;
+     score global dit « non calculable » s'il manque des critères.
+   - « Et les risques naturels sur la parcelle AI 0001 à Ascain ? » → parcelle d'Ascain (64065), pas une voie d'Urrugne ;
+     risques au point cadastral.
+   - Dans la MÊME conversation, ensuite : « Quels sont les risques au 10 rue de Paris, Montreuil ? » → nouvelle parcelle
+     résolue (Montreuil), aucune mention d'Ascain ni « je dispose déjà des données ».
+   - « Lance une étude de marché DVF pour un grand appartement de 200 m², 6 parc de la Bérengère à Saint-Cloud » → rayon
+     centré sur la parcelle (pas « centre de la commune »), bien « DANS la tranche » des ventes, distances mesurées depuis
+     la parcelle, revenu médian dit « base socio-économique », équipements cohérents carte / texte ; la bulle montre la
+     réponse finale, pas une annonce de travail.
+   **Jamais testé en réel** : le second essai cadastral (API Carto avec `code_arr`) pour les IDU d'arrondissement de
+   Paris, Lyon et Marseille ; si la carte Paris reste « à la commune », le noter (repli « adresse dans la parcelle » attendu).
+6. **Dossiers de parcelle** : depuis le chat, enregistrer un dossier de parcelle puis le retrouver ; alerte d'accueil sans erreur.
 
 ## Étape 8 — Suppression des fonctions des lots A, B, C (un lot par jour)
 ```powershell

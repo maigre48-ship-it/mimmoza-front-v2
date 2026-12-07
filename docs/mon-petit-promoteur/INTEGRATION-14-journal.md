@@ -2,7 +2,7 @@
 
 Site `mpp-integration-14` = `main` **3a1bc1c5** (MEP-13, constaté) + `securite-nettoyage-1` (7527d818) + `audit-prod-1`
 (22046760, rapport seul) + `mission-carte-3` (0a7a910b) + `marchand-bilan-1` (5bac095f) + `film-visite-2` site (**4cc8f26c**,
-tête finale annoncée ; 099cf8fb puis 3ba90e70 intégrés en chemin) + compléments ci-dessous.
+tête finale annoncée ; 099cf8fb puis 3ba90e70 intégrés en chemin) + `chat-fiabilite-2` (**70de82b7**, ajoutée en cours de mission) + compléments ci-dessous.
 Studio `mpp-integration-14` = **060c254** = `main` **e0f81a3** (constaté) + `film-visite-2` **d19bbc9** (tête finale :
 8ecb37f aligne `test_vis42_passages.py`, d19bbc9 journal ; journal FILM-VISITE-2 terminé).
 Rien poussé, déployé ni appliqué ; Supabase en lecture seule (SELECT) ; aucun secret ; aucune dépense. Travail dans des
@@ -21,7 +21,9 @@ du Studio (extrait sur une branche d'une autre conversation) n'a pas été touch
 | a436834b | **outil `calculer_bilan_marchand`** branché dans copilot-chat, goldens régénérés une fois (§ 4) |
 | 35a1f0cd | **révocation de TRUNCATE** (migration à décider, retour arrière, vérification, banc) (§ 5) |
 | 0f24cbc8 | banc de fiabilité : appel de risk-study-v1 avec une clé de service fictive (§ 2) |
-| (ce commit) | journal et plan n° 14 |
+| 09a09c89 | journal et plan n° 14 (première version) |
+| 64b104cf | fusion chat-fiabilite-2 (70de82b7) — aucun conflit git (`index.ts`, `mission-carte-reels.ts` fusionnés automatiquement, M04 garde le texte « point d'adresse situé dans la parcelle » ; `dvf-comparables-v1` garde `exigerAppelant` ET le point vérifié) |
+| (ce commit) | journal et plan mis à jour pour chat-fiabilite-2 |
 
 ## 2. Conflits et résolutions (les deux intentions gardées)
 **`src/spaces/investisseur/components/analyse/RentabilitePanel.tsx`** (BOM + CRLF côté main/sécurité, LF côté marchand) :
@@ -72,7 +74,8 @@ APRÈS
     const res = await h(new Request('http://banc.local/risk-study-v1', { method: 'POST', body: JSON.stringify(payload), headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cle}` } }));
 ```
 Avant correction : 5 cas verts devenus rouges + exceptions ; après : **57 cas, 53 verts, 1 rouge connu (FIA-A06), 3 n/t,
-0 régression** ; interrupteur allumé : A06 vert ; `fiabilite.test.ts` 5/5.
+0 régression** ; interrupteur allumé : A06 vert ; `fiabilite.test.ts` 5/5. Après chat-fiabilite-2 (10 cas FIA-C01..C10) :
+**67 cas, 63 verts, 1 rouge (FIA-A06), 3 n/t, 0 régression** ; `fiabilite.test.ts` 5/5.
 
 ## 3. Ouverture M17 dossier banque / M18 brochure (décision d'Albé du 07/12 : inclus, 0 €, boutons gratuits conservés)
 - `MISSION-CARTE-3-ouverture.patch` appliqué tel quel (prix déjà à 0 €) : `catalogue.ts` VERSION_GRILLE `2026-12-b`, M17 / M18
@@ -152,15 +155,17 @@ Banc PostgreSQL 16.15 jetable (conteneur de travail ; jamais Supabase) :
 ## 6. Tests (VM Linux, Node 22.23.5 ; une commande coupée n'est jamais comptée)
 | Suite | Résultat |
 |---|---|
-| Serveur : 242 fichiers `supabase/functions/**/*.test.ts`, un processus par fichier, `MAJ_GOLDEN` vide | **1 736 réussis, 16 échecs** = les 16 d'environnement connus (PGlite ×10 + conception-c9 n° 18, unpdf, agent-action-envoyer-v1, interior-architect-v1 ×4) |
-| Goldens (sans régénération après l'unique MAJ du § 4) | registre-golden 17/17, urbanisme 11/11, mission-carte 11/11, registre-integration 4/4, faisabilité allumée 10/10 |
+| Serveur (arbre final, avec chat-fiabilite-2) : 243 fichiers, un processus par fichier, `MAJ_GOLDEN` vide | **1 749 réussis, 16 échecs** = les 16 d'environnement connus (PGlite ×10 + conception-c9 n° 18, unpdf, agent-action-envoyer-v1, interior-architect-v1 ×4) |
+| Goldens (sans régénération après l'unique MAJ du § 4 ; relancés après chat-fiabilite-2) | registre-golden 17/17, urbanisme 11/11, mission-carte 11/11, registre-integration 4/4, faisabilité allumée 10/10 |
+| chat-fiabilite-2 · marche1-chat · chatFiabilite2 (site) | 13/13 · 6/6 · 4/4 |
 | `securite-p0-bilan` · `rejeu` | 7/7 · 4/4 |
 | Mission à la carte (catalogue-table 10, mission 21, mission-carte-reel 8, grille-2026-12-b, documents, packs 3) | 0 échec (inclus dans la suite serveur) |
 | Banc de fiabilité | 57 cas : 53 verts, 1 rouge connu (A06), 3 n/t, 0 régression ; allumé A06 vert ; `fiabilite.test` 5/5 |
-| Front : 240 fichiers (= `npm test`), un par un ; 4 lourds seuls (conceptionLogique 12, chiffrageBilanChat 3, rapportExport 10, responseExport 9) | **1 688 réussis, 0 échec** |
+| Front : 240 fichiers (= `npm test`, arbre AVANT chat-fiabilite-2), un par un ; 4 lourds seuls (conceptionLogique 12, chiffrageBilanChat 3, rapportExport 10, responseExport 9) | **1 688 réussis, 0 échec** |
+| Front après chat-fiabilite-2 : fichiers qui importent documentModele / blocEtudeMarche / etudeMarche + chatFiabilite2 (6) | 56/56 (`npm test` complet à faire sous Windows : étape 0.2) |
 | tsc `copilot-chat/__outils__/tsc/tsconfig.index.json` | **0 erreur** |
 | tsc front ciblé (30 fichiers ajoutés / modifiés, `tsconfig.app.json`, types node + vite/client ; contrôlé sur une erreur volontaire) | **0 erreur** |
-| Copie compacte `copilot-chat` | **224 fichiers, 3 946 981 o** < 4 000 000 (avant : 3 862 083) ; `--verifier` 0 écart ; `taille-fonction` code 0 |
+| Copie compacte `copilot-chat` (arbre final) | **226 fichiers, 3 965 312 o** < 4 000 000 (main : 3 862 083 ; chat-fiabilite-2 seule : 3 880 414 ; avant elle : 3 946 981) ; `--verifier` 0 écart ; `taille-fonction` code 0 |
 | Tailles | risk-study-v1 0,117 Mo ; dvf-comparables-v1 0,087 Mo ; macro-rates-refresh-v1 0,014 Mo |
 | Studio `tests/worker` (47 fichiers, `build:server` fait) | **397 / 402**, 5 échecs connus (briefFormes, interieursImage, privatifs, vis35PoseDessin, vis39TemoinFormeLibre) |
 | Studio vitest touchés : filmVisite2PassageAuNu, filmVisite2FenetresAjoutees, vis42CoquePassages | 18/18 |
@@ -169,7 +174,7 @@ Banc PostgreSQL 16.15 jetable (conteneur de travail ; jamais Supabase) :
 | Non exécutés | `npm test` / `tsc -b` sous Windows, ESLint, `tsc -b` et `--verifier` du paquet Studio, Deno, PowerShell, navigateur, appels réels |
 
 ## 7. Fonctions à déployer (graphe des imports relatifs depuis chaque `index.ts`)
-`copilot-chat` (compacte), `risk-study-v1`, `dvf-comparables-v1`, `macro-rates-refresh-v1` (les trois `--no-verify-jwt`),
+`copilot-chat` (compacte), `risk-study-v1`, `dvf-comparables-v1` (SÉCURITÉ-NETTOYAGE-1 + CHAT-FIABILITE-2), `macro-rates-refresh-v1` (les trois `--no-verify-jwt`),
 `commande-image-v1` (compare `VERSION_GRILLE` dans ses devis d'images : à redéployer avec copilot-chat). Touchées aussi par
 `_shared/billing/catalogue.ts` sans lire la version ni M17 / M18 (facultatif) : agent-proactif-v1, commande-image-depot-v1,
 export-report-v1, facade-ai-render, relire-plan-v1, rendu-travaux-v1, stream-estate-ingest-v1, studio-ai.
@@ -179,7 +184,8 @@ export-report-v1, facade-ai-render, relire-plan-v1, rendu-travaux-v1, stream-est
 2. Migrations à décider : toutes listées au plan n° 14 (ordre, vérifications) ; TRUNCATE comprise.
 3. `COPILOT_VARIANTES_PROGRAMME` : après essai.
 4. Restent ouverts : D-MB6 / D-MB7 (barèmes rénovation, BT01), D6 / D8 de FILM-VISITE-2.
-5. Copie compacte de copilot-chat à 53 Ko du plafond : le prochain ajout devra être mesuré.
+5. Copie compacte de copilot-chat à 34,7 Ko du plafond : le prochain ajout devra être mesuré (ou le plafond revu).
+6. Second essai cadastral `code_arr` (Paris, Lyon, Marseille) : jamais testé en réel (essai du plan n° 14, étape 7.5).
 
 ## 9. Ménage et à savoir
 Clones `$HOME/work/front-integ14`, `$HOME/work/studio-integ14.git`, `$HOME/work/s14`, fichiers `$HOME/work/i14-*` et le banc
@@ -192,7 +198,8 @@ sans effet sur Git, supprimable à la main.
 ```
 INTÉGRATION 14 (Mimmoza, 07/12/2026). Rien poussé, déployé ni migré ; Supabase lu en SELECT seulement.
 SITE mpp-integration-14 (mimmoza-front-v2) = main 3a1bc1c5 + securite-nettoyage-1 7527d818 + audit-prod-1 22046760 (rapport
-seul, migrations_propositions écartées) + mission-carte-3 0a7a910b + marchand-bilan-1 5bac095f + film-visite-2 4cc8f26c.
+seul, migrations_propositions écartées) + mission-carte-3 0a7a910b + marchand-bilan-1 5bac095f + film-visite-2 4cc8f26c
++ chat-fiabilite-2 70de82b7 (sans conflit ; banc 67 cas, 63 verts, A06 seul rouge, 0 régression ; 13/13, 4/4).
 STUDIO mpp-integration-14 (mimmozia-studio) = 060c254 = main e0f81a3 + film-visite-2 d19bbc9 (avance rapide possible).
 Conflit : RentabilitePanel.tsx = moteur marchand + affichage du taux sans risque (affichageTauxSansRisque) ; 18/18.
 Banc de fiabilité : risk-study-v1 exige un appelant → chaines.ts appelle avec Bearer clé de service FICTIVE (57 cas, 53 verts,
@@ -207,8 +214,9 @@ du registre. integration14-marchand.test.ts 4/4 (4 échecs avant).
 TRUNCATE : migrations_a_decider/20261207170000_integ14_revoquer_truncate(.sql/.rollback.sql/.verification.sql) — instantané
 sauvegardes_securite, REVOKE + ALTER DEFAULT PRIVILEGES ; aucune fonction ni code n'utilise TRUNCATE ; banc PG16 28 OK,
 retour arrière identique ; essai.sh 40 OK ; mc3 bouchon identique avec TRUNCATE révoqué.
-Tests : serveur 242 fichiers 1736 OK + 16 échecs d'environnement connus ; front 240 fichiers 1688 OK 0 échec ; goldens 17/11/11/4/10 ;
-securite-p0-bilan 7/7 ; rejeu 4/4 ; tsc copilot-chat 0 ; tsc front ciblé 0 ; copie compacte 3 946 981 o ; Studio tests/worker
+Tests : serveur 243 fichiers 1749 OK + 16 échecs d'environnement connus ; front 240 fichiers 1688 OK 0 échec (avant
+chat-fiabilite-2 ; fichiers touchés ensuite 56/56 ; npm test complet à faire sous Windows) ; goldens 17/11/11/4/10 ;
+securite-p0-bilan 7/7 ; rejeu 4/4 ; tsc copilot-chat 0 ; tsc front ciblé 0 ; copie compacte 3 965 312 o (34,7 Ko de marge) ; Studio tests/worker
 397/402 (5 connus), vitest touchés 18/18, Python 19/19 ; copies Studio→site 0 écart.
 Déployer : site d'abord, puis risk-study-v1, dvf-comparables-v1, macro-rates-refresh-v1 (--no-verify-jwt), copilot-chat
 (compacte), commande-image-v1 ; puis migrations à l'éditeur SQL (grille MC-3 juste après copilot-chat, dossiers de parcelle,
