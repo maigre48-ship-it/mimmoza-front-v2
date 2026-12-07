@@ -157,3 +157,11 @@ Deno.test('RISQUES-4 — les quatre fonctions passent par _shared/georisques/ins
   // Une seule table de bornes PLM dans ces fonctions : celle du module commun (ppr-detail délègue).
   na.match(corps(source('ppr-detail-v1'), 'communeGlobaleDArrondissement'), /communeDeArrondissement\(code\)/);
 });
+
+Deno.test('RISQUES-4 — risques-v1 : PPR à la commune 75056 pour l’arrondissement 75116 (radon inchangé)', async () => {
+  const { buildV1Endpoints } = await import('../risques-v1/logique.ts');
+  const u = buildV1Endpoints({ lat: 48.8638, lon: 2.2797, commune_insee: '75116', radius_m: 500 });
+  na.ok(u.ppr_commune.every((x: string) => x.includes('codeInsee=75056')), JSON.stringify(u.ppr_commune));
+  na.match(u.radon, /code_insee=75116/);
+  na.ok(buildV1Endpoints({ lat: 43.35, lon: -1.62, commune_insee: '64065', radius_m: 500 }).ppr_commune[0].includes('codeInsee=64065'));
+});
