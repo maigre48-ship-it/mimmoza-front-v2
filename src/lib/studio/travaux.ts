@@ -20,6 +20,9 @@ import { cheminMasqueExistant, OCTETS_MAX_MASQUE, type MasqueExistantOption } fr
 import { deposerDansBucket } from '@/spaces/copilot/pieces-jointes/televersement';
 // VIS-10 — livraison commerciale demandée d'office pour toute image en qualité finale (drapeau VUES_VIS_INT2_ACTIVES).
 import { avecLivraisonParDefaut } from './livraisonCommerciale';
+// SITE-CHAINE-1 — version des plans (et séquence du film) jointes aux options du travail, derrière un interrupteur.
+import { estRefusOptions } from './chaineRendus/optionsChaine';
+import { optionsDuTravailChaine, type DemandeChaine } from './chaineRendus/travailChaine';
 
 export * from './travauxLogique';
 export * from './manifesteVisite';
@@ -59,16 +62,25 @@ export async function lireTravailParId(id: string): Promise<TravailStudio | null
   return lireTravail(data);
 }
 
-/** Clic « Lancer » : insère le travail (le serveur force statut et suivi). */
-export async function creerTravail(travail: NouveauTravail): Promise<Reponse<TravailStudio>> {
+/**
+ * Clic « Lancer » : insère le travail (le serveur force statut et suivi).
+ * SITE-CHAINE-1 : `chaine` (facultatif) — version des plans / de la maquette, séquence du film ; sans elle, la version des
+ * plans mémorisée pour la conversation. Rien n'est ajouté tant que `CHAINE_RENDUS_OPTIONS_ACTIVES` est éteint.
+ */
+export async function creerTravail(travail: NouveauTravail, chaine: DemandeChaine = {}): Promise<Reponse<TravailStudio>> {
   const { data: session } = await supabase.auth.getUser();
   const userId = session.user?.id;
   if (!userId) throw new ErreurTravail('Connectez-vous pour lancer un rendu.');
   // VIS-10 : point d'insertion UNIQUE du front (FilmVisitePanel, atelier, conception) — image finale ⇒ livraison: {active: true}.
-  const options = avecLivraisonParDefaut(travail.type, travail.options as unknown as Record<string, unknown>) as unknown as NouveauTravail['options'];
-  const { data, error } = await supabase.from('studio_jobs')
+  const options0 = avecLivraisonParDefaut(travail.type, travail.options as unknown as Record<string, unknown>) as unknown as NouveauTravail['options'];
+  // SITE-CHAINE-1 : rendu périmé refusé avant insertion ; base qui refuse encore ces clés → un seul nouvel essai sans elles.
+  const c = optionsDuTravailChaine(travail.type, travail.conversation_id, options0, chaine);
+  if (!c.ok) throw new ErreurTravail(c.message);
+  const inserer = (options: NouveauTravail['options']) => supabase.from('studio_jobs')
     .insert({ ...travail, options, user_id: userId })
     .select(COLONNES).single();
+  let { data, error } = await inserer(c.options);
+  if (error && c.repli && estRefusOptions(error)) ({ data, error } = await inserer(c.repli));
   if (error) {
     if (fileIndisponible(error)) return { disponible: false };
     throw new ErreurTravail(messageErreurTravail(error, travail.type));

@@ -67,6 +67,8 @@ import { LIBELLE_BOUTON_REVUE, mediasDuPanneau, type MediaAffichePanneau } from 
 import { CarteCommandeImage } from './CarteCommandeImage';
 import { commandeImage, lireSoldeJetons } from '@/lib/studio/commandeImage';
 import { peutCommanderImage } from '@/lib/studio/commandeImageParcours';
+// SITE-CHAINE-1 : version des plans montrée avant le lancement (et mémorisée pour la création du travail).
+import { LigneVersionPlans } from './LigneVersionPlans';
 
 /** VIS-46 — texte EXACT du bouton « Proposer des scénarios » (demande de film reconnue par le serveur). */
 export const DEMANDE_SCENARIOS_FILM = 'Propose-moi 3 scénarios de film pour ce projet.';
@@ -536,6 +538,7 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
               placeholder="Ex. : village basque, maisons blanches aux volets rouges, platanes, fronton de pelote au loin, fin d’après-midi d’été" />
             <small>Elle s’applique aux abords (rue, jardins, voisins, passants). Vos bâtiments ne sont jamais modifiés. {ambianceIA.length}/300</small>
           </label>}
+          <LigneVersionPlans conversationId={conversationId} type={feuille} className="mzia-rendu__estimation" />
           {message && <p className="mzia-rendu__erreur" role="alert">{message}</p>}
           {phraseParDefaut && <p className="mzia-rendu__estimation" role="note">{phraseParDefaut}</p>}
           {/* INTEGRATION-9 (UX-IMAGES-1, principe validé par Albé) : un seul endroit pour lancer, le fil du chat ; le panneau
