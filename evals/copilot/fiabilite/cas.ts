@@ -314,6 +314,22 @@ const CAS_RISQUES: CasFiabilite[] = [
     },
   },
   {
+    id: 'FIA-R19', profil: 'marchand', categorie: 'risques', donnees: 'mixte', reel: 'FIA-Q05',
+    titre: 'Commune SANS PPRI ni arrêté CatNat inondation → donnée communale, jamais « hors zone » affirmé',
+    source: { type: 'regle_produit', renvoi: `${J_I13} § 2.1 (accord d’Albé du 07/12 : « aucun PPRI ni arrêté CatNat inondation recensé sur la commune », jamais « hors zone »)` },
+    executer: async () => {
+      const v = await montreuil();
+      const l = ligne(v.vu.bloc, '- Inondation :');
+      const inond = v.vu.resume?.faits?.inondation ?? {};
+      return ok([
+        egal([v.json.data.inondation.ppri, v.json.data.inondation.zone_inondable], [false, false], 'risk-study : ni PPRI ni arrêté sur la commune'),
+        interdit(l, ['hors zone', 'gaspar confirmee'], 'la ligne « Inondation » n’affirme pas « hors zone » (consignes retirées)'),
+        obligatoire(l, ['aucun ppri ni arrete catnat inondation recense sur la commune', 'exposition de la parcelle non determinee'], 'donnée communale, parcelle non déterminée'),
+        vrai(typeof inond.consigne_inondation === 'string' && /COMMUNALE/.test(inond.consigne_inondation), 'résultat d’outil : consigne « donnée communale » jointe au booléen faux', JSON.stringify(inond).slice(0, 200)),
+      ], `ligne lue : ${l}`);
+    },
+  },
+  {
     id: 'FIA-R18', profil: 'investisseur', categorie: 'risques', donnees: 'synthetique',
     titre: 'Contexte prédictif de la parcelle (bloc « Géorisques ») : booléen inondation COMMUNAL → jamais « Zone inondable : OUI » ni « non » secs',
     source: { type: 'regle_produit', renvoi: `${J_CF} § 1 (« index.ts ~l. 10024 … Zone inondable : OUI ⚠️ ») ; ${J_I13} § 2` },

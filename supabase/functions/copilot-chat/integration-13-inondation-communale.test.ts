@@ -44,15 +44,15 @@ Deno.test('PPRI non renseigné (null) avec booléen vrai → jamais « aucun PPR
   na.ok(!/aucun PPRI/.test(l), l);
 });
 
-Deno.test('résultat d’outil : consigne « donnée COMMUNALE » jointe au booléen sans PPRI ; absente avec PPRI ou booléen faux', () => {
+Deno.test('résultat d’outil : consigne « donnée COMMUNALE » jointe au booléen sans PPRI ; absente avec PPRI', () => {
   const c = index.summarizeRisks(etude({ zone_inondable: true, ppri: false, nb_arretes_inondation: 4, risk_level: 'moyen', coverage: 'ok' })).faits.inondation;
   na.equal(c.consigne_inondation, 'Inondation : donnée COMMUNALE (historique communal : 4 arrêté(s) CatNat inondation ; aucun PPRI recensé ; exposition de la parcelle non déterminée — à vérifier). N’écris jamais « la parcelle est en zone inondable ».');
   na.equal(index.summarizeRisks(etude({ zone_inondable: true, ppri: true, ppri_au_point: false, nb_arretes_inondation: 4, risk_level: 'faible', coverage: 'ok' })).faits.inondation.consigne_inondation, undefined);
-  na.equal(index.summarizeRisks(etude({ zone_inondable: false, ppri: false, risk_level: 'nul', coverage: 'ok' })).faits.inondation.consigne_inondation, undefined);
 });
 
 Deno.test('cas voisins inchangés : PPRI (défaut n° 1), donnée indisponible, aucun PPRI ni arrêté', () => {
   na.match(inond(etude({ zone_inondable: true, ppri: true, ppri_au_point: false, nb_arretes_inondation: 4, risk_level: 'faible', coverage: 'ok' })), /^- Inondation : PPRI sur la commune ; le point testé n’est pas dans son périmètre numérisé/);
   na.equal(inond(etude({ zone_inondable: null, ppri: null, risk_level: 'inconnu', coverage: 'no_data' })), "- Inondation : non disponible (GASPAR n'a pas répondu) — ne pas conclure « hors zone »");
-  na.equal(inond(etude({ zone_inondable: false, ppri: false, risk_level: 'nul', coverage: 'ok' })), '- Inondation : hors zone (donnée GASPAR confirmée)');
+  // Commune sans PPRI ni arrêté : traitée par integration-13-sans-ppri-ni-arrete.test.ts (accord d'Albé du 07/12).
+  na.match(inond(etude({ zone_inondable: false, ppri: false, risk_level: 'nul', coverage: 'ok' })), /^- Inondation : aucun PPRI ni arrêté CatNat inondation recensé sur la commune/);
 });

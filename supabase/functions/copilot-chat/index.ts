@@ -1995,9 +1995,24 @@ function ligneInondationHistoriqueCommunal(inondation: JsonLibre): string {
   return `historique communal : ${arretes} ; ${ppri} ; exposition de la parcelle non déterminée — à vérifier — ne pas écrire « la parcelle est en zone inondable »`;
 }
 
+/**
+ * INTEGRATION-13 (accord d'Albé du 07/12) — commune SANS PPRI ni arrêté CatNat inondation (`zone_inondable` faux, GASPAR
+ * complet). AVANT : « Inondation : hors zone (donnée GASPAR confirmée) » — c'est une absence COMMUNALE dans GASPAR, pas un
+ * test de la parcelle. APRÈS : « aucun PPRI ni arrêté CatNat inondation recensé sur la commune ; exposition de la parcelle
+ * non déterminée ».
+ */
+function ligneInondationSansPpriNiArrete(inondation: JsonLibre): string {
+  const ppri = inondation?.ppri === false ? 'aucun PPRI ni arrêté CatNat inondation recensé sur la commune' : 'aucun arrêté CatNat inondation recensé sur la commune ; PPRI non renseigné par la source';
+  return `${ppri} (donnée communale) ; exposition de la parcelle non déterminée — ne pas écrire « hors zone »`;
+}
+
 /** INTEGRATION-13 — même règle pour le résultat d'outil résumé (`faits.inondation`) : consigne jointe au booléen communal. */
 function consigneInondationCommunale(inondation: JsonLibre): string | null {
-  if (inondation?.ppri === true || inondation?.zone_inondable !== true) return null;
+  if (inondation?.ppri === true) return null;
+  if (inondation?.zone_inondable === false) {
+    return `Inondation : donnée COMMUNALE (${ligneInondationSansPpriNiArrete(inondation).split(' — ne pas écrire')[0]}). N’écris jamais « hors zone ».`;
+  }
+  if (inondation?.zone_inondable !== true) return null;
   return `Inondation : donnée COMMUNALE (${ligneInondationHistoriqueCommunal(inondation).split(' — ne pas écrire')[0]}). N’écris jamais « la parcelle est en zone inondable ».`;
 }
 
@@ -10324,7 +10339,8 @@ function buildRiskStudyBlock(rs: Record<string, unknown>): string {
     // arrêtés CatNat inondation de la COMMUNE (risk-study, evaluerInondation) — historique communal, pas la parcelle.
     faits.push(`Inondation : ${ligneInondationHistoriqueCommunal(f.inondation)}`);
   } else {
-    faits.push('Inondation : hors zone (donnée GASPAR confirmée)');
+    // INTEGRATION-13 (accord d'Albé du 07/12) : ni PPRI ni arrêté sur la COMMUNE — donnée communale, jamais « hors zone ».
+    faits.push(`Inondation : ${ligneInondationSansPpriNiArrete(f.inondation)}`);
   }
   // CHAT-QUALITE-1 (RISQUES-4) : PPRI au point, phrase de la source, échelle communale de GASPAR.
   if (f.inondation?.consigne) faits.push(`PPRI : ${f.inondation.consigne}`);
