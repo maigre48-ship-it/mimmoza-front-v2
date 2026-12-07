@@ -7,11 +7,17 @@
 // RÉCAPITULATIF de ce qui manque est affiché ICI (jamais dans le document) ; « Compléter la brochure » permet de saisir
 // les informations commerciales que Mimmoza ne produit pas (nom, adresse, quartier, livraison, typologies et prix,
 // prestations, contact). Ces saisies restent dans le navigateur (stockage local), par conversation.
+// INTEGRATION-11 — à côté du bouton « Dossier banque », une petite liste pour CHANGER l'illustration de couverture :
+// « Automatique (selon le programme) » par défaut + les six illustrations ; sans effet quand le projet a un vrai visuel
+// (dit à l'écran). Choix gardé dans le navigateur, par conversation.
 import { Download } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { donneesProjetDepuisConversation, projetExploitable, type MessageProjet } from '../rendu/export/donneesProjet';
 import { modeleBrochure, recapitulatifBrochure, typologiesDepuisTexte, type ComplementsBrochure } from '../rendu/export/brochure';
 import type { NatureDocumentProjet } from '../rendu/export/exporterDossierProjet';
+import {
+  illustrationDuChoix, lireChoixIllustration, noteIllustrationCouverture, OPTIONS_ILLUSTRATION_COUVERTURE, type ChoixIllustrationCouverture,
+} from '../rendu/export/couverture';
 
 const LIBELLES: Readonly<Record<NatureDocumentProjet, string>> = { dossier_banque: 'Dossier banque', brochure: 'Brochure' };
 
@@ -42,6 +48,25 @@ const cleStockage = (messages: readonly MessageProjet[]) => `mimmoza.brochure.co
 function lireSaisie(cle: string): SaisieBrochure {
   try { const v = window.localStorage.getItem(cle); return v ? { ...SAISIE_VIDE, ...(JSON.parse(v) as Partial<SaisieBrochure>) } : SAISIE_VIDE; } catch { return SAISIE_VIDE; }
 }
+const cleIllustration = (messages: readonly MessageProjet[]) => `mimmoza.couverture.illustration.v1:${messages.find((m) => m.id)?.id ?? 'conversation'}`;
+function lireIllustration(cle: string): ChoixIllustrationCouverture {
+  try { return lireChoixIllustration(window.localStorage.getItem(cle)); } catch { return lireChoixIllustration(null); }
+}
+
+/** INTEGRATION-11 : liste « Illustration de couverture » du dossier banque, avec la phrase qui dit son effet réel. */
+export function ChoixIllustrationDossier({ valeur, note, onChange, disabled = false }: {
+  readonly valeur: ChoixIllustrationCouverture; readonly note: string; readonly onChange: (v: ChoixIllustrationCouverture) => void; readonly disabled?: boolean;
+}) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'inherit', fontSize: 'inherit' }}>
+      <select value={valeur} disabled={disabled} aria-label="Illustration de couverture du dossier banque" title={note}
+        onChange={(e) => onChange(lireChoixIllustration(e.target.value))}>
+        {OPTIONS_ILLUSTRATION_COUVERTURE.map((o) => <option key={o.valeur} value={o.valeur}>{o.libelle}</option>)}
+      </select>
+      <span className="copilot-message-export-label" role="note">{note}</span>
+    </span>
+  );
+}
 
 export function DocumentsProjet({ messages }: { readonly messages: readonly MessageProjet[] }) {
   const donnees = useMemo(() => donneesProjetDepuisConversation(messages), [messages]);
@@ -54,7 +79,15 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
   const [enCours, setEnCours] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [formulaire, setFormulaire] = useState(false);
+  const cleIllu = useMemo(() => cleIllustration(messages), [messages]);
+  const [illustration, setIllustration] = useState<ChoixIllustrationCouverture>(() => lireIllustration(cleIllu));
+  useEffect(() => { setIllustration(lireIllustration(cleIllu)); }, [cleIllu]);
+  const noteIllustration = useMemo(() => noteIllustrationCouverture(donnees, illustration), [donnees, illustration]);
   if (!exploitable) return null;
+  const choisirIllustrationDossier = (v: ChoixIllustrationCouverture) => {
+    setIllustration(v);
+    try { window.localStorage.setItem(cleIllu, v); } catch { /* stockage indisponible : choix gardé pour la session */ }
+  };
   const modifier = (k: keyof SaisieBrochure, v: string) => {
     const s = { ...saisie, [k]: v };
     setSaisie(s);
@@ -65,7 +98,7 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
     setEnCours(`${nature}:${format}`); setInfo(null);
     try {
       const { exporterDossierProjet } = await import('../rendu/export/exporterDossierProjet');
-      const d = await exporterDossierProjet(nature, format, messages, complements);
+      const d = await exporterDossierProjet(nature, format, messages, complements, { illustration: illustrationDuChoix(illustration) });
       if (nature === 'brochure') setInfo(recap);
       else if (d.manques.length) setInfo(`${LIBELLES[nature]} : ${d.manques.length} donnée(s) non renseignée(s), listées dans le document.`);
     } catch {
@@ -84,6 +117,7 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
               <Download size={14} aria-hidden="true" /> {enCours === `${nature}:${format}` ? 'Préparation…' : label}
             </button>
           ))}
+          {nature === 'dossier_banque' && <ChoixIllustrationDossier valeur={illustration} note={noteIllustration} onChange={choisirIllustrationDossier} disabled={enCours !== null} />}
         </span>
       ))}
       <button type="button" onClick={() => setFormulaire((v) => !v)} aria-expanded={formulaire}>Compléter la brochure</button>

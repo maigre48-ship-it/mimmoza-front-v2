@@ -158,3 +158,43 @@ export function couvertureSansVisuel(c: CouvertureDocument): CouvertureDocument 
 export function textesCouverture(c: CouvertureDocument): string[] {
   return [c.titre, c.nomProjet, ...c.lignes.map((l) => `${l.libelle} : ${l.valeur}`), c.date, c.etabliAvec, c.image.legende];
 }
+
+/* ─────────── INTEGRATION-11 — choix de l'illustration à côté du bouton « Dossier banque » (décision d'Albé du 07/12) ───────────
+ * Petite liste : « Automatique (selon le programme) » par défaut, puis les six illustrations. Le choix remplace le choix
+ * automatique (`OptionsCouverture.illustration`) ; il est SANS EFFET quand le projet a un vrai visuel (dit à l'écran).
+ * La règle automatique (dont le mot « résidence ») est inchangée. */
+export const CHOIX_AUTOMATIQUE = 'auto';
+export type ChoixIllustrationCouverture = CleIllustration | typeof CHOIX_AUTOMATIQUE;
+
+/** Libellés courts de la liste (français, sans nom interne). */
+export const LIBELLES_ILLUSTRATION: Readonly<Record<CleIllustration, string>> = {
+  immeuble_ville: 'Immeuble de ville',
+  collectif_balcons: 'Collectif à balcons',
+  petit_collectif_vegetalise: 'Petit collectif végétalisé',
+  residence_jardin: 'Résidence autour d’un jardin',
+  maisons_mitoyennes: 'Maisons mitoyennes',
+  maisons_individuelles: 'Maisons individuelles',
+};
+
+export const OPTIONS_ILLUSTRATION_COUVERTURE: readonly { readonly valeur: ChoixIllustrationCouverture; readonly libelle: string }[] = [
+  { valeur: CHOIX_AUTOMATIQUE, libelle: 'Automatique (selon le programme)' },
+  ...CLES_ILLUSTRATION.map((cle) => ({ valeur: cle, libelle: LIBELLES_ILLUSTRATION[cle] })),
+];
+
+/** Lecture sans confiance (stockage du navigateur, valeur d'une liste) : toute valeur inconnue → automatique. Pure. */
+export function lireChoixIllustration(v: unknown): ChoixIllustrationCouverture {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(ILLUSTRATIONS_COUVERTURE, v) ? v as CleIllustration : CHOIX_AUTOMATIQUE;
+}
+
+/** Option à passer à `couvertureDossierBanque` : null = choix automatique. Pure. */
+export const illustrationDuChoix = (c: ChoixIllustrationCouverture): CleIllustration | null => (c === CHOIX_AUTOMATIQUE ? null : c);
+
+/** Phrase affichée sous la liste : effet réel du choix sur la couverture. Pure. */
+export function noteIllustrationCouverture(d: DonneesProjet, c: ChoixIllustrationCouverture): string {
+  if (visuelDuProjet(d.visuels)) return 'Sans effet : le projet a un visuel, la couverture du dossier banque le montre.';
+  if (c === CHOIX_AUTOMATIQUE) {
+    const auto = choisirIllustration(indicesProgramme(d));
+    return `Couverture : illustration « ${LIBELLES_ILLUSTRATION[auto.cle]} » choisie selon le programme, avec la mention « ${MENTION_ILLUSTRATION} ».`;
+  }
+  return `Couverture : illustration « ${LIBELLES_ILLUSTRATION[c]} » (votre choix), avec la mention « ${MENTION_ILLUSTRATION} ».`;
+}

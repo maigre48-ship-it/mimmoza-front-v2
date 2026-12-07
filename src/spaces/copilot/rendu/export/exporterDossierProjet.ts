@@ -8,7 +8,7 @@ import { resoudreMediaSupabase } from '../medias';
 import { brochureDepuisProjet, modeleBrochure, type ComplementsBrochure } from './brochure';
 import type { DocumentExport, ImageResolue } from './documentExport';
 import { dossierBanqueDepuisProjet } from './dossierBanque';
-import { couvertureDossierBanque, couvertureSansVisuel, ID_IMAGE_COUVERTURE } from './couverture';
+import { couvertureDossierBanque, couvertureSansVisuel, ID_IMAGE_COUVERTURE, type CleIllustration } from './couverture';
 import { donneesProjetDepuisConversation, type MessageProjet } from './donneesProjet';
 
 export type NatureDocumentProjet = 'dossier_banque' | 'brochure';
@@ -63,14 +63,17 @@ async function imagesDu(d: DocumentExport): Promise<Map<string, ImageResolue>> {
  * est mise en page par brochurePdf.ts / brochureWord.ts (version publique, rubriques vides masquées) avec les
  * compléments saisis par l'utilisateur ; le DocumentExport renvoyé porte la liste des manques pour l'interface.
  */
-export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[], complements: ComplementsBrochure = {}): Promise<DocumentExport> {
+/** INTEGRATION-11 : illustration de couverture choisie par l'utilisateur (null = automatique ; sans effet si le projet a un visuel). */
+export interface OptionsExportDossier { readonly illustration?: CleIllustration | null }
+
+export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[], complements: ComplementsBrochure = {}, options: OptionsExportDossier = {}): Promise<DocumentExport> {
   const donnees = donneesProjetDepuisConversation(messages);
   const edite = new Date().toISOString().slice(0, 10);
   let d = nature === 'dossier_banque' ? dossierBanqueDepuisProjet(donnees, edite) : brochureDepuisProjet(donnees, edite, complements);
   const images = await imagesDu(d);
   // COUVERTURE-1 : visuel réel du projet, sinon (ou s'il est illisible) illustration générique AVEC sa mention.
   if (d.couverture) {
-    let c = couvertureDossierBanque(donnees, edite, { adresse: complements.adresse });
+    let c = couvertureDossierBanque(donnees, edite, { adresse: complements.adresse, illustration: options.illustration ?? null });
     let img = c.image.source === 'projet' ? await lireImage(c.image.media) : null;
     if (!img) { c = couvertureSansVisuel(c); img = c.image.source === 'illustration' ? await lireImageUrl(c.image.chemin) : null; }
     if (img) images.set(ID_IMAGE_COUVERTURE, img);
