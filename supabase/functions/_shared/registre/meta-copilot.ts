@@ -119,6 +119,7 @@ const LIGNES: Record<string, Ligne> = {
   get_couts_construction: L('finance', { alias: ['estimate_construction_cost'], lit: ['bilan'] }),
   get_couts_renovation: L('finance', { alias: ['estimate_construction_cost'], lit: ['bilan'] }),
   calculer_bilan_financier: L('finance', { alias: ['calculate_developer_budget'], lit: ['bilan'], note: 'calcul déterministe (_shared/finance/chatBilan.ts)' }),
+  calculer_bilan_marchand: L('finance', { lit: ['bilan'], note: 'calcul déterministe (_shared/finance/marchand/chat.ts)' }),
   get_bilan_promoteur: LV('finance', { alias: ['calculate_developer_budget'], session: true, lit: ['bilan'], note: 'filtre user_id : correctif securite-p0' }),
   // ── Veilles et watchlists (protocole aperçu → confirmer de l'outil) ──────────────────────────────
   creer_zone_veille: { famille: 'veille', gabarit: 'ecriture-deux-temps', session: true, ecrit: ['veilles'] },
