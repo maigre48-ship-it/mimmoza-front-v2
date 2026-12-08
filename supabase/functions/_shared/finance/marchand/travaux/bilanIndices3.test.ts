@@ -35,7 +35,7 @@ test('36 totaux (4 niveaux × 3 zones × 40/60/80 m²) dans les fourchettes vali
   let n = 0;
   for (const niveau of ['refresh', 'standard', 'full', 'heavy'] as const) for (const [zone, cc] of Object.entries(C)) for (const s of [40, 60, 80]) {
     const v = computeTravauxSimulation(simu(niveau, s, cc)).costPerM2!;
-    const [lo, hi] = fourchetteNiveau(niveau, zone as keyof typeof C, s); // BILAN-INDICES-4 : complète < 45 m² relevée
+    const [lo, hi] = fourchetteNiveau(niveau, zone as keyof typeof C, s); // BILAN-INDICES-4/5 : complète < 50 m² relevée
     assert.ok(v >= lo && v <= hi, `${niveau} ${zone} ${s} : ${v}`); n++;
   }
   assert.equal(n, 36);

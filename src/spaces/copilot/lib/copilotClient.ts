@@ -28,6 +28,7 @@ import {
 } from '../store/repriseFlux';
 import { getChainState } from '@/spaces/promoteur/shared/promoteurChain';
 import { getActiveStudyId } from '../actions/copilotActions';
+import { pageContextPourEnvoi } from './codeInseeDeal';
 
 export class CopilotClientError extends Error {
   readonly code: string;
@@ -198,7 +199,8 @@ function buildEnrichedContext(
     ...(activeDeal ? { activeDeal } : {}),
 
     // V1.1 — Page context (espace / mode / onglet)
-    ...(pageContext ? { pageContext } : {}),
+    // BILAN-INDICES-5 : le code commune du deal n'est envoyé que depuis la page de deal qui l'a posé.
+    ...(pageContext ? { pageContext: pageContextPourEnvoi(pageContext, window.location.pathname) } : {}),
 
     // V1.4 — Snapshot libre de la page courante (donnees a l'ecran)
     ...(pageSnapshot ? { pageSnapshot } : {}),

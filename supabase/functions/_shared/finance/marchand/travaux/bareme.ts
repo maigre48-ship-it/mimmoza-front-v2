@@ -20,7 +20,7 @@ import type { LotPricing, Price3, RegionTravaux, RenovationLevel, TravauxOptions
 
 /** Date de valeur du barème (BILAN-INDICES-2). */
 export const BAREME_TRAVAUX_DATE_VALEUR = "2026-T3";
-export const BAREME_TRAVAUX_VERSION = "bareme-renovation-2026-T3-v4";
+export const BAREME_TRAVAUX_VERSION = "bareme-renovation-2026-T3-v5";
 
 /**
  * BILAN-INDICES-3 — IPEA Insee : indice des prix de l'entretien-amélioration des bâtiments, RÉSIDENTIEL (logement),
@@ -112,17 +112,20 @@ export const FOURCHETTES_NIVEAU_HT_M2: Readonly<Record<RenovationLevel, Readonly
 
 /** Libellés métier des niveaux (heavy = lourde, la plus chère ; full = complète sans structure). */
 /**
- * BILAN-INDICES-4 — fourchette « rénovation complète » des PETITS LOGEMENTS (surface < 45 m²), VALIDÉE PAR ALBÉ LE
- * 08/12/2026 : les petits logements coûtent plus cher au m² (forfaits cuisine / salle de bains répartis sur peu de m²).
+ * BILAN-INDICES-4 — fourchette « rénovation complète » des PETITS LOGEMENTS, VALIDÉE PAR ALBÉ LE 08/12/2026 : les
+ * petits logements coûtent plus cher au m² (forfaits cuisine / salle de bains répartis sur peu de m²).
  * Plafonds relevés à 1 300 (province) / 1 550 (Île-de-France) / 2 000 (Paris) € HT/m² ; planchers inchangés
- * (700 / 800 / 1 000). Les autres niveaux, et la complète à partir de 45 m², gardent FOURCHETTES_NIVEAU_HT_M2.
+ * (700 / 800 / 1 000). Les autres niveaux, et la complète à partir de 50 m², gardent FOURCHETTES_NIVEAU_HT_M2.
+ * BILAN-INDICES-5 — borne « < 50 m² » validée par Albé le 08/12/2026 (au lieu de « < 45 m² ») : entre 45 et 47 m², le
+ * forfait cuisine 8 500 € faisait dépasser le plafond « 45 m² et plus ». Le palier cuisine (prixPackCuisine) ne change
+ * PAS : 7 500 € sous 45 m², 8 500 € de 45 à 80 m², 9 500 € au-delà.
  */
-export const SEUIL_PETIT_LOGEMENT_M2 = 45;
+export const SEUIL_PETIT_LOGEMENT_M2 = 50;
 export const FOURCHETTES_COMPLETE_PETIT_LOGEMENT_HT_M2: Readonly<Record<RegionTravaux, readonly [number, number]>> = {
   province: [700, 1300], idf: [800, 1550], paris: [1000, 2000],
 };
 
-/** Fourchette validée applicable à un niveau, une zone et une surface (borne « < 45 m² » pour la complète). */
+/** Fourchette validée applicable à un niveau, une zone et une surface (borne « < 50 m² » pour la complète, BILAN-INDICES-5). */
 export function fourchetteNiveau(niveau: RenovationLevel, region: RegionTravaux, surfaceM2?: number): readonly [number, number] {
   if (niveau === "full" && typeof surfaceM2 === "number" && surfaceM2 > 0 && surfaceM2 < SEUIL_PETIT_LOGEMENT_M2) {
     return FOURCHETTES_COMPLETE_PETIT_LOGEMENT_HT_M2[region];
@@ -180,8 +183,8 @@ const AUCUNE: TravauxOptionsSimple = {
  * couts-renovation-v1. Partielle = cuisine OU salle de bains + électricité partielle ; complète = tous corps d'état
  * intérieurs sans structure ; lourde = complète + cloisons (ajoutées par le niveau), menuiseries, isolation.
  * BILAN-INDICES-4 (décision d'Albé du 08/12/2026) : la complète comprend une cuisine neuve COMPLÈTE (forfait selon la
- * surface, prixPackCuisine) ; sous 45 m², sa fourchette est celle des petits logements
- * (FOURCHETTES_COMPLETE_PETIT_LOGEMENT_HT_M2, borne « < 45 m² » validée par Albé le 08/12/2026).
+ * surface, prixPackCuisine) ; sous 50 m², sa fourchette est celle des petits logements
+ * (FOURCHETTES_COMPLETE_PETIT_LOGEMENT_HT_M2, borne « < 50 m² » validée par Albé le 08/12/2026, BILAN-INDICES-5).
  */
 export const PROFILS_NIVEAU: Readonly<Record<RenovationLevel, TravauxOptionsSimple>> = {
   refresh: AUCUNE,

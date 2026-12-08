@@ -25,6 +25,9 @@ export interface PageContextRef {
   space?: string;   // 'marchand' | 'investisseur' | 'promoteur' | ...
   mode?: string;    // 'acquisition' | 'execution' | 'analyse'
   tab?: string;     // 'pipeline' | 'simulation' | 'travaux' | 'rentabilite' | ...
+  /** BILAN-INDICES-5 : code commune INSEE du deal, SEULEMENT sur la page d'un deal (lib/codeInseeDeal.ts). */
+  code_insee?: string;
+  code_insee_origine?: 'deal';
 }
 
 // ─── Type snapshot ─────────────────────────────────────────────────────────────

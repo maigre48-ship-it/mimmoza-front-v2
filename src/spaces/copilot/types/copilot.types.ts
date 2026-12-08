@@ -51,6 +51,9 @@ export interface PageContextRef {
   space?: string;
   mode?: string;
   tab?: string;
+  /** BILAN-INDICES-5 : code commune INSEE du deal, SEULEMENT sur la page d'un deal (lib/codeInseeDeal.ts). */
+  code_insee?: string;
+  code_insee_origine?: 'deal';
 }
 
 export interface ActiveDealRef {

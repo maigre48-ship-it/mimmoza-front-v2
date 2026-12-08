@@ -202,7 +202,7 @@ export function compute(body: Body) {
     const rMed = (ratio.bas + ratio.haut) / 2;
     // Profil le plus proche parmi les fourchettes validées de la zone (rafraîchissement < partielle < complète < lourde).
     const ordre: RenovationLevel[] = ['refresh', 'standard', 'full', 'heavy'];
-    // BILAN-INDICES-4 : fourchette de la surface (complète des petits logements < 45 m², validée par Albé le 08/12/2026).
+    // BILAN-INDICES-4/5 : fourchette de la surface (complète des petits logements < 50 m², borne validée par Albé le 08/12/2026).
     const niv = ordre.find((n) => rMed <= fourchetteNiveau(n, regional.region, surface)[1]) ?? 'heavy';
     coherence = LIBELLES_NIVEAU[niv];
   }

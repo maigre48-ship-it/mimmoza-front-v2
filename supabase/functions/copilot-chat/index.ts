@@ -142,6 +142,8 @@ import { lireAction } from '../_shared/conversation/blocs.ts';
 import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
 // CHAT-FIABILITE-2 : parcelle résolue par l'adresse = référence des outils de lieu suivants ; sources de l'étude de marché.
 import { executerAvecParcelleReference, lireAppelsLieu, pointAdresseDeLaParcelle, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
+// BILAN-INDICES-5 : code commune du deal (contexte de page, origine « deal »), barème rénovation seulement, jamais pour un autre lieu.
+import { codeCommuneDuDealPourBareme, retenirMessagesUtilisateur } from './agent/code-commune-deal.ts';
 import { clarifierSourcesMarche, surfaceBienDuMessage } from './agent/sources-marche.ts';
 // CONFIG-1 : mission à la carte dans le chat, derrière COPILOT_MISSION_CARTE=actif (éteint : TOOLS, golden et registre inchangés).
 import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte, missionCartePertinente, OUTIL_MISSION_CARTE, outilsMissionCarte } from './agent/mission-carte.ts';
@@ -888,7 +890,9 @@ interface MimmozaContext {
   implantation_2d?: Record<string, unknown> | null;
   // V1.1 — Deal actif et contexte de page (transmis par le front)
   activeDeal?: Record<string, unknown> | null;
-  pageContext?: { pathname?: string; space?: string; mode?: string; tab?: string } | null;
+  // BILAN-INDICES-5 : code_insee du deal, posé par le site SEULEMENT sur la page d'un deal (code_insee_origine = 'deal') ;
+  // lu uniquement par le barème rénovation (agent/code-commune-deal.ts), jamais par les outils de lieu.
+  pageContext?: { pathname?: string; space?: string; mode?: string; tab?: string; code_insee?: string; code_insee_origine?: 'deal' } | null;
   // T1.7 — projet du Project Core rattaché à la conversation (copilot_conversations.projet_id) et sa version courante.
   // Renseignés par le serveur seulement quand le nouveau Mimmo est actif (COPILOT_MIMMO_BIM17=actif), jamais persistés.
   projet_id?: string | null;
@@ -7230,10 +7234,13 @@ async function toolCoutsConstruction(input: Record<string, unknown>, ctx: Mimmoz
  * BILAN-INDICES-3 — code commune INSEE du bien pour le barème rénovation (coefficient régional), SANS appel réseau :
  * entrée du modèle (code_commune / code_insee), parcelle du contexte (dont IDU), puis code_insee de la page.
  * Aucun paramètre ajouté aux schémas d'outils (goldens inchangés) ; forme invalide → undefined (tarif province).
+ * BILAN-INDICES-5 : en DERNIER recours, code commune du deal (pageContext, origine « deal ») — jamais si l'entrée, une
+ * adresse demandée dans le tchat ou un des derniers messages de l'utilisateur désigne un autre lieu (code-commune-deal.ts).
  */
 function codeCommuneTravaux(input: Record<string, unknown>, ctx: MimmozaContext): string | undefined {
   const tb = (input.travaux_bareme && typeof input.travaux_bareme === 'object') ? input.travaux_bareme as Record<string, unknown> : {};
-  const c = str(tb.code_commune) ?? str(input.code_commune) ?? resolveParcelRef(input, ctx).code_insee ?? (ctx as ContexteAvecChampsPage).code_insee;
+  const c = str(tb.code_commune) ?? str(input.code_commune) ?? resolveParcelRef(input, ctx).code_insee ?? (ctx as ContexteAvecChampsPage).code_insee
+    ?? codeCommuneDuDealPourBareme(input, ctx);
   const v = c?.trim().toUpperCase();
   return v && /^(\d{5}|2[AB]\d{3})$/.test(v) ? v : undefined;
 }
@@ -13356,6 +13363,8 @@ async function traiterRequete(req: Request): Promise<Response> {
     ]);
 
     retenirParcelleConversation(effectiveContext, await appelsLieu);
+    // BILAN-INDICES-5 : derniers messages de l'utilisateur (garde « autre lieu » du code commune du deal).
+    retenirMessagesUtilisateur(effectiveContext, payload.message, messages);
 
     // Demande de SUITE (reprise automatique d'une réponse coupée, envoyée par
     // le front) : le modèle doit voir sa réponse précédente telle qu'il l'a
@@ -13654,3 +13663,5 @@ export { summarizeDvfDedicated };
 export { buildRiskStudyBlock, summarizeRisks };
 export { buildPredictiveSnapshotBlock };
 export { summarizePprDedicated };
+// BILAN-INDICES-5 (tests) : code commune du barème rénovation, garde « autre lieu » du code du deal comprise.
+export { avecCodeCommuneTravaux, codeCommuneTravaux };
