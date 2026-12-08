@@ -15,7 +15,7 @@ import { briefDuFil, dessinDuFil, type DepotStudio } from './studio.ts';
 import { lireProjetEnVigueur } from '../../../../src/lib/studio/projetEnVigueur.ts';
 // VIS-57 — la carte de scénario rappelle l'habillage du projet (matières, déco, extérieurs), choisi ou délégué.
 import { habillageComplet, habillageDesTraces, rappelHabillage, themesManquants } from '../../../../src/lib/studio/habillageProjet.ts';
-import { empreinteScenario, resumerScenario, validerScenario, type ScenarioFilm } from '../../../../src/lib/studio/scenarioFilm.ts';
+import { empreinteScenario, resumerScenario, TITRE_MAX, validerScenario, type ScenarioFilm } from '../../../../src/lib/studio/scenarioFilm.ts';
 // BRANCHEMENTS-CHAT-2 (décision d'Albé D2) — scénarios PRÉPARÉS par FILM-1 avant la carte (interrupteur COPILOT_CHAINE_RENDUS).
 import { preparerFilm } from '../../../../src/lib/studio/film/filmDepuisChat.ts';
 import {
@@ -188,6 +188,67 @@ export function preparerScenariosCarte(propositions: readonly ScenarioFilm[], mo
   return { propositions: sortie, notes, prepares };
 }
 
+/* ─── FILM-TITRE-1 : ce que la carte ANNONCE = le scénario réellement montré ─── */
+
+const secondes = (x: number): string => `${String(x).replace('.', ',')} s`;
+/** Durée écrite dans un titre (« de 20 s », « 45 secondes », « 1 min ») ; le nombre n'est jamais pris dans « 9:16 ». */
+const RE_DUREE_TITRE = /(?<![\d:.,])(\d+(?:[.,]\d+)?)\s*(secondes?|sec|s|minutes?|min)(?![\p{L}\d])/u;
+/** Format écrit dans un titre (« 9:16 », « 16:9 », « 1:1 »). */
+const RE_FORMAT_TITRE = /(?<![\d:])(16:9|9:16|1:1)(?![\d:])/;
+
+/**
+ * PUR — FILM-TITRE-1 : le titre d'un scénario ne doit jamais annoncer une durée ou un format que le scénario n'a pas
+ * (ex. « Format réseaux 9:16 de 20 s » porté à 30 s par la préparation FILM-1, ou par « raccourcis à 30 s »). Seuls la
+ * durée et le format ÉCRITS dans le titre sont remplacés par ceux du scénario ; un titre qui n'en écrit pas ne change
+ * jamais. Un titre déjà juste ressort identique (même objet).
+ */
+export function titreAccorde(s: ScenarioFilm): ScenarioFilm {
+  let titre = s.titre;
+  const d = RE_DUREE_TITRE.exec(titre);
+  if (d) {
+    const enMinutes = /^min/.test(d[2]);
+    const annonce = Number(d[1].replace(',', '.')) * (enMinutes ? 60 : 1);
+    if (Math.abs(annonce - s.duree_s) > 0.05) {
+      const juste = enMinutes && s.duree_s % 60 === 0 ? `${s.duree_s / 60} min` : secondes(s.duree_s);
+      titre = titre.slice(0, d.index) + juste + titre.slice(d.index + d[0].length);
+    }
+  }
+  const f = RE_FORMAT_TITRE.exec(titre);
+  if (f && f[1] !== s.format) titre = titre.slice(0, f.index) + s.format + titre.slice(f.index + f[1].length);
+  return titre === s.titre || titre.length > TITRE_MAX ? s : { ...s, titre };
+}
+
+/**
+ * PUR — FILM-TITRE-1 : l'intention écrite par `proposerScenarios` (« s’approche de l’entrée et entre dans le séjour »)
+ * ne doit pas promettre un plan que la préparation FILM-1 a retiré. Seules ces phrases GÉNÉRÉES sont retouchées, et
+ * seulement si le plan correspondant n'existe plus ; tout autre texte (intention réécrite à la main) reste tel quel.
+ */
+export function intentionAccordee(s: ScenarioFilm): ScenarioFilm {
+  const a = (sujet: string): boolean => s.plans.some((p) => p.sujet === sujet);
+  let t = s.intention;
+  if (!a('entree')) {
+    t = t.replace(', s’approche de l’entrée et entre dans le séjour, puis ', ', entre dans le séjour, puis ')
+      .replace(', s’approche de l’entrée, puis ', ', puis ');
+  }
+  if (!a('sejour')) t = t.replace(', entre dans le séjour, puis ', ', puis ').replace(' et entre dans le séjour, puis ', ', puis ');
+  return t === s.intention ? s : { ...s, intention: t };
+}
+
+/** Accorde titre (et, après préparation, intention) de chaque scénario ; changements de titre DITS. */
+export function accorderCarte(propositions: readonly ScenarioFilm[], o: { intention?: boolean } = {}): { propositions: ScenarioFilm[]; notes: string[] } {
+  const notes: string[] = [];
+  const sortie = propositions.map((p) => {
+    let q = titreAccorde(p);
+    if (q !== p) notes.push(`titre « ${p.titre} » → « ${q.titre} » (durée ou format réels)`);
+    if (o.intention) q = intentionAccordee(q);
+    return q;
+  });
+  return { propositions: sortie, notes };
+}
+
+/** Annonce des propositions (message au modèle) — faite sur les scénarios MONTRÉS. */
+const annoncePropositions = (nom: string, ps: readonly ScenarioFilm[]): string => `3 scénarios proposés pour « ${nom} » : ${ps.map((p, i) => `${i + 1}. ${p.titre} (${p.duree_s} s, ${p.format})`).join(' ; ')}. `;
+
 const COUT = 'Aucun débit pour le film : les rendus ne sont pas facturés aujourd’hui (seul ce message du chat est compté, comme d’habitude). L’aperçu est gratuit.';
 
 function sortie(etat: EtatCarteFilm, plus: { differences?: DifferencesScenario[]; changements?: string[]; refus?: string[]; projet: ProjetFilme; message: string }): ResultatOutil {
@@ -208,20 +269,46 @@ function sortie(etat: EtatCarteFilm, plus: { differences?: DifferencesScenario[]
   };
 }
 
+type PlusFinir = Omit<Parameters<typeof sortie>[1], 'message'> & {
+  /** Message, ou message écrit sur les scénarios RÉELLEMENT montrés (FILM-TITRE-1). */
+  message: string | ((propositions: readonly ScenarioFilm[]) => string);
+  /** FILM-TITRE-1 : versions précédentes ; les différences sont alors recalculées sur les scénarios montrés. */
+  avant?: readonly (ScenarioFilm | null)[];
+};
+
+/** Sortie de la carte sur des scénarios DÉJÀ accordés : message et différences écrits sur ce qui est montré. */
+function sortieMontree(etat: EtatCarteFilm, plus: PlusFinir): ResultatOutil {
+  const { avant, message, ...reste } = plus;
+  const props = etat.propositions;
+  return sortie(etat, {
+    ...reste,
+    ...(avant ? { differences: props.map((p, i) => differencesScenarios(avant[i] ?? null, p)) } : {}),
+    message: typeof message === 'function' ? message(props) : message,
+  });
+}
+
 /**
  * BRANCHEMENTS-CHAT-2 — sortie de la carte : éteint, exactement `sortie` ; allumé et bâtiment dessiné, scénarios préparés
  * par FILM-1 avant d'être montrés (ce que dit la carte = ce qui sera rendu), changements DITS.
+ * FILM-TITRE-1 — dans les deux cas, le titre suit la durée et le format RÉELS du scénario montré (un titre déjà juste ne
+ * change pas : propositions d'origine, éteint, identiques à l'octet) ; allumé, l'intention ne promet plus un plan retiré.
  */
-async function finir(env: EnvFilms, etat: EtatCarteFilm, plus: Parameters<typeof sortie>[1]): Promise<ResultatOutil> {
-  if (!env.chaineRendus || plus.projet.source !== 'dessin' || !env.userId || !env.conversationId) return sortie(etat, plus);
+async function finir(env: EnvFilms, etat: EtatCarteFilm, plus: PlusFinir): Promise<ResultatOutil> {
+  if (!env.chaineRendus || plus.projet.source !== 'dessin' || !env.userId || !env.conversationId) {
+    return sortieMontree({ ...etat, propositions: accorderCarte(etat.propositions).propositions }, plus);
+  }
   const modele = await modeleFilme(env.depot, env.userId, env.conversationId);
-  if (!modele) return sortie(etat, plus);
+  if (!modele) return sortieMontree({ ...etat, propositions: accorderCarte(etat.propositions).propositions }, plus);
   const p = preparerScenariosCarte(etat.propositions, modele);
-  const r = sortie({ ...etat, propositions: p.propositions }, {
+  // Titre et intention accordés APRÈS la préparation : FILM-1 ne touche ni l'un ni l'autre, la préparation reste donc
+  // idempotente sur le scénario montré (même empreinte) et la séquence validée part au lancement.
+  const a = accorderCarte(p.propositions, { intention: true });
+  const notes = [...p.notes, ...a.notes];
+  const r = sortieMontree({ ...etat, propositions: a.propositions }, {
     ...plus,
-    message: `${plus.message} PRÉPARATION DU FILM : les scénarios de la carte sont ceux qui seront rendus (alternance intérieur / extérieur, durée de 30 s à 2 min)${p.notes.length ? ` — dis-le en une phrase : ${p.notes.join(' ')}` : '.'}`,
+    message: (props) => `${typeof plus.message === 'function' ? plus.message(props) : plus.message} PRÉPARATION DU FILM : les scénarios de la carte sont ceux qui seront rendus (alternance intérieur / extérieur, durée de 30 s à 2 min)${notes.length ? ` — dis-le en une phrase : ${notes.join(' ')}` : '.'}`,
   });
-  return { ...r, data: { ...r.data, preparation_film: { prepares: p.prepares, notes: p.notes } } };
+  return { ...r, data: { ...r.data, preparation_film: { prepares: p.prepares, notes } } };
 }
 
 const CONSIGNE_CARTE = ' La carte « Scénario du film » s’affiche sous ta réponse : chaque scénario y est modifiable (intention, plans, durées, mouvements, ordre, ambiance, format, musique, voix off) ' +
@@ -269,8 +356,9 @@ async function proposerFilm(input: Record<string, unknown>, env: EnvFilms): Prom
     const etat: EtatCarteFilm = { version: Math.max(carte.valeur.version, (precedente?.version ?? 0) + 1), propositions, choisi: base.length ? idx : 0 };
     return await finir(env, etat, {
       projet, refus: [...carte.valeur.corrections, ...nettoye.refus],
-      differences: propositions.map((p, i) => differencesScenarios(base[i] ?? null, p)),
-      message: `Scénario « ${nettoye.scenario.titre} » enregistré (version ${etat.version}).${nettoye.refus.length ? ` Retiré car impossible pour ce projet : ${nettoye.refus.join(' ; ')} — dis-le.` : ''}${CONSIGNE_CARTE}`,
+      // FILM-TITRE-1 : différences et titre cité calculés sur les scénarios MONTRÉS (titre accordé, préparation).
+      avant: propositions.map((_, i) => base[i] ?? null),
+      message: (ps) => `Scénario « ${ps[etat.choisi ?? 0]?.titre ?? nettoye.scenario.titre} » enregistré (version ${etat.version}).${nettoye.refus.length ? ` Retiré car impossible pour ce projet : ${nettoye.refus.join(' ; ')} — dis-le.` : ''}${CONSIGNE_CARTE}`,
     });
   }
 
@@ -284,7 +372,7 @@ async function proposerFilm(input: Record<string, unknown>, env: EnvFilms): Prom
     const propositions = precedente.propositions.map((p, i) => (i === idx ? nettoye.scenario : p));
     const etat = { version: precedente.version + 1, propositions, choisi: idx };
     return await finir(env, etat, {
-      projet, refus: [...v.corrections, ...nettoye.refus], differences: propositions.map((p, i) => differencesScenarios(precedente.propositions[i] ?? null, p)),
+      projet, refus: [...v.corrections, ...nettoye.refus], avant: precedente.propositions, // FILM-TITRE-1 : différences sur les scénarios montrés
       message: `Scénario modifié (version ${etat.version}).${v.corrections.length || nettoye.refus.length ? ` Corrections à dire : ${[...v.corrections, ...nettoye.refus].join(' ; ')}.` : ''}${CONSIGNE_CARTE}`,
     });
   }
@@ -308,7 +396,7 @@ async function proposerFilm(input: Record<string, unknown>, env: EnvFilms): Prom
     }
     const etat = { version: precedente.version + 1, propositions, choisi: precedente.choisi };
     return await finir(env, etat, {
-      projet, changements, refus: [...new Set(refus)], differences: propositions.map((p, i) => differencesScenarios(precedente.propositions[i], p)),
+      projet, changements, refus: [...new Set(refus)], avant: precedente.propositions, // FILM-TITRE-1 : différences sur les scénarios montrés
       message: `Scénario${cibles.length > 1 ? 's' : ''} modifié${cibles.length > 1 ? 's' : ''} (version ${etat.version}) : ${changements.join(' ; ')}.${refus.length ? ` Non appliqué : ${[...new Set(refus)].join(' ; ')} — dis-le.` : ''} Les différences sont surlignées dans la carte.${CONSIGNE_CARTE}`,
     });
   }
@@ -319,7 +407,8 @@ async function proposerFilm(input: Record<string, unknown>, env: EnvFilms): Prom
   const absents = (['balcon', 'terrasse', 'jardin', 'vue_depuis_baie'] as const).filter((s) => !cap.sujets.includes(s)).map((s) => `${s.replace(/_/g, ' ')} (${cap.raisons[s]})`);
   return await finir(env, etat, {
     projet,
-    message: `3 scénarios proposés pour « ${cap.nom} » : ${propositions.map((p, i) => `${i + 1}. ${p.titre} (${p.duree_s} s, ${p.format})`).join(' ; ')}. ` +
+    // FILM-TITRE-1 : titres, durées et formats annoncés = ceux des scénarios MONTRÉS (préparés si l'interrupteur est allumé).
+    message: (ps) => annoncePropositions(cap.nom, ps) +
       `Construits sur le projet en vigueur (${projet.source === 'dessin' ? 'bâtiment dessiné' : 'volume et habillage'})${absents.length ? ` ; pas de plan sur : ${absents.join(', ')}` : ''}.${CONSIGNE_CARTE}`,
   });
 }
