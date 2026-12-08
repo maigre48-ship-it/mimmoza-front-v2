@@ -11,12 +11,18 @@
 // Le code ne calcule ici que des SOMMES (trimestres) et des RATIOS de montants du moteur ; aucun montant n'est estimé.
 // Seuils : réglage nommé SEUILS_COMITE (décision d'Albé du 08/12/2026) — « seuil de vigilance Mimmoza », jamais une
 // norme bancaire. Un ratio sans seuil décidé est montré sans jugement et ne crée aucun point de vigilance.
+// BANQUE-INTEGRATION-1 (fusion avec BANQUE-PIECES-1) : les pièces DÉCLARÉES (piecesDeclarees.ts) entrent ici sans
+// jamais être additionnées aux montants calculés ni modifier la trésorerie rejouée : taux de pré-commercialisation
+// (réservations déclarées ÷ CA TTC du bilan) dans les indicateurs et la vigilance ; apport déclaré, marqué « déclaré »,
+// dans le seul ratio fonds propres / prix de revient quand le bilan n'a aucun apport saisi ; date de démarrage déclarée
+// comme mois 1 quand aucune date n'est passée explicitement. Une seule constante pour le seuil de pré-commercialisation.
 // =============================================================================
 import { entreesDepuisProgramme, arrondirBilan, estIleDeFrance, euro, type EntreesProgramme, type ProvenanceProgramme } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
 import { calculerBilanUnique, dateDuMois } from '../../../../../supabase/functions/_shared/finance/bilan/moteur.ts';
 import type { HypotheseResolue, MoisTresorerie, ResultatBilanUnique } from '../../../../../supabase/functions/_shared/finance/bilan/types.ts';
 import type { BilanProjet } from './donneesProjet.ts';
 import { eur, grouper, NON_RENSEIGNE, pct, sourceLisible, type ElementDocument } from './documentExport.ts';
+import type { PiecesDeclarees } from './piecesDeclarees.ts';
 
 /**
  * SEUILS_COMITE — seuils de vigilance Mimmoza des indicateurs du comité de crédit. Décision d'Albé du 08/12/2026
@@ -26,13 +32,15 @@ import { eur, grouper, NON_RENSEIGNE, pct, sourceLisible, type ElementDocument }
  *    16/11/2026) ;
  *  · fondsPropresSurPrixRevientMinPct 10 : bas de la fourchette 10–20 % citée par les courtiers (l'ACPR, analyse et
  *    synthèse n° 138, relève 15,4 % de promoteurs sous 5 %) ;
- *  · preCommercialisationSurCaTtcMinPct 40 : fourchette 35–50 % des courtiers. NON appliqué ici : le moteur ne modélise
- *    pas les préventes ; à brancher sur le taux DÉCLARÉ (BANQUE-PIECES-1).
+ *  · preCommercialisationSurCaTtcMinPct 40 : fourchette 35–50 % des courtiers. Le moteur ne modélise pas les préventes :
+ *    appliqué au taux calculé sur les réservations DÉCLARÉES (BANQUE-PIECES-1), ou à défaut de bilan complet à la part
+ *    du chiffre d'affaires déclarée. SEULE définition de ce seuil (SEUIL_PRECOMMERCIALISATION_PCT en est l'alias,
+ *    réexporté par dossierBanquePieces.ts).
  */
 export const SEUILS_COMITE: {
   readonly margeSurCaHtMinPct: number | null;
   readonly fondsPropresSurPrixRevientMinPct: number | null;
-  readonly preCommercialisationSurCaTtcMinPct: number | null;
+  readonly preCommercialisationSurCaTtcMinPct: number;
   readonly resultatSurCoutTotalMinPct: number | null;
   readonly besoinMaxSurCoutTotalMaxPct: number | null;
   readonly creditMaxSurCoutTotalMaxPct: number | null;
@@ -41,6 +49,14 @@ export const SEUILS_COMITE: {
   resultatSurCoutTotalMinPct: null, besoinMaxSurCoutTotalMaxPct: null, creditMaxSurCoutTotalMaxPct: null,
 });
 export const LIB_SEUIL_MIMMOZA = 'seuil de vigilance Mimmoza';
+/** Alias de SEUILS_COMITE.preCommercialisationSurCaTtcMinPct (BANQUE-INTEGRATION-1 : une seule constante). */
+export const SEUIL_PRECOMMERCIALISATION_PCT: number = SEUILS_COMITE.preCommercialisationSurCaTtcMinPct;
+
+/** Taux de pré-commercialisation calculé par le code : montant réservé déclaré ÷ CA TTC du bilan × 100 (1 décimale). */
+export function tauxPrecommercialisation(montantReserveTtc: number | undefined, caTtc: number | null | undefined): number | null {
+  if (typeof montantReserveTtc !== 'number' || typeof caTtc !== 'number' || !Number.isFinite(caTtc) || caTtc <= 0) return null;
+  return Math.round((montantReserveTtc / caTtc) * 1000) / 10;
+}
 
 /** Postes qu'un banquier attend : signalés « à chiffrer » s'ils sont à 0 € (absents des postes) dans le bilan. */
 export const POSTES_ATTENDUS_PAR_LA_BANQUE: readonly { readonly libelle: string; readonly motif: RegExp }[] = [
@@ -50,10 +66,25 @@ export const POSTES_ATTENDUS_PAR_LA_BANQUE: readonly { readonly libelle: string;
   { libelle: 'Frais de structure', motif: /^Frais de structure/i },
 ];
 
+/**
+ * Options du dossier de financement — type UNIQUE (BANQUE-INTEGRATION-1), repris par dossierBanque.ts sous le nom
+ * OptionsDossierBanque. `dateDemarrage` : date explicite (AAAA-MM ou AAAA-MM-JJ) ; absente ou illisible, la date de
+ * démarrage DÉCLARÉE dans `pieces` est prise ; aucune des deux : mois relatifs. `pieces` : pièces déclarées par
+ * l'utilisateur (« Compléter le dossier banque »).
+ */
 export interface OptionsFinancement {
-  /** Date de démarrage de l'opération (mois 1), AAAA-MM ou AAAA-MM-JJ. Absente : mois relatifs (mois 1, mois 2…). */
   readonly dateDemarrage?: string | null;
+  readonly pieces?: PiecesDeclarees | null;
 }
+
+/** Mois 1 de l'échéancier et son origine : paramètre explicite d'abord, sinon date déclarée dans les pièces. */
+export function demarrageEffectif(options: OptionsFinancement): { readonly debut: string | null; readonly origine: 'parametre' | 'declaree' | null } {
+  const explicite = moisDemarrage(options.dateDemarrage ?? null);
+  if (explicite) return { debut: explicite, origine: 'parametre' };
+  const declaree = moisDemarrage(options.pieces?.dateDemarrage ?? null);
+  return declaree ? { debut: declaree, origine: 'declaree' } : { debut: null, origine: null };
+}
+const nombreDeclare = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
 
 const LIB_SECTION: Readonly<Record<string, string>> = {
   foncier: 'Foncier', travaux: 'Travaux', honoraires: 'Honoraires et études', taxes: 'Taxes', commercial: 'Commercialisation',
@@ -271,23 +302,32 @@ export interface PlanFinancementDossier {
   /** Éléments de la section 9 (phases, échéancier) ; null = section 9 inchangée (trésorerie non disponible). */
   readonly elementsPlanning: readonly ElementDocument[] | null;
   readonly vigilance: readonly string[];
-  /** Données manquantes propres au financement : NON branchées sur la section 12 (réservée à BANQUE-PIECES-1). */
+  /** Données manquantes propres au financement : branchées sur la section 12 quand des pièces sont déclarées (dossierBanque.ts). */
   readonly manques: readonly string[];
   /** Pour les tests et le journal. */
   readonly tresorerie: TresorerieMoteur;
   readonly echeancier: Echeancier | null;
+  /** BANQUE-INTEGRATION-1 : l'apport DÉCLARÉ sert au ratio fonds propres / prix de revient (bilan sans apport). */
+  readonly apportDeclareUtilise: boolean;
 }
+
+export const datesDeclareesPermisOuFoncier = (p: PiecesDeclarees | null | undefined): boolean => !!p && !!(p.foncierDateSignature || p.permisDateDepot || p.permisDateObtention || p.permisDateAffichage);
 
 /** Plan de financement, indicateurs et échéancier d'un bilan (complet ou non). Pure. */
 export function planFinancement(b: BilanProjet | null, srcBilan: string, options: OptionsFinancement = {}): PlanFinancementDossier {
   const vigilance: string[] = [];
   const manques: string[] = [];
-  const debut = moisDemarrage(options.dateDemarrage ?? null);
+  const { debut, origine: origineDebut } = demarrageEffectif(options);
+  const pieces = options.pieces ?? null;
+  const S0 = SEUIL_PRECOMMERCIALISATION_PCT;
+  const partDeclaree = nombreDeclare(pieces?.reservationsPctCa);
   if (!b || b.etat !== 'complet' || b.coutTotal === null || b.caHt === null || b.resultat === null) {
+    // Sans bilan complet, le taux ne peut pas être calculé : la part du CA DÉCLARÉE sert de repli, marquée « déclaré ».
+    if (partDeclaree !== null && partDeclaree < S0) vigilance.push(`Pré-commercialisation : part du chiffre d’affaires de ${pct1(partDeclaree)} (déclaré par l’utilisateur, annexe A ; taux non calculable sans bilan complet), en dessous du ${LIB_SEUIL_MIMMOZA} de ${pct(S0)}.`);
     return {
       elementsBilan: [{ type: 'paragraphe', texte: 'Plan de financement (fonds propres, crédit, besoin de trésorerie, TRI) : non renseigné (bilan détaillé non calculé).' }],
       elementsPlanning: null, vigilance, manques: ['Plan de financement et trésorerie : non renseignés (bilan détaillé non calculé)'],
-      tresorerie: { etat: 'indisponible', motif: 'bilan non calculé' }, echeancier: null,
+      tresorerie: { etat: 'indisponible', motif: 'bilan non calculé' }, echeancier: null, apportDeclareUtilise: false,
     };
   }
   const t = tresorerieDuBilan(b);
@@ -302,18 +342,25 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
   // ── Ressources, besoin, crédit, TRI (calcul de trésorerie) ──
   const res: string[][] = [];
   let ind: { fp: number | null; besoin: number | null; credit: number | null } = { fp: null, besoin: null, credit: null };
+  // Apport DÉCLARÉ (annexe A) : utilisé seulement si le bilan n'a AUCUN apport (ni saisi, ni appelé par le calcul) ;
+  // jamais additionné, jamais réinjecté dans la trésorerie rejouée.
+  const apportDeclare = nombreDeclare(pieces?.apportFondsPropres);
+  let fpDeclare = false;
   if (t.etat === 'ok') {
     const r = t.resultat, i = r.indicateurs;
     const hTaux = hypMoteur(r, 'tauxCreditPct');
     const fp = euro(i.fondsPropres.valeur), besoin = euro(i.besoinMaxTresorerie.valeur), credit = euro(i.creditMaxEncours.valeur);
     const fpConnu = t.apportSaisi || fp > 0;
-    ind = { fp: fpConnu ? fp : null, besoin, credit };
+    fpDeclare = !fpConnu && apportDeclare !== null;
+    ind = { fp: fpConnu ? fp : fpDeclare ? apportDeclare : null, besoin, credit };
     const tirages = euro(r.tresorerie.reduce((s, m) => s + m.tirageCredit, 0));
     const debTrav = r.tresorerie.findIndex((m) => m.avancementTravauxPct > 0);
     const venteDemarrage = debTrav >= 0 ? r.tresorerie[debTrav].ventesCumuleesPct : null;
     const hCom = hypMoteur(r, 'dureeCommercialisationMois');
     res.push(
-      ['Fonds propres apportés', fpConnu ? eur(fp) : `${NON_RENSEIGNE} (aucun apport saisi)`, fpConnu ? `${t.apportSaisi ? 'apport du porteur de projet' : 'complément de fonds propres appelé par le calcul'} — ${srcT}` : '[H] le calcul porte tout le besoin par le crédit'],
+      fpDeclare
+        ? ['Fonds propres apportés', 'apport déclaré par l’utilisateur (montant en annexe A)', 'déclaré, non repris dans le calcul de trésorerie : le calcul porte tout le besoin par le crédit [H]']
+        : ['Fonds propres apportés', fpConnu ? eur(fp) : `${NON_RENSEIGNE} (aucun apport saisi)`, fpConnu ? `${t.apportSaisi ? 'apport du porteur de projet' : 'complément de fonds propres appelé par le calcul'} — ${srcT}` : '[H] le calcul porte tout le besoin par le crédit'],
       ['Crédit d’accompagnement — encours maximal', eur(credit), `encours de crédit le plus élevé en fin de mois — ${srcT}`],
       ['Crédit d’accompagnement — tirages cumulés', eur(tirages), `somme des tirages mensuels — ${srcT}`],
       ['Ventes encaissées (appels de fonds VEFA, HT)', eur(b.caHt), `appels de fonds selon l’avancement des travaux, solde à la livraison — ${srcT}`],
@@ -328,7 +375,7 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
     );
     el.push({ type: 'tableau', titre: 'Plan de financement — ressources et besoin de trésorerie', tete: ['Élément', 'Valeur', 'Source et calcul'], lignes: res });
     el.push({ type: 'paragraphe', ton: 'discret', texte: `Source : ${srcT}, rejoué avec les données d’entrée du bilan ; postes, chiffre d’affaires, coût total et résultat identiques à l’euro au bilan (${srcBilan}). ` + 'Lecture : les ressources ne s’additionnent pas ; le crédit est tiré mois par mois et remboursé par les encaissements des ventes. Le besoin maximal mesure le pic à financer par les fonds propres et le crédit. Trésorerie calculée hors TVA (TVA et son préfinancement non modélisés), résultat avant impôt sur les sociétés.' });
-    if (!t.apportSaisi) {
+    if (!t.apportSaisi && !fpDeclare) {
       vigilance.push(`Financement : aucun apport en fonds propres saisi — le calcul porte la totalité du besoin par le crédit (encours maximal ${eur(credit)}) [H].`);
       manques.push('Apport en fonds propres et plafond du crédit d’accompagnement : non renseignés');
     }
@@ -352,8 +399,11 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
   ligneRatio('Marge / chiffre d’affaires HT', marge, 'résultat ÷ CA HT (bilan)', S.margeSurCaHtMinPct, 'min', b.margeCiblePct !== null ? ` ; marge cible du porteur : ${pct(b.margeCiblePct)}` : '');
   if (marge !== null && S.margeSurCaHtMinPct !== null && marge < S.margeSurCaHtMinPct) vigilance.push(`Indicateurs : marge de ${pct1(marge)} du CA HT, en dessous du ${LIB_SEUIL_MIMMOZA} de ${pct(S.margeSurCaHtMinPct)}.`);
   const rFp = ind.fp === null ? null : ratioPct(ind.fp, b.coutTotal);
-  ligneRatio('Fonds propres / prix de revient', rFp, 'fonds propres apportés ÷ coût total HT (prix de revient)', S.fondsPropresSurPrixRevientMinPct, 'min');
-  if (rFp !== null && S.fondsPropresSurPrixRevientMinPct !== null && rFp < S.fondsPropresSurPrixRevientMinPct) vigilance.push(`Indicateurs : fonds propres de ${pct1(rFp)} du prix de revient, en dessous du ${LIB_SEUIL_MIMMOZA} de ${pct(S.fondsPropresSurPrixRevientMinPct)}.`);
+  if (fpDeclare) {
+    lignesInd.push(['Fonds propres / prix de revient', rFp === null ? NON_RENSEIGNE : `${pct1(rFp)} (déclaré)`, 'apport DÉCLARÉ par l’utilisateur (annexe A) ÷ coût total HT (prix de revient) ; non repris dans le calcul de trésorerie',
+      libSeuil(S.fondsPropresSurPrixRevientMinPct, 'min'), lecture(rFp, S.fondsPropresSurPrixRevientMinPct, 'min')]);
+  } else ligneRatio('Fonds propres / prix de revient', rFp, 'fonds propres apportés ÷ coût total HT (prix de revient)', S.fondsPropresSurPrixRevientMinPct, 'min');
+  if (rFp !== null && S.fondsPropresSurPrixRevientMinPct !== null && rFp < S.fondsPropresSurPrixRevientMinPct) vigilance.push(`Indicateurs : fonds propres de ${pct1(rFp)}${fpDeclare ? ' (apport déclaré)' : ''} du prix de revient, en dessous du ${LIB_SEUIL_MIMMOZA} de ${pct(S.fondsPropresSurPrixRevientMinPct)}.`);
   const rCout = ratioPct(b.resultat, b.coutTotal);
   ligneRatio('Résultat / coût total', rCout, 'résultat ÷ coût total HT', S.resultatSurCoutTotalMinPct, 'min');
   if (rCout !== null && S.resultatSurCoutTotalMinPct !== null && rCout < S.resultatSurCoutTotalMinPct) vigilance.push(`Indicateurs : résultat de ${pct1(rCout)} du coût total, en dessous du ${LIB_SEUIL_MIMMOZA} de ${pct(S.resultatSurCoutTotalMinPct)}.`);
@@ -363,8 +413,20 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
   const rCredit = ind.credit === null ? null : ratioPct(ind.credit, b.coutTotal);
   ligneRatio('Crédit maximal / coût total', rCredit, 'encours maximal du crédit ÷ coût total HT', S.creditMaxSurCoutTotalMaxPct, 'max');
   if (rCredit !== null && S.creditMaxSurCoutTotalMaxPct !== null && rCredit > S.creditMaxSurCoutTotalMaxPct) vigilance.push(`Indicateurs : crédit maximal de ${pct1(rCredit)} du coût total, au-dessus du ${LIB_SEUIL_MIMMOZA} de ${pct(S.creditMaxSurCoutTotalMaxPct)}.`);
-  // Pré-commercialisation : le moteur ne la modélise pas ; le seuil n'est appliqué qu'au taux déclaré (non branché ici).
-  lignesInd.push(['Pré-commercialisation / CA TTC', NON_RENSEIGNE, 'non modélisée par le moteur ; taux déclaré non renseigné', libSeuil(S.preCommercialisationSurCaTtcMinPct, 'min'), '—']);
+  // Pré-commercialisation : le moteur ne la modélise pas ; taux calculé sur les réservations DÉCLARÉES (annexe A) ÷ CA TTC
+  // du bilan. Le taux calculé fait foi ; la part déclarée ne sert que de repli quand le CA TTC du bilan manque.
+  const tauxPreco = tauxPrecommercialisation(pieces?.reservationsMontant, b.caTtc);
+  if (tauxPreco !== null) {
+    ligneRatio('Pré-commercialisation / CA TTC', tauxPreco, 'montant des réservations DÉCLARÉ (annexe A) ÷ CA TTC du bilan', S.preCommercialisationSurCaTtcMinPct, 'min');
+    if (tauxPreco < S.preCommercialisationSurCaTtcMinPct) vigilance.push(`Indicateurs : pré-commercialisation de ${pct1(tauxPreco)} du CA TTC (réservations déclarées), en dessous du ${LIB_SEUIL_MIMMOZA} de ${pct(S.preCommercialisationSurCaTtcMinPct)}.`);
+    if (partDeclaree !== null && Math.abs(partDeclaree - tauxPreco) > 1) vigilance.push(`Indicateurs : part du chiffre d’affaires déclarée pour la pré-commercialisation (${pct1(partDeclaree)}) différente de plus d’un point du taux calculé sur le bilan (${pct1(tauxPreco)}) — le taux calculé fait foi.`);
+  } else if (partDeclaree !== null) {
+    lignesInd.push(['Pré-commercialisation / CA TTC', `${pct1(partDeclaree)} (déclaré)`, 'part du chiffre d’affaires DÉCLARÉE par l’utilisateur (annexe A) ; taux non calculable (montant des réservations ou CA TTC du bilan non renseigné)',
+      libSeuil(S.preCommercialisationSurCaTtcMinPct, 'min'), lecture(partDeclaree, S.preCommercialisationSurCaTtcMinPct, 'min')]);
+    if (partDeclaree < S.preCommercialisationSurCaTtcMinPct) vigilance.push(`Indicateurs : pré-commercialisation de ${pct1(partDeclaree)} du CA (déclaré par l’utilisateur ; taux non calculable), en dessous du ${LIB_SEUIL_MIMMOZA} de ${pct(S.preCommercialisationSurCaTtcMinPct)}.`);
+  } else {
+    lignesInd.push(['Pré-commercialisation / CA TTC', NON_RENSEIGNE, 'non modélisée par le moteur ; taux déclaré non renseigné', libSeuil(S.preCommercialisationSurCaTtcMinPct, 'min'), '—']);
+  }
   el.push({ type: 'tableau', titre: 'Indicateurs du comité de crédit', tete: ['Indicateur', 'Valeur', 'Calcul', 'Seuil de lecture', 'Lecture'], lignes: lignesInd });
   el.push({ type: 'paragraphe', ton: 'discret', texte: `Ratios calculés à une décimale à partir des montants du bilan et du calcul de trésorerie ; source : ${srcBilan}. Les seuils indiqués sont des seuils de vigilance Mimmoza, pas des exigences de la banque : chaque établissement fixe les siennes.` });
 
@@ -383,7 +445,9 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
     const phases = phasesDuMoteur(r, debut);
     ech = echeancierTrimestriel(r.tresorerie, b, debut);
     planning = [
-      { type: 'paragraphe', texte: debut
+      { type: 'paragraphe', texte: debut && origineDebut === 'declaree'
+        ? `Dates calculées à partir de la date de démarrage déclarée par l’utilisateur (annexe A), prise comme premier mois de l’opération (mois 1 = ${libelleMois(0, debut)}). Durées du calcul de trésorerie [H] ; ${datesDeclareesPermisOuFoncier(pieces) ? 'les dates déclarées du foncier et du permis figurent en annexe A et ne sont pas reprises dans ce calendrier' : 'dates d’acte, de dépôt du permis et d’ouverture de chantier réelles : non renseignées'}.`
+        : debut
         ? `Dates calculées à partir de la date de démarrage fournie (mois 1 = ${libelleMois(0, debut)}). Durées du calcul de trésorerie ; dates d’acte, de dépôt du permis et d’ouverture de chantier réelles : non renseignées.`
         : 'Calendrier exprimé en mois relatifs (mois 1 = premier mois de l’opération) : date de démarrage non renseignée. Durées du calcul de trésorerie ; dates d’acte, de dépôt du permis et d’ouverture de chantier : non renseignées.' },
       { type: 'tableau', titre: 'Phases de l’opération', tete: ['Phase', 'Durée', 'Période', 'Source'], lignes: phases.map((p) => [p.phase, p.duree, p.periode, p.source]) },
@@ -392,7 +456,8 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
           ['Total', eur(ech.totaux.encaissements), eur(ech.totaux.decaissements), eur(ech.totaux.fraisFinanciers), eur(ech.totaux.apports), eur(ech.totaux.tirages), eur(ech.totaux.remboursements), '—']], derniereLigneTotal: true },
       { type: 'paragraphe', ton: 'discret', texte: `Trimestres agrégés à partir des mois du ${srcT}. Sommes de contrôle : ${ech.controle.detail.map((x) => `${x.libelle} (${eur(x.somme)} pour ${eur(x.cible)})`).join(' ; ')}. Chaque trimestre est arrondi à l’euro, les arrondis étant répartis pour que les totaux égalent ceux du bilan.` },
     ];
+    if (datesDeclareesPermisOuFoncier(pieces)) vigilance.push('Planning : les phases du calcul (acquisition, permis, délais de recours) partent du mois 1 avec les durées par défaut [H] ; elles ne reprennent pas les dates déclarées du foncier et du permis (annexe A) — calendrier à rapprocher.');
     if (!ech.controle.ok) vigilance.push('Échéancier : les sommes de contrôle des trimestres ne retrouvent pas exactement les totaux du bilan — à faire vérifier.');
   }
-  return { elementsBilan: el, elementsPlanning: planning, vigilance, manques, tresorerie: t, echeancier: ech };
+  return { elementsBilan: el, elementsPlanning: planning, vigilance, manques, tresorerie: t, echeancier: ech, apportDeclareUtilise: fpDeclare };
 }

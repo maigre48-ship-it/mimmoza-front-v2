@@ -11,7 +11,9 @@ import type { LigneContrainte, StatutContrainte } from '../../../../../supabase/
 import { DEFAUTS_PROGRAMME } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
 import { documentDepuisBloc } from './etudeMarcheDocument.ts';
 import { couvertureDossierBanque } from './couverture.ts';
-import { planFinancement, type OptionsFinancement } from './dossierBanqueFinancement.ts';
+import { datesDeclareesPermisOuFoncier, planFinancement, type OptionsFinancement } from './dossierBanqueFinancement.ts';
+import { justificatifsAJoindre, manquesAvecPieces, piecesEffectives, sectionPiecesDeclarees, sectionPorteur } from './dossierBanquePieces.ts';
+import { aucunePiece } from './piecesDeclarees.ts';
 import type { BilanProjet, DonneesProjet, HypotheseBilan } from './donneesProjet.ts';
 import {
   dateFr, eur, grouper, m2, NON_RENSEIGNE, nomFichierSur, nombre, pct, sansConforme, sourceLisible,
@@ -72,7 +74,13 @@ export function controleTotaux(b: BilanProjet): { sommePostes: number; ecartCout
   return { sommePostes: somme, ecartCout, ecartResultat, ok: Math.abs(ecartCout) <= 1 && Math.abs(ecartResultat) <= 1 };
 }
 
-/** BANQUE-TRESORERIE-1 : `dateDemarrage` (facultative, AAAA-MM) date l'échéancier ; absente, mois relatifs. */
+/**
+ * Options facultatives du constructeur — type UNIQUE `{ dateDemarrage?, pieces? }` (BANQUE-INTEGRATION-1, fusion de
+ * BANQUE-TRESORERIE-1 et BANQUE-PIECES-1 ; défini dans dossierBanqueFinancement.ts). `dateDemarrage` (AAAA-MM ou
+ * AAAA-MM-JJ) date l'échéancier ; absente ou illisible, la date de démarrage DÉCLARÉE dans `pieces` est prise ; aucune
+ * des deux : mois relatifs. `pieces` : pièces déclarées dans « Compléter le dossier banque ». Sans options : sortie
+ * identique à celle de BANQUE-TRESORERIE-1.
+ */
 export type OptionsDossierBanque = OptionsFinancement;
 
 export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, options: OptionsDossierBanque = {}): DocumentExport {
@@ -304,7 +312,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     ? [{ type: 'tableau', tete: ['Phase', 'Durée', 'Source'], lignes: durees.map((x) => [phase(x.libelle), valeurHyp(x), sourceLisible(x.source)]) },
       { type: 'paragraphe', ton: 'discret', texte: 'Durées par défaut du calcul de trésorerie [H] ; calendrier daté (acte, dépôt du permis, ouverture de chantier, livraison) : non renseigné.' }]
     : [{ type: 'paragraphe', texte: 'Planning : non renseigné.' }] });
-  if (durees.length) vigilance.push('Planning : durées par défaut [H], aucune date d’acte ni de permis fournie.');
+  // BANQUE-INTEGRATION-1 : dates du foncier ou du permis déclarées → ligne remplacée par celle du plan de financement.
+  if (durees.length) { if (!(fin.elementsPlanning && datesDeclareesPermisOuFoncier(options.pieces))) vigilance.push('Planning : durées par défaut [H], aucune date d’acte ni de permis fournie.'); }
   else manques.push('Planning de l’opération : non renseigné');
 
   // ── 10. Hypothèses ──
@@ -328,8 +337,18 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     : [{ type: 'paragraphe', texte: 'Aucun point relevé automatiquement ; l’analyse du comité reste nécessaire.' }] });
 
   // ── 12. Données manquantes ──
-  const tousManques = [...manques, ...PIECES_BANCAIRES_NON_PRODUITES];
-  sections.push({ titre: '12. Données manquantes', elements: [{ type: 'puces', items: tousManques }] });
+  // BANQUE-PIECES-1 : sans pièce déclarée, exactement comme avant ; sinon seul ce qui manque encore, puis les justificatifs.
+  const pieces = piecesEffectives(options.pieces, options.dateDemarrage);
+  const sansPieces = aucunePiece(pieces);
+  // BANQUE-INTEGRATION-1 : avec pièces, les manques du financement (dossierBanqueFinancement.ts) entrent en section 12,
+  // sauf « apport et plafond du crédit », déjà couvert par les pièces apport / crédit (déclarées ou listées manquantes).
+  // Sans pièce : section 12 identique à BANQUE-TRESORERIE-1 seule.
+  const manquesFinancement = fin.manques.filter((m) => !/^Apport en fonds propres et plafond du crédit/.test(m) && !manques.includes(m));
+  const tousManques = sansPieces ? [...manques, ...PIECES_BANCAIRES_NON_PRODUITES] : manquesAvecPieces([...manques, ...manquesFinancement], PIECES_BANCAIRES_NON_PRODUITES, pieces);
+  const justificatifs = sansPieces ? [] : justificatifsAJoindre(pieces);
+  sections.push({ titre: '12. Données manquantes', elements: [{ type: 'puces', items: tousManques },
+    ...(justificatifs.length ? [{ type: 'paragraphe', ton: 'fort', texte: 'Justificatifs à joindre pour les pièces déclarées par l’utilisateur (annexes A et B) :' } as const, { type: 'puces', items: justificatifs } as const] : [])] });
+  if (!sansPieces) for (const annexe of [sectionPiecesDeclarees(pieces, { caTtc: complet?.caTtc ?? null, apportDeclareUtilise: fin.apportDeclareUtilise }), sectionPorteur(pieces)]) if (annexe) sections.push(annexe);
 
   const bandeau = [
     `Statut du dossier : ${complet ? 'bilan calculé' : b ? 'bilan à compléter' : 'bilan non renseigné'} · urbanisme ${d.urbanisme ? LIB_STATUT_GLOBAL[d.urbanisme.statutGlobal].toLowerCase() : 'non renseigné'} · marché ${d.marche ? 'renseigné' : 'non renseigné'}.`,
