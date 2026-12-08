@@ -8,7 +8,7 @@ import { resoudreMediaSupabase } from '../medias';
 import { brochureDepuisProjet, modeleBrochure, type ComplementsBrochure } from './brochure';
 import type { DocumentExport, ImageResolue } from './documentExport';
 import { dossierBanqueDepuisProjet } from './dossierBanque';
-import { couvertureDossierBanque, couvertureSansVisuel, ID_IMAGE_COUVERTURE, type CleIllustration } from './couverture';
+import { couvertureAvecOptionsBanque, couvertureDossierBanque, couvertureSansVisuel, ID_IMAGE_COUVERTURE, type CleIllustration } from './couverture';
 import { donneesProjetDepuisConversation, type MessageProjet } from './donneesProjet';
 import { clePiecesConversation, complementsAvecContactDeclare, lirePiecesStockees } from './piecesDeclarees';
 
@@ -68,7 +68,12 @@ async function imagesDu(d: DocumentExport): Promise<Map<string, ImageResolue>> {
  * compléments saisis par l'utilisateur ; le DocumentExport renvoyé porte la liste des manques pour l'interface.
  */
 /** INTEGRATION-11 : illustration de couverture choisie par l'utilisateur (null = automatique ; sans effet si le projet a un visuel). */
-export interface OptionsExportDossier { readonly illustration?: CleIllustration | null }
+/**
+ * BANQUE-RACCORD-1 (BANQUE-FORME-1 § 6) : `sansIllustration` — dossier banque sans visuel réel : couverture sans
+ * illustration générique. Par défaut : vrai quand l'utilisateur n'a CHOISI aucune illustration (liste « Automatique ») ;
+ * une illustration choisie dans la liste reste imprimée, avec sa mention.
+ */
+export interface OptionsExportDossier { readonly illustration?: CleIllustration | null; readonly sansIllustration?: boolean }
 
 export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[], complementsSaisis: ComplementsBrochure = {}, options: OptionsExportDossier = {}): Promise<DocumentExport> {
   const donnees = donneesProjetDepuisConversation(messages);
@@ -82,6 +87,9 @@ export async function exporterDossierProjet(nature: NatureDocumentProjet, format
   // COUVERTURE-1 : visuel réel du projet, sinon (ou s'il est illisible) illustration générique AVEC sa mention.
   if (d.couverture) {
     let c = couvertureDossierBanque(donnees, edite, { adresse: complements.adresse, illustration: options.illustration ?? null });
+    // BANQUE-RACCORD-1 : porteur = raison sociale DÉCLARÉE dans les pièces ; sans visuel réel ni illustration choisie,
+    // couverture sans illustration générique. (`d.couverture` n'existe que pour le dossier banque : brochure inchangée.)
+    if (nature === 'dossier_banque') c = couvertureAvecOptionsBanque(c, { porteur: pieces.promoteurSociete ?? null, sansIllustration: options.sansIllustration ?? !options.illustration });
     let img = c.image.source === 'projet' ? await lireImage(c.image.media) : null;
     if (!img) { c = couvertureSansVisuel(c); img = c.image.source === 'illustration' ? await lireImageUrl(c.image.chemin) : null; }
     if (img) images.set(ID_IMAGE_COUVERTURE, img);

@@ -41,7 +41,7 @@ const COUVERTURE_LIGNES: readonly (readonly ClePiece[])[] = [['foncier'], ['perm
 const LIB_MANQUANTE: Readonly<Record<ClePiece, string>> = {
   foncier: 'Maîtrise foncière : non renseignée', permis: 'Permis de construire (dépôt, obtention) : non renseigné', recours: 'Affichage du permis et situation des recours : non renseignés',
   precommercialisation: 'Taux de pré-commercialisation : non renseigné', gfa: 'Garantie financière d’achèvement : non renseignée', promoteur: 'Porteur et références (société, SCCV, opérations) : non renseignés',
-  contact: 'Contact du porteur de projet : non renseigné', demarrage: 'Date de démarrage de l’opération : non renseignée',
+  contact: 'Contact du porteur de projet : non renseigné', demarrage: 'Date prévue de démarrage des travaux : non renseignée', // D3 (08/12/2026)
   apport: 'Apport en fonds propres prévu : non renseigné', credit: 'Montant de crédit sollicité : non renseigné',
 };
 const ligneDetails = (p: PiecesDeclarees, c: ClePiece): string[] => {

@@ -26,6 +26,8 @@ const T = textePdfDocument;
 /** Colonnes de valeurs (montants, surfaces, taux) : jamais plus étroites que leur plus long nombre + unité. */
 export const RE_COLONNE_VALEUR = /^(?:valeur|montant|ca\b|co[uû]t|r[ée]sultat|marge|dur[ée]e|tva|part\b)/i;
 export const LARGEUR_MIN_VALEUR = 22;
+/** BANQUE-RACCORD-1 : place minimale (mm) sous un titre de section, environ 3 lignes de texte ; sinon saut de page. */
+export const LIGNES_MIN_APRES_TITRE = 12;
 
 /**
  * La métrique Helvetica de jsPDF ne connaît pas U+00A0 (largeur par défaut 0,53 em, presque deux espaces) : elle reçoit
@@ -48,7 +50,9 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
   let y = HAUT;
   const police = (t: number, s: 'normal' | 'bold' | 'italic' = 'normal', c: RGB = ENCRE) => { doc.setFont('helvetica', s); doc.setFontSize(t); doc.setTextColor(...c); };
   const place = (h: number) => { if (y + h > BAS) { doc.addPage(); y = HAUT; } };
-  const section = (titre: string) => { place(16); y += 3; doc.setFillColor(...ACCENT); doc.rect(ML, y - 4.2, 1.4, 6, 'F'); police(12.5, 'bold', NUIT); doc.text(T(titre), ML + 4, y); y += 6; };
+  // BANQUE-RACCORD-1 : un titre de section n'est jamais seul en bas de page. `suite` = hauteur du début du premier élément
+  // (au moins ~3 lignes de texte) ; s'il ne tient pas sous le titre, le titre passe avec lui à la page suivante.
+  const section = (titre: string, suite = 0) => { place(Math.max(16, 9 + Math.min(Math.max(LIGNES_MIN_APRES_TITRE, suite), BAS - HAUT - 9))); y += 3; doc.setFillColor(...ACCENT); doc.rect(ML, y - 4.2, 1.4, 6, 'F'); police(12.5, 'bold', NUIT); doc.text(T(titre), ML + 4, y); y += 6; };
   const paragraphe = (t: string, taille = 9.5, c: RGB = ENCRE, s: 'normal' | 'italic' | 'bold' = 'normal') => {
     police(taille, s, c);
     for (const l of doc.splitTextToSize(T(t), CW) as string[]) { place(taille * 0.42); doc.text(l, ML, y); y += taille * 0.42; }
@@ -142,8 +146,17 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
   if (d.bandeau.length) encadre(d.bandeau, 'info');
   if (d.legende) legende(d.legende);
 
+  /** Hauteur (mm) du début d'un élément, telle que ses propres règles de saut de page la demandent. */
+  const debutElement = (e: DocumentExport['sections'][number]['elements'][number] | undefined): number => {
+    if (!e) return 0;
+    if (e.type === 'paragraphe') { const t = e.ton === 'discret' ? 8.5 : 9.5; police(t); return Math.min(3, (doc.splitTextToSize(T(e.texte), CW) as string[]).length) * t * 0.42; }
+    if (e.type === 'puces') { police(9); return e.items.length ? 3.8 * Math.min(2, (doc.splitTextToSize(T(e.items[0]), CW - 5) as string[]).length) : 0; }
+    if (e.type === 'encadre') { police(9); return e.lignes.flatMap((a) => doc.splitTextToSize(T(a), CW - 8) as string[]).length * 3.9 + 5; }
+    if (e.type === 'tableau') return (e.titre ? 12 : 0) + 16; // titre du tableau, en-tête et première ligne
+    return 0; // visuel : il gère sa propre place
+  };
   for (const s of d.sections) {
-    section(s.titre);
+    section(s.titre, debutElement(s.elements[0]));
     for (const e of s.elements) {
       if (e.type === 'paragraphe') paragraphe(e.texte, e.ton === 'discret' ? 8.5 : 9.5, e.ton === 'discret' || e.ton === 'italique' ? GRIS : ENCRE, e.ton === 'italique' ? 'italic' : e.ton === 'fort' ? 'bold' : 'normal');
       else if (e.type === 'puces') puces(e.items, e.discret ? GRIS : ENCRE);

@@ -101,7 +101,8 @@ test('dossier complet : chiffres sourcés, SHAB = SDP × 0,85 [H], commercialisa
   for (const l of cles.lignes) if (l[1] !== 'non renseignée') assert.notEqual(l[2], '—', `source de « ${l[0]} »`);
   const shab = ligne(cles, 'Surface habitable vendable')!;
   assert.equal(shab[1], '1 020 m²');
-  assert.match(shab[2], /^SDP × 0,85 \[H\] — Bilan promoteur — moteur de bilan Mimmoza, calcul du 02\/12\/2026$/);
+  // D1 (Albé, 08/12/2026) : source courte « calcul Mimmoza » (date du calcul dans la légende du document).
+  assert.match(shab[2], /^SDP × 0,85 \[H\] — calcul Mimmoza$/);
   assert.equal(p.bilan!.programme!.shab_m2, p.bilan!.programme!.sdp_m2 * 0.85);
   const hyps = tableauDe(d, /^10\./);
   assert.deepEqual(ligne(hyps, 'Commercialisation')!.slice(0, 3), ['Commercialisation', '5 % CA', '[H] hypothèse par défaut']);
@@ -166,7 +167,8 @@ test('dossier incomplet : chaque manque signalé, aucun montant inventé', () =>
     /Bilan : Prix de vente au m² des logements libres — non renseigné/, /Sensibilités du bilan : non renseignées/, /Planning de l’opération : non renseigné/,
     /Parcelle et document d’urbanisme : non renseignés/]) assert.ok(d.manques.some((m) => attendu.test(m)), String(attendu));
   const cles = tableauDe(d, /^1\./);
-  for (const k of ['Chiffre d’affaires TTC', 'Coût total HT', 'Résultat avant impôt', 'Commune', 'Prix de marché — neuf']) assert.equal(ligne(cles, k)![1], 'non renseignée', k);
+  // D1 (Albé, 08/12/2026) : « non renseigné » accordé au libellé (CA, coût, résultat, prix : masculin ; commune : féminin).
+  for (const [k, v] of [['Chiffre d’affaires TTC', 'non renseigné'], ['Coût total HT', 'non renseigné'], ['Résultat avant impôt', 'non renseigné'], ['Commune', 'non renseignée'], ['Prix de marché — neuf', 'non renseigné']]) assert.equal(ligne(cles, k)![1], v, k);
   // Le programme calculé par le moteur (surfaces) reste repris, marqué estimation.
   assert.equal(ligne(cles, 'Surface habitable vendable')![1], '680 m²');
   assert.match(ligne(cles, 'Surface habitable vendable')![2], /^SDP × 0,85 \[H\]/);

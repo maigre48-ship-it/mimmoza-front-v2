@@ -91,12 +91,13 @@ test('projet complet + pièces complètes : indicateurs, préventes vs 40 %, app
   assert.deepEqual(section(d, /^7\./).elements.filter((e) => e.type === 'tableau' && e.titre !== 'Indicateurs du comité de crédit' && !/ressources/.test(e.titre ?? '')),
     section(sans, /^7\./).elements.filter((e) => e.type === 'tableau' && e.titre !== 'Indicateurs du comité de crédit' && !/ressources/.test(e.titre ?? '')));
   // Dates calendaires : la date de démarrage DÉCLARÉE (01/03/2027) date l'échéancier et les phases.
-  assert.equal(ech.lignes[0][0], 'T1 (03/2027 à 05/2027)');
+  // D3 (08/12/2026) : c'est le démarrage des TRAVAUX (mois 13 du calcul) ; le mois 1 de l'opération est mars 2026.
+  assert.equal(ech.lignes[0][0], 'T1 (03/2026 à 05/2026)');
   assert.equal(echSans.lignes[0][0], 'T1 (mois 1 à 3)');
-  assert.equal(ligne(tableau(d, /^9\./, 'Phases de l’opération'), 'Travaux')[2], 'mars 2028 à août 2029');
-  assert.match(texteSections(d, 8, 9), /date de démarrage déclarée par l’utilisateur \(annexe A\), prise comme premier mois de l’opération \(mois 1 = mars 2027\)/);
+  assert.equal(ligne(tableau(d, /^9\./, 'Phases de l’opération'), 'Travaux')[2], 'mars 2027 à août 2028');
+  assert.match(texteSections(d, 8, 9), /date prévue de démarrage des travaux déclarée par l’utilisateur \(annexe A\) : premier mois des travaux = mars 2027 ; .* \(mois 1 = mars 2026, premier mois de l’opération\)/);
   const explicite = dossierBanqueDepuisProjet(p, EDITE, { pieces: TOUTES, dateDemarrage: '2027-06' });
-  assert.equal(tableau(explicite, /^9\./, 'Échéancier de trésorerie par trimestre (HT)').lignes[0][0], 'T1 (06/2027 à 08/2027)', 'paramètre explicite prioritaire');
+  assert.equal(tableau(explicite, /^9\./, 'Échéancier de trésorerie par trimestre (HT)').lignes[0][0], 'T1 (06/2026 à 08/2026)', 'paramètre explicite prioritaire');
   // Vigilance : préventes sous 40 %, plus de « aucun apport saisi », calendrier à rapprocher des dates déclarées.
   const vig = vigilance(d);
   assert.ok(vig.includes(`Indicateurs : pré-commercialisation de ${pct1(taux)} du CA TTC (réservations déclarées), en dessous du seuil de vigilance Mimmoza de 40 %.`));

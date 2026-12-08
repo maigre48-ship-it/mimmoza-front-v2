@@ -150,12 +150,12 @@ test('sans dateDemarrage : mois relatifs ; avec : dates calendaires ; date illis
   const echSans = tableau(sans, /^9\./, 'Échéancier de trésorerie par trimestre (HT)');
   const echAvec = tableau(avec, /^9\./, 'Échéancier de trésorerie par trimestre (HT)');
   assert.equal(echSans.lignes[0][0], 'T1 (mois 1 à 3)');
-  assert.equal(echAvec.lignes[0][0], 'T1 (03/2027 à 05/2027)');
+  assert.equal(echAvec.lignes[0][0], 'T1 (03/2026 à 05/2026)'); // D3 : 2027-03 = démarrage des travaux (mois 13)
   assert.deepEqual(echAvec.lignes.map((l) => l.slice(1)), echSans.lignes.map((l) => l.slice(1)), 'mêmes montants');
   assert.deepEqual(tableau(illisible, /^9\./, 'Échéancier de trésorerie par trimestre (HT)').lignes, echSans.lignes);
   const ph = tableau(avec, /^9\./, 'Phases de l’opération');
-  assert.equal(ligne(ph, 'Travaux')[2], 'mars 2028 à août 2029');
-  assert.match(textesDuDocument(avec).join('\n'), /mois 1 = mars 2027/);
+  assert.equal(ligne(ph, 'Travaux')[2], 'mars 2027 à août 2028'); // D3
+  assert.match(textesDuDocument(avec).join('\n'), /mois 1 = mars 2026/); // D3
   assert.doesNotMatch(textesDuDocument(sans).join('\n'), /\b20(2[7-9]|3\d)\b/);
 });
 
@@ -201,6 +201,6 @@ test('PDF et Word : nouveaux tableaux rendus (en-têtes, euros)', async () => {
   const pdf = construirePdfDocument(d);
   assert.ok(pdf.getNumberOfPages() >= 5);
   const xml = await (await JSZip.loadAsync(await Packer.toBuffer(construireWordDocument(d)))).file('word/document.xml')!.async('string');
-  for (const t of ['Plan de financement — ressources et besoin de trésorerie', 'Indicateurs du comité de crédit', 'Échéancier de trésorerie par trimestre (HT)', 'Encours fin', 'T1 (03/2027 à 05/2027)']) assert.ok(xml.includes(t), t);
+  for (const t of ['Plan de financement — ressources et besoin de trésorerie', 'Indicateurs du comité de crédit', 'Échéancier de trésorerie par trimestre (HT)', 'Encours fin', 'T1 (03/2026 à 05/2026)']) assert.ok(xml.includes(t), t); // D3
   assert.ok(/\d €/.test(xml));
 });

@@ -10,14 +10,15 @@
 import type { LigneContrainte, StatutContrainte } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { DEFAUTS_PROGRAMME } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
 import { documentDepuisBloc } from './etudeMarcheDocument.ts';
+import type { EcartPrixSortie } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
 import { couvertureDossierBanque } from './couverture.ts';
-import { datesDeclareesPermisOuFoncier, planFinancement, type OptionsFinancement } from './dossierBanqueFinancement.ts';
+import { datesDeclareesPermisOuFoncier, LIB_SEUIL_MIMMOZA, planFinancement, SEUILS_ECART_PRIX_SORTIE, type OptionsFinancement } from './dossierBanqueFinancement.ts';
 import { justificatifsAJoindre, manquesAvecPieces, piecesEffectives, sectionPiecesDeclarees, sectionPorteur } from './dossierBanquePieces.ts';
 import { aucunePiece } from './piecesDeclarees.ts';
 import type { BilanProjet, DonneesProjet, HypotheseBilan } from './donneesProjet.ts';
 import {
-  dateFr, eur, grouper, m2, NON_RENSEIGNE, nomFichierSur, nombre, pct, sansConforme, sourceLisible,
-  type DocumentExport, type ElementDocument, type SectionDocument,
+  dateFr, estNonRenseigne, eur, grouper, legendeSources, m2, NON_RENSEIGNE, nomFichierSur, nombre, nonRenseignePour, pct, sansConforme,
+  SOURCE_CALCUL_MIMMOZA, sourceLisible, type DocumentExport, type ElementDocument, type SectionDocument,
 } from './documentExport.ts';
 
 export const LIB_STATUT_CONTRAINTE: Readonly<Record<StatutContrainte, string>> = {
@@ -59,7 +60,13 @@ const provenance = (h: HypotheseBilan) => libProvenance(h.provenance, h.source);
 export const libProvenance = (p: string, source: string): string =>
   p === 'defaut' && !/^\[H\]/.test(source.trim()) ? 'valeur réglementaire retenue par défaut' : LIB_PROVENANCE[p] ?? p;
 
-/** Source des montants du bilan (moteur + date du calcul). */
+/**
+ * BANQUE-RACCORD-1 (BANQUE-FORME-1 § 1) : une valeur « non renseigné(e)(s) » d'une ligne [libellé, valeur, …] est
+ * accordée au premier nom du libellé (lexique fermé de documentExport.ts ; mot inconnu → « non renseignée »). Pure.
+ */
+export const accorderLigne = (l: readonly string[]): string[] => (estNonRenseigne(l[1]) ? [l[0], nonRenseignePour(l[0]), ...l.slice(2)] : [...l]);
+
+/** Source des montants du bilan (moteur + date du calcul) : gardée dans la phrase « Source de tous les montants ». */
 export function sourceBilan(b: BilanProjet): string {
   return `Bilan promoteur — moteur de bilan Mimmoza${b.calculeLe ? `, calcul du ${dateFr(b.calculeLe)}` : ', date du calcul non précisée'}`;
 }
@@ -72,6 +79,19 @@ export function controleTotaux(b: BilanProjet): { sommePostes: number; ecartCout
   const ecartCout = b.coutTotal === null ? 0 : somme - b.coutTotal;
   const ecartResultat = b.caHt === null || b.coutTotal === null || b.resultat === null ? 0 : b.caHt - b.coutTotal - b.resultat;
   return { sommePostes: somme, ecartCout, ecartResultat, ok: Math.abs(ecartCout) <= 1 && Math.abs(ecartResultat) <= 1 };
+}
+
+/**
+ * D2 (décision d'Albé du 08/12/2026) : point de vigilance si l'écart du prix de sortie retenu dépasse le seuil de
+ * vigilance Mimmoza (+15 % au neuf du type du projet ; +30 % à l'ancien quand le neuf n'est pas disponible). Base du prix
+ * non précisée : l'écart calculé tel quel est jugé et dit « base non précisée ». null = aucun point. Pure.
+ */
+export function alerteEcartPrixSortie(ec: EcartPrixSortie | null | undefined): string | null {
+  if (!ec || ec.statut !== 'calcule' || ec.ecartPct === null || !ec.referenceUtilisee) return null;
+  const neuf = ec.referenceUtilisee === 'neuf';
+  const seuil = neuf ? SEUILS_ECART_PRIX_SORTIE.neufMaxPct : SEUILS_ECART_PRIX_SORTIE.ancienMaxPct;
+  if (ec.ecartPct <= seuil) return null;
+  return `Marché : prix de sortie retenu au bilan supérieur de ${grouper(ec.ecartPct, 1)} % à la médiane ${neuf ? 'du neuf (VEFA) du type du projet' : 'de l’ancien (neuf non disponible)'}, au-delà du ${LIB_SEUIL_MIMMOZA} de +${seuil} %${neuf ? '' : ' applicable à l’ancien'}${ec.baseRetenue === null ? ' (base du prix retenu non précisée : TTC ou HT ? comparé tel quel)' : ''} — prix de sortie à justifier.`;
 }
 
 /**
@@ -91,15 +111,30 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   const complet = b?.etat === 'complet' ? b : null;
   // MISSION-CARTE-3 : à défaut de bilan programme, le programme théorique d'une mission (M06).
   const prog = b?.programme ?? d.programme ?? null;
-  const marche = d.marche ? documentDepuisBloc(d.marche, editeLe) : null;
+  // BANQUE-MARCHE-NEUF-1 § 5 : prix de sortie retenu et sa base ; base par défaut [H] = base non précisée (décision D2 :
+  // aucune supposition TTC). Base HT : le taux de TVA du bilan est transmis EXPLICITEMENT (conversion écrite dans le texte).
+  const hPrixM = hyp(b, 'prixVenteEurM2'), hBaseM = hyp(b, 'basePrixVente'), hTvaM = hyp(b, 'tvaVentePct');
+  const baseM = hBaseM && !estDefaut(hBaseM) && (hBaseM.valeur === 'TTC' || hBaseM.valeur === 'HT') ? hBaseM.valeur : null;
+  const marche = d.marche ? documentDepuisBloc(d.marche, editeLe, {
+    prixSortie: hPrixM && typeof hPrixM.valeur === 'number'
+      ? { valeurEurM2: hPrixM.valeur, base: baseM, tauxTvaPct: baseM === 'HT' && hTvaM && typeof hTvaM.valeur === 'number' ? hTvaM.valeur : null }
+      : null,
+  }) : null;
   const titreProjet = d.titre ?? (d.parcelle?.commune ? `Opération à ${d.parcelle.commune}` : 'Opération immobilière');
-  const srcB = b ? sourceBilan(b) : NON_RENSEIGNE;
+  // BANQUE-FORME-1 § 4 : source courte « calcul Mimmoza » dans les colonnes Source ; la date du calcul est dans la légende
+  // et dans la phrase « Source de tous les montants » (sourceBilan).
+  const srcB = b ? SOURCE_CALCUL_MIMMOZA : NON_RENSEIGNE;
+  const srcBDate = b ? sourceBilan(b) : NON_RENSEIGNE;
   // BANQUE-TRESORERIE-1 : plan de financement, indicateurs du comité et échéancier (dossierBanqueFinancement.ts).
   const fin = planFinancement(b, srcB, options);
 
   // ── 1. Synthèse de l'opération (chiffres clés, chacun avec sa source) ──
   const cles: string[][] = [];
-  const cle = (libelle: string, valeur: string, source: string) => cles.push([libelle, valeur, valeur === NON_RENSEIGNE ? '—' : source]);
+  // BANQUE-FORME-1 § 1 : valeur absente accordée au libellé ; source « — » pour toute forme de « non renseigné ».
+  const cle = (libelle: string, valeur: string, source: string) => {
+    const v = estNonRenseigne(valeur) ? nonRenseignePour(libelle) : valeur;
+    cles.push([libelle, v, estNonRenseigne(v) ? '—' : source]);
+  };
   const srcCadastre = d.parcelle ? `Cadastre, via la synthèse d’urbanisme${d.urbanisme ? ` du ${d.urbanisme.dateConsultation}` : ''}` : NON_RENSEIGNE;
   cle('Commune', d.parcelle?.commune ?? NON_RENSEIGNE, srcCadastre);
   cle('Parcelle (référence cadastrale)', d.parcelle?.idu ?? NON_RENSEIGNE, srcCadastre);
@@ -126,6 +161,9 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   const anc = ind(/^Prix (médian|moyen) au m² — ancien/), neuf = ind(/^Prix médian au m² — neuf/);
   cle('Prix de marché — ancien', anc?.valeur ?? NON_RENSEIGNE, anc ? sourceLisible(anc.source) : '—');
   cle('Prix de marché — neuf (VEFA)', neuf?.valeur ?? NON_RENSEIGNE, neuf ? sourceLisible(neuf.source) : '—');
+  // BANQUE-MARCHE-NEUF-1 § 5 + D2 : écart du prix de sortie retenu au neuf du type du projet (sinon à l'ancien, dit).
+  const ecartM = ind(/^Écart du prix de sortie retenu au marché$/);
+  cle('Écart prix de sortie / marché', ecartM?.valeur ?? NON_RENSEIGNE, ecartM ? sourceLisible(ecartM.source) : '—');
   const enTete: ElementDocument[] = [{ type: 'tableau', tete: ['Indicateur', 'Valeur', 'Source'], lignes: cles }];
   if (complet?.question) enTete.push({ type: 'encadre', ton: 'alerte', lignes: [`Point à confirmer : ${complet.question}`] });
   sections.push({ titre: '1. Synthèse de l’opération', elements: enTete });
@@ -133,13 +171,13 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   // ── 2. Présentation de l'opération et de la parcelle ──
   const pres: ElementDocument[] = [];
   if (d.parcelle || d.urbanisme) {
-    pres.push({ type: 'tableau', tete: ['Élément', 'Valeur', 'Source'], lignes: [
+    pres.push({ type: 'tableau', tete: ['Élément', 'Valeur', 'Source'], lignes: ([
       ['Référence cadastrale', d.parcelle?.idu ?? NON_RENSEIGNE, srcCadastre],
       ['Commune (code INSEE)', d.parcelle?.commune ? `${d.parcelle.commune}${d.parcelle.insee ? ` (${d.parcelle.insee})` : ''}` : NON_RENSEIGNE, srcCadastre],
       ['Surface cadastrale', m2(d.parcelle?.surfaceM2), srcCadastre],
       ['Document d’urbanisme', d.urbanisme ? sansConforme(d.urbanisme.document) : NON_RENSEIGNE, d.urbanisme ? `Géoportail de l’urbanisme — consulté le ${d.urbanisme.dateConsultation}` : '—'],
       ['Zone', d.urbanisme?.zone ?? NON_RENSEIGNE, sourceUrba(d)],
-    ] });
+    ] as string[][]).map(accorderLigne) });
   } else {
     pres.push({ type: 'paragraphe', texte: 'Parcelle : non renseignée (aucune synthèse d’urbanisme dans le projet).' });
     manques.push('Parcelle et document d’urbanisme : non renseignés (lancer la synthèse d’urbanisme de la parcelle)');
@@ -161,12 +199,12 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     else urba.push({ type: 'paragraphe', texte: 'Règles du règlement : non renseignées (aucune règle lue).' });
     if (u.enveloppe) {
       const e = u.enveloppe;
-      urba.push({ type: 'tableau', titre: 'Enveloppe constructible théorique (indicative)', tete: ['Élément', 'Valeur', 'Source'], lignes: [
+      urba.push({ type: 'tableau', titre: 'Enveloppe constructible théorique (indicative)', tete: ['Élément', 'Valeur', 'Source'], lignes: ([
         ['Emprise maximale', m2(e.empriseMax?.valeur ?? null, 1), 'calcul Mimmoza depuis les règles lues — à vérifier'],
         ['Hauteur maximale', e.hauteurMaxM !== null ? `${grouper(e.hauteurMaxM, 1).replace(/,0$/, '')} m` : NON_RENSEIGNE, 'règlement lu — à vérifier'],
         ['Niveaux', nombre(e.niveaux), 'calcul Mimmoza — à vérifier'],
         ['Surface de plancher brute théorique', m2(e.surfacePlancherBrute?.valeur ?? null, 1), 'emprise plafond × niveaux — à vérifier'],
-      ] });
+      ] as string[][]).map(accorderLigne) });
       if (e.limitantes.length) urba.push({ type: 'puces', items: e.limitantes.map(sansConforme), discret: true });
     }
     if (u.nonResolues.length) {
@@ -206,7 +244,12 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     mar.push({ type: 'tableau', titre: 'Indicateurs de prix', tete: ['Indicateur', 'Valeur', 'Source et date'], lignes: marche.indicateurs.map((i) => [i.libelle, i.valeur, sourceLisible(i.source)]) });
     if (marche.segments.lignes.length) mar.push({ type: 'tableau', titre: 'Neuf et ancien', tete: marche.segments.tete, lignes: marche.segments.lignes });
     const hPrix = hyp(b, 'prixVenteEurM2'), hBase = hyp(b, 'basePrixVente');
-    if (hPrix) mar.push({ type: 'paragraphe', texte: `Prix de vente retenu au bilan : ${valeurHyp(hPrix)}${hBase ? ` (${hBase.valeur}${estDefaut(hBase) ? ' [H], base à confirmer' : ''})` : ''} — ${provenance(hPrix)}. À rapprocher des prix du neuf ci-dessus.` });
+    if (hPrix) mar.push({ type: 'paragraphe', texte: `Prix de vente retenu au bilan : ${valeurHyp(hPrix)}${hBase ? ` (${hBase.valeur}${estDefaut(hBase) ? ' [H], base à confirmer' : ''})` : ''} — ${provenance(hPrix)}.` });
+    // BANQUE-MARCHE-NEUF-1 § 5 + D2 : écart au neuf du type du projet (sinon à l'ancien, dit) et seuils de vigilance Mimmoza.
+    const ec = marche.confrontation.ecart;
+    const alerteEcart = alerteEcartPrixSortie(ec);
+    if (ec) mar.push({ type: 'encadre', ton: ec.statut === 'calcule' && ec.referenceUtilisee === 'neuf' && !alerteEcart ? 'info' : 'alerte', lignes: [ec.texte, ...(alerteEcart ? [alerteEcart] : [])] });
+    if (alerteEcart) vigilance.push(alerteEcart);
     if (marche.avertissements.length) mar.push({ type: 'encadre', ton: 'alerte', lignes: marche.avertissements });
     if (d.marche.confiance === 'faible') vigilance.push('Marché : échantillon de ventes limité (confiance faible) — prix de sortie à étayer.');
     if (!neuf || /absent|non publié/.test(neuf.valeur)) vigilance.push('Marché : prix du neuf (VEFA) non disponible dans les données — le prix de sortie n’est pas confronté à des ventes neuves.');
@@ -261,8 +304,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
       ['Fonds propres', eur(complet.fondsPropres)],
       ...(complet.margeCiblePct !== null ? [['Marge cible', pct(complet.margeCiblePct)]] : []),
     ];
-    bil.push({ type: 'tableau', titre: 'Résultat', tete: ['Indicateur', 'Valeur'], lignes: res });
-    bil.push({ type: 'paragraphe', ton: 'discret', texte: `Source de tous les montants : ${srcB}. Chaque poste est arrondi une seule fois à l’euro ; contrôle : somme des postes ${eur(c.sommePostes)}, coût total ${eur(complet.coutTotal)} ; CA HT − coût total = ${eur((complet.caHt ?? 0) - (complet.coutTotal ?? 0))}.` });
+    bil.push({ type: 'tableau', titre: 'Résultat', tete: ['Indicateur', 'Valeur'], lignes: res.map(accorderLigne) });
+    bil.push({ type: 'paragraphe', ton: 'discret', texte: `Source de tous les montants : ${srcBDate}. Chaque poste est arrondi une seule fois à l’euro ; contrôle : somme des postes ${eur(c.sommePostes)}, coût total ${eur(complet.coutTotal)} ; CA HT − coût total = ${eur((complet.caHt ?? 0) - (complet.coutTotal ?? 0))}.` });
     if (!c.ok) vigilance.push(`Bilan : écart de contrôle (somme des postes − coût total = ${eur(c.ecartCout)} ; CA − coût − résultat = ${eur(c.ecartResultat)}) — à faire vérifier.`);
     if (complet.reserves.length) bil.push({ type: 'paragraphe', texte: 'Réserves du calcul :', ton: 'fort' }, { type: 'puces', items: complet.reserves.map(sourceLisible), discret: true });
     if ((complet.resultat ?? 0) <= 0) vigilance.push(`Bilan : résultat prévisionnel ${complet.resultat === 0 ? 'nul' : 'négatif'} (${eur(complet.resultat)}).`);
@@ -273,7 +316,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     for (const m of b.manques) manques.push(`Bilan : ${m} — non renseigné`);
   } else if (d.syntheseFinanciere) {
     const s = d.syntheseFinanciere;
-    const src = `Bilan Mimmoza (${s.reference.moteur === 'bilan-enregistre' ? 'bilan enregistré' : 'moteur de bilan'})${s.reference.calculeLe ? `, ${dateFr(s.reference.calculeLe)}` : ''}`;
+    // BANQUE-RACCORD-1 : « Bilan Mimmoza (moteur de bilan) » → « calcul Mimmoza » (BANQUE-FORME-1 § 4), date gardée.
+    const src = `${s.reference.moteur === 'bilan-enregistre' ? 'Bilan Mimmoza (bilan enregistré)' : SOURCE_CALCUL_MIMMOZA}${s.reference.calculeLe ? `, ${dateFr(s.reference.calculeLe)}` : ''}`;
     bil.push({ type: 'tableau', titre: `Synthèse (${s.base})`, tete: ['Indicateur', 'Valeur', 'Source'], lignes: [
       ['Chiffre d’affaires', eur(s.ca.valeur), src], ['Prix de revient', eur(s.prixRevient.valeur), src], ['Marge', eur(s.marge.valeur), src], ['Taux de marge', pct(s.tauxMarge.valeur), src],
       ...s.repartitionCouts.map((p) => [p.libelle, eur(p.montant.valeur), src]),
@@ -293,7 +337,7 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     sections.push({ titre: '8. Sensibilités', elements: [
       { type: 'tableau', tete: ['Scénario', 'CA HT', 'Coût total', 'Résultat', 'Marge / CA', 'Écart au scénario de base'],
         lignes: complet.scenarios.map((s) => [s.label, eur(s.recettes_eur), eur(s.cout_total_eur), eur(s.resultat_eur), pct(s.marge_sur_ca_pct), eur(s.ecart_resultat_base_eur)]) },
-      { type: 'paragraphe', ton: 'discret', texte: `Chaque scénario est un calcul complet du moteur (coûts proportionnels et intérêts recalculés). Source : ${srcB}.` },
+      { type: 'paragraphe', ton: 'discret', texte: `Chaque scénario est un calcul complet du moteur (coûts proportionnels et intérêts recalculés). Source : ${srcBDate}.` },
     ] });
     const neg = complet.scenarios.filter((s) => s.resultat_eur < 0);
     if (neg.length) {
@@ -359,6 +403,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     titre: `Dossier de financement — ${titreProjet}`,
     sousTitre: `Opération de promotion immobilière · Édition du ${dateFr(editeLe)} · Document destiné au comité de crédit`,
     bandeau, sections, manques: tousManques,
+    // BANQUE-FORME-1 § 4 : légende « Lecture du document » en tête ([H], « calcul Mimmoza » et date du calcul).
+    legende: legendeSources({ dateCalcul: b?.calculeLe ? dateFr(b.calculeLe) : null, hypotheses: true }),
     mention: 'Document établi automatiquement par Mimmoza à partir de données publiques et des hypothèses du porteur de projet. Il ne constitue ni une expertise, ni une estimation de valeur, ni un certificat d’urbanisme ; les règles d’urbanisme et les risques sont à vérifier par un professionnel. Les hypothèses marquées [H] sont des valeurs par défaut à remplacer par celles de l’opération.',
     nomFichier: `dossier-financement-${nomFichierSur(titreProjet)}-${editeLe.slice(0, 10)}`,
     couverture: couvertureDossierBanque(d, editeLe),

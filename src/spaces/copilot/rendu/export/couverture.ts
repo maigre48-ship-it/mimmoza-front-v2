@@ -175,6 +175,19 @@ export function couvertureDossierBanque(d: DonneesProjet, editeLe: string, o: Op
   };
 }
 
+/**
+ * BANQUE-RACCORD-1 : applique à une couverture DÉJÀ construite les options du dossier banque (BANQUE-FORME-1 § 6) :
+ * raison sociale du porteur (« Présenté par … », vide = rien) et `sansIllustration` (une illustration générique est
+ * retirée ; un visuel RÉEL du projet est gardé). Sans option : couverture inchangée. Pure.
+ */
+export function couvertureAvecOptionsBanque(c: CouvertureDocument, o: { readonly porteur?: string | null; readonly sansIllustration?: boolean } = {}): CouvertureDocument {
+  const porteur = o.porteur?.replace(/\s+/g, ' ').trim();
+  return {
+    ...c, ...(porteur ? { porteur } : {}),
+    ...(o.sansIllustration ? { sansIllustration: true, image: c.image.source === 'projet' ? c.image : SANS_IMAGE } : {}),
+  };
+}
+
 /** Le visuel du projet n'a pas pu être lu : la couverture passe à l'illustration générique, AVEC sa mention. Pure. */
 export function couvertureSansVisuel(c: CouvertureDocument): CouvertureDocument {
   if (c.image.source !== 'projet') return c;
@@ -216,6 +229,9 @@ export function lireChoixIllustration(v: unknown): ChoixIllustrationCouverture {
 
 /** Option à passer à `couvertureDossierBanque` : null = choix automatique. Pure. */
 export const illustrationDuChoix = (c: ChoixIllustrationCouverture): CleIllustration | null => (c === CHOIX_AUTOMATIQUE ? null : c);
+
+/** BANQUE-RACCORD-1 : effet du choix « Automatique » du DOSSIER BANQUE quand le projet n'a pas de visuel réel. */
+export const NOTE_SANS_ILLUSTRATION = `Couverture sans illustration : le projet n’a pas de visuel. Choisissez une illustration pour en ajouter une, avec la mention « ${MENTION_ILLUSTRATION} ».`;
 
 /** Phrase affichée sous la liste : effet réel du choix sur la couverture. Pure. */
 export function noteIllustrationCouverture(d: DonneesProjet, c: ChoixIllustrationCouverture): string {

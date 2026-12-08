@@ -15,7 +15,10 @@
 // jamais être additionnées aux montants calculés ni modifier la trésorerie rejouée : taux de pré-commercialisation
 // (réservations déclarées ÷ CA TTC du bilan) dans les indicateurs et la vigilance ; apport déclaré, marqué « déclaré »,
 // dans le seul ratio fonds propres / prix de revient quand le bilan n'a aucun apport saisi ; date de démarrage déclarée
-// comme mois 1 quand aucune date n'est passée explicitement. Une seule constante pour le seuil de pré-commercialisation.
+// quand aucune date n'est passée explicitement. Une seule constante pour le seuil de pré-commercialisation.
+// BANQUE-RACCORD-1 (décision D3 d'Albé du 08/12/2026) : la date de démarrage (déclarée ou passée en paramètre) est la
+// date prévue de DÉMARRAGE DES TRAVAUX : le premier mois des travaux du calcul est placé à cette date et les phases
+// antérieures (acquisition, permis, délais de recours) sont remontées avec les durées existantes du calcul.
 // =============================================================================
 import { entreesDepuisProgramme, arrondirBilan, estIleDeFrance, euro, type EntreesProgramme, type ProvenanceProgramme } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
 import { calculerBilanUnique, dateDuMois } from '../../../../../supabase/functions/_shared/finance/bilan/moteur.ts';
@@ -52,6 +55,14 @@ export const LIB_SEUIL_MIMMOZA = 'seuil de vigilance Mimmoza';
 /** Alias de SEUILS_COMITE.preCommercialisationSurCaTtcMinPct (BANQUE-INTEGRATION-1 : une seule constante). */
 export const SEUIL_PRECOMMERCIALISATION_PCT: number = SEUILS_COMITE.preCommercialisationSurCaTtcMinPct;
 
+/**
+ * SEUILS_ECART_PRIX_SORTIE — seuils de vigilance Mimmoza de l'écart entre le prix de sortie retenu au bilan et le marché
+ * (décision D2 d'Albé du 08/12/2026) : alerte si le prix retenu dépasse de plus de 15 % la médiane du neuf (VEFA) du type
+ * du projet, ou, quand le neuf n'est pas disponible, de plus de 30 % la médiane de l'ancien. Base du prix retenu non
+ * précisée : écart calculé tel quel et marqué « base non précisée » (aucune supposition TTC).
+ */
+export const SEUILS_ECART_PRIX_SORTIE: { readonly neufMaxPct: number; readonly ancienMaxPct: number } = Object.freeze({ neufMaxPct: 15, ancienMaxPct: 30 });
+
 /** Taux de pré-commercialisation calculé par le code : montant réservé déclaré ÷ CA TTC du bilan × 100 (1 décimale). */
 export function tauxPrecommercialisation(montantReserveTtc: number | undefined, caTtc: number | null | undefined): number | null {
   if (typeof montantReserveTtc !== 'number' || typeof caTtc !== 'number' || !Number.isFinite(caTtc) || caTtc <= 0) return null;
@@ -68,8 +79,8 @@ export const POSTES_ATTENDUS_PAR_LA_BANQUE: readonly { readonly libelle: string;
 
 /**
  * Options du dossier de financement — type UNIQUE (BANQUE-INTEGRATION-1), repris par dossierBanque.ts sous le nom
- * OptionsDossierBanque. `dateDemarrage` : date explicite (AAAA-MM ou AAAA-MM-JJ) ; absente ou illisible, la date de
- * démarrage DÉCLARÉE dans `pieces` est prise ; aucune des deux : mois relatifs. `pieces` : pièces déclarées par
+ * OptionsDossierBanque. `dateDemarrage` : date prévue de démarrage des TRAVAUX (D3), explicite (AAAA-MM ou AAAA-MM-JJ) ;
+ * absente ou illisible, la date de démarrage DÉCLARÉE dans `pieces` est prise ; aucune des deux : mois relatifs. `pieces` : pièces déclarées par
  * l'utilisateur (« Compléter le dossier banque »).
  */
 export interface OptionsFinancement {
@@ -77,11 +88,15 @@ export interface OptionsFinancement {
   readonly pieces?: PiecesDeclarees | null;
 }
 
-/** Mois 1 de l'échéancier et son origine : paramètre explicite d'abord, sinon date déclarée dans les pièces. */
+/**
+ * Mois de démarrage des TRAVAUX (décision D3) et son origine : paramètre explicite d'abord, sinon date déclarée dans les
+ * pièces. Le mois 1 de l'opération s'en déduit en remontant les phases antérieures du calcul (`moisUnOperation`).
+ */
 export function demarrageEffectif(options: OptionsFinancement): { readonly debut: string | null; readonly origine: 'parametre' | 'declaree' | null } {
   const explicite = moisDemarrage(options.dateDemarrage ?? null);
-  if (explicite) return { debut: explicite, origine: 'parametre' };
   const declaree = moisDemarrage(options.pieces?.dateDemarrage ?? null);
+  // BANQUE-RACCORD-1 : l'export passe aussi la date DÉCLARÉE en paramètre ; même mois = date déclarée (annexe A).
+  if (explicite) return { debut: explicite, origine: explicite === declaree ? 'declaree' : 'parametre' };
   return declaree ? { debut: declaree, origine: 'declaree' } : { debut: null, origine: null };
 }
 const nombreDeclare = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
@@ -101,6 +116,14 @@ const pct1 = (v: number | null): string => (v === null ? NON_RENSEIGNE : `${grou
 export function moisDemarrage(v: string | null | undefined): string | null {
   const m = typeof v === 'string' ? /^(\d{4})-(0[1-9]|1[0-2])(?:-\d{2})?$/.exec(v.trim()) : null;
   return m ? `${m[1]}-${m[2]}` : null;
+}
+/**
+ * D3 : mois 1 de l'opération = mois de démarrage des travaux − rang du premier mois de travaux du calcul (les phases
+ * antérieures gardent leurs durées). null sans date ou si le calcul ne comporte aucun mois de travaux. Pure.
+ */
+export function moisUnOperation(demarrageTravaux: string | null, mois: readonly MoisTresorerie[]): string | null {
+  const debTrav = mois.findIndex((m) => m.avancementTravauxPct > 0);
+  return demarrageTravaux && debTrav >= 0 ? dateDuMois(demarrageTravaux, -debTrav) : null;
 }
 /** Libellé d'un mois de l'échéancier (t = 0 pour le mois 1). */
 export function libelleMois(t: number, debut: string | null): string {
@@ -273,7 +296,7 @@ export function phasesDuMoteur(r: ResultatBilanUnique, debut: string | null): Ph
   const debCom = mois.findIndex((m) => m.ventesCumuleesPct > 0);
   const finCom = mois.findIndex((m) => m.ventesCumuleesPct >= 100);
   const phases: PhasePlanning[] = [];
-  const src = 'calcul de trésorerie du moteur de bilan Mimmoza';
+  const src = 'calcul de trésorerie Mimmoza'; // BANQUE-RACCORD-1 : sans « moteur de bilan »
   // Acquisition, permis et purge : enchaînées du mois 1 jusqu'à l'ouverture du chantier, seulement si les durées du
   // moteur aboutissent bien au mois de démarrage des travaux de l'échéancier (sinon non détaillées).
   const a = hAcq && fini(hAcq.valeur) ? hAcq.valeur : null, pc = hPc && fini(hPc.valeur) ? hPc.valeur : null, pu = hPurge && fini(hPurge.valeur) ? hPurge.valeur : null;
@@ -331,7 +354,7 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
     };
   }
   const t = tresorerieDuBilan(b);
-  const srcT = 'calcul de trésorerie mensuel du moteur de bilan Mimmoza';
+  const srcT = 'calcul de trésorerie mensuel Mimmoza'; // BANQUE-RACCORD-1 : sans « moteur de bilan » (jargon, BANQUE-FORME-1 § 4)
   const el: ElementDocument[] = [];
 
   // ── Emplois : coût total par nature (sortie de l'outil) ──
@@ -442,21 +465,31 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
   let ech: Echeancier | null = null;
   if (t.etat === 'ok') {
     const r = t.resultat;
-    const phases = phasesDuMoteur(r, debut);
-    ech = echeancierTrimestriel(r.tresorerie, b, debut);
+    // D3 : `debut` = mois de démarrage des TRAVAUX ; le mois 1 de l'opération est remonté des durées du calcul.
+    const debTrav = r.tresorerie.findIndex((m) => m.avancementTravauxPct > 0);
+    const debutOp = moisUnOperation(debut, r.tresorerie);
+    const phases = phasesDuMoteur(r, debutOp);
+    ech = echeancierTrimestriel(r.tresorerie, b, debutOp);
+    const remontee = debutOp
+      ? `premier mois des travaux = ${libelleMois(debTrav, debutOp)} ; les phases antérieures du calcul (acquisition, permis, délais de recours) sont remontées avec leurs durées (mois 1 = ${libelleMois(0, debutOp)}, premier mois de l’opération)`
+      : '';
     planning = [
-      { type: 'paragraphe', texte: debut && origineDebut === 'declaree'
-        ? `Dates calculées à partir de la date de démarrage déclarée par l’utilisateur (annexe A), prise comme premier mois de l’opération (mois 1 = ${libelleMois(0, debut)}). Durées du calcul de trésorerie [H] ; ${datesDeclareesPermisOuFoncier(pieces) ? 'les dates déclarées du foncier et du permis figurent en annexe A et ne sont pas reprises dans ce calendrier' : 'dates d’acte, de dépôt du permis et d’ouverture de chantier réelles : non renseignées'}.`
+      { type: 'paragraphe', texte: debutOp && origineDebut === 'declaree'
+        ? `Dates calculées à partir de la date prévue de démarrage des travaux déclarée par l’utilisateur (annexe A) : ${remontee}. Durées du calcul de trésorerie [H] ; ${datesDeclareesPermisOuFoncier(pieces) ? 'les dates déclarées du foncier et du permis figurent en annexe A et ne sont pas reprises dans ce calendrier' : 'dates d’acte et de dépôt du permis réelles : non renseignées'}.`
+        : debutOp
+        ? `Dates calculées à partir de la date prévue de démarrage des travaux fournie : ${remontee}. Durées du calcul de trésorerie ; dates d’acte et de dépôt du permis réelles : non renseignées.`
         : debut
-        ? `Dates calculées à partir de la date de démarrage fournie (mois 1 = ${libelleMois(0, debut)}). Durées du calcul de trésorerie ; dates d’acte, de dépôt du permis et d’ouverture de chantier réelles : non renseignées.`
-        : 'Calendrier exprimé en mois relatifs (mois 1 = premier mois de l’opération) : date de démarrage non renseignée. Durées du calcul de trésorerie ; dates d’acte, de dépôt du permis et d’ouverture de chantier : non renseignées.' },
+        ? `Calendrier exprimé en mois relatifs (mois 1 = premier mois de l’opération) : la date prévue de démarrage des travaux (${libelleMois(0, debut)}) n’a pas pu être placée, le calcul ne comportant aucun mois de travaux. Durées du calcul de trésorerie ; dates d’acte, de dépôt du permis et d’ouverture de chantier : non renseignées.`
+        : 'Calendrier exprimé en mois relatifs (mois 1 = premier mois de l’opération) : date de démarrage non renseignée (date prévue de démarrage des travaux). Durées du calcul de trésorerie ; dates d’acte, de dépôt du permis et d’ouverture de chantier : non renseignées.' },
       { type: 'tableau', titre: 'Phases de l’opération', tete: ['Phase', 'Durée', 'Période', 'Source'], lignes: phases.map((p) => [p.phase, p.duree, p.periode, p.source]) },
       { type: 'tableau', titre: 'Échéancier de trésorerie par trimestre (HT)', tete: ['Trimestre', 'Encaissements', 'Décaissements', 'Frais financiers', 'Apports fonds propres', 'Tirages crédit', 'Remboursements crédit', 'Encours fin'],
         lignes: [...ech.trimestres.map((q) => [q.libelle, eur(q.encaissements), eur(q.decaissements), eur(q.fraisFinanciers), eur(q.apports), eur(q.tirages), eur(q.remboursements), eur(q.encoursFin)]),
           ['Total', eur(ech.totaux.encaissements), eur(ech.totaux.decaissements), eur(ech.totaux.fraisFinanciers), eur(ech.totaux.apports), eur(ech.totaux.tirages), eur(ech.totaux.remboursements), '—']], derniereLigneTotal: true },
       { type: 'paragraphe', ton: 'discret', texte: `Trimestres agrégés à partir des mois du ${srcT}. Sommes de contrôle : ${ech.controle.detail.map((x) => `${x.libelle} (${eur(x.somme)} pour ${eur(x.cible)})`).join(' ; ')}. Chaque trimestre est arrondi à l’euro, les arrondis étant répartis pour que les totaux égalent ceux du bilan.` },
     ];
-    if (datesDeclareesPermisOuFoncier(pieces)) vigilance.push('Planning : les phases du calcul (acquisition, permis, délais de recours) partent du mois 1 avec les durées par défaut [H] ; elles ne reprennent pas les dates déclarées du foncier et du permis (annexe A) — calendrier à rapprocher.');
+    if (datesDeclareesPermisOuFoncier(pieces)) vigilance.push(debutOp
+      ? 'Planning : les phases du calcul antérieures aux travaux (acquisition, permis, délais de recours) sont remontées depuis la date prévue de démarrage des travaux avec les durées par défaut [H] ; elles ne reprennent pas les dates déclarées du foncier et du permis (annexe A) — calendrier à rapprocher.'
+      : 'Planning : les phases du calcul (acquisition, permis, délais de recours) partent du mois 1 avec les durées par défaut [H] ; elles ne reprennent pas les dates déclarées du foncier et du permis (annexe A) — calendrier à rapprocher.');
     if (!ech.controle.ok) vigilance.push('Échéancier : les sommes de contrôle des trimestres ne retrouvent pas exactement les totaux du bilan — à faire vérifier.');
   }
   return { elementsBilan: el, elementsPlanning: planning, vigilance, manques, tresorerie: t, echeancier: ech, apportDeclareUtilise: fpDeclare };

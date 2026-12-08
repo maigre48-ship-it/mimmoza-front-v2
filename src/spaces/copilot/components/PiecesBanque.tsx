@@ -1,7 +1,8 @@
 // src/spaces/copilot/components/PiecesBanque.tsx
 // BANQUE-PIECES-1 — Formulaire « Compléter le dossier banque », ouvert depuis DocumentsProjet.tsx : l'utilisateur
 // DÉCLARE les pièces que Mimmoza ne produit pas (maîtrise foncière, permis, affichage et délais de recours, pré-
-// commercialisation, garantie financière d'achèvement, porteur et références, contact, date de démarrage, apport,
+// commercialisation, garantie financière d'achèvement, porteur et références, contact, date prévue de démarrage des
+// travaux (D3 du 08/12/2026 ; l'aide d'un champ date, invisible en placeholder, est écrite sous le champ), apport,
 // crédit sollicité). Aucune pièce n'est obligatoire. Une valeur invalide n'est pas enregistrée (l'erreur est dite) ; une
 // incohérence est signalée, jamais corrigée. Validation, calculs et stockage : rendu/export/piecesDeclarees.ts (pur).
 // Le parent monte le formulaire avec key = clé de la conversation : changer de conversation repart de ses pièces.
@@ -63,6 +64,7 @@ export function PiecesBanque({ pieces, onChange, aujourdhui }: {
             </select>
           : <input id={id} type={c.type === 'date' ? 'date' : 'text'} inputMode={c.type === 'texte' || c.type === 'date' ? undefined : 'decimal'}
               value={brut[c.cle] ?? ''} placeholder={c.aide} aria-invalid={err ? true : undefined} onChange={(e) => saisir(c.cle, e.target.value)} />}
+        {c.type === 'date' && c.aide && <span style={{ color: '#5b5f78', fontSize: '0.85em' }}>{c.aide}</span>}
         {err && <span style={{ color: '#b91c1c', fontSize: '0.85em' }}>{err}</span>}
       </label>
     );

@@ -19,7 +19,8 @@ import { donneesProjetDepuisConversation, projetExploitable, type MessageProjet 
 import { modeleBrochure, recapitulatifBrochure, typologiesDepuisTexte, type ComplementsBrochure } from '../rendu/export/brochure';
 import type { NatureDocumentProjet } from '../rendu/export/exporterDossierProjet';
 import {
-  illustrationDuChoix, lireChoixIllustration, noteIllustrationCouverture, OPTIONS_ILLUSTRATION_COUVERTURE, type ChoixIllustrationCouverture,
+  CHOIX_AUTOMATIQUE, illustrationDuChoix, lireChoixIllustration, NOTE_SANS_ILLUSTRATION, noteIllustrationCouverture, OPTIONS_ILLUSTRATION_COUVERTURE,
+  visuelDuProjet, type ChoixIllustrationCouverture,
 } from '../rendu/export/couverture';
 import { clePiecesConversation, completude, complementsAvecContactDeclare, ecrirePiecesStockees, lirePiecesStockees, type PiecesDeclarees } from '../rendu/export/piecesDeclarees';
 import { PiecesBanque } from './PiecesBanque';
@@ -95,7 +96,9 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
   const cleIllu = useMemo(() => cleIllustration(messages), [messages]);
   const [illustration, setIllustration] = useState<ChoixIllustrationCouverture>(() => lireIllustration(cleIllu));
   useEffect(() => { setIllustration(lireIllustration(cleIllu)); }, [cleIllu]);
-  const noteIllustration = useMemo(() => noteIllustrationCouverture(donnees, illustration), [donnees, illustration]);
+  // BANQUE-RACCORD-1 : sans visuel réel et sans illustration choisie, le dossier banque n'a pas d'illustration (l'écran le dit).
+  const noteIllustration = useMemo(() => (illustration === CHOIX_AUTOMATIQUE && !visuelDuProjet(donnees.visuels)
+    ? NOTE_SANS_ILLUSTRATION : noteIllustrationCouverture(donnees, illustration)), [donnees, illustration]);
   if (!exploitable) return null;
   const modifierPieces = (p: PiecesDeclarees) => {
     setPieces(p);

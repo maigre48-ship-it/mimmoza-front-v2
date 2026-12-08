@@ -135,7 +135,8 @@ export const CHAMPS_PIECES: readonly DefinitionChamp[] = [
   { cle: 'contactNom', piece: 'contact', libelle: 'Nom du contact', type: 'texte' },
   { cle: 'contactTelephone', piece: 'contact', libelle: 'Téléphone', type: 'texte' },
   { cle: 'contactEmail', piece: 'contact', libelle: 'E-mail', type: 'texte' },
-  { cle: 'dateDemarrage', piece: 'demarrage', libelle: 'Date de démarrage prévue', type: 'date' },
+  // D3 (décision d'Albé du 08/12/2026) : date du DÉBUT DES TRAVAUX ; le calendrier du dossier place le premier mois des travaux à cette date.
+  { cle: 'dateDemarrage', piece: 'demarrage', libelle: 'Date prévue de démarrage des travaux', type: 'date', aide: 'ouverture du chantier ; les phases antérieures (acquisition, permis, délais de recours) sont remontées dans le calendrier' },
   { cle: 'apportFondsPropres', piece: 'apport', libelle: 'Apport en fonds propres prévu (€)', type: 'montant' },
   { cle: 'creditSollicite', piece: 'credit', libelle: 'Montant de crédit sollicité (€)', type: 'montant' },
 ];
