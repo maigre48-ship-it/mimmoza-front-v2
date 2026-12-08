@@ -108,6 +108,7 @@ import type { PromoteurMarcheData } from "../../shared/promoteurStudy.types";
 import { usePromoteurStudy } from "../../shared/usePromoteurStudy";
 import { CONDITIONS_SCORE, GO_SCORE, GRADE_D_SCORE } from "@/lib/scoring/decisionThresholds";
 import { messageErreur } from "@/components/ui/messageErreur";
+import { signalEvolutionPopulation } from "./utils/evolutionPopulation5ans";
 
 // ============================================
 // DEBUG FLAGS
@@ -2219,10 +2220,12 @@ function getEconomicMomentumV2(insee: InseeData | null): EconomicMomentumV2 {
   let score = 0;
   const notes: string[] = [];
 
-  if (evoPop != null) {
-    if (evoPop > 1)      { score += 2; notes.push(`pop. +${evoPop.toFixed(1)}%/an`); }
-    else if (evoPop > 0)  { score += 1; }
-    else if (evoPop < -0.5) { score -= 2; notes.push(`pop. ${evoPop.toFixed(1)}%/an`); }
+  // MARCHE-EVOPOP-1 : evoPop est une évolution TOTALE sur 5 ans (en %) ; les seuils ci-dessous sont annuels.
+  // signalEvolutionPopulation la convertit d'abord en équivalent annuel composé (utils/evolutionPopulation5ans.ts).
+  const signalPop = signalEvolutionPopulation(evoPop);
+  if (signalPop) {
+    score += signalPop.points;
+    if (signalPop.note) notes.push(signalPop.note);
   }
   if (evoRev != null) {
     if (evoRev > 2)      { score += 2; notes.push(`revenus +${evoRev.toFixed(1)}%/an`); }

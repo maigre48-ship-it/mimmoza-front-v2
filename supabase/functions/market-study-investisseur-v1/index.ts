@@ -263,6 +263,7 @@
 
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { lireEvolutionPopulationSocioeco } from "../_shared/insee/evolutionPopulation.ts";
 
 // ============================================================================
 // TYPES & CONSTANTS
@@ -1418,8 +1419,10 @@ async function fetchPopulationEvolution(codeInsee: string): Promise<{ evolution_
     const supabase = getSupabaseClient();
     const { data: statsRow } = await supabase.from("insee_communes_stats").select("*").eq("code_commune", codeInsee).limit(1).maybeSingle();
     if (statsRow) { const v = pickField(statsRow as Record<string, unknown>, 'evolution_population_5y'); if (v !== null) return { evolution_population_5y: v }; }
-    const { data: socioRow } = await supabase.from("insee_socioeco_communes").select("evolution_population_5y, evol_pop_5y, variation_pop_5y").eq("code_commune", codeInsee).limit(1).maybeSingle();
-    if (socioRow) { const v = pickFirstNumeric(socioRow as Record<string, unknown>, ['evolution_population_5y', 'evol_pop_5y', 'variation_pop_5y']); if (v !== null) return { evolution_population_5y: v }; }
+    // CORRECTIFS-AUDIT2-1 : la requête demandait aussi evol_pop_5y et variation_pop_5y, colonnes inexistantes
+    // (HTTP 400, évolution toujours vide). Lecture déléguée à _shared/insee/evolutionPopulation.ts.
+    const v = await lireEvolutionPopulationSocioeco(supabase, codeInsee);
+    if (v !== null) return { evolution_population_5y: v };
     return empty;
   } catch (e) { console.warn("[PopEvol] Exception:", e); return empty; }
 }
