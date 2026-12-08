@@ -10,6 +10,7 @@ import type { DocumentExport, ImageResolue } from './documentExport';
 import { dossierBanqueDepuisProjet } from './dossierBanque';
 import { couvertureDossierBanque, couvertureSansVisuel, ID_IMAGE_COUVERTURE, type CleIllustration } from './couverture';
 import { donneesProjetDepuisConversation, type MessageProjet } from './donneesProjet';
+import { clePiecesConversation, complementsAvecContactDeclare, lirePiecesStockees } from './piecesDeclarees';
 
 export type NatureDocumentProjet = 'dossier_banque' | 'brochure';
 
@@ -20,6 +21,9 @@ function telecharger(blob: Blob, nom: string) {
   document.body.appendChild(a); a.click(); a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+/** BANQUE-PIECES-1 : stockage du navigateur, null s'il est indisponible (navigation privée stricte, hors navigateur). */
+const stockageNavigateur = (): Storage | null => { try { return typeof window === 'undefined' ? null : window.localStorage; } catch { return null; } };
 
 /** Image du projet → JPEG ou PNG (redessinée sur un canevas si besoin, ex. WebP), avec ses dimensions. */
 async function lireImage(media: RefMedia): Promise<ImageResolue | null> {
@@ -66,10 +70,14 @@ async function imagesDu(d: DocumentExport): Promise<Map<string, ImageResolue>> {
 /** INTEGRATION-11 : illustration de couverture choisie par l'utilisateur (null = automatique ; sans effet si le projet a un visuel). */
 export interface OptionsExportDossier { readonly illustration?: CleIllustration | null }
 
-export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[], complements: ComplementsBrochure = {}, options: OptionsExportDossier = {}): Promise<DocumentExport> {
+export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[], complementsSaisis: ComplementsBrochure = {}, options: OptionsExportDossier = {}): Promise<DocumentExport> {
   const donnees = donneesProjetDepuisConversation(messages);
   const edite = new Date().toISOString().slice(0, 10);
-  let d = nature === 'dossier_banque' ? dossierBanqueDepuisProjet(donnees, edite) : brochureDepuisProjet(donnees, edite, complements);
+  // BANQUE-PIECES-1 : pièces déclarées de CETTE conversation (stockage du navigateur, écrit par « Compléter le dossier
+  // banque ») ; la brochure n'en reprend que le contact, et seulement si elle n'a pas déjà le sien.
+  const pieces = lirePiecesStockees(stockageNavigateur(), clePiecesConversation(messages));
+  const complements = complementsAvecContactDeclare(complementsSaisis, pieces);
+  let d = nature === 'dossier_banque' ? dossierBanqueDepuisProjet(donnees, edite, { pieces, dateDemarrage: pieces.dateDemarrage ?? null }) : brochureDepuisProjet(donnees, edite, complements);
   const images = await imagesDu(d);
   // COUVERTURE-1 : visuel réel du projet, sinon (ou s'il est illisible) illustration générique AVEC sa mention.
   if (d.couverture) {

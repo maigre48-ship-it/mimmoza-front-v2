@@ -11,6 +11,8 @@ import type { LigneContrainte, StatutContrainte } from '../../../../../supabase/
 import { DEFAUTS_PROGRAMME } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
 import { documentDepuisBloc } from './etudeMarcheDocument.ts';
 import { couvertureDossierBanque } from './couverture.ts';
+import { justificatifsAJoindre, manquesAvecPieces, piecesEffectives, sectionPiecesDeclarees, sectionPorteur } from './dossierBanquePieces.ts';
+import { aucunePiece, type PiecesDeclarees } from './piecesDeclarees.ts';
 import type { BilanProjet, DonneesProjet, HypotheseBilan } from './donneesProjet.ts';
 import {
   dateFr, eur, grouper, m2, NON_RENSEIGNE, nomFichierSur, nombre, pct, sansConforme, sourceLisible,
@@ -71,7 +73,14 @@ export function controleTotaux(b: BilanProjet): { sommePostes: number; ecartCout
   return { sommePostes: somme, ecartCout, ecartResultat, ok: Math.abs(ecartCout) <= 1 && Math.abs(ecartResultat) <= 1 };
 }
 
-export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string): DocumentExport {
+/**
+ * BANQUE-PIECES-1 — options facultatives du constructeur (sans options : sortie strictement identique à avant).
+ * `dateDemarrage` : date de démarrage DÉCLARÉE (AAAA-MM-JJ), aussi attendue par BANQUE-TRESORERIE-1 ; `pieces` : pièces
+ * déclarées dans « Compléter le dossier banque ».
+ */
+export interface OptionsDossierBanque { readonly dateDemarrage?: string | null; readonly pieces?: PiecesDeclarees | null }
+
+export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, options: OptionsDossierBanque = {}): DocumentExport {
   const sections: SectionDocument[] = [];
   const manques: string[] = [];
   const vigilance: string[] = [];
@@ -319,8 +328,14 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string): Do
     : [{ type: 'paragraphe', texte: 'Aucun point relevé automatiquement ; l’analyse du comité reste nécessaire.' }] });
 
   // ── 12. Données manquantes ──
-  const tousManques = [...manques, ...PIECES_BANCAIRES_NON_PRODUITES];
-  sections.push({ titre: '12. Données manquantes', elements: [{ type: 'puces', items: tousManques }] });
+  // BANQUE-PIECES-1 : sans pièce déclarée, exactement comme avant ; sinon seul ce qui manque encore, puis les justificatifs.
+  const pieces = piecesEffectives(options.pieces, options.dateDemarrage);
+  const sansPieces = aucunePiece(pieces);
+  const tousManques = sansPieces ? [...manques, ...PIECES_BANCAIRES_NON_PRODUITES] : manquesAvecPieces(manques, PIECES_BANCAIRES_NON_PRODUITES, pieces);
+  const justificatifs = sansPieces ? [] : justificatifsAJoindre(pieces);
+  sections.push({ titre: '12. Données manquantes', elements: [{ type: 'puces', items: tousManques },
+    ...(justificatifs.length ? [{ type: 'paragraphe', ton: 'fort', texte: 'Justificatifs à joindre pour les pièces déclarées par l’utilisateur (annexes A et B) :' } as const, { type: 'puces', items: justificatifs } as const] : [])] });
+  if (!sansPieces) for (const annexe of [sectionPiecesDeclarees(pieces, { caTtc: complet?.caTtc ?? null }), sectionPorteur(pieces)]) if (annexe) sections.push(annexe);
 
   const bandeau = [
     `Statut du dossier : ${complet ? 'bilan calculé' : b ? 'bilan à compléter' : 'bilan non renseigné'} · urbanisme ${d.urbanisme ? LIB_STATUT_GLOBAL[d.urbanisme.statutGlobal].toLowerCase() : 'non renseigné'} · marché ${d.marche ? 'renseigné' : 'non renseigné'}.`,
