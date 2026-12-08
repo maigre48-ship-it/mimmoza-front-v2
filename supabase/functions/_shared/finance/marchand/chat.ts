@@ -34,6 +34,7 @@ export const CHAT_BILAN_MARCHAND_SCHEMA = {
         complexite: { type: 'integer', minimum: 0, maximum: 4 },
         ...Object.fromEntries(OPTIONS.map((o) => [o, tri3])),
         humidite: { type: 'boolean' }, moe: { type: 'boolean' },
+        code_commune: { type: 'string', description: 'Code commune INSEE du bien (5 caractères) : coefficient régional Paris / Île-de-France / province. Absent : tarif province (zone inconnue).' },
       },
       required: ['surface_m2', 'gamme', 'niveau'],
     },
@@ -61,7 +62,11 @@ export const CHAT_BILAN_MARCHAND_SCHEMA = {
 const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const s = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
-/** Convertit l'entrée du tchat en entrées du moteur (aucun défaut chiffré ajouté ici). */
+/**
+ * Convertit l'entrée du tchat en entrées du moteur (aucun défaut chiffré ajouté ici).
+ * BILAN-INDICES-3 : `travaux_bareme.code_commune` (transmis par le modèle, ou complété par copilot-chat depuis le
+ * contexte du bien) fixe le coefficient régional ; absent → tarif province (« zone inconnue : tarif province »).
+ */
 export function entreesDepuisTchat(input: Record<string, unknown>): EntreesMarchand {
   const tb = input.travaux_bareme as Record<string, unknown> | undefined;
   let simulation: TravauxSimulationV1 | undefined;
@@ -70,7 +75,7 @@ export function entreesDepuisTchat(input: Record<string, unknown>): EntreesMarch
     simulation = {
       version: 1, mode: 'simple', range: (['eco', 'standard', 'premium'].includes(String(tb.gamme)) ? tb.gamme : 'standard') as TravauxSimulationV1['range'],
       renovationLevel: (['refresh', 'standard', 'heavy', 'full'].includes(String(tb.niveau)) ? tb.niveau : 'standard') as TravauxSimulationV1['renovationLevel'],
-      surfaceTotalM2: n(tb.surface_m2)!, complexity: Math.max(0, Math.min(4, Math.round(n(tb.complexite) ?? 0))) as TravauxSimulationV1['complexity'],
+      surfaceTotalM2: n(tb.surface_m2)!, codeCommune: s(tb.code_commune), complexity: Math.max(0, Math.min(4, Math.round(n(tb.complexite) ?? 0))) as TravauxSimulationV1['complexity'],
       options: {
         cuisineRefaire: opt('cuisineRefaire'), sdbRefaire: opt('sdbRefaire'), electricite: opt('electricite'), plomberie: opt('plomberie'),
         menuiseries: opt('menuiseries'), isolationThermique: opt('isolationThermique'), isolationPhonique: opt('isolationPhonique'),

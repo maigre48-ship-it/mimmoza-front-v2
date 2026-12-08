@@ -245,7 +245,7 @@ function calculer(e: EntreesMarchand, prixAchat: number) {
     simu = computeTravauxSimulation(e.travaux.simulation);
     travauxHT += simu.totalWithBuffer;
     poste('travaux.bareme', 'Travaux — barème du simulateur (aléas compris)', simu.totalWithBuffer,
-      `${fmt(simu.total)} HT × (1 + ${fmt(simu.bufferPct * 100)} % aléas), coef. complexité ${fmt(simu.complexityCoef)} inclus`, 'calcule',
+      `${fmt(simu.total)} HT × (1 + ${fmt(simu.bufferPct * 100)} % aléas), coef. complexité ${fmt(simu.complexityCoef)} inclus ; ${simu.mentionZone ?? 'zone inconnue : tarif province'} ; IPEA × ${fmt(simu.actualisationIpea?.coef ?? 1, 4)}`, 'calcule',
       'travaux/simulateur.ts (même calcul que la page Simulation travaux) ; barème = hypothèse interne Mimmoza');
   }
   for (const [i, d] of (e.travaux?.devis ?? []).entries()) {

@@ -7,13 +7,16 @@ import {
   setActiveCopilotContext,
 } from '@/spaces/copilot/store/activeCopilotContext.store';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { codeCommuneAJour } from "../../../marchand/services/codeCommuneDeal";
 import {
+  patchDeal,
   patchExecutionTravaux,
   patchRentabiliteForDeal,
   readMarchandSnapshot,
 } from "../../../marchand/shared/marchandSnapshot.store";
 // readMarchandSnapshot est aussi utilisé pour l'hydratation (voir hydrateFromSnapshot).
 import { computeTravauxSimulation } from "../../services/travauxCalculator.service";
+import { adresseGeocodable, codeCommuneDepuisAdresse, codeCommuneStocke } from "../../services/codeCommuneBien";
 import { TRAVAUX_PRICING_V1 } from "../../services/travauxPricing.config";
 import {
   addInvestisseurEvent,
@@ -278,6 +281,8 @@ interface HydratedState {
   surface: number;
   options: TravauxOptionsSimple;
   piecesUI: PieceUI[];
+  /** BILAN-INDICES-3 : code commune enregistré avec la simulation (coefficient régional). */
+  codeCommune?: string;
 }
 
 const VALID_RANGES: TravauxRange[] = ["eco", "standard", "premium"];
@@ -320,6 +325,22 @@ function readStoredTravauxInput(): TravauxSimulationV1 | undefined {
   }
 
   return undefined;
+}
+
+/** BILAN-INDICES-3 — bien actif (deal marchand en priorité, asset investisseur en repli) : code commune porté et
+ *  adresse géocodable. BILAN-INDICES-4 : pour un deal, code ENREGISTRÉ dans le deal (à jour de son adresse). */
+function lireBienActif(): { codeCommune?: string; adresse?: string; dealId?: string } {
+  try {
+    const ms = readMarchandSnapshot();
+    const deal = ms?.activeDealId && Array.isArray(ms.deals) ? ms.deals.find((d) => d.id === ms.activeDealId) : undefined;
+    if (deal) return { codeCommune: codeCommuneAJour(deal), adresse: adresseGeocodable(deal), dealId: deal.id };
+  } catch { /* repli investisseur */ }
+  try {
+    const snap = getInvestisseurSnapshot();
+    const asset = snap.activeProjectId ? snap.projects?.[snap.activeProjectId]?.asset : undefined;
+    if (asset) return { codeCommune: codeCommuneStocke(asset), adresse: adresseGeocodable(asset) };
+  } catch { /* aucun bien */ }
+  return {};
 }
 
 /** Surface de l'opportunité (le bien), pour pré-remplir quand aucune simulation
@@ -412,7 +433,7 @@ function hydrateFromSnapshot(): HydratedState | null {
     }
     if (mode === "expert" && piecesUI.length === 0) return null;
 
-    return { mode, range, renovationLevel, complexity, surface, options, piecesUI };
+    return { mode, range, renovationLevel, complexity, surface, options, piecesUI, codeCommune: typeof input.codeCommune === "string" ? input.codeCommune : undefined };
   } catch {
     return null;
   }
@@ -771,7 +792,8 @@ const LotsBreakdown: React.FC<{
   // Le moteur (computed.total / totalWithBuffer) applique ce coef. On le
   // réintègre ici pour que l'affichage soit cohérent avec ce qui est persisté
   // et lu par le Copilot (le coef complexité DOIT s'appliquer au total).
-  const coef = complexityCoef > 0 ? complexityCoef : 1;
+  // BILAN-INDICES-3 : le moteur applique aussi le coefficient régional et l'actualisation IPEA, avec la complexité.
+  const coef = (complexityCoef > 0 ? complexityCoef : 1) * (computed.coefRegional ?? 1) * (computed.actualisationIpea?.coef ?? 1);
   const filteredBase = activeLots.filter((l) => !disabledLots.has(l.code)).reduce((sum, l) => sum + l.amount, 0);
   const filteredTotal = Math.round(filteredBase * coef);
   const filteredBuffer = Math.round(filteredTotal * bufferPct);
@@ -801,6 +823,12 @@ const LotsBreakdown: React.FC<{
           <p className="text-xl font-bold text-gray-900 mt-1">{filteredCostPerM2 !== null ? fmtEuro(filteredCostPerM2) : "—"}</p>
         </div>
       </div>
+      {/* BILAN-INDICES-3 : zone du coefficient régional et actualisation IPEA */}
+      <p className="text-[11px] text-gray-500">
+        {computed.mentionZone ?? "zone inconnue : tarif province"}
+        {computed.zoneConnue ? " — coefficient régional à confirmer (non sourcé, validé par Albé le 08/12/2026)" : ""}
+        {computed.actualisationIpea ? ` · ${computed.actualisationIpea.mention}` : ""}
+      </p>
 
       {/* Actions */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -958,6 +986,22 @@ const SimulationTravauxPage: React.FC<Props> = ({ theme, breadcrumb }) => {
   const [options, setOptions] = useState<TravauxOptionsSimple>(h?.options ?? DEFAULT_OPTIONS);
   const [piecesUI, setPiecesUI] = useState<PieceUI[]>(h?.piecesUI ?? []);
   const [disabledLots, setDisabledLots] = useState<Set<string>>(new Set());
+  // BILAN-INDICES-3 : code commune du bien → coefficient régional du barème. BILAN-INDICES-4 : EN PRIORITÉ le code
+  // enregistré dans le deal (à jour de son adresse), sinon celui enregistré avec la simulation, sinon géocodage BAN de
+  // l'adresse du bien — enregistré alors dans le deal ; sans code : tarif province affiché.
+  const [codeCommune, setCodeCommune] = useState<string | undefined>(() => lireBienActif().codeCommune ?? h?.codeCommune);
+  useEffect(() => {
+    if (codeCommune) return;
+    const { adresse, dealId } = lireBienActif();
+    if (!adresse) return;
+    let vivant = true;
+    void codeCommuneDepuisAdresse(adresse).then((c) => {
+      if (!c) return;
+      if (dealId) patchDeal(dealId, { codeCommune: c, codeCommuneAdresse: adresse });
+      if (vivant) setCodeCommune(c);
+    });
+    return () => { vivant = false; };
+  }, [codeCommune]);
 
   const handleToggleLot = useCallback((code: string) => {
     if (code === "__reset__") { setDisabledLots(new Set()); return; }
@@ -977,8 +1021,8 @@ const SimulationTravauxPage: React.FC<Props> = ({ theme, breadcrumb }) => {
   const simulation = useMemo((): TravauxSimulationV1 => {
     const pieces = piecesUI.map(pieceUIToTravaux);
     const surfaceTotal = mode === "expert" ? pieces.reduce((acc, p) => acc + p.surfaceM2, 0) : surface;
-    return { version: 1, mode, range, renovationLevel, surfaceTotalM2: surfaceTotal, options, complexity, pieces, updatedAt: new Date().toISOString() };
-  }, [mode, range, renovationLevel, complexity, surface, options, piecesUI]);
+    return { version: 1, mode, range, renovationLevel, surfaceTotalM2: surfaceTotal, codeCommune, options, complexity, pieces, updatedAt: new Date().toISOString() };
+  }, [mode, range, renovationLevel, complexity, surface, options, piecesUI, codeCommune]);
 
   const result: ComputedTravaux = useMemo(() => computeTravauxSimulation(simulation), [simulation]);
 

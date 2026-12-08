@@ -21,7 +21,7 @@ import {
   TrendingUp,
   XCircle,
 } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 
 import CommitteeReviewTab from "./tabs/CommitteeReviewTab";
@@ -33,12 +33,15 @@ import InvestmentPackTab from "./tabs/InvestmentPackTab";
 import useMarchandSnapshotTick from "../../../marchand/shared/hooks/useMarchandSnapshotTick";
 import {
   ensureActiveDeal,
+  patchDeal,
   patchMarcheRisquesForDeal,
   readMarchandSnapshot,
+  reprendreCodesCommuneDesDeals,
   type MarchandDeal,
   type MarcheRisquesSaved,
   type RentabiliteSaved,
 } from "../../../marchand/shared/marchandSnapshot.store";
+import { adresseDuDeal } from "../../../marchand/services/codeCommuneDeal";
 
 import type { RentabiliteSnapshot } from "../../types/rentabilite.types";
 import { messageErreur } from "@/components/ui/messageErreur";
@@ -109,6 +112,11 @@ async function runRiskStudy(deal: MarchandDeal): Promise<void> {
   if (!adresseStr) throw new Error("Adresse du deal non renseignée");
   const geo = await geocodeAdresse(adresseStr);
   if (!geo) throw new Error("Impossible de géocoder l'adresse");
+  // BILAN-INDICES-4 : le code commune géocodé est enregistré dans le deal (coefficient régional du barème travaux).
+  const adresseDeal = adresseDuDeal(deal);
+  if (geo.citycode && adresseDeal && /^(\d{5}|2[AB]\d{3})$/.test(geo.citycode)) {
+    patchDeal(deal.id, { codeCommune: geo.citycode, codeCommuneAdresse: adresseDeal });
+  }
   const payload: Record<string, unknown> = { lat: geo.lat, lon: geo.lon, radius_km: 5 };
   if (geo.citycode) payload.commune_insee = geo.citycode;
   if (deal.address) payload.address = adresseStr;
@@ -550,6 +558,8 @@ function QualificationTab() {
 // ─── Page principale ──────────────────────────────────────────────────────────
 
 export default function DealCenterPage() {
+  // BILAN-INDICES-4 : reprise du code commune des deals existants (géocodage BAN, en tâche de fond).
+  useEffect(() => { reprendreCodesCommuneDesDeals(); }, []);
   const location = useLocation();
 
   const activeTab: TabId = useMemo(() => {

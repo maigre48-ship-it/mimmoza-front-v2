@@ -26,6 +26,7 @@ import {
 import {
   deleteDeal,
   readMarchandSnapshot,
+  reprendreCodesCommuneDesDeals,
   setActiveDeal,
   upsertDeal,
   type MarchandDeal,
@@ -509,6 +510,10 @@ export default function MarchandPipeline() {
   const zipFetchRef = useRef(0);
   const handoffConsumedRef = useRef(false);
   const [draftDeal, setDraftDeal] = useState<Deal | null>(null);
+
+  // BILAN-INDICES-4 : reprise du code commune des deals existants (géocodage BAN de leur adresse, en tâche de fond).
+  // Création et modification d'adresse : upsertDeal / patchDeal le géocodent eux-mêmes.
+  useEffect(() => { reprendreCodesCommuneDesDeals(); }, []);
 
   useEffect(() => {
     if (handoffConsumedRef.current) return;

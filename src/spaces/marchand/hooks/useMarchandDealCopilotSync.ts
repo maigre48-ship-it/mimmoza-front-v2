@@ -19,6 +19,7 @@ import {
   type ExecutionSaved,
   type MarchandDeal,
 } from '../shared/marchandSnapshot.store';
+import { champsCodeInseeDuDeal } from '../../copilot/lib/codeInseeDeal';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -88,6 +89,8 @@ export function useMarchandDealCopilotSync(pathname: string): void {
 
       if (deal) {
         const dealRef = buildDealRef(deal, exec);
+        // BILAN-INDICES-5 : code commune du deal dans le contexte de page, SEULEMENT sur la page d'un deal (origine « deal »).
+        const pageContextDeal = { ...pageContext, ...champsCodeInseeDuDeal(deal, pathname) };
 
         setActiveCopilotContext({
           vertical:    'marchand',
@@ -106,7 +109,7 @@ export function useMarchandDealCopilotSync(pathname: string): void {
           ),
           // Nouveaux champs V1.1
           activeDeal:  dealRef,
-          pageContext,
+          pageContext: pageContextDeal,
         });
       } else {
         // Pas de deal actif : on met à jour uniquement la route et le vertical

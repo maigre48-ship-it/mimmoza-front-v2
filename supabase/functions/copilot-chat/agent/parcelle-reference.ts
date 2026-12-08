@@ -133,6 +133,16 @@ export function parcelleReference(ctx: object): ParcelleReference | null {
   return e.conversation;
 }
 
+/**
+ * BILAN-INDICES-5 — état BRUT du lieu demandé dans la conversation (lecture seule) : parcelle résolue ce tour, adresse
+ * non confirmée ce tour, parcelle résolue au tour précédent. Contrairement à parcelleReference, une parcelle ouverte à
+ * l'écran ne masque rien : sert à savoir si l'utilisateur a demandé un lieu (garde du code commune du deal).
+ */
+export function etatLieuConversation(ctx: object): { ceTour: ParcelleReference | null; adresseNonConfirmeeCeTour: boolean; tourPrecedent: ParcelleReference | null } {
+  const e = ctx && typeof ctx === 'object' ? ETATS.get(ctx) : undefined;
+  return { ceTour: e?.tour ?? null, adresseNonConfirmeeCeTour: e?.tourNonConfirme ?? false, tourPrecedent: e?.conversation ?? null };
+}
+
 /** Point d'adresse (BAN) de la parcelle de référence, si `id` est bien cette parcelle : il est DANS la parcelle. */
 export function pointAdresseDeLaParcelle(ctx: object, id: string | null): { lat: number; lon: number } | null {
   const r = parcelleReference(ctx);
