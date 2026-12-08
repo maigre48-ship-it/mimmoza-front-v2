@@ -19,6 +19,8 @@ export interface ModuleSuitePlan {
     Promise<{ ok: boolean; graphe: Obj | null; avertissements: string[]; validation?: { schemaErrors?: unknown[]; errors?: unknown[] } }>;
   donneesCarte(plan: unknown, o?: { svg?: boolean }): Obj;
   blocPlan(plan: unknown): string;
+  /** LECTURE-PLANS-10 (facultatif : paquets plus anciens) : maquette de volumes d'un PLAN DE MASSE reconnu. */
+  versModeleMasse?(plan: unknown, o?: { reponses?: Obj }): { ok: true; modele: unknown; hypotheses: unknown; notes: string[] } | { ok: false; raison: string };
 }
 
 export function estModuleSuitePlan(m: unknown): m is ModuleSuitePlan {
@@ -37,7 +39,10 @@ export async function executerDepuisPlanReconnu(
   const resume = String(plan['resume'] ?? '');
   const carte = m.donneesCarte(plan, { svg: false });
   if (plan['statut'] === 'non-exploitable') return { status: 'partial', source, message: resume, data: { plan: carte, bloc: m.blocPlan(plan), enregistre: false } };
-  const mb = m.versModeleBatiment(plan, { reponses: entree.reponses ?? {} });
+  let mb = m.versModeleBatiment(plan, { reponses: entree.reponses ?? {} });
+  // LECTURE-PLANS-10 (comme outilChat.ts du Studio) : un plan de masse reconnu donne une maquette de VOLUMES.
+  const masse = plan['masse'] as Obj | null | undefined;
+  if (!mb.ok && masse && typeof masse === 'object' && masse['planche'] && m.versModeleMasse) mb = m.versModeleMasse(plan, { reponses: entree.reponses ?? {} });
   if (!mb.ok) return { status: 'partial', source, message: `${resume} Maquette non construite : ${mb.raison}`, data: { plan: carte, bloc: m.blocPlan(plan), enregistre: false } };
   let graphe: Obj | null = null;
   const av: string[] = [...mb.notes];
