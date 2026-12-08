@@ -15,6 +15,20 @@
 //     réanalysée par TypeScript ; même suite de jetons (nature et texte), mêmes sauts de ligne entre jetons
 //     (insertion automatique des points-virgules), aucune erreur de syntaxe — sinon le script S'ARRÊTE ;
 //   · .json : réécrit compact (JSON.stringify(JSON.parse(…))), contrôle d'égalité profonde ;
+//   · ALLÈGEMENT-CHAT-1, en plus, pour .ts / .mts / .js / .mjs (jamais .tsx / .jsx) :
+//       1. les ANNOTATIONS DE TYPE sont effacées (.ts / .mts) par l'effaceur officiel de Node
+//          (module.stripTypeScriptTypes, mode « strip » : les types deviennent des blancs, RIEN n'est réécrit ;
+//          c'est la transformation qu'applique Node à nos tests). Un fichier que l'effaceur refuse
+//          (enum, paramètre-propriété, namespace) garde ses types. Les « import type » disparaissent : les
+//          fichiers qui ne servaient qu'aux types ne partent plus ;
+//       2. une espace entre deux jetons est retirée quand elle ne les sépare pas (« a = b » → « a=b ») ;
+//          jamais un saut de ligne, jamais après import / export. Contrôles : mêmes jetons, mêmes sauts de
+//          ligne entre jetons, mêmes chemins suivis par la CLI ;
+//       3. contrôle de bout en bout : TypeScript compile la source et la copie en JavaScript ; les deux arbres
+//          doivent être identiques (parenthèses, virgules finales et « export {} » vide mis à part). Sinon
+//          le fichier REPLIE sur le compactage TAILLE-1 seul (sans 1 ni 2), et c'est noté au manifeste ;
+//       Node 22.18+ requis pour générer (stripTypeScriptTypes) ; sans lui, le script s'arrête (genererCopie,
+//       appelée par le test de taille sous Deno, se contente alors du compactage TAILLE-1 pour les .ts).
 //   · les sources ne sont JAMAIS modifiées. La copie est ignorée par git (.gitignore) et par ESLint.
 // supabase/config.toml fait pointer [functions.<f>] entrypoint vers cette copie : il faut donc la
 // (re)générer JUSTE AVANT chaque déploiement de la fonction (commande dans docs/mon-petit-promoteur/TAILLE-1-journal.md).
@@ -27,12 +41,13 @@
 // =============================================================================
 
 import { createHash } from "node:crypto";
+import * as moduleNode from "node:module";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import ts from "typescript";
-import { entreeSource, LIMITE_MIMMOZA, mesurerFonction } from "./taille-fonction.mjs";
+import { entreeSource, LIMITE_MIMMOZA, mesurerFonction, MOTIF_IMPORT } from "./taille-fonction.mjs";
 
 export const DOSSIER_DEPLOIEMENT = "supabase/.deploiement";
 export const NOM_MANIFESTE = "MANIFESTE-DEPLOIEMENT.json";
@@ -53,6 +68,12 @@ function jetons(sf) {
   const sortie = [];
   const visiter = (n) => {
     if (estJSDoc(n)) return; // un commentaire JSDoc est rangé dans l'arbre : c'est du blanc pour nous
+    if (n.kind === ts.SyntaxKind.EndOfFileToken) {
+      // ALLÈGEMENT-CHAT-1 : la fin de fichier est TOUJOURS un jeton, même quand un JSDoc s'y rattache
+      // (fichier de types dont il ne reste que des commentaires une fois les types effacés).
+      sortie.push({ kind: n.kind, debut: n.getStart(sf), fin: n.end });
+      return;
+    }
     const enfants = n.getChildren(sf);
     if (enfants.length === 0) {
       if (n.kind === ts.SyntaxKind.SyntaxList) return;
@@ -122,7 +143,12 @@ export function compacterScript(chemin, texte) {
     sortie += compacterBlanc(texte.slice(fin, j.debut), chemin) + texte.slice(j.debut, j.fin);
     fin = j.fin;
   }
-  // Contrôle : réanalyse de la copie, même suite de jetons, mêmes sauts de ligne entre jetons.
+  verifierMemesJetons(chemin, texte, a, sortie);
+  return sortie;
+}
+
+/** Contrôle : réanalyse de la copie, même suite de jetons (nature et texte), mêmes sauts de ligne entre jetons. */
+function verifierMemesJetons(chemin, texte, a, sortie) {
   const { jetons: b } = analyser(chemin, sortie);
   if (a.length !== b.length) throw new ControleEchoue(`${chemin} : ${a.length} jetons dans la source, ${b.length} dans la copie`);
   let finA = 0, finB = 0;
@@ -136,7 +162,6 @@ export function compacterScript(chemin, texte) {
     }
     finA = ja.fin; finB = jb.fin;
   }
-  return sortie;
 }
 
 export class ControleEchoue extends Error {}
@@ -148,9 +173,136 @@ export function compacterJson(chemin, texte) {
   return sortie;
 }
 
+// ── ALLÈGEMENT-CHAT-1 : effacement des types, resserrement des espaces, contrôle par compilation ──────────
+
+const effaceurNode = moduleNode.stripTypeScriptTypes;
+/** Vrai si ce Node sait effacer les types (module.stripTypeScriptTypes : Node 22.13+ ; on demande 22.18+). */
+export const EFFACEMENT_DISPONIBLE = typeof effaceurNode === "function";
+
+/** Efface les annotations de type (mode « strip » : blancs à la place, rien n'est réécrit). Lève si refus. */
+export function effacerTypes(texte) {
+  const emettre = process.emitWarning; // « ExperimentalWarning » de Node : tue pour garder la sortie lisible
+  process.emitWarning = () => {};
+  try {
+    return effaceurNode(texte, { mode: "strip" });
+  } finally {
+    process.emitWarning = emettre;
+  }
+}
+
+const CAR_MOT = /[A-Za-z0-9_$\\\u0080-\uFFFF]/;
+const CAR_OPERATEUR = "+-*/%&|^!~<>=?.:";
+
+/** L'espace entre deux jetons est-elle nécessaire ? Règle prudente : en cas de doute, oui. */
+function espaceUtile(prec, suiv, naturePrec) {
+  const x = prec[prec.length - 1];
+  const y = suiv[0];
+  if (x === undefined || y === undefined) return true;
+  if (prec === "import" || prec === "export") return true; // la CLI exige un blanc après import / export
+  if (CAR_MOT.test(x) && CAR_MOT.test(y)) return true; // « return x », « 1 in a »
+  if (naturePrec === ts.SyntaxKind.NumericLiteral && y === ".") return true; // « 1 .toString() »
+  if (CAR_OPERATEUR.includes(x) && CAR_OPERATEUR.includes(y)) return true; // « a - -b », « x ? .5 : 1 », « > = »
+  if (x === "/" || y === "/") return true; // division, expression régulière, « / / »
+  return false;
+}
+
+/** Retire les espaces inutiles entre deux jetons (jamais un saut de ligne) ; contrôle jeton à jeton. */
+export function resserrerScript(chemin, texte) {
+  const { jetons: a } = analyser(chemin, texte);
+  let sortie = "";
+  let fin = 0;
+  let prec = null;
+  for (const j of a) {
+    const blanc = texte.slice(fin, j.debut);
+    const t = texte.slice(j.debut, j.fin);
+    sortie += blanc === " " && prec !== null && !espaceUtile(prec.texte, t, prec.kind) ? "" : blanc;
+    sortie += t;
+    fin = j.fin;
+    prec = { texte: t, kind: j.kind };
+  }
+  sortie += texte.slice(fin);
+  verifierMemesJetons(chemin, texte, a, sortie);
+  return sortie;
+}
+
+/** Les chemins que la CLI suivrait dans ce texte (même filtre que taille-fonction.mjs), dans l'ordre. */
+export function cheminsSuivis(texte) {
+  const sortie = [];
+  for (const m of texte.matchAll(new RegExp(MOTIF_IMPORT.source, MOTIF_IMPORT.flags))) {
+    const brut = m[1] ?? m[2] ?? m[3];
+    if (brut === undefined) continue;
+    const c = brut.trim().replaceAll("\\", "/");
+    if (!c.slice(c.lastIndexOf("/") + 1).includes(".")) continue;
+    if (!c.startsWith("./") && !c.startsWith("../") && !c.startsWith("/") && !/^[A-Za-z]:\//.test(c)) continue;
+    sortie.push(c);
+  }
+  return sortie.join("\n");
+}
+
+const DRAPEAUX_SENS = ts.NodeFlags.Let | ts.NodeFlags.Const | ts.NodeFlags.Using | ts.NodeFlags.OptionalChain;
+
+/**
+ * Empreinte du JavaScript que TypeScript produit pour ce fichier (transpileModule, ESNext, sans commentaires) :
+ * l'arbre syntaxique de la sortie, parenthèses d'expression ignorées (l'arbre porte déjà la priorité),
+ * virgules finales ignorées, « export {} » vide ignoré. Deux fichiers de même empreinte s'exécutent pareil.
+ */
+export function empreinteJs(chemin, texte) {
+  const js = ts.transpileModule(texte, {
+    fileName: chemin,
+    reportDiagnostics: false,
+    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext, removeComments: true },
+  }).outputText;
+  const sf = ts.createSourceFile("empreinte.mjs", js, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  const sortie = [];
+  const visiter = (n) => {
+    while (n.kind === ts.SyntaxKind.ParenthesizedExpression) n = n.expression;
+    if (ts.isExportDeclaration(n) && !n.moduleSpecifier && n.exportClause && ts.isNamedExports(n.exportClause) && n.exportClause.elements.length === 0) return;
+    sortie.push(n.kind, n.flags & DRAPEAUX_SENS);
+    if (typeof n.operator === "number") sortie.push(`op${n.operator}`);
+    if (typeof n.token === "number") sortie.push(`tk${n.token}`);
+    if (typeof n.keywordToken === "number") sortie.push(`kw${n.keywordToken}`);
+    if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) sortie.push(JSON.stringify(n.text));
+    else if (n.kind !== ts.SyntaxKind.SourceFile && typeof n.text === "string") sortie.push(JSON.stringify(n.rawText ?? n.text)); // littéraux
+    sortie.push("(");
+    ts.forEachChild(n, visiter, (liste) => { sortie.push("["); liste.forEach(visiter); sortie.push("]"); });
+    sortie.push(")");
+  };
+  visiter(sf);
+  return sortie.join(" ");
+}
+
+/** Bilan de l'allègement, rempli par compacterFichier (manifeste). */
+export const nouveauBilan = () => ({ types_effaces: 0, types_gardes: [], resserres: 0, replis: [] });
+
 /** Transforme un fichier selon son extension (les autres sont recopiés tels quels). */
-export function compacterFichier(chemin, contenu) {
-  if (/\.(ts|tsx|mts|js|mjs|jsx)$/.test(chemin)) return Buffer.from(compacterScript(chemin, new TextDecoder().decode(contenu)), "utf8");
+export function compacterFichier(chemin, contenu, bilan = nouveauBilan()) {
+  if (/\.(ts|tsx|mts|js|mjs|jsx)$/.test(chemin)) {
+    const source = new TextDecoder().decode(contenu);
+    const prudent = compacterScript(chemin, source); // TAILLE-1 seul : c'est aussi le repli
+    let texte = source;
+    let efface = false;
+    if (EFFACEMENT_DISPONIBLE && /\.(ts|mts)$/.test(chemin) && !chemin.endsWith(".d.ts")) {
+      try {
+        texte = effacerTypes(source);
+        efface = true;
+      } catch {
+        bilan.types_gardes.push(chemin); // enum, paramètre-propriété, namespace : types gardés
+      }
+    }
+    let sortie = efface ? compacterScript(chemin, texte) : prudent;
+    let resserre = false;
+    if (!/\.(tsx|jsx)$/.test(chemin)) {
+      const r = resserrerScript(chemin, sortie);
+      if (cheminsSuivis(r) === cheminsSuivis(sortie)) { sortie = r; resserre = true; }
+    }
+    if (sortie !== prudent && empreinteJs(chemin, source) !== empreinteJs(chemin, sortie)) {
+      bilan.replis.push(chemin);
+      return Buffer.from(prudent, "utf8");
+    }
+    if (efface) bilan.types_effaces++;
+    if (resserre) bilan.resserres++;
+    return Buffer.from(sortie, "utf8");
+  }
   if (chemin.endsWith(".json")) return Buffer.from(compacterJson(chemin, new TextDecoder().decode(contenu)), "utf8");
   return Buffer.from(contenu);
 }
@@ -167,10 +319,11 @@ export function genererCopie(racineDepot, nomFonction) {
   const prefixe = `${DOSSIER_DEPLOIEMENT}/${nomFonction}`;
   const fichiers = new Map();
   const empreintes = {};
+  const bilan = nouveauBilan();
   for (const { chemin } of source.fichiers) {
     const brut = readFileSync(join(racine, chemin));
     empreintes[chemin] = sha256(brut);
-    fichiers.set(`${prefixe}/${chemin}`, compacterFichier(chemin, brut));
+    fichiers.set(`${prefixe}/${chemin}`, compacterFichier(chemin, brut, bilan));
   }
   const parAbsolu = new Map([...fichiers].map(([k, v]) => [resolve(racine, k), v]));
   const copie = mesurerFonction(racine, nomFonction, {
@@ -178,13 +331,20 @@ export function genererCopie(racineDepot, nomFonction) {
     lire: (c) => parAbsolu.get(c) ?? null,
   });
   const manquants = copie.avertissements.filter((a) => a.startsWith("failed to read file") && a.includes(`${prefixe}/`));
+  // ALLÈGEMENT-CHAT-1 : seuls les fichiers encore atteints depuis la copie partent (les fichiers de types
+  // purs ne sont plus importés) ; on n'écrit qu'eux.
+  const atteints = new Set(copie.fichiers.map((f) => f.chemin));
+  for (const k of [...fichiers.keys()]) if (!atteints.has(k)) fichiers.delete(k);
   const manifeste = {
     fonction: nomFonction,
-    genere_par: "scripts/preparer-deploiement.mjs (TAILLE-1)",
+    genere_par: "scripts/preparer-deploiement.mjs (TAILLE-1 + ALLÈGEMENT-CHAT-1)",
+    node: process.versions.node,
+    typescript: ts.version,
     source_octets: source.total,
     source_fichiers: source.nombre,
     copie_octets: copie.total,
     copie_fichiers: copie.nombre,
+    allegement: { ...bilan, sources_non_envoyees: source.nombre - copie.nombre },
     sources: empreintes,
   };
   return { source, copie, fichiers, manifeste, manquants };
@@ -196,6 +356,11 @@ function principal() {
   const iMax = args.indexOf("--max");
   const max = iMax >= 0 ? Number(args[iMax + 1]) : LIMITE_MIMMOZA;
   const racine = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  if (!EFFACEMENT_DISPONIBLE) {
+    // Sans l'effaceur, la copie garderait ses types : plus lourde, et différente de celle des autres postes.
+    console.error(`ÉCHEC : Node ${process.versions.node} ne sait pas effacer les types (module.stripTypeScriptTypes). Node 22.18+ requis.`);
+    process.exit(2);
+  }
   let g;
   try {
     g = genererCopie(racine, nom);
