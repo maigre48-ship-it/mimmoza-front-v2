@@ -5,8 +5,9 @@
  *
  * D7 (08/12) : l'étude marché / risques part en base sous forme RÉSUMÉE (resumerMarcheRisques), jamais brute.
  *
- * Ce module n'est branché NULLE PART : marchandSnapshot.store.ts reste la seule source tant que la bascule n'est pas
- * décidée (plan : docs/mon-petit-promoteur/DEALS-BASE-1-etude.md, § 6). Il ne contient que des fonctions pures
+ * DEALS-BASE-2 : utilisé par marchandDealsSync.ts (moteur) et le store, TOUJOURS derrière l'interrupteur
+ * VITE_DEALS_EN_BASE (éteint par défaut ; journal docs/mon-petit-promoteur/DEALS-BASE-2-journal.md).
+ * Il ne contient que des fonctions pures
  * (snapshot ⇄ lignes, plan de reprise) et une reprise qui reçoit son client Supabase en paramètre : aucun import du
  * client, aucun effet au chargement. L'interrupteur VITE_DEALS_EN_BASE vaut « éteint » s'il est absent.
  */
@@ -27,8 +28,15 @@ export const VERSION_SCHEMA_DEALS = 1;
 /** Taille d'un lot d'insertion lors de la reprise (une requête PostgREST par lot). */
 export const TAILLE_LOT_REPRISE = 20;
 
+/** DEALS-BASE-2 : forçage réservé aux tests unitaires (Node n'a pas import.meta.env). null = pas de forçage. */
+let forcageInterrupteur: boolean | null = null;
+export function forcerDealsEnBasePourTests(valeur: boolean | null): void {
+  forcageInterrupteur = valeur;
+}
+
 /** Interrupteur : « 1 » seulement l'allume. Absent, vide ou autre valeur → éteint. */
 export function dealsEnBaseActif(env?: Record<string, unknown> | null): boolean {
+  if (!env && forcageInterrupteur !== null) return forcageInterrupteur;
   const e = env ?? ((import.meta as unknown as { env?: Record<string, unknown> }).env ?? null);
   return !!e && e.VITE_DEALS_EN_BASE === "1";
 }

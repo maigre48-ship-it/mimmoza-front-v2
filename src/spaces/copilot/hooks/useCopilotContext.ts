@@ -10,6 +10,7 @@
 import { useCallback, useMemo } from 'react';
 import { useCopilotStore } from '../store/copilotStore';
 import { userStorage } from '@/lib/storage/userScopedStorage';
+import { lireSnapshotMarchandBrut } from '@/spaces/marchand/shared/marchandSnapshot.store';
 import type {
   MimmozaContext,
   ParcelContextRef,
@@ -100,7 +101,8 @@ function asPositiveInt(v: unknown): number | null {
 function readTravauxBudgetFromStorage(): number | null {
   // 1) Snapshot marchand
   try {
-    const ms = readScopedJson('mimmoza.marchand.snapshot.v1') as
+    // DEALS-BASE-2 : lu par le module du snapshot (même texte brut, même analyse), plus par la clé directe.
+    const ms = lireSnapshotMarchandBrut() as
       | {
           activeDealId?: string | null;
           executionByDeal?: Record<

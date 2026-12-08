@@ -1,9 +1,9 @@
 // src/spaces/marchand/services/dealUnlock.ts
 
-import { userStorage } from "@/lib/storage/userScopedStorage";
 import { supabase } from "../../../lib/supabase";
 import {
-  LS_MARCHAND_SNAPSHOT_V1,
+  ecrireSnapshotMarchandBrut,
+  lireSnapshotMarchandJson,
   type MarchandDeal,
   type MarchandSnapshotV1,
 } from "../shared/marchandSnapshot.store";
@@ -26,15 +26,17 @@ function createId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+// DEALS-BASE-2 : lecture et écriture par le module du snapshot (plus par la clé directe), à l'identique :
+// texte brut analysé ici, écriture brute + événement « mimmoza:marchand:snapshot » ; le module ajoute, quand
+// l'interrupteur VITE_DEALS_EN_BASE est allumé, la mise en file d'attente vers public.marchand_deals.
 function readSnapshot(): MarchandSnapshotV1 {
-  const raw = userStorage.getItem(LS_MARCHAND_SNAPSHOT_V1);
+  const raw = lireSnapshotMarchandJson();
   if (!raw) throw new Error("Snapshot Marchand introuvable.");
   return JSON.parse(raw) as MarchandSnapshotV1;
 }
 
 function writeSnapshot(snapshot: MarchandSnapshotV1): void {
-  userStorage.setItem(LS_MARCHAND_SNAPSHOT_V1, JSON.stringify(snapshot));
-  window.dispatchEvent(new CustomEvent("mimmoza:marchand:snapshot"));
+  ecrireSnapshotMarchandBrut(snapshot);
 }
 
 function getDealLabel(deal: MarchandDeal): string {
