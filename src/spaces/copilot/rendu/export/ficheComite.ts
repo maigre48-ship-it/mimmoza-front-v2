@@ -1,0 +1,214 @@
+// src/spaces/copilot/rendu/export/ficheComite.ts
+// =============================================================================
+// BANQUE-FICHE-1 (lot BANQUE-002 de l'audit AUDIT-BANQUE-1, § 3 défaut de forme n° 1) — Fiche de synthèse pour le
+// comité de crédit, en tête du dossier de financement (après la couverture, avant la section 1), sur UNE page.
+// Module PUR : il ne calcule rien de neuf. Il REPREND des valeurs déjà produites par l'assemblage du dossier
+// (dossierBanque.ts) : lignes du tableau de synthèse (section 1), lignes du tableau « Indicateurs du comité de crédit »
+// (section 7, dossierBanqueFinancement.ts), écart du prix de sortie au marché (section 5), points de vigilance
+// (section 11), et les pièces DÉCLARÉES par l'utilisateur (piecesDeclarees.ts, annexes A et B).
+// Règles : une valeur absente est « non renseignée » (accordée) ou « non déclarée » ; aucun point de vigilance n'est
+// créé (3 à 5 sont repris de la section 11) ; seuils = « seuil de vigilance Mimmoza » (SEUILS_COMITE,
+// SEUILS_ECART_PRIX_SORTIE) ; jamais « conforme », « purgé » ni « norme bancaire » ; aucune question ouverte.
+// Le rendu est celui du modèle générique (champ `fiche` du DocumentExport : documentExportPdf.ts, documentExportWord.ts).
+// =============================================================================
+import type { EcartPrixSortie } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
+import { LIB_SEUIL_MIMMOZA, SEUILS_COMITE, SEUILS_ECART_PRIX_SORTIE } from './dossierBanqueFinancement.ts';
+import {
+  delaisRecours, LIB_NATURE_FONCIER, LIB_STATUT_GFA, LIB_STATUT_PERMIS, LIB_STATUT_RECOURS, pieceRenseignee, type ClePiece, type PiecesDeclarees,
+} from './piecesDeclarees.ts';
+import {
+  dateFr, estNonRenseigne, eur, grouper, nonRenseignePour, pct, sansConforme, type ElementDocument, type Feu, type SectionDocument,
+} from './documentExport.ts';
+
+export const TITRE_FICHE_COMITE = 'Fiche de synthèse pour le comité de crédit';
+/** Nombre de points de vigilance repris de la section 11 : 5 au plus (3 au moins quand la section en compte assez). */
+export const POINTS_FICHE_MAX = 5;
+export const POINTS_FICHE_MIN = 3;
+export const LIB_DECLARE = 'déclaré';
+const NON_RENSEIGNE_LECTURE = 'non renseigné';
+const nonDeclare = (f = false, p = false) => `non déclaré${f ? 'e' : ''}${p ? 's' : ''}`;
+const declare = (f = false, p = false) => `${LIB_DECLARE}${f ? 'e' : ''}${p ? 's' : ''}`;
+
+export interface EntreesFiche {
+  readonly titreProjet: string;
+  readonly editeLe: string;
+  /** Pré-dossier (ni bilan complet ni parcelle) : dit dans le sous-titre de la fiche. */
+  readonly preDossier?: boolean;
+  /** Lignes [libellé, valeur, source] du tableau de synthèse (section 1), déjà accordées. */
+  readonly synthese: readonly (readonly string[])[];
+  /** Lignes du tableau « Indicateurs du comité de crédit » (section 7) : [indicateur, valeur, calcul, seuil, lecture] ; null = pas de bilan complet. */
+  readonly indicateurs: readonly (readonly string[])[] | null;
+  /** Écart du prix de sortie au marché (section 5) et alerte éventuelle (alerteEcartPrixSortie, seuils D2). */
+  readonly ecart: EcartPrixSortie | null;
+  readonly alerteEcart: string | null;
+  /** Prix de sortie retenu au bilan, déjà mis en forme (« 5 200 €/m² ») ; null = non renseigné. */
+  readonly prixRetenu: string | null;
+  /** Pièces effectives (déclarées par l'utilisateur ; objet vide = aucune). */
+  readonly pieces: PiecesDeclarees;
+  /** Points de vigilance de la section 11, dans leur ordre. */
+  readonly vigilance: readonly string[];
+  /** Date (JJ/MM/AAAA) du calcul du bilan, si connue. */
+  readonly dateCalcul: string | null;
+  /** Annexes A et B présentes (pièces déclarées). */
+  readonly annexes: boolean;
+}
+
+/** Valeur de la ligne `libelle` (début du libellé) du tableau de synthèse ; absente → forme accordée de « non renseigné ». */
+function valeurSynthese(lignes: readonly (readonly string[])[], libelle: string): string {
+  const l = lignes.find((x) => x[0] === libelle || x[0].startsWith(libelle));
+  return l && l[1] ? l[1] : nonRenseignePour(libelle);
+}
+
+/**
+ * Question ouverte du chat ou du moteur → constat (aucun « ? » dans la fiche). Forme connue : la base du prix
+ * (« … non précisée : TTC ou HT ? comparé tel quel » → « … non précisée, comparé tel quel »). Pure, idempotente.
+ */
+export function sansQuestionOuverte(t: string): string {
+  return t.replace(/\s*:\s*TTC ou HT\s*\?\s*/g, ', ').replace(/\s*\?/g, '');
+}
+
+/** Rang d'un point de vigilance pour la fiche (plus petit = plus important pour un comité). */
+const PRIORITES: readonly RegExp[] = [
+  /à confirmer avant envoi|à compléter avant envoi/,
+  /^Indicateurs : marge/,
+  /^Bilan : résultat prévisionnel/,
+  /^Indicateurs : fonds propres/,
+  /^(?:Indicateurs : pré-commercialisation|Pré-commercialisation)/,
+  /^Marché : prix de sortie retenu/,
+  /^Sensibilités/,
+  /^Financement/,
+  /^Bilan : Garantie financière d’achèvement/,
+  /^Risque constaté/,
+  /^Bilan : .* poste à 0 €/,
+  /^Marché/,
+  /^Urbanisme : \d+ point/,
+];
+const rang = (v: string) => { const i = PRIORITES.findIndex((re) => re.test(v)); return i < 0 ? PRIORITES.length : i; };
+
+/** 5 points de vigilance au plus, REPRIS de la section 11 (priorité du comité, puis ordre de la section). Pure. */
+export function pointsDeVigilanceFiche(vigilance: readonly string[]): string[] {
+  return vigilance.map((v, i) => ({ v, i, r: rang(v) })).sort((a, b) => a.r - b.r || a.i - b.i).slice(0, POINTS_FICHE_MAX)
+    .map((x) => sansQuestionOuverte(sansConforme(x.v)));
+}
+
+/** Feu d'un indicateur du comité, lu dans la colonne « Lecture » de la section 7 (aucun nouveau calcul). */
+function feuIndicateur(valeur: string, lecture: string): { texte: string; feu: Feu } {
+  if (estNonRenseigne(valeur) || /^non /.test(valeur)) return { texte: NON_RENSEIGNE_LECTURE, feu: 'neutre' };
+  if (lecture === 'au-delà du seuil de vigilance') return { texte: `au-dessus du ${LIB_SEUIL_MIMMOZA}`, feu: 'favorable' };
+  if (lecture === 'sous le seuil de vigilance') return { texte: `sous le ${LIB_SEUIL_MIMMOZA}`, feu: 'vigilance' };
+  return { texte: 'aucun seuil de vigilance défini', feu: 'neutre' };
+}
+
+/** Fiche de synthèse du comité (une page). Pure. */
+export function ficheComite(e: EntreesFiche): SectionDocument {
+  const p = e.pieces;
+  const s = e.synthese;
+  const v = (lib: string) => valeurSynthese(s, lib);
+  const el: ElementDocument[] = [{ type: 'paragraphe', ton: 'discret', texte: sousTitreFiche(e) }];
+
+  // ── Demande et porteur (montants et noms DÉCLARÉS) ──
+  const montantDeclare = (x: number | undefined) => (typeof x === 'number' && Number.isFinite(x) ? `${eur(x)} (${declare()})` : nonDeclare());
+  const duree = (p as { readonly creditDureeMois?: unknown }).creditDureeMois; // champ non saisi à ce jour (journal, « À raccorder »)
+  const net = (t: string | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
+  const societe = net(p.promoteurSociete), forme = net(p.promoteurForme), sccv = net(p.sccvNom);
+  const formeDejaDite = !!forme && societe.toLowerCase().split(/[\s,.()]+/).includes(forme.toLowerCase());
+  const demande: string[][] = [
+    ['Crédit sollicité', montantDeclare(p.creditSollicite), 'Société de promotion', societe ? `${societe}${forme && !formeDejaDite ? ` (${forme})` : ''} (${declare(true)})` : nonDeclare(true)],
+    ['Apport en fonds propres', montantDeclare(p.apportFondsPropres), 'SCCV de l’opération', sccv ? `${sccv} (${declare(true)})` : nonDeclare(true)],
+  ];
+  if (typeof duree === 'number' && Number.isFinite(duree) && duree > 0) demande.push(['Durée du crédit', `${grouper(duree)} mois (${declare(true)})`, '', '']);
+  el.push({ type: 'tableau', titre: 'Demande et porteur', tete: ['Demande', 'Valeur', 'Porteur', 'Valeur déclarée'], lignes: demande });
+
+  // ── Opération et chiffres clés (repris du tableau de synthèse, section 1) ──
+  el.push({ type: 'tableau', titre: 'Opération et chiffres clés', tete: ['Opération', 'Valeur', 'Chiffres clés', 'Montant'], lignes: [
+    ['Commune', v('Commune'), 'Chiffre d’affaires HT', v('Chiffre d’affaires HT')],
+    ['Parcelle', v('Parcelle (référence cadastrale)'), 'Chiffre d’affaires TTC', v('Chiffre d’affaires TTC')],
+    ['Surface de plancher (SDP)', v('Surface de plancher (SDP)'), 'Prix de revient (coût total HT)', v('Coût total HT (prix de revient)')],
+    ['Surface habitable (SHAB)', v('Surface habitable vendable (SHAB)'), 'Résultat avant impôt', v('Résultat avant impôt')],
+    ['Nombre de logements', v('Nombre de logements'), 'Marge sur CA HT', v('Marge sur chiffre d’affaires HT')],
+  ] });
+
+  // ── Indicateurs du comité et prix de sortie, avec feux ──
+  const ind: string[][] = [], feux: Feu[] = [];
+  const S = SEUILS_COMITE;
+  const seuilMin = (x: number | null) => (x === null ? 'aucun seuil défini' : `${pct(x)} minimum`);
+  const ligneInd = (libelle: string, re: RegExp, seuil: number | null) => {
+    const l = e.indicateurs?.find((x) => re.test(x[0]));
+    const valeur = l ? l[1] : nonRenseignePour(libelle);
+    const f = l ? feuIndicateur(valeur, l[4] ?? '—') : { texte: NON_RENSEIGNE_LECTURE, feu: 'neutre' as Feu };
+    ind.push([libelle, valeur, seuilMin(seuil), f.texte]);
+    feux.push(f.feu);
+  };
+  ligneInd('Marge / CA HT', /^Marge \/ chiffre d’affaires HT/, S.margeSurCaHtMinPct);
+  ligneInd('Fonds propres / prix de revient', /^Fonds propres \/ prix de revient/, S.fondsPropresSurPrixRevientMinPct);
+  // Pré-commercialisation : ligne de la section 7 ; sans bilan complet, part du CA DÉCLARÉE comparée au même seuil
+  // (même règle que la vigilance de la section 11, dossierBanqueFinancement.ts).
+  const preco = e.indicateurs?.find((x) => /^Pré-commercialisation/.test(x[0]));
+  const partDeclaree = typeof p.reservationsPctCa === 'number' && Number.isFinite(p.reservationsPctCa) ? p.reservationsPctCa : null;
+  if (preco || partDeclaree === null) ligneInd('Pré-commercialisation / CA TTC', /^Pré-commercialisation/, S.preCommercialisationSurCaTtcMinPct);
+  else {
+    const sous = partDeclaree < S.preCommercialisationSurCaTtcMinPct;
+    ind.push(['Pré-commercialisation / CA', `${pct(partDeclaree)} (${declare()}, taux non calculé)`, seuilMin(S.preCommercialisationSurCaTtcMinPct), sous ? `sous le ${LIB_SEUIL_MIMMOZA}` : `au-dessus du ${LIB_SEUIL_MIMMOZA}`]);
+    feux.push(sous ? 'vigilance' : 'favorable');
+  }
+  // Prix de sortie / marché (D2) : écart calculé en section 5 ; au-dessus du seuil = vigilance.
+  const ec = e.ecart;
+  if (ec && ec.statut === 'calcule' && ec.ecartPct !== null && ec.referenceUtilisee) {
+    const neuf = ec.referenceUtilisee === 'neuf';
+    const seuil = neuf ? SEUILS_ECART_PRIX_SORTIE.neufMaxPct : SEUILS_ECART_PRIX_SORTIE.ancienMaxPct;
+    ind.push(['Prix de sortie / marché', `${ec.ecartPct > 0 ? '+' : ''}${grouper(ec.ecartPct, 1)} % ${neuf ? 'par rapport au neuf (VEFA)' : 'par rapport à l’ancien (neuf non disponible)'}${ec.baseRetenue === null ? ', base du prix non précisée' : ''}`,
+      `+${seuil} % maximum (${neuf ? 'neuf' : 'ancien'})`, e.alerteEcart ? `au-dessus du ${LIB_SEUIL_MIMMOZA}` : `sous le ${LIB_SEUIL_MIMMOZA}`]);
+    feux.push(e.alerteEcart ? 'vigilance' : 'favorable');
+  } else {
+    ind.push(['Prix de sortie / marché', nonRenseignePour('Écart'), `+${SEUILS_ECART_PRIX_SORTIE.neufMaxPct} % (neuf) ou +${SEUILS_ECART_PRIX_SORTIE.ancienMaxPct} % (ancien) maximum`, NON_RENSEIGNE_LECTURE]);
+    feux.push('neutre');
+  }
+  el.push({ type: 'tableau', titre: 'Indicateurs du comité', tete: ['Indicateur', 'Valeur', 'Seuil de vigilance Mimmoza', 'Lecture'], lignes: ind, feux, colonneFeu: 3 });
+  el.push({ type: 'paragraphe', ton: 'discret', texte: `Prix de sortie retenu au bilan : ${e.prixRetenu ?? nonRenseignePour('prix')} ; marché (section 5) : ancien ${v('Prix de marché — ancien')}, neuf ${v('Prix de marché — neuf (VEFA)')}. Les seuils sont des seuils de vigilance Mimmoza, pas des exigences de la banque.` });
+
+  // ── État des pièces (déclaré / non déclaré) ──
+  const pieces: string[][] = [], feuxP: Feu[] = [];
+  const piece = (lib: string, cle: ClePiece, detail: () => string, f = false, pl = false) => {
+    const ok = pieceRenseignee(p, cle);
+    pieces.push([lib, ok ? declare(f, pl) : nonDeclare(f, pl), ok ? detail() || '—' : '—']);
+    feuxP.push(ok ? 'neutre' : 'vigilance');
+  };
+  piece('Maîtrise foncière', 'foncier', () => [p.foncierNature ? LIB_NATURE_FONCIER[p.foncierNature] : null, p.foncierDateSignature ? `signé le ${dateFr(p.foncierDateSignature)}` : null].filter(Boolean).join(', '), true);
+  piece('Permis de construire', 'permis', () => {
+    const r = delaisRecours(p);
+    const statut = [p.permisStatut ? LIB_STATUT_PERMIS[p.permisStatut] : null, p.permisDateObtention ? `le ${dateFr(p.permisDateObtention)}` : null].filter(Boolean).join(' ');
+    const recours = p.recoursStatut === 'recours' || p.recoursStatut === 'retrait' ? LIB_STATUT_RECOURS[p.recoursStatut]
+      : r.dateIndicative ? `date indicative de fin des délais de recours et de retrait : ${dateFr(r.dateIndicative)} (attestation de non-recours à joindre)`
+      : p.permisStatut === 'obtenu' ? 'date indicative de fin des délais de recours non calculée (date d’affichage ou d’obtention non renseignée)' : null;
+    return [statut, recours].filter(Boolean).join(' ; ');
+  });
+  piece('Garantie financière d’achèvement', 'gfa', () => [p.gfaStatut ? LIB_STATUT_GFA[p.gfaStatut] : null, net(p.gfaGarant) || null].filter(Boolean).join(' — '), true);
+  piece('Préventes (réservations)', 'precommercialisation', () => [typeof p.reservationsNombre === 'number' ? `${p.reservationsNombre} réservation${p.reservationsNombre > 1 ? 's' : ''}` : null,
+    typeof p.reservationsMontant === 'number' ? `${eur(p.reservationsMontant)} TTC` : null].filter(Boolean).join(', '), true, true);
+  el.push({ type: 'tableau', titre: 'État des pièces', tete: ['Pièce', 'État', 'Détail déclaré'], lignes: pieces, feux: feuxP, colonneFeu: 1 });
+
+  // ── Principaux points de vigilance (repris de la section 11, aucun créé) ──
+  const points = pointsDeVigilanceFiche(e.vigilance);
+  el.push({ type: 'paragraphe', ton: 'fort', texte: `Principaux points de vigilance (${points.length} sur ${e.vigilance.length} ; liste complète en section 11)` });
+  el.push(points.length ? { type: 'puces', items: points } : { type: 'paragraphe', texte: 'Aucun point relevé automatiquement ; l’analyse du comité reste nécessaire.' });
+
+  el.push({ type: 'paragraphe', ton: 'discret', texte: `Montants : calcul Mimmoza${e.dateCalcul ? ` du ${e.dateCalcul}` : ''}, repris sans recalcul (sections 1, 7 et 8). Valeurs « déclarées » : saisies par l’utilisateur, non vérifiées par Mimmoza${e.annexes ? ' (justificatifs à joindre : annexes A et B)' : ''}.${points.some((x) => x.includes('[H]')) ? ' [H] = hypothèse par défaut, à remplacer par une donnée de l’opération.' : ''}` });
+  return { titre: TITRE_FICHE_COMITE, elements: el };
+}
+
+/** Sous-titre de la fiche (nom du projet, mention pré-dossier, date d'édition). Pure. */
+export const sousTitreFiche = (e: Pick<EntreesFiche, 'titreProjet' | 'editeLe' | 'preDossier'>): string =>
+  `${e.titreProjet} · ${e.preDossier ? 'pré-dossier de financement · ' : ''}édition du ${dateFr(e.editeLe)}`;
+
+/** Tous les textes de la fiche (contrôles des tests). */
+export function textesFiche(f: SectionDocument): string[] {
+  const t: string[] = [f.titre];
+  for (const x of f.elements) {
+    if (x.type === 'paragraphe') t.push(x.texte);
+    else if (x.type === 'puces') t.push(...x.items);
+    else if (x.type === 'tableau') t.push(...(x.titre ? [x.titre] : []), ...x.tete, ...x.lignes.flat());
+    else if (x.type === 'encadre') t.push(...x.lignes);
+    else t.push(x.legende);
+  }
+  return t;
+}

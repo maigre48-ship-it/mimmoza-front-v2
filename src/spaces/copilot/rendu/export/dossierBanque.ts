@@ -12,6 +12,7 @@ import { DEFAUTS_PROGRAMME } from '../../../../../supabase/functions/_shared/fin
 import { documentDepuisBloc } from './etudeMarcheDocument.ts';
 import type { EcartPrixSortie } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
 import { couvertureDossierBanque } from './couverture.ts';
+import { ficheComite, TITRE_FICHE_COMITE } from './ficheComite.ts';
 import { datesDeclareesPermisOuFoncier, LIB_SEUIL_MIMMOZA, planFinancement, SEUILS_ECART_PRIX_SORTIE, type OptionsFinancement } from './dossierBanqueFinancement.ts';
 import { justificatifsAJoindre, manquesAvecPieces, piecesEffectives, sectionPiecesDeclarees, sectionPorteur } from './dossierBanquePieces.ts';
 import { aucunePiece } from './piecesDeclarees.ts';
@@ -47,6 +48,29 @@ export const PIECES_BANCAIRES_NON_PRODUITES: readonly string[] = [
   'Références et comptes de la société de promotion : non renseignés',
   'Date de démarrage de l’opération (calendrier daté) : non renseignée',
 ];
+
+/** BANQUE-FICHE-1 : titre du dossier insuffisant (ni bilan complet ni parcelle), en tête du document et sur la couverture. */
+export const TITRE_PRE_DOSSIER = 'Pré-dossier de financement';
+export const TITRE_DOSSIER = 'Dossier de financement';
+/** BANQUE-FICHE-1 : renvoi court en tête de la section 10 (la section reste en place : tests du lot DOSSIER-BANQUE-1). */
+export const RENVOI_HYPOTHESES = 'Section de référence, à lire comme une annexe : les hypothèses qui pèsent sur la décision sont reprises dans la fiche de synthèse et en section 11.';
+
+/**
+ * BANQUE-FICHE-1 § 3 : une question du moteur (`question_unique`) ou du chat ne figure jamais dans le dossier ; elle
+ * devient un CONSTAT « à confirmer avant envoi », placé en section 11 (et repris dans la fiche). Base du prix non
+ * précisée : constat dédié (prix et TVA lus dans les hypothèses du bilan). Autre question : constat générique, sans
+ * reprendre la question. Bilan partiel : les données manquantes, déjà listées, sont à compléter. Pure.
+ */
+export function constatDepuisQuestion(b: BilanProjet): string | null {
+  if (!b.question) return null;
+  if (b.etat !== 'complet') return `Bilan : calcul non abouti, ${b.manques.length ? `donnée(s) à fournir (${b.manques.join(', ')})` : 'donnée à fournir'} — à compléter avant envoi.`;
+  if (/\bTTC\b[\s\S]*\bHT\b|\bHT\b[\s\S]*\bTTC\b/.test(b.question)) {
+    const hP = hyp(b, 'prixVenteEurM2'), hT = hyp(b, 'tvaVentePct');
+    const tva = hT && typeof hT.valeur === 'number' ? `, TVA ${valeurHyp(hT)}` : '';
+    return `Prix de vente${hP ? ` (${valeurHyp(hP)})` : ''} : base de prix non précisée — à confirmer avant envoi (le calcul le retient TTC${tva}).`;
+  }
+  return 'Bilan : une précision demandée par le calcul est restée sans réponse dans la conversation — à confirmer avant envoi.';
+}
 
 export const valeurHyp = (h: { valeur: number | string | null; unite: string }): string => {
   if (h.valeur === null || h.valeur === undefined || h.valeur === '') return NON_RENSEIGNE;
@@ -165,7 +189,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   const ecartM = ind(/^Écart du prix de sortie retenu au marché$/);
   cle('Écart prix de sortie / marché', ecartM?.valeur ?? NON_RENSEIGNE, ecartM ? sourceLisible(ecartM.source) : '—');
   const enTete: ElementDocument[] = [{ type: 'tableau', tete: ['Indicateur', 'Valeur', 'Source'], lignes: cles }];
-  if (complet?.question) enTete.push({ type: 'encadre', ton: 'alerte', lignes: [`Point à confirmer : ${complet.question}`] });
+  // BANQUE-FICHE-1 § 3 : plus de « Point à confirmer : … ? » en synthèse ; la question devient un constat (section 11).
+  const constat = b ? constatDepuisQuestion(b) : null;
   sections.push({ titre: '1. Synthèse de l’opération', elements: enTete });
 
   // ── 2. Présentation de l'opération et de la parcelle ──
@@ -312,7 +337,7 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     if (complet.margeCiblePct !== null && complet.margePct !== null && complet.margePct < complet.margeCiblePct) vigilance.push(`Bilan : marge de ${pct(complet.margePct)} du CA HT, inférieure à la marge cible de ${pct(complet.margeCiblePct)}.`);
     if (complet.fondsPropres === null) manques.push('Fonds propres apportés : non renseignés (l’encours est porté par le crédit dans le calcul)');
   } else if (b && b.etat === 'partiel') {
-    bil.push({ type: 'encadre', ton: 'alerte', lignes: ['Bilan non calculé : données manquantes. Aucun montant n’est avancé.', ...b.manques.map((m) => `Manque : ${m}`), ...(b.question ? [`Question en attente : ${b.question}`] : [])] });
+    bil.push({ type: 'encadre', ton: 'alerte', lignes: ['Bilan non calculé : données manquantes. Aucun montant n’est avancé.', ...b.manques.map((m) => `Manque : ${m}`), ...(b.question ? ['Données à compléter avant envoi du dossier (section 11).'] : [])] });
     for (const m of b.manques) manques.push(`Bilan : ${m} — non renseigné`);
   } else if (d.syntheseFinanciere) {
     const s = d.syntheseFinanciere;
@@ -368,12 +393,14 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   }
   const nbH = hyps.filter((l) => l[2].startsWith('[H]') || l[3].startsWith('[H]')).length;
   sections.push({ titre: '10. Hypothèses et provenance des données', elements: hyps.length
-    ? [{ type: 'paragraphe', texte: `[H] = hypothèse par défaut ou non officielle, à remplacer par une donnée de l’opération. ${nbH} hypothèse(s) [H] sur ${hyps.length}.` },
+    ? [{ type: 'paragraphe', ton: 'discret', texte: RENVOI_HYPOTHESES },
+      { type: 'paragraphe', texte: `[H] = hypothèse par défaut ou non officielle, à remplacer par une donnée de l’opération. ${nbH} hypothèse(s) [H] sur ${hyps.length}.` },
       { type: 'tableau', tete: ['Hypothèse', 'Valeur', 'Provenance', 'Source'], lignes: hyps }]
     : [{ type: 'paragraphe', texte: 'Hypothèses du bilan : non renseignées.' }] });
   if (nbH) vigilance.push(`Hypothèses : ${nbH} valeur(s) par défaut [H] dans le bilan (section 10), à remplacer par les données de l’opération.`);
 
   vigilance.push(...fin.vigilance);
+  if (constat) vigilance.unshift(constat);
 
   // ── 11. Points de vigilance ──
   sections.push({ titre: '11. Points de vigilance', elements: vigilance.length
@@ -394,19 +421,34 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     ...(justificatifs.length ? [{ type: 'paragraphe', ton: 'fort', texte: 'Justificatifs à joindre pour les pièces déclarées par l’utilisateur (annexes A et B) :' } as const, { type: 'puces', items: justificatifs } as const] : [])] });
   if (!sansPieces) for (const annexe of [sectionPiecesDeclarees(pieces, { caTtc: complet?.caTtc ?? null, apportDeclareUtilise: fin.apportDeclareUtilise }), sectionPorteur(pieces)]) if (annexe) sections.push(annexe);
 
+  // ── BANQUE-FICHE-1 : fiche de synthèse (non numérotée, page à part), pré-dossier, sommaire ──
+  const preDossier = !complet && !d.parcelle;
+  const tabInd = fin.elementsBilan.find((e) => e.type === 'tableau' && e.titre === 'Indicateurs du comité de crédit');
+  const fiche = ficheComite({
+    titreProjet, editeLe, preDossier, synthese: cles,
+    indicateurs: tabInd && tabInd.type === 'tableau' ? tabInd.lignes : null,
+    ecart: marche?.confrontation.ecart ?? null, alerteEcart: alerteEcartPrixSortie(marche?.confrontation.ecart),
+    prixRetenu: hPrixM ? `${valeurHyp(hPrixM)}${baseM ? ` ${baseM}` : ' (base non précisée)'}` : null,
+    pieces, vigilance, dateCalcul: b?.calculeLe ? dateFr(b.calculeLe) : null, annexes: !sansPieces,
+  });
+  const titreDoc = preDossier ? TITRE_PRE_DOSSIER : TITRE_DOSSIER;
+  const couverture = couvertureDossierBanque(d, editeLe);
+
   const bandeau = [
     `Statut du dossier : ${complet ? 'bilan calculé' : b ? 'bilan à compléter' : 'bilan non renseigné'} · urbanisme ${d.urbanisme ? LIB_STATUT_GLOBAL[d.urbanisme.statutGlobal].toLowerCase() : 'non renseigné'} · marché ${d.marche ? 'renseigné' : 'non renseigné'}.`,
     'Document de travail établi à partir des données produites par Mimmoza : chaque chiffre porte sa source ; une donnée absente est indiquée « non renseignée ».',
   ];
   return {
     sujet: 'Dossier de financement',
-    titre: `Dossier de financement — ${titreProjet}`,
+    titre: `${titreDoc} — ${titreProjet}`,
     sousTitre: `Opération de promotion immobilière · Édition du ${dateFr(editeLe)} · Document destiné au comité de crédit`,
     bandeau, sections, manques: tousManques,
     // BANQUE-FORME-1 § 4 : légende « Lecture du document » en tête ([H], « calcul Mimmoza » et date du calcul).
     legende: legendeSources({ dateCalcul: b?.calculeLe ? dateFr(b.calculeLe) : null, hypotheses: true }),
     mention: 'Document établi automatiquement par Mimmoza à partir de données publiques et des hypothèses du porteur de projet. Il ne constitue ni une expertise, ni une estimation de valeur, ni un certificat d’urbanisme ; les règles d’urbanisme et les risques sont à vérifier par un professionnel. Les hypothèses marquées [H] sont des valeurs par défaut à remplacer par celles de l’opération.',
     nomFichier: `dossier-financement-${nomFichierSur(titreProjet)}-${editeLe.slice(0, 10)}`,
-    couverture: couvertureDossierBanque(d, editeLe),
+    couverture: preDossier ? { ...couverture, titre: TITRE_PRE_DOSSIER } : couverture,
+    fiche,
+    sommaire: [TITRE_FICHE_COMITE, ...sections.map((x) => x.titre)],
   };
 }

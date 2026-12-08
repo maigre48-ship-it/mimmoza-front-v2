@@ -16,12 +16,19 @@ export { dateFr, grouper };
 export type ElementDocument =
   | { readonly type: 'paragraphe'; readonly texte: string; readonly ton?: 'normal' | 'discret' | 'italique' | 'fort' }
   | { readonly type: 'puces'; readonly items: readonly string[]; readonly discret?: boolean }
-  | { readonly type: 'tableau'; readonly titre?: string; readonly tete: readonly string[]; readonly lignes: readonly (readonly string[])[]; readonly derniereLigneTotal?: boolean }
+  | {
+    readonly type: 'tableau'; readonly titre?: string; readonly tete: readonly string[]; readonly lignes: readonly (readonly string[])[]; readonly derniereLigneTotal?: boolean;
+    /** BANQUE-FICHE-1 : feu de chaque ligne (couleur de la cellule `colonneFeu`, pastille en PDF) ; absent = rendu inchangé. */
+    readonly feux?: readonly (Feu | null)[]; readonly colonneFeu?: number;
+  }
   | { readonly type: 'encadre'; readonly ton: 'alerte' | 'info'; readonly lignes: readonly string[] }
   /** Visuel du projet : `media` présent = fichier réel du projet (résolu à l'export) ; absent = emplacement prévu. */
   | { readonly type: 'visuel'; readonly id: string; readonly legende: string; readonly media: RefMedia | null };
 
 export interface SectionDocument { readonly titre: string; readonly elements: readonly ElementDocument[] }
+
+/** BANQUE-FICHE-1 : feu d'une ligne de tableau — favorable (vert), vigilance (orange), neutre (gris : non renseigné, déclaré, sans seuil). */
+export type Feu = 'favorable' | 'vigilance' | 'neutre';
 
 export interface DocumentExport {
   /** « Dossier de financement » ou « Brochure commerciale » (propriétés du fichier). */
@@ -43,6 +50,14 @@ export interface DocumentExport {
    * Absente = rendu inchangé.
    */
   readonly legende?: LegendeDocument;
+  /**
+   * BANQUE-FICHE-1 : fiche de synthèse NON numérotée, rendue sur sa propre page juste après la couverture (avant le titre
+   * du document et la section 1), en PDF et en Word. Absente = rendu inchangé. Hors `sections` (le dossier garde ses 12
+   * sections numérotées) et hors `textesDuDocument` (voir `textesDuDocumentComplet`).
+   */
+  readonly fiche?: SectionDocument;
+  /** BANQUE-FICHE-1 : sommaire court (titres des sections et annexes, sans numéro de page), rendu après la légende. */
+  readonly sommaire?: readonly string[];
 }
 
 /** BANQUE-FORME-1 : légende de lecture (titre court + une ligne par marque ou source abrégée). */
@@ -160,6 +175,17 @@ export function textesDuDocument(d: DocumentExport): string[] {
       else t.push(e.legende);
     }
   }
+  return t;
+}
+
+/**
+ * BANQUE-FICHE-1 : textes du document AVEC la fiche de synthèse et le sommaire (contrôles des tests : mots interdits,
+ * questions ouvertes). `textesDuDocument` reste celui des sections, verrouillé par les tests des lots précédents.
+ */
+export function textesDuDocumentComplet(d: DocumentExport): string[] {
+  const t = textesDuDocument(d);
+  if (d.sommaire) t.push(...d.sommaire);
+  if (d.fiche) t.push(...textesDuDocument({ ...d, bandeau: [], manques: [], legende: undefined, sommaire: undefined, fiche: undefined, sections: [d.fiche] }).slice(4));
   return t;
 }
 
