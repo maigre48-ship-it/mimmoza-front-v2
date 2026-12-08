@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BAREME_TRAVAUX_DATE_VALEUR, COEFFICIENTS_REGIONAUX_TRAVAUX, FOURCHETTES_NIVEAU_HT_M2, MENTION_COEFFICIENT_REGIONAL, PROFILS_NIVEAU,
+  BAREME_TRAVAUX_DATE_VALEUR, COEFFICIENTS_REGIONAUX_TRAVAUX, MENTION_COEFFICIENT_REGIONAL, PROFILS_NIVEAU, fourchetteNiveau,
   coefficientRegionalTravaux, prixPoste, regionDepuisCodeCommune,
 } from './bareme.ts';
 import { computeDefaultBufferPct, computeTravauxSimulation } from './simulateur.ts';
@@ -33,7 +33,8 @@ test('zone depuis le code commune : 75 Paris ; 77, 78, 91–95 Île-de-France ; 
 test('recalage : chaque niveau × zone × surface (40, 50, 60, 70, 80 m²) tombe dans la fourchette validée', () => {
   for (const niveau of NIVEAUX) for (const [zone, cc] of Object.entries(COMMUNES)) for (const s of [40, 50, 60, 70, 80]) {
     const r = computeTravauxSimulation(simu(niveau, s, cc));
-    const [lo, hi] = FOURCHETTES_NIVEAU_HT_M2[niveau][zone as keyof typeof COMMUNES];
+    // BILAN-INDICES-4 : fourchette selon la surface (complète < 45 m² relevée, décision d'Albé du 08/12/2026).
+    const [lo, hi] = fourchetteNiveau(niveau, zone as keyof typeof COMMUNES, s);
     assert.ok(r.costPerM2! >= lo && r.costPerM2! <= hi, `${niveau} ${zone} ${s} m² : ${r.costPerM2} hors [${lo}, ${hi}]`);
     assert.equal(r.region, zone);
   }

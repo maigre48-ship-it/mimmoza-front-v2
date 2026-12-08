@@ -13,7 +13,7 @@
 //   le dernier trimestre publié ; sans code commune exploitable, la sortie dit « zone inconnue : tarif province ».
 // =============================================================
 import {
-  BAREME_TRAVAUX_DATE_VALEUR, BAREME_TRAVAUX_VERSION, FOURCHETTES_NIVEAU_HT_M2, LIBELLES_NIVEAU, MENTION_COEFFICIENT_REGIONAL,
+  BAREME_TRAVAUX_DATE_VALEUR, BAREME_TRAVAUX_VERSION, LIBELLES_NIVEAU, fourchetteNiveau, MENTION_COEFFICIENT_REGIONAL,
   PROFILS_NIVEAU, actualisationIpea, coefficientRegionalTravaux, codeCommuneValide, mentionZoneTravaux, prixPackCuisine, prixPoste,
 } from '../_shared/finance/marchand/travaux/bareme.ts';
 import { computeTravauxSimulation } from '../_shared/finance/marchand/travaux/simulateur.ts';
@@ -202,7 +202,8 @@ export function compute(body: Body) {
     const rMed = (ratio.bas + ratio.haut) / 2;
     // Profil le plus proche parmi les fourchettes validées de la zone (rafraîchissement < partielle < complète < lourde).
     const ordre: RenovationLevel[] = ['refresh', 'standard', 'full', 'heavy'];
-    const niv = ordre.find((n) => rMed <= FOURCHETTES_NIVEAU_HT_M2[n][regional.region][1]) ?? 'heavy';
+    // BILAN-INDICES-4 : fourchette de la surface (complète des petits logements < 45 m², validée par Albé le 08/12/2026).
+    const niv = ordre.find((n) => rMed <= fourchetteNiveau(n, regional.region, surface)[1]) ?? 'heavy';
     coherence = LIBELLES_NIVEAU[niv];
   }
 

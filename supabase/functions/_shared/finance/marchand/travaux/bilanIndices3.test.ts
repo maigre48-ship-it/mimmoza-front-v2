@@ -5,8 +5,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BAREME_TRAVAUX_DATE_VALEUR, DERNIER_TRIMESTRE_IPEA, FOURCHETTES_NIVEAU_HT_M2, IPEA_RESIDENTIEL, MENTION_ZONE_INCONNUE, PROFILS_NIVEAU,
-  actualisationIpea, mentionZoneTravaux, prixPackCuisine, prixPoste,
+  BAREME_TRAVAUX_DATE_VALEUR, DERNIER_TRIMESTRE_IPEA, IPEA_RESIDENTIEL, MENTION_ZONE_INCONNUE, PROFILS_NIVEAU,
+  actualisationIpea, fourchetteNiveau, mentionZoneTravaux, prixPackCuisine, prixPoste,
 } from './bareme.ts';
 import { computeTravauxSimulation } from './simulateur.ts';
 import { entreesDepuisTchat, executerBilanMarchandTchat } from '../chat.ts';
@@ -35,7 +35,7 @@ test('36 totaux (4 niveaux × 3 zones × 40/60/80 m²) dans les fourchettes vali
   let n = 0;
   for (const niveau of ['refresh', 'standard', 'full', 'heavy'] as const) for (const [zone, cc] of Object.entries(C)) for (const s of [40, 60, 80]) {
     const v = computeTravauxSimulation(simu(niveau, s, cc)).costPerM2!;
-    const [lo, hi] = FOURCHETTES_NIVEAU_HT_M2[niveau][zone as keyof typeof C];
+    const [lo, hi] = fourchetteNiveau(niveau, zone as keyof typeof C, s); // BILAN-INDICES-4 : complète < 45 m² relevée
     assert.ok(v >= lo && v <= hi, `${niveau} ${zone} ${s} : ${v}`); n++;
   }
   assert.equal(n, 36);

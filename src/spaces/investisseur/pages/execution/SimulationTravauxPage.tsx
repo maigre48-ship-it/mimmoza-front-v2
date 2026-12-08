@@ -7,7 +7,9 @@ import {
   setActiveCopilotContext,
 } from '@/spaces/copilot/store/activeCopilotContext.store';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { codeCommuneAJour } from "../../../marchand/services/codeCommuneDeal";
 import {
+  patchDeal,
   patchExecutionTravaux,
   patchRentabiliteForDeal,
   readMarchandSnapshot,
@@ -326,12 +328,12 @@ function readStoredTravauxInput(): TravauxSimulationV1 | undefined {
 }
 
 /** BILAN-INDICES-3 — bien actif (deal marchand en priorité, asset investisseur en repli) : code commune porté et
- *  adresse géocodable. */
-function lireBienActif(): { codeCommune?: string; adresse?: string } {
+ *  adresse géocodable. BILAN-INDICES-4 : pour un deal, code ENREGISTRÉ dans le deal (à jour de son adresse). */
+function lireBienActif(): { codeCommune?: string; adresse?: string; dealId?: string } {
   try {
     const ms = readMarchandSnapshot();
     const deal = ms?.activeDealId && Array.isArray(ms.deals) ? ms.deals.find((d) => d.id === ms.activeDealId) : undefined;
-    if (deal) return { codeCommune: codeCommuneStocke(deal), adresse: adresseGeocodable(deal) };
+    if (deal) return { codeCommune: codeCommuneAJour(deal), adresse: adresseGeocodable(deal), dealId: deal.id };
   } catch { /* repli investisseur */ }
   try {
     const snap = getInvestisseurSnapshot();
@@ -984,15 +986,20 @@ const SimulationTravauxPage: React.FC<Props> = ({ theme, breadcrumb }) => {
   const [options, setOptions] = useState<TravauxOptionsSimple>(h?.options ?? DEFAULT_OPTIONS);
   const [piecesUI, setPiecesUI] = useState<PieceUI[]>(h?.piecesUI ?? []);
   const [disabledLots, setDisabledLots] = useState<Set<string>>(new Set());
-  // BILAN-INDICES-3 : code commune du bien → coefficient régional du barème. Code porté par le bien, sinon celui
-  // enregistré avec la simulation, sinon géocodage BAN de l'adresse du bien ; sans code : tarif province affiché.
+  // BILAN-INDICES-3 : code commune du bien → coefficient régional du barème. BILAN-INDICES-4 : EN PRIORITÉ le code
+  // enregistré dans le deal (à jour de son adresse), sinon celui enregistré avec la simulation, sinon géocodage BAN de
+  // l'adresse du bien — enregistré alors dans le deal ; sans code : tarif province affiché.
   const [codeCommune, setCodeCommune] = useState<string | undefined>(() => lireBienActif().codeCommune ?? h?.codeCommune);
   useEffect(() => {
     if (codeCommune) return;
-    const adresse = lireBienActif().adresse;
+    const { adresse, dealId } = lireBienActif();
     if (!adresse) return;
     let vivant = true;
-    void codeCommuneDepuisAdresse(adresse).then((c) => { if (vivant && c) setCodeCommune(c); });
+    void codeCommuneDepuisAdresse(adresse).then((c) => {
+      if (!c) return;
+      if (dealId) patchDeal(dealId, { codeCommune: c, codeCommuneAdresse: adresse });
+      if (vivant) setCodeCommune(c);
+    });
     return () => { vivant = false; };
   }, [codeCommune]);
 

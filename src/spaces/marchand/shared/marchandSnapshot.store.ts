@@ -10,6 +10,8 @@ import type {
   ComputedTravaux,
 } from "../../investisseur/shared/travauxSimulation.types";
 
+import { assurerCodeCommuneDeal, champsCodeCommune, reprendreCodesCommuneDeals } from "../services/codeCommuneDeal";
+
 import {
   setActiveDealId as setDealContextActiveDealId,
   type DealContextMeta,
@@ -44,6 +46,11 @@ export type MarchandDeal = {
   surfaceM2?: number;
   prixReventeCible?: number;
   note?: string;
+
+  /** BILAN-INDICES-4 : code commune INSEE du bien (coefficient régional du barème travaux), et l'adresse pour laquelle
+   *  il a été géocodé ; gardé seulement tant que l'adresse ne change pas (services/codeCommuneDeal.ts). */
+  codeCommune?: string;
+  codeCommuneAdresse?: string;
 
   premiumUnlocked?: boolean;
   premiumUnlockedAt?: string | null;
@@ -235,6 +242,8 @@ function sanitizeDeals(raw: unknown): MarchandDeal[] {
       surfaceM2: normalizeNumber(d.surfaceM2),
       prixReventeCible: normalizeNumber(d.prixReventeCible),
       note: normalizeString(d.note),
+      // BILAN-INDICES-4 : code commune conservé seulement s'il correspond à l'adresse actuelle.
+      ...champsCodeCommune({ address: d.address, zipCode: d.zipCode, city: d.city, codeCommune: d.codeCommune, codeCommuneAdresse: d.codeCommuneAdresse }),
       premiumUnlocked:
         typeof d.premiumUnlocked === "boolean" ? d.premiumUnlocked : undefined,
       premiumUnlockedAt:
@@ -451,6 +460,31 @@ export function patchDeal(
 
   writeSnapshot(nextSnapshot);
   syncDealContextFromSnapshot(nextSnapshot);
+  planifierCodeCommune(dealId);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// BILAN-INDICES-4 — code commune enregistré dans le deal (création, modification d'adresse, reprise)
+// ─────────────────────────────────────────────────────────────────────────────
+
+function enregistrerCodeCommune(dealId: string, champs: { codeCommune: string; codeCommuneAdresse: string }): void {
+  const d = getMarchandDealById(dealId);
+  // L'adresse a pu changer pendant le géocodage : on n'écrit que si elle est toujours celle qui a été géocodée.
+  if (!d || champsCodeCommune({ ...d, ...champs }).codeCommune !== champs.codeCommune) return;
+  patchDeal(dealId, champs);
+}
+
+/** Géocode (en tâche de fond, navigateur seulement) le deal dont le code commune manque ou ne correspond plus. */
+function planifierCodeCommune(dealId: string): void {
+  if (!isBrowser() || typeof fetch !== "function") return;
+  const d = getMarchandDealById(dealId);
+  if (d) void assurerCodeCommuneDeal(d, enregistrerCodeCommune);
+}
+
+/** Reprise des deals existants (au plus 20 par appel) : à lancer à l'ouverture du pipeline ou du Deal Center. */
+export function reprendreCodesCommuneDesDeals(): void {
+  if (!isBrowser() || typeof fetch !== "function") return;
+  void reprendreCodesCommuneDeals(readRaw().deals, enregistrerCodeCommune);
 }
 
 export function upsertDeal(deal: MarchandDeal): void {
@@ -497,6 +531,7 @@ export function upsertDeal(deal: MarchandDeal): void {
 
   writeSnapshot(nextSnapshot);
   syncDealContextFromSnapshot(nextSnapshot);
+  planifierCodeCommune(nextDeal.id);
 }
 
 export function setActiveDeal(dealId: string): void {
