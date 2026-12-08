@@ -61825,7 +61825,7 @@ function preparerPagePdf(p3, nomFichier) {
     notes.push(`${nomFichier} : ${rec.calques.length} calque(s) PDF ; par r\xF4le pr\xE9sum\xE9 : ${[...parRole].map(([k2, v2]) => `${k2} \u2192 ${v2.join(", ")}`).join(" ; ")}.`);
   }
   const limite = p3.traits.filter((t) => role(t.calque) === "limite"), cadastre = p3.traits.filter((t) => role(t.calque) === "cadastre"), dalles = p3.surfaces.filter((x2) => role(x2.calque) === "dalle");
-  const masse = limite.length || cadastre.length || dalles.length ? { limite, cadastre, dalles } : null;
+  const masse = limite.length || cadastre.length || dalles.length ? { limite, cadastre, dalles, zones: p3.surfaces.filter((x2) => role(x2.calque) === "piece") } : null;
   const constructif = rec.calques.some((c3) => ROLES_MURS.includes(c3.role) || c3.role === "mur-rideau");
   let page = p3;
   let zones = [];
@@ -62293,6 +62293,7 @@ function construireNiveaux(res, preps, ctx) {
   const niveaux = [];
   const vues = res.vues;
   vues.forEach((v2, rang2) => {
+    if (ctx.pagesMasse?.has(v2.page)) return;
     const prep = preps[v2.page - 1];
     const pageLue = res.pages[v2.page - 1];
     const k2 = pageLue?.echelle.metresParUnite ?? 1;
@@ -62616,6 +62617,132 @@ function lireMasse(m3, k2, nature, dx = 0, dy = 0) {
     source: `calques : limite de site (${m3.limite.length} traits), cadastre (${m3.cadastre.length} traits), dalles (${m3.dalles.length} remplissages)`
   };
 }
+var TITRE_PLAN_DE_MASSE = /\bplan\s+(?:de\s+)?masse\b/i;
+var TEXTE_NORD = /^\s*(?:N|nord)\s*$/i;
+var TEXTE_ACCES = /\bacc[eè]s\b|^\s*(?:entr[ée]es?|sorties?)\b/i;
+var TEXTE_STATIONNEMENT = /\b\d+\s+places?\b|\bstationnements?\b|\bparkings?\b|\bvoiries?\b/i;
+var NIVEAU_MASSE = /^(?:R\s*\+\s*(\d{1,2})(?:\s*\+\s*(?:C|A|combles?|attique))?|(RDC)|R\s*-\s*(\d))$/i;
+var ALTITUDE_NGF = /([+-]?\d{1,4}(?:[.,]\d{1,3})?)\s*(?:m\s*)?NGF\b|\bNGF\s*[:=]?\s*([+-]?\d{1,4}(?:[.,]\d{1,3})?)/i;
+var HAUTEUR_ECRITE = /^(?:H|HT|H\s*max(?:imale)?|hauteur(?:\s+max(?:imale)?)?)\s*[:=]?\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*m$/i;
+var DENOMINATEUR_MIN_PLAN_DE_MASSE = 400;
+function indicesPlanDeMasse(prep, denominateur, lue) {
+  if (!denominateur || denominateur < DENOMINATEUR_MIN_PLAN_DE_MASSE) return [];
+  const textes = prep.page.textes;
+  const forts = [], faibles = [];
+  const titre = textes.find((t) => t.contenu.trim().length <= 60 && TITRE_PLAN_DE_MASSE.test(t.contenu));
+  if (titre) forts.push(`titre \xAB ${titre.contenu.trim()} \xBB`);
+  if (lue?.limiteSite) forts.push(`limite de site ferm\xE9e (${fr4(lue.limiteSite.surface.valeur ?? 0, 0)} m\xB2)`);
+  if (lue?.parcelles.length) forts.push(`${lue.parcelles.length} parcelle(s) cadastrale(s)`);
+  if ((lue?.emprises.length ?? 0) >= 2) forts.push(`${lue.emprises.length} emprises b\xE2ties`);
+  if (!forts.length) return [];
+  if (textes.some((t) => TEXTE_NORD.test(t.contenu))) faibles.push("indication du nord");
+  const nA = textes.filter((t) => TEXTE_ACCES.test(t.contenu)).length;
+  if (nA) faibles.push(`${nA} mention(s) d\u2019acc\xE8s`);
+  const nS = textes.filter((t) => TEXTE_STATIONNEMENT.test(t.contenu)).length;
+  if (nS) faibles.push(`${nS} mention(s) de stationnement ou de voirie`);
+  const tous2 = [`\xE9chelle 1/${denominateur}`, ...forts, ...faibles];
+  return forts.length + faibles.length >= 2 ? tous2 : [];
+}
+function lirePlanDeMasse(lue, prep, k2, nature, zonesActives, vides, planche) {
+  const M2 = (q4) => ({ x: q4.x * k2, y: q4.y * k2 });
+  const ets = etiquettes(prep.page.textes, prep.hsp, k2);
+  const zonesBrutes = prep.masse?.zones ?? prep.zones ?? [];
+  const zones = zonesActives ? zonesBrutes.flatMap((z2) => {
+    if (!z2.anneaux.length) return [];
+    const r0 = z2.anneaux.reduce((b, x2) => aire6(x2) > aire6(b) ? x2 : b);
+    const dansR0 = z2.anneaux.filter((x2) => x2 !== r0 && x2.length >= 3 && aire6(x2) < aire6(r0) && x2.every((q4) => dedans3(q4, r0)));
+    const trous = dansR0.filter((x2) => !dansR0.some((y2) => y2 !== x2 && aire6(y2) > aire6(x2) && x2.every((q4) => dedans3(q4, y2))));
+    const r12 = trous.length ? anneauTroue(r0, trous) : null;
+    return [{ r: r0.map(M2), trous: 0 }, ...r12 ? [{ r: r12.map(M2), trous: trous.length }] : []].map((x2) => ({ ...x2, A: aire6(x2.r), calque: z2.calque, origine: z2.origine }));
+  }).filter((z2) => z2.A >= 0.5) : [];
+  const emprises = lue.emprises.map((x2) => x2.contour);
+  const pcR = (r5) => [[...r5.map((q4) => [q4.x, q4.y]), [r5[0].x, r5[0].y]]];
+  const airePc = (mp) => mp.reduce((t, pg) => t + pg.reduce((u5, r5, j) => {
+    const a3 = aire6(r5.slice(0, -1).map(([x2, y2]) => ({ x: x2, y: y2 })));
+    return u5 + (j ? -a3 : a3);
+  }, 0), 0);
+  const empriseDe = (q4, marge = 0) => {
+    const i = emprises.findIndex((r5) => dedans3(q4, r5));
+    if (i >= 0 || !marge) return i >= 0 ? i : null;
+    const j = emprises.map((r5, n16) => ({ n: n16, d: distanceAuContour2(q4, r5) })).filter((x2) => x2.d <= marge).sort((a3, b) => a3.d - b.d)[0];
+    return j ? j.n : null;
+  };
+  const ext = [], locaux = [];
+  const pris = /* @__PURE__ */ new Set();
+  for (const e of ets) {
+    if (!e.surface) continue;
+    const v2 = e.surface.v;
+    pris.add(e.surface.t.id);
+    if (e.nom) for (const id of e.nom.id.split("+")) pris.add(id);
+    const ok = (A5) => Math.abs(A5 - v2) <= 0.1 * v2;
+    const vide = vides.filter((x2) => dedans3(e.position, x2.anneau) && ok(x2.A)).sort((a3, b) => Math.abs(a3.A - v2) - Math.abs(b.A - v2))[0];
+    const zone = vide ? null : zones.filter((z2) => dedans3(e.position, z2.r) && ok(z2.A)).sort((a3, b) => Math.abs(a3.A - v2) - Math.abs(b.A - v2))[0];
+    const contour = vide ? vide.anneau : zone ? zone.r : null;
+    const surface = vide ? V2(r2(vide.A), vide.nature, vide.source) : zone ? V2(r2(zone.A), nature, `zone color\xE9e (calque \xAB ${zone.calque ?? "?"} \xBB, ${zone.origine}) : contour dessin\xE9 par le logiciel, aire ${fr4(zone.A)} m\xB2${zone.trous ? ` (moins ${zone.trous} trou(s))` : ""} concordante avec la surface \xE9crite`) : V2(null, "hypothese", "aucun contour ferm\xE9 ni zone color\xE9e d\u2019aire concordante");
+    const nomTxt = e.nom ? e.nom.contenu.trim() : e.code;
+    const dans3 = empriseDe(e.position) !== null || !!contour && emprises.some((r5) => {
+      try {
+        return airePc(index.intersection(pcR(r5), pcR(contour))) >= 0.5 * aire6(contour);
+      } catch {
+        return false;
+      }
+    });
+    const liste = dans3 ? locaux : ext;
+    liste.push({
+      id: `${dans3 ? "local" : "ext"}-${liste.length + 1}`,
+      code: e.code,
+      nom: nomTxt ? V2(nomTxt, "lu", `texte \xAB ${nomTxt} \xBB (${e.nom?.origine ?? "code"})`) : V2(null, "hypothese", "aucun nom lu"),
+      contour: contour ? contour.map((q4) => ({ x: r2(q4.x), y: r2(q4.y) })) : null,
+      surface,
+      surfaceEcrite: V2(v2, "lu", `texte \xAB ${e.surface.t.contenu.trim()} \xBB (${e.surface.t.origine})`),
+      position: { x: r2(e.position.x), y: r2(e.position.y) }
+    });
+  }
+  const hauteurs = [];
+  const acces = [];
+  for (const t of prep.page.textes) {
+    const c3 = t.contenu.trim().replace(/\s+/g, " ");
+    const q4 = M2(t.position);
+    const pos = { x: r2(q4.x), y: r2(q4.y) };
+    const n16 = NIVEAU_MASSE.exec(c3);
+    if (n16) {
+      hauteurs.push({ genre: "niveau", texte: c3, valeur: n16[1] ? Number(n16[1]) : n16[2] ? 0 : -Number(n16[3]), position: pos, emprise: empriseDe(q4, 2) });
+      continue;
+    }
+    const a3 = ALTITUDE_NGF.exec(c3);
+    if (a3) {
+      const x2 = Number((a3[1] ?? a3[2]).replace(",", "."));
+      if (Number.isFinite(x2)) hauteurs.push({ genre: "altitude-ngf", texte: c3, valeur: x2, position: pos, emprise: empriseDe(q4, 2) });
+      continue;
+    }
+    const h = HAUTEUR_ECRITE.exec(c3);
+    if (h) {
+      hauteurs.push({ genre: "hauteur", texte: c3, valeur: Number(h[1].replace(",", ".")), position: pos, emprise: empriseDe(q4, 2) });
+      continue;
+    }
+    if (c3.length <= 80 && TEXTE_ACCES.test(c3) && !pris.has(t.id)) {
+      const nat = /pi[ée]ton/i.test(c3) ? "pietons" : /logisti|livraison/i.test(c3) ? "logistique" : /pompier|secours/i.test(c3) ? "secours" : /v[ée]hicule|voiture|parking|stationnement|garage/i.test(c3) ? "vehicules" : "autre";
+      acces.push({ texte: c3, nature: nat, position: pos });
+    }
+  }
+  const emprisesLues = lue.emprises.map((x2, i) => {
+    const ns = hauteurs.filter((h) => h.genre === "niveau" && h.emprise === i && h.valeur >= 0);
+    if (!ns.length) return x2;
+    const haut = ns.reduce((b, h) => h.valeur > b.valeur ? h : b);
+    return { ...x2, niveauxHorsSol: V2(haut.valeur + 1, "deduit", `\xE9tiquette \xAB ${haut.texte} \xBB lue dans l\u2019emprise (${ns.length} \xE9tiquette(s) de niveau)`) };
+  });
+  const total = lue.emprises.reduce((s0, x2) => s0 + (x2.surface.valeur ?? 0), 0);
+  return {
+    ...lue,
+    emprises: emprisesLues,
+    planche,
+    empriseBatieTotale: V2(r2(total), lue.emprises[0]?.surface.nature ?? nature, `somme des ${lue.emprises.length} emprise(s) b\xE2tie(s)`),
+    espacesExterieurs: ext,
+    locauxEtiquetes: locaux,
+    niveauxEtHauteurs: hauteurs,
+    acces
+  };
+}
 function planDepuisPages(preps0, meta, o = {}) {
   const rep = o.reponses ?? {};
   const incertitudes = [];
@@ -62635,7 +62762,16 @@ function planDepuisPages(preps0, meta, o = {}) {
   else if (e.statut !== "mesure") incertitudes.push({ id: "inc-echelle", element: "echelle", gravite: e.statut === "a-confirmer" ? "bloquante" : "importante", message: `\xC9chelle ${e.statut === "deduit" ? "d\xE9duite" : "\xE0 confirmer"} : ${e.source}. Elle n\u2019a pas \xE9t\xE9 v\xE9rifi\xE9e par au moins deux cotes concordantes.` });
   const elementsSurface = new Set(res.rapport.conflits.filter((c3) => c3.genre === "surface-ecrite").map((c3) => c3.element));
   for (const c3 of res.rapport.conflits.filter((x2) => x2.genre !== "surface-ecrite")) incertitudes.push({ id: `inc-conflit-${c3.element}`, element: c3.element, gravite: c3.genre === "echelle" ? "bloquante" : "mineure", message: c3.message });
-  const ctx = { reponses: rep, incertitudes, zones: o.zonesCommeContours !== false };
+  const massesLues = /* @__PURE__ */ new Map();
+  preps.forEach((p3, i) => {
+    const pl = res.pages[i];
+    const km = pl?.echelle.metresParUnite ?? null;
+    if (!pl || !km || !pl.echelle.denominateur || pl.echelle.denominateur < DENOMINATEUR_MIN_PLAN_DE_MASSE) return;
+    const lue = p3.masse ? lireMasse(p3.masse, km, natureDe(pl.echelle.statut)) : null;
+    const indices = indicesPlanDeMasse(p3, pl.echelle.denominateur, lue);
+    if (indices.length) massesLues.set(i + 1, { lue, indices });
+  });
+  const ctx = { reponses: rep, incertitudes, zones: o.zonesCommeContours !== false, pagesMasse: new Set(massesLues.keys()) };
   const niveaux = construireNiveaux(res, preps, ctx);
   const elevations = lireAltitudesElevations(preps.flatMap((p3, i) => [...p3.page.textes, ...p3.hsp.map((h, j) => ({ id: `hsp${j}`, contenu: `HSP ${fr4(h.valeurM)}`, position: h.position, angleDeg: 0, hauteur: 0, largeur: 0, calque: null, origine: h.origine, confiance: 1 }))].map((t) => ({ ...t, id: `${i}|${t.id}` }))), (t) => {
     const i = Number(t.id.slice(0, t.id.indexOf("|")));
@@ -62660,7 +62796,8 @@ function planDepuisPages(preps0, meta, o = {}) {
     avertissements.push(`Coupes / fa\xE7ades : ${elevations.source} ; ${elevations.niveaux.map((x2) => `${x2.libelle} ${x2.altitude >= 0 ? "+" : ""}${fr4(x2.altitude)}${x2.ngf ? " NGF" : ""}`).join(", ") || "aucune altitude retenue"}${elevations.hsp !== null ? ` ; HSP ${fr4(elevations.hsp)} m` : ""}.`);
   }
   const avecMasse = preps.some((p3) => p3.masse && (p3.masse.limite.length || p3.masse.dalles.length));
-  if (!niveaux.length && e.metresParUnite !== null) incertitudes.push(avecMasse ? { id: "inc-murs", element: "plan", gravite: "mineure", message: "Plan de masse : aucun plan de niveau lisible (pas de murs reconnus) ; limite de site et emprises lues sur leurs calques." } : { id: "inc-murs", element: "plan", gravite: "bloquante", message: "Aucun mur reconnu : ce n\u2019est peut-\xEAtre pas un plan de niveau (plan de masse, fa\xE7ade, coupe, cartouche seul)." });
+  if (massesLues.size) incertitudes.push({ id: "inc-plan-de-masse", element: "plan", gravite: "mineure", message: `${[...massesLues].map(([pg, x2]) => `Page ${pg} lue comme PLAN DE MASSE (${x2.indices.join(", ")})`).join(" ; ")} : aucun niveau, mur ni pi\xE8ce n\u2019en est tir\xE9 ; emprises b\xE2ties, limite de site, espaces et locaux \xE9tiquet\xE9s, niveaux, hauteurs et acc\xE8s sont lus \xE0 part.` });
+  else if (!niveaux.length && e.metresParUnite !== null) incertitudes.push(avecMasse ? { id: "inc-murs", element: "plan", gravite: "mineure", message: "Plan de masse : aucun plan de niveau lisible (pas de murs reconnus) ; limite de site et emprises lues sur leurs calques." } : { id: "inc-murs", element: "plan", gravite: "bloquante", message: "Aucun mur reconnu : ce n\u2019est peut-\xEAtre pas un plan de niveau (plan de masse, fa\xE7ade, coupe, cartouche seul)." });
   const couverture2 = [r2(res.rapport.couverture.taux)];
   if (res.rapport.couverture.taux < 0.7 && niveaux.length) incertitudes.push({ id: "inc-couverture", element: "plan", gravite: "importante", message: `${Math.round((1 - res.rapport.couverture.taux) * 100)} % des traits de dessin ne sont expliqu\xE9s par aucun \xE9l\xE9ment reconnu : des murs ou des ouvertures peuvent manquer.` });
   const indexDessines = [...new Set(niveaux.map((n16) => n16.index.valeur ?? 0))];
@@ -62672,18 +62809,50 @@ function planDepuisPages(preps0, meta, o = {}) {
   }
   let masse = null;
   const iMasse = preps.findIndex((p3) => p3.masse);
-  if (iMasse >= 0) {
+  const pageMasse = [...massesLues.keys()][0];
+  if (pageMasse !== void 0) {
+    const pl = res.pages[pageMasse - 1];
+    const { lue, indices } = massesLues.get(pageMasse);
+    const base2 = lue ?? { limiteSite: null, parcelles: [], emprises: [], source: "aucun calque de limite de site, de cadastre ni de dalles" };
+    const km = pl.echelle.metresParUnite;
+    const prepM = preps[pageMasse - 1];
+    const vides = res.vues.filter((v2) => v2.page === pageMasse).flatMap((v2) => {
+      const { dx, dy } = v2.alignement;
+      const etsV = etiquettes(prepM.page.textes, prepM.hsp, km).map((e2) => ({ ...e2, position: { x: e2.position.x + dx, y: e2.position.y + dy }, secours: (e2.secours ?? []).map((q4) => ({ x: q4.x + dx, y: q4.y + dy })) }));
+      return reunirParOuvertures(res.pieces.filter((x2) => x2.vue === v2.id), res, v2.id, etsV, [], false, false).map((x2) => ({
+        anneau: x2.anneau.map((q4) => ({ x: q4.x - dx, y: q4.y - dy })),
+        A: x2.surfaceM2,
+        source: x2.geometrie.source,
+        nature: natureDe(x2.geometrie.statut)
+      }));
+    });
+    masse = lirePlanDeMasse(
+      base2,
+      prepM,
+      km,
+      natureDe(pl.echelle.statut),
+      ctx.zones,
+      vides,
+      { type: "plan-de-masse", page: pageMasse, denominateur: pl.echelle.denominateur, indices }
+    );
+    const sans = [...masse.espacesExterieurs ?? [], ...masse.locauxEtiquetes ?? []].filter((x2) => !x2.contour);
+    if (sans.length) incertitudes.push({ id: "inc-masse-sans-contour", element: "masse", gravite: "mineure", message: `${sans.length} espace(s) ou local(aux) \xE9tiquet\xE9(s) du plan de masse sans contour ferm\xE9 ni zone color\xE9e d\u2019aire concordante : seule leur surface \xC9CRITE est reprise (${sans.slice(0, 6).map((x2) => `${x2.nom.valeur ?? x2.code ?? "?"} ${fr4(x2.surfaceEcrite.valeur ?? 0)} m\xB2`).join(", ")}${sans.length > 6 ? ", \u2026" : ""}).` });
+    if (!masse.emprises.length) incertitudes.push({ id: "inc-masse-emprises", element: "masse", gravite: "importante", message: "Plan de masse : aucune emprise b\xE2tie lue (pas de calque des dalles) : l\u2019emprise des b\xE2timents est \xE0 confirmer." });
+  } else if (iMasse >= 0) {
     const pl = res.pages[iMasse];
     const km = pl?.echelle.metresParUnite ?? null;
     if (km) masse = lireMasse(preps[iMasse].masse, km, natureDe(pl.echelle.statut));
     else incertitudes.push({ id: "inc-masse", element: "masse", gravite: "importante", message: "Plan de masse : limite de site et emprises pr\xE9sentes sur leurs calques, mais aucune \xE9chelle fiable pour les mesurer." });
   }
   const adresse = o.adresse ? V2(o.adresse, "lu", "adresse donn\xE9e dans le chat") : null;
-  const questions = questionsDuPlan({ niveaux, nombreNiveaux, echelle: echelle2, adresse, questionsLecture: res.questions.filter((q4) => !elementsSurface.has(q4.element)), reponses: rep });
+  const vuesMasse = new Set(res.vues.filter((v2) => massesLues.has(v2.page)).map((v2) => v2.id));
+  const idsMasse = new Set([...res.murs, ...res.ouvertures, ...res.pieces, ...res.escaliers].filter((x2) => vuesMasse.has(x2.vue)).map((x2) => x2.id));
+  const deMasse = (el) => vuesMasse.size > 0 && (vuesMasse.has(el) || el.split(",").every((x2) => idsMasse.has(x2)));
+  const questions = questionsDuPlan({ niveaux, nombreNiveaux, echelle: echelle2, adresse, questionsLecture: res.questions.filter((q4) => !elementsSurface.has(q4.element) && !deMasse(q4.element)), reponses: rep });
   const bloquantes = incertitudes.filter((i) => i.gravite === "bloquante").length;
-  const statut = e.metresParUnite === null || !niveaux.some((n16) => n16.murs.length) && !(masse && (masse.limiteSite || masse.emprises.length)) ? "non-exploitable" : bloquantes || incertitudes.some((i) => i.id.startsWith("inc-fusion") || i.id === "inc-couverture") ? "partiel" : "exploitable";
+  const statut = e.metresParUnite === null || !niveaux.some((n16) => n16.murs.length) && !(masse && (masse.limiteSite || masse.emprises.length || masse.espacesExterieurs?.length || masse.locauxEtiquetes?.length)) ? "non-exploitable" : bloquantes || incertitudes.some((i) => i.id.startsWith("inc-fusion") || i.id === "inc-couverture") ? "partiel" : "exploitable";
   const nP = niveaux.reduce((s2, n16) => s2 + n16.pieces.length, 0), nM = niveaux.reduce((s2, n16) => s2 + n16.murs.length, 0), nO = niveaux.reduce((s2, n16) => s2 + n16.ouvertures.length, 0);
-  const resume = statut === "non-exploitable" ? `Plan \xAB ${meta.nom} \xBB non exploitable en l\u2019\xE9tat : ${incertitudes.filter((i) => i.gravite === "bloquante").map((i) => i.message).join(" ") || "rien de reconnu."}` : `Plan \xAB ${meta.nom} \xBB lu (${meta.description}) : ${niveaux.length} niveau(x) dessin\xE9(s), ${nM} murs, ${nO} ouvertures, ${nP} pi\xE8ces ; \xE9chelle ${echelle2.metresParUnite.nature === "mesure" ? "v\xE9rifi\xE9e sur les cotes" : echelle2.metresParUnite.nature === "deduit" ? "d\xE9duite" : "\xE0 confirmer"}.${masse ? ` Plan de masse : ${masse.limiteSite ? `limite de site ${fr4(masse.limiteSite.surface.valeur ?? 0, 0)} m\xB2` : "limite de site non ferm\xE9e"}, ${masse.parcelles.length} parcelle(s) cadastrale(s), ${masse.emprises.length} emprise(s) de b\xE2timent (${masse.emprises.map((x2) => `${fr4(x2.surface.valeur ?? 0, 0)} m\xB2`).join(", ")}).` : ""} ${incertitudes.length} incertitude(s), dont ${bloquantes} bloquante(s) ; ${questions.length} question(s).`;
+  const resume = statut === "non-exploitable" ? `Plan \xAB ${meta.nom} \xBB non exploitable en l\u2019\xE9tat : ${incertitudes.filter((i) => i.gravite === "bloquante").map((i) => i.message).join(" ") || "rien de reconnu."}` : `Plan \xAB ${meta.nom} \xBB lu (${meta.description}) : ${niveaux.length} niveau(x) dessin\xE9(s), ${nM} murs, ${nO} ouvertures, ${nP} pi\xE8ces ; \xE9chelle ${echelle2.metresParUnite.nature === "mesure" ? "v\xE9rifi\xE9e sur les cotes" : echelle2.metresParUnite.nature === "deduit" ? "d\xE9duite" : "\xE0 confirmer"}.${masse ? ` Plan de masse : ${masse.limiteSite ? `limite de site ${fr4(masse.limiteSite.surface.valeur ?? 0, 0)} m\xB2` : "limite de site non ferm\xE9e"}, ${masse.parcelles.length} parcelle(s) cadastrale(s), ${masse.emprises.length} emprise(s) de b\xE2timent (${masse.emprises.map((x2) => `${fr4(x2.surface.valeur ?? 0, 0)} m\xB2`).join(", ")}).${masse.planche ? ` Planche lue comme PLAN DE MASSE (aucune pi\xE8ce de niveau) : ${masse.espacesExterieurs?.length ?? 0} espace(s) ext\xE9rieur(s) \xE9tiquet\xE9(s) (${fr4((masse.espacesExterieurs ?? []).reduce((t, x2) => t + (x2.surfaceEcrite.valeur ?? 0), 0), 0)} m\xB2 \xE9crits), ${masse.locauxEtiquetes?.length ?? 0} local(aux) \xE9tiquet\xE9(s) dans les emprises, ${masse.niveauxEtHauteurs?.length ?? 0} \xE9tiquette(s) de niveau ou de hauteur, ${masse.acces?.length ?? 0} acc\xE8s.` : ""}` : ""} ${incertitudes.length} incertitude(s), dont ${bloquantes} bloquante(s) ; ${questions.length} question(s).`;
   return {
     version: PLAN_RECONNU_VERSION,
     statut,
@@ -63937,6 +64106,7 @@ var TYPE2 = { fenetre: "fenetre", "porte-fenetre": "porte_fenetre", porte: "port
 function versModeleBatiment(plan, o = {}) {
   const rep = o.reponses ?? {};
   const avecContour = plan.niveaux.filter((n16) => n16.contourExterieur && n16.contourExterieur.length >= 3);
+  if (!avecContour.length && plan.masse?.planche) return { ok: false, raison: `Plan de masse : aucun plan de niveau, donc pas de maquette ; ${plan.masse.emprises.length} emprise(s) b\xE2tie(s) lue(s) (${plan.masse.emprises.slice(0, 6).map((x2) => `${Math.round(x2.surface.valeur ?? 0)} m\xB2`).join(", ")}). D\xE9posez les plans de niveau pour la maquette.` };
   if (!avecContour.length) return { ok: false, raison: "Aucun contour ext\xE9rieur reconnu : pas de maquette possible." };
   const ref = [...avecContour].sort((a3, b) => Math.abs(a3.index.valeur ?? 0) - Math.abs(b.index.valeur ?? 0))[0];
   const contour = simplifierContour(ref.contourExterieur);
@@ -71194,7 +71364,23 @@ function donneesCarte(plan, o = {}) {
     incertitudes: plan.incertitudes.slice(0, o.maxIncertitudes ?? 12).map((i) => ({ gravite: i.gravite, message: i.message })),
     incertitudesEnPlus: Math.max(0, plan.incertitudes.length - (o.maxIncertitudes ?? 12)),
     questions: plan.questions.slice(0, o.maxQuestions ?? 6).map((q4) => ({ id: q4.id, cle: q4.cle, priorite: q4.priorite, question: q4.question, choix: q4.choix, proposition: q4.proposition })),
-    questionsEnPlus: Math.max(0, plan.questions.length - (o.maxQuestions ?? 6))
+    questionsEnPlus: Math.max(0, plan.questions.length - (o.maxQuestions ?? 6)),
+    // LECTURE-PLANS-9 : plan de masse RECONNU seulement (clé absente sinon) : ce qui compte pour un promoteur, borné.
+    ...plan.masse?.planche ? { masse: carteMasse(plan.masse) } : {}
+  };
+}
+function carteMasse(m3) {
+  const esp = (x2) => ({ code: x2.code, nom: x2.nom.valeur, surfaceEcrite: x2.surfaceEcrite.valeur, isole: x2.contour !== null });
+  const loc = m3.locauxEtiquetes ?? [];
+  return {
+    indices: m3.planche?.indices ?? [],
+    limiteSite: m3.limiteSite?.surface.valeur ?? null,
+    empriseBatieTotale: m3.empriseBatieTotale?.valeur ?? null,
+    emprises: m3.emprises.slice(0, 20).map((x2) => ({ surface: x2.surface.valeur, niveauxHorsSol: x2.niveauxHorsSol?.valeur ?? null })),
+    espacesExterieurs: (m3.espacesExterieurs ?? []).slice(0, 40).map(esp),
+    locauxEtiquetes: { nombre: loc.length, sommeEcrite: Math.round(loc.reduce((s2, x2) => s2 + (x2.surfaceEcrite.valeur ?? 0), 0) * 100) / 100 },
+    niveauxEtHauteurs: (m3.niveauxEtHauteurs ?? []).slice(0, 20).map((x2) => ({ genre: x2.genre, texte: x2.texte, emprise: x2.emprise })),
+    acces: (m3.acces ?? []).slice(0, 10).map((x2) => ({ texte: x2.texte, nature: x2.nature }))
   };
 }
 function blocPlan(plan) {
@@ -71471,6 +71657,7 @@ async function executerAnalyserPlan(entree, d3) {
 }
 export {
   BLOC_PLAN_LANGUE,
+  DENOMINATEUR_MIN_PLAN_DE_MASSE,
   EXTENSION_IMPORT,
   GENRES_CORRECTION,
   HYPOTHESES_DEFAUT,
@@ -71500,6 +71687,7 @@ export {
   enrichirPageDxf,
   executerAnalyserPlan,
   identifierPlan,
+  indicesPlanDeMasse,
   lireCorrection,
   lireMasse,
   lireMetaImage,
