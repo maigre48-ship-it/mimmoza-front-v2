@@ -42,7 +42,8 @@ export interface MasseCarte {
   readonly indices: readonly string[];
   readonly limiteSite: number | null;
   readonly empriseBatieTotale: number | null;
-  readonly emprises: readonly { readonly surface: number | null; readonly niveauxHorsSol: number | null }[];
+  /** `niveauxRepondus` (LECTURE-PLANS-11) : réponse de l'utilisateur pour ce bâtiment, quand les niveaux ne sont pas lus. */
+  readonly emprises: readonly { readonly surface: number | null; readonly niveauxHorsSol: number | null; readonly niveauxRepondus?: number }[];
   /** Espaces extérieurs : surface ÉCRITE sur le plan, ou aire mesurée (`surface`) pour une aire dallée sans étiquette. */
   readonly espacesExterieurs: readonly { readonly code: string | null; readonly nom: string | null; readonly surfaceEcrite: number | null; readonly surface: number | null; readonly isole: boolean }[];
   readonly espacesExterieursEnPlus: number;
@@ -84,7 +85,7 @@ export function validerMasseCarte(brut: unknown): MasseCarte | null {
   return {
     indices: (Array.isArray(m['indices']) ? m['indices'].slice(0, 20) : []).map((x) => txt(x, 300)).filter((x): x is string => !!x),
     limiteSite: nb(m['limiteSite']), empriseBatieTotale: nb(m['empriseBatieTotale']),
-    emprises: liste(m['emprises'], 20).map((e) => ({ surface: nb(e['surface']), niveauxHorsSol: nb(e['niveauxHorsSol']) })),
+    emprises: liste(m['emprises'], 20).map((e) => ({ surface: nb(e['surface']), niveauxHorsSol: nb(e['niveauxHorsSol']), ...(nb(e['niveauxRepondus']) !== null ? { niveauxRepondus: nb(e['niveauxRepondus'])! } : {}) })),
     espacesExterieurs: liste(m['espacesExterieurs'], 40).map((e) => ({ code: txt(e['code'], 40), nom: txt(e['nom'], 200), surfaceEcrite: nb(e['surfaceEcrite']), surface: nb(e['surface']), isole: e['isole'] === true })),
     espacesExterieursEnPlus: ent(m['espacesExterieursEnPlus'], 100_000),
     locauxEtiquetes: { nombre: ent(loc?.['nombre'], 100_000), sommeEcrite: nb(loc?.['sommeEcrite']) },

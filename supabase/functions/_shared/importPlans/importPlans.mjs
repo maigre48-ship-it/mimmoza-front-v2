@@ -62859,11 +62859,13 @@ var NIVEAU_MASSE = /^(?:R\s*\+\s*(\d{1,2})(?:\s*\+\s*(?:C|A|combles?|attique))?|
 var ALTITUDE_NGF = /([+-]?\d{1,4}(?:[.,]\d{1,3})?)\s*(?:m\s*)?NGF\b|\bNGF\s*[:=]?\s*([+-]?\d{1,4}(?:[.,]\d{1,3})?)/i;
 var HAUTEUR_ECRITE = /^(?:H|HT|H\s*max(?:imale)?|hauteur(?:\s+max(?:imale)?)?)\s*[:=]?\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*m$/i;
 var DENOMINATEUR_MIN_PLAN_DE_MASSE = 400;
+var DENOMINATEUR_MIN_PLAN_DE_MASSE_TITRE = 200;
 function indicesPlanDeMasse(prep, denominateur, lue) {
-  if (!denominateur || denominateur < DENOMINATEUR_MIN_PLAN_DE_MASSE) return [];
+  if (!denominateur || denominateur < DENOMINATEUR_MIN_PLAN_DE_MASSE_TITRE) return [];
   const textes = prep.page.textes;
   const forts = [], faibles = [];
   const titre = textes.find((t) => t.contenu.trim().length <= 60 && TITRE_PLAN_DE_MASSE.test(t.contenu));
+  if (denominateur < DENOMINATEUR_MIN_PLAN_DE_MASSE && !(titre && lue?.limiteSite)) return [];
   if (titre) forts.push(`titre \xAB ${titre.contenu.trim()} \xBB`);
   if (lue?.limiteSite) forts.push(`limite de site ferm\xE9e (${fr4(lue.limiteSite.surface.valeur ?? 0, 0)} m\xB2)`);
   if (lue?.parcelles.length) forts.push(`${lue.parcelles.length} parcelle(s) cadastrale(s)`);
@@ -63033,7 +63035,7 @@ function planDepuisPages(preps0, meta, o = {}) {
   preps.forEach((p3, i) => {
     const pl = res.pages[i];
     const km = pl?.echelle.metresParUnite ?? null;
-    if (!pl || !km || !pl.echelle.denominateur || pl.echelle.denominateur < DENOMINATEUR_MIN_PLAN_DE_MASSE) return;
+    if (!pl || !km || !pl.echelle.denominateur || pl.echelle.denominateur < DENOMINATEUR_MIN_PLAN_DE_MASSE_TITRE) return;
     const lue = p3.masse ? lireMasse(p3.masse, km, natureDe(pl.echelle.statut)) : null;
     const indices = indicesPlanDeMasse(p3, pl.echelle.denominateur, lue);
     if (indices.length) massesLues.set(i + 1, { lue, indices });
@@ -63119,15 +63121,35 @@ function planDepuisPages(preps0, meta, o = {}) {
   const deMasse = (el) => vuesMasse.size > 0 && (vuesMasse.has(el) || el.split(",").every((x2) => idsMasse.has(x2)));
   const questions = questionsDuPlan({ niveaux, nombreNiveaux, echelle: echelle2, adresse, questionsLecture: res.questions.filter((q4) => !elementsSurface.has(q4.element) && !deMasse(q4.element)), reponses: rep });
   if (masse?.planche) {
-    const sansHauteur = masse.emprises.filter((x2, i) => !x2.niveauxHorsSol && !(masse.niveauxEtHauteurs ?? []).some((h) => h.emprise === i && h.genre === "hauteur")).length;
+    const nh = masse.niveauxEtHauteurs ?? [];
+    const solNgf = nh.some((h) => h.genre === "altitude-ngf" && h.emprise === null);
+    const lu = (x2, i) => !!x2.niveauxHorsSol || nh.some((h) => h.emprise === i && (h.genre === "hauteur" || h.genre === "altitude-ngf" && solNgf));
+    const repondu = (i) => {
+      const v2 = rep.niveauxEmprises?.[String(i + 1)];
+      return typeof v2 === "number" && Number.isInteger(v2) && v2 >= 1 && v2 <= 30 ? v2 : null;
+    };
+    masse = { ...masse, emprises: masse.emprises.map((x2, i) => {
+      const n16 = repondu(i);
+      return n16 !== null && !lu(x2, i) ? { ...x2, niveauxRepondus: V2(n16, "lu", `r\xE9ponse de l\u2019utilisateur (b\xE2timent ${i + 1})`) } : x2;
+    }) };
+    const sans = masse.emprises.map((x2, i) => !lu(x2, i) && !x2.niveauxRepondus ? i : -1).filter((i) => i >= 0);
     const iq = questions.findIndex((q4) => q4.id === "q-nombre-niveaux");
     if (iq >= 0) {
       questions[iq] = {
         ...questions[iq],
-        priorite: sansHauteur ? "importante" : "utile",
-        question: sansHauteur ? `Combien de niveaux comptent les b\xE2timents du plan de masse (rez-de-chauss\xE9e compris, hors sous-sol) ? Aucun \xAB R+n \xBB ni hauteur n\u2019est lu pour ${sansHauteur} emprise(s) sur ${masse.emprises.length} : la maquette des volumes les suppose \xE0 1 niveau [H].` : "Les niveaux lus sur le plan de masse (\xAB R+n \xBB, hauteurs) sont-ils justes pour chaque b\xE2timent ?",
+        priorite: sans.length ? "importante" : "utile",
+        question: sans.length ? `Combien de niveaux comptent les b\xE2timents du plan de masse (rez-de-chauss\xE9e compris, hors sous-sol) ? Aucun \xAB R+n \xBB ni hauteur n\u2019est lu pour ${sans.length} emprise(s) sur ${masse.emprises.length} : la maquette des volumes les suppose \xE0 1 niveau [H]. Une r\xE9ponse vaut pour tous ; vous pouvez aussi r\xE9pondre b\xE2timent par b\xE2timent.` : "Les niveaux lus ou r\xE9pondus sur le plan de masse (\xAB R+n \xBB, hauteurs) sont-ils justes pour chaque b\xE2timent ?",
         effet: "Hauteur des volumes de la maquette, surface de plancher, quantitatif, chiffrage et bilan. Question non bloquante : le plan de masse reste exploitable."
       };
+      if (masse.emprises.length > 1) for (const i of sans.slice(0, 24)) questions.push({
+        id: `q-niveaux-emprise-${i + 1}`,
+        cle: "nombre-niveaux",
+        priorite: "utile",
+        proposition: null,
+        question: `Combien de niveaux compte le b\xE2timent n\xB0 ${i + 1} (emprise de ${fr4(masse.emprises[i].surface.valeur ?? 0, 0)} m\xB2), rez-de-chauss\xE9e compris ?`,
+        choix: ["1 (RDC seul)", "2 (R+1)", "3 (R+2)", "4 (R+3)", "5 (R+4)"],
+        effet: `Hauteur du volume n\xB0 ${i + 1} de la maquette (sinon 1 niveau suppos\xE9 [H]).`
+      });
       const rang2 = { bloquante: 0, importante: 1, utile: 2 };
       questions.sort((a3, b) => rang2[a3.priorite] - rang2[b.priorite]);
     }
@@ -64537,6 +64559,11 @@ function versModeleMasse(plan, o = {}) {
       const n16 = Math.max(1, Math.min(BORNES_MODELE.niveauxMax, Math.round(lue / heDefaut)));
       const he = Math.max(BORNES_MODELE.hauteurEtageMin, Math.min(BORNES_MODELE.hauteurEtageMax, r24(lue / n16)));
       return H !== null ? { emprise: i, niveaux: n16, hauteurEtage: he, hauteur: r24(n16 * he), origine: "hauteur-lue", source: `hauteur \xAB H = ${fr6(H)} m \xBB lue dans l\u2019emprise ; ${n16} niveau(x) d\xE9duit(s) (\xE9tage \u2248 ${fr6(heDefaut)} m) [H]` } : { emprise: i, niveaux: n16, hauteurEtage: he, hauteur: r24(n16 * he), origine: "altitude-ngf", source: `altitude ${fr6(Math.max(...tops))} NGF lue dans l\u2019emprise moins le sol ${fr6(sol)} NGF (plus basse altitude lue hors des emprises) = ${fr6(lue)} m ; ${n16} niveau(x) d\xE9duit(s) [H]` };
+    }
+    const nRep = e.niveauxRepondus?.valeur ?? rep.niveauxEmprises?.[String(i + 1)];
+    if (typeof nRep === "number" && Number.isInteger(nRep) && nRep >= 1) {
+      const n16 = Math.min(BORNES_MODELE.niveauxMax, nRep);
+      return { emprise: i, niveaux: n16, hauteurEtage: heDefaut, hauteur: r24(n16 * heDefaut), origine: "reponse", source: `r\xE9ponse de l\u2019utilisateur pour le b\xE2timent ${i + 1} : ${n16} niveau(x)` };
     }
     if (rep.nombreNiveaux !== void 0) {
       const n16 = Math.max(1, Math.min(BORNES_MODELE.niveauxMax, rep.nombreNiveaux));
@@ -71782,7 +71809,7 @@ function carteMasse(m3) {
     indices: m3.planche?.indices ?? [],
     limiteSite: m3.limiteSite?.surface.valeur ?? null,
     empriseBatieTotale: m3.empriseBatieTotale?.valeur ?? null,
-    emprises: m3.emprises.slice(0, 20).map((x2) => ({ surface: x2.surface.valeur, niveauxHorsSol: x2.niveauxHorsSol?.valeur ?? null })),
+    emprises: m3.emprises.slice(0, 20).map((x2) => ({ surface: x2.surface.valeur, niveauxHorsSol: x2.niveauxHorsSol?.valeur ?? null, niveauxRepondus: x2.niveauxRepondus?.valeur ?? null })),
     espacesExterieurs: [...(m3.espacesExterieurs ?? []).filter(dallee), ...(m3.espacesExterieurs ?? []).filter((x2) => !dallee(x2))].slice(0, 40).map(esp),
     espacesExterieursEnPlus: Math.max(0, (m3.espacesExterieurs ?? []).length - 40),
     locauxEtiquetes: { nombre: loc.length, sommeEcrite: Math.round(loc.reduce((s2, x2) => s2 + (x2.surfaceEcrite.valeur ?? 0), 0) * 100) / 100 },

@@ -2,7 +2,7 @@
   "format": "mimmoza.copies-studio",
   "version": 1,
   "note": "Écrit par mimmozia-studio/scripts/synchroniser-copies-site.mjs. Ne pas éditer à la main : modifier la source dans le Studio puis relancer le script.",
-  "commitStudio": "4ec3ebcc7890ac8a32132b5426c6de38153d12c5",
+  "commitStudio": "8a7936cb6d1014c1a108c4bb367c95366a22a48f",
   "dossiers": [
     {
       "cible": "supabase/functions/interior-architect-v1/moteur",
@@ -312,9 +312,9 @@
       "source": "paquets/importPlans/importPlans.mjs",
       "cible": "supabase/functions/_shared/importPlans/importPlans.mjs",
       "mode": "identique",
-      "sha256Source": "593c24b0f494d37dadbffa0fde71e77d1172db9538c6332199e6ac2d01d8c906",
-      "sha256Cible": "593c24b0f494d37dadbffa0fde71e77d1172db9538c6332199e6ac2d01d8c906",
-      "octets": 3010558
+      "sha256Source": "53c7c5bcdbccc02d7ca66565843fed5b7b2329317dddfb94d194510907b619bb",
+      "sha256Cible": "53c7c5bcdbccc02d7ca66565843fed5b7b2329317dddfb94d194510907b619bb",
+      "octets": 3012543
     },
     {
       "source": "paquets/importPlans/LICENCES-TIERS.txt",
