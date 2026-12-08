@@ -69,6 +69,9 @@ import { commandeImage, lireSoldeJetons } from '@/lib/studio/commandeImage';
 import { peutCommanderImage } from '@/lib/studio/commandeImageParcours';
 // SITE-CHAINE-1 : version des plans montrée avant le lancement (et mémorisée pour la création du travail).
 import { LigneVersionPlans } from './LigneVersionPlans';
+// PONT-VISITE-1 : plan de visite validé dans le Studio (reçu par le pont) joint à la visite 360° et montré avant le lancement.
+import { usePlanVisite } from './usePlanVisite';
+import { lignePlanVisite, planVisiteMemorise, planVisiteRetenu } from '@/lib/studio/chaineRendus/memoirePlanVisite';
 
 /** VIS-46 — texte EXACT du bouton « Proposer des scénarios » (demande de film reconnue par le serveur). */
 export const DEMANDE_SCENARIOS_FILM = 'Propose-moi 3 scénarios de film pour ce projet.';
@@ -137,6 +140,8 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
   // UX-IMAGES-1 (défaut n° 1) : thème non choisi = « Mimmo choisit » par défaut, jamais bloquant.
   const deleguerParDefaut = useDeleguerParDefaut(`local-espace3d-habillage-${conversationId}`);
   const phraseParDefaut = phraseHabillageParDefaut(habillageAvecDefauts(habillage, '').parDefaut);
+  // PONT-VISITE-1 : plan de visite validé dans le Studio, relu dans les traces de la conversation.
+  const planVisite = usePlanVisite(conversationId);
   const [feuille, setFeuille] = useState<TypeTravail | null>(null);
   // VIS-17 : réglages film / visite repris de la mémoire du parcours (personnalisation gardée d'une visite à l'autre).
   const [film, setFilm] = useState<OptionsFilm>(() => ({ ...optionsParDefaut('film'), ...(lireMemoireParcours(conversationId).film as Partial<OptionsFilm> | null ?? {}) }));
@@ -301,7 +306,10 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
       const dessin = await projetDeLaConversationRelu(conversationId);
       const avecDessin = travailAvecModele(travail.valeur, dessin?.modele ?? null, dessin?.portee ?? null);
       // VIS-57 : habillage choisi + aménagement extérieur placé par l'utilisateur (fiche.amenagement_exterieur).
-      const r = await creerTravail({ ...avecDessin.travail, fiche: ficheAvecHabillage(avecDessin.travail.fiche, habillageLance) });
+      // PONT-VISITE-1 : visite 360° → plan de visite validé dans le Studio (le plus récent reçu), relu sans confiance par creerTravail
+      // (joint seulement si les options de la chaîne sont actives : chaineRendusOptionsActives, essai local de FILM-VISITE-2).
+      const r = await creerTravail({ ...avecDessin.travail, fiche: ficheAvecHabillage(avecDessin.travail.fiche, habillageLance) },
+        type === 'visite360' ? { planVisite: planVisiteRetenu(planVisiteMemorise(conversationId), planVisite) } : {});
       if (!r.disponible) { setDisponible(false); setFeuille(null); return; }
       setTravaux(liste => [r.valeur, ...liste.filter(x => x.id !== r.valeur.id)]);
       if (!relanceDe) setFeuille(null);
@@ -539,6 +547,7 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
             <small>Elle s’applique aux abords (rue, jardins, voisins, passants). Vos bâtiments ne sont jamais modifiés. {ambianceIA.length}/300</small>
           </label>}
           <LigneVersionPlans conversationId={conversationId} type={feuille} className="mzia-rendu__estimation" />
+          {feuille === 'visite360' && <p className="mzia-rendu__estimation" role="note">{lignePlanVisite(planVisite)}</p>}
           {message && <p className="mzia-rendu__erreur" role="alert">{message}</p>}
           {phraseParDefaut && <p className="mzia-rendu__estimation" role="note">{phraseParDefaut}</p>}
           {/* INTEGRATION-9 (UX-IMAGES-1, principe validé par Albé) : un seul endroit pour lancer, le fil du chat ; le panneau

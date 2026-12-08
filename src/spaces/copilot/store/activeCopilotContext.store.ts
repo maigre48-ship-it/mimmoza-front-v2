@@ -5,6 +5,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { create } from 'zustand';
+// BRANCHEMENTS-CHAT-2 : DPGF de la maquette poussée par l'écran « BIM & coût des travaux ».
+import type { TravauxDpgfChat } from '../../../lib/bim/dpgfContexteChat';
 
 // ─── Nouveaux types V1.1 ──────────────────────────────────────────────────────
 
@@ -78,6 +80,8 @@ export interface ActiveCopilotSnapshot {
   // la page Risques. Injecte dans le system prompt de copilot-chat → le Copilot
   // repond aux questions de risques SANS appeler d'outil et sans halluciner.
   risk_study?: Record<string, unknown>;
+  // ── BRANCHEMENTS-CHAT-2 — DPGF de la maquette (EcranBimCout) → bilan programme du chat (si COPILOT_CHAINE_RENDUS=actif)
+  travauxDpgf?: TravauxDpgfChat;
 }
 
 // ─── Interface store ───────────────────────────────────────────────────────────
@@ -109,6 +113,8 @@ const INITIAL_STATE: ActiveCopilotSnapshot = {
   pageSnapshot:           undefined,
   // V1.3
   risk_study:             undefined,
+  // BRANCHEMENTS-CHAT-2
+  travauxDpgf:            undefined,
 };
 
 export const useActiveCopilotContext = create<ActiveCopilotContextState>(

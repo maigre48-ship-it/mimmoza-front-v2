@@ -128,6 +128,9 @@ import { ficheAvecStyleFacade, libelleStyleFacade, styleDuChat, styleFacadeReten
 import { ficheAvecVarianteRetenue } from '../../../../src/lib/variantes/varianteFacade.ts';
 import type { SignalMachine } from '../../../../src/lib/studio/etatMachineRendu.ts';
 import { LIBELLES_PARTIE_CATALOGUE, PARTIES_CATALOGUE, lireMatieresBrief, matiereAutorisee, type MatieresBrief, type PartieCatalogue } from '../../../../src/spaces/copilot/studio3d/matieresParPartie.ts';
+// BRANCHEMENTS-CHAT-1 — chaîne des rendus (version des plans, plan de visite, séquence du film), interrupteur COPILOT_CHAINE_RENDUS.
+import { aDesClesChaine, chaineDuTravail, NOTE_CHAINE_NON_TRANSMISE, sansOptionsChaine, type ChaineTravail } from './chaine-rendus.ts';
+import type { TraceLue } from '../../../../src/lib/studio/chaineRendus/optionsChaine.ts';
 
 // Lot fiche-3d : déplacés dans src/spaces/copilot/studio3d/controlesVolume.ts (code pur partagé avec la fiche du chat).
 export { controlerVolume, formuleRecul, lireRegles, regleCitee, type ControleVolume, type RegleLue, type Verdict } from './studio-front.ts';
@@ -1856,6 +1859,12 @@ export interface DepotStudio {
    * plus récentes d'abord ; le modèle y est revalidé à la lecture. Facultatif (dépôt de test) ; erreur → [].
    */
   sortiesModele?(userId: string, conversationId: string): Promise<unknown[]>;
+  /**
+   * BRANCHEMENTS-CHAT-1 — traces du Studio de la conversation pour UNE commande (`copilot_action_runs`, origine studio,
+   * `params.commande`), plus récentes d'abord : compte rendu des plans d'architecte (version « pd1-… »), plan de visite
+   * validé (PONT-VISITE-1). null : lecture impossible. Facultatif (anciens dépôts, tests).
+   */
+  tracesCommandeStudio?(userId: string, conversationId: string, commande: string, limite: number): Promise<TraceLue[] | null>;
 }
 
 export interface EnvStudio {
@@ -1915,6 +1924,11 @@ export interface EnvStudio {
   scenarioCarte?: { ok: true; valeur: BlocScenario } | { ok: false; erreurs: string[] } | null;
   /** VIS-46 — lecture des scénarios de la conversation (facultatif : anciens dépôts, tests). */
   depotFilms?: DepotFilms | null;
+  /**
+   * BRANCHEMENTS-CHAT-1 — COPILOT_CHAINE_RENDUS=actif (lu par index.ts) : version des plans, plan de visite et séquence du
+   * film jointes aux travaux lancés par le chat. Absent (défaut) : lancement STRICTEMENT identique à avant.
+   */
+  chaineRendus?: boolean;
 }
 
 /** Identifiant stable de la requête : le même objet de contexte est passé à chaque outil d'une requête. */
@@ -2509,6 +2523,8 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
     let fiche: Obj;
     let dessinRetrouve: ModeleBatiment | null = null;
     let prepLancee: PreparationLue | null = null;
+    // BRANCHEMENTS-CHAT-1 : bâtiment dessiné du rendu (séquence du film) ; lu seulement si l'interrupteur est allumé.
+    let modeleChaine: ModeleBatiment | null = null;
     if (j.s.genre === 'version') {
       fiche = { version: 1, conception: { conception_id: j.s.conception_id, n: j.s.n, modele_ref: j.s.modele_ref }, titre: `Conception — version ${j.s.n}`, conversation_id: j.c, origine: 'mimmo', ...(briefDuJeton(j.b) ? { brief_rendu: briefDuJeton(j.b) } : {}) };
     } else {
@@ -2546,6 +2562,7 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
       if (!f.ok) return erreur(`${f.erreur} RIEN N’A ÉTÉ LANCÉ.`);
       fiche = f.valeur;
       prepLancee = prep;
+      if (env.chaineRendus && !avecExtension) modeleChaine = modeleDevis ?? dessinRetrouve ?? lireProjetEnVigueur(prep.entree, j.c)?.modele ?? null;
     }
     // LOT G6 — avec le plan de la maison lu (`existant_lu`) : repris au cartouche des plans de l'extension.
     if (ext) fiche = ficheAvecProjetExtension(fiche, ext.projet, ext.existantLu ?? null);
@@ -2583,18 +2600,44 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
       if (accepte !== false) optionsTravail = avec; else noteScenario = AVERTISSEMENT_SCENARIO_SANS_MIGRATION;
       fiche.scenario_film = sc;
     }
+    // BRANCHEMENTS-CHAT-1 (interrupteur COPILOT_CHAINE_RENDUS) — version des plans, plan de visite (visite 360°), séquence du
+    // film (scénario validé) jointes au travail ; plan ou séquence d'une autre version que les plans : refus AVANT insertion.
+    const notesChaine: string[] = [];
+    let chaine: ChaineTravail | null = null;
+    if (env.chaineRendus) {
+      const ch = await chaineDuTravail({ type: j.t, userId: uid, conversationId: j.c, depot: env.depot, modele: modeleChaine,
+        scenario: j.sf && estObj(fiche.scenario_film) ? fiche.scenario_film as unknown as ScenarioFilm : null, empreinteScenario: j.sf ?? null });
+      if (!ch.ok) return erreur(`${ch.message} RIEN N’A ÉTÉ LANCÉ.`);
+      notesChaine.push(...ch.notes);
+      chaine = ch.resume;
+      if (Object.keys(ch.cles).length) {
+        const avec = { ...optionsTravail, ...ch.cles };
+        if ((await env.depot.typeRenduAutorise(j.t, avec)) !== false) optionsTravail = avec;
+        else { notesChaine.push(NOTE_CHAINE_NON_TRANSMISE); chaine = null; }
+      }
+    }
+    // Éteint : exactement l'insertion d'avant. Allumé : base qui refuse encore ces clés → un seul nouvel essai SANS elles, dit.
+    const insererTravail = async (): Promise<TravailLu> => {
+      try {
+        return await env.depot.insererTravail(uid, { conversation_id: j.c, type: j.t, fiche, options: optionsTravail });
+      } catch (e) {
+        if (!(env.chaineRendus && aDesClesChaine(optionsTravail) && /Options du travail invalides/.test(e instanceof Error ? e.message : String(e)))) throw e;
+        optionsTravail = sansOptionsChaine(optionsTravail); notesChaine.push(NOTE_CHAINE_NON_TRANSMISE); chaine = null;
+        return await env.depot.insererTravail(uid, { conversation_id: j.c, type: j.t, fiche, options: optionsTravail });
+      }
+    };
     let t: TravailLu;
     try {
       // VIS-10 : image en qualité finale ⇒ livraison commerciale demandée (drapeau VUES_VIS_INT2_ACTIVES ; aperçu, plans seuls : rien).
       try {
-        t = await env.depot.insererTravail(uid, { conversation_id: j.c, type: j.t, fiche, options: optionsTravail });
+        t = await insererTravail();
       } catch (e) {
         // VIS-46 : base qui n'a pas répondu au contrôle puis refuse la clé `scenario` → options d'avant, DIT.
         if (!(optionsTravail.scenario && /Options du travail invalides/.test(e instanceof Error ? e.message : String(e)))) throw e;
         // eslint-disable-next-line @typescript-eslint/no-unused-vars -- omission volontaire : la propriété est retirée par déstructuration
         const { scenario: _s, ...sans } = optionsTravail;
         optionsTravail = sans; noteScenario = AVERTISSEMENT_SCENARIO_SANS_MIGRATION;
-        t = await env.depot.insererTravail(uid, { conversation_id: j.c, type: j.t, fiche, options: optionsTravail });
+        t = await insererTravail();
       }
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
@@ -2611,9 +2654,14 @@ async function lancerRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
       data: { lance: true, ...vueTravail(t), machine: machine.phrase,
         ...(dessinRetrouve ? { dessin_du_fil: { nom: fiche.projet_en_vigueur && estObj(fiche.projet_en_vigueur) ? fiche.projet_en_vigueur.nom : null, enregistre: dessinPersiste } } : {}),
         ...(estObj(fiche.dessin_attendu) ? { avertissement_dessin: NOTE_DESSIN_INTROUVABLE } : {}), suivi: 'studio_etat_rendu (sans argument : le plus récent de la conversation)',
-        ...(j.sf ? { scenario_transmis: !noteScenario, ...(noteScenario ? { avertissement_scenario: noteScenario } : {}) } : {}) },
+        ...(j.sf ? { scenario_transmis: !noteScenario, ...(noteScenario ? { avertissement_scenario: noteScenario } : {}) } : {}),
+        ...(env.chaineRendus ? { chaine: { version_plans: chaine?.versionPlans ?? null, plan_visite: chaine?.planVisite ? chaine.planVisite.points.length : null, sequence_film: chaine?.sequence ?? false, notes: notesChaine } } : {}) },
       message: (estObj(fiche.dessin_attendu) ? `AVERTISSEMENT À DIRE EN PREMIER : ${NOTE_DESSIN_INTROUVABLE} ` : '') + (dessinRetrouve ? `${NOTE_DESSIN_DU_FIL} ` : '') +
-        (noteScenario ? `${noteScenario} ` : '') + (j.sf && !noteScenario ? 'Film lancé AVEC le scénario validé dans la carte (transmis tel quel à la machine de rendu, dans les options du film). ' : '') +
+        (noteScenario ? `${noteScenario} ` : '') +
+        (chaine?.versionPlans ? `Version des plans transmise (${chaine.versionPlans}) : la machine de rendu compare la maquette à cette version avant tout calcul. ` : '') +
+        (chaine?.planVisite ? 'Plan de visite validé dans le Studio transmis à la visite. ' : '') +
+        (chaine?.sequence ? 'Séquence du film (poses de caméra calculées sur le bâtiment dessiné) transmise avec le scénario validé. ' : '') +
+        (notesChaine.length ? `${notesChaine.join(' ')} ` : '') + (j.sf && !noteScenario ? 'Film lancé AVEC le scénario validé dans la carte (transmis tel quel à la machine de rendu, dans les options du film). ' : '') +
         (rappelHab.length ? `Habillage du projet transmis — rappelle-le en une ligne : ${rappelHab.join(' ; ')}. ` : '') +
         (j.ps ? 'Plans (SANS image) ENREGISTRÉS dans la file : n’annonce aucune image. ' : '') + 'Rendu ENREGISTRÉ dans la file (statut « en attente » tant que la machine de rendu ne l’a pas pris). ' +
         'Dis qu’il est enregistré ; n’annonce aucun démarrage ni délai qui ne soit pas renvoyé. Le suivi s’affiche aussi dans le Dossier 3D.' +
@@ -3455,6 +3503,19 @@ export function depotStudioSupabase(admin: ClientSb, utilisateur: ClientSb | nul
           .order('created_at', { ascending: false }).limit(30);
         if (error || !Array.isArray(data)) return null;
         return data.map((l: { params?: unknown }) => l.params);
+      } catch { return null; }
+    },
+    async tracesCommandeStudio(userId, conversationId, commande, limite) {
+      try {
+        const { data, error } = await admin.from('copilot_action_runs').select('message, params, created_at')
+          .eq('user_id', userId).eq('conversation_id', conversationId).eq('params->>origine', 'studio').eq('params->>commande', commande)
+          .order('created_at', { ascending: false }).limit(limite);
+        if (error || !Array.isArray(data)) return null;
+        return data.map((l: { message?: unknown; params?: unknown; created_at?: unknown }) => ({
+          message: typeof l.message === 'string' ? l.message : null,
+          params: l.params && typeof l.params === 'object' && !Array.isArray(l.params) ? l.params as Record<string, unknown> : null,
+          createdAt: typeof l.created_at === 'string' ? l.created_at : null,
+        }));
       } catch { return null; }
     },
     async causeEchec(jobId) {

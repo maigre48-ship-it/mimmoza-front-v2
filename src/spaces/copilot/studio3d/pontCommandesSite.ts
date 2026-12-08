@@ -23,6 +23,9 @@ import { NOM_FICHIER_VARIANTE, traceVarianteRetenue, varianteDuFichier, variante
 // SITE-CHAINE-1 : dossier de plans reçu → version des plans mémorisée pour la conversation (lue à la création d'un rendu).
 import { versionPlansDuTexte } from '../../../lib/studio/chaineRendus/optionsChaine.ts';
 import { noterVersionPlans } from '../../../lib/studio/chaineRendus/memoireVersionPlans.ts';
+// PONT-VISITE-1 : plan de visite validé joint par le Studio → relu sans confiance, gardé pour SA conversation (visite 360°).
+import { COMMANDE_PLAN_VISITE, NOM_FICHIER_PLAN_VISITE, noterPlanVisite, planVisiteDuFichier, tracePlanVisite } from '../../../lib/studio/chaineRendus/memoirePlanVisite.ts';
+import type { LecturePlanVisite } from '../../../lib/studio/chaineRendus/planVisiteTravail.ts';
 
 /* ─── État des commandes (cartes du chat) ─── */
 
@@ -252,6 +255,8 @@ export async function recevoirCompteRendu(c: ChargeCompteRendu, deps: Pick<DepsP
   for (const f of c.fichiers) {
     // VIS-85 (VIS-83) : le JSON de la variante retenue est un transport (lu plus bas), pas un document à déposer.
     if (f.nom === NOM_FICHIER_VARIANTE) continue;
+    // PONT-VISITE-1 : le plan de visite validé est aussi un transport (lu plus bas), pas un document à déposer.
+    if (f.nom === NOM_FICHIER_PLAN_VISITE) continue;
     if (!f.octets) { fichiers.push({ nom: f.nom, format: f.format, url: null, chemin: null, note: 'téléchargé dans l’onglet du Studio' }); continue; }
     try { fichiers.push(await deps.deposer(f, conversationId, c.requeteId)); } catch (e) {
       fichiers.push({ nom: f.nom, format: f.format, url: null, chemin: null, note: `dépôt impossible : ${e instanceof Error ? e.message : String(e)}` });
@@ -266,8 +271,19 @@ export async function recevoirCompteRendu(c: ChargeCompteRendu, deps: Pick<DepsP
   const variante = varianteDuCompteRendu(c, deps.stockage === undefined ? stockageParDefaut() : deps.stockage);
   if (variante && messageId) deps.ranger(traceVarianteRetenue(variante, messageId), conversationId);
   if (c.commandeId === 'plans-architecte' && c.statut === 'fait') noterVersionPlans(conversationId, { version: versionPlansDuTexte(c.message), dossierProduit: true, source: 'session' });
+  // PONT-VISITE-1 : « montrer-plan-visite » réussie → le plan validé joint (s'il y en a un) est relu sans confiance, gardé
+  // pour la conversation et rangé dans la conversation ; sans plan valable, le plan gardé est oublié (le dernier décide).
+  let notePlan = '';
+  if (c.commandeId === COMMANDE_PLAN_VISITE && c.statut === 'fait') {
+    let lu: LecturePlanVisite | null = null;
+    for (const f of c.fichiers) lu = lu ?? planVisiteDuFichier({ nom: f.nom, octets: f.octets ?? null });
+    const plan = lu?.ok ? lu.plan : null;
+    noterPlanVisite(conversationId, plan);
+    if (plan && messageId) deps.ranger(tracePlanVisite(plan, messageId, c.requeteId, new Date(c.termineLe || Date.now()).toISOString()), conversationId);
+    if (lu && !lu.ok) notePlan = ` ${lu.raison} La visite calculera ses points de vue elle-même.`;
+  }
   const etat: EtatCommande = c.statut === 'fait' ? 'fait' : c.statut === 'confirmation' ? 'confirmation' : c.statut === 'echec' || c.statut === 'occupe' ? 'echec' : 'refus';
-  const suivi: SuiviCommande = { requeteId: c.requeteId, appelId: c.origine.appelId, libelle: c.libelle, etat, message: phraseCompteRendu(c), fichiers, surfaces: c.surfaces };
+  const suivi: SuiviCommande = { requeteId: c.requeteId, appelId: c.origine.appelId, libelle: c.libelle, etat, message: `${phraseCompteRendu(c)}${notePlan}`, fichiers, surfaces: c.surfaces };
   if (c.origine.appelId) majSuivi(c.origine.appelId, suivi);
   return suivi;
 }

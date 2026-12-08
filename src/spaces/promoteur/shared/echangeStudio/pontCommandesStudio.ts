@@ -13,7 +13,8 @@
  * Canaux (BroadcastChannel `mimmoza-commandes-studio`, onglets de la MÊME origine : le Studio est servi sous /studio/) :
  *   site   → Studio : `commande.executer`      une commande décidée dans le chat Mimmoza (id du registre, ou phrase)
  *   Studio → site   : `commande.accuse`        reçue, en cours (le site sait qu'un Studio est ouvert)
- *   Studio → site   : `commande.compte-rendu`  fait / échec / confirmation requise (+ fichiers, surfaces des plans)
+ *   Studio → site   : `commande.compte-rendu`  fait / échec / confirmation requise (+ fichiers, surfaces des plans ;
+ *                                                PONT-VISITE-1 : plan de visite validé `NOM_FICHIER_PLAN_VISITE`)
  *   Studio → site   : `studio.notification`    compte rendu AUTOMATIQUE du Studio (« Bâtiment posé… », « Relief… »)
  *   Studio → site   : `studio.pret`            un onglet Studio relié à ce projet vient de démarrer
  *   Studio → site   : `fil.demander`           le Studio veut le fil de la conversation Mimmoza
@@ -124,6 +125,10 @@ export const CATALOGUE_COMMANDES_CHAT: readonly EntreeCatalogueChat[] = [
   { id: 'lumiere-interieure', libelle: 'Lumières intérieures', quoi: 'Allume ou éteint les éclairages intérieurs.', confirmation: false,
     params: { actif: { type: 'booleen', description: 'Allumées', requis: true } } },
   { id: 'lancer-visite', libelle: 'Lancer la visite temps réel', quoi: 'Prépare le bâtiment dans Unreal (PC de rendu) et ouvre la visite dans le Studio.', confirmation: true, params: {} },
+  // PONT-VISITE-1 — plan de visite (VISITE-3), lecture seule ; le compte rendu joint le plan VALIDÉ (NOM_FICHIER_PLAN_VISITE).
+  { id: 'montrer-plan-visite', libelle: 'Montrer le plan de la visite', contrat: 'VISITE-3', confirmation: false,
+    quoi: 'Montre dans le Studio où seront les panoramas 360° de la visite (plan de repérage par niveau, départ, meubles pris en compte), calculé sur le bâtiment dessiné, sans rien rendre ni dépenser. Si un plan de visite a été validé dans le Studio et correspond au bâtiment dessiné, il est joint au compte rendu : la prochaine visite 360° lancée depuis le site l’utilisera.',
+    params: {} },
   { id: 'produire-images', libelle: 'Produire les images Unreal', quoi: 'Images Unreal du projet ouvert dans le Studio (PC de rendu).', confirmation: true, params: {} },
   { id: 'interieur-images', libelle: 'Images de l’intérieur', quoi: 'Une caméra par pièce principale et production des images photoréalistes (PC de rendu).', confirmation: true,
     params: { piece: { type: 'texte', description: 'Une seule pièce (facultatif)' } } },
@@ -350,6 +355,13 @@ export interface FichierCompteRendu {
   readonly octets: ArrayBuffer | null;
   readonly taille: number;
 }
+
+/**
+ * PONT-VISITE-1 — fichier joint au compte rendu de `montrer-plan-visite` : le plan de visite VALIDÉ dans le Studio (JSON
+ * `mimmozia.plan-visite-valide` v1). C'est un transport, pas un document : le site le relit sans confiance, le garde
+ * pour la conversation et le joint à la prochaine visite 360° (`options.plan_visite`).
+ */
+export const NOM_FICHIER_PLAN_VISITE = 'plan-visite-valide.json';
 
 export interface LigneSurface { readonly libelle: string; readonly m2: number }
 export interface SurfacesPlans {
