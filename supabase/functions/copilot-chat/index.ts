@@ -133,6 +133,7 @@ import {
 import { executerAnalyserPlanDistant, notePlansJoints, OUTIL_ANALYSER_PLAN, sortiePourModele } from './agent/outil-analyser-plan.ts';
 // LECTURE-REPONSES-1 : réponses d'un plan lu dans le navigateur (bloc ```mimmoza-plan-reponses```), derrière COPILOT_LECTURE_REPONSES=actif.
 import { type BlocPlanReponses, completerSortieLectureReponses, depotLectureExisteSupabase, entreeAvecReponsesDuBloc, lectureReponsesActive, lireBlocPlanReponses } from './agent/lecture-reponses.ts';
+import { type BlocPlanNiveaux, entreeAvecNiveauxDuBloc, lireBlocPlanNiveaux } from './agent/plan-niveaux.ts';
 // Intégration MPP 3 : catalogue unique de facturation (MC-0) pour la valeur du jeton, la marge et le taux USD→EUR.
 import { JETON_VALEUR_EUR as JETON_VALEUR_EUR_CATALOGUE, MARGE_CHAT as MARGE_CHAT_CATALOGUE, USD_VERS_EUR as USD_VERS_EUR_CATALOGUE } from '../_shared/billing/catalogue.ts';
 // Intégration MPP 3 : suivi des travaux du service moteur (file moteur_jobs, T1.5) de la conversation.
@@ -5130,6 +5131,8 @@ async function executeToolLieu(
   auth: AuthCtx | null,
   missionUserId: string | null,
 ): Promise<ToolResult> {
+  // LECTURE-PLANS-11 : niveaux par bâtiment de la carte d'un plan de masse (bloc mimmoza-plan-niveaux du message reçu).
+  if (name === OUTIL_ANALYSER_PLAN && auth) input = entreeAvecNiveauxDuBloc(input, ((ctx as unknown as Record<string, unknown>).plan_niveaux_carte ?? null) as BlocPlanNiveaux | null, auth.userId);
   if (name === OUTIL_COMMANDE_IMAGE && commandeImagesActive((k) => Deno.env.get(k))) {
     // INTEGRATION-7 : identité = JWT de l'utilisateur, transmis tel quel à commande-image-v1 qui le revérifie
     // (auth.getUser()) ; aucun identifiant dans le corps. Accord lu dans le message REÇU (jamais dans les paramètres).
@@ -13122,6 +13125,8 @@ async function traiterRequete(req: Request): Promise<Response> {
     // LECTURE-REPONSES-1 : même principe pour les réponses de la carte d'un plan (bloc ```mimmoza-plan-reponses```, jamais persisté).
     // Interrupteur éteint : aucune clé ajoutée au contexte.
     if (lectureReponsesActive((k) => Deno.env.get(k))) (effectiveContext as unknown as Record<string,unknown>).plan_reponses_carte = lireBlocPlanReponses(payload.message);
+    // LECTURE-PLANS-11 : niveaux par bâtiment de la carte d'un plan de masse (posés seulement si le bloc est présent).
+    { const b = lireBlocPlanNiveaux(payload.message); if (b) (effectiveContext as unknown as Record<string,unknown>).plan_niveaux_carte = b; }
     // VIS-18b : fond de l'image choisi dans le parcours (même principe : posé après l'instantané, jamais persisté).
     (effectiveContext as unknown as Record<string,unknown>).fond_parcours = fondDuParcours(instantaneParcours);
     // LOT X3 : le parcours d'extension lit les réponses dans le message REÇU (même principe : jamais persisté).
