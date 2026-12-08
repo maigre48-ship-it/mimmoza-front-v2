@@ -52,6 +52,9 @@ import { unlockDealIfNeeded } from "../spaces/marchand/services/dealUnlock";
 import { ensureActiveDeal, type MarchandDeal } from "../spaces/marchand/shared/marchandSnapshot.store";
 import { extractStudyId, preserveStudyInPath } from "../utils/preserveStudyParam";
 import { setCurrentUserId, syncCurrentUserId } from "@/lib/auth/currentUser";
+// DEALS-BASE-2 : synchronisation des deals marchand avec la base (interrupteur VITE_DEALS_EN_BASE, éteint par défaut).
+import { demarrerSynchroDealsSiActive } from "../spaces/marchand/shared/marchandDealsSync.branchement";
+import IndicateurSynchroDeals from "../spaces/marchand/shared/ui/IndicateurSynchroDeals";
 import { CONTACT_ACCES } from "@/lib/billing/grille";
 
 // ── Paywall generique (promoteur, extensible) ─────────────────────────────────
@@ -1268,6 +1271,8 @@ export function AppShell(props: AppShellProps) {
     }
     // Synchro initiale du user_id (alimente userScopedStorage).
     void syncCurrentUserId();
+    // DEALS-BASE-2 : sans effet si l'interrupteur VITE_DEALS_EN_BASE est éteint.
+    demarrerSynchroDealsSiActive();
     void refreshAdminStatus();
     const sub = supabase.auth.onAuthStateChange(function (_event, session) {
       // Maintient le store synchrone du user_id a jour (login / logout / refresh).
@@ -1563,6 +1568,9 @@ export function AppShell(props: AppShellProps) {
         onOpenSubscriptions={() => { closeProjectUnlock(); navigate("/compte?tab=abonnement"); }}
         onOpenTokens={() => { closeProjectUnlock(); navigate("/compte?tab=jetons"); }}
       />
+
+      {/* DEALS-BASE-2 : ne rend rien si l'interrupteur est éteint ou si tout est à jour. */}
+      <IndicateurSynchroDeals />
     </div>
   );
 }

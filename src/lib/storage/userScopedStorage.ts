@@ -38,15 +38,38 @@ export const userStorage = {
 };
 
 /**
+ * DEALS-BASE-2 : protections contre la purge. Une protection recoit la cle de BASE (sans prefixe) et renvoie vrai
+ * pour l'epargner (ex. deals pas encore confirmes par la base). Aucune n'est enregistree tant que l'interrupteur
+ * VITE_DEALS_EN_BASE est eteint : la purge est alors inchangee.
+ */
+type ProtectionPurge = (cleBase: string) => boolean;
+const protectionsPurge: ProtectionPurge[] = [];
+export function enregistrerProtectionPurge(fn: ProtectionPurge): void {
+  if (!protectionsPurge.includes(fn)) protectionsPurge.push(fn);
+}
+function protegeeDeLaPurge(cleBase: string): boolean {
+  return protectionsPurge.some((fn) => {
+    try {
+      return fn(cleBase);
+    } catch {
+      return true; // dans le doute, on garde
+    }
+  });
+}
+
+/**
  * Purge toutes les cles scopees de l'utilisateur courant (utile au logout).
  * Ne touche pas aux cles d'autres comptes ni aux cles Supabase (sb-...).
+ * DEALS-BASE-2 : epargne les cles protegees (voir enregistrerProtectionPurge).
  */
 export function purgeCurrentUserStorage(): void {
   try {
     const uid = getCurrentUserId();
     if (!uid) return;
     const prefix = `u:${uid}:`;
-    const toRemove = Object.keys(localStorage).filter((k) => k.startsWith(prefix));
+    const toRemove = Object.keys(localStorage).filter(
+      (k) => k.startsWith(prefix) && !protegeeDeLaPurge(k.slice(prefix.length)),
+    );
     toRemove.forEach((k) => localStorage.removeItem(k));
   } catch {
     /* silencieux */

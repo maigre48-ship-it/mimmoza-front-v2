@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { supabase } from "../../../lib/supabase";
+import {
+  synchroDealsDemarree,
+  viderDealsAvantDeconnexion,
+} from "../../marchand/shared/marchandDealsSync.branchement";
 
 const items = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -29,6 +33,8 @@ export function AdminSidebar() {
   const navigate = useNavigate();
 
   async function handleLogout(): Promise<void> {
+    // DEALS-BASE-2 : file d'attente des deals envoyée avant la déconnexion (interrupteur allumé seulement).
+    if (synchroDealsDemarree() && !(await viderDealsAvantDeconnexion())) return;
     await supabase.auth.signOut();
     navigate("/login", { replace: true });
   }

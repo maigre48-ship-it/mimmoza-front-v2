@@ -62,6 +62,10 @@ import {
   listQuoteLines,
 } from "@/features/admin/billing/services/quotes.service";
 import type { Invoice, Quote } from "@/features/admin/billing/types";
+import {
+  synchroDealsDemarree,
+  viderDealsAvantDeconnexion,
+} from "@/spaces/marchand/shared/marchandDealsSync.branchement";
 
 type TabId = "profil" | "abonnement" | "factures" | "devis" | "jetons" | "api";
 
@@ -277,6 +281,9 @@ export default function ComptePage() {
   const initials = buildInitials(data.fullName, data.email);
 
   const handleLogout = async () => {
+    // DEALS-BASE-2 : file d'attente des deals envoyée avant la déconnexion (interrupteur allumé seulement).
+    // (La suppression de compte n'attend pas : ses lignes marchand_deals partent en cascade avec le compte.)
+    if (synchroDealsDemarree() && !(await viderDealsAvantDeconnexion())) return;
     await clearLocalAccount();
     navigate("/", { replace: true });
   };

@@ -5,6 +5,8 @@
  */
 
 import { userStorage } from "@/lib/storage/userScopedStorage";
+import { getCurrentUserId } from "@/lib/auth/currentUser";
+import { dealsEnBaseActif } from "./marchandDealsBase";
 import type {
   TravauxSimulationV1,
   ComputedTravaux,
@@ -19,6 +21,8 @@ import {
 
 export const LS_MARCHAND_SNAPSHOT_V1 = "mimmoza.marchand.snapshot.v1";
 export const MARCHAND_SNAPSHOT_EVENT = "mimmoza:marchand:snapshot";
+/** DEALS-BASE-2 : émis quand une écriture est refusée faute de compte (interrupteur VITE_DEALS_EN_BASE allumé). */
+export const MARCHAND_ECRITURE_REFUSEE_EVENT = "mimmoza:marchand:ecriture-refusee";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -339,8 +343,46 @@ function readRaw(): MarchandSnapshotV1 {
   return fromLs ?? defaultSnapshot();
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// DEALS-BASE-2 — synchronisation avec public.marchand_deals (interrupteur VITE_DEALS_EN_BASE, ÉTEINT par défaut).
+// Éteint : aucun observateur n'est enregistré et ecritureAutorisee() vaut toujours vrai → comportement inchangé.
+// Allumé : marchandDealsSync.branchement.ts enregistre l'observateur, qui compare l'avant et l'après de chaque
+// écriture et met les sections changées en file d'attente ; sans compte, rien n'est écrit (étude § 3.0, point 3).
+// ─────────────────────────────────────────────────────────────────────────────
+
+type ObservateurEcritureMarchand = (avant: MarchandSnapshotV1, apres: MarchandSnapshotV1) => void;
+let observateurEcriture: ObservateurEcritureMarchand | null = null;
+
+/** Enregistre (ou retire, avec null) l'observateur des écritures du snapshot. Réservé à la synchronisation. */
+export function definirObservateurEcritureMarchand(fn: ObservateurEcritureMarchand | null): void {
+  observateurEcriture = fn;
+}
+
+function ecritureAutorisee(): boolean {
+  if (!dealsEnBaseActif() || getCurrentUserId()) return true;
+  // Interrupteur allumé et aucun compte : l'écriture partirait dans la clé nue (orpheline). Refus + avis.
+  try {
+    window.dispatchEvent(new CustomEvent(MARCHAND_ECRITURE_REFUSEE_EVENT));
+  } catch {
+    /* hors navigateur */
+  }
+  console.warn("[deals] Écriture non enregistrée : aucun compte connecté.");
+  return false;
+}
+
+function notifierObservateur(avant: MarchandSnapshotV1 | null, apres: MarchandSnapshotV1): void {
+  if (!observateurEcriture || !avant) return;
+  try {
+    observateurEcriture(avant, apres);
+  } catch (e) {
+    console.warn("[deals] File d'attente non mise à jour :", e);
+  }
+}
+
 function writeSnapshot(next: MarchandSnapshotV1): void {
   if (!isBrowser()) return;
+  if (!ecritureAutorisee()) return;
+  const avant = observateurEcriture ? readRaw() : null;
 
   const normalized = normalizeSnapshot(next);
   const toWrite: MarchandSnapshotV1 = {
@@ -351,6 +393,7 @@ function writeSnapshot(next: MarchandSnapshotV1): void {
 
   userStorage.setItem(LS_MARCHAND_SNAPSHOT_V1, JSON.stringify(toWrite));
   window.dispatchEvent(new CustomEvent(MARCHAND_SNAPSHOT_EVENT));
+  notifierObservateur(avant, toWrite);
 }
 
 function buildDealContextMetaFromDeal(deal: MarchandDeal): DealContextMeta {
@@ -389,6 +432,47 @@ function syncDealContextFromSnapshot(snapshot: MarchandSnapshotV1): void {
 
 export function readMarchandSnapshot(): MarchandSnapshotV1 {
   return readRaw();
+}
+
+/** DEALS-BASE-2 : texte BRUT du snapshot (non normalisé), pour les lecteurs qui l'analysaient eux-mêmes par la clé. */
+export function lireSnapshotMarchandJson(): string | null {
+  return userStorage.getItem(LS_MARCHAND_SNAPSHOT_V1);
+}
+
+/** DEALS-BASE-2 : snapshot BRUT analysé (non normalisé), null si absent ou illisible (useCopilotContext). */
+export function lireSnapshotMarchandBrut(): unknown {
+  try {
+    const raw = lireSnapshotMarchandJson();
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * DEALS-BASE-2 : écriture BRUTE (sans normalisation ni horodatage), à l'identique de l'ancienne écriture directe de
+ * dealUnlock.ts ; passe par la garde « sans compte » et par la file d'attente quand l'interrupteur est allumé.
+ */
+export function ecrireSnapshotMarchandBrut(snapshot: MarchandSnapshotV1): void {
+  if (!ecritureAutorisee()) return;
+  const avant = observateurEcriture && isBrowser() ? readRaw() : null;
+  const json = JSON.stringify(snapshot);
+  userStorage.setItem(LS_MARCHAND_SNAPSHOT_V1, json);
+  window.dispatchEvent(new CustomEvent(MARCHAND_SNAPSHOT_EVENT));
+  if (avant) notifierObservateur(avant, safeParse(json) ?? defaultSnapshot());
+}
+
+/**
+ * DEALS-BASE-2 : écrit dans le cache local un snapshot venu de la base, SANS le remettre en file d'attente.
+ * Réservé à la synchronisation (marchandDealsSync).
+ */
+export function appliquerSnapshotMarchandDepuisBase(snapshot: MarchandSnapshotV1): void {
+  if (!isBrowser() || !getCurrentUserId()) return;
+  const normalized = normalizeSnapshot(snapshot);
+  const toWrite: MarchandSnapshotV1 = { ...normalized, version: 1, updatedAt: nowIso() };
+  userStorage.setItem(LS_MARCHAND_SNAPSHOT_V1, JSON.stringify(toWrite));
+  window.dispatchEvent(new CustomEvent(MARCHAND_SNAPSHOT_EVENT));
+  syncDealContextFromSnapshot(toWrite);
 }
 
 export function saveMarchandSnapshot(snapshot: MarchandSnapshotV1): void {
