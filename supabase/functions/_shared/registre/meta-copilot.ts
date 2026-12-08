@@ -230,4 +230,10 @@ export const META_INTERRUPTEURS: Readonly<Record<string, MetaOutil>> = {
     famille: 'finance', gabarit: 'lecture', sansDebit: true, lit: ['plu', 'bilan', 'programme'],
     note: 'FAISABILITE-VARIANTES-1 : capacité du code (calculer_capacite) + moteur de bilan unique pour 3 programmes, recommandation par règle écrite ; aucune lecture ni écriture, aucun débit (grille M06/M13 réservée à la mission à la carte, avec devis)',
   }),
+  // BRANCHEMENTS-CHAT-1 — COPILOT_CHAINE_RENDUS=actif : état de la chaîne des rendus (version des plans, plan de visite,
+  // séquence du film, DPGF du bilan) ; lecture des traces du Studio de la conversation, aucun débit.
+  studio_etat_chaine: construire({
+    famille: 'rendu', gabarit: 'lecture', session: true, sansDebit: true, lit: ['rendus', 'traces-studio'],
+    note: 'BRANCHEMENTS-CHAT-1 : lecture seule (copilot_action_runs du Studio, contexte DPGF de la page) ; derrière COPILOT_CHAINE_RENDUS, éteint par défaut',
+  }),
 };
