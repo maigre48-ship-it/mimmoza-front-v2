@@ -3,10 +3,11 @@
 // (visuel du projet ou illustration générique), bandeau bleu nuit avec les textes ; la mention de l'image (« Illustration
 // — ne représente pas le projet » ou « Rendu du projet — non contractuel ») est posée dans une étiquette blanche,
 // lisible sur toute image. Sans image résolue : couverture typographique, sans mention d'image.
+// BANQUE-FORME-1 : porteur de projet (raison sociale) sous le nom du projet quand il est fourni.
 import { GState, type jsPDF } from 'jspdf';
 import { textePdf as T } from '../../agent/rapport/rapportTexte.ts';
 import type { ImageResolue } from './documentExport.ts';
-import type { CouvertureDocument } from './couverture.ts';
+import { PRESENTE_PAR, type CouvertureDocument } from './couverture.ts';
 
 type RGB = [number, number, number];
 const NUIT: RGB = [35, 52, 81], ACCENT: RGB = [36, 87, 125], CLAIR: RGB = [200, 214, 232], BLANC: RGB = [255, 255, 255];
@@ -51,6 +52,10 @@ export function dessinerCouverturePdf(doc: jsPDF, c: CouvertureDocument, img: Im
   const grand = c.nomProjet.length > 38;
   police(grand ? 20 : 26, 'bold', BLANC);
   for (const l of (doc.splitTextToSize(T(c.nomProjet), PW - 2 * M) as string[]).slice(0, 3)) { doc.text(l, M, y); y += grand ? 8.5 : 10.5; }
+  if (c.porteur) {
+    police(11, 'normal', CLAIR);
+    for (const l of (doc.splitTextToSize(T(`${PRESENTE_PAR} ${c.porteur}`), PW - 2 * M) as string[]).slice(0, 2)) { doc.text(l, M, y); y += 5.2; }
+  }
   y += 3;
   for (const l of c.lignes) {
     police(10, 'bold', CLAIR); doc.text(T(`${l.libelle} :`), M, y);
