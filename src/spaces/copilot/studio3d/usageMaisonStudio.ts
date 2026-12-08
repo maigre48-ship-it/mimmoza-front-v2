@@ -70,3 +70,24 @@ export function usageMaisonRetenu(choisi: UsageMaison | null, projetPromoteur: b
 export function complementUsageMaison(usage: UsageMaison | null): { readonly usageMaison?: UsageMaison } {
   return usage ? { [CHAMP_USAGE_MAISON]: usage } : {};
 }
+
+// -----------------------------------------------------------------------------
+// FACADE-PMR-4 (décision d'Albé du 07/12/2026) — le choix « Usage de la maison » ne vaut que pour une MAISON.
+// Règle retenue : le dessin en vigueur de la conversation (celui que `voirEn3D` envoie au Studio, relu par
+// `projetDeLaConversation`) est une maison si son modèle VALIDÉ dit `type: 'maison'` (contrat ModeleBatiment v1,
+// TYPES_BATIMENT = maison | collectif | autre). Collectif, « autre », ou aucun dessin connu : ce n'est pas (ou on ne
+// sait pas si c'est) une maison → le choix est MASQUÉ dans la carte et `usageMaison` n'est PAS envoyé.
+// -----------------------------------------------------------------------------
+
+/** Type de bâtiment du dessin qui rend le choix de l'usage pertinent (ModeleBatiment.type). */
+export const TYPE_BATIMENT_MAISON = 'maison';
+
+/** Le dessin est-il une maison ? Vrai seulement si un modèle est connu ET que son type est « maison ». Pur. */
+export function estDessinMaison(modele: { readonly type?: unknown } | null | undefined): boolean {
+  return !!modele && typeof modele === 'object' && modele.type === TYPE_BATIMENT_MAISON;
+}
+
+/** Usage à envoyer avec le dessin : l'usage retenu pour une maison, sinon rien (null). Pur. */
+export function usageMaisonPourDessin(modele: { readonly type?: unknown } | null | undefined, usage: UsageMaison | null): UsageMaison | null {
+  return estDessinMaison(modele) ? usage : null;
+}

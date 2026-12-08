@@ -12,7 +12,7 @@
 // VIS-71 — thème Matières : les 7 styles de façade du kit VIS-65 (un bouton par style ; le clic choisit le thème avec ce
 // style). « Laisser Mimmo choisir » n'écrit aucun style : le Studio garde le style sobre (ou celui du dessin).
 // =============================================================================
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useCopilotStore } from '../store/copilotStore';
 import type { ActionRun } from '../types/copilot.types';
 import {
@@ -25,8 +25,28 @@ import { projetIdChat } from './projetChat';
 import { briefCourant, recapitulatif } from './briefCreatif';
 import { libelleStyleFacade, STYLES_FACADE_KIT, styleFacadeKit } from '@/lib/studio/styleFacade';
 import { getActiveStudyId } from '@/spaces/promoteur/shared/promoteurSnapshot.store';
-import { estProjetPromoteur, paramsTraceUsageMaison, USAGES_MAISON, usageChoisiDesTraces, usageMaisonRetenu, type UsageMaison } from './usageMaisonStudio';
+import { estDessinMaison, estProjetPromoteur, paramsTraceUsageMaison, USAGES_MAISON, usageChoisiDesTraces, usageMaisonRetenu, type UsageMaison } from './usageMaisonStudio';
+import { projetDeLaConversation, type DessinEnVigueur } from './chargeVoirEn3D';
+import { chargerProjetEnVigueur, EVENEMENT_PREPARATION_BASE } from './preparationBase';
 import './CarteHabillageProjet.css';
+
+/**
+ * FACADE-PMR-4 — dessin en vigueur de la conversation, lu comme `voirEn3D` (`projetDeLaConversation` : base, sinon
+ * mémoire du chat). La base est relue une fois par conversation ; l'écran se remet à jour à son retour et à chaque
+ * événement de préparation (les messages du chat, lus par la carte, la remettent aussi à jour).
+ */
+function useDessinDeLaConversation(conversationId: string | null): DessinEnVigueur | null {
+  const [, setTic] = useState(0);
+  useEffect(() => {
+    if (!conversationId) return;
+    let vivant = true;
+    void chargerProjetEnVigueur(conversationId).then(() => { if (vivant) setTic((t) => t + 1); }).catch(() => undefined);
+    const maj = (e: Event) => { if ((e as CustomEvent<string>).detail === conversationId) setTic((t) => t + 1); };
+    window.addEventListener(EVENEMENT_PREPARATION_BASE, maj);
+    return () => { vivant = false; window.removeEventListener(EVENEMENT_PREPARATION_BASE, maj); };
+  }, [conversationId]);
+  try { return conversationId ? projetDeLaConversation(conversationId) : null; } catch { return null; }
+}
 
 /** Habillage de la conversation courante, d'après les traces relues (rechargement compris). */
 export function useHabillageProjet(): HabillageProjet {
@@ -87,6 +107,10 @@ export function CarteHabillageProjet({ messageId, type, onSend, integree }: Prop
   let stockage: Storage | null = null;
   try { stockage = localStorage; } catch { stockage = null; }
   const usage = usageMaisonRetenu(usageChoisi, estProjetPromoteur(conversationId, getActiveStudyId(), stockage));
+  // FACADE-PMR-4 (décision d'Albé du 07/12/2026) — le choix n'est montré que si le dessin est une MAISON (modèle
+  // `type: 'maison'`) ; collectif, autre bâtiment ou aucun dessin connu : masqué (et rien n'est envoyé au Studio).
+  const dessin = useDessinDeLaConversation(conversationId);
+  const choixUsageVisible = estDessinMaison(dessin?.modele);
   const [ouverts, setOuverts] = useState<Partial<Record<ThemeHabillage, boolean>>>({});
   const [modifie, setModifie] = useState<Partial<Record<ThemeHabillage, boolean>>>({});
   const [note, setNote] = useState<string | null>(null);
@@ -217,7 +241,7 @@ export function CarteHabillageProjet({ messageId, type, onSend, integree }: Prop
           );
         })}
       </ul>
-      <div className="mz-hab__styles" role="group" aria-label="Usage de la maison">
+      {choixUsageVisible && <div className="mz-hab__styles" role="group" aria-label="Usage de la maison">
         <span className="mz-hab__styles-titre">Usage de la maison</span>
         <div className="mz-hab__actions">
           {USAGES_MAISON.map((u) => (
@@ -230,7 +254,7 @@ export function CarteHabillageProjet({ messageId, type, onSend, integree }: Prop
         <span className="mz-hab__styles-note">{usage.source === 'inconnu'
           ? 'Usage non indiqué : le contrôle d’accessibilité d’une maison dira « à vérifier selon l’usage (vente/location : obligatoire) ».'
           : 'Sert au contrôle d’accessibilité d’une maison (unité de vie au niveau d’accès) ; le dessin ne change pas.'}</span>
-      </div>
+      </div>}
       {note && <p className="mz-hab__note" role="status">{note}</p>}
       {!integree && onSend && (
         <div className="mz-hab__pied">

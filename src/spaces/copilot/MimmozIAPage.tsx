@@ -85,7 +85,7 @@ import type { IssueOuvertureStudio } from './studio3d/JarvisDraftPanel';
 import { avecProchaineRevision, preparerChargeVoirEn3D, projetDeLaConversationRelu } from './studio3d/chargeVoirEn3D';
 import { complementsDessin } from '@/lib/studio/projetEnVigueur';
 import { complementStyleFacade, styleFacadeBriefDuChat } from './studio3d/styleFacadeStudio';
-import { complementUsageMaison, estProjetPromoteur, usageChoisiDesTraces, usageMaisonRetenu } from './studio3d/usageMaisonStudio';
+import { complementUsageMaison, estProjetPromoteur, usageChoisiDesTraces, usageMaisonPourDessin, usageMaisonRetenu } from './studio3d/usageMaisonStudio';
 import { getActiveStudyId } from '@/spaces/promoteur/shared/promoteurSnapshot.store';
 import { empreinteProjet } from '@/spaces/promoteur/shared/echangeStudio/mimmozaProjetV2';
 import { urlStudio } from '@/lib/studioConfig';
@@ -446,10 +446,11 @@ export default function MimmozIAPage() {
       if (dessin) options = { ...(options ?? {}), complements: { ...(options?.complements ?? {}), ...complementsDessin(dessin), ...complementStyleFacade(style) } };
       // FACADE-PMR-3 : usage de la maison envoyé avec le dessin (`usageMaison`) : choisi dans la carte « Habiller le
       // projet », sinon « vente ou location » pour un projet de promoteur, sinon rien (le Studio dira « à vérifier »).
+      // FACADE-PMR-4 : seulement si le dessin est une MAISON (modèle `type: 'maison'`) ; sinon rien n'est envoyé.
       if (dessin && st.currentConversationId === conversationId) {
         let stockage: Storage | null = null;
         try { stockage = localStorage; } catch { stockage = null; }
-        const usage = usageMaisonRetenu(usageChoisiDesTraces(st.actionRuns), estProjetPromoteur(conversationId, options?.mission ? null : getActiveStudyId(), stockage)).usage;
+        const usage = usageMaisonPourDessin(dessin.modele, usageMaisonRetenu(usageChoisiDesTraces(st.actionRuns), estProjetPromoteur(conversationId, options?.mission ? null : getActiveStudyId(), stockage)).usage);
         options = { ...(options ?? {}), complements: { ...(options?.complements ?? {}), ...complementUsageMaison(usage) } };
       }
     }
