@@ -6,6 +6,10 @@
 // non estimée »), jamais remplacée.
 // =============================================================================
 import type { BlocEtudeMarche, Chiffre, SegmentEtude } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
+// BANQUE-007 : indicateur du neuf (VEFA) et écart du prix de sortie au marché, calculés par le CODE partagé.
+import {
+  ecartPrixSortie, indicateurNeufDepuisBloc, MIN_VENTES_NEUF, referenceAncienDepuisBloc, type BasePrix, type EcartPrixSortie, type IndicateurNeuf,
+} from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
 
 export interface LigneIndicateur { readonly libelle: string; readonly valeur: string; readonly source: string }
 export interface PointDocument { readonly x: number; readonly y: number; readonly prixM2: number; readonly segment: 'ancien' | 'neuf' }
@@ -28,7 +32,18 @@ export interface DocumentEtudeMarche {
   readonly methode: readonly string[];
   readonly mention: string;
   readonly nomFichier: string;
+  /** BANQUE-007 : indicateur du neuf (type de référence) et, si un prix de sortie est transmis, son écart au marché. */
+  readonly confrontation: { readonly neuf: IndicateurNeuf; readonly ecart: EcartPrixSortie | null };
 }
+
+/** BANQUE-007 : prix de sortie retenu au bilan (€/m²), avec sa base ; null = base non précisée (aucune conversion). */
+export interface PrixSortieDocument {
+  readonly valeurEurM2: number | null;
+  readonly base: BasePrix | null;
+  /** Taux de TVA pour comparer un prix HT aux prix DVF (TTC) : seulement s'il est transmis explicitement. */
+  readonly tauxTvaPct?: number | null;
+}
+export interface OptionsDocumentMarche { readonly prixSortie?: PrixSortieDocument | null }
 
 /** Milliers séparés par une espace simple (police standard des PDF, Word, écran). */
 export function grouper(n: number, decimales = 0): string {
@@ -61,14 +76,20 @@ export function projeter(centre: { lat: number; lon: number }, p: { lat: number;
 
 const nomSur = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'zone';
 
-export function documentDepuisBloc(bloc: BlocEtudeMarche, editeLe: string): DocumentEtudeMarche {
+export function documentDepuisBloc(bloc: BlocEtudeMarche, editeLe: string, options: OptionsDocumentMarche = {}): DocumentEtudeMarche {
   const segs = bloc.segments ?? [];
   // MARCHE-2 : prix principal = type de référence ; les lignes sans typeBien sont des totaux tous types.
   const ref = bloc.typeReference;
   const lib = (t?: string) => (t === 'Appartement' ? 'appartements' : t === 'Maison' ? 'maisons' : '');
   const suffixeRef = ref ? `, ${lib(ref)}` : '';
   const ancien = segs.find((s) => s.segment === 'ancien' && !!ref && s.typeBien === ref) ?? segs.find((s) => s.segment === 'ancien' && !s.typeBien) ?? null;
-  const neuf = segs.find((s) => s.segment === 'neuf' && !!ref && s.typeBien === ref) ?? segs.find((s) => s.segment === 'neuf' && !s.typeBien) ?? null;
+  // BANQUE-007 : le neuf du TYPE DE RÉFÉRENCE seulement. AVANT : à défaut de ligne neuf de ce type, la ligne neuf « tous
+  // types » était prise (médiane des appartements neufs affichée pour un projet de maisons). Sans type de référence
+  // (bloc antérieur à MARCHE-2), la ligne tous types reste lue comme avant.
+  const neufType = ref ? segs.find((s) => s.segment === 'neuf' && s.typeBien === ref) ?? null : null;
+  const neufTotal = segs.find((s) => s.segment === 'neuf' && !s.typeBien) ?? null;
+  const neuf = ref ? neufType : neufTotal;
+  const indNeuf = indicateurNeufDepuisBloc(bloc);
   const parType = segs.some((s) => !!s.typeBien);
   const zone = bloc.zone ?? 'zone non précisée';
   const indicateurs: LigneIndicateur[] = [];
@@ -78,7 +99,26 @@ export function documentDepuisBloc(bloc: BlocEtudeMarche, editeLe: string): Docu
   if (ancien?.moyenne) ajouter(`Prix moyen au m² — ancien${suffixeRef}`, eurM2(ancien.moyenne), ancien.moyenne);
   if (bloc.fourchette) ajouter(`Fourchette de prix — ancien${suffixeRef}`, fourchetteTexte(bloc.fourchette), bloc.fourchette.bas);
   ajouter('Ventes retenues (neuf et ancien)', bloc.transactions === null ? '—' : grouper(bloc.transactions));
-  if (neuf) ajouter(`Prix médian au m² — neuf (VEFA)${neuf.typeBien ? `, ${lib(neuf.typeBien)}` : ''}`, neuf.mediane ? eurM2(neuf.mediane) : 'absent des données — non estimé', neuf.mediane);
+  if (neuf) {
+    const insuffisant = !neuf.mediane && neuf.transactions > 0 && neuf.transactions < MIN_VENTES_NEUF;
+    ajouter(`Prix médian au m² — neuf (VEFA)${neuf.typeBien ? `, ${lib(neuf.typeBien)}` : ''}`, neuf.mediane
+      ? `${eurM2(neuf.mediane)}${indNeuf.indicatif ? ` (indicatif : ${grouper(neuf.transactions)} ventes)` : ''}`
+      : insuffisant ? `échantillon insuffisant (${grouper(neuf.transactions)} vente(s), minimum ${MIN_VENTES_NEUF}) — non publié` : 'absent des données — non estimé', neuf.mediane);
+  } else if (neufTotal) {
+    // Type de référence sans aucune vente neuve (le neuf d'un autre type reste dans le tableau « Neuf et ancien »).
+    ajouter(`Prix médian au m² — neuf (VEFA)${ref && neufTotal.transactions > 0 ? `, ${lib(ref)}` : ''}`, 'absent des données — non estimé');
+  }
+  const prixSortie = options.prixSortie ?? null;
+  const ecart = prixSortie
+    ? ecartPrixSortie(prixSortie.valeurEurM2, prixSortie.base, { neuf: indNeuf, ancien: referenceAncienDepuisBloc(bloc) }, { tauxTvaPct: prixSortie.tauxTvaPct ?? null })
+    : null;
+  if (ecart) {
+    const valeur = ecart.statut === 'calcule'
+      ? `${ecart.ecartPct! > 0 ? '+' : ''}${grouper(ecart.ecartPct!, 1)} % par rapport ${ecart.referenceUtilisee === 'neuf' ? 'au neuf (VEFA)' : 'à l’ancien (neuf non disponible)'}${ecart.baseRetenue === null ? ' — base du prix retenu non précisée' : ''}`
+      : ecart.statut === 'bases_differentes' ? 'non calculé : prix retenu HT, prix DVF TTC (aucune conversion implicite)'
+        : ecart.statut === 'sans_reference' ? 'non calculé : aucune référence de marché publiée' : 'non calculé : prix de sortie non renseigné';
+    indicateurs.push({ libelle: 'Écart du prix de sortie retenu au marché', valeur, source: `${sourceDe(bloc, null)} ; prix de sortie : bilan du projet` });
+  }
   if (bloc.evolution) ajouter(`Évolution des prix (${bloc.evolution.periode})`, `${bloc.evolution.chiffre.valeur > 0 ? '+' : ''}${grouper(bloc.evolution.chiffre.valeur, 1)} %`, bloc.evolution.chiffre);
   else ajouter('Évolution des prix', 'non calculée (voir données manquantes)');
 
@@ -117,18 +157,22 @@ export function documentDepuisBloc(bloc: BlocEtudeMarche, editeLe: string): Docu
     confiance: `Confiance ${LIB_CONFIANCE[bloc.confiance]}`,
     synthese: bloc.synthese ?? null,
     indicateurs, segments, typologies, serie, comparables, carte,
-    avertissements: [...(bloc.avertissements ?? [])],
-    manques: [...(bloc.manques ?? [])],
+    avertissements: [...(bloc.avertissements ?? []), ...(ecart ? [ecart.texte, ...ecart.limites] : [])],
+    manques: [...(bloc.manques ?? []), ...(ref && !neufType && neufTotal && neufTotal.transactions > 0 ? [indNeuf.texte] : [])],
     sources: s.map((x) => [x.nom, x.licence ? `licence ${x.licence}` : null, x.millesimes?.length ? `millésimes ${x.millesimes.join(', ')}` : null,
       x.date ? `données jusqu’au ${dateFr(x.date)}` : 'date non précisée', x.ref ? `référence ${x.ref}` : null].filter(Boolean).join(' — ')),
     methode: [
       'Ventes de logements (appartements, maisons) issues des Demandes de valeurs foncières (DGFiP), version géolocalisée d’Etalab.',
       'Neuf = ventes en l’état futur d’achèvement (VEFA) ; ancien = ventes. Les deux ne sont jamais mélangés. Un prix du neuf absent des données n’est pas estimé.',
-      'Nettoyage : lignes d’une même vente regroupées ; ventes de plusieurs logements écartées (prix global non ventilable) ; prix hors 500 – 25 000 €/m² écartés ; valeurs aberrantes écartées au-delà de 1,5 écart interquartile (logarithme du prix), à partir de 8 ventes.',
+      // BANQUE-007 : règle alignée sur le moteur MARCHE-2 (SEUILS.ecartsInterquartiles = 3, SEUILS.aberrants = 10) ; AVANT :
+      // « 1,5 écart interquartile, à partir de 8 ventes », règle de MARCHE-1 abandonnée.
+      'Nettoyage : lignes d’une même vente regroupées ; ventes de plusieurs logements écartées (prix global non ventilable) ; prix hors 500 – 25 000 €/m² écartés ; valeurs aberrantes écartées au-delà de 3 écarts interquartiles (logarithme du prix), par segment et type de bien, à partir de 10 ventes, dans le périmètre retenu.',
+      `Prix DVF : valeur foncière (prix net vendeur, TVA incluse, hors frais de notaire) divisée par la surface bâtie déclarée ou, pour une VEFA sans surface bâtie, par la surface Carrez du lot unique. Neuf publié à partir de ${MIN_VENTES_NEUF} ventes en VEFA du type de bien de référence ; en dessous : « échantillon insuffisant », sans valeur.`,
       'Médiane et moyenne publiées à partir de 5 ventes ; quartiles à partir de 8 (sinon min – max). Moins de 10 ventes : périmètre élargi (rayon, puis période, puis commune entière sur 60 mois), toujours déclaré.',
       'Évolution : médiane des 12 derniers mois de données comparée aux 12 mois précédents (5 ventes au moins dans chacun ; au-delà de ±50 %, non publiée).',
     ],
     mention: 'Document établi automatiquement par Mimmoza à partir de données publiques. Il ne constitue ni une expertise ni une estimation de la valeur d’un bien.',
     nomFichier: `etude-marche-${nomSur(zone)}-${editeLe.slice(0, 10)}`,
+    confrontation: { neuf: indNeuf, ecart },
   };
 }
