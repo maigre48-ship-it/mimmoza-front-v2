@@ -13,6 +13,8 @@
 // BANQUE-PIECES-1 — « Compléter le dossier banque » ouvre le formulaire des pièces que Mimmoza ne produit pas
 // (PiecesBanque.tsx), avec l'état de complétude ; pièces gardées dans le navigateur, par conversation, et relues par
 // l'export du dossier. Aucune pièce n'est obligatoire.
+// BANQUE-TABLEUR-1 — « Bilan et trésorerie (Excel) » à côté de « Dossier banque PDF · Word » : classeur pour la banque
+// (bilan, trésorerie mensuelle, trimestres, hypothèses), généré dans le navigateur ; exceljs chargé au clic.
 import { Download } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { donneesProjetDepuisConversation, projetExploitable, type MessageProjet } from '../rendu/export/donneesProjet';
@@ -125,6 +127,17 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
       setInfo('Le document n’a pas pu être préparé. Réessayez dans quelques instants.');
     } finally { setEnCours(null); }
   };
+  const exporterTableur = async () => {
+    if (enCours) return;
+    setEnCours('dossier_banque:xlsx'); setInfo(null);
+    try {
+      const { exporterBilanTresorerie } = await import('../rendu/export/exporterBilanTresorerie');
+      const r = await exporterBilanTresorerie(messages);
+      if (r.tresorerieIndisponible) setInfo(`Bilan et trésorerie (Excel) : trésorerie mensuelle non renseignée (${r.tresorerieIndisponible}).`);
+    } catch {
+      setInfo('Le classeur n’a pas pu être préparé. Réessayez dans quelques instants.');
+    } finally { setEnCours(null); }
+  };
   return (
     <div className="copilot-message-actions" aria-busy={enCours !== null} aria-label="Documents du projet" style={{ flexWrap: 'wrap' }}>
       {(['dossier_banque', 'brochure'] as const).map((nature) => (
@@ -137,6 +150,13 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
               <Download size={14} aria-hidden="true" /> {enCours === `${nature}:${format}` ? 'Préparation…' : label}
             </button>
           ))}
+          {nature === 'dossier_banque' && (
+            <button type="button" onClick={() => void exporterTableur()} disabled={enCours !== null}
+              aria-label="Télécharger le bilan et la trésorerie du dossier banque en Excel"
+              title="Bilan détaillé, trésorerie mensuelle et trimestrielle, hypothèses (Excel), établi depuis les données du projet">
+              <Download size={14} aria-hidden="true" /> {enCours === 'dossier_banque:xlsx' ? 'Préparation…' : 'Bilan et trésorerie (Excel)'}
+            </button>
+          )}
           {nature === 'dossier_banque' && <ChoixIllustrationDossier valeur={illustration} note={noteIllustration} onChange={choisirIllustrationDossier} disabled={enCours !== null} />}
         </span>
       ))}

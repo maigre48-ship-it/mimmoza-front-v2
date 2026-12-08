@@ -19,6 +19,9 @@
 // BANQUE-RACCORD-1 (décision D3 d'Albé du 08/12/2026) : la date de démarrage (déclarée ou passée en paramètre) est la
 // date prévue de DÉMARRAGE DES TRAVAUX : le premier mois des travaux du calcul est placé à cette date et les phases
 // antérieures (acquisition, permis, délais de recours) sont remontées avec les durées existantes du calcul.
+// BANQUE-TABLEUR-1 : trésorerie MENSUELLE pour le classeur Excel (tresorerieMensuelle : mois du moteur rejoué, arrondis à
+// l'euro vers les totaux du bilan, décaissements par nature retrouvés et contrôlés) ; appels de fonds VEFA rapprochés de
+// l'art. R261-14 du CCH (controleAppelsFondsVefa) : le moteur n'a pas de jalons fondations / hors d'eau → vigilance.
 // =============================================================================
 import { entreesDepuisProgramme, arrondirBilan, estIleDeFrance, euro, type EntreesProgramme, type ProvenanceProgramme } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
 import { calculerBilanUnique, dateDuMois } from '../../../../../supabase/functions/_shared/finance/bilan/moteur.ts';
@@ -408,6 +411,10 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
     if (r.tri.projet.valeurPct !== null && r.tri.projet.valeurPct < 0) vigilance.push(`Financement : TRI de l’opération négatif (${pct1(Math.round(r.tri.projet.valeurPct * 10) / 10)}).`);
     if (r.tri.fondsPropres.valeurPct !== null && r.tri.fondsPropres.valeurPct < 0) vigilance.push(`Financement : TRI des fonds propres négatif (${pct1(Math.round(r.tri.fondsPropres.valeurPct * 10) / 10)}).`);
     if (r.avertissements.some((x) => /Complément de fonds propres/.test(x))) vigilance.push('Financement : le calcul appelle un complément de fonds propres (apport saisi ou plafond du crédit insuffisant).');
+    // BANQUE-TABLEUR-1 : appels de fonds VEFA (art. R261-14 du CCH). Le moteur n'a pas de jalons fondations / hors d'eau.
+    const vefa = controleAppelsFondsVefa(r);
+    if (!vefa.jalonsModelises && r.recettes.length) vigilance.push(VIGILANCE_VEFA_JALONS);
+    if (vefa.plafond95Tenu === false) vigilance.push(`Appels de fonds VEFA : avant la livraison, le calcul encaisse jusqu’à ${pct1(vefa.maxEncaisseAvantLivraisonPct)} du prix des lots vendus, au-delà du plafond de 95 % à l’achèvement (${REFERENCE_R261_14}) — à vérifier.`);
   } else {
     el.push({ type: 'paragraphe', texte: `Ressources, besoin maximal de trésorerie, crédit maximal et TRI : non renseignés (${t.motif}).` });
     manques.push(`Trésorerie de l’opération (besoin maximal, crédit, TRI) : non renseignée (${t.motif})`);
@@ -496,4 +503,238 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
     if (!ech.controle.ok) vigilance.push('Échéancier : les sommes de contrôle des trimestres ne retrouvent pas exactement les totaux du bilan — à faire vérifier.');
   }
   return { elementsBilan: el, elementsPlanning: planning, vigilance, manques, tresorerie: t, echeancier: ech, apportDeclareUtilise: fpDeclare };
+}
+
+/* ───────────────────────── BANQUE-TABLEUR-1 : appels de fonds VEFA ───────────────────────── */
+
+/**
+ * Article R261-14 du code de la construction et de l'habitation (vente en l'état futur d'achèvement, secteur protégé) :
+ * « les paiements ou dépôts ne peuvent excéder au total : 35 % du prix à l'achèvement des fondations ; 70 % à la mise
+ * hors d'eau ; 95 % à l'achèvement de l'immeuble. Le solde est payable lors de la mise du local à la disposition de
+ * l'acquéreur » (texte cité par la réponse ministérielle publiée au JO du 9 mars 2021, question écrite n° 24934, XVe
+ * législature ; Légifrance non joignable depuis l'environnement de développement le 08/12/2026).
+ */
+export const PLAFONDS_VEFA_R261_14: readonly { readonly jalon: string; readonly cumulMaxPct: number }[] = Object.freeze([
+  { jalon: 'achèvement des fondations', cumulMaxPct: 35 },
+  { jalon: 'mise hors d’eau', cumulMaxPct: 70 },
+  { jalon: 'achèvement de l’immeuble', cumulMaxPct: 95 },
+]);
+export const REFERENCE_R261_14 = 'art. R261-14 du code de la construction et de l’habitation';
+export const VIGILANCE_VEFA_JALONS = `Appels de fonds VEFA : échéancier des appels de fonds VEFA non modélisé par jalons — à vérifier. Le calcul appelle le prix des lots vendus au prorata de l’avancement des travaux, plafonné avant la livraison ; les plafonds de 35 % à l’achèvement des fondations et de 70 % à la mise hors d’eau (${REFERENCE_R261_14}) ne sont pas rapprochés des jalons du chantier.`;
+
+export interface ControleAppelsFondsVefa {
+  /** Vrai seulement si le calcul porte des jalons de chantier (fondations, hors d'eau) : jamais le cas aujourd'hui. */
+  readonly jalonsModelises: boolean;
+  /** Plafond des appels avant livraison retenu par le calcul (hypothèse du moteur), en % du prix ; null si absent. */
+  readonly plafondAvantLivraisonPct: number | null;
+  /** Part du prix des lots vendus encaissée, au plus haut avant la livraison (calculée sur les mois du moteur), en %. */
+  readonly maxEncaisseAvantLivraisonPct: number | null;
+  /** Le plafond légal de 95 % avant l'achèvement est-il tenu par le calcul (vérifié mois par mois) ? */
+  readonly plafond95Tenu: boolean | null;
+  /** Avancement des travaux (en % de la durée) auquel le calcul a appelé 35 % puis 70 % du prix ; null si jamais. */
+  readonly avancementA35Pct: number | null;
+  readonly avancementA70Pct: number | null;
+  readonly detail: string;
+}
+
+/**
+ * Rapproche les encaissements mensuels du moteur des plafonds de l'art. R261-14. Le moteur ne connaît que l'avancement
+ * des travaux (en temps) et un plafond avant livraison ; il n'a pas de jalons « fondations » ni « hors d'eau ». Seul le
+ * plafond de 95 % avant l'achèvement est donc vérifiable par le code. Pure.
+ */
+export function controleAppelsFondsVefa(r: ResultatBilanUnique): ControleAppelsFondsVefa {
+  const mois = r.tresorerie;
+  const ca = r.indicateurs.caHT.valeur;
+  const h = hypMoteur(r, 'plafondAvantLivraisonPct');
+  const plafond = h && fini(h.valeur) ? h.valeur : null;
+  const finTrav = mois.findIndex((m) => m.avancementTravauxPct >= 100);
+  const livraison = finTrav >= 0 ? finTrav + 1 : -1;
+  let cumul = 0, max: number | null = null, a35: number | null = null, a70: number | null = null;
+  for (let t = 0; t < mois.length && (livraison < 0 || t < livraison); t++) {
+    cumul += mois[t].encaissements;
+    const vendu = ca * mois[t].ventesCumuleesPct / 100;
+    if (vendu <= 0) continue;
+    const part = (cumul / vendu) * 100;
+    max = max === null ? part : Math.max(max, part);
+    if (a35 === null && part >= 35 - 0.05) a35 = mois[t].avancementTravauxPct;
+    if (a70 === null && part >= 70 - 0.05) a70 = mois[t].avancementTravauxPct;
+  }
+  const maxArr = max === null ? null : Math.round(max * 10) / 10;
+  const tenu = max === null ? null : max <= 95 + 0.05;
+  const detail = livraison < 0
+    ? 'aucun mois de livraison dans le calcul : appels de fonds non rapprochés'
+    : `avant la livraison, le calcul encaisse au plus ${maxArr === null ? NON_RENSEIGNE : pct1(maxArr)} du prix des lots vendus (plafond du calcul : ${plafond === null ? NON_RENSEIGNE : pct(plafond)}) ; `
+      + `35 % du prix appelés à ${a35 === null ? '—' : pct1(Math.round(a35 * 10) / 10)} d’avancement des travaux, 70 % à ${a70 === null ? '—' : pct1(Math.round(a70 * 10) / 10)} (avancement en temps, sans jalon fondations ni hors d’eau)`;
+  return { jalonsModelises: false, plafondAvantLivraisonPct: plafond, maxEncaisseAvantLivraisonPct: maxArr, plafond95Tenu: tenu, avancementA35Pct: a35, avancementA70Pct: a70, detail };
+}
+
+/* ───────────────────────── BANQUE-TABLEUR-1 : trésorerie mensuelle ───────────────────────── */
+
+export const NATURES_DECAISSEMENT: readonly { readonly cle: string; readonly libelle: string }[] = [
+  { cle: 'foncier', libelle: 'Foncier' }, { cle: 'travaux', libelle: 'Travaux' }, { cle: 'honoraires', libelle: 'Honoraires et études' },
+  { cle: 'taxes', libelle: 'Taxes' }, { cle: 'commercial', libelle: 'Commercialisation' }, { cle: 'structure', libelle: 'Frais de structure' },
+];
+
+/**
+ * Décaissements mensuels PAR NATURE. Le moteur ne transmet que le total mensuel ; la répartition est retrouvée avec les
+ * règles de placement du moteur (moteur.ts, « Échéancier mensuel ») et les séries qu'il transmet (avancement, ventes),
+ * puis CONTRÔLÉE : pour chaque mois, la somme des natures doit égaler le total du moteur à 5 centimes près. Au moindre
+ * écart : null (le tableur ne montre alors que le total). Pure.
+ */
+export function decaissementsParNature(r: ResultatBilanUnique): { readonly natures: readonly { readonly cle: string; readonly mensuel: readonly number[] }[] } | { readonly motif: string } {
+  const mois = r.tresorerie, T = mois.length, N = T - 1;
+  const debTrav = mois.findIndex((m) => m.avancementTravauxPct > 0);
+  const finTrav = mois.findIndex((m) => m.avancementTravauxPct >= 100);
+  if (debTrav < 0 || finTrav < debTrav) return { motif: 'aucune période de travaux dans le calcul' };
+  const livraison = finTrav + 1, dTrav = livraison - debTrav;
+  const lin = (t: number) => Math.min(1, Math.max(0, (t - debTrav + 1) / dTrav));
+  const courbes = [lin, (t: number) => { const x = lin(t); return x * x * (3 - 2 * x); }];
+  const av = courbes.find((f) => mois.every((m, t) => Math.abs(100 * f(t) - m.avancementTravauxPct) <= 0.006));
+  if (!av) return { motif: 'courbe d’avancement des travaux non retrouvée' };
+  const hv = (cle: string) => { const h = hypMoteur(r, cle); return h && fini(h.valeur) ? h.valeur : null; };
+  const dAcq = hv('dureeAcquisitionMois'), dPc = hv('dureePermisMois'), dPu = hv('dureePurgeMois'), dCom = hv('dureeCommercialisationMois');
+  if (dAcq === null || dPc === null || dPu === null || dCom === null || dCom <= 0) return { motif: 'durées du calcul non transmises' };
+  const moisActe = Math.round(dAcq + dPc + dPu);
+  const moisCom = mois.findIndex((m) => m.ventesCumuleesPct > 0);
+  if (moisCom < 0) return { motif: 'aucune vente dans le calcul' };
+  const vendu = (t: number) => (t < 0 ? 0 : Math.min(1, Math.max(0, (t - moisCom + 1) / dCom)));
+  if (!mois.every((m, t) => Math.abs(100 * vendu(t) - m.ventesCumuleesPct) <= 0.006)) return { motif: 'rythme de vente non retrouvé (plusieurs rythmes)' };
+  const ponctuel = (x: number) => (t: number) => (t === Math.min(N, x) ? 1 : 0);
+  const lineaire = (de: number, a: number) => (t: number) => (t >= de && t <= a ? 1 : 0);
+  const selonTravaux = (t: number) => av(t) - (t > 0 ? av(t - 1) : 0);
+  const parNature: Record<string, number[]> = Object.fromEntries(NATURES_DECAISSEMENT.map((n) => [n.cle, new Array<number>(T).fill(0)]));
+  const placer = (nature: string, v: number, rep: (t: number) => number) => {
+    if (v === 0) return;
+    const a = parNature[nature];
+    const w = Array.from({ length: T }, (_, t) => rep(t));
+    const s = w.reduce((x, y) => x + y, 0);
+    if (s <= 0) { a[Math.min(N, moisActe)] += v; return; }
+    for (let t = 0; t < T; t++) a[t] += v * w[t] / s;
+  };
+  for (const l of r.couts) {
+    const v = l.montantHT.valeur;
+    if (l.section === 'financier' || !parNature[l.section]) continue;
+    if (l.cle === 'commercial.pct') placer('commercial', v, (t) => vendu(t) - vendu(t - 1));
+    else if (l.cle === 'honoraires.geometre' || l.cle === 'honoraires.etudeSol' || l.cle === 'honoraires.divers') placer(l.section, v, ponctuel(0));
+    else if (l.section === 'foncier' || l.section === 'taxes') placer(l.section, v, ponctuel(moisActe));
+    else if (l.cle === 'honoraires.do') placer(l.section, v, ponctuel(debTrav));
+    else if (l.section === 'travaux' || l.cle === 'honoraires.spsCtOpc') placer(l.section, v, selonTravaux);
+    else if (l.cle === 'honoraires.moe' || l.cle === 'honoraires.bet' || l.section === 'structure') placer(l.section, v, lineaire(0, livraison - 1));
+    else if (l.section === 'commercial') placer(l.section, v, ponctuel(moisCom));
+    else return { motif: `poste « ${l.libelle} » sans règle de placement connue` };
+  }
+  for (let t = 0; t < T; t++) {
+    const s = NATURES_DECAISSEMENT.reduce((x, n) => x + parNature[n.cle][t], 0);
+    if (Math.abs(s - mois[t].decaissementsOperation) > 0.05) return { motif: `répartition par nature non retrouvée au mois ${t + 1}` };
+  }
+  return { natures: NATURES_DECAISSEMENT.map((n) => ({ cle: n.cle, mensuel: parNature[n.cle] })) };
+}
+
+export interface MoisTableur {
+  /** Rang du mois (1 = premier mois de l'opération). */
+  readonly rang: number;
+  /** Mois réel « AAAA-MM » si la date de démarrage des travaux est connue ; sinon null (mois relatifs). */
+  readonly date: string | null;
+  readonly libelle: string;
+  readonly encaissements: number;
+  /** Décaissements par nature (ordre de `natures`), vide si la répartition n'a pas été retrouvée. */
+  readonly natures: readonly number[];
+  readonly decaissements: number;
+  readonly fraisHorsInterets: number;
+  readonly interets: number;
+  readonly apports: number;
+  readonly tirages: number;
+  readonly remboursements: number;
+  readonly distributions: number;
+  readonly encoursFin: number;
+  readonly tresorerieFin: number;
+  readonly avancementTravauxPct: number;
+  readonly ventesCumuleesPct: number;
+}
+export type CleTotalMensuel = 'encaissements' | 'decaissements' | 'fraisHorsInterets' | 'interets' | 'apports' | 'tirages' | 'remboursements' | 'distributions';
+
+export type TresorerieMensuelleTableur =
+  | {
+    readonly etat: 'ok';
+    readonly mois: readonly MoisTableur[];
+    /** Natures retenues (colonnes) avec leur total = total de la nature au bilan ; null : total seul (voir motif). */
+    readonly natures: readonly { readonly cle: string; readonly libelle: string; readonly total: number }[] | null;
+    readonly motifSansNatures: string | null;
+    /** Totaux du moteur (cibles) : la somme des mois les égale à l'euro (contrôle). */
+    readonly cibles: Readonly<Record<CleTotalMensuel, number>>;
+    readonly controle: { readonly ok: boolean; readonly detail: readonly { readonly libelle: string; readonly somme: number; readonly cible: number }[] };
+    /** Mois 1 de l'opération (« AAAA-MM ») ou null ; origine de la date de démarrage des travaux. */
+    readonly debutOperation: string | null;
+    readonly demarrageTravaux: string | null;
+    readonly origineDate: 'parametre' | 'declaree' | null;
+    readonly resultat: ResultatBilanUnique;
+    readonly apportSaisi: boolean;
+    readonly vefa: ControleAppelsFondsVefa;
+  }
+  | { readonly etat: 'indisponible'; readonly motif: string };
+
+/**
+ * Trésorerie MENSUELLE pour le tableur (BANQUE-TABLEUR-1) : mois du moteur rejoué (tresorerieDuBilan, contrôle à
+ * l'euro), arrondis à l'euro de sorte que chaque colonne de flux totalise EXACTEMENT le total du bilan (encaissements =
+ * CA HT ; natures = totaux par nature ; frais financiers = total de la section financière). Aucune valeur estimée. Pure.
+ */
+export function tresorerieMensuelle(b: BilanProjet | null, options: OptionsFinancement = {}): TresorerieMensuelleTableur {
+  if (!b || b.etat !== 'complet' || b.coutTotal === null || b.caHt === null || b.resultat === null) return { etat: 'indisponible', motif: 'bilan non calculé' };
+  const t = tresorerieDuBilan(b);
+  if (t.etat !== 'ok') return t;
+  const r = t.resultat, m = r.tresorerie;
+  const { debut, origine } = demarrageEffectif(options);
+  const debutOp = moisUnOperation(debut, m);
+  const col = (f: (x: MoisTresorerie) => number) => m.map(f);
+  const fin = b.totauxSections.financier ?? 0;
+  const posteInterets = b.postes.find((p) => /^Int[ée]r[êe]ts sur l.encours/i.test(p.label));
+  const interetsCible = posteInterets ? posteInterets.montant_eur : euro(m.reduce((s, x) => s + x.interets, 0));
+  const cibles: Record<CleTotalMensuel, number> = {
+    encaissements: b.caHt, decaissements: b.coutTotal - fin, fraisHorsInterets: fin - interetsCible, interets: interetsCible,
+    apports: euro(m.reduce((s, x) => s + x.apportFondsPropres, 0)), tirages: euro(m.reduce((s, x) => s + x.tirageCredit, 0)),
+    remboursements: euro(m.reduce((s, x) => s + x.remboursementCredit, 0)), distributions: euro(m.reduce((s, x) => s + x.distributionFondsPropres, 0)),
+  };
+  const arr = {
+    encaissements: arrondirVersCible(col((x) => x.encaissements), cibles.encaissements),
+    fraisHorsInterets: arrondirVersCible(col((x) => x.fraisFinanciers - x.interets), cibles.fraisHorsInterets),
+    interets: arrondirVersCible(col((x) => x.interets), cibles.interets),
+    apports: arrondirVersCible(col((x) => x.apportFondsPropres), cibles.apports),
+    tirages: arrondirVersCible(col((x) => x.tirageCredit), cibles.tirages),
+    remboursements: arrondirVersCible(col((x) => x.remboursementCredit), cibles.remboursements),
+    distributions: arrondirVersCible(col((x) => x.distributionFondsPropres), cibles.distributions),
+  };
+  // Natures : chaque colonne arrondie vers le total de la nature au bilan ; le total des décaissements du mois est leur somme.
+  const dn = decaissementsParNature(r);
+  let natures: { cle: string; libelle: string; total: number }[] | null = null;
+  let parNature: number[][] = [];
+  let motifSansNatures: string | null = null;
+  if ('natures' in dn) {
+    const retenues = NATURES_DECAISSEMENT.filter((n) => (b.totauxSections[n.cle] ?? 0) !== 0 || dn.natures.find((x) => x.cle === n.cle)!.mensuel.some((v) => Math.abs(v) > 0.005));
+    const ronds = retenues.map((n) => arrondirVersCible(dn.natures.find((x) => x.cle === n.cle)!.mensuel, b.totauxSections[n.cle] ?? 0));
+    if (ronds.every((x) => x.ajuste)) {
+      natures = retenues.map((n) => ({ cle: n.cle, libelle: n.libelle, total: b.totauxSections[n.cle] ?? 0 }));
+      parNature = ronds.map((x) => x.montants);
+    } else motifSansNatures = 'totaux par nature non retrouvés à l’euro';
+  } else motifSansNatures = dn.motif;
+  const decTotal = natures ? m.map((_, i) => parNature.reduce((s, c) => s + c[i], 0)) : arrondirVersCible(col((x) => x.decaissementsOperation), cibles.decaissements).montants;
+  const mois: MoisTableur[] = m.map((x, i) => ({
+    rang: i + 1, date: debutOp ? dateDuMois(debutOp, i) : null, libelle: libelleMois(i, debutOp),
+    encaissements: arr.encaissements.montants[i], natures: natures ? parNature.map((c) => c[i]) : [], decaissements: decTotal[i],
+    fraisHorsInterets: arr.fraisHorsInterets.montants[i], interets: arr.interets.montants[i], apports: arr.apports.montants[i],
+    tirages: arr.tirages.montants[i], remboursements: arr.remboursements.montants[i], distributions: arr.distributions.montants[i],
+    encoursFin: euro(x.encoursCredit), tresorerieFin: euro(x.tresorerieFinDeMois), avancementTravauxPct: x.avancementTravauxPct, ventesCumuleesPct: x.ventesCumuleesPct,
+  }));
+  const somme = (k: CleTotalMensuel) => mois.reduce((s, x) => s + x[k], 0);
+  const LIB: Record<CleTotalMensuel, string> = {
+    encaissements: 'Encaissements = chiffre d’affaires HT du bilan', decaissements: 'Décaissements = coût total − frais financiers',
+    fraisHorsInterets: 'Frais financiers hors intérêts = frais financiers du bilan − intérêts', interets: 'Intérêts = intérêts sur l’encours du bilan',
+    apports: 'Apports de fonds propres = somme des mois du calcul', tirages: 'Tirages de crédit = somme des mois du calcul',
+    remboursements: 'Remboursements de crédit = somme des mois du calcul', distributions: 'Restitution des fonds propres = somme des mois du calcul',
+  };
+  const detail = (Object.keys(LIB) as CleTotalMensuel[]).map((k) => ({ libelle: LIB[k], somme: somme(k), cible: cibles[k] }));
+  const ok = Object.values(arr).every((x) => x.ajuste) && detail.every((x) => x.somme === x.cible) && somme('tirages') === somme('remboursements');
+  return {
+    etat: 'ok', mois, natures, motifSansNatures, cibles, controle: { ok, detail }, debutOperation: debutOp, demarrageTravaux: debut, origineDate: debutOp ? origine : null,
+    resultat: r, apportSaisi: t.apportSaisi, vefa: controleAppelsFondsVefa(r),
+  };
 }
