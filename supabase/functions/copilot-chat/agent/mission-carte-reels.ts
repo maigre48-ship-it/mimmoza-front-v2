@@ -16,6 +16,8 @@
 //
 // Point d'extension (dossier banque M17, brochure M18 — branches dossier-banque-1 / brochure-2) : `extensions`, voir
 // EXTENSIONS_ATTENDUES et le journal MISSION-CARTE-2 § 6.
+// MISSION-CARTE-3 : M17 et M18 ont leurs exécutants (agent/mission-carte-documents.ts), JAMAIS appelés tant que la grille
+// active les déclare « bientôt » (le devis les écarte) ; une extension fournie pour eux garde la priorité.
 // =============================================================================
 
 import { MENTION_PROFESSIONNEL, moduleMission, type CodeModule } from '../../_shared/billing/catalogue.ts';
@@ -27,6 +29,7 @@ import { arrondirBilan, enEuros, entreesDepuisProgramme, estIleDeFrance } from '
 import { composantsDeSortie } from './reponse-blocs.ts';
 import { PortFacturationSupabase, lireSoldeJetons, type ClientMissionCarte } from '../../_shared/mission-carte/port-supabase.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
+import { MODULES_DOCUMENTS, executeursDocuments } from './mission-carte-documents.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
 export interface SortieOutilChat { status: string; source?: string; message?: string; data?: Record<string, unknown> }
@@ -75,7 +78,13 @@ export function modulesImpossiblesServeur(s: ServicesMission): ModuleImpossible[
       if (amont) { raisons.set(code, `dépend de ${moduleMission(amont.code)?.libelle ?? amont.code}, indisponible`); change = true; }
     }
   }
-  return MODULES_BRANCHES.filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
+  // MISSION-CARTE-3 : modules documents, seulement s'ils sont DISPONIBLES dans la grille active (fermés : rien d'ajouté).
+  for (const code of MODULES_DOCUMENTS) {
+    if (moduleMission(code)?.statutOffre !== 'disponible') continue;
+    const amont = (moduleMission(code)?.dependances ?? []).find((d) => d.sorte === 'obligatoire' && raisons.has(d.code));
+    if (amont) raisons.set(code, `dépend de ${moduleMission(amont.code)?.libelle ?? amont.code}, indisponible`);
+  }
+  return [...MODULES_BRANCHES, ...MODULES_DOCUMENTS].filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
 }
 
 // ── Exécutants ────────────────────────────────────────────────────────────────
@@ -161,7 +170,10 @@ function m04(appeler: AppelerOutil): Executeur {
     const point = tx(d.point_origine, 40);
     const md = [
       '### Risques (Géorisques)',
-      point === 'cadastre' ? `Mesure au point cadastral de la parcelle \`${f.idu}\`.` : 'Mesure à la commune (aucun point cadastral vérifié) : ne vaut pas test à la parcelle.',
+      point === 'cadastre' ? `Mesure au point cadastral de la parcelle \`${f.idu}\`.`
+        // CHAT-FIABILITE-2 : centre cadastral introuvable, point d'adresse (BAN) contenu dans la parcelle résolue.
+        : point === 'adresse_dans_parcelle' ? `Mesure au point d’adresse situé dans la parcelle \`${f.idu}\` (centre cadastral indisponible).`
+        : 'Mesure à la commune (aucun point cadastral vérifié) : ne vaut pas test à la parcelle.',
       cats.length ? `\n| Catégorie | Niveau de risque | Critères mesurés |\n|---|---|---|\n${cats.slice(0, 12).map((x) => `| ${tx(x.nom, 80)} | ${valeurLisible(x.niveau_risque) ?? 'non mesuré'} | ${nb(x.criteres_mesures) ?? '?'} / ${nb(x.criteres_total) ?? '?'} |`).join('\n')}` : '',
       faits.length ? `\n**Faits relevés**\n${faits.slice(0, 12).join('\n')}` : '',
       '\nUn critère non mesuré n’est ni « sûr » ni « risqué ». ' + MENTION_PROFESSIONNEL,
@@ -309,7 +321,8 @@ export interface OptionsExecuteursReels {
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const base: Executeurs = { M01: m01(o.appeler, o.adresse), M03: m03(o.appeler), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(), M13: m13() };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
-  return { ...ext, ...base };
+  // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
+  return { ...executeursDocuments(), ...ext, ...base };
 }
 
 // ── Dépendances réelles de l'outil (assemblées ici pour garder index.ts minimal) ─────────────────────────────

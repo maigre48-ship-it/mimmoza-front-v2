@@ -2,28 +2,8 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { identifierAppelant, reponseNonAutorise } from "../_shared/auth/appelant.ts";
-
-type SeriesSpec = {
-  seriesKey: "ESTR" | "YC_10Y_AAA_EA";
-  flowRef: "EST" | "YC";
-  sdmxSeries: string; // full series key for ECB
-  source: "ECB Data Portal";
-};
-
-const SERIES: SeriesSpec[] = [
-  {
-    seriesKey: "ESTR",
-    flowRef: "EST",
-    sdmxSeries: "EST.B.EU000A2X2A25.WT",
-    source: "ECB Data Portal",
-  },
-  {
-    seriesKey: "YC_10Y_AAA_EA",
-    flowRef: "YC",
-    sdmxSeries: "YC.B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y",
-    source: "ECB Data Portal",
-  },
-];
+// SÉCURITÉ-NETTOYAGE-1 : URL BCE corrigée (clé sans le flux, format=jsondata) — voir logique.ts.
+import { parseSdmxJson, SERIES, urlBce } from "./logique.ts";
 
 function json(res: unknown, status = 200) {
   return new Response(JSON.stringify(res, null, 2), {
@@ -37,9 +17,7 @@ async function fetchSdmxLastN(
   series: string,
   lastN: number
 ): Promise<any> {
-  const url =
-    `https://data-api.ecb.europa.eu/service/data/${encodeURIComponent(flowRef)}/${encodeURIComponent(series)}` +
-    `?lastNObservations=${lastN}&format=sdmx-json`;
+  const url = urlBce(flowRef, series, lastN);
 
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 15_000);
@@ -61,38 +39,6 @@ async function fetchSdmxLastN(
   } finally {
     clearTimeout(t);
   }
-}
-
-/**
- * Parse SDMX-JSON (ECB) into [{date, value}]
- * Works for single-series responses (which we request).
- */
-function parseSdmxJson(data: any): Array<{ date: string; value: number }> {
-  const structure = data?.structure;
-  const dataset = data?.dataSets?.[0];
-
-  const obsDim = structure?.dimensions?.observation?.[0];
-  const timeValues: Array<{ id: string }> = obsDim?.values ?? [];
-  if (!dataset?.series) return [];
-
-  // Take first (and only) series
-  const seriesKeys = Object.keys(dataset.series);
-  if (seriesKeys.length === 0) return [];
-  const firstSeries = dataset.series[seriesKeys[0]];
-
-  const observations = firstSeries?.observations ?? {};
-  const out: Array<{ date: string; value: number }> = [];
-
-  for (const [obsIndexStr, obsArr] of Object.entries(observations)) {
-    const obsIndex = Number(obsIndexStr);
-    const date = timeValues?.[obsIndex]?.id;
-    const value = Array.isArray(obsArr) ? Number(obsArr[0]) : NaN;
-    if (date && Number.isFinite(value)) out.push({ date, value });
-  }
-
-  // Ensure chronological ascending
-  out.sort((a, b) => a.date.localeCompare(b.date));
-  return out;
 }
 
 serve(async (req) => {
@@ -118,11 +64,13 @@ serve(async (req) => {
 
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
-          payload = await fetchSdmxLastN(spec.flowRef, spec.sdmxSeries, lastN);
+          payload = await fetchSdmxLastN(spec.flowRef, spec.cle, lastN);
           lastErr = null;
           break;
         } catch (e) {
           lastErr = e;
+          // SÉCURITÉ-NETTOYAGE-1 : la cause était invisible dans les journaux (aucune ligne console).
+          console.error(`[macro-rates] ${spec.seriesKey} essai ${attempt}/2 :`, String((e as Error)?.message ?? e).slice(0, 400));
         }
       }
       if (!payload) throw lastErr ?? new Error("Unknown fetch error");
@@ -168,10 +116,11 @@ serve(async (req) => {
       results,
     });
   } catch (e) {
+    console.error("[macro-rates] échec :", String((e as Error)?.message ?? e).slice(0, 400));
     return json(
       {
         ok: false,
-        error: String(e?.message ?? e),
+        error: String((e as Error)?.message ?? e),
       },
       500
     );

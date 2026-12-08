@@ -12,6 +12,8 @@ import { libelleEtapeAgent, OUTILS_AGENT_BIM17 } from './etapesAgent.ts';
 export const LIBELLES_OUTILS: Readonly<Record<string, string>> = {
   // Calculs et recherche
   calculer_bilan_financier: 'Calcul du bilan financier',
+  // INTÉGRATION 14 : outil du bilan marchand de biens (MARCHAND-BILAN-1).
+  calculer_bilan_marchand: 'Calcul du bilan marchand de biens',
   calculer_charge_fonciere: 'Calcul de la charge foncière',
   calculer_capacite: 'Calcul de la capacité du terrain',
   // INTEGRATION-13 : outil de FAISABILITE-VARIANTES-1 (derrière l'interrupteur, éteint par défaut), absent de la table.

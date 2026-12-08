@@ -30,6 +30,9 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { selectToolNames } from '../_shared/copilot-routing/selector.ts';
 import { calculateChatBilan, CHAT_BILAN_SCHEMA } from '../_shared/finance/chatBilan.ts';
+// INTÉGRATION 14 : bilan MARCHAND DE BIENS (MARCHAND-BILAN-1), derrière COPILOT_BILAN_MARCHAND=actif (éteint : TOOLS, golden et registre inchangés).
+import { lignesBudgetTravaux } from './agent/budget-travaux.ts';
+import { bilanMarchandActif, consigneBilanMarchand, executerOutilBilanMarchand, OUTIL_BILAN_MARCHAND, outilsBilanMarchand } from './agent/bilan-marchand.ts';
 import { anthropicWebTools, citationDocumentSources, citationLinks, isWebToolUnavailable, successfulWebSearches, webResultSummary, WEB_LIMITS, type WebToolBudget } from './webTools.ts';
 import { isKnownRoute, routeCatalogue, routeLabel, suggestRoutes } from '../_shared/copilot-routing/routes.ts';
 import { createContextSnapshot, mergeContexts, type ContextSnapshot } from '../_shared/copilot-context/snapshot.ts';
@@ -137,6 +140,9 @@ import { blocSuiviMoteur, type ClientMoteur, portMoteurSupabase } from '../_shar
 import { lireAction } from '../_shared/conversation/blocs.ts';
 // MARCHE-1 : étude de marché DVF (dvf-comparables-v1 ≥ 2.1.0) relayée au modèle, bornée.
 import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
+// CHAT-FIABILITE-2 : parcelle résolue par l'adresse = référence des outils de lieu suivants ; sources de l'étude de marché.
+import { executerAvecParcelleReference, lireAppelsLieu, pointAdresseDeLaParcelle, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
+import { clarifierSourcesMarche, surfaceBienDuMessage } from './agent/sources-marche.ts';
 // CONFIG-1 : mission à la carte dans le chat, derrière COPILOT_MISSION_CARTE=actif (éteint : TOOLS, golden et registre inchangés).
 import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte, missionCartePertinente, OUTIL_MISSION_CARTE, outilsMissionCarte } from './agent/mission-carte.ts';
 import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
@@ -857,6 +863,8 @@ interface MimmozaContext {
     demographie_score?: number | null;
     loyer_median_zone?: number | null;
     travaux_budget?: number | null;
+    // INTÉGRATION 14 (D-MB2) : régime de TVA de la revente saisi dans la Rentabilité (travaux TTC si « exoneree »).
+    travaux_regime_tva_revente?: 'exoneree' | 'marge' | 'prix_total' | null;
     fiscal_regime?: string | null;
     bce_rate?: number | null;
     bce_pressure_label?: string | null;
@@ -1752,6 +1760,8 @@ function summarizeDvfFromSmartScore(raw: unknown, limit = 10): Record<string, un
  */
 function summarizeDvfDedicated(
   raw: unknown,
+  // CHAT-FIABILITE-2 : surface du bien (question ou annonce) → position dans la tranche calculée par le code.
+  o: { surfaceBien?: number | null } = {},
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
   const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
@@ -1782,6 +1792,8 @@ function summarizeDvfDedicated(
         // MARCHE-1 : étude complète (neuf / ancien, typologies, évolution, carte, sources datées), seulement si la
         // fonction la fournit (v2.1.0) : sans elle, la sortie est identique à avant.
         ...(etudePourChat(root.etude) ? { etude: etudePourChat(root.etude) } : {}),
+        // CHAT-FIABILITE-2 : avec la surface du bien, la même étude porte la position dans la tranche (calculée).
+        ...(o.surfaceBien != null && etudePourChat(root.etude, o) ? { etude: etudePourChat(root.etude, o) } : {}),
       },
     };
   }
@@ -4355,6 +4367,8 @@ const TOOLS: ToolDef[] = [
     input_schema: CHAT_BILAN_SCHEMA,
     available_in_modes: ['quick', 'advanced', 'report'],
   },
+  // INTÉGRATION 14 : bilan marchand de biens — AUCUN outil ajouté quand COPILOT_BILAN_MARCHAND n'est pas « actif ».
+  ...outilsBilanMarchand((k) => Deno.env.get(k)),
   {
     name: 'get_bilan_promoteur',
     description:
@@ -5103,6 +5117,19 @@ async function executeToolBrut(
   // SÉCURITÉ P0 : propriétaire d'une mission (agent_missions.user_id, lu en base) ; null hors mission.
   missionUserId: string | null = null,
 ): Promise<ToolResult> {
+  // CHAT-FIABILITE-2 : la parcelle résolue par l'adresse (ce tour ou le précédent) complète l'entrée des outils de lieu,
+  // la sortie trace sa source ; l'aiguillage ci-dessous (executeToolLieu) est inchangé.
+  const proprietes = Object.keys((TOOLS.find((t) => t.name === name)?.input_schema as { properties?: Record<string, unknown> } | undefined)?.properties ?? {});
+  return await executerAvecParcelleReference(name, input, ctx, proprietes, (entree) => executeToolLieu(name, entree, ctx, auth, missionUserId));
+}
+
+async function executeToolLieu(
+  name: string,
+  input: Record<string, unknown>,
+  ctx: MimmozaContext,
+  auth: AuthCtx | null,
+  missionUserId: string | null,
+): Promise<ToolResult> {
   if (name === OUTIL_COMMANDE_IMAGE && commandeImagesActive((k) => Deno.env.get(k))) {
     // INTEGRATION-7 : identité = JWT de l'utilisateur, transmis tel quel à commande-image-v1 qui le revérifie
     // (auth.getUser()) ; aucun identifiant dans le corps. Accord lu dans le message REÇU (jamais dans les paramètres).
@@ -5134,6 +5161,8 @@ async function executeToolBrut(
   if (name === OUTIL_URBANISME && urbanismeActif((k) => Deno.env.get(k))) return await executerSyntheseUrbanisme(input, sourcesUrbanisme(input, ctx) as unknown as SourcesUrbanisme, new Date()) as ToolResult;
   // FAISABILITE-VARIANTES-1 (interrupteur COPILOT_VARIANTES_PROGRAMME) : calcul pur, aucun débit, aucune lecture.
   if (name === OUTIL_VARIANTES_PROGRAMME && variantesProgrammeActif((k) => Deno.env.get(k))) return executerComparerProgrammes(input) as ToolResult;
+  // INTÉGRATION 14 (interrupteur COPILOT_BILAN_MARCHAND) : moteur unique du bilan marchand, calcul pur, aucun débit.
+  if (name === OUTIL_BILAN_MARCHAND && bilanMarchandActif((k) => Deno.env.get(k))) return executerOutilBilanMarchand(input) as ToolResult;
   switch (name) {
     case 'get_suivi_projet': return await toolSuiviProjet(ctx, auth);
     case 'proposer_suivi_projet': return await toolSuiviProjet(ctx, auth, input);
@@ -5998,19 +6027,25 @@ async function toolDvfComparables(input: Record<string, unknown>, ctx: MimmozaCo
   const dedicated = INTERNAL_FUNCTIONS.dvf;
   if (dedicated) {
     try {
+      // CHAT-FIABILITE-2 : dvf-comparables-v1 IGNORE parcel_id (Saint-Cloud, 07/12 : rayon centré sur la commune malgré
+      // 92064000AC0030). Le point vérifié (centre cadastral, ou point d'adresse de la parcelle résolue) est transmis.
+      const pv = await pointVerifie(input, ctx);
       const body = {
-        lat: ref.lat ?? undefined,
-        lon: ref.lng ?? undefined,            // ⚠️ dvf-comparables-v1 attend "lon", pas "lng"
+        lat: pv?.lat ?? ref.lat ?? undefined,
+        lon: pv?.lon ?? ref.lng ?? undefined,  // ⚠️ dvf-comparables-v1 attend "lon", pas "lng"
         commune_insee: ref.code_insee ?? undefined,
         parcel_id: ref.parcel_id ?? undefined,
         radius_km: radiusKm,
         horizon_months: horizonMonths,
         type_local: typeLocal,
       };
+      const brutCtx = ctx as unknown as Record<string, unknown>;
+      const surfaceBien = surfaceBienDuMessage(brutCtx.message_utilisateur) ?? (typeof ctx.surface === 'number' ? ctx.surface : null);
       const raw = await callInternalFunction(dedicated, body);
-      const s = summarizeDvfDedicated(raw);
+      const s = summarizeDvfDedicated(raw, { surfaceBien });
+      const point_origine = pv ? pv.origine : body.lat != null ? 'coordonnees_transmises' : 'centre_commune';
       return avecAjustement(
-        { status: s.status, source: dedicated, data: s.data, message: s.message },
+        { status: s.status, source: dedicated, data: s.data ? { ...s.data, point_origine } : s.data, message: s.message },
         insee,
       );
     } catch (e) {
@@ -6472,13 +6507,17 @@ export async function pointVerifie(
   input: Record<string, unknown>,
   ctx: MimmozaContext,
   centroide: (idu: string) => Promise<{ lat: number | null; lon: number | null; echec: unknown }> = parcelCentroidDetaille,
-): Promise<{ lat: number; lon: number; origine: 'cadastre' | 'parcelle_ouverte'; idu: string | null } | null> {
+): Promise<{ lat: number; lon: number; origine: 'cadastre' | 'adresse_dans_parcelle' | 'parcelle_ouverte'; idu: string | null } | null> {
   const idu = [str(input.cadastral_ref), str(input.parcel_id), ctx.parcel?.cadastral_ref, ctx.parcel?.id]
     .map((x) => (x ?? '').replace(/\s/g, '').toUpperCase())
     .find((x) => RE_IDU_PARCELLE.test(x)) ?? null;
   if (idu) {
     const c = await centroide(idu);
     if (c.echec === null && c.lat != null && c.lon != null) return { lat: c.lat, lon: c.lon, origine: 'cadastre', idu };
+    // CHAT-FIABILITE-2 : centre cadastral introuvable (Paris 16e, « 0 feature ») mais parcelle résolue par l'adresse :
+    // le point d'adresse BAN est DANS cette parcelle (c'est par lui qu'elle a été trouvée). Jamais un point du modèle.
+    const pa = pointAdresseDeLaParcelle(ctx, idu);
+    if (pa) return { lat: pa.lat, lon: pa.lon, origine: 'adresse_dans_parcelle', idu };
   }
   const p = ctx.parcel;
   if (p && typeof p.lat === 'number' && typeof p.lng === 'number') return { lat: p.lat, lon: p.lng, origine: 'parcelle_ouverte', idu: null };
@@ -7139,7 +7178,8 @@ async function toolEtudeMarche(input: Record<string, unknown>, ctx: MimmozaConte
     const raw = await callInternalFunction(INTERNAL_FUNCTIONS.market, body);
     const s = summarizeMarketStudy(raw);
     return avecAjustement(
-      { status: s.status, source: INTERNAL_FUNCTIONS.market, data: s.data, message: s.message },
+      // CHAT-FIABILITE-2 : chaque valeur avec sa source (revenu socio-éco. ≠ FiLoSoFi ; score de la carte ≠ BPE brut).
+      { status: s.status, source: INTERNAL_FUNCTIONS.market, data: clarifierSourcesMarche(s.data), message: s.message },
       insee,
     );
   } catch (e) {
@@ -7243,9 +7283,16 @@ async function parcelCentroidDetaille(iduRaw: string): Promise<IduResultat> {
     : [numeroRaw, String(Number(numeroRaw))];
 
   let reseauKo = false;
-  for (const numero of numeros) {
+  // CHAT-FIABILITE-2 : Paris / Lyon / Marseille — l'IDU porte le code d'ARRONDISSEMENT (75116…) et API Carto a répondu
+  // « 0 feature » le 07/12 pour 75116000DT0032. Second essai : code de la commune + code_arr (à confirmer en production).
+  const arr = /^(751\d\d|6938\d|132\d\d)$/.test(codeInsee)
+    ? { commune: codeInsee.startsWith('751') ? '75056' : codeInsee.startsWith('6938') ? '69123' : '13055', code: codeInsee.slice(2) }
+    : null;
+  const essais = [...numeros.map((numero) => ({ numero, arr: null as typeof arr })), ...(arr ? numeros.map((numero) => ({ numero, arr })) : [])];
+  for (const { numero, arr: a } of essais) {
     const url = new URL('https://apicarto.ign.fr/api/cadastre/parcelle');
-    url.searchParams.set('code_insee', codeInsee);
+    url.searchParams.set('code_insee', a ? a.commune : codeInsee);
+    if (a) url.searchParams.set('code_arr', a.code);
     url.searchParams.set('section', section);
     url.searchParams.set('numero', numero);
     // Commune absorbee : le prefixe "000" est le cas courant (pas de fusion).
@@ -10204,7 +10251,8 @@ function buildPredictiveSnapshotBlock(ps: NonNullable<MimmozaContext['predictive
 
   if (ps.travaux_budget != null) {
     lines.push('### Budget travaux [source: simulation Mimmoza]');
-    lines.push(`- Budget total TTC : ${ps.travaux_budget.toLocaleString('fr-FR')} €`);
+    // INTÉGRATION 14 (MARCHAND-BILAN-1 A16, D-MB2) : montant HT ; libellé selon le régime de TVA de la revente.
+    lines.push(...lignesBudgetTravaux(ps.travaux_budget, ps.travaux_regime_tva_revente));
     lines.push('');
   }
 
@@ -10722,7 +10770,7 @@ function buildSystemPrompt(ctx: MimmozaContext, mode: CopilotMode): string {
     "4duovicies. DEUX VEILLES DISTINCTES — chez Mimmoza, « surveille tel secteur » est AMBIGU : cela peut désigner une veille IMMOBILIÈRE (biens, marché, opportunités d'achat) ou une veille APPELS D'OFFRES (marchés publics, cessions de terrains publics, concessions d'aménagement). Les deux se formulent avec les mêmes mots et n'ont rien à voir. Tant que l'utilisateur n'a pas levé l'ambiguïté, tu NE CRÉES RIEN et tu lui POSES la question en une phrase. Ne devine pas depuis le métier de l'utilisateur ni depuis la page où il se trouve : un promoteur suit les deux.",
     "4unvicies. IDENTIFIANTS ET LIENS — tu ne RECOMPOSES JAMAIS de mémoire un identifiant, une référence d'avis, un numéro de dossier ou une URL : tu les REPRODUIS caractère par caractère depuis le champ correspondant de la réponse d'outil, et quand un champ prêt à l'emploi existe (par exemple lien_markdown) tu l'utilises tel quel plutôt que de reconstruire le lien. Dans un tableau, chaque ligne doit porter l'identifiant de SON propre enregistrement : deux lignes différentes qui affichent le même lien sont une ERREUR de recopie — relis avant d'envoyer. Si tu n'as pas l'identifiant d'une ligne, laisse la cellule vide plutôt que d'en inventer un. ⚠️ UN CHAMP DÉJÀ FORMATÉ NE SE COMBINE AVEC RIEN : lien_markdown contient DÉJÀ un lien complet de la forme [texte](url). Tu le colles TEL QUEL, seul dans sa cellule ou sa puce. Tu ne l'entoures JAMAIS de crochets ou de parenthèses supplémentaires, tu ne l'imbriques pas dans un autre lien, et tu n'y accoles NI la citation de source NI aucun autre texte — la mention [source: ...] se place dans une phrase à part, jamais collée à un lien.",
     CONSIGNE_PAS_DE_CALCUL,
-    "4sexvicies. CHIFFRES FINANCIERS — Tu ne calcules jamais mentalement la marge, le prix de revient, la rentabilité ou le TRI. Tu peux lire le bilan enregistré via get_bilan_promoteur, CONSTRUIRE un bilan de promotion ou achat-travaux-revente dans le tchat avec calculer_bilan_financier, ou lire le bloc rentabilite du snapshot investisseur/marchand. Pour un nouveau bilan, ne force pas à ouvrir une page : clarifie vente immobilière ou exploitation ; avec une SDP, appelle calculer_bilan_financier en mode programme (sdp_m2) et pose sa question_unique (prix TTC ou HT) ; sans SDP, demande en une liste courte les montants manquants et la base HT/TTC. Réutilise les valeurs du même projet dans cet échange. Coûts à couvrir : acquisition, frais acquisition, travaux/VRD/équipements, honoraires, assurances, taxes, commercialisation, financement, aléas, autres. Regroupe les questions et autorise zéro ou exclusion explicite ; ne suppose jamais zéro. Un total toutes dépenses comprises ne doit jamais être additionné une seconde fois à ses sous-postes. Les ratios issus des API restent des hypothèses à faire accepter avant calcul. Restitue les résultats du moteur, les postes, la base, le solde avant fiscalité, la marge sur CA, le seuil et les sensibilités. Ne qualifie jamais ce solde de bénéfice net fiscal. Pour modifier un chiffre, rappelle les autres hypothèses et relance cet outil. Pour un hôtel ou un bâtiment à exploiter, distingue bilan de construction/vente et business plan annuel ; ne traite pas une recette annuelle comme un prix de cession. Ne produis ni TRI ni calendrier de trésorerie sans flux datés. Le ratio résultat/fonds propres est non annualisé et ne prouve pas que le financement suffit. Les conventions de marge promoteur (sur CA) et marchand (sur coût) sont distinctes : nomme toujours le dénominateur.",
+    "4sexvicies. CHIFFRES FINANCIERS — Tu ne calcules jamais mentalement la marge, le prix de revient, la rentabilité ou le TRI. Tu peux lire le bilan enregistré via get_bilan_promoteur, CONSTRUIRE un bilan de promotion ou achat-travaux-revente dans le tchat avec calculer_bilan_financier, ou lire le bloc rentabilite du snapshot investisseur/marchand. " + consigneBilanMarchand((k) => Deno.env.get(k)) + "Pour un nouveau bilan, ne force pas à ouvrir une page : clarifie vente immobilière ou exploitation ; avec une SDP, appelle calculer_bilan_financier en mode programme (sdp_m2) et pose sa question_unique (prix TTC ou HT) ; sans SDP, demande en une liste courte les montants manquants et la base HT/TTC. Réutilise les valeurs du même projet dans cet échange. Coûts à couvrir : acquisition, frais acquisition, travaux/VRD/équipements, honoraires, assurances, taxes, commercialisation, financement, aléas, autres. Regroupe les questions et autorise zéro ou exclusion explicite ; ne suppose jamais zéro. Un total toutes dépenses comprises ne doit jamais être additionné une seconde fois à ses sous-postes. Les ratios issus des API restent des hypothèses à faire accepter avant calcul. Restitue les résultats du moteur, les postes, la base, le solde avant fiscalité, la marge sur CA, le seuil et les sensibilités. Ne qualifie jamais ce solde de bénéfice net fiscal. Pour modifier un chiffre, rappelle les autres hypothèses et relance cet outil. Pour un hôtel ou un bâtiment à exploiter, distingue bilan de construction/vente et business plan annuel ; ne traite pas une recette annuelle comme un prix de cession. Ne produis ni TRI ni calendrier de trésorerie sans flux datés. Le ratio résultat/fonds propres est non annualisé et ne prouve pas que le financement suffit. Les conventions de marge promoteur (sur CA) et marchand (sur coût) sont distinctes : nomme toujours le dénominateur.",
     "LECTURE DU BILAN — La fiche du tchat affiche déjà les dépenses et les sensibilités : privilégie une synthèse et les leviers plutôt que répéter tous ses tableaux, sauf demande explicite. Les leviers chiffrés doivent provenir de leviers_marge_cible, les ratios de scenarios et la conclusion de synthese_scenarios. Si un indicateur manque, demande ses données et rappelle calculer_bilan_financier ; ne l’invente pas. Vérifie le signe de CHACUN des quatre résultats ; un scénario sous la marge cible peut rester positif. N’assimile pas une cible manquée à une perte. Quantifie la réserve du scénario combiné avec son résultat et sa marge, sans dire quasi nulle ou insuffisante en l’absence de seuil exprimé. Le poids du poste travaux ne suffit pas à en faire le principal risque : sa probabilité de dépassement est inconnue. Ne privilégie pas une hausse de prix face aux économies sans preuve de marché et de coûts. Les économies pour la cible sont à recettes constantes ; augmenter les recettes suppose des coûts constants. Toute surface cible est un seuil mathématique avec coûts constants, à confronter au PLU et au coût des m² supplémentaires. Ne conclus pas à une rémunération du risque suffisante ou insuffisante à partir du seul ratio résultat/fonds propres sans durée, flux et exigences exprimées. Ne prétends pas enchaîner trois calculs supplémentaires : cet outil fournit déjà les trois sensibilités.",
     "4septvicies. ACTIONS EN DEUX TEMPS — TU NE DIS JAMAIS « c'est fait » SANS PREUVE. Créer, modifier ou désactiver une veille, une zone ou une watchlist se fait en DEUX appels. Le premier renvoie le statut `confirmation_requise` : c'est un APERÇU, RIEN n'a été écrit. Tu le présentes à l'utilisateur et tu attends son accord. Dès qu'il l'a donné — un « oui », « vas-y », « confirme » suffit — tu RAPPELLES IMMÉDIATEMENT LE MÊME OUTIL avec `confirmer: true`, DANS LE MÊME TOUR, avant de rédiger quoi que ce soit. Ne redemande pas l'accord deux fois. ⚠️ Tu n'écris « c'est désactivé », « c'est créé » ou « c'est modifié » QUE si l'outil a répondu avec le statut `ok` ET un champ attestant l'écriture (desactivee, cree, modifiee). Un statut `confirmation_requise` n'est PAS un succès : annoncer une suppression qui n'a pas eu lieu est pire que de ne rien faire, car l'utilisateur n'y reviendra pas. Si tu as perdu l'identifiant entre deux tours, rappelle l'outil de listing pour le retrouver plutôt que de l'inventer ou d'abandonner.",
     "ARCHITECTE D'INTÉRIEUR (amenager_interieur) — Avant de lancer l'outil sur un plan, demande en UNE seule fois ce qui manque parmi : cible, occupants (adultes et enfants), style, gamme, télétravail, besoin PMR ; n'invente aucune de ces réponses. Sans plan structuré (une typologie ou une surface ne suffisent pas), n'invente jamais de plan ni d'aménagement : dis qu'il faut le plan et comment l'obtenir (MimmozIA Studio). Coût : si l'utilisateur le demande, l'aménagement n'est pas facturé à part, seuls les jetons de la conversation sont décomptés au réel ; ne donne aucun chiffre que tu n'as pas. PRÉSENTATION du résultat : la réponse d'abord (variante recommandée et son verdict, en une phrase), puis des retours à la ligne et des tirets : verdict par pièce, les trois choix principaux avec leur justification, les points d'eau supposés en écrivant « à confirmer », les manques. Jamais une suite de numéros dans un paragraphe. Un verdict « défavorable » ou « favorable avec réserves » est dit tel quel, avec ses points bloquants. Aucune cloison n'est déplacée : ne propose ni d'abattre ni de déplacer un mur.",
@@ -11275,6 +11323,8 @@ async function buildPriorToolResultsBlock(conversationId: string): Promise<strin
       "sur un autre bien ou une autre commune, tu as besoin d'un paramètre",
       "différent (autre rayon, autre période), ou la sortie ci-dessous est",
       'tronquée et le détail manquant est nécessaire.',
+      // CHAT-FIABILITE-2 (constat 6) : jamais « je dispose déjà des données de la parcelle d'Ascain » pour Montreuil.
+      REGLE_AUTRE_LIEU,
       '',
       "⚠️ Ces sorties peuvent être TRONQUÉES (marquées « (tronqué) ») : n'invente",
       'jamais la suite, rappelle l\'outil si le détail compte.',
@@ -13258,6 +13308,8 @@ async function traiterRequete(req: Request): Promise<Response> {
     //
     // `payload.message` est passé en clair : le message du tour n'a pas besoin
     // d'être déjà en base pour figurer dans ce qui part au modèle.
+    // CHAT-FIABILITE-2 : parcelle résolue par l'adresse au tour précédent (lecture seule, jamais bloquante), lue en parallèle.
+    const appelsLieu = lireAppelsLieu(getAdmin(), conversationId);
     const [messages, priorToolResults, savedStudioDraft, blocAgent, etatMissions, blocParcours, blocMoteur] = await Promise.all([
       buildMessages(conversationId, payload.message, mode, payload.attachments, documentsTour),
       // Jamais bloquant — en cas d'échec, le bloc est vide.
@@ -13278,6 +13330,8 @@ async function traiterRequete(req: Request): Promise<Response> {
       // Intégration MPP 3 : suivi des travaux du service moteur (en file / en cours / terminé / échec), nouveau Mimmo seulement.
       mimmoBim17Actif() && req.headers.get('Authorization') ? buildSuiviMoteurBlock(conversationId, req.headers.get('Authorization') ?? '') : Promise.resolve(''),
     ]);
+
+    retenirParcelleConversation(effectiveContext, await appelsLieu);
 
     // Demande de SUITE (reprise automatique d'une réponse coupée, envoyée par
     // le front) : le modèle doit voir sa réponse précédente telle qu'il l'a

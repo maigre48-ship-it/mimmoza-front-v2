@@ -120,6 +120,7 @@ import type {
   RiskStudyApiResponse,
 } from "@/spaces/shared/risques";
 import { messageErreur } from "@/components/ui/messageErreur";
+import { entetesAppelFonction } from "@/lib/supabase/entetesFonction";
 
 // ============================================
 // DEBUG
@@ -805,13 +806,10 @@ export function RisquesPage({ onStudyComplete: _onStudyComplete, theme: _theme }
         throw new Error("Configuration Supabase manquante");
       }
       
+      // SÉCURITÉ-NETTOYAGE-1 : JWT de la session (la clé anon seule est refusée par risk-study-v1).
       const apiResponse = await fetch(`${SUPABASE_URL}/functions/v1/risk-study-v1`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          apikey: SUPABASE_ANON_KEY,
-        },
+        headers: await entetesAppelFonction(SUPABASE_ANON_KEY),
         body: JSON.stringify(payload),
       });
 

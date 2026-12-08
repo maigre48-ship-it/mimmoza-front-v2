@@ -99,6 +99,7 @@ import type {
   RiskStudyApiResponse,
 } from "@/spaces/shared/risques";
 import { messageErreur } from "@/components/ui/messageErreur";
+import { entetesAppelFonction } from "@/lib/supabase/entetesFonction";
 
 // ─── Design tokens par défaut (Investisseur = bleu) ───────────────────────────
 const GRAD_PRO   = "linear-gradient(90deg, #2196f3 0%, #21cbf3 100%)";
@@ -599,7 +600,8 @@ export default function InvestisseurRisquesPanel() {
       const SUPABASE_URL      = import.meta.env.VITE_SUPABASE_URL || "";
       const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
       if (!SUPABASE_URL || !SUPABASE_ANON_KEY) throw new Error("Configuration Supabase manquante");
-      const apiResponse = await fetch(`${SUPABASE_URL}/functions/v1/risk-study-v1`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${SUPABASE_ANON_KEY}`, apikey: SUPABASE_ANON_KEY }, body: JSON.stringify(payload) });
+      // SÉCURITÉ-NETTOYAGE-1 : JWT de la session (la clé anon seule est refusée par risk-study-v1).
+      const apiResponse = await fetch(`${SUPABASE_URL}/functions/v1/risk-study-v1`, { method: "POST", headers: await entetesAppelFonction(SUPABASE_ANON_KEY), body: JSON.stringify(payload) });
       const result = await apiResponse.json();
       if (!apiResponse.ok || !result.success) throw new Error(result.error || `Erreur ${apiResponse.status}`);
       if (!mountedRef.current) return;

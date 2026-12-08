@@ -17,14 +17,22 @@ const lire = (chemin: string) => readFileSync(racine + chemin, 'utf8');
 const MIGRATION = 'supabase/migrations/20261201120000_mc0_catalogue_facturation.sql';
 const RETOUR = 'supabase/migrations_rollback/20261201120000_mc0_catalogue_facturation_rollback.sql';
 
+// INTÉGRATION 14 : grille 2026-12-b ouverte (décision d’Albé du 07/12/2026). Sa migration est appliquée par l’éditeur
+// SQL (hors supabase/migrations, comme les autres migrations à décider) ; la migration MC-0 garde la grille 2026-12-a figée.
+const MIGRATION_ACTIVE = 'supabase/migrations_a_decider/20261207120000_mc3_grille_2026_12_b.sql';
+
 test('table : la migration contient le bloc généré à l’octet près (mêmes lignes, même empreinte)', () => {
-  const sql = lire(MIGRATION);
+  const sql = lire(MIGRATION_ACTIVE);
   const debut = sql.indexOf(DEBUT_BLOC);
   const fin = sql.indexOf(FIN_BLOC);
   assert.ok(debut >= 0 && fin > debut, 'marqueurs du bloc présents');
   assert.equal(sql.slice(debut, fin + FIN_BLOC.length), catalogueEnSql());
   assert.ok(sql.includes(`values ('${VERSION_GRILLE}', '${empreinteCatalogue()}', 0.1)`));
-  assert.ok(sql.includes(`set active = (version_grille = '${VERSION_GRILLE}')`), 'la version du fichier est celle activée');
+  assert.ok(sql.includes(`set active = true where version_grille = '${VERSION_GRILLE}'`), 'la version du fichier est celle activée');
+  // MC-0 : la grille 2026-12-a publiée reste figée dans sa migration (bloc présent, version et empreinte d’origine).
+  const mc0 = lire(MIGRATION);
+  assert.ok(mc0.indexOf(DEBUT_BLOC) >= 0 && mc0.indexOf(FIN_BLOC) > mc0.indexOf(DEBUT_BLOC));
+  assert.ok(mc0.includes(`values ('2026-12-a', '0a393c07', 0.1)`));
 });
 
 test('table : aucune autre migration ne réécrit la grille 2026-12-a (une version publiée est figée)', () => {
@@ -35,13 +43,26 @@ test('table : aucune autre migration ne réécrit la grille 2026-12-a (une versi
 });
 
 test('table : les devis figés des scénarios SQL portent l’empreinte et la version courantes', () => {
+  // INTÉGRATION 14 : chaque devis figé est lié à SA grille. Ceux de MC-0 restent en 2026-12-a (0a393c07) ; leurs
+  // lignes sont reproduites à l’identique par la grille active (aucun de leurs modules n’a changé).
   for (const f of ['devis_faisabilite.json', 'devis_m04.json']) {
     const d = JSON.parse(lire('supabase/scripts/mc0_devis/' + f));
+    assert.equal(d.empreinte_catalogue, '0a393c07', f);
+    assert.equal(d.version_grille, '2026-12-a', f);
+    const recalcule = calculerDevisMission(
+      d.lignes.filter((l: { origine: string }) => l.origine === 'coche').map((l: { code: string; quantite: number }) => ({ code: l.code, quantite: l.quantite })),
+      { maintenant: Date.parse(d.cree_le), etats: f === 'devis_m04.json' ? { M01: { etat: 'deja_fait' } } : {} },
+    );
+    assert.deepEqual(recalcule, { ...d, version_grille: VERSION_GRILLE, empreinte_catalogue: empreinteCatalogue() }, `${f} : reproduit par calculerDevisMission`);
+  }
+  // Ceux de MISSION-CARTE-3 (grille 2026-12-b) portent la version et l’empreinte courantes.
+  for (const f of ['devis_b_dossier_banque.json', 'devis_b_brochure.json']) {
+    const d = JSON.parse(lire('supabase/scripts/mc3_devis/' + f));
     assert.equal(d.empreinte_catalogue, empreinteCatalogue(), f);
     assert.equal(d.version_grille, VERSION_GRILLE, f);
     const recalcule = calculerDevisMission(
       d.lignes.filter((l: { origine: string }) => l.origine === 'coche').map((l: { code: string; quantite: number }) => ({ code: l.code, quantite: l.quantite })),
-      { maintenant: Date.parse(d.cree_le), etats: f === 'devis_m04.json' ? { M01: { etat: 'deja_fait' } } : {} },
+      { maintenant: Date.parse(d.cree_le) },
     );
     assert.deepEqual(recalcule, d, `${f} : reproduit par calculerDevisMission`);
   }
@@ -81,8 +102,10 @@ test('catalogue : prix validés par Albé (01/12/2026) et sommes des packs du do
     { M01: 9, M03: 19, M04: 5, M05: 29, M06: 49, M13: 39 },
   );
   assert.equal(prix.M02, 0, 'D-MC10 : lecture de plan incluse');
+  // INTÉGRATION 14 : décision d’Albé du 07/12/2026 — M17 Dossier banque et M18 Brochure inclus (0 €).
+  assert.deepEqual({ M17: prix.M17, M18: prix.M18 }, { M17: 0, M18: 0 });
   const packs = Object.fromEntries(PACKS_MISSION.map((p) => [p.code, [p.prixHT, sommeModulesPackHT(p)]]));
-  assert.deepEqual(packs, { express: [29, 33], faisabilite: [119, 150], dossier_banque: [479, 555], commercialisation: [3390, 3768] });
+  assert.deepEqual(packs, { express: [29, 33], faisabilite: [119, 150], dossier_banque: [479, 456], commercialisation: [3390, 3619] });
   assert.equal(ACTES_EUROS.find((a) => a.code === 'rapport_faisabilite_parcelle')!.prixHT, 29, 'D-MC9');
   // Chaque pack ne contient que des modules connus, et est fermé pour ses dépendances obligatoires… sauf
   // Commercialisation, qui suppose la faisabilité déjà faite (M01, M03, M06 ajoutés sinon : testé dans mission.test.ts).

@@ -38,7 +38,8 @@ test('grille ⇄ catalogue : coûts des actions IA en jetons', () => {
 test('grille : mission à la carte exposée pour l’affichage, paiement en ligne toujours désactivé', () => {
   assert.equal(MISSION_A_LA_CARTE.modules, MODULES_MISSION);
   assert.deepEqual(MISSION_A_LA_CARTE.packs.map((p) => [p.code, p.prixHT, p.sommeModulesHT]), [
-    ['express', 29, 33], ['faisabilite', 119, 150], ['dossier_banque', 479, 555], ['commercialisation', 3390, 3768],
+    // INTÉGRATION 14 (grille 2026-12-b) : M17 et M18 inclus (0 €) → sommes des modules 456 € et 3 619 €.
+    ['express', 29, 33], ['faisabilite', 119, 150], ['dossier_banque', 479, 456], ['commercialisation', 3390, 3619],
   ]);
   assert.equal(PAIEMENT_EN_LIGNE_DISPONIBLE, false);
 });

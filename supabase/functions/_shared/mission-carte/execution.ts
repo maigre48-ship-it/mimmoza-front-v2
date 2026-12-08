@@ -97,6 +97,11 @@ export interface RapportExecution {
   readonly bilan: BilanCloture | null;
   /** Journal lisible (une ligne par événement), pour le récapitulatif du chat et les tests. */
   readonly journal: readonly string[];
+  /**
+   * MISSION-CARTE-3 : données transmises par les modules LIVRÉS (`ResultatModule.donnees`), par code. Lues par l'outil
+   * pour les documents M17 / M18 (`projet_mission`) ; absentes si la mission est refusée.
+   */
+  readonly donneesLivrees?: Readonly<Partial<Record<CodeModule, Readonly<Record<string, unknown>>>>>;
 }
 
 export interface ParametresExecution {
@@ -180,7 +185,9 @@ export async function executerMission(p: ParametresExecution): Promise<RapportEx
   }
   const bilan = await p.port.cloturer();
   journal.push(`clôture : ${bilan.totalDebite} débités, ${bilan.totalRembourse} remboursés, ${bilan.rendu} rendus sur ${bilan.reserve} réservés`);
-  return { statut: 'terminee', raison: null, emissions, bilan, journal };
+  const donneesLivrees: Partial<Record<CodeModule, Readonly<Record<string, unknown>>>> = {};
+  for (const [code, res] of livres) if (res.donnees) donneesLivrees[code] = res.donnees;
+  return { statut: 'terminee', raison: null, emissions, bilan, journal, donneesLivrees };
 }
 
 // ── Port en mémoire (simulation et tests) : mêmes règles que les RPC SQL de MC-0 ──

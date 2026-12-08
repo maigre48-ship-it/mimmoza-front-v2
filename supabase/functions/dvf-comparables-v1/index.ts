@@ -4,6 +4,10 @@
 //   POST body : { lat?, lon?, commune_insee?, parcel_id?, radius_km?, horizon_months?, type_local? }
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { corsHeaders, getDvfComparables } from "./handler.ts";
+// SÉCURITÉ-NETTOYAGE-1 : verify_jwt = false en production → l'appelant est vérifié ici
+// (identifierAppelant ['service', 'utilisateur'] : copilot-chat, etude-parcelle-v1… avec la clé de service ;
+// le site avec le JWT de session). Clé anon seule ou aucun jeton → 401 JSON.
+import { exigerAppelant } from "../_shared/auth/exigerAppelant.ts";
 
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -12,7 +16,7 @@ function json(data: unknown, status = 200) {
   });
 }
 
-serve(async (req: Request): Promise<Response> => {
+serve(exigerAppelant(["service", "utilisateur"], corsHeaders, async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (req.method !== "POST") return json({ status: "error", error: "Method not allowed" }, 405);
 
@@ -32,4 +36,4 @@ serve(async (req: Request): Promise<Response> => {
   } catch (err) {
     return json({ status: "error", error: "Internal error", details: String(err) }, 500);
   }
-});
+}));

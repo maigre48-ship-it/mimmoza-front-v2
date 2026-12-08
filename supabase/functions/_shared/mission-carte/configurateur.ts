@@ -257,6 +257,12 @@ export function verifierValidation(v: ValidationMission, devis: DevisMission): {
     return { ok: false, raison: 'La grille de prix a changé depuis l’affichage du devis : un nouveau devis est proposé.' };
   }
   if (devis.erreurs.length) return { ok: false, raison: `Devis invalide : ${devis.erreurs.join(' ')}` };
+  // MISSION-CARTE-3 : un module confirmé mais absent du devis recalculé (fermé « bientôt », retiré, impossible ici) refuse
+  // TOUTE la validation : rien n'est lancé à sa place, même quand le total coïncide (module inclus à 0 jeton).
+  const absents = v.selection.filter((c) => !devis.lignes.some((l) => l.code === c));
+  if (absents.length) {
+    return { ok: false, raison: `Module non disponible : ${absents.map((c) => moduleMission(c)?.libelle ?? c).join(', ')}. Rien n’est lancé, un nouveau devis est proposé.` };
+  }
   if (!devis.lignes.length) return { ok: false, raison: 'Aucun module disponible dans la sélection.' };
   if (devis.total_jetons !== v.totalJetons) {
     return { ok: false, raison: `Le total recalculé (${devis.total_jetons} jetons) diffère du total confirmé (${v.totalJetons} jetons) : rien n’est lancé, un nouveau devis est proposé.` };

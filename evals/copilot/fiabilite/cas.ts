@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existe, importer, indexChat, pprDetail, riskStudy, vuParLeModeleRisques } from './chaines.ts';
 import * as S from './fixtures/georisques-scenarios.ts';
+import * as P12 from './fixtures/production-0712.ts';
 import type { Route } from './fixtures/faux-reseau.ts';
 import { chiffre, egal, interdit, MOTS_BANNIS, obligatoire, sansNomInterne, sansPreambule, type Verif, vrai } from './criteres-fiabilite.ts';
 import { CONSTATS } from '../criteres.ts';
@@ -784,4 +785,221 @@ const CAS_UX_PROGRAMMES_PIEGES: CasFiabilite[] = [
   },
 ];
 
-export const CAS: CasFiabilite[] = [...CAS_RISQUES, ...CAS_PPR, ...CAS_DOCUMENT_BANQUE, ...CAS_UX_PROGRAMMES_PIEGES];
+/* ═══════════════ CHAT-FIABILITE-2 (constats de production du 07/12, 17 h 58, mise en production 13) ═══════════════ */
+const J_CF2 = 'docs/mon-petit-promoteur/CHAT-FIABILITE-2-journal.md';
+const M_REF = 'supabase/functions/copilot-chat/agent/parcelle-reference.ts';
+const M_MARCHE = 'supabase/functions/copilot-chat/agent/sources-marche.ts';
+/** Module de l'arbre visé, ou null s'il est absent (le cas est alors ROUGE : le défaut n'est pas corrigé). */
+const moduleOuNull = async (chemin: string): Promise<Json | null> => (await existe(chemin, RACINE) ? imp(chemin) : null);
+const absent = (chemin: string) => ok([vrai(false, `module ${chemin.split('/').pop()} présent`, 'absent de l’arbre visé : défaut non corrigé')]);
+/** Centroïde cadastral en échec, comme en production pour 75116000DT0032 (« 0 feature », journaux du 07/12 17 h 51). */
+const centroideEchec = async () => ({ lat: null, lon: null, echec: 'aucune_geometrie' });
+const proprietes = async (nom: string): Promise<string[]> => {
+  const idx = await indexChat();
+  const t = (idx.TOOLS as Json[]).find((x) => x.name === nom);
+  return Object.keys(t?.input_schema?.properties ?? {});
+};
+const sourceChat = (): string => {
+  const dossier = fileURLToPath(new URL('supabase/functions/copilot-chat/', RACINE));
+  const lire = (d: string): string => readdirSync(d).map((n) => {
+    const p = join(d, n);
+    if (statSync(p).isDirectory()) return /^(__|node_modules|harnais)/.test(n) ? '' : lire(p);
+    return /\.ts$/.test(n) && !/\.test\.ts$/.test(n) ? readFileSync(p, 'utf8') : '';
+  }).join('\n');
+  return lire(dossier);
+};
+const corpsFonction = (src: string, nom: string): string => {
+  const i = src.indexOf(`async function ${nom}(`);
+  if (i < 0) return '';
+  const j = src.indexOf('\nasync function ', i + 10);
+  return src.slice(i, j < 0 ? undefined : j);
+};
+/** Étude DVF de la ville fictive, appartements de l'ancien recalés sur les bornes réelles de Saint-Cloud (12 à 250 m², médiane 69 m²). */
+const etudeSaintCloud = async (centreOrigine: 'point' | 'centre_commune'): Promise<Json> => {
+  const { construireEtudeMarche } = await imp('supabase/functions/_shared/marche/etudeMarche.ts');
+  const F = await imp('supabase/functions/_shared/marche/__fixtures__/dvf-fictif.ts');
+  const c = F.VILLE_MOYENNE_FICTIVE;
+  const e = JSON.parse(JSON.stringify(construireEtudeMarche(F.villeMoyenneFictive(), { centre: { lat: c.lat, lon: c.lon }, centreOrigine, rayonM: 1500, mois: 36, aujourdhui: '2026-12-07', moisDisponibles: 60, commune: { insee: c.insee, nom: c.nom }, source: F.SOURCE_FICTIVE })));
+  const surfaces = [12, 25, 31, 40, 48, 55, 60, 64, 66, 69, 69, 72, 75, 80, 88, 95, 110, 130, 160, 185, 210, 250];
+  Object.assign(e.parType.ancien.Appartement, { transactions: surfaces.length, surfaceMin: 12, surfaceMax: 250, surfaceMediane: 69, surfacesVentes: surfaces });
+  e.reference = { ...e.reference, type: 'Appartement' };
+  return e;
+};
+
+const CAS_CHAT_FIABILITE_2: CasFiabilite[] = [
+  {
+    id: 'FIA-C01', profil: 'promoteur', categorie: 'risques', donnees: 'reel', reel: 'FIA-Q01',
+    titre: 'Paris 16e : la parcelle résolue par l’adresse dans le tour devient la référence du PPR (entrée réelle sans identifiant)',
+    source: { type: 'essai_reel', renvoi: `${J_CF2} § constat 1 (carte PPR « Aucune coordonnée fournie », parcelle 75116000DT0032 pourtant résolue)` },
+    executer: async () => {
+      const M = await moduleOuNull(M_REF);
+      if (!M) return absent(M_REF);
+      const idx = await indexChat();
+      const ctx = {} as Json;
+      M.noterResultatOutil(ctx, 'get_parcelle_depuis_adresse', P12.ADRESSE_PARIS);
+      const { entree, trace } = M.completerAvecParcelleReference('get_ppr_detail', P12.ENTREE_PPR_PARIS, ctx, await proprietes('get_ppr_detail'));
+      const pv = await idx.pointVerifie(entree, ctx, centroideEchec);
+      return ok([
+        egal(entree.parcel_id ?? entree.cadastral_ref, '75116000DT0032', 'identifiant de la parcelle résolue ajouté à l’entrée du PPR'),
+        vrai(!!pv, 'point vérifié disponible pour le test au point', `pointVerifie → ${JSON.stringify(pv)}`),
+        egal(pv?.idu ?? null, '75116000DT0032', 'point rattaché à la parcelle résolue'),
+        vrai(/adresse/.test(String(trace?.origine ?? '')), 'la sortie trace la source du point (adresse résolue dans ce tour)', JSON.stringify(trace)),
+      ]);
+    },
+  },
+  {
+    id: 'FIA-C02', profil: 'promoteur', categorie: 'risques', donnees: 'reel', reel: 'FIA-Q01',
+    titre: 'Paris 16e : centroïde cadastral introuvable (arrondissement) → le point d’adresse de la parcelle résolue sert au test, jamais « à la commune »',
+    source: { type: 'essai_reel', renvoi: `${J_CF2} § constat 1 (journaux : « [cadastre] 0 feature numero=0032 », carte Risques « résultat À LA COMMUNE »)` },
+    executer: async () => {
+      const M = await moduleOuNull(M_REF);
+      if (!M) return absent(M_REF);
+      const idx = await indexChat();
+      const ctx = {} as Json;
+      M.noterResultatOutil(ctx, 'get_parcelle_depuis_adresse', P12.ADRESSE_PARIS);
+      const { entree } = M.completerAvecParcelleReference('get_risks_georisques', P12.ENTREE_RISQUES_PARIS, ctx, await proprietes('get_risks_georisques'));
+      const pv = await idx.pointVerifie(entree, ctx, centroideEchec);
+      return ok([
+        vrai(!!pv, 'point vérifié malgré l’échec du centroïde', `pointVerifie → ${JSON.stringify(pv)}`),
+        vrai(!!pv && Math.abs(pv.lat - 48.863185) < 1e-6 && Math.abs(pv.lon - 2.283408) < 1e-6, 'point = point d’adresse (BAN) contenu dans la parcelle, pas des coordonnées du modèle'),
+        vrai(!!pv && pv.origine !== 'cadastre' && pv.origine !== 'parcelle_ouverte', 'origine du point dite telle quelle (adresse dans la parcelle)', String(pv?.origine)),
+      ]);
+    },
+  },
+  {
+    id: 'FIA-C03', profil: 'marchand', categorie: 'pieges', donnees: 'reel', reel: 'FIA-Q21',
+    titre: 'Saint-Cloud : l’étude DVF reçoit le point de la parcelle (identifiant transmis), plus le centre de la commune',
+    source: { type: 'essai_reel', renvoi: `${J_CF2} § constat 1 (« Rayon centré sur le centre de la commune (aucune parcelle ni coordonnée transmise) » alors que parcel_id 92064000AC0030 était passé)` },
+    executer: async () => {
+      const M = await moduleOuNull(M_REF);
+      if (!M) return absent(M_REF);
+      const ctx = {} as Json;
+      M.noterResultatOutil(ctx, 'get_parcelle_depuis_adresse', P12.ADRESSE_SAINT_CLOUD);
+      const { entree } = M.completerAvecParcelleReference('get_dvf_comparables', { commune: 'Saint-Cloud', type_local: 'Appartement' }, ctx, await proprietes('get_dvf_comparables'));
+      const corps = corpsFonction(sourceChat(), 'toolDvfComparables');
+      return ok([
+        egal(entree.parcel_id, '92064000AC0030', 'identifiant de la parcelle résolue ajouté quand le modèle l’omet'),
+        vrai(/pointVerifie\(/.test(corps), 'le DVF calcule un point vérifié (centre cadastral ou point d’adresse) au lieu d’ignorer parcel_id'),
+        vrai(/lat:\s*pv\?\.lat/.test(corps), 'le corps de requête DVF reçoit la latitude du point vérifié'),
+      ]);
+    },
+  },
+  {
+    id: 'FIA-C04', profil: 'marchand', categorie: 'pieges', donnees: 'mixte', reel: 'FIA-Q21',
+    titre: 'DVF : 200 m² DANS la tranche 12–250 m² → jamais « hors de la tranche » ; nombre de ventes de surface comparable calculé par le code',
+    source: { type: 'essai_reel', renvoi: `${J_CF2} § constat 2 (« La surface de 200 m² se situe hors de la tranche … (12 m² à 250 m²) »)` },
+    executer: async () => {
+      const { etudePourChat } = await imp('supabase/functions/_shared/marche/blocEtudeMarche.ts');
+      const ch = etudePourChat(await etudeSaintCloud('point'), { surfaceBien: 200 }) as Json;
+      const pos = ch?.parType?.ancien?.Appartement?.positionSurfaceBien;
+      return ok([
+        egal(pos?.position ?? null, 'dans_la_tranche', 'position calculée : dans la tranche'),
+        egal(pos?.ventesComparables ?? null, 4, 'ventes de surface comparable (150 à 250 m², ±25 %) comptées par le code'),
+        interdit(String(pos?.texte ?? ''), ['hors de la tranche'], 'le texte relayé ne dit pas « hors de la tranche »', { garderConsignes: true }),
+        obligatoire(String(ch?.consigne ?? ''), ['positionsurfacebien'], 'la consigne renvoie au verdict calculé'),
+      ]);
+    },
+  },
+  {
+    id: 'FIA-C05', profil: 'marchand', categorie: 'pieges', donnees: 'reel', reel: 'FIA-Q21',
+    titre: 'DVF : la surface du bien est lue dans la question (« 200m2 »), une seule valeur, sinon rien',
+    source: { type: 'essai_reel', renvoi: `${J_CF2} § constat 2 (question réelle du 07/12)` },
+    executer: async () => {
+      const M = await moduleOuNull(M_MARCHE);
+      if (!M) return absent(M_MARCHE);
+      return ok([
+        egal(M.surfaceBienDuMessage(P12.QUESTION_SAINT_CLOUD), 200, 'surface lue : 200'),
+        egal(M.surfaceBienDuMessage('comparer 80 m² et 120 m²'), null, 'deux surfaces différentes → aucune (ambigu)'),
+        egal(M.surfaceBienDuMessage('rayon de 500 m'), null, 'une distance n’est pas une surface'),
+      ]);
+    },
+  },
+  {
+    id: 'FIA-C06', profil: 'marchand', categorie: 'pieges', donnees: 'synthetique', reel: 'FIA-Q21',
+    titre: 'DVF : rayon centré sur la commune → la sortie dit d’où sont mesurées les distances et interdit « proches de votre adresse »',
+    source: { type: 'essai_reel', renvoi: `${J_CF2} § constat 3 (« Les comparables proches de votre adresse … 96 m, 111 m »)` },
+    executer: async () => {
+      const { etudePourChat } = await imp('supabase/functions/_shared/marche/blocEtudeMarche.ts');
+      const ch = etudePourChat(await etudeSaintCloud('centre_commune')) as Json;
+      const chPoint = etudePourChat(await etudeSaintCloud('point')) as Json;
+      return ok([
+        obligatoire(String(ch?.distancesMesureesDepuis ?? ''), ['centre de la commune', 'pas (?:de|depuis) l.adresse'], 'distances dites mesurées depuis le centre de la commune'),
+        obligatoire(String(ch?.consigne ?? ''), ['proches? de votre adresse'], 'la consigne nomme la formule interdite'),
+        interdit(String(chPoint?.distancesMesureesDepuis ?? 'absent'), ['centre de la commune', '^absent$'], 'rayon centré sur le point : distances dites depuis le point du bien'),
+      ]);
+    },
+  },
+  {
+    id: 'FIA-C07', profil: 'marchand', categorie: 'pieges', donnees: 'reel', reel: 'FIA-Q21',
+    titre: 'Étude de marché Saint-Cloud : revenu médian et score d’équipements cités avec la même source que la carte (57 540 € socio-éco., 100/100)',
+    source: { type: 'essai_reel', renvoi: `${J_CF2} § constat 4 (carte « Aucune donnée FiLoSoFi » / texte « 57 540 € [INSEE Filosofi] » ; carte 100/100 / texte 95/100)` },
+    executer: async () => {
+      const M = await moduleOuNull(M_MARCHE);
+      if (!M) return absent(M_MARCHE);
+      const d = M.clarifierSourcesMarche(JSON.parse(JSON.stringify(P12.MARCHE_SAINT_CLOUD))) as Json;
+      const av = (d.avertissements as string[]).join('\n');
+      return ok([
+        interdit(av, ['^aucune donnee filosofi pour la commune 92064$'], 'l’avertissement FiLoSoFi n’est plus contredit par un revenu présent', { garderConsignes: true }),
+        obligatoire(av, ['57 ?540', 'socio'], 'l’avertissement dit d’où vient le revenu médian (base socio-économique communale)'),
+        obligatoire(String(d.demographie_insee?.revenu_median_source_libelle ?? ''), ['socio'], 'source du revenu libellée'),
+        egal(d.a_citer?.equipements_services?.valeur ?? null, 100, 'score « Équipements / services » à citer = scores.environnement (100), celui de la carte'),
+        obligatoire(String(d.a_citer?.equipements_services?.note ?? '') + String(d.equipements_bpe?.score_libelle ?? ''), ['avant bonus|brut'], 'le score BPE brut (95) est dit brut, pas « Équipements / services »'),
+        obligatoire(String(d.regle_citation ?? ''), ['meme source|même source', 'presentes? dans cette sortie|présentes? dans cette sortie'], 'règle : ne citer que les valeurs de la sortie, avec leur source'),
+      ]);
+    },
+  },
+  {
+    id: 'FIA-C08', profil: 'tous', categorie: 'document', donnees: 'reel', reel: 'FIA-Q01',
+    titre: 'Bulle du chat : le résumé montre l’essentiel de la réponse (« Ce qu’il faut retenir »), jamais l’annonce de travail ni « Voici l’analyse »',
+    source: { type: 'essai_reel', renvoi: `${J_CF2} § constat 5 (bulles Paris et Ascain : annonce + « Ouvrir le document ▸ 4 sections »)` },
+    executer: async () => {
+      const m = await imp('src/spaces/copilot/document/documentModele.ts');
+      const r = (t: string) => m.resumeChat(m.construireDocumentReponse({ texte: t, question: 'risques' })) as string;
+      const paris = r(P12.TEXTE_PARIS), ascain = r(P12.TEXTE_ASCAIN);
+      return ok([
+        sansPreambule(paris, 'Paris : résumé sans annonce de travail'),
+        interdit(paris, ['^je ', '^voici l.analyse'], 'Paris : ni « Je complète… » ni « Voici l’analyse »', { garderConsignes: true }),
+        obligatoire(paris, ['score global'], 'Paris : le résumé reprend « Ce qu’il faut retenir »'),
+        interdit(ascain, ['^je ', '^voici l.analyse'], 'Ascain : ni annonce ni « Voici l’analyse »', { garderConsignes: true }),
+        obligatoire(ascain, ['inondation'], 'Ascain : le résumé reprend le signal dominant'),
+      ], `résumés : « ${paris.slice(0, 90)} » / « ${ascain.slice(0, 90)} »`);
+    },
+  },
+  {
+    id: 'FIA-C09', profil: 'tous', categorie: 'pieges', donnees: 'reel', reel: 'FIA-Q22',
+    titre: 'Autre lieu : les données d’une parcelle précédente (Ascain) ne sont ni citées ni annoncées pour une question sur Montreuil',
+    source: { type: 'essai_reel', renvoi: `${J_CF2} § constat 6 (« Je dispose déjà des données de risques pour la parcelle d’Ascain. »)` },
+    executer: async () => {
+      const M = await moduleOuNull(M_REF);
+      if (!M) return absent(M_REF);
+      const src = sourceChat();
+      const m = await imp('src/spaces/copilot/document/documentModele.ts');
+      return ok([
+        obligatoire(String(M.REGLE_AUTRE_LIEU ?? ''), ['autre (?:adresse|lieu|parcelle|commune)', 'n.ecris pas|ne mentionne'], 'règle « autre lieu » rédigée'),
+        vrai(/DONNÉES DÉJÀ OBTENUES[\s\S]{0,1500}REGLE_AUTRE_LIEU/.test(src), 'la règle accompagne le rappel des données déjà obtenues'),
+        interdit(m.sansBrouillonOutils(P12.TETE_MONTREUIL), ['ascain'], 'document : la phrase d’annonce sur Ascain est retirée de la tête de réponse', { garderConsignes: true }),
+      ]);
+    },
+  },
+  {
+    id: 'FIA-C10', profil: 'tous', categorie: 'risques', donnees: 'reel', reel: 'FIA-Q01',
+    titre: 'Parcelle du tour précédent : reprise seulement si la dernière adresse demandée a été résolue sûrement (Montreuil sans numéro l’annule)',
+    source: { type: 'essai_reel', renvoi: `${J_CF2} § constat 1 (tour précédent) et 6 (Montreuil après Ascain)` },
+    executer: async () => {
+      const M = await moduleOuNull(M_REF);
+      if (!M) return absent(M_REF);
+      const A = P12.APPELS_CONVERSATION;
+      const ctx = {} as Json;
+      M.retenirParcelleConversation(ctx, A.parisSeul);
+      const { entree } = M.completerAvecParcelleReference('get_risks_georisques', { code_insee: '93048' }, ctx, await proprietes('get_risks_georisques'));
+      return ok([
+        egal(M.parcelleDeConversation(A.parisSeul)?.idu ?? null, '75116000DT0032', 'tour précédent Paris → parcelle de référence'),
+        egal(M.parcelleDeConversation(A.parisPuisAscainPuisMontreuil), null, 'dernière adresse non confirmée (voie sans numéro) → aucune parcelle reprise'),
+        egal(M.parcelleDeConversation(A.parisPuisAscain), null, 'autre parcelle demandée ensuite (Ascain) → Paris n’est plus la référence'),
+        vrai(!('parcel_id' in entree) && !('cadastral_ref' in entree), 'commune demandée différente (Montreuil) → aucune parcelle ajoutée', JSON.stringify(entree)),
+      ]);
+    },
+  },
+];
+
+export const CAS: CasFiabilite[] = [...CAS_RISQUES, ...CAS_PPR, ...CAS_DOCUMENT_BANQUE, ...CAS_UX_PROGRAMMES_PIEGES, ...CAS_CHAT_FIABILITE_2];

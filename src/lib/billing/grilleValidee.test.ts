@@ -10,7 +10,9 @@ import {
 } from "../../../supabase/functions/_shared/billing/catalogue.ts";
 
 test("grille de packs 2026-12-a : validée par Albé le 01/12/2026", () => {
-  assert.equal(VERSION_GRILLE, "2026-12-a");
+  // INTÉGRATION 14 : grille de mission 2026-12-b ouverte (M17 / M18 inclus, décision d’Albé du 07/12/2026) ;
+  // les packs de jetons validés le 01/12/2026 sont inchangés.
+  assert.equal(VERSION_GRILLE, "2026-12-b");
   assert.equal(STATUT_GRILLE_PACKS, "validée par Albé le 01/12/2026");
 });
 
@@ -27,5 +29,5 @@ test("prix inchangés : 200 = 20 €, 1 000 = 95 €, 2 500 = 225 €, 5 000 = 4
 });
 
 test("empreinte inchangée (table sœur billing_catalogue toujours synchronisée)", () => {
-  assert.equal(empreinteCatalogue(), "0a393c07");
+  assert.equal(empreinteCatalogue(), "99a1fa79"); // INTÉGRATION 14 : grille 2026-12-b (même empreinte que sa migration)
 });

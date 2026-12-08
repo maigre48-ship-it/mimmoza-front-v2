@@ -21,12 +21,14 @@
 // les modules calculés, prix plein pour les rendus ; mention « à valider par un professionnel » obligatoire ;
 // messages inclus ; rapport express à 29 € ; lecture de plan incluse.
 // Décision d'Albé du 01/12/2026, 17 h 30 (MC-0b) : grille de packs de jetons 2026-12-a VALIDÉE, prix inchangés.
+// Grille 2026-12-b (MISSION-CARTE-3, ouverte sur décision d'Albé) : M17 Dossier banque et M18 Brochure « disponible »,
+// dépendances sur des modules ouverts, prix de grille-2026-12-b.ts ; tout le reste identique à 2026-12-a.
 //
 // Tous les montants sont HORS TAXES, en euros. 1 jeton = 0,10 € HT : un prix en jetons = prix en euros ÷ 0,10.
 // =============================================================================
 
 /** Version de la grille. À monter à chaque changement de prix (format AAAA-MM-lettre). */
-export const VERSION_GRILLE = '2026-12-a';
+export const VERSION_GRILLE = '2026-12-b';
 
 /** Valeur nominale d'un jeton, partout (débit, devis, affichage). Ne change pas : les soldes existants la gardent. */
 export const JETON_VALEUR_EUR = 0.1;
@@ -213,8 +215,8 @@ export const MODULES_MISSION: readonly ModuleMission[] = [
   { code: 'M14', libelle: 'Perspective photoréaliste', groupe: 'visuels', prixHT: 149, unite: 'vue', paliers: [{ quantite: 5, prixHT: 590 }], statutOffre: 'bientot', nature: 'rendu', executant: 'worker', mentionProfessionnel: false, dependances: [ob('M07')] },
   { code: 'M15', libelle: 'Film 60 s', groupe: 'visuels', prixHT: 1490, statutOffre: 'bientot', nature: 'rendu', executant: 'worker', mentionProfessionnel: false, dependances: [ob('M07'), co('M14')] },
   { code: 'M16', libelle: 'Visite virtuelle 360° (6 mois)', groupe: 'visuels', prixHT: 1490, statutOffre: 'bientot', nature: 'rendu', executant: 'worker', mentionProfessionnel: false, dependances: [ob('M07')] },
-  { code: 'M17', libelle: 'Dossier banque', groupe: 'documents', prixHT: 99, statutOffre: 'bientot', nature: 'calcul', executant: 'edge', mentionProfessionnel: true, dependances: [ob('M13b'), ob('M05'), ob('M03'), ob('M04')] },
-  { code: 'M18', libelle: 'Brochure commerciale (hors images)', groupe: 'documents', prixHT: 149, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: false, dependances: [ob('M14'), co('M08')] },
+  { code: 'M17', libelle: 'Dossier banque', groupe: 'documents', prixHT: 0, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: true, dependances: [ob('M13'), ob('M05'), ob('M03'), ob('M04'), co('M13b')] },
+  { code: 'M18', libelle: 'Brochure commerciale (hors images)', groupe: 'documents', prixHT: 0, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: false, dependances: [ob('M06'), co('M05'), co('M14'), co('M08')] },
   { code: 'M19', libelle: 'Pièces préparatoires au permis', groupe: 'documents', prixHT: 290, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: true, dependances: [ob('M08'), ob('M03'), ob('M10'), co('M14')] },
 ];
 
@@ -282,9 +284,29 @@ export function prixModuleHT(m: ModuleMission, quantite = 1, reduit = false): nu
   return total + reste * unitaire;
 }
 
-/** Somme des modules d'un pack au prix des modules (pour afficher l'économie). */
-export function sommeModulesPackHT(p: PackMission): number {
-  return p.modules.reduce((s, l) => s + prixModuleHT(moduleMission(l.code)!, l.quantite), 0);
+/**
+ * Somme des modules d'un pack au prix des modules (pour afficher l'économie). MISSION-CARTE-3 : `modules` facultatif
+ * (par défaut ceux de la grille active), pour calculer une grille candidate sans la rendre active.
+ */
+export function sommeModulesPackHT(p: PackMission, modules: readonly ModuleMission[] = MODULES_MISSION): number {
+  return p.modules.reduce((s, l) => s + prixModuleHT(modules.find((m) => m.code === l.code)!, l.quantite), 0);
+}
+
+// ── Grille de mission (MISSION-CARTE-3) ──────────────────────────────────────
+
+/**
+ * Une grille de mission complète : version, modules et packs de mission. Les packs de jetons et les actes ne changent
+ * pas d'une grille de mission à l'autre (ils restent ceux de ce fichier).
+ */
+export interface GrilleMission {
+  readonly version: string;
+  readonly modules: readonly ModuleMission[];
+  readonly packs: readonly PackMission[];
+}
+
+/** La grille ACTIVE : celle de ce fichier (VERSION_GRILLE, MODULES_MISSION, PACKS_MISSION). */
+export function grilleActive(): GrilleMission {
+  return { version: VERSION_GRILLE, modules: MODULES_MISSION, packs: PACKS_MISSION };
 }
 
 // ── Catalogue complet, canonique, empreinte ─────────────────────────────────
@@ -305,7 +327,11 @@ export interface LigneCatalogue {
   details: Record<string, unknown>;
 }
 
-export function lignesCatalogue(): LigneCatalogue[] {
+/**
+ * Lignes du catalogue. MISSION-CARTE-3 : `grille` facultative (par défaut la grille active, résultat inchangé) — sert à
+ * générer le bloc SQL d'une grille candidate (nouvelle version) sans la rendre active.
+ */
+export function lignesCatalogue(grille: GrilleMission = grilleActive()): LigneCatalogue[] {
   const lignes: LigneCatalogue[] = [];
   for (const p of PACKS_JETONS) {
     lignes.push({
@@ -325,7 +351,7 @@ export function lignesCatalogue(): LigneCatalogue[] {
       jetons_credites: null, statut_offre: 'disponible', details: {},
     });
   }
-  for (const m of MODULES_MISSION) {
+  for (const m of grille.modules) {
     const details: Record<string, unknown> = {
       groupe: m.groupe,
       nature: m.nature,
@@ -344,11 +370,11 @@ export function lignesCatalogue(): LigneCatalogue[] {
       jetons_credites: null, statut_offre: m.statutOffre, details,
     });
   }
-  for (const p of PACKS_MISSION) {
+  for (const p of grille.packs) {
     lignes.push({
       genre: 'pack_mission', code: p.code, libelle: p.libelle, prix_ht_eur: p.prixHT, prix_jetons: jetonsDepuisEur(p.prixHT),
       jetons_credites: null, statut_offre: p.statutOffre,
-      details: { modules: p.modules.map((l) => ({ code: l.code, quantite: l.quantite })), somme_modules_ht_eur: sommeModulesPackHT(p) },
+      details: { modules: p.modules.map((l) => ({ code: l.code, quantite: l.quantite })), somme_modules_ht_eur: sommeModulesPackHT(p, grille.modules) },
     });
   }
   return lignes;
@@ -375,7 +401,10 @@ export function fnv1a(texte: string): string {
   return h.toString(16).padStart(8, '0');
 }
 
-/** Empreinte de la grille : recopiée dans billing_catalogue_versions.empreinte par la migration. */
-export function empreinteCatalogue(): string {
-  return fnv1a(jsonCanonique({ version: VERSION_GRILLE, jeton_valeur_eur: JETON_VALEUR_EUR, lignes: lignesCatalogue() }));
+/**
+ * Empreinte de la grille : recopiée dans billing_catalogue_versions.empreinte par la migration. MISSION-CARTE-3 :
+ * `grille` facultative (par défaut la grille active, résultat inchangé).
+ */
+export function empreinteCatalogue(grille: GrilleMission = grilleActive()): string {
+  return fnv1a(jsonCanonique({ version: grille.version, jeton_valeur_eur: JETON_VALEUR_EUR, lignes: lignesCatalogue(grille) }));
 }

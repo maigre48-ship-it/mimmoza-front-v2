@@ -82,6 +82,11 @@ export interface DonneesProjet {
   readonly visuels: readonly ImageProjet[];
   /** BROCHURE-2 : équipements à proximité (BPE), facultatif. */
   readonly equipements?: EquipementsProjet | null;
+  /**
+   * MISSION-CARTE-3 : programme théorique d'une mission à la carte (module M06, moteur unique), transmis par les modules
+   * documents M17 / M18 (`projet_mission`). Sert seulement quand aucun bilan programme ne donne le sien.
+   */
+  readonly programme?: ProgrammeBilan | null;
 }
 
 export const PROJET_VIDE: DonneesProjet = Object.freeze({
@@ -145,6 +150,24 @@ export function equipementsDepuisSortie(output: unknown): EquipementsProjet | nu
   return { source: src.replace(/\s+via\s+OpenDataSoft$/i, ''), millesime: txt(d.millesime), rayonM: fini(d.rayon_m) ? d.rayon_m : null, plusProches };
 }
 
+const CHAMPS_PROGRAMME = ['sdp_m2', 'ratio_shab_sdp', 'shab_m2', 'logements', 'surface_moyenne_logement_m2', 'logements_lls', 'shab_lls_m2', 'logements_libres', 'shab_libre_m2'] as const;
+
+/**
+ * MISSION-CARTE-3 — sortie de l'outil `mission_carte` → parcelle et programme de la mission (`data.projet_mission`, émis
+ * SEULEMENT quand le dossier banque M17 ou la brochure M18 a été livré). null sinon ou si illisible. Pure.
+ */
+export function projetMissionDepuisSortie(output: unknown): { parcelle: ParcelleProjet; programme: ProgrammeBilan | null } | null {
+  if (!estObj(output) || output.status !== 'ok' || !estObj(output.data) || !estObj(output.data.projet_mission)) return null;
+  const pm = output.data.projet_mission;
+  if (pm.version !== 1 || !estObj(pm.parcelle) || !txt(pm.parcelle.idu)) return null;
+  const p = pm.parcelle;
+  const parcelle: ParcelleProjet = { idu: txt(p.idu), commune: txt(p.commune), insee: txt(p.insee), surfaceM2: fini(p.surfaceM2) ? p.surfaceM2 : null };
+  const g = pm.programme;
+  const programme = estObj(g) && CHAMPS_PROGRAMME.every((k) => fini(g[k])) && (g.sdp_m2 as number) > 0
+    ? Object.fromEntries(CHAMPS_PROGRAMME.map((k) => [k, g[k]])) as unknown as ProgrammeBilan : null;
+  return { parcelle, programme };
+}
+
 /** Message de la conversation, tel que conservé par le chat (réduit à ce qui est lu). */
 export interface MessageProjet extends MessageSource {
   /** BROCHURE-2 : identifiant du message (clé locale des compléments de la brochure). */
@@ -163,6 +186,7 @@ export function donneesProjetDepuisConversation(messages: readonly MessageProjet
   let bilan: BilanProjet | null = null;
   let synthese: BlocSyntheseFinanciere | null = null;
   let equipements: EquipementsProjet | null = null;
+  let programmeMission: ProgrammeBilan | null = null;
   const visuels = new Map<string, ImageProjet>();
   for (const m of messages) {
     if (m.role !== 'assistant' || m.status === 'streaming') continue;
@@ -179,6 +203,10 @@ export function donneesProjetDepuisConversation(messages: readonly MessageProjet
       } else if (tc.name === 'get_dvf_comparables') {
         const b = etudeMarcheDepuisDvf({ id: tc.id, name: tc.name, status: tc.status, output: tc.output }, parcelle?.commune ?? undefined);
         if (b) marche = b;
+      } else if (tc.name === 'mission_carte') {
+        // MISSION-CARTE-3 : la parcelle vérifiée et le programme de la mission (dossier banque / brochure livrés).
+        const pm = projetMissionDepuisSortie(tc.output);
+        if (pm) { parcelle = pm.parcelle; if (pm.programme) programmeMission = pm.programme; }
       } else if (tc.name === 'get_equipements_proches') {
         const e = equipementsDepuisSortie(tc.output);
         if (e) equipements = e;
@@ -200,7 +228,10 @@ export function donneesProjetDepuisConversation(messages: readonly MessageProjet
     }
   }
   const titre = bilan?.titre ?? urbanisme?.titre?.replace(/^Urbanisme\s*—\s*/, '') ?? null;
-  return { titre, parcelle, urbanisme, urbanismeSources, urbanismeMention, marche, bilan, syntheseFinanciere: synthese, visuels: [...visuels.values()], equipements };
+  return {
+    titre, parcelle, urbanisme, urbanismeSources, urbanismeMention, marche, bilan, syntheseFinanciere: synthese, visuels: [...visuels.values()], equipements,
+    ...(programmeMission ? { programme: programmeMission } : {}),
+  };
 }
 
 /** Le projet porte-t-il assez de matière pour un dossier (au moins une des trois études) ? */

@@ -95,8 +95,9 @@ const blocsDe = (s: { data?: Record<string, unknown> }) => {
 
 test('pré-vol : un service non branché rend son module ET ses dépendants impossibles (devis identique des deux côtés)', () => {
   assert.deepEqual(modulesImpossiblesServeur(TOUS), []);
-  assert.deepEqual(modulesImpossiblesServeur({ ...TOUS, urbanisme: false }).map((i) => i.code), ['M03', 'M06', 'M13']);
-  assert.deepEqual(modulesImpossiblesServeur({ ...TOUS, dvf: false }).map((i) => i.code), ['M05']);
+  // INTÉGRATION 14 (grille 2026-12-b ouverte) : M17 (exige M03, M13) et M18 (exige M06) deviennent impossibles aussi.
+  assert.deepEqual(modulesImpossiblesServeur({ ...TOUS, urbanisme: false }).map((i) => i.code), ['M03', 'M06', 'M13', 'M17', 'M18']);
+  assert.deepEqual(modulesImpossiblesServeur({ ...TOUS, dvf: false }).map((i) => i.code), ['M05', 'M17']); // M17 exige M05
   assert.deepEqual(MODULES_BRANCHES, ['M01', 'M03', 'M04', 'M05', 'M06', 'M13']);
 });
 
@@ -199,7 +200,8 @@ test('mode réel, urbanisme non ouvert : PLU, programme et bilan « impossibles 
   const deps = { maintenant: () => T0, nouvelId: () => 'mc-z', ...dependancesReelles({ userId: U, admin: () => db, executer: executerFictif(outils()), auth: AUTH, ctx: {}, services: { ...TOUS, urbanisme: false } }) };
   const p = await executerOutilMissionCarte({ operation: 'proposer', adresse: ADRESSE }, {}, deps);
   const [conf] = blocsDe(p) as BlocConfigurateurMission[];
-  assert.deepEqual(conf.impossibles!.map((i) => i.code), ['M03', 'M06', 'M13']);
+  // INTÉGRATION 14 (grille 2026-12-b ouverte) : M17 et M18 dépendent de modules impossibles.
+  assert.deepEqual(conf.impossibles!.map((i) => i.code), ['M03', 'M06', 'M13', 'M17', 'M18']);
   assert.ok(!conf.selection.includes('M03'));
   const d = devisDeSelection(conf.selection, { maintenant: T0, impossibles: conf.impossibles });
   const v = actionMissionDuMessage(messageValidation({ missionId: conf.missionId, selection: conf.selection as CodeModule[], totalJetons: d.total_jetons, versionGrille: d.version_grille, empreinteCatalogue: d.empreinte_catalogue, adresse: ADRESSE }));

@@ -1,0 +1,104 @@
+{
+  "version_grille": "2026-12-b",
+  "empreinte_catalogue": "99a1fa79",
+  "lignes": [
+    {
+      "code": "M01",
+      "libelle": "Identification foncière et cadastre",
+      "quantite": 1,
+      "origine": "ajoute_dependance",
+      "ajoute_par": [
+        "M03"
+      ],
+      "tarif": "plein",
+      "prix_base_jetons": 90,
+      "prix_jetons": 90,
+      "pack": null,
+      "niveau": 0,
+      "ordre": 0,
+      "depend_de": [],
+      "mention_professionnel": false,
+      "explication": "Ajouté car M03 en a besoin."
+    },
+    {
+      "code": "M03",
+      "libelle": "Urbanisme et PLU",
+      "quantite": 1,
+      "origine": "ajoute_dependance",
+      "ajoute_par": [
+        "M06"
+      ],
+      "tarif": "plein",
+      "prix_base_jetons": 190,
+      "prix_jetons": 190,
+      "pack": null,
+      "niveau": 1,
+      "ordre": 1,
+      "depend_de": [
+        "M01"
+      ],
+      "mention_professionnel": true,
+      "explication": "Ajouté car M06 en a besoin."
+    },
+    {
+      "code": "M06",
+      "libelle": "Programme et faisabilité",
+      "quantite": 1,
+      "origine": "ajoute_dependance",
+      "ajoute_par": [
+        "M18"
+      ],
+      "tarif": "plein",
+      "prix_base_jetons": 490,
+      "prix_jetons": 490,
+      "pack": null,
+      "niveau": 2,
+      "ordre": 2,
+      "depend_de": [
+        "M03"
+      ],
+      "mention_professionnel": true,
+      "explication": "Ajouté car M18 en a besoin."
+    },
+    {
+      "code": "M18",
+      "libelle": "Brochure commerciale (hors images)",
+      "quantite": 1,
+      "origine": "coche",
+      "ajoute_par": [],
+      "tarif": "inclus",
+      "prix_base_jetons": 0,
+      "prix_jetons": 0,
+      "pack": null,
+      "niveau": 3,
+      "ordre": 3,
+      "depend_de": [
+        "M06"
+      ],
+      "mention_professionnel": false,
+      "explication": null
+    }
+  ],
+  "indisponibles": [],
+  "informations": [
+    "M06 : M05 est conseillé (non ajouté).",
+    "M18 : M05 est conseillé (non ajouté)."
+  ],
+  "erreurs": [],
+  "packs_appliques": [],
+  "somme_modules_jetons": 770,
+  "total_jetons": 770,
+  "total_eur": 77,
+  "economie_jetons": 0,
+  "jetons_max": 770,
+  "plafond_jetons": 770,
+  "mentions": [
+    "M03 Urbanisme et PLU : Document indicatif, à valider par un professionnel.",
+    "M06 Programme et faisabilité : Document indicatif, à valider par un professionnel."
+  ],
+  "regle_remboursement": "Un module n'est remboursé que s'il n'a produit aucun résultat visible. Dès qu'une partie du livrable vous a été montrée, le module est dû. Les modules qui en dépendent et qui n'ont pas démarré sont remboursés. Le total débité ne dépasse jamais ce devis.",
+  "delai_garanti": false,
+  "paiement_direct_conseille": false,
+  "cree_le": "2026-12-07T12:00:00.000Z",
+  "expire_le": "2026-12-08T12:00:00.000Z"
+}

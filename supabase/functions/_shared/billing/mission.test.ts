@@ -85,21 +85,26 @@ test('packs : M01 + M03 + M04 → Pack express 29 € (D-MC9)', () => {
   assert.equal(d.total_eur, 29);
 });
 
-test('packs : les packs « bientôt » ne s’appliquent pas ; avec le catalogue complet, Dossier banque 479 €', () => {
+test('packs : les packs « bientôt » ne s’appliquent pas ; avec le catalogue complet, M17 inclus → pack Faisabilité, 425 €', () => {
   const sel = [...choix('M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M07', 'M12a', 'M13b', 'M17'), { code: 'M14', quantite: 1 }];
-  assert.equal(calculerDevisMission(sel, { maintenant: T0 }).lignes.length, 6); // le reste est « bientôt »
+  // INTÉGRATION 14 (ouverture de la grille 2026-12-b, décision d’Albé du 07/12) : M17 est « disponible » et inclus (0 €).
+  assert.equal(calculerDevisMission(sel, { maintenant: T0 }).lignes.length, 7); // M17 en plus ; le reste est « bientôt »
   const d = calculerDevisMission(sel, { maintenant: T0, catalogue: TOUT_DISPONIBLE });
-  assert.deepEqual(d.packs_appliques.map((p) => p.code), ['dossier_banque']);
-  assert.equal(d.total_eur, 479);
-  assert.equal(d.somme_modules_jetons, 5550);
+  // M17 inclus n’est plus au tarif plein : le pack Dossier banque ne s’applique plus (et 479 € > 456 € de modules) ;
+  // le pack Faisabilité couvre M01…M13, le reste au tarif plein.
+  assert.deepEqual(d.packs_appliques.map((p) => p.code), ['faisabilite']);
+  assert.equal(d.total_eur, 425);
+  assert.equal(d.somme_modules_jetons, 4560);
 });
 
-test('packs : Commercialisation, 7 vues, amonts obligatoires ajoutés hors pack', () => {
+test('packs : Commercialisation ne s’applique plus (M18 inclus), 7 vues, amonts obligatoires ajoutés', () => {
   const sel = [{ code: 'M07' }, { code: 'M14', quantite: 7 }, ...choix('M15', 'M16', 'M18')];
   const d = calculerDevisMission(sel, { maintenant: T0, catalogue: TOUT_DISPONIBLE });
-  assert.deepEqual(d.packs_appliques.map((p) => p.code), ['commercialisation']);
-  // 3 390 € + 2 vues supplémentaires (2 × 149 €) + M01, M03, M06 ajoutés (9 + 19 + 49 €).
-  assert.equal(d.total_jetons, 33900 + 2980 + 90 + 190 + 490);
+  // INTÉGRATION 14 (grille 2026-12-b) : M18 inclus (0 €) n’est plus au tarif plein → le pack Commercialisation ne
+  // s’applique plus ; tout est au tarif plein, M18 compris pour 0 (M01, M03, M06 toujours ajoutés hors pack).
+  assert.deepEqual(d.packs_appliques.map((p) => p.code), []);
+  assert.equal(d.total_jetons, 90 + 190 + 490 + 490 + 0 + 8880 + 14900 + 14900);
+  assert.equal(d.lignes.find((l) => l.code === 'M18')!.tarif, 'inclus');
   assert.equal(d.lignes.find((l) => l.code === 'M14')!.prix_base_jetons, 8880); // 590 + 2 × 149
 });
 

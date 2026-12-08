@@ -315,6 +315,7 @@ const LIBELLES_OUTIL: Record<string, string> = {
   studio_catalogue: 'Recherche dans le catalogue du Studio', studio_commande: 'Commande envoyée au Studio', studio_attendre: 'Attente du compte rendu du Studio',
   get_parcel_summary: 'Analyse du terrain', get_etude_parcelle: 'Analyse du terrain', get_parcel_plu: 'Vérification des contraintes (PLU)',
   get_dvf_comparables: 'Étude du marché', get_bilan_promoteur: 'Lecture du bilan', calculer_bilan_financier: 'Calcul du bilan',
+  calculer_bilan_marchand: 'Calcul du bilan marchand',
   synthese_urbanisme: 'Synthèse d’urbanisme (règlement, servitudes, risques)',
 };
 

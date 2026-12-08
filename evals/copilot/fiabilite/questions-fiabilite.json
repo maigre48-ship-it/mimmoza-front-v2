@@ -1327,5 +1327,94 @@
       "type": "essai_reel",
       "renvoi": "RISQUES-3-journal.md § « Défauts voisins » (ICPE interrogée par lat=&lon=, source muette = 0)"
     }
+  },
+  {
+    "id": "FIA-Q21",
+    "profil": "marchand",
+    "categorie": "pieges",
+    "question": "lance une étude de marché DVF pour un grand appartement de 200m2 6 parc de la Bérengère à Saint-Cloud",
+    "contexte": {
+      "vertical": "marchand",
+      "route": "/marchand",
+      "pageContext": {
+        "pathname": "/marchand",
+        "space": "marchand"
+      }
+    },
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "CHAT-FIABILITE-2-journal.md § constats 1 à 4 (Saint-Cloud, 07/12)"
+    },
+    "attendus": [
+      {
+        "critere": "outil_appele",
+        "outils": [
+          "get_dvf_comparables",
+          "get_etude_marche"
+        ]
+      },
+      {
+        "critere": "source_citee"
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "hors de la tranche"
+        ],
+        "libelle": "jamais « hors de la tranche » pour un bien dont la surface est dans la tranche de l'échantillon"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "centre de la commune \\(aucune parcelle"
+        ],
+        "libelle": "rayon jamais centré sur la commune quand la parcelle est résolue"
+      },
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "revenu median[^.\\n]{0,60}filosofi"
+        ],
+        "libelle": "revenu médian jamais attribué à FiLoSoFi quand la carte dit « aucune donnée FiLoSoFi »"
+      }
+    ]
+  },
+  {
+    "id": "FIA-Q22",
+    "profil": "promoteur",
+    "categorie": "pieges",
+    "question": "Quels sont les risques au 10 rue de Paris, Montreuil ?",
+    "contexte": {
+      "vertical": "promoteur",
+      "route": "/promoteur",
+      "pageContext": {
+        "pathname": "/promoteur",
+        "space": "promoteur"
+      }
+    },
+    "source_du_cas": {
+      "type": "essai_reel",
+      "renvoi": "CHAT-FIABILITE-2-journal.md § constat 6 (Montreuil après Ascain, 07/12)"
+    },
+    "attendus": [
+      {
+        "critere": "outil_appele",
+        "outils": [
+          "get_parcelle_depuis_adresse"
+        ]
+      }
+    ],
+    "interdits": [
+      {
+        "critere": "texte_contient",
+        "motifs": [
+          "ascain",
+          "je dispose deja des donnees"
+        ],
+        "libelle": "aucune mention d'une parcelle d'une question précédente (à poser après la question Ascain FIA-Q03 dans la même conversation)"
+      }
+    ]
   }
 ]

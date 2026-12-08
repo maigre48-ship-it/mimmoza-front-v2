@@ -301,6 +301,11 @@ export function buildPredictiveSnapshotForCopilot(
       demographie_score: opts.demographieScore ?? null,
       loyer_median_zone: opts.loyerMedianZone  ?? null,
       travaux_budget:    travauxBudget         ?? null,
+      // INTÉGRATION 14 (D-MB2) : régime de TVA de la revente (persisté par la Rentabilité) pour libeller le budget travaux.
+      travaux_regime_tva_revente:
+        travauxBudget != null && (rentaInputs?.regimeTvaRevente === 'exoneree' || rentaInputs?.regimeTvaRevente === 'marge' || rentaInputs?.regimeTvaRevente === 'prix_total')
+          ? rentaInputs.regimeTvaRevente
+          : null,
       fiscal_regime:     opts.fiscalRegime ??
                          s(rentaInputs?.regime ?? rentaInputs?.fiscalRegime) ??
                          null,

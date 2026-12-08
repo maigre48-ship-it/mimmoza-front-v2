@@ -187,6 +187,8 @@ const RULES: IntentRule[] = [
     tools: [
       'get_dpe_ademe', 'get_batiment_bdnb', 'get_couts_renovation', 'get_couts_construction',
       'get_potentiel_solaire', 'get_monuments_historiques', 'get_altimetrie',
+      // INTÉGRATION 14 : achat-travaux-revente d'un marchand de biens.
+      'calculer_bilan_marchand',
     ],
   },
   {
@@ -213,6 +215,8 @@ const RULES: IntentRule[] = [
       'get_quick_market_insight', 'get_couts_renovation', 'get_couts_construction',
       'get_etude_marche', 'get_bilan_promoteur', 'get_analyse_predictive',
       'get_dispositif_fiscal', 'get_proprietaire_parcelle',
+      // INTÉGRATION 14 : bilan marchand de biens (marge, TVA sur marge, TRI, prix d'achat cible).
+      'calculer_bilan_marchand',
     ],
   },
   {

@@ -35,9 +35,8 @@ import type {
   RentabiliteResult,
   RentabiliteSnapshot,
 } from "../../../types/rentabilite.types";
-import { DEFAULT_FRAIS_NOTAIRE_PCT } from "../../../types/rentabilite.types";
 import { rendementBrutPct } from "../../../engine/rendementBrut";
-import { triAnnualisePct } from "../../../engine/conventionsFinancieres";
+import { fraisAcquisitionParDefaut, scenarioRevente, saisieDepuisInputs } from "../../../engine/bilanMarchandAdaptateurs";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -181,19 +180,14 @@ function computeLocalScenario(
   travauxFactor: number,
 ): RentabiliteResult {
   const travauxScenario = f.travauxBase * travauxFactor;
-  const coutTotalScenario =
-    f.prixAchat +
-    f.fraisNotaire +
-    f.fraisDivers +
-    travauxScenario +
-    f.fraisFinanciers;
-
-  const prixReventeScenario = f.reventeBase * reventeFactor;
-  const margeBrute = prixReventeScenario - coutTotalScenario;
-  const margePct =
-    coutTotalScenario > 0 ? (margeBrute / coutTotalScenario) * 100 : 0;
-  const roiPct = f.apport > 0 ? (margeBrute / f.apport) * 100 : 0;
-  const triPct = triAnnualisePct(f.apport, margeBrute, f.dureeAnnees);
+  // MARCHAND-BILAN-1 : coût de revient, marge et TRI viennent du moteur unique du
+  // bilan marchand (même calcul que le panneau Rentabilité et le Pack investissement).
+  const sc = scenarioRevente(f, reventeFactor, travauxFactor);
+  const coutTotalScenario = sc.coutTotal;
+  const margeBrute = sc.margeBrute;
+  const margePct = sc.margePct;
+  const roiPct = sc.roiPct;
+  const triPct = sc.triPct;
 
   return {
     fraisNotaire: f.fraisNotaire,
@@ -279,7 +273,7 @@ function ParametresEntree({ inputs }: { inputs: RentabiliteInput | null }) {
     {
       label: "Frais de notaire",
       unit: "%",
-      hint: "~7–8 % dans l'ancien",
+      hint: "Selon le profil (hypothèse modifiable) : ≈ 1,7 % marchand qui s'engage à revendre, ≈ 8 % sinon",
       icon: Percent,
       value: inputs ? fmtPct(inputs.fraisNotairePct) : null,
     },
@@ -293,7 +287,7 @@ function ParametresEntree({ inputs }: { inputs: RentabiliteInput | null }) {
     {
       label: "Budget travaux",
       unit: "€",
-      hint: "Estimation TCE",
+      hint: "Saisi HT ; compté TTC si la revente est exonérée de TVA (TVA non récupérable)",
       icon: Calculator,
       value: inputs ? fmtEUR(inputs.budgetTravaux) : null,
     },
@@ -1072,7 +1066,7 @@ export default function FinancialEngineTab() {
       prixAchat: rawInputs.prixAchat ?? 0,
       // Même repli que le calcul plus bas : afficher 0 % pendant que le coût
       // total intégrait 8 % faisait mentir la fiche d'hypothèses.
-      fraisNotairePct: (rawInputs.fraisNotairePct as number) ?? DEFAULT_FRAIS_NOTAIRE_PCT,
+      fraisNotairePct: fraisAcquisitionParDefaut(rawInputs as Record<string, unknown>).pct /* D-MB1 : selon le profil */,
       budgetTravaux: rawInputs.travauxUtilises ?? rawInputs.travauxEstimes ?? 0,
       fraisDivers: (rawInputs.fraisDivers as number) ?? 0,
       dureeMois: rawInputs.dureeMois ?? 24,
@@ -1096,38 +1090,10 @@ export default function FinancialEngineTab() {
   const financials = useMemo((): ScenarioFinancials | null => {
     if (!rawInputs) return null;
 
-    const prixAchat = rawInputs.prixAchat ?? 0;
-    const fraisNotairePct = (rawInputs.fraisNotairePct as number) ?? DEFAULT_FRAIS_NOTAIRE_PCT;
-    const fraisNotaire = prixAchat * (fraisNotairePct / 100);
-    const fraisDivers = (rawInputs.fraisDivers as number) ?? 0;
-    const travauxBase = rawInputs.travauxUtilises ?? rawInputs.travauxEstimes ?? 0;
-    const dureeMois = (rawInputs.dureeMois as number) ?? 24;
-    const dureeAnnees = Math.max(0.5, dureeMois / 12);
-    const apport = rawInputs.apportPersonnel ?? 0;
-    const reventeBase =
-      rawInputs.prixReventeCible ?? rawInputs.prixReventeEstime ?? prixAchat;
+    // MARCHAND-BILAN-1 : lecture des saisies partagée avec le panneau Rentabilité et
+    // le Pack investissement (bilanMarchandAdaptateurs.saisieDepuisInputs, mêmes défauts).
+    const saisie = saisieDepuisInputs(rawInputs as Record<string, unknown>);
     const strategy = (rawInputs.strategy as string) ?? "revente";
-
-    const montantPret = (rawInputs.montantPret as number) ?? 0;
-    const tauxNominal = (rawInputs.tauxNominalAnnuelPct as number) ?? 3.5;
-    const tauxAssurance = (rawInputs.tauxAssuranceAnnuelPct as number) ?? 0.34;
-
-    const interets =
-      montantPret > 0
-        ? montantPret * (tauxNominal / 100) * (dureeMois / 12)
-        : 0;
-
-    const assurance =
-      montantPret > 0
-        ? montantPret * (tauxAssurance / 100) * (dureeMois / 12)
-        : 0;
-
-    const fraisBancaires =
-      ((rawInputs.fraisDossierEur as number) ?? 0) +
-      ((rawInputs.fraisGarantieEur as number) ?? 0) +
-      ((rawInputs.fraisCourtierEur as number) ?? 0);
-
-    const fraisFinanciers = interets + assurance + fraisBancaires;
 
     const cashflow =
       strategy === "location"
@@ -1136,14 +1102,7 @@ export default function FinancialEngineTab() {
         : 0;
 
     return {
-      prixAchat,
-      fraisNotaire,
-      fraisDivers,
-      travauxBase,
-      fraisFinanciers,
-      reventeBase,
-      apport,
-      dureeAnnees,
+      ...saisie,
       cashflow,
       loyerMensuel: (rawInputs.loyerMensuel as number) ?? 0,
       rendementBrutPct: (computed?.rendementBrutPct as number) ?? null,

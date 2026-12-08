@@ -53,9 +53,8 @@ import {
 } from "../../../../marchand/shared/marchandSnapshot.store";
 
 import type { RentabiliteInput, RentabiliteResult, RentabiliteSnapshot } from "../../../types/rentabilite.types";
-import { DEFAULT_FRAIS_NOTAIRE_PCT } from "../../../types/rentabilite.types";
 import { rendementBrutPct } from "../../../engine/rendementBrut";
-import { triAnnualisePct } from "../../../engine/conventionsFinancieres";
+import { fraisAcquisitionParDefaut, scenarioRevente, saisieDepuisInputs } from "../../../engine/bilanMarchandAdaptateurs";
 
 // ─── Types internes ───────────────────────────────────────────────────────────
 
@@ -123,12 +122,13 @@ function computeLocalScenario(
   travauxFactor: number,
 ): RentabiliteResult {
   const travauxScenario    = f.travauxBase * travauxFactor;
-  const coutTotalScenario  = f.prixAchat + f.fraisNotaire + f.fraisDivers + travauxScenario + f.fraisFinanciers;
-  const prixReventeScenario = f.reventeBase * reventeFactor;
-  const margeBrute = prixReventeScenario - coutTotalScenario;
-  const margePct   = coutTotalScenario > 0 ? (margeBrute / coutTotalScenario) * 100 : 0;
-  const roiPct     = f.apport > 0 ? (margeBrute / f.apport) * 100 : 0;
-  const triPct     = triAnnualisePct(f.apport, margeBrute, f.dureeAnnees);
+  // MARCHAND-BILAN-1 : moteur unique du bilan marchand (même calcul que le Deal Center).
+  const sc = scenarioRevente(f, reventeFactor, travauxFactor);
+  const coutTotalScenario  = sc.coutTotal;
+  const margeBrute = sc.margeBrute;
+  const margePct   = sc.margePct;
+  const roiPct     = sc.roiPct;
+  const triPct     = sc.triPct;
   return {
     fraisNotaire:    f.fraisNotaire,
     coutTotal:       coutTotalScenario,
@@ -616,9 +616,9 @@ function FicheDeal({ deal, inputs }: { deal: MarchandDeal | null; inputs: Rentab
 function HypothesesFinancieres({ deal, inputs }: { deal: MarchandDeal | null; inputs: RentabiliteInput | null }) {
   const rows = [
     { label: "Prix d'acquisition",    icon: Euro,       hint: "Prix net vendeur",           value: fmtEUR(deal?.prixAchat ?? inputs?.prixAchat)             },
-    { label: "Frais de notaire",      icon: Percent,    hint: "~7–8 % dans l'ancien",       value: inputs ? fmtPct(inputs.fraisNotairePct) : "—"             },
+    { label: "Frais de notaire",      icon: Percent,    hint: "Selon le profil (hypothèse modifiable) : ≈ 1,7 % marchand qui s'engage à revendre, ≈ 8 % sinon",       value: inputs ? fmtPct(inputs.fraisNotairePct) : "—"             },
     { label: "Frais divers",          icon: Euro,       hint: "Si applicable",              value: inputs?.fraisDivers != null ? fmtEUR(inputs.fraisDivers) : "—" },
-    { label: "Budget travaux",        icon: Hammer,     hint: "Estimation TCE",             value: inputs?.budgetTravaux != null ? fmtEUR(inputs.budgetTravaux) : "—" },
+    { label: "Budget travaux",        icon: Hammer,     hint: "Saisi HT ; compté TTC si la revente est exonérée de TVA (TVA non récupérable)",             value: inputs?.budgetTravaux != null ? fmtEUR(inputs.budgetTravaux) : "—" },
     { label: "Prix de revente cible", icon: TrendingUp, hint: "Prix net vendeur estimé",    value: fmtEUR(deal?.prixReventeCible ?? inputs?.prixReventeCible) },
     { label: "Durée de portage",      icon: Calendar,   hint: "En mois",                    value: inputs?.dureeMois ? `${inputs.dureeMois} mois` : "—"       },
     { label: "Apport personnel",      icon: Euro,       hint: "Fonds propres engagés",      value: inputs?.apport != null ? fmtEUR(inputs.apport) : "—"       },
@@ -1342,7 +1342,7 @@ export default function InvestmentPackTab() {
       prixAchat:             deal?.prixAchat ?? rawInputs.prixAchat ?? 0,
       // Aligné sur le repli du calcul (voir plus bas) : sans cela la fiche
       // affichait 0 % alors que le coût total intégrait 8 %.
-      fraisNotairePct:       (rawInputs.fraisNotairePct as number) ?? DEFAULT_FRAIS_NOTAIRE_PCT,
+      fraisNotairePct:       fraisAcquisitionParDefaut(rawInputs as Record<string, unknown>).pct /* D-MB1 : selon le profil */,
       budgetTravaux:         rawInputs.travauxUtilises ?? rawInputs.travauxEstimes ?? 0,
       fraisDivers:           (rawInputs.fraisDivers as number) ?? 0,
       dureeMois:             rawInputs.dureeMois            ?? 24,
@@ -1365,34 +1365,20 @@ export default function InvestmentPackTab() {
   const financials = useMemo((): ScenarioFinancials | null => {
     if (!rawInputs) return null;
 
+    // MARCHAND-BILAN-1 : lecture des saisies partagée (bilanMarchandAdaptateurs.saisieDepuisInputs, mêmes défauts).
     const prixAchat       = deal?.prixAchat ?? rawInputs.prixAchat ?? 0;
-    const fraisNotairePct = (rawInputs.fraisNotairePct as number) ?? DEFAULT_FRAIS_NOTAIRE_PCT;
-    const fraisNotaire    = prixAchat * (fraisNotairePct / 100);
-    const fraisDivers     = (rawInputs.fraisDivers as number) ?? 0;
-    const travauxBase     = rawInputs.travauxUtilises ?? rawInputs.travauxEstimes ?? 0;
-    const dureeMois       = (rawInputs.dureeMois as number) ?? 24;
-    const dureeAnnees     = Math.max(0.5, dureeMois / 12);
-    const apport          = rawInputs.apportPersonnel ?? 0;
-    const reventeBase     = deal?.prixReventeCible ?? rawInputs.prixReventeCible ?? rawInputs.prixReventeEstime ?? prixAchat;
+    const saisie          = saisieDepuisInputs(rawInputs as Record<string, unknown>, {
+      prixAchat,
+      reventeBase: deal?.prixReventeCible ?? rawInputs.prixReventeCible ?? rawInputs.prixReventeEstime ?? prixAchat,
+    });
     const strategy        = (rawInputs.strategy as string) ?? "revente";
-
-    const montantPret     = (rawInputs.montantPret as number) ?? 0;
-    const tauxNominal     = (rawInputs.tauxNominalAnnuelPct as number) ?? 3.5;
-    const tauxAssurance   = (rawInputs.tauxAssuranceAnnuelPct as number) ?? 0.34;
-    const interets        = montantPret > 0 ? montantPret * (tauxNominal / 100)   * (dureeMois / 12) : 0;
-    const assurance       = montantPret > 0 ? montantPret * (tauxAssurance / 100) * (dureeMois / 12) : 0;
-    const fraisBancaires  = ((rawInputs.fraisDossierEur as number) ?? 0)
-                          + ((rawInputs.fraisGarantieEur as number) ?? 0)
-                          + ((rawInputs.fraisCourtierEur as number) ?? 0);
-    const fraisFinanciers = interets + assurance + fraisBancaires;
 
     const cashflow = strategy === "location"
       ? (rawInputs.loyerMensuel ?? 0) - (rawInputs.chargesMensuelles ?? 0)
       : 0;
 
     return {
-      prixAchat, fraisNotaire, fraisDivers, travauxBase, fraisFinanciers,
-      reventeBase, apport, dureeAnnees, cashflow,
+      ...saisie, cashflow,
       loyerMensuel: (rawInputs.loyerMensuel as number) ?? 0,
       rendementBrutPct: (computed?.rendementBrutPct as number) ?? null,
     };

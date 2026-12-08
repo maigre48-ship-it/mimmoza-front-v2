@@ -12,6 +12,13 @@ const ETAPE: Readonly<Record<string, StatutEtape>> = {
 };
 // MISSION-CARTE-2 : M17 / M18 prêts pour leurs exécutants (branches dossier-banque-1 / brochure-2), types déjà au contrat.
 const TYPE_LIVRABLE: Partial<Record<CodeModule, TypeLivrable>> = { M05: 'etude_marche', M06: 'faisabilite', M13: 'bilan', M17: 'dossier_banque', M18: 'brochure' };
+/**
+ * MISSION-CARTE-3 : les documents M17 / M18 sont générés DANS LE NAVIGATEUR (boutons « Dossier banque » / « Brochure ») ;
+ * leur carte porte le préfixe des documents du navigateur (= PREFIXE_DOCUMENT_NAVIGATEUR de copilot-chat/agent/
+ * reponse-blocs.ts, égalité testée) : un clic renvoie aux boutons au lieu de chercher un fichier qui n'existe pas.
+ */
+export const PREFIXE_DOCUMENT_NAVIGATEUR_MISSION = 'document-navigateur:';
+const DOCUMENTS_NAVIGATEUR: Partial<Record<CodeModule, true>> = { M17: true, M18: true };
 const j = (n: number) => `${n} jetons (${String(eurDepuisJetons(n)).replace('.', ',')} € HT)`;
 
 export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o: { fictif: boolean; missionId: string }): Bloc[] {
@@ -26,7 +33,9 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
     ...(l.raison ? { detail: l.raison.slice(0, 600) } : {}),
   }));
   const livres: Livrable[] = b.lignes.filter((l) => l.statut === 'livre').map((l) => ({
-    id: `${o.missionId}-${l.code}`, type: TYPE_LIVRABLE[l.code] ?? 'document', titre: `${libelle.get(l.code) ?? l.code}${o.fictif ? ' (FICTIF)' : ''}`.slice(0, 120),
+    id: DOCUMENTS_NAVIGATEUR[l.code] ? `${PREFIXE_DOCUMENT_NAVIGATEUR_MISSION}${TYPE_LIVRABLE[l.code]}:${o.missionId}` : `${o.missionId}-${l.code}`,
+    ...(DOCUMENTS_NAVIGATEUR[l.code] ? { format: 'PDF / Word' } : {}),
+    type: TYPE_LIVRABLE[l.code] ?? 'document', titre: `${libelle.get(l.code) ?? l.code}${o.fictif ? ' (FICTIF)' : ''}`.slice(0, 120),
     statut: 'pret', versionSource: null, ...(o.fictif ? { info: 'Données fictives — démonstration' } : {}),
   }));
   const debits = b.lignes.filter((l) => l.jetonsDebites > 0).map((l) => `- ${l.code} ${libelle.get(l.code) ?? ''} : ${j(l.jetonsDebites)} débités${l.statut === 'livre' ? '' : ` — ${l.raison ?? ''}`}`);

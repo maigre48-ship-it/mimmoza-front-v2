@@ -65,7 +65,9 @@ function sansBlocsTechniques(texte: string): string {
 const RE_ANNONCE_ACTION = new RegExp(
   '(?:^|[^\\p{L}])(?:je|j[\'’])\\s*(?:(?:l[\'’]|les\\s+|la\\s+|le\\s+|leur\\s+|lui\\s+)?(?:vais|commence|lance|relance|r[ée]cup[èe]re|interroge|consulte|regarde|v[ée]rifie|cherche|recherche|' +
     'calcule|analyse|r[ée]sous|pr[ée]pare|rassemble|collecte|essaie|tente|lirai|appelle|mobilise|' +
-    'croise|contr[ôo]le|r[ée]cup[ée]rerai|interrogerai|consulterai|lancerai|attends)(?![\\p{L}]))' +
+    'croise|contr[ôo]le|r[ée]cup[ée]rerai|interrogerai|consulterai|lancerai|attends|' +
+    // CHAT-FIABILITE-2 (07/12) : « Je complète avec le détail des PPR… », « je dois d'abord résoudre l'adresse… ».
+    'compl[èe]te|poursuis|encha[îi]ne|dois\\s+d[\'’]abord)(?![\\p{L}]))' +
     '|(?:^|[^\\p{L}])(?:laissez-moi|commençons|voyons\\s+(?:d[\'’]abord|ce\\s+que))',
   'iu',
 );
@@ -245,9 +247,35 @@ export const RESUME_CHAT_MAX_CARS = 360;
  * conclusion (ou de la 1re section), sans dépasser ~360 caractères.
  * Le Markdown inline (gras) est conservé ; les listes sont aplaties.
  */
+/**
+ * CHAT-FIABILITE-2 (07/12) : paragraphe qui ne fait que PRÉSENTER la réponse (« Voici l'analyse complète des risques
+ * pour… ») ou annoncer un travail : la bulle affichait cela à la place de l'essentiel.
+ */
+const RE_PRESENTATION = /^\s*(?:>\s*)?voici\s+(?:l['’]|la\s+|le\s+|les\s+|une?\s+|votre\s+|mon\s+|ma\s+)?\s*(?:analyse|[ée]tude|synth[èe]se|note|rapport|dossier|point|bilan|r[ée]ponse|d[ée]tail|[ée]valuation)/iu;
+/** « Voici l'analyse … [source : …]. » présente ; « Voici votre dossier banque : le financement … » répond déjà (contenu après « : »). */
+const estPresentation = (p: string) => {
+  const t = p.replace(/\*\*/g, '');
+  if (estAnnonceAction(p)) return true;
+  if (!RE_PRESENTATION.test(t)) return false;
+  const premiere = t.replace(/\[[^\]]*\]|\([^)]*\)/g, '').split(/(?<=[.!?…])\s+/)[0] ?? '';
+  return !premiere.includes(':');
+};
+const estParagrapheResume = (p: string) => !!p.trim() && !/^\s*(?:\||---|```|>)/.test(p);
+/** Section qui porte l'essentiel (« Ce qu'il faut retenir », « En bref », « Synthèse »…). */
+const RE_ESSENTIEL = /ce\s+qu['’]il\s+faut\s+retenir|l['’]essentiel|en\s+bref|en\s+r[ée]sum[ée]|synth[èe]se|verdict|conclusion/i;
+
 export function resumeChat(doc: DocumentReponse): string {
-  const source = doc.conclusion || doc.sections[0]?.markdown || '';
-  const premierBloc = source.split(/\n\s*\n/).find((p) => p.trim() && !/^\s*\|/.test(p)) ?? '';
+  const paragraphes = (t: string) => t.split(/\n\s*\n/).filter(estParagrapheResume);
+  const conclusion = paragraphes(doc.conclusion);
+  // La conclusion garde la priorité quand elle commence par du contenu ; sinon la section de l'essentiel, puis le premier
+  // paragraphe de contenu de la conclusion, puis la première section (comportement d'avant).
+  const essentiel = doc.sections.find((s) => RE_ESSENTIEL.test(s.titre));
+  const premierBloc = (conclusion[0] && !estPresentation(conclusion[0]) ? conclusion[0] : null)
+    ?? (essentiel ? paragraphes(essentiel.markdown)[0] : null)
+    ?? conclusion.find((p) => !estPresentation(p))
+    ?? paragraphes(doc.sections[0]?.markdown ?? '')[0]
+    ?? conclusion[0]
+    ?? '';
   const aplati = premierBloc.split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*•]|\d{1,2}\.)\s+/, '').trim()).filter(Boolean).join(' ');
   let out = '';
   for (const ph of phrasesLisibles(aplati).slice(0, 3)) {
