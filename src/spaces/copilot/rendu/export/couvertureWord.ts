@@ -2,9 +2,10 @@
 // COUVERTURE-1 — Page de couverture du dossier de financement dans le Word (docx) : section à part (sans pied de page),
 // image centrée (visuel du projet ou illustration générique) suivie de sa mention en italique, puis les textes.
 // Sans image résolue : textes seuls, sans mention d'image.
+// BANQUE-FORME-1 : porteur de projet (raison sociale) sous le nom du projet quand il est fourni.
 import { AlignmentType, Paragraph, ImageRun, TextRun, type ISectionOptions } from 'docx';
 import type { ImageResolue } from './documentExport.ts';
-import type { CouvertureDocument } from './couverture.ts';
+import { PRESENTE_PAR, type CouvertureDocument } from './couverture.ts';
 
 const NUIT = '233451', ACCENT = '24577D', GRIS = '5B5F78', ENCRE = '172238';
 const run = (text: string, o: { taille?: number; couleur?: string; gras?: boolean; italique?: boolean } = {}) =>
@@ -23,6 +24,7 @@ export function sectionCouvertureWord(c: CouvertureDocument, img: ImageResolue |
   enfants.push(
     new Paragraph({ spacing: { after: 80 }, children: [run(c.titre.toUpperCase(), { taille: 24, couleur: ACCENT, gras: true })] }),
     new Paragraph({ spacing: { after: 200 }, children: [run(c.nomProjet, { taille: 44, couleur: NUIT, gras: true })] }),
+    ...(c.porteur ? [new Paragraph({ spacing: { after: 160 }, children: [run(`${PRESENTE_PAR} ${c.porteur}`, { taille: 24, couleur: GRIS })] })] : []),
     ...c.lignes.map((l) => new Paragraph({ spacing: { after: 40 }, children: [run(`${l.libelle} : `, { taille: 20, couleur: GRIS, gras: true }), run(l.valeur, { taille: 20 })] })),
     new Paragraph({ spacing: { before: 240, after: 40 }, children: [run(c.date, { taille: 18, couleur: GRIS })] }),
     new Paragraph({ children: [run(c.etabliAvec, { taille: 18, couleur: GRIS })] }),

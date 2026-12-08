@@ -9,6 +9,11 @@
 //     « Illustration — ne représente pas le projet ». Jamais d'image inventée présentée comme le projet.
 //   · Textes : « Dossier de financement », nom du projet, adresse, commune, référence cadastrale (si connue), date
 //     d'édition, « Établi avec Mimmoza ». Aucun prix ni chiffre clé sur la couverture.
+//   · BANQUE-FORME-1 (facultatif, comportement par défaut INCHANGÉ) :
+//       – `porteur` : raison sociale du porteur de projet, affichée sur la couverture (« Présenté par … ») quand elle
+//         est fournie (jamais déduite) ;
+//       – `sansIllustration: true` : quand le projet n'a pas de visuel réel, PAS d'illustration générique (couverture
+//         typographique, sans mention d'image) — pour le dossier banque, où l'illustration n'apporte rien au banquier.
 // =============================================================================
 import type { ImageProjet, RefMedia } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 import type { DonneesProjet } from './donneesProjet.ts';
@@ -97,7 +102,9 @@ export function indicesProgramme(d: DonneesProjet, saisis: readonly (string | nu
 /** Image de la couverture : visuel réel du projet, ou illustration générique (toujours avec sa mention). */
 export type ImageCouverture =
   | { readonly id: typeof ID_IMAGE_COUVERTURE; readonly source: 'projet'; readonly media: RefMedia; readonly legende: string }
-  | { readonly id: typeof ID_IMAGE_COUVERTURE; readonly source: 'illustration'; readonly cle: CleIllustration; readonly chemin: string; readonly legende: typeof MENTION_ILLUSTRATION };
+  | { readonly id: typeof ID_IMAGE_COUVERTURE; readonly source: 'illustration'; readonly cle: CleIllustration; readonly chemin: string; readonly legende: typeof MENTION_ILLUSTRATION }
+  /** BANQUE-FORME-1 : aucune image (option `sansIllustration`, projet sans visuel réel) ; aucune mention imprimée. */
+  | { readonly id: typeof ID_IMAGE_COUVERTURE; readonly source: 'aucune'; readonly legende: '' };
 
 export interface CouvertureDocument {
   readonly titre: string;
@@ -109,6 +116,10 @@ export interface CouvertureDocument {
   readonly image: ImageCouverture;
   /** Illustration générique retenue (sert aussi de repli si le visuel du projet ne peut pas être lu). */
   readonly choix: ChoixIllustration;
+  /** BANQUE-FORME-1 : raison sociale du porteur de projet (absente = rien d'affiché). */
+  readonly porteur?: string;
+  /** BANQUE-FORME-1 : pas d'illustration générique, même en repli (le visuel réel du projet reste utilisé). */
+  readonly sansIllustration?: boolean;
 }
 
 export interface OptionsCouverture {
@@ -118,7 +129,17 @@ export interface OptionsCouverture {
   readonly programme?: string | null;
   /** Choix explicite de l'utilisateur : remplace le choix automatique (jamais le visuel réel du projet). */
   readonly illustration?: CleIllustration | null;
+  /** BANQUE-FORME-1 : raison sociale du porteur (ex. « SCCV Les Tilleuls »), saisie par l'utilisateur ; vide = absente. */
+  readonly porteur?: string | null;
+  /**
+   * BANQUE-FORME-1 : true = sans visuel réel du projet, AUCUNE illustration générique (couverture typographique).
+   * Défaut false : comportement inchangé (illustration générique avec sa mention).
+   */
+  readonly sansIllustration?: boolean;
 }
+
+/** Libellé du porteur imprimé sur la couverture. */
+export const PRESENTE_PAR = 'Présenté par';
 
 /** Visuel réel du projet à mettre en couverture : un rendu d'abord, sinon une image d'inspiration du projet. */
 export function visuelDuProjet(visuels: readonly ImageProjet[]): ImageProjet | null {
@@ -127,6 +148,7 @@ export function visuelDuProjet(visuels: readonly ImageProjet[]): ImageProjet | n
 
 const illustration = (choix: ChoixIllustration): ImageCouverture =>
   ({ id: ID_IMAGE_COUVERTURE, source: 'illustration', cle: choix.cle, chemin: ILLUSTRATIONS_COUVERTURE[choix.cle].chemin, legende: MENTION_ILLUSTRATION });
+const SANS_IMAGE: ImageCouverture = { id: ID_IMAGE_COUVERTURE, source: 'aucune', legende: '' };
 
 const departement = (insee: string | null | undefined) => (insee ? (/^97/.test(insee) ? insee.slice(0, 3) : insee.slice(0, 2)) : null);
 
@@ -138,7 +160,7 @@ export function couvertureDossierBanque(d: DonneesProjet, editeLe: string, o: Op
   const v = visuelDuProjet(d.visuels);
   const image: ImageCouverture = v
     ? { id: ID_IMAGE_COUVERTURE, source: 'projet', media: v.media, legende: v.nature === 'rendu_fidele' ? LEGENDE_RENDU_PROJET : LEGENDE_INSPIRATION_PROJET }
-    : illustration(choix);
+    : o.sansIllustration ? SANS_IMAGE : illustration(choix);
   const commune = d.parcelle?.commune ?? null, dep = departement(d.parcelle?.insee);
   const adresse = o.adresse?.trim();
   const lignes = [
@@ -146,17 +168,23 @@ export function couvertureDossierBanque(d: DonneesProjet, editeLe: string, o: Op
     { libelle: 'Commune', valeur: commune ? `${commune}${dep ? ` (${dep})` : ''}` : 'non renseignée' },
     ...(d.parcelle?.idu ? [{ libelle: 'Référence cadastrale', valeur: d.parcelle.idu }] : []),
   ];
-  return { titre: TITRE_COUVERTURE, nomProjet, lignes, date: `Édition du ${dateFr(editeLe)}`, etabliAvec: ETABLI_AVEC, image, choix };
+  const porteur = o.porteur?.replace(/\s+/g, ' ').trim();
+  return {
+    titre: TITRE_COUVERTURE, nomProjet, lignes, date: `Édition du ${dateFr(editeLe)}`, etabliAvec: ETABLI_AVEC, image, choix,
+    ...(porteur ? { porteur } : {}), ...(o.sansIllustration ? { sansIllustration: true } : {}),
+  };
 }
 
 /** Le visuel du projet n'a pas pu être lu : la couverture passe à l'illustration générique, AVEC sa mention. Pure. */
 export function couvertureSansVisuel(c: CouvertureDocument): CouvertureDocument {
-  return c.image.source === 'illustration' ? c : { ...c, image: illustration(c.choix) };
+  if (c.image.source !== 'projet') return c;
+  return { ...c, image: c.sansIllustration ? SANS_IMAGE : illustration(c.choix) };
 }
 
 /** Tous les textes imprimés sur la couverture (la mention d'image comprise). */
 export function textesCouverture(c: CouvertureDocument): string[] {
-  return [c.titre, c.nomProjet, ...c.lignes.map((l) => `${l.libelle} : ${l.valeur}`), c.date, c.etabliAvec, c.image.legende];
+  return [c.titre, c.nomProjet, ...(c.porteur ? [`${PRESENTE_PAR} ${c.porteur}`] : []), ...c.lignes.map((l) => `${l.libelle} : ${l.valeur}`), c.date, c.etabliAvec,
+    ...(c.image.legende ? [c.image.legende] : [])];
 }
 
 /* ─────────── INTEGRATION-11 — choix de l'illustration à côté du bouton « Dossier banque » (décision d'Albé du 07/12) ───────────

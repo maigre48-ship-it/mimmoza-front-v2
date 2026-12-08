@@ -3,10 +3,14 @@
 // mécanique et la charte de l'étude de marché (etudeMarchePdf.ts : jsPDF + jspdf-autotable, police standard via
 // textePdf, en-tête « MIMMOZA », sections à filet, pied de page paginé). Visuels : image résolue par l'exporteur, sinon
 // cadre pointillé « emplacement prévu » (jamais d'image inventée).
+// BANQUE-FORME-1 : tout texte passe par T = Σ écrit en toutes lettres (sansSigma, AVANT le nettoyage de police), puis
+// textePdf, puis typographie française (typoRendu : espaces insécables U+00A0 avant % et €, entre chiffres groupés et
+// unité) ; largeur de l'espace insécable alignée sur celle de l'espace (métrique Helvetica) ; largeur minimale des
+// colonnes « Valeur / Montant » ; légende facultative en tête du document.
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { textePdf as T } from '../../agent/rapport/rapportTexte.ts';
-import type { DocumentExport, ImageResolue } from './documentExport.ts';
+import { textePdf } from '../../agent/rapport/rapportTexte.ts';
+import { sansSigma, typoRendu, type DocumentExport, type ImageResolue, type LegendeDocument } from './documentExport.ts';
 import { ID_IMAGE_COUVERTURE } from './couverture.ts';
 import { dessinerCouverturePdf } from './couverturePdf.ts';
 
@@ -15,9 +19,32 @@ const NUIT: RGB = [35, 52, 81], ENCRE: RGB = [23, 34, 56], GRIS: RGB = [91, 95, 
 const ACCENT: RGB = [36, 87, 125], ORANGE: RGB = [180, 83, 9], ORANGE_FOND: RGB = [255, 251, 235], BLEU_FOND: RGB = [239, 246, 255];
 const PW = 210, PH = 297, ML = 16, CW = PW - 2 * ML, HAUT = 22, BAS = PH - 16;
 
+/** Texte PDF : Σ en toutes lettres AVANT le nettoyage de police (sinon « ( lignes ci-dessus) »), puis typographie. */
+export const textePdfDocument = (s: string): string => typoRendu(textePdf(sansSigma(s)));
+const T = textePdfDocument;
+
+/** Colonnes de valeurs (montants, surfaces, taux) : jamais plus étroites que leur plus long nombre + unité. */
+export const RE_COLONNE_VALEUR = /^(?:valeur|montant|ca\b|co[uû]t|r[ée]sultat|marge|dur[ée]e|tva|part\b)/i;
+export const LARGEUR_MIN_VALEUR = 22;
+
+/**
+ * La métrique Helvetica de jsPDF ne connaît pas U+00A0 (largeur par défaut 0,53 em, presque deux espaces) : elle reçoit
+ * la largeur de l'espace (0,278 em), ce que dessine la police standard (WinAnsi 0xA0 = espace). Idempotent.
+ */
+export function alignerLargeurInsecable(doc: jsPDF): void {
+  const avant = doc.getFont();
+  for (const style of ['normal', 'bold', 'italic', 'bolditalic']) {
+    doc.setFont('helvetica', style);
+    const w = (doc.internal as unknown as { getFont: () => { metadata?: { Unicode?: { widths?: Record<number, number> } } } }).getFont().metadata?.Unicode?.widths;
+    if (w && typeof w[0x20] === 'number') w[0xa0] = w[0x20];
+  }
+  doc.setFont(avant.fontName, avant.fontStyle);
+}
+
 export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<string, ImageResolue> = new Map()): jsPDF {
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   doc.setProperties({ title: T(d.titre), creator: 'Mimmoza', subject: T(d.sujet) });
+  alignerLargeurInsecable(doc);
   let y = HAUT;
   const police = (t: number, s: 'normal' | 'bold' | 'italic' = 'normal', c: RGB = ENCRE) => { doc.setFont('helvetica', s); doc.setFontSize(t); doc.setTextColor(...c); };
   const place = (h: number) => { if (y + h > BAS) { doc.addPage(); y = HAUT; } };
@@ -52,10 +79,21 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
   const tableau = (titre: string | undefined, tete: readonly string[], corps: readonly (readonly string[])[], total = false) => {
     if (titre) { place(12); police(10, 'bold', NUIT); doc.text(T(titre), ML, y); y += 4; }
     const n = corps.length;
+    const taille = tete.length >= 5 ? 7.6 : 8.3, marge = 1.8;
+    // Colonnes « Valeur / Montant… » : largeur minimale = plus long mot insécable (nombre + unité), bornée.
+    const columnStyles: Record<number, { minCellWidth: number }> = {};
+    tete.forEach((h, i) => {
+      if (!RE_COLONNE_VALEUR.test(h.trim())) return;
+      police(taille, 'bold');
+      const mots = [h, ...corps.map((l) => l[i] ?? '')].flatMap((t) => T(t).split(/[^\S\u00a0]+/));
+      const plusLong = Math.max(0, ...mots.map((m) => doc.getTextWidth(m)));
+      columnStyles[i] = { minCellWidth: Math.min(CW * 0.32, Math.max(LARGEUR_MIN_VALEUR, plusLong + 2 * marge + 0.6)) };
+    });
     autoTable(doc, {
       startY: y, head: [tete.map(T)], body: corps.map((l) => l.map(T)),
       margin: { left: ML, right: ML, top: HAUT, bottom: PH - BAS },
-      styles: { font: 'helvetica', fontSize: tete.length >= 5 ? 7.6 : 8.3, cellPadding: 1.8, textColor: ENCRE, lineColor: TRAIT, lineWidth: 0.15, overflow: 'linebreak', valign: 'top' },
+      columnStyles,
+      styles: { font: 'helvetica', fontSize: taille, cellPadding: marge, textColor: ENCRE, lineColor: TRAIT, lineWidth: 0.15, overflow: 'linebreak', valign: 'top' },
       headStyles: { fillColor: NUIT, textColor: [255, 255, 255], fontStyle: 'bold' },
       alternateRowStyles: { fillColor: [246, 245, 255] },
       didParseCell: (c) => { if (total && c.section === 'body' && c.row.index === n - 1) { c.cell.styles.fontStyle = 'bold'; c.cell.styles.fillColor = [232, 238, 246]; } },
@@ -81,6 +119,16 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
     y += 3;
   };
 
+  // BANQUE-FORME-1 : légende de lecture (marques et sources courtes), en tête, avant la première section.
+  function legende(l: LegendeDocument) {
+    police(8.5, 'bold', NUIT);
+    place(5 + 3.6 * l.lignes.length);
+    doc.text(T(l.titre), ML, y); y += 4;
+    police(8.5, 'normal', GRIS);
+    for (const li of l.lignes) for (const x of doc.splitTextToSize(T(li), CW) as string[]) { place(3.6); doc.text(x, ML, y); y += 3.6; }
+    y += 3;
+  }
+
   // COUVERTURE-1 : page de couverture (dossier de financement), puis le corps commence page 2.
   if (d.couverture) { dessinerCouverturePdf(doc, d.couverture, images.get(ID_IMAGE_COUVERTURE)); doc.addPage(); }
 
@@ -92,6 +140,7 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
   for (const l of doc.splitTextToSize(T(d.sousTitre), CW) as string[]) { doc.text(l, ML, y); y += 4.5; }
   y += 3;
   if (d.bandeau.length) encadre(d.bandeau, 'info');
+  if (d.legende) legende(d.legende);
 
   for (const s of d.sections) {
     section(s.titre);
