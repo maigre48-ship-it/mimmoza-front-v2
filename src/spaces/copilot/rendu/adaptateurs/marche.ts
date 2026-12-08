@@ -11,6 +11,10 @@ import type { BlocEtudeMarche, Chiffre, Comparable } from '../../../../../supaba
 import type { AppelOutil } from './bilan.ts';
 // MARCHE-1 : sortie enrichie (champ `data.etude`, dvf-comparables-v1 ≥ 2.1.0) → bloc complet (neuf / ancien, carte…).
 import { blocDepuisEtude } from '../../../../../supabase/functions/_shared/marche/blocEtudeMarche.ts';
+// BANQUE-007 : indicateur du neuf (VEFA) du type de référence et écart du prix de sortie au marché (code partagé, pur).
+import {
+  ecartPrixSortie, indicateurNeufDepuisEtude, referenceAncienDepuisEtude, type BasePrix, type EcartPrixSortie, type IndicateurNeuf, type ReferenceAncien,
+} from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
 
 const estObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const fini = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -35,8 +39,39 @@ function comparables(brut: unknown): Comparable[] {
   }));
 }
 
-/** `get_dvf_comparables` → étude de marché, ou null si rien d'exploitable. */
-export function etudeMarcheDepuisDvf(appel: AppelOutil, zone?: string): BlocEtudeMarche | null {
+/** BANQUE-007 : prix de sortie retenu au bilan (€/m²) et sa base ; base null = « base non précisée ». */
+export interface PrixSortieMarche { readonly valeurEurM2: number | null; readonly base: BasePrix | null; readonly tauxTvaPct?: number | null }
+export interface ConfrontationMarche { readonly neuf: IndicateurNeuf; readonly ancien: ReferenceAncien; readonly ecart: EcartPrixSortie | null }
+
+/**
+ * BANQUE-007 — confrontation au marché depuis la sortie `get_dvf_comparables` enrichie (champ `data.etude`) : indicateur
+ * du neuf (VEFA, type de référence, règle de suffisance) et, si un prix de sortie est transmis, écart en %. Null sans
+ * étude (ancienne forme de sortie : ni neuf ni type de référence). Pure.
+ */
+export function confrontationMarcheDepuisDvf(appel: AppelOutil, prixSortie: PrixSortieMarche | null = null): ConfrontationMarche | null {
+  if (appel.name !== 'get_dvf_comparables' || appel.status === 'running') return null;
+  const out = appel.output;
+  if (!estObj(out) || out.status !== 'ok' || !estObj(out.data) || !estObj(out.data.etude)) return null;
+  const neuf = indicateurNeufDepuisEtude(out.data.etude);
+  const ancien = referenceAncienDepuisEtude(out.data.etude);
+  const ecart = prixSortie ? ecartPrixSortie(prixSortie.valeurEurM2, prixSortie.base, { neuf, ancien }, { tauxTvaPct: prixSortie.tauxTvaPct ?? null }) : null;
+  return { neuf, ancien, ecart };
+}
+
+/** Bornes du contrat UI-2 (`validerBloc`) pour les listes de textes du bloc. */
+const MAX_LIGNES = 20, MAX_TEXTE = 400;
+/** Ajoute des textes (en tête si `enTete` : l'écart du prix de sortie ne doit pas tomber au-delà de la 20e ligne). */
+const ajouterTextes = (l: readonly string[] | undefined, ajouts: readonly string[], enTete = false): string[] => {
+  const neufs = ajouts.filter((x) => !(l ?? []).includes(x)).map((x) => (x.length > MAX_TEXTE ? `${x.slice(0, MAX_TEXTE - 1)}…` : x));
+  return (enTete ? [...neufs, ...(l ?? [])] : [...(l ?? []), ...neufs]).slice(0, MAX_LIGNES);
+};
+
+/**
+ * `get_dvf_comparables` → étude de marché, ou null si rien d'exploitable.
+ * BANQUE-007 : `o.prixSortie` (facultatif) ajoute l'écart du prix de sortie au marché aux avertissements ; le neuf du
+ * type de référence absent alors qu'un autre type en a est dit dans les données manquantes.
+ */
+export function etudeMarcheDepuisDvf(appel: AppelOutil, zone?: string, o: { readonly prixSortie?: PrixSortieMarche | null } = {}): BlocEtudeMarche | null {
   if (appel.name !== 'get_dvf_comparables' || appel.status === 'running') return null;
   const out = appel.output;
   if (!estObj(out) || out.status !== 'ok' || !estObj(out.data)) return null;
@@ -44,7 +79,13 @@ export function etudeMarcheDepuisDvf(appel: AppelOutil, zone?: string): BlocEtud
   const nomSource = txt(out.source, 80) ?? 'DVF';
   if (estObj(d.etude)) {
     const enrichi = blocDepuisEtude(d.etude, { ref: `${nomSource}:${appel.id}`, zone: zone ?? null });
-    if (enrichi) return enrichi;
+    if (enrichi) {
+      const c = confrontationMarcheDepuisDvf(appel, o.prixSortie ?? null)!;
+      const neufAutreType = c.neuf.statut === 'absent' && !!c.neuf.autreType;
+      const manques = neufAutreType ? ajouterTextes(enrichi.manques, [c.neuf.texte]) : null;
+      const avertissements = c.ecart ? ajouterTextes(enrichi.avertissements, [c.ecart.texte], true) : null;
+      return { ...enrichi, ...(manques ? { manques } : {}), ...(avertissements ? { avertissements } : {}) };
+    }
   }
   if (d.empty === true) return null;
   const stats = estObj(d.stats) ? d.stats : estObj(d.prix) ? d.prix : null;
