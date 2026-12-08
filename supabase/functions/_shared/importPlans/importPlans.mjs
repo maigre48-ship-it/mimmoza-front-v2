@@ -41783,7 +41783,10 @@ var REGLES_PMR = [
   { id: "UV-3", libelle: "Espace d\u2019usage", valeur: "0,80 \xD7 1,30 m", reference: `${S1} annexe 2`, statut: "confirme" },
   { id: "UV-5", libelle: "Cuisine", valeur: "passage \u2265 1,50 m entre appareils, meubles et parois", reference: `${S1} art. 13`, statut: "confirme" },
   { id: "UV-6", libelle: "Chambre : lit", valeur: "1,40 \xD7 1,90 m", reference: `${S1} art. 13`, statut: "confirme" },
-  { id: "UV-7", libelle: "Chambre : passages", valeur: "0,90 m sur les deux grands c\xF4t\xE9s et 1,20 m en pied (ou 1,20 / 0,90)", reference: `${S1} art. 13`, statut: "confirme" },
+  { id: "UV-7", libelle: "Chambre : passages", valeur: "0,90 m sur les deux grands c\xF4t\xE9s et 1,20 m en pied", reference: `${S1} art. 13`, statut: "confirme" },
+  // FACADE-PMR-2 (décision d'Albé du 07/12/2026) : seconde option séparée de UV-7 ; passée « à confirmer », puis
+  // CONFIRMÉE par la lecture de la version CONSOLIDÉE de l'art. 13 (en vigueur depuis le 19/10/2019) : SOURCES_PMR['UV-7b'].
+  { id: "UV-7b", libelle: "Chambre : passages (seconde option)", valeur: "1,20 m sur les deux grands c\xF4t\xE9s et 0,90 m sur le petit c\xF4t\xE9 libre", reference: `${S1} art. 13 II 1\xB0 (2e tiret), version consolid\xE9e`, statut: "confirme" },
   { id: "UV-8", libelle: "Logement \xE0 une pi\xE8ce principale", valeur: "0,90 m sur un seul grand c\xF4t\xE9", reference: `${S1} art. 13`, statut: "confirme" },
   { id: "UV-9", libelle: "Chambre : demi-tour", valeur: "\xD8 1,50 m hors du lit", reference: `${S1} art. 13 et annexe 2`, statut: "confirme" },
   { id: "UV-10", libelle: "Cabinet d\u2019aisances", valeur: "0,80 \xD7 1,30 m lat\xE9ral \xE0 la cuvette", reference: `${S1} art. 13`, statut: "confirme" },
@@ -41810,10 +41813,42 @@ var REGLES_PMR = [
   { id: "PC-8", libelle: "Escalier commun : mains courantes", valeur: "des deux c\xF4t\xE9s, 0,80 \xE0 1,00 m", reference: `${S1} art. 6`, statut: "confirme" },
   { id: "ST-1", libelle: "Places adapt\xE9es", valeur: "\u2265 5 % (occupants) et \u2265 5 % (visiteurs), arrondi sup\xE9rieur", reference: `${S1} art. 3`, statut: "confirme" },
   { id: "ST-2", libelle: "Largeur d\u2019une place adapt\xE9e", valeur: "\u2265 3,30 m", reference: `${S1} art. 3`, statut: "confirme" },
+  // FACADE-PMR-2 (D4) : MI-1 / MI-2 sourcées (SOURCES_PMR, CCH R.162-5 en vigueur).
   { id: "MI-1", libelle: "Maisons concern\xE9es", valeur: "vendues, lou\xE9es ou mises \xE0 disposition", reference: "CCH R.162-5", statut: "confirme" },
   { id: "MI-2", libelle: "Maison exempt\xE9e", valeur: "construite pour son propre usage", reference: "CCH R.162-5", statut: "confirme" },
-  { id: "MI-4", libelle: "Maison sur plusieurs niveaux", valeur: "unit\xE9 de vie au niveau d\u2019acc\xE8s", reference: "CCH R.162-4 / R.162-7 (article pr\xE9cis non lu)", statut: "a-confirmer" }
+  // FACADE-PMR-1 (D8) — nouvelles règles évaluées, sources dans SOURCES_PMR.
+  { id: "L-4", libelle: "Porte d\u2019entr\xE9e du logement, c\xF4t\xE9 int\xE9rieur", valeur: "espace de man\u0153uvre de porte 1,20 \xD7 1,70 (poussant) / 2,20 (tirant)", reference: `${S1} art. 13 II 2\xB0 (version consolid\xE9e) ; annexe 2`, statut: "confirme" },
+  { id: "UV-14", libelle: "Douche sans ressaut : application", valeur: "permis d\xE9pos\xE9s \xE0 compter du 01/01/2021 (maisons, RDC de collectifs) ; 01/07/2021 (autres)", reference: "arr\xEAt\xE9 du 11/09/2020 art. 3", statut: "confirme" },
+  // FACADE-PMR-2 (D4) : article précis lu (arrêté art. 13 I, alinéa « plusieurs niveaux » ; CCH R.162-7 II) → confirmé.
+  { id: "MI-4", libelle: "Maison sur plusieurs niveaux", valeur: "unit\xE9 de vie au niveau d\u2019acc\xE8s : cuisine, s\xE9jour, une chambre ou la partie du s\xE9jour am\xE9nageable en chambre, cabinet d\u2019aisances, salle d\u2019eau", reference: `${S1} art. 13 I (logements sur plusieurs niveaux) ; CCH R.162-7 II`, statut: "confirme" }
 ];
+var A2015 = "arr\xEAt\xE9 du 24 d\xE9cembre 2015 relatif \xE0 l\u2019accessibilit\xE9 aux personnes handicap\xE9es des b\xE2timents d\u2019habitation collectifs et des maisons individuelles lors de leur construction";
+var A13_CONSOLIDE = "version consolid\xE9e en vigueur depuis le 19/10/2019 (modifi\xE9e par l\u2019arr\xEAt\xE9 du 11/10/2019, art. 1), lue le 07/12/2026 ; identique \xE0 la version initiale (JORFARTI000031692507) pour cette valeur";
+var SOURCES_PMR = {
+  "UV-7": { texte: A2015, article: "art. 13, II, 1\xB0 (\xAB Une chambre au moins doit offrir \xBB, 1er tiret : 0,90 m sur les deux grands c\xF4t\xE9s, 1,20 m sur le petit c\xF4t\xE9 libre)", version: A13_CONSOLIDE, legifrance: "LEGIARTI000039239989" },
+  "UV-7b": { texte: A2015, article: "art. 13, II, 1\xB0 (\xAB Une chambre au moins doit offrir \xBB, 2e tiret : 1,20 m sur les deux grands c\xF4t\xE9s, 0,90 m sur le petit c\xF4t\xE9 libre)", version: A13_CONSOLIDE, legifrance: "LEGIARTI000039239989" },
+  "L-4": { texte: A2015, article: "art. 13, II, 2\xB0 (\xAB A l\u2019int\xE9rieur du logement \xBB : \xAB il doit exister devant la porte d\u2019entr\xE9e un espace de man\u0153uvre de porte \xBB)", version: A13_CONSOLIDE, legifrance: "LEGIARTI000039239989" },
+  "PC-3": { texte: A2015, article: "annexe 2, \xAB espace de man\u0153uvre de porte \xBB", version: "en vigueur depuis le 18/09/2020 (modifi\xE9e par l\u2019arr\xEAt\xE9 du 11/09/2020, art. 2)", legifrance: "LEGIARTI000042338836" },
+  "UV-12": { texte: `${A2015}, art. 15 dans la r\xE9daction de l\u2019arr\xEAt\xE9 du 11 septembre 2020 (art. 1)`, article: "art. 15, II, 1er alin\xE9a (I, 1er alin\xE9a : douche sans ressaut ou baignoire)", version: "JORF n\xB0 227 du 17/09/2020, NOR LOGL2021565A", legifrance: "JORFARTI000042334730" },
+  "UV-14": { texte: "arr\xEAt\xE9 du 11 septembre 2020 modifiant l\u2019arr\xEAt\xE9 du 24 d\xE9cembre 2015", article: "art. 3 (paragraphe unique)", version: "JORF n\xB0 227 du 17/09/2020, NOR LOGL2021565A", legifrance: "JORFARTI000042334733" },
+  // FACADE-PMR-2 (D4) — maisons individuelles neuves. L'arrêté s'applique aux maisons (art. 1, 1er alinéa : pris pour les
+  // articles du CCH des maisons individuelles, aujourd'hui R.162-5 à R.162-7 ; 2e alinéa : bâtiments d'habitation neufs,
+  // articles 2 à 15). L'art. 13 ne nomme pas les maisons : il vise les logements « en rez-de-chaussée » ; l'art. 15, qui
+  // a le même champ, s'applique expressément aux maisons (dernier alinéa). FACADE-PMR-3 : lecture validée par Albé le
+  // 07/12/2026 (champ `lecture` de MI-4 ci-dessous).
+  "L-1": { texte: A2015, article: "art. 11, II, 1\xB0 (\xAB La largeur minimale des circulations int\xE9rieures doit \xEAtre de 0,90 m \xBB)", version: "version consolid\xE9e en vigueur depuis le 01/04/2016, lue le 07/12/2026", legifrance: "LEGIARTI000031830907" },
+  "L-2": { texte: A2015, article: "art. 11, II, 1\xB0 (porte d\u2019entr\xE9e : largeur nominale minimale 0,90 m, passage utile 0,83 m)", version: "version consolid\xE9e en vigueur depuis le 01/04/2016, lue le 07/12/2026", legifrance: "LEGIARTI000031830907" },
+  "L-3": { texte: A2015, article: "art. 11, II, 1\xB0 (portes int\xE9rieures : largeur nominale minimale 0,80 m, passage utile 0,77 m)", version: "version consolid\xE9e en vigueur depuis le 01/04/2016, lue le 07/12/2026", legifrance: "LEGIARTI000031830907" },
+  "MI-1": { texte: "code de la construction et de l\u2019habitation", article: "R.162-5 (alin\xE9a unique : maisons \xAB construites pour \xEAtre lou\xE9es ou mises \xE0 dispositions ou pour \xEAtre vendues \xBB)", version: "cr\xE9\xE9 par le d\xE9cret n\xB0 2021-872 du 30/06/2021, en vigueur depuis le 01/07/2021, lu le 07/12/2026", legifrance: "LEGIARTI000043819263" },
+  "MI-2": { texte: "code de la construction et de l\u2019habitation", article: "R.162-5 (alin\xE9a unique : exception de la maison construite par le propri\xE9taire \xAB pour son propre usage \xBB)", version: "cr\xE9\xE9 par le d\xE9cret n\xB0 2021-872 du 30/06/2021, en vigueur depuis le 01/07/2021, lu le 07/12/2026", legifrance: "LEGIARTI000043819263" },
+  "MI-4": {
+    texte: A2015,
+    article: "art. 13, I, alin\xE9a \xAB Dans le cas de logements r\xE9alis\xE9s sur plusieurs niveaux, le niveau d\u2019acc\xE8s au logement comporte \xBB (\xAB la cuisine ou la partie du studio am\xE9nag\xE9e en cuisine \xBB, \xAB le s\xE9jour \xBB, \xAB une chambre ou la partie du s\xE9jour am\xE9nageable en chambre \xBB, \xAB un cabinet d\u2019aisances \xBB, \xAB une salle d\u2019eau \xBB) ; CCH R.162-7, II (LEGIARTI000043819267)",
+    version: "version consolid\xE9e en vigueur depuis le 19/10/2019 (modifi\xE9e par l\u2019arr\xEAt\xE9 du 11/10/2019, art. 1), lue le 07/12/2026",
+    legifrance: "LEGIARTI000039239989",
+    lecture: "art. 13 appliqu\xE9 aux maisons individuelles vendues ou lou\xE9es (via l\u2019art. 1 de l\u2019arr\xEAt\xE9, comme l\u2019art. 15) : lecture valid\xE9e par Alb\xE9 le 07/12/2026"
+  }
+};
 var REGLE_PAR_ID = new Map(REGLES_PMR.map((r5) => [r5.id, r5]));
 
 // src/core/archviz/roles.ts
@@ -62116,6 +62151,109 @@ function fermerLeLongDesRideaux(pieces0, res, vue, ets, inc) {
   if (fermees) inc.push({ id: `inc-fermees-rideau-${vue}`, element: `niveau:${vue}`, gravite: "mineure", message: `${fermees} pi\xE8ce(s) ferm\xE9e(s) en prolongeant les murs int\xE9rieurs jusqu\u2019au mur-rideau (60 cm au plus) : murs dessin\xE9s jusqu\u2019\xE0 une bande int\xE9rieure de la fa\xE7ade vitr\xE9e ; l\u2019aire de la partie ferm\xE9e concorde avec la surface \xE9crite.` });
   return pieces;
 }
+var NOM_DE_NIVEAU = /^(?:(RDC|rez[- ]de[- ]chauss[ée]e)|R\s*\+\s*(\d{1,2})|R\s*-\s*(\d{1,2})|sous[- ]sol(?:\s*(\d{1,2}))?)(?:\s*\(?\s*double[- ]hauteur\s*\)?)?$/iu;
+function indexDuNomDeNiveau(t) {
+  const m3 = NOM_DE_NIVEAU.exec(t.trim().replace(/\s+/g, " "));
+  if (!m3) return null;
+  if (m3[1]) return 0;
+  if (m3[2]) return Number(m3[2]);
+  if (m3[3]) return -Number(m3[3]);
+  return -(m3[4] ? Number(m3[4]) : 1);
+}
+function exclureVolumesInferieurs(contour, pieces0, res, vue, indexNiveau, ets, textes, couvertures, zones) {
+  const candidats = textes.filter((t) => {
+    const i = indexDuNomDeNiveau(t.contenu);
+    return i !== null && i !== indexNiveau && dedans3(t.q, contour);
+  });
+  if (!candidats.length) return null;
+  const pc2 = (r5) => [[...r5.map((q4) => [q4.x, q4.y]), [r5[0].x, r5[0].y]]];
+  const anneaux = (pg) => pg.map((r5) => r5.slice(0, -1).map(([x2, y2]) => ({ x: x2, y: y2 })));
+  const pcTrous = (rs) => rs.map((r5) => pc2(r5)[0]);
+  const airePc = (m3) => m3.reduce((s2, pg) => s2 + anneaux(pg).reduce((t, r5, i) => t + (i ? -aire6(r5) : aire6(r5)), 0), 0);
+  const zonesSans = zones.filter((z2) => !ets.some((e) => e.surface && dedans3(e.position, z2.r)));
+  let couv = null;
+  const laCouverture = () => {
+    if (couv) return couv;
+    const ps = [...couvertures, ...zonesSans].filter((z2) => z2.r.length >= 3 && aire6(z2.r) > 0.01).map((z2) => pc2(z2.r));
+    try {
+      couv = ps.length ? index.union(ps[0], ...ps.slice(1)) : [];
+    } catch {
+      couv = [];
+    }
+    return couv;
+  };
+  let morceaux = null;
+  const lesMorceaux = () => {
+    if (morceaux) return morceaux;
+    const murs = [];
+    for (const m3 of res.murs) {
+      if (m3.vue !== vue) continue;
+      const L = Math.hypot(m3.b.x - m3.a.x, m3.b.y - m3.a.y);
+      if (L < 0.01) continue;
+      const n16 = { x: -(m3.b.y - m3.a.y) / L, y: (m3.b.x - m3.a.x) / L }, h = Math.max(m3.epaisseur, 0.02) / 2;
+      murs.push(pc2([{ x: m3.a.x - n16.x * h, y: m3.a.y - n16.y * h }, { x: m3.b.x - n16.x * h, y: m3.b.y - n16.y * h }, { x: m3.b.x + n16.x * h, y: m3.b.y + n16.y * h }, { x: m3.a.x + n16.x * h, y: m3.a.y + n16.y * h }]));
+    }
+    try {
+      morceaux = index.difference(pc2(contour), ...pieces0.map((p3) => pc2(p3.anneau)), ...murs).map(anneaux);
+    } catch {
+      morceaux = [];
+    }
+    return morceaux;
+  };
+  const exclus = [];
+  for (const t of candidats) {
+    if (exclus.some((x2) => dedans3(t.q, x2.pg[0]) && !x2.pg.slice(1).some((h) => dedans3(t.q, h)))) continue;
+    const p3 = pieces0.find((x2) => dedans3(t.q, x2.anneau));
+    const pg = p3 ? [p3.anneau.map((q4) => ({ ...q4 }))] : lesMorceaux().find((x2) => dedans3(t.q, x2[0]) && !x2.slice(1).some((h) => dedans3(t.q, h)));
+    if (!pg) continue;
+    const A5 = aire6(pg[0]) - pg.slice(1).reduce((s2, h) => s2 + aire6(h), 0);
+    if (A5 < 1) continue;
+    const dans3 = (q4) => dedans3(q4, pg[0]) && !pg.slice(1).some((h) => dedans3(q4, h));
+    const dedansZone = ets.filter((e) => dans3(e.position));
+    if (dedansZone.some((e) => e.surface)) continue;
+    const nomsSansSurface = dedansZone.filter((e) => e.code || e.nom && indexDuNomDeNiveau(e.nom.contenu) === null).length;
+    if (nomsSansSurface && ets.filter((e) => e.surface).length < 5) continue;
+    let c3 = 0;
+    try {
+      c3 = airePc(index.intersection(pcTrous(pg), laCouverture()));
+    } catch {
+      c3 = 0;
+    }
+    if (c3 < 0.8 * A5) continue;
+    exclus.push({ anneau: pg[0], aire: A5, texte: t.contenu.trim(), origine: p3 ? "trou" : "morceau", nomsSansSurface, piece: p3?.id ?? null, pg });
+  }
+  if (!exclus.length) return null;
+  const D2 = 0.6;
+  const elargie = (rs) => {
+    const out = [pcTrous(rs)];
+    for (const r5 of rs) for (let i = 0; i < r5.length; i++) {
+      const a3 = r5[i], b = r5[(i + 1) % r5.length], L = Math.hypot(b.x - a3.x, b.y - a3.y);
+      out.push(pc2([{ x: a3.x - D2, y: a3.y - D2 }, { x: a3.x + D2, y: a3.y - D2 }, { x: a3.x + D2, y: a3.y + D2 }, { x: a3.x - D2, y: a3.y + D2 }]));
+      if (L < 1e-6) continue;
+      const n16 = { x: -(b.y - a3.y) / L * D2, y: (b.x - a3.x) / L * D2 };
+      out.push(pc2([{ x: a3.x - n16.x, y: a3.y - n16.y }, { x: b.x - n16.x, y: b.y - n16.y }, { x: b.x + n16.x, y: b.y + n16.y }, { x: a3.x + n16.x, y: a3.y + n16.y }]));
+    }
+    return out;
+  };
+  const gardees = pieces0.filter((p3) => !exclus.some((x2) => x2.piece === p3.id));
+  let principal;
+  try {
+    const ouvert = index.difference(pc2(contour), ...exclus.flatMap((x2) => elargie(x2.pg)));
+    const rendu = index.intersection(index.union(ouvert, ...gardees.map((p3) => pc2(p3.anneau))), pc2(contour));
+    const reste = index.difference(rendu, ...exclus.map((x2) => pcTrous(x2.pg)));
+    principal = [...reste].sort((a3, b) => airePc([b]) - airePc([a3]))[0];
+  } catch {
+    return null;
+  }
+  if (!principal) return null;
+  if (principal.length > 1) return null;
+  const anneau = anneaux(principal)[0];
+  const A0 = aire6(contour), A12 = aire6(anneau);
+  if (A12 < 0.3 * A0) return null;
+  if (ets.some((e) => e.surface && dedans3(e.position, contour) && !dedans3(e.position, anneau))) return null;
+  const retirees = new Set(exclus.map((x2) => x2.piece).filter((x2) => !!x2));
+  return { contour: anneau, pieces: pieces0.filter((p3) => !retirees.has(p3.id)), exclus: exclus.map(({ anneau: r5, aire: a3, texte, origine, nomsSansSurface: n16 }) => ({ anneau: r5, aire: a3, texte, origine, nomsSansSurface: n16 })) };
+}
 function construireNiveaux(res, preps, ctx) {
   const inc = ctx.incertitudes;
   const rep = ctx.reponses;
@@ -62158,7 +62296,44 @@ function construireNiveaux(res, preps, ctx) {
         calque: calques[0] ?? null
       };
     });
-    const contourExt = res.contours.get(v2.id) ?? null;
+    let contourExt = res.contours.get(v2.id) ?? null;
+    const dx = v2.alignement.dx, dy = v2.alignement.dy;
+    const ets0 = prep ? etiquettes(prep.page.textes, prep.hsp, k2).map((e) => ({ ...e, position: { x: e.position.x + dx, y: e.position.y + dy }, secours: (e.secours ?? []).map((q4) => ({ x: q4.x + dx, y: q4.y + dy })) })) : [];
+    const LP5 = !(pageLue?.echelle.denominateur && pageLue.echelle.denominateur > 250);
+    const piecesVue = res.pieces.filter((p3) => p3.vue === v2.id);
+    let ancresSecours = 0;
+    const ets = ets0.map((e) => {
+      if (!LP5 || !e.secours.length || piecesVue.some((p3) => dedans3(e.position, p3.anneau))) return e;
+      const q4 = e.secours.find((x2) => piecesVue.some((p3) => dedans3(x2, p3.anneau)));
+      if (!q4) return e;
+      ancresSecours += 1;
+      return { ...e, position: q4 };
+    });
+    if (ancresSecours) inc.push({ id: `inc-ancres-${v2.id}`, element: `niveau:${v2.id}`, gravite: "mineure", message: `${ancresSecours} \xE9tiquette(s) dont le code ou le nom est pos\xE9 hors de tout contour ferm\xE9 (sur un mur) : rattach\xE9e(s) au contour qui contient le texte de leur surface (ou de leur nom).` });
+    const piecesReunies = reunirParOuvertures(res.pieces.filter((p3) => p3.vue === v2.id), res, v2.id, ets, inc, LP5, LP5);
+    let piecesLues = LP5 ? fermerLeLongDesRideaux(piecesReunies, res, v2.id, ets, inc) : piecesReunies;
+    if (LP5 && contourExt && prep && index2.valeur !== null && index2.nature !== "hypothese") {
+      const versM = (q4) => ({ x: q4.x * k2 + dx, y: q4.y * k2 + dy });
+      const plusGrand = (z2) => z2.anneaux.reduce((b, x2) => aire6(x2) > aire6(b) ? x2 : b).map(versM);
+      const vol = exclureVolumesInferieurs(
+        contourExt,
+        piecesLues,
+        res,
+        v2.id,
+        index2.valeur,
+        ets,
+        prep.page.textes.map((t) => ({ contenu: t.contenu, q: versM(t.position) })),
+        (prep.masse?.dalles ?? []).filter((z2) => z2.anneaux.length).map((z2) => ({ r: plusGrand(z2) })),
+        (prep.zones ?? []).filter((z2) => z2.anneaux.length).map((z2) => ({ r: plusGrand(z2) }))
+      );
+      if (vol) {
+        const A0 = aire6(contourExt);
+        const nomsBas = vol.exclus.reduce((n16, x2) => n16 + x2.nomsSansSurface, 0);
+        contourExt = vol.contour;
+        piecesLues = vol.pieces;
+        inc.push({ id: `inc-volume-inferieur-${v2.id}`, element: `niveau:${v2.id}`, gravite: "mineure", message: `${vol.exclus.length} zone(s) marqu\xE9e(s) d\u2019un autre niveau (${vol.exclus.map((x2) => `\xAB ${x2.texte} \xBB ${fr4(x2.aire, 0)} m\xB2`).join(", ")}), sans surface \xE9crite et couverte(s) par une dalle ou des zones sans surface : toiture d\u2019un volume plus bas, exclue de l\u2019emprise du ${libelle} (contour ${fr4(A0, 0)} \u2192 ${fr4(aire6(contourExt), 0)} m\xB2)${nomsBas ? ` ; ${nomsBas} nom(s) de local sans surface lu(s) dans ces zones, pr\xE9sum\xE9(s) du niveau inf\xE9rieur, \xE9cart\xE9(s)` : ""}.` });
+      }
+    }
     const murParId = new Map(res.murs.map((m3) => [m3.id, m3]));
     const ouvertures = res.ouvertures.filter((o) => o.vue === v2.id).map((o) => {
       const m3 = murParId.get(o.murId);
@@ -62185,21 +62360,6 @@ function construireNiveaux(res, preps, ctx) {
         allege: V2(r2(o.hauteur.z0), hn, o.hauteur.provenance.source)
       };
     });
-    const dx = v2.alignement.dx, dy = v2.alignement.dy;
-    const ets0 = prep ? etiquettes(prep.page.textes, prep.hsp, k2).map((e) => ({ ...e, position: { x: e.position.x + dx, y: e.position.y + dy }, secours: (e.secours ?? []).map((q4) => ({ x: q4.x + dx, y: q4.y + dy })) })) : [];
-    const LP5 = !(pageLue?.echelle.denominateur && pageLue.echelle.denominateur > 250);
-    const piecesVue = res.pieces.filter((p3) => p3.vue === v2.id);
-    let ancresSecours = 0;
-    const ets = ets0.map((e) => {
-      if (!LP5 || !e.secours.length || piecesVue.some((p3) => dedans3(e.position, p3.anneau))) return e;
-      const q4 = e.secours.find((x2) => piecesVue.some((p3) => dedans3(x2, p3.anneau)));
-      if (!q4) return e;
-      ancresSecours += 1;
-      return { ...e, position: q4 };
-    });
-    if (ancresSecours) inc.push({ id: `inc-ancres-${v2.id}`, element: `niveau:${v2.id}`, gravite: "mineure", message: `${ancresSecours} \xE9tiquette(s) dont le code ou le nom est pos\xE9 hors de tout contour ferm\xE9 (sur un mur) : rattach\xE9e(s) au contour qui contient le texte de leur surface (ou de leur nom).` });
-    const piecesReunies = reunirParOuvertures(res.pieces.filter((p3) => p3.vue === v2.id), res, v2.id, ets, inc, LP5, LP5);
-    const piecesLues = LP5 ? fermerLeLongDesRideaux(piecesReunies, res, v2.id, ets, inc) : piecesReunies;
     const zonesM = ctx.zones && prep?.zones?.length ? prep.zones.map((z2) => {
       const r0 = z2.anneaux.reduce((b, x2) => aire6(x2) > aire6(b) ? x2 : b);
       const r5 = r0.map((q4) => ({ x: q4.x * k2 + v2.alignement.dx, y: q4.y * k2 + v2.alignement.dy }));
