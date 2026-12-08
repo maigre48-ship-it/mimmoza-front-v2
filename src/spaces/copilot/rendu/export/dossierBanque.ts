@@ -11,6 +11,7 @@ import type { LigneContrainte, StatutContrainte } from '../../../../../supabase/
 import { DEFAUTS_PROGRAMME } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
 import { documentDepuisBloc } from './etudeMarcheDocument.ts';
 import { couvertureDossierBanque } from './couverture.ts';
+import { planFinancement, type OptionsFinancement } from './dossierBanqueFinancement.ts';
 import type { BilanProjet, DonneesProjet, HypotheseBilan } from './donneesProjet.ts';
 import {
   dateFr, eur, grouper, m2, NON_RENSEIGNE, nomFichierSur, nombre, pct, sansConforme, sourceLisible,
@@ -71,7 +72,10 @@ export function controleTotaux(b: BilanProjet): { sommePostes: number; ecartCout
   return { sommePostes: somme, ecartCout, ecartResultat, ok: Math.abs(ecartCout) <= 1 && Math.abs(ecartResultat) <= 1 };
 }
 
-export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string): DocumentExport {
+/** BANQUE-TRESORERIE-1 : `dateDemarrage` (facultative, AAAA-MM) date l'échéancier ; absente, mois relatifs. */
+export type OptionsDossierBanque = OptionsFinancement;
+
+export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, options: OptionsDossierBanque = {}): DocumentExport {
   const sections: SectionDocument[] = [];
   const manques: string[] = [];
   const vigilance: string[] = [];
@@ -82,6 +86,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string): Do
   const marche = d.marche ? documentDepuisBloc(d.marche, editeLe) : null;
   const titreProjet = d.titre ?? (d.parcelle?.commune ? `Opération à ${d.parcelle.commune}` : 'Opération immobilière');
   const srcB = b ? sourceBilan(b) : NON_RENSEIGNE;
+  // BANQUE-TRESORERIE-1 : plan de financement, indicateurs du comité et échéancier (dossierBanqueFinancement.ts).
+  const fin = planFinancement(b, srcB, options);
 
   // ── 1. Synthèse de l'opération (chiffres clés, chacun avec sa source) ──
   const cles: string[][] = [];
@@ -271,7 +277,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string): Do
     bil.push({ type: 'paragraphe', texte: 'Bilan promoteur : non renseigné.' });
     manques.push('Bilan promoteur (CA, coûts, marge) : non renseigné');
   }
-  sections.push({ titre: '7. Bilan promoteur', elements: bil });
+  bil.push(...fin.elementsBilan);
+  sections.push({ titre: '7. Bilan promoteur et plan de financement', elements: bil });
 
   // ── 8. Sensibilités ──
   if (complet && complet.scenarios.length) {
@@ -293,7 +300,7 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string): Do
   // ── 9. Planning ──
   const durees = complet ? complet.defautsMoteur.filter((x) => /^Durée/.test(x.libelle)) : [];
   const phase = (l: string) => { const p = l.replace(/^Durée (?:du |de la |des |de l’|de l'|d’|d'|de )/, ''); return p.charAt(0).toUpperCase() + p.slice(1); };
-  sections.push({ titre: '9. Planning prévisionnel', elements: durees.length
+  sections.push({ titre: '9. Planning prévisionnel', elements: fin.elementsPlanning ? [...fin.elementsPlanning] : durees.length
     ? [{ type: 'tableau', tete: ['Phase', 'Durée', 'Source'], lignes: durees.map((x) => [phase(x.libelle), valeurHyp(x), sourceLisible(x.source)]) },
       { type: 'paragraphe', ton: 'discret', texte: 'Durées par défaut du calcul de trésorerie [H] ; calendrier daté (acte, dépôt du permis, ouverture de chantier, livraison) : non renseigné.' }]
     : [{ type: 'paragraphe', texte: 'Planning : non renseigné.' }] });
@@ -312,6 +319,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string): Do
       { type: 'tableau', tete: ['Hypothèse', 'Valeur', 'Provenance', 'Source'], lignes: hyps }]
     : [{ type: 'paragraphe', texte: 'Hypothèses du bilan : non renseignées.' }] });
   if (nbH) vigilance.push(`Hypothèses : ${nbH} valeur(s) par défaut [H] dans le bilan (section 10), à remplacer par les données de l’opération.`);
+
+  vigilance.push(...fin.vigilance);
 
   // ── 11. Points de vigilance ──
   sections.push({ titre: '11. Points de vigilance', elements: vigilance.length

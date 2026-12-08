@@ -61,6 +61,8 @@ export interface BilanProjet {
   readonly reserves: readonly string[];
   readonly manques: readonly string[];
   readonly question: string | null;
+  /** BANQUE-TRESORERIE-1 : données d'entrée de l'outil (`chiffres_entree`), pour rejouer la trésorerie du moteur. */
+  readonly chiffresEntree?: Readonly<Record<string, unknown>> | null;
 }
 
 export interface ParcelleProjet { readonly idu: string | null; readonly commune: string | null; readonly insee: string | null; readonly surfaceM2: number | null }
@@ -119,6 +121,7 @@ export function bilanDepuisSortie(output: unknown, calculeLe: string | null = nu
       defautsMoteur: tableau(d.hypotheses_moteur_par_defaut, (x) => typeof x.libelle === 'string'),
       reserves: Array.isArray(d.reserves) ? d.reserves.filter((x): x is string => typeof x === 'string') : [],
       manques: [], question: txt(d.question_unique),
+      chiffresEntree: estObj(d.chiffres_entree) ? d.chiffres_entree : null,
     };
   }
   // Partiel (BILAN-2) : manques et question, programme éventuel ; AUCUN montant repris.
