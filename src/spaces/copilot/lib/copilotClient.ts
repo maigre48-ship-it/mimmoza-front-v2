@@ -175,6 +175,10 @@ function buildEnrichedContext(
   // questions de risques sans appeler d'outil.
   const riskStudy = active.risk_study ?? null;
 
+  // ── BRANCHEMENTS-CHAT-2 — DPGF de la maquette ─────────────
+  // Poussée par l'écran « BIM & coût des travaux » (EcranBimCout) ; relue sans confiance par copilot-chat.
+  const travauxDpgf = active.travauxDpgf ?? null;
+
   // ── Construction du contexte enrichi ──────────────────────
   const enriched: CopilotMimmozaContext = {
     // Spread du context appelant (study, user, plu…)
@@ -205,6 +209,9 @@ function buildEnrichedContext(
 
     // V1.5 — Étude de risques déjà calculée (page Risques)
     ...(riskStudy ? { risk_study: riskStudy } : {}),
+
+    // BRANCHEMENTS-CHAT-2 — DPGF de la maquette (bilan programme du chat)
+    ...(travauxDpgf ? { travauxDpgf } : {}),
 
     // V1.2 — Snapshot prédictif : réaffecté APRÈS le spread pour
     // éviter tout écrasement par un champ homonyme dans reqCtx.

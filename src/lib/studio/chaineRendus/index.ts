@@ -4,3 +4,4 @@ export * from './optionsChaine.ts';
 export * from './memoireVersionPlans.ts';
 export * from './travailChaine.ts';
 export * from './planVisiteTravail.ts';
+export * from './memoirePlanVisite.ts';

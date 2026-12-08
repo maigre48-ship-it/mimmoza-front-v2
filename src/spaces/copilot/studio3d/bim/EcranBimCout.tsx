@@ -27,6 +27,9 @@ import { dpgfAvecSaisies, ecrireSaisiesDpgf, lireSaisiesDpgf, saisirDpgf, type C
 import { CLE_GRILLE_PRIX_DERNIER, cleGrillePrix, lireGrillePubliee } from '../../../../lib/bim/prixUtilisateurBim';
 import { dateDuJour, nomFichierDpgf, noteQuantitatif, selectionDpgf } from './dpgfPresentation';
 import { TableauDpgf } from './TableauDpgf';
+// BRANCHEMENTS-CHAT-2 : la DPGF affichée (saisies comprises) part avec les messages du chat (contexte de page `travauxDpgf`).
+import { travauxDpgfPourChat } from '../../../../lib/bim/dpgfContexteChat';
+import { useActiveCopilotContext } from '../../store/activeCopilotContext.store';
 import './Bim.css';
 
 const stockage = () => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
@@ -61,6 +64,14 @@ export function EcranBimCout({ conversationId }: { conversationId: string | null
   const dpgfEtat = useMemo(() => (chiffrage ? dpgfAvecSaisies(chiffrage, { grille: grille?.grille ?? null, saisies, quantitatif }) : null), [chiffrage, grille, saisies, quantitatif]);
   const dpgf = dpgfEtat?.dpgf ?? null;
   // Visionneuse : montants par lot de la DPGF (saisies comprises) ; même objet tant que la DPGF ne change pas.
+  // BRANCHEMENTS-CHAT-2 : même DPGF que l'écran → contexte du chat ; retirée quand l'écran se ferme (le serveur garde
+  // celle de la conversation dans son contexte enregistré).
+  useEffect(() => {
+    useActiveCopilotContext.getState().setActiveCopilotContext({ travauxDpgf: travauxDpgfPourChat(dpgf) ?? undefined });
+  }, [dpgf]);
+  useEffect(() => {
+    return () => useActiveCopilotContext.getState().setActiveCopilotContext({ travauxDpgf: undefined });
+  }, []);
   const chiffrageMaquette = useMemo(() => (dpgf && chiffrage ? chiffragePourMaquette(dpgf, chiffrage) : chiffrage), [dpgf, chiffrage]);
   const saisirLigne = useCallback((ligneId: string, champ: ChampSaisieDpgf, texte: string): string | null => {
     const ligne = dpgf?.lots.flatMap((l) => l.lignes).find((l) => l.id === ligneId);

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { exporterRegistre } from '../_shared/registre/mod.ts';
 import { consigneChaineRendus, OUTIL_ETAT_CHAINE_DEF } from './agent/chaine-rendus.ts';
+import { OUTIL_STUDIO_COMMANDER_DEF, OUTIL_STUDIO_COMMANDER_HORS_CHAINE_DEF } from './agent/studio-commandes.ts';
 import { progressionDuTour } from './agent/reponse-blocs.ts';
 
 Deno.env.set('COPILOT_CHAINE_RENDUS', 'actif');
@@ -23,14 +24,20 @@ const source = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
 const charge = (outils: any[]) => outils.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema }));
 const PHRASE = consigneChaineRendus(() => 'actif');
 
-test('ALLUMÉ — outils des 3 modes = golden éteint + studio_etat_chaine (après comparer_trois_programmes, avant commander_image et mission_carte : ici, éteints, donc en fin de liste), rien d’autre', () => {
+test('ALLUMÉ — outils des 3 modes = golden éteint + studio_etat_chaine (après comparer_trois_programmes, avant commander_image et mission_carte : ici, éteints, donc en fin de liste) ; studio_commander avec « montrer-plan-visite » (BRANCHEMENTS-CHAT-2) ; rien d’autre', () => {
   for (const mode of ['quick', 'advanced', 'report']) {
     const on = charge(index.toolsForMode(mode));
     const off = JSON.parse(Deno.readTextFileSync(new URL(`outils-${mode}.json`, eteint)));
     assert.equal(on.length, off.length + 1, mode);
     assert.equal(on[on.length - 1].name, 'studio_etat_chaine', mode);
     assert.equal(on[on.length - 1].input_schema, OUTIL_ETAT_CHAINE_DEF.input_schema);
-    assert.deepEqual(on.slice(0, -1), off, mode);
+    // BRANCHEMENTS-CHAT-2 : le golden porte la déclaration d'avant (sans « montrer-plan-visite ») ; allumé, la complète.
+    const k = off.findIndex((t: { name: string }) => t.name === 'studio_commander');
+    assert.ok(k >= 0, mode);
+    assert.deepEqual(off[k], JSON.parse(JSON.stringify(charge([OUTIL_STUDIO_COMMANDER_HORS_CHAINE_DEF])[0])), mode);
+    const attendu = off.map((t: unknown, i: number) => (i === k ? JSON.parse(JSON.stringify(charge([OUTIL_STUDIO_COMMANDER_DEF])[0])) : t));
+    assert.deepEqual(JSON.parse(JSON.stringify(on.slice(0, -1))), attendu, mode);
+    assert.ok(on[k].input_schema.properties.commande.enum.includes('montrer-plan-visite'));
   }
 });
 

@@ -91,6 +91,7 @@ import {
 // VIS-45 : un seul chat — le chat Mimmoza commande le Studio 3D (le site transmet ; comptes rendus relus en mémoire).
 import {
   blocComptesRendusStudio, executerOutilStudioCommander, OUTIL_STUDIO_COMMANDER, OUTIL_STUDIO_COMMANDER_DEF, studioCommandePertinente,
+  outilStudioCommander,
 } from './agent/studio-commandes.ts';
 // VIS-46 : films commandés par le chat — 3 scénarios proposés sur le projet en vigueur, modifiables, validés en un clic.
 import {
@@ -5020,7 +5021,8 @@ const TOOLS: ToolDef[] = [
   OUTIL_DESSINER_BATIMENT_DEF,
   OUTIL_RETOUCHER_BATIMENT_DEF,
   // VIS-45 : le chat pilote le Studio (proposé seulement quand le tour parle d'un geste du Studio).
-  OUTIL_STUDIO_COMMANDER_DEF,
+  // BRANCHEMENTS-CHAT-2 : catalogue d'avant si COPILOT_CHAINE_RENDUS est éteint ; + « montrer-plan-visite » s'il est « actif ».
+  outilStudioCommander((k) => Deno.env.get(k)),
   // VIS-46 : scénarios de film (proposé seulement quand le tour parle d'un film ou modifie le film proposé).
   OUTIL_PROPOSER_FILM_DEF,
   // VIS-71 (lots VIS-60 / VIS-70 / VIS-67) : proposés seulement quand le tour en parle ; lecture seule, aucun débit.
@@ -5285,7 +5287,9 @@ async function executeToolLieu(
     case OUTIL_STUDIO_COMMANDER: {
       // VIS-45 : le modèle PROPOSE la commande, le serveur la VALIDE ; l'accord est lu dans le message REÇU.
       const brut = ctx as unknown as Record<string, unknown>;
-      return executerOutilStudioCommander(input, { texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '' }) as ToolResult;
+      // BRANCHEMENTS-CHAT-2 : « montrer-plan-visite » (PONT-VISITE-1) admise seulement si COPILOT_CHAINE_RENDUS=actif.
+      return executerOutilStudioCommander(input, { texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '',
+        ...(chaineRendusActif((k) => Deno.env.get(k)) ? { chaineRendus: true } : {}) }) as ToolResult;
     }
     case OUTIL_PROPOSER_FILM: {
       // VIS-46 : le SERVEUR construit les scénarios sur le projet en vigueur (aucun plan impossible) ; la carte est relue
@@ -5295,6 +5299,8 @@ async function executeToolLieu(
       return (await executerOutilProposerFilm(input, {
         userId: e.userId, conversationId: e.conversationId, depot: e.depot, depotFilms: depotFilmsSupabase(getAdmin()),
         scenarioCarte: e.scenarioCarte ?? null, texteRecu: typeof brut.message_utilisateur === 'string' ? brut.message_utilisateur : '',
+        // BRANCHEMENTS-CHAT-2 : scénarios préparés par FILM-1 avant la carte (COPILOT_CHAINE_RENDUS=actif seulement).
+        ...(e.chaineRendus ? { chaineRendus: true } : {}),
       })) as ToolResult;
     }
     case OUTIL_DOSSIER_CLIENT: {

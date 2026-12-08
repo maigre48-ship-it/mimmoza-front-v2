@@ -5500,8 +5500,8 @@
         "affiche le plan de visite",
         "où seront les panoramas de la visite ?"
       ],
-      "chat": false,
-      "contrat": null
+      "chat": true,
+      "contrat": "VISITE-3"
     },
     {
       "id": "niveau-detail",
