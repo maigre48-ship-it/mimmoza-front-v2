@@ -11,6 +11,8 @@ import { dossierBanqueDepuisProjet } from './dossierBanque';
 import { couvertureAvecOptionsBanque, couvertureDossierBanque, couvertureSansVisuel, ID_IMAGE_COUVERTURE, optionsCouvertureBanque, type CleIllustration } from './couverture';
 import { donneesProjetDepuisConversation, type MessageProjet } from './donneesProjet';
 import { clePiecesConversation, complementsAvecContactDeclare, lirePiecesStockees } from './piecesDeclarees';
+import type { DossierComplet } from './dossierComplet';
+import { clePiecesJointesConversation, type StockagePiecesJointes } from './piecesJointes';
 
 export type NatureDocumentProjet = 'dossier_banque' | 'brochure';
 
@@ -75,7 +77,8 @@ async function imagesDu(d: DocumentExport): Promise<Map<string, ImageResolue>> {
  */
 export interface OptionsExportDossier { readonly illustration?: CleIllustration | null; readonly sansIllustration?: boolean }
 
-export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[], complementsSaisis: ComplementsBrochure = {}, options: OptionsExportDossier = {}): Promise<DocumentExport> {
+/** BANQUE-PJ-1 : préparation commune (document, images, compléments) de l'export simple et du « Dossier complet ». */
+async function preparerDocument(nature: NatureDocumentProjet, messages: readonly MessageProjet[], complementsSaisis: ComplementsBrochure, options: OptionsExportDossier) {
   const donnees = donneesProjetDepuisConversation(messages);
   const edite = new Date().toISOString().slice(0, 10);
   // BANQUE-PIECES-1 : pièces déclarées de CETTE conversation (stockage du navigateur, écrit par « Compléter le dossier
@@ -95,6 +98,11 @@ export async function exporterDossierProjet(nature: NatureDocumentProjet, format
     if (img) images.set(ID_IMAGE_COUVERTURE, img);
     d = { ...d, couverture: c };
   }
+  return { d, images, donnees, edite, complements };
+}
+
+export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[], complementsSaisis: ComplementsBrochure = {}, options: OptionsExportDossier = {}): Promise<DocumentExport> {
+  const { d, images, donnees, edite, complements } = await preparerDocument(nature, messages, complementsSaisis, options);
   if (nature === 'brochure') {
     const m = modeleBrochure(donnees, edite, complements);
     if (format === 'pdf') {
@@ -114,4 +122,23 @@ export async function exporterDossierProjet(nature: NatureDocumentProjet, format
   const [{ construireWordDocument }, { Packer }] = await Promise.all([import('./documentExportWord'), import('docx')]);
   telecharger(await Packer.toBlob(construireWordDocument(d, images)), `${d.nomFichier}.docx`);
   return d;
+}
+
+/**
+ * BANQUE-PJ-1 — « Dossier complet (.zip) » : dossier de financement en PDF terminé par sa table des annexes, table des
+ * annexes en PDF, pièces jointes de CETTE conversation telles quelles (stockage du navigateur) et empreintes SHA-256.
+ * Pas de PDF unique : la fusion demanderait pdf-lib, non installé (décision d'Albé, journal BANQUE-PJ-1). `stockage` :
+ * celui du composant (repli en mémoire compris) ; par défaut, le stockage du navigateur.
+ */
+export async function exporterDossierComplet(messages: readonly MessageProjet[], complementsSaisis: ComplementsBrochure = {}, options: OptionsExportDossier = {}, stockage?: StockagePiecesJointes): Promise<DossierComplet> {
+  const { d, images, edite } = await preparerDocument('dossier_banque', messages, complementsSaisis, options);
+  const s = stockage ?? (await (await import('./piecesJointesIndexedDb')).stockagePiecesJointesNavigateur()).stockage;
+  const conversation = clePiecesJointesConversation(messages);
+  const pieces = await s.lister(conversation);
+  const avecContenu = await Promise.all(pieces.map(async (piece) => ({ piece, contenu: await s.lireContenu(conversation, piece.id).catch(() => null) })));
+  const { assemblerDossierComplet } = await import('./dossierComplet');
+  const r = await assemblerDossierComplet(d, images, avecContenu, edite);
+  const copie = new Uint8Array(r.octets.byteLength); copie.set(r.octets);
+  telecharger(new Blob([copie.buffer], { type: 'application/zip' }), r.nomFichier);
+  return r;
 }
