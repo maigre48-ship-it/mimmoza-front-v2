@@ -16,7 +16,7 @@ import { NON_RENSEIGNE, SOURCE_CALCUL_MIMMOZA, sourceLisible } from './documentE
 import { libProvenance } from './dossierBanque.ts';
 import {
   LIB_SEUIL_MIMMOZA, NATURES_DECAISSEMENT, PLAFONDS_VEFA_R261_14, REFERENCE_R261_14, SEUILS_COMITE, periodeCourte, planFinancement, ratioPct,
-  tauxPrecommercialisation, tresorerieMensuelle, type OptionsFinancement, type TresorerieMensuelleTableur,
+  calculPrecommercialisation, montantPrecommercialisationRetenu, tauxPrecommercialisation, tresorerieMensuelle, type OptionsFinancement, type TresorerieMensuelleTableur,
 } from './dossierBanqueFinancement.ts';
 
 export const TITRE_CLASSEUR = 'Dossier banque — bilan et trésorerie';
@@ -353,8 +353,10 @@ function ongletSynthese(wb: ExcelJS.Workbook, d: DonneesProjet, t: TresorerieMen
     ind('Crédit maximal / coût total', null, ratioPct(Math.round(i.creditMaxEncours.valeur), b.coutTotal), 'encours maximal du crédit ÷ coût total HT', S.creditMaxSurCoutTotalMaxPct, 'max');
   }
   ind('Résultat / coût total', null, ratioPct(b.resultat, b.coutTotal), 'résultat ÷ coût total HT', S.resultatSurCoutTotalMinPct, 'min');
-  const preco = tauxPrecommercialisation(options.pieces?.reservationsMontant, b.caTtc);
-  ind('Pré-commercialisation / CA TTC', null, preco, preco === null ? 'non modélisée par le calcul ; montant des réservations déclarées non renseigné' : 'montant des réservations DÉCLARÉ ÷ CA TTC du bilan', S.preCommercialisationSurCaTtcMinPct, 'min', 'non renseignée');
+  // BANQUE-INTEGRATION-3 : même montant retenu que la section 7 du dossier (grille de prix déclarée, sinon montant global).
+  const retenu = montantPrecommercialisationRetenu(options.pieces);
+  const preco = tauxPrecommercialisation(retenu.montant, b.caTtc);
+  ind('Pré-commercialisation / CA TTC', null, preco, preco === null ? 'non modélisée par le calcul ; montant des réservations déclarées non renseigné' : calculPrecommercialisation(retenu.origine), S.preCommercialisationSurCaTtcMinPct, 'min', 'non renseignée');
   texte(s, l, 1, 'Ratios à une décimale, mêmes valeurs que le dossier PDF / Word. Les seuils indiqués sont des seuils de vigilance Mimmoza, pas des exigences de la banque : chaque établissement fixe les siennes.', { italic: true, color: { argb: GRIS } });
   s.mergeCells(l, 1, l, 5); l++;
   // ── Points de vigilance (mêmes textes que le dossier) ──

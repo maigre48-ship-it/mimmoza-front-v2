@@ -16,6 +16,7 @@ import { ficheComite, TITRE_FICHE_COMITE } from './ficheComite.ts';
 import { datesDeclareesPermisOuFoncier, LIB_SEUIL_MIMMOZA, planFinancement, SEUILS_ECART_PRIX_SORTIE, type OptionsFinancement } from './dossierBanqueFinancement.ts';
 import { justificatifsAJoindre, manquesAvecPieces, piecesEffectives, sectionPiecesDeclarees, sectionPorteur } from './dossierBanquePieces.ts';
 import { aucunePiece } from './piecesDeclarees.ts';
+import { sectionTableDesAnnexes } from './piecesJointes.ts';
 import type { BilanProjet, DonneesProjet, HypotheseBilan } from './donneesProjet.ts';
 import {
   dateFr, estNonRenseigne, eur, grouper, legendeSources, m2, NON_RENSEIGNE, nomFichierSur, nombre, nonRenseignePour, pct, sansConforme,
@@ -419,7 +420,11 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   const justificatifs = sansPieces ? [] : justificatifsAJoindre(pieces);
   sections.push({ titre: '12. Données manquantes', elements: [{ type: 'puces', items: tousManques },
     ...(justificatifs.length ? [{ type: 'paragraphe', ton: 'fort', texte: 'Justificatifs à joindre pour les pièces déclarées par l’utilisateur (annexes A et B) :' } as const, { type: 'puces', items: justificatifs } as const] : [])] });
-  if (!sansPieces) for (const annexe of [sectionPiecesDeclarees(pieces, { caTtc: complet?.caTtc ?? null, apportDeclareUtilise: fin.apportDeclareUtilise }), sectionPorteur(pieces)]) if (annexe) sections.push(annexe);
+  // BANQUE-INTEGRATION-3 (raccord BANQUE-LOTS-1 § 6.1) : SHAB du bilan transmise pour comparer la grille de prix au bilan.
+  if (!sansPieces) for (const annexe of [sectionPiecesDeclarees(pieces, { caTtc: complet?.caTtc ?? null, shabM2: complet?.programme?.shab_m2 ?? null, apportDeclareUtilise: fin.apportDeclareUtilise }), sectionPorteur(pieces)]) if (annexe) sections.push(annexe);
+  // BANQUE-INTEGRATION-3 (raccord BANQUE-PJ-1 § 6.2) : table des annexes (pièces jointes), en dernier, aussi dans le PDF
+  // simple et le Word ; absente sans l'option (sortie inchangée).
+  if (options.annexesJointes) sections.push(sectionTableDesAnnexes(options.annexesJointes.table, options.annexesJointes.nonJointes));
 
   // ── BANQUE-FICHE-1 : fiche de synthèse (non numérotée, page à part), pré-dossier, sommaire ──
   const preDossier = !complet && !d.parcelle;

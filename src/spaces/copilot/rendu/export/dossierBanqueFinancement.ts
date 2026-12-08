@@ -31,7 +31,8 @@ import { estNonRenseigne, eur, grouper, NON_RENSEIGNE, nonRenseignePour, pct, so
 
 /** BANQUE-RACCORD-1 (autorisation d'Albé du 08/12, 18 h 20) : « non renseigné » accordé au libellé de la ligne. Pure. */
 const accorder = (l: readonly string[]): string[] => (estNonRenseigne(l[1]) ? [l[0], nonRenseignePour(l[0]), ...l.slice(2)] : [...l]);
-import type { PiecesDeclarees } from './piecesDeclarees.ts';
+import { etatCommercialisation, type PiecesDeclarees } from './piecesDeclarees.ts';
+import type { LigneAnnexe } from './piecesJointes.ts';
 
 /**
  * SEUILS_COMITE — seuils de vigilance Mimmoza des indicateurs du comité de crédit. Décision d'Albé du 08/12/2026
@@ -75,6 +76,23 @@ export function tauxPrecommercialisation(montantReserveTtc: number | undefined, 
   return Math.round((montantReserveTtc / caTtc) * 1000) / 10;
 }
 
+/**
+ * BANQUE-INTEGRATION-3 (raccord BANQUE-LOTS-1 § 6.2) — montant retenu pour LE taux de pré-commercialisation du dossier,
+ * seule règle pour la section 7, la fiche comité (qui lit la section 7), la section 11 et le classeur Excel : grille de prix
+ * déclarée → montant réservé calculé (lots réservés et actés, `etatCommercialisation`) ; sinon montant global déclaré
+ * (repli). Même règle que `montantReserveRetenu` de dossierBanquePieces.ts (annexe A). Pure.
+ */
+export function montantPrecommercialisationRetenu(pieces: PiecesDeclarees | null | undefined): { readonly montant: number | undefined; readonly origine: 'grille' | 'declare' | null } {
+  const montantGrille = pieces?.lots?.length ? etatCommercialisation(pieces.lots).montantReserveTtc : null;
+  if (montantGrille !== null) return { montant: montantGrille, origine: 'grille' };
+  return typeof pieces?.reservationsMontant === 'number' ? { montant: pieces.reservationsMontant, origine: 'declare' } : { montant: undefined, origine: null };
+}
+
+/** Libellé « Calcul » du taux selon l'origine du montant (section 7 et classeur, mêmes mots). */
+export const calculPrecommercialisation = (origine: 'grille' | 'declare' | null): string => (origine === 'grille'
+  ? 'montant réservé de la grille de prix DÉCLARÉE (lots réservés et actés, annexe A) ÷ CA TTC du bilan'
+  : 'montant des réservations DÉCLARÉ (annexe A) ÷ CA TTC du bilan');
+
 /** Postes qu'un banquier attend : signalés « à chiffrer » s'ils sont à 0 € (absents des postes) dans le bilan. */
 export const POSTES_ATTENDUS_PAR_LA_BANQUE: readonly { readonly libelle: string; readonly motif: RegExp }[] = [
   { libelle: 'Garantie financière d’achèvement', motif: /^Garantie financi[eè]re d.ach[eè]vement/i },
@@ -92,6 +110,8 @@ export const POSTES_ATTENDUS_PAR_LA_BANQUE: readonly { readonly libelle: string;
 export interface OptionsFinancement {
   readonly dateDemarrage?: string | null;
   readonly pieces?: PiecesDeclarees | null;
+  /** BANQUE-PJ-1 / BANQUE-INTEGRATION-3 : pièces jointes (table des annexes, dernière section) ; absent = dossier inchangé. */
+  readonly annexesJointes?: { readonly table: readonly LigneAnnexe[]; readonly nonJointes: readonly string[] } | null;
 }
 
 /**
@@ -448,10 +468,12 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
   if (rCredit !== null && S.creditMaxSurCoutTotalMaxPct !== null && rCredit > S.creditMaxSurCoutTotalMaxPct) vigilance.push(`Indicateurs : crédit maximal de ${pct1(rCredit)} du coût total, au-dessus du ${LIB_SEUIL_MIMMOZA} de ${pct(S.creditMaxSurCoutTotalMaxPct)}.`);
   // Pré-commercialisation : le moteur ne la modélise pas ; taux calculé sur les réservations DÉCLARÉES (annexe A) ÷ CA TTC
   // du bilan. Le taux calculé fait foi ; la part déclarée ne sert que de repli quand le CA TTC du bilan manque.
-  const tauxPreco = tauxPrecommercialisation(pieces?.reservationsMontant, b.caTtc);
+  // BANQUE-INTEGRATION-3 : grille de prix déclarée → montant réservé calculé (un seul taux dans tout le dossier).
+  const preco = montantPrecommercialisationRetenu(pieces);
+  const tauxPreco = tauxPrecommercialisation(preco.montant, b.caTtc);
   if (tauxPreco !== null) {
-    ligneRatio('Pré-commercialisation / CA TTC', tauxPreco, 'montant des réservations DÉCLARÉ (annexe A) ÷ CA TTC du bilan', S.preCommercialisationSurCaTtcMinPct, 'min');
-    if (tauxPreco < S.preCommercialisationSurCaTtcMinPct) vigilance.push(`Indicateurs : pré-commercialisation de ${pct1(tauxPreco)} du CA TTC (réservations déclarées), en dessous du ${LIB_SEUIL_MIMMOZA} de ${pct(S.preCommercialisationSurCaTtcMinPct)}.`);
+    ligneRatio('Pré-commercialisation / CA TTC', tauxPreco, calculPrecommercialisation(preco.origine), S.preCommercialisationSurCaTtcMinPct, 'min');
+    if (tauxPreco < S.preCommercialisationSurCaTtcMinPct) vigilance.push(`Indicateurs : pré-commercialisation de ${pct1(tauxPreco)} du CA TTC (${preco.origine === 'grille' ? 'grille de prix déclarée' : 'réservations déclarées'}), en dessous du ${LIB_SEUIL_MIMMOZA} de ${pct(S.preCommercialisationSurCaTtcMinPct)}.`);
     if (partDeclaree !== null && Math.abs(partDeclaree - tauxPreco) > 1) vigilance.push(`Indicateurs : part du chiffre d’affaires déclarée pour la pré-commercialisation (${pct1(partDeclaree)}) différente de plus d’un point du taux calculé sur le bilan (${pct1(tauxPreco)}) — le taux calculé fait foi.`);
   } else if (partDeclaree !== null) {
     lignesInd.push(['Pré-commercialisation / CA TTC', `${pct1(partDeclaree)} (déclaré)`, 'part du chiffre d’affaires DÉCLARÉE par l’utilisateur (annexe A) ; taux non calculable (montant des réservations ou CA TTC du bilan non renseigné)',

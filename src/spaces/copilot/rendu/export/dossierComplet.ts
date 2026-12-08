@@ -9,7 +9,7 @@ import { archiveZip, type EntreeZip } from './archiveZip';
 import type { DocumentExport, ImageResolue } from './documentExport';
 import { construirePdfDocument } from './documentExportPdf';
 import {
-  documentTableDesAnnexes, empreinteSha256, etatPiecesJointes, sectionTableDesAnnexes, tableDesAnnexes, texteEmpreintes,
+  documentTableDesAnnexes, empreinteSha256, etatPiecesJointes, sectionTableDesAnnexes, tableDesAnnexes, texteEmpreintes, TITRE_SECTION_PIECES_JOINTES,
   type LigneAnnexe, type PieceJointe,
 } from './piecesJointes';
 
@@ -28,13 +28,20 @@ export interface DossierComplet {
 }
 
 export const NOM_FICHIER_EMPREINTES = 'empreintes-sha256.txt';
+
+/**
+ * BANQUE-INTEGRATION-3 (raccord BANQUE-TABLEUR-1 § 10) : fichiers produits par Mimmoza à joindre à l'archive en plus du
+ * dossier — aujourd'hui le classeur Excel « Dossier banque — bilan et trésorerie », placé après la table des annexes et
+ * compté dans les empreintes. Absent : archive inchangée.
+ */
+export interface OptionsDossierComplet { readonly classeur?: { readonly nom: string; readonly octets: Uint8Array } | null }
 const octetsPdf = (d: DocumentExport, images: ReadonlyMap<string, ImageResolue>): Uint8Array => new Uint8Array(construirePdfDocument(d, images).output('arraybuffer'));
 
 /**
  * Assemble l'archive. Une pièce dont le contenu est absent ou dont l'empreinte ne correspond plus est ÉCARTÉE et
  * signalée (jamais remise en silence). La table des annexes ne liste que les pièces effectivement remises.
  */
-export async function assemblerDossierComplet(d: DocumentExport, images: ReadonlyMap<string, ImageResolue>, pieces: readonly PieceAvecContenu[], editeLe: string, date: Date = new Date()): Promise<DossierComplet> {
+export async function assemblerDossierComplet(d: DocumentExport, images: ReadonlyMap<string, ImageResolue>, pieces: readonly PieceAvecContenu[], editeLe: string, date: Date = new Date(), options: OptionsDossierComplet = {}): Promise<DossierComplet> {
   const remises: { piece: PieceJointe; contenu: Uint8Array }[] = [];
   const ecartees: string[] = [];
   for (const { piece, contenu } of pieces) {
@@ -44,11 +51,18 @@ export async function assemblerDossierComplet(d: DocumentExport, images: Readonl
   }
   const table = tableDesAnnexes(remises.map((r) => r.piece));
   const nonJointes = etatPiecesJointes(remises.map((r) => r.piece)).nonJointes;
-  const document: DocumentExport = { ...d, sections: [...d.sections, sectionTableDesAnnexes(table, nonJointes)] };
+  // BANQUE-INTEGRATION-3 : le dossier porte déjà sa table des annexes (option `annexesJointes` de dossierBanque.ts) →
+  // elle est REMPLACÉE, à la même place, par celle des pièces effectivement remises ; sinon ajoutée en dernier (et au sommaire).
+  const section = sectionTableDesAnnexes(table, nonJointes);
+  const deja = d.sections.findIndex((x) => x.titre === TITRE_SECTION_PIECES_JOINTES);
+  const document: DocumentExport = deja >= 0
+    ? { ...d, sections: d.sections.map((x, i) => (i === deja ? section : x)) }
+    : { ...d, sections: [...d.sections, section], ...(d.sommaire ? { sommaire: [...d.sommaire, TITRE_SECTION_PIECES_JOINTES] } : {}) };
   const nomDossier = `${d.nomFichier}.pdf`;
   const entrees: EntreeZip[] = [
     { nom: nomDossier, octets: octetsPdf(document, images) },
     { nom: 'table-des-annexes.pdf', octets: octetsPdf(documentTableDesAnnexes(table, nonJointes, d.titre, editeLe), new Map()) },
+    ...(options.classeur ? [{ nom: options.classeur.nom, octets: options.classeur.octets }] : []),
   ];
   const contenuDe = new Map(remises.map((r) => [r.piece.id, r.contenu]));
   for (const l of table) entrees.push({ nom: l.nomArchive, octets: contenuDe.get(l.id)! });

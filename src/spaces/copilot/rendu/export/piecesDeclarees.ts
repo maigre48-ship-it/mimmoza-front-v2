@@ -77,6 +77,8 @@ export interface PiecesDeclarees {
   readonly dateDemarrage?: string;
   readonly apportFondsPropres?: number;
   readonly creditSollicite?: number;
+  /** BANQUE-INTEGRATION-3 (raccord BANQUE-FICHE-1 n° 2) : durée du crédit sollicité, en mois, déclarée. */
+  readonly creditDureeMois?: number;
   /** BANQUE-LOTS-1 : grille de prix par lot déclarée (pièce « Pré-commercialisation »). */
   readonly lots?: readonly LotDeclare[];
   /** Date (AAAA-MM-JJ) de la dernière déclaration de chaque pièce. */
@@ -160,6 +162,7 @@ export const CHAMPS_PIECES: readonly DefinitionChamp[] = [
   { cle: 'dateDemarrage', piece: 'demarrage', libelle: 'Date prévue de démarrage des travaux', type: 'date', aide: 'ouverture du chantier ; les phases antérieures (acquisition, permis, délais de recours) sont remontées dans le calendrier' },
   { cle: 'apportFondsPropres', piece: 'apport', libelle: 'Apport en fonds propres prévu (€)', type: 'montant' },
   { cle: 'creditSollicite', piece: 'credit', libelle: 'Montant de crédit sollicité (€)', type: 'montant' },
+  { cle: 'creditDureeMois', piece: 'credit', libelle: 'Durée du crédit sollicité (mois)', type: 'entier' },
 ];
 const DEF_CHAMP = new Map(CHAMPS_PIECES.map((c) => [c.cle, c]));
 const DEF_PIECE = new Map(PIECES.map((p) => [p.cle, p]));

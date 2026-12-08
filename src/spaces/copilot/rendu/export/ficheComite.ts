@@ -12,9 +12,9 @@
 // Le rendu est celui du modèle générique (champ `fiche` du DocumentExport : documentExportPdf.ts, documentExportWord.ts).
 // =============================================================================
 import type { EcartPrixSortie } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
-import { LIB_SEUIL_MIMMOZA, SEUILS_COMITE, SEUILS_ECART_PRIX_SORTIE } from './dossierBanqueFinancement.ts';
+import { LIB_SEUIL_MIMMOZA, montantPrecommercialisationRetenu, SEUILS_COMITE, SEUILS_ECART_PRIX_SORTIE } from './dossierBanqueFinancement.ts';
 import {
-  delaisRecours, LIB_NATURE_FONCIER, LIB_STATUT_GFA, LIB_STATUT_PERMIS, LIB_STATUT_RECOURS, pieceRenseignee, type ClePiece, type PiecesDeclarees,
+  delaisRecours, etatCommercialisation, LIB_NATURE_FONCIER, LIB_STATUT_GFA, LIB_STATUT_PERMIS, LIB_STATUT_RECOURS, pieceRenseignee, type ClePiece, type PiecesDeclarees,
 } from './piecesDeclarees.ts';
 import {
   dateFr, estNonRenseigne, eur, grouper, nonRenseignePour, pct, sansConforme, type ElementDocument, type Feu, type SectionDocument,
@@ -75,6 +75,7 @@ const PRIORITES: readonly RegExp[] = [
   /^Indicateurs : fonds propres/,
   /^(?:Indicateurs : pré-commercialisation|Pré-commercialisation)/,
   /^Marché : prix de sortie retenu/,
+  /^Appels de fonds VEFA/, // BANQUE-INTEGRATION-3 : vigilance VEFA (BANQUE-TABLEUR-1), même texte que la section 11 et le classeur
   /^Sensibilités/,
   /^Financement/,
   /^Bilan : Garantie financière d’achèvement/,
@@ -108,7 +109,7 @@ export function ficheComite(e: EntreesFiche): SectionDocument {
 
   // ── Demande et porteur (montants et noms DÉCLARÉS) ──
   const montantDeclare = (x: number | undefined) => (typeof x === 'number' && Number.isFinite(x) ? `${eur(x)} (${declare()})` : nonDeclare());
-  const duree = (p as { readonly creditDureeMois?: unknown }).creditDureeMois; // champ non saisi à ce jour (journal, « À raccorder »)
+  const duree = p.creditDureeMois; // BANQUE-INTEGRATION-3 : champ déclaratif « Durée du crédit sollicité (mois) »
   const net = (t: string | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
   const societe = net(p.promoteurSociete), forme = net(p.promoteurForme), sccv = net(p.sccvNom);
   const formeDejaDite = !!forme && societe.toLowerCase().split(/[\s,.()]+/).includes(forme.toLowerCase());
@@ -183,8 +184,17 @@ export function ficheComite(e: EntreesFiche): SectionDocument {
     return [statut, recours].filter(Boolean).join(' ; ');
   });
   piece('Garantie financière d’achèvement', 'gfa', () => [p.gfaStatut ? LIB_STATUT_GFA[p.gfaStatut] : null, net(p.gfaGarant) || null].filter(Boolean).join(' — '), true);
-  piece('Préventes (réservations)', 'precommercialisation', () => [typeof p.reservationsNombre === 'number' ? `${p.reservationsNombre} réservation${p.reservationsNombre > 1 ? 's' : ''}` : null,
-    typeof p.reservationsMontant === 'number' ? `${eur(p.reservationsMontant)} TTC` : null].filter(Boolean).join(', '), true, true);
+  // BANQUE-INTEGRATION-3 : avec une grille de prix déclarée, le détail reprend la grille (même montant que le taux de la
+  // section 7) ; sans grille, inchangé (nombre et montant global déclarés).
+  piece('Préventes (réservations)', 'precommercialisation', () => {
+    const retenu = montantPrecommercialisationRetenu(p);
+    if (retenu.origine === 'grille' && p.lots?.length) {
+      const g = etatCommercialisation(p.lots), nb = g.nbReserves + g.nbActes;
+      return `${nb} lot${nb > 1 ? 's' : ''} réservé${nb > 1 ? 's' : ''} ou acté${nb > 1 ? 's' : ''} sur ${g.nbLots} (grille de prix), ${eur(retenu.montant)} TTC`;
+    }
+    return [typeof p.reservationsNombre === 'number' ? `${p.reservationsNombre} réservation${p.reservationsNombre > 1 ? 's' : ''}` : null,
+      typeof p.reservationsMontant === 'number' ? `${eur(p.reservationsMontant)} TTC` : null].filter(Boolean).join(', ');
+  }, true, true);
   el.push({ type: 'tableau', titre: 'État des pièces', tete: ['Pièce', 'État', 'Détail déclaré'], lignes: pieces, feux: feuxP, colonneFeu: 1 });
 
   // ── Principaux points de vigilance (repris de la section 11, aucun créé) ──
