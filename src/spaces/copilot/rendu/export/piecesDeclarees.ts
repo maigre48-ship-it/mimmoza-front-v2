@@ -9,6 +9,12 @@
 // SIGNALÉE, jamais corrigée ; chaque pièce porte sa date de déclaration ; rien n'est déduit ni estimé.
 // Stockage : navigateur (localStorage), une clé par conversation, même mécanique que le choix d'illustration de
 // couverture (INTEGRATION-11) et les compléments de la brochure (BROCHURE-2) : aucune migration, aucun serveur.
+// BANQUE-LOTS-1 : grille de prix PAR LOT déclarée (n°, typologie, étage, surface habitable, annexes / stationnement, prix
+// TTC, statut libre / optionné / réservé / acte signé, date de réservation, financement de l'acquéreur, désistement) ;
+// état de commercialisation CALCULÉ par le code ; pré-remplissage depuis le programme SANS prix ni statut ; écarts avec
+// le bilan (surfaces, prix moyen au m², taux) SIGNALÉS dans dossierBanquePieces.ts (qui seul charge le moteur de bilan :
+// ce module reste léger pour le formulaire). Stockage : même clé ; contenu versionné (v2), un contenu v1
+// (sans version) est relu sans perte puis réécrit en v2.
 // =============================================================================
 import { dateFr, eur, grouper, pct } from './documentExport.ts';
 
@@ -27,6 +33,17 @@ export interface GarantiesProposees {
   readonly hypotheque?: boolean; readonly nantissementParts?: boolean; readonly cautionDirigeants?: boolean; readonly autre?: string;
 }
 export type StatutGfa = 'non_demandee' | 'demandee' | 'obtenue';
+/** BANQUE-LOTS-1 — statut commercial d'un lot (déclaratif). */
+export type StatutLot = 'libre' | 'optionne' | 'reserve' | 'acte';
+/** Financement de l'acquéreur obtenu (prêt accordé) : oui / non / inconnu. */
+export type FinancementAcquereur = 'oui' | 'non' | 'inconnu';
+/** Ligne de la grille de prix DÉCLARÉE : tout est facultatif ; surface > 0, prix ≥ 0, dates AAAA-MM-JJ. */
+export interface LotDeclare {
+  readonly numero?: string; readonly typologie?: string; readonly etage?: string; readonly surfaceM2?: number; readonly annexes?: string;
+  readonly prixTtc?: number; readonly statut?: StatutLot; readonly dateReservation?: string; readonly financementAcquereur?: FinancementAcquereur;
+  /** Date du désistement déclaré (AAAA-MM-JJ) ; absente : aucun désistement déclaré. */
+  readonly dateDesistement?: string;
+}
 
 /** Pièces déclarées : tous les champs sont facultatifs. Dates : AAAA-MM-JJ ; montants en euros (≥ 0). */
 export interface PiecesDeclarees {
@@ -60,11 +77,13 @@ export interface PiecesDeclarees {
   readonly dateDemarrage?: string;
   readonly apportFondsPropres?: number;
   readonly creditSollicite?: number;
+  /** BANQUE-LOTS-1 : grille de prix par lot déclarée (pièce « Pré-commercialisation »). */
+  readonly lots?: readonly LotDeclare[];
   /** Date (AAAA-MM-JJ) de la dernière déclaration de chaque pièce. */
   readonly declareLe?: Readonly<Partial<Record<ClePiece, string>>>;
 }
 /** Champs structurés (listes, cases) : validés par leurs propres fonctions, hors CHAMPS_PIECES. */
-export type ChampStructure = 'sccvAssocies' | 'operations' | 'garanties';
+export type ChampStructure = 'sccvAssocies' | 'operations' | 'garanties' | 'lots';
 export type ChampPiece = Exclude<keyof PiecesDeclarees, 'declareLe' | ChampStructure>;
 
 export type ClePiece = 'foncier' | 'permis' | 'recours' | 'precommercialisation' | 'gfa' | 'promoteur' | 'contact' | 'demarrage' | 'apport' | 'credit';
@@ -95,13 +114,15 @@ export const LIB_GARANTIES: Readonly<Record<'hypotheque' | 'nantissementParts' |
   hypotheque: 'Hypothèque ou promesse d’hypothèque', nantissementParts: 'Nantissement des parts de la SCCV', cautionDirigeants: 'Caution personnelle des dirigeants',
 };
 export const LIB_STATUT_GFA: Readonly<Record<StatutGfa, string>> = { non_demandee: 'Non demandée', demandee: 'Demandée', obtenue: 'Obtenue' };
+export const LIB_STATUT_LOT: Readonly<Record<StatutLot, string>> = { libre: 'Libre', optionne: 'Optionné', reserve: 'Réservé', acte: 'Acte signé' };
+export const LIB_FINANCEMENT_ACQUEREUR: Readonly<Record<FinancementAcquereur, string>> = { oui: 'Obtenu', non: 'Non obtenu', inconnu: 'Inconnu' };
 const options = (r: Readonly<Record<string, string>>) => Object.entries(r).map(([valeur, libelle]) => ({ valeur, libelle }));
 
 export const PIECES: readonly DefinitionPiece[] = [
   { cle: 'foncier', libelle: 'Maîtrise foncière', principal: ['foncierNature'], justificatif: 'copie de la promesse ou du compromis de vente signé (ou de l’acte), avec ses conditions suspensives' },
   { cle: 'permis', libelle: 'Permis de construire', principal: ['permisStatut'], justificatif: 'récépissé de dépôt ou arrêté de permis de construire' },
   { cle: 'recours', libelle: 'Affichage et délais de recours', principal: ['permisDateAffichage', 'recoursStatut'], justificatif: 'constats d’affichage par commissaire de justice et attestation de non-recours et de non-retrait' },
-  { cle: 'precommercialisation', libelle: 'Pré-commercialisation', principal: ['reservationsNombre'], justificatif: 'état des réservations et copies des contrats de réservation signés' },
+  { cle: 'precommercialisation', libelle: 'Pré-commercialisation', principal: ['reservationsNombre', 'lots'], justificatif: 'état des réservations et copies des contrats de réservation signés' },
   { cle: 'gfa', libelle: 'Garantie financière d’achèvement', principal: ['gfaStatut'], justificatif: 'accord de principe ou attestation de garantie financière d’achèvement du garant' },
   { cle: 'promoteur', libelle: 'Porteur et références', principal: ['promoteurSociete', 'sccvNom'], justificatif: 'extraits Kbis de la société de promotion et de la SCCV, statuts de la SCCV, état des opérations et trois derniers bilans de la société' },
   { cle: 'contact', libelle: 'Contact', principal: ['contactNom', 'contactTelephone', 'contactEmail'], justificatif: null },
@@ -194,6 +215,8 @@ export function lirePieces(brut: unknown): PiecesDeclarees {
   if (operations.length) res.operations = operations;
   const garanties = validerGaranties(src.garanties);
   if (garanties) res.garanties = garanties;
+  const lots = validerLots(src.lots).lots;
+  if (lots.length) res.lots = lots;
   const dl = src.declareLe;
   if (dl && typeof dl === 'object' && !Array.isArray(dl)) {
     const dates: Record<string, string> = {};
@@ -285,9 +308,10 @@ export function appliquerStructure(p: PiecesDeclarees, cle: ChampStructure, brut
   let valeur: unknown; let erreurs: string[] = [];
   if (cle === 'sccvAssocies') { const r = validerAssocies(brut); valeur = r.associes.length ? r.associes : undefined; erreurs = r.erreurs; }
   else if (cle === 'operations') { const r = validerOperations(brut); valeur = r.operations.length ? r.operations : undefined; erreurs = r.erreurs; }
+  else if (cle === 'lots') { const r = validerLots(brut); valeur = r.lots.length ? r.lots : undefined; erreurs = r.erreurs; }
   else valeur = validerGaranties(brut) ?? undefined;
   if (valeur === undefined) delete suivant[cle]; else suivant[cle] = valeur;
-  return { pieces: dater(suivant, declareLe, 'promoteur', aujourdhui), erreurs };
+  return { pieces: dater(suivant, declareLe, cle === 'lots' ? 'precommercialisation' : 'promoteur', aujourdhui), erreurs };
 }
 
 // ── Complétude et cohérence ──
@@ -315,7 +339,17 @@ export function detailsManquants(p: PiecesDeclarees, piece: ClePiece): string[] 
       if (p.permisStatut === 'obtenu') { manque('permisDateObtention', 'date d’obtention'); manque('permisNumero', 'numéro du permis'); }
       break;
     case 'recours': manque('permisDateAffichage', 'date de début de l’affichage'); break;
-    case 'precommercialisation': manque('reservationsMontant', 'montant des réservations'); break;
+    case 'precommercialisation': {
+      // BANQUE-LOTS-1 : avec une grille de prix, le montant réservé est CALCULÉ (le montant global déclaré n'est qu'un repli).
+      const lots = p.lots ?? [];
+      if (!lots.length) { manque('reservationsMontant', 'montant des réservations'); break; }
+      const n = (k: number, lib: string) => { if (k) m.push(`${lib} de ${k} lot${k > 1 ? 's' : ''}`); };
+      n(lots.filter((l) => typeof l.prixTtc !== 'number').length, 'prix');
+      n(lots.filter((l) => typeof l.surfaceM2 !== 'number').length, 'surface habitable');
+      n(lots.filter((l) => !l.statut).length, 'statut');
+      n(lots.filter((l) => (l.statut === 'reserve' || l.statut === 'acte') && !l.dateReservation).length, 'date de réservation');
+      break;
+    }
     case 'gfa': if (p.gfaStatut !== 'non_demandee') manque('gfaGarant', 'garant'); break;
     case 'promoteur':
       manque('promoteurSociete', 'raison sociale'); manque('promoteurForme', 'forme juridique'); manque('promoteurAnnees', 'années d’activité'); manque('promoteurDirigeants', 'dirigeants');
@@ -366,6 +400,7 @@ export function incoherences(p: PiecesDeclarees | null | undefined): string[] {
   if (avant(p.dateDemarrage, p.permisDateObtention)) r.push(`Date prévue de démarrage des travaux (${dateFr(p.dateDemarrage)}) antérieure à l’obtention du permis (${dateFr(p.permisDateObtention)}).`);
   if (p.reservationsNombre === 0 && ((p.reservationsMontant ?? 0) > 0 || (p.reservationsPctCa ?? 0) > 0)) r.push('Pré-commercialisation : aucune réservation déclarée mais un montant ou une part du chiffre d’affaires est déclaré.');
   if (p.gfaStatut === 'obtenue' && !p.gfaGarant) r.push('Garantie financière d’achèvement déclarée obtenue sans garant.');
+  r.push(...incoherencesGrille(p));
   return r;
 }
 
@@ -397,11 +432,25 @@ interface MessageAvecId { readonly id?: string | null }
 /** Même clé de conversation que le choix d'illustration (INTEGRATION-11) : premier message identifié. */
 export const clePiecesConversation = (messages: readonly MessageAvecId[]): string => `mimmoza.banque.pieces.v1:${messages.find((m) => m.id)?.id ?? 'conversation'}`;
 export type StockageCle = Pick<Storage, 'getItem' | 'setItem'>;
+/**
+ * BANQUE-LOTS-1 — version du CONTENU stocké (la clé ne change pas : les pièces déjà saisies restent à leur place).
+ * v1 = contenu sans champ `version` (BANQUE-PIECES-1) ; v2 = même contenu + `version: 2` + `lots` éventuels.
+ */
+export const VERSION_PIECES_STOCKEES = 2;
+/**
+ * Montée de version d'un contenu stocké : v1 (sans `version`) → v2 SANS PERTE (tous les champs v1 sont relus tels
+ * quels ; la grille de lots est simplement absente). Contenu v2 : relu. Version future inconnue : champs connus relus.
+ */
+export function monterVersionPieces(brut: unknown): PiecesDeclarees {
+  if (!brut || typeof brut !== 'object' || Array.isArray(brut)) return {};
+  const { version: _version, ...contenu } = brut as Record<string, unknown>;
+  return lirePieces(contenu);
+}
 export function lirePiecesStockees(stockage: Pick<Storage, 'getItem'> | null | undefined, cle: string): PiecesDeclarees {
-  try { const v = stockage?.getItem(cle); return v ? lirePieces(JSON.parse(v)) : {}; } catch { return {}; }
+  try { const v = stockage?.getItem(cle); return v ? monterVersionPieces(JSON.parse(v)) : {}; } catch { return {}; }
 }
 export function ecrirePiecesStockees(stockage: Pick<Storage, 'setItem'> | null | undefined, cle: string, p: PiecesDeclarees): boolean {
-  try { if (!stockage) return false; stockage.setItem(cle, JSON.stringify(p)); return true; } catch { return false; }
+  try { if (!stockage) return false; stockage.setItem(cle, JSON.stringify({ ...p, version: VERSION_PIECES_STOCKEES })); return true; } catch { return false; }
 }
 
 /** Brochure : SEUL le contact déclaré peut y apparaître, et seulement si la brochure n'a pas déjà son propre contact. */
@@ -448,3 +497,172 @@ export function delaisRecours(p: PiecesDeclarees | null | undefined): DelaisReco
   const dateIndicative = finRecoursTiers && finRetrait ? (finRecoursTiers > finRetrait ? finRecoursTiers : finRetrait) : null;
   return { finRecoursTiers, finRetrait, dateIndicative, manques };
 }
+
+// ── BANQUE-LOTS-1 — Grille de prix par lot (déclarée), état de commercialisation (calculé), écarts avec le bilan ──
+const STATUTS_LOT = new Set(Object.keys(LIB_STATUT_LOT));
+const FINANCEMENTS = new Set(Object.keys(LIB_FINANCEMENT_ACQUEREUR));
+/** Nombre maximal de lignes de la grille (au-delà : ignorées et dites). */
+export const LOTS_MAX = 500;
+const CHAMPS_LOT = ['numero', 'typologie', 'etage', 'surfaceM2', 'annexes', 'prixTtc', 'statut', 'dateReservation', 'financementAcquereur', 'dateDesistement'] as const;
+const vide = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && !v.trim());
+const nombreBrut = (v: unknown): number | null => (typeof v === 'number' ? (Number.isFinite(v) ? v : null) : typeof v === 'string' ? nombreSaisi(v) : null);
+/**
+ * Grille de lots : une ligne entièrement vide est ignorée ; une valeur invalide (surface ≤ 0, prix < 0, date non ISO,
+ * statut inconnu) n'est PAS enregistrée et l'erreur est dite ; le reste de la ligne est gardé. Rien n'est déduit.
+ */
+export function validerLots(brut: unknown): { lots: LotDeclare[]; erreurs: string[] } {
+  const lots: LotDeclare[] = []; const erreurs: string[] = [];
+  if (!Array.isArray(brut)) return { lots, erreurs };
+  if (brut.length > LOTS_MAX) erreurs.push(`Grille de prix : ${brut.length} lignes, seules les ${LOTS_MAX} premières sont enregistrées`);
+  brut.slice(0, LOTS_MAX).forEach((x, i) => {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return;
+    const o = x as Record<string, unknown>;
+    if (CHAMPS_LOT.every((k) => vide(o[k]))) return;
+    const nom = texteCourt(o.numero) ? `Lot « ${texteCourt(o.numero)} »` : `Lot ligne ${i + 1}`;
+    const l: { -readonly [K in keyof LotDeclare]: LotDeclare[K] } = {};
+    const numero = texteCourt(o.numero); if (numero) l.numero = numero.slice(0, 40);
+    const typologie = texteCourt(o.typologie); if (typologie) l.typologie = typologie.slice(0, 60);
+    const etage = texteCourt(o.etage); if (etage) l.etage = etage.slice(0, 20);
+    const annexes = texteCourt(o.annexes); if (annexes) l.annexes = annexes;
+    if (!vide(o.surfaceM2)) {
+      const n = nombreBrut(o.surfaceM2);
+      if (n === null || n <= 0) erreurs.push(`${nom} : surface habitable supérieure à 0 attendue — non enregistrée`); else l.surfaceM2 = n;
+    }
+    if (!vide(o.prixTtc)) {
+      const n = nombreBrut(o.prixTtc);
+      if (n === null || n < 0) erreurs.push(`${nom} : prix TTC positif ou nul attendu — non enregistré`); else l.prixTtc = n;
+    }
+    if (!vide(o.statut)) { if (typeof o.statut === 'string' && STATUTS_LOT.has(o.statut)) l.statut = o.statut as StatutLot; else erreurs.push(`${nom} : statut inconnu — non enregistré`); }
+    if (!vide(o.financementAcquereur)) {
+      if (typeof o.financementAcquereur === 'string' && FINANCEMENTS.has(o.financementAcquereur)) l.financementAcquereur = o.financementAcquereur as FinancementAcquereur;
+      else erreurs.push(`${nom} : financement de l’acquéreur oui, non ou inconnu attendu — non enregistré`);
+    }
+    for (const [k, lib] of [['dateReservation', 'date de réservation'], ['dateDesistement', 'date de désistement']] as const) {
+      if (vide(o[k])) continue;
+      const v = typeof o[k] === 'string' ? (o[k] as string).trim() : o[k];
+      if (estDateIso(v)) l[k] = v; else erreurs.push(`${nom} : ${lib} invalide (format attendu AAAA-MM-JJ) — non enregistrée`);
+    }
+    if (Object.keys(l).length) lots.push(l); else erreurs.push(`${nom} : aucune valeur valide — ligne non enregistrée`);
+  });
+  return { lots, erreurs };
+}
+
+const reserveOuActe = (l: LotDeclare) => l.statut === 'reserve' || l.statut === 'acte';
+const arr1 = (x: number) => Math.round(x * 10) / 10;
+const arr2 = (x: number) => Math.round(x * 100) / 100;
+
+/** Incohérences INTERNES à la grille déclarée (signalées, jamais corrigées). */
+export function incoherencesGrille(p: PiecesDeclarees | null | undefined): string[] {
+  const lots = p?.lots ?? [];
+  if (!lots.length) return [];
+  const r: string[] = [];
+  const nom = (l: LotDeclare, i: number) => (l.numero ? `lot ${l.numero}` : `lot de la ligne ${i + 1}`);
+  const vus = new Map<string, number>();
+  for (const l of lots) if (l.numero) vus.set(l.numero.toLowerCase(), (vus.get(l.numero.toLowerCase()) ?? 0) + 1);
+  const doublons = [...vus.entries()].filter(([, n]) => n > 1).map(([k]) => lots.find((l) => l.numero?.toLowerCase() === k)!.numero!);
+  if (doublons.length) r.push(`Grille de prix : numéro(s) de lot déclaré(s) plusieurs fois : ${doublons.join(', ')}.`);
+  lots.forEach((l, i) => {
+    if ((l.statut === 'libre' || l.statut === 'optionne') && l.dateReservation && !(l.dateDesistement && l.dateDesistement >= l.dateReservation))
+      r.push(`Grille de prix : ${nom(l, i)} déclaré « ${LIB_STATUT_LOT[l.statut].toLowerCase()} » avec une date de réservation (${dateFr(l.dateReservation)}) et sans désistement postérieur.`);
+    if (reserveOuActe(l) && l.dateDesistement && (!l.dateReservation || l.dateReservation <= l.dateDesistement))
+      r.push(`Grille de prix : ${nom(l, i)} déclaré « ${LIB_STATUT_LOT[l.statut!].toLowerCase()} » alors qu’un désistement (${dateFr(l.dateDesistement)}) est déclaré sans réservation postérieure.`);
+    if (l.statut === 'libre' && l.financementAcquereur === 'oui') r.push(`Grille de prix : ${nom(l, i)} déclaré libre avec un financement d’acquéreur obtenu.`);
+  });
+  const nb = lots.filter(reserveOuActe).length;
+  if (typeof p?.reservationsNombre === 'number' && p.reservationsNombre !== nb)
+    r.push(`Pré-commercialisation : nombre de réservations déclaré (${grouper(p.reservationsNombre)}) différent du nombre de lots réservés ou actés de la grille de prix (${grouper(nb)}).`);
+  return r;
+}
+
+/** État de commercialisation CALCULÉ par le code à partir de la grille déclarée (aucune valeur estimée). */
+export interface EtatCommercialisation {
+  readonly nbLots: number;
+  readonly nbLibres: number; readonly nbOptionnes: number; readonly nbReserves: number; readonly nbActes: number; readonly nbSansStatut: number;
+  readonly nbDesistements: number;
+  /** Lots réservés ou actés dont le financement de l'acquéreur est déclaré obtenu. */
+  readonly nbFinancementObtenu: number;
+  /** Part des lots réservés ou actés, en % du nombre de lots de la grille (1 décimale). */
+  readonly partLotsReservesActesPct: number | null;
+  /** Somme des prix TTC des lots réservés et actés (lots sans prix : non comptés, et dits). */
+  readonly montantReserveTtc: number | null;
+  readonly lotsReservesSansPrix: number;
+  /** Somme des prix TTC de tous les lots ayant un prix. */
+  readonly montantGrilleTtc: number | null;
+  readonly lotsSansPrix: number;
+  /** Somme des surfaces habitables, seulement si TOUS les lots ont une surface. */
+  readonly surfaceTotaleM2: number | null;
+  readonly lotsSansSurface: number;
+  /** Prix moyen TTC au m² : Σ prix ÷ Σ surfaces des lots ayant les deux (null : aucun). */
+  readonly prixMoyenM2Ttc: number | null;
+  readonly lotsPrixEtSurface: number;
+}
+/** Le taux (montant réservé ÷ CA TTC du bilan) est calculé par dossierBanquePieces.ts (tauxGrille), formule unique. */
+export function etatCommercialisation(lots: readonly LotDeclare[] | null | undefined): EtatCommercialisation {
+  const L = lots ?? [];
+  const n = (f: (l: LotDeclare) => boolean) => L.filter(f).length;
+  const somme = (xs: readonly LotDeclare[]) => xs.reduce((a, l) => a + (l.prixTtc ?? 0), 0);
+  const resActes = L.filter(reserveOuActe);
+  const resPrix = resActes.filter((l) => typeof l.prixTtc === 'number');
+  const avecPrix = L.filter((l) => typeof l.prixTtc === 'number');
+  const deux = L.filter((l) => typeof l.prixTtc === 'number' && typeof l.surfaceM2 === 'number');
+  const surf2 = deux.reduce((a, l) => a + l.surfaceM2!, 0);
+  const montantReserveTtc = resPrix.length ? arr2(somme(resPrix)) : resActes.length ? null : L.length ? 0 : null;
+  return {
+    nbLots: L.length, nbLibres: n((l) => l.statut === 'libre'), nbOptionnes: n((l) => l.statut === 'optionne'), nbReserves: n((l) => l.statut === 'reserve'),
+    nbActes: n((l) => l.statut === 'acte'), nbSansStatut: n((l) => !l.statut), nbDesistements: n((l) => !!l.dateDesistement),
+    nbFinancementObtenu: resActes.filter((l) => l.financementAcquereur === 'oui').length,
+    partLotsReservesActesPct: L.length ? arr1((resActes.length / L.length) * 100) : null,
+    montantReserveTtc, lotsReservesSansPrix: resActes.length - resPrix.length,
+    montantGrilleTtc: avecPrix.length ? arr2(somme(avecPrix)) : null, lotsSansPrix: L.length - avecPrix.length,
+    surfaceTotaleM2: L.length && L.every((l) => typeof l.surfaceM2 === 'number') ? arr2(L.reduce((a, l) => a + l.surfaceM2!, 0)) : null,
+    lotsSansSurface: n((l) => typeof l.surfaceM2 !== 'number'),
+    prixMoyenM2Ttc: deux.length && surf2 > 0 ? Math.round(somme(deux) / surf2) : null, lotsPrixEtSurface: deux.length,
+  };
+}
+
+/**
+ * Pré-remplissage de la grille depuis le programme de la conversation (sortie du bilan programme ou M06, lue par
+ * donneesProjet.ts) : lignes (typologie, surface) SEULEMENT, prix et statut VIDES — jamais de prix calculé.
+ *   · programme avec typologies (`typologies` : { T2: 4, … } ou [{ typologie, nombre, surface_m2 }]) : une ligne par
+ *     logement, avec la surface SEULEMENT si le programme la donne pour la typologie ;
+ *   · sinon, programme avec logements libres / sociaux (ProgrammeBilan) : une ligne par logement, typologie « Logement
+ *     libre » ou « Logement social (LLS) », surface vide (le programme ne donne qu'une moyenne, pas la surface du lot) ;
+ *   · aucun programme lisible : grille vide.
+ */
+export function lotsDepuisProgramme(programme: unknown): LotDeclare[] {
+  if (!programme || typeof programme !== 'object' || Array.isArray(programme)) return [];
+  const g = programme as Record<string, unknown>;
+  const entier = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : 0);
+  const surf = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
+  const lignes: LotDeclare[] = [];
+  const ajouter = (typologie: string, nombre: number, surfaceM2?: number) => {
+    for (let i = 0; i < nombre && lignes.length < LOTS_MAX; i += 1) lignes.push(surfaceM2 ? { typologie, surfaceM2 } : { typologie });
+  };
+  const t = g.typologies;
+  if (Array.isArray(t)) {
+    for (const x of t) {
+      if (!x || typeof x !== 'object') continue;
+      const o = x as Record<string, unknown>;
+      const code = texteCourt(o.typologie) ?? texteCourt(o.code);
+      if (code) ajouter(code, entier(o.nombre), surf(o.surface_m2) ?? surf(o.surfaceM2));
+    }
+  } else if (t && typeof t === 'object') {
+    for (const [code, nb] of Object.entries(t as Record<string, unknown>)) if (texteCourt(code)) ajouter(code.trim(), entier(nb));
+  }
+  if (lignes.length) return lignes;
+  ajouter('Logement libre', entier(g.logements_libres));
+  ajouter('Logement social (LLS)', entier(g.logements_lls));
+  return lignes;
+}
+/** Surface moyenne indiquée par le programme pour une ligne pré-remplie (AIDE à la saisie, jamais enregistrée). */
+export function surfaceMoyenneProgramme(programme: unknown, typologie: string | undefined): number | null {
+  if (!programme || typeof programme !== 'object' || !typologie) return null;
+  const g = programme as Record<string, unknown>;
+  const moy = (s: unknown, n: unknown) => (typeof s === 'number' && typeof n === 'number' && n > 0 && s > 0 ? Math.round((s / n) * 10) / 10 : null);
+  if (typologie === 'Logement libre') return moy(g.shab_libre_m2, g.logements_libres);
+  if (typologie === 'Logement social (LLS)') return moy(g.shab_lls_m2, g.logements_lls);
+  return null;
+}
+/** Mention du dossier : « Grille déclarée par l’utilisateur le 08/12/2026 — état notarié des réservations à joindre ». */
+export const MENTION_ETAT_NOTARIE = 'état notarié des réservations à joindre';
+export const mentionGrille = (p: PiecesDeclarees): string => `${mentionDeclaration(p, 'precommercialisation')} — ${MENTION_ETAT_NOTARIE}`;

@@ -6,12 +6,16 @@
 // crédit sollicité). Aucune pièce n'est obligatoire. Une valeur invalide n'est pas enregistrée (l'erreur est dite) ; une
 // incohérence est signalée, jamais corrigée. Validation, calculs et stockage : rendu/export/piecesDeclarees.ts (pur).
 // Le parent monte le formulaire avec key = clé de la conversation : changer de conversation repart de ses pièces.
+// BANQUE-LOTS-1 : pièce « Pré-commercialisation » — grille de prix par lot éditable (ajouter / supprimer une ligne,
+// pré-remplir depuis le programme de la conversation : typologie et surface SEULEMENT, prix et statut vides) et état de
+// commercialisation calculé par le code (taux et écarts avec le bilan : dans le dossier, annexe A).
 import { useMemo, useState } from 'react';
 import {
-  appliquerSaisie, appliquerStructure, CHAMPS_PIECES, completude, delaisRecours, incoherences, LIB_GARANTIES, LIB_STATUT_OPERATION, MENTION_DATE_RECOURS, PIECES,
+  appliquerSaisie, appliquerStructure, CHAMPS_PIECES, completude, delaisRecours, etatCommercialisation, incoherences, LIB_FINANCEMENT_ACQUEREUR, LIB_GARANTIES,
+  LIB_STATUT_LOT, LIB_STATUT_OPERATION, lotsDepuisProgramme, MENTION_DATE_RECOURS, MENTION_ETAT_NOTARIE, PIECES, surfaceMoyenneProgramme,
   type ChampPiece, type ChampStructure, type DefinitionChamp, type GarantiesProposees, type PiecesDeclarees,
 } from '../rendu/export/piecesDeclarees';
-import { dateFr } from '../rendu/export/documentExport';
+import { dateFr, eur, grouper, pct } from '../rendu/export/documentExport';
 
 const brutDe = (p: PiecesDeclarees): Partial<Record<ChampPiece, string>> =>
   Object.fromEntries(CHAMPS_PIECES.map((c) => [c.cle, p[c.cle] === undefined ? '' : String(p[c.cle])])) as Partial<Record<ChampPiece, string>>;
@@ -24,16 +28,31 @@ const COLONNES_OPERATION: readonly { cle: string; libelle: string }[] = [
   { cle: 'nom', libelle: 'Opération' }, { cle: 'commune', libelle: 'Commune' }, { cle: 'logements', libelle: 'Logements' },
   { cle: 'caEur', libelle: 'CA (€)' }, { cle: 'anneeLivraison', libelle: 'Livraison (année)' },
 ];
+// BANQUE-LOTS-1 — colonnes de la grille de prix (saisie brute ; validation dans piecesDeclarees.ts).
+const LOT_VIDE: LigneBrute = { numero: '', typologie: '', etage: '', surfaceM2: '', annexes: '', prixTtc: '', statut: '', dateReservation: '', financementAcquereur: '', dateDesistement: '' };
+const COLONNES_LOT: readonly { cle: string; libelle: string; largeur: number; type?: 'date' | 'nombre' }[] = [
+  { cle: 'numero', libelle: 'N° de lot', largeur: 70 }, { cle: 'typologie', libelle: 'Typologie', largeur: 120 }, { cle: 'etage', libelle: 'Étage', largeur: 60 },
+  { cle: 'surfaceM2', libelle: 'Surface habitable (m²)', largeur: 90, type: 'nombre' }, { cle: 'annexes', libelle: 'Annexes / stationnement', largeur: 140 },
+  { cle: 'prixTtc', libelle: 'Prix TTC (€)', largeur: 100, type: 'nombre' },
+];
+const lotsBruts = (l: PiecesDeclarees['lots']): LigneBrute[] =>
+  (l ?? []).map((x) => Object.fromEntries(Object.keys(LOT_VIDE).map((k) => [k, (x as Record<string, unknown>)[k] === undefined ? '' : String((x as Record<string, unknown>)[k])])));
+const cellule = { padding: '2px 4px', borderBottom: '1px solid #e8ebf1', textAlign: 'left' as const, fontWeight: 400, verticalAlign: 'top' as const };
 const cadre = { border: '1px solid #e8ebf1', borderRadius: 8, padding: '6px 10px', display: 'grid', gap: 6, gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' } as const;
 const pleineLargeur = { gridColumn: '1 / -1' } as const;
 
-export function PiecesBanque({ pieces, onChange, aujourdhui }: {
+export function PiecesBanque({ pieces, onChange, aujourdhui, programme = null }: {
   readonly pieces: PiecesDeclarees; readonly onChange: (p: PiecesDeclarees) => void; readonly aujourdhui: string;
+  /** BANQUE-LOTS-1 (facultatif) : programme de la conversation (donneesProjet : bilan.programme ?? programme), pour pré-remplir la grille. */
+  readonly programme?: unknown;
 }) {
   const [brut, setBrut] = useState(() => brutDe(pieces));
   const [erreurs, setErreurs] = useState<Partial<Record<ChampPiece | ChampStructure, string>>>({});
   const [associes, setAssocies] = useState(() => lignesDe(pieces.sccvAssocies, ASSOCIE_VIDE));
   const [operations, setOperations] = useState(() => lignesDe(pieces.operations, OPERATION_VIDE));
+  const [lots, setLots] = useState(() => lotsBruts(pieces.lots));
+  const etatLots = useMemo(() => etatCommercialisation(pieces.lots), [pieces.lots]);
+  const proposition = useMemo(() => lotsDepuisProgramme(programme), [programme]);
   const etat = useMemo(() => completude(pieces), [pieces]);
   const inc = useMemo(() => incoherences(pieces), [pieces]);
   const delais = useMemo(() => delaisRecours(pieces), [pieces]);
@@ -50,6 +69,10 @@ export function PiecesBanque({ pieces, onChange, aujourdhui }: {
   };
   const changerAssocies = (l: LigneBrute[]) => { setAssocies(l); structure('sccvAssocies', l); };
   const changerOperations = (l: LigneBrute[]) => { setOperations(l); structure('operations', l); };
+  const changerLots = (l: LigneBrute[]) => { setLots(l); structure('lots', l); };
+  const grilleVide = lots.every((l) => Object.values(l).every((v) => !v.trim()));
+  // Pré-remplissage : seulement sur une grille vide (jamais d'écrasement) ; typologie et surface, prix et statut vides.
+  const preRemplir = () => { if (grilleVide && proposition.length) changerLots(lotsBruts(proposition)); };
   const garanties: GarantiesProposees = pieces.garanties ?? {};
   const champ = (c: DefinitionChamp) => {
     const id = `pieces-banque-${c.cle}`;
@@ -93,6 +116,70 @@ export function PiecesBanque({ pieces, onChange, aujourdhui }: {
                 ? `${dateFr(delais.dateIndicative)} : ${MENTION_DATE_RECOURS} (calcul indicatif : affichage + 2 mois, art. R. 600-2 ; délivrance + 3 mois, art. L. 424-5 du code de l’urbanisme).`
                 : `Date indicative de fin des délais de recours et de retrait : non calculée (${delais.manques.join(' ; ')}).`}
             </p>
+          )}
+          {piece.cle === 'precommercialisation' && (
+            <div style={{ ...pleineLargeur, display: 'grid', gap: 4 }} role="group" aria-label="Grille de prix par lot">
+              <span style={{ color: '#0f172a' }}>Grille de prix par lot (déclarée) — si elle est renseignée, le montant réservé et le taux sont calculés sur la grille ; les champs ci-dessus ne servent plus que de repli.</span>
+              {lots.length > 0 && (
+                <div style={{ overflowX: 'auto' }}>
+                  <table style={{ borderCollapse: 'collapse', fontSize: '0.9em' }}>
+                    <thead><tr>
+                      {[...COLONNES_LOT.map((c) => c.libelle), 'Statut', 'Date de réservation', 'Financement de l’acquéreur', 'Date de désistement', ''].map((t, k) => <th key={k} scope="col" style={cellule}>{t}</th>)}
+                    </tr></thead>
+                    <tbody>
+                      {lots.map((l, i) => {
+                        const maj = (cle: string, v: string) => changerLots(lots.map((x, j) => (j === i ? { ...x, [cle]: v } : x)));
+                        const moyenne = surfaceMoyenneProgramme(programme, l.typologie);
+                        return (
+                          <tr key={i}>
+                            {COLONNES_LOT.map((c) => (
+                              <td key={c.cle} style={cellule}>
+                                <input type="text" inputMode={c.type === 'nombre' ? 'decimal' : undefined} aria-label={`${c.libelle} — lot ${i + 1}`} value={l[c.cle]} style={{ width: c.largeur }}
+                                  placeholder={c.cle === 'surfaceM2' && moyenne ? `moy. ${grouper(moyenne, 1)}` : undefined} onChange={(e) => maj(c.cle, e.target.value)} />
+                              </td>
+                            ))}
+                            <td style={cellule}>
+                              <select aria-label={`Statut — lot ${i + 1}`} value={l.statut} onChange={(e) => maj('statut', e.target.value)}>
+                                <option value="">Non renseigné</option>
+                                {Object.entries(LIB_STATUT_LOT).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                              </select>
+                            </td>
+                            <td style={cellule}><input type="date" aria-label={`Date de réservation — lot ${i + 1}`} value={l.dateReservation} onChange={(e) => maj('dateReservation', e.target.value)} /></td>
+                            <td style={cellule}>
+                              <select aria-label={`Financement de l’acquéreur — lot ${i + 1}`} value={l.financementAcquereur} onChange={(e) => maj('financementAcquereur', e.target.value)}>
+                                <option value="">Non renseigné</option>
+                                {Object.entries(LIB_FINANCEMENT_ACQUEREUR).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                              </select>
+                            </td>
+                            <td style={cellule}><input type="date" aria-label={`Date de désistement — lot ${i + 1}`} value={l.dateDesistement} onChange={(e) => maj('dateDesistement', e.target.value)} /></td>
+                            <td style={cellule}><button type="button" aria-label={`Supprimer le lot ${i + 1}`} onClick={() => changerLots(lots.filter((_, j) => j !== i))}>Supprimer</button></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                <button type="button" onClick={() => setLots([...lots, { ...LOT_VIDE }])}>Ajouter un lot</button>
+                <button type="button" disabled={!grilleVide || !proposition.length} onClick={preRemplir}
+                  title={!proposition.length ? 'Aucun programme dans la conversation' : !grilleVide ? 'La grille contient déjà des lignes' : undefined}>
+                  Pré-remplir depuis le programme{proposition.length ? ` (${proposition.length} lot${proposition.length > 1 ? 's' : ''})` : ''}
+                </button>
+                <span style={{ color: '#5b5f78', fontSize: '0.85em' }}>
+                  {!proposition.length ? 'Aucun programme dans la conversation : grille à saisir.' : 'Pré-remplissage : typologie et surface seulement ; prix et statut restent à saisir.'}
+                </span>
+              </span>
+              {erreurStructure('lots')}
+              {etatLots.nbLots > 0 && (
+                <p style={{ margin: 0, color: '#5b5f78', fontSize: '0.9em' }} role="note">
+                  {`Calcul Mimmoza : ${grouper(etatLots.nbLots)} lot(s) — ${grouper(etatLots.nbReserves)} réservé(s), ${grouper(etatLots.nbActes)} acté(s), ${grouper(etatLots.nbOptionnes)} optionné(s), ${grouper(etatLots.nbLibres)} libre(s)`}
+                  {` ; part réservée ou actée : ${pct(etatLots.partLotsReservesActesPct)} ; montant réservé : ${eur(etatLots.montantReserveTtc)}`}
+                  {etatLots.lotsReservesSansPrix ? ` (${etatLots.lotsReservesSansPrix} lot(s) réservé(s) sans prix, non compté(s))` : ''}
+                  {`. Le taux sur le chiffre d’affaires du bilan figure au dossier ; ${MENTION_ETAT_NOTARIE}.`}
+                </p>
+              )}
+            </div>
           )}
           {piece.cle === 'promoteur' && (
             <>
