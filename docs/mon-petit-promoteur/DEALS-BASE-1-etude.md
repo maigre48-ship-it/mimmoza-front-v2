@@ -5,7 +5,8 @@ Agent : DEALS-BASE-1 — 08/12/2026. Branche `deals-base-1`, partie de `mpp-inte
 `pg_policies` et catalogues seulement), aucun déploiement, aucun push, aucun paquet installé, aucun test existant modifié.
 Fichiers NON touchés (autres chantiers) : `marchandSnapshot.store.ts`, `DealCenterPage.tsx`, `copilot-chat`, branches `banque-*`.
 
-Contenu de la branche (un seul commit au-dessus de a61e9c5b) :
+Contenu de la branche (deux commits au-dessus de a61e9c5b : 6dc64eee, puis le complément « décisions du 08/12 +
+privilèges par défaut d'anon ») :
 
 | Fichier | Rôle |
 |---|---|
@@ -13,7 +14,9 @@ Contenu de la branche (un seul commit au-dessus de a61e9c5b) :
 | `…deals1_marchand_deals.verification.sql` | contrôles AVANT / APRÈS (SELECT seulement) |
 | `…deals1_marchand_deals.rollback.sql` | retour arrière (copie des lignes dans `sauvegardes_securite`, puis suppression) |
 | `supabase/migrations_a_decider/essai/deals1-socle.sql`, `essai-deals1.sh` | banc PostgreSQL jetable : **45 OK** |
-| `src/spaces/marchand/shared/marchandDealsBase.ts` (+ `.test.ts`) | prototype NON BRANCHÉ, interrupteur `VITE_DEALS_EN_BASE` éteint : conversions snapshot ⇄ lignes, plan de reprise, envoi par lots — **5/5** |
+| `supabase/migrations_a_decider/20261208190000_deals1_defauts_anon_tables.sql` (+ `.verification.sql`, `.rollback.sql`) | migration À DÉCIDER : plus aucun privilège PAR DÉFAUT pour anon sur les FUTURES tables de public (§ 8) |
+| `supabase/migrations_a_decider/essai/deals1-anon-socle.sql`, `essai-deals1-anon.sh` | banc PostgreSQL jetable de la migration ci-dessus : **27 OK** |
+| `src/spaces/marchand/shared/marchandDealsBase.ts` (+ `.test.ts`) | prototype NON BRANCHÉ, interrupteur `VITE_DEALS_EN_BASE` éteint : conversions snapshot ⇄ lignes (marché/risques RÉSUMÉ, D7), plan de reprise, envoi par lots — **7/7** |
 | ce document | étude, plan de bascule, décisions, commandes, récapitulatif Codex |
 
 ---
@@ -22,9 +25,19 @@ Contenu de la branche (un seul commit au-dessus de a61e9c5b) :
 
 ### 1.1 Où sont les deals aujourd'hui
 - Clé localStorage **`u:<userId>:mimmoza.marchand.snapshot.v1`** : `userScopedStorage` préfixe chaque clé par l'id du
-  compte connecté (sans compte : clé nue). Donc déjà isolée par utilisateur **dans un navigateur**, mais : perdue si le
-  cache est vidé ou à la déconnexion (`purgeCurrentUserStorage()` purge `u:<id>:*`), invisible ailleurs, et plafonnée par
-  le quota du localStorage (≈ 5 Mo pour TOUT le site ; un dépassement est **silencieux** : `setItem` avale l'erreur).
+  compte connecté (sans compte : clé nue). Donc déjà isolée par utilisateur **dans un navigateur**, mais : perdue si les
+  données du site sont effacées (cache / cookies et données, navigation privée, autre profil), invisible ailleurs, et
+  plafonnée par le quota du localStorage (≈ 5 Mo pour TOUT le site ; un dépassement est **silencieux** : `setItem` avale
+  l'erreur).
+- **Déconnexion (précision du 08/12, relecture du code)** : la première version de cette étude disait la clé purgée à la
+  déconnexion. C'est inexact pour a61e9c5b : `purgeCurrentUserStorage()` (userScopedStorage.ts, « utile au logout »)
+  existe mais **n'est appelée nulle part** ; `signOut()` (ComptePage, AdminSidebar) ne vide que la session, et
+  `onAuthStateChange` remet l'id courant à null. Effets réels : après déconnexion, les deals **disparaissent de l'écran**
+  (lecture de la clé nue, vide), ils restent dans le navigateur sous `u:<id>:` et réapparaissent à la reconnexion **dans
+  ce navigateur seulement** ; ce qui serait écrit pendant que l'id est null part dans la clé nue (orphelin). Le risque de
+  perte est donc : effacement des données du site, changement de poste ou de navigateur — et **perte immédiate le jour
+  où quelqu'un branchera `purgeCurrentUserStorage()` sur la déconnexion**, comme son commentaire l'invite. Traité en
+  PRIORITÉ dans DEALS-BASE-2 (§ 3.0).
 - Module : `src/spaces/marchand/shared/marchandSnapshot.store.ts` (738 lignes). Un seul point d'écriture interne,
   `writeSnapshot()` (normalise, horodate, écrit, émet l'événement `mimmoza:marchand:snapshot`).
 
@@ -205,6 +218,21 @@ AVANT = `0|0|0|false|true|true` (attendu), APRÈS sans erreur (cases vides, norm
 
 ## 3. Plan de bascule côté front (décrit, non codé ; prototype des briques pures seulement)
 
+### 3.0 PRIORITÉ DEALS-BASE-2 : plus aucune perte de deals à la déconnexion
+Demande d'Albé (08/12) : c'est le risque de perte d'aujourd'hui pour l'utilisateur ; il passe avant tout le reste du
+branchement.
+1. **Avant tout** : envoyer en base les deals du navigateur dès la connexion (reprise § 3.2) et vider la file d'attente
+   **avant** `signOut()` (attendre l'envoi, 5 s maximum, puis avertir « n modifications pas encore enregistrées en
+   ligne — se déconnecter quand même ? »).
+2. **Ne jamais purger** `u:<id>:mimmoza.marchand.snapshot.v1` ni la file `…deals.file.v1` tant qu'ils contiennent des
+   données non confirmées par la base ; si `purgeCurrentUserStorage()` est un jour branché sur la déconnexion, il doit
+   épargner ces deux clés (liste d'exceptions) ou n'être appelé qu'après confirmation de l'envoi.
+3. Pendant que l'id est null (déconnecté, ou démarrage avant la session), **ne rien écrire** dans le snapshot marchand
+   (aujourd'hui l'écriture part dans la clé nue) : `writeSnapshot()` sans compte → refus + avis.
+4. À la reconnexion (même navigateur ou un autre) : lecture depuis la base (§ 3.1-2) → les deals reviennent partout.
+5. Essai dédié (§ 5, n° 0) : créer 2 deals, se déconnecter, vider les données du site, se reconnecter → les 2 deals sont là.
+
+
 ### 3.1 Principe : le localStorage devient un CACHE, la base la source
 Les 30 lecteurs sont synchrones (`readMarchandSnapshot()`) : les rendre asynchrones serait un chantier énorme et
 risqué. On garde donc le snapshot local comme cache de lecture, et on ajoute une **synchronisation** :
@@ -234,8 +262,7 @@ risqué. On garde donc le snapshot local comme cache de lecture, et on ajoute un
    `…snapshot.v1.avant-deals1` est gardée 90 jours. Cas particulier : une ancienne clé **nue** (sans préfixe `u:`,
    antérieure à `userScopedStorage`) n'est pas reprise automatiquement (on ne sait pas à quel compte elle appartient) —
    proposer un bouton « importer les deals de ce navigateur » (décision D5).
-7. `purgeCurrentUserStorage()` à la déconnexion : ne pas purger la file d'attente non vide (sinon perte des dernières
-   modifications hors ligne) — avertir avant la déconnexion.
+7. Déconnexion : voir § 3.0 (envoi de la file avant `signOut()`, aucune purge de données non confirmées).
 
 ### 3.3 Hors ligne
 Écriture locale immédiate (comme aujourd'hui), file d'attente persistante, nouvel essai sur `online`, au focus et toutes les
@@ -253,8 +280,23 @@ contrainte (taille) n'est pas retenté en boucle : il est affiché.
 `src/spaces/marchand/shared/marchandDealsBase.ts` : `dealsEnBaseActif()` (éteint sauf `VITE_DEALS_EN_BASE === "1"`),
 `snapshotVersLignes`, `dealVersLigne`, `lignesVersSnapshot`, `planReprise`, `envoyerReprise` (client injecté : aucun
 import du client Supabase, aucun effet au chargement). Aucun fichier existant ne l'importe. Tests :
-`marchandDealsBase.test.ts` **5/5** (interrupteur, aller-retour sans perte y compris `codeCommune`, supprimés écartés,
-plan de reprise, envoi par lots + erreur rapportée) ; `tsc --noEmit` strict sur les deux fichiers : 0 erreur.
+`marchandDealsBase.test.ts` **7/7** (interrupteur, aller-retour sans perte y compris `codeCommune`, supprimés écartés,
+plan de reprise, envoi par lots + erreur rapportée, **résumé D7** des études marché/risques, repli « scores seuls » au-delà
+de 64 Ko) ; `tsc --noEmit` strict sur les deux fichiers : 0 erreur.
+
+**D7 — ce qui part en base pour une étude marché / risques** (`resumerMarcheRisques`, appliqué par `dealVersLigne`) :
+- gardé : `scoreGlobal`, `breakdown`, **`updatedAt` (date de l'étude)**, et dans `data` tout ce que lisent les pages et
+  exports — `scores`, `meta` (commune, rayon, date de génération), `core.dvf` (médiane, moyenne, min, max, évolution,
+  nb_transactions), `core.insee`, `core.transport` (score, arrêt le plus proche, métro/tram), `core.bpe` (comptes),
+  `insights`, et les anciennes formes `dvf.medianeM2`, `risques.*` (exports comité, pack, qualification, ZIP) ;
+- retiré : `debug`, `raw`, `rawResponse`, `geometry` ; listes de détail **vidées** (`transactions`, `details`,
+  `features` → `[]`, le type reste une liste) ; toute autre liste ramenée à 10 éléments (ex. arrêts) ; texte > 2 000
+  caractères coupé ; profondeur > 6 → null ;
+- repère : `resume = { version: 1, retire: [chemins…], reduitAuxScores? }` — l'écran pourra afficher « étude résumée,
+  relancer pour le détail » ; au-delà de 64 Ko malgré tout, seuls `scores`, `meta`, `version` et la date restent ;
+- exemple du test : étude de 460 Ko (4 200 transactions DVF, 300 arrêts, debug) → **3,6 Ko**, scores et chiffres intacts ;
+- rejouable : résumer un résumé ne change rien. Le snapshot LOCAL garde l'étude complète tant qu'elle y est ; sur un autre
+  poste, on recharge le résumé (le panneau marché accepte `data.scores` / `data.core`, donc s'affiche).
 Le branchement (lot DEALS-BASE-2) touchera `marchandSnapshot.store.ts` (dans `writeSnapshot`) et `dealUnlock.ts` : à
 faire **après** la fusion de BILAN-INDICES-5, qui modifie ce fichier en ce moment.
 
@@ -263,16 +305,20 @@ faire **après** la fusion de BILAN-INDICES-5, qui modifie ce fichier en ce mome
 ## 4. Risques
 | Risque | Parade |
 |---|---|
-| Quota localStorage déjà proche pour les gros utilisateurs (marché/risques brut) | la base n'a pas cette limite ; à terme ne garder en cache que les deals récents ; envisager de ne plus stocker `data` brut (D7) |
+| Quota localStorage déjà proche pour les gros utilisateurs (marché/risques brut) | la base reçoit le RÉSUMÉ (D7, ≈ 100× plus petit) ; à terme, ranger aussi le résumé dans le cache local |
+| **Deals invisibles après déconnexion, perdus si les données du site sont effacées** (et perdus d'un coup si `purgeCurrentUserStorage()` est branché sur la déconnexion) | **priorité n° 1 de DEALS-BASE-2** (§ 3.0) |
 | `premiumUnlocked` écrit par le navigateur (déjà le cas aujourd'hui) : un utilisateur peut se l'accorder via l'API | même niveau de confiance qu'aujourd'hui ; durcissement : dériver le déblocage de `deal_unlocks` (serveur) avec `deal_id = marchand_deals.id` (D6) |
 | Écrasement entre deux postes | colonnes par section + révision + fusion par section (§ 3.1) |
 | Résurrection d'un deal supprimé ailleurs | reprise en DO NOTHING + `supprimesEnBase` (testé) |
-| Déconnexion avec file non vide | avertissement, pas de purge de la file (§ 3.2-7) |
+| Déconnexion avec file non vide | envoi avant `signOut()`, avertissement, pas de purge (§ 3.0) |
+| Future table créée sans RLS ouverte à anon (droits par défaut) | migration à décider `…190000_deals1_defauts_anon_tables` (§ 8) |
 | Écart PostgreSQL 16 (banc) / 17.6 (production) | seules des fonctionnalités communes sont utilisées ; la vérification APRÈS le confirmera en production |
 | Suppression de compte | `on delete cascade` sur `auth.users` ; ajouter `marchand_deals` à la liste de `delete-account-v1` par cohérence (lot 2) |
 | Deux chantiers sur le même store | branchement seulement après fusion de BILAN-INDICES-5 |
 
 ## 5. Essais à faire (lot de branchement)
+0. **Déconnexion (prioritaire)** : 2 deals créés → déconnexion → données du site effacées → reconnexion : les 2 deals
+   reviennent (depuis la base) ; idem avec une modification faite hors ligne juste avant la déconnexion.
 1. Éditeur SQL : vérification AVANT → migration → vérification APRÈS (valeurs attendues ci-dessous).
 2. Deux comptes de test A et B : A crée 3 deals (avec simulation travaux et bilan) en local, allume l'interrupteur
    (préproduction), se connecte → 3 lignes, aucune en double après 3 rechargements ; B ne voit rien.
@@ -286,23 +332,25 @@ faire **après** la fusion de BILAN-INDICES-5, qui modifie ce fichier en ce mome
 10. Retour arrière front (interrupteur éteint) : tout fonctionne comme avant ; puis retour arrière SQL : sauvegarde présente.
 11. Suites existantes : `npm test` complet sous Windows (aucun test existant n'a été modifié).
 
-## 6. Décisions à prendre par Albé
-- **D1** — Appliquer la migration en production (éditeur SQL) maintenant, ou attendre le lot de branchement ? (Sans front,
-  la table reste vide et sans effet.)
-- **D2** — Partage d'organisation : les `member` lisent seulement (proposé) ou modifient aussi ?
-- **D3** — Conflit sur la même section : « le plus récent gagne + copie gardée + avis » (proposé) ou demander à
-  l'utilisateur de choisir ?
-- **D4** — Purge des deals supprimés : jamais (proposé pour commencer), ou après 90 jours (tâche pg_cron) ?
-- **D5** — Ancienne clé nue (sans compte) : bouton d'import manuel (proposé) ou ignorer ?
-- **D6** — Déblocage premium : laisser dans `deal` (comme aujourd'hui) ou le dériver de `deal_unlocks` (serveur) en
-  liant `deal_unlocks.deal_id` / `pipeline_alerts.deal_id` à `marchand_deals.id` ?
-- **D7** — Réponse brute marché/risques (`marche_risques.data`, jusqu'à ~200 Ko) : la garder telle quelle (proposé, 2 Mo
-  max par section) ou n'en garder qu'un résumé ?
-- **D8** — Étendre ensuite à `mimmoza.marchand.duediligence.v1` et `mimmoza.investisseur.snapshot.v1` ?
+## 6. Décisions (Albé, 08/12/2026)
+- **D1 — décidé** : la migration `marchand_deals` sera appliquée **avec le branchement** (lot DEALS-BASE-2), pas avant.
+- **D2 — décidé** : les membres d'une organisation **lisent seulement** ; seuls owner / admin modifient. Vérifié dans la
+  migration : politique UPDATE `using (… is_org_member(organisation_id, array['owner','admin']))` (le rôle `member`
+  n'y figure pas) et banc : « U2 (member) ne le modifie pas (0) », « U2 (admin) modifie le deal partagé (1) ».
+- **D3 — défaut retenu, à confirmer à DEALS-BASE-2** : conflit sur la même section → la plus récente gagne, l'autre
+  version est gardée (`…deals.conflits.v1`) et un avis s'affiche.
+- **D4 — défaut retenu, à confirmer à DEALS-BASE-2** : pas de purge des deals supprimés pour commencer.
+- **D5 — défaut retenu, à confirmer à DEALS-BASE-2** : ancienne clé nue → bouton d'import manuel, jamais automatique.
+- **D6 — défaut retenu, à confirmer à DEALS-BASE-2** : déblocage premium laissé dans `deal` (comme aujourd'hui) ;
+  durcissement par `deal_unlocks` (serveur) à prévoir ensuite.
+- **D7 — décidé** : la base garde seulement le **résumé utile et la date** des études marché / risques, pas la réponse
+  brute (prototype adapté, § 3.5). La migration ne change pas : la colonne `marche_risques` reçoit le résumé.
+- **D8 — défaut retenu, à confirmer à DEALS-BASE-2** : étendre ensuite à `mimmoza.marchand.duediligence.v1` et
+  `mimmoza.investisseur.snapshot.v1`, dans des lots séparés.
 
 ## 7. Commandes
 
-### 7.1 Éditeur SQL de Supabase (projet fwvrqngbafqdaekbdfnm) — seulement après D1 = oui
+### 7.1 Éditeur SQL de Supabase (projet fwvrqngbafqdaekbdfnm) — au moment du branchement (D1)
 1. **Vérification AVANT** : coller le bloc « AVANT » de `20261208180000_deals1_marchand_deals.verification.sql`.
    Attendu : `0 | 0 | 0 | false | true | true`.
 2. **Migration** : coller tout `20261208180000_deals1_marchand_deals.sql` → « Success. No rows returned ».
@@ -310,6 +358,14 @@ faire **après** la fusion de BILAN-INDICES-5, qui modifie ce fichier en ce mome
    Attendu : `1 | 3 | 1 | true | 0 | INSERT,SELECT,UPDATE | true | 2 | 0`, puis 3 politiques
    `marchand_deals_insert/INSERT`, `marchand_deals_select/SELECT`, `marchand_deals_update/UPDATE`, rôles `{authenticated}`.
 4. En cas de besoin : `20261208180000_deals1_marchand_deals.rollback.sql` (copie de sauvegarde puis suppression).
+
+### 7.1 bis Éditeur SQL — privilèges par défaut d'anon (§ 8), si Albé le décide (indépendant de D1)
+1. **Vérification AVANT** : bloc « AVANT » de `20261208190000_deals1_defauts_anon_tables.verification.sql`.
+   Attendu : `DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,UPDATE | 8 | false | false` (relevé du 08/12).
+2. **Migration** : coller tout `20261208190000_deals1_defauts_anon_tables.sql` → succès, avec l'avis « Privilèges par
+   défaut de supabase_admin non modifiables par postgres : inchangés ».
+3. **Vérification APRÈS** : bloc « APRÈS ». Attendu : `NULL | 8 | true | 1` ; bloc « AMPLEUR » : **identique à l'avant**.
+4. En cas de besoin : `…defauts_anon_tables.rollback.sql` (rend les 7 privilèges par défaut à anon).
 
 ### 7.2 PowerShell (Windows)
 ```powershell
@@ -322,6 +378,9 @@ git diff --stat mpp-integration-15 deals-base-1
 git show deals-base-1:supabase/migrations_a_decider/20261208180000_deals1_marchand_deals.verification.sql | Set-Clipboard
 git show deals-base-1:supabase/migrations_a_decider/20261208180000_deals1_marchand_deals.sql | Set-Clipboard
 git show deals-base-1:supabase/migrations_a_decider/20261208180000_deals1_marchand_deals.rollback.sql | Set-Clipboard
+git show deals-base-1:supabase/migrations_a_decider/20261208190000_deals1_defauts_anon_tables.verification.sql | Set-Clipboard
+git show deals-base-1:supabase/migrations_a_decider/20261208190000_deals1_defauts_anon_tables.sql | Set-Clipboard
+git show deals-base-1:supabase/migrations_a_decider/20261208190000_deals1_defauts_anon_tables.rollback.sql | Set-Clipboard
 
 # Lancer le test du prototype dans un dossier séparé (ne touche pas la copie de travail) :
 git worktree add ..\mimmoza-deals-base-1 deals-base-1
@@ -330,40 +389,98 @@ node --import ./scripts/crochets-tests.mjs --test src/spaces/marchand/shared/mar
 cd ..\mimmoza-front-v2
 git worktree remove ..\mimmoza-deals-base-1
 ```
-Le banc SQL (`essai-deals1.sh`) demande un PostgreSQL jetable (Linux) : il n'est pas à lancer sous Windows.
+Les bancs SQL (`essai-deals1.sh`, `essai-deals1-anon.sh`) demandent un PostgreSQL jetable (Linux) : ils ne sont pas à
+lancer sous Windows.
 
 ---
 
-## 8. Récapitulatif pour Codex (autonome)
+## 8. Privilèges PAR DÉFAUT d'anon sur les futures tables (migration À DÉCIDER, non appliquée)
+Fichiers : `supabase/migrations_a_decider/20261208190000_deals1_defauts_anon_tables.sql` (+ `.verification.sql`,
+`.rollback.sql`), banc `essai/deals1-anon-socle.sql` + `essai/essai-deals1-anon.sh`.
+
+**Constat (production, lecture seule, 08/12/2026, PostgreSQL 17.6, éditeur SQL = rôle postgres)**
+- Défauts des tables de `public` créées par **postgres** : anon = `arwdxtm` → DELETE, INSERT, MAINTAIN, REFERENCES,
+  SELECT, TRIGGER, UPDATE (TRUNCATE déjà retiré par la MEP 14).
+- Créées par **supabase_admin** : anon = `arwdDxtm` (8 privilèges). `pg_has_role(postgres, supabase_admin) = false` :
+  **non modifiable depuis l'éditeur SQL** ; la migration le dit par un avis, sans erreur (comme la MEP 14).
+  supabase_admin ne crée dans public que des objets d'extension (PostGIS).
+- Séquences (`anon=rwU`) et fonctions (`anon=X`) : **non touchées** (une RPC appelée par une page publique en dépend
+  peut-être ; décision séparée si besoin).
+
+**Ce que fait la migration** : instantané des défauts d'anon dans `sauvegardes_securite.deals1_defauts_anon_avant`
+(et l'ACL des autres rôles dans `…deals1_defauts_autres_avant`) ; `ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN
+SCHEMA public REVOKE ALL ON TABLES FROM anon` (+ supabase_admin si permis) ; contrôles (anon vide chez postgres, autres
+rôles strictement inchangés), sinon exception et rien n'est gardé. Rejouable.
+
+**Ce qu'elle NE fait PAS : elle ne touche AUCUNE table existante.** Seules les tables, vues et vues matérialisées
+créées APRÈS son application naissent sans droit pour anon. authenticated et service_role ne changent pas.
+Conséquence à retenir : une future table destinée aux pages publiques (sans connexion) devra porter
+`grant select on table public.<table> to anon;` dans sa migration.
+
+**Ampleur actuelle (requête « AMPLEUR » du fichier de vérification, production, 08/12/2026)** — inchangée par la migration :
+
+| Type | Total | anon a ≥ 1 droit | SELECT | INSERT | UPDATE | DELETE | … sans RLS | … RLS sans politique |
+|---|---|---|---|---|---|---|---|---|
+| tables (`r`) | 271 | **234** | 234 | 227 | 227 | 227 | 1 (`spatial_ref_sys`, PostGIS) | 77 (fermées à tous par RLS) |
+| vues (`v`) | 135 | 5 | 5 | 4 | 4 | 4 | — | — |
+| vues matérialisées (`m`) | 2 | 0 | 0 | 0 | 0 | 0 | — | — |
+
+Les 5 vues : `geometry_columns`, `geography_columns` (PostGIS, supabase_admin) et `v_market_active_listings`,
+`v_apporteur_deals_pool`, `v_billing_catalogue` (toutes `security_invoker` : RLS des tables sous-jacentes appliquée).
+Aujourd'hui c'est donc **RLS** qui protège ces 234 tables ; un nettoyage des tables existantes serait un autre lot
+(liste table par table des pages publiques qui ont besoin d'anon, puis REVOKE ciblés).
+
+**Banc PostgreSQL 16.15 jetable — 27 OK** (socle : superutilisateur `sup`, `postgres` NON superutilisateur et non
+membre de supabase_admin, comme sur Supabase ; défauts de production) : vérification AVANT ; migration ×2 par le rôle
+postgres avec l'avis supabase_admin ; vérification APRÈS ; sauvegarde (6 + 7 privilèges en v16, sans MAINTAIN) fermée à
+anon / authenticated ; **ampleur identique avant / après** ; table et vue existantes : droits d'anon inchangés ; nouvelle
+table et nouvelle vue : aucun droit anon, refus réel (« permission denied for table t_nouvelle ») ; authenticated et
+service_role inchangés ; ouverture explicite par `grant select … to anon` possible ; table créée par supabase_admin :
+hors de portée (droits anon conservés) ; retour arrière → privilèges par défaut **identiques à l'avant** (comparaison
+de l'ACL complète), nouvelle table de nouveau ouverte à anon, tables créées entre-temps restées fermées (documenté),
+retour arrière rejouable ; ré-application ; scénario « rôle autorisé sur supabase_admin » (superutilisateur) : les deux
+propriétaires fermés, puis retour arrière identique.
+La vérification AVANT a aussi été lancée sur la production (SELECT) : `DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,
+TRIGGER,UPDATE | 8 | false | false`, conforme.
+
+---
+
+## 9. Récapitulatif pour Codex (autonome)
 ```
-MIMMOZA — DEALS-BASE-1 (08/12/2026) — branche deals-base-1 (depuis mpp-integration-15 = a61e9c5b), NON poussée, RIEN appliqué.
+MIMMOZA — DEALS-BASE-1 (08/12/2026) — branche deals-base-1 (depuis mpp-integration-15 = a61e9c5b, 2 commits), NON poussée,
+RIEN appliqué en production.
 Contexte : les deals de l'espace marchand de biens / investisseur (pipeline, Deal Center, simulation travaux, bilan,
 risques) vivent uniquement dans le localStorage, clé « u:<userId>:mimmoza.marchand.snapshot.v1 »
 (src/spaces/marchand/shared/marchandSnapshot.store.ts, MarchandSnapshotV1 = deals[] + rentabiliteByDeal,
 executionByDeal, sortieByDeal, dueDiligenceByDeal, marcheRisquesByDeal ; id de deal texte « D-<ts>-<alea> »).
-Perdus si cache vidé, invisibles ailleurs. Décision du 08/12 : préparer le passage en base Supabase.
+Invisibles après déconnexion et sur un autre poste, perdus si les données du site sont effacées ;
+purgeCurrentUserStorage() existe (« utile au logout ») mais n'est appelée nulle part : la brancher effacerait les deals.
 Livré :
 1. supabase/migrations_a_decider/20261208180000_deals1_marchand_deals.sql (+ .verification.sql, .rollback.sql) :
-   table public.marchand_deals, une ligne par deal : user_id (défaut auth.uid(), FK auth.users cascade),
-   organisation_id (FK organisations, set null), client_deal_id (unique par user_id), deal jsonb, 5 sections jsonb
-   (rentabilite, execution, sortie, due_diligence, marche_risques), colonnes générées titre/statut/code_postal/ville/
-   code_commune, version_schema, revision (+1 par déclencheur, concurrence optimiste), cree_le/maj_le (serveur),
-   maj_client_le, supprime_le/supprime_par (suppression logique). Contrôles de taille (256 Ko deal, 2 Mo par section).
-   Droits : anon AUCUN (REVOKE ALL), authenticated SELECT/INSERT/UPDATE (pas de DELETE ni TRUNCATE), service_role
-   S/I/U/D. RLS : propriétaire lit/modifie (supprimés compris) ; membres de l'organisation lisent les deals partagés non
-   supprimés ; owner/admin les modifient ; seul le propriétaire change organisation_id ; user_id, client_deal_id,
-   cree_le immuables (déclencheur marchand_deals_avant_ecriture). Rollback : copie des lignes dans
-   sauvegardes_securite.deals1_marchand_deals_<date> puis DROP.
-2. Banc PostgreSQL 16 jetable (supabase/migrations_a_decider/essai/deals1-socle.sql + essai-deals1.sh) : 45 OK.
-3. Prototype NON BRANCHÉ src/spaces/marchand/shared/marchandDealsBase.ts (interrupteur VITE_DEALS_EN_BASE, éteint
-   sauf "1") : snapshotVersLignes, lignesVersSnapshot, planReprise (à insérer / déjà en base / plus récents ici /
-   supprimés en base), envoyerReprise (lots de 20, upsert onConflict "user_id,client_deal_id" ignoreDuplicates).
-   Test marchandDealsBase.test.ts 5/5 (node --import ./scripts/crochets-tests.mjs --test …).
-4. docs/mon-petit-promoteur/DEALS-BASE-1-etude.md : état des lieux, SQL, plan de bascule, risques, essais, décisions D1–D8.
-À faire ensuite (lot DEALS-BASE-2, APRÈS fusion de BILAN-INDICES-5 qui modifie marchandSnapshot.store.ts) :
-brancher la synchro dans writeSnapshot() (localStorage = cache, file d'attente persistante par deal/section, lecture
-à l'ouverture, fusion par section avec revision), faire passer services/dealUnlock.ts par le module, reprise
-automatique à la 1re connexion (sans effacer le local), badge hors ligne, ajouter marchand_deals à delete-account-v1.
-Ne pas toucher : copilot-chat, branches banque-*. Migration à appliquer à la main dans l'éditeur SQL (jamais db push),
-après la vérification AVANT ; attendu APRÈS : 1 | 3 | 1 | true | 0 | INSERT,SELECT,UPDATE | true | 2 | 0.
+   table public.marchand_deals, une ligne par deal (user_id défaut auth.uid(), organisation_id, client_deal_id unique
+   par user_id, deal jsonb, sections rentabilite/execution/sortie/due_diligence/marche_risques, colonnes générées,
+   revision, cree_le/maj_le, maj_client_le, supprime_le/supprime_par). anon : aucun droit ; authenticated :
+   SELECT/INSERT/UPDATE ; RLS : propriétaire lit/modifie, membres de l'organisation LISENT seulement, owner/admin
+   modifient (D2). Banc 45 OK. À appliquer AVEC le branchement (D1), pas avant.
+2. supabase/migrations_a_decider/20261208190000_deals1_defauts_anon_tables.sql (+ .verification.sql, .rollback.sql) :
+   ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public REVOKE ALL ON TABLES FROM anon (+ supabase_admin si
+   permis : en production postgres n'en est pas membre → avis, inchangé). Sauvegarde dans
+   sauvegardes_securite.deals1_defauts_anon_avant ; rollback rend exactement les privilèges. NE TOUCHE AUCUNE TABLE
+   EXISTANTE (production 08/12 : anon a encore un droit sur 234/271 tables et 5/135 vues, protégées par RLS).
+   Toute future table publique devra faire « grant select … to anon ». Banc 27 OK. À décider par Albé.
+3. Prototype NON BRANCHÉ src/spaces/marchand/shared/marchandDealsBase.ts (interrupteur VITE_DEALS_EN_BASE éteint
+   sauf "1") : snapshotVersLignes / dealVersLigne (marche_risques = resumerMarcheRisques : résumé + date, sans
+   réponse brute, D7 ; 460 Ko → 3,6 Ko dans le test), lignesVersSnapshot, planReprise, envoyerReprise (lots de 20,
+   upsert onConflict "user_id,client_deal_id" ignoreDuplicates). Test 7/7, tsc strict 0 erreur.
+4. docs/mon-petit-promoteur/DEALS-BASE-1-etude.md : état des lieux, conception, plan de bascule, décisions, commandes.
+Décisions : D1 migration avec le branchement ; D2 membres = lecture seule ; D7 résumé + date seulement.
+Défauts retenus à confirmer à DEALS-BASE-2 : D3 le plus récent gagne + copie + avis ; D4 pas de purge ; D5 import
+manuel de la clé nue ; D6 premium dans deal pour l'instant ; D8 due diligence et investisseur ensuite.
+DEALS-BASE-2 (APRÈS fusion de BILAN-INDICES-5, qui modifie marchandSnapshot.store.ts) — PRIORITÉ 1 : aucune perte à la
+déconnexion (reprise dès la connexion, file d'attente envoyée avant signOut, jamais de purge de données non
+confirmées, aucune écriture sans compte). Puis : synchro dans writeSnapshot() (localStorage = cache, file par
+deal/section, lecture à l'ouverture, fusion par section avec revision), dealUnlock.ts par le module, badge hors ligne,
+marchand_deals dans delete-account-v1, appliquer la migration 1 (éditeur SQL, vérification AVANT puis APRÈS :
+1 | 3 | 1 | true | 0 | INSERT,SELECT,UPDATE | true | 2 | 0).
+Ne pas toucher : copilot-chat, branches banque-*. Migrations à la main dans l'éditeur SQL, jamais db push.
 ```

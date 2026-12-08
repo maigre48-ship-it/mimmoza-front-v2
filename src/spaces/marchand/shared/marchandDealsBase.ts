@@ -3,6 +3,8 @@
  * Passage des deals marchand / investisseur du localStorage (« mimmoza.marchand.snapshot.v1 ») vers la table
  * Supabase public.marchand_deals (migration À DÉCIDER supabase/migrations_a_decider/20261208180000_deals1_marchand_deals.sql).
  *
+ * D7 (08/12) : l'étude marché / risques part en base sous forme RÉSUMÉE (resumerMarcheRisques), jamais brute.
+ *
  * Ce module n'est branché NULLE PART : marchandSnapshot.store.ts reste la seule source tant que la bascule n'est pas
  * décidée (plan : docs/mon-petit-promoteur/DEALS-BASE-1-etude.md, § 6). Il ne contient que des fonctions pures
  * (snapshot ⇄ lignes, plan de reprise) et une reprise qui reçoit son client Supabase en paramètre : aucun import du
@@ -63,6 +65,81 @@ function sansIndefinis<T>(o: T): T {
   return JSON.parse(JSON.stringify(o ?? null)) as T;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// D7 (décision d'Albé, 08/12/2026) : pour les études marché / risques, la base ne garde que le RÉSUMÉ utile et la
+// date, pas la réponse brute de l'API. Le résumé conserve ce que lisent les pages et les exports (scoreGlobal,
+// breakdown, updatedAt, et dans data : scores, meta, core.dvf / insee / transport / bpe en chiffres, insights,
+// dvf.medianeM2, risques.*…), et retire le volumineux : debug / raw / geometry supprimés, listes de détail
+// (transactions, details, features) vidées, toute autre liste ramenée à ses 10 premiers éléments, texte > 2 000
+// caractères coupé, profondeur > 6 ramenée à null. Au-delà de 64 Ko malgré tout : scores et meta seulement.
+// Ce qui a été retiré est listé dans `resume.retire` (chemins), pour l'affichage « étude résumée — relancer ».
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const RESUME_MARCHE_VERSION = 1;
+const MARCHE_CLES_SUPPRIMEES = new Set(["debug", "raw", "rawResponse", "geometry"]);
+const MARCHE_LISTES_VIDEES = new Set(["transactions", "details", "features"]);
+const MARCHE_MAX_ELEMENTS = 10;
+const MARCHE_MAX_TEXTE = 2000;
+const MARCHE_MAX_PROFONDEUR = 6;
+export const MARCHE_BUDGET_OCTETS = 64 * 1024;
+
+export type ResumeMarcheRisques = MarcheRisquesSaved & {
+  resume: { version: number; retire: string[]; reduitAuxScores?: boolean };
+};
+
+function resumerValeur(v: unknown, chemin: string, profondeur: number, retire: string[]): unknown {
+  const noter = (c: string) => { if (retire.length < 50) retire.push(c); };
+  if (typeof v === "string") {
+    if (v.length <= MARCHE_MAX_TEXTE) return v;
+    noter(`${chemin} (texte coupé)`);
+    return v.slice(0, MARCHE_MAX_TEXTE);
+  }
+  if (v === null || typeof v !== "object") return v;
+  if (profondeur > MARCHE_MAX_PROFONDEUR) { noter(`${chemin} (trop profond)`); return null; }
+  if (Array.isArray(v)) {
+    if (v.length > MARCHE_MAX_ELEMENTS) noter(`${chemin} (${v.length} → ${MARCHE_MAX_ELEMENTS})`);
+    return v.slice(0, MARCHE_MAX_ELEMENTS).map((x, i) => resumerValeur(x, `${chemin}[${i}]`, profondeur + 1, retire));
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    const c = chemin ? `${chemin}.${k}` : k;
+    if (x === undefined) continue;
+    if (MARCHE_CLES_SUPPRIMEES.has(k)) { noter(c); continue; }
+    if (MARCHE_LISTES_VIDEES.has(k) && Array.isArray(x)) {
+      if (x.length > 0) noter(`${c} (${x.length} → 0)`);
+      out[k] = [];
+      continue;
+    }
+    out[k] = resumerValeur(x, c, profondeur + 1, retire);
+  }
+  return out;
+}
+
+/** Résumé D7 d'une étude marché / risques (pure ; null reste null). Rejouable : résumer un résumé ne change rien. */
+export function resumerMarcheRisques(saved: MarcheRisquesSaved | null | undefined): ResumeMarcheRisques | null {
+  if (!saved || typeof saved !== "object") return null;
+  const retire: string[] = [];
+  const base = sansIndefinis({
+    scoreGlobal: saved.scoreGlobal,
+    breakdown: saved.breakdown,
+    updatedAt: saved.updatedAt,
+  }) as MarcheRisquesSaved;
+  const data = saved.data === undefined ? undefined : resumerValeur(saved.data, "data", 0, retire);
+  const deja = (saved as Partial<ResumeMarcheRisques>).resume?.retire ?? [];
+  const complet: ResumeMarcheRisques = {
+    ...base,
+    ...(data === undefined ? {} : { data }),
+    resume: { version: RESUME_MARCHE_VERSION, retire: [...deja, ...retire].slice(0, 50) },
+  };
+  if (JSON.stringify(complet).length <= MARCHE_BUDGET_OCTETS) return complet;
+  const d = (data ?? {}) as Record<string, unknown>;
+  return {
+    ...base,
+    data: sansIndefinis({ version: d.version, meta: d.meta, scores: d.scores }),
+    resume: { version: RESUME_MARCHE_VERSION, retire: [...deja, ...retire, "data (budget 64 Ko dépassé)"].slice(0, 50), reduitAuxScores: true },
+  };
+}
+
 export function dealVersLigne(snap: MarchandSnapshotV1, deal: MarchandDeal, userId: string): LigneDealAEcrire {
   const id = deal.id;
   return {
@@ -73,7 +150,7 @@ export function dealVersLigne(snap: MarchandSnapshotV1, deal: MarchandDeal, user
     execution: sansIndefinis(snap.executionByDeal?.[id] ?? null),
     sortie: sansIndefinis(snap.sortieByDeal?.[id] ?? null),
     due_diligence: sansIndefinis(snap.dueDiligenceByDeal?.[id] ?? null),
-    marche_risques: sansIndefinis(snap.marcheRisquesByDeal?.[id] ?? null),
+    marche_risques: resumerMarcheRisques(snap.marcheRisquesByDeal?.[id] ?? null),
     version_schema: VERSION_SCHEMA_DEALS,
     maj_client_le: dateOuNull(deal.updatedAt),
   };
