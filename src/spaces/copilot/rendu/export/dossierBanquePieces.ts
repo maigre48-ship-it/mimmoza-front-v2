@@ -11,10 +11,15 @@
 // Sans aucune pièce déclarée, rien ne change (dossierBanque.ts garde exactement sa sortie d'avant). Module PUR.
 // BANQUE-INTEGRATION-1 : seuil et formule du taux de pré-commercialisation définis UNE fois dans
 // dossierBanqueFinancement.ts (SEUILS_COMITE) et réexportés ici ; annexes A et B non numérotées, après la section 12.
+// BANQUE-LOTS-1 : annexe A, pièce « Pré-commercialisation » — tableau « Grille de prix et état de commercialisation »
+// (lots déclarés, totaux et taux CALCULÉS), « déclaré par l'utilisateur le … — état notarié des réservations à
+// joindre » ; avec une grille, le taux de la grille remplace celui du montant global déclaré (qui reste un repli) ;
+// écarts grille ↔ bilan (surfaces, prix moyen au m², taux) signalés au-delà du seuil de vigilance Mimmoza.
 // =============================================================================
 import { dateFr, eur, grouper, pct, type ElementDocument, type SectionDocument } from './documentExport.ts';
 import { SEUIL_PRECOMMERCIALISATION_PCT, tauxPrecommercialisation } from './dossierBanqueFinancement.ts';
 import {
+  etatCommercialisation, LIB_FINANCEMENT_ACQUEREUR, LIB_STATUT_LOT, mentionGrille, type LotDeclare,
   aucunePiece, champsDeLaPiece, definitionPiece, delaisRecours, detailsManquants, estDateIso, incoherences, LIB_GARANTIES, LIB_STATUT_OPERATION,
   MENTION_DATE_RECOURS, mentionDeclaration, PIECES, pieceRenseignee, REFERENCES_DELAIS_RECOURS, valeurLisible, type ClePiece, type PiecesDeclarees,
 } from './piecesDeclarees.ts';
@@ -76,9 +81,73 @@ const statutLigne = (p: PiecesDeclarees, c: ClePiece) => `${mentionDeclaration(p
 const lignesPiece = (p: PiecesDeclarees, c: ClePiece): string[][] =>
   champsDeLaPiece(c).flatMap((f) => { const v = valeurLisible(p, f.cle); return v === null ? [] : [[f.libelle.replace(/\s*\((€|%|€ TTC)\)$/, ''), v, statutLigne(p, c)]]; });
 
+// ── BANQUE-LOTS-1 — Grille de prix : taux, montant retenu, écarts avec le bilan ──
+const surfaceLisible = (x: number) => `${grouper(x, Number.isInteger(x) ? 0 : Number.isInteger(x * 10) ? 1 : 2)} m²`;
+/** Taux de pré-commercialisation de la GRILLE : montant réservé (lots réservés + actés) ÷ CA TTC du bilan ; null sans grille. */
+export function tauxGrille(p: PiecesDeclarees | null | undefined, caTtc: number | null | undefined): number | null {
+  if (!p?.lots?.length) return null;
+  const m = etatCommercialisation(p.lots).montantReserveTtc;
+  return m === null ? null : tauxPrecommercialisation(m, caTtc);
+}
+/**
+ * Montant réservé RETENU pour la pré-commercialisation : celui de la grille (calculé) quand elle existe, sinon le
+ * montant global déclaré (repli, comme avant BANQUE-LOTS-1). Sert au raccord de dossierBanqueFinancement.ts.
+ */
+export function montantReserveRetenu(p: PiecesDeclarees | null | undefined): { montant: number | undefined; origine: 'grille' | 'declare' | null } {
+  if (p?.lots?.length) { const m = etatCommercialisation(p.lots).montantReserveTtc; if (m !== null) return { montant: m, origine: 'grille' }; }
+  return typeof p?.reservationsMontant === 'number' ? { montant: p.reservationsMontant, origine: 'declare' } : { montant: undefined, origine: null };
+}
+/** Écarts tolérés avant signalement (seuil de vigilance Mimmoza, BANQUE-LOTS-1) : 1 % (surfaces, prix au m²) et 1 point (taux). */
+export const SEUILS_ECART_GRILLE: { readonly surfacePct: number; readonly prixM2Pct: number; readonly tauxPoints: number } = Object.freeze({ surfacePct: 1, prixM2Pct: 1, tauxPoints: 1 });
+/** Données du bilan Mimmoza utiles à la comparaison (toutes facultatives : absentes, la comparaison est dite non faite). */
+export interface BilanPourGrille { readonly caTtc?: number | null; readonly shabM2?: number | null }
+/**
+ * Comparaisons grille ↔ bilan, faites par le code. `ecarts` : écarts au-delà du seuil de vigilance Mimmoza, signalés,
+ * jamais corrigés ; `nonFaites` : comparaisons impossibles (donnée non renseignée), dites telles quelles.
+ * Taux : le taux de la grille FAIT FOI ; le taux du montant global déclaré (ou la part déclarée) n'est qu'un repli.
+ */
+export function ecartsGrilleBilan(p: PiecesDeclarees | null | undefined, bilan: BilanPourGrille = {}): { ecarts: string[]; nonFaites: string[] } {
+  const lots = p?.lots ?? [];
+  const ecarts: string[] = []; const nonFaites: string[] = [];
+  if (!lots.length) return { ecarts, nonFaites };
+  const e = etatCommercialisation(lots);
+  const tauxPct = tauxGrille(p, bilan.caTtc);
+  const shab = typeof bilan.shabM2 === 'number' && Number.isFinite(bilan.shabM2) && bilan.shabM2 > 0 ? bilan.shabM2 : null;
+  const ca = typeof bilan.caTtc === 'number' && Number.isFinite(bilan.caTtc) && bilan.caTtc > 0 ? bilan.caTtc : null;
+  const S = SEUILS_ECART_GRILLE;
+  const ecartPct = (a: number, b: number) => Math.round(((a - b) / b) * 1000) / 10;
+  const signe = (x: number) => `${x > 0 ? '+' : ''}${grouper(x, Number.isInteger(x) ? 0 : 1)} %`;
+  if (!shab) nonFaites.push('Surfaces : SHAB du bilan non renseignée — comparaison avec la grille non faite');
+  else if (e.surfaceTotaleM2 === null) nonFaites.push(`Surfaces : surface habitable non renseignée pour ${e.lotsSansSurface} lot(s) — comparaison avec la SHAB du bilan non faite`);
+  else {
+    const x = ecartPct(e.surfaceTotaleM2, shab);
+    if (Math.abs(x) > S.surfacePct) ecarts.push(`Grille de prix : somme des surfaces habitables des lots (${surfaceLisible(e.surfaceTotaleM2)}) différente de la SHAB du bilan Mimmoza (${surfaceLisible(shab)}) : écart de ${signe(x)}, au-delà du seuil de vigilance Mimmoza de ${S.surfacePct} %.`);
+  }
+  const prixBilan = shab && ca ? Math.round(ca / shab) : null;
+  if (prixBilan === null) nonFaites.push('Prix au m² : CA TTC ou SHAB du bilan non renseigné — comparaison avec la grille non faite');
+  else if (e.prixMoyenM2Ttc === null) nonFaites.push('Prix au m² : aucun lot avec prix et surface — comparaison avec le bilan non faite');
+  else {
+    const x = ecartPct(e.prixMoyenM2Ttc, prixBilan);
+    const base = e.lotsPrixEtSurface < e.nbLots ? ` (moyenne sur ${e.lotsPrixEtSurface} lot(s) sur ${e.nbLots} ayant un prix et une surface)` : '';
+    if (Math.abs(x) > S.prixM2Pct) ecarts.push(`Grille de prix : prix moyen TTC au m² des lots (${eur(e.prixMoyenM2Ttc)}/m²${base}) différent du prix moyen TTC au m² retenu au bilan Mimmoza (CA TTC ÷ SHAB : ${eur(prixBilan)}/m²) : écart de ${signe(x)}, au-delà du seuil de vigilance Mimmoza de ${S.prixM2Pct} %.`);
+  }
+  if (tauxPct !== null) {
+    const tauxGlobal = tauxPrecommercialisation(p?.reservationsMontant, bilan.caTtc);
+    const repli = tauxGlobal !== null ? { v: tauxGlobal, lib: `taux calculé sur le montant global des réservations déclaré (${eur(p?.reservationsMontant)})` }
+      : typeof p?.reservationsPctCa === 'number' ? { v: p.reservationsPctCa, lib: 'part du chiffre d’affaires déclarée' } : null;
+    if (repli && Math.abs(repli.v - tauxPct) > S.tauxPoints)
+      ecarts.push(`Pré-commercialisation : taux calculé sur la grille de prix (${pct(tauxPct)}) différent de plus de ${S.tauxPoints} point du ${repli.lib} (${pct(repli.v)}) — le taux de la grille fait foi.`);
+  }
+  if (e.lotsReservesSansPrix) ecarts.push(`Pré-commercialisation : ${e.lotsReservesSansPrix} lot(s) réservé(s) ou acté(s) sans prix déclaré — montant réservé et taux sous-évalués d’autant.`);
+  return { ecarts, nonFaites };
+}
+
+
 export interface ContexteCalcule {
   /** Chiffre d'affaires TTC du bilan complet du moteur (null : pas de bilan complet). */
   readonly caTtc?: number | null;
+  /** BANQUE-LOTS-1 : SHAB du programme du bilan (comparaison avec la grille ; absente : comparaison dite non faite). */
+  readonly shabM2?: number | null;
   /** BANQUE-INTEGRATION-1 : l'apport déclaré sert au ratio fonds propres / prix de revient de la section 7. */
   readonly apportDeclareUtilise?: boolean;
 }
@@ -104,6 +173,10 @@ export function sectionPiecesDeclarees(p: PiecesDeclarees, ctx: ContexteCalcule 
       el.push({ type: 'puces', discret: true, items: [...REFERENCES_DELAIS_RECOURS,
         'Calcul indicatif : il ne tient compte ni d’un affichage interrompu ou irrégulier, ni des règles de computation des délais (jours fériés, délais francs), ni d’un recours éventuel ; seule une attestation de non-recours et de non-retrait fait foi.'] });
       if (def.justificatif) el.push({ type: 'paragraphe', ton: 'discret', texte: `Justificatif à joindre : ${def.justificatif}.` });
+      continue;
+    }
+    if (c === 'precommercialisation' && p.lots?.length) {
+      el.push(...elementsGrille(p, ctx, lignes, alertes));
       continue;
     }
     if (c === 'precommercialisation') {
@@ -163,4 +236,61 @@ export function sectionPorteur(p: PiecesDeclarees): SectionDocument | null {
   const inc = incoherences(p).filter(estIncoherencePorteur);
   if (inc.length) el.push({ type: 'encadre', ton: 'alerte', lignes: [`Incohérences signalées (${inc.length}), non corrigées — à vérifier avec les pièces :`, ...inc] });
   return { titre: TITRE_SECTION_PORTEUR, elements: el };
+}
+
+/** Grille de prix : cellule « Statut » (désistement compris). */
+const statutLot = (l: LotDeclare) => {
+  const s = l.statut ? LIB_STATUT_LOT[l.statut] : 'non renseigné';
+  return l.dateDesistement ? `${s} (désistement du ${dateFr(l.dateDesistement)})` : s;
+};
+/**
+ * BANQUE-LOTS-1 — pièce « Pré-commercialisation » avec grille : valeurs déclarées, taux de la grille (fait foi), repli
+ * du montant global déclaré (affiché, non retenu), seuil de vigilance Mimmoza, grille par lot, état de commercialisation.
+ */
+function elementsGrille(p: PiecesDeclarees, ctx: ContexteCalcule, lignes: string[][], alertes: string[]): ElementDocument[] {
+  const lots = p.lots ?? [];
+  const e = etatCommercialisation(lots);
+  const taux = tauxGrille(p, ctx.caTtc);
+  const el: ElementDocument[] = [];
+  const mention = mentionGrille(p);
+  if (taux !== null) {
+    lignes.push(['Taux de pré-commercialisation calculé (grille de prix)', pct(taux), `calcul Mimmoza : montant réservé de la grille (${eur(e.montantReserveTtc)}, lots réservés et actés) ÷ chiffre d’affaires TTC du bilan Mimmoza (${eur(ctx.caTtc)})`]);
+    lignes.push(['Seuil de vigilance Mimmoza', pct(SEUIL_PRECOMMERCIALISATION_PCT), taux < SEUIL_PRECOMMERCIALISATION_PCT ? 'taux calculé inférieur au seuil' : 'taux calculé égal ou supérieur au seuil']);
+    if (taux < SEUIL_PRECOMMERCIALISATION_PCT) alertes.push(`Pré-commercialisation : ${pct(taux)} du chiffre d’affaires TTC du bilan (grille de prix), inférieure au seuil de vigilance Mimmoza de ${pct(SEUIL_PRECOMMERCIALISATION_PCT)}.`);
+  } else {
+    lignes.push(['Taux de pré-commercialisation calculé (grille de prix)', 'non calculé', e.montantReserveTtc === null ? 'prix des lots réservés ou actés non renseignés' : 'chiffre d’affaires TTC du bilan non renseigné']);
+  }
+  const tauxGlobal = tauxPrecommercialisation(p.reservationsMontant, ctx.caTtc);
+  if (tauxGlobal !== null) lignes.push(['Taux sur le montant global déclaré (repli, non retenu)', pct(tauxGlobal), 'la grille de prix déclarée fait foi ; le montant global ne sert qu’en l’absence de grille']);
+  el.push({ type: 'tableau', titre: definitionPiece('precommercialisation').libelle, tete: ['Élément', 'Valeur', 'Statut'], lignes });
+  // Grille par lot (valeurs déclarées telles quelles) et ligne de total (calcul Mimmoza).
+  const nr = 'non renseigné';
+  el.push({ type: 'tableau', titre: 'Grille de prix et état de commercialisation', tete: ['Lot', 'Typologie', 'Étage', 'Surface habitable', 'Annexes / stationnement', 'Prix TTC', 'Statut', 'Date de réservation', 'Financement de l’acquéreur'],
+    lignes: [...lots.map((l) => [l.numero ?? nr, l.typologie ?? 'non renseignée', l.etage ?? nr, typeof l.surfaceM2 === 'number' ? surfaceLisible(l.surfaceM2) : 'non renseignée',
+      l.annexes ?? 'non renseignées', typeof l.prixTtc === 'number' ? eur(l.prixTtc) : nr, statutLot(l), l.dateReservation ? dateFr(l.dateReservation) : 'non renseignée',
+      l.financementAcquereur ? LIB_FINANCEMENT_ACQUEREUR[l.financementAcquereur] : nr]),
+    ['Total', `${grouper(e.nbLots)} lot${e.nbLots > 1 ? 's' : ''}`, '', e.surfaceTotaleM2 !== null ? surfaceLisible(e.surfaceTotaleM2) : `incomplète (${e.lotsSansSurface} sans surface)`, '',
+      e.montantGrilleTtc !== null ? `${eur(e.montantGrilleTtc)}${e.lotsSansPrix ? ` (${e.lotsSansPrix} sans prix)` : ''}` : nr, `${grouper(e.nbReserves + e.nbActes)} réservé(s) ou acté(s)`, '', `${grouper(e.nbFinancementObtenu)} obtenu(s)`]],
+    derniereLigneTotal: true });
+  const etat: string[][] = [
+    ['Lots réservés', grouper(e.nbReserves), 'calcul Mimmoza sur la grille déclarée'],
+    ['Lots actés (acte de vente signé)', grouper(e.nbActes), 'calcul Mimmoza sur la grille déclarée'],
+    ['Lots optionnés', grouper(e.nbOptionnes), 'calcul Mimmoza sur la grille déclarée'],
+    ['Lots libres', grouper(e.nbLibres), 'calcul Mimmoza sur la grille déclarée'],
+    ...(e.nbSansStatut ? [['Lots sans statut', grouper(e.nbSansStatut), 'statut non renseigné']] : []),
+    ['Part des lots réservés ou actés', pct(e.partLotsReservesActesPct), `calcul Mimmoza : (réservés + actés) ÷ ${grouper(e.nbLots)} lot(s) de la grille`],
+    ['Montant réservé (lots réservés et actés)', eur(e.montantReserveTtc), e.lotsReservesSansPrix ? `calcul Mimmoza : somme des prix TTC déclarés ; ${e.lotsReservesSansPrix} lot(s) réservé(s) ou acté(s) sans prix, non compté(s)` : 'calcul Mimmoza : somme des prix TTC déclarés des lots réservés et actés'],
+    ['Taux de pré-commercialisation', taux !== null ? pct(taux) : 'non calculé', taux !== null ? 'calcul Mimmoza : montant réservé ÷ chiffre d’affaires TTC du bilan' : 'chiffre d’affaires TTC du bilan ou prix des lots réservés non renseigné'],
+    ['Prix moyen TTC au m² de la grille', e.prixMoyenM2Ttc !== null ? `${eur(e.prixMoyenM2Ttc)}/m²` : 'non calculé', e.prixMoyenM2Ttc !== null ? `calcul Mimmoza : somme des prix ÷ somme des surfaces (${e.lotsPrixEtSurface} lot(s) ayant les deux)` : 'aucun lot avec prix et surface'],
+    ['Financement de l’acquéreur obtenu', `${grouper(e.nbFinancementObtenu)} sur ${grouper(e.nbReserves + e.nbActes)}`, 'lots réservés ou actés dont le financement est déclaré obtenu'],
+    ['Désistements déclarés', grouper(e.nbDesistements), 'déclaré par l’utilisateur'],
+  ];
+  el.push({ type: 'tableau', titre: 'État de commercialisation (calcul Mimmoza sur la grille déclarée)', tete: ['Élément', 'Valeur', 'Statut'], lignes: etat });
+  el.push({ type: 'paragraphe', ton: 'fort', texte: `Grille de prix et état de commercialisation : ${mention}.` });
+  const ec = ecartsGrilleBilan(p, { caTtc: ctx.caTtc, shabM2: ctx.shabM2 });
+  alertes.push(...ec.ecarts);
+  if (ec.nonFaites.length) el.push({ type: 'puces', discret: true, items: ec.nonFaites });
+  const def = definitionPiece('precommercialisation');
+  if (def.justificatif) el.push({ type: 'paragraphe', ton: 'discret', texte: `Justificatif à joindre : ${def.justificatif}.` });
+  return el;
 }
