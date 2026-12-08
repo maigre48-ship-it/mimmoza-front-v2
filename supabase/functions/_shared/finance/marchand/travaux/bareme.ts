@@ -2,8 +2,8 @@
 // MARCHAND-BILAN-1 : déplacé depuis src/spaces/investisseur/services/travauxPricing.config.ts.
 //
 // BILAN-INDICES-2 — BARÈME RÉNOVATION UNIQUE de Mimmoza (simulateur de travaux, bilan marchand ET couts-renovation-v1).
-//   Valeur : T3 2026, montants HT, fourni-posé. Non indexé (option décrite dans le journal BILAN-INDICES-2 : IPEA Insee
-//   ou BT01) : à recaler à chaque révision.
+//   Valeur : T3 2026, montants HT, fourni-posé. BILAN-INDICES-3 (décision d'Albé du 08/12/2026) : actualisé sur l'IPEA
+//   Insee « Résidentiel » (idbank 011779962, trimestriel) vers la dernière valeur publiée — voir IPEA_RESIDENTIEL.
 //   Recalage poste par poste pour que les totaux (gamme standard, complexité 1, aléas compris, appartement 40–80 m²,
 //   options du « profil de référence » de chaque niveau, PROFILS_NIVEAU ci-dessous) tombent dans les fourchettes €
 //   HT/m² VALIDÉES PAR ALBÉ LE 08/12/2026 (FOURCHETTES_NIVEAU_HT_M2). Les prix unitaires restent une ESTIMATION
@@ -20,7 +20,83 @@ import type { LotPricing, Price3, RegionTravaux, RenovationLevel, TravauxOptions
 
 /** Date de valeur du barème (BILAN-INDICES-2). */
 export const BAREME_TRAVAUX_DATE_VALEUR = "2026-T3";
-export const BAREME_TRAVAUX_VERSION = "bareme-renovation-2026-T3-v2";
+export const BAREME_TRAVAUX_VERSION = "bareme-renovation-2026-T3-v3";
+
+/**
+ * BILAN-INDICES-3 — IPEA Insee : indice des prix de l'entretien-amélioration des bâtiments, RÉSIDENTIEL (logement),
+ * CPF 43 hors 43.1, base 100 en 2021. Série BDM idbank 011779962, TRIMESTRIELLE (il n'existe pas de série mensuelle :
+ * l'actualisation se fait au trimestre). Valeurs lues le 08/12/2026 par l'API SDMX de l'Insee
+ * (https://bdm.insee.fr/series/sdmx/data/SERIES_BDM/011779962, LAST_UPDATE 2026-11-26).
+ * statut : « definitif » (OBS_STATUS A) ou « provisoire » (OBS_STATUS P, révisable par l'Insee).
+ * Aucune valeur n'est estimée : un trimestre absent de la table n'est pas actualisé.
+ */
+export const IPEA_RESIDENTIEL = {
+  idbank: "011779962",
+  libelle: "Indice des prix de l'entretien-amélioration des bâtiments - Résidentiel - IPEA (CPF 43 hors 43.1) - Base 2021",
+  frequence: "trimestrielle",
+  url: "https://bdm.insee.fr/series/sdmx/data/SERIES_BDM/011779962",
+  luLe: "2026-12-08",
+  miseAJourInsee: "2026-11-26",
+  valeurs: {
+    "2024-T1": { valeur: 117.1, statut: "definitif" },
+    "2024-T2": { valeur: 117.2, statut: "definitif" },
+    "2024-T3": { valeur: 117.3, statut: "definitif" },
+    "2024-T4": { valeur: 117.4, statut: "definitif" },
+    "2025-T1": { valeur: 117.9, statut: "definitif" },
+    "2025-T2": { valeur: 118.5, statut: "definitif" },
+    "2025-T3": { valeur: 118.5, statut: "definitif" },
+    "2025-T4": { valeur: 118.8, statut: "definitif" },
+    "2026-T1": { valeur: 119.9, statut: "provisoire" },
+    "2026-T2": { valeur: 121.1, statut: "provisoire" },
+    "2026-T3": { valeur: 121.4, statut: "provisoire" },
+  } as Readonly<Record<string, { readonly valeur: number; readonly statut: "definitif" | "provisoire" }>>,
+} as const;
+
+/** Dernier trimestre IPEA publié et lu (08/12/2026). */
+export const DERNIER_TRIMESTRE_IPEA = "2026-T3";
+
+export interface ActualisationIpea {
+  readonly de: string; readonly vers: string; readonly indiceDe: number; readonly indiceVers: number;
+  readonly coef: number; readonly mention: string;
+}
+
+/**
+ * Coefficient d'actualisation du barème (valeur BAREME_TRAVAUX_DATE_VALEUR) vers un trimestre IPEA (défaut : le
+ * dernier publié). Trimestre inconnu → coefficient 1 et mention explicite (aucune valeur inventée).
+ */
+export function actualisationIpea(vers: string = DERNIER_TRIMESTRE_IPEA): ActualisationIpea {
+  const de = BAREME_TRAVAUX_DATE_VALEUR;
+  const a = IPEA_RESIDENTIEL.valeurs[de], b = IPEA_RESIDENTIEL.valeurs[vers];
+  const src = `Insee, IPEA résidentiel, idbank ${IPEA_RESIDENTIEL.idbank} (API SDMX, lu le 08/12/2026)`;
+  if (!a || !b) return { de, vers, indiceDe: a?.valeur ?? NaN, indiceVers: b?.valeur ?? NaN, coef: 1, mention: `IPEA ${vers} non publié ou non lu : barème non actualisé (valeur ${de}). ${src}` };
+  const coef = Math.round((b.valeur / a.valeur) * 10000) / 10000;
+  const prov = b.statut === "provisoire" ? ", provisoire" : "";
+  const v = (x: number) => String(x).replace(".", ",");
+  return {
+    de, vers, indiceDe: a.valeur, indiceVers: b.valeur, coef,
+    mention: vers === de
+      ? `barème en valeur ${de} = dernier IPEA publié (${v(b.valeur)}${prov}) : actualisation × 1. ${src}`
+      : `barème actualisé de ${de} (IPEA ${v(a.valeur)}) à ${vers} (IPEA ${v(b.valeur)}${prov}) : × ${v(coef)}. ${src}`,
+  };
+}
+
+/**
+ * BILAN-INDICES-3 (décision d'Albé du 08/12/2026) — forfait « pack cuisine » NEUVE COMPLÈTE selon la surface du
+ * logement, gamme standard, € HT : moins de 45 m² → 7 500 ; de 45 à 80 m² → 8 500 ; au-delà de 80 m² → 9 500 (prix
+ * du catalogue, inchangé). Éco et premium suivent dans le même rapport que le standard (règle de BILAN-INDICES-2,
+ * arrondi à 5 €). Surface inconnue (0) → prix du catalogue.
+ */
+export const FORFAITS_CUISINE_SURFACE: ReadonlyArray<{ readonly jusquA: number; readonly prix: Readonly<Price3> }> = [
+  { jusquA: 45, prix: { eco: 3555, standard: 7500, premium: 14210 } },   // surface < 45 m²
+  { jusquA: 80, prix: { eco: 4025, standard: 8500, premium: 16105 } },   // 45 ≤ surface ≤ 80 m²
+];
+export function prixPackCuisine(surfaceM2: number): Price3 {
+  const base = prixPoste("cuisine_pack")!;
+  if (!(surfaceM2 > 0)) return base;
+  if (surfaceM2 < 45) return FORFAITS_CUISINE_SURFACE[0].prix;
+  if (surfaceM2 <= 80) return FORFAITS_CUISINE_SURFACE[1].prix;
+  return base;
+}
 
 /**
  * Fourchettes € HT/m² habitable par niveau et par zone, VALIDÉES PAR ALBÉ LE 08/12/2026 (valeur T3 2026, appartement
@@ -45,6 +121,21 @@ export const LIBELLES_NIVEAU: Readonly<Record<RenovationLevel, string>> = {
  */
 export const COEFFICIENTS_REGIONAUX_TRAVAUX: Readonly<Record<RegionTravaux, number>> = { province: 1, idf: 1.18, paris: 1.5 };
 export const MENTION_COEFFICIENT_REGIONAL = "coefficient régional à confirmer (non sourcé, validé par Albé le 08/12/2026)";
+/** BILAN-INDICES-3 : sortie quand le code commune est absent ou invalide. */
+export const MENTION_ZONE_INCONNUE = "zone inconnue : tarif province";
+
+/** Code commune INSEE exploitable (5 chiffres, ou 2A/2B + 3 chiffres) ? */
+export function codeCommuneValide(codeCommune: string | null | undefined): boolean {
+  return /^(\d{5}|2[AB]\d{3})$/.test(String(codeCommune ?? "").trim().toUpperCase());
+}
+
+/** Libellé de zone pour les sorties : « zone inconnue : tarif province » sans code commune exploitable. */
+export function mentionZoneTravaux(codeCommune: string | null | undefined): string {
+  if (!codeCommuneValide(codeCommune)) return MENTION_ZONE_INCONNUE;
+  const { region, coef } = coefficientRegionalTravaux(codeCommune);
+  const nom = region === "paris" ? "Paris" : region === "idf" ? "Île-de-France" : "province";
+  return `zone ${nom} (code commune ${String(codeCommune).trim().toUpperCase()}, × ${String(coef).replace(".", ",")})`;
+}
 
 /** Zone depuis le code commune INSEE (5 caractères) : 75 → Paris ; 77, 78, 91–95 → Île-de-France ; sinon province. */
 export function regionDepuisCodeCommune(codeCommune: string | null | undefined): RegionTravaux {
@@ -68,8 +159,11 @@ const AUCUNE: TravauxOptionsSimple = {
 /**
  * Profil de référence (options du mode simple) de chaque niveau : base du recalage et du forfait global de
  * couts-renovation-v1. Partielle = cuisine OU salle de bains + électricité partielle ; complète = tous corps d'état
- * intérieurs sans structure (cuisine reprise partiellement : le forfait cuisine de 9 500 € HT est figé par le test
- * bilan.test.ts et une cuisine neuve complète sort la complète de sa fourchette sous 60 m²) ; lourde = complète + cloisons (ajoutées par le niveau), menuiseries, isolation.
+ * intérieurs sans structure ; lourde = complète + cloisons (ajoutées par le niveau), menuiseries, isolation.
+ * BILAN-INDICES-3 : Albé a choisi le 08/12/2026 une cuisine neuve COMPLÈTE dans la complète, avec un forfait cuisine
+ * selon la surface (prixPackCuisine). Vérification faite : même à 7 500 € HT sous 45 m², la complète à 40 m² sort de sa
+ * fourchette (1 285 / 1 516 / 1 928 € HT/m² pour 1 200 / 1 400 / 1 800). La cuisine du profil de la complète reste donc
+ * « partial » EN ATTENTE D'ARBITRAGE (journal BILAN-INDICES-3, question 1) ; le forfait par surface s'applique partout.
  */
 export const PROFILS_NIVEAU: Readonly<Record<RenovationLevel, TravauxOptionsSimple>> = {
   refresh: AUCUNE,

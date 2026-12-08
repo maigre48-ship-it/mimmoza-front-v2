@@ -5162,6 +5162,8 @@ async function executeToolLieu(
   // FAISABILITE-VARIANTES-1 (interrupteur COPILOT_VARIANTES_PROGRAMME) : calcul pur, aucun débit, aucune lecture.
   if (name === OUTIL_VARIANTES_PROGRAMME && variantesProgrammeActif((k) => Deno.env.get(k))) return executerComparerProgrammes(input) as ToolResult;
   // INTÉGRATION 14 (interrupteur COPILOT_BILAN_MARCHAND) : moteur unique du bilan marchand, calcul pur, aucun débit.
+  // BILAN-INDICES-3 : le barème travaux reçoit le code commune du bien (contexte) si le modèle ne l'a pas transmis.
+  if (name === OUTIL_BILAN_MARCHAND) input = avecCodeCommuneTravaux(input, ctx);
   if (name === OUTIL_BILAN_MARCHAND && bilanMarchandActif((k) => Deno.env.get(k))) return executerOutilBilanMarchand(input) as ToolResult;
   switch (name) {
     case 'get_suivi_projet': return await toolSuiviProjet(ctx, auth);
@@ -7224,6 +7226,26 @@ async function toolCoutsConstruction(input: Record<string, unknown>, ctx: Mimmoz
   }
 }
 
+/**
+ * BILAN-INDICES-3 — code commune INSEE du bien pour le barème rénovation (coefficient régional), SANS appel réseau :
+ * entrée du modèle (code_commune / code_insee), parcelle du contexte (dont IDU), puis code_insee de la page.
+ * Aucun paramètre ajouté aux schémas d'outils (goldens inchangés) ; forme invalide → undefined (tarif province).
+ */
+function codeCommuneTravaux(input: Record<string, unknown>, ctx: MimmozaContext): string | undefined {
+  const tb = (input.travaux_bareme && typeof input.travaux_bareme === 'object') ? input.travaux_bareme as Record<string, unknown> : {};
+  const c = str(tb.code_commune) ?? str(input.code_commune) ?? resolveParcelRef(input, ctx).code_insee ?? (ctx as ContexteAvecChampsPage).code_insee;
+  const v = c?.trim().toUpperCase();
+  return v && /^(\d{5}|2[AB]\d{3})$/.test(v) ? v : undefined;
+}
+
+/** BILAN-INDICES-3 — complète travaux_bareme.code_commune (calculer_bilan_marchand) depuis le contexte, sans muter l'entrée. */
+function avecCodeCommuneTravaux(input: Record<string, unknown>, ctx: MimmozaContext): Record<string, unknown> {
+  const tb = input.travaux_bareme;
+  if (!tb || typeof tb !== 'object' || str((tb as Record<string, unknown>).code_commune)) return input;
+  const code = codeCommuneTravaux(input, ctx);
+  return code ? { ...input, travaux_bareme: { ...(tb as Record<string, unknown>), code_commune: code } } : input;
+}
+
 // ─── get_couts_renovation (branché sur couts-renovation-v1 via COPILOT_FN_COUTS_RENOVATION) ──
 // Barème rénovation interne, poste par poste. Calcul DÉTERMINISTE côté fonction :
 // le LLM lit l'état sur les photos, transmet les postes ; il restitue sans recalculer.
@@ -7238,6 +7260,8 @@ async function toolCoutsRenovation(input: Record<string, unknown>, ctx: MimmozaC
   const body = {
     surface_habitable_m2:
       num(input.surface_habitable_m2) ?? ctx.surface ?? (ctx as ContexteAvecChampsPage).plan_surface_retenue_m2 ?? undefined,
+    // BILAN-INDICES-3 : code commune du bien (contexte) → coefficient régional ; absent → « zone inconnue : tarif province ».
+    code_commune: codeCommuneTravaux(input, ctx),
     gamme: str(input.gamme) ?? undefined,
     alea_pct: num(input.alea_pct) ?? undefined,
     restructuration: input.restructuration === true ? true : undefined,

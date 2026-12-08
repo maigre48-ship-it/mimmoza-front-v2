@@ -295,6 +295,11 @@ export interface ComputedTravaux {
   /** Zone et coefficient régional appliqués (BILAN-INDICES-2 ; province = 1 si le code commune est absent). */
   region?: RegionTravaux;
   coefRegional?: number;
+  /** BILAN-INDICES-3 : false sans code commune exploitable (tarif province) ; mentionZone le dit en clair. */
+  zoneConnue?: boolean;
+  mentionZone?: string;
+  /** BILAN-INDICES-3 : actualisation IPEA Insee appliquée (coefficient, trimestres, indices, source). */
+  actualisationIpea?: { de: string; vers: string; indiceDe: number; indiceVers: number; coef: number; mention: string };
 
   lots: ComputedLot[];
 }

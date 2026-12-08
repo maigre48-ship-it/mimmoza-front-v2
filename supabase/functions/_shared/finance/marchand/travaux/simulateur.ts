@@ -13,7 +13,7 @@ import type {
   RegionTravaux,
   TravauxSimulationV1,
 } from "./types.ts";
-import { TRAVAUX_PRICING_V1, coefficientRegionalTravaux } from "./bareme.ts";
+import { TRAVAUX_PRICING_V1, actualisationIpea, coefficientRegionalTravaux, codeCommuneValide, mentionZoneTravaux, prixPackCuisine } from "./bareme.ts";
 
 type PricingIndex = Map<PricingItemCode, { lot: { code: LotCode; label: string }; label: string; unit: QuantityUnit; prices: Price3 }>;
 
@@ -326,8 +326,10 @@ function computeSimpleLots(sim: TravauxSimulationV1): ComputedLot[] {
   // ── Cuisine / SDB ─────────────────────────────────────────────────
   const cuisFactor = triToFactor(sim.options.cuisineRefaire);
   if (cuisFactor > 0) {
+    // BILAN-INDICES-3 : forfait cuisine neuve selon la surface du logement (< 45 / 45–80 / > 80 m²).
     const l = lineFromPricing("cuisine_pack", 1, range);
-    if (l) addLine(lotsMap, l.meta.lot.code, l.meta.lot.label, "cuisine_pack", l.meta.label, l.meta.unit, 1, l.unitPrice, l.amount * cuisFactor);
+    const pCu = getUnitPrice(prixPackCuisine(surface), range);
+    if (l) addLine(lotsMap, l.meta.lot.code, l.meta.lot.label, "cuisine_pack", l.meta.label, l.meta.unit, 1, pCu, pCu * cuisFactor);
     const lp = lineFromPricing("cuisine_pose", 1, range);
     if (lp) addLine(lotsMap, lp.meta.lot.code, lp.meta.lot.label, "cuisine_pose", lp.meta.label, lp.meta.unit, 1, lp.unitPrice, lp.amount * cuisFactor);
   }
@@ -355,6 +357,7 @@ function computeSimpleLots(sim: TravauxSimulationV1): ComputedLot[] {
 
 function computeExpertLots(sim: TravauxSimulationV1): ComputedLot[] {
   const range = sim.range;
+  const surfaceLogement = computeSurfaceFromPieces(sim);
   const lotsMap = new Map<LotCode, ComputedLot>();
 
   {
@@ -370,7 +373,8 @@ function computeExpertLots(sim: TravauxSimulationV1): ComputedLot[] {
       if (qty <= 0) continue;
       const m = PRICING_INDEX.get(li.itemCode);
       if (!m) continue;
-      const unitPrice = getUnitPrice(m.prices, range);
+      // BILAN-INDICES-3 : pack cuisine au forfait de la surface du logement (somme des pièces).
+      const unitPrice = li.itemCode === "cuisine_pack" ? getUnitPrice(prixPackCuisine(surfaceLogement), range) : getUnitPrice(m.prices, range);
       const amount = qty * unitPrice;
       addLine(lotsMap, m.lot.code, m.lot.label, li.itemCode, m.label, m.unit, qty, unitPrice, amount);
     }
@@ -398,7 +402,9 @@ export function computeTravauxSimulation(sim: TravauxSimulationV1): ComputedTrav
   const complexityCoef = computeComplexityCoef(sim.complexity);
   // BILAN-INDICES-2 : coefficient régional (Paris / Île-de-France / province), appliqué UNE fois avec la complexité.
   const regional       = coefficientRegionalTravaux(sim.codeCommune);
-  const coefTotal      = complexityCoef * regional.coef;
+  // BILAN-INDICES-3 : actualisation IPEA (Insee, résidentiel) vers le dernier trimestre publié, appliquée avec le reste.
+  const ipea           = actualisationIpea();
+  const coefTotal      = complexityCoef * regional.coef * ipea.coef;
   const bufferPct      = typeof sim.bufferPct === "number"
     ? clamp(sim.bufferPct, 0.05, 0.3)
     : computeDefaultBufferPct(sim);
@@ -477,6 +483,9 @@ function finalizeComputed(
     complexityCoef: r2(complexityCoef),
     region: regional.region,
     coefRegional: regional.coef,
+    zoneConnue: codeCommuneValide(sim.codeCommune),
+    mentionZone: mentionZoneTravaux(sim.codeCommune),
+    actualisationIpea: actualisationIpea(),
     lots: lotsSorted.map((l) => ({
       ...l,
       amount: r2(l.amount),

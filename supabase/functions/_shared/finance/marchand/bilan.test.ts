@@ -164,13 +164,14 @@ test('Travaux au barème du simulateur du site (mode expert calculé à la main)
     ] }],
     updatedAt: '2026-12-07T00:00:00.000Z',
   } as unknown as TravauxSimulationV1;
-  // 50 × 75 + 130 × 32 + 9 500 + 450 + 400 + 600 × 0,6 = 18 620 ; × 1,10 aléas = 20 482 HT.
-  assert.equal(computeTravauxSimulation(sim).totalWithBuffer, 20_482);
+  // BILAN-INDICES-3 (accord explicite d'Albé du 08/12/2026) : pack cuisine au forfait de la surface, 50 m² → 8 500 € HT.
+  // 50 × 75 + 130 × 32 + 8 500 + 450 + 400 + 600 × 0,6 = 17 620 ; × 1,10 aléas = 19 382 HT.
+  assert.equal(computeTravauxSimulation(sim).totalWithBuffer, 19_382);
   const b = calculerBilanMarchand({ ...R1, travaux: { simulation: sim } });
-  assert.equal(b.travaux.totalHT, 20_482);
-  assert.equal(b.indicateurs.travauxRetenus, 24_578.4);       // TTC : revente exonérée
+  assert.equal(b.travaux.totalHT, 19_382);
+  assert.equal(b.indicateurs.travauxRetenus, 23_258.4);       // TTC : revente exonérée
   const taxe = calculerBilanMarchand({ ...R2, travaux: { simulation: sim, devis: [{ libelle: 'toiture', montantHT: 8_000 }] } });
-  assert.equal(taxe.indicateurs.travauxRetenus, 28_482);      // HT : revente taxée
+  assert.equal(taxe.indicateurs.travauxRetenus, 27_382);      // HT : revente taxée
 });
 
 test('Règles : toute règle non [H] porte une URL officielle ; toute hypothèse est marquée', () => {
