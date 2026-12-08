@@ -62151,6 +62151,39 @@ function fermerLeLongDesRideaux(pieces0, res, vue, ets, inc) {
   if (fermees) inc.push({ id: `inc-fermees-rideau-${vue}`, element: `niveau:${vue}`, gravite: "mineure", message: `${fermees} pi\xE8ce(s) ferm\xE9e(s) en prolongeant les murs int\xE9rieurs jusqu\u2019au mur-rideau (60 cm au plus) : murs dessin\xE9s jusqu\u2019\xE0 une bande int\xE9rieure de la fa\xE7ade vitr\xE9e ; l\u2019aire de la partie ferm\xE9e concorde avec la surface \xE9crite.` });
   return pieces;
 }
+function anneauTroue(ext0, trous0) {
+  const signe2 = (r5) => {
+    let s2 = 0;
+    for (let i = 0; i < r5.length; i++) {
+      const a3 = r5[i], b = r5[(i + 1) % r5.length];
+      s2 += a3.x * b.y - b.x * a3.y;
+    }
+    return s2;
+  };
+  const oriente = (r5, positif) => signe2(r5) > 0 === positif ? [...r5] : [...r5].reverse();
+  const coupe2 = (a3, b, c3, d3) => {
+    const o = (p3, q4, r5) => (q4.x - p3.x) * (r5.y - p3.y) - (q4.y - p3.y) * (r5.x - p3.x);
+    const d1 = o(c3, d3, a3), d22 = o(c3, d3, b), d32 = o(a3, b, c3), d4 = o(a3, b, d3);
+    return (d1 > 0 && d22 < 0 || d1 < 0 && d22 > 0) && (d32 > 0 && d4 < 0 || d32 < 0 && d4 > 0);
+  };
+  let anneau = oriente(ext0, true);
+  const trous = trous0.map((t) => oriente(t, false));
+  for (let n16 = 0; n16 < trous.length; n16++) {
+    const t = trous[n16];
+    const cotes = [];
+    for (const r5 of [anneau, ...trous.slice(n16)]) for (let i = 0; i < r5.length; i++) cotes.push([r5[i], r5[(i + 1) % r5.length]]);
+    const paires3 = [];
+    anneau.forEach((a3, i) => t.forEach((b, j) => paires3.push({ i, j, d: Math.hypot(b.x - a3.x, b.y - a3.y) })));
+    paires3.sort((x2, y2) => x2.d - y2.d);
+    const ok = paires3.slice(0, 400).find(({ i, j }) => {
+      const a3 = anneau[i], b = t[j];
+      return !cotes.some(([c3, d3]) => c3 !== a3 && d3 !== a3 && c3 !== b && d3 !== b && coupe2(a3, b, c3, d3));
+    });
+    if (!ok) return null;
+    anneau = [...anneau.slice(0, ok.i + 1), ...t.slice(ok.j), ...t.slice(0, ok.j + 1), anneau[ok.i], ...anneau.slice(ok.i + 1)];
+  }
+  return anneau;
+}
 var NOM_DE_NIVEAU = /^(?:(RDC|rez[- ]de[- ]chauss[ée]e)|R\s*\+\s*(\d{1,2})|R\s*-\s*(\d{1,2})|sous[- ]sol(?:\s*(\d{1,2}))?)(?:\s*\(?\s*double[- ]hauteur\s*\)?)?$/iu;
 function indexDuNomDeNiveau(t) {
   const m3 = NOM_DE_NIVEAU.exec(t.trim().replace(/\s+/g, " "));
@@ -62360,24 +62393,30 @@ function construireNiveaux(res, preps, ctx) {
         allege: V2(r2(o.hauteur.z0), hn, o.hauteur.provenance.source)
       };
     });
-    const zonesM = ctx.zones && prep?.zones?.length ? prep.zones.map((z2) => {
+    const zonesM = ctx.zones && prep?.zones?.length ? prep.zones.flatMap((z2) => {
       const r0 = z2.anneaux.reduce((b, x2) => aire6(x2) > aire6(b) ? x2 : b);
-      const r5 = r0.map((q4) => ({ x: q4.x * k2 + v2.alignement.dx, y: q4.y * k2 + v2.alignement.dy }));
-      return { r: r5, A: aire6(r5), calque: z2.calque, origine: z2.origine };
+      const versM = (q4) => ({ x: q4.x * k2 + v2.alignement.dx, y: q4.y * k2 + v2.alignement.dy });
+      const brut = { r: r0.map(versM), calque: z2.calque, origine: z2.origine, trous: 0 };
+      const dansR0 = z2.anneaux.filter((x2) => x2 !== r0 && x2.length >= 3 && aire6(x2) < aire6(r0) && x2.every((q4) => dedans3(q4, r0)));
+      const trous = dansR0.filter((x2) => !dansR0.some((y2) => y2 !== x2 && aire6(y2) > aire6(x2) && x2.every((q4) => dedans3(q4, y2))));
+      const r12 = trous.length ? anneauTroue(r0, trous) : null;
+      return [brut, ...r12 ? [{ r: r12.map(versM), calque: z2.calque, origine: z2.origine, trous: trous.length }] : []].map((x2) => ({ ...x2, A: aire6(x2.r) }));
     }).filter((z2) => z2.A >= 0.5) : [];
     const zonePour = (e) => {
       if (!e.surface) return null;
       const sv = e.surface.v;
       return zonesM.filter((z2) => dedans3(e.position, z2.r) && Math.abs(z2.A - sv) <= 0.1 * sv).sort((a3, b) => Math.abs(a3.A - sv) - Math.abs(b.A - sv))[0] ?? null;
     };
-    const srcZone = (z2) => `zone color\xE9e du local (calque \xAB ${z2.calque ?? "?"} \xBB, ${z2.origine}) : contour dessin\xE9 par le logiciel, aire ${fr4(z2.A)} m\xB2 concordante avec la surface \xE9crite`;
+    const srcZone = (z2) => `zone color\xE9e du local (calque \xAB ${z2.calque ?? "?"} \xBB, ${z2.origine}) : contour dessin\xE9 par le logiciel, aire ${fr4(z2.A)} m\xB2${z2.trous ? ` (anneau ext\xE9rieur moins ${z2.trous} trou(s) : \xEElot entour\xE9 par le local)` : ""} concordante avec la surface \xE9crite`;
     let parZone = 0;
     const parPiece = /* @__PURE__ */ new Map();
     const sansContour = [];
+    const horsNiveau = [];
     for (const e of ets) {
       const p3 = piecesLues.find((x2) => dedans3(e.position, x2.anneau));
       if (p3) parPiece.set(p3.id, [...parPiece.get(p3.id) ?? [], e]);
       else if (contourExt && dedans3(e.position, contourExt)) sansContour.push(e);
+      else if (e.surface) horsNiveau.push(e);
     }
     const pieces = [];
     const piece = (id, contour, e, nomD7a, surfCalc, geoNature, geoSource, rattachement = null) => {
@@ -62452,6 +62491,11 @@ function construireNiveaux(res, preps, ctx) {
       pieces.push(piece(`${v2.id}/hors-contour-${i + 1}`, null, e, null, null, "hypothese", "aucun contour ferm\xE9"));
       inc.push({ id: `inc-ouverte-${v2.id}-${i}`, element: `niveau:${v2.id}`, gravite: "importante", message: `Pi\xE8ce \xAB ${e.nom?.contenu ?? "?"} \xBB : son \xE9tiquette n\u2019est dans aucun contour ferm\xE9 reconnu, ni pr\xE8s d\u2019un contour dont l\u2019aire concorde (mur manquant ou ouvert).` });
     });
+    if (horsNiveau.length) {
+      const noms = horsNiveau.map((e) => `${e.code ?? e.nom?.contenu ?? "?"} ${fr4(e.surface.v)} m\xB2`);
+      const grave = horsNiveau.length * 2 > ets.filter((e) => e.surface).length;
+      inc.push({ id: `inc-hors-niveau-${v2.id}`, element: `niveau:${v2.id}`, gravite: grave ? "importante" : "mineure", message: `${horsNiveau.length} \xE9tiquette(s) avec surface \xE9crite (${fr4(horsNiveau.reduce((s2, e) => s2 + e.surface.v, 0))} m\xB2 au total) pos\xE9e(s) hors du contour ${contourExt ? "ext\xE9rieur" : "reconnu"} du ${libelle} et hors de toute pi\xE8ce : ${noms.slice(0, 6).join(", ")}${noms.length > 6 ? ", \u2026" : ""}. Elles ne sont PAS compt\xE9es comme pi\xE8ces du niveau (espaces ext\xE9rieurs, volumes plus bas ou autre dessin de la planche) : \xE0 v\xE9rifier si l\u2019une est un local du niveau.` });
+    }
     if (parZone) inc.push({ id: `inc-zones-${v2.id}`, element: `niveau:${v2.id}`, gravite: "mineure", message: `${parZone} pi\xE8ce(s) prennent pour contour la ZONE color\xE9e de leur local (calque des zones), leurs murs ne fermant pas un contour concordant avec la surface \xE9crite.` });
     const hspLues = pieces.map((p3) => p3.hauteurSousPlafond?.valeur).filter((x2) => typeof x2 === "number");
     let hsp;
