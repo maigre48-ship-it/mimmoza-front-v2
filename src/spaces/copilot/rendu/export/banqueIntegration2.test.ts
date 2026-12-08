@@ -19,7 +19,7 @@ import { donneesProjetDepuisConversation, PROJET_VIDE, type DonneesProjet, type 
 import { alerteEcartPrixSortie, dossierBanqueDepuisProjet } from './dossierBanque.ts';
 import { demarrageEffectif, moisUnOperation, SEUILS_ECART_PRIX_SORTIE } from './dossierBanqueFinancement.ts';
 import { brochureDepuisProjet } from './brochure.ts';
-import { couvertureAvecOptionsBanque, couvertureDossierBanque, MENTION_ILLUSTRATION, NOTE_SANS_ILLUSTRATION, PRESENTE_PAR, textesCouverture } from './couverture.ts';
+import { couvertureAvecOptionsBanque, couvertureDossierBanque, couvertureSansVisuel, MENTION_ILLUSTRATION, NOTE_SANS_ILLUSTRATION, optionsCouvertureBanque, PRESENTE_PAR, textesCouverture } from './couverture.ts';
 import { textesDuDocument, type DocumentExport } from './documentExport.ts';
 import { construirePdfDocument } from './documentExportPdf.ts';
 import { CHAMPS_PIECES, incoherences, PIECES, type PiecesDeclarees } from './piecesDeclarees.ts';
@@ -127,11 +127,43 @@ test('couverture du dossier banque : porteur déclaré, sans illustration sans v
   assert.doesNotMatch(page1, /Illustration/);
   // Câblage : export (dossier banque seulement) et note de l'écran.
   const exp = readFileSync(new URL('./exporterDossierProjet.ts', import.meta.url), 'utf8');
-  assert.ok(exp.includes("if (nature === 'dossier_banque') c = couvertureAvecOptionsBanque(c, { porteur: pieces.promoteurSociete ?? null, sansIllustration: options.sansIllustration ?? !options.illustration });"));
+  assert.ok(exp.includes("if (nature === 'dossier_banque') c = couvertureAvecOptionsBanque(c, optionsCouvertureBanque(pieces, options.illustration, options.sansIllustration));"));
   const comp = readFileSync(new URL('../../components/DocumentsProjet.tsx', import.meta.url), 'utf8');
   assert.ok(comp.includes('NOTE_SANS_ILLUSTRATION'));
   assert.match(NOTE_SANS_ILLUSTRATION, /^Couverture sans illustration : le projet n’a pas de visuel\./);
   assert.equal(brochureDepuisProjet(p, EDITE).couverture, undefined, 'brochure : pas de couverture de dossier banque');
+});
+
+test('autorisation du 08/12 (18 h 20) : porteur = société, à défaut SCCV ; illustration CHOISIE gardée, « Automatique » sans illustration', () => {
+  assert.deepEqual(optionsCouvertureBanque(TOUTES, null), { porteur: 'Promotion Fictive SAS', sansIllustration: true });
+  assert.deepEqual(optionsCouvertureBanque({ sccvNom: '  SCCV  Les Tilleuls Fictifs ' }, null), { porteur: 'SCCV Les Tilleuls Fictifs', sansIllustration: true });
+  assert.deepEqual(optionsCouvertureBanque({ promoteurSociete: '  ', sccvNom: '' }, null), { porteur: null, sansIllustration: true });
+  assert.deepEqual(optionsCouvertureBanque(null, 'maisons_mitoyennes'), { porteur: null, sansIllustration: false });
+  assert.equal(optionsCouvertureBanque(null, 'maisons_mitoyennes', true).sansIllustration, true, 'valeur explicite prioritaire');
+  // Chaîne complète de l'export (projet sans visuel ; image non lue → couvertureSansVisuel).
+  const p = conv(ENTREE);
+  const exporter = (pieces: PiecesDeclarees | null, choix: 'maisons_mitoyennes' | null) => couvertureSansVisuel(couvertureAvecOptionsBanque(
+    couvertureDossierBanque(p, EDITE, { illustration: choix }), optionsCouvertureBanque(pieces, choix)));
+  const choisie = exporter(TOUTES, 'maisons_mitoyennes');
+  assert.ok(choisie.image.source === 'illustration' && choisie.image.cle === 'maisons_mitoyennes' && choisie.image.legende === MENTION_ILLUSTRATION);
+  assert.equal(exporter(TOUTES, null).image.source, 'aucune');
+  assert.equal(exporter({ sccvNom: 'SCCV Les Tilleuls Fictifs' }, null).porteur, 'SCCV Les Tilleuls Fictifs');
+  const sansPorteur = exporter(null, null);
+  assert.equal(sansPorteur.porteur, undefined);
+  assert.ok(!textesCouverture(sansPorteur).some((t) => t.startsWith(PRESENTE_PAR)), 'aucune ligne « Présenté par »');
+});
+
+test('autorisation du 08/12 (18 h 20) : plan de financement accordé ; pièce « Date prévue de démarrage des travaux »', () => {
+  const d = dossierBanqueDepuisProjet(conv(ENTREE), EDITE);
+  const res = tableau(d, /^7\./, 'Plan de financement — ressources et besoin de trésorerie');
+  assert.equal(ligne(res, 'Fonds propres apportés')[1], 'non renseignés (aucun apport saisi)');
+  assert.equal(ligne(res, 'Préventes exigées')[1], 'non renseignées');
+  const ind = tableau(d, /^7\./, 'Indicateurs du comité de crédit');
+  assert.equal(ligne(ind, 'Fonds propres / prix de revient')[1], 'non renseignés');
+  assert.equal(ligne(ind, 'Pré-commercialisation / CA TTC')[1], 'non renseignée');
+  assert.ok(!textesDuDocument(d).some((t) => /^Fonds propres.*: non renseignée$/.test(t)));
+  assert.equal(PIECES.find((x) => x.cle === 'demarrage')!.libelle, 'Date prévue de démarrage des travaux');
+  assert.ok(incoherences({ ...TOUTES, dateDemarrage: '2026-10-01' }).includes('Date prévue de démarrage des travaux (01/10/2026) antérieure à l’obtention du permis (02/11/2026).'));
 });
 
 test('prix du neuf DISPONIBLE : valeur en synthèse et section 5, écart au neuf, seuil de vigilance Mimmoza +15 % (D2)', () => {

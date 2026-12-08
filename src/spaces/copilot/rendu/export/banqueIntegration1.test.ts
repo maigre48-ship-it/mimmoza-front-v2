@@ -155,7 +155,7 @@ test('projet complet SANS pièces : sortie identique à BANQUE-TRESORERIE-1 seul
   assert.deepEqual(puces12(d).slice(-PIECES_BANCAIRES_NON_PRODUITES.length), [...PIECES_BANCAIRES_NON_PRODUITES]);
   assert.ok(!d.manques.some((m) => /Plan de financement|Trésorerie de l’opération|Apport en fonds propres et plafond/.test(m)));
   assert.deepEqual(ligne(tableau(d, /^7\./, 'Indicateurs du comité de crédit'), 'Pré-commercialisation').slice(1, 3), ['non renseignée', 'non modélisée par le moteur ; taux déclaré non renseigné']);
-  assert.equal(ligne(tableau(d, /^7\./, 'Indicateurs du comité de crédit'), 'Fonds propres / prix de revient')[1], 'non renseignée');
+  assert.equal(ligne(tableau(d, /^7\./, 'Indicateurs du comité de crédit'), 'Fonds propres / prix de revient')[1], 'non renseignés'); // accord autorisé par Albé (08/12, 18 h 20)
   assert.doesNotMatch(textesDuDocument(d).join('\n'), /Annexe A|déclaré par l’utilisateur/);
 });
 
@@ -182,5 +182,5 @@ test('projet incomplet + pièces : aucun montant calculé inventé ; manques du 
   const sansEntrees = conv(ENTREE);
   const d2 = dossierBanqueDepuisProjet({ ...sansEntrees, bilan: { ...sansEntrees.bilan!, chiffresEntree: null } }, EDITE, { pieces: TOUTES });
   assert.equal(puces12(d2).filter((l) => /^Trésorerie de l’opération .* non renseignée \(données d’entrée du bilan non transmises\)$/.test(l)).length, 1);
-  assert.equal(ligne(tableau(d2, /^7\./, 'Indicateurs du comité de crédit'), 'Fonds propres / prix de revient')[1], 'non renseignée', 'pas de ratio sans trésorerie rejouée');
+  assert.equal(ligne(tableau(d2, /^7\./, 'Indicateurs du comité de crédit'), 'Fonds propres / prix de revient')[1], 'non renseignés', 'pas de ratio sans trésorerie rejouée'); // accord autorisé par Albé (08/12, 18 h 20)
 });

@@ -81,6 +81,7 @@ const GENRES: Readonly<Record<string, readonly ['m' | 'f', 's' | 'p']>> = {
   programme: ['m', 's'], ratio: ['m', 's'], taux: ['m', 's'], bilan: ['m', 's'], planning: ['m', 's'], seuil: ['m', 's'],
   montant: ['m', 's'], calendrier: ['m', 's'], foncier: ['m', 's'], terrain: ['m', 's'], permis: ['m', 's'], apport: ['m', 's'],
   ecart: ['m', 's'], niveaux: ['m', 'p'], // BANQUE-RACCORD-1 : libellés « Écart prix de sortie / marché », « Niveaux »
+  besoin: ['m', 's'], credit: ['m', 's'], ventes: ['f', 'p'], preventes: ['f', 'p'], // BANQUE-RACCORD-1 : plan de financement (autorisation du 08/12, 18 h 20)
   fonds: ['m', 'p'], risques: ['m', 'p'], postes: ['m', 'p'], frais: ['m', 'p'], honoraires: ['m', 'p'],
   commune: ['f', 's'], parcelle: ['f', 's'], zone: ['f', 's'], surface: ['f', 's'], marge: ['f', 's'], hauteur: ['f', 's'],
   emprise: ['f', 's'], reference: ['f', 's'], adresse: ['f', 's'], date: ['f', 's'], duree: ['f', 's'], synthese: ['f', 's'],

@@ -105,7 +105,7 @@ export const PIECES: readonly DefinitionPiece[] = [
   { cle: 'gfa', libelle: 'Garantie financière d’achèvement', principal: ['gfaStatut'], justificatif: 'accord de principe ou attestation de garantie financière d’achèvement du garant' },
   { cle: 'promoteur', libelle: 'Porteur et références', principal: ['promoteurSociete', 'sccvNom'], justificatif: 'extraits Kbis de la société de promotion et de la SCCV, statuts de la SCCV, état des opérations et trois derniers bilans de la société' },
   { cle: 'contact', libelle: 'Contact', principal: ['contactNom', 'contactTelephone', 'contactEmail'], justificatif: null },
-  { cle: 'demarrage', libelle: 'Date de démarrage prévue', principal: ['dateDemarrage'], justificatif: 'calendrier prévisionnel daté de l’opération' },
+  { cle: 'demarrage', libelle: 'Date prévue de démarrage des travaux', principal: ['dateDemarrage'], justificatif: 'calendrier prévisionnel daté de l’opération' },
   { cle: 'apport', libelle: 'Apport en fonds propres prévu', principal: ['apportFondsPropres'], justificatif: 'justificatif de disponibilité des fonds propres (relevé ou attestation bancaire)' },
   { cle: 'credit', libelle: 'Montant de crédit sollicité', principal: ['creditSollicite'], justificatif: null },
 ];
@@ -363,7 +363,7 @@ export function incoherences(p: PiecesDeclarees | null | undefined): string[] {
     if (somme !== 100) r.push(`SCCV : la somme des parts déclarées des associés fait ${grouper(somme, Number.isInteger(somme) ? 0 : 2)} %, et non 100 %.`);
   }
   if (avant(p.foncierDateLimite, p.foncierDateSignature)) r.push(`Maîtrise foncière : date limite de réalisation (${dateFr(p.foncierDateLimite)}) antérieure à la signature (${dateFr(p.foncierDateSignature)}).`);
-  if (avant(p.dateDemarrage, p.permisDateObtention)) r.push(`Date de démarrage prévue (${dateFr(p.dateDemarrage)}) antérieure à l’obtention du permis (${dateFr(p.permisDateObtention)}).`);
+  if (avant(p.dateDemarrage, p.permisDateObtention)) r.push(`Date prévue de démarrage des travaux (${dateFr(p.dateDemarrage)}) antérieure à l’obtention du permis (${dateFr(p.permisDateObtention)}).`);
   if (p.reservationsNombre === 0 && ((p.reservationsMontant ?? 0) > 0 || (p.reservationsPctCa ?? 0) > 0)) r.push('Pré-commercialisation : aucune réservation déclarée mais un montant ou une part du chiffre d’affaires est déclaré.');
   if (p.gfaStatut === 'obtenue' && !p.gfaGarant) r.push('Garantie financière d’achèvement déclarée obtenue sans garant.');
   return r;

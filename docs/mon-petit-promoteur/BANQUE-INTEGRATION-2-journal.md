@@ -26,7 +26,7 @@ aucune modification supplémentaire dans `_shared/**`.
 « PDF et Word : nouveaux tableaux rendus », assertion `assert.ok(/\d €/.test(xml));` échoue dès la fusion de banque-forme-1
 seule (vérifié sur le commit de fusion 195051d5, avant toute autre modification) : la typographie de BANQUE-FORME-1 met une
 espace INSÉCABLE entre le nombre et « € » dans le Word (`4 208 204\u00a0€`). Ce n'est ni un changement de date ni une
-assertion autorisée par D1 : je ne l'ai PAS modifiée. Correctif proposé (à autoriser) :
+assertion autorisée par D1 : je ne l'ai PAS modifiée. Correctif proposé puis AUTORISÉ par Albé le 08/12 à 18 h 20 et appliqué (§ 5 bis) :
 AVANT `assert.ok(/\d €/.test(xml));` → APRÈS `assert.ok(/\d[ \u00a0]€/.test(xml));`.
 
 ## 2. Correctifs de BANQUE-FORME-1 appliqués
@@ -94,8 +94,8 @@ Pourquoi un post-traitement plutôt que les options passées à `couvertureDossi
 `DocumentsProjet.tsx` — AVANT : `noteIllustrationCouverture(donnees, illustration)` ; APRÈS : liste sur « Automatique » et projet
 sans visuel → `NOTE_SANS_ILLUSTRATION` (sinon la phrase d'origine).
 - Porteur = raison sociale de la société de promotion DÉCLARÉE (`promoteurSociete`) ; absente = rien d'affiché (la SCCV n'est
-  pas reprise : à décider).
-- **Arbitrage (à confirmer par Albé)** : la liste « Illustration de couverture » (INTEGRATION-11, décision du 07/12) est gardée :
+  pas reprise) — remplacé le 08/12 à 18 h 20 : à défaut, nom de la SCCV (§ 5 bis).
+- **Arbitrage (confirmé par Albé le 08/12, 18 h 20)** : la liste « Illustration de couverture » (INTEGRATION-11, décision du 07/12) est gardée :
   sur « Automatique », couverture SANS illustration ; une illustration CHOISIE dans la liste reste imprimée, avec sa mention.
   Un visuel réel du projet est toujours utilisé.
 - Le modèle (`dossierBanqueDepuisProjet(...).couverture`) est inchangé (verrouillé par `couverture.test.ts` et
@@ -198,14 +198,64 @@ const section = (titre: string, suite = 0) => { place(Math.max(16, 9 + Math.min(
 Le reste du rendu est inchangé. Test de balayage (70 positions) : il échoue sur l'ancien code (« remplissage 35 : titre page 1,
 contenu page 2 ») et passe sur le nouveau.
 
+## 5 bis. Autorisation d'Albé du 08/12 18 h 20 (second commit de la branche)
+
+Les quatre points du § 9 sont autorisés ; appliqués ainsi.
+
+**1. `banqueTresorerie1.test.ts`, test 8 (seule ligne)** — l. 205 AVANT `assert.ok(/\d €/.test(xml));` → APRÈS
+`assert.ok(/\d[ \u00a0]€/.test(xml)); // espace insécable (BANQUE-FORME-1), autorisé par Albé (08/12, 18 h 20)`.
+
+**2. Couverture : illustration choisie gardée, « Automatique » sans illustration** — comportement déjà codé, désormais isolé
+dans une fonction pure et testé de bout en bout. `couverture.ts` — NOUVEAU :
+```ts
+export function optionsCouvertureBanque(pieces, illustrationChoisie, forcer?): { porteur: string | null; sansIllustration: boolean }
+// sansIllustration = forcer ?? !illustrationChoisie
+```
+`exporterDossierProjet.ts` — AVANT :
+`if (nature === 'dossier_banque') c = couvertureAvecOptionsBanque(c, { porteur: pieces.promoteurSociete ?? null, sansIllustration: options.sansIllustration ?? !options.illustration });`
+APRÈS : `if (nature === 'dossier_banque') c = couvertureAvecOptionsBanque(c, optionsCouvertureBanque(pieces, options.illustration, options.sansIllustration));`
+Testé (banqueIntegration2) : projet sans visuel + illustration « maisons mitoyennes » choisie → illustration imprimée avec la
+mention ; « Automatique » → aucune image ; visuel réel → toujours le visuel.
+
+**3. Porteur** : raison sociale déclarée de la société de promotion, à défaut nom déclaré de la SCCV (espaces normalisées) ; ni
+l'un ni l'autre → `porteur: null`, aucune ligne « Présenté par » (testé).
+
+**4a. « non renseignée » du plan de financement accordés** (`dossierBanqueFinancement.ts`) — AVANT : `lignes: res` et
+`lignes: lignesInd` ; `` `${NON_RENSEIGNE} (aucun apport saisi)` ``. APRÈS : `lignes: res.map(accorder)`, `lignes: lignesInd.map(accorder)`
+avec `const accorder = (l) => (estNonRenseigne(l[1]) ? [l[0], nonRenseignePour(l[0]), ...l.slice(2)] : [...l]);` et
+`` `${nonRenseignePour('Fonds propres apportés')} (aucun apport saisi)` ``. Lexique fermé de `documentExport.ts` complété :
+`besoin` (m s), `credit` (m s), `ventes` (f p), `preventes` (f p). Résultats : « Fonds propres apportés : non renseignés (aucun
+apport saisi) », « Fonds propres / prix de revient : non renseignés », « Besoin maximal… : non renseigné », « Préventes exigées… :
+non renseignées », « Pré-commercialisation / CA TTC : non renseignée » (inchangé, féminin).
+
+**4b. Titre de pièce** (`piecesDeclarees.ts`) — AVANT `{ cle: 'demarrage', libelle: 'Date de démarrage prévue', … }` → APRÈS
+`libelle: 'Date prévue de démarrage des travaux'` ; incohérence AVANT `` `Date de démarrage prévue (${…}) antérieure à l’obtention du permis (${…}).` ``
+→ APRÈS `` `Date prévue de démarrage des travaux (${…}) antérieure à l’obtention du permis (${…}).` ``.
+(`PIECES_BANCAIRES_NON_PRODUITES[5]`, verrouillée par la liste du chat M17 et `missionCarte3.test.ts`, est inchangée.)
+
+**Assertions mises à jour, ligne par ligne** :
+- `banqueTresorerie1.test.ts` l. 72 AVANT `/^non renseignée/` → APRÈS `/^non renseignés/` (Fonds propres apportés)
+- `banqueTresorerie1.test.ts` l. 80 AVANT `'non renseignée'` → APRÈS `'non renseignés'` (Fonds propres / prix de revient)
+- `banqueTresorerie1.test.ts` l. 182 AVANT `'non renseignée'` → APRÈS `'non renseigné'` (Besoin maximal)
+- `banqueTresorerie1.test.ts` l. 183 AVANT `'non renseignée'` → APRÈS `'non renseignés'` (Fonds propres / prix de revient)
+- `banqueTresorerie1.test.ts` l. 205 : point 1 ci-dessus
+- `banqueIntegration1.test.ts` l. 158 AVANT `'non renseignée'` → APRÈS `'non renseignés'` (Fonds propres / prix de revient)
+- `banqueIntegration1.test.ts` l. 185 AVANT `'non renseignée', 'pas de ratio sans trésorerie rejouée'` → APRÈS `'non renseignés', …`
+- `banquePieces1.test.ts` l. 177 AVANT `/démarrage prévue \(15\/01\/2026\) antérieure à l’obtention du permis/` → APRÈS
+  `/Date prévue de démarrage des travaux \(15\/01\/2026\) antérieure à l’obtention du permis/`
+- `banquePieces1.test.ts` l. 243 AVANT `'Date de démarrage prévue'` → APRÈS `'Date prévue de démarrage des travaux'`
+- `banqueIntegration2.test.ts` (nouveau, à moi) : contrôle du câblage de l'export adapté ; 2 tests ajoutés (12 au total).
+Inchangées car toujours justes : `banqueTresorerie1.test.ts` l. 82 et `banqueIntegration1.test.ts` l. 157 (pré-commercialisation,
+« non renseignée » féminin).
+
 ## 6. Tests (VM Linux, `TMPDIR=/tmp/banque-raccord-1-tmp ESBUILD_MODULE=/opt/cowork-node-tools/node_modules/esbuild/lib/main.js`)
 
 | `node --import ./scripts/crochets-tests.mjs --test src/spaces/copilot/rendu/…` | Résultat |
 |---|---|
-| `export/banqueIntegration2.test.ts` (NOUVEAU) | **10 / 10** |
-| `export/banqueIntegration1.test.ts` (4 lignes D3) | **5 / 5** |
-| `export/banqueTresorerie1.test.ts` (4 lignes D3) | **7 / 8** — test 8 en échec dès la fusion de banque-forme-1 (§ 1), non modifié |
-| `export/banquePieces1.test.ts` (inchangé) | **12 / 12** |
+| `export/banqueIntegration2.test.ts` (NOUVEAU) | **12 / 12** (après § 5 bis) |
+| `export/banqueIntegration1.test.ts` (4 lignes D3 + 2 lignes § 5 bis) | **5 / 5** |
+| `export/banqueTresorerie1.test.ts` (4 lignes D3 + 5 lignes § 5 bis) | **8 / 8** |
+| `export/banquePieces1.test.ts` (2 lignes § 5 bis) | **12 / 12** |
 | `export/banqueForme1.test.ts` | **8 / 8** |
 | `export/dossierBanque.test.ts` (D1) | **8 / 8** |
 | `export/integration11Couverture.test.ts` | **6 / 6** |
@@ -217,7 +267,7 @@ contenu page 2 ») et passe sur le nouveau.
 | `rendu.test.ts` | **19 / 19** |
 | `node --experimental-transform-types --no-warnings --import ./supabase/functions/copilot-chat/__outils__/deno-node.mjs --test supabase/functions/_shared/marche/*.test.ts` | **39 / 39** |
 | `tsc --noEmit` (tsconfig.app.json + `noUnusedLocals`/`noUnusedParameters`, fichiers : dossierBanque, dossierBanqueFinancement, dossierBanquePieces, exporterDossierProjet, piecesDeclarees, documentExportPdf, documentExport, couverture, DocumentsProjet.tsx, PiecesBanque.tsx) | **0 erreur** |
-| `tsc --noEmit` (types node) sur banqueIntegration2, banqueIntegration1, banqueTresorerie1, dossierBanque (tests) | **0 erreur** |
+| `tsc --noEmit` (types node) sur banqueIntegration2, banqueIntegration1, banqueTresorerie1, banquePieces1, dossierBanque (tests) | **0 erreur** |
 
 `banqueIntegration2.test.ts` couvre : accords (synthèse, présentation, « Fonds propres » → « non renseignés ») et source « — » ;
 légende exacte, « calcul Mimmoza » en colonnes, « moteur de bilan » seulement dans les phrases datées, légende avant la section 1
@@ -251,26 +301,20 @@ Extraits (`pdftotext -layout`, dossier avec pièces) :
 6. Annexe B (p. 14, en tête de page avec son contenu) : `Annexe B — Porteur et références` / `Informations déclarées par l’utilisateur, non vérifiées par Mimmoza : à justifier par les pièces indiquées.` / `Raison sociale de la société de promotion  Promotion Fictive SAS  déclaré par l’utilisateur le 08/12/2026 — justificatif à joindre`.
 
 ## 8. Limites
-- `banqueTresorerie1.test.ts` test 8 en échec depuis la fusion de banque-forme-1 (espace insécable avant « € » dans le Word) :
-  correctif proposé au § 1, à autoriser.
-- Lignes « non renseignée » du plan de financement non accordées (tests verrouillés, § 2.1).
-- Le libellé de la pièce (« Date de démarrage prévue », titre du tableau de l'annexe A et du formulaire) et le texte de
-  l'incohérence gardent « démarrage prévue » (tests verrouillés) ; le champ et le dossier disent « date prévue de démarrage
-  des travaux ».
+- (Levées le 08/12 à 18 h 20, § 5 bis : test 8 de banqueTresorerie1, accords du plan de financement, titre de pièce et
+  incohérence.) Les PDF et extraits du § 7 sont ceux du premier commit : seuls changent depuis « non renseignés (aucun apport
+  saisi) » / « non renseignées » dans le plan de financement et le titre « Date prévue de démarrage des travaux » de l'annexe A.
+- Phases du calendrier : une durée « non renseignée » garde la forme féminine (durée).
 - Phase « Purge des recours » : libellé du moteur, inchangé (lot chat annoncé par BANQUE-INTEGRATION-1).
 - Le calendrier remonté reste fondé sur les durées par défaut [H] du moteur ; les dates déclarées du foncier et du permis ne sont
   pas reprises (vigilance « calendrier à rapprocher »).
-- Porteur = société de promotion seulement (pas la SCCV) ; logo non traité.
-- Couverture sans illustration seulement sur « Automatique » (arbitrage § 2.3, à confirmer) ; le libellé de la liste reste
+- Porteur = société de promotion, à défaut SCCV (§ 5 bis) ; logo non traité.
+- Couverture sans illustration seulement sur « Automatique » (confirmé par Albé le 08/12, 18 h 20) ; le libellé de la liste reste
   « Automatique (selon le programme) » (verrouillé par `integration11Couverture.test.ts`), la phrase sous la liste dit l'effet réel.
 - Aucun essai dans un vrai navigateur ; ESLint non lancé (VM).
 
 ## 9. Décisions pour Albé
-1. Autoriser le correctif de l'assertion `/\d €/` de `banqueTresorerie1.test.ts` (§ 1).
-2. Couverture du dossier banque : garder une illustration choisie explicitement dans la liste, ou supprimer la liste ?
-3. Porteur sur la couverture : société de promotion seule, ou SCCV à défaut ?
-4. Autoriser l'accord des « non renseignée » du plan de financement (tests banqueTresorerie1 / banqueIntegration1) et le titre de
-   pièce « Date prévue de démarrage des travaux » (banquePieces1 l. 177 et 243) ?
+Les quatre points posés ici ont été tranchés le 08/12 à 18 h 20 (§ 5 bis). Aucune décision en attente pour ce lot.
 
 ## 10. Commandes PowerShell pour Albé
 ```powershell
@@ -323,13 +367,18 @@ Raccordements (src/spaces/copilot/rendu/export/) :
 - documentExport.ts : lexique + ecart (m s), niveaux (m p). piecesDeclarees.ts : champ « Date prévue de démarrage des travaux »
   (+ aide) ; PiecesBanque.tsx : aide affichée sous un champ date ; dossierBanquePieces.ts : manque « Date prévue de démarrage des
   travaux : non renseignée ».
-Tests : NOUVEAU banqueIntegration2.test.ts 10/10 ; dossierBanque 8/8 (2 assertions D1) ; banqueIntegration1 5/5 et
-banqueTresorerie1 7/8 (dates D3, ligne par ligne au journal ; test 8 de banqueTresorerie1 en échec DEPUIS LA FUSION de
-banque-forme-1 : /\d €/ dans le Word contient désormais une espace insécable — correctif proposé /\d[ \u00a0]€/, non appliqué) ;
+Tests : NOUVEAU banqueIntegration2.test.ts 12/12 ; dossierBanque 8/8 (2 assertions D1) ; banqueIntegration1 5/5 et
+banqueTresorerie1 8/8 (dates D3 ; test 8 : /\d €/ → /\d[ \u00a0]€/, espace insécable de BANQUE-FORME-1, autorisé) ;
 banquePieces1 12/12, banqueForme1 8/8, integration11Couverture 6/6, missionCarte3 4/4, brochure 10/10, couverture 9/9,
 etudeMarche 7/7, etudeMarcheNeuf 6/6, rendu 19/19, _shared/marche 39/39 ; tsc 0 erreur.
 PDF du projet synthétique : 15 pages avec pièces (annexe B en tête de page avec son contenu), 12 sans ; 0 « conforme »,
 « purgé », « norme bancaire ».
+Autorisation d'Albé du 08/12 18 h 20 (second commit) : couverture → optionsCouvertureBanque(pieces, illustrationChoisie, forcer?)
+dans couverture.ts (porteur = promoteurSociete, à défaut sccvNom, sinon aucune ligne « Présenté par » ; sansIllustration = pas
+d'illustration CHOISIE ; illustration choisie gardée) ; plan de financement : lignes « Ressources » et « Indicateurs du comité »
+accordées (accorder() + nonRenseignePour ; lexique + besoin, credit, ventes, preventes) ; pièce et incohérence renommées « Date
+prévue de démarrage des travaux » ; assertions mises à jour ligne par ligne (banqueTresorerie1 l. 72, 80, 182, 183, 205 ;
+banqueIntegration1 l. 158, 185 ; banquePieces1 l. 177, 243).
 Règles : aucune donnée inventée ; jamais « conforme », « purgé », « norme bancaire » ; seuils = « seuil de vigilance Mimmoza ».
 Journal : docs/mon-petit-promoteur/BANQUE-INTEGRATION-2-journal.md.
 ```

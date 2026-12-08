@@ -8,7 +8,7 @@ import { resoudreMediaSupabase } from '../medias';
 import { brochureDepuisProjet, modeleBrochure, type ComplementsBrochure } from './brochure';
 import type { DocumentExport, ImageResolue } from './documentExport';
 import { dossierBanqueDepuisProjet } from './dossierBanque';
-import { couvertureAvecOptionsBanque, couvertureDossierBanque, couvertureSansVisuel, ID_IMAGE_COUVERTURE, type CleIllustration } from './couverture';
+import { couvertureAvecOptionsBanque, couvertureDossierBanque, couvertureSansVisuel, ID_IMAGE_COUVERTURE, optionsCouvertureBanque, type CleIllustration } from './couverture';
 import { donneesProjetDepuisConversation, type MessageProjet } from './donneesProjet';
 import { clePiecesConversation, complementsAvecContactDeclare, lirePiecesStockees } from './piecesDeclarees';
 
@@ -87,9 +87,9 @@ export async function exporterDossierProjet(nature: NatureDocumentProjet, format
   // COUVERTURE-1 : visuel réel du projet, sinon (ou s'il est illisible) illustration générique AVEC sa mention.
   if (d.couverture) {
     let c = couvertureDossierBanque(donnees, edite, { adresse: complements.adresse, illustration: options.illustration ?? null });
-    // BANQUE-RACCORD-1 : porteur = raison sociale DÉCLARÉE dans les pièces ; sans visuel réel ni illustration choisie,
+    // BANQUE-RACCORD-1 : porteur = société de promotion DÉCLARÉE, à défaut SCCV ; sans visuel réel ni illustration choisie,
     // couverture sans illustration générique. (`d.couverture` n'existe que pour le dossier banque : brochure inchangée.)
-    if (nature === 'dossier_banque') c = couvertureAvecOptionsBanque(c, { porteur: pieces.promoteurSociete ?? null, sansIllustration: options.sansIllustration ?? !options.illustration });
+    if (nature === 'dossier_banque') c = couvertureAvecOptionsBanque(c, optionsCouvertureBanque(pieces, options.illustration, options.sansIllustration));
     let img = c.image.source === 'projet' ? await lireImage(c.image.media) : null;
     if (!img) { c = couvertureSansVisuel(c); img = c.image.source === 'illustration' ? await lireImageUrl(c.image.chemin) : null; }
     if (img) images.set(ID_IMAGE_COUVERTURE, img);

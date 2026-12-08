@@ -174,7 +174,7 @@ test('pièces incohérentes : SIGNALÉES (formulaire et annexe), jamais corrigé
   assert.ok(inc.some((x) => /date d’obtention \(01\/06\/2026\) antérieure à la date de dépôt \(02\/11\/2026\)/.test(x)));
   assert.ok(inc.some((x) => /premier affichage \(01\/05\/2026\) antérieur à l’obtention/.test(x)));
   assert.ok(inc.some((x) => /date limite de réalisation \(01\/09\/2026\) antérieure à la signature/.test(x)));
-  assert.ok(inc.some((x) => /démarrage prévue \(15\/01\/2026\) antérieure à l’obtention du permis/.test(x)));
+  assert.ok(inc.some((x) => /Date prévue de démarrage des travaux \(15\/01\/2026\) antérieure à l’obtention du permis/.test(x))); // titre renommé, autorisé par Albé (08/12, 18 h 20)
   assert.ok(inc.some((x) => /aucune réservation déclarée mais un montant/.test(x)));
   assert.ok(inc.some((x) => /obtenue sans garant/.test(x)));
   assert.deepEqual(incoherences({ permisStatut: 'depose', permisNumero: 'PC 1' }).length, 1);
@@ -240,7 +240,7 @@ test('complétude : « N pièces sur 10 renseignées », pièces manquantes et d
   const c = completude(p);
   assert.equal(c.texte, '4 pièces sur 10 renseignées');
   assert.equal(c.renseignees, 4);
-  assert.deepEqual(c.manquantes, ['Affichage et délais de recours', 'Pré-commercialisation', 'Garantie financière d’achèvement', 'Porteur et références', 'Date de démarrage prévue', 'Apport en fonds propres prévu']);
+  assert.deepEqual(c.manquantes, ['Affichage et délais de recours', 'Pré-commercialisation', 'Garantie financière d’achèvement', 'Porteur et références', 'Date prévue de démarrage des travaux', 'Apport en fonds propres prévu']); // accord autorisé par Albé (08/12, 18 h 20)
   assert.ok(c.details.includes('Maîtrise foncière : date de signature, prix, conditions suspensives, date limite de réalisation'));
   assert.ok(c.details.includes('Permis de construire : date de dépôt'));
   assert.equal(completude(TOUTES).texte, '10 pièces sur 10 renseignées');

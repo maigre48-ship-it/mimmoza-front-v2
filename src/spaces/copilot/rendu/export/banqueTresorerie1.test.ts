@@ -69,7 +69,7 @@ test('projet complet : plan de financement sourcé, échéancier trimestriel = t
   assert.equal(nb(ligne(res, 'Besoin maximal de trésorerie')[1]), Math.round(i.besoinMaxTresorerie.valeur));
   assert.equal(nb(ligne(res, 'Crédit d’accompagnement — encours maximal')[1]), Math.round(i.creditMaxEncours.valeur));
   assert.equal(nb(ligne(res, 'Frais financiers totaux')[1]), b.totauxSections.financier);
-  assert.match(ligne(res, 'Fonds propres apportés')[1], /^non renseignée/);
+  assert.match(ligne(res, 'Fonds propres apportés')[1], /^non renseignés/); // accord autorisé par Albé (08/12, 18 h 20)
   assert.match(ligne(res, 'Taux du crédit')[2], /^\[H\]/);
   assert.match(ligne(res, 'TRI de l’opération')[1], /^-?\d+(,\d)? %$/);
   assert.match(ligne(res, 'Préventes exigées')[2], /non modélisées/);
@@ -77,7 +77,7 @@ test('projet complet : plan de financement sourcé, échéancier trimestriel = t
   const ind = tableau(d, /^7\./, 'Indicateurs du comité de crédit');
   assert.equal(ligne(ind, 'Résultat / coût total')[1], `${String(Math.round(b.resultat! / b.coutTotal! * 1000) / 10).replace('.', ',')} %`);
   assert.equal(ligne(ind, 'Besoin maximal de trésorerie / coût total')[3], 'seuil non défini — présenté sans jugement');
-  assert.equal(ligne(ind, 'Fonds propres / prix de revient')[1], 'non renseignée');
+  assert.equal(ligne(ind, 'Fonds propres / prix de revient')[1], 'non renseignés'); // accord autorisé par Albé (08/12, 18 h 20)
   assert.deepEqual(ligne(ind, 'Marge / chiffre d’affaires HT').slice(3), ['seuil de vigilance Mimmoza : alerte en dessous de 8 %', b.margePct! < 8 ? 'sous le seuil de vigilance' : 'au-delà du seuil de vigilance']);
   assert.deepEqual(ligne(ind, 'Pré-commercialisation / CA TTC').slice(1, 5), ['non renseignée', 'non modélisée par le moteur ; taux déclaré non renseigné', 'seuil de vigilance Mimmoza : alerte en dessous de 40 %', '—']);
   // Échéancier : Σ trimestres affichés = ligne Total = totaux du moteur.
@@ -179,8 +179,8 @@ test('bilan sans données d’entrée transmises : emplois et marge seulement, s
   const d = dossierBanqueDepuisProjet({ ...p, bilan: { ...p.bilan!, chiffresEntree: null } }, EDITE);
   assert.ok(section(d, /^7\./).elements.some((e) => e.type === 'paragraphe' && /non renseignés \(données d’entrée du bilan non transmises\)/.test(e.texte)));
   assert.equal(nb(ligne(tableau(d, /^7\./, 'Plan de financement — emplois (coût total HT par nature)'), 'Total')[1]), p.bilan!.coutTotal);
-  assert.equal(ligne(tableau(d, /^7\./, 'Indicateurs du comité de crédit'), 'Besoin maximal')[1], 'non renseignée');
-  assert.equal(ligne(tableau(d, /^7\./, 'Indicateurs du comité de crédit'), 'Fonds propres / prix de revient')[1], 'non renseignée');
+  assert.equal(ligne(tableau(d, /^7\./, 'Indicateurs du comité de crédit'), 'Besoin maximal')[1], 'non renseigné'); // accord autorisé par Albé (08/12, 18 h 20)
+  assert.equal(ligne(tableau(d, /^7\./, 'Indicateurs du comité de crédit'), 'Fonds propres / prix de revient')[1], 'non renseignés'); // accord autorisé par Albé (08/12, 18 h 20)
   const t9 = section(d, /^9\./).elements.find((e) => e.type === 'tableau');
   assert.ok(t9 && t9.type === 'tableau' && t9.tete.join('|') === 'Phase|Durée|Source', 'tableau des durées d’origine');
 });
@@ -202,5 +202,5 @@ test('PDF et Word : nouveaux tableaux rendus (en-têtes, euros)', async () => {
   assert.ok(pdf.getNumberOfPages() >= 5);
   const xml = await (await JSZip.loadAsync(await Packer.toBuffer(construireWordDocument(d)))).file('word/document.xml')!.async('string');
   for (const t of ['Plan de financement — ressources et besoin de trésorerie', 'Indicateurs du comité de crédit', 'Échéancier de trésorerie par trimestre (HT)', 'Encours fin', 'T1 (03/2026 à 05/2026)']) assert.ok(xml.includes(t), t); // D3
-  assert.ok(/\d €/.test(xml));
+  assert.ok(/\d[ \u00a0]€/.test(xml)); // espace insécable (BANQUE-FORME-1), autorisé par Albé (08/12, 18 h 20)
 });

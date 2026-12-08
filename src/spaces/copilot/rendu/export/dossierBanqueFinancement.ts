@@ -24,7 +24,10 @@ import { entreesDepuisProgramme, arrondirBilan, estIleDeFrance, euro, type Entre
 import { calculerBilanUnique, dateDuMois } from '../../../../../supabase/functions/_shared/finance/bilan/moteur.ts';
 import type { HypotheseResolue, MoisTresorerie, ResultatBilanUnique } from '../../../../../supabase/functions/_shared/finance/bilan/types.ts';
 import type { BilanProjet } from './donneesProjet.ts';
-import { eur, grouper, NON_RENSEIGNE, pct, sourceLisible, type ElementDocument } from './documentExport.ts';
+import { estNonRenseigne, eur, grouper, NON_RENSEIGNE, nonRenseignePour, pct, sourceLisible, type ElementDocument } from './documentExport.ts';
+
+/** BANQUE-RACCORD-1 (autorisation d'Albé du 08/12, 18 h 20) : « non renseigné » accordé au libellé de la ligne. Pure. */
+const accorder = (l: readonly string[]): string[] => (estNonRenseigne(l[1]) ? [l[0], nonRenseignePour(l[0]), ...l.slice(2)] : [...l]);
 import type { PiecesDeclarees } from './piecesDeclarees.ts';
 
 /**
@@ -383,7 +386,7 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
     res.push(
       fpDeclare
         ? ['Fonds propres apportés', 'apport déclaré par l’utilisateur (montant en annexe A)', 'déclaré, non repris dans le calcul de trésorerie : le calcul porte tout le besoin par le crédit [H]']
-        : ['Fonds propres apportés', fpConnu ? eur(fp) : `${NON_RENSEIGNE} (aucun apport saisi)`, fpConnu ? `${t.apportSaisi ? 'apport du porteur de projet' : 'complément de fonds propres appelé par le calcul'} — ${srcT}` : '[H] le calcul porte tout le besoin par le crédit'],
+        : ['Fonds propres apportés', fpConnu ? eur(fp) : `${nonRenseignePour('Fonds propres apportés')} (aucun apport saisi)`, fpConnu ? `${t.apportSaisi ? 'apport du porteur de projet' : 'complément de fonds propres appelé par le calcul'} — ${srcT}` : '[H] le calcul porte tout le besoin par le crédit'],
       ['Crédit d’accompagnement — encours maximal', eur(credit), `encours de crédit le plus élevé en fin de mois — ${srcT}`],
       ['Crédit d’accompagnement — tirages cumulés', eur(tirages), `somme des tirages mensuels — ${srcT}`],
       ['Ventes encaissées (appels de fonds VEFA, HT)', eur(b.caHt), `appels de fonds selon l’avancement des travaux, solde à la livraison — ${srcT}`],
@@ -396,7 +399,7 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
       ['Ventes réservées au démarrage des travaux', venteDemarrage === null ? NON_RENSEIGNE : pct1(Math.round(venteDemarrage * 10) / 10), `rythme de vente du calcul (${hCom && fini(hCom.valeur) ? `${hCom.valeur} mois de commercialisation` : 'durée non précisée'}) — ${sourceHyp(hCom)}`],
       ['Préventes exigées pour la mise en place du crédit', NON_RENSEIGNE, 'non modélisées par le moteur (condition à fixer avec la banque)'],
     );
-    el.push({ type: 'tableau', titre: 'Plan de financement — ressources et besoin de trésorerie', tete: ['Élément', 'Valeur', 'Source et calcul'], lignes: res });
+    el.push({ type: 'tableau', titre: 'Plan de financement — ressources et besoin de trésorerie', tete: ['Élément', 'Valeur', 'Source et calcul'], lignes: res.map(accorder) });
     el.push({ type: 'paragraphe', ton: 'discret', texte: `Source : ${srcT}, rejoué avec les données d’entrée du bilan ; postes, chiffre d’affaires, coût total et résultat identiques à l’euro au bilan (${srcBilan}). ` + 'Lecture : les ressources ne s’additionnent pas ; le crédit est tiré mois par mois et remboursé par les encaissements des ventes. Le besoin maximal mesure le pic à financer par les fonds propres et le crédit. Trésorerie calculée hors TVA (TVA et son préfinancement non modélisés), résultat avant impôt sur les sociétés.' });
     if (!t.apportSaisi && !fpDeclare) {
       vigilance.push(`Financement : aucun apport en fonds propres saisi — le calcul porte la totalité du besoin par le crédit (encours maximal ${eur(credit)}) [H].`);
@@ -450,7 +453,7 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
   } else {
     lignesInd.push(['Pré-commercialisation / CA TTC', NON_RENSEIGNE, 'non modélisée par le moteur ; taux déclaré non renseigné', libSeuil(S.preCommercialisationSurCaTtcMinPct, 'min'), '—']);
   }
-  el.push({ type: 'tableau', titre: 'Indicateurs du comité de crédit', tete: ['Indicateur', 'Valeur', 'Calcul', 'Seuil de lecture', 'Lecture'], lignes: lignesInd });
+  el.push({ type: 'tableau', titre: 'Indicateurs du comité de crédit', tete: ['Indicateur', 'Valeur', 'Calcul', 'Seuil de lecture', 'Lecture'], lignes: lignesInd.map(accorder) });
   el.push({ type: 'paragraphe', ton: 'discret', texte: `Ratios calculés à une décimale à partir des montants du bilan et du calcul de trésorerie ; source : ${srcBilan}. Les seuils indiqués sont des seuils de vigilance Mimmoza, pas des exigences de la banque : chaque établissement fixe les siennes.` });
 
   // ── Postes attendus par un banquier, à 0 € dans le bilan (aucune valeur donnée) ──

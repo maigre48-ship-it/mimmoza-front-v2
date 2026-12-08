@@ -188,6 +188,21 @@ export function couvertureAvecOptionsBanque(c: CouvertureDocument, o: { readonly
   };
 }
 
+/**
+ * BANQUE-RACCORD-1 (autorisation d'Albé du 08/12, 18 h 20) : options de couverture du DOSSIER BANQUE à l'export.
+ *  · porteur = raison sociale DÉCLARÉE de la société de promotion, à défaut nom DÉCLARÉ de la SCCV ; ni l'un ni l'autre →
+ *    null (aucune ligne « Présenté par ») ;
+ *  · sansIllustration = vrai quand l'utilisateur n'a CHOISI aucune illustration (liste « Automatique ») ; une illustration
+ *    choisie reste imprimée avec sa mention ; un visuel réel du projet est toujours utilisé (couvertureAvecOptionsBanque).
+ * `forcer` : valeur explicite de l'appelant (OptionsExportDossier.sansIllustration), prioritaire. Pure.
+ */
+export function optionsCouvertureBanque(pieces: { readonly promoteurSociete?: string; readonly sccvNom?: string } | null | undefined,
+  illustrationChoisie: CleIllustration | null | undefined, forcer?: boolean): { readonly porteur: string | null; readonly sansIllustration: boolean } {
+  const net = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+  const porteur = net(pieces?.promoteurSociete) || net(pieces?.sccvNom) || null;
+  return { porteur, sansIllustration: forcer ?? !illustrationChoisie };
+}
+
 /** Le visuel du projet n'a pas pu être lu : la couverture passe à l'illustration générique, AVEC sa mention. Pure. */
 export function couvertureSansVisuel(c: CouvertureDocument): CouvertureDocument {
   if (c.image.source !== 'projet') return c;
