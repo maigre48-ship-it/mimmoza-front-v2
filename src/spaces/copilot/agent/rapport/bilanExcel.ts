@@ -21,6 +21,9 @@ import {
 } from './bilanCalcul.ts';
 // BIM-04 : onglet « Travaux par lot » (chiffrage du modèle 3D) relié aux hypothèses.
 import { ajouterOngletTravaux, relierHypothesesTravaux } from './travauxLotsExcel.ts';
+// BILAN-BASCULE-1 : onglets du moteur de bilan unique derrière VITE_BILAN_MOTEUR_UNIQUE (non posé : rien n'est ajouté).
+import { ajouterOngletsMoteurUnique } from './bilanExcelMoteurUnique.ts';
+import { modeBilanMoteurUnique, type ModeBilanMoteurUnique } from '../../../promoteur/bilan-promoteur/interrupteurBilanUnique.ts';
 
 // ── Charte ───────────────────────────────────────────────────────────────────
 const VIOLET = 'FF6D5DFC', TITRE = 'FF233451', GRIS = 'FF5B5F78', FOND_TITRE = 'FFF1EFFF', ENCRE = 'FF172238';
@@ -175,7 +178,7 @@ export function resultatsBilan(m: ModeleRapport): ResultatBilan[] {
 // ── Onglets ──────────────────────────────────────────────────────────────────
 
 /** Ajoute les 4 onglets du bilan à un classeur (seul, ou à la suite du rapport). */
-export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport): void {
+export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport, modeUnique: ModeBilanMoteurUnique = modeBilanMoteurUnique()): void {
   const terrains = m.terrains.length ? m.terrains : [TERRAIN_VIDE];
   const n = terrains.length;
   const colT = (i: number) => lettre(COL_PREMIER_TERRAIN + i);
@@ -415,6 +418,9 @@ export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport): voi
     const refs = ajouterOngletTravaux(wb, m.chiffrageTravaux);
     relierHypothesesTravaux(h, refs, LIGNE_HYP.cout_travaux_eur_m2_sdp, LIGNE_HYP.aleas_pct_travaux, m.chiffrageTravaux);
   }
+
+  // BILAN-BASCULE-1 — mode « eteint » (défaut) : aucun onglet ajouté.
+  ajouterOngletsMoteurUnique(wb, m, modeUnique);
 }
 
 export function preparerClasseur(wb: ExcelJS.Workbook, m: ModeleRapport): void {
@@ -426,9 +432,9 @@ export function preparerClasseur(wb: ExcelJS.Workbook, m: ModeleRapport): void {
   wb.calcProperties = { ...(wb.calcProperties ?? {}), fullCalcOnLoad: true };
 }
 
-export function construireClasseurBilan(m: ModeleRapport): ExcelJS.Workbook {
+export function construireClasseurBilan(m: ModeleRapport, modeUnique: ModeBilanMoteurUnique = modeBilanMoteurUnique()): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   preparerClasseur(wb, m);
-  ajouterOngletsBilan(wb, m);
+  ajouterOngletsBilan(wb, m, modeUnique);
   return wb;
 }

@@ -35,6 +35,9 @@ import {
 } from "../plan2d/implantation2d.snapshot";
 import { getSnapshot, patchModule } from "../shared/promoteurSnapshot.store";
 import { empreinte, executerOmbre, ombreBilanSaisi, type EntreeBilanSaisi } from "@shared/finance/bilan/ombre";
+// BILAN-BASCULE-1 : intérêts par le moteur unique derrière VITE_BILAN_MOTEUR_UNIQUE (éteint par défaut).
+import { modeBilanMoteurUnique } from "../bilan-promoteur/interrupteurBilanUnique";
+import { interetsBilanSaisiUnique } from "../bilan-promoteur/bilanMoteurUnique";
 import { usePromoteurStudy } from "../shared/usePromoteurStudy";
 type ProgrammationSnapshot = {
   nbLogements:  number;
@@ -226,6 +229,14 @@ export default function Bilan(): React.ReactElement {
       : null;
     return { roiCalc, interets, totalFinancement, couvertureFoncier };
   }, [fondsPropres, margeRef, creditPromotion, tauxCreditPct, dureeMois, prixFoncier]);
+
+  // ── BILAN-BASCULE-1 — non posé : rien ne change ; « parallele » : écart affiché ; « unique » : intérêts du moteur unique ──
+  const modeBilan = useMemo(() => modeBilanMoteurUnique(), []);
+  const interetsUnique = useMemo(() => (modeBilan === "eteint" ? null : interetsBilanSaisiUnique({
+    prixFoncier, coutTotal: coutRef, ca: caRef, marge: margeRef, fondsPropres, creditPromotion, tauxCreditPct, dureeMois,
+    interetsAffiches: computed.interets, roiAffichePct: roiPct ?? computed.roiCalc, triSaisiPct: triPct,
+  })), [modeBilan, prixFoncier, coutRef, caRef, margeRef, fondsPropres, creditPromotion, tauxCreditPct, dureeMois, computed, roiPct, triPct]);
+  const interetsAffiches = modeBilan === "unique" && interetsUnique != null ? interetsUnique : computed.interets;
 
   // ── T3.5 — mode ombre : le moteur de bilan unique compare intérêts et TRI (journal seulement, rien d'affiché) ──
   useEffect(() => {
@@ -684,8 +695,11 @@ export default function Bilan(): React.ReactElement {
             <div style={styles.fieldWrap}>
               <label style={styles.label}>Durée (mois)</label>
               <input type="number" value={numVal(dureeMois)} onChange={e => setDureeMois(parseNum(e.target.value))} placeholder="ex: 24" style={styles.input} />
-              {computed.interets != null && (
-                <span style={styles.hint}>Intérêts estimés : {fmtEur(Math.round(computed.interets))}</span>
+              {computed.interets != null && interetsAffiches != null && (
+                <span style={styles.hint}>Intérêts estimés : {fmtEur(Math.round(interetsAffiches))}{modeBilan === "unique" && interetsUnique != null ? " (moteur unique, sur l'encours tiré)" : ""}</span>
+              )}
+              {modeBilan === "parallele" && computed.interets != null && interetsUnique != null && (
+                <span style={{ ...styles.hint, color: "#64748b" }}>Écart avec le moteur unique : {fmtEur(Math.round(interetsUnique))} ({interetsUnique - computed.interets >= 0 ? "+" : ""}{fmtEur(Math.round(interetsUnique - computed.interets))}) — intérêts sur l'encours réellement tiré</span>
               )}
             </div>
           </div>

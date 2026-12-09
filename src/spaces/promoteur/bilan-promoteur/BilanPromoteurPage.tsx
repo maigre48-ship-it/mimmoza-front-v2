@@ -14,6 +14,10 @@
 
 import { computeProForma, computeFoncierMaxAdmissible, ascenseurHeightCoef, SOIL_MULT, type Assumptions } from "@shared/finance/proForma";
 import { cleOmbrePage, executerOmbre, ombrePage, type EntreePage } from "@shared/finance/bilan/ombre";
+// BILAN-BASCULE-1 : moteur unique derrière l'interrupteur VITE_BILAN_MOTEUR_UNIQUE (éteint par défaut).
+import { modeBilanMoteurUnique } from "./interrupteurBilanUnique";
+import { calculerBilanPageUniqueSur, computedAvecMoteurUnique, ecartsIndicateurs, ecartsPostes, lignesAvecMoteurUnique } from "./bilanMoteurUnique";
+import { EncadreEcartMoteurUnique } from "./EncadreEcartMoteurUnique";
 import * as turf from "@turf/turf";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -525,7 +529,7 @@ export const BilanPromoteurPage: React.FC = () => {
   const assMoteur = useMemo(() => (coutModele ? assumptionsAvecChiffrage(ass, coutModele) : ass), [ass, coutModele]);
 
   // ── Computed ──────────────────────────────────────────────────────────────
-  const computed = useMemo(() => {
+  const computedAncien = useMemo(() => {
     // Moteur unique (computeProForma) via la synthèse pure partagée avec le canal temps réel.
     const synthese = calculerSyntheseBilan({ ass: assMoteur, sdpM2: sdpEstimatedM2, surfaceVendableM2, massing, regionFactor: regionInfo.factor, levelsCount, parkingCost: 0 });
     const pf = synthese.pf;
@@ -619,6 +623,19 @@ export const BilanPromoteurPage: React.FC = () => {
     };
   }, [ass, assMoteur, coutModele, sdpEstimatedM2, surfaceVendableM2, nbLogementsEffectif, terrassementHint, massing, derivedCosts, programmeMix, footprintParkingsM2, regionInfo, levelsCount, sdpSource, sdpProgrammeValue]);
 
+  // ── BILAN-BASCULE-1 — moteur de bilan unique derrière VITE_BILAN_MOTEUR_UNIQUE ──
+  // non posé : `computed` EST `computedAncien` (rien ne change) ; « parallele » : les deux calculent, encadré
+  // d'écart ; « unique » : l'affichage passe sur le moteur unique (mêmes champs, mêmes libellés).
+  const modeBilan = useMemo(() => modeBilanMoteurUnique(), []);
+  const bilanUnique = useMemo(() => (modeBilan === "eteint" ? null : calculerBilanPageUniqueSur({
+    ass: assMoteur, sdpM2: sdpEstimatedM2, surfaceVendableM2, pf: computedAncien,
+    terrassementEur: Number.isFinite(assMoteur.terrassementEur) ? assMoteur.terrassementEur : 0, parkingCost: computedAncien.parkingCost,
+    coutTotalAffiche: computedAncien.coutTotal, margeAffichee: computedAncien.marge, foncierMaxAffiche: null, triAffichePct: null, dureeOperationMois: null,
+  })), [modeBilan, assMoteur, sdpEstimatedM2, surfaceVendableM2, computedAncien]);
+  const computed = useMemo(() => (modeBilan === "unique" && bilanUnique
+    ? computedAvecMoteurUnique(computedAncien, bilanUnique, { sdpM2: sdpEstimatedM2, surfaceVendableM2, nbLogements: nbLogementsEffectif })
+    : computedAncien), [modeBilan, bilanUnique, computedAncien, sdpEstimatedM2, surfaceVendableM2, nbLogementsEffectif]);
+
   // Les montants affichés dans Studio viennent du calcul effectif de ce Bilan.
   useEffect(() => {
     if (!studyId || !studioBimLink || studioBimLink.studyId !== studyId || !massing) return;
@@ -655,6 +672,11 @@ export const BilanPromoteurPage: React.FC = () => {
 
   // ── Stress test (sensibilité) ───────────────────────────────────────────────
   const sensitivity = useMemo(() => {
+    if (modeBilan === "unique" && bilanUnique) {
+      const s = bilanUnique.sensibilite; const b = { marge: computed.marge, margePct: computed.margePct };
+      const sc = (label: string, x: { marge: number; margePct: number }) => ({ label, marge: x.marge, margePct: x.margePct, deltaMarge: x.marge - b.marge, deltaPct: x.margePct - b.margePct });
+      return { base: b, scenarioA: sc("+5% coût travaux", s.travauxPlus5), scenarioB: sc("-5% prix de vente", s.prixMoins5) };
+    }
     const pfA = computeProForma(assMoteur, sdpEstimatedM2, surfaceVendableM2, massing, 1.05, regionInfo.factor, levelsCount);
     const pfB = computeProForma({ ...assMoteur, salePriceEurM2Hab: ass.salePriceEurM2Hab * 0.95 }, sdpEstimatedM2, surfaceVendableM2, massing, 1, regionInfo.factor, levelsCount);
     const terr = assMoteur.terrassementEur;
@@ -663,7 +685,7 @@ export const BilanPromoteurPage: React.FC = () => {
       scenarioA: { label: "+5% coût travaux",  marge: pfA.caTotal - pfA.coutTotal - terr, margePct: pfA.caTotal > 0 ? ((pfA.caTotal - pfA.coutTotal - terr) / pfA.caTotal) * 100 : 0, deltaMarge: (pfA.caTotal - pfA.coutTotal - terr) - computed.marge, deltaPct: (pfA.caTotal > 0 ? ((pfA.caTotal - pfA.coutTotal - terr) / pfA.caTotal) * 100 : 0) - computed.margePct },
       scenarioB: { label: "-5% prix de vente", marge: pfB.caTotal - pfB.coutTotal - terr, margePct: pfB.caTotal > 0 ? ((pfB.caTotal - pfB.coutTotal - terr) / pfB.caTotal) * 100 : 0, deltaMarge: (pfB.caTotal - pfB.coutTotal - terr) - computed.marge, deltaPct: (pfB.caTotal > 0 ? ((pfB.caTotal - pfB.coutTotal - terr) / pfB.caTotal) * 100 : 0) - computed.margePct },
     };
-  }, [ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, computed.marge, computed.margePct, massing, regionInfo, levelsCount]);
+  }, [ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, computed.marge, computed.margePct, massing, regionInfo, levelsCount, modeBilan, bilanUnique]);
 
   // ── Faisabilité foncière : foncier max exact, charge foncière marché, planning, TRI, scores ──
   const feasibility = useMemo(() => {
@@ -671,7 +693,7 @@ export const BilanPromoteurPage: React.FC = () => {
     const tPct = pct(ass.targetMarginPct, 18);
 
     // ── ÉV.1 — Foncier max admissible EXACT (dichotomie). ──
-    const foncierMaxExact = computeFoncierMaxAdmissible({
+    const foncierMaxExact = modeBilan === "unique" && bilanUnique ? Math.max(0, Math.round(bilanUnique.foncierMax ?? 0)) : computeFoncierMaxAdmissible({
       ass: assMoteur, sdpEstimatedM2, surfaceVendableM2, massing,
       regionFactor: regionInfo.factor, levelsCount,
       terrassementEur: assMoteur.terrassementEur, parkingCost: computed.parkingCost, targetMarginPct: tPct,
@@ -721,7 +743,8 @@ export const BilanPromoteurPage: React.FC = () => {
     const fondsPropres = 0.3 * computed.coutTotal;
     const years = dureeOperationMois > 0 ? dureeOperationMois / 12 : 1;
     let triPromoteurPct: number;
-    if (fondsPropres > 0) {
+    if (modeBilan === "unique" && bilanUnique && bilanUnique.triFondsPropresPct !== null) triPromoteurPct = bilanUnique.triFondsPropresPct;
+    else if (fondsPropres > 0) {
       const finalVal = fondsPropres + computed.marge;
       triPromoteurPct = finalVal <= 0 ? -100 : (Math.pow(finalVal / fondsPropres, 1 / years) - 1) * 100;
     } else triPromoteurPct = 0;
@@ -925,21 +948,28 @@ export const BilanPromoteurPage: React.FC = () => {
       smartLabel, smartColor, hasPlu,
       label, color,
     };
-  }, [computed.caTotal, computed.coutTotal, computed.marge, computed.margePct, computed.parkingCost, ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, totalHeightM, massing, regionInfo, levelsCount, sensitivity, study?.marche, study?.plu, marcheFromLS, risquesFromSnap]);
+  }, [computed.caTotal, computed.coutTotal, computed.marge, computed.margePct, computed.parkingCost, ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, totalHeightM, massing, regionInfo, levelsCount, sensitivity, study?.marche, study?.plu, marcheFromLS, risquesFromSnap, modeBilan, bilanUnique]);
 
   // ── T3.5 — mode ombre : le moteur de bilan unique recalcule ce bilan et journalise l'écart ──
   // (console.debug « [bilan-ombre] » et globalThis.__mimmozaBilanOmbre). AUCUN montant affiché ne change.
   useEffect(() => {
+    if (modeBilan === "unique") return; // la page affiche déjà le moteur unique
     try {
       const entree: EntreePage = {
-        ass: assMoteur, sdpM2: sdpEstimatedM2, surfaceVendableM2, pf: computed,
+        ass: assMoteur, sdpM2: sdpEstimatedM2, surfaceVendableM2, pf: computedAncien,
         terrassementEur: Number.isFinite(assMoteur.terrassementEur) ? assMoteur.terrassementEur : 0, parkingCost: computed.parkingCost,
-        coutTotalAffiche: computed.coutTotal, margeAffichee: computed.marge, foncierMaxAffiche: feasibility.foncierMax,
+        coutTotalAffiche: computedAncien.coutTotal, margeAffichee: computedAncien.marge, foncierMaxAffiche: feasibility.foncierMax,
         triAffichePct: feasibility.triPromoteurPct, dureeOperationMois: feasibility.dureeOperationMois,
       };
       executerOmbre("proForma", cleOmbrePage(entree), () => ombrePage(entree));
     } catch { /* le mode ombre ne casse jamais la page */ }
-  }, [assMoteur, sdpEstimatedM2, surfaceVendableM2, computed, feasibility]);
+  }, [assMoteur, sdpEstimatedM2, surfaceVendableM2, computedAncien, feasibility, modeBilan]);
+
+  // BILAN-BASCULE-1 — mode « parallele » : écart avec le moteur unique, poste par poste (rien d'autre ne change).
+  const ecartsMoteurUnique = useMemo(() => (modeBilan === "parallele" && bilanUnique ? {
+    postes: ecartsPostes(computedAncien.lines, lignesAvecMoteurUnique(computedAncien.lines, bilanUnique)),
+    indicateurs: ecartsIndicateurs({ margePct: computedAncien.margePct, foncierMax: feasibility.foncierMaxExact, triPct: feasibility.triPromoteurPct }, bilanUnique),
+  } : null), [modeBilan, bilanUnique, computedAncien, feasibility]);
 
   // ── rawInput synthèse ─────────────────────────────────────────────────────
   const synthesisRawInput = useMemo((): PromoteurRawInput => {
@@ -1714,6 +1744,8 @@ export const BilanPromoteurPage: React.FC = () => {
                 ))}
               </div>
             </div>
+
+            {ecartsMoteurUnique && <EncadreEcartMoteurUnique postes={ecartsMoteurUnique.postes} indicateurs={ecartsMoteurUnique.indicateurs} />}
 
             {computed.notes.length > 0 && (
               <div style={{ ...card, marginTop: 12, borderLeft: "4px solid #f59e0b", background: "#fffbeb" }}>
