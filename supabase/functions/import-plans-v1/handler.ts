@@ -12,7 +12,14 @@
 //   · JWT de l'utilisateur obligatoire ; la clé service_role n'est JAMAIS lue : fichiers (bucket copilot-pieces-jointes)
 //     et projet lus/écrits sous la RLS « propriétaire » ;
 //   · chaque chemin doit être dans le dossier de l'utilisateur (validerCheminPieceJointe, même règle que le chat) ;
-//   · PDF : au plus 4 pages PAR APPEL (toutes pièces confondues) tant que le coût CPU d'un PDF en edge n'est pas mesuré ;
+//   · PDF (LECTURE-PLANS-22, coût CPU MESURÉ : dossierPdf.ts) : au plus 4 pages LUES par appel. Un dossier de 5 à 20
+//     pages est accepté : sans `pages`, il reçoit un SOMMAIRE (titres relevés page par page, pages proposées, rien n'est
+//     lu) ; avec `pages` (4 au plus), seules ces pages sont lues et la réponse dit les pages lues et ignorées. Au-delà de
+//     20 pages, ou de 4 pages réparties sur plusieurs fichiers : refus 422 `trop_de_pages`, raison dite ;
+//   · formats : seuls PDF vectoriel, DXF (lus), DWG et images (diagnostic) passent ; le conseil « IFC » du paquet pour
+//     un DWG est retiré (l'IFC n'est pas lu ; décision d'Albé du 09/12 : le DWG n'est pas lu, export DXF ou PDF) ;
+//   · planche lourde avec `moteurEnService === false` (index.ts : service moteur non déclaré en service) : refus 422
+//     `planche_lourde` explicite, rien n'est mis dans une file que personne ne traite ;
 //   · enregistrement : seulement si la conversation est rattachée à un projet, par le code de projet-core-v1
 //     (même validation) ; un document ProjectGraph v2 n'y est accepté qu'avec PROJET_CORE_ACCEPTER_V2=1 (non posé ici) :
 //     sans lui, le plan est rendu et la raison du non-enregistrement est dite, rien n'est inventé.
@@ -35,8 +42,14 @@ import { canonique, cleIdempotenceMoteur, OPERATION_ANALYSER_PLAN, PHRASE_DEPEND
 import { appliquerAdresse, type LectureNavigateur } from '../_shared/plansNavigateur/contrat.ts';
 import { executerDepuisPlanReconnu, type ModuleSuitePlan } from './suitePlanReconnu.ts';
 import { lectureNavigateurRecevable } from './lectureNavigateur.ts';
+import {
+  comptePages, corrigerConseilsFormat, dessinAuProrata, MAX_PAGES_DOSSIER, MAX_PAGES_LUES_PAR_APPEL, messageFormatNonLu,
+  messagePlancheLourdeSansService, pdfjsRestreint, SEUIL_DESSIN_EDGE, sommaireDossier,
+} from './dossierPdf.ts';
 
-export const MAX_PAGES_PDF_PAR_APPEL = 4;
+export { MAX_PAGES_LUES_PAR_APPEL };
+/** LECTURE-PLANS-22 : pages de PDF acceptées par appel (dossier) ; au plus MAX_PAGES_LUES_PAR_APPEL y sont LUES. */
+export const MAX_PAGES_PDF_PAR_APPEL = MAX_PAGES_DOSSIER;
 export const MAX_FICHIERS = 12;
 /** Plafond par fichier (= TAILLE_MAX_PLAN du module importPlans). */
 export const TAILLE_MAX_FICHIER = 25 * 1024 * 1024;
@@ -67,6 +80,8 @@ export interface ModuleImportPlans {
   donneesCarte?(plan: unknown, o?: Obj): Obj;
   /** LECTURE-PLANS-2 : edge ou service moteur (PDF > 10 Mo ou dessin > 512 Ko). Absent : tout est lu ici. */
   orientationAnalyse?(fichiers: readonly { nom: string; octets: Uint8Array }[]): { cible: 'edge' | 'service-moteur'; raison: string };
+  /** Poids des images d'un PDF (paquet) : sert au prorata du dessin des pages demandées (LECTURE-PLANS-22). */
+  poidsImagesPdf?(octets: Uint8Array): { images: number; octetsImages: number };
 }
 
 export interface DependancesImport {
@@ -94,6 +109,13 @@ export interface DependancesImport {
    * null si absent. Absente : la voie « navigateur » est fermée (comportement d'avant).
    */
   lireLectureNavigateur?(chemin: string): Promise<Uint8Array | null>;
+  /** LECTURE-PLANS-22 : lignes de texte de chaque page d'un PDF (titres du sommaire d'un dossier) ; absente : sommaire sans titres. */
+  textesPagesPdf?(octets: Uint8Array, maxPages: number): Promise<string[][]>;
+  /**
+   * LECTURE-PLANS-22 : le service moteur est-il en service ? `false` : une planche lourde est refusée clairement au lieu
+   * d'être mise dans une file que personne ne traite. Absent (undefined) : comportement d'avant (mise en file).
+   */
+  readonly moteurEnService?: boolean;
 }
 
 function json(corps: unknown, statut = 200): Response {
@@ -107,6 +129,8 @@ export interface EntreeImport {
   corrections?: unknown[];
   /** Origine des corrections : { modele?, date?, relectureId? } (pour la provenance). */
   relecture?: Obj;
+  /** LECTURE-PLANS-22 : pages (numérotées à partir de 1) d'un PDF unique à lire, 4 au plus. */
+  pages?: number[];
 }
 /** En-tête posé par le site quand l'utilisateur envoie des corrections validées après relecture. */
 export const ENTETE_RELECTURE = 'x-mimmoza-relecture';
@@ -123,7 +147,7 @@ export function lireEntree(corps: unknown, userId: string, o: { correctionsAutor
   for (const x of pj) {
     const v = validerCheminPieceJointe(x, userId);
     if (!v.ok) return { ok: false, message: v.erreur };
-    if (!RE_EXTENSION.test(v.chemin)) return { ok: false, message: `format non lu par l'import de plans : ${v.nom}` };
+    if (!RE_EXTENSION.test(v.chemin)) return { ok: false, message: messageFormatNonLu(v.nom) };
     chemins.push(v.chemin);
   }
   const entree: EntreeImport = { pieces_jointes: chemins };
@@ -142,6 +166,15 @@ export function lireEntree(corps: unknown, userId: string, o: { correctionsAutor
   if (c['conversation_id'] !== undefined && c['conversation_id'] !== null) {
     if (typeof c['conversation_id'] !== 'string' || !RE_UUID.test(c['conversation_id'])) return { ok: false, message: 'conversation_id : uuid attendu' };
     entree.conversation_id = c['conversation_id'];
+  }
+  // LECTURE-PLANS-22 : pages d'un dossier PDF (un seul fichier, PDF).
+  if (c['pages'] !== undefined && c['pages'] !== null) {
+    const pg = c['pages'];
+    if (!Array.isArray(pg) || pg.length < 1 || pg.length > MAX_PAGES_LUES_PAR_APPEL || pg.some((n) => !Number.isInteger(n) || (n as number) < 1 || (n as number) > MAX_PAGES_DOSSIER) || new Set(pg).size !== pg.length) {
+      return { ok: false, message: `pages : 1 à ${MAX_PAGES_LUES_PAR_APPEL} numéros de page distincts, de 1 à ${MAX_PAGES_DOSSIER}` };
+    }
+    if (chemins.length !== 1 || !/\.pdf$/i.test(chemins[0]!)) return { ok: false, message: 'pages : seulement pour un PDF joint seul' };
+    entree.pages = pg as number[];
   }
   // RELECTURE-PLANS-2 : corrections validées par l'utilisateur (contenu vérifié par le module du Studio).
   if (c['corrections'] !== undefined && c['corrections'] !== null) {
@@ -190,12 +223,16 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   // du corps) — revalidé, jamais cru sur parole ; sinon (absent, refusé, autres réponses) la voie habituelle reprend.
   // INTEGRATION-7 : avec des corrections de la relecture (RELECTURE-PLANS-2), la lecture navigateur est IGNORÉE : seule
   // la voie du module (executerAnalyserPlan) sait appliquer les corrections ; une planche lourde garde donc le refus 422.
-  const lu: LectureNavigateur | null = corrige ? null : await lectureNavigateurRecevable(corps, entree, d);
+  // LECTURE-PLANS-22 : avec `pages`, la lecture navigateur (planche entière) n'est pas reprise.
+  const lu: LectureNavigateur | null = corrige || entree.pages ? null : await lectureNavigateurRecevable(corps, entree, d);
 
-  // 1. Fichiers (RLS) + plafonds (taille) ; une planche lourde part au service moteur (intégration MPP 3).
+  // 1. Fichiers (RLS) + plafonds (taille) ; une planche lourde part au service moteur (intégration MPP 3) s'il est en
+  //    service ; sinon (LECTURE-PLANS-22, moteurEnService === false) elle est refusée clairement plus bas.
   const fichiers = new Map<string, Uint8Array>();
   let versMoteur: string | null = null;
-  if (!lu && d.moteur && d.taille) {
+  const fileMoteur: PortMoteur | null = d.moteurEnService === false ? null : d.moteur ?? null;
+  const orienter = Boolean(fileMoteur) || (d.moteurEnService === false && Boolean(d.moteur));
+  if (!lu && orienter && d.taille) {
     for (const chemin of entree.pieces_jointes) {
       const t = /\.pdf$/i.test(chemin) ? await d.taille(chemin).catch(() => null) : null;
       if (t !== null && t > SEUIL_MOTEUR_PDF) { versMoteur = `PDF de ${Math.round(t / 1048576)} Mo`; break; }
@@ -206,13 +243,54 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
       const octets = await d.telecharger(chemin);
       if (!octets) return refus(404, 'introuvable', `Pièce jointe introuvable : ${chemin.split('/').pop()}`);
       if (octets.length > TAILLE_MAX_FICHIER) {
-        if (d.moteur && estPdf(octets)) { versMoteur = `PDF de ${Math.round(octets.length / 1048576)} Mo`; break; }
+        if (orienter && estPdf(octets)) { versMoteur = `PDF de ${Math.round(octets.length / 1048576)} Mo`; break; }
         return refus(413, 'trop_lourd', `Fichier de plus de ${TAILLE_MAX_FICHIER / 1048576} Mo : envoyez un plan par niveau.`);
       }
       fichiers.set(chemin, octets);
     }
   }
-  if (!lu && !versMoteur && d.moteur && d.module.orientationAnalyse) {
+
+  // 1 bis. LECTURE-PLANS-22 : pages de PDF comptées AVANT l'orientation (dossier de plans lu page par page).
+  let selection: { total: number; pages: number[] } | null = null;
+  if (!lu && !versMoteur) {
+    let pagesPdf = 0;
+    let nbPdf = 0;
+    for (const [chemin, octets] of fichiers) {
+      if (!estPdf(octets)) continue;
+      nbPdf += 1;
+      const nom = chemin.split('/').pop()!.replace(/^\d{8}-\d{6}-/, '');
+      let n: number;
+      try { n = await d.compterPagesPdf(octets); } catch { return refus(422, 'pdf_illisible', `PDF illisible : ${chemin.split('/').pop()}`); }
+      pagesPdf += n;
+      if (n > MAX_PAGES_DOSSIER) {
+        return refus(422, 'trop_de_pages', `« ${nom} » compte ${n} pages : au plus ${MAX_PAGES_DOSSIER} pages par dossier de plans (le lecteur de plans ne lit pas au-delà). Joignez un PDF ne contenant que les plans de niveaux.`);
+      }
+      if (entree.pages) {
+        const hors = entree.pages.filter((p) => p > n);
+        if (hors.length) return refus(400, 'requete_invalide', `pages : « ${nom} » n’a que ${n} page${n > 1 ? 's' : ''} (page${hors.length > 1 ? 's' : ''} ${hors.join(', ')} demandée${hors.length > 1 ? 's' : ''}).`);
+        selection = { total: n, pages: [...entree.pages] };
+      } else if (fichiers.size === 1 && n > MAX_PAGES_LUES_PAR_APPEL) {
+        // Sommaire : titres relevés page par page (texte seul, ~0,6 à 0,8 s CPU mesuré pour 13 à 17 pages) ; rien n'est lu.
+        const textes = d.textesPagesPdf ? await d.textesPagesPdf(octets, n).catch(() => null) : null;
+        const s = sommaireDossier(nom, n, textes);
+        return json({ ok: true, resultat: { status: 'partial', source: 'import-plans', message: s.message, data: s.data }, mimmoza_plan: null, enregistrement: { enregistre: false, projetId: null, raison: 'dossier de plans : pages à choisir, rien n’est lu' } });
+      }
+    }
+    if (!selection && pagesPdf > MAX_PAGES_LUES_PAR_APPEL) {
+      return refus(422, 'trop_de_pages', `Au plus ${MAX_PAGES_LUES_PAR_APPEL} pages de PDF sont lues par analyse (${pagesPdf} pages reçues dans ${nbPdf} fichiers) : joignez un seul PDF (les pages des plans de niveaux vous seront proposées) ou seulement les pages des plans de niveaux.`);
+    }
+  }
+
+  if (!lu && !versMoteur && orienter && selection) {
+    // Pages demandées : le dessin est estimé au prorata des pages (le paquet ne mesure que le fichier entier).
+    const octets = [...fichiers.values()][0]!;
+    if (octets.length > SEUIL_MOTEUR_PDF) versMoteur = `PDF de ${Math.round(octets.length / 1048576)} Mo`;
+    else {
+      const im = d.module.poidsImagesPdf ? d.module.poidsImagesPdf(octets) : { octetsImages: 0 };
+      const dessin = dessinAuProrata(octets.length, im.octetsImages, selection.total, selection.pages.length);
+      if (dessin > SEUIL_DESSIN_EDGE) versMoteur = `dessin vectoriel d’environ ${Math.round(dessin / 1024)} Ko pour ${selection.pages.length} page${selection.pages.length > 1 ? 's' : ''}`;
+    }
+  } else if (!lu && !versMoteur && orienter && d.module.orientationAnalyse) {
     const o = d.module.orientationAnalyse([...fichiers].map(([c, octets]) => ({ nom: c.split('/').pop()!, octets })));
     if (o.cible === 'service-moteur') versMoteur = o.raison;
   }
@@ -237,6 +315,10 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   if (versMoteur && corrige) {
     return refus(422, 'corrections_planche_lourde', 'Cette planche est lue par le service moteur : les corrections de la relecture ne peuvent pas encore y être enregistrées. Elles restent visibles dans la relecture ; rien n’est modifié.');
   }
+  if (!lu && versMoteur && !fileMoteur && orienter) {
+    // LECTURE-PLANS-22 : service moteur non en service → refus explicite (pas de file sans fin, pas d'échec silencieux).
+    return refus(422, 'planche_lourde', messagePlancheLourdeSansService(versMoteur));
+  }
   if (lu) {
     // CALCULS-NAVIGATEUR-1 : rien n'est téléchargé ni lu ici ; la suite (maquette, graphe, carte) est calculée PAR LE SERVEUR.
     const maintenant = (d.maintenant ?? (() => new Date()))().toISOString();
@@ -245,26 +327,13 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
       projet: projet ? { nom: String(projet['name'] ?? 'Projet'), id: String(projet['id']) } : null,
       precedent: precedentV2,
     }, d.module as unknown as ModuleSuitePlan);
-  } else if (versMoteur && d.moteur) {
-    const m = await passerParLeMoteur(d.moteur, entree, versMoteur, projetId && projet ? projetId : null, courante);
+  } else if (versMoteur && fileMoteur) {
+    const m = await passerParLeMoteur(fileMoteur, entree, versMoteur, projetId && projet ? projetId : null, courante);
     if (m.reponse) return m.reponse;
     r = m.resultat!;
     viaMoteur = m.suivi!;
   } else {
-  // 1 bis. Lecture ICI : au plus 4 pages de PDF par appel.
-  let pagesPdf = 0;
-  for (const [chemin, octets] of fichiers) {
-    if (estPdf(octets)) {
-      let n: number;
-      try { n = await d.compterPagesPdf(octets); } catch { return refus(422, 'pdf_illisible', `PDF illisible : ${chemin.split('/').pop()}`); }
-      pagesPdf += n;
-      if (pagesPdf > MAX_PAGES_PDF_PAR_APPEL) {
-        return refus(422, 'trop_de_pages', `Au plus ${MAX_PAGES_PDF_PAR_APPEL} pages de PDF par analyse (${pagesPdf} pages reçues au moins) : joignez seulement les pages des plans de niveaux, en plusieurs fois si besoin.`);
-      }
-    }
-  }
-
-  // 3. Analyse par le module pur du Studio.
+  // 3. Analyse (pages comptées en 1 bis ; LECTURE-PLANS-22 : seules les pages demandées sont montrées au paquet) par le module pur du Studio.
   const maintenant = (d.maintenant ?? (() => new Date()))().toISOString();
   r = await d.module.executerAnalyserPlan(
     {
@@ -276,7 +345,7 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
         const octets = fichiers.get(chemin);
         return octets ? { nom: chemin.split('/').pop()!.replace(/^\d{8}-\d{6}-/, ''), octets, mime: null } : null;
       },
-      pdfjs: d.pdfjs ?? null,
+      pdfjs: selection && d.pdfjs ? pdfjsRestreint(d.pdfjs, selection.pages) : d.pdfjs ?? null,
       maintenant: () => maintenant,
       projet: projet ? { nom: String(projet['name'] ?? 'Projet'), id: String(projet['id']) } : null,
       precedent: precedentV2,
@@ -284,8 +353,14 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   );
   }
 
+  // LECTURE-PLANS-22 : conseil « IFC » du paquet retiré (l'IFC n'est pas lu) ; pages lues / ignorées dites.
+  r = corrigerConseilsFormat(r);
+  const pagesLues = selection ? comptePages(selection.total, selection.pages) : null;
+  if (pagesLues) r = { ...r, message: `${pagesLues.phrase} ${r.message}` };
+
   // 4. Enregistrement de la version (code de projet-core-v1, client de l'utilisateur).
   const data: Obj = { ...(r.data ?? {}) };
+  if (pagesLues) data['pages_pdf'] = pagesLues.data;
   const graphe = (data['graphe'] && typeof data['graphe'] === 'object') ? data['graphe'] as Obj : null;
   delete data['graphe'];
   let enregistrement: Enregistrement;
@@ -344,7 +419,7 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   const bloc = typeof data['bloc'] === 'string' ? data['bloc'] as string : null;
   delete data['bloc'];
   let carte: unknown = null;
-  if (bloc) { try { carte = JSON.parse(bloc.replace(/^```mimmoza-plan\n/, '').replace(/\n```$/, '')); } catch { carte = null; } }
+  if (bloc) { try { carte = corrigerConseilsFormat(JSON.parse(bloc.replace(/^```mimmoza-plan\n/, '').replace(/\n```$/, ''))); } catch { carte = null; } }
   const message = `${viaMoteur ? 'Plan lu par le service moteur (planche lourde). ' : lu ? 'Plan lu sur l’appareil de l’utilisateur (planche lue dans son navigateur, résultat revalidé par le serveur). ' : ''}${r.message.replace(' Version du projet préparée (à enregistrer par projet-core-v1).', '')}${enregistrement.enregistre ? ` Enregistré comme version ${String(enregistrement.version['n'])} du projet.` : ` Non enregistré : ${enregistrement.raison}.`}`;
   return json({ ok: true, resultat: { status: r.status, source: r.source, message, data }, mimmoza_plan: carte, enregistrement });
 }
@@ -365,7 +440,7 @@ async function passerParLeMoteur(
   if (!courante || typeof courante['id'] !== 'string') {
     return { reponse: refus(422, 'version_requise', `${lourd} : le projet n’a pas encore de version, le service moteur ne peut pas y rattacher la lecture.`) };
   }
-  const params: Obj = { pieces_jointes: entree.pieces_jointes, ...(entree.adresse ? { adresse: entree.adresse } : {}), ...(entree.reponses ? { reponses: entree.reponses } : {}) };
+  const params: Obj = { pieces_jointes: entree.pieces_jointes, ...(entree.adresse ? { adresse: entree.adresse } : {}), ...(entree.reponses ? { reponses: entree.reponses } : {}), ...(entree.pages ? { pages: entree.pages } : {}) };
   let job: TravailMoteurLu | null = null;
   let nouveau = false;
   try {

@@ -6,7 +6,10 @@
 // AUTH : JWT de l'utilisateur OBLIGATOIRE (verify_jwt par défaut + auth.getUser()). Le client Supabase est créé avec la
 // clé PUBLIQUE et l'en-tête Authorization de l'appelant : pièces jointes (bucket copilot-pieces-jointes) et projet
 // (projects, projet_versions) passent par la RLS « propriétaire ». La clé service_role n'est JAMAIS lue ici.
-// PDF : pdf.js d'unpdf (même version que _shared/documents/extractionPdf.ts), au plus 4 pages par appel.
+// PDF : pdf.js d'unpdf (même version que _shared/documents/extractionPdf.ts) ; LECTURE-PLANS-22 : dossier de 20 pages au
+// plus, 4 pages LUES par appel (`pages`), sommaire des titres sinon (handler.ts, dossierPdf.ts).
+// LECTURE-PLANS-22 : option lue (jamais posée) IMPORT_PLANS_SERVICE_MOTEUR=actif quand le service moteur traite la file ;
+// sans elle, une planche lourde est refusée avec un message clair au lieu d'attendre en file sans fin.
 // Option lue (jamais posée) : PROJET_CORE_ACCEPTER_V2=1 (enregistrement des versions ProjectGraph v2).
 // Intégration MPP 3 : planche lourde → file du service moteur (RPC moteur_job_demander, même client UTILISATEUR) ;
 // la taille d'une pièce jointe est lue dans les métadonnées du stockage (un PDF de plus de 10 Mo n'est pas téléchargé).
@@ -18,6 +21,7 @@ import * as importPlans from '../_shared/importPlans/importPlans.mjs';
 import type { ClientDb } from '../_shared/projet/depot.ts';
 import { BUCKET_PIECES_JOINTES } from '../_shared/documents/piecesJointes.ts';
 import { CORS, type ModuleImportPlans, traiterImportPlans } from './handler.ts';
+import { lignesDeTexte } from './dossierPdf.ts';
 import { type ClientMoteur, portMoteurSupabase } from '../_shared/moteur/fileMoteur.ts';
 import { cheminLectureNavigateur, TAILLE_MAX_LECTURE_NAVIGATEUR } from '../_shared/plansNavigateur/contrat.ts';
 
@@ -67,6 +71,17 @@ Deno.serve(async (req: Request) => {
         return typeof f?.metadata?.size === 'number' ? f.metadata.size : null;
       },
       moteur: portMoteurSupabase(client as unknown as ClientMoteur),
+      moteurEnService: env('IMPORT_PLANS_SERVICE_MOTEUR') === 'actif',
+      // LECTURE-PLANS-22 : titres des pages d'un dossier (texte seul, pour le sommaire) ; aucune page n'est analysée ici.
+      textesPagesPdf: async (octets, maxPages) => {
+        const doc = await getDocumentProxy(octets.slice());
+        const out: string[][] = [];
+        for (let p = 1; p <= Math.min(doc.numPages, maxPages); p += 1) {
+          const tc = await (await doc.getPage(p)).getTextContent();
+          out.push(lignesDeTexte(tc.items as unknown[]));
+        }
+        return out;
+      },
       // CALCULS-NAVIGATEUR-1 : plan lu dans le navigateur, déposé à côté de la pièce jointe (même bucket, même RLS).
       lireLectureNavigateur: async (chemin) => {
         const { data: f, error: e } = await client.storage.from(BUCKET_PIECES_JOINTES).download(cheminLectureNavigateur(chemin));
