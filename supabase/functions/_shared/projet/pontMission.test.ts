@@ -134,7 +134,7 @@ test('2. Ascain AP0350 sans prix du neuf (M13 remboursé) : état valide, aucun 
   assert.ok(e.manques.some((m) => /M13 non livré/.test(m)));
   const b = bilanAvecDpgfMoteur(SANS_PRIX, retourEssai());
   assert.equal(b.applique, false);
-  assert.match((b as { raisons: string[] }).raisons.join(' '), /aucun prix de vente du neuf/);
+  assert.match((b as { raisons: readonly string[] }).raisons.join(' '), /aucun prix de vente du neuf/);
 });
 
 test('3. Ascain AI0002 (M03 non rejouable) : parcelle seule, moteur et conception refusés avec la raison', () => {
