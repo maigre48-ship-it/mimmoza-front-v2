@@ -80,3 +80,19 @@ export function etudeMarcheDepuisDvf(appel: AppelOutil, zone?: string): BlocEtud
       : `${comps.length} transactions comparables (DVF).`,
   };
 }
+
+/**
+ * DVF-ANCRAGE-1 (production du 09/12) : « médiane … sur 311 ventes » en tête, « Transactions analysées 314 » dans le
+ * tableau. `bloc.transactions` compte TOUTES les ventes retenues (ancien + neuf, tous types) ; la médiane porte sur
+ * l'ancien du type de référence. Libellé EXACT du total, depuis les lignes de l'étude. Sans lignes (ancienne sortie) :
+ * libellé d'avant. Pure.
+ */
+export function libelleVentesRetenues(bloc: Pick<BlocEtudeMarche, 'segments'>): string {
+  const segs = bloc.segments ?? [];
+  if (!segs.length) return 'Transactions analysées';
+  const avec = (k: 'ancien' | 'neuf') => segs.some((s) => s.segment === k && s.transactions > 0);
+  const segments = avec('ancien') && avec('neuf') ? 'ancien + neuf (VEFA)' : avec('neuf') ? 'neuf (VEFA)' : 'ancien';
+  const types = (['Appartement', 'Maison'] as const).filter((t) => segs.some((s) => s.typeBien === t && s.transactions > 0))
+    .map((t) => (t === 'Appartement' ? 'appartements' : 'maisons'));
+  return `Ventes retenues — ${segments}${types.length ? `, ${types.join(' et ')}` : ''}`;
+}

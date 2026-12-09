@@ -65,11 +65,40 @@ export function positionSurfaceBien(v: unknown, surfaceBien: number | null | und
   return { surfaceBien, position, ventesComparables: comparables, bornesComparables: { min: bas, max: haut }, texte };
 }
 
-/** CHAT-FIABILITE-2 (constat 3) : point depuis lequel les distances des comparables sont mesurées. */
-export function distancesMesureesDepuis(centreOrigine: unknown): string | null {
+/** CHAT-FIABILITE-2 (constat 3) : point depuis lequel les distances des comparables sont mesurées.
+ *  DVF-ANCRAGE-1 : « voie » (numéro non confirmé, milieu de la rue) et « adresse_sans_parcelle », posés par copilot-chat
+ *  (`perimetre.ancrage.phrase`), sont dits tels quels — jamais comme le point du bien. */
+export function distancesMesureesDepuis(centreOrigine: unknown, ancrage?: unknown): string | null {
   if (centreOrigine === 'point') return 'Distances mesurées depuis le point du bien transmis (parcelle ou adresse vérifiée).';
   if (centreOrigine === 'centre_commune') return 'Distances mesurées depuis le centre de la commune, pas depuis l’adresse du bien.';
+  if (centreOrigine === 'voie' || centreOrigine === 'adresse_sans_parcelle') {
+    return tx(obj(ancrage).phrase, 400) ?? (centreOrigine === 'voie'
+      ? 'Distances mesurées depuis le milieu de la voie (numéro non confirmé, pas de parcelle), pas depuis le bien.'
+      : 'Distances mesurées depuis le point d’adresse (aucune parcelle à ce point), pas depuis une parcelle.');
+  }
   return null;
+}
+
+/**
+ * DVF-ANCRAGE-1 (production du 09/12) : « médiane … sur 311 ventes » (ancien, type de référence) et « Transactions
+ * analysées 314 » (toutes les ventes retenues : ancien + neuf, tous types) dans la même réponse. Décompte EXACT du total,
+ * par segment et par type, depuis les effectifs de l'étude. Null si le total est déjà celui de l'ancien du type de
+ * référence (rien à expliquer) ou si les effectifs manquent. Pure.
+ */
+export function compositionVentes(brut: unknown): string | null {
+  const e = obj(brut);
+  const n = nb(e.transactions);
+  const parType = obj(e.parType);
+  const typeRef = TYPES.find((t) => t === obj(e.reference).type) ?? null;
+  if (n === null || n <= 0 || !typeRef) return null;
+  const eff = (k: SegmentMarche, t: TypeBienMarche) => Math.max(0, Math.round(nb(obj(obj(parType[k])[t]).transactions) ?? 0));
+  if (eff('ancien', typeRef) === n) return null;
+  const parties = SEG.flatMap((k) => {
+    const types = TYPES.filter((t) => eff(k, t) > 0);
+    if (!types.length) return [];
+    return [`${types.map((t) => `${eff(k, t)} ${eff(k, t) > 1 ? PLURIEL[t] : PLURIEL[t].slice(0, -1)}`).join(' et ')} ${k === 'ancien' ? 'dans l’ancien' : 'dans le neuf (VEFA)'}`];
+  });
+  return parties.length ? `${Math.round(n)} = ${parties.join(' + ')}` : null;
 }
 
 /** MARCHE-2 : stats par type, sans les listes (compact pour le modèle). FIABILITE-CORR-1 : surfaces de l'échantillon. */
@@ -98,7 +127,7 @@ export function etudePourChat(brut: unknown, o: { surfaceBien?: number | null } 
   const e = obj(brut);
   if (e.version !== VERSION_ETUDE_MARCHE) return null;
   const carte = obj(e.carte);
-  const distances = distancesMesureesDepuis(obj(e.perimetre).centreOrigine);
+  const distances = distancesMesureesDepuis(obj(e.perimetre).centreOrigine, obj(e.perimetre).ancrage);
   return {
     version: e.version, statut: e.statut, perimetre: e.perimetre, decalage: e.decalage, transactions: e.transactions, segments: e.segments,
     ...(distances ? { distancesMesureesDepuis: distances } : {}),
@@ -125,7 +154,9 @@ export function etudePourChat(brut: unknown, o: { surfaceBien?: number | null } 
       + '« hors de la tranche » seulement si position vaut sous_la_tranche ou au_dessus_de_la_tranche ; dans la tranche, '
       + 'dis combien de ventes sont de surface comparable (ventesComparables). '
       + 'Les distances des comparables se mesurent depuis le point dit dans distancesMesureesDepuis : n’écris « proches de votre adresse » '
-      + '(ni « proche du bien ») que si ce point est celui du bien, jamais quand il est le centre de la commune.',
+      + '(ni « proche du bien ») que si ce point est celui du bien, jamais quand il est le centre de la commune ni le milieu d’une voie au numéro non confirmé. '
+      + 'Le nombre de ventes d’une médiane est celui de son segment et de son type (parType.*.*.transactions) ; `transactions` compte '
+      + 'toutes les ventes retenues (ancien + neuf, tous types) : ne présente jamais l’un pour l’autre.',
   };
 }
 
@@ -197,8 +228,10 @@ export function blocDepuisEtude(brut: unknown, o: { ref: string; zone?: string |
   const millesimes = tab(source.millesimes).map(nb).filter((x): x is number => x !== null && x >= 1900 && x <= 2100).map(Math.round);
   const zone = o.zone ?? tx(commune.nom, 120);
   const libRef = typeRef ? `, ${PLURIEL[typeRef]}` : '';
+  // DVF-ANCRAGE-1 : le total (`transactions`) n'est pas l'effectif de la médiane : le résumé dit les deux, exactement.
+  const composition = compositionVentes(e);
   const resume = ancien.mediane
-    ? `Ancien${libRef} : médiane ${Math.round(ancien.mediane.valeur).toLocaleString('fr-FR')} €/m² sur ${ancien.transactions} ventes (DVF${jusquau ? `, données jusqu’au ${dateFr(jusquau)}` : ''}).`
+    ? `Ancien${libRef} : médiane ${Math.round(ancien.mediane.valeur).toLocaleString('fr-FR')} €/m² sur ${ancien.transactions} ventes (DVF${jusquau ? `, données jusqu’au ${dateFr(jusquau)}` : ''}).${composition ? ` Ventes retenues au total : ${composition}.` : ''}`
     : `${n} vente(s) DVF sur le périmètre, trop peu pour une médiane de l’ancien${libRef}.`;
   return {
     type: 'etude_marche',

@@ -146,7 +146,8 @@ import { lireAction } from '../_shared/conversation/blocs.ts';
 // MARCHE-1 : étude de marché DVF (dvf-comparables-v1 ≥ 2.1.0) relayée au modèle, bornée.
 import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
 // CHAT-FIABILITE-2 : parcelle résolue par l'adresse = référence des outils de lieu suivants ; sources de l'étude de marché.
-import { executerAvecParcelleReference, lireAppelsLieu, pointAdresseDeLaParcelle, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
+import { executerAvecParcelleReference, lireAppelsLieu, pointAdresseDeLaParcelle, pointNonConfirmeDuTour, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
+import { ancrageDvf, annoterEtudeAncrage } from './agent/ancrage-dvf.ts';
 // BILAN-INDICES-5 : code commune du deal (contexte de page, origine « deal »), barème rénovation seulement, jamais pour un autre lieu.
 import { codeCommuneDuDealPourBareme, retenirMessagesUtilisateur } from './agent/code-commune-deal.ts';
 import { clarifierSourcesMarche, surfaceBienDuMessage } from './agent/sources-marche.ts';
@@ -6067,9 +6068,12 @@ async function toolDvfComparables(input: Record<string, unknown>, ctx: MimmozaCo
       // CHAT-FIABILITE-2 : dvf-comparables-v1 IGNORE parcel_id (Saint-Cloud, 07/12 : rayon centré sur la commune malgré
       // 92064000AC0030). Le point vérifié (centre cadastral, ou point d'adresse de la parcelle résolue) est transmis.
       const pv = await pointVerifie(input, ctx);
+      // DVF-ANCRAGE-1 : sans point vérifié ni coordonnées, le point BAN NON confirmé de ce tour (voie localisée, adresse
+      // sans parcelle ; même commune) centre le rayon — dit dans l'étude — au lieu du centre de la commune.
+      const ancrage = ancrageDvf({ verifie: pv, contexte: { lat: ref.lat, lng: ref.lng }, pointNonConfirme: pointNonConfirmeDuTour(ctx), codeInsee: ref.code_insee });
       const body = {
-        lat: pv?.lat ?? ref.lat ?? undefined,
-        lon: pv?.lon ?? ref.lng ?? undefined,  // ⚠️ dvf-comparables-v1 attend "lon", pas "lng"
+        lat: pv?.lat ?? ref.lat ?? ancrage.lat ?? undefined,
+        lon: pv?.lon ?? ref.lng ?? ancrage.lon ?? undefined,  // ⚠️ dvf-comparables-v1 attend "lon", pas "lng"
         commune_insee: ref.code_insee ?? undefined,
         parcel_id: ref.parcel_id ?? undefined,
         radius_km: radiusKm,
@@ -6078,9 +6082,9 @@ async function toolDvfComparables(input: Record<string, unknown>, ctx: MimmozaCo
       };
       const brutCtx = ctx as unknown as Record<string, unknown>;
       const surfaceBien = surfaceBienDuMessage(brutCtx.message_utilisateur) ?? (typeof ctx.surface === 'number' ? ctx.surface : null);
-      const raw = await callInternalFunction(dedicated, body);
+      const raw = annoterEtudeAncrage(await callInternalFunction(dedicated, body), ancrage);
       const s = summarizeDvfDedicated(raw, { surfaceBien });
-      const point_origine = pv ? pv.origine : body.lat != null ? 'coordonnees_transmises' : 'centre_commune';
+      const point_origine = ancrage.origine;
       return avecAjustement(
         { status: s.status, source: dedicated, data: s.data ? { ...s.data, point_origine } : s.data, message: s.message },
         insee,
@@ -13727,3 +13731,5 @@ export { buildPredictiveSnapshotBlock };
 export { summarizePprDedicated };
 // BILAN-INDICES-5 (tests) : code commune du barème rénovation, garde « autre lieu » du code du deal comprise.
 export { avecCodeCommuneTravaux, codeCommuneTravaux };
+// DVF-ANCRAGE-1 (tests) : outil DVF complet (point transmis, étude annotée) ; aucun effet sur le serveur.
+export { toolDvfComparables };
