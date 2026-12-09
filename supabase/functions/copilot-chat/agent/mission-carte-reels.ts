@@ -30,6 +30,11 @@ import { composantsDeSortie } from './reponse-blocs.ts';
 import { PortFacturationSupabase, lireSoldeJetons, type ClientMissionCarte } from '../../_shared/mission-carte/port-supabase.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 import { MODULES_DOCUMENTS, executeursDocuments } from './mission-carte-documents.ts';
+// BANQUE-DECLENCHEMENT-1 phase 2 : prix du neuf « élargir puis demander », terrain déjà bâti.
+import {
+  TEXTE_TERRAIN_BATI, brochureSurTerrainBati, ligneBati, lireBatiParcelle, prealableM13, terrainBati, type BatiParcelle, type PrixNeufRetenu,
+} from './mission-carte-saisie.ts';
+import type { Prealable } from '../../_shared/mission-carte/execution.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
 export interface SortieOutilChat { status: string; source?: string; message?: string; data?: Record<string, unknown> }
@@ -97,7 +102,7 @@ const foncierDe = (c: ContexteExecution): Foncier => {
 };
 const refParcelle = (f: Foncier) => ({ cadastral_ref: f.idu, parcel_id: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}), ...(f.code_insee ? { code_insee: f.code_insee } : {}) });
 
-function m01(appeler: AppelerOutil, adresse: string | null): Executeur {
+function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: string) => Promise<BatiParcelle | null>): Executeur {
   return async () => {
     if (!adresse) throw new PanneModule('aucune adresse de terrain dans la mission');
     const s = await appeler('get_parcelle_depuis_adresse', { adresse });
@@ -110,16 +115,22 @@ function m01(appeler: AppelerOutil, adresse: string | null): Executeur {
       commune: tx(a.commune, 120), adresse: tx(a.libelle, 200) ?? adresse,
     };
     const score = nb(a.score_confiance);
+    // Phase 2 : bâti existant de la parcelle (lecture seule ; absent ou en erreur : « non vérifié », jamais bloquant).
+    const bati = lireBati ? await lireBati(idu) : undefined;
     const md = [
       '### Identification foncière',
       `- Adresse retenue : ${f.adresse}${score !== null ? ` (géocodage ${tx(a.precision, 40) ?? ''}, confiance ${score} %)` : ''}`,
       `- Parcelle cadastrale : \`${idu}\`${tx(p.section, 4) ? ` (section ${tx(p.section, 4)}, n° ${tx(p.numero, 6) ?? '?'})` : ''}`,
       f.contenance_m2 !== null ? `- Contenance cadastrale : ${m2(f.contenance_m2)}` : '- Contenance cadastrale : non publiée',
       f.commune ? `- Commune : ${f.commune}${f.code_insee ? ` (INSEE ${f.code_insee})` : ''}` : '',
+      bati !== undefined ? ligneBati(bati) : '',
       tx(d.avertissement, 600) ? `\n_${tx(d.avertissement, 600)}_` : '',
       `\nSource : ${tx(s.source, 160) ?? 'Base Adresse Nationale, API Carto cadastre (IGN)'}.`,
     ].filter(Boolean).join('\n');
-    return { blocs: [texte(md, `Parcelle ${idu} identifiée.`)], artefacts: [`parcelle:${idu}`], donnees: { ...f } };
+    return {
+      blocs: [texte(md, `Parcelle ${idu} identifiée.`)], artefacts: [`parcelle:${idu}`],
+      donnees: { ...f, ...(bati !== undefined ? { bati, terrain_bati: terrainBati(bati) } : {}) },
+    };
   };
 }
 
@@ -217,8 +228,12 @@ function m06(): Executeur {
     const p = r.programme;
     const hyps = r.hypotheses.filter((h) => h.cle === 'ratioShabSdp' || h.cle === 'surfaceMoyenneLogementM2');
     const limites = (Array.isArray(u.limites) ? (u.limites as string[]) : []).slice(0, 3);
+    // Phase 2 : parcelle déjà bâtie (lue par M01) → le plafond n'est PAS un projet (813 logements sur une résidence existante).
+    const m01 = obj(c.livres.get('M01')?.donnees);
+    const bati = m01.terrain_bati === true ? obj(m01.bati) : null;
     const md = [
-      '### Programme et faisabilité — plafond théorique',
+      bati ? '### Programme et faisabilité — terrain bâti — plafond théorique, ne représente pas un projet' : '### Programme et faisabilité — plafond théorique',
+      bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
       `Calculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (parcelle \`${f.idu}\`${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).`,
       '\n| Indicateur | Valeur | Formule |\n|---|---|---|',
       `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | enveloppe de la synthèse${nb(u.niveaux) !== null ? ` (${nb(u.niveaux)} niveau(x))` : ''} |`,
@@ -231,9 +246,9 @@ function m06(): Executeur {
       `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
     ].filter(Boolean).join('\n');
     return {
-      blocs: [texte(md, `Programme théorique : ${m2(p.sdp_m2)} de SDP, ${p.logements} logements.`)],
+      blocs: [texte(md, bati ? `Terrain déjà construit : plafond théorique (${m2(p.sdp_m2)} de SDP sur terrain nu), pas un projet.` : `Programme théorique : ${m2(p.sdp_m2)} de SDP, ${p.logements} logements.`)],
       artefacts: [`programme:${f.idu}:${Math.round(p.sdp_m2)}`],
-      donnees: { sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements },
+      donnees: { sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, ...(bati ? { terrain_bati: true, plafond_theorique: true } : {}) },
     } satisfies ResultatModule;
   });
 }
@@ -247,7 +262,9 @@ function m13(): Executeur {
     const sdp = nb(g.sdp_m2);
     if (sdp === null || sdp <= 0) throw new PanneModule('programme absent');
     const marche = obj(c.livres.get('M05')?.donnees);
-    const prix = nb(marche.prixNeufM2);
+    // Phase 2 : prix retenu par le préalable (étude M05, paliers élargis, ou prix HT saisi par l'utilisateur).
+    const retenu = (c.prealable?.prix ?? null) as PrixNeufRetenu | null;
+    const prix = retenu ? retenu.prixEurM2 : nb(marche.prixNeufM2);
     if (prix === null || prix <= 0) {
       throw new PanneModule(c.livres.has('M05')
         ? 'aucune vente d’appartement NEUF dans l’étude de marché DVF : le prix de vente n’est pas estimé depuis l’ancien, le bilan n’est pas calculé'
@@ -255,9 +272,10 @@ function m13(): Executeur {
     }
     const r = entreesDepuisProgramme({
       titre: `Bilan à rebours — parcelle ${f.idu}`, sdpM2: sdp, prixVenteEurM2: prix, foncierEur: null,
+      ...(retenu?.base === 'HT' ? { basePrixVente: 'HT' as const } : {}),
       taxeAmenagement: { ileDeFrance: estIleDeFrance(f.code_insee) === true },
-      provenances: { prixVenteEurM2: 'etude' },
-      sources: { prixVenteEurM2: `médiane DVF des ventes d’appartements neufs (${tx(marche.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(marche.transactionsNeuf) ?? '?'} ventes)` },
+      provenances: { prixVenteEurM2: retenu?.provenance ?? 'etude' },
+      sources: { prixVenteEurM2: retenu ? retenu.source : `médiane DVF des ventes d’appartements neufs (${tx(marche.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(marche.transactionsNeuf) ?? '?'} ventes)` },
     });
     if (r.manques.length) throw new PanneModule(`bilan incomplet : ${r.manques.join(' ; ')}`);
     const inv = chargeFonciereMaximale(r.entrees);
@@ -287,7 +305,10 @@ function m13(): Executeur {
         inatteignable
           ? `Même avec un terrain gratuit, la marge cible de ${inv.margeCiblePctCa} % du CA n’est pas atteinte : l’opération ne tient pas avec ces hypothèses.`
           : `Charge foncière admissible : ${enEuros(x)} HT pour une marge cible de ${inv.margeCiblePctCa} % du CA HT${inv.margeCibleSource === 'defaut' ? ' ([H] défaut de la page Bilan)' : ''}.`,
-        `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB, tenu pour TTC ([H]) et converti en HT par le moteur.`,
+        retenu?.base === 'HT'
+          ? `Prix de vente : ${String(Math.round(prix))} €/m² SHAB HT, saisi par l’utilisateur.`
+          : `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB${retenu && retenu.perimetre !== '2 km, 24 mois' ? ` (périmètre élargi : ${retenu.perimetre})` : ''}, tenu pour TTC ([H]) et converti en HT par le moteur.`,
+        ...(obj(c.livres.get('M06')?.donnees).terrain_bati === true ? ['Terrain déjà construit : bilan calculé sur le plafond théorique d’un terrain nu, pas sur un projet.'] : []),
         ...r.avertissements.slice(0, 3),
         MENTION_PROFESSIONNEL,
       ].map((a) => a.slice(0, 300)).slice(0, 10),
@@ -316,14 +337,25 @@ export interface OptionsExecuteursReels {
   readonly adresse: string | null;
   /** Exécutants de modules NON branchés ici (M17, M18…), fournis par une branche ; ne remplacent jamais un module branché. */
   readonly extensions?: Executeurs;
+  /** Phase 2 : lecture du bâti existant de la parcelle (M01) ; absente : rien n'est lu (comportement d'avant). */
+  readonly lireBati?: (idu: string) => Promise<BatiParcelle | null>;
 }
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse), M03: m03(o.appeler), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(), M13: m13() };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati), M03: m03(o.appeler), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(), M13: m13() };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
-  return { ...executeursDocuments(), ...ext, ...base };
+  const tous: Executeurs = { ...executeursDocuments(), ...ext, ...base };
+  // Phase 2 : pas de brochure tirée du plafond théorique d'un terrain déjà bâti.
+  return tous.M18 ? { ...tous, M18: brochureSurTerrainBati(tous.M18) } : tous;
 }
+
+/** Phase 2 : préalables des modules réels (M13 : prix du neuf « élargir puis demander »). */
+export function prealablesReels(appeler: AppelerOutil): Partial<Record<CodeModule, Prealable>> {
+  return { M13: prealableM13({ appeler }) };
+}
+
+export { TEXTE_TERRAIN_BATI };
 
 // ── Dépendances réelles de l'outil (assemblées ici pour garder index.ts minimal) ─────────────────────────────
 
@@ -358,8 +390,16 @@ export function dependancesReelles<C extends object, A>(p: {
         userId: userId ?? '', cleMission: v.missionId, adresse: v.adresse ?? null, projetId, conversationId,
         objectif: `Mission à la carte${v.adresse ? ` — ${v.adresse}` : ''} (${v.selection.join(', ')})`,
       }),
-      executeurs: (v) => executeursReels({ appeler, adresse: v.adresse ?? null, extensions: p.extensions }),
+      executeurs: (v) => executeursReels({ appeler, adresse: v.adresse ?? null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu) }),
       impossibles: modulesImpossiblesServeur(p.services),
+      // Phase 2 : préalables (prix du neuf) et reprise d'une mission en attente de la réponse de l'utilisateur.
+      prealables: () => prealablesReels(appeler),
+      rattacher: async () => {
+        if (!userId) return null;
+        const r = await PortFacturationSupabase.rattacher(p.admin(), { userId });
+        if (!r) return null;
+        return { port: r.port, reprise: r.reprise, executeurs: executeursReels({ appeler, adresse: typeof r.reprise.adresse === 'string' ? r.reprise.adresse : null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu) }) };
+      },
     },
   };
 }

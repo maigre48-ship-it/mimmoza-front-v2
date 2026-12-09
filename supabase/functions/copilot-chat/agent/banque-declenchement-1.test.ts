@@ -159,8 +159,8 @@ test('index.ts : détection sous interrupteur, outil seul, appel imposé au 1er 
   assert.match(bloc, /!intentionMission\.mission && !consigneMission \? demandeDocumentDuTour\(\{/);
   assert.match(bloc, /outilsDisponibles: availableTools\.map\(\(tool\) => tool\.name\), lire: \(k\) => Deno\.env\.get\(k\)/);
   assert.match(bloc, /\[CLE_DOCUMENT_MISSION\] = documentMission \? documentMission\.modules : null/);
-  assert.match(src, /: documentMission \? availableTools\.filter\(\(tool\) => OUTILS_DOCUMENT_MISSION\.has\(tool\.name\)\)/);
+  assert.match(src, /: documentMission \|\| repriseMission \? availableTools\.filter\(\(tool\) => OUTILS_DOCUMENT_MISSION\.has\(tool\.name\)\)/);
   assert.match(src, /toolChoice: forcerDocument \? \{ type: 'tool', name: OUTIL_DOCUMENT_MISSION \}/);
-  assert.match(src, /const forcerDocument = Boolean\(documentMission\) && !documentForce && iter === 0/);
+  assert.match(src, /const forcerDocument = Boolean\(documentMission \|\| repriseMission\) && !documentForce && iter === 0/);
   assert.match(src, /: documentMission \? `\$\{system\}\\n\\n\$\{consigneDocumentMission\(documentMission\)\}`/);
 });

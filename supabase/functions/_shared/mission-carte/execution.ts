@@ -57,6 +57,24 @@ export interface PortFacturationMission {
   terminer(code: CodeModule, issue: 'livre' | 'echec' | 'annule', artefacts: readonly string[], raison?: string): Promise<EtatLigne>;
   etat(code: CodeModule): EtatLigne | undefined;
   cloturer(): Promise<BilanCloture>;
+  /**
+   * BANQUE-DECLENCHEMENT-1 (phase 2) — facultatif : met la MISSION en attente d'une réponse de l'utilisateur (statut
+   * `attente_utilisateur` de l'agent autonome, question_en_attente, données de reprise). Les modules en attente ne sont
+   * PAS démarrés : rien n'est débité ni remboursé pour eux ; la réservation reste posée. Absent : l'attente se résout en
+   * panne comme avant (remboursement).
+   */
+  mettreEnAttente?(demande: DemandeSaisie, reprise: Readonly<Record<string, unknown>>): Promise<void>;
+}
+
+/** BANQUE-DECLENCHEMENT-1 (phase 2) — donnée que seul l'utilisateur peut fournir (jamais inventée ni estimée). */
+export interface DemandeSaisie {
+  readonly code: CodeModule;
+  /** Clé de la donnée attendue (ex. `prix_vente_neuf_ht_m2`). */
+  readonly champ: string;
+  /** Question posée, en français, telle qu'affichée dans le chat et sur la carte de la mission. */
+  readonly question: string;
+  /** Pourquoi la donnée manque (constat chiffré, sources consultées). */
+  readonly explication: string;
 }
 
 // ── Exécutants ───────────────────────────────────────────────────────────────
@@ -76,6 +94,8 @@ export interface ContexteExecution {
   readonly livres: ReadonlyMap<CodeModule, ResultatModule>;
   /** Montre une PARTIE du résultat avant la fin : marque le module « visible » (plus remboursable), puis émet. */
   montrerPartiel(blocs: readonly Bloc[]): Promise<void>;
+  /** BANQUE-DECLENCHEMENT-1 (phase 2) : données rendues par le préalable du module (absent sans préalable). */
+  readonly prealable?: Readonly<Record<string, unknown>>;
 }
 
 export type Executeur = (c: ContexteExecution) => Promise<ResultatModule>;
@@ -86,12 +106,30 @@ export class PanneModule extends Error {
   constructor(message: string) { super(message); this.name = 'PanneModule'; }
 }
 
+/**
+ * BANQUE-DECLENCHEMENT-1 (phase 2) — levée par un PRÉALABLE (avant tout démarrage du module) quand une donnée ne peut
+ * venir que de l'utilisateur : le module et ses dépendants restent non démarrés, la mission attend sa réponse.
+ */
+export class SaisieRequise extends Error {
+  readonly demande: DemandeSaisie;
+  // Pas de propriété de paramètre : ce module est aussi chargé par les tests du site (Node, types effacés seulement).
+  constructor(demande: DemandeSaisie) { super(demande.question); this.name = 'SaisieRequise'; this.demande = demande; }
+}
+
+/**
+ * Préalable d'un module : exécuté AVANT `demarrer` (aucun effet de facturation). Rend des données passées à l'exécutant
+ * (`ContexteExecution.prealable`) ; lève SaisieRequise pour attendre l'utilisateur, ou PanneModule.
+ */
+export type Prealable = (c: { readonly ligne: LigneDevis; readonly livres: ReadonlyMap<CodeModule, ResultatModule>; readonly saisies: Readonly<Record<string, unknown>> }) =>
+  Promise<Readonly<Record<string, unknown>> | undefined>;
+
 // ── Moteur ───────────────────────────────────────────────────────────────────
 
 export interface EmissionBlocs { readonly code: CodeModule; readonly blocs: readonly Bloc[]; readonly partiel: boolean }
 
 export interface RapportExecution {
-  readonly statut: 'refusee' | 'terminee';
+  /** `en_attente_saisie` (phase 2) : mission NON close, en attente de la réponse décrite par `saisie`. */
+  readonly statut: 'refusee' | 'terminee' | 'en_attente_saisie';
   readonly raison: string | null;
   readonly emissions: readonly EmissionBlocs[];
   readonly bilan: BilanCloture | null;
@@ -102,6 +140,10 @@ export interface RapportExecution {
    * pour les documents M17 / M18 (`projet_mission`) ; absentes si la mission est refusée.
    */
   readonly donneesLivrees?: Readonly<Partial<Record<CodeModule, Readonly<Record<string, unknown>>>>>;
+  /** Phase 2 : donnée attendue de l'utilisateur (statut `en_attente_saisie`). */
+  readonly saisie?: DemandeSaisie;
+  /** Phase 2 : modules non démarrés, en attente de la réponse (le module demandeur et ses dépendants). */
+  readonly enAttente?: readonly CodeModule[];
 }
 
 export interface ParametresExecution {
@@ -119,6 +161,9 @@ export interface ParametresExecution {
   readonly delaiModuleMs?: number;
   readonly echeance?: number;
   readonly horloge?: () => number;
+  /** Phase 2 : préalables par module (exécutés avant `demarrer`) et réponses déjà données par l'utilisateur. */
+  readonly prealables?: Partial<Record<CodeModule, Prealable>>;
+  readonly saisies?: Readonly<Record<string, unknown>>;
 }
 
 /** Délai dépassé d'un module : une panne comme une autre (aucun débit si rien n'a été montré). */
@@ -143,10 +188,26 @@ export async function executerMission(p: ParametresExecution): Promise<RapportEx
   if (!r.ok) return refus(r.raison);
   journal.push(`réservation : ${p.devis.total_jetons} jetons`);
 
+  return await executerLignes(p, journal, new Map());
+}
+
+/**
+ * Phase 2 — REPRISE d'une mission en attente : le port est déjà rattaché à la mission réservée (lignes relues en base),
+ * `livres` porte les résultats déjà livrés (relus dans les données de reprise), `saisies` la réponse de l'utilisateur.
+ * Seuls les modules non réglés et non livrés s'exécutent, dans l'ordre du devis ; puis la mission est close (ou remise
+ * en attente si une nouvelle donnée manque).
+ */
+export async function reprendreMission(p: Omit<ParametresExecution, 'validation'> & { readonly livres: ReadonlyMap<CodeModule, ResultatModule> }): Promise<RapportExecution> {
+  const journal: string[] = [`reprise : ${[...p.livres.keys()].join(', ') || 'aucun module'} déjà livré(s)`];
+  return await executerLignes({ ...p, validation: null }, journal, new Map(p.livres));
+}
+
+async function executerLignes(p: ParametresExecution, journal: string[], livres: Map<CodeModule, ResultatModule>): Promise<RapportExecution> {
   const emissions: EmissionBlocs[] = [];
-  const livres = new Map<CodeModule, ResultatModule>();
   const lignes = [...p.devis.lignes].sort((a, b) => a.ordre - b.ordre);
   const horloge = p.horloge ?? Date.now;
+  const attente = new Set<CodeModule>();
+  let demande: DemandeSaisie | null = null;
   for (const ligne of lignes) {
     const code = ligne.code;
     if (p.echeance !== undefined && horloge() >= p.echeance) {
@@ -156,8 +217,33 @@ export async function executerMission(p: ParametresExecution): Promise<RapportEx
     }
     const avant = p.port.etat(code);
     if (avant?.regle) { journal.push(`${code} : ${avant.statut} (${avant.raison ?? ''})`); continue; }
+    if (livres.has(code)) continue; // reprise : déjà livré
+    // Phase 2 : un dépendant d'un module en attente attend lui aussi (non démarré, rien de débité ni de remboursé).
+    const amontEnAttente = ligne.depend_de.find((d) => attente.has(d));
+    if (amontEnAttente) { attente.add(code); journal.push(`${code} : en attente (dépend de ${amontEnAttente})`); continue; }
+    let donneesPrealable: Readonly<Record<string, unknown>> | undefined;
+    let pannePrealable: string | null = null;
+    const pre = p.prealables?.[code];
+    if (pre) {
+      try {
+        donneesPrealable = await avecDelai(pre({ ligne, livres, saisies: p.saisies ?? {} }), p.delaiModuleMs, code);
+      } catch (err) {
+        if (err instanceof SaisieRequise && p.port.mettreEnAttente) {
+          attente.add(code);
+          demande = demande ?? err.demande;
+          journal.push(`${code} : en attente de votre réponse (${err.demande.champ})`);
+          continue;
+        }
+        pannePrealable = err instanceof Error ? err.message : 'panne inconnue';
+      }
+    }
     const ex = p.executeurs[code];
     await p.port.demarrer(code);
+    if (pannePrealable !== null) {
+      const e = await p.port.terminer(code, 'echec', [], `Panne : ${pannePrealable}`);
+      journal.push(`${code} : panne, ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus (résultat déjà montré)` : 'aucun débit, remboursé'}`);
+      continue;
+    }
     if (!ex) {
       const e = await p.port.terminer(code, 'echec', [], 'Exécutant non branché');
       journal.push(`${code} : ${e.statut}, ${e.raison}`);
@@ -165,7 +251,7 @@ export async function executerMission(p: ParametresExecution): Promise<RapportEx
     }
     try {
       const res = await avecDelai(ex({
-        ligne, livres,
+        ligne, livres, ...(donneesPrealable ? { prealable: donneesPrealable } : {}),
         montrerPartiel: async (blocs) => {
           await p.port.marquerVisible(code); // AVANT l'envoi au chat (§ 8.1)
           emissions.push({ code, blocs, partiel: true });
@@ -183,11 +269,33 @@ export async function executerMission(p: ParametresExecution): Promise<RapportEx
       journal.push(`${code} : panne, ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus (résultat déjà montré)` : 'aucun débit, remboursé'}`);
     }
   }
-  const bilan = await p.port.cloturer();
-  journal.push(`clôture : ${bilan.totalDebite} débités, ${bilan.totalRembourse} remboursés, ${bilan.rendu} rendus sur ${bilan.reserve} réservés`);
   const donneesLivrees: Partial<Record<CodeModule, Readonly<Record<string, unknown>>>> = {};
   for (const [code, res] of livres) if (res.donnees) donneesLivrees[code] = res.donnees;
+  if (attente.size && demande && p.port.mettreEnAttente) {
+    // Phase 2 : mission NON close ; la réservation reste posée ; les données de reprise sont les résultats livrés.
+    const enAttente = lignes.map((l) => l.code).filter((c) => attente.has(c));
+    await p.port.mettreEnAttente(demande, { devis: p.devis, livres: Object.fromEntries(livres), en_attente: enAttente, saisie: demande });
+    const bilan = bilanProvisoire(p.devis, p.port, attente);
+    journal.push(`attente : ${enAttente.join(', ')} non démarré(s), réservation conservée (${bilan.totalDebite} débités à ce stade)`);
+    return { statut: 'en_attente_saisie', raison: null, emissions, bilan, journal, donneesLivrees, saisie: demande, enAttente };
+  }
+  const bilan = await p.port.cloturer();
+  journal.push(`clôture : ${bilan.totalDebite} débités, ${bilan.totalRembourse} remboursés, ${bilan.rendu} rendus sur ${bilan.reserve} réservés`);
   return { statut: 'terminee', raison: null, emissions, bilan, journal, donneesLivrees };
+}
+
+/** Phase 2 : état de la mission en attente (rien n'est rendu : la réservation reste posée jusqu'à la reprise ou à l'abandon). */
+function bilanProvisoire(devis: DevisMission, port: PortFacturationMission, attente: ReadonlySet<CodeModule>): BilanCloture {
+  const lignes = [...devis.lignes].sort((a, b) => a.ordre - b.ordre).map((l): EtatLigne => {
+    const e = port.etat(l.code) ?? { code: l.code, statut: 'en_attente' as StatutModule, prixJetons: l.prix_jetons, jetonsDebites: 0, jetonsRembourses: 0, resultatVisibleLe: null, raison: null, regle: false };
+    return attente.has(l.code) ? { ...e, statut: 'attente_utilisateur', raison: 'En attente de votre réponse : non démarré, rien n’est débité.' } : e;
+  });
+  return {
+    lignes,
+    totalDebite: lignes.reduce((s, l) => s + l.jetonsDebites, 0),
+    totalRembourse: lignes.reduce((s, l) => s + l.jetonsRembourses, 0),
+    perteAbsorbee: 0, reserve: devis.total_jetons, rendu: 0,
+  };
 }
 
 // ── Port en mémoire (simulation et tests) : mêmes règles que les RPC SQL de MC-0 ──
@@ -211,6 +319,14 @@ export class PortFacturationMemoire implements PortFacturationMission {
   }
 
   get soldeRestant(): number { return this.solde; }
+
+  /** Phase 2 : dernière mise en attente (tests). */
+  attente: { demande: DemandeSaisie; reprise: Readonly<Record<string, unknown>> } | null = null;
+  mettreEnAttente(demande: DemandeSaisie, reprise: Readonly<Record<string, unknown>>): Promise<void> {
+    if (this.cloturee) return Promise.reject(new Error('MISSION_CLOSE'));
+    this.attente = { demande, reprise };
+    return Promise.resolve();
+  }
 
   reserver(devis: DevisMission): Promise<{ ok: true } | { ok: false; raison: string }> {
     if (this.reserve > 0) return Promise.resolve({ ok: false, raison: 'Mission déjà réservée.' });

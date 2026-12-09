@@ -11,6 +11,7 @@ import { LIBELLES_STATUT } from '../format';
 import { ouvrirDansWorkspace } from '../workspace';
 import { useRendu } from '../contexte';
 import { messageVersOrchestrateur } from '../actions';
+import { noteLivrableMission } from '../livrablesMission';
 import { BarreActions, BarreProgression, ImageMedia, TitreBloc } from './communs';
 
 const ICONES: Readonly<Record<TypeLivrable, LucideIcon>> = {
@@ -53,6 +54,9 @@ export function GrilleLivrables({ bloc }: { bloc: BlocGrilleLivrables }) {
   const [note, setNote] = useState<string | null>(null);
   // Workspace absent (page sans zone C) : la demande part à l'orchestrateur, sinon une phrase l'explique.
   const nonOuvert = (l: Livrable) => {
+    // BANQUE-DECLENCHEMENT-1 : livrable d'une mission à la carte → son résultat est dans la réponse (pas d'action serveur).
+    const noteMission = noteLivrableMission(l);
+    if (noteMission) { setNote(noteMission); return; }
     const t = messageVersOrchestrateur({ action: 'ouvrir_livrable', objet: { type: 'livrable', id: l.id } }, ctx, l.titre, l.versionSource ?? undefined);
     if (t && ctx.envoyer) { ctx.envoyer(t); setNote(null); } else setNote(`« ${l.titre} » ne peut pas être ouvert ici : l’espace de travail n’est pas disponible sur cette page.`);
   };
