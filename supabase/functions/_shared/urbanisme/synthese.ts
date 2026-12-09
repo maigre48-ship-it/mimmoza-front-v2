@@ -99,6 +99,11 @@ export interface EntreeSynthese {
   zoneUtilisateur?: string | null;
   /** URBA-2 — compléments (facultatifs). */
   complements?: ComplementsUrbanisme | null;
+  /**
+   * PARCOURS-INTEGRATION-2 — interrupteur COPILOT_URBA_CHIFFRES (lu par plu-reglement-v1, ÉTEINT par défaut) : lecture
+   * de « H ≤ 9 m » / « Hmax = 9 m » par regles.ts et plafonds d'emprise arrondis au m² inférieur. Absent : inchangé.
+   */
+  urbaChiffres?: boolean;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -130,7 +135,7 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     const indices = Array.isArray(r!.decoupage_zone) ? (r!.decoupage_zone as Array<Record<string, unknown>>).map((x) => ({
       famille: String(x.famille) as 'voies' | 'limites' | 'emprise' | 'hauteur', indice: String(x.indice), pages: Array.isArray(x.pages) ? (x.pages as unknown[]).map(Number) : [],
     })) : null;
-    const ex = extraireRegles({ pages: pagesDepuisTexte(r!.texte as string), zone: zoneCode, indices, document: { libelle: `${document.libelle_type}${document.territoire ? ` — ${document.territoire}` : ''}${document.date_approbation ? `, approuvé le ${document.date_approbation.split('-').reverse().join('/')}` : ''}${document.fichier_reglement ? ` (${document.fichier_reglement})` : ''}`, url: document.url_reglement } });
+    const ex = extraireRegles({ pages: pagesDepuisTexte(r!.texte as string), zone: zoneCode, indices, document: { libelle: `${document.libelle_type}${document.territoire ? ` — ${document.territoire}` : ''}${document.date_approbation ? `, approuvé le ${document.date_approbation.split('-').reverse().join('/')}` : ''}${document.fichier_reglement ? ` (${document.fichier_reglement})` : ''}`, url: document.url_reglement }, ...(e.urbaChiffres === true ? { lectureSymboles: true } : {}) });
     regles = ex.regles; pagesLues = ex.pages_lues; nonResolues.push(...ex.non_resolues);
     // URBA-2 : bandes de constructibilité et hauteur relative à la voie (mêmes pages, même document).
     gabarit = extraireGabarit({ pages: pagesDepuisTexte(r!.texte as string), document: { libelle: document.libelle_type, url: document.url_reglement }, pagesThematiques: (indices ?? []).flatMap((x) => x.pages) });
@@ -180,7 +185,7 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
   const voirie = identifierVoirie({ geometrie: e.parcelle?.geometrie ?? null, troncons: cx.troncons ?? null, voisines: cx.parcelles_voisines ?? null, idu: e.point.idu });
 
   // ── Enveloppe ──
-  const enveloppe = regles.length ? calculerEnveloppe({ regles, surface_m2: e.parcelle?.surface_m2 ?? null, geometrie: e.parcelle?.geometrie ?? null, voirie, gabarit, graphiques: valeursPourCalcul(graphiques), hauteurAuPlan: graphiques.find((g) => g.nature === 'Hauteur reportée au plan' && g.statut === 'au_plan')?.libelle ?? null }) : null;
+  const enveloppe = regles.length ? calculerEnveloppe({ regles, surface_m2: e.parcelle?.surface_m2 ?? null, geometrie: e.parcelle?.geometrie ?? null, voirie, gabarit, graphiques: valeursPourCalcul(graphiques), hauteurAuPlan: graphiques.find((g) => g.nature === 'Hauteur reportée au plan' && g.statut === 'au_plan')?.libelle ?? null, ...(e.urbaChiffres === true ? { arrondiPlafondBas: true } : {}) }) : null;
 
   // ── Statut global ──
   const insuffisant = regime === 'rnu' || regime === 'carte_communale' || !pret || !regles.some((x) => x.statut !== 'non_reglementee');

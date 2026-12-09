@@ -36,7 +36,13 @@ import {
   TEXTE_TERRAIN_BATI, brochureSurTerrainBati, ligneBati, lireBatiParcelle, prealableM13, terrainBati, type BatiParcelle, type PrixNeufRetenu,
   // PARCOURS-MISSION-1 (PC-C) : hauteur / niveaux saisis quand le PLU ne les donne pas.
   MENTION_SAISI, prealableM06, type ProgrammeHauteurSaisie,
+  // PARCOURS-INTEGRATION-2 : programme tiré d'une hauteur / de niveaux LUS au règlement (chiffres de M03).
+  MENTION_LU, type ProgrammeHauteurLue,
 } from './mission-carte-saisie.ts';
+// PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut) : chiffres lus et contrôle du programme.
+import { urbaChiffresActif } from './urbanisme.ts';
+import { blocControleGabarit, chiffresDeDonnees, controlerAvecChiffres, markdownControle } from '../../_shared/urbanisme/raccordementChiffres.ts';
+import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/enveloppe.ts';
 import type { Prealable } from '../../_shared/mission-carte/execution.ts';
 // PARCOURS-MISSION-1 (PC-A) : M01 par référence cadastrale (IDU ou « section AI n° 2 à Ascain »), API Carto cadastre.
 import { chercherReseau, inseeDeLaParcelle, lireReferenceCadastrale, resoudreReferenceCadastrale, type Chercher } from '../../_shared/mission-carte/parcelle-cadastrale.ts';
@@ -146,7 +152,7 @@ function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: str
   };
 }
 
-function m03(appeler: AppelerOutil): Executeur {
+function m03(appeler: AppelerOutil, chiffres = false): Executeur {
   return async (c) => {
     const f = foncierDe(c);
     const s = await appeler('synthese_urbanisme', { cadastral_ref: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}) });
@@ -168,6 +174,8 @@ function m03(appeler: AppelerOutil): Executeur {
         hauteur_max_m: nb(e.hauteur_max_m),
         limites: Array.isArray(e.explications) ? (e.explications as unknown[]).map((x) => tx(x, 300)).filter(Boolean).slice(0, 4) : [],
         manquants: Array.isArray(e.manquants) ? (e.manquants as unknown[]).map((x) => tx(x, 200)).filter(Boolean).slice(0, 6) : [],
+        // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES) : valeurs LUES (article, page) et `non_chiffres`.
+        ...(chiffres && chiffresDeDonnees(d.chiffres) ? { chiffres: d.chiffres } : {}),
       },
     };
   };
@@ -238,13 +246,15 @@ export function plafondSaisiActif(lire: (k: string) => string | undefined = (k) 
   return lire('COPILOT_MISSION_PLAFOND_SAISI') === 'actif';
 }
 
-function m06(plafondSaisi = false): Executeur {
+function m06(plafondSaisi = false, chiffres = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const u = obj(c.livres.get('M03')?.donnees);
     // PARCOURS-MISSION-1 (PC-C) : programme tiré d'une hauteur / d'un nombre de niveaux SAISIS (préalable de M06).
     const saisi = (c.prealable?.programme_saisi ?? null) as ProgrammeHauteurSaisie | null;
-    const sdp = saisi ? saisi.sdp_m2 : nb(u.sdp_brute_m2);
+    // PARCOURS-INTEGRATION-2 : programme tiré d'une hauteur / de niveaux LUS (préalable, interrupteur COPILOT_URBA_CHIFFRES).
+    const lue = (!saisi && chiffres ? c.prealable?.programme_lu ?? null : null) as ProgrammeHauteurLue | null;
+    const sdp = saisi ? saisi.sdp_m2 : lue ? lue.sdp_m2 : nb(u.sdp_brute_m2);
     if (sdp === null || sdp <= 0) {
       const manque = (Array.isArray(u.manquants) ? (u.manquants as string[]) : []).slice(0, 3).join(' ; ');
       throw new PanneModule(`enveloppe constructible non calculée par la synthèse d’urbanisme${manque ? ` (${manque})` : ''} : aucun programme sans règle chiffrée`);
@@ -258,6 +268,15 @@ function m06(plafondSaisi = false): Executeur {
     const bati = m01.terrain_bati === true ? obj(m01.bati) : null;
     // PARCOURS-INTEGRATION-1 (2 e) : hauteur saisie + interrupteur → plafond « emprise × niveaux », logements « au plus ».
     const plafond = Boolean(saisi) && plafondSaisi;
+    // PARCOURS-INTEGRATION-2 : contrôle du programme (niveaux × 3 m, emprise) contre les valeurs LUES ; jamais corrigé.
+    const ch = chiffres ? chiffresDeDonnees(u.chiffres) : null;
+    const nvProg = saisi ? saisi.niveaux : lue ? lue.niveaux : nb(u.niveaux);
+    const empProg = saisi ? saisi.emprise_m2 : lue ? lue.emprise_m2 : nb(u.emprise_max_m2);
+    const controle = ch ? controlerAvecChiffres(ch, {
+      ...(nvProg !== null ? { niveaux: nvProg, hauteur_par_niveau_m: HAUTEUR_ETAGE_M } : {}),
+      ...(empProg !== null ? { emprise_m2: empProg } : {}), ...(nb(u.surface_terrain_m2) !== null ? { surface_terrain_m2: nb(u.surface_terrain_m2)! } : {}),
+      surface_plancher_m2: p.sdp_m2,
+    }) : null;
     const md = [
       bati ? '### Programme et faisabilité — terrain bâti — plafond théorique, ne représente pas un projet'
         : plafond ? '### Plafond théorique d’emprise × niveaux — hauteur saisie, ce n’est pas un programme'
@@ -267,9 +286,10 @@ function m06(plafondSaisi = false): Executeur {
       '\n| Indicateur | Valeur | Formule |\n|---|---|---|',
       saisi
         ? `> **Hauteur ${MENTION_SAISI}** : ${saisi.lu}. Le règlement lu ne donne pas de hauteur maximale : à vérifier au PLU (article sur la hauteur des constructions).\n`
-        : '',
+        : lue ? `> **Hauteur ${MENTION_LU}** : ${lue.lu}. Valeur lue, indicative : à vérifier par un professionnel.\n` : '',
       saisi
         ? `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | emprise plafond de la synthèse (${m2(saisi.emprise_m2)}) × ${saisi.niveaux} niveau(x) — **${MENTION_SAISI}** |`
+        : lue ? `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | emprise plafond (${m2(lue.emprise_m2)}) × ${lue.niveaux} niveau(x) — **hauteur ${MENTION_LU}** (${lue.references.join(' ; ')}) |`
         : `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | enveloppe de la synthèse${nb(u.niveaux) !== null ? ` (${nb(u.niveaux)} niveau(x))` : ''} |`,
       `| Surface habitable vendable (SHAB) | ${m2(p.shab_m2)} | SDP × ${String(p.ratio_shab_sdp).replace('.', ',')} |`,
       `| Logements | ${plafond ? `au plus ${p.logements}` : p.logements} | ⌊SHAB ÷ ${String(p.surface_moyenne_logement_m2).replace('.', ',')} m²⌋ |`,
@@ -278,10 +298,12 @@ function m06(plafondSaisi = false): Executeur {
       u.enveloppe_statut === 'partielle' && Array.isArray(u.manquants) && (u.manquants as string[]).length
         ? `\n**Enveloppe partielle — non pris en compte** : ${(u.manquants as string[]).join(' ; ')}.` : '',
       hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${h.source}`).join('\n')}` : '',
+      controle ? `\n${markdownControle(controle, 'programme M06')}` : '',
       `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
     ].filter(Boolean).join('\n');
+    const blocControle = controle ? blocControleGabarit((c.livres.get('M03')?.blocs ?? []).find((b) => b.type === 'contraintes_reglementaires'), controle, 'programme M06') : null;
     return {
-      blocs: [texte(md, bati ? `Terrain déjà construit : plafond théorique (${m2(p.sdp_m2)} de SDP sur terrain nu), pas un projet.`
+      blocs: [...(blocControle ? [blocControle] : []), texte(md, bati ? `Terrain déjà construit : plafond théorique (${m2(p.sdp_m2)} de SDP sur terrain nu), pas un projet.`
         : plafond ? `Plafond théorique d’emprise × niveaux (hauteur ${MENTION_SAISI}) : ${m2(p.sdp_m2)} de SDP, au plus ${p.logements} logements — pas un programme.`
         : `Programme théorique : ${m2(p.sdp_m2)} de SDP, ${p.logements} logements${saisi ? ` (hauteur ${MENTION_SAISI})` : ''}.`)],
       artefacts: [`programme:${f.idu}:${Math.round(p.sdp_m2)}`],
@@ -289,6 +311,8 @@ function m06(plafondSaisi = false): Executeur {
         sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, ...(bati ? { terrain_bati: true, plafond_theorique: true } : {}),
         ...(saisi ? { hauteur_saisie: true, niveaux_saisis: saisi.niveaux, hauteur_saisie_m: saisi.hauteur_m, source_sdp: saisi.source } : {}),
         ...(plafond ? { plafond_theorique: true, logements_au_plus: p.logements } : {}),
+        ...(lue ? { hauteur_lue: true, niveaux_lus: lue.niveaux, hauteur_lue_m: lue.hauteur_m, source_sdp: lue.source, references_hauteur: [...lue.references] } : {}),
+        ...(controle ? { controle_gabarit: { depassements: controle.depassements, non_controles: controle.non_controles, message: controle.message, alertes: controle.alertes.map((a) => ({ champ: a.champ, nature: a.nature, message: a.message })) } } : {}),
       },
     } satisfies ResultatModule;
   });
@@ -399,10 +423,13 @@ export interface OptionsExecuteursReels {
   readonly chercherCadastre?: Chercher;
   /** PARCOURS-INTEGRATION-1 (2 e) : défaut = interrupteur COPILOT_MISSION_PLAFOND_SAISI (éteint). */
   readonly plafondSaisi?: boolean;
+  /** PARCOURS-INTEGRATION-2 : défaut = interrupteur COPILOT_URBA_CHIFFRES (éteint). */
+  readonly urbaChiffres?: boolean;
 }
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif()), M13: m13() };
+  const chiffres = o.urbaChiffres ?? urbaChiffresActif();
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13() };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   const tous: Executeurs = { ...executeursDocuments(), ...ext, ...base };
@@ -415,8 +442,10 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
  * PARCOURS-MISSION-1 : M06 demande la hauteur / les niveaux quand le PLU ne les donne pas (PC-C) ; M13 se replie sur la
  * moyenne départementale ECLN si `repliEcln` (PC-B, D-1) avant de demander le prix.
  */
-export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
-  return { M06: prealableM06(), M13: prealableM13({ appeler, ...(o.repliEcln ? { repliEcln: true } : {}) }) };
+export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
+  // PARCOURS-INTEGRATION-2 : M06 utilise la hauteur / les niveaux LUS (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut).
+  const chiffres = o.urbaChiffres ?? urbaChiffresActif();
+  return { M06: chiffres ? prealableM06({ chiffres: true }) : prealableM06(), M13: prealableM13({ appeler, ...(o.repliEcln ? { repliEcln: true } : {}) }) };
 }
 
 /**

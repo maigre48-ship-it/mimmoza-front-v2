@@ -456,6 +456,29 @@ export interface BlocContraintesReglementaires extends BlocBase {
   /** Carte publique du Géoportail de l'urbanisme centrée sur la parcelle. */
   readonly lienCarte?: string | null;
   readonly dateConsultation: string;
+  /**
+   * PARCOURS-INTEGRATION-2 (facultatif) : alertes du contrôle d'un gabarit (programme M06, gabarit du moteur) contre les
+   * valeurs chiffrées LUES (`controlerGabarit`, _shared/urbanisme/chiffres.ts). Jamais « conforme » : dépassement à
+   * vérifier par un professionnel, point non contrôlé, ou information.
+   */
+  readonly alertesGabarit?: AlertesGabaritAffichees | null;
+}
+export type NatureAlerteGabarit = 'depassement_a_verifier' | 'non_controle' | 'information';
+export const NATURES_ALERTE_GABARIT: readonly NatureAlerteGabarit[] = ['depassement_a_verifier', 'non_controle', 'information'];
+export interface AlerteGabaritAffichee {
+  /** Grandeur contrôlée (« hauteur_max_m », « recul_limites_m »… ; « reglement » : règlement non lu). */
+  readonly champ: string;
+  readonly nature: NatureAlerteGabarit;
+  readonly message: string;
+  /** Article et page de la valeur lue (« Article UC 10, p. 28 »). */
+  readonly reference?: string | null;
+}
+export interface AlertesGabaritAffichees {
+  /** Ce qui est contrôlé (« Programme M06 », « Gabarit du service moteur, R+1 »). */
+  readonly objet: string;
+  readonly message: string;
+  readonly alertes: readonly AlerteGabaritAffichee[];
+  readonly mention: string;
 }
 
 /** URBA-1 : liens publics admis dans un bloc de contraintes (Géoportail de l'urbanisme, Géorisques). */
@@ -1035,7 +1058,7 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
       };
     }
     case 'contraintes_reglementaires': {
-      const b = base(o, chemin, ['titre', 'zone', 'document', 'statutGlobal', 'messageStatut', 'regles', 'risques', 'enveloppe', 'nonResolues', 'lienCarte', 'dateConsultation']);
+      const b = base(o, chemin, ['titre', 'zone', 'document', 'statutGlobal', 'messageStatut', 'regles', 'risques', 'enveloppe', 'nonResolues', 'lienCarte', 'dateConsultation', 'alertesGabarit']);
       const lien = (v: unknown, c: string): string | null => {
         const u = texteOuNull(v, c, 600);
         if (u !== null && !lienPublicAdmis(u)) throw new Refus(c, 'lien non admis : Géoportail de l’urbanisme ou Géorisques seulement');
@@ -1060,6 +1083,25 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
           limitantes: liste(m.limitantes, `${c}.limitantes`, 0, 8).map((x, i) => texte(x, `${c}.limitantes[${i}]`, 600)),
         };
       } else if (o.enveloppe === null) enveloppe = null;
+      // PARCOURS-INTEGRATION-2 : alertes du contrôle de gabarit (facultatives) ; le mot « conforme » est refusé.
+      let alertesGabarit: AlertesGabaritAffichees | null | undefined;
+      if (o.alertesGabarit !== undefined && o.alertesGabarit !== null) {
+        const c = `${chemin}.alertesGabarit`; const m = objet(o.alertesGabarit, c); cles(m, c, ['objet', 'message', 'alertes', 'mention']);
+        const sansConforme = (v: string, cc: string): string => { if (/\bconformes?\b/i.test(v)) throw new Refus(cc, 'le contrôle ne déclare jamais un projet « conforme »'); return v; };
+        alertesGabarit = {
+          objet: sansConforme(texte(m.objet, `${c}.objet`, 200), `${c}.objet`), message: sansConforme(texte(m.message, `${c}.message`, 600), `${c}.message`),
+          alertes: liste(m.alertes, `${c}.alertes`, 0, 12).map((x, i) => {
+            const ca = `${c}.alertes[${i}]`; const a = objet(x, ca); cles(a, ca, ['champ', 'nature', 'message', 'reference']);
+            const champ = texte(a.champ, `${ca}.champ`, 40);
+            if (!/^[a-z_]+$/.test(champ)) throw new Refus(`${ca}.champ`, 'champ : lettres minuscules et « _ » seulement');
+            return {
+              champ, nature: parmi(a.nature, `${ca}.nature`, NATURES_ALERTE_GABARIT), message: sansConforme(texte(a.message, `${ca}.message`, 600), `${ca}.message`),
+              ...(a.reference !== undefined ? { reference: texteOuNull(a.reference, `${ca}.reference`, 200) } : {}),
+            };
+          }),
+          mention: sansConforme(texte(m.mention, `${c}.mention`, 400), `${c}.mention`),
+        };
+      } else if (o.alertesGabarit === null) alertesGabarit = null;
       return {
         type, ...b,
         ...(o.titre !== undefined ? { titre: texte(o.titre, `${chemin}.titre`, 160) } : {}),
@@ -1072,6 +1114,7 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
         nonResolues: liste(o.nonResolues, `${chemin}.nonResolues`, 0, 40).map((x, i) => texte(x, `${chemin}.nonResolues[${i}]`, 600)),
         ...(o.lienCarte !== undefined ? { lienCarte: lien(o.lienCarte, `${chemin}.lienCarte`) } : {}),
         dateConsultation: texte(o.dateConsultation, `${chemin}.dateConsultation`, 40),
+        ...(alertesGabarit !== undefined ? { alertesGabarit } : {}),
       };
     }
   }

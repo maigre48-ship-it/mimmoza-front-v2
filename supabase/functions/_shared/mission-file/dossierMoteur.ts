@@ -20,7 +20,10 @@ import { PanneModule, type ContexteExecution, type ResultatModule } from '../mis
 import type { ClientMissionCarte } from '../mission-carte/port-supabase.ts';
 import { OPERATION_DOSSIER_PROJET, cleIdempotenceMoteur } from '../moteur/fileMoteur.ts';
 import { portMoteurServeur, type ClientMoteurServeur, type PortMoteurServeur } from '../moteur/fileMoteurServeur.ts';
-import { bilanAvecDpgfMoteur, demandeDossierProjetDepuisMission, noteVrdExterieursDpgf, retourMoteurDossierProjet, type ResultatPontBilan } from '../projet/pontMission.ts';
+import { bilanAvecDpgfMoteur, controleGabaritMoteur, demandeDossierProjetDepuisMission, noteVrdExterieursDpgf, retourMoteurDossierProjet, type ResultatPontBilan } from '../projet/pontMission.ts';
+// PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut) : contrôle du gabarit du moteur.
+import { blocControleGabarit, markdownControle } from '../urbanisme/raccordementChiffres.ts';
+import type { ControleGabarit } from '../urbanisme/chiffres.ts';
 import type { IdentiteMission } from './identite.ts';
 import { assurerEtatProjet, ecrirePont, lirePont, sortiesDepuisLivres } from './pontProjet.ts';
 import type { EtatTravail, ExecuteurLong } from './tranche.ts';
@@ -28,6 +31,12 @@ import type { EtatTravail, ExecuteurLong } from './tranche.ts';
 export const INTERRUPTEUR_MOTEUR_DOSSIER = 'COPILOT_MISSION_MOTEUR_DOSSIER';
 export const MODULE_DOSSIER_PROJET = 'M07' as const;
 export const moteurDossierActif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_MOTEUR_DOSSIER) === 'actif';
+/** PARCOURS-INTEGRATION-2 : même interrupteur que le chat (copilot-chat/agent/urbanisme.ts), lu par l'exécutant long. */
+export const INTERRUPTEUR_URBA_CHIFFRES = 'COPILOT_URBA_CHIFFRES';
+export const urbaChiffresActifFond = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_URBA_CHIFFRES) === 'actif';
+
+/** Contrôle du gabarit du moteur, joint au résultat de mission et au second bilan (PARCOURS-INTEGRATION-2). */
+export interface ControleJoint { readonly controle: ControleGabarit; readonly objet: string }
 
 /** Action du bouton « Retenir ce bilan » (lue par le serveur dans le message de l'utilisateur, jamais par le modèle). */
 export const RETENIR_BILAN = 'dpgf_moteur';
@@ -37,7 +46,7 @@ const fr0 = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g
 const eur = (v: number) => `${v < 0 ? '−' : ''}${fr0(Math.abs(v))} €`;
 
 /** Blocs du SECOND bilan (DPGF du moteur), avec le bouton « Retenir ce bilan ». Pur. */
-export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true }>, o: { cleMission: string; travailId: string | null; noteVrd: string | null; resume: string | null; hypotheses: readonly string[]; controlesEnEchec: readonly string[] }): Bloc[] {
+export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true }>, o: { cleMission: string; travailId: string | null; noteVrd: string | null; resume: string | null; hypotheses: readonly string[]; controlesEnEchec: readonly string[]; controleGabarit?: ControleJoint | null }): Bloc[] {
   const ref = `mission-carte:${o.cleMission}#M07.second-bilan`;
   const ch = (valeur: number, cle: string, unite: Chiffre['unite'] = 'EUR'): Chiffre => ({ valeur, unite, source: 'calcule', ref: `${ref}.${cle}` });
   const a = b.bilanApres;
@@ -56,6 +65,8 @@ export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true 
       `Charge foncière admissible : ${eur(b.avant.chargeFonciereEur)} (bilan de M13, travaux au ratio) → ${eur(b.apres.chargeFonciereEur)} (travaux de la DPGF).`,
       'Le bilan de M13 reste celui de la mission tant que vous ne retenez pas celui-ci.',
       ...(o.noteVrd ? [o.noteVrd] : []),
+      // PARCOURS-INTEGRATION-2 : alertes du contrôle du gabarit (valeurs lues), jamais « conforme ».
+      ...(o.controleGabarit && o.controleGabarit.controle.depassements ? [`Gabarit du moteur : ${o.controleGabarit.controle.message}`] : []),
       ...b.notes.slice(0, 4),
     ].map((x) => x.slice(0, 300)).slice(0, 10),
   };
@@ -70,6 +81,7 @@ export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true 
     b.explication.length ? `\n**Pourquoi l’écart**\n${b.explication.map((e) => `- ${e}`).join('\n')}` : '',
     o.controlesEnEchec.length ? `\n**Contrôles du moteur en échec**\n${o.controlesEnEchec.map((e) => `- ${e}`).join('\n')}` : '',
     o.hypotheses.length ? `\n**Hypothèses du moteur**\n${o.hypotheses.slice(0, 8).map((e) => `- ${e}`).join('\n')}` : '',
+    o.controleGabarit ? `\n${markdownControle(o.controleGabarit.controle, o.controleGabarit.objet)}` : '',
     '\nAucun remplacement automatique : cliquez « Retenir ce bilan » pour en faire le bilan de référence de la mission. Estimation à valider par un économiste.',
   ].filter(Boolean).join('\n');
   return [
@@ -95,7 +107,8 @@ export function executeurDossierProjet(a: {
   return {
     async enfiler(c: ContexteExecution) {
       const sorties = sortiesDepuisLivres(c.livres);
-      const d = demandeDossierProjetDepuisMission(sorties);
+      // PARCOURS-INTEGRATION-2 : valeurs LUES de M03 dans l'entrée du moteur (interrupteur ; éteint : demande d'avant).
+      const d = urbaChiffresActifFond(a.lire) ? demandeDossierProjetDepuisMission(sorties, { chiffres: true }) : demandeDossierProjetDepuisMission(sorties);
       if (!d.ok) throw new PanneModule(`dossier projet impossible : ${d.raisons.join(' ; ')}`);
       const proj = await assurerEtatProjet({ db: a.db, identite: a.identite, sorties, lire: a.lire, horloge: a.horloge, ...(a.nouvelUuid ? { nouvelUuid: a.nouvelUuid } : {}) });
       if (!proj.ok) throw new PanneModule(proj.raison);
@@ -119,18 +132,23 @@ export function executeurDossierProjet(a: {
       const b = bilanAvecDpgfMoteur(sorties, r.retour);
       const artefacts = [`moteur:${dernierTravail ?? 'dossier-projet'}`];
       const dossier = { resume: r.dossier.resume, hypotheses: r.dossier.hypotheses, controles_en_echec: r.dossier.controlesEnEchec, total_ht: r.retour.chiffrage.totalHT, aleas_ht: r.retour.chiffrage.aleasHT, lots: r.retour.chiffrage.parLot.length };
+      // PARCOURS-INTEGRATION-2 : gabarit du moteur contrôlé contre les valeurs LUES (interrupteur ; éteint : rien).
+      const cg = urbaChiffresActifFond(a.lire) ? controleGabaritMoteur(sorties, resultat) : null;
+      const blocCg = cg ? blocControleGabarit((c.livres.get('M03')?.blocs ?? []).find((x) => x.type === 'contraintes_reglementaires'), cg.controle, cg.objet) : null;
+      const donneesCg = cg ? { controle_gabarit: { objet: cg.objet, depassements: cg.controle.depassements, non_controles: cg.controle.non_controles, message: cg.controle.message, alertes: cg.controle.alertes.map((x) => ({ champ: x.champ, nature: x.nature, message: x.message })) } } : {};
       if (!b.applique) {
         return {
-          blocs: [{ type: 'texte', markdown: `### Dossier projet du moteur\n${r.dossier.resume ?? 'Maquette, plans, IFC et DPGF produits par le service moteur.'}\n\n**Second bilan non calculé** : ${b.raisons.join(' ; ')}. Le bilan de M13 reste le bilan de la mission.`, resume: 'Dossier projet du moteur ; second bilan non calculé.' }],
-          artefacts, donnees: { dossier_projet: dossier, second_bilan: null, second_bilan_refus: b.raisons },
+          blocs: [{ type: 'texte', markdown: `### Dossier projet du moteur\n${r.dossier.resume ?? 'Maquette, plans, IFC et DPGF produits par le service moteur.'}\n\n**Second bilan non calculé** : ${b.raisons.join(' ; ')}. Le bilan de M13 reste le bilan de la mission.${cg ? `\n\n${markdownControle(cg.controle, cg.objet)}` : ''}`, resume: 'Dossier projet du moteur ; second bilan non calculé.' }, ...(blocCg ? [blocCg] : [])],
+          artefacts, donnees: { dossier_projet: dossier, second_bilan: null, second_bilan_refus: b.raisons, ...donneesCg },
         } satisfies ResultatModule;
       }
-      const blocs = blocsSecondBilan(b, { cleMission: a.identite.cleMission, travailId: dernierTravail, noteVrd: noteVrdExterieursDpgf(r.retour), resume: r.dossier.resume, hypotheses: r.dossier.hypotheses, controlesEnEchec: r.dossier.controlesEnEchec });
+      const blocs = blocsSecondBilan(b, { cleMission: a.identite.cleMission, travailId: dernierTravail, noteVrd: noteVrdExterieursDpgf(r.retour), resume: r.dossier.resume, hypotheses: r.dossier.hypotheses, controlesEnEchec: r.dossier.controlesEnEchec, ...(cg ? { controleGabarit: cg } : {}) });
+      if (blocCg) blocs.push(blocCg);
       const pont = await lirePont(a.db, a.identite);
       await ecrirePont(a.db, a.identite, { ...pont, secondBilan: { travailId: dernierTravail, resultatEur: b.apres.resultatEur, chargeFonciereEur: b.apres.chargeFonciereEur, le: new Date(a.horloge()).toISOString() } });
       return {
         blocs, artefacts,
-        donnees: { dossier_projet: dossier, second_bilan: { charge_fonciere_eur: b.apres.chargeFonciereEur, resultat_eur: b.apres.resultatEur, retenu: false } },
+        donnees: { dossier_projet: dossier, second_bilan: { charge_fonciere_eur: b.apres.chargeFonciereEur, resultat_eur: b.apres.resultatEur, retenu: false }, ...donneesCg },
       } satisfies ResultatModule;
     },
   };

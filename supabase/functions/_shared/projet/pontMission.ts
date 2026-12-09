@@ -26,6 +26,9 @@ import {
   type BilanArrondi, type EntreesProgramme, type EntreesResolues, type HypotheseProgramme,
 } from '../finance/bilan/programme.ts';
 import type { LotTravaux } from '../finance/bilan/types.ts';
+// PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut : options `chiffres`, absentes = inchangé).
+import { chiffresDeDonnees, controlerAvecChiffres, empriseDepuisChiffres, gabaritDepuisMoteur, referenceDe, type ReculsTransmis } from '../urbanisme/raccordementChiffres.ts';
+import type { ControleGabarit } from '../urbanisme/chiffres.ts';
 
 export const VERSION_PONT = 'parcours-pont-1';
 
@@ -693,7 +696,7 @@ export interface DemandeDossierProjet {
 }
 
 /** Programme M06 + enveloppe M03 + parcelle M01 → demande `dossier-projet` (aucun gabarit calculé côté site). Pure. */
-export function demandeDossierProjetDepuisMission(s: SortiesMission, o: { readonly epaisseurM?: number | null; readonly nom?: string | null } = {}): { ok: true; demande: DemandeDossierProjet; notes: string[] } | { ok: false; raisons: string[] } {
+export function demandeDossierProjetDepuisMission(s: SortiesMission, o: { readonly epaisseurM?: number | null; readonly nom?: string | null; readonly chiffres?: boolean } = {}): { ok: true; demande: DemandeDossierProjet; notes: string[] } | { ok: false; raisons: string[] } {
   const m01 = livre(s, 'M01');
   const m03 = livre(s, 'M03');
   const m06 = livre(s, 'M06');
@@ -722,6 +725,16 @@ export function demandeDossierProjetDepuisMission(s: SortiesMission, o: { readon
   if (saisis !== null) {
     urbanisme = { ...(urbanisme ?? {}), niveaux: saisis };
     notes.push(`Niveaux transmis au moteur : ${saisis}, SAISIS par l’utilisateur (le règlement lu ne donne pas de hauteur).`);
+  }
+  // PARCOURS-INTEGRATION-2 : valeurs LUES de M03 (hauteur, niveaux, emprise, reculs) dans les champs du contrat
+  // `mimmoza.programme-mission` v1 (le validateur du Studio refuse toute autre clé) ; seulement ce qui manque.
+  if (o.chiffres) {
+    const u = urbanismeChiffresPourMoteur(s);
+    if (u) {
+      urbanisme = { ...(urbanisme ?? {}) };
+      for (const [k, v] of Object.entries(u.champs)) if (urbanisme[k] === undefined) urbanisme[k] = v;
+      notes.push(...u.notes);
+    }
   }
   const insee = tx(m01!.code_insee, 5);
   const parcelle: Obj = { idu: tx(m01!.idu, 20)! };
@@ -797,4 +810,65 @@ export function noteVrdExterieursDpgf(r: RetourMoteur): string | null {
   if (vrd) return 'VRD chiffrés par la DPGF (lot 01) : le pourcentage par défaut du bilan n’est plus compté ; aménagements extérieurs (lot 18) absents de la DPGF : le pourcentage par défaut du bilan reste compté.';
   if (ext) return 'Aménagements extérieurs chiffrés par la DPGF (lot 18) : le pourcentage par défaut du bilan n’est plus compté ; VRD (lot 01) absents de la DPGF : le pourcentage par défaut du bilan reste compté.';
   return 'Ni VRD (lot 01) ni aménagements extérieurs (lot 18) dans la DPGF : les pourcentages par défaut du bilan restent comptés (aucun double compte).';
+}
+
+// ── PARCOURS-INTEGRATION-2 : valeurs chiffrées LUES → entrée du moteur, puis contrôle du gabarit retourné ─────────
+
+/**
+ * Champs de l'enveloppe d'urbanisme du contrat `mimmoza.programme-mission` v1 tirés des valeurs LUES de M03 (`chiffres`),
+ * pour ce que l'enveloppe ne donne pas : hauteur maximale, niveaux (ceux que M06 a tirés des valeurs lues), emprise
+ * (pourcentage lu × terrain, arrondi au m² inférieur), reculs sur voie et sur limites (valeur lue ; prospect : son
+ * minimum, la distance exigée dépend de la hauteur et est contrôlée au retour). null sans `chiffres` dans M03.
+ */
+export function urbanismeChiffresPourMoteur(s: SortiesMission): { champs: Obj; reculs: ReculsTransmis; notes: string[] } | null {
+  const m03 = livre(s, 'M03');
+  const ch = m03 ? chiffresDeDonnees(m03.chiffres) : null;
+  if (!m03 || !ch) return null;
+  const m06 = livre(s, 'M06');
+  const champs: Obj = {}, notes: string[] = [];
+  const pos = (v: unknown) => { const n = nb(v); return n !== null && n > 0 ? n : null; };
+  const h = ch.hauteur_max_m;
+  if (h && pos(m03.hauteur_max_m) === null) {
+    champs.hauteur_max_m = h.valeur;
+    notes.push(`Hauteur maximale transmise au moteur : ${fr(h.valeur)} m${h.mesure_citee ? ` (${h.mesure_citee})` : ''}, LUE (${referenceDe(h.source)}).`);
+  } else if (h && pos(m03.hauteur_max_m) !== null && pos(m03.hauteur_max_m) !== h.valeur) {
+    notes.push(`Hauteur transmise : ${fr(pos(m03.hauteur_max_m)!)} m de l’enveloppe M03 (plafond calculé) ; valeur lue au règlement : ${fr(h.valeur)} m (${referenceDe(h.source)}).`);
+  }
+  const nvLus = m06?.hauteur_lue === true ? nb(m06.niveaux_lus) : null;
+  if (nvLus !== null && Number.isInteger(nvLus) && nvLus >= 1 && nvLus <= 61 && nb(m03.niveaux) === null) {
+    champs.niveaux = nvLus;
+    notes.push(`Niveaux transmis au moteur : ${nvLus}, tirés des valeurs LUES au règlement (programme M06).`);
+  }
+  if (pos(m03.emprise_max_m2) === null) {
+    const e = empriseDepuisChiffres(ch, pos(m03.surface_terrain_m2));
+    if (e) { champs.emprise_max_m2 = e.emprise_m2; notes.push(`Emprise maximale transmise : ${fr(e.emprise_m2)} m² (${e.source}).`); }
+  }
+  const reculs: { voie_m?: number; limites_m?: number } = {};
+  const rv = ch.recul_voie_m;
+  if (rv && rv.valeur >= 0 && rv.valeur <= 100 && !/axe/i.test(rv.mesure ?? '')) reculs.voie_m = rv.valeur;
+  const rl = ch.recul_limites_m;
+  if (rl && rl.valeur !== null && rl.valeur >= 0 && rl.valeur <= 100) reculs.limites_m = rl.valeur;
+  if (Object.keys(reculs).length) {
+    champs.reculs = { ...reculs };
+    notes.push(`Reculs transmis au moteur, LUS : ${[
+      reculs.voie_m !== undefined ? `voie ${fr(reculs.voie_m)} m (${referenceDe(rv!.source)})` : null,
+      reculs.limites_m !== undefined ? `limites séparatives ${fr(reculs.limites_m)} m${rl!.type === 'prospect' ? ` (minimum du prospect « ${rl!.formule} » : la distance exigée dépend de la hauteur, contrôlée au retour du moteur)` : rl!.type === 'implantation_sur_limite' ? ' (implantation sur limite)' : ''} (${referenceDe(rl!.source)})` : null,
+    ].filter(Boolean).join(' ; ')}.`);
+  }
+  return { champs, reculs, notes };
+}
+
+/**
+ * Contrôle du gabarit RETOURNÉ par le moteur (`donnees.dossierProjet`) contre les valeurs LUES de M03 : alertes
+ * « dépassement à vérifier par un professionnel », jamais de correction. null sans `chiffres` ou sans gabarit lisible.
+ */
+export function controleGabaritMoteur(s: SortiesMission, resultat: unknown): { controle: ControleGabarit; objet: string } | null {
+  const m03 = livre(s, 'M03');
+  const ch = m03 ? chiffresDeDonnees(m03.chiffres) : null;
+  if (!m03 || !ch) return null;
+  const u = urbanismeChiffresPourMoteur(s);
+  const terrain = nb(m03.surface_terrain_m2) ?? nb(livre(s, 'M01')?.contenance_m2);
+  const g = gabaritDepuisMoteur(resultat, { surfaceTerrainM2: terrain, reculs: u?.reculs ?? null });
+  if (!g) return null;
+  return { controle: controlerAvecChiffres(ch, g.gabarit), objet: g.description };
 }

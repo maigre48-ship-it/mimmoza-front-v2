@@ -24,6 +24,8 @@ import { DEFAUTS_PROGRAMME, entreesDepuisProgramme } from '../../_shared/finance
 import { referenceEcln } from '../../_shared/marche/ecln.ts';
 // PARCOURS-MISSION-1 (PC-C, décision D-2) : même hauteur d'étage supposée que l'enveloppe constructible (3 m).
 import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/enveloppe.ts';
+// PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES) : valeurs chiffrées LUES transmises par M03.
+import { chiffresDeDonnees, empriseDepuisChiffres, hauteurNonChiffree, niveauxDepuisChiffres, questionHauteurNonChiffree } from '../../_shared/urbanisme/raccordementChiffres.ts';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
@@ -450,21 +452,50 @@ export interface ProgrammeHauteurSaisie {
 }
 
 /**
+ * PARCOURS-INTEGRATION-2 : programme tiré des valeurs LUES au règlement (`chiffres` de M03 : hauteur ou nombre de niveaux,
+ * avec article et page) quand l'enveloppe ne les a pas pris en compte (« H ≤ 9 m » lu par la lecture complémentaire).
+ */
+export interface ProgrammeHauteurLue {
+  readonly sdp_m2: number;
+  readonly emprise_m2: number;
+  readonly niveaux: number;
+  readonly hauteur_m: number | null;
+  readonly lu: string;
+  readonly references: readonly string[];
+  readonly source: string;
+}
+export const MENTION_LU = 'lue au règlement';
+
+/**
  * Préalable de M06 (exécuté AVANT le démarrage : aucun effet de facturation). N'agit QUE si la synthèse d'urbanisme
  * (M03) a chiffré l'emprise plafond mais n'a lu NI hauteur NI nombre de niveaux (Lyon PLU-H, essai du 09/12) :
  *  · réponse de l'utilisateur (reprise) → programme « saisi par l’utilisateur » : SDP = emprise × niveaux ;
  *  · sinon SaisieRequise : la mission attend la hauteur (M06 et ses dépendants non démarrés) au lieu d'un arrêt.
  * Emprise inconnue, hauteur lue, ou SDP déjà calculée : rien (M06 se comporte comme avant). Aucune hauteur supposée.
  */
-export function prealableM06(): Prealable {
+export function prealableM06(o: { readonly chiffres?: boolean } = {}): Prealable {
   return (c) => Promise.resolve().then(() => {
     const u = obj(c.livres.get('M03')?.donnees);
     if (!c.livres.has('M03')) return undefined;
     const sdp = nb(u.sdp_brute_m2);
     if (sdp !== null && sdp > 0) return undefined;
-    const emprise = nb(u.emprise_max_m2);
+    // PARCOURS-INTEGRATION-2 : valeurs LUES transmises par M03 (interrupteur COPILOT_URBA_CHIFFRES ; éteint : null).
+    const ch = o.chiffres ? chiffresDeDonnees(u.chiffres) : null;
+    const empLue = ch && !((nb(u.emprise_max_m2) ?? 0) > 0) ? empriseDepuisChiffres(ch, nb(u.surface_terrain_m2)) : null;
+    const emprise = empLue ? empLue.emprise_m2 : nb(u.emprise_max_m2);
     if (emprise === null || emprise <= 0) return undefined;
     if (nb(u.hauteur_max_m) !== null || (nb(u.niveaux) ?? 0) > 0) return undefined;
+    // Hauteur ou niveaux LUS (avec article et page) : programme calculé sans rien demander.
+    const nl = ch ? niveauxDepuisChiffres(ch, HAUTEUR_ETAGE_M) : null;
+    if (nl) {
+      const programme: ProgrammeHauteurLue = {
+        sdp_m2: Math.round(emprise * nl.niveaux), emprise_m2: emprise, niveaux: nl.niveaux, hauteur_m: nl.hauteur_m, lu: nl.lu, references: nl.references,
+        source: `emprise plafond ${empLue ? `(${empLue.source})` : `de la synthèse d’urbanisme (${m2(emprise)})`} × ${nl.niveaux} niveau(x) ${MENTION_LU} (${nl.lu})`,
+      };
+      return { programme_lu: programme };
+    }
+    // Hauteur dans `non_chiffres` (Lyon : « indiquée au document graphique ») : on questionne, avec le motif lu.
+    const nonLu = ch ? hauteurNonChiffree(ch) : null;
     const s = hauteurDesSaisies(c.saisies[CHAMP_HAUTEUR_SAISIE]);
     if (s) {
       const programme: ProgrammeHauteurSaisie = {
@@ -475,8 +506,8 @@ export function prealableM06(): Prealable {
     }
     const manque = (Array.isArray(u.manquants) ? (u.manquants as unknown[]) : []).filter((x): x is string => typeof x === 'string').slice(0, 3);
     throw new SaisieRequise({
-      code: c.ligne.code, champ: CHAMP_HAUTEUR_SAISIE, question: QUESTION_HAUTEUR,
-      explication: `La synthèse d’urbanisme${typeof u.zone === 'string' ? ` (zone ${u.zone})` : ''} chiffre une emprise plafond de ${m2(emprise)}, mais aucune hauteur maximale ni aucun nombre de niveaux n’a été lu dans le règlement${manque.length ? ` (non lus : ${manque.join(' ; ')})` : ''}. Aucune hauteur n’est supposée. Répondez par exemple « 12 m », « 4 niveaux » ou « R+3 » : le programme sera calculé avec votre réponse, marquée « ${MENTION_SAISI} », puis le bilan et les documents reprendront. Vérifiez la hauteur au règlement (article sur la hauteur des constructions).`,
+      code: c.ligne.code, champ: CHAMP_HAUTEUR_SAISIE, question: nonLu ? questionHauteurNonChiffree(nonLu) : QUESTION_HAUTEUR,
+      explication: `La synthèse d’urbanisme${typeof u.zone === 'string' ? ` (zone ${u.zone})` : ''} chiffre une emprise plafond de ${m2(emprise)}, mais aucune hauteur maximale ni aucun nombre de niveaux n’a été lu dans le règlement${manque.length ? ` (non lus : ${manque.join(' ; ')})` : ''}.${nonLu ? ` Motif lu : ${nonLu.raison}${nonLu.article || nonLu.page !== null ? ` (${[nonLu.article, nonLu.page !== null ? `p. ${nonLu.page}` : null].filter(Boolean).join(', ')})` : ''}.` : ''} Aucune hauteur n’est supposée. Répondez par exemple « 12 m », « 4 niveaux » ou « R+3 » : le programme sera calculé avec votre réponse, marquée « ${MENTION_SAISI} », puis le bilan et les documents reprendront. Vérifiez la hauteur au règlement (article sur la hauteur des constructions).`,
     });
   });
 }

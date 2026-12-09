@@ -340,6 +340,9 @@ async function actionSynthese(body: Record<string, unknown>): Promise<Record<str
     }).catch(() => null);
     if (complements) entree = { ...e, complements };
   }
+  // PARCOURS-INTEGRATION-2 : interrupteur COPILOT_URBA_CHIFFRES (ÉTEINT par défaut) lu ICI, jamais dans le corps reçu.
+  const { urbaChiffres: _ignore, ...sansInterrupteur } = entree;
+  entree = Deno.env.get('COPILOT_URBA_CHIFFRES') === 'actif' ? { ...sansInterrupteur, urbaChiffres: true } : sansInterrupteur;
   const synthese = construireSynthese(entree);
   return { statut: 'pret', synthese, bloc: blocContraintes(synthese) };
 }

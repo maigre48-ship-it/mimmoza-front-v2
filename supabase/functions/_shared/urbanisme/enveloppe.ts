@@ -253,6 +253,12 @@ export interface EntreeEnveloppe {
   graphiques?: ReadonlyArray<{ cle: CleGraphique; valeur: number; libelle: string }>;
   /** URBA-3 — prescription de hauteur reportée au plan SANS valeur lue (Paris « Hauteur plafond ») : libellé. */
   hauteurAuPlan?: string | null;
+  /**
+   * PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, ÉTEINT par défaut) : les plafonds d'emprise (emprise au
+   * sol %, pleine terre, surface dans les reculs) sont arrondis au m² INFÉRIEUR — jamais au-dessus de la règle
+   * (Ascain : 1 487 m² × 40 % = 594,8 → 594 m², et non 595). Absent ou faux : arrondi au plus proche (inchangé).
+   */
+  arrondiPlafondBas?: boolean;
 }
 
 /**
@@ -287,6 +293,8 @@ function calculerEnveloppeAvec(p: EntreeEnveloppe, retraitForce: number | null):
   const anneau = rep?.anneau ?? null;
   const S = p.surface_m2 ?? (anneau ? arrondi(aire(anneau)) : null);
   const sourceS = p.surface_m2 ? 'contenance cadastrale' : anneau ? 'aire du contour cadastral' : null;
+  // PARCOURS-INTEGRATION-2 : plafond d'emprise arrondi vers le bas (interrupteur), sinon au plus proche (comme avant).
+  const plafondM2 = (v: number) => (p.arrondiPlafondBas ? Math.floor(v + 1e-9) : arrondi(v));
   const vide = { facade: null, reculs: { voie_m: null, limites_m: null, mode: 'aucun' as const }, bandes: [], hauteur_voie: null, polygone: null };
   if (S === null || !(S > 0)) {
     return { statut: 'impossible', surface_terrain_m2: null, source_surface: null, recul_applique_m: null, emprise_max_m2: null, emprise_limitante: null, emprise_candidats: [], hauteur_max_m: null, hauteur_limitante: null, hauteur_candidats: [], niveaux: null, surface_plancher_brute_m2: null, explications: ['Surface du terrain inconnue : aucune enveloppe calculée.'], hypotheses: [], manquants: ['surface du terrain'], ...vide };
@@ -311,10 +319,10 @@ function calculerEnveloppeAvec(p: EntreeEnveloppe, retraitForce: number | null):
   // ── Emprise ──
   const emprise: ContrainteCalculee[] = [];
   const ces = valeurDeCalcul(r('emprise_sol_max_pct'));
-  if (ces) { emprise.push({ regle: `Emprise au sol ${ces.valeur} % (${cite(r('emprise_sol_max_pct'))})`, valeur: arrondi(S * ces.valeur / 100), detail: `${S} m² × ${ces.valeur} %` }); if (ces.note) hypotheses.push(`Emprise au sol : ${ces.note}.`); }
+  if (ces) { emprise.push({ regle: `Emprise au sol ${ces.valeur} % (${cite(r('emprise_sol_max_pct'))})`, valeur: plafondM2(S * ces.valeur / 100), detail: `${S} m² × ${ces.valeur} %` }); if (ces.note) hypotheses.push(`Emprise au sol : ${ces.note}.`); }
   else manquants.push(r('emprise_sol_max_pct')?.statut === 'non_reglementee' ? 'emprise au sol non réglementée (aucun plafond de ce fait)' : 'emprise au sol maximale');
   const pt = valeurDeCalcul(r('pleine_terre_min_pct'));
-  if (pt) { emprise.push({ regle: `Pleine terre ${pt.valeur} % minimum (${cite(r('pleine_terre_min_pct'))})`, valeur: arrondi(S * (1 - pt.valeur / 100)), detail: `${S} m² × (1 − ${pt.valeur} %) : la pleine terre ne peut pas être bâtie (aucune autre surface non bâtie n'est déduite)` }); if (pt.note) hypotheses.push(`Pleine terre : ${pt.note}.`); }
+  if (pt) { emprise.push({ regle: `Pleine terre ${pt.valeur} % minimum (${cite(r('pleine_terre_min_pct'))})`, valeur: plafondM2(S * (1 - pt.valeur / 100)), detail: `${S} m² × (1 − ${pt.valeur} %) : la pleine terre ne peut pas être bâtie (aucune autre surface non bâtie n'est déduite)` }); if (pt.note) hypotheses.push(`Pleine terre : ${pt.note}.`); }
   else manquants.push('pleine terre minimale');
   const rv0 = valeurDeCalcul(r('recul_voie_m'));
   let rl = valeurDeCalcul(r('recul_limites_m'));
@@ -355,7 +363,7 @@ function calculerEnveloppeAvec(p: EntreeEnveloppe, retraitForce: number | null):
       const voies = [...parVoie.keys()].join(', ');
       const valeursVoie = new Set(parVoie.values());
       const texteVoie = !rv ? 'aucun recul sur voie lu (0 m sur la façade)' : valeursVoie.size > 1 ? [...parVoie].map(([n, v]) => `${v} m sur ${n}`).join(', ') : `${[...valeursVoie][0]} m sur la façade sur rue (${voies})`;
-      emprise.push({ regle: `Reculs : ${texteVoie} ; ${rl ? `${rl.valeur} m sur les autres limites` : 'aucun retrait sur limites lu (0 m)'}`, valeur: arrondi(aireDansReculs()), detail: `surface restant à l’intérieur des reculs, façade sur rue identifiée${ech ? ` (terrain concave : mesurée sur une grille de ${arrondi(ech.pas, 2)} m)` : ''}` });
+      emprise.push({ regle: `Reculs : ${texteVoie} ; ${rl ? `${rl.valeur} m sur les autres limites` : 'aucun retrait sur limites lu (0 m)'}`, valeur: plafondM2(aireDansReculs()), detail: `surface restant à l’intérieur des reculs, façade sur rue identifiée${ech ? ` (terrain concave : mesurée sur une grille de ${arrondi(ech.pas, 2)} m)` : ''}` });
       const notesVoie = new Map<string, string>();
       for (const [i, x] of parFacade) { const n = fac.facades.find((f) => f.arete === i)?.voie ?? 'voie sans nom'; if (!notesVoie.has(n)) notesVoie.set(n, x.note); }
       for (const [n, note] of notesVoie) hypotheses.push(`Recul sur voie, ${n} : ${note}.`);
@@ -366,7 +374,7 @@ function calculerEnveloppeAvec(p: EntreeEnveloppe, retraitForce: number | null):
       if (concave) ech = zoneParEchantillonnage(anneau, anneau.map(() => recul!));
       else env = retraitParDemiPlans(anneau, recul);
       reculs = { voie_m: rv?.valeur ?? null, limites_m: rl?.valeur ?? null, mode: 'pourtour' };
-      emprise.push({ regle: `Reculs : ${recul} m sur tout le pourtour (${[rv ? `voie ${rv.valeur} m` : null, rl ? `limites ${rl.valeur} m minimum` : null].filter(Boolean).join(', ')})`, valeur: arrondi(aireDansReculs()), detail: `surface restant à l’intérieur des reculs${ech ? ` (terrain concave : mesurée sur une grille de ${arrondi(ech.pas, 2)} m)` : ''}` });
+      emprise.push({ regle: `Reculs : ${recul} m sur tout le pourtour (${[rv ? `voie ${rv.valeur} m` : null, rl ? `limites ${rl.valeur} m minimum` : null].filter(Boolean).join(', ')})`, valeur: plafondM2(aireDansReculs()), detail: `surface restant à l’intérieur des reculs${ech ? ` (terrain concave : mesurée sur une grille de ${arrondi(ech.pas, 2)} m)` : ''}` });
       hypotheses.push(`Façade sur rue non identifiée : le recul le plus fort (${recul} m) est appliqué sur tout le pourtour — hypothèse prudente, à affiner avec le plan.`);
     }
     if (ech) hypotheses.push(`Terrain concave : la surface à l'intérieur des reculs est mesurée sur une grille de ${arrondi(ech.pas, 2)} m (distance à chaque limite) ; le contour de cette zone n'est pas tracé (aucun polygone transmis au Studio).`);
@@ -379,6 +387,7 @@ function calculerEnveloppeAvec(p: EntreeEnveloppe, retraitForce: number | null):
   } else manquants.push('reculs (voies et limites séparatives)');
   const empMin = emprise.length ? emprise.reduce((a, b) => (b.valeur < a.valeur ? b : a)) : null;
   if (empMin) explications.push(`L'emprise bâtie est plafonnée à ${empMin.valeur} m² par la règle « ${empMin.regle} »${emprise.length > 1 ? ` (autres plafonds : ${emprise.filter((x) => x !== empMin).map((x) => `${x.regle} → ${x.valeur} m²`).join(' ; ')})` : ''}.`);
+  if (empMin && p.arrondiPlafondBas) hypotheses.push('Plafonds d’emprise arrondis au m² inférieur : jamais au-dessus de la règle.');
   // ── Hauteur ──
   const hauteur: ContrainteCalculee[] = [];
   // URBA-3 : hauteur fixée au plan (sans valeur lue) et règle écrite non univoque → aucune hauteur de calcul.
