@@ -22,11 +22,16 @@
 // BANQUE-TABLEUR-1 : trésorerie MENSUELLE pour le classeur Excel (tresorerieMensuelle : mois du moteur rejoué, arrondis à
 // l'euro vers les totaux du bilan, décaissements par nature retrouvés et contrôlés) ; appels de fonds VEFA rapprochés de
 // l'art. R261-14 du CCH (controleAppelsFondsVefa) : le moteur n'a pas de jalons fondations / hors d'eau → vigilance.
+// BANQUE-MOTEUR-FRONT-1 : quand la sortie de l'outil porte la trésorerie du moteur (`data.tresorerie`, BANQUE-MOTEUR-1),
+// ses valeurs FONT FOI et le rejeu ne sert plus que de CONTRÔLE (écart de plus d'un euro signalé ; en cas d'écart ou
+// de rejeu impossible, aucune valeur rejouée n'est reprise). `affichage.tresorerie_mensuelle` (mois du moteur, natures
+// comprises) remplace la reconstruction des décaissements par nature ; `postes_a_chiffrer` et `appels_fonds_vefa`
+// remplacent la règle sur les libellés et le texte VEFA générique. Sans ces champs : comportement inchangé.
 // =============================================================================
 import { entreesDepuisProgramme, arrondirBilan, estIleDeFrance, euro, type EntreesProgramme, type ProvenanceProgramme } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
 import { calculerBilanUnique, dateDuMois } from '../../../../../supabase/functions/_shared/finance/bilan/moteur.ts';
 import type { HypotheseResolue, MoisTresorerie, ResultatBilanUnique } from '../../../../../supabase/functions/_shared/finance/bilan/types.ts';
-import type { BilanProjet } from './donneesProjet.ts';
+import type { AppelsFondsVefaOutil, BilanProjet, PosteAChiffrerOutil, TresorerieOutil } from './donneesProjet.ts';
 import { estNonRenseigne, eur, grouper, NON_RENSEIGNE, nonRenseignePour, pct, sourceLisible, type ElementDocument } from './documentExport.ts';
 
 /** BANQUE-RACCORD-1 (autorisation d'Albé du 08/12, 18 h 20) : « non renseigné » accordé au libellé de la ligne. Pure. */
@@ -205,6 +210,8 @@ export function tresorerieDuBilan(b: BilanProjet): TresorerieMoteur {
   if (b.etat !== 'complet' || b.coutTotal === null || b.caHt === null || b.resultat === null) return { etat: 'indisponible', motif: 'bilan non calculé' };
   const ch = b.chiffresEntree;
   if (!estObj(ch)) return { etat: 'indisponible', motif: 'données d’entrée du bilan non transmises' };
+  // BANQUE-MOTEUR-FRONT-1 : entrées BANQUE-MOTEUR-1 inconnues du moteur importé ici → pas de rejeu (jamais un faux contrôle).
+  if (ENTREES_NON_REJOUEES.some((k) => ch[k] !== undefined && ch[k] !== null)) return { etat: 'indisponible', motif: MOTIF_ENTREES_NON_REJOUEES };
   const p = entreesProgrammeDepuisChiffres(ch);
   if (!p) return { etat: 'indisponible', motif: 'données d’entrée du bilan illisibles' };
   const res = entreesDepuisProgramme(p);
@@ -217,6 +224,171 @@ export function tresorerieDuBilan(b: BilanProjet): TresorerieMoteur {
   }
   if (!r.tresorerie.length) return { etat: 'indisponible', motif: 'échéancier mensuel vide' };
   return { etat: 'ok', resultat: r, apportSaisi: fini(p.fondsPropresEur) };
+}
+
+/* ───────────────────────── BANQUE-MOTEUR-FRONT-1 : trésorerie transmise par l'outil ───────────────────────── */
+
+/**
+ * Entrées ajoutées par BANQUE-MOTEUR-1 (chatBilan.ts : ENTREES_POSTES_BANCAIRES, ENTREES_APPELS_FONDS). Le moteur partagé
+ * importé par ce module est celui de la branche courante : il ne les connaît pas. Présentes dans `chiffres_entree`, le
+ * rejeu ne reproduirait pas le calcul de l'outil → rejeu refusé (« non renseigné », jamais une valeur fausse).
+ */
+export const ENTREES_NON_REJOUEES: readonly string[] = Object.freeze([
+  'garantie_financiere_achevement_pct_ca_ht', 'commission_engagement_pct', 'plafond_credit_eur', 'frais_bancaires_eur', 'frais_structure_eur',
+  'frais_structure_pct_ca_ht', 'appels_fonds_vefa', 'avancement_fondations_pct_duree_travaux', 'avancement_hors_eau_pct_duree_travaux',
+]);
+export const MOTIF_ENTREES_NON_REJOUEES = 'données d’entrée du bilan non relues par ce calcul (postes bancaires, frais de structure ou appels de fonds VEFA saisis)';
+
+/** Indicateurs de trésorerie retenus pour le dossier et le classeur : transmis par l'outil, sinon rejoués. */
+export interface IndicateursTresorerie {
+  readonly origine: 'outil' | 'rejeu';
+  readonly fondsPropres: number;
+  readonly besoinMax: number;
+  readonly creditMax: number;
+  /** À l'euro. */
+  readonly tirages: number;
+  readonly fraisFinanciers: number | null;
+  readonly interets: number;
+  readonly triProjet: { readonly valeurPct: number | null; readonly motif: string | null };
+  readonly triFondsPropres: { readonly valeurPct: number | null; readonly motif: string | null };
+  /** Nombre de mois de trésorerie (moteur : dureeOperationMois + 1). */
+  readonly dureeMois: number;
+  readonly apportSaisi: boolean;
+}
+export interface EcartTresorerie { readonly libelle: string; readonly transmis: string; readonly recalcule: string }
+export type ControleTresorerieOutil =
+  | { readonly etat: 'identique' }
+  | { readonly etat: 'ecart'; readonly ecarts: readonly EcartTresorerie[] }
+  | { readonly etat: 'non_rejoue'; readonly motif: string };
+
+/** Tolérance du contrôle : un euro (montants) ; 0,01 point (TRI, transmis à 0,01 point). */
+export const TOLERANCE_CONTROLE_EUR = 1;
+
+/**
+ * Contrôle de la trésorerie TRANSMISE par l'outil (`data.tresorerie`) par le rejeu du moteur : écart de plus d'un euro
+ * (montants), de 0,01 point (TRI) ou de durée → `ecart`, avec le détail. Rejeu impossible → `non_rejoue`. Pure.
+ */
+export function controleTresorerieOutil(o: TresorerieOutil, t: TresorerieMoteur): ControleTresorerieOutil {
+  if (t.etat !== 'ok') return { etat: 'non_rejoue', motif: t.motif };
+  const r = t.resultat, i = r.indicateurs;
+  const posteInt = r.couts.find((l) => l.cle === 'financier.interets');
+  const fin = r.couts.filter((l) => l.section === 'financier').reduce((s, l) => s + euro(l.montantHT.valeur), 0);
+  const ecarts: EcartTresorerie[] = [];
+  const montant = (libelle: string, transmis: number, recalcule: number) => {
+    if (Math.abs(transmis - recalcule) > TOLERANCE_CONTROLE_EUR) ecarts.push({ libelle, transmis: eur(transmis), recalcule: eur(recalcule) });
+  };
+  montant('Besoin maximal de trésorerie', o.besoin_max_tresorerie_eur, euro(i.besoinMaxTresorerie.valeur));
+  montant('Crédit d’accompagnement — encours maximal', o.credit_max_encours_eur, euro(i.creditMaxEncours.valeur));
+  montant('Fonds propres apportés', o.fonds_propres_apportes_eur, euro(i.fondsPropres.valeur));
+  montant('Tirages de crédit cumulés', o.tirages_credit_cumules_eur, euro(r.tresorerie.reduce((s, m) => s + m.tirageCredit, 0)));
+  montant('Frais financiers totaux', o.frais_financiers_eur, fin);
+  montant('Intérêts sur l’encours', o.interets_eur, posteInt ? euro(posteInt.montantHT.valeur) : euro(i.interets.valeur));
+  if (o.duree_operation_mois !== i.dureeOperationMois) ecarts.push({ libelle: 'Durée de l’opération', transmis: `${o.duree_operation_mois + 1} mois`, recalcule: `${r.tresorerie.length} mois` });
+  const tri = (libelle: string, transmis: number | null, recalcule: number | null) => {
+    const r2 = recalcule === null ? null : Math.round(recalcule * 100) / 100;
+    if ((transmis === null) !== (r2 === null) || (transmis !== null && r2 !== null && Math.abs(transmis - r2) > 0.01 + 1e-9)) {
+      ecarts.push({ libelle, transmis: transmis === null ? 'non calculé' : `${grouper(transmis, 2)} %`, recalcule: r2 === null ? 'non calculé' : `${grouper(r2, 2)} %` });
+    }
+  };
+  tri('TRI de l’opération', o.tri_operation.valeur_pct, r.tri.projet.valeurPct);
+  tri('TRI des fonds propres', o.tri_fonds_propres.valeur_pct, r.tri.fondsPropres.valeurPct);
+  return ecarts.length ? { etat: 'ecart', ecarts } : { etat: 'identique' };
+}
+
+/** Source de la trésorerie du dossier et du classeur (BANQUE-MOTEUR-FRONT-1). */
+export interface SourceTresorerie {
+  /** Rejeu du moteur (inchangé). */
+  readonly rejeu: TresorerieMoteur;
+  /** null : aucune trésorerie transmise par l'outil (comportement d'avant). */
+  readonly controle: ControleTresorerieOutil | null;
+  readonly indicateurs: IndicateursTresorerie | null;
+  /** Mois retenus : transmis (`affichage.tresorerie_mensuelle`), sinon rejoués s'ils sont utilisables ; null sinon. */
+  readonly mois: readonly MoisTresorerie[] | null;
+  readonly origineMois: 'outil' | 'rejeu' | null;
+  /** Calcul rejoué UTILISABLE (hypothèses, durées) : sans trésorerie transmise, rejeu réussi ; avec, rejeu identique. */
+  readonly resultat: ResultatBilanUnique | null;
+  readonly motif: string | null;
+}
+
+const apportSaisiDesChiffres = (ch: Readonly<Record<string, unknown>> | null | undefined): boolean => !!ch && fini(ch.fonds_propres_eur) && ch.fonds_propres_eur >= 0 && ch.fonds_propres_eur <= 1e12;
+
+/**
+ * Trésorerie retenue : sans `data.tresorerie`, le rejeu (strictement comme avant) ; avec, les valeurs transmises font
+ * foi, le rejeu est un contrôle et ne fournit les mois et les hypothèses que s'il est identique ; les mois transmis
+ * (`affichage.tresorerie_mensuelle`) sont pris quand leur nombre correspond à la durée transmise. Pure.
+ */
+export function sourceTresorerie(b: BilanProjet): SourceTresorerie {
+  const t = tresorerieDuBilan(b);
+  const o = b.tresorerieOutil;
+  if (!o) {
+    if (t.etat !== 'ok') return { rejeu: t, controle: null, indicateurs: null, mois: null, origineMois: null, resultat: null, motif: t.motif };
+    const r = t.resultat, i = r.indicateurs;
+    return {
+      rejeu: t, controle: null, mois: r.tresorerie, origineMois: 'rejeu', resultat: r, motif: null,
+      indicateurs: {
+        origine: 'rejeu', fondsPropres: i.fondsPropres.valeur, besoinMax: i.besoinMaxTresorerie.valeur, creditMax: i.creditMaxEncours.valeur,
+        tirages: euro(r.tresorerie.reduce((s, m) => s + m.tirageCredit, 0)), fraisFinanciers: b.totauxSections.financier ?? null, interets: i.interets.valeur,
+        triProjet: { valeurPct: r.tri.projet.valeurPct, motif: r.tri.projet.motif ?? null }, triFondsPropres: { valeurPct: r.tri.fondsPropres.valeurPct, motif: r.tri.fondsPropres.motif ?? null },
+        dureeMois: r.tresorerie.length, apportSaisi: t.apportSaisi,
+      },
+    };
+  }
+  const controle = controleTresorerieOutil(o, t);
+  const r = controle.etat === 'identique' && t.etat === 'ok' ? t.resultat : null;
+  const mo = b.tresorerieMensuelleOutil?.mois ?? null;
+  const moisOutil = mo && mo.length === o.duree_operation_mois + 1 ? mo : null;
+  const mois = moisOutil ?? (r ? r.tresorerie : null);
+  return {
+    rejeu: t, controle, mois, origineMois: moisOutil ? 'outil' : r ? 'rejeu' : null, resultat: r,
+    motif: mois ? null : controle.etat === 'ecart'
+      ? 'détail mensuel non transmis avec le bilan, et le calcul rejoué pour contrôle s’en écarte'
+      : `détail mensuel non transmis avec le bilan (${controle.etat === 'non_rejoue' ? controle.motif : 'non rejoué'})`,
+    indicateurs: {
+      origine: 'outil', fondsPropres: o.fonds_propres_apportes_eur, besoinMax: o.besoin_max_tresorerie_eur, creditMax: o.credit_max_encours_eur,
+      tirages: o.tirages_credit_cumules_eur, fraisFinanciers: o.frais_financiers_eur, interets: o.interets_eur,
+      triProjet: { valeurPct: o.tri_operation.valeur_pct, motif: o.tri_operation.motif }, triFondsPropres: { valeurPct: o.tri_fonds_propres.valeur_pct, motif: o.tri_fonds_propres.motif },
+      dureeMois: mois ? mois.length : o.duree_operation_mois + 1, apportSaisi: t.etat === 'ok' ? t.apportSaisi : apportSaisiDesChiffres(b.chiffresEntree),
+    },
+  };
+}
+
+/** Texte du point de vigilance « poste à chiffrer » (section 11, fiche, classeur) : même forme que la règle d'avant. */
+export function vigilancePosteAChiffrer(p: PosteAChiffrerOutil): string {
+  const m = /^(.*?)\s*:\s*0\s*€/.exec(p.motif);
+  const precision = m && m[1] && m[1] !== 'non saisi' ? ` (${m[1]})` : '';
+  return `Bilan : ${p.libelle} — poste à 0 € dans le bilan${precision} — à chiffrer.`;
+}
+
+const LIB_JALON_VEFA: Readonly<Record<string, string>> = { fondations: 'l’achèvement des fondations', hors_eau: 'la mise hors d’eau', achevement: 'l’achèvement de l’immeuble' };
+
+/**
+ * Point de vigilance VEFA tiré du CONTRÔLE du moteur (`data.appels_fonds_vefa`, BANQUE-MOTEUR-1) : plafonds respectés,
+ * dépassés ou non vérifiables, mode « jalons » indisponible. Même texte pour la section 11, la fiche et le classeur. Pure.
+ */
+export function vigilanceVefaOutil(a: AppelsFondsVefaOutil): string {
+  const lib = (c: AppelsFondsVefaOutil['controles'][number]) => `${pct(c.plafond_pct)} à ${LIB_JALON_VEFA[c.jalon] ?? c.jalon}`;
+  const j = a.jalons_pct_duree_travaux;
+  const mode = a.mode === 'jalons' && j
+    ? `appels de fonds par jalons : achèvement des fondations à ${pct(j.fondations)} et mise hors d’eau à ${pct(j.hors_eau)} de la durée des travaux (${j.provenance === 'utilisateur' ? 'planning donné par l’utilisateur' : 'réglage Mimmoza'})`
+    : 'appels de fonds au prorata de l’avancement des travaux, sans jalons';
+  // Le motif du moteur nomme des réglages internes : il est rendu en mots du dossier (jamais recopié).
+  const indispo = a.jalons_indisponibles
+    ? ` ; mode par jalons demandé mais non disponible (${/incoh/i.test(a.jalons_indisponibles) ? 'avancements du chantier donnés incohérents' : 'avancements du chantier à l’achèvement des fondations et à la mise hors d’eau non fournis'})`
+    : '';
+  const avant = a.part_avant_fondations_max_pct !== null && a.part_avant_fondations_max_pct > 0
+    ? ` ; ${pct1(a.part_avant_fondations_max_pct)} du prix appelés avant l’achèvement des fondations` : '';
+  const depasses = a.controles.filter((c) => c.tenu === false);
+  if (depasses.length) {
+    return `Appels de fonds VEFA (${REFERENCE_R261_14}) : le calcul dépasse ${depasses.map((c) => `le plafond de ${lib(c)} (jusqu’à ${c.part_max_pct === null ? NON_RENSEIGNE : pct1(c.part_max_pct)} du prix des lots vendus encaissés)`).join(' et ')} — ${mode}${indispo} — à vérifier.`;
+  }
+  const tenus = a.controles.filter((c) => c.tenu === true), nonVerif = a.controles.filter((c) => c.tenu === null);
+  const pl = (n: number) => (n > 1 ? 's' : '');
+  const constats = [
+    tenus.length ? `plafond${pl(tenus.length)} de ${tenus.map(lib).join(', ')} respecté${pl(tenus.length)} par les encaissements calculés` : '',
+    nonVerif.length ? `plafond${pl(nonVerif.length)} de ${nonVerif.map(lib).join(' et ')} non vérifiable${pl(nonVerif.length)} (jalons du chantier non fixés)` : '',
+  ].filter(Boolean).join(' ; ');
+  const fin = a.plafonds_tenus === true && !a.jalons_indisponibles ? 'jalons à rapprocher du planning du chantier' : 'à vérifier';
+  return `Appels de fonds VEFA (${REFERENCE_R261_14}) : ${constats || 'aucun contrôle transmis'} — ${mode}${indispo}${avant} — ${fin}.`;
 }
 
 /* ───────────────────────── Échéancier trimestriel ───────────────────────── */
@@ -358,6 +530,9 @@ export interface PlanFinancementDossier {
   readonly echeancier: Echeancier | null;
   /** BANQUE-INTEGRATION-1 : l'apport DÉCLARÉ sert au ratio fonds propres / prix de revient (bilan sans apport). */
   readonly apportDeclareUtilise: boolean;
+  /** BANQUE-MOTEUR-FRONT-1 : contrôle de la trésorerie transmise (null : rien de transmis) et origine des valeurs. */
+  readonly controleTresorerie?: ControleTresorerieOutil | null;
+  readonly origineTresorerie?: 'outil' | 'rejeu' | null;
 }
 
 export const datesDeclareesPermisOuFoncier = (p: PiecesDeclarees | null | undefined): boolean => !!p && !!(p.foncierDateSignature || p.permisDateDepot || p.permisDateObtention || p.permisDateAffichage);
@@ -379,7 +554,8 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
       tresorerie: { etat: 'indisponible', motif: 'bilan non calculé' }, echeancier: null, apportDeclareUtilise: false,
     };
   }
-  const t = tresorerieDuBilan(b);
+  const src = sourceTresorerie(b);
+  const t = src.rejeu;
   const srcT = 'calcul de trésorerie mensuel Mimmoza'; // BANQUE-RACCORD-1 : sans « moteur de bilan » (jargon, BANQUE-FORME-1 § 4)
   const el: ElementDocument[] = [];
 
@@ -395,49 +571,64 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
   // jamais additionné, jamais réinjecté dans la trésorerie rejouée.
   const apportDeclare = nombreDeclare(pieces?.apportFondsPropres);
   let fpDeclare = false;
-  if (t.etat === 'ok') {
-    const r = t.resultat, i = r.indicateurs;
-    const hTaux = hypMoteur(r, 'tauxCreditPct');
-    const fp = euro(i.fondsPropres.valeur), besoin = euro(i.besoinMaxTresorerie.valeur), credit = euro(i.creditMaxEncours.valeur);
-    const fpConnu = t.apportSaisi || fp > 0;
+  if (src.indicateurs) {
+    // BANQUE-MOTEUR-FRONT-1 : `i` = valeurs transmises par l'outil si présentes (rejeu = contrôle), sinon rejouées.
+    const r = src.resultat, i = src.indicateurs, mois = src.mois, outil = src.controle;
+    const hTaux = r ? hypMoteur(r, 'tauxCreditPct') : undefined;
+    const fp = euro(i.fondsPropres), besoin = euro(i.besoinMax), credit = euro(i.creditMax);
+    const fpConnu = i.apportSaisi || fp > 0;
     fpDeclare = !fpConnu && apportDeclare !== null;
     ind = { fp: fpConnu ? fp : fpDeclare ? apportDeclare : null, besoin, credit };
-    const tirages = euro(r.tresorerie.reduce((s, m) => s + m.tirageCredit, 0));
-    const debTrav = r.tresorerie.findIndex((m) => m.avancementTravauxPct > 0);
-    const venteDemarrage = debTrav >= 0 ? r.tresorerie[debTrav].ventesCumuleesPct : null;
-    const hCom = hypMoteur(r, 'dureeCommercialisationMois');
+    const tirages = i.tirages;
+    const debTrav = mois ? mois.findIndex((m) => m.avancementTravauxPct > 0) : -1;
+    const venteDemarrage = mois && debTrav >= 0 ? mois[debTrav].ventesCumuleesPct : null;
+    const hCom = r ? hypMoteur(r, 'dureeCommercialisationMois') : undefined;
+    const triTexte = (x: IndicateursTresorerie['triProjet']) => (x.valeurPct === null ? `non calculé${x.motif ? ` (${x.motif})` : ''}` : pct1(Math.round(x.valeurPct * 10) / 10));
     res.push(
       fpDeclare
         ? ['Fonds propres apportés', 'apport déclaré par l’utilisateur (montant en annexe A)', 'déclaré, non repris dans le calcul de trésorerie : le calcul porte tout le besoin par le crédit [H]']
-        : ['Fonds propres apportés', fpConnu ? eur(fp) : `${nonRenseignePour('Fonds propres apportés')} (aucun apport saisi)`, fpConnu ? `${t.apportSaisi ? 'apport du porteur de projet' : 'complément de fonds propres appelé par le calcul'} — ${srcT}` : '[H] le calcul porte tout le besoin par le crédit'],
+        : ['Fonds propres apportés', fpConnu ? eur(fp) : `${nonRenseignePour('Fonds propres apportés')} (aucun apport saisi)`, fpConnu ? `${i.apportSaisi ? 'apport du porteur de projet' : 'complément de fonds propres appelé par le calcul'} — ${srcT}` : '[H] le calcul porte tout le besoin par le crédit'],
       ['Crédit d’accompagnement — encours maximal', eur(credit), `encours de crédit le plus élevé en fin de mois — ${srcT}`],
       ['Crédit d’accompagnement — tirages cumulés', eur(tirages), `somme des tirages mensuels — ${srcT}`],
       ['Ventes encaissées (appels de fonds VEFA, HT)', eur(b.caHt), `appels de fonds selon l’avancement des travaux, solde à la livraison — ${srcT}`],
       ['Besoin maximal de trésorerie', eur(besoin), `pic, sur l’ensemble des mois, du besoin cumulé (décaissements, frais financiers et intérêts moins encaissements) — ${srcT}`],
-      ['Frais financiers totaux', eur(b.totauxSections.financier ?? null), `dont intérêts sur l’encours ${eur(euro(i.interets.valeur))} — ${srcBilan}`],
+      ['Frais financiers totaux', eur(i.fraisFinanciers), `dont intérêts sur l’encours ${eur(euro(i.interets))} — ${srcBilan}`],
       ['Taux du crédit', hTaux && fini(hTaux.valeur) ? `${grouper(hTaux.valeur, Number.isInteger(hTaux.valeur) ? 0 : 2)} % par an` : NON_RENSEIGNE, sourceHyp(hTaux)],
-      ['TRI de l’opération (flux hors financement, annualisé)', r.tri.projet.valeurPct === null ? `non calculé${r.tri.projet.motif ? ` (${r.tri.projet.motif})` : ''}` : pct1(Math.round(r.tri.projet.valeurPct * 10) / 10), `taux annuel qui annule les flux mensuels de l’opération — ${srcT}`],
-      ['TRI des fonds propres (annualisé)', r.tri.fondsPropres.valeurPct === null ? `non calculé${r.tri.fondsPropres.motif ? ` (${r.tri.fondsPropres.motif})` : ''}` : pct1(Math.round(r.tri.fondsPropres.valeurPct * 10) / 10), `flux des fonds propres (apports, restitution finale) — ${srcT}`],
-      ['Durée de l’opération', `${r.tresorerie.length} mois`, `du premier décaissement au dernier encaissement — ${srcT}`],
+      ['TRI de l’opération (flux hors financement, annualisé)', triTexte(i.triProjet), `taux annuel qui annule les flux mensuels de l’opération — ${srcT}`],
+      ['TRI des fonds propres (annualisé)', triTexte(i.triFondsPropres), `flux des fonds propres (apports, restitution finale) — ${srcT}`],
+      ['Durée de l’opération', `${i.dureeMois} mois`, `du premier décaissement au dernier encaissement — ${srcT}`],
       ['Ventes réservées au démarrage des travaux', venteDemarrage === null ? NON_RENSEIGNE : pct1(Math.round(venteDemarrage * 10) / 10), `rythme de vente du calcul (${hCom && fini(hCom.valeur) ? `${hCom.valeur} mois de commercialisation` : 'durée non précisée'}) — ${sourceHyp(hCom)}`],
       ['Préventes exigées pour la mise en place du crédit', NON_RENSEIGNE, 'non modélisées par le moteur (condition à fixer avec la banque)'],
     );
     el.push({ type: 'tableau', titre: 'Plan de financement — ressources et besoin de trésorerie', tete: ['Élément', 'Valeur', 'Source et calcul'], lignes: res.map(accorder) });
-    el.push({ type: 'paragraphe', ton: 'discret', texte: `Source : ${srcT}, rejoué avec les données d’entrée du bilan ; postes, chiffre d’affaires, coût total et résultat identiques à l’euro au bilan (${srcBilan}). ` + 'Lecture : les ressources ne s’additionnent pas ; le crédit est tiré mois par mois et remboursé par les encaissements des ventes. Le besoin maximal mesure le pic à financer par les fonds propres et le crédit. Trésorerie calculée hors TVA (TVA et son préfinancement non modélisés), résultat avant impôt sur les sociétés.' });
-    if (!t.apportSaisi && !fpDeclare) {
+    const lectureT = 'Lecture : les ressources ne s’additionnent pas ; le crédit est tiré mois par mois et remboursé par les encaissements des ventes. Le besoin maximal mesure le pic à financer par les fonds propres et le crédit. Trésorerie calculée hors TVA (TVA et son préfinancement non modélisés), résultat avant impôt sur les sociétés.';
+    const controleT = !outil ? '' : outil.etat === 'identique'
+      ? 'contrôle : le calcul rejoué avec les données d’entrée du bilan retrouve ces valeurs à un euro près'
+      : outil.etat === 'ecart'
+        ? 'contrôle : le calcul rejoué avec les données d’entrée du bilan s’en écarte (voir les points de vigilance) ; seules les valeurs transmises sont reprises'
+        : `contrôle par recalcul non effectué (${outil.motif})`;
+    el.push({ type: 'paragraphe', ton: 'discret', texte: !outil
+      ? `Source : ${srcT}, rejoué avec les données d’entrée du bilan ; postes, chiffre d’affaires, coût total et résultat identiques à l’euro au bilan (${srcBilan}). ` + lectureT
+      : `Source : ${srcT}, transmis avec le bilan (${srcBilan})${src.origineMois === 'outil' ? ', mois compris' : ''} ; ${controleT}. ` + lectureT });
+    if (!i.apportSaisi && !fpDeclare) {
       vigilance.push(`Financement : aucun apport en fonds propres saisi — le calcul porte la totalité du besoin par le crédit (encours maximal ${eur(credit)}) [H].`);
       manques.push('Apport en fonds propres et plafond du crédit d’accompagnement : non renseignés');
     }
-    if (r.tri.projet.valeurPct !== null && r.tri.projet.valeurPct < 0) vigilance.push(`Financement : TRI de l’opération négatif (${pct1(Math.round(r.tri.projet.valeurPct * 10) / 10)}).`);
-    if (r.tri.fondsPropres.valeurPct !== null && r.tri.fondsPropres.valeurPct < 0) vigilance.push(`Financement : TRI des fonds propres négatif (${pct1(Math.round(r.tri.fondsPropres.valeurPct * 10) / 10)}).`);
-    if (r.avertissements.some((x) => /Complément de fonds propres/.test(x))) vigilance.push('Financement : le calcul appelle un complément de fonds propres (apport saisi ou plafond du crédit insuffisant).');
-    // BANQUE-TABLEUR-1 : appels de fonds VEFA (art. R261-14 du CCH). Le moteur n'a pas de jalons fondations / hors d'eau.
-    const vefa = controleAppelsFondsVefa(r);
-    if (!vefa.jalonsModelises && r.recettes.length) vigilance.push(VIGILANCE_VEFA_JALONS);
-    if (vefa.plafond95Tenu === false) vigilance.push(`Appels de fonds VEFA : avant la livraison, le calcul encaisse jusqu’à ${pct1(vefa.maxEncaisseAvantLivraisonPct)} du prix des lots vendus, au-delà du plafond de 95 % à l’achèvement (${REFERENCE_R261_14}) — à vérifier.`);
+    if (i.triProjet.valeurPct !== null && i.triProjet.valeurPct < 0) vigilance.push(`Financement : TRI de l’opération négatif (${pct1(Math.round(i.triProjet.valeurPct * 10) / 10)}).`);
+    if (i.triFondsPropres.valeurPct !== null && i.triFondsPropres.valeurPct < 0) vigilance.push(`Financement : TRI des fonds propres négatif (${pct1(Math.round(i.triFondsPropres.valeurPct * 10) / 10)}).`);
+    const apportSaisiEur = fini(b.chiffresEntree?.fonds_propres_eur) ? b.chiffresEntree!.fonds_propres_eur as number : 0;
+    if (r ? r.avertissements.some((x) => /Complément de fonds propres/.test(x)) : fp > apportSaisiEur + TOLERANCE_CONTROLE_EUR) vigilance.push('Financement : le calcul appelle un complément de fonds propres (apport saisi ou plafond du crédit insuffisant).');
+    if (outil?.etat === 'ecart') vigilance.push(`Trésorerie : le calcul rejoué pour contrôle s’écarte de plus d’un euro du calcul transmis avec le bilan (${outil.ecarts.map((e) => `${e.libelle} : ${e.transmis} transmis, ${e.recalcule} recalculé`).join(' ; ')}) — valeurs transmises retenues, détail rejoué non repris — à faire vérifier.`);
+    // BANQUE-TABLEUR-1 : appels de fonds VEFA (art. R261-14 du CCH). BANQUE-MOTEUR-FRONT-1 : contrôle du moteur s'il est transmis.
+    if (b.appelsFondsVefa) vigilance.push(vigilanceVefaOutil(b.appelsFondsVefa));
+    else if (r) {
+      const vefa = controleAppelsFondsVefa(r);
+      if (!vefa.jalonsModelises && r.recettes.length) vigilance.push(VIGILANCE_VEFA_JALONS);
+      if (vefa.plafond95Tenu === false) vigilance.push(`Appels de fonds VEFA : avant la livraison, le calcul encaisse jusqu’à ${pct1(vefa.maxEncaisseAvantLivraisonPct)} du prix des lots vendus, au-delà du plafond de 95 % à l’achèvement (${REFERENCE_R261_14}) — à vérifier.`);
+    } else if (b.recettes.length) vigilance.push(VIGILANCE_VEFA_JALONS);
   } else {
-    el.push({ type: 'paragraphe', texte: `Ressources, besoin maximal de trésorerie, crédit maximal et TRI : non renseignés (${t.motif}).` });
-    manques.push(`Trésorerie de l’opération (besoin maximal, crédit, TRI) : non renseignée (${t.motif})`);
+    el.push({ type: 'paragraphe', texte: `Ressources, besoin maximal de trésorerie, crédit maximal et TRI : non renseignés (${src.motif}).` });
+    manques.push(`Trésorerie de l’opération (besoin maximal, crédit, TRI) : non renseignée (${src.motif})`);
   }
 
   // ── Indicateurs du comité (seuils : SEUILS_COMITE, décision d'Albé du 08/12/2026) ──
@@ -486,7 +677,10 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
   el.push({ type: 'paragraphe', ton: 'discret', texte: `Ratios calculés à une décimale à partir des montants du bilan et du calcul de trésorerie ; source : ${srcBilan}. Les seuils indiqués sont des seuils de vigilance Mimmoza, pas des exigences de la banque : chaque établissement fixe les siennes.` });
 
   // ── Postes attendus par un banquier, à 0 € dans le bilan (aucune valeur donnée) ──
-  if (b.postes.length) {
+  // BANQUE-MOTEUR-FRONT-1 : `postes_a_chiffrer` du moteur s'il est transmis (une saisie explicite à 0 n'y figure pas).
+  if (b.postesAChiffrer) {
+    for (const p of b.postesAChiffrer) vigilance.push(vigilancePosteAChiffrer(p));
+  } else if (b.postes.length) {
     for (const p of POSTES_ATTENDUS_PAR_LA_BANQUE) {
       if (!b.postes.some((x) => p.motif.test(x.label) && x.montant_eur !== 0)) vigilance.push(`Bilan : ${p.libelle} — poste à 0 € dans le bilan — à chiffrer.`);
     }
@@ -495,13 +689,16 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
   // ── Section 9 : phases et échéancier trimestriel ──
   let planning: ElementDocument[] | null = null;
   let ech: Echeancier | null = null;
-  if (t.etat === 'ok') {
-    const r = t.resultat;
+  if (src.mois) {
+    // BANQUE-MOTEUR-FRONT-1 : mois transmis par l'outil, sinon rejoués (sans trésorerie transmise, ou rejeu identique).
+    const mois = src.mois;
+    // Sans calcul rejoué utilisable, les durées des phases antérieures aux travaux ne sont pas connues : « non renseignées ».
+    const r = src.resultat ?? ({ hypotheses: [], tresorerie: mois } as unknown as ResultatBilanUnique);
     // D3 : `debut` = mois de démarrage des TRAVAUX ; le mois 1 de l'opération est remonté des durées du calcul.
-    const debTrav = r.tresorerie.findIndex((m) => m.avancementTravauxPct > 0);
-    const debutOp = moisUnOperation(debut, r.tresorerie);
+    const debTrav = mois.findIndex((m) => m.avancementTravauxPct > 0);
+    const debutOp = moisUnOperation(debut, mois);
     const phases = phasesDuMoteur(r, debutOp);
-    ech = echeancierTrimestriel(r.tresorerie, b, debutOp);
+    ech = echeancierTrimestriel(mois, b, debutOp);
     const remontee = debutOp
       ? `premier mois des travaux = ${libelleMois(debTrav, debutOp)} ; les phases antérieures du calcul (acquisition, permis, délais de recours) sont remontées avec leurs durées (mois 1 = ${libelleMois(0, debutOp)}, premier mois de l’opération)`
       : '';
@@ -524,7 +721,7 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
       : 'Planning : les phases du calcul (acquisition, permis, délais de recours) partent du mois 1 avec les durées par défaut [H] ; elles ne reprennent pas les dates déclarées du foncier et du permis (annexe A) — calendrier à rapprocher.');
     if (!ech.controle.ok) vigilance.push('Échéancier : les sommes de contrôle des trimestres ne retrouvent pas exactement les totaux du bilan — à faire vérifier.');
   }
-  return { elementsBilan: el, elementsPlanning: planning, vigilance, manques, tresorerie: t, echeancier: ech, apportDeclareUtilise: fpDeclare };
+  return { elementsBilan: el, elementsPlanning: planning, vigilance, manques, tresorerie: t, echeancier: ech, apportDeclareUtilise: fpDeclare, controleTresorerie: src.controle, origineTresorerie: src.indicateurs?.origine ?? null };
 }
 
 /* ───────────────────────── BANQUE-TABLEUR-1 : appels de fonds VEFA ───────────────────────── */
@@ -689,11 +886,19 @@ export type TresorerieMensuelleTableur =
     readonly debutOperation: string | null;
     readonly demarrageTravaux: string | null;
     readonly origineDate: 'parametre' | 'declaree' | null;
-    readonly resultat: ResultatBilanUnique;
+    /** Calcul rejoué utilisable (null : trésorerie transmise par l'outil sans rejeu identique). */
+    readonly resultat: ResultatBilanUnique | null;
     readonly apportSaisi: boolean;
-    readonly vefa: ControleAppelsFondsVefa;
+    /** Rapprochement R261-14 du front (calcul rejoué) ; null sans calcul rejoué utilisable. */
+    readonly vefa: ControleAppelsFondsVefa | null;
+    /** BANQUE-MOTEUR-FRONT-1 : indicateurs retenus, contrôle du moteur sur la VEFA, origine des natures, contrôle du rejeu. */
+    readonly indicateurs: IndicateursTresorerie;
+    readonly vefaOutil: AppelsFondsVefaOutil | null;
+    readonly origineNatures: 'outil' | 'reconstruction' | null;
+    readonly controleOutil: ControleTresorerieOutil | null;
   }
-  | { readonly etat: 'indisponible'; readonly motif: string };
+  /** `indicateurs` : présent seulement quand l'outil a transmis sa trésorerie sans le détail mensuel utilisable. */
+  | { readonly etat: 'indisponible'; readonly motif: string; readonly indicateurs?: IndicateursTresorerie };
 
 /**
  * Trésorerie MENSUELLE pour le tableur (BANQUE-TABLEUR-1) : mois du moteur rejoué (tresorerieDuBilan, contrôle à
@@ -702,9 +907,13 @@ export type TresorerieMensuelleTableur =
  */
 export function tresorerieMensuelle(b: BilanProjet | null, options: OptionsFinancement = {}): TresorerieMensuelleTableur {
   if (!b || b.etat !== 'complet' || b.coutTotal === null || b.caHt === null || b.resultat === null) return { etat: 'indisponible', motif: 'bilan non calculé' };
-  const t = tresorerieDuBilan(b);
-  if (t.etat !== 'ok') return t;
-  const r = t.resultat, m = r.tresorerie;
+  const src = sourceTresorerie(b);
+  if (!src.indicateurs || !src.mois) {
+    // Sans trésorerie transmise : même retour qu'avant (le rejeu indisponible lui-même).
+    if (!src.controle) return src.rejeu.etat === 'indisponible' ? src.rejeu : { etat: 'indisponible', motif: src.motif ?? 'trésorerie indisponible' };
+    return { etat: 'indisponible', motif: src.motif ?? 'trésorerie indisponible', ...(src.indicateurs ? { indicateurs: src.indicateurs } : {}) };
+  }
+  const r = src.resultat, m = src.mois;
   const { debut, origine } = demarrageEffectif(options);
   const debutOp = moisUnOperation(debut, m);
   const col = (f: (x: MoisTresorerie) => number) => m.map(f);
@@ -726,7 +935,14 @@ export function tresorerieMensuelle(b: BilanProjet | null, options: OptionsFinan
     distributions: arrondirVersCible(col((x) => x.distributionFondsPropres), cibles.distributions),
   };
   // Natures : chaque colonne arrondie vers le total de la nature au bilan ; le total des décaissements du mois est leur somme.
-  const dn = decaissementsParNature(r);
+  // BANQUE-MOTEUR-FRONT-1 : natures transmises par l'outil (séries réelles du moteur) ; sinon reconstruction (calcul rejoué).
+  const mo = src.origineMois === 'outil' ? b.tresorerieMensuelleOutil?.mois ?? null : null;
+  const dn: ReturnType<typeof decaissementsParNature> = mo
+    ? (mo.every((x) => x.decaissementsParNature)
+      ? { natures: NATURES_DECAISSEMENT.map((n) => ({ cle: n.cle, mensuel: mo.map((x) => x.decaissementsParNature![n.cle as keyof NonNullable<typeof x.decaissementsParNature>]) })) }
+      : { motif: 'décaissements par nature non transmis avec le bilan' })
+    : r ? decaissementsParNature(r) : { motif: 'répartition par nature non transmise' };
+  const origineNatures: 'outil' | 'reconstruction' | null = mo ? 'outil' : r ? 'reconstruction' : null;
   let natures: { cle: string; libelle: string; total: number }[] | null = null;
   let parNature: number[][] = [];
   let motifSansNatures: string | null = null;
@@ -757,6 +973,7 @@ export function tresorerieMensuelle(b: BilanProjet | null, options: OptionsFinan
   const ok = Object.values(arr).every((x) => x.ajuste) && detail.every((x) => x.somme === x.cible) && somme('tirages') === somme('remboursements');
   return {
     etat: 'ok', mois, natures, motifSansNatures, cibles, controle: { ok, detail }, debutOperation: debutOp, demarrageTravaux: debut, origineDate: debutOp ? origine : null,
-    resultat: r, apportSaisi: t.apportSaisi, vefa: controleAppelsFondsVefa(r),
+    resultat: r, apportSaisi: src.indicateurs.apportSaisi, vefa: r ? controleAppelsFondsVefa(r) : null,
+    indicateurs: src.indicateurs, vefaOutil: b.appelsFondsVefa ?? null, origineNatures: natures ? origineNatures : null, controleOutil: src.controle,
   };
 }
