@@ -50,6 +50,12 @@ export interface EtatPont {
   bilanRetenu?: BilanRetenu | null;
   /** Dernier second bilan produit (pour le clic « Retenir ce bilan »). */
   secondBilan?: { travailId: string | null; resultatEur: number; chargeFonciereEur: number; le: string } | null;
+  /**
+   * MISSION-M07-1 (interrupteur COPILOT_MISSION_M07) : en-tête du bloc de contraintes de M03 (document, date de
+   * consultation, zone), gardé au dépôt du travail M07 : en tâche de fond, les blocs des modules livrés ne sont pas
+   * conservés dans le point de reprise (point.ts, bornerPoint) et le contrôle du gabarit perdait son bloc à la fin.
+   */
+  enteteM03?: { type: 'contraintes_reglementaires'; document: string; dateConsultation: string; zone: string | null } | null;
 }
 
 /** Sorties de la mission (forme de `SortiesMission`) depuis les modules livrés du contexte d'exécution. */

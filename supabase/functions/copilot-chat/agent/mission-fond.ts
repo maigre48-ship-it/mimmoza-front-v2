@@ -39,6 +39,8 @@ import {
 } from '../../_shared/mission-file/pontProjet.ts';
 import { outilChatAutoriseEnMission } from './outils.ts';
 import { executeursReels, prealablesReels, repliEclnActif, type AppelerOutil, type SortieOutilChat } from './mission-carte-reels.ts';
+// MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint : {}) : préalable de M07 dans la route planifiée.
+import { prealablesM07 } from './mission-m07.ts';
 import { lireBatiParcelle } from './mission-carte-saisie.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 
@@ -82,7 +84,7 @@ export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond
   const h = d.horloge ?? Date.now;
   return {
     executeurs: executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau }),
-    prealables: prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }),
+    prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire) },
     ...(moteurDossierActif(d.lire) ? { longs: { [MODULE_DOSSIER_PROJET]: executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }) } as Partial<Record<CodeModule, ExecuteurLong>> } : {}),
   };
 }

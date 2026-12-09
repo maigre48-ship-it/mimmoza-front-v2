@@ -25,7 +25,9 @@ import { bilanAvecDpgfMoteur, controleGabaritMoteur, demandeDossierProjetDepuisM
 import { blocControleGabarit, markdownControle } from '../urbanisme/raccordementChiffres.ts';
 import type { ControleGabarit } from '../urbanisme/chiffres.ts';
 import type { IdentiteMission } from './identite.ts';
-import { assurerEtatProjet, ecrirePont, lirePont, sortiesDepuisLivres } from './pontProjet.ts';
+import { assurerEtatProjet, ecrirePont, lirePont, sortiesDepuisLivres, type EtatPont } from './pontProjet.ts';
+// MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint : rien ne change) : en-tête du bloc M03 gardé pour la fin.
+import { missionM07Active } from '../billing/grille-m07.ts';
 import type { EtatTravail, ExecuteurLong } from './tranche.ts';
 
 export const INTERRUPTEUR_MOTEUR_DOSSIER = 'COPILOT_MISSION_MOTEUR_DOSSIER';
@@ -37,6 +39,13 @@ export const urbaChiffresActifFond = (lire: (k: string) => string | undefined): 
 
 /** Contrôle du gabarit du moteur, joint au résultat de mission et au second bilan (PARCOURS-INTEGRATION-2). */
 export interface ControleJoint { readonly controle: ControleGabarit; readonly objet: string }
+
+/** MISSION-M07-1 : en-tête (sans règle) du bloc de contraintes de M03, ou null. Pur. */
+export function enteteBlocM03(blocs: readonly unknown[] | undefined): NonNullable<EtatPont['enteteM03']> | null {
+  const b = (blocs ?? []).find((x) => !!x && typeof x === 'object' && (x as { type?: unknown }).type === 'contraintes_reglementaires') as Record<string, unknown> | undefined;
+  if (!b || typeof b.document !== 'string' || typeof b.dateConsultation !== 'string') return null;
+  return { type: 'contraintes_reglementaires', document: b.document.slice(0, 300), dateConsultation: b.dateConsultation.slice(0, 40), zone: typeof b.zone === 'string' ? b.zone.slice(0, 40) : null };
+}
 
 /** Action du bouton « Retenir ce bilan » (lue par le serveur dans le message de l'utilisateur, jamais par le modèle). */
 export const RETENIR_BILAN = 'dpgf_moteur';
@@ -113,6 +122,11 @@ export function executeurDossierProjet(a: {
       const proj = await assurerEtatProjet({ db: a.db, identite: a.identite, sorties, lire: a.lire, horloge: a.horloge, ...(a.nouvelUuid ? { nouvelUuid: a.nouvelUuid } : {}) });
       if (!proj.ok) throw new PanneModule(proj.raison);
       const { projetId, versionId } = proj.pont as { projetId: string; versionId: string };
+      // MISSION-M07-1 : en-tête du bloc M03 gardé dans le pont (relu à la fin, quand les blocs livrés ne sont plus là).
+      if (missionM07Active(a.lire)) {
+        const entete = enteteBlocM03(c.livres.get('M03')?.blocs);
+        if (entete) { const p = await lirePont(a.db, a.identite); if (JSON.stringify(p.enteteM03) !== JSON.stringify(entete)) await ecrirePont(a.db, a.identite, { ...p, enteteM03: entete }); }
+      }
       const params = d.demande.params as unknown as Record<string, unknown>;
       const livrables = d.demande.livrables as unknown as Record<string, unknown>;
       const cle = await cleIdempotenceMoteur(versionId, OPERATION_DOSSIER_PROJET, params, livrables);
@@ -134,7 +148,9 @@ export function executeurDossierProjet(a: {
       const dossier = { resume: r.dossier.resume, hypotheses: r.dossier.hypotheses, controles_en_echec: r.dossier.controlesEnEchec, total_ht: r.retour.chiffrage.totalHT, aleas_ht: r.retour.chiffrage.aleasHT, lots: r.retour.chiffrage.parLot.length };
       // PARCOURS-INTEGRATION-2 : gabarit du moteur contrôlé contre les valeurs LUES (interrupteur ; éteint : rien).
       const cg = urbaChiffresActifFond(a.lire) ? controleGabaritMoteur(sorties, resultat) : null;
-      const blocCg = cg ? blocControleGabarit((c.livres.get('M03')?.blocs ?? []).find((x) => x.type === 'contraintes_reglementaires'), cg.controle, cg.objet) : null;
+      const blocM03 = (c.livres.get('M03')?.blocs ?? []).find((x) => x.type === 'contraintes_reglementaires')
+        ?? (cg && missionM07Active(a.lire) ? (await lirePont(a.db, a.identite)).enteteM03 ?? undefined : undefined);
+      const blocCg = cg ? blocControleGabarit(blocM03, cg.controle, cg.objet) : null;
       const donneesCg = cg ? { controle_gabarit: { objet: cg.objet, depassements: cg.controle.depassements, non_controles: cg.controle.non_controles, message: cg.controle.message, alertes: cg.controle.alertes.map((x) => ({ champ: x.champ, nature: x.nature, message: x.message })) } } : {};
       if (!b.applique) {
         return {

@@ -36,6 +36,8 @@ import { projetMissionDuRapport } from './mission-carte-documents.ts';
 import { sortieMissionDeFond, type IssueFond } from '../../_shared/mission-file/fond.ts';
 // BANQUE-DECLENCHEMENT-1 : document demandé dans le message reçu (M17 / M18) → coché au configurateur avec ses prérequis.
 import { documentsDuContexte, selectionDocumentMission } from './document-mission.ts';
+// MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint par défaut ; `reel.m07` absent sinon) : grille 2026-12-c.
+import { CODE_M07, VERSION_GRILLE_M07, grilleM07 } from '../../_shared/billing/grille-m07.ts';
 
 export const OUTIL_MISSION_CARTE = 'mission_carte';
 
@@ -108,6 +110,12 @@ export interface ModeReelMissionCarte {
    * PARCOURS-INTEGRATION-1 : mode « tâche de fond » (fourni par `avecMissionDeFond`, interrupteur COPILOT_MISSION_ASYNC).
    * Absent : exécution synchrone existante, inchangée.
    */
+  /**
+   * MISSION-M07-1 : présent SEULEMENT quand COPILOT_MISSION_M07=actif (fourni par `avecMissionM07`). Une sélection qui
+   * contient M07 est alors chiffrée dans la grille candidate 2026-12-c (M07 ouvert, prix inchangés) ; `raisonImpossible`
+   * non nulle → M07 « impossible ici » (tâche de fond, moteur ou cœur de projet non branchés : jamais vendu pour rien).
+   */
+  readonly m07?: { readonly raisonImpossible: string | null };
   readonly fond?: {
     lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>): Promise<IssueFond>;
     reprendre(a: {
@@ -232,7 +240,14 @@ async function executerReel(
   if (!reel.userId) {
     return { status: 'error', source: SOURCE_REEL, message: 'Identité non vérifiée : la mission à la carte demande d’être connecté. Rien n’est lancé ni débité.' };
   }
-  const impossibles = reel.impossibles;
+  const impossiblesBase = reel.impossibles;
+  // MISSION-M07-1 : grille 2026-12-c seulement si l'interrupteur est allumé ET que la sélection contient M07 ; sinon tout
+  // est calculé exactement comme avant (grille active, mêmes impossibles), même interrupteur allumé.
+  const impossiblesM07: readonly ModuleImpossible[] = reel.m07?.raisonImpossible
+    ? [...impossiblesBase, { code: CODE_M07, raison: reel.m07.raisonImpossible }] : impossiblesBase;
+  const grilleDe = (sel: readonly string[]) => (reel.m07 && sel.includes(CODE_M07) ? grilleM07() : undefined);
+  const options = (g: ReturnType<typeof grilleDe>) => (g ? { grille: g, impossibles: impossiblesM07 } : { impossibles: impossiblesBase });
+  let impossibles = impossiblesBase;
 
   if (operation === 'proposer' || operation === 'devis') {
     if (operation === 'proposer' && !o.adresseBrute) {
@@ -247,12 +262,14 @@ async function executerReel(
       : doc ? doc.selection
       : selectionDuPack(typeof input.pack === 'string' && packMission(input.pack) ? input.pack : PACK_PAR_DEFAUT);
     const solde = await reel.lireSolde();
+    const g = grilleDe(selection);
+    impossibles = options(g).impossibles;
     const bloc = blocConfigurateur({
       missionId: o.nouvelId(),
       titre: o.adresseBrute ? `Votre dossier pour ${o.adresseBrute}` : 'Votre dossier à la carte',
-      adresse: o.adresseBrute, selection, impossibles, soldeJetons: solde,
+      adresse: o.adresseBrute, selection, soldeJetons: solde, ...options(g),
     });
-    const devis = devisDeSelection(bloc.selection, { maintenant: o.maintenant, impossibles });
+    const devis = devisDeSelection(bloc.selection, { maintenant: o.maintenant, ...options(g) });
     return {
       status: 'ok', source: SOURCE_REEL,
       message: 'Configurateur affiché dans le chat. Les prix et le total viennent du catalogue et du calcul du devis : ne les recalcule pas. ' +
@@ -283,9 +300,12 @@ async function executerReel(
         message: 'Aucune validation explicite dans le message de l’utilisateur : rien n’est lancé ni débité. Demande-lui de cliquer « Valider la mission » dans le configurateur, puis de confirmer.',
       };
     }
-    const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, impossibles });
+    // MISSION-M07-1 : la grille 2026-12-c n'est reprise que si l'interrupteur est allumé ET que la validation la désigne ;
+    // sinon le devis est recalculé dans la grille active et une validation 2026-12-c est refusée (grille changée).
+    const gv = reel.m07 && validation.versionGrille === VERSION_GRILLE_M07 ? grilleM07() : undefined;
+    const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, ...options(gv) });
     const nouveau = async (titre: string) => blocConfigurateur({
-      missionId: o.nouvelId(), titre, adresse: validation.adresse ?? null, selection: validation.selection, impossibles, soldeJetons: await reel.lireSolde(),
+      missionId: o.nouvelId(), titre, adresse: validation.adresse ?? null, selection: validation.selection, soldeJetons: await reel.lireSolde(), ...options(grilleDe(validation.selection)),
     });
     if (!validation.adresse) {
       const bloc = await nouveau('Nouveau devis');

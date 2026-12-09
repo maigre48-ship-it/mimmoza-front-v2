@@ -162,6 +162,8 @@ import { dependancesReelles } from './agent/mission-carte-reels.ts';
 // PARCOURS-INTEGRATION-1 : code INSEE d'arrondissement (2 d) ; mission à la carte en tâche de fond (2 a–c).
 import { codeInseeParcelle } from '../_shared/geo/inseeArrondissement.ts';
 import { ENTETE_SECRET_MISSION_FOND, ROUTE_INTERNE_MISSION_FOND, avecMissionDeFond, etatReelMissionsDeFond, retenirBilanMoteur, routeMissionDeFond } from './agent/mission-fond.ts';
+// MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint : dépendances rendues telles quelles) : ouverture de M07.
+import { avecMissionM07 } from './agent/mission-m07.ts';
 // INTEGRATION-7 : commande d'images de commercialisation (IMAGES-1 § 8.2), derrière COPILOT_COMMANDE_IMAGES=actif (éteint : rien ne change).
 import { commandeImagePertinente, commandeImagesActive, executerOutilCommandeImage, FONCTION_COMMANDE_IMAGE, OUTIL_COMMANDE_IMAGE, outilsCommandeImage } from './agent/commande-image.ts';
 // URBA-1 : synthèse d'urbanisme dans le chat, derrière COPILOT_SYNTHESE_URBANISME=actif (éteint : TOOLS, golden et registre inchangés).
@@ -5174,7 +5176,8 @@ async function executeToolLieu(
   }
   // CONFIG-1 (interrupteur COPILOT_MISSION_CARTE) : configurateur, devis recalculé, validation explicite lue dans le message.
   // PARCOURS-INTEGRATION-1 : `avecMissionDeFond` rend les dépendances telles quelles si COPILOT_MISSION_ASYNC est éteint.
-  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>, avecMissionDeFond(dependancesReelles({
+  // MISSION-M07-1 : `avecMissionM07` rend les dépendances telles quelles si COPILOT_MISSION_M07 est éteint.
+  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>, avecMissionM07(avecMissionDeFond(dependancesReelles({
     // MISSION-CARTE-2 : identité = JWT vérifié ; facturation = client service_role (RPC MC-0) ; modules = outils EXISTANTS
     // appelés par executeTool (registre, coûts, même identité) ; pré-vol = services branchés sur ce serveur.
     userId: auth?.userId ?? null, admin: getAdmin, executer: executeTool, auth, ctx,
@@ -5183,7 +5186,7 @@ async function executeToolLieu(
     admin: getAdmin, lire: (k) => Deno.env.get(k),
     conversationId: typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null,
     projetId: typeof (ctx as unknown as Record<string, unknown>).projet_id === 'string' ? (ctx as unknown as Record<string, unknown>).projet_id as string : null,
-  })) as ToolResult;
+  }), (k) => Deno.env.get(k))) as ToolResult;
   // URBA-1 (interrupteur COPILOT_SYNTHESE_URBANISME) : assemblage par le code des exécuteurs EXISTANTS ci-dessous.
   if (name === OUTIL_URBANISME && urbanismeActif((k) => Deno.env.get(k))) return await executerSyntheseUrbanisme(input, sourcesUrbanisme(input, ctx) as unknown as SourcesUrbanisme, new Date()) as ToolResult;
   // FAISABILITE-VARIANTES-1 (interrupteur COPILOT_VARIANTES_PROGRAMME) : calcul pur, aucun débit, aucune lecture.

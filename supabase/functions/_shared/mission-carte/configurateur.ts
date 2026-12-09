@@ -13,9 +13,11 @@
 import {
   CODES_MODULES, MODULES_MISSION, PACKS_MISSION, VERSION_GRILLE, empreinteCatalogue, eurDepuisJetons, jetonsDepuisEur,
   moduleMission, packMission, prixModuleHT,
-  type CodeModule, type CodePackMission, type GroupeModule, type ModuleMission,
+  type CodeModule, type CodePackMission, type GrilleMission, type GroupeModule, type ModuleMission,
 } from '../billing/catalogue.ts';
 import { calculerDevisMission, type DevisMission, type EtatProjetModule } from '../billing/mission.ts';
+// MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint par défaut) : grille candidate 2026-12-c (M07 ouvert, prix inchangés).
+import { grilleDeVersion } from '../billing/grille-m07.ts';
 import {
   encoderAction, lireAction,
   type ActionUtilisateur, type BlocConfigurateurMission, type ModuleImpossible,
@@ -41,35 +43,51 @@ export const estCodeModule = (c: unknown): c is CodeModule => typeof c === 'stri
 const rang = (c: string) => (CODES_MODULES as readonly string[]).indexOf(c);
 const trier = (codes: Iterable<CodeModule>): CodeModule[] => [...new Set(codes)].sort((a, b) => rang(a) - rang(b));
 
+/**
+ * MISSION-M07-1 : module lu dans une grille donnée (grille candidate) ; sans grille, le catalogue actif (comportement
+ * d'avant, à l'identique). Toutes les fonctions ci-dessous prennent cette grille en DERNIER paramètre facultatif.
+ */
+const moduleDe = (code: string, grille?: GrilleMission): ModuleMission | undefined =>
+  grille ? grille.modules.find((m) => m.code === code) : moduleMission(code);
+
+/**
+ * MISSION-M07-1 : grille du bloc (version + empreinte envoyées par le serveur). 2026-12-c si le bloc la désigne
+ * exactement, sinon la grille active. Le navigateur n'a pas l'interrupteur : c'est le SERVEUR qui choisit la grille du
+ * bloc et qui refuse, à la validation, une grille qu'il n'a pas ouverte.
+ */
+export function grilleDuBloc(b: Pick<BlocConfigurateurMission, 'versionGrille' | 'empreinteCatalogue'>): GrilleMission {
+  return grilleDeVersion(b.versionGrille, b.empreinteCatalogue, true);
+}
+
 export type EtatOffreModule = 'disponible' | 'bientot' | 'impossible' | 'retire';
 /** État d'un module dans CE configurateur : statut du catalogue, ou « impossible ici » (pré-vol). */
-export function etatOffre(code: CodeModule, impossibles: readonly ModuleImpossible[] = []): { etat: EtatOffreModule; raison: string | null } {
-  const m = moduleMission(code);
+export function etatOffre(code: CodeModule, impossibles: readonly ModuleImpossible[] = [], grille?: GrilleMission): { etat: EtatOffreModule; raison: string | null } {
+  const m = moduleDe(code, grille);
   if (!m || m.statutOffre === 'retire') return { etat: 'retire', raison: 'retiré de l’offre' };
   if (m.statutOffre === 'bientot') return { etat: 'bientot', raison: 'bientôt disponible' };
   const imp = impossibles.find((i) => i.code === code);
   return imp ? { etat: 'impossible', raison: imp.raison } : { etat: 'disponible', raison: null };
 }
-export const cochable = (code: CodeModule, impossibles: readonly ModuleImpossible[] = []) => etatOffre(code, impossibles).etat === 'disponible';
+export const cochable = (code: CodeModule, impossibles: readonly ModuleImpossible[] = [], grille?: GrilleMission) => etatOffre(code, impossibles, grille).etat === 'disponible';
 
 /** Prix d'UNE unité du module, en jetons, lu dans le catalogue (affichage ligne à ligne). */
-export function prixModuleJetons(code: CodeModule): number {
-  const m = moduleMission(code);
+export function prixModuleJetons(code: CodeModule, grille?: GrilleMission): number {
+  const m = moduleDe(code, grille);
   return m ? jetonsDepuisEur(prixModuleHT(m, 1)) : 0;
 }
 
 /** Dépendances lisibles d'un module (une ligne sous le module). */
-export function prerequis(code: CodeModule): { obligatoires: CodeModule[]; substituables: { code: CodeModule; substitut: string }[]; conseillees: CodeModule[] } {
-  const deps = moduleMission(code)?.dependances ?? [];
+export function prerequis(code: CodeModule, grille?: GrilleMission): { obligatoires: CodeModule[]; substituables: { code: CodeModule; substitut: string }[]; conseillees: CodeModule[] } {
+  const deps = moduleDe(code, grille)?.dependances ?? [];
   return {
     obligatoires: deps.filter((d) => d.sorte === 'obligatoire').map((d) => d.code),
     substituables: deps.filter((d) => d.sorte === 'substituable').map((d) => ({ code: d.code, substitut: d.substitut ?? '' })),
     conseillees: deps.filter((d) => d.sorte === 'conseillee').map((d) => d.code),
   };
 }
-export function phrasePrerequis(code: CodeModule): string | null {
-  const p = prerequis(code);
-  const lib = (c: CodeModule) => moduleMission(c)?.libelle ?? c;
+export function phrasePrerequis(code: CodeModule, grille?: GrilleMission): string | null {
+  const p = prerequis(code, grille);
+  const lib = (c: CodeModule) => moduleDe(c, grille)?.libelle ?? c;
   const morceaux = [
     p.obligatoires.length ? `Exige : ${p.obligatoires.map(lib).join(', ')}` : '',
     p.substituables.length ? `Remplaçable : ${p.substituables.map((s) => `${lib(s.code)} (sinon ${s.substitut})`).join(', ')}` : '',
@@ -87,11 +105,11 @@ export function selectionDuPack(code: string): CodeModule[] {
 
 // ── Cases à cocher et dépendances (règles 1 et 4 du § 3.2, déterministes) ─────
 
-function amontsObligatoires(code: CodeModule): CodeModule[] {
-  return (moduleMission(code)?.dependances ?? []).filter((d) => d.sorte === 'obligatoire').map((d) => d.code);
+function amontsObligatoires(code: CodeModule, grille?: GrilleMission): CodeModule[] {
+  return (moduleDe(code, grille)?.dependances ?? []).filter((d) => d.sorte === 'obligatoire').map((d) => d.code);
 }
-function fermetureAmont(code: CodeModule, acc = new Set<CodeModule>()): Set<CodeModule> {
-  for (const a of amontsObligatoires(code)) if (!acc.has(a)) { acc.add(a); fermetureAmont(a, acc); }
+function fermetureAmont(code: CodeModule, acc = new Set<CodeModule>(), grille?: GrilleMission): Set<CodeModule> {
+  for (const a of amontsObligatoires(code, grille)) if (!acc.has(a)) { acc.add(a); fermetureAmont(a, acc, grille); }
   return acc;
 }
 
@@ -107,21 +125,21 @@ export interface Bascule {
  * Coche ou décoche un module. Cocher ajoute ses prérequis OBLIGATOIRES (avec leur prix, lu dans le catalogue) ; un
  * prérequis non disponible rend le module non cochable. Décocher retire aussi les modules cochés qui l'exigent.
  */
-export function basculerModule(selection: readonly string[], code: string, coche: boolean, impossibles: readonly ModuleImpossible[] = []): Bascule {
+export function basculerModule(selection: readonly string[], code: string, coche: boolean, impossibles: readonly ModuleImpossible[] = [], grille?: GrilleMission): Bascule {
   const actuelle = trier(selection.filter(estCodeModule));
   if (!estCodeModule(code)) return { selection: actuelle, messages: [], refus: `Module inconnu : ${code}.` };
-  const lib = (c: CodeModule) => moduleMission(c)?.libelle ?? c;
+  const lib = (c: CodeModule) => moduleDe(c, grille)?.libelle ?? c;
   if (coche) {
-    const e = etatOffre(code, impossibles);
+    const e = etatOffre(code, impossibles, grille);
     if (e.etat !== 'disponible') return { selection: actuelle, messages: [], refus: `${lib(code)} : ${e.raison}.` };
-    const amonts = [...fermetureAmont(code)];
-    const bloquant = amonts.find((a) => !cochable(a, impossibles));
-    if (bloquant) return { selection: actuelle, messages: [], refus: `${lib(code)} demande ${lib(bloquant)} (${etatOffre(bloquant, impossibles).raison}).` };
+    const amonts = [...fermetureAmont(code, undefined, grille)];
+    const bloquant = amonts.find((a) => !cochable(a, impossibles, grille));
+    if (bloquant) return { selection: actuelle, messages: [], refus: `${lib(code)} demande ${lib(bloquant)} (${etatOffre(bloquant, impossibles, grille).raison}).` };
     const ajoutes = trier(amonts.filter((a) => !actuelle.includes(a)));
-    const messages = ajoutes.map((a) => `${lib(a)} ajouté (${prixModuleJetons(a)} jetons) : ${lib(code)} en a besoin.`);
+    const messages = ajoutes.map((a) => `${lib(a)} ajouté (${prixModuleJetons(a, grille)} jetons) : ${lib(code)} en a besoin.`);
     return { selection: trier([...actuelle, code, ...ajoutes]), messages, refus: null };
   }
-  const retires = actuelle.filter((c) => c !== code && fermetureAmont(c).has(code));
+  const retires = actuelle.filter((c) => c !== code && fermetureAmont(c, undefined, grille).has(code));
   const messages = trier(retires).map((c) => `${lib(c)} retiré : il exige ${lib(code)}.`);
   return { selection: actuelle.filter((c) => c !== code && !retires.includes(c)), messages, refus: null };
 }
@@ -133,14 +151,20 @@ export function basculerModule(selection: readonly string[], code: string, coche
  * jamais un prix (aucun « déjà fait », « réduit » ou « actualisation » venu d'un bloc : ces états ne viendront que du
  * pré-vol serveur, lot MC-3).
  */
-export function devisDeSelection(selection: readonly string[], options: { maintenant: number; impossibles?: readonly ModuleImpossible[] }): DevisMission {
+export function devisDeSelection(selection: readonly string[], options: { maintenant: number; impossibles?: readonly ModuleImpossible[]; grille?: GrilleMission }): DevisMission {
   const etats: Partial<Record<CodeModule, EtatProjetModule>> = {};
   for (const i of options.impossibles ?? []) if (estCodeModule(i.code)) etats[i.code] = { etat: 'impossible', raison: i.raison };
-  return calculerDevisMission(trier(selection.filter(estCodeModule)).map((code) => ({ code })), { maintenant: options.maintenant, etats });
+  // MISSION-M07-1 : grille candidate → le devis porte SA version et SON empreinte ; sans grille : appel d'avant, identique.
+  const g = options.grille;
+  return calculerDevisMission(trier(selection.filter(estCodeModule)).map((code) => ({ code })), {
+    maintenant: options.maintenant, etats,
+    ...(g ? { catalogue: { modules: g.modules, packs: g.packs, version: g.version } } : {}),
+  });
 }
 
 /** La grille du bloc est-elle celle du catalogue chargé ? (sinon : validation bloquée, nouveau devis à demander) */
-export function grilleAJour(b: Pick<BlocConfigurateurMission, 'versionGrille' | 'empreinteCatalogue'>): boolean {
+export function grilleAJour(b: Pick<BlocConfigurateurMission, 'versionGrille' | 'empreinteCatalogue'>, grille?: GrilleMission): boolean {
+  if (grille) return b.versionGrille === grille.version && b.empreinteCatalogue === empreinteCatalogue(grille);
   return b.versionGrille === VERSION_GRILLE && b.empreinteCatalogue === empreinteCatalogue();
 }
 
@@ -153,10 +177,12 @@ export function blocConfigurateur(p: {
   soldeJetons?: number | null;
   fictif?: boolean;
   statut?: 'proposition' | 'validee';
+  /** MISSION-M07-1 : grille candidate (2026-12-c) ; absente → grille active, bloc identique à avant. */
+  grille?: GrilleMission;
 }): BlocConfigurateurMission {
   const impossibles = (p.impossibles ?? []).filter((i) => estCodeModule(i.code));
   const depart = p.selection ?? selectionDuPack(PACK_PAR_DEFAUT);
-  const selection = trier(depart.filter((c): c is CodeModule => estCodeModule(c) && cochable(c, impossibles)));
+  const selection = trier(depart.filter((c): c is CodeModule => estCodeModule(c) && cochable(c, impossibles, p.grille)));
   return {
     type: 'configurateur_mission',
     missionId: p.missionId,
@@ -164,8 +190,8 @@ export function blocConfigurateur(p: {
     ...(p.adresse !== undefined ? { adresse: p.adresse } : {}),
     selection,
     ...(impossibles.length ? { impossibles } : {}),
-    versionGrille: VERSION_GRILLE,
-    empreinteCatalogue: empreinteCatalogue(),
+    versionGrille: p.grille ? p.grille.version : VERSION_GRILLE,
+    empreinteCatalogue: p.grille ? empreinteCatalogue(p.grille) : empreinteCatalogue(),
     ...(p.soldeJetons !== undefined ? { soldeJetons: p.soldeJetons } : {}),
     ...(p.fictif ? { fictif: true } : {}),
     statut: p.statut ?? 'proposition',
@@ -174,8 +200,9 @@ export function blocConfigurateur(p: {
 }
 
 /** Groupes du configurateur, dans l'ordre d'affichage. */
-export function modulesParGroupe(): { groupe: GroupeModule; libelle: string; modules: ModuleMission[] }[] {
-  return ORDRE_GROUPES.map((g) => ({ groupe: g, libelle: LIBELLES_GROUPE[g], modules: MODULES_MISSION.filter((m) => m.groupe === g) }))
+export function modulesParGroupe(grille?: GrilleMission): { groupe: GroupeModule; libelle: string; modules: ModuleMission[] }[] {
+  const modules = grille ? grille.modules : MODULES_MISSION;
+  return ORDRE_GROUPES.map((g) => ({ groupe: g, libelle: LIBELLES_GROUPE[g], modules: modules.filter((m) => m.groupe === g) }))
     .filter((g) => g.modules.length > 0);
 }
 export const packsDisponibles = () => PACKS_MISSION.filter((p) => p.statutOffre === 'disponible');
