@@ -23,6 +23,7 @@ import { oapApplicables, type OapApplicable } from './oap.ts';
 import { extraireGabarit, type Gabarit } from './gabarit.ts';
 import { identifierVoirie, type Voirie } from './voirie.ts';
 import { enveloppeEchange, type EnveloppeEchange } from './versStudio.ts';
+import { chiffresUrbanisme, type ChiffresUrbanisme } from './chiffres.ts';
 
 export type { ContrainteGraphique } from './graphiques.ts';
 export const VERSION_SYNTHESE = 'urba-2' as const;
@@ -61,6 +62,9 @@ export interface SyntheseUrbanisme {
   gabarit: Gabarit | null;
   /** URBA-2 — enveloppe structurée destinée au Studio (contrat mimmoza-projet-v2, champ facultatif `enveloppe`). */
   enveloppe_studio: EnveloppeEchange | null;
+  /** URBA-CHIFFRES-1 — valeurs chiffrées LUES (hauteur et sa référence, niveaux, emprise, reculs, COS, pleine terre), chacune
+   *  avec article, page et extrait ; les valeurs non lues sont absentes, avec la raison (chiffres.ts). Facultatif. */
+  chiffres?: ChiffresUrbanisme;
 }
 
 /** URBA-2 — données complémentaires (réponses brutes des sources publiques), toutes facultatives. */
@@ -212,6 +216,13 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     procedures, oap: oap.oap, voirie, gabarit, enveloppe_studio: null,
   };
   synthese.enveloppe_studio = enveloppeEchange(synthese);
+  // URBA-CHIFFRES-1 : valeurs chiffrées sourcées (aucun point non résolu ajouté : la synthèse d'URBA-1/2/3 est inchangée).
+  synthese.chiffres = chiffresUrbanisme({
+    regles, non_resolues: nonResolues,
+    pages: pret && regime !== 'rnu' && regime !== 'carte_communale' ? pagesDepuisTexte(r!.texte as string) : [],
+    document: { libelle: regles[0]?.citation.document ?? document.libelle_type, url: document.url_reglement },
+    reglement_non_lu: regime === 'rnu' ? 'commune au RNU' : regime === 'carte_communale' ? 'carte communale' : !pret ? (txt(r?.message) ?? (r ? String(r.statut ?? 'statut inconnu') : 'non interrogé')) : null,
+  });
   return synthese;
 }
 
