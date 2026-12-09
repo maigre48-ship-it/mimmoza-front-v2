@@ -7,6 +7,9 @@
 // PATCH V1.7 : ajout CopilotAttachment + attachments dans CopilotChatRequest (pieces jointes)
 // =============================================================
 
+// BRANCHEMENTS-CHAT-2 : forme de la DPGF transmise au chat (contexte de page).
+import type { TravauxDpgfChat } from '../../../lib/bim/dpgfContexteChat';
+
 export type Vertical =
   | 'promoteur'
   | 'investisseur'
@@ -51,6 +54,9 @@ export interface PageContextRef {
   space?: string;
   mode?: string;
   tab?: string;
+  /** BILAN-INDICES-5 : code commune INSEE du deal, SEULEMENT sur la page d'un deal (lib/codeInseeDeal.ts). */
+  code_insee?: string;
+  code_insee_origine?: 'deal';
 }
 
 export interface ActiveDealRef {
@@ -266,6 +272,12 @@ export interface MimmozaContext {
   // Forme brute { meta, scores, data, categories, insights }. Injectée dans le
   // system prompt → le Copilot répond aux questions de risques sans appeler d'outil.
   risk_study?: Record<string, unknown> | null;
+  /**
+   * BRANCHEMENTS-CHAT-2 — DPGF de la maquette (écran « BIM & coût des travaux ») pour le bilan programme du chat :
+   * `{ lots, totalLotsHT, source, aleasTaux, lignesARenseigner, complet }` (src/lib/bim/dpgfContexteChat.ts), relue sans
+   * confiance par copilot-chat, utilisée seulement si COPILOT_CHAINE_RENDUS=actif.
+   */
+  travauxDpgf?: TravauxDpgfChat;
   // V1.6 — analyse de plan (Réhabilitation) : summary, pièces, surface, anomalies
   plan_analysis?: PlanAnalysisContext | null;
 }

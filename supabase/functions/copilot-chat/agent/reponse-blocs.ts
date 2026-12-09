@@ -316,6 +316,7 @@ const LIBELLES_OUTIL: Record<string, string> = {
   get_parcel_summary: 'Analyse du terrain', get_etude_parcelle: 'Analyse du terrain', get_parcel_plu: 'Vérification des contraintes (PLU)',
   get_dvf_comparables: 'Étude du marché', get_bilan_promoteur: 'Lecture du bilan', calculer_bilan_financier: 'Calcul du bilan',
   calculer_bilan_marchand: 'Calcul du bilan marchand',
+  studio_etat_chaine: 'Lecture de la chaîne des rendus',
   synthese_urbanisme: 'Synthèse d’urbanisme (règlement, servitudes, risques)',
 };
 

@@ -1,6 +1,7 @@
 import { computeFinancialBalance } from './proForma.ts';
 import { empreinte, executerOmbre, ombreTchat, type MontantsTchat } from './bilan/ombre.ts';
 import { bilanProgramme, estIleDeFrance, type EntreesProgramme, type ProvenanceProgramme } from './bilan/programme.ts';
+import type { LotTravaux } from './bilan/types.ts';
 
 export const COST_FIELDS = {
   foncier_eur: 'Foncier / acquisition',
@@ -63,8 +64,34 @@ const POSTES_CALCULES_PAR_LE_MOTEUR = ['frais_acquisition_eur', 'honoraires_eur'
 const SOURCE_DECLARE = 'Moteur partagé Bilan Mimmoza — montants déclarés';
 const SOURCE_PROGRAMME = 'Moteur de bilan unique Mimmoza — bilan programme (SDP → SHAB, prix TTC → HT)';
 
+/**
+ * BRANCHEMENTS-CHAT-1 — complément du bilan programme venu du CONTEXTE de la page (jamais de l'entrée d'outil du modèle) :
+ * DPGF de la maquette → `travauxParLot` (prioritaire dans le moteur unique), taux d'aléas de la DPGF si l'utilisateur n'en
+ * a pas donné. Absent (défaut) : bilan STRICTEMENT identique à avant.
+ */
+export interface ComplementProgramme {
+  readonly travauxParLot: { readonly lots: readonly LotTravaux[]; readonly source: string };
+  /** Taux d'aléas de la DPGF, en % ; pris seulement si `aleas_pct` n'est pas donné. */
+  readonly aleasPct?: number | null;
+  /** Phrases à dire (DPGF partielle…), jointes à la sortie dans `travaux_dpgf.notes`. */
+  readonly notes?: readonly string[];
+}
+
+function avecComplementProgramme(p: EntreesProgramme, c: ComplementProgramme | null): EntreesProgramme {
+  if (!c || !c.travauxParLot.lots.length) return p;
+  const aleas = p.taux?.aleasPct === undefined && typeof c.aleasPct === 'number' && Number.isFinite(c.aleasPct) ? c.aleasPct : undefined;
+  const source = c.travauxParLot.source;
+  return {
+    ...p,
+    travauxParLot: c.travauxParLot,
+    taux: { ...p.taux, ...(aleas !== undefined ? { aleasPct: aleas } : {}) },
+    provenances: { ...p.provenances, travauxParLot: 'outil', ...(aleas !== undefined ? { 'taux.aleasPct': 'outil' as const } : {}) },
+    sources: { ...p.sources, travauxParLot: source, ...(aleas !== undefined ? { 'taux.aleasPct': `taux d’aléas de la ${source}` } : {}) },
+  };
+}
+
 /** BILAN-2 — mode programme : tous les montants sortent du moteur unique (bilan/programme.ts). */
-export function calculerBilanProgramme(input: Record<string, unknown>) {
+export function calculerBilanProgramme(input: Record<string, unknown>, complement: ComplementProgramme | null = null) {
   const invalid: string[] = [];
   const num = (k: string, max = 1e12): number | undefined => {
     const v = input[k];
@@ -95,7 +122,7 @@ export function calculerBilanProgramme(input: Record<string, unknown>) {
   const coutSource = typeof input.cout_travaux_source === 'string' && input.cout_travaux_source.trim() ? input.cout_travaux_source.trim().slice(0, 160) : null;
   const idf = estIleDeFrance(typeof input.commune_insee === 'string' ? input.commune_insee : null);
   const provenances: Partial<Record<string, ProvenanceProgramme>> = coutSource ? { coutTravauxEurM2Sdp: 'outil' } : {};
-  const p: EntreesProgramme = {
+  const p0: EntreesProgramme = {
     titre: typeof input.titre === 'string' ? input.titre : 'Bilan promoteur',
     sdpM2: sdp!, prixVenteEurM2: e.prix ?? null, basePrixVente: base, tvaVentePct: e.tva,
     shabM2: e.shab, ratioShabSdp: e.ratio, nombreLogements: e.nb,
@@ -107,6 +134,9 @@ export function calculerBilanProgramme(input: Record<string, unknown>) {
     fondsPropresEur: e.fp, margeCiblePct: e.cible,
     provenances, sources: coutSource ? { coutTravauxEurM2Sdp: coutSource } : {},
   };
+  // BRANCHEMENTS-CHAT-1 : sans complément, `p` EST `p0` (même objet).
+  const p = avecComplementProgramme(p0, complement);
+  const travauxDpgf = p !== p0 && complement ? { travaux_dpgf: { corps_etat: complement.travauxParLot.lots.length, source: complement.travauxParLot.source, notes: [...(complement.notes ?? [])] } } : {};
   if (p.foncierEur === null) {
     return { status: 'partial' as const, source: SOURCE_PROGRAMME, message: 'Demander uniquement le prix d’acquisition du terrain (ou proposer le bilan à rebours de projet_bilan). Aucun montant.', data: { missing: ['Prix d’acquisition du terrain'], question_unique: 'Quel prix d’acquisition du terrain retenez-vous ?', chiffres_recus: input } };
   }
@@ -121,7 +151,7 @@ export function calculerBilanProgramme(input: Record<string, unknown>) {
       message: r.statut === 'bloquant'
         ? 'BILAN BLOQUANT : logements sociaux sans prix. Présente le programme et le calcul exact de « bloquant_lls » (a_citer), puis pose UNE question : question_unique. Aucun autre chiffre.'
         : 'Demander uniquement la donnée manquante (question_unique). Aucun montant.',
-      data: { missing: r.manques, question_unique: r.question_unique, programme: r.programme, ...(r.bloquant_lls ? { bloquant_lls: r.bloquant_lls } : {}), hypotheses: hypothesesTexte, reserves: r.reserves, a_citer: r.a_citer, chiffres_recus: input },
+      data: { missing: r.manques, question_unique: r.question_unique, programme: r.programme, ...(r.bloquant_lls ? { bloquant_lls: r.bloquant_lls } : {}), hypotheses: hypothesesTexte, reserves: r.reserves, a_citer: r.a_citer, chiffres_recus: input, ...travauxDpgf },
     };
   }
   const b = r.bilan;
@@ -164,6 +194,7 @@ export function calculerBilanProgramme(input: Record<string, unknown>) {
       a_citer: r.a_citer,
       reserves: r.reserves,
       chiffres_entree: input,
+      ...travauxDpgf,
     },
   };
 }
@@ -174,8 +205,8 @@ export function calculerBilanProgramme(input: Record<string, unknown>) {
  * sortie programme porte les mêmes champs lus par la fiche (kind, base_montants, postes, recettes_eur, cout_total_eur,
  * resultat_eur, marge_sur_ca_pct, scenarios, hypotheses, reserves) ; son type exact est celui de calculerBilanProgramme.
  */
-export function calculateChatBilan(input: Record<string, unknown>): ReturnType<typeof calculerBilanDeclare> {
-  if (input.sdp_m2 !== undefined && input.sdp_m2 !== null) return calculerBilanProgramme(input) as unknown as ReturnType<typeof calculerBilanDeclare>;
+export function calculateChatBilan(input: Record<string, unknown>, complement: ComplementProgramme | null = null): ReturnType<typeof calculerBilanDeclare> {
+  if (input.sdp_m2 !== undefined && input.sdp_m2 !== null) return calculerBilanProgramme(input, complement) as unknown as ReturnType<typeof calculerBilanDeclare>;
   return calculerBilanDeclare(input);
 }
 

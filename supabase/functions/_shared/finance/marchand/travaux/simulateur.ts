@@ -10,9 +10,10 @@ import type {
   Price3,
   PricingItemCode,
   QuantityUnit,
+  RegionTravaux,
   TravauxSimulationV1,
 } from "./types.ts";
-import { TRAVAUX_PRICING_V1 } from "./bareme.ts";
+import { TRAVAUX_PRICING_V1, actualisationIpea, coefficientRegionalTravaux, codeCommuneValide, mentionZoneTravaux, prixPackCuisine } from "./bareme.ts";
 
 type PricingIndex = Map<PricingItemCode, { lot: { code: LotCode; label: string }; label: string; unit: QuantityUnit; prices: Price3 }>;
 
@@ -66,10 +67,11 @@ export function computeComplexityCoef(complexity: number): number {
 }
 
 export function computeDefaultBufferPct(sim: TravauxSimulationV1): number {
+  // BILAN-INDICES-2 : lourde (heavy) = niveau le plus risqué → 18 % ; complète (full) → 15 % (inversés avant).
   let base = 0.10;
   if (sim.renovationLevel === "standard") base = 0.12;
-  if (sim.renovationLevel === "heavy")    base = 0.15;
-  if (sim.renovationLevel === "full")     base = 0.18;
+  if (sim.renovationLevel === "full")     base = 0.15;
+  if (sim.renovationLevel === "heavy")    base = 0.18;
 
   // Complexity ajoute 0..+5% au buffer
   const c = clamp(sim.complexity, 0, 4);
@@ -177,6 +179,21 @@ function computeSimpleLots(sim: TravauxSimulationV1): ComputedLot[] {
   }
 
   // ── Maçonnerie / supports ─────────────────────────────────────────
+  if (sim.renovationLevel === "refresh") {
+    // BILAN-INDICES-2 : rafraîchissement enrichi — reprises localisées des supports (30 % des surfaces peintes).
+    const lS = lineFromPricing("macon_reprises_supports", wallArea * 0.3, range);
+    if (lS) addLine(lotsMap, lS.meta.lot.code, lS.meta.lot.label, "macon_reprises_supports", lS.meta.label, lS.meta.unit, wallArea * 0.3, lS.unitPrice, lS.amount);
+  }
+  if (sim.renovationLevel === "heavy") {
+    // BILAN-INDICES-2 : rénovation lourde = redistribution — dépose et création de cloisons, doublages.
+    const qDep = surface * 0.35, qCl = surface * 0.45, qDb = surface * 0.5;
+    const lD = lineFromPricing("demol_depose_cloisons", qDep, range);
+    if (lD) addLine(lotsMap, lD.meta.lot.code, lD.meta.lot.label, "demol_depose_cloisons", lD.meta.label, lD.meta.unit, qDep, lD.unitPrice, lD.amount);
+    const lC = lineFromPricing("macon_cloisons_placo", qCl, range);
+    if (lC) addLine(lotsMap, lC.meta.lot.code, lC.meta.lot.label, "macon_cloisons_placo", lC.meta.label, lC.meta.unit, qCl, lC.unitPrice, lC.amount);
+    const lB = lineFromPricing("macon_doublage", qDb, range);
+    if (lB) addLine(lotsMap, lB.meta.lot.code, lB.meta.lot.label, "macon_doublage", lB.meta.label, lB.meta.unit, qDb, lB.unitPrice, lB.amount);
+  }
   if (sim.renovationLevel !== "refresh") {
     const ragQty = surface * (sim.renovationLevel === "standard" ? 0.5 : 0.9);
     const lR = lineFromPricing("macon_ragreage", ragQty, range);
@@ -219,8 +236,7 @@ function computeSimpleLots(sim: TravauxSimulationV1): ComputedLot[] {
     if (plombFactor >= 1) {
       const l = lineFromPricing("plomb_reseau_complet", surface, range);
       if (l) addLine(lotsMap, l.meta.lot.code, l.meta.lot.label, "plomb_reseau_complet", l.meta.label, l.meta.unit, surface, l.unitPrice, l.amount);
-      const lt = lineFromPricing("elec_tableau", 1, range);
-      if (lt) addLine(lotsMap, lt.meta.lot.code, lt.meta.lot.label, "elec_tableau", lt.meta.label, lt.meta.unit, 1, lt.unitPrice, lt.amount);
+      // BILAN-INDICES-2 : le tableau électrique n'est plus compté ici (doublon avec l'électricité complète).
     } else {
       const l = lineFromPricing("plomb_reseau_partiel", 1, range);
       if (l) addLine(lotsMap, l.meta.lot.code, l.meta.lot.label, "plomb_reseau_partiel", l.meta.label, l.meta.unit, 1, l.unitPrice, l.amount * plombFactor);
@@ -282,6 +298,13 @@ function computeSimpleLots(sim: TravauxSimulationV1): ComputedLot[] {
   }
 
   // ── Sols ──────────────────────────────────────────────────────────
+  if (sim.renovationLevel === "refresh") {
+    // BILAN-INDICES-2 : rafraîchissement enrichi — sol stratifié ou souple posé sur l'existant, plinthes.
+    const lS = lineFromPricing("sol_stratifie", surface, range);
+    if (lS) addLine(lotsMap, lS.meta.lot.code, lS.meta.lot.label, "sol_stratifie", lS.meta.label, lS.meta.unit, surface, lS.unitPrice, lS.amount);
+    const lPl = lineFromPricing("sol_plinthes", plinthML, range);
+    if (lPl) addLine(lotsMap, lPl.meta.lot.code, lPl.meta.lot.label, "sol_plinthes", lPl.meta.label, lPl.meta.unit, plinthML, lPl.unitPrice, lPl.amount);
+  }
   if (sim.renovationLevel !== "refresh") {
     const lP = lineFromPricing("sol_parquet", surface, range);
     if (lP) addLine(lotsMap, lP.meta.lot.code, lP.meta.lot.label, "sol_parquet", lP.meta.label, lP.meta.unit, surface, lP.unitPrice, lP.amount);
@@ -290,11 +313,12 @@ function computeSimpleLots(sim: TravauxSimulationV1): ComputedLot[] {
   }
 
   // ── Murs / Peinture ───────────────────────────────────────────────
-  const paintFactor = sim.renovationLevel === "refresh" ? 0.6 : 1.0;
+  const paintFactor = 1.0; // BILAN-INDICES-2 : le rafraîchissement repeint tout (0,6 avant)
   const lPe = lineFromPricing("mur_peinture_simple", wallArea * paintFactor, range);
   if (lPe) addLine(lotsMap, lPe.meta.lot.code, lPe.meta.lot.label, "mur_peinture_simple", lPe.meta.label, lPe.meta.unit, wallArea * paintFactor, lPe.unitPrice, lPe.amount);
 
-  if ((sim.renovationLevel === "heavy" || sim.renovationLevel === "full") && sim.range !== "eco") {
+  // BILAN-INDICES-2 : ratissage complet réservé à la rénovation lourde (heavy) ; la complète (full) repeint seulement.
+  if (sim.renovationLevel === "heavy" && sim.range !== "eco") {
     const lRa = lineFromPricing("mur_ratissage_complet", wallArea * 0.7, range);
     if (lRa) addLine(lotsMap, lRa.meta.lot.code, lRa.meta.lot.label, "mur_ratissage_complet", lRa.meta.label, lRa.meta.unit, wallArea * 0.7, lRa.unitPrice, lRa.amount);
   }
@@ -302,8 +326,10 @@ function computeSimpleLots(sim: TravauxSimulationV1): ComputedLot[] {
   // ── Cuisine / SDB ─────────────────────────────────────────────────
   const cuisFactor = triToFactor(sim.options.cuisineRefaire);
   if (cuisFactor > 0) {
+    // BILAN-INDICES-3 : forfait cuisine neuve selon la surface du logement (< 45 / 45–80 / > 80 m²).
     const l = lineFromPricing("cuisine_pack", 1, range);
-    if (l) addLine(lotsMap, l.meta.lot.code, l.meta.lot.label, "cuisine_pack", l.meta.label, l.meta.unit, 1, l.unitPrice, l.amount * cuisFactor);
+    const pCu = getUnitPrice(prixPackCuisine(surface), range);
+    if (l) addLine(lotsMap, l.meta.lot.code, l.meta.lot.label, "cuisine_pack", l.meta.label, l.meta.unit, 1, pCu, pCu * cuisFactor);
     const lp = lineFromPricing("cuisine_pose", 1, range);
     if (lp) addLine(lotsMap, lp.meta.lot.code, lp.meta.lot.label, "cuisine_pose", lp.meta.label, lp.meta.unit, 1, lp.unitPrice, lp.amount * cuisFactor);
   }
@@ -331,6 +357,7 @@ function computeSimpleLots(sim: TravauxSimulationV1): ComputedLot[] {
 
 function computeExpertLots(sim: TravauxSimulationV1): ComputedLot[] {
   const range = sim.range;
+  const surfaceLogement = computeSurfaceFromPieces(sim);
   const lotsMap = new Map<LotCode, ComputedLot>();
 
   {
@@ -346,7 +373,8 @@ function computeExpertLots(sim: TravauxSimulationV1): ComputedLot[] {
       if (qty <= 0) continue;
       const m = PRICING_INDEX.get(li.itemCode);
       if (!m) continue;
-      const unitPrice = getUnitPrice(m.prices, range);
+      // BILAN-INDICES-3 : pack cuisine au forfait de la surface du logement (somme des pièces).
+      const unitPrice = li.itemCode === "cuisine_pack" ? getUnitPrice(prixPackCuisine(surfaceLogement), range) : getUnitPrice(m.prices, range);
       const amount = qty * unitPrice;
       addLine(lotsMap, m.lot.code, m.lot.label, li.itemCode, m.label, m.unit, qty, unitPrice, amount);
     }
@@ -372,6 +400,11 @@ export function computeTravauxSimulation(sim: TravauxSimulationV1): ComputedTrav
   const mode           = sim.mode ?? "simple";
   const surface        = mode === "expert" ? computeSurfaceFromPieces(sim) : clamp(safeNumber(sim.surfaceTotalM2, 0), 0, 10_000);
   const complexityCoef = computeComplexityCoef(sim.complexity);
+  // BILAN-INDICES-2 : coefficient régional (Paris / Île-de-France / province), appliqué UNE fois avec la complexité.
+  const regional       = coefficientRegionalTravaux(sim.codeCommune);
+  // BILAN-INDICES-3 : actualisation IPEA (Insee, résidentiel) vers le dernier trimestre publié, appliquée avec le reste.
+  const ipea           = actualisationIpea();
+  const coefTotal      = complexityCoef * regional.coef * ipea.coef;
   const bufferPct      = typeof sim.bufferPct === "number"
     ? clamp(sim.bufferPct, 0.05, 0.3)
     : computeDefaultBufferPct(sim);
@@ -382,7 +415,7 @@ export function computeTravauxSimulation(sim: TravauxSimulationV1): ComputedTrav
   // ── Application du coefficient de complexité — UNE SEULE FOIS ────
   // v2 FIX : on applique le coef complet (pas ×0.4).
   // Les lots internes ne le multiplient plus eux-mêmes.
-  let total = baseTotal * complexityCoef;
+  let total = baseTotal * coefTotal;
 
   // ── MOE en option ─────────────────────────────────────────────────
   if (sim.options?.moe === "yes") {
@@ -411,13 +444,13 @@ export function computeTravauxSimulation(sim: TravauxSimulationV1): ComputedTrav
       for (const l of lots) lotsMap.set(l.code, l);
       addLine(lotsMap, meta.lot.code, meta.lot.label, "honoraires_moe_pct", meta.label, meta.unit, pct, baseTotal, moeAmount);
       const updatedLots = Array.from(lotsMap.values());
-      total = updatedLots.reduce((acc, l) => acc + safeNumber(l.amount, 0), 0) * complexityCoef;
-      return finalizeComputed(sim, mode, surface, total, bufferPct, complexityCoef, updatedLots);
+      total = updatedLots.reduce((acc, l) => acc + safeNumber(l.amount, 0), 0) * coefTotal;
+      return finalizeComputed(sim, mode, surface, total, bufferPct, complexityCoef, updatedLots, regional);
     }
-    total = (baseTotal + moeAmount) * complexityCoef;
+    total = (baseTotal + moeAmount) * coefTotal;
   }
 
-  return finalizeComputed(sim, mode, surface, total, bufferPct, complexityCoef, lots);
+  return finalizeComputed(sim, mode, surface, total, bufferPct, complexityCoef, lots, regional);
 }
 
 function finalizeComputed(
@@ -427,7 +460,8 @@ function finalizeComputed(
   total: number,
   bufferPct: number,
   complexityCoef: number,
-  lots: ComputedLot[]
+  lots: ComputedLot[],
+  regional: { region: RegionTravaux; coef: number } = { region: "province", coef: 1 },
 ): ComputedTravaux {
   const bufferAmount    = total * bufferPct;
   const totalWithBuffer = total + bufferAmount;
@@ -447,6 +481,11 @@ function finalizeComputed(
     totalWithBuffer: r2(totalWithBuffer),
     costPerM2: costPerM2 ? r2(costPerM2) : null,
     complexityCoef: r2(complexityCoef),
+    region: regional.region,
+    coefRegional: regional.coef,
+    zoneConnue: codeCommuneValide(sim.codeCommune),
+    mentionZone: mentionZoneTravaux(sim.codeCommune),
+    actualisationIpea: actualisationIpea(),
     lots: lotsSorted.map((l) => ({
       ...l,
       amount: r2(l.amount),

@@ -34,6 +34,22 @@ export interface CartePlan {
   readonly incertitudesEnPlus: number;
   readonly questions: readonly QuestionCarte[];
   readonly questionsEnPlus: number;
+  /** LECTURE-PLANS-10 : planche reconnue comme PLAN DE MASSE (clé `masse` de donneesCarte) ; absente sinon. */
+  readonly masse?: MasseCarte;
+}
+/** LECTURE-PLANS-10 — résumé d'un plan de masse (forme `carteMasse` du module importPlans du Studio). */
+export interface MasseCarte {
+  readonly indices: readonly string[];
+  readonly limiteSite: number | null;
+  readonly empriseBatieTotale: number | null;
+  /** `niveauxRepondus` (LECTURE-PLANS-11) : réponse de l'utilisateur pour ce bâtiment, quand les niveaux ne sont pas lus. */
+  readonly emprises: readonly { readonly surface: number | null; readonly niveauxHorsSol: number | null; readonly niveauxRepondus?: number }[];
+  /** Espaces extérieurs : surface ÉCRITE sur le plan, ou aire mesurée (`surface`) pour une aire dallée sans étiquette. */
+  readonly espacesExterieurs: readonly { readonly code: string | null; readonly nom: string | null; readonly surfaceEcrite: number | null; readonly surface: number | null; readonly isole: boolean }[];
+  readonly espacesExterieursEnPlus: number;
+  readonly locauxEtiquetes: { readonly nombre: number; readonly sommeEcrite: number | null };
+  readonly niveauxEtHauteurs: readonly { readonly genre: 'niveau' | 'altitude-ngf' | 'hauteur'; readonly texte: string; readonly emprise: number | null }[];
+  readonly acces: readonly { readonly texte: string; readonly nature: string }[];
 }
 
 const MAX_SVG = 300_000;
@@ -58,6 +74,26 @@ export function svgSur(v: unknown): string | null {
 }
 
 export const svgEnDataUrl = (svg: string): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+const GENRES_HAUTEUR = ['niveau', 'altitude-ngf', 'hauteur'] as const;
+/** LECTURE-PLANS-10 : valide la clé `masse` (bornée) ; null si elle est absente ou illisible (la carte reste valide). */
+export function validerMasseCarte(brut: unknown): MasseCarte | null {
+  const m = obj(brut);
+  if (!m) return null;
+  const liste = (v: unknown, max: number): Obj[] => (Array.isArray(v) ? v.slice(0, max).map(obj).filter((x): x is Obj => !!x) : []);
+  const loc = obj(m['locauxEtiquetes']);
+  return {
+    indices: (Array.isArray(m['indices']) ? m['indices'].slice(0, 20) : []).map((x) => txt(x, 300)).filter((x): x is string => !!x),
+    limiteSite: nb(m['limiteSite']), empriseBatieTotale: nb(m['empriseBatieTotale']),
+    emprises: liste(m['emprises'], 20).map((e) => ({ surface: nb(e['surface']), niveauxHorsSol: nb(e['niveauxHorsSol']), ...(nb(e['niveauxRepondus']) !== null ? { niveauxRepondus: nb(e['niveauxRepondus'])! } : {}) })),
+    espacesExterieurs: liste(m['espacesExterieurs'], 40).map((e) => ({ code: txt(e['code'], 40), nom: txt(e['nom'], 200), surfaceEcrite: nb(e['surfaceEcrite']), surface: nb(e['surface']), isole: e['isole'] === true })),
+    espacesExterieursEnPlus: ent(m['espacesExterieursEnPlus'], 100_000),
+    locauxEtiquetes: { nombre: ent(loc?.['nombre'], 100_000), sommeEcrite: nb(loc?.['sommeEcrite']) },
+    niveauxEtHauteurs: liste(m['niveauxEtHauteurs'], 20).map((h) => ({ genre: GENRES_HAUTEUR.find((g) => g === h['genre']) ?? null, texte: txt(h['texte'], 80), emprise: typeof h['emprise'] === 'number' && Number.isInteger(h['emprise']) && h['emprise'] >= 0 ? h['emprise'] : null }))
+      .filter((h): h is MasseCarte['niveauxEtHauteurs'][number] => h.genre !== null && h.texte !== null),
+    acces: liste(m['acces'], 10).map((a) => ({ texte: txt(a['texte'], 120), nature: txt(a['nature'], 40) ?? 'autre' })).filter((a): a is MasseCarte['acces'][number] => a.texte !== null),
+  };
+}
 
 /** Valide une carte (forme de donneesCarte du module importPlans) ; null si elle est inutilisable. */
 export function validerCartePlan(brut: unknown): CartePlan | null {
@@ -101,6 +137,7 @@ export function validerCartePlan(brut: unknown): CartePlan | null {
     echelle: ech ? { valeur: nb(ech['valeur']), nature: nature(ech['nature']) } : null,
     nombreNiveaux: nb(c['nombreNiveaux']), niveaux, incertitudes, questions,
     incertitudesEnPlus: ent(c['incertitudesEnPlus'], 10_000), questionsEnPlus: ent(c['questionsEnPlus'], 10_000),
+    ...(() => { const masse = c['masse'] === undefined ? null : validerMasseCarte(c['masse']); return masse ? { masse } : {}; })(),
   };
 }
 

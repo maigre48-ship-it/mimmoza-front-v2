@@ -24,12 +24,20 @@ import {
 export const OUTIL_STUDIO_COMMANDER = 'studio_commander';
 export const SOURCE_COMMANDES = 'MimmozIA · Studio 3D';
 
-const listeCommandes = CATALOGUE_COMMANDES_CHAT.map((e) => {
+/**
+ * BRANCHEMENTS-CHAT-2 — commandes du pont qui n'existent pour le chat que si COPILOT_CHAINE_RENDUS=actif (« montrer-plan-visite »,
+ * PONT-VISITE-1). Éteint : l'outil et ses refus sont ceux d'avant, à l'octet (goldens).
+ */
+export const COMMANDES_CHAINE_RENDUS: readonly string[] = ['montrer-plan-visite'];
+type EntreeChat = typeof CATALOGUE_COMMANDES_CHAT[number];
+const HORS_CHAINE: readonly EntreeChat[] = CATALOGUE_COMMANDES_CHAT.filter((e) => !COMMANDES_CHAINE_RENDUS.includes(e.id));
+
+const listeDe = (catalogue: readonly EntreeChat[]): string => catalogue.map((e) => {
   const params = Object.entries(e.params).map(([k, p]) => `${k}${p.requis ? '' : '?'}${p.valeurs ? `=${p.valeurs.join('|')}` : `:${p.type}`}`).join(', ');
   return `· ${e.id}${params ? ` (${params})` : ''} — ${e.quoi}${e.confirmation ? ' [ACCORD requis]' : ''}`;
 }).join('\n');
 
-export const OUTIL_STUDIO_COMMANDER_DEF: OutilDef = {
+function definition(catalogue: readonly EntreeChat[]): OutilDef { return {
   name: OUTIL_STUDIO_COMMANDER,
   description:
     "PILOTE LE STUDIO 3D du projet (l'onglet Studio ouvert depuis ce chat) : le chat Mimmoza est le SEUL chat, le Studio exécute. " +
@@ -44,18 +52,27 @@ export const OUTIL_STUDIO_COMMANDER_DEF: OutilDef = {
     "APRÈS L'APPEL : ne dis JAMAIS que c'est fait — la carte affiche le compte rendu du Studio ; si le Studio est fermé, la " +
     "commande attend et s'exécute à son ouverture (dis-le en une phrase). Plan d'un logement FOURNI par l'utilisateur (pas le " +
     "projet en 3D) : c'est `amenager_interieur`, pas cet outil. Rendus livrés (fichiers, devis en jetons) : `studio_lancer_rendu`.\n" +
-    `Catalogue :\n${listeCommandes}`,
+    `Catalogue :\n${listeDe(catalogue)}`,
   input_schema: {
     type: 'object',
     properties: {
-      commande: { type: 'string', enum: CATALOGUE_COMMANDES_CHAT.map((e) => e.id), description: 'Identifiant du catalogue.' },
+      commande: { type: 'string', enum: catalogue.map((e) => e.id), description: 'Identifiant du catalogue.' },
       params: { type: 'object', description: 'Paramètres de la commande (voir le catalogue).' },
       phrase: { type: 'string', description: 'Demande en une phrase française (si aucune commande du catalogue ne convient).' },
       confirme: { type: 'boolean', description: 'Accord de l’utilisateur pour une commande [ACCORD requis].' },
     },
   },
   available_in_modes: ['quick', 'advanced', 'report'],
-};
+}; }
+
+/** Catalogue COMPLET du pont (chaîne des rendus comprise). */
+export const OUTIL_STUDIO_COMMANDER_DEF: OutilDef = definition(CATALOGUE_COMMANDES_CHAT);
+/** Sans les commandes de la chaîne des rendus : la déclaration d'avant BRANCHEMENTS-CHAT-2, à l'octet. */
+export const OUTIL_STUDIO_COMMANDER_HORS_CHAINE_DEF: OutilDef = definition(HORS_CHAINE);
+/** Déclaration envoyée au modèle : complète si COPILOT_CHAINE_RENDUS=actif (valeur exacte), sinon celle d'avant. */
+export function outilStudioCommander(lire: (k: string) => string | undefined): OutilDef {
+  return lire('COPILOT_CHAINE_RENDUS') === 'actif' ? OUTIL_STUDIO_COMMANDER_DEF : OUTIL_STUDIO_COMMANDER_HORS_CHAINE_DEF;
+}
 
 const sansAccents = (t: string): string => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’]/g, "'");
 
@@ -86,6 +103,8 @@ export interface EnvCommander {
   /** Texte du message de l'utilisateur reçu à ce tour (pas les paramètres du modèle). */
   texteRecu: string;
   maintenant?: () => number;
+  /** BRANCHEMENTS-CHAT-2 — COPILOT_CHAINE_RENDUS=actif (lu par index.ts) : commandes de la chaîne des rendus admises. */
+  chaineRendus?: boolean;
 }
 
 /** Exécution de l'outil (validation seulement ; le site transmet). Pur. */
@@ -98,6 +117,11 @@ export function executerOutilStudioCommander(input: Record<string, unknown>, env
   let commande: { id: string; params: Record<string, string | number | boolean>; confirme?: boolean } | null = null;
   let libelle = 'Demande au Studio';
   if (id) {
+    // BRANCHEMENTS-CHAT-2 : interrupteur éteint → une commande de la chaîne est INCONNUE ; tout refus « inconnue » cite la
+    // liste d'avant (sans elle) : refus identique à l'octet.
+    if (!env.chaineRendus && (COMMANDES_CHAINE_RENDUS.includes(id) || !entreeCatalogue(id))) {
+      return err(`Commande refusée : commande « ${id} » inconnue (commandes : ${HORS_CHAINE.map((x) => x.id).join(', ')}). Rien n’a été envoyé au Studio.`);
+    }
     const v = validerCommandeChat(id, input.params ?? {});
     if (!v.ok) return err(`Commande refusée : ${(v as { erreur: string }).erreur}. Rien n’a été envoyé au Studio.`);
     const e = entreeCatalogue(v.id)!;

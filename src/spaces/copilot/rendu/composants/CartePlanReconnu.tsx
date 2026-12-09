@@ -5,9 +5,12 @@
 // réponse (rien n'est complété à la place de l'utilisateur). Données validées par cartePlan.ts.
 // LECTURE-REPONSES-1 (interrupteur VITE_MPP_LECTURE_REPONSES) : un plan lu sur cet appareil est RELU avec la réponse avant
 // l'envoi, et le message porte les réponses exactes (bloc ```mimmoza-plan-reponses```, masqué dans la bulle).
+// LECTURE-PLANS-10 : un PLAN DE MASSE montre ses emprises et surfaces, espaces extérieurs, accès, niveaux et hauteurs.
+// LECTURE-PLANS-11 : niveaux saisis bâtiment par bâtiment (bloc ```mimmoza-plan-niveaux```, masqué dans la bulle).
 import { lazy, Suspense, useRef, useState } from 'react';
+import { emprisesDeQuestion, messageNiveauxPlan, niveauxDuChoix, niveauxConnus } from '../../plans-navigateur/blocNiveauxPlan';
 import { AlertTriangle, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
-import { LIBELLE_NATURE, messageReponsePlan, svgEnDataUrl, type CartePlan, type NatureValeur } from '../cartePlan';
+import { LIBELLE_NATURE, messageReponsePlan, svgEnDataUrl, type CartePlan, type MasseCarte, type NatureValeur } from '../cartePlan';
 import { TitreBloc } from './communs';
 import type { SourceRelecture } from '../relecturePlan';
 import { lectureReponsesActiveSite } from '../../plans-navigateur/blocReponsesPlan';
@@ -25,6 +28,74 @@ function Nature({ nature }: { nature: NatureValeur | null }) {
   return <span className={`mzr-plan-nature mzr-plan-nature--${nature}`}>{LIBELLE_NATURE[nature]}</span>;
 }
 
+const ACCES: Record<string, string> = { pietons: 'piétons', vehicules: 'véhicules', logistique: 'logistique', secours: 'secours', autre: 'autre' };
+const GENRE: Record<MasseCarte['niveauxEtHauteurs'][number]['genre'], string> = { niveau: 'niveau', 'altitude-ngf': 'altitude NGF', hauteur: 'hauteur' };
+
+/** LECTURE-PLANS-10 : ce qu'un PLAN DE MASSE livre (emprises, espaces extérieurs, accès, niveaux et hauteurs). */
+export function MassePlan({ masse, fichier, chemin, envoyer }: { masse: MasseCarte; fichier?: string; chemin?: string | null; envoyer?: (texte: string) => void }) {
+  // LECTURE-PLANS-11 : nombre de niveaux saisi BÂTIMENT PAR BÂTIMENT (bâtiments sans niveaux lus), envoyé en un message.
+  const [saisie, setSaisie] = useState<Record<string, string>>(() => Object.fromEntries(masse.emprises.map((e, k) => [String(k + 1), e.niveauxRepondus != null ? String(e.niveauxRepondus) : ''])));
+  const [envoye, setEnvoye] = useState(false);
+  const aSaisir = masse.emprises.map((e, k) => ({ e, n: k + 1 })).filter((x) => x.e.niveauxHorsSol == null);
+  const valeurs = Object.fromEntries(Object.entries(saisie).map(([k, v]) => [k, niveauxDuChoix(v)]).filter((x): x is [string, number] => x[1] !== null));
+  return (
+    <div className="mzr-plan-masse" aria-label="Plan de masse lu">
+      <p className="mzr-sous-titre">Plan de masse</p>
+      <p className="mzr-secondaire">
+        {masse.empriseBatieTotale != null ? <>Emprise bâtie {fr(masse.empriseBatieTotale)} m² ({masse.emprises.length} bâtiment(s))</> : <>Aucune emprise bâtie lue</>}
+        {masse.limiteSite != null && <> · limite de site {fr(masse.limiteSite)} m²</>}
+        {masse.locauxEtiquetes.nombre > 0 && <> · {masse.locauxEtiquetes.nombre} local(aux) étiqueté(s){masse.locauxEtiquetes.sommeEcrite != null ? `, ${fr(masse.locauxEtiquetes.sommeEcrite)} m² écrits` : ''}</>}
+      </p>
+      {masse.emprises.length > 0 && (
+        <ul className="mzr-plan-pieces" aria-label="Emprises bâties">
+          {masse.emprises.map((e, k) => (
+            <li key={k}>
+              <span>Emprise {k + 1}{e.niveauxHorsSol != null ? ` — ${e.niveauxHorsSol} niveau(x) hors sol (lu)` : e.niveauxRepondus != null ? ` — ${e.niveauxRepondus} niveau(x) (votre réponse)` : ' — niveaux non lus (1 supposé)'}</span>
+              <span>{e.surface != null ? `${fr(e.surface)} m²` : '—'}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {envoyer && fichier && aSaisir.length > 0 && (
+        <fieldset className="mzr-plan-question" aria-label="Nombre de niveaux par bâtiment">
+          <legend>Nombre de niveaux par bâtiment (rez-de-chaussée compris)</legend>
+          <div className="mzr-actions">
+            {aSaisir.map(({ e, n }) => (
+              <label key={n} className="mzr-secondaire">
+                Bâtiment {n}{e.surface != null ? ` (${fr(e.surface)} m²)` : ''}{' '}
+                <input type="number" min={1} max={30} step={1} inputMode="numeric" style={{ width: '4em' }} value={saisie[String(n)] ?? ''} disabled={envoye}
+                  onChange={(ev) => setSaisie((s) => ({ ...s, [String(n)]: ev.target.value }))} aria-label={`Niveaux du bâtiment ${n}`} />
+              </label>
+            ))}
+            <button type="button" className="mzr-bouton" disabled={envoye || !Object.keys(valeurs).length}
+              onClick={() => { setEnvoye(true); envoyer(messageNiveauxPlan({ fichier, chemin: chemin ?? null, niveaux: valeurs })); }}>Envoyer les niveaux</button>
+          </div>
+        </fieldset>
+      )}
+      {masse.espacesExterieurs.length > 0 && (
+        <>
+          <p className="mzr-sous-titre">Espaces extérieurs</p>
+          <ul className="mzr-plan-pieces" aria-label="Espaces extérieurs">
+            {masse.espacesExterieurs.map((x, k) => (
+              <li key={k}>
+                <span>{[x.code, x.nom].filter(Boolean).join(' ') || 'Espace sans nom'}{x.isole ? '' : ' (sans contour)'}</span>
+                <span>{x.surfaceEcrite != null ? <>{fr(x.surfaceEcrite)} m² <Nature nature="lu" /></> : x.surface != null ? <>{fr(x.surface)} m² <Nature nature="deduit" /></> : '—'}</span>
+              </li>
+            ))}
+            {masse.espacesExterieursEnPlus > 0 && <li className="mzr-secondaire">… et {masse.espacesExterieursEnPlus} autre(s).</li>}
+          </ul>
+        </>
+      )}
+      {masse.acces.length > 0 && <p className="mzr-secondaire">Accès : {masse.acces.map((a) => `${a.texte} (${ACCES[a.nature] ?? a.nature})`).join(' · ')}</p>}
+      <p className="mzr-secondaire">
+        Niveaux et hauteurs : {masse.niveauxEtHauteurs.length
+          ? masse.niveauxEtHauteurs.map((h) => `${h.texte} (${GENRE[h.genre]}${h.emprise != null ? `, emprise ${h.emprise + 1}` : ''})`).join(' · ')
+          : 'aucun « R+n », hauteur ni altitude NGF écrit sur la planche.'}
+      </p>
+    </div>
+  );
+}
+
 export function CartePlanReconnu({ carte, envoyer, source, conversationId }: { carte: CartePlan; envoyer?: (texte: string) => void; source?: SourceRelecture | null; conversationId?: string | null }) {
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState(1);
@@ -33,6 +104,10 @@ export function CartePlanReconnu({ carte, envoyer, source, conversationId }: { c
   const annulationRef = useRef<AbortController | null>(null);
   const repondre = async (q: CartePlan['questions'][number], c: string) => {
     if (!envoyer) return;
+    // LECTURE-PLANS-11 : question d'un bâtiment (q-niveaux-emprise-<n>) → bloc ```mimmoza-plan-niveaux``` (réponses déjà
+    // données sur la carte comprises), relu par le serveur du chat ; « Autre » reste un message libre.
+    const nEmprise = emprisesDeQuestion(q.id), nChoix = niveauxDuChoix(c);
+    if (nEmprise !== null && nChoix !== null && carte.masse) { envoyer(messageNiveauxPlan({ fichier: carte.fichier, chemin: source?.chemin ?? null, niveaux: { ...niveauxConnus(carte.masse), [String(nEmprise)]: nChoix } })); return; }
     if (!lectureReponsesActiveSite()) { envoyer(messageReponsePlan(q, c, carte.fichier)); return; }
     const annulation = new AbortController();
     annulationRef.current = annulation;
@@ -46,6 +121,7 @@ export function CartePlanReconnu({ carte, envoyer, source, conversationId }: { c
     <section className="mzr-bloc mzr-plan-reconnu" aria-label={`Plan reconnu : ${carte.fichier}`}>
       <TitreBloc>{STATUT[carte.statut]} — {carte.fichier}</TitreBloc>
       <p className="mzr-secondaire">{carte.resume}</p>
+      {carte.masse && <MassePlan masse={carte.masse} fichier={carte.fichier} chemin={source?.chemin ?? null} envoyer={envoyer} />}
       {carte.niveaux.length > 1 && (
         <div className="mzr-onglets" role="group" aria-label="Niveau">
           {carte.niveaux.map((n, k) => <button key={n.id} type="button" className="mzr-onglet" aria-pressed={k === i} onClick={() => { setI(k); setZoom(1); }}>{n.libelle}</button>)}

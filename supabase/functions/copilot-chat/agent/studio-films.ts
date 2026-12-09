@@ -16,6 +16,8 @@ import { lireProjetEnVigueur } from '../../../../src/lib/studio/projetEnVigueur.
 // VIS-57 — la carte de scénario rappelle l'habillage du projet (matières, déco, extérieurs), choisi ou délégué.
 import { habillageComplet, habillageDesTraces, rappelHabillage, themesManquants } from '../../../../src/lib/studio/habillageProjet.ts';
 import { empreinteScenario, resumerScenario, validerScenario, type ScenarioFilm } from '../../../../src/lib/studio/scenarioFilm.ts';
+// BRANCHEMENTS-CHAT-2 (décision d'Albé D2) — scénarios PRÉPARÉS par FILM-1 avant la carte (interrupteur COPILOT_CHAINE_RENDUS).
+import { preparerFilm } from '../../../../src/lib/studio/film/filmDepuisChat.ts';
 import {
   BLOC_SCENARIO, capacitesDepuisBrief, capacitesDepuisModele, differencesScenarios, modifierScenarioParPhrase,
   OUTIL_PROPOSER_FILM, plansImpossibles, proposerScenarios, type BlocScenario, type CapacitesFilm, type DifferencesScenario,
@@ -146,6 +148,44 @@ export interface EnvFilms {
   scenarioCarte?: { ok: true; valeur: BlocScenario } | { ok: false; erreurs: string[] } | null;
   /** Texte du message reçu (la phrase de modification par défaut). */
   texteRecu?: string;
+  /**
+   * BRANCHEMENTS-CHAT-2 — COPILOT_CHAINE_RENDUS=actif (lu par index.ts) : chaque scénario de la carte est PRÉPARÉ par FILM-1
+   * (`preparerFilm` : alternance, durée 30 s–2 min, photoréalisme) sur le bâtiment dessiné AVANT d'être montré ; le client
+   * voit le film tel qu'il sera rendu et la séquence validée part avec lui. Absent : cartes d'avant, à l'octet.
+   */
+  chaineRendus?: boolean;
+}
+
+/** Bâtiment DESSINÉ du projet en vigueur (même lecture que projetFilme) ; null : projet du brief, ou aucun. */
+async function modeleFilme(depot: DepotStudio, userId: string, conversationId: string): Promise<unknown> {
+  let prep = null;
+  try { prep = await depot.preparation(userId, { conversationId }); } catch { prep = null; }
+  if (!prep) return null;
+  const pv = lireProjetEnVigueur(prep.entree, conversationId);
+  if (pv) return pv.modele;
+  const fil = await dessinDuFil(depot, userId, conversationId);
+  return fil && 'modele' in fil ? fil.modele : null;
+}
+
+/**
+ * PUR — scénarios de la carte préparés par FILM-1 sur le bâtiment dessiné. Un scénario que la préparation refuse reste tel
+ * quel (dit : la machine de rendu le planifiera elle-même). Idempotent : un scénario déjà préparé ne change plus.
+ */
+export function preparerScenariosCarte(propositions: readonly ScenarioFilm[], modele: unknown): { propositions: ScenarioFilm[]; notes: string[]; prepares: number } {
+  const notes: string[] = [];
+  let prepares = 0;
+  const sortie = propositions.map((p) => {
+    let f: ReturnType<typeof preparerFilm>;
+    try { f = preparerFilm({ modele, scenario: p }); } catch { notes.push(`« ${p.titre} » : préparation interrompue, scénario gardé tel quel.`); return p; }
+    if (!f.ok) { notes.push(`« ${p.titre} » : ${f.message} Scénario gardé tel quel.`); return p; }
+    prepares++;
+    if (empreinteScenario(f.scenario) !== empreinteScenario(p)) {
+      const ch = f.avertissements.filter((a) => !/certification photoréaliste non fournie/.test(a));
+      notes.push(`« ${p.titre} » ajusté pour le rendu${ch.length ? ` (${ch.join(' ; ')})` : ''}.`);
+    }
+    return f.scenario;
+  });
+  return { propositions: sortie, notes, prepares };
 }
 
 const COUT = 'Aucun débit pour le film : les rendus ne sont pas facturés aujourd’hui (seul ce message du chat est compté, comme d’habitude). L’aperçu est gratuit.';
@@ -166,6 +206,22 @@ function sortie(etat: EtatCarteFilm, plus: { differences?: DifferencesScenario[]
     },
     message: plus.message,
   };
+}
+
+/**
+ * BRANCHEMENTS-CHAT-2 — sortie de la carte : éteint, exactement `sortie` ; allumé et bâtiment dessiné, scénarios préparés
+ * par FILM-1 avant d'être montrés (ce que dit la carte = ce qui sera rendu), changements DITS.
+ */
+async function finir(env: EnvFilms, etat: EtatCarteFilm, plus: Parameters<typeof sortie>[1]): Promise<ResultatOutil> {
+  if (!env.chaineRendus || plus.projet.source !== 'dessin' || !env.userId || !env.conversationId) return sortie(etat, plus);
+  const modele = await modeleFilme(env.depot, env.userId, env.conversationId);
+  if (!modele) return sortie(etat, plus);
+  const p = preparerScenariosCarte(etat.propositions, modele);
+  const r = sortie({ ...etat, propositions: p.propositions }, {
+    ...plus,
+    message: `${plus.message} PRÉPARATION DU FILM : les scénarios de la carte sont ceux qui seront rendus (alternance intérieur / extérieur, durée de 30 s à 2 min)${p.notes.length ? ` — dis-le en une phrase : ${p.notes.join(' ')}` : '.'}`,
+  });
+  return { ...r, data: { ...r.data, preparation_film: { prepares: p.prepares, notes: p.notes } } };
 }
 
 const CONSIGNE_CARTE = ' La carte « Scénario du film » s’affiche sous ta réponse : chaque scénario y est modifiable (intention, plans, durées, mouvements, ordre, ambiance, format, musique, voix off) ' +
@@ -211,7 +267,7 @@ async function proposerFilm(input: Record<string, unknown>, env: EnvFilms): Prom
     const idx = precedente && precedente.choisi !== null ? precedente.choisi : Math.max(0, base.findIndex((p) => p.titre === nettoye.scenario.titre));
     const propositions = base.length ? base.map((p, i) => (i === idx ? nettoye.scenario : p)) : [nettoye.scenario];
     const etat: EtatCarteFilm = { version: Math.max(carte.valeur.version, (precedente?.version ?? 0) + 1), propositions, choisi: base.length ? idx : 0 };
-    return sortie(etat, {
+    return await finir(env, etat, {
       projet, refus: [...carte.valeur.corrections, ...nettoye.refus],
       differences: propositions.map((p, i) => differencesScenarios(base[i] ?? null, p)),
       message: `Scénario « ${nettoye.scenario.titre} » enregistré (version ${etat.version}).${nettoye.refus.length ? ` Retiré car impossible pour ce projet : ${nettoye.refus.join(' ; ')} — dis-le.` : ''}${CONSIGNE_CARTE}`,
@@ -227,7 +283,7 @@ async function proposerFilm(input: Record<string, unknown>, env: EnvFilms): Prom
     const idx = precedente.choisi ?? 0;
     const propositions = precedente.propositions.map((p, i) => (i === idx ? nettoye.scenario : p));
     const etat = { version: precedente.version + 1, propositions, choisi: idx };
-    return sortie(etat, {
+    return await finir(env, etat, {
       projet, refus: [...v.corrections, ...nettoye.refus], differences: propositions.map((p, i) => differencesScenarios(precedente.propositions[i] ?? null, p)),
       message: `Scénario modifié (version ${etat.version}).${v.corrections.length || nettoye.refus.length ? ` Corrections à dire : ${[...v.corrections, ...nettoye.refus].join(' ; ')}.` : ''}${CONSIGNE_CARTE}`,
     });
@@ -251,7 +307,7 @@ async function proposerFilm(input: Record<string, unknown>, env: EnvFilms): Prom
         'Sinon, rappelle l’outil avec `scenario` = le scénario en cours réécrit selon la demande (même contrat), ou demande une précision en UNE question.', 'partial');
     }
     const etat = { version: precedente.version + 1, propositions, choisi: precedente.choisi };
-    return sortie(etat, {
+    return await finir(env, etat, {
       projet, changements, refus: [...new Set(refus)], differences: propositions.map((p, i) => differencesScenarios(precedente.propositions[i], p)),
       message: `Scénario${cibles.length > 1 ? 's' : ''} modifié${cibles.length > 1 ? 's' : ''} (version ${etat.version}) : ${changements.join(' ; ')}.${refus.length ? ` Non appliqué : ${[...new Set(refus)].join(' ; ')} — dis-le.` : ''} Les différences sont surlignées dans la carte.${CONSIGNE_CARTE}`,
     });
@@ -261,7 +317,7 @@ async function proposerFilm(input: Record<string, unknown>, env: EnvFilms): Prom
   const propositions = proposerScenarios(cap);
   const etat = { version: (precedente?.version ?? 0) + 1, propositions, choisi: null };
   const absents = (['balcon', 'terrasse', 'jardin', 'vue_depuis_baie'] as const).filter((s) => !cap.sujets.includes(s)).map((s) => `${s.replace(/_/g, ' ')} (${cap.raisons[s]})`);
-  return sortie(etat, {
+  return await finir(env, etat, {
     projet,
     message: `3 scénarios proposés pour « ${cap.nom} » : ${propositions.map((p, i) => `${i + 1}. ${p.titre} (${p.duree_s} s, ${p.format})`).join(' ; ')}. ` +
       `Construits sur le projet en vigueur (${projet.source === 'dessin' ? 'bâtiment dessiné' : 'volume et habillage'})${absents.length ? ` ; pas de plan sur : ${absents.join(', ')}` : ''}.${CONSIGNE_CARTE}`,

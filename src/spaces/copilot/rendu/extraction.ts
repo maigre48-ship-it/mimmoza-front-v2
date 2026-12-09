@@ -20,6 +20,7 @@ import {
 } from '../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { cartesPlanDesOutils, type CartePlan } from './cartePlan.ts';
 import { sansBlocPlanReponses } from '../plans-navigateur/blocReponsesPlan.ts';
+import { sansBlocPlanNiveaux } from '../plans-navigateur/blocNiveauxPlan.ts';
 
 export interface MessageSource {
   readonly role: 'user' | 'assistant';
@@ -88,7 +89,8 @@ export function extraireRendus(m: MessageSource): RendusMessage {
 /** Bulle de l'utilisateur : le bloc ```mimmoza-action``` est masqué ; `action` dit qu'une pastille doit l'indiquer. */
 export function texteBulleUtilisateur(text: string): { visible: string; action: boolean } {
   // LECTURE-REPONSES-1 : le bloc ```mimmoza-plan-reponses``` (réponses exactes d'une carte de plan) est masqué aussi.
-  const t = sansBlocPlanReponses(text).visible;
+  // LECTURE-PLANS-11 : le bloc ```mimmoza-plan-niveaux``` (niveaux par bâtiment d'un plan de masse) aussi.
+  const t = sansBlocPlanNiveaux(sansBlocPlanReponses(text).visible);
   if (!t.includes('```mimmoza-action')) return { visible: t, action: false };
   const l = lireAction(t);
   return { visible: l.visible, action: l.action !== null };

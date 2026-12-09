@@ -162,6 +162,16 @@ const CHAMPS_LIES_AU_BIEN = [
   'listing_url',
 ] as const;
 
+/** BILAN-INDICES-5 — retire de la fusion le code commune du deal que la page courante n'a pas redonné. */
+function retirerCodeDealNonRedonne(merged: Record<string, JsonValue>, incoming: Record<string, JsonValue>): void {
+  const pc = merged.pageContext, inc = incoming.pageContext;
+  if (!pc || typeof pc !== 'object' || Array.isArray(pc)) return;
+  const recu = inc && typeof inc === 'object' && !Array.isArray(inc) ? inc as Record<string, JsonValue> : {};
+  const p = pc as Record<string, JsonValue>;
+  if (!Object.prototype.hasOwnProperty.call(recu, 'code_insee')) delete p.code_insee;
+  if (!Object.prototype.hasOwnProperty.call(recu, 'code_insee_origine')) delete p.code_insee_origine;
+}
+
 export function mergeContexts(persisted: unknown, current: unknown): Record<string, JsonValue> {
   const previous = sanitizeContext(persisted);
   const incoming = sanitizeContext(current);
@@ -172,6 +182,9 @@ export function mergeContexts(persisted: unknown, current: unknown): Record<stri
 
   if (aRoute) {
     if (!has(incoming, 'pageContext')) delete merged.pageContext;
+    // BILAN-INDICES-5 : le code commune du deal (pageContext.code_insee, origine « deal ») n'est valable que pour la
+    // page qui l'envoie. La fusion profonde le reconduirait sur une page qui ne l'envoie plus : on le retire.
+    else retirerCodeDealNonRedonne(merged, incoming);
 
     // Le client vient de décrire où il se trouve. Tout ce qui décrit un BIEN et
     // qu'il n'a pas redonné n'est plus d'actualité : on ne le reconduit pas.

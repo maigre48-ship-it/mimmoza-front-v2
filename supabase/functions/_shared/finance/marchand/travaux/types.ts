@@ -6,7 +6,16 @@
 
 export type TravauxRange = "eco" | "standard" | "premium";
 
+/**
+ * Niveaux (BILAN-INDICES-2, décision d'Albé du 08/12/2026) : refresh = rafraîchissement ; standard = rénovation
+ * partielle ; full = rénovation complète (tous corps d'état intérieurs, sans structure) ; heavy = rénovation lourde /
+ * restructuration (cloisons, doublages, isolation, la plus chère). Libellés de l'écran inchangés
+ * (« Rafraîchissement », « Standard », « Complète », « Lourde »).
+ */
 export type RenovationLevel = "refresh" | "standard" | "heavy" | "full";
+
+/** Zone du coefficient régional (BILAN-INDICES-2) : Paris (75), Île-de-France (77, 78, 91 à 95), province (le reste). */
+export type RegionTravaux = "paris" | "idf" | "province";
 
 /**
  * Complexité chantier (0..4) :
@@ -32,6 +41,7 @@ export type LotCode =
   | "cuisine"
   | "sdb"
   | "divers"
+  | "exterieur"
   | "honoraires";
 
 export type RiskFlag =
@@ -86,6 +96,7 @@ export type PricingItemCode =
   "isol_th_murs"
   | "isol_th_plafond"
   | "isol_th_sol_sous_couche"
+  | "isol_th_combles"
   | // Isolation phonique
   "isol_ph_murs_mitoyens"
   | "isol_ph_plafond"
@@ -106,6 +117,7 @@ export type PricingItemCode =
   "vent_vmc"
   | "chauff_radiateurs"
   | "chauff_seche_serviette"
+  | "chauff_generateur"
   | // Menuiseries
   "menuis_portes_int"
   | "menuis_fenetres"
@@ -113,6 +125,7 @@ export type PricingItemCode =
   | // Sols
   "sol_parquet"
   | "sol_carrelage"
+  | "sol_stratifie"
   | "sol_plinthes"
   | // Murs / peinture
   "mur_peinture_simple"
@@ -124,9 +137,17 @@ export type PricingItemCode =
   | // SDB
   "sdb_pack"
   | "sdb_spec_etancheite"
+  | "sdb_wc_complet"
   | // Divers
   "divers_humidite"
   | "divers_petites_reparations"
+  | // Extérieurs / maison (BILAN-INDICES-2 : postes repris de couts-renovation-v1, barème unique)
+  "ext_cuve_fioul"
+  | "ext_assainissement"
+  | "ext_toiture"
+  | "ext_ravalement"
+  | "ext_piscine"
+  | "ext_amenagements"
   | // Honoraires
   "honoraires_moe_pct";
 
@@ -219,6 +240,12 @@ export interface TravauxSimulationV1 {
 
   surfaceTotalM2: number;
 
+  /**
+   * Code commune INSEE du bien (BILAN-INDICES-2) : fixe le coefficient régional (75 → Paris ; 77, 78, 91 à 95 →
+   * Île-de-France ; autre ou absent → province, coefficient 1).
+   */
+  codeCommune?: string;
+
   options: TravauxOptionsSimple;
 
   complexity: ChantierComplexity;
@@ -264,6 +291,15 @@ export interface ComputedTravaux {
   costPerM2: number | null;
 
   complexityCoef: number;
+
+  /** Zone et coefficient régional appliqués (BILAN-INDICES-2 ; province = 1 si le code commune est absent). */
+  region?: RegionTravaux;
+  coefRegional?: number;
+  /** BILAN-INDICES-3 : false sans code commune exploitable (tarif province) ; mentionZone le dit en clair. */
+  zoneConnue?: boolean;
+  mentionZone?: string;
+  /** BILAN-INDICES-3 : actualisation IPEA Insee appliquée (coefficient, trimestres, indices, source). */
+  actualisationIpea?: { de: string; vers: string; indiceDe: number; indiceVers: number; coef: number; mention: string };
 
   lots: ComputedLot[];
 }
