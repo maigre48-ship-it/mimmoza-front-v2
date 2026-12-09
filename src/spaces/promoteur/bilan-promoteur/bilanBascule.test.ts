@@ -59,7 +59,8 @@ function lignesPage(a: Ancien): LigneAffichee[] {
   ];
 }
 
-const cfRebours = (c: Cas) => calculerBilan(entreesSite(c)).chargeFonciere!;
+/** Charge foncière à rebours arrondie à l'euro (862 333 €, 965 778 €, 1 462 222 € : chiffres du rapport T3.5). */
+const cfRebours = (c: Cas) => Math.round(calculerBilan(entreesSite(c)).chargeFonciere!);
 function entreesSite(c: Cas) {
   const f = (v: number) => v / 100;
   return {
@@ -173,7 +174,7 @@ test('adaptateur page — mêmes lignes, mêmes libellés, même ordre ; détail
   const apres = lignesAvecMoteurUnique(avant, u);
   assert.deepEqual(apres.map((l) => [l.section, l.label, l.kind]), avant.map((l) => [l.section, l.label, l.kind]));
   assert.equal(apres.find((l) => l.label === 'Travaux principaux')!.valueEur, avant.find((l) => l.label === 'Travaux principaux')!.valueEur);
-  assert.match(apres.find((l) => l.label === 'Intérêts intercalaires')!.hint!, /4 % \/ an sur l'encours mensuel \(moteur unique\)/);
+  assert.match(apres.find((l) => l.label === 'Intérêts intercalaires')!.hint!, /4,0 % \/ an sur l'encours mensuel \(moteur unique\)/);
   assert.equal(apres.find((l) => l.label === 'MARGE BRUTE')!.valueEur, 569_620.72);
 });
 
@@ -228,7 +229,8 @@ test('adaptateur sûr : une entrée cassée rend null (la page garde l’ancien 
 });
 
 test('bilan saisi (SYNTH-4) : intérêts 160 000 € → 129 197,17 € sur l’encours tiré ; null si données manquantes', () => {
-  const x = { prixFoncier: 1_000_000, coutTotal: 4_000_000, ca: 5_000_000, marge: 1_000_000, fondsPropres: 500_000, creditPromotion: 2_000_000, tauxCreditPct: 4, dureeMois: 24, interetsAffiches: 160_000, roiAffichePct: 200, triSaisiPct: 15 };
+  // Jeu SYNTH-4 du rapport T3.5 (outils/rapportEcarts.ts).
+  const x = { prixFoncier: 900_000, coutTotal: 3_900_000, ca: 4_650_000, marge: 750_000, fondsPropres: 500_000, creditPromotion: 2_000_000, tauxCreditPct: 4, dureeMois: 24, interetsAffiches: 160_000, roiAffichePct: 150, triSaisiPct: 15 };
   assert.equal(interetsBilanSaisiUnique(x), 129_197.17);
   assert.equal(interetsBilanSaisiUnique({ ...x, ca: null }), null);
 });
