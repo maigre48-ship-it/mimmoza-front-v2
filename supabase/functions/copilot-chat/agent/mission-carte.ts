@@ -24,6 +24,8 @@ import { PortFacturationMemoire, executerMission, type Executeurs, type PortFact
 import { MARQUE_FICTIF, executeursFictifs } from '../../_shared/mission-carte/simulation.ts';
 import { blocsDuRapport } from '../../_shared/mission-carte/recapitulatif.ts';
 import { projetMissionDuRapport } from './mission-carte-documents.ts';
+// BANQUE-DECLENCHEMENT-1 : document demandé dans le message reçu (M17 / M18) → coché au configurateur avec ses prérequis.
+import { documentsDuContexte, selectionDocumentMission } from './document-mission.ts';
 
 export const OUTIL_MISSION_CARTE = 'mission_carte';
 
@@ -114,7 +116,7 @@ function message(blocs: Bloc[], projetId?: string | null): MessageBlocs {
 
 export async function executerOutilMissionCarte(
   input: Record<string, unknown>,
-  ctx: { projet_id?: unknown; mission_carte_action?: unknown },
+  ctx: { projet_id?: unknown; mission_carte_action?: unknown; mission_carte_document?: unknown },
   deps: DependancesMissionCarte = {},
 ): Promise<Sortie> {
   const maintenant = (deps.maintenant ?? Date.now)();
@@ -125,8 +127,10 @@ export async function executerOutilMissionCarte(
   if (deps.reel) return await executerReel(input, ctx, deps.reel, { maintenant, horloge: deps.maintenant ?? Date.now, projetId, nouvelId, adresseBrute });
 
   if (operation === 'proposer' || operation === 'devis') {
+    const documents = operation === 'proposer' ? documentsDuContexte(ctx.mission_carte_document) : [];
     const selection = operation === 'devis' && Array.isArray(input.modules)
       ? input.modules.filter((x): x is string => typeof x === 'string')
+      : documents.length ? selectionDocumentMission(documents).selection
       : selectionDuPack(typeof input.pack === 'string' && packMission(input.pack) ? input.pack : PACK_PAR_DEFAUT);
     const bloc = blocConfigurateur({
       missionId: nouvelId(),
@@ -195,7 +199,7 @@ const SOURCE_REEL = 'mission-carte';
 
 async function executerReel(
   input: Record<string, unknown>,
-  ctx: { projet_id?: unknown; mission_carte_action?: unknown },
+  ctx: { projet_id?: unknown; mission_carte_action?: unknown; mission_carte_document?: unknown },
   reel: ModeReelMissionCarte,
   o: { maintenant: number; horloge: () => number; projetId: string | null; nouvelId: () => string; adresseBrute: string | null },
 ): Promise<Sortie> {
@@ -209,8 +213,13 @@ async function executerReel(
     if (operation === 'proposer' && !o.adresseBrute) {
       return { status: 'error', source: SOURCE_REEL, message: 'Il manque l’adresse du terrain : demande-la (numéro, voie, commune) avant d’afficher le configurateur. Rien n’est débité.' };
     }
+    // BANQUE-DECLENCHEMENT-1 : un document demandé dans le message (M17 / M18, posé par index.ts) est coché d'office,
+    // avec ses prérequis ; un module non cochable ici n'est pas ajouté et sa raison est dite au modèle.
+    const documents = operation === 'proposer' ? documentsDuContexte(ctx.mission_carte_document) : [];
+    const doc = documents.length ? selectionDocumentMission(documents, impossibles) : null;
     const selection = operation === 'devis' && Array.isArray(input.modules)
       ? input.modules.filter((x): x is string => typeof x === 'string')
+      : doc ? doc.selection
       : selectionDuPack(typeof input.pack === 'string' && packMission(input.pack) ? input.pack : PACK_PAR_DEFAUT);
     const solde = await reel.lireSolde();
     const bloc = blocConfigurateur({
@@ -223,7 +232,8 @@ async function executerReel(
       status: 'ok', source: SOURCE_REEL,
       message: 'Configurateur affiché dans le chat. Les prix et le total viennent du catalogue et du calcul du devis : ne les recalcule pas. ' +
         'Invite l’utilisateur à cocher ses modules puis à cliquer « Valider la mission » ; rien n’est réservé ni débité avant sa confirmation explicite. ' +
-        (impossibles.length ? `Modules indisponibles ici : ${impossibles.map((i) => `${i.code} (${i.raison})`).join(', ')}. ` : ''),
+        (impossibles.length ? `Modules indisponibles ici : ${impossibles.map((i) => `${i.code} (${i.raison})`).join(', ')}. ` : '') +
+        (doc?.refus.length ? `Document demandé non disponible ici : ${doc.refus.join(' ')} ` : ''),
       data: {
         kind: 'mission_carte_v1', operation, simulation: false, mission_id: bloc.missionId, solde_jetons: solde,
         devis: {

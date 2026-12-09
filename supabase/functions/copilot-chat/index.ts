@@ -153,6 +153,8 @@ import { clarifierSourcesMarche, surfaceBienDuMessage } from './agent/sources-ma
 // CONFIG-1 : mission à la carte dans le chat, derrière COPILOT_MISSION_CARTE=actif (éteint : TOOLS, golden et registre inchangés).
 import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte, missionCartePertinente, OUTIL_MISSION_CARTE, outilsMissionCarte } from './agent/mission-carte.ts';
 import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
+// BANQUE-DECLENCHEMENT-1 : « prépare-moi un dossier banque / une brochure » → mission à la carte, M17 / M18 cochés.
+import { CLE_DOCUMENT_MISSION, OUTIL_DOCUMENT_MISSION, OUTILS_DOCUMENT_MISSION, consigneDocumentMission, demandeDocumentDuTour } from './agent/document-mission.ts';
 // MISSION-CARTE-2 : mode réel de la mission à la carte (solde credit_accounts, RPC MC-0, moteurs existants), même interrupteur.
 import { dependancesReelles } from './agent/mission-carte-reels.ts';
 // INTEGRATION-7 : commande d'images de commercialisation (IMAGES-1 § 8.2), derrière COPILOT_COMMANDE_IMAGES=actif (éteint : rien ne change).
@@ -12164,8 +12166,18 @@ async function runOrchestrator(params: {
   // tour de cadrage (agent/intention-mission.ts).
   const missionPossible = tools.some((tool) => tool.name === 'proposer_mission');
   const intentionMission = missionPossible ? detecterIntentionMission(userText) : { mission: false };
+  // BANQUE-DECLENCHEMENT-1 (09/12) : demande explicite d'un dossier banque (M17) ou d'une brochure (M18) → mission à la
+  // carte, seule offerte et imposée au premier tour ; le module est coché par le serveur (contexte du tour, jamais
+  // l'entrée du modèle). Interrupteur éteint, mode quick ou validation du configurateur : rien ne change.
+  const precedentUtilisateur = [...params.messages].reverse().filter((message) => message.role === 'user')[1];
+  const documentMission = !intentionMission.mission && !consigneMission ? demandeDocumentDuTour({
+    message: userText, messageUtilisateurPrecedent: precedentUtilisateur ? extractText(precedentUtilisateur.content) : null,
+    texteAssistantPrecedent, outilsDisponibles: availableTools.map((tool) => tool.name), lire: (k) => Deno.env.get(k),
+  }) : null;
+  (ctx as unknown as Record<string, unknown>)[CLE_DOCUMENT_MISSION] = documentMission ? documentMission.modules : null;
   let toolsDuTour = intentionMission.mission
     ? availableTools.filter((tool) => OUTILS_CADRAGE_MISSION.has(tool.name))
+    : documentMission ? availableTools.filter((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name))
     : tools;
   // Lot choix-cliquables : outils Studio au tour → la question d'habillage n'est jamais posée par le modèle.
   const systemStudio0 = studioAuTour ? `${system}\n\n${CONSIGNE_RENDU_STUDIO}` : system;
@@ -12176,9 +12188,11 @@ async function runOrchestrator(params: {
   const systemExtension = !intentionMission.mission && (maisonAuTour || parcoursMaisonEnCours) ? `${systemExtension0}\n\n${CONSIGNE_MAISON_NEUVE}` : systemExtension0;
   const systemTour = intentionMission.mission
     ? `${systemStudio}\n\n${consigneIntentionMission(intentionMission)}`
+    : documentMission ? `${system}\n\n${consigneDocumentMission(documentMission)}`
     : systemExtension;
   let missionProposee = false;
   let missionForcee = false;   // un seul tour imposé, même si l'outil échoue
+  let documentForce = false;   // BANQUE-DECLENCHEMENT-1 : un seul tour imposé sur mission_carte
   let renduForce = false;      // lot choix-cliquables : un seul tour imposé sur studio_lancer_rendu
   let extensionForcee = false; // LOT X3 : un seul tour imposé sur le parcours d'extension
   let maisonForcee = false;    // LOT G10b : un seul tour imposé sur le parcours de maison neuve
@@ -12279,6 +12293,8 @@ async function runOrchestrator(params: {
 
     const forcerMission = intentionMission.mission && !missionProposee && !missionForcee && iter >= 1;
     if (forcerMission) missionForcee = true;
+    const forcerDocument = Boolean(documentMission) && !documentForce && iter === 0 && toolsDuTour.some((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name));
+    if (forcerDocument) documentForce = true;
     // Lot choix-cliquables (incident du 06/11) : 3D préparée dans cette requête + rendu typé demandé, sans
     // appel à studio_lancer_rendu → tour IMPOSÉ sur l'outil (carte « Brief créatif » ou devis ; rien n'est lancé).
     // LOT X3 : demande d'extension (ou réponse au parcours) → premier tour IMPOSÉ sur l'outil (le serveur lit, calcule, affiche).
@@ -12304,12 +12320,13 @@ async function runOrchestrator(params: {
     const turn = await streamLLMTurn({
       model, system: systemTour, messages,
       tools: mode === 'quick' && rapportParcellaireAffiche ? [] : toolsDuTour,
-      toolChoice: forcerMission ? { type: 'tool', name: 'proposer_mission' }
+      toolChoice: forcerDocument ? { type: 'tool', name: OUTIL_DOCUMENT_MISSION }
+        : forcerMission ? { type: 'tool', name: 'proposer_mission' }
         : forcerExtension ? { type: 'tool', name: OUTIL_EXTENSION_MAISON }
         : forcerMaison ? { type: 'tool', name: OUTIL_MAISON_NEUVE }
         : forcerFilm ? { type: 'tool', name: lancementFilmAuTour ? 'studio_lancer_rendu' : OUTIL_PROPOSER_FILM }
         : forcerRendu || forcerPlans ? { type: 'tool', name: 'studio_lancer_rendu' } : undefined,
-      webBudget: webUnavailable || intentionMission.mission ? { search: 0, fetch: 0 }
+      webBudget: webUnavailable || intentionMission.mission || documentMission ? { search: 0, fetch: 0 }
         : { search: Math.max(0, WEB_LIMITS[mode].search - webSearches),
           fetch: Math.max(0, WEB_LIMITS[mode].fetch - webFetches) },
       maxTokens: budgetSortie(mode, tier),

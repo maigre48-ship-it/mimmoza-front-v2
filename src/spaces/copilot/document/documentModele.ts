@@ -72,7 +72,9 @@ const RE_ANNONCE_ACTION = new RegExp(
   'iu',
 );
 /** Jonction collée entre deux tours du modèle : ponctuation finale immédiatement suivie d'une majuscule. */
-const RE_JONCTION_COLLEE = /(?<=[.!?…:])(?=[A-ZÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ][a-zàâäéèêëîïôöùûüç])/u;
+// BANQUE-DECLENCHEMENT-1 : aussi un titre collé (« …l'analyse de marché.## Périmètre de l'étude ») ; avant, la ligne entière
+// (annonce + titre) était retirée et le titre perdu.
+const RE_JONCTION_COLLEE = /(?<=[.!?…:])(?=[A-ZÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ][a-zàâäéèêëîïôöùûüç]|#{1,3}\s)/u;
 const LONGUEUR_MAX_ANNONCE = 700;
 
 function derniereLignePhrase(segment: string): string {
@@ -195,6 +197,50 @@ export function dateLongue(iso: string | null | undefined): string {
   return new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Paris' });
 }
 
+// ── BANQUE-DECLENCHEMENT-1 (09/12) : la « Conclusion » du document n'est jamais une annonce de travail ─────────────
+// Constat de production (09/12, « Prépare-moi un dossier banque pour… ») : la « Conclusion » en tête du document
+// montrait « Je commence par résoudre l'adresse en parcelle cadastrale, puis j'enchaîne avec… ». sansBrouillonOutils
+// ne retire l'annonce que dans les premiers segments du texte et s'arrête au premier segment qui n'en est pas une
+// (« Parcelle trouvée. Je passe à l'étude… », « Je lance les analyses suivantes : … », annonce suivie d'une
+// présentation dans la même ligne…). Règle ajoutée, sur la conclusion elle-même : ses paragraphes de tête qui sont des
+// annonces sont retirés, puis ses phrases de tête qui en sont ; s'il ne reste rien, la conclusion est prise dans
+// « Ce qu'il faut retenir » (même règle que la bulle, resumeChat), sinon elle reste vide (aucun encadré).
+const RE_RETENIR = /^ce\s+qu['’]il\s+faut\s+retenir\b/i;
+const RE_ANNONCE_LARGE = /(?:^|[^\p{L}])(?:je|j['’])\s*(?:passe|m['’]occupe|continue|encha[îi]ne|r[ée]sous|lance|commence|vais|r[ée]cup[èe]re|interroge|consulte|compl[èe]te|poursuis)(?![\p{L}])[^.!?…]*(?:[.!?…]|$)/iu;
+
+/** Phrase de tête d'une conclusion qui n'est qu'une annonce de travail (première personne, aucun chiffre ni résultat). */
+function phraseAnnonce(phrase: string): boolean {
+  const p = phrase.trim();
+  if (!p || /\*\*|\d/.test(p)) return estAnnonceAction(p);
+  return estAnnonceAction(p) || (RE_ANNONCE_LARGE.test(p) && /^(?:je|j['’]|puis|ensuite|d['’]abord|maintenant|pour (?:cela|commencer))/i.test(p));
+}
+
+/**
+ * Paragraphe d'annonce : reconnu par estAnnonceAction, ou fait seulement de phrases d'annonce, ou court, sans chiffre ni
+ * gras ni tableau, et terminé par une annonce (« Parcelle trouvée. Je passe maintenant à l'étude de marché. »).
+ */
+function paragrapheAnnonce(p: string): boolean {
+  if (/^\s*(?:[-*•]\s|\d{1,2}[.)]\s|\||>|#)/.test(p)) return false;
+  const phrases = p.split(/(?<=[.!?…])\s+/).filter((x) => x.trim());
+  if (estAnnonceAction(p) || phrases.every((ph) => phraseAnnonce(ph))) return true;
+  return p.length <= 400 && !/\d|\*\*|\|/.test(p) && phraseAnnonce(phrases[phrases.length - 1] ?? '');
+}
+
+/** Conclusion sans ses annonces de travail de tête (paragraphes, puis phrases) ; '' s'il ne reste rien. */
+export function conclusionSansAnnonce(md: string): string {
+  const paras = md.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
+  while (paras.length && paragrapheAnnonce(paras[0])) paras.shift();
+  if (!paras.length) return '';
+  // Phrases de tête du premier paragraphe (sauf liste, tableau, citation ou titre : contenu structuré, gardé tel quel).
+  if (!/^\s*(?:[-*•]\s|\d{1,2}[.)]\s|\||>|#)/.test(paras[0])) {
+    const phrases = paras[0].split(/(?<=[.!?…])\s+/);
+    let k = 0;
+    while (k < phrases.length - 1 && phraseAnnonce(phrases[k])) k++;
+    if (k > 0) paras[0] = phrases.slice(k).join(' ');
+  }
+  return paras.join('\n\n');
+}
+
 /** Découpe une réponse Markdown en document. Mots inchangés ; seuls les titres sont nettoyés de leur numéro. */
 export function construireDocumentReponse(params: {
   texte: string;
@@ -207,18 +253,24 @@ export function construireDocumentReponse(params: {
   const type = typeDocument(params.question, md);
   const titre = titreDocument(params.question, blocs, type);
 
-  let conclusion = contenu(blocs[0]);
+  // BANQUE-DECLENCHEMENT-1 : la « Conclusion » n'est jamais une annonce de travail (voir conclusionSansAnnonce).
+  let conclusion = conclusionSansAnnonce(contenu(blocs[0]));
   const sections: SectionDocument[] = [];
   const reserves: string[] = [];
   const sources: string[] = [];
+  // Sans conclusion en tête : « Ce qu'il faut retenir » d'abord (même règle que la bulle, resumeChat), sinon la première
+  // section de conclusion (« Conclusion », « Synthèse », « Verdict »…), comme avant.
+  const retenir = conclusion ? -1 : blocs.findIndex((b, i) => i > 0 && RE_RETENIR.test(b.titre ?? '') && conclusionSansAnnonce(contenu(b)));
 
-  for (const b of blocs.slice(1)) {
+  for (const [i, b] of blocs.entries()) {
+    if (i === 0) continue;
     const c = contenu(b);
     const t = b.titre ?? '';
-    if (b.niveau === 1 && t === titre) { if (c) conclusion = conclusion ? `${conclusion}\n\n${c}` : c; continue; }
+    if (b.niveau === 1 && t === titre) { if (c) conclusion = conclusion ? `${conclusion}\n\n${c}` : conclusionSansAnnonce(c); continue; }
     if (RE_RESERVES.test(t)) { if (c) reserves.push(c); continue; }
     if (RE_SOURCES.test(t)) { if (c) sources.push(c); continue; }
-    if (!conclusion && RE_CONCLUSION.test(t) && c) { conclusion = c; continue; }
+    if (i === retenir) { conclusion = conclusionSansAnnonce(c); continue; }
+    if (!conclusion && retenir < 0 && RE_CONCLUSION.test(t) && conclusionSansAnnonce(c)) { conclusion = conclusionSansAnnonce(c); continue; }
     // Un sous-titre de niveau 3 sous une section reste DANS la section (pas de renumérotation).
     if (b.niveau === 3 && sections.length) {
       sections[sections.length - 1].markdown += `\n\n### ${t}\n${c}`;
