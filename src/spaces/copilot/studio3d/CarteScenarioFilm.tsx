@@ -18,6 +18,7 @@ import {
   DUREE_PLAN_MAX_S, DUREE_PLAN_MIN_S, PLANS_MAX, PLANS_MIN, empreinteScenario, type ScenarioFilm, type SujetPlan,
 } from '@/lib/studio/scenarioFilm';
 import { messageScenario } from '@/lib/studio/filmsChat';
+import { titreEnDirect } from '@/lib/studio/titreFilm';
 import { ajouterPlan, deplacerPlan, estRetouche, etatScenario, majPlan, marques, supprimerPlan, type CarteScenarios } from './scenarioFilmChat';
 import { envoyerCommandeStudio, useCommandesStudio } from './pontCommandesSite';
 import { projetIdChat } from './projetChat';
@@ -59,7 +60,8 @@ export function CarteScenarioFilm({ carte, messageId, onSend, compacte }: Props)
   const empreinte = useMemo(() => empreinteScenario(s), [s]);
   const appelApercu = `film-apercu-${messageId}-${empreinte}`;
   const apercu = useCommandesStudio((st) => st.parAppel[appelApercu]);
-  const changer = (n: ScenarioFilm) => setLocaux((l) => l.map((x, i) => (i === choix ? n : x)));
+  // FILM-EDITEUR-1 : titre accordé EN DIRECT (durée totale, format) — même règle que le serveur (titreAccorde, FILM-TITRE-1).
+  const changer = (n: ScenarioFilm) => setLocaux((l) => l.map((x, i) => (i === choix ? titreEnDirect(carte.propositions[i], x, n) : x)));
   const possibles = SUJETS_PLAN.filter((x) => carte.projet.sujets.includes(x));
   // UX-IMAGES-1 (défaut n° 1) : thèmes non choisis = « Mimmo choisit » par défaut (traces écrites au clic) — jamais bloquant.
   const manquants = habillageAvecDefauts(useHabillageProjet(), '').parDefaut;
