@@ -128,7 +128,7 @@ test('bout en bout : projet écrit (v2, propriétaire), travail enfilé au nom d
   const v = validerMessageBlocs({ version: 1, blocs: r.blocs });
   assert.ok(v.ok, JSON.stringify(v));
   assert.deepEqual(r.blocs.map((b) => b.type), ['synthese_financiere', 'texte', 'action']);
-  const action = (r.blocs[2] as { actions: Array<{ libelle: string; contexte: Record<string, unknown> }> }).actions[0];
+  const action = (r.blocs[2] as unknown as { actions: Array<{ libelle: string; contexte: Record<string, unknown> }> }).actions[0];
   assert.equal(action.libelle, LIBELLE_RETENIR_BILAN);
   assert.equal(action.contexte.retenir_bilan, RETENIR_BILAN);
   const texte = (r.blocs[1] as { markdown: string }).markdown;
