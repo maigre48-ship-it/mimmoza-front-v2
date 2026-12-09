@@ -1,0 +1,26 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "document.21853",
+   "geometry": null,
+   "properties": {
+    "gid": 21853,
+    "id": "e5bdd76ef742f32cf7e8df73f161b034",
+    "grid_name": "64102",
+    "grid_title": "BAYONNE",
+    "name": "64102_PLU_20250927",
+    "gpu_doc_id": "e5bdd76ef742f32cf7e8df73f161b034",
+    "gpu_status": "production",
+    "gpu_timestamp": "2025-10-08T09:37:39.292Z",
+    "partition": "DU_64102",
+    "du_type": "PLU"
+   }
+  }
+ ],
+ "totalFeatures": 1,
+ "numberMatched": 1,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-09T18:33:16.472Z"
+}

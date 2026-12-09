@@ -1,0 +1,14 @@
+{
+ "version": "parcours-banc-2",
+ "source": "SIMULÉES POUR LE BANC — réponses de l'utilisateur prévues par la mission PARCOURS-MISSION-1 (§ 4 : « Réponse de l'utilisateur pour Lyon simulée (« R+3 », non vérifiée au PLU-H) »). Aucun appel au modèle, aucune dépense. Elles ne valent jamais donnée réelle : un résultat obtenu avec elles est marqué « après réponse simulée » dans la sortie du banc.",
+ "regle": "Le banc ne simule JAMAIS un prix (ni prix de vente, ni prix du terrain) : une question de prix reste une question. Seules les réponses listées ici sont rejouées, et seulement si la mission pose exactement ce champ ; la valeur est lue par le code de la branche (valeurDuChamp de mission-carte-saisie.ts), comme une réponse dans le chat.",
+ "reponses": [
+  {
+   "cas": "lyon3-EM0156",
+   "champ": "hauteur_ou_niveaux",
+   "texte": "R+3",
+   "statut": "SIMULÉE pour le banc",
+   "pourquoi": "le PLU-H lu par Mimmoza ne donne pas de hauteur pour la zone UPr1 ; réponse prévue par la mission PARCOURS-MISSION-1 (décision D-2 d'Albé du 09/12 : hauteur / niveaux saisis), non vérifiée au PLU-H"
+  }
+ ]
+}

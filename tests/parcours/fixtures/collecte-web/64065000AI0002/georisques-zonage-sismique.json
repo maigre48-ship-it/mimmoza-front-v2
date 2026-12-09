@@ -1,0 +1,23 @@
+{
+ "results": 2,
+ "page": 1,
+ "total_pages": 1,
+ "data": [
+  {
+   "code_insee": "64495",
+   "libelle_commune": "SAINT-PEE-SUR-NIVELLE",
+   "code_zone": "3",
+   "zone_sismicite": "3 - MODEREE"
+  },
+  {
+   "code_insee": "64065",
+   "libelle_commune": "ASCAIN",
+   "code_zone": "3",
+   "zone_sismicite": "3 - MODEREE"
+  }
+ ],
+ "response_code": 200,
+ "message": null,
+ "next": null,
+ "previous": null
+}

@@ -1,0 +1,170 @@
+{
+ "version": "parcours-banc-2-collecte-web-1",
+ "idu": "64065000AI0002",
+ "code_insee": "64065",
+ "point_retenu": {
+  "lon": -1.6210815,
+  "lat": 43.3478765
+ },
+ "point_choisi": "centre géométrique du contour transcrit (le point « DVF » de parcelles.json, 43.3434 / -1.6203, est HORS de la parcelle, ≈ 500 m au sud)",
+ "contenance_m2": 2283,
+ "partition": "DU_64065",
+ "collecte": "WebFetch (outil de lecture web de Claude), 09/12/2026 : champs TRANSCRITS par l'outil (aucun octet brut, donc aucune empreinte SHA-256) ; géométries des couches GPU non transcrites",
+ "collecte_terminee_le": "2026-12-09T18:40:00Z",
+ "statut": "collectee",
+ "completude": "PARTIELLE (voir non_collecte et les erreurs ; statut « collectee » exigé par essai-reel-urba.ts)",
+ "non_collecte": {
+  "gpu-zone-urba-parcelle": "NON COLLECTÉ : l'URL portant le contour de la parcelle dépasse la longueur admise par l'outil de lecture web",
+  "gpu-prescription-lin/-pct, gpu-info-lin/-pct, gpu-assiette-sup-l/-p, gpu-secteur-cc": "NON COLLECTÉ (URL du contour trop longue ; couches linéaires et ponctuelles non relevées au point)",
+  "bdtopo-troncons, cadastre-voisines, merimee-bande-p*, georisques-rapport, georisques-icpe, georisques-ssp(-casias), georisques-gaspar-pprt/pprm": "NON COLLECTÉ : réponses volumineuses (géométries, listes) que l'outil de lecture web ne transcrit pas fidèlement"
+ },
+ "reponses": [
+  {
+   "nom": "cadastre-idu",
+   "source": "API Carto cadastre (IGN)",
+   "url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=64065&section=AI&numero=0002",
+   "date": "2026-12-09T18:32:27.006Z",
+   "statut_http": 200,
+   "fichier": "cadastre-idu.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "gpu-municipality",
+   "source": "Géoportail de l'urbanisme via API Carto (IGN)",
+   "url": "https://apicarto.ign.fr/api/gpu/municipality?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B-1.6210815%2C43.3478765%5D%7D",
+   "date": "2026-12-09T18:33:14.237Z",
+   "statut_http": 200,
+   "fichier": "gpu-municipality.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "gpu-document",
+   "source": "Géoportail de l'urbanisme via API Carto (IGN)",
+   "url": "https://apicarto.ign.fr/api/gpu/document?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B-1.6210815%2C43.3478765%5D%7D",
+   "date": "2026-12-09T18:33:15.215Z",
+   "statut_http": 200,
+   "fichier": "gpu-document.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "gpu-zone-urba",
+   "source": "Géoportail de l'urbanisme via API Carto (IGN)",
+   "url": "https://apicarto.ign.fr/api/gpu/zone-urba?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B-1.6210815%2C43.3478765%5D%7D",
+   "date": "2026-12-09T18:33:14.997Z",
+   "statut_http": 200,
+   "fichier": "gpu-zone-urba.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "gpu-prescription-surf",
+   "source": "Géoportail de l'urbanisme via API Carto (IGN)",
+   "url": "https://apicarto.ign.fr/api/gpu/prescription-surf?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B-1.6210815%2C43.3478765%5D%7D",
+   "date": "2026-12-09T18:35:40.717Z",
+   "statut_http": 200,
+   "fichier": "gpu-prescription-surf.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "relevé AU POINT (collecter-reel.mjs l'interroge sur le CONTOUR : URL trop longue pour l'outil de lecture web)"
+  },
+  {
+   "nom": "gpu-info-surf",
+   "source": "Géoportail de l'urbanisme via API Carto (IGN)",
+   "url": "https://apicarto.ign.fr/api/gpu/info-surf?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B-1.6210815%2C43.3478765%5D%7D",
+   "date": "2026-12-09T18:35:40.739Z",
+   "statut_http": 200,
+   "fichier": "gpu-info-surf.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "relevé AU POINT (collecter-reel.mjs l'interroge sur le CONTOUR : URL trop longue pour l'outil de lecture web)"
+  },
+  {
+   "nom": "gpu-assiette-sup-s",
+   "source": "Géoportail de l'urbanisme via API Carto (IGN)",
+   "url": "https://apicarto.ign.fr/api/gpu/assiette-sup-s?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B-1.6210815%2C43.3478765%5D%7D",
+   "date": "2026-12-09T18:35:43.346Z",
+   "statut_http": 200,
+   "fichier": "gpu-assiette-sup-s.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "relevé AU POINT (collecter-reel.mjs l'interroge sur le CONTOUR : URL trop longue pour l'outil de lecture web)"
+  },
+  {
+   "nom": "georisques-rga",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/rga?latlon=-1.6210815,43.3478765",
+   "date": "2026-12-09T18:37:00Z",
+   "statut_http": 200,
+   "fichier": "georisques-rga.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "georisques-zonage-sismique",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/zonage_sismique?latlon=-1.6210815,43.3478765",
+   "date": "2026-12-09T18:37:00Z",
+   "statut_http": 200,
+   "fichier": "georisques-zonage-sismique.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "georisques-cavites",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/cavites?latlon=-1.6210815,43.3478765&rayon=500",
+   "date": "2026-12-09T18:38:00Z",
+   "statut_http": 200,
+   "fichier": "georisques-cavites.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "georisques-ssp-sis",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/ssp/conclusions_sis?latlon=-1.6210815,43.3478765&rayon=500&page_size=50",
+   "date": "2026-12-09T18:38:00Z",
+   "statut_http": 200,
+   "fichier": "georisques-ssp-sis.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "georisques-gaspar-pprn-commune",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/gaspar/pprn?codeInsee=64065&page=0&page_size=50",
+   "date": "2026-12-09T18:37:30Z",
+   "statut_http": null,
+   "fichier": null,
+   "octets": null,
+   "sha256": null,
+   "erreur": "REFUSÉ : erreur client du site via l'outil de lecture web (aucune réponse enregistrée)"
+  },
+  {
+   "nom": "georisques-gaspar-pprn-point",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/gaspar/pprn?latitude=43.3478765&longitude=-1.6210815&page=0&page_size=50",
+   "date": "2026-12-09T18:37:30Z",
+   "statut_http": null,
+   "fichier": null,
+   "octets": null,
+   "sha256": null,
+   "erreur": "REFUSÉ : erreur client du site via l'outil de lecture web (aucune réponse enregistrée)"
+  }
+ ],
+ "repris_de_64065000AP0350": "Réponses de la collecte RÉELLE du 02/12/2026 de 64065000AP0350 (C:\\Users\\maigr\\Dev\\_urba-reel\\64065000AP0350) dont l'URL est IDENTIQUE pour AI0002 (même commune 64065, même PLU 64065_PLU_20230204, même document GPU 8152f0266f862e0280dbea7f8e2a0794 — vérifié ci-dessus par gpu-document) : gpu-documents-partition, gpu-details, règlement écrit et OAP (texte des pages), georisques-radon, georisques-gaspar-risques. Ajoutées au dossier de rejeu par scripts/parcours/preparer-collecte-web.mjs ; jamais copiées dans le dépôt (volume)."
+}

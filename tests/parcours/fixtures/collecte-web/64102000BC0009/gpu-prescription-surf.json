@@ -1,0 +1,35 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "prescription_surf.12404246",
+   "geometry": null,
+   "properties": {
+    "gid": 12404246,
+    "gpu_doc_id": "e5bdd76ef742f32cf7e8df73f161b034",
+    "gpu_status": "production",
+    "gpu_timestamp": "2025-10-08T09:37:39.292Z",
+    "partition": "DU_64102",
+    "libelle": "Secteur diversite sociale",
+    "txt": "Secteur 3",
+    "typepsc": "17",
+    "nomfic": "64102_prescription_surf_17_00_20250215.pdf",
+    "urlfic": "",
+    "insee": null,
+    "datappro": null,
+    "datvalid": "20180310",
+    "idurba": "64102_PLU_20250927",
+    "stypepsc": "00",
+    "idpsc": null,
+    "lib_idpsc": "",
+    "nature": null,
+    "symbole": null
+   }
+  }
+ ],
+ "totalFeatures": 1,
+ "numberMatched": 1,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-09T18:35:41.948Z"
+}

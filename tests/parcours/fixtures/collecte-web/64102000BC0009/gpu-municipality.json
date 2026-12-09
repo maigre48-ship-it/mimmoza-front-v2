@@ -1,0 +1,22 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "municipality.14288117",
+   "geometry": null,
+   "properties": {
+    "gid": 14288117,
+    "insee": "64102",
+    "name": "BAYONNE",
+    "is_rnu": false,
+    "is_deleted": false,
+    "is_coastline": true
+   }
+  }
+ ],
+ "totalFeatures": 1,
+ "numberMatched": 1,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-09T18:33:14.240Z"
+}

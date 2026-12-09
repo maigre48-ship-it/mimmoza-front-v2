@@ -1,5 +1,11 @@
 // scripts/parcours/banc.ts — PARCOURS-BANC-1 (lot PC-L de PARCOURS-COMPLET-1)
 // =============================================================================
+// PARCOURS-BANC-2 : le banc mesure la mission avec les MÊMES options que la production (accès cadastre par réponses API
+// Carto ENREGISTRÉES, repli ECLN selon l'interrupteur) et dans un second mode « interrupteurs allumés »
+// (COPILOT_MISSION_REPLI_ECLN, COPILOT_MISSION_ASYNC si la branche les porte) ; il DÉTECTE ce que la branche mesurée sait
+// faire (exports présents) et le dit ; il rejoue les réponses de l'utilisateur SIMULÉES pour le banc
+// (tests/parcours/fixtures/modele/reponses-utilisateur.json : hauteur « R+3 » pour Lyon 3e ; jamais de prix).
+//
 // Banc « Parcours complet » : rejoue la MISSION À LA CARTE avec ses VRAIS exécutants (executeursReels, prealablesReels,
 // executerMission, devis de la grille active, port de facturation en mémoire) sur des parcelles réelles, note chaque
 // étape (réussi / question / échec / hors mission / PC d'Albé requis / non rejouable) et CALCULE le score « Parcours
@@ -11,12 +17,15 @@
 //     definirFetchPourTests) ; mise en forme du chat recopiée de summarizeDvfDedicated (copilot-chat/index.ts) ;
 //   · urbanisme : synthèse figée (rejeu hors ligne de la collecte réelle), ou rejouée par la branche (--urba-rejeu) ;
 //   · Géorisques : réponses brutes figées, mises en forme par le banc (comme l'essai PARCOURS-COMPLET-1) ;
-//   · décisions du modèle : SIMULÉES (tests/parcours/fixtures/modele/decisions.json) ; aucune réponse de l'utilisateur
-//     n'est inventée (une question reste une question).
+//   · cadastre (API Carto) : réponses enregistrées (fixtures/cadastre-api/reponses.json), servies par URL ;
+//   · décisions du modèle : SIMULÉES (tests/parcours/fixtures/modele/decisions.json) ; réponses de l'utilisateur :
+//     SIMULÉES pour le banc et listées (modele/reponses-utilisateur.json) ; hors de cette liste, une question reste une
+//     question (jamais de prix simulé).
 //
 // Usage (racine du dépôt, Node 22) :
 //   node --experimental-transform-types --no-warnings --import ./supabase/functions/copilot-chat/__outils__/deno-node.mjs \
 //        --import ./scripts/crochets-tests.mjs scripts/parcours/banc.ts [--sortie <fichier.json>] [--urba-rejeu <dossier>] [--json]
+//        [--mode production|allumes]   (par défaut : les deux modes)
 // =============================================================================
 
 import './banc-horloge.ts';
@@ -28,7 +37,8 @@ import { gunzipSync } from 'node:zlib';
 import { calculerDevisMission } from '../../supabase/functions/_shared/billing/mission.ts';
 import { VERSION_GRILLE, MODULES_MISSION, type CodeModule } from '../../supabase/functions/_shared/billing/catalogue.ts';
 import { messageValidation } from '../../supabase/functions/_shared/mission-carte/configurateur.ts';
-import { PortFacturationMemoire, executerMission, type RapportExecution } from '../../supabase/functions/_shared/mission-carte/execution.ts';
+import * as execution from '../../supabase/functions/_shared/mission-carte/execution.ts';
+import { PortFacturationMemoire, executerMission, type RapportExecution, type ResultatModule, type Executeurs } from '../../supabase/functions/_shared/mission-carte/execution.ts';
 import { blocsDuRapport } from '../../supabase/functions/_shared/mission-carte/recapitulatif.ts';
 import { blocContraintes } from '../../supabase/functions/_shared/urbanisme/bloc.ts';
 import { etudePourChat } from '../../supabase/functions/_shared/marche/blocEtudeMarche.ts';
@@ -187,6 +197,92 @@ export function outilsSimules(c: CasBanc, entree: 'parcours' | 'identifiant', ap
   };
 }
 
+// ── PARCOURS-BANC-2 : capacités de la branche mesurée, options de production, réponses simulées ─────────────────
+
+export type ModeBanc = 'production' | 'allumes';
+export const MODES: readonly ModeBanc[] = ['production', 'allumes'];
+export const LIBELLE_MODE: Readonly<Record<ModeBanc, string>> = { production: 'production actuelle', allumes: 'interrupteurs allumés' };
+
+/** Ce que la branche mesurée sait faire, lu dans SES fichiers et SES exports (rien n'est supposé). */
+export interface Capacites {
+  /** PARCOURS-MISSION-1 (PC-A) : M01 par référence cadastrale (option `chercherCadastre`, branchée en production par défaut). */
+  readonly cadastre: boolean;
+  /** PARCOURS-MISSION-1 (PC-B) : repli ECLN de M13 derrière COPILOT_MISSION_REPLI_ECLN (éteint par défaut). */
+  readonly repliEcln: boolean;
+  /** PARCOURS-ASYNC-1 : exécution de fond derrière COPILOT_MISSION_ASYNC (éteint par défaut). */
+  readonly async: boolean;
+  /** Lecture d'une réponse de l'utilisateur (valeurDuChamp) : permet de rejouer les réponses SIMULÉES pour le banc. */
+  readonly reponses: boolean;
+  /** PARCOURS-PONT-1 : pont mission → projet présent ; `pontRaccorde` : appelé par la mission. */
+  readonly pont: boolean;
+  readonly pontRaccorde: boolean;
+  /** Phrases lisibles (« présent / absent », et pourquoi). */
+  readonly constats: readonly string[];
+}
+
+type FnValeurChamp = (champ: string, texte: string) => unknown;
+let valeurDuChampBranche: FnValeurChamp | null = null;
+
+const CHEMINS = {
+  reels: 'supabase/functions/copilot-chat/agent/mission-carte-reels.ts',
+  cadastre: 'supabase/functions/_shared/mission-carte/parcelle-cadastrale.ts',
+  fond: 'supabase/functions/_shared/mission-file/fond.ts',
+  saisie: 'supabase/functions/copilot-chat/agent/mission-carte-saisie.ts',
+  pont: 'supabase/functions/_shared/projet/pontMission.ts',
+  agent: 'supabase/functions/copilot-chat/agent',
+} as const;
+
+export async function detecterCapacites(racine = RACINE): Promise<Capacites> {
+  const lire = (rel: string) => (existsSync(join(racine, rel)) ? readFileSync(join(racine, rel), 'utf8') : '');
+  const srcReels = lire(CHEMINS.reels);
+  const cadastre = existsSync(join(racine, CHEMINS.cadastre)) && /chercherCadastre/.test(srcReels);
+  const repliEcln = typeof (reels as Obj).repliEclnActif === 'function';
+  const async = existsSync(join(racine, CHEMINS.fond)) && typeof (execution as Obj).TravailEnFile === 'function' && /COPILOT_MISSION_ASYNC/.test(lire(CHEMINS.fond));
+  valeurDuChampBranche = null;
+  if (existsSync(join(racine, CHEMINS.saisie))) {
+    const m = await import(pathToFileURL(join(racine, CHEMINS.saisie)).href) as Obj;
+    if (typeof m.valeurDuChamp === 'function') valeurDuChampBranche = m.valeurDuChamp as FnValeurChamp;
+  }
+  const pont = existsSync(join(racine, CHEMINS.pont));
+  const dossierAgent = join(racine, CHEMINS.agent);
+  const pontRaccorde = pont && existsSync(dossierAgent) && readdirSync(dossierAgent).filter((f) => /^mission-carte.*\.ts$/.test(f) && !f.endsWith('.test.ts'))
+    .some((f) => /pontMission/.test(readFileSync(join(dossierAgent, f), 'utf8')));
+  const c = (ok: boolean, oui: string, non: string) => (ok ? `présent — ${oui}` : `absent — ${non}`);
+  return {
+    cadastre, repliEcln, async, reponses: valeurDuChampBranche !== null, pont, pontRaccorde,
+    constats: [
+      `Accès cadastre de la mission (chercherCadastre) : ${c(cadastre, 'branché en production par défaut : mesuré dans les deux modes (réponses API Carto enregistrées)', 'M01 passe par le géocodeur seul')}`,
+      `Repli ECLN de M13 (COPILOT_MISSION_REPLI_ECLN) : ${c(repliEcln, 'éteint en « production actuelle », allumé en « interrupteurs allumés »', 'M13 demande le prix quand DVF ne donne pas de neuf')}`,
+      `Mission de fond (COPILOT_MISSION_ASYNC) : ${c(async, 'option `fond` passée à executerMission en « interrupteurs allumés » ; sans effet tant que les modules moteur restent « bientôt » dans la grille', 'mission synchrone')}`,
+      `Réponse de l'utilisateur (valeurDuChamp) : ${c(valeurDuChampBranche !== null, 'réponses SIMULÉES pour le banc rejouées (modele/reponses-utilisateur.json)', 'aucune réponse rejouée')}`,
+      `Pont mission → projet (pontMission.ts) : ${pont ? (pontRaccorde ? 'présent et raccordé à la mission' : 'présent mais NON raccordé à la mission (aucun effet mesurable)') : 'absent'}`,
+    ],
+  };
+}
+
+/** Réponses API Carto enregistrées, servies par URL (paramètres triés). Une URL absente : NON REJOUABLE (jamais inventée). */
+const cleUrl = (url: string): string => {
+  const u = new URL(url);
+  const q = [...u.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b));
+  return `${u.origin}${u.pathname}?${q.map(([k, v]) => `${k}=${v}`).join('&')}`;
+};
+let cadastreEnregistre: Map<string, unknown> | null = null;
+export function chercherCadastreEnregistre(appels: Appel[]): (url: string) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }> {
+  if (!cadastreEnregistre) {
+    const f = lireJson(join(FIXTURES, 'cadastre-api', 'reponses.json')) as { reponses: Record<string, { corps: unknown }> };
+    cadastreEnregistre = new Map(Object.entries(f.reponses).map(([u, r]) => [cleUrl(u), r.corps]));
+  }
+  return async (url) => {
+    const corps = cadastreEnregistre!.get(cleUrl(url));
+    appels.push({ outil: 'api_carto_cadastre', entree: url.slice(0, 160), issue: corps !== undefined ? 'ok (réponse enregistrée)' : `${NON_REJOUABLE} : réponse non enregistrée` });
+    if (corps === undefined) throw new Error(`${NON_REJOUABLE} : réponse API Carto non enregistrée (${url})`);
+    return { ok: true, status: 200, json: async () => structuredClone(corps) };
+  };
+}
+
+export interface ReponseSimulee { readonly cas: string; readonly champ: string; readonly texte: string; readonly statut: string }
+const reponsesSimulees = (): ReponseSimulee[] => (lireJson(join(FIXTURES, 'modele', 'reponses-utilisateur.json')) as { reponses: ReponseSimulee[] }).reponses;
+
 // ── Notation des étapes ──────────────────────────────────────────────────────
 
 const executantDe = (code: string): string | null => (MODULES_MISSION.find((m) => m.code === code) as { executant?: string } | undefined)?.executant ?? null;
@@ -231,14 +327,28 @@ export function noterEtapes(r: RapportExecution, selection: readonly string[], s
 // ── Mission rejouée ──────────────────────────────────────────────────────────
 
 export interface DetailMission extends MissionRejouee {
+  readonly mode: ModeBanc;
   readonly adresseValidee: string;
   readonly journal: readonly string[];
   readonly appels: readonly Appel[];
   readonly dureeMs: number;
   readonly question: string | null;
+  /** PARCOURS-BANC-2 : réponse SIMULÉE rejouée (la mission attendait ce champ) ; null sinon. */
+  readonly reponseSimulee: { readonly champ: string; readonly texte: string; readonly question: string; readonly statutAvant: string } | null;
 }
 
-async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: readonly string[], urbaRejeu: string | null): Promise<DetailMission> {
+/** Options de la mission selon le mode (les mêmes que dependancesReelles en production, interrupteurs éteints par défaut). */
+export interface OptionsMode { readonly chercherCadastre: boolean; readonly repliEcln: boolean; readonly fond: boolean }
+export function optionsDuMode(mode: ModeBanc, k: Capacites): OptionsMode {
+  return {
+    chercherCadastre: k.cadastre, // branché par défaut en production (dependancesReelles : chercherReseau)
+    repliEcln: k.repliEcln && mode === 'allumes', // COPILOT_MISSION_REPLI_ECLN éteint par défaut
+    fond: k.async && mode === 'allumes', // COPILOT_MISSION_ASYNC éteint par défaut
+  };
+}
+
+async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: readonly string[], urbaRejeu: string | null, mode: ModeBanc, k: Capacites): Promise<DetailMission> {
+  const o = optionsDuMode(mode, k);
   const selection = MODULES_MISSION.filter((m) => m.statutOffre === 'disponible').map((m) => m.code) as CodeModule[];
   const devis = calculerDevisMission(selection.map((code) => ({ code })), { maintenant: INSTANT_BANC });
   const adresse = entree === 'parcours' ? (c.adresse_reelle ?? c.adresse_rejeu ?? c.idu) : c.idu;
@@ -250,13 +360,38 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
   const appeler = outilsSimules(c, entree, appels, urbaRejeu);
   const port = new PortFacturationMemoire(5000, () => INSTANT_BANC);
   const t0 = performance.now();
-  const prealables = typeof (reels as Obj).prealablesReels === 'function' ? reels.prealablesReels(appeler) : undefined;
-  const r = await executerMission({
-    devis, validation, executeurs: reels.executeursReels({ appeler, adresse }), port, maintenant: INSTANT_BANC,
+  const prealables = typeof (reels as Obj).prealablesReels === 'function'
+    ? (reels.prealablesReels as (a: AppelerOutil, x?: { repliEcln?: boolean }) => ReturnType<typeof reels.prealablesReels>)(appeler, o.repliEcln ? { repliEcln: true } : {})
+    : undefined;
+  // Résultats rendus par les exécutants : relus comme « données de reprise » si la mission attend une réponse.
+  const rendus = new Map<CodeModule, ResultatModule>();
+  const bruts = (reels.executeursReels as (x: Obj) => Executeurs)({ appeler, adresse, ...(o.chercherCadastre ? { chercherCadastre: chercherCadastreEnregistre(appels) } : {}) });
+  const executeurs: Executeurs = Object.fromEntries(Object.entries(bruts).map(([code, ex]) => [code, async (ctx: Parameters<NonNullable<Executeurs[CodeModule]>>[0]) => {
+    const r = await ex!(ctx);
+    rendus.set(code as CodeModule, r);
+    return r;
+  }]));
+  const commun = {
+    devis, executeurs, port, maintenant: INSTANT_BANC,
     delaiModuleMs: outilMission.DELAI_MODULE_MS, echeance: INSTANT_BANC + outilMission.DUREE_MAX_MISSION_MS,
     horloge: () => INSTANT_BANC + (performance.now() - t0),
     ...(prealables ? { prealables } : {}),
-  });
+    ...(o.fond ? { fond: { avantLivraison: async () => {} } } : {}),
+  };
+  const r1 = await executerMission({ ...commun, validation } as never);
+  let r: RapportExecution = r1;
+  let reponseSimulee: DetailMission['reponseSimulee'] = null;
+  // PARCOURS-BANC-2 : réponse SIMULÉE pour le banc, seulement si la mission attend exactement ce champ.
+  const sim = r1.statut === 'en_attente_saisie' && r1.saisie && valeurDuChampBranche && typeof (execution as Obj).reprendreMission === 'function'
+    ? reponsesSimulees().find((x) => x.cas === c.cle && x.champ === r1.saisie!.champ) : undefined;
+  if (sim && r1.saisie) {
+    const valeur = valeurDuChampBranche!(sim.champ, sim.texte);
+    if (valeur !== null && valeur !== undefined) {
+      const livres = new Map([...rendus].filter(([code]) => port.etat(code)?.statut === 'livre'));
+      r = await execution.reprendreMission({ ...commun, saisies: { [sim.champ]: valeur }, livres } as never);
+      reponseSimulee = { champ: sim.champ, texte: sim.texte, question: r1.saisie.question, statutAvant: r1.statut };
+    }
+  }
   const dureeMs = Math.round(performance.now() - t0);
   const etapes = noterEtapes(r, devis.lignes.map((l) => String(l.code)), surPc);
   const d = (r.donneesLivrees ?? {}) as Record<string, Obj | undefined>;
@@ -264,13 +399,14 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
   // Dossier banque du site, depuis la conversation (comme le bouton « Dossier banque ») : statut de la page de garde.
   let garde: MissionRejouee['mesures']['gardeDossierBanque'] = null;
   try {
-    const blocs = blocsDuRapport(devis, r, { fictif: false, missionId });
-    const projet = projetMissionDuRapport(r.donneesLivrees);
-    const sortie = { status: 'ok', source: 'mission-carte', data: { kind: 'mission_carte_v1', operation: 'valider', simulation: false, ...(projet ? { projet_mission: projet } : {}), mimmoza_blocs: { version: 1, blocs } } };
-    const conv: MessageProjet[] = [
-      { role: 'user', text: `Fais-moi le dossier complet de ${adresse}` },
-      { role: 'assistant', text: 'Mission exécutée.', status: 'complete', createdAt: '2026-12-09T10:00:00Z', blocs: { version: 1, blocs }, toolCalls: [{ id: 'tc', name: 'mission_carte', status: 'success', output: sortie }] } as MessageProjet,
-    ];
+    const messageDe = (rap: RapportExecution, i: number): MessageProjet => {
+      const blocs = blocsDuRapport(devis, rap, { fictif: false, missionId });
+      const projet = projetMissionDuRapport(rap.donneesLivrees);
+      const sortie = { status: 'ok', source: 'mission-carte', data: { kind: 'mission_carte_v1', operation: 'valider', simulation: false, ...(projet ? { projet_mission: projet } : {}), mimmoza_blocs: { version: 1, blocs } } };
+      return { role: 'assistant', text: 'Mission exécutée.', status: 'complete', createdAt: `2026-12-09T10:0${i}:00Z`, blocs: { version: 1, blocs }, toolCalls: [{ id: `tc${i}`, name: 'mission_carte', status: 'success', output: sortie }] } as MessageProjet;
+    };
+    const conv: MessageProjet[] = [{ role: 'user', text: `Fais-moi le dossier complet de ${adresse}` }, messageDe(r1, 0)];
+    if (reponseSimulee) conv.push({ role: 'user', text: reponseSimulee.texte }, messageDe(r, 1));
     const textes = textesDuDocument(dossierBanqueDepuisProjet(donneesProjetDepuisConversation(conv), '2026-12-09')).join('\n');
     const m = /Statut du dossier : (bilan calculé|bilan à compléter|bilan non renseigné)/.exec(textes);
     garde = (m?.[1] ?? null) as typeof garde;
@@ -279,7 +415,8 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
   return {
     cas: c.cle, entree, adresseReelle: entree === 'parcours' && !!c.adresse_reelle, statutMission: r.statut, etapes,
     mesures: { sdpM03: nb(d.M03?.sdp_brute_m2), prixNeufM05: nb(d.M05?.prixNeufM2), gardeDossierBanque: garde },
-    adresseValidee: adresse, journal: r.journal, appels, dureeMs, question: r.saisie?.question ?? null,
+    mode, adresseValidee: adresse, journal: reponseSimulee ? [...r1.journal, `réponse SIMULÉE pour le banc (${reponseSimulee.champ}) : « ${reponseSimulee.texte} »`, ...r.journal] : r.journal,
+    appels, dureeMs, question: r.saisie?.question ?? null, reponseSimulee,
   };
 }
 
@@ -311,6 +448,9 @@ export function tailleFixtures(): number {
 
 export interface ResultatBanc {
   readonly banc: string;
+  readonly mode: ModeBanc;
+  readonly options: OptionsMode;
+  readonly capacites: Capacites;
   readonly instant: string;
   readonly grille: string;
   readonly modulesOuverts: readonly string[];
@@ -319,22 +459,24 @@ export interface ResultatBanc {
   readonly score: Score;
 }
 
-export async function lancerBanc(o: { urbaRejeu?: string | null } = {}): Promise<ResultatBanc> {
+export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc } = {}): Promise<ResultatBanc> {
+  const mode = o.mode ?? 'production';
   const cas = (lireJson(join(FIXTURES, 'parcelles.json')).cas as CasBanc[]);
   const { constats, surPc } = lireConstats();
+  const capacites = await detecterCapacites();
   const log = console.log;
   console.log = () => {}; // le moteur DVF écrit une ligne par commune lue : sortie du banc lisible
   const missions: DetailMission[] = [];
   try {
     for (const c of cas) {
-      missions.push(await rejouer(c, 'parcours', surPc, o.urbaRejeu ?? null));
-      missions.push(await rejouer(c, 'identifiant', surPc, o.urbaRejeu ?? null));
+      missions.push(await rejouer(c, 'parcours', surPc, o.urbaRejeu ?? null, mode, capacites));
+      missions.push(await rejouer(c, 'identifiant', surPc, o.urbaRejeu ?? null, mode, capacites));
     }
   } finally { console.log = log; }
   const ouverts = MODULES_MISSION.filter((m) => m.statutOffre === 'disponible').map((m) => String(m.code));
   return {
-    banc: 'parcours-banc-1', instant: new Date(INSTANT_BANC).toISOString(), grille: VERSION_GRILLE, modulesOuverts: ouverts, constats,
-    missions, score: calculerScore(missions, constats, ouverts),
+    banc: 'parcours-banc-2', mode, options: optionsDuMode(mode, capacites), capacites, instant: new Date(INSTANT_BANC).toISOString(), grille: VERSION_GRILLE,
+    modulesOuverts: ouverts, constats, missions, score: calculerScore(missions, constats, ouverts),
   };
 }
 
@@ -348,22 +490,35 @@ export function tableauEtapes(r: ResultatBanc): string {
   return l.join('\n') + `\nLégende : ${Object.entries(SIGLE).map(([k, v]) => `${v} = ${LIBELLE_NOTE[k as NoteEtape]}`).join(' · ')}`;
 }
 
-async function principal(): Promise<void> {
-  const argv = process.argv.slice(2);
-  const val = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] ?? null : null; };
-  const r = await lancerBanc({ urbaRejeu: val('--urba-rejeu') ? resolve(val('--urba-rejeu')!) : null });
-  const sortie = val('--sortie');
-  if (sortie) writeFileSync(resolve(sortie), JSON.stringify(r, null, 1));
-  if (argv.includes('--json')) { console.log(JSON.stringify(r, null, 1)); return; }
-  console.log(`Banc « Parcours complet » — grille ${r.grille} — modules ouverts : ${r.modulesOuverts.join(', ')}\n`);
+function afficher(r: ResultatBanc): void {
+  console.log(`\n=== Mode « ${LIBELLE_MODE[r.mode]} » — options : cadastre ${r.options.chercherCadastre ? 'oui' : 'non'}, repli ECLN ${r.options.repliEcln ? 'oui' : 'non'}, mission de fond ${r.options.fond ? 'oui' : 'non'}\n`);
   console.log(tableauEtapes(r));
   console.log('\nRaisons (parcours par adresse) :');
   for (const m of r.missions.filter((x) => x.entree === 'parcours')) {
     for (const e of m.etapes.filter((x) => (MODULES_PARCOURS as readonly string[]).includes(x.code) && x.note !== 'reussi' && x.note !== 'hors_mission')) console.log(`  ${m.cas} ${e.code} [${LIBELLE_NOTE[e.note]}] ${String(e.raison ?? '').slice(0, 220)}`);
   }
-  console.log(`\nScore « Parcours complet » : ${String(r.score.total).replace('.', ',')} / 100\n`);
+  for (const m of r.missions.filter((x) => x.reponseSimulee)) console.log(`  ${m.cas}/${m.entree} : réponse SIMULÉE pour le banc « ${m.reponseSimulee!.texte} » à « ${m.reponseSimulee!.question.slice(0, 120)} »`);
+  console.log(`\nScore « Parcours complet » (${LIBELLE_MODE[r.mode]}) : ${String(r.score.total).replace('.', ',')} / 100\n`);
   console.log(tableauScore(r.score));
-  if (sortie) console.log(`\nDétail JSON : ${resolve(sortie)}`);
+}
+
+async function principal(): Promise<void> {
+  const argv = process.argv.slice(2);
+  const val = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] ?? null : null; };
+  const urbaRejeu = val('--urba-rejeu') ? resolve(val('--urba-rejeu')!) : null;
+  const modes = val('--mode') ? [val('--mode') as ModeBanc] : [...MODES];
+  const resultats: ResultatBanc[] = [];
+  for (const mode of modes) resultats.push(await lancerBanc({ urbaRejeu, mode }));
+  const sortie = val('--sortie');
+  const json = { banc: 'parcours-banc-2', capacites: resultats[0].capacites, scores: Object.fromEntries(resultats.map((r) => [r.mode, r.score.total])), resultats };
+  if (sortie) writeFileSync(resolve(sortie), JSON.stringify(json, null, 1));
+  if (argv.includes('--json')) { console.log(JSON.stringify(json, null, 1)); return; }
+  console.log(`Banc « Parcours complet » (PARCOURS-BANC-2) — grille ${resultats[0].grille} — modules ouverts : ${resultats[0].modulesOuverts.join(', ')}`);
+  console.log('\nCe que la branche mesurée sait faire :');
+  for (const x of resultats[0].capacites.constats) console.log(`  · ${x}`);
+  for (const r of resultats) afficher(r);
+  console.log(`\nRésumé : ${resultats.map((r) => `${LIBELLE_MODE[r.mode]} ${String(r.score.total).replace('.', ',')} / 100`).join(' ; ')}`);
+  if (sortie) console.log(`Détail JSON : ${resolve(sortie)}`);
 }
 
 if (process.argv[1] && import.meta.url.toLowerCase() === pathToFileURL(resolve(process.argv[1])).href.toLowerCase()) await principal();
