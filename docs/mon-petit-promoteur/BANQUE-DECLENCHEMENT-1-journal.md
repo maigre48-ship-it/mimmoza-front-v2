@@ -346,3 +346,139 @@ LIMITES : modules en attente restent « en_attente » (pas de RPC d'attente de m
   remboursement ; reprise détectée seulement après la question du prix HT ; nombre de bâtiments non lu ; M17 sur
   terrain bâti à décider.
 ```
+
+---
+
+# PHASE 3 — décisions d'Albé du 09/12 (terrain bâti bloquant, champ de saisie, reprise déterministe)
+
+Commits : `662aabf5` (migration à décider + scripts SQL), `61f52194` (code et tests), puis ce journal.
+
+## 14. Terrain bâti : M13 et M17 bloqués jusqu'à la précision du projet
+
+- `agent/mission-carte-saisie.ts`, `prealableM13`, AVANT : prix du neuf directement. APRÈS (en tête) :
+```ts
+    const m06 = obj(c.livres.get('M06')?.donnees);
+    if (m06.terrain_bati === true && m06.programme_confirme !== true) {
+      const incomplet = typeof c.saisies[CHAMP_PROJET_BATI] === 'string' ? String(c.saisies[CHAMP_PROJET_BATI]) : null;
+      throw new SaisieRequise({ code: c.ligne.code, champ: CHAMP_PROJET_BATI, question: QUESTION_PROJET_BATI, explication: explicationProjetBati(incomplet) });
+    }
+```
+  Question : « Le terrain est déjà construit : précisez le projet — démolition-reconstruction, surélévation, extension,
+  ou programme (nombre de logements ou surface de plancher) ? ». M13 ne démarre pas ; M17, qui dépend de M13, attend
+  avec lui (mécanisme de la phase 2) ; **rien n'est débité ni remboursé** pour eux. M18 reste non produite (phase 2).
+- Réponse : `lireProjetBati` → démolition-reconstruction (SDP du plafond, terrain nu après démolition ; avertissement
+  « coût de démolition NON compté au bilan ») ; surélévation / extension AVEC surface (ou logements) créée ; programme
+  saisi (logements → SDP par les défauts du moteur : 62 m² SHAB par logement, ratio SHAB/SDP 0,85). Surélévation ou
+  extension SANS chiffre → la mission reste en attente, question reposée (« indiquez la surface de plancher créée »).
+- Reprise (`mission-carte.ts`, `reprendreReel`) : `programmeConfirme(M06, projet)` REMPLACE le résultat de M06 (SDP du
+  projet, SHAB et logements recalculés par `entreesDepuisProgramme`, le même moteur que M17 vérifie : test), puis M13
+  (avec, au besoin, la question du prix du neuf : deux attentes successives, réponses gardées dans
+  `etat.mission_carte_reprise.saisies`), puis M17. Avertissement du bilan : « projet confirmé par l'utilisateur : … ».
+  M06 n'est pas re-débité (déjà livré) ; seul son contenu transmis en aval change.
+
+## 15. Champ de saisie sur la carte, reprise déterministe
+
+- Contrat (`_shared/conversation/blocs.ts`) : nouvelle action `repondre_mission` (`NOMS_ACTION`, `LIBELLES_ACTION`
+  « Envoyer ma réponse »). Aucun nouveau type de bloc (le test existant des 15 types reste vert) : la carte d'attente
+  (`recapitulatif.ts`) ajoute un bloc `action` existant portant `repondre_mission` { champ, saisie, question }.
+- Site : `BlocActions.tsx` rend `repondre_mission` en champ de saisie (NOUVEAU `composants/ReponseMission.tsx`,
+  module pur `rendu/reponseMission.ts`, style `.mzr-champ`) : prix (1 000 à 50 000 € HT/m²) ou texte du projet ; envoi
+  « Ma réponse : 7 500 € HT/m² » + bloc ```mimmoza-action``` (projet de repli `mission-sans-projet`, comme la validation).
+- Serveur : `repriseDuTour` (asynchrone) — AVANT : prix dans le message + texte précédent de Mimmo contenant « prix
+  de vente … HT … m² ». APRÈS : (1) action `repondre_mission` du message (carte) ; (2) sinon, valeur lue dans le
+  message (prix ou projet) ET mission de l'utilisateur en attente de CE champ, lue en base (`lireAttenteMission`,
+  lecture faite seulement si une valeur est lue). Index.ts :
+```ts
+    ? await repriseDuTour({
+      message: userText, outilsDisponibles: availableTools.map((tool) => tool.name), lire: (k) => Deno.env.get(k),
+      lireAttente: () => lireAttenteMission(getAdmin(), auth?.userId ?? null),
+    })
+```
+  `PortFacturationSupabase.rattacher` vérifie le champ attendu et, depuis la carte, la mission visée (`cle_mission`) :
+  une carte périmée ou une réponse à une autre question ne reprend rien. Réponse illisible : « Réponse non comprise »,
+  la mission reste en attente. `reponse-blocs.ts consigneAction` : consigne propre à `repondre_mission` (aucun projet
+  exigé).
+- Transparence : le test `banque-declenchement-1-phase2.test.ts` n° 6, écrit par CE lot en phase 2, décrivait l'ancienne
+  détection (texte précédent de Mimmo) rejetée par la décision 2 ; il a été adapté à la détection déterministe. Aucun
+  test d'avant ce lot n'a été modifié.
+
+## 16. Migration À DÉCIDER : `mission_module_attendre`
+
+Fichiers (hors de `supabase/migrations`, NON appliqués) :
+`supabase/migrations_a_decider/20261209120000_bd1_mission_module_attendre.sql`, `….verification.sql`, `….rollback.sql`.
+- Fonction `mission_module_attendre(p_module_id, p_question)` : service_role seulement ; mission à la carte réservée
+  (`en_cours` ou `attente_utilisateur`) ; module `devis` | `en_attente` → `attente_utilisateur` (raison = question),
+  idempotente ; refus pour un module démarré ou réglé. Aucun débit, aucun remboursement. `mission_module_demarrer`
+  accepte déjà ce statut ; `mission_carte_cloturer` rembourse un module en attente non montré.
+- Retour arrière : modules en attente → `en_attente`, puis suppression de la fonction.
+- **Le code marche AVANT et APRÈS** : `mettreEnAttente` appelle la fonction pour chaque module en attente ; en cas
+  d'erreur (fonction absente avant la migration), `attenteModules = 'indisponible'`, rien n'est remonté, les modules
+  restent `en_attente` (phase 2). Testé des deux côtés (faux client avec et sans la fonction).
+- **Exécution réelle sur PostgreSQL 16 jetable** (espace de travail cloud, jamais Supabase) :
+  `bash supabase/scripts/bd1_bouchon/run.sh` (base : bouchons MC-0b et MC-3, agent_autonome, MC-0, MC-0b, grille
+  2026-12-b) : fonction absente avant ; migration ×2 ; vérification (service_role oui, anon et authenticated non) ;
+  `bd1_scenarios.sql` → **BD1_SCENARIOS_OK** (refus avant réservation, refus pour un client authentifié, M13 et M17 en
+  attente sans débit ni remboursement, refus sur un module livré, solde inchangé pendant l'attente, reprise : M13
+  débité 309, M17 0, mission close à 1 190 ; sans réponse : clôture, M13 remboursé 309, 881 consommés) ; retour
+  arrière ×2 → **schéma identique à l'avant** ; re-migration OK ; `bd1_retour_donnees.sql` puis retour arrière : le
+  module en attente redevient `en_attente`.
+- Application (sur décision d'Albé, après le déploiement de copilot-chat) :
+```powershell
+cd C:\Users\maigr\Dev\mimmoza-front-v2
+Copy-Item supabase\migrations_a_decider\20261209120000_bd1_mission_module_attendre.sql supabase\migrations\
+npx supabase migration list --linked      # db push applique TOUTES les migrations en attente : vérifier la liste
+npx supabase db push --linked
+# puis, dans l'éditeur SQL : supabase\migrations_a_decider\20261209120000_bd1_mission_module_attendre.verification.sql
+# retour arrière : supabase\migrations_a_decider\20261209120000_bd1_mission_module_attendre.rollback.sql (éditeur SQL)
+```
+
+## 17. Contrôles (branche complète)
+
+| Contrôle | Résultat |
+|---|---|
+| NOUVEAU `copilot-chat/agent/banque-declenchement-1-phase3.test.ts` | **10/10** (lecture du projet ; programme confirmé cohérent avec M17 ; réponse de la carte ; chat déterministe et lecture en base seulement si une valeur est lue ; lecture de l'attente ; terrain bâti : M13/M17 en attente sans débit, carte avec champ, « surélévation » incomplète reposée, « 40 logements » → livrés ; bâti puis prix : deux attentes puis tout livré ; réponse illisible et mauvais champ ; port Supabase AVANT et APRÈS la migration) |
+| NOUVEAU `src/spaces/copilot/rendu/reponseMission.test.ts` | **3/3** (aller-retour carte → serveur) |
+| Goldens SANS régénération | registre 17/17, urbanisme 11/11, mission-carte 11/11, registre-integration 4/4, faisabilité allumée 10/10 |
+| Banc de fiabilité | **67 cas — 63 vert(s), 1 rouge(s)** (FIA-A06), 0 régression |
+| Suite serveur (261 fichiers) | **1 856 réussis, 16 échecs** = les 16 d'environnement connus ; `allegement-deploiement` 4/4, `taille-deploiement` 5/5 (relancés seuls) ; `blocs.test` 12/12 |
+| Site ciblé (rendu, composants, documents, agentLogique ; puis tests qui importent le contrat) | 102/102 et 36/36 |
+| tsc copilot-chat (+ 3 tests du lot) ; tsc site ciblé | **0 erreur** ; 0 erreur |
+| Copie compacte | 226 fichiers, **3 302 762 octets** < 4 000 000 ; `--verifier` 0 écart |
+| SQL (PostgreSQL 16 jetable) | BD1_SCENARIOS_OK ; retour arrière, schéma identique |
+| Fichiers des branches `banque-*` | seul recoupement toujours `copilot-chat/index.ts` (`banque-chat-prep-1`) : fusion d'essai sans conflit |
+
+## 18. À redéployer, et ordre
+
+1. **`copilot-chat`** (phases 1 à 3).
+2. **Site** (Vercel) : en plus des fichiers des phases 1 et 2, `BlocActions.tsx`, `ReponseMission.tsx`,
+   `reponseMission.ts`, `rendu.css` (et le contrat partagé `_shared/conversation/blocs.ts`). Déployer le site AVANT
+   ou AVEC copilot-chat : un ancien site recevant un bloc `action` `repondre_mission` le refuse au validateur
+   (`bloc_invalide`, la carte texte et la réponse dans le chat restent possibles).
+3. **Migration à décider** (§ 16), après copilot-chat ; facultative (sans elle, comportement de la phase 2).
+
+Limites restantes : nombre de bâtiments non lu (RPC à écrire) ; coût de démolition non compté (à saisir par
+l'utilisateur, non prévu dans la réponse) ; une surélévation est chiffrée sur la SEULE surface créée, sans
+reprise du bâti existant ; la reprise vise la mission en attente la plus récente de l'utilisateur.
+
+## 19. Récapitulatif pour Codex (phase 3)
+
+```text
+BANQUE-DECLENCHEMENT-1 PHASE 3 (Mimmoza, mimmoza-front-v2, branche banque-declenchement-1) — commits 662aabf5
+(migration à décider + SQL), 61f52194 (code, tests), journal. Rien poussé, déployé ni appliqué.
+1. Terrain bâti : prealableM13 lève SaisieRequise(champ projet_terrain_bati) tant que M06.programme_confirme n'est pas
+   posé → M13 et M17 en attente, 0 débit. Réponse lireProjetBati (démolition-reconstruction | surélévation/extension
+   + SDP ou logements | programme) ; reprendreReel remplace M06 par programmeConfirme (entreesDepuisProgramme, cohérent
+   avec programmeDeLaMission de M17) puis reprend M13 (et la question du prix si besoin) et M17 ; réponses cumulées
+   dans etat.mission_carte_reprise.saisies.
+2. Carte : action repondre_mission (blocs.ts) dans un bloc « action » de la carte d'attente ; BlocActions.tsx →
+   ReponseMission.tsx (champ, envoi encoderAction) ; reponseDeLaCarte côté serveur. Chat : repriseDuTour asynchrone et
+   déterministe (valeur lue + lireAttenteMission en base) ; rattacher filtre champ et cle_mission ; réponse illisible
+   → question reposée.
+3. Migration à décider supabase/migrations_a_decider/20261209120000_bd1_mission_module_attendre.sql (+ .verification,
+   .rollback) : mission_module_attendre (devis|en_attente → attente_utilisateur, service_role). Code compatible avant
+   (erreur détectée, attenteModules='indisponible') et après. PostgreSQL 16 jetable : BD1_SCENARIOS_OK, retour arrière
+   schéma identique (supabase/scripts/bd1_bouchon/run.sh).
+Tests : phase3 10/10, reponseMission 3/3 ; goldens sans régénération ; banc 63/1 (FIA-A06) ; serveur 1856 ok + 16
+échecs d'environnement ; tsc 0 ; copie compacte 3 302 762 o. Test de phase 2 de ce lot adapté (n° 6).
+À redéployer : copilot-chat, site (contrat + carte) ; migration facultative après décision.
+```
