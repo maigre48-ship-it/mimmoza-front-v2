@@ -156,7 +156,7 @@ import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
 // BANQUE-DECLENCHEMENT-1 : « prépare-moi un dossier banque / une brochure » → mission à la carte, M17 / M18 cochés.
 import { CLE_DOCUMENT_MISSION, OUTIL_DOCUMENT_MISSION, OUTILS_DOCUMENT_MISSION, consigneDocumentMission, demandeDocumentDuTour } from './agent/document-mission.ts';
 // BANQUE-DECLENCHEMENT-1 phase 2 : réponse (prix HT du neuf) à une mission à la carte en attente → reprise.
-import { CLE_REPRISE_MISSION, consigneRepriseMission, repriseDuTour } from './agent/mission-carte-saisie.ts';
+import { CLE_REPRISE_MISSION, consigneRepriseMission, lireAttenteMission, repriseDuTour } from './agent/mission-carte-saisie.ts';
 // MISSION-CARTE-2 : mode réel de la mission à la carte (solde credit_accounts, RPC MC-0, moteurs existants), même interrupteur.
 import { dependancesReelles } from './agent/mission-carte-reels.ts';
 // INTEGRATION-7 : commande d'images de commercialisation (IMAGES-1 § 8.2), derrière COPILOT_COMMANDE_IMAGES=actif (éteint : rien ne change).
@@ -12179,7 +12179,11 @@ async function runOrchestrator(params: {
   (ctx as unknown as Record<string, unknown>)[CLE_DOCUMENT_MISSION] = documentMission ? documentMission.modules : null;
   // Phase 2 : prix HT donné en réponse à la question d'une mission en attente (vérifiée en base par l'outil).
   const repriseMission = !intentionMission.mission && !consigneMission && !documentMission
-    ? repriseDuTour({ message: userText, texteAssistantPrecedent, outilsDisponibles: availableTools.map((tool) => tool.name), lire: (k) => Deno.env.get(k) })
+    // Phase 3 : déterministe — réponse saisie sur la carte, ou valeur dans le message ET mission en attente de ce champ en base.
+    ? await repriseDuTour({
+      message: userText, outilsDisponibles: availableTools.map((tool) => tool.name), lire: (k) => Deno.env.get(k),
+      lireAttente: () => lireAttenteMission(getAdmin(), auth?.userId ?? null),
+    })
     : null;
   (ctx as unknown as Record<string, unknown>)[CLE_REPRISE_MISSION] = repriseMission;
   let toolsDuTour = intentionMission.mission

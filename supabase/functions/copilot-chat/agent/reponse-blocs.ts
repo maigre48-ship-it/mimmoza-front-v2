@@ -348,6 +348,8 @@ export function consigneAction(a: ActionUtilisateur, projet: { nom: string | nul
   // CONFIG-1 : la validation d'une mission à la carte ne dépend d'aucun projet ; la consigne vient de agent/mission-carte.ts.
   // INTEGRATION-7 : un livrable établi dans le navigateur (dossier banque, brochure) n'a ni fichier ni projet à relire.
   if (a.action === 'ouvrir_livrable' && a.objet.id.startsWith(PREFIXE_DOCUMENT_NAVIGATEUR)) return 'ACTION D’UN COMPOSANT : ouverture d’un dossier banque ou d’une brochure. Ces documents sont établis dans le navigateur de l’utilisateur : n’appelle aucun outil ; indique en une phrase les boutons « Dossier banque » et « Brochure » (PDF ou Word) sous la réponse (aucun jeton débité).';
+  // BANQUE-DECLENCHEMENT-1 : réponse saisie sur la carte d'une mission en attente ; la consigne vient de mission-carte-saisie.ts.
+  if (a.action === 'repondre_mission') return 'ACTION D’UN COMPOSANT : réponse de l’utilisateur à une mission à la carte en attente (saisie sur la carte). Si l’outil mission_carte est disponible, appelle-le avec operation « valider » ; le serveur lit la réponse. N’invente aucune valeur.';
   if (a.action === 'valider_mission') return 'ACTION D’UN COMPOSANT : validation explicite du configurateur de mission. Si l’outil mission_carte est disponible, appelle-le avec operation « valider » ; sinon, dis en une phrase que la mission à la carte n’est pas encore ouverte (rien n’est débité).';
   const quoi = LIBELLES_ACTION[a.action];
   return [

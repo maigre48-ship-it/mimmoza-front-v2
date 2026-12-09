@@ -274,7 +274,7 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
   if (attente.size && demande && p.port.mettreEnAttente) {
     // Phase 2 : mission NON close ; la réservation reste posée ; les données de reprise sont les résultats livrés.
     const enAttente = lignes.map((l) => l.code).filter((c) => attente.has(c));
-    await p.port.mettreEnAttente(demande, { devis: p.devis, livres: Object.fromEntries(livres), en_attente: enAttente, saisie: demande });
+    await p.port.mettreEnAttente(demande, { devis: p.devis, livres: Object.fromEntries(livres), en_attente: enAttente, saisie: demande, saisies: p.saisies ?? {} });
     const bilan = bilanProvisoire(p.devis, p.port, attente);
     journal.push(`attente : ${enAttente.join(', ')} non démarré(s), réservation conservée (${bilan.totalDebite} débités à ce stade)`);
     return { statut: 'en_attente_saisie', raison: null, emissions, bilan, journal, donneesLivrees, saisie: demande, enAttente };
@@ -325,6 +325,11 @@ export class PortFacturationMemoire implements PortFacturationMission {
   mettreEnAttente(demande: DemandeSaisie, reprise: Readonly<Record<string, unknown>>): Promise<void> {
     if (this.cloturee) return Promise.reject(new Error('MISSION_CLOSE'));
     this.attente = { demande, reprise };
+    // Phase 3 : même règle que mission_module_attendre (migration à décider) — modules non démarrés → attente_utilisateur.
+    for (const c of (Array.isArray(reprise.en_attente) ? reprise.en_attente : []) as CodeModule[]) {
+      const x = this.lignes.get(c);
+      if (x && !x.e.regle && (x.e.statut === 'devis' || x.e.statut === 'en_attente')) x.e = { ...x.e, statut: 'attente_utilisateur', raison: demande.question };
+    }
     return Promise.resolve();
   }
 

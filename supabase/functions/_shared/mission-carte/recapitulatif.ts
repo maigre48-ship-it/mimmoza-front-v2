@@ -67,6 +67,19 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
       ...resultats,
       ...(livres.length ? [{ type: 'grille_livrables' as const, titre: `${prefixe}Livrables`.slice(0, 120), livrables: livres.slice(0, 24) }] : []),
       { type: 'texte', markdown: attente, resume: `Mission en attente : ${rapport.saisie.question}`.slice(0, 300) },
+      // Phase 3 : champ de saisie sur la carte (action « repondre_mission », lue par le serveur ; pas de projet requis).
+      {
+        type: 'action' as const,
+        resume: 'Répondre à la question de la mission',
+        actions: [{
+          action: 'repondre_mission' as const, objet: { type: 'mission' as const, id: o.missionId }, libelle: 'Envoyer ma réponse',
+          contexte: {
+            champ: rapport.saisie.champ,
+            saisie: rapport.saisie.champ === 'prix_vente_neuf_ht_m2' ? 'prix_ht_m2' : 'texte',
+            question: rapport.saisie.question.slice(0, 500),
+          },
+        }],
+      },
     ];
   }
   return [

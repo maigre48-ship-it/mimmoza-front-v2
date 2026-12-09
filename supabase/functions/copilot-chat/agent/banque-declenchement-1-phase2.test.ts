@@ -141,13 +141,14 @@ test('prix lu dans la réponse : « 7 500 € HT/m² », « 7500 €/m2 » ; TTC
   assert.equal(lirePrixSaisi('```mimmoza-action\n{"prix":"7500 €"}\n```'), null);
 });
 
-test('reprise au tour : seulement interrupteur allumé, outil offert, question du prix HT posée juste avant', () => {
-  const p = { message: '7 500 € HT/m²', texteAssistantPrecedent: 'Quel est votre prix de vente HT au m² habitable (logements neufs) pour ce projet ?', outilsDisponibles: ['mission_carte'] };
+test('reprise au tour : seulement interrupteur allumé, outil offert, et (phase 3) mission en attente du prix lue en base', async () => {
+  // Phase 3 (décision d'Albé) : plus de déduction depuis le texte précédent de Mimmo ; la mission en attente est lue en base.
+  const p = { message: '7 500 € HT/m²', outilsDisponibles: ['mission_carte'], lireAttente: () => Promise.resolve({ champ: CHAMP_PRIX_SAISI }) };
   const ALLUME = (k: string) => (k === 'COPILOT_MISSION_CARTE' ? 'actif' : undefined);
-  assert.deepEqual(repriseDuTour({ ...p, lire: ALLUME }), { prixHtM2: 7500 });
-  assert.equal(repriseDuTour({ ...p, lire: () => undefined }), null);
-  assert.equal(repriseDuTour({ ...p, outilsDisponibles: [], lire: ALLUME }), null);
-  assert.equal(repriseDuTour({ ...p, texteAssistantPrecedent: 'Voici votre étude.', lire: ALLUME }), null);
+  assert.deepEqual(await repriseDuTour({ ...p, lire: ALLUME }), { champ: CHAMP_PRIX_SAISI, valeur: 7500, origine: 'chat' });
+  assert.equal(await repriseDuTour({ ...p, lire: () => undefined }), null);
+  assert.equal(await repriseDuTour({ ...p, outilsDisponibles: [], lire: ALLUME }), null);
+  assert.equal(await repriseDuTour({ ...p, lireAttente: () => Promise.resolve(null), lire: ALLUME }), null);
 });
 
 // ── Mission en attente puis reprise (port réel sur faux client Supabase) ─────────────────────────────────────

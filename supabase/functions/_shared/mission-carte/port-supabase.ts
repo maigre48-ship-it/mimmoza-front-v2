@@ -225,14 +225,31 @@ export class PortFacturationSupabase implements PortFacturationMission {
       statut: 'attente_utilisateur', question_en_attente: demande.question.slice(0, 4000), etat, bail_jusqu_a: null, worker: null,
     }).eq('id', this.missionId).eq('statut', 'en_cours').select('id');
     if (r.error || !Array.isArray(r.data) || r.data.length !== 1) throw new Error(`mise en attente : ${r.error?.message ?? 'mission introuvable ou déjà close'}`);
+    // Phase 3 : état « en attente » des MODULES (migration à décider 20261209120000_bd1_mission_module_attendre.sql).
+    // Sans la migration (fonction absente) ou en cas d'erreur : rien n'est remonté, les modules restent « en_attente »
+    // (comportement de la phase 2, que la reprise sait relancer).
+    this.attenteModules = 'posee';
+    for (const c of (Array.isArray(reprise.en_attente) ? reprise.en_attente : []) as CodeModule[]) {
+      if (!this.lignes.has(c)) continue;
+      try {
+        await this.rpc('mission_module_attendre', { p_module_id: this.idModule(c), p_question: demande.question.slice(0, 1500) });
+      } catch {
+        this.attenteModules = 'indisponible';
+        break;
+      }
+    }
+    try { await this.recharger(); } catch { /* lecture seule : l'état local reste celui d'avant */ }
   }
+
+  /** Phase 3 : l'état « en attente » des modules a-t-il été posé en base (migration appliquée) ? */
+  attenteModules: 'posee' | 'indisponible' | null = null;
 
   /**
    * Phase 2 — REPRISE : rattache un port à la mission à la carte de cet utilisateur en attente de réponse (la plus
    * récente), la repasse « en_cours » avec un bail (une seule reprise : la mise à jour est conditionnée au statut) et
    * relit ses lignes. null si aucune mission n'attend de réponse.
    */
-  static async rattacher(db: ClientMissionCarte, o: { userId: string; horloge?: () => number }): Promise<{ port: PortFacturationSupabase; reprise: Record<string, unknown> } | null> {
+  static async rattacher(db: ClientMissionCarte, o: { userId: string; horloge?: () => number; champ?: string; cle?: string }): Promise<{ port: PortFacturationSupabase; reprise: Record<string, unknown> } | null> {
     const lu = await db.from('agent_missions').select('id, criteres, etat').eq('user_id', o.userId).eq('type', 'mission_carte')
       .eq('statut', 'attente_utilisateur').order('cree_le', { ascending: false }).limit(1);
     if (lu.error) throw new Error(`lecture de la mission : ${lu.error.message ?? 'erreur'}`);
@@ -240,6 +257,10 @@ export class PortFacturationSupabase implements PortFacturationMission {
     if (!m || !estUuid(m.id)) return null;
     const reprise = m.etat?.[CLE_REPRISE];
     if (!reprise || typeof reprise !== 'object' || Array.isArray(reprise)) return null;
+    // Phase 3 : la réponse doit viser CETTE mission (carte) et la donnée qu'elle attend ; sinon rien n'est repris.
+    const attendu = (reprise as { saisie?: { champ?: unknown } }).saisie?.champ;
+    if (o.champ !== undefined && attendu !== o.champ) return null;
+    if (o.cle !== undefined && m.criteres?.cle_mission !== o.cle) return null;
     const maintenant = (o.horloge ?? Date.now)();
     const port = new PortFacturationSupabase(db, {
       userId: o.userId, cleMission: typeof m.criteres?.cle_mission === 'string' ? m.criteres.cle_mission : '', objectif: '',

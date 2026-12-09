@@ -18,6 +18,8 @@ import type { BlocEtudeMarche } from '../../_shared/conversation/blocs.ts';
 import { PanneModule, SaisieRequise, type Executeur, type Prealable } from '../../_shared/mission-carte/execution.ts';
 import { composantsDeSortie } from './reponse-blocs.ts';
 import { normaliser } from './intention-mission.ts';
+import { lireAction } from '../../_shared/conversation/blocs.ts';
+import { DEFAUTS_PROGRAMME, entreesDepuisProgramme } from '../../_shared/finance/bilan/programme.ts';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
@@ -78,6 +80,13 @@ export interface OptionsPrealableM13 {
  */
 export function prealableM13(o: OptionsPrealableM13): Prealable {
   return async (c) => {
+    // Phase 3 (décision d'Albé) : terrain déjà bâti → aucun bilan sur le plafond théorique tant que le projet n'est pas
+    // confirmé (démolition-reconstruction, surélévation, extension, programme saisi). M17, qui dépend de M13, attend aussi.
+    const m06 = obj(c.livres.get('M06')?.donnees);
+    if (m06.terrain_bati === true && m06.programme_confirme !== true) {
+      const incomplet = typeof c.saisies[CHAMP_PROJET_BATI] === 'string' ? String(c.saisies[CHAMP_PROJET_BATI]) : null;
+      throw new SaisieRequise({ code: c.ligne.code, champ: CHAMP_PROJET_BATI, question: QUESTION_PROJET_BATI, explication: explicationProjetBati(incomplet) });
+    }
     const saisi = nb(c.saisies[CHAMP_PRIX_SAISI]);
     if (saisi !== null && saisi > 0) {
       return { prix: { prixEurM2: saisi, base: 'HT', provenance: 'utilisateur', source: 'prix de vente HT au m² SHAB saisi par l’utilisateur (logements neufs)', ventes: null, perimetre: 'saisie' } satisfies PrixNeufRetenu };
@@ -131,18 +140,6 @@ export function lirePrixSaisi(message: string | null | undefined): number | null
   if (!m) return null;
   const v = Number(m[1]);
   return v >= 1000 && v <= 50000 ? v : null;
-}
-
-/**
- * Réponse à la question d'une mission en attente : le message de Mimmo précédent posait la question du prix HT
- * (texte du récapitulatif) et ce message donne un prix. La mission en attente est vérifiée en base à l'exécution.
- */
-export function repriseDuTour(p: { message: string; texteAssistantPrecedent: string; outilsDisponibles: readonly string[]; lire: (k: string) => string | undefined }): { prixHtM2: number } | null {
-  if (p.lire('COPILOT_MISSION_CARTE') !== 'actif' || !p.outilsDisponibles.includes('mission_carte')) return null;
-  const avant = normaliser(p.texteAssistantPrecedent);
-  if (!/prix de vente/.test(avant) || !/\bht\b/.test(avant) || !/\bm(?:2|²)/.test(avant)) return null;
-  const prix = lirePrixSaisi(p.message);
-  return prix === null ? null : { prixHtM2: prix };
 }
 
 // ── 2. Terrain déjà bâti ─────────────────────────────────────────────────────
@@ -209,11 +206,143 @@ export function brochureSurTerrainBati(original: Executeur): Executeur {
 export const CLE_REPRISE_MISSION = 'mission_carte_reprise';
 
 /** Consigne du tour de reprise (partie variable du prompt : aucun golden concerné). */
-export function consigneRepriseMission(r: { prixHtM2: number }): string {
+export function consigneRepriseMission(r: ReponseMission): string {
   return [
     '# RÉPONSE À UNE MISSION EN ATTENTE (détectée par le serveur)',
-    `L’utilisateur répond à la question de la mission à la carte en attente (prix de vente du neuf : ${r.prixHtM2} € HT/m² SHAB, lu dans son message). ` +
-      'Appelle `mission_carte` avec operation « valider » : le serveur reprend la mission avec ce prix (bilan, puis dossier banque).',
+    `L’utilisateur répond à la question de la mission à la carte en attente (${r.champ === CHAMP_PRIX_SAISI ? 'prix de vente HT du neuf' : 'précision du projet sur un terrain déjà bâti'}, ${r.origine === 'carte' ? 'saisie sur la carte' : 'dans son message'}). ` +
+      'Appelle `mission_carte` avec operation « valider » : le serveur lit la réponse et reprend la mission (bilan, puis dossier banque).',
     '- Ne recalcule rien et n’annonce aucun montant qui ne vient pas de l’outil.',
   ].join('\n');
+}
+
+
+// ── Phase 3 : terrain bâti — projet confirmé par l'utilisateur ───────────────────────────────────────────────
+
+export const CHAMP_PROJET_BATI = 'projet_terrain_bati';
+export const QUESTION_PROJET_BATI = 'Le terrain est déjà construit : précisez le projet — démolition-reconstruction, surélévation, extension, ou programme (nombre de logements ou surface de plancher) ?';
+const explicationProjetBati = (incomplet: string | null) =>
+  `${TEXTE_TERRAIN_BATI} Le bilan et le dossier banque ne partent pas de ce plafond : rien n’est débité pour eux tant que le projet n’est pas confirmé. ` +
+  (incomplet === 'surelevation' || incomplet === 'extension'
+    ? `Pour une ${incomplet === 'surelevation' ? 'surélévation' : 'extension'}, indiquez la surface de plancher créée (ex. « surélévation de 600 m² de SDP ») ou le nombre de logements créés.`
+    : 'Répondez par exemple « démolition-reconstruction », « surélévation de 600 m² de SDP », « extension de 300 m² » ou « 40 logements ».');
+
+export type ProjetBati =
+  | { readonly type: 'demolition_reconstruction' }
+  | { readonly type: 'surelevation' | 'extension' | 'programme'; readonly sdpM2: number | null; readonly logements: number | null };
+
+/**
+ * Précision du projet lue dans une réponse. null : rien de reconnu. Une surélévation ou une extension sans surface ni
+ * nombre de logements est rendue telle quelle (sdpM2 et logements null) : la question est reposée, plus précise.
+ */
+export function lireProjetBati(message: string | null | undefined): ProjetBati | null {
+  if (typeof message !== 'string' || message.includes('```mimmoza-')) return null;
+  const t = normaliser(message).replace(/(\d)[\s.](?=\d{3}\b)/g, '$1');
+  const sdpM = /\b(\d{2,6})\s*(?:m2|m²|metres? carres?)(?:\s*(?:de\s*)?(?:sdp|surface de plancher|de plancher|shon))?/.exec(t);
+  const logM = /\b(\d{1,4})\s*(?:logements?|appartements?|lots?)\b/.exec(t);
+  const sdpM2 = sdpM ? Number(sdpM[1]) : null;
+  const logements = logM ? Number(logM[1]) : null;
+  if (/\bdemoli\w*/.test(t)) return { type: 'demolition_reconstruction' };
+  if (/\bsurelev\w*/.test(t)) return { type: 'surelevation', sdpM2, logements };
+  if (/\b(?:extension|agrandi\w*|extend\w*)\b/.test(t)) return { type: 'extension', sdpM2, logements };
+  if (sdpM2 !== null || logements !== null) return { type: 'programme', sdpM2, logements };
+  return null;
+}
+
+/** SDP retenue pour le projet confirmé ; null si la réponse est incomplète (surélévation / extension sans chiffre). */
+export function sdpDuProjet(p: ProjetBati, sdpPlafond: number | null): number | null {
+  if (p.type === 'demolition_reconstruction') return sdpPlafond;
+  if (p.sdpM2 !== null && p.sdpM2 > 0) return p.sdpM2;
+  if (p.logements !== null && p.logements > 0) {
+    // Même moteur et mêmes défauts que M06 : SHAB = logements × surface moyenne ; SDP = SHAB ÷ ratio SHAB / SDP.
+    return Math.ceil((p.logements * DEFAUTS_PROGRAMME.surfaceMoyenneLogementM2.valeur) / DEFAUTS_PROGRAMME.ratioShabSdp.valeur);
+  }
+  return null;
+}
+
+const LIBELLE_PROJET: Readonly<Record<ProjetBati['type'], string>> = {
+  demolition_reconstruction: 'démolition-reconstruction (coût de démolition NON compté au bilan)',
+  surelevation: 'surélévation (surface créée seulement)', extension: 'extension (surface créée seulement)', programme: 'programme saisi',
+};
+
+/**
+ * Résultat M06 remplacé par le programme CONFIRMÉ (reprise) : SDP du projet, SHAB et logements par le MÊME moteur que
+ * M06 (cohérence vérifiée par M17). null si la réponse ne suffit pas.
+ */
+export function programmeConfirme<R extends { readonly blocs: readonly unknown[]; readonly artefacts: readonly string[]; readonly donnees?: Readonly<Record<string, unknown>> }>(m06: R, projet: ProjetBati): R | null {
+  const d = obj(m06.donnees);
+  const sdp = sdpDuProjet(projet, nb(d.sdp_m2));
+  if (sdp === null || sdp <= 0) return null;
+  const p = entreesDepuisProgramme({ sdpM2: sdp, foncierEur: null }).programme;
+  return { ...m06, donnees: { ...d, sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, programme_confirme: true, projet: projet.type, projet_libelle: LIBELLE_PROJET[projet.type] } };
+}
+
+// ── Phase 3 : réponse déterministe (carte ou chat) ───────────────────────────────────────────────────────────
+
+/** Réponse attendue par une mission en attente, lue côté serveur. `valeur` null : réponse illisible (question reposée). */
+export interface ReponseMission {
+  readonly champ: string;
+  readonly valeur: number | ProjetBati | null;
+  readonly origine: 'carte' | 'chat';
+  /** Identifiant de la mission visée par la carte (cle_mission) ; absent pour une réponse dans le chat. */
+  readonly missionCle?: string;
+}
+
+/** Valeur d'un champ lue dans un texte. */
+export function valeurDuChamp(champ: string, texte: string): number | ProjetBati | null {
+  if (champ === CHAMP_PRIX_SAISI) {
+    const v = lirePrixSaisi(texte) ?? (/^\s*\d[\d\s.]*(?:,\d+)?\s*$/.test(texte) && !/ttc/i.test(texte) ? Number(texte.replace(/[\s.]/g, '').replace(',', '.')) : null);
+    return v !== null && v >= 1000 && v <= 50000 ? Math.round(v) : null;
+  }
+  if (champ === CHAMP_PROJET_BATI) return lireProjetBati(texte);
+  return null;
+}
+
+/** Réponse saisie sur la carte (action `repondre_mission` du message reçu). null si le message n'en porte pas. */
+export function reponseDeLaCarte(message: string): ReponseMission | null {
+  if (typeof message !== 'string' || !message.includes('```mimmoza-action')) return null;
+  const { action } = lireAction(message);
+  if (!action || action.action !== 'repondre_mission' || action.objet.type !== 'mission') return null;
+  const champ = action.contexte?.champ;
+  const brut = action.contexte?.valeur;
+  if (typeof champ !== 'string' || (brut !== null && brut !== undefined && typeof brut !== 'string' && typeof brut !== 'number')) return null;
+  return { champ, valeur: brut === null || brut === undefined ? null : valeurDuChamp(champ, String(brut)), origine: 'carte', missionCle: action.objet.id };
+}
+
+/** Mission à la carte de l'utilisateur en attente de réponse : la donnée attendue (lecture seule). null sinon. */
+export async function lireAttenteMission(db: { from(t: string): any }, userId: string | null): Promise<{ champ: string } | null> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (!userId) return null;
+  try {
+    const { data, error } = await db.from('agent_missions').select('etat').eq('user_id', userId).eq('type', 'mission_carte')
+      .eq('statut', 'attente_utilisateur').order('cree_le', { ascending: false }).limit(1);
+    if (error || !Array.isArray(data) || !data.length) return null;
+    const champ = obj(obj(obj((data[0] as Obj).etat).mission_carte_reprise).saisie).champ;
+    return typeof champ === 'string' ? { champ } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Point d'entrée d'index.ts (phase 3, DÉTERMINISTE) : réponse à une mission en attente.
+ *  · carte : action `repondre_mission` du message → toujours retenue (la mission est vérifiée en base par l'outil) ;
+ *  · chat : le message contient un prix ou une précision de projet ET une mission de l'utilisateur attend EN BASE ce
+ *    champ-là (lecture faite seulement dans ce cas). Plus aucune déduction depuis le texte précédent de Mimmo.
+ * null si l'interrupteur est éteint ou si l'outil n'est pas offert.
+ */
+export async function repriseDuTour(p: {
+  message: string; outilsDisponibles: readonly string[]; lire: (k: string) => string | undefined;
+  lireAttente: () => Promise<{ champ: string } | null>;
+}): Promise<ReponseMission | null> {
+  if (p.lire('COPILOT_MISSION_CARTE') !== 'actif' || !p.outilsDisponibles.includes('mission_carte')) return null;
+  const carte = reponseDeLaCarte(p.message);
+  if (carte) return carte;
+  if (p.message.includes('```mimmoza-')) return null;
+  const prix = lirePrixSaisi(p.message);
+  const projet = lireProjetBati(p.message);
+  if (prix === null && projet === null) return null;
+  const attente = await p.lireAttente();
+  if (!attente) return null;
+  if (attente.champ === CHAMP_PRIX_SAISI && prix !== null) return { champ: attente.champ, valeur: prix, origine: 'chat' };
+  if (attente.champ === CHAMP_PROJET_BATI && projet !== null) return { champ: attente.champ, valeur: projet, origine: 'chat' };
+  return null;
 }

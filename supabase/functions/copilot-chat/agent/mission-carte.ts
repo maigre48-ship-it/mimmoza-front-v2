@@ -25,7 +25,7 @@ import {
 } from '../../_shared/mission-carte/execution.ts';
 import type { CodeModule } from '../../_shared/billing/catalogue.ts';
 import type { DevisMission } from '../../_shared/billing/mission.ts';
-import { CHAMP_PRIX_SAISI, TEXTE_TERRAIN_BATI } from './mission-carte-saisie.ts';
+import { CHAMP_PRIX_SAISI, CHAMP_PROJET_BATI, QUESTION_PROJET_BATI, TEXTE_TERRAIN_BATI, programmeConfirme, type ProjetBati, type ReponseMission } from './mission-carte-saisie.ts';
 import { MARQUE_FICTIF, executeursFictifs } from '../../_shared/mission-carte/simulation.ts';
 import { blocsDuRapport } from '../../_shared/mission-carte/recapitulatif.ts';
 import { projetMissionDuRapport } from './mission-carte-documents.ts';
@@ -98,7 +98,7 @@ export interface ModeReelMissionCarte {
   /** BANQUE-DECLENCHEMENT-1 phase 2 : préalables des modules (M13 : prix du neuf « élargir puis demander »). */
   prealables?(v: ValidationMission): Partial<Record<CodeModule, Prealable>>;
   /** Phase 2 : rattache la mission de l'utilisateur en attente de réponse (null si aucune). */
-  rattacher?(): Promise<{ port: PortFacturationMission; reprise: Record<string, unknown>; executeurs: Executeurs } | null>;
+  rattacher?(filtre?: { champ?: string; cle?: string }): Promise<{ port: PortFacturationMission; reprise: Record<string, unknown>; executeurs: Executeurs } | null>;
 }
 
 export interface DependancesMissionCarte {
@@ -259,8 +259,8 @@ async function executerReel(
   if (operation === 'valider') {
     const validation = (ctx.mission_carte_action ?? null) as ValidationMission | null;
     // Phase 2 : réponse de l'utilisateur à une mission en attente (prix lu par le serveur dans son message).
-    const prixSaisi = prixDeReprise(ctx.mission_carte_reprise);
-    if (!validation && prixSaisi !== null && reel.rattacher) return await reprendreReel(reel, prixSaisi, o);
+    const reponse = reponseDuContexte(ctx.mission_carte_reprise);
+    if (!validation && reponse && reel.rattacher) return await reprendreReel(reel, reponse, o);
     if (!validation) {
       return {
         status: 'error', source: SOURCE_REEL,
@@ -318,10 +318,12 @@ async function executerReel(
 
 // ── BANQUE-DECLENCHEMENT-1 phase 2 : mission en attente d'une réponse, et reprise ─────────────────────────────
 
-/** Prix HT au m² posé par index.ts dans le contexte du tour (lu dans le message de l'utilisateur, jamais par le modèle). */
-function prixDeReprise(v: unknown): number | null {
-  const p = v && typeof v === 'object' ? (v as Record<string, unknown>).prixHtM2 : null;
-  return typeof p === 'number' && Number.isFinite(p) && p >= 1000 && p <= 50000 ? p : null;
+/** Réponse posée par index.ts dans le contexte du tour (lue par le serveur dans le message, jamais par le modèle). */
+function reponseDuContexte(v: unknown): ReponseMission | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Partial<ReponseMission>;
+  if (r.champ !== CHAMP_PRIX_SAISI && r.champ !== CHAMP_PROJET_BATI) return null;
+  return { champ: r.champ, valeur: r.valeur ?? null, origine: r.origine === 'carte' ? 'carte' : 'chat', ...(typeof r.missionCle === 'string' ? { missionCle: r.missionCle } : {}) };
 }
 
 /** Phrase ajoutée au message de l'outil quand M06 a vu un terrain déjà bâti (M01). */
@@ -351,8 +353,15 @@ function sortieAttente(rapport: RapportExecution, blocs: Bloc[], operation: unkn
 }
 
 /** Reprise : rattache la mission en attente, rejoue les modules restants avec la réponse, puis clôt (ou remet en attente). */
-async function reprendreReel(reel: ModeReelMissionCarte, prixHtM2: number, o: { maintenant: number; horloge: () => number; projetId: string | null }): Promise<Sortie> {
-  const r = await reel.rattacher!();
+async function reprendreReel(reel: ModeReelMissionCarte, reponse: ReponseMission, o: { maintenant: number; horloge: () => number; projetId: string | null }): Promise<Sortie> {
+  // Réponse illisible : la mission reste en attente (rien n'est repris ni débité) ; la question est reposée.
+  if (reponse.valeur === null || (reponse.champ === CHAMP_PRIX_SAISI && typeof reponse.valeur !== 'number')) {
+    return {
+      status: 'error', source: SOURCE_REEL,
+      message: `Réponse non comprise : la mission reste en attente, rien n’est débité. Repose la question telle quelle : « ${reponse.champ === CHAMP_PRIX_SAISI ? 'Quel est votre prix de vente HT au m² habitable (logements neufs) pour ce projet ?' : QUESTION_PROJET_BATI} » (exemple : ${reponse.champ === CHAMP_PRIX_SAISI ? '« 7 500 € HT/m² »' : '« démolition-reconstruction », « surélévation de 600 m² de SDP », « 40 logements »'}).`,
+    };
+  }
+  const r = await reel.rattacher!({ champ: reponse.champ, ...(reponse.missionCle ? { cle: reponse.missionCle } : {}) });
   if (!r) {
     return { status: 'error', source: SOURCE_REEL, message: 'Aucune mission à la carte n’attend de réponse sur ce compte (déjà reprise, close, ou délai de 72 heures dépassé) : rien n’est lancé ni débité.' };
   }
@@ -362,11 +371,24 @@ async function reprendreReel(reel: ModeReelMissionCarte, prixHtM2: number, o: { 
     return { status: 'error', source: SOURCE_REEL, message: 'Données de reprise illisibles : la mission ne peut pas reprendre. Rien n’est débité de plus.' };
   }
   const livres = new Map<CodeModule, ResultatModule>(Object.entries((r.reprise.livres ?? {}) as Record<string, ResultatModule>) as [CodeModule, ResultatModule][]);
+  // Phase 3 : réponses déjà données (reprises successives) + celle-ci ; projet sur terrain bâti → programme confirmé.
+  const saisies: Record<string, unknown> = { ...((r.reprise.saisies ?? {}) as Record<string, unknown>) };
+  let noteReponse = '';
+  if (reponse.champ === CHAMP_PRIX_SAISI) {
+    saisies[CHAMP_PRIX_SAISI] = reponse.valeur;
+    noteReponse = `prix de vente saisi par l’utilisateur (${reponse.valeur} € HT/m² SHAB)`;
+  } else {
+    const projet = reponse.valeur as ProjetBati;
+    const m06 = livres.get('M06');
+    const confirme = m06 ? programmeConfirme(m06, projet) : null;
+    if (confirme) { livres.set('M06', confirme); delete saisies[CHAMP_PROJET_BATI]; noteReponse = `projet confirmé : ${String(confirme.donnees?.projet_libelle ?? projet.type)}, ${String(confirme.donnees?.sdp_m2)} m² de SDP`; }
+    else { saisies[CHAMP_PROJET_BATI] = projet.type; noteReponse = 'précision du projet incomplète : surface ou nombre de logements à préciser'; }
+  }
   const rapport = await reprendreMission({
     devis, livres, executeurs: r.executeurs, port: r.port, maintenant: o.maintenant, horloge: o.horloge,
     delaiModuleMs: reel.delaiModuleMs ?? DELAI_MODULE_MS, echeance: o.maintenant + (reel.dureeMaxMs ?? DUREE_MAX_MISSION_MS),
     ...(reel.prealables ? { prealables: reel.prealables({ missionId, selection: devis.lignes.map((l) => l.code), totalJetons: devis.total_jetons, versionGrille: devis.version_grille, empreinteCatalogue: devis.empreinte_catalogue }) } : {}),
-    saisies: { [CHAMP_PRIX_SAISI]: prixHtM2 },
+    saisies,
   });
   const blocs = blocsDuRapport(devis, rapport, { fictif: false, missionId });
   if (rapport.statut === 'en_attente_saisie') return sortieAttente(rapport, blocs, 'valider', missionId, o.projetId);
@@ -374,7 +396,7 @@ async function reprendreReel(reel: ModeReelMissionCarte, prixHtM2: number, o: { 
   const projetMission = projetMissionDuRapport(rapport.donneesLivrees);
   return {
     status: 'ok', source: SOURCE_REEL,
-    message: `Mission REPRISE avec le prix de vente saisi par l’utilisateur (${prixHtM2} € HT/m² SHAB), puis close. Restitue uniquement les montants du récapitulatif ; ` +
+    message: `Mission REPRISE (${noteReponse}), puis close. Restitue uniquement les montants du récapitulatif ; ` +
       'un module remboursé n’a rien produit (dis pourquoi) ; ne dis jamais qu’un terrain ou un projet est « conforme ».' + noteTerrainBati(rapport),
     data: {
       kind: 'mission_carte_v1', operation: 'valider', simulation: false, mission_id: missionId, reprise: true,

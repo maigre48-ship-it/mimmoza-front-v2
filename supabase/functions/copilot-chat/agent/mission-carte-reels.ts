@@ -308,7 +308,9 @@ function m13(): Executeur {
         retenu?.base === 'HT'
           ? `Prix de vente : ${String(Math.round(prix))} €/m² SHAB HT, saisi par l’utilisateur.`
           : `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB${retenu && retenu.perimetre !== '2 km, 24 mois' ? ` (périmètre élargi : ${retenu.perimetre})` : ''}, tenu pour TTC ([H]) et converti en HT par le moteur.`,
-        ...(obj(c.livres.get('M06')?.donnees).terrain_bati === true ? ['Terrain déjà construit : bilan calculé sur le plafond théorique d’un terrain nu, pas sur un projet.'] : []),
+        ...(obj(c.livres.get('M06')?.donnees).programme_confirme === true
+          ? [`Terrain déjà construit — projet confirmé par l’utilisateur : ${String(obj(c.livres.get('M06')?.donnees).projet_libelle ?? 'programme saisi')}, ${m2(sdp)} de SDP.`]
+          : obj(c.livres.get('M06')?.donnees).terrain_bati === true ? ['Terrain déjà construit : bilan calculé sur le plafond théorique d’un terrain nu, pas sur un projet.'] : []),
         ...r.avertissements.slice(0, 3),
         MENTION_PROFESSIONNEL,
       ].map((a) => a.slice(0, 300)).slice(0, 10),
@@ -394,9 +396,9 @@ export function dependancesReelles<C extends object, A>(p: {
       impossibles: modulesImpossiblesServeur(p.services),
       // Phase 2 : préalables (prix du neuf) et reprise d'une mission en attente de la réponse de l'utilisateur.
       prealables: () => prealablesReels(appeler),
-      rattacher: async () => {
+      rattacher: async (filtre) => {
         if (!userId) return null;
-        const r = await PortFacturationSupabase.rattacher(p.admin(), { userId });
+        const r = await PortFacturationSupabase.rattacher(p.admin(), { userId, ...(filtre ?? {}) });
         if (!r) return null;
         return { port: r.port, reprise: r.reprise, executeurs: executeursReels({ appeler, adresse: typeof r.reprise.adresse === 'string' ? r.reprise.adresse : null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu) }) };
       },
