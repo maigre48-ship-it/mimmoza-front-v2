@@ -18,10 +18,40 @@
 import { entreesDepuisPage, ombreBilanSaisi, type EntreeBilanSaisi, type EntreePage } from '../../../../supabase/functions/_shared/finance/bilan/ombre.ts';
 import { arrondi2, calculerBilanUnique } from '../../../../supabase/functions/_shared/finance/bilan/moteur.ts';
 import { chargeFonciereMaximale } from '../../../../supabase/functions/_shared/finance/bilan/inversion.ts';
-import type { Provenance, ResultatBilanUnique } from '../../../../supabase/functions/_shared/finance/bilan/types.ts';
+import type { EntreesBilan, Provenance, ResultatBilanUnique } from '../../../../supabase/functions/_shared/finance/bilan/types.ts';
+import { DEFAUTS } from '../../../../supabase/functions/_shared/finance/bilan/defauts.ts';
 
 /** Part du coût total prise comme fonds propres pour le TRI (même convention que la page, ÉV.5). */
 export const PART_FONDS_PROPRES_TRI = 0.3;
+
+// ── BILAN-BASCULE-2 — décisions d'Albé du 09/12 (q. 3 et q. 4), modes « parallele » et « unique » seulement ──
+
+/** TVA des ventes appliquée par le moteur unique quand le prix est saisi TTC (taux normal, `DEFAUTS.tvaRecettePct`). */
+export const TVA_VENTE_PCT_MOTEUR: number = DEFAUTS.tvaRecettePct.valeur;
+
+export interface OptionsPageUnique {
+  /** true = le prix de vente saisi sur la page est TTC (décision q. 3) : le moteur le reçoit « TTC » et calcule le HT. */
+  readonly prixVenteTtc?: boolean;
+  /** Fonds propres saisis sur la page (€) ; null / absent = hypothèse 30 % du coût total [H] pour le TRI seulement (décision q. 4). */
+  readonly fondsPropresSaisisEur?: number | null;
+}
+
+/** Prix HT calculé à partir d'un prix TTC, avec la TVA du moteur unique (non arrondi : sert au calcul). */
+export function prixHtDepuisTtc(prixTtc: number, tvaPct: number = TVA_VENTE_PCT_MOTEUR): number {
+  return Number.isFinite(prixTtc) ? prixTtc / (1 + tvaPct / 100) : 0;
+}
+
+/** Fonds propres saisis exploitables (nombre fini > 0), sinon null. */
+export function fondsPropresValides(v: number | null | undefined): number | null {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+}
+
+/** Entrées du moteur unique pour la page, avec le prix lu TTC si demandé (le moteur garde sa règle de TVA). */
+function entreesPage(x: EntreePage, o: OptionsPageUnique, extra: { fondsPropresEur?: number } = {}): EntreesBilan {
+  const e = entreesDepuisPage(x, { encours: true, parkingDansCout: true, ...extra });
+  if (!o.prixVenteTtc) return e;
+  return { ...e, recettes: e.recettes.map((l) => ({ ...l, basePrix: 'TTC' as const, tvaPct: TVA_VENTE_PCT_MOTEUR })) };
+}
 
 export interface PosteUnique {
   readonly valeur: number;
@@ -52,6 +82,12 @@ export interface BilanPageUnique {
   readonly triFondsPropresPct: number | null;
   readonly triProjetPct: number | null;
   readonly fondsPropresTriEur: number;
+  /** « saisi » : champ « Fonds propres (€) » de la page ; « hypothese30 » : 30 % du coût total [H]. */
+  readonly fondsPropresSource: 'saisi' | 'hypothese30';
+  /** Base du prix de vente lue par le moteur, et TVA appliquée quand elle est TTC. */
+  readonly prixVenteBase: 'HT' | 'TTC';
+  readonly tvaVentePct: number | null;
+  readonly caTTC: number;
   readonly sensibilite: { readonly travauxPlus5: ScenarioUnique; readonly prixMoins5: ScenarioUnique };
 }
 
@@ -68,14 +104,16 @@ function margeDe(r: ResultatBilanUnique): ScenarioUnique {
 }
 
 /** Bilan de la page « Bilan promoteur » par le moteur unique (règles D-5). */
-export function calculerBilanPageUnique(x: EntreePage): BilanPageUnique {
-  const d5 = { encours: true, parkingDansCout: true } as const;
-  const r = calculerBilanUnique(entreesDepuisPage(x, d5));
+export function calculerBilanPageUnique(x: EntreePage, o: OptionsPageUnique = {}): BilanPageUnique {
+  // Sans options : exactement le calcul de BILAN-BASCULE-1 (prix lu HT, fonds propres 30 % pour le TRI seulement).
+  const fpSaisi = fondsPropresValides(o.fondsPropresSaisisEur);
+  const base = fpSaisi !== null ? { fondsPropresEur: fpSaisi } : {};
+  const r = calculerBilanUnique(entreesPage(x, o, base));
   const i = r.indicateurs;
   const coutTotal = arrondi2(i.caHT.valeur - i.margeNette.valeur); // prix de revient + frais de structure
-  const fp = PART_FONDS_PROPRES_TRI * coutTotal;
-  const avecFp = calculerBilanUnique(entreesDepuisPage(x, { ...d5, fondsPropresEur: fp }));
-  const inv = chargeFonciereMaximale(entreesDepuisPage(x, d5));
+  const fp = fpSaisi ?? PART_FONDS_PROPRES_TRI * coutTotal;
+  const avecFp = fpSaisi !== null ? r : calculerBilanUnique(entreesPage(x, o, { fondsPropresEur: fp }));
+  const inv = chargeFonciereMaximale(entreesPage(x, o, base));
   const travaux5: EntreePage = { ...x, pf: { ...x.pf, travauxBase: x.pf.travauxBase * 1.05, ascenseursCost: x.pf.ascenseursCost * 1.05, sousSolCost: x.pf.sousSolCost * 1.05 } };
   const prix5: EntreePage = { ...x, ass: { ...x.ass, salePriceEurM2Hab: x.ass.salePriceEurM2Hab * 0.95 } };
   const postes: Record<string, PosteUnique> = {
@@ -132,16 +170,20 @@ export function calculerBilanPageUnique(x: EntreePage): BilanPageUnique {
     triFondsPropresPct: avecFp.tri.fondsPropres.valeurPct,
     triProjetPct: r.tri.projet.valeurPct,
     fondsPropresTriEur: arrondi2(fp),
+    fondsPropresSource: fpSaisi !== null ? 'saisi' : 'hypothese30',
+    prixVenteBase: o.prixVenteTtc ? 'TTC' : 'HT',
+    tvaVentePct: o.prixVenteTtc ? TVA_VENTE_PCT_MOTEUR : null,
+    caTTC: i.caTTC.valeur,
     sensibilite: {
-      travauxPlus5: margeDe(calculerBilanUnique(entreesDepuisPage(travaux5, d5))),
-      prixMoins5: margeDe(calculerBilanUnique(entreesDepuisPage(prix5, d5))),
+      travauxPlus5: margeDe(calculerBilanUnique(entreesPage(travaux5, o, base))),
+      prixMoins5: margeDe(calculerBilanUnique(entreesPage(prix5, o, base))),
     },
   };
 }
 
 /** Version qui ne lève jamais : null si le moteur unique échoue (la page garde alors l'ancien calcul). */
-export function calculerBilanPageUniqueSur(x: EntreePage): BilanPageUnique | null {
-  try { return calculerBilanPageUnique(x); } catch { return null; }
+export function calculerBilanPageUniqueSur(x: EntreePage, o: OptionsPageUnique = {}): BilanPageUnique | null {
+  try { return calculerBilanPageUnique(x, o); } catch { return null; }
 }
 
 // ── Lignes affichées ─────────────────────────────────────────────────────────
@@ -213,7 +255,7 @@ export function ecartsIndicateurs(ancien: { margePct: number; foncierMax: number
   return [
     { libelle: 'Marge en % du CA', ancien: arrondi2(ancien.margePct), unique: u.margePct, ecart: d(ancien.margePct, u.margePct), unite: 'pts', explication: 'conséquence des écarts de coût' },
     { libelle: 'Foncier maximal (marge cible)', ancien: ancien.foncierMax, unique: u.foncierMax, ecart: d(ancien.foncierMax, u.foncierMax), unite: '€', explication: "même recherche du prix, sur le moteur unique (intérêts sur l'encours)" },
-    { libelle: 'TRI (fonds propres = 30 % du coût)', ancien: ancien.triPct === null ? null : arrondi2(ancien.triPct), unique: u.triFondsPropresPct, ecart: d(ancien.triPct === null ? null : arrondi2(ancien.triPct), u.triFondsPropresPct), unite: 'pts', explication: '((FP + marge)/FP)^(1/années) − 1 → TRI des flux mensuels de fonds propres' },
+    { libelle: u.fondsPropresSource === 'saisi' ? `TRI (fonds propres saisis : ${Math.round(u.fondsPropresTriEur).toLocaleString('fr-FR')} €)` : 'TRI (fonds propres = 30 % du coût)', ancien: ancien.triPct === null ? null : arrondi2(ancien.triPct), unique: u.triFondsPropresPct, ecart: d(ancien.triPct === null ? null : arrondi2(ancien.triPct), u.triFondsPropresPct), unite: 'pts', explication: '((FP + marge)/FP)^(1/années) − 1 → TRI des flux mensuels de fonds propres' },
   ];
 }
 

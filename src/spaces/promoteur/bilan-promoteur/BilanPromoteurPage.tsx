@@ -18,6 +18,7 @@ import { cleOmbrePage, executerOmbre, ombrePage, type EntreePage } from "@shared
 import { modeBilanMoteurUnique } from "./interrupteurBilanUnique";
 import { calculerBilanPageUniqueSur, computedAvecMoteurUnique, ecartsIndicateurs, ecartsPostes, lignesAvecMoteurUnique } from "./bilanMoteurUnique";
 import { EncadreEcartMoteurUnique } from "./EncadreEcartMoteurUnique";
+import { cleFondsPropres, fondsPropresPourTri, hypothesesPrixHt, indicationCaLogements, indicationPrixHt, lireFondsPropresStockes, saisiesTtcActives } from "./saisiesPageBilanUnique";
 import * as turf from "@turf/turf";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -246,6 +247,9 @@ export const BilanPromoteurPage: React.FC = () => {
   const [synthesisSaved,   setSynthesisSaved]   = useState(false);
   const [ass,              setAss]              = useState<Assumptions>(DEFAULT_ASSUMPTIONS);
   const hydratedRef = useRef(false);
+  // BILAN-BASCULE-2 — champ « Fonds propres (€) » (modes « parallele » / « unique » seulement) ; null = non saisi.
+  const [fondsPropresSaisis, setFondsPropresSaisis] = useState<number | null>(null);
+  const modeBilan = useMemo(() => modeBilanMoteurUnique(), []);
   const [massing, setMassing] = useState<MassingMetrics | null>(null);
   const [pendingStudioBim, setPendingStudioBim] = useState<PendingStudioBim | null>(() => readPendingStudioBim());
   const [studioBimLink, setStudioBimLink] = useState<StudioBimLink | null>(() => readStudioBimLink());
@@ -298,6 +302,7 @@ export const BilanPromoteurPage: React.FC = () => {
     } catch { setAss(DEFAULT_ASSUMPTIONS); }
     const terr = readTerrassementFromStorage(studyId);
     setTerrassementHint(terr.hint);
+    if (saisiesTtcActives(modeBilan)) { try { setFondsPropresSaisis(lireFondsPropresStockes(userStorage.getItem(cleFondsPropres(studyId)))); } catch { setFondsPropresSaisis(null); } }
     hydratedRef.current = true;
   }, [studyId]);
 
@@ -349,6 +354,13 @@ export const BilanPromoteurPage: React.FC = () => {
       }
     } catch (e) { console.warn("[BilanPromoteur] persistance échouée:", e); }
   }, [ass, studyId]);
+  useEffect(() => {
+    if (!hydratedRef.current || !studyId || !saisiesTtcActives(modeBilan)) return;
+    try {
+      if (fondsPropresSaisis === null) userStorage.removeItem(cleFondsPropres(studyId));
+      else userStorage.setItem(cleFondsPropres(studyId), String(fondsPropresSaisis));
+    } catch { /* la saisie reste à l'écran */ }
+  }, [fondsPropresSaisis, studyId, modeBilan]);
 
   // ── Actions conflit / mode ─────────────────────────────────────────────────
   const activateNeufMode  = () => setAss((p) => ({ ...p, rehabMode: false }));
@@ -526,7 +538,9 @@ export const BilanPromoteurPage: React.FC = () => {
   const sourceTravauxBilan = sourceTravaux({ cout: chiffrageModele.cout, choix: chiffrageModele.choix, rehabMode: ass.rehabMode });
   const coutModele = sourceTravauxBilan === "modele" ? chiffrageModele.cout : null;
   // Hypothèses passées au moteur unique : identiques à `ass` sans chiffrage du modèle.
-  const assMoteur = useMemo(() => (coutModele ? assumptionsAvecChiffrage(ass, coutModele) : ass), [ass, coutModele]);
+  // BILAN-BASCULE-2 — « parallele » / « unique » : prix saisi TTC → HT calculé (TVA du moteur unique) ; éteint : `ass` tel quel.
+  const assCalcul = useMemo(() => hypothesesPrixHt(ass, modeBilan), [ass, modeBilan]);
+  const assMoteur = useMemo(() => (coutModele ? assumptionsAvecChiffrage(assCalcul, coutModele) : assCalcul), [assCalcul, coutModele]);
 
   // ── Computed ──────────────────────────────────────────────────────────────
   const computedAncien = useMemo(() => {
@@ -545,7 +559,7 @@ export const BilanPromoteurPage: React.FC = () => {
     const pfTotalTravaux = pf.totalTravaux + assMoteur.terrassementEur + parkingCost;
 
     const lines: Line[] = [];
-    lines.push({ section: "RECETTES", label: "CA logements", valueEur: pf.caLogements, hint: `${m2(surfaceVendableM2)} × ${ass.salePriceEurM2Hab} €/m²` });
+    lines.push({ section: "RECETTES", label: "CA logements", valueEur: pf.caLogements, hint: saisiesTtcActives(modeBilan) ? indicationCaLogements(m2(surfaceVendableM2), ass.salePriceEurM2Hab) : `${m2(surfaceVendableM2)} × ${ass.salePriceEurM2Hab} €/m²` });
     lines.push({ section: "RECETTES", label: "CA TOTAL", valueEur: pf.caTotal, kind: "subtotal" });
     lines.push({ section: "A) FONCIER", label: "Prix foncier", valueEur: pf.foncier });
     lines.push({ section: "A) FONCIER", label: "Frais notaire", valueEur: pf.fraisNotaire, hint: `${ass.notaryFeesPct.toFixed(1)}%` });
@@ -621,17 +635,17 @@ export const BilanPromoteurPage: React.FC = () => {
       coutParLogement: pfCoutTotal / safeNb,
       margeParLogement: pfMarge / safeNb,
     };
-  }, [ass, assMoteur, coutModele, sdpEstimatedM2, surfaceVendableM2, nbLogementsEffectif, terrassementHint, massing, derivedCosts, programmeMix, footprintParkingsM2, regionInfo, levelsCount, sdpSource, sdpProgrammeValue]);
+  }, [ass, assMoteur, coutModele, sdpEstimatedM2, surfaceVendableM2, nbLogementsEffectif, terrassementHint, massing, derivedCosts, programmeMix, footprintParkingsM2, regionInfo, levelsCount, sdpSource, sdpProgrammeValue, modeBilan]);
 
   // ── BILAN-BASCULE-1 — moteur de bilan unique derrière VITE_BILAN_MOTEUR_UNIQUE ──
   // non posé : `computed` EST `computedAncien` (rien ne change) ; « parallele » : les deux calculent, encadré
   // d'écart ; « unique » : l'affichage passe sur le moteur unique (mêmes champs, mêmes libellés).
-  const modeBilan = useMemo(() => modeBilanMoteurUnique(), []);
+  // BILAN-BASCULE-2 : le moteur unique reçoit le prix SAISI (TTC) et applique sa TVA ; les fonds propres saisis lui sont transmis.
   const bilanUnique = useMemo(() => (modeBilan === "eteint" ? null : calculerBilanPageUniqueSur({
-    ass: assMoteur, sdpM2: sdpEstimatedM2, surfaceVendableM2, pf: computedAncien,
+    ass: { ...assMoteur, salePriceEurM2Hab: ass.salePriceEurM2Hab }, sdpM2: sdpEstimatedM2, surfaceVendableM2, pf: computedAncien,
     terrassementEur: Number.isFinite(assMoteur.terrassementEur) ? assMoteur.terrassementEur : 0, parkingCost: computedAncien.parkingCost,
     coutTotalAffiche: computedAncien.coutTotal, margeAffichee: computedAncien.marge, foncierMaxAffiche: null, triAffichePct: null, dureeOperationMois: null,
-  })), [modeBilan, assMoteur, sdpEstimatedM2, surfaceVendableM2, computedAncien]);
+  }, { prixVenteTtc: true, fondsPropresSaisisEur: fondsPropresSaisis })), [modeBilan, ass.salePriceEurM2Hab, assMoteur, sdpEstimatedM2, surfaceVendableM2, computedAncien, fondsPropresSaisis]);
   const computed = useMemo(() => (modeBilan === "unique" && bilanUnique
     ? computedAvecMoteurUnique(computedAncien, bilanUnique, { sdpM2: sdpEstimatedM2, surfaceVendableM2, nbLogements: nbLogementsEffectif })
     : computedAncien), [modeBilan, bilanUnique, computedAncien, sdpEstimatedM2, surfaceVendableM2, nbLogementsEffectif]);
@@ -678,7 +692,7 @@ export const BilanPromoteurPage: React.FC = () => {
       return { base: b, scenarioA: sc("+5% coût travaux", s.travauxPlus5), scenarioB: sc("-5% prix de vente", s.prixMoins5) };
     }
     const pfA = computeProForma(assMoteur, sdpEstimatedM2, surfaceVendableM2, massing, 1.05, regionInfo.factor, levelsCount);
-    const pfB = computeProForma({ ...assMoteur, salePriceEurM2Hab: ass.salePriceEurM2Hab * 0.95 }, sdpEstimatedM2, surfaceVendableM2, massing, 1, regionInfo.factor, levelsCount);
+    const pfB = computeProForma({ ...assMoteur, salePriceEurM2Hab: assMoteur.salePriceEurM2Hab * 0.95 }, sdpEstimatedM2, surfaceVendableM2, massing, 1, regionInfo.factor, levelsCount);
     const terr = assMoteur.terrassementEur;
     return {
       base: { marge: computed.marge, margePct: computed.margePct },
@@ -740,7 +754,9 @@ export const BilanPromoteurPage: React.FC = () => {
                                  { label: "Long",     color: "#ea580c" };
 
     // ── ÉV.5 — TRI promoteur (fonds propres estimés à 30 % du coût total). ──
-    const fondsPropres = 0.3 * computed.coutTotal;
+    // BILAN-BASCULE-2 : éteint → 0,3 × coût total (inchangé) ; sinon fonds propres saisis, à défaut 30 % [H] signalé.
+    const fpTri = fondsPropresPourTri(modeBilan, fondsPropresSaisis, computed.coutTotal);
+    const fondsPropres = fpTri.montant;
     const years = dureeOperationMois > 0 ? dureeOperationMois / 12 : 1;
     let triPromoteurPct: number;
     if (modeBilan === "unique" && bilanUnique && bilanUnique.triFondsPropresPct !== null) triPromoteurPct = bilanUnique.triFondsPropresPct;
@@ -939,7 +955,7 @@ export const BilanPromoteurPage: React.FC = () => {
       chargeFonciereMarcheEurM2Sdp, chargeMarchePositionPct, chargeMarcheComment,
       margeReellePct, margeCiblePct, margeEcartPts, margeColor,
       dureeOperationMois, dureeLabel, dureeColor,
-      triPromoteurPct, triLabel, triColor, fondsPropres,
+      triPromoteurPct, triLabel, triColor, fondsPropres, fondsPropresLibelle: fpTri.libelle, fondsPropresSource: fpTri.source,
       scoreGlobal, scoreRentabilite, scoreMarche, scoreRisque,
       marketInsufficient, riskInsufficient, marketParts,
       decisionScore, decisionPromoteur, decisionLabel, decisionColor, decisionReason,
@@ -948,7 +964,7 @@ export const BilanPromoteurPage: React.FC = () => {
       smartLabel, smartColor, hasPlu,
       label, color,
     };
-  }, [computed.caTotal, computed.coutTotal, computed.marge, computed.margePct, computed.parkingCost, ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, totalHeightM, massing, regionInfo, levelsCount, sensitivity, study?.marche, study?.plu, marcheFromLS, risquesFromSnap, modeBilan, bilanUnique]);
+  }, [computed.caTotal, computed.coutTotal, computed.marge, computed.margePct, computed.parkingCost, ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, totalHeightM, massing, regionInfo, levelsCount, sensitivity, study?.marche, study?.plu, marcheFromLS, risquesFromSnap, modeBilan, bilanUnique, fondsPropresSaisis]);
 
   // ── T3.5 — mode ombre : le moteur de bilan unique recalcule ce bilan et journalise l'écart ──
   // (console.debug « [bilan-ombre] » et globalThis.__mimmozaBilanOmbre). AUCUN montant affiché ne change.
@@ -1423,7 +1439,9 @@ export const BilanPromoteurPage: React.FC = () => {
               <div style={{ ...kpiCard, borderTop: `3px solid ${feasibility.triColor}` }}>
                 <div style={kpiLabel}>💹 TRI Promoteur</div>
                 <div style={{ fontSize: 22, fontWeight: 900, color: feasibility.triColor }}>{feasibility.triPromoteurPct.toFixed(1)} % <span style={{ fontSize: 13, fontWeight: 800, color: feasibility.triColor }}>· {feasibility.triLabel}</span></div>
-                <div style={kpiSub}>Fonds propres estimés {eur(feasibility.fondsPropres)} (30 % du coût) · {(feasibility.dureeOperationMois / 12).toFixed(1)} an(s)</div>
+                {saisiesTtcActives(modeBilan)
+                  ? <div style={{ ...kpiSub, ...(feasibility.fondsPropresSource === "hypothese30" ? { color: "#b45309" } : {}) }}>{feasibility.fondsPropresLibelle} · {(feasibility.dureeOperationMois / 12).toFixed(1)} an(s)</div>
+                  : <div style={kpiSub}>Fonds propres estimés {eur(feasibility.fondsPropres)} (30 % du coût) · {(feasibility.dureeOperationMois / 12).toFixed(1)} an(s)</div>}
               </div>
 
               <div style={{ ...kpiCard, borderTop: `3px solid ${ACCENT_PRO}` }}>
@@ -1590,7 +1608,13 @@ export const BilanPromoteurPage: React.FC = () => {
                     <span style={{ fontSize: 12, fontWeight: 700, color: regionInfo.factor !== 1 ? ACCENT_PRO : "#64748b" }}>🗺 Coefficient régional (construction principale)</span>
                     <span style={{ fontSize: 14, fontWeight: 900, color: regionInfo.factor !== 1 ? ACCENT_PRO : "#0f172a" }}>×{regionInfo.factor.toFixed(2)} — {regionInfo.label}{regionInfo.dept ? ` (${regionInfo.dept})` : ""}</span>
                   </div>
-                  <div><div style={labelStyle}>Prix vente (€/m² vend.)</div><input style={inputStyle} type="number" value={ass.salePriceEurM2Hab} onChange={(e) => updateAss("salePriceEurM2Hab", Number(e.target.value) || 0)} /></div>
+                  {saisiesTtcActives(modeBilan)
+                    ? <div><div style={labelStyle}>Prix de vente TTC /m²</div><input style={inputStyle} type="number" value={ass.salePriceEurM2Hab} onChange={(e) => updateAss("salePriceEurM2Hab", Number(e.target.value) || 0)} /><div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>{indicationPrixHt(ass.salePriceEurM2Hab)}</div></div>
+                    : <div><div style={labelStyle}>Prix vente (€/m² vend.)</div><input style={inputStyle} type="number" value={ass.salePriceEurM2Hab} onChange={(e) => updateAss("salePriceEurM2Hab", Number(e.target.value) || 0)} /></div>}
+                  {saisiesTtcActives(modeBilan) && (
+                    <div><div style={labelStyle}>Fonds propres (€)</div><input style={inputStyle} type="number" min={0} placeholder="vide = 30 % du coût [H]" value={fondsPropresSaisis ?? ""} onChange={(e) => setFondsPropresSaisis(e.target.value === "" ? null : (Number(e.target.value) > 0 ? Number(e.target.value) : null))} />
+                      {fondsPropresSaisis === null && <div style={{ fontSize: 11, color: "#b45309", marginTop: 4 }}>[H] hypothèse : 30 % du coût total, à remplacer par l'apport réel</div>}</div>
+                  )}
                   <div><div style={labelStyle}>Commercialisation (%)</div><input style={inputStyle} type="number" value={ass.commercialisationPct} onChange={(e) => updateAss("commercialisationPct", pct(e.target.value, 100))} /></div>
                   <div><div style={labelStyle}>Coef vendable</div><input style={inputStyle} type="number" step="0.01" min={0.8} max={1.2} value={ass.coefVendable} onChange={(e) => updateAss("coefVendable", Math.min(1.2, Math.max(0.8, Number(e.target.value) || 1)))} /></div>
                   <div><div style={labelStyle}>Foncier (€)</div><input style={inputStyle} type="number" placeholder="ex: 450 000" value={Number.isFinite(ass.landPriceEur) ? ass.landPriceEur : ""} onChange={(e) => updateAss("landPriceEur", e.target.value === "" ? NaN : Number(e.target.value))} /></div>
