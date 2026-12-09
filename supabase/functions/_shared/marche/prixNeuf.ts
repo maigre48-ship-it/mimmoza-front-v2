@@ -198,6 +198,37 @@ export function referenceAncienDepuisBloc(brut: unknown): ReferenceAncien {
   };
 }
 
+/* ───────────────────── Repère départemental ECLN (BANQUE-ECLN-1) ───────────────────── */
+
+/**
+ * Repère public du NEUF au niveau du DÉPARTEMENT : prix moyen au m² des logements neufs réservés par des particuliers
+ * (SDES, enquête ECLN, données départementales trimestrielles). Construit par `ecln.ts` à partir du fichier versionné
+ * `donnees/ecln-prix-departements.json` ; défini ici (type seulement) pour que ce module reste pur et sans import de
+ * données. Prix TTC à la réservation, hors parking et hors frais de notaire, programmes de 5 logements et plus.
+ */
+export type StatutEcln = 'disponible' | 'secret' | 'sans_reservation' | 'departement_absent' | 'non_lisible';
+
+export interface ReferenceEcln {
+  readonly statut: StatutEcln;
+  readonly departement: { readonly code: string; readonly libelle: string | null } | null;
+  /** Type publié : Appartement (ECLN « collectif ») ou Maison (ECLN « individuel »). Jamais « tous logements ». */
+  readonly type: TypeBienNeuf | null;
+  /** Prix moyen au m² publié (€/m² TTC, hors parking) ; null sauf statut « disponible ». */
+  readonly valeurEurM2: number | null;
+  readonly statistique: 'moyenne';
+  readonly base: 'TTC';
+  /** Logements réservés par des particuliers au trimestre (publié) ; null si département absent. */
+  readonly reservations: number | null;
+  /** Vrai si la valeur repose sur moins de VENTES_NEUF_ROBUSTE réservations. */
+  readonly indicatif: boolean;
+  /** Trimestre observé (« 2026-T3 ») et dernier jour du trimestre (« données jusqu'au »). */
+  readonly trimestre: string | null;
+  readonly donneesJusquau: string | null;
+  readonly datePublication: string | null;
+  readonly source: string;
+  readonly texte: string;
+}
+
 /* ───────────────────────── Écart du prix de sortie ───────────────────────── */
 
 export type StatutEcart = 'calcule' | 'bases_differentes' | 'sans_reference' | 'prix_absent';
@@ -207,8 +238,13 @@ export interface EcartPrixSortie {
   /** (prix retenu − référence) / référence × 100, une décimale ; null si non calculé. */
   readonly ecartPct: number | null;
   readonly sens: 'au_dessus' | 'en_dessous' | 'egal' | null;
-  /** Référence utilisée : le neuf s'il est disponible, sinon l'ancien (dit dans `texte`). */
+  /** Référence utilisée : le neuf s'il est disponible, sinon l'ancien (dit dans `texte`). Le repère ECLN compte comme « neuf ». */
   readonly referenceUtilisee: 'neuf' | 'ancien' | null;
+  /**
+   * Origine précise de la référence (BANQUE-ECLN-1) : neuf DVF autour du projet, repère départemental ECLN du même type,
+   * ou ancien DVF. `referenceUtilisee` vaut « neuf » pour les deux premières (seuils de vigilance du neuf).
+   */
+  readonly origineReference: 'dvf_neuf' | 'ecln_departemental' | 'dvf_ancien' | null;
   readonly valeurReferenceEurM2: number | null;
   readonly prixRetenuEurM2: number | null;
   /** Base du prix retenu telle que fournie ; null = « base non précisée ». */
@@ -226,7 +262,22 @@ export interface EcartPrixSortie {
 export interface ReferencesMarche {
   readonly neuf?: IndicateurNeuf | null;
   readonly ancien?: ReferenceAncien | null;
+  /**
+   * Repère départemental ECLN (facultatif). Utilisé SEULEMENT si le neuf DVF n'est pas disponible ET si son type est
+   * celui du projet (type du neuf DVF, sinon de l'ancien) ; sinon ignoré, en le disant. Absent : comportement inchangé.
+   */
+  readonly ecln?: ReferenceEcln | null;
 }
+
+const TRIMESTRE_FR = (t: string | null): string => {
+  const m = t ? /^(\d{4})-T([1-4])$/.exec(t) : null;
+  return m ? `${m[2] === '1' ? '1er' : `${m[2]}e`} trimestre ${m[1]}` : 'trimestre non précisé';
+};
+
+const NEUFS_RESERVES: Readonly<Record<TypeBienNeuf, string>> = { Appartement: 'appartements neufs réservés', Maison: 'maisons neuves réservées' };
+
+/** Phrase obligatoire qui accompagne toute utilisation du repère ECLN. */
+export const AVERTISSEMENT_ECLN = 'moins précis que des ventes autour de la parcelle';
 
 const lireBase = (v: unknown): BasePrix | null => {
   const t = typeof v === 'string' ? v.trim().toUpperCase() : '';
@@ -235,8 +286,9 @@ const lireBase = (v: unknown): BasePrix | null => {
 
 /**
  * Écart en % entre le prix de sortie retenu au bilan (€/m²) et la référence de marché. Pure.
- *   · référence : le neuf (VEFA) s'il est « disponible », sinon la médiane de l'ancien (dit dans le texte) ; aucune →
- *     « sans_reference » ;
+ *   · référence, dans l'ordre : le neuf DVF (VEFA) s'il est « disponible » ; sinon le repère départemental ECLN du MÊME
+ *     type s'il est transmis et publié (BANQUE-ECLN-1, compte comme « neuf », dit comme repère départemental) ; sinon la
+ *     médiane de l'ancien (dit dans le texte) ; aucune → « sans_reference » ;
  *   · base : les prix DVF sont TTC. Prix retenu TTC → comparé tel quel. Prix retenu HT → NON comparé (« bases_differentes »),
  *     sauf si `options.tauxTvaPct` est transmis : la conversion est alors faite et écrite. Base inconnue → l'écart est
  *     calculé tel quel et marqué « base non précisée » (aucune conversion implicite).
@@ -245,40 +297,65 @@ export function ecartPrixSortie(prixRetenu: number | null | undefined, base: Bas
   const baseRetenue = lireBase(base);
   const neuf = reference.neuf ?? null, ancien = reference.ancien ?? null;
   const prix = typeof prixRetenu === 'number' && Number.isFinite(prixRetenu) && prixRetenu > 0 ? prixRetenu : null;
+  const ecln = reference.ecln ?? null;
   const neufOk = neuf && neuf.statut === 'disponible' && neuf.valeurEurM2 !== null && neuf.valeurEurM2 > 0;
   const ancienOk = ancien && ancien.valeurEurM2 !== null && ancien.valeurEurM2 > 0;
-  const ref: { k: 'neuf' | 'ancien'; v: number; date: string | null; ventes: number; type: TypeBienNeuf | null; perimetre: string | null; indicatif: boolean } | null = neufOk
-    ? { k: 'neuf', v: neuf!.valeurEurM2!, date: neuf!.donneesJusquau, ventes: neuf!.ventes, type: neuf!.type, perimetre: neuf!.perimetre, indicatif: neuf!.indicatif }
-    : ancienOk ? { k: 'ancien', v: ancien!.valeurEurM2!, date: ancien!.donneesJusquau, ventes: ancien!.ventes, type: ancien!.type, perimetre: ancien!.perimetre, indicatif: ancien!.ventes < VENTES_NEUF_ROBUSTE } : null;
+  // BANQUE-ECLN-1 : type du projet = type de référence du neuf DVF, sinon de l'ancien. L'ECLN n'est retenu que pour CE type.
+  const typeProjet: TypeBienNeuf | null = neuf?.type ?? ancien?.type ?? null;
+  const eclnMemeType = !!ecln && ecln.type !== null && typeProjet !== null && ecln.type === typeProjet;
+  const eclnOk = !neufOk && !!ecln && ecln.statut === 'disponible' && ecln.valeurEurM2 !== null && ecln.valeurEurM2 > 0 && eclnMemeType;
+  type Ref = { k: 'neuf' | 'ancien'; o: 'dvf_neuf' | 'ecln_departemental' | 'dvf_ancien'; v: number; date: string | null; ventes: number; type: TypeBienNeuf | null; perimetre: string | null; indicatif: boolean };
+  const ref: Ref | null = neufOk
+    ? { k: 'neuf', o: 'dvf_neuf', v: neuf!.valeurEurM2!, date: neuf!.donneesJusquau, ventes: neuf!.ventes, type: neuf!.type, perimetre: neuf!.perimetre, indicatif: neuf!.indicatif }
+    : eclnOk ? { k: 'neuf', o: 'ecln_departemental', v: ecln!.valeurEurM2!, date: ecln!.donneesJusquau, ventes: ecln!.reservations ?? 0, type: ecln!.type, perimetre: null, indicatif: ecln!.indicatif }
+    : ancienOk ? { k: 'ancien', o: 'dvf_ancien', v: ancien!.valeurEurM2!, date: ancien!.donneesJusquau, ventes: ancien!.ventes, type: ancien!.type, perimetre: ancien!.perimetre, indicatif: ancien!.ventes < VENTES_NEUF_ROBUSTE } : null;
+  // Pourquoi le repère ECLN n'est pas retenu (dit seulement s'il a été transmis et que le neuf DVF manque).
+  const eclnNonRetenu = !neufOk && ecln && !eclnOk
+    ? (ecln.statut === 'disponible' && !eclnMemeType
+      ? ` Repère départemental ECLN non retenu : il porte sur les ${ecln.type ? PLURIEL[ecln.type] : 'logements'}${typeProjet ? `, le projet sur les ${PLURIEL[typeProjet]}` : ', type du projet inconnu'} (aucun autre type substitué).`
+      : ` Repère départemental ECLN : ${ecln.texte}`)
+    : '';
   const vide = { ecartPct: null, sens: null, prixRetenuEurM2: prix, baseRetenue, baseReference: 'TTC' as const, conversion: null };
-  const limites: string[] = [
-    'Surfaces non homogènes : DVF divise la valeur foncière par la surface bâtie déclarée ou, pour une VEFA, par la surface Carrez du lot ; le bilan raisonne en surface habitable (SHAB).',
-    'Prix DVF hors frais de notaire et hors biens meubles ; un parking vendu avec le logement est compris dans la valeur foncière.',
-  ];
+  const limites: string[] = ref?.o === 'ecln_departemental'
+    ? [
+      `Repère départemental ECLN : prix MOYEN de tout le département au ${TRIMESTRE_FR(ecln!.trimestre)}, programmes de 5 logements et plus, ventes aux particuliers — ${AVERTISSEMENT_ECLN}.`,
+      'Prix ECLN TTC à la réservation, hors parking, hors frais de notaire ; surface de référence du m² non précisée par la source, le bilan raisonne en surface habitable (SHAB).',
+    ]
+    : [
+      'Surfaces non homogènes : DVF divise la valeur foncière par la surface bâtie déclarée ou, pour une VEFA, par la surface Carrez du lot ; le bilan raisonne en surface habitable (SHAB).',
+      'Prix DVF hors frais de notaire et hors biens meubles ; un parking vendu avec le logement est compris dans la valeur foncière.',
+    ];
   if (prix === null) {
-    return { ...vide, statut: 'prix_absent', referenceUtilisee: ref?.k ?? null, valeurReferenceEurM2: ref?.v ?? null, donneesJusquau: ref?.date ?? null, limites,
+    return { ...vide, statut: 'prix_absent', referenceUtilisee: ref?.k ?? null, origineReference: ref?.o ?? null, valeurReferenceEurM2: ref?.v ?? null, donneesJusquau: ref?.date ?? null, limites,
       texte: 'Écart prix de sortie / marché : prix de sortie retenu au bilan non renseigné — écart non calculé.' };
   }
   if (!ref) {
     const pourquoi = neuf ? neuf.texte : 'Neuf (VEFA) : non disponible.';
-    return { ...vide, statut: 'sans_reference', referenceUtilisee: null, valeurReferenceEurM2: null, donneesJusquau: null, limites,
-      texte: `Écart prix de sortie / marché : aucune référence publiée (ni neuf, ni médiane de l’ancien) — écart non calculé. ${pourquoi}` };
+    return { ...vide, statut: 'sans_reference', referenceUtilisee: null, origineReference: null, valeurReferenceEurM2: null, donneesJusquau: null, limites,
+      texte: `Écart prix de sortie / marché : aucune référence publiée (ni neuf, ni médiane de l’ancien) — écart non calculé. ${pourquoi}${eclnNonRetenu}` };
   }
-  const nomRef = ref.k === 'neuf'
+  const etatNeufDvf = !neuf ? 'non disponible' : neuf.statut === 'echantillon_insuffisant' ? `en échantillon insuffisant (${neuf.ventes} vente(s), minimum ${MIN_VENTES_NEUF})` : 'absent des données';
+  const nomRef = ref.o === 'dvf_neuf'
     ? `médiane du neuf (VEFA)${ref.type ? `, ${PLURIEL[ref.type]}` : ''}, ${eurM2(ref.v)} TTC sur ${ref.ventes} ventes`
-    : `médiane de l’ancien${ref.type ? `, ${PLURIEL[ref.type]}` : ''}, ${eurM2(ref.v)} sur ${ref.ventes} ventes`;
-  const dateTxt = ref.date ? `données DVF jusqu’au ${dateFr(ref.date)}` : 'date des données non précisée';
+    : ref.o === 'ecln_departemental'
+      ? `repère départemental ECLN ${ecln!.trimestre ?? ''}, ${ref.type ? NEUFS_RESERVES[ref.type] : 'logements neufs réservés'} — ${AVERTISSEMENT_ECLN} : prix moyen ${eurM2(ref.v)} TTC hors parking, ${ecln!.departement ? `${ecln!.departement.libelle ?? 'département'} (${ecln!.departement.code})` : 'département'}, ${ref.ventes} réservation(s) au trimestre`
+      : `médiane de l’ancien${ref.type ? `, ${PLURIEL[ref.type]}` : ''}, ${eurM2(ref.v)} sur ${ref.ventes} ventes`;
+  const dateTxt = ref.o === 'ecln_departemental'
+    ? `SDES${ecln!.datePublication ? `, publié le ${dateFr(ecln!.datePublication)}` : ''}`
+    : ref.date ? `données DVF jusqu’au ${dateFr(ref.date)}` : 'date des données non précisée';
   const motifAncien = ref.k === 'ancien'
-    ? ` Référence de l’ANCIEN : neuf (VEFA) ${!neuf ? 'non disponible' : neuf.statut === 'echantillon_insuffisant' ? `en échantillon insuffisant (${neuf.ventes} vente(s), minimum ${MIN_VENTES_NEUF})` : 'absent des données'} ; cet écart ne remplace pas une comparaison au neuf.`
-    : '';
+    ? ` Référence de l’ANCIEN : neuf (VEFA) ${etatNeufDvf} ; cet écart ne remplace pas une comparaison au neuf.${eclnNonRetenu}`
+    : ref.o === 'ecln_departemental'
+      ? ` Neuf DVF autour du projet : ${etatNeufDvf}.`
+      : '';
   if (ref.k === 'ancien') limites.push('Comparaison à l’ancien : le neuf n’est pas disponible ; elle ne vaut pas confrontation au marché du neuf.');
-  if (ref.indicatif) limites.push(`Référence indicative : moins de ${VENTES_NEUF_ROBUSTE} ventes.`);
+  if (ref.indicatif) limites.push(`Référence indicative : moins de ${VENTES_NEUF_ROBUSTE} ${ref.o === 'ecln_departemental' ? 'réservations' : 'ventes'}.`);
   let prixCompare = prix;
   let conversion: EcartPrixSortie['conversion'] = null;
   if (baseRetenue === 'HT') {
     const taux = options.tauxTvaPct;
     if (typeof taux !== 'number' || !Number.isFinite(taux) || taux < 0 || taux > 100) {
-      return { ...vide, statut: 'bases_differentes', referenceUtilisee: ref.k, valeurReferenceEurM2: ref.v, donneesJusquau: ref.date, limites,
+      return { ...vide, statut: 'bases_differentes', referenceUtilisee: ref.k, origineReference: ref.o, valeurReferenceEurM2: ref.v, donneesJusquau: ref.date, limites,
         texte: `Écart prix de sortie / marché : prix retenu ${eurM2(prix)} HT, référence ${nomRef} (${dateTxt}) exprimée TTC — bases différentes, écart non calculé sans taux de TVA transmis (aucune conversion implicite).${motifAncien}` };
     }
     prixCompare = Math.round(prix * (1 + taux / 100));
@@ -291,7 +368,7 @@ export function ecartPrixSortie(prixRetenu: number | null | undefined, base: Bas
       : `${eurM2(prix)} (base non précisée : TTC ou HT ? comparé tel quel, sans conversion)`;
   const sensTxt = sens === 'au_dessus' ? 'au-dessus' : sens === 'en_dessous' ? 'en dessous' : 'au niveau';
   return {
-    statut: 'calcule', ecartPct: ecart, sens, referenceUtilisee: ref.k, valeurReferenceEurM2: ref.v, prixRetenuEurM2: prix, baseRetenue, baseReference: 'TTC', conversion, donneesJusquau: ref.date, limites,
-    texte: `Écart prix de sortie / marché : prix retenu ${libPrix}, ${pctFr(ecart)} ${sens === 'egal' ? '' : `(${sensTxt}) `}par rapport à la ${nomRef}${ref.perimetre ? ` (${ref.perimetre})` : ''}, ${dateTxt}.${motifAncien}`.replace(/\s+\./g, '.'),
+    statut: 'calcule', ecartPct: ecart, sens, referenceUtilisee: ref.k, origineReference: ref.o, valeurReferenceEurM2: ref.v, prixRetenuEurM2: prix, baseRetenue, baseReference: 'TTC', conversion, donneesJusquau: ref.date, limites,
+    texte: `Écart prix de sortie / marché : prix retenu ${libPrix}, ${pctFr(ecart)} ${sens === 'egal' ? '' : `(${sensTxt}) `}par rapport ${ref.o === 'ecln_departemental' ? 'au' : 'à la'} ${nomRef}${ref.perimetre ? ` (${ref.perimetre})` : ''}, ${dateTxt}.${motifAncien}`.replace(/\s+\./g, '.'),
   };
 }

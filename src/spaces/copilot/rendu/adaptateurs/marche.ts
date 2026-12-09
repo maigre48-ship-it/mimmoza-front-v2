@@ -14,7 +14,11 @@ import { blocDepuisEtude } from '../../../../../supabase/functions/_shared/march
 // BANQUE-007 : indicateur du neuf (VEFA) du type de référence et écart du prix de sortie au marché (code partagé, pur).
 import {
   ecartPrixSortie, indicateurNeufDepuisEtude, referenceAncienDepuisEtude, type BasePrix, type EcartPrixSortie, type IndicateurNeuf, type ReferenceAncien,
+  type ReferenceEcln,
 } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
+// BANQUE-MARCHE-RACCORD-1 : repère départemental du neuf (SDES, ECLN) du département de `perimetre.commune.insee` de
+// l'étude et de son type de référence ; retenu par `ecartPrixSortie` seulement si le neuf DVF manque.
+import { referenceEclnDepuisEtude } from '../../../../../supabase/functions/_shared/marche/ecln.ts';
 
 const estObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const fini = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -41,7 +45,7 @@ function comparables(brut: unknown): Comparable[] {
 
 /** BANQUE-007 : prix de sortie retenu au bilan (€/m²) et sa base ; base null = « base non précisée ». */
 export interface PrixSortieMarche { readonly valeurEurM2: number | null; readonly base: BasePrix | null; readonly tauxTvaPct?: number | null }
-export interface ConfrontationMarche { readonly neuf: IndicateurNeuf; readonly ancien: ReferenceAncien; readonly ecart: EcartPrixSortie | null }
+export interface ConfrontationMarche { readonly neuf: IndicateurNeuf; readonly ancien: ReferenceAncien; readonly ecln: ReferenceEcln; readonly ecart: EcartPrixSortie | null }
 
 /**
  * BANQUE-007 — confrontation au marché depuis la sortie `get_dvf_comparables` enrichie (champ `data.etude`) : indicateur
@@ -54,8 +58,9 @@ export function confrontationMarcheDepuisDvf(appel: AppelOutil, prixSortie: Prix
   if (!estObj(out) || out.status !== 'ok' || !estObj(out.data) || !estObj(out.data.etude)) return null;
   const neuf = indicateurNeufDepuisEtude(out.data.etude);
   const ancien = referenceAncienDepuisEtude(out.data.etude);
-  const ecart = prixSortie ? ecartPrixSortie(prixSortie.valeurEurM2, prixSortie.base, { neuf, ancien }, { tauxTvaPct: prixSortie.tauxTvaPct ?? null }) : null;
-  return { neuf, ancien, ecart };
+  const ecln = referenceEclnDepuisEtude(out.data.etude);
+  const ecart = prixSortie ? ecartPrixSortie(prixSortie.valeurEurM2, prixSortie.base, { neuf, ancien, ecln }, { tauxTvaPct: prixSortie.tauxTvaPct ?? null }) : null;
+  return { neuf, ancien, ecln, ecart };
 }
 
 /** Bornes du contrat UI-2 (`validerBloc`) pour les listes de textes du bloc. */

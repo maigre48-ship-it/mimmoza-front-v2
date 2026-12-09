@@ -9,8 +9,10 @@
 // =============================================================================
 import type { LigneContrainte, StatutContrainte } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { DEFAUTS_PROGRAMME } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
-import { documentDepuisBloc } from './etudeMarcheDocument.ts';
-import type { EcartPrixSortie } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
+import { documentDepuisBloc, nomRepereEcln } from './etudeMarcheDocument.ts';
+import type { EcartPrixSortie, ReferenceEcln } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
+// BANQUE-MARCHE-RACCORD-1 : repère départemental du neuf (SDES, enquête ECLN), lu dans le fichier versionné.
+import { referenceEcln } from '../../../../../supabase/functions/_shared/marche/ecln.ts';
 import { couvertureDossierBanque } from './couverture.ts';
 import { ficheComite, TITRE_FICHE_COMITE } from './ficheComite.ts';
 import { datesDeclareesPermisOuFoncier, LIB_SEUIL_MIMMOZA, planFinancement, SEUILS_ECART_PRIX_SORTIE, type OptionsFinancement } from './dossierBanqueFinancement.ts';
@@ -111,12 +113,16 @@ export function controleTotaux(b: BilanProjet): { sommePostes: number; ecartCout
  * vigilance Mimmoza (+15 % au neuf du type du projet ; +30 % à l'ancien quand le neuf n'est pas disponible). Base du prix
  * non précisée : l'écart calculé tel quel est jugé et dit « base non précisée ». null = aucun point. Pure.
  */
-export function alerteEcartPrixSortie(ec: EcartPrixSortie | null | undefined): string | null {
+export function alerteEcartPrixSortie(ec: EcartPrixSortie | null | undefined, ecln?: ReferenceEcln | null): string | null {
   if (!ec || ec.statut !== 'calcule' || ec.ecartPct === null || !ec.referenceUtilisee) return null;
+  // Le repère départemental ECLN compte comme « neuf » (referenceUtilisee) : seuil +15 % (décision d'Albé).
   const neuf = ec.referenceUtilisee === 'neuf';
   const seuil = neuf ? SEUILS_ECART_PRIX_SORTIE.neufMaxPct : SEUILS_ECART_PRIX_SORTIE.ancienMaxPct;
   if (ec.ecartPct <= seuil) return null;
-  return `Marché : prix de sortie retenu au bilan supérieur de ${grouper(ec.ecartPct, 1)} % à la médiane ${neuf ? 'du neuf (VEFA) du type du projet' : 'de l’ancien (neuf non disponible)'}, au-delà du ${LIB_SEUIL_MIMMOZA} de +${seuil} %${neuf ? '' : ' applicable à l’ancien'}${ec.baseRetenue === null ? ' (base du prix retenu non précisée : TTC ou HT ? comparé tel quel)' : ''} — prix de sortie à justifier.`;
+  // BANQUE-MARCHE-RACCORD-1 : libellé selon l'origine de la référence (neuf DVF et ancien : inchangés).
+  const nomRef = ec.origineReference === 'ecln_departemental' ? `à la ${nomRepereEcln(ecln)}`
+    : `à la médiane ${neuf ? 'du neuf (VEFA) du type du projet' : 'de l’ancien (neuf non disponible)'}`;
+  return `Marché : prix de sortie retenu au bilan supérieur de ${grouper(ec.ecartPct, 1)} % ${nomRef}, au-delà du ${LIB_SEUIL_MIMMOZA} de +${seuil} %${neuf ? '' : ' applicable à l’ancien'}${ec.baseRetenue === null ? ' (base du prix retenu non précisée : TTC ou HT ? comparé tel quel)' : ''} — prix de sortie à justifier.`;
 }
 
 /**
@@ -126,7 +132,15 @@ export function alerteEcartPrixSortie(ec: EcartPrixSortie | null | undefined): s
  * des deux : mois relatifs. `pieces` : pièces déclarées dans « Compléter le dossier banque ». Sans options : sortie
  * identique à celle de BANQUE-TRESORERIE-1.
  */
-export type OptionsDossierBanque = OptionsFinancement;
+export type OptionsDossierBanque = OptionsFinancement & {
+  /**
+   * BANQUE-MARCHE-RACCORD-1 : vrai = l'écart du prix de sortie peut se référer au repère départemental ECLN (SDES) quand
+   * le neuf DVF manque (département lu dans la parcelle du projet). Absent ou faux : sortie identique à avant. Option
+   * (et non comportement par défaut) parce que des assertions existantes (banqueFiche1, dossierBanque) figent l'écart
+   * à l'ancien pour Ascain ; elles ne sont pas modifiées (règle du lot) — voir le journal BANQUE-MARCHE-RACCORD-1.
+   */
+  readonly repereEcln?: boolean;
+};
 
 export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, options: OptionsDossierBanque = {}): DocumentExport {
   const sections: SectionDocument[] = [];
@@ -140,7 +154,13 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   // aucune supposition TTC). Base HT : le taux de TVA du bilan est transmis EXPLICITEMENT (conversion écrite dans le texte).
   const hPrixM = hyp(b, 'prixVenteEurM2'), hBaseM = hyp(b, 'basePrixVente'), hTvaM = hyp(b, 'tvaVentePct');
   const baseM = hBaseM && !estDefaut(hBaseM) && (hBaseM.valeur === 'TTC' || hBaseM.valeur === 'HT') ? hBaseM.valeur : null;
+  // BANQUE-MARCHE-RACCORD-1 : le bloc `etude_marche` ne porte pas le code INSEE ; il est lu dans la PARCELLE du projet
+  // (`parcelle.insee`, sortie de synthese_urbanisme ou de la mission), sinon dans les 5 premiers caractères de l'IDU
+  // cadastral (code département + code commune). Aucun code : pas de repère ECLN (sortie identique à avant).
+  const codeCommune = d.parcelle?.insee ?? (d.parcelle?.idu && /^(\d{5}|2[AB]\d{3})/i.test(d.parcelle.idu) ? d.parcelle.idu.slice(0, 5) : null);
+  const eclnM = options.repereEcln === true && d.marche && codeCommune && d.marche.typeReference ? referenceEcln(codeCommune, d.marche.typeReference) : null;
   const marche = d.marche ? documentDepuisBloc(d.marche, editeLe, {
+    ...(eclnM ? { ecln: eclnM } : {}),
     prixSortie: hPrixM && typeof hPrixM.valeur === 'number'
       ? { valeurEurM2: hPrixM.valeur, base: baseM, tauxTvaPct: baseM === 'HT' && hTvaM && typeof hTvaM.valeur === 'number' ? hTvaM.valeur : null }
       : null,
@@ -273,7 +293,7 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     if (hPrix) mar.push({ type: 'paragraphe', texte: `Prix de vente retenu au bilan : ${valeurHyp(hPrix)}${hBase ? ` (${hBase.valeur}${estDefaut(hBase) ? ' [H], base à confirmer' : ''})` : ''} — ${provenance(hPrix)}.` });
     // BANQUE-MARCHE-NEUF-1 § 5 + D2 : écart au neuf du type du projet (sinon à l'ancien, dit) et seuils de vigilance Mimmoza.
     const ec = marche.confrontation.ecart;
-    const alerteEcart = alerteEcartPrixSortie(ec);
+    const alerteEcart = alerteEcartPrixSortie(ec, marche.confrontation.ecln);
     if (ec) mar.push({ type: 'encadre', ton: ec.statut === 'calcule' && ec.referenceUtilisee === 'neuf' && !alerteEcart ? 'info' : 'alerte', lignes: [ec.texte, ...(alerteEcart ? [alerteEcart] : [])] });
     if (alerteEcart) vigilance.push(alerteEcart);
     if (marche.avertissements.length) mar.push({ type: 'encadre', ton: 'alerte', lignes: marche.avertissements });
@@ -281,8 +301,10 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     if (!neuf || /absent|non publié/.test(neuf.valeur)) vigilance.push('Marché : prix du neuf (VEFA) non disponible dans les données — le prix de sortie n’est pas confronté à des ventes neuves.');
     for (const m of marche.manques) manques.push(`Marché : ${m}`);
     // Sources sans référence technique interne (nom, licence, millésimes, date des données).
-    mar.push({ type: 'puces', discret: true, items: d.marche.sources.map((x) => [sourceLisible(x.nom), x.licence ? `licence ${x.licence}` : null,
-      x.millesimes?.length ? `millésimes ${x.millesimes.join(', ')}` : null, x.date ? `données jusqu’au ${dateFr(x.date)}` : 'date non précisée'].filter(Boolean).join(' — ')) });
+    mar.push({ type: 'puces', discret: true, items: [...d.marche.sources.map((x) => [sourceLisible(x.nom), x.licence ? `licence ${x.licence}` : null,
+      x.millesimes?.length ? `millésimes ${x.millesimes.join(', ')}` : null, x.date ? `données jusqu’au ${dateFr(x.date)}` : 'date non précisée'].filter(Boolean).join(' — ')),
+      // BANQUE-MARCHE-RACCORD-1 : source du repère départemental, seulement s'il sert de référence à l'écart.
+      ...(ec?.origineReference === 'ecln_departemental' && marche.confrontation.ecln ? [sourceLisible(marche.confrontation.ecln.source)] : [])] });
   } else {
     mar.push({ type: 'paragraphe', texte: 'Étude de marché : non renseignée.' });
     manques.push('Étude de marché (prix DVF du neuf et de l’ancien, sources datées) : non renseignée');
@@ -432,7 +454,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   const fiche = ficheComite({
     titreProjet, editeLe, preDossier, synthese: cles,
     indicateurs: tabInd && tabInd.type === 'tableau' ? tabInd.lignes : null,
-    ecart: marche?.confrontation.ecart ?? null, alerteEcart: alerteEcartPrixSortie(marche?.confrontation.ecart),
+    ecart: marche?.confrontation.ecart ?? null, alerteEcart: alerteEcartPrixSortie(marche?.confrontation.ecart, marche?.confrontation.ecln),
+    ...(marche?.confrontation.ecln ? { ecln: marche.confrontation.ecln } : {}),
     prixRetenu: hPrixM ? `${valeurHyp(hPrixM)}${baseM ? ` ${baseM}` : ' (base non précisée)'}` : null,
     pieces, vigilance, dateCalcul: b?.calculeLe ? dateFr(b.calculeLe) : null, annexes: !sansPieces,
   });
