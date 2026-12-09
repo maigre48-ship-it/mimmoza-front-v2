@@ -12,6 +12,9 @@
 //     en flux en est la copie (sinon il apparaît deux fois) ;
 //   · les marqueurs `<!-- bloc:Bn -->` placés par le modèle ne sont jamais affichés (même pendant le flux).
 //   · cartes « plan reconnu » (outil analyser_plan, clé `mimmoza_plan` de sa sortie) : `plans`.
+// PARCOURS-AFFICHAGE-1 : les valeurs chiffrées LUES (`data.chiffres` de la sortie de synthese_urbanisme) sont rattachées
+// aux blocs « contraintes réglementaires » du même message (chiffresUrbanisme.ts) ; ni les blocs ni la forme du
+// résultat ne changent.
 // Import relatif (et non `@shared/...`) : node --test ne connaît pas les alias de Vite.
 // =============================================================================
 import {
@@ -19,6 +22,7 @@ import {
   type ErreurBloc, type MessageBlocsValide,
 } from '../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { cartesPlanDesOutils, type CartePlan } from './cartePlan.ts';
+import { associerChiffres, chiffresDesSorties } from './chiffresUrbanisme.ts';
 import { sansBlocPlanReponses } from '../plans-navigateur/blocReponsesPlan.ts';
 import { sansBlocPlanNiveaux } from '../plans-navigateur/blocNiveauxPlan.ts';
 
@@ -79,6 +83,8 @@ export function extraireRendus(m: MessageSource): RendusMessage {
     rendus.push(r.message);
     if (reponse && r.message.blocs.some((b) => b.type === 'texte')) reponseEnBlocsTexte = true;
   }
+  const chiffres = rendus.some((r) => r.blocs.some((b) => b.type === 'contraintes_reglementaires')) ? chiffresDesSorties(m.toolCalls ?? []) : null;
+  if (chiffres) for (const r of rendus) for (const b of r.blocs) if (b.type === 'contraintes_reglementaires') associerChiffres(b, chiffres);
   return {
     texteVisible: reponseEnBlocsTexte ? '' : sansMarqueursBlocs(texte.visible),
     rendus, erreurs, illisibles: enFlux || blocsDuFlux ? 0 : texte.illisibles,
