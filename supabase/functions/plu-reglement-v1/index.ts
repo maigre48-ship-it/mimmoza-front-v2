@@ -57,6 +57,7 @@ import { construireSynthese, type EntreeSynthese } from '../_shared/urbanisme/sy
 import { blocContraintes } from '../_shared/urbanisme/bloc.ts';
 // URBA-2 : compléments (versions et procédures publiées, pièces, voirie BD TOPO, parcelles voisines, rapport Géorisques).
 import { collecterComplements } from '../_shared/urbanisme/complements.ts';
+import { urbaRupturesActif } from '../_shared/urbanisme/ruptures.ts';
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -337,12 +338,16 @@ async function actionSynthese(body: Record<string, unknown>): Promise<Record<str
     const partition = typeof doc.partition === 'string' ? doc.partition : insee ? `DU_${insee}` : null;
     const complements = await collecterComplements({
       fetch, partition, gpuId: typeof doc.gpu_id === 'string' ? doc.gpu_id : null, lon: e.point.lon, lat: e.point.lat, geometrie: e.parcelle?.geometrie ?? null,
+      // URBA-RUPTURES-1 : bâtiments BD TOPO lus seulement interrupteur COPILOT_URBA_RUPTURES allumé.
+      ...(urbaRupturesActif((k) => Deno.env.get(k)) ? { batiments: true } : {}),
     }).catch(() => null);
     if (complements) entree = { ...e, complements };
   }
   // PARCOURS-INTEGRATION-2 : interrupteur COPILOT_URBA_CHIFFRES (ÉTEINT par défaut) lu ICI, jamais dans le corps reçu.
-  const { urbaChiffres: _ignore, ...sansInterrupteur } = entree;
+  const { urbaChiffres: _ignore, urbaRuptures: _ignore2, ...sansInterrupteur } = entree;
   entree = Deno.env.get('COPILOT_URBA_CHIFFRES') === 'actif' ? { ...sansInterrupteur, urbaChiffres: true } : sansInterrupteur;
+  // URBA-RUPTURES-1 : interrupteur COPILOT_URBA_RUPTURES (ÉTEINT par défaut) lu ICI, jamais dans le corps reçu.
+  if (urbaRupturesActif((k) => Deno.env.get(k))) entree = { ...entree, urbaRuptures: true };
   const synthese = construireSynthese(entree);
   return { statut: 'pret', synthese, bloc: blocContraintes(synthese) };
 }

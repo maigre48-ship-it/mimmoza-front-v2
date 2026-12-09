@@ -1,0 +1,37 @@
+{
+ "results": 2,
+ "page": 1,
+ "total_pages": 1,
+ "data": [
+  {
+   "identifiant_ssp": "SSP00047880101",
+   "id_sis": "13SIS07116",
+   "nom": "Groupe scolaire Saint Joseph de la Madeleine",
+   "adresse": "71 RUE CHAPE",
+   "adresse_lieudit": null,
+   "code_insee": "13055",
+   "nom_commune": "MARSEILLE",
+   "statut_classification": "Secteurs d'information sur les sols (SIS)",
+   "fiche_risque": "https://fiches-risques.brgm.fr/georisques/infosols/classification/SSP00047880101",
+   "date_maj": "2020-09-30",
+   "superficie": 23824.479
+  },
+  {
+   "identifiant_ssp": "SSP00047880101",
+   "id_sis": "13SIS07116",
+   "nom": "Groupe scolaire Saint Joseph de la Madeleine",
+   "adresse": "71 RUE CHAPE",
+   "adresse_lieudit": null,
+   "code_insee": "13204",
+   "nom_commune": "MARSEILLE 4E ARRONDISSEMENT",
+   "statut_classification": "Secteurs d'information sur les sols (SIS)",
+   "fiche_risque": "https://fiches-risques.brgm.fr/georisques/infosols/classification/SSP00047880101",
+   "date_maj": "2020-09-30",
+   "superficie": 23824.479
+  }
+ ],
+ "response_code": 200,
+ "message": null,
+ "next": null,
+ "previous": null
+}

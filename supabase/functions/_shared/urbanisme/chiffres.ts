@@ -44,7 +44,9 @@ export interface SourceChiffre {
 interface BaseChiffre {
   valeur: number;
   source: SourceChiffre;
-  origine: 'regle_extraite' | 'lecture_complementaire';
+  /** URBA-RUPTURES-1 : « prescription_graphique » = nombre de niveaux écrit dans un attribut du GPU (« R+2+A »),
+   *  posé seulement avec l'interrupteur COPILOT_URBA_RUPTURES (ruptures.ts, niveauxDepuisGraphiques). */
+  origine: 'regle_extraite' | 'lecture_complementaire' | 'prescription_graphique';
   /** Réserves citées (règle relative à la voie, exceptions, valeurs d'autres secteurs) : n'empêchent pas le chiffre. */
   reserves: string[];
 }
@@ -88,6 +90,9 @@ export interface ChiffresUrbanisme {
   pleine_terre_pct: ChiffreSimple | null;
   non_chiffres: NonChiffre[];
   mention: string;
+  /** URBA-RUPTURES-1 (interrupteur COPILOT_URBA_RUPTURES, éteint : champ absent) : alertes de contexte (terrain déjà
+   *  bâti, périmètre d'attente) reprises telles quelles, en « information », par le contrôle du gabarit. */
+  alertes_prealables?: AlerteGabarit[];
 }
 
 export interface EntreeChiffres {
@@ -340,8 +345,9 @@ export interface GabaritProjet {
 }
 
 export interface AlerteGabarit {
-  /** « reglement » : règlement écrit non lu, aucun champ contrôlable. */
-  champ: ChampChiffre | 'reglement';
+  /** « reglement » : règlement écrit non lu, aucun champ contrôlable. « contexte » (URBA-RUPTURES-1) : alerte de la
+   *  synthèse (terrain déjà bâti, périmètre d'attente), hors valeurs chiffrées. */
+  champ: ChampChiffre | 'reglement' | 'contexte';
   nature: 'depassement_a_verifier' | 'non_controle' | 'information';
   message: string;
   valeur_projet: number | null;
@@ -375,6 +381,8 @@ const MENTION_CONTROLE = "Contrôle automatique et indicatif sur les seules vale
 export function controlerGabarit(c: ChiffresUrbanisme, g: GabaritProjet): ControleGabarit {
   const alertes: AlerteGabarit[] = [];
   const push = (a: AlerteGabarit) => alertes.push(a);
+  // URBA-RUPTURES-1 : alertes de contexte (absentes interrupteur éteint : aucun changement).
+  for (const a of c.alertes_prealables ?? []) push(a);
   const nonChiffre = (champ: ChampChiffre) => c.non_chiffres.find((n) => n.champ === champ) ?? null;
   const pasLu = (champ: ChampChiffre, libelle: string, unite: string) => {
     const n = nonChiffre(champ);

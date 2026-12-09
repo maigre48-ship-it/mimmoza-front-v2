@@ -1,0 +1,323 @@
+{
+ "idu": "132048180E0219",
+ "source": "REJEU hors ligne (scripts/urbanisme/essai-reel-urba.ts) de la collecte WEB du 09/12/2026 (tests/parcours/fixtures/collecte-web) — champs transcrits par l’outil de lecture web ; collecte PARTIELLE (voir le manifeste)",
+ "collecte_le": "2026-12-09T21:43:00Z",
+ "rejoue_avec": "mpp-integration-18 4c572b59",
+ "rejoue_le": "2026-12-09",
+ "synthese": {
+  "version": "urba-2",
+  "date_consultation": "2026-12-09T21:43:00Z",
+  "parcelle": {
+   "idu": "132048180E0219",
+   "commune": "MARSEILLE-4E-ARRONDISSEMENT",
+   "code_insee": "13204",
+   "surface_m2": 169,
+   "lat": 43.302755,
+   "lon": 5.39919
+  },
+  "zone": {
+   "code": "UAp",
+   "libelle": "Centre-ville  de Marseille à caractère patrimonial",
+   "type": "U"
+  },
+  "document": {
+   "type": "PLUi",
+   "libelle_type": "Plan local d'urbanisme intercommunal (PLUi)",
+   "idurba": "200054807_PLUi_20260803_A",
+   "territoire": "PLUI AIX-MARSEILLE-PROVENCE",
+   "date_approbation": "2026-08-03",
+   "gpu_id": "3d0841039550457a0a87bb57879cdab4",
+   "fichier_reglement": "200054807_reglement_20260803_A.pdf",
+   "url_reglement": null,
+   "lien_carte_gpu": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=5.399190&lat=43.302755&zoom=18",
+   "source": "Géoportail de l'urbanisme (API Carto IGN et API GPU)"
+  },
+  "regime": "reglement",
+  "lecture_reglement": {
+   "statut": "zonage_seul",
+   "message": "Règlement « 200054807_reglement_20260803_A.pdf » non collecté (PDF absent du dossier ou non téléchargeable).",
+   "pages_lues": [],
+   "fin_non_lue": false
+  },
+  "procedure": {
+   "suspecte": false,
+   "motifs": []
+  },
+  "statut_global": "insuffisant",
+  "message_statut": "Règlement non lu ou illisible (non numérisé, scanné, protégé, zone non repérée) : aucune règle chiffrée fiable. À vérifier par un professionnel.",
+  "regles": [],
+  "contraintes_graphiques": [
+   {
+    "nature": "Prescription",
+    "libelle": "Zone de bonne desserte activités et habitat",
+    "portee": "surfacique",
+    "codes": "04 / 00",
+    "texte": "TBD",
+    "emplacement_reserve": null,
+    "valeur": null,
+    "statut": "sans_valeur",
+    "renvoi": "emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+    "document": {
+     "nom": null,
+     "url": null
+    },
+    "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+   },
+   {
+    "nature": "Prescription",
+    "libelle": "Zonage pluvial 1",
+    "portee": "surfacique",
+    "codes": "48 / 00",
+    "texte": null,
+    "emplacement_reserve": null,
+    "valeur": null,
+    "statut": "sans_valeur",
+    "renvoi": "emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+    "document": {
+     "nom": null,
+     "url": null
+    },
+    "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+   },
+   {
+    "nature": "Périmètre d'OAP",
+    "libelle": "Orientation d'Aménagement et de Programmation thématique",
+    "portee": "surfacique",
+    "codes": "18 / 08",
+    "texte": "OAP CUT",
+    "emplacement_reserve": null,
+    "valeur": null,
+    "statut": "sans_valeur",
+    "renvoi": "emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+    "document": {
+     "nom": null,
+     "url": "https://plui.ampmetropole.fr/assets/documents/PLUi_CT1_K2_CUT.pdf"
+    },
+    "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+   }
+  ],
+  "risques": [
+   {
+    "sujet": "sup",
+    "libelle": "Servitudes d'utilité publique (SUP)",
+    "statut": "constate",
+    "detail": "4 servitude(s) publiée(s) : PM1 — PM1_MARSEILLE_ass ; AC1 — AC1_Ecole-primaire-Michelet-Foch-II8OCC_abor ; AC1 — AC1_Hotel-Grobet-Labadie-I569N2_abor.",
+    "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": "Le Géoportail de l'urbanisme n'est pas exhaustif : une absence de résultat ne prouve pas l'absence de servitude."
+   },
+   {
+    "sujet": "ppri",
+    "libelle": "Plan de prévention du risque inondation (PPRI)",
+    "statut": "non_verifie",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "source": "Géorisques — BD GASPAR",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "pprn",
+    "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+    "statut": "constate",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PM1_MARSEILLE_ass — PM1_MARSEILLE_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR. Servitude PM1 publiée sur la parcelle (« PM1_MARSEILLE_ass — PM1_MARSEILLE_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.",
+    "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "pprt",
+    "libelle": "Plan de prévention des risques technologiques (PPRT)",
+    "statut": "non_verifie",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "source": "Géorisques — BD GASPAR",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "argiles",
+    "libelle": "Retrait-gonflement des argiles",
+    "statut": "constate",
+    "detail": "Aléa retrait-gonflement des argiles : Exposition forte.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "sismicite",
+    "libelle": "Zonage sismique",
+    "statut": "constate",
+    "detail": "Zone de sismicité 2 (2 - FAIBLE).",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "radon",
+    "libelle": "Potentiel radon",
+    "statut": "constate",
+    "detail": "Potentiel radon : catégorie 1.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "abf_mh",
+    "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+    "statut": "constate",
+    "detail": "Servitude patrimoniale publiée : AC1 — AC1_Ecole-primaire-Michelet-Foch-II8OCC_abor ; AC1 — AC1_Hotel-Grobet-Labadie-I569N2_abor. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, covisibilité et nature du site : à vérifier auprès de l’UDAP.",
+    "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "sols_pollues",
+    "libelle": "Sites et sols pollués (SIS, anciens sites)",
+    "statut": "constate",
+    "detail": "2 site(s) recensé(s) dans le rayon interrogé (SIS / sites et sols pollués).",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   }
+  ],
+  "enveloppe": null,
+  "non_resolues": [
+   {
+    "sujet": "Règlement écrit",
+    "raison": "non lu : Règlement « 200054807_reglement_20260803_A.pdf » non collecté (PDF absent du dossier ou non téléchargeable).",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Prescription : Zone de bonne desserte activités et habitat",
+    "raison": "emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Prescription : Zonage pluvial 1",
+    "raison": "emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Périmètre d'OAP : Orientation d'Aménagement et de Programmation thématique",
+    "raison": "emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Plan de prévention du risque inondation (PPRI)",
+    "raison": "non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Plan de prévention des risques technologiques (PPRT)",
+    "raison": "non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Procédure ou version du document",
+    "raison": "Liste officielle des versions non lue (Géoportail de l’urbanisme non interrogé ou sans réponse) : procédures en cours non vérifiées.",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "OAP",
+    "raison": "OAP « Orientation d'Aménagement et de Programmation thématique — OAP CUT » : contenu non retrouvé, orientations à lire dans la pièce OAP",
+    "page": null,
+    "article": null,
+    "extrait": null
+   }
+  ],
+  "sources": [
+   {
+    "nom": "Plan local d'urbanisme intercommunal (PLUi) (200054807_PLUi_20260803_A)",
+    "date": "2026-08-03",
+    "url": null
+   },
+   {
+    "nom": "Géoportail de l'urbanisme — zonage et prescriptions (API Carto IGN)",
+    "date": "2026-12-09",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=5.399190&lat=43.302755&zoom=18"
+   },
+   {
+    "nom": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date": "2026-12-09",
+    "url": null
+   },
+   {
+    "nom": "Géorisques — BD GASPAR",
+    "date": "2026-12-09",
+    "url": null
+   },
+   {
+    "nom": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date": "2026-12-09",
+    "url": null
+   },
+   {
+    "nom": "Géorisques (API publique)",
+    "date": "2026-12-09",
+    "url": null
+   }
+  ],
+  "mention": "Synthèse INDICATIVE établie automatiquement par Mimmoza à partir de sources publiques, à la date indiquée. Elle ne vaut ni certificat d'urbanisme, ni instruction d'une autorisation, ni avis de conformité : un professionnel (architecte, géomètre, juriste en urbanisme) et le service instructeur de la commune font foi.",
+  "procedures": {
+   "statut": "non_lue",
+   "en_vigueur": null,
+   "historique": [],
+   "en_cours": [],
+   "informations": [],
+   "alertes": [
+    "Liste officielle des versions non lue (Géoportail de l’urbanisme non interrogé ou sans réponse) : procédures en cours non vérifiées."
+   ],
+   "limite": "Liste des versions PUBLIÉES au Géoportail de l'urbanisme : une modification, une révision ou une mise en compatibilité prescrite mais pas encore publiée n'y figure pas. Vérifier en mairie (ou auprès de l'intercommunalité) les procédures en cours.",
+   "source": "Géoportail de l'urbanisme — API GPU (liste des documents de la partition, détails du document)"
+  },
+  "oap": [
+   {
+    "titre": "Orientation d'Aménagement et de Programmation thématique — OAP CUT",
+    "origine": "perimetre_gpu",
+    "statut": "titre_et_lien",
+    "pieces": [],
+    "orientations": [],
+    "lien": null,
+    "note": "Périmètre d'OAP publié sur la parcelle, mais aucune pièce OAP n'est publiée au Géoportail de l'urbanisme : à demander à la collectivité."
+   }
+  ],
+  "voirie": {
+   "statut": "non_verifiee",
+   "facades": [],
+   "principale": null,
+   "hypotheses": [
+    "Voirie (BD TOPO) non interrogée : façade sur rue non déterminée."
+   ],
+   "source": "BD TOPO® (IGN) — tronçons de route ; API Carto cadastre (IGN) — parcelles voisines"
+  },
+  "gabarit": null,
+  "enveloppe_studio": null
+ },
+ "ecarts_au_chemin_du_chat": [
+  "risques-v1 rejoué (points d'accès et lecture) : PPR au point non collecté ; SIS à 500 m : 2.",
+  "Collecte antérieure à URBA-3 : PPR (GASPAR v1 pprn / pprt / pprm) non collectés — relancer la collecte.",
+  "risques-v1 : score global non rejoué (non utilisé par la synthèse)."
+ ]
+}

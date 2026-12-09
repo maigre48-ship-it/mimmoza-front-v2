@@ -24,6 +24,7 @@ import { extraireGabarit, type Gabarit } from './gabarit.ts';
 import { identifierVoirie, type Voirie } from './voirie.ts';
 import { enveloppeEchange, type EnveloppeEchange } from './versStudio.ts';
 import { chiffresUrbanisme, type ChiffresUrbanisme } from './chiffres.ts';
+import { alertesPerimetreAttente, alertesPourGabarit, alerteTerrainBati, niveauxDepuisGraphiques, type AlerteUrbanisme } from './ruptures.ts';
 
 export type { ContrainteGraphique } from './graphiques.ts';
 export const VERSION_SYNTHESE = 'urba-2' as const;
@@ -65,6 +66,8 @@ export interface SyntheseUrbanisme {
   /** URBA-CHIFFRES-1 — valeurs chiffrées LUES (hauteur et sa référence, niveaux, emprise, reculs, COS, pleine terre), chacune
    *  avec article, page et extrait ; les valeurs non lues sont absentes, avec la raison (chiffres.ts). Facultatif. */
   chiffres?: ChiffresUrbanisme;
+  /** URBA-RUPTURES-1 (interrupteur COPILOT_URBA_RUPTURES, éteint : champ absent) : terrain déjà bâti, périmètre d'attente. */
+  alertes?: AlerteUrbanisme[];
 }
 
 /** URBA-2 — données complémentaires (réponses brutes des sources publiques), toutes facultatives. */
@@ -81,6 +84,8 @@ export interface ComplementsUrbanisme {
   oap_textes?: ReadonlyArray<{ nom: string; pages: readonly string[] }>;
   /** Géorisques « resultats_rapport_risque » au point. */
   rapport_georisques?: unknown;
+  /** URBA-RUPTURES-1 — bâtiments BD TOPO autour de la parcelle (WFS, Lambert-93), lus seulement interrupteur allumé. */
+  batiments_bdtopo?: unknown;
 }
 
 export interface EntreeSynthese {
@@ -104,6 +109,13 @@ export interface EntreeSynthese {
    * de « H ≤ 9 m » / « Hmax = 9 m » par regles.ts et plafonds d'emprise arrondis au m² inférieur. Absent : inchangé.
    */
   urbaChiffres?: boolean;
+  /**
+   * URBA-RUPTURES-1 — interrupteur COPILOT_URBA_RUPTURES (lu par plu-reglement-v1, ÉTEINT par défaut) : retrait sur
+   * limites ambigu non appliqué « par prudence » (enveloppe.ts), terrain déjà bâti et périmètre d'attente signalés,
+   * niveaux « R+n » d'une prescription graphique chiffrés, PM1 recoupée avec l'information GPU « PPR Inondation ».
+   * Absent : inchangé.
+   */
+  urbaRuptures?: boolean;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -167,7 +179,7 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     const m = /[^.]{0,120}(?:PPRI|secteur inondable|zone inondable)[^.]{0,120}/i.exec(p.texte);
     return m ? [{ texte: m[0].replace(/\s+/g, ' ').trim(), page: p.page }] : [];
   }).slice(0, 2) : [];
-  const risques = ficheRisques({ servitudes: e.servitudes, risques: e.risques, ppr: e.ppr, monuments: e.monuments, mentionsReglement: mentions, dateConsultation: e.dateConsultation, rapportGeorisques: cx.rapport_georisques });
+  const risques = ficheRisques({ servitudes: e.servitudes, risques: e.risques, ppr: e.ppr, monuments: e.monuments, mentionsReglement: mentions, dateConsultation: e.dateConsultation, rapportGeorisques: cx.rapport_georisques, ...(e.urbaRuptures === true ? { informationsGpu: informations, recouperPm1: true } : {}) });
   for (const l of risques) if (l.statut === 'non_verifie' || l.statut === 'a_verifier') nonResolues.push({ sujet: l.libelle, raison: l.statut === 'non_verifie' ? `non vérifié : ${l.detail}` : l.detail, page: null, article: null, extrait: null });
 
   // ── Procédure ──
@@ -184,8 +196,18 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
   // ── URBA-2 : façade sur rue et largeur de voie ──
   const voirie = identifierVoirie({ geometrie: e.parcelle?.geometrie ?? null, troncons: cx.troncons ?? null, voisines: cx.parcelles_voisines ?? null, idu: e.point.idu });
 
+  // ── URBA-RUPTURES-1 : terrain déjà bâti, périmètre d'attente (interrupteur) ──
+  const alertes: AlerteUrbanisme[] = [];
+  if (e.urbaRuptures === true) {
+    const bati = alerteTerrainBati({ batimentsWfs: cx.batiments_bdtopo, geometrie: e.parcelle?.geometrie ?? null, dateConsultation: e.dateConsultation });
+    if (bati) alertes.push(bati);
+    alertes.push(...alertesPerimetreAttente(graphiques));
+    const sujetAlerte: Record<AlerteUrbanisme['code'], string> = { terrain_deja_bati: 'Terrain déjà bâti', bati_non_verifie: 'Bâti existant', perimetre_attente: "Périmètre d'attente de projet (PAPAG)" };
+    for (const a of alertes) nonResolues.push({ sujet: sujetAlerte[a.code], raison: a.message, page: null, article: null, extrait: null });
+  }
+
   // ── Enveloppe ──
-  const enveloppe = regles.length ? calculerEnveloppe({ regles, surface_m2: e.parcelle?.surface_m2 ?? null, geometrie: e.parcelle?.geometrie ?? null, voirie, gabarit, graphiques: valeursPourCalcul(graphiques), hauteurAuPlan: graphiques.find((g) => g.nature === 'Hauteur reportée au plan' && g.statut === 'au_plan')?.libelle ?? null, ...(e.urbaChiffres === true ? { arrondiPlafondBas: true } : {}) }) : null;
+  const enveloppe = regles.length ? calculerEnveloppe({ regles, surface_m2: e.parcelle?.surface_m2 ?? null, geometrie: e.parcelle?.geometrie ?? null, voirie, gabarit, graphiques: valeursPourCalcul(graphiques), hauteurAuPlan: graphiques.find((g) => g.nature === 'Hauteur reportée au plan' && g.statut === 'au_plan')?.libelle ?? null, ...(e.urbaChiffres === true ? { arrondiPlafondBas: true } : {}), ...(e.urbaRuptures === true ? { urbaRuptures: true } : {}) }) : null;
 
   // ── Statut global ──
   const insuffisant = regime === 'rnu' || regime === 'carte_communale' || !pret || !regles.some((x) => x.statut !== 'non_reglementee');
@@ -228,6 +250,13 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     document: { libelle: regles[0]?.citation.document ?? document.libelle_type, url: document.url_reglement },
     reglement_non_lu: regime === 'rnu' ? 'commune au RNU' : regime === 'carte_communale' ? 'carte communale' : !pret ? (txt(r?.message) ?? (r ? String(r.statut ?? 'statut inconnu') : 'non interrogé')) : null,
   });
+  // URBA-RUPTURES-1 : niveaux d'une prescription graphique (« R+2+A ») et alertes de contexte pour le contrôle du gabarit.
+  if (e.urbaRuptures === true) {
+    synthese.alertes = alertes;
+    synthese.chiffres = niveauxDepuisGraphiques(synthese.chiffres, graphiques, document.lien_carte_gpu);
+    const ag = alertesPourGabarit(alertes);
+    if (ag.length) synthese.chiffres = { ...synthese.chiffres, alertes_prealables: ag };
+  }
   return synthese;
 }
 

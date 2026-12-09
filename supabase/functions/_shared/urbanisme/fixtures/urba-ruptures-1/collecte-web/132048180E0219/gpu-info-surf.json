@@ -1,0 +1,48 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "info_surf.6122646",
+   "geometry": null,
+   "properties": {
+    "gid": 6122646,
+    "libelle": "Enveloppe d'application du PPR Inondation approuvé ou en cours (PPRI)",
+    "txt": "",
+    "typeinf": "21",
+    "idurba": "200054807_PLUI_20260803_A",
+    "stypeinf": "00"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.6122760",
+   "geometry": null,
+   "properties": {
+    "gid": 6122760,
+    "libelle": "Droit de Préemption Urbain (DPU)",
+    "txt": "00",
+    "typeinf": "04",
+    "idurba": "200054807_PLUI_20260803_A",
+    "stypeinf": "00"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.6122901",
+   "geometry": null,
+   "properties": {
+    "gid": 6122901,
+    "libelle": "Règlement Local de Publicité Intercommunal (RLPi)",
+    "txt": "ZP1a",
+    "typeinf": "20",
+    "idurba": "200054807_PLUI_20260803_A",
+    "stypeinf": "00"
+   }
+  }
+ ],
+ "totalFeatures": 3,
+ "numberMatched": 3,
+ "numberReturned": 3,
+ "timeStamp": "2026-12-09T21:39:52.165Z"
+}

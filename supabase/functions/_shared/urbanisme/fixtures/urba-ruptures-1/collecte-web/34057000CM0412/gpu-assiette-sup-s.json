@@ -1,0 +1,23 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "assiette_sup_s.2823283",
+   "geometry": null,
+   "properties": {
+    "gid": 2823283,
+    "suptype": "pm1",
+    "partition": "130008568_SUP_34_PM1",
+    "nomass": "PM1_PPRn_CASTELNAU_LE_LEZ_ass",
+    "typeass": "Enveloppe des zonages réglementaires",
+    "idass": "PM1-130008568-2-1-1",
+    "idgen": "PM1-130008568-2-1"
+   }
+  }
+ ],
+ "totalFeatures": 1,
+ "numberMatched": 1,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-09T21:43:29.758Z"
+}
