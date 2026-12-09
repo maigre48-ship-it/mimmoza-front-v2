@@ -396,6 +396,23 @@ function ongletHypotheses(wb: ExcelJS.Workbook, d: DonneesProjet, t: TresorerieM
     entete(s, l++, ['Hypothèse', 'Valeur', 'Provenance', 'Source']);
     for (const h of b.defautsMoteur) { texte(s, l, 1, h.libelle); texte(s, l, 2, val(h.valeur, h.unite)); texte(s, l, 3, libProvenance('defaut', h.source)); texte(s, l, 4, sourceLisible(h.source)); l++; }
   }
+  /** Appels de fonds VEFA : plafonds légaux, puis contrôle du moteur s'il est transmis (BANQUE-MOTEUR-FRONT-1). */
+  function blocVefa() {
+    bloc(`Appels de fonds VEFA (${REFERENCE_R261_14})`);
+    for (const p of PLAFONDS_VEFA_R261_14) { texte(s, l, 1, `Plafond cumulé — ${p.jalon}`); texte(s, l, 2, `${p.cumulMaxPct} % du prix`); texte(s, l, 4, REFERENCE_R261_14); l++; }
+    texte(s, l, 1, 'Solde du prix'); texte(s, l, 2, 'à la mise à disposition'); texte(s, l, 4, REFERENCE_R261_14); l++;
+    const v = b?.appelsFondsVefa;
+    if (!v) return;
+    // Même texte que la section 11 et la fiche.
+    const LIB_J: Record<string, string> = { fondations: 'achèvement des fondations', hors_eau: 'mise hors d’eau', achevement: 'achèvement de l’immeuble' };
+    texte(s, l, 1, 'Modélisation du calcul'); texte(s, l, 2, v.mode === 'jalons' ? 'jalons du chantier' : 'avancement des travaux, sans jalons');
+    texte(s, l, 4, vigilanceVefaOutil(v)); l++;
+    for (const c of v.controles) {
+      texte(s, l, 1, `Contrôle — plafond de ${c.plafond_pct} % (${LIB_J[c.jalon] ?? c.jalon})`);
+      texte(s, l, 2, c.part_max_pct === null ? 'non vérifiable' : `${String(c.part_max_pct).replace('.', ',')} % au plus`);
+      texte(s, l, 3, c.tenu === true ? 'respecté' : c.tenu === false ? 'dépassé' : 'non vérifiable (jalons non fixés)'); texte(s, l, 4, SRC_T); l++;
+    }
+  }
   if (t.etat === 'ok') {
     if (t.resultat) {
       bloc('Hypothèses du calcul de trésorerie');
@@ -404,20 +421,8 @@ function ongletHypotheses(wb: ExcelJS.Workbook, d: DonneesProjet, t: TresorerieM
         texte(s, l, 1, h.libelle); texte(s, l, 2, val(h.valeur, h.unite)); texte(s, l, 3, h.source === 'defaut' ? '[H] hypothèse par défaut' : h.source === 'saisi' ? 'donnée du porteur de projet' : 'calcul'); texte(s, l, 4, h.source === 'defaut' ? sourceLisible(`[H] défaut du moteur (${h.origine})`) : h.source === 'saisi' ? 'donnée du porteur de projet' : SRC_T); l++;
       }
     }
-    bloc(`Appels de fonds VEFA (${REFERENCE_R261_14})`);
-    for (const p of PLAFONDS_VEFA_R261_14) { texte(s, l, 1, `Plafond cumulé — ${p.jalon}`); texte(s, l, 2, `${p.cumulMaxPct} % du prix`); texte(s, l, 4, REFERENCE_R261_14); l++; }
-    texte(s, l, 1, 'Solde du prix'); texte(s, l, 2, 'à la mise à disposition'); texte(s, l, 4, REFERENCE_R261_14); l++;
-    if (t.vefaOutil) {
-      // BANQUE-MOTEUR-FRONT-1 : contrôle du moteur (même texte que la section 11 et la fiche).
-      const LIB_J: Record<string, string> = { fondations: 'achèvement des fondations', hors_eau: 'mise hors d’eau', achevement: 'achèvement de l’immeuble' };
-      texte(s, l, 1, 'Modélisation du calcul'); texte(s, l, 2, t.vefaOutil.mode === 'jalons' ? 'jalons du chantier' : 'avancement des travaux, sans jalons');
-      texte(s, l, 4, vigilanceVefaOutil(t.vefaOutil)); l++;
-      for (const c of t.vefaOutil.controles) {
-        texte(s, l, 1, `Contrôle — plafond de ${c.plafond_pct} % (${LIB_J[c.jalon] ?? c.jalon})`);
-        texte(s, l, 2, c.part_max_pct === null ? 'non vérifiable' : `${String(c.part_max_pct).replace('.', ',')} % au plus`);
-        texte(s, l, 3, c.tenu === true ? 'respecté' : c.tenu === false ? 'dépassé' : 'non vérifiable (jalons non fixés)'); texte(s, l, 4, SRC_T); l++;
-      }
-    } else {
+    blocVefa();
+    if (!t.vefaOutil) {
       texte(s, l, 1, 'Modélisation du calcul'); texte(s, l, 2, 'avancement des travaux, sans jalons');
       texte(s, l, 4, `${t.vefa ? `${t.vefa.detail}. ` : ''}Échéancier des appels de fonds VEFA non modélisé par jalons — à vérifier.`); l++;
     }
@@ -427,6 +432,8 @@ function ongletHypotheses(wb: ExcelJS.Workbook, d: DonneesProjet, t: TresorerieM
   } else {
     bloc('Calcul de trésorerie');
     texte(s, l++, 1, `${TEXTE_TRESORERIE_INDISPONIBLE} (${t.motif}).`);
+    // BANQUE-MOTEUR-FRONT-1 : le contrôle VEFA du moteur ne dépend pas du détail mensuel ; il est repris quand il est transmis.
+    if (b?.appelsFondsVefa) blocVefa();
   }
   const manques = [...(b?.manques ?? []), ...(b?.reserves ?? [])];
   if (manques.length) { bloc('Données manquantes et réserves du bilan'); for (const m of manques) { texte(s, l, 1, `• ${m}`); s.mergeCells(l, 1, l, 4); l++; } }

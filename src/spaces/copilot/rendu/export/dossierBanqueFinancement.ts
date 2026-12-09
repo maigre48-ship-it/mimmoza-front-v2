@@ -371,12 +371,15 @@ export function vigilanceVefaOutil(a: AppelsFondsVefaOutil): string {
   const mode = a.mode === 'jalons' && j
     ? `appels de fonds par jalons : achèvement des fondations à ${pct(j.fondations)} et mise hors d’eau à ${pct(j.hors_eau)} de la durée des travaux (${j.provenance === 'utilisateur' ? 'planning donné par l’utilisateur' : 'réglage Mimmoza'})`
     : 'appels de fonds au prorata de l’avancement des travaux, sans jalons';
-  const indispo = a.jalons_indisponibles ? ` ; mode par jalons demandé mais non disponible (${a.jalons_indisponibles})` : '';
+  // Le motif du moteur nomme des réglages internes : il est rendu en mots du dossier (jamais recopié).
+  const indispo = a.jalons_indisponibles
+    ? ` ; mode par jalons demandé mais non disponible (${/incoh/i.test(a.jalons_indisponibles) ? 'avancements du chantier donnés incohérents' : 'avancements du chantier à l’achèvement des fondations et à la mise hors d’eau non fournis'})`
+    : '';
   const avant = a.part_avant_fondations_max_pct !== null && a.part_avant_fondations_max_pct > 0
     ? ` ; ${pct1(a.part_avant_fondations_max_pct)} du prix appelés avant l’achèvement des fondations` : '';
   const depasses = a.controles.filter((c) => c.tenu === false);
   if (depasses.length) {
-    return `Appels de fonds VEFA : le calcul dépasse ${depasses.map((c) => `le plafond de ${lib(c)} (jusqu’à ${c.part_max_pct === null ? NON_RENSEIGNE : pct1(c.part_max_pct)} du prix des lots vendus encaissés)`).join(' et ')} (${REFERENCE_R261_14}) — ${mode}${indispo} — à vérifier.`;
+    return `Appels de fonds VEFA (${REFERENCE_R261_14}) : le calcul dépasse ${depasses.map((c) => `le plafond de ${lib(c)} (jusqu’à ${c.part_max_pct === null ? NON_RENSEIGNE : pct1(c.part_max_pct)} du prix des lots vendus encaissés)`).join(' et ')} — ${mode}${indispo} — à vérifier.`;
   }
   const tenus = a.controles.filter((c) => c.tenu === true), nonVerif = a.controles.filter((c) => c.tenu === null);
   const pl = (n: number) => (n > 1 ? 's' : '');
@@ -385,7 +388,7 @@ export function vigilanceVefaOutil(a: AppelsFondsVefaOutil): string {
     nonVerif.length ? `plafond${pl(nonVerif.length)} de ${nonVerif.map(lib).join(' et ')} non vérifiable${pl(nonVerif.length)} (jalons du chantier non fixés)` : '',
   ].filter(Boolean).join(' ; ');
   const fin = a.plafonds_tenus === true && !a.jalons_indisponibles ? 'jalons à rapprocher du planning du chantier' : 'à vérifier';
-  return `Appels de fonds VEFA : ${constats || 'aucun contrôle transmis'} (${REFERENCE_R261_14}) — ${mode}${indispo}${avant} — ${fin}.`;
+  return `Appels de fonds VEFA (${REFERENCE_R261_14}) : ${constats || 'aucun contrôle transmis'} — ${mode}${indispo}${avant} — ${fin}.`;
 }
 
 /* ───────────────────────── Échéancier trimestriel ───────────────────────── */
