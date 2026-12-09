@@ -111,11 +111,15 @@ export type NomAction =
   | 'ouvrir_livrable' | 'actualiser_livrable' | 'produire_rendu' | 'regenerer_image' | 'modifier_image'
   | 'telecharger' | 'annuler_tache' | 'reprendre_tache' | 'commencer_visite' | 'detailler_marche'
   // CONFIG-1 : validation EXPLICITE d'une mission à la carte (configurateur du chat), toujours confirmée dans le bloc.
-  | 'valider_mission';
+  | 'valider_mission'
+  // BANQUE-DECLENCHEMENT-1 : réponse saisie sur la carte d'une mission à la carte EN ATTENTE (prix HT du neuf, projet
+  // sur un terrain déjà bâti) ; contexte { champ, valeur } ; aucun projet requis.
+  | 'repondre_mission';
 export const NOMS_ACTION: readonly NomAction[] = [
   'developper_variante', 'comparer_variantes', 'modifier_variante', 'afficher_bilan', 'visualiser_3d',
   'ouvrir_livrable', 'actualiser_livrable', 'produire_rendu', 'regenerer_image', 'modifier_image',
   'telecharger', 'annuler_tache', 'reprendre_tache', 'commencer_visite', 'detailler_marche', 'valider_mission',
+  'repondre_mission',
 ];
 
 /** Libellés par défaut (le bloc peut en fournir un plus précis). */
@@ -125,6 +129,7 @@ export const LIBELLES_ACTION: Readonly<Record<NomAction, string>> = {
   actualiser_livrable: 'Actualiser', produire_rendu: 'Produire un rendu', regenerer_image: 'Régénérer',
   modifier_image: 'Modifier cette image', telecharger: 'Télécharger', annuler_tache: 'Annuler', reprendre_tache: 'Reprendre',
   commencer_visite: 'Commencer la visite', detailler_marche: 'Voir le détail du marché', valider_mission: 'Valider la mission',
+  repondre_mission: 'Envoyer ma réponse',
 };
 
 export type TypeObjet = 'variante' | 'livrable' | 'image' | 'tache' | 'projet' | 'document' | 'etude_marche' | 'bilan' | 'mission';

@@ -20,7 +20,7 @@
 
 import type { CodeModule } from '../billing/catalogue.ts';
 import type { DevisMission, StatutModule } from '../billing/mission.ts';
-import type { BilanCloture, EtatLigne, PortFacturationMission } from './execution.ts';
+import type { BilanCloture, DemandeSaisie, EtatLigne, PortFacturationMission } from './execution.ts';
 
 // deno-lint-ignore no-explicit-any
 type Requete = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé (aucun type généré de la base)
@@ -32,6 +32,9 @@ export interface ClientMissionCarte {
 
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const estUuid = (v: unknown): v is string => typeof v === 'string' && RE_UUID.test(v);
+
+/** Phase 2 : clé des données de reprise dans agent_missions.etat (mission en attente d'une réponse). */
+export const CLE_REPRISE = 'mission_carte_reprise';
 
 /** Bail posé à la création : le tick des missions longues ne prend pas une mission que le chat exécute. */
 export const BAIL_MISSION_CARTE_MS = 15 * 60_000;
@@ -201,6 +204,76 @@ export class PortFacturationSupabase implements PortFacturationMission {
     });
     await this.recharger(); // la cascade des dépendants est faite par la base : on relit toutes les lignes
     return this.lignes.get(code)!.e;
+  }
+
+  /**
+   * BANQUE-DECLENCHEMENT-1 (phase 2) — mission en attente d'une réponse : MÊME mécanisme que l'agent autonome
+   * (agent/depot.ts) : statut `attente_utilisateur`, question_en_attente, bail levé. Le tick ne la reprend qu'après
+   * 72 h (agent_mission_prendre), et la clôt alors (mission à la carte : modules non démarrés remboursés). Les données
+   * de reprise (devis, résultats livrés, donnée attendue) sont rangées dans `etat.mission_carte_reprise`. Aucun débit,
+   * aucun remboursement ici : les modules en attente restent « en_attente » (non démarrés).
+   */
+  async mettreEnAttente(demande: DemandeSaisie, reprise: Readonly<Record<string, unknown>>): Promise<void> {
+    if (!this.missionId) throw new Error('MISSION_NON_RESERVEE');
+    this.appels.push('agent_missions.attente');
+    const lu = await this.db.from('agent_missions').select('etat').eq('id', this.missionId).single();
+    if (lu.error) throw new Error(`lecture de la mission : ${lu.error.message ?? 'erreur'}`);
+    const etatAvant = lu.data?.etat && typeof lu.data.etat === 'object' && !Array.isArray(lu.data.etat) ? lu.data.etat as Record<string, unknown> : {};
+    const depuis = new Date((this.o.horloge ?? Date.now)()).toISOString();
+    const etat = { ...etatAvant, [CLE_REPRISE]: { ...reprise, cle_mission: this.o.cleMission, adresse: this.o.adresse ?? null, depuis } };
+    const r = await this.db.from('agent_missions').update({
+      statut: 'attente_utilisateur', question_en_attente: demande.question.slice(0, 4000), etat, bail_jusqu_a: null, worker: null,
+    }).eq('id', this.missionId).eq('statut', 'en_cours').select('id');
+    if (r.error || !Array.isArray(r.data) || r.data.length !== 1) throw new Error(`mise en attente : ${r.error?.message ?? 'mission introuvable ou déjà close'}`);
+    // Phase 3 : état « en attente » des MODULES (migration à décider 20261209120000_bd1_mission_module_attendre.sql).
+    // Sans la migration (fonction absente) ou en cas d'erreur : rien n'est remonté, les modules restent « en_attente »
+    // (comportement de la phase 2, que la reprise sait relancer).
+    this.attenteModules = 'posee';
+    for (const c of (Array.isArray(reprise.en_attente) ? reprise.en_attente : []) as CodeModule[]) {
+      if (!this.lignes.has(c)) continue;
+      try {
+        await this.rpc('mission_module_attendre', { p_module_id: this.idModule(c), p_question: demande.question.slice(0, 1500) });
+      } catch {
+        this.attenteModules = 'indisponible';
+        break;
+      }
+    }
+    try { await this.recharger(); } catch { /* lecture seule : l'état local reste celui d'avant */ }
+  }
+
+  /** Phase 3 : l'état « en attente » des modules a-t-il été posé en base (migration appliquée) ? */
+  attenteModules: 'posee' | 'indisponible' | null = null;
+
+  /**
+   * Phase 2 — REPRISE : rattache un port à la mission à la carte de cet utilisateur en attente de réponse (la plus
+   * récente), la repasse « en_cours » avec un bail (une seule reprise : la mise à jour est conditionnée au statut) et
+   * relit ses lignes. null si aucune mission n'attend de réponse.
+   */
+  static async rattacher(db: ClientMissionCarte, o: { userId: string; horloge?: () => number; champ?: string; cle?: string }): Promise<{ port: PortFacturationSupabase; reprise: Record<string, unknown> } | null> {
+    const lu = await db.from('agent_missions').select('id, criteres, etat').eq('user_id', o.userId).eq('type', 'mission_carte')
+      .eq('statut', 'attente_utilisateur').order('cree_le', { ascending: false }).limit(1);
+    if (lu.error) throw new Error(`lecture de la mission : ${lu.error.message ?? 'erreur'}`);
+    const m = Array.isArray(lu.data) ? lu.data[0] as { id?: unknown; criteres?: Record<string, unknown> | null; etat?: Record<string, unknown> | null } | undefined : undefined;
+    if (!m || !estUuid(m.id)) return null;
+    const reprise = m.etat?.[CLE_REPRISE];
+    if (!reprise || typeof reprise !== 'object' || Array.isArray(reprise)) return null;
+    // Phase 3 : la réponse doit viser CETTE mission (carte) et la donnée qu'elle attend ; sinon rien n'est repris.
+    const attendu = (reprise as { saisie?: { champ?: unknown } }).saisie?.champ;
+    if (o.champ !== undefined && attendu !== o.champ) return null;
+    if (o.cle !== undefined && m.criteres?.cle_mission !== o.cle) return null;
+    const maintenant = (o.horloge ?? Date.now)();
+    const port = new PortFacturationSupabase(db, {
+      userId: o.userId, cleMission: typeof m.criteres?.cle_mission === 'string' ? m.criteres.cle_mission : '', objectif: '',
+      adresse: typeof m.criteres?.adresse === 'string' ? m.criteres.adresse : null, horloge: o.horloge,
+    });
+    port.missionId = m.id;
+    port.appels.push('agent_missions.reprise');
+    const r = await db.from('agent_missions').update({
+      statut: 'en_cours', question_en_attente: null, bail_jusqu_a: new Date(maintenant + BAIL_MISSION_CARTE_MS).toISOString(), worker: TRAVAILLEUR_MISSION_CARTE,
+    }).eq('id', m.id).eq('statut', 'attente_utilisateur').select('id');
+    if (r.error || !Array.isArray(r.data) || r.data.length !== 1) return null; // déjà reprise (double envoi) ou close
+    await port.recharger();
+    return { port, reprise: reprise as Record<string, unknown> };
   }
 
   async cloturer(): Promise<BilanCloture> {

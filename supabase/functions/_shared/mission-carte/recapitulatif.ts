@@ -50,6 +50,38 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
     devis.regle_remboursement,
   ].filter(Boolean).join('\n\n');
   const resultats = rapport.emissions.flatMap((e) => e.blocs);
+  // BANQUE-DECLENCHEMENT-1 (phase 2) : mission en attente d'une donnée de l'utilisateur — rien n'est clos ni rendu.
+  if (rapport.statut === 'en_attente_saisie' && rapport.saisie) {
+    const attendus = (rapport.enAttente ?? []).map((c) => `${c} ${libelle.get(c) ?? ''}`.trim());
+    const attente = [
+      `${prefixe}### Mission en attente de votre réponse`,
+      `**${rapport.saisie.question}**`,
+      rapport.saisie.explication,
+      attendus.length ? `En attente (non démarrés, rien n’est débité) : ${attendus.join(', ')}. Ils reprendront dès votre réponse, dans cette conversation.` : '',
+      `Débité à ce stade : ${j(b.totalDebite)} sur ${j(devis.total_jetons)} réservés. Le reste de la réservation reste bloqué jusqu’à la reprise ; sans réponse sous 72 heures, la mission est close et les modules non démarrés sont remboursés.`,
+      debits.length ? `**Débités (module par module, au livrable)**\n${debits.join('\n')}` : '',
+      rembourses.length ? `**Remboursés**\n${rembourses.join('\n')}` : '',
+    ].filter(Boolean).join('\n\n');
+    return [
+      { type: 'progression_taches', titre: `${prefixe}Avancement de la mission`.slice(0, 120), origine: 'gestionnaire_taches', etapes: etapes.slice(0, 20) },
+      ...resultats,
+      ...(livres.length ? [{ type: 'grille_livrables' as const, titre: `${prefixe}Livrables`.slice(0, 120), livrables: livres.slice(0, 24) }] : []),
+      { type: 'texte', markdown: attente, resume: `Mission en attente : ${rapport.saisie.question}`.slice(0, 300) },
+      // Phase 3 : champ de saisie sur la carte (action « repondre_mission », lue par le serveur ; pas de projet requis).
+      {
+        type: 'action' as const,
+        resume: 'Répondre à la question de la mission',
+        actions: [{
+          action: 'repondre_mission' as const, objet: { type: 'mission' as const, id: o.missionId }, libelle: 'Envoyer ma réponse',
+          contexte: {
+            champ: rapport.saisie.champ,
+            saisie: rapport.saisie.champ === 'prix_vente_neuf_ht_m2' ? 'prix_ht_m2' : 'texte',
+            question: rapport.saisie.question.slice(0, 500),
+          },
+        }],
+      },
+    ];
+  }
   return [
     { type: 'progression_taches', titre: `${prefixe}Avancement de la mission`.slice(0, 120), origine: 'gestionnaire_taches', etapes: etapes.slice(0, 20) },
     ...resultats,

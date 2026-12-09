@@ -213,8 +213,16 @@ export function erreurMissionLisible(erreur: string | null | undefined): string 
   return p ? `Mission interrompue : ${p.charAt(0).toLowerCase()}${p.slice(1)}` : erreur;
 }
 export const peutAnnuler = (s: string): boolean => s === 'devis' || ACTIFS.has(s);
-export const peutRepondre = (m: Pick<Mission, 'statut' | 'question_en_attente'>): boolean =>
-  m.statut === 'attente_utilisateur' && !!m.question_en_attente;
+export const peutRepondre = (m: Pick<Mission, 'statut' | 'question_en_attente'> & { type?: Mission['type'] }): boolean =>
+  m.statut === 'attente_utilisateur' && !!m.question_en_attente && !attendReponseDansLeChat(m);
+
+/**
+ * BANQUE-DECLENCHEMENT-1 (phase 2) : une mission à la carte en attente (ex. prix de vente du neuf) se reprend DANS LA
+ * CONVERSATION (le serveur lit la réponse et relance les modules restants). Le bouton « Répondre et reprendre » du
+ * panneau (agent_mission_repondre) la ferait clore par le tick, sans reprise : il n'est pas proposé pour elle.
+ */
+export const attendReponseDansLeChat = (m: { statut?: string; type?: Mission['type'] }): boolean =>
+  m.statut === 'attente_utilisateur' && m.type === 'mission_carte';
 
 export type TonStatut = 'neutre' | 'actif' | 'attente' | 'succes' | 'alerte' | 'erreur';
 export function tonStatut(s: string): TonStatut {

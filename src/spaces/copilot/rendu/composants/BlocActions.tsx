@@ -7,6 +7,7 @@ import { useRendu } from '../contexte';
 import { messageVersOrchestrateur } from '../actions';
 import { ouvrirDansWorkspace } from '../workspace';
 import { BarreActions } from './communs';
+import { ReponseMission } from './ReponseMission';
 
 export function BlocActions({ bloc }: { bloc: BlocAction }) {
   const ctx = useRendu();
@@ -16,5 +17,13 @@ export function BlocActions({ bloc }: { bloc: BlocAction }) {
     const t = messageVersOrchestrateur(a, ctx);
     if (t) ctx.envoyer?.(t);
   };
-  return <BarreActions classe="mzr-actions--visible" actions={bloc.actions} surLocale={surLocale} />;
+  // BANQUE-DECLENCHEMENT-1 : la réponse à une mission en attente est un champ de saisie, pas un bouton.
+  const reponses = bloc.actions.filter((a) => a.action === 'repondre_mission');
+  const autres = bloc.actions.filter((a) => a.action !== 'repondre_mission');
+  return (
+    <>
+      {reponses.map((a) => <ReponseMission key={`${a.objet.id}:${String(a.contexte?.champ ?? '')}`} action={a} />)}
+      {autres.length > 0 && <BarreActions classe="mzr-actions--visible" actions={autres} surLocale={surLocale} />}
+    </>
+  );
 }
