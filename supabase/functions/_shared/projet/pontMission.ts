@@ -675,3 +675,126 @@ export function bilanAvecDpgfMoteur(s: SortiesMission, r: RetourMoteur): Resulta
     bilanApres: ap.b, hypothesesApres: apresE.resolues.hypotheses, explication, notes,
   };
 }
+
+// ── PARCOURS-INTEGRATION-1 : tâche moteur « dossier-projet » (contrat de PARCOURS-MOTEUR-1, Studio 081dee1) ─────
+// Le site N'ENVOIE PLUS de gabarit calculé (`entreeMoteurDossierProjet` ci-dessus, `creer-batiment` 37 × 16 m, conservée
+// pour ses tests) : il envoie le PROGRAMME de la mission ; le moteur calcule seul le gabarit (une seule règle, côté
+// Studio : `programmeVersGabarit.ts`). Contrat d'entrée `mimmoza.programme-mission` v1, lu comme `entreeDepuisMission`
+// du Studio ; enveloppe `mimmoza.moteur.dossier-projet` v1. Rien n'est inventé : un champ absent n'est pas transmis.
+
+export const OPERATION_DOSSIER_PROJET_MOTEUR = 'dossier-projet';
+export const CONTRAT_DOSSIER_PROJET = 'mimmoza.moteur.dossier-projet';
+export const CONTRAT_PROGRAMME_MISSION = 'mimmoza.programme-mission';
+
+export interface DemandeDossierProjet {
+  readonly operation: 'dossier-projet';
+  readonly params: { readonly contrat: typeof CONTRAT_DOSSIER_PROJET; readonly version: 1; readonly entree: Obj };
+  readonly livrables: { readonly chiffrage: { readonly niveau: 'dpgf'; readonly departement?: string }; readonly ifc: Record<string, never>; readonly plans: Record<string, never> };
+}
+
+/** Programme M06 + enveloppe M03 + parcelle M01 → demande `dossier-projet` (aucun gabarit calculé côté site). Pure. */
+export function demandeDossierProjetDepuisMission(s: SortiesMission, o: { readonly epaisseurM?: number | null; readonly nom?: string | null } = {}): { ok: true; demande: DemandeDossierProjet; notes: string[] } | { ok: false; raisons: string[] } {
+  const m01 = livre(s, 'M01');
+  const m03 = livre(s, 'M03');
+  const m06 = livre(s, 'M06');
+  const raisons: string[] = [];
+  if (!m01 || !tx(m01.idu, 20)) raisons.push('parcelle non identifiée (M01 non livré)');
+  if (!m06) raisons.push('programme absent (M06 non livré)');
+  const sdp = nb(m06?.sdp_m2);
+  if (m06 && !(sdp !== null && sdp > 0)) raisons.push('surface de plancher du programme absente (M06)');
+  if (raisons.length) return { ok: false, raisons };
+  const notes: string[] = [];
+  const ent = (v: unknown, min: number, max: number) => { const n = nb(v); return n !== null && Number.isInteger(n) && n >= min && n <= max ? n : null; };
+  const pos = (v: unknown) => { const n = nb(v); return n !== null && n > 0 ? n : null; };
+  const programme: Obj = { sdp_m2: sdp! };
+  if (pos(m06!.shab_m2) !== null) programme.shab_m2 = pos(m06!.shab_m2);
+  if (ent(m06!.logements, 0, 20_000) !== null) programme.logements = ent(m06!.logements, 0, 20_000);
+  let urbanisme: Obj | null = null;
+  if (m03) {
+    urbanisme = {};
+    if (tx(m03.zone, 120)) urbanisme.zone = tx(m03.zone, 120);
+    if (tx(m03.statut_global, 120)) urbanisme.statut = tx(m03.statut_global, 120);
+    for (const k of ['emprise_max_m2', 'hauteur_max_m', 'sdp_brute_m2', 'surface_terrain_m2'] as const) if (pos(m03[k]) !== null) urbanisme[k] = pos(m03[k]);
+    if (ent(m03.niveaux, 1, 61) !== null) urbanisme.niveaux = ent(m03.niveaux, 1, 61);
+  }
+  // PARCOURS-MISSION-1 (PC-C) : niveaux SAISIS par l'utilisateur (le PLU lu n'en donne pas) — la SDP de M06 en découle.
+  const saisis = m06!.hauteur_saisie === true ? ent(m06!.niveaux_saisis, 1, 61) : null;
+  if (saisis !== null) {
+    urbanisme = { ...(urbanisme ?? {}), niveaux: saisis };
+    notes.push(`Niveaux transmis au moteur : ${saisis}, SAISIS par l’utilisateur (le règlement lu ne donne pas de hauteur).`);
+  }
+  const insee = tx(m01!.code_insee, 5);
+  const parcelle: Obj = { idu: tx(m01!.idu, 20)! };
+  if (tx(m01!.commune, 120)) parcelle.commune = tx(m01!.commune, 120);
+  if (insee && RE_INSEE.test(insee)) parcelle.insee = insee;
+  if (pos(m01!.contenance_m2) !== null) parcelle.surface_m2 = pos(m01!.contenance_m2);
+  const entree: Obj = {
+    contrat: CONTRAT_PROGRAMME_MISSION, version: 1, programme,
+    ...(urbanisme && Object.keys(urbanisme).length ? { urbanisme } : {}), parcelle,
+    ...(tx(o.nom, 80) ? { nom: tx(o.nom, 80) } : {}),
+    ...(o.epaisseurM != null ? { options: { epaisseur_m: o.epaisseurM } } : {}),
+  };
+  const departement = insee && RE_INSEE.test(insee) ? (insee.startsWith('97') ? insee.slice(0, 3) : insee.slice(0, 2)) : null;
+  if (!m03) notes.push('Enveloppe d’urbanisme (M03) absente : le moteur appliquera ses hypothèses [H] de niveaux et d’emprise, dites dans son résultat.');
+  if (m06!.terrain_bati === true) notes.push('Terrain déjà bâti : le programme est un plafond théorique sur terrain nu.');
+  notes.push('Gabarit, implantation et hypothèses [H] calculés par le service moteur (une seule règle, côté Studio) ; SDP et logements MESURÉS sur la maquette.');
+  return {
+    ok: true, notes,
+    demande: {
+      operation: OPERATION_DOSSIER_PROJET_MOTEUR,
+      params: { contrat: CONTRAT_DOSSIER_PROJET, version: 1, entree },
+      livrables: { chiffrage: { niveau: 'dpgf', ...(departement ? { departement } : {}) }, ifc: {}, plans: {} },
+    },
+  };
+}
+
+/** Résumé du dossier rendu par le moteur (`donnees.dossierProjet`), lu sans confiance. */
+export interface ResumeDossierMoteur {
+  readonly resume: string | null;
+  readonly hypotheses: readonly string[];
+  readonly controlesEnEchec: readonly string[];
+  readonly logementsExplication: readonly string[];
+  readonly aleasTaux: number | null;
+}
+
+/**
+ * Retour d'un travail `dossier-projet` (`moteur_jobs.resultat`) : chiffrage (`donnees.chiffrage`, sinon
+ * `donnees.dossierProjet.cout`), SDP / logements de la maquette (`donnees.maquette`, sinon `dossierProjet.maquette`).
+ */
+export function retourMoteurDossierProjet(resultat: unknown, reference: string): { retour: RetourMoteur; dossier: ResumeDossierMoteur } | { erreur: string } {
+  const d = obj(obj(resultat).donnees);
+  const dp = obj(d.dossierProjet);
+  const cout = obj(dp.cout);
+  const donnees = Object.keys(obj(d.chiffrage)).length ? d : { ...d, chiffrage: cout };
+  const r = retourMoteurDepuisDonnees(donnees, reference);
+  if ('erreur' in r) return r;
+  const mq = obj(dp.maquette);
+  const retour: RetourMoteur = {
+    ...r,
+    sdpMaquetteM2: r.sdpMaquetteM2 ?? nb(mq.sdpM2),
+    logementsMaquette: r.logementsMaquette ?? nb(mq.logementsEstimes),
+  };
+  const liste = (v: unknown, f: (x: Obj) => string | null) => (Array.isArray(v) ? (v as unknown[]).map(obj).map(f).filter((x): x is string => !!x).slice(0, 20) : []);
+  return {
+    retour,
+    dossier: {
+      resume: tx(dp.resume, 1200),
+      hypotheses: liste(dp.hypotheses, (h) => tx(h.enonce, 300)),
+      controlesEnEchec: liste(dp.controles, (c) => (c.ok === false ? tx(c.detail, 300) ?? tx(c.cle, 80) : null)),
+      logementsExplication: Array.isArray(obj(dp.logements).explication) ? (obj(dp.logements).explication as unknown[]).map((x) => tx(x, 300)).filter((x): x is string => !!x).slice(0, 6) : [],
+      aleasTaux: nb(obj(d.chiffrage).aleasTaux) ?? nb(cout.aleasTaux),
+    },
+  };
+}
+
+/** Phrase VRD / aménagements extérieurs du second bilan (lots 01 et 18 de la DPGF) : plus de double compte, dit. */
+export function noteVrdExterieursDpgf(r: RetourMoteur): string | null {
+  const c = controlerTotauxDpgf(r.chiffrage);
+  if (!c.ok || !c.detailParLot) return null;
+  const lots = new Set(r.chiffrage.parLot.filter((l) => l.montantHT > 0).map((l) => l.lot));
+  const vrd = lots.has('01'), ext = lots.has('18');
+  if (vrd && ext) return 'VRD (lot 01) et aménagements extérieurs (lot 18) sont chiffrés par la DPGF : les pourcentages par défaut du bilan (6 % et 3 %) ne sont plus comptés — plus de double compte.';
+  if (vrd) return 'VRD chiffrés par la DPGF (lot 01) : le pourcentage par défaut du bilan n’est plus compté ; aménagements extérieurs (lot 18) absents de la DPGF : le pourcentage par défaut du bilan reste compté.';
+  if (ext) return 'Aménagements extérieurs chiffrés par la DPGF (lot 18) : le pourcentage par défaut du bilan n’est plus compté ; VRD (lot 01) absents de la DPGF : le pourcentage par défaut du bilan reste compté.';
+  return 'Ni VRD (lot 01) ni aménagements extérieurs (lot 18) dans la DPGF : les pourcentages par défaut du bilan restent comptés (aucun double compte).';
+}

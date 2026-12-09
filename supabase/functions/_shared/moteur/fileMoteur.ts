@@ -15,6 +15,8 @@
 // =============================================================================
 
 export const OPERATION_ANALYSER_PLAN = 'analyser-plan';
+/** PARCOURS-INTEGRATION-1 : tâche « dossier projet » du service moteur (PARCOURS-MOTEUR-1, contrat mimmoza.moteur.dossier-projet v1). */
+export const OPERATION_DOSSIER_PROJET = 'dossier-projet';
 
 type Obj = Record<string, unknown>;
 
@@ -131,6 +133,7 @@ export function intituleTravail(t: Pick<TravailMoteurLu, 'operation' | 'params'>
     const pj = Array.isArray(t.params?.['pieces_jointes']) ? (t.params!['pieces_jointes'] as unknown[]).map((c) => String(c).split('/').pop()!.replace(/^\d{8}-\d{6}-/, '')) : [];
     return `lecture du plan ${pj.join(', ') || '(fichier)'}`;
   }
+  if (t.operation === OPERATION_DOSSIER_PROJET) return 'dossier projet (maquette, plans, IFC, DPGF)';
   return `calcul « ${t.operation} »`;
 }
 

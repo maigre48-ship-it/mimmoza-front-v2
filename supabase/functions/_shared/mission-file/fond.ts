@@ -57,8 +57,10 @@ export function blocsDeLIssue(r: ResultatTranche, port: Pick<PortFacturationMiss
 export async function lancerMissionDeFond(a: {
   readonly db: ClientMissionCarte; readonly port: PortFacturationSupabase; readonly validation: ValidationMission; readonly devis: DevisMission;
   readonly construction: ConstructionMission; readonly horloge: () => number; readonly budgetMs?: number;
+  /** PARCOURS-INTEGRATION-1 : réponses déjà connues au lancement (prix HT saisi au configurateur, M13). */
+  readonly saisies?: Readonly<Record<string, unknown>>;
 }): Promise<IssueFond> {
-  const point = nouveauPoint({ cleMission: a.validation.missionId, adresse: a.validation.adresse ?? null, devis: a.devis, maintenant: a.horloge() });
+  const point = nouveauPoint({ cleMission: a.validation.missionId, adresse: a.validation.adresse ?? null, devis: a.devis, maintenant: a.horloge(), ...(a.saisies ? { saisies: { ...a.saisies } } : {}) });
   const r = await avancerTranche({
     port: a.port, depot: depotPointSupabase(a.db, () => a.port.missionId), point, ...a.construction, horloge: a.horloge,
     budgetMs: a.budgetMs ?? BUDGET_TRANCHE_CHAT_MS, lancement: { validation: a.validation },
@@ -105,6 +107,8 @@ export async function avancerMissionsDeFond(d: {
   construire(m: MissionDeFond): Promise<ConstructionMission> | ConstructionMission;
   /** Publie dans la conversation de la mission les blocs d'une question ou de la clôture (une seule fois). */
   publier?(m: MissionDeFond, issue: IssueFond): Promise<void>;
+  /** PARCOURS-INTEGRATION-1 : après chaque tranche (pont vers le projet) ; une erreur est notée, jamais bloquante. */
+  apresTranche?(m: MissionDeFond, r: ResultatTranche, port: PortFacturationSupabase): Promise<void>;
   readonly budgetMs?: number;
   readonly porteur?: string;
 }): Promise<BilanFond> {
@@ -124,6 +128,9 @@ export async function avancerMissionsDeFond(d: {
       const depot = depotPointSupabase(d.db, () => m.id);
       const r = await avancerTranche({ port, depot, point: m.point, ...(await d.construire(m)), horloge: h, budgetMs: reste });
       avancees.push({ id: m.id, statut: r.rapport.statut });
+      if (d.apresTranche) {
+        try { await d.apresTranche(m, r, port); } catch (e) { erreurs.push({ id: m.id, erreur: `après la tranche : ${e instanceof Error ? e.message : String(e)}` }); }
+      }
       if (r.rapport.statut !== 'a_suivre' && d.publier && !r.point.publie) {
         await d.publier(m, { rapport: r.rapport, point: r.point, ...blocsDeLIssue(r, port, m.point.cle_mission) });
         r.point.publie = true;

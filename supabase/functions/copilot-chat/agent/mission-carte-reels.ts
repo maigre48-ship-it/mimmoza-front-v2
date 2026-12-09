@@ -229,7 +229,16 @@ function m05(appeler: AppelerOutil): Executeur {
   };
 }
 
-function m06(): Executeur {
+/**
+ * PARCOURS-INTEGRATION-1 (2 e) — interrupteur COPILOT_MISSION_PLAFOND_SAISI=actif (ÉTEINT par défaut). Allumé : quand la
+ * SDP vient d'une hauteur / de niveaux SAISIS (Lyon : PLU sans hauteur lue), M06 la présente comme le PLAFOND THÉORIQUE
+ * « emprise × niveaux » qu'elle est, avec « au plus N logements », jamais comme un programme. Éteint : texte d'avant.
+ */
+export function plafondSaisiActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
+  return lire('COPILOT_MISSION_PLAFOND_SAISI') === 'actif';
+}
+
+function m06(plafondSaisi = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const u = obj(c.livres.get('M03')?.donnees);
@@ -247,8 +256,12 @@ function m06(): Executeur {
     // Phase 2 : parcelle déjà bâtie (lue par M01) → le plafond n'est PAS un projet (813 logements sur une résidence existante).
     const m01 = obj(c.livres.get('M01')?.donnees);
     const bati = m01.terrain_bati === true ? obj(m01.bati) : null;
+    // PARCOURS-INTEGRATION-1 (2 e) : hauteur saisie + interrupteur → plafond « emprise × niveaux », logements « au plus ».
+    const plafond = Boolean(saisi) && plafondSaisi;
     const md = [
-      bati ? '### Programme et faisabilité — terrain bâti — plafond théorique, ne représente pas un projet' : '### Programme et faisabilité — plafond théorique',
+      bati ? '### Programme et faisabilité — terrain bâti — plafond théorique, ne représente pas un projet'
+        : plafond ? '### Plafond théorique d’emprise × niveaux — hauteur saisie, ce n’est pas un programme'
+        : '### Programme et faisabilité — plafond théorique',
       bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
       `Calculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (parcelle \`${f.idu}\`${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).`,
       '\n| Indicateur | Valeur | Formule |\n|---|---|---|',
@@ -259,7 +272,8 @@ function m06(): Executeur {
         ? `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | emprise plafond de la synthèse (${m2(saisi.emprise_m2)}) × ${saisi.niveaux} niveau(x) — **${MENTION_SAISI}** |`
         : `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | enveloppe de la synthèse${nb(u.niveaux) !== null ? ` (${nb(u.niveaux)} niveau(x))` : ''} |`,
       `| Surface habitable vendable (SHAB) | ${m2(p.shab_m2)} | SDP × ${String(p.ratio_shab_sdp).replace('.', ',')} |`,
-      `| Logements | ${p.logements} | ⌊SHAB ÷ ${String(p.surface_moyenne_logement_m2).replace('.', ',')} m²⌋ |`,
+      `| Logements | ${plafond ? `au plus ${p.logements}` : p.logements} | ⌊SHAB ÷ ${String(p.surface_moyenne_logement_m2).replace('.', ',')} m²⌋ |`,
+      plafond ? `\n**À lire comme un plafond** : emprise plafond (${m2(saisi!.emprise_m2)}) × ${saisi!.niveaux} niveau(x) saisis, soit **au plus ${p.logements} logements** ; les règles non lues (emprise au sol, pleine terre, prospects, stationnement) peuvent le réduire fortement. Ce n’est ni un programme ni un projet dessiné.` : '',
       limites.length ? `\n**Règles qui limitent**\n${limites.map((l) => `- ${l}`).join('\n')}` : '',
       u.enveloppe_statut === 'partielle' && Array.isArray(u.manquants) && (u.manquants as string[]).length
         ? `\n**Enveloppe partielle — non pris en compte** : ${(u.manquants as string[]).join(' ; ')}.` : '',
@@ -267,11 +281,14 @@ function m06(): Executeur {
       `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
     ].filter(Boolean).join('\n');
     return {
-      blocs: [texte(md, bati ? `Terrain déjà construit : plafond théorique (${m2(p.sdp_m2)} de SDP sur terrain nu), pas un projet.` : `Programme théorique : ${m2(p.sdp_m2)} de SDP, ${p.logements} logements${saisi ? ` (hauteur ${MENTION_SAISI})` : ''}.`)],
+      blocs: [texte(md, bati ? `Terrain déjà construit : plafond théorique (${m2(p.sdp_m2)} de SDP sur terrain nu), pas un projet.`
+        : plafond ? `Plafond théorique d’emprise × niveaux (hauteur ${MENTION_SAISI}) : ${m2(p.sdp_m2)} de SDP, au plus ${p.logements} logements — pas un programme.`
+        : `Programme théorique : ${m2(p.sdp_m2)} de SDP, ${p.logements} logements${saisi ? ` (hauteur ${MENTION_SAISI})` : ''}.`)],
       artefacts: [`programme:${f.idu}:${Math.round(p.sdp_m2)}`],
       donnees: {
         sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, ...(bati ? { terrain_bati: true, plafond_theorique: true } : {}),
         ...(saisi ? { hauteur_saisie: true, niveaux_saisis: saisi.niveaux, hauteur_saisie_m: saisi.hauteur_m, source_sdp: saisi.source } : {}),
+        ...(plafond ? { plafond_theorique: true, logements_au_plus: p.logements } : {}),
       },
     } satisfies ResultatModule;
   });
@@ -380,10 +397,12 @@ export interface OptionsExecuteursReels {
    * sa référence cadastrale. Absent : M01 passe toujours par get_parcelle_depuis_adresse (comportement d'avant).
    */
   readonly chercherCadastre?: Chercher;
+  /** PARCOURS-INTEGRATION-1 (2 e) : défaut = interrupteur COPILOT_MISSION_PLAFOND_SAISI (éteint). */
+  readonly plafondSaisi?: boolean;
 }
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(), M13: m13() };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif()), M13: m13() };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   const tous: Executeurs = { ...executeursDocuments(), ...ext, ...base };

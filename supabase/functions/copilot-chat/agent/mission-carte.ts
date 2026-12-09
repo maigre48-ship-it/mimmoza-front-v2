@@ -32,6 +32,8 @@ import {
 import { MARQUE_FICTIF, executeursFictifs } from '../../_shared/mission-carte/simulation.ts';
 import { blocsDuRapport } from '../../_shared/mission-carte/recapitulatif.ts';
 import { projetMissionDuRapport } from './mission-carte-documents.ts';
+// PARCOURS-INTEGRATION-1 : mission en tâche de fond (COPILOT_MISSION_ASYNC, éteint par défaut ; `reel.fond` absent sinon).
+import { sortieMissionDeFond, type IssueFond } from '../../_shared/mission-file/fond.ts';
 // BANQUE-DECLENCHEMENT-1 : document demandé dans le message reçu (M17 / M18) → coché au configurateur avec ses prérequis.
 import { documentsDuContexte, selectionDocumentMission } from './document-mission.ts';
 
@@ -102,6 +104,17 @@ export interface ModeReelMissionCarte {
   prealables?(v: ValidationMission): Partial<Record<CodeModule, Prealable>>;
   /** Phase 2 : rattache la mission de l'utilisateur en attente de réponse (null si aucune). */
   rattacher?(filtre?: { champ?: string; cle?: string }): Promise<{ port: PortFacturationMission; reprise: Record<string, unknown>; executeurs: Executeurs } | null>;
+  /**
+   * PARCOURS-INTEGRATION-1 : mode « tâche de fond » (fourni par `avecMissionDeFond`, interrupteur COPILOT_MISSION_ASYNC).
+   * Absent : exécution synchrone existante, inchangée.
+   */
+  readonly fond?: {
+    lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>): Promise<IssueFond>;
+    reprendre(a: {
+      port: PortFacturationMission; executeurs: Executeurs; prealables?: Partial<Record<CodeModule, Prealable>>;
+      saisies: Readonly<Record<string, unknown>>; remplacements?: Partial<Record<CodeModule, ResultatModule>>; cle: string;
+    }): Promise<IssueFond | null>;
+  };
 }
 
 export interface DependancesMissionCarte {
@@ -282,14 +295,19 @@ async function executerReel(
       };
     }
     const debut = o.maintenant;
-    const rapport = await executerMission({
+    // PARCOURS-INTEGRATION-1 (COPILOT_MISSION_ASYNC) : réservation + première tranche, la suite en tâche de fond.
+    const fond = reel.fond
+      ? await reel.fond.lancer(validation, devis, validation.prixVenteHtM2 !== undefined ? { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } : {})
+      : null;
+    if (fond && fond.rapport.statut === 'a_suivre') return sortieMissionDeFond(fond, { missionId: validation.missionId, projetId: o.projetId, operation }) as Sortie;
+    const rapport = fond ? fond.rapport : await executerMission({
       devis, validation, executeurs: reel.executeurs(validation), port: reel.creerPort(validation), maintenant: o.maintenant,
       delaiModuleMs: reel.delaiModuleMs ?? DELAI_MODULE_MS, echeance: debut + (reel.dureeMaxMs ?? DUREE_MAX_MISSION_MS), horloge: o.horloge,
       ...(reel.prealables ? { prealables: reel.prealables(validation) } : {}),
       // PARCOURS-MISSION-1 (PC-B, D-1) : prix de vente HT saisi au configurateur (facultatif) → retenu par M13 avant DVF / ECLN.
       ...(validation.prixVenteHtM2 !== undefined ? { saisies: { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } } : {}),
     });
-    const blocs = blocsDuRapport(devis, rapport, { fictif: false, missionId: validation.missionId });
+    const blocs = fond ? fond.blocs : blocsDuRapport(devis, rapport, { fictif: false, missionId: validation.missionId });
     if (rapport.statut === 'en_attente_saisie') return sortieAttente(rapport, blocs, operation, validation.missionId, o.projetId);
     if (rapport.statut === 'refusee') {
       const bloc = await nouveau('Nouveau devis');
@@ -333,9 +351,14 @@ function reponseDuContexte(v: unknown): ReponseMission | null {
 
 /** Phrase ajoutée au message de l'outil quand M06 a vu un terrain déjà bâti (M01). */
 function noteTerrainBati(r: RapportExecution): string {
-  return r.donneesLivrees?.M06?.terrain_bati === true || r.donneesLivrees?.M01?.terrain_bati === true
-    ? ` IMPORTANT, à dire à l’utilisateur : « ${TEXTE_TERRAIN_BATI} » ; ne présente pas le nombre de logements comme un projet.`
+  // PARCOURS-INTEGRATION-1 (2 e, COPILOT_MISSION_PLAFOND_SAISI) : hauteur saisie → plafond « emprise × niveaux ».
+  const auPlus = r.donneesLivrees?.M06?.logements_au_plus;
+  const plafond = typeof auPlus === 'number'
+    ? ` IMPORTANT : le résultat de M06 est un PLAFOND THÉORIQUE (emprise plafond × niveaux saisis par l’utilisateur), pas un programme : dis « au plus ${auPlus} logements », jamais « ${auPlus} logements ».`
     : '';
+  return (r.donneesLivrees?.M06?.terrain_bati === true || r.donneesLivrees?.M01?.terrain_bati === true
+    ? ` IMPORTANT, à dire à l’utilisateur : « ${TEXTE_TERRAIN_BATI} » ; ne présente pas le nombre de logements comme un projet.`
+    : '') + plafond;
 }
 
 function sortieAttente(rapport: RapportExecution, blocs: Bloc[], operation: unknown, missionId: string, projetId: string | null): Sortie {
@@ -397,13 +420,20 @@ async function reprendreReel(reel: ModeReelMissionCarte, reponse: ReponseMission
     if (confirme) { livres.set('M06', confirme); delete saisies[CHAMP_PROJET_BATI]; noteReponse = `projet confirmé : ${String(confirme.donnees?.projet_libelle ?? projet.type)}, ${String(confirme.donnees?.sdp_m2)} m² de SDP`; }
     else { saisies[CHAMP_PROJET_BATI] = projet.type; noteReponse = 'précision du projet incomplète : surface ou nombre de logements à préciser'; }
   }
-  const rapport = await reprendreMission({
+  const prealablesReprise = reel.fond && reel.prealables ? reel.prealables({ missionId, selection: devis.lignes.map((l) => l.code), totalJetons: devis.total_jetons, versionGrille: devis.version_grille, empreinteCatalogue: devis.empreinte_catalogue }) : undefined;
+  // PARCOURS-INTEGRATION-1 (COPILOT_MISSION_ASYNC) : mission de fond → tranche avec la réponse ; null → reprise synchrone.
+  const confirmeM06 = reponse.champ === CHAMP_PROJET_BATI && !(CHAMP_PROJET_BATI in saisies) ? livres.get('M06') : undefined;
+  const fond = reel.fond
+    ? await reel.fond.reprendre({ port: r.port, executeurs: r.executeurs, ...(prealablesReprise ? { prealables: prealablesReprise } : {}), saisies, ...(confirmeM06 ? { remplacements: { M06: confirmeM06 } } : {}), cle: missionId })
+    : null;
+  if (fond && fond.rapport.statut === 'a_suivre') return sortieMissionDeFond(fond, { missionId, projetId: o.projetId, operation: 'valider' }) as Sortie;
+  const rapport = fond ? fond.rapport : await reprendreMission({
     devis, livres, executeurs: r.executeurs, port: r.port, maintenant: o.maintenant, horloge: o.horloge,
     delaiModuleMs: reel.delaiModuleMs ?? DELAI_MODULE_MS, echeance: o.maintenant + (reel.dureeMaxMs ?? DUREE_MAX_MISSION_MS),
     ...(reel.prealables ? { prealables: reel.prealables({ missionId, selection: devis.lignes.map((l) => l.code), totalJetons: devis.total_jetons, versionGrille: devis.version_grille, empreinteCatalogue: devis.empreinte_catalogue }) } : {}),
     saisies,
   });
-  const blocs = blocsDuRapport(devis, rapport, { fictif: false, missionId });
+  const blocs = fond ? fond.blocs : blocsDuRapport(devis, rapport, { fictif: false, missionId });
   if (rapport.statut === 'en_attente_saisie') return sortieAttente(rapport, blocs, 'valider', missionId, o.projetId);
   const b = rapport.bilan!;
   const projetMission = projetMissionDuRapport(rapport.donneesLivrees);

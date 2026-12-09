@@ -159,6 +159,9 @@ import { CLE_DOCUMENT_MISSION, OUTIL_DOCUMENT_MISSION, OUTILS_DOCUMENT_MISSION, 
 import { CLE_REPRISE_MISSION, consigneRepriseMission, lireAttenteMission, repriseDuTour } from './agent/mission-carte-saisie.ts';
 // MISSION-CARTE-2 : mode réel de la mission à la carte (solde credit_accounts, RPC MC-0, moteurs existants), même interrupteur.
 import { dependancesReelles } from './agent/mission-carte-reels.ts';
+// PARCOURS-INTEGRATION-1 : code INSEE d'arrondissement (2 d) ; mission à la carte en tâche de fond (2 a–c).
+import { codeInseeParcelle } from '../_shared/geo/inseeArrondissement.ts';
+import { ENTETE_SECRET_MISSION_FOND, ROUTE_INTERNE_MISSION_FOND, avecMissionDeFond, etatReelMissionsDeFond, retenirBilanMoteur, routeMissionDeFond } from './agent/mission-fond.ts';
 // INTEGRATION-7 : commande d'images de commercialisation (IMAGES-1 § 8.2), derrière COPILOT_COMMANDE_IMAGES=actif (éteint : rien ne change).
 import { commandeImagePertinente, commandeImagesActive, executerOutilCommandeImage, FONCTION_COMMANDE_IMAGE, OUTIL_COMMANDE_IMAGE, outilsCommandeImage } from './agent/commande-image.ts';
 // URBA-1 : synthèse d'urbanisme dans le chat, derrière COPILOT_SYNTHESE_URBANISME=actif (éteint : TOOLS, golden et registre inchangés).
@@ -5170,11 +5173,16 @@ async function executeToolLieu(
     })) as unknown as ToolResult;
   }
   // CONFIG-1 (interrupteur COPILOT_MISSION_CARTE) : configurateur, devis recalculé, validation explicite lue dans le message.
-  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>, dependancesReelles({
+  // PARCOURS-INTEGRATION-1 : `avecMissionDeFond` rend les dépendances telles quelles si COPILOT_MISSION_ASYNC est éteint.
+  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>, avecMissionDeFond(dependancesReelles({
     // MISSION-CARTE-2 : identité = JWT vérifié ; facturation = client service_role (RPC MC-0) ; modules = outils EXISTANTS
     // appelés par executeTool (registre, coûts, même identité) ; pré-vol = services branchés sur ce serveur.
     userId: auth?.userId ?? null, admin: getAdmin, executer: executeTool, auth, ctx,
     services: { urbanisme: urbanismeActif((k) => Deno.env.get(k)), risques: Boolean(INTERNAL_FUNCTIONS.risks), dvf: Boolean(INTERNAL_FUNCTIONS.dvf) },
+  }), {
+    admin: getAdmin, lire: (k) => Deno.env.get(k),
+    conversationId: typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null,
+    projetId: typeof (ctx as unknown as Record<string, unknown>).projet_id === 'string' ? (ctx as unknown as Record<string, unknown>).projet_id as string : null,
   })) as ToolResult;
   // URBA-1 (interrupteur COPILOT_SYNTHESE_URBANISME) : assemblage par le code des exécuteurs EXISTANTS ci-dessous.
   if (name === OUTIL_URBANISME && urbanismeActif((k) => Deno.env.get(k))) return await executerSyntheseUrbanisme(input, sourcesUrbanisme(input, ctx) as unknown as SourcesUrbanisme, new Date()) as ToolResult;
@@ -6777,7 +6785,8 @@ async function toolParcelleDepuisAdresse(
       // erreur de SYNTAXE en JS, pas une subtilité de précédence — le module
       // entier refuse alors de se charger. Et elles doivent englober tout le
       // ternaire : `(a ?? b) && c ? … : …` compilerait mais serait faux.
-      code_insee: pp.code_insee ?? (pp.code_dep && pp.code_com ? `${pp.code_dep}${pp.code_com}` : null),
+      // PARCOURS-INTEGRATION-1 (2 d, COPILOT_INSEE_ARRONDISSEMENT) : Paris / Lyon / Marseille → arrondissement lu dans l'IDU.
+      code_insee: codeInseeParcelle(pp.code_insee ?? (pp.code_dep && pp.code_com ? `${pp.code_dep}${pp.code_com}` : null), pp.idu ?? null),
       section: pp.section ?? null,
       numero: pp.numero ?? null,
       prefixe: pp.com_abs ?? pp.prefixe ?? null,
@@ -11451,7 +11460,9 @@ async function buildEtatMissionsBlock(conversationId: string, userId: string, to
         for (const m of missions) m.conception_id = (c.data as { id: string; mission_id: string }[]).find((x) => x.mission_id === m.id)?.id ?? null;
       }
     }
-    return blocEtatMissions(missions);
+    // PARCOURS-INTEGRATION-1 (COPILOT_MISSION_ASYNC) : avancement réel des missions à la carte de fond ('' sinon).
+    const fond = await etatReelMissionsDeFond(getAdmin(), userId, conversationId, (k) => Deno.env.get(k)).catch(() => '');
+    return [blocEtatMissions(missions), fond].filter(Boolean).join('\n');
   } catch (e) {
     console.warn('[copilot] état des missions indisponible :', e);
     return '';
@@ -12197,11 +12208,14 @@ async function runOrchestrator(params: {
   const systemExtension0 = !intentionMission.mission && (extensionAuTour || parcoursEnCours) ? `${systemStudio}\n\n${CONSIGNE_EXTENSION}` : systemStudio;
   // LOT G10b : consigne du parcours « maison neuve ».
   const systemExtension = !intentionMission.mission && (maisonAuTour || parcoursMaisonEnCours) ? `${systemExtension0}\n\n${CONSIGNE_MAISON_NEUVE}` : systemExtension0;
-  const systemTour = intentionMission.mission
+  // PARCOURS-INTEGRATION-1 (COPILOT_MISSION_ASYNC) : clic « Retenir ce bilan » (second bilan de la DPGF du moteur).
+  const bilanRetenu = await retenirBilanMoteur(getAdmin(), auth?.userId ?? null, userText, (k) => Deno.env.get(k)).catch(() => null);
+  const systemTour0 = intentionMission.mission
     ? `${systemStudio}\n\n${consigneIntentionMission(intentionMission)}`
     : documentMission ? `${system}\n\n${consigneDocumentMission(documentMission)}`
     : repriseMission ? `${system}\n\n${consigneRepriseMission(repriseMission)}`
     : systemExtension;
+  const systemTour = bilanRetenu ? `${systemTour0}\n\n${bilanRetenu}` : systemTour0;
   let missionProposee = false;
   let missionForcee = false;   // un seul tour imposé, même si l'outil échoue
   let documentForce = false;   // BANQUE-DECLENCHEMENT-1 : un seul tour imposé sur l'outil de la mission à la carte
@@ -13086,6 +13100,20 @@ async function traiterRequete(req: Request): Promise<Response> {
         return new Response(JSON.stringify({ ok: false, erreur: errMsg(e) }), {
           status: 500, headers: { ...corsHeaders(), 'Content-Type': 'application/json' },
         });
+      }
+    }
+    // PARCOURS-INTEGRATION-1 (COPILOT_MISSION_ASYNC) : tranches des missions à la carte de fond (tâche planifiée).
+    // Clé de service ET secret interne (COPILOT_MISSION_FOND_SECRET) ; identité de mission lue en base (mission-fond.ts).
+    if (corps?.interne === ROUTE_INTERNE_MISSION_FOND) {
+      try {
+        const r = await routeMissionDeFond(req.headers.get(ENTETE_SECRET_MISSION_FOND), {
+          db: getAdmin(), lire: (k) => Deno.env.get(k),
+          executer: (n, i, c, missionUserId) => executeTool(n, i, c as unknown as MimmozaContext, null, missionUserId) as Promise<{ status: string; message?: string; data?: Record<string, unknown> }>,
+        });
+        return new Response(JSON.stringify(r.corps), { status: r.statut, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } });
+      } catch (e) {
+        await journaliserEchecEdge(getAdmin(), { fonction: 'copilot-chat', code: 'mission_carte_avancer', etape: 'tranche', message: errMsg(e) });
+        return new Response(JSON.stringify({ ok: false, erreur: errMsg(e) }), { status: 500, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } });
       }
     }
   }

@@ -1,0 +1,253 @@
+// supabase/functions/copilot-chat/agent/mission-fond.ts
+// =============================================================================
+// PARCOURS-INTEGRATION-1 — RACCORDEMENT de la mission à la carte EN TÂCHE DE FOND (PARCOURS-ASYNC-1) au chat.
+// -----------------------------------------------------------------------------
+// INTERRUPTEUR : COPILOT_MISSION_ASYNC=actif (ÉTEINT par défaut). Éteint : `avecMissionDeFond` rend les dépendances
+// telles quelles (mission synchrone de 95 s, identique, testé), la route interne répond { eteint: true }, aucun bloc
+// n'est ajouté à l'ÉTAT RÉEL DES MISSIONS et le bouton « Retenir ce bilan » n'est pas lu.
+// Interrupteurs complémentaires (éteints) : COPILOT_MISSION_PONT_PROJET (état du projet + conception fille),
+// COPILOT_MISSION_MOTEUR_DOSSIER (exécutant long « dossier projet », M07).
+//
+// SÉCURITÉ (D-PA-4) — tranches planifiées SANS jeton utilisateur :
+//   · route `mission_carte_avancer` : clé de service (index.ts) ET secret interne COPILOT_MISSION_FOND_SECRET ;
+//   · identité de mission lue en base et revérifiée avant chaque tranche (`_shared/mission-file/identite.ts`) ;
+//   · outils : liste blanche des outils des modules ouverts (OUTILS_MISSION_CARTE_FOND), CHACUN admis en mission
+//     (`outilChatAutoriseEnMission`) ; tout autre outil est refusé sans être exécuté (vérifié outil par outil par
+//     mission-fond.test.ts) ; executeTool reçoit auth = null et l'identité de mission en 5e argument.
+// =============================================================================
+
+import { encoderBlocsDansTexte, lireAction, type Bloc } from '../../_shared/conversation/blocs.ts';
+import type { CodeModule } from '../../_shared/billing/catalogue.ts';
+import type { DevisMission } from '../../_shared/billing/mission.ts';
+import type { ValidationMission } from '../../_shared/mission-carte/configurateur.ts';
+import type { Executeurs, PortFacturationMission, Prealable, ResultatModule } from '../../_shared/mission-carte/execution.ts';
+import { estUuid, type ClientMissionCarte, type PortFacturationSupabase } from '../../_shared/mission-carte/port-supabase.ts';
+import { chercherReseau, type Chercher } from '../../_shared/mission-carte/parcelle-cadastrale.ts';
+import {
+  ROUTE_INTERNE_MISSION_FOND, avancerMissionsDeFond, lancerMissionDeFond, missionAsyncActive, reprendreMissionDeFond,
+  type BilanFond, type ConstructionMission, type IssueFond,
+} from '../../_shared/mission-file/fond.ts';
+import {
+  ENTETE_SECRET_MISSION_FOND, contexteDeMission, identiteDeMission, secretInterneValide, verifierRattachement, type IdentiteMission,
+} from '../../_shared/mission-file/identite.ts';
+import { CLE_POINT, lirePoint, type PointMission } from '../../_shared/mission-file/point.ts';
+import type { MissionDeFond } from '../../_shared/mission-file/supabase.ts';
+import type { ExecuteurLong } from '../../_shared/mission-file/tranche.ts';
+import { MODULE_DOSSIER_PROJET, RETENIR_BILAN, executeurDossierProjet, moteurDossierActif } from '../../_shared/mission-file/dossierMoteur.ts';
+import {
+  assurerConceptionFille, assurerEtatProjet, ecrirePont, lirePont, modulesPontRegles, pontProjetActif, sortiesDepuisLivres,
+} from '../../_shared/mission-file/pontProjet.ts';
+import { outilChatAutoriseEnMission } from './outils.ts';
+import { executeursReels, prealablesReels, repliEclnActif, type AppelerOutil, type SortieOutilChat } from './mission-carte-reels.ts';
+import { lireBatiParcelle } from './mission-carte-saisie.ts';
+import type { DependancesMissionCarte } from './mission-carte.ts';
+
+export { ROUTE_INTERNE_MISSION_FOND, missionAsyncActive };
+
+/** Outils appelés par les exécutants des modules ouverts (M01, M03, M04, M05 ; M13 et son préalable : DVF). */
+export const OUTILS_MISSION_CARTE_FOND: readonly string[] = ['get_parcelle_depuis_adresse', 'synthese_urbanisme', 'get_risks_georisques', 'get_dvf_comparables'];
+
+/** Un outil passe-t-il dans une tranche planifiée ? Liste blanche ET garde-fou général des missions. */
+export function outilAutoriseEnMissionDeFond(nom: string): boolean {
+  return OUTILS_MISSION_CARTE_FOND.includes(nom) && outilChatAutoriseEnMission(nom);
+}
+
+/** executeTool d'index.ts, appelé SANS session (auth = null) avec l'identité de mission (5e argument). */
+export type ExecuterEnMission = (nom: string, input: Record<string, unknown>, ctx: Record<string, unknown>, missionUserId: string) => Promise<SortieOutilChat>;
+
+/** Appel d'outil d'une tranche planifiée : refuse tout outil hors liste, sans l'exécuter. */
+export function appelerEnMission(executer: ExecuterEnMission, id: IdentiteMission): AppelerOutil {
+  const ctx = contexteDeMission(id);
+  return async (nom, input) => {
+    if (!outilAutoriseEnMissionDeFond(nom)) {
+      return { status: 'error', source: 'mission-fond', message: `Outil « ${nom} » non autorisé dans une mission de fond : rien n’est exécuté.` };
+    }
+    return await executer(nom, input, ctx, id.userId);
+  };
+}
+
+export interface DepsRouteFond {
+  readonly db: ClientMissionCarte;
+  readonly lire: (k: string) => string | undefined;
+  readonly executer: ExecuterEnMission;
+  readonly horloge?: () => number;
+  readonly chercherCadastre?: Chercher;
+}
+
+/** Exécutants d'une mission de fond (mêmes moteurs que le chat), au nom de l'identité de mission revérifiée. */
+export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond): Promise<ConstructionMission> {
+  const id = identiteDeMission(m);
+  if (!(await verifierRattachement(d.db, id))) throw new Error('IDENTITE_MISSION_REFUSEE : mission introuvable chez son propriétaire');
+  const appeler = appelerEnMission(d.executer, id);
+  const h = d.horloge ?? Date.now;
+  return {
+    executeurs: executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau }),
+    prealables: prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }),
+    ...(moteurDossierActif(d.lire) ? { longs: { [MODULE_DOSSIER_PROJET]: executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }) } as Partial<Record<CodeModule, ExecuteurLong>> } : {}),
+  };
+}
+
+/** Publie les blocs de fin (question ou récapitulatif) dans la conversation de la mission (propriétaire vérifié). */
+export async function publierDansConversation(db: ClientMissionCarte, m: MissionDeFond, issue: IssueFond): Promise<void> {
+  if (!estUuid(m.conversation_id)) return;
+  const c = await db.from('copilot_conversations').select('id').eq('id', m.conversation_id).eq('user_id', m.user_id).maybeSingle();
+  if (c.error || !c.data) return;
+  const titre = issue.rapport.statut === 'en_attente_saisie'
+    ? 'Votre mission à la carte attend une réponse pour continuer.'
+    : 'Votre mission à la carte est terminée : voici le récapitulatif.';
+  const texte = `${titre}\n\n${encoderBlocsDansTexte({ version: 1, ...(estUuid(m.projet_id) ? { projetId: m.projet_id } : {}), blocs: issue.blocs as Bloc[] })}`;
+  const r = await db.from('copilot_messages').insert({
+    conversation_id: m.conversation_id, user_id: m.user_id, role: 'assistant',
+    content: [{ type: 'text', text: texte }], mode: 'report', model: 'mission-file', credits_cost: 0,
+  });
+  if (r.error) throw new Error(`publication dans la conversation : ${r.error.message ?? 'erreur'}`);
+}
+
+/** Pont : après une tranche, dès que les modules « edge » sont réglés, état du projet puis conception fille (une fois). */
+export async function pontApresTranche(m: MissionDeFond, point: PointMission, port: Pick<PortFacturationMission, 'etat'>, d: DepsRouteFond): Promise<string[]> {
+  if (!pontProjetActif(d.lire)) return [];
+  const codes = point.devis.lignes.map((l) => l.code);
+  if (!codes.includes('M06') || !modulesPontRegles(codes, (c) => port.etat(c)?.statut)) return [];
+  const id = identiteDeMission(m);
+  if (!(await verifierRattachement(d.db, id))) return ['identité de mission refusée : pont non écrit'];
+  const livres = new Map<CodeModule, ResultatModule>();
+  for (const c of codes) { const r = point.modules[c]?.resultat; if (port.etat(c)?.statut === 'livre' && r) livres.set(c, r); }
+  if (!livres.has('M06')) return [];
+  const sorties = sortiesDepuisLivres(livres);
+  const notes: string[] = [];
+  const e = await assurerEtatProjet({ db: d.db, identite: id, sorties, lire: d.lire, horloge: d.horloge ?? Date.now });
+  notes.push(e.ok ? `état du projet : projet ${e.pont.projetId}, version ${e.pont.n}` : e.raison);
+  const c = await assurerConceptionFille({ db: d.db, identite: id, sorties });
+  notes.push(c.ok ? `conception ${c.conceptionId} (mission fille ${c.missionConceptionId})` : c.raison);
+  return notes;
+}
+
+/** Route interne planifiée `{"interne":"mission_carte_avancer"}` (clé de service déjà vérifiée par index.ts). */
+export async function routeMissionDeFond(entete: string | null, d: DepsRouteFond): Promise<{ statut: number; corps: Record<string, unknown> }> {
+  if (!missionAsyncActive(d.lire)) return { statut: 200, corps: { ok: true, eteint: true } };
+  if (!secretInterneValide(entete, d.lire)) return { statut: 403, corps: { ok: false, erreur: 'secret interne absent ou invalide' } };
+  const bilan: BilanFond = await avancerMissionsDeFond({
+    db: d.db, lire: d.lire, ...(d.horloge ? { horloge: d.horloge } : {}),
+    construire: (m) => construireMissionDeFond(m, d),
+    publier: (m, issue) => publierDansConversation(d.db, m, issue),
+    apresTranche: async (m, r, port) => { await pontApresTranche(m, r.point, port, d); },
+  });
+  return { statut: 200, corps: { ok: true, ...bilan } };
+}
+
+export { ENTETE_SECRET_MISSION_FOND };
+
+// ── Chat : lancement et reprise en tâche de fond ─────────────────────────────
+
+/**
+ * Ajoute le mode « tâche de fond » aux dépendances réelles du chat (interrupteur allumé seulement ; sinon rendues
+ * telles quelles). Dans le chat, l'identité est le JWT vérifié ; le module long (M07) prend l'identité de la mission
+ * réservée par la première tranche (propriétaire = utilisateur du JWT).
+ */
+export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
+  readonly admin: () => ClientMissionCarte; readonly lire: (k: string) => string | undefined; readonly horloge?: () => number;
+  readonly conversationId?: string | null; readonly projetId?: string | null;
+}): DependancesMissionCarte {
+  const reel = deps.reel;
+  if (!reel || !missionAsyncActive(o.lire) || !reel.userId) return deps;
+  const h = o.horloge ?? Date.now;
+  const userId = reel.userId;
+  const longs = (port: PortFacturationMission, cle: string): Partial<Record<CodeModule, ExecuteurLong>> | undefined => {
+    if (!moteurDossierActif(o.lire)) return undefined;
+    let ex: ExecuteurLong | null = null;
+    const vrai = (): ExecuteurLong => {
+      if (ex) return ex;
+      const missionId = (port as Partial<PortFacturationSupabase>).missionId;
+      const identite = identiteDeMission({ id: missionId ?? '', user_id: userId, conversation_id: o.conversationId ?? null, projet_id: o.projetId ?? null, point: { cle_mission: cle } as PointMission });
+      ex = executeurDossierProjet({ db: o.admin(), identite, lire: o.lire, horloge: h });
+      return ex;
+    };
+    return { [MODULE_DOSSIER_PROJET]: { enfiler: (c, k) => vrai().enfiler(c, k), lire: (t) => vrai().lire(t), finaliser: (r, c) => vrai().finaliser(r, c) } };
+  };
+  return {
+    ...deps,
+    reel: {
+      ...reel,
+      fond: {
+        async lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>) {
+          const port = reel.creerPort(v) as PortFacturationSupabase;
+          const l = longs(port, v.missionId);
+          return await lancerMissionDeFond({
+            db: o.admin(), port, validation: v, devis, horloge: h, saisies,
+            construction: { executeurs: reel.executeurs(v), ...(reel.prealables ? { prealables: reel.prealables(v) } : {}), ...(l ? { longs: l } : {}) },
+          });
+        },
+        async reprendre(a: { port: PortFacturationMission; executeurs: Executeurs; prealables?: Partial<Record<CodeModule, Prealable>>; saisies: Readonly<Record<string, unknown>>; remplacements?: Partial<Record<CodeModule, ResultatModule>>; cle: string }) {
+          const l = longs(a.port, a.cle);
+          return await reprendreMissionDeFond({
+            db: o.admin(), port: a.port as PortFacturationSupabase, saisies: a.saisies, horloge: h,
+            ...(a.remplacements ? { remplacements: a.remplacements } : {}),
+            construction: { executeurs: a.executeurs, ...(a.prealables ? { prealables: a.prealables } : {}), ...(l ? { longs: l } : {}) },
+          });
+        },
+      },
+    },
+  };
+}
+
+// ── ÉTAT RÉEL DES MISSIONS : avancement des missions de fond ─────────────────
+
+/** Ligne d'avancement d'une mission de fond, lue dans son point de reprise. Pure. */
+export function ligneAvancementPoint(missionId: string, p: PointMission): string {
+  const etats = [...p.devis.lignes].sort((a, b) => a.ordre - b.ordre).map((l) => {
+    const s = p.modules[l.code];
+    const e = s?.resultat ? 'fait' : s?.travail ? (s.travail.etat === 'attente_moteur' ? 'en attente du moteur' : s.travail.etat === 'en_file' ? 'en file du moteur' : 'en cours sur le moteur') : (s?.tentatives ?? 0) > 0 ? 'en cours' : 'à venir';
+    return `${l.code} ${e}`;
+  });
+  const statut = p.statut === 'question' ? 'en attente d’une réponse' : p.statut === 'terminee' ? 'terminée' : 'en cours en tâche de fond';
+  return `- mission à la carte ${missionId} · ${statut} (${p.tranches} tranche(s)) · modules : ${etats.join(', ')}`;
+}
+
+/** Complément du bloc ÉTAT RÉEL DES MISSIONS (index.ts) : avancement réel des missions de fond. '' si rien. */
+export async function etatReelMissionsDeFond(db: ClientMissionCarte, userId: string, conversationId: string, lire: (k: string) => string | undefined): Promise<string> {
+  if (!missionAsyncActive(lire) || !estUuid(userId) || !estUuid(conversationId)) return '';
+  const { data, error } = await db.from('agent_missions').select(`id, etat->${CLE_POINT}`)
+    .eq('conversation_id', conversationId).eq('user_id', userId).eq('type', 'mission_carte')
+    .in('statut', ['en_cours', 'attente_utilisateur']).order('cree_le', { ascending: false }).limit(3);
+  if (error || !Array.isArray(data) || !data.length) return '';
+  const lignes = (data as Array<Record<string, unknown>>).flatMap((l) => {
+    const p = lirePoint({ [CLE_POINT]: l[CLE_POINT] });
+    return p && estUuid(l.id) ? [ligneAvancementPoint(l.id as string, p)] : [];
+  });
+  if (!lignes.length) return '';
+  return ['# AVANCEMENT RÉEL DES MISSIONS À LA CARTE EN TÂCHE DE FOND (point de reprise relu à l’instant — FAIT FOI)',
+    ...lignes,
+    'Dis cet état tel quel ; « en attente du moteur » dépend du poste moteur (aucun délai garanti) ; ne présente aucun résultat d’un module qui n’est pas « fait ».',
+  ].join('\n');
+}
+
+// ── « Retenir ce bilan » (second bilan de la DPGF du moteur) ─────────────────
+
+/** Clé de mission lue dans l'action « Retenir ce bilan » du message (null sinon). Pure. */
+export function retenirBilanDuMessage(texte: string): string | null {
+  const a = lireAction(texte).action;
+  if (!a || a.action !== 'afficher_bilan' || a.contexte?.retenir_bilan !== RETENIR_BILAN) return null;
+  const cle = a.contexte?.mission;
+  return typeof cle === 'string' && cle.length > 0 && cle.length <= 120 ? cle : null;
+}
+
+/**
+ * Enregistre le choix de l'utilisateur (clic « Retenir ce bilan ») dans la mission DE CET UTILISATEUR, et rend la
+ * consigne du tour (null si le message ne porte pas ce clic ou si l'interrupteur est éteint).
+ */
+export async function retenirBilanMoteur(db: ClientMissionCarte, userId: string | null, texte: string, lire: (k: string) => string | undefined, horloge: () => number = Date.now): Promise<string | null> {
+  if (!missionAsyncActive(lire) || !userId || !estUuid(userId)) return null;
+  const cle = retenirBilanDuMessage(texte);
+  if (!cle) return null;
+  const lu = await db.from('agent_missions').select('id, user_id, conversation_id, projet_id, etat').eq('user_id', userId).eq('type', 'mission_carte')
+    .eq('criteres->>cle_mission', cle).limit(1);
+  const m = Array.isArray(lu.data) ? lu.data[0] as Record<string, unknown> | undefined : undefined;
+  if (lu.error || !m || !estUuid(m.id) || m.user_id !== userId) {
+    return 'CLIC « RETENIR CE BILAN » : aucune mission de ce compte ne porte ce second bilan. Dis-le simplement ; rien n’est modifié.';
+  }
+  const id: IdentiteMission = { missionId: m.id as string, userId, cleMission: cle, conversationId: estUuid(m.conversation_id) ? m.conversation_id as string : null, projetId: estUuid(m.projet_id) ? m.projet_id as string : null, origine: 'base' };
+  const pont = await lirePont(db, id);
+  if (!pont.secondBilan) return 'CLIC « RETENIR CE BILAN » : le second bilan (DPGF du moteur) n’existe pas encore pour cette mission. Dis-le ; le bilan de M13 reste celui de la mission.';
+  await ecrirePont(db, id, { ...pont, bilanRetenu: { source: 'dpgf_moteur', travailId: pont.secondBilan.travailId, le: new Date(horloge()).toISOString() } });
+  return `CLIC « RETENIR CE BILAN » ENREGISTRÉ : le bilan de référence de la mission est désormais le SECOND bilan (travaux de la DPGF du moteur ; charge foncière admissible ${String(Math.round(pont.secondBilan.chargeFonciereEur)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} €). Confirme-le en une phrase, sans recalculer ni inventer de chiffre.`;
+}
