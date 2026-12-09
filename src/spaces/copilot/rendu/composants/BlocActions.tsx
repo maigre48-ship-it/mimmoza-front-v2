@@ -8,6 +8,8 @@ import { messageVersOrchestrateur } from '../actions';
 import { ouvrirDansWorkspace } from '../workspace';
 import { BarreActions } from './communs';
 import { ReponseMission } from './ReponseMission';
+import { RetenirBilan } from './RetenirBilan';
+import { estRetenirBilan } from '../retenirBilan';
 
 export function BlocActions({ bloc }: { bloc: BlocAction }) {
   const ctx = useRendu();
@@ -19,10 +21,13 @@ export function BlocActions({ bloc }: { bloc: BlocAction }) {
   };
   // BANQUE-DECLENCHEMENT-1 : la réponse à une mission en attente est un champ de saisie, pas un bouton.
   const reponses = bloc.actions.filter((a) => a.action === 'repondre_mission');
-  const autres = bloc.actions.filter((a) => a.action !== 'repondre_mission');
+  // PARCOURS-AFFICHAGE-1 : « Retenir ce bilan » (second bilan du moteur) a son propre bouton, avec l'état « retenu ».
+  const retenir = bloc.actions.filter((a) => a.action !== 'repondre_mission' && estRetenirBilan(a));
+  const autres = bloc.actions.filter((a) => a.action !== 'repondre_mission' && !estRetenirBilan(a));
   return (
     <>
       {reponses.map((a) => <ReponseMission key={`${a.objet.id}:${String(a.contexte?.champ ?? '')}`} action={a} />)}
+      {retenir.map((a) => <RetenirBilan key={`retenir:${a.objet.id}`} action={a} />)}
       {autres.length > 0 && <BarreActions classe="mzr-actions--visible" actions={autres} surLocale={surLocale} />}
     </>
   );

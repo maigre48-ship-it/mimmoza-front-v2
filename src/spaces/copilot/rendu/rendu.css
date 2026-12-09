@@ -229,3 +229,9 @@
 .mzr-pastille { display: inline-block; width: 9px; height: 9px; border-radius: 50%; vertical-align: middle; }
 .mzr-manques { font-size: 13px; margin: 6px 0; }
 .mzr-manques ul { margin: 4px 0 0; padding-left: 18px; }
+
+/* PARCOURS-AFFICHAGE-1 : alertes du contrôle de gabarit et valeurs chiffrées lues (bloc « contraintes réglementaires »). */
+.mzr-alertes-gabarit { border-left: 3px solid var(--mzr-orange); padding: 4px 0 4px 10px; display: grid; gap: 4px; }
+.mzr-alertes-gabarit p { margin: 0; }
+.mzr-chiffres-lus { display: grid; gap: 6px; }
+.mzr-bouton:disabled { cursor: default; opacity: 0.75; }
