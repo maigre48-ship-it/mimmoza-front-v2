@@ -25,7 +25,10 @@ import {
 } from '../../_shared/mission-carte/execution.ts';
 import type { CodeModule } from '../../_shared/billing/catalogue.ts';
 import type { DevisMission } from '../../_shared/billing/mission.ts';
-import { CHAMP_PRIX_SAISI, CHAMP_PROJET_BATI, QUESTION_PROJET_BATI, TEXTE_TERRAIN_BATI, programmeConfirme, type ProjetBati, type ReponseMission } from './mission-carte-saisie.ts';
+import {
+  CHAMP_HAUTEUR_SAISIE, CHAMP_PRIX_SAISI, CHAMP_PROJET_BATI, QUESTION_HAUTEUR, QUESTION_PROJET_BATI, TEXTE_TERRAIN_BATI, programmeConfirme,
+  type HauteurSaisie, type ProjetBati, type ReponseMission,
+} from './mission-carte-saisie.ts';
 import { MARQUE_FICTIF, executeursFictifs } from '../../_shared/mission-carte/simulation.ts';
 import { blocsDuRapport } from '../../_shared/mission-carte/recapitulatif.ts';
 import { projetMissionDuRapport } from './mission-carte-documents.ts';
@@ -283,6 +286,8 @@ async function executerReel(
       devis, validation, executeurs: reel.executeurs(validation), port: reel.creerPort(validation), maintenant: o.maintenant,
       delaiModuleMs: reel.delaiModuleMs ?? DELAI_MODULE_MS, echeance: debut + (reel.dureeMaxMs ?? DUREE_MAX_MISSION_MS), horloge: o.horloge,
       ...(reel.prealables ? { prealables: reel.prealables(validation) } : {}),
+      // PARCOURS-MISSION-1 (PC-B, D-1) : prix de vente HT saisi au configurateur (facultatif) → retenu par M13 avant DVF / ECLN.
+      ...(validation.prixVenteHtM2 !== undefined ? { saisies: { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } } : {}),
     });
     const blocs = blocsDuRapport(devis, rapport, { fictif: false, missionId: validation.missionId });
     if (rapport.statut === 'en_attente_saisie') return sortieAttente(rapport, blocs, operation, validation.missionId, o.projetId);
@@ -322,7 +327,7 @@ async function executerReel(
 function reponseDuContexte(v: unknown): ReponseMission | null {
   if (!v || typeof v !== 'object') return null;
   const r = v as Partial<ReponseMission>;
-  if (r.champ !== CHAMP_PRIX_SAISI && r.champ !== CHAMP_PROJET_BATI) return null;
+  if (r.champ !== CHAMP_PRIX_SAISI && r.champ !== CHAMP_PROJET_BATI && r.champ !== CHAMP_HAUTEUR_SAISIE) return null;
   return { champ: r.champ, valeur: r.valeur ?? null, origine: r.origine === 'carte' ? 'carte' : 'chat', ...(typeof r.missionCle === 'string' ? { missionCle: r.missionCle } : {}) };
 }
 
@@ -356,9 +361,12 @@ function sortieAttente(rapport: RapportExecution, blocs: Bloc[], operation: unkn
 async function reprendreReel(reel: ModeReelMissionCarte, reponse: ReponseMission, o: { maintenant: number; horloge: () => number; projetId: string | null }): Promise<Sortie> {
   // Réponse illisible : la mission reste en attente (rien n'est repris ni débité) ; la question est reposée.
   if (reponse.valeur === null || (reponse.champ === CHAMP_PRIX_SAISI && typeof reponse.valeur !== 'number')) {
+    // PARCOURS-MISSION-1 : question et exemple propres à la hauteur saisie.
+    const question = reponse.champ === CHAMP_PRIX_SAISI ? 'Quel est votre prix de vente HT au m² habitable (logements neufs) pour ce projet ?' : reponse.champ === CHAMP_HAUTEUR_SAISIE ? QUESTION_HAUTEUR : QUESTION_PROJET_BATI;
+    const exemple = reponse.champ === CHAMP_PRIX_SAISI ? '« 7 500 € HT/m² »' : reponse.champ === CHAMP_HAUTEUR_SAISIE ? '« 12 m », « 4 niveaux », « R+3 »' : '« démolition-reconstruction », « surélévation de 600 m² de SDP », « 40 logements »';
     return {
       status: 'error', source: SOURCE_REEL,
-      message: `Réponse non comprise : la mission reste en attente, rien n’est débité. Repose la question telle quelle : « ${reponse.champ === CHAMP_PRIX_SAISI ? 'Quel est votre prix de vente HT au m² habitable (logements neufs) pour ce projet ?' : QUESTION_PROJET_BATI} » (exemple : ${reponse.champ === CHAMP_PRIX_SAISI ? '« 7 500 € HT/m² »' : '« démolition-reconstruction », « surélévation de 600 m² de SDP », « 40 logements »'}).`,
+      message: `Réponse non comprise : la mission reste en attente, rien n’est débité. Repose la question telle quelle : « ${question} » (exemple : ${exemple}).`,
     };
   }
   const r = await reel.rattacher!({ champ: reponse.champ, ...(reponse.missionCle ? { cle: reponse.missionCle } : {}) });
@@ -377,6 +385,11 @@ async function reprendreReel(reel: ModeReelMissionCarte, reponse: ReponseMission
   if (reponse.champ === CHAMP_PRIX_SAISI) {
     saisies[CHAMP_PRIX_SAISI] = reponse.valeur;
     noteReponse = `prix de vente saisi par l’utilisateur (${reponse.valeur} € HT/m² SHAB)`;
+  } else if (reponse.champ === CHAMP_HAUTEUR_SAISIE) {
+    // PARCOURS-MISSION-1 (PC-C) : hauteur / niveaux saisis → M06 reprend (préalable), puis M13, M17, M18.
+    const h = reponse.valeur as HauteurSaisie;
+    saisies[CHAMP_HAUTEUR_SAISIE] = h;
+    noteReponse = `hauteur ou niveaux saisis par l’utilisateur (${h.lu})`;
   } else {
     const projet = reponse.valeur as ProjetBati;
     const m06 = livres.get('M06');

@@ -194,6 +194,18 @@ export interface ValidationMission {
    * Facultative ; elle ne change JAMAIS le devis (prix et total ne dépendent que de la sélection et de la grille).
    */
   readonly adresse?: string;
+  /**
+   * PARCOURS-MISSION-1 (PC-B, décision D-1) : prix de vente HT au m² habitable des logements neufs SAISI par
+   * l'utilisateur au configurateur (facultatif, 1 000 à 50 000). Retenu par le bilan (M13) avant l'étude DVF et le repère
+   * ECLN. Il ne change JAMAIS le devis.
+   */
+  readonly prixVenteHtM2?: number;
+}
+
+/** PARCOURS-MISSION-1 : prix HT au m² saisi, entier de 1 000 à 50 000 ; undefined sinon (jamais corrigé ni estimé). */
+export function prixSaisiNet(v: unknown): number | undefined {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.replace(/[\s  .]/g, '').replace(',', '.')) : NaN;
+  return Number.isFinite(n) && n >= 1000 && n <= 50000 ? Math.round(n) : undefined;
 }
 
 /** Adresse lisible (≤ 200 caractères, sans saut de ligne) ou undefined. */
@@ -218,6 +230,7 @@ export function actionValidation(v: ValidationMission, projetId?: string): Actio
       empreinte_catalogue: v.empreinteCatalogue,
       confirmation: 'explicite',
       ...(adresseNette(v.adresse) ? { adresse: adresseNette(v.adresse)! } : {}),
+      ...(prixSaisiNet(v.prixVenteHtM2) !== undefined ? { prix_vente_ht_m2: prixSaisiNet(v.prixVenteHtM2)! } : {}),
     },
   };
 }
@@ -226,7 +239,8 @@ export function actionValidation(v: ValidationMission, projetId?: string): Actio
 export function messageValidation(v: ValidationMission, projetId?: string): string {
   // Format fixe (indépendant de l'ICU du moteur) : le message est relu par le serveur et par les tests.
   const total = `${v.totalJetons} jetons (${String(eurDepuisJetons(v.totalJetons)).replace('.', ',')} € HT)`;
-  return encoderAction(actionValidation(v, projetId), `Je valide la mission : ${v.selection.length} module(s), ${total}.`);
+  const prix = prixSaisiNet(v.prixVenteHtM2);
+  return encoderAction(actionValidation(v, projetId), `Je valide la mission : ${v.selection.length} module(s), ${total}.${prix !== undefined ? ` Mon prix de vente : ${String(prix).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} € HT/m² habitable.` : ''}`);
 }
 
 /**
@@ -245,9 +259,11 @@ export function lireValidation(texteMessage: string): ValidationMission | null {
   if (!codes.length || codes.some((x) => !estCodeModule(x))) return null;
   if (!Number.isInteger(c.total_jetons) || c.total_jetons < 0) return null;
   const adresse = adresseNette(c.adresse);
+  const prix = prixSaisiNet(c.prix_vente_ht_m2);
   return {
     missionId: action.objet.id, selection: trier(codes as CodeModule[]), totalJetons: c.total_jetons, versionGrille: c.version_grille, empreinteCatalogue: c.empreinte_catalogue,
     ...(adresse ? { adresse } : {}),
+    ...(prix !== undefined ? { prixVenteHtM2: prix } : {}),
   };
 }
 

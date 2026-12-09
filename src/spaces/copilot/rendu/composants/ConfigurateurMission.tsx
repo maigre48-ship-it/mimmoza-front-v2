@@ -14,7 +14,7 @@ import type { BlocConfigurateurMission } from '@shared/conversation/blocs';
 import { MENTION_PROFESSIONNEL, eurDepuisJetons, jetonsDepuisEur, moduleMission, sommeModulesPackHT, type CodeModule } from '@shared/billing/catalogue';
 import {
   basculerModule, devisDeSelection, estCodeModule, etatOffre, grilleAJour, messageValidation, modulesParGroupe, packsDisponibles,
-  phrasePrerequis, prixModuleJetons, selectionDuPack,
+  phrasePrerequis, prixModuleJetons, prixSaisiNet, selectionDuPack,
 } from '@shared/mission-carte/configurateur';
 import { useRendu } from '../contexte';
 import { TitreBloc } from './communs';
@@ -32,6 +32,10 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
     bloc.selection.filter((c): c is CodeModule => estCodeModule(c) && etatOffre(c, impossibles).etat === 'disponible'));
   const [annonce, setAnnonce] = useState<{ code: string; textes: string[] } | null>(null);
   const [phase, setPhase] = useState<'choix' | 'confirmation' | 'envoyee'>(bloc.statut === 'validee' ? 'envoyee' : 'choix');
+  // PARCOURS-MISSION-1 (PC-B, D-1) : prix de vente HT/m² du neuf, FACULTATIF, saisi par l'utilisateur (bilan M13 coché).
+  const [prixSaisi, setPrixSaisi] = useState('');
+  const prixVenteHtM2 = prixSaisiNet(prixSaisi);
+  const prixInvalide = prixSaisi.trim() !== '' && prixVenteHtM2 === undefined;
   const confirmationRef = useRef<HTMLHeadingElement>(null);
   // Horloge figée à l'affichage : le devis affiché est un aperçu, le serveur recalcule et date le sien.
   const [maintenant] = useState(() => Date.now());
@@ -56,6 +60,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
       versionGrille: devis.version_grille, empreinteCatalogue: devis.empreinte_catalogue,
       // MISSION-CARTE-2 : l'adresse du configurateur accompagne la validation (elle ne change jamais le devis).
       ...(bloc.adresse ? { adresse: bloc.adresse } : {}),
+      ...(selection.includes('M13') && prixVenteHtM2 !== undefined ? { prixVenteHtM2 } : {}),
     }, ctx.projetId));
     setPhase('envoyee');
   };
@@ -136,8 +141,18 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
           </ul>
           <p className="mzr-secondaire">{devis.regle_remboursement}</p>
           {devis.mentions.length > 0 && <p className="mzr-secondaire">{MENTION_PROFESSIONNEL}</p>}
+          {selection.includes('M13') && (
+            <p className="mzr-secondaire">
+              <label htmlFor={`${id}-prix`}>Votre prix de vente des logements neufs (facultatif) : </label>
+              <input id={`${id}-prix`} className="mzr-champ" inputMode="numeric" value={prixSaisi} placeholder="ex. 5 200"
+                aria-describedby={`${id}-prix-aide`} maxLength={12} onChange={(e) => setPrixSaisi(e.currentTarget.value)} /> € HT/m² habitable
+              <span id={`${id}-prix-aide`} className="mzr-secondaire" role={prixInvalide ? 'alert' : undefined}>
+                {prixInvalide ? ' Prix entre 1 000 et 50 000 € HT/m², ou laissez vide.' : ' Vide : le bilan prend le prix du neuf de l’étude DVF ; à défaut, un repère départemental (ECLN) présenté comme tel, ou une question vous est posée.'}
+              </span>
+            </p>
+          )}
           <div className="mzr-outils">
-            <button type="button" className="mzr-bouton mzr-bouton--principal" onClick={confirmer}>Confirmer et lancer</button>
+            <button type="button" className="mzr-bouton mzr-bouton--principal" disabled={prixInvalide} onClick={confirmer}>Confirmer et lancer</button>
             <button type="button" className="mzr-bouton mzr-bouton--discret" onClick={() => setPhase('choix')}>Revenir</button>
           </div>
         </div>
