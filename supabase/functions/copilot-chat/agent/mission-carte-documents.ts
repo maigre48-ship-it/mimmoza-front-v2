@@ -95,7 +95,13 @@ function m17(): Executeur {
       ['Urbanisme', `statut ${tx(u.statut_global, 60) ?? 'indicatif'}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}`, 'M03 — synthèse d’urbanisme'],
       ['Risques', 'fiche Géorisques au point cadastral', 'M04 — Géorisques'],
       ['Marché', prixNeuf !== null ? `médiane du neuf ${grouper(prixNeuf)} €/m² (${nb(marche.transactionsNeuf) ?? '?'} ventes)` : 'étude DVF (pas de vente de neuf)', 'M05 — DVF'],
-      ['Programme', `${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, environ ${programme.logements} logements [H]`, 'M06 — moteur de bilan'],
+      // PARCOURS-MISSION-1 : prix de sortie qui ne vient pas d'une médiane DVF (repère ECLN, prix saisi) — dit tel quel.
+      ...(b13.prix_vente_provenance === 'ecln' || b13.prix_vente_provenance === 'utilisateur'
+        ? [['Prix de sortie retenu', b13.prix_vente_provenance === 'ecln'
+          ? `${tx(b13.prix_vente_libelle, 120) ?? 'moyenne départementale ECLN'} : ${grouper(nb(b13.prix_vente_eur_m2) ?? 0)} €/m² TTC hors parking (repère départemental, pas une vente autour du terrain)`
+          : `${grouper(nb(b13.prix_vente_eur_m2) ?? 0)} €/m² HT, saisi par l’utilisateur`, b13.prix_vente_provenance === 'ecln' ? 'M13 — SDES, enquête ECLN' : 'M13 — saisie de l’utilisateur']]
+        : []),
+      ['Programme', `${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, environ ${programme.logements} logements [H]${obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? ` — hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x))` : ''}`, 'M06 — moteur de bilan'],
       ['Bilan à rebours', `CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, 'M13 — moteur de bilan'],
     ];
     const md = [

@@ -77,6 +77,8 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
             champ: rapport.saisie.champ,
             saisie: rapport.saisie.champ === 'prix_vente_neuf_ht_m2' ? 'prix_ht_m2' : 'texte',
             question: rapport.saisie.question.slice(0, 500),
+            // PARCOURS-MISSION-1 (PC-C) : exemple et libellé du champ de la carte pour la hauteur / les niveaux saisis.
+            ...(rapport.saisie.champ === 'hauteur_ou_niveaux' ? { exemple: 'ex. 12 m ; 4 niveaux ; R+3', libelle_champ: 'Hauteur (m) ou nombre de niveaux' } : {}),
           },
         }],
       },

@@ -20,6 +20,10 @@ import { composantsDeSortie } from './reponse-blocs.ts';
 import { normaliser } from './intention-mission.ts';
 import { lireAction } from '../../_shared/conversation/blocs.ts';
 import { DEFAUTS_PROGRAMME, entreesDepuisProgramme } from '../../_shared/finance/bilan/programme.ts';
+// PARCOURS-MISSION-1 (PC-B, décision D-1 d'Albé du 09/12) : repère départemental du neuf ECLN (SDES), repris de banque-ecln-1.
+import { referenceEcln } from '../../_shared/marche/ecln.ts';
+// PARCOURS-MISSION-1 (PC-C, décision D-2) : même hauteur d'étage supposée que l'enveloppe constructible (3 m).
+import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/enveloppe.ts';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
@@ -47,10 +51,13 @@ export const CHAMP_PRIX_SAISI = 'prix_vente_neuf_ht_m2';
 export interface PrixNeufRetenu {
   readonly prixEurM2: number;
   readonly base: 'TTC' | 'HT';
-  readonly provenance: 'etude' | 'utilisateur';
+  /** PARCOURS-MISSION-1 : `ecln` = moyenne départementale ECLN (SDES), repli quand DVF n'a pas assez de ventes en VEFA. */
+  readonly provenance: 'etude' | 'utilisateur' | 'ecln';
   readonly source: string;
   readonly ventes: number | null;
   readonly perimetre: string;
+  /** ECLN : libellé court affiché (« moyenne départementale ECLN 2026-T3 »). */
+  readonly libelle?: string;
 }
 
 /** Neuf (appartements) d'un bloc d'étude : médiane publiée et nombre de ventes (0 si absent). Jamais l'ancien. */
@@ -69,14 +76,24 @@ function ventesNeufToutes(b: BlocEtudeMarche): number {
 export interface OptionsPrealableM13 {
   /** Appel d'un outil du chat (get_dvf_comparables), avec l'identité du tour. */
   readonly appeler: (nom: string, input: Record<string, unknown>) => Promise<{ status: string; message?: string; data?: Record<string, unknown> }>;
+  /**
+   * PARCOURS-MISSION-1 (PC-B, D-1) : après les paliers DVF, repli sur la moyenne départementale ECLN (SDES) des
+   * appartements neufs réservés, présentée comme telle. Absent ou faux : comportement de banque-declenchement-1 (la
+   * mission attend le prix). Branché en production par `dependancesReelles` (interrupteur COPILOT_MISSION_REPLI_ECLN).
+   */
+  readonly repliEcln?: boolean;
 }
+
+/** Libellé court du repère ECLN dans le bilan et le dossier (« moyenne départementale ECLN 2026-T3 »). */
+export const libelleEcln = (trimestre: string) => `moyenne départementale ECLN ${trimestre}`;
 
 /**
  * Préalable de M13 (exécuté AVANT le démarrage : aucun effet de facturation) : prix de vente du neuf.
- *  1. réponse de l'utilisateur à la question (reprise) : prix HT saisi ;
+ *  1. prix HT saisi par l'utilisateur (au configurateur, ou en réponse à la question de la mission) ;
  *  2. étude M05 de la mission (2 km, 24 mois) si ≥ 5 ventes d'appartements neufs ;
  *  3. paliers 5 km / 36 mois puis commune entière / 60 mois (get_dvf_comparables) ;
- *  4. sinon SaisieRequise : la mission attend le prix (M13 et ses dépendants non démarrés).
+ *  4. (PARCOURS-MISSION-1, si `repliEcln`) moyenne départementale ECLN des appartements neufs, si le SDES la publie ;
+ *  5. sinon SaisieRequise : la mission attend le prix (M13 et ses dépendants non démarrés).
  */
 export function prealableM13(o: OptionsPrealableM13): Prealable {
   return async (c) => {
@@ -118,6 +135,23 @@ export function prealableM13(o: OptionsPrealableM13): Prealable {
       }
       const toutes = ventesNeufToutes(bloc);
       constats.push(`${palier.libelle} : ${n.ventes} vente(s) d’appartements neufs${toutes > n.ventes ? ` (${toutes} VEFA tous types)` : ''}`);
+    }
+    // PARCOURS-MISSION-1 (PC-B, D-1) : repli sur la moyenne départementale ECLN (SDES) des appartements neufs réservés.
+    // Valeur PUBLIÉE seulement (secret statistique, aucune réservation, DOM : rien, jamais estimé) ; TTC hors parking.
+    if (o.repliEcln) {
+      const ref = referenceEcln(typeof f.code_insee === 'string' ? f.code_insee : idu.slice(0, 5), 'Appartement');
+      if (ref.statut === 'disponible' && ref.valeurEurM2 !== null && ref.valeurEurM2 > 0) {
+        const dep = ref.departement ? `${ref.departement.libelle ?? 'département'} (${ref.departement.code})` : 'département';
+        return {
+          prix: {
+            prixEurM2: ref.valeurEurM2, base: 'TTC', provenance: 'ecln', ventes: ref.reservations, perimetre: `département ${ref.departement?.code ?? '?'}`,
+            libelle: libelleEcln(ref.trimestre ?? "trimestre non publié"),
+            source: `${libelleEcln(ref.trimestre ?? "trimestre non publié")} (SDES) — appartements neufs réservés, ${dep} : prix moyen ${Math.round(ref.valeurEurM2)} €/m² TTC hors parking, ${ref.reservations ?? '?'} réservation(s)${ref.indicatif ? ', indicatif' : ''} ; repère départemental faute de ventes en VEFA autour du terrain (${constats.join(' ; ')}), moins précis que des ventes proches — ${ref.source}`,
+          } satisfies PrixNeufRetenu,
+          constats: [...constats, ref.texte],
+        };
+      }
+      constats.push(ref.texte);
     }
     throw new SaisieRequise({
       code: c.ligne.code, champ: CHAMP_PRIX_SAISI,
@@ -209,8 +243,8 @@ export const CLE_REPRISE_MISSION = 'mission_carte_reprise';
 export function consigneRepriseMission(r: ReponseMission): string {
   return [
     '# RÉPONSE À UNE MISSION EN ATTENTE (détectée par le serveur)',
-    `L’utilisateur répond à la question de la mission à la carte en attente (${r.champ === CHAMP_PRIX_SAISI ? 'prix de vente HT du neuf' : 'précision du projet sur un terrain déjà bâti'}, ${r.origine === 'carte' ? 'saisie sur la carte' : 'dans son message'}). ` +
-      'Appelle `mission_carte` avec operation « valider » : le serveur lit la réponse et reprend la mission (bilan, puis dossier banque).',
+    `L’utilisateur répond à la question de la mission à la carte en attente (${r.champ === CHAMP_PRIX_SAISI ? 'prix de vente HT du neuf' : r.champ === CHAMP_HAUTEUR_SAISIE ? 'hauteur ou nombre de niveaux du projet' : 'précision du projet sur un terrain déjà bâti'}, ${r.origine === 'carte' ? 'saisie sur la carte' : 'dans son message'}). ` +
+      `Appelle \`mission_carte\` avec operation « valider » : le serveur lit la réponse et reprend la mission (${r.champ === CHAMP_HAUTEUR_SAISIE ? 'programme, bilan, puis documents' : 'bilan, puis dossier banque'}).`,
     '- Ne recalcule rien et n’annonce aucun montant qui ne vient pas de l’outil.',
   ].join('\n');
 }
@@ -281,19 +315,20 @@ export function programmeConfirme<R extends { readonly blocs: readonly unknown[]
 /** Réponse attendue par une mission en attente, lue côté serveur. `valeur` null : réponse illisible (question reposée). */
 export interface ReponseMission {
   readonly champ: string;
-  readonly valeur: number | ProjetBati | null;
+  readonly valeur: number | ProjetBati | HauteurSaisie | null;
   readonly origine: 'carte' | 'chat';
   /** Identifiant de la mission visée par la carte (cle_mission) ; absent pour une réponse dans le chat. */
   readonly missionCle?: string;
 }
 
 /** Valeur d'un champ lue dans un texte. */
-export function valeurDuChamp(champ: string, texte: string): number | ProjetBati | null {
+export function valeurDuChamp(champ: string, texte: string): number | ProjetBati | HauteurSaisie | null {
   if (champ === CHAMP_PRIX_SAISI) {
     const v = lirePrixSaisi(texte) ?? (/^\s*\d[\d\s.]*(?:,\d+)?\s*$/.test(texte) && !/ttc/i.test(texte) ? Number(texte.replace(/[\s.]/g, '').replace(',', '.')) : null);
     return v !== null && v >= 1000 && v <= 50000 ? Math.round(v) : null;
   }
   if (champ === CHAMP_PROJET_BATI) return lireProjetBati(texte);
+  if (champ === CHAMP_HAUTEUR_SAISIE) return lireHauteurSaisie(texte);
   return null;
 }
 
@@ -339,10 +374,109 @@ export async function repriseDuTour(p: {
   if (p.message.includes('```mimmoza-')) return null;
   const prix = lirePrixSaisi(p.message);
   const projet = lireProjetBati(p.message);
-  if (prix === null && projet === null) return null;
+  // PARCOURS-MISSION-1 (PC-C) : hauteur ou nombre de niveaux (« 12 m », « 4 niveaux », « R+3 »).
+  const hauteur = lireHauteurSaisie(p.message);
+  if (prix === null && projet === null && hauteur === null) return null;
   const attente = await p.lireAttente();
   if (!attente) return null;
   if (attente.champ === CHAMP_PRIX_SAISI && prix !== null) return { champ: attente.champ, valeur: prix, origine: 'chat' };
   if (attente.champ === CHAMP_PROJET_BATI && projet !== null) return { champ: attente.champ, valeur: projet, origine: 'chat' };
+  if (attente.champ === CHAMP_HAUTEUR_SAISIE && hauteur !== null) return { champ: attente.champ, valeur: hauteur, origine: 'chat' };
   return null;
+}
+
+// ── PARCOURS-MISSION-1 (PC-C, décision D-2 d'Albé du 09/12) : hauteur / niveaux saisis quand le PLU ne les donne pas ──
+
+export const CHAMP_HAUTEUR_SAISIE = 'hauteur_ou_niveaux';
+export const QUESTION_HAUTEUR = 'Le règlement du PLU lu par Mimmoza ne donne pas de hauteur maximale : quelle hauteur (en mètres) ou quel nombre de niveaux retenez-vous pour ce projet ?';
+export const EXEMPLE_HAUTEUR = 'ex. 12 m ; 4 niveaux ; R+3';
+export const MENTION_SAISI = 'saisi par l’utilisateur';
+
+/** Hauteur ou niveaux donnés par l'utilisateur ; `niveaux` est toujours renseigné (hauteur ÷ 3 m sinon). */
+export interface HauteurSaisie {
+  readonly hauteurM: number | null;
+  readonly niveaux: number;
+  /** Ce qui a été lu, tel que restitué (« R+3 soit 4 niveaux », « 12 m soit 4 niveaux de 3 m »). */
+  readonly lu: string;
+}
+
+const HAUTEUR_MIN_M = 2.5, HAUTEUR_MAX_M = 200, NIVEAUX_MAX = 60;
+
+/**
+ * Hauteur ou nombre de niveaux lus dans une réponse (pur). null si rien de reconnu ou hors bornes (2,5 à 200 m,
+ * 1 à 60 niveaux). Conventions (affichées) : « R+N » = N + 1 niveaux ; « N étages » = R+N ; une hauteur seule donne
+ * ⌊hauteur ÷ 3 m⌋ niveaux (même hauteur d'étage que l'enveloppe constructible). Les m² (surfaces) ne sont jamais lus.
+ */
+export function lireHauteurSaisie(message: string | null | undefined): HauteurSaisie | null {
+  if (typeof message !== 'string' || message.includes('```mimmoza-')) return null;
+  const t = normaliser(message);
+  let niveaux: number | null = null;
+  let lu: string | null = null;
+  const rPlus = /\br\s*\+\s*(\d{1,2})\b/.exec(t);
+  const niv = /\b(\d{1,2})\s*niveaux?\b/.exec(t);
+  const etg = /\b(\d{1,2})\s*etages?\b/.exec(t);
+  if (rPlus) { niveaux = Number(rPlus[1]) + 1; lu = `R+${rPlus[1]}, soit ${niveaux} niveau(x)`; }
+  else if (niv) { niveaux = Number(niv[1]); lu = `${niveaux} niveau(x)`; }
+  else if (etg) { niveaux = Number(etg[1]) + 1; lu = `${etg[1]} étage(s), lu R+${etg[1]}, soit ${niveaux} niveau(x)`; }
+  const h = /\b(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:m|metres?)\b(?!\s*(?:2|²|carres?))(?!²)/.exec(t);
+  const hauteurM = h ? Number(h[1].replace(',', '.')) : null;
+  if (hauteurM !== null && (hauteurM < HAUTEUR_MIN_M || hauteurM > HAUTEUR_MAX_M)) return null;
+  if (niveaux === null && hauteurM !== null) {
+    niveaux = Math.floor(hauteurM / HAUTEUR_ETAGE_M);
+    lu = `${String(hauteurM).replace('.', ',')} m, soit ${niveaux} niveau(x) de ${HAUTEUR_ETAGE_M} m`;
+  } else if (niveaux !== null && hauteurM !== null) {
+    lu = `${lu} (hauteur ${String(hauteurM).replace('.', ',')} m)`;
+  }
+  if (niveaux === null || niveaux < 1 || niveaux > NIVEAUX_MAX || !lu) return null;
+  return { hauteurM, niveaux, lu };
+}
+
+/** Saisie relue dans les données de reprise (objet JSON) ; null si absente ou illisible. */
+function hauteurDesSaisies(v: unknown): HauteurSaisie | null {
+  const o = obj(v);
+  const n = nb(o.niveaux);
+  if (n === null || !Number.isInteger(n) || n < 1 || n > NIVEAUX_MAX || typeof o.lu !== 'string') return null;
+  return { hauteurM: nb(o.hauteurM), niveaux: n, lu: o.lu };
+}
+
+/** Programme tiré d'une hauteur saisie : SDP = emprise plafond de la synthèse × niveaux (formule de l'enveloppe). */
+export interface ProgrammeHauteurSaisie {
+  readonly sdp_m2: number;
+  readonly emprise_m2: number;
+  readonly niveaux: number;
+  readonly hauteur_m: number | null;
+  readonly lu: string;
+  readonly source: string;
+}
+
+/**
+ * Préalable de M06 (exécuté AVANT le démarrage : aucun effet de facturation). N'agit QUE si la synthèse d'urbanisme
+ * (M03) a chiffré l'emprise plafond mais n'a lu NI hauteur NI nombre de niveaux (Lyon PLU-H, essai du 09/12) :
+ *  · réponse de l'utilisateur (reprise) → programme « saisi par l’utilisateur » : SDP = emprise × niveaux ;
+ *  · sinon SaisieRequise : la mission attend la hauteur (M06 et ses dépendants non démarrés) au lieu d'un arrêt.
+ * Emprise inconnue, hauteur lue, ou SDP déjà calculée : rien (M06 se comporte comme avant). Aucune hauteur supposée.
+ */
+export function prealableM06(): Prealable {
+  return (c) => Promise.resolve().then(() => {
+    const u = obj(c.livres.get('M03')?.donnees);
+    if (!c.livres.has('M03')) return undefined;
+    const sdp = nb(u.sdp_brute_m2);
+    if (sdp !== null && sdp > 0) return undefined;
+    const emprise = nb(u.emprise_max_m2);
+    if (emprise === null || emprise <= 0) return undefined;
+    if (nb(u.hauteur_max_m) !== null || (nb(u.niveaux) ?? 0) > 0) return undefined;
+    const s = hauteurDesSaisies(c.saisies[CHAMP_HAUTEUR_SAISIE]);
+    if (s) {
+      const programme: ProgrammeHauteurSaisie = {
+        sdp_m2: Math.round(emprise * s.niveaux), emprise_m2: emprise, niveaux: s.niveaux, hauteur_m: s.hauteurM, lu: s.lu,
+        source: `emprise plafond de la synthèse d’urbanisme (${m2(emprise)}) × ${s.niveaux} niveau(x) ${MENTION_SAISI} (${s.lu}) — le PLU lu ne donne pas de hauteur`,
+      };
+      return { programme_saisi: programme };
+    }
+    const manque = (Array.isArray(u.manquants) ? (u.manquants as unknown[]) : []).filter((x): x is string => typeof x === 'string').slice(0, 3);
+    throw new SaisieRequise({
+      code: c.ligne.code, champ: CHAMP_HAUTEUR_SAISIE, question: QUESTION_HAUTEUR,
+      explication: `La synthèse d’urbanisme${typeof u.zone === 'string' ? ` (zone ${u.zone})` : ''} chiffre une emprise plafond de ${m2(emprise)}, mais aucune hauteur maximale ni aucun nombre de niveaux n’a été lu dans le règlement${manque.length ? ` (non lus : ${manque.join(' ; ')})` : ''}. Aucune hauteur n’est supposée. Répondez par exemple « 12 m », « 4 niveaux » ou « R+3 » : le programme sera calculé avec votre réponse, marquée « ${MENTION_SAISI} », puis le bilan et les documents reprendront. Vérifiez la hauteur au règlement (article sur la hauteur des constructions).`,
+    });
+  });
 }
