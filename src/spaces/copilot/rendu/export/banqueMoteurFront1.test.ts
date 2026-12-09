@@ -4,6 +4,7 @@
 // Fixtures : sorties RÉELLES de calculerBilanProgramme de la branche banque-moteur-1 (cafdeeb4), générées par un script
 // jetable (non versionné) et versionnées dans __fixtures__/banqueMoteur1-sorties.json. Données FICTIVES.
 // Sous Windows : node --import ./scripts/crochets-tests.mjs --test src/spaces/copilot/rendu/export/banqueMoteurFront1.test.ts
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars -- test : sorties JSON réelles du moteur lues sans type figé ; clés retirées par déstructuration (_a…_d, _p) */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
