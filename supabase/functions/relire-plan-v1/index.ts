@@ -55,6 +55,9 @@ Deno.serve(async (req: Request) => {
     return await traiterRelecture(req, {
       userId,
       modele: MODELE,
+      // LECTURE-PLANS-16 : relecture par tuiles DÉSACTIVÉE par défaut (décision d'Albé du 09/12) ; activée seulement par
+      // le secret RELECTURE_TUILES_ACTIVE=1 (non posé).
+      tuilesActives: env('RELECTURE_TUILES_ACTIVE') === '1',
       reserver: async ({ montant, raison, conversationId }): Promise<ResultatReservation> => {
         const { data, error } = await admin.rpc('copilot_reserve_credits', { p_user_id: userId, p_amount: montant, p_reason: raison, p_conversation_id: conversationId });
         if (error) {
