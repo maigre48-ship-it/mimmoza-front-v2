@@ -157,6 +157,14 @@ export function erreursPlanReconnu(plan: unknown): string[] {
   e(m === undefined || m === null || (estObj(m) && (m['limiteSite'] === null || (estObj(m['limiteSite']) && contour(m['limiteSite']['contour']) && valeur(m['limiteSite']['surface'], 'number')))
     && tab(m['parcelles'], 5000) && (m['parcelles'] as unknown[]).every((x) => estObj(x) && contour(x['contour']) && num(x['surface']))
     && tab(m['emprises'], 5000) && (m['emprises'] as unknown[]).every((x) => estObj(x) && contour(x['contour']) && valeur(x['surface'], 'number')) && txt(m['source'])), 'masse : forme inattendue');
+  // LECTURE-INTEGRATION-1 (LECTURE-PLANS-19) : planche d'un plan de masse ; `denominateur` NULL accepté (DXF en vraie
+  // grandeur : aucune échelle papier), un nombre sinon.
+  const pl = estObj(m) ? m['planche'] : undefined;
+  e(pl === undefined || pl === null || (estObj(pl) && pl['type'] === 'plan-de-masse' && num(pl['page']) && (pl['denominateur'] === null || num(pl['denominateur']))
+    && tab(pl['indices'], 500) && (pl['indices'] as unknown[]).every((x) => txt(x, 2000))), 'masse : planche inattendue');
+  // LECTURE-INTEGRATION-1 (LECTURE-PLANS-13) : hauteurs plancher à plancher lues sur les façades / coupes (facultatif).
+  const hn = p['hauteursNiveauxLues'];
+  e(hn === undefined || hn === null || (estObj(hn) && tab(hn['valeurs'], 60) && (hn['valeurs'] as unknown[]).every((x) => num(x) && x > 0 && x <= 20) && txt(hn['source'])), 'hauteursNiveauxLues : forme inattendue');
   const el = p['elevations'];
   e(el === undefined || el === null || (estObj(el) && tab(el['niveaux'], 200) && (el['niveaux'] as unknown[]).every((x) => estObj(x) && num(x['index']) && txt(x['libelle'], 300) && num(x['altitude']) && typeof x['ngf'] === 'boolean' && num(x['lectures']))
     && (el['hsp'] === null || num(el['hsp'])) && txt(el['source'])), 'elevations : forme inattendue');
