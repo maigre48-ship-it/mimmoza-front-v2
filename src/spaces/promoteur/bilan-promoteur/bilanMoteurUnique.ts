@@ -20,6 +20,7 @@ import { arrondi2, calculerBilanUnique } from '../../../../supabase/functions/_s
 import { chargeFonciereMaximale } from '../../../../supabase/functions/_shared/finance/bilan/inversion.ts';
 import type { EntreesBilan, Provenance, ResultatBilanUnique } from '../../../../supabase/functions/_shared/finance/bilan/types.ts';
 import { DEFAUTS } from '../../../../supabase/functions/_shared/finance/bilan/defauts.ts';
+import { baseDeclaree, tvaDeclaree, type BasePrix } from './basePrixEtude.ts';
 
 /** Part du coût total prise comme fonds propres pour le TRI (même convention que la page, ÉV.5). */
 export const PART_FONDS_PROPRES_TRI = 0.3;
@@ -34,6 +35,20 @@ export interface OptionsPageUnique {
   readonly prixVenteTtc?: boolean;
   /** Fonds propres saisis sur la page (€) ; null / absent = hypothèse 30 % du coût total [H] pour le TRI seulement (décision q. 4). */
   readonly fondsPropresSaisisEur?: number | null;
+  /**
+   * BILAN-BASCULE-3 — base réelle du prix saisi. Priorité : cette option, puis `base_prix` enregistré avec l'étude
+   * (porté par `x.ass`), puis `prixVenteTtc`. Une étude ancienne est ainsi lue HT même si la page demande TTC.
+   */
+  readonly basePrix?: BasePrix;
+  /** BILAN-BASCULE-3 — TVA du lot « Logements » (%) ; à défaut celle enregistrée avec l'étude, puis 20 %. */
+  readonly tvaVentePct?: number;
+}
+
+/** Base et TVA effectivement transmises au moteur unique (null = TVA non fixée : règle du moteur). */
+export function regleTvaPage(x: Pick<EntreePage, 'ass'>, o: OptionsPageUnique): { base: BasePrix; tva: number | null } {
+  const base = o.basePrix ?? baseDeclaree(x.ass) ?? (o.prixVenteTtc ? 'TTC' : 'HT');
+  const tvaFixee = typeof o.tvaVentePct === 'number' && Number.isFinite(o.tvaVentePct) ? o.tvaVentePct : tvaDeclaree(x.ass);
+  return { base, tva: base === 'TTC' ? (tvaFixee ?? TVA_VENTE_PCT_MOTEUR) : tvaFixee };
 }
 
 /** Prix HT calculé à partir d'un prix TTC, avec la TVA du moteur unique (non arrondi : sert au calcul). */
@@ -49,8 +64,11 @@ export function fondsPropresValides(v: number | null | undefined): number | null
 /** Entrées du moteur unique pour la page, avec le prix lu TTC si demandé (le moteur garde sa règle de TVA). */
 function entreesPage(x: EntreePage, o: OptionsPageUnique, extra: { fondsPropresEur?: number } = {}): EntreesBilan {
   const e = entreesDepuisPage(x, { encours: true, parkingDansCout: true, ...extra });
-  if (!o.prixVenteTtc) return e;
-  return { ...e, recettes: e.recettes.map((l) => ({ ...l, basePrix: 'TTC' as const, tvaPct: TVA_VENTE_PCT_MOTEUR })) };
+  const { base, tva } = regleTvaPage(x, o);
+  if (base === 'TTC') return { ...e, recettes: e.recettes.map((l) => ({ ...l, basePrix: 'TTC' as const, tvaPct: tva as number })) };
+  if (tva === null) return e;
+  // Base HT avec un taux choisi : le HT ne change pas, seul le CA TTC suit le taux.
+  return { ...e, recettes: e.recettes.map((l) => ({ ...l, tvaPct: tva })) };
 }
 
 export interface PosteUnique {
@@ -171,8 +189,8 @@ export function calculerBilanPageUnique(x: EntreePage, o: OptionsPageUnique = {}
     triProjetPct: r.tri.projet.valeurPct,
     fondsPropresTriEur: arrondi2(fp),
     fondsPropresSource: fpSaisi !== null ? 'saisi' : 'hypothese30',
-    prixVenteBase: o.prixVenteTtc ? 'TTC' : 'HT',
-    tvaVentePct: o.prixVenteTtc ? TVA_VENTE_PCT_MOTEUR : null,
+    prixVenteBase: regleTvaPage(x, o).base,
+    tvaVentePct: regleTvaPage(x, o).tva,
     caTTC: i.caTTC.valeur,
     sensibilite: {
       travauxPlus5: margeDe(calculerBilanUnique(entreesPage(travaux5, o, base))),

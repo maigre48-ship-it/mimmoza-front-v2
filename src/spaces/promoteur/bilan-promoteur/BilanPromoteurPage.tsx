@@ -18,7 +18,8 @@ import { cleOmbrePage, executerOmbre, ombrePage, type EntreePage } from "@shared
 import { modeBilanMoteurUnique } from "./interrupteurBilanUnique";
 import { calculerBilanPageUniqueSur, computedAvecMoteurUnique, ecartsIndicateurs, ecartsPostes, lignesAvecMoteurUnique } from "./bilanMoteurUnique";
 import { EncadreEcartMoteurUnique } from "./EncadreEcartMoteurUnique";
-import { cleFondsPropres, fondsPropresPourTri, hypothesesPrixHt, indicationCaLogements, indicationPrixHt, lireFondsPropresStockes, saisiesTtcActives } from "./saisiesPageBilanUnique";
+import { TAUX_TVA_LOTS, TEXTE_BANDEAU_BASE_PRIX, TVA_LOT_DEFAUT_PCT, baseAConfirmer, basePrixEtude, choisirTvaLot, confirmerBasePrix, hydraterSaisiePrix, indicationCaLogementsEtude, indicationPrixTtcDepuisHt, tauxTvaLot, texteBaseEtTaux, tvaLotEtude } from "./basePrixEtude";
+import { cleFondsPropres, fondsPropresPourTri, hypothesesPrixHt, indicationPrixHt, lireFondsPropresStockes, saisiesTtcActives } from "./saisiesPageBilanUnique";
 import * as turf from "@turf/turf";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -293,11 +294,13 @@ export const BilanPromoteurPage: React.FC = () => {
           const price = rawPrice ? Number(rawPrice) : NaN;
           merged.landPriceEur = Number.isFinite(price) && price > 0 ? price : NaN;
         } else if (!Number.isFinite(merged.landPriceEur)) { merged.landPriceEur = NaN; }
-        setAss(merged);
+        // BILAN-BASCULE-3 — base du prix enregistrée avec l'étude (étude ancienne sans base : lue HT, bandeau).
+        setAss(saisiesTtcActives(modeBilan) ? hydraterSaisiePrix(merged, saved) : merged);
       } else {
         const rawPrice = userStorage.getItem(bilanLandPriceKey(studyId));
         const price = rawPrice ? Number(rawPrice) : NaN;
-        setAss(Number.isFinite(price) && price > 0 ? { ...DEFAULT_ASSUMPTIONS, landPriceEur: price } : DEFAULT_ASSUMPTIONS);
+        const neuves = Number.isFinite(price) && price > 0 ? { ...DEFAULT_ASSUMPTIONS, landPriceEur: price } : DEFAULT_ASSUMPTIONS;
+        setAss(saisiesTtcActives(modeBilan) ? hydraterSaisiePrix(neuves, null) : neuves);
       }
     } catch { setAss(DEFAULT_ASSUMPTIONS); }
     const terr = readTerrassementFromStorage(studyId);
@@ -559,7 +562,7 @@ export const BilanPromoteurPage: React.FC = () => {
     const pfTotalTravaux = pf.totalTravaux + assMoteur.terrassementEur + parkingCost;
 
     const lines: Line[] = [];
-    lines.push({ section: "RECETTES", label: "CA logements", valueEur: pf.caLogements, hint: saisiesTtcActives(modeBilan) ? indicationCaLogements(m2(surfaceVendableM2), ass.salePriceEurM2Hab) : `${m2(surfaceVendableM2)} × ${ass.salePriceEurM2Hab} €/m²` });
+    lines.push({ section: "RECETTES", label: "CA logements", valueEur: pf.caLogements, hint: saisiesTtcActives(modeBilan) ? indicationCaLogementsEtude(m2(surfaceVendableM2), ass) : `${m2(surfaceVendableM2)} × ${ass.salePriceEurM2Hab} €/m²` });
     lines.push({ section: "RECETTES", label: "CA TOTAL", valueEur: pf.caTotal, kind: "subtotal" });
     lines.push({ section: "A) FONCIER", label: "Prix foncier", valueEur: pf.foncier });
     lines.push({ section: "A) FONCIER", label: "Frais notaire", valueEur: pf.fraisNotaire, hint: `${ass.notaryFeesPct.toFixed(1)}%` });
@@ -985,7 +988,8 @@ export const BilanPromoteurPage: React.FC = () => {
   const ecartsMoteurUnique = useMemo(() => (modeBilan === "parallele" && bilanUnique ? {
     postes: ecartsPostes(computedAncien.lines, lignesAvecMoteurUnique(computedAncien.lines, bilanUnique)),
     indicateurs: ecartsIndicateurs({ margePct: computedAncien.margePct, foncierMax: feasibility.foncierMaxExact, triPct: feasibility.triPromoteurPct }, bilanUnique),
-  } : null), [modeBilan, bilanUnique, computedAncien, feasibility]);
+    baseEtTaux: texteBaseEtTaux(bilanUnique, baseAConfirmer(ass)),
+  } : null), [modeBilan, bilanUnique, computedAncien, feasibility, ass]);
 
   // ── rawInput synthèse ─────────────────────────────────────────────────────
   const synthesisRawInput = useMemo((): PromoteurRawInput => {
@@ -1608,12 +1612,35 @@ export const BilanPromoteurPage: React.FC = () => {
                     <span style={{ fontSize: 12, fontWeight: 700, color: regionInfo.factor !== 1 ? ACCENT_PRO : "#64748b" }}>🗺 Coefficient régional (construction principale)</span>
                     <span style={{ fontSize: 14, fontWeight: 900, color: regionInfo.factor !== 1 ? ACCENT_PRO : "#0f172a" }}>×{regionInfo.factor.toFixed(2)} — {regionInfo.label}{regionInfo.dept ? ` (${regionInfo.dept})` : ""}</span>
                   </div>
+                  {saisiesTtcActives(modeBilan) && baseAConfirmer(ass) && (
+                    <div style={{ gridColumn: "1 / -1", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", background: "#fff7ed", border: "1px solid #fdba74", borderLeft: "4px solid #f97316", borderRadius: 10, padding: "8px 12px" }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: "#9a3412" }}>⚠️ {TEXTE_BANDEAU_BASE_PRIX}</span>
+                      <span style={{ display: "flex", gap: 8 }}>
+                        <button type="button" onClick={() => setAss((p) => confirmerBasePrix(p, "HT"))} style={{ padding: "5px 12px", borderRadius: 8, border: "1px solid #c2410c", background: "#fff", color: "#9a3412", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>Confirmer HT</button>
+                        <button type="button" onClick={() => setAss((p) => confirmerBasePrix(p, "TTC"))} style={{ padding: "5px 12px", borderRadius: 8, border: "1px solid #c2410c", background: "#fff", color: "#9a3412", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>Confirmer TTC</button>
+                      </span>
+                    </div>
+                  )}
                   {saisiesTtcActives(modeBilan)
-                    ? <div><div style={labelStyle}>Prix de vente TTC /m²</div><input style={inputStyle} type="number" value={ass.salePriceEurM2Hab} onChange={(e) => updateAss("salePriceEurM2Hab", Number(e.target.value) || 0)} /><div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>{indicationPrixHt(ass.salePriceEurM2Hab)}</div></div>
+                    ? (basePrixEtude(ass) === "TTC"
+                    ? <div><div style={labelStyle}>Prix de vente TTC /m²</div><input style={inputStyle} type="number" value={ass.salePriceEurM2Hab} onChange={(e) => updateAss("salePriceEurM2Hab", Number(e.target.value) || 0)} /><div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>{tvaLotEtude(ass) === TVA_LOT_DEFAUT_PCT ? <span>{indicationPrixHt(ass.salePriceEurM2Hab)}</span> : <span>{indicationPrixHt(ass.salePriceEurM2Hab, tvaLotEtude(ass))}</span>}</div></div>
+                    : <div><div style={labelStyle}>Prix de vente HT /m²</div><input style={inputStyle} type="number" value={ass.salePriceEurM2Hab} onChange={(e) => updateAss("salePriceEurM2Hab", Number(e.target.value) || 0)} /><div style={{ fontSize: 11, color: baseAConfirmer(ass) ? "#b45309" : "#64748b", marginTop: 4 }}>{indicationPrixTtcDepuisHt(ass.salePriceEurM2Hab, tvaLotEtude(ass))}</div></div>)
                     : <div><div style={labelStyle}>Prix vente (€/m² vend.)</div><input style={inputStyle} type="number" value={ass.salePriceEurM2Hab} onChange={(e) => updateAss("salePriceEurM2Hab", Number(e.target.value) || 0)} /></div>}
                   {saisiesTtcActives(modeBilan) && (
                     <div><div style={labelStyle}>Fonds propres (€)</div><input style={inputStyle} type="number" min={0} placeholder="vide = 30 % du coût [H]" value={fondsPropresSaisis ?? ""} onChange={(e) => setFondsPropresSaisis(e.target.value === "" ? null : (Number(e.target.value) > 0 ? Number(e.target.value) : null))} />
                       {fondsPropresSaisis === null && <div style={{ fontSize: 11, color: "#b45309", marginTop: 4 }}>[H] hypothèse : 30 % du coût total, à remplacer par l'apport réel</div>}</div>
+                  )}
+                  {saisiesTtcActives(modeBilan) && (
+                    <div><div style={labelStyle}>Base du prix · TVA lot « Logements »</div>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <select style={{ ...inputStyle, width: "auto" }} value={basePrixEtude(ass)} title="Base dans laquelle le prix /m² est saisi (le montant n'est pas converti)" onChange={(e) => setAss((p) => confirmerBasePrix(p, e.target.value === "HT" ? "HT" : "TTC"))}>
+                          <option value="TTC">TTC</option><option value="HT">HT</option>
+                        </select>
+                        <select style={inputStyle} value={String(tvaLotEtude(ass))} onChange={(e) => setAss((p) => choisirTvaLot(p, Number(e.target.value)))}>
+                          {TAUX_TVA_LOTS.map((t) => <option key={t.pct} value={String(t.pct)} title={`${t.article} — ${t.cas}`}>{t.libelle}</option>)}
+                        </select>
+                      </div>
+                      <div style={{ fontSize: 11, color: "#64748b", marginTop: 4 }}>{(() => { const t = tauxTvaLot(tvaLotEtude(ass)); return t ? `${t.article} : ${t.cas}` : ""; })()}</div></div>
                   )}
                   <div><div style={labelStyle}>Commercialisation (%)</div><input style={inputStyle} type="number" value={ass.commercialisationPct} onChange={(e) => updateAss("commercialisationPct", pct(e.target.value, 100))} /></div>
                   <div><div style={labelStyle}>Coef vendable</div><input style={inputStyle} type="number" step="0.01" min={0.8} max={1.2} value={ass.coefVendable} onChange={(e) => updateAss("coefVendable", Math.min(1.2, Math.max(0.8, Number(e.target.value) || 1)))} /></div>
@@ -1769,7 +1796,7 @@ export const BilanPromoteurPage: React.FC = () => {
               </div>
             </div>
 
-            {ecartsMoteurUnique && <EncadreEcartMoteurUnique postes={ecartsMoteurUnique.postes} indicateurs={ecartsMoteurUnique.indicateurs} />}
+            {ecartsMoteurUnique && <EncadreEcartMoteurUnique postes={ecartsMoteurUnique.postes} indicateurs={ecartsMoteurUnique.indicateurs} baseEtTaux={ecartsMoteurUnique.baseEtTaux} />}
 
             {computed.notes.length > 0 && (
               <div style={{ ...card, marginTop: 12, borderLeft: "4px solid #f59e0b", background: "#fffbeb" }}>

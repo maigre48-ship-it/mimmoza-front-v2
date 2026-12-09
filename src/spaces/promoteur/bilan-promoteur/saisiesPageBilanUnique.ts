@@ -12,6 +12,7 @@
 // =============================================================================
 import type { ModeBilanMoteurUnique } from './interrupteurBilanUnique.ts';
 import { PART_FONDS_PROPRES_TRI, TVA_VENTE_PCT_MOTEUR, fondsPropresValides, prixHtDepuisTtc } from './bilanMoteurUnique.ts';
+import { basePrixEtude, tvaLotEtude } from './basePrixEtude.ts';
 
 /** true quand la page applique les décisions q. 3 et q. 4 (modes « parallele » et « unique »). */
 export const saisiesTtcActives = (mode: ModeBilanMoteurUnique): boolean => mode !== 'eteint';
@@ -32,7 +33,10 @@ export function lireFondsPropresStockes(raw: string | null | undefined): number 
  */
 export function hypothesesPrixHt<A extends { salePriceEurM2Hab: number }>(ass: A, mode: ModeBilanMoteurUnique): A {
   if (!saisiesTtcActives(mode)) return ass;
-  return { ...ass, salePriceEurM2Hab: prixHtDepuisTtc(ass.salePriceEurM2Hab) };
+  // BILAN-BASCULE-3 : base enregistrée avec l'étude. HT (étude ancienne ou base confirmée HT) → prix tel quel ;
+  // TTC (ou base absente, convention BILAN-BASCULE-2) → HT calculé avec le taux de TVA du lot « Logements ».
+  if (basePrixEtude(ass) === 'HT') return ass;
+  return { ...ass, salePriceEurM2Hab: prixHtDepuisTtc(ass.salePriceEurM2Hab, tvaLotEtude(ass)) };
 }
 
 export interface FondsPropresTri {
@@ -61,9 +65,9 @@ export function fondsPropresPourTri(mode: ModeBilanMoteurUnique, saisis: number 
 }
 
 /** Indication sous le champ prix : « soit 4 583 €/m² HT (TVA 20 %, calculée) ». */
-export function indicationPrixHt(prixTtc: number): string {
-  const ht = prixHtDepuisTtc(prixTtc);
-  return `soit ${Math.round(ht).toLocaleString('fr-FR')} €/m² HT (TVA ${TVA_VENTE_PCT_MOTEUR} %, calculée)`;
+export function indicationPrixHt(prixTtc: number, tvaPct: number = TVA_VENTE_PCT_MOTEUR): string {
+  const ht = prixHtDepuisTtc(prixTtc, tvaPct);
+  return `soit ${Math.round(ht).toLocaleString('fr-FR')} €/m² HT (TVA ${tvaPct.toLocaleString('fr-FR')} %, calculée)`;
 }
 
 /** Indication de la ligne « CA logements » quand le prix est saisi TTC. */
