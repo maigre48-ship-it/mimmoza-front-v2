@@ -34,6 +34,9 @@
 //     caché). Le plan est relu (mêmes fichiers, mêmes réponses), les corrections y sont appliquées par le module du
 //     Studio (appliquerCorrections), puis une NOUVELLE version est enregistrée (origine « utilisateur », les
 //     précédentes restent) avec la provenance « corrigé par l'utilisateur après relecture Sonnet ».
+//   · LECTURE-PLANS-22B (décision d'Albé du 09/12) : planche LOURDE + corrections + plan déjà lu dans le navigateur →
+//     les corrections sont appliquées à ce plan (appliquerCorrections du paquet), sans le service moteur ; sans lecture
+//     navigateur recevable, le refus 422 reste (`planche_lourde` si le service moteur n'est pas en service).
 // =============================================================================
 import { validerCheminPieceJointe } from '../_shared/documents/piecesJointes.ts';
 import { type ClientDb, grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
@@ -82,6 +85,8 @@ export interface ModuleImportPlans {
   orientationAnalyse?(fichiers: readonly { nom: string; octets: Uint8Array }[]): { cible: 'edge' | 'service-moteur'; raison: string };
   /** Poids des images d'un PDF (paquet) : sert au prorata du dessin des pages demandées (LECTURE-PLANS-22). */
   poidsImagesPdf?(octets: Uint8Array): { images: number; octetsImages: number };
+  /** LECTURE-PLANS-22B : corrections de la relecture appliquées à un plan déjà lu (paquet) ; absent : pas de reprise. */
+  appliquerCorrections?(plan: unknown, corrections: readonly unknown[], origine?: Obj): { plan: Obj; appliquees: unknown[]; refusees: { raison?: string }[] };
 }
 
 export interface DependancesImport {
@@ -222,7 +227,8 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   // CALCULS-NAVIGATEUR-1 : plan déjà lu sur l'appareil du client (dépôt à côté de la pièce jointe, ou `lecture_navigateur`
   // du corps) — revalidé, jamais cru sur parole ; sinon (absent, refusé, autres réponses) la voie habituelle reprend.
   // INTEGRATION-7 : avec des corrections de la relecture (RELECTURE-PLANS-2), la lecture navigateur est IGNORÉE : seule
-  // la voie du module (executerAnalyserPlan) sait appliquer les corrections ; une planche lourde garde donc le refus 422.
+  // la voie du module (executerAnalyserPlan) sait appliquer les corrections. LECTURE-PLANS-22B (décision d'Albé du 09/12) :
+  // une planche LOURDE avec corrections reprend toutefois cette lecture navigateur (voir 2 bis) au lieu du refus 422.
   // LECTURE-PLANS-22 : avec `pages`, la lecture navigateur (planche entière) n'est pas reprise.
   const lu: LectureNavigateur | null = corrige || entree.pages ? null : await lectureNavigateurRecevable(corps, entree, d);
 
@@ -312,21 +318,42 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   // 2 bis. Planche lourde : file du service moteur (rien n'est analysé ici).
   let r: ResultatAnalyse;
   let viaMoteur: Obj | null = null;
+  // LECTURE-PLANS-22B (LECTURE-PLANS-16 § 4, décision d'Albé du 09/12) : planche LOURDE + corrections validées. Le service
+  // moteur ne sait pas appliquer les corrections ; si le plan a déjà été lu dans le navigateur (dépôt revalidé, jamais cru
+  // sur parole), les corrections sont appliquées à CE plan par le paquet (appliquerCorrections) et une nouvelle version est
+  // enregistrée, sans solliciter le service moteur. Sans lecture navigateur recevable (ou avec `pages`), le refus reste :
+  // `planche_lourde` (message de LECTURE-PLANS-22) si le service moteur n'est pas en service, `corrections_planche_lourde` sinon.
+  let luCorrige: LectureNavigateur | null = null;
+  let planNav: Obj | null = lu ? appliquerAdresse(lu.plan, entree.adresse) : null;
+  let corrNav: { appliquees: unknown[]; refusees: { raison?: string }[] } | null = null;
   if (versMoteur && corrige) {
-    return refus(422, 'corrections_planche_lourde', 'Cette planche est lue par le service moteur : les corrections de la relecture ne peuvent pas encore y être enregistrées. Elles restent visibles dans la relecture ; rien n’est modifié.');
+    luCorrige = d.module.appliquerCorrections && !entree.pages ? await lectureNavigateurRecevable(corps, entree, d) : null;
+    if (!luCorrige) {
+      if (!fileMoteur && orienter) return refus(422, 'planche_lourde', messagePlancheLourdeSansService(versMoteur));
+      return refus(422, 'corrections_planche_lourde', 'Cette planche est lue par le service moteur : les corrections de la relecture ne peuvent pas encore y être enregistrées. Elles restent visibles dans la relecture ; rien n’est modifié.');
+    }
+    const c = d.module.appliquerCorrections!(appliquerAdresse(luCorrige.plan, entree.adresse), entree.corrections!, entree.relecture ?? {});
+    planNav = c.plan;
+    corrNav = { appliquees: c.appliquees, refusees: c.refusees };
   }
-  if (!lu && versMoteur && !fileMoteur && orienter) {
+  if (!planNav && versMoteur && !fileMoteur && orienter) {
     // LECTURE-PLANS-22 : service moteur non en service → refus explicite (pas de file sans fin, pas d'échec silencieux).
     return refus(422, 'planche_lourde', messagePlancheLourdeSansService(versMoteur));
   }
-  if (lu) {
+  if (planNav && corrNav && !corrNav.appliquees.length) {
+    // Même réponse que la voie du module : aucune correction applicable → rien n'est enregistré, la raison est dite.
+    const ms = d.module as unknown as ModuleSuitePlan;
+    const raisons = corrNav.refusees.slice(0, 3).map((x) => String(x.raison ?? '')).filter(Boolean).join(' ; ');
+    r = { status: 'partial', source: 'import-plans', message: `Aucune correction n’a pu être appliquée${raisons ? ` : ${raisons}` : ''}. Rien n’est enregistré.`, data: { plan: ms.donneesCarte(luCorrige!.plan, { svg: false }), bloc: ms.blocPlan(luCorrige!.plan), enregistre: false, corrections: { appliquees: [], refusees: corrNav.refusees } } };
+  } else if (planNav) {
     // CALCULS-NAVIGATEUR-1 : rien n'est téléchargé ni lu ici ; la suite (maquette, graphe, carte) est calculée PAR LE SERVEUR.
     const maintenant = (d.maintenant ?? (() => new Date()))().toISOString();
-    r = await executerDepuisPlanReconnu(appliquerAdresse(lu.plan, entree.adresse), { ...(entree.reponses ? { reponses: entree.reponses } : {}), ...(entree.enregistrer === false ? { enregistrer: false } : {}) }, {
+    r = await executerDepuisPlanReconnu(planNav, { ...(entree.reponses ? { reponses: entree.reponses } : {}), ...(entree.enregistrer === false ? { enregistrer: false } : {}) }, {
       maintenant: () => maintenant,
       projet: projet ? { nom: String(projet['name'] ?? 'Projet'), id: String(projet['id']) } : null,
       precedent: precedentV2,
     }, d.module as unknown as ModuleSuitePlan);
+    if (corrNav) r = { ...r, data: { ...(r.data ?? {}), corrections: corrNav } };
   } else if (versMoteur && fileMoteur) {
     const m = await passerParLeMoteur(fileMoteur, entree, versMoteur, projetId && projet ? projetId : null, courante);
     if (m.reponse) return m.reponse;
@@ -413,7 +440,8 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   data['enregistre'] = enregistrement.enregistre;
   data['enregistrement'] = enregistrement;
   if (viaMoteur) data['service_moteur'] = viaMoteur;
-  if (lu) data['lecture_navigateur'] = { duree_ms: lu.lecteur.dureeMs, pdfjs: lu.lecteur.pdfjs };
+  const luPris = lu ?? luCorrige;
+  if (luPris) data['lecture_navigateur'] = { duree_ms: luPris.lecteur.dureeMs, pdfjs: luPris.lecteur.pdfjs };
 
   // 5. Carte du chat : SVG par niveau (pour l'interface), séparée de ce que lit le modèle.
   const bloc = typeof data['bloc'] === 'string' ? data['bloc'] as string : null;

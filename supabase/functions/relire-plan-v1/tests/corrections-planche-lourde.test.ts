@@ -7,6 +7,8 @@
 // appliquer → 422. Or le plan lu dans le navigateur est disponible ET le paquet exporte `appliquerCorrections` : la
 // correction s'applique à ce plan (prouvé ci-dessous). Le correctif (import-plans-v1, hors du périmètre de LECTURE-PLANS-16,
 // et contraire à l'assertion « refus 422 inchangé » d'INTEGRATION-7) est décrit au journal, pour décision d'Albé.
+// LECTURE-PLANS-22B (Autorisation d'Albé du 09/12 12 h 12) : le correctif est appliqué ; le second test vérifie désormais
+// le SUCCÈS (200, version corrigée enregistrée, service moteur non sollicité).
 // Plans SYNTHÉTIQUES (aidePlanArchicad.ts) ; paquet importPlans réel ; faux client en mémoire ; aucun réseau, aucune dépense.
 // Node : node --experimental-transform-types --no-warnings --import ./supabase/functions/copilot-chat/__outils__/deno-node.mjs --test <ce fichier>
 /* eslint-disable @typescript-eslint/no-explicit-any -- lecture libre des sorties */
@@ -73,17 +75,22 @@ Deno.test('422 : ni la taille du corps ni le nombre de corrections — 200 corre
   na.equal(f.appels, 0);
 });
 
-Deno.test('422 : UNE correction sur une planche LOURDE est refusée alors que le plan lu dans le navigateur peut la recevoir', async () => {
+Deno.test('LP-22B : UNE correction sur une planche LOURDE déjà lue dans le navigateur est appliquée à ce plan (plus de 422)', async () => {
   const lourde = ecrirePdf(planNiveauArchicad({ ailes: 1, graine: 11, octetsImage: 11 * 1024 * 1024 }));
   const base = nouvelleBase(); const p = await projet(base); const f = new FileFactice();
   const lecture = await lectureNavigateur(lourde);
   // Sans correction : la lecture du navigateur est prise (200), le service moteur n'est pas sollicité.
   const r0 = await traiterImportPlans(requete({ pieces_jointes: [PDF], conversation_id: CONV }), deps(base, p, lourde, JSON.stringify(lecture), f));
   na.equal(r0.status, 200);
-  // Avec UNE correction : 422 (reproduction).
-  const r1 = await traiterImportPlans(requete({ pieces_jointes: [PDF], conversation_id: CONV, corrections: [correction(1)] }), deps(base, p, lourde, JSON.stringify(lecture), f));
+  // Avec UNE correction : LECTURE-PLANS-22B (Autorisation d'Albé du 09/12 12 h 12) — plus de 422 : la correction est
+  // appliquée au plan lu dans le navigateur, une nouvelle version corrigée est enregistrée, le service moteur n'est pas sollicité.
+  const r1 = await traiterImportPlans(requete({ pieces_jointes: [PDF], conversation_id: CONV, corrections: [{ ...correction(1), niveauId: lecture.plan.niveaux[0].id }] }), deps(base, p, lourde, JSON.stringify(lecture), f));
   const j1: any = await r1.json();
-  na.equal(r1.status, 422); na.equal(j1.code, 'corrections_planche_lourde');
+  na.equal(r1.status, 200, JSON.stringify(j1).slice(0, 300));
+  na.equal(j1.enregistrement.enregistre, true, JSON.stringify(j1.enregistrement).slice(0, 300));
+  na.equal(j1.enregistrement.version.n, 3); // n° 1 : création du projet ; n° 2 : import sans correction (r0) ; n° 3 : version corrigée
+  na.equal(j1.resultat.data.corrections.appliquees.length, 1);
+  na.equal(f.appels, 0, 'service moteur non sollicité');
   // La même correction s'applique au plan lu dans le navigateur, par le module du paquet (voie du correctif proposé).
   const c = (paquet as any).appliquerCorrections(lecture.plan, [{ ...correction(1), niveauId: lecture.plan.niveaux[0].id }], { modele: 'essai' });
   na.equal(c.appliquees.length, 1, JSON.stringify(c.refusees).slice(0, 300));
