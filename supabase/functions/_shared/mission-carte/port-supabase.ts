@@ -107,7 +107,8 @@ export class PortFacturationSupabase implements PortFacturationMission {
     return data;
   }
 
-  private async recharger(): Promise<void> {
+  /** PARCOURS-ASYNC-1 : public (relecture des lignes par la tranche de fond, `_shared/mission-file`). */
+  async recharger(): Promise<void> {
     if (!this.missionId) return;
     const { data, error } = await this.db.from('agent_mission_modules')
       .select('id, module_code, statut, prix_jetons, jetons_debites, jetons_rembourses, resultat_visible_le, raison, regle_le')
