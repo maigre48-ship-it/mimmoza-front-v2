@@ -1,0 +1,266 @@
+{
+ "idu": "37233000BC0187",
+ "source": "REJEU hors ligne (scripts/urbanisme/essai-reel-urba.ts) de la collecte WEB du 09/12/2026 (tests/parcours/fixtures/collecte-web) — champs transcrits par l’outil de lecture web ; collecte PARTIELLE (voir le manifeste)",
+ "collecte_le": "2026-12-09T21:43:00Z",
+ "rejoue_avec": "mpp-integration-18 4c572b59",
+ "rejoue_le": "2026-12-09",
+ "synthese": {
+  "version": "urba-2",
+  "date_consultation": "2026-12-09T21:43:00Z",
+  "parcelle": {
+   "idu": "37233000BC0187",
+   "commune": "SAINT-PIERRE-DES-CORPS",
+   "code_insee": "37233",
+   "surface_m2": 641,
+   "lat": 47.387645,
+   "lon": 0.709678
+  },
+  "zone": {
+   "code": "UB",
+   "libelle": "UB : Zone urbaine mixte du Vieux-Saint-Pierre",
+   "type": "U"
+  },
+  "document": {
+   "type": "PLU",
+   "libelle_type": "Plan local d'urbanisme (PLU)",
+   "idurba": "37233_PLU_20260408",
+   "territoire": "SAINT-PIERRE-DES-CORPS",
+   "date_approbation": "2026-04-08",
+   "gpu_id": "bea3cc2a9f91e3d2262b7063ab3c1e28",
+   "fichier_reglement": "37233_reglement_20221212.pdf",
+   "url_reglement": null,
+   "lien_carte_gpu": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=0.709678&lat=47.387645&zoom=18",
+   "source": "Géoportail de l'urbanisme (API Carto IGN et API GPU)"
+  },
+  "regime": "reglement",
+  "lecture_reglement": {
+   "statut": "zonage_seul",
+   "message": "Règlement « 37233_reglement_20221212.pdf » non collecté (PDF absent du dossier ou non téléchargeable).",
+   "pages_lues": [],
+   "fin_non_lue": false
+  },
+  "procedure": {
+   "suspecte": false,
+   "motifs": []
+  },
+  "statut_global": "insuffisant",
+  "message_statut": "Règlement non lu ou illisible (non numérisé, scanné, protégé, zone non repérée) : aucune règle chiffrée fiable. À vérifier par un professionnel.",
+  "regles": [],
+  "contraintes_graphiques": [],
+  "risques": [
+   {
+    "sujet": "sup",
+    "libelle": "Servitudes d'utilité publique (SUP)",
+    "statut": "constate",
+    "detail": "1 servitude(s) publiée(s) : PM1 — PM1_Inondation_Val_de_Tours_Val_de_Luynes_ass.",
+    "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": "Le Géoportail de l'urbanisme n'est pas exhaustif : une absence de résultat ne prouve pas l'absence de servitude."
+   },
+   {
+    "sujet": "ppri",
+    "libelle": "Plan de prévention du risque inondation (PPRI)",
+    "statut": "constate",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PM1_Inondation_Val_de_Tours_Val_de_Luynes_ass — PM1_Inondation_Val_de_Tours_Val_de_Luynes_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.",
+    "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "pprn",
+    "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+    "statut": "non_verifie",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "source": "Géorisques — BD GASPAR",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "pprt",
+    "libelle": "Plan de prévention des risques technologiques (PPRT)",
+    "statut": "non_verifie",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "source": "Géorisques — BD GASPAR",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "argiles",
+    "libelle": "Retrait-gonflement des argiles",
+    "statut": "constate",
+    "detail": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "sismicite",
+    "libelle": "Zonage sismique",
+    "statut": "constate",
+    "detail": "Zone de sismicité 2 (2 - FAIBLE).",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "radon",
+    "libelle": "Potentiel radon",
+    "statut": "constate",
+    "detail": "Potentiel radon : catégorie 1.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "abf_mh",
+    "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+    "statut": "non_verifie",
+    "detail": "Servitudes ou Mérimée non interrogés : périmètre ABF non vérifié.",
+    "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "sols_pollues",
+    "libelle": "Sites et sols pollués (SIS, anciens sites)",
+    "statut": "constate",
+    "detail": "1 site(s) recensé(s) dans le rayon interrogé (SIS / sites et sols pollués).",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-09T21:43:00Z",
+    "avertissement": null
+   }
+  ],
+  "enveloppe": null,
+  "non_resolues": [
+   {
+    "sujet": "Règlement écrit",
+    "raison": "non lu : Règlement « 37233_reglement_20221212.pdf » non collecté (PDF absent du dossier ou non téléchargeable).",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+    "raison": "non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Plan de prévention des risques technologiques (PPRT)",
+    "raison": "non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+    "raison": "non vérifié : Servitudes ou Mérimée non interrogés : périmètre ABF non vérifié.",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Procédure ou version du document",
+    "raison": "Liste officielle des versions non lue (Géoportail de l’urbanisme non interrogé ou sans réponse) : procédures en cours non vérifiées.",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "OAP",
+    "raison": "OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (37233_orientations_amenagement_20181119.pdf)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   }
+  ],
+  "sources": [
+   {
+    "nom": "Plan local d'urbanisme (PLU) (37233_PLU_20260408)",
+    "date": "2026-04-08",
+    "url": null
+   },
+   {
+    "nom": "Géoportail de l'urbanisme — zonage et prescriptions (API Carto IGN)",
+    "date": "2026-12-09",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=0.709678&lat=47.387645&zoom=18"
+   },
+   {
+    "nom": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date": "2026-12-09",
+    "url": null
+   },
+   {
+    "nom": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date": "2026-12-09",
+    "url": null
+   },
+   {
+    "nom": "Géorisques — BD GASPAR",
+    "date": "2026-12-09",
+    "url": null
+   },
+   {
+    "nom": "Géorisques (API publique)",
+    "date": "2026-12-09",
+    "url": null
+   }
+  ],
+  "mention": "Synthèse INDICATIVE établie automatiquement par Mimmoza à partir de sources publiques, à la date indiquée. Elle ne vaut ni certificat d'urbanisme, ni instruction d'une autorisation, ni avis de conformité : un professionnel (architecte, géomètre, juriste en urbanisme) et le service instructeur de la commune font foi.",
+  "procedures": {
+   "statut": "non_lue",
+   "en_vigueur": null,
+   "historique": [],
+   "en_cours": [],
+   "informations": [],
+   "alertes": [
+    "Liste officielle des versions non lue (Géoportail de l’urbanisme non interrogé ou sans réponse) : procédures en cours non vérifiées."
+   ],
+   "limite": "Liste des versions PUBLIÉES au Géoportail de l'urbanisme : une modification, une révision ou une mise en compatibilité prescrite mais pas encore publiée n'y figure pas. Vérifier en mairie (ou auprès de l'intercommunalité) les procédures en cours.",
+   "source": "Géoportail de l'urbanisme — API GPU (liste des documents de la partition, détails du document)"
+  },
+  "oap": [
+   {
+    "titre": "Pièce OAP du document : 37233_orientations_amenagement_20181119.pdf",
+    "origine": "piece_ecrite",
+    "statut": "piece_non_lue",
+    "pieces": [
+     {
+      "nom": "37233_orientations_amenagement_20181119.pdf",
+      "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/bea3cc2a9f91e3d2262b7063ab3c1e28/files/37233_orientations_amenagement_20181119.pdf",
+      "pages": []
+     }
+    ],
+    "orientations": [],
+    "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/bea3cc2a9f91e3d2262b7063ab3c1e28/files/37233_orientations_amenagement_20181119.pdf",
+    "note": "Aucun périmètre d'OAP publié au GPU sur la parcelle. Une absence de périmètre n'exclut pas une OAP sectorielle non numérisée, et les OAP THÉMATIQUES (trame verte, mobilité, patrimoine…) s'appliquent à tout le territoire : vérifier la pièce."
+   }
+  ],
+  "voirie": {
+   "statut": "non_verifiee",
+   "facades": [],
+   "principale": null,
+   "hypotheses": [
+    "Voirie (BD TOPO) non interrogée : façade sur rue non déterminée."
+   ],
+   "source": "BD TOPO® (IGN) — tronçons de route ; API Carto cadastre (IGN) — parcelles voisines"
+  },
+  "gabarit": null,
+  "enveloppe_studio": null
+ },
+ "ecarts_au_chemin_du_chat": [
+  "risques-v1 rejoué (points d'accès et lecture) : PPR au point non collecté ; SIS à 500 m : 1.",
+  "Collecte antérieure à URBA-3 : PPR (GASPAR v1 pprn / pprt / pprm) non collectés — relancer la collecte.",
+  "risques-v1 : score global non rejoué (non utilisé par la synthèse)."
+ ]
+}

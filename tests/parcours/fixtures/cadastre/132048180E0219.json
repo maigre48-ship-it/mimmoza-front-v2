@@ -1,0 +1,21 @@
+{
+ "idu": "132048180E0219",
+ "source": "API Carto cadastre (IGN), réponse relevée par l’outil de lecture web (géométrie retirée ; contour complet dans collecte-web/)",
+ "url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=13055&section=0E&numero=0219&code_arr=204&com_abs=818",
+ "date": "2026-12-09T21:42:35.390Z",
+ "sha256_reponse": null,
+ "proprietes": {
+  "gid": 31775509,
+  "numero": "0219",
+  "feuille": 1,
+  "section": "0E",
+  "code_dep": "13",
+  "nom_com": "Marseille",
+  "code_com": "055",
+  "com_abs": "818",
+  "code_arr": "204",
+  "idu": "132048180E0219",
+  "contenance": 169,
+  "code_insee": "13055"
+ }
+}

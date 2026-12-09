@@ -1,0 +1,38 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "zone_urba.4482563",
+   "geometry": null,
+   "properties": {
+    "gid": 4482563,
+    "gpu_doc_id": "61844df9ca09e5e15ae475c0ce872d19",
+    "gpu_status": "production",
+    "gpu_timestamp": "2026-06-17T17:32:26.188Z",
+    "partition": "DU_243400017",
+    "libelle": "UB 2-10",
+    "libelong": "Tissu urbain à vocation principalement résidentielle à dominante d habitat collectif et de morphologie urbaine hétérogène",
+    "typezone": "U",
+    "destdomi": null,
+    "nomfic": "243400017_reglement_20260602.pdf#page=103",
+    "urlfic": "",
+    "insee": null,
+    "datappro": null,
+    "datvalid": "20250716",
+    "idurba": "243400017_PLUi_20260602",
+    "idzone": null,
+    "lib_idzone": "",
+    "formdomi": "",
+    "destoui": "",
+    "destcdt": "",
+    "destnon": "",
+    "symbole": ""
+   }
+  }
+ ],
+ "totalFeatures": 1,
+ "numberMatched": 1,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-09T21:43:29.963Z"
+}

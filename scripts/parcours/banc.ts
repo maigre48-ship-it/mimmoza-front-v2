@@ -26,6 +26,12 @@
 //   node --experimental-transform-types --no-warnings --import ./supabase/functions/copilot-chat/__outils__/deno-node.mjs \
 //        --import ./scripts/crochets-tests.mjs scripts/parcours/banc.ts [--sortie <fichier.json>] [--urba-rejeu <dossier>] [--json]
 //        [--mode production|allumes]   (par défaut : les deux modes)
+//        [--jeu reference|elargi]        (PARCOURS-BANC-4 ; par défaut : reference = fixtures/parcelles.json)
+//
+// PARCOURS-BANC-4 : second jeu de parcelles « élargi » (fixtures/parcelles-elargies.json : Paris 11e, Marseille 4e,
+// Ladapeyre au RNU, Riguepeu en carte communale, Saint-Pierre-des-Corps en zone inondable, Castelnau-le-Lez), noté À PART
+// (le jeu de référence et ses planchers ne changent pas) et PAR PARCELLE (scoresParCas). Une parcelle sans fichiers
+// geo-dvf figés (`dvf: false`) rend M05 NON REJOUABLE (jamais de marché inventé).
 // =============================================================================
 
 import './banc-horloge.ts';
@@ -65,7 +71,13 @@ export interface CasBanc {
   cle: string; idu: string; insee: string; commune: string; code_postal: string; section: string; numero: string;
   contenance_m2: number | null; point: { lat: number; lon: number };
   adresse_reelle: string | null; adresse_rejeu: string | null; urbanisme: boolean; georisques: boolean; sources: Record<string, string>;
+  /** PARCOURS-BANC-4 : fichiers geo-dvf figés pour la commune (absent = oui, comme le jeu de référence). */
+  dvf?: boolean;
 }
+
+/** PARCOURS-BANC-4 : jeux de parcelles. `reference` : les 4 parcelles des planchers historiques ; `elargi` : 6 cas variés. */
+export type JeuBanc = 'reference' | 'elargi';
+export const FICHIER_JEU: Readonly<Record<JeuBanc, string>> = { reference: 'parcelles.json', elargi: 'parcelles-elargies.json' };
 
 const lireJson = <T = Obj>(p: string): T => JSON.parse(readFileSync(p, 'utf8')) as T;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
@@ -184,6 +196,7 @@ export function outilsSimules(c: CasBanc, entree: 'parcours' | 'identifiant', ap
       });
     }
     if (nom === 'get_dvf_comparables') {
+      if (c.dvf === false) return noter(nom, input, { status: 'error', source: 'dvf-comparables-v1', message: `${NON_REJOUABLE} : aucun fichier geo-dvf figé pour la commune ${c.insee} (${c.sources.dvf ?? 'non collecté'}).` });
       brancherDvf();
       const rayon = nb(input.rayon_m);
       const lat = nb(input.lat), lon = nb(input.lng) ?? nb(input.lon);
@@ -458,11 +471,15 @@ export interface ResultatBanc {
   readonly constats: Constats;
   readonly missions: readonly DetailMission[];
   readonly score: Score;
+  /** PARCOURS-BANC-4 : jeu de parcelles mesuré et score de chaque parcelle (ses deux missions : adresse et identifiant). */
+  readonly jeu: JeuBanc;
+  readonly scoresParCas: Readonly<Record<string, Score>>;
 }
 
-export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc } = {}): Promise<ResultatBanc> {
+export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc; jeu?: JeuBanc } = {}): Promise<ResultatBanc> {
   const mode = o.mode ?? 'production';
-  const cas = (lireJson(join(FIXTURES, 'parcelles.json')).cas as CasBanc[]);
+  const jeu = o.jeu ?? 'reference';
+  const cas = (lireJson(join(FIXTURES, FICHIER_JEU[jeu])).cas as CasBanc[]);
   const { constats, surPc } = lireConstats();
   const capacites = await detecterCapacites();
   const log = console.log;
@@ -476,8 +493,9 @@ export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc
   } finally { console.log = log; }
   const ouverts = MODULES_MISSION.filter((m) => m.statutOffre === 'disponible').map((m) => String(m.code));
   return {
-    banc: 'parcours-banc-3', mode, options: optionsDuMode(mode, capacites), capacites, instant: new Date(INSTANT_BANC).toISOString(), grille: VERSION_GRILLE,
+    banc: 'parcours-banc-4', mode, options: optionsDuMode(mode, capacites), capacites, instant: new Date(INSTANT_BANC).toISOString(), grille: VERSION_GRILLE,
     modulesOuverts: ouverts, constats, missions, score: calculerScore(missions, constats, ouverts),
+    jeu, scoresParCas: Object.fromEntries(cas.map((c) => [c.cle, calculerScore(missions.filter((m) => m.cas === c.cle), constats, ouverts)])),
   };
 }
 
@@ -499,8 +517,9 @@ function afficher(r: ResultatBanc): void {
     for (const e of m.etapes.filter((x) => (MODULES_PARCOURS as readonly string[]).includes(x.code) && x.note !== 'reussi' && x.note !== 'hors_mission')) console.log(`  ${m.cas} ${e.code} [${LIBELLE_NOTE[e.note]}] ${String(e.raison ?? '').slice(0, 220)}`);
   }
   for (const m of r.missions.filter((x) => x.reponseSimulee)) console.log(`  ${m.cas}/${m.entree} : réponse SIMULÉE pour le banc « ${m.reponseSimulee!.texte} » à « ${m.reponseSimulee!.question.slice(0, 120)} »`);
-  console.log(`\nScore « Parcours complet » (${LIBELLE_MODE[r.mode]}) : ${String(r.score.total).replace('.', ',')} / 100\n`);
+  console.log(`\nScore « Parcours complet » (${LIBELLE_MODE[r.mode]}, jeu ${r.jeu}) : ${String(r.score.total).replace('.', ',')} / 100\n`);
   console.log(tableauScore(r.score));
+  console.log(`\nScore par parcelle (${LIBELLE_MODE[r.mode]}) : ${Object.entries(r.scoresParCas).map(([k, x]) => `${k} ${String(x.total).replace('.', ',')}`).join(' ; ')}`);
 }
 
 async function principal(): Promise<void> {
@@ -508,10 +527,13 @@ async function principal(): Promise<void> {
   const val = (k: string) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] ?? null : null; };
   const urbaRejeu = val('--urba-rejeu') ? resolve(val('--urba-rejeu')!) : null;
   const modes = val('--mode') ? [val('--mode') as ModeBanc] : [...MODES];
+  const jeu = (val('--jeu') ?? 'reference') as JeuBanc;
+  if (!(jeu in FICHIER_JEU)) throw new Error(`--jeu ${jeu} inconnu (reference | elargi)`);
   const resultats: ResultatBanc[] = [];
-  for (const mode of modes) resultats.push(await lancerBanc({ urbaRejeu, mode }));
+  for (const mode of modes) resultats.push(await lancerBanc({ urbaRejeu, mode, jeu }));
   const sortie = val('--sortie');
-  const json = { banc: 'parcours-banc-3', capacites: resultats[0].capacites, scores: Object.fromEntries(resultats.map((r) => [r.mode, r.score.total])), resultats };
+  const json = { banc: 'parcours-banc-4', jeu, capacites: resultats[0].capacites, scores: Object.fromEntries(resultats.map((r) => [r.mode, r.score.total])),
+    scoresParCas: Object.fromEntries(resultats.map((r) => [r.mode, Object.fromEntries(Object.entries(r.scoresParCas).map(([k, x]) => [k, x.total]))])), resultats };
   if (sortie) writeFileSync(resolve(sortie), JSON.stringify(json, null, 1));
   if (argv.includes('--json')) { console.log(JSON.stringify(json, null, 1)); return; }
   console.log(`Banc « Parcours complet » (PARCOURS-BANC-2) — grille ${resultats[0].grille} — modules ouverts : ${resultats[0].modulesOuverts.join(', ')}`);

@@ -1,0 +1,26 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "document.26408",
+   "geometry": null,
+   "properties": {
+    "gid": 26408,
+    "id": "61844df9ca09e5e15ae475c0ce872d19",
+    "grid_name": "243400017",
+    "grid_title": "PLUI MONTPELLIER MEDITERRANEE METROPOLE",
+    "name": "243400017_PLUi_20260602",
+    "gpu_doc_id": "61844df9ca09e5e15ae475c0ce872d19",
+    "gpu_status": "production",
+    "gpu_timestamp": "2026-06-17T17:32:26.188Z",
+    "partition": "DU_243400017",
+    "du_type": "PLUi"
+   }
+  }
+ ],
+ "totalFeatures": 1,
+ "numberMatched": 1,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-09T21:43:29.837Z"
+}

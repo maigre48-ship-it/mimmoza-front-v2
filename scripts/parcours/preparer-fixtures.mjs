@@ -14,6 +14,9 @@
 //
 // Usage : node scripts/parcours/preparer-fixtures.mjs --dvf <dossier _dvf-reel> --urba <dossier _urba-reel>
 //                                                     --urba-rejeu <dossier du rejeu> [--code "<branche> <commit>"]
+//                                                     [--idu <idu1,idu2…>]
+// PARCOURS-BANC-4 : --idu choisit les parcelles de la collecte réelle (par défaut AP0350 et EM0156) ; --dvf devient
+//   facultatif (aucun fichier geo-dvf des nouvelles communes sur le PC : M05 non rejouable pour elles).
 // =============================================================================
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -23,7 +26,7 @@ import { gzipSync } from 'node:zlib';
 const ICI = dirname(fileURLToPath(import.meta.url));
 const FIX = resolve(ICI, '..', '..', 'tests', 'parcours', 'fixtures');
 const a = Object.fromEntries(process.argv.slice(2).reduce((acc, x, i, t) => (x.startsWith('--') ? [...acc, [x.slice(2), t[i + 1]]] : acc), []));
-if (!a.dvf || !a.urba || !a['urba-rejeu']) { console.error('Usage : --dvf <dossier> --urba <dossier> --urba-rejeu <dossier> [--code "<branche> <commit>"]'); process.exit(2); }
+if (!a.urba || !a['urba-rejeu']) { console.error('Usage : --dvf <dossier> --urba <dossier> --urba-rejeu <dossier> [--code "<branche> <commit>"]'); process.exit(2); }
 
 /** Colonnes geo-dvf lues par _shared/marche/etudeMarche.ts (vérifié : sortie du moteur identique avec et sans les autres). */
 export const COLONNES_DVF = ['id_mutation', 'date_mutation', 'numero_disposition', 'nature_mutation', 'valeur_fonciere', 'adresse_numero',
@@ -47,14 +50,14 @@ function reduireCsv(texte) {
 
 mkdirSync(join(FIX, 'dvf'), { recursive: true });
 const dvf = [];
-for (const f of readdirSync(a.dvf).filter((x) => /^\d{5}-\d{4}\.csv$/.test(x)).sort()) {
+for (const f of (a.dvf ? readdirSync(a.dvf) : []).filter((x) => /^\d{5}-\d{4}\.csv$/.test(x)).sort()) {
   const brut = readFileSync(join(a.dvf, f), 'utf8');
   const gz = gzipSync(Buffer.from(reduireCsv(brut), 'utf8'), { level: 9 });
   writeFileSync(join(FIX, 'dvf', `${f}.gz`), gz);
   dvf.push({ fichier: `dvf/${f}.gz`, lignes: brut.split(/\r?\n/).filter((x) => x.trim()).length - 1, octets_origine: Buffer.byteLength(brut), octets_fixture: gz.length });
 }
 
-const IDU_URBA = ['64065000AP0350', '69383000EM0156'];
+const IDU_URBA = a.idu ? String(a.idu).split(',').map((x) => x.trim()).filter(Boolean) : ['64065000AP0350', '69383000EM0156'];
 const FICHIERS_GEORISQUES = { zonage_sismique: 'georisques-zonage-sismique.json', radon: 'georisques-radon.json', argiles: 'georisques-rga.json', gaspar_risques: 'georisques-gaspar-risques.json' };
 mkdirSync(join(FIX, 'urbanisme'), { recursive: true });
 mkdirSync(join(FIX, 'georisques'), { recursive: true });

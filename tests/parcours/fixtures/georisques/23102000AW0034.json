@@ -1,0 +1,95 @@
+{
+ "idu": "23102000AW0034",
+ "source": "API Géorisques (BRGM / MTE), réponses brutes collectées",
+ "collecte_le": "2026-12-02T12:50:51.518Z",
+ "reponses": {
+  "zonage_sismique": {
+   "url": "https://georisques.gouv.fr/api/v1/zonage_sismique?latlon=2.05,46.25",
+   "date": "2026-12-02T12:50:49.638Z",
+   "sha256": "5c2af8cfa4d4ef93b480eac5c1e3a10544bd73cd3b0c3fbb03cf2d106d7928bb",
+   "reponse": {
+    "results": 1,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "code_insee": "23102",
+      "libelle_commune": "LADAPEYRE",
+      "code_zone": "2",
+      "zone_sismicite": "2 - FAIBLE"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  },
+  "radon": {
+   "url": "https://georisques.gouv.fr/api/v1/radon?code_insee=23102",
+   "date": "2026-12-02T12:50:49.726Z",
+   "sha256": "239fd74c5fe6b8b4c14b5a14085235c47bd08d85532c8c7457580bc779a8a2cc",
+   "reponse": {
+    "results": 1,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "classe_potentiel": "3",
+      "code_insee": "23102",
+      "libelle_commune": "LADAPEYRE"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  },
+  "argiles": {
+   "url": "https://georisques.gouv.fr/api/v1/rga?latlon=2.05,46.25",
+   "date": "2026-12-02T12:50:49.532Z",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "reponse": {
+    "non_json": ""
+   }
+  },
+  "gaspar_risques": {
+   "url": "https://georisques.gouv.fr/api/v1/gaspar/risques?code_insee=23102&rayon=1000",
+   "date": "2026-12-02T12:50:50.085Z",
+   "sha256": "5401c9341f5e405070efc4923e6f3ca58752124cd1a74e12f16a442f3e36d25e",
+   "reponse": {
+    "results": 1,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "risques_detail": [
+       {
+        "num_risque": "13",
+        "libelle_risque_long": "Séisme",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "17",
+        "libelle_risque_long": "Phénomène lié à l'atmosphère",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "18",
+        "libelle_risque_long": "Radon",
+        "zone_sismicite": null
+       }
+      ],
+      "code_insee": "23102",
+      "libelle_commune": "LADAPEYRE"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  }
+ }
+}

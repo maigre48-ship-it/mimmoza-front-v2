@@ -1,0 +1,126 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "prescription_surf.19918194",
+   "geometry": null,
+   "properties": {
+    "gid": 19918194,
+    "libelle": "Hauteur maximale",
+    "txt": "R+2+A",
+    "typepsc": "39",
+    "stypepsc": "02",
+    "idurba": "243400017_PLUi_20260602"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "prescription_surf.19908694",
+   "geometry": null,
+   "properties": {
+    "gid": 19908694,
+    "libelle": "Aspect extérieur",
+    "txt": "CA_2",
+    "typepsc": "41",
+    "stypepsc": "00",
+    "idurba": "243400017_PLUi_20260602"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "prescription_surf.19915465",
+   "geometry": null,
+   "properties": {
+    "gid": 19915465,
+    "libelle": "PAPAG",
+    "txt": "20 m²",
+    "typepsc": "05",
+    "stypepsc": "07",
+    "idurba": "243400017_PLUi_20260602"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "prescription_surf.19916363",
+   "geometry": null,
+   "properties": {
+    "gid": 19916363,
+    "libelle": "SMS",
+    "txt": "cftxtalter",
+    "typepsc": "17",
+    "stypepsc": "00",
+    "idurba": "243400017_PLUi_20260602"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "prescription_surf.19916477",
+   "geometry": null,
+   "properties": {
+    "gid": 19916477,
+    "libelle": "Zone de Sauvegarde des Eaux (ZSE)",
+    "txt": "",
+    "typepsc": "99",
+    "stypepsc": "00",
+    "idurba": "243400017_PLUi_20260602"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "prescription_surf.19916403",
+   "geometry": null,
+   "properties": {
+    "gid": 19916403,
+    "libelle": "Stationnement sous-sol interdit Avenue de l Europe",
+    "txt": "",
+    "typepsc": "44",
+    "stypepsc": "00",
+    "idurba": "243400017_PLUi_20260602"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "prescription_surf.19916234",
+   "geometry": null,
+   "properties": {
+    "gid": 19916234,
+    "libelle": "secteur S2",
+    "txt": "",
+    "typepsc": "44",
+    "stypepsc": "00",
+    "idurba": "243400017_PLUi_20260602"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "prescription_surf.19920888",
+   "geometry": null,
+   "properties": {
+    "gid": 19920888,
+    "libelle": "Espace perméable",
+    "txt": "cftxtalter",
+    "typepsc": "42",
+    "stypepsc": "00",
+    "idurba": "243400017_PLUi_20260602"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "prescription_surf.19919345",
+   "geometry": null,
+   "properties": {
+    "gid": 19919345,
+    "libelle": "Emprise bâtie",
+    "txt": "cftxtalter",
+    "typepsc": "38",
+    "stypepsc": "02",
+    "idurba": "243400017_PLUi_20260602"
+   }
+  }
+ ],
+ "totalFeatures": 9,
+ "numberMatched": 9,
+ "numberReturned": 9,
+ "timeStamp": "2026-12-09T21:43:29.776Z"
+}

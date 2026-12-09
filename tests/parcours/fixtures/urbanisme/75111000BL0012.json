@@ -1,0 +1,1190 @@
+{
+ "idu": "75111000BL0012",
+ "source": "REJEU hors ligne (scripts/urbanisme/essai-reel-urba.ts) de la collecte réelle GPU / règlement / Géorisques / Mérimée",
+ "collecte_le": "2026-12-02T12:50:34.686Z",
+ "rejoue_avec": "mpp-integration-18 4c572b59",
+ "rejoue_le": "2026-12-09",
+ "synthese": {
+  "version": "urba-2",
+  "date_consultation": "2026-12-02T12:50:34.686Z",
+  "parcelle": {
+   "idu": "75111000BL0012",
+   "commune": "PARIS-11E-ARRONDISSEMENT",
+   "code_insee": "75111",
+   "surface_m2": 184,
+   "lat": 48.859,
+   "lon": 2.379
+  },
+  "zone": {
+   "code": "UG",
+   "libelle": "Zone urbaine générale",
+   "type": "U"
+  },
+  "document": {
+   "type": "PLU",
+   "libelle_type": "Plan local d'urbanisme (PLU)",
+   "idurba": "75056_PLU_20260616",
+   "territoire": "PARIS",
+   "date_approbation": "2026-06-16",
+   "gpu_id": "ab895285a1be6ca045127a6bb628cfaa",
+   "fichier_reglement": "75056_reglement_20260616.pdf",
+   "url_reglement": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf",
+   "lien_carte_gpu": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=2.379000&lat=48.859000&zoom=18",
+   "source": "Géoportail de l'urbanisme (API Carto IGN et API GPU)"
+  },
+  "regime": "reglement",
+  "lecture_reglement": {
+   "statut": "pret",
+   "message": "Le chapitre de la zone UG (p. 38-117) est trop long pour être lu en une fois : seules les pages des articles d'implantation, de hauteur, d'emprise, d'espaces libres et de stationnement sont lues (p. 55-56, 61-73, 77-78, 80-83, 85-88, 93-96, 103-105, 113-115).",
+   "pages_lues": [
+    16,
+    17,
+    18,
+    55,
+    56,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    67,
+    68,
+    69,
+    70,
+    71,
+    72,
+    73,
+    77,
+    78,
+    80,
+    81,
+    82,
+    83,
+    85,
+    86,
+    87,
+    88,
+    93,
+    94,
+    95,
+    96,
+    103,
+    104,
+    105,
+    113,
+    114,
+    115
+   ],
+   "fin_non_lue": false
+  },
+  "procedure": {
+   "suspecte": false,
+   "motifs": []
+  },
+  "statut_global": "a_verifier_professionnel",
+  "message_statut": "Synthèse indicative avec 21 point(s) non résolu(s) : à vérifier par un professionnel avant toute décision. Aucune conclusion de conformité.",
+  "regles": [
+   {
+    "cle": "hauteur_max_m",
+    "libelle": "Hauteur maximale",
+    "unite": "m",
+    "valeur": null,
+    "mesure": null,
+    "statut": "ambigue",
+    "formule": null,
+    "citation": {
+     "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+     "article": "§ UG.3.2.1 — Limitation générale des hauteurs",
+     "page": 69,
+     "extrait": "Au-delà de la bande de constructibilité principale*, la hauteur des constructions est limitée à 15 mètres à partir de la surface de nivellement* de l’îlot.",
+     "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=69"
+    },
+    "valeurs": [
+     {
+      "valeur": 15,
+      "mesure": null,
+      "secteur": null,
+      "bande": "secondaire",
+      "citation": {
+       "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+       "article": "§ UG.3.2.1 — Limitation générale des hauteurs",
+       "page": 69,
+       "extrait": "Au-delà de la bande de constructibilité principale*, la hauteur des constructions est limitée à 15 mètres à partir de la surface de nivellement* de l’îlot.",
+       "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=69"
+      }
+     },
+     {
+      "valeur": 28,
+      "mesure": null,
+      "secteur": null,
+      "bande": null,
+      "citation": {
+       "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+       "article": "§ UG.3.2.2 — Terrains* concernés par une Hauteur maximale des constructio",
+       "page": 72,
+       "extrait": "a - d’une verticale de hauteur H définie par l’expression H = P + (25 % x P), avec un maximum de 28 mètres, arrondie au décimètre supérieur, dans laquelle P est le",
+       "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=72"
+      }
+     }
+    ],
+    "autres_secteurs": [],
+    "conditions": [
+     {
+      "type": "graphique",
+      "texte": "Le Plan général des hauteurs des documents graphiques du règlement fixe la hauteur plafond, mesurée à partir de la surface de nivellement* de l’îlot, que toute construction doit respecter.",
+      "page": 69
+     },
+     {
+      "type": "alternative",
+      "texte": "Toutefois, lorsqu’elle est de 25 mètres, la hauteur plafond ne s’applique pas en bordure des voies* bordées de filets de couleur* aux documents graphiques du règlement, dans la bande de constructibilité principale*.",
+      "page": 69
+     },
+     {
+      "type": "graphique",
+      "texte": "Toutefois, lorsqu’elle est de 25 mètres, la hauteur plafond ne s’applique pas en bordure des voies* bordées de filets de couleur* aux documents graphiques du règlement, dans la bande de constructibilité principale*.",
+      "page": 69
+     },
+     {
+      "type": "alternative",
+      "texte": "Une hauteur supérieure est admise, dans la limite de la hauteur plafond définie au Plan général des hauteurs :",
+      "page": 69
+     },
+     {
+      "type": "renvoi",
+      "texte": "1° Dispositions générales",
+      "page": 72
+     },
+     {
+      "type": "graphique",
+      "texte": " aux terrains* ou parties de terrains* bordés par un filet de couleur* jouxtant un espace inclus dans la zone UV, grevé d’un emplacement réservé pour espace vert ou soumis à l’une des prescriptions localisées régies par les sous-sections UG.4.3.4 à UG.4.3.7 (EVP, ELPV, JPP, EAL…",
+      "page": 72
+     },
+     {
+      "type": "graphique",
+      "texte": "2° Gabarit-enveloppe* en bordure des voies non bordées de filets de couleur* aux documents graphiques du règlement",
+      "page": 72
+     },
+     {
+      "type": "alternative",
+      "texte": "Exception chiffrée : 37 m — À l’intérieur du périmètre de HMC (M10AB) situé entre la rue Julie Daubié, la rue Louise Bourgeois, l’avenue de France et l’extension future de la place Farhat Hached, l’emprise au sol* des parties d…",
+      "page": 71
+     },
+     {
+      "type": "alternative",
+      "texte": "Exception chiffrée : 3 m —  les dispositifs destinés à économiser ou récupérer de l’énergie ou à produire de l’énergie renouvelable, tels que les panneaux solaires thermiques ou photovoltaïques, éoliennes, toitures ou façades…",
+      "page": 82
+     },
+     {
+      "type": "alternative",
+      "texte": "Exception chiffrée : 4 m —  les serres et locaux agricoles relevant de la sous-destination* Exploitation agricole et les équipements ou installations affectés à l’agriculture urbaine, dans la limite de 4 mètres au-delà de la …",
+      "page": 82
+     }
+    ],
+    "theme_origine": "titre"
+   },
+   {
+    "cle": "recul_voie_m",
+    "libelle": "Recul par rapport aux voies et emprises publiques",
+    "unite": "m",
+    "valeur": 0,
+    "mesure": "à l’alignement",
+    "statut": "a_verifier",
+    "formule": null,
+    "citation": {
+     "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+     "article": "§ UG.3.1.1 — Implantation des constructions par rapport aux voies*",
+     "page": 61,
+     "extrait": "En bordure de voie*, le nu extérieur de la façade* de toute construction doit être implanté à la limite de la voie* ou, le cas échéant, à l’emplacement du filet de couleur* figurant aux documents graphiques du règlement.",
+     "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=61"
+    },
+    "valeurs": [
+     {
+      "valeur": 0,
+      "mesure": "à l’alignement",
+      "secteur": null,
+      "bande": null,
+      "citation": {
+       "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+       "article": "§ UG.3.1.1 — Implantation des constructions par rapport aux voies*",
+       "page": 61,
+       "extrait": "En bordure de voie*, le nu extérieur de la façade* de toute construction doit être implanté à la limite de la voie* ou, le cas échéant, à l’emplacement du filet de couleur* figurant aux documents graphiques du règlement.",
+       "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=61"
+      }
+     }
+    ],
+    "autres_secteurs": [],
+    "conditions": [
+     {
+      "type": "renvoi",
+      "texte": "1° Dispositions générales",
+      "page": 61
+     },
+     {
+      "type": "graphique",
+      "texte": "En bordure de voie*, le nu extérieur de la façade* de toute construction doit être implanté à la limite de la voie* ou, le cas échéant, à l’emplacement du filet de couleur* figurant aux documents graphiques du règlement.",
+      "page": 61
+     },
+     {
+      "type": "alternative",
+      "texte": "Une implantation en retrait peut toutefois être admise, au sol ou en étage, pour maintenir, requalifier ou créer des espaces libres et des espaces végétalisés, pour végétaliser le bâti, pour améliorer l’insertion urbaine et paysagère de la construction ou pour permettre l’expres…",
+      "page": 61
+     },
+     {
+      "type": "graphique",
+      "texte": " en bordure du boulevard périphérique, de ses bretelles ou des voies* adjacentes, à l’exception des terrains* situés dans le secteur des abords du boulevard périphérique délimité aux documents graphiques du règlement dans lequel l’implantation des constructions est régie par le…",
+      "page": 61
+     },
+     {
+      "type": "alternative",
+      "texte": "Exception chiffrée : 3 m — Dans ces cas, l’implantation de la construction ou d’une partie de la construction à au moins 3 mètres de l’axe de la voie* peut être imposée.",
+      "page": 62
+     },
+     {
+      "type": "alternative",
+      "texte": "Exception chiffrée : 0 m — Dans le secteur Porte de Versailles, par exception aux dispositions du paragraphe 1° ci-avant, les constructions doivent être implantées à la limite de la voie*.",
+      "page": 63
+     },
+     {
+      "type": "alternative",
+      "texte": "Exception chiffrée : 6 m —  un retrait de 6 mètres minimum est exigé en bordure de l’esplanade Nord indiquée comme voie* aux documents graphiques du règlement, à l’entrée du Parc des Expositions ;",
+      "page": 63
+     }
+    ],
+    "theme_origine": "titre"
+   },
+   {
+    "cle": "recul_limites_m",
+    "libelle": "Retrait par rapport aux limites séparatives",
+    "unite": "m",
+    "valeur": null,
+    "mesure": null,
+    "statut": "ambigue",
+    "formule": null,
+    "citation": {
+     "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+     "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+     "page": 63,
+     "extrait": "Dans la bande de constructibilité principale*, les constructions doivent en principe être implantées en limite séparative*.",
+     "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=63"
+    },
+    "valeurs": [
+     {
+      "valeur": 0,
+      "mesure": "en limite séparative",
+      "secteur": null,
+      "bande": "principale",
+      "citation": {
+       "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+       "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+       "page": 63,
+       "extrait": "Dans la bande de constructibilité principale*, les constructions doivent en principe être implantées en limite séparative*.",
+       "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=63"
+      }
+     },
+     {
+      "valeur": 6,
+      "mesure": null,
+      "secteur": null,
+      "bande": null,
+      "citation": {
+       "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+       "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+       "page": 64,
+       "extrait": "Lorsqu’une façade* à édifier en vis-à-vis d’une limite séparative* comporte une ou plusieurs baies* constituant l’éclairement premier de pièces principales*, le nu extérieur de la façade* doit, au droit de cette baie ou de ces baies, et sur une largeur minimale de 4 mètres, être implanté à une dist…",
+       "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=64"
+      }
+     },
+     {
+      "valeur": 3,
+      "mesure": null,
+      "secteur": null,
+      "bande": null,
+      "citation": {
+       "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+       "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+       "page": 64,
+       "extrait": "Lorsqu’une façade* à édifier en vis-à-vis d’une limite séparative* comporte une ou plusieurs baies* dont aucune ne constitue l’éclairement premier d’une pièce principale*, le nu extérieur de la façade* doit, au droit de cette baie ou de ces baies, être implanté à une distance minimale de 3 mètres p…",
+       "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=64"
+      }
+     },
+     {
+      "valeur": 3,
+      "mesure": null,
+      "secteur": null,
+      "bande": null,
+      "citation": {
+       "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+       "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+       "page": 64,
+       "extrait": "En cas d’implantation en retrait, le nu extérieur de la façade* doit être implanté à une distance minimale de 3 mètres par rapport à la limite séparative*.",
+       "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=64"
+      }
+     },
+     {
+      "valeur": 6,
+      "mesure": null,
+      "secteur": null,
+      "bande": null,
+      "citation": {
+       "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+       "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+       "page": 65,
+       "extrait": "Lorsqu’il est fait application des dispositions de la sous-section UG.3.3.5 (terrains situés en limite d’équipement sportif de plein air, parc, jardin ou cimetière), le nu extérieur des façades* doit être implanté, que celles-ci comportent ou non des baies, à une distance minimale de 6 mètres par r…",
+       "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=65"
+      }
+     }
+    ],
+    "autres_secteurs": [],
+    "conditions": [
+     {
+      "type": "renvoi",
+      "texte": "1° Dispositions générales",
+      "page": 63
+     },
+     {
+      "type": "alternative",
+      "texte": "Dans la bande de constructibilité principale* ou au-delà, une implantation en retrait peut toutefois être admise pour maintenir, requalifier ou créer des espaces libres ou pour créer ou renforcer une continuité écologique, paysagère ou visuelle vers un espace libre intérieur.",
+      "page": 63
+     },
+     {
+      "type": "alternative",
+      "texte": "Les changements de destinations* ou de sous-destinations* de locaux non conformes à cette disposition peuvent être admis à condition qu’ils présentent des conditions d’hygiène, de sécurité et d’éclairement satisfaisantes et, s’ils relèvent de la destination* Habitation, réponden…",
+      "page": 64
+     },
+     {
+      "type": "graphique",
+      "texte": "Sur les terrains* comportant l’indication d’une ECM aux documents graphiques du règlement, les constructions doivent s’inscrire dans les limites de l’ECM.",
+      "page": 65
+     },
+     {
+      "type": "alternative",
+      "texte": "Toutefois, les dispositions des paragraphes 1° à 5° s’appliquent dans les secteurs de Maisons et villas SMV 16-31 (Villa de Montmorency) et SMV 17-04 (Villa des Ternes), à l’exception du premier alinéa du paragraphe 1°.",
+      "page": 65
+     },
+     {
+      "type": "alternative",
+      "texte": "Exception chiffrée : 3 m — En cas d’implantation en retrait, le nu extérieur de la façade* doit être implanté à une distance minimale de 3 mètres par rapport à la limite séparative*.",
+      "page": 65
+     },
+     {
+      "type": "alternative",
+      "texte": "Exception chiffrée : 2 m — Dans le secteur Clichy-Batignolles, par exception aux dispositions du paragraphe 7° ci-avant, lorsqu’il est fait application de la sous-section UG.3.3.5 (terrains situés en limite d’équipement sporti…",
+      "page": 66
+     },
+     {
+      "type": "alternative",
+      "texte": "Exception chiffrée : 2 m —  le nu extérieur des façades* en vis-à-vis du square Charles Hermite, qu’elles comportent ou non des baies, doit être implanté à une distance minimale de 2 mètres par rapport à la limite séparative*…",
+      "page": 66
+     }
+    ],
+    "theme_origine": "titre"
+   }
+  ],
+  "contraintes_graphiques": [
+   {
+    "nature": "Hauteur reportée au plan",
+    "libelle": "Hauteur plafond",
+    "portee": "surfacique",
+    "codes": "39 / 02",
+    "texte": null,
+    "emplacement_reserve": null,
+    "valeur": null,
+    "statut": "au_plan",
+    "renvoi": "reporté au document graphique, valeur à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "document": {
+     "nom": "75056_reglement_graphique_0_20260616.pdf",
+     "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+    },
+    "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+   },
+   {
+    "nature": "Prescription",
+    "libelle": "Secteur d'encadrement de l'hébergement touristique",
+    "portee": "surfacique",
+    "codes": "99 / 01",
+    "texte": null,
+    "emplacement_reserve": null,
+    "valeur": null,
+    "statut": "sans_valeur",
+    "renvoi": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "document": {
+     "nom": "75056_reglement_graphique_0_20260616.pdf",
+     "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+    },
+    "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+   },
+   {
+    "nature": "Protection patrimoniale ou paysagère",
+    "libelle": "Sous-secteur de maintien des constinuités écologiques",
+    "portee": "surfacique",
+    "codes": "42 / 00",
+    "texte": null,
+    "emplacement_reserve": null,
+    "valeur": null,
+    "statut": "sans_valeur",
+    "renvoi": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "document": {
+     "nom": "75056_reglement_graphique_0_20260616.pdf",
+     "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+    },
+    "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+   },
+   {
+    "nature": "Prescription",
+    "libelle": "Zone de déficit en logement social",
+    "portee": "surfacique",
+    "codes": "17 / 00",
+    "texte": null,
+    "emplacement_reserve": null,
+    "valeur": null,
+    "statut": "sans_valeur",
+    "renvoi": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "document": {
+     "nom": "75056_reglement_graphique_0_20260616.pdf",
+     "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+    },
+    "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+   },
+   {
+    "nature": "Prescription",
+    "libelle": "Voie publique ou privée",
+    "portee": "surfacique",
+    "codes": "24 / 00",
+    "texte": null,
+    "emplacement_reserve": null,
+    "valeur": null,
+    "statut": "sans_valeur",
+    "renvoi": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "document": {
+     "nom": "75056_reglement_graphique_0_20260616.pdf",
+     "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+    },
+    "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+   },
+   {
+    "nature": "Prescription",
+    "libelle": "Secteur soumis à l'article UG.1.4.1",
+    "portee": "surfacique",
+    "codes": "36 / 00",
+    "texte": null,
+    "emplacement_reserve": null,
+    "valeur": null,
+    "statut": "sans_valeur",
+    "renvoi": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "document": {
+     "nom": "75056_reglement_graphique_0_20260616.pdf",
+     "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+    },
+    "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+   },
+   {
+    "nature": "Hauteur reportée au plan",
+    "libelle": "Gabarits-enveloppes",
+    "portee": "linéaire",
+    "codes": "40 / 02",
+    "texte": null,
+    "emplacement_reserve": null,
+    "valeur": null,
+    "statut": "au_plan",
+    "renvoi": "reporté au document graphique, valeur à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "document": {
+     "nom": "75056_reglement_graphique_0_20260616.pdf",
+     "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+    },
+    "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+   }
+  ],
+  "risques": [
+   {
+    "sujet": "sup",
+    "libelle": "Servitudes d'utilité publique (SUP)",
+    "statut": "constate",
+    "detail": "5 servitude(s) publiée(s) : AC1 — Eglise Saint-Ambroise ; AC1 — Boulangerie ; AC2 — Ensemble urbain à Paris ; AC1 — Fontaine de la Roquette ; AC1 — Maison.",
+    "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:34.686Z",
+    "avertissement": "Le Géoportail de l'urbanisme n'est pas exhaustif : une absence de résultat ne prouve pas l'absence de servitude."
+   },
+   {
+    "sujet": "ppri",
+    "libelle": "Plan de prévention du risque inondation (PPRI)",
+    "statut": "non_verifie",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque non Connu » (commune : « Risque Existant »).",
+    "source": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:34.686Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "pprn",
+    "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+    "statut": "non_verifie",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "source": "Géorisques — BD GASPAR",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:34.686Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "pprt",
+    "libelle": "Plan de prévention des risques technologiques (PPRT)",
+    "statut": "non_verifie",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "source": "Géorisques — BD GASPAR",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:34.686Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "argiles",
+    "libelle": "Retrait-gonflement des argiles",
+    "statut": "non_verifie",
+    "detail": "Donnée non renvoyée par Géorisques pour ce point.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:34.686Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "sismicite",
+    "libelle": "Zonage sismique",
+    "statut": "constate",
+    "detail": "Zone de sismicité 1 (1 - TRES FAIBLE).",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:34.686Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "radon",
+    "libelle": "Potentiel radon",
+    "statut": "constate",
+    "detail": "Potentiel radon : catégorie 1.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:34.686Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "abf_mh",
+    "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+    "statut": "constate",
+    "detail": "Servitude patrimoniale publiée : AC1 — Eglise Saint-Ambroise ; AC1 — Boulangerie ; AC2 — Ensemble urbain à Paris ; AC1 — Fontaine de la Roquette ; AC1 — Maison. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre ; site inscrit : avis simple de l’ABF (accord requis pour une démolition) ; site classé : autorisation spéciale. PDA, covisibilité et nature du site : à vérifier auprès de l’UDAP.",
+    "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:34.686Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "sols_pollues",
+    "libelle": "Sites et sols pollués (SIS, anciens sites)",
+    "statut": "non_verifie",
+    "detail": "Donnée non renvoyée par Géorisques pour ce point.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:34.686Z",
+    "avertissement": null
+   }
+  ],
+  "enveloppe": {
+   "statut": "partielle",
+   "surface_terrain_m2": 184,
+   "source_surface": "contenance cadastrale",
+   "recul_applique_m": 6,
+   "emprise_max_m2": 0,
+   "emprise_limitante": "Reculs : 0 m sur la façade sur rue (Rue Sedaine) ; 6 m sur les autres limites",
+   "emprise_candidats": [
+    {
+     "regle": "Reculs : 0 m sur la façade sur rue (Rue Sedaine) ; 6 m sur les autres limites",
+     "valeur": 0,
+     "detail": "surface restant à l’intérieur des reculs, façade sur rue identifiée (terrain concave : mesurée sur une grille de 0.25 m)"
+    }
+   ],
+   "hauteur_max_m": null,
+   "hauteur_limitante": null,
+   "hauteur_candidats": [],
+   "niveaux": null,
+   "surface_plancher_brute_m2": null,
+   "explications": [
+    "L'emprise bâtie est plafonnée à 0 m² par la règle « Reculs : 0 m sur la façade sur rue (Rue Sedaine) ; 6 m sur les autres limites »."
+   ],
+   "hypotheses": [
+    "Façade sur rue identifiée (1 arête(s), Rue Sedaine) : recul sur voie appliqué à la façade, retrait sur limites aux autres arêtes.",
+    "Terrain concave : la surface à l'intérieur des reculs est mesurée sur une grille de 0.25 m (distance à chaque limite) ; le contour de cette zone n'est pas tracé (aucun polygone transmis au Studio).",
+    "Recul sur voie : valeur citée, à vérifier (renvoi).",
+    "Recul aux limites : plusieurs valeurs citées (0 ; 6 ; 3 m) : la plus restrictive est retenue par prudence."
+   ],
+   "manquants": [
+    "emprise au sol maximale",
+    "pleine terre minimale",
+    "implantation en limite séparative prévue par le règlement (0 m cité, p. 63) : le retrait le plus fort, retenu par prudence, MINORE l'enveloppe",
+    "hauteur : « Hauteur plafond » reportée au document graphique (valeur à lire sur le plan) et règle écrite non univoque — hauteur non calculée",
+    "bandes de constructibilité : enveloppe non calculée"
+   ],
+   "facade": {
+    "aretes": [
+     9
+    ],
+    "voie": "Rue Sedaine",
+    "largeur_voie_m": 11.8,
+    "methode_largeur": "alignement_oppose_cadastre",
+    "segments": [
+     [
+      [
+       2.3790938,
+       48.8590375
+      ],
+      [
+       2.3789856,
+       48.8589837
+      ]
+     ]
+    ]
+   },
+   "reculs": {
+    "voie_m": 0,
+    "limites_m": 6,
+    "mode": "facade_identifiee"
+   },
+   "bandes": [],
+   "hauteur_voie": null,
+   "polygone": null
+  },
+  "non_resolues": [
+   {
+    "sujet": "Hauteur maximale",
+    "raison": "plusieurs valeurs applicables (15 ; 28 m) selon la situation : à trancher sur le terrain",
+    "page": 69,
+    "article": "§ UG.3.2.1 — Limitation générale des hauteurs",
+    "extrait": "Au-delà de la bande de constructibilité principale*, la hauteur des constructions est limitée à 15 mètres à partir de la surface de nivellement* de l’îlot."
+   },
+   {
+    "sujet": "Emprise au sol maximale",
+    "raison": "article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte",
+    "page": 68,
+    "article": "§ UG.3.1.4 — Emprise au sol* et emprise géométrique* des constructions",
+    "extrait": "UG.3.1.4 Emprise au sol* et emprise géométrique* des constructions 1° Terrains* concernés par une emprise constructible maximale (ECM) Le coefficient d’emprise au sol* des constructions indiqué le ca…"
+   },
+   {
+    "sujet": "Recul par rapport aux voies et emprises publiques",
+    "raison": "renvoi au document graphique : pièce non lue par Mimmoza",
+    "page": 61,
+    "article": "§ UG.3.1.1 — Implantation des constructions par rapport aux voies*",
+    "extrait": "En bordure de voie*, le nu extérieur de la façade* de toute construction doit être implanté à la limite de la voie* ou, le cas échéant, à l’emplacement du filet de couleur* figurant aux documents gra…"
+   },
+   {
+    "sujet": "Retrait par rapport aux limites séparatives",
+    "raison": "plusieurs valeurs applicables (0 ; 6 ; 3 m) selon la situation : à trancher sur le terrain",
+    "page": 63,
+    "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+    "extrait": "Dans la bande de constructibilité principale*, les constructions doivent en principe être implantées en limite séparative*."
+   },
+   {
+    "sujet": "Pleine terre minimale",
+    "raison": "article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte",
+    "page": 93,
+    "article": "§ UG.4 — ESPACES LIBRES, VÉGÉTALISATION DES ABORDS DES",
+    "extrait": "UG.4 ESPACES LIBRES, VÉGÉTALISATION DES ABORDS DES CONSTRUCTIONS ET DU BÂTI"
+   },
+   {
+    "sujet": "Stationnement (places par logement)",
+    "raison": "article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte",
+    "page": 113,
+    "article": "§ UG.7 — DESSERTE, STATIONNEMENT",
+    "extrait": "UG.7 DESSERTE, STATIONNEMENT UG.7.1 Desserte des constructions UG.7.1.1 Voies* de desserte Pour être constructible, un terrain* doit avoir accès à une voie* publique ou privée, soit directement, soit…"
+   },
+   {
+    "sujet": "Document graphique cité par le règlement",
+    "raison": "le règlement renvoie au plan : valeurs ou périmètres à lire sur le document graphique (§ UG.3 — IMPLANTATION, HAUTEUR ET VOLUMÉTRIE DES, § UG.3.1.1 — Implantation des constructions par rapport aux voies*, § UG.3.1.2 — Implantation des constructions par rapport aux limites sépar, § UG.3.1.3 — Implantation des constructions en vis-à-vis sur un même terr, § UG.3.1.4 — Emprise au sol* et emprise géométrique* des constructions, § UG.3.2.1 — Limitation générale des hauteurs ; p. 16, 18, 55, 61, 62, 63, 65, 67, 68, 69, 70, 71, 72, 73, 80, 81, 94, 103, 104, 105, 114, 115)",
+    "page": 55,
+    "article": "§ UG.3 — IMPLANTATION, HAUTEUR ET VOLUMÉTRIE DES",
+    "extrait": "Les clôtures jouxtant une emprise comportant aux documents graphiques du règlement un Espace vert protégé (EVP) ou un Espace libre protégé à végétaliser (ELPV) doivent être à claire-voie."
+   },
+   {
+    "sujet": "OAP cité par le règlement",
+    "raison": "orientation d’aménagement et de programmation non lue : vérifier si la parcelle est dans son périmètre (§ UG.4.1.1 — Surface des espaces libres de construction*, § UG.7 — DESSERTE, STATIONNEMENT, § UG.7.2.1 — Stationnement des véhicules motorisés ; p. 16, 94, 95, 113, 114)",
+    "page": 94,
+    "article": "§ UG.4.1.1 — Surface des espaces libres de construction*",
+    "extrait": " sur les terrains* grevés d’un emplacement réservé pour équipement, d’un périmètre de localisation d’équipement ou d’un équipement dont la programmation est mentionnée par une OAP sectorielle (texte…"
+   },
+   {
+    "sujet": "Hauteur reportée au plan : Hauteur plafond",
+    "raison": "reporté au document graphique, valeur à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Prescription : Secteur d'encadrement de l'hébergement touristique",
+    "raison": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Protection patrimoniale ou paysagère : Sous-secteur de maintien des constinuités écologiques",
+    "raison": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Prescription : Zone de déficit en logement social",
+    "raison": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Prescription : Voie publique ou privée",
+    "raison": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Prescription : Secteur soumis à l'article UG.1.4.1",
+    "raison": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Hauteur reportée au plan : Gabarits-enveloppes",
+    "raison": "reporté au document graphique, valeur à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Plan de prévention du risque inondation (PPRI)",
+    "raison": "non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque non Connu » (commune : « Risque Existant »).",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+    "raison": "non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Plan de prévention des risques technologiques (PPRT)",
+    "raison": "non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Retrait-gonflement des argiles",
+    "raison": "non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Sites et sols pollués (SIS, anciens sites)",
+    "raison": "non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "OAP",
+    "raison": "OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (75056_oap_1_20260616.pdf, 75056_oap_2_20260616.pdf, 75056_oap_3_20260616.pdf)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   }
+  ],
+  "sources": [
+   {
+    "nom": "Plan local d'urbanisme (PLU) (75056_PLU_20260616)",
+    "date": "2026-06-16",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf"
+   },
+   {
+    "nom": "Géoportail de l'urbanisme — zonage et prescriptions (API Carto IGN)",
+    "date": "2026-12-02",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=2.379000&lat=48.859000&zoom=18"
+   },
+   {
+    "nom": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géorisques — BD GASPAR",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géorisques (API publique)",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géoportail de l'urbanisme — API GPU (liste des documents de la partition, détails du document)",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "BD TOPO® (IGN) — tronçons de route ; API Carto cadastre (IGN) — parcelles voisines",
+    "date": "2026-12-02",
+    "url": null
+   }
+  ],
+  "mention": "Synthèse INDICATIVE établie automatiquement par Mimmoza à partir de sources publiques, à la date indiquée. Elle ne vaut ni certificat d'urbanisme, ni instruction d'une autorisation, ni avis de conformité : un professionnel (architecte, géomètre, juriste en urbanisme) et le service instructeur de la commune font foi.",
+  "procedures": {
+   "statut": "lue",
+   "en_vigueur": {
+    "id": "ab895285a1be6ca045127a6bb628cfaa",
+    "nom": "75056_PLU_20260616",
+    "type": "PLU",
+    "date_approbation": "2026-06-16",
+    "mise_en_ligne": "2026-06-23",
+    "statut": "document.production",
+    "statut_juridique": "APPROVED",
+    "statut_effectif": "EN_VIGUEUR",
+    "procedure": null,
+    "titre": "Plan Local d'Urbanisme (PLU) de la commune de PARIS",
+    "producteur": "Direction de l'Urbanisme de la Ville de Paris, 121 avenue de France, CS 51388, 75639 PARIS CEDEX 13"
+   },
+   "historique": [
+    {
+     "id": "ab895285a1be6ca045127a6bb628cfaa",
+     "nom": "75056_PLU_20260616",
+     "type": "PLU",
+     "date_approbation": "2026-06-16",
+     "mise_en_ligne": "2026-06-23",
+     "statut": "document.production",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "EN_VIGUEUR"
+    },
+    {
+     "id": "29b89f23c2ea085d0ea7706d42254ce2",
+     "nom": "75056_PLU_20251219",
+     "type": "PLU",
+     "date_approbation": "2025-12-19",
+     "mise_en_ligne": "2026-01-09",
+     "statut": "document.lost",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": null
+    },
+    {
+     "id": "8441b4df2e22330095b8927eefa58d26",
+     "nom": "75056_PLU_20251017",
+     "type": "PLU",
+     "date_approbation": "2025-10-17",
+     "mise_en_ligne": "2025-11-19",
+     "statut": "document.deleted",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "ARCHIVE"
+    },
+    {
+     "id": "4a02192762e3f46a75fe0f69f31c2bf2",
+     "nom": "75056_PLU_20241120",
+     "type": "PLU",
+     "date_approbation": "2024-11-20",
+     "mise_en_ligne": "2024-11-29",
+     "statut": "document.deleted",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "ARCHIVE"
+    },
+    {
+     "id": "048baf0750b3de3650b7d0cf81c530ce",
+     "nom": "75056_PLU_20240722",
+     "type": "PLU",
+     "date_approbation": "2024-07-22",
+     "mise_en_ligne": "2024-09-02",
+     "statut": "document.deleted",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "ARCHIVE"
+    },
+    {
+     "id": "f803290b0c5b93d1bc79027c77f26a84",
+     "nom": "75056_PLU_20221124",
+     "type": "PLU",
+     "date_approbation": "2022-11-24",
+     "mise_en_ligne": "2023-01-30",
+     "statut": "document.deleted",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "ARCHIVE"
+    },
+    {
+     "id": "f8abb1b3f09565cc38ce369286bf9ad5",
+     "nom": "75056_PLU_20221011",
+     "type": "PLU",
+     "date_approbation": "2022-10-11",
+     "mise_en_ligne": "2022-12-09",
+     "statut": "document.deleted",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "ARCHIVE"
+    },
+    {
+     "id": "0aecc1ad751be1e497586c82b1d199e8",
+     "nom": "75056_PLU_20220218",
+     "type": "PLU",
+     "date_approbation": "2022-02-18",
+     "mise_en_ligne": "2022-03-27",
+     "statut": "document.deleted",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "ARCHIVE"
+    },
+    {
+     "id": "c507e9232a1a771e58fcebf9d49d316a",
+     "nom": "75056_PLU_20210202",
+     "type": "PLU",
+     "date_approbation": "2021-02-02",
+     "mise_en_ligne": "2021-03-13",
+     "statut": "document.deleted",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "ARCHIVE"
+    },
+    {
+     "id": "6f9a370561313132d0b022b5cdb0859e",
+     "nom": "75056_PLU_20201215",
+     "type": "PLU",
+     "date_approbation": "2020-12-15",
+     "mise_en_ligne": "2021-01-28",
+     "statut": "document.deleted",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "ARCHIVE"
+    },
+    {
+     "id": "8312b3c39ec973207412f64056f07a33",
+     "nom": "75056_PLU_20201006",
+     "type": "PLU",
+     "date_approbation": "2020-10-06",
+     "mise_en_ligne": "2020-12-29",
+     "statut": "document.deleted",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "ARCHIVE"
+    },
+    {
+     "id": "555e71851b34fbd14d05c779f6d969cb",
+     "nom": "75056_PLU_20191231",
+     "type": "PLU",
+     "date_approbation": "2019-12-31",
+     "mise_en_ligne": "2020-02-25",
+     "statut": "document.deleted",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "ARCHIVE"
+    },
+    {
+     "id": "d239d3132bc1fedaa36e86eea095e99e",
+     "nom": "75056_PLU_20191001",
+     "type": "PLU",
+     "date_approbation": "2019-10-01",
+     "mise_en_ligne": "2019-12-24",
+     "statut": "document.deleted",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "ARCHIVE"
+    }
+   ],
+   "en_cours": [],
+   "alertes": [],
+   "informations": [
+    "Dernière évolution publiée : 75056_PLU_20260616 (approbation du 16/06/2026) ; version précédente : 75056_PLU_20251219."
+   ],
+   "limite": "Liste des versions PUBLIÉES au Géoportail de l'urbanisme : une modification, une révision ou une mise en compatibilité prescrite mais pas encore publiée n'y figure pas. Vérifier en mairie (ou auprès de l'intercommunalité) les procédures en cours.",
+   "source": "Géoportail de l'urbanisme — API GPU (liste des documents de la partition, détails du document)"
+  },
+  "oap": [
+   {
+    "titre": "Pièce OAP du document : 75056_oap_1_20260616.pdf",
+    "origine": "piece_ecrite",
+    "statut": "titre_et_lien",
+    "pieces": [
+     {
+      "nom": "75056_oap_1_20260616.pdf",
+      "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_oap_1_20260616.pdf",
+      "pages": []
+     }
+    ],
+    "orientations": [],
+    "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_oap_1_20260616.pdf",
+    "note": "Aucun périmètre d'OAP publié au GPU sur la parcelle. Une absence de périmètre n'exclut pas une OAP sectorielle non numérisée, et les OAP THÉMATIQUES (trame verte, mobilité, patrimoine…) s'appliquent à tout le territoire : vérifier la pièce."
+   },
+   {
+    "titre": "Pièce OAP du document : 75056_oap_2_20260616.pdf",
+    "origine": "piece_ecrite",
+    "statut": "titre_et_lien",
+    "pieces": [
+     {
+      "nom": "75056_oap_2_20260616.pdf",
+      "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_oap_2_20260616.pdf",
+      "pages": []
+     }
+    ],
+    "orientations": [],
+    "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_oap_2_20260616.pdf",
+    "note": "Aucun périmètre d'OAP publié au GPU sur la parcelle. Une absence de périmètre n'exclut pas une OAP sectorielle non numérisée, et les OAP THÉMATIQUES (trame verte, mobilité, patrimoine…) s'appliquent à tout le territoire : vérifier la pièce."
+   },
+   {
+    "titre": "Pièce OAP du document : 75056_oap_3_20260616.pdf",
+    "origine": "piece_ecrite",
+    "statut": "titre_et_lien",
+    "pieces": [
+     {
+      "nom": "75056_oap_3_20260616.pdf",
+      "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_oap_3_20260616.pdf",
+      "pages": []
+     }
+    ],
+    "orientations": [],
+    "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_oap_3_20260616.pdf",
+    "note": "Aucun périmètre d'OAP publié au GPU sur la parcelle. Une absence de périmètre n'exclut pas une OAP sectorielle non numérisée, et les OAP THÉMATIQUES (trame verte, mobilité, patrimoine…) s'appliquent à tout le territoire : vérifier la pièce."
+   }
+  ],
+  "voirie": {
+   "statut": "identifiee",
+   "facades": [
+    {
+     "arete": 9,
+     "longueur_m": 9.9,
+     "voie": "Rue Sedaine",
+     "nature": "Route à 1 chaussée",
+     "largeur_chaussee_m": 4,
+     "distance_axe_m": 6.4,
+     "largeur_alignements_m": 11.8,
+     "methode_largeur": "alignement_oppose_cadastre",
+     "largeur_retenue_m": 11.8
+    }
+   ],
+   "principale": 9,
+   "hypotheses": [
+    "Façade sur rue : arête du contour cadastral dont le milieu est à moins de (demi-chaussée + 8 m) d'un axe de route BD TOPO sensiblement parallèle (≤ 30°) ; sentiers, escaliers, tronçons fictifs ou souterrains exclus.",
+    "Largeur de voie : distance perpendiculaire du milieu de la façade à la première limite d’une autre parcelle au-delà de l’axe (alignement opposé estimé au cadastre) ; à défaut, largeur de chaussée BD TOPO, qui MINORE la largeur entre alignements."
+   ],
+   "source": "BD TOPO® (IGN) — tronçons de route ; API Carto cadastre (IGN) — parcelles voisines"
+  },
+  "gabarit": {
+   "bandes": [
+    {
+     "nom": "unique",
+     "profondeur_m": 18,
+     "hauteur_max_m": null,
+     "hauteur_au_dela_m": null,
+     "citation": {
+      "document": "Plan local d'urbanisme (PLU)",
+      "article": "§ UG.3.2.1 — Limitation générale des hauteurs",
+      "page": 70,
+      "extrait": "Dans le secteur Didot-Mariniers, en limite de la promenade plantée, dans une bande de 18 mètres de profondeur, les dispositions du paragraphe 2° ci-avant ne s’appliquent pas.",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=70"
+     }
+    },
+    {
+     "nom": "unique",
+     "profondeur_m": 20,
+     "hauteur_max_m": null,
+     "hauteur_au_dela_m": null,
+     "citation": {
+      "document": "Plan local d'urbanisme (PLU)",
+      "article": "§ UG.3.2.1 — Limitation générale des hauteurs",
+      "page": 70,
+      "extrait": " en limite du square Charles Hermite et des terrains de sport, dans une bande de 20 mètres de profondeur ;",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=70"
+     }
+    },
+    {
+     "nom": "unique",
+     "profondeur_m": 26,
+     "hauteur_max_m": null,
+     "hauteur_au_dela_m": null,
+     "citation": {
+      "document": "Plan local d'urbanisme (PLU)",
+      "article": "§ UG.3.2.1 — Limitation générale des hauteurs",
+      "page": 70,
+      "extrait": " en limite du parc, dans une bande de 26 mètres de profondeur.",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=70"
+     }
+    }
+   ],
+   "hauteur_voie": null,
+   "alternatives": []
+  },
+  "enveloppe_studio": {
+   "nature": "estime",
+   "calculeLe": "2026-12-02T12:50:34.686Z",
+   "zone": "UG",
+   "statut": "partielle",
+   "emprise": null,
+   "empriseMaxM2": 0,
+   "hauteurMaxM": null,
+   "niveauxMax": null,
+   "reculs": {
+    "voieM": 0,
+    "limitesM": 6,
+    "mode": "facade_identifiee"
+   },
+   "facade": [
+    [
+     {
+      "lon": 2.3790938,
+      "lat": 48.8590375
+     },
+     {
+      "lon": 2.3789856,
+      "lat": 48.8589837
+     }
+    ]
+   ],
+   "bandes": [],
+   "sources": [
+    {
+     "documentId": "75056_PLU_20260616",
+     "intitule": "Plan local d'urbanisme (PLU) (75056_PLU_20260616)",
+     "article": "§ UG.3.2.1 — Limitation générale des hauteurs",
+     "extrait": "Au-delà de la bande de constructibilité principale*, la hauteur des constructions est limitée à 15 mètres à partir de la surface de nivellement* de l’îlot.",
+     "page": 69,
+     "date": "2026-06-16"
+    },
+    {
+     "documentId": "75056_PLU_20260616",
+     "intitule": "Plan local d'urbanisme (PLU) (75056_PLU_20260616)",
+     "article": "§ UG.3.1.1 — Implantation des constructions par rapport aux voies*",
+     "extrait": "En bordure de voie*, le nu extérieur de la façade* de toute construction doit être implanté à la limite de la voie* ou, le cas échéant, à l’emplacement du filet de couleur* figurant aux documents graphiques du règlement.",
+     "page": 61,
+     "date": "2026-06-16"
+    },
+    {
+     "documentId": "75056_PLU_20260616",
+     "intitule": "Plan local d'urbanisme (PLU) (75056_PLU_20260616)",
+     "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+     "extrait": "Dans la bande de constructibilité principale*, les constructions doivent en principe être implantées en limite séparative*.",
+     "page": 63,
+     "date": "2026-06-16"
+    }
+   ],
+   "avertissements": [
+    "Enveloppe INDICATIVE calculée par Mimmoza (synthèse d’urbanisme) : plafond théorique sous hypothèses, ni projet ni avis de conformité.",
+    "L'emprise bâtie est plafonnée à 0 m² par la règle « Reculs : 0 m sur la façade sur rue (Rue Sedaine) ; 6 m sur les autres limites ».",
+    "Non pris en compte : emprise au sol maximale",
+    "Non pris en compte : pleine terre minimale",
+    "Non pris en compte : implantation en limite séparative prévue par le règlement (0 m cité, p. 63) : le retrait le plus fort, retenu par prudence, MINORE l'enveloppe",
+    "Non pris en compte : hauteur : « Hauteur plafond » reportée au document graphique (valeur à lire sur le plan) et règle écrite non univoque — hauteur non calculée",
+    "Non pris en compte : bandes de constructibilité : enveloppe non calculée",
+    "21 point(s) non résolu(s) à vérifier par un professionnel."
+   ],
+   "indicatif": true
+  }
+ },
+ "ecarts_au_chemin_du_chat": [
+  "Collecte antérieure à URBA-3 : PPR (GASPAR v1 pprn / pprt / pprm) non collectés — relancer la collecte.",
+  "risques-v1 : score global non rejoué (non utilisé par la synthèse)."
+ ]
+}

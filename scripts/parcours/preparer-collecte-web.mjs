@@ -15,8 +15,10 @@
 //   (urbanisme/, georisques/, cadastre/), au même format que preparer-fixtures.mjs.
 //
 // Usage :
-//   node scripts/parcours/preparer-collecte-web.mjs --dossier <rejeu> --urba <_urba-reel>
-//   node scripts/parcours/preparer-collecte-web.mjs --figer <rejeu> [--code "<branche> <commit>"]
+//   node scripts/parcours/preparer-collecte-web.mjs --dossier <rejeu> --urba <_urba-reel> [--idu <idu1,idu2…>]
+//   node scripts/parcours/preparer-collecte-web.mjs --figer <rejeu> [--code "<branche> <commit>"] [--idu <idu1,idu2…>]
+// PARCOURS-BANC-4 : --idu choisit les parcelles (par défaut celles de PARCOURS-BANC-2, IDU_WEB) ; collectes web du
+//   09/12/2026 ajoutées : Marseille 4e 132048180E0219, Saint-Pierre-des-Corps 37233000BC0187, Castelnau-le-Lez 34057000CM0412.
 // Aucun réseau, aucun modèle, aucune base.
 // =============================================================================
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, copyFileSync } from 'node:fs';
@@ -29,12 +31,14 @@ const WEB = join(FIX, 'collecte-web');
 const a = Object.fromEntries(process.argv.slice(2).reduce((acc, x, i, t) => (x.startsWith('--') ? [...acc, [x.slice(2), t[i + 1]]] : acc), []));
 const lire = (p) => JSON.parse(readFileSync(p, 'utf8'));
 export const IDU_WEB = ['64065000AI0002', '64102000BC0009'];
+/** PARCOURS-BANC-4 : parcelles traitées (--idu), par défaut celles de PARCOURS-BANC-2. */
+const IDUS = a.idu ? String(a.idu).split(',').map((x) => x.trim()).filter(Boolean) : IDU_WEB;
 /** Réponses de 64065000AP0350 (collecte réelle du 02/12/2026) dont l'URL est la même pour AI0002. */
 const PARTAGEES_ASCAIN = (nom) => ['gpu-documents-partition', 'gpu-details', 'georisques-radon', 'georisques-gaspar-risques'].includes(nom) || /^(reglement|oap)--64065_/.test(nom);
 
 if (a.dossier) {
-  if (!a.urba) { console.error('--urba <dossier _urba-reel> requis'); process.exit(2); }
-  for (const idu of IDU_WEB) {
+  if (!a.urba && IDUS.includes('64065000AI0002')) { console.error('--urba <dossier _urba-reel> requis (AI0002)'); process.exit(2); }
+  for (const idu of IDUS) {
     const src = join(WEB, idu), dst = join(resolve(a.dossier), idu);
     mkdirSync(dst, { recursive: true });
     const m = lire(join(src, 'manifest.json'));
@@ -55,7 +59,7 @@ if (a.dossier) {
   }
 } else if (a.figer) {
   const FICHIERS_GEORISQUES = { zonage_sismique: 'georisques-zonage-sismique', radon: 'georisques-radon', argiles: 'georisques-rga', gaspar_risques: 'georisques-gaspar-risques' };
-  for (const idu of IDU_WEB) {
+  for (const idu of IDUS) {
     const rep = join(resolve(a.figer), idu);
     const m = lire(join(rep, 'manifest.json'));
     const entree = (nom) => (m.reponses ?? []).find((r) => r.nom === nom) ?? null;
@@ -70,7 +74,7 @@ if (a.dossier) {
       const e = entree(nom);
       geo[cle] = e?.fichier && existsSync(join(rep, e.fichier)) ? { url: e.url, date: e.date, sha256: e.sha256 ?? null, transcrit: !e.sha256, reponse: lire(join(rep, e.fichier)) } : null;
     }
-    writeFileSync(join(FIX, 'georisques', `${idu}.json`), JSON.stringify({ idu, source: 'API Géorisques (BRGM / MTE) — réponses relevées par l’outil de lecture web le 09/12/2026 (radon et risques GASPAR d’Ascain : collecte réelle du 02/12/2026, même URL)', collecte_le: m.collecte_terminee_le ?? null, reponses: geo }, null, 1));
+    writeFileSync(join(FIX, 'georisques', `${idu}.json`), JSON.stringify({ idu, source: `API Géorisques (BRGM / MTE) — réponses relevées par l’outil de lecture web le 09/12/2026${idu === '64065000AI0002' ? ' (radon et risques GASPAR d’Ascain : collecte réelle du 02/12/2026, même URL)' : ''}`, collecte_le: m.collecte_terminee_le ?? null, reponses: geo }, null, 1));
     const c = entree('cadastre-idu');
     const props = lire(join(rep, c.fichier)).features[0].properties;
     writeFileSync(join(FIX, 'cadastre', `${idu}.json`), JSON.stringify({ idu, source: 'API Carto cadastre (IGN), réponse relevée par l’outil de lecture web (géométrie retirée ; contour complet dans collecte-web/)', url: c.url, date: c.date, sha256_reponse: null, proprietes: props }, null, 1));

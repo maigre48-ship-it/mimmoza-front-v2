@@ -1,6 +1,6 @@
 {
- "version": "parcours-banc-2",
- "note": "Réponses ENREGISTRÉES d'API Carto cadastre, servies au banc par URL (paramètres triés) pour l'accès cadastre de la mission (chercherCadastre, PARCOURS-MISSION-1 PC-A). Une URL absente d'ici = NON REJOUABLE (jamais de réponse inventée).",
+ "version": "parcours-banc-4",
+ "note": "Réponses ENREGISTRÉES d'API Carto cadastre, servies au banc par URL (paramètres triés) pour l'accès cadastre de la mission (chercherCadastre, PARCOURS-MISSION-1 PC-A). Une URL absente d'ici = NON REJOUABLE (jamais de réponse inventée). PARCOURS-BANC-4 : URL des 6 parcelles du jeu élargi ajoutées (Paris 11e, Ladapeyre, Riguepeu : réponses brutes du 02/12/2026 ; Marseille 4e, Saint-Pierre-des-Corps, Castelnau-le-Lez, Paris code_arr : relevées par WebFetch le 09/12/2026). Non enregistrée (jamais inventée) : code_insee=13204&section=0E&numero=219&com_abs=818 (le site a répondu par une erreur client à l'outil de lecture web).",
  "reponses": {
   "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=64065&section=AP&numero=0350": {
    "source": "API Carto cadastre (IGN) — réponse BRUTE de la collecte réelle (_urba-reel, manifest.json)",
@@ -690,6 +690,728 @@
     "numberMatched": 1,
     "numberReturned": 1,
     "timeStamp": "2026-12-09T18:32:27.558Z"
+   }
+  },
+  "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=75111&section=BL&numero=0012": {
+   "source": "API Carto cadastre (IGN) — réponse BRUTE de la collecte réelle (_urba-reel, manifest.json)",
+   "date": "2026-12-02T12:50:22.776Z",
+   "sha256": "36ccbd0d68426f483e10dbfb045ce690cf1fb3da042a3c8df040338ae38a9b87",
+   "transcrit": false,
+   "corps": {
+    "type": "FeatureCollection",
+    "features": [],
+    "totalFeatures": 0,
+    "numberMatched": 0,
+    "numberReturned": 0,
+    "timeStamp": "2026-12-02T12:50:21.782Z",
+    "crs": null
+   }
+  },
+  "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=75111&section=BL&numero=12": {
+   "source": "API Carto cadastre (IGN) — réponse BRUTE de la collecte réelle (_urba-reel, manifest.json)",
+   "date": "2026-12-02T12:50:23.221Z",
+   "sha256": "936558ccb1fe584e269b9e75f971a5322bdb9d5398fe430fd64e87dac09e06ed",
+   "transcrit": false,
+   "corps": {
+    "code": 400,
+    "message": {
+     "numero": {
+      "type": "field",
+      "value": "12",
+      "msg": "Le numéro de parcelle est sur 4 caractères",
+      "path": "numero",
+      "location": "query"
+     }
+    }
+   }
+  },
+  "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=23102&section=AW&numero=0034": {
+   "source": "API Carto cadastre (IGN) — réponse BRUTE de la collecte réelle (_urba-reel, manifest.json)",
+   "date": "2026-12-02T12:50:44.666Z",
+   "sha256": "79c262d62a35f4019a60e284314abd957b25bba83c57f46254ed0be3eb2cc01c",
+   "transcrit": false,
+   "corps": {
+    "type": "FeatureCollection",
+    "features": [
+     {
+      "type": "Feature",
+      "id": "parcelle.50694502",
+      "geometry": {
+       "type": "MultiPolygon",
+       "coordinates": [
+        [
+         [
+          [
+           2.05002762,
+           46.25009986
+          ],
+          [
+           2.05003399,
+           46.25001688
+          ],
+          [
+           2.04999467,
+           46.24994172
+          ],
+          [
+           2.04988179,
+           46.24974391
+          ],
+          [
+           2.04986304,
+           46.2497099
+          ],
+          [
+           2.04949114,
+           46.24956721
+          ],
+          [
+           2.04941235,
+           46.24964184
+          ],
+          [
+           2.04936735,
+           46.24968406
+          ],
+          [
+           2.04922556,
+           46.2499334
+          ],
+          [
+           2.04934581,
+           46.24999042
+          ],
+          [
+           2.04919818,
+           46.25010473
+          ],
+          [
+           2.04902661,
+           46.25023712
+          ],
+          [
+           2.04885649,
+           46.25036807
+          ],
+          [
+           2.04916195,
+           46.25056884
+          ],
+          [
+           2.04942991,
+           46.25042555
+          ],
+          [
+           2.04959119,
+           46.25033981
+          ],
+          [
+           2.04962802,
+           46.25031923
+          ],
+          [
+           2.04980255,
+           46.25021091
+          ],
+          [
+           2.04998986,
+           46.25009144
+          ],
+          [
+           2.05002762,
+           46.25009986
+          ]
+         ]
+        ]
+       ]
+      },
+      "geometry_name": "geom",
+      "properties": {
+       "gid": 49370538,
+       "numero": "0034",
+       "feuille": 1,
+       "section": "AW",
+       "code_dep": "23",
+       "nom_com": "Ladapeyre",
+       "code_com": "102",
+       "com_abs": "000",
+       "code_arr": "000",
+       "idu": "23102000AW0034",
+       "contenance": 4850,
+       "code_insee": "23102"
+      }
+     }
+    ],
+    "totalFeatures": 1,
+    "numberMatched": 1,
+    "numberReturned": 1,
+    "timeStamp": "2026-12-02T12:50:43.510Z",
+    "crs": {
+     "type": "name",
+     "properties": {
+      "name": "urn:ogc:def:crs:EPSG::4326"
+     }
+    }
+   }
+  },
+  "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=32343&section=0D&numero=0002": {
+   "source": "API Carto cadastre (IGN) — réponse BRUTE de la collecte réelle (_urba-reel, manifest.json)",
+   "date": "2026-12-02T12:50:51.521Z",
+   "sha256": "ec1c1109f2e86188fd340b2aa321dae77e983f7a292aa111d34ea2b5458f831e",
+   "transcrit": false,
+   "corps": {
+    "type": "FeatureCollection",
+    "features": [
+     {
+      "type": "Feature",
+      "id": "parcelle.30018970",
+      "geometry": {
+       "type": "MultiPolygon",
+       "coordinates": [
+        [
+         [
+          [
+           0.33045234,
+           43.66013433
+          ],
+          [
+           0.33085277,
+           43.66034998
+          ],
+          [
+           0.33156622,
+           43.66029915
+          ],
+          [
+           0.33205891,
+           43.66020339
+          ],
+          [
+           0.33224412,
+           43.66012735
+          ],
+          [
+           0.33235663,
+           43.66012399
+          ],
+          [
+           0.33288104,
+           43.66012732
+          ],
+          [
+           0.33299287,
+           43.66011448
+          ],
+          [
+           0.33341861,
+           43.66007424
+          ],
+          [
+           0.33349749,
+           43.66003422
+          ],
+          [
+           0.33372623,
+           43.65994746
+          ],
+          [
+           0.33374172,
+           43.6599184
+          ],
+          [
+           0.33365413,
+           43.65988195
+          ],
+          [
+           0.33308638,
+           43.65992798
+          ],
+          [
+           0.33283554,
+           43.6599645
+          ],
+          [
+           0.33242744,
+           43.65996944
+          ],
+          [
+           0.33231237,
+           43.65995869
+          ],
+          [
+           0.33214065,
+           43.65995511
+          ],
+          [
+           0.33193004,
+           43.65999612
+          ],
+          [
+           0.33171671,
+           43.66002879
+          ],
+          [
+           0.33149564,
+           43.660089
+          ],
+          [
+           0.33102171,
+           43.6601096
+          ],
+          [
+           0.33045234,
+           43.66013433
+          ]
+         ]
+        ]
+       ]
+      },
+      "geometry_name": "geom",
+      "properties": {
+       "gid": 27942826,
+       "numero": "0002",
+       "feuille": 1,
+       "section": "0D",
+       "code_dep": "32",
+       "nom_com": "Riguepeu",
+       "code_com": "343",
+       "com_abs": "000",
+       "code_arr": "000",
+       "idu": "323430000D0002",
+       "contenance": 5208,
+       "code_insee": "32343"
+      }
+     }
+    ],
+    "totalFeatures": 1,
+    "numberMatched": 1,
+    "numberReturned": 1,
+    "timeStamp": "2026-12-02T12:50:50.217Z",
+    "crs": {
+     "type": "name",
+     "properties": {
+      "name": "urn:ogc:def:crs:EPSG::4326"
+     }
+    }
+   }
+  },
+  "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=13055&section=0E&numero=0219&code_arr=204&com_abs=818": {
+   "source": "API Carto cadastre (IGN) — relevée par l'outil de lecture web (WebFetch) le 09/12/2026 (collecte-web/132048180E0219)",
+   "date": "2026-12-09T21:42:35.390Z",
+   "sha256": null,
+   "transcrit": true,
+   "corps": {
+    "type": "FeatureCollection",
+    "features": [
+     {
+      "type": "Feature",
+      "id": "parcelle.94647212",
+      "geometry": {
+       "type": "MultiPolygon",
+       "coordinates": [
+        [
+         [
+          [
+           5.39921512,
+           43.30253554
+          ],
+          [
+           5.39917912,
+           43.30252617
+          ],
+          [
+           5.39917525,
+           43.30255172
+          ],
+          [
+           5.39916754,
+           43.30260922
+          ],
+          [
+           5.3991667,
+           43.30261284
+          ],
+          [
+           5.39916389,
+           43.30263117
+          ],
+          [
+           5.3991622,
+           43.30264372
+          ],
+          [
+           5.39914654,
+           43.30275612
+          ],
+          [
+           5.39923135,
+           43.3027626
+          ],
+          [
+           5.39924566,
+           43.3026506
+          ],
+          [
+           5.39924795,
+           43.30263759
+          ],
+          [
+           5.39925078,
+           43.3026197
+          ],
+          [
+           5.39926121,
+           43.30254747
+          ],
+          [
+           5.39925196,
+           43.30254435
+          ],
+          [
+           5.39921512,
+           43.30253554
+          ]
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "gid": 31775509,
+       "numero": "0219",
+       "feuille": 1,
+       "section": "0E",
+       "code_dep": "13",
+       "nom_com": "Marseille",
+       "code_com": "055",
+       "com_abs": "818",
+       "code_arr": "204",
+       "idu": "132048180E0219",
+       "contenance": 169,
+       "code_insee": "13055"
+      }
+     }
+    ],
+    "totalFeatures": 1,
+    "numberMatched": 1,
+    "numberReturned": 1,
+    "timeStamp": "2026-12-09T21:42:35.390Z"
+   }
+  },
+  "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=13204&section=0E&numero=0219&com_abs=818": {
+   "source": "API Carto cadastre (IGN) — relevée par l'outil de lecture web (WebFetch) le 09/12/2026 (collecte-web/132048180E0219)",
+   "date": "2026-12-09T21:42:34.845Z",
+   "sha256": null,
+   "transcrit": true,
+   "corps": {
+    "type": "FeatureCollection",
+    "features": [],
+    "totalFeatures": 0,
+    "numberMatched": 0,
+    "numberReturned": 0,
+    "timeStamp": "2026-12-09T21:42:34.845Z"
+   }
+  },
+  "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=37233&section=BC&numero=0187": {
+   "source": "API Carto cadastre (IGN) — relevée par l'outil de lecture web (WebFetch) le 09/12/2026 (collecte-web/37233000BC0187)",
+   "date": "2026-12-09T21:42:22.508Z",
+   "sha256": null,
+   "transcrit": true,
+   "corps": {
+    "type": "FeatureCollection",
+    "features": [
+     {
+      "type": "Feature",
+      "id": "parcelle.27649230",
+      "geometry": {
+       "type": "MultiPolygon",
+       "coordinates": [
+        [
+         [
+          [
+           0.70883472,
+           47.38760102
+          ],
+          [
+           0.70921487,
+           47.38764544
+          ],
+          [
+           0.70947667,
+           47.3876759
+          ],
+          [
+           0.70957801,
+           47.38768771
+          ],
+          [
+           0.7096651,
+           47.3876979
+          ],
+          [
+           0.70968522,
+           47.38761805
+          ],
+          [
+           0.70968777,
+           47.38760792
+          ],
+          [
+           0.70961111,
+           47.38759894
+          ],
+          [
+           0.70949671,
+           47.38758561
+          ],
+          [
+           0.70931171,
+           47.38756404
+          ],
+          [
+           0.70930406,
+           47.38756308
+          ],
+          [
+           0.70927846,
+           47.38756014
+          ],
+          [
+           0.70924943,
+           47.38755678
+          ],
+          [
+           0.70901738,
+           47.38752834
+          ],
+          [
+           0.70895538,
+           47.38752072
+          ],
+          [
+           0.70888534,
+           47.38751205
+          ],
+          [
+           0.70887014,
+           47.38753886
+          ],
+          [
+           0.70883472,
+           47.38760102
+          ]
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "gid": 25487674,
+       "numero": "0187",
+       "feuille": 1,
+       "section": "BC",
+       "code_dep": "37",
+       "nom_com": "Saint-Pierre-des-Corps",
+       "code_com": "233",
+       "com_abs": "000",
+       "code_arr": "000",
+       "idu": "37233000BC0187",
+       "contenance": 641,
+       "code_insee": "37233"
+      }
+     }
+    ],
+    "totalFeatures": 1,
+    "numberMatched": 1,
+    "numberReturned": 1,
+    "timeStamp": "2026-12-09T21:42:22.508Z"
+   }
+  },
+  "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=34057&section=CM&numero=0412": {
+   "source": "API Carto cadastre (IGN) — relevée par l'outil de lecture web (WebFetch) le 09/12/2026 (collecte-web/34057000CM0412)",
+   "date": "2026-12-09T21:47:11.773Z",
+   "sha256": null,
+   "transcrit": true,
+   "corps": {
+    "type": "FeatureCollection",
+    "features": [
+     {
+      "type": "Feature",
+      "id": "parcelle.58533448",
+      "geometry": {
+       "type": "MultiPolygon",
+       "coordinates": [
+        [
+         [
+          [
+           3.90884677,
+           43.63160337
+          ],
+          [
+           3.90871229,
+           43.63166955
+          ],
+          [
+           3.90869766,
+           43.63167669
+          ],
+          [
+           3.9086646,
+           43.63169325
+          ],
+          [
+           3.90858678,
+           43.63173125
+          ],
+          [
+           3.90857411,
+           43.63173693
+          ],
+          [
+           3.90844995,
+           43.63179772
+          ],
+          [
+           3.90842394,
+           43.63183735
+          ],
+          [
+           3.90851713,
+           43.63186231
+          ],
+          [
+           3.90882408,
+           43.63185245
+          ],
+          [
+           3.90888649,
+           43.63168618
+          ],
+          [
+           3.90891115,
+           43.63161614
+          ],
+          [
+           3.90884677,
+           43.63160337
+          ]
+         ]
+        ]
+       ]
+      },
+      "properties": {
+       "gid": 57494496,
+       "numero": "0412",
+       "feuille": 1,
+       "section": "CM",
+       "code_dep": "34",
+       "nom_com": "Castelnau-le-Lez",
+       "code_com": "057",
+       "com_abs": "000",
+       "code_arr": "000",
+       "idu": "34057000CM0412",
+       "contenance": 601,
+       "code_insee": "34057"
+      }
+     }
+    ],
+    "totalFeatures": 1,
+    "numberMatched": 1,
+    "numberReturned": 1,
+    "timeStamp": "2026-12-09T21:47:11.773Z"
+   }
+  },
+  "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=75056&section=BL&numero=0012&code_arr=111": {
+   "source": "API Carto cadastre (IGN) — relevée par l'outil de lecture web (WebFetch) le 09/12/2026 (propriétés et 13 sommets transcrits)",
+   "date": "2026-12-09T21:42:46.813Z",
+   "sha256": null,
+   "transcrit": true,
+   "corps": {
+    "type": "FeatureCollection",
+    "features": [
+     {
+      "type": "Feature",
+      "id": "parcelle.94491741",
+      "geometry": {
+       "type": "MultiPolygon",
+       "coordinates": [
+        [
+         [
+          [
+           2.3788392,
+           48.85912947
+          ],
+          [
+           2.37891076,
+           48.85915188
+          ],
+          [
+           2.37892801,
+           48.85915718
+          ],
+          [
+           2.37894023,
+           48.85916093
+          ],
+          [
+           2.37896142,
+           48.85916761
+          ],
+          [
+           2.37897569,
+           48.85914817
+          ],
+          [
+           2.37899148,
+           48.85912675
+          ],
+          [
+           2.37901297,
+           48.85910798
+          ],
+          [
+           2.3790182,
+           48.85910342
+          ],
+          [
+           2.37909381,
+           48.85903753
+          ],
+          [
+           2.37898555,
+           48.85898373
+          ],
+          [
+           2.37886462,
+           48.85908976
+          ],
+          [
+           2.3788392,
+           48.85912947
+          ]
+         ]
+        ]
+       ]
+      },
+      "geometry_name": "geom",
+      "properties": {
+       "gid": 7993582,
+       "numero": "0012",
+       "feuille": 1,
+       "section": "BL",
+       "code_dep": "75",
+       "nom_com": "Paris",
+       "code_com": "056",
+       "com_abs": "000",
+       "code_arr": "111",
+       "idu": "75111000BL0012",
+       "contenance": 184,
+       "code_insee": "75056"
+      }
+     }
+    ],
+    "totalFeatures": 1,
+    "numberMatched": 1,
+    "numberReturned": 1,
+    "timeStamp": "2026-12-09T21:42:46.813Z"
    }
   }
  }

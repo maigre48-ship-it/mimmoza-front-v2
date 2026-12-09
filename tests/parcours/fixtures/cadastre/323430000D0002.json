@@ -1,0 +1,21 @@
+{
+ "idu": "323430000D0002",
+ "source": "API Carto cadastre (IGN), réponse collectée (géométrie retirée)",
+ "url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=32343&section=0D&numero=0002",
+ "date": "2026-12-02T12:50:51.521Z",
+ "sha256_reponse": "ec1c1109f2e86188fd340b2aa321dae77e983f7a292aa111d34ea2b5458f831e",
+ "proprietes": {
+  "gid": 27942826,
+  "numero": "0002",
+  "feuille": 1,
+  "section": "0D",
+  "code_dep": "32",
+  "nom_com": "Riguepeu",
+  "code_com": "343",
+  "com_abs": "000",
+  "code_arr": "000",
+  "idu": "323430000D0002",
+  "contenance": 5208,
+  "code_insee": "32343"
+ }
+}

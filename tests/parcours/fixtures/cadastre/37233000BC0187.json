@@ -1,0 +1,21 @@
+{
+ "idu": "37233000BC0187",
+ "source": "API Carto cadastre (IGN), réponse relevée par l’outil de lecture web (géométrie retirée ; contour complet dans collecte-web/)",
+ "url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=37233&section=BC&numero=0187",
+ "date": "2026-12-09T21:42:22.508Z",
+ "sha256_reponse": null,
+ "proprietes": {
+  "gid": 25487674,
+  "numero": "0187",
+  "feuille": 1,
+  "section": "BC",
+  "code_dep": "37",
+  "nom_com": "Saint-Pierre-des-Corps",
+  "code_com": "233",
+  "com_abs": "000",
+  "code_arr": "000",
+  "idu": "37233000BC0187",
+  "contenance": 641,
+  "code_insee": "37233"
+ }
+}
