@@ -1,0 +1,256 @@
+{
+  "cas": {
+    "cle": "ascain-AP0350",
+    "adresse": "parcelle 64065000AP0350, 64310 Ascain",
+    "idu": "64065000AP0350",
+    "insee": "64065",
+    "inseeDvf": "64065",
+    "commune": "Ascain",
+    "section": "AP",
+    "numero": "0350",
+    "contenance": 1487,
+    "lat": 43.3468,
+    "lon": -1.6245,
+    "urba": "64065000AP0350",
+    "sourceM01": "collecte du 02/12/2026 (cadastre-idu.json, manifest.json)",
+    "ecln": 4804
+  },
+  "version_grille": "2026-12-b",
+  "devis": {
+    "total_jetons": 1190,
+    "lignes": [
+      [
+        "M01",
+        71
+      ],
+      [
+        "M03",
+        151
+      ],
+      [
+        "M04",
+        40
+      ],
+      [
+        "M05",
+        230
+      ],
+      [
+        "M06",
+        389
+      ],
+      [
+        "M13",
+        309
+      ],
+      [
+        "M18",
+        0
+      ],
+      [
+        "M17",
+        0
+      ]
+    ]
+  },
+  "statut": "terminee",
+  "raison": null,
+  "lignes": [
+    {
+      "code": "M01",
+      "statut": "livre",
+      "raison": "Livrable livré et vérifié.",
+      "debite": 71
+    },
+    {
+      "code": "M03",
+      "statut": "livre",
+      "raison": "Livrable livré et vérifié.",
+      "debite": 151
+    },
+    {
+      "code": "M04",
+      "statut": "livre",
+      "raison": "Livrable livré et vérifié.",
+      "debite": 40
+    },
+    {
+      "code": "M05",
+      "statut": "livre",
+      "raison": "Livrable livré et vérifié.",
+      "debite": 230
+    },
+    {
+      "code": "M06",
+      "statut": "livre",
+      "raison": "Livrable livré et vérifié.",
+      "debite": 389
+    },
+    {
+      "code": "M13",
+      "statut": "livre",
+      "raison": "Livrable livré et vérifié.",
+      "debite": 309
+    },
+    {
+      "code": "M18",
+      "statut": "livre",
+      "raison": "Livrable livré et vérifié.",
+      "debite": 0
+    },
+    {
+      "code": "M17",
+      "statut": "livre",
+      "raison": "Livrable livré et vérifié.",
+      "debite": 0
+    }
+  ],
+  "journal_execution": [
+    "réservation : 1190 jetons",
+    "M01 : livré, 71 jetons débités",
+    "M03 : livré, 151 jetons débités",
+    "M04 : livré, 40 jetons débités",
+    "M05 : livré, 230 jetons débités",
+    "M06 : livré, 389 jetons débités",
+    "M13 : livré, 309 jetons débités",
+    "M18 : livré, 0 jetons débités",
+    "M17 : livré, 0 jetons débités",
+    "clôture : 1190 débités, 0 remboursés, 0 rendus sur 1190 réservés"
+  ],
+  "appels": [
+    "get_parcelle_depuis_adresse({\"adresse\":\"parcelle 64065000AP0350, 64310 Ascain\"})",
+    "synthese_urbanisme({\"cadastral_ref\":\"64065000AP0350\",\"lat\":43.3468,\"lng\":-1.6245})",
+    "get_risks_georisques({\"cadastral_ref\":\"64065000AP0350\",\"parcel_id\":\"64065000AP0350\",\"lat\":43.3468,\"lng\":-1.6245,\"code_insee\":\"64065\"})",
+    "get_dvf_comparables({\"parcel_id\":\"64065000AP0350\",\"lat\":43.3468,\"lng\":-1.6245,\"code_insee\":\"64065\"})"
+  ],
+  "projet_mission": {
+    "version": 1,
+    "parcelle": {
+      "idu": "64065000AP0350",
+      "commune": "Ascain",
+      "insee": "64065",
+      "surfaceM2": 1487
+    },
+    "adresse": "parcelle 64065000AP0350, 64310 Ascain",
+    "programme": {
+      "sdp_m2": 1190,
+      "ratio_shab_sdp": 0.85,
+      "shab_m2": 1011.5,
+      "logements": 16,
+      "surface_moyenne_logement_m2": 62,
+      "logements_lls": 0,
+      "shab_lls_m2": 0,
+      "logements_libres": 16,
+      "shab_libre_m2": 1011.5
+    },
+    "documents": [
+      "dossier_banque",
+      "brochure"
+    ]
+  },
+  "donnees": {
+    "M01": {
+      "idu": "64065000AP0350",
+      "lat": 43.3468,
+      "lng": -1.6245,
+      "code_insee": "64065",
+      "contenance_m2": 1487,
+      "commune": "Ascain",
+      "adresse": "parcelle 64065000AP0350, 64310 Ascain"
+    },
+    "M03": {
+      "statut_global": "a_verifier_professionnel",
+      "zone": "UC",
+      "sdp_brute_m2": 1190,
+      "enveloppe_statut": "partielle",
+      "niveaux": 2,
+      "emprise_max_m2": 595,
+      "surface_terrain_m2": 1487,
+      "limites": [
+        "L'emprise bâtie est plafonnée à 595 m² par la règle « Emprise au sol 40 % (Article UC 9, p. 28) » (autres plafonds : Pleine terre 35 % minimum (Article UC 13, p. 32) → 967 m² ; Reculs : 10 m sur Rue Burdin Bidea, 5 m sur Chemin d' Izotzagerria ; 3 m sur les autres limites → 623 m²).",
+        "La hauteur est plafonnée à 6 m par « Prospect sur limites séparatives « (H - 3) » avec 3 m de recul (Article UC 7, p. 27) » (autre plafond : Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) → 7 m).",
+        "Prospect « (H - 3) » : autre lecture possible — avec 4 m de retrait sur les limites, hauteur 7 m, emprise 499 m², 2 niveau(x), surface de plancher brute 998 m² ; non retenue (surface de plancher brute moindre)."
+      ],
+      "manquants": [
+        "implantation sur limite séparative admise sous conditions (p. 27) : non modélisée, l'enveloppe peut être MINORÉE",
+        "règle de hauteur relative à la voie (alignement opposé) : non calculée, elle peut abaisser la hauteur en front de rue"
+      ]
+    },
+    "M05": {
+      "prixNeufM2": 4804,
+      "refPrixNeuf": "ESSAI REPLI ECLN (SDES) département, collectif, prix moyen réservé — lot manquant simulé",
+      "transactionsNeuf": 0
+    },
+    "M06": {
+      "sdp_m2": 1190,
+      "shab_m2": 1011.5,
+      "logements": 16
+    },
+    "M13": {
+      "charge_fonciere_admissible_eur": 167076.33,
+      "resultat_eur": 728887
+    },
+    "M18": {
+      "projet": {
+        "version": 1,
+        "parcelle": {
+          "idu": "64065000AP0350",
+          "commune": "Ascain",
+          "insee": "64065",
+          "surfaceM2": 1487
+        },
+        "adresse": "parcelle 64065000AP0350, 64310 Ascain",
+        "programme": {
+          "sdp_m2": 1190,
+          "ratio_shab_sdp": 0.85,
+          "shab_m2": 1011.5,
+          "logements": 16,
+          "surface_moyenne_logement_m2": 62,
+          "logements_lls": 0,
+          "shab_lls_m2": 0,
+          "logements_libres": 16,
+          "shab_libre_m2": 1011.5
+        },
+        "documents": [
+          "brochure"
+        ]
+      }
+    },
+    "M17": {
+      "projet": {
+        "version": 1,
+        "parcelle": {
+          "idu": "64065000AP0350",
+          "commune": "Ascain",
+          "insee": "64065",
+          "surfaceM2": 1487
+        },
+        "adresse": "parcelle 64065000AP0350, 64310 Ascain",
+        "programme": {
+          "sdp_m2": 1190,
+          "ratio_shab_sdp": 0.85,
+          "shab_m2": 1011.5,
+          "logements": 16,
+          "surface_moyenne_logement_m2": 62,
+          "logements_lls": 0,
+          "shab_lls_m2": 0,
+          "logements_libres": 16,
+          "shab_libre_m2": 1011.5
+        },
+        "documents": [
+          "dossier_banque"
+        ]
+      }
+    }
+  },
+  "recap_markdown": [
+    "### Identification foncière\n- Adresse retenue : parcelle 64065000AP0350, 64310 Ascain\n- Parcelle cadastrale : `64065000AP0350` (section AP, n° 0350)\n- Contenance cadastrale : 1 487 m²\n- Commune : Ascain (INSEE 64065)\n\nSource : SIMULÉ — collecte du 02/12/2026 (cadastre-idu.json, manifest.json).",
+    "_Document indicatif, à valider par un professionnel._ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.",
+    "### Risques (Géorisques)\nMesure au point cadastral de la parcelle `64065000AP0350`.\n\n**Faits relevés**\n- seisme : zone = 3 - MODEREE\n- radon : classe potentiel = 1\n- argiles : exposition = Exposition moyenne\n- risques communaux gaspar : liste = Inondation, Par une crue torrentielle ou à montée rapide de cours d'eau, Séisme,\n\nUn critère non mesuré n’est ni « sûr » ni « risqué ». Document indicatif, à valider par un professionnel.\n\nSource : Géorisques (SIMULÉ — réponses Géorisques collectées le 02/12/2026 (mise en forme par l’essai, pas par risk-study)).",
+    "### Programme et faisabilité — plafond théorique\nCalculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (parcelle `64065000AP0350`, zone UC).\n\n| Indicateur | Valeur | Formule |\n|---|---|---|\n| Surface de plancher brute maximale | 1 190 m² | enveloppe de la synthèse (2 niveau(x)) |\n| Surface habitable vendable (SHAB) | 1 012 m² | SDP × 0,85 |\n| Logements | 16 | ⌊SHAB ÷ 62 m²⌋ |\n\n**Règles qui limitent**\n- L'emprise bâtie est plafonnée à 595 m² par la règle « Emprise au sol 40 % (Article UC 9, p. 28) » (autres plafonds : Pleine terre 35 % minimum (Article UC 13, p. 32) → 967 m² ; Reculs : 10 m sur Rue Burdin Bidea, 5 m sur Chemin d' Izotzagerria ; 3 m sur les autres limites → 623 m²).\n- La hauteur est plafonnée à 6 m par « Prospect sur limites séparatives « (H - 3) » avec 3 m de recul (Article UC 7, p. 27) » (autre plafond : Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) → 7 m).\n- Prospect « (H - 3) » : autre lecture possible — avec 4 m de retrait sur les limites, hauteur 7 m, emprise 499 m², 2 niveau(x), surface de plancher brute 998 m² ; non retenue (surface de plancher brute moindre).\n\n**Enveloppe partielle — non pris en compte** : implantation sur limite séparative admise sous conditions (p. 27) : non modélisée, l'enveloppe peut être MINORÉE ; règle de hauteur relative à la voie (alignement opposé) : non calculée, elle peut abaisser la hauteur en front de rue.\n\n**Hypothèses**\n- Ratio SHAB / SDP (collectif) : 0,85 × — [H] borne basse prudente de la fourchette professionnelle 0,85–0,92 en collectif (cahier BILAN-2, dire d’expert) ; aucune source publique retenue ; même valeur dans le front depuis l’intégration 5 (surfaceCoefficients.ts, décision D1)\n- Surface moyenne d’un logement : 62 m² SHAB — [H] src/spaces/promoteur/shared/buildingMetrics.ts SURFACE_MOYENNE_LOGEMENT_M2 (arrondi à l’inférieur)\n\nPlafond théorique sous hypothèses, pas un projet dessiné. _Document indicatif, à valider par un professionnel._",
+    "### Hypothèses du bilan\n| Hypothèse | Valeur | Source |\n|---|---|---|\n| Ratio SHAB / SDP (collectif) | 0,85 × | [H] borne basse prudente de la fourchette professionnelle 0,85–0,92 en collectif (cahier BILAN-2, dire d’expert) ; aucune source publique retenue ; même valeur dans le front depuis l’intégration 5 (surfaceCoefficients.ts, décision D1) |\n| Surface moyenne d’un logement | 62 m² SHAB | [H] src/spaces/promoteur/shared/buildingMetrics.ts SURFACE_MOYENNE_LOGEMENT_M2 (arrondi à l’inférieur) |\n| Prix de vente des logements libres | 4804 €/m² SHAB | médiane DVF des ventes d’appartements neufs (ESSAI REPLI ECLN (SDES) département, collectif, prix moyen réservé — lot manquant simulé, 0 ventes) |\n| Base du prix de vente | TTC  | [H] usage de la promotion : un prix au m² communiqué s’entend TTC (cahier BILAN-2) — à confirmer |\n| TVA sur les ventes (logements libres) | 20 % | CGI art. 278 (taux normal) ; immeuble neuf taxé sur le prix total (BOI-TVA-IMM-10-20-10, 13/05/2020) — 5,5 % en accession sociale ANRU/QPV ou PSLA : à indiquer |\n| Régime d’acquisition | assujetti TVA avec engagement de construire  | [H] régime habituel du promoteur (CGI art. 1594-0 G A) — à confirmer ; sinon droit commun |\n| Émoluments du notaire, contribution de sécurité immobilière et débours | 1 % du prix | [H] ordre de grandeur (émoluments réglementés dégressifs, CSI 0,10 %) — à remplacer par le décompte du notaire |\n| Droit fixe (engagement de construire) | 125 € | CGI art. 1594-0 G A et 691 bis ; BOI-ENR-DMTOI-10-40 (01/06/2016) : exonération sous réserve du droit fixe, construction dans les 4 ans |\n| Coût des travaux | 1850 €/m² SDP HT | [H] défaut du moteur (promoteur/shared/constructionCostRefs.ts) — demander le coût ou le barème |\n| Valeur forfaitaire 2026 de la taxe d’aménagement (hors Île-de-France) | 892 €/m² | BOI-IF-TU-10-30-10 (26/08/2026) : 892 € hors Île-de-France, 1 011 € en Île-de-France |\n| Taux communal de la taxe d’aménagement | 5 % | [H] taux de la commune non lu : plafond du taux ordinaire (1 à 5 %, economie.gouv.fr), hypothèse prudente |\n| Taux départemental de la taxe d’aménagement | 2,5 % | [H] taux du département non lu : plafond légal (2,5 %, economie.gouv.fr), hypothèse prudente |\n| Taux de la redevance d’archéologie préventive | 0,4 % | ecologie.gouv.fr : 0,40 % de la valeur forfaitaire, même assiette que la taxe d’aménagement |\n| Surface taxable | SDP  | [H] assimilée à la SDP (la surface taxable compte aussi les surfaces closes et couvertes non comptées en SDP, ex. stationnements couverts) |\n| Durée d'acquisition | 3 mois | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureeAcquisitionMois) |\n| Durée du permis | 6 mois | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureePermisMois) |\n| Durée de purge des recours | 3 mois | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureePurgeMois) |\n| Durée des travaux | 18 mois | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureeTravauxMois) |\n| Durée de commercialisation | 24 mois | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureeCommercialisationMois) |\n| Coût des travaux (forfait tout compris) | 1850 €/m² SDP | [H] défaut du moteur (promoteur/shared/constructionCostRefs.ts COUT_BATIMENT_REF_EUR_M2_SDP) |\n| VRD / raccordements | 6 % travaux | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS vrdPct) |\n| Aménagements extérieurs | 3 % travaux | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS extPct) |\n| Aléas travaux | 3 % travaux | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS contingencyPct) |\n| MOE / architecte | 10 % travaux | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS moePct) |\n| BET | 3 % travaux | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS betPct) |\n| Assurance dommages-ouvrage | 2 % travaux | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS insuranceDoPct) |\n| Géomètre | 6000 € | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS surveyorEur) |\n| Étude de sol (géotechnique) | 12000 € | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS geotechEur) |\n| SPS / CT / OPC | 15000 € | [H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS spsCtOpcEur) |\n\nFormule : X tel que marge nette(X) = 18 % × CA HT, par dichotomie sur le moteur unique (tolérance 1 centime).\n\n_Document indicatif, à valider par un professionnel._ Les hypothèses marquées [H] sont des valeurs par défaut documentées, à remplacer par les vôtres.",
+    "### Brochure commerciale — prête\nProgramme résidentiel neuf d’environ 16 logements à Ascain, pour une surface habitable estimée à environ 1 012 m² (programme théorique de la mission, à confirmer).\n\nLa brochure publique masque toute rubrique sans information. À compléter pour une brochure complète : nom commercial, adresse du programme, typologies et prix (saisis par vous, jamais estimés), prestations, contact, visuels du projet (sans visuel, couverture typographique).\nMentions légales incluses (document non contractuel, surfaces indicatives, état des risques, VEFA). Aucun chiffre interne (marge, coûts) n’y figure.\n\nTéléchargez-la en PDF ou en Word avec le bouton « Brochure » sous la réponse ; « Compléter la brochure » ajoute vos informations.",
+    "### Dossier de financement — prêt\nAssemblé depuis les résultats de cette mission (Ascain). Aucun chiffre nouveau : chaque rubrique reprend un module livré, avec sa source.\n\n| Rubrique | Contenu repris | Module et source |\n|---|---|---|\n| Parcelle | `64065000AP0350`, 1 487 m², Ascain | M01 — cadastre |\n| Urbanisme | statut a_verifier_professionnel, zone UC | M03 — synthèse d’urbanisme |\n| Risques | fiche Géorisques au point cadastral | M04 — Géorisques |\n| Marché | médiane du neuf 4 804 €/m² (0 ventes) | M05 — DVF |\n| Programme | 1 190 m² de SDP, 1 012 m² SHAB, environ 16 logements [H] | M06 — moteur de bilan |\n| Bilan à rebours | CA 4 049 372 € HT, coût 3 320 485 € HT, charge foncière admissible 167 076 € HT | M13 — moteur de bilan |\n\n**Pièces à fournir par vous** (le dossier les liste « non renseignées ») :\n- Maîtrise foncière (promesse ou compromis de vente, date, conditions suspensives)\n- Autorisation d’urbanisme (permis de construire : dépôt, obtention, affichage, purge des recours)\n- Taux de pré-commercialisation (réservations signées)\n- Garantie financière d’achèvement (garant, conditions)\n- Références et comptes de la société de promotion\n- Date de démarrage de l’opération (calendrier daté)\n\nTéléchargez le dossier en PDF ou en Word avec le bouton « Dossier banque » sous la réponse (couverture, 12 rubriques, contrôle des totaux).\n\n_Document indicatif, à valider par un professionnel._",
+    "### Récapitulatif de la mission\n\nDevis : 1190 jetons (119 € HT) réservés. Débité : 1190 jetons (119 € HT). Rendu à la clôture : 0 jetons (0 € HT).\n\n**Débités (module par module, au livrable)**\n- M01 Identification foncière et cadastre : 71 jetons (7,1 € HT) débités\n- M03 Urbanisme et PLU : 151 jetons (15,1 € HT) débités\n- M04 Risques : 40 jetons (4 € HT) débités\n- M05 Étude de marché : 230 jetons (23 € HT) débités\n- M06 Programme et faisabilité : 389 jetons (38,9 € HT) débités\n- M13 Bilan promoteur : 309 jetons (30,9 € HT) débités\n\nUn module n'est remboursé que s'il n'a produit aucun résultat visible. Dès qu'une partie du livrable vous a été montrée, le module est dû. Les modules qui en dépendent et qui n'ont pas démarré sont remboursés. Le total débité ne dépasse jamais ce devis."
+  ]
+}
