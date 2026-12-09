@@ -11,7 +11,8 @@
 // SEUILS_ECART_PRIX_SORTIE) ; jamais « conforme », « purgé » ni « norme bancaire » ; aucune question ouverte.
 // Le rendu est celui du modèle générique (champ `fiche` du DocumentExport : documentExportPdf.ts, documentExportWord.ts).
 // =============================================================================
-import type { EcartPrixSortie } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
+import type { EcartPrixSortie, ReferenceEcln } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
+import { libelleReferenceEcart } from './etudeMarcheDocument.ts';
 import { LIB_SEUIL_MIMMOZA, montantPrecommercialisationRetenu, SEUILS_COMITE, SEUILS_ECART_PRIX_SORTIE } from './dossierBanqueFinancement.ts';
 import {
   delaisRecours, etatCommercialisation, LIB_NATURE_FONCIER, LIB_STATUT_GFA, LIB_STATUT_PERMIS, LIB_STATUT_RECOURS, pieceRenseignee, type ClePiece, type PiecesDeclarees,
@@ -41,6 +42,8 @@ export interface EntreesFiche {
   /** Écart du prix de sortie au marché (section 5) et alerte éventuelle (alerteEcartPrixSortie, seuils D2). */
   readonly ecart: EcartPrixSortie | null;
   readonly alerteEcart: string | null;
+  /** BANQUE-MARCHE-RACCORD-1 (facultatif) : repère départemental ECLN de la section 5, pour nommer la référence de l'écart. */
+  readonly ecln?: ReferenceEcln | null;
   /** Prix de sortie retenu au bilan, déjà mis en forme (« 5 200 €/m² ») ; null = non renseigné. */
   readonly prixRetenu: string | null;
   /** Pièces effectives (déclarées par l'utilisateur ; objet vide = aucune). */
@@ -157,7 +160,7 @@ export function ficheComite(e: EntreesFiche): SectionDocument {
   if (ec && ec.statut === 'calcule' && ec.ecartPct !== null && ec.referenceUtilisee) {
     const neuf = ec.referenceUtilisee === 'neuf';
     const seuil = neuf ? SEUILS_ECART_PRIX_SORTIE.neufMaxPct : SEUILS_ECART_PRIX_SORTIE.ancienMaxPct;
-    ind.push(['Prix de sortie / marché', `${ec.ecartPct > 0 ? '+' : ''}${grouper(ec.ecartPct, 1)} % ${neuf ? 'par rapport au neuf (VEFA)' : 'par rapport à l’ancien (neuf non disponible)'}${ec.baseRetenue === null ? ', base du prix non précisée' : ''}`,
+    ind.push(['Prix de sortie / marché', `${ec.ecartPct > 0 ? '+' : ''}${grouper(ec.ecartPct, 1)} % par rapport ${libelleReferenceEcart(ec, e.ecln)}${ec.baseRetenue === null ? ', base du prix non précisée' : ''}`,
       `+${seuil} % maximum (${neuf ? 'neuf' : 'ancien'})`, e.alerteEcart ? `au-dessus du ${LIB_SEUIL_MIMMOZA}` : `sous le ${LIB_SEUIL_MIMMOZA}`]);
     feux.push(e.alerteEcart ? 'vigilance' : 'favorable');
   } else {

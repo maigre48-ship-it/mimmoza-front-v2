@@ -8,7 +8,8 @@
 import type { BlocEtudeMarche, Chiffre, SegmentEtude } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 // BANQUE-007 : indicateur du neuf (VEFA) et écart du prix de sortie au marché, calculés par le CODE partagé.
 import {
-  ecartPrixSortie, indicateurNeufDepuisBloc, MIN_VENTES_NEUF, referenceAncienDepuisBloc, type BasePrix, type EcartPrixSortie, type IndicateurNeuf,
+  AVERTISSEMENT_ECLN, ecartPrixSortie, indicateurNeufDepuisBloc, MIN_VENTES_NEUF, referenceAncienDepuisBloc, type BasePrix, type EcartPrixSortie, type IndicateurNeuf,
+  type ReferenceEcln,
 } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
 
 export interface LigneIndicateur { readonly libelle: string; readonly valeur: string; readonly source: string }
@@ -33,7 +34,7 @@ export interface DocumentEtudeMarche {
   readonly mention: string;
   readonly nomFichier: string;
   /** BANQUE-007 : indicateur du neuf (type de référence) et, si un prix de sortie est transmis, son écart au marché. */
-  readonly confrontation: { readonly neuf: IndicateurNeuf; readonly ecart: EcartPrixSortie | null };
+  readonly confrontation: { readonly neuf: IndicateurNeuf; readonly ecart: EcartPrixSortie | null; readonly ecln?: ReferenceEcln | null };
 }
 
 /** BANQUE-007 : prix de sortie retenu au bilan (€/m²), avec sa base ; null = base non précisée (aucune conversion). */
@@ -43,7 +44,35 @@ export interface PrixSortieDocument {
   /** Taux de TVA pour comparer un prix HT aux prix DVF (TTC) : seulement s'il est transmis explicitement. */
   readonly tauxTvaPct?: number | null;
 }
-export interface OptionsDocumentMarche { readonly prixSortie?: PrixSortieDocument | null }
+export interface OptionsDocumentMarche {
+  readonly prixSortie?: PrixSortieDocument | null;
+  /**
+   * BANQUE-MARCHE-RACCORD-1 : repère départemental ECLN (SDES) du type du projet, construit par l'APPELANT
+   * (`referenceEcln(code INSEE de la parcelle, type de référence)`, ecln.ts) : le bloc `etude_marche` ne porte pas le
+   * code INSEE. Utilisé par `ecartPrixSortie` seulement si le neuf DVF manque. Absent : sortie identique à avant.
+   */
+  readonly ecln?: ReferenceEcln | null;
+}
+
+const NEUFS_RESERVES_ECLN = { Appartement: 'appartements neufs réservés', Maison: 'maisons neuves réservées' } as const;
+
+/**
+ * BANQUE-MARCHE-RACCORD-1 : nom de la référence d'un écart CALCULÉ, selon son origine (`origineReference`), à placer
+ * après « par rapport » ou « supérieur de x % ». Repère ECLN : « à la moyenne départementale ECLN 2026-T3, appartements
+ * neufs réservés — repère moins précis que des ventes autour de la parcelle » ; neuf DVF et ancien : libellés
+ * inchangés (« au neuf (VEFA) », « à l’ancien (neuf non disponible) »). Pure.
+ */
+export function libelleReferenceEcart(ec: Pick<EcartPrixSortie, 'referenceUtilisee' | 'origineReference'>, ecln?: ReferenceEcln | null): string {
+  if (ec.origineReference === 'ecln_departemental') return `à la ${nomRepereEcln(ecln)}`;
+  return ec.referenceUtilisee === 'neuf' ? 'au neuf (VEFA)' : 'à l’ancien (neuf non disponible)';
+}
+
+/** « moyenne départementale ECLN 2026-T3, appartements neufs réservés — repère moins précis que des ventes autour de la parcelle ». Pure. */
+export function nomRepereEcln(ecln?: ReferenceEcln | null): string {
+  const trimestre = ecln?.trimestre ? ` ${ecln.trimestre}` : '';
+  const type = ecln?.type ? NEUFS_RESERVES_ECLN[ecln.type] : 'logements neufs réservés';
+  return `moyenne départementale ECLN${trimestre}, ${type} — repère ${AVERTISSEMENT_ECLN}`;
+}
 
 /** Milliers séparés par une espace simple (police standard des PDF, Word, écran). */
 export function grouper(n: number, decimales = 0): string {
@@ -109,15 +138,28 @@ export function documentDepuisBloc(bloc: BlocEtudeMarche, editeLe: string, optio
     ajouter(`Prix médian au m² — neuf (VEFA)${ref && neufTotal.transactions > 0 ? `, ${lib(ref)}` : ''}`, 'absent des données — non estimé');
   }
   const prixSortie = options.prixSortie ?? null;
+  const ecln = options.ecln ?? null;
+  // BANQUE-MARCHE-RACCORD-1 : le repère ECLN n'est transmis que s'il est fourni (sinon arguments identiques à avant).
+  const refs = ecln ? { neuf: indNeuf, ancien: referenceAncienDepuisBloc(bloc), ecln } : { neuf: indNeuf, ancien: referenceAncienDepuisBloc(bloc) };
   const ecart = prixSortie
-    ? ecartPrixSortie(prixSortie.valeurEurM2, prixSortie.base, { neuf: indNeuf, ancien: referenceAncienDepuisBloc(bloc) }, { tauxTvaPct: prixSortie.tauxTvaPct ?? null })
+    ? ecartPrixSortie(prixSortie.valeurEurM2, prixSortie.base, refs, { tauxTvaPct: prixSortie.tauxTvaPct ?? null })
     : null;
+  const parEcln = ecart?.origineReference === 'ecln_departemental' && !!ecln;
+  if (parEcln) {
+    // Repère départemental du neuf, sur sa propre ligne, avec sa source (SDES) : jamais présenté comme une vente DVF.
+    indicateurs.push({
+      libelle: `Prix moyen au m² — neuf, ${nomRepereEcln(ecln)}`,
+      valeur: `${grouper(ecln!.valeurEurM2!)} €/m² TTC hors parking — ${ecln!.departement?.libelle ?? 'département'} (${ecln!.departement?.code ?? '—'}), ${grouper(ecln!.reservations ?? 0)} réservation(s) au trimestre${ecln!.indicatif ? ' (indicatif)' : ''}`,
+      source: ecln!.source,
+    });
+  }
   if (ecart) {
     const valeur = ecart.statut === 'calcule'
-      ? `${ecart.ecartPct! > 0 ? '+' : ''}${grouper(ecart.ecartPct!, 1)} % par rapport ${ecart.referenceUtilisee === 'neuf' ? 'au neuf (VEFA)' : 'à l’ancien (neuf non disponible)'}${ecart.baseRetenue === null ? ' — base du prix retenu non précisée' : ''}`
+      ? `${ecart.ecartPct! > 0 ? '+' : ''}${grouper(ecart.ecartPct!, 1)} % par rapport ${libelleReferenceEcart(ecart, ecln)}${ecart.baseRetenue === null ? ' — base du prix retenu non précisée' : ''}`
       : ecart.statut === 'bases_differentes' ? 'non calculé : prix retenu HT, prix DVF TTC (aucune conversion implicite)'
         : ecart.statut === 'sans_reference' ? 'non calculé : aucune référence de marché publiée' : 'non calculé : prix de sortie non renseigné';
-    indicateurs.push({ libelle: 'Écart du prix de sortie retenu au marché', valeur, source: `${sourceDe(bloc, null)} ; prix de sortie : bilan du projet` });
+    indicateurs.push({ libelle: 'Écart du prix de sortie retenu au marché', valeur,
+      source: parEcln ? `${ecln!.source} ; prix de sortie : bilan du projet` : `${sourceDe(bloc, null)} ; prix de sortie : bilan du projet` });
   }
   if (bloc.evolution) ajouter(`Évolution des prix (${bloc.evolution.periode})`, `${bloc.evolution.chiffre.valeur > 0 ? '+' : ''}${grouper(bloc.evolution.chiffre.valeur, 1)} %`, bloc.evolution.chiffre);
   else ajouter('Évolution des prix', 'non calculée (voir données manquantes)');
@@ -159,8 +201,9 @@ export function documentDepuisBloc(bloc: BlocEtudeMarche, editeLe: string, optio
     indicateurs, segments, typologies, serie, comparables, carte,
     avertissements: [...(bloc.avertissements ?? []), ...(ecart ? [ecart.texte, ...ecart.limites] : [])],
     manques: [...(bloc.manques ?? []), ...(ref && !neufType && neufTotal && neufTotal.transactions > 0 ? [indNeuf.texte] : [])],
-    sources: s.map((x) => [x.nom, x.licence ? `licence ${x.licence}` : null, x.millesimes?.length ? `millésimes ${x.millesimes.join(', ')}` : null,
+    sources: [...s.map((x) => [x.nom, x.licence ? `licence ${x.licence}` : null, x.millesimes?.length ? `millésimes ${x.millesimes.join(', ')}` : null,
       x.date ? `données jusqu’au ${dateFr(x.date)}` : 'date non précisée', x.ref ? `référence ${x.ref}` : null].filter(Boolean).join(' — ')),
+      ...(parEcln ? [ecln!.source] : [])],
     methode: [
       'Ventes de logements (appartements, maisons) issues des Demandes de valeurs foncières (DGFiP), version géolocalisée d’Etalab.',
       'Neuf = ventes en l’état futur d’achèvement (VEFA) ; ancien = ventes. Les deux ne sont jamais mélangés. Un prix du neuf absent des données n’est pas estimé.',
@@ -173,6 +216,6 @@ export function documentDepuisBloc(bloc: BlocEtudeMarche, editeLe: string, optio
     ],
     mention: 'Document établi automatiquement par Mimmoza à partir de données publiques. Il ne constitue ni une expertise ni une estimation de la valeur d’un bien.',
     nomFichier: `etude-marche-${nomSur(zone)}-${editeLe.slice(0, 10)}`,
-    confrontation: { neuf: indNeuf, ecart },
+    confrontation: ecln ? { neuf: indNeuf, ecart, ecln } : { neuf: indNeuf, ecart },
   };
 }
