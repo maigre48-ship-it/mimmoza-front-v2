@@ -1,0 +1,12 @@
+{
+ "version": "parcours-banc-1",
+ "source": "SIMULÉ — décisions du modèle écrites à la main pour le banc (aucun appel au modèle, aucune dépense). Elles reproduisent le chemin décrit par PARCOURS-COMPLET-1 § 3 : le message de l'utilisateur, l'appel de l'outil mission_carte (configurateur puis validation de TOUS les modules ouverts de la grille active), l'adresse portée par la validation.",
+ "message_utilisateur": "Fais-moi le dossier complet de {entree}",
+ "outil": "mission_carte",
+ "selection": "tous les modules « disponible » de la grille active (MODULES_MISSION), dans l'ordre du devis",
+ "entrees": {
+  "parcours": { "adresse_de_validation": "adresse_reelle, sinon adresse_rejeu", "reponse_geocodeur": "SIMULÉE : l'adresse est résolue sur la parcelle du cas (hypothèse de l'essai PARCOURS-COMPLET-1)" },
+  "identifiant": { "adresse_de_validation": "{idu} (l'identifiant seul : la validation n'a qu'un champ adresse)", "reponse_geocodeur": "OBSERVÉE : 0 résultat pour « 64065000AI0002 » (géocodeur IGN, PARCOURS-COMPLET-1 § 4, 09/12/2026) ; même règle appliquée aux autres identifiants (même mécanisme, rapport § 4)" }
+ },
+ "reponses_utilisateur": "aucune : une question de la mission (prix du neuf, projet sur terrain bâti) reste sans réponse — le banc n'invente jamais de prix ; l'étape est notée « question »."
+}

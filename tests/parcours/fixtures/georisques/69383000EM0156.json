@@ -1,0 +1,172 @@
+{
+ "idu": "69383000EM0156",
+ "source": "API Géorisques (BRGM / MTE), réponses brutes collectées",
+ "collecte_le": "2026-12-02T12:50:44.661Z",
+ "reponses": {
+  "zonage_sismique": {
+   "url": "https://georisques.gouv.fr/api/v1/zonage_sismique?latlon=4.859,45.7605",
+   "date": "2026-12-02T12:50:40.637Z",
+   "sha256": "7084ed7322fba35b52798fd754982570bec093ddbc21b18ddc334ecb7847ce7e",
+   "reponse": {
+    "results": 3,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "code_insee": "69382",
+      "libelle_commune": "LYON 2E ARRONDISSEMENT",
+      "code_zone": "2",
+      "zone_sismicite": "2 - FAIBLE"
+     },
+     {
+      "code_insee": "69266",
+      "libelle_commune": "VILLEURBANNE",
+      "code_zone": "2",
+      "zone_sismicite": "2 - FAIBLE"
+     },
+     {
+      "code_insee": "69382",
+      "libelle_commune": "LYON 2E ARRONDISSEMENT",
+      "code_zone": "2",
+      "zone_sismicite": "2 - FAIBLE"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  },
+  "radon": {
+   "url": "https://georisques.gouv.fr/api/v1/radon?code_insee=69123",
+   "date": "2026-12-02T12:50:40.725Z",
+   "sha256": "a6aed8ae46abaea1a7fd98946bdde3e05c2178ec5980431360d7bf11d2847abe",
+   "reponse": {
+    "results": 0,
+    "page": 1,
+    "total_pages": 0,
+    "data": [],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  },
+  "argiles": {
+   "url": "https://georisques.gouv.fr/api/v1/rga?latlon=4.859,45.7605",
+   "date": "2026-12-02T12:50:40.543Z",
+   "sha256": "9e56d0ad26f121932257519a2cc035284d5a64e9396cee0f50c926e7b2ccffc0",
+   "reponse": {
+    "codeExposition": "2",
+    "exposition": "Exposition moyenne"
+   }
+  },
+  "gaspar_risques": {
+   "url": "https://georisques.gouv.fr/api/v1/gaspar/risques?code_insee=69123&rayon=1000",
+   "date": "2026-12-02T12:50:41.094Z",
+   "sha256": "0dfd31f08bfa3cec5f539d6b05d75029feb057b61ecc257a0c6df7722f4d1889",
+   "reponse": {
+    "results": 1,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "risques_detail": [
+       {
+        "num_risque": "11",
+        "libelle_risque_long": "Inondation",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "112",
+        "libelle_risque_long": "Par une crue à débordement lent de cours d'eau",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "113",
+        "libelle_risque_long": "Par une crue torrentielle ou à montée rapide de cours d'eau",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "116",
+        "libelle_risque_long": "Par remontées de nappes naturelles",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "13",
+        "libelle_risque_long": "Séisme",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "17",
+        "libelle_risque_long": "Phénomène lié à l'atmosphère",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "172",
+        "libelle_risque_long": "Tempête et grains (vent)",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "174",
+        "libelle_risque_long": "Foudre",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "175",
+        "libelle_risque_long": "Grêle",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "176",
+        "libelle_risque_long": "Neige et pluies verglaçantes",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "18",
+        "libelle_risque_long": "Radon",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "21",
+        "libelle_risque_long": "Risque industriel",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "211",
+        "libelle_risque_long": "Effet thermique",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "212",
+        "libelle_risque_long": "Effet de surpression",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "213",
+        "libelle_risque_long": "Effet toxique",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "23",
+        "libelle_risque_long": "Rupture de barrage",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "24",
+        "libelle_risque_long": "Transport de marchandises dangereuses",
+        "zone_sismicite": null
+       }
+      ],
+      "code_insee": "69123",
+      "libelle_commune": "LYON"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  }
+ }
+}

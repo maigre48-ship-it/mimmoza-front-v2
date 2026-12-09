@@ -1,0 +1,174 @@
+// scripts/parcours/banc-grille.ts — PARCOURS-BANC-1 (lot PC-L)
+// =============================================================================
+// Grille « Parcours complet » sur 100 (PARCOURS-COMPLET-1 § 6 : 13 blocs pondérés) et calcul du score à partir des
+// ÉTAPES notées par le banc (scripts/parcours/banc.ts). Module PUR : aucune lecture de fichier, aucun réseau.
+//
+// Notes d'étape : reussi · question (la mission attend une réponse de l'utilisateur) · echec · hors_mission (module
+// « bientôt » dans la grille active : la mission ne peut pas le commander) · pc_albe (l'étape s'exécute sur le PC
+// d'Albé : service moteur du Studio, worker Unreal) · non_rejouable (aucune donnée réelle collectée pour la rejouer
+// hors ligne : l'étape est EXCLUE du dénominateur de son bloc, jamais comptée comme réussie ni comme échouée).
+//
+// Points d'un bloc = poids × part des parcelles RE-JOUABLES qui passent (sauf blocs binaires). Les règles de chaque
+// bloc sont écrites ci-dessous, une par bloc, et recopiées dans le journal (docs/mon-petit-promoteur/PARCOURS-BANC-1-journal.md).
+// =============================================================================
+
+export type NoteEtape = 'reussi' | 'question' | 'echec' | 'hors_mission' | 'pc_albe' | 'non_rejouable';
+
+export const LIBELLE_NOTE: Readonly<Record<NoteEtape, string>> = {
+  reussi: 'réussi', question: 'question', echec: 'échec', hors_mission: 'hors mission', pc_albe: 'PC d’Albé requis', non_rejouable: 'non rejouable hors ligne',
+};
+
+/** Étape notée d'un module de la mission, pour une parcelle et une entrée. */
+export interface Etape {
+  readonly code: string;
+  readonly note: NoteEtape;
+  /** Raison lisible (message de panne, question posée, constat). */
+  readonly raison: string | null;
+}
+
+/** Résultat d'une mission rejouée (une parcelle, une entrée). */
+export interface MissionRejouee {
+  readonly cas: string;
+  /** `parcours` : entrée par adresse (adresse réelle si connue, sinon adresse de rejeu résolue sur la parcelle) ;
+   *  `identifiant` : entrée par l'identifiant cadastral seul. */
+  readonly entree: 'parcours' | 'identifiant';
+  /** L'adresse donnée est une adresse postale RÉELLE (et non une adresse de rejeu). */
+  readonly adresseReelle: boolean;
+  readonly statutMission: string;
+  readonly etapes: readonly Etape[];
+  /** Mesures complémentaires lues sur les livrables. */
+  readonly mesures: {
+    readonly sdpM03: number | null;
+    readonly prixNeufM05: number | null;
+    /** Dossier banque du site (code du site, depuis la conversation) : statut affiché sur la page de garde. */
+    readonly gardeDossierBanque: 'bilan calculé' | 'bilan à compléter' | 'bilan non renseigné' | null;
+  };
+}
+
+/** Constats déclarés, chacun avec sa PREUVE vérifiée par le banc (fichier présent, sortie réelle figée). */
+export interface Constats {
+  /** Sortie réelle du service moteur du Studio (maquette + plans + IFC + DPGF) : prouvée si terminée, IFC valide, DPGF > 0. */
+  readonly moteurProuve: boolean;
+  /** Code de la chaîne DPGF → bilan présent dans la branche (interrupteur éteint en production). */
+  readonly codeDpgfBilan: boolean;
+  /** Code des rendus (image, film, visite) présent dans la branche (commande hors mission). */
+  readonly codeRendus: boolean;
+}
+
+export interface Bloc {
+  readonly code: string;
+  readonly libelle: string;
+  readonly poids: number;
+  readonly critere: string;
+}
+
+export const GRILLE: readonly Bloc[] = [
+  { code: 'B1', libelle: 'Entrée adresse ET identifiant', poids: 6, critere: 'M01 livré par adresse réelle (½) et par identifiant cadastral seul (½)' },
+  { code: 'B2', libelle: 'Urbanisme chiffré', poids: 10, critere: 'M03 livré avec une SDP > 0' },
+  { code: 'B3', libelle: 'Risques', poids: 4, critere: 'M04 livré' },
+  { code: 'B4', libelle: 'Marché + prix du neuf', poids: 8, critere: 'M05 livré (½) avec un prix du neuf (½ : médiane VEFA de M05, ou bilan M13 livré sans saisie)' },
+  { code: 'B5', libelle: 'Programme', poids: 6, critere: 'M06 livré' },
+  { code: 'B6', libelle: 'Bilan sans saisie', poids: 8, critere: 'M13 livré sans question à l’utilisateur' },
+  { code: 'B7', libelle: 'Pont mission → maquette', poids: 10, critere: 'binaire : M07 commandé dans la mission sur le programme de la mission (réussi ou exécuté sur le PC), sur au moins une parcelle' },
+  { code: 'B8', libelle: 'Maquette, plans, IFC, DPGF', poids: 12, critere: 'moteur prouvé (½, sortie réelle figée) + part de M07, M08, M09, M12a, M12b atteints par la mission (½)' },
+  { code: 'B9', libelle: 'DPGF → bilan', poids: 4, critere: 'code prêt (1) + M12a livré hors PC et M13 livré dans la même mission (3 ; 1,5 si M12a sur le PC)' },
+  { code: 'B10', libelle: 'Visuels', poids: 12, critere: 'M14, M15, M16 (4 chacun) : livré sans PC 4, sur le PC 2, hors mission avec code prêt 1' },
+  { code: 'B11', libelle: 'Documents', poids: 8, critere: 'M17 livré (4) + M18 livré (2) + page de garde du dossier banque « bilan calculé » quand M13 est livré (2)' },
+  { code: 'B12', libelle: 'Orchestration', poids: 8, critere: 'part des 16 modules du parcours commandables en une validation (4) + part des interruptions qui laissent la mission en attente de reprise au lieu de la clore (4)' },
+  { code: 'B13', libelle: 'Indépendance du PC', poids: 4, critere: 'binaire : aucun module du parcours hors mission ni sur le PC d’Albé' },
+];
+
+/** Modules du parcours « dossier complet » (rapport § 2 : parcelle → … → dossier banque). M02, M10, M11, M13b, M19 : hors parcours. */
+export const MODULES_PARCOURS = ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M12a', 'M12b', 'M13', 'M14', 'M15', 'M16', 'M17', 'M18'] as const;
+
+export interface ScoreBloc { readonly code: string; readonly libelle: string; readonly poids: number; readonly points: number; readonly detail: string }
+export interface Score { readonly total: number; readonly blocs: readonly ScoreBloc[] }
+
+const arrondi = (x: number) => Math.round(x * 100) / 100;
+const note = (m: MissionRejouee, code: string): NoteEtape | null => m.etapes.find((e) => e.code === code)?.note ?? null;
+
+/** Part des missions (où l'étape est rejouable) qui satisfont `ok`. p = null si aucune mission n'est rejouable pour ce bloc. */
+function part(missions: readonly MissionRejouee[], code: string, ok: (m: MissionRejouee) => boolean): { n: number; d: number; p: number | null } {
+  const r = missions.filter((m) => { const n = note(m, code); return n !== null && n !== 'non_rejouable'; });
+  const n = r.filter(ok).length;
+  return { n, d: r.length, p: r.length ? n / r.length : null };
+}
+const fr = (x: { n: number; d: number }) => (x.d ? `${x.n} / ${x.d}` : 'aucune parcelle rejouable');
+
+export function calculerScore(missions: readonly MissionRejouee[], constats: Constats, ouverts: readonly string[]): Score {
+  const P = missions.filter((m) => m.entree === 'parcours');
+  const I = missions.filter((m) => m.entree === 'identifiant');
+  const blocs: ScoreBloc[] = [];
+  const pousser = (code: string, points: number, detail: string) => {
+    const b = GRILLE.find((x) => x.code === code)!;
+    blocs.push({ code, libelle: b.libelle, poids: b.poids, points: arrondi(Math.min(b.poids, Math.max(0, points))), detail });
+  };
+  const livre = (code: string) => (m: MissionRejouee) => note(m, code) === 'reussi';
+
+  // B1
+  const b1a = part(P.filter((m) => m.adresseReelle), 'M01', livre('M01'));
+  const b1b = part(I, 'M01', livre('M01'));
+  pousser('B1', 3 * (b1a.p ?? 0) + 3 * (b1b.p ?? 0), `adresse réelle ${fr(b1a)} ; identifiant seul ${fr(b1b)}`);
+  // B2
+  const b2 = part(P, 'M03', (m) => note(m, 'M03') === 'reussi' && (m.mesures.sdpM03 ?? 0) > 0);
+  pousser('B2', 10 * (b2.p ?? 0), `M03 avec SDP > 0 : ${fr(b2)}`);
+  // B3
+  const b3 = part(P, 'M04', livre('M04'));
+  pousser('B3', 4 * (b3.p ?? 0), `M04 livré : ${fr(b3)}`);
+  // B4
+  const b4a = part(P, 'M05', livre('M05'));
+  const b4b = part(P, 'M05', (m) => note(m, 'M05') === 'reussi' && ((m.mesures.prixNeufM05 ?? 0) > 0 || note(m, 'M13') === 'reussi'));
+  pousser('B4', 4 * (b4a.p ?? 0) + 4 * (b4b.p ?? 0), `M05 livré ${fr(b4a)} ; prix du neuf ${fr(b4b)}`);
+  // B5
+  const b5 = part(P, 'M06', livre('M06'));
+  pousser('B5', 6 * (b5.p ?? 0), `M06 livré : ${fr(b5)}`);
+  // B6
+  const b6 = part(P, 'M13', livre('M13'));
+  const q6 = P.filter((m) => note(m, 'M13') === 'question').length;
+  pousser('B6', 8 * (b6.p ?? 0), `M13 livré sans saisie : ${fr(b6)}${q6 ? ` (${q6} en attente d’une réponse de l’utilisateur)` : ''}`);
+  // B7
+  const pont = P.some((m) => ['reussi', 'pc_albe'].includes(note(m, 'M07') ?? ''));
+  pousser('B7', pont ? 10 : 0, pont ? 'M07 commandé dans la mission sur son programme' : `M07 : ${[...new Set(P.map((m) => note(m, 'M07') ?? 'absent'))].join(', ')}`);
+  // B8
+  const aval = ['M07', 'M08', 'M09', 'M12a', 'M12b'];
+  const atteints = aval.filter((c) => P.some((m) => ['reussi', 'pc_albe'].includes(note(m, c) ?? '')));
+  pousser('B8', (constats.moteurProuve ? 6 : 0) + 6 * (atteints.length / aval.length),
+    `moteur ${constats.moteurProuve ? 'prouvé (sortie réelle figée)' : 'non prouvé'} ; atteints par la mission : ${atteints.length} / ${aval.length}${atteints.length ? ` (${atteints.join(', ')})` : ''}`);
+  // B9
+  const dpgf = P.some((m) => note(m, 'M12a') === 'reussi' && note(m, 'M13') === 'reussi') ? 3
+    : P.some((m) => note(m, 'M12a') === 'pc_albe' && note(m, 'M13') === 'reussi') ? 1.5 : 0;
+  pousser('B9', (constats.codeDpgfBilan ? 1 : 0) + dpgf, `code prêt : ${constats.codeDpgfBilan ? 'oui' : 'non'} ; DPGF → bilan dans la mission : ${dpgf ? 'oui' : 'non'}`);
+  // B10
+  const visuels = ['M14', 'M15', 'M16'].map((c) => {
+    const notes = P.map((m) => note(m, c));
+    const v = notes.includes('reussi') ? 4 : notes.includes('pc_albe') ? 2 : notes.every((n) => n === 'hors_mission' || n === null) && constats.codeRendus ? 1 : 0;
+    return { c, v };
+  });
+  pousser('B10', visuels.reduce((s, x) => s + x.v, 0), visuels.map((x) => `${x.c} ${x.v}`).join(' ; '));
+  // B11
+  const m17 = part(P, 'M17', livre('M17'));
+  const m18 = part(P, 'M18', livre('M18'));
+  const avecBilan = P.filter((m) => note(m, 'M13') === 'reussi');
+  const garde = avecBilan.filter((m) => m.mesures.gardeDossierBanque === 'bilan calculé').length;
+  pousser('B11', 4 * (m17.p ?? 0) + 2 * (m18.p ?? 0) + 2 * (avecBilan.length ? garde / avecBilan.length : 0),
+    `M17 ${fr(m17)} ; M18 ${fr(m18)} ; page de garde cohérente ${avecBilan.length ? `${garde} / ${avecBilan.length}` : 'non mesurable (aucun bilan livré)'}`);
+  // B12
+  const ouvertsParcours = MODULES_PARCOURS.filter((c) => ouverts.includes(c));
+  const interrompues = P.filter((m) => m.etapes.some((e) => (MODULES_PARCOURS as readonly string[]).includes(e.code) && (e.note === 'question' || e.note === 'echec')));
+  const enAttente = interrompues.filter((m) => m.statutMission.startsWith('en_attente'));
+  pousser('B12', 4 * (ouvertsParcours.length / MODULES_PARCOURS.length) + 4 * (interrompues.length ? enAttente.length / interrompues.length : 0),
+    `modules du parcours commandables : ${ouvertsParcours.length} / ${MODULES_PARCOURS.length} ; missions interrompues laissées en attente de reprise : ${interrompues.length ? `${enAttente.length} / ${interrompues.length}` : 'aucune interruption'}`);
+  // B13
+  const dependants = MODULES_PARCOURS.filter((c) => P.some((m) => ['pc_albe', 'hors_mission'].includes(note(m, c) ?? '')));
+  pousser('B13', dependants.length ? 0 : 4, dependants.length ? `hors mission ou sur le PC : ${dependants.join(', ')}` : 'aucune étape sur le PC ni hors mission');
+
+  return { total: arrondi(blocs.reduce((s, b) => s + b.points, 0)), blocs };
+}
+
+/** Tableau texte du score. */
+export function tableauScore(s: Score): string {
+  const l = ['Bloc | Poids | Points | Détail', '---|---|---|---'];
+  for (const b of s.blocs) l.push(`${b.code} ${b.libelle} | ${b.poids} | ${String(b.points).replace('.', ',')} | ${b.detail}`);
+  l.push(`TOTAL | 100 | ${String(s.total).replace('.', ',')} |`);
+  return l.join('\n');
+}

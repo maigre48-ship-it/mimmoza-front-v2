@@ -1,0 +1,7 @@
+{
+ "version": "parcours-banc-1",
+ "regle": "PLANCHERS, pas objectifs : le score « Parcours complet » (total et chaque bloc) ne doit pas BAISSER sous ces valeurs. Relever un plancher seulement après un gain mesuré par le banc sur une branche intégrée (jamais pour viser un objectif).",
+ "mesure_sur": "mpp-integration-18 (4c572b59), 09/12/2026",
+ "total": 36,
+ "blocs": { "B1": 3, "B2": 5, "B3": 4, "B4": 6, "B5": 3, "B6": 0, "B7": 0, "B8": 6, "B9": 1, "B10": 3, "B11": 1, "B12": 4, "B13": 0 }
+}
