@@ -414,6 +414,7 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
 
   return {
     cas: c.cle, entree, adresseReelle: entree === 'parcours' && !!c.adresse_reelle, statutMission: r.statut, etapes,
+    repriseApresReponse: reponseSimulee !== null,
     mesures: { sdpM03: nb(d.M03?.sdp_brute_m2), prixNeufM05: nb(d.M05?.prixNeufM2), gardeDossierBanque: garde },
     mode, adresseValidee: adresse, journal: reponseSimulee ? [...r1.journal, `réponse SIMULÉE pour le banc (${reponseSimulee.champ}) : « ${reponseSimulee.texte} »`, ...r.journal] : r.journal,
     appels, dureeMs, question: r.saisie?.question ?? null, reponseSimulee,
@@ -475,7 +476,7 @@ export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc
   } finally { console.log = log; }
   const ouverts = MODULES_MISSION.filter((m) => m.statutOffre === 'disponible').map((m) => String(m.code));
   return {
-    banc: 'parcours-banc-2', mode, options: optionsDuMode(mode, capacites), capacites, instant: new Date(INSTANT_BANC).toISOString(), grille: VERSION_GRILLE,
+    banc: 'parcours-banc-3', mode, options: optionsDuMode(mode, capacites), capacites, instant: new Date(INSTANT_BANC).toISOString(), grille: VERSION_GRILLE,
     modulesOuverts: ouverts, constats, missions, score: calculerScore(missions, constats, ouverts),
   };
 }
@@ -510,7 +511,7 @@ async function principal(): Promise<void> {
   const resultats: ResultatBanc[] = [];
   for (const mode of modes) resultats.push(await lancerBanc({ urbaRejeu, mode }));
   const sortie = val('--sortie');
-  const json = { banc: 'parcours-banc-2', capacites: resultats[0].capacites, scores: Object.fromEntries(resultats.map((r) => [r.mode, r.score.total])), resultats };
+  const json = { banc: 'parcours-banc-3', capacites: resultats[0].capacites, scores: Object.fromEntries(resultats.map((r) => [r.mode, r.score.total])), resultats };
   if (sortie) writeFileSync(resolve(sortie), JSON.stringify(json, null, 1));
   if (argv.includes('--json')) { console.log(JSON.stringify(json, null, 1)); return; }
   console.log(`Banc « Parcours complet » (PARCOURS-BANC-2) — grille ${resultats[0].grille} — modules ouverts : ${resultats[0].modulesOuverts.join(', ')}`);

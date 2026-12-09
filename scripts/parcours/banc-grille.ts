@@ -1,4 +1,4 @@
-// scripts/parcours/banc-grille.ts — PARCOURS-BANC-1 (lot PC-L)
+// scripts/parcours/banc-grille.ts — PARCOURS-BANC-1 (lot PC-L) ; bloc B12 revu par PARCOURS-BANC-3 (grille parcours-banc-3)
 // =============================================================================
 // Grille « Parcours complet » sur 100 (PARCOURS-COMPLET-1 § 6 : 13 blocs pondérés) et calcul du score à partir des
 // ÉTAPES notées par le banc (scripts/parcours/banc.ts). Module PUR : aucune lecture de fichier, aucun réseau.
@@ -36,6 +36,8 @@ export interface MissionRejouee {
   readonly adresseReelle: boolean;
   readonly statutMission: string;
   readonly etapes: readonly Etape[];
+  /** PARCOURS-BANC-3 : la mission a posé une question, reçu la réponse (simulée pour le banc) et repris. Absent = non. */
+  readonly repriseApresReponse?: boolean;
   /** Mesures complémentaires lues sur les livrables. */
   readonly mesures: {
     readonly sdpM03: number | null;
@@ -74,7 +76,7 @@ export const GRILLE: readonly Bloc[] = [
   { code: 'B9', libelle: 'DPGF → bilan', poids: 4, critere: 'code prêt (1) + M12a livré hors PC et M13 livré dans la même mission (3 ; 1,5 si M12a sur le PC)' },
   { code: 'B10', libelle: 'Visuels', poids: 12, critere: 'M14, M15, M16 (4 chacun) : livré sans PC 4, sur le PC 2, hors mission avec code prêt 1' },
   { code: 'B11', libelle: 'Documents', poids: 8, critere: 'M17 livré (4) + M18 livré (2) + page de garde du dossier banque « bilan calculé » quand M13 est livré (2)' },
-  { code: 'B12', libelle: 'Orchestration', poids: 8, critere: 'part des 16 modules du parcours commandables en une validation (4) + part des interruptions qui laissent la mission en attente de reprise au lieu de la clore (4)' },
+  { code: 'B12', libelle: 'Orchestration', poids: 8, critere: 'part des 16 modules du parcours commandables en une validation (4) + part des missions interrompues PAR UNE QUESTION à l’utilisateur qui restent en attente de reprise ou ont repris après la réponse (4 ; 4 si aucune question). Grille parcours-banc-3 (décision d’Albé du 09/12, 21 h 55) : une panne sans question est comptée dans les blocs métier, pas ici' },
   { code: 'B13', libelle: 'Indépendance du PC', poids: 4, critere: 'binaire : aucun module du parcours hors mission ni sur le PC d’Albé' },
 ];
 
@@ -154,10 +156,14 @@ export function calculerScore(missions: readonly MissionRejouee[], constats: Con
     `M17 ${fr(m17)} ; M18 ${fr(m18)} ; page de garde cohérente ${avecBilan.length ? `${garde} / ${avecBilan.length}` : 'non mesurable (aucun bilan livré)'}`);
   // B12
   const ouvertsParcours = MODULES_PARCOURS.filter((c) => ouverts.includes(c));
-  const interrompues = P.filter((m) => m.etapes.some((e) => (MODULES_PARCOURS as readonly string[]).includes(e.code) && (e.note === 'question' || e.note === 'echec')));
-  const enAttente = interrompues.filter((m) => m.statutMission.startsWith('en_attente'));
-  pousser('B12', 4 * (ouvertsParcours.length / MODULES_PARCOURS.length) + 4 * (interrompues.length ? enAttente.length / interrompues.length : 0),
-    `modules du parcours commandables : ${ouvertsParcours.length} / ${MODULES_PARCOURS.length} ; missions interrompues laissées en attente de reprise : ${interrompues.length ? `${enAttente.length} / ${interrompues.length}` : 'aucune interruption'}`);
+  // Grille parcours-banc-3 (décision d'Albé du 09/12, 21 h 55, recommandation D-B2-1) : seules comptent les missions
+  // interrompues par une QUESTION posée à l'utilisateur ; elles passent si elles restent en attente de reprise ou ont repris
+  // après la réponse. Une panne réelle (ex. Bayonne, règlement non lu) est comptée dans les blocs métier (B2, B5, B6, B11…).
+  const parQuestion = P.filter((m) => m.repriseApresReponse === true
+    || m.etapes.some((e) => (MODULES_PARCOURS as readonly string[]).includes(e.code) && e.note === 'question'));
+  const reprisables = parQuestion.filter((m) => m.repriseApresReponse === true || m.statutMission.startsWith('en_attente'));
+  pousser('B12', 4 * (ouvertsParcours.length / MODULES_PARCOURS.length) + 4 * (parQuestion.length ? reprisables.length / parQuestion.length : 1),
+    `modules du parcours commandables : ${ouvertsParcours.length} / ${MODULES_PARCOURS.length} ; missions interrompues par une question, en attente de reprise ou reprises après la réponse : ${parQuestion.length ? `${reprisables.length} / ${parQuestion.length}` : 'aucune question posée'}`);
   // B13
   const dependants = MODULES_PARCOURS.filter((c) => P.some((m) => ['pc_albe', 'hors_mission'].includes(note(m, c) ?? '')));
   pousser('B13', dependants.length ? 0 : 4, dependants.length ? `hors mission ou sur le PC : ${dependants.join(', ')}` : 'aucune étape sur le PC ni hors mission');

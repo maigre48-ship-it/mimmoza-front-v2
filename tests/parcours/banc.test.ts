@@ -1,4 +1,4 @@
-// tests/parcours/banc.test.ts — PARCOURS-BANC-1 (lot PC-L), étendu par PARCOURS-BANC-2
+// tests/parcours/banc.test.ts — PARCOURS-BANC-1 (lot PC-L), étendu par PARCOURS-BANC-2 et PARCOURS-BANC-3
 // Banc « Parcours complet » : le score ne doit pas BAISSER (planchers, pas objectifs : tests/parcours/planchers.json),
 // ni en « production actuelle » (options de production, interrupteurs éteints) ni en « interrupteurs allumés ».
 // Aucun réseau (fetch global interdit pendant le banc), aucun modèle, aucune base.
@@ -8,13 +8,33 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { lancerBanc, tailleFixtures, FIXTURES, RACINE, MODES, type ModeBanc, type ResultatBanc } from '../../scripts/parcours/banc.ts';
 import { GRILLE } from '../../scripts/parcours/banc-grille.ts';
 
 type Planchers = { total: number; blocs: Record<string, number> };
-const fichier = JSON.parse(readFileSync(join(RACINE, 'tests', 'parcours', 'planchers.json'), 'utf8')) as Planchers & { allumes?: Planchers };
-const planchers = (mode: ModeBanc): Planchers => (mode === 'allumes' ? fichier.allumes ?? fichier : fichier);
+type PlanchersModes = Planchers & { allumes?: Planchers };
+const fichier = JSON.parse(readFileSync(join(RACINE, 'tests', 'parcours', 'planchers.json'), 'utf8')) as PlanchersModes & { par_branche?: Record<string, PlanchersModes> };
+// PARCOURS-BANC-3 : planchers par branche, appliqués EN PLUS des planchers communs (le plus haut des deux, bloc par bloc).
+// Branche mesurée : variable BANC_BRANCHE, sinon branche courante du dépôt (worktree) ; inconnue = planchers communs seuls.
+function brancheMesuree(): string | null {
+  if (process.env.BANC_BRANCHE) return process.env.BANC_BRANCHE;
+  try {
+    const b = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: RACINE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return b && b !== 'HEAD' ? b : null;
+  } catch { return null; }
+}
+const BRANCHE = brancheMesuree();
+const duMode = (p: PlanchersModes | undefined, mode: ModeBanc): Planchers | undefined => (p ? (mode === 'allumes' ? p.allumes ?? p : p) : undefined);
+const planchers = (mode: ModeBanc): Planchers => {
+  const commun = duMode(fichier, mode)!;
+  const propre = duMode(BRANCHE ? fichier.par_branche?.[BRANCHE] : undefined, mode);
+  if (!propre) return commun;
+  const blocs: Record<string, number> = { ...commun.blocs };
+  for (const [k, v] of Object.entries(propre.blocs)) blocs[k] = Math.max(blocs[k] ?? 0, v);
+  return { total: Math.max(commun.total, propre.total), blocs };
+};
 
 const appelsReseau: string[] = [];
 const fetchOrigine = globalThis.fetch;
@@ -47,7 +67,7 @@ for (const mode of MODES) {
     assert.deepEqual(appelsReseau, []);
   });
 
-  test(`[${mode}] score total au-dessus du plancher`, async () => {
+  test(`[${mode}] score total au-dessus du plancher${BRANCHE && fichier.par_branche?.[BRANCHE] ? ` (planchers de ${BRANCHE})` : ''}`, async () => {
     const r = await banc(mode);
     assert.ok(r.score.total >= planchers(mode).total, `score ${r.score.total} < plancher ${planchers(mode).total}`);
   });
@@ -80,4 +100,16 @@ test('le banc dit ce que la branche sait faire, et les options suivent les inter
   assert.equal(a.options.repliEcln, a.capacites.repliEcln);
   assert.equal(a.options.fond, a.capacites.async);
   assert.equal(p.options.chercherCadastre, p.capacites.cadastre, 'accès cadastre : branché par défaut en production quand la branche le porte');
+});
+
+test('grille parcours-banc-3 : B12 ne compte que les interruptions dues à une question (décision d’Albé du 09/12, 21 h 55)', async () => {
+  for (const mode of MODES) {
+    const r = await banc(mode);
+    const b12 = r.score.blocs.find((b) => b.code === 'B12')!;
+    assert.match(b12.detail, /interrompues par une question|aucune question posée/);
+    // Une mission close par une panne, sans question ni reprise, n'entre pas dans B12.
+    for (const m of r.missions.filter((x) => x.entree === 'parcours' && !x.reponseSimulee && !x.etapes.some((e) => e.note === 'question'))) {
+      assert.ok(!m.statutMission.startsWith('en_attente'), `${m.cas} : en attente sans question`);
+    }
+  }
 });
