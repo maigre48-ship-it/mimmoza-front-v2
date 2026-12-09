@@ -24,12 +24,23 @@
 //     écriture dans le projet sont ajoutées ensuite par le site (RLS : propriétaire seulement).
 //   · table absente (migration non appliquée) ou erreur : la relecture marche comme avant, `memoire: null` ; le site
 //     garde sa mémoire locale.
+// LECTURE-PLANS-16 (relecture v2) :
+//   · contrôles élargis dans le MÊME appel (type de feuille, niveaux, cotes, ouvertures douteuses), validés par le code ;
+//     `contexte` facultatif (niveaux de la carte, format), hors empreinte ;
+//   · MODE TUILES { mode: 'tuiles', tuiles, grille, lot, plan, page, contexte } (_shared/plans/relectureTuiles.ts) :
+//     DÉSACTIVÉ par défaut (décision d'Albé du 09/12 : « on fait ce qui coûte le moins ») ; refus 403 `tuiles_desactivees`
+//     sans `tuilesActives` (index.ts : RELECTURE_TUILES_ACTIVE=1). Même facturation (plafond, réservation, règlement,
+//     remboursement), même mémoire (empreinte du lot).
 // =============================================================================
 import {
   construireDemande, debitRelecture, empreinteRelecture, extraireSortieOutil, lireAppelId, messageSoldeInsuffisant, plafondRelecture, usageReel,
   validerEntreeRelecture, validerReponse, VERSION_RELECTURE, type RelectureValidee,
 } from '../_shared/plans/relecture.ts';
 import { eurDepuisJetons } from '../_shared/billing/catalogue.ts';
+import {
+  construireDemandeTuiles, empreinteTuiles, plafondTuiles, validerEntreeTuiles, validerReponseTuiles, type EntreeRelectureTuiles,
+} from '../_shared/plans/relectureTuiles.ts';
+import type { PlanResume } from '../_shared/plans/relecture.ts';
 import { validerCheminPieceJointe } from '../_shared/documents/piecesJointes.ts';
 
 export const CORS: Record<string, string> = {
@@ -38,6 +49,8 @@ export const CORS: Record<string, string> = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** En-tête PNG 400 × 400 (signature + IHDR) : sert seulement à valider le résumé du plan d'un appel par tuiles. */
+const PNG_CONTROLE = 'iVBORw0KGgoAAAANSUhEUgAAAZAAAAGQCAIAAAAP3aGbAAAAAA==';
 
 export type ResultatReservation =
   | { ok: true; reservationId: string; solde: number | null }
@@ -58,6 +71,18 @@ export interface DependancesRelecture {
   conversationDeLAppelant?(id: string): Promise<boolean>;
   /** RELECTURE-PLANS-2 : mémoire du serveur (table plan_relectures) ; absente ou en erreur : pas de mémoire. */
   readonly memoire?: MemoireRelectures | null;
+  /** LECTURE-PLANS-16 : relecture par tuiles autorisée (RELECTURE_TUILES_ACTIVE=1) ; absente : refusée. */
+  readonly tuilesActives?: boolean;
+}
+
+/** LECTURE-PLANS-16 : ce qui diffère entre page entière et lot de tuiles ; le reste du parcours est commun. */
+interface Preparation {
+  readonly plan: PlanResume;
+  readonly page: number | null;
+  empreinte(): Promise<string>;
+  plafond(modele: string): { jetons: number; depasse: boolean };
+  demande(modele: string): Record<string, unknown>;
+  valider(sortie: unknown): { ok: true; relecture: RelectureValidee } | { ok: false; erreur: string };
 }
 
 /** Ligne mémorisée (colonnes de plan_relectures utiles à la réponse). */
@@ -101,9 +126,31 @@ export async function traiterRelecture(req: Request, d: DependancesRelecture): P
   if (req.method !== 'POST') return refus(405, 'methode', 'POST attendu.');
   let corps: unknown;
   try { corps = await req.json(); } catch { return refus(400, 'requete_invalide', 'Corps JSON illisible.'); }
-  const v = validerEntreeRelecture(corps);
-  if (!v.ok) return refus(400, 'requete_invalide', v.message);
-  const entree = v.entree;
+  let prep: Preparation;
+  if (corps && typeof corps === 'object' && (corps as Record<string, unknown>)['mode'] === 'tuiles') {
+    if (!d.tuilesActives) return refus(403, 'tuiles_desactivees', 'La relecture par tuiles n’est pas activée. Aucun jeton n’a été débité.');
+    const t = validerEntreeTuiles(corps, (c) => {
+      // Résumé et page validés par la règle de la page entière (image factice de contrôle : seul le plan est lu ici).
+      const x = c as Record<string, unknown>;
+      const v0 = validerEntreeRelecture({ image_png_base64: PNG_CONTROLE, plan: x['plan'], page: x['page'] });
+      return v0.ok ? { ok: true, plan: v0.entree.plan, page: v0.entree.page } : v0;
+    });
+    if (!t.ok) return refus(400, 'requete_invalide', t.message);
+    const et: EntreeRelectureTuiles = t.entree;
+    prep = {
+      plan: et.plan, page: et.page, empreinte: () => empreinteTuiles(et), plafond: (m) => plafondTuiles(et, m),
+      demande: (m) => construireDemandeTuiles(et, m), valider: (s) => validerReponseTuiles(s, et),
+    };
+  } else {
+    const v = validerEntreeRelecture(corps);
+    if (!v.ok) return refus(400, 'requete_invalide', v.message);
+    const ep = v.entree;
+    prep = {
+      plan: ep.plan, page: ep.page, empreinte: () => empreinteRelecture(ep), plafond: (m) => plafondRelecture(ep, m),
+      demande: (m) => construireDemande(ep, m), valider: (s) => validerReponse(s, ep.plan, ep.contexte ?? null),
+    };
+  }
+  const entree = { plan: prep.plan, page: prep.page };
   if (entree.plan.pieces.length === 0) return refus(400, 'requete_invalide', 'Aucune pièce lue sur ce niveau : rien à relire.');
   // RELECTURE-PLANS-2 : pièce jointe relue (dossier de l'appelant) et appel de lecture, pour la mémoire du serveur.
   const c0 = corps as Record<string, unknown>;
@@ -115,7 +162,7 @@ export async function traiterRelecture(req: Request, d: DependancesRelecture): P
   }
   const appelId = lireAppelId(c0['appel_id']);
   const avecMemoire = Boolean(d.memoire && pieceJointe && entree.page !== null);
-  const empreinte = avecMemoire ? await empreinteRelecture(entree) : null;
+  const empreinte = avecMemoire ? await prep.empreinte() : null;
   if (avecMemoire) {
     let deja: LigneRelecture | null = null;
     try { deja = await d.memoire!.chercher({ pieceJointe: pieceJointe!, page: entree.page!, empreinte: empreinte! }); }
@@ -141,7 +188,7 @@ export async function traiterRelecture(req: Request, d: DependancesRelecture): P
   }
 
   // 1. Plafond AVANT l'appel.
-  const plafond = plafondRelecture(entree, d.modele);
+  const plafond = prep.plafond(d.modele);
   if (plafond.depasse) return refus(413, 'trop_couteux', `Cette page dépasserait le plafond d’une relecture (${plafond.jetons} jetons) : réduisez l’image.`);
 
   // 2. Réservation (le solde ne devient jamais négatif : la RPC refuse si le solde ne couvre pas le plafond).
@@ -157,7 +204,7 @@ export async function traiterRelecture(req: Request, d: DependancesRelecture): P
   // 3. Appel à Sonnet.
   let reponse: { status: number; json: unknown };
   try {
-    reponse = await d.appelerAnthropic(construireDemande(entree, d.modele));
+    reponse = await d.appelerAnthropic(prep.demande(d.modele));
   } catch (e) {
     console.error('[relire-plan-v1] appel au modèle échoué', e instanceof Error ? e.message : String(e));
     await rendre('Relecture de plan impossible (réseau)');
@@ -168,7 +215,7 @@ export async function traiterRelecture(req: Request, d: DependancesRelecture): P
     await rendre(`Relecture de plan impossible (statut ${reponse.status})`);
     return refus(502, 'relecture_impossible', 'La relecture n’a pas abouti. Aucun jeton n’a été débité.');
   }
-  const valide = validerReponse(extraireSortieOutil(reponse.json), entree.plan);
+  const valide = prep.valider(extraireSortieOutil(reponse.json));
   if (!valide.ok) {
     console.error('[relire-plan-v1] réponse inexploitable', valide.erreur);
     await rendre('Relecture de plan inexploitable');

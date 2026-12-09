@@ -8,11 +8,15 @@
 // RELECTURE-PLANS-2 : page relue = page du niveau écrite dans la carte (sinon par rang) ; relecture retrouvée dans la
 // mémoire du SERVEUR (autre appareil, même page jamais refacturée), la mémoire locale restant le repli ; les corrections
 // acceptées peuvent être ENREGISTRÉES dans une nouvelle version du projet (bouton, jamais en silence).
+// LECTURE-PLANS-16 : contrôles de la page affichés (type de feuille, niveaux, cotes, ouvertures douteuses, alertes du
+// code) ; contexte envoyé ; DXF relu sur l'image de ses propres entités et relecture PAR TUILES (lots, fusion par le
+// code, coût cumulé) — ces deux voies seulement si leur option est activée (désactivées par défaut, décision du 09/12).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CartePlan, NiveauCarte } from '../cartePlan';
 import {
-  aDecider, cleMemoire, correctionsAcceptees, correctionsPourProjet, decider, ecrireMemoire, identifiantsStables, LIBELLE_VERDICT, libelleCout, lireMemoire,
-  messageCorrectionsValidees, pageDuNiveau, phraseCorrection, planResumeDeNiveau, type Decision, type RelectureMemorisee, type SourceRelecture,
+  aDecider, cleMemoire, contexteDeCarte, correctionsAcceptees, correctionsPourProjet, cumulerCouts, decider, ecrireMemoire, identifiantsStables, LIBELLE_VERDICT, libelleCout, lireMemoire,
+  messageCorrectionsValidees, pageDuNiveau, phraseCorrection, phrasesControles, planResumeDeNiveau, RELECTURE_PAR_TUILES_ACTIVE,
+  type Decision, type RelectureMemorisee, type RelectureValidee, type SourceRelecture,
 } from '../relecturePlan';
 
 /** Relectures déjà lancées dans cet onglet (un seul lancement automatique par niveau, rendus multiples compris). */
@@ -43,8 +47,11 @@ export function RelecturePlan({ carte, niveau, indexNiveau, source, conversation
     LANCEES.add(cle);
     try {
       setPhase({ etat: 'en-cours', etape: 'Préparation de l’image du plan…' });
-      const [{ telechargerPieceJointe, rendrePagePdf, rendreImage, compterPages }, { appelerRelecture }] = await Promise.all([import('../rendrePagePlan'), import('../relecturePlanClient')]);
+      const [{ telechargerPieceJointe, rendrePagePdf, rendreImage, rendreDxf, compterPages }, { appelerRelecture }] = await Promise.all([import('../rendrePagePlan'), import('../relecturePlanClient')]);
       const blob = await telechargerPieceJointe(source.chemin);
+      const plan = planResumeDeNiveau(carte, niveau);
+      const contexte = contexteDeCarte(carte, source.type);
+      if (RELECTURE_PAR_TUILES_ACTIVE) { await lancerParTuiles(blob, plan, contexte, pageChoisie); return; }
       let page: number | null = null;
       let image: Awaited<ReturnType<typeof rendreImage>>;
       if (source.type === 'pdf') {
@@ -53,9 +60,10 @@ export function RelecturePlan({ carte, niveau, indexNiveau, source, conversation
         if (actif.current) setNbPages(n);
         page = pageChoisie ?? pageDuNiveau(niveau, indexNiveau, n, carte.niveaux.length).page;
         image = await rendrePagePdf(octets, page);
-      } else image = await rendreImage(blob);
+      } else if (source.type === 'dxf') image = await rendreDxf(blob, carte.fichier);
+      else image = await rendreImage(blob);
       if (actif.current) setPhase({ etat: 'en-cours', etape: 'Relecture du plan en cours…' });
-      const r = await appelerRelecture({ imagePngBase64: image.base64, plan: planResumeDeNiveau(carte, niveau), page, conversationId, pieceJointe: source.chemin, appelId: source.appelId });
+      const r = await appelerRelecture({ imagePngBase64: image.base64, plan, page, conversationId, pieceJointe: source.chemin, appelId: source.appelId, contexte });
       if (!r.ok) { if (actif.current) setPhase({ etat: 'erreur', message: r.message }); return; }
       const sv = r.serveur;
       const m: RelectureMemorisee = {
@@ -67,6 +75,45 @@ export function RelecturePlan({ carte, niveau, indexNiveau, source, conversation
       if (actif.current) setPhase({ etat: 'termine', m });
     } catch (e) {
       if (actif.current) setPhase({ etat: 'erreur', message: e instanceof Error && e.message ? e.message : 'La relecture n’a pas pu être préparée.' });
+    }
+    // LECTURE-PLANS-16 : relecture par tuiles (option) — un appel par lot ; fusion des lots par le code ; coût cumulé.
+    async function lancerParTuiles(blob: Blob, plan: ReturnType<typeof planResumeDeNiveau>, contexte: ReturnType<typeof contexteDeCarte>, pageChoisie?: number) {
+      const [rendu, client, tuiles] = await Promise.all([import('../rendrePagePlan'), import('../relecturePlanClient'), import('../../../../../supabase/functions/_shared/plans/relectureTuiles')]);
+      let page: number | null = null;
+      let prep: Awaited<ReturnType<typeof rendu.preparerTuilesImage>>;
+      if (source.type === 'pdf') {
+        const octets = new Uint8Array(await blob.arrayBuffer());
+        const n = await rendu.compterPages(octets.slice());
+        if (actif.current) setNbPages(n);
+        page = pageChoisie ?? pageDuNiveau(niveau, indexNiveau, n, carte.niveaux.length).page;
+        prep = await rendu.preparerTuilesPdf(octets, page);
+      } else prep = source.type === 'dxf' ? await rendu.preparerTuilesDxf(blob, carte.fichier) : await rendu.preparerTuilesImage(blob);
+      try {
+        const g = prep.grille;
+        const lots = tuiles.lotsDeTuiles(g.tuiles.map((t) => t.indice));
+        const parties: RelectureValidee[] = [];
+        const couts: Parameters<typeof cumulerCouts>[0][number][] = [];
+        let modele: string | null = null;
+        for (let k = 0; k < lots.length; k++) {
+          if (actif.current) setPhase({ etat: 'en-cours', etape: `Relecture par tuiles : lot ${k + 1} sur ${lots.length}…` });
+          const rendues = await prep.rendre(lots[k]);
+          const r = await client.appelerRelectureLot({
+            tuiles: rendues, grille: { largeurPx: g.largeurPx, hauteurPx: g.hauteurPx, pxParMm: g.pxParMm, total: g.tuiles.length }, lot: { numero: k + 1, sur: lots.length },
+            plan, page, conversationId, pieceJointe: source.chemin, appelId: source.appelId, contexte,
+          });
+          if (!r.ok) {
+            if (actif.current) setPhase({ etat: 'erreur', message: `${r.message}${k > 0 ? ` (${k} lot(s) déjà relu(s) : gardés par le serveur, ils ne seront pas refacturés en réessayant.)` : ''}` });
+            return;
+          }
+          parties.push(r.relecture); couts.push(r.cout); modele ??= r.serveur?.modele ?? null;
+        }
+        const relecture = tuiles.fusionnerRelectures(parties, plan, { niveauxCarte: contexte.niveaux_carte, format: contexte.format });
+        const m: RelectureMemorisee = { page: page ?? 1, relecture, cout: cumulerCouts(couts), decisions: {}, envoye: false, ...(modele ? { modele } : {}), date: new Date().toISOString() };
+        ecrireMemoire(memoire(), cle, m);
+        if (actif.current) setPhase({ etat: 'termine', m });
+      } finally {
+        prep.fermer();
+      }
     }
   }, [cle, source, indexNiveau, carte, niveau, conversationId]);
 
@@ -187,6 +234,20 @@ function Revue({ m, majDecision, envoyer, enregistrer, aEnregistrer = 0, corrige
         </p>
       )}
       {r.remarque && <p className="mzr-secondaire">{r.remarque}</p>}
+      {r.tuiles && (
+        <p className="mzr-secondaire">
+          Relecture par tuiles : {r.tuiles.indices.length} tuile(s) sur {r.tuiles.total}{r.tuiles.pxParMm ? ` à ${r.tuiles.pxParMm} px/mm` : ''}.
+          {r.conflits?.length ? ` ${r.conflits.length} pièce(s) écartée(s) : les tuiles se contredisent.` : ''}
+        </p>
+      )}
+      {r.controles && r.lisible && (
+        <div className="mzr-plan-controles">
+          <ul className="mzr-plan-pieces" aria-label="Contrôles de la page">
+            {phrasesControles(r.controles).map((t, k) => <li key={k}>{t}</li>)}
+          </ul>
+          {r.controles.alertes.map((a, k) => <p key={k} className="mzr-secondaire" role="note"><strong>À vérifier :</strong> {a}</p>)}
+        </div>
+      )}
       {lignes.length > 0 && (
         <ul className="mzr-plan-pieces" aria-label="Corrections proposées">
           {lignes.map((c) => (

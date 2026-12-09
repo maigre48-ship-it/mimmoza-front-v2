@@ -7,6 +7,7 @@
 //     décisions et du résultat de l'écriture dans le projet. Table absente (migration non appliquée) ou erreur : `null`,
 //     le composant garde la mémoire locale ;
 //   · écriture des corrections acceptées dans le projet : import-plans-v1 avec l'en-tête de la relecture validée.
+// LECTURE-PLANS-16 : contexte de la relecture (niveaux de la carte, format) ; appel d'un LOT de tuiles (option désactivée).
 import { supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/supabaseClient';
 import {
   corpsApplication, depuisLigneServeur, lireReponseApplication, lireReponseRelecture,
@@ -17,11 +18,27 @@ export interface DemandeRelecture {
   readonly imagePngBase64: string; readonly plan: PlanResume; readonly page: number | null; readonly conversationId?: string | null;
   /** RELECTURE-PLANS-2 : chemin de la pièce jointe relue et appel de lecture (mémoire du serveur). */
   readonly pieceJointe?: string | null; readonly appelId?: string | null;
+  /** LECTURE-PLANS-16 : contexte (hors empreinte : une page déjà relue n'est pas refacturée). */
+  readonly contexte?: { readonly niveaux_carte: readonly string[]; readonly format: 'pdf' | 'image' | 'dxf' } | null;
+}
+/** LECTURE-PLANS-16 : un lot de tuiles d'une page (grille de relectureTuiles.ts). */
+export interface DemandeLotTuiles extends Omit<DemandeRelecture, 'imagePngBase64'> {
+  readonly tuiles: readonly { readonly indice: number; readonly x: number; readonly y: number; readonly base64: string }[];
+  readonly grille: { readonly largeurPx: number; readonly hauteurPx: number; readonly pxParMm: number | null; readonly total: number };
+  readonly lot: { readonly numero: number; readonly sur: number };
 }
 
 const base = () => (SUPABASE_URL ?? '').replace(/\/+$/, '');
 
-export async function appelerRelecture(d: DemandeRelecture): Promise<ResultatRelecture> {
+const champsCommuns = (d: Omit<DemandeRelecture, 'imagePngBase64'>) => ({
+  plan: d.plan, page: d.page,
+  ...(d.conversationId ? { conversation_id: d.conversationId } : {}),
+  ...(d.pieceJointe ? { piece_jointe: d.pieceJointe } : {}),
+  ...(d.appelId ? { appel_id: d.appelId } : {}),
+  ...(d.contexte ? { contexte: d.contexte } : {}),
+});
+
+async function poster(corps: Record<string, unknown>): Promise<ResultatRelecture> {
   const { data } = await supabase.auth.getSession();
   const jeton = data.session?.access_token;
   if (!jeton || !SUPABASE_URL) return lireReponseRelecture(401, null);
@@ -29,17 +46,25 @@ export async function appelerRelecture(d: DemandeRelecture): Promise<ResultatRel
     const r = await fetch(`${base()}/functions/v1/relire-plan-v1`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jeton}`, apikey: SUPABASE_ANON_KEY ?? '' },
-      body: JSON.stringify({
-        image_png_base64: d.imagePngBase64, plan: d.plan, page: d.page,
-        ...(d.conversationId ? { conversation_id: d.conversationId } : {}),
-        ...(d.pieceJointe ? { piece_jointe: d.pieceJointe } : {}),
-        ...(d.appelId ? { appel_id: d.appelId } : {}),
-      }),
+      body: JSON.stringify(corps),
     });
     return lireReponseRelecture(r.status, await r.json().catch(() => null));
   } catch {
     return { ok: false, code: 'reseau', message: 'La relecture n’a pas pu être jointe (connexion). Aucun jeton n’a été débité.' };
   }
+}
+
+/** LECTURE-PLANS-16 : relecture d'un LOT de tuiles (refusée par le serveur tant que l'option n'est pas activée). */
+export function appelerRelectureLot(d: DemandeLotTuiles): Promise<ResultatRelecture> {
+  return poster({
+    mode: 'tuiles', ...champsCommuns(d),
+    grille: { largeur_px: d.grille.largeurPx, hauteur_px: d.grille.hauteurPx, px_par_mm: d.grille.pxParMm, total: d.grille.total },
+    lot: d.lot, tuiles: d.tuiles.map((t) => ({ indice: t.indice, x: t.x, y: t.y, image_png_base64: t.base64 })),
+  });
+}
+
+export function appelerRelecture(d: DemandeRelecture): Promise<ResultatRelecture> {
+  return poster({ image_png_base64: d.imagePngBase64, ...champsCommuns(d) });
 }
 
 const COLONNES = 'id, page, relecture, decisions, application, cout_jetons, cout_jetons_reserves, cout_eur_ht, modele, cree_le';
