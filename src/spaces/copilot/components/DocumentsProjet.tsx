@@ -18,7 +18,7 @@
 // BANQUE-INTEGRATION-3 — le formulaire des pièces reçoit le programme (pré-remplissage de la grille de prix, BANQUE-LOTS-1) ;
 // les pièces jointes (PiecesJointesBanque.tsx, BANQUE-PJ-1, bouton « Dossier complet (.zip) ») s'ouvrent dessous.
 import { Download } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { donneesProjetDepuisConversation, projetExploitable, type MessageProjet } from '../rendu/export/donneesProjet';
 import { modeleBrochure, recapitulatifBrochure, typologiesDepuisTexte, type ComplementsBrochure } from '../rendu/export/brochure';
 import type { NatureDocumentProjet } from '../rendu/export/exporterDossierProjet';
@@ -84,14 +84,19 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
   const donnees = useMemo(() => donneesProjetDepuisConversation(messages), [messages]);
   const exploitable = projetExploitable(donnees);
   const cle = useMemo(() => cleStockage(messages), [messages]);
-  const [saisie, setSaisie] = useState<SaisieBrochure>(() => lireSaisie(cle));
-  useEffect(() => { setSaisie(lireSaisie(cle)); }, [cle]);
+  // ESLINT : l'état garde la clé lue ; quand la conversation change, le stockage est relu pendant le rendu (pas d'effet).
+  const [saisieLue, setSaisieLue] = useState<{ readonly cle: string; readonly valeur: SaisieBrochure }>(() => ({ cle, valeur: lireSaisie(cle) }));
+  if (saisieLue.cle !== cle) setSaisieLue({ cle, valeur: lireSaisie(cle) });
+  const saisie = saisieLue.valeur;
+  const setSaisie = (valeur: SaisieBrochure) => setSaisieLue({ cle, valeur });
   const complements = useMemo(() => complementsDepuisSaisie(saisie), [saisie]);
   // BANQUE-PIECES-1 : pièces du dossier banque de cette conversation ; le récapitulatif de la brochure tient compte du
   // contact déclaré, seule pièce que la brochure peut reprendre (comme à l'export).
   const clePieces = useMemo(() => clePiecesConversation(messages), [messages]);
-  const [pieces, setPieces] = useState<PiecesDeclarees>(() => lirePiecesStockees(stockageNavigateur(), clePieces));
-  useEffect(() => { setPieces(lirePiecesStockees(stockageNavigateur(), clePieces)); }, [clePieces]);
+  const [piecesLues, setPiecesLues] = useState<{ readonly cle: string; readonly valeur: PiecesDeclarees }>(() => ({ cle: clePieces, valeur: lirePiecesStockees(stockageNavigateur(), clePieces) }));
+  if (piecesLues.cle !== clePieces) setPiecesLues({ cle: clePieces, valeur: lirePiecesStockees(stockageNavigateur(), clePieces) });
+  const pieces = piecesLues.valeur;
+  const setPieces = (valeur: PiecesDeclarees) => setPiecesLues({ cle: clePieces, valeur });
   const [formulairePieces, setFormulairePieces] = useState(false);
   const etatPieces = useMemo(() => completude(pieces), [pieces]);
   const recap = useMemo(() => recapitulatifBrochure(modeleBrochure(donnees, new Date().toISOString().slice(0, 10), complementsAvecContactDeclare(complements, pieces))), [donnees, complements, pieces]);
@@ -99,8 +104,10 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
   const [info, setInfo] = useState<string | null>(null);
   const [formulaire, setFormulaire] = useState(false);
   const cleIllu = useMemo(() => cleIllustration(messages), [messages]);
-  const [illustration, setIllustration] = useState<ChoixIllustrationCouverture>(() => lireIllustration(cleIllu));
-  useEffect(() => { setIllustration(lireIllustration(cleIllu)); }, [cleIllu]);
+  const [illustrationLue, setIllustrationLue] = useState<{ readonly cle: string; readonly valeur: ChoixIllustrationCouverture }>(() => ({ cle: cleIllu, valeur: lireIllustration(cleIllu) }));
+  if (illustrationLue.cle !== cleIllu) setIllustrationLue({ cle: cleIllu, valeur: lireIllustration(cleIllu) });
+  const illustration = illustrationLue.valeur;
+  const setIllustration = (valeur: ChoixIllustrationCouverture) => setIllustrationLue({ cle: cleIllu, valeur });
   // BANQUE-RACCORD-1 : sans visuel réel et sans illustration choisie, le dossier banque n'a pas d'illustration (l'écran le dit).
   const noteIllustration = useMemo(() => (illustration === CHOIX_AUTOMATIQUE && !visuelDuProjet(donnees.visuels)
     ? NOTE_SANS_ILLUSTRATION : noteIllustrationCouverture(donnees, illustration)), [donnees, illustration]);

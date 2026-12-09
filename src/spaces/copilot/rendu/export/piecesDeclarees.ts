@@ -176,7 +176,7 @@ export function estDateIso(v: unknown): v is string {
 }
 /** Nombre écrit à la française (« 1 250 000,50 ») ; null si illisible. Aucune déduction. */
 export function nombreSaisi(brut: string): number | null {
-  const s = brut.replace(/[\s  €%]/g, '').replace(',', '.');
+  const s = brut.replace(/[\s\u00a0\u202f€%]/g, '').replace(',', '.');
   if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
@@ -446,7 +446,8 @@ export const VERSION_PIECES_STOCKEES = 2;
  */
 export function monterVersionPieces(brut: unknown): PiecesDeclarees {
   if (!brut || typeof brut !== 'object' || Array.isArray(brut)) return {};
-  const { version: _version, ...contenu } = brut as Record<string, unknown>;
+  const contenu: Record<string, unknown> = { ...(brut as Record<string, unknown>) };
+  delete contenu.version;
   return lirePieces(contenu);
 }
 export function lirePiecesStockees(stockage: Pick<Storage, 'getItem'> | null | undefined, cle: string): PiecesDeclarees {
