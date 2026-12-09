@@ -18,6 +18,12 @@
  *    version locale est copiée dans u:<id>:mimmoza.marchand.deals.retires.v1 ; la file et le snapshot sont protégés
  *    de toute purge tant que la file n'est pas vide ;
  *  - aucune dépendance au client Supabase, au navigateur ou au store : tout est injecté (tests avec un faux client).
+ *
+ * DEALS-BASE-3 :
+ *  - lectures de la base PAR PAGES (PostgREST renvoie 1 000 lignes au plus par réponse) : lireParPages() ;
+ *  - D5 : proposition d'import de l'ancienne clé NUE « mimmoza.marchand.snapshot.v1 » (écrite sans compte), jamais
+ *    automatique ; la clé nue n'est retirée qu'après confirmation par la base ET copie dans
+ *    u:<id>:mimmoza.marchand.snapshot.v1.nu-importe ; un import fait (ou refusé) ne se repropose pas.
  */
 
 import type { MarchandDeal, MarchandSnapshotV1 } from "./marchandSnapshot.store";
@@ -41,6 +47,12 @@ export const CLE_CONFLITS = "mimmoza.marchand.deals.conflits.v1";
 export const CLE_RETIRES = "mimmoza.marchand.deals.retires.v1";
 export const CLE_REPRISE = "mimmoza.marchand.deals.reprise.v1";
 export const CLE_SAUVEGARDE = "mimmoza.marchand.snapshot.v1.avant-deals1";
+/** DEALS-BASE-3 (D5) : repère, PAR COMPTE, de l'import de l'ancienne clé nue ({ etat, ids, empreinte, le }). */
+export const CLE_IMPORT_NU = "mimmoza.marchand.deals.import-nu.v1";
+/** DEALS-BASE-3 (D5) : copie, PAR COMPTE, du texte brut de la clé nue, écrite AVANT de retirer la clé nue. */
+export const CLE_COPIE_NU = "mimmoza.marchand.snapshot.v1.nu-importe";
+/** DEALS-BASE-3 (D5) : repère NU (sans préfixe) : quel compte a pris en charge la clé nue (pas de double import). */
+export const CLE_IMPORT_NU_NAVIGATEUR = "mimmoza.marchand.snapshot.v1.import-nu";
 export const EVENEMENT_SYNCHRO = "mimmoza:marchand:deals-synchro";
 
 /** Colonnes lues (sous-ensemble utile au front). */
@@ -51,6 +63,14 @@ export const DELAI_REGROUPEMENT_MS = 1500;
 export const DELAI_ESSAI_BASE_MS = 30_000;
 export const DELAI_ESSAI_MAX_MS = 10 * 60_000;
 export const GARDE_SAUVEGARDE_JOURS = 90;
+/**
+ * DEALS-BASE-3 : taille d'une page de lecture. Doit rester ≤ au plafond « Max rows » de l'API Supabase (1 000 par
+ * défaut) : une page plus courte que demandé signifie « fin ». 500 laisse de la marge si le plafond est abaissé, et
+ * limite le poids d'une réponse (les sections jsonb peuvent peser plusieurs dizaines de Ko par deal).
+ */
+export const TAILLE_PAGE_LECTURE = 500;
+/** DEALS-BASE-3 : garde-fou contre une boucle sans fin (200 pages = 200 000 lignes). */
+const MAX_PAGES_LECTURE = 200;
 const MAX_CONFLITS = 50;
 const MAX_RETIRES = 50;
 
@@ -114,12 +134,35 @@ export type StatutSynchro = {
   erreurs: number;
   conflitsNonVus: number;
   derniereErreur: string | null;
+  /** DEALS-BASE-3 (D5) : nombre de deals de l'ancienne clé nue proposés à l'import (absent ou 0 : rien à proposer). */
+  importNu?: number;
+};
+
+/** DEALS-BASE-3 (D5) : repère d'import de la clé nue, par compte. */
+export type RepereImportNu = {
+  etat: "en_cours" | "fait" | "refuse";
+  /** Empreinte du texte brut de la clé nue au moment de la décision (contenu différent → nouvelle proposition). */
+  empreinte: string;
+  ids: string[];
+  le: string;
+};
+export type ResultatImportNu = {
+  /** Deals ajoutés au cache de ce compte. */
+  importes: number;
+  /** Deals de la clé nue écartés (invalides, ou id déjà présent chez ce compte). */
+  ignores: number;
+  /** Vrai quand la base a confirmé TOUS les deals importés : la clé nue a alors été copiée puis retirée. */
+  confirme: boolean;
+  erreur?: string;
 };
 
 export type ErreurBase = { message: string; code?: string } | null;
 export type ReponseBase<T> = PromiseLike<{ data: T | null; error: ErreurBase }>;
 export interface RequeteLecture extends ReponseBase<LigneDealLue[]> {
   eq(colonne: string, valeur: unknown): RequeteLecture;
+  /** DEALS-BASE-3 : tri et page (supabase-js les a toujours ; facultatifs ici pour les faux clients sans pagination). */
+  order?(colonne: string, options?: { ascending?: boolean }): RequeteLecture;
+  range?(debut: number, fin: number): RequeteLecture;
 }
 export interface RequeteMaj {
   eq(colonne: string, valeur: unknown): RequeteMaj;
@@ -326,6 +369,47 @@ function estDefinitive(e: ErreurBase): boolean {
   return !!e && !!e.code && CODES_DEFINITIFS.has(e.code);
 }
 
+/**
+ * DEALS-BASE-3 : lit TOUTES les lignes d'une requête, page par page (PostgREST plafonne chaque réponse à 1 000 lignes :
+ * sans pagination, le 1 001e deal était silencieusement ignoré). `construire` refait la requête filtrée à chaque page ;
+ * tri stable par id (clé primaire), page suivante à partir du nombre de lignes réellement reçues ; arrêt sur une page
+ * incomplète. Une erreur sur n'importe quelle page = erreur de toute la lecture (jamais de résultat partiel).
+ * Client sans order/range (anciens faux clients de test) : une seule lecture, comme avant.
+ */
+export async function lireParPages(
+  construire: () => RequeteLecture,
+  taille: number = TAILLE_PAGE_LECTURE,
+): Promise<{ data: LigneDealLue[]; error: ErreurBase; pages: number }> {
+  const premiere = construire();
+  if (typeof premiere.order !== "function" || typeof premiere.range !== "function") {
+    const { data, error } = await premiere;
+    return { data: error ? [] : (data ?? []), error, pages: 1 };
+  }
+  const toutes: LigneDealLue[] = [];
+  let debut = 0;
+  for (let page = 0; page < MAX_PAGES_LECTURE; page++) {
+    const q = page === 0 ? premiere : construire();
+    const { data, error } = await q.order!("id", { ascending: true }).range!(debut, debut + taille - 1);
+    if (error) return { data: [], error, pages: page + 1 };
+    const lot = data ?? [];
+    for (const l of lot) toutes.push(l);
+    debut += lot.length;
+    if (lot.length < taille) return { data: toutes, error: null, pages: page + 1 };
+  }
+  return { data: [], error: { message: `lecture interrompue après ${MAX_PAGES_LECTURE} pages` }, pages: MAX_PAGES_LECTURE };
+}
+
+/** DEALS-BASE-3 (D5) : deals exploitables de l'ancienne clé nue (id, titre et statut présents). */
+function dealsValides(snap: MarchandSnapshotV1): MarchandDeal[] {
+  return (Array.isArray(snap.deals) ? snap.deals : []).filter(
+    (d) =>
+      !!d && typeof d === "object" &&
+      typeof d.id === "string" && d.id.trim() !== "" &&
+      typeof d.title === "string" && d.title.trim() !== "" &&
+      typeof d.status === "string",
+  );
+}
+
 class ErreurEnvoi extends Error {
   definitive: boolean;
   constructor(message: string, definitive: boolean) {
@@ -352,6 +436,9 @@ export function creerSynchroDeals(deps: DependancesSynchro) {
   let minuteur: unknown = null;
   let derniereErreur: string | null = null;
   let envoiEnCours = false;
+  /** DEALS-BASE-3 (D5) : proposition d'import de la clé nue, calculée à l'ouverture de session (pas à chaque statut). */
+  let propositionNu: { n: number; empreinte: string } | null = null;
+  let propositionNuMasquee = false;
 
   const cle = (u: string, base: string) => `u:${u}:${base}`;
   function lire<T>(u: string, base: string, defaut: T): T {
@@ -405,7 +492,8 @@ export function creerSynchroDeals(deps: DependancesSynchro) {
     else if (envoiEnCours && enAttente > 0) etat = "en_cours";
     else if (enAttente > 0) etat = "en_attente";
     else if (erreurs > 0) etat = "erreur";
-    return { etat, enAttente, erreurs, conflitsNonVus, derniereErreur };
+    const importNu = propositionNu && !propositionNuMasquee ? propositionNu.n : 0;
+    return { etat, enAttente, erreurs, conflitsNonVus, derniereErreur, ...(importNu > 0 ? { importNu } : {}) };
   }
   const notifier = () => deps.notifier?.(statut());
 
@@ -687,7 +775,8 @@ export function creerSynchroDeals(deps: DependancesSynchro) {
   async function rafraichir(): Promise<RapportSession["lecture"]> {
     const u = uid;
     if (!u || !enLigne()) return null;
-    const { data, error } = await deps.client.from(TABLE_MARCHAND_DEALS).select(COLONNES_LUES);
+    // DEALS-BASE-3 : par pages (au-delà de 1 000 lignes, PostgREST tronquerait la réponse).
+    const { data, error } = await lireParPages(() => deps.client.from(TABLE_MARCHAND_DEALS).select(COLONNES_LUES));
     if (error) {
       derniereErreur = error.message;
       notifier();
@@ -703,50 +792,78 @@ export function creerSynchroDeals(deps: DependancesSynchro) {
       if (!deja || (deja.user_id !== u && l.user_id === u)) parId.set(l.client_deal_id, l);
     }
     const rapport = { lignes: (data ?? []).length, ajoutes: 0, retires: 0, conflits: 0 };
+    // DEALS-BASE-3 : traitement EN MÉMOIRE, une seule lecture et une seule écriture du cache, de la file et de l'état
+    // connu pour toute la lecture (avant : relus et réécrits à chaque ligne, coût quadratique — plus d'une minute pour
+    // 2 500 deals). Même logique ligne par ligne qu'avant ; aucune attente dans la boucle, donc aucun entrelacement.
+    const snap = cloner(snap0);
+    const f = lireFile(u);
+    const etats = lireEtats(u);
+    const conflitsLus: Conflit[] = [];
+    const retiresLus: Retire[] = [];
+    let cacheChange = false;
+    let fileChange = false;
+    let etatsChange = false;
+    const t = nowIso();
     for (const [id, l] of parId) {
-      const f = lireFile(u);
-      const snap = cacheDe(u);
-      if (!snap) return rapport;
       const local = snap.deals.some((d) => d.id === id);
       if (l.supprime_le) {
-        if (local || f[id] || lireEtats(u)[id]) {
-          if (local) rapport.retires += 1;
-          appliquerSuppressionDistante(u, id, "supprimé en base (autre poste)");
+        if (local || f[id] || etats[id]) {
+          if (local) {
+            rapport.retires += 1;
+            retiresLus.push({ deal_id: id, titre: snap.deals.find((d) => d.id === id)?.title ?? id, le: t, raison: "supprimé en base (autre poste)", local: copieLocaleDuDeal(snap, id) });
+            retirerDeal(snap, id);
+            cacheChange = true;
+          }
+          if (f[id]) { delete f[id]; fileChange = true; }
+          if (etats[id]) { delete etats[id]; etatsChange = true; }
         }
         continue;
       }
       if (!local) {
         if (f[id]?.suppression) continue; // suppression d'ici pas encore envoyée
-        const copie = cloner(snap);
         for (const s of SECTIONS) {
           const v = valeurLigne(l, s);
-          if (s === "deal" || v !== null) poserSection(copie, id, s, v);
+          if (s === "deal" || v !== null) poserSection(snap, id, s, v);
         }
-        deps.appliquerCache(copie);
-        const etats = lireEtats(u);
+        cacheChange = true;
         etats[id] = { id: l.id, revision: l.revision, user_id: l.user_id, empreintes: empreintesLigne(l) };
-        ecrireEtats(u, etats);
+        etatsChange = true;
         rapport.ajoutes += 1;
         continue;
       }
       // Rien de neuf : même révision qu'à la dernière confirmation, rien en attente, et le cache est bien celui que la
       // base a confirmé (une écriture faite sans observateur serait vue ici) → pas de fusion à faire.
-      const connu = lireEtats(u)[id];
+      const connu = etats[id];
       if (connu && connu.revision === l.revision && connu.id === l.id && !f[id]) {
         const d = snap.deals.find((x) => x.id === id);
         const vals = d ? valeursPourBase(snap, d, u) : null;
         if (vals && SECTIONS.every((sec) => empreinte(vals[sec]) === connu.empreintes[sec])) continue;
       }
-      const r = integrerLigne(u, id, l);
-      rapport.conflits += r?.conflits.length ?? 0;
+      // Fusion (comme integrerLigne, en mémoire).
+      const e = f[id];
+      const r = fusionnerDeal(snap, id, l, etats[id], e?.modifie_le, u, t);
+      if (r.cacheModifie) cacheChange = true;
+      for (const c of r.conflits) conflitsLus.push(c);
+      rapport.conflits += r.conflits.length;
+      etats[id] = { id: l.id, revision: l.revision, user_id: l.user_id, empreintes: empreintesLigne(l) };
+      etatsChange = true;
+      if (r.aPousser.length) f[id] = { ...(e ?? { essais: 0 }), sections: r.aPousser, suppression: undefined, modifie_le: e?.modifie_le ?? t, essais: e?.essais ?? 0 };
+      else delete f[id];
+      fileChange = true;
     }
+    // Ordre d'avant : copies (« retires ») avant de retirer du cache ; cache ; état connu ; file ; conflits.
+    for (const r of retiresLus) ajouterRetire(u, r);
+    if (cacheChange) deps.appliquerCache(snap);
+    if (etatsChange) ecrireEtats(u, etats);
+    if (fileChange) ecrireFile(u, f);
+    ajouterConflits(u, conflitsLus);
     // Deals locaux jamais vus en base : à envoyer (la reprise les a normalement déjà insérés).
-    const snap = cacheDe(u);
-    if (snap) {
+    const cacheApres = cacheDe(u);
+    if (cacheApres) {
       const f = lireFile(u);
       const etats = lireEtats(u);
       let change = false;
-      for (const d of snap.deals) {
+      for (const d of cacheApres.deals) {
         if (!parId.has(d.id) && !etats[d.id] && !f[d.id]) {
           f[d.id] = { sections: [...SECTIONS], modifie_le: d.updatedAt || nowIso(), essais: 0 };
           change = true;
@@ -761,10 +878,11 @@ export function creerSynchroDeals(deps: DependancesSynchro) {
   /** Reprise : envoie les deals du navigateur absents de la base (INSERT … DO NOTHING, par lots). Ne touche pas au cache. */
   async function reprise(u: string): Promise<RapportSession["reprise"]> {
     if (!enLigne()) return null;
-    const { data, error } = await deps.client
-      .from(TABLE_MARCHAND_DEALS)
-      .select("client_deal_id,maj_client_le,supprime_le")
-      .eq("user_id", u);
+    // DEALS-BASE-3 : par pages (au-delà de 1 000 lignes, la reprise aurait cru absents — donc réinséré en DO NOTHING —
+    // les deals au-delà de la 1 000e ligne, et n'aurait pas vu leur suppression en base).
+    const { data, error } = await lireParPages(() =>
+      deps.client.from(TABLE_MARCHAND_DEALS).select("client_deal_id,maj_client_le,supprime_le").eq("user_id", u),
+    );
     if (error) return { aInserer: 0, envoyes: 0, dejaEnBase: 0, plusRecentsIci: 0, supprimesEnBase: 0, erreurs: [error.message] };
     const cache = cacheDe(u);
     if (!cache) return null;
@@ -817,8 +935,14 @@ export function creerSynchroDeals(deps: DependancesSynchro) {
       if (uid !== u) return rapport;
       rapport.lecture = await rafraichir();
       await vider();
+      // DEALS-BASE-3 (D5) : import de la clé nue resté à confirmer, puis proposition (jamais d'import automatique).
+      if (uid === u && lire<RepereImportNu | null>(u, CLE_IMPORT_NU, null)?.etat === "en_cours") await finaliserImportNu(u);
     } catch (ex) {
       derniereErreur = ex instanceof Error ? ex.message : String(ex);
+    }
+    if (uid === u) {
+      propositionNuMasquee = false;
+      propositionNu = calculerPropositionNu(u);
     }
     rapport.restant = Object.keys(lireFile(u)).length;
     notifier();
@@ -839,6 +963,7 @@ export function creerSynchroDeals(deps: DependancesSynchro) {
   /** Déconnexion : arrête les envois. La file et le cache RESTENT dans le navigateur (repris à la connexion). */
   function arreter(): void {
     uid = null;
+    propositionNu = null;
     if (minuteur !== null) annuler(minuteur);
     minuteur = null;
     notifier();
@@ -847,9 +972,195 @@ export function creerSynchroDeals(deps: DependancesSynchro) {
   /** Protection contre une purge du localStorage (purgeCurrentUserStorage) : clé de base → à épargner ? */
   function cleProtegee(base: string, u: string | null = deps.utilisateurCourant()): boolean {
     if (!u) return false;
-    if (base === CLE_CONFLITS || base === CLE_RETIRES || base === CLE_SAUVEGARDE) return true;
+    if (base === CLE_CONFLITS || base === CLE_RETIRES || base === CLE_SAUVEGARDE || base === CLE_COPIE_NU) return true;
     if (base === CLE_SNAPSHOT || base === CLE_FILE) return Object.keys(lireFile(u)).length > 0;
     return false;
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // DEALS-BASE-3 (D5) : ancienne clé NUE « mimmoza.marchand.snapshot.v1 » (écrite sans compte)
+  // ───────────────────────────────────────────────────────────────────────────
+
+  function lireNu(): { brut: string; empreinte: string; snap: MarchandSnapshotV1 } | null {
+    let brut: string | null = null;
+    try {
+      brut = deps.stockage.getItem(CLE_SNAPSHOT);
+    } catch {
+      return null;
+    }
+    if (!brut) return null;
+    try {
+      const o = JSON.parse(brut) as Partial<MarchandSnapshotV1> | null;
+      if (!o || typeof o !== "object" || !Array.isArray(o.deals)) return null;
+      const carte = (v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, never>) : {});
+      const snap: MarchandSnapshotV1 = {
+        version: 1,
+        updatedAt: typeof o.updatedAt === "string" ? o.updatedAt : "",
+        activeDealId: null,
+        deals: o.deals as MarchandDeal[],
+        rentabiliteByDeal: carte(o.rentabiliteByDeal),
+        executionByDeal: carte(o.executionByDeal),
+        sortieByDeal: carte(o.sortieByDeal),
+        dueDiligenceByDeal: carte(o.dueDiligenceByDeal),
+        marcheRisquesByDeal: carte(o.marcheRisquesByDeal),
+      };
+      return { brut, empreinte: empreinte(brut), snap };
+    } catch {
+      return null; // illisible : rien à proposer, rien n'est touché
+    }
+  }
+
+  /** Deals de la clé nue absents du cache de ce compte (ceux qu'un import ajouterait). */
+  function candidatsNu(u: string, nu: { snap: MarchandSnapshotV1 }): MarchandDeal[] | null {
+    const cache = cacheDe(u);
+    if (!cache) return null;
+    const presents = new Set(cache.deals.map((d) => d.id));
+    const vus = new Set<string>();
+    return dealsValides(nu.snap).filter((d) => !presents.has(d.id) && !vus.has(d.id) && (vus.add(d.id), true));
+  }
+
+  function calculerPropositionNu(u: string): { n: number; empreinte: string } | null {
+    const nu = lireNu();
+    if (!nu) return null;
+    const repere = lire<RepereImportNu | null>(u, CLE_IMPORT_NU, null);
+    // Déjà importé, en cours de confirmation, ou refusé (« ne plus proposer ») pour CE contenu : pas de proposition.
+    if (repere && (repere.etat === "en_cours" || repere.empreinte === nu.empreinte)) return null;
+    // Pris en charge par un AUTRE compte de ce navigateur (import en cours) : pas de double import.
+    const pris = lireRepereNavigateur();
+    if (pris && pris.par !== u && pris.empreinte === nu.empreinte) return null;
+    const c = candidatsNu(u, nu);
+    return c && c.length ? { n: c.length, empreinte: nu.empreinte } : null;
+  }
+
+  function lireRepereNavigateur(): { par: string; empreinte: string; le: string } | null {
+    try {
+      const brut = deps.stockage.getItem(CLE_IMPORT_NU_NAVIGATEUR);
+      return brut ? (JSON.parse(brut) as { par: string; empreinte: string; le: string }) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Proposition courante (null : rien à proposer). */
+  function propositionImportNu(): { n: number } | null {
+    return propositionNu && !propositionNuMasquee ? { n: propositionNu.n } : null;
+  }
+
+  /** « Plus tard » : masque la proposition pour cette session seulement (elle revient à la prochaine connexion). */
+  function masquerImportNu(): void {
+    propositionNuMasquee = true;
+    notifier();
+  }
+
+  /** « Ne plus proposer » : repère « refuse » pour CE contenu de la clé nue. La clé nue n'est pas touchée. */
+  function refuserImportNu(): void {
+    const u = uid;
+    const nu = lireNu();
+    if (!u || !nu) return;
+    ecrire(u, CLE_IMPORT_NU, { etat: "refuse", empreinte: nu.empreinte, ids: [], le: nowIso() } satisfies RepereImportNu);
+    propositionNu = null;
+    notifier();
+  }
+
+  /**
+   * Import, DEMANDÉ par l'utilisateur, des deals de la clé nue dans le cache de ce compte, puis en base
+   * (INSERT … ON CONFLICT DO NOTHING). La clé nue n'est retirée qu'après confirmation de la base (finaliserImportNu).
+   */
+  async function importerNu(): Promise<ResultatImportNu> {
+    const u = uid;
+    const res: ResultatImportNu = { importes: 0, ignores: 0, confirme: false };
+    if (!u) return { ...res, erreur: "aucun compte connecté" };
+    if (!enLigne()) return { ...res, erreur: "hors ligne : réessayez une fois la connexion revenue" };
+    const repere = lire<RepereImportNu | null>(u, CLE_IMPORT_NU, null);
+    if (repere?.etat === "en_cours") {
+      const confirme = await finaliserImportNu(u);
+      return { ...res, confirme, erreur: confirme ? undefined : "import précédent pas encore confirmé par la base" };
+    }
+    const nu = lireNu();
+    const cache = cacheDe(u);
+    if (!nu || !cache) return { ...res, erreur: "aucun deal à importer" };
+    if (repere?.etat === "fait" && repere.empreinte === nu.empreinte) return { ...res, confirme: true };
+    const candidats = candidatsNu(u, nu) ?? [];
+    res.ignores = nu.snap.deals.length - candidats.length;
+    if (!candidats.length) return { ...res, erreur: "aucun deal à importer" };
+
+    // 1. Repères AVANT toute écriture : un nouvel essai (rechargement, autre onglet) ne refera pas l'import.
+    const ids = candidats.map((d) => d.id);
+    ecrire(u, CLE_IMPORT_NU, { etat: "en_cours", empreinte: nu.empreinte, ids, le: nowIso() } satisfies RepereImportNu);
+    try {
+      deps.stockage.setItem(CLE_IMPORT_NU_NAVIGATEUR, JSON.stringify({ par: u, empreinte: nu.empreinte, le: nowIso() }));
+    } catch {
+      /* quota : sans effet sur l'import */
+    }
+    // 2. Cache : deals et sections COMPLETS (le marché / risques complet reste dans ce navigateur, D7).
+    const copie = cloner(cache);
+    for (const d of candidats) {
+      poserSection(copie, d.id, "deal", d);
+      for (const s of Object.keys(CARTE) as SectionCarte[]) {
+        const v = (nu.snap[CARTE[s]] as Record<string, unknown>)[d.id];
+        if (v && typeof v === "object") poserSection(copie, d.id, s, v);
+      }
+    }
+    deps.appliquerCache(copie);
+    const apres = cacheDe(u);
+    const ajoutes = apres ? candidats.filter((d) => apres.deals.some((x) => x.id === d.id)) : [];
+    res.importes = ajoutes.length;
+    res.ignores += candidats.length - ajoutes.length;
+    if (ajoutes.length !== candidats.length) {
+      ecrire(u, CLE_IMPORT_NU, { etat: "en_cours", empreinte: nu.empreinte, ids: ajoutes.map((d) => d.id), le: nowIso() } satisfies RepereImportNu);
+    }
+    propositionNu = null;
+    notifier();
+    // 3. Base : INSERT … ON CONFLICT DO NOTHING (rejouable, n'écrase rien). En cas d'échec, rafraichir() les mettra en
+    //    file (deals locaux jamais vus en base) et la confirmation sera retentée à la prochaine ouverture de session.
+    if (apres && ajoutes.length) {
+      const envoi = await envoyerReprise(deps.client, ajoutes.map((d) => dealVersLigne(apres, apres.deals.find((x) => x.id === d.id)!, u)));
+      if (envoi.erreurs.length) res.erreur = envoi.erreurs[0];
+    }
+    try {
+      await rafraichir();
+      res.confirme = await finaliserImportNu(u);
+    } catch (ex) {
+      res.erreur = res.erreur ?? (ex instanceof Error ? ex.message : String(ex));
+    }
+    notifier();
+    return res;
+  }
+
+  /**
+   * Confirmation : chaque deal importé est en base (supprimé compris), ou a été supprimé ici avant d'y arriver.
+   * Alors SEULEMENT : copie du texte brut de la clé nue dans u:<id>:…nu-importe, puis retrait de la clé nue (si elle
+   * n'a pas changé entre-temps), repère « fait ». Sinon rien n'est retiré.
+   */
+  async function finaliserImportNu(u: string): Promise<boolean> {
+    const repere = lire<RepereImportNu | null>(u, CLE_IMPORT_NU, null);
+    if (!repere || repere.etat !== "en_cours" || !enLigne()) return repere?.etat === "fait";
+    const { data, error } = await lireParPages(() =>
+      deps.client.from(TABLE_MARCHAND_DEALS).select("client_deal_id").eq("user_id", u),
+    );
+    if (error) return false;
+    const enBase = new Set(data.map((l) => l.client_deal_id));
+    const cache = cacheDe(u);
+    const file = lireFile(u);
+    const resolu = (id: string) => enBase.has(id) || (!!cache && !cache.deals.some((d) => d.id === id) && !file[id]);
+    if (!repere.ids.every(resolu)) return false;
+    const nu = lireNu();
+    if (nu && nu.empreinte === repere.empreinte) {
+      const copie = { copie_le: nowIso(), snapshot: nu.brut };
+      if (!ecrire(u, CLE_COPIE_NU, copie) || deps.stockage.getItem(cle(u, CLE_COPIE_NU)) !== JSON.stringify(copie)) return false;
+      try {
+        deps.stockage.removeItem(CLE_SNAPSHOT);
+      } catch {
+        return false;
+      }
+    }
+    try {
+      deps.stockage.removeItem(CLE_IMPORT_NU_NAVIGATEUR);
+    } catch {
+      /* rien */
+    }
+    ecrire(u, CLE_IMPORT_NU, { ...repere, etat: "fait", le: nowIso() } satisfies RepereImportNu);
+    return true;
   }
 
   function marquerConflitsVus(): void {
@@ -870,5 +1181,9 @@ export function creerSynchroDeals(deps: DependancesSynchro) {
     cleProtegee,
     marquerConflitsVus,
     utilisateur: () => uid,
+    propositionImportNu,
+    importerNu,
+    masquerImportNu,
+    refuserImportNu,
   };
 }

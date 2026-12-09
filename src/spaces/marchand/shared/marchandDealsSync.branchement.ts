@@ -16,6 +16,7 @@ import {
   creerSynchroDeals,
   EVENEMENT_SYNCHRO,
   type ClientDealsSync,
+  type ResultatImportNu,
   type StatutSynchro,
   type SynchroDeals,
 } from "./marchandDealsSync";
@@ -43,6 +44,30 @@ export function statutSynchroDeals(): StatutSynchro | null {
 
 export function marquerConflitsDealsVus(): void {
   synchro?.marquerConflitsVus();
+}
+
+// DEALS-BASE-3 (D5) : ancienne clé nue « mimmoza.marchand.snapshot.v1 » (deals écrits sans compte dans ce navigateur).
+// Rien d'automatique : l'indicateur propose « Importer N deals trouvés sur ce navigateur ? » ; sans synchro (interrupteur
+// éteint), ces fonctions ne font rien.
+
+/** Nombre de deals proposés à l'import (null : rien à proposer, ou interrupteur éteint). */
+export function propositionImportDealsNavigateur(): { n: number } | null {
+  return synchro ? synchro.propositionImportNu() : null;
+}
+
+/** « Importer » : copie les deals de la clé nue dans le compte, les envoie en base ; clé nue retirée après confirmation. */
+export async function importerDealsNavigateur(): Promise<ResultatImportNu | null> {
+  return synchro ? synchro.importerNu() : null;
+}
+
+/** « Plus tard » : masque la proposition jusqu'à la prochaine connexion. */
+export function masquerImportDealsNavigateur(): void {
+  synchro?.masquerImportNu();
+}
+
+/** « Ne plus proposer » : pour ce contenu de la clé nue (qui reste dans le navigateur, intacte). */
+export function refuserImportDealsNavigateur(): void {
+  synchro?.refuserImportNu();
 }
 
 /** À appeler une fois au montage de l'application (AppShell). Sans effet si l'interrupteur est éteint. */
