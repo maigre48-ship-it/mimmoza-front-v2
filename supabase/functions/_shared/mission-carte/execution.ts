@@ -123,13 +123,38 @@ export class SaisieRequise extends Error {
 export type Prealable = (c: { readonly ligne: LigneDevis; readonly livres: ReadonlyMap<CodeModule, ResultatModule>; readonly saisies: Readonly<Record<string, unknown>> }) =>
   Promise<Readonly<Record<string, unknown>> | undefined>;
 
+/**
+ * PARCOURS-ASYNC-1 — levée par un exécutant dont le travail est CONFIÉ À UNE FILE (service moteur, worker) et pas
+ * encore fini : le module reste « en cours » (démarré, rien de débité ni de remboursé), ses dépendants attendent, et la
+ * mission est rendue « à suivre » (non close). Seulement en exécution de fond (`fond`) ; sinon : panne comme avant.
+ */
+export class TravailEnFile extends Error {
+  readonly attente: AttenteFile;
+  constructor(attente: AttenteFile) { super(attente.libelle); this.name = 'TravailEnFile'; this.attente = attente; }
+}
+export interface AttenteFile {
+  readonly code: CodeModule;
+  /** `attente_moteur` : le travail n'a pas démarré (service moteur éteint ou occupé) — affiché, jamais silencieux. */
+  readonly etat: 'en_file' | 'en_cours' | 'attente_moteur';
+  readonly libelle: string;
+  readonly travailId?: string | null;
+  readonly progression?: number | null;
+}
+/**
+ * PARCOURS-ASYNC-1 — exécution de fond (_shared/mission-file) : point de reprise écrit AVANT que le livrable soit marqué
+ * visible puis débité (une écriture impossible = panne avant tout affichage = remboursé).
+ */
+export interface ExecutionDeFond {
+  avantLivraison(code: CodeModule, resultat: ResultatModule): Promise<void>;
+}
+
 // ── Moteur ───────────────────────────────────────────────────────────────────
 
 export interface EmissionBlocs { readonly code: CodeModule; readonly blocs: readonly Bloc[]; readonly partiel: boolean }
 
 export interface RapportExecution {
   /** `en_attente_saisie` (phase 2) : mission NON close, en attente de la réponse décrite par `saisie`. */
-  readonly statut: 'refusee' | 'terminee' | 'en_attente_saisie';
+  readonly statut: 'refusee' | 'terminee' | 'en_attente_saisie' | 'a_suivre';
   readonly raison: string | null;
   readonly emissions: readonly EmissionBlocs[];
   readonly bilan: BilanCloture | null;
@@ -144,6 +169,8 @@ export interface RapportExecution {
   readonly saisie?: DemandeSaisie;
   /** Phase 2 : modules non démarrés, en attente de la réponse (le module demandeur et ses dépendants). */
   readonly enAttente?: readonly CodeModule[];
+  /** PARCOURS-ASYNC-1 (statut `a_suivre`) : travaux confiés à une file, pas encore finis. */
+  readonly enFile?: readonly AttenteFile[];
 }
 
 export interface ParametresExecution {
@@ -164,6 +191,8 @@ export interface ParametresExecution {
   /** Phase 2 : préalables par module (exécutés avant `demarrer`) et réponses déjà données par l'utilisateur. */
   readonly prealables?: Partial<Record<CodeModule, Prealable>>;
   readonly saisies?: Readonly<Record<string, unknown>>;
+  /** PARCOURS-ASYNC-1 : présent = tranche d'une mission de fond (échéance → « à suivre », jamais de clôture anticipée). */
+  readonly fond?: ExecutionDeFond;
 }
 
 /** Délai dépassé d'un module : une panne comme une autre (aucun débit si rien n'a été montré). */
@@ -208,9 +237,14 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
   const horloge = p.horloge ?? Date.now;
   const attente = new Set<CodeModule>();
   let demande: DemandeSaisie | null = null;
+  const suite = new Set<CodeModule>(); // PARCOURS-ASYNC-1 : modules « à suivre » (file, ou tranche écoulée)
+  const enFile: AttenteFile[] = [];
   for (const ligne of lignes) {
     const code = ligne.code;
-    if (p.echeance !== undefined && horloge() >= p.echeance) {
+    if (p.fond && p.echeance !== undefined && horloge() >= p.echeance && !p.port.etat(code)?.regle && !livres.has(code)) {
+      suite.add(code); journal.push(`${code} : à suivre (tranche écoulée)`); continue;
+    }
+    if (!p.fond && p.echeance !== undefined && horloge() >= p.echeance) {
       // Échéance atteinte : rien d'autre ne démarre ; la clôture rembourse ce qui n'a pas démarré.
       journal.push(`${code} : non démarré (temps de la mission écoulé)`);
       continue;
@@ -221,6 +255,8 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     // Phase 2 : un dépendant d'un module en attente attend lui aussi (non démarré, rien de débité ni de remboursé).
     const amontEnAttente = ligne.depend_de.find((d) => attente.has(d));
     if (amontEnAttente) { attente.add(code); journal.push(`${code} : en attente (dépend de ${amontEnAttente})`); continue; }
+    const amontSuite = ligne.depend_de.find((d) => suite.has(d));
+    if (amontSuite) { suite.add(code); journal.push(`${code} : à suivre (dépend de ${amontSuite})`); continue; }
     let donneesPrealable: Readonly<Record<string, unknown>> | undefined;
     let pannePrealable: string | null = null;
     const pre = p.prealables?.[code];
@@ -258,12 +294,14 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
         },
       }), p.delaiModuleMs, code);
       if (!res.artefacts.length) throw new PanneModule('livrable sans artefact vérifié');
+      await p.fond?.avantLivraison(code, res);
       await p.port.marquerVisible(code);
       emissions.push({ code, blocs: res.blocs, partiel: false });
       const e = await p.port.terminer(code, 'livre', res.artefacts);
       livres.set(code, res);
       journal.push(`${code} : livré, ${e.jetonsDebites} jetons débités`);
     } catch (err) {
+      if (err instanceof TravailEnFile && p.fond) { suite.add(code); enFile.push(err.attente); journal.push(`${code} : ${err.attente.libelle}`); continue; }
       const raison = err instanceof Error ? err.message : 'panne inconnue';
       const e = await p.port.terminer(code, 'echec', [], `Panne : ${raison}`);
       journal.push(`${code} : panne, ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus (résultat déjà montré)` : 'aucun débit, remboursé'}`);
@@ -278,6 +316,11 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     const bilan = bilanProvisoire(p.devis, p.port, attente);
     journal.push(`attente : ${enAttente.join(', ')} non démarré(s), réservation conservée (${bilan.totalDebite} débités à ce stade)`);
     return { statut: 'en_attente_saisie', raison: null, emissions, bilan, journal, donneesLivrees, saisie: demande, enAttente };
+  }
+  if (p.fond && suite.size) {
+    // PARCOURS-ASYNC-1 : mission NON close ; la tranche suivante reprendra les modules « à suivre ».
+    journal.push(`à suivre : ${lignes.map((l) => l.code).filter((c) => suite.has(c)).join(', ')}`);
+    return { statut: 'a_suivre', raison: null, emissions, bilan: bilanProvisoire(p.devis, p.port, attente), journal, donneesLivrees, enFile };
   }
   const bilan = await p.port.cloturer();
   journal.push(`clôture : ${bilan.totalDebite} débités, ${bilan.totalRembourse} remboursés, ${bilan.rendu} rendus sur ${bilan.reserve} réservés`);

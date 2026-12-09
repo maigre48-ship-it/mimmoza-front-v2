@@ -1,0 +1,124 @@
+// supabase/functions/_shared/mission-file/point.ts
+// =============================================================================
+// PARCOURS-ASYNC-1 — POINT DE REPRISE d'une mission à la carte exécutée en tâche de fond.
+// -----------------------------------------------------------------------------
+// Rangé dans `agent_missions.etat.mission_file` (colonne jsonb existante : AUCUNE migration). La facturation n'y est
+// PAS : l'état facturable de chaque module (démarré, visible, livré, remboursé) reste celui de `agent_mission_modules`,
+// tenu par les RPC MC-0 (idempotentes : `mission_module_terminer` ne règle jamais deux fois un module). Le point de
+// reprise garde seulement ce que la base ne sait pas : résultats des modules (pour les modules en aval), tentatives
+// (coupures), travaux confiés à la file du moteur, blocs déjà montrés, réponses de l'utilisateur. Module PUR.
+// =============================================================================
+
+import type { CodeModule } from '../billing/catalogue.ts';
+import type { DevisMission } from '../billing/mission.ts';
+import type { AttenteFile, EmissionBlocs, ResultatModule } from '../mission-carte/execution.ts';
+
+export const CLE_POINT = 'mission_file';
+export const VERSION_POINT = 1;
+/** Taille maximale du point (octets JSON) : au-delà, les blocs les plus anciens sont résumés (jamais les données). */
+export const TAILLE_MAX_POINT = 400_000;
+const JOURNAL_MAX = 80;
+
+export interface TravailSuivi {
+  readonly id: string;
+  /** Date de dépôt dans la file (ISO) : sert au délai maximal d'attente du moteur. */
+  readonly depuis: string;
+  readonly etat: AttenteFile['etat'];
+  readonly libelle: string;
+  readonly progression?: number | null;
+}
+
+export interface SuiviModuleFile {
+  /** Exécutions démarrées (une coupure du serveur en cours de module en ajoute une à la reprise). */
+  tentatives: number;
+  /** Travail confié à la file (module long). */
+  travail?: TravailSuivi | null;
+  /**
+   * Résultat calculé, écrit AVANT le marquage « visible » et le débit (`avantLivraison`) : si la fonction est coupée
+   * entre ce point et le débit, la reprise livre CE résultat sans le recalculer ; une fois le module livré, ses blocs
+   * sont retirés (ils sont dans `emissions`) et seules ses données restent (modules en aval).
+   */
+  resultat?: ResultatModule | null;
+}
+
+export type StatutPoint = 'en_cours' | 'a_suivre' | 'question' | 'terminee';
+
+export interface PointMission {
+  readonly version: typeof VERSION_POINT;
+  readonly async: true;
+  readonly cle_mission: string;
+  readonly adresse: string | null;
+  readonly devis: DevisMission;
+  modules: Partial<Record<CodeModule, SuiviModuleFile>>;
+  /** Blocs produits, toutes tranches confondues (partiels compris), dans l'ordre ; affichés seulement si « visibles » en base. */
+  emissions: EmissionBlocs[];
+  saisies: Record<string, unknown>;
+  tranches: number;
+  statut: StatutPoint;
+  journal: string[];
+  maj_le: string;
+  /** Les blocs de fin (question ou récapitulatif) ont été publiés dans la conversation. */
+  publie?: boolean;
+}
+
+export function nouveauPoint(a: { cleMission: string; adresse: string | null; devis: DevisMission; maintenant: number; saisies?: Record<string, unknown> }): PointMission {
+  return {
+    version: VERSION_POINT, async: true, cle_mission: a.cleMission, adresse: a.adresse, devis: a.devis,
+    modules: {}, emissions: [], saisies: { ...(a.saisies ?? {}) }, tranches: 0, statut: 'en_cours', journal: [],
+    maj_le: new Date(a.maintenant).toISOString(),
+  };
+}
+
+/** Lecture tolérante (jsonb de la base) : null si absent ou d'une autre version. */
+export function lirePoint(etat: unknown): PointMission | null {
+  if (!etat || typeof etat !== 'object' || Array.isArray(etat)) return null;
+  const p = (etat as Record<string, unknown>)[CLE_POINT] as Partial<PointMission> | undefined;
+  if (!p || typeof p !== 'object' || p.version !== VERSION_POINT || p.async !== true) return null;
+  if (!p.devis || !Array.isArray(p.devis.lignes) || typeof p.cle_mission !== 'string') return null;
+  return {
+    ...(p as PointMission),
+    modules: p.modules && typeof p.modules === 'object' ? { ...p.modules } : {},
+    emissions: Array.isArray(p.emissions) ? [...p.emissions] : [],
+    saisies: p.saisies && typeof p.saisies === 'object' ? { ...p.saisies } : {},
+    journal: Array.isArray(p.journal) ? [...p.journal] : [],
+    tranches: Number(p.tranches) || 0,
+  };
+}
+
+export function suivi(p: PointMission, code: CodeModule): SuiviModuleFile {
+  const s = p.modules[code] ?? { tentatives: 0 };
+  p.modules[code] = s;
+  return s;
+}
+
+/** Ajoute une émission (une seule émission finale par module : une reprise ne la duplique pas). */
+export function ajouterEmission(p: PointMission, e: EmissionBlocs): void {
+  if (!e.partiel && p.emissions.some((x) => x.code === e.code && !x.partiel)) return;
+  p.emissions.push(e);
+}
+
+export function noter(p: PointMission, lignes: readonly string[]): void {
+  p.journal.push(...lignes);
+  if (p.journal.length > JOURNAL_MAX) p.journal.splice(0, p.journal.length - JOURNAL_MAX);
+}
+
+const RESUME = '_Résultat du module ';
+
+/**
+ * Borne la taille du point : (1) les blocs des modules déjà livrés sont retirés de `modules` (ils sont dans
+ * `emissions`) ; (2) si c'est encore trop gros, les blocs les plus anciens d'`emissions` sont remplacés par une ligne
+ * qui le dit (les données des modules, nécessaires en aval, ne sont jamais retirées). Rend le JSON écrit.
+ */
+export function bornerPoint(p: PointMission, livres: ReadonlySet<CodeModule>): string {
+  for (const [code, s] of Object.entries(p.modules) as [CodeModule, SuiviModuleFile][]) {
+    if (livres.has(code) && s.resultat && s.resultat.blocs.length) s.resultat = { ...s.resultat, blocs: [] };
+  }
+  let json = JSON.stringify(p);
+  for (let i = 0; json.length > TAILLE_MAX_POINT && i < p.emissions.length; i++) {
+    const e = p.emissions[i];
+    if (e.blocs.length === 1 && e.blocs[0].type === 'texte' && String((e.blocs[0] as { markdown?: string }).markdown).startsWith(RESUME)) continue;
+    p.emissions[i] = { ...e, blocs: [{ type: 'texte', markdown: `${RESUME}${e.code} trop volumineux pour être conservé ici : il a été affiché pendant la mission ; les livrables restent disponibles._` }] };
+    json = JSON.stringify(p);
+  }
+  return json;
+}
