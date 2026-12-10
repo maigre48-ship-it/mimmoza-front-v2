@@ -243,7 +243,7 @@ interface MobilityGtfsSnapshot {
     multimodal: number | null;
   };
   nearest_stop_m: number | null;
-  top_stops: Array<{ mode: string; distance_m: number; [k: string]: unknown }>;
+  top_stops: Array<{ mode: string; distance_m: number; name?: string; lines?: string[]; [k: string]: unknown }>;
   has_metro_train: boolean;
   has_tram: boolean;
   is_urban: boolean;
@@ -481,13 +481,11 @@ const SafeIcon: React.FC<{
   color?: string;
   style?: React.CSSProperties;
 }> = ({ icon, fallback = Building2, size = 20, color, style }) => {
+  // LINT-2 : le try/catch autour du JSX ne protégeait de rien (créer un élément
+  // n'exécute pas le composant ; une erreur de rendu remonte à l'ErrorBoundary).
+  // Le repli réel reste le choix de `fallback` quand `icon` n'est pas un composant.
   const IconComponent = icon && typeof icon === 'function' ? icon : fallback;
-  try {
-    return <IconComponent size={size} color={color} style={style} />;
-  } catch {
-    const FallbackIcon = fallback;
-    return <FallbackIcon size={size} color={color} style={style} />;
-  }
+  return <IconComponent size={size} color={color} style={style} />;
 };
 
 // ============================================
@@ -884,6 +882,8 @@ async function enrichWithMobilityGtfs(
     return result; // non-bloquant : on retombe sur le score backend
   }
   if (!mobility) return result;
+  // Champs éventuellement renvoyés par le backend mais absents du type MobilityScore.
+  const extras = mobility as typeof mobility & { has_metro_train?: boolean; has_tram?: boolean; is_urban?: boolean };
 
   return {
     ...result,
@@ -902,13 +902,13 @@ async function enrichWithMobilityGtfs(
           nearest_stop_m: mobility.top_stops[0]?.distance_m ?? null,
           top_stops:      mobility.top_stops ?? [],
           has_metro_train:
-            (mobility as any).has_metro_train ??
+            extras.has_metro_train ??
             mobility.top_stops.some(s => ['metro', 'rer', 'train', 'ter', 'tgv'].includes(s.mode.toLowerCase())),
           has_tram:
-            (mobility as any).has_tram ??
+            extras.has_tram ??
             mobility.top_stops.some(s => s.mode.toLowerCase() === 'tram'),
           is_urban:
-            (mobility as any).is_urban ??
+            extras.is_urban ??
             (mobility.total > 0 && (mobility.pillars.urban.score ?? 0) > 0),
           label:
             mobility.total >= 80 ? 'Très bien desservi'
@@ -2260,7 +2260,7 @@ interface NarrativeParamsV2 {
 }
 
 function buildEconomicNarrativeV2(p: NarrativeParamsV2): string[] {
-  const { affordability, strength, pricingRisk, buyerTarget, momentum, insee, dvf, projectType } = p;
+  const { affordability, strength, pricingRisk, buyerTarget, momentum, insee, projectType } = p;
   const phrases: string[] = [];
 
   if (affordability.label !== "non calculable") {
@@ -2712,7 +2712,7 @@ const TransportCard: React.FC<{ transport: TransportData | null }> = ({ transpor
   }
 
   // v4.4 — lire mobility_gtfs si présent dans la réponse
-  const gtfs = (transport as any).mobility_gtfs ?? null;
+  const gtfs = transport.mobility_gtfs ?? null;
   const pillars = gtfs?.pillars ?? null;
 
   const isPartialFallback =
@@ -2805,7 +2805,8 @@ const TransportCard: React.FC<{ transport: TransportData | null }> = ({ transpor
 
           {/* ── GTFS pillars (v4.4) ── */}
           {/* ── GTFS pillars (v4.4) ── */}
-          {pillars && (
+          {/* `gtfs &&` : redondant à l'exécution (pillars vient de gtfs), sert au typage. */}
+          {gtfs && pillars && (
             <div style={{ marginBottom: "20px" }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "12px" }}>
                 <div style={{ fontSize: "12px", fontWeight: 600, color: "#64748b" }}>
@@ -2854,7 +2855,7 @@ const TransportCard: React.FC<{ transport: TransportData | null }> = ({ transpor
                   <div style={{ fontSize: "12px", fontWeight: 600, color: "#64748b", marginBottom: "10px" }}>
                     Stations les plus proches
                   </div>
-                  {gtfs.top_stops.slice(0, 5).map((stop: any, i: number) => {
+                  {gtfs.top_stops.slice(0, 5).map((stop, i: number) => {
                     const isRail = ['metro','rer','train','ter','tgv','transilien'].includes((stop.mode || '').toLowerCase());
                     const count = Math.min(gtfs.top_stops.length, 5);
                     return (
@@ -2965,7 +2966,7 @@ const BpeCard: React.FC<{ bpe: BpeData | null; projectType: string }> = ({ bpe, 
   const isEtudiant = projectType === "residence_etudiante";
   const isCommerce = projectType === "commerce";
 
-  let priorityCategories = [...allCategories];
+  const priorityCategories = [...allCategories];
   if (isEhpadOrSenior) {
     priorityCategories.sort((a, b) => {
       if (a.key === "sante") return -1; if (b.key === "sante") return 1;
@@ -3058,7 +3059,7 @@ const BpeCard: React.FC<{ bpe: BpeData | null; projectType: string }> = ({ bpe, 
 const EhpadPricingCard: React.FC<{
   analysePrix: AnalysePrix | null;
   concurrence: EhpadConcurrence;
-}> = ({ analysePrix, concurrence }) => {
+}> = ({ analysePrix }) => {
   if (!analysePrix || !analysePrix.nb_etablissements_avec_prix) return null;
 
   const getInterpretationColor = (interpretation: string | null) => {
@@ -3683,7 +3684,7 @@ const MarketStudyResults: React.FC<{ data: MarketStudyApiResponse }> = ({ data }
     printWindow.document.write(htmlContent);
     printWindow.document.close();
     printWindow.onload = () => { setTimeout(() => { printWindow.print(); }, 300); };
-  }, [data, meta, core, specific, scores, adjustments, explanation, positiveInsights, warningInsights, neutralInsights]);
+  }, [data, meta, core, specific, scores, adjustments, explanation, positiveInsights, warningInsights]);
 
   return (
     <ErrorBoundary componentName="MarketStudyResults">
@@ -4048,7 +4049,6 @@ export function MarchePage() {
   const [selectedAddress, setSelectedAddress] = useState<AddressSuggestion | null>(null);
   const [parcelId, setParcelId] = useState("");
   const [parcelInfo, setParcelInfo] = useState<ParcelInfo | null>(null);
-  const [isSearchingParcel, setIsSearchingParcel] = useState(false);
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
   const [codeInsee, setCodeInsee] = useState("");
@@ -4073,6 +4073,8 @@ export function MarchePage() {
 
   useEffect(() => {
     if (loadState !== "ready" || !study) return;
+    // Hydratation unique depuis l'étude chargée de façon asynchrone (store externe) : pas d'état dérivé possible.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (study.foncier?.commune_insee && !codeInsee) setCodeInsee(study.foncier.commune_insee);
     if (study.foncier?.focus_id && !parcelId) setParcelId(study.foncier.focus_id);
     if (study.marche?.raw_data && !analysisResult) setAnalysisResult(study.marche.raw_data as unknown as MarketStudyApiResponse);
@@ -4082,6 +4084,8 @@ export function MarchePage() {
   useEffect(() => {
     if (addressTimeoutRef.current) clearTimeout(addressTimeoutRef.current);
     if (address.length >= 3 && !selectedAddress) {
+      // Indicateur de recherche allumé avant l'appel différé (debounce) : synchronisation volontaire avec la saisie.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsSearchingAddress(true);
       addressTimeoutRef.current = setTimeout(async () => {
         const suggestions = await searchAddress(address);
@@ -4099,23 +4103,24 @@ export function MarchePage() {
   useEffect(() => {
     if (parcelTimeoutRef.current) clearTimeout(parcelTimeoutRef.current);
     if (parcelId.length >= 10) {
-      setIsSearchingParcel(true);
       parcelTimeoutRef.current = setTimeout(async () => {
         const info = await searchParcel(parcelId);
         if (!mountedRef.current) return;
         setParcelInfo(info);
-        setIsSearchingParcel(false);
         if (info?.lat && info?.lon) { setLatitude(info.lat.toFixed(6)); setLongitude(info.lon.toFixed(6)); }
         if (info?.commune_insee) setCodeInsee(info.commune_insee);
       }, 500);
     } else {
+      // Remise à zéro quand l'identifiant devient trop court (synchronisation volontaire avec la saisie).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setParcelInfo(null);
-      setIsSearchingParcel(false);
     }
     return () => { if (parcelTimeoutRef.current) clearTimeout(parcelTimeoutRef.current); };
   }, [parcelId]);
 
   useEffect(() => {
+    // Rayon par défaut réappliqué au changement de nature de projet, tout en restant modifiable à la main.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setRadius(projectConfig.radius.analysis);
   }, [projectConfig]);
 
