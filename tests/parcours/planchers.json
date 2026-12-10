@@ -149,6 +149,43 @@
      "B13": 0
     }
    }
+  },
+  "parcours-integration-3": {
+   "mesure_sur": "parcours-integration-3 (d1affe6c), 10/12/2026, banc parcours-banc-5 (adaptation M07 en « interrupteurs allumés », question de M06 allumée en « interrupteurs allumés », réponses SIMULÉES de modele/reponses-utilisateur.json), grille v4",
+   "total": 46,
+   "blocs": {
+    "B1": 6,
+    "B2": 5,
+    "B3": 4,
+    "B4": 6,
+    "B5": 4.5,
+    "B6": 2,
+    "B7": 0,
+    "B8": 6,
+    "B9": 1,
+    "B10": 3,
+    "B11": 2.5,
+    "B12": 6,
+    "B13": 0
+   },
+   "allumes": {
+    "total": 65.45,
+    "blocs": {
+     "B1": 6,
+     "B2": 5,
+     "B3": 4,
+     "B4": 8,
+     "B5": 4.5,
+     "B6": 6,
+     "B7": 10,
+     "B8": 7.2,
+     "B9": 1,
+     "B10": 3,
+     "B11": 4.5,
+     "B12": 6.25,
+     "B13": 0
+    }
+   }
   }
  },
  "historique": [
@@ -169,6 +206,61 @@
    "mesure_sur": "mpp-integration-18 (4c572b59)",
    "total": 38,
    "allumes": 38
+  },
+  {
+   "banc": "parcours-banc-5",
+   "grille": "v4 et v5",
+   "mesure_sur": "parcours-integration-3 (d1affe6c)",
+   "v4": {
+    "total": 46,
+    "allumes": 65.45
+   },
+   "v5": {
+    "total": 45,
+    "allumes": 65.45
+   }
   }
- ]
+ ],
+ "grille_v5": {
+  "regle": "PARCOURS-BANC-5 — PLANCHERS À VALIDER PAR ALBÉ, grille v5 (À VALIDER PAR ALBÉ) : mêmes règles que les planchers v4 (jamais abaissés ; par branche, le plus haut des deux bloc par bloc). Aucun plancher commun en v5 : seules les branches mesurées avec la grille v5 en ont. Les planchers v4 ci-dessus restent vérifiés avec la grille v4 (mêmes missions).",
+  "par_branche": {
+   "parcours-integration-3": {
+    "mesure_sur": "parcours-integration-3 (d1affe6c), 10/12/2026, banc parcours-banc-5 (adaptation M07 en « interrupteurs allumés », question de M06 allumée en « interrupteurs allumés », réponses SIMULÉES de modele/reponses-utilisateur.json), grille v5",
+    "total": 45,
+    "blocs": {
+     "B1": 6,
+     "B2": 5,
+     "B3": 4,
+     "B4": 6,
+     "B5": 4.5,
+     "B6": 2,
+     "B7": 0,
+     "B8": 6,
+     "B9": 1,
+     "B10": 3,
+     "B11": 2.5,
+     "B12": 5,
+     "B13": 0
+    },
+    "allumes": {
+     "total": 65.45,
+     "blocs": {
+      "B1": 6,
+      "B2": 5,
+      "B3": 4,
+      "B4": 8,
+      "B5": 4.5,
+      "B6": 6,
+      "B7": 10,
+      "B8": 7.2,
+      "B9": 1,
+      "B10": 3,
+      "B11": 4.5,
+      "B12": 6.25,
+      "B13": 0
+     }
+    }
+   }
+  }
+ }
 }
