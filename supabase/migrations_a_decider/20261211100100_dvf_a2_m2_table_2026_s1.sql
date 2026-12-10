@@ -1,10 +1,13 @@
 -- =============================================================================
--- DVF-IMPORT-A / M2 — Table public.dvf_2026_s1 (ventes DVF du 1er semestre 2026, format brut DGFiP, 43 colonnes text)
+-- DVF-IMPORT-A2 / M2 — Table public.dvf_2026_s1 (ventes DVF du 1er semestre 2026, format brut DGFiP, 43 colonnes text)
 --                     et vue public.dvf_2026_s1_typed (À DÉCIDER).
 -- -----------------------------------------------------------------------------
 -- Hors de supabase/migrations : à appliquer UNE FOIS par l'éditeur SQL de Supabase (jamais db push), APRÈS M1, puis
--- vérifier avec 20261211090100_dvf_a2_table_2026_s1.verification.sql. Retour arrière : ….rollback.sql.
--- Plan : docs/mon-petit-promoteur/PLAN-DVF-IMPORT-A.md (étape 5).
+-- vérifier avec 20261211100100_dvf_a2_m2_table_2026_s1.verification.sql. Retour arrière : ….rollback.sql.
+-- Plan : docs/mon-petit-promoteur/PLAN-DVF-IMPORT-A.md (étape 4).
+-- Contenu INCHANGÉ depuis le lot DVF-IMPORT-A (ancien nom 20261211090100_dvf_a2_table_2026_s1, jamais appliqué) :
+-- seul le nom du fichier change, pour suivre la nouvelle M1 dans l'ordre d'application. À appliquer après M1 et avant
+-- l'import du 1er semestre 2026 ; indépendante de dvf_2025_s1b (LIKE dvf_2025_s1 : même schéma avant ou après la bascule).
 --
 -- Ce que fait la migration :
 --   1. contrôles : M1 appliquée, dvf_2026_s1 absente, dvf_2025_s2_typed présente ;
@@ -34,7 +37,7 @@ begin
   end if;
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'dvf_2025_s2' and policyname = 'dvf_2025_s2_read_auth')
      or has_table_privilege('authenticated', 'public.dvf_2025_s1', 'INSERT') then
-    raise exception 'M2 : appliquer d''abord M1 (20261211090000_dvf_a1_droits_s2.sql)';
+    raise exception 'M2 : appliquer d''abord M1 (20261211100000_dvf_a2_m1_droits_et_table_2025_s1b.sql)';
   end if;
 end $$;
 

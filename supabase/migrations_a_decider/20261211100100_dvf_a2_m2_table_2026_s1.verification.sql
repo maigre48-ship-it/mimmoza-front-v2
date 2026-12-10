@@ -1,4 +1,4 @@
--- DVF-IMPORT-A / M2 — Vérification (SELECT seulement) AVANT / APRÈS 20261211090100_dvf_a2_table_2026_s1.sql.
+-- DVF-IMPORT-A2 / M2 — Vérification (SELECT seulement) AVANT / APRÈS 20261211100100_dvf_a2_m2_table_2026_s1.sql.
 --
 -- AVANT (10/12/2026) : table_2026 = false, vue_2026 = false, toutes les autres colonnes null.
 -- APRÈS (table encore vide) :

@@ -2,7 +2,11 @@
 // scripts/dvf/importer-dvf-brut.mjs
 // =============================================================================
 // DVF-IMPORT-A — import des « Demandes de valeurs foncières » au FORMAT BRUT DGFiP (fichier .txt, séparateur « | »)
-// dans les tables texte public.dvf_2025_s2 et public.dvf_2026_s1 (même schéma que public.dvf_2025_s1 : 43 colonnes text).
+// dans les tables texte public.dvf_2025_s1b, public.dvf_2025_s2 et public.dvf_2026_s1 (même schéma que
+// public.dvf_2025_s1 : 43 colonnes text).
+// DVF-IMPORT-A2 : dvf_2025_s1b reçoit le 1er semestre 2025 du fichier officiel (remplacement de dvf_2025_s1, qui
+// contient des doublons massifs et des ventes manquantes — constat du 10/12/2026) ; la bascule s1b → s1 se fait
+// ensuite par migration (M3), jamais par ce script.
 // =============================================================================
 // Node ≥ 22, AUCUN paquet (fetch, fs, TextDecoder natifs). Écriture par l'API REST de Supabase (PostgREST), par lots.
 //
@@ -10,12 +14,17 @@
 //   node scripts/dvf/importer-dvf-brut.mjs --essai    --fichier <ValeursFoncieres-2025.txt> --table dvf_2025_s2
 //   node scripts/dvf/importer-dvf-brut.mjs            --fichier <ValeursFoncieres-2025.txt> --table dvf_2025_s2 [--lot 1000]
 //   node scripts/dvf/importer-dvf-brut.mjs --verifier --fichier <ValeursFoncieres-2025.txt> --table dvf_2025_s2
+//   node scripts/dvf/importer-dvf-brut.mjs --essai --distinctes --fichier <…> --table dvf_2025_s1b   (contrôle des doublons)
 // Options : --depuis JJ/MM/AAAA  --jusqu-au JJ/MM/AAAA  (bornes INCLUSES, restreignent la période de la table)
 //           --lot 100..1000 (défaut 1000)  --etat <chemin.json>  --encodage utf-8|latin1 (défaut : détection)
+//           --distinctes (avec --essai) : lignes et lignes DISTINCTES par département sur la clé de 11 colonnes
+//           (date, no_disposition, valeur, code_commune, section, no_plan, lot1, type_local, surface_reelle_bati,
+//           surface_terrain, nature_culture) — à comparer à la base après import (aucun doublon introduit).
 //
 // Périodes autorisées par table (une ligne hors période n'est JAMAIS envoyée) :
-//   dvf_2025_s2 : 01/07/2025 → 31/12/2025      dvf_2026_s1 : 01/01/2026 → 30/06/2026
-//   dvf_2025_s1 : REFUSÉE (table de référence déjà chargée, jamais réécrite par ce script).
+//   dvf_2025_s1b : 01/01/2025 → 30/06/2025     (table neuve qui REMPLACERA dvf_2025_s1 à la bascule, migration M3)
+//   dvf_2025_s2  : 01/07/2025 → 31/12/2025     dvf_2026_s1 : 01/01/2026 → 30/06/2026
+//   dvf_2025_s1  : REFUSÉE (table lue par l'application ; jamais écrite par ce script, ni avant ni après la bascule).
 //
 // Variables d'environnement (JAMAIS en argument, JAMAIS écrites dans un fichier, JAMAIS affichées) :
 //   SUPABASE_URL                URL du projet (https://<ref>.supabase.co) ;
@@ -33,6 +42,7 @@
 // =============================================================================
 
 import { closeSync, createReadStream, existsSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { basename, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -61,6 +71,7 @@ export const ENTETES_DGFIP = Object.freeze([
 ]);
 
 export const PERIODES = Object.freeze({
+  dvf_2025_s1b: Object.freeze({ depuis: 20250101, jusqu_au: 20250630 }),
   dvf_2025_s2: Object.freeze({ depuis: 20250701, jusqu_au: 20251231 }),
   dvf_2026_s1: Object.freeze({ depuis: 20260101, jusqu_au: 20260630 }),
 });
@@ -113,6 +124,17 @@ export function versObjet(champs) {
   return o;
 }
 
+/**
+ * Clé de 11 colonnes utilisée par le constat du 10/12/2026 pour compter les lignes distinctes (même clé que la requête
+ * SQL count(distinct (date_mutation, no_disposition, valeur_fonciere, code_commune, section, no_plan, lot1, type_local,
+ * surface_reelle_bati, surface_terrain, nature_culture)) des fichiers .controle-import.sql). NULL ≡ NULL, comme en SQL.
+ */
+export const CLE_DISTINCTE = Object.freeze(['date_mutation', 'no_disposition', 'valeur_fonciere', 'code_commune', 'section',
+  'no_plan', 'lot1', 'type_local', 'surface_reelle_bati', 'surface_terrain', 'nature_culture']);
+const NUL = String.fromCharCode(0);
+export const empreinteCle = (o) => createHash('md5')
+  .update(CLE_DISTINCTE.map((k) => (o[k] == null ? NUL : `=${o[k]}`)).join('|')).digest('base64');
+
 // ── Dates ─────────────────────────────────────────────────────────────────────
 /** « 09/01/2025 » → 20250109 ; null si le texte n'est pas une date JJ/MM/AAAA valide. */
 export function dateVersNombre(s) {
@@ -143,12 +165,12 @@ export function periodeEffective(table, depuis, jusquAu) {
 // ── Table cible ───────────────────────────────────────────────────────────────
 export function controlerTable(table, { obligatoire = true } = {}) {
   if (table == null) {
-    if (obligatoire) throw new Error('--table obligatoire : dvf_2025_s2 ou dvf_2026_s1');
+    if (obligatoire) throw new Error(`--table obligatoire : ${Object.keys(PERIODES).join(', ')}`);
     return null;
   }
   const t = String(table).trim().replace(/^public\./i, '').toLowerCase();
   if (TABLES_REFUSEES.includes(t)) {
-    throw new Error(`REFUS : ${t} est la table de référence du 1er semestre 2025 ; ce script n'y écrit jamais (cibles : ${Object.keys(PERIODES).join(', ')})`);
+    throw new Error(`REFUS : ${t} est la table du 1er semestre 2025 lue par l'application ; ce script n'y écrit jamais — le 1er semestre 2025 s'importe dans dvf_2025_s1b, puis la migration M3 fait la bascule (cibles : ${Object.keys(PERIODES).join(', ')})`);
   }
   if (!PERIODES[t]) throw new Error(`table « ${table} » non prise en charge (cibles : ${Object.keys(PERIODES).join(', ')})`);
   return t;
@@ -158,7 +180,7 @@ export function controlerTable(table, { obligatoire = true } = {}) {
 const RESSEMBLE_A_UNE_CLE = /^(eyJ[\w-]{10,}\.|sb_secret_|sb_publishable_)/;
 
 export function lireArguments(argv) {
-  const o = { mode: 'import', fichier: null, table: null, depuis: null, jusquAu: null, lot: LOT_DEFAUT, etat: null, encodage: null };
+  const o = { mode: 'import', fichier: null, table: null, depuis: null, jusquAu: null, lot: LOT_DEFAUT, etat: null, encodage: null, distinctes: false };
   for (const a of argv) {
     if (RESSEMBLE_A_UNE_CLE.test(String(a)) || /^--(cle|key|service|apikey)/i.test(String(a))) {
       throw new Error('une clé ne se passe JAMAIS en argument : définir $env:SUPABASE_SERVICE_ROLE_KEY dans la session');
@@ -169,6 +191,7 @@ export function lireArguments(argv) {
     const suivant = () => { const v = argv[++i]; if (v == null || String(v).startsWith('--')) throw new Error(`valeur manquante après ${a}`); return v; };
     if (a === '--essai') o.mode = 'essai';
     else if (a === '--verifier') o.mode = 'verifier';
+    else if (a === '--distinctes') o.distinctes = true;
     else if (a === '--fichier') o.fichier = suivant();
     else if (a === '--table') o.table = suivant();
     else if (a === '--depuis') o.depuis = suivant();
@@ -185,6 +208,7 @@ export function lireArguments(argv) {
     } else if (a === '--aide' || a === '--help' || a === '-h') o.mode = 'aide';
     else throw new Error(`argument inconnu : ${a}`);
   }
+  if (o.distinctes && o.mode !== 'essai') throw new Error('--distinctes ne va qu\'avec --essai (aucune écriture)');
   return o;
 }
 
@@ -268,7 +292,7 @@ const incr = (o, k) => { o[k] = (o[k] ?? 0) + 1; };
  * chaque ligne retenue dont le numéro est > `apresLigne`. `strict` : arrêt à la 1re ligne mal formée ou à date
  * illisible (import) ; sinon on compte (essai). Retourne les compteurs.
  */
-export async function parcourir(lignes, { periode, surLigne = null, apresLigne = 1, strict = true, echantillons = 0 } = {}) {
+export async function parcourir(lignes, { periode, surLigne = null, apresLigne = 1, strict = true, echantillons = 0, distinctes = false } = {}) {
   const c = {
     lignes_donnees: 0, retenues: 0, hors_periode: 0, deja_traitees: 0, mal_formees: 0, dates_illisibles: 0,
     date_min_fichier: null, date_max_fichier: null, date_min_retenue: null, date_max_retenue: null,
@@ -278,6 +302,7 @@ export async function parcourir(lignes, { periode, surLigne = null, apresLigne =
       longueur_code_postal: {}, longueur_code_commune: {}, longueur_code_departement: {}, nature_mutation: {}, type_local: {},
     },
     echantillon: [],
+    distinctes: distinctes ? new Map() : null, // département → { lignes, cles: Set(empreinte) }
   };
   let entete = false;
   const signaler = (numero, message) => {
@@ -309,6 +334,13 @@ export async function parcourir(lignes, { periode, surLigne = null, apresLigne =
     if (c.date_max_retenue == null || date > c.date_max_retenue) c.date_max_retenue = date;
     const o = versObjet(champs);
     incr(c.par_departement, o.code_departement ?? '∅');
+    if (c.distinctes) {
+      const dep = o.code_departement ?? '∅';
+      let e = c.distinctes.get(dep);
+      if (!e) { e = { lignes: 0, cles: new Set() }; c.distinctes.set(dep, e); }
+      e.lignes++;
+      e.cles.add(empreinteCle(o));
+    }
     const f = c.formats;
     if (o.valeur_fonciere == null) f.valeur_fonciere.vide++;
     else if (/^\d+,\d{2}$/.test(o.valeur_fonciere)) f.valeur_fonciere.virgule_2_decimales++;
@@ -336,7 +368,7 @@ function messageHttp(statut, corps, quoi) {
     400: 'requête refusée (colonne inconnue ou valeur invalide)',
     401: 'clé refusée : vérifier SUPABASE_SERVICE_ROLE_KEY (clé service_role du bon projet)',
     403: 'droit refusé : la clé n\'est pas la clé service_role, ou la table n\'accorde pas ce droit',
-    404: 'table introuvable : migration non appliquée (M2 pour dvf_2026_s1) ou nom de table erroné',
+    404: 'table introuvable : migration non appliquée (M2 pour dvf_2026_s1, M1 pour dvf_2025_s1b), bascule M3 déjà faite (dvf_2025_s1b renommée en dvf_2025_s1) ou nom de table erroné',
     409: 'conflit',
     413: 'lot trop gros : relancer avec --lot 500',
   }[statut] ?? 'erreur côté client';
@@ -532,9 +564,23 @@ export async function verifier({ client, table, periode, ouvrirLignes, journal =
 }
 
 // ── Essai (aucun réseau, aucune clé) ──────────────────────────────────────────
-export async function essai({ ouvrirLignes, periode, lot = LOT_DEFAUT, encodage, origine, table }) {
+/** Résumé { cle, total: [lignes, distinctes], par_departement: { dep: [lignes, distinctes] } } (distinctes au sein du département). */
+export function resumerDistinctes(m) {
+  if (!m) return null;
+  const tous = new Set();
+  let lignes = 0;
+  const par = {};
+  for (const [dep, e] of [...m].sort(([a], [b]) => a.localeCompare(b))) {
+    par[dep] = [e.lignes, e.cles.size];
+    lignes += e.lignes;
+    for (const k of e.cles) tous.add(k);
+  }
+  return { cle: CLE_DISTINCTE.join(', '), total: [lignes, tous.size], par_departement: par };
+}
+
+export async function essai({ ouvrirLignes, periode, lot = LOT_DEFAUT, encodage, origine, table, distinctes = false }) {
   const t0 = Date.now();
-  const c = await parcourir(ouvrirLignes(), { periode, strict: false, echantillons: 3 });
+  const c = await parcourir(ouvrirLignes(), { periode, strict: false, echantillons: 3, distinctes });
   const d = (n) => nombreVersDate(n);
   return {
     mode: 'essai (aucune écriture, aucun appel réseau)', origine, table: table ?? '(aucune)', encodage,
@@ -548,6 +594,7 @@ export async function essai({ ouvrirLignes, periode, lot = LOT_DEFAUT, encodage,
     nb_departements: Object.keys(c.par_departement).length,
     par_departement: Object.fromEntries(Object.entries(c.par_departement).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [`dep ${k}`, v])),
     formats: c.formats, echantillon: c.echantillon,
+    ...(distinctes ? { distinctes: resumerDistinctes(c.distinctes) } : {}),
     duree_s: Math.round((Date.now() - t0) / 100) / 10,
   };
 }
@@ -555,7 +602,7 @@ export async function essai({ ouvrirLignes, periode, lot = LOT_DEFAUT, encodage,
 // ── Point d'entrée ────────────────────────────────────────────────────────────
 export async function principal(argv = process.argv.slice(2), { env = process.env, fetchFn = fetch, journal = console.log } = {}) {
   const o = lireArguments(argv);
-  if (o.mode === 'aide') { journal(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(3, 33).join('\n')); return 0; }
+  if (o.mode === 'aide') { journal(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(3, 43).join('\n')); return 0; }
   if (!o.fichier) throw new Error('--fichier <chemin du .txt DGFiP> obligatoire');
   const chemin = resolve(o.fichier);
   if (!existsSync(chemin)) throw new Error(`fichier introuvable : ${chemin}`);
@@ -565,7 +612,7 @@ export async function principal(argv = process.argv.slice(2), { env = process.en
   const encodage = o.encodage ?? detecterEncodage(echantillonFichier(chemin));
   const ouvrirLignes = () => lignesFichier(chemin, encodage);
   if (o.mode === 'essai') {
-    journal(JSON.stringify(await essai({ ouvrirLignes, periode, lot: o.lot, encodage, origine: chemin, table }), null, 2));
+    journal(JSON.stringify(await essai({ ouvrirLignes, periode, lot: o.lot, encodage, origine: chemin, table, distinctes: o.distinctes }), null, 2));
     return 0;
   }
   const client = creerClient({ ...lireConfiguration(env), fetchFn });

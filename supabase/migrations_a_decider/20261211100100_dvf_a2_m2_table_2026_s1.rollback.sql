@@ -1,10 +1,10 @@
 -- =============================================================================
--- DVF-IMPORT-A / M2 — RETOUR ARRIÈRE de 20261211090100_dvf_a2_table_2026_s1.sql (À DÉCIDER).
+-- DVF-IMPORT-A2 / M2 — RETOUR ARRIÈRE de 20261211100100_dvf_a2_m2_table_2026_s1.sql (À DÉCIDER).
 -- Supprime la vue dvf_2026_s1_typed et la table dvf_2026_s1.
 -- Préalables (sinon exception, rien n'est fait) :
---   · M3 annulée d'abord (20261211090200_dvf_a3_vues.rollback.sql) : la vue dvf ne doit plus lire dvf_2026_s1_typed ;
+--   · M3 annulée d'abord (20261211100200_dvf_a2_m3_bascule_s1_et_vues.rollback.sql) : la vue dvf ne doit plus lire dvf_2026_s1_typed ;
 --   · table VIDE, OU suppression des données confirmée en décommentant la ligne « set_config » ci-dessous
---     (les données se réimportent depuis le fichier DGFiP : voir le plan, étape 6).
+--     (les données se réimportent depuis le fichier DGFiP : voir le plan, étape 5).
 -- =============================================================================
 begin;
 set local lock_timeout = '5s';

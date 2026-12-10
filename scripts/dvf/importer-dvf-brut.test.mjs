@@ -417,3 +417,120 @@ test('--verifier : comptes par département et total, fichier ↔ base', async (
     assert.equal(ko.ecarts, 2, '1 département + le total');
   } finally { t.fin(); }
 });
+
+// ══ DVF-IMPORT-A2 : table dvf_2025_s1b (remplacement du 1er semestre 2025) et contrôle des doublons ══════════════
+// Tests AJOUTÉS (les 26 tests ci-dessus sont inchangés). Import placé ici : les déclarations import sont remontées.
+import { CLE_DISTINCTE, PERIODES, TABLES_REFUSEES, empreinteCle, resumerDistinctes } from './importer-dvf-brut.mjs';
+
+const PERIODE_S1B = periodeEffective('dvf_2025_s1b');
+
+test('A2 · période de dvf_2025_s1b imposée : 01/01/2025 → 30/06/2025, options incluses seulement', () => {
+  assert.deepEqual(Object.keys(PERIODES), ['dvf_2025_s1b', 'dvf_2025_s2', 'dvf_2026_s1']);
+  assert.deepEqual(PERIODE_S1B, { depuis: 20250101, jusqu_au: 20250630 });
+  assert.deepEqual(periodeEffective('dvf_2025_s1b', '01/03/2025', '31/03/2025'), { depuis: 20250301, jusqu_au: 20250331 });
+  assert.throws(() => periodeEffective('dvf_2025_s1b', null, '01/07/2025'), /hors de celle de dvf_2025_s1b/);
+  assert.throws(() => periodeEffective('dvf_2025_s1b', '31/12/2024'), /hors de celle de dvf_2025_s1b/);
+  assert.equal(controlerTable('public.DVF_2025_S1B'), 'dvf_2025_s1b');
+  assert.equal(controlerTable(' dvf_2025_s1b '), 'dvf_2025_s1b');
+});
+
+test('A2 · refus de dvf_2025_s1 maintenu (toutes graphies, tous modes) ; la sauvegarde dvf_2025_s1_ancienne non plus', async () => {
+  assert.deepEqual([...TABLES_REFUSEES], ['dvf_2025_s1']);
+  assert.throws(() => controlerTable('dvf_2025_s1'), /REFUS.*dvf_2025_s1b/);
+  for (const t of ['dvf_2025_s1_ancienne', 'public.dvf_2025_s1_ancienne', 'dvf_2025_s1_typed', 'dvf_all', 'dvf']) {
+    assert.throws(() => controlerTable(t), /non prise en charge/, t);
+  }
+  let appels = 0;
+  const env = { SUPABASE_URL: 'https://exemple.supabase.co', SUPABASE_SERVICE_ROLE_KEY: CLE };
+  const fetchFn = async () => { appels++; return new Response(null, { status: 201 }); };
+  for (const mode of [[], ['--verifier'], ['--essai']]) {
+    await assert.rejects(principal([...mode, '--fichier', EXEMPLE, '--table', 'DVF_2025_S1'], { env, fetchFn, journal: () => {} }), /REFUS/, mode.join(' '));
+  }
+  assert.equal(appels, 0, 'aucun appel réseau');
+});
+
+test('A2 · filtrage s1b sur le fichier exemple : 15/03 et 30/06 retenues, 01/07 et suivantes exclues', async () => {
+  const vus = [];
+  const c = await parcourir(depuisTexte(TEXTE_EXEMPLE), { periode: PERIODE_S1B, surLigne: (o) => vus.push(o.date_mutation) });
+  assert.equal(c.lignes_donnees, 8);
+  assert.equal(c.retenues, 2);
+  assert.equal(c.hors_periode, 6);
+  assert.deepEqual(vus.sort(), ['15/03/2025', '30/06/2025']);
+  assert.deepEqual(c.par_departement, { '01': 1, 75: 1 });
+});
+
+test('A2 · import vers dvf_2025_s1b : seules les lignes du 1er semestre partent, et uniquement vers s1b', async () => {
+  const b = baseFactice({ tables: { dvf_2025_s1b: [] } });
+  const t = dossierTemp();
+  try {
+    const r = await importer({ client: client(b), table: 'dvf_2025_s1b', periode: PERIODE_S1B, lot: 100, ouvrirLignes: () => lignesFichier(EXEMPLE, 'utf-8'),
+      identite: { fichier: 'exemple.txt', taille: 1 }, cheminEtat: join(t.d, 's1b.json'), journal: () => {} });
+    assert.equal(r.en_base, 2);
+    assert.deepEqual(b.tables.dvf_2025_s1b.map((l) => l.date_mutation).sort(), ['15/03/2025', '30/06/2025']);
+    assert.ok(b.appels.every((a) => a.table === 'dvf_2025_s1b'), 'aucun appel vers une autre table');
+    const v = await verifier({ client: client(b), table: 'dvf_2025_s1b', periode: PERIODE_S1B, ouvrirLignes: () => lignesFichier(EXEMPLE, 'utf-8'), journal: () => {} });
+    assert.equal(v.ecarts, 0);
+    assert.equal(v.total_fichier, 2);
+  } finally { t.fin(); }
+});
+
+/** Fichier du 1er semestre 2025 avec doublons légitimes (lignes strictement identiques) et quasi-doublons. */
+function fichierAvecDoublons() {
+  const vente = { 7: '000001', 8: '10/02/2025', 9: 'Vente', 10: '300000,00', 18: '92', 19: '51', 21: 'AB', 22: '12', 36: 'Appartement', 38: '40' };
+  const l = [ENTETE_DGFIP_BRUT];
+  l.push(ligne(vente), ligne(vente), ligne(vente));                       // 3 lignes identiques (même mutation) → 1 distincte
+  l.push(ligne({ ...vente, 11: '7', 15: 'RUE X' }));                       // diffère hors clé (no_voie, voie) → même clé
+  l.push(ligne({ ...vente, 24: '5' }));                                     // lot1 différent → nouvelle clé
+  l.push(ligne({ ...vente, 38: '' }));                                      // surface vide (NULL) ≠ 40 → nouvelle clé
+  l.push(ligne({ ...vente, 18: '75', 19: '116' }), ligne({ ...vente, 18: '75', 19: '116' })); // Paris 16e : 2 identiques
+  l.push(ligne({ ...vente, 8: '01/07/2025' }));                             // hors période s1b
+  return l.join('\n') + '\n';
+}
+
+test('A2 · --distinctes : lignes et distinctes par département sur la clé de 11 colonnes (NULL ≡ NULL)', async () => {
+  assert.deepEqual([...CLE_DISTINCTE], ['date_mutation', 'no_disposition', 'valeur_fonciere', 'code_commune', 'section', 'no_plan', 'lot1',
+    'type_local', 'surface_reelle_bati', 'surface_terrain', 'nature_culture']);
+  for (const k of CLE_DISTINCTE) assert.ok(COLONNES.includes(k), k);
+  const r = await essai({ ouvrirLignes: () => depuisTexte(fichierAvecDoublons()), periode: PERIODE_S1B, distinctes: true });
+  assert.equal(r.retenues, 8);
+  assert.equal(r.hors_periode, 1);
+  assert.deepEqual(r.distinctes.par_departement, { 75: [2, 1], 92: [6, 3] });
+  assert.deepEqual(r.distinctes.total, [8, 4]);
+  const sans = await essai({ ouvrirLignes: () => depuisTexte(fichierAvecDoublons()), periode: PERIODE_S1B });
+  assert.equal(sans.distinctes, undefined, 'calcul seulement sur demande');
+  assert.notEqual(empreinteCle({ surface_reelle_bati: null }), empreinteCle({ surface_reelle_bati: '0' }));
+  assert.equal(empreinteCle({ lot1: null, voie: 'A' }), empreinteCle({ lot1: null, voie: 'B' }), 'colonnes hors clé ignorées');
+  assert.equal(resumerDistinctes(null), null);
+});
+
+test('A2 · l\'import reproduit les doublons du fichier À L\'IDENTIQUE (ni dédoublonnage, ni ligne en plus)', async () => {
+  const b = baseFactice({ tables: { dvf_2025_s1b: [] } });
+  const t = dossierTemp();
+  try {
+    const texte = fichierAvecDoublons();
+    await importer({ client: client(b), table: 'dvf_2025_s1b', periode: PERIODE_S1B, lot: 100, ouvrirLignes: () => depuisTexte(texte),
+      identite: { fichier: 'doublons.txt', taille: texte.length }, cheminEtat: join(t.d, 'd.json'), journal: () => {} });
+    const base = b.tables.dvf_2025_s1b;
+    const parDep = {};
+    for (const o of base) {
+      const e = (parDep[o.code_departement] ??= { lignes: 0, cles: new Set() });
+      e.lignes++;
+      e.cles.add(empreinteCle(o));
+    }
+    assert.deepEqual(Object.fromEntries(Object.entries(parDep).map(([k, e]) => [k, [e.lignes, e.cles.size]])), { 75: [2, 1], 92: [6, 3] },
+      'base = fichier : mêmes lignes, mêmes distinctes');
+  } finally { t.fin(); }
+});
+
+test('A2 · --distinctes : seulement avec --essai ; sortie JSON du point d\'entrée', async () => {
+  assert.equal(lireArguments(['--essai', '--distinctes']).distinctes, true);
+  assert.throws(() => lireArguments(['--distinctes']), /ne va qu'avec --essai/);
+  assert.throws(() => lireArguments(['--verifier', '--distinctes']), /ne va qu'avec --essai/);
+  const sorties = [];
+  const code = await principal(['--essai', '--distinctes', '--fichier', EXEMPLE, '--table', 'dvf_2025_s1b'],
+    { env: {}, fetchFn: async () => { throw new Error('aucun réseau en essai'); }, journal: (s) => sorties.push(s) });
+  assert.equal(code, 0);
+  const r = JSON.parse(sorties[0]);
+  assert.equal(r.periode, '01/01/2025 → 30/06/2025');
+  assert.deepEqual(r.distinctes.par_departement, { '01': [1, 1], 75: [1, 1] });
+});
