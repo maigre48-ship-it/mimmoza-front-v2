@@ -168,3 +168,24 @@ test('raccord 4K : carte de suivi et Dossier 3D — éteint = résultat d’avan
   na.deepEqual(m.film!.fichier4k, { bucket: 'studio-rendus', chemin: `${A}/${J}/film-4k.mp4`, genre: 'film', libelle: 'Film du projet (4K)', nomZip: '01-Film/film-du-projet-4k.mp4', tailleMo: 312.4 });
   na.equal(m.film!.fichier.chemin, `${A}/${J}/film.mp4`);
 });
+
+// ── Aperçu visuel FACULTATIF (essai d'Albé) : FILM_L5_APERCU=<dossier> écrit une page HTML autonome par rendu (configurateur
+// avec scénarios ; film 1080p seule, 1080p + 4K, en attente, remboursé), avec les feuilles du site (rendu.css,
+// configurateur.css, agent.css). Sans la variable : rien n'est écrit (test sauté). Données d'ESSAI, aucune donnée réelle.
+test('aperçu visuel facultatif (FILM_L5_APERCU)', { skip: !process.env.FILM_L5_APERCU }, async () => {
+  const { mkdirSync, readFileSync, writeFileSync } = await import('node:fs');
+  const dossier = process.env.FILM_L5_APERCU!;
+  mkdirSync(dossier, { recursive: true });
+  const css = ['./rendu.css', './composants/configurateur.css', '../agent/agent.css'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+  const ligne = (statut: string, j = 0, raison: string | null = null) => ({ statut, raison, jetons_rembourses: j });
+  const pages: [string, string][] = [
+    ['1-configurateur-scenarios', rendreConfig(await blocReel())],
+    ['2-film-1080p', rendreFilm(vueFilmMission(ligne('livre'), livre({})))],
+    ['3-film-1080p-4k', rendreFilm(vueFilmMission(ligne('livre'), livre({ video_4k_path: `${A}/${J}/film-4k.mp4`, video_4k_taille_mo: 312.4 })))],
+    ['4-film-attente', rendreFilm(vueFilmMission(ligne('en_cours'), { travail: { id: J, etat: 'en_cours', libelle: 'Rendu des plans', progression: 55 } }), null)],
+    ['5-film-rembourse', rendreFilm(vueFilmMission(ligne('rembourse', 14_900, 'film non livré sous 7 jours'), null), null)],
+  ];
+  for (const [nom, html] of pages) {
+    writeFileSync(`${dossier}/${nom}.html`, `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>FILM-L5-1 — ${nom}</title><style>${css}\nbody{font-family:system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 16px}</style></head><body><p><em>Aperçu de test (rendu serveur React, données d’ESSAI ; la vidéo pointe vers une adresse fictive) — ${nom}</em></p><div class="mzag-carte">${html}</div></body></html>`);
+  }
+});
