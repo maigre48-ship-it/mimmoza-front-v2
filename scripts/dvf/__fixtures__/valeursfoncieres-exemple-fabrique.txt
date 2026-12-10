@@ -1,0 +1,9 @@
+Identifiant de document|Reference document|1 Articles CGI|2 Articles CGI|3 Articles CGI|4 Articles CGI|5 Articles CGI|No disposition|Date mutation|Nature mutation|Valeur fonciere|No voie|B/T/Q|Type de voie|Code voie|Voie|Code postal|Commune|Code departement|Code commune|Prefixe de section|Section|No plan|No Volume|1er lot|Surface Carrez du 1er lot|2eme lot|Surface Carrez du 2eme lot|3eme lot|Surface Carrez du 3eme lot|4eme lot|Surface Carrez du 4eme lot|5eme lot|Surface Carrez du 5eme lot|Nombre de lots|Code type local|Type local|Identifiant local|Surface reelle bati|Nombre pieces principales|Nature culture|Nature culture speciale|Surface terrain
+|||||||000001|15/03/2025|Vente|100000,00|1||RUE|A001|DE L EXEMPLE|1999|COMMUNE-EXEMPLE-A|01|999||ZZ|1||||||||||||0|1|Maison||90|4|S||500
+|||||||000001|01/07/2025|Vente|123456,78|1||RUE|A001|DE L EXEMPLE|1999|COMMUNE-EXEMPLE-A|01|999||ZZ|1||12|45,50|||||||||1|2|Appartement||45|2|||
+|||||||000001|12/09/2025|Vente|100000,00|1||RUE|A001|DE L EXEMPLE|20999|COMMUNE-EXEMPLE-B|2A|99||ZZ|1||||||||||||0|1|Maison||110|5|S||800
+|||||||000001|31/12/2025|Vente en l'état futur d'achèvement||1||RUE|A001|DE L EXEMPLE|75099|PARIS-EXEMPLE|75|199||ZZ|1||3||||||||||1|2|Appartement||60|3|||
+|||||||000001|20/11/2025|Vente|15000,00|1||RUE|A001|DE L EXEMPLE|97999|COMMUNE-EXEMPLE-É|971|9||ZZ|1||||||||||||0|3|Dépendance||0|0|||
+|||||||000001|30/06/2025|Vente|100000,00|1||RUE|A001|DE L EXEMPLE|75099|PARIS-EXEMPLE|75|199||ZZ|1||||||||||||0|2|Appartement||30|1|||
+|||||||000001|05/10/2025|Vente|450000,00|1||RUE|A001|DE L EXEMPLE|75099|PARIS-EXEMPLE|75|199||ZZ|1||||||||||||0|4|Local industriel. commercial ou assimilé||120|0|||
+|||||||000001|02/08/2025|Adjudication|8000,00|1||RUE|A001|DE L EXEMPLE|1999|COMMUNE-EXEMPLE-A|01|999||ZZ|1||||||||||||0||||||T||1500
