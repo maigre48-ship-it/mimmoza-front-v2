@@ -1,0 +1,87 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "prescription_surf.20552321",
+   "geometry": null,
+   "properties": {
+    "gid": 20552321,
+    "gpu_doc_id": "3d0841039550457a0a87bb57879cdab4",
+    "gpu_status": "production",
+    "gpu_timestamp": "2026-08-03T11:43:08.099Z",
+    "partition": "DU_200054807_A",
+    "libelle": "Zone de bonne desserte activités et habitat",
+    "txt": "TBD",
+    "typepsc": "04",
+    "nomfic": "",
+    "urlfic": "",
+    "insee": null,
+    "datappro": null,
+    "datvalid": "20251006",
+    "idurba": "200054807_PLUI_20260803_A",
+    "stypepsc": "00",
+    "idpsc": null,
+    "lib_idpsc": "",
+    "nature": null,
+    "symbole": null
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "prescription_surf.20557892",
+   "geometry": null,
+   "properties": {
+    "gid": 20557892,
+    "gpu_doc_id": "3d0841039550457a0a87bb57879cdab4",
+    "gpu_status": "production",
+    "gpu_timestamp": "2026-08-03T11:43:08.099Z",
+    "partition": "DU_200054807_A",
+    "libelle": "Zonage pluvial 1",
+    "txt": "",
+    "typepsc": "48",
+    "nomfic": "",
+    "urlfic": "",
+    "insee": null,
+    "datappro": null,
+    "datvalid": "",
+    "idurba": "200054807_PLUI_20260803_A",
+    "stypepsc": "00",
+    "idpsc": null,
+    "lib_idpsc": "",
+    "nature": null,
+    "symbole": null
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "prescription_surf.20557805",
+   "geometry": null,
+   "properties": {
+    "gid": 20557805,
+    "gpu_doc_id": "3d0841039550457a0a87bb57879cdab4",
+    "gpu_status": "production",
+    "gpu_timestamp": "2026-08-03T11:43:08.099Z",
+    "partition": "DU_200054807_A",
+    "libelle": "Orientation d'Aménagement et de Programmation thématique",
+    "txt": "OAP CUT",
+    "typepsc": "18",
+    "nomfic": "",
+    "urlfic": "https://plui.ampmetropole.fr/assets/documents/PLUi_CT1_K2_CUT.pdf",
+    "insee": null,
+    "datappro": null,
+    "datvalid": "20251006",
+    "idurba": "200054807_PLUI_20260803_A",
+    "stypepsc": "08",
+    "idpsc": null,
+    "lib_idpsc": "",
+    "nature": null,
+    "symbole": null
+   }
+  }
+ ],
+ "totalFeatures": 3,
+ "numberMatched": 3,
+ "numberReturned": 3,
+ "timeStamp": "2026-12-09T21:39:19.298Z"
+}

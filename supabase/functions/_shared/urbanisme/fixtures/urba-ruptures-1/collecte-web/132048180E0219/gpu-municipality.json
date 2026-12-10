@@ -1,0 +1,35 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "municipality.14280485",
+   "geometry": null,
+   "properties": {
+    "gid": 14280485,
+    "insee": "13204",
+    "name": "MARSEILLE-4E-ARRONDISSEMENT",
+    "is_rnu": false,
+    "is_deleted": false,
+    "is_coastline": false
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "municipality.14285287",
+   "geometry": null,
+   "properties": {
+    "gid": 14285287,
+    "insee": "13055",
+    "name": "MARSEILLE",
+    "is_rnu": false,
+    "is_deleted": false,
+    "is_coastline": true
+   }
+  }
+ ],
+ "totalFeatures": 2,
+ "numberMatched": 2,
+ "numberReturned": 2,
+ "timeStamp": "2026-12-09T21:39:18.895Z"
+}

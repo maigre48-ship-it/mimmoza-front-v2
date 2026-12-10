@@ -50,6 +50,25 @@ export interface EntreeRisques {
   dateConsultation: string;
   /** URBA-2 — réponse brute de Géorisques « resultats_rapport_risque » (statut du risque À L'ADRESSE), facultative. */
   rapportGeorisques?: unknown;
+  /**
+   * URBA-RUPTURES-1 (interrupteur COPILOT_URBA_RUPTURES, ÉTEINT par défaut) : informations surfaciques du Géoportail de
+   * l'urbanisme sur la parcelle (libelle, typeinf…) et recoupement des servitudes PM1 dont le nom ne dit pas l'aléa.
+   * Absents ou faux : classement d'avant (nom de la servitude seul).
+   */
+  informationsGpu?: ReadonlyArray<Record<string, unknown>>;
+  recouperPm1?: boolean;
+}
+
+/** Standard CNIG PLU v2024-01, p. 37 : information 21-00 « Projet de plan de prévention des risques » (L562-2 C. env.). */
+export const TYPEINF_PPR = '21';
+const RE_INOND = /inond|crue|submersion|\bPPRI\b|ruissel/i;
+
+/**
+ * URBA-RUPTURES-1 — information GPU « PPR » (typeinf 21) dont le LIBELLÉ dit l'inondation (Marseille 4e : « Enveloppe
+ * d'application du PPR Inondation approuvé ou en cours (PPRI) »). Le code 21 seul ne dit pas l'aléa : jamais suffisant.
+ */
+export function informationPpri(infos: ReadonlyArray<Record<string, unknown>> | undefined): Record<string, unknown> | null {
+  return (infos ?? []).find((i) => String(i.typeinf ?? '').trim() === TYPEINF_PPR && RE_INOND.test(String(i.libelle ?? ''))) ?? null;
 }
 
 /**
@@ -156,16 +175,32 @@ export function ficheRisques(e: EntreeRisques): LigneRisque[] {
     out.push(ligne(sujet, { statut, detail, source: srcPpr, date_donnee: plusRecente(g.map((p) => p.date_approbation)), date_consultation: dc, avertissement: statut === 'constate' ? null : AVERT_ABSENCE }));
   }
   // URBA-2 — zonage réglementaire publié en SUP (PM1 / PM3) sur la parcelle : constaté, avec la zone si elle est écrite.
+  // URBA-RUPTURES-1 (option recouperPm1) : PM1 dont le nom ne dit pas l'aléa + information GPU « PPR Inondation » sur la
+  // parcelle → rattachée au PPRI (dit). S'il y a plusieurs PM1 sans aléa écrit, les autres peuvent relever d'un autre
+  // aléa : le PPRN passe « à vérifier ».
+  const infoPpri = e.recouperPm1 ? informationPpri(e.informationsGpu) : null;
+  const pm1SansAlea = infoPpri ? sups.filter((x) => /^PM1$/i.test(String(x.categorie ?? '')) && !/inond|crue|submersion|ppri|mouvement|glissement|effondrement|cavit|s[ée]isme|avalanche|incendie|feux?\b|argile|retrait|littoral|[ée]rosion/i.test([txt(x.nom), txt(x.nom_assiette), txt(x.type_assiette)].filter(Boolean).join(' '))) : [];
+  let recoupementDit = false;
   for (const s of sups.filter((x) => /^PM[13]$/i.test(String(x.categorie ?? '')))) {
     const libelle = [txt(s.nom), txt(s.nom_assiette), txt(s.type_assiette)].filter(Boolean).join(' — ');
-    const sujet: SujetRisque = /^PM3$/i.test(String(s.categorie)) ? 'pprt' : /inond|crue|submersion|ppri/i.test(libelle) ? 'ppri' : 'pprn';
+    const recoupee = pm1SansAlea.includes(s);
+    const sujet: SujetRisque = /^PM3$/i.test(String(s.categorie)) ? 'pprt' : /inond|crue|submersion|ppri/i.test(libelle) || recoupee ? 'ppri' : 'pprn';
     const l = out.find((x) => x.sujet === sujet)!;
     const zone = zonePprEcrite(libelle);
     l.statut = 'constate';
     l.source = `${l.source} ; ${srcSup}`;
     l.detail += ` Servitude ${String(s.categorie).toUpperCase()} publiée sur la parcelle (« ${libelle || 'sans libellé'} ») : ${zone ? `zone réglementaire écrite dans l'assiette : « ${zone} » — règlement de cette zone à lire dans le PPR.` : 'la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.'}`;
+    if (recoupee && !recoupementDit) {
+      recoupementDit = true;
+      l.detail += ` Rattachée au PPRI par recoupement : le Géoportail de l'urbanisme publie sur la parcelle l'information « ${txt(infoPpri!.libelle)} » (typeinf ${TYPEINF_PPR}, « Projet de plan de prévention des risques » au standard CNIG PLU v2024-01, p. 37 ; l'aléa inondation est lu dans ce libellé, pas dans le code).`;
+    }
     l.date_donnee = l.date_donnee ?? (txt(s.date_maj) ? String(s.date_maj).slice(0, 10) : null);
     l.avertissement = null;
+  }
+  if (pm1SansAlea.length > 1) {
+    const l = out.find((x) => x.sujet === 'pprn')!;
+    if (l.statut !== 'constate') l.statut = 'a_verifier';
+    l.detail += ` ${pm1SansAlea.length} assiettes PM1 sans aléa écrit sur la parcelle (${pm1SansAlea.map((x) => txt(x.idgen) ?? txt(x.idass) ?? '?').join(', ')}), toutes rattachées au PPRI par recoupement ; l'une peut relever d'un autre aléa (mouvement de terrain…) : arrêtés à vérifier.`;
   }
   // URBA-2 — rapport Géorisques à l'adresse : inondation signalée au point → au moins « à vérifier ».
   const rn = obj(obj(e.rapportGeorisques).risquesNaturels);

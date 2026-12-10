@@ -1,0 +1,19 @@
+{
+ "id": "61844df9ca09e5e15ae475c0ce872d19",
+ "status": "document.production",
+ "name": "DU_243400017",
+ "originalName": "243400017_PLUi_20260602",
+ "title": "Plan Local d'Urbanisme intercommunal (PLUi) MONTPELLIER MEDITERRANEE METROPOLE",
+ "type": "PLUi",
+ "protected": false,
+ "uploadDate": "17/06/2026 19:09:14",
+ "updateDate": "17/06/2026 19:58:15",
+ "publicationDate": "17/06/2026 19:58:15",
+ "legalStatus": "APPROVED",
+ "typeproc": null,
+ "typeproc_title": null,
+ "writingMaterials": {
+  "243400017_reglement_20260602.pdf": "https://www.geoportail-urbanisme.gouv.fr/api/document/61844df9ca09e5e15ae475c0ce872d19/files/243400017_reglement_20260602.pdf",
+  "243400017_3_PSMVreglement_modification3_20260602.pdf": "https://www.geoportail-urbanisme.gouv.fr/api/document/61844df9ca09e5e15ae475c0ce872d19/files/243400017_3_PSMVreglement_modification3_20260602.pdf"
+ }
+}

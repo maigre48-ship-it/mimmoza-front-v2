@@ -1,0 +1,26 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "document.26992",
+   "geometry": null,
+   "properties": {
+    "gid": 26992,
+    "id": "3d0841039550457a0a87bb57879cdab4",
+    "grid_name": "200054807",
+    "grid_title": "PLUI AIX-MARSEILLE-PROVENCE",
+    "name": "200054807_PLUi_20260803_A",
+    "gpu_doc_id": "3d0841039550457a0a87bb57879cdab4",
+    "gpu_status": "production",
+    "gpu_timestamp": "2026-08-03T11:43:08.099Z",
+    "partition": "DU_200054807_A",
+    "du_type": "PLUi"
+   }
+  }
+ ],
+ "totalFeatures": 1,
+ "numberMatched": 1,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-09T21:39:21.384Z"
+}

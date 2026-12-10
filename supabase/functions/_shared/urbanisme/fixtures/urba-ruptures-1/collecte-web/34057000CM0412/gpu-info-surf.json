@@ -1,0 +1,74 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "info_surf.5967284",
+   "geometry": null,
+   "properties": {
+    "gid": 5967284,
+    "libelle": "Glissement de terrain",
+    "txt": "",
+    "typeinf": "99",
+    "idurba": "243400017_PLUi_20260602",
+    "stypeinf": "00"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.5967099",
+   "geometry": null,
+   "properties": {
+    "gid": 5967099,
+    "libelle": "DPUR CASTELNAU LE LEZ",
+    "txt": "",
+    "typeinf": "04",
+    "idurba": "243400017_PLUi_20260602",
+    "stypeinf": "01"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.5965121",
+   "geometry": null,
+   "properties": {
+    "gid": 5965121,
+    "libelle": "Zone 3 : stockage-restitution d un volume de 240 l/m2 imperméabilisé avec un débit de fuite Q2 actuel ou 70 l/s/ha",
+    "txt": "",
+    "typeinf": "19",
+    "idurba": "243400017_PLUi_20260602",
+    "stypeinf": "01"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.5963624",
+   "geometry": null,
+   "properties": {
+    "gid": 5963624,
+    "libelle": "PE secteur Av de l Europe",
+    "txt": "",
+    "typeinf": "12",
+    "idurba": "243400017_PLUi_20260602",
+    "stypeinf": "00"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.5965231",
+   "geometry": null,
+   "properties": {
+    "gid": 5965231,
+    "libelle": "AC CASTELNAU LE LEZ",
+    "txt": "",
+    "typeinf": "19",
+    "idurba": "243400017_PLUi_20260602",
+    "stypeinf": "01"
+   }
+  }
+ ],
+ "totalFeatures": 5,
+ "numberMatched": 5,
+ "numberReturned": 5,
+ "timeStamp": "2026-12-09T21:43:29.772Z"
+}
