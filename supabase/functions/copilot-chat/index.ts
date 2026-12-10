@@ -306,6 +306,7 @@ import {
   DOCUMENTS_VIDES, preparerDocumentsDuTour, type DepotPiecesJointes, type DocumentsDuTour, type LignePieceJointe,
 } from './pieces-jointes.ts';
 import { compterTokensAnthropic } from './agent/conception.ts';
+import { champsZonageSecteurCc, secteurCcActif } from '../_shared/urbanisme/secteurCc.ts';   // URBA-SUITE-1
 
 // =============================================================
 // SECTION 1 — Configuration
@@ -3332,6 +3333,8 @@ function summarizeGpu(
         empty: (stats.nb_zones ?? 0) === 0,
         zone_principale: stats.zone_principale ?? null,
         zones: Array.isArray(items.zones) ? items.zones : [],
+        // URBA-SUITE-1 : secteur de carte communale (gpu-parcelle-v1, COPILOT_URBA_RNU) ; absent interrupteur éteint.
+        ...champsZonageSecteurCc(stats, items),
       },
     };
   }
@@ -8785,6 +8788,16 @@ async function callGpu(
       if (g && typeof g === 'object' && (g.type === 'Polygon' || g.type === 'MultiPolygon')) body.geometrie = g;
       const ref = resolveParcelRef(input, ctx);
       const idu = [ref.cadastral_ref, ref.parcel_id].map((x) => (x ?? '').replace(/\s/g, '').toUpperCase())
+        .find((x) => /^(?:2[AB]\d{3}|\d{5})\d{3}[0-9A-Z]{2}\d{4}$/.test(x));
+      if (idu) body.idu = idu;
+    }
+    if (vue === 'zonage' && secteurCcActif((k) => Deno.env.get(k))) {
+      // URBA-SUITE-1 (COPILOT_URBA_RNU ; éteint : corps inchangé) : contour ou idu transmis pour que gpu-parcelle-v1 lise
+      // le secteur de carte communale sur la PARCELLE entière (couche secteur-cc), pas seulement au point.
+      const g = input.geometrie as { type?: unknown } | undefined;
+      if (g && typeof g === 'object' && (g.type === 'Polygon' || g.type === 'MultiPolygon')) body.geometrie = g;
+      const ref = resolveParcelRef(input, ctx);
+      const idu = [str(input.cadastral_ref), str(input.parcel_id), ref.cadastral_ref, ref.parcel_id].map((x) => (x ?? '').replace(/\s/g, '').toUpperCase())
         .find((x) => /^(?:2[AB]\d{3}|\d{5})\d{3}[0-9A-Z]{2}\d{4}$/.test(x));
       if (idu) body.idu = idu;
     }

@@ -17,6 +17,8 @@
 //   · Géorisques (API v1 sans jeton, URBA-3) : argiles, sismicité, radon, cavités, PPR GASPAR (pprn / pprt / pprm à la
 //                                      commune et au point + fiches), ICPE, SSP (SIS, CASIAS), risques GASPAR, rapport ;
 //   · Géoplateforme IGN (WFS BD TOPO) : tronçons de route autour de la parcelle (façade sur rue, largeur) ;
+//                                      URBA-SUITE-1 : bâtiments de la parcelle (`bdtopo-batiments`, même URL que
+//                                      plu-reglement-v1 : _shared/extension/bdtopoParcelle.ts, importé tel quel) ;
 //   · API tabulaire data.gouv.fr     : Mérimée (monuments historiques), même requête par bande que
 //                                      patrimoine-merimee-v1/logique.ts.
 // Toutes ces données sont PUBLIQUES. Aucune clé, aucun compte, aucune donnée personnelle.
@@ -29,6 +31,9 @@
 //   node scripts/urbanisme/collecter-reel.mjs --seulement ascain-uc,saint-cloud
 //   node scripts/urbanisme/collecter-reel.mjs --idu 64065000AP0350 --lon -1.6245 --lat 43.3468 --cle essai
 //   node scripts/urbanisme/collecter-reel.mjs --sans-pdf --sortie C:\Users\maigr\Dev\_urba-reel
+// URBA-SUITE-1 : la requête `bdtopo-batiments` importe un module TypeScript du site ; avec Node < 22.18, lancer
+//   node --experimental-transform-types --no-warnings scripts/urbanisme/collecter-reel.mjs …
+// (sinon la réponse est notée « non collectée » dans le manifeste, avec la raison ; le reste de la collecte continue).
 // =============================================================
 
 import { createHash } from 'node:crypto';
@@ -98,7 +103,7 @@ function lireArguments(argv) {
     else if (k === '--lat') { a.lat = Number(v); i++; }
     else if (k === '--cle') { a.cle = v; i++; }
     else if (k === '--liste') { a.liste = resolve(v); i++; }
-    else if (k === '--aide' || k === '-h') { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 34).join('\n')); process.exit(0); }
+    else if (k === '--aide' || k === '-h') { console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 39).join('\n')); process.exit(0); }
   }
   return a;
 }
@@ -242,6 +247,17 @@ const SRC = {
   merimee: 'Mérimée — Immeubles protégés au titre des MH (ministère de la Culture), API tabulaire data.gouv.fr',
 };
 
+/**
+ * URBA-SUITE-1 (D-UR-4) — URL WFS des bâtiments BD TOPO de la parcelle : la MÊME que plu-reglement-v1 en production
+ * (complements.ts → _shared/extension/bdtopoParcelle.ts : anneauParcelle, contourEnLambert93, urlBatimentsParcelle,
+ * Lambert-93, rectangle de la parcelle + 5 m, 200 objets au plus). Le module est importé, pas recopié : aucune dérive.
+ */
+export async function urlBatimentsBdTopo(geometrie) {
+  const m = await import('../../supabase/functions/_shared/extension/bdtopoParcelle.ts');
+  const anneau = m.anneauParcelle(geometrie);
+  return anneau ? m.urlBatimentsParcelle(m.contourEnLambert93(anneau)) : null;
+}
+
 const choisirPieces = (details) => {
   const wm = details && typeof details.writingMaterials === 'object' && details.writingMaterials ? details.writingMaterials : {};
   const entrees = Object.entries(wm).filter(([n, u]) => typeof u === 'string' && /\.pdf$/i.test(n));
@@ -253,7 +269,7 @@ const choisirPieces = (details) => {
   return { reglement, oap };
 };
 
-async function collecterParcelle(p, opts) {
+export async function collecterParcelle(p, opts) {
   const debut = Date.now();
   const dossier = join(opts.sortie, p.idu);
   const c = new Collecte(dossier, { cle: p.cle, idu: p.idu, cas: p.cas ?? null, verifie: p.verifie ?? null, point_demande: { lon: p.lon ?? null, lat: p.lat ?? null }, collecte_commencee_le: new Date().toISOString() });
@@ -348,6 +364,15 @@ async function collecterParcelle(p, opts) {
   // 5. Voirie (BD TOPO) et parcelles voisines (cadastre) autour de la parcelle : façade sur rue, largeur de voie.
   const [x0, y0, x1, y1] = bbox(geometrie, 40);
   await c.obtenir('bdtopo-troncons', SRC.bdtopo, `https://data.geopf.fr/wfs/ows?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDTOPO_V3:troncon_de_route&bbox=${y0.toFixed(7)},${x0.toFixed(7)},${y1.toFixed(7)},${x1.toFixed(7)},urn:ogc:def:crs:EPSG::4326&outputFormat=application/json&count=200`);
+  // URBA-SUITE-1 (D-UR-4) : bâtiments BD TOPO de la parcelle (réponse brute, Lambert-93) pour que le banc mesure le bâti
+  // existant (rejeu.ts → complements `batiments_bdtopo` → ruptures.ts alerteTerrainBati, interrupteur COPILOT_URBA_RUPTURES).
+  let urlBat = null, raisonBat = null;
+  try { urlBat = await urlBatimentsBdTopo(geometrie); } catch (e) { raisonBat = `module bdtopoParcelle.ts non chargé (${e instanceof Error ? e.message : String(e)}) : relancer avec node --experimental-transform-types`; }
+  if (urlBat) await c.obtenir('bdtopo-batiments', SRC.bdtopo, urlBat);
+  else {
+    c.reponses.push({ nom: 'bdtopo-batiments', source: SRC.bdtopo, url: null, date: new Date().toISOString(), statut_http: null, fichier: null, octets: null, sha256: null, erreur: raisonBat ?? 'contour de la parcelle illisible : requête non construite' });
+    console.log(`  ⚠ bdtopo-batiments non collectée : ${raisonBat ?? 'contour illisible'}`);
+  }
   await c.obtenir('cadastre-voisines', SRC.cadastre, `https://apicarto.ign.fr/api/cadastre/parcelle?geom=${encodeURIComponent(JSON.stringify(polygoneBbox(bbox(geometrie, 40))))}&_limit=500`);
 
   // 6. Mérimée : monuments dans la bande de ± 500 m (pages de 50, comme patrimoine-merimee-v1).

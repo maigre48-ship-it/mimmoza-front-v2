@@ -26,6 +26,7 @@ import { enveloppeEchange, type EnveloppeEchange } from './versStudio.ts';
 import { chiffresUrbanisme, type ChiffresUrbanisme } from './chiffres.ts';
 import { alertesPerimetreAttente, alertesPourGabarit, alerteTerrainBati, niveauxDepuisGraphiques, type AlerteUrbanisme } from './ruptures.ts';
 import { documentRnuMarkdown, syntheseRnu, type SecteurCarteCommunale, type SyntheseRnu } from './rnu.ts';
+import { interrogationDuZonage } from './secteurCc.ts';
 
 export type { ContrainteGraphique } from './graphiques.ts';
 export const VERSION_SYNTHESE = 'urba-2' as const;
@@ -266,7 +267,7 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
   // URBA-RNU-1 (interrupteur COPILOT_URBA_RNU, éteint par défaut) : règles nationales ; secteur de carte communale lu au point si fourni.
   if (e.urbaRnu === true && (regime === 'rnu' || regime === 'carte_communale')) {
     const secteurs = Array.isArray(zd.secteurs_cc) ? (zd.secteurs_cc as SecteurCarteCommunale[]) : null;
-    const rnu = syntheseRnu({ regime, idu: e.point.idu, commune: txt(commune.nom), date_consultation: e.dateConsultation, secteurs_cc: secteurs, interrogation_secteur: secteurs ? 'point' : null });
+    const rnu = syntheseRnu({ regime, idu: e.point.idu, commune: txt(commune.nom), date_consultation: e.dateConsultation, secteurs_cc: secteurs, interrogation_secteur: secteurs ? interrogationDuZonage(zd) : null });   // URBA-SUITE-1 : « parcelle » si gpu-parcelle-v1 l'a lue sur le contour
     if (rnu) synthese.rnu = rnu;
   }
   return synthese;
