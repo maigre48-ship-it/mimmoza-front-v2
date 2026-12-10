@@ -12,7 +12,7 @@ import { supabase } from '@/lib/supabase';
 import { getCurrentUserId } from '@/lib/auth/currentUser';
 import { baseKeyIfOwnedByCurrentUser, enregistrerProtectionPurge, userStorage } from '@/lib/storage/userScopedStorage';
 import {
-  DELAI_ENVOI_BASE_MS, PREFIXE_FONDS_PROPRES, PREFIXE_HYPOTHESES, PREFIXE_REPERE, PREFIXE_SAUVEGARDE,
+  DELAI_ENVOI_BASE_MS, PREFIXE_FONDS_PROPRES, PREFIXE_HYPOTHESES, PREFIXE_PRIX_FONCIER, PREFIXE_REPERE, PREFIXE_SAUVEGARDE,
   demarrerEtudesBilanSiActif, lireEtudeLocale,
   type ClientEtudesBilan, type EtatEtudeBilan, type ResultatReprise, type StockageEtudes, type SynchroEtudesBilan,
 } from './etudesBilanBase.ts';
@@ -30,9 +30,10 @@ const stockageNavigateur: StockageEtudes = {
   },
 };
 
-/** Interrupteur allumé : les études du bilan ne sont plus effacées du navigateur à la déconnexion. */
+/** Interrupteur allumé : les études du bilan (prix du foncier compris, BILAN-BASE-2) ne sont plus effacées du navigateur à la déconnexion. */
 const protegerEtudesBilan = (cle: string): boolean =>
-  cle.startsWith(PREFIXE_HYPOTHESES) || cle.startsWith(PREFIXE_FONDS_PROPRES) || cle.startsWith(PREFIXE_REPERE) || cle.startsWith(PREFIXE_SAUVEGARDE);
+  cle.startsWith(PREFIXE_HYPOTHESES) || cle.startsWith(PREFIXE_FONDS_PROPRES) || cle.startsWith(PREFIXE_PRIX_FONCIER)
+  || cle.startsWith(PREFIXE_REPERE) || cle.startsWith(PREFIXE_SAUVEGARDE);
 
 export type EtudeBilanEnBase = {
   actif: boolean;

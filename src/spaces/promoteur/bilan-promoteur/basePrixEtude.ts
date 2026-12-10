@@ -89,13 +89,17 @@ export const tvaLotEtude = (a: object, lot: CleLotRecettes = 'logements'): numbe
 /** true quand le bandeau « Confirmer HT ou TTC » doit s'afficher. */
 export const baseAConfirmer = (a: object): boolean => lire(a).base_prix_a_confirmer === true;
 
+/** Clés de la saisie du prix retirées de `merged` avant d'être reposées depuis l'objet relu. */
+const CLES_SAISIE_PRIX = ['base_prix', 'base_prix_a_confirmer', 'base_prix_confirmee_le', 'tva_lots'] as const;
+
 /**
  * Hydratation (modes « parallele » / « unique ») : `merged` = hypothèses de la page après fusion avec les défauts,
  * `saved` = l'objet relu du stockage (null si l'étude n'avait rien d'enregistré).
  */
 export function hydraterSaisiePrix<A extends object>(merged: A, saved: object | null): A & SaisiePrixEtude {
-  const { base_prix: _b, base_prix_a_confirmer: _c, base_prix_confirmee_le: _d, tva_lots: _t, ...reste } = merged as A & SaisiePrixEtude;
-  const sortie: Record<string, unknown> = { ...reste };
+  // Copie puis retrait des 4 clés de la saisie du prix (BILAN-BASE-2 : remplace une déstructuration à variables inutilisées).
+  const sortie: Record<string, unknown> = { ...(merged as Record<string, unknown>) };
+  for (const cle of CLES_SAISIE_PRIX) delete sortie[cle];
   const s = saved ? lire(saved) : null;
   const base = s ? baseDeclaree(s) : null;
   if (!s) sortie.base_prix = 'TTC';

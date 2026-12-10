@@ -23,6 +23,12 @@
 //     deux côtés : état « conflit », rien n'est écrasé, Albé choisit ; la version écartée du navigateur est gardée
 //     sous `mimmoza.bilan.etudes_base.sauvegarde.<étude>`.
 //
+// BILAN-BASE-2 (10/12/2026) — prix du foncier : la clé à part du navigateur `mimmoza.bilan.land_price_eur.<étude>`
+// (secours relu par la page quand `landPriceEur` des hypothèses est vide) voyage dans la colonne `hypotheses` sous la
+// clé dédiée CLE_HYPOTHESES_PRIX_FONCIER (nombre > 0), ajoutée à l'envoi et retirée avant la recopie dans le navigateur.
+// Sans prix du foncier valide dans le navigateur, la ligne envoyée et les empreintes sont celles de BILAN-BASE-1 à
+// l'identique. Même interrupteur, pas de nouvelle migration.
+//
 // Aucun import du client Supabase ni du navigateur : client et stockage sont injectés (faciles à simuler).
 // Aucun montant inventé : on ne fait que recopier ce qui est saisi.
 // =============================================================================
@@ -40,11 +46,16 @@ export const PREFIXE_HYPOTHESES = 'mimmoza.bilan.assumptions.';
 export const PREFIXE_FONDS_PROPRES = 'mimmoza.bilan.fonds_propres_eur.';
 export const PREFIXE_REPERE = 'mimmoza.bilan.etudes_base.repere.';
 export const PREFIXE_SAUVEGARDE = 'mimmoza.bilan.etudes_base.sauvegarde.';
+/** BILAN-BASE-2 — clé à part du prix du foncier (même chaîne que bilanLandPriceKey de BilanPromoteurPage.tsx). */
+export const PREFIXE_PRIX_FONCIER = 'mimmoza.bilan.land_price_eur.';
+/** BILAN-BASE-2 — clé dédiée, dans la colonne `hypotheses` (jsonb), qui porte la clé à part du prix du foncier. */
+export const CLE_HYPOTHESES_PRIX_FONCIER = 'prix_foncier_eur_navigateur';
 /** Mêmes chaînes que BilanPromoteurPage.tsx (bilanAssumptionsKey) et saisiesPageBilanUnique.ts (cleFondsPropres). */
 export const cleHypotheses = (etude: string): string => `${PREFIXE_HYPOTHESES}${etude}`;
 export const cleFondsPropresEtude = (etude: string): string => `${PREFIXE_FONDS_PROPRES}${etude}`;
 export const cleRepere = (etude: string): string => `${PREFIXE_REPERE}${etude}`;
 export const cleSauvegarde = (etude: string): string => `${PREFIXE_SAUVEGARDE}${etude}`;
+export const clePrixFoncierEtude = (etude: string): string => `${PREFIXE_PRIX_FONCIER}${etude}`;
 
 // ── Interrupteur ─────────────────────────────────────────────────────────────
 
@@ -113,7 +124,12 @@ export type StockageEtudes = {
 };
 
 /** Ce que le navigateur contient pour une étude (chaînes brutes, telles qu'écrites par la page). */
-export type EtudeLocale = { hypotheses: string | null; fondsPropres: string | null };
+export type EtudeLocale = {
+  hypotheses: string | null;
+  fondsPropres: string | null;
+  /** BILAN-BASE-2 — clé à part du prix du foncier (présente seulement si le navigateur l'a). */
+  prixFoncier?: string | null;
+};
 
 /** Repère de la dernière synchronisation réussie, gardé dans le navigateur. */
 export type Repere = { revision: number; empreinte: string; le: string };
@@ -166,26 +182,55 @@ const nombreOuNull = (v: unknown): number | null => {
   return Number.isFinite(x) ? x : null;
 };
 
+/** BILAN-BASE-2 — prix du foncier du navigateur : même règle que l'hydratation de la page (absent, illisible ou ≤ 0 → null). */
+export function prixFoncierDepuisTexte(texte: string | null | undefined): number | null {
+  if (!texte) return null;
+  const x = Number(texte);
+  return Number.isFinite(x) && x > 0 ? x : null;
+}
+
+/**
+ * BILAN-BASE-2 — sépare la clé dédiée du reste des hypothèses. Sans la clé, l'objet est rendu TEL QUEL (même référence).
+ * Valeur non numérique ou ≤ 0 → ignorée (null), jamais inventée.
+ */
+export function separerPrixFoncier(h: Record<string, unknown> | null): { hypotheses: Record<string, unknown> | null; prixFoncier: number | null } {
+  if (!h || !Object.prototype.hasOwnProperty.call(h, CLE_HYPOTHESES_PRIX_FONCIER)) return { hypotheses: h, prixFoncier: null };
+  const reste: Record<string, unknown> = { ...h };
+  delete reste[CLE_HYPOTHESES_PRIX_FONCIER];
+  const pf = nombreOuNull(h[CLE_HYPOTHESES_PRIX_FONCIER]);
+  return { hypotheses: reste, prixFoncier: pf !== null && pf > 0 ? pf : null };
+}
+
+/** Empreinte commune ; `pf` n'y figure que s'il existe (empreintes BILAN-BASE-1 inchangées sans prix du foncier). */
+const empreinte = (h: Record<string, unknown> | null, fp: number | null, pf: number | null): string =>
+  jsonStable(pf === null ? { h, fp } : { h, fp, pf });
+
 export function empreinteLocale(l: EtudeLocale): string {
-  return jsonStable({ h: hypothesesDepuisTexte(l.hypotheses), fp: fondsPropresDepuisTexte(l.fondsPropres) });
+  return empreinte(separerPrixFoncier(hypothesesDepuisTexte(l.hypotheses)).hypotheses, fondsPropresDepuisTexte(l.fondsPropres), prixFoncierDepuisTexte(l.prixFoncier));
 }
 
 export function empreinteDistante(r: Pick<LigneEtudeLue, 'hypotheses' | 'fonds_propres_eur'>): string {
-  return jsonStable({ h: r.hypotheses ?? null, fp: nombreOuNull(r.fonds_propres_eur) });
+  const { hypotheses, prixFoncier } = separerPrixFoncier(r.hypotheses ?? null);
+  return empreinte(hypotheses, nombreOuNull(r.fonds_propres_eur), prixFoncier);
 }
 
 export function lireEtudeLocale(stockage: StockageEtudes, etude: string): EtudeLocale {
-  return { hypotheses: stockage.getItem(cleHypotheses(etude)), fondsPropres: stockage.getItem(cleFondsPropresEtude(etude)) };
+  const l: EtudeLocale = { hypotheses: stockage.getItem(cleHypotheses(etude)), fondsPropres: stockage.getItem(cleFondsPropresEtude(etude)) };
+  const pf = stockage.getItem(clePrixFoncierEtude(etude));
+  if (pf !== null) l.prixFoncier = pf;
+  return l;
 }
 
 /** Ligne à écrire à partir du navigateur (null si les hypothèses sont absentes ou illisibles : rien n'est inventé). */
 export function ligneDepuisLocal(etude: string, l: EtudeLocale, userId: string, maintenant: string): LigneEtudeAEcrire | null {
-  const h = hypothesesDepuisTexte(l.hypotheses);
-  if (!h) return null;
+  const lu = hypothesesDepuisTexte(l.hypotheses);
+  if (!lu) return null;
+  const h = separerPrixFoncier(lu).hypotheses!;
+  const pf = prixFoncierDepuisTexte(l.prixFoncier);
   return {
     user_id: userId,
     client_etude_id: etude,
-    hypotheses: h,
+    hypotheses: pf === null ? h : { ...h, [CLE_HYPOTHESES_PRIX_FONCIER]: pf },
     fonds_propres_eur: fondsPropresDepuisTexte(l.fondsPropres),
     version_schema: VERSION_SCHEMA_ETUDES_BILAN,
     maj_client_le: maintenant,
@@ -238,17 +283,24 @@ export function creerSynchroEtudesBilan(deps: DependancesEtudesBilan) {
 
   /** Garde la version du navigateur avant qu'une version de la base ne la remplace (jamais de perte). */
   function sauvegarder(etude: string, l: EtudeLocale): void {
-    if (l.hypotheses === null && l.fondsPropres === null) return;
-    stockage.setItem(cleSauvegarde(etude), JSON.stringify({ le: maintenant(), hypotheses: l.hypotheses, fonds_propres: l.fondsPropres }));
+    const prixFoncier = l.prixFoncier ?? null;
+    if (l.hypotheses === null && l.fondsPropres === null && prixFoncier === null) return;
+    const sauvegarde: Record<string, unknown> = { le: maintenant(), hypotheses: l.hypotheses, fonds_propres: l.fondsPropres };
+    if (prixFoncier !== null) sauvegarde.prix_foncier = prixFoncier;
+    stockage.setItem(cleSauvegarde(etude), JSON.stringify(sauvegarde));
   }
 
   /** Recopie une ligne de la base dans le navigateur, sous les clés que la page relit déjà. */
   function appliquer(etude: string, r: LigneEtudeLue, avant: EtudeLocale): void {
     sauvegarder(etude, avant);
-    stockage.setItem(cleHypotheses(etude), JSON.stringify(r.hypotheses));
+    const { hypotheses, prixFoncier } = separerPrixFoncier(r.hypotheses);
+    stockage.setItem(cleHypotheses(etude), JSON.stringify(hypotheses));
     const fp = nombreOuNull(r.fonds_propres_eur);
     if (fp !== null && fp > 0) stockage.setItem(cleFondsPropresEtude(etude), String(fp));
     else if (avant.fondsPropres !== null) stockage.removeItem(cleFondsPropresEtude(etude));
+    // BILAN-BASE-2 — même règle que les fonds propres : la base fait foi, l'ancienne valeur reste dans la sauvegarde.
+    if (prixFoncier !== null) stockage.setItem(clePrixFoncierEtude(etude), String(prixFoncier));
+    else if ((avant.prixFoncier ?? null) !== null) stockage.removeItem(clePrixFoncierEtude(etude));
     ecrireRepere(etude, r.revision, empreinteDistante(r));
   }
 

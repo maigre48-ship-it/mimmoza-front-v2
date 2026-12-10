@@ -312,7 +312,7 @@ export const BilanPromoteurPage: React.FC = () => {
     setTerrassementHint(terr.hint);
     if (saisiesTtcActives(modeBilan)) { try { setFondsPropresSaisis(lireFondsPropresStockes(userStorage.getItem(cleFondsPropres(studyId)))); } catch { setFondsPropresSaisis(null); } }
     hydratedRef.current = true;
-  }, [studyId, etudesEnBase.rechargement]);
+  }, [studyId, etudesEnBase.rechargement]); // eslint-disable-line react-hooks/exhaustive-deps -- modeBilan : useMemo([]) constant pendant la vie de la page
 
   // ── Bridge simulation travaux → bilan (handoff "consume-once") ─────────────
   useEffect(() => {
