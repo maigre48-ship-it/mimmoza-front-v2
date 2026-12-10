@@ -101,6 +101,9 @@ export interface ContexteExecution {
 export type Executeur = (c: ContexteExecution) => Promise<ResultatModule>;
 export type Executeurs = Partial<Record<CodeModule, Executeur>>;
 
+/** MISSION-M06-1 : clé de saisie de la question de M06 (= CHAMP_REGLES_DECLAREES de copilot-chat/agent/mission-carte-saisie.ts, testé égal). */
+export const CLE_ARRET_DEPENDANTS = 'regles_m06_declarees';
+
 /** Panne d'un module (outil ou fournisseur en panne, délai dépassé). */
 export class PanneModule extends Error {
   constructor(message: string) { super(message); this.name = 'PanneModule'; }
@@ -252,6 +255,19 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     const avant = p.port.etat(code);
     if (avant?.regle) { journal.push(`${code} : ${avant.statut} (${avant.raison ?? ''})`); continue; }
     if (livres.has(code)) continue; // reprise : déjà livré
+    // MISSION-M06-1 : seulement quand la mission porte une réponse à la question de M06 (clé posée interrupteur
+    // COPILOT_MISSION_M06_QUESTION allumé ; absente, rien ne change). Un module dont un amont requis est réglé SANS être
+    // livré (M06 remboursé après « je ne sais pas ») est arrêté et remboursé AVANT son préalable : sinon M13, mis
+    // « en attente » avec M06, demanderait un prix pour un programme qui n'existe pas.
+    if (p.saisies && CLE_ARRET_DEPENDANTS in p.saisies) {
+      const amontKo = ligne.depend_de.find((d) => !livres.has(d) && p.port.etat(d)?.regle === true && p.port.etat(d)?.statut !== 'livre');
+      if (amontKo) {
+        // Non démarré : même voie que la clôture (`annule` sans démarrage) → remboursé, jamais débité.
+        const e = await p.port.terminer(code, 'annule', [], `Dépend de ${amontKo}, arrêté : non démarré`);
+        journal.push(`${code} : arrêté (dépend de ${amontKo}), ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus` : 'aucun débit, remboursé'}`);
+        continue;
+      }
+    }
     // Phase 2 : un dépendant d'un module en attente attend lui aussi (non démarré, rien de débité ni de remboursé).
     const amontEnAttente = ligne.depend_de.find((d) => attente.has(d));
     if (amontEnAttente) { attente.add(code); journal.push(`${code} : en attente (dépend de ${amontEnAttente})`); continue; }

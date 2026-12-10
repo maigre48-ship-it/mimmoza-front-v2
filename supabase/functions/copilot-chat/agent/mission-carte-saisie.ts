@@ -563,7 +563,7 @@ export function lireReglesDeclarees(message: string | null | undefined): ReglesD
   let emprise: EmpriseDeclaree | null = null;
   const ces = /\bces\s*(?:de\s*|=\s*|:\s*)?(0[.,]\d{1,3}|1(?:[.,]0+)?)\b/.exec(t);
   const pcts = [...t.matchAll(/(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|pour\s*cent|pourcents?)/g)];
-  const pctEmprise = [...t.matchAll(/(?:emprise|ces)[^0-9%]{0,30}(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|pour\s*cent|pourcents?)/g)];
+  const pctEmprise = [...t.matchAll(/\b(?:emprise|ces)\b[^0-9%]{0,30}(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|pour\s*cent|pourcents?)/g)];
   const m2s = [...t.matchAll(/(\d{1,3}(?:[ .]\d{3})+|\d{1,7})(?:,(\d{1,2}))?\s*(?:m2|metres?\s*carres?)/g)];
   if (ces) {
     const v = Math.round(Number(ces[1].replace(',', '.')) * 10000) / 100;
