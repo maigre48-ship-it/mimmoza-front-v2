@@ -264,6 +264,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { lireEvolutionPopulationSocioeco } from "../_shared/insee/evolutionPopulation.ts";
+import { codeCommuneDvf, communeParente, retenirCommune, reverseGeoApi } from "../_shared/commune/resolution.ts";
 
 // ============================================================================
 // TYPES & CONSTANTS
@@ -272,7 +273,7 @@ import { lireEvolutionPopulationSocioeco } from "../_shared/insee/evolutionPopul
 type ProjectType = 'logement' | 'commerce' | 'bureaux' | 'hotel' | 'residence_etudiante' | 'ehpad';
 type Coverage = 'ok' | 'no_data' | 'partial' | 'error';
 
-const VERSION = "1.5.1";
+const VERSION = "1.5.2"; // COMMUNE-RESOLUTION-3 : code INSEE transmis prioritaire sur le reverse geo.api
 const GEO_API_BASE = "https://geo.api.gouv.fr";
 const OVERPASS_API_URL = "https://overpass-api.de/api/interpreter";
 const BAN_API_URL = "https://api-adresse.data.gouv.fr";
@@ -776,54 +777,43 @@ interface CommuneInfo {
 // aux fallbacks internes, et le libellé vient de insee_grille_densite, déjà en
 // base. Même philosophie que risk-study v1.0.3 — ne pas laisser un service tiers
 // injoignable faire échouer toute l'étude.
-async function resolveCommuneOffline(codeInsee: string): Promise<CommuneInfo> {
-  let nom: string | null = null;
+// COMMUNE-RESOLUTION-3 — Le libellé du repli vient de insee_grille_densite, lu sur la COMMUNE PARENTE (la grille
+// n'a pas les arrondissements : 75116 → 75056). Pour un arrondissement, `retenirCommune` fournit déjà le nom.
+async function lireLibelleGrille(codeInsee: string): Promise<string | null> {
   try {
     const supabase = getSupabaseClient();
     const { data } = await supabase
       .from("insee_grille_densite")
       .select("libelle")
-      .eq("code_insee", codeInsee)
+      .eq("code_insee", communeParente(codeInsee) ?? codeInsee)
       .maybeSingle();
-    nom = data?.libelle ?? null;
-  } catch { /* le nom reste null : cosmétique, non bloquant */ }
-
-  console.warn(`[Commune] geo.api injoignable → repli hors-ligne INSEE ${codeInsee}${nom ? ` (${nom})` : ''}`);
-  return {
-    code_insee: codeInsee,
-    nom,
-    departement: codeInsee.substring(0, 2),
-    region: null,
-    population: null,
-  };
+    return data?.libelle ?? null;
+  } catch { return null; /* le nom reste null : cosmétique, non bloquant */ }
 }
 
+// COMMUNE-RESOLUTION-3 — AVANT : le reverse geo.api passait EN PREMIER et son code (75056, 69123, 13055)
+// remplaçait le code transmis (75116, 6938x, 132xx) → DVF sur « 56 » (0 vente, repli départemental) et BPE vide.
+// Désormais le code transmis valide fait foi (_shared/commune/resolution.ts) ; le reverse ne fait que compléter.
 async function resolveCommune(
   lat: number, lon: number,
   codeInseeConnu?: string | null,
 ): Promise<CommuneInfo | null> {
-  try {
-    const url = `${GEO_API_BASE}/communes?lat=${lat}&lon=${lon}&fields=code,nom,departement,region,population&limit=1`;
-    const res = await safeFetch(url, { timeoutMs: 8000 });
-    if (res && res.ok) {
-      const data = await res.json();
-      if (data?.length) {
-        const c = data[0];
-        return {
-          code_insee: c.code,
-          nom: c.nom,
-          departement: c.departement?.code || null,
-          region: c.region?.nom || null,
-          population: c.population ?? null,
-        };
-      }
-    }
-  } catch { /* on tombe sur le repli ci-dessous */ }
-
-  if (codeInseeConnu && /^(\d{5}|2[AB]\d{3})$/.test(codeInseeConnu)) {
-    return await resolveCommuneOffline(codeInseeConnu);
+  const reverse = await reverseGeoApi(lat, lon, (url) => safeFetch(url, { timeoutMs: 8000 }), GEO_API_BASE);
+  const retenue = retenirCommune(codeInseeConnu, reverse);
+  if (!retenue) return null;
+  const nom = retenue.nom ?? await lireLibelleGrille(retenue.code_insee);
+  if (retenue.source === 'hors_ligne') {
+    console.warn(`[Commune] geo.api injoignable → repli hors-ligne INSEE ${retenue.code_insee}${nom ? ` (${nom})` : ''}`);
+  } else if (retenue.source !== 'geo_api') {
+    console.log(`[Commune] code transmis ${retenue.code_insee} retenu (reverse geo.api : ${reverse?.code ?? '—'})`);
   }
-  return null;
+  return {
+    code_insee: retenue.code_insee,
+    nom,
+    departement: retenue.departement,
+    region: retenue.region,
+    population: retenue.population,
+  };
 }
 
 // ============================================================================
@@ -859,9 +849,10 @@ interface DvfData {
 // code_departement || lpad(code_commune, 3, '0') → '64' + '065' = '64065'.
 // Inversement, depuis un INSEE à 5 chiffres, le code commune DVF est le suffixe
 // à 3 chiffres débarrassé de ses zéros de tête.
+// COMMUNE-RESOLUTION-3 : délégué à _shared/commune/resolution.ts — même résultat en métropole et en Corse,
+// et l'outre-mer devient juste (97411 → '974' / '11' en base ; l'ancien suffixe à 3 chiffres donnait '411').
 function dvfCodeCommuneFromInsee(insee: string): string | null {
-  if (!/^\d{5}$/.test(insee) && !/^(2A|2B)\d{3}$/.test(insee)) return null;
-  return String(Number(insee.slice(-3)));
+  return codeCommuneDvf(insee);
 }
 
 // Nombre de ventes communales en dessous duquel une médiane n'est pas
@@ -1957,7 +1948,8 @@ async function fetchIsUrbanFromInsee(codeInsee: string | null): Promise<{
     const { data, error } = await supabase
       .from("insee_grille_densite")
       .select("niveau_3, niveau_7, libelle_niveau_7")
-      .eq("code_insee", codeInsee)
+      // COMMUNE-RESOLUTION-3 : la grille n'a pas les arrondissements (75116 absent, 75056 présent).
+      .eq("code_insee", communeParente(codeInsee) ?? codeInsee)
       .maybeSingle();
 
     if (error || !data || data.niveau_3 == null) {

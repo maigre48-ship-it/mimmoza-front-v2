@@ -122,6 +122,7 @@ import { servicesProximiteV1 } from "../_shared/providers/services_proximite.ts"
 import { estVente, statsPrixM2 } from "../_shared/dvf/stats.ts";
 import { weightedAverage } from "../_shared/providers/scoring.ts";
 import type { Coverage } from "../_shared/providers/types.ts";
+import { resolveArrondissementCode } from "./arrondissement.ts";
 
 // v4.0: SmartScore V4 INLINED
 // ====================================================================
@@ -998,41 +999,8 @@ function parseCSV(csvText: string): Array<Record<string, string>> {
 // ============================================================================
 // ARRONDISSEMENT RESOLVER
 // ============================================================================
-const COMMUNES_A_ARRONDISSEMENTS: Record<string, { dep: string; prefix: string; arrStart: number; arrEnd: number; codeStart: number }> = {
-  "75056": { dep: "75", prefix: "751", arrStart: 1, arrEnd: 20, codeStart: 75101 },
-  "69123": { dep: "69", prefix: "6938", arrStart: 1, arrEnd: 9, codeStart: 69381 },
-  "13055": { dep: "13", prefix: "132", arrStart: 1, arrEnd: 16, codeStart: 13201 },
-};
-const CP_TO_ARRONDISSEMENT: Record<string, string> = {};
-for (let i = 1; i <= 20; i++) CP_TO_ARRONDISSEMENT["750" + String(i).padStart(2,"0")] = "751" + String(i).padStart(2,"0");
-for (let i = 1; i <= 9; i++) CP_TO_ARRONDISSEMENT["6900" + String(i)] = "6938" + String(i);
-for (let i = 1; i <= 16; i++) CP_TO_ARRONDISSEMENT["130" + String(i).padStart(2,"0")] = "132" + String(i).padStart(2,"0");
-
-async function resolveArrondissementCode(communeCode: string, lat: number | null, lon: number | null, cp?: string | null, debug = false): Promise<{ dvfCode: string; arrondissement: string | null; source: string }> {
-  if (!COMMUNES_A_ARRONDISSEMENTS[communeCode]) return { dvfCode: communeCode, arrondissement: null, source: "direct" };
-  if (cp) { const mapped = CP_TO_ARRONDISSEMENT[cp.toString().trim().slice(0,5)]; if (mapped) return { dvfCode: mapped, arrondissement: mapped, source: "cp" }; }
-  if (lat != null && lon != null) {
-    try {
-      const geoUrl = GEO_API_BASE + "/communes?lat=" + String(lat) + "&lon=" + String(lon) + "&fields=code,codesPostaux,nom&limit=1";
-      const resp = await fetch(geoUrl, { signal: AbortSignal.timeout(5000) });
-      if (resp.ok) {
-        const communes = await resp.json();
-        if (communes.length > 0) {
-          const c = communes[0];
-          if (c.code !== communeCode && c.code.length === 5) return { dvfCode: c.code, arrondissement: c.code, source: "geoapi_direct" };
-          for (const cpVal of (c.codesPostaux || [])) { const mapped = CP_TO_ARRONDISSEMENT[cpVal]; if (mapped) return { dvfCode: mapped, arrondissement: mapped, source: "geoapi_cp" }; }
-        }
-      }
-    } catch (e) { if (debug) console.warn("[DVF Arrondissement] geoapi error:"); }
-    if (communeCode === "75056") {
-      try {
-        const revResp = await fetch("https://api-adresse.data.gouv.fr/reverse/?lat=" + String(lat) + "&lon=" + String(lon) + "&limit=1", { signal: AbortSignal.timeout(5000) });
-        if (revResp.ok) { const revData = await revResp.json(); const postcode = revData?.features?.[0]?.properties?.postcode; if (postcode) { const mapped = CP_TO_ARRONDISSEMENT[postcode]; if (mapped) return { dvfCode: mapped, arrondissement: mapped, source: "ban_reverse" }; } }
-      } catch (e) { if (debug) console.warn("[DVF Arrondissement] BAN reverse error:"); }
-    }
-  }
-  return { dvfCode: communeCode, arrondissement: null, source: "fallback" };
-}
+// COMMUNE-RESOLUTION-3 : déplacé dans ./arrondissement.ts (testé) — geo.api interrogé avec
+// type=arrondissement-municipal, plus de « premier code postal », repli BAN étendu à Lyon et Marseille.
 
 // ============================================================================
 // DVF PROVIDER
