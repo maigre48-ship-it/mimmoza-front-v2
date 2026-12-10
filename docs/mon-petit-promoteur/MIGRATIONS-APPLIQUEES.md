@@ -1,6 +1,6 @@
 # Registre des migrations appliquées en production HORS `db push`
 
-Créé par MENAGE-1 le 09/12/2026, mis à jour par MENAGE-1B le 10/12/2026 (MEP 16 et 17). Projet Supabase `fwvrqngbafqdaekbdfnm`.
+Créé par MENAGE-1 le 09/12/2026, mis à jour par MENAGE-1B le 10/12/2026 (MEP 16 et 17) puis par l'intégration 19 le 10/12/2026 (MEP-18 et MENAGE-1). Projet Supabase `fwvrqngbafqdaekbdfnm`.
 
 ## Pourquoi ce registre
 Les migrations de Mimmoza sont appliquées **à la main, par l'éditeur SQL de Supabase**, une à une, avec leur
@@ -60,17 +60,27 @@ autres fichiers du 07/12 sont des retours arrière ou des vérifications, jamais
 Pour ces trois fichiers, l'empreinte est celle du fichier **avant** l'ajout des 3 lignes de marquage (MENAGE-1B ; fichiers
 identiques à ceux de `902f1478`, MEP-18) : `git show 902f1478:supabase/migrations_a_decider/<fichier> | sha256sum`.
 
-## En cours de décision (10/12/2026) — ne pas marquer tant qu'Albé n'a pas confirmé
-- `20261209120000_bd1_mission_module_attendre.sql` (MEP-18, étape 5, FACULTATIVE) : décision en cours le 10/12/2026.
-  **Constat MENAGE-1B (10/12/2026, lecture seule)** : la fonction `public.mission_module_attendre(uuid, text)` est
-  **déjà présente** en base (`fonction présente = 1` ; EXECUTE : `service_role` oui, `anon` et `authenticated` non ;
-  aucun module en `attente_utilisateur`). Si Albé confirme l'avoir appliquée, l'inscrire ici (MEP-18, étape 5) et la
-  marquer ; sinon, chercher qui l'a créée avant toute autre action.
+## Mise en production n° 18 et MENAGE-1 — 10/12/2026 (éditeur SQL)
+
+| Étape | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (10/12/2026, lecture seule) |
+|---|---|---|---|---|
+| MEP-18, 5 | `20261209120000_bd1_mission_module_attendre.sql` | `071e4c91a4ac` | `….rollback.sql` | fonction `public.mission_module_attendre(uuid, text)` présente ; EXECUTE : `service_role` oui, `anon` et `authenticated` non ; 0 module en `attente_utilisateur` au moment de l'application |
+| MENAGE-1 | `20261209090000_menage1_packs_jetons_2026_12_b.sql` | `f6875071adbc` | `….rollback.sql` | 4 packs actifs en `2026-12-b`, jetons et prix inchangés (200/20,00 ; 1000/95,00 ; 2500/225,00 ; 5000/425,00) ; 6 anciens packs sans version, inchangés |
+| MENAGE-1 | `20261209090100_menage1_devis_novembre_expires.sql` | `065dcba10636` | `….rollback.sql` | 0 devis de novembre ouvert ; 5 missions `annulee` avec le texte MENAGE-1, 0 jeton ; 5 événements `devis → annulee` ; contrôle financier inchangé (1 219 transactions, 15 705 jetons, 605 réservations) |
+
+Empreintes : `git show 902f1478:supabase/migrations_a_decider/<fichier> | sha256sum` (bd1) et
+`git show 34deb531:supabase/migrations_a_decider/<fichier> | sha256sum` (MENAGE-1), fichiers avant marquage.
+
+**Incident d'encodage (MENAGE-1, devis)** : le fichier avait été copié par `git show … | Set-Clipboard`, qui fait passer
+le texte par l'encodage de la console Windows. Le texte de clôture a donc été écrit mal encodé (« expir├® »). Corrigé
+le 10/12/2026 par un `update` de `agent_missions.erreur` (5 lignes) ; les 5 lignes de `job_evenements` gardent le texte
+mal encodé (l'historique est protégé par `_job_evenements_figer`, sans conséquence fonctionnelle).
+**Règle** : copier un fichier SQL vers le presse-papiers TOUJOURS par
+`Get-Content -Raw -Encoding UTF8 <fichier> | Set-Clipboard`, jamais par `git show … | Set-Clipboard`.
 
 ## Migrations à décider, pas encore appliquées (pour mémoire, ne pas marquer)
 - `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : alimentation de
   `insee_socioeco_communes.evolution_population_5y` ; pas encore faite au 10/12/2026 (34 930 lignes, 0 renseignée).
-- `20261209090000_menage1_packs_jetons_2026_12_b.sql`, `20261209090100_menage1_devis_novembre_expires.sql` (MENAGE-1).
 - À inscrire ici, avec leur preuve, le jour où elles sont appliquées.
 
 ## Option écartée : déplacer les fichiers vers `supabase/migrations/`

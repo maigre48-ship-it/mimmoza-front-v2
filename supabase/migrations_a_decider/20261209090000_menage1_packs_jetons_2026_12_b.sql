@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 10/12/2026 (MENAGE-1, après la mise en production n° 18, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (MENAGE-1). Jamais de db push.
 -- =============================================================================
 -- MENAGE-1 — Packs de JETONS (achat de crédits) : étiquette de grille 2026-12-a → 2026-12-b (À DÉCIDER).
 -- -----------------------------------------------------------------------------
