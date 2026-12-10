@@ -11,13 +11,16 @@
 // CONFIG-M07-FRONT-1 : toutes les fonctions du configurateur reçoivent la GRILLE DU BLOC (`grilleDuBloc`, version +
 // empreinte envoyées par le serveur) : 2026-12-c (M07 ouvert, interrupteur serveur COPILOT_MISSION_M07) si le bloc la
 // désigne exactement, sinon la grille active — un bloc de la grille active s'affiche alors à l'identique.
+// FILM-L5-1 (lot L5) : grille 2026-12-f (M07 + M15) reconnue ; quand M15 est coché et que le bloc propose des scénarios
+// (`scenariosFilm`, envoyés par le serveur seulement interrupteur COPILOT_MISSION_FILM allumé), le CHOIX D'UN SCÉNARIO est
+// obligatoire (celui par défaut est pré-choisi) et part avec la validation. Bloc sans scénarios : affichage d'avant.
 // =============================================================================
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BlocConfigurateurMission } from '@shared/conversation/blocs';
 import { MENTION_PROFESSIONNEL, eurDepuisJetons, jetonsDepuisEur, sommeModulesPackHT, type CodeModule } from '@shared/billing/catalogue';
 import {
   basculerModule, devisDeSelection, estCodeModule, etatOffre, grilleAJour, grilleDuBloc, messageValidation, modulesParGroupe,
-  phrasePrerequis, prixModuleJetons as prixModuleJetonsDeGrille, prixSaisiNet, selectionDuPack,
+  phrasePrerequis, prixModuleJetons as prixModuleJetonsDeGrille, prixSaisiNet, scenarioFilmParDefaut, scenarioFilmRequis, selectionDuPack,
 } from '@shared/mission-carte/configurateur';
 import { useRendu } from '../contexte';
 import { TitreBloc } from './communs';
@@ -26,6 +29,9 @@ import './configurateur.css';
 const jetons = (n: number) => `${n.toLocaleString('fr-FR')} jetons`;
 const euros = (n: number) => `${eurDepuisJetons(n).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} € HT`;
 const BADGE: Readonly<Record<string, string>> = { bientot: 'Bientôt', impossible: 'Impossible ici', retire: 'Retiré' };
+const ORIGINE_SCENARIO: Readonly<Record<string, string>> = {
+  carte: 'Scénario proposé dans cette conversation', message: 'Scénario que vous avez envoyé', standard: 'Scénario standard du chat',
+};
 
 export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission }) {
   const ctx = useRendu();
@@ -49,7 +55,12 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   const devis = useMemo(() => devisDeSelection(selection, { maintenant, impossibles, grille }), [selection, maintenant, impossibles, grille]);
   const aJour = grilleAJour(bloc, grille);
   const lectureSeule = phase !== 'choix';
-  const peutValider = aJour && !!ctx.envoyer && devis.lignes.length > 0 && devis.erreurs.length === 0;
+  // FILM-L5-1 : scénario du film (M15), obligatoire quand M15 est coché et que le bloc en propose.
+  const [scenarioFilm, setScenarioFilm] = useState<string | null>(() => scenarioFilmParDefaut(bloc));
+  const filmRequis = scenarioFilmRequis(selection, bloc);
+  const scenarioChoisi = filmRequis ? bloc.scenariosFilm?.find((s) => s.empreinte === scenarioFilm) ?? null : null;
+  const defautFilm = scenarioFilmParDefaut(bloc);
+  const peutValider = aJour && !!ctx.envoyer && devis.lignes.length > 0 && devis.erreurs.length === 0 && (!filmRequis || scenarioChoisi !== null);
 
   useEffect(() => { if (phase === 'confirmation') confirmationRef.current?.focus(); }, [phase]);
 
@@ -68,6 +79,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
       // MISSION-CARTE-2 : l'adresse du configurateur accompagne la validation (elle ne change jamais le devis).
       ...(bloc.adresse ? { adresse: bloc.adresse } : {}),
       ...(selection.includes('M13') && prixVenteHtM2 !== undefined ? { prixVenteHtM2 } : {}),
+      ...(scenarioChoisi ? { scenarioFilm: scenarioChoisi.empreinte } : {}),
     }, ctx.projetId));
     setPhase('envoyee');
   };
@@ -119,6 +131,31 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
         </fieldset>
       ))}
 
+      {filmRequis && (
+        <fieldset className="mzr-config__groupe mzr-config__scenarios" disabled={lectureSeule}>
+          <legend className="mzr-sous-titre">Scénario du film (obligatoire)</legend>
+          <ul className="mzr-config__liste">
+            {bloc.scenariosFilm!.map((s) => {
+              const idSc = `${id}-scenario-${s.empreinte}`;
+              return (
+                <li key={s.empreinte} className="mzr-config__scenario">
+                  <input id={idSc} type="radio" name={`${id}-scenario`} checked={scenarioFilm === s.empreinte}
+                    aria-describedby={`${idSc}-info`} onChange={() => setScenarioFilm(s.empreinte)} />
+                  <label htmlFor={idSc} className="mzr-config__libelle">{s.titre}{s.empreinte === defautFilm ? ' (proposé par défaut)' : ''}</label>
+                  <span className="mzr-config__prix">{s.dureeS} s</span>
+                  <span id={`${idSc}-info`} className="mzr-config__info">{ORIGINE_SCENARIO[s.origine] ?? ''}</span>
+                  <details className="mzr-config__info">
+                    <summary>Voir les plans</summary>
+                    <p className="mzr-secondaire" style={{ whiteSpace: 'pre-line', margin: '4px 0 0' }}>{s.resume}</p>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+          {!scenarioChoisi && <p className="mzr-config__alerte" role="alert">Choisissez le scénario du film pour pouvoir valider la mission.</p>}
+        </fieldset>
+      )}
+
       <p className="mzr-visuellement-cache" aria-live="polite">{annonce?.textes.join(' ') ?? ''}</p>
 
       <div className="mzr-config__total" aria-live="polite">
@@ -146,6 +183,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
           <ul className="mzr-config__recap">
             {devis.lignes.map((l) => <li key={l.code}>{libelleModule(l.code)} — {l.prix_jetons === 0 ? 'inclus' : jetons(l.prix_jetons)}</li>)}
           </ul>
+          {scenarioChoisi && <p className="mzr-texte">Scénario du film : « {scenarioChoisi.titre} » ({scenarioChoisi.dureeS} s). Film final livré en MP4 1080p (la 4K s’y ajoute seulement si la machine de rendu la produit), rendu sur le poste de production : s’il n’est pas livré sous 7 jours, il vous est remboursé.</p>}
           <p className="mzr-secondaire">{devis.regle_remboursement}</p>
           {devis.mentions.length > 0 && <p className="mzr-secondaire">{MENTION_PROFESSIONNEL}</p>}
           {selection.includes('M13') && (

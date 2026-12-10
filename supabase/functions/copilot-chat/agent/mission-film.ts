@@ -14,14 +14,22 @@
 //   · préalable de M15 (avant tout démarrage) : scénario du devis lisible et inchangé (`prealableFilm`) ;
 //   · exécution : exécutant long `_shared/mission-file/filmMission.ts` (dépôt serveur dans studio_jobs, 7 jours au plus,
 //     débit unique au MP4 final, l'aperçu ne compte jamais).
+// FILM-L5-1 (lot L5) — SCÉNARIO CHOISI AU DEVIS : quand M15 est coché, le configurateur propose les scénarios du chat
+// (carte « Scénario du film » de la conversation, scénarios envoyés par l'utilisateur, sinon les scénarios standard du
+// chat, `proposerScenarios`), un par défaut ; le choix est OBLIGATOIRE et part avec la validation (empreinte « sf1-… ») ;
+// le serveur relit le scénario complet par son empreinte et le pose dans la saisie `film_scenario` de la mission.
+// Sans source de scénarios branchée (index.ts), M15 reste « impossible ici » avec la même raison qu'avant.
 // =============================================================================
 
 import { CODE_M15 } from '../../_shared/billing/grille-film.ts';
 import { missionM07Active } from '../../_shared/billing/grille-m07.ts';
 import type { CodeModule } from '../../_shared/billing/catalogue.ts';
+import type { ScenarioFilmDevis } from '../../_shared/conversation/blocs.ts';
+import { capacitesDepuisBrief, proposerScenarios } from '../../../../src/lib/studio/filmsChat.ts';
+import { empreinteScenario, resumerScenario, validerScenario, type ScenarioFilm } from '../../../../src/lib/studio/scenarioFilm.ts';
 import type { Prealable } from '../../_shared/mission-carte/execution.ts';
 import { missionAsyncActive } from '../../_shared/mission-file/fond.ts';
-import { missionFilmActive, prealableFilm } from '../../_shared/mission-file/filmMission.ts';
+import { CLE_SAISIE_FILM, missionFilmActive, prealableFilm } from '../../_shared/mission-file/filmMission.ts';
 import { raisonM07Impossible } from './mission-m07.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 
@@ -29,10 +37,58 @@ export { INTERRUPTEUR_MISSION_FILM, missionFilmActive } from '../../_shared/miss
 
 /**
  * Lot L5 (FILM-CHAT-1) : le configurateur sait-il faire choisir le scénario AU DEVIS et le transmettre dans les saisies
- * de la mission (`film_scenario`) ? Pas encore : M15 reste « impossible ici » dans le chat (l'exécutant, les délais et
- * le remboursement sont prêts et testés). Passer à true AVEC le lot L5, jamais seul.
+ * de la mission (`film_scenario`) ? FILM-L5-1 : OUI (configurateur + outil `mission_carte`). Cette constante n'est lue
+ * que derrière COPILOT_MISSION_FILM=actif (`avecMissionFilm`, `raisonFilmImpossible`) : éteint, rien ne change.
+ * Il faut EN PLUS une source de scénarios branchée (`avecMissionFilm(…, { scenarios })`), sinon M15 reste « impossible ici ».
  */
-export const SCENARIO_AU_DEVIS_OUVERT = false;
+export const SCENARIO_AU_DEVIS_OUVERT = true;
+
+/** Nombre maximal de scénarios proposés au devis. */
+export const SCENARIOS_DEVIS_MAX = 6;
+
+/** Scénarios du chat lus dans la conversation (par index.ts) : dernière carte « Scénario du film », blocs envoyés. */
+export interface SourceScenariosFilm {
+  readonly carte: { readonly propositions: readonly ScenarioFilm[]; readonly choisi: number | null } | null;
+  /** Scénarios envoyés par l'utilisateur (blocs ```mimmoza-scenario```), plus récents d'abord. */
+  readonly messages: readonly ScenarioFilm[];
+}
+
+/** Un scénario proposé au devis : résumé pour le bloc, scénario complet gardé côté serveur. */
+export interface CandidatScenarioFilm {
+  readonly devis: ScenarioFilmDevis;
+  readonly scenario: ScenarioFilm;
+}
+
+/**
+ * Scénarios proposés au devis, dans l'ordre : scénario CHOISI sur la carte du chat, autres propositions de la carte,
+ * scénarios envoyés par l'utilisateur ; si la conversation n'en a aucun, les scénarios STANDARD du chat
+ * (`proposerScenarios` sur un projet type, le code du film automatique de VIS-46). Seuls les scénarios valides SANS
+ * correction sont gardés (l'exécutant de M15 refuse un scénario corrigé). Le premier est le scénario par défaut. Pur.
+ */
+export function candidatsScenarioFilm(src: SourceScenariosFilm | null): CandidatScenarioFilm[] {
+  const sortie: CandidatScenarioFilm[] = [];
+  const ajouter = (brut: unknown, origine: ScenarioFilmDevis['origine']) => {
+    if (sortie.length >= SCENARIOS_DEVIS_MAX) return;
+    const v = validerScenario(brut);
+    if (!v.ok || v.corrections.length) return;
+    const empreinte = empreinteScenario(v.scenario);
+    if (sortie.some((c) => c.devis.empreinte === empreinte)) return;
+    sortie.push({ devis: { empreinte, titre: v.scenario.titre, resume: resumerScenario(v.scenario), dureeS: v.scenario.duree_s, origine }, scenario: v.scenario });
+  };
+  const carte = src?.carte ?? null;
+  if (carte) {
+    if (carte.choisi !== null && carte.propositions[carte.choisi]) ajouter(carte.propositions[carte.choisi], 'carte');
+    for (const p of carte.propositions) ajouter(p, 'carte');
+  }
+  for (const m of src?.messages ?? []) ajouter(m, 'message');
+  if (!sortie.length) for (const s of proposerScenarios(capacitesDepuisBrief({}))) ajouter(s, 'standard');
+  return sortie;
+}
+
+/** Saisie `film_scenario` de la mission pour un scénario choisi (lue par `prealableFilm`). */
+export function saisieDuScenario(c: CandidatScenarioFilm): Record<string, unknown> {
+  return { [CLE_SAISIE_FILM]: { empreinte: c.devis.empreinte, scenario: c.scenario } };
+}
 
 const SECRET_FOND = 'COPILOT_MISSION_FOND_SECRET';
 const SECRET_FOND_MIN = 32;
@@ -57,15 +113,23 @@ export function prealablesFilm(lire: (k: string) => string | undefined): Partial
  * Ajoute l'ouverture de M15 aux dépendances réelles de l'outil `mission_carte` (après `avecMissionM07`). Éteint, ou
  * sans mode réel : MÊME objet rendu.
  */
-export function avecMissionFilm(deps: DependancesMissionCarte, lire: (k: string) => string | undefined): DependancesMissionCarte {
+export function avecMissionFilm(
+  deps: DependancesMissionCarte, lire: (k: string) => string | undefined,
+  o: { readonly scenarios?: () => Promise<SourceScenariosFilm | null> } = {},
+): DependancesMissionCarte {
   const reel = deps.reel;
   if (!reel || !missionFilmActive(lire)) return deps;
   const prealables = reel.prealables;
+  // FILM-L5-1 : choix au devis ouvert seulement avec une source de scénarios (sinon « impossible ici », raison d'avant).
+  const source = SCENARIO_AU_DEVIS_OUVERT ? o.scenarios : undefined;
   return {
     ...deps,
     reel: {
       ...reel,
-      film: { raisonImpossible: raisonFilmImpossible(lire, { fond: !!reel.fond }) },
+      film: {
+        raisonImpossible: raisonFilmImpossible(lire, { fond: !!reel.fond, scenarioAuDevis: !!source }),
+        ...(source ? { scenarios: async () => candidatsScenarioFilm(await source().catch(() => null)) } : {}),
+      },
       prealables: (v) => ({ ...(prealables ? prealables(v) : {}), [CODE_M15]: prealableFilm }),
     },
   };

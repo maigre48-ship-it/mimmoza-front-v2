@@ -8,6 +8,7 @@
  */
 import { supabase } from '@/lib/supabaseClient';
 import { lienVisite } from '../travauxLogique';
+import { film4kSiteActif } from '../filmSite';
 import {
   collecterLivrables, etatDossier, MENTION_DOSSIER, nomFichierSur, noticeDossier, programmeDepuisResume, raccourciUrl, TITRE_DOSSIER,
   type EtatDossier, type FichierDossier, type ManifesteDossier, type TravailDossier,
@@ -91,7 +92,8 @@ export async function preparerDossierClient(o: {
   const [travaux, resume] = await Promise.all([lireTravauxDossier(o.conversationId), lireResume(o.conversationId)]);
   // VIS-71 : lancé tout de suite, attendu au moment du PDF (en parallèle des téléchargements).
   const quartierP = lirePageQuartier(o.conversationId);
-  const m = collecterLivrables(travaux);
+  // FILM-L5-1 : film 4K dans le manifeste si l'interrupteur du site est allumé (hors ZIP : décision d'Albé).
+  const m = collecterLivrables(travaux, { film4k: film4kSiteActif() });
   const etat = etatDossier(travaux, m);
   if (!etat.preparable) throw new Error(etat.phrase);
 

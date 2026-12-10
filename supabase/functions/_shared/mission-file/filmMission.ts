@@ -93,7 +93,7 @@ const choixDuContexte = (c: ContexteExecution): ChoixFilm | null => {
 };
 
 /** Le résultat du worker est-il le FILM FINAL de CE travail ? (aperçu, chemin d'un autre travail ou d'un autre client → non) */
-export function filmFinalDuTravail(resultat: Readonly<Record<string, unknown>>, userId: string, travailId: string): { ok: true; video: string; affiche: string | null; dureeS: number | null; avertissements: string[] } | { ok: false; raison: string } {
+export function filmFinalDuTravail(resultat: Readonly<Record<string, unknown>>, userId: string, travailId: string): { ok: true; video: string; affiche: string | null; dureeS: number | null; avertissements: string[]; video4k: string | null; taille4kMo: number | null } | { ok: false; raison: string } {
   if (resultat.qualite === 'apercu') return { ok: false, raison: 'la machine de rendu a rendu un APERÇU, pas le film final : rien n’est livré' };
   const dossier = `${userId}/${travailId}/`;
   const video = resultat.video_path;
@@ -103,7 +103,13 @@ export function filmFinalDuTravail(resultat: Readonly<Record<string, unknown>>, 
   const d = resultat.duree_s;
   const dureeS = typeof d === 'number' && Number.isFinite(d) && d >= 0 && d <= 36_000 ? d : null;
   const avertissements = Array.isArray(resultat.avertissements) ? resultat.avertissements.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 300)).slice(0, 8) : [];
-  return { ok: true, video, affiche, dureeS, avertissements };
+  // FILM-L5-1 — raccord FILM-WORKER-4K-1 : `video_path` reste le 1080p ; la 4K (`video_4k_path`, facultative) n'est gardée
+  // que dans le dossier de CE travail, en .mp4, distincte du 1080p. Elle ne conditionne JAMAIS la livraison (le 1080p suffit).
+  const v4 = resultat.video_4k_path;
+  const video4k = cheminDuClientFilm(v4, userId) && v4.startsWith(dossier) && /\.mp4$/i.test(v4) && v4 !== video ? v4 : null;
+  const t4 = resultat.video_4k_taille_mo;
+  const taille4kMo = video4k && typeof t4 === 'number' && Number.isFinite(t4) && t4 > 0 && t4 <= 100_000 ? t4 : null;
+  return { ok: true, video, affiche, dureeS, avertissements, video4k, taille4kMo };
 }
 
 /** Exécutant long M15. Le port de la file est celui du serveur, au nom de l'identité de mission. */
@@ -147,7 +153,11 @@ export function executeurFilm(a: {
       const blocs: Bloc[] = [video, { type: 'texte', markdown: md, resume: 'Film final livré.' }];
       return Promise.resolve({
         blocs, artefacts: [`studio-rendus:${f.video}`],
-        donnees: { film: { travail_id: dernier.id, video_path: f.video, poster_path: f.affiche, duree_s: f.dureeS, empreinte_scenario: dernier.empreinte, qualite: 'finale' } },
+        donnees: { film: {
+          travail_id: dernier.id, video_path: f.video, poster_path: f.affiche, duree_s: f.dureeS, empreinte_scenario: dernier.empreinte, qualite: 'finale',
+          // FILM-L5-1 : 4K livrée en plus (lue par le rapport de mission du site) ; absente : données d'avant, à l'identique.
+          ...(f.video4k ? { video_4k_path: f.video4k, video_4k_taille_mo: f.taille4kMo } : {}),
+        } },
       } satisfies ResultatModule);
     },
     async abandonner(travailId: string, raison: string) {

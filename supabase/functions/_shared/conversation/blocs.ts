@@ -413,7 +413,28 @@ export interface BlocConfigurateurMission extends BlocBase {
   readonly fictif?: boolean;
   /** `validee` : déjà validée (le bloc relu dans l'historique est en lecture seule). */
   readonly statut?: 'proposition' | 'validee';
+  /**
+   * FILM-L5-1 (interrupteur serveur COPILOT_MISSION_FILM, éteint par défaut ; absent sinon) : scénarios du film (M15)
+   * proposés AU DEVIS, parmi ceux du chat. Quand M15 est coché, le choix d'UN scénario est OBLIGATOIRE ; il part avec la
+   * validation (`scenario_film`, empreinte « sf1-… ») et le serveur relit le scénario complet par son empreinte.
+   */
+  readonly scenariosFilm?: readonly ScenarioFilmDevis[];
+  /** Empreinte du scénario proposé par défaut (l'un de `scenariosFilm`). */
+  readonly scenarioFilmDefaut?: string;
 }
+
+/** FILM-L5-1 — un scénario du film proposé au devis (résumé lisible ; le scénario complet reste côté serveur). */
+export interface ScenarioFilmDevis {
+  /** Empreinte du scénario (contrat ScenarioFilm v1) : « sf1-xxxxxxxx ». */
+  readonly empreinte: string;
+  readonly titre: string;
+  /** Résumé lisible, une ligne par plan (`resumerScenario`). */
+  readonly resume: string;
+  readonly dureeS: number;
+  /** D'où vient le scénario : carte « Scénario du film » du chat, message de l'utilisateur, ou scénarios standard du chat. */
+  readonly origine: 'carte' | 'message' | 'standard';
+}
+export const RE_EMPREINTE_SCENARIO = /^sf1-[0-9a-f]{8}$/;
 
 /**
  * URBA-1 — contraintes réglementaires d'une parcelle (cahier de refonte du chat § 5), construit PAR LE CODE depuis la
@@ -1029,7 +1050,7 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
       return { type, ...b, actions: b.actions };
     }
     case 'configurateur_mission': {
-      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut']);
+      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut', 'scenariosFilm', 'scenarioFilmDefaut']);
       const code = (v: unknown, c: string): string => {
         const s = texte(v, c, 8);
         if (!RE_CODE_MODULE.test(s)) throw new Refus(c, 'code de module mal formé');
@@ -1055,6 +1076,21 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
         ...(o.soldeJetons !== undefined ? { soldeJetons: nombreOuNull(o.soldeJetons, `${chemin}.soldeJetons`, 0, 1e9, true) } : {}),
         ...(o.fictif !== undefined ? { fictif: booleen(o.fictif, `${chemin}.fictif`) } : {}),
         ...(o.statut !== undefined ? { statut: parmi(o.statut, `${chemin}.statut`, ['proposition', 'validee'] as const) } : {}),
+        // FILM-L5-1 : scénarios du film au devis (absents : bloc identique à avant).
+        ...(o.scenariosFilm !== undefined ? { scenariosFilm: liste(o.scenariosFilm, `${chemin}.scenariosFilm`, 1, 8).map((x, i) => {
+          const c = `${chemin}.scenariosFilm[${i}]`; const m = objet(x, c); cles(m, c, ['empreinte', 'titre', 'resume', 'dureeS', 'origine']);
+          const e = texte(m.empreinte, `${c}.empreinte`, 12);
+          if (!RE_EMPREINTE_SCENARIO.test(e)) throw new Refus(`${c}.empreinte`, 'empreinte de scénario mal formée');
+          return {
+            empreinte: e, titre: texte(m.titre, `${c}.titre`, 120), resume: texte(m.resume, `${c}.resume`, 1600),
+            dureeS: nombre(m.dureeS, `${c}.dureeS`, 1, 600), origine: parmi(m.origine, `${c}.origine`, ['carte', 'message', 'standard'] as const),
+          };
+        }) } : {}),
+        ...(o.scenarioFilmDefaut !== undefined ? { scenarioFilmDefaut: (() => {
+          const e = texte(o.scenarioFilmDefaut, `${chemin}.scenarioFilmDefaut`, 12);
+          if (!RE_EMPREINTE_SCENARIO.test(e)) throw new Refus(`${chemin}.scenarioFilmDefaut`, 'empreinte de scénario mal formée');
+          return e;
+        })() } : {}),
       };
     }
     case 'contraintes_reglementaires': {

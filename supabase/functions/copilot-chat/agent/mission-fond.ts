@@ -95,14 +95,29 @@ export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond
   };
 }
 
+/**
+ * FILM-L5-1 — AVIS AU CLIENT quand le film est réglé : la publication de fin de mission (mécanisme EXISTANT, message dans
+ * la conversation de la mission) commence par « Votre film est prêt » (M15 livré) ou par le remboursement et sa raison.
+ * Seulement avec `film` (COPILOT_MISSION_FILM=actif) ; sinon, ou sans M15 réglé dans la mission : titre d'avant. Pure.
+ */
+export function titrePublication(issue: Pick<IssueFond, 'rapport' | 'etats'>, o: { readonly film?: boolean } = {}): string {
+  if (issue.rapport.statut === 'en_attente_saisie') return 'Votre mission à la carte attend une réponse pour continuer.';
+  const fin = 'Votre mission à la carte est terminée : voici le récapitulatif.';
+  const f = o.film ? issue.etats.find((e) => e.code === MODULE_FILM) : undefined;
+  if (f?.etat === 'fait') return `Votre film est prêt : le film final (MP4) est affiché ci-dessous et dans le rapport de la mission. ${fin}`;
+  if (f?.etat === 'echec') {
+    const rendu = f.jetonsRembourses > 0 ? `remboursé (${f.jetonsRembourses.toLocaleString('fr-FR')} jetons)` : 'non débité';
+    return `Votre film n’a pas pu être livré${f.detail ? ` (${f.detail.replace(/\s+/g, ' ').trim().slice(0, 300)})` : ''} : il vous est ${rendu}. ${fin}`;
+  }
+  return fin;
+}
+
 /** Publie les blocs de fin (question ou récapitulatif) dans la conversation de la mission (propriétaire vérifié). */
-export async function publierDansConversation(db: ClientMissionCarte, m: MissionDeFond, issue: IssueFond): Promise<void> {
+export async function publierDansConversation(db: ClientMissionCarte, m: MissionDeFond, issue: IssueFond, o: { readonly film?: boolean } = {}): Promise<void> {
   if (!estUuid(m.conversation_id)) return;
   const c = await db.from('copilot_conversations').select('id').eq('id', m.conversation_id).eq('user_id', m.user_id).maybeSingle();
   if (c.error || !c.data) return;
-  const titre = issue.rapport.statut === 'en_attente_saisie'
-    ? 'Votre mission à la carte attend une réponse pour continuer.'
-    : 'Votre mission à la carte est terminée : voici le récapitulatif.';
+  const titre = titrePublication(issue, o);
   const texte = `${titre}\n\n${encoderBlocsDansTexte({ version: 1, ...(estUuid(m.projet_id) ? { projetId: m.projet_id } : {}), blocs: issue.blocs as Bloc[] })}`;
   const r = await db.from('copilot_messages').insert({
     conversation_id: m.conversation_id, user_id: m.user_id, role: 'assistant',
@@ -137,7 +152,7 @@ export async function routeMissionDeFond(entete: string | null, d: DepsRouteFond
   const bilan: BilanFond = await avancerMissionsDeFond({
     db: d.db, lire: d.lire, ...(d.horloge ? { horloge: d.horloge } : {}),
     construire: (m) => construireMissionDeFond(m, d),
-    publier: (m, issue) => publierDansConversation(d.db, m, issue),
+    publier: (m, issue) => publierDansConversation(d.db, m, issue, { film: missionFilmActive(d.lire) }),
     apresTranche: async (m, r, port) => { await pontApresTranche(m, r.point, port, d); },
   });
   return { statut: 200, corps: { ok: true, ...bilan } };

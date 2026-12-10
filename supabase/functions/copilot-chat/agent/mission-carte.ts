@@ -15,7 +15,7 @@
 // =============================================================================
 
 import { packMission } from '../../_shared/billing/catalogue.ts';
-import type { Bloc, MessageBlocs, ModuleImpossible } from '../../_shared/conversation/blocs.ts';
+import type { Bloc, BlocConfigurateurMission, MessageBlocs, ModuleImpossible } from '../../_shared/conversation/blocs.ts';
 import {
   PACK_PAR_DEFAUT, blocConfigurateur, devisDeSelection, lireValidation, missionCarteActive, selectionDuPack,
   type ValidationMission,
@@ -42,6 +42,9 @@ import { documentsDuContexte, selectionDocumentMission } from './document-missio
 import { CODE_M07, VERSION_GRILLE_M07, grilleM07 } from '../../_shared/billing/grille-m07.ts';
 // FILM-MISSION-1 (interrupteur COPILOT_MISSION_FILM, éteint par défaut ; `reel.film` absent sinon) : grille 2026-12-f.
 import { CODE_M15, VERSION_GRILLE_FILM, grilleFilm } from '../../_shared/billing/grille-film.ts';
+// FILM-L5-1 (lot L5) : scénario du film choisi au devis (présent seulement via `reel.film.scenarios`).
+import type { CandidatScenarioFilm } from './mission-film.ts';
+import { saisieDuScenario } from './mission-film.ts';
 
 export const OUTIL_MISSION_CARTE = 'mission_carte';
 
@@ -125,7 +128,14 @@ export interface ModeReelMissionCarte {
    * contient M15 est alors chiffrée dans la grille candidate 2026-12-f (M07 et M15 ouverts, prix inchangés) ;
    * `raisonImpossible` non nulle → M15 « impossible ici » avec sa raison (jamais vendu pour rien).
    */
-  readonly film?: { readonly raisonImpossible: string | null };
+  readonly film?: {
+    readonly raisonImpossible: string | null;
+    /**
+     * FILM-L5-1 : scénarios proposés au devis (scénarios du chat, le premier par défaut). Présent seulement quand le choix
+     * au devis est ouvert (`avecMissionFilm` avec une source) ; M15 est alors vendable et son scénario OBLIGATOIRE.
+     */
+    readonly scenarios?: () => Promise<readonly CandidatScenarioFilm[]>;
+  };
   readonly fond?: {
     lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>): Promise<IssueFond>;
     reprendre(a: {
@@ -281,18 +291,19 @@ async function executerReel(
     const solde = await reel.lireSolde();
     const g = grilleDe(selection);
     impossibles = options(g).impossibles;
-    const bloc = blocConfigurateur({
+    const bloc = await avecScenariosFilm(reel, blocConfigurateur({
       missionId: o.nouvelId(),
       titre: o.adresseBrute ? `Votre dossier pour ${o.adresseBrute}` : 'Votre dossier à la carte',
       adresse: o.adresseBrute, selection, soldeJetons: solde, ...options(g),
-    });
+    }));
     const devis = devisDeSelection(bloc.selection, { maintenant: o.maintenant, ...options(g) });
     return {
       status: 'ok', source: SOURCE_REEL,
       message: 'Configurateur affiché dans le chat. Les prix et le total viennent du catalogue et du calcul du devis : ne les recalcule pas. ' +
         'Invite l’utilisateur à cocher ses modules puis à cliquer « Valider la mission » ; rien n’est réservé ni débité avant sa confirmation explicite. ' +
         (impossibles.length ? `Modules indisponibles ici : ${impossibles.map((i) => `${i.code} (${i.raison})`).join(', ')}. ` : '') +
-        (doc?.refus.length ? `Document demandé non disponible ici : ${doc.refus.join(' ')} ` : ''),
+        (doc?.refus.length ? `Document demandé non disponible ici : ${doc.refus.join(' ')} ` : '') +
+        noteScenarioFilm(bloc),
       data: {
         kind: 'mission_carte_v1', operation, simulation: false, mission_id: bloc.missionId, solde_jetons: solde,
         devis: {
@@ -322,9 +333,9 @@ async function executerReel(
     const gv = reel.film && validation.versionGrille === VERSION_GRILLE_FILM ? grilleFilm()
       : reel.m07 && validation.versionGrille === VERSION_GRILLE_M07 ? grilleM07() : undefined;
     const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, ...options(gv) });
-    const nouveau = async (titre: string) => blocConfigurateur({
+    const nouveau = async (titre: string) => await avecScenariosFilm(reel, blocConfigurateur({
       missionId: o.nouvelId(), titre, adresse: validation.adresse ?? null, selection: validation.selection, soldeJetons: await reel.lireSolde(), ...options(grilleDe(validation.selection)),
-    });
+    }));
     if (!validation.adresse) {
       const bloc = await nouveau('Nouveau devis');
       return {
@@ -332,10 +343,24 @@ async function executerReel(
         data: { kind: 'mission_carte_v1', operation, simulation: false, mimmoza_blocs: message([bloc], o.projetId) },
       };
     }
+    // FILM-L5-1 : M15 au devis → scénario choisi OBLIGATOIRE, relu par son empreinte parmi ceux proposés ; refusé AVANT toute
+    // réservation (rien n'est lancé ni débité). `reel.film` absent (interrupteur éteint) : aucun changement.
+    let saisieFilm: Record<string, unknown> = {};
+    if (reel.film && devis.lignes.some((l) => l.code === CODE_M15)) {
+      const choix = await choixScenarioFilm(reel.film, validation);
+      if (!choix.ok) {
+        const bloc = await nouveau('Nouveau devis');
+        return {
+          status: 'error', source: SOURCE_REEL, message: `${choix.raison} Rien n’est lancé ni débité. Un nouveau configurateur est affiché : demande à l’utilisateur de choisir le scénario du film puis de valider.`,
+          data: { kind: 'mission_carte_v1', operation, simulation: false, refus: choix.raison, mimmoza_blocs: message([bloc], o.projetId) },
+        };
+      }
+      saisieFilm = saisieDuScenario(choix.candidat);
+    }
     const debut = o.maintenant;
     // PARCOURS-INTEGRATION-1 (COPILOT_MISSION_ASYNC) : réservation + première tranche, la suite en tâche de fond.
     const fond = reel.fond
-      ? await reel.fond.lancer(validation, devis, validation.prixVenteHtM2 !== undefined ? { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } : {})
+      ? await reel.fond.lancer(validation, devis, { ...(validation.prixVenteHtM2 !== undefined ? { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } : {}), ...saisieFilm })
       : null;
     if (fond && fond.rapport.statut === 'a_suivre') return sortieMissionDeFond(fond, { missionId: validation.missionId, projetId: o.projetId, operation }) as Sortie;
     const rapport = fond ? fond.rapport : await executerMission({
@@ -343,7 +368,8 @@ async function executerReel(
       delaiModuleMs: reel.delaiModuleMs ?? DELAI_MODULE_MS, echeance: debut + (reel.dureeMaxMs ?? DUREE_MAX_MISSION_MS), horloge: o.horloge,
       ...(reel.prealables ? { prealables: reel.prealables(validation) } : {}),
       // PARCOURS-MISSION-1 (PC-B, D-1) : prix de vente HT saisi au configurateur (facultatif) → retenu par M13 avant DVF / ECLN.
-      ...(validation.prixVenteHtM2 !== undefined ? { saisies: { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } } : {}),
+      ...(validation.prixVenteHtM2 !== undefined || Object.keys(saisieFilm).length
+        ? { saisies: { ...(validation.prixVenteHtM2 !== undefined ? { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } : {}), ...saisieFilm } } : {}),
     });
     const blocs = fond ? fond.blocs : blocsDuRapport(devis, rapport, { fictif: false, missionId: validation.missionId });
     if (rapport.statut === 'en_attente_saisie') return sortieAttente(rapport, blocs, operation, validation.missionId, o.projetId);
@@ -375,6 +401,38 @@ async function executerReel(
   }
 
   return { status: 'error', source: SOURCE_REEL, message: 'operation attendue : proposer, devis ou valider.' };
+}
+
+// ── FILM-L5-1 : scénario du film choisi au devis ────────────────────────────────────────────────────────────
+
+/**
+ * Ajoute au bloc les scénarios du film proposés au devis, SEULEMENT si le choix au devis est ouvert (`reel.film.scenarios`),
+ * que le bloc est dans la grille du film (2026-12-f) et que M15 y est vendable. Sinon : bloc rendu tel quel (même objet).
+ */
+async function avecScenariosFilm(reel: ModeReelMissionCarte, bloc: BlocConfigurateurMission): Promise<BlocConfigurateurMission> {
+  const source = reel.film?.scenarios;
+  if (!source || bloc.versionGrille !== VERSION_GRILLE_FILM || (bloc.impossibles ?? []).some((i) => i.code === CODE_M15)) return bloc;
+  const candidats = await source();
+  if (!candidats.length) return bloc;
+  return { ...bloc, scenariosFilm: candidats.map((c) => c.devis), scenarioFilmDefaut: candidats[0].devis.empreinte };
+}
+
+/** Consigne au modèle quand le bloc propose des scénarios (sinon chaîne vide : message d'avant inchangé). */
+function noteScenarioFilm(bloc: BlocConfigurateurMission): string {
+  const l = bloc.scenariosFilm;
+  if (!l?.length) return '';
+  const defaut = l.find((s) => s.empreinte === bloc.scenarioFilmDefaut) ?? l[0];
+  return `Film (M15) : le CHOIX DU SCÉNARIO est OBLIGATOIRE dans le configurateur (${l.length} scénario(s) du chat proposé(s), ` +
+    `« ${defaut.titre} » par défaut) ; sans scénario choisi, la validation est refusée. N’invente aucun autre scénario. `;
+}
+
+/** Scénario choisi dans la validation, relu par son empreinte parmi ceux que le serveur propose (jamais pris du navigateur). */
+async function choixScenarioFilm(film: NonNullable<ModeReelMissionCarte['film']>, v: ValidationMission): Promise<{ ok: true; candidat: CandidatScenarioFilm } | { ok: false; raison: string }> {
+  if (!film.scenarios) return { ok: false, raison: 'Le choix du scénario du film au devis n’est pas ouvert sur ce serveur.' };
+  if (!v.scenarioFilm) return { ok: false, raison: 'Le film (M15) demande de choisir son scénario dans le configurateur avant de valider.' };
+  const candidat = (await film.scenarios()).find((c) => c.devis.empreinte === v.scenarioFilm);
+  if (!candidat) return { ok: false, raison: 'Le scénario du film choisi n’est plus proposé dans cette conversation (il a changé depuis le devis).' };
+  return { ok: true, candidat };
 }
 
 // ── BANQUE-DECLENCHEMENT-1 phase 2 : mission en attente d'une réponse, et reprise ─────────────────────────────

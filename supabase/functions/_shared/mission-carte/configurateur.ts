@@ -18,8 +18,10 @@ import {
 import { calculerDevisMission, type DevisMission, type EtatProjetModule } from '../billing/mission.ts';
 // MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint par défaut) : grille candidate 2026-12-c (M07 ouvert, prix inchangés).
 import { grilleDeVersion } from '../billing/grille-m07.ts';
+// FILM-L5-1 (interrupteur serveur COPILOT_MISSION_FILM, éteint par défaut) : grille candidate 2026-12-f (M07 + M15 ouverts).
+import { CODE_M15, grilleFilmDeVersion } from '../billing/grille-film.ts';
 import {
-  encoderAction, lireAction,
+  RE_EMPREINTE_SCENARIO, encoderAction, lireAction,
   type ActionUtilisateur, type BlocConfigurateurMission, type ModuleImpossible,
 } from '../conversation/blocs.ts';
 
@@ -54,9 +56,28 @@ const moduleDe = (code: string, grille?: GrilleMission): ModuleMission | undefin
  * MISSION-M07-1 : grille du bloc (version + empreinte envoyées par le serveur). 2026-12-c si le bloc la désigne
  * exactement, sinon la grille active. Le navigateur n'a pas l'interrupteur : c'est le SERVEUR qui choisit la grille du
  * bloc et qui refuse, à la validation, une grille qu'il n'a pas ouverte.
+ * FILM-L5-1 : 2026-12-f (M07 + M15 ouverts, prix inchangés) si le bloc la désigne exactement (version ET empreinte) ;
+ * tout autre bloc garde la grille d'avant, à l'identique.
  */
 export function grilleDuBloc(b: Pick<BlocConfigurateurMission, 'versionGrille' | 'empreinteCatalogue'>): GrilleMission {
-  return grilleDeVersion(b.versionGrille, b.empreinteCatalogue, true);
+  return grilleFilmDeVersion(b.versionGrille, b.empreinteCatalogue, true) ?? grilleDeVersion(b.versionGrille, b.empreinteCatalogue, true);
+}
+
+/**
+ * FILM-L5-1 — le choix du scénario du film est-il OBLIGATOIRE pour cette sélection ? Oui quand M15 est coché ET que le
+ * bloc propose des scénarios (le serveur ne les envoie que si COPILOT_MISSION_FILM est allumé et M15 vendable).
+ */
+export function scenarioFilmRequis(selection: readonly string[], b: Pick<BlocConfigurateurMission, 'scenariosFilm'>): boolean {
+  return selection.includes(CODE_M15) && !!b.scenariosFilm?.length;
+}
+/** Scénario proposé par défaut : celui que désigne le bloc s'il fait partie de la liste, sinon le premier ; null sans liste. */
+export function scenarioFilmParDefaut(b: Pick<BlocConfigurateurMission, 'scenariosFilm' | 'scenarioFilmDefaut'>): string | null {
+  const l = b.scenariosFilm ?? [];
+  return l.find((s) => s.empreinte === b.scenarioFilmDefaut)?.empreinte ?? l[0]?.empreinte ?? null;
+}
+/** Empreinte de scénario bien formée (« sf1-xxxxxxxx ») ou undefined. */
+export function empreinteScenarioNette(v: unknown): string | undefined {
+  return typeof v === 'string' && RE_EMPREINTE_SCENARIO.test(v) ? v : undefined;
 }
 
 export type EtatOffreModule = 'disponible' | 'bientot' | 'impossible' | 'retire';
@@ -227,6 +248,11 @@ export interface ValidationMission {
    * ECLN. Il ne change JAMAIS le devis.
    */
   readonly prixVenteHtM2?: number;
+  /**
+   * FILM-L5-1 : empreinte (« sf1-… ») du scénario du film CHOISI au configurateur, quand M15 est coché. Le serveur relit le
+   * scénario complet par cette empreinte parmi ceux qu'il a proposés ; il ne change JAMAIS le devis.
+   */
+  readonly scenarioFilm?: string;
 }
 
 /** PARCOURS-MISSION-1 : prix HT au m² saisi, entier de 1 000 à 50 000 ; undefined sinon (jamais corrigé ni estimé). */
@@ -258,6 +284,7 @@ export function actionValidation(v: ValidationMission, projetId?: string): Actio
       confirmation: 'explicite',
       ...(adresseNette(v.adresse) ? { adresse: adresseNette(v.adresse)! } : {}),
       ...(prixSaisiNet(v.prixVenteHtM2) !== undefined ? { prix_vente_ht_m2: prixSaisiNet(v.prixVenteHtM2)! } : {}),
+      ...(empreinteScenarioNette(v.scenarioFilm) ? { scenario_film: v.scenarioFilm! } : {}),
     },
   };
 }
@@ -287,10 +314,12 @@ export function lireValidation(texteMessage: string): ValidationMission | null {
   if (!Number.isInteger(c.total_jetons) || c.total_jetons < 0) return null;
   const adresse = adresseNette(c.adresse);
   const prix = prixSaisiNet(c.prix_vente_ht_m2);
+  const scenario = empreinteScenarioNette(c.scenario_film);
   return {
     missionId: action.objet.id, selection: trier(codes as CodeModule[]), totalJetons: c.total_jetons, versionGrille: c.version_grille, empreinteCatalogue: c.empreinte_catalogue,
     ...(adresse ? { adresse } : {}),
     ...(prix !== undefined ? { prixVenteHtM2: prix } : {}),
+    ...(scenario ? { scenarioFilm: scenario } : {}),
   };
 }
 

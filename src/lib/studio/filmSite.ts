@@ -1,0 +1,57 @@
+// src/lib/studio/filmSite.ts
+// =============================================================================
+// FILM-L5-1 (10/12/2026) — INTERRUPTEURS DU SITE pour le film de la mission (M15) et pour la 4K du worker.
+//
+//   · FILM_4K_SITE_ACTIF   : raccord de la 4K livrée par le worker (branche Studio film-worker-4k-1 : `video_4k_path`,
+//                            `video_4k_taille_mo` dans studio_jobs.resultat ; `video_path` reste le 1080p) — lecture du
+//                            résultat (travauxLogique.ts), lien « Télécharger en 4K » de la carte de suivi
+//                            (CarteSuiviRendu.tsx), film 4K dans le manifeste du Dossier 3D (dossierClientLogique.ts).
+//   · MISSION_FILM_SITE_ACTIF : film de la mission à la carte dans le rapport de mission (RapportMission.tsx) : vidéo
+//                            1080p par URL signée, lien 4K s'il existe, attente (jusqu'à 7 jours), remboursement motivé.
+// ÉTEINTS (false) : le site se comporte exactement comme avant (aucune lecture, aucun affichage de plus).
+// Allumage d'ESSAI en développement LOCAL seulement (même règle que FILM-VISITE-2, `chaineRendusOptionsActives`) : serveur
+// de développement de Vite (`DEV === true`, `PROD !== true`, donc jamais dans un `vite build`) ET la valeur exacte « 1 » de
+// `VITE_FILM_SITE_ESSAI_LOCAL` dans `.env.development.local`. Les constantes seules décident pour la production.
+// Pur : aucun réseau, aucune horloge.
+// =============================================================================
+
+export const FILM_4K_SITE_ACTIF = false;
+export const MISSION_FILM_SITE_ACTIF = false;
+
+/** Variables lues pour l'allumage d'essai (forme de `import.meta.env` de Vite ; champs lus seulement). */
+export interface EnvEssaiFilm {
+  readonly DEV?: unknown;
+  readonly PROD?: unknown;
+  readonly VITE_FILM_SITE_ESSAI_LOCAL?: unknown;
+}
+
+/** `import.meta.env` de Vite ; undefined hors Vite (tests `node --test`, Deno) : rien n'est allumé. */
+function envVite(): EnvEssaiFilm | undefined {
+  try {
+    return (import.meta as unknown as { env?: EnvEssaiFilm }).env;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Essai local en développement (jamais en production). */
+export function essaiLocalFilmActif(env: EnvEssaiFilm | undefined = envVite()): boolean {
+  return !!env && env.DEV === true && env.PROD !== true && env.VITE_FILM_SITE_ESSAI_LOCAL === '1';
+}
+
+/** Raccord de la 4K actif : constante du code (production) OU essai local en développement. */
+export function film4kSiteActif(env: EnvEssaiFilm | undefined = envVite()): boolean {
+  return FILM_4K_SITE_ACTIF || essaiLocalFilmActif(env);
+}
+
+/** Film de la mission dans le rapport actif : constante du code (production) OU essai local en développement. */
+export function missionFilmSiteActif(env: EnvEssaiFilm | undefined = envVite()): boolean {
+  return MISSION_FILM_SITE_ACTIF || essaiLocalFilmActif(env);
+}
+
+/** Libellé du lien 4K (« Télécharger en 4K (312,4 Mo) » ; taille inconnue : sans taille). Pur. */
+export function libelleLien4k(tailleMo: number | null | undefined): string {
+  return typeof tailleMo === 'number' && Number.isFinite(tailleMo) && tailleMo > 0
+    ? `Télécharger en 4K (${tailleMo.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo)`
+    : 'Télécharger en 4K';
+}
