@@ -35,7 +35,8 @@
 //
 // PARCOURS-BANC-5 (décisions d'Albé du 10/12, D-M07-4 et D-M06-5) : adaptation M07 versionnée (grille 2026-12-c + VRAI
 // exécutant + moteur SIMULÉ, mode « interrupteurs allumés ») ; une étape sans donnée pour la rejouer est « non rejouable »
-// (plus « PC d'Albé requis »).
+// (plus « PC d'Albé requis »). Question de M06 sans règle chiffrée (MISSION-M06-1) allumée en « interrupteurs allumés » ;
+// réponses SIMULÉES « je ne sais pas » et, pour Castelnau seulement, « R+2, emprise 40 % » (modele/reponses-utilisateur.json).
 // =============================================================================
 
 import './banc-horloge.ts';
@@ -277,6 +278,9 @@ export interface Capacites {
   readonly async: boolean;
   /** Lecture d'une réponse de l'utilisateur (valeurDuChamp) : permet de rejouer les réponses SIMULÉES pour le banc. */
   readonly reponses: boolean;
+  /** MISSION-M06-1 (PARCOURS-BANC-5, D-M06-5) : M06 pose une question quand aucune règle chiffrée n'est lue
+   *  (COPILOT_MISSION_M06_QUESTION, éteint par défaut ; option `m06Question` de executeursReels / prealablesReels). */
+  readonly m06Question: boolean;
   /** PARCOURS-PONT-1 : pont mission → projet présent ; `pontRaccorde` : appelé par la mission. */
   readonly pont: boolean;
   readonly pontRaccorde: boolean;
@@ -301,6 +305,7 @@ export async function detecterCapacites(racine = RACINE): Promise<Capacites> {
   const srcReels = lire(CHEMINS.reels);
   const cadastre = existsSync(join(racine, CHEMINS.cadastre)) && /chercherCadastre/.test(srcReels);
   const repliEcln = typeof (reels as Obj).repliEclnActif === 'function';
+  const m06Question = typeof (reels as Obj).m06QuestionActif === 'function' || /m06Question/.test(srcReels);
   const async = existsSync(join(racine, CHEMINS.fond)) && typeof (execution as Obj).TravailEnFile === 'function' && /COPILOT_MISSION_ASYNC/.test(lire(CHEMINS.fond));
   valeurDuChampBranche = null;
   if (existsSync(join(racine, CHEMINS.saisie))) {
@@ -313,12 +318,12 @@ export async function detecterCapacites(racine = RACINE): Promise<Capacites> {
     .some((f) => /pontMission/.test(readFileSync(join(dossierAgent, f), 'utf8')));
   const c = (ok: boolean, oui: string, non: string) => (ok ? `présent — ${oui}` : `absent — ${non}`);
   return {
-    cadastre, repliEcln, async, reponses: valeurDuChampBranche !== null, pont, pontRaccorde,
+    cadastre, repliEcln, async, reponses: valeurDuChampBranche !== null, m06Question, pont, pontRaccorde,
     constats: [
       `Accès cadastre de la mission (chercherCadastre) : ${c(cadastre, 'branché en production par défaut : mesuré dans les deux modes (réponses API Carto enregistrées)', 'M01 passe par le géocodeur seul')}`,
       `Repli ECLN de M13 (COPILOT_MISSION_REPLI_ECLN) : ${c(repliEcln, 'éteint en « production actuelle », allumé en « interrupteurs allumés »', 'M13 demande le prix quand DVF ne donne pas de neuf')}`,
       `Mission de fond (COPILOT_MISSION_ASYNC) : ${c(async, 'option `fond` passée à executerMission en « interrupteurs allumés » ; sans effet tant que les modules moteur restent « bientôt » dans la grille', 'mission synchrone')}`,
-      `Réponse de l'utilisateur (valeurDuChamp) : ${c(valeurDuChampBranche !== null, 'réponses SIMULÉES pour le banc rejouées (modele/reponses-utilisateur.json)', 'aucune réponse rejouée')}`,
+      `Réponse de l'utilisateur (valeurDuChamp) : ${c(valeurDuChampBranche !== null, 'réponses SIMULÉES pour le banc rejouées (modele/reponses-utilisateur.json)', 'aucune réponse rejouée')} ; question de M06 sans règle chiffrée (COPILOT_MISSION_M06_QUESTION) : ${m06Question ? 'présente — éteinte en « production actuelle », allumée en « interrupteurs allumés »' : 'absente — M06 tombe en panne sans question'}`,
       `Pont mission → projet (pontMission.ts) : ${pont ? (pontRaccorde ? 'présent et raccordé à la mission' : 'présent mais NON raccordé à la mission (aucun effet mesurable)') : 'absent'}`,
     ],
   };
@@ -404,12 +409,13 @@ export interface DetailMission extends MissionRejouee {
 }
 
 /** Options de la mission selon le mode (les mêmes que dependancesReelles en production, interrupteurs éteints par défaut). */
-export interface OptionsMode { readonly chercherCadastre: boolean; readonly repliEcln: boolean; readonly fond: boolean }
+export interface OptionsMode { readonly chercherCadastre: boolean; readonly repliEcln: boolean; readonly fond: boolean; readonly m06Question: boolean }
 export function optionsDuMode(mode: ModeBanc, k: Capacites): OptionsMode {
   return {
     chercherCadastre: k.cadastre, // branché par défaut en production (dependancesReelles : chercherReseau)
     repliEcln: k.repliEcln && mode === 'allumes', // COPILOT_MISSION_REPLI_ECLN éteint par défaut
     fond: k.async && mode === 'allumes', // COPILOT_MISSION_ASYNC éteint par défaut
+    m06Question: k.m06Question && mode === 'allumes', // COPILOT_MISSION_M06_QUESTION éteint par défaut (PARCOURS-BANC-5)
   };
 }
 
@@ -429,12 +435,14 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
   const port = new PortFacturationMemoire(5000, () => INSTANT_BANC);
   const t0 = performance.now();
   const prealables0 = typeof (reels as Obj).prealablesReels === 'function'
-    ? (reels.prealablesReels as (a: AppelerOutil, x?: { repliEcln?: boolean }) => ReturnType<typeof reels.prealablesReels>)(appeler, o.repliEcln ? { repliEcln: true } : {})
+    ? (reels.prealablesReels as (a: AppelerOutil, x?: { repliEcln?: boolean; m06Question?: boolean }) => ReturnType<typeof reels.prealablesReels>)(appeler, { ...(o.repliEcln ? { repliEcln: true } : {}), ...(k.m06Question ? { m06Question: o.m06Question } : {}) })
     : undefined;
   const prealables = m07 ? { ...(prealables0 ?? {}), M07: m07.prealable } : prealables0;
   // Résultats rendus par les exécutants : relus comme « données de reprise » si la mission attend une réponse.
   const rendus = new Map<CodeModule, ResultatModule>();
-  const bruts0 = (reels.executeursReels as (x: Obj) => Executeurs)({ appeler, adresse, ...(o.chercherCadastre ? { chercherCadastre: chercherCadastreEnregistre(appels) } : {}) });
+  // PARCOURS-BANC-5 : l'option m06Question est passée EXPLICITEMENT (éteinte en production, allumée en « interrupteurs
+  // allumés ») : le mode ne dépend plus de COPILOT_MISSION_M06_QUESTION dans l'environnement du banc.
+  const bruts0 = (reels.executeursReels as (x: Obj) => Executeurs)({ appeler, adresse, ...(o.chercherCadastre ? { chercherCadastre: chercherCadastreEnregistre(appels) } : {}), ...(k.m06Question ? { m06Question: o.m06Question } : {}) });
   const bruts: Executeurs = m07 ? { ...bruts0, M07: m07.executeur(c.cle) } : bruts0;
   const executeurs: Executeurs = Object.fromEntries(Object.entries(bruts).map(([code, ex]) => [code, async (ctx: Parameters<NonNullable<Executeurs[CodeModule]>>[0]) => {
     const r = await ex!(ctx);
@@ -568,7 +576,7 @@ export function tableauEtapes(r: ResultatBanc): string {
 }
 
 function afficher(r: ResultatBanc): void {
-  console.log(`\n=== Mode « ${LIBELLE_MODE[r.mode]} » — options : cadastre ${r.options.chercherCadastre ? 'oui' : 'non'}, repli ECLN ${r.options.repliEcln ? 'oui' : 'non'}, mission de fond ${r.options.fond ? 'oui' : 'non'}\n`);
+  console.log(`\n=== Mode « ${LIBELLE_MODE[r.mode]} » — options : cadastre ${r.options.chercherCadastre ? 'oui' : 'non'}, repli ECLN ${r.options.repliEcln ? 'oui' : 'non'}, mission de fond ${r.options.fond ? 'oui' : 'non'}, question de M06 ${r.options.m06Question ? 'oui' : 'non'}\n`);
   console.log(tableauEtapes(r));
   console.log('\nRaisons (parcours par adresse) :');
   for (const m of r.missions.filter((x) => x.entree === 'parcours')) {

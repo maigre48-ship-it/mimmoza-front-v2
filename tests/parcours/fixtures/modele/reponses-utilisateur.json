@@ -1,5 +1,5 @@
 {
- "version": "parcours-banc-2",
+ "version": "parcours-banc-5",
  "source": "SIMULÉES POUR LE BANC — réponses de l'utilisateur prévues par la mission PARCOURS-MISSION-1 (§ 4 : « Réponse de l'utilisateur pour Lyon simulée (« R+3 », non vérifiée au PLU-H) »). Aucun appel au modèle, aucune dépense. Elles ne valent jamais donnée réelle : un résultat obtenu avec elles est marqué « après réponse simulée » dans la sortie du banc.",
  "regle": "Le banc ne simule JAMAIS un prix (ni prix de vente, ni prix du terrain) : une question de prix reste une question. Seules les réponses listées ici sont rejouées, et seulement si la mission pose exactement ce champ ; la valeur est lue par le code de la branche (valeurDuChamp de mission-carte-saisie.ts), comme une réponse dans le chat.",
  "reponses": [
@@ -9,6 +9,49 @@
    "texte": "R+3",
    "statut": "SIMULÉE pour le banc",
    "pourquoi": "le PLU-H lu par Mimmoza ne donne pas de hauteur pour la zone UPr1 ; réponse prévue par la mission PARCOURS-MISSION-1 (décision D-2 d'Albé du 09/12 : hauteur / niveaux saisis), non vérifiée au PLU-H"
+  },
+  {
+   "cas": "bayonne-BC0009",
+   "champ": "regles_m06_declarees",
+   "texte": "je ne sais pas",
+   "statut": "SIMULÉE pour le banc",
+   "pourquoi": "réponse « je ne sais pas » décidée par Albé (D-M06-5, 10/12/2026) : aucune valeur de règle n'est donnée ; M06 est remboursé avec sa raison et la mission se clôt avec ce qui ne dépend pas de M06"
+  },
+  {
+   "cas": "marseille4-0E0219",
+   "champ": "regles_m06_declarees",
+   "texte": "je ne sais pas",
+   "statut": "SIMULÉE pour le banc",
+   "pourquoi": "réponse « je ne sais pas » décidée par Albé (D-M06-5, 10/12/2026) : aucune valeur de règle n'est donnée ; M06 est remboursé avec sa raison et la mission se clôt avec ce qui ne dépend pas de M06"
+  },
+  {
+   "cas": "ladapeyre-AW0034",
+   "champ": "regles_m06_declarees",
+   "texte": "je ne sais pas",
+   "statut": "SIMULÉE pour le banc",
+   "pourquoi": "réponse « je ne sais pas » décidée par Albé (D-M06-5, 10/12/2026) : aucune valeur de règle n'est donnée ; M06 est remboursé avec sa raison et la mission se clôt avec ce qui ne dépend pas de M06"
+  },
+  {
+   "cas": "riguepeu-0D0002",
+   "champ": "regles_m06_declarees",
+   "texte": "je ne sais pas",
+   "statut": "SIMULÉE pour le banc",
+   "pourquoi": "réponse « je ne sais pas » décidée par Albé (D-M06-5, 10/12/2026) : aucune valeur de règle n'est donnée ; M06 est remboursé avec sa raison et la mission se clôt avec ce qui ne dépend pas de M06"
+  },
+  {
+   "cas": "stpierre-BC0187",
+   "champ": "regles_m06_declarees",
+   "texte": "je ne sais pas",
+   "statut": "SIMULÉE pour le banc",
+   "pourquoi": "réponse « je ne sais pas » décidée par Albé (D-M06-5, 10/12/2026) : aucune valeur de règle n'est donnée ; M06 est remboursé avec sa raison et la mission se clôt avec ce qui ne dépend pas de M06"
+  },
+  {
+   "cas": "castelnau-CM0412",
+   "champ": "regles_m06_declarees",
+   "texte": "R+2, emprise 40 %",
+   "statut": "SIMULÉE pour le banc",
+   "pourquoi": "réponse chiffrée décidée par Albé (D-M06-5, 10/12/2026) pour rejouer la suite (M06 → M13 → M17 → M07). « R+2 » : hauteur graphique R+2+A LUE au document graphique du PLUi (prescription relevée par la collecte web du 09/12, citée dans la question de M06). « emprise 40 % » : NON lue (règlement écrit non collecté) — hypothèse fournie par Albé, non vérifiée au PLUi ; la mission la marque « déclarée par l’utilisateur, non vérifiée »."
   }
- ]
+ ],
+ "reponses_parcours_banc_5": "PARCOURS-BANC-5 (décision D-M06-5 d'Albé, 10/12/2026) : quand M06 demande les règles (champ regles_m06_declarees, question posée seulement si M03 n'a lu AUCUNE règle chiffrée), le banc répond « je ne sais pas » (aucune valeur de règle), sauf à Castelnau-le-Lez où la réponse chiffrée « R+2, emprise 40 % » est décidée par Albé pour rejouer la suite. Jamais de prix."
 }
