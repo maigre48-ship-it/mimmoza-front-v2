@@ -53,6 +53,7 @@
 
 /* Actions contextuelles : au survol, au focus, ou après sélection ; toujours visibles sur écran tactile. */
 .mzr-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.mzr-champ { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 10px; border: 1px solid #d0d5dd; min-width: 220px; flex: 1 1 220px; } /* BANQUE-DECLENCHEMENT-1 : saisie de la carte de mission */
 .mzr-actions--survol { opacity: 0; transition: opacity 0.15s; }
 /* Sur une variante, les actions se superposent au haut de l'image : aucune place réservée quand elles sont masquées. */
 .mzr-variante { position: relative; }

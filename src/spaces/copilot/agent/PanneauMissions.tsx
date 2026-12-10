@@ -12,7 +12,7 @@ import { useCopilotStore } from '../store/copilotStore';
 import { annulerMission, lireJournal, lireMissionParId, listerMissions, repondreMission, suivreMission } from './agentApi';
 import {
   dateCourte, devisExpire, formatEuros, MESSAGE_DEVIS_EXPIRE, formatJetons, libelleJournal, libelleStatut, libelleType,
-  missionActive, missionFinie, peutAnnuler, peutRepondre, progression, tonStatut, erreurMissionLisible, missionEnPauseFournisseur,
+  missionActive, missionFinie, peutAnnuler, peutRepondre, attendReponseDansLeChat, progression, tonStatut, erreurMissionLisible, missionEnPauseFournisseur,
 } from './agentLogique';
 import { lancerMissionDuDevis, reprendreMissionEnPause } from './lancementMission';
 import type { LigneJournal, Mission } from './agent.types';
@@ -219,6 +219,13 @@ function DetailMission({ id }: { id: string }) {
               {occupe === 'reprendre' ? 'Reprise…' : 'Reprendre'}
             </button>
           </div>
+        </div>
+      )}
+
+      {attendReponseDansLeChat(mission) && mission.question_en_attente && (
+        <div className="mzag-question">
+          <p>MimmozIA a besoin de vous — répondez dans la conversation de la mission :</p>
+          <TexteLisible texte={mission.question_en_attente} className="mzag-question__texte" reponseDabord />
         </div>
       )}
 

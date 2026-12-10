@@ -2,6 +2,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { anonymiserMarchandDeals, type ClientAnonymisation } from "./marchandDeals.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
@@ -141,6 +142,24 @@ serve(async (req: Request): Promise<Response> => {
     }
 
     deletedFrom.push(`${target.table}.${target.column}`);
+  }
+
+  // DEALS-BASE-3 : public.marchand_deals. Les deals DU compte partent en cascade avec auth.users (on delete cascade) ;
+  // ici, seule la trace « supprime_par » laissée sur les deals d'AUTRES comptes est anonymisée. Table absente
+  // (migration non appliquée) : rien à faire.
+  const anonymisation = await anonymiserMarchandDeals(
+    adminClient as unknown as ClientAnonymisation,
+    userId,
+  );
+
+  if (!anonymisation.ok) {
+    return jsonResponse(
+      {
+        error: "delete_user_data_failed",
+        table: "marchand_deals",
+      },
+      500,
+    );
   }
 
   const { error: deleteAuthError } = await adminClient.auth.admin.deleteUser(

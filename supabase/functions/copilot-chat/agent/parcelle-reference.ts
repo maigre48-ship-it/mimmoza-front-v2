@@ -70,21 +70,62 @@ export function parcelleSureDepuisSortie(sortie: unknown): Omit<ParcelleReferenc
   };
 }
 
-interface Etat { tour: ParcelleReference | null; tourNonConfirme: boolean; conversation: ParcelleReference | null }
+/**
+ * DVF-ANCRAGE-1 (production du 09/12, « 10 rue de Paris à Montreuil ») : point BAN d'une adresse NON confirmée — la VOIE
+ * (numéro inconnu de la BAN, point au milieu de la rue) ou un point d'adresse sans parcelle cadastrale. Ce n'est PAS le
+ * bien et aucune parcelle n'en est tirée ; il sert seulement à centrer un rayon de marché (DVF), en le disant.
+ */
+export interface PointAdresseNonConfirme {
+  nature: 'voie' | 'adresse_sans_parcelle';
+  lat: number; lon: number;
+  libelle: string | null; numeroDemande: string | null;
+  codeInsee: string | null; commune: string | null; codePostal: string | null;
+}
+
+/**
+ * Point d'une sortie de get_parcelle_depuis_adresse NON confirmée, ou null. Pure.
+ * · voie (BAN « street ») : numéro inconnu (sortie `partial`) ou voie sans numéro (sortie `ok` dont la parcelle, celle du
+ *   point de la rue, n'est PAS reprise) ;
+ * · adresse sans parcelle (BAN « housenumber », sortie `partial`, aucune parcelle au point).
+ */
+export function pointNonConfirmeDepuisSortie(sortie: unknown, numeroDemande: string | null = null): PointAdresseNonConfirme | null {
+  const s = obj(sortie);
+  if (s.status !== 'partial' && s.status !== 'ok') return null;
+  const d = obj(s.data), a = obj(d.adresse);
+  const lat = nbr(a.lat), lon = nbr(a.lon);
+  if (lat === null || lon === null) return null;
+  const sansParcelle = s.status === 'partial' && (d.parcelle === null || d.parcelle === undefined);
+  const nature = a.precision === 'street' ? 'voie' : a.precision === 'housenumber' && sansParcelle ? 'adresse_sans_parcelle' : null;
+  if (!nature) return null; // « municipality » : la commune seule ne vaut pas un point ; numéro + parcelle : parcelleSureDepuisSortie.
+  return { nature, lat, lon, libelle: txt(a.libelle), numeroDemande, codeInsee: txt(a.code_insee), commune: txt(a.commune), codePostal: txt(a.code_postal) };
+}
+
+interface Etat { tour: ParcelleReference | null; tourNonConfirme: boolean; conversation: ParcelleReference | null; pointNonConfirme: PointAdresseNonConfirme | null }
 const ETATS = new WeakMap<object, Etat>();
 const etat = (ctx: object): Etat => {
   let e = ETATS.get(ctx);
-  if (!e) { e = { tour: null, tourNonConfirme: false, conversation: null }; ETATS.set(ctx, e); }
+  if (!e) { e = { tour: null, tourNonConfirme: false, conversation: null, pointNonConfirme: null }; ETATS.set(ctx, e); }
   return e;
 };
 
 /** À appeler après CHAQUE outil du tour : seule la sortie de l'outil d'adresse change l'état. */
-export function noterResultatOutil(ctx: object, nom: string, sortie: unknown): void {
+export function noterResultatOutil(ctx: object, nom: string, sortie: unknown, entree: unknown = null): void {
   if (nom !== OUTIL_ADRESSE || !ctx || typeof ctx !== 'object') return;
   const e = etat(ctx);
   const p = parcelleSureDepuisSortie(sortie);
-  if (p) { e.tour = { ...p, origine: 'adresse_resolue_ce_tour' }; e.tourNonConfirme = false; }
-  else { e.tour = null; e.tourNonConfirme = true; }
+  if (p) { e.tour = { ...p, origine: 'adresse_resolue_ce_tour' }; e.tourNonConfirme = false; e.pointNonConfirme = null; }
+  else {
+    e.tour = null; e.tourNonConfirme = true;
+    const i = obj(entree);
+    const demandee = txt(i.adresse) ?? txt(i.address) ?? txt(i.query);
+    e.pointNonConfirme = pointNonConfirmeDepuisSortie(sortie, demandee ? numeroVoie(demandee) : null);
+  }
+}
+
+/** DVF-ANCRAGE-1 : point d'adresse NON confirmé de ce tour (voie localisée, ou adresse sans parcelle), ou null. */
+export function pointNonConfirmeDuTour(ctx: object): PointAdresseNonConfirme | null {
+  if (!ctx || typeof ctx !== 'object') return null;
+  return ETATS.get(ctx)?.pointNonConfirme ?? null;
 }
 
 const identifiantsEntree = (entree: unknown): string[] => {
@@ -237,7 +278,7 @@ export async function executerAvecParcelleReference<T>(
 ): Promise<T> {
   const { entree: complete, trace } = completerAvecParcelleReference(nom, entree, ctx, proprietes);
   const sortie = await executer(complete);
-  noterResultatOutil(ctx, nom, sortie);
+  noterResultatOutil(ctx, nom, sortie, complete);
   return tracerParcelleReference(sortie, trace);
 }
 

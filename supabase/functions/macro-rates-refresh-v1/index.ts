@@ -4,6 +4,21 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { identifierAppelant, reponseNonAutorise } from "../_shared/auth/appelant.ts";
 // SÉCURITÉ-NETTOYAGE-1 : URL BCE corrigée (clé sans le flux, format=jsondata) — voir logique.ts.
 import { parseSdmxJson, SERIES, urlBce } from "./logique.ts";
+// MACRO-RATES-2 : nouveaux essais avec attente progressive (5xx, 429, réseau), budget de temps,
+// résultat série par série (200 / 207 / 500), reprise d'historique (startPeriod) — voir logique.ts.
+import {
+  BUDGET_MS,
+  ErreurBce,
+  estStatutReessayable,
+  lireParametres,
+  lireRetryAfter,
+  rafraichir,
+  resumerCorpsErreur,
+  statutHttp,
+  urlBceDepuis,
+} from "./logique.ts";
+
+// (parseSdmxJson et SERIES, importés ci-dessus, servent désormais dans rafraichir/lireParametres.)
 
 function json(res: unknown, status = 200) {
   return new Response(JSON.stringify(res, null, 2), {
@@ -15,15 +30,19 @@ function json(res: unknown, status = 200) {
 async function fetchSdmxLastN(
   flowRef: string,
   series: string,
-  lastN: number
+  lastN: number,
+  startPeriod: string | null = null,
+  delaiMs = 15_000,
 ): Promise<any> {
   const url = urlBce(flowRef, series, lastN);
+  // MACRO-RATES-2 : reprise d'historique → toutes les observations depuis startPeriod.
+  const cible = startPeriod ? urlBceDepuis(flowRef, series, startPeriod) : url;
 
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 15_000);
+  const t = setTimeout(() => ctrl.abort(), delaiMs);
 
   try {
-    const res = await fetch(url, {
+    const res = await fetch(cible, {
       signal: ctrl.signal,
       headers: {
         // ECB SDMX service works without auth; set UA for polite usage.
@@ -33,7 +52,12 @@ async function fetchSdmxLastN(
     });
     if (!res.ok) {
       const body = await res.text().catch(() => "");
-      throw new Error(`ECB fetch failed ${res.status}: ${body.slice(0, 300)}`);
+      throw new ErreurBce(
+        `ECB fetch failed ${res.status}: ${resumerCorpsErreur(body, 300)}`,
+        res.status,
+        estStatutReessayable(res.status),
+        lireRetryAfter(res.headers.get("retry-after"), Date.now()),
+      );
     }
     return await res.json();
   } finally {
@@ -44,6 +68,7 @@ async function fetchSdmxLastN(
 serve(async (req) => {
   // SÉCURITÉ P0 : verify_jwt = false en production — l'appelant est vérifié ici (cron, service).
   if (!(await identifierAppelant(req, ["cron", "service"]))) return reponseNonAutorise();
+  const debut = Date.now();
   try {
     const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
     const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -51,70 +76,51 @@ serve(async (req) => {
       return json({ ok: false, error: "Missing Supabase env vars" }, 500);
     }
 
+    // MACRO-RATES-2 : corps `{}` (cron) ou `{"startPeriod":"AAAA-MM-JJ","series":["YC_10Y_AAA_EA"]}` (reprise).
+    let corps: unknown = {};
+    try {
+      const brut = await req.text();
+      corps = brut.trim() ? JSON.parse(brut) : {};
+    } catch {
+      return json({ ok: false, error: "Corps JSON illisible" }, 400);
+    }
+    const p = lireParametres(corps, new Date().toISOString().slice(0, 10));
+    if (!p.ok) return json({ ok: false, error: p.erreur }, 400);
+
     const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     const lastN = 15;
 
-    const results: any[] = [];
+    const results = await rafraichir(p.series, {
+      maintenant: () => Date.now(),
+      dormir: (ms) => new Promise((r) => setTimeout(r, ms)),
+      echeance: debut + BUDGET_MS,
+      journal: (m) => console.error(`[macro-rates] ${m}`),
+      recuperer: (spec, delaiAppelMs) => fetchSdmxLastN(spec.flowRef, spec.cle, lastN, p.startPeriod, delaiAppelMs),
+      enregistrer: async (lignes) => {
+        const { error } = await supabase
+          .from("macro_rates")
+          .upsert(lignes, { onConflict: "rate_date,series_key" });
+        return error ? String(error.message ?? error) : null;
+      },
+    });
 
-    for (const spec of SERIES) {
-      // Basic retry (2 tries)
-      let payload: any;
-      let lastErr: any = null;
-
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        try {
-          payload = await fetchSdmxLastN(spec.flowRef, spec.cle, lastN);
-          lastErr = null;
-          break;
-        } catch (e) {
-          lastErr = e;
-          // SÉCURITÉ-NETTOYAGE-1 : la cause était invisible dans les journaux (aucune ligne console).
-          console.error(`[macro-rates] ${spec.seriesKey} essai ${attempt}/2 :`, String((e as Error)?.message ?? e).slice(0, 400));
-        }
-      }
-      if (!payload) throw lastErr ?? new Error("Unknown fetch error");
-
-      const obs = parseSdmxJson(payload);
-      if (obs.length === 0) {
-        results.push({
-          seriesKey: spec.seriesKey,
-          inserted: 0,
-          warning: "No observations parsed",
-        });
-        continue;
-      }
-
-      const rows = obs.map((o) => ({
-        rate_date: o.date, // YYYY-MM-DD
-        series_key: spec.seriesKey,
-        value_pct: o.value,
-        source: spec.source,
-        raw: null, // keep null (or store small metadata if you want)
-      }));
-
-      const { error } = await supabase
-        .from("macro_rates")
-        .upsert(rows, { onConflict: "rate_date,series_key" });
-
-      if (error) throw error;
-
-      results.push({
-        seriesKey: spec.seriesKey,
-        observations: obs.length,
-        from: obs[0]?.date,
-        to: obs[obs.length - 1]?.date,
-        last: obs[obs.length - 1],
-      });
+    const status = statutHttp(results);
+    if (status !== 200) {
+      const echecs = results.filter((r) => !r.ok).map((r) => `${r.seriesKey} → ${"error" in r ? r.error : "?"}`);
+      console.error(`[macro-rates] HTTP ${status} : ${echecs.join(" | ").slice(0, 400)}`);
     }
 
     return json({
-      ok: true,
-      mode: "lastNObservations",
-      lastN: 15,
+      ok: status === 200,
+      partiel: status === 207,
+      mode: p.startPeriod ? "startPeriod" : "lastNObservations",
+      lastN: p.startPeriod ? null : lastN,
+      startPeriod: p.startPeriod,
       updatedAt: new Date().toISOString(),
+      dureeMs: Date.now() - debut,
       results,
-    });
+    }, status);
   } catch (e) {
     console.error("[macro-rates] échec :", String((e as Error)?.message ?? e).slice(0, 400));
     return json(

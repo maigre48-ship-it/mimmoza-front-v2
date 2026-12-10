@@ -146,13 +146,18 @@ import { lireAction } from '../_shared/conversation/blocs.ts';
 // MARCHE-1 : étude de marché DVF (dvf-comparables-v1 ≥ 2.1.0) relayée au modèle, bornée.
 import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
 // CHAT-FIABILITE-2 : parcelle résolue par l'adresse = référence des outils de lieu suivants ; sources de l'étude de marché.
-import { executerAvecParcelleReference, lireAppelsLieu, pointAdresseDeLaParcelle, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
+import { executerAvecParcelleReference, lireAppelsLieu, pointAdresseDeLaParcelle, pointNonConfirmeDuTour, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
+import { ancrageDvf, annoterEtudeAncrage } from './agent/ancrage-dvf.ts';
 // BILAN-INDICES-5 : code commune du deal (contexte de page, origine « deal »), barème rénovation seulement, jamais pour un autre lieu.
 import { codeCommuneDuDealPourBareme, retenirMessagesUtilisateur } from './agent/code-commune-deal.ts';
 import { clarifierSourcesMarche, surfaceBienDuMessage } from './agent/sources-marche.ts';
 // CONFIG-1 : mission à la carte dans le chat, derrière COPILOT_MISSION_CARTE=actif (éteint : TOOLS, golden et registre inchangés).
 import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte, missionCartePertinente, OUTIL_MISSION_CARTE, outilsMissionCarte } from './agent/mission-carte.ts';
 import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
+// BANQUE-DECLENCHEMENT-1 : « prépare-moi un dossier banque / une brochure » → mission à la carte, M17 / M18 cochés.
+import { CLE_DOCUMENT_MISSION, OUTIL_DOCUMENT_MISSION, OUTILS_DOCUMENT_MISSION, consigneDocumentMission, demandeDocumentDuTour } from './agent/document-mission.ts';
+// BANQUE-DECLENCHEMENT-1 phase 2 : réponse (prix HT du neuf) à une mission à la carte en attente → reprise.
+import { CLE_REPRISE_MISSION, consigneRepriseMission, lireAttenteMission, repriseDuTour } from './agent/mission-carte-saisie.ts';
 // MISSION-CARTE-2 : mode réel de la mission à la carte (solde credit_accounts, RPC MC-0, moteurs existants), même interrupteur.
 import { dependancesReelles } from './agent/mission-carte-reels.ts';
 // INTEGRATION-7 : commande d'images de commercialisation (IMAGES-1 § 8.2), derrière COPILOT_COMMANDE_IMAGES=actif (éteint : rien ne change).
@@ -6063,9 +6068,12 @@ async function toolDvfComparables(input: Record<string, unknown>, ctx: MimmozaCo
       // CHAT-FIABILITE-2 : dvf-comparables-v1 IGNORE parcel_id (Saint-Cloud, 07/12 : rayon centré sur la commune malgré
       // 92064000AC0030). Le point vérifié (centre cadastral, ou point d'adresse de la parcelle résolue) est transmis.
       const pv = await pointVerifie(input, ctx);
+      // DVF-ANCRAGE-1 : sans point vérifié ni coordonnées, le point BAN NON confirmé de ce tour (voie localisée, adresse
+      // sans parcelle ; même commune) centre le rayon — dit dans l'étude — au lieu du centre de la commune.
+      const ancrage = ancrageDvf({ verifie: pv, contexte: { lat: ref.lat, lng: ref.lng }, pointNonConfirme: pointNonConfirmeDuTour(ctx), codeInsee: ref.code_insee });
       const body = {
-        lat: pv?.lat ?? ref.lat ?? undefined,
-        lon: pv?.lon ?? ref.lng ?? undefined,  // ⚠️ dvf-comparables-v1 attend "lon", pas "lng"
+        lat: pv?.lat ?? ref.lat ?? ancrage.lat ?? undefined,
+        lon: pv?.lon ?? ref.lng ?? ancrage.lon ?? undefined,  // ⚠️ dvf-comparables-v1 attend "lon", pas "lng"
         commune_insee: ref.code_insee ?? undefined,
         parcel_id: ref.parcel_id ?? undefined,
         radius_km: radiusKm,
@@ -6074,9 +6082,9 @@ async function toolDvfComparables(input: Record<string, unknown>, ctx: MimmozaCo
       };
       const brutCtx = ctx as unknown as Record<string, unknown>;
       const surfaceBien = surfaceBienDuMessage(brutCtx.message_utilisateur) ?? (typeof ctx.surface === 'number' ? ctx.surface : null);
-      const raw = await callInternalFunction(dedicated, body);
+      const raw = annoterEtudeAncrage(await callInternalFunction(dedicated, body), ancrage);
       const s = summarizeDvfDedicated(raw, { surfaceBien });
-      const point_origine = pv ? pv.origine : body.lat != null ? 'coordonnees_transmises' : 'centre_commune';
+      const point_origine = ancrage.origine;
       return avecAjustement(
         { status: s.status, source: dedicated, data: s.data ? { ...s.data, point_origine } : s.data, message: s.message },
         insee,
@@ -12164,8 +12172,27 @@ async function runOrchestrator(params: {
   // tour de cadrage (agent/intention-mission.ts).
   const missionPossible = tools.some((tool) => tool.name === 'proposer_mission');
   const intentionMission = missionPossible ? detecterIntentionMission(userText) : { mission: false };
+  // BANQUE-DECLENCHEMENT-1 (09/12) : demande explicite d'un dossier banque (M17) ou d'une brochure (M18) → mission à la
+  // carte, seule offerte et imposée au premier tour ; le module est coché par le serveur (contexte du tour, jamais
+  // l'entrée du modèle). Interrupteur éteint, mode quick ou validation du configurateur : rien ne change.
+  const precedentUtilisateur = [...params.messages].reverse().filter((message) => message.role === 'user')[1];
+  const documentMission = !intentionMission.mission && !consigneMission ? demandeDocumentDuTour({
+    message: userText, messageUtilisateurPrecedent: precedentUtilisateur ? extractText(precedentUtilisateur.content) : null,
+    texteAssistantPrecedent, outilsDisponibles: availableTools.map((tool) => tool.name), lire: (k) => Deno.env.get(k),
+  }) : null;
+  (ctx as unknown as Record<string, unknown>)[CLE_DOCUMENT_MISSION] = documentMission ? documentMission.modules : null;
+  // Phase 2 : prix HT donné en réponse à la question d'une mission en attente (vérifiée en base par l'outil).
+  const repriseMission = !intentionMission.mission && !consigneMission && !documentMission
+    // Phase 3 : déterministe — réponse saisie sur la carte, ou valeur dans le message ET mission en attente de ce champ en base.
+    ? await repriseDuTour({
+      message: userText, outilsDisponibles: availableTools.map((tool) => tool.name), lire: (k) => Deno.env.get(k),
+      lireAttente: () => lireAttenteMission(getAdmin(), auth?.userId ?? null),
+    })
+    : null;
+  (ctx as unknown as Record<string, unknown>)[CLE_REPRISE_MISSION] = repriseMission;
   let toolsDuTour = intentionMission.mission
     ? availableTools.filter((tool) => OUTILS_CADRAGE_MISSION.has(tool.name))
+    : documentMission || repriseMission ? availableTools.filter((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name))
     : tools;
   // Lot choix-cliquables : outils Studio au tour → la question d'habillage n'est jamais posée par le modèle.
   const systemStudio0 = studioAuTour ? `${system}\n\n${CONSIGNE_RENDU_STUDIO}` : system;
@@ -12176,9 +12203,12 @@ async function runOrchestrator(params: {
   const systemExtension = !intentionMission.mission && (maisonAuTour || parcoursMaisonEnCours) ? `${systemExtension0}\n\n${CONSIGNE_MAISON_NEUVE}` : systemExtension0;
   const systemTour = intentionMission.mission
     ? `${systemStudio}\n\n${consigneIntentionMission(intentionMission)}`
+    : documentMission ? `${system}\n\n${consigneDocumentMission(documentMission)}`
+    : repriseMission ? `${system}\n\n${consigneRepriseMission(repriseMission)}`
     : systemExtension;
   let missionProposee = false;
   let missionForcee = false;   // un seul tour imposé, même si l'outil échoue
+  let documentForce = false;   // BANQUE-DECLENCHEMENT-1 : un seul tour imposé sur l'outil de la mission à la carte
   let renduForce = false;      // lot choix-cliquables : un seul tour imposé sur studio_lancer_rendu
   let extensionForcee = false; // LOT X3 : un seul tour imposé sur le parcours d'extension
   let maisonForcee = false;    // LOT G10b : un seul tour imposé sur le parcours de maison neuve
@@ -12279,6 +12309,8 @@ async function runOrchestrator(params: {
 
     const forcerMission = intentionMission.mission && !missionProposee && !missionForcee && iter >= 1;
     if (forcerMission) missionForcee = true;
+    const forcerDocument = Boolean(documentMission || repriseMission) && !documentForce && iter === 0 && toolsDuTour.some((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name));
+    if (forcerDocument) documentForce = true;
     // Lot choix-cliquables (incident du 06/11) : 3D préparée dans cette requête + rendu typé demandé, sans
     // appel à studio_lancer_rendu → tour IMPOSÉ sur l'outil (carte « Brief créatif » ou devis ; rien n'est lancé).
     // LOT X3 : demande d'extension (ou réponse au parcours) → premier tour IMPOSÉ sur l'outil (le serveur lit, calcule, affiche).
@@ -12304,12 +12336,13 @@ async function runOrchestrator(params: {
     const turn = await streamLLMTurn({
       model, system: systemTour, messages,
       tools: mode === 'quick' && rapportParcellaireAffiche ? [] : toolsDuTour,
-      toolChoice: forcerMission ? { type: 'tool', name: 'proposer_mission' }
+      toolChoice: forcerDocument ? { type: 'tool', name: OUTIL_DOCUMENT_MISSION }
+        : forcerMission ? { type: 'tool', name: 'proposer_mission' }
         : forcerExtension ? { type: 'tool', name: OUTIL_EXTENSION_MAISON }
         : forcerMaison ? { type: 'tool', name: OUTIL_MAISON_NEUVE }
         : forcerFilm ? { type: 'tool', name: lancementFilmAuTour ? 'studio_lancer_rendu' : OUTIL_PROPOSER_FILM }
         : forcerRendu || forcerPlans ? { type: 'tool', name: 'studio_lancer_rendu' } : undefined,
-      webBudget: webUnavailable || intentionMission.mission ? { search: 0, fetch: 0 }
+      webBudget: webUnavailable || intentionMission.mission || documentMission || repriseMission ? { search: 0, fetch: 0 }
         : { search: Math.max(0, WEB_LIMITS[mode].search - webSearches),
           fetch: Math.max(0, WEB_LIMITS[mode].fetch - webFetches) },
       maxTokens: budgetSortie(mode, tier),
@@ -13698,3 +13731,5 @@ export { buildPredictiveSnapshotBlock };
 export { summarizePprDedicated };
 // BILAN-INDICES-5 (tests) : code commune du barème rénovation, garde « autre lieu » du code du deal comprise.
 export { avecCodeCommuneTravaux, codeCommuneTravaux };
+// DVF-ANCRAGE-1 (tests) : outil DVF complet (point transmis, étude annotée) ; aucun effet sur le serveur.
+export { toolDvfComparables };
