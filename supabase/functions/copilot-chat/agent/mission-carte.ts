@@ -40,6 +40,8 @@ import { sortieMissionDeFond, type IssueFond } from '../../_shared/mission-file/
 import { documentsDuContexte, selectionDocumentMission } from './document-mission.ts';
 // MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint par défaut ; `reel.m07` absent sinon) : grille 2026-12-c.
 import { CODE_M07, VERSION_GRILLE_M07, grilleM07 } from '../../_shared/billing/grille-m07.ts';
+// FILM-MISSION-1 (interrupteur COPILOT_MISSION_FILM, éteint par défaut ; `reel.film` absent sinon) : grille 2026-12-f.
+import { CODE_M15, VERSION_GRILLE_FILM, grilleFilm } from '../../_shared/billing/grille-film.ts';
 
 export const OUTIL_MISSION_CARTE = 'mission_carte';
 
@@ -118,6 +120,12 @@ export interface ModeReelMissionCarte {
    * non nulle → M07 « impossible ici » (tâche de fond, moteur ou cœur de projet non branchés : jamais vendu pour rien).
    */
   readonly m07?: { readonly raisonImpossible: string | null };
+  /**
+   * FILM-MISSION-1 : présent SEULEMENT quand COPILOT_MISSION_FILM=actif (fourni par `avecMissionFilm`). Une sélection qui
+   * contient M15 est alors chiffrée dans la grille candidate 2026-12-f (M07 et M15 ouverts, prix inchangés) ;
+   * `raisonImpossible` non nulle → M15 « impossible ici » avec sa raison (jamais vendu pour rien).
+   */
+  readonly film?: { readonly raisonImpossible: string | null };
   readonly fond?: {
     lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>): Promise<IssueFond>;
     reprendre(a: {
@@ -247,8 +255,15 @@ async function executerReel(
   // est calculé exactement comme avant (grille active, mêmes impossibles), même interrupteur allumé.
   const impossiblesM07: readonly ModuleImpossible[] = reel.m07?.raisonImpossible
     ? [...impossiblesBase, { code: CODE_M07, raison: reel.m07.raisonImpossible }] : impossiblesBase;
-  const grilleDe = (sel: readonly string[]) => (reel.m07 && sel.includes(CODE_M07) ? grilleM07() : undefined);
-  const options = (g: ReturnType<typeof grilleDe>) => (g ? { grille: g, impossibles: impossiblesM07 } : { impossibles: impossiblesBase });
+  // FILM-MISSION-1 : grille 2026-12-f seulement si COPILOT_MISSION_FILM est allumé ET que la sélection contient M15 ; sinon
+  // exactement le calcul d'avant (reel.film absent : les deux lignes d'origine, inchangées).
+  const impossiblesFilm: readonly ModuleImpossible[] = [
+    ...impossiblesBase,
+    ...(!reel.m07 ? [{ code: CODE_M07, raison: 'maquette 3D non ouverte sur ce serveur' }] : reel.m07.raisonImpossible ? [{ code: CODE_M07, raison: reel.m07.raisonImpossible }] : []),
+    ...(reel.film?.raisonImpossible ? [{ code: CODE_M15, raison: reel.film.raisonImpossible }] : []),
+  ];
+  const grilleDe = (sel: readonly string[]) => (reel.film && sel.includes(CODE_M15) ? grilleFilm() : reel.m07 && sel.includes(CODE_M07) ? grilleM07() : undefined);
+  const options = (g: ReturnType<typeof grilleDe>) => (g && g.version === VERSION_GRILLE_FILM ? { grille: g, impossibles: impossiblesFilm } : g ? { grille: g, impossibles: impossiblesM07 } : { impossibles: impossiblesBase });
   let impossibles = impossiblesBase;
 
   if (operation === 'proposer' || operation === 'devis') {
@@ -304,7 +319,8 @@ async function executerReel(
     }
     // MISSION-M07-1 : la grille 2026-12-c n'est reprise que si l'interrupteur est allumé ET que la validation la désigne ;
     // sinon le devis est recalculé dans la grille active et une validation 2026-12-c est refusée (grille changée).
-    const gv = reel.m07 && validation.versionGrille === VERSION_GRILLE_M07 ? grilleM07() : undefined;
+    const gv = reel.film && validation.versionGrille === VERSION_GRILLE_FILM ? grilleFilm()
+      : reel.m07 && validation.versionGrille === VERSION_GRILLE_M07 ? grilleM07() : undefined;
     const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, ...options(gv) });
     const nouveau = async (titre: string) => blocConfigurateur({
       missionId: o.nouvelId(), titre, adresse: validation.adresse ?? null, selection: validation.selection, soldeJetons: await reel.lireSolde(), ...options(grilleDe(validation.selection)),

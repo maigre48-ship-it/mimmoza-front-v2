@@ -41,6 +41,9 @@ import { outilChatAutoriseEnMission } from './outils.ts';
 import { executeursReels, prealablesReels, repliEclnActif, type AppelerOutil, type SortieOutilChat } from './mission-carte-reels.ts';
 // MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint : {}) : préalable de M07 dans la route planifiée.
 import { prealablesM07 } from './mission-m07.ts';
+// FILM-MISSION-1 (interrupteur COPILOT_MISSION_FILM, éteint : rien n'est ajouté) : exécutant long M15 et son préalable.
+import { DELAIS_FILM, MODULE_FILM, executeurFilm, missionFilmActive } from '../../_shared/mission-file/filmMission.ts';
+import { prealablesFilm } from './mission-film.ts';
 import { lireBatiParcelle } from './mission-carte-saisie.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 
@@ -84,8 +87,11 @@ export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond
   const h = d.horloge ?? Date.now;
   return {
     executeurs: executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau }),
-    prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire) },
-    ...(moteurDossierActif(d.lire) ? { longs: { [MODULE_DOSSIER_PROJET]: executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }) } as Partial<Record<CodeModule, ExecuteurLong>> } : {}),
+    prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire), ...prealablesFilm(d.lire) },
+    ...(moteurDossierActif(d.lire) || missionFilmActive(d.lire) ? { longs: {
+      ...(moteurDossierActif(d.lire) ? { [MODULE_DOSSIER_PROJET]: executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }) } : {}),
+      ...(missionFilmActive(d.lire) ? { [MODULE_FILM]: executeurFilm({ db: d.db, identite: id }) } : {}),
+    } as Partial<Record<CodeModule, ExecuteurLong>> } : {}),
   };
 }
 
@@ -155,7 +161,9 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
   const h = o.horloge ?? Date.now;
   const userId = reel.userId;
   const longs = (port: PortFacturationMission, cle: string): Partial<Record<CodeModule, ExecuteurLong>> | undefined => {
-    if (!moteurDossierActif(o.lire)) return undefined;
+    // FILM-MISSION-1 : M15 ajouté seulement interrupteur allumé ; éteint, la suite est le code d'avant, inchangé.
+    const film = missionFilmActive(o.lire) ? longFilm(port, cle) : undefined;
+    if (!moteurDossierActif(o.lire)) return film;
     let ex: ExecuteurLong | null = null;
     const vrai = (): ExecuteurLong => {
       if (ex) return ex;
@@ -164,7 +172,19 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
       ex = executeurDossierProjet({ db: o.admin(), identite, lire: o.lire, horloge: h });
       return ex;
     };
-    return { [MODULE_DOSSIER_PROJET]: { enfiler: (c, k) => vrai().enfiler(c, k), lire: (t) => vrai().lire(t), finaliser: (r, c) => vrai().finaliser(r, c) } };
+    return { [MODULE_DOSSIER_PROJET]: { enfiler: (c, k) => vrai().enfiler(c, k), lire: (t) => vrai().lire(t), finaliser: (r, c) => vrai().finaliser(r, c) }, ...(film ?? {}) };
+  };
+  /** FILM-MISSION-1 : exécutant long M15 au nom de la mission réservée (identité construite à la première utilisation). */
+  const longFilm = (port: PortFacturationMission, cle: string): Partial<Record<CodeModule, ExecuteurLong>> => {
+    let ex: ExecuteurLong | null = null;
+    const vrai = (): ExecuteurLong => {
+      if (ex) return ex;
+      const missionId = (port as Partial<PortFacturationSupabase>).missionId;
+      const identite = identiteDeMission({ id: missionId ?? '', user_id: userId, conversation_id: o.conversationId ?? null, projet_id: o.projetId ?? null, point: { cle_mission: cle } as PointMission });
+      ex = executeurFilm({ db: o.admin(), identite });
+      return ex;
+    };
+    return { [MODULE_FILM]: { delais: DELAIS_FILM, enfiler: (c, k) => vrai().enfiler(c, k), lire: (t) => vrai().lire(t), finaliser: (r, c) => vrai().finaliser(r, c), abandonner: (t, r) => vrai().abandonner!(t, r) } };
   };
   return {
     ...deps,

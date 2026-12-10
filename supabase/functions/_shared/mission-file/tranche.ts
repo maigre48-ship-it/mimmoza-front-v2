@@ -51,6 +51,23 @@ export interface EtatTravail {
   readonly etape?: string | null;
   readonly erreur?: string | null;
   readonly resultat?: Readonly<Record<string, unknown>> | null;
+  /** FILM-MISSION-1 : dernière nouvelle du travail (`maj_le` de la file) ; lue seulement par un module à délais propres. */
+  readonly majLe?: string | null;
+}
+
+/**
+ * FILM-MISSION-1 (L4) — délais PROPRES à un module long. Absents (cas du moteur, M07) : règle d'avant, inchangée
+ * (24 h « en file » au plus, `attenteMoteurMaxMs` ; aucun plafond « en cours »).
+ */
+export interface DelaisModuleLong {
+  /** Délai TOTAL depuis le dépôt, en file OU en cours : au-delà, le module est arrêté (remboursé s'il n'a rien montré). */
+  readonly livraisonMaxMs: number;
+  /** Travail « en cours » sans nouvelles (`majLe`) depuis plus longtemps : poste coupé sans redémarrage → arrêté. */
+  readonly silenceMaxMs: number;
+  /** Nom du service dans les messages (« la machine de rendu »). */
+  readonly service: string;
+  /** Phrase dite pendant l'attente (aucun délai garanti). */
+  readonly phraseAttente: string;
 }
 
 /** Exécutant d'un module LONG : dépose un travail (idempotent par `cle`), relit son état, transforme son résultat. */
@@ -58,6 +75,10 @@ export interface ExecuteurLong {
   enfiler(c: ContexteExecution, cle: string): Promise<{ travailId: string }>;
   lire(travailId: string): Promise<EtatTravail | null>;
   finaliser(resultat: Readonly<Record<string, unknown>>, c: ContexteExecution): Promise<ResultatModule>;
+  /** FILM-MISSION-1 : délais propres au module (absents : règle d'avant). */
+  readonly delais?: DelaisModuleLong;
+  /** FILM-MISSION-1 : retire le travail de la file quand le module est arrêté par un délai (best effort ; rend true si retiré). */
+  abandonner?(travailId: string, raison: string): Promise<boolean>;
 }
 
 /** Dépôt du point de reprise (agent_missions.etat.mission_file en réel ; mémoire dans les tests). */
@@ -116,8 +137,61 @@ function envelopper(code: CodeModule, ex: Executeur | undefined, p: ParametresTr
   };
 }
 
+const heures = (ms: number) => { const h = ms / 3600_000; return h >= 48 && Number.isInteger(h / 24) ? `${h / 24} jours` : `${Math.round(h)} h`; };
+
+/**
+ * FILM-MISSION-1 (L4) — exécutant d'un module LONG à DÉLAIS PROPRES (film : 7 jours). Mêmes étapes que
+ * `executeurDeFile`, plus : (a) délai TOTAL depuis le dépôt, en file comme en cours ; (b) plafond « en cours sans
+ * nouvelles » (poste coupé en plein travail et jamais redémarré) ; (c) le travail est retiré de la file quand le module
+ * est arrêté. Arrêt = PanneModule MOTIVÉE → remboursé par la règle R3 s'il n'a rien montré (un module long ne montre
+ * rien avant `finaliser`). Un travail TERMINÉ est toujours livré (même relu juste après l'échéance).
+ */
+function executeurDeFileAvecDelais(code: CodeModule, long: ExecuteurLong, d: DelaisModuleLong, p: ParametresTranche, sauver: () => Promise<void>): Executeur {
+  const arreter = async (travailId: string, raison: string): Promise<never> => {
+    let retire = false;
+    try { retire = long.abandonner ? await long.abandonner(travailId, raison) : false; } catch { retire = false; }
+    throw new PanneModule(`${raison}${retire ? ' ; travail retiré de la file' : ''} : module arrêté et remboursé s’il n’a rien montré`);
+  };
+  return async (c) => {
+    const s = suivi(p.point, code);
+    if (s.resultat) return s.resultat;
+    const maintenant = p.horloge();
+    if (!s.travail) {
+      const { travailId } = await long.enfiler(c, `mission:${p.point.cle_mission}:${code}`);
+      s.travail = { id: travailId, depuis: new Date(maintenant).toISOString(), etat: 'en_file', libelle: `travail déposé dans la file de la ${d.service}` };
+      await sauver();
+      throw new TravailEnFile({ code, etat: 'en_file', libelle: s.travail.libelle, travailId });
+    }
+    const t = await long.lire(s.travail.id);
+    if (!t) throw new PanneModule(`travail de la ${d.service} introuvable`);
+    if (t.statut === 'termine') return await long.finaliser(t.resultat ?? {}, c);
+    if (t.statut === 'echec' || t.statut === 'annule') {
+      throw new PanneModule(`la ${d.service} n’a pas pu faire ce travail : ${String(t.erreur ?? (t.statut === 'annule' ? 'travail annulé' : 'raison non transmise')).slice(0, 300)}`);
+    }
+    const ecoule = maintenant - Date.parse(s.travail.depuis);
+    if (Number.isFinite(ecoule) && ecoule > d.livraisonMaxMs) {
+      await arreter(s.travail.id, `non livré en ${heures(d.livraisonMaxMs)} (${t.statut === 'en_cours' ? 'toujours en cours' : 'jamais pris'} par la ${d.service})`);
+    }
+    if (t.statut === 'en_cours') {
+      const nouvelles = typeof t.majLe === 'string' ? Date.parse(t.majLe) : NaN;
+      if (Number.isFinite(nouvelles) && maintenant - nouvelles > d.silenceMaxMs) {
+        await arreter(s.travail.id, `en cours sans nouvelles de la ${d.service} depuis plus de ${heures(d.silenceMaxMs)} (poste coupé et non redémarré ?)`);
+      }
+      const prog = typeof t.progression === 'number' ? t.progression : null;
+      s.travail = { ...s.travail, etat: 'en_cours', progression: prog, libelle: `en cours sur la ${d.service}${prog !== null ? ` (${Math.round(prog)} %${t.etape ? ` — ${t.etape}` : ''})` : ''}` };
+      await sauver();
+      throw new TravailEnFile({ code, etat: 'en_cours', libelle: s.travail.libelle, travailId: s.travail.id, progression: prog });
+    }
+    s.travail = { ...s.travail, etat: 'attente_moteur', libelle: `en attente de la ${d.service} — ${d.phraseAttente}` };
+    await sauver();
+    throw new TravailEnFile({ code, etat: 'attente_moteur', libelle: s.travail.libelle, travailId: s.travail.id });
+  };
+}
+
 /** Exécutant d'un module LONG : dépose le travail, puis relit son état à chaque tranche. Jamais d'attente silencieuse. */
 function executeurDeFile(code: CodeModule, long: ExecuteurLong, p: ParametresTranche, sauver: () => Promise<void>): Executeur {
+  // FILM-MISSION-1 (L4) : un module à délais propres (film) suit sa propre règle ; sans délais : code d'avant, inchangé.
+  if (long.delais) return executeurDeFileAvecDelais(code, long, long.delais, p, sauver);
   const attenteMax = p.attenteMoteurMaxMs ?? ATTENTE_MOTEUR_MAX_MS;
   return async (c) => {
     const s = suivi(p.point, code);

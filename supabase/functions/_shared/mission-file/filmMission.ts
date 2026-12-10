@@ -1,0 +1,158 @@
+// supabase/functions/_shared/mission-file/filmMission.ts
+// =============================================================================
+// FILM-MISSION-1 (L3) — exécutant LONG du module M15 « Film 60 s » d'une mission de fond (worker Unreal du PC d'Albé).
+// -----------------------------------------------------------------------------
+// INTERRUPTEUR : COPILOT_MISSION_FILM=actif (ÉTEINT par défaut ; seule la valeur exacte « actif » l'allume). Éteint,
+// aucun chemin ne lit ce fichier : M15 reste « bientôt », la mission est identique à l'octet près (eteint-avant.json).
+//
+// Décisions d'Albé (FILM-CHAT-1 § 6, retenues le 10/12/2026) :
+//   · « livré » = le MP4 FINAL déposé par le worker ; l'aperçu ne compte JAMAIS (D-F4) : aucun appel à `montrerPartiel`,
+//     aucun aperçu commandé (options validées « finale » seulement), un résultat marqué `qualite: apercu` est refusé ;
+//   · remboursement automatique si le film n'est pas livré sous 7 jours (D-F3) : délais propres au module (tranche.ts,
+//     `DelaisModuleLong`) — 7 jours au total, et 24 h « en cours » sans nouvelles (PC coupé, non redémarré) ;
+//   · scénario choisi AU DEVIS (D-F8) : lu dans les saisies de la mission (`film_scenario`), jamais inventé en tâche de
+//     fond ; absent → panne motivée AVANT tout dépôt (rien de montré → remboursé).
+//
+//   préalable  scénario du devis lisible (contrat ScenarioFilm v1, empreinte vérifiée) — `prealableFilm`, pur ;
+//   enfiler    maquette à filmer = DERNIÈRE VERSION ENREGISTRÉE de la conception (celle du devis, sinon la conception
+//              fille de la mission écrite par le pont) chez le propriétaire ; options = traduction du scénario (paliers
+//              30/60/90 s, VIS-46) + scénario ; dépôt serveur (rendu/fileStudioServeur.ts, identité de mission) ;
+//   lire       état du travail (propriétaire seulement), `maj_le` compris (plafond « sans nouvelles ») ;
+//   finaliser  MP4 FINAL dans le dossier du travail (`<user>/<job>/film.mp4`) → bloc `video` (+ affiche) ; débit UNIQUE
+//              au livrable (tranche.ts : résultat sauvé avant le débit, jamais recalculé) ;
+//   abandonner travail retiré de la file (annulé) quand un délai arrête le module.
+// =============================================================================
+
+import type { Bloc, BlocVideo } from '../conversation/blocs.ts';
+import { PanneModule, type ContexteExecution, type Prealable, type ResultatModule } from '../mission-carte/execution.ts';
+import type { ClientMissionCarte } from '../mission-carte/port-supabase.ts';
+import { portStudioServeur, type ClientStudioServeur, type PortStudioServeur } from '../rendu/fileStudioServeur.ts';
+import { empreinteScenario, validerScenario, type ScenarioFilm } from '../../../../src/lib/studio/scenarioFilm.ts';
+import { optionsFilmDepuisScenario } from '../../../../src/lib/studio/filmsChat.ts';
+import type { IdentiteMission } from './identite.ts';
+import { lirePont } from './pontProjet.ts';
+import type { DelaisModuleLong, EtatTravail, ExecuteurLong } from './tranche.ts';
+
+export const INTERRUPTEUR_MISSION_FILM = 'COPILOT_MISSION_FILM';
+/** Seule la valeur exacte « actif » allume le film en mission. */
+export const missionFilmActive = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_MISSION_FILM) === 'actif';
+export const MODULE_FILM = 'M15' as const;
+/** Saisie de la mission qui porte le choix du devis : `{ empreinte: 'sf1-…', scenario: ScenarioFilm, conception_id?: uuid }`. */
+export const CLE_SAISIE_FILM = 'film_scenario';
+
+const JOUR = 24 * 3600_000;
+/** Délais du film (D-F3) : 7 jours au total ; 24 h « en cours » sans nouvelles (le worker coupe lui-même un travail à 18 h). */
+export const DELAIS_FILM: DelaisModuleLong = {
+  livraisonMaxMs: 7 * JOUR,
+  silenceMaxMs: JOUR,
+  service: 'machine de rendu',
+  phraseAttente: 'le film est calculé par la machine de rendu de Mimmoza (poste dédié) : il démarre dès qu’elle est allumée et libre ; aucun délai n’est garanti, remboursement automatique s’il n’est pas livré sous 7 jours.',
+};
+
+const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * Même règle que `cheminDuClient` de rendu/executeurs.ts (recopiée pour ne pas embarquer les exécutants de rendu dans la
+ * copie déployée de copilot-chat ; concordance testée) : chemin dans le dossier du client, sans remontée, ≤ 400 caractères.
+ */
+export function cheminDuClientFilm(chemin: unknown, userId: string): chemin is string {
+  return typeof chemin === 'string' && chemin.startsWith(`${userId}/`) && !chemin.includes('..') && chemin.length <= 400;
+}
+const estObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+export interface ChoixFilm { readonly scenario: ScenarioFilm; readonly empreinte: string; readonly conceptionId: string | null }
+
+/** Choix du devis lu SANS confiance dans les saisies de la mission. Pur. */
+export function lireChoixFilm(saisies: Readonly<Record<string, unknown>> | undefined): { ok: true; choix: ChoixFilm } | { ok: false; raison: string } {
+  const brut = saisies?.[CLE_SAISIE_FILM];
+  if (!estObj(brut)) return { ok: false, raison: 'scénario du film non choisi au devis' };
+  const v = validerScenario(brut.scenario);
+  if (!v.ok) return { ok: false, raison: `scénario du devis illisible : ${v.erreurs.join(' ; ')}`.slice(0, 300) };
+  if (v.corrections.length) return { ok: false, raison: 'scénario du devis modifié depuis le devis (corrections nécessaires)' };
+  const empreinte = empreinteScenario(v.scenario);
+  if (brut.empreinte !== empreinte) return { ok: false, raison: 'scénario du devis : empreinte différente de celle du devis' };
+  const c = brut.conception_id;
+  if (c !== undefined && c !== null && !(typeof c === 'string' && RE_UUID.test(c))) return { ok: false, raison: 'maquette du devis : identifiant de conception invalide' };
+  return { ok: true, choix: { scenario: v.scenario, empreinte, conceptionId: typeof c === 'string' ? c : null } };
+}
+
+/**
+ * Préalable de M15 (avant tout démarrage) : scénario choisi au devis, lisible et inchangé. Lève une PanneModule MOTIVÉE
+ * (rien de montré → remboursé), sinon rend le choix à l'exécutant (`ContexteExecution.prealable.film`). Pur.
+ */
+export const prealableFilm: Prealable = ({ saisies }) => {
+  const l = lireChoixFilm(saisies);
+  if (!l.ok) return Promise.reject(new PanneModule(`préalable de M15 : ${l.raison}`));
+  return Promise.resolve({ film: { scenario: l.choix.scenario, empreinte: l.choix.empreinte, conception_id: l.choix.conceptionId } });
+};
+
+const choixDuContexte = (c: ContexteExecution): ChoixFilm | null => {
+  const f = c.prealable?.film;
+  if (!estObj(f)) return null;
+  const l = lireChoixFilm({ [CLE_SAISIE_FILM]: { scenario: f.scenario, empreinte: f.empreinte, conception_id: f.conception_id } });
+  return l.ok ? l.choix : null;
+};
+
+/** Le résultat du worker est-il le FILM FINAL de CE travail ? (aperçu, chemin d'un autre travail ou d'un autre client → non) */
+export function filmFinalDuTravail(resultat: Readonly<Record<string, unknown>>, userId: string, travailId: string): { ok: true; video: string; affiche: string | null; dureeS: number | null; avertissements: string[] } | { ok: false; raison: string } {
+  if (resultat.qualite === 'apercu') return { ok: false, raison: 'la machine de rendu a rendu un APERÇU, pas le film final : rien n’est livré' };
+  const dossier = `${userId}/${travailId}/`;
+  const video = resultat.video_path;
+  if (!cheminDuClientFilm(video, userId) || !video.startsWith(dossier) || !/\.mp4$/i.test(video)) return { ok: false, raison: 'film final introuvable dans le dossier du travail' };
+  const a = resultat.poster_path;
+  const affiche = cheminDuClientFilm(a, userId) && a.startsWith(dossier) ? a : null;
+  const d = resultat.duree_s;
+  const dureeS = typeof d === 'number' && Number.isFinite(d) && d >= 0 && d <= 36_000 ? d : null;
+  const avertissements = Array.isArray(resultat.avertissements) ? resultat.avertissements.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, 300)).slice(0, 8) : [];
+  return { ok: true, video, affiche, dureeS, avertissements };
+}
+
+/** Exécutant long M15. Le port de la file est celui du serveur, au nom de l'identité de mission. */
+export function executeurFilm(a: {
+  readonly db: ClientMissionCarte; readonly identite: IdentiteMission; readonly port?: PortStudioServeur;
+}): ExecuteurLong {
+  const port = a.port ?? portStudioServeur(a.db as unknown as ClientStudioServeur, a.identite);
+  let dernier: { id: string; empreinte: string | null } | null = null;
+  return {
+    delais: DELAIS_FILM,
+    async enfiler(c: ContexteExecution, cle: string) {
+      const choix = choixDuContexte(c);
+      if (!choix) throw new PanneModule('scénario du devis non transmis à l’exécutant du film');
+      // Maquette à filmer : la conception du devis, sinon celle de la mission (pont), dans sa DERNIÈRE version enregistrée.
+      const conceptionId = choix.conceptionId ?? (await lirePont(a.db, a.identite)).conceptionId ?? null;
+      if (!conceptionId || !RE_UUID.test(conceptionId)) throw new PanneModule('aucune maquette à filmer : pas de conception rattachée à la mission');
+      const version = await port.derniereVersion(conceptionId);
+      if (!version) throw new PanneModule('aucune maquette à filmer : la conception n’a aucune version enregistrée dans l’Atelier 3D');
+      const options = { ...optionsFilmDepuisScenario(choix.scenario).options, scenario: choix.scenario };
+      const r = await port.deposerFilm({ conception: version, options, cle, titre: choix.scenario.titre });
+      return { travailId: r.job.id };
+    },
+    async lire(travailId: string): Promise<EtatTravail | null> {
+      const t = await port.lire(travailId);
+      if (!t) return null;
+      const sc = t.options && estObj(t.options.scenario) ? validerScenario(t.options.scenario) : null;
+      dernier = { id: travailId, empreinte: sc && sc.ok ? empreinteScenario(sc.scenario) : null };
+      return { statut: t.statut, progression: t.progression ?? null, etape: t.etape ?? null, erreur: t.erreur ?? null, resultat: t.resultat ?? null, majLe: t.maj_le ?? null };
+    },
+    finaliser(resultat) {
+      if (!dernier) return Promise.reject(new PanneModule('travail du film inconnu à la livraison'));
+      const f = filmFinalDuTravail(resultat, a.identite.userId, dernier.id);
+      if (!f.ok) return Promise.reject(new PanneModule(f.raison));
+      const video: BlocVideo = {
+        type: 'video', livrableId: `film-${dernier.id}`.slice(0, 120), titre: 'Film du projet', statut: 'pret',
+        media: { seau: 'studio-rendus', chemin: f.video }, ...(f.affiche ? { affiche: { seau: 'studio-rendus', chemin: f.affiche } } : {}),
+        ...(f.dureeS !== null ? { dureeS: f.dureeS } : {}), origine: { type: 'studio_job', id: dernier.id }, resume: 'Film final du projet (MP4).',
+      };
+      const md = ['### Film du projet', 'Film final rendu par la machine de rendu de Mimmoza (MP4).',
+        ...(f.avertissements.length ? ['', '**À savoir**', ...f.avertissements.map((x) => `- ${x}`)] : [])].join('\n');
+      const blocs: Bloc[] = [video, { type: 'texte', markdown: md, resume: 'Film final livré.' }];
+      return Promise.resolve({
+        blocs, artefacts: [`studio-rendus:${f.video}`],
+        donnees: { film: { travail_id: dernier.id, video_path: f.video, poster_path: f.affiche, duree_s: f.dureeS, empreinte_scenario: dernier.empreinte, qualite: 'finale' } },
+      } satisfies ResultatModule);
+    },
+    async abandonner(travailId: string, raison: string) {
+      return await port.annuler(travailId, raison);
+    },
+  };
+}
+
