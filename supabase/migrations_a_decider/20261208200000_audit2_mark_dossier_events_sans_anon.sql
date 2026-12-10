@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 10/12/2026 (mise en production n° 17, étape 5, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (MENAGE-1). Jamais de db push.
 -- =============================================================================
 -- AUDIT-PROD-2 / CORRECTIFS-AUDIT2-1 — Retirer EXECUTE à anon sur mark_copilot_parcel_dossier_events_read (À DÉCIDER).
 -- -----------------------------------------------------------------------------

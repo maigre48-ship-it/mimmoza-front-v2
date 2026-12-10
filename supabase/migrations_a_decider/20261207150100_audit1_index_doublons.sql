@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 08/12/2026 (mise en production n° 14, étape 5.4, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (MENAGE-1). Jamais de db push.
 -- =============================================================================
 -- AUDIT-PROD-1 (07/12/2026) — PROPOSITION NON APPLIQUÉE. Lint Supabase 0009 duplicate_index.
 -- Retour arrière : 20261207150100_audit1_index_doublons.rollback.sql (recréation à l'identique).

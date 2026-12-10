@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 08/12/2026 (mise en production n° 14, étape 5.1, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (MENAGE-1). Jamais de db push.
 -- =============================================================================
 -- MISSION-CARTE-3 — Grille de mission 2026-12-b : ouverture du dossier banque (M17) et de la brochure (M18)
 -- -----------------------------------------------------------------------------
