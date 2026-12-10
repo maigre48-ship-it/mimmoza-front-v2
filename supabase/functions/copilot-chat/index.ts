@@ -170,9 +170,16 @@ import { commandeImagePertinente, commandeImagesActive, executerOutilCommandeIma
 import { executerSyntheseUrbanisme, OUTIL_URBANISME, outilsUrbanisme, type SourcesUrbanisme, urbanismeActif, urbanismePertinent } from './agent/urbanisme.ts';
 // FAISABILITE-VARIANTES-1 : trois programmes chiffrés par le code, derrière COPILOT_VARIANTES_PROGRAMME=actif (éteint : TOOLS, golden et registre inchangés).
 import {
-  consigneTroisProgrammes, demandeTroisProgrammes, executerComparerProgrammes, OUTIL_VARIANTES_PROGRAMME, OUTILS_TROIS_PROGRAMMES, outilsVariantesProgramme,
+  consigneTroisProgrammes, demandeTroisProgrammes, OUTIL_VARIANTES_PROGRAMME, OUTILS_TROIS_PROGRAMMES, outilsVariantesProgramme,
   suiteTroisProgrammes, variantesProgrammeActif,
 } from './agent/variantes-programme.ts';
+// FAISA-VARIANTES-1 : l'exécuteur de comparer_trois_programmes RÉSOUT chaque entrée par sa provenance (règles lues par la
+// synthèse d'urbanisme du tour, sorties d'outils de lecture, messages de l'utilisateur) au lieu de croire le modèle.
+// Même nom dans ce fichier (le câblage reste celui de FAISABILITE-VARIANTES-1), seulement atteint interrupteur allumé.
+import {
+  AVIS_PROGRAMMES_REDIGES, CHAMP_SOURCES_TOUR, executerComparerProgrammesSources as executerComparerProgrammes, offreVariantes,
+  programmesCalculesAuTour, type SortieDuTour,
+} from './agent/variantes-sources.ts';
 import { chercherContourParcelle } from './agent/conception.ts';
 import { grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
@@ -12236,6 +12243,10 @@ async function runOrchestrator(params: {
   // perdre avec la pile. Sans cela, le texte partiel persisté citait des données
   // dont plus aucune ligne n'existait en base pour le tour suivant.
   const toolCallsLog: OrchestratorResult['toolCallsLog'] = params.toolCallsSink ?? [];
+  // FAISA-VARIANTES-1 (interrupteur COPILOT_VARIANTES_PROGRAMME ; éteint : rien n'est gardé) : sorties COMPLÈTES des
+  // outils du tour, seules sources admises (avec les messages de l'utilisateur) pour les entrées de comparer_trois_programmes.
+  const variantesSourcees = variantesProgrammeActif((k) => Deno.env.get(k));
+  const sortiesDuTour: SortieDuTour[] = [];
   const webStarted = new Map<string, { name: string; input: Record<string, unknown>; at: number }>();
   const onWebToolStart = (id: string, name: string, input: Record<string, unknown>) => {
     webStarted.set(id, { name, input, at: Date.now() });
@@ -12410,8 +12421,14 @@ async function runOrchestrator(params: {
         // compte rendu) ; studio_attendre reçoit le temps restant avant la synthèse. Valeurs du SERVEUR, jamais du modèle.
         const entreeOutil = tu.name === OUTIL_STUDIO_COMMANDE ? { ...tu.input, [CHAMP_APPEL]: tu.id }
           : tu.name === OUTIL_STUDIO_ATTENDRE ? { ...tu.input, [CHAMP_ECHEANCE]: Number.isFinite(echeance) ? Math.max(0, echeance - Date.now() - 5_000) : 25_000 }
+          // FAISA-VARIANTES-1 : sources du tour posées par le SERVEUR (écrasent tout champ homonyme venu du modèle).
+          : tu.name === OUTIL_VARIANTES_PROGRAMME && variantesSourcees ? { ...tu.input, [CHAMP_SOURCES_TOUR]: {
+            sorties: sortiesDuTour, offre: offreVariantes((k) => Deno.env.get(k)),
+            textes_utilisateur: params.messages.filter((m) => m.role === 'user').map((m) => extractText(m.content)),
+          } }
           : tu.input;
         const output = await executeTool(tu.name, entreeOutil, ctx, auth);
+        if (variantesSourcees) sortiesDuTour.push({ name: tu.name, output });
         const durationMs = Date.now() - started;
         // Le statut métier (not_configured, not_found…) n'est PAS une erreur
         // technique : on le transmet au LLM qui sait l'interpréter.
@@ -12727,6 +12744,13 @@ async function runOrchestrator(params: {
     console.warn('[copilot] variantes rédigées sans le Studio');
     sse.send({ type: 'token', delta: AVIS_VARIANTES_REDIGEES });
     finalText += AVIS_VARIANTES_REDIGEES;
+  }
+  // FAISA-VARIANTES-1 (interrupteur allumé seulement) : trois programmes demandés, outil non abouti, programmes RÉDIGÉS
+  // par l'assistant → signalés (jamais réécrits), comme la garde d'ORCH-3.
+  if (programmesAuTour && !programmesCalculesAuTour(toolCallsLog) && variantesRedigees(finalText)) {
+    console.warn('[copilot] programmes rédigés sans comparer_trois_programmes');
+    sse.send({ type: 'token', delta: AVIS_PROGRAMMES_REDIGES });
+    finalText += AVIS_PROGRAMMES_REDIGES;
   }
 
   // CHAT-QUALITE-1 : jamais « revenus non déclarés » dans le message enregistré (dossier pour une banque).
