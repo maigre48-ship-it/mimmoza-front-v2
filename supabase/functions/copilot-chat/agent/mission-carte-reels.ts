@@ -38,6 +38,8 @@ import {
   MENTION_SAISI, prealableM06, type ProgrammeHauteurSaisie,
   // PARCOURS-INTEGRATION-2 : programme tiré d'une hauteur / de niveaux LUS au règlement (chiffres de M03).
   MENTION_LU, type ProgrammeHauteurLue,
+  // MISSION-M06-1 (interrupteur COPILOT_MISSION_M06_QUESTION, éteint par défaut) : aucune règle chiffrée lue.
+  MENTION_DECLARE, TEXTE_M03_A_COMPLETER, m06QuestionActif, type ProgrammeReglesDeclarees,
 } from './mission-carte-saisie.ts';
 // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut) : chiffres lus et contrôle du programme.
 import { urbaChiffresActif } from './urbanisme.ts';
@@ -152,7 +154,34 @@ function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: str
   };
 }
 
-function m03(appeler: AppelerOutil, chiffres = false): Executeur {
+const fr2 = (v: number) => String(v).replace('.', ',');
+
+/**
+ * MISSION-M06-1 : M03 n'a lu AUCUNE règle chiffrée (aucune règle extraite avec une valeur, aucune enveloppe chiffrée,
+ * aucun chiffre lu par la lecture complémentaire). null si au moins une valeur est lue. Pur.
+ */
+export function aucuneRegleChiffree(d: Record<string, unknown>, chiffres: boolean): { motif: string; graphiques: string[] } | null {
+  const e = obj(d.enveloppe);
+  const regles = (Array.isArray(d.regles) ? d.regles : []).map(obj).filter((r) => nb(r.valeur) !== null);
+  const ch = chiffres ? chiffresDeDonnees(d.chiffres) : null;
+  const chLu = ch ? (['hauteur_max_m', 'niveaux_max', 'emprise_max_pct', 'recul_voie_m', 'recul_limites_m', 'cos', 'pleine_terre_pct'] as const).some((k) => ch[k] !== null) : false;
+  if (regles.length || chLu || ['emprise_max_m2', 'hauteur_max_m', 'niveaux', 'surface_plancher_brute_m2'].some((k) => nb(e[k]) !== null)) return null;
+  const lecture = obj(d.lecture_reglement);
+  const regime = tx(d.regime, 40);
+  const msg = tx(lecture.message, 160);
+  const motif = regime === 'rnu' ? 'commune au règlement national d’urbanisme (RNU) ou sans document publié : aucun règlement local lu, les règles nationales ne sont pas chiffrées par Mimmoza'
+    : regime === 'carte_communale' ? 'carte communale : zonage seul, règles nationales (RNU) non chiffrées par Mimmoza'
+    : lecture.statut === 'zonage_seul' ? `règlement écrit non lu${msg ? ` — ${msg}` : ''}`
+    : lecture.statut === 'aucun_document' ? `aucun document d’urbanisme lu${msg ? ` — ${msg}` : ''}`
+    : 'aucune valeur chiffrée extraite du règlement';
+  const graphiques = (Array.isArray(d.contraintes_graphiques) ? d.contraintes_graphiques : []).map(obj)
+    .filter((g) => g.statut === 'valeur_lue' && nb(obj(g.valeur).valeur) !== null)
+    .map((g) => `${tx(g.libelle, 60) ?? 'valeur'} : ${tx(obj(g.valeur).extrait, 30) ?? tx(g.texte, 30) ?? ''} (${fr2(nb(obj(g.valeur).valeur)!)} ${tx(obj(g.valeur).unite, 20) ?? ''}), ${tx(g.source, 90) ?? 'document graphique'}`.replace(/\s+/g, ' '))
+    .slice(0, 3);
+  return { motif, graphiques };
+}
+
+function m03(appeler: AppelerOutil, chiffres = false, question = false): Executeur {
   return async (c) => {
     const f = foncierDe(c);
     const s = await appeler('synthese_urbanisme', { cadastral_ref: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}) });
@@ -164,8 +193,16 @@ function m03(appeler: AppelerOutil, chiffres = false): Executeur {
     // les points non calculés sont alors listés dans le programme). Jamais de SDP sur une seule des deux règles.
     const sdp = (e.statut === 'calculee' || e.statut === 'partielle') && nb(e.emprise_max_m2) !== null && nb(e.hauteur_max_m) !== null
       ? nb(e.surface_plancher_brute_m2) : null;
+    // MISSION-M06-1 (interrupteur éteint : null) : livrable produit, mais vide de règles chiffrées → dit « à compléter ».
+    const vide = question ? aucuneRegleChiffree(d, chiffres) : null;
+    const blocVide = vide ? [texte([
+      `### ${TEXTE_M03_A_COMPLETER}`,
+      `**${TEXTE_M03_A_COMPLETER}.** La synthèse ci-dessus est produite, mais Mimmoza n’y a lu aucune règle chiffrée (hauteur, emprise, reculs) : ${vide.motif}.`,
+      vide.graphiques.length ? `\nValeur(s) lue(s) au document graphique, non reprises dans un calcul : ${vide.graphiques.join(' ; ')}.` : '',
+      `\nAucune hauteur ni emprise n’est supposée. Le programme (M06) vous demandera la hauteur (ou le nombre de niveaux) et l’emprise maximale lues dans votre règlement ; vos valeurs seront marquées « ${MENTION_DECLARE} ».`,
+    ].filter(Boolean).join('\n'), `${TEXTE_M03_A_COMPLETER} (${vide.motif.slice(0, 120)}).`)] : [];
     return {
-      blocs: [...blocs, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
+      blocs: [...blocs, ...blocVide, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
       artefacts: [`synthese_urbanisme:${f.idu}:${tx(d.date_consultation, 40) ?? 'sans-date'}`],
       donnees: {
         statut_global: tx(d.statut_global, 60), zone: tx(obj(d.zone).code, 40), sdp_brute_m2: sdp, enveloppe_statut: tx(e.statut, 20),
@@ -176,6 +213,8 @@ function m03(appeler: AppelerOutil, chiffres = false): Executeur {
         manquants: Array.isArray(e.manquants) ? (e.manquants as unknown[]).map((x) => tx(x, 200)).filter(Boolean).slice(0, 6) : [],
         // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES) : valeurs LUES (article, page) et `non_chiffres`.
         ...(chiffres && chiffresDeDonnees(d.chiffres) ? { chiffres: d.chiffres } : {}),
+        // MISSION-M06-1 : état transmis aux modules suivants (M06 pose sa question, M13 / M17 le rappellent).
+        ...(vide ? { a_completer: true, regles_chiffrees_lues: 0, motif_a_completer: vide.motif, valeurs_graphiques: vide.graphiques } : {}),
       },
     };
   };
@@ -246,10 +285,48 @@ export function plafondSaisiActif(lire: (k: string) => string | undefined = (k) 
   return lire('COPILOT_MISSION_PLAFOND_SAISI') === 'actif';
 }
 
+/**
+ * MISSION-M06-1 : programme tiré des règles DÉCLARÉES par l'utilisateur (aucune règle chiffrée lue par Mimmoza). Même
+ * moteur que M06 (SDP → SHAB → logements) ; présenté comme un plafond, valeurs marquées « déclarées, non vérifiées ».
+ */
+function m06Declare(c: ContexteExecution, f: Foncier, u: Record<string, unknown>, d: ProgrammeReglesDeclarees): ResultatModule {
+  const r = entreesDepuisProgramme({ sdpM2: d.sdp_m2, foncierEur: null });
+  const p = r.programme;
+  const hyps = r.hypotheses.filter((h) => h.cle === 'ratioShabSdp' || h.cle === 'surfaceMoyenneLogementM2');
+  const m01d = obj(c.livres.get('M01')?.donnees);
+  const bati = m01d.terrain_bati === true ? obj(m01d.bati) : null;
+  const md = [
+    `### Programme et faisabilité — règles ${MENTION_DECLARE}`,
+    bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
+    `> **Synthèse d’urbanisme (M03) : aucune règle chiffrée lue, à compléter**${d.motif_m03 ? ` (${d.motif_m03})` : ''}. Hauteur et emprise ci-dessous **${MENTION_DECLARE}** : à vérifier au règlement applicable (parcelle \`${f.idu}\`${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
+    '| Indicateur | Valeur | Formule |\n|---|---|---|',
+    `| Emprise au sol maximale | ${m2(d.emprise_m2)} | ${d.emprise_lu} — **${MENTION_DECLARE}** |`,
+    `| Hauteur / niveaux | ${d.niveaux} niveau(x) | ${d.hauteur_lu} — **${MENTION_DECLARE}** |`,
+    `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | emprise (${m2(d.emprise_m2)}) × ${d.niveaux} niveau(x) |`,
+    `| Surface habitable vendable (SHAB) | ${m2(p.shab_m2)} | SDP × ${String(p.ratio_shab_sdp).replace('.', ',')} |`,
+    `| Logements | au plus ${p.logements} | ⌊SHAB ÷ ${String(p.surface_moyenne_logement_m2).replace('.', ',')} m²⌋ |`,
+    `\n**À lire comme un plafond** : emprise × niveaux ${MENTION_DECLARE}, soit **au plus ${p.logements} logements** ; les règles non lues (reculs, prospects, pleine terre, stationnement, servitudes) peuvent le réduire fortement. Ce n’est ni un programme ni un projet dessiné.`,
+    hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${h.source}`).join('\n')}` : '',
+    `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
+  ].filter(Boolean).join('\n');
+  return {
+    blocs: [texte(md, `Plafond théorique avec des règles ${MENTION_DECLARE} : ${m2(p.sdp_m2)} de SDP, au plus ${p.logements} logements — pas un programme.`)],
+    artefacts: [`programme:${f.idu}:${Math.round(p.sdp_m2)}`],
+    donnees: {
+      sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, ...(bati ? { terrain_bati: true } : {}),
+      regles_declarees: true, mention_regles: MENTION_DECLARE, niveaux_declares: d.niveaux, hauteur_declaree_m: d.hauteur_m, emprise_declaree_m2: d.emprise_m2,
+      source_sdp: d.source, plafond_theorique: true, logements_au_plus: p.logements, m03_a_completer: true,
+    },
+  };
+}
+
 function m06(plafondSaisi = false, chiffres = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const u = obj(c.livres.get('M03')?.donnees);
+    // MISSION-M06-1 : règles déclarées (préalable, interrupteur COPILOT_MISSION_M06_QUESTION ; éteint : jamais présent).
+    const declare = (c.prealable?.programme_declare ?? null) as ProgrammeReglesDeclarees | null;
+    if (declare) return m06Declare(c, f, u, declare);
     // PARCOURS-MISSION-1 (PC-C) : programme tiré d'une hauteur / d'un nombre de niveaux SAISIS (préalable de M06).
     const saisi = (c.prealable?.programme_saisi ?? null) as ProgrammeHauteurSaisie | null;
     // PARCOURS-INTEGRATION-2 : programme tiré d'une hauteur / de niveaux LUS (préalable, interrupteur COPILOT_URBA_CHIFFRES).
@@ -378,6 +455,8 @@ function m13(): Executeur {
             ? `Prix de vente : ${retenu.libelle ?? 'moyenne départementale ECLN'}, ${String(Math.round(prix))} €/m² TTC hors parking (${retenu.perimetre}, appartements neufs réservés, SDES) — aucune vente de neuf exploitable autour du terrain ; converti en HT par le moteur ; remplacez-le par votre prix au configurateur.`
             : `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB${retenu && retenu.perimetre !== '2 km, 24 mois' ? ` (périmètre élargi : ${retenu.perimetre})` : ''}, tenu pour TTC ([H]) et converti en HT par le moteur.`,
         ...(obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? [`Programme calculé avec une hauteur ${MENTION_SAISI} (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x)) : le PLU lu n’en donne pas.`] : []),
+        // MISSION-M06-1 : jamais présent interrupteur éteint.
+        ...(obj(c.livres.get('M06')?.donnees).regles_declarees === true ? [`Programme calculé avec une hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et une emprise ${MENTION_DECLARE} : aucune règle chiffrée lue par Mimmoza (M03 à compléter).`] : []),
         ...(obj(c.livres.get('M06')?.donnees).programme_confirme === true
           ? [`Terrain déjà construit — projet confirmé par l’utilisateur : ${String(obj(c.livres.get('M06')?.donnees).projet_libelle ?? 'programme saisi')}, ${m2(sdp)} de SDP.`]
           : obj(c.livres.get('M06')?.donnees).terrain_bati === true ? ['Terrain déjà construit : bilan calculé sur le plafond théorique d’un terrain nu, pas sur un projet.'] : []),
@@ -425,11 +504,13 @@ export interface OptionsExecuteursReels {
   readonly plafondSaisi?: boolean;
   /** PARCOURS-INTEGRATION-2 : défaut = interrupteur COPILOT_URBA_CHIFFRES (éteint). */
   readonly urbaChiffres?: boolean;
+  /** MISSION-M06-1 : défaut = interrupteur COPILOT_MISSION_M06_QUESTION (éteint). */
+  readonly m06Question?: boolean;
 }
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13() };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13() };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   const tous: Executeurs = { ...executeursDocuments(), ...ext, ...base };
@@ -442,10 +523,12 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
  * PARCOURS-MISSION-1 : M06 demande la hauteur / les niveaux quand le PLU ne les donne pas (PC-C) ; M13 se replie sur la
  * moyenne départementale ECLN si `repliEcln` (PC-B, D-1) avant de demander le prix.
  */
-export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
+export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
   // PARCOURS-INTEGRATION-2 : M06 utilise la hauteur / les niveaux LUS (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut).
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  return { M06: chiffres ? prealableM06({ chiffres: true }) : prealableM06(), M13: prealableM13({ appeler, ...(o.repliEcln ? { repliEcln: true } : {}) }) };
+  // MISSION-M06-1 : question quand aucune règle chiffrée n'est lue (interrupteur COPILOT_MISSION_M06_QUESTION, éteint par défaut).
+  const question = o.m06Question ?? m06QuestionActif();
+  return { M06: question ? prealableM06({ ...(chiffres ? { chiffres: true } : {}), question: true }) : chiffres ? prealableM06({ chiffres: true }) : prealableM06(), M13: prealableM13({ appeler, ...(o.repliEcln ? { repliEcln: true } : {}) }) };
 }
 
 /**

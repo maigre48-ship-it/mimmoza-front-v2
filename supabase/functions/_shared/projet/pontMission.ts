@@ -726,6 +726,14 @@ export function demandeDossierProjetDepuisMission(s: SortiesMission, o: { readon
     urbanisme = { ...(urbanisme ?? {}), niveaux: saisis };
     notes.push(`Niveaux transmis au moteur : ${saisis}, SAISIS par l’utilisateur (le règlement lu ne donne pas de hauteur).`);
   }
+  // MISSION-M06-1 (interrupteur COPILOT_MISSION_M06_QUESTION ; éteint : jamais présent) : aucune règle chiffrée lue,
+  // hauteur et emprise DÉCLARÉES par l'utilisateur, non vérifiées.
+  const nvDecl = m06!.regles_declarees === true ? ent(m06!.niveaux_declares, 1, 61) : null;
+  if (nvDecl !== null) {
+    const empDecl = pos(m06!.emprise_declaree_m2);
+    urbanisme = { ...(urbanisme ?? {}), niveaux: nvDecl, ...(empDecl !== null ? { emprise_max_m2: empDecl } : {}) };
+    notes.push(`Niveaux (${nvDecl}) et emprise${empDecl !== null ? ` (${empDecl} m²)` : ''} transmis au moteur : DÉCLARÉS par l’utilisateur, non vérifiés (aucune règle chiffrée lue).`);
+  }
   // PARCOURS-INTEGRATION-2 : valeurs LUES de M03 (hauteur, niveaux, emprise, reculs) dans les champs du contrat
   // `mimmoza.programme-mission` v1 (le validateur du Studio refuse toute autre clé) ; seulement ce qui manque.
   if (o.chiffres) {

@@ -245,8 +245,8 @@ export const CLE_REPRISE_MISSION = 'mission_carte_reprise';
 export function consigneRepriseMission(r: ReponseMission): string {
   return [
     '# RÉPONSE À UNE MISSION EN ATTENTE (détectée par le serveur)',
-    `L’utilisateur répond à la question de la mission à la carte en attente (${r.champ === CHAMP_PRIX_SAISI ? 'prix de vente HT du neuf' : r.champ === CHAMP_HAUTEUR_SAISIE ? 'hauteur ou nombre de niveaux du projet' : 'précision du projet sur un terrain déjà bâti'}, ${r.origine === 'carte' ? 'saisie sur la carte' : 'dans son message'}). ` +
-      `Appelle \`mission_carte\` avec operation « valider » : le serveur lit la réponse et reprend la mission (${r.champ === CHAMP_HAUTEUR_SAISIE ? 'programme, bilan, puis documents' : 'bilan, puis dossier banque'}).`,
+    `L’utilisateur répond à la question de la mission à la carte en attente (${r.champ === CHAMP_PRIX_SAISI ? 'prix de vente HT du neuf' : r.champ === CHAMP_HAUTEUR_SAISIE ? 'hauteur ou nombre de niveaux du projet' : r.champ === CHAMP_REGLES_DECLAREES ? 'hauteur ou niveaux et emprise maximale déclarées (ou « je ne sais pas »)' : 'précision du projet sur un terrain déjà bâti'}, ${r.origine === 'carte' ? 'saisie sur la carte' : 'dans son message'}). ` +
+      `Appelle \`mission_carte\` avec operation « valider » : le serveur lit la réponse et reprend la mission (${r.champ === CHAMP_HAUTEUR_SAISIE || r.champ === CHAMP_REGLES_DECLAREES ? 'programme, bilan, puis documents' : 'bilan, puis dossier banque'}).`,
     '- Ne recalcule rien et n’annonce aucun montant qui ne vient pas de l’outil.',
   ].join('\n');
 }
@@ -317,20 +317,22 @@ export function programmeConfirme<R extends { readonly blocs: readonly unknown[]
 /** Réponse attendue par une mission en attente, lue côté serveur. `valeur` null : réponse illisible (question reposée). */
 export interface ReponseMission {
   readonly champ: string;
-  readonly valeur: number | ProjetBati | HauteurSaisie | null;
+  readonly valeur: number | ProjetBati | HauteurSaisie | ReglesDeclarees | null;
   readonly origine: 'carte' | 'chat';
   /** Identifiant de la mission visée par la carte (cle_mission) ; absent pour une réponse dans le chat. */
   readonly missionCle?: string;
 }
 
 /** Valeur d'un champ lue dans un texte. */
-export function valeurDuChamp(champ: string, texte: string): number | ProjetBati | HauteurSaisie | null {
+export function valeurDuChamp(champ: string, texte: string): number | ProjetBati | HauteurSaisie | ReglesDeclarees | null {
   if (champ === CHAMP_PRIX_SAISI) {
     const v = lirePrixSaisi(texte) ?? (/^\s*\d[\d\s.]*(?:,\d+)?\s*$/.test(texte) && !/ttc/i.test(texte) ? Number(texte.replace(/[\s.]/g, '').replace(',', '.')) : null);
     return v !== null && v >= 1000 && v <= 50000 ? Math.round(v) : null;
   }
   if (champ === CHAMP_PROJET_BATI) return lireProjetBati(texte);
   if (champ === CHAMP_HAUTEUR_SAISIE) return lireHauteurSaisie(texte);
+  // MISSION-M06-1 : champ posé seulement interrupteur COPILOT_MISSION_M06_QUESTION allumé.
+  if (champ === CHAMP_REGLES_DECLAREES) return lireReglesDeclarees(texte);
   return null;
 }
 
@@ -378,9 +380,13 @@ export async function repriseDuTour(p: {
   const projet = lireProjetBati(p.message);
   // PARCOURS-MISSION-1 (PC-C) : hauteur ou nombre de niveaux (« 12 m », « 4 niveaux », « R+3 »).
   const hauteur = lireHauteurSaisie(p.message);
-  if (prix === null && projet === null && hauteur === null) return null;
+  // MISSION-M06-1 (COPILOT_MISSION_M06_QUESTION, éteint : null, comportement d'avant) : hauteur ET emprise, ou « je ne sais pas ».
+  const regles = m06QuestionActif(p.lire) ? lireReglesDeclarees(p.message) : null;
+  if (prix === null && projet === null && hauteur === null && regles === null) return null;
   const attente = await p.lireAttente();
   if (!attente) return null;
+  // Réponse incomplète (hauteur sans emprise) : valeur null → la question est reposée, rien n'est repris.
+  if (attente.champ === CHAMP_REGLES_DECLAREES && m06QuestionActif(p.lire) && (regles !== null || hauteur !== null)) return { champ: attente.champ, valeur: regles, origine: 'chat' };
   if (attente.champ === CHAMP_PRIX_SAISI && prix !== null) return { champ: attente.champ, valeur: prix, origine: 'chat' };
   if (attente.champ === CHAMP_PROJET_BATI && projet !== null) return { champ: attente.champ, valeur: projet, origine: 'chat' };
   if (attente.champ === CHAMP_HAUTEUR_SAISIE && hauteur !== null) return { champ: attente.champ, valeur: hauteur, origine: 'chat' };
@@ -473,12 +479,14 @@ export const MENTION_LU = 'lue au règlement';
  *  · sinon SaisieRequise : la mission attend la hauteur (M06 et ses dépendants non démarrés) au lieu d'un arrêt.
  * Emprise inconnue, hauteur lue, ou SDP déjà calculée : rien (M06 se comporte comme avant). Aucune hauteur supposée.
  */
-export function prealableM06(o: { readonly chiffres?: boolean } = {}): Prealable {
+export function prealableM06(o: { readonly chiffres?: boolean; readonly question?: boolean } = {}): Prealable {
   return (c) => Promise.resolve().then(() => {
     const u = obj(c.livres.get('M03')?.donnees);
     if (!c.livres.has('M03')) return undefined;
     const sdp = nb(u.sdp_brute_m2);
     if (sdp !== null && sdp > 0) return undefined;
+    // MISSION-M06-1 (interrupteur COPILOT_MISSION_M06_QUESTION, éteint : jamais atteint) : M03 n'a lu AUCUNE règle chiffrée.
+    if (o.question && u.a_completer === true) return reglesDeclareesOuQuestion(c, u);
     // PARCOURS-INTEGRATION-2 : valeurs LUES transmises par M03 (interrupteur COPILOT_URBA_CHIFFRES ; éteint : null).
     const ch = o.chiffres ? chiffresDeDonnees(u.chiffres) : null;
     const empLue = ch && !((nb(u.emprise_max_m2) ?? 0) > 0) ? empriseDepuisChiffres(ch, nb(u.surface_terrain_m2)) : null;
@@ -510,4 +518,122 @@ export function prealableM06(o: { readonly chiffres?: boolean } = {}): Prealable
       explication: `La synthèse d’urbanisme${typeof u.zone === 'string' ? ` (zone ${u.zone})` : ''} chiffre une emprise plafond de ${m2(emprise)}, mais aucune hauteur maximale ni aucun nombre de niveaux n’a été lu dans le règlement${manque.length ? ` (non lus : ${manque.join(' ; ')})` : ''}.${nonLu ? ` Motif lu : ${nonLu.raison}${nonLu.article || nonLu.page !== null ? ` (${[nonLu.article, nonLu.page !== null ? `p. ${nonLu.page}` : null].filter(Boolean).join(', ')})` : ''}.` : ''} Aucune hauteur n’est supposée. Répondez par exemple « 12 m », « 4 niveaux » ou « R+3 » : le programme sera calculé avec votre réponse, marquée « ${MENTION_SAISI} », puis le bilan et les documents reprendront. Vérifiez la hauteur au règlement (article sur la hauteur des constructions).`,
     });
   });
+}
+
+// ── MISSION-M06-1 (recommandation retenue par Albé le 09/12) : M06 pose une question quand aucune règle chiffrée n'est lue ──
+// Banc élargi PARCOURS-BANC-4 (règlement non collecté, RNU, carte communale) : M06 tombait en panne sans rien demander.
+// Interrupteur COPILOT_MISSION_M06_QUESTION=actif (ÉTEINT par défaut ; éteint : rien de ce qui suit n'est atteint, la
+// mission est identique à l'octet près). Allumé :
+//  · M03 reste livré mais affiche « aucune règle chiffrée lue — à compléter » (`a_completer`, transmis aux modules suivants) ;
+//  · M06 demande la hauteur (ou le nombre de niveaux) ET l'emprise maximale lues par l'utilisateur dans son règlement ;
+//    ses valeurs sont marquées « déclarées par l’utilisateur, non vérifiées » ; « je ne sais pas » → M06 remboursé avec
+//    sa raison, la mission continue avec ce qui ne dépend pas de M06. Aucune hauteur ni emprise n'est jamais supposée.
+
+/** Interrupteur de MISSION-M06-1 (seule la valeur exacte « actif » l'allume). */
+export function m06QuestionActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
+  return lire('COPILOT_MISSION_M06_QUESTION') === 'actif';
+}
+
+export const CHAMP_REGLES_DECLAREES = 'regles_m06_declarees';
+export const MENTION_DECLARE = 'déclarées par l’utilisateur, non vérifiées';
+export const TEXTE_M03_A_COMPLETER = 'Aucune règle chiffrée lue — à compléter';
+export const QUESTION_REGLES_M06 = 'Mimmoza n’a lu aucune règle chiffrée pour ce terrain : quelle hauteur maximale (en mètres) ou quel nombre de niveaux, et quelle emprise au sol maximale (en % du terrain ou en m²) lisez-vous dans votre règlement ? Vous pouvez aussi répondre « je ne sais pas ».';
+export const EXEMPLE_REGLES_M06 = '« R+2, emprise 40 % », « 9 m et 300 m² d’emprise », « je ne sais pas »';
+
+/** Emprise au sol déclarée : en % du terrain OU en m² (jamais les deux), telle que lue. */
+export interface EmpriseDeclaree { readonly pct: number | null; readonly m2: number | null; readonly lu: string }
+/** Réponse à la question de M06 : valeurs déclarées, ou « je ne sais pas ». */
+export type ReglesDeclarees =
+  | { readonly inconnu: true }
+  | { readonly inconnu: false; readonly hauteur: HauteurSaisie; readonly emprise: EmpriseDeclaree };
+
+const RE_NE_SAIT_PAS = /\b(?:je ne sais pas|je sais pas|sais pas|ne sait pas|je ne le sais pas|aucune idee|je n'en sais rien|je ne connais pas|on ne sait pas|inconnue?s?)\b/;
+const fr = (v: number) => String(v).replace('.', ',');
+
+/**
+ * Lit la réponse à la question de M06 (pur). « je ne sais pas » (sans aucune valeur) → `{ inconnu: true }` ; hauteur ou
+ * niveaux (mêmes conventions que lireHauteurSaisie) ET emprise (« 40 % », « CES 0,4 », « 300 m² ») → valeurs ; sinon
+ * null (réponse incomplète ou ambiguë : la question est reposée). Plusieurs pourcentages : seul celui qui suit « emprise »
+ * ou « CES » est retenu ; sinon null. Bornes : emprise 1 à 100 %, 1 à 1 000 000 m².
+ */
+export function lireReglesDeclarees(message: string | null | undefined): ReglesDeclarees | null {
+  if (typeof message !== 'string' || message.includes('```mimmoza-')) return null;
+  const t = normaliser(message).replace(/m²/g, 'm2');
+  const hauteur = lireHauteurSaisie(message);
+  let emprise: EmpriseDeclaree | null = null;
+  const ces = /\bces\s*(?:de\s*|=\s*|:\s*)?(0[.,]\d{1,3}|1(?:[.,]0+)?)\b/.exec(t);
+  const pcts = [...t.matchAll(/(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|pour\s*cent|pourcents?)/g)];
+  const pctEmprise = [...t.matchAll(/(?:emprise|ces)[^0-9%]{0,30}(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|pour\s*cent|pourcents?)/g)];
+  const m2s = [...t.matchAll(/(\d{1,3}(?:[ .]\d{3})+|\d{1,7})(?:,(\d{1,2}))?\s*(?:m2|metres?\s*carres?)/g)];
+  if (ces) {
+    const v = Math.round(Number(ces[1].replace(',', '.')) * 10000) / 100;
+    emprise = { pct: v, m2: null, lu: `CES ${ces[1]}, soit ${fr(v)} % du terrain` };
+  } else if (pcts.length === 1 || pctEmprise.length === 1) {
+    const brut = pctEmprise.length === 1 ? pctEmprise[0][1] : pcts[0][1];
+    const v = Number(brut.replace(',', '.'));
+    emprise = { pct: v, m2: null, lu: `${fr(v)} % du terrain` };
+  } else if (pcts.length === 0 && m2s.length === 1) {
+    const v = Number(m2s[0][1].replace(/[ .]/g, '')) + (m2s[0][2] ? Number(`0.${m2s[0][2]}`) : 0);
+    emprise = { pct: null, m2: v, lu: `${fr(v)} m²` };
+  }
+  if (emprise && ((emprise.pct !== null && (emprise.pct < 1 || emprise.pct > 100)) || (emprise.m2 !== null && (emprise.m2 < 1 || emprise.m2 > 1_000_000)))) return null;
+  if (hauteur && emprise) return { inconnu: false, hauteur, emprise };
+  if (!hauteur && !emprise && pcts.length === 0 && m2s.length === 0 && RE_NE_SAIT_PAS.test(t)) return { inconnu: true };
+  return null;
+}
+
+/** Réponse relue dans les données de reprise (objet JSON) ; null si absente ou illisible. */
+function reglesDesSaisies(v: unknown): ReglesDeclarees | null {
+  const o = obj(v);
+  if (o.inconnu === true) return { inconnu: true };
+  if (o.inconnu !== false) return null;
+  const h = hauteurDesSaisies(o.hauteur);
+  const e = obj(o.emprise);
+  const pct = nb(e.pct), m = nb(e.m2);
+  if (!h || typeof e.lu !== 'string' || (pct === null) === (m === null)) return null;
+  if ((pct !== null && (pct < 1 || pct > 100)) || (m !== null && (m < 1 || m > 1_000_000))) return null;
+  return { inconnu: false, hauteur: h, emprise: { pct, m2: m, lu: e.lu } };
+}
+
+/** Programme tiré des règles DÉCLARÉES (aucune règle chiffrée lue) : SDP = emprise déclarée × niveaux déclarés. */
+export interface ProgrammeReglesDeclarees {
+  readonly sdp_m2: number;
+  readonly emprise_m2: number;
+  readonly emprise_lu: string;
+  readonly niveaux: number;
+  readonly hauteur_m: number | null;
+  readonly hauteur_lu: string;
+  readonly surface_terrain_m2: number | null;
+  readonly motif_m03: string | null;
+  readonly source: string;
+}
+
+type ContextePrealable = Parameters<Prealable>[0];
+
+/** Préalable de M06 quand M03 n'a lu aucune règle chiffrée (interrupteur allumé) : valeurs déclarées, panne motivée, ou question. */
+function reglesDeclareesOuQuestion(c: ContextePrealable, u: Obj): Readonly<Record<string, unknown>> {
+  const r = reglesDesSaisies(c.saisies[CHAMP_REGLES_DECLAREES]);
+  const motif = typeof u.motif_a_completer === 'string' ? u.motif_a_completer : null;
+  const terrain = nb(u.surface_terrain_m2) ?? nb(obj(c.livres.get('M01')?.donnees).contenance_m2);
+  if (r?.inconnu) {
+    throw new PanneModule(`aucune règle chiffrée lue par Mimmoza${motif ? ` (${motif})` : ''} et règles non connues de l’utilisateur (« je ne sais pas ») : programme non calculé, aucune hauteur ni emprise n’est supposée ; les modules qui ne dépendent pas du programme continuent`);
+  }
+  const graphiques = (Array.isArray(u.valeurs_graphiques) ? (u.valeurs_graphiques as unknown[]) : []).filter((x): x is string => typeof x === 'string').slice(0, 3);
+  const question = (precision: string) => new SaisieRequise({
+    code: c.ligne.code, champ: CHAMP_REGLES_DECLAREES, question: QUESTION_REGLES_M06,
+    explication: `${precision}La synthèse d’urbanisme (M03) n’a lu aucune règle chiffrée pour ce terrain${typeof u.zone === 'string' ? ` (zone ${u.zone})` : ''} : à compléter${motif ? ` (${motif})` : ''}.` +
+      (graphiques.length ? ` Valeur(s) lue(s) au document graphique, non reprises dans un calcul : ${graphiques.join(' ; ')}.` : '') +
+      ` Aucune hauteur ni emprise n’est supposée. Répondez par exemple ${EXEMPLE_REGLES_M06} : le programme sera calculé avec vos valeurs, marquées « ${MENTION_DECLARE} », puis le bilan et les documents reprendront. Si vous répondez « je ne sais pas », le programme (M06) est remboursé et la mission continue avec les modules qui n’en dépendent pas.`,
+  });
+  if (!r) throw question('');
+  const emprise = r.emprise.m2 ?? (r.emprise.pct !== null && terrain !== null && terrain > 0 ? Math.round((terrain * r.emprise.pct) / 100) : null);
+  if (emprise === null) throw question('Emprise déclarée en % mais surface du terrain inconnue : donnez-la en m². ');
+  if (terrain !== null && emprise > terrain) throw question(`Emprise déclarée (${m2(emprise)}) supérieure à la surface du terrain (${m2(terrain)}) : vérifiez-la. `);
+  const programme: ProgrammeReglesDeclarees = {
+    sdp_m2: Math.round(emprise * r.hauteur.niveaux), emprise_m2: emprise,
+    emprise_lu: r.emprise.m2 !== null ? r.emprise.lu : `${r.emprise.lu} de ${m2(terrain!)}, soit ${m2(emprise)}`,
+    niveaux: r.hauteur.niveaux, hauteur_m: r.hauteur.hauteurM, hauteur_lu: r.hauteur.lu, surface_terrain_m2: terrain, motif_m03: motif,
+    source: `emprise ${m2(emprise)} × ${r.hauteur.niveaux} niveau(x) — hauteur et emprise ${MENTION_DECLARE} (aucune règle chiffrée lue par Mimmoza)`,
+  };
+  return { programme_declare: programme };
 }
