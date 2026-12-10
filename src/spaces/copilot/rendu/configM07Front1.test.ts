@@ -18,7 +18,7 @@
 import { test } from 'node:test';
 import * as na from 'node:assert/strict';
 import * as module from 'node:module';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const RACINE_SHARED = new URL('../../../../supabase/functions/_shared/', import.meta.url).href;
 module.registerHooks({
@@ -79,6 +79,8 @@ const texte = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g,
 const ligneModule = (html: string, code: string) => html.match(new RegExp(`<li class="mzr-config__module mzr-config__module--(\\w+)"><input id="[^"]*-${code}"[\\s\\S]*?</li>`));
 const AVANT = (nom: string) => readFileSync(new URL(`./__fixtures__/config-m07-front-1/${nom}.html`, import.meta.url), 'utf8');
 const LIBELLE_M07 = 'Conception 3D, plans, IFC et DPGF par le moteur';
+/** Rendus gardés pour l'aperçu visuel facultatif (CONFIG_M07_APERCU, dernier test). */
+const APERCUS = new Map<string, string>();
 
 // ── Outil `mission_carte` réel (mêmes dépendances que copilot-chat/agent/mission-m07.test.ts) ─────────────────────
 const T0 = Date.UTC(2026, 11, 9, 15, 0, 0);
@@ -145,6 +147,7 @@ test('bloc 2026-12-c réel, M07 seul : M07 « disponible », coché, 490 jetons 
   na.equal(grilleAJour(bloc), false);
   na.equal(etatOffre('M07').etat, 'bientot');
   const html = rendreConfig(bloc);
+  APERCUS.set('1-configurateur-m07-seul-1260', html);
   na.doesNotMatch(html, /La grille de prix a changé/);
   const m07 = ligneModule(html, 'M07');
   na.ok(m07, 'ligne M07');
@@ -177,6 +180,7 @@ test('bloc 2026-12-c réel, pack Faisabilité + M07 : total 1 680 jetons, écono
   na.equal(bloc.versionGrille, VERSION_GRILLE_M07);
   na.equal(devis.total_jetons, 1680);
   const html = rendreConfig(bloc);
+  APERCUS.set('2-configurateur-faisabilite-m07-1680', html);
   na.doesNotMatch(html, /La grille de prix a changé/);
   na.match(html, /<strong>Total : 1\u202f680 jetons<\/strong>/);
   na.match(texte(html), /Pack Faisabilité : [\d ]+ jetons d’économie/);
@@ -191,6 +195,7 @@ test('bloc 2026-12-c réel, serveur pas prêt : M07 « Impossible ici » avec la
   const { bloc } = await blocOutil({ operation: 'devis', modules: ['M07'] }, { sans: ['COPILOT_MISSION_MOTEUR_DOSSIER'] });
   na.equal(bloc.versionGrille, VERSION_GRILLE_M07);
   const html = rendreConfig(bloc);
+  APERCUS.set('3-configurateur-m07-impossible-ici', html);
   na.doesNotMatch(html, /La grille de prix a changé/);
   const m07 = ligneModule(html, 'M07')!;
   na.equal(m07[1], 'impossible');
@@ -291,6 +296,7 @@ test('chaîne réelle Ascain : « en attente du moteur », puis second bilan + c
   na.match(texte(hAttente), /M07 Conception 3D, plans, IFC et DPGF par le moteur En attente/);
   na.doesNotMatch(hAttente, /Retenir ce bilan/);
   na.doesNotMatch(hAttente, /mzr-repli/);
+  APERCUS.set('4-mission-en-attente-du-moteur', hAttente);
 
   // Le moteur SIMULÉ rend la sortie réelle figée de PARCOURS-MOTEUR-1.
   const job = x.t.moteur_jobs[0];
@@ -306,6 +312,7 @@ test('chaîne réelle Ascain : « en attente du moteur », puis second bilan + c
 
   envois.length = 0;
   const html = rendreBlocs(blocs);
+  APERCUS.set('5-second-bilan-gabarit-retenir', html);
   const t = texte(html);
   // Second bilan (synthèse) avec l'avertissement du gabarit et la DPGF du moteur.
   na.match(t, /Gabarit du moteur : 3 dépassement\(s\) à vérifier par un professionnel/);
@@ -333,4 +340,16 @@ test('chaîne réelle Ascain : « en attente du moteur », puis second bilan + c
 
   // Récapitulatif de fin de mission (même message de tâche de fond) : valide et rendu sans bloc de repli.
   na.doesNotMatch(rendreBlocs(valides(blocsDeLIssue(r3, x.port, CLE).blocs)), /mzr-repli/);
+});
+
+// ── Aperçu visuel FACULTATIF (essai d'Albé) : CONFIG_M07_APERCU=<dossier> écrit une page HTML autonome par rendu ci-dessus,
+// avec les feuilles du rendu (rendu.css, configurateur.css). Sans la variable : rien n'est écrit (test sauté).
+test('aperçu visuel facultatif (CONFIG_M07_APERCU)', { skip: !process.env.CONFIG_M07_APERCU }, () => {
+  const dossier = process.env.CONFIG_M07_APERCU!;
+  mkdirSync(dossier, { recursive: true });
+  const css = ['./rendu.css', './composants/configurateur.css'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+  na.equal(APERCUS.size, 5);
+  for (const [nom, html] of APERCUS) {
+    writeFileSync(`${dossier}/${nom}.html`, `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>CONFIG-M07-FRONT-1 — ${nom}</title><style>${css}\nbody{font-family:system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 16px}</style></head><body><p><em>Aperçu de test (rendu serveur React, données des tests de mission-m07-1) — ${nom}</em></p>${html}</body></html>`);
+  }
 });
