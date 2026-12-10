@@ -21,6 +21,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { lireEvolutionPopulationSocioeco } from "../_shared/insee/evolutionPopulation.ts";
+import { codeCommuneDvf, communeParente, estArrondissementPlm, premierInseeValide, retenirCommune, reverseGeoApi } from "../_shared/commune/resolution.ts";
 
 // Fenêtre temporelle de la requête DVF principale.
 // Voir le commentaire dans fetchDvfFromSupabase : sans elle, la période
@@ -34,7 +35,7 @@ const DVF_FENETRE_MOIS = 24;
 type ProjectType = 'logement' | 'commerce' | 'bureaux' | 'hotel' | 'residence_etudiante' | 'ehpad';
 type Coverage = 'ok' | 'no_data' | 'partial' | 'error';
 
-const VERSION = "1.3.24";
+const VERSION = "1.3.25"; // COMMUNE-RESOLUTION-3 : code INSEE transmis prioritaire, repli hors ligne, code DVF
 const GEO_API_BASE = "https://geo.api.gouv.fr";
 const OVERPASS_ENDPOINTS = [
   "https://overpass.kumi.systems/api/interpreter",
@@ -403,22 +404,22 @@ interface CommuneInfo {
   population: number | null;
 }
 
-async function resolveCommune(lat: number, lon: number): Promise<CommuneInfo | null> {
-  try {
-    const url = `${GEO_API_BASE}/communes?lat=${lat}&lon=${lon}&fields=code,nom,departement,region,population&limit=1`;
-    const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data?.length) return null;
-    const c = data[0];
-    return {
-      code_insee: c.code,
-      nom: c.nom,
-      departement: c.departement?.code,
-      region: c.region?.nom,
-      population: c.population,
-    };
-  } catch { return null; }
+// COMMUNE-RESOLUTION-3 — AVANT : seul le reverse geo.api comptait ; le code INSEE du payload était IGNORÉ, et
+// geo.api muet → commune null → étude vide partout. Désormais le code transmis valide fait foi (même règle que
+// market-study-investisseur-v1 et risk-study-v1, _shared/commune/resolution.ts) ; sans réponse de geo.api, repli
+// hors ligne { code_insee, departement } (département sur 3 chiffres outre-mer, 2A / 2B en Corse).
+async function resolveCommune(lat: number, lon: number, inseeConnu: string | null = null): Promise<CommuneInfo | null> {
+  const reverse = await reverseGeoApi(lat, lon, (url) => fetch(url, { signal: AbortSignal.timeout(4000) }), GEO_API_BASE);
+  const retenue = retenirCommune(inseeConnu, reverse);
+  if (!retenue) return null;
+  if (retenue.source === 'hors_ligne') console.warn(`[Commune] geo.api injoignable → repli hors ligne INSEE ${retenue.code_insee}`);
+  return {
+    code_insee: retenue.code_insee,
+    nom: retenue.nom,
+    departement: retenue.departement,
+    region: retenue.region,
+    population: retenue.population,
+  };
 }
 
 // ============================================================================
@@ -462,16 +463,12 @@ async function fetchDvfFromSupabase(dept: string | null, communeNom: string | nu
     const supabase = getSupabaseClient();
     const HORIZON_MOIS = 12;
 
-    // Conversion code INSEE arrondissement → code_commune DVF (vérifié en base).
-    // Paris 75116→116 | Lyon 69386→386 | Marseille 13216→216
-    let dvfCommuneCode: string | null = null;
-    if (codeInsee && codeInsee.length === 5) {
-      const dep = codeInsee.substring(0, 2);
-      if (dep === "75") dvfCommuneCode = "1" + codeInsee.substring(3);
-      else if (dep === "69") dvfCommuneCode = "3" + codeInsee.substring(3);
-      else if (dep === "13") dvfCommuneCode = "2" + codeInsee.substring(3);
-      else dvfCommuneCode = codeInsee; // commune normale : code_commune = INSEE
-    }
+    // Conversion code INSEE → code_commune DVF (vérifié en base le 10/12, COMMUNE-RESOLUTION-3) : suffixe après
+    // le département, SANS zéro de tête. Paris 75116→116 | Lyon 69386→386 | Marseille 13216→216 |
+    // Ascain 64065→65 | Saint-Cloud 92064→64 | Ajaccio 2A004→4 | Saint-Denis 97411→11 (département 974).
+    // AVANT : « commune normale : code_commune = INSEE » ('64065' : 0 ligne → DVF toujours départemental), et
+    // tout le 69 / 13 recevait le préfixe d'arrondissement (Villeurbanne 69266 → '366', Aix 13001 → '201').
+    const dvfCommuneCode: string | null = codeInsee ? codeCommuneDvf(codeInsee) : null;
 
     // Filtre commune/arrondissement si assez de transactions, sinon département.
     // code_commune n'est PAS unique en France → on filtre TOUJOURS aussi par département.
@@ -1700,19 +1697,30 @@ serve(async (req: Request): Promise<Response> => {
     const config = PROJECT_CONFIG[projectType];
     const radiusKm = Math.min(Math.max(payload.radius_km ?? config.defaultRadiusKm, 1), config.maxRadiusKm);
 
+    // COMMUNE-RESOLUTION-3 : INSEE déjà connu (payload, ou 5 premiers caractères de l'IDU) — formes valides seulement.
+    const inseeConnu = premierInseeValide(
+      payload.commune_insee,
+      payload.code_insee,
+      typeof payload.parcel_id === "string" ? payload.parcel_id.replace(/\s/g, "").slice(0, 5) : null,
+    );
+
     const t1 = Date.now();
-    const commune = await resolveCommune(lat, lon);
+    const commune = await resolveCommune(lat, lon, inseeConnu);
     timings.commune = Date.now() - t1;
 
-    const codeInseeCommune = commune?.code_insee ?? null;
+    // Commune parente (75056 pour 75116) : clé de la fiscalité ; le code d'étude reste l'arrondissement.
+    const codeInseeCommune = commune ? communeParente(commune.code_insee) : null;
     const dept = commune?.departement ?? null;
     const communeNom = commune?.nom ?? null;
     const communePopulation = commune?.population ?? null;
 
     // Résout l'arrondissement (75056 → 75114, etc.) pour aligner INSEE/Filosofi sur le BPE.
-    const codeInsee = codeInseeCommune
-      ? await resolveArrondissementInsee(codeInseeCommune, lat, lon)
-      : null;
+    // Arrondissement transmis : conservé tel quel. Sinon (commune 75056 / 69123 / 13055) : résolution par le point.
+    const codeInsee = commune && estArrondissementPlm(commune.code_insee)
+      ? commune.code_insee
+      : codeInseeCommune
+        ? await resolveArrondissementInsee(codeInseeCommune, lat, lon)
+        : null;
 
     const [dvf, insee, transport, bpe] = await Promise.all([
       (async () => { const t = Date.now(); const r = await fetchDvfFromSupabase(dept, communeNom, codeInsee); timings.dvf = Date.now() - t; return r; })(),
