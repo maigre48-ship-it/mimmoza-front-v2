@@ -20,6 +20,9 @@ import { calculerBilanPageUniqueSur, computedAvecMoteurUnique, ecartsIndicateurs
 import { EncadreEcartMoteurUnique } from "./EncadreEcartMoteurUnique";
 import { TAUX_TVA_LOTS, TEXTE_BANDEAU_BASE_PRIX, TVA_LOT_DEFAUT_PCT, baseAConfirmer, basePrixEtude, choisirTvaLot, confirmerBasePrix, hydraterSaisiePrix, indicationCaLogementsEtude, indicationPrixTtcDepuisHt, tauxTvaLot, texteBaseEtTaux, tvaLotEtude } from "./basePrixEtude";
 import { cleFondsPropres, fondsPropresPourTri, hypothesesPrixHt, indicationPrixHt, lireFondsPropresStockes, saisiesTtcActives } from "./saisiesPageBilanUnique";
+// BILAN-BASE-1 : études du bilan en base derrière l'interrupteur VITE_BILAN_ETUDES_EN_BASE (éteint par défaut).
+import { useEtudeBilanEnBase } from "./useEtudeBilanEnBase";
+import { BandeauEtudesEnBase } from "./BandeauEtudesEnBase";
 import * as turf from "@turf/turf";
 import type { Feature, FeatureCollection, Geometry } from "geojson";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -251,6 +254,8 @@ export const BilanPromoteurPage: React.FC = () => {
   // BILAN-BASCULE-2 — champ « Fonds propres (€) » (modes « parallele » / « unique » seulement) ; null = non saisi.
   const [fondsPropresSaisis, setFondsPropresSaisis] = useState<number | null>(null);
   const modeBilan = useMemo(() => modeBilanMoteurUnique(), []);
+  // BILAN-BASE-1 — éteint : aucun effet, `rechargement` reste 0 (l'hydratation ci-dessous ne se relance pas).
+  const etudesEnBase = useEtudeBilanEnBase(studyId, ass, fondsPropresSaisis);
   const [massing, setMassing] = useState<MassingMetrics | null>(null);
   const [pendingStudioBim, setPendingStudioBim] = useState<PendingStudioBim | null>(() => readPendingStudioBim());
   const [studioBimLink, setStudioBimLink] = useState<StudioBimLink | null>(() => readStudioBimLink());
@@ -307,7 +312,7 @@ export const BilanPromoteurPage: React.FC = () => {
     setTerrassementHint(terr.hint);
     if (saisiesTtcActives(modeBilan)) { try { setFondsPropresSaisis(lireFondsPropresStockes(userStorage.getItem(cleFondsPropres(studyId)))); } catch { setFondsPropresSaisis(null); } }
     hydratedRef.current = true;
-  }, [studyId]);
+  }, [studyId, etudesEnBase.rechargement]);
 
   // ── Bridge simulation travaux → bilan (handoff "consume-once") ─────────────
   useEffect(() => {
@@ -1301,6 +1306,8 @@ export const BilanPromoteurPage: React.FC = () => {
     }
   />
 </div>
+
+        {etudesEnBase.actif && <BandeauEtudesEnBase e={etudesEnBase} />}
 
         {activeTab === "synthese" ? <PromoteurSynthesePage rawInputOverride={synthesisRawInput} /> : (
           <>
