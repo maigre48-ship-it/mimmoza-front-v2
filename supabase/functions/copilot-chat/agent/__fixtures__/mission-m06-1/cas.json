@@ -1,0 +1,185 @@
+{
+ "source": "copie des fixtures RÉELLES de la branche parcours-banc-4 (e3a74800) : tests/parcours/fixtures/parcelles.json, parcelles-elargies.json, urbanisme/*.json, georisques/*.json — voir les champs « sources » de ces fichiers sur cette branche",
+ "cas": [
+  {
+   "cle": "ascain-AI0002",
+   "idu": "64065000AI0002",
+   "insee": "64065",
+   "commune": "Ascain",
+   "contenance_m2": 2283,
+   "point": {
+    "lat": 43.3434,
+    "lon": -1.6203
+   },
+   "adresse_reelle": null,
+   "adresse_rejeu": "parcelle 64065000AI0002, 64310 Ascain",
+   "urbanisme": true,
+   "georisques": true,
+   "jeu": "reference",
+   "section": "AI",
+   "numero": "0002"
+  },
+  {
+   "cle": "ascain-AP0350",
+   "idu": "64065000AP0350",
+   "insee": "64065",
+   "commune": "Ascain",
+   "contenance_m2": 1487,
+   "point": {
+    "lat": 43.3468,
+    "lon": -1.6245
+   },
+   "adresse_reelle": null,
+   "adresse_rejeu": "parcelle 64065000AP0350, 64310 Ascain",
+   "urbanisme": true,
+   "georisques": true,
+   "jeu": "reference",
+   "section": "AP",
+   "numero": "0350"
+  },
+  {
+   "cle": "bayonne-BC0009",
+   "idu": "64102000BC0009",
+   "insee": "64102",
+   "commune": "Bayonne",
+   "contenance_m2": 795,
+   "point": {
+    "lat": 43.502452,
+    "lon": -1.468234
+   },
+   "adresse_reelle": "121 rue Maubec, 64100 Bayonne",
+   "adresse_rejeu": null,
+   "urbanisme": true,
+   "georisques": true,
+   "jeu": "reference",
+   "section": "BC",
+   "numero": "0009"
+  },
+  {
+   "cle": "lyon3-EM0156",
+   "idu": "69383000EM0156",
+   "insee": "69383",
+   "commune": "Lyon 3e Arrondissement",
+   "contenance_m2": 4696,
+   "point": {
+    "lat": 45.7605,
+    "lon": 4.859
+   },
+   "adresse_reelle": null,
+   "adresse_rejeu": "parcelle 69383000EM0156, Lyon 3e",
+   "urbanisme": true,
+   "georisques": true,
+   "jeu": "reference",
+   "section": "EM",
+   "numero": "0156"
+  },
+  {
+   "cle": "paris11-BL0012",
+   "idu": "75111000BL0012",
+   "insee": "75111",
+   "commune": "Paris 11e Arrondissement",
+   "contenance_m2": 184,
+   "point": {
+    "lat": 48.859,
+    "lon": 2.379
+   },
+   "adresse_reelle": "93 Rue Sedaine 75011 Paris",
+   "adresse_rejeu": null,
+   "urbanisme": true,
+   "georisques": true,
+   "jeu": "elargi",
+   "section": "BL",
+   "numero": "0012"
+  },
+  {
+   "cle": "marseille4-0E0219",
+   "idu": "132048180E0219",
+   "insee": "13204",
+   "commune": "Marseille 4e Arrondissement",
+   "contenance_m2": 169,
+   "point": {
+    "lat": 43.302755,
+    "lon": 5.39919
+   },
+   "adresse_reelle": "40 Boulevard de la Blancarde 13004 Marseille",
+   "adresse_rejeu": null,
+   "urbanisme": true,
+   "georisques": true,
+   "jeu": "elargi",
+   "section": "0E",
+   "numero": "0219"
+  },
+  {
+   "cle": "ladapeyre-AW0034",
+   "idu": "23102000AW0034",
+   "insee": "23102",
+   "commune": "Ladapeyre",
+   "contenance_m2": 4850,
+   "point": {
+    "lat": 46.25,
+    "lon": 2.05
+   },
+   "adresse_reelle": null,
+   "adresse_rejeu": "parcelle 23102000AW0034, 23270 Ladapeyre",
+   "urbanisme": true,
+   "georisques": true,
+   "jeu": "elargi",
+   "section": "AW",
+   "numero": "0034"
+  },
+  {
+   "cle": "riguepeu-0D0002",
+   "idu": "323430000D0002",
+   "insee": "32343",
+   "commune": "Riguepeu",
+   "contenance_m2": 5208,
+   "point": {
+    "lat": 43.6602,
+    "lon": 0.3308
+   },
+   "adresse_reelle": null,
+   "adresse_rejeu": "parcelle 323430000D0002, 32320 Riguepeu",
+   "urbanisme": true,
+   "georisques": true,
+   "jeu": "elargi",
+   "section": "0D",
+   "numero": "0002"
+  },
+  {
+   "cle": "stpierre-BC0187",
+   "idu": "37233000BC0187",
+   "insee": "37233",
+   "commune": "Saint-Pierre-des-Corps",
+   "contenance_m2": 641,
+   "point": {
+    "lat": 47.387645,
+    "lon": 0.709678
+   },
+   "adresse_reelle": "12 Impasse de la Noue 37700 Saint-Pierre-des-Corps",
+   "adresse_rejeu": null,
+   "urbanisme": true,
+   "georisques": true,
+   "jeu": "elargi",
+   "section": "BC",
+   "numero": "0187"
+  },
+  {
+   "cle": "castelnau-CM0412",
+   "idu": "34057000CM0412",
+   "insee": "34057",
+   "commune": "Castelnau-le-Lez",
+   "contenance_m2": 601,
+   "point": {
+    "lat": 43.631618,
+    "lon": 3.908878
+   },
+   "adresse_reelle": "1107 Avenue de l’Europe 34170 Castelnau-le-Lez",
+   "adresse_rejeu": null,
+   "urbanisme": true,
+   "georisques": true,
+   "jeu": "elargi",
+   "section": "CM",
+   "numero": "0412"
+  }
+ ]
+}
