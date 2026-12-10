@@ -27,8 +27,17 @@
 // Tous les montants sont HORS TAXES, en euros. 1 jeton = 0,10 € HT : un prix en jetons = prix en euros ÷ 0,10.
 // =============================================================================
 
+import { OPTION_M07_D, VERSION_GRILLE_D, modulesGrilleD, packsGrilleD, type CodePackMissionD } from './grille-2026-12-d.ts';
+
+/**
+ * OFFRE-GRILLE-1 : grille candidate 2026-12-d (grille-2026-12-d.ts : packs « Dossier complet », pack Dossier banque
+ * corrigé, prix de M07). INACTIVE : false = la grille active reste 2026-12-b à l'identique (testé). Activer = passer à
+ * true APRÈS validation d'Albé, avec la migration 20261210120000_offre_grille_2026_12_d.sql (OFFRE-GRILLE-1-journal.md).
+ */
+export const GRILLE_2026_12_D_ACTIVE = false as boolean;
+
 /** Version de la grille. À monter à chaque changement de prix (format AAAA-MM-lettre). */
-export const VERSION_GRILLE = '2026-12-b';
+export const VERSION_GRILLE = GRILLE_2026_12_D_ACTIVE ? VERSION_GRILLE_D : '2026-12-b';
 
 /** Valeur nominale d'un jeton, partout (débit, devis, affichage). Ne change pas : les soldes existants la gardent. */
 export const JETON_VALEUR_EUR = 0.1;
@@ -196,7 +205,7 @@ const co = (code: CodeModule): DependanceModule => ({ code, sorte: 'conseillee' 
 const su = (code: CodeModule, substitut: string): DependanceModule => ({ code, sorte: 'substituable', substitut });
 
 /** Modules : prix validés par Albé le 01/12/2026 (MISSION-A-LA-CARTE.md § 4.2). Offre : parcours chat seul, ce jour. */
-export const MODULES_MISSION: readonly ModuleMission[] = [
+const MODULES_MISSION_2026_12_B: readonly ModuleMission[] = [
   { code: 'M01', libelle: 'Identification foncière et cadastre', groupe: 'terrain', prixHT: 9, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: false, dependances: [] },
   { code: 'M02', libelle: 'Lecture du plan déposé', groupe: 'terrain', prixHT: 0, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: false, dependances: [ob('M01')] },
   { code: 'M03', libelle: 'Urbanisme et PLU', groupe: 'terrain', prixHT: 19, prixReduitHT: 9, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: true, dependances: [ob('M01')] },
@@ -220,10 +229,16 @@ export const MODULES_MISSION: readonly ModuleMission[] = [
   { code: 'M19', libelle: 'Pièces préparatoires au permis', groupe: 'documents', prixHT: 290, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: true, dependances: [ob('M08'), ob('M03'), ob('M10'), co('M14')] },
 ];
 
+/** Modules de la grille active (OFFRE-GRILLE-1 : ceux de 2026-12-b tant que GRILLE_2026_12_D_ACTIVE vaut false). */
+export const MODULES_MISSION: readonly ModuleMission[] = GRILLE_2026_12_D_ACTIVE
+  ? modulesGrilleD(MODULES_MISSION_2026_12_B, OPTION_M07_D)
+  : MODULES_MISSION_2026_12_B;
+
 // ── Mission à la carte : packs ───────────────────────────────────────────────
 
 export const CODES_PACKS_MISSION = ['express', 'faisabilite', 'dossier_banque', 'commercialisation'] as const;
-export type CodePackMission = (typeof CODES_PACKS_MISSION)[number];
+/** OFFRE-GRILLE-1 : + les codes des packs de la grille candidate 2026-12-d (aucune ligne de la grille active ne change). */
+export type CodePackMission = (typeof CODES_PACKS_MISSION)[number] | CodePackMissionD;
 
 export interface LignePack {
   code: CodeModule;
@@ -240,7 +255,7 @@ export interface PackMission {
 
 const un = (...codes: CodeModule[]): LignePack[] => codes.map((code) => ({ code, quantite: 1 }));
 
-export const PACKS_MISSION: readonly PackMission[] = [
+const PACKS_MISSION_2026_12_B: readonly PackMission[] = [
   { code: 'express', libelle: 'Pack express', modules: un('M01', 'M03', 'M04'), prixHT: 29, statutOffre: 'disponible' },
   { code: 'faisabilite', libelle: 'Pack Faisabilité', modules: un('M01', 'M03', 'M04', 'M05', 'M06', 'M13'), prixHT: 119, statutOffre: 'disponible' },
   {
@@ -258,6 +273,11 @@ export const PACKS_MISSION: readonly PackMission[] = [
     statutOffre: 'bientot',
   },
 ];
+
+/** Packs de la grille active (OFFRE-GRILLE-1 : ceux de 2026-12-b tant que GRILLE_2026_12_D_ACTIVE vaut false). */
+export const PACKS_MISSION: readonly PackMission[] = GRILLE_2026_12_D_ACTIVE
+  ? packsGrilleD(MODULES_MISSION, PACKS_MISSION_2026_12_B, OPTION_M07_D)
+  : PACKS_MISSION_2026_12_B;
 
 // ── Accès ────────────────────────────────────────────────────────────────────
 
