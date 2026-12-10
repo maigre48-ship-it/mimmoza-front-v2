@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 09/12/2026 (mise en production n° 16, étape 5, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (MENAGE-1). Jamais de db push.
 -- =============================================================================
 -- DEALS-BASE-1 (bis) — Retrait des privilèges PAR DÉFAUT d'anon sur les FUTURES tables du schéma public (À DÉCIDER).
 -- -----------------------------------------------------------------------------

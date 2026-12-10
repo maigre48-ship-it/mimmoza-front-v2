@@ -1,6 +1,6 @@
 # Registre des migrations appliquées en production HORS `db push`
 
-Créé par MENAGE-1 le 09/12/2026. Projet Supabase `fwvrqngbafqdaekbdfnm`.
+Créé par MENAGE-1 le 09/12/2026, mis à jour par MENAGE-1B le 10/12/2026 (MEP 16 et 17). Projet Supabase `fwvrqngbafqdaekbdfnm`.
 
 ## Pourquoi ce registre
 Les migrations de Mimmoza sont appliquées **à la main, par l'éditeur SQL de Supabase**, une à une, avec leur
@@ -44,16 +44,34 @@ L'empreinte est celle du fichier **avant** l'ajout des 3 lignes de marquage (com
 Note : la demande de MENAGE-1 parlait de « 8 fichiers » ; le plan n° 14 n'en applique que **7** (5.1 à 5.7). Les
 autres fichiers du 07/12 sont des retours arrière ou des vérifications, jamais appliqués comme migrations.
 
+## Mise en production n° 16 — 09/12/2026 (éditeur SQL, `PLAN-MISE-EN-PRODUCTION-16.md`, étape 5)
+
+| Étape | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (10/12/2026, lecture seule) |
+|---|---|---|---|---|
+| 5 | `20261208190000_deals1_defauts_anon_tables.sql` | `5f1975dc81b6` | `….rollback.sql` | `sauvegardes_securite.deals1_defauts_anon_avant` présente ; privilèges par défaut du rôle `postgres` sur les tables de `public` : plus aucun pour `anon` (`authenticated`, `service_role` inchangés) ; ceux de `supabase_admin` inchangés (hors de portée, comme prévu) |
+
+## Mise en production n° 17 — 10/12/2026 matin (éditeur SQL, `PLAN-MISE-EN-PRODUCTION-17.md`, étapes 5 et 6)
+
+| Étape | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (10/12/2026, lecture seule) |
+|---|---|---|---|---|
+| 5 | `20261208200000_audit2_mark_dossier_events_sans_anon.sql` | `69dd145b1001` | `….rollback.sql` | `has_function_privilege('anon', 'public.mark_copilot_parcel_dossier_events_read(uuid)', 'EXECUTE') = false` |
+| 6.1 | `20261208180000_deals1_marchand_deals.sql` | `cb1186b0b054` | `….rollback.sql` | table `public.marchand_deals` présente (vide au 10/12/2026) ; `VITE_DEALS_EN_BASE` reste éteint (décision d'Albé, n° 17 étape 6.5) |
+
+Pour ces trois fichiers, l'empreinte est celle du fichier **avant** l'ajout des 3 lignes de marquage (MENAGE-1B ; fichiers
+identiques à ceux de `902f1478`, MEP-18) : `git show 902f1478:supabase/migrations_a_decider/<fichier> | sha256sum`.
+
+## En cours de décision (10/12/2026) — ne pas marquer tant qu'Albé n'a pas confirmé
+- `20261209120000_bd1_mission_module_attendre.sql` (MEP-18, étape 5, FACULTATIVE) : décision en cours le 10/12/2026.
+  **Constat MENAGE-1B (10/12/2026, lecture seule)** : la fonction `public.mission_module_attendre(uuid, text)` est
+  **déjà présente** en base (`fonction présente = 1` ; EXECUTE : `service_role` oui, `anon` et `authenticated` non ;
+  aucun module en `attente_utilisateur`). Si Albé confirme l'avoir appliquée, l'inscrire ici (MEP-18, étape 5) et la
+  marquer ; sinon, chercher qui l'a créée avant toute autre action.
+
 ## Migrations à décider, pas encore appliquées (pour mémoire, ne pas marquer)
-- `20261208190000_deals1_defauts_anon_tables.sql` : prévue par le plan n° 16 ; pas encore en base au 09/12/2026
-  (`sauvegardes_securite.deals1_defauts_anon_avant` absente).
-- `20261208180000_deals1_marchand_deals.sql` : à NE PAS appliquer pour l'instant (attend DEALS-BASE-2) ;
-  `marchand_deals` absente au 09/12/2026.
-- `20261208200000_audit2_mark_dossier_events_sans_anon.sql` : plan n° 17 ; pas encore en base au 09/12/2026 (anon
-  peut toujours exécuter `mark_copilot_parcel_dossier_events_read`).
-- `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1) : pas encore en base (colonne vide).
-- À inscrire ici, avec leur preuve, le jour où elles sont appliquées.
+- `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : alimentation de
+  `insee_socioeco_communes.evolution_population_5y` ; pas encore faite au 10/12/2026 (34 930 lignes, 0 renseignée).
 - `20261209090000_menage1_packs_jetons_2026_12_b.sql`, `20261209090100_menage1_devis_novembre_expires.sql` (MENAGE-1).
+- À inscrire ici, avec leur preuve, le jour où elles sont appliquées.
 
 ## Option écartée : déplacer les fichiers vers `supabase/migrations/`
 - **Risque principal** : un fichier rangé dans `supabase/migrations/` sans ligne dans `schema_migrations` est
