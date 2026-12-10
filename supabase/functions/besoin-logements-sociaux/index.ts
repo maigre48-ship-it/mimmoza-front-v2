@@ -2,6 +2,7 @@
 
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { communeParente, normaliserInsee } from "../_shared/commune/resolution.ts";
 
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -121,14 +122,18 @@ const GEO_FIELDS = "fields=nom,code,codesPostaux&format=json";
 async function resolveCommune(query: string): Promise<CommuneGeo | null> {
   const trimmed = query.trim();
   const isFiveDigits = /^\d{5}$/.test(trimmed);
+  // DVF-FORMAT-2 : geo.api /communes/{code} ne sert pas les arrondissements (751xx, 6938x, 132xx → 404) ; l'inventaire
+  // SRU est à la commune (75056 / 69123 / 13055) → commune parente. Corse (2A/2B) reconnue comme code INSEE.
+  const codeInsee = normaliserInsee(trimmed);
 
-  if (isFiveDigits) {
-    const byInsee = await fetch(`${GEO_API}/${encodeURIComponent(trimmed)}?${GEO_FIELDS}`);
+  if (isFiveDigits || codeInsee) {
+    const byInsee = await fetch(`${GEO_API}/${encodeURIComponent(communeParente(codeInsee) ?? trimmed)}?${GEO_FIELDS}`);
 
     if (byInsee.ok) {
       const commune = (await byInsee.json()) as CommuneGeo;
       if (commune?.code) return commune;
     }
+    if (!isFiveDigits) return null;
 
     const byPostal = await fetch(`${GEO_API}?codePostal=${encodeURIComponent(trimmed)}&${GEO_FIELDS}`);
 
@@ -491,6 +496,10 @@ serve(async (req: Request): Promise<Response> => {
     }
 
     const warnings: string[] = [];
+    const codeDemande = normaliserInsee(query);
+    if (codeDemande && codeDemande !== codeInsee && communeParente(codeDemande) === codeInsee) {
+      warnings.push(`Arrondissement ${codeDemande} : inventaire SRU tenu à la commune entière (${commune.nom}, ${codeInsee}).`);
+    }
 
     if (hasSru && !hasSne) {
       warnings.push("Données SRU disponibles.");
