@@ -273,7 +273,7 @@ import { codeCommuneDvf, communeParente, retenirCommune, reverseGeoApi } from ".
 type ProjectType = 'logement' | 'commerce' | 'bureaux' | 'hotel' | 'residence_etudiante' | 'ehpad';
 type Coverage = 'ok' | 'no_data' | 'partial' | 'error';
 
-const VERSION = "1.5.2"; // COMMUNE-RESOLUTION-3 : code INSEE transmis prioritaire sur le reverse geo.api
+const VERSION = "1.5.3"; // MARCHE-DONNEES-1 : DVF sur échantillon complet (pagination), desserte GTFS en base + Overpass `out body`, score transport null si non mesuré
 const GEO_API_BASE = "https://geo.api.gouv.fr";
 const OVERPASS_API_URL = "https://overpass-api.de/api/interpreter";
 const BAN_API_URL = "https://api-adresse.data.gouv.fr";
@@ -842,6 +842,9 @@ interface DvfData {
   perimetre: 'commune' | 'departement' | null;
   perimetre_label: string | null;
   nb_transactions_plafonne: boolean;
+  // MARCHE-DONNEES-1 — vrai nombre de ventes de la période (COUNT exact
+  // PostgREST), même si les statistiques ont dû être plafonnées.
+  nb_transactions_total_periode?: number | null;
 }
 
 // v1.4.0 — La table `dvf` stocke `code_commune` SANS zéro de tête ('65' pour
@@ -859,7 +862,75 @@ function dvfCodeCommuneFromInsee(insee: string): string | null {
 // statistiquement exploitable : on bascule alors sur le département, mais en
 // le DISANT (perimetre: 'departement').
 const DVF_MIN_VENTES_COMMUNE = 10;
-const DVF_LIMIT = 500;
+const DVF_LIMIT = 500; // sonde communale uniquement (test « au moins 10 ventes »)
+
+// ── MARCHE-DONNEES-1 — statistiques sur l'échantillon COMPLET ───────────────
+// AVANT : les requêtes de statistiques portaient `.limit(500)`. Sur Paris 16e
+// (75/116, 24 mois) la base compte 1 960 ventes exploitables ; la médiane, la
+// moyenne et la fourchette étaient calculées sur les 500 plus récentes
+// (31/03 → 30/06/2025) et l'étude annonçait « au moins 500 transactions ».
+// Médiane tronquée 10 227 €/m² contre 10 927 €/m² sur l'échantillon complet.
+// MAINTENANT : lecture paginée (`range`) jusqu'au COUNT exact renvoyé par
+// PostgREST (indépendant du plafond `max_rows` du serveur), dans un ordre
+// total sur les colonnes lues (pages stables). Plafond de sécurité
+// DVF_PLAFOND_LIGNES : au-delà, `nb_transactions_plafonne` reste vrai et
+// `nb_transactions_total_periode` donne le vrai total.
+const DVF_PAGE_LIGNES = 1000;
+const DVF_PLAFOND_LIGNES = 20000;
+
+type ResultatPagine = {
+  data: Record<string, unknown>[] | null;
+  error: unknown;
+  total: number | null;
+  tronque: boolean;
+};
+
+/** Lit TOUTES les lignes d'une requête PostgREST, page par page.
+ *  `construire(avecCompte)` rend la requête filtrée et triée, sans `range`. */
+async function lireToutesLesLignes(
+  // deno-lint-ignore no-explicit-any
+  construire: (avecCompte: boolean) => any,
+  plafond: number = DVF_PLAFOND_LIGNES,
+): Promise<ResultatPagine> {
+  const premiere = await construire(true).range(0, Math.min(DVF_PAGE_LIGNES, plafond) - 1);
+  if (premiere.error) return { data: null, error: premiere.error, total: null, tronque: false };
+  const lignes: Record<string, unknown>[] = [...(premiere.data ?? [])];
+  const total: number | null = typeof premiere.count === "number" ? premiere.count : null;
+
+  const visees = Math.min(total ?? plafond, plafond);
+  // Taille de page réelle : le serveur (max_rows) peut servir moins que demandé.
+  const pas = lignes.length > 0 ? Math.min(DVF_PAGE_LIGNES, lignes.length) : DVF_PAGE_LIGNES;
+
+  if (total != null && lignes.length > 0 && lignes.length < visees) {
+    // Total connu : les pages restantes partent en parallèle.
+    const debuts: number[] = [];
+    for (let d = lignes.length; d < visees; d += pas) debuts.push(d);
+    const pages = await Promise.all(debuts.map((d) =>
+      construire(false).range(d, Math.min(d + pas, visees) - 1)));
+    for (const pg of pages) {
+      if (pg.error) return { data: null, error: pg.error, total, tronque: false };
+      const recu = pg.data ?? [];
+      lignes.push(...recu);
+      // Page plus courte que prévu : le parallèle n'est plus fiable, on
+      // complète séquentiellement ci-dessous à partir de ce qui est lu.
+      if (recu.length < pas) break;
+    }
+  }
+
+  // Complément séquentiel (total inconnu, ou page courte) : on avance jusqu'à
+  // une page vide ou jusqu'au total visé.
+  let derniere = lignes.length > 0 ? 1 : 0;
+  while (derniere > 0 && lignes.length < visees) {
+    const d = lignes.length;
+    const res = await construire(false).range(d, Math.min(d + pas, visees) - 1);
+    if (res.error) return { data: null, error: res.error, total, tronque: false };
+    const recu = res.data ?? [];
+    derniere = recu.length;
+    lignes.push(...recu);
+  }
+  const tronque = total != null ? lignes.length < total : lignes.length >= plafond;
+  return { data: lignes, error: null, total, tronque };
+}
 
 // ── Fenêtre temporelle de la requête principale ─────────────────────────────
 //
@@ -933,8 +1004,8 @@ async function fetchDvfFromSupabase(
         : qq) as T;
     };
 
-    const baseSelect = (cols: string) =>
-      supabase.from("dvf").select(cols)
+    const baseSelect = (cols: string, avecCompte = false) =>
+      supabase.from("dvf").select(cols, avecCompte ? { count: "exact" } : undefined)
         .not("prix_m2", "is", null)
         .gte("prix_m2", 500)
         .lte("prix_m2", 25000);
@@ -953,24 +1024,34 @@ async function fetchDvfFromSupabase(
       }
     }
 
+    // MARCHE-DONNEES-1 : ordre TOTAL sur les colonnes lues → pagination stable.
+    const COLS_VENTES = "date_mutation, valeur_fonciere, surface_reelle_bati, type_local, commune, prix_m2";
+    // deno-lint-ignore no-explicit-any
+    const ordreVentes = (q: any) => q
+      .order("date_mutation", { ascending: false })
+      .order("prix_m2", { ascending: true })
+      .order("valeur_fonciere", { ascending: true })
+      .order("surface_reelle_bati", { ascending: true })
+      .order("type_local", { ascending: true })
+      .order("commune", { ascending: true });
+
     const [resAll, resRecent, resOld] = await Promise.all([
       // Toutes transactions — stats globales + liste des 20 dernières
-      scope(
-        baseSelect("date_mutation, valeur_fonciere, surface_reelle_bati, type_local, commune, prix_m2"),
-        mode,
-      )
-        .gte("date_mutation", dateIlYAMois(DVF_FENETRE_MOIS))
-        .order("date_mutation", { ascending: false })
-        .limit(DVF_LIMIT),
+      lireToutesLesLignes((c) => ordreVentes(
+        scope(baseSelect(COLS_VENTES, c), mode).gte("date_mutation", dateIlYAMois(DVF_FENETRE_MOIS)),
+      )),
 
       // Période récente : 0-12 mois
-      scope(baseSelect("prix_m2"), mode).gte("date_mutation", dateRecenteStr).limit(DVF_LIMIT),
+      lireToutesLesLignes((c) =>
+        scope(baseSelect("prix_m2", c), mode).gte("date_mutation", dateRecenteStr)
+          .order("prix_m2", { ascending: true })),
 
       // Période ancienne : 12-24 mois
-      scope(baseSelect("prix_m2"), mode)
-        .gte("date_mutation", dateAncienneStr)
-        .lt("date_mutation", dateRecenteStr)
-        .limit(DVF_LIMIT),
+      lireToutesLesLignes((c) =>
+        scope(baseSelect("prix_m2", c), mode)
+          .gte("date_mutation", dateAncienneStr)
+          .lt("date_mutation", dateRecenteStr)
+          .order("prix_m2", { ascending: true })),
     ]);
 
     // Élargissement DÉCLARÉ : sous DVF_MIN_VENTES_FENETRE ventes sur 24 mois,
@@ -979,10 +1060,7 @@ async function fetchDvfFromSupabase(
     let fenetreElargie = false;
     let resPrincipal = resAll;
     if (!resAll.error && (resAll.data?.length ?? 0) < DVF_MIN_VENTES_FENETRE) {
-      const resLarge = await scope(
-        baseSelect("date_mutation, valeur_fonciere, surface_reelle_bati, type_local, commune, prix_m2"),
-        mode,
-      ).order("date_mutation", { ascending: false }).limit(DVF_LIMIT);
+      const resLarge = await lireToutesLesLignes((c) => ordreVentes(scope(baseSelect(COLS_VENTES, c), mode)));
       if (!resLarge.error && (resLarge.data?.length ?? 0) > (resAll.data?.length ?? 0)) {
         resPrincipal = resLarge;
         fenetreElargie = true;
@@ -1038,11 +1116,14 @@ async function fetchDvfFromSupabase(
     }
 
     return {
+      // MARCHE-DONNEES-1 : nombre de ventes sur lequel portent médiane,
+      // moyenne et fourchette — l'échantillon complet, sauf plafond déclaré.
       nb_transactions: data.length,
+      nb_transactions_total_periode: resPrincipal.total ?? data.length,
       prix_m2_median: medianPrice ? Math.round(medianPrice) : null,
       prix_m2_moyen: avgPrice,
-      prix_m2_min: prixM2Values.length ? Math.min(...prixM2Values) : null,
-      prix_m2_max: prixM2Values.length ? Math.max(...prixM2Values) : null,
+      prix_m2_min: prixM2Values.length ? prixM2Values.reduce((a, b) => Math.min(a, b)) : null,
+      prix_m2_max: prixM2Values.length ? prixM2Values.reduce((a, b) => Math.max(a, b)) : null,
       evolution_prix_pct,
       transactions: data.slice(0, 20).map((d: Record<string, unknown>) => ({
         date_mutation: String(d.date_mutation ?? ""),
@@ -1059,9 +1140,9 @@ async function fetchDvfFromSupabase(
       perimetre_label: mode === 'commune'
         ? `commune ${communeInsee}`
         : `département ${dept} (repli : pas assez de ventes communales)`,
-      // `nb_transactions` est le nombre de lignes RENVOYÉES. S'il touche le
-      // plafond, c'est une borne inférieure, pas un décompte.
-      nb_transactions_plafonne: data.length >= DVF_LIMIT,
+      // `nb_transactions` est le nombre de lignes LUES. Il n'est plus une borne
+      // inférieure que si le plafond de sécurité a été atteint (MARCHE-DONNEES-1).
+      nb_transactions_plafonne: resPrincipal.tronque,
       // Période réellement couverte par la médiane. Sans cela, le même
       // libellé « prix médian » recouvrait 6 mois de métropole ou 10 ans de
       // village, selon le volume de la commune.
@@ -1755,8 +1836,9 @@ interface RailAccess {
 }
 
 interface TransportData {
-  score: number;
-  stops: Array<{ name: string; type: string; distance_m: number }>;
+  /** MARCHE-DONNEES-1 : `null` = desserte NON MESURÉE (jamais 0 à la place). */
+  score: number | null;
+  stops: Array<{ name: string; type: string; distance_m: number; source?: string }>;
   nearest_stop_m: number | null;
   has_metro_train: boolean;
   has_tram: boolean;
@@ -1776,6 +1858,12 @@ interface TransportData {
   /** Renseigné uniquement en régime routier. */
   rail: RailAccess | null;
   coverage: Coverage;
+  /** MARCHE-DONNEES-1 — état de chaque source d'arrêts (régime transports en commun). */
+  sources_desserte?: {
+    gtfs_interne: 'ok' | 'vide' | 'erreur';
+    overpass: 'ok' | 'vide' | 'erreur';
+    overpass_motif: string | null;
+  };
 }
 
 /** Régime déduit de niveau_7. `null` = grille INSEE muette pour cette commune. */
@@ -1814,9 +1902,10 @@ const ROAD_SCORE_METHOD =
   + `La grille de densité INSEE ne participe PAS au score : elle sert uniquement à choisir le régime.`;
 
 const TRANSIT_SCORE_METHOD =
-  `Barème par paliers sur la distance à pied jusqu'à l'arrêt le plus proche référencé dans `
-  + `OpenStreetMap, dans un rayon de 1 km (<300 m : 90 ; <500 : 75 ; <800 : 60 ; au-delà : 45), `
-  + `puis +10 si métro ou train, +5 si tramway. Source unique : Overpass / OpenStreetMap. `
+  `Barème par paliers sur la distance à pied jusqu'à l'arrêt le plus proche, dans un rayon de 1 km `
+  + `(<300 m : 90 ; <500 : 75 ; <800 : 60 ; au-delà : 45), puis +10 si métro ou train, +5 si tramway. `
+  + `Sources : arrêts GTFS en base (table mobility_stops : réseau IDFM et gares TER/TGV/RER ; le mode `
+  + `des arrêts IDFM n'y est pas renseigné, ils ne donnent donc aucun bonus métro) et OpenStreetMap via Overpass. `
   + `Ce score ne mesure ni les fréquences, ni les horaires, ni les destinations desservies.`;
 
 /**
@@ -2005,7 +2094,7 @@ async function fetchTransport(
   // v1.4.0 : `is_urban` ne retombe plus sur `false` par défaut — il porte le
   // verdict INSEE, indépendant du succès d'Overpass.
   const emptyTransport: TransportData = {
-    score: 0, stops: [], nearest_stop_m: null,
+    score: null, stops: [], nearest_stop_m: null,
     has_metro_train: false, has_tram: false,
     is_urban: isUrban,
     is_urban_source: urbanSource,
@@ -2026,7 +2115,8 @@ async function fetchTransport(
     return {
       ...emptyTransport,
       rail,
-      score: railScore ?? 0,
+      // MARCHE-DONNEES-1 : base des gares muette → score NON MESURÉ (null), pas 0.
+      score: railScore,
       // `has_metro_train` décrit une desserte À PIED : en régime routier elle
       // reste false, sinon les bonus du barème urbain s'appliqueraient à une
       // gare située à 20 minutes de voiture.
@@ -2044,9 +2134,106 @@ async function fetchTransport(
     };
   }
 
+  // ── Régime TRANSPORTS EN COMMUN — MARCHE-DONNEES-1 ─────────────────────────
+  // AVANT : une seule source (Overpass) interrogée avec `out tags 50`. Ce mode
+  // de sortie ne renvoie PAS les coordonnées des nœuds : chaque élément était
+  // écarté par `if (!el.lat || !el.lon) continue`, aucun arrêt n'était jamais
+  // retenu, et une réponse vide (ou une erreur Overpass rendue en HTTP 200
+  // avec un `remark`) devenait « 0/100 faute d'arrêts ». Constaté le 10/12 au
+  // 29 avenue Georges Mandel (Paris 16e), à 281 m de Trocadéro.
+  // MAINTENANT : (1) arrêts GTFS en base (mobility_stops, aucune dépendance
+  // externe) ; (2) Overpass corrigé (`out body`, `remark` lu comme une
+  // erreur). Aucun arrêt + Overpass en échec = NON MESURÉ, jamais 0.
+  const radius = 1000;
+  const [interne, osm] = await Promise.all([
+    fetchArretsInternes(lat, lon, radius),
+    fetchArretsOverpass(lat, lon, radius),
+  ]);
+  const sources_desserte = {
+    gtfs_interne: interne.statut, overpass: osm.statut, overpass_motif: osm.motif,
+  };
+
+  const stops = [...interne.arrets, ...osm.arrets].sort((a, b) => a.distance_m - b.distance_m);
+  if (stops.length === 0) {
+    // Overpass a répondu sans erreur et ne connaît aucun arrêt : c'est un
+    // constat OSM (le pilier reste écarté : l'absence de référencement ne vaut
+    // pas absence de desserte). Sinon, la desserte n'est tout simplement pas mesurée.
+    if (osm.statut === 'erreur') {
+      console.warn(`[Transport] desserte non mesurée — base GTFS : ${interne.statut}, Overpass : ${osm.motif ?? 'erreur'}`);
+    }
+    return { ...emptyTransport, coverage: osm.statut === 'vide' ? "ok" : "error", sources_desserte };
+  }
+
+  const hasMetroTrain = stops.some((st) => st.type === 'metro' || st.type === 'train');
+  const hasTram = stops.some((st) => st.type === 'tram');
+  const nearest = stops[0].distance_m;
+  let score = nearest < 300 ? 90 : nearest < 500 ? 75 : nearest < 800 ? 60 : 45;
+  if (hasMetroTrain) score = Math.min(100, score + 10);
+  if (hasTram) score = Math.min(100, score + 5);
+
+  return {
+    score, stops: stops.slice(0, 15), nearest_stop_m: nearest,
+    has_metro_train: hasMetroTrain, has_tram: hasTram,
+    is_urban: isUrban, is_urban_source: urbanSource, is_urban_label: urbanLabel,
+    regime, regime_source: regimeSource, regime_label: regimeLabel,
+    niveau_7: urbain.niveau_7, rail: null,
+    coverage: "ok",
+    sources_desserte,
+  };
+}
+
+type ArretDesserte = { name: string; type: string; distance_m: number; source: string };
+type StatutSource = 'ok' | 'vide' | 'erreur';
+
+/**
+ * MARCHE-DONNEES-1 — arrêts GTFS déjà en base (table mobility_stops : réseau
+ * IDFM complet + gares TER/TGV/RER France entière). Boîte englobante côté base,
+ * distance en JS, comme fetchRailAccess. Les accès de station (StopPlaceEntrance)
+ * ne sont pas des arrêts : écartés. Le mode des arrêts IDFM n'est pas fiable
+ * (tout y est étiqueté « metro », bus compris) : ils comptent comme arrêts de
+ * transport en commun SANS bonus métro ; seules les gares ter/tgv valent « train ».
+ */
+async function fetchArretsInternes(lat: number, lon: number, rayonM: number): Promise<{ statut: StatutSource; arrets: ArretDesserte[] }> {
   try {
-    const radius = 1000;
-    const query = `[out:json][timeout:12];(node["public_transport"="stop_position"](around:${radius},${lat},${lon});node["public_transport"="platform"](around:${radius},${lat},${lon});node["highway"="bus_stop"](around:${radius},${lat},${lon});node["railway"="station"](around:${radius},${lat},${lon});node["railway"="halt"](around:${radius},${lat},${lon});node["railway"="tram_stop"](around:${radius},${lat},${lon});node["railway"="subway_entrance"](around:${radius},${lat},${lon});node["station"="subway"](around:${radius},${lat},${lon}););out tags 50;`;
+    const supabase = getSupabaseClient();
+    const dLat = rayonM / 111000;
+    const dLon = rayonM / (111000 * Math.max(0.2, Math.cos(lat * Math.PI / 180)));
+    const { data, error } = await supabase
+      .from("mobility_stops")
+      .select("stop_id, stop_name, lat, lon, mode")
+      .gte("lat", lat - dLat).lte("lat", lat + dLat)
+      .gte("lon", lon - dLon).lte("lon", lon + dLon)
+      .limit(1000);
+    if (error || !Array.isArray(data)) {
+      console.warn("[Transport] mobility_stops :", error?.message ?? "réponse illisible");
+      return { statut: 'erreur', arrets: [] };
+    }
+    const arrets: ArretDesserte[] = [];
+    for (const r of data as Array<Record<string, unknown>>) {
+      if (/StopPlaceEntrance/i.test(String(r.stop_id ?? ""))) continue;
+      const la = Number(r.lat), lo = Number(r.lon);
+      if (!Number.isFinite(la) || !Number.isFinite(lo)) continue;
+      const d = haversine(lat, lon, la, lo);
+      if (d > rayonM) continue;
+      const mode = String(r.mode ?? "");
+      arrets.push({
+        name: String(r.stop_name ?? "Arrêt"),
+        type: mode === "ter" || mode === "tgv" ? "train" : "transport_commun",
+        distance_m: Math.round(d),
+        source: "gtfs_mobility_stops",
+      });
+    }
+    return { statut: arrets.length ? 'ok' : 'vide', arrets };
+  } catch (e) {
+    console.warn("[Transport] mobility_stops exception :", String(e).substring(0, 120));
+    return { statut: 'erreur', arrets: [] };
+  }
+}
+
+/** MARCHE-DONNEES-1 — Overpass : `out body` (coordonnées incluses) et `remark` = erreur. */
+async function fetchArretsOverpass(lat: number, lon: number, radius: number): Promise<{ statut: StatutSource; motif: string | null; arrets: ArretDesserte[] }> {
+  try {
+    const query = `[out:json][timeout:12];(node["public_transport"="stop_position"](around:${radius},${lat},${lon});node["public_transport"="platform"](around:${radius},${lat},${lon});node["highway"="bus_stop"](around:${radius},${lat},${lon});node["railway"="station"](around:${radius},${lat},${lon});node["railway"="halt"](around:${radius},${lat},${lon});node["railway"="tram_stop"](around:${radius},${lat},${lon});node["railway"="subway_entrance"](around:${radius},${lat},${lon});node["station"="subway"](around:${radius},${lat},${lon}););out body;`;
 
     const res = await safeFetch(OVERPASS_API_URL, {
       method: "POST",
@@ -2054,64 +2241,36 @@ async function fetchTransport(
       body: `data=${encodeURIComponent(query)}`,
       timeoutMs: 15000,
     });
-
-    if (!res || !res.ok) {
-      // v1.4.0 : Overpass indisponible → on ne sait rien de la DESSERTE, mais
-      // l'urbanité reste connue (grille INSEE). Plus de verdict au hasard.
-      console.warn(`[Transport] Overpass indisponible — desserte non mesurée (urbanité : ${urbanSource})`);
-      return { ...emptyTransport, coverage: "error" };
-    }
+    if (!res) return { statut: 'erreur', motif: 'Overpass sans réponse (réseau ou délai dépassé)', arrets: [] };
+    if (!res.ok) return { statut: 'erreur', motif: `Overpass HTTP ${res.status}`, arrets: [] };
 
     const data = await res.json();
-
-    if (!data?.elements?.length) {
-      // Aucun arrêt dans le rayon de 1 km. C'est une vraie information de
-      // desserte — mais elle ne dit rien de l'urbanité, qui vient de l'INSEE.
-      return { ...emptyTransport, coverage: "ok" };
+    const elements = Array.isArray(data?.elements) ? data.elements : null;
+    // Overpass signale ses échecs internes (délai, mémoire, quota) en HTTP 200
+    // avec un `remark` : ce n'est pas « aucun arrêt ».
+    if (!elements || (typeof data?.remark === "string" && data.remark.trim() && elements.length === 0)) {
+      return { statut: 'erreur', motif: `Overpass : ${String(data?.remark ?? 'réponse illisible').substring(0, 160)}`, arrets: [] };
     }
 
-    // Des arrêts trouvés. v1.4.0 : cela renseigne la DESSERTE, pas l'urbanité —
-    // qui reste celle de la grille INSEE. Un hameau peut avoir un arrêt de car,
-    // une ceinture urbaine peut n'en avoir aucun dans OSM.
-    const stops: Array<{ name: string; type: string; distance_m: number }> = [];
-    let hasMetroTrain = false;
-    let hasTram = false;
-
-    for (const el of data.elements) {
-      if (!el.lat || !el.lon) continue;
+    const arrets: ArretDesserte[] = [];
+    for (const el of elements) {
+      if (typeof el?.lat !== "number" || typeof el?.lon !== "number") continue;
       const dist = haversine(lat, lon, el.lat, el.lon);
+      if (dist > radius) continue;
       const tags = el.tags || {};
       let type = "bus";
-      if (tags.railway === "station" || tags.railway === "halt" || tags.train === "yes") { type = "train"; hasMetroTrain = true; }
-      else if (tags.subway === "yes" || tags.station === "subway") { type = "metro"; hasMetroTrain = true; }
-      else if (tags.tram === "yes" || tags.railway === "tram_stop") { type = "tram"; hasTram = true; }
-      stops.push({ name: tags.name || "Arrêt", type, distance_m: Math.round(dist) });
+      if (tags.railway === "station" || tags.railway === "halt" || tags.train === "yes") type = "train";
+      else if (tags.subway === "yes" || tags.station === "subway" || tags.railway === "subway_entrance") type = "metro";
+      else if (tags.tram === "yes" || tags.railway === "tram_stop") type = "tram";
+      arrets.push({ name: tags.name || "Arrêt", type, distance_m: Math.round(dist), source: "osm_overpass" });
     }
-
-    stops.sort((a, b) => a.distance_m - b.distance_m);
-    const nearest = stops[0]?.distance_m ?? null;
-
-    let score = 30;
-    if (nearest !== null) {
-      if (nearest < 300) score = 90;
-      else if (nearest < 500) score = 75;
-      else if (nearest < 800) score = 60;
-      else score = 45;
+    if (elements.length > 0 && arrets.length === 0) {
+      return { statut: 'erreur', motif: 'Overpass : éléments sans coordonnées', arrets: [] };
     }
-    if (hasMetroTrain) score = Math.min(100, score + 10);
-    if (hasTram) score = Math.min(100, score + 5);
-
-    return {
-      score, stops: stops.slice(0, 15), nearest_stop_m: nearest,
-      has_metro_train: hasMetroTrain, has_tram: hasTram,
-      is_urban: isUrban, is_urban_source: urbanSource, is_urban_label: urbanLabel,
-      regime, regime_source: regimeSource, regime_label: regimeLabel,
-      niveau_7: urbain.niveau_7, rail: null,
-      coverage: "ok",
-    };
+    return { statut: arrets.length ? 'ok' : 'vide', motif: null, arrets };
   } catch (e) {
-    console.error("[Transport] Error:", e);
-    return { ...emptyTransport, coverage: "error" };
+    console.error("[Transport] Overpass :", e);
+    return { statut: 'erreur', motif: `Overpass : ${String(e).substring(0, 120)}`, arrets: [] };
   }
 }
 
@@ -2185,7 +2344,13 @@ async function fetchBpeFromSupabase(lat: number, lon: number, codeInsee: string 
   // STEP 3: bpe_equipements
   try {
     const supabase = getSupabaseClient();
-    const { data, error } = await supabase.from("bpe_equipements").select("depcom, typequ, nomrs, latitude, longitude").eq("depcom", codeInsee || "");
+    // MARCHE-DONNEES-1 : lecture paginée — 8 communes dépassent 1 000 équipements
+    // (jusqu'à 2 163) et un plafond serveur tronquerait les décomptes.
+    const { data, error } = await lireToutesLesLignes((c) => supabase.from("bpe_equipements")
+      .select("depcom, typequ, nomrs, latitude, longitude", c ? { count: "exact" } : undefined)
+      .eq("depcom", codeInsee || "")
+      .order("typequ", { ascending: true }).order("nomrs", { ascending: true })
+      .order("latitude", { ascending: true }).order("longitude", { ascending: true }));
     if (!error && data && data.length > 0) {
       const records = (data as Array<Record<string, unknown>>).map(r => ({
         TYPEQU: String(r.typequ || ""), NOM: String(r.nomrs || ""),
@@ -2401,13 +2566,13 @@ function computeCommerceSpecific(insee: InseeData | null, bpe: BpeData | null, t
   const revenuMedian = insee?.revenu_median ?? null;
   const revenuEstime = insee?.revenu_median_source === 'dept_fallback';
   const revenuMesure = revenuMedian != null && !revenuEstime ? revenuMedian : null;
-  return { zone_chalandise: { population: insee?.population && insee.population > 0 ? insee.population : null, revenu_median: revenuMesure, revenu_median_estime: revenuEstime ? revenuMedian : null, revenu_median_source: insee?.revenu_median_source ?? 'none', pouvoir_achat: revenuMedian == null ? null : revenuMedian > 25000 ? "élevé" : revenuMedian > 20000 ? "moyen" : "faible", pouvoir_achat_indice: revenuMedian == null ? null : Math.round((revenuMedian / 21500) * 100) }, concurrence: { commerces_total: bpe?.commerces?.count ?? 0, supermarches: bpe?.nb_supermarches ?? 0 }, flux_pietons: { score_flux: transport?.score ?? 50, proximite_metro: transport?.has_metro_train ?? false, proximite_tram: transport?.has_tram ?? false }, indicateurs_marche: { dynamisme_zone: (transport?.score ?? 0) > 70 ? "fort" : "moyen", saturation_commerciale: (bpe?.commerces?.count ?? 0) > 30 ? "élevée" : "normale" } };
+  return { zone_chalandise: { population: insee?.population && insee.population > 0 ? insee.population : null, revenu_median: revenuMesure, revenu_median_estime: revenuEstime ? revenuMedian : null, revenu_median_source: insee?.revenu_median_source ?? 'none', pouvoir_achat: revenuMedian == null ? null : revenuMedian > 25000 ? "élevé" : revenuMedian > 20000 ? "moyen" : "faible", pouvoir_achat_indice: revenuMedian == null ? null : Math.round((revenuMedian / 21500) * 100) }, concurrence: { commerces_total: bpe?.commerces?.count ?? 0, supermarches: bpe?.nb_supermarches ?? 0 }, flux_pietons: { score_flux: transport?.score ?? null, proximite_metro: transport?.has_metro_train ?? false, proximite_tram: transport?.has_tram ?? false }, indicateurs_marche: { dynamisme_zone: (transport?.score ?? 0) > 70 ? "fort" : "moyen", saturation_commerciale: (bpe?.commerces?.count ?? 0) > 30 ? "élevée" : "normale" } };
 }
 
 function computeBureauxSpecific(insee: InseeData | null, transport: TransportData | null) {
   const population = insee?.population && insee.population > 0 ? insee.population : null;
   const cAct = champDemo(insee, 'pct_actifs');
-  return { accessibilite: { score_transport: transport?.score ?? 50, metro_train: transport?.has_metro_train ?? false, tram: transport?.has_tram ?? false }, bassin_emploi: { population_active_estimee: population != null && cAct.calcul != null ? Math.round(population * (cAct.calcul / 100)) : null, population_active_source: cAct.source, pct_actifs: cAct.valeur, pct_actifs_estime: cAct.estime, pct_actifs_source: cAct.source, taux_chomage: insee?.taux_chomage_source === 'socioeco' ? insee.taux_chomage : null, taux_chomage_estime: insee?.taux_chomage_source === 'dept_fallback' ? insee.taux_chomage_estime : null, taux_chomage_source: insee?.taux_chomage_source ?? 'none' }, indicateurs_marche: { attractivite_entreprises: (transport?.score ?? 0) > 75 ? "forte" : "moyenne", accessibilite_critique: transport?.has_metro_train ?? false } };
+  return { accessibilite: { score_transport: transport?.score ?? null, metro_train: transport?.has_metro_train ?? false, tram: transport?.has_tram ?? false }, bassin_emploi: { population_active_estimee: population != null && cAct.calcul != null ? Math.round(population * (cAct.calcul / 100)) : null, population_active_source: cAct.source, pct_actifs: cAct.valeur, pct_actifs_estime: cAct.estime, pct_actifs_source: cAct.source, taux_chomage: insee?.taux_chomage_source === 'socioeco' ? insee.taux_chomage : null, taux_chomage_estime: insee?.taux_chomage_source === 'dept_fallback' ? insee.taux_chomage_estime : null, taux_chomage_source: insee?.taux_chomage_source ?? 'none' }, indicateurs_marche: { attractivite_entreprises: (transport?.score ?? 0) > 75 ? "forte" : "moyenne", accessibilite_critique: transport?.has_metro_train ?? false } };
 }
 
 function computeEtudiantSpecific(insee: InseeData | null, bpe: BpeData | null, transport: TransportData | null) {
@@ -2417,11 +2582,11 @@ function computeEtudiantSpecific(insee: InseeData | null, bpe: BpeData | null, t
   const cLoc = champDemo(insee, 'pct_locataires');
   const hasUniv = (bpe?.nb_universites ?? 0) >= 1;
   const pctEtu = cEtu.calcul;
-  return { population_etudiante: { estimee: population != null && pctEtu != null ? Math.round(population * (pctEtu / 100)) : null, estimee_source: cEtu.source, pct_etudiants: cEtu.valeur, pct_etudiants_estime: cEtu.estime, pct_etudiants_source: cEtu.source, pct_15_29: c1529.valeur, pct_15_29_estime: c1529.estime, pct_15_29_source: c1529.source, presence_universitaire: hasUniv, nb_etablissements_superieurs: bpe?.nb_universites ?? 0 }, accessibilite: { score_transport: transport?.score ?? 50, metro_train: transport?.has_metro_train ?? false }, cadre_vie: { nb_bibliotheques: bpe?.loisirs?.count ?? 0, nb_loisirs: bpe?.loisirs?.count ?? 0 }, indicateurs_marche: { potentiel_marche: hasUniv ? "fort" : pctEtu == null ? null : pctEtu > 8 ? "fort" : pctEtu > 5 ? "moyen" : "faible", marche_locatif: cLoc.calcul == null ? null : cLoc.calcul > 50 ? "actif" : "modéré", marche_locatif_source: cLoc.source } };
+  return { population_etudiante: { estimee: population != null && pctEtu != null ? Math.round(population * (pctEtu / 100)) : null, estimee_source: cEtu.source, pct_etudiants: cEtu.valeur, pct_etudiants_estime: cEtu.estime, pct_etudiants_source: cEtu.source, pct_15_29: c1529.valeur, pct_15_29_estime: c1529.estime, pct_15_29_source: c1529.source, presence_universitaire: hasUniv, nb_etablissements_superieurs: bpe?.nb_universites ?? 0 }, accessibilite: { score_transport: transport?.score ?? null, metro_train: transport?.has_metro_train ?? false }, cadre_vie: { nb_bibliotheques: bpe?.loisirs?.count ?? 0, nb_loisirs: bpe?.loisirs?.count ?? 0 }, indicateurs_marche: { potentiel_marche: hasUniv ? "fort" : pctEtu == null ? null : pctEtu > 8 ? "fort" : pctEtu > 5 ? "moyen" : "faible", marche_locatif: cLoc.calcul == null ? null : cLoc.calcul > 50 ? "actif" : "modéré", marche_locatif_source: cLoc.source } };
 }
 
 function computeHotelSpecific(insee: InseeData | null, bpe: BpeData | null, transport: TransportData | null) {
-  return { accessibilite: { score_transport: transport?.score ?? 50, metro_train: transport?.has_metro_train ?? false, tram: transport?.has_tram ?? false }, attractivite: { population: insee?.population && insee.population > 0 ? insee.population : null, densite: insee?.densite && insee.densite > 0 ? insee.densite : null, nb_loisirs: bpe?.loisirs?.count ?? 0, zone_touristique: (bpe?.loisirs?.count ?? 0) >= 5 }, indicateurs_marche: { potentiel: (transport?.score ?? 0) > 60 && (bpe?.loisirs?.count ?? 0) >= 3 ? "fort" : "moyen" } };
+  return { accessibilite: { score_transport: transport?.score ?? null, metro_train: transport?.has_metro_train ?? false, tram: transport?.has_tram ?? false }, attractivite: { population: insee?.population && insee.population > 0 ? insee.population : null, densite: insee?.densite && insee.densite > 0 ? insee.densite : null, nb_loisirs: bpe?.loisirs?.count ?? 0, zone_touristique: (bpe?.loisirs?.count ?? 0) >= 5 }, indicateurs_marche: { potentiel: (transport?.score ?? 0) > 60 && (bpe?.loisirs?.count ?? 0) >= 3 ? "fort" : "moyen" } };
 }
 
 // ============================================================================
@@ -2670,8 +2835,8 @@ function computeDifferentiatedScores(
   const motifExclusion = regime === 'routier'
     ? "non mesuré — la base des gares TER/TGV n'a pas répondu"
     : transport?.coverage !== 'ok'
-      ? "non mesuré — source de desserte (Overpass) indisponible"
-      : "non mesuré — aucun arrêt référencé dans OpenStreetMap à moins d'1 km ; l'absence de référencement ne vaut pas absence de desserte";
+      ? "non mesuré — aucun arrêt dans la base GTFS interne et OpenStreetMap (Overpass) n'a pas répondu"
+      : "non mesuré — aucun arrêt référencé à moins d'1 km (base GTFS interne ni OpenStreetMap) ; l'absence de référencement ne vaut pas absence de desserte";
 
   if (transportExclu) {
     accessibilite = 0; // valeur sentinelle — NE PAS afficher comme une note
@@ -2931,7 +3096,7 @@ serve(async (req: Request): Promise<Response> => {
           // ville dense, et c'est le genre de libellé que le Copilot recopie.
           transport: transport?.regime === 'routier'
             ? `rayon de ${RAIL_SEARCH_RADIUS_KM} km autour du point (gares TER/TGV, base mobility_stops)`
-            : "rayon de 1 km autour du point (arrêts OpenStreetMap via Overpass)",
+            : "rayon de 1 km autour du point (arrêts GTFS mobility_stops + OpenStreetMap via Overpass)",
           accessibilite_regime: transport?.regime ?? null,
           accessibilite_regime_motif: transport?.regime_label ?? null,
           // v1.5.1 : la recette du score voyage avec le score. Sans elle, le
