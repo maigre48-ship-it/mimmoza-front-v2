@@ -64,7 +64,12 @@ function ListeMissions() {
     catch (e) { setErreur(e instanceof Error ? e.message : 'Lecture impossible.'); setMissions((m) => m ?? []); }
   }, []);
 
-  useEffect(() => { void charger(); }, [charger, version]);
+  useEffect(() => {
+    // Même dette déclarée que Erreurs.tsx / FraicheurDonnees.tsx : react-hooks/set-state-in-effect
+    // signale tout setState atteint depuis un effet, même après un await (ici, tous le sont).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void charger();
+  }, [charger, version]);
   const auMoinsUneActive = !!missions?.some((m) => missionActive(m.statut));
   useEffect(() => {
     if (!auMoinsUneActive) return;
@@ -127,7 +132,11 @@ function DetailMission({ id }: { id: string }) {
     } finally { enTrain.current = false; }
   }, [id]);
 
-  useEffect(() => { void relire(); }, [relire]);
+  useEffect(() => {
+    // Idem : les setState de relire() viennent tous après l'await (chargement de la mission et du journal).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void relire();
+  }, [relire]);
   useEffect(() => suivreMission(id, () => { void relire(); }), [id, relire]);
 
   const active = mission ? missionActive(mission.statut) : false;
