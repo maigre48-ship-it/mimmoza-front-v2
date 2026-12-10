@@ -1,0 +1,278 @@
+{
+ "idu": "323430000D0002",
+ "source": "REJEU hors ligne (scripts/urbanisme/essai-reel-urba.ts) de la collecte réelle GPU / règlement / Géorisques / Mérimée",
+ "collecte_le": "2026-12-02T12:50:59.438Z",
+ "rejoue_avec": "mpp-integration-18 4c572b59",
+ "rejoue_le": "2026-12-09",
+ "synthese": {
+  "version": "urba-2",
+  "date_consultation": "2026-12-02T12:50:59.438Z",
+  "parcelle": {
+   "idu": "323430000D0002",
+   "commune": "RIGUEPEU",
+   "code_insee": "32343",
+   "surface_m2": 5208,
+   "lat": 43.6602,
+   "lon": 0.3308
+  },
+  "zone": {
+   "code": null,
+   "libelle": null,
+   "type": null
+  },
+  "document": {
+   "type": "CC",
+   "libelle_type": "Carte communale",
+   "idurba": "32343_CC_20161219",
+   "territoire": "RIGUEPEU",
+   "date_approbation": "2016-12-19",
+   "gpu_id": "3a44fae04c839c081bc2c82a19d91163",
+   "fichier_reglement": null,
+   "url_reglement": null,
+   "lien_carte_gpu": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=0.330800&lat=43.660200&zoom=18",
+   "source": "Géoportail de l'urbanisme (API Carto IGN et API GPU)"
+  },
+  "regime": "carte_communale",
+  "lecture_reglement": {
+   "statut": "zonage_seul",
+   "message": "Aucune pièce « règlement écrit » identifiable parmi les fichiers publiés de ce document.",
+   "pages_lues": [],
+   "fin_non_lue": false
+  },
+  "procedure": {
+   "suspecte": false,
+   "motifs": []
+  },
+  "statut_global": "insuffisant",
+  "message_statut": "Carte communale : pas de règlement local, le RNU s'applique. À vérifier par un professionnel ; Mimmo ne se prononce pas sur la constructibilité.",
+  "regles": [],
+  "contraintes_graphiques": [],
+  "risques": [
+   {
+    "sujet": "sup",
+    "libelle": "Servitudes d'utilité publique (SUP)",
+    "statut": "constate",
+    "detail": "1 servitude(s) publiée(s) : PM1 — PM1_RGA-Riguepeu_ass.",
+    "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:59.438Z",
+    "avertissement": "Le Géoportail de l'urbanisme n'est pas exhaustif : une absence de résultat ne prouve pas l'absence de servitude."
+   },
+   {
+    "sujet": "ppri",
+    "libelle": "Plan de prévention du risque inondation (PPRI)",
+    "statut": "non_verifie",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Inconnu » (commune : « Risque Existant »).",
+    "source": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:59.438Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "pprn",
+    "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+    "statut": "constate",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PM1_RGA-Riguepeu_ass — PM1_RGA-Riguepeu_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.",
+    "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:59.438Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "pprt",
+    "libelle": "Plan de prévention des risques technologiques (PPRT)",
+    "statut": "non_verifie",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "source": "Géorisques — BD GASPAR",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:59.438Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "argiles",
+    "libelle": "Retrait-gonflement des argiles",
+    "statut": "constate",
+    "detail": "Aléa retrait-gonflement des argiles : Exposition forte.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:59.438Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "sismicite",
+    "libelle": "Zonage sismique",
+    "statut": "constate",
+    "detail": "Zone de sismicité 1 (1 - TRES FAIBLE).",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:59.438Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "radon",
+    "libelle": "Potentiel radon",
+    "statut": "constate",
+    "detail": "Potentiel radon : catégorie 1.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:59.438Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "abf_mh",
+    "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+    "statut": "non_constate",
+    "detail": "Aucune servitude patrimoniale publiée et aucun monument historique à moins de 500 m dans Mérimée.",
+    "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:59.438Z",
+    "avertissement": "Le Géoportail de l'urbanisme n'est pas exhaustif : une absence de résultat ne prouve pas l'absence de servitude."
+   },
+   {
+    "sujet": "sols_pollues",
+    "libelle": "Sites et sols pollués (SIS, anciens sites)",
+    "statut": "non_verifie",
+    "detail": "Donnée non renvoyée par Géorisques pour ce point.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:59.438Z",
+    "avertissement": null
+   }
+  ],
+  "enveloppe": null,
+  "non_resolues": [
+   {
+    "sujet": "Règlement local",
+    "raison": "carte communale : elle délimite les secteurs constructibles mais n'a pas de règlement ; les règles du RNU s'appliquent",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Plan de prévention du risque inondation (PPRI)",
+    "raison": "non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Inconnu » (commune : « Risque Existant »).",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Plan de prévention des risques technologiques (PPRT)",
+    "raison": "non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Sites et sols pollués (SIS, anciens sites)",
+    "raison": "non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+    "page": null,
+    "article": null,
+    "extrait": null
+   }
+  ],
+  "sources": [
+   {
+    "nom": "Carte communale (32343_CC_20161219)",
+    "date": "2016-12-19",
+    "url": null
+   },
+   {
+    "nom": "Géoportail de l'urbanisme — zonage et prescriptions (API Carto IGN)",
+    "date": "2026-12-02",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=0.330800&lat=43.660200&zoom=18"
+   },
+   {
+    "nom": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géorisques — BD GASPAR",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géorisques (API publique)",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géoportail de l'urbanisme — API GPU (liste des documents de la partition, détails du document)",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "BD TOPO® (IGN) — tronçons de route ; API Carto cadastre (IGN) — parcelles voisines",
+    "date": "2026-12-02",
+    "url": null
+   }
+  ],
+  "mention": "Synthèse INDICATIVE établie automatiquement par Mimmoza à partir de sources publiques, à la date indiquée. Elle ne vaut ni certificat d'urbanisme, ni instruction d'une autorisation, ni avis de conformité : un professionnel (architecte, géomètre, juriste en urbanisme) et le service instructeur de la commune font foi.",
+  "procedures": {
+   "statut": "lue",
+   "en_vigueur": {
+    "id": "3a44fae04c839c081bc2c82a19d91163",
+    "nom": "32343_CC_20161219",
+    "type": "CC",
+    "date_approbation": "2016-12-19",
+    "mise_en_ligne": "2017-03-03",
+    "statut": "document.production",
+    "statut_juridique": "APPROVED",
+    "statut_effectif": "EN_VIGUEUR",
+    "procedure": null,
+    "titre": "Carte Communale (CC) de la commune de RIGUEPEU",
+    "producteur": null
+   },
+   "historique": [
+    {
+     "id": "72c018a4ff5c07e4d09fa3b3c840920d",
+     "nom": "32343_CC_20161219",
+     "type": "CC",
+     "date_approbation": "2016-12-19",
+     "mise_en_ligne": "2017-02-28",
+     "statut": "document.deleted",
+     "statut_juridique": "APPROVED",
+     "statut_effectif": "ARCHIVE"
+    }
+   ],
+   "en_cours": [],
+   "alertes": [],
+   "informations": [],
+   "limite": "Liste des versions PUBLIÉES au Géoportail de l'urbanisme : une modification, une révision ou une mise en compatibilité prescrite mais pas encore publiée n'y figure pas. Vérifier en mairie (ou auprès de l'intercommunalité) les procédures en cours.",
+   "source": "Géoportail de l'urbanisme — API GPU (liste des documents de la partition, détails du document)"
+  },
+  "oap": [],
+  "voirie": {
+   "statut": "non_identifiee",
+   "facades": [],
+   "principale": null,
+   "hypotheses": [
+    "Façade sur rue : arête du contour cadastral dont le milieu est à moins de (demi-chaussée + 8 m) d'un axe de route BD TOPO sensiblement parallèle (≤ 30°) ; sentiers, escaliers, tronçons fictifs ou souterrains exclus.",
+    "Largeur de voie : distance perpendiculaire du milieu de la façade à la première limite d’une autre parcelle au-delà de l’axe (alignement opposé estimé au cadastre) ; à défaut, largeur de chaussée BD TOPO, qui MINORE la largeur entre alignements.",
+    "Aucune arête ne longe un axe de route publié : terrain en second rang, accès par servitude ou voie privée non publiée possibles."
+   ],
+   "source": "BD TOPO® (IGN) — tronçons de route ; API Carto cadastre (IGN) — parcelles voisines"
+  },
+  "gabarit": null,
+  "enveloppe_studio": null
+ },
+ "ecarts_au_chemin_du_chat": [
+  "Collecte antérieure à URBA-3 : PPR (GASPAR v1 pprn / pprt / pprm) non collectés — relancer la collecte.",
+  "risques-v1 : score global non rejoué (non utilisé par la synthèse)."
+ ]
+}
