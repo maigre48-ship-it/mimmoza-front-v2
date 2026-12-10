@@ -66,7 +66,7 @@ test("MarchePage : getEconomicMomentumV2 passe par signalEvolutionPopulation", (
   const fin = page.indexOf("interface NarrativeParamsV2", debut);
   assert.ok(debut > 0 && fin > debut);
   const corps = page.slice(debut, fin);
-  assert.match(corps, /const evoPop  = insee\.evolution_population_5y;/);
+  assert.match(corps, /const evoPop {2}= insee\.evolution_population_5y;/);
   assert.match(corps, /const signalPop = signalEvolutionPopulation\(evoPop\);/);
   assert.match(corps, /score \+= signalPop\.points;/);
   // Plus aucune comparaison directe de la valeur sur 5 ans à un seuil annuel.

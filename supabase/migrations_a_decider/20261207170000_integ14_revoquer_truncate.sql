@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 08/12/2026 (mise en production n° 14, étape 5.7, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (MENAGE-1). Jamais de db push.
 -- =============================================================================
 -- INTÉGRATION 14 — Révocation de TRUNCATE pour anon et authenticated sur le schéma public (À DÉCIDER).
 -- -----------------------------------------------------------------------------

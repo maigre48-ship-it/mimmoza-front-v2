@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 08/12/2026 (mise en production n° 14, étape 5.3, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (MENAGE-1). Jamais de db push.
 -- =============================================================================
 -- AUDIT-PROD-1 (07/12/2026) — PROPOSITION NON APPLIQUÉE. À relire puis appliquer par Albé.
 -- Retour arrière : 20261207150000_audit1_balayage_reservations_copilot.rollback.sql

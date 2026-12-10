@@ -11,6 +11,7 @@
 // =============================================================
 import { FAMILLES_PPR, urlPprCommune, type FamillePpr } from '../ppr-detail-v1/logique.ts';
 import { phraseNonDisponible, type LectureGeorisques, type MotifIndisponible } from '../_shared/georisques/lecture.ts';
+import { communeDeArrondissement } from '../_shared/georisques/insee.ts';
 
 export const BASE_V1 = 'https://georisques.gouv.fr/api/v1';
 const latlon = (lat: number, lon: number) => `${lon},${lat}`;
@@ -196,4 +197,86 @@ export function evaluerInondation(p: {
     risk_level: risk,
     detail: `Inondation : ${morceaux.join(' ; ')}.`,
   };
+}
+
+// =============================================================
+// GEORISQUES-VARIABILITE-1 (10/12/2026) — même question, deux réponses (Paris 16e, 75116000DT0032).
+// 09/12 : geo.api a résolu 75116 → séisme zone 1, radon classe 1. 10/12 : « geo.api INSEE 75116 injoignable,
+// tentative reverse » → le reverse rend la COMMUNE 75056 → radon et zonage sismique vides (indexés à
+// l'arrondissement, cf. _shared/georisques/insee.ts) → « non disponibles ». Et le PPRN interrogé AU POINT
+// (« R111.3 - Anciennes carrières ») n'était lu que pour le drapeau PPRI : le signal disparaissait dès que le
+// modèle n'appelait pas get_ppr_detail.
+// =============================================================
+
+export interface CommuneRisques { code_insee: string; nom: string; departement: string; region: string; population: number | null }
+
+const INSEE_VALIDE = /^(?:\d{5}|2[AB]\d{3})$/;
+
+/**
+ * Commune retenue pour l'étude. Le code INSEE TRANSMIS (vérifié par l'appelant, ex. 75116) fait foi : geo.api
+ * (`parInsee`) ne sert qu'à l'enrichir, le reverse (`parPoint`) n'en emprunte que le nom et la région, et seulement
+ * s'il tombe dans la même commune (ou la commune globale de l'arrondissement). Sans code transmis : le reverse.
+ */
+export function communeRetenue(inseePayload: string | null | undefined, parInsee: CommuneRisques | null, parPoint: CommuneRisques | null): CommuneRisques | null {
+  const code = typeof inseePayload === 'string' ? inseePayload.trim().toUpperCase() : '';
+  if (!INSEE_VALIDE.test(code)) return parInsee ?? parPoint ?? null;
+  if (parInsee) return parInsee;
+  const minimal: CommuneRisques = { code_insee: code, nom: code, departement: code.substring(0, 2), region: '', population: null };
+  if (!parPoint) return minimal;
+  if (parPoint.code_insee === code) return { ...parPoint, code_insee: code };
+  if (parPoint.code_insee === communeDeArrondissement(code)) {
+    return { ...minimal, nom: `${parPoint.nom} (arrondissement ${code})`, region: parPoint.region };
+  }
+  return minimal;
+}
+
+export interface PprAuPoint { id_gaspar: string | null; libelle: string; modele: string | null; inondation: boolean }
+
+/** Réponse GASPAR pprn AU POINT → PPR retournés (tous, pas seulement le PPRI). null = recherche non faite / sans réponse. */
+export function pprAuPoint(json: unknown | null | undefined): PprAuPoint[] | null {
+  if (json == null) return null;
+  const o = obj(json);
+  if (!Array.isArray(o.content) && !Array.isArray(o.data) && !Array.isArray(json)) return null;
+  return listeV1(json).map((p) => {
+    const libelle = txt(p.libPpr) ?? txt(p.libelle) ?? 'PPR (sans libellé)';
+    const id = txt(p.idGaspar) ?? txt(p.id_gaspar);
+    const modele = txt(p.modeleProcedure);
+    return { id_gaspar: id, libelle, modele, inondation: estPprInondation({ libelle, code: id, modele }) };
+  });
+}
+
+const familleRisque = (modele: string | null) =>
+  /Mvt/i.test(modele ?? '') ? 'Mouvement de terrain' : /^PPRN-I\b/i.test(modele ?? '') ? 'Inondation' : modele ?? 'PPR';
+
+/**
+ * Constats « PPR au point » (hors PPRI, déjà dit par l'insight inondation). `pointSurParcelle` faux (point = centre de
+ * la commune, ou aucun point) → rien : un test au centre de la commune ne dit rien de la parcelle. Recherche au point
+ * muette avec des PPR connus sur la commune → « non disponible », PPR nommés (jamais « aucun PPR », jamais « hors zone »).
+ */
+export function insightsPprAuPoint(p: {
+  auPoint: PprAuPoint[] | null;
+  pprCommune: ReadonlyArray<{ code?: string | null; libelle: string; modele?: string | null }>;
+  pointTeste: boolean;
+  pointSurParcelle: boolean;
+  /** Libellé du point testé (défaut : centre de la parcelle, point transmis par le chat). */
+  libellePoint?: string;
+}): Array<{ type: 'warning' | 'info'; category: string; message: string }> {
+  if (!p.pointTeste || !p.pointSurParcelle) return [];
+  const noms = (l: ReadonlyArray<{ libelle: string }>) => l.map((x) => x.libelle.trim()).join(' ; ');
+  if (p.auPoint == null) {
+    if (!p.pprCommune.length) return [];
+    return [{ type: 'warning', category: 'reglementation', message:
+      `Recherche des PPR au point testé non disponible (Géorisques n’a pas répondu) : ${p.pprCommune.length} PPR sur la commune (${noms(p.pprCommune)}) ` +
+      `n’ont pas pu être situés par rapport au point — à vérifier sur leurs cartes de zonage, ce n’est ni une inclusion ni une exclusion.` }];
+  }
+  const horsPpri = p.auPoint.filter((x) => !x.inondation);
+  if (!horsPpri.length) return [];
+  const ids = new Set(p.auPoint.map((x) => x.id_gaspar).filter(Boolean));
+  const libs = new Set(p.auPoint.map((x) => x.libelle.trim()));
+  const nonRetournes = p.pprCommune.filter((x) => !(x.code && ids.has(x.code)) && !libs.has(x.libelle.trim()));
+  const liste = horsPpri.map((x) => `« ${x.libelle} » (${familleRisque(x.modele)})`).join(' ; ');
+  return [{ type: 'warning', category: horsPpri.some((x) => /Mvt/i.test(x.modele ?? '')) ? 'mouvement_terrain' : 'reglementation', message:
+    `Le point testé (${p.libellePoint ?? 'centre de la parcelle'}) est situé dans le périmètre numérisé ${horsPpri.length > 1 ? 'des PPR' : 'du PPR'} ${liste} — ` +
+    `le test porte sur un point : ni toute la parcelle, ni la zone réglementaire, à lire dans le PPR avec ses prescriptions.` +
+    (nonRetournes.length ? ` Autre(s) PPR de la commune, non retourné(s) au point (à vérifier sur leur carte, pas une exclusion) : ${noms(nonRetournes)}.` : '') }];
 }

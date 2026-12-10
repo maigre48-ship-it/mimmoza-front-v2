@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 10/12/2026 (mise en production n° 17, étape 6.1, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (MENAGE-1). Jamais de db push.
 -- =============================================================================
 -- DEALS-BASE-1 — Table public.marchand_deals : deals de l'espace marchand de biens / investisseur en base (À DÉCIDER).
 -- -----------------------------------------------------------------------------

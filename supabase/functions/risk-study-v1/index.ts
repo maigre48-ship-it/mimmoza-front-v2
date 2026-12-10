@@ -90,6 +90,8 @@
 // ============================================================================
 
 import { argilesDepuisLecture, evaluerInondation, listeV1, ppriAuPoint, pprDepuisGaspar, urlsRiskStudy } from './georisques.ts';
+// GEORISQUES-VARIABILITE-1 : code INSEE transmis conservé (reverse = nom seulement) ; PPR retournés au point.
+import { communeRetenue, insightsPprAuPoint, pprAuPoint } from './georisques.ts';
 // RISQUES-4 : code d'arrondissement (75116…) → code de commune (75056…) selon le jeu Géorisques ; note de catégorie.
 import { codesInseeGeorisques, premierCodeNonVide } from '../_shared/georisques/insee.ts';
 import { urlPprPoint } from '../ppr-detail-v1/logique.ts';
@@ -238,20 +240,8 @@ async function resolveCommuneByLatLon(lat: number, lon: number): Promise<Commune
   } catch { return null; }
 }
 
-// Construit une commune minimale SANS aucun appel réseau, à partir du seul
-// code INSEE. Suffisant pour l'analyse de risques : Géorisques s'interroge avec
-// le code INSEE brut, et séisme/feux de forêt ne dépendent que du département.
-// Le nom reste le code INSEE (cosmétique) faute de mieux — on n'invente jamais
-// de nom de commune (un code INSEE n'est pas un nom de ville).
-function buildMinimalCommuneFromInsee(codeInsee: string): CommuneInfo {
-  return {
-    code_insee: codeInsee,
-    nom: codeInsee,                       // cosmétique ; enrichi seulement si geo.api répond
-    departement: codeInsee.substring(0, 2),
-    region: "",
-    population: null,
-  };
-}
+// GEORISQUES-VARIABILITE-1 : buildMinimalCommuneFromInsee → communeRetenue (georisques.ts, module pur et testé),
+// même commune minimale (code transmis, département = 2 premiers caractères, nom = code : jamais inventé).
 
 // v1.0.3 : geo.api.gouv.fr est devenu injoignable depuis l'infra Supabase.
 // resolveCommune NE DÉPEND PLUS de geo.api : si un INSEE valide est fourni,
@@ -273,19 +263,25 @@ async function resolveCommune(
 
   // 2. Reverse geocoding depuis les coordonnées (peut aussi échouer si geo.api down)
   const communeByLatLon = await resolveCommuneByLatLon(lat, lon);
-  if (communeByLatLon) return communeByLatLon;
 
-  // 3. FALLBACK HORS-LIGNE : si on a un INSEE valide, on construit la commune
-  //    directement, sans réseau. C'est ce qui débloque les analyses quand
-  //    geo.api refuse l'IP Supabase. Le dept (séisme/feux) et le code INSEE
-  //    (Géorisques) suffisent ; seul le nom reste cosmétique.
-  if (inseeValide) {
-    console.warn(`[Commune] geo.api totalement injoignable, fallback hors-ligne INSEE ${inseeFromPayload}`);
-    return buildMinimalCommuneFromInsee(inseeFromPayload!);
+  // GEORISQUES-VARIABILITE-1 : AVANT, la commune du reverse était renvoyée telle quelle — le reverse rend la COMMUNE
+  // (Paris 75056) et remplaçait l'arrondissement transmis (75116) : radon et zonage sismique, indexés à
+  // l'arrondissement, revenaient vides (10/12, Paris 16e : 5 critères sur 9 au lieu de 7). Le code transmis fait foi ;
+  // le reverse n'apporte que le nom et la région, et seulement dans la même commune.
+  if (inseeValide && communeByLatLon && communeByLatLon.code_insee !== inseeFromPayload) {
+    console.warn(`[Commune] reverse geo.api → ${communeByLatLon.code_insee} ; code transmis ${inseeFromPayload} conservé`);
   }
 
-  // 4. Aucun INSEE fourni et geo.api KO → on ne peut vraiment rien faire.
-  return null;
+  // 3. FALLBACK HORS-LIGNE : si on a un INSEE valide, on construit la commune
+  //    directement, sans réseau (communeRetenue). C'est ce qui débloque les analyses quand
+  //    geo.api refuse l'IP Supabase. Le dept (séisme/feux) et le code INSEE
+  //    (Géorisques) suffisent ; seul le nom reste cosmétique.
+  if (inseeValide && !communeByLatLon) {
+    console.warn(`[Commune] geo.api totalement injoignable, fallback hors-ligne INSEE ${inseeFromPayload}`);
+  }
+
+  // 4. Aucun INSEE fourni et geo.api KO → null : on ne peut vraiment rien faire.
+  return communeRetenue(inseeFromPayload, null, communeByLatLon);
 }
 
 // ============================================================================
@@ -1285,7 +1281,12 @@ function generateInsights(
   }
 
   if (gaspar.ppr_count > 0) {
-    insights.push({ type: 'info', category: 'reglementation', message: `${gaspar.ppr_count} Plan(s) de Prévention des Risques applicable(s)` });
+    // GEORISQUES-VARIABILITE-1 : les plans sont NOMMÉS (AVANT : « 3 Plan(s) … applicable(s) » seul — le PPR « Anciennes
+    // carrières » de Paris n'apparaissait que si le modèle appelait aussi get_ppr_detail).
+    const nomsPpr = gaspar.ppr_list.map((p) => p.libelle.trim()).filter(Boolean);
+    insights.push({ type: 'info', category: 'reglementation', message: nomsPpr.length
+      ? `${gaspar.ppr_count} Plan(s) de Prévention des Risques applicable(s) sur la commune : ${nomsPpr.join(' ; ')}`
+      : `${gaspar.ppr_count} Plan(s) de Prévention des Risques applicable(s)` });
   }
 
   // v1.1.0 — Ce constat rassurant n'est émis que si TOUT a été mesuré. Auparavant
@@ -1405,7 +1406,10 @@ serve(exigerAppelant(["service", "utilisateur"], corsHeaders, async (req: Reques
     timings.api_calls = Date.now() - t2;
 
     // ── Données dérivées (synchrones) ─────────────────────────────────────────
-    const inondation = await fetchInondations(codeInsee, gaspar, await pprnPointPromesse);
+    const pprnPoint = await pprnPointPromesse;
+    const inondation = await fetchInondations(codeInsee, gaspar, pprnPoint);
+    // GEORISQUES-VARIABILITE-1 : TOUS les PPR retournés au point (AVANT : seul le drapeau PPRI en était tiré).
+    const pprPoint = hasCoords ? pprAuPoint(pprnPoint) : null;
     const feuxForet = fetchFeuxForet(dept);
 
     // ── Scoring & insights ────────────────────────────────────────────────────
@@ -1416,6 +1420,16 @@ serve(exigerAppelant(["service", "utilisateur"], corsHeaders, async (req: Reques
     const insights = generateInsights(
       gaspar, radon, icpe, sis, cavites, mvt, argiles, inondation, seisme, feuxForet, scores
     );
+
+    // GEORISQUES-VARIABILITE-1 : « Anciennes carrières » au point placé juste après le constat global (le chat garde
+    // les 12 premiers). Point transmis (`coordinates`, centre de la parcelle pour le chat) ou adresse géocodée seulement :
+    // `parcel` / `insee` = centre de la COMMUNE, qui ne dit rien de la parcelle.
+    const pointSurParcelle = location.source === 'coordinates' || location.source === 'address';
+    const constatsPprPoint = insightsPprAuPoint({
+      auPoint: pprPoint, pprCommune: gaspar.ppr_list, pointTeste: hasCoords, pointSurParcelle,
+      libellePoint: location.source === 'address' ? 'adresse géocodée' : 'centre de la parcelle',
+    });
+    if (constatsPprPoint.length) insights.splice(Math.min(1, insights.length), 0, ...constatsPprPoint);
 
     timings.total = Date.now() - startTime;
 
@@ -1448,6 +1462,8 @@ serve(exigerAppelant(["service", "utilisateur"], corsHeaders, async (req: Reques
         inondation,
         seisme,
         feux_foret: feuxForet,
+        // GEORISQUES-VARIABILITE-1 : null = recherche au point non faite ou sans réponse ; [] = aucun PPR au point.
+        ppr_au_point: pprPoint,
       },
       insights,
       debug: payload.debug ? { timings, has_coords: hasCoords } : undefined,

@@ -11,6 +11,8 @@ import { blocDepuisEtude } from '../../../../supabase/functions/_shared/marche/b
 import { GRANDE_VILLE_FICTIVE, grandeVilleFictive, SOURCE_FICTIVE } from '../../../../supabase/functions/_shared/marche/__fixtures__/dvf-fictif.ts';
 import { libelleVentesRetenues } from './adaptateurs/marche.ts';
 
+type BlocLibelle = Parameters<typeof libelleVentesRetenues>[0];
+
 const etude = () => JSON.parse(JSON.stringify(construireEtudeMarche(grandeVilleFictive(), {
   centre: { lat: GRANDE_VILLE_FICTIVE.lat, lon: GRANDE_VILLE_FICTIVE.lon }, centreOrigine: 'point', rayonM: 1000, mois: 24,
   aujourdhui: '2026-12-09', moisDisponibles: 72, typeBien: 'Appartement',
@@ -19,11 +21,11 @@ const etude = () => JSON.parse(JSON.stringify(construireEtudeMarche(grandeVilleF
 
 test('DVF-ANCRAGE-1 — libellé exact du total (ancien + neuf, types vendus) ; ancienne sortie : libellé d’avant', () => {
   const e = etude();
-  const bloc: any = blocDepuisEtude(e, { ref: 'dvf-comparables-v1:99101' });
+  const bloc = blocDepuisEtude(e, { ref: 'dvf-comparables-v1:99101' }) as NonNullable<ReturnType<typeof blocDepuisEtude>>;
   assert.ok(e.parType.neuf.Appartement.transactions > 0);
   assert.equal(libelleVentesRetenues(bloc), 'Ventes retenues — ancien + neuf (VEFA), appartements');
-  assert.equal(libelleVentesRetenues({ segments: [{ segment: 'ancien', transactions: 12, mediane: null, moyenne: null }] } as any), 'Ventes retenues — ancien');
-  assert.equal(libelleVentesRetenues({} as any), 'Transactions analysées');
+  assert.equal(libelleVentesRetenues({ segments: [{ segment: 'ancien', transactions: 12, mediane: null, moyenne: null }] } as BlocLibelle), 'Ventes retenues — ancien');
+  assert.equal(libelleVentesRetenues({} as BlocLibelle), 'Transactions analysées');
 });
 
 // Le composant importe l'alias Vite « @shared » (non résolu par le chargeur de tests node) : contrôle sur la source.
