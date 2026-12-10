@@ -8,13 +8,16 @@
 // Accessible au clavier (cases et boutons natifs, focus déplacé sur la confirmation, Échap pour revenir), annonces
 // polies des ajouts / retraits de dépendances, jetons `--mpp-*` (via les variables `--mzr-*` de rendu.css), mobile :
 // liste verticale, total collé en bas du bloc.
+// CONFIG-M07-FRONT-1 : toutes les fonctions du configurateur reçoivent la GRILLE DU BLOC (`grilleDuBloc`, version +
+// empreinte envoyées par le serveur) : 2026-12-c (M07 ouvert, interrupteur serveur COPILOT_MISSION_M07) si le bloc la
+// désigne exactement, sinon la grille active — un bloc de la grille active s'affiche alors à l'identique.
 // =============================================================================
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BlocConfigurateurMission } from '@shared/conversation/blocs';
-import { MENTION_PROFESSIONNEL, eurDepuisJetons, jetonsDepuisEur, moduleMission, sommeModulesPackHT, type CodeModule } from '@shared/billing/catalogue';
+import { MENTION_PROFESSIONNEL, eurDepuisJetons, jetonsDepuisEur, sommeModulesPackHT, type CodeModule } from '@shared/billing/catalogue';
 import {
-  basculerModule, devisDeSelection, estCodeModule, etatOffre, grilleAJour, messageValidation, modulesParGroupe, packsDisponibles,
-  phrasePrerequis, prixModuleJetons, prixSaisiNet, selectionDuPack,
+  basculerModule, devisDeSelection, estCodeModule, etatOffre, grilleAJour, grilleDuBloc, messageValidation, modulesParGroupe,
+  phrasePrerequis, prixModuleJetons as prixModuleJetonsDeGrille, prixSaisiNet, selectionDuPack,
 } from '@shared/mission-carte/configurateur';
 import { useRendu } from '../contexte';
 import { TitreBloc } from './communs';
@@ -28,8 +31,12 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   const ctx = useRendu();
   const id = useId();
   const impossibles = useMemo(() => bloc.impossibles ?? [], [bloc.impossibles]);
+  // CONFIG-M07-FRONT-1 : grille désignée par le bloc (jamais choisie par le navigateur ; le serveur revérifie).
+  const grille = useMemo(() => grilleDuBloc(bloc), [bloc]);
+  const prixModuleJetons = (code: CodeModule) => prixModuleJetonsDeGrille(code, grille);
+  const libelleModule = (code: string) => grille.modules.find((m) => m.code === code)?.libelle ?? code;
   const [selection, setSelection] = useState<CodeModule[]>(() =>
-    bloc.selection.filter((c): c is CodeModule => estCodeModule(c) && etatOffre(c, impossibles).etat === 'disponible'));
+    bloc.selection.filter((c): c is CodeModule => estCodeModule(c) && etatOffre(c, impossibles, grille).etat === 'disponible'));
   const [annonce, setAnnonce] = useState<{ code: string; textes: string[] } | null>(null);
   const [phase, setPhase] = useState<'choix' | 'confirmation' | 'envoyee'>(bloc.statut === 'validee' ? 'envoyee' : 'choix');
   // PARCOURS-MISSION-1 (PC-B, D-1) : prix de vente HT/m² du neuf, FACULTATIF, saisi par l'utilisateur (bilan M13 coché).
@@ -39,15 +46,15 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   const confirmationRef = useRef<HTMLHeadingElement>(null);
   // Horloge figée à l'affichage : le devis affiché est un aperçu, le serveur recalcule et date le sien.
   const [maintenant] = useState(() => Date.now());
-  const devis = useMemo(() => devisDeSelection(selection, { maintenant, impossibles }), [selection, maintenant, impossibles]);
-  const aJour = grilleAJour(bloc);
+  const devis = useMemo(() => devisDeSelection(selection, { maintenant, impossibles, grille }), [selection, maintenant, impossibles, grille]);
+  const aJour = grilleAJour(bloc, grille);
   const lectureSeule = phase !== 'choix';
   const peutValider = aJour && !!ctx.envoyer && devis.lignes.length > 0 && devis.erreurs.length === 0;
 
   useEffect(() => { if (phase === 'confirmation') confirmationRef.current?.focus(); }, [phase]);
 
   const basculer = (code: CodeModule, coche: boolean) => {
-    const r = basculerModule(selection, code, coche, impossibles);
+    const r = basculerModule(selection, code, coche, impossibles, grille);
     if (r.refus) { setAnnonce({ code, textes: [r.refus] }); return; }
     setSelection(r.selection);
     setAnnonce(r.messages.length ? { code, textes: r.messages } : null);
@@ -73,21 +80,21 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
       {!aJour && <p className="mzr-config__alerte" role="alert">La grille de prix a changé depuis ce devis : demandez un nouveau devis à Mimmo.</p>}
 
       <div className="mzr-config__packs" role="group" aria-label="Packs">
-        {packsDisponibles().map((p) => (
+        {grille.packs.filter((p) => p.statutOffre === 'disponible').map((p) => (
           <button key={p.code} type="button" className="mzr-bouton mzr-bouton--discret" disabled={lectureSeule} onClick={() => prendrePack(p.code)}>
             {p.libelle} : {jetons(jetonsDepuisEur(p.prixHT))} au lieu de {jetons(jetonsDepuisEur(sommeModulesPackHT(p)))}
           </button>
         ))}
       </div>
 
-      {modulesParGroupe().map((g) => (
+      {modulesParGroupe(grille).map((g) => (
         <fieldset key={g.groupe} className="mzr-config__groupe" disabled={lectureSeule}>
           <legend className="mzr-sous-titre">{g.libelle}</legend>
           <ul className="mzr-config__liste">
             {g.modules.map((m) => {
-              const e = etatOffre(m.code, impossibles);
+              const e = etatOffre(m.code, impossibles, grille);
               const coche = selection.includes(m.code);
-              const pre = phrasePrerequis(m.code);
+              const pre = phrasePrerequis(m.code, grille);
               const idCase = `${id}-${m.code}`;
               const ligne = devis.lignes.find((l) => l.code === m.code);
               return (
@@ -137,7 +144,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
             Chaque module est débité seulement quand il est livré ; le total ne dépasse jamais ce devis.
           </p>
           <ul className="mzr-config__recap">
-            {devis.lignes.map((l) => <li key={l.code}>{moduleMission(l.code)?.libelle ?? l.code} — {l.prix_jetons === 0 ? 'inclus' : jetons(l.prix_jetons)}</li>)}
+            {devis.lignes.map((l) => <li key={l.code}>{libelleModule(l.code)} — {l.prix_jetons === 0 ? 'inclus' : jetons(l.prix_jetons)}</li>)}
           </ul>
           <p className="mzr-secondaire">{devis.regle_remboursement}</p>
           {devis.mentions.length > 0 && <p className="mzr-secondaire">{MENTION_PROFESSIONNEL}</p>}
