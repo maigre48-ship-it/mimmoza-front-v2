@@ -32,6 +32,10 @@
 // Ladapeyre au RNU, Riguepeu en carte communale, Saint-Pierre-des-Corps en zone inondable, Castelnau-le-Lez), noté À PART
 // (le jeu de référence et ses planchers ne changent pas) et PAR PARCELLE (scoresParCas). Une parcelle sans fichiers
 // geo-dvf figés (`dvf: false`) rend M05 NON REJOUABLE (jamais de marché inventé).
+//
+// PARCOURS-BANC-5 (décisions d'Albé du 10/12, D-M07-4 et D-M06-5) : adaptation M07 versionnée (grille 2026-12-c + VRAI
+// exécutant + moteur SIMULÉ, mode « interrupteurs allumés ») ; une étape sans donnée pour la rejouer est « non rejouable »
+// (plus « PC d'Albé requis »).
 // =============================================================================
 
 import './banc-horloge.ts';
@@ -56,6 +60,53 @@ import { donneesProjetDepuisConversation, type MessageProjet } from '../../src/s
 import { dossierBanqueDepuisProjet } from '../../src/spaces/copilot/rendu/export/dossierBanque.ts';
 import { textesDuDocument } from '../../src/spaces/copilot/rendu/export/documentExport.ts';
 import { calculerScore, tableauScore, LIBELLE_NOTE, MODULES_PARCOURS, type Constats, type Etape, type MissionRejouee, type NoteEtape, type Score } from './banc-grille.ts';
+
+// ── PARCOURS-BANC-5 (décision D-M07-4 d'Albé) : adaptation M07 reprise de MISSION-M07-1-banc-copie.patch, VERSIONNÉE ──
+// En mode « interrupteurs allumés », si la branche mesurée porte la grille candidate 2026-12-c (grille-m07.ts,
+// interrupteur COPILOT_MISSION_M07), le banc chiffre la mission dans CETTE grille (M07 ouvert) et rejoue M07 avec le VRAI
+// exécutant long (dossierMoteur.ts : pont → version sans bâtiment → dépôt dans la file) sur un faux client, et un MOTEUR
+// SIMULÉ qui rend la SORTIE RÉELLE FIGÉE de PARCOURS-MOTEUR-1 — pour Ascain AP0350 SEULEMENT (seule parcelle dont une sortie
+// du moteur existe). Autres parcelles : « NON REJOUABLE » (aucune sortie du moteur figée ; jamais inventée) : l'étape est
+// notée « non rejouable » (exclue du dénominateur), plus « PC d'Albé requis » (D-M07-4). Production actuelle : inchangé
+// (interrupteur COPILOT_MISSION_M07 éteint par défaut). Branche sans grille-m07.ts : inchangé.
+const CHEMIN_GRILLE_M07 = 'supabase/functions/_shared/billing/grille-m07.ts';
+const M07_FIGE = 'supabase/functions/_shared/mission-file/__fixtures__/mission-m07-1/moteur-ascain-parcours-moteur-1.json';
+const CAS_M07_FIGE = 'ascain-AP0350';
+type ModuleCat = (typeof MODULES_MISSION)[number];
+interface OutilsM07 { modules: readonly ModuleCat[]; catalogue: { modules: readonly ModuleCat[]; packs: unknown; version: string }; version: string; executeur: (cas: string) => NonNullable<Executeurs[CodeModule]>; prealable: unknown }
+let outilsM07: OutilsM07 | null | undefined;
+async function chargerM07(racine = RACINE): Promise<OutilsM07 | null> {
+  if (outilsM07 !== undefined) return outilsM07;
+  if (!existsSync(join(racine, CHEMIN_GRILLE_M07)) || !existsSync(join(racine, M07_FIGE))) return (outilsM07 = null);
+  const imp = (rel: string) => import(pathToFileURL(join(racine, rel)).href) as Promise<Obj>;
+  const g = await imp(CHEMIN_GRILLE_M07);
+  const dm = await imp('supabase/functions/_shared/mission-file/dossierMoteur.ts');
+  const id = await imp('supabase/functions/_shared/mission-file/identite.ts');
+  const tf = await imp('supabase/functions/_shared/mission-file/__outils__/tablesFictives.ts');
+  const fc = await imp('supabase/functions/projet-core-v1/tests/faux-client.ts');
+  const m7 = await imp('supabase/functions/copilot-chat/agent/mission-m07.ts');
+  const grille = (g.grilleM07 as () => { modules: readonly ModuleCat[]; packs: unknown; version: string })();
+  const fige = lireJson(join(racine, M07_FIGE));
+  const lireEnv = (k: string) => ({ COPILOT_MISSION_M07: 'actif', COPILOT_MISSION_ASYNC: 'actif', COPILOT_MISSION_MOTEUR_DOSSIER: 'actif', PROJET_CORE_ACCEPTER_V2: '1' } as Record<string, string>)[k] ?? process.env[k];
+  const executeur = (cas: string): NonNullable<Executeurs[CodeModule]> => async (ctx) => {
+    if (cas !== CAS_M07_FIGE) throw new execution.PanneModule(`${NON_REJOUABLE} : aucune sortie réelle figée du service moteur pour cette parcelle (seule Ascain AP0350, PARCOURS-MOTEUR-1)`);
+    const A = '00000000-0000-4000-8000-0000000000aa', M = '00000000-0000-4000-8000-00000000b007';
+    const t = { agent_missions: [{ id: M, user_id: A, type: 'mission_carte', statut: 'en_cours', conversation_id: null, criteres: { cle_mission: 'banc-m07' }, etat: {} }], moteur_jobs: [] as Obj[], agent_conceptions: [] };
+    const cf = (tf.clientFictif as (x: unknown) => { rpc: unknown; from: (n: string) => unknown })(t);
+    const f = (fc.fauxClient as (b: unknown, u: string) => { from: (n: string) => unknown })((fc.nouvelleBase as () => unknown)(), A);
+    const db = { rpc: cf.rpc, from: (n: string) => (['projects', 'projet_versions', 'projet_jalons'].includes(n) ? f.from(n) : cf.from(n)) };
+    const identite = (id.identiteDeMission as (x: unknown) => unknown)({ id: M, user_id: A, conversation_id: null, projet_id: null, point: { cle_mission: 'banc-m07' } });
+    const ex = (dm.executeurDossierProjet as (x: unknown) => { enfiler: (c: unknown, k: string) => Promise<{ travailId: string }>; lire: (t: string) => Promise<{ resultat?: Obj | null } | null>; finaliser: (r: Obj, c: unknown) => Promise<ResultatModule> })(
+      { db, identite, lire: lireEnv, horloge: () => INSTANT_BANC, nouvelUuid: () => '3f0b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c99' });
+    const { travailId } = await ex.enfiler(ctx, 'mission:banc-m07:M07');
+    const job = t.moteur_jobs[0];
+    job.statut = 'termine'; // MOTEUR SIMULÉ : sortie réelle figée de PARCOURS-MOTEUR-1
+    job.resultat = structuredClone(fige);
+    const etat = await ex.lire(travailId);
+    return await ex.finaliser(etat?.resultat ?? {}, ctx);
+  };
+  return (outilsM07 = { modules: grille.modules, catalogue: { modules: grille.modules, packs: grille.packs, version: grille.version }, version: grille.version, executeur, prealable: m7.prealableM07 });
+}
 
 type Obj = Record<string, unknown>;
 type SortieOutilChat = reels.SortieOutilChat;
@@ -302,14 +353,14 @@ const executantDe = (code: string): string | null => (MODULES_MISSION.find((m) =
 const dependancesObligatoires = (code: string): string[] =>
   ((MODULES_MISSION.find((m) => m.code === code)?.dependances ?? []) as readonly { code: string; sorte: string }[]).filter((d) => d.sorte === 'obligatoire').map((d) => d.code);
 
-export function noterEtapes(r: RapportExecution, selection: readonly string[], surPc: readonly string[]): Etape[] {
+export function noterEtapes(r: RapportExecution, selection: readonly string[], surPc: readonly string[], modules: readonly ModuleCat[] = MODULES_MISSION, version = VERSION_GRILLE): Etape[] {
   const lignes = new Map((r.bilan?.lignes ?? []).map((l) => [String(l.code), l]));
   const notes = new Map<string, Etape>();
-  for (const m of MODULES_MISSION) {
+  for (const m of modules) {
     const code = String(m.code);
     const pc = surPc.includes(executantDe(code) ?? '');
     let e: Etape;
-    if (m.statutOffre !== 'disponible') e = { code, note: 'hors_mission', raison: `module « ${m.statutOffre} » dans la grille ${VERSION_GRILLE}` };
+    if (m.statutOffre !== 'disponible') e = { code, note: 'hors_mission', raison: `module « ${m.statutOffre} » dans la grille ${version}` };
     else if (!selection.includes(code)) e = { code, note: 'echec', raison: 'module ouvert mais absent du devis' };
     else if (r.statut === 'refusee') e = { code, note: 'echec', raison: `mission refusée : ${r.raison ?? ''}` };
     else {
@@ -319,7 +370,9 @@ export function noterEtapes(r: RapportExecution, selection: readonly string[], s
       let n: NoteEtape;
       if (statut === 'livre') n = pc ? 'pc_albe' : 'reussi';
       else if (statut === 'attente_utilisateur') n = 'question';
-      else if (raison && raison.includes(NON_REJOUABLE)) n = pc ? 'pc_albe' : 'non_rejouable';
+      // PARCOURS-BANC-5 (D-M07-4) : une donnée manque pour rejouer l'étape (ex. aucune sortie du moteur figée) → « non
+      // rejouable », même si son exécutant tourne sur le PC d'Albé (avant : « PC d'Albé requis », compté comme atteint).
+      else if (raison && raison.includes(NON_REJOUABLE)) n = 'non_rejouable';
       else if (['en_attente', 'en_cours'].includes(statut) && pc) n = 'pc_albe';
       else n = 'echec';
       e = { code, note: n, raison: statut === 'livre' ? null : `${statut}${raison ? ` — ${raison}` : ''}` };
@@ -362,8 +415,10 @@ export function optionsDuMode(mode: ModeBanc, k: Capacites): OptionsMode {
 
 async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: readonly string[], urbaRejeu: string | null, mode: ModeBanc, k: Capacites): Promise<DetailMission> {
   const o = optionsDuMode(mode, k);
-  const selection = MODULES_MISSION.filter((m) => m.statutOffre === 'disponible').map((m) => m.code) as CodeModule[];
-  const devis = calculerDevisMission(selection.map((code) => ({ code })), { maintenant: INSTANT_BANC });
+  const m07 = mode === 'allumes' ? await chargerM07() : null; // PARCOURS-BANC-5 (D-M07-4)
+  const modulesGrille = m07 ? m07.modules : MODULES_MISSION;
+  const selection = modulesGrille.filter((m) => m.statutOffre === 'disponible').map((m) => m.code) as CodeModule[];
+  const devis = calculerDevisMission(selection.map((code) => ({ code })), { maintenant: INSTANT_BANC, ...(m07 ? { catalogue: m07.catalogue as never } : {}) });
   const adresse = entree === 'parcours' ? (c.adresse_reelle ?? c.adresse_rejeu ?? c.idu) : c.idu;
   const missionId = `banc-${c.cle}-${entree}`;
   const validation = outilMission.actionMissionDuMessage(messageValidation({
@@ -373,12 +428,14 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
   const appeler = outilsSimules(c, entree, appels, urbaRejeu);
   const port = new PortFacturationMemoire(5000, () => INSTANT_BANC);
   const t0 = performance.now();
-  const prealables = typeof (reels as Obj).prealablesReels === 'function'
+  const prealables0 = typeof (reels as Obj).prealablesReels === 'function'
     ? (reels.prealablesReels as (a: AppelerOutil, x?: { repliEcln?: boolean }) => ReturnType<typeof reels.prealablesReels>)(appeler, o.repliEcln ? { repliEcln: true } : {})
     : undefined;
+  const prealables = m07 ? { ...(prealables0 ?? {}), M07: m07.prealable } : prealables0;
   // Résultats rendus par les exécutants : relus comme « données de reprise » si la mission attend une réponse.
   const rendus = new Map<CodeModule, ResultatModule>();
-  const bruts = (reels.executeursReels as (x: Obj) => Executeurs)({ appeler, adresse, ...(o.chercherCadastre ? { chercherCadastre: chercherCadastreEnregistre(appels) } : {}) });
+  const bruts0 = (reels.executeursReels as (x: Obj) => Executeurs)({ appeler, adresse, ...(o.chercherCadastre ? { chercherCadastre: chercherCadastreEnregistre(appels) } : {}) });
+  const bruts: Executeurs = m07 ? { ...bruts0, M07: m07.executeur(c.cle) } : bruts0;
   const executeurs: Executeurs = Object.fromEntries(Object.entries(bruts).map(([code, ex]) => [code, async (ctx: Parameters<NonNullable<Executeurs[CodeModule]>>[0]) => {
     const r = await ex!(ctx);
     rendus.set(code as CodeModule, r);
@@ -406,7 +463,7 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
     }
   }
   const dureeMs = Math.round(performance.now() - t0);
-  const etapes = noterEtapes(r, devis.lignes.map((l) => String(l.code)), surPc);
+  const etapes = noterEtapes(r, devis.lignes.map((l) => String(l.code)), surPc, modulesGrille, m07 ? m07.version : VERSION_GRILLE);
   const d = (r.donneesLivrees ?? {}) as Record<string, Obj | undefined>;
 
   // Dossier banque du site, depuis la conversation (comme le bouton « Dossier banque ») : statut de la page de garde.
@@ -491,9 +548,10 @@ export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc
       missions.push(await rejouer(c, 'identifiant', surPc, o.urbaRejeu ?? null, mode, capacites));
     }
   } finally { console.log = log; }
-  const ouverts = MODULES_MISSION.filter((m) => m.statutOffre === 'disponible').map((m) => String(m.code));
+  const m07 = mode === 'allumes' ? await chargerM07() : null; // PARCOURS-BANC-5 (D-M07-4) : grille 2026-12-c si la branche la porte
+  const ouverts = (m07 ? m07.modules : MODULES_MISSION).filter((m) => m.statutOffre === 'disponible').map((m) => String(m.code));
   return {
-    banc: 'parcours-banc-4', mode, options: optionsDuMode(mode, capacites), capacites, instant: new Date(INSTANT_BANC).toISOString(), grille: VERSION_GRILLE,
+    banc: 'parcours-banc-5', mode, options: optionsDuMode(mode, capacites), capacites, instant: new Date(INSTANT_BANC).toISOString(), grille: m07 ? m07.version : VERSION_GRILLE,
     modulesOuverts: ouverts, constats, missions, score: calculerScore(missions, constats, ouverts),
     jeu, scoresParCas: Object.fromEntries(cas.map((c) => [c.cle, calculerScore(missions.filter((m) => m.cas === c.cle), constats, ouverts)])),
   };
@@ -532,11 +590,12 @@ async function principal(): Promise<void> {
   const resultats: ResultatBanc[] = [];
   for (const mode of modes) resultats.push(await lancerBanc({ urbaRejeu, mode, jeu }));
   const sortie = val('--sortie');
-  const json = { banc: 'parcours-banc-4', jeu, capacites: resultats[0].capacites, scores: Object.fromEntries(resultats.map((r) => [r.mode, r.score.total])),
+  const json = { banc: 'parcours-banc-5', jeu, capacites: resultats[0].capacites, scores: Object.fromEntries(resultats.map((r) => [r.mode, r.score.total])),
     scoresParCas: Object.fromEntries(resultats.map((r) => [r.mode, Object.fromEntries(Object.entries(r.scoresParCas).map(([k, x]) => [k, x.total]))])), resultats };
   if (sortie) writeFileSync(resolve(sortie), JSON.stringify(json, null, 1));
   if (argv.includes('--json')) { console.log(JSON.stringify(json, null, 1)); return; }
   console.log(`Banc « Parcours complet » (PARCOURS-BANC-2) — grille ${resultats[0].grille} — modules ouverts : ${resultats[0].modulesOuverts.join(', ')}`);
+  if (resultats.some((r) => r.mode === 'allumes')) console.log(`Adaptation M07 (PARCOURS-BANC-5, D-M07-4) : ${(await chargerM07()) ? 'grille 2026-12-c présente — « interrupteurs allumés » chiffré dans 2026-12-c, M07 rejoué (moteur SIMULÉ, sortie figée d’Ascain AP0350)' : 'grille 2026-12-c absente de la branche — grille active seule'}`);
   console.log('\nCe que la branche mesurée sait faire :');
   for (const x of resultats[0].capacites.constats) console.log(`  · ${x}`);
   for (const r of resultats) afficher(r);
