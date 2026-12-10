@@ -18,7 +18,7 @@ const RACINE = resolve(ICI, '../../../../../..');
 const AVANT = JSON.parse(readFileSync(join(ICI, 'eteint-avant.json'), 'utf8')).missions as Record<string, unknown>;
 const cas = (cle: string): Cas => CAS().find((c) => c.cle === cle)!;
 const json = (v: unknown) => JSON.parse(JSON.stringify(v));
-const SANS_REGLE = ['marseille4-0E0219', 'ladapeyre-AW0034', 'riguepeu-0D0002', 'stpierre-BC0187', 'castelnau-CM0412'];
+const SANS_REGLE = ['bayonne-BC0009', 'marseille4-0E0219', 'ladapeyre-AW0034', 'riguepeu-0D0002', 'stpierre-BC0187', 'castelnau-CM0412'];
 const INTERDITS = /conforme|purgé|norme bancaire/i;
 if (typeof process !== 'undefined') delete process.env.COPILOT_MISSION_M06_QUESTION;
 
@@ -40,7 +40,7 @@ Deno.test('M06-1 · ÉTEINT : sortie identique à l’octet près au code d’av
   }
 });
 
-Deno.test('M06-1 · ALLUMÉ, règlement non lu / RNU / carte communale : M03 livré « à compléter », M06 POSE LA QUESTION (5 parcelles)', async () => {
+Deno.test('M06-1 · ALLUMÉ, règlement non lu / RNU / carte communale : M03 livré « à compléter », M06 POSE LA QUESTION (6 parcelles : Bayonne + 5 du jeu élargi)', async () => {
   for (const cle of SANS_REGLE) {
     const r = await rejouer(RACINE, cas(cle), { question: true });
     assertEquals(r.statut, 'en_attente_saisie', `${cle} : la mission attend la réponse au lieu de se clore`);

@@ -168,7 +168,7 @@ export function aucuneRegleChiffree(d: Record<string, unknown>, chiffres: boolea
   if (regles.length || chLu || ['emprise_max_m2', 'hauteur_max_m', 'niveaux', 'surface_plancher_brute_m2'].some((k) => nb(e[k]) !== null)) return null;
   const lecture = obj(d.lecture_reglement);
   const regime = tx(d.regime, 40);
-  const msg = tx(lecture.message, 160);
+  const msg = tx(lecture.message, 160)?.replace(/[.\s]+$/, '') ?? null;
   const motif = regime === 'rnu' ? 'commune au règlement national d’urbanisme (RNU) ou sans document publié : aucun règlement local lu, les règles nationales ne sont pas chiffrées par Mimmoza'
     : regime === 'carte_communale' ? 'carte communale : zonage seul, règles nationales (RNU) non chiffrées par Mimmoza'
     : lecture.statut === 'zonage_seul' ? `règlement écrit non lu${msg ? ` — ${msg}` : ''}`
