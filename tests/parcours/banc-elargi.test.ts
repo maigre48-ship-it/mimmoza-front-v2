@@ -14,11 +14,15 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { lancerBanc, FIXTURES, RACINE, MODES, type ModeBanc, type ResultatBanc } from '../../scripts/parcours/banc.ts';
+import type { VersionGrille } from '../../scripts/parcours/banc-grille.ts';
 
 type Planchers = { total: number; blocs: Record<string, number> };
 type ParCas = Record<string, Planchers>;
 type Fichier = { communs: Record<ModeBanc, ParCas>; par_branche?: Record<string, Record<ModeBanc, ParCas>> };
-const fichier = JSON.parse(readFileSync(join(RACINE, 'tests', 'parcours', 'planchers-elargis.json'), 'utf8')) as Fichier;
+// PARCOURS-BANC-5 (GRILLE À VALIDER PAR ALBÉ) : planchers d'avant = grille v4, vérifiés AVEC ELLE ; grille v5 : `grille_v5`.
+const fichierV4 = JSON.parse(readFileSync(join(RACINE, 'tests', 'parcours', 'planchers-elargis.json'), 'utf8')) as Fichier & { grille_v5?: { par_branche?: Fichier['par_branche'] } };
+const fichiers: Record<VersionGrille, Fichier | null> = { v4: fichierV4, v5: fichierV4.grille_v5 ? { communs: {} as Fichier['communs'], par_branche: fichierV4.grille_v5.par_branche } : null };
+const fichier = fichierV4;
 function brancheMesuree(): string | null {
   if (process.env.BANC_BRANCHE) return process.env.BANC_BRANCHE;
   try {
@@ -27,9 +31,11 @@ function brancheMesuree(): string | null {
   } catch { return null; }
 }
 const BRANCHE = brancheMesuree();
-function plancher(mode: ModeBanc, cas: string): Planchers | null {
-  const commun = fichier.communs[mode]?.[cas];
-  const propre = BRANCHE ? fichier.par_branche?.[BRANCHE]?.[mode]?.[cas] : undefined;
+function plancher(mode: ModeBanc, cas: string, g: VersionGrille = 'v4'): Planchers | null {
+  const f = fichiers[g];
+  if (!f) return null;
+  const commun = f.communs[mode]?.[cas];
+  const propre = BRANCHE ? f.par_branche?.[BRANCHE]?.[mode]?.[cas] : undefined;
   if (!commun && !propre) return null;
   const blocs: Record<string, number> = { ...(commun?.blocs ?? {}) };
   for (const [k, v] of Object.entries(propre?.blocs ?? {})) blocs[k] = Math.max(blocs[k] ?? 0, v);
@@ -75,9 +81,15 @@ for (const mode of MODES) {
     for (const c of jeu.cas) {
       const p = plancher(mode, c.cle);
       assert.ok(p, `${c.cle} : aucun plancher (une nouvelle parcelle reçoit un plancher égal à sa mesure)`);
-      const s = r.scoresParCas[c.cle];
+      const s = r.scoresParGrille.v4.parCas[c.cle];
       assert.ok(s.total >= p!.total, `${c.cle} : score ${s.total} < plancher ${p!.total}`);
       for (const b of s.blocs) assert.ok(b.points >= (p!.blocs[b.code] ?? 0), `${c.cle} ${b.code} : ${b.points} < plancher ${p!.blocs[b.code]} (${b.detail})`);
+      // Grille v5 : planchers par branche seulement (grille_v5), quand ils existent.
+      const p5 = plancher(mode, c.cle, 'v5');
+      if (!p5) continue;
+      const s5 = r.scoresParGrille.v5.parCas[c.cle];
+      assert.ok(s5.total >= p5.total, `${c.cle} grille v5 : score ${s5.total} < plancher ${p5.total}`);
+      for (const b of s5.blocs) assert.ok(b.points >= (p5.blocs[b.code] ?? 0), `${c.cle} grille v5 ${b.code} : ${b.points} < plancher ${p5.blocs[b.code]} (${b.detail})`);
     }
   });
 }

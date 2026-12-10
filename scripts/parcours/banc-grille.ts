@@ -1,4 +1,8 @@
 // scripts/parcours/banc-grille.ts — PARCOURS-BANC-1 (lot PC-L) ; bloc B12 revu par PARCOURS-BANC-3 (grille parcours-banc-3)
+// PARCOURS-BANC-5 — GRILLE À VALIDER PAR ALBÉ : grille « v5 » (par défaut) = grille « v4 » (parcours-banc-3, inchangée par
+// parcours-banc-4) avec B9 (la DPGF de M07 → second bilan est créditée, D-M07-4) et B12 (une question posée AU LIEU d'une
+// panne est comptée, D-M06-5). La grille « v4 » reste disponible (`--grille v4`) pour comparer, et les planchers mesurés
+// avec elle restent vérifiés avec elle.
 // =============================================================================
 // Grille « Parcours complet » sur 100 (PARCOURS-COMPLET-1 § 6 : 13 blocs pondérés) et calcul du score à partir des
 // ÉTAPES notées par le banc (scripts/parcours/banc.ts). Module PUR : aucune lecture de fichier, aucun réseau.
@@ -44,6 +48,11 @@ export interface MissionRejouee {
     readonly prixNeufM05: number | null;
     /** Dossier banque du site (code du site, depuis la conversation) : statut affiché sur la page de garde. */
     readonly gardeDossierBanque: 'bilan calculé' | 'bilan à compléter' | 'bilan non renseigné' | null;
+    /** PARCOURS-BANC-5 : M07 a rendu un second bilan calculé sur la DPGF du moteur (donnees.M07.second_bilan). Absent = non. */
+    readonly secondBilanM07?: boolean;
+    /** PARCOURS-BANC-5 : M07 a livré une DPGF (dossier_projet.total_ht > 0) ; raison du refus du second bilan, s'il y en a une. */
+    readonly dpgfM07?: boolean;
+    readonly refusSecondBilanM07?: string | null;
   };
 }
 
@@ -64,7 +73,14 @@ export interface Bloc {
   readonly critere: string;
 }
 
-export const GRILLE: readonly Bloc[] = [
+/** Versions de la grille de notation : `v5` (PARCOURS-BANC-5, par défaut) ; `v4` (parcours-banc-3 / parcours-banc-4). */
+export type VersionGrille = 'v4' | 'v5';
+export const VERSIONS_GRILLE: readonly VersionGrille[] = ['v4', 'v5'];
+export const GRILLE_PAR_DEFAUT: VersionGrille = 'v5';
+export const NOM_GRILLE: Readonly<Record<VersionGrille, string>> = { v4: 'parcours-banc-3 (v4)', v5: 'parcours-banc-5 (v5, À VALIDER PAR ALBÉ)' };
+
+/** Grille v4 (parcours-banc-3, utilisée par parcours-banc-3 et parcours-banc-4) : gardée telle quelle pour comparer. */
+export const GRILLE_V4: readonly Bloc[] = [
   { code: 'B1', libelle: 'Entrée adresse ET identifiant', poids: 6, critere: 'M01 livré par adresse réelle (½) et par identifiant cadastral seul (½)' },
   { code: 'B2', libelle: 'Urbanisme chiffré', poids: 10, critere: 'M03 livré avec une SDP > 0' },
   { code: 'B3', libelle: 'Risques', poids: 4, critere: 'M04 livré' },
@@ -79,6 +95,16 @@ export const GRILLE: readonly Bloc[] = [
   { code: 'B12', libelle: 'Orchestration', poids: 8, critere: 'part des 16 modules du parcours commandables en une validation (4) + part des missions interrompues PAR UNE QUESTION à l’utilisateur qui restent en attente de reprise ou ont repris après la réponse (4 ; 4 si aucune question). Grille parcours-banc-3 (décision d’Albé du 09/12, 21 h 55) : une panne sans question est comptée dans les blocs métier, pas ici' },
   { code: 'B13', libelle: 'Indépendance du PC', poids: 4, critere: 'binaire : aucun module du parcours hors mission ni sur le PC d’Albé' },
 ];
+
+/** Grille v5 (PARCOURS-BANC-5, À VALIDER PAR ALBÉ) : B9 et B12 changent ; les 11 autres blocs sont ceux de la v4. */
+export const GRILLE: readonly Bloc[] = GRILLE_V4.map((b) => {
+  if (b.code === 'B9') return { ...b, critere: 'code prêt (1) + DPGF → bilan dans la même mission (3) : M12a livré hors PC et M13 livré (3) ; M12a sur le PC et M13 livré (1,5) ; NOUVEAU (D-M07-4) : M07 a rendu un second bilan sur la DPGF du moteur et M13 est livré (3 hors PC ; 1,5 sur le PC)' };
+  if (b.code === 'B12') return { ...b, critere: 'part des 16 modules du parcours commandables en une validation (4) + part des missions BLOQUÉES (un module du parcours en panne, ou une question posée) où le blocage est une QUESTION à l’utilisateur, en attente de reprise ou reprise après la réponse (4 ; 4 si aucune mission bloquée). Grille parcours-banc-5 (D-M06-5) : une question posée AU LIEU d’une panne est comptée ; une panne sans question fait perdre ce demi-bloc (les étapes « non rejouables » n’entrent pas)' };
+  return b;
+});
+
+/** Blocs d'une version de la grille. */
+export const grilleDe = (v: VersionGrille): readonly Bloc[] => (v === 'v4' ? GRILLE_V4 : GRILLE);
 
 /** Modules du parcours « dossier complet » (rapport § 2 : parcelle → … → dossier banque). M02, M10, M11, M13b, M19 : hors parcours. */
 export const MODULES_PARCOURS = ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M12a', 'M12b', 'M13', 'M14', 'M15', 'M16', 'M17', 'M18'] as const;
@@ -97,12 +123,13 @@ function part(missions: readonly MissionRejouee[], code: string, ok: (m: Mission
 }
 const fr = (x: { n: number; d: number }) => (x.d ? `${x.n} / ${x.d}` : 'aucune parcelle rejouable');
 
-export function calculerScore(missions: readonly MissionRejouee[], constats: Constats, ouverts: readonly string[]): Score {
+export function calculerScore(missions: readonly MissionRejouee[], constats: Constats, ouverts: readonly string[], grille: VersionGrille = GRILLE_PAR_DEFAUT): Score {
+  const blocsGrille = grilleDe(grille);
   const P = missions.filter((m) => m.entree === 'parcours');
   const I = missions.filter((m) => m.entree === 'identifiant');
   const blocs: ScoreBloc[] = [];
   const pousser = (code: string, points: number, detail: string) => {
-    const b = GRILLE.find((x) => x.code === code)!;
+    const b = blocsGrille.find((x) => x.code === code)!;
     blocs.push({ code, libelle: b.libelle, poids: b.poids, points: arrondi(Math.min(b.poids, Math.max(0, points))), detail });
   };
   const livre = (code: string) => (m: MissionRejouee) => note(m, code) === 'reussi';
@@ -137,9 +164,15 @@ export function calculerScore(missions: readonly MissionRejouee[], constats: Con
   pousser('B8', (constats.moteurProuve ? 6 : 0) + 6 * (atteints.length / aval.length),
     `moteur ${constats.moteurProuve ? 'prouvé (sortie réelle figée)' : 'non prouvé'} ; atteints par la mission : ${atteints.length} / ${aval.length}${atteints.length ? ` (${atteints.join(', ')})` : ''}`);
   // B9
-  const dpgf = P.some((m) => note(m, 'M12a') === 'reussi' && note(m, 'M13') === 'reussi') ? 3
+  const dpgfM12a = P.some((m) => note(m, 'M12a') === 'reussi' && note(m, 'M13') === 'reussi') ? 3
     : P.some((m) => note(m, 'M12a') === 'pc_albe' && note(m, 'M13') === 'reussi') ? 1.5 : 0;
-  pousser('B9', (constats.codeDpgfBilan ? 1 : 0) + dpgf, `code prêt : ${constats.codeDpgfBilan ? 'oui' : 'non'} ; DPGF → bilan dans la mission : ${dpgf ? 'oui' : 'non'}`);
+  // PARCOURS-BANC-5 (grille v5, D-M07-4) : la DPGF de M07 (moteur) → second bilan, M13 livré dans la même mission.
+  const avecSecondBilan = (n: NoteEtape) => P.some((m) => note(m, 'M07') === n && m.mesures.secondBilanM07 === true && note(m, 'M13') === 'reussi');
+  const dpgfM07 = grille === 'v4' ? 0 : avecSecondBilan('reussi') ? 3 : avecSecondBilan('pc_albe') ? 1.5 : 0;
+  const dpgf = Math.max(dpgfM12a, dpgfM07);
+  const refus = grille === 'v4' ? null : P.find((m) => m.mesures.dpgfM07 === true && !m.mesures.secondBilanM07 && m.mesures.refusSecondBilanM07)?.mesures.refusSecondBilanM07 ?? null;
+  const origine = dpgf === 0 ? `non${refus ? ` (DPGF de M07 livrée, second bilan refusé : ${refus})` : ''}` : dpgfM12a >= dpgfM07 ? `oui (M12a → M13${dpgfM12a < 3 ? ', sur le PC' : ''})` : `oui (DPGF de M07 → second bilan, M13 livré${dpgfM07 < 3 ? ' ; M07 sur le PC' : ''})`;
+  pousser('B9', (constats.codeDpgfBilan ? 1 : 0) + dpgf, `code prêt : ${constats.codeDpgfBilan ? 'oui' : 'non'} ; DPGF → bilan dans la mission : ${origine}`);
   // B10
   const visuels = ['M14', 'M15', 'M16'].map((c) => {
     const notes = P.map((m) => note(m, c));
@@ -162,8 +195,21 @@ export function calculerScore(missions: readonly MissionRejouee[], constats: Con
   const parQuestion = P.filter((m) => m.repriseApresReponse === true
     || m.etapes.some((e) => (MODULES_PARCOURS as readonly string[]).includes(e.code) && e.note === 'question'));
   const reprisables = parQuestion.filter((m) => m.repriseApresReponse === true || m.statutMission.startsWith('en_attente'));
-  pousser('B12', 4 * (ouvertsParcours.length / MODULES_PARCOURS.length) + 4 * (parQuestion.length ? reprisables.length / parQuestion.length : 1),
-    `modules du parcours commandables : ${ouvertsParcours.length} / ${MODULES_PARCOURS.length} ; missions interrompues par une question, en attente de reprise ou reprises après la réponse : ${parQuestion.length ? `${reprisables.length} / ${parQuestion.length}` : 'aucune question posée'}`);
+  if (grille === 'v4') {
+    pousser('B12', 4 * (ouvertsParcours.length / MODULES_PARCOURS.length) + 4 * (parQuestion.length ? reprisables.length / parQuestion.length : 1),
+      `modules du parcours commandables : ${ouvertsParcours.length} / ${MODULES_PARCOURS.length} ; missions interrompues par une question, en attente de reprise ou reprises après la réponse : ${parQuestion.length ? `${reprisables.length} / ${parQuestion.length}` : 'aucune question posée'}`);
+  } else {
+    // PARCOURS-BANC-5 (grille v5, D-M06-5) : une mission est BLOQUÉE si un module du parcours tombe en panne (note « échec »
+    // avec « Panne » dans sa raison ; un module seulement retiré parce qu'un amont manque n'en est pas une) ou si une question
+    // est posée. Elle passe si le blocage est une question restée en attente de reprise ou reprise après la réponse (même
+    // si la réponse est « je ne sais pas » : la question a été posée au lieu d'une panne). Une panne sans question échoue.
+    const enPanne = (m: MissionRejouee) => m.etapes.some((e) => (MODULES_PARCOURS as readonly string[]).includes(e.code) && e.note === 'echec' && /Panne/.test(e.raison ?? ''));
+    const bloquees = P.filter((m) => parQuestion.includes(m) || enPanne(m));
+    // Une mission en attente d'une question mais AUSSI en panne sur un autre module, sans reprise, ne passe pas.
+    const passent = bloquees.filter((m) => reprisables.includes(m) && (!enPanne(m) || m.repriseApresReponse === true));
+    pousser('B12', 4 * (ouvertsParcours.length / MODULES_PARCOURS.length) + 4 * (bloquees.length ? passent.length / bloquees.length : 1),
+      `modules du parcours commandables : ${ouvertsParcours.length} / ${MODULES_PARCOURS.length} ; missions bloquées (panne ou question) où une question a été posée au lieu d’une panne, en attente de reprise ou reprises après la réponse (interrompues par une question) : ${bloquees.length ? `${passent.length} / ${bloquees.length}` : 'aucune mission bloquée, aucune question posée'}`);
+  }
   // B13
   const dependants = MODULES_PARCOURS.filter((c) => P.some((m) => ['pc_albe', 'hors_mission'].includes(note(m, c) ?? '')));
   pousser('B13', dependants.length ? 0 : 4, dependants.length ? `hors mission ou sur le PC : ${dependants.join(', ')}` : 'aucune étape sur le PC ni hors mission');

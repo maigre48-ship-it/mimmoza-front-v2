@@ -27,6 +27,7 @@
 //        --import ./scripts/crochets-tests.mjs scripts/parcours/banc.ts [--sortie <fichier.json>] [--urba-rejeu <dossier>] [--json]
 //        [--mode production|allumes]   (par défaut : les deux modes)
 //        [--jeu reference|elargi]        (PARCOURS-BANC-4 ; par défaut : reference = fixtures/parcelles.json)
+//        [--grille v5|v4]                (PARCOURS-BANC-5 ; par défaut : v5, À VALIDER PAR ALBÉ ; v4 = grille parcours-banc-3)
 //
 // PARCOURS-BANC-4 : second jeu de parcelles « élargi » (fixtures/parcelles-elargies.json : Paris 11e, Marseille 4e,
 // Ladapeyre au RNU, Riguepeu en carte communale, Saint-Pierre-des-Corps en zone inondable, Castelnau-le-Lez), noté À PART
@@ -60,7 +61,7 @@ import { getDvfComparables, definirFetchPourTests } from '../../supabase/functio
 import { donneesProjetDepuisConversation, type MessageProjet } from '../../src/spaces/copilot/rendu/export/donneesProjet.ts';
 import { dossierBanqueDepuisProjet } from '../../src/spaces/copilot/rendu/export/dossierBanque.ts';
 import { textesDuDocument } from '../../src/spaces/copilot/rendu/export/documentExport.ts';
-import { calculerScore, tableauScore, LIBELLE_NOTE, MODULES_PARCOURS, type Constats, type Etape, type MissionRejouee, type NoteEtape, type Score } from './banc-grille.ts';
+import { calculerScore, tableauScore, LIBELLE_NOTE, MODULES_PARCOURS, GRILLE_PAR_DEFAUT, NOM_GRILLE, VERSIONS_GRILLE, type Constats, type Etape, type MissionRejouee, type NoteEtape, type Score, type VersionGrille } from './banc-grille.ts';
 
 // ── PARCOURS-BANC-5 (décision D-M07-4 d'Albé) : adaptation M07 reprise de MISSION-M07-1-banc-copie.patch, VERSIONNÉE ──
 // En mode « interrupteurs allumés », si la branche mesurée porte la grille candidate 2026-12-c (grille-m07.ts,
@@ -493,7 +494,10 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
   return {
     cas: c.cle, entree, adresseReelle: entree === 'parcours' && !!c.adresse_reelle, statutMission: r.statut, etapes,
     repriseApresReponse: reponseSimulee !== null,
-    mesures: { sdpM03: nb(d.M03?.sdp_brute_m2), prixNeufM05: nb(d.M05?.prixNeufM2), gardeDossierBanque: garde },
+    mesures: { sdpM03: nb(d.M03?.sdp_brute_m2), prixNeufM05: nb(d.M05?.prixNeufM2), gardeDossierBanque: garde,
+      secondBilanM07: !!(d.M07 && d.M07.second_bilan && typeof d.M07.second_bilan === 'object'),
+      dpgfM07: (nb(obj(d.M07?.dossier_projet).total_ht) ?? 0) > 0,
+      refusSecondBilanM07: Array.isArray(d.M07?.second_bilan_refus) ? (d.M07!.second_bilan_refus as unknown[]).map(String).join(' ; ') : null },
     mode, adresseValidee: adresse, journal: reponseSimulee ? [...r1.journal, `réponse SIMULÉE pour le banc (${reponseSimulee.champ}) : « ${reponseSimulee.texte} »`, ...r.journal] : r.journal,
     appels, dureeMs, question: r.saisie?.question ?? null, reponseSimulee,
   };
@@ -539,9 +543,14 @@ export interface ResultatBanc {
   /** PARCOURS-BANC-4 : jeu de parcelles mesuré et score de chaque parcelle (ses deux missions : adresse et identifiant). */
   readonly jeu: JeuBanc;
   readonly scoresParCas: Readonly<Record<string, Score>>;
+  /** PARCOURS-BANC-5 : grille de notation de `score` / `scoresParCas` (v5 par défaut, v4 avec --grille v4). */
+  readonly grilleNotation: VersionGrille;
+  /** PARCOURS-BANC-5 : les MÊMES missions notées avec chaque grille (planchers v4 vérifiés en v4, planchers v5 en v5). */
+  readonly scoresParGrille: Readonly<Record<VersionGrille, { readonly score: Score; readonly parCas: Readonly<Record<string, Score>> }>>;
 }
 
-export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc; jeu?: JeuBanc } = {}): Promise<ResultatBanc> {
+export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc; jeu?: JeuBanc; grille?: VersionGrille } = {}): Promise<ResultatBanc> {
+  const grille = o.grille ?? GRILLE_PAR_DEFAUT;
   const mode = o.mode ?? 'production';
   const jeu = o.jeu ?? 'reference';
   const cas = (lireJson(join(FIXTURES, FICHIER_JEU[jeu])).cas as CasBanc[]);
@@ -558,10 +567,14 @@ export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc
   } finally { console.log = log; }
   const m07 = mode === 'allumes' ? await chargerM07() : null; // PARCOURS-BANC-5 (D-M07-4) : grille 2026-12-c si la branche la porte
   const ouverts = (m07 ? m07.modules : MODULES_MISSION).filter((m) => m.statutOffre === 'disponible').map((m) => String(m.code));
+  const scoresParGrille = Object.fromEntries(VERSIONS_GRILLE.map((g) => [g, {
+    score: calculerScore(missions, constats, ouverts, g),
+    parCas: Object.fromEntries(cas.map((c) => [c.cle, calculerScore(missions.filter((m) => m.cas === c.cle), constats, ouverts, g)])),
+  }])) as ResultatBanc['scoresParGrille'];
   return {
     banc: 'parcours-banc-5', mode, options: optionsDuMode(mode, capacites), capacites, instant: new Date(INSTANT_BANC).toISOString(), grille: m07 ? m07.version : VERSION_GRILLE,
-    modulesOuverts: ouverts, constats, missions, score: calculerScore(missions, constats, ouverts),
-    jeu, scoresParCas: Object.fromEntries(cas.map((c) => [c.cle, calculerScore(missions.filter((m) => m.cas === c.cle), constats, ouverts)])),
+    modulesOuverts: ouverts, constats, missions, score: scoresParGrille[grille].score,
+    jeu, scoresParCas: scoresParGrille[grille].parCas, grilleNotation: grille, scoresParGrille,
   };
 }
 
@@ -583,7 +596,7 @@ function afficher(r: ResultatBanc): void {
     for (const e of m.etapes.filter((x) => (MODULES_PARCOURS as readonly string[]).includes(x.code) && x.note !== 'reussi' && x.note !== 'hors_mission')) console.log(`  ${m.cas} ${e.code} [${LIBELLE_NOTE[e.note]}] ${String(e.raison ?? '').slice(0, 220)}`);
   }
   for (const m of r.missions.filter((x) => x.reponseSimulee)) console.log(`  ${m.cas}/${m.entree} : réponse SIMULÉE pour le banc « ${m.reponseSimulee!.texte} » à « ${m.reponseSimulee!.question.slice(0, 120)} »`);
-  console.log(`\nScore « Parcours complet » (${LIBELLE_MODE[r.mode]}, jeu ${r.jeu}) : ${String(r.score.total).replace('.', ',')} / 100\n`);
+  console.log(`\nScore « Parcours complet » (${LIBELLE_MODE[r.mode]}, jeu ${r.jeu}, grille ${NOM_GRILLE[r.grilleNotation]}) : ${String(r.score.total).replace('.', ',')} / 100\n`);
   console.log(tableauScore(r.score));
   console.log(`\nScore par parcelle (${LIBELLE_MODE[r.mode]}) : ${Object.entries(r.scoresParCas).map(([k, x]) => `${k} ${String(x.total).replace('.', ',')}`).join(' ; ')}`);
 }
@@ -595,10 +608,14 @@ async function principal(): Promise<void> {
   const modes = val('--mode') ? [val('--mode') as ModeBanc] : [...MODES];
   const jeu = (val('--jeu') ?? 'reference') as JeuBanc;
   if (!(jeu in FICHIER_JEU)) throw new Error(`--jeu ${jeu} inconnu (reference | elargi)`);
+  const grille = (val('--grille') ?? GRILLE_PAR_DEFAUT) as VersionGrille;
+  if (!VERSIONS_GRILLE.includes(grille)) throw new Error(`--grille ${grille} inconnue (v4 | v5)`);
   const resultats: ResultatBanc[] = [];
-  for (const mode of modes) resultats.push(await lancerBanc({ urbaRejeu, mode, jeu }));
+  for (const mode of modes) resultats.push(await lancerBanc({ urbaRejeu, mode, jeu, grille }));
   const sortie = val('--sortie');
-  const json = { banc: 'parcours-banc-5', jeu, capacites: resultats[0].capacites, scores: Object.fromEntries(resultats.map((r) => [r.mode, r.score.total])),
+  const json = { banc: 'parcours-banc-5', jeu, grille: grille,
+    scoresParGrille: Object.fromEntries(VERSIONS_GRILLE.map((g) => [g, Object.fromEntries(resultats.map((r) => [r.mode, { total: r.scoresParGrille[g].score.total, parCas: Object.fromEntries(Object.entries(r.scoresParGrille[g].parCas).map(([k, x]) => [k, x.total])) }]))])),
+    capacites: resultats[0].capacites, scores: Object.fromEntries(resultats.map((r) => [r.mode, r.score.total])),
     scoresParCas: Object.fromEntries(resultats.map((r) => [r.mode, Object.fromEntries(Object.entries(r.scoresParCas).map(([k, x]) => [k, x.total]))])), resultats };
   if (sortie) writeFileSync(resolve(sortie), JSON.stringify(json, null, 1));
   if (argv.includes('--json')) { console.log(JSON.stringify(json, null, 1)); return; }
@@ -607,7 +624,9 @@ async function principal(): Promise<void> {
   console.log('\nCe que la branche mesurée sait faire :');
   for (const x of resultats[0].capacites.constats) console.log(`  · ${x}`);
   for (const r of resultats) afficher(r);
-  console.log(`\nRésumé : ${resultats.map((r) => `${LIBELLE_MODE[r.mode]} ${String(r.score.total).replace('.', ',')} / 100`).join(' ; ')}`);
+  console.log(`\nRésumé (grille ${NOM_GRILLE[grille]}) : ${resultats.map((r) => `${LIBELLE_MODE[r.mode]} ${String(r.score.total).replace('.', ',')} / 100`).join(' ; ')}`);
+  const autre = VERSIONS_GRILLE.find((g) => g !== grille)!;
+  console.log(`Pour comparer (grille ${NOM_GRILLE[autre]}, mêmes missions) : ${resultats.map((r) => `${LIBELLE_MODE[r.mode]} ${String(r.scoresParGrille[autre].score.total).replace('.', ',')} / 100`).join(' ; ')}`);
   if (sortie) console.log(`Détail JSON : ${resolve(sortie)}`);
 }
 

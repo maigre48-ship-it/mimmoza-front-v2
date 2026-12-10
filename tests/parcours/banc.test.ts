@@ -11,11 +11,16 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { lancerBanc, tailleFixtures, FIXTURES, RACINE, MODES, type ModeBanc, type ResultatBanc } from '../../scripts/parcours/banc.ts';
-import { GRILLE } from '../../scripts/parcours/banc-grille.ts';
+import { GRILLE, GRILLE_V4, calculerScore, type VersionGrille } from '../../scripts/parcours/banc-grille.ts';
 
 type Planchers = { total: number; blocs: Record<string, number> };
 type PlanchersModes = Planchers & { allumes?: Planchers };
-const fichier = JSON.parse(readFileSync(join(RACINE, 'tests', 'parcours', 'planchers.json'), 'utf8')) as PlanchersModes & { par_branche?: Record<string, PlanchersModes> };
+type FichierPlanchers = PlanchersModes & { par_branche?: Record<string, PlanchersModes> };
+// PARCOURS-BANC-5 (GRILLE À VALIDER PAR ALBÉ) : les planchers d'avant ont été mesurés avec la grille v4 et restent vérifiés
+// AVEC ELLE (mêmes missions, notées en v4) ; les planchers de la grille v5 sont dans `grille_v5` (par branche seulement).
+const fichierV4 = JSON.parse(readFileSync(join(RACINE, 'tests', 'parcours', 'planchers.json'), 'utf8')) as FichierPlanchers & { grille_v5?: { par_branche?: Record<string, PlanchersModes> } };
+const fichiers: Record<VersionGrille, FichierPlanchers | null> = { v4: fichierV4, v5: fichierV4.grille_v5 ? { ...(fichierV4.grille_v5 as FichierPlanchers), total: 0, blocs: {} } : null };
+const fichier = fichierV4;
 // PARCOURS-BANC-3 : planchers par branche, appliqués EN PLUS des planchers communs (le plus haut des deux, bloc par bloc).
 // Branche mesurée : variable BANC_BRANCHE, sinon branche courante du dépôt (worktree) ; inconnue = planchers communs seuls.
 function brancheMesuree(): string | null {
@@ -27,9 +32,10 @@ function brancheMesuree(): string | null {
 }
 const BRANCHE = brancheMesuree();
 const duMode = (p: PlanchersModes | undefined, mode: ModeBanc): Planchers | undefined => (p ? (mode === 'allumes' ? p.allumes ?? p : p) : undefined);
-const planchers = (mode: ModeBanc): Planchers => {
-  const commun = duMode(fichier, mode)!;
-  const propre = duMode(BRANCHE ? fichier.par_branche?.[BRANCHE] : undefined, mode);
+const planchers = (mode: ModeBanc, g: VersionGrille = 'v4'): Planchers => {
+  const f = fichiers[g] ?? { total: 0, blocs: {} };
+  const commun = duMode(f, mode)!;
+  const propre = duMode(BRANCHE ? f.par_branche?.[BRANCHE] : undefined, mode);
   if (!propre) return commun;
   const blocs: Record<string, number> = { ...commun.blocs };
   for (const [k, v] of Object.entries(propre.blocs)) blocs[k] = Math.max(blocs[k] ?? 0, v);
@@ -49,6 +55,9 @@ async function banc(mode: ModeBanc): Promise<ResultatBanc> {
 test('la grille pèse 100 points en 13 blocs', () => {
   assert.equal(GRILLE.length, 13);
   assert.equal(GRILLE.reduce((s, b) => s + b.poids, 0), 100);
+  // PARCOURS-BANC-5 : la grille v4 reste disponible, mêmes blocs et mêmes poids ; seuls B9 et B12 changent de critère.
+  assert.deepEqual(GRILLE_V4.map((b) => [b.code, b.poids]), GRILLE.map((b) => [b.code, b.poids]));
+  assert.deepEqual(GRILLE.filter((b, i) => b.critere !== GRILLE_V4[i].critere).map((b) => b.code), ['B9', 'B12']);
 });
 
 test('fixtures légères (< 5 Mo) et sourcées', () => {
@@ -69,14 +78,21 @@ for (const mode of MODES) {
 
   test(`[${mode}] score total au-dessus du plancher${BRANCHE && fichier.par_branche?.[BRANCHE] ? ` (planchers de ${BRANCHE})` : ''}`, async () => {
     const r = await banc(mode);
-    assert.ok(r.score.total >= planchers(mode).total, `score ${r.score.total} < plancher ${planchers(mode).total}`);
+    for (const g of ['v4', 'v5'] as const) {
+      if (!fichiers[g]) continue;
+      const s = r.scoresParGrille[g].score;
+      assert.ok(s.total >= planchers(mode, g).total, `grille ${g} : score ${s.total} < plancher ${planchers(mode, g).total}`);
+    }
   });
 
   test(`[${mode}] chaque bloc au-dessus de son plancher`, async () => {
     const r = await banc(mode);
-    for (const b of r.score.blocs) {
-      const p = planchers(mode).blocs[b.code] ?? 0;
-      assert.ok(b.points >= p, `${b.code} ${b.libelle} : ${b.points} < plancher ${p} (${b.detail})`);
+    for (const g of ['v4', 'v5'] as const) {
+      if (!fichiers[g]) continue;
+      for (const b of r.scoresParGrille[g].score.blocs) {
+        const p = planchers(mode, g).blocs[b.code] ?? 0;
+        assert.ok(b.points >= p, `grille ${g} : ${b.code} ${b.libelle} : ${b.points} < plancher ${p} (${b.detail})`);
+      }
     }
   });
 
@@ -112,4 +128,41 @@ test('grille parcours-banc-3 : B12 ne compte que les interruptions dues à une q
       assert.ok(!m.statutMission.startsWith('en_attente'), `${m.cas} : en attente sans question`);
     }
   }
+});
+
+test('PARCOURS-BANC-5 : --grille v4 redonne la grille précédente (mêmes missions), v5 par défaut', async () => {
+  for (const mode of MODES) {
+    const r = await banc(mode);
+    assert.equal(r.grilleNotation, 'v5');
+    assert.deepEqual(r.score, r.scoresParGrille.v5.score);
+    assert.deepEqual(calculerScore(r.missions, r.constats, r.modulesOuverts, 'v4'), r.scoresParGrille.v4.score);
+    // Seuls B9 et B12 peuvent différer entre v4 et v5.
+    for (const b of r.scoresParGrille.v4.score.blocs.filter((x) => !['B9', 'B12'].includes(x.code))) {
+      assert.deepEqual(r.scoresParGrille.v5.score.blocs.find((x) => x.code === b.code), b);
+    }
+  }
+  const v4 = await lancerBanc({ mode: 'production', grille: 'v4' });
+  assert.equal(v4.grilleNotation, 'v4');
+  assert.deepEqual(v4.score, v4.scoresParGrille.v4.score);
+});
+
+test('PARCOURS-BANC-5 : grille v5 — B12 compte une question posée au lieu d’une panne ; B9 crédite la DPGF de M07', () => {
+  const k = { moteurProuve: true, codeDpgfBilan: true, codeRendus: true };
+  const etapes = (n: Record<string, string>, raisons: Record<string, string> = {}) => Object.entries(n).map(([code, note]) => ({ code, note: note as never, raison: raisons[code] ?? null }));
+  const mesures = { sdpM03: null, prixNeufM05: null, gardeDossierBanque: null };
+  const panne = { cas: 'a', entree: 'parcours' as const, adresseReelle: true, statutMission: 'terminee', etapes: etapes({ M06: 'echec' }, { M06: 'rembourse — Panne : aucune règle' }), mesures };
+  const question = { cas: 'b', entree: 'parcours' as const, adresseReelle: true, statutMission: 'en_attente_saisie', etapes: etapes({ M06: 'question' }), mesures };
+  const jnsp = { cas: 'c', entree: 'parcours' as const, adresseReelle: true, statutMission: 'terminee', repriseApresReponse: true, etapes: etapes({ M06: 'echec' }, { M06: 'rembourse — Panne : je ne sais pas' }), mesures };
+  const retire = { cas: 'd', entree: 'parcours' as const, adresseReelle: true, statutMission: 'terminee', etapes: etapes({ M13: 'echec' }, { M13: 'retire — Dépend de M06' }), mesures };
+  const b12 = (ms: never[], g: VersionGrille) => calculerScore(ms, k, [], g).blocs.find((b) => b.code === 'B12')!.points;
+  assert.equal(b12([panne] as never[], 'v4'), 4, 'v4 : une panne sans question ne compte pas dans B12');
+  assert.equal(b12([panne] as never[], 'v5'), 0, 'v5 : une panne sans question fait perdre le demi-bloc');
+  assert.equal(b12([panne, question, jnsp] as never[], 'v5'), 2.67, '2 / 3 missions bloquées ont posé une question');
+  assert.equal(b12([retire] as never[], 'v5'), 4, 'un module retiré (amont manquant) n’est pas une panne');
+  const avecM07 = (n: string, sb: boolean) => ({ cas: 'e', entree: 'parcours' as const, adresseReelle: true, statutMission: 'terminee', etapes: etapes({ M07: n, M13: 'reussi' }), mesures: { ...mesures, secondBilanM07: sb } });
+  const b9 = (m: unknown, g: VersionGrille) => calculerScore([m] as never[], k, [], g).blocs.find((b) => b.code === 'B9')!.points;
+  assert.equal(b9(avecM07('pc_albe', true), 'v4'), 1);
+  assert.equal(b9(avecM07('pc_albe', true), 'v5'), 2.5);
+  assert.equal(b9(avecM07('reussi', true), 'v5'), 4);
+  assert.equal(b9(avecM07('pc_albe', false), 'v5'), 1, 'sans second bilan, rien de plus');
 });
