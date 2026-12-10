@@ -50,6 +50,8 @@ export function CarteScenarioFilm({ carte, messageId, onSend, compacte }: Props)
   const [glisse, setGlisse] = useState<number | null>(null);
   const [sujetAjout, setSujetAjout] = useState<SujetPlan | ''>('');
   // Nouvelle version reçue (modification par phrase) : la carte repart de la version du serveur, même choix.
+  // Réinitialisation voulue des retouches locales à chaque nouvelle version serveur (appelId/version) : pas d'état dérivé possible, les retouches restent éditables.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setLocaux(carte.propositions); setEnvoi(null); }, [carte.appelId, carte.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const s = locaux[choix] ?? locaux[0];
