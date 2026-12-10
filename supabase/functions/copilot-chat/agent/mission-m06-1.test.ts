@@ -175,3 +175,29 @@ Deno.test('M06-1 · pont M07 : niveaux et emprise DÉCLARÉS transmis au moteur 
   const sans = demandeDossierProjetDepuisMission({ lignes, donnees: { ...donnees, M06: { sdp_m2: 720, shab_m2: 576, logements: 9 } } } as never);
   assert(sans.ok && !sans.notes.some((n) => /DÉCLARÉS/.test(n)));
 });
+
+// Point d'accroche urba-rnu-1 (b0729676, NON fusionnée) : `synthese.rnu` ajouté au test avec la FORME de rnu.ts et les
+// valeurs du journal URBA-RNU-1 (Riguepeu : secteur « ZN », TYPESECT « 03 », lu au point le 02/12/2026).
+const rnuRiguepeu = (s: Record<string, unknown>) => ({ ...s, rnu: { version: 'urba-rnu-1', regime: 'carte_communale', constructibilite: {
+  regle: 'carte communale', statut: 'non_ouvert_a_la_construction', explication: 'Secteur non ouvert à la construction, sauf exceptions prévues par la loi (à vérifier en mairie).',
+  secteur: { statut: 'non_ouvert_a_la_construction', secteurs: [{ libelle: 'ZN', libelong: null, typesect: '03', libelle_typesect: 'Secteur non ouvert à la construction, sauf exceptions prévues par la loi' }], interrogation: 'point', explication: '', sources: ['CNIG_CC'] },
+  articles: [] } } });
+
+Deno.test('M06-1 · accroche urba-rnu-1 : secteur de carte communale TYPESECT 03 → M06 s’arrête avec le motif et est remboursé (pas de question)', async () => {
+  const r = await rejouer(RACINE, cas('riguepeu-0D0002'), { question: true, synthese: rnuRiguepeu });
+  assertEquals(r.statut, 'terminee');
+  assertEquals(r.m03?.rnu_statut, 'non_ouvert_a_la_construction');
+  assertEquals(r.m03?.rnu_secteur, 'ZN, TYPESECT 03');
+  const l = (r.premier.bilan as { lignes: { code: string; statut: string; raison: string | null; jetonsDebites: number }[] }).lignes;
+  const m06 = l.find((x) => x.code === 'M06')!;
+  assertEquals(m06.jetonsDebites, 0);
+  assert(/non ouvert à la construction \(ZN, TYPESECT 03\)/.test(String(m06.raison)) && /mairie/.test(String(m06.raison)), String(m06.raison));
+  assertEquals(l.find((x) => x.code === 'M13')!.statut, 'retire');
+  // Éteint : la même synthèse (avec rnu) ne change rien au code d'avant (champ ignoré).
+  const off = await rejouer(RACINE, cas('riguepeu-0D0002'), { question: false, synthese: rnuRiguepeu });
+  assertEquals(JSON.stringify(json(off.premier)), JSON.stringify(AVANT['riguepeu-0D0002']));
+  // Autre statut (RNU, constructibilité limitée) : la question est posée.
+  const lad = await rejouer(RACINE, cas('ladapeyre-AW0034'), { question: true, synthese: (s) => ({ ...s, rnu: { constructibilite: { statut: 'limitee_aux_parties_urbanisees', explication: 'Constructibilité limitée (L111-3).' } } }) });
+  assertEquals(lad.statut, 'en_attente_saisie');
+  assertEquals(lad.saisie?.champ, CHAMP_REGLES_DECLAREES);
+});

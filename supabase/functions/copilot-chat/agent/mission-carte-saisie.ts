@@ -615,6 +615,11 @@ function reglesDeclareesOuQuestion(c: ContextePrealable, u: Obj): Readonly<Recor
   const r = reglesDesSaisies(c.saisies[CHAMP_REGLES_DECLAREES]);
   const motif = typeof u.motif_a_completer === 'string' ? u.motif_a_completer : null;
   const terrain = nb(u.surface_terrain_m2) ?? nb(obj(c.livres.get('M01')?.donnees).contenance_m2);
+  // Point d'accroche urba-rnu-1 (`synthese.rnu`, transmis par M03) : secteur de carte communale NON OUVERT à la
+  // construction (TYPESECT 03) → aucun programme, M06 remboursé avec ce motif ; jamais de question de hauteur.
+  if (u.rnu_statut === 'non_ouvert_a_la_construction') {
+    throw new PanneModule(`secteur de la carte communale non ouvert à la construction${typeof u.rnu_secteur === 'string' ? ` (${u.rnu_secteur})` : ''}, sauf exceptions prévues par la loi : aucun programme calculé ; à vérifier en mairie sur le plan de la carte communale (un certificat d’urbanisme peut le confirmer)`);
+  }
   if (r?.inconnu) {
     throw new PanneModule(`aucune règle chiffrée lue par Mimmoza${motif ? ` (${motif})` : ''} et règles non connues de l’utilisateur (« je ne sais pas ») : programme non calculé, aucune hauteur ni emprise n’est supposée ; les modules qui ne dépendent pas du programme continuent`);
   }

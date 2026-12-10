@@ -21,7 +21,7 @@ export const SELECTION = ['M01', 'M03', 'M04', 'M06', 'M13'] as const;
 export interface Cas { cle: string; idu: string; insee: string; commune: string; contenance_m2: number | null; point: { lat: number; lon: number } | null; adresse_reelle: string | null; adresse_rejeu: string | null; jeu: string; section: string | null; numero: string | null }
 export const CAS = (): Cas[] => (lire('cas.json').cas as Cas[]);
 
-export function outils(c: Cas): (nom: string, input: Obj) => Promise<{ status: string; source?: string; message?: string; data?: Obj }> {
+export function outils(c: Cas, transformer: (s: Obj) => Obj = (s) => s): (nom: string, input: Obj) => Promise<{ status: string; source?: string; message?: string; data?: Obj }> {
   return async (nom) => {
     if (nom === 'get_parcelle_depuis_adresse') {
       return { status: 'ok', source: 'fixture parcours-banc-4 (cas.json)', data: {
@@ -31,7 +31,7 @@ export function outils(c: Cas): (nom: string, input: Obj) => Promise<{ status: s
       } };
     }
     if (nom === 'synthese_urbanisme') {
-      const s = obj(lire(`urbanisme/${c.idu}.json`).synthese);
+      const s = transformer(obj(lire(`urbanisme/${c.idu}.json`).synthese));
       const { blocContraintes } = await import(pathToFileURL(join(RACINE_COURANTE.v, 'supabase/functions/_shared/urbanisme/bloc.ts')).href);
       return { status: 'ok', source: 'fixture parcours-banc-4 (synthèse figée)', data: { ...s, summary: s.message_statut, bloc_affichage: blocContraintes(s as never) } };
     }
@@ -52,13 +52,13 @@ const RACINE_COURANTE = { v: '' };
 export interface Rejeu { premier: Obj; final: Obj | null; journal: string[]; statut: string; saisie: Obj | null; m03: Obj | null; m06: Obj | null; blocsM03: string[]; blocsM06: string[] }
 
 /** Rejoue un cas. `question` : option m06Question (absente = défaut de la branche, interrupteur lu dans l'environnement). */
-export async function rejouer(racine: string, c: Cas, o: { question?: boolean; reponse?: string } = {}): Promise<Rejeu> {
+export async function rejouer(racine: string, c: Cas, o: { question?: boolean; reponse?: string; synthese?: (s: Obj) => Obj } = {}): Promise<Rejeu> {
   RACINE_COURANTE.v = racine;
   const imp = (p: string) => import(pathToFileURL(join(racine, 'supabase/functions', p)).href);
   const reels = await imp('copilot-chat/agent/mission-carte-reels.ts');
   const ex = await imp('_shared/mission-carte/execution.ts');
   const { calculerDevisMission } = await imp('_shared/billing/mission.ts');
-  const appeler = outils(c);
+  const appeler = outils(c, o.synthese);
   const adresse = c.adresse_reelle ?? c.adresse_rejeu ?? c.idu;
   const q = o.question !== undefined ? { m06Question: o.question } : {};
   const devis = calculerDevisMission(SELECTION.map((code) => ({ code })), { maintenant: INSTANT });

@@ -160,7 +160,7 @@ const fr2 = (v: number) => String(v).replace('.', ',');
  * MISSION-M06-1 : M03 n'a lu AUCUNE règle chiffrée (aucune règle extraite avec une valeur, aucune enveloppe chiffrée,
  * aucun chiffre lu par la lecture complémentaire). null si au moins une valeur est lue. Pur.
  */
-export function aucuneRegleChiffree(d: Record<string, unknown>, chiffres: boolean): { motif: string; graphiques: string[] } | null {
+export function aucuneRegleChiffree(d: Record<string, unknown>, chiffres: boolean): { motif: string; graphiques: string[]; rnu_statut?: string; rnu_secteur?: string; rnu_explication?: string } | null {
   const e = obj(d.enveloppe);
   const regles = (Array.isArray(d.regles) ? d.regles : []).map(obj).filter((r) => nb(r.valeur) !== null);
   const ch = chiffres ? chiffresDeDonnees(d.chiffres) : null;
@@ -178,7 +178,20 @@ export function aucuneRegleChiffree(d: Record<string, unknown>, chiffres: boolea
     .filter((g) => g.statut === 'valeur_lue' && nb(obj(g.valeur).valeur) !== null)
     .map((g) => `${tx(g.libelle, 60) ?? 'valeur'} : ${tx(obj(g.valeur).extrait, 30) ?? tx(g.texte, 30) ?? ''} (${fr2(nb(obj(g.valeur).valeur)!)} ${tx(obj(g.valeur).unite, 20) ?? ''}), ${tx(g.source, 90) ?? 'document graphique'}`.replace(/\s+/g, ' '))
     .slice(0, 3);
-  return { motif, graphiques };
+  return { motif, graphiques, ...secteurRnu(d) };
+}
+
+/**
+ * MISSION-M06-1 — point d'accroche de `synthese.rnu` (branche urba-rnu-1, interrupteur COPILOT_URBA_RNU ; absent ici
+ * tant qu'elle n'est pas fusionnée : rien n'est lu). Rend le statut de constructibilité et le secteur de carte communale.
+ */
+export function secteurRnu(d: Record<string, unknown>): { rnu_statut?: string; rnu_secteur?: string; rnu_explication?: string } {
+  const c = obj(obj(d.rnu).constructibilite);
+  const statut = tx(c.statut, 60);
+  if (!statut) return {};
+  const s = obj((Array.isArray(obj(c.secteur).secteurs) ? obj(c.secteur).secteurs as unknown[] : [])[0]);
+  const secteur = [tx(s.libelle, 30), tx(s.typesect, 4) ? `TYPESECT ${tx(s.typesect, 4)}` : null].filter(Boolean).join(', ');
+  return { rnu_statut: statut, ...(secteur ? { rnu_secteur: secteur } : {}), ...(tx(c.explication, 300) ? { rnu_explication: tx(c.explication, 300)! } : {}) };
 }
 
 function m03(appeler: AppelerOutil, chiffres = false, question = false): Executeur {
@@ -214,7 +227,8 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false): Execute
         // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES) : valeurs LUES (article, page) et `non_chiffres`.
         ...(chiffres && chiffresDeDonnees(d.chiffres) ? { chiffres: d.chiffres } : {}),
         // MISSION-M06-1 : état transmis aux modules suivants (M06 pose sa question, M13 / M17 le rappellent).
-        ...(vide ? { a_completer: true, regles_chiffrees_lues: 0, motif_a_completer: vide.motif, valeurs_graphiques: vide.graphiques } : {}),
+        ...(vide ? { a_completer: true, regles_chiffrees_lues: 0, motif_a_completer: vide.motif, valeurs_graphiques: vide.graphiques,
+          ...(vide.rnu_statut ? { rnu_statut: vide.rnu_statut, ...(vide.rnu_secteur ? { rnu_secteur: vide.rnu_secteur } : {}), ...(vide.rnu_explication ? { rnu_explication: vide.rnu_explication } : {}) } : {}) } : {}),
       },
     };
   };
