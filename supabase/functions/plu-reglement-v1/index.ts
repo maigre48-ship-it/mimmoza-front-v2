@@ -344,10 +344,12 @@ async function actionSynthese(body: Record<string, unknown>): Promise<Record<str
     if (complements) entree = { ...e, complements };
   }
   // PARCOURS-INTEGRATION-2 : interrupteur COPILOT_URBA_CHIFFRES (ÉTEINT par défaut) lu ICI, jamais dans le corps reçu.
-  const { urbaChiffres: _ignore, urbaRuptures: _ignore2, ...sansInterrupteur } = entree;
+  const { urbaChiffres: _ignore, urbaRuptures: _ignore2, urbaRnu: _ignoreRnu, ...sansInterrupteur } = entree;
   entree = Deno.env.get('COPILOT_URBA_CHIFFRES') === 'actif' ? { ...sansInterrupteur, urbaChiffres: true } : sansInterrupteur;
   // URBA-RUPTURES-1 : interrupteur COPILOT_URBA_RUPTURES (ÉTEINT par défaut) lu ICI, jamais dans le corps reçu.
   if (urbaRupturesActif((k) => Deno.env.get(k))) entree = { ...entree, urbaRuptures: true };
+  // URBA-RNU-1 : interrupteur COPILOT_URBA_RNU (ÉTEINT par défaut) lu ICI, jamais dans le corps reçu.
+  if (Deno.env.get('COPILOT_URBA_RNU') === 'actif') entree = { ...entree, urbaRnu: true };
   const synthese = construireSynthese(entree);
   return { statut: 'pret', synthese, bloc: blocContraintes(synthese) };
 }

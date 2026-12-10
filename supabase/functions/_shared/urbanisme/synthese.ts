@@ -25,6 +25,7 @@ import { identifierVoirie, type Voirie } from './voirie.ts';
 import { enveloppeEchange, type EnveloppeEchange } from './versStudio.ts';
 import { chiffresUrbanisme, type ChiffresUrbanisme } from './chiffres.ts';
 import { alertesPerimetreAttente, alertesPourGabarit, alerteTerrainBati, niveauxDepuisGraphiques, type AlerteUrbanisme } from './ruptures.ts';
+import { documentRnuMarkdown, syntheseRnu, type SecteurCarteCommunale, type SyntheseRnu } from './rnu.ts';
 
 export type { ContrainteGraphique } from './graphiques.ts';
 export const VERSION_SYNTHESE = 'urba-2' as const;
@@ -68,6 +69,9 @@ export interface SyntheseUrbanisme {
   chiffres?: ChiffresUrbanisme;
   /** URBA-RUPTURES-1 (interrupteur COPILOT_URBA_RUPTURES, éteint : champ absent) : terrain déjà bâti, périmètre d'attente. */
   alertes?: AlerteUrbanisme[];
+  /** URBA-RNU-1 — règles nationales (RNU, carte communale) : présent SEULEMENT si l'entrée porte urbaRnu = true (interrupteur
+   *  COPILOT_URBA_RNU, éteint par défaut) et que le régime est « rnu » ou « carte_communale » (rnu.ts). */
+  rnu?: SyntheseRnu;
 }
 
 /** URBA-2 — données complémentaires (réponses brutes des sources publiques), toutes facultatives. */
@@ -116,6 +120,8 @@ export interface EntreeSynthese {
    * Absent : inchangé.
    */
   urbaRuptures?: boolean;
+  /** URBA-RNU-1 — interrupteur COPILOT_URBA_RNU (ÉTEINT par défaut) : joint `rnu` (rnu.ts) aux synthèses RNU / carte communale. Absent : inchangé. */
+  urbaRnu?: boolean;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -257,6 +263,12 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     const ag = alertesPourGabarit(alertes);
     if (ag.length) synthese.chiffres = { ...synthese.chiffres, alertes_prealables: ag };
   }
+  // URBA-RNU-1 (interrupteur COPILOT_URBA_RNU, éteint par défaut) : règles nationales ; secteur de carte communale lu au point si fourni.
+  if (e.urbaRnu === true && (regime === 'rnu' || regime === 'carte_communale')) {
+    const secteurs = Array.isArray(zd.secteurs_cc) ? (zd.secteurs_cc as SecteurCarteCommunale[]) : null;
+    const rnu = syntheseRnu({ regime, idu: e.point.idu, commune: txt(commune.nom), date_consultation: e.dateConsultation, secteurs_cc: secteurs, interrogation_secteur: secteurs ? 'point' : null });
+    if (rnu) synthese.rnu = rnu;
+  }
   return synthese;
 }
 
@@ -326,6 +338,7 @@ export function documentMarkdown(s: SyntheseUrbanisme): string {
     if (v.hauteur_voie) l.push(`Hauteur relative à la voie : ${v.hauteur_voie.regle} → ${v.hauteur_voie.hauteur_m} m.`);
     if (v.bandes?.length) l.push('', '| Bande | Profondeur | Emprise possible | Hauteur | Niveaux | Source |', '|---|---|---|---|---|---|', ...v.bandes.map((b) => `| ${b.nom} | ${b.profondeur_debut_m}–${b.profondeur_fin_m ?? '…'} m | ${b.aire_m2} m² | ${b.hauteur_max_m ?? 'non lue'} | ${b.niveaux ?? '—'} | ${cellule(b.source)} |`));
   }
+  if (s.rnu) l.push('', documentRnuMarkdown(s.rnu).trimEnd());   // URBA-RNU-1 : seulement si l'interrupteur l'a jointe
   l.push('', '## 6. Points non résolus (à vérifier par un professionnel)', '');
   if (s.non_resolues.length) for (const n of s.non_resolues) l.push(`- **${n.sujet}** : ${n.raison}${n.article ? ` (${n.article}${n.page ? `, p. ${n.page}` : ''})` : n.page ? ` (p. ${n.page})` : ''}`);
   else l.push('Aucun point ouvert repéré par la lecture automatique ; la synthèse reste indicative.');

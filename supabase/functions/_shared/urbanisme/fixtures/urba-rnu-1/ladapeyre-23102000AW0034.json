@@ -1,0 +1,289 @@
+{
+ "idu": "23102000AW0034",
+ "source": "REJEU hors ligne (scripts/urbanisme/essai-reel-urba.ts) de la collecte réelle GPU / règlement / Géorisques / Mérimée",
+ "collecte_le": "2026-12-02T12:50:51.518Z",
+ "rejoue_avec": "mpp-integration-18 4c572b59",
+ "rejoue_le": "2026-12-09",
+ "synthese": {
+  "version": "urba-2",
+  "date_consultation": "2026-12-02T12:50:51.518Z",
+  "parcelle": {
+   "idu": "23102000AW0034",
+   "commune": "LADAPEYRE",
+   "code_insee": "23102",
+   "surface_m2": 4850,
+   "lat": 46.25,
+   "lon": 2.05
+  },
+  "zone": {
+   "code": null,
+   "libelle": null,
+   "type": null
+  },
+  "document": {
+   "type": "RNU",
+   "libelle_type": "Règlement national d'urbanisme (RNU) — aucun document local",
+   "idurba": null,
+   "territoire": "LADAPEYRE",
+   "date_approbation": null,
+   "gpu_id": null,
+   "fichier_reglement": null,
+   "url_reglement": null,
+   "lien_carte_gpu": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=2.050000&lat=46.250000&zoom=18",
+   "source": "Géoportail de l'urbanisme (API Carto IGN et API GPU)"
+  },
+  "regime": "rnu",
+  "lecture_reglement": {
+   "statut": "aucun_document",
+   "message": "Aucun document d'urbanisme publié au Géoportail de l'urbanisme sur ce point (commune au RNU, non numérisée, ou hors couverture).",
+   "pages_lues": [],
+   "fin_non_lue": false
+  },
+  "procedure": {
+   "suspecte": false,
+   "motifs": []
+  },
+  "statut_global": "insuffisant",
+  "message_statut": "Commune au RNU : aucune règle locale chiffrée. À vérifier par un professionnel ; Mimmo ne se prononce pas sur la constructibilité.",
+  "regles": [],
+  "contraintes_graphiques": [],
+  "risques": [
+   {
+    "sujet": "sup",
+    "libelle": "Servitudes d'utilité publique (SUP)",
+    "statut": "constate",
+    "detail": "3 servitude(s) publiée(s) : AC1 — Croix de chemin ; AC1 — Eglise Saint-Sulpice-de-Bourges ; AC1 — Château de la Dauge.",
+    "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:51.518Z",
+    "avertissement": "Le Géoportail de l'urbanisme n'est pas exhaustif : une absence de résultat ne prouve pas l'absence de servitude."
+   },
+   {
+    "sujet": "ppri",
+    "libelle": "Plan de prévention du risque inondation (PPRI)",
+    "statut": "non_verifie",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "source": "Géorisques — BD GASPAR",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:51.518Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "pprn",
+    "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+    "statut": "non_verifie",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "source": "Géorisques — BD GASPAR",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:51.518Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "pprt",
+    "libelle": "Plan de prévention des risques technologiques (PPRT)",
+    "statut": "non_verifie",
+    "detail": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "source": "Géorisques — BD GASPAR",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:51.518Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "argiles",
+    "libelle": "Retrait-gonflement des argiles",
+    "statut": "non_verifie",
+    "detail": "Donnée non renvoyée par Géorisques pour ce point.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:51.518Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "sismicite",
+    "libelle": "Zonage sismique",
+    "statut": "constate",
+    "detail": "Zone de sismicité 2 (2 - FAIBLE).",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:51.518Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "radon",
+    "libelle": "Potentiel radon",
+    "statut": "constate",
+    "detail": "Potentiel radon : catégorie 3.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:51.518Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "abf_mh",
+    "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+    "statut": "constate",
+    "detail": "Servitude patrimoniale publiée : AC1 — Croix de chemin ; AC1 — Eglise Saint-Sulpice-de-Bourges ; AC1 — Château de la Dauge. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, covisibilité et nature du site : à vérifier auprès de l’UDAP.",
+    "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:51.518Z",
+    "avertissement": null
+   },
+   {
+    "sujet": "sols_pollues",
+    "libelle": "Sites et sols pollués (SIS, anciens sites)",
+    "statut": "non_verifie",
+    "detail": "Donnée non renvoyée par Géorisques pour ce point.",
+    "source": "Géorisques (API publique)",
+    "date_donnee": null,
+    "date_consultation": "2026-12-02T12:50:51.518Z",
+    "avertissement": null
+   }
+  ],
+  "enveloppe": null,
+  "non_resolues": [
+   {
+    "sujet": "Règlement local",
+    "raison": "commune au Règlement national d'urbanisme : aucune règle locale chiffrée ; constructibilité limitée aux parties actuellement urbanisées (principe), appréciée au cas par cas",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Plan de prévention du risque inondation (PPRI)",
+    "raison": "non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+    "raison": "non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Plan de prévention des risques technologiques (PPRT)",
+    "raison": "non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Retrait-gonflement des argiles",
+    "raison": "non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+    "page": null,
+    "article": null,
+    "extrait": null
+   },
+   {
+    "sujet": "Sites et sols pollués (SIS, anciens sites)",
+    "raison": "non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+    "page": null,
+    "article": null,
+    "extrait": null
+   }
+  ],
+  "sources": [
+   {
+    "nom": "Règlement national d'urbanisme (RNU) — aucun document local",
+    "date": null,
+    "url": null
+   },
+   {
+    "nom": "Géoportail de l'urbanisme — zonage et prescriptions (API Carto IGN)",
+    "date": "2026-12-02",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=2.050000&lat=46.250000&zoom=18"
+   },
+   {
+    "nom": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géorisques — BD GASPAR",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géorisques (API publique)",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+    "date": "2026-12-02",
+    "url": null
+   },
+   {
+    "nom": "BD TOPO® (IGN) — tronçons de route ; API Carto cadastre (IGN) — parcelles voisines",
+    "date": "2026-12-02",
+    "url": null
+   }
+  ],
+  "mention": "Synthèse INDICATIVE établie automatiquement par Mimmoza à partir de sources publiques, à la date indiquée. Elle ne vaut ni certificat d'urbanisme, ni instruction d'une autorisation, ni avis de conformité : un professionnel (architecte, géomètre, juriste en urbanisme) et le service instructeur de la commune font foi.",
+  "procedures": {
+   "statut": "non_lue",
+   "en_vigueur": null,
+   "historique": [],
+   "en_cours": [],
+   "informations": [],
+   "alertes": [
+    "Liste officielle des versions non lue (Géoportail de l’urbanisme non interrogé ou sans réponse) : procédures en cours non vérifiées."
+   ],
+   "limite": "Liste des versions PUBLIÉES au Géoportail de l'urbanisme : une modification, une révision ou une mise en compatibilité prescrite mais pas encore publiée n'y figure pas. Vérifier en mairie (ou auprès de l'intercommunalité) les procédures en cours.",
+   "source": "Géoportail de l'urbanisme — API GPU (liste des documents de la partition, détails du document)"
+  },
+  "oap": [],
+  "voirie": {
+   "statut": "identifiee",
+   "facades": [
+    {
+     "arete": 2,
+     "longueur_m": 23.5,
+     "voie": null,
+     "nature": "Chemin",
+     "largeur_chaussee_m": null,
+     "distance_axe_m": 9.1,
+     "largeur_alignements_m": null,
+     "methode_largeur": "inconnue",
+     "largeur_retenue_m": null
+    },
+    {
+     "arete": 3,
+     "longueur_m": 4,
+     "voie": null,
+     "nature": "Chemin",
+     "largeur_chaussee_m": null,
+     "distance_axe_m": 5.6,
+     "largeur_alignements_m": 6.4,
+     "methode_largeur": "alignement_oppose_cadastre",
+     "largeur_retenue_m": 6.4
+    },
+    {
+     "arete": 4,
+     "longueur_m": 32.7,
+     "voie": null,
+     "nature": "Chemin",
+     "largeur_chaussee_m": null,
+     "distance_axe_m": 9,
+     "largeur_alignements_m": 11.9,
+     "methode_largeur": "alignement_oppose_cadastre",
+     "largeur_retenue_m": 11.9
+    }
+   ],
+   "principale": 4,
+   "hypotheses": [
+    "Façade sur rue : arête du contour cadastral dont le milieu est à moins de (demi-chaussée + 8 m) d'un axe de route BD TOPO sensiblement parallèle (≤ 30°) ; sentiers, escaliers, tronçons fictifs ou souterrains exclus.",
+    "Largeur de voie : distance perpendiculaire du milieu de la façade à la première limite d’une autre parcelle au-delà de l’axe (alignement opposé estimé au cadastre) ; à défaut, largeur de chaussée BD TOPO, qui MINORE la largeur entre alignements."
+   ],
+   "source": "BD TOPO® (IGN) — tronçons de route ; API Carto cadastre (IGN) — parcelles voisines"
+  },
+  "gabarit": null,
+  "enveloppe_studio": null
+ },
+ "ecarts_au_chemin_du_chat": [
+  "Collecte antérieure à URBA-3 : PPR (GASPAR v1 pprn / pprt / pprm) non collectés — relancer la collecte.",
+  "risques-v1 : score global non rejoué (non utilisé par la synthèse)."
+ ]
+}
