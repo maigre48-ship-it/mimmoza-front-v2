@@ -6,6 +6,8 @@
 // Le paiement en ligne n'étant pas branché, les formules payantes ne sont
 // JAMAIS accordées depuis le navigateur : le bouton ouvre un e-mail de demande
 // d'ouverture d'accès (CONTACT_ACCES).
+// STRIPE-SERVICE-1 (11/12/2026) : quand PAIEMENT_EN_LIGNE_DISPONIBLE (VITE_PAIEMENT_EN_LIGNE=1), le bouton
+// « Choisir » ouvre le paiement Stripe (connecté) ; la formule n'est accordée que par le webhook, après paiement.
 
 import { ArrowRight, Box, CheckCircle2, ClipboardList, Coins, FileText, KeyRound, Mail } from "lucide-react";
 import { useState } from "react";
@@ -27,6 +29,7 @@ import {
   type Formule,
 } from "@/lib/billing/grille";
 import { normaliserPlan, type PlanId } from "@/lib/billing/planAccess";
+import { BoutonAchat } from "./BoutonAchat";
 import { GrilleStudio3D } from "./GrilleStudio3D";
 
 type Periodicite = "mensuel" | "annuel";
@@ -81,7 +84,28 @@ function BoutonFormule(props: {
     );
   }
 
-  return null;
+  // Paiement en ligne : page publique → connexion d'abord (la page /abonnement met la formule en avant).
+  if (publique) {
+    return (
+      <Link to={`/abonnement?plan=${f.id}`} className={`${classeBase} bg-violet-600 text-white hover:bg-violet-500`}>
+        Choisir <ArrowRight className="h-3.5 w-3.5" />
+      </Link>
+    );
+  }
+  // Pas de prix annuel pour cette formule : on facture au mois.
+  const periode: Periodicite = periodicite === "annuel" && f.prixMensuelAnnuelHT != null ? "annuel" : "mensuel";
+  return (
+    <div className="mt-4">
+      <BoutonAchat
+        produit={f.id}
+        periodicite={periode}
+        cheminRetour="/abonnement"
+        className={`${classeBase} !mt-0 bg-violet-600 text-white hover:bg-violet-500`}
+      >
+        Choisir <ArrowRight className="h-3.5 w-3.5" />
+      </BoutonAchat>
+    </div>
+  );
 }
 
 export function GrilleTarifaire({ formuleActuelle, enAvant, publique = false }: GrilleTarifaireProps) {
@@ -180,6 +204,11 @@ export function GrilleTarifaire({ formuleActuelle, enAvant, publique = false }: 
               </li>
             ))}
           </ul>
+          {PAIEMENT_EN_LIGNE_DISPONIBLE && !publique && (
+            <Link to="/jetons" className="mt-2 inline-block text-xs font-semibold text-amber-700 hover:underline">
+              Acheter des jetons
+            </Link>
+          )}
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">

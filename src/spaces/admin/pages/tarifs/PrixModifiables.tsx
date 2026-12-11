@@ -7,10 +7,12 @@
 // La cohérence est vérifiée en direct, avec le même code que le serveur (grilleDynamique.ts) : un module ouvert ne
 // peut pas exiger un module fermé, un pack ouvert doit faire économiser, etc.
 // Seule la STRUCTURE reste dans le code (ajouter un module, changer le contenu d'un pack ou une dépendance).
+// STRIPE-TARIFS-1 (11/12/2026) : après publication / réactivation, la fonction synchronise les prix Stripe (abonnements,
+// packs de jetons) sans jamais bloquer ; l'état est affiché ici, avec « Resynchroniser Stripe » en cas d'échec.
 // ──────────────────────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, History, Loader2, RotateCcw, Save, Undo2, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CreditCard, History, Loader2, RefreshCw, RotateCcw, Save, Undo2, XCircle } from "lucide-react";
 
 import { supabase } from "@/lib/supabase";
 import { alerteCout } from "@/lib/billing/coutsStudio";
@@ -158,6 +160,7 @@ function lire(s: string | undefined, c: Champ_): number | string | null | undefi
 }
 
 type Version = { version_grille: string; active: boolean; cree_le: string };
+type SynchroStripe = { etat: "ok" | "a_resynchroniser" | "non_configure"; message: string; le: string; version: string; erreurs: { lookupKey: string; message: string }[] };
 type Journal = { id: number; version_grille: string; action: "publication" | "reactivation"; version_precedente: string | null; auteur: string | null; changements: DifferencePrix[]; cree_le: string };
 
 export default function PrixModifiables() {
@@ -169,6 +172,7 @@ export default function PrixModifiables() {
   const [journal, setJournal] = useState<Journal[] | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [moi, setMoi] = useState<string | null>(null);
+  const [stripe, setStripe] = useState<{ configure: boolean; synchro: SynchroStripe | null } | null>(null);
 
   const g = useMemo(groupes, []);
   const etat = etatGrilleNavigateur();
@@ -183,6 +187,10 @@ export default function PrixModifiables() {
     setActive(((v ?? []) as Version[]).find((x) => x.active)?.version_grille ?? null);
     setJournal(ej ? null : ((j ?? []) as Journal[]));
     setMoi(u.user?.id ?? null);
+    // État Stripe : jamais bloquant (fonction pas encore redéployée → rien d'affiché).
+    const { data: es } = await supabase.functions.invoke("admin-tarifs-v1", { body: { action: "etat_stripe" } }).catch(() => ({ data: null }));
+    const e = es as { ok?: boolean; configure?: boolean; stripe?: SynchroStripe | null } | null;
+    setStripe(e?.ok ? { configure: !!e.configure, synchro: e.stripe ?? null } : null);
   }, []);
   useEffect(() => { void charger(); }, [charger]);
 
@@ -219,11 +227,17 @@ export default function PrixModifiables() {
     setMessage(null);
     const { data, error } = await supabase.functions.invoke("admin-tarifs-v1", { body: corps });
     setOccupe(null); setConfirmer(false);
-    const r = (data ?? (await (error as { context?: Response } | null)?.context?.json?.().catch(() => null))) as { ok?: boolean; version?: string; message?: string } | null;
+    const r = (data ?? (await (error as { context?: Response } | null)?.context?.json?.().catch(() => null))) as { ok?: boolean; version?: string; message?: string; stripe?: SynchroStripe } | null;
     if (!r?.ok) { setMessage({ ton: "erreur", texte: r?.message ?? "Opération impossible (fonction admin-tarifs-v1 déployée ?)." }); return; }
-    setMessage({ ton: "ok", texte: `${succes(r.version ?? "")} La page se recharge pour afficher les nouveaux tarifs partout.` });
-    window.setTimeout(() => window.location.reload(), 1800);
+    if (r.stripe) setStripe((s) => ({ configure: r.stripe!.etat !== "non_configure", synchro: r.stripe! }));
+    // Stripe en échec : pas de rechargement automatique, pour laisser lire l'état et resynchroniser.
+    const stripeOk = !r.stripe || r.stripe.etat !== "a_resynchroniser";
+    const resync = corps.action === "resynchroniser_stripe";
+    const suite = resync ? (r.stripe?.message ?? "") : stripeOk ? "La page se recharge pour afficher les nouveaux tarifs partout." : "Rechargez la page après la resynchronisation Stripe.";
+    setMessage({ ton: resync && !stripeOk ? "erreur" : "ok", texte: `${succes(r.version ?? "")} ${suite}` });
+    if (stripeOk && !resync) window.setTimeout(() => window.location.reload(), 2500);
   }
+  const resynchroniser = () => { setOccupe("Synchronisation des prix Stripe…"); void appeler({ action: "resynchroniser_stripe" }, () => "Synchronisation Stripe terminée."); };
   const publier = () => { setOccupe("Publication de la nouvelle grille…"); void appeler({ action: "publier", version_attendue: active, changements }, (v) => `Grille ${v} publiée et active.`); };
   const reactiver = (version: string) => { setOccupe(`Réactivation de la grille ${version}…`); void appeler({ action: "reactiver", version_attendue: active, version }, () => `Grille ${version} réactivée.`); };
 
@@ -263,6 +277,25 @@ export default function PrixModifiables() {
           <Bandeau ton="alerte"><ul className="space-y-0.5">{apercu.alertes.map((a) => <li key={a}>{a}</li>)}</ul></Bandeau>
         )}
         {message && <Bandeau ton={message.ton === "ok" ? "ok" : "erreur"}>{message.texte}</Bandeau>}
+        {stripe && (
+          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 px-4 py-2 text-sm text-slate-700">
+            <CreditCard className="h-4 w-4 text-slate-400" />
+            <span>
+              Prix Stripe :{" "}
+              {stripe.synchro?.etat === "ok" ? <strong className="text-emerald-700">à jour</strong>
+                : stripe.synchro?.etat === "a_resynchroniser" ? <strong className="text-rose-700">à resynchroniser</strong>
+                : !stripe.configure ? <strong className="text-slate-500">Stripe non configuré</strong>
+                : <strong className="text-amber-700">jamais synchronisés</strong>}
+              {stripe.synchro && <span className="text-slate-500"> — {stripe.synchro.message} (grille {stripe.synchro.version}, {fmtDate(stripe.synchro.le)})</span>}
+              {stripe.synchro?.erreurs?.length ? <span className="block text-xs text-rose-700">{stripe.synchro.erreurs.map((x) => `${x.lookupKey} : ${x.message}`).join(" · ")}</span> : null}
+            </span>
+            <button type="button" disabled={!!occupe || !stripe.configure} onClick={resynchroniser}
+              title={stripe.configure ? "Vérifie tous les prix Stripe et crée ceux qui manquent ou ont changé" : "Posez d'abord STRIPE_SECRET_KEY dans les secrets des fonctions"}
+              className="ml-auto inline-flex items-center gap-1 rounded-full border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50 disabled:opacity-50">
+              <RefreshCw className="h-3.5 w-3.5" /> Resynchroniser Stripe
+            </button>
+          </div>
+        )}
         {occupe && <p className="mt-4 flex items-center gap-2 text-sm text-slate-600" role="status"><Loader2 className="h-4 w-4 animate-spin" /> {occupe}</p>}
 
         {confirmer && apercu?.ok && (

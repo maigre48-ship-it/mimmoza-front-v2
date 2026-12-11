@@ -64,8 +64,14 @@ function libelleActe(code: string): string {
   return ACTES_EUROS.find((a) => a.code === code)?.libelle ?? code;
 }
 
-/** Tant que Stripe n'est pas branché, les formules payantes s'ouvrent sur demande. */
-export const PAIEMENT_EN_LIGNE_DISPONIBLE = false;
+/**
+ * Paiement en ligne (Stripe). Désactivé par défaut : les formules payantes s'ouvrent sur demande (e-mail).
+ * STRIPE-SERVICE-1 (11/12/2026) : s'active au build par VITE_PAIEMENT_EN_LIGNE=1, une fois stripe-create-checkout et
+ * stripe-webhook déployés, la migration 20261211200000 appliquée et les prix synchronisés (Administration › Tarifs).
+ * Hors Vite (tests Node) : toujours false.
+ */
+export const PAIEMENT_EN_LIGNE_DISPONIBLE: boolean =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_PAIEMENT_EN_LIGNE === "1";
 
 /** Adresse de contact déjà utilisée dans les pages légales (CGU, CGV, mentions). */
 export const CONTACT_ACCES = "contact@mimmoza.fr";

@@ -16,6 +16,7 @@ import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { GrilleTarifaire } from "@/components/billing/GrilleTarifaire";
+import { messageRetourPaiement } from "@/lib/billing/achat";
 import { getCurrentPlanState } from "@/lib/billing/usePlanAccess";
 import { normaliserPlan, type PlanId } from "@/lib/billing/planAccess";
 
@@ -26,6 +27,8 @@ export default function AbonnementPage() {
   const current = useMemo(() => getCurrentPlanState(), []);
   const demande = params.get("plan") as PlanId | null;
   const highlighted = demande && PLANS_VALIDES.includes(demande) ? normaliserPlan(demande) : undefined;
+  // STRIPE-SERVICE-1 : retour de Stripe (?paiement=ok | annule). La formule est accordée par le webhook.
+  const retourPaiement = messageRetourPaiement(params.get("paiement"));
 
   return (
     <div className="relative overflow-hidden rounded-[32px] border border-slate-200/80 bg-white shadow-sm">
@@ -61,6 +64,18 @@ export default function AbonnementPage() {
             <p className="mt-3 text-base leading-7 text-slate-500">
               Mimmo pour tous, avec les modules métier selon votre formule.
             </p>
+            {retourPaiement && (
+              <p
+                role="status"
+                className={`mt-4 rounded-2xl border px-4 py-3 text-sm ${
+                  retourPaiement.ton === "succes"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                    : "border-slate-200 bg-slate-50 text-slate-600"
+                }`}
+              >
+                {retourPaiement.texte}
+              </p>
+            )}
           </div>
 
           <GrilleTarifaire formuleActuelle={current.plan} enAvant={highlighted} />

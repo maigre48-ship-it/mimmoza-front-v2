@@ -6,8 +6,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  FORMAT_MAQUETTE, aire, arrondi, centre, cleAmenagement, dansPolygone, libelleCourtNiveau, lireMaquette, lireMeubles,
-  maquetteDepuisPieces, normaliserAngle, pieceSous, surfaceHabitable, troncons, type Maquette,
+  FORMAT_MAQUETTE, aire, arrondi, centre, cleAmenagement, dansPolygone, libelleCourtNiveau, libelleSurfaceTotale, lireMaquette, lireMeubles,
+  maquetteDepuisPieces, normaliserAngle, pieceSous, surfaceHabitable, troncons, usageMaquette, type Maquette,
 } from "./modele.ts";
 import { CATALOGUE_INTEGRE, FORMAT_CATALOGUE, fusionnerCatalogues, lireCatalogue, rechercherArticles } from "./catalogue.ts";
 
@@ -182,5 +182,25 @@ describe("placement d'un nouveau meuble", () => {
     const plein = emprise(6.5, 2, 2.9, 3.9, 0);
     const [x2, y2] = emplacementLibre(m.pieces, 0, [plein], 0.85, 0.85, 6.5, 2);
     assert.equal(pieceSous(m, 0, x2, y2)?.id, "sejour");
+  });
+});
+
+describe("libellé du total des surfaces (VISITE-RESTES-1)", () => {
+  const p = (titre: string, fonction: string) => ({ titre, fonction });
+  it("logement : « habitables », même avec une pièce « bureau »", () => {
+    const m = lire();
+    assert.equal(usageMaquette(m), "logement");
+    assert.equal(libelleSurfaceTotale(m), "habitables");
+    assert.equal(libelleSurfaceTotale({ pieces: [p("Séjour", "sejour"), p("Bureau", "bureau")].map((x, i) => ({ ...x, id: `p${i}`, niveau: 0, surface_m2: 10, polygone_m: [] })) }), "habitables");
+  });
+  it("bureaux : « de surface utile »", () => {
+    const pieces = [p("Bureau 1", "bureau"), p("Salle de réunion", ""), p("WC", "wc"), p("Accueil", "")]
+      .map((x, i) => ({ ...x, id: `p${i}`, niveau: 0, surface_m2: 20, polygone_m: [] }));
+    assert.equal(usageMaquette({ pieces }), "tertiaire");
+    assert.equal(libelleSurfaceTotale({ pieces }), "de surface utile");
+  });
+  it("pièces sans nom reconnu : logement (comportement d'avant)", () => {
+    const pieces = [p("Pièce 1", ""), p("Pièce 2", "")].map((x, i) => ({ ...x, id: `p${i}`, niveau: 0, surface_m2: 12, polygone_m: [] }));
+    assert.equal(libelleSurfaceTotale({ pieces }), "habitables");
   });
 });

@@ -76,13 +76,32 @@ export interface Escalier {
   readonly polygone_m: readonly Pt[];
   readonly montee: Pt;
   /** Compléments du Studio (facultatifs) : hélice (centre, rayon), nombre de marches, hauteurs de départ et d'arrivée
-   *  au-dessus du sol fini du niveau (une volée peut s'arrêter à un palier intermédiaire). */
-  readonly forme?: "droit" | "helicoidal";
+   *  au-dessus du sol fini du niveau (une volée peut s'arrêter à un palier intermédiaire).
+   *  Quart tournant (escaliers lus sur un plan) : première volée selon `montee`, palier d'angle au bout, seconde volée
+   *  vers la `tournant` (gauche / droite, vu en montant) ; `largeur_m` = largeur des volées. */
+  readonly forme?: "droit" | "quart_tournant" | "helicoidal";
+  readonly tournant?: "gauche" | "droite";
+  readonly largeur_m?: number;
+  /** Hélice : sens de rotation en montant, vu de dessus (sinon déduit de `montee`). */
+  readonly rotation?: "trigo" | "horaire";
   readonly marches?: number;
   readonly depart_m?: number;
   readonly arrivee_m?: number;
   readonly centre_m?: Pt;
   readonly rayon_m?: number;
+}
+
+/**
+ * Direction (unitaire, en plan) dans laquelle on ARRIVE en haut de l'escalier : celle de la montée pour une volée
+ * droite, celle de la seconde volée pour un quart tournant ; null pour une hélice (arrivée tangente, côté inconnu).
+ */
+export function arriveeEscalier(e: Pick<Escalier, "montee" | "forme" | "tournant">): Pt | null {
+  if (e.forme === "helicoidal") return null;
+  if (e.forme === "quart_tournant") {
+    const [ux, uy] = e.montee;
+    return e.tournant === "droite" ? [uy, 0 - ux] : [0 - uy, ux];
+  }
+  return e.montee;
 }
 
 /** Gaine d'ascenseur (export du Studio) : vide vertical sur ce niveau. */
@@ -322,9 +341,14 @@ export function lireMaquette(brut: unknown): LectureMaquette {
     const hauteur = (v: unknown): number | undefined => (estNombre(v) && v >= 0 && v < 8 ? v : undefined);
     const depart = hauteur(e["depart_m"]);
     const arrivee = hauteur(e["arrivee_m"]);
+    const quart = e["forme"] === "quart_tournant" && (e["tournant"] === "gauche" || e["tournant"] === "droite");
     escaliers.push({
       niveau: estNombre(e["niveau"]) ? Math.round(e["niveau"]) : 0, polygone_m: poly, montee: [m[0] / l, m[1] / l],
-      ...(helice ? { forme: "helicoidal" as const, centre_m: centre, rayon_m: e["rayon_m"] as number } : e["forme"] === "droit" ? { forme: "droit" as const } : {}),
+      ...(helice
+        ? { forme: "helicoidal" as const, centre_m: centre, rayon_m: e["rayon_m"] as number, ...(e["rotation"] === "trigo" || e["rotation"] === "horaire" ? { rotation: e["rotation"] } : {}) }
+        : quart
+          ? { forme: "quart_tournant" as const, tournant: e["tournant"] as "gauche" | "droite", ...(estNombre(e["largeur_m"]) && e["largeur_m"] >= 0.5 && e["largeur_m"] <= 3 ? { largeur_m: e["largeur_m"] } : {}) }
+          : e["forme"] === "droit" ? { forme: "droit" as const } : {}),
       ...(estNombre(e["marches"]) && e["marches"] >= 2 && e["marches"] <= 40 ? { marches: Math.round(e["marches"]) } : {}),
       ...(depart !== undefined ? { depart_m: depart } : {}),
       ...(arrivee !== undefined && arrivee > (depart ?? 0) + 0.2 ? { arrivee_m: arrivee } : {}),
@@ -426,6 +450,40 @@ export function pieceSous(m: Pick<Maquette, "pieces">, niveau: number, x: number
     if (p.niveau === niveau && dansPolygone(x, y, p.polygone_m)) return p;
   }
   return null;
+}
+
+/**
+ * Côté « dehors » d'un mur de façade : normale unitaire tournée vers le côté où il n'y a PAS de pièce intérieure.
+ * Sondes à `ep/2 + 0,2 m` de l'axe, au quart, à la moitié et aux trois quarts du mur (une sonde peut tomber dans une
+ * baie ou un angle) ; une pièce extérieure (terrasse, balcon) compte comme dehors. Sans pièce d'un côté ni de l'autre
+ * (mur de cour, pignon), les mêmes sondes regardent la dalle du niveau (contour du bâtiment lu sur le plan). Juste
+ * aussi côté COUR d'un bâtiment en peigne ou en U, contrairement à « à l'opposé du centre ». null si rien ne tranche.
+ */
+export function normaleDehors(m: Pick<Maquette, "pieces" | "dalles">, niveau: number, a: Pt, b: Pt, ep: number): Pt | null {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const L = Math.hypot(dx, dy);
+  if (L < 0.05) return null;
+  const nx = -dy / L;
+  const ny = dx / L;
+  const d = ep / 2 + 0.2;
+  const dedans = (x: number, y: number): boolean => {
+    const p = pieceSous(m, niveau, x, y);
+    return !!p && !estExterieure(p);
+  };
+  const dalles = (m.dalles ?? []).filter((x) => x.niveau === niveau);
+  const sousDalle = (x: number, y: number): boolean => dalles.some((x0) => dansPolygone(x, y, x0.polygone_m));
+  const voter = (test: (x: number, y: number) => boolean): number => {
+    let score = 0; // > 0 : le côté +n est dehors
+    for (const t of [0.25, 0.5, 0.75]) {
+      const x = a[0] + dx * t;
+      const y = a[1] + dy * t;
+      score += (test(x - nx * d, y - ny * d) ? 1 : 0) - (test(x + nx * d, y + ny * d) ? 1 : 0);
+    }
+    return score;
+  };
+  const score = voter(dedans) || (dalles.length ? voter(sousDalle) : 0);
+  return score > 0 ? [nx, ny] : score < 0 ? [-nx, -ny] : null;
 }
 
 export function dansPolygone(x: number, y: number, poly: readonly Pt[]): boolean {
@@ -638,6 +696,25 @@ export function surfaceHabitable(m: Pick<Maquette, "pieces">, niveau?: number): 
   return m.pieces
     .filter((p) => (niveau === undefined || p.niveau === niveau) && !estExterieure(p))
     .reduce((s, p) => s + p.surface_m2, 0);
+}
+
+/**
+ * Usage déduit des fonctions et noms des pièces (la maquette n'a pas de champ « usage ») — VISITE-RESTES-1, 11/12/2026.
+ * Logement dès qu'une pièce de vie est reconnue (chambre, séjour, salon…), même avec un « bureau » (maison avec bureau) ;
+ * tertiaire si des locaux de bureaux / commerce sont reconnus sans aucune pièce de vie. Pièces sans nom reconnu :
+ * logement (cas de la visite immobilière, comportement d'avant).
+ */
+export function usageMaquette(m: Pick<Maquette, "pieces">): "logement" | "tertiaire" {
+  const textes = m.pieces.map((p) => `${p.fonction} ${p.titre}`);
+  const vie = /chambre|s[ée]jour|salon|living|salle (à|a) manger|pi[èe]ce (principale|de vie)|suite parentale|dressing/i;
+  const tertiaire = /bureau|open.?space|plateau|r[ée]union|accueil|commerce|boutique|showroom|atelier|entrep[ôo]t|stockage|archives|salle de pause/i;
+  if (textes.some((t) => vie.test(t))) return "logement";
+  return textes.some((t) => tertiaire.test(t)) ? "tertiaire" : "logement";
+}
+
+/** Libellé du total des surfaces : « habitables » pour du logement seulement, « de surface utile » sinon (bureaux…). */
+export function libelleSurfaceTotale(m: Pick<Maquette, "pieces">): string {
+  return usageMaquette(m) === "logement" ? "habitables" : "de surface utile";
 }
 
 export function formatSurface(v: number): string {

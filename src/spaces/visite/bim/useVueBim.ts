@@ -19,7 +19,7 @@ import type { Chiffrage, CodeLot } from "../../../lib/bim/contratChiffrage";
 import type { Dpgf } from "../../../lib/bim/dpgf";
 import { CLE_GRILLE_PRIX_DERNIER, lireGrillePubliee } from "../../../lib/bim/prixUtilisateurBim";
 import {
-  ancreObjet, chiffrerMaquette, COULEURS_LOTS, departementDeLaMaquette, dpgfDeLaMaquette, elementDuPoste, empreinteTexte, indexerPostes, marqueObjet, objetSous,
+  affichageVueBim, ancreObjet, chiffrerMaquette, COULEURS_LOTS, departementDeLaMaquette, dpgfDeLaMaquette, elementDuPoste, empreinteTexte, indexerPostes, marqueObjet, objetSous,
   partDeLigne, quantifierMaquette, rattacher, RecolorationBim, titreObjet,
   type ChiffrageBimMaquette, type LigneBim, type LotBim, type MarqueObjet, type PosteMaquette, type QuantitatifMaquette, type Rattachement, type TeinteBim,
 } from "../../../lib/maquette3d-bim";
@@ -86,7 +86,7 @@ export interface VueBim {
   readonly dpgf: Dpgf | null;
 }
 
-const QUANTITATIF_VIDE: QuantitatifMaquette = { postes: [], maison: true, logements: 1, hypotheses: [], nonQuantifie: [] };
+const QUANTITATIF_VIDE: QuantitatifMaquette = { postes: [], maison: true, logements: 1, hypotheses: [], nonQuantifie: [], empriseM2: 0, perimetreM: 0 };
 
 function stockageParDefaut(): { getItem(k: string): string | null } | null {
   try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }
@@ -98,7 +98,8 @@ export function useVueBim(o: OptionsVueBim): VueBim {
   const [lotSelectionne, setLot] = useState<CodeLot | null>(null);
   const [choix, setChoix] = useState<{ cle: string; marque: MarqueObjet; ancre: [number, number] | null } | null>(null);
   const [dpgfOuverte, setDpgfOuverte] = useState(false);
-  const actifReel = actif && !o.inactif;
+  // MAQUETTE-BIM-3 : même règle que le bouton (affichageVueBim) — en pause, matériaux d'origine restaurés.
+  const actifReel = affichageVueBim(actif, !!o.inactif).recolorer;
 
   const grillePubliee = useMemo(() => {
     if (!actif) return null;

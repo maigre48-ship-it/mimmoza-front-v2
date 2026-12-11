@@ -11,7 +11,7 @@
 // La toiture couvre l'emprise du niveau le plus haut (rectangle orienté) : sur un plan en L, elle est simplifiée.
 // =============================================================================
 
-import { aire, cadre, dansPolygone, estExterieure, type Maquette, type Pt } from "./modele";
+import { aire, cadre, cadreMaquette, dansPolygone, estExterieure, type Maquette, type Pt } from "./modele";
 import type { FinitionMur } from "./finitions";
 import { contourPlace, lireParcelle, type ReglageParcelle } from "./parcelle";
 
@@ -187,14 +187,41 @@ export function facadeDe(r: ReglagesExterieur, o: Orientation): FinitionFacade {
 // ───────────────────────── Emprises ─────────────────────────
 
 function pointsNiveau(m: Pick<Maquette, "pieces" | "murs" | "dalles">, niveau: number): Pt[] {
-  const dalles = (m.dalles ?? []).filter((d) => d.niveau === niveau).flatMap((d) => d.polygone_m);
+  return lignesNiveau(m, niveau).flat();
+}
+
+/**
+ * Contours d'un niveau (dalles, sinon murs de façade, sinon pièces intérieures), chacun gardé à part : les arêtes se
+ * lisent À L'INTÉRIEUR d'un contour (TOIT-NIVEAUX-1, 11/12/2026 — avant, la « plus longue arête » se cherchait aussi
+ * entre le dernier sommet d'une pièce et le premier de la suivante : sur un étage de deux pièces 6 × 12 m, cette
+ * diagonale de 13,4 m tournait toute la toiture de 27°). Un mur est un contour ouvert de deux points.
+ */
+function lignesNiveau(m: Pick<Maquette, "pieces" | "murs" | "dalles">, niveau: number): Pt[][] {
+  const dalles = (m.dalles ?? []).filter((d) => d.niveau === niveau).map((d) => [...d.polygone_m]);
   if (dalles.length) return dalles;
   const murs = (m.murs ?? []).filter((x) => x.niveau === niveau && x.nature === "facade");
   if (murs.length) {
     // Axe des façades + demi-épaisseur : on vise le nu extérieur.
-    return murs.flatMap((x) => [x.a, x.b]);
+    return murs.map((x) => [x.a, x.b]);
   }
-  return m.pieces.filter((p) => p.niveau === niveau && !estExterieure(p)).flatMap((p) => p.polygone_m);
+  return m.pieces.filter((p) => p.niveau === niveau && !estExterieure(p)).map((p) => [...p.polygone_m]);
+}
+
+/** Angle (rad, ramené dans [−45°, 45°[) de la plus longue arête des contours d'un niveau : repère du bâtiment. */
+export function angleNiveau(m: Pick<Maquette, "pieces" | "murs" | "dalles">, niveau: number): number {
+  let theta = 0;
+  let best = 0;
+  for (const l of lignesNiveau(m, niveau)) {
+    const n = l.length > 2 ? l.length : l.length - 1;
+    for (let i = 0; i < n; i++) {
+      const a = l[i];
+      const b = l[(i + 1) % l.length];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L > best + 1e-9) { best = L; theta = Math.atan2(b[1] - a[1], b[0] - a[0]); }
+    }
+  }
+  const q = Math.PI / 2;
+  return ((((theta + Math.PI / 4) % q) + q) % q) - Math.PI / 4;
 }
 
 /** Emprise au sol du bâtiment (tous niveaux, balcons et terrasses exclus) : [xmin, ymin, xmax, ymax]. */
@@ -227,15 +254,8 @@ export function cadreToit(m: Pick<Maquette, "pieces" | "murs" | "dalles" | "nive
   if (!haut) return null;
   const pts = pointsNiveau(m, haut.niveau);
   if (pts.length < 3) return null;
-  // Orientation : côté le plus long parmi les arêtes consécutives des points (pièces, murs ou dalle).
-  let theta = 0;
-  let best = 0;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const L = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-    if (L > best) { best = L; theta = Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]); }
-  }
-  const q = Math.PI / 2;
-  theta = ((((theta + Math.PI / 4) % q) + q) % q) - Math.PI / 4;
+  // Orientation : côté le plus long parmi les arêtes de chaque contour (pièces, murs ou dalle).
+  const theta = angleNiveau(m, haut.niveau);
   const c = Math.cos(theta);
   const s = Math.sin(theta);
   const loc = pts.map(([x, y]) => [x * c + y * s, -x * s + y * c] as Pt);
@@ -376,4 +396,87 @@ export function emplacementJardin(
     }
   }
   return null;
+}
+
+// ───────────────────────── Cadrage de la vue d'ensemble (QA-MAQUETTE-1, 11/12/2026) ─────────────────────────
+
+/**
+ * Zone cadrée par la vue d'ensemble, en plan [xmin, ymin, xmax, ymax] : le niveau affiché ; avec `terrain`, tout le
+ * terrain (parcelle placée, sinon le jardin autour du bâtiment) et le bâtiment. Sans cela, une parcelle de 2 419 m²
+ * choisie restait hors champ : on ne voyait ni la bordure orange ni le jardin, seulement le toit de la maison.
+ */
+export function zoneCadree(
+  m: Pick<Maquette, "pieces" | "murs" | "dalles" | "niveaux">, r: Pick<ReglagesExterieur, "parcelle" | "jardin_m" | "terrain">,
+  niveau: number, terrain: boolean,
+): [number, number, number, number] {
+  if (!terrain || (!r.parcelle && r.terrain === "aucun")) return cadreMaquette(m, niveau);
+  const [x0, y0, x1, y1] = cadreMaquette(m);
+  return cadre([...contourJardin(m, r), [x0, y0], [x1, y1]]);
+}
+
+/** Distance caméra–cible pour voir un disque de `rayon` mètres (champ vertical `fovDeg`, rapport largeur / hauteur). */
+export function distanceCadrage(rayon: number, fovDeg: number, aspect: number): number {
+  const fov = (fovDeg * Math.PI) / 180;
+  return (rayon / Math.tan(fov / 2)) * (aspect < 1 ? 1.25 / aspect : 1.1);
+}
+
+/** Part de la largeur au-delà de laquelle un panneau ne « couvre » plus la droite (téléphone : panneau en bas, pleine largeur). */
+export const PART_MAX_PANNEAU_DROITE = 0.6;
+
+/**
+ * Part de la hauteur au-delà de laquelle une feuille du bas (et l'en-tête au-dessus) ne « couvre » plus : il ne resterait
+ * qu'un bandeau trop mince pour y cadrer quoi que ce soit, on garde alors tout le canvas (VISITE-MOBILE-1).
+ */
+export const PART_MAX_COUVERT_VERTICAL = 0.8;
+
+/** Zone libre de la vue : décalages de l'image (setViewOffset), rapport largeur / hauteur, part de hauteur visible. */
+export interface ZoneVisible {
+  /** Décalage horizontal de l'image (px) : la cible tombe au centre de la zone libre, à gauche du panneau. */
+  readonly decalage_px: number;
+  /** Décalage vertical de l'image (px, positif = image remontée) : la cible tombe au centre de la bande libre. */
+  readonly decalage_y_px: number;
+  /** Rapport largeur / hauteur de la zone libre. */
+  readonly aspect: number;
+  /** Hauteur de la zone libre / hauteur du canvas (1 sans feuille du bas), pour le champ vertical (champVisibleDeg). */
+  readonly part_hauteur: number;
+}
+
+/**
+ * Zone VISIBLE de la vue quand un panneau ouvert couvre une partie du canvas (VISITE-RESTES-1, puis VISITE-MOBILE-1,
+ * 11/12/2026) :
+ *   - `couvertDroite` : largeur couverte (px) par un panneau latéral, du bord gauche du panneau au bord droit du canvas ;
+ *   - `couvertBas` : hauteur couverte (px) par une feuille du bas (téléphone), de son bord haut au bas du canvas ;
+ *   - `couvertHaut` : hauteur couverte (px) par l'en-tête, prise en compte SEULEMENT avec une feuille du bas (sur
+ *     bureau, le cadrage reste celui d'avant).
+ * Renvoie le décalage horizontal (`decalage_px`) et vertical (`decalage_y_px`) de l'image (camera.setViewOffset) pour
+ * que la cible de la caméra tombe au centre de la zone libre, le rapport largeur / hauteur de cette zone et la part de
+ * hauteur visible (distance de cadrage). Panneau absent, négatif ou trop large / trop haut : ignoré.
+ */
+export function cadrageZoneVisible(largeur: number, hauteur: number, couvertDroite: number, couvertBas = 0, couvertHaut = 0): ZoneVisible {
+  const w = Math.max(1, largeur);
+  const h = Math.max(1, hauteur);
+  const c = Number.isFinite(couvertDroite) && couvertDroite > 0 && couvertDroite <= w * PART_MAX_PANNEAU_DROITE ? couvertDroite : 0;
+  const bas = Number.isFinite(couvertBas) && couvertBas > 0 ? couvertBas : 0;
+  const haut = bas > 0 && Number.isFinite(couvertHaut) && couvertHaut > 0 ? couvertHaut : 0;
+  const [b, t] = bas + haut <= h * PART_MAX_COUVERT_VERTICAL ? [bas, haut] : [0, 0];
+  const hl = h - b - t;
+  return { decalage_px: c / 2, decalage_y_px: (b - t) / 2, aspect: (w - c) / hl, part_hauteur: hl / h };
+}
+
+/**
+ * Champ vertical (degrés) de la seule bande visible quand elle n'occupe que `partHauteur` de la hauteur : à passer à
+ * distanceCadrage pour que tout le cadre tienne dans la bande (et non dans tout l'écran, feuille comprise).
+ */
+export function champVisibleDeg(fovDeg: number, partHauteur: number): number {
+  const k = Number.isFinite(partHauteur) && partHauteur > 0 ? Math.min(1, partHauteur) : 1;
+  const demi = (fovDeg * Math.PI) / 360;
+  return (Math.atan(Math.tan(demi) * k) * 360) / Math.PI;
+}
+
+/**
+ * Recul maximal de la caméra : 80 m, et davantage quand le cadrage l'exige. Avant, la limite fixe de 80 m tronquait la
+ * vue d'ensemble d'un bâtiment de bureaux de 90 × 60 m (cadrage à ~180 m) : on n'en voyait qu'un angle.
+ */
+export function reculMaximal(distance: number): number {
+  return Math.max(80, Math.ceil(distance * 1.25));
 }
