@@ -204,3 +204,23 @@ test('clic : événement de fenêtre « mimmoza:ouvrir-atelier-3d » ; le pannea
   na.match(src, /useAtelierConception\.getState\(\)\.montrer\(\)/);
   na.match(src, /useAgentUi\.getState\(\)\.ouvrir\('conception'\)/);
 });
+
+// ── Aperçu visuel FACULTATIF (essai d'Albé) : MISSION_UX_APERCU=<dossier> écrit une page HTML autonome par état. Sans la
+// variable : rien n'est écrit (test sauté). Données d'ESSAI ; le clic n'a pas d'effet dans ces pages (rendu statique).
+test('aperçu visuel facultatif (MISSION_UX_APERCU)', { skip: !process.env.MISSION_UX_APERCU }, async () => {
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  const dossier = process.env.MISSION_UX_APERCU!;
+  mkdirSync(dossier, { recursive: true });
+  const css = ['./rendu.css', './composants/configurateur.css'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+  const a = RETENIR.actions[0] as never;
+  const ajouter = blocCommanderModule(offreLivrable('plans', grilleM08Ouvert()), ADRESSE)!;
+  const pages: [string, string][] = [
+    ['1-retenir-ce-bilan-avant-clic', rendre({ envoyer: () => undefined }, createElement(RetenirBilan as never, { action: a } as never))],
+    ['2-bilan-retenu-relu-dans-la-mission', rendre({ envoyer: () => undefined }, createElement(RetenirBilan as never, { action: a, retenuInitial: true, origineInitiale: 'mission' } as never))],
+    ['3-ajouter-ce-module', rendre({ envoyer: () => undefined }, createElement(RenduBloc as never, { bloc: ajouter } as never))],
+    ['4-configurateur-ouvrir-atelier', rendre({ envoyer: () => undefined }, createElement(ConfigurateurMission as never, { bloc: BLOC_SANS_VERSION } as never))],
+  ];
+  for (const [nom, html] of pages) {
+    writeFileSync(`${dossier}/${nom}.html`, `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><title>MISSION-UX-1 — ${nom}</title><style>${css}\nbody{font-family:system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 16px}</style></head><body><p><em>Aperçu de test (rendu serveur React, données d’ESSAI) — ${nom}</em></p><div class="mzr">${html}</div></body></html>`);
+  }
+});
