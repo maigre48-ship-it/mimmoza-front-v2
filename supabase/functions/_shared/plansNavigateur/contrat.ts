@@ -68,6 +68,9 @@ const TYPES_OUVERTURE = new Set(['fenetre', 'porte-fenetre', 'porte', 'porte-int
 const GRAVITES = new Set(['bloquante', 'importante', 'mineure']);
 const PRIORITES = new Set(['bloquante', 'importante', 'utile']);
 const CLES_QUESTION = new Set(['echelle', 'hauteur-sous-plafond', 'epaisseur-dalle', 'nombre-niveaux', 'niveau-du-plan', 'position-rue', 'forme-toit', 'adresse', 'usage', 'lecture', 'format']);
+// LECTURE-SITE-3 (LECTURE-ESCALIERS-1) : formes d'escalier du format mimmoza.plan-reconnu.escalier/1.
+const FORMES_ESCALIER = new Set(['droite', 'quart-tournant', 'demi-tournant', 'helicoidale']);
+const PREFIXE_ESCALIER = 'mimmoza.plan-reconnu.escalier/';
 const MAX_TEXTE = 20_000;
 const MAX_TABLEAU = 100_000;
 const MAX_PROFONDEUR = 16;
@@ -112,6 +115,18 @@ function valeur(v: unknown, type: 'number' | 'string', enumere?: Set<string>): b
 }
 const valeurOuNull = (v: unknown, type: 'number' | 'string'): boolean => v === null || v === undefined || valeur(v, type);
 
+const textes = (v: unknown, max: number): boolean => tab(v, max) && v.every((x) => txt(x, 2000));
+/** LECTURE-SITE-3 — `NiveauReconnu.escaliers` (format mimmoza.plan-reconnu.escalier/1 du paquet importPlans). */
+function escaliersRecevables(v: unknown): boolean {
+  return tab(v, 500) && v.every((x) => estObj(x) && typeof x['version'] === 'string' && x['version'].startsWith(PREFIXE_ESCALIER)
+    && txt(x['id'], 200) && pt(x['depart']) && pt(x['montee'])
+    && estObj(x['sens']) && NATURES.has(x['sens']['nature'] as string) && txt(x['sens']['source'])
+    && valeur(x['largeur'], 'number') && valeur(x['longueur'], 'number') && valeur(x['marches'], 'number') && valeur(x['giron'], 'number')
+    && valeur(x['forme'], 'string', FORMES_ESCALIER)
+    && textes(x['voleesLiees'], 500) && textes(x['superposeeA'], 500) && contour(x['emprise'], 64)
+    && num(x['confiance']) && (x['confiance'] as number) >= 0 && (x['confiance'] as number) <= 1 && textes(x['preuves'], 50));
+}
+
 /** Contrôle de forme d'un `PlanReconnu` (contrat mimmoza.plan-reconnu/1). Liste vide = recevable. */
 export function erreursPlanReconnu(plan: unknown): string[] {
   const err: string[] = [];
@@ -145,6 +160,8 @@ export function erreursPlanReconnu(plan: unknown): string[] {
       && valeurOuNull(x['surfaceEcrite'], 'number') && valeurOuNull(x['hauteurSousPlafond'], 'number')), `${o} : pièces inattendues`);
     const s = n['surfaces'];
     e(estObj(s) && valeur(s['sommePieces'], 'number') && valeurOuNull(s['sommeEcrite'], 'number') && valeurOuNull(s['emprise'], 'number'), `${o} : surfaces inattendues`);
+    // LECTURE-SITE-3 (LECTURE-ESCALIERS-1) : volées d'escalier reconnues, champ FACULTATIF (absent sans volée).
+    e(n['escaliers'] === undefined || escaliersRecevables(n['escaliers']), `${o} : escaliers inattendus`);
   }
   e(tab(p['incertitudes'], 5000) && (p['incertitudes'] as unknown[]).every((x) => estObj(x) && txt(x['id'], 300) && txt(x['element'], 300) && GRAVITES.has(x['gravite'] as string) && txt(x['message'])), 'incertitudes : forme inattendue');
   e(tab(p['questions'], 2000) && (p['questions'] as unknown[]).every((x) => estObj(x) && txt(x['id'], 300) && CLES_QUESTION.has(x['cle'] as string) && txt(x['question'])
@@ -157,6 +174,14 @@ export function erreursPlanReconnu(plan: unknown): string[] {
   e(m === undefined || m === null || (estObj(m) && (m['limiteSite'] === null || (estObj(m['limiteSite']) && contour(m['limiteSite']['contour']) && valeur(m['limiteSite']['surface'], 'number')))
     && tab(m['parcelles'], 5000) && (m['parcelles'] as unknown[]).every((x) => estObj(x) && contour(x['contour']) && num(x['surface']))
     && tab(m['emprises'], 5000) && (m['emprises'] as unknown[]).every((x) => estObj(x) && contour(x['contour']) && valeur(x['surface'], 'number')) && txt(m['source'])), 'masse : forme inattendue');
+  // LECTURE-INTEGRATION-1 (LECTURE-PLANS-19) : planche d'un plan de masse ; `denominateur` NULL accepté (DXF en vraie
+  // grandeur : aucune échelle papier), un nombre sinon.
+  const pl = estObj(m) ? m['planche'] : undefined;
+  e(pl === undefined || pl === null || (estObj(pl) && pl['type'] === 'plan-de-masse' && num(pl['page']) && (pl['denominateur'] === null || num(pl['denominateur']))
+    && tab(pl['indices'], 500) && (pl['indices'] as unknown[]).every((x) => txt(x, 2000))), 'masse : planche inattendue');
+  // LECTURE-INTEGRATION-1 (LECTURE-PLANS-13) : hauteurs plancher à plancher lues sur les façades / coupes (facultatif).
+  const hn = p['hauteursNiveauxLues'];
+  e(hn === undefined || hn === null || (estObj(hn) && tab(hn['valeurs'], 60) && (hn['valeurs'] as unknown[]).every((x) => num(x) && x > 0 && x <= 20) && txt(hn['source'])), 'hauteursNiveauxLues : forme inattendue');
   const el = p['elevations'];
   e(el === undefined || el === null || (estObj(el) && tab(el['niveaux'], 200) && (el['niveaux'] as unknown[]).every((x) => estObj(x) && num(x['index']) && txt(x['libelle'], 300) && num(x['altitude']) && typeof x['ngf'] === 'boolean' && num(x['lectures']))
     && (el['hsp'] === null || num(el['hsp'])) && txt(el['source'])), 'elevations : forme inattendue');

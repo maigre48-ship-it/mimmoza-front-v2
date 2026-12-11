@@ -16,6 +16,12 @@
 // Rien n'est appliqué ici : ce sont des PROPOSITIONS que l'utilisateur valide une à une sur le site.
 // Coût : même règle que le chat (tarif du modèle réel × USD_VERS_EUR × MARGE_CHAT ÷ JETON_VALEUR_EUR, plancher 1 jeton),
 // plafond calculé AVANT l'appel (entrée estimée au plus haut + sortie maximale).
+// LECTURE-PLANS-16 (relecture v2, écart n° 5 de l'AUDIT-LECTURE-2) — QUESTIONS ÉLARGIES, même en mode page entière :
+// type de feuille, niveaux écrits sur la page, présence de cotes, ouvertures douteuses (bloc `controles` de la sortie).
+// Le modèle SIGNALE ; le code valide (indice recopié de l'image exigé, sinon rejet) et DÉCIDE des alertes
+// (`decisionsControles`). Une réponse sans bloc `controles` (relecture antérieure) reste valide, sans contrôles.
+// Le contexte facultatif (`contexte` : libellés des niveaux de la carte, format) n'entre PAS dans l'empreinte : une page
+// déjà relue n'est jamais refacturée. Relecture par TUILES : relectureTuiles.ts (option désactivée par défaut).
 // =============================================================================
 import { JETON_VALEUR_EUR, MARGE_CHAT, USD_VERS_EUR, eurDepuisJetons } from '../billing/catalogue.ts';
 import { tauxDebit } from '../registre/tarifs.ts';
@@ -33,6 +39,13 @@ export const MAX_PIECES = 80;
 /** Plafond absolu d'une relecture en jetons Mimmoza : au-delà, l'appel n'est pas fait. */
 export const PLAFOND_ABSOLU_JETONS = 20;
 export const NOM_OUTIL_REPONSE = 'rendre_relecture';
+/**
+ * LECTURE-PLANS-16 (décision d'Albé du 09/12 : « on fait ce qui coûte le moins ») : les contrôles tiennent dans le MÊME
+ * appel ; les listes sont plafonnées pour borner la sortie (les ouvertures douteuses étaient la question la plus
+ * coûteuse : jusqu'à 30 × ~60 jetons de sortie ; ramenées à 5).
+ */
+export const MAX_NIVEAUX_LUS = 6;
+export const MAX_OUVERTURES_DOUTEUSES = 5;
 
 export const VERDICTS = ['ok', 'nom_a_corriger', 'surface_a_corriger', 'piece_manquante', 'piece_en_trop', 'contour_douteux'] as const;
 export type Verdict = (typeof VERDICTS)[number];
@@ -56,6 +69,13 @@ export interface PlanResume {
   readonly murs: number;
   readonly ouvertures: number;
 }
+/** LECTURE-PLANS-16 : contexte facultatif de la relecture (hors empreinte). */
+export interface ContexteRelecture {
+  /** Libellés de TOUS les niveaux de la carte (la page peut en porter plusieurs). */
+  readonly niveauxCarte: readonly string[];
+  /** Format de la source rendue en image. */
+  readonly format: 'pdf' | 'image' | 'dxf' | null;
+}
 export interface EntreeRelecture {
   readonly imagePngBase64: string;
   readonly largeurPx: number;
@@ -63,6 +83,8 @@ export interface EntreeRelecture {
   readonly plan: PlanResume;
   /** Page du PDF relue (1 = première), pour mémoire. */
   readonly page: number | null;
+  /** LECTURE-PLANS-16 : contexte facultatif (absent pour un appel antérieur). */
+  readonly contexte?: ContexteRelecture;
 }
 
 type Obj = Record<string, unknown>;
@@ -129,7 +151,21 @@ function lirePlanResume(v: unknown): { ok: true; plan: PlanResume } | { ok: fals
   return { ok: true, plan: { niveau: { id: nid, libelle: nlib }, echelle, pieces, murs, ouvertures } };
 }
 
-/** Validation STRICTE du corps reçu par relire-plan-v1 : { image_png_base64, plan, page? }. */
+/** LECTURE-PLANS-16 : contexte facultatif relu sans confiance ; null si absent, message si invalide. */
+export function lireContexte(v: unknown): { ok: true; contexte: ContexteRelecture | null } | { ok: false; message: string } {
+  if (v === undefined || v === null) return { ok: true, contexte: null };
+  const c = obj(v);
+  if (!c) return { ok: false, message: 'contexte : objet attendu' };
+  const nv = c['niveaux_carte'] ?? [];
+  if (!Array.isArray(nv) || nv.length > 30) return { ok: false, message: 'contexte.niveaux_carte : liste de 30 libellés au plus' };
+  const niveauxCarte: string[] = [];
+  for (const x of nv) { const t = txt(x, 120); if (!t) return { ok: false, message: 'contexte.niveaux_carte : libellés attendus' }; niveauxCarte.push(t); }
+  const f = c['format'];
+  if (f !== undefined && f !== null && f !== 'pdf' && f !== 'image' && f !== 'dxf') return { ok: false, message: 'contexte.format : pdf, image ou dxf' };
+  return { ok: true, contexte: { niveauxCarte, format: (f ?? null) as ContexteRelecture['format'] } };
+}
+
+/** Validation STRICTE du corps reçu par relire-plan-v1 : { image_png_base64, plan, page?, contexte? }. */
 export function validerEntreeRelecture(corps: unknown): { ok: true; entree: EntreeRelecture } | { ok: false; message: string } {
   const c = obj(corps);
   if (!c) return { ok: false, message: 'corps JSON attendu' };
@@ -148,7 +184,9 @@ export function validerEntreeRelecture(corps: unknown): { ok: true; entree: Entr
     if (typeof c['page'] !== 'number' || !Number.isInteger(c['page']) || c['page'] < 1 || c['page'] > 500) return { ok: false, message: 'page : entier de 1 à 500' };
     page = c['page'];
   }
-  return { ok: true, entree: { imagePngBase64: img, largeurPx: d.largeur, hauteurPx: d.hauteur, plan: pr.plan, page } };
+  const cx = lireContexte(c['contexte']);
+  if (!cx.ok) return cx;
+  return { ok: true, entree: { imagePngBase64: img, largeurPx: d.largeur, hauteurPx: d.hauteur, plan: pr.plan, page, ...(cx.contexte ? { contexte: cx.contexte } : {}) } };
 }
 
 /**
@@ -199,6 +237,7 @@ export const CONSIGNE_SYSTEME = [
   '6. « piece_en_trop » seulement si rien sur l’image ne correspond à cette pièce ; « contour_douteux » si les cloisons visibles ne correspondent pas à la surface mesurée.',
   '7. Justification : une phrase courte, factuelle, en français, qui dit OÙ l’élément est visible sur l’image.',
   '8. Si l’image est illisible (floue, coupée, pas un plan), répondre « lisible »: false et aucune pièce.',
+  '9. « controles » : type de feuille prouvé par le titre recopié (sinon « indetermine ») ; niveaux ÉCRITS sur la page (« RDC », « R+1 »…), texte recopié ; cotes : true seulement avec une cote recopiée dans « exemple_lu », null si incertain ; au plus 5 ouvertures douteuses (porte ou fenêtre ambiguë), les plus nettes.',
   `Réponds uniquement en appelant l’outil ${NOM_OUTIL_REPONSE}.`,
 ].join('\n');
 
@@ -206,7 +245,7 @@ export const CONSIGNE_SYSTEME = [
 export const SCHEMA_REPONSE = {
   type: 'object',
   additionalProperties: false,
-  required: ['lisible', 'pieces'],
+  required: ['lisible', 'pieces', 'controles'],
   properties: {
     lisible: { type: 'boolean', description: 'false si l’image n’est pas un plan lisible.' },
     pieces: {
@@ -227,6 +266,29 @@ export const SCHEMA_REPONSE = {
       },
     },
     remarque: { type: ['string', 'null'], description: 'Remarque générale courte, ou null.' },
+    controles: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['type_feuille', 'niveaux', 'cotes', 'ouvertures_douteuses'],
+      properties: {
+        type_feuille: {
+          type: 'object', additionalProperties: false, required: ['type', 'texte_lu', 'justification'],
+          properties: { type: { type: 'string', enum: ['plan_de_niveau', 'plan_de_masse', 'situation', 'facade', 'coupe', 'detail', 'notice', 'autre', 'indetermine'] }, texte_lu: { type: ['string', 'null'] }, justification: { type: ['string', 'null'] } },
+        },
+        niveaux: {
+          type: 'array', maxItems: MAX_NIVEAUX_LUS,
+          items: { type: 'object', additionalProperties: false, required: ['nom', 'texte_lu'], properties: { nom: { type: 'string' }, texte_lu: { type: 'string' } } },
+        },
+        cotes: {
+          type: 'object', additionalProperties: false, required: ['presentes', 'exemple_lu', 'justification'],
+          properties: { presentes: { type: ['boolean', 'null'] }, exemple_lu: { type: ['string', 'null'] }, justification: { type: ['string', 'null'] } },
+        },
+        ouvertures_douteuses: {
+          type: 'array', maxItems: MAX_OUVERTURES_DOUTEUSES,
+          items: { type: 'object', additionalProperties: false, required: ['piece_id', 'description', 'justification'], properties: { piece_id: { type: ['string', 'null'] }, description: { type: 'string' }, justification: { type: 'string' } } },
+        },
+      },
+    },
   },
 } as const;
 
@@ -240,7 +302,8 @@ export function texteDemande(e: EntreeRelecture): string {
     ouvertures: e.plan.ouvertures,
     pieces: e.plan.pieces.map((p) => ({ id: p.id, nom: p.nom, surface_ecrite_m2: p.surfaceEcrite, aire_mesuree_m2: p.aireMesuree, statut: p.statut, contour_isole: p.contourIsole })),
   };
-  return `Résumé de la lecture automatique de cette page :\n${JSON.stringify(resume)}\n\nRelis l’image et rends un verdict pour chaque pièce, selon les règles.`;
+  const contexte = e.contexte ? `\nNiveaux retenus par la lecture pour tout le document : ${JSON.stringify(e.contexte.niveauxCarte)}${e.contexte.format ? ` (source ${e.contexte.format})` : ''}.` : '';
+  return `Résumé de la lecture automatique de cette page :\n${JSON.stringify(resume)}${contexte}\n\nRelis l’image et rends un verdict pour chaque pièce, selon les règles, puis le bloc « controles ».`;
 }
 
 /** Corps de la requête à l'API Messages d'Anthropic (sortie forcée par l'outil, aucun autre outil). */
@@ -341,6 +404,162 @@ export interface RelectureValidee {
   /** Propositions écartées par la validation (avec la raison) : jamais montrées comme des corrections. */
   readonly rejetees: readonly { readonly indice: number; readonly raison: string }[];
   readonly remarque: string | null;
+  /** LECTURE-PLANS-16 : contrôles de la page validés par le code (absents pour une relecture antérieure). */
+  readonly controles?: ControlesValides;
+  /** LECTURE-PLANS-16 : relecture par tuiles (absent : page entière). */
+  readonly tuiles?: InfosTuiles;
+  /** LECTURE-PLANS-16 : pièces dont les tuiles se contredisent (aucune proposition retenue pour elles). */
+  readonly conflits?: readonly string[];
+}
+
+// ── LECTURE-PLANS-16 : contrôles de la page ─────────────────────────────────
+
+export const TYPES_FEUILLE = ['plan_de_niveau', 'plan_de_masse', 'situation', 'facade', 'coupe', 'detail', 'notice', 'autre', 'indetermine'] as const;
+export type TypeFeuille = (typeof TYPES_FEUILLE)[number];
+export const LIBELLE_FEUILLE: Readonly<Record<TypeFeuille | 'mixte', string>> = {
+  plan_de_niveau: 'plan de niveau', plan_de_masse: 'plan de masse', situation: 'plan de situation', facade: 'façade', coupe: 'coupe',
+  detail: 'détail', notice: 'notice ou tableau', autre: 'autre feuille', indetermine: 'type non établi', mixte: 'planche mixte',
+};
+/** Indice EXIGÉ dans le texte recopié (forme normalisée) pour accepter un type de feuille. */
+const INDICES_FEUILLE: Readonly<Record<Exclude<TypeFeuille, 'autre' | 'indetermine'>, RegExp>> = {
+  plan_de_niveau: /\b(plan|niveau|rdc|rez|etage|sous sol|combles|attique|entresol|r [0-9])\b/,
+  plan_de_masse: /\bmasse\b/,
+  situation: /\b(situation|localisation)\b/,
+  facade: /\b(facade|facades|elevation|elevations)\b/,
+  coupe: /\b(coupe|coupes|section)\b/,
+  detail: /\b(detail|details)\b/,
+  notice: /\b(notice|descriptif|nomenclature|tableau)\b/,
+};
+/** Types que contredit un indice d'un autre type (« PLAN DE MASSE » n'est pas un plan de niveau). */
+const CONTRAIRES: Readonly<Partial<Record<TypeFeuille, readonly TypeFeuille[]>>> = { plan_de_niveau: ['plan_de_masse', 'situation', 'facade', 'coupe'] };
+const MOTS_NIVEAU_NOMMES = ['combles', 'attique', 'mezzanine', 'entresol', 'toiture', 'terrasse'];
+
+/** Rang d'un niveau écrit (« RDC » → 0, « R+1 » → 1, « 2e étage » → 2, « Sous-sol » → -1, « Combles »…) ; null si ce n'est pas un niveau. */
+export function rangNiveau(texte: string): number | string | null {
+  const s = texte.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  let m: RegExpExecArray | null;
+  if ((m = /\br\s*\+\s*(\d{1,2})\b/.exec(s))) return Number(m[1]);
+  if ((m = /\br\s*-\s*(\d)\b/.exec(s))) return -Number(m[1]);
+  if ((m = /\bsous[- ]?sol\b(?:\s*(\d))?/.exec(s))) return -(m[1] ? Number(m[1]) : 1);
+  if (/\b(rdc|rez[- ]de[- ](chaussee|jardin)|rez)\b/.test(s)) return 0;
+  if ((m = /\b(\d{1,2})\s*(?:er|ere|e|eme|em)?\s*etage\b/.exec(s))) return Number(m[1]);
+  if ((m = /\betage\s*(\d{1,2})\b/.exec(s))) return Number(m[1]);
+  if ((m = /\bniveau\s*(-?\d{1,2})\b/.exec(s))) return Number(m[1]);
+  if ((m = /^\s*r\s*(\d)\s*$/.exec(s))) return Number(m[1]);
+  const mots = s.replace(/[^a-z0-9]+/g, ' ').split(' ');
+  for (const k of MOTS_NIVEAU_NOMMES) if (mots.includes(k)) return k;
+  return null;
+}
+
+export interface NiveauLu { readonly nom: string; readonly texteLu: string; readonly rang: number | string }
+export interface OuvertureDouteuse { readonly pieceId: string | null; readonly description: string; readonly texteLu: string | null; readonly justification: string }
+export interface ControlesValides {
+  readonly feuille: { readonly type: TypeFeuille | 'mixte'; readonly types?: readonly TypeFeuille[]; readonly texteLu: string | null; readonly justification: string | null };
+  readonly niveaux: { readonly lus: readonly NiveauLu[]; readonly concordance: 'concorde' | 'different' | 'non_lu' | 'indetermine' };
+  readonly cotes: { readonly etat: 'presentes' | 'absentes' | 'non_dit'; readonly exempleLu: string | null; readonly justification: string | null };
+  readonly ouverturesDouteuses: readonly OuvertureDouteuse[];
+  /** Alertes DÉCIDÉES par le code (jamais rédigées par le modèle). */
+  readonly alertes: readonly string[];
+}
+/** Relecture par tuiles : quelles tuiles de la grille ont été relues dans cet appel (lot) ou dans la fusion. */
+export interface InfosTuiles {
+  readonly indices: readonly number[];
+  readonly total: number;
+  readonly pxParMm: number | null;
+  readonly lot: number;
+  readonly lots: number;
+}
+
+const FEUILLES_SANS_PIECES: readonly string[] = ['plan_de_masse', 'situation', 'facade', 'coupe', 'detail', 'notice'];
+
+/**
+ * Décisions du CODE sur les contrôles validés : concordance du niveau et alertes. Recalculées après toute fusion
+ * (tuiles, lots) : le modèle ne rédige jamais une alerte.
+ */
+export function decisionsControles(c: Omit<ControlesValides, 'alertes' | 'niveaux'> & { niveaux: { lus: readonly NiveauLu[] } }, plan: PlanResume, contexte?: ContexteRelecture | null): ControlesValides {
+  const alertes: string[] = [];
+  const types = c.feuille.type === 'mixte' ? (c.feuille.types ?? []) : [c.feuille.type];
+  const horsPlan = types.filter((t) => FEUILLES_SANS_PIECES.includes(t));
+  if (horsPlan.length && plan.pieces.length > 0) {
+    alertes.push(`La relecture voit une feuille de type ${horsPlan.map((t) => `« ${LIBELLE_FEUILLE[t]} »`).join(', ')}${c.feuille.texteLu ? ` (écrit : « ${c.feuille.texteLu} »)` : ''} : les pièces lues sur cette page sont à vérifier.`);
+  }
+  const rangPlan = rangNiveau(plan.niveau.libelle);
+  const lus = c.niveaux.lus;
+  const concordance: ControlesValides['niveaux']['concordance'] = !lus.length ? 'non_lu' : rangPlan === null ? 'indetermine' : lus.some((n) => n.rang === rangPlan) ? 'concorde' : 'different';
+  if (concordance === 'different') alertes.push(`Niveau écrit sur la page : ${lus.map((n) => `« ${n.nom} »`).join(', ')} ; la lecture a classé ce plan en « ${plan.niveau.libelle} ».`);
+  const nbCarte = contexte?.niveauxCarte.length ?? null;
+  if (nbCarte !== null && nbCarte > 0 && lus.length > nbCarte) alertes.push(`La page porte ${lus.length} niveaux écrits (${lus.map((n) => n.nom).join(', ')}) ; la lecture en a retenu ${nbCarte}.`);
+  if (c.cotes.etat === 'presentes' && (plan.echelle?.metresParUnite ?? null) === null) alertes.push(`Des cotes sont écrites sur le plan (« ${c.cotes.exempleLu} ») mais la lecture n’a pas établi l’échelle.`);
+  if (c.ouverturesDouteuses.length > 0 && plan.ouvertures === 0) alertes.push(`${c.ouverturesDouteuses.length} ouverture(s) signalée(s) par la relecture alors que la lecture n’en a reconnu aucune.`);
+  return { feuille: c.feuille, niveaux: { lus, concordance }, cotes: c.cotes, ouverturesDouteuses: c.ouverturesDouteuses, alertes };
+}
+
+/**
+ * Validation STRICTE du bloc `controles` de la sortie. Toute valeur sans indice recopié de l'image est rejetée
+ * (raison dans `rejetees`, indice -1) et remplacée par « non établi ».
+ */
+export function validerControles(brut: unknown, plan: PlanResume, lisible: boolean, rejeter: (indice: number, raison: string) => void, contexte?: ContexteRelecture | null): ControlesValides {
+  const r = obj(brut);
+  const R = (raison: string) => rejeter(-1, `contrôles : ${raison}`);
+  if (!r) R('bloc illisible');
+  const ok = !!r && lisible;
+  if (r && !lisible) R('image déclarée illisible');
+  // Type de feuille.
+  let feuille: ControlesValides['feuille'] = { type: 'indetermine', texteLu: null, justification: null };
+  const tf = ok ? obj(r!['type_feuille']) : null;
+  if (tf && tf['type'] !== 'indetermine') {
+    const type = tf['type'] as TypeFeuille;
+    const texteLu = txt(tf['texte_lu'], 200), justification = txt(tf['justification'], 400);
+    if (!TYPES_FEUILLE.includes(type)) R('type de feuille inconnu');
+    else if (!texteLu) R('type de feuille sans texte lu');
+    else {
+      const n = normaliser(texteLu);
+      const indice = type === 'autre' ? n.length >= 3 : INDICES_FEUILLE[type as keyof typeof INDICES_FEUILLE].test(n);
+      const contredit = (CONTRAIRES[type] ?? []).some((t) => INDICES_FEUILLE[t as keyof typeof INDICES_FEUILLE].test(n));
+      if (!indice) R('type de feuille absent du texte lu');
+      else if (contredit) R('type de feuille contredit par le texte lu');
+      else if (type === 'autre' && (!justification || justification.length < 12)) R('feuille « autre » sans justification');
+      else feuille = { type, texteLu, justification };
+    }
+  }
+  // Niveaux écrits.
+  const lus: NiveauLu[] = [];
+  const brutsNiveaux = ok && Array.isArray(r!['niveaux']) ? (r!['niveaux'] as unknown[]).slice(0, MAX_NIVEAUX_LUS) : [];
+  for (const x of brutsNiveaux) {
+    const q = obj(x);
+    const nom = txt(q?.['nom'], 60), texteLu = txt(q?.['texte_lu'], 200);
+    if (!nom || !texteLu) { R('niveau sans nom ou texte lu'); continue; }
+    if (!nomDansTexte(nom, texteLu)) { R('niveau absent du texte lu'); continue; }
+    const rang = rangNiveau(nom);
+    if (rang === null) { R(`« ${nom} » n’est pas un nom de niveau reconnaissable`); continue; }
+    if (lus.some((n) => n.rang === rang)) continue;
+    lus.push({ nom, texteLu, rang });
+  }
+  // Cotes.
+  let cotes: ControlesValides['cotes'] = { etat: 'non_dit', exempleLu: null, justification: null };
+  const ct = ok ? obj(r!['cotes']) : null;
+  if (ct && ct['presentes'] === true) {
+    const ex = txt(ct['exemple_lu'], 120);
+    if (!ex || nombresDuTexte(ex).length === 0) R('cotes présentes sans cote recopiée');
+    else cotes = { etat: 'presentes', exempleLu: ex, justification: txt(ct['justification'], 400) };
+  } else if (ct && ct['presentes'] === false) {
+    const j = txt(ct['justification'], 400);
+    if (!j || j.length < 12) R('absence de cotes sans justification');
+    else cotes = { etat: 'absentes', exempleLu: null, justification: j };
+  }
+  // Ouvertures douteuses.
+  const ouvertures: OuvertureDouteuse[] = [];
+  const ids = new Set(plan.pieces.map((p) => p.id));
+  for (const x of ok && Array.isArray(r!['ouvertures_douteuses']) ? (r!['ouvertures_douteuses'] as unknown[]).slice(0, MAX_OUVERTURES_DOUTEUSES) : []) {
+    const q = obj(x);
+    const pieceId = q?.['piece_id'] === null || q?.['piece_id'] === undefined ? null : txt(q['piece_id'], 80);
+    const description = txt(q?.['description'], 200), justification = txt(q?.['justification'], 400);
+    if (!description || description.length < 8 || !justification || justification.length < 12) { R('ouverture douteuse sans description ou justification'); continue; }
+    if (pieceId !== null && !ids.has(pieceId)) { R('ouverture douteuse dans une pièce inconnue du résumé'); continue; }
+    if (ouvertures.some((o) => o.pieceId === pieceId && normaliser(o.description) === normaliser(description))) continue;
+    ouvertures.push({ pieceId, description, texteLu: null, justification });
+  }
+  return decisionsControles({ feuille, niveaux: { lus }, cotes, ouverturesDouteuses: ouvertures }, plan, contexte);
 }
 
 /** Forme comparable d'un texte : minuscules, sans accents, ponctuation réduite à des espaces. */
@@ -350,7 +569,7 @@ export function normaliser(s: string): string {
 /** Nombres écrits dans un texte (« 24,10 m² », « 1 024.5 ») ; virgule ou point décimal. */
 export function nombresDuTexte(s: string): number[] {
   const out: number[] = [];
-  for (const m of s.replace(/(\d)[\s  ](?=\d{3}\b)/g, '$1').matchAll(/\d+(?:[.,]\d+)?/g)) out.push(Number(m[0].replace(',', '.')));
+  for (const m of s.replace(/(\d)[\s\u00a0\u202f](?=\d{3}\b)/g, '$1').matchAll(/\d+(?:[.,]\d+)?/g)) out.push(Number(m[0].replace(',', '.')));
   return out;
 }
 /** Surface lue dans une valeur (« 24,10 », « 24.1 m² ») ; null si absente ou hors bornes (0,5 à 5 000 m²). */
@@ -367,7 +586,7 @@ const surfaceDansTexte = (s: number, texte: string) => nombresDuTexte(texte).som
  * Validation STRICTE de la sortie de l'outil. `ok: false` : sortie inutilisable (aucun jeton ne doit alors être débité
  * par l'appelant). Une proposition invalide est écartée (rejetees) sans faire échouer le reste.
  */
-export function validerReponse(brut: unknown, plan: PlanResume): { ok: true; relecture: RelectureValidee } | { ok: false; erreur: string } {
+export function validerReponse(brut: unknown, plan: PlanResume, contexte?: ContexteRelecture | null): { ok: true; relecture: RelectureValidee } | { ok: false; erreur: string } {
   const r = obj(brut);
   if (!r) return { ok: false, erreur: 'réponse : objet attendu' };
   if (typeof r['lisible'] !== 'boolean') return { ok: false, erreur: 'réponse : lisible booléen attendu' };
@@ -428,7 +647,9 @@ export function validerReponse(brut: unknown, plan: PlanResume): { ok: true; rel
     verdicts.set(piece.id, { ...base, verdict: verdict as Verdict, nomVu: null, surfaceVueM2: null, justification });
   });
   const pieces = plan.pieces.map((p) => verdicts.get(p.id) ?? { id: p.id, pieceId: p.id, nomActuel: p.nom, verdict: 'non_relue' as const, nomVu: null, surfaceVueM2: null, texteLu: null, justification: null });
-  return { ok: true, relecture: { version: VERSION_RELECTURE, lisible, pieces, ajouts, rejetees, remarque } };
+  // LECTURE-PLANS-16 : contrôles seulement si le modèle a rendu le bloc (une réponse antérieure reste valide sans lui).
+  const controles = r['controles'] !== undefined ? validerControles(r['controles'], plan, lisible, rejeter, contexte) : null;
+  return { ok: true, relecture: { version: VERSION_RELECTURE, lisible, pieces, ajouts, rejetees, remarque, ...(controles ? { controles } : {}) } };
 }
 
 // ── RELECTURE-PLANS-2 : mémoire du serveur ───────────────────────────────────

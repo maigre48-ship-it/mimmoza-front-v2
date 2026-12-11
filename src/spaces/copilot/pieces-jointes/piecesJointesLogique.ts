@@ -121,7 +121,10 @@ export function modeEnvoi(f: { name: string; type: string; size: number }): { ok
     if (f.size <= TAILLE_MAX_IMAGE) return { ok: true, mode: 'stockage' };
     return { ok: false, erreur: `« ${f.name} » dépasse ${mo(TAILLE_MAX_IMAGE)} (limite des images) : réduisez-la ou exportez-la en PDF.` };
   }
-  return { ok: false, erreur: `« ${f.name} » : format non pris en charge (images PNG, JPEG, GIF, WebP, PDF ou plan DXF / DWG).` };
+  // LECTURE-PLANS-22 : l'IFC n'est pas lu par la lecture de plans du chat (jamais conseillé) ; le DWG est accepté mais
+  // seulement diagnostiqué (décision d'Albé du 09/12 : pas de lecture du DWG).
+  if (/\.ifc$/i.test(f.name)) return { ok: false, erreur: `« ${f.name} » : l’IFC n’est pas lu dans le chat. Exportez les plans de niveaux en PDF vectoriel ou en DXF depuis le logiciel.` };
+  return { ok: false, erreur: `« ${f.name} » : format non pris en charge (images PNG, JPEG, GIF, WebP, PDF, plan DXF ; un DWG est accepté mais pas lu : exportez-le en DXF ou en PDF vectoriel).` };
 }
 
 /** Nom de fichier sûr pour le Storage : minuscules, sans accents, [a-z0-9._-], extension gardée. */
