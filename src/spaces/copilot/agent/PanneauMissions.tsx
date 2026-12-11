@@ -19,6 +19,8 @@ import type { LigneJournal, Mission } from './agent.types';
 import { RapportMission } from './RapportMission';
 import { missionFilmSiteActif } from '@/lib/studio/filmSite';
 import { filmMissionAffichable } from './film/filmMissionLogique';
+import { missionImagesSiteActif } from '@/lib/studio/imagesSite';
+import { imagesMissionAffichable } from './images/imagesMissionLogique';
 // VIS-15 : ouverture du projet en 3D à la fin d'une mission de conception.
 import { BoutonProjet3D } from './BoutonProjet3D';
 import { conversationAOuvrir, missionConceptionOuvrable3D, signalerConversationPremierPlan } from './projet3DMission';
@@ -248,7 +250,7 @@ function DetailMission({ id }: { id: string }) {
       {missionConceptionOuvrable3D(mission) && <SuiteProjet3D mission={mission} />}
       {(mission.rapport || mission.rapport_brut != null) && <DocumentRapport missionId={mission.id} secondaire={missionConceptionOuvrable3D(mission)} />}
       {/* FILM-L5-1 : une mission à la carte (sans rapport rédigé) montre la section du film, interrupteur du site allumé. */}
-      {(mission.rapport || mission.rapport_brut != null || filmMissionAffichable(mission, missionFilmSiteActif())) && <RapportMission mission={mission} partiel={mission.statut !== 'terminee'} />}
+      {(mission.rapport || mission.rapport_brut != null || filmMissionAffichable(mission, missionFilmSiteActif()) || imagesMissionAffichable(mission, missionImagesSiteActif())) && <RapportMission mission={mission} partiel={mission.statut !== 'terminee'} />}
 
       <section className="mzag-carte" aria-label="Journal de la mission">
         <span className="mzag-sur">Journal{active ? ' · en direct' : ''}</span>

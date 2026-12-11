@@ -421,7 +421,25 @@ export interface BlocConfigurateurMission extends BlocBase {
   readonly scenariosFilm?: readonly ScenarioFilmDevis[];
   /** Empreinte du scénario proposé par défaut (l'un de `scenariosFilm`). */
   readonly scenarioFilmDefaut?: string;
+  /**
+   * IMAGES-MISSION-1 (interrupteur serveur COPILOT_MISSION_IMAGES, éteint par défaut ; absent sinon) : vues de M14
+   * proposées AU DEVIS, parmi le catalogue des vues (VIS-03/VIS-04). Quand M14 est coché, le choix de 1 à 6 vues est
+   * OBLIGATOIRE ; il part avec la validation (`vues_images`) et fixe la quantité de M14 (une vue = une unité).
+   */
+  readonly vuesImages?: readonly VueImageDevis[];
+  /** Vues cochées par défaut (parmi `vuesImages`). */
+  readonly vuesImagesDefaut?: readonly string[];
 }
+
+/** IMAGES-MISSION-1 — une vue du catalogue proposée au devis de M14. */
+export interface VueImageDevis {
+  /** Identifiant du catalogue des vues (`catalogueVues.ts`, ex. « trois_quarts_gauche »). */
+  readonly id: string;
+  readonly libelle: string;
+  /** Vue « sous condition » : condition affichée (sinon la machine de rendu la refuse, avec sa raison, et elle est remboursée). */
+  readonly condition?: string;
+}
+const RE_VUE_DEVIS = /^[a-z][a-z_]{1,39}$/;
 
 /** FILM-L5-1 — un scénario du film proposé au devis (résumé lisible ; le scénario complet reste côté serveur). */
 export interface ScenarioFilmDevis {
@@ -1050,7 +1068,7 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
       return { type, ...b, actions: b.actions };
     }
     case 'configurateur_mission': {
-      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut', 'scenariosFilm', 'scenarioFilmDefaut']);
+      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut', 'scenariosFilm', 'scenarioFilmDefaut', 'vuesImages', 'vuesImagesDefaut']);
       const code = (v: unknown, c: string): string => {
         const s = texte(v, c, 8);
         if (!RE_CODE_MODULE.test(s)) throw new Refus(c, 'code de module mal formé');
@@ -1091,6 +1109,22 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
           if (!RE_EMPREINTE_SCENARIO.test(e)) throw new Refus(`${chemin}.scenarioFilmDefaut`, 'empreinte de scénario mal formée');
           return e;
         })() } : {}),
+        // IMAGES-MISSION-1 : vues de M14 au devis (absentes : bloc identique à avant).
+        ...(o.vuesImages !== undefined ? { vuesImages: (() => {
+          const l = liste(o.vuesImages, `${chemin}.vuesImages`, 1, 20).map((x, i) => {
+            const c = `${chemin}.vuesImages[${i}]`; const m = objet(x, c); cles(m, c, ['id', 'libelle', 'condition']);
+            const id = texte(m.id, `${c}.id`, 40);
+            if (!RE_VUE_DEVIS.test(id)) throw new Refus(`${c}.id`, 'identifiant de vue mal formé');
+            return { id, libelle: texte(m.libelle, `${c}.libelle`, 80), ...(m.condition !== undefined ? { condition: texte(m.condition, `${c}.condition`, 200) } : {}) };
+          });
+          if (new Set(l.map((v) => v.id)).size !== l.length) throw new Refus(`${chemin}.vuesImages`, 'vue proposée deux fois');
+          return l;
+        })() } : {}),
+        ...(o.vuesImagesDefaut !== undefined ? { vuesImagesDefaut: liste(o.vuesImagesDefaut, `${chemin}.vuesImagesDefaut`, 0, 6).map((x, i) => {
+          const id = texte(x, `${chemin}.vuesImagesDefaut[${i}]`, 40);
+          if (!RE_VUE_DEVIS.test(id)) throw new Refus(`${chemin}.vuesImagesDefaut[${i}]`, 'identifiant de vue mal formé');
+          return id;
+        }) } : {}),
       };
     }
     case 'contraintes_reglementaires': {

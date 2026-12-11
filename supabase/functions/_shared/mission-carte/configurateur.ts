@@ -20,6 +20,8 @@ import { calculerDevisMission, type DevisMission, type EtatProjetModule } from '
 import { grilleDeVersion } from '../billing/grille-m07.ts';
 // FILM-L5-1 (interrupteur serveur COPILOT_MISSION_FILM, éteint par défaut) : grille candidate 2026-12-f (M07 + M15 ouverts).
 import { CODE_M15, grilleFilmDeVersion } from '../billing/grille-film.ts';
+// IMAGES-MISSION-1 (interrupteur serveur COPILOT_MISSION_IMAGES, éteint par défaut) : grille candidate 2026-12-g (M07 + M14).
+import { CODE_M14, grilleImagesDeVersion } from '../billing/grille-images.ts';
 import {
   RE_EMPREINTE_SCENARIO, encoderAction, lireAction,
   type ActionUtilisateur, type BlocConfigurateurMission, type ModuleImpossible,
@@ -60,7 +62,43 @@ const moduleDe = (code: string, grille?: GrilleMission): ModuleMission | undefin
  * tout autre bloc garde la grille d'avant, à l'identique.
  */
 export function grilleDuBloc(b: Pick<BlocConfigurateurMission, 'versionGrille' | 'empreinteCatalogue'>): GrilleMission {
-  return grilleFilmDeVersion(b.versionGrille, b.empreinteCatalogue, true) ?? grilleDeVersion(b.versionGrille, b.empreinteCatalogue, true);
+  // IMAGES-MISSION-1 : 2026-12-g reconnue de même (version ET empreinte) ; tout autre bloc : résultat d'avant, identique.
+  return grilleFilmDeVersion(b.versionGrille, b.empreinteCatalogue, true) ?? grilleImagesDeVersion(b.versionGrille, b.empreinteCatalogue, true)
+    ?? grilleDeVersion(b.versionGrille, b.empreinteCatalogue, true);
+}
+
+// ── IMAGES-MISSION-1 : vues de M14 choisies au devis ─────────────────────────
+
+/** Vues au plus par mission (une image du worker : 6 vues au plus, MAX_VUES_PAR_IMAGE). */
+export const VUES_IMAGES_DEVIS_MAX = 6;
+const RE_VUE = /^[a-z][a-z_]{1,39}$/;
+
+/**
+ * Le choix des vues est-il OBLIGATOIRE pour cette sélection ? Oui quand M14 est coché ET que le bloc propose des vues (le
+ * serveur ne les envoie que si COPILOT_MISSION_IMAGES est allumé et M14 vendable).
+ */
+export function vuesImagesRequises(selection: readonly string[], b: Pick<BlocConfigurateurMission, 'vuesImages'>): boolean {
+  return selection.includes(CODE_M14) && !!b.vuesImages?.length;
+}
+/** Vues cochées au départ : celles du bloc qui font partie de la liste proposée (ordre de la liste). */
+export function vuesImagesParDefaut(b: Pick<BlocConfigurateurMission, 'vuesImages' | 'vuesImagesDefaut'>): string[] {
+  const l = b.vuesImages ?? [];
+  const d = b.vuesImagesDefaut ?? [];
+  return l.filter((v) => d.includes(v.id)).map((v) => v.id).slice(0, VUES_IMAGES_DEVIS_MAX);
+}
+/** Liste de vues bien formée (identifiants du catalogue, 1 à 6, sans doublon) ou undefined. */
+export function vuesImagesNettes(v: unknown): string[] | undefined {
+  const l = Array.isArray(v) ? v : typeof v === 'string' && v.trim() ? v.split(',').map((x) => x.trim()) : null;
+  if (!l || l.length < 1 || l.length > VUES_IMAGES_DEVIS_MAX || l.some((x) => typeof x !== 'string' || !RE_VUE.test(x)) || new Set(l).size !== l.length) return undefined;
+  return l as string[];
+}
+/**
+ * Quantités du devis portées par la validation : M14 × (nombre de vues choisies) quand M14 est coché avec des vues ;
+ * undefined sinon (devis d'avant : quantité 1, appel identique).
+ */
+export function quantitesDeValidation(v: Pick<ValidationMission, 'selection' | 'vuesImages'>): Partial<Record<CodeModule, number>> | undefined {
+  const vues = vuesImagesNettes(v.vuesImages);
+  return vues && v.selection.includes(CODE_M14) ? { [CODE_M14]: vues.length } : undefined;
 }
 
 /**
@@ -172,12 +210,17 @@ export function basculerModule(selection: readonly string[], code: string, coche
  * jamais un prix (aucun « déjà fait », « réduit » ou « actualisation » venu d'un bloc : ces états ne viendront que du
  * pré-vol serveur, lot MC-3).
  */
-export function devisDeSelection(selection: readonly string[], options: { maintenant: number; impossibles?: readonly ModuleImpossible[]; grille?: GrilleMission }): DevisMission {
+export function devisDeSelection(selection: readonly string[], options: {
+  maintenant: number; impossibles?: readonly ModuleImpossible[]; grille?: GrilleMission;
+  /** IMAGES-MISSION-1 : quantité d'un module coché (M14 : nombre de vues) ; absent → quantité 1, calcul d'avant. */
+  quantites?: Partial<Record<CodeModule, number>>;
+}): DevisMission {
   const etats: Partial<Record<CodeModule, EtatProjetModule>> = {};
   for (const i of options.impossibles ?? []) if (estCodeModule(i.code)) etats[i.code] = { etat: 'impossible', raison: i.raison };
   // MISSION-M07-1 : grille candidate → le devis porte SA version et SON empreinte ; sans grille : appel d'avant, identique.
   const g = options.grille;
-  return calculerDevisMission(trier(selection.filter(estCodeModule)).map((code) => ({ code })), {
+  const q = options.quantites;
+  return calculerDevisMission(trier(selection.filter(estCodeModule)).map((code) => (q?.[code] !== undefined ? { code, quantite: q[code] } : { code })), {
     maintenant: options.maintenant, etats,
     ...(g ? { catalogue: { modules: g.modules, packs: g.packs, version: g.version } } : {}),
   });
@@ -253,6 +296,11 @@ export interface ValidationMission {
    * scénario complet par cette empreinte parmi ceux qu'il a proposés ; il ne change JAMAIS le devis.
    */
   readonly scenarioFilm?: string;
+  /**
+   * IMAGES-MISSION-1 : vues de M14 CHOISIES au configurateur (identifiants du catalogue des vues), quand M14 est coché.
+   * Elles fixent la quantité de M14 au devis (une vue = une unité) ; le serveur les revérifie parmi celles qu'il propose.
+   */
+  readonly vuesImages?: string[];
 }
 
 /** PARCOURS-MISSION-1 : prix HT au m² saisi, entier de 1 000 à 50 000 ; undefined sinon (jamais corrigé ni estimé). */
@@ -285,6 +333,7 @@ export function actionValidation(v: ValidationMission, projetId?: string): Actio
       ...(adresseNette(v.adresse) ? { adresse: adresseNette(v.adresse)! } : {}),
       ...(prixSaisiNet(v.prixVenteHtM2) !== undefined ? { prix_vente_ht_m2: prixSaisiNet(v.prixVenteHtM2)! } : {}),
       ...(empreinteScenarioNette(v.scenarioFilm) ? { scenario_film: v.scenarioFilm! } : {}),
+      ...(vuesImagesNettes(v.vuesImages) ? { vues_images: vuesImagesNettes(v.vuesImages)!.join(',') } : {}),
     },
   };
 }
@@ -315,11 +364,13 @@ export function lireValidation(texteMessage: string): ValidationMission | null {
   const adresse = adresseNette(c.adresse);
   const prix = prixSaisiNet(c.prix_vente_ht_m2);
   const scenario = empreinteScenarioNette(c.scenario_film);
+  const vues = vuesImagesNettes(c.vues_images);
   return {
     missionId: action.objet.id, selection: trier(codes as CodeModule[]), totalJetons: c.total_jetons, versionGrille: c.version_grille, empreinteCatalogue: c.empreinte_catalogue,
     ...(adresse ? { adresse } : {}),
     ...(prix !== undefined ? { prixVenteHtM2: prix } : {}),
     ...(scenario ? { scenarioFilm: scenario } : {}),
+    ...(vues ? { vuesImages: vues } : {}),
   };
 }
 

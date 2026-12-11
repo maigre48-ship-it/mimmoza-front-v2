@@ -166,6 +166,8 @@ import { ENTETE_SECRET_MISSION_FOND, ROUTE_INTERNE_MISSION_FOND, avecMissionDeFo
 import { avecMissionM07 } from './agent/mission-m07.ts';
 // FILM-L5-1 : M15 « Film 60 s » dans l'outil mission_carte (scénario choisi au devis) — COPILOT_MISSION_FILM, éteint par défaut.
 import { avecMissionFilm } from './agent/mission-film.ts';
+// IMAGES-MISSION-1 (interrupteur COPILOT_MISSION_IMAGES, éteint : même objet) : M14 en mission, vues choisies au devis.
+import { avecMissionImages } from './agent/mission-images.ts';
 import { sourceScenariosFilm } from './agent/mission-film-scenarios.ts';
 // INTEGRATION-7 : commande d'images de commercialisation (IMAGES-1 § 8.2), derrière COPILOT_COMMANDE_IMAGES=actif (éteint : rien ne change).
 import { commandeImagePertinente, commandeImagesActive, executerOutilCommandeImage, FONCTION_COMMANDE_IMAGE, OUTIL_COMMANDE_IMAGE, outilsCommandeImage } from './agent/commande-image.ts';
@@ -5182,7 +5184,9 @@ async function executeToolLieu(
   // MISSION-M07-1 : `avecMissionM07` rend les dépendances telles quelles si COPILOT_MISSION_M07 est éteint.
   // FILM-L5-1 : `avecMissionFilm` rend les dépendances telles quelles si COPILOT_MISSION_FILM est éteint ; allumé, M15 est
   // chiffré dans la grille 2026-12-f et son scénario est choisi au devis parmi ceux du chat (lecture seule de la conversation).
-  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>, avecMissionFilm(avecMissionM07(avecMissionDeFond(dependancesReelles({
+  // IMAGES-MISSION-1 : `avecMissionImages` rend les dépendances telles quelles si COPILOT_MISSION_IMAGES est éteint ; allumé,
+  // M14 est chiffré dans la grille 2026-12-g, PAR VUE choisie au devis parmi le catalogue des vues.
+  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>, avecMissionImages(avecMissionFilm(avecMissionM07(avecMissionDeFond(dependancesReelles({
     // MISSION-CARTE-2 : identité = JWT vérifié ; facturation = client service_role (RPC MC-0) ; modules = outils EXISTANTS
     // appelés par executeTool (registre, coûts, même identité) ; pré-vol = services branchés sur ce serveur.
     userId: auth?.userId ?? null, admin: getAdmin, executer: executeTool, auth, ctx,
@@ -5194,7 +5198,7 @@ async function executeToolLieu(
   }), (k) => Deno.env.get(k)), (k) => Deno.env.get(k), {
     scenarios: () => sourceScenariosFilm(depotFilmsSupabase(getAdmin()), auth?.userId ?? null,
       typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null),
-  })) as ToolResult;
+  }), (k) => Deno.env.get(k))) as ToolResult;
   // URBA-1 (interrupteur COPILOT_SYNTHESE_URBANISME) : assemblage par le code des exécuteurs EXISTANTS ci-dessous.
   if (name === OUTIL_URBANISME && urbanismeActif((k) => Deno.env.get(k))) return await executerSyntheseUrbanisme(input, sourcesUrbanisme(input, ctx) as unknown as SourcesUrbanisme, new Date()) as ToolResult;
   // FAISABILITE-VARIANTES-1 (interrupteur COPILOT_VARIANTES_PROGRAMME) : calcul pur, aucun débit, aucune lecture.
