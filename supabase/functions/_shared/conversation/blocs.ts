@@ -1110,7 +1110,9 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
       const selection = liste(o.selection, `${chemin}.selection`, 0, 30).map((x, i) => code(x, `${chemin}.selection[${i}]`));
       if (new Set(selection).size !== selection.length) throw new Refus(`${chemin}.selection`, 'module coché deux fois');
       const versionGrille = texte(o.versionGrille, `${chemin}.versionGrille`, 20);
-      if (!/^\d{4}-\d{2}-[a-z]$/.test(versionGrille)) throw new Refus(`${chemin}.versionGrille`, 'version de grille mal formée');
+      // PARCOURS-INTEGRATION-7 : grille figée renommée « 2026-12-c-m07 » (hors numérotation de l'administration) : suffixe
+      // facultatif accepté ; les versions publiées en base gardent le format AAAA-MM-lettre (contrainte de la table).
+      if (!/^\d{4}-\d{2}-[a-z](?:-[a-z0-9]{1,8})?$/.test(versionGrille)) throw new Refus(`${chemin}.versionGrille`, 'version de grille mal formée');
       const empreinteCatalogue = texte(o.empreinteCatalogue, `${chemin}.empreinteCatalogue`, 8);
       if (!/^[0-9a-f]{8}$/.test(empreinteCatalogue)) throw new Refus(`${chemin}.empreinteCatalogue`, 'empreinte mal formée');
       return {
