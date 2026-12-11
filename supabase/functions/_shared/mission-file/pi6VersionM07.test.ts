@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import type { CodeModule } from '../billing/catalogue.ts';
 import { grilleActive, grilleH } from '../billing/catalogue.ts';
 import { devisDeSelection, type ValidationMission } from '../mission-carte/configurateur.ts';
-import { PanneModule, PortFacturationMemoire, TravailEnFile, type ContexteExecution, type Executeurs, type ResultatModule } from '../mission-carte/execution.ts';
+import { PanneModule, PortFacturationMemoire, type ContexteExecution, type Executeurs, type ResultatModule } from '../mission-carte/execution.ts';
 import type { ClientMissionCarte } from '../mission-carte/port-supabase.ts';
 import type { Bloc } from '../conversation/blocs.ts';
 import type { SortiesMission } from '../projet/pontMission.ts';
@@ -221,7 +221,7 @@ test('choix « M07 » lu dans la saisie : explicite (version_n « m07 »), sans 
   assert.ok(f.ok && f.choix.versionM07 === true && f.choix.conceptionId === null && f.choix.versionN === null);
   const i = lireChoixImages(SAISIES_M07);
   assert.ok(i.ok && i.choix.versionM07 === true);
-  assert.deepEqual(SAISIES_M07.images_vues, { vues: ['trois_quarts_gauche'], version_n: 'm07' });
+  assert.deepEqual((SAISIES_M07 as Record<string, unknown>).images_vues, { vues: ['trois_quarts_gauche'], version_n: 'm07' });
   // « m07 » avec une conception, ou une autre chaîne : refusés (jamais interprétés).
   assert.equal(lireChoixFilm({ film_scenario: { ...SAISIES_M07.film_scenario, conception_id: PROJET } }).ok, false);
   assert.equal(lireChoixImages({ images_vues: { vues: ['trois_quarts_gauche'], version_n: 'M07' } }).ok, false);
