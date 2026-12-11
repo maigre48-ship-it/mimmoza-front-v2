@@ -72,6 +72,15 @@ export function portCommandesSupabase(utilisateur: ClientSb, serveur: ClientSb):
       const { data, error } = await utilisateur.storage.from('studio-rendus').createSignedUrl(chemin, DUREE_URL_S);
       return error || !data?.signedUrl ? null : data.signedUrl as string;
     },
+
+    // MAQUETTE-EXPORT — fichier déposé dans le bucket privé « maquettes » (client UTILISATEUR : politique
+    // « propriétaire », le premier dossier est son identifiant ; ne voit jamais les fichiers d'un autre compte).
+    async maquetteDeposee(chemin) {
+      const i = chemin.lastIndexOf('/');
+      if (i <= 0) return false;
+      const { data, error } = await utilisateur.storage.from('maquettes').list(chemin.slice(0, i), { search: chemin.slice(i + 1), limit: 5 });
+      return !error && Array.isArray(data) && data.some((o: { name?: string }) => o?.name === chemin.slice(i + 1));
+    },
   };
 }
 

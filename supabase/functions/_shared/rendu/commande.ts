@@ -20,6 +20,7 @@ import {
   type DemandeImage, type DevisImage, type Livraison, type NomExecuteur, type StatutFinal,
 } from './commandeImage.ts';
 import { capacitesExecuteur, choisirExecuteur, type EtatExecution, type ExecuteurRendu } from './executeurs.ts';
+import type { MaquetteArchitecte } from '../../../../src/lib/studio/maquetteArchitecte.ts';
 
 type Obj = Record<string, unknown>;
 
@@ -71,6 +72,11 @@ export interface PortCommandes {
   regler(commandeId: string, r: EntreeReglement): Promise<{ dejaRegle: boolean; jetonsFactures: number; jetonsRembourses: number }>;
   /** URL signée (bucket privé studio-rendus) ; null si impossible. */
   urlSignee(chemin: string): Promise<string | null>;
+  /**
+   * MAQUETTE-EXPORT — le fichier est-il déposé dans le bucket privé « maquettes » ? Absent (anciens ports, tests) :
+   * non vérifié ici ; la machine de rendu refusera de toute façon un fichier introuvable.
+   */
+  maquetteDeposee?(chemin: string): Promise<boolean>;
 }
 
 export interface DependancesCommande {
@@ -100,15 +106,35 @@ function sourceUtilisable(s: TravailSource | null, userId: string): s is Travail
     && !!s.fiche && typeof s.fiche === 'object' && Object.keys(s.fiche).length > 0;
 }
 
+// ── MAQUETTE-EXPORT : source « maquette 3D de la visite » (fiche.maquette_architecte) ─────────────
+
+const MESSAGE_MAQUETTE_ABSENTE = 'La maquette 3D n’a pas été retrouvée dans votre espace de stockage : relancez « Images & film pro » depuis la maquette.';
+
+/** Le .glb et son instantané sont-ils déposés ? (port facultatif : absent → non vérifié ici). */
+async function maquetteDeposee(m: MaquetteArchitecte, d: DependancesCommande): Promise<boolean> {
+  if (!d.port.maquetteDeposee) return true;
+  const [glb, json] = await Promise.all([d.port.maquetteDeposee(m.chemin), d.port.maquetteDeposee(m.json)]);
+  return glb && json;
+}
+
+/** Travail de départ d'une commande faite depuis la maquette : la fiche ne porte QUE la maquette (aucun aperçu). */
+const sourceMaquette = (userId: string, devis: DevisImage & { mq: MaquetteArchitecte }): TravailSource & { fiche: Obj } => ({
+  id: devis.src, user_id: userId, type: 'image', statut: 'termine', fiche: { maquette_architecte: devis.mq }, options: {},
+});
+
 // ── 1. Devis ────────────────────────────────────────────────────────────────
 
 export async function etablirDevis(userId: string, demande: DemandeImage, d: DependancesCommande): Promise<Reponse> {
-  const v = validerDemande(demande);
+  const v = validerDemande(demande, userId);
   if (!v.ok) return refus(400, v.code, v.message);
-  const source = await d.port.lireTravailSource(userId, demande.sourceTravailId);
-  if (!sourceUtilisable(source, userId)) return refus(422, 'source_invalide', MESSAGE_SOURCE);
+  if (v.maquette) {
+    if (!(await maquetteDeposee(v.maquette, d))) return refus(422, 'maquette_absente', MESSAGE_MAQUETTE_ABSENTE);
+  } else {
+    const source = await d.port.lireTravailSource(userId, demande.sourceTravailId);
+    if (!sourceUtilisable(source, userId)) return refus(422, 'source_invalide', MESSAGE_SOURCE);
+  }
   const { executeur, note } = choisirExecuteur(d.executeurSouhaite, d.executeurs);
-  const devis = construireDevis({ userId, demande, vues: v.vues, ambiance: v.ambiance, executeur: executeur.nom, maintenant: d.maintenant() });
+  const devis = construireDevis({ userId, demande, vues: v.vues, ambiance: v.ambiance, executeur: executeur.nom, maintenant: d.maintenant(), maquette: v.maquette });
   const jeton = await signerDevis(devis, d.secretDevis);
   return {
     statutHttp: 200,
@@ -144,7 +170,13 @@ export async function confirmerCommande(userId: string, jetonDevis: unknown, d: 
   const l = await lireDevis(jetonDevis, d.secretDevis, userId, d.maintenant());
   if (!l.ok) return refus(l.code === 'devis_autre_compte' ? 403 : 409, l.code, l.message);
   const devis = l.devis;
-  const source = await d.port.lireTravailSource(userId, devis.src);
+  let source: TravailSource | null;
+  if (devis.mq) {
+    if (!(await maquetteDeposee(devis.mq, d))) return refus(422, 'maquette_absente', MESSAGE_MAQUETTE_ABSENTE);
+    source = sourceMaquette(userId, devis as DevisImage & { mq: MaquetteArchitecte });
+  } else {
+    source = await d.port.lireTravailSource(userId, devis.src);
+  }
   if (!sourceUtilisable(source, userId)) return refus(422, 'source_invalide', MESSAGE_SOURCE);
   const executeur = d.executeurs[devis.exe];
   const dispo = executeur.disponibilite();
@@ -180,6 +212,8 @@ export async function confirmerCommande(userId: string, jetonDevis: unknown, d: 
     corps: {
       ok: true, etape: 'commande', commande_id: res.commandeId, statut: 'soumise', jetons_reserves: devis.jetons,
       solde_restant: res.soldeRestant,
+      // MAQUETTE-EXPORT : travail studio_jobs créé (PC d'Albé) — le site suit son état réel (statut, étape, progression).
+      travail_id: executeur.nom === 'pc_albe' ? ref : null,
       texte: `Commande enregistrée : ${devis.jetons} jetons réservés pour ${n} image${n > 1 ? 's' : ''}. ` +
         'Vous serez débité seulement des vues livrées ; le reste vous sera rendu.',
     },
@@ -251,11 +285,16 @@ export async function suivreCommande(userId: string, commandeId: unknown, d: Dep
     return { statutHttp: 200, corps: { ok: true, etape: 'suivi', commande_id: c.id, statut: c.statut, texte: 'Suivi momentanément indisponible ; votre commande n’est pas perdue.' } };
   }
   if (e.statut === 'en_file' || e.statut === 'en_cours') {
+    // MAQUETTE-EXPORT (défaut du 10/12, carte « Version 4K ») : un travail qui avance (progression > 0) est EN COURS,
+    // même si son statut n'a pas encore été relu comme tel ; l'étape réelle de la machine est dite.
+    const enCours = e.statut === 'en_cours' || (e.progression ?? 0) > 0;
+    const etapeReelle = enCours && e.etape && !/attente/i.test(e.etape) ? ` — ${e.etape}` : '';
     return {
       statutHttp: 200,
       corps: {
-        ok: true, etape: 'suivi', commande_id: c.id, statut: c.statut, execution: e.statut, progression: e.progression, etape_rendu: e.etape,
-        texte: e.statut === 'en_file' ? 'Votre commande attend une machine de rendu.' : `Rendu en cours${e.progression != null ? ` (${e.progression} %)` : ''}.`,
+        ok: true, etape: 'suivi', commande_id: c.id, statut: c.statut, execution: enCours ? 'en_cours' : 'en_file', progression: e.progression, etape_rendu: e.etape,
+        travail_id: c.executeur === 'pc_albe' ? c.ref_executeur : null,
+        texte: enCours ? `Rendu en cours${etapeReelle}${e.progression != null && e.progression > 0 ? ` (${e.progression} %)` : ''}.` : 'Votre commande attend une machine de rendu.',
       },
     };
   }

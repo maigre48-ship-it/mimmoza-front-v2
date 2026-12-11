@@ -98,7 +98,8 @@ export class ExecuteurPcAlbe implements ExecuteurRendu {
 
   async soumettre(t: TravailRendu): Promise<{ ref: string }> {
     // La fiche porte la commande : le worker l'ignore, le suivi (et un humain) la retrouvent.
-    const fiche = { ...t.fiche, commande_rendu_id: t.commandeId, source_travail_id: t.sourceTravailId };
+    // MAQUETTE-EXPORT : commande depuis la maquette (fiche.maquette_architecte) → aucun travail de départ à citer.
+    const fiche = { ...t.fiche, commande_rendu_id: t.commandeId, ...(t.fiche['maquette_architecte'] ? {} : { source_travail_id: t.sourceTravailId }) };
     const id = await this.file.inserer({ user_id: t.userId, conversation_id: t.conversationId, type: 'image', fiche, options: t.options });
     return { ref: id };
   }

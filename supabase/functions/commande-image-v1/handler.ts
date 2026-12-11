@@ -4,6 +4,7 @@
 // règlement au coût réel, livraison légendée). Logique : _shared/rendu/commande.ts ; ici, le routage HTTP seulement.
 //
 //   POST { action: 'devis', source_travail_id, vues: string[], ambiance?, conversation_id? }  → devis (rien réservé)
+//   POST { action: 'devis', maquette_architecte, vues, ambiance? } → MAQUETTE-EXPORT : devis depuis la maquette 3D
 //   POST { action: 'confirmer', jeton_devis }                                                 → commande, jetons réservés
 //   POST { action: 'suivre', commande_id }       → état ; à la fin : règlement + livraison (texte, légende, images)
 //   POST { action: 'annuler', commande_id }      → arrêt demandé ; remboursé si rien n'est livré
@@ -76,6 +77,8 @@ async function router(corps: Record<string, unknown>, userId: string, d: Dependa
         vues: Array.isArray(corps['vues']) ? corps['vues'] : [],
         ambiance: corps['ambiance'],
         conversationId: typeof corps['conversation_id'] === 'string' ? corps['conversation_id'] : null,
+        // MAQUETTE-EXPORT : « Images & film pro » depuis la maquette 3D (à la place d'un aperçu terminé).
+        ...(corps['maquette_architecte'] !== undefined ? { maquetteArchitecte: corps['maquette_architecte'] } : {}),
       }, d));
     case 'confirmer':
       return repondre(await confirmerCommande(userId, corps['jeton_devis'], d));

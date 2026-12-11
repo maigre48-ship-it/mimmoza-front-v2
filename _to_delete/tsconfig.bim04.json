@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.app.json",
+  "compilerOptions": { "noEmit": true, "incremental": false, "composite": false, "skipLibCheck": true, "tsBuildInfoFile": null },
+  "include": [],
+  "files": [
+    "../src/lib/bim/lectureChiffrage.ts", "../src/lib/bim/canalChiffrage.ts", "../src/lib/bim/chiffrageVersBilan.ts", "../src/lib/bim/useChiffrageModele.ts", "../src/lib/bim/commandesBim.ts",
+    "../src/spaces/promoteur/bilan-promoteur/BilanPromoteurPage.tsx", "../src/spaces/promoteur/bilan-promoteur/BandeauChiffrageTravaux.tsx",
+    "../src/spaces/copilot/agent/rapport/chiffrageBilanChat.ts", "../src/spaces/copilot/agent/rapport/travauxLotsExcel.ts", "../src/spaces/copilot/agent/rapport/bilanExcel.ts",
+    "../src/spaces/copilot/agent/conception/BilanVivant.tsx",
+    "../src/spaces/copilot/studio3d/bim/CarteBimChat.tsx", "../src/spaces/copilot/studio3d/bim/EcranBimCout.tsx", "../src/spaces/copilot/studio3d/bim/MaquetteBim.tsx",
+    "../src/spaces/copilot/studio3d/bim/useEtapeBim.ts", "../src/spaces/copilot/studio3d/ParcoursGuide.tsx", "../src/spaces/copilot/studio3d/JarvisDraftPanel.tsx",
+    "../src/spaces/copilot/components/CopilotChat.tsx", "../src/spaces/copilot/components/CopilotMessage.tsx"
+  ]
+}

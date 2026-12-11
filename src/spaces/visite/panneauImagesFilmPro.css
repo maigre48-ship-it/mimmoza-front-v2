@@ -1,0 +1,28 @@
+/* src/spaces/visite/panneauImagesFilmPro.css — panneau « Images & film pro » de la maquette 3D (MAQUETTE-EXPORT). */
+.m3d-pro { width: 340px; }
+.m3d-pro h2 { display: flex; align-items: center; gap: 8px; }
+.m3d-pro-corps { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; }
+.m3d-pro-groupe { border: 1px solid var(--m3d-trait); border-radius: 12px; padding: 8px 10px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.m3d-pro-groupe legend { font-size: 13px; font-weight: 600; color: var(--m3d-gris); padding: 0 4px; }
+.m3d-pro-case { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.m3d-pro-vues { display: flex; flex-wrap: wrap; gap: 6px; }
+.m3d-pro-estimation, .m3d-pro-devis, .m3d-pro-suivi section { background: var(--m3d-acc-doux); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 4px; }
+.m3d-pro-estimation p, .m3d-pro-devis p, .m3d-pro-suivi p { margin: 0; }
+.m3d-pro-devis { background: #fff; border: 1px solid var(--m3d-trait); gap: 8px; }
+.m3d-pro-suivi { display: flex; flex-direction: column; gap: 10px; }
+.m3d-pro-prix b { font-size: 20px; }
+.m3d-pro small { color: var(--m3d-gris); font-size: 12.5px; }
+.m3d-pro-alerte { color: #b45309; }
+.m3d-pro-erreur { color: #b91c1c; margin: 0; }
+.m3d-pro-etape { display: flex; align-items: center; gap: 8px; margin: 0; }
+.m3d-pro-fichiers { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0; font-size: 13.5px; }
+.m3d-pro-fichiers a { color: var(--m3d-acc); font-weight: 600; }
+.m3d-pro-images { display: grid; gap: 8px; }
+.m3d-pro-images img { width: 100%; border-radius: 8px; display: block; }
+.m3d-pro-images figcaption { font-size: 12px; color: var(--m3d-gris); }
+.m3d-pro progress { width: 100%; }
+@media (max-width: 720px) { .m3d-pro { width: auto; } }
+
+/* Terrain du rendu (parcelle) */
+.m3d-pro-terrain { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; background: var(--m3d-acc-doux, #efeaff); border-radius: 12px; padding: 10px; }
+.m3d-pro-terrain > * { min-width: 0; }

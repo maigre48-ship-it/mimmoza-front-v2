@@ -1,0 +1,1 @@
+{ "extends": "../../tsconfig.app.json", "compilerOptions": { "noEmit": true, "incremental": false, "tsBuildInfoFile": null }, "include": [], "files": ["../../src/spaces/admin/pages/Utilisateurs.tsx", "../../src/pages/visite/manifeste.test.ts"] }

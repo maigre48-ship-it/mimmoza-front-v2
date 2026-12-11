@@ -12,6 +12,7 @@ import { emprisesDeQuestion, messageNiveauxPlan, niveauxDuChoix, niveauxConnus }
 import { AlertTriangle, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
 import { LIBELLE_NATURE, messageReponsePlan, svgEnDataUrl, type CartePlan, type MasseCarte, type NatureValeur } from '../cartePlan';
 import { TitreBloc } from './communs';
+import { BoutonVoirEn3D } from './BoutonVoirEn3D';
 import type { SourceRelecture } from '../relecturePlan';
 import { lectureReponsesActiveSite } from '../../plans-navigateur/blocReponsesPlan';
 import { messageReponseAvecLecture } from '../../plans-navigateur/reponsesPlan';
@@ -121,6 +122,10 @@ export function CartePlanReconnu({ carte, envoyer, source, conversationId }: { c
     <section className="mzr-bloc mzr-plan-reconnu" aria-label={`Plan reconnu : ${carte.fichier}`}>
       <TitreBloc>{STATUT[carte.statut]} — {carte.fichier}</TitreBloc>
       <p className="mzr-secondaire">{carte.resume}</p>
+      {/* MAQUETTE-3D : plan d'un logement lu (pas un plan de masse) → visite en maquette 3D, aménagement, images et film. */}
+      {carte.statut !== 'non-exploitable' && !carte.masse && carte.niveaux.some((n) => n.pieces.length > 0) && (
+        <BoutonVoirEn3D fichier={carte.fichier} chemin={source?.chemin ?? null} />
+      )}
       {carte.masse && <MassePlan masse={carte.masse} fichier={carte.fichier} chemin={source?.chemin ?? null} envoyer={envoyer} />}
       {carte.niveaux.length > 1 && (
         <div className="mzr-onglets" role="group" aria-label="Niveau">

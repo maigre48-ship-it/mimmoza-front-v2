@@ -1,0 +1,19 @@
+220a221,238
+>   // BIM-04 — maquette BIM (IFC), chiffrage des travaux (par corps d'état ±15 %, DPGF ±5-10 %), prix de l'utilisateur, téléchargements.
+>   { id: 'bim-maquette-ifc', libelle: 'Produire la maquette BIM (IFC)', contrat: 'BIM-04', confirmation: false,
+>     quoi: 'Produit la maquette BIM du bâtiment du Studio (IFC 4 : niveaux, murs à couches, dalles, toiture, ouvertures, structure, réseaux simplifiés, classification des ouvrages) ; le compte rendu joint le fichier IFC.',
+>     params: {} },
+>   { id: 'bim-chiffrer', libelle: 'Chiffrer les travaux', contrat: 'BIM-04', confirmation: false,
+>     quoi: 'Chiffre les travaux à partir de la maquette : par corps d’état (niveau lot, ±15 %) ou DPGF détaillée par ouvrage (niveau dpgf, ±5-10 %), grille de prix Mimmoza documentée et prix de l’utilisateur. Le chiffrage part au bilan (canal du métré) et le compte rendu donne total HT, €/m² SDP et précision.',
+>     params: {
+>       niveau: { type: 'choix', description: 'lot : par corps d’état ; dpgf : DPGF détaillée par ouvrage', requis: true, valeurs: ['lot', 'dpgf'] },
+>       departement: { type: 'texte', description: 'Département du projet (2 ou 3 caractères, 2A, 2B) pour le coefficient régional', max: 3 },
+>       aleas: { type: 'nombre', description: 'Aléas et imprévus en % du total HT (0 à 20)' },
+>       tva: { type: 'nombre', description: 'Taux de TVA en % (0, 5.5, 10 ou 20)' },
+>     } },
+>   { id: 'bim-appliquer-prix', libelle: 'Appliquer mes prix', contrat: 'BIM-04', confirmation: false,
+>     quoi: 'Applique les prix unitaires de l’utilisateur (CSV « ouvrage;unité;prix HT ») à la place de la grille Mimmoza, puis rechiffre au même niveau. Sans CSV : réapplique les prix déjà importés.',
+>     params: { prix: { type: 'texte', description: 'Prix au format CSV « ouvrage;unité;prix HT », une ligne par ouvrage', max: 16000 } } },
+>   { id: 'bim-telecharger', libelle: 'Télécharger un livrable BIM', contrat: 'BIM-04', confirmation: false,
+>     quoi: 'Joint au compte rendu la DPGF / le chiffrage en Excel (dpgf-xlsx) ou la maquette IFC (ifc).',
+>     params: { fichier: { type: 'choix', description: 'Livrable', requis: true, valeurs: ['dpgf-xlsx', 'ifc'] } } },

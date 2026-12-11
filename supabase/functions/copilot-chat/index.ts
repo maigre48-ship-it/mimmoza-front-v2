@@ -139,6 +139,7 @@ import { executerAnalyserPlanDistant, notePlansJoints, OUTIL_ANALYSER_PLAN, sort
 import { type BlocPlanReponses, completerSortieLectureReponses, depotLectureExisteSupabase, entreeAvecReponsesDuBloc, lectureReponsesActive, lireBlocPlanReponses } from './agent/lecture-reponses.ts';
 import { type BlocPlanNiveaux, entreeAvecNiveauxDuBloc, lireBlocPlanNiveaux } from './agent/plan-niveaux.ts';
 // Intégration MPP 3 : catalogue unique de facturation (MC-0) pour la valeur du jeton, la marge et le taux USD→EUR.
+import { assurerGrilleServeur } from '../_shared/billing/grilleServeur.ts';
 import { JETON_VALEUR_EUR as JETON_VALEUR_EUR_CATALOGUE, MARGE_CHAT as MARGE_CHAT_CATALOGUE, USD_VERS_EUR as USD_VERS_EUR_CATALOGUE } from '../_shared/billing/catalogue.ts';
 // Intégration MPP 3 : suivi des travaux du service moteur (file moteur_jobs, T1.5) de la conversation.
 import { blocSuiviMoteur, type ClientMoteur, portMoteurSupabase } from '../_shared/moteur/fileMoteur.ts';
@@ -13056,7 +13057,8 @@ async function blocAgentChat(userId: string, ctx: MimmozaContext): Promise<strin
 }
 
 // Une requête entrante = une trace Supabase = un budget d'appels imbriqués.
-Deno.serve((req: Request) => avecContexteCouts(() => avecBudgetTrace(() => traiterRequete(req))));
+// TARIFS-ADMIN (11/12/2026) : prix en vigueur = grille active publiée depuis l'administration (cache 60 s, jamais bloquant).
+Deno.serve(async (req: Request) => { await assurerGrilleServeur(); return avecContexteCouts(() => avecBudgetTrace(() => traiterRequete(req))); });
 
 async function traiterRequete(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') {

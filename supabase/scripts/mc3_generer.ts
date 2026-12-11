@@ -18,8 +18,8 @@ export const T_DEVIS = Date.UTC(2026, 11, 7, 12, 0, 0);
 export function devisMc3(): Record<string, unknown> {
   const b = grilleB();
   return {
-    'devis_b_dossier_banque.json': calculerDevisMission([{ code: 'M17' }], { maintenant: T_DEVIS, catalogue: { modules: b.modules, packs: b.packs, version: b.version } }),
-    'devis_b_brochure.json': calculerDevisMission([{ code: 'M18' }], { maintenant: T_DEVIS, catalogue: { modules: b.modules, packs: b.packs, version: b.version } }),
+    'devis_b_dossier_banque.json': calculerDevisMission([{ code: 'M17' }], { maintenant: T_DEVIS, catalogue: { modules: b.modules, packs: b.packs, version: b.version, actes: b.actes, abonnements: b.abonnements, parametres: b.parametres } }),
+    'devis_b_brochure.json': calculerDevisMission([{ code: 'M18' }], { maintenant: T_DEVIS, catalogue: { modules: b.modules, packs: b.packs, version: b.version, actes: b.actes, abonnements: b.abonnements, parametres: b.parametres } }),
     // Falsification : M17 compté « disponible » mais porté par la version et l'empreinte de la grille 2026-12-a (n'a de
     // sens, et n'est régénéré, que tant que 2026-12-a est la grille active).
     ...((VERSION_GRILLE as string) === '2026-12-a'

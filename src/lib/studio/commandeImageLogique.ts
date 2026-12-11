@@ -74,6 +74,12 @@ export interface EtatCommande {
   jetonsReserves?: number | null;
   /** IMAGES-2 — solde après réservation (réponse de confirmation seulement ; null : inconnu). */
   soldeRestant?: number | null;
+  /** MAQUETTE-EXPORT — état de l'exécutant (suivi) : en file ou en cours ; null : inconnu. */
+  execution?: 'en_file' | 'en_cours' | null;
+  /** MAQUETTE-EXPORT — étape réelle écrite par la machine de rendu (studio_jobs.etape). */
+  etapeRendu?: string | null;
+  /** MAQUETTE-EXPORT — travail studio_jobs créé pour la commande (PC d'Albé) : son état réel se suit directement. */
+  travailId?: string | null;
 }
 
 export type Resultat<T> = { ok: true; valeur: T } | { ok: false; code: string; message: string };
@@ -103,6 +109,9 @@ export function lireEtat(c: Obj): EtatCommande {
     nature: typeof l?.['nature'] === 'string' ? l['nature'] as string : null,
     jetonsReserves: typeof c['jetons_reserves'] === 'number' ? c['jetons_reserves'] : null,
     soldeRestant: typeof c['solde_restant'] === 'number' ? c['solde_restant'] : null,
+    execution: c['execution'] === 'en_file' || c['execution'] === 'en_cours' ? c['execution'] : null,
+    etapeRendu: typeof c['etape_rendu'] === 'string' ? c['etape_rendu'] : null,
+    travailId: typeof c['travail_id'] === 'string' && /^[0-9a-f-]{36}$/i.test(c['travail_id']) ? c['travail_id'] : null,
   };
 }
 
@@ -110,8 +119,12 @@ export type ClientCommandeImage = ReturnType<typeof clientCommandeImage>;
 
 export function clientCommandeImage(invoke: Invoquer) {
   return {
-    async devis(p: { sourceTravailId: string; vues: string[]; ambiance?: Ambiance; conversationId?: string | null }): Promise<Resultat<DevisAffiche>> {
-      const c = await appeler(invoke, { action: 'devis', source_travail_id: p.sourceTravailId, vues: p.vues, ambiance: p.ambiance, conversation_id: p.conversationId ?? null });
+    /** MAQUETTE-EXPORT : `maquetteArchitecte` (fiche.maquette_architecte) remplace l'aperçu de départ. */
+    async devis(p: { sourceTravailId?: string; maquetteArchitecte?: unknown; vues: string[]; ambiance?: Ambiance; conversationId?: string | null }): Promise<Resultat<DevisAffiche>> {
+      const c = await appeler(invoke, {
+        action: 'devis', source_travail_id: p.sourceTravailId, vues: p.vues, ambiance: p.ambiance, conversation_id: p.conversationId ?? null,
+        ...(p.maquetteArchitecte ? { maquette_architecte: p.maquetteArchitecte } : {}),
+      });
       if (c['ok'] !== true) return echec(c);
       const d = c['devis'] as Obj;
       return { ok: true, valeur: {

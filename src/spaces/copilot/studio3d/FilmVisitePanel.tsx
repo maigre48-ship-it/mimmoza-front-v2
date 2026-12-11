@@ -624,7 +624,8 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
       {/* IMAGES-2 : commande de la version 4K (jetons) d'un aperçu terminé. */}
       {commandeSource && <CarteCommandeImage key={commandeSource.id} source={commandeSource} client={commandeImage}
         lireSolde={lireSoldeJetons} conversationId={conversationId} onFermer={() => setCommandeSource(null)}
-        stockage={typeof window !== 'undefined' ? window.localStorage : null} />}
+        stockage={typeof window !== 'undefined' ? window.localStorage : null}
+        suivreTravail={suivreTravail} />}
       <HistoriqueRendus travaux={historique} tous={travaux} type={typeParcours} onVoirFilm={t => void voirFilm(t)} onVoirImage={t => void voirImage(t)}
         onCopierLien={id => void copierLien(id)} copie={copie} onValiderApercu={onValiderApercu} apercuValide={apercuValide}
         onRelancer={indispo ? undefined : relancer} relance={relance} onCommanderImage={indispo || !venteOuverte ? undefined : setCommandeSource}

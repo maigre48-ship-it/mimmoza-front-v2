@@ -20,6 +20,10 @@
 // =============================================================================
 
 /** URL de base de la passerelle publique. */
+
+// TARIFS-ADMIN (11/12/2026) : prix, crédits et recharge des formules payantes viennent du catalogue unique (genre
+// « abonnement », modifiables depuis Administration › Tarifs). Chemin relatif : importé par les tests Node.
+import { abonnement } from "../../../supabase/functions/_shared/billing/catalogue.ts";
 export const API_BASE_URL = "https://fwvrqngbafqdaekbdfnm.supabase.co/functions/v1/api-gateway";
 
 // ── Formules ─────────────────────────────────────────────────────────────────
@@ -79,18 +83,18 @@ export const API_FORMULES: readonly ApiFormule[] = [
   },
   {
     id: "starter",
-    nom: "Starter",
+    nom: abonnement("api_starter").libelle,
     accroche: "Pour un premier outil en production",
-    prixMensuelHT: 49,
-    prixMensuelAnnuelHT: 39,
-    credits: 10_000,
+    prixMensuelHT: abonnement("api_starter").prixMensuelHT,
+    prixMensuelAnnuelHT: abonnement("api_starter").prixMensuelAnnuelHT,
+    credits: abonnement("api_starter").credits ?? 10_000,
     renouvellement: "mensuel",
     dureeEssaiJours: null,
-    rechargeParMilleHT: 5.9,
+    rechargeParMilleHT: abonnement("api_starter").rechargeParMilleHT ?? 5.9,
     debitParMinute: 60,
     clesMax: 5,
     avantages: [
-      "10 000 crédits par mois",
+      `${nf(abonnement("api_starter").credits ?? 10_000)} crédits par mois`,
       "Accès à tous les endpoints",
       "60 requêtes par minute",
       "5 clés au maximum",
@@ -98,18 +102,18 @@ export const API_FORMULES: readonly ApiFormule[] = [
   },
   {
     id: "growth",
-    nom: "Growth",
+    nom: abonnement("api_growth").libelle,
     accroche: "Pour les équipes qui intègrent plusieurs outils",
-    prixMensuelHT: 149,
-    prixMensuelAnnuelHT: 119,
-    credits: 50_000,
+    prixMensuelHT: abonnement("api_growth").prixMensuelHT,
+    prixMensuelAnnuelHT: abonnement("api_growth").prixMensuelAnnuelHT,
+    credits: abonnement("api_growth").credits ?? 50_000,
     renouvellement: "mensuel",
     dureeEssaiJours: null,
-    rechargeParMilleHT: 3.5,
+    rechargeParMilleHT: abonnement("api_growth").rechargeParMilleHT ?? 3.5,
     debitParMinute: 200,
     clesMax: 20,
     avantages: [
-      "50 000 crédits par mois",
+      `${nf(abonnement("api_growth").credits ?? 50_000)} crédits par mois`,
       "Accès à tous les endpoints",
       "200 requêtes par minute",
       "20 clés au maximum",
@@ -118,18 +122,18 @@ export const API_FORMULES: readonly ApiFormule[] = [
   },
   {
     id: "scale",
-    nom: "Scale",
+    nom: abonnement("api_scale").libelle,
     accroche: "Pour les gros volumes",
-    prixMensuelHT: 499,
-    prixMensuelAnnuelHT: 400,
-    credits: 250_000,
+    prixMensuelHT: abonnement("api_scale").prixMensuelHT,
+    prixMensuelAnnuelHT: abonnement("api_scale").prixMensuelAnnuelHT,
+    credits: abonnement("api_scale").credits ?? 250_000,
     renouvellement: "mensuel",
     dureeEssaiJours: null,
-    rechargeParMilleHT: 2.4,
+    rechargeParMilleHT: abonnement("api_scale").rechargeParMilleHT ?? 2.4,
     debitParMinute: 1000,
     clesMax: 100,
     avantages: [
-      "250 000 crédits par mois",
+      `${nf(abonnement("api_scale").credits ?? 250_000)} crédits par mois`,
       "Accès à tous les endpoints",
       "1 000 requêtes par minute",
       "100 clés au maximum",

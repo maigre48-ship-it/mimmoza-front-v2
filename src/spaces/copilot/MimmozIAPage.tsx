@@ -13,6 +13,7 @@ import { MimmozIAOrb, type MimmozIAOrbState } from './components/MimmozIAOrb';
 import { phaseReponseEnFlux, reponseClairementNegative } from './components/orbResponseOutcome';
 // Intégration MPP 2 : grille d'accueil « tout le champ des possibles » (9 cartes + anciennes analyses dépliables).
 import { AccueilCartes } from './accueil/AccueilCartes';
+import { BoutonVisite3D } from './accueil/BoutonVisite3D';
 import { lecturePlansActive } from './accueil/cartesAccueil';
 import { MimmozIAStatus } from './components/MimmozIAStatus';
 import { libelleOutil } from './lib/libellesOutils';
@@ -1166,6 +1167,9 @@ export default function MimmozIAPage() {
               <CarrouselStudio3D />
             </div>
           </section>
+
+          {/* Plan → visite 3D (maquette à faire tourner, étages, meubles) : le plan est lu sur l'appareil. */}
+          <BoutonVisite3D />
 
           <AlertesAccueil />
 

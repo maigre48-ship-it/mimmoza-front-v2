@@ -38,8 +38,9 @@ test('grille ⇄ catalogue : coûts des actions IA en jetons', () => {
 test('grille : mission à la carte exposée pour l’affichage, paiement en ligne toujours désactivé', () => {
   assert.equal(MISSION_A_LA_CARTE.modules, MODULES_MISSION);
   assert.deepEqual(MISSION_A_LA_CARTE.packs.map((p) => [p.code, p.prixHT, p.sommeModulesHT]), [
-    // INTÉGRATION 14 (grille 2026-12-b) : M17 et M18 inclus (0 €) → sommes des modules 456 € et 3 619 €.
-    ['express', 29, 33], ['faisabilite', 119, 150], ['dossier_banque', 479, 456], ['commercialisation', 3390, 3619],
+    // INTÉGRATION 14 (grille 2026-12-b) : M17 et M18 inclus (0 €) → somme des modules du Dossier banque 456 €.
+    // Grille 2026-12-c (11/12/2026) : film à 149 € → Commercialisation 2 129 € pour 2 278 € de modules.
+    ['express', 29, 33], ['faisabilite', 119, 150], ['dossier_banque', 479, 456], ['commercialisation', 2129, 2278],
   ]);
   assert.equal(PAIEMENT_EN_LIGNE_DISPONIBLE, false);
 });

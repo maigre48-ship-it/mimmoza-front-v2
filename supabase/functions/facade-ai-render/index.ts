@@ -8,6 +8,7 @@ import {
   tarifFacade,
   verifierSolde,
 } from "../_shared/billing/featureBilling.ts";
+import { assurerGrilleServeur } from '../_shared/billing/grilleServeur.ts';
 
 // Tarif en jetons selon la qualité demandée : `tarifFacade` (catalogue UNIQUE, facade_low / medium / high = prix
 // affichés par ACTION_COSTS côté front). La qualité vient du corps de requête, ce qui est légitime : elle détermine
@@ -545,6 +546,7 @@ function buildMeta(
 }
 
 serve(async (req: Request) => {
+  await assurerGrilleServeur(); // TARIFS-ADMIN : prix en vigueur = grille active publiée depuis l'administration
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
