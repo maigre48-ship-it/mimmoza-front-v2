@@ -142,6 +142,8 @@ import { type BlocPlanNiveaux, entreeAvecNiveauxDuBloc, lireBlocPlanNiveaux } fr
 import { JETON_VALEUR_EUR as JETON_VALEUR_EUR_CATALOGUE, MARGE_CHAT as MARGE_CHAT_CATALOGUE, USD_VERS_EUR as USD_VERS_EUR_CATALOGUE } from '../_shared/billing/catalogue.ts';
 // Intégration MPP 3 : suivi des travaux du service moteur (file moteur_jobs, T1.5) de la conversation.
 import { blocSuiviMoteur, type ClientMoteur, portMoteurSupabase } from '../_shared/moteur/fileMoteur.ts';
+// M07-FILTRAGE-1 (COPILOT_M07_LIVRABLES_ACHETES, éteint : bloc inchangé) : intitulé neutre du travail « dossier projet ».
+import { m07LivrablesAchetesActif } from '../_shared/mission-file/livrablesM07.ts';
 import { lireAction } from '../_shared/conversation/blocs.ts';
 // MARCHE-1 : étude de marché DVF (dvf-comparables-v1 ≥ 2.1.0) relayée au modèle, bornée.
 import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
@@ -11435,7 +11437,7 @@ async function buildPriorToolResultsBlock(conversationId: string): Promise<strin
 async function buildSuiviMoteurBlock(conversationId: string, authHeader: string): Promise<string> {
   try {
     const travaux = await portMoteurSupabase(getUserClient(authHeader) as unknown as ClientMoteur).travauxConversation(conversationId);
-    return blocSuiviMoteur(travaux);
+    return m07LivrablesAchetesActif((k) => Deno.env.get(k)) ? blocSuiviMoteur(travaux, { livrablesAchetes: true }) : blocSuiviMoteur(travaux);
   } catch {
     return '';
   }

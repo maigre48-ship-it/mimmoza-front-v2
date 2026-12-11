@@ -127,13 +127,20 @@ export function portMoteurSupabase(c: ClientMoteur): PortMoteur {
   };
 }
 
+/**
+ * M07-FILTRAGE-1 (interrupteur COPILOT_M07_LIVRABLES_ACHETES, lu par index.ts) : intitulé neutre du travail
+ * `dossier-projet`, qui ne présente au modèle ni plans, ni IFC, ni DPGF (livrables vendus par M08, M09, M12b).
+ */
+export const INTITULE_DOSSIER_PROJET_FILTRE = 'dossier projet du moteur (maquette 3D ; plans, IFC et DPGF seulement si leurs modules sont commandés)';
+export interface OptionsSuiviMoteur { readonly livrablesAchetes?: boolean }
+
 /** Nom lisible d'un travail pour le chat. */
-export function intituleTravail(t: Pick<TravailMoteurLu, 'operation' | 'params'>): string {
+export function intituleTravail(t: Pick<TravailMoteurLu, 'operation' | 'params'>, o: OptionsSuiviMoteur = {}): string {
   if (t.operation === OPERATION_ANALYSER_PLAN) {
     const pj = Array.isArray(t.params?.['pieces_jointes']) ? (t.params!['pieces_jointes'] as unknown[]).map((c) => String(c).split('/').pop()!.replace(/^\d{8}-\d{6}-/, '')) : [];
     return `lecture du plan ${pj.join(', ') || '(fichier)'}`;
   }
-  if (t.operation === OPERATION_DOSSIER_PROJET) return 'dossier projet (maquette, plans, IFC, DPGF)';
+  if (t.operation === OPERATION_DOSSIER_PROJET) return o.livrablesAchetes ? INTITULE_DOSSIER_PROJET_FILTRE : 'dossier projet (maquette, plans, IFC, DPGF)';
   return `calcul « ${t.operation} »`;
 }
 
@@ -141,9 +148,9 @@ export function intituleTravail(t: Pick<TravailMoteurLu, 'operation' | 'params'>
  * Bloc de contexte du chat : état RÉEL des travaux du moteur de la conversation (lu en base à chaque tour).
  * Vide s'il n'y en a aucun (aucun changement du prompt dans ce cas). Pur.
  */
-export function blocSuiviMoteur(travaux: readonly TravailMoteurLu[]): string {
+export function blocSuiviMoteur(travaux: readonly TravailMoteurLu[], o: OptionsSuiviMoteur = {}): string {
   if (!travaux.length) return '';
-  const lignes = travaux.slice(0, 8).map((t) => { const s = suiviTravail(t); return `- ${intituleTravail(t)} : ${s.libelle.toUpperCase()} — ${s.phrase}`; });
+  const lignes = travaux.slice(0, 8).map((t) => { const s = suiviTravail(t); return `- ${intituleTravail(t, o)} : ${s.libelle.toUpperCase()} — ${s.phrase}`; });
   return [
     '[CALCULS DU SERVICE MOTEUR DE CETTE CONVERSATION — état réel lu en base à ce tour]',
     ...lignes,

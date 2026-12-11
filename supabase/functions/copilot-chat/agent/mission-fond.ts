@@ -44,6 +44,9 @@ import { prealablesM07 } from './mission-m07.ts';
 // FILM-MISSION-1 (interrupteur COPILOT_MISSION_FILM, éteint : rien n'est ajouté) : exécutant long M15 et son préalable.
 import { DELAIS_FILM, MODULE_FILM, executeurFilm, missionFilmActive } from '../../_shared/mission-file/filmMission.ts';
 import { prealablesFilm } from './mission-film.ts';
+// M07-FILTRAGE-1 (interrupteur COPILOT_M07_LIVRABLES_ACHETES, éteint : exécutant M07 rendu tel quel) : sortie de M07
+// filtrée selon les modules achetés (M08 planches, M09 IFC, M12b DPGF détaillée).
+import { acheteDansDevis, acheteSurPort, livrablesM07Filtres } from '../../_shared/mission-file/livrablesM07.ts';
 import { lireBatiParcelle } from './mission-carte-saisie.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 
@@ -89,7 +92,7 @@ export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond
     executeurs: executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau }),
     prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire), ...prealablesFilm(d.lire) },
     ...(moteurDossierActif(d.lire) || missionFilmActive(d.lire) ? { longs: {
-      ...(moteurDossierActif(d.lire) ? { [MODULE_DOSSIER_PROJET]: executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }) } : {}),
+      ...(moteurDossierActif(d.lire) ? { [MODULE_DOSSIER_PROJET]: livrablesM07Filtres(executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }), d.lire, acheteDansDevis(m.point)) } : {}),
       ...(missionFilmActive(d.lire) ? { [MODULE_FILM]: executeurFilm({ db: d.db, identite: id }) } : {}),
     } as Partial<Record<CodeModule, ExecuteurLong>> } : {}),
   };
@@ -184,7 +187,7 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
       if (ex) return ex;
       const missionId = (port as Partial<PortFacturationSupabase>).missionId;
       const identite = identiteDeMission({ id: missionId ?? '', user_id: userId, conversation_id: o.conversationId ?? null, projet_id: o.projetId ?? null, point: { cle_mission: cle } as PointMission });
-      ex = executeurDossierProjet({ db: o.admin(), identite, lire: o.lire, horloge: h });
+      ex = livrablesM07Filtres(executeurDossierProjet({ db: o.admin(), identite, lire: o.lire, horloge: h }), o.lire, acheteSurPort(port));
       return ex;
     };
     return { [MODULE_DOSSIER_PROJET]: { enfiler: (c, k) => vrai().enfiler(c, k), lire: (t) => vrai().lire(t), finaliser: (r, c) => vrai().finaliser(r, c) }, ...(film ?? {}) };
