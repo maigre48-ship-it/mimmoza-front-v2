@@ -56,6 +56,12 @@ export interface EtatPont {
    * conservés dans le point de reprise (point.ts, bornerPoint) et le contrôle du gabarit perdait son bloc à la fin.
    */
   enteteM03?: { type: 'contraintes_reglementaires'; document: string; dateConsultation: string; zone: string | null } | null;
+  /**
+   * PONT-M07-ATELIER-1 (interrupteur COPILOT_M07_VERSION_ATELIER) : version de l'Atelier 3D écrite à la finalisation de
+   * M07 depuis le projet Studio du moteur (une seule par mission ; `sha256` = empreinte du projet), ou la raison du refus.
+   */
+  versionAtelier?: { conceptionId: string; n: number; modeleRef: string; sha256: string } | null;
+  versionAtelierRefus?: string | null;
 }
 
 /** Sorties de la mission (forme de `SortiesMission`) depuis les modules livrés du contexte d'exécution. */

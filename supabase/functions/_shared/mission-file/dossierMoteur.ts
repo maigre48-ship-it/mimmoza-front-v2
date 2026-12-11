@@ -30,6 +30,8 @@ import { assurerEtatProjet, ecrirePont, lirePont, sortiesDepuisLivres, type Etat
 // MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint : rien ne change) : en-tête du bloc M03 gardé pour la fin.
 import { missionM07Active } from '../billing/grille-m07.ts';
 import type { ComplementRecalcule, EtatTravail, ExecuteurLong } from './tranche.ts';
+// PONT-M07-ATELIER-1 (interrupteur COPILOT_M07_VERSION_ATELIER, éteint : rien n'est lu ni écrit) : version de l'Atelier 3D.
+import { m07VersionAtelierActive, versionAtelierDeM07, type ClientAtelier } from './pontAtelier.ts';
 
 export const INTERRUPTEUR_MOTEUR_DOSSIER = 'COPILOT_MISSION_MOTEUR_DOSSIER';
 export const MODULE_DOSSIER_PROJET = 'M07' as const;
@@ -277,10 +279,13 @@ export function executeurDossierProjet(a: {
         ?? (cg && missionM07Active(a.lire) ? (await lirePont(a.db, a.identite)).enteteM03 ?? undefined : undefined);
       const blocCg = cg ? blocControleGabarit(blocM03, cg.controle, cg.objet) : null;
       const donneesCg = cg ? { controle_gabarit: { objet: cg.objet, depassements: cg.controle.depassements, non_controles: cg.controle.non_controles, message: cg.controle.message, alertes: cg.controle.alertes.map((x) => ({ champ: x.champ, nature: x.nature, message: x.message })) } } : {};
+      // PONT-M07-ATELIER-1 : maquette du moteur → version de l'Atelier 3D (origine « generation »), une fois par mission.
+      // Éteint, ou résultat sans projet Studio (contrat v1) : {} — résultat de M07 identique.
+      const donneesAtelier = m07VersionAtelierActive(a.lire) ? await versionAtelierDeM07({ db: a.db as ClientAtelier, identite: a.identite, sorties, resultat }) : {};
       if (!b.applique) {
         return {
           blocs: [{ type: 'texte', markdown: `### Dossier projet du moteur\n${r.dossier.resume ?? 'Maquette, plans, IFC et DPGF produits par le service moteur.'}\n\n**Second bilan non calculé** : ${b.raisons.join(' ; ')}. Le bilan de M13 reste le bilan de la mission.${cg ? `\n\n${markdownControle(cg.controle, cg.objet)}` : ''}`, resume: 'Dossier projet du moteur ; second bilan non calculé.' }, ...(blocCg ? [blocCg] : [])],
-          artefacts, donnees: { dossier_projet: dossier, second_bilan: null, second_bilan_refus: b.raisons, ...donneesCg },
+          artefacts, donnees: { dossier_projet: dossier, second_bilan: null, second_bilan_refus: b.raisons, ...donneesCg, ...donneesAtelier },
         } satisfies ResultatModule;
       }
       const blocs = blocsSecondBilan(b, { cleMission: a.identite.cleMission, travailId: dernierTravail, noteVrd: noteVrdExterieursDpgf(r.retour), resume: r.dossier.resume, hypotheses: r.dossier.hypotheses, controlesEnEchec: r.dossier.controlesEnEchec, ...(cg ? { controleGabarit: cg } : {}), ...(prixM13 ? { prixVente: prixM13 } : {}) });
@@ -296,6 +301,7 @@ export function executeurDossierProjet(a: {
             ...(prixM13 ? { prix_vente: { eur_m2: prixM13.prixEurM2, base: prixM13.base, origine: prixM13.origine, millesime: prixM13.millesime, source: prixM13.source } } : {}),
           },
           ...donneesCg,
+          ...donneesAtelier,
         },
       } satisfies ResultatModule;
     },
