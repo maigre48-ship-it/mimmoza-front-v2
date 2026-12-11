@@ -77,6 +77,9 @@ export interface DependancesAnalyse {
   maintenant(): string;
   readonly projet?: { readonly nom: string; readonly id?: string } | null;
   readonly precedent?: Obj | null;
+  /** LECTURE-SITE-2 (paquet LECTURE-PLANS-24) : false ici — un scan (PDF scanné, PNG, JPEG) n'est pas lu en ligne (limite de
+   *  2 s) ; le paquet rend alors MOTIF_PLAN_SCANNE_HORS_LIGNE. Le Studio et le service moteur passent true. */
+  readonly lectureRaster?: boolean;
 }
 export interface ModuleImportPlans {
   executerAnalyserPlan(entree: { pieces_jointes: readonly string[]; adresse?: string; reponses?: Obj; enregistrer?: boolean; corrections?: readonly unknown[]; relecture?: Obj }, d: DependancesAnalyse): Promise<ResultatAnalyse>;
@@ -87,7 +90,12 @@ export interface ModuleImportPlans {
   poidsImagesPdf?(octets: Uint8Array): { images: number; octetsImages: number };
   /** LECTURE-PLANS-22B : corrections de la relecture appliquées à un plan déjà lu (paquet) ; absent : pas de reprise. */
   appliquerCorrections?(plan: unknown, corrections: readonly unknown[], origine?: Obj): { plan: Obj; appliquees: unknown[]; refusees: { raison?: string }[] };
+  /** LECTURE-SITE-2 : motif d'un scan non lu en ligne (paquet LECTURE-PLANS-24) ; absent : MOTIF_PLAN_SCANNE_DEFAUT. */
+  readonly MOTIF_PLAN_SCANNE_HORS_LIGNE?: string;
 }
+
+/** Texte de MOTIF_PLAN_SCANNE_HORS_LIGNE du paquet lecture-plans-24 (repli si le module ne l'exporte pas). */
+export const MOTIF_PLAN_SCANNE_DEFAUT = 'Plan scanné : lecture complète dans le Studio ou par le service moteur.';
 
 export interface DependancesImport {
   readonly userId: string;
@@ -376,6 +384,8 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
       maintenant: () => maintenant,
       projet: projet ? { nom: String(projet['name'] ?? 'Projet'), id: String(projet['id']) } : null,
       precedent: precedentV2,
+      // LECTURE-SITE-2 : explicite (défaut du paquet depuis LECTURE-PLANS-24) — aucun calcul raster dans la fonction en ligne.
+      lectureRaster: false,
     },
   );
   }
@@ -448,7 +458,10 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   delete data['bloc'];
   let carte: unknown = null;
   if (bloc) { try { carte = corrigerConseilsFormat(JSON.parse(bloc.replace(/^```mimmoza-plan\n/, '').replace(/\n```$/, ''))); } catch { carte = null; } }
-  const message = `${viaMoteur ? 'Plan lu par le service moteur (planche lourde). ' : lu ? 'Plan lu sur l’appareil de l’utilisateur (planche lue dans son navigateur, résultat revalidé par le serveur). ' : ''}${r.message.replace(' Version du projet préparée (à enregistrer par projet-core-v1).', '')}${enregistrement.enregistre ? ` Enregistré comme version ${String(enregistrement.version['n'])} du projet.` : ` Non enregistré : ${enregistrement.raison}.`}`;
+  // LECTURE-SITE-2 : scan non lu en ligne → le motif « Plan scanné : … » suffit (pas de « Non enregistré : … le plan est lu »,
+  // qui le contredirait) ; la raison reste dans `enregistrement`.
+  const scanNonLu = !enregistrement.enregistre && r.message.includes(d.module.MOTIF_PLAN_SCANNE_HORS_LIGNE ?? MOTIF_PLAN_SCANNE_DEFAUT);
+  const message = `${viaMoteur ? 'Plan lu par le service moteur (planche lourde). ' : lu ? 'Plan lu sur l’appareil de l’utilisateur (planche lue dans son navigateur, résultat revalidé par le serveur). ' : ''}${r.message.replace(' Version du projet préparée (à enregistrer par projet-core-v1).', '')}${enregistrement.enregistre ? ` Enregistré comme version ${String(enregistrement.version['n'])} du projet.` : scanNonLu ? '' : ` Non enregistré : ${enregistrement.raison}.`}`;
   return json({ ok: true, resultat: { status: r.status, source: r.source, message, data }, mimmoza_plan: carte, enregistrement });
 }
 
