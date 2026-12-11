@@ -49,6 +49,12 @@ import { saisieDuScenario } from './mission-film.ts';
 import {
   RAISON_SANS_VERSION_ATELIER, RAISON_VERSIONS_ILLISIBLES, choisirVersionAtelier, versionsAtelierDevis, type VersionAtelier,
 } from '../../_shared/mission-file/versionsAtelier.ts';
+// IMAGES-MISSION-1 (interrupteur COPILOT_MISSION_IMAGES, éteint par défaut ; `reel.images` absent sinon) : grille 2026-12-g,
+// vues de M14 choisies au devis.
+import { CODE_M14, VERSION_GRILLE_IMAGES, grilleImages } from '../../_shared/billing/grille-images.ts';
+import type { VueImageDevis } from '../../_shared/conversation/blocs.ts';
+import { quantitesDeValidation } from '../../_shared/mission-carte/configurateur.ts';
+import { choixVuesImages } from './mission-images.ts';
 
 export const OUTIL_MISSION_CARTE = 'mission_carte';
 
@@ -146,6 +152,12 @@ export interface ModeReelMissionCarte {
      */
     readonly versions?: () => Promise<readonly VersionAtelier[]>;
   };
+  /**
+   * IMAGES-MISSION-1 : présent SEULEMENT quand COPILOT_MISSION_IMAGES=actif (fourni par `avecMissionImages`). Une sélection
+   * qui contient M14 (sans M15 chiffré dans la grille du film) est alors chiffrée dans la grille candidate 2026-12-g (M07 et
+   * M14 ouverts, prix inchangés), M14 × nombre de vues choisies ; `raisonImpossible` non nulle → M14 « impossible ici ».
+   */
+  readonly images?: { readonly raisonImpossible: string | null; readonly vues: readonly VueImageDevis[]; readonly vuesDefaut: readonly string[] };
   readonly fond?: {
     lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>): Promise<IssueFond>;
     reprendre(a: {
@@ -286,8 +298,17 @@ async function executerReel(
     ...(!reel.m07 ? [{ code: CODE_M07, raison: 'maquette 3D non ouverte sur ce serveur' }] : reel.m07.raisonImpossible ? [{ code: CODE_M07, raison: reel.m07.raisonImpossible }] : []),
     ...(reel.film?.raisonImpossible ? [{ code: CODE_M15, raison: reel.film.raisonImpossible }] : raisonVersions ? [{ code: CODE_M15, raison: raisonVersions }] : []),
   ];
-  const grilleDe = (sel: readonly string[]) => (reel.film && sel.includes(CODE_M15) ? grilleFilm() : reel.m07 && sel.includes(CODE_M07) ? grilleM07() : undefined);
-  const options = (g: ReturnType<typeof grilleDe>) => (g && g.version === VERSION_GRILLE_FILM ? { grille: g, impossibles: impossiblesFilm } : g ? { grille: g, impossibles: impossiblesM07 } : { impossibles: impossiblesBase });
+  // IMAGES-MISSION-1 : grille 2026-12-g seulement si COPILOT_MISSION_IMAGES est allumé ET que la sélection contient M14 (le
+  // film garde la priorité quand M15 y est aussi) ; `reel.images` absent : expressions d'avant, mêmes résultats.
+  const impossiblesImages: readonly ModuleImpossible[] = [
+    ...impossiblesBase,
+    ...(!reel.m07 ? [{ code: CODE_M07, raison: 'maquette 3D non ouverte sur ce serveur' }] : reel.m07.raisonImpossible ? [{ code: CODE_M07, raison: reel.m07.raisonImpossible }] : []),
+    ...(reel.images?.raisonImpossible ? [{ code: CODE_M14, raison: reel.images.raisonImpossible }] : []),
+  ];
+  const grilleDe = (sel: readonly string[]) => (reel.film && sel.includes(CODE_M15) ? grilleFilm()
+    : reel.images && sel.includes(CODE_M14) ? grilleImages() : reel.m07 && sel.includes(CODE_M07) ? grilleM07() : undefined);
+  const options = (g: ReturnType<typeof grilleDe>) => (g && g.version === VERSION_GRILLE_FILM ? { grille: g, impossibles: impossiblesFilm }
+    : g && g.version === VERSION_GRILLE_IMAGES ? { grille: g, impossibles: impossiblesImages } : g ? { grille: g, impossibles: impossiblesM07 } : { impossibles: impossiblesBase });
   let impossibles = impossiblesBase;
 
   if (operation === 'proposer' || operation === 'devis') {
@@ -305,11 +326,11 @@ async function executerReel(
     const solde = await reel.lireSolde();
     const g = grilleDe(selection);
     impossibles = options(g).impossibles;
-    const bloc = avecVersionsAtelier(versionsFilm, await avecScenariosFilm(reel, blocConfigurateur({
+    const bloc = avecVuesImages(reel, avecVersionsAtelier(versionsFilm, await avecScenariosFilm(reel, blocConfigurateur({
       missionId: o.nouvelId(),
       titre: o.adresseBrute ? `Votre dossier pour ${o.adresseBrute}` : 'Votre dossier à la carte',
       adresse: o.adresseBrute, selection, soldeJetons: solde, ...options(g),
-    })));
+    }))));
     const devis = devisDeSelection(bloc.selection, { maintenant: o.maintenant, ...options(g) });
     return {
       status: 'ok', source: SOURCE_REEL,
@@ -317,7 +338,7 @@ async function executerReel(
         'Invite l’utilisateur à cocher ses modules puis à cliquer « Valider la mission » ; rien n’est réservé ni débité avant sa confirmation explicite. ' +
         (impossibles.length ? `Modules indisponibles ici : ${impossibles.map((i) => `${i.code} (${i.raison})`).join(', ')}. ` : '') +
         (doc?.refus.length ? `Document demandé non disponible ici : ${doc.refus.join(' ')} ` : '') +
-        noteScenarioFilm(bloc) + noteVersionAtelier(bloc),
+        noteScenarioFilm(bloc) + noteVersionAtelier(bloc) + noteVuesImages(bloc),
       data: {
         kind: 'mission_carte_v1', operation, simulation: false, mission_id: bloc.missionId, solde_jetons: solde,
         devis: {
@@ -345,11 +366,14 @@ async function executerReel(
     // MISSION-M07-1 : la grille 2026-12-c n'est reprise que si l'interrupteur est allumé ET que la validation la désigne ;
     // sinon le devis est recalculé dans la grille active et une validation 2026-12-c est refusée (grille changée).
     const gv = reel.film && validation.versionGrille === VERSION_GRILLE_FILM ? grilleFilm()
+      : reel.images && validation.versionGrille === VERSION_GRILLE_IMAGES ? grilleImages()
       : reel.m07 && validation.versionGrille === VERSION_GRILLE_M07 ? grilleM07() : undefined;
-    const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, ...options(gv) });
-    const nouveau = async (titre: string) => avecVersionsAtelier(versionsFilm, await avecScenariosFilm(reel, blocConfigurateur({
+    // IMAGES-MISSION-1 : M14 × nombre de vues choisies (seulement `reel.images` présent ; sinon appel d'avant, identique).
+    const quantites = reel.images ? quantitesDeValidation(validation) : undefined;
+    const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, ...options(gv), ...(quantites ? { quantites } : {}) });
+    const nouveau = async (titre: string) => avecVuesImages(reel, avecVersionsAtelier(versionsFilm, await avecScenariosFilm(reel, blocConfigurateur({
       missionId: o.nouvelId(), titre, adresse: validation.adresse ?? null, selection: validation.selection, soldeJetons: await reel.lireSolde(), ...options(grilleDe(validation.selection)),
-    })));
+    }))));
     if (!validation.adresse) {
       const bloc = await nouveau('Nouveau devis');
       return {
@@ -393,6 +417,19 @@ async function executerReel(
         version = v.version;
       }
       saisieFilm = saisieDuScenario(choix.candidat, version);
+    }
+    // IMAGES-MISSION-1 : M14 au devis → vues choisies OBLIGATOIRES, relues parmi celles proposées ; refusé AVANT toute
+    // réservation (rien n'est lancé ni débité). `reel.images` absent (interrupteur éteint) : aucun changement.
+    if (reel.images && devis.lignes.some((l) => l.code === CODE_M14)) {
+      const choix = choixVuesImages(reel.images.vues, validation);
+      if (!choix.ok) {
+        const bloc = await nouveau('Nouveau devis');
+        return {
+          status: 'error', source: SOURCE_REEL, message: `${choix.raison} Rien n’est lancé ni débité. Un nouveau configurateur est affiché : demande à l’utilisateur de choisir les vues des images puis de valider.`,
+          data: { kind: 'mission_carte_v1', operation, simulation: false, refus: choix.raison, mimmoza_blocs: message([bloc], o.projetId) },
+        };
+      }
+      saisieFilm = { ...saisieFilm, ...choix.saisie };
     }
     const debut = o.maintenant;
     // PARCOURS-INTEGRATION-1 (COPILOT_MISSION_ASYNC) : réservation + première tranche, la suite en tâche de fond.
@@ -483,6 +520,26 @@ function choixVersionAtelier(versions: readonly VersionAtelier[] | null, v: Vali
   const version = choisirVersionAtelier(versions, v.versionAtelier);
   if (!version) return { ok: false, raison: 'La version de l’Atelier 3D choisie n’est pas (ou plus) une version enregistrée de ce projet.' };
   return { ok: true, version };
+}
+
+// ── IMAGES-MISSION-1 : vues de M14 choisies au devis ─────────────────────────────────────────────────────────
+
+/**
+ * Ajoute au bloc les vues de M14 proposées au devis, SEULEMENT si `reel.images` est présent, que le bloc est dans la grille
+ * des images (2026-12-g) et que M14 y est vendable. Sinon : bloc rendu tel quel (même objet).
+ */
+function avecVuesImages(reel: ModeReelMissionCarte, bloc: BlocConfigurateurMission): BlocConfigurateurMission {
+  const im = reel.images;
+  if (!im || !im.vues.length || bloc.versionGrille !== VERSION_GRILLE_IMAGES || (bloc.impossibles ?? []).some((i) => i.code === CODE_M14)) return bloc;
+  return { ...bloc, vuesImages: [...im.vues], vuesImagesDefaut: [...im.vuesDefaut] };
+}
+
+/** Consigne au modèle quand le bloc propose des vues (sinon chaîne vide : message d'avant inchangé). */
+function noteVuesImages(bloc: BlocConfigurateurMission): string {
+  const l = bloc.vuesImages;
+  if (!l?.length) return '';
+  return `Images (M14) : le CHOIX DES VUES (1 à 6, parmi ${l.length} vues du catalogue) est OBLIGATOIRE dans le configurateur ; ` +
+    'prix PAR VUE (le total se met à jour), seules les vues livrées en définition finale sont débitées, chaque vue non livrée sous 7 jours est remboursée. N’invente aucune autre vue. ';
 }
 
 /** Consigne au modèle quand le bloc propose des scénarios (sinon chaîne vide : message d'avant inchangé). */

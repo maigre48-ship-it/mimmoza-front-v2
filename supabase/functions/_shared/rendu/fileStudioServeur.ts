@@ -18,12 +18,17 @@
 //     `_studio_jobs_plafond`, qui s'applique aussi à service_role) ;
 //   · champs de suivi posés explicitement (statut en_attente, progression 0, rien d'autre) ; `user_id` = propriétaire.
 // La LECTURE et le RETRAIT (annulation) sont filtrés par id ET propriétaire. Code PUR (client injecté).
-// Tests : rendu/tests/fileStudioServeur.test.ts.
+// IMAGES-MISSION-1 : même dépôt pour les IMAGES de M14 (`deposerImages`, type `image`) — options validées par
+// `validerOptionsImagesMission` (vues du catalogue choisies au devis, définition finale seulement, livraison légendée),
+// même maquette (version enregistrée relue chez le propriétaire), même idempotence (clé de mission, type `image`), même
+// plafond. Le film (`deposerFilm`) est inchangé.
+// Tests : rendu/tests/fileStudioServeur.test.ts, rendu/tests/fileStudioServeurImages.test.ts.
 // =============================================================================
 
 import type { ScenarioFilm } from '../../../../src/lib/studio/scenarioFilm.ts';
 import type { IdentiteMission } from '../mission-file/identite.ts';
 import { validerOptionsFilmMission } from './optionsFilmServeur.ts';
+import { validerOptionsImagesMission } from './optionsImagesServeur.ts';
 
 type Obj = Record<string, unknown>;
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -66,6 +71,17 @@ export interface DemandeFilmServeur {
   readonly titre?: string | null;
 }
 
+/** IMAGES-MISSION-1 — dépôt des vues de M14 (une image = 1 à 6 vues, un seul travail). */
+export interface DemandeImagesServeur {
+  /** Version enregistrée de la conception à rendre (relue et revérifiée chez le propriétaire). */
+  readonly conception: ConceptionFilmee;
+  /** Options de l'image (vues choisies au devis) ; validées ici. */
+  readonly options: unknown;
+  /** Clé d'idempotence (`mission:<clé de mission>:M14`). */
+  readonly cle: string;
+  readonly titre?: string | null;
+}
+
 export interface PortStudioServeur {
   /** Dernière version enregistrée d'une conception DU propriétaire (null : aucune). */
   derniereVersion(conceptionId: string): Promise<ConceptionFilmee | null>;
@@ -75,6 +91,8 @@ export interface PortStudioServeur {
    */
   versionEnregistree?(conceptionId: string, n: number): Promise<ConceptionFilmee | null>;
   deposerFilm(d: DemandeFilmServeur): Promise<{ deja: boolean; job: TravailStudioLu }>;
+  /** IMAGES-MISSION-1 : dépôt des vues de M14 (facultatif dans l'interface : un port de film seul reste valable). */
+  deposerImages?(d: DemandeImagesServeur): Promise<{ deja: boolean; job: TravailStudioLu }>;
   /** Un travail de CE propriétaire (null s'il n'existe pas ou appartient à un autre). */
   lire(travailId: string): Promise<TravailStudioLu | null>;
   /** Retire (annule) un travail ACTIF de ce propriétaire ; true s'il a été retiré. Le worker ne reprend jamais un travail annulé. */
@@ -89,8 +107,9 @@ export function modeleDuProprietaire(ref: unknown, userId: string): ref is strin
 export function portStudioServeur(db: ClientStudioServeur, id: IdentiteMission): PortStudioServeur {
   const uid = id.userId;
   const identiteValide = () => id.origine === 'base' && RE_UUID.test(uid);
-  const existant = async (cle: string): Promise<TravailStudioLu | null> => {
-    const r = await db.from('studio_jobs').select(COLONNES).eq('user_id', uid).eq('type', 'film').eq('fiche->>cle_mission', cle)
+  // IMAGES-MISSION-1 : type en paramètre (« film » par défaut : requête du film inchangée).
+  const existant = async (cle: string, type: 'film' | 'image' = 'film'): Promise<TravailStudioLu | null> => {
+    const r = await db.from('studio_jobs').select(COLONNES).eq('user_id', uid).eq('type', type).eq('fiche->>cle_mission', cle)
       .not('statut', 'in', '(echec,annule)').limit(1);
     if (r.error) throw new Error(r.error.message ?? 'lecture de la file du Studio impossible');
     return Array.isArray(r.data) && r.data.length ? r.data[0] as TravailStudioLu : null;
@@ -148,6 +167,41 @@ export function portStudioServeur(db: ClientStudioServeur, id: IdentiteMission):
         // Index unique proposé (migrations_a_decider/20261210160000) : une course concurrente lève 23505 → relu.
         if (ins.error.code === '23505') { const r = await existant(d.cle); if (r) return { deja: true, job: r }; }
         if (ins.error.code === 'P0001' || /déjà 2 films ou visites|studio_jobs_plafond/.test(m)) throw new RefusStudio(MESSAGE_PLAFOND_STUDIO);
+        throw new Error(m || 'dépôt dans la file du Studio impossible');
+      }
+      return { deja: false, job: ins.data as TravailStudioLu };
+    },
+    async deposerImages(d) {
+      if (!identiteValide()) throw new RefusStudio('Identité de mission invalide.');
+      if (typeof d.cle !== 'string' || d.cle.length < 8 || d.cle.length > 200) throw new RefusStudio('Clé d’idempotence invalide.');
+      const o = validerOptionsImagesMission(d.options);
+      if (!o.ok) throw new RefusStudio(`Options des images refusées : ${o.erreur}.`);
+      const c = d.conception;
+      const introuvable = 'Maquette à rendre introuvable chez le propriétaire.';
+      if (!c || !RE_UUID.test(c.conception_id) || !Number.isInteger(c.n) || c.n < 0 || !modeleDuProprietaire(c.modele_ref, uid)) throw new RefusStudio(introuvable);
+      // Même relecture que le film : la version est RELUE chez le propriétaire (jamais une référence venue d'ailleurs).
+      const cv = await db.from('agent_conceptions').select('id').eq('id', c.conception_id).eq('user_id', uid).maybeSingle();
+      if (cv.error || !cv.data) throw new RefusStudio(introuvable);
+      const vv = await db.from('agent_conception_versions').select('n, modele_ref').eq('user_id', uid).eq('conception_id', c.conception_id).eq('n', c.n).maybeSingle();
+      if (vv.error || !vv.data || (vv.data as { modele_ref?: unknown }).modele_ref !== c.modele_ref) throw new RefusStudio(introuvable);
+      const deja = await existant(d.cle, 'image');
+      if (deja) return { deja: true, job: deja };
+      const n = await db.from('studio_jobs').select('id', { count: 'exact', head: true }).eq('user_id', uid).in('statut', ['en_attente', 'en_cours']);
+      if (n.error) throw new Error(n.error.message ?? 'lecture de la file du Studio impossible');
+      if ((n.count ?? 0) >= PLAFOND_TRAVAUX_STUDIO) throw new RefusStudio(MESSAGE_PLAFOND_STUDIO);
+      const conv = id.conversationId && RE_UUID.test(id.conversationId) ? id.conversationId : null;
+      const fiche: Obj = {
+        version: 1, conception: { conception_id: c.conception_id, n: c.n, modele_ref: c.modele_ref },
+        titre: (d.titre ?? `Images — conception version ${c.n}`).slice(0, 80), conversation_id: conv, origine: 'mission',
+        cle_mission: d.cle,
+      };
+      const ins = await db.from('studio_jobs').insert({
+        user_id: uid, conversation_id: conv, type: 'image', statut: 'en_attente', progression: 0, fiche, options: o.valeur,
+      }).select(COLONNES).single();
+      if (ins.error) {
+        const m = String(ins.error.message ?? '');
+        if (ins.error.code === '23505') { const r = await existant(d.cle, 'image'); if (r) return { deja: true, job: r }; }
+        if (ins.error.code === 'P0001' || /déjà 2 (films ou visites|rendus)|studio_jobs_plafond/.test(m)) throw new RefusStudio(MESSAGE_PLAFOND_STUDIO);
         throw new Error(m || 'dépôt dans la file du Studio impossible');
       }
       return { deja: false, job: ins.data as TravailStudioLu };

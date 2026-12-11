@@ -18,6 +18,10 @@
 // serveur, interrupteur COPILOT_MISSION_FILM), le CHOIX DE LA VERSION À FILMER est obligatoire (la plus récente
 // pré-choisie) et part avec la validation. M15 « impossible ici » faute de version : consigne vers l'Atelier sous la raison.
 // Bloc sans versions : affichage d'avant.
+// IMAGES-MISSION-1 : grille 2026-12-g (M07 + M14) reconnue ; quand M14 est coché et que le bloc propose des vues
+// (`vuesImages`, envoyées par le serveur seulement interrupteur COPILOT_MISSION_IMAGES allumé), le CHOIX DE 1 À 6 VUES du
+// catalogue est obligatoire ; le prix de M14 est PAR VUE (quantité = nombre de vues) et les vues partent avec la
+// validation. Bloc sans vues : affichage et devis d'avant, à l'identique.
 // =============================================================================
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BlocConfigurateurMission } from '@shared/conversation/blocs';
@@ -26,6 +30,7 @@ import {
   basculerModule, consigneModuleImpossible, devisDeSelection, estCodeModule, etatOffre, grilleAJour, grilleDuBloc, messageValidation, modulesParGroupe,
   phrasePrerequis, prixModuleJetons as prixModuleJetonsDeGrille, prixSaisiNet, scenarioFilmParDefaut, scenarioFilmRequis, selectionDuPack,
   versionAtelierParDefaut, versionAtelierRequise,
+  VUES_IMAGES_DEVIS_MAX, vuesImagesParDefaut, vuesImagesRequises,
 } from '@shared/mission-carte/configurateur';
 import { useRendu } from '../contexte';
 import { TitreBloc } from './communs';
@@ -62,7 +67,18 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   const confirmationRef = useRef<HTMLHeadingElement>(null);
   // Horloge figée à l'affichage : le devis affiché est un aperçu, le serveur recalcule et date le sien.
   const [maintenant] = useState(() => Date.now());
-  const devis = useMemo(() => devisDeSelection(selection, { maintenant, impossibles, grille }), [selection, maintenant, impossibles, grille]);
+  // IMAGES-MISSION-1 : vues de M14 (obligatoires quand M14 est coché et que le bloc en propose) ; quantité = nombre de vues.
+  const [vuesImages, setVuesImages] = useState<string[]>(() => vuesImagesParDefaut(bloc));
+  const imagesRequises = vuesImagesRequises(selection, bloc);
+  const nbVues = imagesRequises ? vuesImages.length : 0;
+  const devis = useMemo(() => devisDeSelection(selection, { maintenant, impossibles, grille, ...(nbVues > 0 ? { quantites: { M14: nbVues } } : {}) }),
+    [selection, maintenant, impossibles, grille, nbVues]);
+  const vuesOk = !imagesRequises || (vuesImages.length >= 1 && vuesImages.length <= VUES_IMAGES_DEVIS_MAX);
+  const basculerVue = (v: string, coche: boolean) => setVuesImages((l) => {
+    const ids = (bloc.vuesImages ?? []).map((x) => x.id);
+    const n = coche ? (l.includes(v) || l.length >= VUES_IMAGES_DEVIS_MAX ? l : [...l, v]) : l.filter((x) => x !== v);
+    return ids.filter((x) => n.includes(x));
+  });
   const aJour = grilleAJour(bloc, grille);
   const lectureSeule = phase !== 'choix';
   // FILM-L5-1 : scénario du film (M15), obligatoire quand M15 est coché et que le bloc en propose.
@@ -76,7 +92,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   const versionChoisie = versionRequise ? bloc.versionsAtelier?.find((v) => v.cle === versionAtelier) ?? null : null;
   const defautVersion = versionAtelierParDefaut(bloc);
   const peutValider = aJour && !!ctx.envoyer && devis.lignes.length > 0 && devis.erreurs.length === 0 && (!filmRequis || scenarioChoisi !== null)
-    && (!versionRequise || versionChoisie !== null);
+    && (!versionRequise || versionChoisie !== null) && vuesOk;
 
   useEffect(() => { if (phase === 'confirmation') confirmationRef.current?.focus(); }, [phase]);
 
@@ -97,6 +113,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
       ...(selection.includes('M13') && prixVenteHtM2 !== undefined ? { prixVenteHtM2 } : {}),
       ...(scenarioChoisi ? { scenarioFilm: scenarioChoisi.empreinte } : {}),
       ...(versionChoisie ? { versionAtelier: versionChoisie.cle } : {}),
+      ...(imagesRequises && vuesImages.length ? { vuesImages } : {}),
     }, ctx.projetId));
     setPhase('envoyee');
   };
@@ -195,6 +212,28 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
         </fieldset>
       )}
 
+      {imagesRequises && (
+        <fieldset className="mzr-config__groupe mzr-config__vues" disabled={lectureSeule}>
+          <legend className="mzr-sous-titre">Vues des images (obligatoire, {VUES_IMAGES_DEVIS_MAX} au plus)</legend>
+          <ul className="mzr-config__liste">
+            {bloc.vuesImages!.map((v) => {
+              const idV = `${id}-vue-${v.id}`;
+              const coche = vuesImages.includes(v.id);
+              return (
+                <li key={v.id} className="mzr-config__module mzr-config__vue">
+                  <input id={idV} type="checkbox" checked={coche} disabled={!coche && vuesImages.length >= VUES_IMAGES_DEVIS_MAX}
+                    aria-describedby={v.condition ? `${idV}-info` : undefined} onChange={(e) => basculerVue(v.id, e.currentTarget.checked)} />
+                  <label htmlFor={idV} className="mzr-config__libelle">{v.libelle}</label>
+                  {v.condition && <span id={`${idV}-info`} className="mzr-config__info">Produite {v.condition} ; sinon refusée par la machine de rendu et remboursée.</span>}
+                </li>
+              );
+            })}
+          </ul>
+          {!vuesOk && <p className="mzr-config__alerte" role="alert">Choisissez au moins une vue pour pouvoir valider la mission.</p>}
+          <p className="mzr-secondaire">Prix par vue ; seules les vues livrées en définition finale sont débitées.</p>
+        </fieldset>
+      )}
+
       <p className="mzr-visuellement-cache" aria-live="polite">{annonce?.textes.join(' ') ?? ''}</p>
 
       <div className="mzr-config__total" aria-live="polite">
@@ -224,6 +263,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
           </ul>
           {versionChoisie && <p className="mzr-texte">Maquette filmée : {versionChoisie.libelle} (version enregistrée dans l’Atelier 3D ; une version enregistrée plus tard ne sera pas filmée).</p>}
           {scenarioChoisi && <p className="mzr-texte">Scénario du film : « {scenarioChoisi.titre} » ({scenarioChoisi.dureeS} s). Film final livré en MP4 1080p (la 4K s’y ajoute seulement si la machine de rendu la produit), rendu sur le poste de production : s’il n’est pas livré sous 7 jours, il vous est remboursé.</p>}
+          {imagesRequises && vuesImages.length > 0 && <p className="mzr-texte">Images : {vuesImages.length} vue(s) — {(bloc.vuesImages ?? []).filter((v) => vuesImages.includes(v.id)).map((v) => v.libelle).join(', ')}. Rendues en définition finale sur le poste de production (légende « Rendu du projet — non contractuel ») ; seules les vues livrées sont débitées, chaque vue non livrée sous 7 jours vous est remboursée.</p>}
           <p className="mzr-secondaire">{devis.regle_remboursement}</p>
           {devis.mentions.length > 0 && <p className="mzr-secondaire">{MENTION_PROFESSIONNEL}</p>}
           {selection.includes('M13') && (

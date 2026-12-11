@@ -23,6 +23,10 @@ import { regrouperParagraphes } from '../utils/lisibilite';
 import { missionFilmSiteActif } from '@/lib/studio/filmSite';
 import { CarteFilmMission } from './film/CarteFilmMission';
 import { filmMissionAffichable } from './film/filmMissionLogique';
+// IMAGES-MISSION-1 : images (M14) d'une mission à la carte — interrupteur du site MISSION_IMAGES_SITE_ACTIF (éteint).
+import { missionImagesSiteActif } from '@/lib/studio/imagesSite';
+import { CarteImagesMission } from './images/CarteImagesMission';
+import { imagesMissionAffichable } from './images/imagesMissionLogique';
 
 const EXPORTS: { format: FormatExport; label: string; titre: string }[] = [
   { format: 'pdf', label: 'PDF', titre: 'Télécharger le rapport en PDF' },
@@ -38,11 +42,14 @@ export function RapportMission({ mission, partiel }: { mission: Mission; partiel
 
   // FILM-L5-1 : une mission à la carte n'a pas de rapport rédigé (rapport null) : la section du film est alors seule.
   const film = filmMissionAffichable(mission, missionFilmSiteActif());
+  // IMAGES-MISSION-1 : section des images à côté de celle du film (interrupteur éteint : `images` faux, rendu d'avant).
+  const images = imagesMissionAffichable(mission, missionImagesSiteActif());
   if (!modele) {
-    return film ? (
+    return film || images ? (
       <section className="mzag-carte mzag-rapport" aria-label="Rapport de la mission">
         <span className="mzag-sur">{partiel ? 'Rapport partiel' : 'Rapport'}</span>
-        <CarteFilmMission missionId={mission.id} version={mission.maj_le} />
+        {images && <CarteImagesMission missionId={mission.id} version={mission.maj_le} />}
+        {film && <CarteFilmMission missionId={mission.id} version={mission.maj_le} />}
       </section>
     ) : null;
   }
@@ -76,6 +83,7 @@ export function RapportMission({ mission, partiel }: { mission: Mission; partiel
       <h3 className="mzag-titre" style={{ marginTop: 4 }}>{m.titre}</h3>
 
       <CarteConceptionPrete rapport={mission.rapport_brut} />
+      {images && <CarteImagesMission missionId={mission.id} version={mission.maj_le} />}
       {film && <CarteFilmMission missionId={mission.id} version={mission.maj_le} />}
 
       {!conception && <div className="mzag-actions mzag-rapport__exports" aria-busy={export_ !== null}>

@@ -47,6 +47,9 @@ import { prealablesFilm } from './mission-film.ts';
 // M07-FILTRAGE-1 (interrupteur COPILOT_M07_LIVRABLES_ACHETES, éteint : exécutant M07 rendu tel quel) : sortie de M07
 // filtrée selon les modules achetés (M08 planches, M09 IFC, M12b DPGF détaillée).
 import { acheteDansDevis, acheteSurPort, livrablesM07Filtres } from '../../_shared/mission-file/livrablesM07.ts';
+// IMAGES-MISSION-1 (interrupteur COPILOT_MISSION_IMAGES, éteint : rien n'est ajouté) : exécutant long M14 et son préalable.
+import { DELAIS_IMAGES, MODULE_IMAGES, executeurImages, missionImagesActive, reglementVues } from '../../_shared/mission-file/imagesMission.ts';
+import { prealablesImages } from './mission-images.ts';
 import { lireBatiParcelle } from './mission-carte-saisie.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 
@@ -90,10 +93,11 @@ export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond
   const h = d.horloge ?? Date.now;
   return {
     executeurs: executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau }),
-    prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire), ...prealablesFilm(d.lire) },
-    ...(moteurDossierActif(d.lire) || missionFilmActive(d.lire) ? { longs: {
+    prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire), ...prealablesFilm(d.lire), ...prealablesImages(d.lire) },
+    ...(moteurDossierActif(d.lire) || missionFilmActive(d.lire) || missionImagesActive(d.lire) ? { longs: {
       ...(moteurDossierActif(d.lire) ? { [MODULE_DOSSIER_PROJET]: livrablesM07Filtres(executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }), d.lire, acheteDansDevis(m.point)) } : {}),
       ...(missionFilmActive(d.lire) ? { [MODULE_FILM]: executeurFilm({ db: d.db, identite: id }) } : {}),
+      ...(missionImagesActive(d.lire) ? { [MODULE_IMAGES]: executeurImages({ db: d.db, identite: id }) } : {}),
     } as Partial<Record<CodeModule, ExecuteurLong>> } : {}),
   };
 }
@@ -180,7 +184,9 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
   const userId = reel.userId;
   const longs = (port: PortFacturationMission, cle: string): Partial<Record<CodeModule, ExecuteurLong>> | undefined => {
     // FILM-MISSION-1 : M15 ajouté seulement interrupteur allumé ; éteint, la suite est le code d'avant, inchangé.
-    const film = missionFilmActive(o.lire) ? longFilm(port, cle) : undefined;
+    // IMAGES-MISSION-1 : M14 ajouté seulement interrupteur allumé ; éteint, `film` est exactement la valeur d'avant.
+    const film0 = missionFilmActive(o.lire) ? longFilm(port, cle) : undefined;
+    const film = missionImagesActive(o.lire) ? { ...(film0 ?? {}), ...longImages(port, cle) } : film0;
     if (!moteurDossierActif(o.lire)) return film;
     let ex: ExecuteurLong | null = null;
     const vrai = (): ExecuteurLong => {
@@ -203,6 +209,21 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
       return ex;
     };
     return { [MODULE_FILM]: { delais: DELAIS_FILM, enfiler: (c, k) => vrai().enfiler(c, k), lire: (t) => vrai().lire(t), finaliser: (r, c) => vrai().finaliser(r, c), abandonner: (t, r) => vrai().abandonner!(t, r) } };
+  };
+  /** IMAGES-MISSION-1 : exécutant long M14 au nom de la mission réservée (identité construite à la première utilisation). */
+  const longImages = (port: PortFacturationMission, cle: string): Partial<Record<CodeModule, ExecuteurLong>> => {
+    let ex: ExecuteurLong | null = null;
+    const vrai = (): ExecuteurLong => {
+      if (ex) return ex;
+      const missionId = (port as Partial<PortFacturationSupabase>).missionId;
+      const identite = identiteDeMission({ id: missionId ?? '', user_id: userId, conversation_id: o.conversationId ?? null, projet_id: o.projetId ?? null, point: { cle_mission: cle } as PointMission });
+      ex = executeurImages({ db: o.admin(), identite });
+      return ex;
+    };
+    return { [MODULE_IMAGES]: {
+      delais: DELAIS_IMAGES, reglementPartiel: reglementVues,
+      enfiler: (c, k) => vrai().enfiler(c, k), lire: (t) => vrai().lire(t), finaliser: (r, c) => vrai().finaliser(r, c), abandonner: (t, r) => vrai().abandonner!(t, r),
+    } };
   };
   return {
     ...deps,

@@ -64,6 +64,15 @@ export interface PortFacturationMission {
    * panne comme avant (remboursement).
    */
   mettreEnAttente?(demande: DemandeSaisie, reprise: Readonly<Record<string, unknown>>): Promise<void>;
+  /**
+   * IMAGES-MISSION-1 — facultatif : livre un module réglé À L'UNITÉ (M14 : vues livrées en définition finale) en débitant
+   * `jetons` (≤ forfait figé au devis) au lieu du forfait entier, et marque le résultat visible dans le même geste. Le
+   * reste du forfait n'est pas débité : il revient au client avec le reste de la réservation à la clôture (règle MC-0 :
+   * `jetons_debites` et `jetons_rembourses` ne sont jamais tous deux non nuls sur une ligne). Appelé SEULEMENT par la
+   * tranche de fond (tranche.ts) pour un module long qui déclare `reglementPartiel` ; absent : ce module ne peut être
+   * livré qu'entier (une livraison partielle est alors remboursée en entier, sans rien montrer).
+   */
+  terminerPartiel?(code: CodeModule, jetons: number, artefacts: readonly string[], raison: string): Promise<EtatLigne>;
 }
 
 /** BANQUE-DECLENCHEMENT-1 (phase 2) — donnée que seul l'utilisateur peut fournir (jamais inventée ni estimée). */
@@ -441,6 +450,19 @@ export class PortFacturationMemoire implements PortFacturationMission {
     this.consomme += debit;
     if (debit > 0) this.operations.push({ op: 'debiter', code, jetons: debit });
     return debit;
+  }
+
+  /** IMAGES-MISSION-1 — même règle que `mission_module_terminer_vues` (migration à décider) : débit ≤ forfait, visible. */
+  terminerPartiel(code: CodeModule, jetons: number, artefacts: readonly string[], raison: string): Promise<EtatLigne> {
+    const x = this.lignes.get(code);
+    if (!x) return Promise.reject(new Error('MODULE_INTROUVABLE'));
+    if (x.e.regle) return Promise.resolve(x.e);
+    if (!artefacts.length) return Promise.reject(new Error(`LIVRE_SANS_ARTEFACT ${code}`));
+    if (x.e.statut !== 'en_cours' && x.e.statut !== 'attente_utilisateur') return Promise.reject(new Error(`MODULE_NON_DEMARRE ${code}`));
+    if (!Number.isInteger(jetons) || jetons < 1) return Promise.reject(new Error(`JETONS_INVALIDES ${code}`));
+    if (!x.e.resultatVisibleLe) { this.maj(code, { resultatVisibleLe: new Date(this.horloge()).toISOString() }); this.operations.push({ op: 'marquerVisible', code }); }
+    const debit = this.debiter(code, Math.min(jetons, x.l.prix_jetons));
+    return Promise.resolve(this.maj(code, { statut: 'livre', jetonsDebites: debit, raison, regle: true }));
   }
 
   terminer(code: CodeModule, issue: 'livre' | 'echec' | 'annule', artefacts: readonly string[], raison?: string): Promise<EtatLigne> {

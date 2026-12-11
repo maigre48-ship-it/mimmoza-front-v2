@@ -208,6 +208,20 @@ export class PortFacturationSupabase implements PortFacturationMission {
   }
 
   /**
+   * IMAGES-MISSION-1 — module réglé À L'UNITÉ (M14 : vues livrées) : `mission_module_terminer_vues` (migration À DÉCIDER
+   * supabase/migrations_a_decider/20261211120000_images_mission_reglement_par_vue.sql, NON appliquée). Tant qu'elle ne
+   * l'est pas, l'appel échoue AVANT que rien ne soit visible : la tranche arrête le module en panne → remboursé.
+   */
+  async terminerPartiel(code: CodeModule, jetons: number, artefacts: readonly string[], raison: string): Promise<EtatLigne> {
+    const ids = await Promise.all(artefacts.map((a) => uuidArtefact(this.missionId ?? '', code, a)));
+    await this.rpc('mission_module_terminer_vues', {
+      p_module_id: this.idModule(code), p_jetons: jetons, p_artefact_ids: ids, p_raison: raison.slice(0, 1500),
+    });
+    await this.recharger();
+    return this.lignes.get(code)!.e;
+  }
+
+  /**
    * BANQUE-DECLENCHEMENT-1 (phase 2) — mission en attente d'une réponse : MÊME mécanisme que l'agent autonome
    * (agent/depot.ts) : statut `attente_utilisateur`, question_en_attente, bail levé. Le tick ne la reprend qu'après
    * 72 h (agent_mission_prendre), et la clôt alors (mission à la carte : modules non démarrés remboursés). Les données

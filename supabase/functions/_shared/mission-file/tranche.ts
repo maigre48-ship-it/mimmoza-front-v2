@@ -24,6 +24,7 @@
 
 import type { CodeModule } from '../billing/catalogue.ts';
 import type { Bloc } from '../conversation/blocs.ts';
+import type { LigneDevis } from '../billing/mission.ts';
 import type { ValidationMission } from '../mission-carte/configurateur.ts';
 import {
   PanneModule, TravailEnFile, executerMission, reprendreMission,
@@ -71,6 +72,12 @@ export interface DelaisModuleLong {
   readonly phraseAttente: string;
 }
 
+/**
+ * IMAGES-MISSION-1 — règlement À L'UNITÉ d'un module long livré en partie (M14 : seules les vues livrées en définition
+ * finale sont débitées). `jetons` < forfait figé au devis ; `raison` dit ce qui est débité et ce qui ne l'est pas.
+ */
+export interface ReglementPartiel { readonly jetons: number; readonly raison: string }
+
 /** Exécutant d'un module LONG : dépose un travail (idempotent par `cle`), relit son état, transforme son résultat. */
 export interface ExecuteurLong {
   enfiler(c: ContexteExecution, cle: string): Promise<{ travailId: string }>;
@@ -87,6 +94,11 @@ export interface ExecuteurLong {
    * jamais à la facturation (aucun démarrage, aucun débit, aucun remboursement).
    */
   recalculer?(r: { readonly resultat: ResultatModule; readonly travailId: string | null; readonly livres: ReadonlyMap<CodeModule, ResultatModule> }): Promise<ComplementRecalcule | null>;
+  /**
+   * IMAGES-MISSION-1 — règlement à l'unité (pur, relu sur le résultat SAUVÉ) : null = forfait entier (code d'avant) ;
+   * sinon le module est livré par `PortFacturationMission.terminerPartiel` au montant dit. Absent : règle d'avant.
+   */
+  reglementPartiel?(resultat: ResultatModule, ligne: LigneDevis): ReglementPartiel | null;
 }
 
 /** SECOND-BILAN-RECALC-1 : complément recalculé d'un module long livré (blocs montrés, données ajoutées, déclencheur). */
@@ -215,7 +227,15 @@ function executeurDeFileAvecDelais(code: CodeModule, long: ExecuteurLong, d: Del
     }
     const t = await long.lire(s.travail.id);
     if (!t) throw new PanneModule(`travail de la ${d.service} introuvable`);
-    if (t.statut === 'termine') return await long.finaliser(t.resultat ?? {}, c);
+    if (t.statut === 'termine') {
+      const res = await long.finaliser(t.resultat ?? {}, c);
+      // IMAGES-MISSION-1 : livraison PARTIELLE sans règlement à l'unité possible ici → rien n'est montré, remboursé (R3).
+      const r = long.reglementPartiel?.(res, c.ligne) ?? null;
+      if (r && r.jetons < c.ligne.prix_jetons && !p.port.terminerPartiel) {
+        throw new PanneModule(`livraison partielle (${r.raison}) mais règlement à l’unité indisponible sur ce serveur : rien n’est montré, module remboursé`);
+      }
+      return res;
+    }
     if (t.statut === 'echec' || t.statut === 'annule') {
       throw new PanneModule(`la ${d.service} n’a pas pu faire ce travail : ${String(t.erreur ?? (t.statut === 'annule' ? 'travail annulé' : 'raison non transmise')).slice(0, 300)}`);
     }
@@ -278,6 +298,45 @@ function executeurDeFile(code: CodeModule, long: ExecuteurLong, p: ParametresTra
 }
 
 /**
+ * IMAGES-MISSION-1 — port de la tranche pour les modules longs réglés À L'UNITÉ : au moment de rendre le résultat visible
+ * (après la sauvegarde du point, avant le débit), une livraison partielle est réglée par `terminerPartiel` (visible + débit
+ * des seules unités livrées, dans le même geste) ; le `terminer('livre')` qui suit relit la ligne déjà réglée. Si ce
+ * règlement échoue, RIEN n'a été rendu visible : le moteur arrête le module en panne → remboursé (R3). Tout autre module,
+ * et une livraison complète, passent par le port d'origine, inchangé.
+ */
+function portReglementPartiel(base: PortFacturationMission, p: ParametresTranche): PortFacturationMission {
+  const partiel = (code: CodeModule): (ReglementPartiel & { artefacts: readonly string[] }) | null => {
+    const long = p.longs?.[code];
+    const res = p.point.modules[code]?.resultat;
+    const ligne = p.point.devis.lignes.find((l) => l.code === code);
+    if (!long?.reglementPartiel || !res || !ligne) return null;
+    const r = long.reglementPartiel(res, ligne);
+    return r && r.jetons < ligne.prix_jetons ? { ...r, artefacts: res.artefacts } : null;
+  };
+  const reglesIci = new Set<CodeModule>();
+  return {
+    reserver: (d) => base.reserver(d),
+    demarrer: (code) => base.demarrer(code),
+    marquerVisible: async (code) => {
+      const r = partiel(code);
+      if (!r) return await base.marquerVisible(code);
+      if (!base.terminerPartiel) throw new PanneModule('règlement à l’unité indisponible sur ce serveur');
+      await base.terminerPartiel(code, r.jetons, r.artefacts, r.raison);
+      reglesIci.add(code);
+    },
+    terminer: async (code, issue, artefacts, raison) => {
+      const deja = base.etat(code);
+      if (issue === 'livre' && reglesIci.has(code) && deja?.regle) return deja;
+      return await base.terminer(code, issue, artefacts, raison);
+    },
+    etat: (code) => base.etat(code),
+    cloturer: () => base.cloturer(),
+    ...(base.mettreEnAttente ? { mettreEnAttente: (dm: Parameters<NonNullable<PortFacturationMission['mettreEnAttente']>>[0], rp: Readonly<Record<string, unknown>>) => base.mettreEnAttente!(dm, rp) } : {}),
+    ...(base.terminerPartiel ? { terminerPartiel: (c: CodeModule, j: number, a: readonly string[], rs: string) => base.terminerPartiel!(c, j, a, rs) } : {}),
+  };
+}
+
+/**
  * Une TRANCHE : lancement (réservation, R1) ou reprise, puis les modules restants jusqu'à l'échéance de la tranche.
  * Rend le rapport du moteur : `a_suivre` (à reprendre à la prochaine tranche), `en_attente_saisie` (question posée),
  * `terminee` (close, reste rendu) ou `refusee` (rien réservé).
@@ -310,8 +369,10 @@ export async function avancerTranche(p: ParametresTranche): Promise<ResultatTran
       await sauver(); // AVANT le marquage « visible » et le débit
     },
   };
+  // IMAGES-MISSION-1 : port enveloppé SEULEMENT si un module long du devis se règle à l'unité ; sinon le même objet.
+  const unite = p.point.devis.lignes.some((l) => !!p.longs?.[l.code]?.reglementPartiel);
   const commun = {
-    devis: p.point.devis, executeurs, port: p.port, maintenant: debut, horloge: p.horloge,
+    devis: p.point.devis, executeurs, port: unite ? portReglementPartiel(p.port, p) : p.port, maintenant: debut, horloge: p.horloge,
     delaiModuleMs: p.delaiModuleMs ?? DELAI_MODULE_FOND_MS, echeance: debut + (p.budgetMs ?? BUDGET_TRANCHE_FOND_MS),
     ...(p.prealables ? { prealables: p.prealables } : {}), saisies: p.point.saisies, fond,
   };
