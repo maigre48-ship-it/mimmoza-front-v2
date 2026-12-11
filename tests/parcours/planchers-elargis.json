@@ -908,10 +908,30 @@
     "production": 22,
     "allumes": 28.24
    }
+  },
+  {
+   "banc": "parcours-banc-6",
+   "grille": "v5",
+   "decision": "DÉCISION ALBÉ 11/12 (D-B5-5)",
+   "mesure_sur": "parcours-integration-4 (e9f0160a)",
+   "v5": {
+    "production": 22,
+    "allumes": 27.58
+   }
+  },
+  {
+   "banc": "parcours-banc-6",
+   "grille": "v5",
+   "decision": "DÉCISION ALBÉ 11/12 (D-B5-5)",
+   "mesure_sur": "parcours-integration-5 (eb9e0cbc)",
+   "v5": {
+    "production": 22,
+    "allumes": 27.58
+   }
   }
  ],
  "grille_v5": {
-  "note": "PARCOURS-BANC-5 — PLANCHERS À VALIDER PAR ALBÉ, grille v5 (À VALIDER PAR ALBÉ), par parcelle et par mode : parcours-integration-3 (d1affe6c), 10/12/2026, banc parcours-banc-5 (adaptation M07 en « interrupteurs allumés », question de M06 allumée en « interrupteurs allumés », réponses SIMULÉES de modele/reponses-utilisateur.json). Aucun plancher commun en v5. Les planchers v4 (communs et par_branche) restent vérifiés avec la grille v4.",
+  "note": "PARCOURS-BANC-5 — planchers et grille v5 VALIDÉS PAR ALBÉ le 11/12/2026 (D-B5-1, D-B5-2), par parcelle et par mode : parcours-integration-3 (d1affe6c), 10/12/2026, banc parcours-banc-5 (adaptation M07 en « interrupteurs allumés », question de M06 allumée en « interrupteurs allumés », réponses SIMULÉES de modele/reponses-utilisateur.json). Aucun plancher commun en v5. Les planchers v4 (communs et par_branche) restent vérifiés avec la grille v4. PARCOURS-BANC-6 (DÉCISION ALBÉ 11/12, D-B5-5) : parcours-integration-4 et parcours-integration-5 aux valeurs mesurées le 11/12/2026 par le banc parcours-banc-6.",
   "par_branche": {
    "parcours-integration-3": {
     "production": {
@@ -1094,6 +1114,450 @@
        "B10": 3,
        "B11": 0,
        "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "stpierre-BC0187": {
+      "total": 26.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "castelnau-CM0412": {
+      "total": 42.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 6,
+       "B6": 8,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 2,
+       "B12": 6.25,
+       "B13": 0
+      }
+     }
+    }
+   },
+   "parcours-integration-4": {
+    "production": {
+     "paris11-BL0012": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "marseille4-0E0219": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "ladapeyre-AW0034": {
+      "total": 19,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "riguepeu-0D0002": {
+      "total": 19,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "stpierre-BC0187": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "castelnau-CM0412": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     }
+    },
+    "allumes": {
+     "paris11-BL0012": {
+      "total": 22.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2.25,
+       "B13": 0
+      }
+     },
+     "marseille4-0E0219": {
+      "total": 26.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "ladapeyre-AW0034": {
+      "total": 23.25,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "riguepeu-0D0002": {
+      "total": 19.25,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2.25,
+       "B13": 0
+      }
+     },
+     "stpierre-BC0187": {
+      "total": 26.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "castelnau-CM0412": {
+      "total": 42.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 6,
+       "B6": 8,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 2,
+       "B12": 6.25,
+       "B13": 0
+      }
+     }
+    }
+   },
+   "parcours-integration-5": {
+    "production": {
+     "paris11-BL0012": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "marseille4-0E0219": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "ladapeyre-AW0034": {
+      "total": 19,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "riguepeu-0D0002": {
+      "total": 19,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "stpierre-BC0187": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "castelnau-CM0412": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     }
+    },
+    "allumes": {
+     "paris11-BL0012": {
+      "total": 22.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2.25,
+       "B13": 0
+      }
+     },
+     "marseille4-0E0219": {
+      "total": 26.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "ladapeyre-AW0034": {
+      "total": 23.25,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "riguepeu-0D0002": {
+      "total": 19.25,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2.25,
        "B13": 0
       }
      },

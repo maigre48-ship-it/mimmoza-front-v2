@@ -219,10 +219,30 @@
     "total": 45,
     "allumes": 65.45
    }
+  },
+  {
+   "banc": "parcours-banc-6",
+   "grille": "v5",
+   "decision": "DÉCISION ALBÉ 11/12 (D-B5-5)",
+   "mesure_sur": "parcours-integration-4 (e9f0160a)",
+   "v5": {
+    "total": 45,
+    "allumes": 66.95
+   }
+  },
+  {
+   "banc": "parcours-banc-6",
+   "grille": "v5",
+   "decision": "DÉCISION ALBÉ 11/12 (D-B5-5)",
+   "mesure_sur": "parcours-integration-5 (eb9e0cbc)",
+   "v5": {
+    "total": 45,
+    "allumes": 66.95
+   }
   }
  ],
  "grille_v5": {
-  "regle": "PARCOURS-BANC-5 — PLANCHERS À VALIDER PAR ALBÉ, grille v5 (À VALIDER PAR ALBÉ) : mêmes règles que les planchers v4 (jamais abaissés ; par branche, le plus haut des deux bloc par bloc). Aucun plancher commun en v5 : seules les branches mesurées avec la grille v5 en ont. Les planchers v4 ci-dessus restent vérifiés avec la grille v4 (mêmes missions).",
+  "regle": "PARCOURS-BANC-5 — planchers v5 de parcours-integration-3 et grille v5 VALIDÉS PAR ALBÉ le 11/12/2026 (D-B5-1, D-B5-2) ; PARCOURS-BANC-6 : planchers v5 de parcours-integration-4 et parcours-integration-5 (D-B5-5) : mêmes règles que les planchers v4 (jamais abaissés ; par branche, le plus haut des deux bloc par bloc). Aucun plancher commun en v5 : seules les branches mesurées avec la grille v5 en ont. Les planchers v4 ci-dessus restent vérifiés avec la grille v4 (mêmes missions).",
   "par_branche": {
    "parcours-integration-3": {
     "mesure_sur": "parcours-integration-3 (d1affe6c), 10/12/2026, banc parcours-banc-5 (adaptation M07 en « interrupteurs allumés », question de M06 allumée en « interrupteurs allumés », réponses SIMULÉES de modele/reponses-utilisateur.json), grille v5",
@@ -254,6 +274,80 @@
       "B7": 10,
       "B8": 7.2,
       "B9": 1,
+      "B10": 3,
+      "B11": 4.5,
+      "B12": 6.25,
+      "B13": 0
+     }
+    }
+   },
+   "parcours-integration-4": {
+    "mesure_sur": "parcours-integration-4 (e9f0160a), 11/12/2026, banc parcours-banc-6 (« interrupteurs allumés » : M07 rejoué dans l'ordre de la tâche de fond, après M13, et COPILOT_SECOND_BILAN_PRIX_M13 allumé (D-BSP-2) ; COPILOT_URBA_RNU exercé ; question de M06 et réponses SIMULÉES comme parcours-banc-5), grille v5",
+    "total": 45,
+    "blocs": {
+     "B1": 6,
+     "B2": 5,
+     "B3": 4,
+     "B4": 6,
+     "B5": 4.5,
+     "B6": 2,
+     "B7": 0,
+     "B8": 6,
+     "B9": 1,
+     "B10": 3,
+     "B11": 2.5,
+     "B12": 5,
+     "B13": 0
+    },
+    "allumes": {
+     "total": 66.95,
+     "blocs": {
+      "B1": 6,
+      "B2": 5,
+      "B3": 4,
+      "B4": 8,
+      "B5": 4.5,
+      "B6": 6,
+      "B7": 10,
+      "B8": 7.2,
+      "B9": 2.5,
+      "B10": 3,
+      "B11": 4.5,
+      "B12": 6.25,
+      "B13": 0
+     }
+    }
+   },
+   "parcours-integration-5": {
+    "mesure_sur": "parcours-integration-5 (eb9e0cbc), 11/12/2026, banc parcours-banc-6 (« interrupteurs allumés » : M07 rejoué dans l'ordre de la tâche de fond, après M13, et COPILOT_SECOND_BILAN_PRIX_M13 allumé (D-BSP-2) ; COPILOT_URBA_RNU exercé ; question de M06 et réponses SIMULÉES comme parcours-banc-5), grille v5",
+    "total": 45,
+    "blocs": {
+     "B1": 6,
+     "B2": 5,
+     "B3": 4,
+     "B4": 6,
+     "B5": 4.5,
+     "B6": 2,
+     "B7": 0,
+     "B8": 6,
+     "B9": 1,
+     "B10": 3,
+     "B11": 2.5,
+     "B12": 5,
+     "B13": 0
+    },
+    "allumes": {
+     "total": 66.95,
+     "blocs": {
+      "B1": 6,
+      "B2": 5,
+      "B3": 4,
+      "B4": 8,
+      "B5": 4.5,
+      "B6": 6,
+      "B7": 10,
+      "B8": 7.2,
+      "B9": 2.5,
       "B10": 3,
       "B11": 4.5,
       "B12": 6.25,
