@@ -11,15 +11,17 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { lancerBanc, tailleFixtures, FIXTURES, RACINE, MODES, type ModeBanc, type ResultatBanc } from '../../scripts/parcours/banc.ts';
-import { GRILLE, GRILLE_V4, calculerScore, type VersionGrille } from '../../scripts/parcours/banc-grille.ts';
+import { GRILLE, GRILLE_V4, GRILLE_V6, calculerScore, type VersionGrille } from '../../scripts/parcours/banc-grille.ts';
 
 type Planchers = { total: number; blocs: Record<string, number> };
 type PlanchersModes = Planchers & { allumes?: Planchers };
 type FichierPlanchers = PlanchersModes & { par_branche?: Record<string, PlanchersModes> };
 // PARCOURS-BANC-5 (GRILLE À VALIDER PAR ALBÉ) : les planchers d'avant ont été mesurés avec la grille v4 et restent vérifiés
 // AVEC ELLE (mêmes missions, notées en v4) ; les planchers de la grille v5 sont dans `grille_v5` (par branche seulement).
-const fichierV4 = JSON.parse(readFileSync(join(RACINE, 'tests', 'parcours', 'planchers.json'), 'utf8')) as FichierPlanchers & { grille_v5?: { par_branche?: Record<string, PlanchersModes> } };
-const fichiers: Record<VersionGrille, FichierPlanchers | null> = { v4: fichierV4, v5: fichierV4.grille_v5 ? { ...(fichierV4.grille_v5 as FichierPlanchers), total: 0, blocs: {} } : null };
+// PARCOURS-BANC-7 (GRILLE v6 À VALIDER PAR ALBÉ) : planchers de la grille v6 dans `grille_v6` (par branche seulement).
+const fichierV4 = JSON.parse(readFileSync(join(RACINE, 'tests', 'parcours', 'planchers.json'), 'utf8')) as FichierPlanchers & { grille_v5?: { par_branche?: Record<string, PlanchersModes> }; grille_v6?: { par_branche?: Record<string, PlanchersModes> } };
+const fichiers: Record<VersionGrille, FichierPlanchers | null> = { v4: fichierV4, v5: fichierV4.grille_v5 ? { ...(fichierV4.grille_v5 as FichierPlanchers), total: 0, blocs: {} } : null,
+  v6: fichierV4.grille_v6 ? { ...(fichierV4.grille_v6 as FichierPlanchers), total: 0, blocs: {} } : null };
 const fichier = fichierV4;
 // PARCOURS-BANC-3 : planchers par branche, appliqués EN PLUS des planchers communs (le plus haut des deux, bloc par bloc).
 // Branche mesurée : variable BANC_BRANCHE, sinon branche courante du dépôt (worktree) ; inconnue = planchers communs seuls.
@@ -78,7 +80,7 @@ for (const mode of MODES) {
 
   test(`[${mode}] score total au-dessus du plancher${BRANCHE && fichier.par_branche?.[BRANCHE] ? ` (planchers de ${BRANCHE})` : ''}`, async () => {
     const r = await banc(mode);
-    for (const g of ['v4', 'v5'] as const) {
+    for (const g of ['v4', 'v5', 'v6'] as const) {
       if (!fichiers[g]) continue;
       const s = r.scoresParGrille[g].score;
       assert.ok(s.total >= planchers(mode, g).total, `grille ${g} : score ${s.total} < plancher ${planchers(mode, g).total}`);
@@ -87,7 +89,7 @@ for (const mode of MODES) {
 
   test(`[${mode}] chaque bloc au-dessus de son plancher`, async () => {
     const r = await banc(mode);
-    for (const g of ['v4', 'v5'] as const) {
+    for (const g of ['v4', 'v5', 'v6'] as const) {
       if (!fichiers[g]) continue;
       for (const b of r.scoresParGrille[g].score.blocs) {
         const p = planchers(mode, g).blocs[b.code] ?? 0;
@@ -130,11 +132,11 @@ test('grille parcours-banc-3 : B12 ne compte que les interruptions dues à une q
   }
 });
 
-test('PARCOURS-BANC-5 : --grille v4 redonne la grille précédente (mêmes missions), v5 par défaut', async () => {
+test('PARCOURS-BANC-5 : --grille v4 redonne la grille précédente (mêmes missions), v6 par défaut (PARCOURS-BANC-7, GRILLE v6 À VALIDER PAR ALBÉ)', async () => {
   for (const mode of MODES) {
     const r = await banc(mode);
-    assert.equal(r.grilleNotation, 'v5');
-    assert.deepEqual(r.score, r.scoresParGrille.v5.score);
+    assert.equal(r.grilleNotation, 'v6');
+    assert.deepEqual(r.score, r.scoresParGrille.v6.score);
     assert.deepEqual(calculerScore(r.missions, r.constats, r.modulesOuverts, 'v4'), r.scoresParGrille.v4.score);
     // Seuls B9 et B12 peuvent différer entre v4 et v5.
     for (const b of r.scoresParGrille.v4.score.blocs.filter((x) => !['B9', 'B12'].includes(x.code))) {
@@ -165,4 +167,28 @@ test('PARCOURS-BANC-5 : grille v5 — B12 compte une question posée au lieu d�
   assert.equal(b9(avecM07('pc_albe', true), 'v5'), 2.5);
   assert.equal(b9(avecM07('reussi', true), 'v5'), 4);
   assert.equal(b9(avecM07('pc_albe', false), 'v5'), 1, 'sans second bilan, rien de plus');
+});
+
+test('PARCOURS-BANC-7 (GRILLE v6 À VALIDER PAR ALBÉ, D-B6-1) : un arrêt de M06 motivé par une règle lue n’est pas une panne sans question', () => {
+  // Seul le critère de B12 change entre v5 et v6 ; mêmes blocs, mêmes poids.
+  assert.deepEqual(GRILLE_V6.map((b) => [b.code, b.poids]), GRILLE.map((b) => [b.code, b.poids]));
+  assert.deepEqual(GRILLE_V6.filter((b, i) => b.critere !== GRILLE[i].critere).map((b) => b.code), ['B12']);
+  const k = { moteurProuve: true, codeDpgfBilan: true, codeRendus: true };
+  const mesures = { sdpM03: null, prixNeufM05: null, gardeDossierBanque: null };
+  const m06 = (raison: string) => ({ cas: 'r', entree: 'parcours' as const, adresseReelle: true, statutMission: 'terminee', etapes: [{ code: 'M06', note: 'echec' as const, raison }], mesures });
+  // Raisons recopiées des deux arrêts de reglesDeclareesOuQuestion (mission-carte-saisie.ts), précédées de « rembourse — Panne : ».
+  const ts03 = m06('rembourse — Panne : secteur de la carte communale non ouvert à la construction (ZN, TYPESECT 03), sauf exceptions prévues par la loi : aucun programme calculé ; à vérifier en mairie');
+  const ts02 = m06('rembourse — Panne : secteur réservé aux activités : logement non admis, à vérifier en mairie (carte communale, ZA, TYPESECT 02 ; standard CNIG « Secteur réservé aux activités », art. R161-5 du code de l’urbanisme) : aucun programme de logements calculé');
+  const sansSecteur = m06('rembourse — Panne : secteur de la carte communale non ouvert à la construction, sauf exceptions prévues par la loi : aucun programme calculé');
+  const autre = m06('rembourse — Panne : aucune règle chiffrée lue par Mimmoza et règles non connues de l’utilisateur (« je ne sais pas »)');
+  const b12 = (ms: unknown[], g: VersionGrille) => calculerScore(ms as never[], k, [], g).blocs.find((b) => b.code === 'B12')!;
+  for (const x of [ts03, ts02]) {
+    assert.equal(b12([x], 'v5').points, 0, 'v5 : compté comme une panne sans question');
+    assert.equal(b12([x], 'v6').points, 4, 'v6 : pas une mission bloquée');
+    assert.match(b12([x], 'v6').detail, /motivé\(s\) par une règle lue, non comptés comme bloqués \(v6\) : 1/);
+  }
+  assert.equal(b12([sansSecteur], 'v6').points, 0, 'sans secteur cité, l’arrêt reste une panne');
+  assert.equal(b12([autre], 'v6').points, 0, 'une autre panne de M06 reste une panne');
+  assert.equal(b12([ts03, autre], 'v6').points, 0, '1 bloquée (l’autre panne), 0 question');
+  assert.equal(calculerScore([ts03] as never[], k, [], 'v6').total - calculerScore([ts03] as never[], k, [], 'v5').total, 4);
 });

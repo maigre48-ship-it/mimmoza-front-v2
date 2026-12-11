@@ -3,6 +3,11 @@
 // parcours-banc-4) avec B9 (la DPGF de M07 → second bilan est créditée, D-M07-4) et B12 (une question posée AU LIEU d'une
 // panne est comptée, D-M06-5). La grille « v4 » reste disponible (`--grille v4`) pour comparer, et les planchers mesurés
 // avec elle restent vérifiés avec elle.
+// PARCOURS-BANC-7 — GRILLE v6 À VALIDER PAR ALBÉ (D-B6-1, recommandée) : grille « v6 » (par défaut) = grille « v5 » avec
+// B12 seul changé : un arrêt de M06 MOTIVÉ PAR UNE RÈGLE LUE (secteur de carte communale TYPESECT 03 « non ouvert à la
+// construction » ou TYPESECT 02 « réservé aux activités », avec son motif) n'est plus une « panne sans question » : la
+// mission n'est pas « bloquée », elle a conclu à bon droit. La grille « v5 » reste disponible (`--grille v5`) et ses
+// planchers restent vérifiés avec elle.
 // =============================================================================
 // Grille « Parcours complet » sur 100 (PARCOURS-COMPLET-1 § 6 : 13 blocs pondérés) et calcul du score à partir des
 // ÉTAPES notées par le banc (scripts/parcours/banc.ts). Module PUR : aucune lecture de fichier, aucun réseau.
@@ -73,11 +78,12 @@ export interface Bloc {
   readonly critere: string;
 }
 
-/** Versions de la grille de notation : `v5` (PARCOURS-BANC-5, par défaut) ; `v4` (parcours-banc-3 / parcours-banc-4). */
-export type VersionGrille = 'v4' | 'v5';
-export const VERSIONS_GRILLE: readonly VersionGrille[] = ['v4', 'v5'];
-export const GRILLE_PAR_DEFAUT: VersionGrille = 'v5';
-export const NOM_GRILLE: Readonly<Record<VersionGrille, string>> = { v4: 'parcours-banc-3 (v4)', v5: 'parcours-banc-5 (v5, validée par Albé le 11/12, D-B5-1)' };
+/** Versions de la grille de notation : `v6` (PARCOURS-BANC-7, par défaut, À VALIDER PAR ALBÉ) ; `v5` (PARCOURS-BANC-5,
+ *  validée) ; `v4` (parcours-banc-3 / parcours-banc-4). */
+export type VersionGrille = 'v4' | 'v5' | 'v6';
+export const VERSIONS_GRILLE: readonly VersionGrille[] = ['v4', 'v5', 'v6'];
+export const GRILLE_PAR_DEFAUT: VersionGrille = 'v6';
+export const NOM_GRILLE: Readonly<Record<VersionGrille, string>> = { v4: 'parcours-banc-3 (v4)', v5: 'parcours-banc-5 (v5, validée par Albé le 11/12, D-B5-1)', v6: 'parcours-banc-7 (v6, À VALIDER PAR ALBÉ, D-B6-1)' };
 
 /** Grille v4 (parcours-banc-3, utilisée par parcours-banc-3 et parcours-banc-4) : gardée telle quelle pour comparer. */
 export const GRILLE_V4: readonly Bloc[] = [
@@ -103,8 +109,23 @@ export const GRILLE: readonly Bloc[] = GRILLE_V4.map((b) => {
   return b;
 });
 
+/** Grille v6 (PARCOURS-BANC-7, GRILLE v6 À VALIDER PAR ALBÉ, D-B6-1) : B12 seul change ; les 12 autres blocs sont ceux de la v5. */
+export const GRILLE_V6: readonly Bloc[] = GRILLE.map((b) => (b.code === 'B12' ? { ...b, critere: `${b.critere}. Grille parcours-banc-7 (D-B6-1) : un arrêt de M06 MOTIVÉ PAR UNE RÈGLE LUE (secteur de carte communale TYPESECT 03 « non ouvert à la construction » ou TYPESECT 02 « réservé aux activités », motif et secteur dits) n’est pas une panne : la mission n’est pas comptée comme bloquée` } : b));
+
 /** Blocs d'une version de la grille. */
-export const grilleDe = (v: VersionGrille): readonly Bloc[] => (v === 'v4' ? GRILLE_V4 : GRILLE);
+export const grilleDe = (v: VersionGrille): readonly Bloc[] => (v === 'v4' ? GRILLE_V4 : v === 'v6' ? GRILLE_V6 : GRILLE);
+
+/**
+ * PARCOURS-BANC-7 (grille v6, D-B6-1) : arrêt de M06 motivé par une règle LUE — M06 en échec dont la raison est l'un des
+ * deux arrêts de `reglesDeclareesOuQuestion` (mission-carte-saisie.ts, D-M06-3 / URBA-SUITE-1) ET qui cite le secteur
+ * lu (« TYPESECT 03 » ou « TYPESECT 02 ») : sans secteur cité, l'arrêt reste une panne (rien ne prouve que la règle a été lue).
+ */
+const RE_ARRET_M06_REGLE_LUE = /secteur de la carte communale non ouvert à la construction|secteur réservé aux activités/;
+export function arretM06RegleLue(e: Etape | undefined): boolean {
+  if (!e || e.code !== 'M06' || e.note !== 'echec') return false;
+  const r = e.raison ?? '';
+  return RE_ARRET_M06_REGLE_LUE.test(r) && /TYPESECT 0[23]\b/.test(r);
+}
 
 /** Modules du parcours « dossier complet » (rapport § 2 : parcelle → … → dossier banque). M02, M10, M11, M13b, M19 : hors parcours. */
 export const MODULES_PARCOURS = ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M12a', 'M12b', 'M13', 'M14', 'M15', 'M16', 'M17', 'M18'] as const;
@@ -203,12 +224,15 @@ export function calculerScore(missions: readonly MissionRejouee[], constats: Con
     // avec « Panne » dans sa raison ; un module seulement retiré parce qu'un amont manque n'en est pas une) ou si une question
     // est posée. Elle passe si le blocage est une question restée en attente de reprise ou reprise après la réponse (même
     // si la réponse est « je ne sais pas » : la question a été posée au lieu d'une panne). Une panne sans question échoue.
-    const enPanne = (m: MissionRejouee) => m.etapes.some((e) => (MODULES_PARCOURS as readonly string[]).includes(e.code) && e.note === 'echec' && /Panne/.test(e.raison ?? ''));
+    // PARCOURS-BANC-7 (grille v6, D-B6-1) : un arrêt de M06 motivé par une règle lue n'est pas une panne.
+    const enPanne = (m: MissionRejouee) => m.etapes.some((e) => (MODULES_PARCOURS as readonly string[]).includes(e.code) && e.note === 'echec' && /Panne/.test(e.raison ?? '')
+      && !(grille === 'v6' && arretM06RegleLue(e)));
+    const arretsRegleLue = grille === 'v6' ? P.filter((m) => m.etapes.some((e) => arretM06RegleLue(e))).length : 0;
     const bloquees = P.filter((m) => parQuestion.includes(m) || enPanne(m));
     // Une mission en attente d'une question mais AUSSI en panne sur un autre module, sans reprise, ne passe pas.
     const passent = bloquees.filter((m) => reprisables.includes(m) && (!enPanne(m) || m.repriseApresReponse === true));
     pousser('B12', 4 * (ouvertsParcours.length / MODULES_PARCOURS.length) + 4 * (bloquees.length ? passent.length / bloquees.length : 1),
-      `modules du parcours commandables : ${ouvertsParcours.length} / ${MODULES_PARCOURS.length} ; missions bloquées (panne ou question) où une question a été posée au lieu d’une panne, en attente de reprise ou reprises après la réponse (interrompues par une question) : ${bloquees.length ? `${passent.length} / ${bloquees.length}` : 'aucune mission bloquée, aucune question posée'}`);
+      `modules du parcours commandables : ${ouvertsParcours.length} / ${MODULES_PARCOURS.length} ; missions bloquées (panne ou question) où une question a été posée au lieu d’une panne, en attente de reprise ou reprises après la réponse (interrompues par une question) : ${bloquees.length ? `${passent.length} / ${bloquees.length}` : 'aucune mission bloquée, aucune question posée'}${arretsRegleLue ? ` ; arrêt(s) de M06 motivé(s) par une règle lue, non comptés comme bloqués (v6) : ${arretsRegleLue}` : ''}`);
   }
   // B13
   const dependants = MODULES_PARCOURS.filter((c) => P.some((m) => ['pc_albe', 'hors_mission'].includes(note(m, c) ?? '')));

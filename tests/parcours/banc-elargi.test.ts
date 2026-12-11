@@ -20,8 +20,10 @@ type Planchers = { total: number; blocs: Record<string, number> };
 type ParCas = Record<string, Planchers>;
 type Fichier = { communs: Record<ModeBanc, ParCas>; par_branche?: Record<string, Record<ModeBanc, ParCas>> };
 // PARCOURS-BANC-5 (GRILLE À VALIDER PAR ALBÉ) : planchers d'avant = grille v4, vérifiés AVEC ELLE ; grille v5 : `grille_v5`.
-const fichierV4 = JSON.parse(readFileSync(join(RACINE, 'tests', 'parcours', 'planchers-elargis.json'), 'utf8')) as Fichier & { grille_v5?: { par_branche?: Fichier['par_branche'] } };
-const fichiers: Record<VersionGrille, Fichier | null> = { v4: fichierV4, v5: fichierV4.grille_v5 ? { communs: {} as Fichier['communs'], par_branche: fichierV4.grille_v5.par_branche } : null };
+// PARCOURS-BANC-7 (GRILLE v6 À VALIDER PAR ALBÉ) : grille v6 : `grille_v6` (par branche seulement).
+const fichierV4 = JSON.parse(readFileSync(join(RACINE, 'tests', 'parcours', 'planchers-elargis.json'), 'utf8')) as Fichier & { grille_v5?: { par_branche?: Fichier['par_branche'] }; grille_v6?: { par_branche?: Fichier['par_branche'] } };
+const fichiers: Record<VersionGrille, Fichier | null> = { v4: fichierV4, v5: fichierV4.grille_v5 ? { communs: {} as Fichier['communs'], par_branche: fichierV4.grille_v5.par_branche } : null,
+  v6: fichierV4.grille_v6 ? { communs: {} as Fichier['communs'], par_branche: fichierV4.grille_v6.par_branche } : null };
 const fichier = fichierV4;
 function brancheMesuree(): string | null {
   if (process.env.BANC_BRANCHE) return process.env.BANC_BRANCHE;
@@ -84,12 +86,14 @@ for (const mode of MODES) {
       const s = r.scoresParGrille.v4.parCas[c.cle];
       assert.ok(s.total >= p!.total, `${c.cle} : score ${s.total} < plancher ${p!.total}`);
       for (const b of s.blocs) assert.ok(b.points >= (p!.blocs[b.code] ?? 0), `${c.cle} ${b.code} : ${b.points} < plancher ${p!.blocs[b.code]} (${b.detail})`);
-      // Grille v5 : planchers par branche seulement (grille_v5), quand ils existent.
-      const p5 = plancher(mode, c.cle, 'v5');
-      if (!p5) continue;
-      const s5 = r.scoresParGrille.v5.parCas[c.cle];
-      assert.ok(s5.total >= p5.total, `${c.cle} grille v5 : score ${s5.total} < plancher ${p5.total}`);
-      for (const b of s5.blocs) assert.ok(b.points >= (p5.blocs[b.code] ?? 0), `${c.cle} grille v5 ${b.code} : ${b.points} < plancher ${p5.blocs[b.code]} (${b.detail})`);
+      // Grilles v5 et v6 (PARCOURS-BANC-7) : planchers par branche seulement (grille_v5, grille_v6), quand ils existent.
+      for (const g of ['v5', 'v6'] as const) {
+        const p5 = plancher(mode, c.cle, g);
+        if (!p5) continue;
+        const s5 = r.scoresParGrille[g].parCas[c.cle];
+        assert.ok(s5.total >= p5.total, `${c.cle} grille ${g} : score ${s5.total} < plancher ${p5.total}`);
+        for (const b of s5.blocs) assert.ok(b.points >= (p5.blocs[b.code] ?? 0), `${c.cle} grille ${g} ${b.code} : ${b.points} < plancher ${p5.blocs[b.code]} (${b.detail})`);
+      }
     }
   });
 }

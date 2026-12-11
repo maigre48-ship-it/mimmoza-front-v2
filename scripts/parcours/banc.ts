@@ -27,7 +27,8 @@
 //        --import ./scripts/crochets-tests.mjs scripts/parcours/banc.ts [--sortie <fichier.json>] [--urba-rejeu <dossier>] [--json]
 //        [--mode production|allumes]   (par défaut : les deux modes)
 //        [--jeu reference|elargi]        (PARCOURS-BANC-4 ; par défaut : reference = fixtures/parcelles.json)
-//        [--grille v5|v4]                (PARCOURS-BANC-5 ; par défaut : v5, validée par Albé le 11/12 (D-B5-1) ; v4 = grille parcours-banc-3)
+//        [--grille v6|v5|v4]             (PARCOURS-BANC-7 ; par défaut : v6, GRILLE v6 À VALIDER PAR ALBÉ (D-B6-1) ; v5 validée par
+//                                         Albé le 11/12 (D-B5-1) ; v4 = grille parcours-banc-3)
 //
 // PARCOURS-BANC-4 : second jeu de parcelles « élargi » (fixtures/parcelles-elargies.json : Paris 11e, Marseille 4e,
 // Ladapeyre au RNU, Riguepeu en carte communale, Saint-Pierre-des-Corps en zone inondable, Castelnau-le-Lez), noté À PART
@@ -710,7 +711,7 @@ async function principal(): Promise<void> {
   const jeu = (val('--jeu') ?? 'reference') as JeuBanc;
   if (!(jeu in FICHIER_JEU)) throw new Error(`--jeu ${jeu} inconnu (reference | elargi)`);
   const grille = (val('--grille') ?? GRILLE_PAR_DEFAUT) as VersionGrille;
-  if (!VERSIONS_GRILLE.includes(grille)) throw new Error(`--grille ${grille} inconnue (v4 | v5)`);
+  if (!VERSIONS_GRILLE.includes(grille)) throw new Error(`--grille ${grille} inconnue (${VERSIONS_GRILLE.join(' | ')})`);
   const resultats: ResultatBanc[] = [];
   for (const mode of modes) resultats.push(await lancerBanc({ urbaRejeu, mode, jeu, grille }));
   const sortie = val('--sortie');
@@ -730,8 +731,9 @@ async function principal(): Promise<void> {
   }
   for (const r of resultats) afficher(r);
   console.log(`\nRésumé (grille ${NOM_GRILLE[grille]}) : ${resultats.map((r) => `${LIBELLE_MODE[r.mode]} ${String(r.score.total).replace('.', ',')} / 100`).join(' ; ')}`);
-  const autre = VERSIONS_GRILLE.find((g) => g !== grille)!;
-  console.log(`Pour comparer (grille ${NOM_GRILLE[autre]}, mêmes missions) : ${resultats.map((r) => `${LIBELLE_MODE[r.mode]} ${String(r.scoresParGrille[autre].score.total).replace('.', ',')} / 100`).join(' ; ')}`);
+  for (const autre of VERSIONS_GRILLE.filter((g) => g !== grille).reverse()) {
+    console.log(`Pour comparer (grille ${NOM_GRILLE[autre]}, mêmes missions) : ${resultats.map((r) => `${LIBELLE_MODE[r.mode]} ${String(r.scoresParGrille[autre].score.total).replace('.', ',')} / 100`).join(' ; ')}`);
+  }
   if (sortie) console.log(`Détail JSON : ${resolve(sortie)}`);
 }
 
