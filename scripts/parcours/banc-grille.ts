@@ -58,6 +58,12 @@ export interface MissionRejouee {
     /** PARCOURS-BANC-5 : M07 a livré une DPGF (dossier_projet.total_ht > 0) ; raison du refus du second bilan, s'il y en a une. */
     readonly dpgfM07?: boolean;
     readonly refusSecondBilanM07?: string | null;
+    /** PARCOURS-BANC-7 : modules des livrables de M07 retirés par le filtrage (COPILOT_M07_LIVRABLES_ACHETES) ; null = pas de filtrage. */
+    readonly livrablesNonCompris?: readonly string[] | null;
+    /** PARCOURS-BANC-7 : version de l'Atelier écrite par M07 (COPILOT_M07_VERSION_ATELIER) : « ecrite », « refus : … », « absente ». */
+    readonly versionAtelierM07?: string | null;
+    /** PARCOURS-BANC-7 : module de rendu exercé (M15 / M14), sa grille, livré ou non, maquette rendue (modele_ref déposé au worker simulé). */
+    readonly rendu?: { readonly code: string; readonly grille: string; readonly livre: boolean; readonly conceptionRendue: string | null } | null;
   };
 }
 

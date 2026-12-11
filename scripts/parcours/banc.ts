@@ -49,6 +49,18 @@
 // la branche), avec le secteur de carte communale COLLECTÉ le 02/12/2026 (fixtures/urbanisme-rnu/secteurs-cc.json) si la
 // branche lit cette couche (secteurCc.ts, URBA-SUITE-1). COPILOT_VARIANTES_PROGRAMME et COPILOT_URBA_RUPTURES : NON
 // exercés (voir INTERRUPTEURS_NON_EXERCES). Production actuelle : inchangée.
+//
+// PARCOURS-BANC-7 : en « interrupteurs allumés », les interrupteurs de parcours-integration-6 sont exercés quand la
+// branche les porte : COPILOT_M07_LIVRABLES_ACHETES (sortie de M07 filtrée selon le devis, comme mission-fond.ts),
+// COPILOT_M07_VERSION_ATELIER (M07 écrit sa maquette comme version de l'Atelier ; moteur SIMULÉ en contrat v2 comme les
+// tests de la branche), COPILOT_MISSION_FILM (M15, entrée par adresse d'Ascain AP0350, grille 2026-12-f) et
+// COPILOT_MISSION_IMAGES (M14, entrée par identifiant d'Ascain AP0350, grille 2026-12-g), sur « Maquette produite par M07
+// (à venir) », worker de rendu SIMULÉ. Grille de notation v6 par défaut (GRILLE v6 À VALIDER PAR ALBÉ, D-B6-1).
+//
+// MESURER UNE BRANCHE : ce script mesure le CODE DE LA COPIE OÙ IL TOURNE (il importe ../../supabase et ../../src). La
+// variable BANC_BRANCHE ne choisit QUE les planchers lus par les tests (tests/parcours/planchers*.json), jamais le code
+// mesuré. Pour mesurer une branche X : copie (worktree) de X, puis `git restore --source parcours-banc-7 -- scripts/parcours
+// tests/parcours` dans cette copie, puis le banc et les tests avec BANC_BRANCHE = X (commandes : journal PARCOURS-BANC-7 § 5).
 // =============================================================================
 
 import './banc-horloge.ts';
@@ -86,7 +98,56 @@ const CHEMIN_GRILLE_M07 = 'supabase/functions/_shared/billing/grille-m07.ts';
 const M07_FIGE = 'supabase/functions/_shared/mission-file/__fixtures__/mission-m07-1/moteur-ascain-parcours-moteur-1.json';
 const CAS_M07_FIGE = 'ascain-AP0350';
 type ModuleCat = (typeof MODULES_MISSION)[number];
-interface OutilsM07 { modules: readonly ModuleCat[]; catalogue: { modules: readonly ModuleCat[]; packs: unknown; version: string }; version: string; executeur: (cas: string, fond: boolean) => NonNullable<Executeurs[CodeModule]>; prealable: unknown; secondBilanPrixM13: boolean }
+// ── PARCOURS-BANC-7 : interrupteurs de parcours-integration-6 exercés en « interrupteurs allumés » ─────────────────────
+// · COPILOT_M07_LIVRABLES_ACHETES (M07-FILTRAGE-1) : l'exécutant de M07 est enveloppé par livrablesM07Filtres DE LA BRANCHE
+//   avec les modules achetés lus dans le devis (acheteDansDevis), comme mission-fond.ts (route planifiée).
+// · COPILOT_M07_VERSION_ATELIER (PONT-M07-ATELIER-1, PARCOURS-INTEGRATION-6) : allumé pour l'exécutant de M07 ; le MOTEUR
+//   SIMULÉ rend alors le résultat en contrat v2, construit COMME DANS LES TESTS DE LA BRANCHE (pontM07Atelier.test.ts,
+//   pi6VersionM07.test.ts) : sortie réelle figée de PARCOURS-MOTEUR-1 + champ `studio` RÉEL du moteur
+//   pont-m07-atelier-studio-1 (__fixtures__/pont-m07-atelier-1, métriques et conformité réelles), dont le TEXTE
+//   `.mstudio.json` est un petit projet Studio SIMULÉ (empreinte et taille recalculées). Stockage et versions de l'Atelier :
+//   EN MÉMOIRE (mêmes règles que le test : n = dernier + 1, sinon 23505).
+// · COPILOT_MISSION_FILM (M15) et COPILOT_MISSION_IMAGES (M14) : seulement pour Ascain AP0350 (seule sortie du moteur
+//   figée : M14 / M15 exigent M07) et seulement si la branche porte « Maquette produite par M07 (à venir) » (versionM07.ts) :
+//   sans version enregistrée, une mission neuve ne peut pas les vendre. Grille choisie comme grilleDe (mission-carte.ts) :
+//   entrée par adresse (« dossier complet », M15 coché) → grille du film 2026-12-f (M14 y est « bientôt ») ; entrée par
+//   identifiant → M14 coché sans M15 → grille des images 2026-12-g. La grille 2026-12-h, qui vend les deux ensemble, reste
+//   INACTIVE (D-IM-4) : le banc ne l'allume pas. Choix au devis : ceux que propose la branche (scénario PAR DÉFAUT de
+//   candidatsScenarioFilm, vues PAR DÉFAUT de vuesDefautImages) avec « Maquette produite par M07 (à venir) ». Worker de
+//   rendu SIMULÉ en mémoire (comme studio() de pi6VersionM07.test.ts) : il finit le travail déposé à la tranche suivante.
+const CHEMIN_FILTRAGE_M07 = 'supabase/functions/_shared/mission-file/livrablesM07.ts';
+const CHEMIN_PONT_ATELIER = 'supabase/functions/_shared/mission-file/pontAtelier.ts';
+const CHEMIN_VERSION_M07 = 'supabase/functions/_shared/mission-file/versionM07.ts';
+const STUDIO_FIGE = 'supabase/functions/_shared/mission-file/__fixtures__/pont-m07-atelier-1/studio-ascain-sans-texte.json';
+/** Petit projet Studio SIMULÉ (même texte que les tests de la branche) ; le vrai texte du moteur pèse 2,16 Mo. */
+const TEXTE_STUDIO_SIMULE = JSON.stringify({ app: 'mimmozia-studio', version: 5, nom: 'Immeuble — 16 logements R+1 (projet SIMULÉ pour le test)' });
+const UID_BANC = '00000000-0000-4000-8000-0000000000aa';
+const MISSION_BANC = '00000000-0000-4000-8000-00000000b007';
+/** Base en mémoire d'UNE mission (M07, puis M14 / M15 sur la version écrite par M07) et file du Studio simulée. */
+interface MondeMission {
+  readonly t: Record<string, Obj[]>;
+  readonly db: { rpc: unknown; from: (n: string) => unknown; storage: unknown };
+  readonly identite: unknown;
+  readonly studio: { readonly port: Obj; readonly jobs: Obj[]; finir(): void };
+}
+/** Module de rendu exercé (M15 film ou M14 images) pour une entrée d'Ascain AP0350. */
+interface OutilsRendu {
+  readonly code: 'M14' | 'M15';
+  readonly interrupteur: string;
+  readonly modules: readonly ModuleCat[];
+  readonly catalogue: { modules: readonly ModuleCat[]; packs: unknown; version: string };
+  readonly version: string;
+  readonly saisies: Readonly<Record<string, unknown>>;
+  readonly prealable: unknown;
+  readonly executeur: (monde: MondeMission, fond: boolean) => NonNullable<Executeurs[CodeModule]>;
+}
+interface OutilsM07 {
+  modules: readonly ModuleCat[]; catalogue: { modules: readonly ModuleCat[]; packs: unknown; version: string }; version: string;
+  executeur: (cas: string, fond: boolean, monde?: MondeMission | null, devis?: { lignes?: readonly { code: string }[] } | null) => NonNullable<Executeurs[CodeModule]>;
+  prealable: unknown; secondBilanPrixM13: boolean;
+  /** PARCOURS-BANC-7 */
+  filtrage: boolean; versionAtelier: boolean; monde: () => MondeMission; film: OutilsRendu | null; images: OutilsRendu | null;
+}
 let outilsM07: OutilsM07 | null | undefined;
 async function chargerM07(racine = RACINE): Promise<OutilsM07 | null> {
   if (outilsM07 !== undefined) return outilsM07;
@@ -102,13 +163,99 @@ async function chargerM07(racine = RACINE): Promise<OutilsM07 | null> {
   const fige = lireJson(join(racine, M07_FIGE));
   // PARCOURS-BANC-6 (D-BSP-2) : COPILOT_SECOND_BILAN_PRIX_M13 allumé (BILAN-SECOND-PRIX-1 ; sans effet sur une branche qui ne le lit pas).
   const secondBilanPrixM13 = typeof dm.secondBilanPrixM13Actif === 'function';
-  const lireEnv = (k: string) => ({ COPILOT_MISSION_M07: 'actif', COPILOT_MISSION_ASYNC: 'actif', COPILOT_MISSION_MOTEUR_DOSSIER: 'actif', PROJET_CORE_ACCEPTER_V2: '1', COPILOT_SECOND_BILAN_PRIX_M13: 'actif' } as Record<string, string>)[k] ?? process.env[k];
+  // PARCOURS-BANC-7 : filtrage des livrables de M07 et version de l'Atelier écrite par M07, si la branche les porte.
+  const lf = existsSync(join(racine, CHEMIN_FILTRAGE_M07)) ? await imp(CHEMIN_FILTRAGE_M07) : null;
+  const filtrage = !!lf && typeof lf.livrablesM07Filtres === 'function' && typeof lf.acheteDansDevis === 'function';
+  const pa = existsSync(join(racine, CHEMIN_PONT_ATELIER)) ? await imp(CHEMIN_PONT_ATELIER) : null;
+  const versionAtelier = !!pa && typeof pa.m07VersionAtelierActive === 'function' && existsSync(join(racine, STUDIO_FIGE));
+  const lireEnv = (k: string) => ({ COPILOT_MISSION_M07: 'actif', COPILOT_MISSION_ASYNC: 'actif', COPILOT_MISSION_MOTEUR_DOSSIER: 'actif', PROJET_CORE_ACCEPTER_V2: '1', COPILOT_SECOND_BILAN_PRIX_M13: 'actif',
+    COPILOT_M07_LIVRABLES_ACHETES: 'actif', COPILOT_M07_VERSION_ATELIER: 'actif' } as Record<string, string>)[k] ?? process.env[k];
+  // Moteur SIMULÉ : sortie réelle figée (contrat v1) ; avec la version de l'Atelier, contrat v2 comme dans les tests de la branche.
+  const resultatMoteur = async (): Promise<Obj> => {
+    const r = structuredClone(fige) as Obj;
+    if (!versionAtelier) return r;
+    const studio = obj(lireJson(join(racine, STUDIO_FIGE)).studio);
+    const octets = Buffer.byteLength(TEXTE_STUDIO_SIMULE, 'utf8');
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(TEXTE_STUDIO_SIMULE));
+    const sha256 = Array.from(new Uint8Array(h), (o) => o.toString(16).padStart(2, '0')).join('');
+    const d = obj(r.donnees);
+    return { ...r, donnees: { ...d, dossierProjet: { ...obj(d.dossierProjet), version: 2, studio: { ...studio, texte: TEXTE_STUDIO_SIMULE, octets, sha256 } } } };
+  };
+  // Base en mémoire d'une mission : tables du dossier (faux client), Project Core, stockage et versions de l'Atelier
+  // (règles du trigger de la migration 20261031, recopiées de pontM07Atelier.test.ts), file du Studio SIMULÉE.
+  const monde = (): MondeMission => {
+    const t: Record<string, Obj[]> = { agent_missions: [{ id: MISSION_BANC, user_id: UID_BANC, type: 'mission_carte', statut: 'en_cours', conversation_id: null, criteres: { cle_mission: 'banc-m07' }, etat: {} }], moteur_jobs: [], agent_conceptions: [], agent_conception_versions: [] };
+    const cf = (tf.clientFictif as (x: unknown) => { rpc: unknown; from: (n: string) => unknown })(t);
+    const f = (fc.fauxClient as (b: unknown, u: string) => { from: (n: string) => unknown })((fc.nouvelleBase as () => unknown)(), UID_BANC);
+    const objets = new Map<string, string>();
+    const refus = (error: { code: string; message: string }) => {
+      const q: Obj = {};
+      for (const k of ['select', 'single', 'maybeSingle', 'eq', 'limit']) q[k] = () => q;
+      q.then = (ok: (r: unknown) => unknown) => Promise.resolve({ data: null, error }).then(ok);
+      return q;
+    };
+    const from = (n: string): unknown => {
+      if (['projects', 'projet_versions', 'projet_jalons'].includes(n)) return f.from(n);
+      const q = cf.from(n) as Obj;
+      if (n === 'agent_conception_versions') {
+        const inserer = q.insert as (v: Obj) => unknown;
+        q.insert = (v: Obj) => {
+          const c = t.agent_conceptions.find((x) => x.id === v.conception_id);
+          if (!c || c.user_id !== v.user_id) return refus({ code: '42501', message: 'Conception introuvable.' });
+          const dernier = Math.max(0, ...t.agent_conception_versions.filter((x) => x.conception_id === v.conception_id).map((x) => Number(x.n)));
+          if (v.n !== dernier + 1) return refus({ code: '23505', message: `Numéro de version attendu : ${dernier + 1}` });
+          c.version_courante = Math.max(Number(c.version_courante ?? 0), Number(v.n));
+          return inserer({ ...v, cree_le: new Date(INSTANT_BANC + Number(v.n)).toISOString() });
+        };
+      }
+      return q;
+    };
+    const storage = { from: (seau: string) => ({ upload: async (chemin: string, corps: Blob, opt: { upsert: boolean }) => {
+      const cle = `${seau}/${chemin}`;
+      if (objets.has(cle) && !opt.upsert) return { error: { statusCode: '409', message: 'The resource already exists' } };
+      objets.set(cle, await corps.text());
+      return { error: null };
+    } }) };
+    const db = { rpc: cf.rpc, from, storage };
+    const identite = (id.identiteDeMission as (x: unknown) => unknown)({ id: MISSION_BANC, user_id: UID_BANC, conversation_id: null, projet_id: null, point: { cle_mission: 'banc-m07' } });
+    // File du Studio SIMULÉE (worker de rendu) : dépôts idempotents par clé, versions relues dans les tables en mémoire.
+    const jobs: Obj[] = [];
+    const deposer = (type: string) => (d: { conception: Obj; options: unknown; cle: string }) => {
+      const deja = jobs.find((j) => j.cle === d.cle);
+      if (deja) return Promise.resolve({ deja: true, job: deja });
+      const job: Obj = { id: `00000000-0000-4000-8000-0000000006${String(jobs.length + 10).padStart(2, '0')}`, type, cle: d.cle, user_id: UID_BANC, statut: 'en_attente', conception: { ...d.conception }, options: d.options, maj_le: null };
+      jobs.push(job);
+      return Promise.resolve({ deja: false, job });
+    };
+    const port: Obj = {
+      derniereVersion: () => Promise.resolve(null), // jamais « dernière version » : la version écrite par M07, et elle seule
+      versionEnregistree: (c: string, n: number) => {
+        const v = t.agent_conception_versions.find((x) => x.conception_id === c && Number(x.n) === n && x.user_id === UID_BANC);
+        return Promise.resolve(v ? { conception_id: c, n, modele_ref: String(v.modele_ref) } : null);
+      },
+      deposerFilm: deposer('film'), deposerImages: deposer('image'),
+      lire: (jid: string) => Promise.resolve(jobs.find((j) => j.id === jid) ?? null),
+      annuler: () => Promise.resolve(false),
+    };
+    // WORKER SIMULÉ : finit les travaux en définition finale (forme du résultat : studio() de pi6VersionM07.test.ts).
+    const finir = () => {
+      for (const j of jobs) {
+        if (j.statut === 'termine') continue;
+        const base = `${UID_BANC}/${String(j.id)}`;
+        j.statut = 'termine';
+        j.resultat = j.type === 'film' ? { video_path: `${base}/film.mp4`, poster_path: `${base}/poster.jpg`, duree_s: 60, avertissements: [] }
+          : { qualite: 'finale', images: ((obj(j.options).vues ?? []) as unknown[]).map((v) => ({ vue: String(v), jpeg_path: `${base}/${String(v)}.jpg` })) };
+      }
+    };
+    return { t, db, identite, studio: { port, jobs, finir } };
+  };
   // PARCOURS-BANC-6 (D-BSP-2) : un exécutant PAR MISSION, en deux temps comme executeurDeFile (tranche.ts) quand la mission
   // est de fond : 1er appel = dépôt du travail (TravailEnFile → module « à suivre », les autres modules continuent) ;
   // appel suivant (tranche suivante) = relecture du travail fini puis finalisation, avec les modules livrés entre-temps
   // (M13). Sans mission de fond : dépôt et finalisation d'un trait, comme avant.
-  type TravailM07 = { ex: { lire: (t: string) => Promise<{ resultat?: Obj | null } | null>; finaliser: (r: Obj, c: unknown) => Promise<ResultatModule> }; travailId: string };
-  const executeur = (cas: string, fond: boolean): NonNullable<Executeurs[CodeModule]> => {
+  type Long = { enfiler: (c: unknown, k: string) => Promise<{ travailId: string }>; lire: (t: string) => Promise<{ resultat?: Obj | null } | null>; finaliser: (r: Obj, c: unknown) => Promise<ResultatModule> };
+  type TravailM07 = { ex: Long; travailId: string };
+  const executeur = (cas: string, fond: boolean, monde0: MondeMission | null = null, devis: { lignes?: readonly { code: string }[] } | null = null): NonNullable<Executeurs[CodeModule]> => {
    let travail: TravailM07 | null = null;
    return async (ctx) => {
     if (cas !== CAS_M07_FIGE) throw new execution.PanneModule(`${NON_REJOUABLE} : aucune sortie réelle figée du service moteur pour cette parcelle (seule Ascain AP0350, PARCOURS-MOTEUR-1)`);
@@ -116,18 +263,15 @@ async function chargerM07(racine = RACINE): Promise<OutilsM07 | null> {
       const etat = await travail.ex.lire(travail.travailId);
       return await travail.ex.finaliser(etat?.resultat ?? {}, ctx);
     }
-    const A = '00000000-0000-4000-8000-0000000000aa', M = '00000000-0000-4000-8000-00000000b007';
-    const t = { agent_missions: [{ id: M, user_id: A, type: 'mission_carte', statut: 'en_cours', conversation_id: null, criteres: { cle_mission: 'banc-m07' }, etat: {} }], moteur_jobs: [] as Obj[], agent_conceptions: [] };
-    const cf = (tf.clientFictif as (x: unknown) => { rpc: unknown; from: (n: string) => unknown })(t);
-    const f = (fc.fauxClient as (b: unknown, u: string) => { from: (n: string) => unknown })((fc.nouvelleBase as () => unknown)(), A);
-    const db = { rpc: cf.rpc, from: (n: string) => (['projects', 'projet_versions', 'projet_jalons'].includes(n) ? f.from(n) : cf.from(n)) };
-    const identite = (id.identiteDeMission as (x: unknown) => unknown)({ id: M, user_id: A, conversation_id: null, projet_id: null, point: { cle_mission: 'banc-m07' } });
-    const ex = (dm.executeurDossierProjet as (x: unknown) => { enfiler: (c: unknown, k: string) => Promise<{ travailId: string }>; lire: (t: string) => Promise<{ resultat?: Obj | null } | null>; finaliser: (r: Obj, c: unknown) => Promise<ResultatModule> })(
-      { db, identite, lire: lireEnv, horloge: () => INSTANT_BANC, nouvelUuid: () => '3f0b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c99' });
+    const w = monde0 ?? monde();
+    const ex0 = (dm.executeurDossierProjet as (x: unknown) => Long)(
+      { db: w.db, identite: w.identite, lire: lireEnv, horloge: () => INSTANT_BANC, nouvelUuid: () => '3f0b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c99' });
+    // PARCOURS-BANC-7 : COPILOT_M07_LIVRABLES_ACHETES — même enveloppe que mission-fond.ts (achats lus dans le devis).
+    const ex = filtrage && lf ? (lf.livrablesM07Filtres as (e: Long, l: typeof lireEnv, a: unknown) => Long)(ex0, lireEnv, (lf.acheteDansDevis as (p: unknown) => unknown)({ devis })) : ex0;
     const { travailId } = await ex.enfiler(ctx, 'mission:banc-m07:M07');
-    const job = t.moteur_jobs[0];
-    job.statut = 'termine'; // MOTEUR SIMULÉ : sortie réelle figée de PARCOURS-MOTEUR-1
-    job.resultat = structuredClone(fige);
+    const job = w.t.moteur_jobs[0];
+    job.statut = 'termine'; // MOTEUR SIMULÉ : sortie réelle figée de PARCOURS-MOTEUR-1 (+ studio en contrat v2, PARCOURS-BANC-7)
+    job.resultat = await resultatMoteur();
     travail = { ex, travailId };
     const TEF = (execution as Obj).TravailEnFile as (new (a: unknown) => Error) | undefined;
     if (fond && TEF) throw new TEF({ code: 'M07', etat: 'en_file', libelle: 'travail déposé dans la file du service moteur (BANC : moteur SIMULÉ, finalisé à la tranche suivante)', travailId });
@@ -135,7 +279,51 @@ async function chargerM07(racine = RACINE): Promise<OutilsM07 | null> {
     return await ex.finaliser(etat?.resultat ?? {}, ctx);
    };
   };
-  return (outilsM07 = { modules: grille.modules, catalogue: { modules: grille.modules, packs: grille.packs, version: grille.version }, version: grille.version, executeur, prealable: m7.prealableM07, secondBilanPrixM13 });
+  // PARCOURS-BANC-7 : M15 (film) et M14 (images) sur la version écrite par M07, si la branche porte tout le nécessaire.
+  const rendu = async (code: 'M14' | 'M15'): Promise<OutilsRendu | null> => {
+    const f = code === 'M15'
+      ? { grille: 'supabase/functions/_shared/billing/grille-film.ts', fnGrille: 'grilleFilm', mission: 'supabase/functions/_shared/mission-file/filmMission.ts', fnEx: 'executeurFilm', fnPre: 'prealableFilm', agent: 'supabase/functions/copilot-chat/agent/mission-film.ts', inter: 'COPILOT_MISSION_FILM' }
+      : { grille: 'supabase/functions/_shared/billing/grille-images.ts', fnGrille: 'grilleImages', mission: 'supabase/functions/_shared/mission-file/imagesMission.ts', fnEx: 'executeurImages', fnPre: 'prealableImages', agent: 'supabase/functions/copilot-chat/agent/mission-images.ts', inter: 'COPILOT_MISSION_IMAGES' };
+    if (!versionAtelier || ![f.grille, f.mission, f.agent, CHEMIN_VERSION_M07].every((x) => existsSync(join(racine, x)))) return null;
+    const [gr, mi, ag, vm] = await Promise.all([imp(f.grille), imp(f.mission), imp(f.agent), imp(CHEMIN_VERSION_M07)]);
+    const m07N = vm.VERSION_N_M07;
+    if (typeof gr[f.fnGrille] !== 'function' || typeof mi[f.fnEx] !== 'function' || typeof mi[f.fnPre] !== 'function' || m07N !== 'm07') return null;
+    let saisies: Obj;
+    if (code === 'M15') {
+      if (typeof ag.candidatsScenarioFilm !== 'function' || typeof ag.saisieDuScenario !== 'function') return null;
+      const c0 = (ag.candidatsScenarioFilm as (s: unknown) => unknown[])(null)[0]; // scénario PAR DÉFAUT proposé au devis (aucun scénario dans la conversation)
+      if (!c0) return null;
+      saisies = (ag.saisieDuScenario as (c: unknown, v: unknown) => Obj)(c0, m07N);
+    } else {
+      if (typeof ag.choixVuesImages !== 'function' || typeof ag.vuesProposeesImages !== 'function' || typeof ag.vuesDefautImages !== 'function') return null;
+      const ch = (ag.choixVuesImages as (p: unknown, v: unknown, x: unknown) => { ok: boolean; saisie?: Obj })((ag.vuesProposeesImages as () => unknown)(), { vuesImages: (ag.vuesDefautImages as () => string[])() }, m07N);
+      if (!ch.ok || !ch.saisie) return null;
+      saisies = ch.saisie;
+    }
+    const gg = (gr[f.fnGrille] as () => { modules: readonly ModuleCat[]; packs: unknown; version: string })();
+    const fabrique = mi[f.fnEx] as (a: unknown) => Long;
+    const ex = (w: MondeMission, fond: boolean): NonNullable<Executeurs[CodeModule]> => {
+      let travail: { ex: Long; travailId: string } | null = null;
+      return async (ctx) => {
+        if (travail) { // tranche suivante : le worker SIMULÉ a fini → relecture puis finalisation
+          w.studio.finir();
+          const etat = await travail.ex.lire(travail.travailId);
+          return await travail.ex.finaliser(etat?.resultat ?? {}, ctx);
+        }
+        const long = fabrique({ db: w.db, identite: w.identite, port: w.studio.port });
+        const { travailId } = await long.enfiler(ctx, `mission:banc-m07:${code}`);
+        travail = { ex: long, travailId };
+        const TEF = (execution as Obj).TravailEnFile as (new (a: unknown) => Error) | undefined;
+        if (fond && TEF) throw new TEF({ code, etat: 'en_file', libelle: `travail déposé dans la file du Studio (BANC : worker de rendu SIMULÉ, fini à la tranche suivante)`, travailId });
+        w.studio.finir();
+        const etat = await long.lire(travailId);
+        return await long.finaliser(etat?.resultat ?? {}, ctx);
+      };
+    };
+    return { code, interrupteur: f.inter, modules: gg.modules, catalogue: { modules: gg.modules, packs: gg.packs, version: gg.version }, version: gg.version, saisies, prealable: mi[f.fnPre], executeur: ex };
+  };
+  return (outilsM07 = { modules: grille.modules, catalogue: { modules: grille.modules, packs: grille.packs, version: grille.version }, version: grille.version, executeur, prealable: m7.prealableM07, secondBilanPrixM13,
+    filtrage, versionAtelier, monde, film: await rendu('M15'), images: await rendu('M14') });
 }
 
 // ── PARCOURS-BANC-6 : COPILOT_URBA_RNU exercé en « interrupteurs allumés » ─────────────────────────────────────
@@ -393,6 +581,11 @@ export async function detecterCapacites(racine = RACINE): Promise<Capacites> {
   const interrupteurs = [
     `M07 dans l'ordre de la tâche de fond (D-BSP-2) : ${m07 ? (async ? 'oui — dépôt à la tranche 1, finalisation à la tranche suivante (M13 déjà livré)' : 'non — mission de fond absente : dépôt et finalisation d’un trait') : 'sans objet (grille 2026-12-c absente)'}`,
     `COPILOT_SECOND_BILAN_PRIX_M13 : ${m07?.secondBilanPrixM13 ? 'présent — allumé pour l’exécutant de M07 en « interrupteurs allumés »' : 'absent de la branche'}`,
+    // PARCOURS-BANC-7 : interrupteurs de parcours-integration-6.
+    `COPILOT_M07_LIVRABLES_ACHETES : ${m07?.filtrage ? 'présent — sortie de M07 filtrée selon les modules achetés du devis (livrablesM07Filtres de la branche, comme mission-fond.ts) en « interrupteurs allumés »' : 'absent de la branche'}`,
+    `COPILOT_M07_VERSION_ATELIER : ${m07?.versionAtelier ? 'présent — allumé pour l’exécutant de M07 ; moteur SIMULÉ en contrat v2 (sortie figée + studio réel de pont-m07-atelier-1, texte Studio SIMULÉ, comme les tests de la branche) ; stockage et versions de l’Atelier en mémoire' : 'absent de la branche'}`,
+    `COPILOT_MISSION_FILM : ${m07?.film ? `présent — M15 commandé sur « Maquette produite par M07 (à venir) » pour Ascain AP0350, entrée par adresse (grille ${m07.film.version}), scénario par défaut du devis, worker de rendu SIMULÉ ; ailleurs M07 n’est pas rejouable, M15 n’est pas commandé` : 'non exercé — la branche ne porte pas grille-film.ts, filmMission.ts et « Maquette produite par M07 (à venir) » (versionM07.ts, PARCOURS-INTEGRATION-6) : sans version enregistrée, une mission neuve ne peut pas vendre M15'}`,
+    `COPILOT_MISSION_IMAGES : ${m07?.images ? `présent — M14 commandé sur « Maquette produite par M07 (à venir) » pour Ascain AP0350, entrée par identifiant (grille ${m07.images.version} : M14 sans M15), vues par défaut du devis, worker de rendu SIMULÉ ; non noté par B10, qui ne lit que les missions par adresse (la grille 2026-12-h, qui vend M14 et M15 ensemble, est INACTIVE)` : 'non exercé — la branche ne porte pas grille-images.ts, imagesMission.ts et « Maquette produite par M07 (à venir) » (versionM07.ts, PARCOURS-INTEGRATION-6)'}`,
     `COPILOT_URBA_RNU : ${rnu ? `présent — bloc rnu de la branche joint aux synthèses RNU / carte communale en « interrupteurs allumés »${rnu.secteurCc ? ' ; secteur de carte communale collecté le 02/12/2026 (lu par la branche : secteurCc.ts)' : ' ; secteur de carte communale non lu (secteurCc.ts absent de la branche)'}` : 'absent de la branche'}`,
     ...Object.entries(INTERRUPTEURS_NON_EXERCES).map(([k, v]) => `${k} : NON exercé par le banc — ${v}`),
   ];
@@ -501,9 +694,12 @@ export function optionsDuMode(mode: ModeBanc, k: Capacites): OptionsMode {
 async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: readonly string[], urbaRejeu: string | null, mode: ModeBanc, k: Capacites): Promise<DetailMission> {
   const o = optionsDuMode(mode, k);
   const m07 = mode === 'allumes' ? await chargerM07() : null; // PARCOURS-BANC-5 (D-M07-4)
-  const modulesGrille = m07 ? m07.modules : MODULES_MISSION;
+  // PARCOURS-BANC-7 : M15 (adresse) ou M14 (identifiant) pour Ascain AP0350, mission de fond seulement (comme raisonFilmImpossible).
+  const rendu = m07 && o.fond && c.cle === CAS_M07_FIGE ? (entree === 'parcours' ? m07.film : m07.images) : null;
+  const grilleMission = rendu ?? m07;
+  const modulesGrille = grilleMission ? grilleMission.modules : MODULES_MISSION;
   const selection = modulesGrille.filter((m) => m.statutOffre === 'disponible').map((m) => m.code) as CodeModule[];
-  const devis = calculerDevisMission(selection.map((code) => ({ code })), { maintenant: INSTANT_BANC, ...(m07 ? { catalogue: m07.catalogue as never } : {}) });
+  const devis = calculerDevisMission(selection.map((code) => ({ code })), { maintenant: INSTANT_BANC, ...(grilleMission ? { catalogue: grilleMission.catalogue as never } : {}) });
   const adresse = entree === 'parcours' ? (c.adresse_reelle ?? c.adresse_rejeu ?? c.idu) : c.idu;
   const missionId = `banc-${c.cle}-${entree}`;
   const validation = outilMission.actionMissionDuMessage(messageValidation({
@@ -512,18 +708,20 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
   const appels: Appel[] = [];
   const rnu = mode === 'allumes' ? await chargerRnu() : null; // PARCOURS-BANC-6 : COPILOT_URBA_RNU
   const appeler = outilsSimules(c, entree, appels, urbaRejeu, rnu);
-  const port = new PortFacturationMemoire(5000, () => INSTANT_BANC);
+  // Solde SIMULÉ du banc : 5 000 jetons, ou le total du devis s'il est plus haut (M15 seul vaut 14 900 jetons).
+  const port = new PortFacturationMemoire(Math.max(5000, devis.total_jetons), () => INSTANT_BANC);
   const t0 = performance.now();
   const prealables0 = typeof (reels as Obj).prealablesReels === 'function'
     ? (reels.prealablesReels as (a: AppelerOutil, x?: { repliEcln?: boolean; m06Question?: boolean }) => ReturnType<typeof reels.prealablesReels>)(appeler, { ...(o.repliEcln ? { repliEcln: true } : {}), ...(k.m06Question ? { m06Question: o.m06Question } : {}) })
     : undefined;
-  const prealables = m07 ? { ...(prealables0 ?? {}), M07: m07.prealable } : prealables0;
+  const prealables = m07 ? { ...(prealables0 ?? {}), M07: m07.prealable, ...(rendu ? { [rendu.code]: rendu.prealable } : {}) } : prealables0;
+  const monde = m07 && c.cle === CAS_M07_FIGE ? m07.monde() : null; // PARCOURS-BANC-7 : base en mémoire partagée par M07 et M14 / M15
   // Résultats rendus par les exécutants : relus comme « données de reprise » si la mission attend une réponse.
   const rendus = new Map<CodeModule, ResultatModule>();
   // PARCOURS-BANC-5 : l'option m06Question est passée EXPLICITEMENT (éteinte en production, allumée en « interrupteurs
   // allumés ») : le mode ne dépend plus de COPILOT_MISSION_M06_QUESTION dans l'environnement du banc.
   const bruts0 = (reels.executeursReels as (x: Obj) => Executeurs)({ appeler, adresse, ...(o.chercherCadastre ? { chercherCadastre: chercherCadastreEnregistre(appels) } : {}), ...(k.m06Question ? { m06Question: o.m06Question } : {}) });
-  const bruts: Executeurs = m07 ? { ...bruts0, M07: m07.executeur(c.cle, o.fond) } : bruts0; // PARCOURS-BANC-6 : en deux temps si de fond
+  const bruts: Executeurs = m07 ? { ...bruts0, M07: m07.executeur(c.cle, o.fond, monde, devis), ...(rendu && monde ? { [rendu.code]: rendu.executeur(monde, o.fond) } : {}) } : bruts0; // PARCOURS-BANC-6 : en deux temps si de fond
   const executeurs: Executeurs = Object.fromEntries(Object.entries(bruts).map(([code, ex]) => [code, async (ctx: Parameters<NonNullable<Executeurs[CodeModule]>>[0]) => {
     const r = await ex!(ctx);
     rendus.set(code as CodeModule, r);
@@ -535,6 +733,8 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
     horloge: () => INSTANT_BANC + (performance.now() - t0),
     ...(prealables ? { prealables } : {}),
     ...(o.fond ? { fond: { avantLivraison: async () => {} } } : {}),
+    // PARCOURS-BANC-7 : choix du devis (scénario / vues + « Maquette produite par M07 (à venir) »), gardés à chaque tranche comme le point de reprise.
+    ...(rendu ? { saisies: rendu.saisies } : {}),
   };
   const livresDuPort = () => new Map([...rendus].filter(([code]) => port.etat(code)?.statut === 'livre'));
   // PARCOURS-BANC-6 (D-BSP-2) : mission de fond « à suivre » (M07 déposé dans la file) → tranche(s) suivante(s), comme
@@ -563,13 +763,13 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
     if (valeur !== null && valeur !== undefined) {
       const livres = livresDuPort();
       reponseSimulee = { champ: sim.champ, texte: sim.texte, question: r1.saisie.question, statutAvant: r1.statut };
-      const rr = await execution.reprendreMission({ ...commun, saisies: { [sim.champ]: valeur }, livres } as never);
+      const rr = await execution.reprendreMission({ ...commun, saisies: { ...(rendu?.saisies ?? {}), [sim.champ]: valeur }, livres } as never);
       rapports.push({ r: rr, etiquette: `réponse SIMULÉE pour le banc (${sim.champ}) : « ${sim.texte} »`, apresReponse: true });
       r = await tranchesSuivantes(rr, true);
     }
   }
   const dureeMs = Math.round(performance.now() - t0);
-  const etapes = noterEtapes(r, devis.lignes.map((l) => String(l.code)), surPc, modulesGrille, m07 ? m07.version : VERSION_GRILLE);
+  const etapes = noterEtapes(r, devis.lignes.map((l) => String(l.code)), surPc, modulesGrille, grilleMission ? grilleMission.version : VERSION_GRILLE);
   const d = (r.donneesLivrees ?? {}) as Record<string, Obj | undefined>;
 
   // Dossier banque du site, depuis la conversation (comme le bouton « Dossier banque ») : statut de la page de garde.
@@ -599,7 +799,11 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
     mesures: { sdpM03: nb(d.M03?.sdp_brute_m2), prixNeufM05: nb(d.M05?.prixNeufM2), gardeDossierBanque: garde,
       secondBilanM07: !!(d.M07 && d.M07.second_bilan && typeof d.M07.second_bilan === 'object'),
       dpgfM07: (nb(obj(d.M07?.dossier_projet).total_ht) ?? 0) > 0,
-      refusSecondBilanM07: Array.isArray(d.M07?.second_bilan_refus) ? (d.M07!.second_bilan_refus as unknown[]).map(String).join(' ; ') : null },
+      refusSecondBilanM07: Array.isArray(d.M07?.second_bilan_refus) ? (d.M07!.second_bilan_refus as unknown[]).map(String).join(' ; ') : null,
+      // PARCOURS-BANC-7 : livrables de M07 non compris (filtrage), version de l'Atelier écrite par M07, rendu livré.
+      livrablesNonCompris: d.M07?.livrables_m07 ? ((obj(d.M07.livrables_m07).non_compris ?? []) as unknown[]).map((x) => String(obj(x).module ?? '')).filter(Boolean) : null,
+      versionAtelierM07: d.M07 ? (obj(d.M07.version_atelier).modele_ref ? 'ecrite' : d.M07.version_atelier_refus ? `refus : ${String(d.M07.version_atelier_refus)}` : 'absente') : null,
+      rendu: rendu ? { code: rendu.code, grille: rendu.version, livre: !!d[rendu.code], conceptionRendue: monde ? obj(monde.studio.jobs[0]?.conception).modele_ref as string ?? null : null } : null },
     mode, adresseValidee: adresse, journal: rapports.flatMap((x) => [...(x.etiquette ? [x.etiquette] : []), ...x.r.journal]),
     appels, dureeMs, question: r.saisie?.question ?? null, reponseSimulee,
   };
@@ -674,7 +878,7 @@ export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc
     parCas: Object.fromEntries(cas.map((c) => [c.cle, calculerScore(missions.filter((m) => m.cas === c.cle), constats, ouverts, g)])),
   }])) as ResultatBanc['scoresParGrille'];
   return {
-    banc: 'parcours-banc-6', mode, options: optionsDuMode(mode, capacites), capacites, instant: new Date(INSTANT_BANC).toISOString(), grille: m07 ? m07.version : VERSION_GRILLE,
+    banc: 'parcours-banc-7', mode, options: optionsDuMode(mode, capacites), capacites, instant: new Date(INSTANT_BANC).toISOString(), grille: m07 ? m07.version : VERSION_GRILLE,
     modulesOuverts: ouverts, constats, missions, score: scoresParGrille[grille].score,
     jeu, scoresParCas: scoresParGrille[grille].parCas, grilleNotation: grille, scoresParGrille,
   };
@@ -698,6 +902,11 @@ function afficher(r: ResultatBanc): void {
     for (const e of m.etapes.filter((x) => (MODULES_PARCOURS as readonly string[]).includes(x.code) && x.note !== 'reussi' && x.note !== 'hors_mission')) console.log(`  ${m.cas} ${e.code} [${LIBELLE_NOTE[e.note]}] ${String(e.raison ?? '').slice(0, 220)}`);
   }
   for (const m of r.missions.filter((x) => x.reponseSimulee)) console.log(`  ${m.cas}/${m.entree} : réponse SIMULÉE pour le banc « ${m.reponseSimulee!.texte} » à « ${m.reponseSimulee!.question.slice(0, 120)} »`);
+  // PARCOURS-BANC-7 : ce que les interrupteurs de parcours-integration-6 ont produit (M07 livré seulement).
+  for (const m of r.missions.filter((x) => x.mesures.versionAtelierM07 || x.mesures.livrablesNonCompris || x.mesures.rendu)) {
+    const k = m.mesures;
+    console.log(`  ${m.cas}/${m.entree} : livrables de M07 non compris (filtrage) ${k.livrablesNonCompris ? (k.livrablesNonCompris.join(', ') || 'aucun') : 'non filtré'} ; version de l’Atelier écrite par M07 : ${k.versionAtelierM07 ?? '—'}${k.rendu ? ` ; ${k.rendu.code} (grille ${k.rendu.grille}) ${k.rendu.livre ? 'livré' : 'NON livré'}, maquette rendue ${k.rendu.conceptionRendue ?? '—'}` : ''}`);
+  }
   console.log(`\nScore « Parcours complet » (${LIBELLE_MODE[r.mode]}, jeu ${r.jeu}, grille ${NOM_GRILLE[r.grilleNotation]}) : ${String(r.score.total).replace('.', ',')} / 100\n`);
   console.log(tableauScore(r.score));
   console.log(`\nScore par parcelle (${LIBELLE_MODE[r.mode]}) : ${Object.entries(r.scoresParCas).map(([k, x]) => `${k} ${String(x.total).replace('.', ',')}`).join(' ; ')}`);
@@ -715,7 +924,7 @@ async function principal(): Promise<void> {
   const resultats: ResultatBanc[] = [];
   for (const mode of modes) resultats.push(await lancerBanc({ urbaRejeu, mode, jeu, grille }));
   const sortie = val('--sortie');
-  const json = { banc: 'parcours-banc-6', jeu, grille: grille,
+  const json = { banc: 'parcours-banc-7', jeu, grille: grille,
     scoresParGrille: Object.fromEntries(VERSIONS_GRILLE.map((g) => [g, Object.fromEntries(resultats.map((r) => [r.mode, { total: r.scoresParGrille[g].score.total, parCas: Object.fromEntries(Object.entries(r.scoresParGrille[g].parCas).map(([k, x]) => [k, x.total])) }]))])),
     capacites: resultats[0].capacites, scores: Object.fromEntries(resultats.map((r) => [r.mode, r.score.total])),
     scoresParCas: Object.fromEntries(resultats.map((r) => [r.mode, Object.fromEntries(Object.entries(r.scoresParCas).map(([k, x]) => [k, x.total]))])), resultats };
@@ -726,7 +935,7 @@ async function principal(): Promise<void> {
   console.log('\nCe que la branche mesurée sait faire :');
   for (const x of resultats[0].capacites.constats) console.log(`  · ${x}`);
   if (resultats.some((r) => r.mode === 'allumes')) {
-    console.log('Interrupteurs de la seconde vague en « interrupteurs allumés » (PARCOURS-BANC-6) :');
+    console.log('Interrupteurs de la seconde vague en « interrupteurs allumés » (PARCOURS-BANC-6, PARCOURS-BANC-7) :');
     for (const x of resultats[0].capacites.interrupteurs) console.log(`  · ${x}`);
   }
   for (const r of resultats) afficher(r);

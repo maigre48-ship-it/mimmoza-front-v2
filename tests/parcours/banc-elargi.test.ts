@@ -25,6 +25,8 @@ const fichierV4 = JSON.parse(readFileSync(join(RACINE, 'tests', 'parcours', 'pla
 const fichiers: Record<VersionGrille, Fichier | null> = { v4: fichierV4, v5: fichierV4.grille_v5 ? { communs: {} as Fichier['communs'], par_branche: fichierV4.grille_v5.par_branche } : null,
   v6: fichierV4.grille_v6 ? { communs: {} as Fichier['communs'], par_branche: fichierV4.grille_v6.par_branche } : null };
 const fichier = fichierV4;
+// Branche DES PLANCHERS (PARCOURS-BANC-7) : BANC_BRANCHE choisit les planchers, jamais le code mesuré (celui de la copie
+// où le test tourne) ; voir banc.test.ts et le journal PARCOURS-BANC-7 § 5.
 function brancheMesuree(): string | null {
   if (process.env.BANC_BRANCHE) return process.env.BANC_BRANCHE;
   try {

@@ -24,7 +24,10 @@ const fichiers: Record<VersionGrille, FichierPlanchers | null> = { v4: fichierV4
   v6: fichierV4.grille_v6 ? { ...(fichierV4.grille_v6 as FichierPlanchers), total: 0, blocs: {} } : null };
 const fichier = fichierV4;
 // PARCOURS-BANC-3 : planchers par branche, appliqués EN PLUS des planchers communs (le plus haut des deux, bloc par bloc).
-// Branche mesurée : variable BANC_BRANCHE, sinon branche courante du dépôt (worktree) ; inconnue = planchers communs seuls.
+// Branche DES PLANCHERS : variable BANC_BRANCHE, sinon branche courante du dépôt (worktree) ; inconnue = planchers communs seuls.
+// PARCOURS-BANC-7 : BANC_BRANCHE choisit QUELS PLANCHERS sont vérifiés, PAS le code mesuré. Le banc mesure toujours le code
+// de la copie où il tourne. Pour mesurer une branche X : copie (worktree) de X, `git restore --source parcours-banc-7 --
+// scripts/parcours tests/parcours` dans cette copie, puis les tests avec BANC_BRANCHE = X (journal PARCOURS-BANC-7 § 5).
 function brancheMesuree(): string | null {
   if (process.env.BANC_BRANCHE) return process.env.BANC_BRANCHE;
   try {
@@ -191,4 +194,43 @@ test('PARCOURS-BANC-7 (GRILLE v6 À VALIDER PAR ALBÉ, D-B6-1) : un arrêt de M0
   assert.equal(b12([autre], 'v6').points, 0, 'une autre panne de M06 reste une panne');
   assert.equal(b12([ts03, autre], 'v6').points, 0, '1 bloquée (l’autre panne), 0 question');
   assert.equal(calculerScore([ts03] as never[], k, [], 'v6').total - calculerScore([ts03] as never[], k, [], 'v5').total, 4);
+});
+
+test('PARCOURS-BANC-7 : interrupteurs de parcours-integration-6 exercés en « interrupteurs allumés » seulement, quand la branche les porte', async () => {
+  const p = await banc('production');
+  const a = await banc('allumes');
+  for (const k of ['COPILOT_M07_LIVRABLES_ACHETES', 'COPILOT_M07_VERSION_ATELIER', 'COPILOT_MISSION_FILM', 'COPILOT_MISSION_IMAGES']) {
+    assert.ok(a.capacites.interrupteurs.some((x) => x.startsWith(`${k} : `)), `${k} : le banc dit s’il est exercé`);
+  }
+  // Production actuelle : rien de tout cela (interrupteurs éteints).
+  for (const m of p.missions) {
+    assert.ok(!m.mesures.rendu && !m.mesures.livrablesNonCompris && !m.mesures.versionAtelierM07, `${m.cas} : production inchangée`);
+    for (const c of ['M14', 'M15']) assert.equal(m.etapes.find((e) => e.code === c)?.note, 'hors_mission');
+  }
+  const dit = (k: string) => a.capacites.interrupteurs.find((x) => x.startsWith(`${k} : `))!.includes('présent');
+  for (const m of a.missions) {
+    const fige = m.cas === 'ascain-AP0350';
+    const k = m.mesures;
+    const m07 = m.etapes.find((e) => e.code === 'M07')?.note;
+    // Filtrage : M08, M09, M12b ne sont pas achetés (« bientôt ») → leurs livrables sont retirés ; le second bilan reste calculé.
+    if (dit('COPILOT_M07_LIVRABLES_ACHETES') && m07 === 'pc_albe') {
+      assert.deepEqual([...(k.livrablesNonCompris ?? [])].sort(), ['M08', 'M09', 'M12b'], `${m.cas} : livrables non achetés retirés`);
+      assert.equal(k.secondBilanM07, true, `${m.cas} : second bilan toujours calculé`);
+    }
+    if (dit('COPILOT_M07_VERSION_ATELIER') && m07 === 'pc_albe') assert.equal(k.versionAtelierM07, 'ecrite', `${m.cas} : version de l’Atelier écrite par M07`);
+    // Film (adresse) et images (identifiant) : Ascain AP0350 seulement, sur la version écrite par M07, jamais une autre.
+    const code = m.entree === 'parcours' ? 'M15' : 'M14';
+    const autre = m.entree === 'parcours' ? 'M14' : 'M15';
+    if (fige && dit(code === 'M15' ? 'COPILOT_MISSION_FILM' : 'COPILOT_MISSION_IMAGES')) {
+      assert.equal(m.etapes.find((e) => e.code === code)?.note, 'pc_albe', `${m.cas}/${m.entree} : ${code} livré (worker du PC, SIMULÉ)`);
+      assert.equal(m.etapes.find((e) => e.code === autre)?.note, 'hors_mission', `${m.cas}/${m.entree} : ${autre} « bientôt » dans la grille de ${code}`);
+      assert.equal(k.rendu?.code, code);
+      assert.equal(k.rendu?.livre, true);
+      assert.match(k.rendu?.conceptionRendue ?? '', /\/modele-v1-[a-f0-9]{8}\.mstudio\.json$/, 'la version 1, écrite par M07');
+      assert.equal(m.statutMission, 'terminee');
+    } else {
+      assert.ok(!k.rendu, `${m.cas}/${m.entree} : aucun rendu commandé`);
+      for (const c of ['M14', 'M15']) assert.equal(m.etapes.find((e) => e.code === c)?.note, 'hors_mission', `${m.cas}/${m.entree} ${c}`);
+    }
+  }
 });
