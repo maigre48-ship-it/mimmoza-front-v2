@@ -1,6 +1,7 @@
 // supabase/functions/smartscore-enriched-v4/index.ts
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.48.0";
 import { corsHeaders } from "../_shared/cors.ts";
+import { communeParente } from "../_shared/commune/resolution.ts";
 
 console.log("🚀 smartscore-enriched-v4 – function loaded");
 
@@ -69,8 +70,10 @@ async function fetchDVFSummary(
 ) {
   if (!cp || !type_local) return null;
 
+  // DVF-FORMAT-2 : dvf_2025_s1.code_postal est stocké SANS zéro de tête (« 6000 », « 1000 ») → « 06000 » rendait 0 vente.
+  const cpDvf = /^0\d{4}$/.test(String(cp).trim()) ? String(cp).trim().slice(1) : cp;
   const { data, error } = await supabase.rpc("get_dvf_stats_for_cp_type", {
-    p_code_postal: cp,
+    p_code_postal: cpDvf,
     p_type_local: type_local,
   });
 
@@ -243,6 +246,7 @@ async function fetchSocioEcoSummary(
     body.code_insee_commune ??
     body.code_insee ??
     body.insee ??
+    body.commune_insee ?? // DVF-FORMAT-2 : clé envoyée par le front (quartierApi.ts), jusqu'ici ignorée
     body?.bien?.code_insee_commune ??
     null;
 
@@ -255,7 +259,10 @@ async function fetchSocioEcoSummary(
     };
   }
 
-  const stats = await fetchInseeCommuneStats(supabase, codeInsee);
+  let stats = await fetchInseeCommuneStats(supabase, codeInsee);
+  // DVF-FORMAT-2 : insee_communes_stats ne contient que des communes (aucun arrondissement 751xx / 6938x / 132xx).
+  const parente = communeParente(codeInsee);
+  if (!stats && parente && parente !== codeInsee) stats = await fetchInseeCommuneStats(supabase, parente);
 
   if (!stats) {
     return {
@@ -271,6 +278,7 @@ async function fetchSocioEcoSummary(
     status: "ok",
     notes: [
       `Données INSEE récupérées pour la commune ${stats.commune} (${stats.code_commune}).`,
+      ...(stats.code_commune !== codeInsee ? [`Arrondissement ${codeInsee} : statistiques de la commune entière (${stats.commune}, ${stats.code_commune}).`] : []),
       `Population totale ≈ ${stats.population?.toLocaleString("fr-FR") ?? "N/A"} habitants.`,
       `Moins de 25 ans : ${stats.pct_moins_25 ?? "N/A"} %, 65 ans et plus : ${stats.pct_plus_65 ?? "N/A"} %.`,
     ],

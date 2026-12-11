@@ -642,7 +642,9 @@ function TopNavigation(props: {
     return buildPath(targetPath);
   }
 
-  const spaceSections = SPACE_NAVIGATION[currentSpace] || [];
+  // LINT-2 : mémoïsé pour que le `|| []` ne recrée pas un tableau à chaque rendu
+  // (il invalidait le useMemo d'activeSection ci-dessous).
+  const spaceSections = useMemo(() => SPACE_NAVIGATION[currentSpace] || [], [currentSpace]);
 
   const activeSection = useMemo(() => {
     const p = location.pathname;
