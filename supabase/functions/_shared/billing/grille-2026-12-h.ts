@@ -7,19 +7,27 @@
 // sous ce nom SA grille candidate (grille-images.ts : 2026-12-c-m07 + M14 « disponible », empreinte b64a6d32). Deux contenus
 // sous un même numéro sont interdits (procédure MC-0) : la grille unique s'appelle donc « 2026-12-h ».
 // INACTIVE : catalogue.ts porte `GRILLE_2026_12_H_ACTIVE = false`. Tant que cette constante vaut false, la grille active
-// reste 2026-12-b À L'IDENTIQUE (mêmes objets, empreinte 99a1fa79 : un test le vérifie) et rien de ce fichier n'est lu par
-// le devis, le configurateur ou la base.
+// reste la grille de PRODUCTION 2026-12-c À L'IDENTIQUE (mêmes objets que main, empreinte a52c885a : un test le vérifie)
+// et rien de ce fichier n'est lu par le devis, le configurateur ou la base.
 // Activer = passer cette constante à true dans catalogue.ts (UNE ligne) ET appliquer la migration
-// supabase/migrations_a_decider/20261211120000_grille_unique_2026_12_h.sql (procédure : GRILLE-UNIQUE-1-journal.md).
+// supabase/migrations_a_decider/20261211160000_grille_unique_2026_12_h.sql dans le même déploiement (procédure :
+// PARCOURS-INTEGRATION-7-journal.md § 4 ; Administration › Tarifs ne peut pas le faire : changement de structure).
 //
-// Contenu (et RIEN d'autre : un test le vérifie), tout construit sur la grille 2026-12-b FIGÉE (jamais sur la grille
-// active, pour que 2026-12-h soit la même avant et après son activation) :
+// PARCOURS-INTEGRATION-7 : 2026-12-h est REFONDÉE sur la grille de production 2026-12-c FIGÉE (copies du code dans
+// catalogue.ts : modules, packs, actes, abonnements, paramètres) et non plus sur 2026-12-b. Mêmes prix de modules et
+// d'actes que la production (film 149 €, film_sup 99 €, pack_lancement 2 049 €) ; empreinte a9921d1e → 50943552 (actes de
+// production, abonnements et paramètres ajoutés ; contenu « mission » identique).
+//
+// Contenu (et RIEN d'autre : un test le vérifie), tout construit sur la grille de production 2026-12-c FIGÉE (jamais sur
+// le catalogue en mémoire, pour que 2026-12-h soit la même avant et après son activation et quels que soient les prix
+// publiés depuis l'administration) :
 //   · packs de 2026-12-d, option A (D-OG-1 à D-OG-3) : Dossier banque 359 € (M17 retiré), Dossier complet — Étude
-//     790 €, Dossier complet 2 290 €, Dossier complet + lancement 3 690 € (les trois restent « bientot » jusqu'à Stripe :
+//     790 €, Dossier complet 1 249 €, Dossier complet + lancement 2 399 € (film à 149 € : PRIX_PACKS_FILM_149_H, P2 et P3
+//     À VALIDER PAR ALBÉ ; les trois restent « bientot » jusqu'à Stripe :
 //     paiement direct obligatoire au-delà de 500 €, D-OG-4), Dossier projet (M07 + M08 + M09 + M12b) 390 € ; M07 seul
 //     reste à 49 € ;
 //   · pack Commercialisation : M18 (inclus, 0 €) retiré de sa composition (D-OG-6) pour qu'il puisse s'appliquer ; prix
-//     3 390 € inchangé ;
+//     2 129 € (prix de production) ;
 //   · M07 « bientot » → « disponible » (ouverture de MISSION-M07-1), libellé « Maquette 3D et volumétrie » (D-MF-1 de
 //     M07-FILTRAGE-1 : M07 seul ne livre ni plans, ni IFC, ni DPGF détaillée), mention « professionnel » de 2026-12-b
 //     (false) remplacée par true — décision D-GU-3 (étendue le 11/12 à tous les modules, PARCOURS-INTEGRATION-5B) ;
@@ -32,8 +40,8 @@
 //     d'IMAGES-MISSION-1), M14 reste « impossible ici » au devis (mission-carte.ts). La grille « images » 2026-12-g est
 //     FIGÉE comme c et f au moment de la fusion (packs PACKS_MISSION_2026_12_B : une ligne) et ne sert plus qu'à relire
 //     ses devis déjà émis.
-// Seul M15 change de prix (149 €) ; aucun autre prix de module, aucun pack de jetons, aucun acte ne change (les actes
-// film_60s, film_sup et pack_lancement gardent ici les prix de 2026-12-b : voir GRILLE-FILM-149-journal.md, D-F149-4).
+// Aucun prix de module ne change par rapport à la production (M15 y est déjà à 149 € ; PRIX_M15_H le confirme) ; aucun pack
+// de jetons, aucun acte, aucun abonnement ne change : ce sont ceux de 2026-12-c (D-F149-4 réglé par PARCOURS-INTEGRATION-7).
 //
 // Ce fichier n'importe QUE des types de catalogue.ts (et les fonctions pures de grille-2026-12-d.ts, qui n'importe lui
 // aussi que des types) : catalogue.ts peut l'importer sans dépendance circulaire à l'exécution.
@@ -85,7 +93,7 @@ export const MENTION_PROFESSIONNEL_AJOUTEE_H: readonly string[] = [
   'M01', 'M02', 'M04', 'M05', 'M07', 'M13', 'M13b', 'M14', 'M15', 'M16', 'M18',
 ];
 
-/** Applique 2026-12-h aux modules de 2026-12-b (idempotent ; aucun prix, aucune dépendance ne change). */
+/** Applique 2026-12-h aux modules de 2026-12-c (idempotent ; aucun prix, aucune dépendance ne change). */
 export function modulesGrilleH(base: readonly ModuleMission[], options: OptionsGrilleH = OPTIONS_GRILLE_H): ModuleMission[] {
   return base.map((m) => {
     // DÉCISION ALBÉ 11/12 (D-GU-3) : la mention « à valider par un professionnel » est mise PARTOUT (M07 avec le libellé
@@ -114,7 +122,7 @@ export function packsGrilleH(modules: readonly ModuleMission[], base: readonly P
     .map((p) => (p.code in PRIX_PACKS_FILM_149_H ? { ...p, prixHT: PRIX_PACKS_FILM_149_H[p.code] } : p));
 }
 
-/** La grille 2026-12-h complète, depuis les modules et packs de 2026-12-b (passés par catalogue.ts : `grilleH()`). */
+/** La grille 2026-12-h (version, modules, packs), depuis les modules et packs de 2026-12-c FIGÉE (catalogue.ts : `grilleH()`). */
 export function construireGrilleH(
   modulesB: readonly ModuleMission[],
   packsB: readonly PackMission[],
