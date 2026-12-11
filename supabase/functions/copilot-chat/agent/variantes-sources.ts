@@ -33,17 +33,27 @@ import {
 } from './variantes-programme.ts';
 import type { ResultatOutil } from './types.ts';
 import { normaliserTypeProjet, SEUIL_VENTES_TYPE, type TypeLocalDvf, type TypeProjetDvf } from '../../_shared/marche/typeProjetDvf.ts';
+// FAISA-VARIANTES-2 : sources conservées pour la conversation (24 h, même parcelle) et valeurs déclarées rattachées à un champ.
+import {
+  dateSource, trierSourcesConversation, valeursRattachees, type Conservation, type SourceNonReprise, type SourcesConversation, type ValeurRattachee,
+} from './variantes-conversation.ts';
 
 /** Champ posé par le SERVEUR dans l'entrée de l'outil (jamais par le modèle : la boucle l'écrase). */
 export const CHAMP_SOURCES_TOUR = '_sources_du_tour';
 /** Même libellé que MISSION-M06-1 (mission-carte-saisie.ts, MENTION_DECLARE), au singulier. */
 export const MENTION_DECLAREE = 'déclarée par l’utilisateur, non vérifiée';
-/** Offre des variantes (décision D-A, non tranchée) : variable COPILOT_VARIANTES_PROGRAMME_OFFRE. */
+/**
+ * Offre des variantes : variable COPILOT_VARIANTES_PROGRAMME_OFFRE. Décision D-A TRANCHÉE par Albé le 11/12/2026
+ * (FAISA-VARIANTES-2) : variantes GRATUITES dans le chat — valeur par défaut « chat » (variable absente ou toute autre
+ * valeur). « mission » (valeur exacte) reste possible sans code : aperçu des surfaces, bilans dans la mission.
+ */
 export const INTERRUPTEUR_OFFRE_VARIANTES = 'COPILOT_VARIANTES_PROGRAMME_OFFRE';
 export type OffreVariantes = 'chat' | 'mission';
+/** Valeur par défaut de COPILOT_VARIANTES_PROGRAMME_OFFRE (décision D-A du 11/12/2026). */
+export const OFFRE_VARIANTES_PAR_DEFAUT: OffreVariantes = 'chat';
 /** « mission » (valeur exacte) : aperçu des surfaces dans le chat, bilans et recommandation réservés à la mission. Sinon « chat ». */
 export function offreVariantes(lire: (k: string) => string | undefined): OffreVariantes {
-  return lire(INTERRUPTEUR_OFFRE_VARIANTES) === 'mission' ? 'mission' : 'chat';
+  return lire(INTERRUPTEUR_OFFRE_VARIANTES) === 'mission' ? 'mission' : OFFRE_VARIANTES_PAR_DEFAUT;
 }
 
 /** Outils de LECTURE dont la sortie peut prouver une valeur. Tout autre outil (calculs qui recopient l'entrée) est ignoré. */
@@ -52,7 +62,8 @@ export const OUTILS_DE_LECTURE: ReadonlySet<string> = new Set([
   'get_etude_marche', 'get_dvf_comparables', 'get_couts_construction',
 ]);
 
-export interface SortieDuTour { readonly name: string; readonly output: unknown }
+/** `date` et `parcelle` : seulement pour une sortie d'un tour PRÉCÉDENT reprise (FAISA-VARIANTES-2, interrupteur allumé). */
+export interface SortieDuTour { readonly name: string; readonly output: unknown; readonly date?: string; readonly parcelle?: string | null }
 export interface SourcesDuTour {
   readonly sorties: readonly SortieDuTour[]; readonly textes_utilisateur: readonly string[]; readonly offre?: OffreVariantes;
   /** ESSAIS-REELS-1 : interrupteurs lus par le SERVEUR (jamais par le modèle) ; absents = éteints, comportement d'avant. */
@@ -68,7 +79,17 @@ export interface SourcesDuTour {
    * présents dans le rappel « DONNÉES DÉJÀ OBTENUES DANS CETTE CONVERSATION ». Absent : comportement d'avant.
    */
   readonly lectures_rappel?: readonly string[];
+  /**
+   * FAISA-VARIANTES-3 (interrupteur COPILOT_FAISA_VARIANTES_2, lu par le SERVEUR) : sources des tours précédents
+   * reprises (24 h, même parcelle), programme M06 repris, et valeur déclarée RATTACHÉE à un champ. Absent : comportement d'avant.
+   */
+  readonly faisa_variantes_2?: boolean;
+  /** FAISA-VARIANTES-2 : sorties des tours précédents relues en base par le serveur (seulement interrupteur allumé). */
+  readonly conversation?: SourcesConversation;
 }
+/** FAISA-VARIANTES-3 : interrupteur serveur de l'apport de FAISA-VARIANTES-2 (valeur exacte « actif » ; éteint par défaut). */
+export const INTERRUPTEUR_FAISA_VARIANTES_2 = 'COPILOT_FAISA_VARIANTES_2';
+export const faisaVariantes2Actif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_FAISA_VARIANTES_2) === 'actif';
 /** CONSTATS-MEP27-1 — outils de lecture cités dans le bloc de rappel des données déjà obtenues (lignes « ### nom … »). Pure. */
 export function lecturesDuRappel(rappel: string | undefined | null): string[] {
   const noms = [...(rappel ?? '').matchAll(/^### (\S+)/gm)].map((m) => m[1]).filter((n) => OUTILS_DE_LECTURE.has(n));
@@ -154,6 +175,14 @@ export interface Resolution {
   valeurs: ValeurTracee[];
   ecartees: ValeurEcartee[];
   non_chiffrees: RegleNonChiffree[];
+  /** FAISA-VARIANTES-2 : présent seulement si le serveur a fourni les sources de la conversation. */
+  sources_conversation?: {
+    parcelle_courante: string | null;
+    reprises: { outil: string; date: string; parcelle: string | null }[];
+    non_reprises: SourceNonReprise[];
+    programme_m06: Conservation['programme_m06'];
+    question_en_attente: Conservation['question_en_attente'];
+  };
 }
 
 /* ───────────────────────── Lecture sans confiance ───────────────────────── */
@@ -338,14 +367,24 @@ function mesureDe(r: ReferenceHauteur): MesureHauteur {
 
 /** Dernière synthèse d'urbanisme « ok » du tour, ou null. */
 export function syntheseDuTour(s: SourcesDuTour): Json | null {
-  for (let i = s.sorties.length - 1; i >= 0; i--) {
-    const x = s.sorties[i];
+  return derniereSynthese(s.sorties)?.data ?? null;
+}
+/** Dernière synthèse « ok » d'une liste de sorties (celles du tour passent APRÈS celles des tours précédents). */
+function derniereSynthese(sorties: readonly SortieDuTour[]): { data: Json; sortie: SortieDuTour } | null {
+  for (let i = sorties.length - 1; i >= 0; i--) {
+    const x = sorties[i];
     if (x.name !== 'synthese_urbanisme') continue;
     const o = obj(x.output);
-    if (o.status === 'ok' && Array.isArray(obj(o.data).regles)) return obj(o.data);
+    if (o.status === 'ok' && Array.isArray(obj(o.data).regles)) return { data: obj(o.data), sortie: x };
   }
   return null;
 }
+/** Mention d'une sortie reprise d'un tour précédent (vide pour une sortie du tour : libellés de FAISA-VARIANTES-1 inchangés). */
+const mentionTour = (x: SortieDuTour | undefined): string => (x?.date ? ` du ${dateSource(x.date)} (tour précédent${x.parcelle ? `, parcelle ${x.parcelle}` : ''})` : '');
+/** Explication du refus d'une valeur écrite sans champ (FAISA-VARIANTES-2, point 3). */
+export const EXPLICATION_SANS_CHAMP = 'valeur écrite par l’utilisateur, mais rattachée à aucun champ explicite : elle n’est pas devinée. ' +
+  'Écrivez-la avec le nom du champ (par exemple « emprise au sol 40 % », « hauteur 9 m », « prix de vente 5 500 €/m² », « terrain à 400 000 € ») ' +
+  'ou répondez à la question de la mission (M06)';
 /** Valeurs chiffrées de la synthèse : `chiffres` si présent (interrupteur COPILOT_URBA_CHIFFRES), sinon recalculés sur ses règles. */
 export function chiffresDeLaSynthese(d: Json): ChiffresUrbanisme {
   return chiffresDeDonnees(d.chiffres) ?? chiffresDepuisSynthese({
@@ -364,20 +403,31 @@ type Montant = 'prix_vente_neuf_eur_m2' | 'foncier_eur' | 'cout_travaux_eur_m2_s
  * des outils de lecture du tour et messages de l'utilisateur, fournis par le serveur. Pure et déterministe.
  */
 export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour): Resolution {
-  const lectures = s.sorties.filter((x) => OUTILS_DE_LECTURE.has(x.name) && obj(x.output).status !== 'error');
-  const parSortie = lectures.map((x) => ({ name: x.name, nombres: nombresDeSortie(x.output), textes: null as string[] | null, output: x.output }));
+  // FAISA-VARIANTES-2 (point 1) : sorties des tours précédents (moins de 24 h, même parcelle) AVANT celles du tour.
+  // FAISA-VARIANTES-3 : tout l'apport de FAISA-VARIANTES-2 derrière COPILOT_FAISA_VARIANTES_2 (éteint : comportement d'avant à l'octet).
+  const f2 = s.faisa_variantes_2 === true;
+  const conv = f2 && s.conversation ? trierSourcesConversation(s.conversation, s.sorties, s.textes_utilisateur) : null;
+  const sorties: readonly SortieDuTour[] = conv ? [...conv.retenues, ...s.sorties] : s.sorties;
+  const lectures = sorties.filter((x) => OUTILS_DE_LECTURE.has(x.name) && obj(x.output).status !== 'error');
+  const parSortie = lectures.map((x) => ({ name: x.name + mentionTour(x), nombres: nombresDeSortie(x.output), textes: null as string[] | null, output: x.output }));
   const textesDe = (i: number) => (parSortie[i].textes ??= textesDeSortie(parSortie[i].output).map(normArticle));
   const declares = new Map<GenreValeur, number[]>();
   const nombresUtilisateur = (g: GenreValeur) => declares.get(g) ?? (declares.set(g, nombresDeclares(s.textes_utilisateur, g)), declares.get(g)!);
   const valeurs: ValeurTracee[] = [], ecartees: ValeurEcartee[] = [], nonChiffrees: RegleNonChiffree[] = [];
   const tracer = (champ: string, v: number, origine: OrigineValeur, ref: string, regle: boolean) =>
     valeurs.push({ champ, libelle: LIBELLES[champ] ?? champ, valeur: ecrire(champ, v), origine, reference: ref, regle });
+  // FAISA-VARIANTES-2 (point 3) : une valeur « déclarée » doit être RATTACHÉE à son champ (question structurée de la
+  // mission, ou libellé écrit au contact de la valeur) ; écrite avec son unité mais sans champ, elle est refusée, expliquée.
+  const rattachees: ValeurRattachee[] = f2 ? valeursRattachees(s.textes_utilisateur, conv?.question_en_attente ?? null) : [];
+  const rattachee = (v: number, champ: string): ValeurRattachee | undefined => rattachees.find((r) => r.champ === champ && memeValeur(r.valeur, v));
   const ecarter = (champ: string, v: unknown, raison: string) => {
     const o = obj(v);
     const n = nb(o.valeur ?? o.part_lls_pct ?? o.places_par_logement ?? v);
-    ecartees.push({ champ, libelle: LIBELLES[champ] ?? champ, valeur_proposee: n !== null ? ecrire(champ, n) : JSON.stringify(v ?? null).slice(0, 80), raison });
+    const sansChamp = f2 && n !== null && !rattachee(n, champ) && dansListe(n, nombresUtilisateur(GENRES[champ] ?? 'pct'));
+    ecartees.push({ champ, libelle: LIBELLES[champ] ?? champ, valeur_proposee: n !== null ? ecrire(champ, n) : JSON.stringify(v ?? null).slice(0, 80), raison: sansChamp ? `${raison} — ${EXPLICATION_SANS_CHAMP}` : raison });
   };
-  const declaree = (v: number, champ: string) => dansListe(v, nombresUtilisateur(GENRES[champ] ?? 'pct'));
+  // Éteint : règle d'avant (valeur écrite quelque part dans les messages de l'utilisateur, avec son unité).
+  const declaree = (v: number, champ: string) => (f2 ? rattachee(v, champ) !== undefined : dansListe(v, nombresUtilisateur(GENRES[champ] ?? 'pct')));
   /**
    * Nom de l'outil de lecture dont la sortie contient la valeur ; pour une règle (article donné), la valeur doit être
    * écrite dans le MÊME texte que l'article, dans les 600 caractères qui suivent sa mention (« Article UC 9 … 40 % »).
@@ -395,14 +445,17 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
     }
     return null;
   };
-  const declarer = (champ: string, v: number, regle: boolean) => tracer(champ, v, 'declaree_utilisateur', 'message de l’utilisateur', regle);
+  const declarer = (champ: string, v: number, regle: boolean) => tracer(champ, v, 'declaree_utilisateur', f2 ? `message de l’utilisateur — ${rattachee(v, champ)?.par ?? 'champ non rattaché'}` : 'message de l’utilisateur', regle);
 
-  const d = syntheseDuTour(s);
+  const syn = derniereSynthese(sorties);
+  const d = syn?.data ?? null;
+  const mentionSyn = mentionTour(syn?.sortie);
   const ch = d ? chiffresDeLaSynthese(d) : null;
   const parcelle = obj(d?.parcelle), env = obj(d?.enveloppe);
 
   // ── Surface du terrain : contenance lue (ou somme de contenances lues), sinon celle de la synthèse, sinon déclarée ──
   let surface: number | null = null; let sourceSurface: string | null = null;
+  const m06 = conv?.programme_m06 ?? null;
   const sModele = nb(input.surface_terrain_m2);
   const surfacesLues: number[] = [];
   for (const x of lectures) parcourir(x.output, (k, v) => { if (/surface|contenance/i.test(k) && !/plancher|habitable|shab|sdp|emprise|bati/i.test(k) && fini(v) && v > 0 && !surfacesLues.includes(v)) surfacesLues.push(v); });
@@ -420,11 +473,15 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
     tracer('surface_terrain_m2', sModele, 'lue_outil', sourceSurface, false);
   } else if (nb(parcelle.surface_m2) !== null || nb(env.surface_terrain_m2) !== null) {
     surface = nb(parcelle.surface_m2) ?? nb(env.surface_terrain_m2)!;
-    sourceSurface = `contenance cadastrale (synthèse d’urbanisme${txt(parcelle.idu, 20) ? `, ${txt(parcelle.idu, 20)}` : ''})`;
+    sourceSurface = `contenance cadastrale (synthèse d’urbanisme${txt(parcelle.idu, 20) ? `, ${txt(parcelle.idu, 20)}` : ''})${mentionSyn}`;
     tracer('surface_terrain_m2', surface, 'lue_outil', sourceSurface, false);
     if (sModele !== null && !memeValeur(surface, sModele)) ecarter('surface_terrain_m2', sModele, 'ni lue par un outil du tour ni somme de contenances lues : contenance de la synthèse retenue');
   } else if (sModele !== null && sModele > 0 && declaree(sModele, 'surface_terrain_m2')) {
     surface = sModele; sourceSurface = `surface ${MENTION_DECLAREE}`; declarer('surface_terrain_m2', sModele, false);
+  } else if (m06 && m06.surface_terrain_m2 !== null && (sModele === null || memeValeur(sModele, m06.surface_terrain_m2))) {
+    // FAISA-VARIANTES-2 : contenance lue par M01 dans la mission dont le programme M06 est repris (même parcelle, moins de 24 h).
+    surface = m06.surface_terrain_m2; sourceSurface = `contenance cadastrale lue par la mission (M01, programme M06 du ${dateSource(m06.date)}, parcelle ${m06.parcelle})`;
+    tracer('surface_terrain_m2', surface, 'lue_outil', sourceSurface, false);
   } else if (sModele !== null) ecarter('surface_terrain_m2', sModele, 'non lue par un outil du tour ni écrite par l’utilisateur');
 
   // ── Règles chiffrées (hauteur, niveaux, emprise, pleine terre) ──
@@ -434,7 +491,7 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
       const c = ch[champCh];
       if (c && fini(c.valeur)) {
         const ref = reference(c.source.article, c.source.page);
-        tracer(champ, c.valeur, 'lue_reglement', `${ref}${c.source.document ? ` — ${c.source.document}` : ''}`, true);
+        tracer(champ, c.valeur, 'lue_reglement', `${ref}${c.source.document ? ` — ${c.source.document}` : ''}${mentionSyn ? ` — synthèse d’urbanisme${mentionSyn}` : ''}`, true);
         if (vm !== null && !memeValeur(vm, c.valeur)) ecarter(champ, m, `différente de la valeur lue au règlement (${ecrire(champ, c.valeur)}, ${ref}) : valeur lue retenue`);
         const base: RegleHauteur = { valeur: c.valeur, article: c.source.article, page: c.source.page };
         return champ === 'hauteur_max_m' ? { ...base, mesure: mesureDe((c as unknown as { reference: ReferenceHauteur }).reference) } : base;
@@ -477,7 +534,7 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
   const rSt = d ? (d.regles as unknown[]).map(obj).find((r) => r.cle === 'stationnement_par_logement' && r.statut === 'extraite' && fini(r.valeur)) : undefined;
   if (rSt) {
     const c = obj(rSt.citation); const ref = reference(c.article, c.page); const v = rSt.valeur as number;
-    tracer('stationnement', v, 'lue_reglement', `${ref}${txt(c.document, 160) ? ` — ${txt(c.document, 160)}` : ''}`, true);
+    tracer('stationnement', v, 'lue_reglement', `${ref}${txt(c.document, 160) ? ` — ${txt(c.document, 160)}` : ''}${mentionSyn ? ` — synthèse d’urbanisme${mentionSyn}` : ''}`, true);
     if (nb(stM.places_par_logement) !== null && !memeValeur(nb(stM.places_par_logement)!, v)) ecarter('stationnement', stM, `différente de la valeur lue au règlement (${ref}) : valeur lue retenue`);
     stationnement = { places_par_logement: v, article: txt(c.article, 80), page: nb(c.page) ?? txt(c.page, 20) };
   } else if (nb(stM.places_par_logement) !== null) {
@@ -554,8 +611,13 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
   let enveloppe: EntreeTroisProgrammes['enveloppe_sdp_brute_m2'] = null;
   const sdpEnv = (env.statut === 'calculee' || env.statut === 'partielle') && nb(env.emprise_max_m2) !== null && nb(env.hauteur_max_m) !== null ? nb(env.surface_plancher_brute_m2) : null;
   if (sdpEnv !== null && sdpEnv > 0 && surface !== null && nb(env.surface_terrain_m2) !== null && memeValeur(nb(env.surface_terrain_m2)!, surface)) {
-    const src = `enveloppe de la synthèse d’urbanisme (${txt(env.statut, 20)}, reculs appliqués ; même plafond que le programme M06)`;
+    const src = `enveloppe de la synthèse d’urbanisme${mentionSyn} (${txt(env.statut, 20)}, reculs appliqués ; même plafond que le programme M06)`;
     enveloppe = { valeur: sdpEnv, source: src }; tracer('enveloppe_sdp_brute_m2', sdpEnv, 'lue_outil', src, true);
+  } else if (m06 && hauteur && emprise && surface !== null && (m06.surface_terrain_m2 === null || memeValeur(m06.surface_terrain_m2, surface))) {
+    // FAISA-VARIANTES-2 : sans enveloppe de synthèse, le programme M06 repris (même parcelle, moins de 24 h) PLAFONNE la
+    // capacité (il ne l'augmente jamais : le moteur retient le plus petit des deux, hauteur et emprise étant résolues).
+    const src = `plafond du programme M06 (mission du ${dateSource(m06.date)}, parcelle ${m06.parcelle})`;
+    enveloppe = { valeur: m06.sdp_m2, source: src }; tracer('enveloppe_sdp_brute_m2', m06.sdp_m2, 'lue_outil', src, true);
   }
   if (input.enveloppe_sdp_brute_m2 !== undefined && input.enveloppe_sdp_brute_m2 !== null && !(enveloppe && memeValeur(nb(obj(input.enveloppe_sdp_brute_m2).valeur) ?? -1, enveloppe.valeur))) {
     ecarter('enveloppe_sdp_brute_m2', input.enveloppe_sdp_brute_m2, enveloppe ? 'différente de l’enveloppe de la synthèse : enveloppe de la synthèse retenue' : 'aucune enveloppe calculée par une synthèse d’urbanisme du tour pour cette surface');
@@ -617,8 +679,13 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
     else ecarter('marge_cible_pct', margeM, 'non écrite par l’utilisateur : marge cible par défaut du moteur de bilan');
   }
 
+  const sourcesConv = conv ? { sources_conversation: {
+    parcelle_courante: conv.parcelle_courante,
+    reprises: conv.retenues.map((x) => ({ outil: x.name, date: x.date, parcelle: x.parcelle })),
+    non_reprises: conv.non_reprises, programme_m06: conv.programme_m06, question_en_attente: conv.question_en_attente,
+  } } : {};
   if (surface === null) {
-    return { entree: null, erreur: 'Surface du terrain non lue : appelle d’abord get_parcel_summary ou synthese_urbanisme sur la parcelle ; ne l’estime pas.', synthese_lue: !!d, valeurs, ecartees, non_chiffrees: nonChiffrees };
+    return { entree: null, erreur: 'Surface du terrain non lue : appelle d’abord get_parcel_summary ou synthese_urbanisme sur la parcelle ; ne l’estime pas.', synthese_lue: !!d, valeurs, ecartees, non_chiffrees: nonChiffrees, ...sourcesConv };
   }
   const entree: EntreeTroisProgrammes = {
     surface_terrain_m2: surface, source_surface: sourceSurface,
@@ -628,7 +695,7 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
     ...(prixLlsLogement ? { prix_lls_eur_logement_ht: prixLlsLogement } : {}),
     commune_insee: txt(parcelle.code_insee, 10) ?? txt(input.commune_insee, 10), marge_cible_pct: marge,
   };
-  return { entree, erreur: null, synthese_lue: !!d, valeurs, ecartees, non_chiffrees: nonChiffrees, ...(mixiteReglement ? { mixite_reglement: mixiteReglement } : {}), ...(prixNeufType ? { prix_neuf_type: prixNeufType } : {}) };
+  return { entree, erreur: null, synthese_lue: !!d, valeurs, ecartees, non_chiffrees: nonChiffrees, ...(mixiteReglement ? { mixite_reglement: mixiteReglement } : {}), ...(prixNeufType ? { prix_neuf_type: prixNeufType } : {}), ...sourcesConv };
 }
 
 /* ───────────────────────── Variantes annotées ───────────────────────── */
@@ -643,7 +710,7 @@ export interface VarianteSourcee extends VarianteCalculee {
 }
 export interface ResultatSource extends Omit<ResultatTroisProgrammes, 'variantes'> {
   variantes: VarianteSourcee[];
-  provenance: { valeurs: ValeurTracee[]; ecartees: ValeurEcartee[]; regles_non_chiffrees: RegleNonChiffree[]; synthese_lue: boolean };
+  provenance: { valeurs: ValeurTracee[]; ecartees: ValeurEcartee[]; regles_non_chiffrees: RegleNonChiffree[]; synthese_lue: boolean; sources_conversation?: Resolution['sources_conversation'] };
   provenance_markdown: string;
   offre: OffreVariantes;
 }
@@ -652,10 +719,27 @@ const pct = (x: number) => `${Math.round(x * 100)} %`;
 const LIGNES_BILAN = /^\| (CA HT|Coût total HT|Résultat|Marge \/ CA HT|TRI du projet|Charge foncière admissible)/;
 const MENTION_DECLAREES = 'déclarées par l’utilisateur, non vérifiées';
 
+/** FAISA-VARIANTES-2 : sources des tours précédents reprises ou non (avec leur date et leur raison). Vide sans sources de conversation. */
+function markdownSourcesConversation(res: Resolution): string[] {
+  const c = res.sources_conversation;
+  if (!c || (!c.reprises.length && !c.non_reprises.length && !c.programme_m06)) return [];
+  return [
+    '', `**Sources des tours précédents (moins de 24 h, même parcelle${c.parcelle_courante ? ` : ${c.parcelle_courante}` : ''})**`,
+    ...c.reprises.map((x) => `- ${x.outil} du ${dateSource(x.date)} : reprise`),
+    ...(c.programme_m06 ? [`- programme M06 du ${dateSource(c.programme_m06.date)} (parcelle ${c.programme_m06.parcelle}) : repris`] : []),
+    ...c.non_reprises.map((x) => `- ${x.outil} du ${dateSource(x.date)} : non reprise — ${x.raison}`),
+  ];
+}
+
 /** Calcul des trois variantes à partir des seules valeurs résolues ; annotation de chaque variante. Pure. */
 export function calculerVariantesSourcees(input: Record<string, unknown>, s: SourcesDuTour, offre: OffreVariantes = 'chat'): { erreur: string; resolution: Resolution } | ResultatSource {
   const res = resoudreEntrees(input, s);
-  if (!res.entree) return { erreur: res.erreur ?? 'entrées non résolues', resolution: res };
+  if (!res.entree) {
+    // FAISA-VARIANTES-2 : le refus dit aussi pourquoi les données des tours précédents n'ont pas été reprises (périmées, autre parcelle).
+    const nr = res.sources_conversation?.non_reprises ?? [];
+    const motifs = [...new Set(nr.map((x) => x.raison))];
+    return { erreur: `${res.erreur ?? 'entrées non résolues'}${motifs.length ? ` Données des tours précédents non reprises : ${motifs.join(' ; ')}.` : ''}`, resolution: res };
+  }
   const r = calculerTroisProgrammes(res.entree);
   const reglesTracees = res.valeurs.filter((v) => v.regle);
   const declarees = res.valeurs.filter((v) => v.origine === 'declaree_utilisateur').map((v) => `${v.libelle} : ${v.valeur} (${MENTION_DECLAREE})`);
@@ -715,6 +799,7 @@ export function calculerVariantesSourcees(input: Record<string, unknown>, s: Sou
     ...res.valeurs.map((v) => `- ${v.libelle} : ${v.valeur} — ${LIBELLE_ORIGINE[v.origine]} (${v.reference})`),
     ...(res.non_chiffrees.length ? ['', '**Règles non chiffrées (raison lue)**', ...res.non_chiffrees.map((n) => `- ${LIBELLES[n.champ] ?? n.champ} : ${n.raison}${n.reference ? ` (${n.reference})` : ''}`)] : []),
     ...(res.ecartees.length ? ['', '**Valeurs proposées par l’assistant et écartées par le code**', ...res.ecartees.map((e) => `- ${e.libelle} ${e.valeur_proposee} : ${e.raison}`)] : []),
+    ...markdownSourcesConversation(res),
   ].join('\n');
 
   let recommandation = r.recommandation;
@@ -785,7 +870,7 @@ export function calculerVariantesSourcees(input: Record<string, unknown>, s: Sou
   const { variantes: _v, ...reste } = r;
   return {
     ...reste, variantes, recommandation, question_validation: question, tableau_markdown: tableau, a_citer, contraintes_non_verifiees: contraintes,
-    provenance: { valeurs: res.valeurs, ecartees: res.ecartees, regles_non_chiffrees: res.non_chiffrees, synthese_lue: res.synthese_lue },
+    provenance: { valeurs: res.valeurs, ecartees: res.ecartees, regles_non_chiffrees: res.non_chiffrees, synthese_lue: res.synthese_lue, ...(res.sources_conversation ? { sources_conversation: res.sources_conversation } : {}) },
     provenance_markdown, offre,
   };
 }
@@ -802,6 +887,13 @@ export function sourcesDeLEntree(input: Record<string, unknown>): SourcesDuTour 
     } } : {}),
     ...(o.mixite_lls === true ? { mixite_lls: true } : {}),
     ...(Array.isArray(o.lectures_rappel) ? { lectures_rappel: (o.lectures_rappel as unknown[]).filter((n): n is string => typeof n === 'string' && OUTILS_DE_LECTURE.has(n)) } : {}),
+    // FAISA-VARIANTES-3 : interrupteur COPILOT_FAISA_VARIANTES_2 posé par le serveur (absent : comportement d'avant).
+    ...(o.faisa_variantes_2 === true ? { faisa_variantes_2: true } : {}),
+    ...(o.conversation && typeof obj(o.conversation).maintenant === 'string' && Array.isArray(obj(o.conversation).lignes) ? { conversation: {
+      maintenant: obj(o.conversation).maintenant as string,
+      lignes: (obj(o.conversation).lignes as unknown[]).map(obj).filter((l) => typeof l.name === 'string' && typeof l.cree_le === 'string')
+        .map((l) => ({ name: l.name as string, input: l.input ?? null, output: l.output ?? null, cree_le: l.cree_le as string })),
+    } } : {}),
   };
 }
 
