@@ -14,13 +14,18 @@
 // FILM-L5-1 (lot L5) : grille 2026-12-f (M07 + M15) reconnue ; quand M15 est coché et que le bloc propose des scénarios
 // (`scenariosFilm`, envoyés par le serveur seulement interrupteur COPILOT_MISSION_FILM allumé), le CHOIX D'UN SCÉNARIO est
 // obligatoire (celui par défaut est pré-choisi) et part avec la validation. Bloc sans scénarios : affichage d'avant.
+// FILM-PONT-ATELIER-1 (D-FM-2) : quand M15 est coché et que le bloc propose des versions de l'Atelier 3D (`versionsAtelier`,
+// serveur, interrupteur COPILOT_MISSION_FILM), le CHOIX DE LA VERSION À FILMER est obligatoire (la plus récente
+// pré-choisie) et part avec la validation. M15 « impossible ici » faute de version : consigne vers l'Atelier sous la raison.
+// Bloc sans versions : affichage d'avant.
 // =============================================================================
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BlocConfigurateurMission } from '@shared/conversation/blocs';
 import { MENTION_PROFESSIONNEL, eurDepuisJetons, jetonsDepuisEur, sommeModulesPackHT, type CodeModule } from '@shared/billing/catalogue';
 import {
-  basculerModule, devisDeSelection, estCodeModule, etatOffre, grilleAJour, grilleDuBloc, messageValidation, modulesParGroupe,
+  basculerModule, consigneModuleImpossible, devisDeSelection, estCodeModule, etatOffre, grilleAJour, grilleDuBloc, messageValidation, modulesParGroupe,
   phrasePrerequis, prixModuleJetons as prixModuleJetonsDeGrille, prixSaisiNet, scenarioFilmParDefaut, scenarioFilmRequis, selectionDuPack,
+  versionAtelierParDefaut, versionAtelierRequise,
 } from '@shared/mission-carte/configurateur';
 import { useRendu } from '../contexte';
 import { TitreBloc } from './communs';
@@ -29,6 +34,11 @@ import './configurateur.css';
 const jetons = (n: number) => `${n.toLocaleString('fr-FR')} jetons`;
 const euros = (n: number) => `${eurDepuisJetons(n).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} € HT`;
 const BADGE: Readonly<Record<string, string>> = { bientot: 'Bientôt', impossible: 'Impossible ici', retire: 'Retiré' };
+/** Date d'enregistrement d'une version de l'Atelier (fuseau de Paris, format fixe) ; '' si absente ou illisible. */
+const dateVersion = (iso: string | null): string => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? `enregistrée le ${new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}` : '';
+};
 const ORIGINE_SCENARIO: Readonly<Record<string, string>> = {
   carte: 'Scénario proposé dans cette conversation', message: 'Scénario que vous avez envoyé', standard: 'Scénario standard du chat',
 };
@@ -60,7 +70,13 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   const filmRequis = scenarioFilmRequis(selection, bloc);
   const scenarioChoisi = filmRequis ? bloc.scenariosFilm?.find((s) => s.empreinte === scenarioFilm) ?? null : null;
   const defautFilm = scenarioFilmParDefaut(bloc);
-  const peutValider = aJour && !!ctx.envoyer && devis.lignes.length > 0 && devis.erreurs.length === 0 && (!filmRequis || scenarioChoisi !== null);
+  // FILM-PONT-ATELIER-1 : version de l'Atelier 3D à filmer, obligatoire quand M15 est coché et que le bloc en propose.
+  const [versionAtelier, setVersionAtelier] = useState<string | null>(() => versionAtelierParDefaut(bloc));
+  const versionRequise = versionAtelierRequise(selection, bloc);
+  const versionChoisie = versionRequise ? bloc.versionsAtelier?.find((v) => v.cle === versionAtelier) ?? null : null;
+  const defautVersion = versionAtelierParDefaut(bloc);
+  const peutValider = aJour && !!ctx.envoyer && devis.lignes.length > 0 && devis.erreurs.length === 0 && (!filmRequis || scenarioChoisi !== null)
+    && (!versionRequise || versionChoisie !== null);
 
   useEffect(() => { if (phase === 'confirmation') confirmationRef.current?.focus(); }, [phase]);
 
@@ -80,6 +96,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
       ...(bloc.adresse ? { adresse: bloc.adresse } : {}),
       ...(selection.includes('M13') && prixVenteHtM2 !== undefined ? { prixVenteHtM2 } : {}),
       ...(scenarioChoisi ? { scenarioFilm: scenarioChoisi.empreinte } : {}),
+      ...(versionChoisie ? { versionAtelier: versionChoisie.cle } : {}),
     }, ctx.projetId));
     setPhase('envoyee');
   };
@@ -109,6 +126,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
               const pre = phrasePrerequis(m.code, grille);
               const idCase = `${id}-${m.code}`;
               const ligne = devis.lignes.find((l) => l.code === m.code);
+              const consigne = e.etat === 'impossible' ? consigneModuleImpossible(m.code, e.raison) : null;
               return (
                 <li key={m.code} className={`mzr-config__module mzr-config__module--${e.etat}`}>
                   <input id={idCase} type="checkbox" checked={coche} disabled={e.etat !== 'disponible'}
@@ -123,6 +141,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
                     {ligne?.origine === 'ajoute_dependance' ? ` · ${ligne.explication ?? ''}` : ''}
                     {m.mentionProfessionnel ? ' · À valider par un professionnel.' : ''}
                   </span>
+                  {consigne && <span className="mzr-config__info mzr-config__consigne" role="note">{consigne}</span>}
                   {annonce?.code === m.code && <span className="mzr-config__annonce">{annonce.textes.join(' ')}</span>}
                 </li>
               );
@@ -156,6 +175,26 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
         </fieldset>
       )}
 
+      {versionRequise && (
+        <fieldset className="mzr-config__groupe mzr-config__versions" disabled={lectureSeule}>
+          <legend className="mzr-sous-titre">Version de l’Atelier 3D à filmer (obligatoire)</legend>
+          <ul className="mzr-config__liste">
+            {bloc.versionsAtelier!.map((v) => {
+              const idV = `${id}-version-${v.cle}`;
+              return (
+                <li key={v.cle} className="mzr-config__scenario">
+                  <input id={idV} type="radio" name={`${id}-version`} checked={versionAtelier === v.cle}
+                    aria-describedby={`${idV}-info`} onChange={() => setVersionAtelier(v.cle)} />
+                  <label htmlFor={idV} className="mzr-config__libelle">{v.libelle}{v.cle === defautVersion ? ' (la plus récente, proposée par défaut)' : ''}</label>
+                  <span id={`${idV}-info`} className="mzr-config__info">{dateVersion(v.creeLe)}</span>
+                </li>
+              );
+            })}
+          </ul>
+          {!versionChoisie && <p className="mzr-config__alerte" role="alert">Choisissez la version de l’Atelier 3D à filmer pour pouvoir valider la mission.</p>}
+        </fieldset>
+      )}
+
       <p className="mzr-visuellement-cache" aria-live="polite">{annonce?.textes.join(' ') ?? ''}</p>
 
       <div className="mzr-config__total" aria-live="polite">
@@ -183,6 +222,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
           <ul className="mzr-config__recap">
             {devis.lignes.map((l) => <li key={l.code}>{libelleModule(l.code)} — {l.prix_jetons === 0 ? 'inclus' : jetons(l.prix_jetons)}</li>)}
           </ul>
+          {versionChoisie && <p className="mzr-texte">Maquette filmée : {versionChoisie.libelle} (version enregistrée dans l’Atelier 3D ; une version enregistrée plus tard ne sera pas filmée).</p>}
           {scenarioChoisi && <p className="mzr-texte">Scénario du film : « {scenarioChoisi.titre} » ({scenarioChoisi.dureeS} s). Film final livré en MP4 1080p (la 4K s’y ajoute seulement si la machine de rendu la produit), rendu sur le poste de production : s’il n’est pas livré sous 7 jours, il vous est remboursé.</p>}
           <p className="mzr-secondaire">{devis.regle_remboursement}</p>
           {devis.mentions.length > 0 && <p className="mzr-secondaire">{MENTION_PROFESSIONNEL}</p>}

@@ -421,7 +421,30 @@ export interface BlocConfigurateurMission extends BlocBase {
   readonly scenariosFilm?: readonly ScenarioFilmDevis[];
   /** Empreinte du scénario proposé par défaut (l'un de `scenariosFilm`). */
   readonly scenarioFilmDefaut?: string;
+  /**
+   * FILM-PONT-ATELIER-1 (interrupteur serveur COPILOT_MISSION_FILM, éteint par défaut ; absent sinon) : versions
+   * ENREGISTRÉES de l'Atelier 3D du projet de la conversation, proposées au devis (plus récente d'abord). Quand M15 est
+   * coché, le choix d'UNE version est OBLIGATOIRE ; il part avec la validation (`version_atelier`, clé « va1-… ») et le
+   * serveur la relit parmi celles qu'il propose. Aucune version : M15 « impossible ici » (bloc sans ce champ).
+   */
+  readonly versionsAtelier?: readonly VersionAtelierDevis[];
+  /** Clé de la version proposée par défaut (l'une de `versionsAtelier`, la plus récente). */
+  readonly versionAtelierDefaut?: string;
 }
+
+/** FILM-PONT-ATELIER-1 — une version enregistrée de l'Atelier 3D proposée au devis. */
+export interface VersionAtelierDevis {
+  /** « va1-<conception_id>-v<n> ». */
+  readonly cle: string;
+  /** Numéro de la version dans sa conception. */
+  readonly n: number;
+  /** « Version n · parcelle … (commune) · résumé » (≤ 160 caractères). */
+  readonly libelle: string;
+  /** Date d'enregistrement (ISO 8601) ou null. */
+  readonly creeLe: string | null;
+}
+/** Clé d'une version de l'Atelier au devis : « va1-<uuid>-v<n> ». */
+export const RE_CLE_VERSION_ATELIER = /^va1-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-v[1-9][0-9]{0,5}$/;
 
 /** FILM-L5-1 — un scénario du film proposé au devis (résumé lisible ; le scénario complet reste côté serveur). */
 export interface ScenarioFilmDevis {
@@ -1050,7 +1073,7 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
       return { type, ...b, actions: b.actions };
     }
     case 'configurateur_mission': {
-      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut', 'scenariosFilm', 'scenarioFilmDefaut']);
+      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut', 'scenariosFilm', 'scenarioFilmDefaut', 'versionsAtelier', 'versionAtelierDefaut']);
       const code = (v: unknown, c: string): string => {
         const s = texte(v, c, 8);
         if (!RE_CODE_MODULE.test(s)) throw new Refus(c, 'code de module mal formé');
@@ -1090,6 +1113,20 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
           const e = texte(o.scenarioFilmDefaut, `${chemin}.scenarioFilmDefaut`, 12);
           if (!RE_EMPREINTE_SCENARIO.test(e)) throw new Refus(`${chemin}.scenarioFilmDefaut`, 'empreinte de scénario mal formée');
           return e;
+        })() } : {}),
+        // FILM-PONT-ATELIER-1 : versions de l'Atelier 3D au devis (absentes : bloc identique à avant).
+        ...(o.versionsAtelier !== undefined ? { versionsAtelier: liste(o.versionsAtelier, `${chemin}.versionsAtelier`, 1, 8).map((x, i) => {
+          const c = `${chemin}.versionsAtelier[${i}]`; const m = objet(x, c); cles(m, c, ['cle', 'n', 'libelle', 'creeLe']);
+          const k = texte(m.cle, `${c}.cle`, 60);
+          if (!RE_CLE_VERSION_ATELIER.test(k)) throw new Refus(`${c}.cle`, 'clé de version mal formée');
+          const creeLe = texteOuNull(m.creeLe, `${c}.creeLe`, 40);
+          if (creeLe !== null && !Number.isFinite(Date.parse(creeLe))) throw new Refus(`${c}.creeLe`, 'date mal formée');
+          return { cle: k, n: nombre(m.n, `${c}.n`, 1, 999_999, true), libelle: texte(m.libelle, `${c}.libelle`, 160), creeLe };
+        }) } : {}),
+        ...(o.versionAtelierDefaut !== undefined ? { versionAtelierDefaut: (() => {
+          const k = texte(o.versionAtelierDefaut, `${chemin}.versionAtelierDefaut`, 60);
+          if (!RE_CLE_VERSION_ATELIER.test(k)) throw new Refus(`${chemin}.versionAtelierDefaut`, 'clé de version mal formée');
+          return k;
         })() } : {}),
       };
     }
