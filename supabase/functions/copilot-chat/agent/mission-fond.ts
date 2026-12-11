@@ -33,7 +33,7 @@ import {
 import { CLE_POINT, lirePoint, type PointMission } from '../../_shared/mission-file/point.ts';
 import type { MissionDeFond } from '../../_shared/mission-file/supabase.ts';
 import type { ExecuteurLong } from '../../_shared/mission-file/tranche.ts';
-import { MODULE_DOSSIER_PROJET, RETENIR_BILAN, executeurDossierProjet, moteurDossierActif } from '../../_shared/mission-file/dossierMoteur.ts';
+import { MODULE_DOSSIER_PROJET, RETENIR_BILAN, executeurDossierProjet, moteurDossierActif, secondBilanPrixM13Actif } from '../../_shared/mission-file/dossierMoteur.ts';
 import {
   assurerConceptionFille, assurerEtatProjet, ecrirePont, lirePont, modulesPontRegles, pontProjetActif, sortiesDepuisLivres,
 } from '../../_shared/mission-file/pontProjet.ts';
@@ -196,7 +196,10 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
       ex = livrablesM07Filtres(executeurDossierProjet({ db: o.admin(), identite, lire: o.lire, horloge: h }), o.lire, acheteSurPort(port));
       return ex;
     };
-    return { [MODULE_DOSSIER_PROJET]: { enfiler: (c, k) => vrai().enfiler(c, k), lire: (t) => vrai().lire(t), finaliser: (r, c) => vrai().finaliser(r, c) }, ...(film ?? {}) };
+    // PARCOURS-INTEGRATION-5B (D-PI5-4) : `recalculer` (SECOND-BILAN-RECALC-1) passe aussi dans l'enveloppe du chat, pour que
+    // le second bilan soit recalculé lors d'une reprise faite dans le chat (réponse à la question de M13), comme dans la
+    // route planifiée. Seulement COPILOT_SECOND_BILAN_PRIX_M13=actif (la condition de l'exécutant) ; éteint : enveloppe d'avant.
+    return { [MODULE_DOSSIER_PROJET]: { enfiler: (c, k) => vrai().enfiler(c, k), lire: (t) => vrai().lire(t), finaliser: (r, c) => vrai().finaliser(r, c), ...(secondBilanPrixM13Actif(o.lire) ? { recalculer: (r: Parameters<NonNullable<ExecuteurLong['recalculer']>>[0]) => vrai().recalculer?.(r) ?? Promise.resolve(null) } : {}) }, ...(film ?? {}) };
   };
   /** FILM-MISSION-1 : exécutant long M15 au nom de la mission réservée (identité construite à la première utilisation). */
   const longFilm = (port: PortFacturationMission, cle: string): Partial<Record<CodeModule, ExecuteurLong>> => {
