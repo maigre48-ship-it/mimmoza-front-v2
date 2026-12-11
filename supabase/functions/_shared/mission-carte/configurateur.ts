@@ -265,7 +265,9 @@ export function devisDeSelection(selection: readonly string[], options: {
   const q = options.quantites;
   return calculerDevisMission(trier(selection.filter(estCodeModule)).map((code) => (q?.[code] !== undefined ? { code, quantite: q[code] } : { code })), {
     maintenant: options.maintenant, etats,
-    ...(g ? { catalogue: { modules: g.modules, packs: g.packs, version: g.version } } : {}),
+    // PARCOURS-INTEGRATION-7 (raccord TARIFS-ADMIN de main) : actes, abonnements et paramètres de la grille transmis, pour
+    // que l'empreinte du devis soit celle de CETTE grille (une grille figée n'a ni abonnements ni paramètres).
+    ...(g ? { catalogue: { modules: g.modules, packs: g.packs, version: g.version, actes: g.actes, abonnements: g.abonnements, parametres: g.parametres } } : {}),
   });
 }
 
