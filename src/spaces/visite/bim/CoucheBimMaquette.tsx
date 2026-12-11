@@ -36,6 +36,13 @@ const quantite = (q: number | null, u: Unite | null): string => (q === null ? "q
 export function CoucheBimMaquette({ conteneur = null, ...options }: CoucheBimMaquetteProps) {
   const vue = useVueBim(options);
   const bouton = useRef<HTMLButtonElement>(null);
+  // Case « Avec meubles » (11/12/2026) : en vue BIM, le mobilier peut être masqué ; il revient toujours en sortant du BIM.
+  const [avecMeubles, setAvecMeubles] = useState(true);
+  const bimVisible = vue.actif && !options.inactif;
+  useEffect(() => {
+    const v = options.visionneuse?.current as { setMeublesMasques?: (m: boolean) => void } | null | undefined;
+    v?.setMeublesMasques?.(bimVisible && !avecMeubles);
+  }, [bimVisible, avecMeubles, options.visionneuse]);
   const [cible, setCible] = useState<HTMLElement | null>(conteneur);
   useEffect(() => {
     setCible(conteneur ?? (bouton.current?.closest(".m3d-racine") as HTMLElement | null) ?? (typeof document !== "undefined" ? document.body : null));
@@ -43,7 +50,7 @@ export function CoucheBimMaquette({ conteneur = null, ...options }: CoucheBimMaq
   return (
     <>
       <BoutonBim vue={vue} refBouton={bouton} inactif={!!options.inactif} />
-      {vue.actif && !options.inactif && cible && createPortal(<PanneauBim vue={vue} />, cible)}
+      {bimVisible && cible && createPortal(<PanneauBim vue={vue} avecMeubles={avecMeubles} onAvecMeubles={setAvecMeubles} />, cible)}
       {vue.actif && vue.dpgfOuverte && vue.dpgf && cible && createPortal(<DialogueDpgf vue={vue} />, cible)}
     </>
   );
@@ -58,7 +65,7 @@ export function BoutonBim({ vue, refBouton, inactif = false }: { vue: VueBim; re
       aria-pressed={vue.actif && !inactif}
       disabled={inactif}
       onClick={vue.basculer}
-      title={vue.actif ? "Revenir à la maquette" : "Voir les lots de travaux et le chiffrage sur la maquette"}
+      title={inactif ? "Vue BIM en pause pendant Extérieur, Finitions ou Images & film pro (vraies matières affichées) ; elle revient à la fermeture" : vue.actif ? "Revenir à la maquette" : "Voir les lots de travaux et le chiffrage sur la maquette"}
     >
       <Calculator aria-hidden="true" />
       <span className="m3d-libelle">
@@ -68,7 +75,7 @@ export function BoutonBim({ vue, refBouton, inactif = false }: { vue: VueBim; re
   );
 }
 
-export function PanneauBim({ vue }: { vue: VueBim }) {
+export function PanneauBim({ vue, avecMeubles, onAvecMeubles }: { vue: VueBim; avecMeubles?: boolean; onAvecMeubles?: (v: boolean) => void }) {
   const c = vue.chiffrage;
   const nonChiffrees = c.lots.reduce((s, l) => s + l.lignesNonChiffrees, 0);
   return (
@@ -77,6 +84,12 @@ export function PanneauBim({ vue }: { vue: VueBim }) {
         <h2>Vue BIM · chiffrage</h2>
         <button type="button" className="bim3d-fermer" onClick={() => vue.activer(false)} aria-label="Revenir à la maquette"><X aria-hidden="true" /></button>
       </div>
+      {onAvecMeubles && (
+        <label className="bim3d-case">
+          <input type="checkbox" checked={avecMeubles ?? true} onChange={(e) => onAvecMeubles(e.target.checked)} />
+          Avec meubles
+        </label>
+      )}
       {!vue.disponible && <p className="bim3d-alerte">La scène 3D n’est pas accessible : la légende et les montants restent valables, la recoloration est indisponible.</p>}
       <div className="bim3d-total">
         <span className="bim3d-total-libelle">Total HT{c.complet ? "" : " (partiel)"}</span>

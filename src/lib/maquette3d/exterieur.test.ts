@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  EXTERIEUR_DEFAUT, cadresToit, cadreToit, contourJardin, emplacementJardin, facadeDe, lireExterieur, orientation, toucheBatiment, zoneJardin,
+  EXTERIEUR_DEFAUT, cadresToit, cadreToit, contourJardin, emplacementJardin, exterieurDOrigine, facadeDe, lireExterieur, orientation, toucheBatiment, zoneJardin,
 } from "./exterieur.ts";
 import { amenagerJardin } from "./jardinAuto.ts";
 import { CATALOGUE_INTEGRE, estJardin } from "./catalogue.ts";
@@ -72,6 +72,22 @@ describe("réglages de l'extérieur", () => {
     assert.ok(Math.abs(grand.W - 12.22) < 0.3, `aile principale W = ${grand.W}`);
     const R = cadresToit({ niveaux, pieces: [{ id: "a", titre: "Séjour", fonction: "", niveau: 0, surface_m2: 60, polygone_m: [[0, 0], [12, 0], [12, 5], [0, 5]] }] });
     assert.equal(R.length, 1);
+  });
+
+  it("grande emprise à cour (bureaux 90 × 60 m, en U) : des ailes, pas un rectangle sur la cour ; toit-terrasse d'office", () => {
+    const niveaux = [{ niveau: 0, libelle: "RDC", altitude_m: 0, hauteur_m: 3 }];
+    const pieces = [
+      { id: "a", titre: "Bureaux nord", fonction: "", niveau: 0, surface_m2: 900, polygone_m: [[0, 45], [90, 45], [90, 60], [0, 60]] as [number, number][] },
+      { id: "b", titre: "Bureaux ouest", fonction: "", niveau: 0, surface_m2: 675, polygone_m: [[0, 0], [15, 0], [15, 45], [0, 45]] as [number, number][] },
+      { id: "c", titre: "Bureaux est", fonction: "", niveau: 0, surface_m2: 675, polygone_m: [[75, 0], [90, 0], [90, 45], [75, 45]] as [number, number][] },
+    ];
+    const ailes = cadresToit({ niveaux, pieces });
+    assert.ok(ailes.length >= 3, `${ailes.length} aile(s)`);
+    const aireToits = ailes.reduce((s, c) => s + c.W * c.D, 0);
+    assert.ok(aireToits < 0.75 * 90 * 60, `toits ${Math.round(aireToits)} m² : la cour (2 700 m²) n'est pas couverte`);
+    assert.equal(exterieurDOrigine({ niveaux, pieces }).toit, "plat");
+    assert.equal(exterieurDOrigine({ niveaux, pieces: [pieces[0]].map((p) => ({ ...p, polygone_m: [[0, 0], [10, 0], [10, 8], [0, 8]] as [number, number][] })) }).toit, "2pans");
+    assert.equal(exterieurDOrigine({ niveaux, pieces, exterieur: { toit: "4pans" } }).toit, "4pans");
   });
 
   it("jardin : zone élargie et placement hors du bâtiment", () => {

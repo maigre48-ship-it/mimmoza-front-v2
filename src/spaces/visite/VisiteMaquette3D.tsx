@@ -37,7 +37,7 @@ import { amenagerAutomatiquement } from "../../lib/maquette3d/amenagementAuto";
 import { cleFinitions, lireFinitions, type Finitions } from "../../lib/maquette3d/finitions";
 import PanneauFinitions from "./PanneauFinitions";
 import { cerclesPMR, type CerclePMR } from "../../lib/maquette3d/pmr";
-import { cleExterieur, lireExterieur, type ReglagesExterieur } from "../../lib/maquette3d/exterieur";
+import { cleExterieur, exterieurDOrigine, lireExterieur, type ReglagesExterieur } from "../../lib/maquette3d/exterieur";
 import { amenagerJardin, type ElementJardin } from "../../lib/maquette3d/jardinAuto";
 import { proposerBalcons } from "../../lib/maquette3d/architecture";
 import { contourPlace, parcelleMaquette, parcelleMimmoza, partHorsParcelle, type ReglageParcelle } from "../../lib/maquette3d/parcelle";
@@ -259,7 +259,7 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
   const [exterieurOuvert, setExterieurOuvert] = useState(false);
   const [proOuvert, setProOuvert] = useState(false);
   const [toit, setToit] = useState(false);
-  const [exterieur, setExterieurEtat] = useState<ReglagesExterieur>(() => lireExterieurSauve(visiteId) ?? lireExterieur(maquette.exterieur));
+  const [exterieur, setExterieurEtat] = useState<ReglagesExterieur>(() => lireExterieurSauve(visiteId) ?? exterieurDOrigine(maquette));
   const exterieurRef = useRef(exterieur);
   const changerExterieur = useCallback((r: ReglagesExterieur, info?: string) => {
     exterieurRef.current = r;
@@ -655,7 +655,8 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
               <Compass aria-hidden="true" /><span className="m3d-libelle">Visite 360°</span>
             </button>
           )}
-          {/* MAQUETTE-BIM-1 : bascule « Maquette / BIM » — lots et montants sur la même maquette (coupée pendant l'export pro). */}
+          {/* MAQUETTE-BIM-1 : bascule « Maquette / BIM » — lots et montants sur la même maquette. En pause pendant l'export pro,
+              l'Extérieur et les Finitions : on y voit les vraies matières (la vue BIM recolore tout par lot). */}
           <CoucheBimMaquette
             visionneuse={vis}
             maquette={maquette}
@@ -663,7 +664,7 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
             finitions={finitions}
             meubles={meubles}
             catalogue={catalogue}
-            inactif={proOuvert}
+            inactif={proOuvert || exterieurOuvert || finitionsOuvert}
           />
           {actions}
         </nav>
@@ -761,7 +762,7 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
           onAjouterBalcons={ajouterBalcons}
           onAjouterElement={ajouterElement}
           onOrigine={() => {
-            const r = lireExterieur(maquette.exterieur);
+            const r = exterieurDOrigine(maquette);
             changerExterieur(r, "Extérieur d'origine rétabli.");
             ecrireExterieur(visiteId, null);
           }}

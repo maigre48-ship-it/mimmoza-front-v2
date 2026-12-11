@@ -11,7 +11,7 @@
 // La toiture couvre l'emprise du niveau le plus haut (rectangle orienté) : sur un plan en L, elle est simplifiée.
 // =============================================================================
 
-import { cadre, dansPolygone, estExterieure, type Maquette, type Pt } from "./modele";
+import { aire, cadre, dansPolygone, estExterieure, type Maquette, type Pt } from "./modele";
 import type { FinitionMur } from "./finitions";
 import { contourPlace, lireParcelle, type ReglageParcelle } from "./parcelle";
 
@@ -111,6 +111,20 @@ export const EXTERIEUR_DEFAUT: ReglagesExterieur = {
   toit: "2pans", couverture: "tuile", pente_deg: 35, faitageLong: true,
   terrain: "aucun", jardin_m: 6, parcelle: null, limite: "haie", parcelleChoisie: false,
 };
+
+/** Emprise (m²) au-delà de laquelle le toit proposé d'office est un toit-terrasse (immeubles, bureaux, plateaux). */
+export const EMPRISE_TOIT_TERRASSE_M2 = 250;
+
+/**
+ * Réglages d'origine d'une maquette : ceux du fichier, sinon les réglages par défaut — avec un toit-terrasse d'office
+ * pour une grande emprise (un 2 pans sur 2 000 m² ferait un toit de 20 m de haut).
+ */
+export function exterieurDOrigine(m: Pick<Maquette, "exterieur" | "pieces" | "niveaux">): ReglagesExterieur {
+  if (m.exterieur) return lireExterieur(m.exterieur);
+  const haut = [...m.niveaux].sort((a, b) => b.niveau - a.niveau)[0];
+  const emprise = haut ? m.pieces.filter((p) => p.niveau === haut.niveau && !estExterieure(p)).reduce((s, p) => s + aire(p.polygone_m), 0) : 0;
+  return emprise > EMPRISE_TOIT_TERRASSE_M2 ? { ...EXTERIEUR_DEFAUT, toit: "plat" } : EXTERIEUR_DEFAUT;
+}
 
 const FACADE_PAR_ID = new Map(FACADES.map((f) => [f.id, f]));
 export const facadeParId = (id: string | null | undefined): FinitionFacade | undefined => (id ? FACADE_PAR_ID.get(id) : undefined);
@@ -249,7 +263,9 @@ export function cadresToit(m: Pick<Maquette, "pieces" | "murs" | "dalles" | "niv
   const versLoc = ([x, y]: Pt): Pt => [(x - c0.cx) * c + (y - c0.cy) * s, -(x - c0.cx) * s + (y - c0.cy) * c];
   const locaux = polys.map((p) => p.map(versLoc));
   const [u0, v0, u1, v1] = cadre(locaux.flat());
-  const pas = 0.25;
+  // Grille de 25 cm, élargie pour les grandes emprises (immeubles, bureaux) : 40 000 cellules au plus. Avant, une
+  // grande emprise retombait sur UN rectangle couvrant tout (cours et patios compris) : « énorme masse » de toiture.
+  const pas = Math.max(0.25, Math.sqrt(((u1 - u0) * (v1 - v0)) / 40000));
   const nu = Math.max(1, Math.round((u1 - u0) / pas));
   const nv = Math.max(1, Math.round((v1 - v0) / pas));
   if (nu * nv > 40000) return [c0];
@@ -272,7 +288,7 @@ export function cadresToit(m: Pick<Maquette, "pieces" | "murs" | "dalles" | "niv
   const pris = plein.map((r) => r.map(() => false));
   const ailes: CadreToit[] = [];
   let couvert = 0;
-  for (let k = 0; k < 3 && couvert < 0.95 * total; k++) {
+  for (let k = 0; k < 4 && couvert < 0.95 * total; k++) {
     // Plus grand rectangle de cellules pleines (non encore couvertes de préférence) : histogrammes ligne par ligne.
     let meilleur = { aire: 0, i0: 0, j0: 0, i1: 0, j1: 0, utile: 0 };
     const hauteur = new Array<number>(nu).fill(0);

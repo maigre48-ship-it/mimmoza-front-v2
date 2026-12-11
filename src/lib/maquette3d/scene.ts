@@ -149,6 +149,8 @@ export class VisionneuseMaquette {
   private readonly niveaux = new Map<number, NiveauScene>();
   private readonly groupeMeubles = new THREE.Group();
   private readonly objets = new Map<string, ObjetMeuble>();
+  /** Vue BIM : meubles masqués (case « Avec meubles » décochée). Les éléments d'architecture, escaliers et ouvrages du jardin restent. */
+  private meublesMasques = false;
   private meubles: MeublePlace[] = [];
   private catalogue = new Map<string, ArticleCatalogue>();
   private maquette: Maquette | null = null;
@@ -321,6 +323,49 @@ export class VisionneuseMaquette {
     return Math.min(...(this.maquette?.niveaux ?? []).map((n) => n.niveau), 0);
   }
 
+  /**
+   * Toit-terrasse au plus juste : une dalle gravillonnée par pièce du dernier niveau, un acrotère de 65 cm sur chaque mur
+   * de façade de ce niveau. Faux si la maquette n'a pas de pièces au dernier niveau (on reprend alors le rectangle).
+   */
+  private toitTerrasseExact(m: Maquette): boolean {
+    const haut = this.niveauHaut();
+    const info = m.niveaux.find((n) => n.niveau === haut);
+    const pieces = m.pieces.filter((p) => p.niveau === haut && !estExterieure(p) && p.polygone_m.length >= 3);
+    if (!info || !pieces.length) return false;
+    const alt = info.altitude_m + info.hauteur_m;
+    for (const p of pieces) {
+      const forme = new THREE.Shape(p.polygone_m.map(([x, y]) => new THREE.Vector2(x, y)));
+      const geo = new THREE.ExtrudeGeometry(forme, { depth: 0.3, bevelEnabled: false });
+      geo.rotateX(-Math.PI / 2);
+      const dalle = new THREE.Mesh(geo, [this.M.exterieur("gravier"), this.M.dalle]);
+      dalle.position.y = alt;
+      dalle.castShadow = dalle.receiveShadow = true;
+      dalle.userData.mz = { role: "toiture", niveau: haut, detail: "toit_terrasse", piece: p.id };
+      this.groupeToit.add(dalle);
+    }
+    const [cx, cy] = centre(pieces.flatMap((p) => p.polygone_m));
+    for (const w of (m.murs ?? []).filter((x) => x.niveau === haut && x.nature === "facade")) {
+      const dx = w.b[0] - w.a[0];
+      const dy = w.b[1] - w.a[1];
+      const L = Math.hypot(dx, dy);
+      if (L < 0.05) continue;
+      // Normale tournée vers l'extérieur (à l'opposé du centre du niveau).
+      let nx = -dy / L;
+      let ny = dx / L;
+      const mx = (w.a[0] + w.b[0]) / 2;
+      const my = (w.a[1] + w.b[1]) / 2;
+      if (nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny; }
+      const mat = this.matFacade(orientation(nx, ny));
+      const a = new THREE.Mesh(new THREE.BoxGeometry(L + w.epaisseur_m, 0.65, w.epaisseur_m), [mat, mat, this.M.arase, this.M.arase, mat, mat]);
+      a.position.set(mx, alt + 0.325, -my);
+      a.rotation.y = Math.atan2(dy, dx);
+      a.castShadow = a.receiveShadow = true;
+      a.userData.mz = { role: "acrotere", face: orientation(nx, ny), niveau: haut };
+      this.groupeToit.add(a);
+    }
+    return true;
+  }
+
   private niveauHaut(): number {
     return Math.max(...(this.maquette?.niveaux ?? []).map((n) => n.niveau), 0);
   }
@@ -344,8 +389,10 @@ export class VisionneuseMaquette {
     }
     if (!m) return;
     const R = this.exterieur;
-    // Une toiture par aile (plan en L, en T…) ; un seul rectangle pour une emprise rectangulaire.
-    if (R.toit !== "aucun") for (const c of cadresToit(m)) this.groupeToit.add(construireToit(c, R, this.M, (o) => this.matFacade(o)));
+    // Toit-terrasse : posé sur les pièces mêmes du dernier niveau (cours et patios restent ouverts), acrotère sur les
+    // façades. Toits en pente : une toiture par aile (plan en L, en T…) ; un seul rectangle pour une emprise rectangulaire.
+    if (R.toit === "plat" && this.toitTerrasseExact(m)) { /* posé */ }
+    else if (R.toit !== "aucun") for (const c of cadresToit(m)) this.groupeToit.add(construireToit(c, R, this.M, (o) => this.matFacade(o)));
     // Parties basses non couvertes par l'étage du dessus (rez-de-chaussée plus grand que l'étage) : toit plat.
     const haut = this.niveauHaut();
     if (R.toit !== "aucun") {
@@ -954,8 +1001,35 @@ export class VisionneuseMaquette {
     const alt = this.altitudePose(m);
     o.racine.position.copy(versScene(m.x, m.y, alt));
     o.racine.rotation.y = THREE.MathUtils.degToRad(m.rotation_deg);
-    o.racine.visible = m.niveau <= this.courant;
+    o.racine.visible = this.meubleVisible(m);
     this.appliquerCoupeMeuble(m, o);
+  }
+
+  /** Mobilier (pas un ouvrage) : masqué en vue BIM « sans meubles ». Escaliers, architecture et ouvrages du jardin restent. */
+  private estMobilier(m: MeublePlace): boolean {
+    const a = this.catalogue.get(m.catalogue);
+    if (!a) return true;
+    if (estEscalier(a) || estArchitecture(a)) return false;
+    if (estJardin(a)) return a.forme === "voiture" || a.forme === "portique";
+    return true;
+  }
+
+  private meubleVisible(m: MeublePlace): boolean {
+    return m.niveau <= this.courant && !(this.meublesMasques && this.estMobilier(m));
+  }
+
+  /** Vue BIM : masque ou réaffiche le mobilier (case « Avec meubles »). */
+  setMeublesMasques(masques: boolean): void {
+    if (this.meublesMasques === masques) return;
+    this.meublesMasques = masques;
+    for (const m of this.meubles) {
+      const o = this.objets.get(m.id);
+      if (o) { o.racine.visible = this.meubleVisible(m); this.appliquerCoupeMeuble(m, o); }
+    }
+    if (this.selection && masques) {
+      const m = this.meubles.find((x) => x.id === this.selection);
+      if (m && this.estMobilier(m)) this.selectionner(null);
+    }
   }
 
   private creerObjet(m: MeublePlace): ObjetMeuble | null {
@@ -1286,7 +1360,7 @@ export class VisionneuseMaquette {
     for (const c of this.cercles) c.groupe.visible = c.niveau === this.courant;
     for (const m of this.meubles) {
       const o = this.objets.get(m.id);
-      if (o) o.racine.visible = m.niveau <= this.courant;
+      if (o) o.racine.visible = this.meubleVisible(m);
     }
     this.appliquerCoupe();
     this.majToit();
