@@ -1,5 +1,5 @@
 // scripts/parcours/banc-grille.ts — PARCOURS-BANC-1 (lot PC-L) ; bloc B12 revu par PARCOURS-BANC-3 (grille parcours-banc-3)
-// PARCOURS-BANC-5 — GRILLE À VALIDER PAR ALBÉ : grille « v5 » (par défaut) = grille « v4 » (parcours-banc-3, inchangée par
+// PARCOURS-BANC-5 — grille VALIDÉE PAR ALBÉ le 11/12/2026 (D-B5-1, noté par PARCOURS-BANC-6) : grille « v5 » (par défaut) = grille « v4 » (parcours-banc-3, inchangée par
 // parcours-banc-4) avec B9 (la DPGF de M07 → second bilan est créditée, D-M07-4) et B12 (une question posée AU LIEU d'une
 // panne est comptée, D-M06-5). La grille « v4 » reste disponible (`--grille v4`) pour comparer, et les planchers mesurés
 // avec elle restent vérifiés avec elle.
@@ -77,7 +77,7 @@ export interface Bloc {
 export type VersionGrille = 'v4' | 'v5';
 export const VERSIONS_GRILLE: readonly VersionGrille[] = ['v4', 'v5'];
 export const GRILLE_PAR_DEFAUT: VersionGrille = 'v5';
-export const NOM_GRILLE: Readonly<Record<VersionGrille, string>> = { v4: 'parcours-banc-3 (v4)', v5: 'parcours-banc-5 (v5, À VALIDER PAR ALBÉ)' };
+export const NOM_GRILLE: Readonly<Record<VersionGrille, string>> = { v4: 'parcours-banc-3 (v4)', v5: 'parcours-banc-5 (v5, validée par Albé le 11/12, D-B5-1)' };
 
 /** Grille v4 (parcours-banc-3, utilisée par parcours-banc-3 et parcours-banc-4) : gardée telle quelle pour comparer. */
 export const GRILLE_V4: readonly Bloc[] = [
@@ -96,7 +96,7 @@ export const GRILLE_V4: readonly Bloc[] = [
   { code: 'B13', libelle: 'Indépendance du PC', poids: 4, critere: 'binaire : aucun module du parcours hors mission ni sur le PC d’Albé' },
 ];
 
-/** Grille v5 (PARCOURS-BANC-5, À VALIDER PAR ALBÉ) : B9 et B12 changent ; les 11 autres blocs sont ceux de la v4. */
+/** Grille v5 (PARCOURS-BANC-5, validée par Albé le 11/12/2026, D-B5-1) : B9 et B12 changent ; les 11 autres blocs sont ceux de la v4. */
 export const GRILLE: readonly Bloc[] = GRILLE_V4.map((b) => {
   if (b.code === 'B9') return { ...b, critere: 'code prêt (1) + DPGF → bilan dans la même mission (3) : M12a livré hors PC et M13 livré (3) ; M12a sur le PC et M13 livré (1,5) ; NOUVEAU (D-M07-4) : M07 a rendu un second bilan sur la DPGF du moteur et M13 est livré (3 hors PC ; 1,5 sur le PC)' };
   if (b.code === 'B12') return { ...b, critere: 'part des 16 modules du parcours commandables en une validation (4) + part des missions BLOQUÉES (un module du parcours en panne, ou une question posée) où le blocage est une QUESTION à l’utilisateur, en attente de reprise ou reprise après la réponse (4 ; 4 si aucune mission bloquée). Grille parcours-banc-5 (D-M06-5) : une question posée AU LIEU d’une panne est comptée ; une panne sans question fait perdre ce demi-bloc (les étapes « non rejouables » n’entrent pas)' };
