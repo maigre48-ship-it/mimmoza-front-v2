@@ -139,6 +139,26 @@ for (let i = 1; i <= 20; i++) CP_TO_ARR["750" + String(i).padStart(2, "0")] = "7
 for (let i = 1; i <= 9; i++) CP_TO_ARR["6900" + i] = "6938" + i;
 for (let i = 1; i <= 16; i++) CP_TO_ARR["130" + String(i).padStart(2, "0")] = "132" + String(i).padStart(2, "0");
 
+/**
+ * PARCOURS-INTEGRATION-1 (2 d) — code d'ARRONDISSEMENT déjà connu (Paris / Lyon / Marseille).
+ * INTERRUPTEUR : DVF_ARRONDISSEMENT_FOURNI=actif (ÉTEINT par défaut : rien ne change). Allumé : quand la commune reçue est
+ * une ville à arrondissements et que l'identifiant de parcelle (`parcel_id`, IDU) commence par un arrondissement de
+ * CETTE ville, ce code est pris tel quel (plus besoin de la BAN inverse ni d'un point). Un code d'arrondissement reçu
+ * directement dans `commune_insee` était déjà accepté (inchangé). Pure.
+ */
+export const INTERRUPTEUR_DVF_ARRONDISSEMENT = "DVF_ARRONDISSEMENT_FOURNI";
+const PLAGES_ARR: Record<string, [number, number]> = { "75056": [75101, 75120], "69123": [69381, 69389], "13055": [13201, 13216] };
+export function arrondissementFourni(
+  communeCode: string | null, parcelId: string | null,
+  lire: (k: string) => string | undefined = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : undefined),
+): string | null {
+  if (lire(INTERRUPTEUR_DVF_ARRONDISSEMENT) !== "actif" || !communeCode || !parcelId) return null;
+  const plage = PLAGES_ARR[communeCode];
+  if (!plage) return null;
+  const n = Number(/^\d{5}/.exec(parcelId)?.[0] ?? NaN);
+  return Number.isInteger(n) && n >= plage[0] && n <= plage[1] ? String(n) : null;
+}
+
 async function communeFromLatLon(lat: number, lon: number): Promise<string | null> {
   // 1) geo.api (rattachement officiel à la commune)
   try {
@@ -389,6 +409,9 @@ export async function getDvfComparables(input: {
     const c = await geocodeCommuneCenter(communeCode);
     if (c) { lat = c.lat; lon = c.lon; pointSource = "commune"; }
   }
+
+  // PARCOURS-INTEGRATION-1 (2 d, interrupteur éteint par défaut) : arrondissement lu dans l'IDU de la parcelle.
+  communeCode = arrondissementFourni(communeCode, safeStr(input.parcel_id)) ?? communeCode;
 
   const params = {
     lat, lon, commune_insee: communeCode, radius_km, horizon_months, type_local, point_source: pointSource,

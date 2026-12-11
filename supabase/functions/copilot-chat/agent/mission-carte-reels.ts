@@ -2,7 +2,8 @@
 // =============================================================================
 // MISSION-CARTE-2 — Exécutants RÉELS des modules disponibles de la mission à la carte, branchés sur les moteurs
 // EXISTANTS (aucun nouveau calcul métier, aucune donnée inventée) :
-//   M01 Identification foncière  → get_parcelle_depuis_adresse (BAN + API Carto cadastre)
+//   M01 Identification foncière  → get_parcelle_depuis_adresse (BAN + API Carto cadastre) ; PARCOURS-MISSION-1 : ou,
+//                                  pour une référence cadastrale, API Carto cadastre directement (parcelle-cadastrale.ts)
 //   M03 Urbanisme et PLU         → synthese_urbanisme (URBA-1/2/3, bloc « contraintes réglementaires », jamais « conforme »)
 //   M04 Risques                  → get_risks_georisques (Géorisques, point cadastral vérifié)
 //   M05 Étude de marché          → get_dvf_comparables (étude DVF MARCHE-1/2, bloc « étude de marché »)
@@ -33,8 +34,20 @@ import { MODULES_DOCUMENTS, executeursDocuments } from './mission-carte-document
 // BANQUE-DECLENCHEMENT-1 phase 2 : prix du neuf « élargir puis demander », terrain déjà bâti.
 import {
   TEXTE_TERRAIN_BATI, brochureSurTerrainBati, ligneBati, lireBatiParcelle, prealableM13, terrainBati, type BatiParcelle, type PrixNeufRetenu,
+  // PARCOURS-MISSION-1 (PC-C) : hauteur / niveaux saisis quand le PLU ne les donne pas.
+  MENTION_SAISI, prealableM06, type ProgrammeHauteurSaisie,
+  // PARCOURS-INTEGRATION-2 : programme tiré d'une hauteur / de niveaux LUS au règlement (chiffres de M03).
+  MENTION_LU, type ProgrammeHauteurLue,
+  // MISSION-M06-1 (interrupteur COPILOT_MISSION_M06_QUESTION, éteint par défaut) : aucune règle chiffrée lue.
+  MENTION_DECLARE, TEXTE_M03_A_COMPLETER, m06QuestionActif, type ProgrammeReglesDeclarees,
 } from './mission-carte-saisie.ts';
+// PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut) : chiffres lus et contrôle du programme.
+import { urbaChiffresActif } from './urbanisme.ts';
+import { blocControleGabarit, chiffresDeDonnees, controlerAvecChiffres, markdownControle } from '../../_shared/urbanisme/raccordementChiffres.ts';
+import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/enveloppe.ts';
 import type { Prealable } from '../../_shared/mission-carte/execution.ts';
+// PARCOURS-MISSION-1 (PC-A) : M01 par référence cadastrale (IDU ou « section AI n° 2 à Ascain »), API Carto cadastre.
+import { chercherReseau, inseeDeLaParcelle, lireReferenceCadastrale, resoudreReferenceCadastrale, type Chercher } from '../../_shared/mission-carte/parcelle-cadastrale.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
 export interface SortieOutilChat { status: string; source?: string; message?: string; data?: Record<string, unknown> }
@@ -102,16 +115,21 @@ const foncierDe = (c: ContexteExecution): Foncier => {
 };
 const refParcelle = (f: Foncier) => ({ cadastral_ref: f.idu, parcel_id: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}), ...(f.code_insee ? { code_insee: f.code_insee } : {}) });
 
-function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: string) => Promise<BatiParcelle | null>): Executeur {
+function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: string) => Promise<BatiParcelle | null>, chercher?: Chercher): Executeur {
   return async () => {
     if (!adresse) throw new PanneModule('aucune adresse de terrain dans la mission');
-    const s = await appeler('get_parcelle_depuis_adresse', { adresse });
-    if (s.status !== 'ok') throw new PanneModule(echec(s, 'adresse non résolue'));
+    // PARCOURS-MISSION-1 (PC-A) : référence cadastrale (IDU 14 caractères, « section AI n° 2 à Ascain ») → API Carto
+    // cadastre, sans passer par le géocodeur (qui rendait 0 résultat). Sans `chercher` (tests d'avant) : comme avant.
+    const ref = chercher ? lireReferenceCadastrale(adresse) : null;
+    const s: SortieOutilChat = ref ? await resoudreReferenceCadastrale(ref, chercher!) : await appeler('get_parcelle_depuis_adresse', { adresse });
+    if (s.status !== 'ok') throw new PanneModule(echec(s, ref ? 'référence cadastrale non résolue' : 'adresse non résolue'));
     const d = obj(s.data), a = obj(d.adresse), p = obj(d.parcelle), u = obj(d.a_utiliser_ensuite);
     const idu = tx(p.idu, 20)?.toUpperCase() ?? null;
     if (!idu || !RE_IDU.test(idu)) throw new PanneModule('aucune parcelle cadastrale identifiée à cette adresse');
     const f: Foncier = {
-      idu, lat: nb(u.lat), lng: nb(u.lng), code_insee: tx(u.code_insee, 5) ?? tx(p.code_insee, 5), contenance_m2: nb(p.contenance_m2),
+      // PARCOURS-MISSION-1 : Paris / Lyon / Marseille — API Carto rend la commune entière (69123) ; l'arrondissement de
+      // l'IDU (69383) est transmis à DVF, aux risques et au bilan (table ARRONDISSEMENTS_PLM, INSEE).
+      idu, lat: nb(u.lat), lng: nb(u.lng), code_insee: inseeDeLaParcelle(tx(u.code_insee, 5) ?? tx(p.code_insee, 5), idu), contenance_m2: nb(p.contenance_m2),
       commune: tx(a.commune, 120), adresse: tx(a.libelle, 200) ?? adresse,
     };
     const score = nb(a.score_confiance);
@@ -119,7 +137,9 @@ function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: str
     const bati = lireBati ? await lireBati(idu) : undefined;
     const md = [
       '### Identification foncière',
-      `- Adresse retenue : ${f.adresse}${score !== null ? ` (géocodage ${tx(a.precision, 40) ?? ''}, confiance ${score} %)` : ''}`,
+      ref
+        ? `- Terrain désigné par sa référence cadastrale : « ${adresse.slice(0, 120)} » (aucune adresse postale géocodée)`
+        : `- Adresse retenue : ${f.adresse}${score !== null ? ` (géocodage ${tx(a.precision, 40) ?? ''}, confiance ${score} %)` : ''}`,
       `- Parcelle cadastrale : \`${idu}\`${tx(p.section, 4) ? ` (section ${tx(p.section, 4)}, n° ${tx(p.numero, 6) ?? '?'})` : ''}`,
       f.contenance_m2 !== null ? `- Contenance cadastrale : ${m2(f.contenance_m2)}` : '- Contenance cadastrale : non publiée',
       f.commune ? `- Commune : ${f.commune}${f.code_insee ? ` (INSEE ${f.code_insee})` : ''}` : '',
@@ -129,12 +149,52 @@ function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: str
     ].filter(Boolean).join('\n');
     return {
       blocs: [texte(md, `Parcelle ${idu} identifiée.`)], artefacts: [`parcelle:${idu}`],
-      donnees: { ...f, ...(bati !== undefined ? { bati, terrain_bati: terrainBati(bati) } : {}) },
+      donnees: { ...f, ...(ref ? { reference_cadastrale: true } : {}), ...(bati !== undefined ? { bati, terrain_bati: terrainBati(bati) } : {}) },
     };
   };
 }
 
-function m03(appeler: AppelerOutil): Executeur {
+const fr2 = (v: number) => String(v).replace('.', ',');
+
+/**
+ * MISSION-M06-1 : M03 n'a lu AUCUNE règle chiffrée (aucune règle extraite avec une valeur, aucune enveloppe chiffrée,
+ * aucun chiffre lu par la lecture complémentaire). null si au moins une valeur est lue. Pur.
+ */
+export function aucuneRegleChiffree(d: Record<string, unknown>, chiffres: boolean): { motif: string; graphiques: string[]; rnu_statut?: string; rnu_secteur?: string; rnu_explication?: string } | null {
+  const e = obj(d.enveloppe);
+  const regles = (Array.isArray(d.regles) ? d.regles : []).map(obj).filter((r) => nb(r.valeur) !== null);
+  const ch = chiffres ? chiffresDeDonnees(d.chiffres) : null;
+  const chLu = ch ? (['hauteur_max_m', 'niveaux_max', 'emprise_max_pct', 'recul_voie_m', 'recul_limites_m', 'cos', 'pleine_terre_pct'] as const).some((k) => ch[k] !== null) : false;
+  if (regles.length || chLu || ['emprise_max_m2', 'hauteur_max_m', 'niveaux', 'surface_plancher_brute_m2'].some((k) => nb(e[k]) !== null)) return null;
+  const lecture = obj(d.lecture_reglement);
+  const regime = tx(d.regime, 40);
+  const msg = tx(lecture.message, 160)?.replace(/[.\s]+$/, '') ?? null;
+  const motif = regime === 'rnu' ? 'commune au règlement national d’urbanisme (RNU) ou sans document publié : aucun règlement local lu, les règles nationales ne sont pas chiffrées par Mimmoza'
+    : regime === 'carte_communale' ? 'carte communale : zonage seul, règles nationales (RNU) non chiffrées par Mimmoza'
+    : lecture.statut === 'zonage_seul' ? `règlement écrit non lu${msg ? ` — ${msg}` : ''}`
+    : lecture.statut === 'aucun_document' ? `aucun document d’urbanisme lu${msg ? ` — ${msg}` : ''}`
+    : 'aucune valeur chiffrée extraite du règlement';
+  const graphiques = (Array.isArray(d.contraintes_graphiques) ? d.contraintes_graphiques : []).map(obj)
+    .filter((g) => g.statut === 'valeur_lue' && nb(obj(g.valeur).valeur) !== null)
+    .map((g) => `${tx(g.libelle, 60) ?? 'valeur'} : ${tx(obj(g.valeur).extrait, 30) ?? tx(g.texte, 30) ?? ''} (${fr2(nb(obj(g.valeur).valeur)!)} ${tx(obj(g.valeur).unite, 20) ?? ''}), ${tx(g.source, 90) ?? 'document graphique'}`.replace(/\s+/g, ' '))
+    .slice(0, 3);
+  return { motif, graphiques, ...secteurRnu(d) };
+}
+
+/**
+ * MISSION-M06-1 — point d'accroche de `synthese.rnu` (branche urba-rnu-1, interrupteur COPILOT_URBA_RNU ; absent ici
+ * tant qu'elle n'est pas fusionnée : rien n'est lu). Rend le statut de constructibilité et le secteur de carte communale.
+ */
+export function secteurRnu(d: Record<string, unknown>): { rnu_statut?: string; rnu_secteur?: string; rnu_explication?: string } {
+  const c = obj(obj(d.rnu).constructibilite);
+  const statut = tx(c.statut, 60);
+  if (!statut) return {};
+  const s = obj((Array.isArray(obj(c.secteur).secteurs) ? obj(c.secteur).secteurs as unknown[] : [])[0]);
+  const secteur = [tx(s.libelle, 30), tx(s.typesect, 4) ? `TYPESECT ${tx(s.typesect, 4)}` : null].filter(Boolean).join(', ');
+  return { rnu_statut: statut, ...(secteur ? { rnu_secteur: secteur } : {}), ...(tx(c.explication, 300) ? { rnu_explication: tx(c.explication, 300)! } : {}) };
+}
+
+function m03(appeler: AppelerOutil, chiffres = false, question = false): Executeur {
   return async (c) => {
     const f = foncierDe(c);
     const s = await appeler('synthese_urbanisme', { cadastral_ref: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}) });
@@ -146,14 +206,29 @@ function m03(appeler: AppelerOutil): Executeur {
     // les points non calculés sont alors listés dans le programme). Jamais de SDP sur une seule des deux règles.
     const sdp = (e.statut === 'calculee' || e.statut === 'partielle') && nb(e.emprise_max_m2) !== null && nb(e.hauteur_max_m) !== null
       ? nb(e.surface_plancher_brute_m2) : null;
+    // MISSION-M06-1 (interrupteur éteint : null) : livrable produit, mais vide de règles chiffrées → dit « à compléter ».
+    const vide = question ? aucuneRegleChiffree(d, chiffres) : null;
+    const blocVide = vide ? [texte([
+      `### ${TEXTE_M03_A_COMPLETER}`,
+      `**${TEXTE_M03_A_COMPLETER}.** La synthèse ci-dessus est produite, mais Mimmoza n’y a lu aucune règle chiffrée (hauteur, emprise, reculs) : ${vide.motif}.`,
+      vide.graphiques.length ? `\nValeur(s) lue(s) au document graphique, non reprises dans un calcul : ${vide.graphiques.join(' ; ')}.` : '',
+      `\nAucune hauteur ni emprise n’est supposée. Le programme (M06) vous demandera la hauteur (ou le nombre de niveaux) et l’emprise maximale lues dans votre règlement ; vos valeurs seront marquées « ${MENTION_DECLARE} ».`,
+    ].filter(Boolean).join('\n'), `${TEXTE_M03_A_COMPLETER} (${vide.motif.slice(0, 120)}).`)] : [];
     return {
-      blocs: [...blocs, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
+      blocs: [...blocs, ...blocVide, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
       artefacts: [`synthese_urbanisme:${f.idu}:${tx(d.date_consultation, 40) ?? 'sans-date'}`],
       donnees: {
         statut_global: tx(d.statut_global, 60), zone: tx(obj(d.zone).code, 40), sdp_brute_m2: sdp, enveloppe_statut: tx(e.statut, 20),
         niveaux: nb(e.niveaux), emprise_max_m2: nb(e.emprise_max_m2), surface_terrain_m2: nb(e.surface_terrain_m2),
+        // PARCOURS-MISSION-1 (PC-C) : hauteur lue (null = non lue → M06 peut la demander à l'utilisateur).
+        hauteur_max_m: nb(e.hauteur_max_m),
         limites: Array.isArray(e.explications) ? (e.explications as unknown[]).map((x) => tx(x, 300)).filter(Boolean).slice(0, 4) : [],
         manquants: Array.isArray(e.manquants) ? (e.manquants as unknown[]).map((x) => tx(x, 200)).filter(Boolean).slice(0, 6) : [],
+        // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES) : valeurs LUES (article, page) et `non_chiffres`.
+        ...(chiffres && chiffresDeDonnees(d.chiffres) ? { chiffres: d.chiffres } : {}),
+        // MISSION-M06-1 : état transmis aux modules suivants (M06 pose sa question, M13 / M17 le rappellent).
+        ...(vide ? { a_completer: true, regles_chiffrees_lues: 0, motif_a_completer: vide.motif, valeurs_graphiques: vide.graphiques,
+          ...(vide.rnu_statut ? { rnu_statut: vide.rnu_statut, ...(vide.rnu_secteur ? { rnu_secteur: vide.rnu_secteur } : {}), ...(vide.rnu_explication ? { rnu_explication: vide.rnu_explication } : {}) } : {}) } : {}),
       },
     };
   };
@@ -215,11 +290,62 @@ function m05(appeler: AppelerOutil): Executeur {
   };
 }
 
-function m06(): Executeur {
+/**
+ * PARCOURS-INTEGRATION-1 (2 e) — interrupteur COPILOT_MISSION_PLAFOND_SAISI=actif (ÉTEINT par défaut). Allumé : quand la
+ * SDP vient d'une hauteur / de niveaux SAISIS (Lyon : PLU sans hauteur lue), M06 la présente comme le PLAFOND THÉORIQUE
+ * « emprise × niveaux » qu'elle est, avec « au plus N logements », jamais comme un programme. Éteint : texte d'avant.
+ */
+export function plafondSaisiActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
+  return lire('COPILOT_MISSION_PLAFOND_SAISI') === 'actif';
+}
+
+/**
+ * MISSION-M06-1 : programme tiré des règles DÉCLARÉES par l'utilisateur (aucune règle chiffrée lue par Mimmoza). Même
+ * moteur que M06 (SDP → SHAB → logements) ; présenté comme un plafond, valeurs marquées « déclarées, non vérifiées ».
+ */
+function m06Declare(c: ContexteExecution, f: Foncier, u: Record<string, unknown>, d: ProgrammeReglesDeclarees): ResultatModule {
+  const r = entreesDepuisProgramme({ sdpM2: d.sdp_m2, foncierEur: null });
+  const p = r.programme;
+  const hyps = r.hypotheses.filter((h) => h.cle === 'ratioShabSdp' || h.cle === 'surfaceMoyenneLogementM2');
+  const m01d = obj(c.livres.get('M01')?.donnees);
+  const bati = m01d.terrain_bati === true ? obj(m01d.bati) : null;
+  const md = [
+    `### Programme et faisabilité — règles ${MENTION_DECLARE}`,
+    bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
+    `> **Synthèse d’urbanisme (M03) : aucune règle chiffrée lue, à compléter**${d.motif_m03 ? ` (${d.motif_m03})` : ''}. Hauteur et emprise ci-dessous **${MENTION_DECLARE}** : à vérifier au règlement applicable (parcelle \`${f.idu}\`${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
+    '| Indicateur | Valeur | Formule |\n|---|---|---|',
+    `| Emprise au sol maximale | ${m2(d.emprise_m2)} | ${d.emprise_lu} — **${MENTION_DECLARE}** |`,
+    `| Hauteur / niveaux | ${d.niveaux} niveau(x) | ${d.hauteur_lu} — **${MENTION_DECLARE}** |`,
+    `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | emprise (${m2(d.emprise_m2)}) × ${d.niveaux} niveau(x) |`,
+    `| Surface habitable vendable (SHAB) | ${m2(p.shab_m2)} | SDP × ${String(p.ratio_shab_sdp).replace('.', ',')} |`,
+    `| Logements | au plus ${p.logements} | ⌊SHAB ÷ ${String(p.surface_moyenne_logement_m2).replace('.', ',')} m²⌋ |`,
+    `\n**À lire comme un plafond** : emprise × niveaux ${MENTION_DECLARE}, soit **au plus ${p.logements} logements** ; les règles non lues (reculs, prospects, pleine terre, stationnement, servitudes) peuvent le réduire fortement. Ce n’est ni un programme ni un projet dessiné.`,
+    hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${h.source}`).join('\n')}` : '',
+    `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
+  ].filter(Boolean).join('\n');
+  return {
+    blocs: [texte(md, `Plafond théorique avec des règles ${MENTION_DECLARE} : ${m2(p.sdp_m2)} de SDP, au plus ${p.logements} logements — pas un programme.`)],
+    artefacts: [`programme:${f.idu}:${Math.round(p.sdp_m2)}`],
+    donnees: {
+      sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, ...(bati ? { terrain_bati: true } : {}),
+      regles_declarees: true, mention_regles: MENTION_DECLARE, niveaux_declares: d.niveaux, hauteur_declaree_m: d.hauteur_m, emprise_declaree_m2: d.emprise_m2,
+      source_sdp: d.source, plafond_theorique: true, logements_au_plus: p.logements, m03_a_completer: true,
+    },
+  };
+}
+
+function m06(plafondSaisi = false, chiffres = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const u = obj(c.livres.get('M03')?.donnees);
-    const sdp = nb(u.sdp_brute_m2);
+    // MISSION-M06-1 : règles déclarées (préalable, interrupteur COPILOT_MISSION_M06_QUESTION ; éteint : jamais présent).
+    const declare = (c.prealable?.programme_declare ?? null) as ProgrammeReglesDeclarees | null;
+    if (declare) return m06Declare(c, f, u, declare);
+    // PARCOURS-MISSION-1 (PC-C) : programme tiré d'une hauteur / d'un nombre de niveaux SAISIS (préalable de M06).
+    const saisi = (c.prealable?.programme_saisi ?? null) as ProgrammeHauteurSaisie | null;
+    // PARCOURS-INTEGRATION-2 : programme tiré d'une hauteur / de niveaux LUS (préalable, interrupteur COPILOT_URBA_CHIFFRES).
+    const lue = (!saisi && chiffres ? c.prealable?.programme_lu ?? null : null) as ProgrammeHauteurLue | null;
+    const sdp = saisi ? saisi.sdp_m2 : lue ? lue.sdp_m2 : nb(u.sdp_brute_m2);
     if (sdp === null || sdp <= 0) {
       const manque = (Array.isArray(u.manquants) ? (u.manquants as string[]) : []).slice(0, 3).join(' ; ');
       throw new PanneModule(`enveloppe constructible non calculée par la synthèse d’urbanisme${manque ? ` (${manque})` : ''} : aucun programme sans règle chiffrée`);
@@ -231,24 +357,54 @@ function m06(): Executeur {
     // Phase 2 : parcelle déjà bâtie (lue par M01) → le plafond n'est PAS un projet (813 logements sur une résidence existante).
     const m01 = obj(c.livres.get('M01')?.donnees);
     const bati = m01.terrain_bati === true ? obj(m01.bati) : null;
+    // PARCOURS-INTEGRATION-1 (2 e) : hauteur saisie + interrupteur → plafond « emprise × niveaux », logements « au plus ».
+    const plafond = Boolean(saisi) && plafondSaisi;
+    // PARCOURS-INTEGRATION-2 : contrôle du programme (niveaux × 3 m, emprise) contre les valeurs LUES ; jamais corrigé.
+    const ch = chiffres ? chiffresDeDonnees(u.chiffres) : null;
+    const nvProg = saisi ? saisi.niveaux : lue ? lue.niveaux : nb(u.niveaux);
+    const empProg = saisi ? saisi.emprise_m2 : lue ? lue.emprise_m2 : nb(u.emprise_max_m2);
+    const controle = ch ? controlerAvecChiffres(ch, {
+      ...(nvProg !== null ? { niveaux: nvProg, hauteur_par_niveau_m: HAUTEUR_ETAGE_M } : {}),
+      ...(empProg !== null ? { emprise_m2: empProg } : {}), ...(nb(u.surface_terrain_m2) !== null ? { surface_terrain_m2: nb(u.surface_terrain_m2)! } : {}),
+      surface_plancher_m2: p.sdp_m2,
+    }) : null;
     const md = [
-      bati ? '### Programme et faisabilité — terrain bâti — plafond théorique, ne représente pas un projet' : '### Programme et faisabilité — plafond théorique',
+      bati ? '### Programme et faisabilité — terrain bâti — plafond théorique, ne représente pas un projet'
+        : plafond ? '### Plafond théorique d’emprise × niveaux — hauteur saisie, ce n’est pas un programme'
+        : '### Programme et faisabilité — plafond théorique',
       bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
       `Calculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (parcelle \`${f.idu}\`${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).`,
       '\n| Indicateur | Valeur | Formule |\n|---|---|---|',
-      `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | enveloppe de la synthèse${nb(u.niveaux) !== null ? ` (${nb(u.niveaux)} niveau(x))` : ''} |`,
+      saisi
+        ? `> **Hauteur ${MENTION_SAISI}** : ${saisi.lu}. Le règlement lu ne donne pas de hauteur maximale : à vérifier au PLU (article sur la hauteur des constructions).\n`
+        : lue ? `> **Hauteur ${MENTION_LU}** : ${lue.lu}. Valeur lue, indicative : à vérifier par un professionnel.\n` : '',
+      saisi
+        ? `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | emprise plafond de la synthèse (${m2(saisi.emprise_m2)}) × ${saisi.niveaux} niveau(x) — **${MENTION_SAISI}** |`
+        : lue ? `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | emprise plafond (${m2(lue.emprise_m2)}) × ${lue.niveaux} niveau(x) — **hauteur ${MENTION_LU}** (${lue.references.join(' ; ')}) |`
+        : `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | enveloppe de la synthèse${nb(u.niveaux) !== null ? ` (${nb(u.niveaux)} niveau(x))` : ''} |`,
       `| Surface habitable vendable (SHAB) | ${m2(p.shab_m2)} | SDP × ${String(p.ratio_shab_sdp).replace('.', ',')} |`,
-      `| Logements | ${p.logements} | ⌊SHAB ÷ ${String(p.surface_moyenne_logement_m2).replace('.', ',')} m²⌋ |`,
+      `| Logements | ${plafond ? `au plus ${p.logements}` : p.logements} | ⌊SHAB ÷ ${String(p.surface_moyenne_logement_m2).replace('.', ',')} m²⌋ |`,
+      plafond ? `\n**À lire comme un plafond** : emprise plafond (${m2(saisi!.emprise_m2)}) × ${saisi!.niveaux} niveau(x) saisis, soit **au plus ${p.logements} logements** ; les règles non lues (emprise au sol, pleine terre, prospects, stationnement) peuvent le réduire fortement. Ce n’est ni un programme ni un projet dessiné.` : '',
       limites.length ? `\n**Règles qui limitent**\n${limites.map((l) => `- ${l}`).join('\n')}` : '',
       u.enveloppe_statut === 'partielle' && Array.isArray(u.manquants) && (u.manquants as string[]).length
         ? `\n**Enveloppe partielle — non pris en compte** : ${(u.manquants as string[]).join(' ; ')}.` : '',
       hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${h.source}`).join('\n')}` : '',
+      controle ? `\n${markdownControle(controle, 'programme M06')}` : '',
       `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
     ].filter(Boolean).join('\n');
+    const blocControle = controle ? blocControleGabarit((c.livres.get('M03')?.blocs ?? []).find((b) => b.type === 'contraintes_reglementaires'), controle, 'programme M06') : null;
     return {
-      blocs: [texte(md, bati ? `Terrain déjà construit : plafond théorique (${m2(p.sdp_m2)} de SDP sur terrain nu), pas un projet.` : `Programme théorique : ${m2(p.sdp_m2)} de SDP, ${p.logements} logements.`)],
+      blocs: [...(blocControle ? [blocControle] : []), texte(md, bati ? `Terrain déjà construit : plafond théorique (${m2(p.sdp_m2)} de SDP sur terrain nu), pas un projet.`
+        : plafond ? `Plafond théorique d’emprise × niveaux (hauteur ${MENTION_SAISI}) : ${m2(p.sdp_m2)} de SDP, au plus ${p.logements} logements — pas un programme.`
+        : `Programme théorique : ${m2(p.sdp_m2)} de SDP, ${p.logements} logements${saisi ? ` (hauteur ${MENTION_SAISI})` : ''}.`)],
       artefacts: [`programme:${f.idu}:${Math.round(p.sdp_m2)}`],
-      donnees: { sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, ...(bati ? { terrain_bati: true, plafond_theorique: true } : {}) },
+      donnees: {
+        sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, ...(bati ? { terrain_bati: true, plafond_theorique: true } : {}),
+        ...(saisi ? { hauteur_saisie: true, niveaux_saisis: saisi.niveaux, hauteur_saisie_m: saisi.hauteur_m, source_sdp: saisi.source } : {}),
+        ...(plafond ? { plafond_theorique: true, logements_au_plus: p.logements } : {}),
+        ...(lue ? { hauteur_lue: true, niveaux_lus: lue.niveaux, hauteur_lue_m: lue.hauteur_m, source_sdp: lue.source, references_hauteur: [...lue.references] } : {}),
+        ...(controle ? { controle_gabarit: { depassements: controle.depassements, non_controles: controle.non_controles, message: controle.message, alertes: controle.alertes.map((a) => ({ champ: a.champ, nature: a.nature, message: a.message })) } } : {}),
+      },
     } satisfies ResultatModule;
   });
 }
@@ -274,7 +430,8 @@ function m13(): Executeur {
       titre: `Bilan à rebours — parcelle ${f.idu}`, sdpM2: sdp, prixVenteEurM2: prix, foncierEur: null,
       ...(retenu?.base === 'HT' ? { basePrixVente: 'HT' as const } : {}),
       taxeAmenagement: { ileDeFrance: estIleDeFrance(f.code_insee) === true },
-      provenances: { prixVenteEurM2: retenu?.provenance ?? 'etude' },
+      // PARCOURS-MISSION-1 : le repère ECLN est une donnée publique tierce (« outil »), ni une étude autour du terrain ni une saisie.
+      provenances: { prixVenteEurM2: retenu?.provenance === 'ecln' ? 'outil' : retenu?.provenance ?? 'etude' },
       sources: { prixVenteEurM2: retenu ? retenu.source : `médiane DVF des ventes d’appartements neufs (${tx(marche.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(marche.transactionsNeuf) ?? '?'} ventes)` },
     });
     if (r.manques.length) throw new PanneModule(`bilan incomplet : ${r.manques.join(' ; ')}`);
@@ -307,7 +464,13 @@ function m13(): Executeur {
           : `Charge foncière admissible : ${enEuros(x)} HT pour une marge cible de ${inv.margeCiblePctCa} % du CA HT${inv.margeCibleSource === 'defaut' ? ' ([H] défaut de la page Bilan)' : ''}.`,
         retenu?.base === 'HT'
           ? `Prix de vente : ${String(Math.round(prix))} €/m² SHAB HT, saisi par l’utilisateur.`
-          : `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB${retenu && retenu.perimetre !== '2 km, 24 mois' ? ` (périmètre élargi : ${retenu.perimetre})` : ''}, tenu pour TTC ([H]) et converti en HT par le moteur.`,
+          : retenu?.provenance === 'ecln'
+            // PARCOURS-MISSION-1 (PC-B, D-1) : repère présenté comme tel, jamais comme un prix observé autour du terrain.
+            ? `Prix de vente : ${retenu.libelle ?? 'moyenne départementale ECLN'}, ${String(Math.round(prix))} €/m² TTC hors parking (${retenu.perimetre}, appartements neufs réservés, SDES) — aucune vente de neuf exploitable autour du terrain ; converti en HT par le moteur ; remplacez-le par votre prix au configurateur.`
+            : `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB${retenu && retenu.perimetre !== '2 km, 24 mois' ? ` (périmètre élargi : ${retenu.perimetre})` : ''}, tenu pour TTC ([H]) et converti en HT par le moteur.`,
+        ...(obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? [`Programme calculé avec une hauteur ${MENTION_SAISI} (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x)) : le PLU lu n’en donne pas.`] : []),
+        // MISSION-M06-1 : jamais présent interrupteur éteint.
+        ...(obj(c.livres.get('M06')?.donnees).regles_declarees === true ? [`Programme calculé avec une hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et une emprise ${MENTION_DECLARE} : aucune règle chiffrée lue par Mimmoza (M03 à compléter).`] : []),
         ...(obj(c.livres.get('M06')?.donnees).programme_confirme === true
           ? [`Terrain déjà construit — projet confirmé par l’utilisateur : ${String(obj(c.livres.get('M06')?.donnees).projet_libelle ?? 'programme saisi')}, ${m2(sdp)} de SDP.`]
           : obj(c.livres.get('M06')?.donnees).terrain_bati === true ? ['Terrain déjà construit : bilan calculé sur le plafond théorique d’un terrain nu, pas sur un projet.'] : []),
@@ -328,7 +491,12 @@ function m13(): Executeur {
     return {
       blocs: [bloc, texte(md, 'Hypothèses du bilan, avec leur source.')],
       artefacts: [`bilan:${f.idu}:${Math.round(x)}`],
-      donnees: { charge_fonciere_admissible_eur: x, resultat_eur: b.resultat_eur },
+      donnees: {
+        charge_fonciere_admissible_eur: x, resultat_eur: b.resultat_eur,
+        // PARCOURS-MISSION-1 : origine du prix de sortie, reprise par le dossier de financement (M17).
+        prix_vente_provenance: retenu?.provenance ?? 'etude', prix_vente_eur_m2: prix, prix_vente_base: retenu?.base ?? 'TTC',
+        ...(retenu?.provenance === 'ecln' ? { prix_vente_libelle: `${retenu.libelle ?? 'moyenne départementale ECLN'}, ${retenu.perimetre}` } : {}),
+      },
     } satisfies ResultatModule;
   });
 }
@@ -341,10 +509,22 @@ export interface OptionsExecuteursReels {
   readonly extensions?: Executeurs;
   /** Phase 2 : lecture du bâti existant de la parcelle (M01) ; absente : rien n'est lu (comportement d'avant). */
   readonly lireBati?: (idu: string) => Promise<BatiParcelle | null>;
+  /**
+   * PARCOURS-MISSION-1 (PC-A) : accès au cadastre (API Carto) et au référentiel des communes pour un terrain désigné par
+   * sa référence cadastrale. Absent : M01 passe toujours par get_parcelle_depuis_adresse (comportement d'avant).
+   */
+  readonly chercherCadastre?: Chercher;
+  /** PARCOURS-INTEGRATION-1 (2 e) : défaut = interrupteur COPILOT_MISSION_PLAFOND_SAISI (éteint). */
+  readonly plafondSaisi?: boolean;
+  /** PARCOURS-INTEGRATION-2 : défaut = interrupteur COPILOT_URBA_CHIFFRES (éteint). */
+  readonly urbaChiffres?: boolean;
+  /** MISSION-M06-1 : défaut = interrupteur COPILOT_MISSION_M06_QUESTION (éteint). */
+  readonly m06Question?: boolean;
 }
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati), M03: m03(o.appeler), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(), M13: m13() };
+  const chiffres = o.urbaChiffres ?? urbaChiffresActif();
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13() };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   const tous: Executeurs = { ...executeursDocuments(), ...ext, ...base };
@@ -352,9 +532,26 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   return tous.M18 ? { ...tous, M18: brochureSurTerrainBati(tous.M18) } : tous;
 }
 
-/** Phase 2 : préalables des modules réels (M13 : prix du neuf « élargir puis demander »). */
-export function prealablesReels(appeler: AppelerOutil): Partial<Record<CodeModule, Prealable>> {
-  return { M13: prealableM13({ appeler }) };
+/**
+ * Phase 2 : préalables des modules réels (M13 : prix du neuf « élargir puis demander »).
+ * PARCOURS-MISSION-1 : M06 demande la hauteur / les niveaux quand le PLU ne les donne pas (PC-C) ; M13 se replie sur la
+ * moyenne départementale ECLN si `repliEcln` (PC-B, D-1) avant de demander le prix.
+ */
+export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
+  // PARCOURS-INTEGRATION-2 : M06 utilise la hauteur / les niveaux LUS (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut).
+  const chiffres = o.urbaChiffres ?? urbaChiffresActif();
+  // MISSION-M06-1 : question quand aucune règle chiffrée n'est lue (interrupteur COPILOT_MISSION_M06_QUESTION, éteint par défaut).
+  const question = o.m06Question ?? m06QuestionActif();
+  return { M06: question ? prealableM06({ ...(chiffres ? { chiffres: true } : {}), question: true }) : chiffres ? prealableM06({ chiffres: true }) : prealableM06(), M13: prealableM13({ appeler, ...(o.repliEcln ? { repliEcln: true } : {}) }) };
+}
+
+/**
+ * PARCOURS-MISSION-1 (PC-B) — interrupteur du repli ECLN dans la mission : COPILOT_MISSION_REPLI_ECLN=actif (ÉTEINT par
+ * défaut, comme les autres interrupteurs du chat). Éteint : la mission demande le prix (comportement de
+ * banque-declenchement-1). Lu ici pour ne pas toucher index.ts.
+ */
+export function repliEclnActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
+  return lire('COPILOT_MISSION_REPLI_ECLN') === 'actif';
 }
 
 export { TEXTE_TERRAIN_BATI };
@@ -378,7 +575,13 @@ export function dependancesReelles<C extends object, A>(p: {
   readonly ctx: C;
   readonly services: ServicesMission;
   readonly extensions?: Executeurs;
+  /** PARCOURS-MISSION-1 (PC-A) : accès au cadastre ; défaut : réseau réel (API Carto, geo.api.gouv.fr). */
+  readonly chercherCadastre?: Chercher;
+  /** PARCOURS-MISSION-1 (PC-B) : repli ECLN ; défaut : interrupteur COPILOT_MISSION_REPLI_ECLN. */
+  readonly repliEcln?: boolean;
 }): DependancesMissionCarte {
+  const chercherCadastre = p.chercherCadastre ?? chercherReseau;
+  const repliEcln = p.repliEcln ?? repliEclnActif();
   const brut = p.ctx as unknown as Record<string, unknown>;
   const conversationId = typeof brut.conversation_id === 'string' ? brut.conversation_id : null;
   const projetId = typeof brut.projet_id === 'string' ? brut.projet_id : null;
@@ -392,15 +595,16 @@ export function dependancesReelles<C extends object, A>(p: {
         userId: userId ?? '', cleMission: v.missionId, adresse: v.adresse ?? null, projetId, conversationId,
         objectif: `Mission à la carte${v.adresse ? ` — ${v.adresse}` : ''} (${v.selection.join(', ')})`,
       }),
-      executeurs: (v) => executeursReels({ appeler, adresse: v.adresse ?? null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu) }),
+      executeurs: (v) => executeursReels({ appeler, adresse: v.adresse ?? null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre }),
       impossibles: modulesImpossiblesServeur(p.services),
       // Phase 2 : préalables (prix du neuf) et reprise d'une mission en attente de la réponse de l'utilisateur.
-      prealables: () => prealablesReels(appeler),
+      // PARCOURS-MISSION-1 : + hauteur saisie (M06) et repli ECLN (M13, interrupteur).
+      prealables: () => prealablesReels(appeler, { repliEcln }),
       rattacher: async (filtre) => {
         if (!userId) return null;
         const r = await PortFacturationSupabase.rattacher(p.admin(), { userId, ...(filtre ?? {}) });
         if (!r) return null;
-        return { port: r.port, reprise: r.reprise, executeurs: executeursReels({ appeler, adresse: typeof r.reprise.adresse === 'string' ? r.reprise.adresse : null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu) }) };
+        return { port: r.port, reprise: r.reprise, executeurs: executeursReels({ appeler, adresse: typeof r.reprise.adresse === 'string' ? r.reprise.adresse : null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre }) };
       },
     },
   };

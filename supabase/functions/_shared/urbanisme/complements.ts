@@ -12,6 +12,8 @@
 
 import type { ComplementsUrbanisme } from './synthese.ts';
 import type { Geometrie } from './enveloppe.ts';
+// URBA-RUPTURES-1 : bâtiments BD TOPO de la parcelle (même requête que le Studio et l'extension de maison, X3).
+import { anneauParcelle, contourEnLambert93, urlBatimentsParcelle } from '../extension/bdtopoParcelle.ts';
 
 export type Recuperateur = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -47,6 +49,8 @@ async function lireJson(f: Recuperateur, url: string, ms: number): Promise<unkno
 /** Interroge les compléments en parallèle (délai court par source : la synthèse ne doit pas attendre). */
 export async function collecterComplements(p: {
   fetch: Recuperateur; partition: string | null; gpuId: string | null; lon: number; lat: number; geometrie: Geometrie | null; delaiMs?: number;
+  /** URBA-RUPTURES-1 (interrupteur COPILOT_URBA_RUPTURES) : lire aussi les bâtiments BD TOPO. Absent : aucune requête de plus. */
+  batiments?: boolean;
 }): Promise<ComplementsUrbanisme> {
   const ms = p.delaiMs ?? 6_000;
   const bbox = p.geometrie ? emprise(p.geometrie, 40) : null;
@@ -62,5 +66,10 @@ export async function collecterComplements(p: {
     id = typeof prod?.id === 'string' ? prod.id : null;
   }
   const details = id ? await lireJson(p.fetch, urlDetails(id), ms) : undefined;
-  return { documents_partition: documents, details_document: details, troncons, parcelles_voisines: voisines, rapport_georisques: rapport };
+  const sortie: ComplementsUrbanisme = { documents_partition: documents, details_document: details, troncons, parcelles_voisines: voisines, rapport_georisques: rapport };
+  if (p.batiments === true) {
+    const anneau = anneauParcelle(p.geometrie);
+    sortie.batiments_bdtopo = anneau ? await lireJson(p.fetch, urlBatimentsParcelle(contourEnLambert93(anneau)), ms) : undefined;
+  }
+  return sortie;
 }

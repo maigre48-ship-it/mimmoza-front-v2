@@ -7,8 +7,10 @@
 import { assert, assertEquals, assertNotEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { Buffer } from 'node:buffer';
 import {
-  cheminsSuivis, compacterFichier, compacterScript, effacerTypes, EFFACEMENT_DISPONIBLE, empreinteJs, genererCopie,
+  cheminsSuivis, compacterFichier, compacterJson, compacterScript, effacerTypes, EFFACEMENT_DISPONIBLE, empreinteJs, genererCopie,
   nouveauBilan, resserrerScript,
 } from '../../../scripts/preparer-deploiement.mjs';
 
@@ -77,7 +79,20 @@ Deno.test('ALLÈGEMENT-CHAT-1 · copie réelle : aucun repli, aucun fichier manq
   console.log(`copilot-chat : copie ${g.copie.total} octets (${g.copie.nombre} fichiers) ; allègement ${JSON.stringify({ ...g.manifeste.allegement, types_gardes: g.manifeste.allegement.types_gardes.length })}`);
   assertEquals(g.manquants, []);
   assertEquals(g.manifeste.allegement.replis, [], 'un fichier a échoué au contrôle par compilation');
-  if (EFFACEMENT_DISPONIBLE) assert(g.copie.total < 3_600_000, `copie de ${g.copie.total} octets : l'allègement n'a pas eu lieu`);
+  // DÉCISION ALBÉ 11/12 (D-PI4-2) : témoin RELATIF au lieu du seuil fixe de 3 600 000 octets — la copie allégée doit être
+  // plus petite que la même copie SANS allègement (TAILLE-1 seul : chaque fichier source atteint passé par
+  // compacterScript / compacterJson, types gardés, rien retiré) ; le plafond de 4 000 000 octets reste tenu.
+  if (EFFACEMENT_DISPONIBLE) {
+    let sansAllegement = 0;
+    for (const { chemin } of g.source.fichiers as { chemin: string }[]) {
+      const brut = readFileSync(resolve(RACINE, chemin));
+      sansAllegement += /\.(ts|tsx|mts|js|mjs|jsx)$/.test(chemin) ? Buffer.byteLength(compacterScript(chemin, brut.toString('utf8')), 'utf8')
+        : chemin.endsWith('.json') ? Buffer.byteLength(compacterJson(chemin, brut.toString('utf8')), 'utf8') : brut.length;
+    }
+    console.log(`copilot-chat : copie allégée ${g.copie.total} octets ; sans allègement (TAILLE-1 seul) ${sansAllegement} octets`);
+    assert(g.copie.total < sansAllegement, `copie de ${g.copie.total} octets, pas plus petite que sans allègement (${sansAllegement}) : l'allègement n'a pas eu lieu`);
+  }
+  assert(g.copie.total < 4_000_000, `copie de ${g.copie.total} octets : plafond de 4 000 000 octets dépassé`);
   // Chaque fichier écrit est atteint depuis index.ts de la copie (rien d'inutile n'est écrit).
   const atteints = new Set(g.copie.fichiers.map((f: { chemin: string }) => f.chemin));
   for (const k of g.fichiers.keys()) assert(atteints.has(k), `écrit mais jamais importé : ${k}`);

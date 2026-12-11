@@ -1,0 +1,233 @@
+{
+ "version": "parcours-banc-4-collecte-web-1",
+ "idu": "132048180E0219",
+ "code_insee": "13204",
+ "point_retenu": {
+  "lon": 5.39919,
+  "lat": 43.302755
+ },
+ "point_choisi": "point de l'adresse « 40 Boulevard de la Blancarde, 13004 Marseille » (géocodeur de la Géoplateforme, data.geopf.fr/geocodage, type housenumber, score 0,976), dans le contour cadastral transcrit",
+ "contenance_m2": 169,
+ "partition": "DU_200054807_A",
+ "collecte": "WebFetch (outil de lecture web de Claude), 09/12/2026 : champs TRANSCRITS par l'outil (aucun octet brut, donc aucune empreinte SHA-256) ; géométries des couches GPU non transcrites",
+ "collecte_terminee_le": "2026-12-09T21:43:00Z",
+ "statut": "collectee",
+ "completude": "PARTIELLE (voir non_collecte et les erreurs ; statut « collectee » exigé par essai-reel-urba.ts)",
+ "non_collecte": {
+  "gpu-zone-urba-parcelle, couches linéaires et ponctuelles, gpu-secteur-cc": "NON COLLECTÉ (URL du contour trop longue pour l'outil ; relevé au point seulement)",
+  "gpu-documents-partition": "REFUSÉ : erreur client du site via l'outil de lecture web",
+  "règlement écrit (PDF)": "NON COLLECTÉ : un PDF ne peut pas être enregistré par l'outil de lecture web",
+  "bdtopo-troncons, cadastre-voisines, merimee, georisques-rapport, georisques-icpe, gaspar pprn/pprt/pprm": "NON COLLECTÉ (réponses volumineuses ou point d'accès refusé ; /api/v1/gaspar/pprn ignore code_insee : liste nationale)"
+ },
+ "reponses": [
+  {
+   "nom": "cadastre-point",
+   "source": "API Carto cadastre (IGN)",
+   "url": "https://apicarto.ign.fr/api/cadastre/parcelle?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B5.39919%2C43.302755%5D%7D",
+   "date": "2026-12-09T21:38:51.500Z",
+   "statut_http": 200,
+   "fichier": "cadastre-point.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "cadastre-idu",
+   "source": "API Carto cadastre (IGN)",
+   "url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=13055&section=0E&numero=0219&code_arr=204&com_abs=818",
+   "date": "2026-12-09T21:42:35.390Z",
+   "statut_http": 200,
+   "fichier": "cadastre-idu.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "code_insee=13204&section=0E&numero=0219 (avec ou sans com_abs=818) : 0 résultat le 09/12/2026 ; seule la commune 13055 + code_arr=204 répond"
+  },
+  {
+   "nom": "cadastre-idu-arrondissement",
+   "source": "API Carto cadastre (IGN)",
+   "url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=13204&section=0E&numero=0219&com_abs=818",
+   "date": "2026-12-09T21:42:34.845Z",
+   "statut_http": 200,
+   "fichier": "cadastre-idu-arrondissement.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "gpu-municipality",
+   "source": "Géoportail de l'urbanisme via API Carto (IGN)",
+   "url": "https://apicarto.ign.fr/api/gpu/municipality?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B5.39919%2C43.302755%5D%7D",
+   "date": "2026-12-09T21:39:18.895Z",
+   "statut_http": 200,
+   "fichier": "gpu-municipality.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "réponse lue en deux parties (offset) ; géométries non transcrites"
+  },
+  {
+   "nom": "gpu-document",
+   "source": "Géoportail de l'urbanisme via API Carto (IGN)",
+   "url": "https://apicarto.ign.fr/api/gpu/document?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B5.39919%2C43.302755%5D%7D",
+   "date": "2026-12-09T21:39:21.384Z",
+   "statut_http": 200,
+   "fichier": "gpu-document.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "gpu-zone-urba",
+   "source": "Géoportail de l'urbanisme via API Carto (IGN)",
+   "url": "https://apicarto.ign.fr/api/gpu/zone-urba?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B5.39919%2C43.302755%5D%7D",
+   "date": "2026-12-09T21:39:18.689Z",
+   "statut_http": 200,
+   "fichier": "gpu-zone-urba.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "réponse lue en deux parties (offset) ; géométrie non transcrite"
+  },
+  {
+   "nom": "gpu-prescription-surf",
+   "source": "Géoportail de l'urbanisme via API Carto (IGN)",
+   "url": "https://apicarto.ign.fr/api/gpu/prescription-surf?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B5.39919%2C43.302755%5D%7D",
+   "date": "2026-12-09T21:39:19.298Z",
+   "statut_http": 200,
+   "fichier": "gpu-prescription-surf.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "relevé AU POINT, réponse lue en deux parties (offset) ; géométries non transcrites"
+  },
+  {
+   "nom": "gpu-info-surf",
+   "source": "Géoportail de l'urbanisme via le WFS de la Géoplateforme (IGN)",
+   "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=wfs_du:info_surf&OUTPUTFORMAT=json&PROPERTYNAME=gid,libelle,txt,typeinf,stypeinf,idurba&CQL_FILTER=INTERSECTS(the_geom,POINT(43.302755%205.39919))",
+   "date": "2026-12-09T21:39:52.165Z",
+   "statut_http": 200,
+   "fichier": "gpu-info-surf.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "relevé AU POINT par le WFS de la Géoplateforme (même couche que l'API Carto GPU, propriétés choisies par PROPERTYNAME) : la réponse de l'API Carto, avec géométries, dépasse ce que l'outil de lecture web transcrit"
+  },
+  {
+   "nom": "gpu-assiette-sup-s",
+   "source": "Géoportail de l'urbanisme via le WFS de la Géoplateforme (IGN)",
+   "url": "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=wfs_sup:assiette_sup_s&OUTPUTFORMAT=json&PROPERTYNAME=gid,suptype,nomass,typeass,partition&CQL_FILTER=INTERSECTS(the_geom,POINT(43.302755%205.39919))",
+   "date": "2026-12-09T21:40:00.335Z",
+   "statut_http": 200,
+   "fichier": "gpu-assiette-sup-s.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "relevé AU POINT par le WFS de la Géoplateforme (même couche que l'API Carto GPU, propriétés choisies par PROPERTYNAME) : la réponse de l'API Carto, avec géométries, dépasse ce que l'outil de lecture web transcrit ; idass et idgen relevés par une seconde requête WFS (PROPERTYNAME=gid,idass,idgen, même point POINT(43.302755%205.39919)) le 2026-12-09T22:03:48.294Z, rattachés par gid"
+  },
+  {
+   "nom": "gpu-details",
+   "source": "API du Géoportail de l'urbanisme",
+   "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/3d0841039550457a0a87bb57879cdab4/details",
+   "date": "2026-12-09T21:40:30Z",
+   "statut_http": 200,
+   "fichier": "gpu-details.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "TRANSCRIPTION PARTIELLE : writingMaterials réduit à la seule pièce « règlement écrit » sans « graphique » (la réponse, 126 010 caractères, liste aussi au moins 158 planches 200054807_reglement_graphique_N_20260803_A.pdf, non transcrites)"
+  },
+  {
+   "nom": "reglement--200054807_reglement_20260803_A",
+   "source": "API du Géoportail de l'urbanisme",
+   "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/3d0841039550457a0a87bb57879cdab4/files/200054807_reglement_20260803_A.pdf",
+   "date": "2026-12-09T21:40:30Z",
+   "statut_http": null,
+   "fichier": null,
+   "octets": null,
+   "sha256": null,
+   "erreur": "NON COLLECTÉ : un PDF ne peut pas être enregistré par l'outil de lecture web"
+  },
+  {
+   "nom": "georisques-rga",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/rga?latlon=5.39919,43.302755",
+   "date": "2026-12-09T21:40:40Z",
+   "statut_http": 200,
+   "fichier": "georisques-rga.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "georisques-zonage-sismique",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/zonage_sismique?latlon=5.39919,43.302755",
+   "date": "2026-12-09T21:40:40Z",
+   "statut_http": 200,
+   "fichier": "georisques-zonage-sismique.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "réponse RÉELLE : au point du 4e arrondissement, l'API rend deux fois le 12e arrondissement (13212)"
+  },
+  {
+   "nom": "georisques-radon",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/radon?code_insee=13204",
+   "date": "2026-12-09T21:40:40Z",
+   "statut_http": 200,
+   "fichier": "georisques-radon.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "georisques-gaspar-risques",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/gaspar/risques?code_insee=13204&rayon=1000",
+   "date": "2026-12-09T21:40:40Z",
+   "statut_http": 200,
+   "fichier": "georisques-gaspar-risques.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "code de l'ARRONDISSEMENT : aucune réponse ; voir georisques-gaspar-risques-commune (13055)"
+  },
+  {
+   "nom": "georisques-gaspar-risques-commune",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/gaspar/risques?code_insee=13055&rayon=1000",
+   "date": "2026-12-09T21:42:00Z",
+   "statut_http": 200,
+   "fichier": "georisques-gaspar-risques-commune.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null
+  },
+  {
+   "nom": "georisques-cavites",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/cavites?latlon=5.39919,43.302755&rayon=500",
+   "date": "2026-12-09T21:40:40Z",
+   "statut_http": 200,
+   "fichier": "georisques-cavites.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "tableau data vide transcrit ; compteurs (results, page, total_pages) non transcrits par l'outil"
+  },
+  {
+   "nom": "georisques-ssp-sis",
+   "source": "Géorisques (BRGM / ministère de la Transition écologique)",
+   "url": "https://georisques.gouv.fr/api/v1/ssp/conclusions_sis?latlon=5.39919,43.302755&rayon=500&page_size=50",
+   "date": "2026-12-09T21:40:40Z",
+   "statut_http": 200,
+   "fichier": "georisques-ssp-sis.json",
+   "octets": null,
+   "sha256": null,
+   "erreur": null,
+   "remarque": "géométries (geom) non transcrites"
+  }
+ ]
+}

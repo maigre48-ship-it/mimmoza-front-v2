@@ -30,16 +30,60 @@
 // Tous les montants sont HORS TAXES, en euros. 1 jeton = 0,10 € HT : un prix en jetons = prix en euros ÷ 0,10.
 // =============================================================================
 
+import { OPTION_M07_D, VERSION_GRILLE_D, modulesGrilleD, packsGrilleD, type CodePackMissionD } from './grille-2026-12-d.ts';
+import { OPTIONS_GRILLE_H, VERSION_GRILLE_H, construireGrilleH, type OptionsGrilleH } from './grille-2026-12-h.ts';
+
+/**
+ * OFFRE-GRILLE-1 : grille candidate 2026-12-d (grille-2026-12-d.ts : packs « Dossier complet », pack Dossier banque
+ * corrigé, prix de M07). INACTIVE : false = la grille active reste celle de PRODUCTION (2026-12-c, film à 149 €) à
+ * l'identique (testé). REMPLACÉE par 2026-12-h : ne plus passer à true.
+ */
+export const GRILLE_2026_12_D_ACTIVE = false as boolean;
+
+/**
+ * GRILLE-UNIQUE-1 : grille unique 2026-12-h (grille-2026-12-h.ts : packs de 2026-12-d option A + ouverture de M07, M14 et
+ * M15, libellé de M07 « Maquette 3D et volumétrie », mention « à valider par un professionnel » partout).
+ * PARCOURS-INTEGRATION-7 : REFONDÉE sur la grille de PRODUCTION 2026-12-c (film 149 €, actes, abonnements et paramètres
+ * de TARIFS-ADMIN) et non plus sur 2026-12-b. INACTIVE : false = la grille active reste 2026-12-c à l'identique (testé).
+ * Activer = passer à true APRÈS décision d'Albé, AVEC la migration 20261211160000_grille_unique_2026_12_h.sql (même
+ * déploiement : PARCOURS-INTEGRATION-7-journal.md § 4).
+ */
+export const GRILLE_2026_12_H_ACTIVE = false as boolean;
+
 /**
  * Version de la grille. À monter à chaque changement de prix (format AAAA-MM-lettre).
  * TARIFS-ADMIN (11/12/2026) : valeur du CODE au démarrage ; remplacée par la version ACTIVE en base dès que
  * grilleDynamique.ts a appliqué la grille publiée (prix modifiables depuis Administration › Tarifs).
  */
-export let VERSION_GRILLE = '2026-12-c';
+export let VERSION_GRILLE: string = GRILLE_2026_12_H_ACTIVE ? VERSION_GRILLE_H : GRILLE_2026_12_D_ACTIVE ? VERSION_GRILLE_D : '2026-12-c';
 
 /** Réservé à grilleDynamique.ts (liaison ES vivante : les modules qui importent VERSION_GRILLE voient la nouvelle valeur). */
 export function definirVersionGrille(version: string): void {
   VERSION_GRILLE = version;
+}
+
+/**
+ * PARCOURS-INTEGRATION-7 : prix de la grille 2026-12-b (PUBLIÉE) que 2026-12-c a changés. Mêmes valeurs que
+ * grille-2026-12-b.ts (PRIX_FIGES_B_*, testé) : sert aux grilles figées construites sur 2026-12-b (2026-12-c-m07,
+ * 2026-12-f, 2026-12-g), qui ne doivent changer ni de contenu ni d'empreinte.
+ */
+export const PRIX_FIGES_2026_12_B = {
+  actes: { film_60s: 1490, film_sup: 990, pack_lancement: 3290 } as Readonly<Record<string, number>>,
+  modules: { M15: 1490 } as Readonly<Record<string, number>>,
+  packs: { commercialisation: 3390 } as Readonly<Record<string, number>>,
+} as const;
+
+/**
+ * PARCOURS-INTEGRATION-7 : copie PROFONDE (structuredClone) des valeurs du CODE, prix figés éventuellement remplacés.
+ * Indépendante du catalogue en mémoire : grilleDynamique.ts (Administration › Tarifs) modifie les objets de
+ * MODULES_MISSION, PACKS_MISSION, ACTES_EUROS… EN PLACE ; une grille figée ne doit jamais les partager.
+ */
+function copieFigee<T extends { code: string; prixHT: number }>(l: readonly T[], prix: Readonly<Record<string, number>> = {}): T[] {
+  return l.map((x) => {
+    const c = structuredClone(x);
+    if (prix[c.code] != null) c.prixHT = prix[c.code];
+    return c;
+  });
 }
 
 /** Valeur nominale d'un jeton, partout (débit, devis, affichage). Ne change pas : les soldes existants la gardent. */
@@ -143,6 +187,11 @@ export const ACTES_EUROS: readonly ActeEuros[] = [
   { code: 'analyse_particulier_unite', famille: 'particulier', libelle: "Analyse express d'un bien (particulier)", prixHT: 4.9 },
 ];
 
+/** PARCOURS-INTEGRATION-7 : actes de la grille de production 2026-12-c (valeurs du code, copie figée). */
+export const ACTES_2026_12_C: readonly ActeEuros[] = copieFigee(ACTES_EUROS);
+/** PARCOURS-INTEGRATION-7 : actes de la grille 2026-12-b (copie figée, anciens prix du film et du pack lancement). */
+export const ACTES_2026_12_B: readonly ActeEuros[] = copieFigee(ACTES_EUROS, PRIX_FIGES_2026_12_B.actes);
+
 /** Valeurs du CODE des actions IA (les clés définissent les codes ; les valeurs servent de repli). */
 const ACTES_JETONS_DU_CODE = {
   copilot_quick: 5,
@@ -218,8 +267,12 @@ const ob = (code: CodeModule): DependanceModule => ({ code, sorte: 'obligatoire'
 const co = (code: CodeModule): DependanceModule => ({ code, sorte: 'conseillee' });
 const su = (code: CodeModule, substitut: string): DependanceModule => ({ code, sorte: 'substituable', substitut });
 
-/** Modules : prix validés par Albé le 01/12/2026 (MISSION-A-LA-CARTE.md § 4.2). Offre : parcours chat seul, ce jour. */
-export const MODULES_MISSION: readonly ModuleMission[] = [
+/**
+ * Modules : prix validés par Albé le 01/12/2026 (MISSION-A-LA-CARTE.md § 4.2). Offre : parcours chat seul, ce jour.
+ * PARCOURS-INTEGRATION-7 : liste du CODE de la grille de production 2026-12-c (celle de main) ; les grilles figées en
+ * dérivent par copie (MODULES_MISSION_2026_12_C, MODULES_MISSION_2026_12_B) pour ne plus dépendre de la grille active.
+ */
+const MODULES_MISSION_DU_CODE: ModuleMission[] = [
   { code: 'M01', libelle: 'Identification foncière et cadastre', groupe: 'terrain', prixHT: 9, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: false, dependances: [] },
   { code: 'M02', libelle: 'Lecture du plan déposé', groupe: 'terrain', prixHT: 0, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: false, dependances: [ob('M01')] },
   { code: 'M03', libelle: 'Urbanisme et PLU', groupe: 'terrain', prixHT: 19, prixReduitHT: 9, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: true, dependances: [ob('M01')] },
@@ -243,10 +296,30 @@ export const MODULES_MISSION: readonly ModuleMission[] = [
   { code: 'M19', libelle: 'Pièces préparatoires au permis', groupe: 'documents', prixHT: 290, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: true, dependances: [ob('M08'), ob('M03'), ob('M10'), co('M14')] },
 ];
 
+/** PARCOURS-INTEGRATION-7 : modules de la grille de production 2026-12-c (copie figée : base de 2026-12-h). */
+export const MODULES_MISSION_2026_12_C: readonly ModuleMission[] = copieFigee(MODULES_MISSION_DU_CODE);
+/**
+ * GRILLE-UNIQUE-1 : liste FIGÉE de 2026-12-b, pour que 2026-12-c-m07, 2026-12-f et 2026-12-g ne dépendent pas de la grille
+ * active. PARCOURS-INTEGRATION-7 : copie du code avec l'ancien prix du film (PRIX_FIGES_2026_12_B).
+ */
+export const MODULES_MISSION_2026_12_B: readonly ModuleMission[] = copieFigee(MODULES_MISSION_DU_CODE, PRIX_FIGES_2026_12_B.modules);
+
+/**
+ * Modules de la grille active : ceux du code (2026-12-c, MÊMES objets que main) tant que GRILLE_2026_12_H_ACTIVE et
+ * GRILLE_2026_12_D_ACTIVE valent false. Activée, une grille candidate est COPIÉE (structuredClone) : l'administration
+ * peut alors modifier ses objets en place sans toucher aux copies figées.
+ */
+export const MODULES_MISSION: readonly ModuleMission[] = GRILLE_2026_12_H_ACTIVE
+  ? structuredClone(construireGrilleH(MODULES_MISSION_2026_12_C, [], OPTIONS_GRILLE_H).modules)
+  : GRILLE_2026_12_D_ACTIVE
+  ? structuredClone(modulesGrilleD(MODULES_MISSION_2026_12_C, OPTION_M07_D))
+  : MODULES_MISSION_DU_CODE;
+
 // ── Mission à la carte : packs ───────────────────────────────────────────────
 
 export const CODES_PACKS_MISSION = ['express', 'faisabilite', 'dossier_banque', 'commercialisation'] as const;
-export type CodePackMission = (typeof CODES_PACKS_MISSION)[number];
+/** OFFRE-GRILLE-1 : + les codes des packs de la grille candidate 2026-12-d (aucune ligne de la grille active ne change). */
+export type CodePackMission = (typeof CODES_PACKS_MISSION)[number] | CodePackMissionD;
 
 export interface LignePack {
   code: CodeModule;
@@ -263,7 +336,8 @@ export interface PackMission {
 
 const un = (...codes: CodeModule[]): LignePack[] => codes.map((code) => ({ code, quantite: 1 }));
 
-export const PACKS_MISSION: readonly PackMission[] = [
+/** Packs du CODE de la grille de production 2026-12-c (PARCOURS-INTEGRATION-7 : copies figées ci-dessous). */
+const PACKS_MISSION_DU_CODE: PackMission[] = [
   { code: 'express', libelle: 'Pack express', modules: un('M01', 'M03', 'M04'), prixHT: 29, statutOffre: 'disponible' },
   { code: 'faisabilite', libelle: 'Pack Faisabilité', modules: un('M01', 'M03', 'M04', 'M05', 'M06', 'M13'), prixHT: 119, statutOffre: 'disponible' },
   {
@@ -281,6 +355,18 @@ export const PACKS_MISSION: readonly PackMission[] = [
     statutOffre: 'bientot',
   },
 ];
+
+/** PARCOURS-INTEGRATION-7 : packs de la grille de production 2026-12-c (copie figée : base de 2026-12-h). */
+export const PACKS_MISSION_2026_12_C: readonly PackMission[] = copieFigee(PACKS_MISSION_DU_CODE);
+/** GRILLE-UNIQUE-1 : packs FIGÉS de 2026-12-b (PARCOURS-INTEGRATION-7 : copie du code, Commercialisation à 3 390 €). */
+export const PACKS_MISSION_2026_12_B: readonly PackMission[] = copieFigee(PACKS_MISSION_DU_CODE, PRIX_FIGES_2026_12_B.packs);
+
+/** Packs de la grille active : ceux du code (2026-12-c, mêmes objets que main) tant que les grilles candidates sont inactives. */
+export const PACKS_MISSION: readonly PackMission[] = GRILLE_2026_12_H_ACTIVE
+  ? structuredClone(construireGrilleH(MODULES_MISSION_2026_12_C, PACKS_MISSION_2026_12_C, OPTIONS_GRILLE_H).packs)
+  : GRILLE_2026_12_D_ACTIVE
+  ? structuredClone(packsGrilleD(MODULES_MISSION, PACKS_MISSION_2026_12_C, OPTION_M07_D))
+  : PACKS_MISSION_DU_CODE;
 
 // ── Accès ────────────────────────────────────────────────────────────────────
 
@@ -337,6 +423,26 @@ export function grilleActive(): GrilleMission {
   return { version: VERSION_GRILLE, modules: MODULES_MISSION, packs: PACKS_MISSION };
 }
 
+/**
+ * GRILLE-UNIQUE-1 : la grille unique 2026-12-h. PARCOURS-INTEGRATION-7 : construite sur la grille de PRODUCTION 2026-12-c
+ * FIGÉE (modules, packs, actes, abonnements et paramètres : copies du code) : même contenu (même empreinte) qu'elle soit
+ * active ou non, et quels que soient les prix publiés depuis l'administration. `options` : pour mesurer l'option M14
+ * (raccord IMAGES-MISSION-1) sans la publier.
+ */
+export function grilleH(options: OptionsGrilleH = OPTIONS_GRILLE_H): GrilleMission {
+  return {
+    ...construireGrilleH(MODULES_MISSION_2026_12_C, PACKS_MISSION_2026_12_C, options),
+    actes: ACTES_2026_12_C,
+    abonnements: ABONNEMENTS_2026_12_C,
+    parametres: PARAMETRES_2026_12_C,
+  };
+}
+
+/** GRILLE-UNIQUE-1 : la grille unique 2026-12-h est-elle la grille active ? (choix de la grille d'un NOUVEAU devis) */
+export function grilleUniqueActive(): GrilleMission | undefined {
+  return GRILLE_2026_12_H_ACTIVE ? grilleActive() : undefined;
+}
+
 // ── Catalogue complet, canonique, empreinte ─────────────────────────────────
 
 export type GenreCatalogue = 'pack_jetons' | 'acte_euros' | 'acte_jetons' | 'module_mission' | 'pack_mission' | 'abonnement' | 'parametre';
@@ -388,6 +494,10 @@ export const PARAMETRES: readonly Parametre[] = [
   { code: 'studio_remise_annuelle_pct', libelle: 'Studio 3D — remise du paiement annuel', valeur: 10, unite: 'pct' },
   { code: 'studio_offre_pilote_pct', libelle: 'Studio 3D — remise de l’offre pilote (pack lancement)', valeur: 40, unite: 'pct' },
 ];
+
+/** PARCOURS-INTEGRATION-7 : abonnements et paramètres de la grille de production 2026-12-c (copies figées : base de 2026-12-h). */
+export const ABONNEMENTS_2026_12_C: readonly Abonnement[] = structuredClone(ABONNEMENTS) as Abonnement[];
+export const PARAMETRES_2026_12_C: readonly Parametre[] = structuredClone(PARAMETRES) as Parametre[];
 
 /** Abonnement d'un code (lève une erreur si inconnu : grille désynchronisée). */
 export function abonnement(code: string): Abonnement {

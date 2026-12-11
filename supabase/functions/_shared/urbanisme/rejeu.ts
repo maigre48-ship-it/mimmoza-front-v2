@@ -219,6 +219,8 @@ export function complementsDepuisBrut(d: DossierCollecte): ComplementsUrbanisme 
   return {
     documents_partition: lu('gpu-documents-partition'), details_document: lu('gpu-details'),
     troncons: lu('bdtopo-troncons'), parcelles_voisines: lu('cadastre-voisines'), oap_textes, rapport_georisques: lu('georisques-rapport'),
+    // URBA-RUPTURES-1 : bâtiments BD TOPO, seulement s'ils ont été collectés (clé absente sinon : sortie inchangée).
+    ...(lu('bdtopo-batiments') !== undefined ? { batiments_bdtopo: lu('bdtopo-batiments') } : {}),
   };
 }
 

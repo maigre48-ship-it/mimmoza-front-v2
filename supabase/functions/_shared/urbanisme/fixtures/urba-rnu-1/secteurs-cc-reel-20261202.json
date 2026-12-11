@@ -1,0 +1,51 @@
+{
+ "_provenance": "URBA-RNU-1 — extrait (propriétés seules, géométries retirées) des réponses BRUTES de la collecte réelle du 02/12/2026 (scripts/urbanisme/collecter-reel.mjs, dossier C:\\Users\\maigr\\Dev\\_urba-reel). Valeurs recopiées telles que lues ; contrôle du contour calculé par l’agent le 10/12/2026.",
+ "23102000AW0034": {
+  "source": "Géoportail de l'urbanisme via API Carto (IGN)",
+  "url": "https://apicarto.ign.fr/api/gpu/secteur-cc?geom={\"type\":\"Point\",\"coordinates\":[2.05,46.25]}",
+  "date": "2026-12-02T12:50:45.290Z",
+  "statut_http": 200,
+  "sha256_manifeste": "8ff0eeffaba3c1ad31f7424cc0027632bc34ea6d88c901d55091b2d1326a9a38",
+  "interrogation": "point",
+  "point": {
+   "lon": 2.05,
+   "lat": 46.25
+  },
+  "numberReturned": 0,
+  "timeStamp": "2026-12-02T12:50:43.897Z",
+  "secteurs": [],
+  "controle_contour": null
+ },
+ "323430000D0002": {
+  "source": "Géoportail de l'urbanisme via API Carto (IGN)",
+  "url": "https://apicarto.ign.fr/api/gpu/secteur-cc?geom={\"type\":\"Point\",\"coordinates\":[0.3308,43.6602]}",
+  "date": "2026-12-02T12:50:52.255Z",
+  "statut_http": 200,
+  "sha256_manifeste": "fad0b57dde7732064e7dc7c238066f920679d37c6632d126e77865306ccd0be3",
+  "interrogation": "point",
+  "point": {
+   "lon": 0.3308,
+   "lat": 43.6602
+  },
+  "numberReturned": 1,
+  "timeStamp": "2026-12-02T12:50:50.889Z",
+  "secteurs": [
+   {
+    "id": "secteur_cc.14744",
+    "libelle": "ZN",
+    "libelong": null,
+    "typesect": "03",
+    "destdomi": "07",
+    "partition": "DU_32343",
+    "gpu_doc_id": "3a44fae04c839c081bc2c82a19d91163",
+    "datappro": "20161219",
+    "gpu_timestamp": "2017-03-02T21:56:27Z"
+   }
+  ],
+  "controle_contour": {
+   "methode": "sommets du contour cadastral (cadastre-idu.json, même collecte) testés dans le polygone du secteur (pair-impair) ; ne prouve pas l’inclusion des arêtes",
+   "sommets": 23,
+   "sommets_dans_le_secteur": 23
+  }
+ }
+}

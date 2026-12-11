@@ -253,6 +253,26 @@ export interface EntreeEnveloppe {
   graphiques?: ReadonlyArray<{ cle: CleGraphique; valeur: number; libelle: string }>;
   /** URBA-3 — prescription de hauteur reportée au plan SANS valeur lue (Paris « Hauteur plafond ») : libellé. */
   hauteurAuPlan?: string | null;
+  /**
+   * PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, ÉTEINT par défaut) : les plafonds d'emprise (emprise au
+   * sol %, pleine terre, surface dans les reculs) sont arrondis au m² INFÉRIEUR — jamais au-dessus de la règle
+   * (Ascain : 1 487 m² × 40 % = 594,8 → 594 m², et non 595). Absent ou faux : arrondi au plus proche (inchangé).
+   */
+  arrondiPlafondBas?: boolean;
+  /**
+   * URBA-RUPTURES-1 (interrupteur COPILOT_URBA_RUPTURES, ÉTEINT par défaut) : retrait sur limites séparatives AMBIGU
+   * dont l'une des valeurs citées est l'implantation en limite (0 m) — Paris UG § UG.3.1.2 : 0 m dans la bande
+   * principale, 6 m ou 3 m au droit de baies. Le plus fort n'est plus appliqué « par prudence » à toutes les limites
+   * (184 m² → 0 m² à Paris 11e BL0012) : « retrait non chiffré — à vérifier », 0 m appliqué (emprise MAXIMUM, dit),
+   * et l'emprise avec le retrait le plus fort est écrite dans les explications. Absent ou faux : inchangé.
+   */
+  urbaRuptures?: boolean;
+}
+
+/** URBA-RUPTURES-1 : le retrait sur limites est-il « non tranché » au sens de `urbaRuptures` ? */
+export function retraitLimitesNonTranche(regles: readonly RegleExtraite[]): RegleExtraite | null {
+  const r = regles.find((x) => x.cle === 'recul_limites_m');
+  return r && r.statut === 'ambigue' && r.valeurs.some((v) => v.valeur === 0) && r.valeurs.some((v) => v.valeur > 0) ? r : null;
 }
 
 /**
@@ -263,6 +283,16 @@ export interface EntreeEnveloppe {
  */
 export function calculerEnveloppe(p: EntreeEnveloppe): Enveloppe {
   const a = calculerEnveloppeAvec(p, null);
+  // URBA-RUPTURES-1 : retrait non tranché — la lecture prudente (retrait le plus fort partout) est DITE, pas appliquée.
+  const nonTranche = p.urbaRuptures ? retraitLimitesNonTranche(p.regles) : null;
+  if (nonTranche) {
+    const prudente = calculerEnveloppeAvec({ ...p, urbaRuptures: false }, null);
+    const fort = prudente.reculs.mode === 'facade_identifiee' ? prudente.reculs.limites_m : prudente.recul_applique_m;
+    if (fort !== null && prudente.emprise_max_m2 !== null && prudente.emprise_max_m2 !== a.emprise_max_m2) {
+      a.explications.push(`Avec le retrait le plus fort cité (${fort} m) appliqué par prudence à toutes les limites séparatives, l'emprise serait de ${prudente.emprise_max_m2} m²${prudente.emprise_max_m2 === 0 ? ' (rien de constructible)' : ''} : lecture NON retenue, le retrait dépend de la situation (baies, bande de constructibilité) et n'est pas tranché.`);
+    }
+    return a;
+  }
   const rl = a.reculs.mode === 'facade_identifiee' ? a.reculs.limites_m : a.recul_applique_m;
   const regleL = p.regles.find((x) => x.cle === 'recul_limites_m');
   const hm = valeurDeCalcul(p.regles.find((x) => x.cle === 'hauteur_max_m'));
@@ -287,6 +317,8 @@ function calculerEnveloppeAvec(p: EntreeEnveloppe, retraitForce: number | null):
   const anneau = rep?.anneau ?? null;
   const S = p.surface_m2 ?? (anneau ? arrondi(aire(anneau)) : null);
   const sourceS = p.surface_m2 ? 'contenance cadastrale' : anneau ? 'aire du contour cadastral' : null;
+  // PARCOURS-INTEGRATION-2 : plafond d'emprise arrondi vers le bas (interrupteur), sinon au plus proche (comme avant).
+  const plafondM2 = (v: number) => (p.arrondiPlafondBas ? Math.floor(v + 1e-9) : arrondi(v));
   const vide = { facade: null, reculs: { voie_m: null, limites_m: null, mode: 'aucun' as const }, bandes: [], hauteur_voie: null, polygone: null };
   if (S === null || !(S > 0)) {
     return { statut: 'impossible', surface_terrain_m2: null, source_surface: null, recul_applique_m: null, emprise_max_m2: null, emprise_limitante: null, emprise_candidats: [], hauteur_max_m: null, hauteur_limitante: null, hauteur_candidats: [], niveaux: null, surface_plancher_brute_m2: null, explications: ['Surface du terrain inconnue : aucune enveloppe calculée.'], hypotheses: [], manquants: ['surface du terrain'], ...vide };
@@ -311,13 +343,17 @@ function calculerEnveloppeAvec(p: EntreeEnveloppe, retraitForce: number | null):
   // ── Emprise ──
   const emprise: ContrainteCalculee[] = [];
   const ces = valeurDeCalcul(r('emprise_sol_max_pct'));
-  if (ces) { emprise.push({ regle: `Emprise au sol ${ces.valeur} % (${cite(r('emprise_sol_max_pct'))})`, valeur: arrondi(S * ces.valeur / 100), detail: `${S} m² × ${ces.valeur} %` }); if (ces.note) hypotheses.push(`Emprise au sol : ${ces.note}.`); }
+  if (ces) { emprise.push({ regle: `Emprise au sol ${ces.valeur} % (${cite(r('emprise_sol_max_pct'))})`, valeur: plafondM2(S * ces.valeur / 100), detail: `${S} m² × ${ces.valeur} %` }); if (ces.note) hypotheses.push(`Emprise au sol : ${ces.note}.`); }
   else manquants.push(r('emprise_sol_max_pct')?.statut === 'non_reglementee' ? 'emprise au sol non réglementée (aucun plafond de ce fait)' : 'emprise au sol maximale');
   const pt = valeurDeCalcul(r('pleine_terre_min_pct'));
-  if (pt) { emprise.push({ regle: `Pleine terre ${pt.valeur} % minimum (${cite(r('pleine_terre_min_pct'))})`, valeur: arrondi(S * (1 - pt.valeur / 100)), detail: `${S} m² × (1 − ${pt.valeur} %) : la pleine terre ne peut pas être bâtie (aucune autre surface non bâtie n'est déduite)` }); if (pt.note) hypotheses.push(`Pleine terre : ${pt.note}.`); }
+  if (pt) { emprise.push({ regle: `Pleine terre ${pt.valeur} % minimum (${cite(r('pleine_terre_min_pct'))})`, valeur: plafondM2(S * (1 - pt.valeur / 100)), detail: `${S} m² × (1 − ${pt.valeur} %) : la pleine terre ne peut pas être bâtie (aucune autre surface non bâtie n'est déduite)` }); if (pt.note) hypotheses.push(`Pleine terre : ${pt.note}.`); }
   else manquants.push('pleine terre minimale');
   const rv0 = valeurDeCalcul(r('recul_voie_m'));
   let rl = valeurDeCalcul(r('recul_limites_m'));
+  // URBA-RUPTURES-1 : retrait ambigu avec implantation en limite citée → non appliqué (interrupteur), et dit.
+  const rlNonTranche = p.urbaRuptures && retraitForce === null && rl ? retraitLimitesNonTranche(p.regles) : null;
+  if (rlNonTranche) rl = null;
+  const libRlNonTranche = 'retrait sur limites non chiffré — à vérifier (0 m appliqué)';
   // URBA-3 — prospect sur limites (« (H - 3) mini 3 m », « H/2 ») : variante où le retrait est porté à ce qu'exige la
   // hauteur maximale (retraitForce, voir calculerEnveloppe).
   const hm = valeurDeCalcul(r('hauteur_max_m'));
@@ -355,18 +391,18 @@ function calculerEnveloppeAvec(p: EntreeEnveloppe, retraitForce: number | null):
       const voies = [...parVoie.keys()].join(', ');
       const valeursVoie = new Set(parVoie.values());
       const texteVoie = !rv ? 'aucun recul sur voie lu (0 m sur la façade)' : valeursVoie.size > 1 ? [...parVoie].map(([n, v]) => `${v} m sur ${n}`).join(', ') : `${[...valeursVoie][0]} m sur la façade sur rue (${voies})`;
-      emprise.push({ regle: `Reculs : ${texteVoie} ; ${rl ? `${rl.valeur} m sur les autres limites` : 'aucun retrait sur limites lu (0 m)'}`, valeur: arrondi(aireDansReculs()), detail: `surface restant à l’intérieur des reculs, façade sur rue identifiée${ech ? ` (terrain concave : mesurée sur une grille de ${arrondi(ech.pas, 2)} m)` : ''}` });
+      emprise.push({ regle: `Reculs : ${texteVoie} ; ${rl ? `${rl.valeur} m sur les autres limites` : rlNonTranche ? libRlNonTranche : 'aucun retrait sur limites lu (0 m)'}`, valeur: plafondM2(aireDansReculs()), detail: `surface restant à l’intérieur des reculs, façade sur rue identifiée${ech ? ` (terrain concave : mesurée sur une grille de ${arrondi(ech.pas, 2)} m)` : ''}` });
       const notesVoie = new Map<string, string>();
       for (const [i, x] of parFacade) { const n = fac.facades.find((f) => f.arete === i)?.voie ?? 'voie sans nom'; if (!notesVoie.has(n)) notesVoie.set(n, x.note); }
       for (const [n, note] of notesVoie) hypotheses.push(`Recul sur voie, ${n} : ${note}.`);
       hypotheses.push(`Façade sur rue identifiée (${fac.facades.length} arête(s), ${voies}) : recul sur voie appliqué à la façade, retrait sur limites aux autres arêtes.`);
       if (!rv) manquants.push('recul sur voie (0 m appliqué sur la façade)');
-      if (!rl) manquants.push('retrait sur limites séparatives (0 m appliqué aux limites)');
+      if (!rl && !rlNonTranche) manquants.push('retrait sur limites séparatives (0 m appliqué aux limites)');
     } else {
       if (concave) ech = zoneParEchantillonnage(anneau, anneau.map(() => recul!));
       else env = retraitParDemiPlans(anneau, recul);
       reculs = { voie_m: rv?.valeur ?? null, limites_m: rl?.valeur ?? null, mode: 'pourtour' };
-      emprise.push({ regle: `Reculs : ${recul} m sur tout le pourtour (${[rv ? `voie ${rv.valeur} m` : null, rl ? `limites ${rl.valeur} m minimum` : null].filter(Boolean).join(', ')})`, valeur: arrondi(aireDansReculs()), detail: `surface restant à l’intérieur des reculs${ech ? ` (terrain concave : mesurée sur une grille de ${arrondi(ech.pas, 2)} m)` : ''}` });
+      emprise.push({ regle: `Reculs : ${recul} m sur tout le pourtour (${[rv ? `voie ${rv.valeur} m` : null, rl ? `limites ${rl.valeur} m minimum` : rlNonTranche ? libRlNonTranche : null].filter(Boolean).join(', ')})`, valeur: plafondM2(aireDansReculs()), detail: `surface restant à l’intérieur des reculs${ech ? ` (terrain concave : mesurée sur une grille de ${arrondi(ech.pas, 2)} m)` : ''}` });
       hypotheses.push(`Façade sur rue non identifiée : le recul le plus fort (${recul} m) est appliqué sur tout le pourtour — hypothèse prudente, à affiner avec le plan.`);
     }
     if (ech) hypotheses.push(`Terrain concave : la surface à l'intérieur des reculs est mesurée sur une grille de ${arrondi(ech.pas, 2)} m (distance à chaque limite) ; le contour de cette zone n'est pas tracé (aucun polygone transmis au Studio).`);
@@ -374,11 +410,18 @@ function calculerEnveloppeAvec(p: EntreeEnveloppe, retraitForce: number | null):
     if (rl?.note) hypotheses.push(`Recul aux limites : ${rl.note}.`);
     // URBA-3 — implantation SUR limite séparative admise (sous conditions) : non modélisée, l'enveloppe la minore.
     const surLimite = r('recul_limites_m')?.conditions.find((c) => c.type === 'alternative' && /(?:implantation|s.implanter)[^.;]{0,40}sur (?:les|la|l.une)[^.;]{0,30}limites? s[ée]paratives?|soit sur (?:les|la) limites?/i.test(c.texte));
-    if (!surLimite && r('recul_limites_m')?.statut === 'ambigue' && r('recul_limites_m')!.valeurs.some((v) => v.valeur === 0)) manquants.push(`implantation en limite séparative prévue par le règlement (0 m cité, p. ${r('recul_limites_m')!.valeurs.find((v) => v.valeur === 0)!.citation.page ?? '?'}) : le retrait le plus fort, retenu par prudence, MINORE l'enveloppe`);
+    if (!rlNonTranche && !surLimite && r('recul_limites_m')?.statut === 'ambigue' && r('recul_limites_m')!.valeurs.some((v) => v.valeur === 0)) manquants.push(`implantation en limite séparative prévue par le règlement (0 m cité, p. ${r('recul_limites_m')!.valeurs.find((v) => v.valeur === 0)!.citation.page ?? '?'}) : le retrait le plus fort, retenu par prudence, MINORE l'enveloppe`);
     if (surLimite) manquants.push(`implantation sur limite séparative admise sous conditions (p. ${surLimite.page ?? '?'}) : non modélisée, l'enveloppe peut être MINORÉE`);
   } else manquants.push('reculs (voies et limites séparatives)');
+  if (rlNonTranche) {
+    const vals = [...new Set(rlNonTranche.valeurs.map((v) => v.valeur))];
+    const pages = [...new Set(rlNonTranche.valeurs.map((v) => v.citation.page).filter((x): x is number => x !== null))].sort((a, b) => a - b);
+    manquants.push(`retrait sur limites séparatives non chiffré — à vérifier : le règlement cite plusieurs valeurs selon la situation (${vals.join(' ; ')} m${rlNonTranche.citation.article ? `, ${rlNonTranche.citation.article}` : ''}${pages.length ? `, p. ${pages.join(', ')}` : ''}), dont l'implantation en limite (0 m) ; aucun retrait forfaitaire n'est appliqué : l'emprise calculée est un MAXIMUM`);
+    hypotheses.push('Retrait sur limites séparatives non tranché : 0 m appliqué aux limites (implantation en limite citée par le règlement) ; les retraits au droit des baies ne sont pas modélisés.');
+  }
   const empMin = emprise.length ? emprise.reduce((a, b) => (b.valeur < a.valeur ? b : a)) : null;
   if (empMin) explications.push(`L'emprise bâtie est plafonnée à ${empMin.valeur} m² par la règle « ${empMin.regle} »${emprise.length > 1 ? ` (autres plafonds : ${emprise.filter((x) => x !== empMin).map((x) => `${x.regle} → ${x.valeur} m²`).join(' ; ')})` : ''}.`);
+  if (empMin && p.arrondiPlafondBas) hypotheses.push('Plafonds d’emprise arrondis au m² inférieur : jamais au-dessus de la règle.');
   // ── Hauteur ──
   const hauteur: ContrainteCalculee[] = [];
   // URBA-3 : hauteur fixée au plan (sans valeur lue) et règle écrite non univoque → aucune hauteur de calcul.
@@ -425,7 +468,10 @@ function calculerEnveloppeAvec(p: EntreeEnveloppe, retraitForce: number | null):
   if (nvPlafond !== null && (hMin === null || nvPlafond < Math.floor(hMin.valeur / h))) explications.push(`Le nombre de niveaux est limité à ${nvPlafond} par ${nvRegle && nvPlafond === nvRegle.valeur ? `la règle de niveaux (${cite(r('niveaux_max'))})` : `la prescription graphique « ${nvGraph!.libelle} »`}.`);
   // ── Bandes de constructibilité (épannelage) ──
   const bandes: BandeCalculee[] = [];
-  const bandeP = p.gabarit?.bandes.find((b) => b.nom !== 'secondaire') ?? null;
+  // URBA-RUPTURES-1 : hauteur non calculée (plan non lu) → pas d'épannelage en niveaux (il affichait « 0 niveau(x) »).
+  const epannelageSansHauteur = !!p.urbaRuptures && hauteurBloquee;
+  if (epannelageSansHauteur && p.gabarit?.bandes.length) manquants.push('bandes de constructibilité : hauteur non calculée (valeur au plan), épannelage non calculé');
+  const bandeP = epannelageSansHauteur ? null : p.gabarit?.bandes.find((b) => b.nom !== 'secondaire') ?? null;
   let sdpBandes: number | null = null;
   const facadeEnBord = (() => {
     if (!principale || !ech || !anneau) return true;
@@ -462,7 +508,7 @@ function calculerEnveloppeAvec(p: EntreeEnveloppe, retraitForce: number | null):
     const n1 = bandes[0].niveaux ?? 0, n2 = bandes[1].niveaux;
     sdpBandes = bandes[0].niveaux === null ? null : arrondi(e1 * n1 + (n2 !== null ? e2 * n2 : 0));
     explications.push(`Épannelage : ${arrondi(e1)} m² d'emprise dans la bande de ${bandeP.profondeur_m} m (${n1} niveau(x))${n2 !== null ? ` et ${arrondi(e2)} m² au-delà (${n2} niveau(x))` : ` ; au-delà (${arrondi(e2)} m² possibles), hauteur non lue : NON comptée`}.`);
-  } else if (p.gabarit?.bandes.length && facadeEnBord) manquants.push(principale ? 'bandes de constructibilité : enveloppe non calculée' : 'bandes de constructibilité : façade sur rue non identifiée, épannelage non calculé');
+  } else if (!epannelageSansHauteur && p.gabarit?.bandes.length && facadeEnBord) manquants.push(principale ? 'bandes de constructibilité : enveloppe non calculée' : 'bandes de constructibilité : façade sur rue non identifiée, épannelage non calculé');
   const sdp = sdpBandes ?? (empMin && niveaux ? arrondi(empMin.valeur * niveaux) : null);
   if (sdp !== null) hypotheses.push('Surface de plancher BRUTE = emprise plafond × niveaux (par bande si l’épannelage est calculé) : sans déduction des murs, circulations, gaines, ni des règles non calculées ; ce n’est pas une surface vendable.');
   const statut: Enveloppe['statut'] = empMin && hMin ? (manquants.length ? 'partielle' : 'calculee') : (empMin || hMin) ? 'partielle' : 'impossible';

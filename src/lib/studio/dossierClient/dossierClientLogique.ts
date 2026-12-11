@@ -57,7 +57,15 @@ export interface ProgrammeDossier {
 export interface ManifesteDossier {
   readonly perspective: FichierDossier | null;
   readonly images: readonly FichierDossier[];
-  readonly film: { readonly fichier: FichierDossier; readonly affiche: FichierDossier | null; readonly dureeS: number | null; readonly apercu: boolean } | null;
+  readonly film: {
+    readonly fichier: FichierDossier; readonly affiche: FichierDossier | null; readonly dureeS: number | null; readonly apercu: boolean;
+    /**
+     * FILM-L5-1 — raccord FILM-WORKER-4K-1 (interrupteur du site FILM_4K_SITE_ACTIF, éteint) : film 4K livré en plus du
+     * 1080p (`fichier`). Il n'est PAS mis dans le ZIP (`preparerDossierClient` ne prend que `fichier` et `affiche`) :
+     * l'ajouter au ZIP (150 à 400 Mo estimés, mémoire du navigateur) est une DÉCISION D'ALBÉ. Absent : manifeste d'avant.
+     */
+    readonly fichier4k?: FichierDossier & { readonly tailleMo: number | null };
+  } | null;
   readonly visite: { readonly visiteId: string; readonly apercu: boolean } | null;
   readonly plans: readonly FichierDossier[];
   /** Travaux utilisés (traçabilité, jamais montrés au client). */
@@ -148,7 +156,11 @@ function genrePlan(cle: string, chemin: string): GenreFichier | null {
 }
 
 /** Choix des livrables. Les travaux non terminés, en échec ou sans résultat sont ignorés. */
-export function collecterLivrables(travaux: readonly TravailDossier[]): ManifesteDossier {
+/**
+ * `o.film4k` (FILM-L5-1) : le SITE passe `film4kSiteActif()` (src/lib/studio/filmSite.ts) ; absent ou faux (copilot-chat,
+ * interrupteur éteint) : manifeste d'avant, à l'identique. Paramètre plutôt qu'import : ce fichier reste sans import (Deno).
+ */
+export function collecterLivrables(travaux: readonly TravailDossier[], o: { readonly film4k?: boolean } = {}): ManifesteDossier {
   const termines = travaux.filter((t) => t.statut === 'termine' && estObj(t.resultat)).slice().sort(parDateDesc);
   const utilises = new Set<string>();
 
@@ -198,6 +210,13 @@ export function collecterLivrables(travaux: readonly TravailDossier[]): Manifest
       fichier: { bucket: BUCKET_RENDUS_DOSSIER, chemin: texte(r['video_path'])!, genre: 'film', libelle: 'Film du projet', nomZip: '01-Film/film-du-projet.mp4' },
       affiche: affiche ? { bucket: BUCKET_RENDUS_DOSSIER, chemin: affiche, genre: 'affiche', libelle: 'Affiche du film', nomZip: '01-Film/affiche-du-film.jpg' } : null,
       dureeS: nombre(r['duree_s']), apercu: r['qualite'] === 'apercu',
+      // FILM-L5-1 : 4K du worker, interrupteur allumé seulement (lue comme la carte de suivi, `lireFilm4k`).
+      ...((): Partial<NonNullable<ManifesteDossier['film']>> => {
+        const v4 = o.film4k ? texte(r['video_4k_path']) : null;
+        if (!v4 || v4 === texte(r['video_path'])) return {};
+        const t4 = nombre(r['video_4k_taille_mo']);
+        return { fichier4k: { bucket: BUCKET_RENDUS_DOSSIER, chemin: v4, genre: 'film', libelle: 'Film du projet (4K)', nomZip: '01-Film/film-du-projet-4k.mp4', tailleMo: t4 !== null && t4 > 0 ? t4 : null } };
+      })(),
     };
   }
 

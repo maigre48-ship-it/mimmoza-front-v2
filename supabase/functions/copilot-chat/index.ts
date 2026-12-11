@@ -143,6 +143,8 @@ import { assurerGrilleServeur } from '../_shared/billing/grilleServeur.ts';
 import { JETON_VALEUR_EUR as JETON_VALEUR_EUR_CATALOGUE, MARGE_CHAT as MARGE_CHAT_CATALOGUE, USD_VERS_EUR as USD_VERS_EUR_CATALOGUE } from '../_shared/billing/catalogue.ts';
 // Intégration MPP 3 : suivi des travaux du service moteur (file moteur_jobs, T1.5) de la conversation.
 import { blocSuiviMoteur, type ClientMoteur, portMoteurSupabase } from '../_shared/moteur/fileMoteur.ts';
+// M07-FILTRAGE-1 (COPILOT_M07_LIVRABLES_ACHETES, éteint : bloc inchangé) : intitulé neutre du travail « dossier projet ».
+import { m07LivrablesAchetesActif } from '../_shared/mission-file/livrablesM07.ts';
 import { lireAction } from '../_shared/conversation/blocs.ts';
 // MARCHE-1 : étude de marché DVF (dvf-comparables-v1 ≥ 2.1.0) relayée au modèle, bornée.
 import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
@@ -161,15 +163,33 @@ import { CLE_DOCUMENT_MISSION, OUTIL_DOCUMENT_MISSION, OUTILS_DOCUMENT_MISSION, 
 import { CLE_REPRISE_MISSION, consigneRepriseMission, lireAttenteMission, repriseDuTour } from './agent/mission-carte-saisie.ts';
 // MISSION-CARTE-2 : mode réel de la mission à la carte (solde credit_accounts, RPC MC-0, moteurs existants), même interrupteur.
 import { dependancesReelles } from './agent/mission-carte-reels.ts';
+// PARCOURS-INTEGRATION-1 : code INSEE d'arrondissement (2 d) ; mission à la carte en tâche de fond (2 a–c).
+import { codeInseeParcelle } from '../_shared/geo/inseeArrondissement.ts';
+import { ENTETE_SECRET_MISSION_FOND, ROUTE_INTERNE_MISSION_FOND, avecMissionDeFond, etatReelMissionsDeFond, retenirBilanMoteur, routeMissionDeFond } from './agent/mission-fond.ts';
+// MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint : dépendances rendues telles quelles) : ouverture de M07.
+import { avecMissionM07 } from './agent/mission-m07.ts';
+// FILM-L5-1 : M15 « Film 60 s » dans l'outil mission_carte (scénario choisi au devis) — COPILOT_MISSION_FILM, éteint par défaut.
+import { avecMissionFilm } from './agent/mission-film.ts';
+// IMAGES-MISSION-1 (interrupteur COPILOT_MISSION_IMAGES, éteint : même objet) : M14 en mission, vues choisies au devis.
+import { avecMissionImages } from './agent/mission-images.ts';
+import { sourceScenariosFilm } from './agent/mission-film-scenarios.ts';
+import { listerVersionsAtelier } from '../_shared/mission-file/versionsAtelier.ts';
 // INTEGRATION-7 : commande d'images de commercialisation (IMAGES-1 § 8.2), derrière COPILOT_COMMANDE_IMAGES=actif (éteint : rien ne change).
 import { commandeImagePertinente, commandeImagesActive, executerOutilCommandeImage, FONCTION_COMMANDE_IMAGE, OUTIL_COMMANDE_IMAGE, outilsCommandeImage } from './agent/commande-image.ts';
 // URBA-1 : synthèse d'urbanisme dans le chat, derrière COPILOT_SYNTHESE_URBANISME=actif (éteint : TOOLS, golden et registre inchangés).
 import { executerSyntheseUrbanisme, OUTIL_URBANISME, outilsUrbanisme, type SourcesUrbanisme, urbanismeActif, urbanismePertinent } from './agent/urbanisme.ts';
 // FAISABILITE-VARIANTES-1 : trois programmes chiffrés par le code, derrière COPILOT_VARIANTES_PROGRAMME=actif (éteint : TOOLS, golden et registre inchangés).
 import {
-  consigneTroisProgrammes, demandeTroisProgrammes, executerComparerProgrammes, OUTIL_VARIANTES_PROGRAMME, OUTILS_TROIS_PROGRAMMES, outilsVariantesProgramme,
+  consigneTroisProgrammes, demandeTroisProgrammes, OUTIL_VARIANTES_PROGRAMME, OUTILS_TROIS_PROGRAMMES, outilsVariantesProgramme,
   suiteTroisProgrammes, variantesProgrammeActif,
 } from './agent/variantes-programme.ts';
+// FAISA-VARIANTES-1 : l'exécuteur de comparer_trois_programmes RÉSOUT chaque entrée par sa provenance (règles lues par la
+// synthèse d'urbanisme du tour, sorties d'outils de lecture, messages de l'utilisateur) au lieu de croire le modèle.
+// Même nom dans ce fichier (le câblage reste celui de FAISABILITE-VARIANTES-1), seulement atteint interrupteur allumé.
+import {
+  AVIS_PROGRAMMES_REDIGES, CHAMP_SOURCES_TOUR, executerComparerProgrammesSources as executerComparerProgrammes, offreVariantes,
+  programmesCalculesAuTour, type SortieDuTour,
+} from './agent/variantes-sources.ts';
 import { chercherContourParcelle } from './agent/conception.ts';
 import { grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
@@ -303,6 +323,7 @@ import {
   DOCUMENTS_VIDES, preparerDocumentsDuTour, type DepotPiecesJointes, type DocumentsDuTour, type LignePieceJointe,
 } from './pieces-jointes.ts';
 import { compterTokensAnthropic } from './agent/conception.ts';
+import { champsZonageSecteurCc, secteurCcActif } from '../_shared/urbanisme/secteurCc.ts';   // URBA-SUITE-1
 
 // =============================================================
 // SECTION 1 — Configuration
@@ -3329,6 +3350,8 @@ function summarizeGpu(
         empty: (stats.nb_zones ?? 0) === 0,
         zone_principale: stats.zone_principale ?? null,
         zones: Array.isArray(items.zones) ? items.zones : [],
+        // URBA-SUITE-1 : secteur de carte communale (gpu-parcelle-v1, COPILOT_URBA_RNU) ; absent interrupteur éteint.
+        ...champsZonageSecteurCc(stats, items),
       },
     };
   }
@@ -5172,11 +5195,32 @@ async function executeToolLieu(
     })) as unknown as ToolResult;
   }
   // CONFIG-1 (interrupteur COPILOT_MISSION_CARTE) : configurateur, devis recalculé, validation explicite lue dans le message.
-  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>, dependancesReelles({
+  // PARCOURS-INTEGRATION-1 : `avecMissionDeFond` rend les dépendances telles quelles si COPILOT_MISSION_ASYNC est éteint.
+  // MISSION-M07-1 : `avecMissionM07` rend les dépendances telles quelles si COPILOT_MISSION_M07 est éteint.
+  // FILM-L5-1 : `avecMissionFilm` rend les dépendances telles quelles si COPILOT_MISSION_FILM est éteint ; allumé, M15 est
+  // chiffré dans la grille 2026-12-f et son scénario est choisi au devis parmi ceux du chat (lecture seule de la conversation).
+  // IMAGES-MISSION-1 : `avecMissionImages` rend les dépendances telles quelles si COPILOT_MISSION_IMAGES est éteint ; allumé,
+  // M14 est chiffré dans la grille 2026-12-g, PAR VUE choisie au devis parmi le catalogue des vues.
+  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>, avecMissionImages(avecMissionFilm(avecMissionM07(avecMissionDeFond(dependancesReelles({
     // MISSION-CARTE-2 : identité = JWT vérifié ; facturation = client service_role (RPC MC-0) ; modules = outils EXISTANTS
     // appelés par executeTool (registre, coûts, même identité) ; pré-vol = services branchés sur ce serveur.
     userId: auth?.userId ?? null, admin: getAdmin, executer: executeTool, auth, ctx,
     services: { urbanisme: urbanismeActif((k) => Deno.env.get(k)), risques: Boolean(INTERNAL_FUNCTIONS.risks), dvf: Boolean(INTERNAL_FUNCTIONS.dvf) },
+  }), {
+    admin: getAdmin, lire: (k) => Deno.env.get(k),
+    conversationId: typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null,
+    projetId: typeof (ctx as unknown as Record<string, unknown>).projet_id === 'string' ? (ctx as unknown as Record<string, unknown>).projet_id as string : null,
+  }), (k) => Deno.env.get(k)), (k) => Deno.env.get(k), {
+    scenarios: () => sourceScenariosFilm(depotFilmsSupabase(getAdmin()), auth?.userId ?? null,
+      typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null),
+    // FILM-PONT-ATELIER-1 (D-FM-2) : versions enregistrées de l'Atelier 3D du projet de la conversation (lecture seule).
+    versions: () => listerVersionsAtelier(getAdmin(), auth?.userId ?? null,
+      typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null),
+  }), (k) => Deno.env.get(k), {
+    // PARCOURS-INTEGRATION-5B (D-PI5-2, D-FPA-3) : MÊME source branchée aussi par les images (derrière COPILOT_MISSION_IMAGES),
+    // pour M14 seul quand le film est éteint ; film allumé, la source du film est lue (une seule lecture par appel).
+    versions: () => listerVersionsAtelier(getAdmin(), auth?.userId ?? null,
+      typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null),
   })) as ToolResult;
   // URBA-1 (interrupteur COPILOT_SYNTHESE_URBANISME) : assemblage par le code des exécuteurs EXISTANTS ci-dessous.
   if (name === OUTIL_URBANISME && urbanismeActif((k) => Deno.env.get(k))) return await executerSyntheseUrbanisme(input, sourcesUrbanisme(input, ctx) as unknown as SourcesUrbanisme, new Date()) as ToolResult;
@@ -6782,7 +6826,8 @@ async function toolParcelleDepuisAdresse(
       // erreur de SYNTAXE en JS, pas une subtilité de précédence — le module
       // entier refuse alors de se charger. Et elles doivent englober tout le
       // ternaire : `(a ?? b) && c ? … : …` compilerait mais serait faux.
-      code_insee: pp.code_insee ?? (pp.code_dep && pp.code_com ? `${pp.code_dep}${pp.code_com}` : null),
+      // PARCOURS-INTEGRATION-1 (2 d, COPILOT_INSEE_ARRONDISSEMENT) : Paris / Lyon / Marseille → arrondissement lu dans l'IDU.
+      code_insee: codeInseeParcelle(pp.code_insee ?? (pp.code_dep && pp.code_com ? `${pp.code_dep}${pp.code_com}` : null), pp.idu ?? null),
       section: pp.section ?? null,
       numero: pp.numero ?? null,
       prefixe: pp.com_abs ?? pp.prefixe ?? null,
@@ -8778,6 +8823,16 @@ async function callGpu(
       if (g && typeof g === 'object' && (g.type === 'Polygon' || g.type === 'MultiPolygon')) body.geometrie = g;
       const ref = resolveParcelRef(input, ctx);
       const idu = [ref.cadastral_ref, ref.parcel_id].map((x) => (x ?? '').replace(/\s/g, '').toUpperCase())
+        .find((x) => /^(?:2[AB]\d{3}|\d{5})\d{3}[0-9A-Z]{2}\d{4}$/.test(x));
+      if (idu) body.idu = idu;
+    }
+    if (vue === 'zonage' && secteurCcActif((k) => Deno.env.get(k))) {
+      // URBA-SUITE-1 (COPILOT_URBA_RNU ; éteint : corps inchangé) : contour ou idu transmis pour que gpu-parcelle-v1 lise
+      // le secteur de carte communale sur la PARCELLE entière (couche secteur-cc), pas seulement au point.
+      const g = input.geometrie as { type?: unknown } | undefined;
+      if (g && typeof g === 'object' && (g.type === 'Polygon' || g.type === 'MultiPolygon')) body.geometrie = g;
+      const ref = resolveParcelRef(input, ctx);
+      const idu = [str(input.cadastral_ref), str(input.parcel_id), ref.cadastral_ref, ref.parcel_id].map((x) => (x ?? '').replace(/\s/g, '').toUpperCase())
         .find((x) => /^(?:2[AB]\d{3}|\d{5})\d{3}[0-9A-Z]{2}\d{4}$/.test(x));
       if (idu) body.idu = idu;
     }
@@ -11420,7 +11475,7 @@ async function buildPriorToolResultsBlock(conversationId: string): Promise<strin
 async function buildSuiviMoteurBlock(conversationId: string, authHeader: string): Promise<string> {
   try {
     const travaux = await portMoteurSupabase(getUserClient(authHeader) as unknown as ClientMoteur).travauxConversation(conversationId);
-    return blocSuiviMoteur(travaux);
+    return m07LivrablesAchetesActif((k) => Deno.env.get(k)) ? blocSuiviMoteur(travaux, { livrablesAchetes: true }) : blocSuiviMoteur(travaux);
   } catch {
     return '';
   }
@@ -11456,7 +11511,9 @@ async function buildEtatMissionsBlock(conversationId: string, userId: string, to
         for (const m of missions) m.conception_id = (c.data as { id: string; mission_id: string }[]).find((x) => x.mission_id === m.id)?.id ?? null;
       }
     }
-    return blocEtatMissions(missions);
+    // PARCOURS-INTEGRATION-1 (COPILOT_MISSION_ASYNC) : avancement réel des missions à la carte de fond ('' sinon).
+    const fond = await etatReelMissionsDeFond(getAdmin(), userId, conversationId, (k) => Deno.env.get(k)).catch(() => '');
+    return [blocEtatMissions(missions), fond].filter(Boolean).join('\n');
   } catch (e) {
     console.warn('[copilot] état des missions indisponible :', e);
     return '';
@@ -12202,11 +12259,14 @@ async function runOrchestrator(params: {
   const systemExtension0 = !intentionMission.mission && (extensionAuTour || parcoursEnCours) ? `${systemStudio}\n\n${CONSIGNE_EXTENSION}` : systemStudio;
   // LOT G10b : consigne du parcours « maison neuve ».
   const systemExtension = !intentionMission.mission && (maisonAuTour || parcoursMaisonEnCours) ? `${systemExtension0}\n\n${CONSIGNE_MAISON_NEUVE}` : systemExtension0;
-  const systemTour = intentionMission.mission
+  // PARCOURS-INTEGRATION-1 (COPILOT_MISSION_ASYNC) : clic « Retenir ce bilan » (second bilan de la DPGF du moteur).
+  const bilanRetenu = await retenirBilanMoteur(getAdmin(), auth?.userId ?? null, userText, (k) => Deno.env.get(k)).catch(() => null);
+  const systemTour0 = intentionMission.mission
     ? `${systemStudio}\n\n${consigneIntentionMission(intentionMission)}`
     : documentMission ? `${system}\n\n${consigneDocumentMission(documentMission)}`
     : repriseMission ? `${system}\n\n${consigneRepriseMission(repriseMission)}`
     : systemExtension;
+  const systemTour = bilanRetenu ? `${systemTour0}\n\n${bilanRetenu}` : systemTour0;
   let missionProposee = false;
   let missionForcee = false;   // un seul tour imposé, même si l'outil échoue
   let documentForce = false;   // BANQUE-DECLENCHEMENT-1 : un seul tour imposé sur l'outil de la mission à la carte
@@ -12224,6 +12284,10 @@ async function runOrchestrator(params: {
   // perdre avec la pile. Sans cela, le texte partiel persisté citait des données
   // dont plus aucune ligne n'existait en base pour le tour suivant.
   const toolCallsLog: OrchestratorResult['toolCallsLog'] = params.toolCallsSink ?? [];
+  // FAISA-VARIANTES-1 (interrupteur COPILOT_VARIANTES_PROGRAMME ; éteint : rien n'est gardé) : sorties COMPLÈTES des
+  // outils du tour, seules sources admises (avec les messages de l'utilisateur) pour les entrées de comparer_trois_programmes.
+  const variantesSourcees = variantesProgrammeActif((k) => Deno.env.get(k));
+  const sortiesDuTour: SortieDuTour[] = [];
   const webStarted = new Map<string, { name: string; input: Record<string, unknown>; at: number }>();
   const onWebToolStart = (id: string, name: string, input: Record<string, unknown>) => {
     webStarted.set(id, { name, input, at: Date.now() });
@@ -12398,8 +12462,14 @@ async function runOrchestrator(params: {
         // compte rendu) ; studio_attendre reçoit le temps restant avant la synthèse. Valeurs du SERVEUR, jamais du modèle.
         const entreeOutil = tu.name === OUTIL_STUDIO_COMMANDE ? { ...tu.input, [CHAMP_APPEL]: tu.id }
           : tu.name === OUTIL_STUDIO_ATTENDRE ? { ...tu.input, [CHAMP_ECHEANCE]: Number.isFinite(echeance) ? Math.max(0, echeance - Date.now() - 5_000) : 25_000 }
+          // FAISA-VARIANTES-1 : sources du tour posées par le SERVEUR (écrasent tout champ homonyme venu du modèle).
+          : tu.name === OUTIL_VARIANTES_PROGRAMME && variantesSourcees ? { ...tu.input, [CHAMP_SOURCES_TOUR]: {
+            sorties: sortiesDuTour, offre: offreVariantes((k) => Deno.env.get(k)),
+            textes_utilisateur: params.messages.filter((m) => m.role === 'user').map((m) => extractText(m.content)),
+          } }
           : tu.input;
         const output = await executeTool(tu.name, entreeOutil, ctx, auth);
+        if (variantesSourcees) sortiesDuTour.push({ name: tu.name, output });
         const durationMs = Date.now() - started;
         // Le statut métier (not_configured, not_found…) n'est PAS une erreur
         // technique : on le transmet au LLM qui sait l'interpréter.
@@ -12715,6 +12785,13 @@ async function runOrchestrator(params: {
     console.warn('[copilot] variantes rédigées sans le Studio');
     sse.send({ type: 'token', delta: AVIS_VARIANTES_REDIGEES });
     finalText += AVIS_VARIANTES_REDIGEES;
+  }
+  // FAISA-VARIANTES-1 (interrupteur allumé seulement) : trois programmes demandés, outil non abouti, programmes RÉDIGÉS
+  // par l'assistant → signalés (jamais réécrits), comme la garde d'ORCH-3.
+  if (programmesAuTour && !programmesCalculesAuTour(toolCallsLog) && variantesRedigees(finalText)) {
+    console.warn('[copilot] programmes rédigés sans comparer_trois_programmes');
+    sse.send({ type: 'token', delta: AVIS_PROGRAMMES_REDIGES });
+    finalText += AVIS_PROGRAMMES_REDIGES;
   }
 
   // CHAT-QUALITE-1 : jamais « revenus non déclarés » dans le message enregistré (dossier pour une banque).
@@ -13092,6 +13169,20 @@ async function traiterRequete(req: Request): Promise<Response> {
         return new Response(JSON.stringify({ ok: false, erreur: errMsg(e) }), {
           status: 500, headers: { ...corsHeaders(), 'Content-Type': 'application/json' },
         });
+      }
+    }
+    // PARCOURS-INTEGRATION-1 (COPILOT_MISSION_ASYNC) : tranches des missions à la carte de fond (tâche planifiée).
+    // Clé de service ET secret interne (COPILOT_MISSION_FOND_SECRET) ; identité de mission lue en base (mission-fond.ts).
+    if (corps?.interne === ROUTE_INTERNE_MISSION_FOND) {
+      try {
+        const r = await routeMissionDeFond(req.headers.get(ENTETE_SECRET_MISSION_FOND), {
+          db: getAdmin(), lire: (k) => Deno.env.get(k),
+          executer: (n, i, c, missionUserId) => executeTool(n, i, c as unknown as MimmozaContext, null, missionUserId) as Promise<{ status: string; message?: string; data?: Record<string, unknown> }>,
+        });
+        return new Response(JSON.stringify(r.corps), { status: r.statut, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } });
+      } catch (e) {
+        await journaliserEchecEdge(getAdmin(), { fonction: 'copilot-chat', code: 'mission_carte_avancer', etape: 'tranche', message: errMsg(e) });
+        return new Response(JSON.stringify({ ok: false, erreur: errMsg(e) }), { status: 500, headers: { ...corsHeaders(), 'Content-Type': 'application/json' } });
       }
     }
   }

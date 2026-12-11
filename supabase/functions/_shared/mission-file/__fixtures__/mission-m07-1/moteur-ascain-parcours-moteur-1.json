@@ -1,0 +1,20 @@
+{
+  "_source": "Sortie RÉELLE FIGÉE du travail dossier-projet d'Ascain 64065000AP0350, recopiée du journal PARCOURS-MOTEUR-1 (dépôt mimmozia-studio, branche parcours-moteur-1, docs/mon-petit-promoteur/PARCOURS-MOTEUR-1-journal.md, § 2, 5, 7 et 8). Seules les valeurs ÉCRITES dans ce journal sont reprises : gabarit R+1 « collectif » 42,5 × 14 m (emprise 595 m², SDP 1 190 m²), SHAB 944,95 m², hauteur mesurée 7,44 m, 16 logements estimés (15 dessinés), DPGF 18 lots 2 048 570 € HT hors aléas + 102 429 € d'aléas (5 %), 1 721 € HT/m² SDP, épaisseur 14 m [H]. Le DÉTAIL PAR LOT (montant de chacun des 18 lots), les hypothèses complètes, les contrôles, la précision et l'empreinte d'entrée N'ONT PAS été conservés par PARCOURS-MOTEUR-1 : ils sont ABSENTS ici (jamais reconstitués). Le site reprend alors la DPGF en un seul poste (« détail par lot non transmis »).",
+  "statut": "termine",
+  "message": "Dossier projet : Ascain AP0350, R+1 collectif 42,5 × 14 m, SDP 1 190 m², 16 logements estimés (15 dessinés), DPGF 18 lots.",
+  "donnees": {
+    "maquette": { "sdpM2": 1190, "shabM2": 944.95, "logements": 16 },
+    "chiffrage": { "niveau": "dpgf", "totalHT": 2048570, "aleasHT": 102429, "aleasTaux": 5, "totalAvecAleasHT": 2150999 },
+    "dossierProjet": {
+      "contrat": "mimmoza.moteur.dossier-projet",
+      "version": 1,
+      "resume": "Ascain AP0350 : R+1 « collectif » 42,5 × 14 m, SDP 1 190 m², SHAB 944,95 m², hauteur mesurée 7,44 m, 16 logements estimés (15 dessinés), IFC 4 relu valide, plans PDF + DXF, DPGF 18 lots (2 048 570 € HT hors aléas + 102 429 € d'aléas, 1 721 € HT/m² SDP).",
+      "gabarit": {
+        "contrat": "mimmozia.gabarit-studio", "version": 1,
+        "volumes": [{ "nom": "Immeuble", "type": "collectif", "niveaux": 2, "etages": 1, "longueurM": 42.5, "largeurM": 14, "empriseM2": 595, "sdpM2": 1190, "hauteurIndicativeM": 7.44 }]
+      },
+      "hypotheses": [{ "cle": "epaisseur", "enonce": "[H] épaisseur du bâtiment 14 m (règle du Studio EPAISSEUR_AUTO_M)", "valeur": 14, "unite": "m", "source": "Studio" }],
+      "maquette": { "sdpM2": 1190, "shabM2": 944.95, "logementsEstimes": 16, "logementsDessines": 15, "hauteurM": 7.44 }
+    }
+  }
+}

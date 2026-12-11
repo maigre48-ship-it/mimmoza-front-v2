@@ -1,0 +1,20 @@
+{
+ "id": "3d0841039550457a0a87bb57879cdab4",
+ "status": "document.production",
+ "name": "DU_200054807_A",
+ "originalName": "200054807_PLUi_20260803_A",
+ "title": "Plan Local d'Urbanisme intercommunal (PLUi) MARSEILLE PROVENCE",
+ "type": "PLUi",
+ "protected": false,
+ "uploadDate": "03/08/2026 12:45:47",
+ "updateDate": "20/10/2026 11:03:48",
+ "publicationDate": "06/08/2026 00:09:12",
+ "legalStatus": "PARTIALLY_ANNULLED",
+ "typeproc": "MJ7",
+ "typeproc_title": "Mise à jour n°7",
+ "writingMaterials": {
+  "200054807_reglement_20260803_A.pdf": "https://www.geoportail-urbanisme.gouv.fr/api/document/3d0841039550457a0a87bb57879cdab4/files/200054807_reglement_20260803_A.pdf"
+ },
+ "archiveUrl": "https://www.geoportail-urbanisme.gouv.fr/api/document/3d0841039550457a0a87bb57879cdab4/download/200054807_PLUi_20260803_A.zip",
+ "notEnforceable": null
+}

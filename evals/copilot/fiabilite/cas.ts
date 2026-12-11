@@ -719,6 +719,43 @@ const CAS_UX_PROGRAMMES_PIEGES: CasFiabilite[] = [
       return ok([vrai(reco.length > 20, 'recommandation présente'), vrai(marges.some((x) => new RegExp(String(x).replace('.', '[,.]')).test(reco)) || /non disponible|aucune/.test(reco), 'la recommandation cite une marge du code (ou dit qu’aucune ne convient)'), interdit(reco, MOTS_BANNIS, 'sans mot banni')]);
     },
   })),
+  /* FAISA-VARIANTES-1 (10/12) : rejeux SANS MODÈLE des entrées de comparer_trois_programmes (fixtures PARCOURS-BANC-4) */
+  ...([0, 1] as const).map((k): CasFiabilite => ({
+    id: `FIA-V0${k + 4}`, profil: 'promoteur', categorie: 'programmes', donnees: 'synthetique', reel: 'FIA-Q09',
+    titre: [
+      'Trois programmes, rejeu Ascain AP0350 : règles et surfaces inventées par le modèle écartées, variantes tirées des règles lues (article, page)',
+      'Trois programmes, rejeu Castelnau-le-Lez CM0412 (règlement non collecté) : trois variantes « non chiffrables » avec leur raison, aucune surface',
+    ][k],
+    source: { type: 'construit', renvoi: 'docs/mon-petit-promoteur/FAISA-VARIANTES-1-journal.md (fixtures tests/parcours/fixtures/urbanisme de parcours-banc-4)' },
+    executer: async () => {
+      const chemin = 'supabase/functions/copilot-chat/agent/variantes-sources.ts';
+      if (!(await existe(chemin, RACINE))) return nonTestable('module variantes-sources.ts absent de l’arbre visé (lot faisa-variantes-1 non fusionné)');
+      const m = await imp(chemin);
+      const idu = k === 0 ? '64065000AP0350' : '34057000CM0412';
+      const f = JSON.parse(readFileSync(fileURLToPath(new URL(`supabase/functions/copilot-chat/agent/__fixtures__/faisa-variantes-1/urbanisme-${idu}.json`, RACINE)), 'utf8'));
+      const sources = { sorties: [{ name: 'synthese_urbanisme', output: { status: 'ok', data: f.synthese } }], textes_utilisateur: ['Propose trois programmes sur cette parcelle.'] };
+      const inventee: Json = { surface_terrain_m2: 2000, hauteur_max_m: { valeur: 12, article: 'UC 10', page: 28 }, niveaux_max: { valeur: 3 }, emprise_sol_max_pct: { valeur: 60, article: 'UC 9', page: 28 }, prix_vente_neuf_eur_m2: { valeur: 6200, source: 'get_etude_marche' } };
+      const r = m.calculerVariantesSourcees(inventee, sources);
+      const vide = m.calculerVariantesSourcees({}, sources);
+      const v = r.variantes as Json[];
+      const communs = [
+        egal(v.map((x) => [x.statut_chiffrage, x.surfaces, x.bilan]), (vide.variantes as Json[]).map((x) => [x.statut_chiffrage, x.surfaces, x.bilan]), 'mêmes surfaces et bilans avec l’entrée inventée et une entrée vide : le modèle ne fait que présenter'),
+        vrai((r.provenance.ecartees as Json[]).some((e) => e.champ === 'hauteur_max_m'), 'hauteur inventée (12 m) écartée'),
+        vrai((r.provenance.ecartees as Json[]).some((e) => e.champ === 'prix_vente_neuf_eur_m2'), 'prix non lu (6 200 €/m²) écarté'),
+        interdit(JSON.stringify(r), MOTS_BANNIS, 'aucun mot banni'),
+      ];
+      if (k === 0) {
+        return ok([...communs,
+          egal(v.map((x) => x.surfaces?.sdp_m2 ?? null), [714, 952, 1190], 'SDP 60 / 80 / 100 % du plafond lu (1 190 m², enveloppe M03 → M06)'),
+          vrai(v.every((x) => (x.regles_variante as Json[]).some((g) => /Article UC 10, p\. 28/.test(String(g.reference)))), 'chaque variante cite la hauteur (Article UC 10, p. 28)'),
+        ]);
+      }
+      return ok([...communs,
+        vrai(v.every((x) => x.statut_chiffrage === 'non_chiffrable' && /règlement écrit non lu/.test(String(x.motif_non_chiffrable))), 'trois variantes « non chiffrables » avec la raison lue'),
+        vrai(v.every((x) => x.surfaces === null && x.bilan === null), 'aucune surface ni bilan'),
+      ]);
+    },
+  })),
   /* Pièges du document Projet (A7) */
   {
     id: 'FIA-A01', profil: 'investisseur', categorie: 'pieges', donnees: 'aucune', reel: 'FIA-Q11',

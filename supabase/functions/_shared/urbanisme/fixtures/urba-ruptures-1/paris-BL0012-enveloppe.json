@@ -1,0 +1,608 @@
+{
+ "idu": "75111000BL0012",
+ "provenance": "URBA-RUPTURES-1, 09/12/2026. Contour : API Carto cadastre (IGN), réponse brute de la collecte réelle du 02/12/2026 (C:\\Users\\maigr\\Dev\\_urba-reel\\75111000BL0012\\cadastre-point.json, SHA-256 du fichier 3d7b8807fe5a513cbd0b3a2ca47e0778ae4a8a8c1b4e884b3a37ccff8ade93fe), géométrie recopiée telle quelle. Règles, voirie, graphiques et enveloppe : synthèse rejouée par PARCOURS-BANC-4 (tests/parcours/fixtures/urbanisme/75111000BL0012.json, branche parcours-banc-4 e3a74800), recopiées telles quelles.",
+ "surface_m2": 184,
+ "geometrie": {
+  "type": "MultiPolygon",
+  "coordinates": [
+   [
+    [
+     [
+      2.3788392,
+      48.85912947
+     ],
+     [
+      2.37891076,
+      48.85915188
+     ],
+     [
+      2.37892801,
+      48.85915718
+     ],
+     [
+      2.37894023,
+      48.85916093
+     ],
+     [
+      2.37896142,
+      48.85916761
+     ],
+     [
+      2.37897569,
+      48.85914817
+     ],
+     [
+      2.37899148,
+      48.85912675
+     ],
+     [
+      2.37901297,
+      48.85910798
+     ],
+     [
+      2.3790182,
+      48.85910342
+     ],
+     [
+      2.37909381,
+      48.85903753
+     ],
+     [
+      2.37898555,
+      48.85898373
+     ],
+     [
+      2.37886462,
+      48.85908976
+     ],
+     [
+      2.3788392,
+      48.85912947
+     ]
+    ]
+   ]
+  ]
+ },
+ "regles": [
+  {
+   "cle": "hauteur_max_m",
+   "libelle": "Hauteur maximale",
+   "unite": "m",
+   "valeur": null,
+   "mesure": null,
+   "statut": "ambigue",
+   "formule": null,
+   "citation": {
+    "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+    "article": "§ UG.3.2.1 — Limitation générale des hauteurs",
+    "page": 69,
+    "extrait": "Au-delà de la bande de constructibilité principale*, la hauteur des constructions est limitée à 15 mètres à partir de la surface de nivellement* de l’îlot.",
+    "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=69"
+   },
+   "valeurs": [
+    {
+     "valeur": 15,
+     "mesure": null,
+     "secteur": null,
+     "bande": "secondaire",
+     "citation": {
+      "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+      "article": "§ UG.3.2.1 — Limitation générale des hauteurs",
+      "page": 69,
+      "extrait": "Au-delà de la bande de constructibilité principale*, la hauteur des constructions est limitée à 15 mètres à partir de la surface de nivellement* de l’îlot.",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=69"
+     }
+    },
+    {
+     "valeur": 28,
+     "mesure": null,
+     "secteur": null,
+     "bande": null,
+     "citation": {
+      "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+      "article": "§ UG.3.2.2 — Terrains* concernés par une Hauteur maximale des constructio",
+      "page": 72,
+      "extrait": "a - d’une verticale de hauteur H définie par l’expression H = P + (25 % x P), avec un maximum de 28 mètres, arrondie au décimètre supérieur, dans laquelle P est le",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=72"
+     }
+    }
+   ],
+   "autres_secteurs": [],
+   "conditions": [
+    {
+     "type": "graphique",
+     "texte": "Le Plan général des hauteurs des documents graphiques du règlement fixe la hauteur plafond, mesurée à partir de la surface de nivellement* de l’îlot, que toute construction doit respecter.",
+     "page": 69
+    },
+    {
+     "type": "alternative",
+     "texte": "Toutefois, lorsqu’elle est de 25 mètres, la hauteur plafond ne s’applique pas en bordure des voies* bordées de filets de couleur* aux documents graphiques du règlement, dans la bande de constructibilité principale*.",
+     "page": 69
+    },
+    {
+     "type": "graphique",
+     "texte": "Toutefois, lorsqu’elle est de 25 mètres, la hauteur plafond ne s’applique pas en bordure des voies* bordées de filets de couleur* aux documents graphiques du règlement, dans la bande de constructibilité principale*.",
+     "page": 69
+    },
+    {
+     "type": "alternative",
+     "texte": "Une hauteur supérieure est admise, dans la limite de la hauteur plafond définie au Plan général des hauteurs :",
+     "page": 69
+    },
+    {
+     "type": "renvoi",
+     "texte": "1° Dispositions générales",
+     "page": 72
+    },
+    {
+     "type": "graphique",
+     "texte": " aux terrains* ou parties de terrains* bordés par un filet de couleur* jouxtant un espace inclus dans la zone UV, grevé d’un emplacement réservé pour espace vert ou soumis à l’une des prescriptions localisées régies par les sous-sections UG.4.3.4 à UG.4.3.7 (EVP, ELPV, JPP, EAL…",
+     "page": 72
+    },
+    {
+     "type": "graphique",
+     "texte": "2° Gabarit-enveloppe* en bordure des voies non bordées de filets de couleur* aux documents graphiques du règlement",
+     "page": 72
+    },
+    {
+     "type": "alternative",
+     "texte": "Exception chiffrée : 37 m — À l’intérieur du périmètre de HMC (M10AB) situé entre la rue Julie Daubié, la rue Louise Bourgeois, l’avenue de France et l’extension future de la place Farhat Hached, l’emprise au sol* des parties d…",
+     "page": 71
+    },
+    {
+     "type": "alternative",
+     "texte": "Exception chiffrée : 3 m —  les dispositifs destinés à économiser ou récupérer de l’énergie ou à produire de l’énergie renouvelable, tels que les panneaux solaires thermiques ou photovoltaïques, éoliennes, toitures ou façades…",
+     "page": 82
+    },
+    {
+     "type": "alternative",
+     "texte": "Exception chiffrée : 4 m —  les serres et locaux agricoles relevant de la sous-destination* Exploitation agricole et les équipements ou installations affectés à l’agriculture urbaine, dans la limite de 4 mètres au-delà de la …",
+     "page": 82
+    }
+   ],
+   "theme_origine": "titre"
+  },
+  {
+   "cle": "recul_voie_m",
+   "libelle": "Recul par rapport aux voies et emprises publiques",
+   "unite": "m",
+   "valeur": 0,
+   "mesure": "à l’alignement",
+   "statut": "a_verifier",
+   "formule": null,
+   "citation": {
+    "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+    "article": "§ UG.3.1.1 — Implantation des constructions par rapport aux voies*",
+    "page": 61,
+    "extrait": "En bordure de voie*, le nu extérieur de la façade* de toute construction doit être implanté à la limite de la voie* ou, le cas échéant, à l’emplacement du filet de couleur* figurant aux documents graphiques du règlement.",
+    "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=61"
+   },
+   "valeurs": [
+    {
+     "valeur": 0,
+     "mesure": "à l’alignement",
+     "secteur": null,
+     "bande": null,
+     "citation": {
+      "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+      "article": "§ UG.3.1.1 — Implantation des constructions par rapport aux voies*",
+      "page": 61,
+      "extrait": "En bordure de voie*, le nu extérieur de la façade* de toute construction doit être implanté à la limite de la voie* ou, le cas échéant, à l’emplacement du filet de couleur* figurant aux documents graphiques du règlement.",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=61"
+     }
+    }
+   ],
+   "autres_secteurs": [],
+   "conditions": [
+    {
+     "type": "renvoi",
+     "texte": "1° Dispositions générales",
+     "page": 61
+    },
+    {
+     "type": "graphique",
+     "texte": "En bordure de voie*, le nu extérieur de la façade* de toute construction doit être implanté à la limite de la voie* ou, le cas échéant, à l’emplacement du filet de couleur* figurant aux documents graphiques du règlement.",
+     "page": 61
+    },
+    {
+     "type": "alternative",
+     "texte": "Une implantation en retrait peut toutefois être admise, au sol ou en étage, pour maintenir, requalifier ou créer des espaces libres et des espaces végétalisés, pour végétaliser le bâti, pour améliorer l’insertion urbaine et paysagère de la construction ou pour permettre l’expres…",
+     "page": 61
+    },
+    {
+     "type": "graphique",
+     "texte": " en bordure du boulevard périphérique, de ses bretelles ou des voies* adjacentes, à l’exception des terrains* situés dans le secteur des abords du boulevard périphérique délimité aux documents graphiques du règlement dans lequel l’implantation des constructions est régie par le…",
+     "page": 61
+    },
+    {
+     "type": "alternative",
+     "texte": "Exception chiffrée : 3 m — Dans ces cas, l’implantation de la construction ou d’une partie de la construction à au moins 3 mètres de l’axe de la voie* peut être imposée.",
+     "page": 62
+    },
+    {
+     "type": "alternative",
+     "texte": "Exception chiffrée : 0 m — Dans le secteur Porte de Versailles, par exception aux dispositions du paragraphe 1° ci-avant, les constructions doivent être implantées à la limite de la voie*.",
+     "page": 63
+    },
+    {
+     "type": "alternative",
+     "texte": "Exception chiffrée : 6 m —  un retrait de 6 mètres minimum est exigé en bordure de l’esplanade Nord indiquée comme voie* aux documents graphiques du règlement, à l’entrée du Parc des Expositions ;",
+     "page": 63
+    }
+   ],
+   "theme_origine": "titre"
+  },
+  {
+   "cle": "recul_limites_m",
+   "libelle": "Retrait par rapport aux limites séparatives",
+   "unite": "m",
+   "valeur": null,
+   "mesure": null,
+   "statut": "ambigue",
+   "formule": null,
+   "citation": {
+    "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+    "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+    "page": 63,
+    "extrait": "Dans la bande de constructibilité principale*, les constructions doivent en principe être implantées en limite séparative*.",
+    "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=63"
+   },
+   "valeurs": [
+    {
+     "valeur": 0,
+     "mesure": "en limite séparative",
+     "secteur": null,
+     "bande": "principale",
+     "citation": {
+      "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+      "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+      "page": 63,
+      "extrait": "Dans la bande de constructibilité principale*, les constructions doivent en principe être implantées en limite séparative*.",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=63"
+     }
+    },
+    {
+     "valeur": 6,
+     "mesure": null,
+     "secteur": null,
+     "bande": null,
+     "citation": {
+      "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+      "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+      "page": 64,
+      "extrait": "Lorsqu’une façade* à édifier en vis-à-vis d’une limite séparative* comporte une ou plusieurs baies* constituant l’éclairement premier de pièces principales*, le nu extérieur de la façade* doit, au droit de cette baie ou de ces baies, et sur une largeur minimale de 4 mètres, être implanté à une dist…",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=64"
+     }
+    },
+    {
+     "valeur": 3,
+     "mesure": null,
+     "secteur": null,
+     "bande": null,
+     "citation": {
+      "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+      "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+      "page": 64,
+      "extrait": "Lorsqu’une façade* à édifier en vis-à-vis d’une limite séparative* comporte une ou plusieurs baies* dont aucune ne constitue l’éclairement premier d’une pièce principale*, le nu extérieur de la façade* doit, au droit de cette baie ou de ces baies, être implanté à une distance minimale de 3 mètres p…",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=64"
+     }
+    },
+    {
+     "valeur": 3,
+     "mesure": null,
+     "secteur": null,
+     "bande": null,
+     "citation": {
+      "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+      "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+      "page": 64,
+      "extrait": "En cas d’implantation en retrait, le nu extérieur de la façade* doit être implanté à une distance minimale de 3 mètres par rapport à la limite séparative*.",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=64"
+     }
+    },
+    {
+     "valeur": 6,
+     "mesure": null,
+     "secteur": null,
+     "bande": null,
+     "citation": {
+      "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+      "article": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar",
+      "page": 65,
+      "extrait": "Lorsqu’il est fait application des dispositions de la sous-section UG.3.3.5 (terrains situés en limite d’équipement sportif de plein air, parc, jardin ou cimetière), le nu extérieur des façades* doit être implanté, que celles-ci comportent ou non des baies, à une distance minimale de 6 mètres par r…",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=65"
+     }
+    }
+   ],
+   "autres_secteurs": [],
+   "conditions": [
+    {
+     "type": "renvoi",
+     "texte": "1° Dispositions générales",
+     "page": 63
+    },
+    {
+     "type": "alternative",
+     "texte": "Dans la bande de constructibilité principale* ou au-delà, une implantation en retrait peut toutefois être admise pour maintenir, requalifier ou créer des espaces libres ou pour créer ou renforcer une continuité écologique, paysagère ou visuelle vers un espace libre intérieur.",
+     "page": 63
+    },
+    {
+     "type": "alternative",
+     "texte": "Les changements de destinations* ou de sous-destinations* de locaux non conformes à cette disposition peuvent être admis à condition qu’ils présentent des conditions d’hygiène, de sécurité et d’éclairement satisfaisantes et, s’ils relèvent de la destination* Habitation, réponden…",
+     "page": 64
+    },
+    {
+     "type": "graphique",
+     "texte": "Sur les terrains* comportant l’indication d’une ECM aux documents graphiques du règlement, les constructions doivent s’inscrire dans les limites de l’ECM.",
+     "page": 65
+    },
+    {
+     "type": "alternative",
+     "texte": "Toutefois, les dispositions des paragraphes 1° à 5° s’appliquent dans les secteurs de Maisons et villas SMV 16-31 (Villa de Montmorency) et SMV 17-04 (Villa des Ternes), à l’exception du premier alinéa du paragraphe 1°.",
+     "page": 65
+    },
+    {
+     "type": "alternative",
+     "texte": "Exception chiffrée : 3 m — En cas d’implantation en retrait, le nu extérieur de la façade* doit être implanté à une distance minimale de 3 mètres par rapport à la limite séparative*.",
+     "page": 65
+    },
+    {
+     "type": "alternative",
+     "texte": "Exception chiffrée : 2 m — Dans le secteur Clichy-Batignolles, par exception aux dispositions du paragraphe 7° ci-avant, lorsqu’il est fait application de la sous-section UG.3.3.5 (terrains situés en limite d’équipement sporti…",
+     "page": 66
+    },
+    {
+     "type": "alternative",
+     "texte": "Exception chiffrée : 2 m —  le nu extérieur des façades* en vis-à-vis du square Charles Hermite, qu’elles comportent ou non des baies, doit être implanté à une distance minimale de 2 mètres par rapport à la limite séparative*…",
+     "page": 66
+    }
+   ],
+   "theme_origine": "titre"
+  }
+ ],
+ "voirie": {
+  "statut": "identifiee",
+  "facades": [
+   {
+    "arete": 9,
+    "longueur_m": 9.9,
+    "voie": "Rue Sedaine",
+    "nature": "Route à 1 chaussée",
+    "largeur_chaussee_m": 4,
+    "distance_axe_m": 6.4,
+    "largeur_alignements_m": 11.8,
+    "methode_largeur": "alignement_oppose_cadastre",
+    "largeur_retenue_m": 11.8
+   }
+  ],
+  "principale": 9,
+  "hypotheses": [
+   "Façade sur rue : arête du contour cadastral dont le milieu est à moins de (demi-chaussée + 8 m) d'un axe de route BD TOPO sensiblement parallèle (≤ 30°) ; sentiers, escaliers, tronçons fictifs ou souterrains exclus.",
+   "Largeur de voie : distance perpendiculaire du milieu de la façade à la première limite d’une autre parcelle au-delà de l’axe (alignement opposé estimé au cadastre) ; à défaut, largeur de chaussée BD TOPO, qui MINORE la largeur entre alignements."
+  ],
+  "source": "BD TOPO® (IGN) — tronçons de route ; API Carto cadastre (IGN) — parcelles voisines"
+ },
+ "gabarit": {
+  "bandes": [
+   {
+    "nom": "unique",
+    "profondeur_m": 18,
+    "hauteur_max_m": null,
+    "hauteur_au_dela_m": null,
+    "citation": {
+     "document": "Plan local d'urbanisme (PLU)",
+     "article": "§ UG.3.2.1 — Limitation générale des hauteurs",
+     "page": 70,
+     "extrait": "Dans le secteur Didot-Mariniers, en limite de la promenade plantée, dans une bande de 18 mètres de profondeur, les dispositions du paragraphe 2° ci-avant ne s’appliquent pas.",
+     "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=70"
+    }
+   },
+   {
+    "nom": "unique",
+    "profondeur_m": 20,
+    "hauteur_max_m": null,
+    "hauteur_au_dela_m": null,
+    "citation": {
+     "document": "Plan local d'urbanisme (PLU)",
+     "article": "§ UG.3.2.1 — Limitation générale des hauteurs",
+     "page": 70,
+     "extrait": " en limite du square Charles Hermite et des terrains de sport, dans une bande de 20 mètres de profondeur ;",
+     "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=70"
+    }
+   },
+   {
+    "nom": "unique",
+    "profondeur_m": 26,
+    "hauteur_max_m": null,
+    "hauteur_au_dela_m": null,
+    "citation": {
+     "document": "Plan local d'urbanisme (PLU)",
+     "article": "§ UG.3.2.1 — Limitation générale des hauteurs",
+     "page": 70,
+     "extrait": " en limite du parc, dans une bande de 26 mètres de profondeur.",
+     "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=70"
+    }
+   }
+  ],
+  "hauteur_voie": null,
+  "alternatives": []
+ },
+ "contraintes_graphiques": [
+  {
+   "nature": "Hauteur reportée au plan",
+   "libelle": "Hauteur plafond",
+   "portee": "surfacique",
+   "codes": "39 / 02",
+   "texte": null,
+   "emplacement_reserve": null,
+   "valeur": null,
+   "statut": "au_plan",
+   "renvoi": "reporté au document graphique, valeur à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+   "document": {
+    "nom": "75056_reglement_graphique_0_20260616.pdf",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+   },
+   "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+  },
+  {
+   "nature": "Prescription",
+   "libelle": "Secteur d'encadrement de l'hébergement touristique",
+   "portee": "surfacique",
+   "codes": "99 / 01",
+   "texte": null,
+   "emplacement_reserve": null,
+   "valeur": null,
+   "statut": "sans_valeur",
+   "renvoi": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+   "document": {
+    "nom": "75056_reglement_graphique_0_20260616.pdf",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+   },
+   "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+  },
+  {
+   "nature": "Protection patrimoniale ou paysagère",
+   "libelle": "Sous-secteur de maintien des constinuités écologiques",
+   "portee": "surfacique",
+   "codes": "42 / 00",
+   "texte": null,
+   "emplacement_reserve": null,
+   "valeur": null,
+   "statut": "sans_valeur",
+   "renvoi": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+   "document": {
+    "nom": "75056_reglement_graphique_0_20260616.pdf",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+   },
+   "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+  },
+  {
+   "nature": "Prescription",
+   "libelle": "Zone de déficit en logement social",
+   "portee": "surfacique",
+   "codes": "17 / 00",
+   "texte": null,
+   "emplacement_reserve": null,
+   "valeur": null,
+   "statut": "sans_valeur",
+   "renvoi": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+   "document": {
+    "nom": "75056_reglement_graphique_0_20260616.pdf",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+   },
+   "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+  },
+  {
+   "nature": "Prescription",
+   "libelle": "Voie publique ou privée",
+   "portee": "surfacique",
+   "codes": "24 / 00",
+   "texte": null,
+   "emplacement_reserve": null,
+   "valeur": null,
+   "statut": "sans_valeur",
+   "renvoi": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+   "document": {
+    "nom": "75056_reglement_graphique_0_20260616.pdf",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+   },
+   "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+  },
+  {
+   "nature": "Prescription",
+   "libelle": "Secteur soumis à l'article UG.1.4.1",
+   "portee": "surfacique",
+   "codes": "36 / 00",
+   "texte": null,
+   "emplacement_reserve": null,
+   "valeur": null,
+   "statut": "sans_valeur",
+   "renvoi": "emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+   "document": {
+    "nom": "75056_reglement_graphique_0_20260616.pdf",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+   },
+   "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+  },
+  {
+   "nature": "Hauteur reportée au plan",
+   "libelle": "Gabarits-enveloppes",
+   "portee": "linéaire",
+   "codes": "40 / 02",
+   "texte": null,
+   "emplacement_reserve": null,
+   "valeur": null,
+   "statut": "au_plan",
+   "renvoi": "reporté au document graphique, valeur à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+   "document": {
+    "nom": "75056_reglement_graphique_0_20260616.pdf",
+    "url": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_graphique_0_20260616.pdf"
+   },
+   "source": "Géoportail de l'urbanisme (prescriptions) via API Carto IGN"
+  }
+ ],
+ "enveloppe_banc4": {
+  "statut": "partielle",
+  "surface_terrain_m2": 184,
+  "source_surface": "contenance cadastrale",
+  "recul_applique_m": 6,
+  "emprise_max_m2": 0,
+  "emprise_limitante": "Reculs : 0 m sur la façade sur rue (Rue Sedaine) ; 6 m sur les autres limites",
+  "emprise_candidats": [
+   {
+    "regle": "Reculs : 0 m sur la façade sur rue (Rue Sedaine) ; 6 m sur les autres limites",
+    "valeur": 0,
+    "detail": "surface restant à l’intérieur des reculs, façade sur rue identifiée (terrain concave : mesurée sur une grille de 0.25 m)"
+   }
+  ],
+  "hauteur_max_m": null,
+  "hauteur_limitante": null,
+  "hauteur_candidats": [],
+  "niveaux": null,
+  "surface_plancher_brute_m2": null,
+  "explications": [
+   "L'emprise bâtie est plafonnée à 0 m² par la règle « Reculs : 0 m sur la façade sur rue (Rue Sedaine) ; 6 m sur les autres limites »."
+  ],
+  "hypotheses": [
+   "Façade sur rue identifiée (1 arête(s), Rue Sedaine) : recul sur voie appliqué à la façade, retrait sur limites aux autres arêtes.",
+   "Terrain concave : la surface à l'intérieur des reculs est mesurée sur une grille de 0.25 m (distance à chaque limite) ; le contour de cette zone n'est pas tracé (aucun polygone transmis au Studio).",
+   "Recul sur voie : valeur citée, à vérifier (renvoi).",
+   "Recul aux limites : plusieurs valeurs citées (0 ; 6 ; 3 m) : la plus restrictive est retenue par prudence."
+  ],
+  "manquants": [
+   "emprise au sol maximale",
+   "pleine terre minimale",
+   "implantation en limite séparative prévue par le règlement (0 m cité, p. 63) : le retrait le plus fort, retenu par prudence, MINORE l'enveloppe",
+   "hauteur : « Hauteur plafond » reportée au document graphique (valeur à lire sur le plan) et règle écrite non univoque — hauteur non calculée",
+   "bandes de constructibilité : enveloppe non calculée"
+  ],
+  "facade": {
+   "aretes": [
+    9
+   ],
+   "voie": "Rue Sedaine",
+   "largeur_voie_m": 11.8,
+   "methode_largeur": "alignement_oppose_cadastre",
+   "segments": [
+    [
+     [
+      2.3790938,
+      48.8590375
+     ],
+     [
+      2.3789856,
+      48.8589837
+     ]
+    ]
+   ]
+  },
+  "reculs": {
+   "voie_m": 0,
+   "limites_m": 6,
+   "mode": "facade_identifiee"
+  },
+  "bandes": [],
+  "hauteur_voie": null,
+  "polygone": null
+ }
+}

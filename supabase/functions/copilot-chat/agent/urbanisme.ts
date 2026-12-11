@@ -18,6 +18,19 @@ import type { Geometrie } from '../../_shared/urbanisme/enveloppe.ts';
 export const INTERRUPTEUR_URBANISME = 'COPILOT_SYNTHESE_URBANISME';
 export const OUTIL_URBANISME = 'synthese_urbanisme';
 
+/**
+ * PARCOURS-INTEGRATION-2 — interrupteur COPILOT_URBA_CHIFFRES (ÉTEINT par défaut). Éteint : le champ `chiffres` de la
+ * synthèse (URBA-CHIFFRES-1) est RETIRÉ de la sortie de l'outil — le modèle, M03 et la mission voient exactement ce
+ * qu'ils voyaient avant. Allumé : `chiffres` est transmis, avec une consigne courte (citer, questionner).
+ */
+export const INTERRUPTEUR_URBA_CHIFFRES = 'COPILOT_URBA_CHIFFRES';
+export function urbaChiffresActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
+  return lire(INTERRUPTEUR_URBA_CHIFFRES) === 'actif';
+}
+export const CONSIGNE_CHIFFRES =
+  " Chiffres d'urbanisme (`chiffres`) : cite chaque valeur avec son article et sa page ; pour chaque entrée de " +
+  "`chiffres.non_chiffres`, ne suppose aucune valeur et questionne l'utilisateur (ex. hauteur indiquée au document graphique).";
+
 /** SEULE la valeur exacte « actif » allume l'outil. */
 export function urbanismeActif(lire: (k: string) => string | undefined): boolean {
   return lire(INTERRUPTEUR_URBANISME) === 'actif';
@@ -91,7 +104,7 @@ const CONSIGNES =
   "pas pour toi. Rappelle que la réponse s'exporte en PDF ou en Word.";
 
 /** Exécute l'outil. `maintenant` injecté (tests). Une source en échec n'empêche jamais la synthèse : elle devient « non vérifiée ». */
-export async function executerSyntheseUrbanisme(input: Record<string, unknown>, sources: SourcesUrbanisme, maintenant: Date): Promise<ResultatOutilUrbanisme> {
+export async function executerSyntheseUrbanisme(input: Record<string, unknown>, sources: SourcesUrbanisme, maintenant: Date, o: { readonly chiffres?: boolean } = {}): Promise<ResultatOutilUrbanisme> {
   const point = await sources.point();
   if ('echec' in point) return { status: 'not_found', source: 'synthese_urbanisme', message: `${point.echec} Aucune synthèse d'urbanisme sans parcelle localisée : n'avance aucune règle.` };
   const zoneUtilisateur = typeof input.zone_code === 'string' && input.zone_code.trim() ? input.zone_code.trim() : null;
@@ -108,9 +121,12 @@ export async function executerSyntheseUrbanisme(input: Record<string, unknown>, 
   };
   const calcul = await sources.synthetiser(entree).catch((e) => ({ erreur: e instanceof Error ? e.message : String(e) }));
   if ('erreur' in calcul) return { status: 'error', source: 'synthese_urbanisme', message: `Synthèse d'urbanisme non calculée (${calcul.erreur}). N'avance aucune règle ni aucune conclusion ; propose de réessayer.` };
-  const s = calcul.synthese;
+  // PARCOURS-INTEGRATION-2 : `chiffres` seulement avec l'interrupteur COPILOT_URBA_CHIFFRES (sinon sortie d'avant).
+  const avecChiffres = (o.chiffres ?? urbaChiffresActif()) && !!calcul.synthese.chiffres;
+  const { chiffres: _chiffres, ...sansChiffres } = calcul.synthese;
+  const s = avecChiffres ? calcul.synthese : sansChiffres as SyntheseUrbanisme;
   return {
     status: 'ok', source: 'synthese_urbanisme — Géoportail de l’urbanisme, Géorisques, Mérimée (assemblage par le code, URBA-1)',
-    data: { ...s, summary: s.message_statut, consignes: CONSIGNES, bloc_affichage: calcul.bloc },
+    data: { ...s, summary: s.message_statut, consignes: avecChiffres ? CONSIGNES + CONSIGNE_CHIFFRES : CONSIGNES, bloc_affichage: calcul.bloc },
   };
 }

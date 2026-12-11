@@ -1,0 +1,146 @@
+{
+  "cas": {
+    "cle": "ascain-AI0002",
+    "adresse": "parcelle 64065000AI0002, 64310 Ascain",
+    "idu": "64065000AI0002",
+    "insee": "64065",
+    "inseeDvf": "64065",
+    "commune": "Ascain",
+    "section": "AI",
+    "numero": "0002",
+    "contenance": 2283,
+    "lat": 43.3434,
+    "lon": -1.6203,
+    "urba": null,
+    "sourceM01": "API Carto cadastre (contenance 2 283 m² lue le 09/12/2026) ; point DVF d'Albé 43.3434,-1.6203"
+  },
+  "version_grille": "2026-12-b",
+  "devis": {
+    "total_jetons": 1190,
+    "lignes": [
+      [
+        "M01",
+        71
+      ],
+      [
+        "M03",
+        151
+      ],
+      [
+        "M04",
+        40
+      ],
+      [
+        "M05",
+        230
+      ],
+      [
+        "M06",
+        389
+      ],
+      [
+        "M13",
+        309
+      ],
+      [
+        "M18",
+        0
+      ],
+      [
+        "M17",
+        0
+      ]
+    ]
+  },
+  "statut": "terminee",
+  "raison": null,
+  "lignes": [
+    {
+      "code": "M01",
+      "statut": "livre",
+      "raison": "Livrable livré et vérifié.",
+      "debite": 71
+    },
+    {
+      "code": "M03",
+      "statut": "rembourse",
+      "raison": "Panne : NON REJOUABLE HORS LIGNE : aucune collecte GPU/Géorisques de cette parcelle (en production : appels réseau GPU, Géorisques, Mérimée). — Aucun résultat visible : remboursé.",
+      "debite": 0
+    },
+    {
+      "code": "M04",
+      "statut": "rembourse",
+      "raison": "Panne : NON REJOUABLE HORS LIGNE : aucune réponse Géorisques collectée pour cette parcelle. — Aucun résultat visible : remboursé.",
+      "debite": 0
+    },
+    {
+      "code": "M05",
+      "statut": "livre",
+      "raison": "Livrable livré et vérifié.",
+      "debite": 230
+    },
+    {
+      "code": "M06",
+      "statut": "retire",
+      "raison": "Dépend de M03, arrêté : non démarré, remboursé.",
+      "debite": 0
+    },
+    {
+      "code": "M13",
+      "statut": "retire",
+      "raison": "Dépend de M03, arrêté : non démarré, remboursé.",
+      "debite": 0
+    },
+    {
+      "code": "M18",
+      "statut": "retire",
+      "raison": "Dépend de M03, arrêté : non démarré, remboursé.",
+      "debite": 0
+    },
+    {
+      "code": "M17",
+      "statut": "retire",
+      "raison": "Dépend de M03, arrêté : non démarré, remboursé.",
+      "debite": 0
+    }
+  ],
+  "journal_execution": [
+    "réservation : 1190 jetons",
+    "M01 : livré, 71 jetons débités",
+    "M03 : panne, aucun débit, remboursé",
+    "M04 : panne, aucun débit, remboursé",
+    "M05 : livré, 230 jetons débités",
+    "M06 : retire (Dépend de M03, arrêté : non démarré, remboursé.)",
+    "M13 : retire (Dépend de M03, arrêté : non démarré, remboursé.)",
+    "M18 : retire (Dépend de M03, arrêté : non démarré, remboursé.)",
+    "M17 : retire (Dépend de M03, arrêté : non démarré, remboursé.)",
+    "clôture : 301 débités, 889 remboursés, 889 rendus sur 1190 réservés"
+  ],
+  "appels": [
+    "get_parcelle_depuis_adresse({\"adresse\":\"parcelle 64065000AI0002, 64310 Ascain\"})",
+    "synthese_urbanisme({\"cadastral_ref\":\"64065000AI0002\",\"lat\":43.3434,\"lng\":-1.6203})",
+    "get_risks_georisques({\"cadastral_ref\":\"64065000AI0002\",\"parcel_id\":\"64065000AI0002\",\"lat\":43.3434,\"lng\":-1.6203,\"code_insee\":\"64065\"})",
+    "get_dvf_comparables({\"parcel_id\":\"64065000AI0002\",\"lat\":43.3434,\"lng\":-1.6203,\"code_insee\":\"64065\"})"
+  ],
+  "projet_mission": null,
+  "donnees": {
+    "M01": {
+      "idu": "64065000AI0002",
+      "lat": 43.3434,
+      "lng": -1.6203,
+      "code_insee": "64065",
+      "contenance_m2": 2283,
+      "commune": "Ascain",
+      "adresse": "parcelle 64065000AI0002, 64310 Ascain"
+    },
+    "M05": {
+      "prixNeufM2": null,
+      "refPrixNeuf": null,
+      "transactionsNeuf": 0
+    }
+  },
+  "recap_markdown": [
+    "### Identification foncière\n- Adresse retenue : parcelle 64065000AI0002, 64310 Ascain\n- Parcelle cadastrale : `64065000AI0002` (section AI, n° 0002)\n- Contenance cadastrale : 2 283 m²\n- Commune : Ascain (INSEE 64065)\n\nSource : SIMULÉ — API Carto cadastre (contenance 2 283 m² lue le 09/12/2026) ; point DVF d'Albé 43.3434,-1.6203.",
+    "### Récapitulatif de la mission\n\nDevis : 1190 jetons (119 € HT) réservés. Débité : 301 jetons (30,1 € HT). Rendu à la clôture : 889 jetons (88,9 € HT).\n\n**Débités (module par module, au livrable)**\n- M01 Identification foncière et cadastre : 71 jetons (7,1 € HT) débités\n- M05 Étude de marché : 230 jetons (23 € HT) débités\n\n**Remboursés**\n- M03 Urbanisme et PLU : 151 jetons (15,1 € HT) remboursés — Panne : NON REJOUABLE HORS LIGNE : aucune collecte GPU/Géorisques de cette parcelle (en production : appels réseau GPU, Géorisques, Mérimée). — Aucun résultat visible : remboursé.\n- M04 Risques : 40 jetons (4 € HT) remboursés — Panne : NON REJOUABLE HORS LIGNE : aucune réponse Géorisques collectée pour cette parcelle. — Aucun résultat visible : remboursé.\n- M06 Programme et faisabilité : 389 jetons (38,9 € HT) remboursés — Dépend de M03, arrêté : non démarré, remboursé.\n- M13 Bilan promoteur : 309 jetons (30,9 € HT) remboursés — Dépend de M03, arrêté : non démarré, remboursé.\n\nUn module n'est remboursé que s'il n'a produit aucun résultat visible. Dès qu'une partie du livrable vous a été montrée, le module est dû. Les modules qui en dépendent et qui n'ont pas démarré sont remboursés. Le total débité ne dépasse jamais ce devis."
+  ]
+}

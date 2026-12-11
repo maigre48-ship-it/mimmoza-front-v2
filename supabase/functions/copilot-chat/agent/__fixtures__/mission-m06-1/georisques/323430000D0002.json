@@ -1,0 +1,112 @@
+{
+ "idu": "323430000D0002",
+ "source": "API Géorisques (BRGM / MTE), réponses brutes collectées",
+ "collecte_le": "2026-12-02T12:50:59.438Z",
+ "reponses": {
+  "zonage_sismique": {
+   "url": "https://georisques.gouv.fr/api/v1/zonage_sismique?latlon=0.3308,43.6602",
+   "date": "2026-12-02T12:50:53.778Z",
+   "sha256": "1be34c78f343d32840d96f2b8001b8aca6fdf8638ee2c8923925f348c7980577",
+   "reponse": {
+    "results": 2,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "code_insee": "32343",
+      "libelle_commune": "RIGUEPEU",
+      "code_zone": "1",
+      "zone_sismicite": "1 - TRES FAIBLE"
+     },
+     {
+      "code_insee": "32033",
+      "libelle_commune": "BAZIAN",
+      "code_zone": "1",
+      "zone_sismicite": "1 - TRES FAIBLE"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  },
+  "radon": {
+   "url": "https://georisques.gouv.fr/api/v1/radon?code_insee=32343",
+   "date": "2026-12-02T12:50:53.812Z",
+   "sha256": "ffe231be7f16153937ab586b1b22f5528fb8137ecf63b4bfc458db241bdf9a3b",
+   "reponse": {
+    "results": 1,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "classe_potentiel": "1",
+      "code_insee": "32343",
+      "libelle_commune": "RIGUEPEU"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  },
+  "argiles": {
+   "url": "https://georisques.gouv.fr/api/v1/rga?latlon=0.3308,43.6602",
+   "date": "2026-12-02T12:50:53.732Z",
+   "sha256": "af8a72f06699610e0a561babf72180adc95d521c26a01aec213fbe7db2e9f4dc",
+   "reponse": {
+    "codeExposition": "3",
+    "exposition": "Exposition forte"
+   }
+  },
+  "gaspar_risques": {
+   "url": "https://georisques.gouv.fr/api/v1/gaspar/risques?code_insee=32343&rayon=1000",
+   "date": "2026-12-02T12:50:54.085Z",
+   "sha256": "2d708341e6f58f31c70c902222f8505342b2bb126777add6b58a8d1d360c4e36",
+   "reponse": {
+    "results": 1,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "risques_detail": [
+       {
+        "num_risque": "11",
+        "libelle_risque_long": "Inondation",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "112",
+        "libelle_risque_long": "Par une crue à débordement lent de cours d'eau",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "12",
+        "libelle_risque_long": "Mouvement de terrain",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "127",
+        "libelle_risque_long": "Tassements différentiels",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "24",
+        "libelle_risque_long": "Transport de marchandises dangereuses",
+        "zone_sismicite": null
+       }
+      ],
+      "code_insee": "32343",
+      "libelle_commune": "RIGUEPEU"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  }
+ }
+}

@@ -413,7 +413,79 @@ export interface BlocConfigurateurMission extends BlocBase {
   readonly fictif?: boolean;
   /** `validee` : déjà validée (le bloc relu dans l'historique est en lecture seule). */
   readonly statut?: 'proposition' | 'validee';
+  /**
+   * FILM-L5-1 (interrupteur serveur COPILOT_MISSION_FILM, éteint par défaut ; absent sinon) : scénarios du film (M15)
+   * proposés AU DEVIS, parmi ceux du chat. Quand M15 est coché, le choix d'UN scénario est OBLIGATOIRE ; il part avec la
+   * validation (`scenario_film`, empreinte « sf1-… ») et le serveur relit le scénario complet par son empreinte.
+   */
+  readonly scenariosFilm?: readonly ScenarioFilmDevis[];
+  /** Empreinte du scénario proposé par défaut (l'un de `scenariosFilm`). */
+  readonly scenarioFilmDefaut?: string;
+  /**
+   * FILM-PONT-ATELIER-1 (interrupteur serveur COPILOT_MISSION_FILM, éteint par défaut ; absent sinon) : versions
+   * ENREGISTRÉES de l'Atelier 3D du projet de la conversation, proposées au devis (plus récente d'abord). Quand M15 est
+   * coché, le choix d'UNE version est OBLIGATOIRE ; il part avec la validation (`version_atelier`, clé « va1-… ») et le
+   * serveur la relit parmi celles qu'il propose. Aucune version : M15 « impossible ici » (bloc sans ce champ).
+   */
+  readonly versionsAtelier?: readonly VersionAtelierDevis[];
+  /** Clé de la version proposée par défaut (l'une de `versionsAtelier`, la plus récente). */
+  readonly versionAtelierDefaut?: string;
+  /**
+   * IMAGES-MISSION-1 (interrupteur serveur COPILOT_MISSION_IMAGES, éteint par défaut ; absent sinon) : vues de M14
+   * proposées AU DEVIS, parmi le catalogue des vues (VIS-03/VIS-04). Quand M14 est coché, le choix de 1 à 6 vues est
+   * OBLIGATOIRE ; il part avec la validation (`vues_images`) et fixe la quantité de M14 (une vue = une unité).
+   */
+  readonly vuesImages?: readonly VueImageDevis[];
+  /** Vues cochées par défaut (parmi `vuesImages`). */
+  readonly vuesImagesDefaut?: readonly string[];
 }
+
+/** FILM-PONT-ATELIER-1 — une version enregistrée de l'Atelier 3D proposée au devis. */
+export interface VersionAtelierDevis {
+  /** « va1-<conception_id>-v<n> ». */
+  readonly cle: string;
+  /** Numéro de la version dans sa conception. */
+  readonly n: number;
+  /** « Version n · parcelle … (commune) · résumé » (≤ 160 caractères). */
+  readonly libelle: string;
+  /** Date d'enregistrement (ISO 8601) ou null. */
+  readonly creeLe: string | null;
+}
+/** Clé d'une version de l'Atelier au devis : « va1-<uuid>-v<n> ». */
+export const RE_CLE_VERSION_ATELIER = /^va1-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-v[1-9][0-9]{0,5}$/;
+/**
+ * PARCOURS-INTEGRATION-6 (interrupteur serveur COPILOT_M07_VERSION_ATELIER, éteint par défaut ; jamais envoyée sinon) :
+ * clé de l'entrée « Maquette produite par M07 (à venir) » — la version de l'Atelier que M07 écrira à sa finalisation
+ * (PONT-M07-ATELIER-1). Son `n` vaut 0 (numéro pas encore connu) ; elle n'est montrée que si M07 est coché.
+ */
+export const CLE_VERSION_ATELIER_M07 = 'va1-m07';
+/** Libellé de cette entrée au devis. */
+export const LIBELLE_VERSION_ATELIER_M07 = 'Maquette produite par M07 (à venir)';
+/** Clé de version au devis bien formée : une version enregistrée (« va1-<uuid>-v<n> ») ou l'entrée M07. */
+export const cleVersionDevisValide = (k: string): boolean => k === CLE_VERSION_ATELIER_M07 || RE_CLE_VERSION_ATELIER.test(k);
+
+/** IMAGES-MISSION-1 — une vue du catalogue proposée au devis de M14. */
+export interface VueImageDevis {
+  /** Identifiant du catalogue des vues (`catalogueVues.ts`, ex. « trois_quarts_gauche »). */
+  readonly id: string;
+  readonly libelle: string;
+  /** Vue « sous condition » : condition affichée (sinon la machine de rendu la refuse, avec sa raison, et elle est remboursée). */
+  readonly condition?: string;
+}
+const RE_VUE_DEVIS = /^[a-z][a-z_]{1,39}$/;
+
+/** FILM-L5-1 — un scénario du film proposé au devis (résumé lisible ; le scénario complet reste côté serveur). */
+export interface ScenarioFilmDevis {
+  /** Empreinte du scénario (contrat ScenarioFilm v1) : « sf1-xxxxxxxx ». */
+  readonly empreinte: string;
+  readonly titre: string;
+  /** Résumé lisible, une ligne par plan (`resumerScenario`). */
+  readonly resume: string;
+  readonly dureeS: number;
+  /** D'où vient le scénario : carte « Scénario du film » du chat, message de l'utilisateur, ou scénarios standard du chat. */
+  readonly origine: 'carte' | 'message' | 'standard';
+}
+export const RE_EMPREINTE_SCENARIO = /^sf1-[0-9a-f]{8}$/;
 
 /**
  * URBA-1 — contraintes réglementaires d'une parcelle (cahier de refonte du chat § 5), construit PAR LE CODE depuis la
@@ -456,6 +528,29 @@ export interface BlocContraintesReglementaires extends BlocBase {
   /** Carte publique du Géoportail de l'urbanisme centrée sur la parcelle. */
   readonly lienCarte?: string | null;
   readonly dateConsultation: string;
+  /**
+   * PARCOURS-INTEGRATION-2 (facultatif) : alertes du contrôle d'un gabarit (programme M06, gabarit du moteur) contre les
+   * valeurs chiffrées LUES (`controlerGabarit`, _shared/urbanisme/chiffres.ts). Jamais « conforme » : dépassement à
+   * vérifier par un professionnel, point non contrôlé, ou information.
+   */
+  readonly alertesGabarit?: AlertesGabaritAffichees | null;
+}
+export type NatureAlerteGabarit = 'depassement_a_verifier' | 'non_controle' | 'information';
+export const NATURES_ALERTE_GABARIT: readonly NatureAlerteGabarit[] = ['depassement_a_verifier', 'non_controle', 'information'];
+export interface AlerteGabaritAffichee {
+  /** Grandeur contrôlée (« hauteur_max_m », « recul_limites_m »… ; « reglement » : règlement non lu). */
+  readonly champ: string;
+  readonly nature: NatureAlerteGabarit;
+  readonly message: string;
+  /** Article et page de la valeur lue (« Article UC 10, p. 28 »). */
+  readonly reference?: string | null;
+}
+export interface AlertesGabaritAffichees {
+  /** Ce qui est contrôlé (« Programme M06 », « Gabarit du service moteur, R+1 »). */
+  readonly objet: string;
+  readonly message: string;
+  readonly alertes: readonly AlerteGabaritAffichee[];
+  readonly mention: string;
 }
 
 /** URBA-1 : liens publics admis dans un bloc de contraintes (Géoportail de l'urbanisme, Géorisques). */
@@ -1006,7 +1101,7 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
       return { type, ...b, actions: b.actions };
     }
     case 'configurateur_mission': {
-      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut']);
+      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut', 'scenariosFilm', 'scenarioFilmDefaut', 'versionsAtelier', 'versionAtelierDefaut', 'vuesImages', 'vuesImagesDefaut']);
       const code = (v: unknown, c: string): string => {
         const s = texte(v, c, 8);
         if (!RE_CODE_MODULE.test(s)) throw new Refus(c, 'code de module mal formé');
@@ -1015,7 +1110,9 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
       const selection = liste(o.selection, `${chemin}.selection`, 0, 30).map((x, i) => code(x, `${chemin}.selection[${i}]`));
       if (new Set(selection).size !== selection.length) throw new Refus(`${chemin}.selection`, 'module coché deux fois');
       const versionGrille = texte(o.versionGrille, `${chemin}.versionGrille`, 20);
-      if (!/^\d{4}-\d{2}-[a-z]$/.test(versionGrille)) throw new Refus(`${chemin}.versionGrille`, 'version de grille mal formée');
+      // PARCOURS-INTEGRATION-7 : grille figée renommée « 2026-12-c-m07 » (hors numérotation de l'administration) : suffixe
+      // facultatif accepté ; les versions publiées en base gardent le format AAAA-MM-lettre (contrainte de la table).
+      if (!/^\d{4}-\d{2}-[a-z](?:-[a-z0-9]{1,8})?$/.test(versionGrille)) throw new Refus(`${chemin}.versionGrille`, 'version de grille mal formée');
       const empreinteCatalogue = texte(o.empreinteCatalogue, `${chemin}.empreinteCatalogue`, 8);
       if (!/^[0-9a-f]{8}$/.test(empreinteCatalogue)) throw new Refus(`${chemin}.empreinteCatalogue`, 'empreinte mal formée');
       return {
@@ -1032,10 +1129,56 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
         ...(o.soldeJetons !== undefined ? { soldeJetons: nombreOuNull(o.soldeJetons, `${chemin}.soldeJetons`, 0, 1e9, true) } : {}),
         ...(o.fictif !== undefined ? { fictif: booleen(o.fictif, `${chemin}.fictif`) } : {}),
         ...(o.statut !== undefined ? { statut: parmi(o.statut, `${chemin}.statut`, ['proposition', 'validee'] as const) } : {}),
+        // FILM-L5-1 : scénarios du film au devis (absents : bloc identique à avant).
+        ...(o.scenariosFilm !== undefined ? { scenariosFilm: liste(o.scenariosFilm, `${chemin}.scenariosFilm`, 1, 8).map((x, i) => {
+          const c = `${chemin}.scenariosFilm[${i}]`; const m = objet(x, c); cles(m, c, ['empreinte', 'titre', 'resume', 'dureeS', 'origine']);
+          const e = texte(m.empreinte, `${c}.empreinte`, 12);
+          if (!RE_EMPREINTE_SCENARIO.test(e)) throw new Refus(`${c}.empreinte`, 'empreinte de scénario mal formée');
+          return {
+            empreinte: e, titre: texte(m.titre, `${c}.titre`, 120), resume: texte(m.resume, `${c}.resume`, 1600),
+            dureeS: nombre(m.dureeS, `${c}.dureeS`, 1, 600), origine: parmi(m.origine, `${c}.origine`, ['carte', 'message', 'standard'] as const),
+          };
+        }) } : {}),
+        ...(o.scenarioFilmDefaut !== undefined ? { scenarioFilmDefaut: (() => {
+          const e = texte(o.scenarioFilmDefaut, `${chemin}.scenarioFilmDefaut`, 12);
+          if (!RE_EMPREINTE_SCENARIO.test(e)) throw new Refus(`${chemin}.scenarioFilmDefaut`, 'empreinte de scénario mal formée');
+          return e;
+        })() } : {}),
+        // FILM-PONT-ATELIER-1 : versions de l'Atelier 3D au devis (absentes : bloc identique à avant).
+        ...(o.versionsAtelier !== undefined ? { versionsAtelier: liste(o.versionsAtelier, `${chemin}.versionsAtelier`, 1, 8).map((x, i) => {
+          const c = `${chemin}.versionsAtelier[${i}]`; const m = objet(x, c); cles(m, c, ['cle', 'n', 'libelle', 'creeLe']);
+          const k = texte(m.cle, `${c}.cle`, 60);
+          // PARCOURS-INTEGRATION-6 : l'entrée « M07 (à venir) » est admise, avec n = 0 (et seulement elle).
+          if (!cleVersionDevisValide(k)) throw new Refus(`${c}.cle`, 'clé de version mal formée');
+          const creeLe = texteOuNull(m.creeLe, `${c}.creeLe`, 40);
+          if (creeLe !== null && !Number.isFinite(Date.parse(creeLe))) throw new Refus(`${c}.creeLe`, 'date mal formée');
+          return { cle: k, n: k === CLE_VERSION_ATELIER_M07 ? nombre(m.n, `${c}.n`, 0, 0, true) : nombre(m.n, `${c}.n`, 1, 999_999, true), libelle: texte(m.libelle, `${c}.libelle`, 160), creeLe };
+        }) } : {}),
+        ...(o.versionAtelierDefaut !== undefined ? { versionAtelierDefaut: (() => {
+          const k = texte(o.versionAtelierDefaut, `${chemin}.versionAtelierDefaut`, 60);
+          if (!cleVersionDevisValide(k)) throw new Refus(`${chemin}.versionAtelierDefaut`, 'clé de version mal formée');
+          return k;
+        })() } : {}),
+        // IMAGES-MISSION-1 : vues de M14 au devis (absentes : bloc identique à avant).
+        ...(o.vuesImages !== undefined ? { vuesImages: (() => {
+          const l = liste(o.vuesImages, `${chemin}.vuesImages`, 1, 20).map((x, i) => {
+            const c = `${chemin}.vuesImages[${i}]`; const m = objet(x, c); cles(m, c, ['id', 'libelle', 'condition']);
+            const id = texte(m.id, `${c}.id`, 40);
+            if (!RE_VUE_DEVIS.test(id)) throw new Refus(`${c}.id`, 'identifiant de vue mal formé');
+            return { id, libelle: texte(m.libelle, `${c}.libelle`, 80), ...(m.condition !== undefined ? { condition: texte(m.condition, `${c}.condition`, 200) } : {}) };
+          });
+          if (new Set(l.map((v) => v.id)).size !== l.length) throw new Refus(`${chemin}.vuesImages`, 'vue proposée deux fois');
+          return l;
+        })() } : {}),
+        ...(o.vuesImagesDefaut !== undefined ? { vuesImagesDefaut: liste(o.vuesImagesDefaut, `${chemin}.vuesImagesDefaut`, 0, 6).map((x, i) => {
+          const id = texte(x, `${chemin}.vuesImagesDefaut[${i}]`, 40);
+          if (!RE_VUE_DEVIS.test(id)) throw new Refus(`${chemin}.vuesImagesDefaut[${i}]`, 'identifiant de vue mal formé');
+          return id;
+        }) } : {}),
       };
     }
     case 'contraintes_reglementaires': {
-      const b = base(o, chemin, ['titre', 'zone', 'document', 'statutGlobal', 'messageStatut', 'regles', 'risques', 'enveloppe', 'nonResolues', 'lienCarte', 'dateConsultation']);
+      const b = base(o, chemin, ['titre', 'zone', 'document', 'statutGlobal', 'messageStatut', 'regles', 'risques', 'enveloppe', 'nonResolues', 'lienCarte', 'dateConsultation', 'alertesGabarit']);
       const lien = (v: unknown, c: string): string | null => {
         const u = texteOuNull(v, c, 600);
         if (u !== null && !lienPublicAdmis(u)) throw new Refus(c, 'lien non admis : Géoportail de l’urbanisme ou Géorisques seulement');
@@ -1060,6 +1203,25 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
           limitantes: liste(m.limitantes, `${c}.limitantes`, 0, 8).map((x, i) => texte(x, `${c}.limitantes[${i}]`, 600)),
         };
       } else if (o.enveloppe === null) enveloppe = null;
+      // PARCOURS-INTEGRATION-2 : alertes du contrôle de gabarit (facultatives) ; le mot « conforme » est refusé.
+      let alertesGabarit: AlertesGabaritAffichees | null | undefined;
+      if (o.alertesGabarit !== undefined && o.alertesGabarit !== null) {
+        const c = `${chemin}.alertesGabarit`; const m = objet(o.alertesGabarit, c); cles(m, c, ['objet', 'message', 'alertes', 'mention']);
+        const sansConforme = (v: string, cc: string): string => { if (/\bconformes?\b/i.test(v)) throw new Refus(cc, 'le contrôle ne déclare jamais un projet « conforme »'); return v; };
+        alertesGabarit = {
+          objet: sansConforme(texte(m.objet, `${c}.objet`, 200), `${c}.objet`), message: sansConforme(texte(m.message, `${c}.message`, 600), `${c}.message`),
+          alertes: liste(m.alertes, `${c}.alertes`, 0, 12).map((x, i) => {
+            const ca = `${c}.alertes[${i}]`; const a = objet(x, ca); cles(a, ca, ['champ', 'nature', 'message', 'reference']);
+            const champ = texte(a.champ, `${ca}.champ`, 40);
+            if (!/^[a-z_]+$/.test(champ)) throw new Refus(`${ca}.champ`, 'champ : lettres minuscules et « _ » seulement');
+            return {
+              champ, nature: parmi(a.nature, `${ca}.nature`, NATURES_ALERTE_GABARIT), message: sansConforme(texte(a.message, `${ca}.message`, 600), `${ca}.message`),
+              ...(a.reference !== undefined ? { reference: texteOuNull(a.reference, `${ca}.reference`, 200) } : {}),
+            };
+          }),
+          mention: sansConforme(texte(m.mention, `${c}.mention`, 400), `${c}.mention`),
+        };
+      } else if (o.alertesGabarit === null) alertesGabarit = null;
       return {
         type, ...b,
         ...(o.titre !== undefined ? { titre: texte(o.titre, `${chemin}.titre`, 160) } : {}),
@@ -1072,6 +1234,7 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
         nonResolues: liste(o.nonResolues, `${chemin}.nonResolues`, 0, 40).map((x, i) => texte(x, `${chemin}.nonResolues[${i}]`, 600)),
         ...(o.lienCarte !== undefined ? { lienCarte: lien(o.lienCarte, `${chemin}.lienCarte`) } : {}),
         dateConsultation: texte(o.dateConsultation, `${chemin}.dateConsultation`, 40),
+        ...(alertesGabarit !== undefined ? { alertesGabarit } : {}),
       };
     }
   }

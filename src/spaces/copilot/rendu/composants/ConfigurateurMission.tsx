@@ -8,13 +8,31 @@
 // Accessible au clavier (cases et boutons natifs, focus déplacé sur la confirmation, Échap pour revenir), annonces
 // polies des ajouts / retraits de dépendances, jetons `--mpp-*` (via les variables `--mzr-*` de rendu.css), mobile :
 // liste verticale, total collé en bas du bloc.
+// CONFIG-M07-FRONT-1 : toutes les fonctions du configurateur reçoivent la GRILLE DU BLOC (`grilleDuBloc`, version +
+// empreinte envoyées par le serveur) : 2026-12-c-m07 (M07 ouvert, interrupteur serveur COPILOT_MISSION_M07) si le bloc la
+// désigne exactement, sinon la grille active — un bloc de la grille active s'affiche alors à l'identique.
+// FILM-L5-1 (lot L5) : grille 2026-12-f (M07 + M15) reconnue ; quand M15 est coché et que le bloc propose des scénarios
+// (`scenariosFilm`, envoyés par le serveur seulement interrupteur COPILOT_MISSION_FILM allumé), le CHOIX D'UN SCÉNARIO est
+// obligatoire (celui par défaut est pré-choisi) et part avec la validation. Bloc sans scénarios : affichage d'avant.
+// FILM-PONT-ATELIER-1 (D-FM-2) : quand M15 est coché et que le bloc propose des versions de l'Atelier 3D (`versionsAtelier`,
+// serveur, interrupteur COPILOT_MISSION_FILM), le CHOIX DE LA VERSION À FILMER est obligatoire (la plus récente
+// pré-choisie) et part avec la validation. M15 « impossible ici » faute de version : consigne vers l'Atelier sous la raison.
+// Bloc sans versions : affichage d'avant.
+// IMAGES-MISSION-1 : grille 2026-12-g (M07 + M14) reconnue ; quand M14 est coché et que le bloc propose des vues
+// (`vuesImages`, envoyées par le serveur seulement interrupteur COPILOT_MISSION_IMAGES allumé), le CHOIX DE 1 À 6 VUES du
+// catalogue est obligatoire ; le prix de M14 est PAR VUE (quantité = nombre de vues) et les vues partent avec la
+// validation. Bloc sans vues : affichage et devis d'avant, à l'identique.
+// PARCOURS-INTEGRATION-6 : entrée « Maquette produite par M07 (à venir) » (clé `va1-m07`, serveur, interrupteur
+// COPILOT_M07_VERSION_ATELIER) montrée SEULEMENT si M07 est coché (`versionsAtelierVisibles`) ; bloc sans elle : d'avant.
 // =============================================================================
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BlocConfigurateurMission } from '@shared/conversation/blocs';
-import { MENTION_PROFESSIONNEL, eurDepuisJetons, jetonsDepuisEur, moduleMission, sommeModulesPackHT, type CodeModule } from '@shared/billing/catalogue';
+import { MENTION_PROFESSIONNEL, eurDepuisJetons, jetonsDepuisEur, sommeModulesPackHT, type CodeModule } from '@shared/billing/catalogue';
 import {
-  basculerModule, devisDeSelection, estCodeModule, etatOffre, grilleAJour, messageValidation, modulesParGroupe, packsDisponibles,
-  phrasePrerequis, prixModuleJetons, selectionDuPack,
+  basculerModule, consigneModuleImpossible, devisDeSelection, estCodeModule, etatOffre, grilleAJour, grilleDuBloc, messageValidation, modulesParGroupe,
+  phrasePrerequis, prixModuleJetons as prixModuleJetonsDeGrille, prixSaisiNet, scenarioFilmParDefaut, scenarioFilmRequis, selectionDuPack,
+  versionAtelierParDefaut, versionAtelierRequise, versionsAtelierVisibles, CLE_VERSION_ATELIER_M07,
+  VUES_IMAGES_DEVIS_MAX, vuesImagesParDefaut, vuesImagesRequises,
 } from '@shared/mission-carte/configurateur';
 import { useRendu } from '../contexte';
 import { TitreBloc } from './communs';
@@ -23,27 +41,70 @@ import './configurateur.css';
 const jetons = (n: number) => `${n.toLocaleString('fr-FR')} jetons`;
 const euros = (n: number) => `${eurDepuisJetons(n).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} € HT`;
 const BADGE: Readonly<Record<string, string>> = { bientot: 'Bientôt', impossible: 'Impossible ici', retire: 'Retiré' };
+/** Date d'enregistrement d'une version de l'Atelier (fuseau de Paris, format fixe) ; '' si absente ou illisible. */
+const dateVersion = (iso: string | null): string => {
+  const t = iso ? Date.parse(iso) : NaN;
+  return Number.isFinite(t) ? `enregistrée le ${new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}` : '';
+};
+const ORIGINE_SCENARIO: Readonly<Record<string, string>> = {
+  carte: 'Scénario proposé dans cette conversation', message: 'Scénario que vous avez envoyé', standard: 'Scénario standard du chat',
+};
 
 export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission }) {
   const ctx = useRendu();
   const id = useId();
   const impossibles = useMemo(() => bloc.impossibles ?? [], [bloc.impossibles]);
+  // CONFIG-M07-FRONT-1 : grille désignée par le bloc (jamais choisie par le navigateur ; le serveur revérifie).
+  const grille = useMemo(() => grilleDuBloc(bloc), [bloc]);
+  const prixModuleJetons = (code: CodeModule) => prixModuleJetonsDeGrille(code, grille);
+  const libelleModule = (code: string) => grille.modules.find((m) => m.code === code)?.libelle ?? code;
   const [selection, setSelection] = useState<CodeModule[]>(() =>
-    bloc.selection.filter((c): c is CodeModule => estCodeModule(c) && etatOffre(c, impossibles).etat === 'disponible'));
+    bloc.selection.filter((c): c is CodeModule => estCodeModule(c) && etatOffre(c, impossibles, grille).etat === 'disponible'));
   const [annonce, setAnnonce] = useState<{ code: string; textes: string[] } | null>(null);
   const [phase, setPhase] = useState<'choix' | 'confirmation' | 'envoyee'>(bloc.statut === 'validee' ? 'envoyee' : 'choix');
+  // PARCOURS-MISSION-1 (PC-B, D-1) : prix de vente HT/m² du neuf, FACULTATIF, saisi par l'utilisateur (bilan M13 coché).
+  const [prixSaisi, setPrixSaisi] = useState('');
+  const prixVenteHtM2 = prixSaisiNet(prixSaisi);
+  const prixInvalide = prixSaisi.trim() !== '' && prixVenteHtM2 === undefined;
   const confirmationRef = useRef<HTMLHeadingElement>(null);
   // Horloge figée à l'affichage : le devis affiché est un aperçu, le serveur recalcule et date le sien.
   const [maintenant] = useState(() => Date.now());
-  const devis = useMemo(() => devisDeSelection(selection, { maintenant, impossibles }), [selection, maintenant, impossibles]);
-  const aJour = grilleAJour(bloc);
+  // IMAGES-MISSION-1 : vues de M14 (obligatoires quand M14 est coché et que le bloc en propose) ; quantité = nombre de vues.
+  const [vuesImages, setVuesImages] = useState<string[]>(() => vuesImagesParDefaut(bloc));
+  const imagesRequises = vuesImagesRequises(selection, bloc);
+  const nbVues = imagesRequises ? vuesImages.length : 0;
+  const devis = useMemo(() => devisDeSelection(selection, { maintenant, impossibles, grille, ...(nbVues > 0 ? { quantites: { M14: nbVues } } : {}) }),
+    [selection, maintenant, impossibles, grille, nbVues]);
+  const vuesOk = !imagesRequises || (vuesImages.length >= 1 && vuesImages.length <= VUES_IMAGES_DEVIS_MAX);
+  const basculerVue = (v: string, coche: boolean) => setVuesImages((l) => {
+    const ids = (bloc.vuesImages ?? []).map((x) => x.id);
+    const n = coche ? (l.includes(v) || l.length >= VUES_IMAGES_DEVIS_MAX ? l : [...l, v]) : l.filter((x) => x !== v);
+    return ids.filter((x) => n.includes(x));
+  });
+  const aJour = grilleAJour(bloc, grille);
   const lectureSeule = phase !== 'choix';
-  const peutValider = aJour && !!ctx.envoyer && devis.lignes.length > 0 && devis.erreurs.length === 0;
+  // FILM-L5-1 : scénario du film (M15), obligatoire quand M15 est coché et que le bloc en propose.
+  const [scenarioFilm, setScenarioFilm] = useState<string | null>(() => scenarioFilmParDefaut(bloc));
+  const filmRequis = scenarioFilmRequis(selection, bloc);
+  const scenarioChoisi = filmRequis ? bloc.scenariosFilm?.find((s) => s.empreinte === scenarioFilm) ?? null : null;
+  const defautFilm = scenarioFilmParDefaut(bloc);
+  // FILM-PONT-ATELIER-1 : version de l'Atelier 3D à filmer, obligatoire quand M15 est coché et que le bloc en propose.
+  const [versionAtelier, setVersionAtelier] = useState<string | null>(() => versionAtelierParDefaut(bloc));
+  const versionRequise = versionAtelierRequise(selection, bloc);
+  // PARCOURS-INTEGRATION-6 : versions visibles pour la sélection (sans l'entrée « M07 (à venir) » si M07 n'est pas coché).
+  const versionsVisibles = versionsAtelierVisibles(selection, bloc);
+  const versionChoisie = versionRequise ? versionsVisibles.find((v) => v.cle === versionAtelier) ?? null : null;
+  const versionM07 = versionChoisie?.cle === CLE_VERSION_ATELIER_M07;
+  const defautVersion = versionAtelierParDefaut(bloc);
+  // DÉCISION ALBÉ 11/12 (D-FPA-3) : une seule version pour M14 et M15 ; textes du film inchangés quand M15 est coché.
+  const versionFilmee = selection.includes('M15');
+  const peutValider = aJour && !!ctx.envoyer && devis.lignes.length > 0 && devis.erreurs.length === 0 && (!filmRequis || scenarioChoisi !== null)
+    && (!versionRequise || versionChoisie !== null) && vuesOk;
 
   useEffect(() => { if (phase === 'confirmation') confirmationRef.current?.focus(); }, [phase]);
 
   const basculer = (code: CodeModule, coche: boolean) => {
-    const r = basculerModule(selection, code, coche, impossibles);
+    const r = basculerModule(selection, code, coche, impossibles, grille);
     if (r.refus) { setAnnonce({ code, textes: [r.refus] }); return; }
     setSelection(r.selection);
     setAnnonce(r.messages.length ? { code, textes: r.messages } : null);
@@ -56,6 +117,10 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
       versionGrille: devis.version_grille, empreinteCatalogue: devis.empreinte_catalogue,
       // MISSION-CARTE-2 : l'adresse du configurateur accompagne la validation (elle ne change jamais le devis).
       ...(bloc.adresse ? { adresse: bloc.adresse } : {}),
+      ...(selection.includes('M13') && prixVenteHtM2 !== undefined ? { prixVenteHtM2 } : {}),
+      ...(scenarioChoisi ? { scenarioFilm: scenarioChoisi.empreinte } : {}),
+      ...(versionChoisie ? { versionAtelier: versionChoisie.cle } : {}),
+      ...(imagesRequises && vuesImages.length ? { vuesImages } : {}),
     }, ctx.projetId));
     setPhase('envoyee');
   };
@@ -68,23 +133,24 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
       {!aJour && <p className="mzr-config__alerte" role="alert">La grille de prix a changé depuis ce devis : demandez un nouveau devis à Mimmo.</p>}
 
       <div className="mzr-config__packs" role="group" aria-label="Packs">
-        {packsDisponibles().map((p) => (
+        {grille.packs.filter((p) => p.statutOffre === 'disponible').map((p) => (
           <button key={p.code} type="button" className="mzr-bouton mzr-bouton--discret" disabled={lectureSeule} onClick={() => prendrePack(p.code)}>
             {p.libelle} : {jetons(jetonsDepuisEur(p.prixHT))} au lieu de {jetons(jetonsDepuisEur(sommeModulesPackHT(p)))}
           </button>
         ))}
       </div>
 
-      {modulesParGroupe().map((g) => (
+      {modulesParGroupe(grille).map((g) => (
         <fieldset key={g.groupe} className="mzr-config__groupe" disabled={lectureSeule}>
           <legend className="mzr-sous-titre">{g.libelle}</legend>
           <ul className="mzr-config__liste">
             {g.modules.map((m) => {
-              const e = etatOffre(m.code, impossibles);
+              const e = etatOffre(m.code, impossibles, grille);
               const coche = selection.includes(m.code);
-              const pre = phrasePrerequis(m.code);
+              const pre = phrasePrerequis(m.code, grille);
               const idCase = `${id}-${m.code}`;
               const ligne = devis.lignes.find((l) => l.code === m.code);
+              const consigne = e.etat === 'impossible' ? consigneModuleImpossible(m.code, e.raison) : null;
               return (
                 <li key={m.code} className={`mzr-config__module mzr-config__module--${e.etat}`}>
                   <input id={idCase} type="checkbox" checked={coche} disabled={e.etat !== 'disponible'}
@@ -99,6 +165,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
                     {ligne?.origine === 'ajoute_dependance' ? ` · ${ligne.explication ?? ''}` : ''}
                     {m.mentionProfessionnel ? ' · À valider par un professionnel.' : ''}
                   </span>
+                  {consigne && <span className="mzr-config__info mzr-config__consigne" role="note">{consigne}</span>}
                   {annonce?.code === m.code && <span className="mzr-config__annonce">{annonce.textes.join(' ')}</span>}
                 </li>
               );
@@ -106,6 +173,73 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
           </ul>
         </fieldset>
       ))}
+
+      {filmRequis && (
+        <fieldset className="mzr-config__groupe mzr-config__scenarios" disabled={lectureSeule}>
+          <legend className="mzr-sous-titre">Scénario du film (obligatoire)</legend>
+          <ul className="mzr-config__liste">
+            {bloc.scenariosFilm!.map((s) => {
+              const idSc = `${id}-scenario-${s.empreinte}`;
+              return (
+                <li key={s.empreinte} className="mzr-config__scenario">
+                  <input id={idSc} type="radio" name={`${id}-scenario`} checked={scenarioFilm === s.empreinte}
+                    aria-describedby={`${idSc}-info`} onChange={() => setScenarioFilm(s.empreinte)} />
+                  <label htmlFor={idSc} className="mzr-config__libelle">{s.titre}{s.empreinte === defautFilm ? ' (proposé par défaut)' : ''}</label>
+                  <span className="mzr-config__prix">{s.dureeS} s</span>
+                  <span id={`${idSc}-info`} className="mzr-config__info">{ORIGINE_SCENARIO[s.origine] ?? ''}</span>
+                  <details className="mzr-config__info">
+                    <summary>Voir les plans</summary>
+                    <p className="mzr-secondaire" style={{ whiteSpace: 'pre-line', margin: '4px 0 0' }}>{s.resume}</p>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+          {!scenarioChoisi && <p className="mzr-config__alerte" role="alert">Choisissez le scénario du film pour pouvoir valider la mission.</p>}
+        </fieldset>
+      )}
+
+      {versionRequise && (
+        <fieldset className="mzr-config__groupe mzr-config__versions" disabled={lectureSeule}>
+          <legend className="mzr-sous-titre">{versionFilmee ? 'Version de l’Atelier 3D à filmer (obligatoire)' : 'Version de l’Atelier 3D à rendre en images (obligatoire)'}</legend>
+          <ul className="mzr-config__liste">
+            {versionsVisibles.map((v) => {
+              const idV = `${id}-version-${v.cle}`;
+              return (
+                <li key={v.cle} className="mzr-config__scenario">
+                  <input id={idV} type="radio" name={`${id}-version`} checked={versionAtelier === v.cle}
+                    aria-describedby={`${idV}-info`} onChange={() => setVersionAtelier(v.cle)} />
+                  <label htmlFor={idV} className="mzr-config__libelle">{v.libelle}{v.cle === defautVersion ? (v.cle === CLE_VERSION_ATELIER_M07 ? ' (proposée par défaut : aucune version enregistrée)' : ' (la plus récente, proposée par défaut)') : ''}</label>
+                  <span id={`${idV}-info`} className="mzr-config__info">{v.cle === CLE_VERSION_ATELIER_M07 ? 'écrite par M07 à sa livraison' : dateVersion(v.creeLe)}</span>
+                </li>
+              );
+            })}
+          </ul>
+          {!versionChoisie && <p className="mzr-config__alerte" role="alert">{versionFilmee ? 'Choisissez la version de l’Atelier 3D à filmer pour pouvoir valider la mission.' : 'Choisissez la version de l’Atelier 3D à rendre en images pour pouvoir valider la mission.'}</p>}
+        </fieldset>
+      )}
+
+      {imagesRequises && (
+        <fieldset className="mzr-config__groupe mzr-config__vues" disabled={lectureSeule}>
+          <legend className="mzr-sous-titre">Vues des images (obligatoire, {VUES_IMAGES_DEVIS_MAX} au plus)</legend>
+          <ul className="mzr-config__liste">
+            {bloc.vuesImages!.map((v) => {
+              const idV = `${id}-vue-${v.id}`;
+              const coche = vuesImages.includes(v.id);
+              return (
+                <li key={v.id} className="mzr-config__module mzr-config__vue">
+                  <input id={idV} type="checkbox" checked={coche} disabled={!coche && vuesImages.length >= VUES_IMAGES_DEVIS_MAX}
+                    aria-describedby={v.condition ? `${idV}-info` : undefined} onChange={(e) => basculerVue(v.id, e.currentTarget.checked)} />
+                  <label htmlFor={idV} className="mzr-config__libelle">{v.libelle}</label>
+                  {v.condition && <span id={`${idV}-info`} className="mzr-config__info">Produite {v.condition} ; sinon refusée par la machine de rendu et remboursée.</span>}
+                </li>
+              );
+            })}
+          </ul>
+          {!vuesOk && <p className="mzr-config__alerte" role="alert">Choisissez au moins une vue pour pouvoir valider la mission.</p>}
+          <p className="mzr-secondaire">Prix par vue ; seules les vues livrées en définition finale sont débitées.</p>
+        </fieldset>
+      )}
 
       <p className="mzr-visuellement-cache" aria-live="polite">{annonce?.textes.join(' ') ?? ''}</p>
 
@@ -132,12 +266,29 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
             Chaque module est débité seulement quand il est livré ; le total ne dépasse jamais ce devis.
           </p>
           <ul className="mzr-config__recap">
-            {devis.lignes.map((l) => <li key={l.code}>{moduleMission(l.code)?.libelle ?? l.code} — {l.prix_jetons === 0 ? 'inclus' : jetons(l.prix_jetons)}</li>)}
+            {devis.lignes.map((l) => <li key={l.code}>{libelleModule(l.code)} — {l.prix_jetons === 0 ? 'inclus' : jetons(l.prix_jetons)}</li>)}
           </ul>
+          {versionChoisie && (versionM07
+            ? <p className="mzr-texte">{versionFilmee ? 'Maquette filmée' : 'Maquette rendue en images'} : la maquette produite par M07 dans cette mission (elle devient une version de l’Atelier 3D à la livraison de M07 ; {versionFilmee ? 'le film attend' : 'les images attendent'} M07 ; si elle ne peut pas être enregistrée, {versionFilmee ? 'le film vous est remboursé' : 'les images vous sont remboursées'}).</p>
+            : versionFilmee
+            ? <p className="mzr-texte">Maquette filmée : {versionChoisie.libelle} (version enregistrée dans l’Atelier 3D ; une version enregistrée plus tard ne sera pas filmée).</p>
+            : <p className="mzr-texte">Maquette rendue en images : {versionChoisie.libelle} (version enregistrée dans l’Atelier 3D ; une version enregistrée plus tard ne sera pas rendue).</p>)}
+          {scenarioChoisi && <p className="mzr-texte">Scénario du film : « {scenarioChoisi.titre} » ({scenarioChoisi.dureeS} s). Film final livré en MP4 1080p (la 4K s’y ajoute seulement si la machine de rendu la produit), rendu sur le poste de production : s’il n’est pas livré sous 7 jours, il vous est remboursé.</p>}
+          {imagesRequises && vuesImages.length > 0 && <p className="mzr-texte">Images : {vuesImages.length} vue(s) — {(bloc.vuesImages ?? []).filter((v) => vuesImages.includes(v.id)).map((v) => v.libelle).join(', ')}. Rendues en définition finale sur le poste de production (légende « Rendu du projet — non contractuel ») ; seules les vues livrées sont débitées, chaque vue non livrée sous 7 jours vous est remboursée.</p>}
           <p className="mzr-secondaire">{devis.regle_remboursement}</p>
           {devis.mentions.length > 0 && <p className="mzr-secondaire">{MENTION_PROFESSIONNEL}</p>}
+          {selection.includes('M13') && (
+            <p className="mzr-secondaire">
+              <label htmlFor={`${id}-prix`}>Votre prix de vente des logements neufs (facultatif) : </label>
+              <input id={`${id}-prix`} className="mzr-champ" inputMode="numeric" value={prixSaisi} placeholder="ex. 5 200"
+                aria-describedby={`${id}-prix-aide`} maxLength={12} onChange={(e) => setPrixSaisi(e.currentTarget.value)} /> € HT/m² habitable
+              <span id={`${id}-prix-aide`} className="mzr-secondaire" role={prixInvalide ? 'alert' : undefined}>
+                {prixInvalide ? ' Prix entre 1 000 et 50 000 € HT/m², ou laissez vide.' : ' Vide : le bilan prend le prix du neuf de l’étude DVF ; à défaut, un repère départemental (ECLN) présenté comme tel, ou une question vous est posée.'}
+              </span>
+            </p>
+          )}
           <div className="mzr-outils">
-            <button type="button" className="mzr-bouton mzr-bouton--principal" onClick={confirmer}>Confirmer et lancer</button>
+            <button type="button" className="mzr-bouton mzr-bouton--principal" disabled={prixInvalide} onClick={confirmer}>Confirmer et lancer</button>
             <button type="button" className="mzr-bouton mzr-bouton--discret" onClick={() => setPhase('choix')}>Revenir</button>
           </div>
         </div>

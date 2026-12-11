@@ -21,6 +21,8 @@ import { CLES_FOND, fondDe, LIBELLES_FOND, validerFond, type OptionsFond } from 
 import { dureeImagePhotoCourte, estFondPhoto } from './dureeRendu.ts';
 // VIS-57 — vraie cause d'un échec (au lieu de « Vérifiez la description du bâtiment »).
 import { causeEchecRendu } from './causeEchecRendu.ts';
+// FILM-L5-1 : raccord de la 4K du worker (interrupteur du site, éteint par défaut).
+import { film4kSiteActif } from './filmSite.ts';
 // LOT P5-SITE (12/11/2026) — effacement de l'existant : masque corrigé dans l'atelier, mention du résultat.
 // LOT X9 — photo réelle obligatoire pour une image d'extension.
 import { photoRequiseDuResultat, type PhotoRequise } from './photoReelle.ts';
@@ -92,6 +94,13 @@ export interface ResultatFilm {
   poster_path?: string | null;
   duree_s?: number | null;
   avertissements: string[];
+  /**
+   * FILM-L5-1 — raccord FILM-WORKER-4K-1 (interrupteur du site FILM_4K_SITE_ACTIF, éteint) : film 4K livré EN PLUS du
+   * 1080p (`video_path` reste le 1080p). Lu seulement interrupteur allumé et clé présente ; absent sinon.
+   */
+  video_4k_path?: string | null;
+  /** Taille mesurée du fichier 4K, en Mo (1 décimale) ; null si absente ou illisible. */
+  video_4k_taille_mo?: number | null;
 }
 
 /** `resultat` d'une visite terminée (chemins dans le bucket public `visites`). */
@@ -488,6 +497,17 @@ export function resumeOptions(type: TypeTravail, options: unknown): string {
 const STATUTS: readonly StatutTravail[] = ['en_attente', 'en_cours', 'termine', 'echec', 'annule'];
 const texte = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 
+/**
+ * FILM-L5-1 — clés 4K d'un résultat de film (raccord FILM-WORKER-4K-1) : `{}` interrupteur éteint, clé absente, ou chemin
+ * égal au 1080p ; sinon `video_4k_path` et `video_4k_taille_mo` (null si illisible). Pur (l'interrupteur est un paramètre).
+ */
+export function lireFilm4k(brut: Record<string, unknown>, actif: boolean = film4kSiteActif()): Pick<ResultatFilm, 'video_4k_path' | 'video_4k_taille_mo'> {
+  const v4 = actif ? texte(brut.video_4k_path) : null;
+  if (!v4 || v4 === texte(brut.video_path)) return {};
+  const t4 = brut.video_4k_taille_mo;
+  return { video_4k_path: v4, video_4k_taille_mo: typeof t4 === 'number' && Number.isFinite(t4) && t4 > 0 ? t4 : null };
+}
+
 function lireResultat(type: TypeTravail, brut: unknown): ResultatFilm | ResultatVisite | ResultatImage | null {
   if (!estObjet(brut)) return null;
   const avertissements = Array.isArray(brut.avertissements) ? brut.avertissements.filter((a): a is string => typeof a === 'string' && a.trim() !== '') : [];
@@ -528,7 +548,11 @@ function lireResultat(type: TypeTravail, brut: unknown): ResultatFilm | Resultat
   if (type === 'film') {
     const video = texte(brut.video_path);
     if (!video) return null;
-    return { video_path: video, poster_path: texte(brut.poster_path), duree_s: typeof brut.duree_s === 'number' ? brut.duree_s : null, avertissements };
+    // FILM-L5-1 : 4K lue seulement interrupteur allumé ; éteint, résultat identique à avant.
+    return {
+      video_path: video, poster_path: texte(brut.poster_path), duree_s: typeof brut.duree_s === 'number' ? brut.duree_s : null, avertissements,
+      ...lireFilm4k(brut),
+    };
   }
   const visite = texte(brut.visite_id);
   if (!visite || !/^[A-Za-z0-9_-]{8,64}$/.test(visite)) return null;

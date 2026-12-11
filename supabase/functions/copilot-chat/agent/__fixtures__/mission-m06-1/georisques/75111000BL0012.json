@@ -1,0 +1,127 @@
+{
+ "idu": "75111000BL0012",
+ "source": "API Géorisques (BRGM / MTE), réponses brutes collectées",
+ "collecte_le": "2026-12-02T12:50:34.686Z",
+ "reponses": {
+  "zonage_sismique": {
+   "url": "https://georisques.gouv.fr/api/v1/zonage_sismique?latlon=2.379,48.859",
+   "date": "2026-12-02T12:50:28.357Z",
+   "sha256": "d11060bda3631797444f7ebd257871ef4f013dd57de5779f275bd943fd17cbff",
+   "reponse": {
+    "results": 10,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "code_insee": "75120",
+      "libelle_commune": "PARIS 20E ARRONDISSEMENT",
+      "code_zone": "1",
+      "zone_sismicite": "1 - TRES FAIBLE"
+     },
+     {
+      "code_insee": "75112",
+      "libelle_commune": "PARIS 12E ARRONDISSEMENT",
+      "code_zone": "1",
+      "zone_sismicite": "1 - TRES FAIBLE"
+     },
+     {
+      "code_insee": "75111",
+      "libelle_commune": "PARIS 11E ARRONDISSEMENT",
+      "code_zone": "1",
+      "zone_sismicite": "1 - TRES FAIBLE"
+     },
+     {
+      "code_insee": "75104",
+      "libelle_commune": "PARIS 4E ARRONDISSEMENT",
+      "code_zone": "1",
+      "zone_sismicite": "1 - TRES FAIBLE"
+     },
+     {
+      "code_insee": "75103",
+      "libelle_commune": "PARIS 3E ARRONDISSEMENT",
+      "code_zone": "1",
+      "zone_sismicite": "1 - TRES FAIBLE"
+     },
+     {
+      "code_insee": "75104",
+      "libelle_commune": "PARIS 4E ARRONDISSEMENT",
+      "code_zone": "1",
+      "zone_sismicite": "1 - TRES FAIBLE"
+     },
+     {
+      "code_insee": "75112",
+      "libelle_commune": "PARIS 12E ARRONDISSEMENT",
+      "code_zone": "1",
+      "zone_sismicite": "1 - TRES FAIBLE"
+     },
+     {
+      "code_insee": "75103",
+      "libelle_commune": "PARIS 3E ARRONDISSEMENT",
+      "code_zone": "1",
+      "zone_sismicite": "1 - TRES FAIBLE"
+     },
+     {
+      "code_insee": "75120",
+      "libelle_commune": "PARIS 20E ARRONDISSEMENT",
+      "code_zone": "1",
+      "zone_sismicite": "1 - TRES FAIBLE"
+     },
+     {
+      "code_insee": "75111",
+      "libelle_commune": "PARIS 11E ARRONDISSEMENT",
+      "code_zone": "1",
+      "zone_sismicite": "1 - TRES FAIBLE"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  },
+  "radon": {
+   "url": "https://georisques.gouv.fr/api/v1/radon?code_insee=75111",
+   "date": "2026-12-02T12:50:28.451Z",
+   "sha256": "73d4236124bb054020ec1dfecafd7e294a40c7a70845da1f772d23115937bc65",
+   "reponse": {
+    "results": 1,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "classe_potentiel": "1",
+      "code_insee": "75111",
+      "libelle_commune": null
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  },
+  "argiles": {
+   "url": "https://georisques.gouv.fr/api/v1/rga?latlon=2.379,48.859",
+   "date": "2026-12-02T12:50:28.270Z",
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "reponse": {
+    "non_json": ""
+   }
+  },
+  "gaspar_risques": {
+   "url": "https://georisques.gouv.fr/api/v1/gaspar/risques?code_insee=75111&rayon=1000",
+   "date": "2026-12-02T12:50:28.822Z",
+   "sha256": "a6aed8ae46abaea1a7fd98946bdde3e05c2178ec5980431360d7bf11d2847abe",
+   "reponse": {
+    "results": 0,
+    "page": 1,
+    "total_pages": 0,
+    "data": [],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  }
+ }
+}

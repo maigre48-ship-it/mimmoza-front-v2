@@ -87,6 +87,12 @@ export interface EntreeExtraction {
   /** Zone mère et indices d'un PLUi à indices (reglementIndices.decouperCodeZone), si découpé. */
   indices?: ReadonlyArray<{ famille: 'voies' | 'limites' | 'emprise' | 'hauteur'; indice: string; pages: readonly number[] }> | null;
   document: { libelle: string; url: string | null };
+  /**
+   * PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, ÉTEINT par défaut) : lit aussi les formulations
+   * symboliques « H ≤ 9 m », « Hmax = 9 m », « H max : 9 mètres » (mêmes que la lecture complémentaire de chiffres.ts).
+   * Absent ou faux : extraction d'avant, inchangée.
+   */
+  lectureSymboles?: boolean;
 }
 
 export interface ResultatExtraction { regles: RegleExtraite[]; non_resolues: NonResolue[]; pages_lues: number[] }
@@ -270,7 +276,10 @@ function mesureHauteur(fenetre: string): string | null {
   return e && a ? 'égout ou acrotère' : e ? 'égout' : a ? 'acrotère' : f ? 'faîtage' : /point le plus haut/i.test(fenetre) ? 'point le plus haut' : null;
 }
 
-function candidatsDuTroncon(t: Troncon, theme: Theme): Candidat[] {
+/** PARCOURS-INTEGRATION-2 : même motif que RE_H_SYMBOLE de chiffres.ts (« H ≤ 9 m », « Hmax = 9 m »). */
+const RE_H_SYMBOLE_REGLE = /\bH\s*(?:max(?:imale|imum)?|maxi)?\s*(?:≤|⩽|<=|=|:)\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:m\b|m[èe]tres?\b)/i;
+
+function candidatsDuTroncon(t: Troncon, theme: Theme, lectureSymboles = false): Candidat[] {
   const out: Candidat[] = [];
   const ph = phrases(t.texte);
   ph.forEach((phrase, i) => {
@@ -279,8 +288,10 @@ function candidatsDuTroncon(t: Troncon, theme: Theme): Candidat[] {
     const secteurs = secteursDe(phrase);
     const base = { secteurs, troncon: t, phrase };
     if (theme === 'hauteur') {
-      if (!/hauteur|[ée]gout|acrot[èe]re|fa[iî]tage|BP\s*:|BS\s*:/i.test(`${avant.slice(-200)} ${phrase}`)) return;
-      const plafond = /exc[ée]d|maxim|limit[ée]e?s?\s+à|ne (?:doit|peut|pourra) (?:pas )?(?:d[ée]passer|[êe]tre sup[ée]rieure?)|au plus|plafonn|BP\s*:|BS\s*:/i.test(`${avant.slice(-120)} ${phrase}`);
+      // PARCOURS-INTEGRATION-2 : « H ≤ 9 m » / « Hmax = 9 m » valent mention de hauteur ET plafond (interrupteur).
+      const symbole = lectureSymboles && RE_H_SYMBOLE_REGLE.test(phrase);
+      if (!symbole && !/hauteur|[ée]gout|acrot[èe]re|fa[iî]tage|BP\s*:|BS\s*:/i.test(`${avant.slice(-200)} ${phrase}`)) return;
+      const plafond = symbole || /exc[ée]d|maxim|limit[ée]e?s?\s+à|ne (?:doit|peut|pourra) (?:pas )?(?:d[ée]passer|[êe]tre sup[ée]rieure?)|au plus|plafonn|BP\s*:|BS\s*:/i.test(`${avant.slice(-120)} ${phrase}`);
       if (!plafond || /distance horizontale|alignement oppos[ée]/i.test(phrase)) return;
       for (const m of phrase.matchAll(RE_METRES)) {
         const av = phrase.slice(0, m.index ?? 0);
@@ -447,7 +458,7 @@ export function extraireRegles(e: EntreeExtraction): ResultatExtraction {
   const nonReglementes = new Map<Theme, Troncon>();
   for (const t of troncons) {
     if (!t.theme) continue;
-    candidats.push(...candidatsDuTroncon(t, t.theme));
+    candidats.push(...candidatsDuTroncon(t, t.theme, e.lectureSymboles === true));
     if (t.theme === 'emprise' && t.origine !== 'fiche_indices') { /* pleine terre parfois en emprise (nature en ville) : déjà traité */ }
     if (RE_NON_REGLEMENTE.test(t.texte.slice(0, 400))) nonReglementes.set(t.theme, t);
   }

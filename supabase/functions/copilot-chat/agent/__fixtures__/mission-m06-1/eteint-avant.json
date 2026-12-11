@@ -1,0 +1,2475 @@
+{
+ "code": "7b779372 (mission-m07-1, AVANT MISSION-M06-1)",
+ "selection": "M01, M03, M04, M06, M13",
+ "missions": {
+  "ascain-AI0002": {
+   "statut": "en_attente_saisie",
+   "journal": [
+    "réservation : 1170 jetons",
+    "M01 : livré, 79 jetons débités",
+    "M03 : livré, 167 jetons débités",
+    "M04 : livré, 44 jetons débités",
+    "M06 : livré, 490 jetons débités",
+    "M13 : en attente de votre réponse (prix_vente_neuf_ht_m2)",
+    "attente : M13 non démarré(s), réservation conservée (780 débités à ce stade)"
+   ],
+   "bilan": {
+    "lignes": [
+     {
+      "code": "M01",
+      "statut": "livre",
+      "prixJetons": 79,
+      "jetonsDebites": 79,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M03",
+      "statut": "livre",
+      "prixJetons": 167,
+      "jetonsDebites": 167,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M04",
+      "statut": "livre",
+      "prixJetons": 44,
+      "jetonsDebites": 44,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M06",
+      "statut": "livre",
+      "prixJetons": 490,
+      "jetonsDebites": 490,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M13",
+      "statut": "attente_utilisateur",
+      "prixJetons": 390,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": null,
+      "raison": "En attente de votre réponse : non démarré, rien n’est débité.",
+      "regle": false
+     }
+    ],
+    "totalDebite": 780,
+    "totalRembourse": 0,
+    "perteAbsorbee": 0,
+    "reserve": 1170,
+    "rendu": 0
+   },
+   "saisie": {
+    "code": "M13",
+    "champ": "prix_vente_neuf_ht_m2",
+    "question": "Quel est votre prix de vente HT au m² habitable (logements neufs) pour ce projet ?",
+    "explication": "Le bilan promoteur a besoin d’un prix de vente du NEUF. Les ventes en VEFA publiées par DVF sont trop peu nombreuses autour du terrain (minimum 5 ventes, seuil de l’étude de marché) : 2 km, 24 mois : étude indisponible ; 5 km, 36 mois : étude indisponible ; commune entière, 60 mois : étude indisponible. Aucun prix n’est estimé à partir de l’ancien. Répondez dans le chat, par exemple « 7 500 € HT/m² » : le bilan, puis le dossier banque, reprendront avec votre prix."
+   },
+   "donneesLivrees": {
+    "M01": {
+     "idu": "64065000AI0002",
+     "lat": 43.3434,
+     "lng": -1.6203,
+     "code_insee": "64065",
+     "contenance_m2": 2283,
+     "commune": "Ascain",
+     "adresse": "parcelle 64065000AI0002, 64310 Ascain"
+    },
+    "M03": {
+     "statut_global": "a_verifier_professionnel",
+     "zone": "UC",
+     "sdp_brute_m2": 416,
+     "enveloppe_statut": "partielle",
+     "niveaux": 2,
+     "emprise_max_m2": 208,
+     "surface_terrain_m2": 2283,
+     "hauteur_max_m": 7,
+     "limites": [
+      "L'emprise bâtie est plafonnée à 208 m² par la règle « Reculs : 10 m sur tout le pourtour (voie 10 m, limites 3 m minimum) » (autres plafonds : Emprise au sol 40 % (Article UC 9, p. 28) → 913 m² ; Pleine terre 35 % minimum (Article UC 13, p. 32) → 1484 m²).",
+      "La hauteur est plafonnée à 7 m par « Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) » (autre plafond : Prospect sur limites séparatives « (H - 3) » avec 10 m de recul (Article UC 7, p. 27) → 13 m)."
+     ],
+     "manquants": [
+      "implantation sur limite séparative admise sous conditions (p. 27) : non modélisée, l'enveloppe peut être MINORÉE",
+      "règle de hauteur relative à la voie (alignement opposé) : non calculée, elle peut abaisser la hauteur en front de rue"
+     ]
+    },
+    "M06": {
+     "sdp_m2": 416,
+     "shab_m2": 353.6,
+     "logements": 5
+    }
+   },
+   "emissions": [
+    {
+     "code": "M01",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Identification foncière\n- Adresse retenue : parcelle 64065000AI0002, 64310 Ascain\n- Parcelle cadastrale : `64065000AI0002` (section AI, n° 0002)\n- Contenance cadastrale : 2 283 m²\n- Commune : Ascain (INSEE 64065)\n\nSource : fixture parcours-banc-4 (cas.json).",
+       "resume": "Parcelle 64065000AI0002 identifiée."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M03",
+     "blocs": [
+      {
+       "type": "contraintes_reglementaires",
+       "titre": "Urbanisme — 64065000AI0002, ASCAIN",
+       "zone": "UC",
+       "document": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023",
+       "statutGlobal": "a_verifier_professionnel",
+       "messageStatut": "Synthèse indicative avec 7 point(s) non résolu(s) : à vérifier par un professionnel avant toute décision. Aucune conclusion de conformité.",
+       "regles": [
+        {
+         "libelle": "Hauteur maximale",
+         "valeur": "7 m (égout ou acrotère)",
+         "statut": "lue",
+         "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+         "reference": "Article UC 10, p. 28",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=28"
+        },
+        {
+         "libelle": "Emprise au sol maximale",
+         "valeur": "40 %",
+         "statut": "lue",
+         "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+         "reference": "Article UC 9, p. 28",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=28"
+        },
+        {
+         "libelle": "Recul par rapport aux voies et emprises publiques",
+         "valeur": "20 m (axe de la voie) / 5 m (alignement) / 10 m (alignement)",
+         "statut": "ambigue",
+         "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+         "reference": "Article UC 6, p. 26",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=26"
+        },
+        {
+         "libelle": "Retrait par rapport aux limites séparatives",
+         "valeur": "3 m (minimum) ; formule (H - 3)",
+         "statut": "lue",
+         "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+         "reference": "Article UC 7, p. 27",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=27"
+        },
+        {
+         "libelle": "Pleine terre minimale",
+         "valeur": "35 %",
+         "statut": "lue",
+         "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+         "reference": "Article UC 13, p. 32",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=32"
+        },
+        {
+         "libelle": "Stationnement (places par logement)",
+         "valeur": "2 places/logement (minimum) ; formule une place pour 60 m² de plancher",
+         "statut": "lue",
+         "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+         "reference": "Article UC 12, p. 31",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=31"
+        }
+       ],
+       "risques": [
+        {
+         "libelle": "Servitudes d'utilité publique (SUP)",
+         "valeur": "5 servitude(s) publiée(s) : AC1 — Maison Earle ; AC1 — Eglise de l'Assomption ; PM1 — Plan_de_prevention_des_risques_naturels_previsibles_et_des_risques_miniers ; AC1 — Pont sur la Nivelle ; AC2 — Ensemble dit du Labourd.",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention du risque inondation (PPRI)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« Plan_de_prevention_des_risques_naturels_previsibles_et_des_risques_miniers — PM1_PPRIAscain_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR. Le règlement lu ci…",
+         "statut": "constate",
+         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques technologiques (PPRT)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Retrait-gonflement des argiles",
+         "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Zonage sismique",
+         "valeur": "Zone de sismicité 3 (3 - MODEREE).",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Potentiel radon",
+         "valeur": "Potentiel radon : catégorie 1.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+         "valeur": "Servitude patrimoniale publiée : AC1 — Maison Earle ; AC1 — Eglise de l'Assomption ; AC1 — Pont sur la Nivelle ; AC2 — Ensemble dit du Labourd. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce t…",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Sites et sols pollués (SIS, anciens sites)",
+         "valeur": "Aucun site recensé dans le rayon interrogé.",
+         "statut": "non_constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        }
+       ],
+       "enveloppe": {
+        "empriseMax": {
+         "valeur": 208,
+         "unite": "M2",
+         "source": "calcule",
+         "ref": "urba-1:64065000AI0002#enveloppe.emprise",
+         "formule": "Reculs : 10 m sur tout le pourtour (voie 10 m, limites 3 m minimum)"
+        },
+        "hauteurMaxM": 7,
+        "niveaux": 2,
+        "surfacePlancherBrute": {
+         "valeur": 416,
+         "unite": "M2",
+         "source": "calcule",
+         "ref": "urba-1:64065000AI0002#enveloppe.sdp_brute",
+         "formule": "emprise plafond × niveaux (brute)"
+        },
+        "limitantes": [
+         "L'emprise bâtie est plafonnée à 208 m² par la règle « Reculs : 10 m sur tout le pourtour (voie 10 m, limites 3 m minimum) » (autres plafonds : Emprise au sol 40 % (Article UC 9, p. 28) → 913 m² ; Pleine terre 35 % minimum (Article UC 13, p. 32) → 1484 m²).",
+         "La hauteur est plafonnée à 7 m par « Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) » (autre plafond : Prospect sur limites séparatives « (H - 3) » avec 10 m de recul (Article UC 7, p. 27) → 13 m)."
+        ]
+       },
+       "nonResolues": [
+        "Hauteur maximale — règle relative : règle relative à la voie ou à l’alignement opposé : dépend de la largeur de la voie, non calculée",
+        "Recul par rapport aux voies et emprises publiques : plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain",
+        "Document graphique cité par le règlement : le règlement renvoie au plan : valeurs ou périmètres à lire sur le document graphique (Article 1, Article 3, Article 5, Article UC 1, Article UC 2, Article UC 13 ; p. 10, 11, 12, 23, 24, 32)",
+        "Secteur de risque ou zone humide : Indice I de la zone inondable à titre indicatif Cf. Plan Prévention du Risque Inondation PPRI approuvé par AP le 06/02/2014 : emprise exacte à lire sur le plan (64065_reglement_20230204.pdf)",
+        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "OAP : OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (64065_orientations_amenagement_20230204.pdf)"
+       ],
+       "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=-1.621082&lat=43.347876&zoom=18",
+       "dateConsultation": "09/12/2026"
+      },
+      {
+       "type": "texte",
+       "markdown": "_Document indicatif, à valider par un professionnel._ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.",
+       "resume": "Mention : à valider par un professionnel."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M04",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Risques (Géorisques)\nMesure au point cadastral de la parcelle `64065000AI0002`.\n\n**Faits relevés**\n- seisme : zone = 3 - MODEREE\n- radon : classe potentiel = 1\n\nUn critère non mesuré n’est ni « sûr » ni « risqué ». Document indicatif, à valider par un professionnel.\n\nSource : Géorisques (fixture parcours-banc-4 (Géorisques)).",
+       "resume": "Fiche risques Géorisques."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M06",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Programme et faisabilité — plafond théorique\nCalculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (parcelle `64065000AI0002`, zone UC).\n\n| Indicateur | Valeur | Formule |\n|---|---|---|\n| Surface de plancher brute maximale | 416 m² | enveloppe de la synthèse (2 niveau(x)) |\n| Surface habitable vendable (SHAB) | 354 m² | SDP × 0,85 |\n| Logements | 5 | ⌊SHAB ÷ 62 m²⌋ |\n\n**Règles qui limitent**\n- L'emprise bâtie est plafonnée à 208 m² par la règle « Reculs : 10 m sur tout le pourtour (voie 10 m, limites 3 m minimum) » (autres plafonds : Emprise au sol 40 % (Article UC 9, p. 28) → 913 m² ; Pleine terre 35 % minimum (Article UC 13, p. 32) → 1484 m²).\n- La hauteur est plafonnée à 7 m par « Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) » (autre plafond : Prospect sur limites séparatives « (H - 3) » avec 10 m de recul (Article UC 7, p. 27) → 13 m).\n\n**Enveloppe partielle — non pris en compte** : implantation sur limite séparative admise sous conditions (p. 27) : non modélisée, l'enveloppe peut être MINORÉE ; règle de hauteur relative à la voie (alignement opposé) : non calculée, elle peut abaisser la hauteur en front de rue.\n\n**Hypothèses**\n- Ratio SHAB / SDP (collectif) : 0,85 × — [H] borne basse prudente de la fourchette professionnelle 0,85–0,92 en collectif (cahier BILAN-2, dire d’expert) ; aucune source publique retenue ; même valeur dans le front depuis l’intégration 5 (surfaceCoefficients.ts, décision D1)\n- Surface moyenne d’un logement : 62 m² SHAB — [H] src/spaces/promoteur/shared/buildingMetrics.ts SURFACE_MOYENNE_LOGEMENT_M2 (arrondi à l’inférieur)\n\nPlafond théorique sous hypothèses, pas un projet dessiné. _Document indicatif, à valider par un professionnel._",
+       "resume": "Programme théorique : 416 m² de SDP, 5 logements."
+      }
+     ],
+     "partiel": false
+    }
+   ]
+  },
+  "ascain-AP0350": {
+   "statut": "en_attente_saisie",
+   "journal": [
+    "réservation : 1170 jetons",
+    "M01 : livré, 79 jetons débités",
+    "M03 : livré, 167 jetons débités",
+    "M04 : livré, 44 jetons débités",
+    "M06 : livré, 490 jetons débités",
+    "M13 : en attente de votre réponse (prix_vente_neuf_ht_m2)",
+    "attente : M13 non démarré(s), réservation conservée (780 débités à ce stade)"
+   ],
+   "bilan": {
+    "lignes": [
+     {
+      "code": "M01",
+      "statut": "livre",
+      "prixJetons": 79,
+      "jetonsDebites": 79,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M03",
+      "statut": "livre",
+      "prixJetons": 167,
+      "jetonsDebites": 167,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M04",
+      "statut": "livre",
+      "prixJetons": 44,
+      "jetonsDebites": 44,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M06",
+      "statut": "livre",
+      "prixJetons": 490,
+      "jetonsDebites": 490,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M13",
+      "statut": "attente_utilisateur",
+      "prixJetons": 390,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": null,
+      "raison": "En attente de votre réponse : non démarré, rien n’est débité.",
+      "regle": false
+     }
+    ],
+    "totalDebite": 780,
+    "totalRembourse": 0,
+    "perteAbsorbee": 0,
+    "reserve": 1170,
+    "rendu": 0
+   },
+   "saisie": {
+    "code": "M13",
+    "champ": "prix_vente_neuf_ht_m2",
+    "question": "Quel est votre prix de vente HT au m² habitable (logements neufs) pour ce projet ?",
+    "explication": "Le bilan promoteur a besoin d’un prix de vente du NEUF. Les ventes en VEFA publiées par DVF sont trop peu nombreuses autour du terrain (minimum 5 ventes, seuil de l’étude de marché) : 2 km, 24 mois : étude indisponible ; 5 km, 36 mois : étude indisponible ; commune entière, 60 mois : étude indisponible. Aucun prix n’est estimé à partir de l’ancien. Répondez dans le chat, par exemple « 7 500 € HT/m² » : le bilan, puis le dossier banque, reprendront avec votre prix."
+   },
+   "donneesLivrees": {
+    "M01": {
+     "idu": "64065000AP0350",
+     "lat": 43.3468,
+     "lng": -1.6245,
+     "code_insee": "64065",
+     "contenance_m2": 1487,
+     "commune": "Ascain",
+     "adresse": "parcelle 64065000AP0350, 64310 Ascain"
+    },
+    "M03": {
+     "statut_global": "a_verifier_professionnel",
+     "zone": "UC",
+     "sdp_brute_m2": 1190,
+     "enveloppe_statut": "partielle",
+     "niveaux": 2,
+     "emprise_max_m2": 595,
+     "surface_terrain_m2": 1487,
+     "hauteur_max_m": 6,
+     "limites": [
+      "L'emprise bâtie est plafonnée à 595 m² par la règle « Emprise au sol 40 % (Article UC 9, p. 28) » (autres plafonds : Pleine terre 35 % minimum (Article UC 13, p. 32) → 967 m² ; Reculs : 10 m sur Rue Burdin Bidea, 5 m sur Chemin d' Izotzagerria ; 3 m sur les autres limites → 623 m²).",
+      "La hauteur est plafonnée à 6 m par « Prospect sur limites séparatives « (H - 3) » avec 3 m de recul (Article UC 7, p. 27) » (autre plafond : Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) → 7 m).",
+      "Prospect « (H - 3) » : autre lecture possible — avec 4 m de retrait sur les limites, hauteur 7 m, emprise 499 m², 2 niveau(x), surface de plancher brute 998 m² ; non retenue (surface de plancher brute moindre)."
+     ],
+     "manquants": [
+      "implantation sur limite séparative admise sous conditions (p. 27) : non modélisée, l'enveloppe peut être MINORÉE",
+      "règle de hauteur relative à la voie (alignement opposé) : non calculée, elle peut abaisser la hauteur en front de rue"
+     ]
+    },
+    "M06": {
+     "sdp_m2": 1190,
+     "shab_m2": 1011.5,
+     "logements": 16
+    }
+   },
+   "emissions": [
+    {
+     "code": "M01",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Identification foncière\n- Adresse retenue : parcelle 64065000AP0350, 64310 Ascain\n- Parcelle cadastrale : `64065000AP0350` (section AP, n° 0350)\n- Contenance cadastrale : 1 487 m²\n- Commune : Ascain (INSEE 64065)\n\nSource : fixture parcours-banc-4 (cas.json).",
+       "resume": "Parcelle 64065000AP0350 identifiée."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M03",
+     "blocs": [
+      {
+       "type": "contraintes_reglementaires",
+       "titre": "Urbanisme — 64065000AP0350, ASCAIN",
+       "zone": "UC",
+       "document": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023",
+       "statutGlobal": "a_verifier_professionnel",
+       "messageStatut": "Synthèse indicative avec 9 point(s) non résolu(s) : à vérifier par un professionnel avant toute décision. Aucune conclusion de conformité.",
+       "regles": [
+        {
+         "libelle": "Hauteur maximale",
+         "valeur": "7 m (égout ou acrotère)",
+         "statut": "lue",
+         "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+         "reference": "Article UC 10, p. 28",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=28"
+        },
+        {
+         "libelle": "Emprise au sol maximale",
+         "valeur": "40 %",
+         "statut": "lue",
+         "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+         "reference": "Article UC 9, p. 28",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=28"
+        },
+        {
+         "libelle": "Recul par rapport aux voies et emprises publiques",
+         "valeur": "20 m (axe de la voie) / 5 m (alignement) / 10 m (alignement)",
+         "statut": "ambigue",
+         "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+         "reference": "Article UC 6, p. 26",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=26"
+        },
+        {
+         "libelle": "Retrait par rapport aux limites séparatives",
+         "valeur": "3 m (minimum) ; formule (H - 3)",
+         "statut": "lue",
+         "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+         "reference": "Article UC 7, p. 27",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=27"
+        },
+        {
+         "libelle": "Pleine terre minimale",
+         "valeur": "35 %",
+         "statut": "lue",
+         "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+         "reference": "Article UC 13, p. 32",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=32"
+        },
+        {
+         "libelle": "Stationnement (places par logement)",
+         "valeur": "2 places/logement (minimum) ; formule une place pour 60 m² de plancher",
+         "statut": "lue",
+         "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+         "reference": "Article UC 12, p. 31",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=31"
+        }
+       ],
+       "risques": [
+        {
+         "libelle": "Servitudes d'utilité publique (SUP)",
+         "valeur": "3 servitude(s) publiée(s) : AC1 — Pont sur la Nivelle ; AC1 — Maison Earle ; AC1 — Eglise de l'Assomption.",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention du risque inondation (PPRI)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 23) : « En secteur inondable (repéré sur le plan de zonage par un indice « I » reporté sur l’ensemble de la zone inondable), les règles du PPRI s’imposent à cell…",
+         "statut": "a_verifier",
+         "source": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques technologiques (PPRT)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Retrait-gonflement des argiles",
+         "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Zonage sismique",
+         "valeur": "Zone de sismicité 3 (3 - MODEREE).",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Potentiel radon",
+         "valeur": "Potentiel radon : catégorie 1.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+         "valeur": "Servitude patrimoniale publiée : AC1 — Pont sur la Nivelle ; AC1 — Maison Earle ; AC1 — Eglise de l'Assomption. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, covisibilité et natur…",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Sites et sols pollués (SIS, anciens sites)",
+         "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
+         "statut": "non_verifie",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        }
+       ],
+       "enveloppe": {
+        "empriseMax": {
+         "valeur": 595,
+         "unite": "M2",
+         "source": "calcule",
+         "ref": "urba-1:64065000AP0350#enveloppe.emprise",
+         "formule": "Emprise au sol 40 % (Article UC 9, p. 28)"
+        },
+        "hauteurMaxM": 6,
+        "niveaux": 2,
+        "surfacePlancherBrute": {
+         "valeur": 1190,
+         "unite": "M2",
+         "source": "calcule",
+         "ref": "urba-1:64065000AP0350#enveloppe.sdp_brute",
+         "formule": "emprise plafond × niveaux (brute)"
+        },
+        "limitantes": [
+         "L'emprise bâtie est plafonnée à 595 m² par la règle « Emprise au sol 40 % (Article UC 9, p. 28) » (autres plafonds : Pleine terre 35 % minimum (Article UC 13, p. 32) → 967 m² ; Reculs : 10 m sur Rue Burdin Bidea, 5 m sur Chemin d' Izotzagerria ; 3 m sur les autres limites → 623 m²).",
+         "La hauteur est plafonnée à 6 m par « Prospect sur limites séparatives « (H - 3) » avec 3 m de recul (Article UC 7, p. 27) » (autre plafond : Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) → 7 m).",
+         "Prospect « (H - 3) » : autre lecture possible — avec 4 m de retrait sur les limites, hauteur 7 m, emprise 499 m², 2 niveau(x), surface de plancher brute 998 m² ; non retenue (surface de plancher brute moindre)."
+        ]
+       },
+       "nonResolues": [
+        "Hauteur maximale — règle relative : règle relative à la voie ou à l’alignement opposé : dépend de la largeur de la voie, non calculée",
+        "Recul par rapport aux voies et emprises publiques : plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain",
+        "Document graphique cité par le règlement : le règlement renvoie au plan : valeurs ou périmètres à lire sur le document graphique (Article 1, Article 3, Article 5, Article UC 1, Article UC 2, Article UC 13 ; p. 10, 11, 12, 23, 24, 32)",
+        "Emplacement réservé : Emplacement réservé n°1 : Elargissement de l'ancienne voie du V.F.D.M. à 12m de plate-forme jusqu'au carrefour avec te chemin rural dit cfAnsotlo ko bidea. Depuis ce carrefour jusqu'à la fin à 8m de plate_forme : emprise exacte à lire sur le plan (64065_reglement_20230204.pdf)",
+        "Plan de prévention du risque inondation (PPRI) : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 23) : « En secteur inondable (repéré sur le plan de zonage par un indice « I » reporté sur l’ensemble de la zone inondable), les règles du PPRI s’imposent à celles du P ».",
+        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Sites et sols pollués (SIS, anciens sites) : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+        "OAP : OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (64065_orientations_amenagement_20230204.pdf)"
+       ],
+       "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=-1.624500&lat=43.346800&zoom=18",
+       "dateConsultation": "02/12/2026"
+      },
+      {
+       "type": "texte",
+       "markdown": "_Document indicatif, à valider par un professionnel._ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.",
+       "resume": "Mention : à valider par un professionnel."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M04",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Risques (Géorisques)\nMesure au point cadastral de la parcelle `64065000AP0350`.\n\n**Faits relevés**\n- seisme : zone = 3 - MODEREE\n- radon : classe potentiel = 1\n\nUn critère non mesuré n’est ni « sûr » ni « risqué ». Document indicatif, à valider par un professionnel.\n\nSource : Géorisques (fixture parcours-banc-4 (Géorisques)).",
+       "resume": "Fiche risques Géorisques."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M06",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Programme et faisabilité — plafond théorique\nCalculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (parcelle `64065000AP0350`, zone UC).\n\n| Indicateur | Valeur | Formule |\n|---|---|---|\n| Surface de plancher brute maximale | 1 190 m² | enveloppe de la synthèse (2 niveau(x)) |\n| Surface habitable vendable (SHAB) | 1 012 m² | SDP × 0,85 |\n| Logements | 16 | ⌊SHAB ÷ 62 m²⌋ |\n\n**Règles qui limitent**\n- L'emprise bâtie est plafonnée à 595 m² par la règle « Emprise au sol 40 % (Article UC 9, p. 28) » (autres plafonds : Pleine terre 35 % minimum (Article UC 13, p. 32) → 967 m² ; Reculs : 10 m sur Rue Burdin Bidea, 5 m sur Chemin d' Izotzagerria ; 3 m sur les autres limites → 623 m²).\n- La hauteur est plafonnée à 6 m par « Prospect sur limites séparatives « (H - 3) » avec 3 m de recul (Article UC 7, p. 27) » (autre plafond : Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) → 7 m).\n- Prospect « (H - 3) » : autre lecture possible — avec 4 m de retrait sur les limites, hauteur 7 m, emprise 499 m², 2 niveau(x), surface de plancher brute 998 m² ; non retenue (surface de plancher brute moindre).\n\n**Enveloppe partielle — non pris en compte** : implantation sur limite séparative admise sous conditions (p. 27) : non modélisée, l'enveloppe peut être MINORÉE ; règle de hauteur relative à la voie (alignement opposé) : non calculée, elle peut abaisser la hauteur en front de rue.\n\n**Hypothèses**\n- Ratio SHAB / SDP (collectif) : 0,85 × — [H] borne basse prudente de la fourchette professionnelle 0,85–0,92 en collectif (cahier BILAN-2, dire d’expert) ; aucune source publique retenue ; même valeur dans le front depuis l’intégration 5 (surfaceCoefficients.ts, décision D1)\n- Surface moyenne d’un logement : 62 m² SHAB — [H] src/spaces/promoteur/shared/buildingMetrics.ts SURFACE_MOYENNE_LOGEMENT_M2 (arrondi à l’inférieur)\n\nPlafond théorique sous hypothèses, pas un projet dessiné. _Document indicatif, à valider par un professionnel._",
+       "resume": "Programme théorique : 1 190 m² de SDP, 16 logements."
+      }
+     ],
+     "partiel": false
+    }
+   ]
+  },
+  "bayonne-BC0009": {
+   "statut": "terminee",
+   "journal": [
+    "réservation : 1170 jetons",
+    "M01 : livré, 79 jetons débités",
+    "M03 : livré, 167 jetons débités",
+    "M04 : livré, 44 jetons débités",
+    "M06 : panne, aucun débit, remboursé",
+    "M13 : retire (Dépend de M06, arrêté : non démarré, remboursé.)",
+    "clôture : 290 débités, 880 remboursés, 880 rendus sur 1170 réservés"
+   ],
+   "bilan": {
+    "lignes": [
+     {
+      "code": "M01",
+      "statut": "livre",
+      "prixJetons": 79,
+      "jetonsDebites": 79,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M03",
+      "statut": "livre",
+      "prixJetons": 167,
+      "jetonsDebites": 167,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M04",
+      "statut": "livre",
+      "prixJetons": 44,
+      "jetonsDebites": 44,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M06",
+      "statut": "rembourse",
+      "prixJetons": 490,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 490,
+      "resultatVisibleLe": null,
+      "raison": "Panne : enveloppe constructible non calculée par la synthèse d’urbanisme : aucun programme sans règle chiffrée — Aucun résultat visible : remboursé.",
+      "regle": true
+     },
+     {
+      "code": "M13",
+      "statut": "retire",
+      "prixJetons": 390,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 390,
+      "resultatVisibleLe": null,
+      "raison": "Dépend de M06, arrêté : non démarré, remboursé.",
+      "regle": true
+     }
+    ],
+    "totalDebite": 290,
+    "totalRembourse": 880,
+    "perteAbsorbee": 0,
+    "reserve": 1170,
+    "rendu": 880
+   },
+   "saisie": null,
+   "donneesLivrees": {
+    "M01": {
+     "idu": "64102000BC0009",
+     "lat": 43.502452,
+     "lng": -1.468234,
+     "code_insee": "64102",
+     "contenance_m2": 795,
+     "commune": "Bayonne",
+     "adresse": "121 rue Maubec, 64100 Bayonne"
+    },
+    "M03": {
+     "statut_global": "insuffisant",
+     "zone": "UBe",
+     "sdp_brute_m2": null,
+     "enveloppe_statut": null,
+     "niveaux": null,
+     "emprise_max_m2": null,
+     "surface_terrain_m2": null,
+     "hauteur_max_m": null,
+     "limites": [],
+     "manquants": []
+    }
+   },
+   "emissions": [
+    {
+     "code": "M01",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Identification foncière\n- Adresse retenue : 121 rue Maubec, 64100 Bayonne\n- Parcelle cadastrale : `64102000BC0009` (section BC, n° 0009)\n- Contenance cadastrale : 795 m²\n- Commune : Bayonne (INSEE 64102)\n\nSource : fixture parcours-banc-4 (cas.json).",
+       "resume": "Parcelle 64102000BC0009 identifiée."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M03",
+     "blocs": [
+      {
+       "type": "contraintes_reglementaires",
+       "titre": "Urbanisme — 64102000BC0009, BAYONNE",
+       "zone": "UBe",
+       "document": "Plan local d'urbanisme (PLU) — BAYONNE, approuvé le 27/09/2025",
+       "statutGlobal": "insuffisant",
+       "messageStatut": "Règlement non lu ou illisible (non numérisé, scanné, protégé, zone non repérée) : aucune règle chiffrée fiable. À vérifier par un professionnel.",
+       "regles": [],
+       "risques": [
+        {
+         "libelle": "Servitudes d'utilité publique (SUP)",
+         "valeur": "3 servitude(s) publiée(s) : AC1 — Château du Vigneau ; AC1 — Cimetière juif ; AC1 — Citadelle.",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention du risque inondation (PPRI)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques technologiques (PPRT)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Retrait-gonflement des argiles",
+         "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Zonage sismique",
+         "valeur": "Zone de sismicité 3 (3 - MODEREE).",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Potentiel radon",
+         "valeur": "Potentiel radon : catégorie 1.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+         "valeur": "Servitude patrimoniale publiée : AC1 — Château du Vigneau ; AC1 — Cimetière juif ; AC1 — Citadelle. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, covisibilité et nature du site : …",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Sites et sols pollués (SIS, anciens sites)",
+         "valeur": "Aucun site recensé dans le rayon interrogé.",
+         "statut": "non_constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        }
+       ],
+       "enveloppe": null,
+       "nonResolues": [
+        "Règlement écrit : non lu : Règlement « 64102_reglement_20250927.pdf » non collecté (PDF absent du dossier ou non téléchargeable).",
+        "Prescription : Secteur diversite sociale : emprise exacte à lire sur le plan (64102_prescription_surf_17_00_20250215.pdf)",
+        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "OAP : OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (64102_orientations_amenagement_18_00_01_20151216.pdf, 64102_orientations_amenagement_18_00_02_20070525.pdf, 64102_orientations_amenagement_18_00_03_20070525.pdf)"
+       ],
+       "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=-1.468234&lat=43.502452&zoom=18",
+       "dateConsultation": "09/12/2026"
+      },
+      {
+       "type": "texte",
+       "markdown": "_Document indicatif, à valider par un professionnel._ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.",
+       "resume": "Mention : à valider par un professionnel."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M04",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Risques (Géorisques)\nMesure au point cadastral de la parcelle `64102000BC0009`.\n\n**Faits relevés**\n- seisme : zone = 3 - MODEREE\n- radon : classe potentiel = 1\n\nUn critère non mesuré n’est ni « sûr » ni « risqué ». Document indicatif, à valider par un professionnel.\n\nSource : Géorisques (fixture parcours-banc-4 (Géorisques)).",
+       "resume": "Fiche risques Géorisques."
+      }
+     ],
+     "partiel": false
+    }
+   ]
+  },
+  "lyon3-EM0156": {
+   "statut": "en_attente_saisie",
+   "journal": [
+    "réservation : 1170 jetons",
+    "M01 : livré, 79 jetons débités",
+    "M03 : livré, 167 jetons débités",
+    "M04 : livré, 44 jetons débités",
+    "M06 : en attente de votre réponse (hauteur_ou_niveaux)",
+    "M13 : en attente (dépend de M06)",
+    "attente : M06, M13 non démarré(s), réservation conservée (290 débités à ce stade)"
+   ],
+   "bilan": {
+    "lignes": [
+     {
+      "code": "M01",
+      "statut": "livre",
+      "prixJetons": 79,
+      "jetonsDebites": 79,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M03",
+      "statut": "livre",
+      "prixJetons": 167,
+      "jetonsDebites": 167,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M04",
+      "statut": "livre",
+      "prixJetons": 44,
+      "jetonsDebites": 44,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M06",
+      "statut": "attente_utilisateur",
+      "prixJetons": 490,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": null,
+      "raison": "En attente de votre réponse : non démarré, rien n’est débité.",
+      "regle": false
+     },
+     {
+      "code": "M13",
+      "statut": "attente_utilisateur",
+      "prixJetons": 390,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": null,
+      "raison": "En attente de votre réponse : non démarré, rien n’est débité.",
+      "regle": false
+     }
+    ],
+    "totalDebite": 290,
+    "totalRembourse": 0,
+    "perteAbsorbee": 0,
+    "reserve": 1170,
+    "rendu": 0
+   },
+   "saisie": {
+    "code": "M06",
+    "champ": "hauteur_ou_niveaux",
+    "question": "Le règlement du PLU lu par Mimmoza ne donne pas de hauteur maximale : quelle hauteur (en mètres) ou quel nombre de niveaux retenez-vous pour ce projet ?",
+    "explication": "La synthèse d’urbanisme (zone UPr1) chiffre une emprise plafond de 4 663 m², mais aucune hauteur maximale ni aucun nombre de niveaux n’a été lu dans le règlement (non lus : emprise au sol maximale ; pleine terre minimale ; hauteur maximale). Aucune hauteur n’est supposée. Répondez par exemple « 12 m », « 4 niveaux » ou « R+3 » : le programme sera calculé avec votre réponse, marquée « saisi par l’utilisateur », puis le bilan et les documents reprendront. Vérifiez la hauteur au règlement (article sur la hauteur des constructions)."
+   },
+   "donneesLivrees": {
+    "M01": {
+     "idu": "69383000EM0156",
+     "lat": 45.7605,
+     "lng": 4.859,
+     "code_insee": "69383",
+     "contenance_m2": 4696,
+     "commune": "Lyon 3e Arrondissement",
+     "adresse": "parcelle 69383000EM0156, Lyon 3e"
+    },
+    "M03": {
+     "statut_global": "a_verifier_professionnel",
+     "zone": "UPr1",
+     "sdp_brute_m2": null,
+     "enveloppe_statut": "partielle",
+     "niveaux": null,
+     "emprise_max_m2": 4663,
+     "surface_terrain_m2": 4696,
+     "hauteur_max_m": null,
+     "limites": [
+      "L'emprise bâtie est plafonnée à 4663 m² par la règle « Reculs : 0 m sur la façade sur rue (voie sans nom) ; 0 m sur les autres limites »."
+     ],
+     "manquants": [
+      "emprise au sol maximale",
+      "pleine terre minimale",
+      "hauteur maximale",
+      "bandes de constructibilité : façade sur rue retenue au milieu du terrain (terrain des deux côtés), épannelage non calculé"
+     ]
+    }
+   },
+   "emissions": [
+    {
+     "code": "M01",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Identification foncière\n- Adresse retenue : parcelle 69383000EM0156, Lyon 3e\n- Parcelle cadastrale : `69383000EM0156` (section EM, n° 0156)\n- Contenance cadastrale : 4 696 m²\n- Commune : Lyon 3e Arrondissement (INSEE 69383)\n\nSource : fixture parcours-banc-4 (cas.json).",
+       "resume": "Parcelle 69383000EM0156 identifiée."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M03",
+     "blocs": [
+      {
+       "type": "contraintes_reglementaires",
+       "titre": "Urbanisme — 69383000EM0156, LYON",
+       "zone": "UPr1",
+       "document": "Plan local d'urbanisme intercommunal (PLUi) — PLUI GRAND LYON LA METROPOLE, approuvé le 03/11/2026",
+       "statutGlobal": "a_verifier_professionnel",
+       "messageStatut": "Synthèse indicative avec 12 point(s) non résolu(s) : à vérifier par un professionnel avant toute décision. Aucune conclusion de conformité.",
+       "regles": [
+        {
+         "libelle": "Recul par rapport aux voies et emprises publiques",
+         "valeur": "0 m (à l’alignement)",
+         "statut": "lue",
+         "source": "Plan local d'urbanisme intercommunal (PLUi) — PLUI GRAND LYON LA METROPOLE, approuvé le 03/11/2026 (200046977_reglement_20261103.pdf)",
+         "reference": "§ 2.1 — Implantation des constructions par rapport aux voies et aux , p. 405",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8b7ba0722fd0638f2682454d8049bdd5/files/200046977_reglement_20261103.pdf#page=405"
+        },
+        {
+         "libelle": "Retrait par rapport aux limites séparatives",
+         "valeur": "0 m (ordre continu (sur limites latérales))",
+         "statut": "lue",
+         "source": "Plan local d'urbanisme intercommunal (PLUi) — PLUI GRAND LYON LA METROPOLE, approuvé le 03/11/2026 (200046977_reglement_20261103.pdf)",
+         "reference": "§ 2.2 — Implantation des constructions par rapport aux limites sépar, p. 407",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8b7ba0722fd0638f2682454d8049bdd5/files/200046977_reglement_20261103.pdf#page=407"
+        }
+       ],
+       "risques": [
+        {
+         "libelle": "Servitudes d'utilité publique (SUP)",
+         "valeur": "2 servitude(s) publiée(s) : T1 — SUP T1 du Rhône ; PM1 — PPRNi Grand Lyon secteur Lyon Villeurbanne.",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention du risque inondation (PPRI)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 43) : « Il s’agit également des caractéristiques physiques de l’inondation (emprise de la zone inondable, hauteur, vitesse, durée de submersion, type de montée d…",
+         "statut": "a_verifier",
+         "source": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PPRNi Grand Lyon secteur Lyon Villeurbanne — PM1_GlLynVlBn_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.",
+         "statut": "constate",
+         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques technologiques (PPRT)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Retrait-gonflement des argiles",
+         "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Zonage sismique",
+         "valeur": "Zone de sismicité 2 (2 - FAIBLE).",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Potentiel radon",
+         "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
+         "statut": "non_verifie",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+         "valeur": "Aucune servitude patrimoniale publiée et aucun monument historique à moins de 500 m dans Mérimée.",
+         "statut": "non_constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Sites et sols pollués (SIS, anciens sites)",
+         "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
+         "statut": "non_verifie",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        }
+       ],
+       "enveloppe": {
+        "empriseMax": {
+         "valeur": 4663,
+         "unite": "M2",
+         "source": "calcule",
+         "ref": "urba-1:69383000EM0156#enveloppe.emprise",
+         "formule": "Reculs : 0 m sur la façade sur rue (voie sans nom) ; 0 m sur les autres limites"
+        },
+        "hauteurMaxM": null,
+        "niveaux": null,
+        "surfacePlancherBrute": null,
+        "limitantes": [
+         "L'emprise bâtie est plafonnée à 4663 m² par la règle « Reculs : 0 m sur la façade sur rue (voie sans nom) ; 0 m sur les autres limites »."
+        ]
+       },
+       "nonResolues": [
+        "Hauteur maximale : valeur reportée au document graphique : à lire sur le plan",
+        "Emprise au sol maximale : article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte",
+        "Pleine terre minimale : article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte",
+        "Stationnement (places par logement) : article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte",
+        "Document graphique cité par le règlement : le règlement renvoie au plan : valeurs ou périmètres à lire sur le document graphique (§ 1.3 — La lutte contre les risques et les nuisances, § 1.2 — Les destinations des constructions, usages des sols et natur, § 2.1 — Implantation des constructions par rapport aux voies et aux , § 2.2 — Implantation des constructions par rapport aux limites sépar, § 2.4 — Emprise au sol des constructions, § 2.5 — Hauteur des constructions ; p. 32, 33, 34, 35, 36, 37, 45, 53, 401, 402, 403, 404, 405, 406, 407, 409, 410, 411, 412, 414, 415, 416, 419)",
+        "Pièce du règlement non lue : 200046977_RLP_reglement_20_00_20261103.pdf : peut contenir des règles applicables (règlement graphique, annexes, OAP)",
+        "Plan de prévention du risque inondation (PPRI) : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 43) : « Il s’agit également des caractéristiques physiques de l’inondation (emprise de la zone inondable, hauteur, vitesse, durée de submersion, type de montée des eaux ».",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Potentiel radon : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+        "Sites et sols pollués (SIS, anciens sites) : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+        "Version du document : Le règlement lu mentionne « MODIFICATION N° 4 » : vérifier auprès de la mairie la version en vigueur et toute procédure en cours.",
+        "Procédure ou version du document : Aucune version « en production » dans la liste officielle : document en vigueur non identifié au Géoportail de l’urbanisme."
+       ],
+       "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=4.859000&lat=45.760500&zoom=18",
+       "dateConsultation": "02/12/2026"
+      },
+      {
+       "type": "texte",
+       "markdown": "_Document indicatif, à valider par un professionnel._ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.",
+       "resume": "Mention : à valider par un professionnel."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M04",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Risques (Géorisques)\nMesure au point cadastral de la parcelle `69383000EM0156`.\n\n**Faits relevés**\n- seisme : zone = 2 - FAIBLE\n\nUn critère non mesuré n’est ni « sûr » ni « risqué ». Document indicatif, à valider par un professionnel.\n\nSource : Géorisques (fixture parcours-banc-4 (Géorisques)).",
+       "resume": "Fiche risques Géorisques."
+      }
+     ],
+     "partiel": false
+    }
+   ]
+  },
+  "paris11-BL0012": {
+   "statut": "terminee",
+   "journal": [
+    "réservation : 1170 jetons",
+    "M01 : livré, 79 jetons débités",
+    "M03 : livré, 167 jetons débités",
+    "M04 : livré, 44 jetons débités",
+    "M06 : panne, aucun débit, remboursé",
+    "M13 : retire (Dépend de M06, arrêté : non démarré, remboursé.)",
+    "clôture : 290 débités, 880 remboursés, 880 rendus sur 1170 réservés"
+   ],
+   "bilan": {
+    "lignes": [
+     {
+      "code": "M01",
+      "statut": "livre",
+      "prixJetons": 79,
+      "jetonsDebites": 79,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M03",
+      "statut": "livre",
+      "prixJetons": 167,
+      "jetonsDebites": 167,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M04",
+      "statut": "livre",
+      "prixJetons": 44,
+      "jetonsDebites": 44,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M06",
+      "statut": "rembourse",
+      "prixJetons": 490,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 490,
+      "resultatVisibleLe": null,
+      "raison": "Panne : enveloppe constructible non calculée par la synthèse d’urbanisme (emprise au sol maximale ; pleine terre minimale ; implantation en limite séparative prévue par le règlement (0 m cité, p. 63) : le retrait le plus fort, retenu par prudence, MINORE l'enveloppe) : aucun programme sans règle chiffrée — Aucun résultat visible : remboursé.",
+      "regle": true
+     },
+     {
+      "code": "M13",
+      "statut": "retire",
+      "prixJetons": 390,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 390,
+      "resultatVisibleLe": null,
+      "raison": "Dépend de M06, arrêté : non démarré, remboursé.",
+      "regle": true
+     }
+    ],
+    "totalDebite": 290,
+    "totalRembourse": 880,
+    "perteAbsorbee": 0,
+    "reserve": 1170,
+    "rendu": 880
+   },
+   "saisie": null,
+   "donneesLivrees": {
+    "M01": {
+     "idu": "75111000BL0012",
+     "lat": 48.859,
+     "lng": 2.379,
+     "code_insee": "75111",
+     "contenance_m2": 184,
+     "commune": "Paris 11e Arrondissement",
+     "adresse": "93 Rue Sedaine 75011 Paris"
+    },
+    "M03": {
+     "statut_global": "a_verifier_professionnel",
+     "zone": "UG",
+     "sdp_brute_m2": null,
+     "enveloppe_statut": "partielle",
+     "niveaux": null,
+     "emprise_max_m2": 0,
+     "surface_terrain_m2": 184,
+     "hauteur_max_m": null,
+     "limites": [
+      "L'emprise bâtie est plafonnée à 0 m² par la règle « Reculs : 0 m sur la façade sur rue (Rue Sedaine) ; 6 m sur les autres limites »."
+     ],
+     "manquants": [
+      "emprise au sol maximale",
+      "pleine terre minimale",
+      "implantation en limite séparative prévue par le règlement (0 m cité, p. 63) : le retrait le plus fort, retenu par prudence, MINORE l'enveloppe",
+      "hauteur : « Hauteur plafond » reportée au document graphique (valeur à lire sur le plan) et règle écrite non univoque — hauteur non calculée",
+      "bandes de constructibilité : enveloppe non calculée"
+     ]
+    }
+   },
+   "emissions": [
+    {
+     "code": "M01",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Identification foncière\n- Adresse retenue : 93 Rue Sedaine 75011 Paris\n- Parcelle cadastrale : `75111000BL0012` (section BL, n° 0012)\n- Contenance cadastrale : 184 m²\n- Commune : Paris 11e Arrondissement (INSEE 75111)\n\nSource : fixture parcours-banc-4 (cas.json).",
+       "resume": "Parcelle 75111000BL0012 identifiée."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M03",
+     "blocs": [
+      {
+       "type": "contraintes_reglementaires",
+       "titre": "Urbanisme — 75111000BL0012, PARIS-11E-ARRONDISSEMENT",
+       "zone": "UG",
+       "document": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026",
+       "statutGlobal": "a_verifier_professionnel",
+       "messageStatut": "Synthèse indicative avec 21 point(s) non résolu(s) : à vérifier par un professionnel avant toute décision. Aucune conclusion de conformité.",
+       "regles": [
+        {
+         "libelle": "Hauteur maximale",
+         "valeur": "15 m bande secondaire / 28 m",
+         "statut": "ambigue",
+         "source": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+         "reference": "§ UG.3.2.1 — Limitation générale des hauteurs, p. 69",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=69"
+        },
+        {
+         "libelle": "Recul par rapport aux voies et emprises publiques",
+         "valeur": "0 m (à l’alignement)",
+         "statut": "a_verifier",
+         "source": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+         "reference": "§ UG.3.1.1 — Implantation des constructions par rapport aux voies*, p. 61",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=61"
+        },
+        {
+         "libelle": "Retrait par rapport aux limites séparatives",
+         "valeur": "0 m bande principale (en limite séparative) / 6 m / 3 m / 3 m / 6 m",
+         "statut": "ambigue",
+         "source": "Plan local d'urbanisme (PLU) — PARIS, approuvé le 16/06/2026 (75056_reglement_20260616.pdf)",
+         "reference": "§ UG.3.1.2 — Implantation des constructions par rapport aux limites sépar, p. 63",
+         "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/ab895285a1be6ca045127a6bb628cfaa/files/75056_reglement_20260616.pdf#page=63"
+        }
+       ],
+       "risques": [
+        {
+         "libelle": "Servitudes d'utilité publique (SUP)",
+         "valeur": "5 servitude(s) publiée(s) : AC1 — Eglise Saint-Ambroise ; AC1 — Boulangerie ; AC2 — Ensemble urbain à Paris ; AC1 — Fontaine de la Roquette ; AC1 — Maison.",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention du risque inondation (PPRI)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque non Connu » (commune : « Risque Existant »).",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques technologiques (PPRT)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Retrait-gonflement des argiles",
+         "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
+         "statut": "non_verifie",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Zonage sismique",
+         "valeur": "Zone de sismicité 1 (1 - TRES FAIBLE).",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Potentiel radon",
+         "valeur": "Potentiel radon : catégorie 1.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+         "valeur": "Servitude patrimoniale publiée : AC1 — Eglise Saint-Ambroise ; AC1 — Boulangerie ; AC2 — Ensemble urbain à Paris ; AC1 — Fontaine de la Roquette ; AC1 — Maison. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, …",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Sites et sols pollués (SIS, anciens sites)",
+         "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
+         "statut": "non_verifie",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        }
+       ],
+       "enveloppe": {
+        "empriseMax": {
+         "valeur": 0,
+         "unite": "M2",
+         "source": "calcule",
+         "ref": "urba-1:75111000BL0012#enveloppe.emprise",
+         "formule": "Reculs : 0 m sur la façade sur rue (Rue Sedaine) ; 6 m sur les autres limites"
+        },
+        "hauteurMaxM": null,
+        "niveaux": null,
+        "surfacePlancherBrute": null,
+        "limitantes": [
+         "L'emprise bâtie est plafonnée à 0 m² par la règle « Reculs : 0 m sur la façade sur rue (Rue Sedaine) ; 6 m sur les autres limites »."
+        ]
+       },
+       "nonResolues": [
+        "Hauteur maximale : plusieurs valeurs applicables (15 ; 28 m) selon la situation : à trancher sur le terrain",
+        "Emprise au sol maximale : article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte",
+        "Recul par rapport aux voies et emprises publiques : renvoi au document graphique : pièce non lue par Mimmoza",
+        "Retrait par rapport aux limites séparatives : plusieurs valeurs applicables (0 ; 6 ; 3 m) selon la situation : à trancher sur le terrain",
+        "Pleine terre minimale : article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte",
+        "Stationnement (places par logement) : article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte",
+        "Document graphique cité par le règlement : le règlement renvoie au plan : valeurs ou périmètres à lire sur le document graphique (§ UG.3 — IMPLANTATION, HAUTEUR ET VOLUMÉTRIE DES, § UG.3.1.1 — Implantation des constructions par rapport aux voies*, § UG.3.1.2 — Implantation des constructions par rapport aux limites sépar, § UG.3.1.3 — Implantation des constructions en vis-à-vis sur un même terr, § UG.3.1.4 — Emprise au sol* et emprise géométrique* des constructions, § UG.3.2.1 — Limitation générale des hauteurs ; p. 16, 18, 55, 61, 62, 63, 65, 67, 68, 69, 70, 71, 72, 73, 80, 81, 94, 103, 104, …",
+        "OAP cité par le règlement : orientation d’aménagement et de programmation non lue : vérifier si la parcelle est dans son périmètre (§ UG.4.1.1 — Surface des espaces libres de construction*, § UG.7 — DESSERTE, STATIONNEMENT, § UG.7.2.1 — Stationnement des véhicules motorisés ; p. 16, 94, 95, 113, 114)",
+        "Hauteur reportée au plan : Hauteur plafond : reporté au document graphique, valeur à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+        "Prescription : Secteur d'encadrement de l'hébergement touristique : emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+        "Protection patrimoniale ou paysagère : Sous-secteur de maintien des constinuités écologiques : emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+        "Prescription : Zone de déficit en logement social : emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+        "Prescription : Voie publique ou privée : emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+        "Prescription : Secteur soumis à l'article UG.1.4.1 : emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+        "Hauteur reportée au plan : Gabarits-enveloppes : reporté au document graphique, valeur à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
+        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque non Connu » (commune : « Risque Existant »).",
+        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Retrait-gonflement des argiles : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+        "Sites et sols pollués (SIS, anciens sites) : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+        "OAP : OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (75056_oap_1_20260616.pdf, 75056_oap_2_20260616.pdf, 75056_oap_3_20260616.pdf)"
+       ],
+       "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=2.379000&lat=48.859000&zoom=18",
+       "dateConsultation": "02/12/2026"
+      },
+      {
+       "type": "texte",
+       "markdown": "_Document indicatif, à valider par un professionnel._ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.",
+       "resume": "Mention : à valider par un professionnel."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M04",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Risques (Géorisques)\nMesure au point cadastral de la parcelle `75111000BL0012`.\n\n**Faits relevés**\n- seisme : zone = 1 - TRES FAIBLE\n- radon : classe potentiel = 1\n\nUn critère non mesuré n’est ni « sûr » ni « risqué ». Document indicatif, à valider par un professionnel.\n\nSource : Géorisques (fixture parcours-banc-4 (Géorisques)).",
+       "resume": "Fiche risques Géorisques."
+      }
+     ],
+     "partiel": false
+    }
+   ]
+  },
+  "marseille4-0E0219": {
+   "statut": "terminee",
+   "journal": [
+    "réservation : 1170 jetons",
+    "M01 : livré, 79 jetons débités",
+    "M03 : livré, 167 jetons débités",
+    "M04 : livré, 44 jetons débités",
+    "M06 : panne, aucun débit, remboursé",
+    "M13 : retire (Dépend de M06, arrêté : non démarré, remboursé.)",
+    "clôture : 290 débités, 880 remboursés, 880 rendus sur 1170 réservés"
+   ],
+   "bilan": {
+    "lignes": [
+     {
+      "code": "M01",
+      "statut": "livre",
+      "prixJetons": 79,
+      "jetonsDebites": 79,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M03",
+      "statut": "livre",
+      "prixJetons": 167,
+      "jetonsDebites": 167,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M04",
+      "statut": "livre",
+      "prixJetons": 44,
+      "jetonsDebites": 44,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M06",
+      "statut": "rembourse",
+      "prixJetons": 490,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 490,
+      "resultatVisibleLe": null,
+      "raison": "Panne : enveloppe constructible non calculée par la synthèse d’urbanisme : aucun programme sans règle chiffrée — Aucun résultat visible : remboursé.",
+      "regle": true
+     },
+     {
+      "code": "M13",
+      "statut": "retire",
+      "prixJetons": 390,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 390,
+      "resultatVisibleLe": null,
+      "raison": "Dépend de M06, arrêté : non démarré, remboursé.",
+      "regle": true
+     }
+    ],
+    "totalDebite": 290,
+    "totalRembourse": 880,
+    "perteAbsorbee": 0,
+    "reserve": 1170,
+    "rendu": 880
+   },
+   "saisie": null,
+   "donneesLivrees": {
+    "M01": {
+     "idu": "132048180E0219",
+     "lat": 43.302755,
+     "lng": 5.39919,
+     "code_insee": "13204",
+     "contenance_m2": 169,
+     "commune": "Marseille 4e Arrondissement",
+     "adresse": "40 Boulevard de la Blancarde 13004 Marseille"
+    },
+    "M03": {
+     "statut_global": "insuffisant",
+     "zone": "UAp",
+     "sdp_brute_m2": null,
+     "enveloppe_statut": null,
+     "niveaux": null,
+     "emprise_max_m2": null,
+     "surface_terrain_m2": null,
+     "hauteur_max_m": null,
+     "limites": [],
+     "manquants": []
+    }
+   },
+   "emissions": [
+    {
+     "code": "M01",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Identification foncière\n- Adresse retenue : 40 Boulevard de la Blancarde 13004 Marseille\n- Parcelle cadastrale : `132048180E0219` (section 0E, n° 0219)\n- Contenance cadastrale : 169 m²\n- Commune : Marseille 4e Arrondissement (INSEE 13204)\n\nSource : fixture parcours-banc-4 (cas.json).",
+       "resume": "Parcelle 132048180E0219 identifiée."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M03",
+     "blocs": [
+      {
+       "type": "contraintes_reglementaires",
+       "titre": "Urbanisme — 132048180E0219, MARSEILLE-4E-ARRONDISSEMENT",
+       "zone": "UAp",
+       "document": "Plan local d'urbanisme intercommunal (PLUi) — PLUI AIX-MARSEILLE-PROVENCE, approuvé le 03/08/2026",
+       "statutGlobal": "insuffisant",
+       "messageStatut": "Règlement non lu ou illisible (non numérisé, scanné, protégé, zone non repérée) : aucune règle chiffrée fiable. À vérifier par un professionnel.",
+       "regles": [],
+       "risques": [
+        {
+         "libelle": "Servitudes d'utilité publique (SUP)",
+         "valeur": "4 servitude(s) publiée(s) : PM1 — PM1_MARSEILLE_ass ; AC1 — AC1_Ecole-primaire-Michelet-Foch-II8OCC_abor ; AC1 — AC1_Hotel-Grobet-Labadie-I569N2_abor.",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention du risque inondation (PPRI)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PM1_MARSEILLE_ass — PM1_MARSEILLE_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR. Servitude PM1 publiée sur la parcelle (« PM1_MARSEILLE_ass — PM1_MARSEILLE_a…",
+         "statut": "constate",
+         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques technologiques (PPRT)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Retrait-gonflement des argiles",
+         "valeur": "Aléa retrait-gonflement des argiles : Exposition forte.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Zonage sismique",
+         "valeur": "Zone de sismicité 2 (2 - FAIBLE).",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Potentiel radon",
+         "valeur": "Potentiel radon : catégorie 1.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+         "valeur": "Servitude patrimoniale publiée : AC1 — AC1_Ecole-primaire-Michelet-Foch-II8OCC_abor ; AC1 — AC1_Hotel-Grobet-Labadie-I569N2_abor. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, cov…",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Sites et sols pollués (SIS, anciens sites)",
+         "valeur": "2 site(s) recensé(s) dans le rayon interrogé (SIS / sites et sols pollués).",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        }
+       ],
+       "enveloppe": null,
+       "nonResolues": [
+        "Règlement écrit : non lu : Règlement « 200054807_reglement_20260803_A.pdf » non collecté (PDF absent du dossier ou non téléchargeable).",
+        "Prescription : Zone de bonne desserte activités et habitat : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+        "Prescription : Zonage pluvial 1 : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+        "Périmètre d'OAP : Orientation d'Aménagement et de Programmation thématique : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Procédure ou version du document : Liste officielle des versions non lue (Géoportail de l’urbanisme non interrogé ou sans réponse) : procédures en cours non vérifiées.",
+        "OAP : OAP « Orientation d'Aménagement et de Programmation thématique — OAP CUT » : contenu non retrouvé, orientations à lire dans la pièce OAP"
+       ],
+       "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=5.399190&lat=43.302755&zoom=18",
+       "dateConsultation": "09/12/2026"
+      },
+      {
+       "type": "texte",
+       "markdown": "_Document indicatif, à valider par un professionnel._ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.",
+       "resume": "Mention : à valider par un professionnel."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M04",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Risques (Géorisques)\nMesure au point cadastral de la parcelle `132048180E0219`.\n\n**Faits relevés**\n- seisme : zone = 2 - FAIBLE\n- radon : classe potentiel = 1\n\nUn critère non mesuré n’est ni « sûr » ni « risqué ». Document indicatif, à valider par un professionnel.\n\nSource : Géorisques (fixture parcours-banc-4 (Géorisques)).",
+       "resume": "Fiche risques Géorisques."
+      }
+     ],
+     "partiel": false
+    }
+   ]
+  },
+  "ladapeyre-AW0034": {
+   "statut": "terminee",
+   "journal": [
+    "réservation : 1170 jetons",
+    "M01 : livré, 79 jetons débités",
+    "M03 : livré, 167 jetons débités",
+    "M04 : livré, 44 jetons débités",
+    "M06 : panne, aucun débit, remboursé",
+    "M13 : retire (Dépend de M06, arrêté : non démarré, remboursé.)",
+    "clôture : 290 débités, 880 remboursés, 880 rendus sur 1170 réservés"
+   ],
+   "bilan": {
+    "lignes": [
+     {
+      "code": "M01",
+      "statut": "livre",
+      "prixJetons": 79,
+      "jetonsDebites": 79,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M03",
+      "statut": "livre",
+      "prixJetons": 167,
+      "jetonsDebites": 167,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M04",
+      "statut": "livre",
+      "prixJetons": 44,
+      "jetonsDebites": 44,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M06",
+      "statut": "rembourse",
+      "prixJetons": 490,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 490,
+      "resultatVisibleLe": null,
+      "raison": "Panne : enveloppe constructible non calculée par la synthèse d’urbanisme : aucun programme sans règle chiffrée — Aucun résultat visible : remboursé.",
+      "regle": true
+     },
+     {
+      "code": "M13",
+      "statut": "retire",
+      "prixJetons": 390,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 390,
+      "resultatVisibleLe": null,
+      "raison": "Dépend de M06, arrêté : non démarré, remboursé.",
+      "regle": true
+     }
+    ],
+    "totalDebite": 290,
+    "totalRembourse": 880,
+    "perteAbsorbee": 0,
+    "reserve": 1170,
+    "rendu": 880
+   },
+   "saisie": null,
+   "donneesLivrees": {
+    "M01": {
+     "idu": "23102000AW0034",
+     "lat": 46.25,
+     "lng": 2.05,
+     "code_insee": "23102",
+     "contenance_m2": 4850,
+     "commune": "Ladapeyre",
+     "adresse": "parcelle 23102000AW0034, 23270 Ladapeyre"
+    },
+    "M03": {
+     "statut_global": "insuffisant",
+     "zone": null,
+     "sdp_brute_m2": null,
+     "enveloppe_statut": null,
+     "niveaux": null,
+     "emprise_max_m2": null,
+     "surface_terrain_m2": null,
+     "hauteur_max_m": null,
+     "limites": [],
+     "manquants": []
+    }
+   },
+   "emissions": [
+    {
+     "code": "M01",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Identification foncière\n- Adresse retenue : parcelle 23102000AW0034, 23270 Ladapeyre\n- Parcelle cadastrale : `23102000AW0034` (section AW, n° 0034)\n- Contenance cadastrale : 4 850 m²\n- Commune : Ladapeyre (INSEE 23102)\n\nSource : fixture parcours-banc-4 (cas.json).",
+       "resume": "Parcelle 23102000AW0034 identifiée."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M03",
+     "blocs": [
+      {
+       "type": "contraintes_reglementaires",
+       "titre": "Urbanisme — 23102000AW0034, LADAPEYRE",
+       "zone": null,
+       "document": "Règlement national d'urbanisme (RNU) — aucun document local — LADAPEYRE",
+       "statutGlobal": "insuffisant",
+       "messageStatut": "Commune au RNU : aucune règle locale chiffrée. À vérifier par un professionnel ; Mimmo ne se prononce pas sur la constructibilité.",
+       "regles": [],
+       "risques": [
+        {
+         "libelle": "Servitudes d'utilité publique (SUP)",
+         "valeur": "3 servitude(s) publiée(s) : AC1 — Croix de chemin ; AC1 — Eglise Saint-Sulpice-de-Bourges ; AC1 — Château de la Dauge.",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention du risque inondation (PPRI)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques technologiques (PPRT)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Retrait-gonflement des argiles",
+         "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
+         "statut": "non_verifie",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Zonage sismique",
+         "valeur": "Zone de sismicité 2 (2 - FAIBLE).",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Potentiel radon",
+         "valeur": "Potentiel radon : catégorie 3.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+         "valeur": "Servitude patrimoniale publiée : AC1 — Croix de chemin ; AC1 — Eglise Saint-Sulpice-de-Bourges ; AC1 — Château de la Dauge. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, covisibil…",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Sites et sols pollués (SIS, anciens sites)",
+         "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
+         "statut": "non_verifie",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        }
+       ],
+       "enveloppe": null,
+       "nonResolues": [
+        "Règlement local : commune au Règlement national d'urbanisme : aucune règle locale chiffrée ; constructibilité limitée aux parties actuellement urbanisées (principe), appréciée au cas par cas",
+        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Retrait-gonflement des argiles : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+        "Sites et sols pollués (SIS, anciens sites) : non vérifié : Donnée non renvoyée par Géorisques pour ce point."
+       ],
+       "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=2.050000&lat=46.250000&zoom=18",
+       "dateConsultation": "02/12/2026"
+      },
+      {
+       "type": "texte",
+       "markdown": "_Document indicatif, à valider par un professionnel._ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.",
+       "resume": "Mention : à valider par un professionnel."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M04",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Risques (Géorisques)\nMesure au point cadastral de la parcelle `23102000AW0034`.\n\n**Faits relevés**\n- seisme : zone = 2 - FAIBLE\n- radon : classe potentiel = 3\n\nUn critère non mesuré n’est ni « sûr » ni « risqué ». Document indicatif, à valider par un professionnel.\n\nSource : Géorisques (fixture parcours-banc-4 (Géorisques)).",
+       "resume": "Fiche risques Géorisques."
+      }
+     ],
+     "partiel": false
+    }
+   ]
+  },
+  "riguepeu-0D0002": {
+   "statut": "terminee",
+   "journal": [
+    "réservation : 1170 jetons",
+    "M01 : livré, 79 jetons débités",
+    "M03 : livré, 167 jetons débités",
+    "M04 : livré, 44 jetons débités",
+    "M06 : panne, aucun débit, remboursé",
+    "M13 : retire (Dépend de M06, arrêté : non démarré, remboursé.)",
+    "clôture : 290 débités, 880 remboursés, 880 rendus sur 1170 réservés"
+   ],
+   "bilan": {
+    "lignes": [
+     {
+      "code": "M01",
+      "statut": "livre",
+      "prixJetons": 79,
+      "jetonsDebites": 79,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M03",
+      "statut": "livre",
+      "prixJetons": 167,
+      "jetonsDebites": 167,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M04",
+      "statut": "livre",
+      "prixJetons": 44,
+      "jetonsDebites": 44,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M06",
+      "statut": "rembourse",
+      "prixJetons": 490,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 490,
+      "resultatVisibleLe": null,
+      "raison": "Panne : enveloppe constructible non calculée par la synthèse d’urbanisme : aucun programme sans règle chiffrée — Aucun résultat visible : remboursé.",
+      "regle": true
+     },
+     {
+      "code": "M13",
+      "statut": "retire",
+      "prixJetons": 390,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 390,
+      "resultatVisibleLe": null,
+      "raison": "Dépend de M06, arrêté : non démarré, remboursé.",
+      "regle": true
+     }
+    ],
+    "totalDebite": 290,
+    "totalRembourse": 880,
+    "perteAbsorbee": 0,
+    "reserve": 1170,
+    "rendu": 880
+   },
+   "saisie": null,
+   "donneesLivrees": {
+    "M01": {
+     "idu": "323430000D0002",
+     "lat": 43.6602,
+     "lng": 0.3308,
+     "code_insee": "32343",
+     "contenance_m2": 5208,
+     "commune": "Riguepeu",
+     "adresse": "parcelle 323430000D0002, 32320 Riguepeu"
+    },
+    "M03": {
+     "statut_global": "insuffisant",
+     "zone": null,
+     "sdp_brute_m2": null,
+     "enveloppe_statut": null,
+     "niveaux": null,
+     "emprise_max_m2": null,
+     "surface_terrain_m2": null,
+     "hauteur_max_m": null,
+     "limites": [],
+     "manquants": []
+    }
+   },
+   "emissions": [
+    {
+     "code": "M01",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Identification foncière\n- Adresse retenue : parcelle 323430000D0002, 32320 Riguepeu\n- Parcelle cadastrale : `323430000D0002` (section 0D, n° 0002)\n- Contenance cadastrale : 5 208 m²\n- Commune : Riguepeu (INSEE 32343)\n\nSource : fixture parcours-banc-4 (cas.json).",
+       "resume": "Parcelle 323430000D0002 identifiée."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M03",
+     "blocs": [
+      {
+       "type": "contraintes_reglementaires",
+       "titre": "Urbanisme — 323430000D0002, RIGUEPEU",
+       "zone": null,
+       "document": "Carte communale — RIGUEPEU, approuvé le 19/12/2016",
+       "statutGlobal": "insuffisant",
+       "messageStatut": "Carte communale : pas de règlement local, le RNU s'applique. À vérifier par un professionnel ; Mimmo ne se prononce pas sur la constructibilité.",
+       "regles": [],
+       "risques": [
+        {
+         "libelle": "Servitudes d'utilité publique (SUP)",
+         "valeur": "1 servitude(s) publiée(s) : PM1 — PM1_RGA-Riguepeu_ass.",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention du risque inondation (PPRI)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Inconnu » (commune : « Risque Existant »).",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PM1_RGA-Riguepeu_ass — PM1_RGA-Riguepeu_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.",
+         "statut": "constate",
+         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques technologiques (PPRT)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Retrait-gonflement des argiles",
+         "valeur": "Aléa retrait-gonflement des argiles : Exposition forte.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Zonage sismique",
+         "valeur": "Zone de sismicité 1 (1 - TRES FAIBLE).",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Potentiel radon",
+         "valeur": "Potentiel radon : catégorie 1.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+         "valeur": "Aucune servitude patrimoniale publiée et aucun monument historique à moins de 500 m dans Mérimée.",
+         "statut": "non_constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+         "date": "consulté le 02/12/2026"
+        },
+        {
+         "libelle": "Sites et sols pollués (SIS, anciens sites)",
+         "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
+         "statut": "non_verifie",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 02/12/2026"
+        }
+       ],
+       "enveloppe": null,
+       "nonResolues": [
+        "Règlement local : carte communale : elle délimite les secteurs constructibles mais n'a pas de règlement ; les règles du RNU s'appliquent",
+        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Inconnu » (commune : « Risque Existant »).",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Sites et sols pollués (SIS, anciens sites) : non vérifié : Donnée non renvoyée par Géorisques pour ce point."
+       ],
+       "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=0.330800&lat=43.660200&zoom=18",
+       "dateConsultation": "02/12/2026"
+      },
+      {
+       "type": "texte",
+       "markdown": "_Document indicatif, à valider par un professionnel._ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.",
+       "resume": "Mention : à valider par un professionnel."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M04",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Risques (Géorisques)\nMesure au point cadastral de la parcelle `323430000D0002`.\n\n**Faits relevés**\n- seisme : zone = 1 - TRES FAIBLE\n- radon : classe potentiel = 1\n\nUn critère non mesuré n’est ni « sûr » ni « risqué ». Document indicatif, à valider par un professionnel.\n\nSource : Géorisques (fixture parcours-banc-4 (Géorisques)).",
+       "resume": "Fiche risques Géorisques."
+      }
+     ],
+     "partiel": false
+    }
+   ]
+  },
+  "stpierre-BC0187": {
+   "statut": "terminee",
+   "journal": [
+    "réservation : 1170 jetons",
+    "M01 : livré, 79 jetons débités",
+    "M03 : livré, 167 jetons débités",
+    "M04 : livré, 44 jetons débités",
+    "M06 : panne, aucun débit, remboursé",
+    "M13 : retire (Dépend de M06, arrêté : non démarré, remboursé.)",
+    "clôture : 290 débités, 880 remboursés, 880 rendus sur 1170 réservés"
+   ],
+   "bilan": {
+    "lignes": [
+     {
+      "code": "M01",
+      "statut": "livre",
+      "prixJetons": 79,
+      "jetonsDebites": 79,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M03",
+      "statut": "livre",
+      "prixJetons": 167,
+      "jetonsDebites": 167,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M04",
+      "statut": "livre",
+      "prixJetons": 44,
+      "jetonsDebites": 44,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M06",
+      "statut": "rembourse",
+      "prixJetons": 490,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 490,
+      "resultatVisibleLe": null,
+      "raison": "Panne : enveloppe constructible non calculée par la synthèse d’urbanisme : aucun programme sans règle chiffrée — Aucun résultat visible : remboursé.",
+      "regle": true
+     },
+     {
+      "code": "M13",
+      "statut": "retire",
+      "prixJetons": 390,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 390,
+      "resultatVisibleLe": null,
+      "raison": "Dépend de M06, arrêté : non démarré, remboursé.",
+      "regle": true
+     }
+    ],
+    "totalDebite": 290,
+    "totalRembourse": 880,
+    "perteAbsorbee": 0,
+    "reserve": 1170,
+    "rendu": 880
+   },
+   "saisie": null,
+   "donneesLivrees": {
+    "M01": {
+     "idu": "37233000BC0187",
+     "lat": 47.387645,
+     "lng": 0.709678,
+     "code_insee": "37233",
+     "contenance_m2": 641,
+     "commune": "Saint-Pierre-des-Corps",
+     "adresse": "12 Impasse de la Noue 37700 Saint-Pierre-des-Corps"
+    },
+    "M03": {
+     "statut_global": "insuffisant",
+     "zone": "UB",
+     "sdp_brute_m2": null,
+     "enveloppe_statut": null,
+     "niveaux": null,
+     "emprise_max_m2": null,
+     "surface_terrain_m2": null,
+     "hauteur_max_m": null,
+     "limites": [],
+     "manquants": []
+    }
+   },
+   "emissions": [
+    {
+     "code": "M01",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Identification foncière\n- Adresse retenue : 12 Impasse de la Noue 37700 Saint-Pierre-des-Corps\n- Parcelle cadastrale : `37233000BC0187` (section BC, n° 0187)\n- Contenance cadastrale : 641 m²\n- Commune : Saint-Pierre-des-Corps (INSEE 37233)\n\nSource : fixture parcours-banc-4 (cas.json).",
+       "resume": "Parcelle 37233000BC0187 identifiée."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M03",
+     "blocs": [
+      {
+       "type": "contraintes_reglementaires",
+       "titre": "Urbanisme — 37233000BC0187, SAINT-PIERRE-DES-CORPS",
+       "zone": "UB",
+       "document": "Plan local d'urbanisme (PLU) — SAINT-PIERRE-DES-CORPS, approuvé le 08/04/2026",
+       "statutGlobal": "insuffisant",
+       "messageStatut": "Règlement non lu ou illisible (non numérisé, scanné, protégé, zone non repérée) : aucune règle chiffrée fiable. À vérifier par un professionnel.",
+       "regles": [],
+       "risques": [
+        {
+         "libelle": "Servitudes d'utilité publique (SUP)",
+         "valeur": "1 servitude(s) publiée(s) : PM1 — PM1_Inondation_Val_de_Tours_Val_de_Luynes_ass.",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention du risque inondation (PPRI)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PM1_Inondation_Val_de_Tours_Val_de_Luynes_ass — PM1_Inondation_Val_de_Tours_Val_de_Luynes_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.",
+         "statut": "constate",
+         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques technologiques (PPRT)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Retrait-gonflement des argiles",
+         "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Zonage sismique",
+         "valeur": "Zone de sismicité 2 (2 - FAIBLE).",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Potentiel radon",
+         "valeur": "Potentiel radon : catégorie 1.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+         "valeur": "Servitudes ou Mérimée non interrogés : périmètre ABF non vérifié.",
+         "statut": "non_verifie",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Sites et sols pollués (SIS, anciens sites)",
+         "valeur": "1 site(s) recensé(s) dans le rayon interrogé (SIS / sites et sols pollués).",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        }
+       ],
+       "enveloppe": null,
+       "nonResolues": [
+        "Règlement écrit : non lu : Règlement « 37233_reglement_20221212.pdf » non collecté (PDF absent du dossier ou non téléchargeable).",
+        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Abords de monuments historiques, sites, SPR (avis de l’ABF) : non vérifié : Servitudes ou Mérimée non interrogés : périmètre ABF non vérifié.",
+        "Procédure ou version du document : Liste officielle des versions non lue (Géoportail de l’urbanisme non interrogé ou sans réponse) : procédures en cours non vérifiées.",
+        "OAP : OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (37233_orientations_amenagement_20181119.pdf)"
+       ],
+       "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=0.709678&lat=47.387645&zoom=18",
+       "dateConsultation": "09/12/2026"
+      },
+      {
+       "type": "texte",
+       "markdown": "_Document indicatif, à valider par un professionnel._ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.",
+       "resume": "Mention : à valider par un professionnel."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M04",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Risques (Géorisques)\nMesure au point cadastral de la parcelle `37233000BC0187`.\n\n**Faits relevés**\n- seisme : zone = 2 - FAIBLE\n- radon : classe potentiel = 1\n\nUn critère non mesuré n’est ni « sûr » ni « risqué ». Document indicatif, à valider par un professionnel.\n\nSource : Géorisques (fixture parcours-banc-4 (Géorisques)).",
+       "resume": "Fiche risques Géorisques."
+      }
+     ],
+     "partiel": false
+    }
+   ]
+  },
+  "castelnau-CM0412": {
+   "statut": "terminee",
+   "journal": [
+    "réservation : 1170 jetons",
+    "M01 : livré, 79 jetons débités",
+    "M03 : livré, 167 jetons débités",
+    "M04 : livré, 44 jetons débités",
+    "M06 : panne, aucun débit, remboursé",
+    "M13 : retire (Dépend de M06, arrêté : non démarré, remboursé.)",
+    "clôture : 290 débités, 880 remboursés, 880 rendus sur 1170 réservés"
+   ],
+   "bilan": {
+    "lignes": [
+     {
+      "code": "M01",
+      "statut": "livre",
+      "prixJetons": 79,
+      "jetonsDebites": 79,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M03",
+      "statut": "livre",
+      "prixJetons": 167,
+      "jetonsDebites": 167,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M04",
+      "statut": "livre",
+      "prixJetons": 44,
+      "jetonsDebites": 44,
+      "jetonsRembourses": 0,
+      "resultatVisibleLe": "2026-12-10T08:00:00.000Z",
+      "raison": "Livrable livré et vérifié.",
+      "regle": true
+     },
+     {
+      "code": "M06",
+      "statut": "rembourse",
+      "prixJetons": 490,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 490,
+      "resultatVisibleLe": null,
+      "raison": "Panne : enveloppe constructible non calculée par la synthèse d’urbanisme : aucun programme sans règle chiffrée — Aucun résultat visible : remboursé.",
+      "regle": true
+     },
+     {
+      "code": "M13",
+      "statut": "retire",
+      "prixJetons": 390,
+      "jetonsDebites": 0,
+      "jetonsRembourses": 390,
+      "resultatVisibleLe": null,
+      "raison": "Dépend de M06, arrêté : non démarré, remboursé.",
+      "regle": true
+     }
+    ],
+    "totalDebite": 290,
+    "totalRembourse": 880,
+    "perteAbsorbee": 0,
+    "reserve": 1170,
+    "rendu": 880
+   },
+   "saisie": null,
+   "donneesLivrees": {
+    "M01": {
+     "idu": "34057000CM0412",
+     "lat": 43.631618,
+     "lng": 3.908878,
+     "code_insee": "34057",
+     "contenance_m2": 601,
+     "commune": "Castelnau-le-Lez",
+     "adresse": "1107 Avenue de l’Europe 34170 Castelnau-le-Lez"
+    },
+    "M03": {
+     "statut_global": "insuffisant",
+     "zone": "UB 2-10",
+     "sdp_brute_m2": null,
+     "enveloppe_statut": null,
+     "niveaux": null,
+     "emprise_max_m2": null,
+     "surface_terrain_m2": null,
+     "hauteur_max_m": null,
+     "limites": [],
+     "manquants": []
+    }
+   },
+   "emissions": [
+    {
+     "code": "M01",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Identification foncière\n- Adresse retenue : 1107 Avenue de l’Europe 34170 Castelnau-le-Lez\n- Parcelle cadastrale : `34057000CM0412` (section CM, n° 0412)\n- Contenance cadastrale : 601 m²\n- Commune : Castelnau-le-Lez (INSEE 34057)\n\nSource : fixture parcours-banc-4 (cas.json).",
+       "resume": "Parcelle 34057000CM0412 identifiée."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M03",
+     "blocs": [
+      {
+       "type": "contraintes_reglementaires",
+       "titre": "Urbanisme — 34057000CM0412, CASTELNAU-LE-LEZ",
+       "zone": "UB 2-10",
+       "document": "Plan local d'urbanisme intercommunal (PLUi) — PLUI MONTPELLIER MEDITERRANEE METROPOLE, approuvé le 02/06/2026",
+       "statutGlobal": "insuffisant",
+       "messageStatut": "Règlement non lu ou illisible (non numérisé, scanné, protégé, zone non repérée) : aucune règle chiffrée fiable. À vérifier par un professionnel.",
+       "regles": [],
+       "risques": [
+        {
+         "libelle": "Servitudes d'utilité publique (SUP)",
+         "valeur": "1 servitude(s) publiée(s) : PM1 — PM1_PPRn_CASTELNAU_LE_LEZ_ass.",
+         "statut": "constate",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention du risque inondation (PPRI)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PM1_PPRn_CASTELNAU_LE_LEZ_ass — PM1_PPRn_CASTELNAU_LE_LEZ_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.",
+         "statut": "constate",
+         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Plan de prévention des risques technologiques (PPRT)",
+         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "statut": "non_verifie",
+         "source": "Géorisques — BD GASPAR",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Retrait-gonflement des argiles",
+         "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Zonage sismique",
+         "valeur": "Zone de sismicité 2 (2 - FAIBLE).",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Potentiel radon",
+         "valeur": "Potentiel radon : catégorie 2.",
+         "statut": "constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+         "valeur": "Servitudes ou Mérimée non interrogés : périmètre ABF non vérifié.",
+         "statut": "non_verifie",
+         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "date": "consulté le 09/12/2026"
+        },
+        {
+         "libelle": "Sites et sols pollués (SIS, anciens sites)",
+         "valeur": "Aucun site recensé dans le rayon interrogé.",
+         "statut": "non_constate",
+         "source": "Géorisques (API publique)",
+         "date": "consulté le 09/12/2026"
+        }
+       ],
+       "enveloppe": null,
+       "nonResolues": [
+        "Règlement écrit : non lu : Règlement « 243400017_reglement_20260602.pdf » non collecté (PDF absent du dossier ou non téléchargeable).",
+        "Hauteur reportée au plan : Hauteur maximale : valeur lue dans les attributs du GPU (3 niveaux) ; emprise exacte à lire sur le plan",
+        "Prescription : Aspect extérieur : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+        "Prescription : PAPAG : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+        "Prescription : SMS : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+        "Prescription : Zone de Sauvegarde des Eaux (ZSE) : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+        "Prescription : Stationnement sous-sol interdit Avenue de l Europe : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+        "Prescription : secteur S2 : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+        "Prescription : Espace perméable : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+        "Prescription : Emprise bâtie : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
+        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Abords de monuments historiques, sites, SPR (avis de l’ABF) : non vérifié : Servitudes ou Mérimée non interrogés : périmètre ABF non vérifié.",
+        "Procédure ou version du document : Liste officielle des versions non lue (Géoportail de l’urbanisme non interrogé ou sans réponse) : procédures en cours non vérifiées."
+       ],
+       "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=3.908878&lat=43.631618&zoom=18",
+       "dateConsultation": "09/12/2026"
+      },
+      {
+       "type": "texte",
+       "markdown": "_Document indicatif, à valider par un professionnel._ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.",
+       "resume": "Mention : à valider par un professionnel."
+      }
+     ],
+     "partiel": false
+    },
+    {
+     "code": "M04",
+     "blocs": [
+      {
+       "type": "texte",
+       "markdown": "### Risques (Géorisques)\nMesure au point cadastral de la parcelle `34057000CM0412`.\n\n**Faits relevés**\n- seisme : zone = 2 - FAIBLE\n- radon : classe potentiel = 2\n\nUn critère non mesuré n’est ni « sûr » ni « risqué ». Document indicatif, à valider par un professionnel.\n\nSource : Géorisques (fixture parcours-banc-4 (Géorisques)).",
+       "resume": "Fiche risques Géorisques."
+      }
+     ],
+     "partiel": false
+    }
+   ]
+  }
+ }
+}

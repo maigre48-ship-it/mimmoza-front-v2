@@ -1,0 +1,2303 @@
+{
+ "m07_seul_fige": {
+  "devis": {
+   "lignes": [
+    "M01",
+    "M03",
+    "M04",
+    "M05",
+    "M06",
+    "M07",
+    "M13"
+   ],
+   "erreurs": [],
+   "indisponibles": []
+  },
+  "statut": "terminee",
+  "emission_m07": [
+   {
+    "partiel": false,
+    "blocs": [
+     {
+      "type": "synthese_financiere",
+      "titre": "Second bilan — travaux chiffrés par la DPGF du moteur (à retenir d’un clic)",
+      "base": "HT",
+      "ca": {
+       "valeur": 4049372,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.ca_ht_eur"
+      },
+      "prixRevient": {
+       "valeur": 3320485,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.cout_total_eur"
+      },
+      "marge": {
+       "valeur": 728887,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.resultat_eur"
+      },
+      "tauxMarge": {
+       "valeur": 18,
+       "unite": "PCT",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.marge_sur_ca_pct"
+      },
+      "repartitionCouts": [
+       {
+        "cle": "poste-1",
+        "libelle": "Prix d'acquisition",
+        "montant": {
+         "valeur": 315773,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.0"
+        }
+       },
+       {
+        "cle": "poste-2",
+        "libelle": "Frais d'acquisition (notaire)",
+        "montant": {
+         "valeur": 3158,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.1"
+        }
+       },
+       {
+        "cle": "poste-3",
+        "libelle": "Droit fixe d'enregistrement",
+        "montant": {
+         "valeur": 125,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.2"
+        }
+       },
+       {
+        "cle": "poste-4",
+        "libelle": "Travaux — DPGF du moteur (total HT, détail par lot non transmis)",
+        "montant": {
+         "valeur": 2048570,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.3"
+        }
+       },
+       {
+        "cle": "poste-5",
+        "libelle": "VRD / raccordements",
+        "montant": {
+         "valeur": 122914,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.4"
+        }
+       },
+       {
+        "cle": "poste-6",
+        "libelle": "Aménagements extérieurs",
+        "montant": {
+         "valeur": 61457,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.5"
+        }
+       },
+       {
+        "cle": "poste-7",
+        "libelle": "Aléas travaux",
+        "montant": {
+         "valeur": 102429,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.6"
+        }
+       },
+       {
+        "cle": "poste-8",
+        "libelle": "MOE / architecte",
+        "montant": {
+         "valeur": 204857,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.7"
+        }
+       },
+       {
+        "cle": "poste-9",
+        "libelle": "BET",
+        "montant": {
+         "valeur": 61457,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.8"
+        }
+       },
+       {
+        "cle": "poste-10",
+        "libelle": "Assurance dommages-ouvrage",
+        "montant": {
+         "valeur": 40971,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.9"
+        }
+       },
+       {
+        "cle": "poste-11",
+        "libelle": "Géomètre",
+        "montant": {
+         "valeur": 6000,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.10"
+        }
+       },
+       {
+        "cle": "poste-12",
+        "libelle": "Étude de sol",
+        "montant": {
+         "valeur": 12000,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.11"
+        }
+       },
+       {
+        "cle": "poste-13",
+        "libelle": "SPS / CT / OPC",
+        "montant": {
+         "valeur": 15000,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.12"
+        }
+       },
+       {
+        "cle": "poste-14",
+        "libelle": "Divers montage",
+        "montant": {
+         "valeur": 8000,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.13"
+        }
+       },
+       {
+        "cle": "poste-15",
+        "libelle": "Taxe d'aménagement",
+        "montant": {
+         "valeur": 79611,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.14"
+        }
+       },
+       {
+        "cle": "poste-16",
+        "libelle": "Redevance d'archéologie préventive",
+        "montant": {
+         "valeur": 4246,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.15"
+        }
+       },
+       {
+        "cle": "poste-17",
+        "libelle": "Commercialisation (% CA)",
+        "montant": {
+         "valeur": 202469,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.16"
+        }
+       },
+       {
+        "cle": "poste-18",
+        "libelle": "Intérêts sur l'encours",
+        "montant": {
+         "valeur": 23448,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.17"
+        }
+       },
+       {
+        "cle": "poste-19",
+        "libelle": "Frais de dossier / garanties",
+        "montant": {
+         "valeur": 8000,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.18"
+        }
+       }
+      ],
+      "reference": {
+       "moteur": "bilan-unique",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan",
+       "version": 1
+      },
+      "statut": "brouillon",
+      "avertissements": [
+       "Charge foncière admissible : 167 076 € (bilan de M13, travaux au ratio) → 315 773 € (travaux de la DPGF).",
+       "Le bilan de M13 reste celui de la mission tant que vous ne retenez pas celui-ci.",
+       "Gabarit du moteur : 3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+       "Coût des travaux : 1850 €/m² SDP HT ([H] défaut du moteur (promoteur/shared/constructionCostRefs.ts) — demander le coût ou le barème) REMPLACÉ par la DPGF du service moteur (chiffrage dpgf, réf. moteur:00000000-0000-4000-8000-000000000001#chiffrage.totalHT) — estimation à valider par un économiste —",
+       "Détail par lot non transmis par le moteur : total HT 2 048 570 € repris en un seul poste.",
+       "Aléas travaux : 5 %, taux de la DPGF.",
+       "VRD et aménagements extérieurs : sans le détail des lots, on ne sait pas si la DPGF chiffre déjà les lots 01 et 18 ; les pourcentages par défaut du bilan restent comptés en plus (double compte possible, à vérifier sur la DPGF)."
+      ]
+     },
+     {
+      "type": "texte",
+      "markdown": "### Second bilan : avec la DPGF du service moteur\nDossier projet du moteur : Ascain AP0350 : R+1 « collectif » 42,5 × 14 m, SDP 1 190 m², SHAB 944,95 m², hauteur mesurée 7,44 m, 16 logements estimés (15 dessinés), IFC 4 relu valide, plans PDF + DXF, DPGF 18 lots (2 048 570 € HT hors aléas + 102 429 € d'aléas, 1 721 € HT/m² SDP).\n\n| | Bilan de M13 (ratio) | DPGF, foncier constant | DPGF, à rebours |\n|---|---|---|---|\n| Base travaux | 2 201 500 € | 2 048 570 € | 2 048 570 € |\n| Coût total | 3 320 485 € | 3 165 317 € | 3 320 485 € |\n| Résultat | 728 887 € | 884 055 € | 728 887 € |\n| Charge foncière admissible | 167 076 € | 167 076 € | 315 773 € |\n\n**Pourquoi l’écart**\n- Base travaux : 2 201 500 € (ratio) → 2 048 570 € (DPGF), soit −152 930 €.\n- À charge foncière constante (167 076 €), le coût total passe de 3 320 485 € à 3 165 317 € (−155 168 €) : Travaux (ratio) −2 201 500 € ; VRD / raccordements −9 176 € ; Aménagements extérieurs −4 588 € ; Aléas travaux 36 384 € ; MOE / architecte −15 293 € ; BET −4 588 € ; Assurance dommages-ouvrage −3 059 € ; Intérêts sur l'encours −1 918 € ; Travaux — DPGF du moteur (total HT, détail par lot non transmis) 2 048 570 €.\n- Résultat à charge foncière constante : 728 887 € → 884 055 € (+155 168 €) ; CA HT inchangé (4 049 372 €).\n- Bilan à rebours recalculé (marge cible 18 % du CA HT [H]) : charge foncière admissible 167 076 € → 315 773 € (+148 697 €).\n\n**Hypothèses du moteur**\n- [H] épaisseur du bâtiment 14 m (règle du Studio EPAISSEUR_AUTO_M)\n\n**Contrôle — Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette), contre les valeurs LUES du règlement** : 3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.\n- **Dépassement à vérifier** — Hauteur du gabarit 7,44 m mesurés > 7 m à l'égout du toit ou à l'acrotère (Article UC 10, p. 28) : dépassement à vérifier par un professionnel. La hauteur du gabarit est prise au point le plus haut, la règle à l'égout du toit ou à l'acrotère : l'écart réel peut être moindre (toiture en pente).\n- **Dépassement à vérifier** — Emprise du gabarit 595 m² = 40,01 % du terrain (1487 m²) > 40 % (Article UC 9, p. 28), soit 594,8 m² : dépassement à vérifier par un professionnel.\n- **Dépassement à vérifier** — Retrait du gabarit sur les limites 3 m < 4,44 m (prospect « (H - 3) » avec H = 7,44 m, minimum 3 m) (Article UC 7, p. 27) : dépassement à vérifier par un professionnel. Au retrait minimal de 3 m, ce prospect limite la hauteur à 6 m. (H du gabarit prise au point le plus haut : la règle se calcule point par point.)\n- **Non contrôlé** — Recul sur voie : valeur non chiffrée dans le règlement lu — plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain (Article UC 6, p. 26). Non contrôlé : à demander à l'utilisateur ou à lire dans le règlement.\n_Contrôle automatique et indicatif sur les seules valeurs chiffrées lues : il ne vaut ni instruction, ni avis de conformité. À vérifier par un professionnel._\n\nAucun remplacement automatique : cliquez « Retenir ce bilan » pour en faire le bilan de référence de la mission. Estimation à valider par un économiste.",
+      "resume": "Second bilan avec la DPGF du moteur : charge foncière 315 773 € (contre 167 076 €)."
+     },
+     {
+      "type": "action",
+      "actions": [
+       {
+        "action": "afficher_bilan",
+        "objet": {
+         "type": "bilan",
+         "id": "dpgf-moteur-mc-ascain-m07"
+        },
+        "libelle": "Retenir ce bilan",
+        "contexte": {
+         "retenir_bilan": "dpgf_moteur",
+         "mission": "mc-ascain-m07"
+        }
+       }
+      ]
+     },
+     {
+      "type": "contraintes_reglementaires",
+      "titre": "Contrôle du gabarit — Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette)",
+      "zone": "UC",
+      "document": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023",
+      "statutGlobal": "a_verifier_professionnel",
+      "messageStatut": "3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+      "regles": [],
+      "risques": [],
+      "nonResolues": [],
+      "dateConsultation": "02/12/2026",
+      "alertesGabarit": {
+       "objet": "Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette)",
+       "message": "3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+       "mention": "Contrôle automatique et indicatif sur les seules valeurs chiffrées lues : il ne vaut ni instruction, ni avis de conformité. À vérifier par un professionnel.",
+       "alertes": [
+        {
+         "champ": "hauteur_max_m",
+         "nature": "depassement_a_verifier",
+         "message": "Hauteur du gabarit 7,44 m mesurés > 7 m à l'égout du toit ou à l'acrotère (Article UC 10, p. 28) : dépassement à vérifier par un professionnel. La hauteur du gabarit est prise au point le plus haut, la règle à l'égout du toit ou à l'acrotère : l'écart réel peut être moindre (toiture en pente).",
+         "reference": "Article UC 10, p. 28"
+        },
+        {
+         "champ": "emprise_max_pct",
+         "nature": "depassement_a_verifier",
+         "message": "Emprise du gabarit 595 m² = 40,01 % du terrain (1487 m²) > 40 % (Article UC 9, p. 28), soit 594,8 m² : dépassement à vérifier par un professionnel.",
+         "reference": "Article UC 9, p. 28"
+        },
+        {
+         "champ": "recul_voie_m",
+         "nature": "non_controle",
+         "message": "Recul sur voie : valeur non chiffrée dans le règlement lu — plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain (Article UC 6, p. 26). Non contrôlé : à demander à l'utilisateur ou à lire dans le règlement.",
+         "reference": null
+        },
+        {
+         "champ": "recul_limites_m",
+         "nature": "depassement_a_verifier",
+         "message": "Retrait du gabarit sur les limites 3 m < 4,44 m (prospect « (H - 3) » avec H = 7,44 m, minimum 3 m) (Article UC 7, p. 27) : dépassement à vérifier par un professionnel. Au retrait minimal de 3 m, ce prospect limite la hauteur à 6 m. (H du gabarit prise au point le plus haut : la règle se calcule point par point.)",
+         "reference": "Article UC 7, p. 27"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "donnees_m07": {
+   "dossier_projet": {
+    "resume": "Ascain AP0350 : R+1 « collectif » 42,5 × 14 m, SDP 1 190 m², SHAB 944,95 m², hauteur mesurée 7,44 m, 16 logements estimés (15 dessinés), IFC 4 relu valide, plans PDF + DXF, DPGF 18 lots (2 048 570 € HT hors aléas + 102 429 € d'aléas, 1 721 € HT/m² SDP).",
+    "hypotheses": [
+     "[H] épaisseur du bâtiment 14 m (règle du Studio EPAISSEUR_AUTO_M)"
+    ],
+    "controles_en_echec": [],
+    "total_ht": 2048570,
+    "aleas_ht": 102429,
+    "lots": 0
+   },
+   "second_bilan": {
+    "charge_fonciere_eur": 315773.39,
+    "resultat_eur": 728887,
+    "retenu": false
+   },
+   "controle_gabarit": {
+    "objet": "Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette)",
+    "depassements": 3,
+    "non_controles": 1,
+    "message": "3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+    "alertes": [
+     {
+      "champ": "hauteur_max_m",
+      "nature": "depassement_a_verifier",
+      "message": "Hauteur du gabarit 7,44 m mesurés > 7 m à l'égout du toit ou à l'acrotère (Article UC 10, p. 28) : dépassement à vérifier par un professionnel. La hauteur du gabarit est prise au point le plus haut, la règle à l'égout du toit ou à l'acrotère : l'écart réel peut être moindre (toiture en pente)."
+     },
+     {
+      "champ": "emprise_max_pct",
+      "nature": "depassement_a_verifier",
+      "message": "Emprise du gabarit 595 m² = 40,01 % du terrain (1487 m²) > 40 % (Article UC 9, p. 28), soit 594,8 m² : dépassement à vérifier par un professionnel."
+     },
+     {
+      "champ": "recul_voie_m",
+      "nature": "non_controle",
+      "message": "Recul sur voie : valeur non chiffrée dans le règlement lu — plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain (Article UC 6, p. 26). Non contrôlé : à demander à l'utilisateur ou à lire dans le règlement."
+     },
+     {
+      "champ": "recul_limites_m",
+      "nature": "depassement_a_verifier",
+      "message": "Retrait du gabarit sur les limites 3 m < 4,44 m (prospect « (H - 3) » avec H = 7,44 m, minimum 3 m) (Article UC 7, p. 27) : dépassement à vérifier par un professionnel. Au retrait minimal de 3 m, ce prospect limite la hauteur à 6 m. (H du gabarit prise au point le plus haut : la règle se calcule point par point.)"
+     }
+    ]
+   }
+  },
+  "recapitulatif": [
+   {
+    "type": "progression_taches",
+    "titre": "Avancement de la mission",
+    "origine": "gestionnaire_taches",
+    "etapes": [
+     {
+      "id": "mc-ascain-m07-M01",
+      "libelle": "M01 Identification foncière et cadastre",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     },
+     {
+      "id": "mc-ascain-m07-M03",
+      "libelle": "M03 Urbanisme et PLU",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     },
+     {
+      "id": "mc-ascain-m07-M04",
+      "libelle": "M04 Risques",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     },
+     {
+      "id": "mc-ascain-m07-M05",
+      "libelle": "M05 Étude de marché",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     },
+     {
+      "id": "mc-ascain-m07-M06",
+      "libelle": "M06 Programme et faisabilité",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     },
+     {
+      "id": "mc-ascain-m07-M07",
+      "libelle": "M07 Conception 3D, plans, IFC et DPGF par le moteur",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     },
+     {
+      "id": "mc-ascain-m07-M13",
+      "libelle": "M13 Bilan promoteur",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     }
+    ]
+   },
+   {
+    "type": "texte",
+    "markdown": "Sortie réelle figée de l’essai PARCOURS-COMPLET-1 — M01"
+   },
+   {
+    "type": "contraintes_reglementaires",
+    "titre": "Urbanisme — 64065000AP0350, ASCAIN",
+    "zone": "UC",
+    "document": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023",
+    "statutGlobal": "a_verifier_professionnel",
+    "messageStatut": "Synthèse indicative avec 9 point(s) non résolu(s) : à vérifier par un professionnel avant toute décision. Aucune conclusion de conformité.",
+    "regles": [
+     {
+      "libelle": "Hauteur maximale",
+      "valeur": "7 m (égout ou acrotère)",
+      "statut": "lue",
+      "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+      "reference": "Article UC 10, p. 28",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=28"
+     },
+     {
+      "libelle": "Emprise au sol maximale",
+      "valeur": "40 %",
+      "statut": "lue",
+      "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+      "reference": "Article UC 9, p. 28",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=28"
+     },
+     {
+      "libelle": "Recul par rapport aux voies et emprises publiques",
+      "valeur": "20 m (axe de la voie) / 5 m (alignement) / 10 m (alignement)",
+      "statut": "ambigue",
+      "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+      "reference": "Article UC 6, p. 26",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=26"
+     },
+     {
+      "libelle": "Retrait par rapport aux limites séparatives",
+      "valeur": "3 m (minimum) ; formule (H - 3)",
+      "statut": "lue",
+      "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+      "reference": "Article UC 7, p. 27",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=27"
+     },
+     {
+      "libelle": "Pleine terre minimale",
+      "valeur": "35 %",
+      "statut": "lue",
+      "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+      "reference": "Article UC 13, p. 32",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=32"
+     },
+     {
+      "libelle": "Stationnement (places par logement)",
+      "valeur": "2 places/logement (minimum) ; formule une place pour 60 m² de plancher",
+      "statut": "lue",
+      "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+      "reference": "Article UC 12, p. 31",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=31"
+     }
+    ],
+    "risques": [
+     {
+      "libelle": "Servitudes d'utilité publique (SUP)",
+      "valeur": "3 servitude(s) publiée(s) : AC1 — Pont sur la Nivelle ; AC1 — Maison Earle ; AC1 — Eglise de l'Assomption.",
+      "statut": "constate",
+      "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Plan de prévention du risque inondation (PPRI)",
+      "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 23) : « En secteur inondable (repéré sur le plan de zonage par un indice « I » reporté sur l’ensemble de la zone inondable), les règles du PPRI s’imposent à cell…",
+      "statut": "a_verifier",
+      "source": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+      "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+      "statut": "non_verifie",
+      "source": "Géorisques — BD GASPAR",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Plan de prévention des risques technologiques (PPRT)",
+      "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+      "statut": "non_verifie",
+      "source": "Géorisques — BD GASPAR",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Retrait-gonflement des argiles",
+      "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
+      "statut": "constate",
+      "source": "Géorisques (API publique)",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Zonage sismique",
+      "valeur": "Zone de sismicité 3 (3 - MODEREE).",
+      "statut": "constate",
+      "source": "Géorisques (API publique)",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Potentiel radon",
+      "valeur": "Potentiel radon : catégorie 1.",
+      "statut": "constate",
+      "source": "Géorisques (API publique)",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+      "valeur": "Servitude patrimoniale publiée : AC1 — Pont sur la Nivelle ; AC1 — Maison Earle ; AC1 — Eglise de l'Assomption. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, covisibilité et natur…",
+      "statut": "constate",
+      "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Sites et sols pollués (SIS, anciens sites)",
+      "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
+      "statut": "non_verifie",
+      "source": "Géorisques (API publique)",
+      "date": "consulté le 02/12/2026"
+     }
+    ],
+    "enveloppe": {
+     "empriseMax": {
+      "valeur": 594,
+      "unite": "M2",
+      "source": "calcule",
+      "ref": "urba-1:64065000AP0350#enveloppe.emprise",
+      "formule": "Emprise au sol 40 % (Article UC 9, p. 28)"
+     },
+     "hauteurMaxM": 6,
+     "niveaux": 2,
+     "surfacePlancherBrute": {
+      "valeur": 1188,
+      "unite": "M2",
+      "source": "calcule",
+      "ref": "urba-1:64065000AP0350#enveloppe.sdp_brute",
+      "formule": "emprise plafond × niveaux (brute)"
+     },
+     "limitantes": [
+      "L'emprise bâtie est plafonnée à 594 m² par la règle « Emprise au sol 40 % (Article UC 9, p. 28) » (autres plafonds : Pleine terre 35 % minimum (Article UC 13, p. 32) → 966 m² ; Reculs : 10 m sur Rue Burdin Bidea, 5 m sur Chemin d' Izotzagerria ; 3 m sur les autres limites → 622 m²).",
+      "La hauteur est plafonnée à 6 m par « Prospect sur limites séparatives « (H - 3) » avec 3 m de recul (Article UC 7, p. 27) » (autre plafond : Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) → 7 m).",
+      "Prospect « (H - 3) » : autre lecture possible — avec 4 m de retrait sur les limites, hauteur 7 m, emprise 499 m², 2 niveau(x), surface de plancher brute 998 m² ; non retenue (surface de plancher brute moindre)."
+     ]
+    },
+    "nonResolues": [
+     "Hauteur maximale — règle relative : règle relative à la voie ou à l’alignement opposé : dépend de la largeur de la voie, non calculée",
+     "Recul par rapport aux voies et emprises publiques : plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain",
+     "Document graphique cité par le règlement : le règlement renvoie au plan : valeurs ou périmètres à lire sur le document graphique (Article 1, Article 3, Article 5, Article UC 1, Article UC 2, Article UC 13 ; p. 10, 11, 12, 23, 24, 32)",
+     "Emplacement réservé : Emplacement réservé n°1 : Elargissement de l'ancienne voie du V.F.D.M. à 12m de plate-forme jusqu'au carrefour avec te chemin rural dit cfAnsotlo ko bidea. Depuis ce carrefour jusqu'à la fin à 8m de plate_forme : emprise exacte à lire sur le plan (64065_reglement_20230204.pdf)",
+     "Plan de prévention du risque inondation (PPRI) : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 23) : « En secteur inondable (repéré sur le plan de zonage par un indice « I » reporté sur l’ensemble de la zone inondable), les règles du PPRI s’imposent à celles du P ».",
+     "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+     "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+     "Sites et sols pollués (SIS, anciens sites) : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+     "OAP : OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (64065_orientations_amenagement_20230204.pdf)"
+    ],
+    "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=-1.624500&lat=43.346800&zoom=18",
+    "dateConsultation": "02/12/2026"
+   },
+   {
+    "type": "texte",
+    "markdown": "Sortie réelle figée de l’essai PARCOURS-COMPLET-1 — M04"
+   },
+   {
+    "type": "texte",
+    "markdown": "Sortie réelle figée de l’essai PARCOURS-COMPLET-1 — M05"
+   },
+   {
+    "type": "texte",
+    "markdown": "Sortie réelle figée de l’essai PARCOURS-COMPLET-1 — M06"
+   },
+   {
+    "type": "texte",
+    "markdown": "Sortie réelle figée de l’essai PARCOURS-COMPLET-1 — M13"
+   },
+   {
+    "type": "synthese_financiere",
+    "titre": "Second bilan — travaux chiffrés par la DPGF du moteur (à retenir d’un clic)",
+    "base": "HT",
+    "ca": {
+     "valeur": 4049372,
+     "unite": "EUR",
+     "source": "calcule",
+     "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.ca_ht_eur"
+    },
+    "prixRevient": {
+     "valeur": 3320485,
+     "unite": "EUR",
+     "source": "calcule",
+     "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.cout_total_eur"
+    },
+    "marge": {
+     "valeur": 728887,
+     "unite": "EUR",
+     "source": "calcule",
+     "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.resultat_eur"
+    },
+    "tauxMarge": {
+     "valeur": 18,
+     "unite": "PCT",
+     "source": "calcule",
+     "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.marge_sur_ca_pct"
+    },
+    "repartitionCouts": [
+     {
+      "cle": "poste-1",
+      "libelle": "Prix d'acquisition",
+      "montant": {
+       "valeur": 315773,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.0"
+      }
+     },
+     {
+      "cle": "poste-2",
+      "libelle": "Frais d'acquisition (notaire)",
+      "montant": {
+       "valeur": 3158,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.1"
+      }
+     },
+     {
+      "cle": "poste-3",
+      "libelle": "Droit fixe d'enregistrement",
+      "montant": {
+       "valeur": 125,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.2"
+      }
+     },
+     {
+      "cle": "poste-4",
+      "libelle": "Travaux — DPGF du moteur (total HT, détail par lot non transmis)",
+      "montant": {
+       "valeur": 2048570,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.3"
+      }
+     },
+     {
+      "cle": "poste-5",
+      "libelle": "VRD / raccordements",
+      "montant": {
+       "valeur": 122914,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.4"
+      }
+     },
+     {
+      "cle": "poste-6",
+      "libelle": "Aménagements extérieurs",
+      "montant": {
+       "valeur": 61457,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.5"
+      }
+     },
+     {
+      "cle": "poste-7",
+      "libelle": "Aléas travaux",
+      "montant": {
+       "valeur": 102429,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.6"
+      }
+     },
+     {
+      "cle": "poste-8",
+      "libelle": "MOE / architecte",
+      "montant": {
+       "valeur": 204857,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.7"
+      }
+     },
+     {
+      "cle": "poste-9",
+      "libelle": "BET",
+      "montant": {
+       "valeur": 61457,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.8"
+      }
+     },
+     {
+      "cle": "poste-10",
+      "libelle": "Assurance dommages-ouvrage",
+      "montant": {
+       "valeur": 40971,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.9"
+      }
+     },
+     {
+      "cle": "poste-11",
+      "libelle": "Géomètre",
+      "montant": {
+       "valeur": 6000,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.10"
+      }
+     },
+     {
+      "cle": "poste-12",
+      "libelle": "Étude de sol",
+      "montant": {
+       "valeur": 12000,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.11"
+      }
+     },
+     {
+      "cle": "poste-13",
+      "libelle": "SPS / CT / OPC",
+      "montant": {
+       "valeur": 15000,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.12"
+      }
+     },
+     {
+      "cle": "poste-14",
+      "libelle": "Divers montage",
+      "montant": {
+       "valeur": 8000,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.13"
+      }
+     },
+     {
+      "cle": "poste-15",
+      "libelle": "Taxe d'aménagement",
+      "montant": {
+       "valeur": 79611,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.14"
+      }
+     },
+     {
+      "cle": "poste-16",
+      "libelle": "Redevance d'archéologie préventive",
+      "montant": {
+       "valeur": 4246,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.15"
+      }
+     },
+     {
+      "cle": "poste-17",
+      "libelle": "Commercialisation (% CA)",
+      "montant": {
+       "valeur": 202469,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.16"
+      }
+     },
+     {
+      "cle": "poste-18",
+      "libelle": "Intérêts sur l'encours",
+      "montant": {
+       "valeur": 23448,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.17"
+      }
+     },
+     {
+      "cle": "poste-19",
+      "libelle": "Frais de dossier / garanties",
+      "montant": {
+       "valeur": 8000,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.18"
+      }
+     }
+    ],
+    "reference": {
+     "moteur": "bilan-unique",
+     "ref": "mission-carte:mc-ascain-m07#M07.second-bilan",
+     "version": 1
+    },
+    "statut": "brouillon",
+    "avertissements": [
+     "Charge foncière admissible : 167 076 € (bilan de M13, travaux au ratio) → 315 773 € (travaux de la DPGF).",
+     "Le bilan de M13 reste celui de la mission tant que vous ne retenez pas celui-ci.",
+     "Gabarit du moteur : 3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+     "Coût des travaux : 1850 €/m² SDP HT ([H] défaut du moteur (promoteur/shared/constructionCostRefs.ts) — demander le coût ou le barème) REMPLACÉ par la DPGF du service moteur (chiffrage dpgf, réf. moteur:00000000-0000-4000-8000-000000000001#chiffrage.totalHT) — estimation à valider par un économiste —",
+     "Détail par lot non transmis par le moteur : total HT 2 048 570 € repris en un seul poste.",
+     "Aléas travaux : 5 %, taux de la DPGF.",
+     "VRD et aménagements extérieurs : sans le détail des lots, on ne sait pas si la DPGF chiffre déjà les lots 01 et 18 ; les pourcentages par défaut du bilan restent comptés en plus (double compte possible, à vérifier sur la DPGF)."
+    ]
+   },
+   {
+    "type": "texte",
+    "markdown": "### Second bilan : avec la DPGF du service moteur\nDossier projet du moteur : Ascain AP0350 : R+1 « collectif » 42,5 × 14 m, SDP 1 190 m², SHAB 944,95 m², hauteur mesurée 7,44 m, 16 logements estimés (15 dessinés), IFC 4 relu valide, plans PDF + DXF, DPGF 18 lots (2 048 570 € HT hors aléas + 102 429 € d'aléas, 1 721 € HT/m² SDP).\n\n| | Bilan de M13 (ratio) | DPGF, foncier constant | DPGF, à rebours |\n|---|---|---|---|\n| Base travaux | 2 201 500 € | 2 048 570 € | 2 048 570 € |\n| Coût total | 3 320 485 € | 3 165 317 € | 3 320 485 € |\n| Résultat | 728 887 € | 884 055 € | 728 887 € |\n| Charge foncière admissible | 167 076 € | 167 076 € | 315 773 € |\n\n**Pourquoi l’écart**\n- Base travaux : 2 201 500 € (ratio) → 2 048 570 € (DPGF), soit −152 930 €.\n- À charge foncière constante (167 076 €), le coût total passe de 3 320 485 € à 3 165 317 € (−155 168 €) : Travaux (ratio) −2 201 500 € ; VRD / raccordements −9 176 € ; Aménagements extérieurs −4 588 € ; Aléas travaux 36 384 € ; MOE / architecte −15 293 € ; BET −4 588 € ; Assurance dommages-ouvrage −3 059 € ; Intérêts sur l'encours −1 918 € ; Travaux — DPGF du moteur (total HT, détail par lot non transmis) 2 048 570 €.\n- Résultat à charge foncière constante : 728 887 € → 884 055 € (+155 168 €) ; CA HT inchangé (4 049 372 €).\n- Bilan à rebours recalculé (marge cible 18 % du CA HT [H]) : charge foncière admissible 167 076 € → 315 773 € (+148 697 €).\n\n**Hypothèses du moteur**\n- [H] épaisseur du bâtiment 14 m (règle du Studio EPAISSEUR_AUTO_M)\n\n**Contrôle — Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette), contre les valeurs LUES du règlement** : 3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.\n- **Dépassement à vérifier** — Hauteur du gabarit 7,44 m mesurés > 7 m à l'égout du toit ou à l'acrotère (Article UC 10, p. 28) : dépassement à vérifier par un professionnel. La hauteur du gabarit est prise au point le plus haut, la règle à l'égout du toit ou à l'acrotère : l'écart réel peut être moindre (toiture en pente).\n- **Dépassement à vérifier** — Emprise du gabarit 595 m² = 40,01 % du terrain (1487 m²) > 40 % (Article UC 9, p. 28), soit 594,8 m² : dépassement à vérifier par un professionnel.\n- **Dépassement à vérifier** — Retrait du gabarit sur les limites 3 m < 4,44 m (prospect « (H - 3) » avec H = 7,44 m, minimum 3 m) (Article UC 7, p. 27) : dépassement à vérifier par un professionnel. Au retrait minimal de 3 m, ce prospect limite la hauteur à 6 m. (H du gabarit prise au point le plus haut : la règle se calcule point par point.)\n- **Non contrôlé** — Recul sur voie : valeur non chiffrée dans le règlement lu — plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain (Article UC 6, p. 26). Non contrôlé : à demander à l'utilisateur ou à lire dans le règlement.\n_Contrôle automatique et indicatif sur les seules valeurs chiffrées lues : il ne vaut ni instruction, ni avis de conformité. À vérifier par un professionnel._\n\nAucun remplacement automatique : cliquez « Retenir ce bilan » pour en faire le bilan de référence de la mission. Estimation à valider par un économiste.",
+    "resume": "Second bilan avec la DPGF du moteur : charge foncière 315 773 € (contre 167 076 €)."
+   },
+   {
+    "type": "action",
+    "actions": [
+     {
+      "action": "afficher_bilan",
+      "objet": {
+       "type": "bilan",
+       "id": "dpgf-moteur-mc-ascain-m07"
+      },
+      "libelle": "Retenir ce bilan",
+      "contexte": {
+       "retenir_bilan": "dpgf_moteur",
+       "mission": "mc-ascain-m07"
+      }
+     }
+    ]
+   },
+   {
+    "type": "contraintes_reglementaires",
+    "titre": "Contrôle du gabarit — Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette)",
+    "zone": "UC",
+    "document": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023",
+    "statutGlobal": "a_verifier_professionnel",
+    "messageStatut": "3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+    "regles": [],
+    "risques": [],
+    "nonResolues": [],
+    "dateConsultation": "02/12/2026",
+    "alertesGabarit": {
+     "objet": "Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette)",
+     "message": "3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+     "mention": "Contrôle automatique et indicatif sur les seules valeurs chiffrées lues : il ne vaut ni instruction, ni avis de conformité. À vérifier par un professionnel.",
+     "alertes": [
+      {
+       "champ": "hauteur_max_m",
+       "nature": "depassement_a_verifier",
+       "message": "Hauteur du gabarit 7,44 m mesurés > 7 m à l'égout du toit ou à l'acrotère (Article UC 10, p. 28) : dépassement à vérifier par un professionnel. La hauteur du gabarit est prise au point le plus haut, la règle à l'égout du toit ou à l'acrotère : l'écart réel peut être moindre (toiture en pente).",
+       "reference": "Article UC 10, p. 28"
+      },
+      {
+       "champ": "emprise_max_pct",
+       "nature": "depassement_a_verifier",
+       "message": "Emprise du gabarit 595 m² = 40,01 % du terrain (1487 m²) > 40 % (Article UC 9, p. 28), soit 594,8 m² : dépassement à vérifier par un professionnel.",
+       "reference": "Article UC 9, p. 28"
+      },
+      {
+       "champ": "recul_voie_m",
+       "nature": "non_controle",
+       "message": "Recul sur voie : valeur non chiffrée dans le règlement lu — plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain (Article UC 6, p. 26). Non contrôlé : à demander à l'utilisateur ou à lire dans le règlement.",
+       "reference": null
+      },
+      {
+       "champ": "recul_limites_m",
+       "nature": "depassement_a_verifier",
+       "message": "Retrait du gabarit sur les limites 3 m < 4,44 m (prospect « (H - 3) » avec H = 7,44 m, minimum 3 m) (Article UC 7, p. 27) : dépassement à vérifier par un professionnel. Au retrait minimal de 3 m, ce prospect limite la hauteur à 6 m. (H du gabarit prise au point le plus haut : la règle se calcule point par point.)",
+       "reference": "Article UC 7, p. 27"
+      }
+     ]
+    }
+   },
+   {
+    "type": "grille_livrables",
+    "titre": "Livrables",
+    "livrables": [
+     {
+      "id": "mc-ascain-m07-M01",
+      "type": "document",
+      "titre": "Identification foncière et cadastre",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-ascain-m07-M03",
+      "type": "document",
+      "titre": "Urbanisme et PLU",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-ascain-m07-M04",
+      "type": "document",
+      "titre": "Risques",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-ascain-m07-M05",
+      "type": "etude_marche",
+      "titre": "Étude de marché",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-ascain-m07-M06",
+      "type": "faisabilite",
+      "titre": "Programme et faisabilité",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-ascain-m07-M07",
+      "type": "document",
+      "titre": "Conception 3D, plans, IFC et DPGF par le moteur",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-ascain-m07-M13",
+      "type": "bilan",
+      "titre": "Bilan promoteur",
+      "statut": "pret",
+      "versionSource": null
+     }
+    ]
+   },
+   {
+    "type": "texte",
+    "markdown": "### Récapitulatif de la mission\n\nDevis : 1680 jetons (168 € HT) réservés. Débité : 1680 jetons (168 € HT). Rendu à la clôture : 0 jetons (0 € HT).\n\n**Débités (module par module, au livrable)**\n- M01 Identification foncière et cadastre : 71 jetons (7,1 € HT) débités\n- M03 Urbanisme et PLU : 151 jetons (15,1 € HT) débités\n- M04 Risques : 40 jetons (4 € HT) débités\n- M05 Étude de marché : 230 jetons (23 € HT) débités\n- M06 Programme et faisabilité : 389 jetons (38,9 € HT) débités\n- M07 Conception 3D, plans, IFC et DPGF par le moteur : 490 jetons (49 € HT) débités\n- M13 Bilan promoteur : 309 jetons (30,9 € HT) débités\n\nUn module n'est remboursé que s'il n'a produit aucun résultat visible. Dès qu'une partie du livrable vous a été montrée, le module est dû. Les modules qui en dépendent et qui n'ont pas démarré sont remboursés. Le total débité ne dépasse jamais ce devis.",
+    "resume": "Mission close : 1680 jetons débités, 0 remboursés."
+   }
+  ],
+  "bilan": {
+   "lignes": [
+    {
+     "code": "M01",
+     "statut": "livre",
+     "prixJetons": 71,
+     "jetonsDebites": 71,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:00:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    },
+    {
+     "code": "M03",
+     "statut": "livre",
+     "prixJetons": 151,
+     "jetonsDebites": 151,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:00:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    },
+    {
+     "code": "M04",
+     "statut": "livre",
+     "prixJetons": 40,
+     "jetonsDebites": 40,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:00:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    },
+    {
+     "code": "M05",
+     "statut": "livre",
+     "prixJetons": 230,
+     "jetonsDebites": 230,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:00:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    },
+    {
+     "code": "M06",
+     "statut": "livre",
+     "prixJetons": 389,
+     "jetonsDebites": 389,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:00:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    },
+    {
+     "code": "M07",
+     "statut": "livre",
+     "prixJetons": 490,
+     "jetonsDebites": 490,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:02:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    },
+    {
+     "code": "M13",
+     "statut": "livre",
+     "prixJetons": 309,
+     "jetonsDebites": 309,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:00:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    }
+   ],
+   "totalDebite": 1680,
+   "totalRembourse": 0,
+   "perteAbsorbee": 0,
+   "reserve": 1680,
+   "rendu": 0
+  }
+ },
+ "m07_seul_lots": {
+  "devis": {
+   "lignes": [
+    "M01",
+    "M03",
+    "M04",
+    "M05",
+    "M06",
+    "M07",
+    "M13"
+   ],
+   "erreurs": [],
+   "indisponibles": []
+  },
+  "statut": "terminee",
+  "emission_m07": [
+   {
+    "partiel": false,
+    "blocs": [
+     {
+      "type": "synthese_financiere",
+      "titre": "Second bilan — travaux chiffrés par la DPGF du moteur (à retenir d’un clic)",
+      "base": "HT",
+      "ca": {
+       "valeur": 4049372,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.ca_ht_eur"
+      },
+      "prixRevient": {
+       "valeur": 3320485,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.cout_total_eur"
+      },
+      "marge": {
+       "valeur": 728887,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.resultat_eur"
+      },
+      "tauxMarge": {
+       "valeur": 18,
+       "unite": "PCT",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.marge_sur_ca_pct"
+      },
+      "repartitionCouts": [
+       {
+        "cle": "poste-1",
+        "libelle": "Prix d'acquisition",
+        "montant": {
+         "valeur": 494046,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.0"
+        }
+       },
+       {
+        "cle": "poste-2",
+        "libelle": "Frais d'acquisition (notaire)",
+        "montant": {
+         "valeur": 4940,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.1"
+        }
+       },
+       {
+        "cle": "poste-3",
+        "libelle": "Droit fixe d'enregistrement",
+        "montant": {
+         "valeur": 125,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.2"
+        }
+       },
+       {
+        "cle": "poste-4",
+        "libelle": "Lot 01 — Corps d’état 01 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 11980,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.3"
+        }
+       },
+       {
+        "cle": "poste-5",
+        "libelle": "Lot 02 — Corps d’état 02 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 23960,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.4"
+        }
+       },
+       {
+        "cle": "poste-6",
+        "libelle": "Lot 03 — Corps d’état 03 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 35940,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.5"
+        }
+       },
+       {
+        "cle": "poste-7",
+        "libelle": "Lot 04 — Corps d’état 04 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 47920,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.6"
+        }
+       },
+       {
+        "cle": "poste-8",
+        "libelle": "Lot 05 — Corps d’état 05 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 59900,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.7"
+        }
+       },
+       {
+        "cle": "poste-9",
+        "libelle": "Lot 06 — Corps d’état 06 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 71880,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.8"
+        }
+       },
+       {
+        "cle": "poste-10",
+        "libelle": "Lot 07 — Corps d’état 07 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 83860,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.9"
+        }
+       },
+       {
+        "cle": "poste-11",
+        "libelle": "Lot 08 — Corps d’état 08 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 95840,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.10"
+        }
+       },
+       {
+        "cle": "poste-12",
+        "libelle": "Lot 09 — Corps d’état 09 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 107819,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.11"
+        }
+       },
+       {
+        "cle": "poste-13",
+        "libelle": "Lot 10 — Corps d’état 10 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 119799,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.12"
+        }
+       },
+       {
+        "cle": "poste-14",
+        "libelle": "Lot 11 — Corps d’état 11 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 131779,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.13"
+        }
+       },
+       {
+        "cle": "poste-15",
+        "libelle": "Lot 12 — Corps d’état 12 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 143759,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.14"
+        }
+       },
+       {
+        "cle": "poste-16",
+        "libelle": "Lot 13 — Corps d’état 13 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 155739,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.15"
+        }
+       },
+       {
+        "cle": "poste-17",
+        "libelle": "Lot 14 — Corps d’état 14 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 167719,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.16"
+        }
+       },
+       {
+        "cle": "poste-18",
+        "libelle": "Lot 15 — Corps d’état 15 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 179699,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.17"
+        }
+       },
+       {
+        "cle": "poste-19",
+        "libelle": "Lot 16 — Corps d’état 16 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 191679,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.18"
+        }
+       },
+       {
+        "cle": "poste-20",
+        "libelle": "Lot 17 — Corps d’état 17 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 203659,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.19"
+        }
+       },
+       {
+        "cle": "poste-21",
+        "libelle": "Lot 18 — Corps d’état 18 (SYNTHÉTIQUE, test)",
+        "montant": {
+         "valeur": 215639,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.20"
+        }
+       },
+       {
+        "cle": "poste-22",
+        "libelle": "Aléas travaux",
+        "montant": {
+         "valeur": 102429,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.21"
+        }
+       },
+       {
+        "cle": "poste-23",
+        "libelle": "MOE / architecte",
+        "montant": {
+         "valeur": 204857,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.22"
+        }
+       },
+       {
+        "cle": "poste-24",
+        "libelle": "BET",
+        "montant": {
+         "valeur": 61457,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.23"
+        }
+       },
+       {
+        "cle": "poste-25",
+        "libelle": "Assurance dommages-ouvrage",
+        "montant": {
+         "valeur": 40971,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.24"
+        }
+       },
+       {
+        "cle": "poste-26",
+        "libelle": "Géomètre",
+        "montant": {
+         "valeur": 6000,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.25"
+        }
+       },
+       {
+        "cle": "poste-27",
+        "libelle": "Étude de sol",
+        "montant": {
+         "valeur": 12000,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.26"
+        }
+       },
+       {
+        "cle": "poste-28",
+        "libelle": "SPS / CT / OPC",
+        "montant": {
+         "valeur": 15000,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.27"
+        }
+       },
+       {
+        "cle": "poste-29",
+        "libelle": "Divers montage",
+        "montant": {
+         "valeur": 8000,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.28"
+        }
+       },
+       {
+        "cle": "poste-30",
+        "libelle": "Taxe d'aménagement",
+        "montant": {
+         "valeur": 79611,
+         "unite": "EUR",
+         "source": "calcule",
+         "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.29"
+        }
+       }
+      ],
+      "reference": {
+       "moteur": "bilan-unique",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan",
+       "version": 1
+      },
+      "statut": "brouillon",
+      "avertissements": [
+       "Charge foncière admissible : 167 076 € (bilan de M13, travaux au ratio) → 494 046 € (travaux de la DPGF).",
+       "Le bilan de M13 reste celui de la mission tant que vous ne retenez pas celui-ci.",
+       "VRD (lot 01) et aménagements extérieurs (lot 18) sont chiffrés par la DPGF : les pourcentages par défaut du bilan (6 % et 3 %) ne sont plus comptés — plus de double compte.",
+       "Gabarit du moteur : 3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+       "Coût des travaux : 1850 €/m² SDP HT ([H] défaut du moteur (promoteur/shared/constructionCostRefs.ts) — demander le coût ou le barème) REMPLACÉ par la DPGF du service moteur (chiffrage dpgf, réf. moteur:00000000-0000-4000-8000-000000000001#chiffrage.totalHT) — estimation à valider par un économiste —",
+       "Σ des 18 lots = total HT 2 048 570 € (écart 0 €).",
+       "Aléas travaux : 5 %, taux de la DPGF.",
+       "SDP de la maquette chiffrée (1190 m²) cohérente avec le programme de la mission (1190 m²)."
+      ]
+     },
+     {
+      "type": "texte",
+      "markdown": "### Second bilan : avec la DPGF du service moteur\nDossier projet du moteur : Ascain AP0350 : R+1 « collectif » 42,5 × 14 m, SDP 1 190 m², SHAB 944,95 m², hauteur mesurée 7,44 m, 16 logements estimés (15 dessinés), IFC 4 relu valide, plans PDF + DXF, DPGF 18 lots (2 048 570 € HT hors aléas + 102 429 € d'aléas, 1 721 € HT/m² SDP).\n\n| | Bilan de M13 (ratio) | DPGF, foncier constant | DPGF, à rebours |\n|---|---|---|---|\n| Base travaux | 2 201 500 € | 2 048 570 € | 2 048 570 € |\n| Coût total | 3 320 485 € | 2 979 396 € | 3 320 485 € |\n| Résultat | 728 887 € | 1 069 976 € | 728 887 € |\n| Charge foncière admissible | 167 076 € | 167 076 € | 494 046 € |\n\n**Pourquoi l’écart**\n- Base travaux : 2 201 500 € (ratio) → 2 048 570 € (DPGF), soit −152 930 €.\n- À charge foncière constante (167 076 €), le coût total passe de 3 320 485 € à 2 979 396 € (−341 089 €) : Travaux (ratio) −2 201 500 € ; VRD / raccordements −132 090 € ; Aménagements extérieurs −66 045 € ; Aléas travaux 36 384 € ; MOE / architecte −15 293 € ; BET −4 588 € ; Assurance dommages-ouvrage −3 059 € ; Intérêts sur l'encours −3 468 € ; Lot 01 — Corps d’état 01 (SYNTHÉTIQUE, test) 11 980 € ; Lot 02 — Corps d’état 02 (SYNTHÉTIQUE, test) 23 960 € ; Lot 03 — Corps d’état 03 (SYNTHÉTIQUE, test) 35 940 € ; Lot 04 — Corps d’état 04 (SYNTHÉTIQUE, test) 47 920 € ; Lot 05 — Corps d’état 05 (SYNTHÉTIQUE, test) 59 900 € ; Lot 06 — Corps d’état 06 (SYNTHÉTIQUE, test) 71 880 € ; Lot 07 — Corps d’état 07 (SYNTHÉTIQUE, test) 83 860 € ; Lot 08 — Corps d’état 08 (SYNTHÉTIQUE, test) 95 840 € ; Lot 09 — Corps d’état 09 (SYNTHÉTIQUE, test) 107 819 € ; Lot 10 — Corps d’état 10 (SYNTHÉTIQUE, test) 119 799 € ; Lot 11 — Corps d’état 11 (SYNTHÉTIQUE, test) 131 779 € ; Lot 12 — Corps d’état 12 (SYNTHÉTIQUE, test) 143 759 € ; Lot 13 — Corps d’état 13 (SYNTHÉTIQUE, test) 155 739 € ; Lot 14 — Corps d’état 14 (SYNTHÉTIQUE, test) 167 719 € ; Lot 15 — Corps d’état 15 (SYNTHÉTIQUE, test) 179 699 € ; Lot 16 — Corps d’état 16 (SYNTHÉTIQUE, test) 191 679 € ; Lot 17 — Corps d’état 17 (SYNTHÉTIQUE, test) 203 659 € ; Lot 18 — Corps d’état 18 (SYNTHÉTIQUE, test) 215 639 €.\n- Résultat à charge foncière constante : 728 887 € → 1 069 976 € (+341 089 €) ; CA HT inchangé (4 049 372 €).\n- Bilan à rebours recalculé (marge cible 18 % du CA HT [H]) : charge foncière admissible 167 076 € → 494 046 € (+326 970 €).\n\n**Hypothèses du moteur**\n- [H] épaisseur du bâtiment 14 m (règle du Studio EPAISSEUR_AUTO_M)\n\n**Contrôle — Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette), contre les valeurs LUES du règlement** : 3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.\n- **Dépassement à vérifier** — Hauteur du gabarit 7,44 m mesurés > 7 m à l'égout du toit ou à l'acrotère (Article UC 10, p. 28) : dépassement à vérifier par un professionnel. La hauteur du gabarit est prise au point le plus haut, la règle à l'égout du toit ou à l'acrotère : l'écart réel peut être moindre (toiture en pente).\n- **Dépassement à vérifier** — Emprise du gabarit 595 m² = 40,01 % du terrain (1487 m²) > 40 % (Article UC 9, p. 28), soit 594,8 m² : dépassement à vérifier par un professionnel.\n- **Dépassement à vérifier** — Retrait du gabarit sur les limites 3 m < 4,44 m (prospect « (H - 3) » avec H = 7,44 m, minimum 3 m) (Article UC 7, p. 27) : dépassement à vérifier par un professionnel. Au retrait minimal de 3 m, ce prospect limite la hauteur à 6 m. (H du gabarit prise au point le plus haut : la règle se calcule point par point.)\n- **Non contrôlé** — Recul sur voie : valeur non chiffrée dans le règlement lu — plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain (Article UC 6, p. 26). Non contrôlé : à demander à l'utilisateur ou à lire dans le règlement.\n_Contrôle automatique et indicatif sur les seules valeurs chiffrées lues : il ne vaut ni instruction, ni avis de conformité. À vérifier par un professionnel._\n\nAucun remplacement automatique : cliquez « Retenir ce bilan » pour en faire le bilan de référence de la mission. Estimation à valider par un économiste.",
+      "resume": "Second bilan avec la DPGF du moteur : charge foncière 494 046 € (contre 167 076 €)."
+     },
+     {
+      "type": "action",
+      "actions": [
+       {
+        "action": "afficher_bilan",
+        "objet": {
+         "type": "bilan",
+         "id": "dpgf-moteur-mc-ascain-m07"
+        },
+        "libelle": "Retenir ce bilan",
+        "contexte": {
+         "retenir_bilan": "dpgf_moteur",
+         "mission": "mc-ascain-m07"
+        }
+       }
+      ]
+     },
+     {
+      "type": "contraintes_reglementaires",
+      "titre": "Contrôle du gabarit — Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette)",
+      "zone": "UC",
+      "document": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023",
+      "statutGlobal": "a_verifier_professionnel",
+      "messageStatut": "3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+      "regles": [],
+      "risques": [],
+      "nonResolues": [],
+      "dateConsultation": "02/12/2026",
+      "alertesGabarit": {
+       "objet": "Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette)",
+       "message": "3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+       "mention": "Contrôle automatique et indicatif sur les seules valeurs chiffrées lues : il ne vaut ni instruction, ni avis de conformité. À vérifier par un professionnel.",
+       "alertes": [
+        {
+         "champ": "hauteur_max_m",
+         "nature": "depassement_a_verifier",
+         "message": "Hauteur du gabarit 7,44 m mesurés > 7 m à l'égout du toit ou à l'acrotère (Article UC 10, p. 28) : dépassement à vérifier par un professionnel. La hauteur du gabarit est prise au point le plus haut, la règle à l'égout du toit ou à l'acrotère : l'écart réel peut être moindre (toiture en pente).",
+         "reference": "Article UC 10, p. 28"
+        },
+        {
+         "champ": "emprise_max_pct",
+         "nature": "depassement_a_verifier",
+         "message": "Emprise du gabarit 595 m² = 40,01 % du terrain (1487 m²) > 40 % (Article UC 9, p. 28), soit 594,8 m² : dépassement à vérifier par un professionnel.",
+         "reference": "Article UC 9, p. 28"
+        },
+        {
+         "champ": "recul_voie_m",
+         "nature": "non_controle",
+         "message": "Recul sur voie : valeur non chiffrée dans le règlement lu — plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain (Article UC 6, p. 26). Non contrôlé : à demander à l'utilisateur ou à lire dans le règlement.",
+         "reference": null
+        },
+        {
+         "champ": "recul_limites_m",
+         "nature": "depassement_a_verifier",
+         "message": "Retrait du gabarit sur les limites 3 m < 4,44 m (prospect « (H - 3) » avec H = 7,44 m, minimum 3 m) (Article UC 7, p. 27) : dépassement à vérifier par un professionnel. Au retrait minimal de 3 m, ce prospect limite la hauteur à 6 m. (H du gabarit prise au point le plus haut : la règle se calcule point par point.)",
+         "reference": "Article UC 7, p. 27"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ],
+  "donnees_m07": {
+   "dossier_projet": {
+    "resume": "Ascain AP0350 : R+1 « collectif » 42,5 × 14 m, SDP 1 190 m², SHAB 944,95 m², hauteur mesurée 7,44 m, 16 logements estimés (15 dessinés), IFC 4 relu valide, plans PDF + DXF, DPGF 18 lots (2 048 570 € HT hors aléas + 102 429 € d'aléas, 1 721 € HT/m² SDP).",
+    "hypotheses": [
+     "[H] épaisseur du bâtiment 14 m (règle du Studio EPAISSEUR_AUTO_M)"
+    ],
+    "controles_en_echec": [],
+    "total_ht": 2048570,
+    "aleas_ht": 102429,
+    "lots": 18
+   },
+   "second_bilan": {
+    "charge_fonciere_eur": 494046.21,
+    "resultat_eur": 728887,
+    "retenu": false
+   },
+   "controle_gabarit": {
+    "objet": "Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette)",
+    "depassements": 3,
+    "non_controles": 1,
+    "message": "3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+    "alertes": [
+     {
+      "champ": "hauteur_max_m",
+      "nature": "depassement_a_verifier",
+      "message": "Hauteur du gabarit 7,44 m mesurés > 7 m à l'égout du toit ou à l'acrotère (Article UC 10, p. 28) : dépassement à vérifier par un professionnel. La hauteur du gabarit est prise au point le plus haut, la règle à l'égout du toit ou à l'acrotère : l'écart réel peut être moindre (toiture en pente)."
+     },
+     {
+      "champ": "emprise_max_pct",
+      "nature": "depassement_a_verifier",
+      "message": "Emprise du gabarit 595 m² = 40,01 % du terrain (1487 m²) > 40 % (Article UC 9, p. 28), soit 594,8 m² : dépassement à vérifier par un professionnel."
+     },
+     {
+      "champ": "recul_voie_m",
+      "nature": "non_controle",
+      "message": "Recul sur voie : valeur non chiffrée dans le règlement lu — plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain (Article UC 6, p. 26). Non contrôlé : à demander à l'utilisateur ou à lire dans le règlement."
+     },
+     {
+      "champ": "recul_limites_m",
+      "nature": "depassement_a_verifier",
+      "message": "Retrait du gabarit sur les limites 3 m < 4,44 m (prospect « (H - 3) » avec H = 7,44 m, minimum 3 m) (Article UC 7, p. 27) : dépassement à vérifier par un professionnel. Au retrait minimal de 3 m, ce prospect limite la hauteur à 6 m. (H du gabarit prise au point le plus haut : la règle se calcule point par point.)"
+     }
+    ]
+   }
+  },
+  "recapitulatif": [
+   {
+    "type": "progression_taches",
+    "titre": "Avancement de la mission",
+    "origine": "gestionnaire_taches",
+    "etapes": [
+     {
+      "id": "mc-ascain-m07-M01",
+      "libelle": "M01 Identification foncière et cadastre",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     },
+     {
+      "id": "mc-ascain-m07-M03",
+      "libelle": "M03 Urbanisme et PLU",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     },
+     {
+      "id": "mc-ascain-m07-M04",
+      "libelle": "M04 Risques",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     },
+     {
+      "id": "mc-ascain-m07-M05",
+      "libelle": "M05 Étude de marché",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     },
+     {
+      "id": "mc-ascain-m07-M06",
+      "libelle": "M06 Programme et faisabilité",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     },
+     {
+      "id": "mc-ascain-m07-M07",
+      "libelle": "M07 Conception 3D, plans, IFC et DPGF par le moteur",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     },
+     {
+      "id": "mc-ascain-m07-M13",
+      "libelle": "M13 Bilan promoteur",
+      "statut": "termine",
+      "detail": "Livrable livré et vérifié."
+     }
+    ]
+   },
+   {
+    "type": "texte",
+    "markdown": "Sortie réelle figée de l’essai PARCOURS-COMPLET-1 — M01"
+   },
+   {
+    "type": "contraintes_reglementaires",
+    "titre": "Urbanisme — 64065000AP0350, ASCAIN",
+    "zone": "UC",
+    "document": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023",
+    "statutGlobal": "a_verifier_professionnel",
+    "messageStatut": "Synthèse indicative avec 9 point(s) non résolu(s) : à vérifier par un professionnel avant toute décision. Aucune conclusion de conformité.",
+    "regles": [
+     {
+      "libelle": "Hauteur maximale",
+      "valeur": "7 m (égout ou acrotère)",
+      "statut": "lue",
+      "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+      "reference": "Article UC 10, p. 28",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=28"
+     },
+     {
+      "libelle": "Emprise au sol maximale",
+      "valeur": "40 %",
+      "statut": "lue",
+      "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+      "reference": "Article UC 9, p. 28",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=28"
+     },
+     {
+      "libelle": "Recul par rapport aux voies et emprises publiques",
+      "valeur": "20 m (axe de la voie) / 5 m (alignement) / 10 m (alignement)",
+      "statut": "ambigue",
+      "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+      "reference": "Article UC 6, p. 26",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=26"
+     },
+     {
+      "libelle": "Retrait par rapport aux limites séparatives",
+      "valeur": "3 m (minimum) ; formule (H - 3)",
+      "statut": "lue",
+      "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+      "reference": "Article UC 7, p. 27",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=27"
+     },
+     {
+      "libelle": "Pleine terre minimale",
+      "valeur": "35 %",
+      "statut": "lue",
+      "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+      "reference": "Article UC 13, p. 32",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=32"
+     },
+     {
+      "libelle": "Stationnement (places par logement)",
+      "valeur": "2 places/logement (minimum) ; formule une place pour 60 m² de plancher",
+      "statut": "lue",
+      "source": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023 (64065_reglement_20230204.pdf)",
+      "reference": "Article UC 12, p. 31",
+      "lien": "https://www.geoportail-urbanisme.gouv.fr/api/document/8152f0266f862e0280dbea7f8e2a0794/files/64065_reglement_20230204.pdf#page=31"
+     }
+    ],
+    "risques": [
+     {
+      "libelle": "Servitudes d'utilité publique (SUP)",
+      "valeur": "3 servitude(s) publiée(s) : AC1 — Pont sur la Nivelle ; AC1 — Maison Earle ; AC1 — Eglise de l'Assomption.",
+      "statut": "constate",
+      "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Plan de prévention du risque inondation (PPRI)",
+      "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 23) : « En secteur inondable (repéré sur le plan de zonage par un indice « I » reporté sur l’ensemble de la zone inondable), les règles du PPRI s’imposent à cell…",
+      "statut": "a_verifier",
+      "source": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
+      "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+      "statut": "non_verifie",
+      "source": "Géorisques — BD GASPAR",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Plan de prévention des risques technologiques (PPRT)",
+      "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+      "statut": "non_verifie",
+      "source": "Géorisques — BD GASPAR",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Retrait-gonflement des argiles",
+      "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
+      "statut": "constate",
+      "source": "Géorisques (API publique)",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Zonage sismique",
+      "valeur": "Zone de sismicité 3 (3 - MODEREE).",
+      "statut": "constate",
+      "source": "Géorisques (API publique)",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Potentiel radon",
+      "valeur": "Potentiel radon : catégorie 1.",
+      "statut": "constate",
+      "source": "Géorisques (API publique)",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
+      "valeur": "Servitude patrimoniale publiée : AC1 — Pont sur la Nivelle ; AC1 — Maison Earle ; AC1 — Eglise de l'Assomption. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, covisibilité et natur…",
+      "statut": "constate",
+      "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+      "date": "consulté le 02/12/2026"
+     },
+     {
+      "libelle": "Sites et sols pollués (SIS, anciens sites)",
+      "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
+      "statut": "non_verifie",
+      "source": "Géorisques (API publique)",
+      "date": "consulté le 02/12/2026"
+     }
+    ],
+    "enveloppe": {
+     "empriseMax": {
+      "valeur": 594,
+      "unite": "M2",
+      "source": "calcule",
+      "ref": "urba-1:64065000AP0350#enveloppe.emprise",
+      "formule": "Emprise au sol 40 % (Article UC 9, p. 28)"
+     },
+     "hauteurMaxM": 6,
+     "niveaux": 2,
+     "surfacePlancherBrute": {
+      "valeur": 1188,
+      "unite": "M2",
+      "source": "calcule",
+      "ref": "urba-1:64065000AP0350#enveloppe.sdp_brute",
+      "formule": "emprise plafond × niveaux (brute)"
+     },
+     "limitantes": [
+      "L'emprise bâtie est plafonnée à 594 m² par la règle « Emprise au sol 40 % (Article UC 9, p. 28) » (autres plafonds : Pleine terre 35 % minimum (Article UC 13, p. 32) → 966 m² ; Reculs : 10 m sur Rue Burdin Bidea, 5 m sur Chemin d' Izotzagerria ; 3 m sur les autres limites → 622 m²).",
+      "La hauteur est plafonnée à 6 m par « Prospect sur limites séparatives « (H - 3) » avec 3 m de recul (Article UC 7, p. 27) » (autre plafond : Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) → 7 m).",
+      "Prospect « (H - 3) » : autre lecture possible — avec 4 m de retrait sur les limites, hauteur 7 m, emprise 499 m², 2 niveau(x), surface de plancher brute 998 m² ; non retenue (surface de plancher brute moindre)."
+     ]
+    },
+    "nonResolues": [
+     "Hauteur maximale — règle relative : règle relative à la voie ou à l’alignement opposé : dépend de la largeur de la voie, non calculée",
+     "Recul par rapport aux voies et emprises publiques : plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain",
+     "Document graphique cité par le règlement : le règlement renvoie au plan : valeurs ou périmètres à lire sur le document graphique (Article 1, Article 3, Article 5, Article UC 1, Article UC 2, Article UC 13 ; p. 10, 11, 12, 23, 24, 32)",
+     "Emplacement réservé : Emplacement réservé n°1 : Elargissement de l'ancienne voie du V.F.D.M. à 12m de plate-forme jusqu'au carrefour avec te chemin rural dit cfAnsotlo ko bidea. Depuis ce carrefour jusqu'à la fin à 8m de plate_forme : emprise exacte à lire sur le plan (64065_reglement_20230204.pdf)",
+     "Plan de prévention du risque inondation (PPRI) : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 23) : « En secteur inondable (repéré sur le plan de zonage par un indice « I » reporté sur l’ensemble de la zone inondable), les règles du PPRI s’imposent à celles du P ».",
+     "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+     "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+     "Sites et sols pollués (SIS, anciens sites) : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
+     "OAP : OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (64065_orientations_amenagement_20230204.pdf)"
+    ],
+    "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=-1.624500&lat=43.346800&zoom=18",
+    "dateConsultation": "02/12/2026"
+   },
+   {
+    "type": "texte",
+    "markdown": "Sortie réelle figée de l’essai PARCOURS-COMPLET-1 — M04"
+   },
+   {
+    "type": "texte",
+    "markdown": "Sortie réelle figée de l’essai PARCOURS-COMPLET-1 — M05"
+   },
+   {
+    "type": "texte",
+    "markdown": "Sortie réelle figée de l’essai PARCOURS-COMPLET-1 — M06"
+   },
+   {
+    "type": "texte",
+    "markdown": "Sortie réelle figée de l’essai PARCOURS-COMPLET-1 — M13"
+   },
+   {
+    "type": "synthese_financiere",
+    "titre": "Second bilan — travaux chiffrés par la DPGF du moteur (à retenir d’un clic)",
+    "base": "HT",
+    "ca": {
+     "valeur": 4049372,
+     "unite": "EUR",
+     "source": "calcule",
+     "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.ca_ht_eur"
+    },
+    "prixRevient": {
+     "valeur": 3320485,
+     "unite": "EUR",
+     "source": "calcule",
+     "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.cout_total_eur"
+    },
+    "marge": {
+     "valeur": 728887,
+     "unite": "EUR",
+     "source": "calcule",
+     "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.resultat_eur"
+    },
+    "tauxMarge": {
+     "valeur": 18,
+     "unite": "PCT",
+     "source": "calcule",
+     "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.marge_sur_ca_pct"
+    },
+    "repartitionCouts": [
+     {
+      "cle": "poste-1",
+      "libelle": "Prix d'acquisition",
+      "montant": {
+       "valeur": 494046,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.0"
+      }
+     },
+     {
+      "cle": "poste-2",
+      "libelle": "Frais d'acquisition (notaire)",
+      "montant": {
+       "valeur": 4940,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.1"
+      }
+     },
+     {
+      "cle": "poste-3",
+      "libelle": "Droit fixe d'enregistrement",
+      "montant": {
+       "valeur": 125,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.2"
+      }
+     },
+     {
+      "cle": "poste-4",
+      "libelle": "Lot 01 — Corps d’état 01 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 11980,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.3"
+      }
+     },
+     {
+      "cle": "poste-5",
+      "libelle": "Lot 02 — Corps d’état 02 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 23960,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.4"
+      }
+     },
+     {
+      "cle": "poste-6",
+      "libelle": "Lot 03 — Corps d’état 03 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 35940,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.5"
+      }
+     },
+     {
+      "cle": "poste-7",
+      "libelle": "Lot 04 — Corps d’état 04 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 47920,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.6"
+      }
+     },
+     {
+      "cle": "poste-8",
+      "libelle": "Lot 05 — Corps d’état 05 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 59900,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.7"
+      }
+     },
+     {
+      "cle": "poste-9",
+      "libelle": "Lot 06 — Corps d’état 06 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 71880,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.8"
+      }
+     },
+     {
+      "cle": "poste-10",
+      "libelle": "Lot 07 — Corps d’état 07 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 83860,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.9"
+      }
+     },
+     {
+      "cle": "poste-11",
+      "libelle": "Lot 08 — Corps d’état 08 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 95840,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.10"
+      }
+     },
+     {
+      "cle": "poste-12",
+      "libelle": "Lot 09 — Corps d’état 09 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 107819,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.11"
+      }
+     },
+     {
+      "cle": "poste-13",
+      "libelle": "Lot 10 — Corps d’état 10 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 119799,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.12"
+      }
+     },
+     {
+      "cle": "poste-14",
+      "libelle": "Lot 11 — Corps d’état 11 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 131779,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.13"
+      }
+     },
+     {
+      "cle": "poste-15",
+      "libelle": "Lot 12 — Corps d’état 12 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 143759,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.14"
+      }
+     },
+     {
+      "cle": "poste-16",
+      "libelle": "Lot 13 — Corps d’état 13 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 155739,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.15"
+      }
+     },
+     {
+      "cle": "poste-17",
+      "libelle": "Lot 14 — Corps d’état 14 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 167719,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.16"
+      }
+     },
+     {
+      "cle": "poste-18",
+      "libelle": "Lot 15 — Corps d’état 15 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 179699,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.17"
+      }
+     },
+     {
+      "cle": "poste-19",
+      "libelle": "Lot 16 — Corps d’état 16 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 191679,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.18"
+      }
+     },
+     {
+      "cle": "poste-20",
+      "libelle": "Lot 17 — Corps d’état 17 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 203659,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.19"
+      }
+     },
+     {
+      "cle": "poste-21",
+      "libelle": "Lot 18 — Corps d’état 18 (SYNTHÉTIQUE, test)",
+      "montant": {
+       "valeur": 215639,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.20"
+      }
+     },
+     {
+      "cle": "poste-22",
+      "libelle": "Aléas travaux",
+      "montant": {
+       "valeur": 102429,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.21"
+      }
+     },
+     {
+      "cle": "poste-23",
+      "libelle": "MOE / architecte",
+      "montant": {
+       "valeur": 204857,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.22"
+      }
+     },
+     {
+      "cle": "poste-24",
+      "libelle": "BET",
+      "montant": {
+       "valeur": 61457,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.23"
+      }
+     },
+     {
+      "cle": "poste-25",
+      "libelle": "Assurance dommages-ouvrage",
+      "montant": {
+       "valeur": 40971,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.24"
+      }
+     },
+     {
+      "cle": "poste-26",
+      "libelle": "Géomètre",
+      "montant": {
+       "valeur": 6000,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.25"
+      }
+     },
+     {
+      "cle": "poste-27",
+      "libelle": "Étude de sol",
+      "montant": {
+       "valeur": 12000,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.26"
+      }
+     },
+     {
+      "cle": "poste-28",
+      "libelle": "SPS / CT / OPC",
+      "montant": {
+       "valeur": 15000,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.27"
+      }
+     },
+     {
+      "cle": "poste-29",
+      "libelle": "Divers montage",
+      "montant": {
+       "valeur": 8000,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.28"
+      }
+     },
+     {
+      "cle": "poste-30",
+      "libelle": "Taxe d'aménagement",
+      "montant": {
+       "valeur": 79611,
+       "unite": "EUR",
+       "source": "calcule",
+       "ref": "mission-carte:mc-ascain-m07#M07.second-bilan.postes.29"
+      }
+     }
+    ],
+    "reference": {
+     "moteur": "bilan-unique",
+     "ref": "mission-carte:mc-ascain-m07#M07.second-bilan",
+     "version": 1
+    },
+    "statut": "brouillon",
+    "avertissements": [
+     "Charge foncière admissible : 167 076 € (bilan de M13, travaux au ratio) → 494 046 € (travaux de la DPGF).",
+     "Le bilan de M13 reste celui de la mission tant que vous ne retenez pas celui-ci.",
+     "VRD (lot 01) et aménagements extérieurs (lot 18) sont chiffrés par la DPGF : les pourcentages par défaut du bilan (6 % et 3 %) ne sont plus comptés — plus de double compte.",
+     "Gabarit du moteur : 3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+     "Coût des travaux : 1850 €/m² SDP HT ([H] défaut du moteur (promoteur/shared/constructionCostRefs.ts) — demander le coût ou le barème) REMPLACÉ par la DPGF du service moteur (chiffrage dpgf, réf. moteur:00000000-0000-4000-8000-000000000001#chiffrage.totalHT) — estimation à valider par un économiste —",
+     "Σ des 18 lots = total HT 2 048 570 € (écart 0 €).",
+     "Aléas travaux : 5 %, taux de la DPGF.",
+     "SDP de la maquette chiffrée (1190 m²) cohérente avec le programme de la mission (1190 m²)."
+    ]
+   },
+   {
+    "type": "texte",
+    "markdown": "### Second bilan : avec la DPGF du service moteur\nDossier projet du moteur : Ascain AP0350 : R+1 « collectif » 42,5 × 14 m, SDP 1 190 m², SHAB 944,95 m², hauteur mesurée 7,44 m, 16 logements estimés (15 dessinés), IFC 4 relu valide, plans PDF + DXF, DPGF 18 lots (2 048 570 € HT hors aléas + 102 429 € d'aléas, 1 721 € HT/m² SDP).\n\n| | Bilan de M13 (ratio) | DPGF, foncier constant | DPGF, à rebours |\n|---|---|---|---|\n| Base travaux | 2 201 500 € | 2 048 570 € | 2 048 570 € |\n| Coût total | 3 320 485 € | 2 979 396 € | 3 320 485 € |\n| Résultat | 728 887 € | 1 069 976 € | 728 887 € |\n| Charge foncière admissible | 167 076 € | 167 076 € | 494 046 € |\n\n**Pourquoi l’écart**\n- Base travaux : 2 201 500 € (ratio) → 2 048 570 € (DPGF), soit −152 930 €.\n- À charge foncière constante (167 076 €), le coût total passe de 3 320 485 € à 2 979 396 € (−341 089 €) : Travaux (ratio) −2 201 500 € ; VRD / raccordements −132 090 € ; Aménagements extérieurs −66 045 € ; Aléas travaux 36 384 € ; MOE / architecte −15 293 € ; BET −4 588 € ; Assurance dommages-ouvrage −3 059 € ; Intérêts sur l'encours −3 468 € ; Lot 01 — Corps d’état 01 (SYNTHÉTIQUE, test) 11 980 € ; Lot 02 — Corps d’état 02 (SYNTHÉTIQUE, test) 23 960 € ; Lot 03 — Corps d’état 03 (SYNTHÉTIQUE, test) 35 940 € ; Lot 04 — Corps d’état 04 (SYNTHÉTIQUE, test) 47 920 € ; Lot 05 — Corps d’état 05 (SYNTHÉTIQUE, test) 59 900 € ; Lot 06 — Corps d’état 06 (SYNTHÉTIQUE, test) 71 880 € ; Lot 07 — Corps d’état 07 (SYNTHÉTIQUE, test) 83 860 € ; Lot 08 — Corps d’état 08 (SYNTHÉTIQUE, test) 95 840 € ; Lot 09 — Corps d’état 09 (SYNTHÉTIQUE, test) 107 819 € ; Lot 10 — Corps d’état 10 (SYNTHÉTIQUE, test) 119 799 € ; Lot 11 — Corps d’état 11 (SYNTHÉTIQUE, test) 131 779 € ; Lot 12 — Corps d’état 12 (SYNTHÉTIQUE, test) 143 759 € ; Lot 13 — Corps d’état 13 (SYNTHÉTIQUE, test) 155 739 € ; Lot 14 — Corps d’état 14 (SYNTHÉTIQUE, test) 167 719 € ; Lot 15 — Corps d’état 15 (SYNTHÉTIQUE, test) 179 699 € ; Lot 16 — Corps d’état 16 (SYNTHÉTIQUE, test) 191 679 € ; Lot 17 — Corps d’état 17 (SYNTHÉTIQUE, test) 203 659 € ; Lot 18 — Corps d’état 18 (SYNTHÉTIQUE, test) 215 639 €.\n- Résultat à charge foncière constante : 728 887 € → 1 069 976 € (+341 089 €) ; CA HT inchangé (4 049 372 €).\n- Bilan à rebours recalculé (marge cible 18 % du CA HT [H]) : charge foncière admissible 167 076 € → 494 046 € (+326 970 €).\n\n**Hypothèses du moteur**\n- [H] épaisseur du bâtiment 14 m (règle du Studio EPAISSEUR_AUTO_M)\n\n**Contrôle — Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette), contre les valeurs LUES du règlement** : 3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.\n- **Dépassement à vérifier** — Hauteur du gabarit 7,44 m mesurés > 7 m à l'égout du toit ou à l'acrotère (Article UC 10, p. 28) : dépassement à vérifier par un professionnel. La hauteur du gabarit est prise au point le plus haut, la règle à l'égout du toit ou à l'acrotère : l'écart réel peut être moindre (toiture en pente).\n- **Dépassement à vérifier** — Emprise du gabarit 595 m² = 40,01 % du terrain (1487 m²) > 40 % (Article UC 9, p. 28), soit 594,8 m² : dépassement à vérifier par un professionnel.\n- **Dépassement à vérifier** — Retrait du gabarit sur les limites 3 m < 4,44 m (prospect « (H - 3) » avec H = 7,44 m, minimum 3 m) (Article UC 7, p. 27) : dépassement à vérifier par un professionnel. Au retrait minimal de 3 m, ce prospect limite la hauteur à 6 m. (H du gabarit prise au point le plus haut : la règle se calcule point par point.)\n- **Non contrôlé** — Recul sur voie : valeur non chiffrée dans le règlement lu — plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain (Article UC 6, p. 26). Non contrôlé : à demander à l'utilisateur ou à lire dans le règlement.\n_Contrôle automatique et indicatif sur les seules valeurs chiffrées lues : il ne vaut ni instruction, ni avis de conformité. À vérifier par un professionnel._\n\nAucun remplacement automatique : cliquez « Retenir ce bilan » pour en faire le bilan de référence de la mission. Estimation à valider par un économiste.",
+    "resume": "Second bilan avec la DPGF du moteur : charge foncière 494 046 € (contre 167 076 €)."
+   },
+   {
+    "type": "action",
+    "actions": [
+     {
+      "action": "afficher_bilan",
+      "objet": {
+       "type": "bilan",
+       "id": "dpgf-moteur-mc-ascain-m07"
+      },
+      "libelle": "Retenir ce bilan",
+      "contexte": {
+       "retenir_bilan": "dpgf_moteur",
+       "mission": "mc-ascain-m07"
+      }
+     }
+    ]
+   },
+   {
+    "type": "contraintes_reglementaires",
+    "titre": "Contrôle du gabarit — Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette)",
+    "zone": "UC",
+    "document": "Plan local d'urbanisme (PLU) — ASCAIN, approuvé le 04/02/2023",
+    "statutGlobal": "a_verifier_professionnel",
+    "messageStatut": "3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+    "regles": [],
+    "risques": [],
+    "nonResolues": [],
+    "dateConsultation": "02/12/2026",
+    "alertesGabarit": {
+     "objet": "Gabarit du service moteur (R+1, 42,5 × 14 m, 7,44 m mesurés sur la maquette)",
+     "message": "3 dépassement(s) à vérifier par un professionnel ; 1 point(s) non contrôlé(s). Le gabarit n'est pas corrigé automatiquement.",
+     "mention": "Contrôle automatique et indicatif sur les seules valeurs chiffrées lues : il ne vaut ni instruction, ni avis de conformité. À vérifier par un professionnel.",
+     "alertes": [
+      {
+       "champ": "hauteur_max_m",
+       "nature": "depassement_a_verifier",
+       "message": "Hauteur du gabarit 7,44 m mesurés > 7 m à l'égout du toit ou à l'acrotère (Article UC 10, p. 28) : dépassement à vérifier par un professionnel. La hauteur du gabarit est prise au point le plus haut, la règle à l'égout du toit ou à l'acrotère : l'écart réel peut être moindre (toiture en pente).",
+       "reference": "Article UC 10, p. 28"
+      },
+      {
+       "champ": "emprise_max_pct",
+       "nature": "depassement_a_verifier",
+       "message": "Emprise du gabarit 595 m² = 40,01 % du terrain (1487 m²) > 40 % (Article UC 9, p. 28), soit 594,8 m² : dépassement à vérifier par un professionnel.",
+       "reference": "Article UC 9, p. 28"
+      },
+      {
+       "champ": "recul_voie_m",
+       "nature": "non_controle",
+       "message": "Recul sur voie : valeur non chiffrée dans le règlement lu — plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain (Article UC 6, p. 26). Non contrôlé : à demander à l'utilisateur ou à lire dans le règlement.",
+       "reference": null
+      },
+      {
+       "champ": "recul_limites_m",
+       "nature": "depassement_a_verifier",
+       "message": "Retrait du gabarit sur les limites 3 m < 4,44 m (prospect « (H - 3) » avec H = 7,44 m, minimum 3 m) (Article UC 7, p. 27) : dépassement à vérifier par un professionnel. Au retrait minimal de 3 m, ce prospect limite la hauteur à 6 m. (H du gabarit prise au point le plus haut : la règle se calcule point par point.)",
+       "reference": "Article UC 7, p. 27"
+      }
+     ]
+    }
+   },
+   {
+    "type": "grille_livrables",
+    "titre": "Livrables",
+    "livrables": [
+     {
+      "id": "mc-ascain-m07-M01",
+      "type": "document",
+      "titre": "Identification foncière et cadastre",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-ascain-m07-M03",
+      "type": "document",
+      "titre": "Urbanisme et PLU",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-ascain-m07-M04",
+      "type": "document",
+      "titre": "Risques",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-ascain-m07-M05",
+      "type": "etude_marche",
+      "titre": "Étude de marché",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-ascain-m07-M06",
+      "type": "faisabilite",
+      "titre": "Programme et faisabilité",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-ascain-m07-M07",
+      "type": "document",
+      "titre": "Conception 3D, plans, IFC et DPGF par le moteur",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-ascain-m07-M13",
+      "type": "bilan",
+      "titre": "Bilan promoteur",
+      "statut": "pret",
+      "versionSource": null
+     }
+    ]
+   },
+   {
+    "type": "texte",
+    "markdown": "### Récapitulatif de la mission\n\nDevis : 1680 jetons (168 € HT) réservés. Débité : 1680 jetons (168 € HT). Rendu à la clôture : 0 jetons (0 € HT).\n\n**Débités (module par module, au livrable)**\n- M01 Identification foncière et cadastre : 71 jetons (7,1 € HT) débités\n- M03 Urbanisme et PLU : 151 jetons (15,1 € HT) débités\n- M04 Risques : 40 jetons (4 € HT) débités\n- M05 Étude de marché : 230 jetons (23 € HT) débités\n- M06 Programme et faisabilité : 389 jetons (38,9 € HT) débités\n- M07 Conception 3D, plans, IFC et DPGF par le moteur : 490 jetons (49 € HT) débités\n- M13 Bilan promoteur : 309 jetons (30,9 € HT) débités\n\nUn module n'est remboursé que s'il n'a produit aucun résultat visible. Dès qu'une partie du livrable vous a été montrée, le module est dû. Les modules qui en dépendent et qui n'ont pas démarré sont remboursés. Le total débité ne dépasse jamais ce devis.",
+    "resume": "Mission close : 1680 jetons débités, 0 remboursés."
+   }
+  ],
+  "bilan": {
+   "lignes": [
+    {
+     "code": "M01",
+     "statut": "livre",
+     "prixJetons": 71,
+     "jetonsDebites": 71,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:00:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    },
+    {
+     "code": "M03",
+     "statut": "livre",
+     "prixJetons": 151,
+     "jetonsDebites": 151,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:00:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    },
+    {
+     "code": "M04",
+     "statut": "livre",
+     "prixJetons": 40,
+     "jetonsDebites": 40,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:00:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    },
+    {
+     "code": "M05",
+     "statut": "livre",
+     "prixJetons": 230,
+     "jetonsDebites": 230,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:00:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    },
+    {
+     "code": "M06",
+     "statut": "livre",
+     "prixJetons": 389,
+     "jetonsDebites": 389,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:00:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    },
+    {
+     "code": "M07",
+     "statut": "livre",
+     "prixJetons": 490,
+     "jetonsDebites": 490,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:02:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    },
+    {
+     "code": "M13",
+     "statut": "livre",
+     "prixJetons": 309,
+     "jetonsDebites": 309,
+     "jetonsRembourses": 0,
+     "resultatVisibleLe": "2026-12-09T14:00:00.000Z",
+     "raison": "Livrable livré et vérifié.",
+     "regle": true
+    }
+   ],
+   "totalDebite": 1680,
+   "totalRembourse": 0,
+   "perteAbsorbee": 0,
+   "reserve": 1680,
+   "rendu": 0
+  }
+ },
+ "suivi_moteur": "[CALCULS DU SERVICE MOTEUR DE CETTE CONVERSATION — état réel lu en base à ce tour]\n- dossier projet (maquette, plans, IFC, DPGF) : TERMINÉ — Terminé.\n- lecture du plan plan-rdc.pdf : EN COURS — En cours sur le PC moteur (40 % — lecture).\nDis cet état tel quel si l’utilisateur en parle ou attend un résultat : « en file » (dépend du PC moteur), « en cours », « terminé » ou « échec » avec sa raison. Ne promets aucun délai ; ne présente aucun résultat d’un calcul qui n’est pas « terminé ». Pour un plan terminé, rappelle analyser_plan avec les mêmes chemins pour afficher la lecture."
+}

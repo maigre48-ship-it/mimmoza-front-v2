@@ -23,7 +23,7 @@
 //     Commercialisation restent « bientot » : ils contiennent des modules encore fermés).
 // =============================================================================
 
-import { ACTES_EUROS, MODULES_MISSION, PACKS_MISSION, type ActeEuros, type CodeModule, type DependanceModule, type GrilleMission, type ModuleMission, type PackMission } from './catalogue.ts';
+import { ACTES_2026_12_C, MODULES_MISSION_2026_12_C, PACKS_MISSION_2026_12_C, type ActeEuros, type CodeModule, type DependanceModule, type GrilleMission, type ModuleMission, type PackMission } from './catalogue.ts';
 
 export const VERSION_GRILLE_B = '2026-12-b';
 
@@ -34,10 +34,15 @@ const PRIX_FIGES_B_MODULES: Readonly<Record<string, number>> = { M15: 1490 };
 const PRIX_FIGES_B_PACKS: Readonly<Record<string, number>> = { commercialisation: 3390 };
 const figer = <T extends { code: string; prixHT: number }>(l: readonly T[], p: Readonly<Record<string, number>>): T[] =>
   l.map((x) => (p[x.code] != null ? { ...x, prixHT: p[x.code] } : x));
-/** Actes, modules et packs tels que publiés dans 2026-12-b (avant les changements de prix de 2026-12-c). */
-export const ACTES_B: readonly ActeEuros[] = figer(ACTES_EUROS, PRIX_FIGES_B_ACTES);
-export const MODULES_BASE_B: readonly ModuleMission[] = figer(MODULES_MISSION, PRIX_FIGES_B_MODULES);
-export const PACKS_B: readonly PackMission[] = figer(PACKS_MISSION, PRIX_FIGES_B_PACKS);
+/**
+ * Actes, modules et packs tels que publiés dans 2026-12-b (avant les changements de prix de 2026-12-c).
+ * PARCOURS-INTEGRATION-7 : construits sur les COPIES FIGÉES du code de 2026-12-c (catalogue.ts) et non plus sur le
+ * catalogue en mémoire, que l'administration modifie en place et qui devient 2026-12-h quand elle est activée. Contenu et
+ * empreinte inchangés (grille-2026-12-b.test.ts).
+ */
+export const ACTES_B: readonly ActeEuros[] = figer(ACTES_2026_12_C, PRIX_FIGES_B_ACTES);
+export const MODULES_BASE_B: readonly ModuleMission[] = figer(MODULES_MISSION_2026_12_C, PRIX_FIGES_B_MODULES);
+export const PACKS_B: readonly PackMission[] = figer(PACKS_MISSION_2026_12_C, PRIX_FIGES_B_PACKS);
 
 /**
  * Prix PROPOSÉS (HT, euros). Recommandation MISSION-CARTE-3 : « inclus » (0 €), parce que

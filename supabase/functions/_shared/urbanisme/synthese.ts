@@ -23,6 +23,10 @@ import { oapApplicables, type OapApplicable } from './oap.ts';
 import { extraireGabarit, type Gabarit } from './gabarit.ts';
 import { identifierVoirie, type Voirie } from './voirie.ts';
 import { enveloppeEchange, type EnveloppeEchange } from './versStudio.ts';
+import { chiffresUrbanisme, type ChiffresUrbanisme } from './chiffres.ts';
+import { alertesPerimetreAttente, alertesPourGabarit, alerteTerrainBati, niveauxDepuisGraphiques, type AlerteUrbanisme } from './ruptures.ts';
+import { documentRnuMarkdown, syntheseRnu, type SecteurCarteCommunale, type SyntheseRnu } from './rnu.ts';
+import { interrogationDuZonage } from './secteurCc.ts';
 
 export type { ContrainteGraphique } from './graphiques.ts';
 export const VERSION_SYNTHESE = 'urba-2' as const;
@@ -61,6 +65,14 @@ export interface SyntheseUrbanisme {
   gabarit: Gabarit | null;
   /** URBA-2 — enveloppe structurée destinée au Studio (contrat mimmoza-projet-v2, champ facultatif `enveloppe`). */
   enveloppe_studio: EnveloppeEchange | null;
+  /** URBA-CHIFFRES-1 — valeurs chiffrées LUES (hauteur et sa référence, niveaux, emprise, reculs, COS, pleine terre), chacune
+   *  avec article, page et extrait ; les valeurs non lues sont absentes, avec la raison (chiffres.ts). Facultatif. */
+  chiffres?: ChiffresUrbanisme;
+  /** URBA-RUPTURES-1 (interrupteur COPILOT_URBA_RUPTURES, éteint : champ absent) : terrain déjà bâti, périmètre d'attente. */
+  alertes?: AlerteUrbanisme[];
+  /** URBA-RNU-1 — règles nationales (RNU, carte communale) : présent SEULEMENT si l'entrée porte urbaRnu = true (interrupteur
+   *  COPILOT_URBA_RNU, éteint par défaut) et que le régime est « rnu » ou « carte_communale » (rnu.ts). */
+  rnu?: SyntheseRnu;
 }
 
 /** URBA-2 — données complémentaires (réponses brutes des sources publiques), toutes facultatives. */
@@ -77,6 +89,8 @@ export interface ComplementsUrbanisme {
   oap_textes?: ReadonlyArray<{ nom: string; pages: readonly string[] }>;
   /** Géorisques « resultats_rapport_risque » au point. */
   rapport_georisques?: unknown;
+  /** URBA-RUPTURES-1 — bâtiments BD TOPO autour de la parcelle (WFS, Lambert-93), lus seulement interrupteur allumé. */
+  batiments_bdtopo?: unknown;
 }
 
 export interface EntreeSynthese {
@@ -95,6 +109,20 @@ export interface EntreeSynthese {
   zoneUtilisateur?: string | null;
   /** URBA-2 — compléments (facultatifs). */
   complements?: ComplementsUrbanisme | null;
+  /**
+   * PARCOURS-INTEGRATION-2 — interrupteur COPILOT_URBA_CHIFFRES (lu par plu-reglement-v1, ÉTEINT par défaut) : lecture
+   * de « H ≤ 9 m » / « Hmax = 9 m » par regles.ts et plafonds d'emprise arrondis au m² inférieur. Absent : inchangé.
+   */
+  urbaChiffres?: boolean;
+  /**
+   * URBA-RUPTURES-1 — interrupteur COPILOT_URBA_RUPTURES (lu par plu-reglement-v1, ÉTEINT par défaut) : retrait sur
+   * limites ambigu non appliqué « par prudence » (enveloppe.ts), terrain déjà bâti et périmètre d'attente signalés,
+   * niveaux « R+n » d'une prescription graphique chiffrés, PM1 recoupée avec l'information GPU « PPR Inondation ».
+   * Absent : inchangé.
+   */
+  urbaRuptures?: boolean;
+  /** URBA-RNU-1 — interrupteur COPILOT_URBA_RNU (ÉTEINT par défaut) : joint `rnu` (rnu.ts) aux synthèses RNU / carte communale. Absent : inchangé. */
+  urbaRnu?: boolean;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -126,7 +154,7 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     const indices = Array.isArray(r!.decoupage_zone) ? (r!.decoupage_zone as Array<Record<string, unknown>>).map((x) => ({
       famille: String(x.famille) as 'voies' | 'limites' | 'emprise' | 'hauteur', indice: String(x.indice), pages: Array.isArray(x.pages) ? (x.pages as unknown[]).map(Number) : [],
     })) : null;
-    const ex = extraireRegles({ pages: pagesDepuisTexte(r!.texte as string), zone: zoneCode, indices, document: { libelle: `${document.libelle_type}${document.territoire ? ` — ${document.territoire}` : ''}${document.date_approbation ? `, approuvé le ${document.date_approbation.split('-').reverse().join('/')}` : ''}${document.fichier_reglement ? ` (${document.fichier_reglement})` : ''}`, url: document.url_reglement } });
+    const ex = extraireRegles({ pages: pagesDepuisTexte(r!.texte as string), zone: zoneCode, indices, document: { libelle: `${document.libelle_type}${document.territoire ? ` — ${document.territoire}` : ''}${document.date_approbation ? `, approuvé le ${document.date_approbation.split('-').reverse().join('/')}` : ''}${document.fichier_reglement ? ` (${document.fichier_reglement})` : ''}`, url: document.url_reglement }, ...(e.urbaChiffres === true ? { lectureSymboles: true } : {}) });
     regles = ex.regles; pagesLues = ex.pages_lues; nonResolues.push(...ex.non_resolues);
     // URBA-2 : bandes de constructibilité et hauteur relative à la voie (mêmes pages, même document).
     gabarit = extraireGabarit({ pages: pagesDepuisTexte(r!.texte as string), document: { libelle: document.libelle_type, url: document.url_reglement }, pagesThematiques: (indices ?? []).flatMap((x) => x.pages) });
@@ -158,7 +186,7 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     const m = /[^.]{0,120}(?:PPRI|secteur inondable|zone inondable)[^.]{0,120}/i.exec(p.texte);
     return m ? [{ texte: m[0].replace(/\s+/g, ' ').trim(), page: p.page }] : [];
   }).slice(0, 2) : [];
-  const risques = ficheRisques({ servitudes: e.servitudes, risques: e.risques, ppr: e.ppr, monuments: e.monuments, mentionsReglement: mentions, dateConsultation: e.dateConsultation, rapportGeorisques: cx.rapport_georisques });
+  const risques = ficheRisques({ servitudes: e.servitudes, risques: e.risques, ppr: e.ppr, monuments: e.monuments, mentionsReglement: mentions, dateConsultation: e.dateConsultation, rapportGeorisques: cx.rapport_georisques, ...(e.urbaRuptures === true ? { informationsGpu: informations, recouperPm1: true } : {}) });
   for (const l of risques) if (l.statut === 'non_verifie' || l.statut === 'a_verifier') nonResolues.push({ sujet: l.libelle, raison: l.statut === 'non_verifie' ? `non vérifié : ${l.detail}` : l.detail, page: null, article: null, extrait: null });
 
   // ── Procédure ──
@@ -175,8 +203,18 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
   // ── URBA-2 : façade sur rue et largeur de voie ──
   const voirie = identifierVoirie({ geometrie: e.parcelle?.geometrie ?? null, troncons: cx.troncons ?? null, voisines: cx.parcelles_voisines ?? null, idu: e.point.idu });
 
+  // ── URBA-RUPTURES-1 : terrain déjà bâti, périmètre d'attente (interrupteur) ──
+  const alertes: AlerteUrbanisme[] = [];
+  if (e.urbaRuptures === true) {
+    const bati = alerteTerrainBati({ batimentsWfs: cx.batiments_bdtopo, geometrie: e.parcelle?.geometrie ?? null, dateConsultation: e.dateConsultation });
+    if (bati) alertes.push(bati);
+    alertes.push(...alertesPerimetreAttente(graphiques));
+    const sujetAlerte: Record<AlerteUrbanisme['code'], string> = { terrain_deja_bati: 'Terrain déjà bâti', bati_non_verifie: 'Bâti existant', perimetre_attente: "Périmètre d'attente de projet (PAPAG)" };
+    for (const a of alertes) nonResolues.push({ sujet: sujetAlerte[a.code], raison: a.message, page: null, article: null, extrait: null });
+  }
+
   // ── Enveloppe ──
-  const enveloppe = regles.length ? calculerEnveloppe({ regles, surface_m2: e.parcelle?.surface_m2 ?? null, geometrie: e.parcelle?.geometrie ?? null, voirie, gabarit, graphiques: valeursPourCalcul(graphiques), hauteurAuPlan: graphiques.find((g) => g.nature === 'Hauteur reportée au plan' && g.statut === 'au_plan')?.libelle ?? null }) : null;
+  const enveloppe = regles.length ? calculerEnveloppe({ regles, surface_m2: e.parcelle?.surface_m2 ?? null, geometrie: e.parcelle?.geometrie ?? null, voirie, gabarit, graphiques: valeursPourCalcul(graphiques), hauteurAuPlan: graphiques.find((g) => g.nature === 'Hauteur reportée au plan' && g.statut === 'au_plan')?.libelle ?? null, ...(e.urbaChiffres === true ? { arrondiPlafondBas: true } : {}), ...(e.urbaRuptures === true ? { urbaRuptures: true } : {}) }) : null;
 
   // ── Statut global ──
   const insuffisant = regime === 'rnu' || regime === 'carte_communale' || !pret || !regles.some((x) => x.statut !== 'non_reglementee');
@@ -212,6 +250,26 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     procedures, oap: oap.oap, voirie, gabarit, enveloppe_studio: null,
   };
   synthese.enveloppe_studio = enveloppeEchange(synthese);
+  // URBA-CHIFFRES-1 : valeurs chiffrées sourcées (aucun point non résolu ajouté : la synthèse d'URBA-1/2/3 est inchangée).
+  synthese.chiffres = chiffresUrbanisme({
+    regles, non_resolues: nonResolues,
+    pages: pret && regime !== 'rnu' && regime !== 'carte_communale' ? pagesDepuisTexte(r!.texte as string) : [],
+    document: { libelle: regles[0]?.citation.document ?? document.libelle_type, url: document.url_reglement },
+    reglement_non_lu: regime === 'rnu' ? 'commune au RNU' : regime === 'carte_communale' ? 'carte communale' : !pret ? (txt(r?.message) ?? (r ? String(r.statut ?? 'statut inconnu') : 'non interrogé')) : null,
+  });
+  // URBA-RUPTURES-1 : niveaux d'une prescription graphique (« R+2+A ») et alertes de contexte pour le contrôle du gabarit.
+  if (e.urbaRuptures === true) {
+    synthese.alertes = alertes;
+    synthese.chiffres = niveauxDepuisGraphiques(synthese.chiffres, graphiques, document.lien_carte_gpu);
+    const ag = alertesPourGabarit(alertes);
+    if (ag.length) synthese.chiffres = { ...synthese.chiffres, alertes_prealables: ag };
+  }
+  // URBA-RNU-1 (interrupteur COPILOT_URBA_RNU, éteint par défaut) : règles nationales ; secteur de carte communale lu au point si fourni.
+  if (e.urbaRnu === true && (regime === 'rnu' || regime === 'carte_communale')) {
+    const secteurs = Array.isArray(zd.secteurs_cc) ? (zd.secteurs_cc as SecteurCarteCommunale[]) : null;
+    const rnu = syntheseRnu({ regime, idu: e.point.idu, commune: txt(commune.nom), date_consultation: e.dateConsultation, secteurs_cc: secteurs, interrogation_secteur: secteurs ? interrogationDuZonage(zd) : null });   // URBA-SUITE-1 : « parcelle » si gpu-parcelle-v1 l'a lue sur le contour
+    if (rnu) synthese.rnu = rnu;
+  }
   return synthese;
 }
 
@@ -281,6 +339,7 @@ export function documentMarkdown(s: SyntheseUrbanisme): string {
     if (v.hauteur_voie) l.push(`Hauteur relative à la voie : ${v.hauteur_voie.regle} → ${v.hauteur_voie.hauteur_m} m.`);
     if (v.bandes?.length) l.push('', '| Bande | Profondeur | Emprise possible | Hauteur | Niveaux | Source |', '|---|---|---|---|---|---|', ...v.bandes.map((b) => `| ${b.nom} | ${b.profondeur_debut_m}–${b.profondeur_fin_m ?? '…'} m | ${b.aire_m2} m² | ${b.hauteur_max_m ?? 'non lue'} | ${b.niveaux ?? '—'} | ${cellule(b.source)} |`));
   }
+  if (s.rnu) l.push('', documentRnuMarkdown(s.rnu).trimEnd());   // URBA-RNU-1 : seulement si l'interrupteur l'a jointe
   l.push('', '## 6. Points non résolus (à vérifier par un professionnel)', '');
   if (s.non_resolues.length) for (const n of s.non_resolues) l.push(`- **${n.sujet}** : ${n.raison}${n.article ? ` (${n.article}${n.page ? `, p. ${n.page}` : ''})` : n.page ? ` (p. ${n.page})` : ''}`);
   else l.push('Aucun point ouvert repéré par la lecture automatique ; la synthèse reste indicative.');

@@ -107,7 +107,8 @@ export class PortFacturationSupabase implements PortFacturationMission {
     return data;
   }
 
-  private async recharger(): Promise<void> {
+  /** PARCOURS-ASYNC-1 : public (relecture des lignes par la tranche de fond, `_shared/mission-file`). */
+  async recharger(): Promise<void> {
     if (!this.missionId) return;
     const { data, error } = await this.db.from('agent_mission_modules')
       .select('id, module_code, statut, prix_jetons, jetons_debites, jetons_rembourses, resultat_visible_le, raison, regle_le')
@@ -203,6 +204,20 @@ export class PortFacturationSupabase implements PortFacturationMission {
       p_module_id: this.idModule(code), p_issue: issue, p_artefact_ids: ids, p_raison: raison ? raison.slice(0, 1500) : null,
     });
     await this.recharger(); // la cascade des dépendants est faite par la base : on relit toutes les lignes
+    return this.lignes.get(code)!.e;
+  }
+
+  /**
+   * IMAGES-MISSION-1 — module réglé À L'UNITÉ (M14 : vues livrées) : `mission_module_terminer_vues` (migration À DÉCIDER
+   * supabase/migrations_a_decider/20261211120100_images_mission_reglement_par_vue.sql, NON appliquée). Tant qu'elle ne
+   * l'est pas, l'appel échoue AVANT que rien ne soit visible : la tranche arrête le module en panne → remboursé.
+   */
+  async terminerPartiel(code: CodeModule, jetons: number, artefacts: readonly string[], raison: string): Promise<EtatLigne> {
+    const ids = await Promise.all(artefacts.map((a) => uuidArtefact(this.missionId ?? '', code, a)));
+    await this.rpc('mission_module_terminer_vues', {
+      p_module_id: this.idModule(code), p_jetons: jetons, p_artefact_ids: ids, p_raison: raison.slice(0, 1500),
+    });
+    await this.recharger();
     return this.lignes.get(code)!.e;
   }
 

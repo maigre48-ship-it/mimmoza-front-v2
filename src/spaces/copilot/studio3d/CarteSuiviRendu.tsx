@@ -13,7 +13,10 @@
 // =============================================================================
 import { useEffect, useMemo, useState } from 'react';
 import { Clapperboard, ExternalLink, Image as IconeImage, Loader2, Orbit } from 'lucide-react';
-import { lienVisite, lireCauseEchec, phrasesVuesNonProduites, suivreTravail, urlSigneeRendu, type ResultatImage, type TravailStudio } from '@/lib/studio/travaux';
+import { lienVisite, lireCauseEchec, phrasesVuesNonProduites, suivreTravail, urlSigneeRendu, type ResultatFilm, type ResultatImage, type TravailStudio } from '@/lib/studio/travaux';
+// FILM-L5-1 — raccord FILM-WORKER-4K-1 : lien « Télécharger en 4K » signé au clic (interrupteur du site, éteint).
+import { film4kSiteActif, libelleLien4k } from '@/lib/studio/filmSite';
+import { useOuvrir4k } from '../agent/film/useOuvrir4k';
 // VIS-57 — vraie barre de progression (étape, %, temps restant estimé).
 import { BarreProgressionRendu } from './BarreProgressionRendu';
 import { fichiersResultat, SONDAGE_SUIVI_CHAT_MS, vueCarteSuivi, type IndiceSuivi } from './suiviRenduChat';
@@ -109,6 +112,9 @@ export function CarteSuiviRendu({ indice, onSend }: { indice: IndiceSuivi; onSen
   }, [zonesPath, signature]);
 
   const resigner = () => setSignature(n => (n < 1 ? n + 1 : n));
+  // FILM-L5-1 : 4K du film (résultat lu par travauxLogique seulement interrupteur allumé) ; le lecteur reste sur le 1080p.
+  const film4k = film4kSiteActif() && travail?.type === 'film' ? (travail.resultat as ResultatFilm | null) : null;
+  const { etat4k, ouvrir4k } = useOuvrir4k(film4k?.video_4k_path ?? null);
   const Icone = travail?.type === 'film' || indice.type === 'film' ? Clapperboard : travail?.type === 'visite360' || indice.type === 'visite360' ? Orbit : IconeImage;
 
   return (
@@ -154,6 +160,10 @@ export function CarteSuiviRendu({ indice, onSend }: { indice: IndiceSuivi; onSen
       {vue.etat === 'termine' && liens?.genre === 'film' && <div className="mz-suivi-rendu__film">
         <video src={liens.url} poster={liens.affiche ?? undefined} controls playsInline preload="metadata" onError={resigner} />
         <a href={liens.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={13} aria-hidden="true" /> Ouvrir le film</a>
+        {film4k?.video_4k_path && <button type="button" className="mz-suivi-rendu__bouton" style={{ background: 'none', border: 0, padding: 0, marginLeft: 12, cursor: 'pointer', font: 'inherit' }} disabled={etat4k === 'signature'} onClick={ouvrir4k}>
+          <ExternalLink size={13} aria-hidden="true" /> {etat4k === 'signature' ? 'Préparation du lien 4K…' : libelleLien4k(film4k.video_4k_taille_mo)}
+        </button>}
+        {etat4k === 'erreur' && <p className="mz-suivi-rendu__alerte" role="alert">Le fichier 4K n’est pas encore accessible. Réessayez dans un instant.</p>}
       </div>}
       {vue.etat === 'termine' && liens?.genre === 'visite' && <a className="mz-suivi-rendu__bouton" href={liens.url} target="_blank" rel="noopener noreferrer">
         <ExternalLink size={14} aria-hidden="true" /> Ouvrir la visite 360°
