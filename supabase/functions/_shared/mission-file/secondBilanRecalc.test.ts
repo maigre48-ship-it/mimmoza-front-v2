@@ -193,12 +193,12 @@ for (const reponse of ['ecln', 'saisi'] as const) {
     assert.deepEqual(blocs.map((b) => b.type), ['synthese_financiere', 'texte', 'action']);
     const s = blocs[0] as unknown as { titre: string; avertissements: string[] };
     assert.equal(s.titre, TITRE_RECALC);
-    assert.equal(dateRecalcul(new Date(T0 + 120_000).toISOString()), '10/12/2026 à 14:02 UTC');
-    assert.ok(s.avertissements.includes('Recalculé le 10/12/2026 à 14:02 UTC, à la livraison du bilan de M13 (prix de vente connu après la DPGF) ; aucun nouveau débit.'), s.avertissements.join('\n'));
+    assert.equal(dateRecalcul(new Date(T0 + 120_000).toISOString()), '10/12/2026 à 15:02 (heure de Paris)');
+    assert.ok(s.avertissements.includes('Recalculé le 10/12/2026 à 15:02 (heure de Paris), à la livraison du bilan de M13 (prix de vente connu après la DPGF) ; aucun nouveau débit.'), s.avertissements.join('\n'));
     assert.ok(s.avertissements.includes('Le bilan de M13 reste celui de la mission tant que vous ne retenez pas celui-ci.'));
     assert.ok(s.avertissements.some((a) => a.startsWith(`Prix de vente repris de M13 : ${reponse === 'ecln' ? 'ECLN départemental (SDES), millésime ' : 'saisi par l’utilisateur, non vérifié (5 200 €/m² SHAB HT)'}`)), s.avertissements.join('\n'));
     const md = (blocs[1] as { markdown: string }).markdown;
-    assert.match(md, /^### Second bilan \(recalculé\) : avec la DPGF du service moteur\n_Recalculé le 10\/12\/2026 à 14:02 UTC, à la livraison du bilan de M13/);
+    assert.match(md, /^### Second bilan \(recalculé\) : avec la DPGF du service moteur\n_Recalculé le 10\/12\/2026 à 15:02 \(heure de Paris\), à la livraison du bilan de M13/);
     assert.match(md, reponse === 'ecln' ? /\*\*Prix de vente\*\* \(le même que le bilan de M13\) : ECLN départemental \(SDES\)/ : /\*\*Prix de vente\*\* \(le même que le bilan de M13\) : saisi par l’utilisateur, non vérifié : 5 200 €\/m² SHAB HT/);
     const cf = Math.round(m13.charge_fonciere_admissible_eur as number).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
     assert.match(md, new RegExp(`\\| Charge foncière admissible \\| ${cf} € \\| ${cf} € \\|`), 'colonne « Bilan de M13 » = bilan livré par M13');
@@ -275,4 +275,7 @@ test('recalculer : rien si le second bilan était déjà calculé, déjà recalc
   assert.equal(await long.recalculer!({ resultat: refus, travailId: 't', livres: new Map() }), null, 'M13 non livré');
   assert.equal(await long.recalculer!({ resultat: refus, travailId: 't-introuvable', livres: livresM13 }), null, 'travail du moteur introuvable');
   assert.equal(dateRecalcul('pas une date'), 'date non transmise');
+  // DÉCISION ALBÉ 11/12 (D-SBR-4) : heure de Paris, heure d'été comprise.
+  assert.equal(dateRecalcul('2026-07-01T12:05:00.000Z'), '01/07/2026 à 14:05 (heure de Paris)');
+  assert.equal(dateRecalcul('2026-12-31T23:30:00.000Z'), '01/01/2027 à 00:30 (heure de Paris)');
 });

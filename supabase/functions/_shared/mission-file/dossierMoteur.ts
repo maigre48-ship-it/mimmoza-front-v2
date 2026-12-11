@@ -122,12 +122,19 @@ const eur = (v: number) => `${v < 0 ? '−' : ''}${fr0(Math.abs(v))} €`;
 /** Recalcul du second bilan : date (ISO) et module déclencheur, affichés dans le bloc « Second bilan (recalculé) ». */
 export interface RecalculSecondBilan { readonly le: string; readonly declencheur: 'M13' }
 
-/** « 11/12/2026 à 14:02 UTC » (pur ; jamais l'heure locale du serveur). */
+/**
+ * « 11/12/2026 à 15:02 (heure de Paris) » (pur ; fuseau Europe/Paris fixe, heure d'été comprise, jamais l'heure locale du
+ * serveur). DÉCISION ALBÉ 11/12 (D-SBR-4) : heure de Paris au lieu de l'UTC (produit français).
+ */
+const FORMAT_DATE_PARIS = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
 export function dateRecalcul(iso: string): string {
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return 'date non transmise';
-  const z = (n: number) => String(n).padStart(2, '0');
-  return `${z(d.getUTCDate())}/${z(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} à ${z(d.getUTCHours())}:${z(d.getUTCMinutes())} UTC`;
+  const p: Record<string, string> = {};
+  for (const x of FORMAT_DATE_PARIS.formatToParts(d)) p[x.type] = x.value;
+  return `${p.day}/${p.month}/${p.year} à ${p.hour}:${p.minute} (heure de Paris)`;
 }
 
 /** Blocs du SECOND bilan (DPGF du moteur), avec le bouton « Retenir ce bilan ». Pur. */
