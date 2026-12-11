@@ -1,7 +1,8 @@
 # PARCOURS-INTEGRATION-7 — journal (11/12/2026)
 
-Branche **`parcours-integration-7`** = `parcours-integration-6` (710fe03b) **+ `main` (b82db0de, production)** fusionné
-dedans (et non un rebase de plus de 100 commits) **+ `grille-film-149` (4f2a519f)**. Rien n'est poussé, déployé ni
+Branche **`parcours-integration-7`** = `parcours-integration-6` (710fe03b) **+ `main` (production)** fusionné dedans (et
+non un rebase de plus de 100 commits) **+ `grille-film-149` (4f2a519f)**. `main` a été fusionné deux fois : b82db0de au
+départ, puis **97386647** (poussé par Albé à 20 h 36 pendant l'intégration : Stripe, maquette 3D, Administration › Tarifs). Rien n'est poussé, déployé ni
 appliqué ; aucune base, aucun Stripe, aucun appel à un modèle. **Aucun prix actif n'a changé** : la grille active est la
 grille de production **2026-12-c** (empreinte `a52c885a`), à l'identique. **La grille 2026-12-h reste INACTIVE**
 (`GRILLE_2026_12_H_ACTIVE = false`). Le dossier principal du PC est resté sur `main` ; tout a été fait dans une copie
@@ -21,14 +22,17 @@ grille de production **2026-12-c** (empreinte `a52c885a`), à l'identique. **La 
 | 8 | `9f317cc4` | **DÉCISION ALBÉ 11/12 : film 149 €** — tests de la branche qui figeaient l'ancienne grille active (§ 5) |
 | 9 | `9bf75c82` | ESLint (même assertions) |
 | 10 | `5cd7c3b3` | Nouveau test `pi7-grilles-figees.test.ts` (3 tests ajoutés) |
-| 11 | (ce commit) | ce journal |
+| 11 | `289f4f85` | ce journal (première version) |
+| 12 | `b349ab08` | **Fusion de `main` 97386647** (Stripe : synchronisation des prix, webhook, abonnements Studio / API ; maquette 3D), sans conflit |
+| 13 | `523c37d5` | Retour arrière de h : ne supprime pas h si le journal des synchronisations Stripe y renvoie (§ 4.2) |
+| 14 | (ce commit) | journal mis à jour pour la seconde fusion de `main` |
 
 ## 2. Conflits — AVANT / APRÈS
 
 Règle suivie : **la production fait foi** pour tout ce qui est en ligne (grille 2026-12-c film 149 €, grille dynamique,
 tarifs admin, maquette 3D, vue BIM) ; tout ce qu'apporte le parcours est gardé **derrière ses interrupteurs**.
-Contrôle : pour les 294 fichiers changés par `main` depuis la base commune (4c572b59), `parcours-integration-7` est
-identique à `main` sauf 4 fichiers : `catalogue.ts` et `grille-2026-12-b.ts` (ci-dessous), `copilot-chat/index.ts` et
+Contrôle : pour les 329 fichiers changés par `main` (97386647) depuis la base commune (4c572b59), `parcours-integration-7`
+est identique à `main` sauf 4 fichiers : `catalogue.ts` et `grille-2026-12-b.ts` (ci-dessous), `copilot-chat/index.ts` et
 `PanneauMissions.tsx` (fusion automatique : l'écart avec `main` est exactement l'apport de la branche, 97+/6− et 6+/1−,
 comme entre la base et PI-6). Pour les 282 fichiers de la branche, PI-7 = PI-6 sauf les fichiers listés aux § 2 à 5.
 
@@ -172,7 +176,17 @@ risque tant que ces grilles ne sont pas en base (les devis exigent version **et*
 - si l'administration publie 5 grilles en décembre avant l'activation de h, le numéro 2026-12-h sera pris : la migration
   h le détecte et ne fait rien (§ 4.2). C'est pourquoi la grille M07 a pris un nom hors format (`2026-12-c-m07`).
 
-### 2.3 Fusion de `grille-film-149` (4f2a519f)
+### 2.3 Seconde fusion de `main` (97386647)
+
+Sans conflit, ni textuel ni sémantique : ce commit de main ne touche ni `catalogue.ts`, ni `grilleDynamique.ts`, ni
+`mission.ts`, ni copilot-chat, ni les fichiers du parcours. Il ajoute la synchronisation des prix Stripe à chaque
+publication de grille (`syncStripe.ts`, `admin-tarifs-v1`) et deux migrations à décider, NON appliquées :
+`20261211190000_stripe_synchro_prix.sql` (table `billing_stripe_synchro`, clé étrangère vers les versions de grille :
+raccord au retour arrière de h, § 4.2) et `20261211200000_stripe_service_dedup_familles.sql`. Tests billing, admin,
+Stripe (`stripe-create-checkout`, `stripe-webhook`), mission, goldens, front billing et banc rejoués après cette fusion :
+mêmes résultats (§ 6).
+
+### 2.4 Fusion de `grille-film-149` (4f2a519f)
 
 Sans conflit : `grille-2026-12-h.ts` (M15 à 149 €, `PRIX_PACKS_FILM_149_H`), son test, la migration h et
 `GRILLE-FILM-149-journal.md`. Le commit « DÉCISION ALBÉ 11/12 : film 149 € » de cette branche (b8def23c) est repris tel quel.
@@ -288,8 +302,9 @@ Contrôles finaux ajoutés : M15 = 149 €, film_60s = 149 €, film_sup = 99 �
 de 2026-12-c présentes dans 2026-12-h ; 12 abonnements et paramètres (en plus de : h active, empreinte, 8 packs, modules
 disponibles M01, M03, M04, M05, M06, M07, M13, M14, M15, M17, M18).
 Retour arrière `…160000_grille_unique_2026_12_h_rollback.sql` : réactive **2026-12-c** (AVANT : 2026-12-b) ; ne supprime
-h que si aucune mission, aucun pack de jetons **ni aucune ligne du journal de l'administration** (`billing_grille_journal`,
-clé étrangère « restrict ») n'y renvoie. Aucun solde touché.
+h que si aucune mission, aucun pack de jetons, **aucune ligne du journal de l'administration** (`billing_grille_journal`)
+**ni du journal des synchronisations Stripe** (`billing_stripe_synchro`, lue seulement si la table existe) n'y renvoie
+(clés étrangères « restrict »). Aucun solde touché.
 
 ### 4.3 Activation et grille dynamique (Administration › Tarifs) — vérifié par simulation
 
@@ -323,6 +338,9 @@ Mesuré sur PI-7 (copie du code avec la constante à true, aucune base) :
    est de le changer dans h (`PRIX_PACKS_FILM_149_H`, ou le code de la production) puis de régénérer.
 5. Activer h ouvre aussi la vente des images (M14 « disponible ») : le verrou de `commande-image-v1` suit la grille en
    vigueur (AUDIT-MODULES-2 § 2).
+6. Stripe (main 97386647) : la synchronisation des prix Stripe part d'une publication depuis l'administration, pas d'une
+   migration. h ne change ni les abonnements ni les packs de jetons (ceux de 2026-12-c) : rien à resynchroniser ; au
+   besoin, bouton « Resynchroniser Stripe » de l'administration.
 
 ## 5. Commit « DÉCISION ALBÉ 11/12 : film 149 € » — assertions de la BRANCHE qui cèdent
 
@@ -371,6 +389,12 @@ Chaque échec restant a été **rejoué sur `main`** (copie b82db0de, mêmes con
 | `_shared/*` hors billing / mission (89 fichiers, dont 20 d'urbanisme) | 594 : 592 ok | 2 (identiques sur main) |
 | Autres fonctions (48 fichiers) | 259 : 254 ok | 5 (identiques sur main) |
 | **Front** `src/**` + `middleware` (287 fichiers, esbuild Linux 0.28.2 téléchargé dans `/tmp` : celui du `node_modules` monté est Windows) | ≈ 1 930 tests | 11 fichiers (maquette 3D, couverture, visite de démonstration, catalogue extérieur) : `public/` n'est pas copié dans la copie `/tmp` (ENOENT) — **mêmes 11 sur main**. Tous les tests front de la branche passent (`configM07Front1` 6, `configurateur`, `filmL51Front`, `filmPontAtelierFront`, `imagesMissionFront`, `parcoursAffichage1`, `pi5VersionImagesFront`, `pi6VersionM07Front` : 27) |
+
+**Après la seconde fusion de `main` (97386647)**, rejoué sur `523c37d5` : billing + `admin-tarifs-v1` +
+`stripe-create-checkout` + `stripe-webhook` + `mission-carte` + `mission-file` (dont les trois éteints) : 245 tests, 239 ok,
+5 sautés, 1 échec (le même `grille-2026-12-b`, identique sur main) ; `copilot-chat/*.test.ts` + agent mission / parcours
+(hors fichiers SQL) : 506 tests, 502 ok, 4 sautés, **0 échec** ; front `src/lib/billing/*` + configurateurs : 37 tests,
+36 ok, 1 sauté, **0 échec** ; banc : mêmes scores, 21/21.
 
 ### 6.3 Taille, tsc, ESLint
 
@@ -436,7 +460,7 @@ Remplace les listes de PI-5 § 8, PI-5B § 7 et PI-6 § 8. Tous les interrupteur
 exacte indiquée les allume. Préproduction d'abord, **un par un**. Mise en production : autre conversation. Retour :
 `supabase secrets unset <NOM>` et le retour arrière de chaque migration.
 
-### 9.1 Déjà en ligne (production = `main` / `origin/main` b82db0de ; registre `MIGRATIONS-APPLIQUEES.md`)
+### 9.1 Déjà en ligne (production = `main` / `origin/main` 97386647 ; registre `MIGRATIONS-APPLIQUEES.md`)
 
 - **Grille 2026-12-c ACTIVE** (empreinte `a52c885a`, 63 lignes) : film M15 149 €, film_60s 149 €, film_sup 99 €,
   pack_lancement 2 049 €, Commercialisation 2 129 € ; migrations `20261211145000_tarifs_admin.sql` et
@@ -446,8 +470,9 @@ exacte indiquée les allume. Préproduction d'abord, **un par un**. Mise en prod
 - **Maquette 3D** façon Bayut, pose sur parcelle, export Unreal, **vue BIM** : migrations `20261211120000_maquettes_bucket.sql`
   et `20261211140000_maquettes_3d_amenagement.sql` appliquées.
 - Fonctions déployées le 11/12 (13 h 14 – 14 h 15) : admin-tarifs-v1, copilot-chat, commande-image-v1, facade-ai-render,
-  studio-ai, export-report-v1, rendu-travaux-v1, stream-estate-ingest-v1. Les 3 commits de main postérieurs (maquette 3D,
-  site) : déploiement du site non vérifié ici.
+  studio-ai, export-report-v1, rendu-travaux-v1, stream-estate-ingest-v1. Les commits de main postérieurs (maquette 3D,
+  Stripe, 97386647) : déploiement non vérifié ici. Stripe n'est pas en production (`stripe-webhook` jamais déployée) ;
+  migrations de main à décider : `20261211190000_stripe_synchro_prix`, `20261211200000_stripe_service_dedup_familles`.
 - Interrupteurs actifs (AUDIT-MODULES-2) : `COPILOT_MISSION_CARTE`, `COPILOT_MIMMO_BIM17`, `COPILOT_SYNTHESE_URBANISME`.
 
 ### 9.2 Reste à faire, dans l'ordre
@@ -496,7 +521,7 @@ Le dossier principal reste sur `main` ; tout se fait dans un worktree `C:\Users\
 
 ```powershell
 cd C:\Users\maigr\Dev\mimmoza-front-v2
-git log --oneline -12 parcours-integration-7
+git log --oneline -16 parcours-integration-7
 git -c core.autocrlf=false worktree add --detach C:\Users\maigr\Dev\_wt-pi7 parcours-integration-7
 cmd /c mklink /J C:\Users\maigr\Dev\_wt-pi7\node_modules C:\Users\maigr\Dev\mimmoza-front-v2\node_modules
 cd C:\Users\maigr\Dev\_wt-pi7
@@ -549,15 +574,18 @@ rien ; banc 45 / 67,95 et 22 / 28,11, `# pass 21` ; la dernière commande affich
 
 ```
 Contexte : Mimmoza (SaaS PropTech), dépôt mimmoza-front-v2. Branche parcours-integration-7 = parcours-integration-6
-(710fe03b, parcours « dossier complet », 104 commits) + main (b82db0de, production : grille 2026-12-c film 149 €, grille
-dynamique / Administration › Tarifs, maquette 3D, vue BIM) fusionné dedans + grille-film-149 (4f2a519f). Rien poussé,
+(710fe03b, parcours « dossier complet », 104 commits) + main (production : b82db0de puis 97386647 — grille 2026-12-c
+film 149 €, grille dynamique / Administration › Tarifs, maquette 3D, vue BIM, synchronisation Stripe) fusionné dedans
++ grille-film-149 (4f2a519f). Rien poussé,
 déployé ni appliqué. Grille active = production 2026-12-c (a52c885a), inchangée. GRILLE_2026_12_H_ACTIVE = false.
 
 Commits : 60a248d2 fusion main (1 conflit : catalogue.ts) ; dde2d95c fusion grille-film-149 ; 757a7627 configurateur →
 actes/abonnements/paramètres au devis ; 38ce5e5b grille M07 renommée 2026-12-c → 2026-12-c-m07 ; 81754951 grille h
 refondée sur 2026-12-c (migration 20261211160000, empreinte 50943552) ; 22d581d2 blocs.ts accepte « 2026-12-c-m07 » ;
 ad3d226d CORRECTIF PRODUCTION démo du configurateur (2026-12-b → 2026-12-c, à reporter sur main) ; 9f317cc4 « DÉCISION
-ALBÉ 11/12 : film 149 € » (tests de la branche) ; 9bf75c82 ESLint ; 5cd7c3b3 test pi7-grilles-figees ; puis le journal.
+ALBÉ 11/12 : film 149 € » (tests de la branche) ; 9bf75c82 ESLint ; 5cd7c3b3 test pi7-grilles-figees ; 289f4f85 journal ;
+b349ab08 fusion de main 97386647 (sans conflit) ; 523c37d5 retour arrière de h tient compte de billing_stripe_synchro ;
+puis le journal mis à jour.
 
 Résolutions clés (supabase/functions/_shared/billing/catalogue.ts) :
 - VERSION_GRILLE : `export let` (main) = H ? '2026-12-h' : D ? '2026-12-d' : '2026-12-c' ; definirVersionGrille gardé.
@@ -574,7 +602,8 @@ Résolutions clés (supabase/functions/_shared/billing/catalogue.ts) :
   « Maquette 3D et volumétrie », mention partout, M07/M14/M15 disponibles. Empreinte 50943552, 67 lignes.
 - Migration h : supabase/migrations_a_decider/20261211160000_grille_unique_2026_12_h.sql (ex-20261211120000, horodatage
   pris par maquettes_bucket) ; préalables : tarifs_admin appliquée, active = 2026-12-c / a52c885a, numéro h libre ;
-  retour arrière → réactive 2026-12-c. Générateur : supabase/scripts/grille_h_generer.ts.
+  retour arrière → réactive 2026-12-c (ne supprime pas h si billing_grille_journal ou billing_stripe_synchro y renvoie).
+  Générateur : supabase/scripts/grille_h_generer.ts.
 - configurateur.ts : catalogue du devis = { modules, packs, version, actes, abonnements, parametres } de la grille.
 - conversation/blocs.ts : versionGrille /^\d{4}-\d{2}-[a-z](?:-[a-z0-9]{1,8})?$/.
 
