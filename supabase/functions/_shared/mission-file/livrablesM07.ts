@@ -265,8 +265,34 @@ export function filtrerResultatM07(res: ResultatModule, a: AchatsM07, grille: Gr
   };
 }
 
-/** Exécutant long M07 filtré à la sortie (interrupteur ; éteint : MÊME objet). `achete` lu au moment de finaliser. */
+/**
+ * Complément montré APRÈS la livraison (blocs + données ajoutées), filtré SANS nouvelle proposition d'achat (elles ont
+ * été montrées à la livraison) ni clé `livrables_m07`. Forme attendue : `ComplementRecalcule` de SECOND-BILAN-RECALC-1
+ * (branche non fusionnée ici) ; toute autre valeur est rendue telle quelle.
+ */
+export function filtrerComplementM07<C>(c: C, a: AchatsM07): C {
+  if (!c || typeof c !== 'object' || !Array.isArray((c as { blocs?: unknown }).blocs)) return c;
+  if (LIVRABLES_M07.every((l) => a[l])) return c;
+  const x = c as unknown as { blocs: Bloc[]; donnees?: unknown };
+  const retire = new Set<LivrableM07>();
+  return {
+    ...c,
+    blocs: x.blocs.map((b) => filtrerBloc(b, a, retire)).filter((b): b is Bloc => b !== null),
+    ...(x.donnees && typeof x.donnees === 'object' ? { donnees: filtrerDonnee(x.donnees, a, retire) } : {}),
+  } as C;
+}
+
+/**
+ * Exécutant long M07 filtré à la sortie (interrupteur ; éteint : MÊME objet). `achete` lu au moment de finaliser.
+ * `recalculer` (méthode facultative ajoutée par SECOND-BILAN-RECALC-1, absente de cette base) est filtrée aussi si elle
+ * existe : le second bilan recalculé ne doit pas réintroduire le détail de la DPGF, ni plans, ni IFC.
+ */
 export function livrablesM07Filtres(ex: ExecuteurLong, lire: (k: string) => string | undefined, achete: (c: CodeModule) => boolean): ExecuteurLong {
   if (!m07LivrablesAchetesActif(lire)) return ex;
-  return { ...ex, finaliser: async (r, c) => filtrerResultatM07(await ex.finaliser(r, c), achatsM07(achete)) };
+  const out: ExecuteurLong = { ...ex, finaliser: async (r, c) => filtrerResultatM07(await ex.finaliser(r, c), achatsM07(achete)) };
+  const recalculer = (ex as { recalculer?: (...args: unknown[]) => Promise<unknown> }).recalculer;
+  if (typeof recalculer === 'function') {
+    Object.assign(out, { recalculer: async (...args: unknown[]) => filtrerComplementM07(await recalculer.apply(ex, args), achatsM07(achete)) });
+  }
+  return out;
 }

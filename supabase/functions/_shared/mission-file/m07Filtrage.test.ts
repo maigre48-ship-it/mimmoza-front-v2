@@ -15,6 +15,7 @@ import {
 } from './__outils__/instantaneM07Filtrage.ts';
 import {
   INTERRUPTEUR_M07_LIVRABLES_ACHETES, MENTION_DETAIL_DPGF, achatsM07, acheteDansDevis, acheteSurPort, filtrerResultatM07,
+  filtrerComplementM07,
   filtrerTexteM07, livrablesM07Filtres, offreLivrable,
 } from './livrablesM07.ts';
 import type { ExecuteurLong } from './tranche.ts';
@@ -209,4 +210,25 @@ test('contexte du modèle : intitulé du travail « dossier projet » neutre all
   assert.doesNotMatch(on, /\(maquette, plans, IFC, DPGF\)/);
   const source = readFileSync(new URL('../../copilot-chat/index.ts', import.meta.url), 'utf8');
   assert.match(source, /m07LivrablesAchetesActif\(\(k\) => Deno\.env\.get\(k\)\) \? blocSuiviMoteur\(travaux, \{ livrablesAchetes: true \}\) : blocSuiviMoteur\(travaux\)/);
+});
+
+test('second bilan RECALCULÉ (méthode `recalculer` de SECOND-BILAN-RECALC-1, si présente) : filtré aussi, sans nouvelle proposition', async () => {
+  const off = await chaineM07({ lire: ETEINT, resultat: moteurAvecLotsSynthetiques() });
+  const blocs = blocsM07(off);
+  const complement = { blocs, donnees: { second_bilan_recalcule: { lots: 18, resume: 'IFC 4 relu valide, plans PDF + DXF, DPGF 18 lots (total)' } }, le: '2026-12-11T10:00:00.000Z', declencheur: 'M13', journal: 'x' };
+  const ex = {
+    enfiler: () => Promise.resolve({ travailId: 't' }), lire: () => Promise.resolve(null), finaliser: () => Promise.resolve({ blocs: [], artefacts: ['a'] }),
+    recalculer: () => Promise.resolve(complement),
+  } as unknown as ExecuteurLong;
+  assert.equal(livrablesM07Filtres(ex, ETEINT, () => false), ex, 'éteint : même objet, recalcul inchangé');
+  const f = livrablesM07Filtres(ex, ALLUME, () => false) as unknown as { recalculer: () => Promise<typeof complement> };
+  const c = await f.recalculer();
+  assert.equal(c.le, complement.le);
+  assert.equal(c.declencheur, 'M13');
+  const vis = jsonDe(c);
+  assert.doesNotMatch(vis, /Lot \d{2} — |18 lots|IFC|plans PDF|DXF/);
+  assert.ok(!vis.includes('non compris dans votre commande'), 'pas de nouvelle proposition');
+  assert.ok(!('livrables_m07' in c.donnees));
+  assert.equal(filtrerComplementM07(null, achatsM07(() => false)), null);
+  assert.equal(filtrerComplementM07(complement, achatsM07(() => true)), complement);
 });
