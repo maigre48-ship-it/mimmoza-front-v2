@@ -40,8 +40,14 @@ const SECRET_FOND_MIN = 32;
 export function vuesProposeesImages(): VueImageDevis[] {
   return catalogueVues().filter(vueCochable).map((v) => ({ id: v.id, libelle: v.libelle, ...(v.condition ? { condition: v.condition } : {}) }));
 }
-/** Vue cochée par défaut : la première du catalogue (3/4 gauche, la vue par défaut d'une image du Studio). Une seule : le prix est par vue. */
+/**
+ * Vue cochée par défaut : la 3/4 gauche SEULE (la vue par défaut d'une image du Studio). Une seule : le prix est par vue.
+ * DÉCISION ALBÉ 11/12 (D-IM-4) : 3/4 gauche nommée explicitement (plus de dépendance à l'ordre du catalogue) ; si elle
+ * n'est pas proposée, la première vue proposée.
+ */
+export const VUE_IMAGES_PAR_DEFAUT = 'trois_quarts_gauche';
 export function vuesDefautImages(proposees: readonly VueImageDevis[] = vuesProposeesImages()): string[] {
+  if (proposees.some((v) => v.id === VUE_IMAGES_PAR_DEFAUT)) return [VUE_IMAGES_PAR_DEFAUT];
   return proposees.length ? [proposees[0].id] : [];
 }
 

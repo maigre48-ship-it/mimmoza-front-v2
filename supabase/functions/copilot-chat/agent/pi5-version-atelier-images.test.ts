@@ -17,7 +17,7 @@ import type { ConceptionFilmee, PortStudioServeur } from '../../_shared/rendu/fi
 import { executerOutilMissionCarte, type DependancesMissionCarte, type ModeReelMissionCarte } from './mission-carte.ts';
 import { avecMissionM07 } from './mission-m07.ts';
 import { avecMissionFilm } from './mission-film.ts';
-import { avecMissionImages } from './mission-images.ts';
+import { VUE_IMAGES_PAR_DEFAUT, avecMissionImages, vuesDefautImages, vuesProposeesImages } from './mission-images.ts';
 
 const T0 = Date.UTC(2026, 11, 11, 16, 0, 0);
 const U = '00000000-0000-4000-8000-0000000005a1';
@@ -133,4 +133,14 @@ test('validation M14 : la version choisie est posée dans images_vues ; non choi
   const l2: Lance[] = [];
   await executerOutilMissionCarte({ operation: 'valider' }, { mission_carte_action: validation() }, complet(deps(l2)));
   assert.deepEqual(l2[0].saisies.images_vues, { vues: ['trois_quarts_gauche'] });
+});
+
+test('DÉCISION ALBÉ 11/12 (D-IM-4) : vue proposée par défaut au devis de M14 = 3/4 gauche SEULE, quel que soit l’ordre du catalogue', async () => {
+  const p = vuesProposeesImages();
+  assert.deepEqual(vuesDefautImages(p), [VUE_IMAGES_PAR_DEFAUT]);
+  assert.deepEqual(vuesDefautImages([...p].reverse()), ['trois_quarts_gauche']);
+  assert.deepEqual(vuesDefautImages(p.filter((v) => v.id !== 'trois_quarts_gauche')).length, 1);
+  assert.deepEqual(vuesDefautImages([]), []);
+  const s = await executerOutilMissionCarte({ operation: 'devis', modules: ['M07', 'M14'] }, {}, complet(deps([])));
+  assert.deepEqual(blocDe(s).vuesImagesDefaut, ['trois_quarts_gauche']);
 });
