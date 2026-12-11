@@ -421,7 +421,24 @@ async function executerReel(
     // IMAGES-MISSION-1 : M14 au devis → vues choisies OBLIGATOIRES, relues parmi celles proposées ; refusé AVANT toute
     // réservation (rien n'est lancé ni débité). `reel.images` absent (interrupteur éteint) : aucun changement.
     if (reel.images && devis.lignes.some((l) => l.code === CODE_M14)) {
-      const choix = choixVuesImages(reel.images.vues, validation);
+      // DÉCISION ALBÉ 11/12 (D-FPA-3) : quand le projet a des versions de l'Atelier (source branchée, au moins une), la version
+      // choisie au devis est OBLIGATOIRE pour M14 aussi, relue parmi celles du projet MAINTENANT ; c'est la MÊME clé que
+      // celle du film (un seul choix par mission). Sans version (source absente ou liste vide) : règle d'avant.
+      let versionImages: VersionAtelier | null = null;
+      if (versionsFilm?.length) {
+        const raisonV = !validation.versionAtelier
+          ? 'Les images (M14) demandent de choisir la version de l’Atelier 3D à rendre dans le configurateur avant de valider.'
+          : !(versionImages = choisirVersionAtelier(versionsFilm, validation.versionAtelier))
+            ? 'La version de l’Atelier 3D choisie n’est pas (ou plus) une version enregistrée de ce projet.' : null;
+        if (raisonV) {
+          const bloc = await nouveau('Nouveau devis');
+          return {
+            status: 'error', source: SOURCE_REEL, message: `${raisonV} Rien n’est lancé ni débité. Un nouveau configurateur est affiché : demande à l’utilisateur de choisir la version de l’Atelier 3D à rendre puis de valider.`,
+            data: { kind: 'mission_carte_v1', operation, simulation: false, refus: raisonV, mimmoza_blocs: message([bloc], o.projetId) },
+          };
+        }
+      }
+      const choix = choixVuesImages(reel.images.vues, validation, versionImages ? { conceptionId: versionImages.conceptionId, n: versionImages.n } : null);
       if (!choix.ok) {
         const bloc = await nouveau('Nouveau devis');
         return {
@@ -498,7 +515,12 @@ async function avecScenariosFilm(reel: ModeReelMissionCarte, bloc: BlocConfigura
  * version, que le bloc est dans la grille du film (2026-12-f) et que M15 y est vendable. Sinon : bloc rendu tel quel.
  */
 function avecVersionsAtelier(versions: readonly VersionAtelier[] | null | undefined, bloc: BlocConfigurateurMission): BlocConfigurateurMission {
-  if (!versions?.length || bloc.versionGrille !== VERSION_GRILLE_FILM || (bloc.impossibles ?? []).some((i) => i.code === CODE_M15)) return bloc;
+  // DÉCISION ALBÉ 11/12 (D-FPA-3) : aussi dans la grille des images (2026-12-g) quand M14 y est vendable — la même version
+  // sert à M14 et à M15. Grille du film : condition d'avant, inchangée.
+  const vendable = (code: string) => !(bloc.impossibles ?? []).some((i) => i.code === code);
+  const film = bloc.versionGrille === VERSION_GRILLE_FILM && vendable(CODE_M15);
+  const images = bloc.versionGrille === VERSION_GRILLE_IMAGES && vendable(CODE_M14);
+  if (!versions?.length || !(film || images)) return bloc;
   const l = versionsAtelierDevis(versions);
   return { ...bloc, versionsAtelier: l, versionAtelierDefaut: l[0].cle };
 }
@@ -508,6 +530,11 @@ function noteVersionAtelier(bloc: BlocConfigurateurMission): string {
   const l = bloc.versionsAtelier;
   if (!l?.length) return '';
   const defaut = l.find((v) => v.cle === bloc.versionAtelierDefaut) ?? l[0];
+  // DÉCISION ALBÉ 11/12 (D-FPA-3) : bloc de la grille des images → consigne pour M14 (grille du film : texte d'avant).
+  if (bloc.versionGrille === VERSION_GRILLE_IMAGES) {
+    return `Images (M14) : le CHOIX DE LA VERSION DE L’ATELIER 3D à rendre est OBLIGATOIRE dans le configurateur (${l.length} version(s) enregistrée(s), ` +
+      `« ${defaut.libelle} » par défaut, la plus récente) ; les images rendent exactement cette version. N’invente aucune autre version. `;
+  }
   return `Film (M15) : le CHOIX DE LA VERSION DE L’ATELIER 3D à filmer est OBLIGATOIRE dans le configurateur (${l.length} version(s) enregistrée(s), ` +
     `« ${defaut.libelle} » par défaut, la plus récente) ; le film filme exactement cette version. N’invente aucune autre version. `;
 }

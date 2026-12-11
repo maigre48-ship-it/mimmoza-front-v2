@@ -60,7 +60,11 @@ export function cheminDuClientImages(chemin: unknown, userId: string): chemin is
   return typeof chemin === 'string' && chemin.startsWith(`${userId}/`) && !chemin.includes('..') && chemin.length <= 400;
 }
 
-export interface ChoixImages { readonly vues: VueCatalogue[]; readonly conceptionId: string | null }
+export interface ChoixImages {
+  readonly vues: VueCatalogue[]; readonly conceptionId: string | null;
+  /** DÉCISION ALBÉ 11/12 (D-FPA-3) : version de l'Atelier 3D choisie au devis (null : règle d'avant, dernière version). */
+  readonly versionN: number | null;
+}
 
 /** Vues choisies au devis : 1 à 6 vues « cochables » du catalogue, sans doublon, rendues dans l'ordre du catalogue. Pur. */
 export function vuesChoisiesNettes(v: unknown, dispo: readonly VueCatalogue[] = vuesDisponibles()): { ok: true; vues: VueCatalogue[] } | { ok: false; raison: string } {
@@ -80,12 +84,22 @@ export function lireChoixImages(saisies: Readonly<Record<string, unknown>> | und
   if (!v.ok) return v;
   const c = brut.conception_id;
   if (c !== undefined && c !== null && !(typeof c === 'string' && RE_UUID.test(c))) return { ok: false, raison: 'maquette du devis : identifiant de conception invalide' };
-  return { ok: true, choix: { vues: v.vues, conceptionId: typeof c === 'string' ? c : null } };
+  // DÉCISION ALBÉ 11/12 (D-FPA-3) : version de l'Atelier choisie au devis, lue comme `lireChoixFilm` (absente : comportement
+  // d'avant, à l'identique) ; présente → entier 1..999 999 ET conception présente.
+  const n = brut.version_n;
+  if (n !== undefined && n !== null && !(Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 999_999 && typeof c === 'string')) {
+    return { ok: false, raison: 'maquette du devis : version de l’Atelier 3D invalide' };
+  }
+  return { ok: true, choix: { vues: v.vues, conceptionId: typeof c === 'string' ? c : null, versionN: typeof n === 'number' ? n : null } };
 }
 
 /** Saisie `images_vues` de la mission (posée par l'outil `mission_carte` à la validation). */
-export function saisieDesVues(vues: readonly string[], conceptionId?: string | null): Record<string, unknown> {
-  return { [CLE_SAISIE_IMAGES]: { vues: [...vues], ...(conceptionId ? { conception_id: conceptionId } : {}) } };
+export function saisieDesVues(vues: readonly string[], conceptionId?: string | null, versionN?: number | null): Record<string, unknown> {
+  return { [CLE_SAISIE_IMAGES]: {
+    vues: [...vues], ...(conceptionId ? { conception_id: conceptionId } : {}),
+    // DÉCISION ALBÉ 11/12 (D-FPA-3) : même { conception_id, version_n } que `film_scenario` quand la version est choisie au devis.
+    ...(conceptionId && versionN ? { version_n: versionN } : {}),
+  } };
 }
 
 /**
@@ -98,13 +112,16 @@ export const prealableImages: Prealable = ({ ligne, saisies }) => {
   if (l.choix.vues.length !== ligne.quantite) {
     return Promise.reject(new PanneModule(`préalable de M14 : ${l.choix.vues.length} vue(s) choisie(s) pour ${ligne.quantite} vue(s) au devis`));
   }
-  return Promise.resolve({ images: { vues: l.choix.vues, conception_id: l.choix.conceptionId } });
+  return Promise.resolve({ images: {
+    vues: l.choix.vues, conception_id: l.choix.conceptionId,
+    ...(l.choix.versionN !== null ? { version_n: l.choix.versionN } : {}),
+  } });
 };
 
 const choixDuContexte = (c: ContexteExecution): ChoixImages | null => {
   const f = c.prealable?.images;
   if (!estObj(f)) return null;
-  const l = lireChoixImages({ [CLE_SAISIE_IMAGES]: { vues: f.vues, conception_id: f.conception_id } });
+  const l = lireChoixImages({ [CLE_SAISIE_IMAGES]: { vues: f.vues, conception_id: f.conception_id, ...(f.version_n !== undefined ? { version_n: f.version_n } : {}) } });
   return l.ok ? l.choix : null;
 };
 
@@ -210,6 +227,13 @@ async function conceptionARendre(a: { db: ClientMissionCarte; identite: Identite
   return version;
 }
 
+/** DÉCISION ALBÉ 11/12 (D-FPA-3) : la version de l'Atelier choisie au devis, et elle seule (même règle que filmMission.ts). */
+async function versionEnregistree(port: PortStudioServeur, conceptionId: string, n: number): Promise<ConceptionFilmee> {
+  const choisie = port.versionEnregistree ? await port.versionEnregistree(conceptionId, n) : null;
+  if (!choisie) throw new PanneModule(`la version ${n} de l’Atelier 3D choisie au devis est introuvable chez le propriétaire : aucune image n’est rendue`);
+  return choisie;
+}
+
 /** Exécutant long M14. Le port de la file est celui du serveur, au nom de l'identité de mission. */
 export function executeurImages(a: {
   readonly db: ClientMissionCarte; readonly identite: IdentiteMission; readonly port?: PortStudioServeur;
@@ -223,7 +247,11 @@ export function executeurImages(a: {
       const choix = choixDuContexte(c);
       if (!choix) throw new PanneModule('vues du devis non transmises à l’exécutant des images');
       if (!port.deposerImages) throw new PanneModule('dépôt des images indisponible sur ce serveur');
-      const version = await conceptionARendre({ db: a.db, identite: a.identite, port }, choix.conceptionId);
+      // DÉCISION ALBÉ 11/12 (D-FPA-3, raccord FILM-PONT-ATELIER-1) : version choisie au devis → `versionEnregistree`
+      // (relue chez le propriétaire ; introuvable → panne motivée, JAMAIS une autre version) ; sinon règle d'avant.
+      const version = choix.versionN !== null && choix.conceptionId
+        ? await versionEnregistree(port, choix.conceptionId, choix.versionN)
+        : await conceptionARendre({ db: a.db, identite: a.identite, port }, choix.conceptionId);
       const r = await port.deposerImages({ conception: version, options: optionsImagesMission(choix.vues), cle, titre: `Images du projet — ${choix.vues.length} vue(s)` });
       return { travailId: r.job.id };
     },

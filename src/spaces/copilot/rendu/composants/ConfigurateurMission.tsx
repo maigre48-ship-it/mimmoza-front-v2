@@ -91,6 +91,8 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   const versionRequise = versionAtelierRequise(selection, bloc);
   const versionChoisie = versionRequise ? bloc.versionsAtelier?.find((v) => v.cle === versionAtelier) ?? null : null;
   const defautVersion = versionAtelierParDefaut(bloc);
+  // DÉCISION ALBÉ 11/12 (D-FPA-3) : une seule version pour M14 et M15 ; textes du film inchangés quand M15 est coché.
+  const versionFilmee = selection.includes('M15');
   const peutValider = aJour && !!ctx.envoyer && devis.lignes.length > 0 && devis.erreurs.length === 0 && (!filmRequis || scenarioChoisi !== null)
     && (!versionRequise || versionChoisie !== null) && vuesOk;
 
@@ -194,7 +196,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
 
       {versionRequise && (
         <fieldset className="mzr-config__groupe mzr-config__versions" disabled={lectureSeule}>
-          <legend className="mzr-sous-titre">Version de l’Atelier 3D à filmer (obligatoire)</legend>
+          <legend className="mzr-sous-titre">{versionFilmee ? 'Version de l’Atelier 3D à filmer (obligatoire)' : 'Version de l’Atelier 3D à rendre en images (obligatoire)'}</legend>
           <ul className="mzr-config__liste">
             {bloc.versionsAtelier!.map((v) => {
               const idV = `${id}-version-${v.cle}`;
@@ -208,7 +210,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
               );
             })}
           </ul>
-          {!versionChoisie && <p className="mzr-config__alerte" role="alert">Choisissez la version de l’Atelier 3D à filmer pour pouvoir valider la mission.</p>}
+          {!versionChoisie && <p className="mzr-config__alerte" role="alert">{versionFilmee ? 'Choisissez la version de l’Atelier 3D à filmer pour pouvoir valider la mission.' : 'Choisissez la version de l’Atelier 3D à rendre en images pour pouvoir valider la mission.'}</p>}
         </fieldset>
       )}
 
@@ -261,7 +263,9 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
           <ul className="mzr-config__recap">
             {devis.lignes.map((l) => <li key={l.code}>{libelleModule(l.code)} — {l.prix_jetons === 0 ? 'inclus' : jetons(l.prix_jetons)}</li>)}
           </ul>
-          {versionChoisie && <p className="mzr-texte">Maquette filmée : {versionChoisie.libelle} (version enregistrée dans l’Atelier 3D ; une version enregistrée plus tard ne sera pas filmée).</p>}
+          {versionChoisie && (versionFilmee
+            ? <p className="mzr-texte">Maquette filmée : {versionChoisie.libelle} (version enregistrée dans l’Atelier 3D ; une version enregistrée plus tard ne sera pas filmée).</p>
+            : <p className="mzr-texte">Maquette rendue en images : {versionChoisie.libelle} (version enregistrée dans l’Atelier 3D ; une version enregistrée plus tard ne sera pas rendue).</p>)}
           {scenarioChoisi && <p className="mzr-texte">Scénario du film : « {scenarioChoisi.titre} » ({scenarioChoisi.dureeS} s). Film final livré en MP4 1080p (la 4K s’y ajoute seulement si la machine de rendu la produit), rendu sur le poste de production : s’il n’est pas livré sous 7 jours, il vous est remboursé.</p>}
           {imagesRequises && vuesImages.length > 0 && <p className="mzr-texte">Images : {vuesImages.length} vue(s) — {(bloc.vuesImages ?? []).filter((v) => vuesImages.includes(v.id)).map((v) => v.libelle).join(', ')}. Rendues en définition finale sur le poste de production (légende « Rendu du projet — non contractuel ») ; seules les vues livrées sont débitées, chaque vue non livrée sous 7 jours vous est remboursée.</p>}
           <p className="mzr-secondaire">{devis.regle_remboursement}</p>

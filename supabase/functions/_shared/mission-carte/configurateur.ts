@@ -123,8 +123,11 @@ export function empreinteScenarioNette(v: unknown): string | undefined {
  * Oui quand M15 est coché ET que le bloc propose des versions (le serveur ne les envoie qu'interrupteur COPILOT_MISSION_FILM
  * allumé, M15 vendable et au moins une version enregistrée).
  */
+// DÉCISION ALBÉ 11/12 (D-FPA-3) : UNE version de l'Atelier pour M14 et M15 dans une même mission → requise si l'un des deux
+// est coché (le serveur n'envoie des versions que si l'un d'eux est vendable dans la grille du bloc).
+export const MODULES_VERSION_ATELIER: readonly string[] = ['M14', CODE_M15];
 export function versionAtelierRequise(selection: readonly string[], b: Pick<BlocConfigurateurMission, 'versionsAtelier'>): boolean {
-  return selection.includes(CODE_M15) && !!b.versionsAtelier?.length;
+  return MODULES_VERSION_ATELIER.some((c) => selection.includes(c)) && !!b.versionsAtelier?.length;
 }
 /** Version proposée par défaut : celle du bloc si elle est dans la liste, sinon la première (la plus récente), sinon null. */
 export function versionAtelierParDefaut(b: Pick<BlocConfigurateurMission, 'versionsAtelier' | 'versionAtelierDefaut'>): string | null {

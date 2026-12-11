@@ -64,7 +64,11 @@ export function prealablesImages(lire: (k: string) => string | undefined): Parti
  * Vues choisies dans la validation, relues parmi celles que le serveur propose (jamais prises du navigateur sans contrôle) :
  * 1 à 6, sans doublon, toutes proposées. Rend la saisie `images_vues` de la mission.
  */
-export function choixVuesImages(proposees: readonly VueImageDevis[], v: Pick<ValidationMission, 'vuesImages'>): { ok: true; vues: string[]; saisie: Record<string, unknown> } | { ok: false; raison: string } {
+export function choixVuesImages(
+  proposees: readonly VueImageDevis[], v: Pick<ValidationMission, 'vuesImages'>,
+  // DÉCISION ALBÉ 11/12 (D-FPA-3) : version de l'Atelier choisie au devis (la même que celle du film), posée dans la saisie.
+  version?: { readonly conceptionId: string; readonly n: number } | null,
+): { ok: true; vues: string[]; saisie: Record<string, unknown> } | { ok: false; raison: string } {
   if (!v.vuesImages?.length) return { ok: false, raison: 'Les images (M14) demandent de choisir leurs vues dans le configurateur avant de valider.' };
   if (v.vuesImages.length > VUES_MISSION_MAX) return { ok: false, raison: `${VUES_MISSION_MAX} vues au plus par mission.` };
   const ids = proposees.map((p) => p.id);
@@ -72,7 +76,7 @@ export function choixVuesImages(proposees: readonly VueImageDevis[], v: Pick<Val
   if (refusees.length) return { ok: false, raison: `Vue non proposée : ${refusees.join(', ')}. Choisissez parmi les vues du catalogue affichées dans le configurateur.` };
   const n = vuesChoisiesNettes(v.vuesImages);
   if (!n.ok) return { ok: false, raison: `Vues refusées : ${n.raison}.` };
-  return { ok: true, vues: n.vues, saisie: saisieDesVues(n.vues) };
+  return { ok: true, vues: n.vues, saisie: version ? saisieDesVues(n.vues, version.conceptionId, version.n) : saisieDesVues(n.vues) };
 }
 
 /**
