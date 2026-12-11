@@ -14,8 +14,10 @@
 //     fond ; absent → panne motivée AVANT tout dépôt (rien de montré → remboursé).
 //
 //   préalable  scénario du devis lisible (contrat ScenarioFilm v1, empreinte vérifiée) — `prealableFilm`, pur ;
-//   enfiler    maquette à filmer = DERNIÈRE VERSION ENREGISTRÉE de la conception (celle du devis, sinon la conception
-//              fille de la mission écrite par le pont) chez le propriétaire ; options = traduction du scénario (paliers
+//   enfiler    maquette à filmer = VERSION DE L'ATELIER 3D CHOISIE AU DEVIS (FILM-PONT-ATELIER-1, D-FM-2 : saisie
+//              `film_scenario.conception_id` + `version_n`, relue chez le propriétaire, jamais remplacée par une autre) ;
+//              saisie d'avant sans `version_n` : DERNIÈRE VERSION ENREGISTRÉE de la conception (celle du devis, sinon la
+//              conception fille de la mission écrite par le pont) chez le propriétaire ; options = traduction du scénario (paliers
 //              30/60/90 s, VIS-46) + scénario ; dépôt serveur (rendu/fileStudioServeur.ts, identité de mission) ;
 //   lire       état du travail (propriétaire seulement), `maj_le` compris (plafond « sans nouvelles ») ;
 //   finaliser  MP4 FINAL dans le dossier du travail (`<user>/<job>/film.mp4`) → bloc `video` (+ affiche) ; débit UNIQUE
@@ -37,7 +39,10 @@ export const INTERRUPTEUR_MISSION_FILM = 'COPILOT_MISSION_FILM';
 /** Seule la valeur exacte « actif » allume le film en mission. */
 export const missionFilmActive = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_MISSION_FILM) === 'actif';
 export const MODULE_FILM = 'M15' as const;
-/** Saisie de la mission qui porte le choix du devis : `{ empreinte: 'sf1-…', scenario: ScenarioFilm, conception_id?: uuid }`. */
+/**
+ * Saisie de la mission qui porte le choix du devis : `{ empreinte: 'sf1-…', scenario: ScenarioFilm, conception_id?: uuid,
+ * version_n?: entier ≥ 1 }` (FILM-PONT-ATELIER-1 : `version_n` = version de l'Atelier 3D choisie au devis, exige `conception_id`).
+ */
 export const CLE_SAISIE_FILM = 'film_scenario';
 
 const JOUR = 24 * 3600_000;
@@ -59,7 +64,11 @@ export function cheminDuClientFilm(chemin: unknown, userId: string): chemin is s
 }
 const estObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
-export interface ChoixFilm { readonly scenario: ScenarioFilm; readonly empreinte: string; readonly conceptionId: string | null }
+export interface ChoixFilm {
+  readonly scenario: ScenarioFilm; readonly empreinte: string; readonly conceptionId: string | null;
+  /** FILM-PONT-ATELIER-1 : numéro de la version de l'Atelier choisie au devis (null : saisie d'avant, dernière version). */
+  readonly versionN: number | null;
+}
 
 /** Choix du devis lu SANS confiance dans les saisies de la mission. Pur. */
 export function lireChoixFilm(saisies: Readonly<Record<string, unknown>> | undefined): { ok: true; choix: ChoixFilm } | { ok: false; raison: string } {
@@ -72,7 +81,12 @@ export function lireChoixFilm(saisies: Readonly<Record<string, unknown>> | undef
   if (brut.empreinte !== empreinte) return { ok: false, raison: 'scénario du devis : empreinte différente de celle du devis' };
   const c = brut.conception_id;
   if (c !== undefined && c !== null && !(typeof c === 'string' && RE_UUID.test(c))) return { ok: false, raison: 'maquette du devis : identifiant de conception invalide' };
-  return { ok: true, choix: { scenario: v.scenario, empreinte, conceptionId: typeof c === 'string' ? c : null } };
+  // FILM-PONT-ATELIER-1 : version de l'Atelier choisie au devis (absente : comportement d'avant, à l'identique).
+  const n = brut.version_n;
+  if (n !== undefined && n !== null && !(Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 999_999 && typeof c === 'string')) {
+    return { ok: false, raison: 'maquette du devis : version de l’Atelier 3D invalide' };
+  }
+  return { ok: true, choix: { scenario: v.scenario, empreinte, conceptionId: typeof c === 'string' ? c : null, versionN: typeof n === 'number' ? n : null } };
 }
 
 /**
@@ -82,13 +96,16 @@ export function lireChoixFilm(saisies: Readonly<Record<string, unknown>> | undef
 export const prealableFilm: Prealable = ({ saisies }) => {
   const l = lireChoixFilm(saisies);
   if (!l.ok) return Promise.reject(new PanneModule(`préalable de M15 : ${l.raison}`));
-  return Promise.resolve({ film: { scenario: l.choix.scenario, empreinte: l.choix.empreinte, conception_id: l.choix.conceptionId } });
+  return Promise.resolve({ film: {
+    scenario: l.choix.scenario, empreinte: l.choix.empreinte, conception_id: l.choix.conceptionId,
+    ...(l.choix.versionN !== null ? { version_n: l.choix.versionN } : {}),
+  } });
 };
 
 const choixDuContexte = (c: ContexteExecution): ChoixFilm | null => {
   const f = c.prealable?.film;
   if (!estObj(f)) return null;
-  const l = lireChoixFilm({ [CLE_SAISIE_FILM]: { scenario: f.scenario, empreinte: f.empreinte, conception_id: f.conception_id } });
+  const l = lireChoixFilm({ [CLE_SAISIE_FILM]: { scenario: f.scenario, empreinte: f.empreinte, conception_id: f.conception_id, version_n: f.version_n } });
   return l.ok ? l.choix : null;
 };
 
@@ -126,6 +143,15 @@ export function executeurFilm(a: {
       // Maquette à filmer : la conception du devis, sinon celle de la mission (pont), dans sa DERNIÈRE version enregistrée.
       const conceptionId = choix.conceptionId ?? (await lirePont(a.db, a.identite)).conceptionId ?? null;
       if (!conceptionId || !RE_UUID.test(conceptionId)) throw new PanneModule('aucune maquette à filmer : pas de conception rattachée à la mission');
+      // FILM-PONT-ATELIER-1 (D-FM-2) : version CHOISIE au devis, relue chez le propriétaire ; introuvable → panne motivée
+      // (rien de montré → remboursé), JAMAIS remplacée par une autre version.
+      if (choix.versionN !== null) {
+        const choisie = port.versionEnregistree ? await port.versionEnregistree(conceptionId, choix.versionN) : null;
+        if (!choisie) throw new PanneModule(`la version ${choix.versionN} de l’Atelier 3D choisie au devis est introuvable chez le propriétaire : rien n’est filmé`);
+        const options = { ...optionsFilmDepuisScenario(choix.scenario).options, scenario: choix.scenario };
+        const r = await port.deposerFilm({ conception: choisie, options, cle, titre: choix.scenario.titre });
+        return { travailId: r.job.id };
+      }
       const version = await port.derniereVersion(conceptionId);
       if (!version) throw new PanneModule('aucune maquette à filmer : la conception n’a aucune version enregistrée dans l’Atelier 3D');
       const options = { ...optionsFilmDepuisScenario(choix.scenario).options, scenario: choix.scenario };

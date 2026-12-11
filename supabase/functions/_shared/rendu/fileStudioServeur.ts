@@ -69,6 +69,11 @@ export interface DemandeFilmServeur {
 export interface PortStudioServeur {
   /** Dernière version enregistrée d'une conception DU propriétaire (null : aucune). */
   derniereVersion(conceptionId: string): Promise<ConceptionFilmee | null>;
+  /**
+   * FILM-PONT-ATELIER-1 : version enregistrée NUMÉRO `n` d'une conception DU propriétaire (null : absente, modèle
+   * manquant ou hors de son dossier). Sert au film (M15) quand la version est choisie au devis ; réutilisable par M14.
+   */
+  versionEnregistree?(conceptionId: string, n: number): Promise<ConceptionFilmee | null>;
   deposerFilm(d: DemandeFilmServeur): Promise<{ deja: boolean; job: TravailStudioLu }>;
   /** Un travail de CE propriétaire (null s'il n'existe pas ou appartient à un autre). */
   lire(travailId: string): Promise<TravailStudioLu | null>;
@@ -101,6 +106,15 @@ export function portStudioServeur(db: ClientStudioServeur, id: IdentiteMission):
       const l = v.data[0] as { n?: unknown; modele_ref?: unknown };
       const n = Number(l.n);
       return Number.isInteger(n) && n >= 0 && modeleDuProprietaire(l.modele_ref, uid) ? { conception_id: conceptionId, n, modele_ref: l.modele_ref } : null;
+    },
+    async versionEnregistree(conceptionId, n) {
+      if (!identiteValide() || !RE_UUID.test(conceptionId) || !Number.isInteger(n) || n < 1) return null;
+      const c = await db.from('agent_conceptions').select('id').eq('id', conceptionId).eq('user_id', uid).maybeSingle();
+      if (c.error || !c.data) return null;
+      const v = await db.from('agent_conception_versions').select('n, modele_ref').eq('user_id', uid).eq('conception_id', conceptionId).eq('n', n).maybeSingle();
+      if (v.error || !v.data) return null;
+      const l = v.data as { n?: unknown; modele_ref?: unknown };
+      return Number(l.n) === n && modeleDuProprietaire(l.modele_ref, uid) ? { conception_id: conceptionId, n, modele_ref: l.modele_ref } : null;
     },
     async deposerFilm(d) {
       if (!identiteValide()) throw new RefusStudio('Identité de mission invalide.');

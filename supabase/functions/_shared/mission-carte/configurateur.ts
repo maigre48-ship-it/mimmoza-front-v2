@@ -21,7 +21,7 @@ import { grilleDeVersion } from '../billing/grille-m07.ts';
 // FILM-L5-1 (interrupteur serveur COPILOT_MISSION_FILM, éteint par défaut) : grille candidate 2026-12-f (M07 + M15 ouverts).
 import { CODE_M15, grilleFilmDeVersion } from '../billing/grille-film.ts';
 import {
-  RE_EMPREINTE_SCENARIO, encoderAction, lireAction,
+  RE_CLE_VERSION_ATELIER, RE_EMPREINTE_SCENARIO, encoderAction, lireAction,
   type ActionUtilisateur, type BlocConfigurateurMission, type ModuleImpossible,
 } from '../conversation/blocs.ts';
 
@@ -78,6 +78,31 @@ export function scenarioFilmParDefaut(b: Pick<BlocConfigurateurMission, 'scenari
 /** Empreinte de scénario bien formée (« sf1-xxxxxxxx ») ou undefined. */
 export function empreinteScenarioNette(v: unknown): string | undefined {
   return typeof v === 'string' && RE_EMPREINTE_SCENARIO.test(v) ? v : undefined;
+}
+
+/**
+ * FILM-PONT-ATELIER-1 (D-FM-2) — le choix de la VERSION DE L'ATELIER 3D à filmer est-il OBLIGATOIRE pour cette sélection ?
+ * Oui quand M15 est coché ET que le bloc propose des versions (le serveur ne les envoie qu'interrupteur COPILOT_MISSION_FILM
+ * allumé, M15 vendable et au moins une version enregistrée).
+ */
+export function versionAtelierRequise(selection: readonly string[], b: Pick<BlocConfigurateurMission, 'versionsAtelier'>): boolean {
+  return selection.includes(CODE_M15) && !!b.versionsAtelier?.length;
+}
+/** Version proposée par défaut : celle du bloc si elle est dans la liste, sinon la première (la plus récente), sinon null. */
+export function versionAtelierParDefaut(b: Pick<BlocConfigurateurMission, 'versionsAtelier' | 'versionAtelierDefaut'>): string | null {
+  const l = b.versionsAtelier ?? [];
+  return l.find((v) => v.cle === b.versionAtelierDefaut)?.cle ?? l[0]?.cle ?? null;
+}
+export function cleVersionAtelierNette(v: unknown): string | undefined {
+  return typeof v === 'string' && RE_CLE_VERSION_ATELIER.test(v) ? v : undefined;
+}
+/** Raison « impossible ici » de M15 quand le projet n'a aucune version enregistrée (≤ 200 caractères, contrat du bloc). */
+export const RAISON_SANS_VERSION_ATELIER = 'aucune version enregistrée dans l’Atelier 3D pour ce projet : enregistrez d’abord une version dans l’Atelier 3D';
+/** Consigne montrée sous M15 « impossible ici » faute de version enregistrée (texte fixe, aucun lien externe). */
+export const CONSIGNE_ATELIER_FILM = 'Ouvrez l’Atelier 3D (panneau Missions, onglet Conception), cliquez « Enregistrer cette version », puis demandez un nouveau devis à Mimmo.';
+/** Consigne à montrer sous un module « impossible ici » (null : aucune). Pur. */
+export function consigneModuleImpossible(code: string, raison: string | null): string | null {
+  return code === CODE_M15 && raison === RAISON_SANS_VERSION_ATELIER ? CONSIGNE_ATELIER_FILM : null;
 }
 
 export type EtatOffreModule = 'disponible' | 'bientot' | 'impossible' | 'retire';
@@ -253,6 +278,11 @@ export interface ValidationMission {
    * scénario complet par cette empreinte parmi ceux qu'il a proposés ; il ne change JAMAIS le devis.
    */
   readonly scenarioFilm?: string;
+  /**
+   * FILM-PONT-ATELIER-1 : clé (« va1-<conception>-v<n> ») de la version de l'Atelier 3D CHOISIE au configurateur, quand M15
+   * est coché. Le serveur la relit parmi celles qu'il propose ; elle ne change JAMAIS le devis.
+   */
+  readonly versionAtelier?: string;
 }
 
 /** PARCOURS-MISSION-1 : prix HT au m² saisi, entier de 1 000 à 50 000 ; undefined sinon (jamais corrigé ni estimé). */
@@ -285,6 +315,7 @@ export function actionValidation(v: ValidationMission, projetId?: string): Actio
       ...(adresseNette(v.adresse) ? { adresse: adresseNette(v.adresse)! } : {}),
       ...(prixSaisiNet(v.prixVenteHtM2) !== undefined ? { prix_vente_ht_m2: prixSaisiNet(v.prixVenteHtM2)! } : {}),
       ...(empreinteScenarioNette(v.scenarioFilm) ? { scenario_film: v.scenarioFilm! } : {}),
+      ...(cleVersionAtelierNette(v.versionAtelier) ? { version_atelier: v.versionAtelier! } : {}),
     },
   };
 }
@@ -315,11 +346,13 @@ export function lireValidation(texteMessage: string): ValidationMission | null {
   const adresse = adresseNette(c.adresse);
   const prix = prixSaisiNet(c.prix_vente_ht_m2);
   const scenario = empreinteScenarioNette(c.scenario_film);
+  const versionAtelier = cleVersionAtelierNette(c.version_atelier);
   return {
     missionId: action.objet.id, selection: trier(codes as CodeModule[]), totalJetons: c.total_jetons, versionGrille: c.version_grille, empreinteCatalogue: c.empreinte_catalogue,
     ...(adresse ? { adresse } : {}),
     ...(prix !== undefined ? { prixVenteHtM2: prix } : {}),
     ...(scenario ? { scenarioFilm: scenario } : {}),
+    ...(versionAtelier ? { versionAtelier } : {}),
   };
 }
 

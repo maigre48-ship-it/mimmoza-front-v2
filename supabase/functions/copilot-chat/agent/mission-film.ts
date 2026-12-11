@@ -19,6 +19,11 @@
 // chat, `proposerScenarios`), un par défaut ; le choix est OBLIGATOIRE et part avec la validation (empreinte « sf1-… ») ;
 // le serveur relit le scénario complet par son empreinte et le pose dans la saisie `film_scenario` de la mission.
 // Sans source de scénarios branchée (index.ts), M15 reste « impossible ici » avec la même raison qu'avant.
+// FILM-PONT-ATELIER-1 (décision D-FM-2) — VERSION DE L'ATELIER 3D CHOISIE AU DEVIS : avec une source de versions branchée
+// (`o.versions`, index.ts : `listerVersionsAtelier`, versions enregistrées du projet de la conversation), le configurateur
+// propose ces versions (la plus récente par défaut), le choix est OBLIGATOIRE, relu par le serveur et posé dans la saisie
+// `film_scenario` (`conception_id`, `version_n`) ; l'exécutant filme CETTE version. Aucune version : M15 « impossible ici »
+// (« enregistrez d'abord une version dans l'Atelier 3D »). Sans source de versions : comportement de FILM-L5-1.
 // =============================================================================
 
 import { CODE_M15 } from '../../_shared/billing/grille-film.ts';
@@ -30,6 +35,7 @@ import { empreinteScenario, resumerScenario, validerScenario, type ScenarioFilm 
 import type { Prealable } from '../../_shared/mission-carte/execution.ts';
 import { missionAsyncActive } from '../../_shared/mission-file/fond.ts';
 import { CLE_SAISIE_FILM, missionFilmActive, prealableFilm } from '../../_shared/mission-file/filmMission.ts';
+import type { VersionAtelier } from '../../_shared/mission-file/versionsAtelier.ts';
 import { raisonM07Impossible } from './mission-m07.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 
@@ -85,9 +91,12 @@ export function candidatsScenarioFilm(src: SourceScenariosFilm | null): Candidat
   return sortie;
 }
 
-/** Saisie `film_scenario` de la mission pour un scénario choisi (lue par `prealableFilm`). */
-export function saisieDuScenario(c: CandidatScenarioFilm): Record<string, unknown> {
-  return { [CLE_SAISIE_FILM]: { empreinte: c.devis.empreinte, scenario: c.scenario } };
+/**
+ * Saisie `film_scenario` de la mission pour un scénario choisi (lue par `prealableFilm`). FILM-PONT-ATELIER-1 : avec la
+ * version de l'Atelier choisie au devis, `conception_id` + `version_n` (sans elle : saisie d'avant, à l'identique).
+ */
+export function saisieDuScenario(c: CandidatScenarioFilm, version?: VersionAtelier | null): Record<string, unknown> {
+  return { [CLE_SAISIE_FILM]: { empreinte: c.devis.empreinte, scenario: c.scenario, ...(version ? { conception_id: version.conceptionId, version_n: version.n } : {}) } };
 }
 
 const SECRET_FOND = 'COPILOT_MISSION_FOND_SECRET';
@@ -115,7 +124,7 @@ export function prealablesFilm(lire: (k: string) => string | undefined): Partial
  */
 export function avecMissionFilm(
   deps: DependancesMissionCarte, lire: (k: string) => string | undefined,
-  o: { readonly scenarios?: () => Promise<SourceScenariosFilm | null> } = {},
+  o: { readonly scenarios?: () => Promise<SourceScenariosFilm | null>; readonly versions?: () => Promise<readonly VersionAtelier[]> } = {},
 ): DependancesMissionCarte {
   const reel = deps.reel;
   if (!reel || !missionFilmActive(lire)) return deps;
@@ -129,6 +138,8 @@ export function avecMissionFilm(
       film: {
         raisonImpossible: raisonFilmImpossible(lire, { fond: !!reel.fond, scenarioAuDevis: !!source }),
         ...(source ? { scenarios: async () => candidatsScenarioFilm(await source().catch(() => null)) } : {}),
+        // FILM-PONT-ATELIER-1 : versions de l'Atelier 3D du projet (erreur de lecture : levée, M15 « impossible ici »).
+        ...(o.versions ? { versions: o.versions } : {}),
       },
       prealables: (v) => ({ ...(prealables ? prealables(v) : {}), [CODE_M15]: prealableFilm }),
     },

@@ -169,6 +169,7 @@ import { avecMissionM07 } from './agent/mission-m07.ts';
 // FILM-L5-1 : M15 « Film 60 s » dans l'outil mission_carte (scénario choisi au devis) — COPILOT_MISSION_FILM, éteint par défaut.
 import { avecMissionFilm } from './agent/mission-film.ts';
 import { sourceScenariosFilm } from './agent/mission-film-scenarios.ts';
+import { listerVersionsAtelier } from '../_shared/mission-file/versionsAtelier.ts';
 // INTEGRATION-7 : commande d'images de commercialisation (IMAGES-1 § 8.2), derrière COPILOT_COMMANDE_IMAGES=actif (éteint : rien ne change).
 import { commandeImagePertinente, commandeImagesActive, executerOutilCommandeImage, FONCTION_COMMANDE_IMAGE, OUTIL_COMMANDE_IMAGE, outilsCommandeImage } from './agent/commande-image.ts';
 // URBA-1 : synthèse d'urbanisme dans le chat, derrière COPILOT_SYNTHESE_URBANISME=actif (éteint : TOOLS, golden et registre inchangés).
@@ -5205,6 +5206,9 @@ async function executeToolLieu(
     projetId: typeof (ctx as unknown as Record<string, unknown>).projet_id === 'string' ? (ctx as unknown as Record<string, unknown>).projet_id as string : null,
   }), (k) => Deno.env.get(k)), (k) => Deno.env.get(k), {
     scenarios: () => sourceScenariosFilm(depotFilmsSupabase(getAdmin()), auth?.userId ?? null,
+      typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null),
+    // FILM-PONT-ATELIER-1 (D-FM-2) : versions enregistrées de l'Atelier 3D du projet de la conversation (lecture seule).
+    versions: () => listerVersionsAtelier(getAdmin(), auth?.userId ?? null,
       typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null),
   })) as ToolResult;
   // URBA-1 (interrupteur COPILOT_SYNTHESE_URBANISME) : assemblage par le code des exécuteurs EXISTANTS ci-dessous.
