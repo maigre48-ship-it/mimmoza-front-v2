@@ -1,0 +1,21 @@
+{
+ "idu": "23102000AW0034",
+ "source": "API Carto cadastre (IGN), réponse collectée (géométrie retirée)",
+ "url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=23102&section=AW&numero=0034",
+ "date": "2026-12-02T12:50:44.666Z",
+ "sha256_reponse": "79c262d62a35f4019a60e284314abd957b25bba83c57f46254ed0be3eb2cc01c",
+ "proprietes": {
+  "gid": 49370538,
+  "numero": "0034",
+  "feuille": 1,
+  "section": "AW",
+  "code_dep": "23",
+  "nom_com": "Ladapeyre",
+  "code_com": "102",
+  "com_abs": "000",
+  "code_arr": "000",
+  "idu": "23102000AW0034",
+  "contenance": 4850,
+  "code_insee": "23102"
+ }
+}

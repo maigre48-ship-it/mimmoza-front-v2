@@ -1,0 +1,38 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "zone_urba.4302710",
+   "geometry": null,
+   "properties": {
+    "gid": 4302710,
+    "gpu_doc_id": "bea3cc2a9f91e3d2262b7063ab3c1e28",
+    "gpu_status": "production",
+    "gpu_timestamp": "2026-04-29T07:30:31.828Z",
+    "partition": "DU_37233",
+    "libelle": "UB",
+    "libelong": "UB : Zone urbaine mixte du Vieux-Saint-Pierre",
+    "typezone": "U",
+    "destdomi": "01",
+    "nomfic": "37233_reglement_20221212.pdf",
+    "urlfic": "",
+    "insee": "37233",
+    "datappro": "20260408",
+    "datvalid": "20181119",
+    "idurba": null,
+    "idzone": "",
+    "lib_idzone": null,
+    "formdomi": null,
+    "destoui": null,
+    "destcdt": null,
+    "destnon": null,
+    "symbole": null
+   }
+  }
+ ],
+ "totalFeatures": 1,
+ "numberMatched": 1,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-09T21:42:04.311Z"
+}

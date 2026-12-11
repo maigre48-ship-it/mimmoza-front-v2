@@ -1,0 +1,105 @@
+{
+ "version": "parcours-banc-2",
+ "fige_le": "2026-12-09",
+ "note": "Parcelles réelles du banc « Parcours complet ». Aucune donnée inventée : chaque valeur porte sa source. `adresse_reelle` : adresse postale réelle connue (sinon null : l'entrée « parcours » utilise alors une adresse de rejeu résolue sur la parcelle, comme l'essai PARCOURS-COMPLET-1, et B1 ne compte que les adresses réelles). `urbanisme` / `georisques` : collecte réelle disponible (sinon M03 / M04 sont NON REJOUABLES hors ligne, exclus du dénominateur). PARCOURS-BANC-2 : AI0002 et BC0009 deviennent rejouables pour M03 / M04 (collecte web partielle du 09/12/2026).",
+ "cas": [
+  {
+   "cle": "ascain-AI0002",
+   "idu": "64065000AI0002",
+   "insee": "64065",
+   "commune": "Ascain",
+   "code_postal": "64310",
+   "section": "AI",
+   "numero": "0002",
+   "contenance_m2": 2283,
+   "point": {
+    "lat": 43.3434,
+    "lon": -1.6203
+   },
+   "adresse_reelle": null,
+   "adresse_rejeu": "parcelle 64065000AI0002, 64310 Ascain",
+   "urbanisme": true,
+   "georisques": true,
+   "sources": {
+    "contenance": "API Carto cadastre (IGN), lue par PARCOURS-COMPLET-1 le 09/12/2026",
+    "point": "point DVF fourni par Albé (essai PARCOURS-COMPLET-1, cas.json) — ATTENTION : ce point est HORS de la parcelle (≈ 500 m au sud du contour API Carto) ; la collecte web utilise le centre géométrique (-1.6210815, 43.3478765)",
+    "dvf": "geo-dvf 2021-2025 de la commune 64065 (_dvf-reel, 02/12/2026)",
+    "urbanisme": "collecte WEB du 09/12/2026 (collecte-web/64065000AI0002 : GPU, Géorisques, cadastre relevés par l'outil de lecture web ; collecte PARTIELLE) rejouée hors ligne avec le code de mpp-integration-18 ; règlement écrit, OAP, radon et risques GASPAR repris de la collecte réelle de 64065000AP0350 (même URL)",
+    "cadastre_api": "API Carto relevée le 09/12/2026 (cadastre-api/reponses.json)"
+   }
+  },
+  {
+   "cle": "ascain-AP0350",
+   "idu": "64065000AP0350",
+   "insee": "64065",
+   "commune": "Ascain",
+   "code_postal": "64310",
+   "section": "AP",
+   "numero": "0350",
+   "contenance_m2": 1487,
+   "point": {
+    "lat": 43.3468,
+    "lon": -1.6245
+   },
+   "adresse_reelle": null,
+   "adresse_rejeu": "parcelle 64065000AP0350, 64310 Ascain",
+   "urbanisme": true,
+   "georisques": true,
+   "sources": {
+    "contenance": "API Carto cadastre (IGN), collecte du 02/12/2026 (fixtures/cadastre/64065000AP0350.json)",
+    "point": "point de la collecte urbanisme du 02/12/2026 (manifest.json)",
+    "dvf": "geo-dvf 2021-2025 de la commune 64065 (_dvf-reel, 02/12/2026)"
+   }
+  },
+  {
+   "cle": "bayonne-BC0009",
+   "idu": "64102000BC0009",
+   "insee": "64102",
+   "commune": "Bayonne",
+   "code_postal": "64100",
+   "section": "BC",
+   "numero": "0009",
+   "contenance_m2": 795,
+   "point": {
+    "lat": 43.502452,
+    "lon": -1.468234
+   },
+   "adresse_reelle": "121 rue Maubec, 64100 Bayonne",
+   "adresse_rejeu": null,
+   "urbanisme": true,
+   "georisques": true,
+   "sources": {
+    "contenance": "API Carto cadastre (IGN), lue par PARCOURS-COMPLET-1 le 09/12/2026",
+    "adresse": "DVF 2022 (adresse et point de la mutation sur la parcelle)",
+    "point": "DVF 2022",
+    "dvf": "geo-dvf 2021-2025 de la commune 64102 (_dvf-reel, 02/12/2026)",
+    "zone": "zone UBe (GPU, PLU 64102_PLU_20250927), lue en ligne le 09/12/2026 — pas de collecte hors ligne",
+    "urbanisme": "collecte WEB du 09/12/2026 (collecte-web/64102000BC0009 : GPU, Géorisques, cadastre relevés par l'outil de lecture web ; collecte PARTIELLE) rejouée hors ligne avec le code de mpp-integration-18 ; règlement écrit NON collecté (PDF)",
+    "cadastre_api": "API Carto relevée le 09/12/2026 (cadastre-api/reponses.json)"
+   }
+  },
+  {
+   "cle": "lyon3-EM0156",
+   "idu": "69383000EM0156",
+   "insee": "69383",
+   "commune": "Lyon 3e Arrondissement",
+   "code_postal": "69003",
+   "section": "EM",
+   "numero": "0156",
+   "contenance_m2": 4696,
+   "point": {
+    "lat": 45.7605,
+    "lon": 4.859
+   },
+   "adresse_reelle": null,
+   "adresse_rejeu": "parcelle 69383000EM0156, Lyon 3e",
+   "urbanisme": true,
+   "georisques": true,
+   "sources": {
+    "contenance": "API Carto cadastre (IGN), collecte du 02/12/2026 (fixtures/cadastre/69383000EM0156.json)",
+    "point": "point de la collecte urbanisme du 02/12/2026 (manifest.json)",
+    "dvf": "geo-dvf 2021-2025 de l'arrondissement 69383 seulement (_dvf-reel, 02/12/2026) : les ventes des arrondissements voisins dans le rayon ne sont pas dans le banc"
+   }
+  }
+ ]
+}

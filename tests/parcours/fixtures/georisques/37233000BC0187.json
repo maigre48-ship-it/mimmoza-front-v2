@@ -1,0 +1,111 @@
+{
+ "idu": "37233000BC0187",
+ "source": "API Géorisques (BRGM / MTE) — réponses relevées par l’outil de lecture web le 09/12/2026",
+ "collecte_le": "2026-12-09T21:43:00Z",
+ "reponses": {
+  "zonage_sismique": {
+   "url": "https://georisques.gouv.fr/api/v1/zonage_sismique?latlon=0.709678,47.387645",
+   "date": "2026-12-09T21:42:15Z",
+   "sha256": null,
+   "transcrit": true,
+   "reponse": {
+    "results": 2,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "code_insee": "37261",
+      "libelle_commune": "TOURS",
+      "code_zone": "2",
+      "zone_sismicite": "2 - FAIBLE"
+     },
+     {
+      "code_insee": "37233",
+      "libelle_commune": "SAINT-PIERRE-DES-CORPS",
+      "code_zone": "2",
+      "zone_sismicite": "2 - FAIBLE"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  },
+  "radon": {
+   "url": "https://georisques.gouv.fr/api/v1/radon?code_insee=37233",
+   "date": "2026-12-09T21:42:15Z",
+   "sha256": null,
+   "transcrit": true,
+   "reponse": {
+    "results": 1,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "classe_potentiel": "1",
+      "code_insee": "37233",
+      "libelle_commune": "SAINT-PIERRE-DES-CORPS"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  },
+  "argiles": {
+   "url": "https://georisques.gouv.fr/api/v1/rga?latlon=0.709678,47.387645",
+   "date": "2026-12-09T21:42:15Z",
+   "sha256": null,
+   "transcrit": true,
+   "reponse": {
+    "codeExposition": "2",
+    "exposition": "Exposition moyenne"
+   }
+  },
+  "gaspar_risques": {
+   "url": "https://georisques.gouv.fr/api/v1/gaspar/risques?code_insee=37233&rayon=1000",
+   "date": "2026-12-09T21:42:15Z",
+   "sha256": null,
+   "transcrit": true,
+   "reponse": {
+    "results": 1,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "risques_detail": [
+       {
+        "num_risque": "11",
+        "libelle_risque_long": "Inondation",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "13",
+        "libelle_risque_long": "Séisme",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "21",
+        "libelle_risque_long": "Risque industriel",
+        "zone_sismicite": null
+       },
+       {
+        "num_risque": "24",
+        "libelle_risque_long": "Transport de marchandises dangereuses",
+        "zone_sismicite": null
+       }
+      ],
+      "code_insee": "37233",
+      "libelle_commune": "SAINT-PIERRE-DES-CORPS"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  }
+ }
+}

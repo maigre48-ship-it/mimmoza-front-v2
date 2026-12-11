@@ -1,0 +1,21 @@
+{
+ "idu": "64065000AI0002",
+ "source": "API Carto cadastre (IGN), réponse relevée par l’outil de lecture web (géométrie retirée ; contour complet dans collecte-web/)",
+ "url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=64065&section=AI&numero=0002",
+ "date": "2026-12-09T18:32:27.006Z",
+ "sha256_reponse": null,
+ "proprietes": {
+  "gid": 28016085,
+  "numero": "0002",
+  "feuille": 1,
+  "section": "AI",
+  "code_dep": "64",
+  "nom_com": "Ascain",
+  "code_com": "065",
+  "com_abs": "000",
+  "code_arr": "000",
+  "idu": "64065000AI0002",
+  "contenance": 2283,
+  "code_insee": "64065"
+ }
+}

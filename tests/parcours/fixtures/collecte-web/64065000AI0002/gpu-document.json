@@ -1,0 +1,26 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "document.9938",
+   "geometry": null,
+   "properties": {
+    "gid": 9938,
+    "id": "8152f0266f862e0280dbea7f8e2a0794",
+    "grid_name": "64065",
+    "grid_title": "ASCAIN",
+    "name": "64065_PLU_20230204",
+    "gpu_doc_id": "8152f0266f862e0280dbea7f8e2a0794",
+    "gpu_status": "production",
+    "gpu_timestamp": "2023-05-04T12:05:40Z",
+    "partition": "DU_64065",
+    "du_type": "PLU"
+   }
+  }
+ ],
+ "totalFeatures": 1,
+ "numberMatched": 1,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-09T18:33:15.215Z"
+}

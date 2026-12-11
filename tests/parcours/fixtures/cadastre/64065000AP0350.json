@@ -1,0 +1,21 @@
+{
+ "idu": "64065000AP0350",
+ "source": "API Carto cadastre (IGN), réponse collectée (géométrie retirée)",
+ "url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=64065&section=AP&numero=0350",
+ "date": "2026-12-02T12:50:15.557Z",
+ "sha256_reponse": "56dd5770084373d3a1ba49cc61481a3ce3f76450a4c4c34888afa502ae3eda0a",
+ "proprietes": {
+  "gid": 50700651,
+  "numero": "0350",
+  "feuille": 1,
+  "section": "AP",
+  "code_dep": "64",
+  "nom_com": "Ascain",
+  "code_com": "065",
+  "com_abs": "000",
+  "code_arr": "000",
+  "idu": "64065000AP0350",
+  "contenance": 1487,
+  "code_insee": "64065"
+ }
+}

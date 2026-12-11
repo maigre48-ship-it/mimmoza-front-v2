@@ -1,0 +1,24 @@
+{
+ "results": 1,
+ "page": 1,
+ "total_pages": 1,
+ "data": [
+  {
+   "identifiant_ssp": "SSP00003600101",
+   "id_sis": "37SIS00964",
+   "nom": "Schenker Joyau",
+   "adresse": "79-93 RUE DES ATELIERS",
+   "adresse_lieudit": null,
+   "code_insee": "37233",
+   "nom_commune": "SAINT PIERRE DES CORPS",
+   "statut_classification": "Secteurs d'information sur les sols (SIS)",
+   "fiche_risque": "https://fiches-risques.brgm.fr/georisques/infosols/classification/SSP00003600101",
+   "date_maj": "2020-09-30",
+   "superficie": 26974.875
+  }
+ ],
+ "response_code": 200,
+ "message": null,
+ "next": null,
+ "previous": null
+}

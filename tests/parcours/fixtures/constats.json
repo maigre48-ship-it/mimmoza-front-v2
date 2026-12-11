@@ -1,0 +1,21 @@
+{
+ "version": "parcours-banc-1",
+ "source": "PARCOURS-COMPLET-1 (09/12/2026), § 2, § 4 et § 6 ; à mettre à jour seulement avec une preuve (sortie réelle ou fichier de code présent dans la branche).",
+ "executants_sur_pc": {
+  "valeur": ["moteur", "worker"],
+  "constat": "Le service moteur du Studio (services/moteur : maquette, plans, IFC, DPGF) et le worker Unreal (images, film, visite) tournent sur le PC d'Albé ; RunPod est éteint. Un module de la mission dont l'exécutant (catalogue) est « moteur » ou « worker » est noté « PC d'Albé requis ». Retirer un exécutant de cette liste seulement quand un serveur hors PC existe (décision D-3 / D-6)."
+ },
+ "moteur_prouve": {
+  "preuve": "moteur/moteur-ascain.json",
+  "constat": "Sortie réelle du service moteur du Studio (mpp-integration-16, a7af9e4), essai PARCOURS-COMPLET-1 du 09/12/2026 : Ascain AP0350, R+1 35 × 17 m, 35 planches, IFC 4 valide, DPGF 1 934 757 € HT, 52 s."
+ },
+ "code_dpgf_bilan": {
+  "preuve_fichier": "supabase/functions/copilot-chat/agent/chaine-rendus.ts",
+  "constat": "Chaîne DPGF → bilan écrite, derrière COPILOT_CHAINE_RENDUS (absent en production)."
+ },
+ "code_rendus": {
+  "preuve_fichier": "supabase/functions/copilot-chat/agent/studio.ts",
+  "preuve_texte": "studio_lancer_rendu",
+  "constat": "Rendus image / film / visite commandables hors mission (devis puis confirmation, studio_jobs) ; exécution sur le PC d'Albé."
+ }
+}

@@ -1,0 +1,35 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "prescription_surf.2814048",
+   "geometry": null,
+   "properties": {
+    "gid": 2814048,
+    "gpu_doc_id": "8152f0266f862e0280dbea7f8e2a0794",
+    "gpu_status": "production",
+    "gpu_timestamp": "2023-05-04T12:05:40Z",
+    "partition": "DU_64065",
+    "libelle": "Indice I de la zone inondable à titre indicatif Cf. Plan Prévention du Risque Inondation PPRI approuvé par AP le 06/02/2014",
+    "txt": "inondable",
+    "typepsc": "02",
+    "nomfic": "64065_reglement_20230204.pdf",
+    "urlfic": null,
+    "insee": null,
+    "datappro": null,
+    "datvalid": "20160704",
+    "idurba": "64065_PLU_20230204",
+    "stypepsc": "00",
+    "idpsc": null,
+    "lib_idpsc": null,
+    "nature": null,
+    "symbole": null
+   }
+  }
+ ],
+ "totalFeatures": 1,
+ "numberMatched": 1,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-09T18:35:40.717Z"
+}

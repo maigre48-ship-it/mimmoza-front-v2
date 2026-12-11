@@ -1,0 +1,84 @@
+{
+ "idu": "132048180E0219",
+ "source": "API Géorisques (BRGM / MTE) — réponses relevées par l’outil de lecture web le 09/12/2026",
+ "collecte_le": "2026-12-09T21:43:00Z",
+ "reponses": {
+  "zonage_sismique": {
+   "url": "https://georisques.gouv.fr/api/v1/zonage_sismique?latlon=5.39919,43.302755",
+   "date": "2026-12-09T21:40:40Z",
+   "sha256": null,
+   "transcrit": true,
+   "reponse": {
+    "results": 2,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "code_insee": "13212",
+      "libelle_commune": "MARSEILLE 12E ARRONDISSEMENT",
+      "code_zone": "2",
+      "zone_sismicite": "2 - FAIBLE"
+     },
+     {
+      "code_insee": "13212",
+      "libelle_commune": "MARSEILLE 12E ARRONDISSEMENT",
+      "code_zone": "2",
+      "zone_sismicite": "2 - FAIBLE"
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  },
+  "radon": {
+   "url": "https://georisques.gouv.fr/api/v1/radon?code_insee=13204",
+   "date": "2026-12-09T21:40:40Z",
+   "sha256": null,
+   "transcrit": true,
+   "reponse": {
+    "results": 1,
+    "page": 1,
+    "total_pages": 1,
+    "data": [
+     {
+      "classe_potentiel": "1",
+      "code_insee": "13204",
+      "libelle_commune": null
+     }
+    ],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  },
+  "argiles": {
+   "url": "https://georisques.gouv.fr/api/v1/rga?latlon=5.39919,43.302755",
+   "date": "2026-12-09T21:40:40Z",
+   "sha256": null,
+   "transcrit": true,
+   "reponse": {
+    "codeExposition": "3",
+    "exposition": "Exposition forte"
+   }
+  },
+  "gaspar_risques": {
+   "url": "https://georisques.gouv.fr/api/v1/gaspar/risques?code_insee=13204&rayon=1000",
+   "date": "2026-12-09T21:40:40Z",
+   "sha256": null,
+   "transcrit": true,
+   "reponse": {
+    "results": 0,
+    "page": 1,
+    "total_pages": 0,
+    "data": [],
+    "response_code": 200,
+    "message": null,
+    "next": null,
+    "previous": null
+   }
+  }
+ }
+}

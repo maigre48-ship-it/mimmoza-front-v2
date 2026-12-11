@@ -1,0 +1,100 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "info_surf.5613216",
+   "geometry": null,
+   "properties": {
+    "gid": 5613216,
+    "libelle": "Zone de dissipation de l'énergie identifié dans le PPRi",
+    "txt": "",
+    "typeinf": "99",
+    "idurba": null,
+    "stypeinf": null
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.5613220",
+   "geometry": null,
+   "properties": {
+    "gid": 5613220,
+    "libelle": "Périmètre de droit de préemption urbain",
+    "txt": "DPU",
+    "typeinf": "04",
+    "idurba": null,
+    "stypeinf": null
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.5613234",
+   "geometry": null,
+   "properties": {
+    "gid": 5613234,
+    "libelle": "Périmètre de nuisances sonores d'infrastructure autoroutières et routières de catégorie 1 (300 m)",
+    "txt": "300 m",
+    "typeinf": "14",
+    "idurba": null,
+    "stypeinf": null
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.5613255",
+   "geometry": null,
+   "properties": {
+    "gid": 5613255,
+    "libelle": "Périmètre de nuisances sonores d'infrastructure autoroutières et routières de catégorie 2 (250 m)",
+    "txt": "250 m",
+    "typeinf": "14",
+    "idurba": null,
+    "stypeinf": null
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.5613227",
+   "geometry": null,
+   "properties": {
+    "gid": 5613227,
+    "libelle": "Zone de publicité n°2",
+    "txt": "ZP2",
+    "typeinf": "20",
+    "idurba": null,
+    "stypeinf": null
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.5613205",
+   "geometry": null,
+   "properties": {
+    "gid": 5613205,
+    "libelle": "Zonage d'assainissement collectif",
+    "txt": "",
+    "typeinf": "19",
+    "idurba": null,
+    "stypeinf": null
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.5613237",
+   "geometry": null,
+   "properties": {
+    "gid": 5613237,
+    "libelle": "Périmètre de nuisances sonores d'infrastructure autoroutières et routières de catégorie 3 (100 m)",
+    "txt": "100 m",
+    "typeinf": "14",
+    "idurba": null,
+    "stypeinf": null
+   }
+  }
+ ],
+ "totalFeatures": 7,
+ "numberMatched": 7,
+ "numberReturned": 7,
+ "timeStamp": "2026-12-09T21:41:50.620Z"
+}

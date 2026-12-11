@@ -1,0 +1,21 @@
+{
+ "idu": "75111000BL0012",
+ "source": "API Carto cadastre (IGN), réponse collectée (géométrie retirée)",
+ "url": "https://apicarto.ign.fr/api/cadastre/parcelle?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B2.379%2C48.859%5D%7D",
+ "date": "2026-12-02T12:50:23.297Z",
+ "sha256_reponse": "396744b8eece16703492f736de13090884e24d0ac013c581dc440dbc15ce09a6",
+ "proprietes": {
+  "gid": 7993582,
+  "numero": "0012",
+  "feuille": 1,
+  "section": "BL",
+  "code_dep": "75",
+  "nom_com": "Paris",
+  "code_com": "056",
+  "com_abs": "000",
+  "code_arr": "111",
+  "idu": "75111000BL0012",
+  "contenance": 184,
+  "code_insee": "75056"
+ }
+}

@@ -1,0 +1,65 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "assiette_sup_s.6094600",
+   "geometry": null,
+   "properties": {
+    "gid": 6094600,
+    "suptype": "pm1",
+    "partition": "130010135_SUP_13_PM1",
+    "nomass": "PM1_MARSEILLE_ass",
+    "typeass": "Enveloppe des zonages réglementaires",
+    "idass": "PM1-130010135-162-1-1",
+    "idgen": "PM1-130010135-162-1"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "assiette_sup_s.6437588",
+   "geometry": null,
+   "properties": {
+    "gid": 6437588,
+    "suptype": "ac1",
+    "partition": "172014607_SUP_13_AC1",
+    "nomass": "AC1_Ecole-primaire-Michelet-Foch-II8OCC_abor",
+    "typeass": "Périmètre des abords",
+    "idass": "AC1-172014607-2605180011-1-2",
+    "idgen": "AC1-172014607-2605180011-1"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "assiette_sup_s.6437632",
+   "geometry": null,
+   "properties": {
+    "gid": 6437632,
+    "suptype": "ac1",
+    "partition": "172014607_SUP_13_AC1",
+    "nomass": "AC1_Hotel-Grobet-Labadie-I569N2_abor",
+    "typeass": "Périmètre des abords",
+    "idass": "AC1-172014607-2208190002-1-2",
+    "idgen": "AC1-172014607-2208190002-1"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "assiette_sup_s.6094536",
+   "geometry": null,
+   "properties": {
+    "gid": 6094536,
+    "suptype": "pm1",
+    "partition": "130010135_SUP_13_PM1",
+    "nomass": "PM1_MARSEILLE_ass",
+    "typeass": "Enveloppe des zonages réglementaires",
+    "idass": "PM1-130010135-85-1-1",
+    "idgen": "PM1-130010135-85-1"
+   }
+  }
+ ],
+ "totalFeatures": 4,
+ "numberMatched": 4,
+ "numberReturned": 4,
+ "timeStamp": "2026-12-09T21:40:00.335Z"
+}

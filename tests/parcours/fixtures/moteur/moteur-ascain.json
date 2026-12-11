@@ -1,0 +1,73 @@
+{
+  "issue": "termine",
+  "statut": "termine",
+  "erreur": null,
+  "ms": 52244,
+  "artefacts": [
+    "xlsx:188903",
+    "ifc:3212728",
+    "pdf:341107",
+    "dxf:244594",
+    "dxf:257132",
+    "dxf:17072",
+    "dxf:8849",
+    "dxf:195813",
+    "dxf:201934",
+    "dxf:75937",
+    "dxf:48432",
+    "dxf:35648",
+    "dxf:30272",
+    "dxf:48098",
+    "dxf:66975",
+    "dxf:46428",
+    "dxf:52560",
+    "dxf:58034",
+    "dxf:93791",
+    "dxf:35699",
+    "dxf:89587",
+    "dxf:42156",
+    "dxf:11173",
+    "dxf:15094",
+    "dxf:100710",
+    "dxf:101258",
+    "dxf:100685",
+    "dxf:102325",
+    "dxf:171640",
+    "dxf:178923",
+    "dxf:13048",
+    "dxf:48313",
+    "dxf:38971",
+    "dxf:64951",
+    "dxf:38975"
+  ],
+  "chiffrage": {
+    "niveau": "dpgf",
+    "totalHT": 1934757.23,
+    "eurM2": null,
+    "lots": 0
+  },
+  "ifc": {
+    "nomFichier": "Projet-architectural-ifc4.ifc",
+    "octets": 3212728,
+    "entites": 40399,
+    "valide": true,
+    "controlesEnEchec": []
+  },
+  "plans": "{\"planches\":35,\"fichiers\":[\"plans-immeuble.pdf\",\"plans-immeuble-modele-b1-l0.dxf\",\"plans-immeuble-modele-b1-l1.dxf\",\"plans-immeuble-modele-site.dxf\",\"plans-immeuble-plan-de-masse.dxf\",\"plans-immeuble-plan-rdc.dxf\",\"plans-immeuble-plan-r1.dxf\",\"plans-immeuble-plan-logement001t4shab9392mtype2auniveau.dxf\",\"plans-immeuble-plan-logement003t2shab6279m.dxf\",\"plans-immeuble-plan-logement004t1shab4424m.dxf\",\"plans-immeuble-plan-logement005t1shab3610mtype2auniveau.dxf\",\"plans-immeuble-plan-logement006t2shab4459m.dxf\",\"plans-immeuble-plan-logement102t3shab9466m.dxf\",\"plans-immeuble-plan-logement103t1sha",
+  "maquette": {
+    "batiments": [
+      {
+        "id": "b1",
+        "nom": "Immeuble",
+        "niveauxHorsSol": 1,
+        "longueurM": 35,
+        "largeurM": 17,
+        "logements": 15
+      }
+    ],
+    "sdpM2": 1190,
+    "shabM2": 944.95,
+    "logements": 17
+  },
+  "quantitatif": 68
+}

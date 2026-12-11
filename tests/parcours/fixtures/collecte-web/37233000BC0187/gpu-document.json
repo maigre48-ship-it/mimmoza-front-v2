@@ -1,0 +1,26 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "document.25856",
+   "geometry": null,
+   "properties": {
+    "gid": 25856,
+    "id": "bea3cc2a9f91e3d2262b7063ab3c1e28",
+    "grid_name": "37233",
+    "grid_title": "SAINT-PIERRE-DES-CORPS",
+    "name": "37233_PLU_20260408",
+    "gpu_doc_id": "bea3cc2a9f91e3d2262b7063ab3c1e28",
+    "gpu_status": "production",
+    "gpu_timestamp": "2026-04-29T07:30:31.828Z",
+    "partition": "DU_37233",
+    "du_type": "PLU"
+   }
+  }
+ ],
+ "totalFeatures": 1,
+ "numberMatched": 1,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-09T21:41:50.779Z"
+}

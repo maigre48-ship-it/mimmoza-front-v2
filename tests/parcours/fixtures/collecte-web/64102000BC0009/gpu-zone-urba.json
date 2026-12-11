@@ -1,0 +1,38 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "zone_urba.3130850",
+   "geometry": null,
+   "properties": {
+    "gid": 3130850,
+    "gpu_doc_id": "e5bdd76ef742f32cf7e8df73f161b034",
+    "gpu_status": "production",
+    "gpu_timestamp": "2025-10-08T09:37:39.292Z",
+    "partition": "DU_64102",
+    "libelle": "UBe",
+    "libelong": "Vocation principale habitat - constructible",
+    "typezone": "U",
+    "destdomi": null,
+    "nomfic": "64102_reglement_20250927.pdf#UB",
+    "urlfic": "",
+    "insee": null,
+    "datappro": null,
+    "datvalid": "20250215",
+    "idurba": "64102_PLU_20250927",
+    "idzone": null,
+    "lib_idzone": "",
+    "formdomi": null,
+    "destoui": null,
+    "destcdt": null,
+    "destnon": null,
+    "symbole": null
+   }
+  }
+ ],
+ "totalFeatures": 1,
+ "numberMatched": 1,
+ "numberReturned": 1,
+ "timeStamp": "2026-12-09T18:33:14.214Z"
+}

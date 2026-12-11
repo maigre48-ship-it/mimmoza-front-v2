@@ -1,0 +1,32 @@
+{
+ "source": "Collecte réelle du 02/12/2026 (scripts/urbanisme/collecter-reel.mjs, dossier C:\\Users\\maigr\\Dev\\_urba-reel\\<idu>\\gpu-secteur-cc.json, manifest.json) : couche « secteur-cc » du Géoportail de l'urbanisme via API Carto (IGN), interrogée AU POINT de la parcelle. Seules les propriétés lues par rejeu.ts / secteurCc.ts (libelle, libelong, typesect) sont reprises ; la géométrie n'est pas figée (inutile à la synthèse).",
+ "figee_par": "PARCOURS-BANC-6 (11/12/2026) — interrupteur COPILOT_URBA_RNU exercé par le banc en « interrupteurs allumés »",
+ "parcelles": {
+  "23102000AW0034": {
+   "cas": "Commune au RNU — Ladapeyre (23102)",
+   "url": "https://apicarto.ign.fr/api/gpu/secteur-cc?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B2.05%2C46.25%5D%7D",
+   "date": "2026-12-02T12:50:45.290Z",
+   "statut_http": 200,
+   "sha256_selon_manifeste": "8ff0eeffaba3c1ad31f7424cc0027632bc34ea6d88c901d55091b2d1326a9a38",
+   "interrogation": "point",
+   "nombre_objets": 0,
+   "secteurs": []
+  },
+  "323430000D0002": {
+   "cas": "Carte communale — Riguepeu (32343)",
+   "url": "https://apicarto.ign.fr/api/gpu/secteur-cc?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B0.3308%2C43.6602%5D%7D",
+   "date": "2026-12-02T12:50:52.255Z",
+   "statut_http": 200,
+   "sha256_selon_manifeste": "fad0b57dde7732064e7dc7c238066f920679d37c6632d126e77865306ccd0be3",
+   "interrogation": "point",
+   "nombre_objets": 1,
+   "secteurs": [
+    {
+     "libelle": "ZN",
+     "libelong": null,
+     "typesect": "03"
+    }
+   ]
+  }
+ }
+}

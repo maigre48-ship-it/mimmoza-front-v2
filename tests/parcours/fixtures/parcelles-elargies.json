@@ -1,0 +1,178 @@
+{
+ "version": "parcours-banc-4",
+ "fige_le": "2026-12-09",
+ "note": "Jeu ÉLARGI du banc « Parcours complet » (PARCOURS-BANC-4) : 6 parcelles réelles choisies pour couvrir des cas différents (champ `choix`). Noté À PART du jeu de référence (parcelles.json) : les planchers historiques ne changent pas ; planchers propres par parcelle (tests/parcours/planchers-elargis.json). Aucune donnée inventée : chaque valeur porte sa source. `dvf: false` : aucun fichier geo-dvf figé, M05 NON REJOUABLE (exclu du dénominateur).",
+ "cas": [
+  {
+   "cle": "paris11-BL0012",
+   "idu": "75111000BL0012",
+   "insee": "75111",
+   "commune": "Paris 11e Arrondissement",
+   "code_postal": "75011",
+   "section": "BL",
+   "numero": "0012",
+   "contenance_m2": 184,
+   "point": {
+    "lat": 48.859,
+    "lon": 2.379
+   },
+   "adresse_reelle": "93 Rue Sedaine 75011 Paris",
+   "adresse_rejeu": null,
+   "urbanisme": true,
+   "georisques": true,
+   "dvf": false,
+   "choix": "Paris (arrondissement) ET terrain déjà bâti : parcelle de 184 m² en zone UG du PLU bioclimatique (75056_PLU_20260616), cœur d'îlot dense ; IDU d'arrondissement (75111) que l'API Carto ne connaît que sous 75056 + code_arr",
+   "sources": {
+    "contenance": "API Carto cadastre (IGN), collecte réelle du 02/12/2026 (cadastre-point, réponse brute) ; code_insee=75111 rend 0 parcelle, 75056 + code_arr=111 la rend (WebFetch 09/12/2026)",
+    "adresse": "géocodeur inverse de la Géoplateforme (data.geopf.fr/geocodage/reverse, 09/12/2026) : « 93 Rue Sedaine 75011 Paris », housenumber à 2 m du point, DANS le contour cadastral (vérifié par calcul)",
+    "point": "point de la collecte réelle du 02/12/2026 (manifest.json)",
+    "dvf": "NON REJOUABLE : aucun fichier geo-dvf de la commune 75111 sur le PC (_dvf-reel ne contient que 64065, 64102, 69383) ; files.data.gouv.fr refusé à l'outil de lecture web (robots) et injoignable depuis la VM et le conteneur le 09/12/2026",
+    "urbanisme": "collecte réelle du 02/12/2026 (C:\\Users\\maigr\\Dev\\_urba-reel\\75111000BL0012, réponses brutes avec empreintes SHA-256 ; règlement et 3 OAP en PDF, texte extrait) rejouée hors ligne le 09/12/2026 avec le code de mpp-integration-18 (4c572b59)",
+    "cadastre_api": "API Carto : 75111/BL/0012 et /12 (brutes du 02/12/2026), 75056/BL/0012/code_arr=111 (WebFetch 09/12/2026)",
+    "bati": "terrain bâti : contenance 184 m², immeuble sur rue (façade Rue Sedaine identifiée par le rejeu) — constat de la collecte, pas de fichier bâti dédié"
+   }
+  },
+  {
+   "cle": "marseille4-0E0219",
+   "idu": "132048180E0219",
+   "insee": "13204",
+   "commune": "Marseille 4e Arrondissement",
+   "code_postal": "13004",
+   "section": "0E",
+   "numero": "0219",
+   "contenance_m2": 169,
+   "point": {
+    "lat": 43.302755,
+    "lon": 5.39919
+   },
+   "adresse_reelle": "40 Boulevard de la Blancarde 13004 Marseille",
+   "adresse_rejeu": null,
+   "urbanisme": true,
+   "georisques": true,
+   "dvf": false,
+   "choix": "Marseille (arrondissement) : préfixe cadastral 818 (com_abs ≠ 000, propre à Marseille), PLUi Aix-Marseille-Provence « PARTIALLY_ANNULLED », zone UAp patrimoniale, enveloppe PPRI et abords de monuments ; petite parcelle bâtie de faubourg",
+   "sources": {
+    "contenance": "API Carto cadastre (IGN), WebFetch 09/12/2026 (au point et par 13055 + code_arr=204 + com_abs=818)",
+    "adresse": "géocodeur de la Géoplateforme (data.geopf.fr/geocodage/search, 09/12/2026) : housenumber, score 0,976, point DANS le contour cadastral (vérifié par calcul)",
+    "point": "point de l'adresse (géocodeur), dans la parcelle",
+    "dvf": "NON REJOUABLE : aucun fichier geo-dvf de la commune 13204 sur le PC (_dvf-reel ne contient que 64065, 64102, 69383) ; files.data.gouv.fr refusé à l'outil de lecture web (robots) et injoignable depuis la VM et le conteneur le 09/12/2026",
+    "urbanisme": "collecte WEB du 09/12/2026 (collecte-web/132048180E0219 : cadastre, GPU au point, Géorisques relevés par l'outil de lecture web, champs transcrits ; collecte PARTIELLE, règlement écrit PDF NON collecté) rejouée hors ligne avec le code de mpp-integration-18 (4c572b59)",
+    "cadastre_api": "API Carto : 13204/0E/0219/com_abs=818 (0 résultat) et 13055/0E/0219/code_arr=204/com_abs=818 (WebFetch 09/12/2026) ; 13204/0E/219 : erreur client, non enregistrée"
+   }
+  },
+  {
+   "cle": "ladapeyre-AW0034",
+   "idu": "23102000AW0034",
+   "insee": "23102",
+   "commune": "Ladapeyre",
+   "code_postal": "23270",
+   "section": "AW",
+   "numero": "0034",
+   "contenance_m2": 4850,
+   "point": {
+    "lat": 46.25,
+    "lon": 2.05
+   },
+   "adresse_reelle": null,
+   "adresse_rejeu": "parcelle 23102000AW0034, 23270 Ladapeyre",
+   "urbanisme": true,
+   "georisques": true,
+   "dvf": false,
+   "choix": "commune rurale au RNU (API Carto GPU : is_rnu = true, aucun document au point) : aucune règle locale chiffrée ; sans adresse postale sur la parcelle",
+   "sources": {
+    "contenance": "API Carto cadastre (IGN), collecte réelle du 02/12/2026 (réponse brute)",
+    "adresse": "aucune adresse sur la parcelle : l'adresse la plus proche (« 9 Place de la Poste 23270 Ladapeyre », géocodeur inverse 09/12/2026, à 79 m) est HORS du contour ; adresse de rejeu",
+    "point": "point de la collecte réelle du 02/12/2026",
+    "dvf": "NON REJOUABLE : aucun fichier geo-dvf de la commune 23102 sur le PC (_dvf-reel ne contient que 64065, 64102, 69383) ; files.data.gouv.fr refusé à l'outil de lecture web (robots) et injoignable depuis la VM et le conteneur le 09/12/2026",
+    "urbanisme": "collecte réelle du 02/12/2026 (C:\\Users\\maigr\\Dev\\_urba-reel\\23102000AW0034, réponses brutes avec empreintes SHA-256) rejouée hors ligne le 09/12/2026 avec le code de mpp-integration-18 (4c572b59)",
+    "code_postal": "geo.api.gouv.fr / géocodeur (23270)",
+    "cadastre_api": "API Carto : 23102/AW/0034 (brute du 02/12/2026)"
+   }
+  },
+  {
+   "cle": "riguepeu-0D0002",
+   "idu": "323430000D0002",
+   "insee": "32343",
+   "commune": "Riguepeu",
+   "code_postal": "32320",
+   "section": "0D",
+   "numero": "0002",
+   "contenance_m2": 5208,
+   "point": {
+    "lat": 43.6602,
+    "lon": 0.3308
+   },
+   "adresse_reelle": null,
+   "adresse_rejeu": "parcelle 323430000D0002, 32320 Riguepeu",
+   "urbanisme": true,
+   "georisques": true,
+   "dvf": false,
+   "choix": "commune rurale en CARTE COMMUNALE (32343_CC_20161219) : zonage seul, RNU pour les règles ; section « 0D » à zéro initial ; sans adresse",
+   "sources": {
+    "contenance": "API Carto cadastre (IGN), collecte réelle du 02/12/2026 (réponse brute)",
+    "adresse": "aucune : le géocodeur inverse de la Géoplateforme ne rend aucune adresse au point (09/12/2026) ; adresse de rejeu",
+    "point": "point de la collecte réelle du 02/12/2026",
+    "dvf": "NON REJOUABLE : aucun fichier geo-dvf de la commune 32343 sur le PC (_dvf-reel ne contient que 64065, 64102, 69383) ; files.data.gouv.fr refusé à l'outil de lecture web (robots) et injoignable depuis la VM et le conteneur le 09/12/2026",
+    "urbanisme": "collecte réelle du 02/12/2026 (C:\\Users\\maigr\\Dev\\_urba-reel\\323430000D0002, réponses brutes avec empreintes SHA-256) rejouée hors ligne le 09/12/2026 avec le code de mpp-integration-18 (4c572b59)",
+    "code_postal": "geo.api.gouv.fr/communes?code=32343 (09/12/2026) : 32320",
+    "cadastre_api": "API Carto : 32343/0D/0002 (brute du 02/12/2026)"
+   }
+  },
+  {
+   "cle": "stpierre-BC0187",
+   "idu": "37233000BC0187",
+   "insee": "37233",
+   "commune": "Saint-Pierre-des-Corps",
+   "code_postal": "37700",
+   "section": "BC",
+   "numero": "0187",
+   "contenance_m2": 641,
+   "point": {
+    "lat": 47.387645,
+    "lon": 0.709678
+   },
+   "adresse_reelle": "12 Impasse de la Noue 37700 Saint-Pierre-des-Corps",
+   "adresse_rejeu": null,
+   "urbanisme": true,
+   "georisques": true,
+   "dvf": false,
+   "choix": "zone INONDABLE : servitude PM1 « PPRI Val de Tours – Val de Luynes » au point et « zone de dissipation de l'énergie identifiée dans le PPRi » (GPU) ; PLU communal, zone UB",
+   "sources": {
+    "contenance": "API Carto cadastre (IGN), WebFetch 09/12/2026",
+    "adresse": "géocodeur de la Géoplateforme (09/12/2026) : housenumber « 12 Impasse de la Noue » (score 0,71 ; requête « rue de la Noue »), point DANS le contour cadastral (vérifié par calcul)",
+    "point": "point de l'adresse (géocodeur), dans la parcelle",
+    "dvf": "NON REJOUABLE : aucun fichier geo-dvf de la commune 37233 sur le PC (_dvf-reel ne contient que 64065, 64102, 69383) ; files.data.gouv.fr refusé à l'outil de lecture web (robots) et injoignable depuis la VM et le conteneur le 09/12/2026",
+    "urbanisme": "collecte WEB du 09/12/2026 (collecte-web/37233000BC0187 : cadastre, GPU au point, Géorisques relevés par l'outil de lecture web, champs transcrits ; collecte PARTIELLE, règlement écrit PDF NON collecté) rejouée hors ligne avec le code de mpp-integration-18 (4c572b59)",
+    "cadastre_api": "API Carto : 37233/BC/0187 (WebFetch 09/12/2026)"
+   }
+  },
+  {
+   "cle": "castelnau-CM0412",
+   "idu": "34057000CM0412",
+   "insee": "34057",
+   "commune": "Castelnau-le-Lez",
+   "code_postal": "34170",
+   "section": "CM",
+   "numero": "0412",
+   "contenance_m2": 601,
+   "point": {
+    "lat": 43.631618,
+    "lon": 3.908878
+   },
+   "adresse_reelle": "1107 Avenue de l’Europe 34170 Castelnau-le-Lez",
+   "adresse_rejeu": null,
+   "urbanisme": true,
+   "georisques": true,
+   "dvf": false,
+   "choix": "ville moyenne de la métropole de Montpellier, marché du neuf (VEFA) très actif ; PLUi 243400017 zone UB 2-10, hauteur graphique R+2+A, PAPAG, PPRn (PM1) ; le prix du neuf DVF n'a PAS pu être figé (voir dvf) : le cas ne mesure donc pas encore B4 « prix du neuf »",
+   "sources": {
+    "contenance": "API Carto cadastre (IGN), WebFetch 09/12/2026 (au point et par identifiant)",
+    "adresse": "géocodeur inverse de la Géoplateforme (09/12/2026) : housenumber à 31 m du point de voie, parcelle rendue par API Carto à ce point (dans le contour, vérifié par calcul)",
+    "point": "point de l'adresse (géocodeur)",
+    "dvf": "NON REJOUABLE : aucun fichier geo-dvf de la commune 34057 sur le PC (_dvf-reel ne contient que 64065, 64102, 69383) ; files.data.gouv.fr refusé à l'outil de lecture web (robots) et injoignable depuis la VM et le conteneur le 09/12/2026 ; volume de VEFA NON vérifié (aucune donnée DVF lue)",
+    "urbanisme": "collecte WEB du 09/12/2026 (collecte-web/34057000CM0412 : cadastre, GPU au point, Géorisques relevés par l'outil de lecture web, champs transcrits ; collecte PARTIELLE, règlement écrit PDF NON collecté) rejouée hors ligne avec le code de mpp-integration-18 (4c572b59)",
+    "cadastre_api": "API Carto : 34057/CM/0412 (WebFetch 09/12/2026)"
+   }
+  }
+ ]
+}

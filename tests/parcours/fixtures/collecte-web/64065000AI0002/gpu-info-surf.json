@@ -1,0 +1,63 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "info_surf.1154603",
+   "geometry": null,
+   "properties": {
+    "gid": 1154603,
+    "gpu_doc_id": "8152f0266f862e0280dbea7f8e2a0794",
+    "gpu_status": "production",
+    "gpu_timestamp": "2023-05-04T12:05:40Z",
+    "partition": "DU_64065",
+    "libelle": "Zonage d'assainissement collectif",
+    "txt": "ASSAIN",
+    "typeinf": "19",
+    "typep": null,
+    "nomfic": "64065_reglement_20230204.pdf",
+    "urlfic": null,
+    "insee": null,
+    "idurba": "64065_PLU_20230204",
+    "datvalid": "20160704",
+    "stypeinf": "01",
+    "stypep": null,
+    "idinfo": null,
+    "lib_idinfo": null,
+    "nature": null,
+    "symbole": null
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "info_surf.1154609",
+   "geometry": null,
+   "properties": {
+    "gid": 1154609,
+    "gpu_doc_id": "8152f0266f862e0280dbea7f8e2a0794",
+    "gpu_status": "production",
+    "gpu_timestamp": "2023-05-04T12:05:40Z",
+    "partition": "DU_64065",
+    "libelle": "Zone Natura 2000",
+    "txt": "AUTRE",
+    "typeinf": "99",
+    "typep": null,
+    "nomfic": "64065_reglement_20230204.pdf",
+    "urlfic": null,
+    "insee": null,
+    "idurba": "64065_PLU_20230204",
+    "datvalid": "20160704",
+    "stypeinf": "00",
+    "stypep": null,
+    "idinfo": null,
+    "lib_idinfo": null,
+    "nature": null,
+    "symbole": null
+   }
+  }
+ ],
+ "totalFeatures": 2,
+ "numberMatched": 2,
+ "numberReturned": 2,
+ "timeStamp": "2026-12-09T18:35:40.739Z"
+}

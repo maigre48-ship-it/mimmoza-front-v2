@@ -1,0 +1,21 @@
+{
+ "idu": "69383000EM0156",
+ "source": "API Carto cadastre (IGN), réponse collectée (géométrie retirée)",
+ "url": "https://apicarto.ign.fr/api/cadastre/parcelle?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B4.859%2C45.7605%5D%7D",
+ "date": "2026-12-02T12:50:35.148Z",
+ "sha256_reponse": "5c53aa754b7098797b3b151c23827dba0fe128c8eec5e38445b6a91462244c4c",
+ "proprietes": {
+  "gid": 18508385,
+  "numero": "0156",
+  "feuille": 1,
+  "section": "EM",
+  "code_dep": "69",
+  "nom_com": "Lyon",
+  "code_com": "123",
+  "com_abs": "000",
+  "code_arr": "383",
+  "idu": "69383000EM0156",
+  "contenance": 4696,
+  "code_insee": "69123"
+ }
+}

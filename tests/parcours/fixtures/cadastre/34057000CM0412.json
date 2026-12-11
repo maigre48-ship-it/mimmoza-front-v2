@@ -1,0 +1,21 @@
+{
+ "idu": "34057000CM0412",
+ "source": "API Carto cadastre (IGN), réponse relevée par l’outil de lecture web (géométrie retirée ; contour complet dans collecte-web/)",
+ "url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=34057&section=CM&numero=0412",
+ "date": "2026-12-09T21:47:11.773Z",
+ "sha256_reponse": null,
+ "proprietes": {
+  "gid": 57494496,
+  "numero": "0412",
+  "feuille": 1,
+  "section": "CM",
+  "code_dep": "34",
+  "nom_com": "Castelnau-le-Lez",
+  "code_com": "057",
+  "com_abs": "000",
+  "code_arr": "000",
+  "idu": "34057000CM0412",
+  "contenance": 601,
+  "code_insee": "34057"
+ }
+}
