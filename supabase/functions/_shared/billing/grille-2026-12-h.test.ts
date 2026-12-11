@@ -35,7 +35,7 @@ const LIGNE_ACTIVATION = 'export const GRILLE_2026_12_H_ACTIVE = false as boolea
 const SEL_C = [['M07'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M13'], ['M07', 'M08', 'M09', 'M12b'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M17', 'M18', 'M07']];
 const SEL_F = [['M15'], ['M07', 'M15'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M14', 'M15'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M07', 'M15', 'M16']];
 const FIGE = { c: { empreinte: '08e6c3cc', devis: '7ae3a2ab', totaux: [1260, 1560, 1680, 1260, 1680] }, f: { empreinte: '0dbc9c63', devis: 'b7e4f644', totaux: [16160, 16160, 16460, 16580] } };
-const EMPREINTE_H = 'd430db8e';
+const EMPREINTE_H = '55c054db';
 /** Grille « images » 2026-12-g d'IMAGES-MISSION-1 (67afee1c), mesurée sur sa branche ; figée = même empreinte. */
 const EMPREINTE_IMAGES_G = 'b64a6d32';
 
@@ -130,23 +130,32 @@ test('2026-12-c et 2026-12-f FIGÉES : construites sur 2026-12-b écrite en dur,
 
 // ── 4. Contenu de 2026-12-h ──────────────────────────────────────────────────
 
-test('2026-12-h = 2026-12-d option A + M07 et M15 « disponible » ; aucun prix de module ne change ; empreinte f012c90b', () => {
+test('2026-12-h = 2026-12-d option A + Commercialisation sans M18 + M07, M14 et M15 « disponible » ; aucun prix de module ne change', () => {
   const g = grilleH();
   const b = grilleB();
   assert.equal(g.version, VERSION_GRILLE_H);
   assert.equal(g.version, '2026-12-h');
   assert.match(g.version, /^[0-9]{4}-[0-9]{2}-[a-z]$/);
-  assert.deepEqual(OPTIONS_GRILLE_H, { ouvrirM14: false });
+  assert.deepEqual(OPTIONS_GRILLE_H, { ouvrirM14: true }, 'D-IM-3');
   const changes = g.modules.filter((m, i) => JSON.stringify(m) !== JSON.stringify(b.modules[i])).map((m) => m.code);
-  assert.deepEqual(changes, ['M07', 'M15']);
+  assert.deepEqual(changes, ['M07', 'M14', 'M15']);
   for (const [i, m] of g.modules.entries()) {
     const a = b.modules[i];
-    if (m.code === 'M07' || m.code === 'M15') {
+    if (m.code === 'M07' || m.code === 'M14' || m.code === 'M15') {
       assert.deepEqual({ ...m, statutOffre: a.statutOffre }, a, `${m.code} : seul le statut change (libellé de M07 identique à 2026-12-b)`);
       assert.equal(m.statutOffre, 'disponible');
     } else assert.deepStrictEqual(m, a, `${m.code} : identique`);
   }
-  assert.deepStrictEqual(g.packs, grilleD(b, 'A').packs, 'packs = 2026-12-d option A');
+  // Packs = 2026-12-d option A, sauf Commercialisation : M18 (0 €) retiré (D-OG-6), prix et statut inchangés.
+  const d = grilleD(b, 'A').packs;
+  for (const [i, p] of g.packs.entries()) {
+    if (p.code !== 'commercialisation') { assert.deepStrictEqual(p, d[i], `${p.code} : = 2026-12-d A`); continue; }
+    assert.deepStrictEqual(p, { ...d[i], modules: d[i].modules.filter((l) => l.code !== 'M18') }, 'Commercialisation : seul M18 retiré');
+    assert.deepEqual(p.modules.map((l) => `${l.code}x${l.quantite}`), ['M07x1', 'M14x5', 'M15x1', 'M16x1']);
+  }
+  assert.equal(g.packs.length, d.length);
+  // D-OG-4 : P1, P2, P3 restent « bientot » jusqu'à Stripe (paiement direct obligatoire au-delà de 500 €).
+  for (const c of ['dossier_etude', 'dossier_complet', 'dossier_complet_lancement']) assert.equal(g.packs.find((p) => p.code === c)!.statutOffre, 'bientot', c);
   assert.deepEqual(g.packs.map((p) => [p.code, p.prixHT, jetonsDepuisEur(p.prixHT), p.statutOffre]), [
     ['express', 29, 290, 'disponible'], ['faisabilite', 119, 1190, 'disponible'], ['dossier_banque', 359, 3590, 'bientot'],
     ['commercialisation', 3390, 33900, 'bientot'], ['dossier_etude', 790, 7900, 'bientot'], ['dossier_complet', 2290, 22900, 'bientot'],
@@ -172,17 +181,19 @@ test('libellé de M07 dans 2026-12-h : « Maquette 3D et volumétrie » (D-MF-1)
   assert.ok(lire(MIGRATION_H).includes(`('2026-12-h', 'module_mission', 'M07', 'Maquette 3D et volumétrie', 49, 490, null, 'disponible'`));
 });
 
-test('option M14 (raccord IMAGES-MISSION-1) DÉSACTIVÉE ; allumée, seul le statut de M14 changerait (autre empreinte)', () => {
-  assert.equal(grilleH().modules.find((m) => m.code === 'M14')!.statutOffre, 'bientot');
-  const avec = grilleH({ ouvrirM14: true });
-  const changes = avec.modules.filter((m, i) => JSON.stringify(m) !== JSON.stringify(grilleH().modules[i])).map((m) => m.code);
+test('M14 ouvert dans 2026-12-h (D-IM-3, option ALLUMÉE) : seul le statut change, mêmes prix que la grille « images »', () => {
+  const avec = grilleH();
+  const sans = grilleH({ ouvrirM14: false });
+  const changes = avec.modules.filter((m, i) => JSON.stringify(m) !== JSON.stringify(sans.modules[i])).map((m) => m.code);
   assert.deepEqual(changes, ['M14']);
   assert.equal(avec.modules.find((m) => m.code === 'M14')!.statutOffre, 'disponible');
-  assert.deepStrictEqual(avec.packs, grilleH().packs, 'packs inchangés');
+  assert.equal(sans.modules.find((m) => m.code === 'M14')!.statutOffre, 'bientot');
+  assert.deepStrictEqual(avec.packs, sans.packs, 'packs inchangés');
   const m14 = avec.modules.find((m) => m.code === 'M14')!;
   assert.deepEqual([m14.prixHT, m14.unite, m14.paliers], [149, 'vue', [{ quantite: 5, prixHT: 590 }]], 'prix de la grille « images » 2026-12-g');
   assert.deepEqual({ ...m14, statutOffre: 'bientot' }, MODULES_MISSION_2026_12_B.find((m) => m.code === 'M14'));
-  assert.notEqual(empreinteCatalogue(avec), EMPREINTE_H, 'option à décider AVANT publication (sinon : grille suivante)');
+  assert.equal(empreinteCatalogue(avec), EMPREINTE_H);
+  assert.notEqual(empreinteCatalogue(sans), EMPREINTE_H, 'option figée à la publication (sinon : grille suivante)');
   assert.deepEqual(modulesGrilleH(modulesGrilleH(MODULES_MISSION_2026_12_B)), modulesGrilleH(MODULES_MISSION_2026_12_B));
 });
 
@@ -223,12 +234,18 @@ test('le BON pack est choisi : dans 2026-12-h telle quelle, et chaque pack quand
   const m15 = calculerDevisMission([{ code: 'M15' }], { maintenant: T, catalogue: g });
   assert.deepEqual(m15.indisponibles, []);
   assert.equal(m15.total_jetons, 14900 + 490 + 490 + 190 + 90);
+  // D-IM-3 : M14 vendable dans la même mission que M15 (5 vues au palier 590 €).
+  const im = calculerDevisMission([{ code: 'M14', quantite: 5 }, { code: 'M15' }], { maintenant: T, catalogue: g });
+  assert.deepEqual([im.indisponibles, im.erreurs], [[], []]);
+  assert.deepEqual(im.lignes.map((l) => [l.code, l.prix_jetons]), [['M01', 90], ['M03', 190], ['M06', 490], ['M07', 490], ['M14', 5900], ['M15', 14900]]);
+  assert.equal(im.total_jetons, 22060);
   // Tout ouvert : chaque pack est choisi pour sa composition.
   const cat = toutDisponible(g);
   for (const p of g.packs) {
-    if (p.code === 'commercialisation') continue; // contient M18 inclus : ne peut pas s'appliquer (D-OG-6)
+    // D-OG-6 : Commercialisation (sans M18) s'applique désormais, même si la brochure M18 (incluse) est commandée avec.
     const dossier = p.code.startsWith('dossier_complet') || p.code === 'dossier_etude';
-    const sel: ChoixModule[] = [...p.modules.map((l) => ({ code: l.code, quantite: l.quantite })), ...(dossier ? [{ code: 'M17' }, { code: 'M18' }] : [])];
+    const inclus = dossier ? [{ code: 'M17' }, { code: 'M18' }] : p.code === 'commercialisation' ? [{ code: 'M18' }] : [];
+    const sel: ChoixModule[] = [...p.modules.map((l) => ({ code: l.code, quantite: l.quantite })), ...inclus];
     const d = calculerDevisMission(sel, { maintenant: T, catalogue: cat });
     assert.deepEqual(d.erreurs, [], p.code);
     assert.deepEqual(d.packs_appliques.map((x) => x.code), [p.code], `${p.code} : pack choisi`);

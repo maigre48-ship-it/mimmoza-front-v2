@@ -279,6 +279,9 @@ async function executerReel(
   const impossiblesUnique: readonly ModuleImpossible[] = [
     ...impossiblesFilm,
     ...(!reel.film ? [{ code: CODE_M15, raison: 'film non ouvert sur ce serveur' }] : []),
+    // D-IM-3 : M14 est « disponible » dans 2026-12-h, mais son exécutant (IMAGES-MISSION-1) n'est pas sur cette branche.
+    // Raccord à la fusion : `...(!reel.images ? [{ code: 'M14', … }] : [])`.
+    { code: 'M14', raison: 'perspectives non ouvertes sur ce serveur' },
   ];
   const grilleDe = (sel: readonly string[]) => (unique ? unique : reel.film && sel.includes(CODE_M15) ? grilleFilm() : reel.m07 && sel.includes(CODE_M07) ? grilleM07() : undefined);
   const options = (g: ReturnType<typeof grilleDe>) => (unique && g === unique ? { grille: g, impossibles: impossiblesUnique } : g && g.version === VERSION_GRILLE_FILM ? { grille: g, impossibles: impossiblesFilm } : g ? { grille: g, impossibles: impossiblesM07 } : { impossibles: impossiblesBase });
