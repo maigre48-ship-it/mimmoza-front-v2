@@ -10,9 +10,12 @@
 //   · packs : ceux de la grille active (le catalogue des packs n'est PAS touché : OFFRE-GRILLE-1 y travaille).
 // Version « 2026-12-f » : format imposé par la base (^[0-9]{4}-[0-9]{2}-[a-z]$) ; 2026-12-d est pris par OFFRE-GRILLE-1,
 // « e » laissé libre. Bloc SQL écrit dans AUCUNE migration (le devis est calculé côté serveur depuis le code).
+//
+// GRILLE-UNIQUE-1 : 2026-12-f est FIGÉE (base 2026-12-c figée, packs de 2026-12-b écrits en dur) : contenu et empreinte
+// (0dbc9c63) identiques quelle que soit la grille active (testé). Elle ne sert plus qu'à RELIRE les devis déjà émis.
 // =============================================================================
 
-import { PACKS_MISSION, empreinteCatalogue, type GrilleMission, type ModuleMission } from './catalogue.ts';
+import { PACKS_MISSION_2026_12_B, empreinteCatalogue, type GrilleMission, type ModuleMission } from './catalogue.ts';
 import { modulesGrilleM07 } from './grille-m07.ts';
 
 export const VERSION_GRILLE_FILM = '2026-12-f';
@@ -25,7 +28,7 @@ export function modulesGrilleFilm(base: readonly ModuleMission[] = modulesGrille
 
 let memo: GrilleMission | null = null;
 export function grilleFilm(): GrilleMission {
-  memo ??= { version: VERSION_GRILLE_FILM, modules: modulesGrilleFilm(), packs: PACKS_MISSION };
+  memo ??= { version: VERSION_GRILLE_FILM, modules: modulesGrilleFilm(), packs: PACKS_MISSION_2026_12_B };
   return memo;
 }
 

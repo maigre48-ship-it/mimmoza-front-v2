@@ -14,7 +14,7 @@
 //   · SIMULATION (CONFIG-1) : sans `deps.reel` — modules FICTIFS (simulation.ts), port EN MÉMOIRE ; tests et démonstration.
 // =============================================================================
 
-import { packMission } from '../../_shared/billing/catalogue.ts';
+import { grilleUniqueActive, packMission } from '../../_shared/billing/catalogue.ts';
 import type { Bloc, BlocConfigurateurMission, MessageBlocs, ModuleImpossible } from '../../_shared/conversation/blocs.ts';
 import {
   PACK_PAR_DEFAUT, blocConfigurateur, devisDeSelection, lireValidation, missionCarteActive, selectionDuPack,
@@ -305,9 +305,22 @@ async function executerReel(
     ...(!reel.m07 ? [{ code: CODE_M07, raison: 'maquette 3D non ouverte sur ce serveur' }] : reel.m07.raisonImpossible ? [{ code: CODE_M07, raison: reel.m07.raisonImpossible }] : []),
     ...(reel.images?.raisonImpossible ? [{ code: CODE_M14, raison: reel.images.raisonImpossible }] : []),
   ];
-  const grilleDe = (sel: readonly string[]) => (reel.film && sel.includes(CODE_M15) ? grilleFilm()
+  // GRILLE-UNIQUE-1 : grille unique 2026-12-h ACTIVE → tout NOUVEAU devis est fait dans la grille active (les interrupteurs ne
+  // choisissent plus la grille) ; M07 / M15 y sont « disponibles » mais restent impossibles si leur interrupteur est éteint.
+  // Grille unique inactive (aujourd'hui) : `unique` est undefined et les lignes d'avant s'appliquent à l'identique.
+  const unique = grilleUniqueActive();
+  const impossiblesUnique: readonly ModuleImpossible[] = [
+    ...impossiblesFilm,
+    ...(!reel.film ? [{ code: CODE_M15, raison: 'film non ouvert sur ce serveur' }] : []),
+    // D-IM-3 (raccord PARCOURS-INTEGRATION-5, GRILLE-UNIQUE-1 § 7) : M14 impossible seulement sans son exécutant
+    // (COPILOT_MISSION_IMAGES éteint) ; allumé, avec la raison de `raisonImagesImpossible` s'il en a une (comme en 2026-12-g).
+    ...(!reel.images ? [{ code: CODE_M14, raison: 'perspectives non ouvertes sur ce serveur' }]
+      : reel.images.raisonImpossible ? [{ code: CODE_M14, raison: reel.images.raisonImpossible }] : []),
+  ];
+  const grilleDe = (sel: readonly string[]) => (unique ? unique : reel.film && sel.includes(CODE_M15) ? grilleFilm()
     : reel.images && sel.includes(CODE_M14) ? grilleImages() : reel.m07 && sel.includes(CODE_M07) ? grilleM07() : undefined);
-  const options = (g: ReturnType<typeof grilleDe>) => (g && g.version === VERSION_GRILLE_FILM ? { grille: g, impossibles: impossiblesFilm }
+  const options = (g: ReturnType<typeof grilleDe>) => (unique && g === unique ? { grille: g, impossibles: impossiblesUnique }
+    : g && g.version === VERSION_GRILLE_FILM ? { grille: g, impossibles: impossiblesFilm }
     : g && g.version === VERSION_GRILLE_IMAGES ? { grille: g, impossibles: impossiblesImages } : g ? { grille: g, impossibles: impossiblesM07 } : { impossibles: impossiblesBase });
   let impossibles = impossiblesBase;
 
@@ -365,9 +378,10 @@ async function executerReel(
     }
     // MISSION-M07-1 : la grille 2026-12-c n'est reprise que si l'interrupteur est allumé ET que la validation la désigne ;
     // sinon le devis est recalculé dans la grille active et une validation 2026-12-c est refusée (grille changée).
+    // GRILLE-UNIQUE-1 : 2026-12-c / 2026-12-f (figées) relisent les devis déjà émis ; sinon, grille unique active si elle l'est.
     const gv = reel.film && validation.versionGrille === VERSION_GRILLE_FILM ? grilleFilm()
       : reel.images && validation.versionGrille === VERSION_GRILLE_IMAGES ? grilleImages()
-      : reel.m07 && validation.versionGrille === VERSION_GRILLE_M07 ? grilleM07() : undefined;
+      : reel.m07 && validation.versionGrille === VERSION_GRILLE_M07 ? grilleM07() : unique;
     // IMAGES-MISSION-1 : M14 × nombre de vues choisies (seulement `reel.images` présent ; sinon appel d'avant, identique).
     const quantites = reel.images ? quantitesDeValidation(validation) : undefined;
     const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, ...options(gv), ...(quantites ? { quantites } : {}) });
@@ -502,7 +516,9 @@ async function executerReel(
  */
 async function avecScenariosFilm(reel: ModeReelMissionCarte, bloc: BlocConfigurateurMission): Promise<BlocConfigurateurMission> {
   const source = reel.film?.scenarios;
-  if (!source || bloc.versionGrille !== VERSION_GRILLE_FILM || (bloc.impossibles ?? []).some((i) => i.code === CODE_M15)) return bloc;
+  // GRILLE-UNIQUE-1 : aussi dans la grille unique 2026-12-h quand elle est active (M15 y est ouvert).
+  const grilleDuFilm = bloc.versionGrille === VERSION_GRILLE_FILM || bloc.versionGrille === grilleUniqueActive()?.version;
+  if (!source || !grilleDuFilm || (bloc.impossibles ?? []).some((i) => i.code === CODE_M15)) return bloc;
   const candidats = await source();
   if (!candidats.length) return bloc;
   return { ...bloc, scenariosFilm: candidats.map((c) => c.devis), scenarioFilmDefaut: candidats[0].devis.empreinte };
@@ -518,8 +534,10 @@ function avecVersionsAtelier(versions: readonly VersionAtelier[] | null | undefi
   // DÉCISION ALBÉ 11/12 (D-FPA-3) : aussi dans la grille des images (2026-12-g) quand M14 y est vendable — la même version
   // sert à M14 et à M15. Grille du film : condition d'avant, inchangée.
   const vendable = (code: string) => !(bloc.impossibles ?? []).some((i) => i.code === code);
-  const film = bloc.versionGrille === VERSION_GRILLE_FILM && vendable(CODE_M15);
-  const images = bloc.versionGrille === VERSION_GRILLE_IMAGES && vendable(CODE_M14);
+  // GRILLE-UNIQUE-1 (raccord PARCOURS-INTEGRATION-5) : grille unique 2026-12-h active → versions si M14 OU M15 y est vendable.
+  const h = grilleUniqueActive()?.version;
+  const film = (bloc.versionGrille === VERSION_GRILLE_FILM || bloc.versionGrille === h) && vendable(CODE_M15);
+  const images = (bloc.versionGrille === VERSION_GRILLE_IMAGES || bloc.versionGrille === h) && vendable(CODE_M14);
   if (!versions?.length || !(film || images)) return bloc;
   const l = versionsAtelierDevis(versions);
   return { ...bloc, versionsAtelier: l, versionAtelierDefaut: l[0].cle };
@@ -531,7 +549,7 @@ function noteVersionAtelier(bloc: BlocConfigurateurMission): string {
   if (!l?.length) return '';
   const defaut = l.find((v) => v.cle === bloc.versionAtelierDefaut) ?? l[0];
   // DÉCISION ALBÉ 11/12 (D-FPA-3) : bloc de la grille des images → consigne pour M14 (grille du film : texte d'avant).
-  if (bloc.versionGrille === VERSION_GRILLE_IMAGES) {
+  if (bloc.versionGrille === VERSION_GRILLE_IMAGES || (bloc.versionGrille === grilleUniqueActive()?.version && !bloc.selection.includes(CODE_M15))) {
     return `Images (M14) : le CHOIX DE LA VERSION DE L’ATELIER 3D à rendre est OBLIGATOIRE dans le configurateur (${l.length} version(s) enregistrée(s), ` +
       `« ${defaut.libelle} » par défaut, la plus récente) ; les images rendent exactement cette version. N’invente aucune autre version. `;
   }
@@ -557,7 +575,10 @@ function choixVersionAtelier(versions: readonly VersionAtelier[] | null, v: Vali
  */
 function avecVuesImages(reel: ModeReelMissionCarte, bloc: BlocConfigurateurMission): BlocConfigurateurMission {
   const im = reel.images;
-  if (!im || !im.vues.length || bloc.versionGrille !== VERSION_GRILLE_IMAGES || (bloc.impossibles ?? []).some((i) => i.code === CODE_M14)) return bloc;
+  // GRILLE-UNIQUE-1 (raccord PARCOURS-INTEGRATION-5) : aussi dans la grille unique 2026-12-h quand elle est active (M14 y est
+  // ouvert avec M15, D-IM-3), comme `avecScenariosFilm`. Grille unique inactive : condition d'avant, inchangée.
+  const grilleDesImages = bloc.versionGrille === VERSION_GRILLE_IMAGES || bloc.versionGrille === grilleUniqueActive()?.version;
+  if (!im || !im.vues.length || !grilleDesImages || (bloc.impossibles ?? []).some((i) => i.code === CODE_M14)) return bloc;
   return { ...bloc, vuesImages: [...im.vues], vuesImagesDefaut: [...im.vuesDefaut] };
 }
 

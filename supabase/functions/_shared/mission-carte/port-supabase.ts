@@ -209,7 +209,7 @@ export class PortFacturationSupabase implements PortFacturationMission {
 
   /**
    * IMAGES-MISSION-1 — module réglé À L'UNITÉ (M14 : vues livrées) : `mission_module_terminer_vues` (migration À DÉCIDER
-   * supabase/migrations_a_decider/20261211120000_images_mission_reglement_par_vue.sql, NON appliquée). Tant qu'elle ne
+   * supabase/migrations_a_decider/20261211120100_images_mission_reglement_par_vue.sql, NON appliquée). Tant qu'elle ne
    * l'est pas, l'appel échoue AVANT que rien ne soit visible : la tranche arrête le module en panne → remboursé.
    */
   async terminerPartiel(code: CodeModule, jetons: number, artefacts: readonly string[], raison: string): Promise<EtatLigne> {

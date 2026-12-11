@@ -28,6 +28,7 @@
 // =============================================================================
 
 import { OPTION_M07_D, VERSION_GRILLE_D, modulesGrilleD, packsGrilleD, type CodePackMissionD } from './grille-2026-12-d.ts';
+import { OPTIONS_GRILLE_H, VERSION_GRILLE_H, construireGrilleH, type OptionsGrilleH } from './grille-2026-12-h.ts';
 
 /**
  * OFFRE-GRILLE-1 : grille candidate 2026-12-d (grille-2026-12-d.ts : packs « Dossier complet », pack Dossier banque
@@ -36,8 +37,16 @@ import { OPTION_M07_D, VERSION_GRILLE_D, modulesGrilleD, packsGrilleD, type Code
  */
 export const GRILLE_2026_12_D_ACTIVE = false as boolean;
 
+/**
+ * GRILLE-UNIQUE-1 : grille unique 2026-12-h (grille-2026-12-h.ts : packs de 2026-12-d option A + ouverture de M07 et de
+ * M15, libellé de M07 « Maquette 3D et volumétrie »). REMPLACE 2026-12-d (ne plus passer GRILLE_2026_12_D_ACTIVE à true).
+ * INACTIVE : false = la grille active reste 2026-12-b à l'identique (testé). Activer = passer à true APRÈS validation
+ * d'Albé (D-PI4-1), avec la migration 20261211120000_grille_unique_2026_12_h.sql (GRILLE-UNIQUE-1-journal.md).
+ */
+export const GRILLE_2026_12_H_ACTIVE = false as boolean;
+
 /** Version de la grille. À monter à chaque changement de prix (format AAAA-MM-lettre). */
-export const VERSION_GRILLE = GRILLE_2026_12_D_ACTIVE ? VERSION_GRILLE_D : '2026-12-b';
+export const VERSION_GRILLE = GRILLE_2026_12_H_ACTIVE ? VERSION_GRILLE_H : GRILLE_2026_12_D_ACTIVE ? VERSION_GRILLE_D : '2026-12-b';
 
 /** Valeur nominale d'un jeton, partout (débit, devis, affichage). Ne change pas : les soldes existants la gardent. */
 export const JETON_VALEUR_EUR = 0.1;
@@ -204,8 +213,12 @@ const ob = (code: CodeModule): DependanceModule => ({ code, sorte: 'obligatoire'
 const co = (code: CodeModule): DependanceModule => ({ code, sorte: 'conseillee' });
 const su = (code: CodeModule, substitut: string): DependanceModule => ({ code, sorte: 'substituable', substitut });
 
-/** Modules : prix validés par Albé le 01/12/2026 (MISSION-A-LA-CARTE.md § 4.2). Offre : parcours chat seul, ce jour. */
-const MODULES_MISSION_2026_12_B: readonly ModuleMission[] = [
+/**
+ * Modules : prix validés par Albé le 01/12/2026 (MISSION-A-LA-CARTE.md § 4.2). Offre : parcours chat seul, ce jour.
+ * GRILLE-UNIQUE-1 : exportés (liste FIGÉE de 2026-12-b), pour que 2026-12-c, 2026-12-f et 2026-12-h ne dépendent plus de la
+ * grille active.
+ */
+export const MODULES_MISSION_2026_12_B: readonly ModuleMission[] = [
   { code: 'M01', libelle: 'Identification foncière et cadastre', groupe: 'terrain', prixHT: 9, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: false, dependances: [] },
   { code: 'M02', libelle: 'Lecture du plan déposé', groupe: 'terrain', prixHT: 0, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: false, dependances: [ob('M01')] },
   { code: 'M03', libelle: 'Urbanisme et PLU', groupe: 'terrain', prixHT: 19, prixReduitHT: 9, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: true, dependances: [ob('M01')] },
@@ -229,8 +242,10 @@ const MODULES_MISSION_2026_12_B: readonly ModuleMission[] = [
   { code: 'M19', libelle: 'Pièces préparatoires au permis', groupe: 'documents', prixHT: 290, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: true, dependances: [ob('M08'), ob('M03'), ob('M10'), co('M14')] },
 ];
 
-/** Modules de la grille active (OFFRE-GRILLE-1 : ceux de 2026-12-b tant que GRILLE_2026_12_D_ACTIVE vaut false). */
-export const MODULES_MISSION: readonly ModuleMission[] = GRILLE_2026_12_D_ACTIVE
+/** Modules de la grille active (ceux de 2026-12-b tant que GRILLE_2026_12_H_ACTIVE et GRILLE_2026_12_D_ACTIVE valent false). */
+export const MODULES_MISSION: readonly ModuleMission[] = GRILLE_2026_12_H_ACTIVE
+  ? construireGrilleH(MODULES_MISSION_2026_12_B, [], OPTIONS_GRILLE_H).modules
+  : GRILLE_2026_12_D_ACTIVE
   ? modulesGrilleD(MODULES_MISSION_2026_12_B, OPTION_M07_D)
   : MODULES_MISSION_2026_12_B;
 
@@ -255,7 +270,8 @@ export interface PackMission {
 
 const un = (...codes: CodeModule[]): LignePack[] => codes.map((code) => ({ code, quantite: 1 }));
 
-const PACKS_MISSION_2026_12_B: readonly PackMission[] = [
+/** GRILLE-UNIQUE-1 : exportés (packs FIGÉS de 2026-12-b), comme MODULES_MISSION_2026_12_B. */
+export const PACKS_MISSION_2026_12_B: readonly PackMission[] = [
   { code: 'express', libelle: 'Pack express', modules: un('M01', 'M03', 'M04'), prixHT: 29, statutOffre: 'disponible' },
   { code: 'faisabilite', libelle: 'Pack Faisabilité', modules: un('M01', 'M03', 'M04', 'M05', 'M06', 'M13'), prixHT: 119, statutOffre: 'disponible' },
   {
@@ -274,8 +290,10 @@ const PACKS_MISSION_2026_12_B: readonly PackMission[] = [
   },
 ];
 
-/** Packs de la grille active (OFFRE-GRILLE-1 : ceux de 2026-12-b tant que GRILLE_2026_12_D_ACTIVE vaut false). */
-export const PACKS_MISSION: readonly PackMission[] = GRILLE_2026_12_D_ACTIVE
+/** Packs de la grille active (ceux de 2026-12-b tant que GRILLE_2026_12_H_ACTIVE et GRILLE_2026_12_D_ACTIVE valent false). */
+export const PACKS_MISSION: readonly PackMission[] = GRILLE_2026_12_H_ACTIVE
+  ? construireGrilleH(MODULES_MISSION_2026_12_B, PACKS_MISSION_2026_12_B, OPTIONS_GRILLE_H).packs
+  : GRILLE_2026_12_D_ACTIVE
   ? packsGrilleD(MODULES_MISSION, PACKS_MISSION_2026_12_B, OPTION_M07_D)
   : PACKS_MISSION_2026_12_B;
 
@@ -327,6 +345,19 @@ export interface GrilleMission {
 /** La grille ACTIVE : celle de ce fichier (VERSION_GRILLE, MODULES_MISSION, PACKS_MISSION). */
 export function grilleActive(): GrilleMission {
   return { version: VERSION_GRILLE, modules: MODULES_MISSION, packs: PACKS_MISSION };
+}
+
+/**
+ * GRILLE-UNIQUE-1 : la grille unique 2026-12-h, construite sur 2026-12-b FIGÉE : même contenu (même empreinte) qu'elle
+ * soit active ou non. `options` : pour mesurer l'option M14 (raccord IMAGES-MISSION-1) sans la publier.
+ */
+export function grilleH(options: OptionsGrilleH = OPTIONS_GRILLE_H): GrilleMission {
+  return construireGrilleH(MODULES_MISSION_2026_12_B, PACKS_MISSION_2026_12_B, options);
+}
+
+/** GRILLE-UNIQUE-1 : la grille unique 2026-12-h est-elle la grille active ? (choix de la grille d'un NOUVEAU devis) */
+export function grilleUniqueActive(): GrilleMission | undefined {
+  return GRILLE_2026_12_H_ACTIVE ? grilleActive() : undefined;
 }
 
 // ── Catalogue complet, canonique, empreinte ─────────────────────────────────
