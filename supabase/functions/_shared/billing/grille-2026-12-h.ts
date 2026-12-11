@@ -22,7 +22,7 @@
 //     3 390 € inchangé ;
 //   · M07 « bientot » → « disponible » (ouverture de MISSION-M07-1), libellé « Maquette 3D et volumétrie » (D-MF-1 de
 //     M07-FILTRAGE-1 : M07 seul ne livre ni plans, ni IFC, ni DPGF détaillée), mention « professionnel » de 2026-12-b
-//     (false) gardée — décision D-GU-3 du journal ;
+//     (false) remplacée par true — décision D-GU-3 (étendue le 11/12 à tous les modules, PARCOURS-INTEGRATION-5B) ;
 //   · M15 « bientot » → « disponible » (ouverture de FILM-MISSION-1), prix inchangé (1 490 €) ;
 //   · M14 « bientot » → « disponible » (D-IM-3 : grille commune M14 + M15, M14 vendable dans la même mission que M15) ;
 //     option `ouvrirM14` ALLUMÉE (OPTIONS_GRILLE_H) ; seul le statut change (149 € HT la vue, palier 5 vues 590 €, unité
@@ -55,15 +55,26 @@ export interface OptionsGrilleH {
 /** Options appliquées par 2026-12-h (la changer après publication = changer une grille publiée : interdit). */
 export const OPTIONS_GRILLE_H: OptionsGrilleH = { ouvrirM14: true };
 
+/**
+ * DÉCISION ALBÉ 11/12 à 9 h 55 (D-GU-3 étendu, PARCOURS-INTEGRATION-5B) : « laisser PARTOUT à valider par un
+ * professionnel pour se couvrir ». Modules de 2026-12-b qui ne portaient pas la mention et la reçoivent dans 2026-12-h :
+ * tous ceux qui livrent un résultat (calcul, lecture, étude, bilan, rendu ou document chiffré). Ceux qui la portaient déjà
+ * (M03, M06, M08 à M12b, M17, M19) la gardent : après 2026-12-h, TOUS les modules de la grille la portent.
+ */
+export const MENTION_PROFESSIONNEL_AJOUTEE_H: readonly string[] = [
+  'M01', 'M02', 'M04', 'M05', 'M07', 'M13', 'M13b', 'M14', 'M15', 'M16', 'M18',
+];
+
 /** Applique 2026-12-h aux modules de 2026-12-b (idempotent ; aucun prix, aucune dépendance ne change). */
 export function modulesGrilleH(base: readonly ModuleMission[], options: OptionsGrilleH = OPTIONS_GRILLE_H): ModuleMission[] {
   return base.map((m) => {
-    // DÉCISION ALBÉ 11/12 (D-GU-3) : la mention « à valider par un professionnel » est gardée PARTOUT, y compris sur M07
-    // avec le libellé « Maquette 3D et volumétrie » (comme 2026-12-c) ; les autres modules gardent celle de 2026-12-b.
-    if (m.code === 'M07') return { ...m, libelle: LIBELLE_M07_H, statutOffre: 'disponible' as const, mentionProfessionnel: true };
-    if (m.code === 'M15') return { ...m, statutOffre: 'disponible' as const };
-    if (m.code === 'M14' && options.ouvrirM14) return { ...m, statutOffre: 'disponible' as const };
-    return m;
+    // DÉCISION ALBÉ 11/12 (D-GU-3) : la mention « à valider par un professionnel » est mise PARTOUT (M07 avec le libellé
+    // « Maquette 3D et volumétrie », comme 2026-12-c ; M14, M15 et les autres modules de MENTION_PROFESSIONNEL_AJOUTEE_H).
+    const n = MENTION_PROFESSIONNEL_AJOUTEE_H.includes(m.code) ? { ...m, mentionProfessionnel: true } : m;
+    if (m.code === 'M07') return { ...n, libelle: LIBELLE_M07_H, statutOffre: 'disponible' as const };
+    if (m.code === 'M15') return { ...n, statutOffre: 'disponible' as const };
+    if (m.code === 'M14' && options.ouvrirM14) return { ...n, statutOffre: 'disponible' as const };
+    return n;
   });
 }
 

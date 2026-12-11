@@ -15,7 +15,7 @@ import {
 import { DEBUT_BLOC, FIN_BLOC, catalogueEnSql } from './catalogue-sql.ts';
 import { grilleB } from './grille-2026-12-b.ts';
 import { grilleD } from './grille-2026-12-d.ts';
-import { LIBELLE_M07_H, OPTIONS_GRILLE_H, VERSION_GRILLE_H, construireGrilleH, modulesGrilleH } from './grille-2026-12-h.ts';
+import { LIBELLE_M07_H, MENTION_PROFESSIONNEL_AJOUTEE_H, OPTIONS_GRILLE_H, VERSION_GRILLE_H, construireGrilleH, modulesGrilleH } from './grille-2026-12-h.ts';
 import { LIBELLE_M07_MOTEUR, empreinteGrilleM07, grilleM07 } from './grille-m07.ts';
 import { empreinteGrilleFilm, grilleFilm } from './grille-film.ts';
 import { calculerDevisMission, type ChoixModule } from './mission.ts';
@@ -35,7 +35,7 @@ const LIGNE_ACTIVATION = 'export const GRILLE_2026_12_H_ACTIVE = false as boolea
 const SEL_C = [['M07'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M13'], ['M07', 'M08', 'M09', 'M12b'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M17', 'M18', 'M07']];
 const SEL_F = [['M15'], ['M07', 'M15'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M14', 'M15'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M07', 'M15', 'M16']];
 const FIGE = { c: { empreinte: '08e6c3cc', devis: '7ae3a2ab', totaux: [1260, 1560, 1680, 1260, 1680] }, f: { empreinte: '0dbc9c63', devis: 'b7e4f644', totaux: [16160, 16160, 16460, 16580] } };
-const EMPREINTE_H = '934e55fe'; // DÉCISION ALBÉ 11/12 (D-GU-3) : 55c054db → 934e55fe (mention « professionnel » sur M07)
+const EMPREINTE_H = 'dee883f6'; // DÉCISION ALBÉ 11/12 (D-GU-3) : 55c054db → 934e55fe (M07) → dee883f6 (mention « professionnel » partout)
 /** Grille « images » 2026-12-g d'IMAGES-MISSION-1 (67afee1c), mesurée sur sa branche ; figée = même empreinte. */
 const EMPREINTE_IMAGES_G = 'b64a6d32';
 
@@ -138,15 +138,19 @@ test('2026-12-h = 2026-12-d option A + Commercialisation sans M18 + M07, M14 et 
   assert.match(g.version, /^[0-9]{4}-[0-9]{2}-[a-z]$/);
   assert.deepEqual(OPTIONS_GRILLE_H, { ouvrirM14: true }, 'D-IM-3');
   const changes = g.modules.filter((m, i) => JSON.stringify(m) !== JSON.stringify(b.modules[i])).map((m) => m.code);
-  assert.deepEqual(changes, ['M07', 'M14', 'M15']);
+  // DÉCISION ALBÉ 11/12 (D-GU-3 étendu, « partout ») : la mention « à valider par un professionnel » passe à true sur
+  // tous les modules qui ne la portaient pas dans 2026-12-b ; M07, M14, M15 changent aussi de statut.
+  assert.deepEqual(MENTION_PROFESSIONNEL_AJOUTEE_H, ['M01', 'M02', 'M04', 'M05', 'M07', 'M13', 'M13b', 'M14', 'M15', 'M16', 'M18']);
+  assert.deepEqual(changes, ['M01', 'M02', 'M04', 'M05', 'M07', 'M13', 'M13b', 'M14', 'M15', 'M16', 'M18']);
+  assert.deepEqual(b.modules.filter((m) => !m.mentionProfessionnel).map((m) => m.code), [...MENTION_PROFESSIONNEL_AJOUTEE_H], 'exactement les modules sans mention dans 2026-12-b');
   for (const [i, m] of g.modules.entries()) {
     const a = b.modules[i];
+    assert.equal(m.mentionProfessionnel, true, `${m.code} : D-GU-3 partout`);
     if (m.code === 'M07' || m.code === 'M14' || m.code === 'M15') {
-      // DÉCISION ALBÉ 11/12 (D-GU-3) : pour M07, la mention « à valider par un professionnel » passe aussi à true.
-      assert.deepEqual({ ...m, statutOffre: a.statutOffre, ...(m.code === 'M07' ? { mentionProfessionnel: a.mentionProfessionnel } : {}) }, a, `${m.code} : seul le statut change (et la mention pour M07, D-GU-3 ; libellé de M07 identique à 2026-12-b)`);
-      if (m.code === 'M07') assert.equal(m.mentionProfessionnel, true, 'D-GU-3');
-      else assert.equal(m.mentionProfessionnel, a.mentionProfessionnel, `${m.code} : mention de 2026-12-b gardée`);
+      assert.deepEqual({ ...m, statutOffre: a.statutOffre, mentionProfessionnel: a.mentionProfessionnel }, a, `${m.code} : seuls le statut et la mention changent (libellé de M07 identique à 2026-12-b)`);
       assert.equal(m.statutOffre, 'disponible');
+    } else if (MENTION_PROFESSIONNEL_AJOUTEE_H.includes(m.code)) {
+      assert.deepStrictEqual({ ...m, mentionProfessionnel: a.mentionProfessionnel }, a, `${m.code} : seule la mention change`);
     } else assert.deepStrictEqual(m, a, `${m.code} : identique`);
   }
   // Packs = 2026-12-d option A, sauf Commercialisation : M18 (0 €) retiré (D-OG-6), prix et statut inchangés.
@@ -194,7 +198,9 @@ test('M14 ouvert dans 2026-12-h (D-IM-3, option ALLUMÉE) : seul le statut chang
   assert.deepStrictEqual(avec.packs, sans.packs, 'packs inchangés');
   const m14 = avec.modules.find((m) => m.code === 'M14')!;
   assert.deepEqual([m14.prixHT, m14.unite, m14.paliers], [149, 'vue', [{ quantite: 5, prixHT: 590 }]], 'prix de la grille « images » 2026-12-g');
-  assert.deepEqual({ ...m14, statutOffre: 'bientot' }, MODULES_MISSION_2026_12_B.find((m) => m.code === 'M14'));
+  // DÉCISION ALBÉ 11/12 (D-GU-3 partout) : la mention de M14 passe aussi à true (option ouverte ou non).
+  assert.equal(m14.mentionProfessionnel, true, 'D-GU-3');
+  assert.deepEqual({ ...m14, statutOffre: 'bientot', mentionProfessionnel: false }, MODULES_MISSION_2026_12_B.find((m) => m.code === 'M14'));
   assert.equal(empreinteCatalogue(avec), EMPREINTE_H);
   assert.notEqual(empreinteCatalogue(sans), EMPREINTE_H, 'option figée à la publication (sinon : grille suivante)');
   assert.deepEqual(modulesGrilleH(modulesGrilleH(MODULES_MISSION_2026_12_B)), modulesGrilleH(MODULES_MISSION_2026_12_B));

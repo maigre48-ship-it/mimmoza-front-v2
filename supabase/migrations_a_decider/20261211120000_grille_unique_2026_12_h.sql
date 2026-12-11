@@ -12,12 +12,14 @@
 --
 -- Procédure MC-0 : une grille publiée ne se modifie pas ; nouvelle grille = NOUVELLE version. Le bloc ci-dessous est
 -- GÉNÉRÉ depuis supabase/functions/_shared/billing/grille-2026-12-h.ts (catalogueEnSql(grilleH())) ; un test vérifie
--- l'égalité à l'octet. Empreinte : 934e55fe.
+-- l'égalité à l'octet. Empreinte : dee883f6.
 --
 -- Changements par rapport à 2026-12-b :
 --   · M07 « bientot » → « disponible », libellé « Maquette 3D et volumétrie » (inchangé), 49 € (inchangé) ;
 --   · M14 « bientot » → « disponible », 149 € HT la vue, palier 5 vues 590 € (inchangés) — D-IM-3 ;
 --   · M15 « bientot » → « disponible », 1 490 € (inchangé) ;
+--   · mention « à valider par un professionnel » sur TOUS les modules (D-GU-3, décision d'Albé du 11/12 à 9 h 55 :
+--     « partout ») : M01, M02, M04, M05, M07, M13, M13b, M14, M15, M16, M18 passent de false à true ;
 --   · pack Commercialisation : M18 (inclus, 0 €) retiré de sa composition (D-OG-6), 3 390 € (inchangé) ;
 --   · pack Dossier banque 479 € → 359 € (M17, inclus, retiré de sa composition) ;
 --   · nouveaux packs dossier_etude 790 €, dossier_complet 2 290 €, dossier_complet_lancement 3 690 €,
@@ -49,7 +51,7 @@ end $$;
 
 -- >>> CATALOGUE GÉNÉRÉ par supabase/functions/_shared/billing/catalogue-sql.ts — ne pas modifier à la main
 insert into public.billing_catalogue_versions (version_grille, empreinte, jeton_valeur_eur)
-values ('2026-12-h', '934e55fe', 0.1)
+values ('2026-12-h', 'dee883f6', 0.1)
 on conflict (version_grille) do nothing;
 
 insert into public.billing_catalogue
@@ -81,11 +83,11 @@ values
   ('2026-12-h', 'acte_jetons', 'refresh_veille', 'refresh_veille', 3, 30, null, 'disponible', '{}'::jsonb),
   ('2026-12-h', 'acte_jetons', 'rendu_ia', 'rendu_ia', 1.50, 15, null, 'disponible', '{}'::jsonb),
   ('2026-12-h', 'acte_jetons', 'export_rapport_ia', 'export_rapport_ia', 1, 10, null, 'disponible', '{}'::jsonb),
-  ('2026-12-h', 'module_mission', 'M01', 'Identification foncière et cadastre', 9, 90, null, 'disponible', '{"dependances":[],"executant":"edge","groupe":"terrain","mention_professionnel":false,"nature":"calcul"}'::jsonb),
-  ('2026-12-h', 'module_mission', 'M02', 'Lecture du plan déposé', 0, 0, null, 'bientot', '{"dependances":[{"code":"M01","sorte":"obligatoire"}],"executant":"moteur","groupe":"terrain","mention_professionnel":false,"nature":"calcul"}'::jsonb),
+  ('2026-12-h', 'module_mission', 'M01', 'Identification foncière et cadastre', 9, 90, null, 'disponible', '{"dependances":[],"executant":"edge","groupe":"terrain","mention_professionnel":true,"nature":"calcul"}'::jsonb),
+  ('2026-12-h', 'module_mission', 'M02', 'Lecture du plan déposé', 0, 0, null, 'bientot', '{"dependances":[{"code":"M01","sorte":"obligatoire"}],"executant":"moteur","groupe":"terrain","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M03', 'Urbanisme et PLU', 19, 190, null, 'disponible', '{"dependances":[{"code":"M01","sorte":"obligatoire"}],"executant":"edge","groupe":"terrain","mention_professionnel":true,"nature":"calcul","prix_reduit_ht_eur":9,"prix_reduit_jetons":90}'::jsonb),
-  ('2026-12-h', 'module_mission', 'M04', 'Risques', 5, 50, null, 'disponible', '{"dependances":[{"code":"M01","sorte":"obligatoire"}],"executant":"edge","groupe":"terrain","mention_professionnel":false,"nature":"calcul"}'::jsonb),
-  ('2026-12-h', 'module_mission', 'M05', 'Étude de marché', 29, 290, null, 'disponible', '{"dependances":[{"code":"M01","sorte":"obligatoire"}],"executant":"edge","groupe":"economie","mention_professionnel":false,"nature":"calcul"}'::jsonb),
+  ('2026-12-h', 'module_mission', 'M04', 'Risques', 5, 50, null, 'disponible', '{"dependances":[{"code":"M01","sorte":"obligatoire"}],"executant":"edge","groupe":"terrain","mention_professionnel":true,"nature":"calcul"}'::jsonb),
+  ('2026-12-h', 'module_mission', 'M05', 'Étude de marché', 29, 290, null, 'disponible', '{"dependances":[{"code":"M01","sorte":"obligatoire"}],"executant":"edge","groupe":"economie","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M06', 'Programme et faisabilité', 49, 490, null, 'disponible', '{"dependances":[{"code":"M03","sorte":"obligatoire"},{"code":"M05","sorte":"conseillee"},{"code":"M02","sorte":"conseillee"}],"executant":"edge","groupe":"conception","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M07', 'Maquette 3D et volumétrie', 49, 490, null, 'disponible', '{"dependances":[{"code":"M06","sorte":"obligatoire"},{"code":"M03","sorte":"obligatoire"}],"executant":"moteur","groupe":"conception","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M08', 'Plans d''architecte', 149, 1490, null, 'bientot', '{"dependances":[{"code":"M07","sorte":"obligatoire"}],"executant":"moteur","groupe":"conception","mention_professionnel":true,"nature":"calcul"}'::jsonb),
@@ -94,13 +96,13 @@ values
   ('2026-12-h', 'module_mission', 'M11', 'Structure (prédimensionnement)', 49, 490, null, 'bientot', '{"dependances":[{"code":"M09","sorte":"obligatoire"}],"executant":"moteur","groupe":"conception","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M12a', 'Chiffrage par corps d''état', 79, 790, null, 'bientot', '{"dependances":[{"code":"M07","sorte":"obligatoire"}],"executant":"moteur","groupe":"economie","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M12b', 'DPGF', 149, 1490, null, 'bientot', '{"dependances":[{"code":"M09","sorte":"obligatoire"},{"code":"M11","sorte":"conseillee"}],"executant":"moteur","groupe":"economie","mention_professionnel":true,"nature":"calcul"}'::jsonb),
-  ('2026-12-h', 'module_mission', 'M13', 'Bilan promoteur', 39, 390, null, 'disponible', '{"dependances":[{"code":"M06","sorte":"obligatoire"},{"code":"M12a","sorte":"substituable","substitut":"ratio"},{"code":"M05","sorte":"substituable","substitut":"saisie"}],"executant":"edge","groupe":"economie","mention_professionnel":false,"nature":"calcul"}'::jsonb),
-  ('2026-12-h', 'module_mission', 'M13b', 'Trésorerie et TRI', 29, 290, null, 'bientot', '{"dependances":[{"code":"M13","sorte":"obligatoire"}],"executant":"edge","groupe":"economie","mention_professionnel":false,"nature":"calcul"}'::jsonb),
-  ('2026-12-h', 'module_mission', 'M14', 'Perspective photoréaliste', 149, 1490, null, 'disponible', '{"dependances":[{"code":"M07","sorte":"obligatoire"}],"executant":"worker","groupe":"visuels","mention_professionnel":false,"nature":"rendu","paliers":[{"prix_ht_eur":590,"prix_jetons":5900,"quantite":5}],"unite":"vue"}'::jsonb),
-  ('2026-12-h', 'module_mission', 'M15', 'Film 60 s', 1490, 14900, null, 'disponible', '{"dependances":[{"code":"M07","sorte":"obligatoire"},{"code":"M14","sorte":"conseillee"}],"executant":"worker","groupe":"visuels","mention_professionnel":false,"nature":"rendu"}'::jsonb),
-  ('2026-12-h', 'module_mission', 'M16', 'Visite virtuelle 360° (6 mois)', 1490, 14900, null, 'bientot', '{"dependances":[{"code":"M07","sorte":"obligatoire"}],"executant":"worker","groupe":"visuels","mention_professionnel":false,"nature":"rendu"}'::jsonb),
+  ('2026-12-h', 'module_mission', 'M13', 'Bilan promoteur', 39, 390, null, 'disponible', '{"dependances":[{"code":"M06","sorte":"obligatoire"},{"code":"M12a","sorte":"substituable","substitut":"ratio"},{"code":"M05","sorte":"substituable","substitut":"saisie"}],"executant":"edge","groupe":"economie","mention_professionnel":true,"nature":"calcul"}'::jsonb),
+  ('2026-12-h', 'module_mission', 'M13b', 'Trésorerie et TRI', 29, 290, null, 'bientot', '{"dependances":[{"code":"M13","sorte":"obligatoire"}],"executant":"edge","groupe":"economie","mention_professionnel":true,"nature":"calcul"}'::jsonb),
+  ('2026-12-h', 'module_mission', 'M14', 'Perspective photoréaliste', 149, 1490, null, 'disponible', '{"dependances":[{"code":"M07","sorte":"obligatoire"}],"executant":"worker","groupe":"visuels","mention_professionnel":true,"nature":"rendu","paliers":[{"prix_ht_eur":590,"prix_jetons":5900,"quantite":5}],"unite":"vue"}'::jsonb),
+  ('2026-12-h', 'module_mission', 'M15', 'Film 60 s', 1490, 14900, null, 'disponible', '{"dependances":[{"code":"M07","sorte":"obligatoire"},{"code":"M14","sorte":"conseillee"}],"executant":"worker","groupe":"visuels","mention_professionnel":true,"nature":"rendu"}'::jsonb),
+  ('2026-12-h', 'module_mission', 'M16', 'Visite virtuelle 360° (6 mois)', 1490, 14900, null, 'bientot', '{"dependances":[{"code":"M07","sorte":"obligatoire"}],"executant":"worker","groupe":"visuels","mention_professionnel":true,"nature":"rendu"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M17', 'Dossier banque', 0, 0, null, 'disponible', '{"dependances":[{"code":"M13","sorte":"obligatoire"},{"code":"M05","sorte":"obligatoire"},{"code":"M03","sorte":"obligatoire"},{"code":"M04","sorte":"obligatoire"},{"code":"M13b","sorte":"conseillee"}],"executant":"edge","groupe":"documents","mention_professionnel":true,"nature":"calcul"}'::jsonb),
-  ('2026-12-h', 'module_mission', 'M18', 'Brochure commerciale (hors images)', 0, 0, null, 'disponible', '{"dependances":[{"code":"M06","sorte":"obligatoire"},{"code":"M05","sorte":"conseillee"},{"code":"M14","sorte":"conseillee"},{"code":"M08","sorte":"conseillee"}],"executant":"edge","groupe":"documents","mention_professionnel":false,"nature":"calcul"}'::jsonb),
+  ('2026-12-h', 'module_mission', 'M18', 'Brochure commerciale (hors images)', 0, 0, null, 'disponible', '{"dependances":[{"code":"M06","sorte":"obligatoire"},{"code":"M05","sorte":"conseillee"},{"code":"M14","sorte":"conseillee"},{"code":"M08","sorte":"conseillee"}],"executant":"edge","groupe":"documents","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M19', 'Pièces préparatoires au permis', 290, 2900, null, 'bientot', '{"dependances":[{"code":"M08","sorte":"obligatoire"},{"code":"M03","sorte":"obligatoire"},{"code":"M10","sorte":"obligatoire"},{"code":"M14","sorte":"conseillee"}],"executant":"moteur","groupe":"documents","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'pack_mission', 'express', 'Pack express', 29, 290, null, 'disponible', '{"modules":[{"code":"M01","quantite":1},{"code":"M03","quantite":1},{"code":"M04","quantite":1}],"somme_modules_ht_eur":33}'::jsonb),
   ('2026-12-h', 'pack_mission', 'faisabilite', 'Pack Faisabilité', 119, 1190, null, 'disponible', '{"modules":[{"code":"M01","quantite":1},{"code":"M03","quantite":1},{"code":"M04","quantite":1},{"code":"M05","quantite":1},{"code":"M06","quantite":1},{"code":"M13","quantite":1}],"somme_modules_ht_eur":150}'::jsonb),
@@ -122,8 +124,8 @@ begin
   if (select version_grille from public.billing_catalogue_versions where active) is distinct from '2026-12-h' then
     raise exception 'Activation de 2026-12-h non faite';
   end if;
-  if (select empreinte from public.billing_catalogue_versions where version_grille = '2026-12-h') is distinct from '934e55fe' then
-    raise exception '2026-12-h : empreinte 934e55fe attendue (une autre grille porte déjà ce numéro ?)';
+  if (select empreinte from public.billing_catalogue_versions where version_grille = '2026-12-h') is distinct from 'dee883f6' then
+    raise exception '2026-12-h : empreinte dee883f6 attendue (une autre grille porte déjà ce numéro ?)';
   end if;
   if (select count(*) from public.billing_catalogue where version_grille = '2026-12-h' and genre = 'pack_mission') <> 8 then
     raise exception '2026-12-h : 8 packs de mission attendus';
