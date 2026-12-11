@@ -10,6 +10,7 @@ import { texteFallback } from '@shared/conversation/blocs';
 import { CopilotRenderBoundary } from '../components/CopilotRenderBoundary';
 import { ContexteRendu, type ValeurRendu } from './contexte';
 import { resoudreMediaSupabase } from './medias';
+import { lireBilanRetenuSupabase } from './bilanRetenuClient';
 import { RenduBloc } from './RegistreBlocs';
 import './rendu.css';
 
@@ -18,10 +19,12 @@ export interface RenduRicheProps {
   readonly envoyer?: (texte: string) => void;
   /** Résolution des médias (défaut : stockage Supabase du projet). La page de démonstration en fournit une autre. */
   readonly resoudreMedia?: (ref: RefMedia, telecharger?: string) => Promise<string | null>;
+  /** MISSION-UX-1 : état « Bilan retenu » relu dans la mission (défaut : client Supabase du site, session de l'utilisateur). */
+  readonly lireBilanRetenu?: ValeurRendu['lireBilanRetenu'];
 }
 
-function MessageRendu({ m, envoyer, resoudreMedia }: { m: MessageBlocsValide; envoyer?: (t: string) => void; resoudreMedia: ValeurRendu['resoudreMedia'] }) {
-  const valeur = useMemo<ValeurRendu>(() => ({ projetId: m.projetId, versionProjet: m.versionProjet, envoyer, resoudreMedia }), [m.projetId, m.versionProjet, envoyer, resoudreMedia]);
+function MessageRendu({ m, envoyer, resoudreMedia, lireBilanRetenu }: { m: MessageBlocsValide; envoyer?: (t: string) => void; resoudreMedia: ValeurRendu['resoudreMedia']; lireBilanRetenu?: ValeurRendu['lireBilanRetenu'] }) {
+  const valeur = useMemo<ValeurRendu>(() => ({ projetId: m.projetId, versionProjet: m.versionProjet, envoyer, resoudreMedia, ...(lireBilanRetenu ? { lireBilanRetenu } : {}) }), [m.projetId, m.versionProjet, envoyer, resoudreMedia, lireBilanRetenu]);
   return (
     <ContexteRendu.Provider value={valeur}>
       {m.blocs.map((b, i) => (
@@ -34,7 +37,7 @@ function MessageRendu({ m, envoyer, resoudreMedia }: { m: MessageBlocsValide; en
   );
 }
 
-export function RenduRiche({ rendus, envoyer, resoudreMedia = resoudreMediaSupabase }: RenduRicheProps) {
+export function RenduRiche({ rendus, envoyer, resoudreMedia = resoudreMediaSupabase, lireBilanRetenu = lireBilanRetenuSupabase }: RenduRicheProps) {
   if (!rendus.length) return null;
-  return <div className="mzr">{rendus.map((m, i) => <MessageRendu key={i} m={m} envoyer={envoyer} resoudreMedia={resoudreMedia} />)}</div>;
+  return <div className="mzr">{rendus.map((m, i) => <MessageRendu key={i} m={m} envoyer={envoyer} resoudreMedia={resoudreMedia} lireBilanRetenu={lireBilanRetenu} />)}</div>;
 }

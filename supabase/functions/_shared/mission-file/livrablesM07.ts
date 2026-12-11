@@ -99,6 +99,36 @@ export function blocPropositionAchat(o: OffreLivrable | null, l: LivrableM07, se
   return { type: 'texte', markdown: `${tete}${effet} ${offre}${packs}`, resume: `${NOM_LIVRABLE[l]} non compris : module ${o.module} à ${eurTexte(o.prix_ht_eur)}.` };
 }
 
+// ── MISSION-UX-1 (D-MF-2) : bouton « Ajouter ce module » ───────────────────────
+
+/** Libellé du bouton (= LIBELLES_ACTION.commander_module). */
+export const LIBELLE_AJOUTER_MODULE = 'Ajouter ce module';
+
+/**
+ * Bloc `action` « Ajouter ce module » placé APRÈS la proposition d'achat d'un livrable retiré. Seulement quand le module
+ * est COMMANDABLE dans la grille lue (statut « disponible ») : un module « bientôt » (M08, M09, M12b aujourd'hui) ou
+ * absent de la grille n'a pas de bouton (on ne propose jamais d'ajouter ce qui ne peut pas être commandé). L'action ne
+ * porte AUCUN prix : le serveur rouvre le configurateur, qui lit les prix dans la grille. `adresse` (lue dans M01) est
+ * reprise pour le configurateur ; absente, le chat la redemande. null : pas de bouton.
+ */
+export function blocCommanderModule(o: OffreLivrable | null, adresse?: string | null): Bloc | null {
+  if (!o || o.statut_offre !== 'disponible') return null;
+  const a = typeof adresse === 'string' && adresse.trim() ? adresse.trim().slice(0, 200) : null;
+  return {
+    type: 'action',
+    actions: [{
+      action: 'commander_module', objet: { type: 'livrable', id: `m07-${o.livrable}` }, libelle: LIBELLE_AJOUTER_MODULE,
+      contexte: { module: o.module, ...(a ? { adresse: a } : {}) },
+    }],
+  };
+}
+
+/** Adresse du terrain livrée par M01 (contexte d'exécution) ; null si absente. Pur. */
+export function adresseDesLivres(livres: ReadonlyMap<CodeModule, ResultatModule> | undefined): string | null {
+  const d = livres?.get('M01')?.donnees as Record<string, unknown> | undefined;
+  return typeof d?.adresse === 'string' && d.adresse.trim() ? d.adresse.trim().slice(0, 200) : null;
+}
+
 // ── Filtrage du texte ────────────────────────────────────────────────────────
 
 const RE_PLANS = /\bplans\b|\bplanches?\b|\bDXF\b|\bplans? d[’']architecte\b/i;
@@ -245,7 +275,7 @@ function filtrerDonnee(v: unknown, a: AchatsM07, retire: Set<LivrableM07>, cle =
  * une proposition d'achat par livrable non acheté (toujours, puisque le moteur les produit toujours), et
  * `donnees.livrables_m07` (compris / non compris, offres lues dans la grille).
  */
-export function filtrerResultatM07(res: ResultatModule, a: AchatsM07, grille: GrilleMission = grilleActive()): ResultatModule {
+export function filtrerResultatM07(res: ResultatModule, a: AchatsM07, grille: GrilleMission = grilleActive(), adresse: string | null = null): ResultatModule {
   const manquants = LIVRABLES_M07.filter((l) => !a[l]);
   if (!manquants.length) return res;
   const retire = new Set<LivrableM07>();
@@ -254,7 +284,12 @@ export function filtrerResultatM07(res: ResultatModule, a: AchatsM07, grille: Gr
   const donnees = res.donnees ? filtrerDonnee(res.donnees, a, retire) as Record<string, unknown> : {};
   return {
     ...res,
-    blocs: [...blocs, ...offres.map(({ l, o }) => blocPropositionAchat(o, l, !!(res.donnees as { second_bilan?: unknown } | undefined)?.second_bilan))],
+    // MISSION-UX-1 : bouton « Ajouter ce module » après la proposition, SEULEMENT si le module est commandable (sinon : d'avant).
+    blocs: [...blocs, ...offres.flatMap(({ l, o }) => {
+      const p = blocPropositionAchat(o, l, !!(res.donnees as { second_bilan?: unknown } | undefined)?.second_bilan);
+      const b = blocCommanderModule(o, adresse);
+      return b ? [p, b] : [p];
+    })],
     donnees: {
       ...donnees,
       livrables_m07: {
@@ -289,7 +324,7 @@ export function filtrerComplementM07<C>(c: C, a: AchatsM07): C {
  */
 export function livrablesM07Filtres(ex: ExecuteurLong, lire: (k: string) => string | undefined, achete: (c: CodeModule) => boolean): ExecuteurLong {
   if (!m07LivrablesAchetesActif(lire)) return ex;
-  const out: ExecuteurLong = { ...ex, finaliser: async (r, c) => filtrerResultatM07(await ex.finaliser(r, c), achatsM07(achete)) };
+  const out: ExecuteurLong = { ...ex, finaliser: async (r, c) => filtrerResultatM07(await ex.finaliser(r, c), achatsM07(achete), grilleActive(), adresseDesLivres(c?.livres)) };
   const recalculer = (ex as { recalculer?: (...args: unknown[]) => Promise<unknown> }).recalculer;
   if (typeof recalculer === 'function') {
     Object.assign(out, { recalculer: async (...args: unknown[]) => filtrerComplementM07(await recalculer.apply(ex, args), achatsM07(achete)) });

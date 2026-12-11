@@ -12,6 +12,10 @@ import { PanneauMissions } from './PanneauMissions';
 import { PanneauConception } from './conception/PanneauConception';
 import { useAgentUi, type OngletAgent } from './agentUi.store';
 import { useCompteursAgent } from './useCompteursAgent';
+// MISSION-UX-1 (D-FPA-2) : bouton « Ouvrir l'Atelier 3D » du configurateur (événement de fenêtre, rendu/ouvrirAtelier.ts).
+import { EVENEMENT_OUVRIR_ATELIER } from '../rendu/ouvrirAtelier';
+import { useAtelierConception } from './conception/conceptionUi.store';
+import { gesteOuvertureAtelier } from './conception/ouvertureAtelier';
 import './agent.css';
 
 const ONGLETS: { id: OngletAgent; label: string }[] = [
@@ -29,6 +33,16 @@ export function PanneauAgent() {
 
   // Déclare un « hôte » : la carte de devis sait qu'elle peut ouvrir le panneau.
   useEffect(() => useAgentUi.getState().monterHote(), []);
+
+  // MISSION-UX-1 (D-FPA-2) : « Ouvrir l'Atelier 3D » → Atelier remontré s'il a une conception, sinon onglet Conception.
+  useEffect(() => {
+    const surDemande = () => {
+      if (gesteOuvertureAtelier({ demandeAtelier: useAtelierConception.getState().demande }) === 'montrer_atelier') useAtelierConception.getState().montrer();
+      else useAgentUi.getState().ouvrir('conception');
+    };
+    window.addEventListener(EVENEMENT_OUVRIR_ATELIER, surDemande);
+    return () => window.removeEventListener(EVENEMENT_OUVRIR_ATELIER, surDemande);
+  }, []);
 
   useEffect(() => {
     if (!ouvert) return;

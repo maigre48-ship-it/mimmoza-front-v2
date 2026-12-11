@@ -10,6 +10,11 @@ export interface ValeurRendu {
   readonly envoyer?: (texte: string) => void;
   /** URL affichable d'un fichier du projet (signée pour les seaux privés) ; null si inaccessible. */
   readonly resoudreMedia: (ref: RefMedia, telecharger?: string) => Promise<string | null>;
+  /**
+   * MISSION-UX-1 : relit dans la mission si le second bilan a été retenu (clé de mission du bouton) ; true / false, ou
+   * null si la lecture est impossible. Absent (tests, démonstration) : état local seulement, comme avant.
+   */
+  readonly lireBilanRetenu?: (cleMission: string) => Promise<boolean | null>;
 }
 
 export const ContexteRendu = createContext<ValeurRendu>({ resoudreMedia: async () => null });

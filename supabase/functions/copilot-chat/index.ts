@@ -157,6 +157,8 @@ import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte
 import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
 // BANQUE-DECLENCHEMENT-1 : « prépare-moi un dossier banque / une brochure » → mission à la carte, M17 / M18 cochés.
 import { CLE_DOCUMENT_MISSION, OUTIL_DOCUMENT_MISSION, OUTILS_DOCUMENT_MISSION, consigneDocumentMission, demandeDocumentDuTour } from './agent/document-mission.ts';
+// MISSION-UX-1 (D-MF-2) : bouton « Ajouter ce module » (COPILOT_M07_LIVRABLES_ACHETES + COPILOT_MISSION_CARTE ; éteints : null).
+import { CLE_COMMANDE_MODULE, commandeModuleDuTour, consigneCommandeModule } from './agent/commande-module.ts';
 // BANQUE-DECLENCHEMENT-1 phase 2 : réponse (prix HT du neuf) à une mission à la carte en attente → reprise.
 import { CLE_REPRISE_MISSION, consigneRepriseMission, lireAttenteMission, repriseDuTour } from './agent/mission-carte-saisie.ts';
 // MISSION-CARTE-2 : mode réel de la mission à la carte (solde credit_accounts, RPC MC-0, moteurs existants), même interrupteur.
@@ -12234,8 +12236,14 @@ async function runOrchestrator(params: {
     texteAssistantPrecedent, outilsDisponibles: availableTools.map((tool) => tool.name), lire: (k) => Deno.env.get(k),
   }) : null;
   (ctx as unknown as Record<string, unknown>)[CLE_DOCUMENT_MISSION] = documentMission ? documentMission.modules : null;
+  // MISSION-UX-1 (D-MF-2) : clic « Ajouter ce module » → même voie qu'une demande de document (mission_carte seule, imposée
+  // au premier tour, module coché par le serveur). Interrupteurs éteints : null, aucune clé posée, rien ne change.
+  const commandeModule = !intentionMission.mission && !consigneMission && !documentMission ? commandeModuleDuTour({
+    message: userText, outilsDisponibles: availableTools.map((tool) => tool.name), lire: (k) => Deno.env.get(k),
+  }) : null;
+  if (commandeModule) (ctx as unknown as Record<string, unknown>)[CLE_COMMANDE_MODULE] = commandeModule;
   // Phase 2 : prix HT donné en réponse à la question d'une mission en attente (vérifiée en base par l'outil).
-  const repriseMission = !intentionMission.mission && !consigneMission && !documentMission
+  const repriseMission = !intentionMission.mission && !consigneMission && !documentMission && !commandeModule
     // Phase 3 : déterministe — réponse saisie sur la carte, ou valeur dans le message ET mission en attente de ce champ en base.
     ? await repriseDuTour({
       message: userText, outilsDisponibles: availableTools.map((tool) => tool.name), lire: (k) => Deno.env.get(k),
@@ -12245,6 +12253,8 @@ async function runOrchestrator(params: {
   (ctx as unknown as Record<string, unknown>)[CLE_REPRISE_MISSION] = repriseMission;
   let toolsDuTour = intentionMission.mission
     ? availableTools.filter((tool) => OUTILS_CADRAGE_MISSION.has(tool.name))
+    // MISSION-UX-1 : « Ajouter ce module » → même outil seul que la demande de document.
+    : commandeModule ? availableTools.filter((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name))
     : documentMission || repriseMission ? availableTools.filter((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name))
     : tools;
   // Lot choix-cliquables : outils Studio au tour → la question d'habillage n'est jamais posée par le modèle.
@@ -12259,6 +12269,7 @@ async function runOrchestrator(params: {
   const systemTour0 = intentionMission.mission
     ? `${systemStudio}\n\n${consigneIntentionMission(intentionMission)}`
     : documentMission ? `${system}\n\n${consigneDocumentMission(documentMission)}`
+    : commandeModule ? `${system}\n\n${consigneCommandeModule(commandeModule)}`
     : repriseMission ? `${system}\n\n${consigneRepriseMission(repriseMission)}`
     : systemExtension;
   const systemTour = bilanRetenu ? `${systemTour0}\n\n${bilanRetenu}` : systemTour0;
@@ -12370,7 +12381,9 @@ async function runOrchestrator(params: {
     const forcerMission = intentionMission.mission && !missionProposee && !missionForcee && iter >= 1;
     if (forcerMission) missionForcee = true;
     const forcerDocument = Boolean(documentMission || repriseMission) && !documentForce && iter === 0 && toolsDuTour.some((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name));
-    if (forcerDocument) documentForce = true;
+    // MISSION-UX-1 (D-MF-2) : clic « Ajouter ce module » → même appel imposé au premier tour (un seul).
+    const forcerCommande = Boolean(commandeModule) && !forcerDocument && !documentForce && iter === 0 && toolsDuTour.some((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name));
+    if (forcerDocument || forcerCommande) documentForce = true;
     // Lot choix-cliquables (incident du 06/11) : 3D préparée dans cette requête + rendu typé demandé, sans
     // appel à studio_lancer_rendu → tour IMPOSÉ sur l'outil (carte « Brief créatif » ou devis ; rien n'est lancé).
     // LOT X3 : demande d'extension (ou réponse au parcours) → premier tour IMPOSÉ sur l'outil (le serveur lit, calcule, affiche).
@@ -12397,12 +12410,13 @@ async function runOrchestrator(params: {
       model, system: systemTour, messages,
       tools: mode === 'quick' && rapportParcellaireAffiche ? [] : toolsDuTour,
       toolChoice: forcerDocument ? { type: 'tool', name: OUTIL_DOCUMENT_MISSION }
+        : forcerCommande ? { type: 'tool', name: OUTIL_DOCUMENT_MISSION }
         : forcerMission ? { type: 'tool', name: 'proposer_mission' }
         : forcerExtension ? { type: 'tool', name: OUTIL_EXTENSION_MAISON }
         : forcerMaison ? { type: 'tool', name: OUTIL_MAISON_NEUVE }
         : forcerFilm ? { type: 'tool', name: lancementFilmAuTour ? 'studio_lancer_rendu' : OUTIL_PROPOSER_FILM }
         : forcerRendu || forcerPlans ? { type: 'tool', name: 'studio_lancer_rendu' } : undefined,
-      webBudget: webUnavailable || intentionMission.mission || documentMission || repriseMission ? { search: 0, fetch: 0 }
+      webBudget: webUnavailable || intentionMission.mission || documentMission || repriseMission || commandeModule ? { search: 0, fetch: 0 }
         : { search: Math.max(0, WEB_LIMITS[mode].search - webSearches),
           fetch: Math.max(0, WEB_LIMITS[mode].fetch - webFetches) },
       maxTokens: budgetSortie(mode, tier),
