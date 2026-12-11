@@ -31,6 +31,8 @@ import {
   libelleVues, memoriserCommande, noteAmbiance, noteCapacites, oublierCommande, phraseAvancement, phraseExpiration, phraseJetons, phraseSolde,
   PHRASE_RENDU_COMMERCIALISATION, vuesProposees, type StockageSimple,
 } from '../../../lib/studio/commandeImageParcours.ts';
+// MAQUETTE-EXPORT (11/12/2026) — défaut du 10/12 : le suivi lit l'état RÉEL du travail studio_jobs de la commande.
+import { phraseSuiviTravail, type EtatTravailLu, type SuivreTravail } from '../../../lib/studio/suiviTravailRendu.ts';
 
 export interface ProprietesCarteCommandeImage {
   /** Aperçu d'image terminé dont la maquette 3D sera reprise. */
@@ -43,13 +45,18 @@ export interface ProprietesCarteCommandeImage {
   /** Mémoire de la commande en cours (localStorage dans le site) ; null : pas de reprise à la réouverture. */
   stockage?: StockageSimple | null;
   delaiSuiviMs?: number;
+  /**
+   * MAQUETTE-EXPORT — suivi direct du travail studio_jobs de la commande (statut, étape, progression), jusqu'à la fin.
+   * Absent : seul le texte du serveur est affiché (comportement d'avant).
+   */
+  suivreTravail?: SuivreTravail;
   /** Tests et reprise : état de départ (devis affiché ou commande suivie). */
   initial?: { devis?: DevisAffiche | null; solde?: number | null; etat?: EtatCommande | null; capacites?: CapacitesCommande | null; vente?: EtatVenteImages | null };
 }
 
 type Occupation = 'devis' | 'confirmer' | 'annuler' | 'suivre' | null;
 
-export function CarteCommandeImage({ source, client, lireSolde, conversationId, onFermer, stockage = null, delaiSuiviMs = DELAI_SUIVI_MS, initial }: ProprietesCarteCommandeImage) {
+export function CarteCommandeImage({ source, client, lireSolde, conversationId, onFermer, stockage = null, delaiSuiviMs = DELAI_SUIVI_MS, initial, suivreTravail }: ProprietesCarteCommandeImage) {
   // INTEGRATION-8 : capacités de l'exécutant actif (null : aucune restriction connue, comportement d'avant).
   const [capacites, setCapacites] = useState<CapacitesCommande | null>(initial?.capacites ?? initial?.devis?.capacites ?? null);
   const proposees = vuesProposees(source, capacites);
@@ -131,6 +138,15 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
     }, delaiSuiviMs);
     return () => clearTimeout(minuterie);
   }, [etat, client, delaiSuiviMs, appliquerEtat]);
+
+  // MAQUETTE-EXPORT : état réel du travail de rendu de la commande (temps réel + sondage), jusqu'à sa fin.
+  const [travailLu, setTravailLu] = useState<EtatTravailLu | null>(null);
+  const travailId = etat && !etat.final ? etat.travailId ?? null : null;
+  useEffect(() => {
+    if (!travailId || !suivreTravail) return;
+    return suivreTravail(travailId, (t) => { if (monte.current) setTravailLu(t); });
+  }, [travailId, suivreTravail]);
+  const suiviReel = travailId && travailLu ? phraseSuiviTravail(travailLu) : null;
 
   const perime = devisPerime(devis, vues, ambiance);
   const ligneSolde = devis ? phraseSolde(solde, devis.jetons) : null;
@@ -243,8 +259,10 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
 
     {/* ── 4. Suivi ── */}
     {etat && !etat.final && <div className="mzia-commande__suivi" role="status">
-      <p><Loader2 size={13} className="mzia-rendu__tourne" /> {phraseAvancement(etat)}</p>
-      {typeof etat.progression === 'number' && <progress max={100} value={etat.progression}>{etat.progression} %</progress>}
+      <p><Loader2 size={13} className="mzia-rendu__tourne" /> {suiviReel && !suiviReel.final ? suiviReel.texte : phraseAvancement(etat)}</p>
+      {suiviReel && !suiviReel.final
+        ? typeof suiviReel.pourcentage === 'number' && <progress max={100} value={suiviReel.pourcentage}>{suiviReel.pourcentage} %</progress>
+        : typeof etat.progression === 'number' && <progress max={100} value={etat.progression}>{etat.progression} %</progress>}
       {typeof etat.jetonsReserves === 'number' && <small>{phraseJetons(etat.jetonsReserves)} réservés{typeof etat.soldeRestant === 'number' ? ` · solde restant : ${phraseJetons(etat.soldeRestant)}` : ''}. Seules les vues livrées seront débitées.</small>}
       <small>Vous pouvez fermer cette fenêtre : la commande continue et sera retrouvée ici.</small>
       <button type="button" disabled={occupe !== null} onClick={() => void annuler()}>

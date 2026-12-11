@@ -12,6 +12,8 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { ABONNEMENTS } from "../_shared/billing/catalogue.ts";
+import { assurerGrilleServeur } from "../_shared/billing/grilleServeur.ts";
 
 const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") ?? "", {
   apiVersion: "2024-06-20",
@@ -133,7 +135,10 @@ async function handleSubscriptionUpsert(sub: Stripe.Subscription): Promise<void>
 
   // Créditer les jetons inclus à la première activation
   if (sub.status === "active" && planCode !== "free") {
-    const included = PLAN_INCLUDED_TOKENS[planCode] ?? 0;
+    // TARIFS-ADMIN (11/12/2026) : formules vendues (basique, avance, pro) = jetons inclus de la grille active
+    // (modifiables depuis Administration › Tarifs) ; codes historiques = table ci-dessus.
+    const vendue = ABONNEMENTS.find((a) => a.famille === "plateforme" && a.code === planCode);
+    const included = vendue ? (vendue.jetonsMensuels ?? 0) : (PLAN_INCLUDED_TOKENS[planCode] ?? 0);
     if (included > 0) {
       await applyTokenLedgerEntry({
         userId,
@@ -244,6 +249,7 @@ async function handleChargeRefunded(charge: Stripe.Charge): Promise<void> {
 // ─── Handler principal ────────────────────────────────────────────────────────
 
 serve(async (req: Request) => {
+  await assurerGrilleServeur(); // TARIFS-ADMIN : jetons inclus des formules = grille active
   if (req.method !== "POST") {
     return new Response("Method Not Allowed", { status: 405 });
   }

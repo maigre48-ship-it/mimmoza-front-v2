@@ -39,6 +39,7 @@ import {
   extraireReponse, interpreterDebit, modeleFixe, parseOriginesAutorisees, resoudreAction, suivreDebit, tarifPour,
   validerPlan, validerPlanImage,
 } from './policy.ts';
+import { assurerGrilleServeur } from '../_shared/billing/grilleServeur.ts';
 
 type EnTetes = Record<string, string>;
 
@@ -178,6 +179,7 @@ async function lireCorpsBorne(req: Request, max: number): Promise<string | null>
 }
 
 Deno.serve(async (req) => {
+  await assurerGrilleServeur(); // TARIFS-ADMIN : prix en vigueur = grille active publiée depuis l'administration
   // ── 1. CORS, avant tout le reste ───────────────────────────────────────────
   const cors = enTetesCors(req.headers.get('Origin'), parseOriginesAutorisees(Deno.env.get('STUDIO_ALLOWED_ORIGINS')));
   if (!cors) return echec('ORIGIN_FORBIDDEN', 'Origine non autorisée.', 403, { Vary: 'Origin' });

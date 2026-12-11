@@ -45,6 +45,8 @@ const AidePage = differer(() => import("./pages/aide/AidePage"), "default");
 const SecuritePage = differer(() => import("./pages/securite/SecuritePage"), "default");
 // Visite 360° partagée par lien (page publique, plein écran, sans connexion).
 const VisitePage = differer(() => import("./pages/visite/VisitePage"), "default");
+// Plan → visite 3D (maquette « façon Bayut ») : le plan est lu sur l'appareil.
+const MaquettePlanPage = differer(() => import("./pages/maquette3d/MaquettePlanPage"), "default");
 // VIS-85 (VIS-84) — page publique de relecture (images, film) ; une visite 360° y est renvoyée vers /visite/<id>?revue=<jeton>.
 const PageRevue = differer(() => import("./spaces/revue/PageRevue"), "default");
 
@@ -464,6 +466,8 @@ function AppRoot() {
           <Route path="/" element={<ConnexionPage />} />
           <Route path="/decouvrir" element={<VitrinePage />} />
           <Route path="/visite/:visiteId" element={<VisitePage />} />
+          <Route path="/maquette-3d" element={<MaquettePlanPage />} />
+          <Route path="/maquette-3d/:planId" element={<MaquettePlanPage />} />
           {/* VIS-85 (VIS-84) — revue client : page PUBLIQUE du relecteur (lien à jeton, sans compte Mimmoza). */}
           <Route path="/revue/:jeton" element={<PageRevue />} />
 

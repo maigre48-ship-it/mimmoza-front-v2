@@ -1,0 +1,7 @@
+{ "extends": "./tsconfig.app.json", "compilerOptions": { "noEmit": true, "composite": false, "incremental": false }, "include": [
+  "src/lib/studio/styleFacade.ts", "src/lib/studio/habillageProjet.ts", "src/lib/studio/vis71StyleFacade.test.ts",
+  "src/lib/quartier/navigationVente.ts", "src/lib/quartier/quartier.test.ts",
+  "src/lib/studio/dossierClient/pdfDossier.ts", "src/lib/studio/dossierClient/preparerDossierClient.ts", "src/lib/studio/dossierClient/dossierClient.test.ts",
+  "src/spaces/copilot/components/CopilotMessage.tsx", "src/spaces/copilot/studio3d/JarvisDraftPanel.tsx", "src/spaces/copilot/studio3d/CarteHabillageProjet.tsx",
+  "src/spaces/copilot/studio3d/pontCommandesSite.ts", "src/spaces/quartier/VueQuartier.tsx", "src/spaces/quartier/PageQuartier.tsx", "src/spaces/visite/VisiteInteractive.tsx", "src/lib/vente/CarteGrilleVente.tsx"
+], "exclude": [] }

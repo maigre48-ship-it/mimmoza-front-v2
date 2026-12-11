@@ -1,0 +1,2 @@
+{ "compilerOptions": { "noEmit": true, "strict": true, "target": "ES2022", "lib": ["ES2022", "DOM"], "module": "ESNext", "moduleResolution": "Bundler", "allowImportingTsExtensions": true, "skipLibCheck": true, "types": [] },
+  "files": ["../../supabase/functions/_shared/auth/appelant.ts", "../../supabase/functions/copilot-chat/agent/bilan-promoteur.ts"] }

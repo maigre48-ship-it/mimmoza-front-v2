@@ -78,6 +78,28 @@ mal encodé (l'historique est protégé par `_job_evenements_figer`, sans consé
 **Règle** : copier un fichier SQL vers le presse-papiers TOUJOURS par
 `Get-Content -Raw -Encoding UTF8 <fichier> | Set-Clipboard`, jamais par `git show … | Set-Clipboard`.
 
+## Maquette 3D — 11/12/2026 (éditeur SQL, hors plan de mise en production)
+
+| Étape | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (11/12/2026, lecture seule) |
+|---|---|---|---|---|
+| MAQUETTE-EXPORT | `20261211120000_maquettes_bucket.sql` | `3854bc1fe21c` | `….rollback.sql` | bucket `maquettes` privé, 104 857 600 octets, `model/gltf-binary` et `application/json` ; 3 politiques `maquettes_delete/insert/select_proprietaire` sur `storage.objects` ; bucket `visites` inchangé (public, 20 Mo, json/jpeg/png/webp) |
+| MAQUETTE-SAUVEGARDE | `20261211140000_maquettes_3d_amenagement.sql` | `dd95756c81d6` | `….rollback.sql` | table `public.maquettes_3d` présente, RLS active, 4 politiques propriétaire, `anon` sans droit, contrainte unique `(user_id, cle)` |
+
+Empreintes : `sha256sum` des fichiers du 11/12/2026 avant l'ajout des 3 lignes de marquage. Le bucket a été appliqué par
+l'outil SQL de Supabase (MCP `execute_sql`, même contenu que le fichier), la table par Albé dans l'éditeur SQL.
+
+## Tarifs modifiables depuis l'administration — 11/12/2026 (éditeur SQL, Albé)
+
+| Étape | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (11/12/2026, lecture seule) |
+|---|---|---|---|---|
+| TARIFS-ADMIN | `20261211145000_tarifs_admin.sql` | `721bba5926bd` | `….rollback.sql` | table `billing_grille_journal`, fonction `billing_publier_grille(text, text, jsonb, text, uuid, jsonb)` présentes ; contrainte `billing_catalogue_genre_check` avec `abonnement` et `parametre` |
+| GRILLE-2026-12-c | `20261211150000_grille_2026_12_c_film_149.sql` | `d40b844ea072` | `….rollback.sql` | version `2026-12-c` ACTIVE, empreinte `a52c885a` (= code), 63 lignes dont 12 abonnements / paramètres, créée le 11/12/2026 à 13 h 14 ; 2026-12-a et 2026-12-b inactives |
+
+Fonctions déployées le 11/12/2026 (13 h 14 – 14 h 15) : admin-tarifs-v1, copilot-chat, commande-image-v1, facade-ai-render,
+studio-ai, export-report-v1, rendu-travaux-v1, stream-estate-ingest-v1. `stripe-webhook` NON déployée (jamais déployée en
+production ; Stripe pas branché) — son `deno.json` vide a été remplacé par `{}`. Désormais, une grille publiée depuis
+Administration › Tarifs n'a PAS de fichier de migration : elle est tracée dans `billing_grille_journal`.
+
 ## Migrations à décider, pas encore appliquées (pour mémoire, ne pas marquer)
 - `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : alimentation de
   `insee_socioeco_communes.evolution_population_5y` ; pas encore faite au 10/12/2026 (34 930 lignes, 0 renseignée).

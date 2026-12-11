@@ -23,9 +23,21 @@
 //     Commercialisation restent « bientot » : ils contiennent des modules encore fermés).
 // =============================================================================
 
-import { MODULES_MISSION, PACKS_MISSION, type CodeModule, type DependanceModule, type GrilleMission, type ModuleMission } from './catalogue.ts';
+import { ACTES_EUROS, MODULES_MISSION, PACKS_MISSION, type ActeEuros, type CodeModule, type DependanceModule, type GrilleMission, type ModuleMission, type PackMission } from './catalogue.ts';
 
 export const VERSION_GRILLE_B = '2026-12-b';
+
+// Grille 2026-12-c (11/12/2026) : le film et les packs qui le contiennent ont changé de prix dans catalogue.ts.
+// La grille 2026-12-b, PUBLIÉE, ne bouge pas : ses anciens prix sont figés ici (même empreinte, même bloc SQL).
+const PRIX_FIGES_B_ACTES: Readonly<Record<string, number>> = { film_60s: 1490, film_sup: 990, pack_lancement: 3290 };
+const PRIX_FIGES_B_MODULES: Readonly<Record<string, number>> = { M15: 1490 };
+const PRIX_FIGES_B_PACKS: Readonly<Record<string, number>> = { commercialisation: 3390 };
+const figer = <T extends { code: string; prixHT: number }>(l: readonly T[], p: Readonly<Record<string, number>>): T[] =>
+  l.map((x) => (p[x.code] != null ? { ...x, prixHT: p[x.code] } : x));
+/** Actes, modules et packs tels que publiés dans 2026-12-b (avant les changements de prix de 2026-12-c). */
+export const ACTES_B: readonly ActeEuros[] = figer(ACTES_EUROS, PRIX_FIGES_B_ACTES);
+export const MODULES_BASE_B: readonly ModuleMission[] = figer(MODULES_MISSION, PRIX_FIGES_B_MODULES);
+export const PACKS_B: readonly PackMission[] = figer(PACKS_MISSION, PRIX_FIGES_B_PACKS);
 
 /**
  * Prix PROPOSÉS (HT, euros). Recommandation MISSION-CARTE-3 : « inclus » (0 €), parce que
@@ -48,7 +60,7 @@ export const DEPENDANCES_PROPOSEES: Readonly<Record<'M17' | 'M18', readonly Depe
 };
 
 /** Applique les changements de la grille 2026-12-b à une liste de modules (idempotent). */
-export function modulesGrilleB(base: readonly ModuleMission[] = MODULES_MISSION): ModuleMission[] {
+export function modulesGrilleB(base: readonly ModuleMission[] = MODULES_BASE_B): ModuleMission[] {
   return base.map((m) => (m.code === 'M17' || m.code === 'M18')
     ? { ...m, prixHT: PRIX_PROPOSES[m.code], statutOffre: 'disponible' as const, dependances: DEPENDANCES_PROPOSEES[m.code], executant: 'edge' as const }
     : m);
@@ -56,5 +68,6 @@ export function modulesGrilleB(base: readonly ModuleMission[] = MODULES_MISSION)
 
 /** La grille candidate complète (version, modules, packs). */
 export function grilleB(): GrilleMission {
-  return { version: VERSION_GRILLE_B, modules: modulesGrilleB(), packs: PACKS_MISSION };
+  // TARIFS-ADMIN : 2026-12-b a été publiée sans abonnements ni paramètres.
+  return { version: VERSION_GRILLE_B, modules: modulesGrilleB(), packs: PACKS_B, actes: ACTES_B, abonnements: [], parametres: [] };
 }

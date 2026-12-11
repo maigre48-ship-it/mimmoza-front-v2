@@ -37,7 +37,8 @@ type ActionCostsDocumentes = {
 };
 
 /** Coûts en jetons des actions IA : catalogue unique ; le type ci-dessus refuse à la compilation tout écart. */
-export const ACTION_COSTS: Readonly<ActionCostsDocumentes> = ACTES_JETONS;
+// TARIFS-ADMIN (11/12/2026) : les prix sont modifiables depuis l'administration ; le type garde la liste des CODES.
+export const ACTION_COSTS: Readonly<Record<keyof ActionCostsDocumentes, number>> = ACTES_JETONS;
 
 export type ActionCostKey = keyof typeof ACTION_COSTS;
 

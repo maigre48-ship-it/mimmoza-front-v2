@@ -23,12 +23,24 @@
 // Décision d'Albé du 01/12/2026, 17 h 30 (MC-0b) : grille de packs de jetons 2026-12-a VALIDÉE, prix inchangés.
 // Grille 2026-12-b (MISSION-CARTE-3, ouverte sur décision d'Albé) : M17 Dossier banque et M18 Brochure « disponible »,
 // dépendances sur des modules ouverts, prix de grille-2026-12-b.ts ; tout le reste identique à 2026-12-a.
+// Grille 2026-12-c (décision d'Albé du 11/12/2026) : film 60 s à 149 € HT (M15 et acte film_60s, au lieu de 1 490 €),
+// film supplémentaire abonnés 99 € (au lieu de 990 €), pack lancement commercial 2 049 € (au lieu de 3 290 €),
+// pack de mission Commercialisation 2 129 € (au lieu de 3 390 €). Tout le reste identique à 2026-12-b.
 //
 // Tous les montants sont HORS TAXES, en euros. 1 jeton = 0,10 € HT : un prix en jetons = prix en euros ÷ 0,10.
 // =============================================================================
 
-/** Version de la grille. À monter à chaque changement de prix (format AAAA-MM-lettre). */
-export const VERSION_GRILLE = '2026-12-b';
+/**
+ * Version de la grille. À monter à chaque changement de prix (format AAAA-MM-lettre).
+ * TARIFS-ADMIN (11/12/2026) : valeur du CODE au démarrage ; remplacée par la version ACTIVE en base dès que
+ * grilleDynamique.ts a appliqué la grille publiée (prix modifiables depuis Administration › Tarifs).
+ */
+export let VERSION_GRILLE = '2026-12-c';
+
+/** Réservé à grilleDynamique.ts (liaison ES vivante : les modules qui importent VERSION_GRILLE voient la nouvelle valeur). */
+export function definirVersionGrille(version: string): void {
+  VERSION_GRILLE = version;
+}
 
 /** Valeur nominale d'un jeton, partout (débit, devis, affichage). Ne change pas : les soldes existants la gardent. */
 export const JETON_VALEUR_EUR = 0.1;
@@ -118,11 +130,11 @@ export interface ActeEuros {
 export const ACTES_EUROS: readonly ActeEuros[] = [
   { code: 'image_4k', famille: 'studio', libelle: 'Image 4K', prixHT: 149, detail: '1 vue extérieure ou intérieure' },
   { code: 'pack_5_images', famille: 'studio', libelle: 'Pack 5 images 4K', prixHT: 590, detail: 'Extérieur et intérieur' },
-  { code: 'film_60s', famille: 'studio', libelle: 'Film 60 s 4K', prixHT: 1490, detail: 'Storyboard, musique libre de droits, 1 reprise' },
+  { code: 'film_60s', famille: 'studio', libelle: 'Film 60 s 4K', prixHT: 149, detail: 'Storyboard, musique libre de droits, 1 reprise' },
   { code: 'visite_6_mois', famille: 'studio', libelle: 'Visite virtuelle 6 mois', prixHT: 1490, detail: '100 h de visite incluses' },
-  { code: 'pack_lancement', famille: 'studio', libelle: 'Pack lancement commercial', prixHT: 3290, detail: '5 images 4K + film 60 s + visite virtuelle 6 mois' },
+  { code: 'pack_lancement', famille: 'studio', libelle: 'Pack lancement commercial', prixHT: 2049, detail: '5 images 4K + film 60 s + visite virtuelle 6 mois' },
   { code: 'image_sup', famille: 'studio_depassement', libelle: 'Image 4K supplémentaire (abonnés)', prixHT: 49 },
-  { code: 'film_sup', famille: 'studio_depassement', libelle: 'Film 60 s supplémentaire (abonnés)', prixHT: 990 },
+  { code: 'film_sup', famille: 'studio_depassement', libelle: 'Film 60 s supplémentaire (abonnés)', prixHT: 99 },
   { code: 'visite_sup', famille: 'studio_depassement', libelle: 'Visite supplémentaire 6 mois, 50 h (abonnés)', prixHT: 690 },
   { code: 'heure_visite_abonne', famille: 'studio_depassement', libelle: 'Heure de visite au-delà (abonnés)', prixHT: 5 },
   { code: 'heure_visite', famille: 'studio_depassement', libelle: "Heure de visite au-delà (à l'acte)", prixHT: 6 },
@@ -131,8 +143,8 @@ export const ACTES_EUROS: readonly ActeEuros[] = [
   { code: 'analyse_particulier_unite', famille: 'particulier', libelle: "Analyse express d'un bien (particulier)", prixHT: 4.9 },
 ];
 
-/** Actions IA débitées en jetons (affichage : actionCosts.ts ; débit serveur : featureBilling.ts TARIFS). */
-export const ACTES_JETONS = {
+/** Valeurs du CODE des actions IA (les clés définissent les codes ; les valeurs servent de repli). */
+const ACTES_JETONS_DU_CODE = {
   copilot_quick: 5,
   copilot_advanced: 15,
   analyse_rapide: 10,
@@ -144,7 +156,18 @@ export const ACTES_JETONS = {
   rendu_ia: 15,
   export_rapport_ia: 10,
 } as const;
-export type CodeActeJetons = keyof typeof ACTES_JETONS;
+export type CodeActeJetons = keyof typeof ACTES_JETONS_DU_CODE;
+
+/**
+ * Actions IA débitées en jetons (affichage : actionCosts.ts ; débit serveur : featureBilling.ts TARIFS).
+ * TARIFS-ADMIN : modifiable en place par grilleDynamique.ts (prix publiés depuis l'administration).
+ */
+export const ACTES_JETONS: Record<CodeActeJetons, number> = { ...ACTES_JETONS_DU_CODE };
+
+/** Libellés des actions IA dans le catalogue (par défaut le code, comme dans les grilles déjà publiées). Modifiables. */
+export const ACTES_JETONS_LIBELLES: Record<CodeActeJetons, string> = Object.fromEntries(
+  Object.keys(ACTES_JETONS_DU_CODE).map((c) => [c, c]),
+) as Record<CodeActeJetons, string>;
 
 // ── Mission à la carte : modules ─────────────────────────────────────────────
 
@@ -213,7 +236,7 @@ export const MODULES_MISSION: readonly ModuleMission[] = [
   { code: 'M13', libelle: 'Bilan promoteur', groupe: 'economie', prixHT: 39, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: false, dependances: [ob('M06'), su('M12a', 'ratio'), su('M05', 'saisie')] },
   { code: 'M13b', libelle: 'Trésorerie et TRI', groupe: 'economie', prixHT: 29, statutOffre: 'bientot', nature: 'calcul', executant: 'edge', mentionProfessionnel: false, dependances: [ob('M13')] },
   { code: 'M14', libelle: 'Perspective photoréaliste', groupe: 'visuels', prixHT: 149, unite: 'vue', paliers: [{ quantite: 5, prixHT: 590 }], statutOffre: 'bientot', nature: 'rendu', executant: 'worker', mentionProfessionnel: false, dependances: [ob('M07')] },
-  { code: 'M15', libelle: 'Film 60 s', groupe: 'visuels', prixHT: 1490, statutOffre: 'bientot', nature: 'rendu', executant: 'worker', mentionProfessionnel: false, dependances: [ob('M07'), co('M14')] },
+  { code: 'M15', libelle: 'Film 60 s', groupe: 'visuels', prixHT: 149, statutOffre: 'bientot', nature: 'rendu', executant: 'worker', mentionProfessionnel: false, dependances: [ob('M07'), co('M14')] },
   { code: 'M16', libelle: 'Visite virtuelle 360° (6 mois)', groupe: 'visuels', prixHT: 1490, statutOffre: 'bientot', nature: 'rendu', executant: 'worker', mentionProfessionnel: false, dependances: [ob('M07')] },
   { code: 'M17', libelle: 'Dossier banque', groupe: 'documents', prixHT: 0, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: true, dependances: [ob('M13'), ob('M05'), ob('M03'), ob('M04'), co('M13b')] },
   { code: 'M18', libelle: 'Brochure commerciale (hors images)', groupe: 'documents', prixHT: 0, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: false, dependances: [ob('M06'), co('M05'), co('M14'), co('M08')] },
@@ -254,7 +277,7 @@ export const PACKS_MISSION: readonly PackMission[] = [
     code: 'commercialisation',
     libelle: 'Pack Commercialisation',
     modules: [...un('M07'), { code: 'M14', quantite: 5 }, ...un('M15', 'M16', 'M18')],
-    prixHT: 3390,
+    prixHT: 2129,
     statutOffre: 'bientot',
   },
 ];
@@ -302,6 +325,11 @@ export interface GrilleMission {
   readonly version: string;
   readonly modules: readonly ModuleMission[];
   readonly packs: readonly PackMission[];
+  /** Actes en euros de CETTE grille (facultatif : par défaut ACTES_EUROS). Sert à figer une grille publiée (2026-12-b). */
+  readonly actes?: readonly ActeEuros[];
+  /** TARIFS-ADMIN : abonnements et paramètres de CETTE grille (par défaut ceux de ce fichier ; [] pour 2026-12-b). */
+  readonly abonnements?: readonly Abonnement[];
+  readonly parametres?: readonly Parametre[];
 }
 
 /** La grille ACTIVE : celle de ce fichier (VERSION_GRILLE, MODULES_MISSION, PACKS_MISSION). */
@@ -311,7 +339,69 @@ export function grilleActive(): GrilleMission {
 
 // ── Catalogue complet, canonique, empreinte ─────────────────────────────────
 
-export type GenreCatalogue = 'pack_jetons' | 'acte_euros' | 'acte_jetons' | 'module_mission' | 'pack_mission';
+export type GenreCatalogue = 'pack_jetons' | 'acte_euros' | 'acte_jetons' | 'module_mission' | 'pack_mission' | 'abonnement' | 'parametre';
+
+// ── Abonnements et paramètres (TARIFS-ADMIN, 11/12/2026) ──────────────────────
+// Prix des formules (plateforme, Studio 3D, API) et remises, modifiables depuis Administration › Tarifs comme le reste.
+// Les textes des cartes tarifaires (src/lib/billing/grille.ts, src/lib/api/catalogueApi.ts) en sont déduits.
+
+export type FamilleAbonnement = 'plateforme' | 'studio' | 'api';
+
+export interface Abonnement {
+  code: string;
+  famille: FamilleAbonnement;
+  libelle: string;
+  /** Prix mensuel HT sans engagement (0 = gratuit). */
+  prixMensuelHT: number;
+  /** Prix mensuel HT équivalent en engagement annuel (null : sans objet). */
+  prixMensuelAnnuelHT: number | null;
+  /** Plateforme : jetons IA inclus chaque mois. */
+  jetonsMensuels?: number;
+  /** API : crédits inclus chaque mois. */
+  credits?: number;
+  /** API : prix HT de 1 000 crédits de recharge. */
+  rechargeParMilleHT?: number;
+}
+
+export const ABONNEMENTS: readonly Abonnement[] = [
+  { code: 'basique', famille: 'plateforme', libelle: 'Découverte', prixMensuelHT: 0, prixMensuelAnnuelHT: null, jetonsMensuels: 0 },
+  { code: 'avance', famille: 'plateforme', libelle: 'Indépendant', prixMensuelHT: 49, prixMensuelAnnuelHT: 39, jetonsMensuels: 200 },
+  { code: 'pro', famille: 'plateforme', libelle: 'Pro', prixMensuelHT: 149, prixMensuelAnnuelHT: 129, jetonsMensuels: 800 },
+  { code: 'studio_essentiel', famille: 'studio', libelle: 'Essentiel', prixMensuelHT: 390, prixMensuelAnnuelHT: null },
+  { code: 'studio_pro', famille: 'studio', libelle: 'Pro', prixMensuelHT: 1190, prixMensuelAnnuelHT: null },
+  { code: 'studio_entreprise', famille: 'studio', libelle: 'Entreprise', prixMensuelHT: 2990, prixMensuelAnnuelHT: null },
+  { code: 'api_starter', famille: 'api', libelle: 'Starter', prixMensuelHT: 49, prixMensuelAnnuelHT: 39, credits: 10_000, rechargeParMilleHT: 5.9 },
+  { code: 'api_growth', famille: 'api', libelle: 'Growth', prixMensuelHT: 149, prixMensuelAnnuelHT: 119, credits: 50_000, rechargeParMilleHT: 3.5 },
+  { code: 'api_scale', famille: 'api', libelle: 'Scale', prixMensuelHT: 499, prixMensuelAnnuelHT: 400, credits: 250_000, rechargeParMilleHT: 2.4 },
+];
+
+export interface Parametre {
+  code: string;
+  libelle: string;
+  valeur: number;
+  unite: 'pct';
+}
+
+/** Remises du Studio 3D, en %. */
+export const PARAMETRES: readonly Parametre[] = [
+  { code: 'studio_remise_abonnes_pct', libelle: 'Studio 3D — remise des abonnés Pro', valeur: 15, unite: 'pct' },
+  { code: 'studio_remise_annuelle_pct', libelle: 'Studio 3D — remise du paiement annuel', valeur: 10, unite: 'pct' },
+  { code: 'studio_offre_pilote_pct', libelle: 'Studio 3D — remise de l’offre pilote (pack lancement)', valeur: 40, unite: 'pct' },
+];
+
+/** Abonnement d'un code (lève une erreur si inconnu : grille désynchronisée). */
+export function abonnement(code: string): Abonnement {
+  const a = ABONNEMENTS.find((x) => x.code === code);
+  if (!a) throw new Error(`Abonnement absent du catalogue : ${code}`);
+  return a;
+}
+
+/** Valeur d'un paramètre (lève une erreur si inconnu). */
+export function parametre(code: string): number {
+  const p = PARAMETRES.find((x) => x.code === code);
+  if (!p) throw new Error(`Paramètre absent du catalogue : ${code}`);
+  return p.valeur;
+}
 
 /** Une ligne du catalogue, telle qu'elle est recopiée dans `public.billing_catalogue`. */
 export interface LigneCatalogue {
@@ -339,7 +429,7 @@ export function lignesCatalogue(grille: GrilleMission = grilleActive()): LigneCa
       jetons_credites: p.jetons, statut_offre: 'disponible', details: { remise_pct: p.remisePct },
     });
   }
-  for (const a of ACTES_EUROS) {
+  for (const a of grille.actes ?? ACTES_EUROS) {
     lignes.push({
       genre: 'acte_euros', code: a.code, libelle: a.libelle, prix_ht_eur: a.prixHT, prix_jetons: jetonsDepuisEur(a.prixHT),
       jetons_credites: null, statut_offre: 'disponible', details: a.detail ? { famille: a.famille, detail: a.detail } : { famille: a.famille },
@@ -347,7 +437,7 @@ export function lignesCatalogue(grille: GrilleMission = grilleActive()): LigneCa
   }
   for (const [code, jetons] of Object.entries(ACTES_JETONS)) {
     lignes.push({
-      genre: 'acte_jetons', code, libelle: code, prix_ht_eur: eurDepuisJetons(jetons), prix_jetons: jetons,
+      genre: 'acte_jetons', code, libelle: ACTES_JETONS_LIBELLES[code as CodeActeJetons] ?? code, prix_ht_eur: eurDepuisJetons(jetons), prix_jetons: jetons,
       jetons_credites: null, statut_offre: 'disponible', details: {},
     });
   }
@@ -375,6 +465,19 @@ export function lignesCatalogue(grille: GrilleMission = grilleActive()): LigneCa
       genre: 'pack_mission', code: p.code, libelle: p.libelle, prix_ht_eur: p.prixHT, prix_jetons: jetonsDepuisEur(p.prixHT),
       jetons_credites: null, statut_offre: p.statutOffre,
       details: { modules: p.modules.map((l) => ({ code: l.code, quantite: l.quantite })), somme_modules_ht_eur: sommeModulesPackHT(p, grille.modules) },
+    });
+  }
+  for (const a of grille.abonnements ?? ABONNEMENTS) {
+    lignes.push({
+      genre: 'abonnement', code: a.code, libelle: a.libelle, prix_ht_eur: a.prixMensuelHT, prix_jetons: jetonsDepuisEur(a.prixMensuelHT),
+      jetons_credites: null, statut_offre: 'disponible',
+      details: { famille: a.famille, prix_annuel_mensuel_ht: a.prixMensuelAnnuelHT, jetons_mensuels: a.jetonsMensuels, credits: a.credits, recharge_par_mille_ht: a.rechargeParMilleHT },
+    });
+  }
+  for (const p of grille.parametres ?? PARAMETRES) {
+    lignes.push({
+      genre: 'parametre', code: p.code, libelle: p.libelle, prix_ht_eur: 0, prix_jetons: 0, jetons_credites: null, statut_offre: 'disponible',
+      details: { valeur: p.valeur, unite: p.unite },
     });
   }
   return lignes;

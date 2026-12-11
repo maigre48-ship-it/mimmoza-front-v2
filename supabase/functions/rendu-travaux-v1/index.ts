@@ -21,6 +21,7 @@ import {
   TARIFS,
   verifierSolde,
 } from "../_shared/billing/featureBilling.ts";
+import { assurerGrilleServeur } from '../_shared/billing/grilleServeur.ts';
 
 // ── CORS ──────────────────────────────────────────────────────────
 
@@ -158,6 +159,7 @@ async function callGptImageEdit(params: {
 // ── Serve ─────────────────────────────────────────────────────────
 
 serve(async (req: Request): Promise<Response> => {
+  await assurerGrilleServeur(); // TARIFS-ADMIN : prix en vigueur = grille active publiée depuis l'administration
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: corsHeaders });
   }

@@ -103,7 +103,8 @@ test('packs : Commercialisation ne s’applique plus (M18 inclus), 7 vues, amont
   // INTÉGRATION 14 (grille 2026-12-b) : M18 inclus (0 €) n’est plus au tarif plein → le pack Commercialisation ne
   // s’applique plus ; tout est au tarif plein, M18 compris pour 0 (M01, M03, M06 toujours ajoutés hors pack).
   assert.deepEqual(d.packs_appliques.map((p) => p.code), []);
-  assert.equal(d.total_jetons, 90 + 190 + 490 + 490 + 0 + 8880 + 14900 + 14900);
+  // Grille 2026-12-c (11/12/2026) : M15 Film 60 s à 149 € HT = 1 490 jetons.
+  assert.equal(d.total_jetons, 90 + 190 + 490 + 490 + 0 + 8880 + 1490 + 14900);
   assert.equal(d.lignes.find((l) => l.code === 'M18')!.tarif, 'inclus');
   assert.equal(d.lignes.find((l) => l.code === 'M14')!.prix_base_jetons, 8880); // 590 + 2 × 149
 });
@@ -145,7 +146,9 @@ test('plafond : plafond = total du devis = jetons_max ; échéance 24 h ; pas de
   assert.equal(d.delai_garanti, false);
   assert.equal(d.paiement_direct_conseille, false);
   assert.deepEqual(d.mentions.map((m) => m.slice(0, 3)), ['M03', 'M06']);
-  assert.equal(calculerDevisMission([{ code: 'M15' }], { maintenant: T0, catalogue: TOUT_DISPONIBLE }).paiement_direct_conseille, true);
+  // Grille 2026-12-c : le film seul (275 € avec ses amonts) passe sous 500 € ; la visite 360° (M16, 1 490 €) reste au-dessus.
+  assert.equal(calculerDevisMission([{ code: 'M15' }], { maintenant: T0, catalogue: TOUT_DISPONIBLE }).paiement_direct_conseille, false);
+  assert.equal(calculerDevisMission([{ code: 'M16' }], { maintenant: T0, catalogue: TOUT_DISPONIBLE }).paiement_direct_conseille, true);
 });
 
 test('plafond : le règlement ne dépasse jamais le devis, l’excédent est absorbé', () => {

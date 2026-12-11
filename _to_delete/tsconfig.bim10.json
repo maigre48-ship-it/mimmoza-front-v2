@@ -1,0 +1,12 @@
+{ "extends": "../tsconfig.app.json", "compilerOptions": { "noEmit": true, "incremental": false, "composite": false, "skipLibCheck": true, "tsBuildInfoFile": null },
+  "include": [], "files": [
+  
+  "../src/lib/bim/livrablesBim.ts", "../src/lib/bim/prixUtilisateurBim.ts", "../src/lib/bim/commandesBim.ts",
+  "../src/spaces/copilot/studio3d/bim/parcoursBim.ts", "../src/spaces/copilot/studio3d/bim/useLivrablesBim.ts", "../src/spaces/copilot/studio3d/bim/ListeLivrablesBim.tsx",
+  "../src/spaces/copilot/studio3d/bim/EditeurPrixBim.tsx", "../src/spaces/copilot/studio3d/bim/EcranPlansArchitecte.tsx", "../src/spaces/copilot/studio3d/bim/EtapesBimChat.tsx",
+  "../src/spaces/copilot/studio3d/bim/useEtapeBim.ts", "../src/spaces/copilot/studio3d/bim/useBimConversation.ts", "../src/spaces/copilot/studio3d/bim/EcranBimCout.tsx",
+  "../src/spaces/copilot/studio3d/bim/CarteBimChat.tsx", "../src/spaces/copilot/studio3d/ParcoursGuide.tsx", "../src/spaces/copilot/studio3d/JarvisDraftPanel.tsx",
+  "../src/spaces/copilot/components/CopilotChat.tsx",
+  "../src/spaces/copilot/studio3d/visionneuseIfc/VisionneuseIfc.tsx", "../src/spaces/copilot/studio3d/visionneuseIfc/chargeur.ts",
+  "../src/spaces/copilot/studio3d/visionneuseIfc/analyseIfc.ts", "../src/spaces/copilot/studio3d/visionneuseIfc/lecteurIfc.worker.ts",
+  "../src/spaces/copilot/studio3d/visionneuseIfc/outilsVue.ts", "../src/spaces/copilot/studio3d/visionneuseIfc/moteur3d.ts" ] }

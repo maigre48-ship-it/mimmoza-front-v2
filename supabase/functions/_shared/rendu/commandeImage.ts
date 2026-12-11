@@ -19,6 +19,8 @@
 // =============================================================================
 import { DEVIS_VALIDITE_MS, VERSION_GRILLE, eurDepuisJetons, jetonsDepuisEur, moduleMission, prixModuleHT } from '../billing/catalogue.ts';
 import { MAX_VUES_PAR_IMAGE, VUES_DISPONIBLES, estVueCatalogue, libelleVue, type VueCatalogue } from '../../../../src/lib/studio/catalogueVues.ts';
+// MAQUETTE-EXPORT (11/12/2026) — commande depuis la maquette 3D de la visite (fiche.maquette_architecte, VIS-81).
+import { idSourceMaquette, validerMaquetteArchitecte, type MaquetteArchitecte } from '../../../../src/lib/studio/maquetteArchitecte.ts';
 
 export type NomExecuteur = 'pc_albe' | 'runpod';
 export type AmbianceImage = 'jour' | 'fin_de_journee' | 'crepuscule';
@@ -78,6 +80,11 @@ export function coutEstimeEur(executeur: NomExecuteur, n: number, avecRetouche =
 export interface DemandeImage {
   /** Travail « image » déjà TERMINÉ du compte (aperçu validé) : sa fiche (maquette 3D) est reprise telle quelle. */
   sourceTravailId: string;
+  /**
+   * MAQUETTE-EXPORT — à la place d'un aperçu : la maquette 3D de la visite, exportée en .glb dans le bucket privé
+   * « maquettes » (fiche.maquette_architecte). Présente : sourceTravailId est ignoré.
+   */
+  maquetteArchitecte?: unknown;
   vues: readonly unknown[];
   ambiance?: unknown;
   conversationId?: string | null;
@@ -98,13 +105,23 @@ export interface DevisImage {
   exp: number;
   /** Coût fournisseur estimé (euros), pour le suivi de marge ; jamais montré comme un prix. */
   coutEur: number;
+  /** MAQUETTE-EXPORT — maquette de départ (validée, signée avec le devis) ; `src` est alors idSourceMaquette(empreinte). */
+  mq?: MaquetteArchitecte;
 }
 
 export type RefusDemande = { ok: false; code: 'source_invalide' | 'vues_invalides' | 'ambiance_invalide'; message: string };
 
-/** Valide la demande et normalise les vues (ordre du choix, doublons retirés). */
-export function validerDemande(d: DemandeImage): { ok: true; vues: VueCatalogue[]; ambiance: AmbianceImage } | RefusDemande {
-  if (!estUuid(d.sourceTravailId)) return { ok: false, code: 'source_invalide', message: 'Image de départ introuvable.' };
+/**
+ * Valide la demande et normalise les vues (ordre du choix, doublons retirés).
+ * MAQUETTE-EXPORT : avec `maquetteArchitecte`, la maquette est validée pour le compte `userId` (fichiers sous son dossier).
+ */
+export function validerDemande(d: DemandeImage, userId = ''): { ok: true; vues: VueCatalogue[]; ambiance: AmbianceImage; maquette: MaquetteArchitecte | null } | RefusDemande {
+  let maquette: MaquetteArchitecte | null = null;
+  if (d.maquetteArchitecte !== undefined && d.maquetteArchitecte !== null) {
+    const m = validerMaquetteArchitecte(d.maquetteArchitecte, userId);
+    if (!m.ok) return { ok: false, code: 'source_invalide', message: m.message };
+    maquette = m.valeur;
+  } else if (!estUuid(d.sourceTravailId)) return { ok: false, code: 'source_invalide', message: 'Image de départ introuvable.' };
   const vues: VueCatalogue[] = [];
   for (const v of Array.isArray(d.vues) ? d.vues : []) {
     if (!estVueCatalogue(v) || !VUES_DISPONIBLES.includes(v)) {
@@ -119,18 +136,20 @@ export function validerDemande(d: DemandeImage): { ok: true; vues: VueCatalogue[
   if (!AMBIANCES_IMAGE.includes(ambiance as AmbianceImage)) {
     return { ok: false, code: 'ambiance_invalide', message: 'Ambiance non proposée (jour, fin de journée ou crépuscule).' };
   }
-  return { ok: true, vues, ambiance: ambiance as AmbianceImage };
+  return { ok: true, vues, ambiance: ambiance as AmbianceImage, maquette };
 }
 
 export function construireDevis(p: {
   userId: string; demande: DemandeImage; vues: VueCatalogue[]; ambiance: AmbianceImage; executeur: NomExecuteur; maintenant: number;
+  maquette?: MaquetteArchitecte | null;
 }): DevisImage {
   const n = p.vues.length;
   const conv = typeof p.demande.conversationId === 'string' && p.demande.conversationId.length <= 200 ? p.demande.conversationId : null;
   return {
-    v: 1, uid: p.userId, src: p.demande.sourceTravailId, conv, vues: [...p.vues], amb: p.ambiance,
+    v: 1, uid: p.userId, src: p.maquette ? idSourceMaquette(p.maquette.empreinte) : p.demande.sourceTravailId, conv, vues: [...p.vues], amb: p.ambiance,
     jetons: jetonsPourVues(n), ht: prixVuesHT(n), exe: p.executeur, grille: VERSION_GRILLE,
     emis: p.maintenant, exp: p.maintenant + DEVIS_VALIDITE_MS, coutEur: coutEstimeEur(p.executeur, n),
+    ...(p.maquette ? { mq: p.maquette } : {}),
   };
 }
 

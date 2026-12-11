@@ -1,0 +1,9 @@
+// src/spaces/copilot/studio3d/bim/useEtapeBim.ts — BIM-04 : statut de l'onglet « BIM & coût des travaux » de l'Espace 3D.
+import { useChiffrageModele } from '../../../../lib/bim/useChiffrageModele';
+import { projetIdChat } from '../projetChat';
+import { etapeBim, type EtapeBim } from './bimChat';
+
+export function useEtapeBim(conversationId: string | null, statutVolume: string | null): EtapeBim {
+  const { cout } = useChiffrageModele(null, conversationId ? projetIdChat(conversationId) : null);
+  return etapeBim(cout, statutVolume);
+}

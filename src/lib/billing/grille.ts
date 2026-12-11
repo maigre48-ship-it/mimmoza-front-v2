@@ -35,9 +35,16 @@ import {
   PACKS_JETONS as PACKS_JETONS_CATALOGUE,
   PACKS_MISSION,
   VERSION_GRILLE,
+  abonnement,
+  parametre,
   sommeModulesPackHT,
   type PackJetons as PackJetonsCatalogue,
 } from "../../../supabase/functions/_shared/billing/catalogue.ts";
+
+// TARIFS-ADMIN (11/12/2026) : prix, jetons inclus et libellés des formules, abonnements Studio et remises viennent du
+// catalogue unique (modifiables depuis Administration › Tarifs). Les textes des cartes en sont déduits.
+const nfr = (n: number) => n.toLocaleString("fr-FR");
+const jetonsInclus = (code: string) => abonnement(code).jetonsMensuels ?? 0;
 
 /** Valeur d'un jeton, partout dans l'application. 1 jeton = 0,10 € HT (catalogue unique). */
 export const JETON_VALEUR_EUR = JETON_VALEUR_CATALOGUE;
@@ -50,6 +57,11 @@ function prixActe(code: string): number {
   const acte = ACTES_EUROS.find((a) => a.code === code);
   if (!acte) throw new Error(`Acte absent du catalogue : ${code}`);
   return acte.prixHT;
+}
+
+/** Libellé d'un acte du catalogue unique (modifiable depuis l'administration). */
+function libelleActe(code: string): string {
+  return ACTES_EUROS.find((a) => a.code === code)?.libelle ?? code;
 }
 
 /** Tant que Stripe n'est pas branché, les formules payantes s'ouvrent sur demande. */
@@ -102,13 +114,13 @@ export interface Formule {
 export const FORMULES: readonly Formule[] = [
   {
     id: "basique",
-    nom: "Découverte",
+    nom: abonnement("basique").libelle,
     accroche: "Pour essayer Mimmoza",
-    prixMensuelHT: 0,
-    prixMensuelAnnuelHT: null,
+    prixMensuelHT: abonnement("basique").prixMensuelHT,
+    prixMensuelAnnuelHT: abonnement("basique").prixMensuelAnnuelHT,
     utilisateurs: 1,
     modules: "aucun",
-    jetonsMensuels: 0,
+    jetonsMensuels: jetonsInclus("basique"),
     analysesRapidesMois: 3,
     messagesMimmoMois: 10,
     exportsPdf: true,
@@ -120,13 +132,13 @@ export const FORMULES: readonly Formule[] = [
   },
   {
     id: "avance",
-    nom: "Indépendant",
+    nom: abonnement("avance").libelle,
     accroche: "1 métier au choix",
-    prixMensuelHT: 49,
-    prixMensuelAnnuelHT: 39,
+    prixMensuelHT: abonnement("avance").prixMensuelHT,
+    prixMensuelAnnuelHT: abonnement("avance").prixMensuelAnnuelHT,
     utilisateurs: 1,
     modules: "un_au_choix",
-    jetonsMensuels: 200,
+    jetonsMensuels: jetonsInclus("avance"),
     analysesRapidesMois: 100,
     messagesMimmoMois: null,
     exportsPdf: true,
@@ -134,19 +146,19 @@ export const FORMULES: readonly Formule[] = [
       "1 utilisateur",
       "1 module métier au choix",
       "100 analyses rapides par mois",
-      "200 jetons par mois",
+      `${nfr(jetonsInclus("avance"))} jetons par mois`,
       "Exports PDF",
     ],
   },
   {
     id: "pro",
-    nom: "Pro",
+    nom: abonnement("pro").libelle,
     accroche: "Les 3 métiers",
-    prixMensuelHT: 149,
-    prixMensuelAnnuelHT: 129,
+    prixMensuelHT: abonnement("pro").prixMensuelHT,
+    prixMensuelAnnuelHT: abonnement("pro").prixMensuelAnnuelHT,
     utilisateurs: 1,
     modules: "tous",
-    jetonsMensuels: 800,
+    jetonsMensuels: jetonsInclus("pro"),
     analysesRapidesMois: 300,
     messagesMimmoMois: null,
     exportsPdf: true,
@@ -156,7 +168,7 @@ export const FORMULES: readonly Formule[] = [
       "Veille foncière",
       "Bilan promoteur",
       "300 analyses rapides par mois",
-      "800 jetons par mois",
+      `${nfr(jetonsInclus("pro"))} jetons par mois`,
       "Exports PDF",
     ],
   },
@@ -170,10 +182,10 @@ export function formule(id: PlanId): Formule {
 
 /** Libellé commercial d'un code de plan. */
 export const NOM_FORMULE: Record<PlanId, string> = {
-  basique: "Découverte",
-  avance: "Indépendant",
-  pro: "Pro",
-  proplus: "Pro", // ancien code « Équipe », alias de Pro
+  basique: abonnement("basique").libelle,
+  avance: abonnement("avance").libelle,
+  pro: abonnement("pro").libelle,
+  proplus: abonnement("pro").libelle, // ancien code « Équipe », alias de Pro
 };
 
 /** Nombre de modules métier accordés par formule (cf. planAccess.allowedModules). */
@@ -186,10 +198,10 @@ export const MODULES_PAR_FORMULE: Record<PlanId, number> = {
 
 /** Jetons inclus chaque mois, par code de plan (repris par le webhook). */
 export const JETONS_INCLUS_PAR_FORMULE: Record<PlanId, number> = {
-  basique: 0,
-  avance: 200,
-  pro: 800,
-  proplus: 800, // alias de Pro
+  basique: jetonsInclus("basique"),
+  avance: jetonsInclus("avance"),
+  pro: jetonsInclus("pro"),
+  proplus: jetonsInclus("pro"), // alias de Pro
 };
 
 /** Quota d'analyses rapides GRATUITES par mois, pour tout compte (serveur : consume_free_quick_analysis). */
@@ -223,7 +235,7 @@ export interface ProduitUnitaire {
 
 export const RAPPORT_FAISABILITE_PARCELLE: ProduitUnitaire = {
   code: "rapport_faisabilite_parcelle",
-  libelle: "Rapport de faisabilité d'une parcelle (PDF)",
+  libelle: libelleActe("rapport_faisabilite_parcelle"),
   prixHT: prixActe("rapport_faisabilite_parcelle"),
   detail: "Pack express de la mission à la carte : parcelle, PLU, risques",
 };
@@ -236,7 +248,7 @@ export const RAPPORT_FAISABILITE_PARCELLE: ProduitUnitaire = {
  */
 export const ANALYSE_PARTICULIER_UNITE: ProduitUnitaire = {
   code: "analyse_particulier_unite",
-  libelle: "Analyse express d'un bien (particulier)",
+  libelle: libelleActe("analyse_particulier_unite"),
   prixHT: prixActe("analyse_particulier_unite"),
 };
 
@@ -314,26 +326,26 @@ export interface OffreStudio {
 export const STUDIO_3D = {
   libelle: "MimmozIA Studio 3D",
   accroche: "Maquette 3D, images, film et visite virtuelle de vos programmes",
-  prixMensuelDesHT: 390,
+  prixMensuelDesHT: Math.min(abonnement("studio_essentiel").prixMensuelHT, abonnement("studio_pro").prixMensuelHT, abonnement("studio_entreprise").prixMensuelHT),
   /** Remise accordée aux abonnés de ces formules de la plateforme. */
-  remisePct: 15,
+  remisePct: parametre("studio_remise_abonnes_pct"),
   formulesRemisees: ["pro"] as PlanId[],
   /** Abonnements : engagement de 12 mois. */
   engagementMois: 12,
   /** Remise maximale en cas de paiement annuel d'avance (non cumulable avec remisePct). */
-  remiseAnnuellePct: 10,
+  remiseAnnuellePct: parametre("studio_remise_annuelle_pct"),
   remisesCumulables: false,
   abonnements: [
     {
       code: "studio_essentiel",
-      libelle: "Essentiel",
-      prixHT: 390,
+      libelle: abonnement("studio_essentiel").libelle,
+      prixHT: abonnement("studio_essentiel").prixMensuelHT,
       inclus: ["2 projets actifs", "Mimmo : 500 messages par mois", "5 images 4K par mois"],
     },
     {
       code: "studio_pro",
-      libelle: "Pro",
-      prixHT: 1190,
+      libelle: abonnement("studio_pro").libelle,
+      prixHT: abonnement("studio_pro").prixMensuelHT,
       inclus: [
         "5 projets actifs",
         "Mimmo : 1 500 messages par mois",
@@ -344,8 +356,8 @@ export const STUDIO_3D = {
     },
     {
       code: "studio_entreprise",
-      libelle: "Entreprise",
-      prixHT: 2990,
+      libelle: abonnement("studio_entreprise").libelle,
+      prixHT: abonnement("studio_entreprise").prixMensuelHT,
       aPartirDe: true,
       inclus: [
         "12 projets actifs",
@@ -357,31 +369,31 @@ export const STUDIO_3D = {
     },
   ] as readonly OffreStudio[],
   aLActe: [
-    { code: "image_4k", libelle: "Image 4K", prixHT: prixActe("image_4k"), detail: "1 vue extérieure ou intérieure" },
-    { code: "pack_5_images", libelle: "Pack 5 images 4K", prixHT: prixActe("pack_5_images"), detail: "Extérieur et intérieur" },
-    { code: "film_60s", libelle: "Film 60 s 4K", prixHT: prixActe("film_60s"), detail: "Storyboard, musique libre de droits, 1 reprise" },
-    { code: "visite_6_mois", libelle: "Visite virtuelle 6 mois", prixHT: prixActe("visite_6_mois"), detail: "100 h de visite incluses" },
+    { code: "image_4k", libelle: libelleActe("image_4k"), prixHT: prixActe("image_4k"), detail: "1 vue extérieure ou intérieure" },
+    { code: "pack_5_images", libelle: libelleActe("pack_5_images"), prixHT: prixActe("pack_5_images"), detail: "Extérieur et intérieur" },
+    { code: "film_60s", libelle: libelleActe("film_60s"), prixHT: prixActe("film_60s"), detail: "Storyboard, musique libre de droits, 1 reprise" },
+    { code: "visite_6_mois", libelle: libelleActe("visite_6_mois"), prixHT: prixActe("visite_6_mois"), detail: "100 h de visite incluses" },
     {
       code: "pack_lancement",
-      libelle: "Pack lancement commercial",
+      libelle: libelleActe("pack_lancement"),
       prixHT: prixActe("pack_lancement"),
       detail: "5 images 4K + film 60 s + visite virtuelle 6 mois",
     },
   ] as readonly OffreStudio[],
   /** Au-delà des quotas (abonnés) ou de la visite (à l'acte). */
   depassements: [
-    { code: "image_sup", libelle: "Image 4K supplémentaire (abonnés)", prixHT: prixActe("image_sup") },
-    { code: "film_sup", libelle: "Film 60 s supplémentaire (abonnés)", prixHT: prixActe("film_sup") },
-    { code: "visite_sup", libelle: "Visite supplémentaire 6 mois, 50 h (abonnés)", prixHT: prixActe("visite_sup") },
-    { code: "heure_visite_abonne", libelle: "Heure de visite au-delà (abonnés)", prixHT: prixActe("heure_visite_abonne") },
-    { code: "heure_visite", libelle: "Heure de visite au-delà (à l'acte)", prixHT: prixActe("heure_visite") },
+    { code: "image_sup", libelle: libelleActe("image_sup"), prixHT: prixActe("image_sup") },
+    { code: "film_sup", libelle: libelleActe("film_sup"), prixHT: prixActe("film_sup") },
+    { code: "visite_sup", libelle: libelleActe("visite_sup"), prixHT: prixActe("visite_sup") },
+    { code: "heure_visite_abonne", libelle: libelleActe("heure_visite_abonne"), prixHT: prixActe("heure_visite_abonne") },
+    { code: "heure_visite", libelle: libelleActe("heure_visite"), prixHT: prixActe("heure_visite") },
   ] as readonly OffreStudio[],
   offrePilote: {
     libelle: "Offre pilote",
-    remisePct: 40,
+    remisePct: parametre("studio_offre_pilote_pct"),
     nbClients: 3,
-    /** Pack lancement à −40 % : 3 290 € → 1 974 €. */
-    prixHT: 1974,
+    /** Pack lancement remisé (grille 2026-12-c : 2 049 € à −40 % → 1 229 €) ; suit le prix et la remise publiés. */
+    prixHT: Math.round(prixActe("pack_lancement") * (1 - parametre("studio_offre_pilote_pct") / 100)),
   },
 } as const;
 

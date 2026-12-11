@@ -12,7 +12,8 @@ import {
 test("grille de packs 2026-12-a : validée par Albé le 01/12/2026", () => {
   // INTÉGRATION 14 : grille de mission 2026-12-b ouverte (M17 / M18 inclus, décision d’Albé du 07/12/2026) ;
   // les packs de jetons validés le 01/12/2026 sont inchangés.
-  assert.equal(VERSION_GRILLE, "2026-12-b");
+  // Grille 2026-12-c (11/12/2026) : film 60 s à 149 € HT ; packs de jetons toujours inchangés.
+  assert.equal(VERSION_GRILLE, "2026-12-c");
   assert.equal(STATUT_GRILLE_PACKS, "validée par Albé le 01/12/2026");
 });
 
@@ -29,5 +30,5 @@ test("prix inchangés : 200 = 20 €, 1 000 = 95 €, 2 500 = 225 €, 5 000 = 4
 });
 
 test("empreinte inchangée (table sœur billing_catalogue toujours synchronisée)", () => {
-  assert.equal(empreinteCatalogue(), "99a1fa79"); // INTÉGRATION 14 : grille 2026-12-b (même empreinte que sa migration)
+  assert.equal(empreinteCatalogue(), "a52c885a"); // grille 2026-12-c avec abonnements et remises (TARIFS-ADMIN, même empreinte que sa migration)
 });

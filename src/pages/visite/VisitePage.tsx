@@ -9,7 +9,7 @@
 // Lien direct vers une pièce : ?p=<panorama>.
 // =============================================================================
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import {
   Compass, Info, List, Loader2, Map as IconePlan, Maximize2, Minimize2, RotateCw, Smartphone, X,
@@ -21,6 +21,9 @@ import {
 import { Visionneuse, estMobile, webglDisponible } from "./visionneuse";
 import ChoixVisionneuse from "../../spaces/visite/ChoixVisionneuse";
 import "./visite.css";
+
+// Maquette 3D « façon Bayut » (?vue=maquette) : chargée seulement quand on la demande.
+const VisiteMaquette3D = lazy(() => import("../../spaces/visite/VisiteMaquette3D"));
 
 type Etat =
   | { readonly type: "chargement" }
@@ -94,6 +97,13 @@ export default function VisitePage() {
 
   if (refus) return <EcranVisite etat={{ type: "erreur", message: refus, reessayable: false }} />;
   if (etat.type === "pret") {
+    if (recherche.get("vue") === "maquette") {
+      return (
+        <Suspense fallback={<EcranVisite etat={{ type: "chargement" }} />}>
+          <VisiteMaquette3D dossier={etat.dossier} visiteId={visiteId ?? ""} manifeste={etat.manifeste} />
+        </Suspense>
+      );
+    }
     // VIS-69 : visite interactive si visite-interactive.json est publié et cohérent, sinon l'ancienne visionneuse inchangée.
     const classique = <VisiteImmersive manifeste={etat.manifeste} dossier={etat.dossier} />;
     return <ChoixVisionneuse manifeste={etat.manifeste} dossier={etat.dossier} visiteId={visiteId ?? ""} repli={classique} />;

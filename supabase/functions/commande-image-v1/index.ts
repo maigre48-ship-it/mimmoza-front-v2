@@ -18,6 +18,7 @@ import { portCommandesSupabase, portFileStudioSupabase, preparerDepotsSupabase }
 import { configRunPodDepuis, ExecuteurPcAlbe, ExecuteurRunPod } from '../_shared/rendu/executeurs.ts';
 import { preparerRenouvellement } from '../_shared/rendu/renouvellementDepot.ts';
 import { lireComptesEssai } from '../_shared/rendu/venteImages.ts';
+import { assurerGrilleServeur } from '../_shared/billing/grilleServeur.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? undefined;
 const SUPABASE_URL = env('SUPABASE_URL') ?? '';
@@ -38,6 +39,7 @@ const CLE_SERVEUR = premiereCleJson(env('SUPABASE_SECRET_KEYS')) ?? env('SUPABAS
 const refus = (s: number, code: string, message: string) => repondre({ statutHttp: s, corps: { ok: false, code, message } });
 
 Deno.serve(async (req: Request) => {
+  await assurerGrilleServeur(); // TARIFS-ADMIN : prix en vigueur = grille active publiée depuis l'administration
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   const auth = req.headers.get('Authorization') ?? '';
   if (!/^Bearer\s+\S+\.\S+\.\S+$/.test(auth)) return refus(401, 'non_authentifie', 'Authentification requise.');

@@ -1,0 +1,520 @@
+// src/lib/maquette3d-bim/quantitatifMaquette.ts — MAQUETTE-BIM-1 (11/12/2026)
+// =============================================================================
+// QUANTITATIF DE LA MAQUETTE 3D « façon Bayut » (module PUR, sans three.js ni DOM, testé par Vitest).
+//
+//   quantifierMaquette(maquette, options) → postes : un poste = un ouvrage de DPGF sur un niveau (ou la toiture, le
+//   logement, le jardin), avec son lot (contrat src/lib/bim/contratChiffrage.ts), sa quantité MESURÉE sur la maquette
+//   (m², ml, unités), la règle de calcul DITE, ses hypothèses, et les objets de la scène qu'il concerne (« cibles »,
+//   décrites par la marque userData.mz que la scène pose déjà pour l'export .glb : rôle, niveau, pièce, détail…).
+//
+// Clés d'ouvrage = identifiants de la grille de référence du Studio (grilleReferenceStudio.ts) : un poste dont aucun
+// ouvrage de la grille ne convient garde `ouvrage: null` et sa raison (il sera « non chiffré », jamais à 0).
+// Les règles de métré reprennent celles du quantitatif du Studio (BIM-01 : système de façade, faïence, faux plafonds,
+// peinture, équipements par logement, toiture) ; les dimensions des ouvertures sont celles que la scène dessine.
+// Aucune valeur n'est inventée : ce que la maquette ne montre pas est listé dans `nonQuantifie`.
+// =============================================================================
+
+import {
+  aire, centre, dansPolygone, distance, estExterieure, estHumide, libelleCourtNiveau, troncons,
+  type Maquette, type MeublePlace, type NatureMur, type PieceMaquette, type Pt, type Troncon,
+} from "../maquette3d/modele";
+import { cadresToit, EXTERIEUR_DEFAUT, FACADES, type Orientation, type ReglagesExterieur } from "../maquette3d/exterieur";
+import { solParId, type Finitions } from "../maquette3d/finitions";
+import { CATALOGUE_INTEGRE, type ArticleCatalogue } from "../maquette3d/catalogue";
+import type { RoleExport } from "../maquette3d/rolesExport";
+import type { CodeLot, SourceQuantite, Unite } from "../bim/contratChiffrage";
+import { GRILLE_STUDIO } from "./grilleReferenceStudio";
+
+/** Description d'objets de la scène (lue sur userData.mz et ses parents). Tous les champs présents doivent correspondre. */
+export interface CibleObjet {
+  readonly roles: readonly RoleExport[];
+  /** Absent : tout niveau (toiture, jardin : la scène ne leur donne pas de niveau). */
+  readonly niveau?: number;
+  /** La pièce de l'objet (sol, plafond) ou l'une des pièces qu'il borde (mur, plinthe). */
+  readonly pieces?: readonly string[];
+  readonly details?: readonly string[];
+  readonly saufDetails?: readonly string[];
+  readonly faces?: readonly Orientation[];
+  /** Vrai : l'objet a un côté dehors (marque `face`) ; faux : intérieur. */
+  readonly facade?: boolean;
+  readonly meubles?: readonly string[];
+  /** 0 = poste principal de l'objet (sa couleur en vue BIM) ; plus grand = poste secondaire, listé dans la fiche. */
+  readonly rang: number;
+}
+
+export interface PosteMaquette {
+  /** `<lot>.<ouvrage ou clé>.<niveau|toit|logement|jardin>`, stable pour une même maquette. */
+  readonly id: string;
+  readonly lot: CodeLot;
+  /** Identifiant d'ouvrage de la grille (clé de prix) ; null : aucun ouvrage de la grille ne convient. */
+  readonly ouvrage: string | null;
+  readonly designation: string;
+  readonly unite: Unite;
+  /** null : quantité non mesurable sur la maquette. */
+  readonly quantite: number | null;
+  readonly sourceQuantite: SourceQuantite;
+  readonly regle: string;
+  readonly hypotheses: readonly string[];
+  readonly niveau: number | null;
+  readonly cibles: readonly CibleObjet[];
+  /** Pourquoi le poste ne peut pas être chiffré au barème (ouvrage absent de la grille…). */
+  readonly raisonNonChiffre: string | null;
+}
+
+export interface QuantitatifMaquette {
+  readonly postes: readonly PosteMaquette[];
+  readonly maison: boolean;
+  readonly logements: number;
+  readonly hypotheses: readonly string[];
+  /** Ouvrages qu'une opération comporte mais que la maquette ne montre pas : jamais comptés en silence. */
+  readonly nonQuantifie: readonly { readonly lot: CodeLot; readonly objet: string; readonly raison: string }[];
+}
+
+export interface OptionsQuantitatif {
+  readonly exterieur?: ReglagesExterieur | null;
+  readonly finitions?: Finitions | null;
+  /** Meubles posés (état courant de l'aménagement) ; défaut : ceux de la maquette. */
+  readonly meubles?: readonly MeublePlace[] | null;
+  readonly catalogue?: readonly ArticleCatalogue[] | null;
+}
+
+// ───────────────────────── outils ─────────────────────────
+
+const GRILLE = new Map(GRILLE_STUDIO.map((g) => [g.ouvrage, g]));
+const r2 = (v: number): number => Math.round(v * 100 + (v >= 0 ? 1e-7 : -1e-7)) / 100;
+const fr = (v: number, d = 2): string => String(Math.round(v * 10 ** d) / 10 ** d).replace(".", ",");
+
+export const RE_SALLE_EAU = /bain|douche|salle d.?eau|\bsdb\b|\bsde\b/i;
+export const RE_WC = /\bwc\b|toilette/i;
+export const RE_CUISINE = /cuisine/i;
+const texteP = (p: Pick<PieceMaquette, "fonction" | "titre">): string => `${p.fonction} ${p.titre}`;
+
+function perimetre(poly: readonly Pt[]): number {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) s += distance(poly[i], poly[(i + 1) % poly.length]);
+  return s;
+}
+
+/** Hauteurs (bas, haut) d'une ouverture, comme la scène les dessine (scene.ts, construireTroncon). */
+export function hauteursOuverture(t: Pick<Troncon, "type" | "allege" | "hauteur">, H: number): { bas: number; haut: number } {
+  if (t.type === "porte") return { bas: 0, haut: Math.min(H - 0.02, Math.max(1.9, t.hauteur ?? 2.1)) };
+  const bas = t.type === "fenetre" ? Math.min(1.6, Math.max(0, t.allege ?? 0.9)) : 0;
+  const haut = Math.min(H - 0.05, t.hauteur !== undefined ? bas + t.hauteur : 2.15);
+  return { bas, haut: Math.max(bas, haut) };
+}
+
+/** Orientation du côté dehors d'un mur de façade (normale opposée aux pièces intérieures). */
+export function faceDehors(t: Pick<Troncon, "a" | "b">, interieures: readonly PieceMaquette[]): Orientation {
+  const L = distance(t.a, t.b) || 1;
+  let nx = (t.b[1] - t.a[1]) / L;
+  let ny = -(t.b[0] - t.a[0]) / L;
+  const mx = (t.a[0] + t.b[0]) / 2;
+  const my = (t.a[1] + t.b[1]) / 2;
+  if (interieures.some((p) => dansPolygone(mx + nx * 0.3, my + ny * 0.3, p.polygone_m))) { nx = -nx; ny = -ny; }
+  return Math.abs(nx) >= Math.abs(ny) ? (nx > 0 ? "E" : "O") : (ny > 0 ? "N" : "S");
+}
+
+/** Système de façade (règle du Studio, quantitatif/dessin.ts) selon le revêtement choisi dans « Extérieur ». */
+export function systemeFacade(dessin: string, maison: boolean): { ouvrage: string; doublage: boolean; regle: string } {
+  switch (dessin) {
+    case "bardage": return { ouvrage: "ite-bardage", doublage: false, regle: "façade en bardage : isolation par l’extérieur sous bardage" };
+    case "brique": return { ouvrage: "parement-brique", doublage: true, regle: "façade en brique : parement, isolation par l’intérieur" };
+    case "pierre": return { ouvrage: "parement-pierre", doublage: true, regle: "façade en pierre : parement, isolation par l’intérieur" };
+    case "beton": return { ouvrage: "lasure-beton", doublage: true, regle: "béton apparent : lasure, isolation par l’intérieur" };
+    default: return maison
+      ? { ouvrage: "ravalement-enduit", doublage: true, regle: "maison enduite : enduit monocouche, isolation par l’intérieur (usage courant, règle du Studio)" }
+      : { ouvrage: "ite-enduit", doublage: false, regle: "collectif enduit : isolation par l’extérieur sous enduit (usage courant, règle du Studio)" };
+  }
+}
+
+/** Ouvrage de menuiserie selon la teinte choisie dans « Extérieur » (la maquette ne dit pas la matière : DIT). */
+export function ouvrageMenuiserie(id: string): { ouvrage: string; hypothese: string } {
+  if (id === "bois") return { ouvrage: "fenetre-bois", hypothese: "menuiseries « Bois » : fenêtres bois supposées" };
+  if (id === "blanc") return { ouvrage: "fenetre-pvc", hypothese: "menuiseries « Blanc » : fenêtres PVC supposées" };
+  return { ouvrage: "fenetre-alu", hypothese: `menuiseries « ${id} » : fenêtres aluminium supposées` };
+}
+
+/** Revêtement de sol d'une pièce : finition choisie, sinon la règle d'affichage de la scène (typeSol). */
+export function revetementSol(p: PieceMaquette, finitions: Finitions | null | undefined): { ouvrage: string | null; lot: CodeLot; cle: string; regle: string; raison: string | null } {
+  const fin = solParId(finitions?.[p.id]?.sol);
+  const choisi = !!fin;
+  let dessin: string = fin?.dessin ?? "";
+  if (!choisi) {
+    const t = texteP(p);
+    dessin = RE_SALLE_EAU.test(t) || RE_WC.test(t) || estHumide(p) || /s[ée]jour|salon|entr[ée]e|repas|d[ée]gagement|couloir/i.test(t) ? "carrelage" : "parquet";
+  }
+  const origine = choisi ? `finition « ${fin!.nom} » choisie` : "revêtement supposé d’après la fonction de la pièce (comme l’affiche la maquette)";
+  switch (dessin) {
+    case "parquet": return { ouvrage: "parquet-contrecolle", lot: "12", cle: "parquet-contrecolle", regle: origine, raison: null };
+    case "carrelage": case "terre_cuite": return { ouvrage: "carrelage-sol", lot: "11", cle: "carrelage-sol", regle: origine, raison: null };
+    case "marbre": return { ouvrage: null, lot: "11", cle: "sol-marbre", regle: origine, raison: "sol en marbre : aucun ouvrage de la grille Mimmoza (le carrelage grès n’en donne pas le prix)" };
+    case "beton": return { ouvrage: null, lot: "11", cle: "sol-beton", regle: origine, raison: "sol béton (ciré) : aucun ouvrage de la grille Mimmoza" };
+    case "moquette": return { ouvrage: null, lot: "12", cle: "sol-moquette", regle: origine, raison: "moquette : aucun ouvrage de la grille Mimmoza" };
+    default: return { ouvrage: null, lot: "12", cle: `sol-${dessin || "inconnu"}`, regle: origine, raison: `revêtement « ${dessin} » : aucun ouvrage de la grille Mimmoza` };
+  }
+}
+
+interface Brouillon {
+  id: string; lot: CodeLot; ouvrage: string | null; designation: string; unite: Unite; quantite: number | null;
+  sourceQuantite: SourceQuantite; regle: string; hypotheses: string[]; niveau: number | null; cibles: CibleObjet[]; raison: string | null;
+}
+
+interface Ajout {
+  readonly lot: CodeLot;
+  readonly ouvrage: string | null;
+  /** Clé du poste quand il n'y a pas d'ouvrage (« sol-marbre », « terrasse-rdc »…). */
+  readonly cle?: string;
+  readonly designation?: string;
+  readonly unite: Unite;
+  readonly quantite: number | null;
+  readonly source?: SourceQuantite;
+  readonly regle: string;
+  readonly hypotheses?: readonly string[];
+  readonly niveau: number | null;
+  readonly portee?: "toit" | "logement" | "jardin";
+  readonly cibles?: readonly CibleObjet[];
+  readonly raison?: string | null;
+}
+
+class Accumulateur {
+  readonly postes = new Map<string, Brouillon>();
+  ajouter(a: Ajout): void {
+    const g = a.ouvrage ? GRILLE.get(a.ouvrage) : undefined;
+    if (a.ouvrage && g && g.unite !== a.unite) throw new Error(`unité ${a.unite} ≠ grille ${g.unite} pour ${a.ouvrage}`);
+    if (a.ouvrage && g && g.lot !== a.lot) throw new Error(`lot ${a.lot} ≠ grille ${g.lot} pour ${a.ouvrage}`);
+    const suffixe = a.niveau !== null ? libelleCourtNiveau(a.niveau) : a.portee ?? "ensemble";
+    const id = `${a.lot}.${a.ouvrage ?? a.cle ?? "x"}.${suffixe}`;
+    const raison = a.raison ?? (a.ouvrage && !g ? `ouvrage « ${a.ouvrage} » absent de la grille Mimmoza` : null);
+    let b = this.postes.get(id);
+    if (!b) {
+      b = {
+        id, lot: a.lot, ouvrage: a.ouvrage, designation: a.designation ?? g?.designation ?? a.cle ?? a.ouvrage ?? "ouvrage", unite: a.unite,
+        quantite: null, sourceQuantite: a.source ?? "mesure", regle: a.regle, hypotheses: [], niveau: a.niveau, cibles: [], raison,
+      };
+      this.postes.set(id, b);
+    }
+    if (a.quantite !== null) b.quantite = (b.quantite ?? 0) + a.quantite;
+    if (a.source === "estime") b.sourceQuantite = "estime";
+    for (const h of a.hypotheses ?? []) if (!b.hypotheses.includes(h)) b.hypotheses.push(h);
+    for (const c of a.cibles ?? []) {
+      const k = JSON.stringify(c);
+      if (!b.cibles.some((x) => JSON.stringify(x) === k)) b.cibles.push(c);
+    }
+  }
+  /** Ajoute des cibles à un poste existant (même clé que `ajouter`). */
+  cibler(a: Omit<Ajout, "quantite"> & { cibles: readonly CibleObjet[] }): void {
+    this.ajouter({ ...a, quantite: null });
+  }
+  fin(): PosteMaquette[] {
+    return [...this.postes.values()]
+      .map((b) => ({ ...b, quantite: b.quantite === null ? null : r2(b.quantite), raisonNonChiffre: b.raison }))
+      .filter((p) => p.quantite === null || p.quantite > 0 || p.raisonNonChiffre !== null)
+      .sort((x, y) => x.lot.localeCompare(y.lot) || (x.niveau ?? 99) - (y.niveau ?? 99) || x.id.localeCompare(y.id));
+  }
+}
+
+// ───────────────────────── quantitatif ─────────────────────────
+
+export const HYPOTHESES_GENERALES: readonly string[] = [
+  "Surfaces mesurées à l’axe des murs (contours des pièces de la maquette) : épaisseurs non déduites.",
+  "Hauteur des murs = hauteur du niveau dans la maquette (2,50 m par défaut quand le fichier ne la donne pas).",
+  "Ouvertures aux dimensions que dessine la maquette quand le plan ne les donne pas : fenêtre d’allège 0,90 m à 2,15 m, porte 2,10 m, baie du sol à 2,15 m.",
+  "Règles de métré reprises du quantitatif du Studio (BIM-01) : système de façade, faïence, faux plafonds, peinture, équipements par logement, toiture.",
+];
+
+export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): QuantitatifMaquette {
+  const R = o.exterieur ?? EXTERIEUR_DEFAUT;
+  const catalogue = new Map((o.catalogue ?? CATALOGUE_INTEGRE).map((a) => [a.id, a]));
+  const meubles = o.meubles ?? m.meubles;
+  const acc = new Accumulateur();
+  const nonQ: { lot: CodeLot; objet: string; raison: string }[] = [];
+  const hyp: string[] = [...HYPOTHESES_GENERALES];
+
+  const maison = !(m.gaines ?? []).length && m.niveaux.length <= 3;
+  hyp.push(maison
+    ? "Maison individuelle supposée (pas de gaine d’ascenseur, au plus R+2) : maçonnerie de blocs 20 cm, escalier bois."
+    : "Logement collectif supposé : voiles béton armé, escalier béton.");
+  const logements = 1;
+  hyp.push("La maquette d’une visite = un logement (équipements comptés par logement).");
+
+  const struct = maison ? "maconnerie-bloc-20" : "voile-beton-ext-20";
+  const refend = maison ? "refend-maconne-20" : "voile-beton-refend-18";
+  const facadeDefaut = FACADES.find((f) => f.id === R.facade) ?? FACADES[0];
+  const parCote = Object.keys(R.facadesParCote).length > 0;
+  const menuis = ouvrageMenuiserie(R.menuiserie);
+  const gc = R.gardeCorps === "verre"
+    ? { lot: "08" as const, ouvrage: "garde-corps-vitre", hyp: "garde-corps vitrés (réglage « Extérieur »)" }
+    : R.gardeCorps === "barreaux"
+      ? { lot: "08" as const, ouvrage: "garde-corps-metal", hyp: "garde-corps à barreaux métalliques (réglage « Extérieur »)" }
+      : { lot: "03" as const, ouvrage: "acrotere-ba", hyp: "garde-corps « plein » compté comme allège béton (règle du Studio)" };
+  const niveauMax = Math.max(...m.niveaux.map((n) => n.niveau));
+
+  for (const niv of m.niveaux) {
+    const n = niv.niveau;
+    const H = niv.hauteur_m;
+    const pieces = m.pieces.filter((p) => p.niveau === n);
+    const interieures = pieces.filter((p) => !estExterieure(p));
+    const exterieures = pieces.filter((p) => estExterieure(p));
+
+    // ── Murs : explicites (nature donnée) sinon déduits des contours des pièces (façade / cloison / garde-corps).
+    const explicites = (m.murs ?? []).filter((x) => x.niveau === n);
+    const morceaux: { t: Troncon; nature: NatureMur | "garde_corps" }[] = explicites.length
+      ? explicites.flatMap((mur) => troncons({ pieces: [], ouvertures: m.ouvertures, murs: [mur] }, n).map((t) => ({ t, nature: mur.nature })))
+      : troncons(m, n).map((t) => ({ t, nature: t.type === "garde_corps" ? "garde_corps" as const : t.exterieur ? "facade" as const : "cloison" as const }));
+
+    for (const { t, nature } of morceaux) {
+      const L = distance(t.a, t.b);
+      if (L < 0.02) continue;
+      if (nature === "garde_corps") {
+        acc.ajouter({ lot: gc.lot, ouvrage: gc.ouvrage, unite: "ml", quantite: L, regle: "longueur des bords libres des balcons et terrasses", hypotheses: [gc.hyp], niveau: n,
+          cibles: [{ roles: ["garde_corps"], niveau: n, saufDetails: ["escalier", "main_courante", "tremie"], rang: 0 }] });
+        continue;
+      }
+      const ouverture = t.type !== "plein";
+      const { bas, haut } = ouverture ? hauteursOuverture(t, H) : { bas: 0, haut: 0 };
+      const vide = ouverture ? L * (haut - bas) : 0;
+      const net = Math.max(0, L * H - vide);
+      if (nature === "facade") {
+        const face = faceDehors(t, interieures);
+        const fin = (parCote ? FACADES.find((f) => f.id === R.facadesParCote[face]) : undefined) ?? facadeDefaut;
+        const sys = systemeFacade(fin.dessin, maison);
+        acc.ajouter({ lot: "03", ouvrage: struct, unite: "m2", quantite: net, regle: "longueur des murs de façade × hauteur d’étage − ouvertures", hypotheses: [maison ? "maçonnerie de blocs béton 20 cm supposée" : "voile béton armé 20 cm supposé"], niveau: n,
+          cibles: [{ roles: ["facade", "soubassement"], niveau: n, saufDetails: ["pignon"], rang: 0 }] });
+        acc.ajouter({ lot: "06", ouvrage: sys.ouvrage, unite: "m2", quantite: net, regle: "surface nette des façades (ouvertures déduites)", hypotheses: [sys.regle, `revêtement « ${fin.nom} »`], niveau: n,
+          cibles: [{ roles: ["facade", "soubassement"], niveau: n, saufDetails: ["pignon"], ...(parCote ? { faces: [face] } : {}), rang: 1 }] });
+        if (sys.doublage) acc.ajouter({ lot: "09", ouvrage: "doublage-isolant", unite: "m2", quantite: net, regle: "face intérieure des murs de façade, nette des ouvertures", hypotheses: [sys.regle], niveau: n,
+          cibles: [{ roles: ["facade"], niveau: n, saufDetails: ["pignon"], rang: 2 }] });
+        if (t.type === "fenetre" || t.type === "baie") {
+          acc.ajouter({ lot: "07", ouvrage: menuis.ouvrage, unite: "m2", quantite: L * (haut - bas), regle: "fenêtres et baies de façade : largeur × hauteur en tableau", hypotheses: [menuis.hypothese], niveau: n,
+            cibles: [{ roles: ["vitrage", "menuiserie"], niveau: n, details: ["fenetre", "baie"], rang: 0 }] });
+          if (t.type === "fenetre") acc.ajouter({ lot: "06", ouvrage: "appui-fenetre", unite: "ml", quantite: L, regle: "largeur des fenêtres", niveau: n,
+            cibles: [{ roles: ["vitrage", "menuiserie"], niveau: n, details: ["fenetre"], rang: 1 }] });
+          if (R.volets !== "aucun") acc.ajouter({ lot: "07", ouvrage: R.volets === "roulants" ? "volet-roulant" : "volet-battant", unite: "U", quantite: 1,
+            regle: R.volets === "roulants" ? "un volet roulant par fenêtre ou baie de façade" : "une paire de volets battants par fenêtre ou baie de façade", niveau: n,
+            cibles: [{ roles: ["volet"], niveau: n, rang: 0 }] });
+        } else if (t.type === "porte") {
+          acc.ajouter({ lot: "07", ouvrage: "porte-entree", unite: "U", quantite: 1, regle: "portes posées sur une façade", hypotheses: ["toute porte de façade comptée comme porte d’entrée isolante"], niveau: n,
+            cibles: [{ roles: ["porte_entree"], niveau: n, rang: 0 }, { roles: ["vitrage", "menuiserie"], niveau: n, details: ["porte"], facade: true, rang: 0 }] });
+        }
+      } else {
+        const ouv = nature === "refend" ? refend : "cloison-plaque-72";
+        const lot: CodeLot = nature === "refend" ? "03" : "09";
+        acc.ajouter({ lot, ouvrage: ouv, unite: "m2", quantite: net, regle: nature === "refend" ? "refends : longueur × hauteur d’étage − ouvertures" : "cloisons : longueur × hauteur d’étage − ouvertures",
+          hypotheses: explicites.length ? [] : ["murs intérieurs déduits des contours des pièces : cloisons de distribution supposées"], niveau: n,
+          cibles: nature === "refend"
+            ? [{ roles: ["mur_interieur"], niveau: n, rang: 0 }, { roles: ["cloison"], niveau: n, rang: 5 }]
+            : [{ roles: ["cloison"], niveau: n, rang: 0 }, { roles: ["mur_interieur"], niveau: n, rang: 5 }] });
+        if (t.type === "porte") acc.ajouter({ lot: "10", ouvrage: "porte-interieure", unite: "U", quantite: 1, regle: "portes posées sur un mur intérieur", niveau: n,
+          cibles: [{ roles: ["porte_interieure"], niveau: n, rang: 0 }, { roles: ["vitrage", "menuiserie"], niveau: n, details: ["porte"], facade: false, rang: 0 }] });
+      }
+    }
+
+    // ── Planchers : dallage du RDC, dalles des étages (trémies déduites), balcons.
+    const surfInt = interieures.reduce((s, p) => s + aire(p.polygone_m), 0);
+    const ciblesSols = interieures.length ? [{ roles: ["sol"] as RoleExport[], niveau: n, pieces: interieures.map((p) => p.id), rang: 1 }] : [];
+    const dallesNiv = (m.dalles ?? []).filter((d) => d.niveau === n);
+    if (n === 0 || n < 0) {
+      if (n === 0) acc.ajouter({ lot: "02", ouvrage: "dallage-terre-plein", unite: "m2", quantite: dallesNiv.filter((d) => d.nature !== "balcon").length ? dallesNiv.filter((d) => d.nature !== "balcon").reduce((s, d) => s + aire(d.polygone_m) - (d.trous_m ?? []).reduce((u, t) => u + aire(t), 0), 0) : surfInt,
+        regle: dallesNiv.length ? "surface de la dalle du rez-de-chaussée" : "surface des pièces du rez-de-chaussée", hypotheses: ["pas de sous-sol : dallage sur terre-plein supposé"], niveau: n,
+        cibles: [...ciblesSols, { roles: ["dalle"], niveau: n, rang: 0 }] });
+      else nonQ.push({ lot: "02", objet: `planchers du niveau ${libelleCourtNiveau(n)}`, raison: "niveau enterré : structure non décomposée par la couche BIM" });
+    } else {
+      const trous = m.escaliers.filter((e) => e.niveau === n - 1).reduce((s, e) => s + aire(e.polygone_m), 0);
+      const plein = dallesNiv.filter((d) => d.nature !== "balcon");
+      const q = plein.length ? plein.reduce((s, d) => s + aire(d.polygone_m) - (d.trous_m ?? []).reduce((u, t) => u + aire(t), 0), 0) : Math.max(0, surfInt - trous);
+      acc.ajouter({ lot: "03", ouvrage: "plancher-dalle-pleine-20", unite: "m2", quantite: q, regle: plein.length ? "surface des dalles du niveau, trémies déduites" : "surface des pièces du niveau, trémies d’escalier déduites",
+        hypotheses: ["plancher en dalle pleine béton armé 20 cm supposé"], niveau: n, cibles: [...ciblesSols, { roles: ["dalle"], niveau: n, rang: 0 }] });
+    }
+    const balconsDalles = dallesNiv.filter((d) => d.nature === "balcon");
+    if (n >= 1) {
+      if (balconsDalles.length) acc.ajouter({ lot: "03", ouvrage: "balcon-ba", unite: "m2", quantite: balconsDalles.reduce((s, d) => s + aire(d.polygone_m), 0), regle: "surface des dalles de balcon", niveau: n, cibles: [] });
+      for (const p of exterieures) {
+        acc.ajouter({ lot: "03", ouvrage: "balcon-ba", unite: "m2", quantite: balconsDalles.length ? 0 : aire(p.polygone_m), regle: "surface des balcons et terrasses en étage", hypotheses: ["dalle béton armé en console avec rupteurs supposée"], niveau: n,
+          cibles: [{ roles: ["sol"], niveau: n, pieces: [p.id], rang: 0 }] });
+      }
+    } else {
+      for (const p of exterieures) {
+        acc.ajouter({ lot: "18", ouvrage: null, cle: "terrasse-rdc", designation: "Terrasse de plain-pied (revêtement et support)", unite: "m2", quantite: aire(p.polygone_m),
+          regle: "surface des terrasses du rez-de-chaussée", niveau: n, raison: "terrasse de plain-pied : revêtement non défini dans la maquette, aucun ouvrage de la grille ne convient",
+          cibles: [{ roles: ["sol"], niveau: n, pieces: [p.id], rang: 0 }] });
+      }
+    }
+
+    // ── Revêtements de sol, pièces humides, peinture.
+    let peinture = 0;
+    for (const p of interieures) {
+      const s = aire(p.polygone_m);
+      const per = perimetre(p.polygone_m);
+      const t = texteP(p);
+      const rev = revetementSol(p, o.finitions);
+      acc.ajouter({ lot: rev.lot, ouvrage: rev.ouvrage, cle: rev.cle, unite: "m2", quantite: s, regle: "surface des pièces (à l’axe des murs)", hypotheses: [rev.regle], niveau: n, raison: rev.raison,
+        cibles: [{ roles: ["sol"], niveau: n, pieces: [p.id], rang: 0 }, { roles: ["autre"], niveau: n, details: ["plinthe"], pieces: [p.id], rang: 0 }] });
+      let faience = 0;
+      if (RE_SALLE_EAU.test(t)) faience = per * 2.1 * 0.5;
+      else if (RE_CUISINE.test(t)) faience = 1.8;
+      if (faience > 0) acc.ajouter({ lot: "11", ouvrage: "faience-murale", unite: "m2", quantite: faience, source: "estime",
+        regle: "salle d’eau : périmètre × 2,10 m × 50 % (droit de la douche / baignoire) ; cuisine : crédence 3 ml × 0,60 m (règle du Studio)", niveau: n,
+        cibles: [{ roles: ["sol"], niveau: n, pieces: [p.id], rang: 2 }] });
+      if (RE_SALLE_EAU.test(t) || RE_WC.test(t)) acc.ajouter({ lot: "09", ouvrage: "faux-plafond-plaque", unite: "m2", quantite: s, regle: "faux plafond des salles d’eau et WC (passage des réseaux, règle du Studio)", niveau: n,
+        cibles: [{ roles: ["plafond"], niveau: n, pieces: [p.id], rang: 0 }, { roles: ["sol"], niveau: n, pieces: [p.id], rang: 3 }] });
+      if (estHumide(p) || RE_SALLE_EAU.test(t) || RE_WC.test(t)) acc.cibler({ lot: "14", ouvrage: "plomberie-logement", unite: "U", regle: "un ensemble par logement", niveau: null, portee: "logement",
+        cibles: [{ roles: ["sol"], niveau: n, pieces: [p.id], rang: 4 }] });
+      peinture += s + Math.max(0, per * H - faience);
+    }
+    if (peinture > 0) acc.ajouter({ lot: "13", ouvrage: "peinture-murs-plafonds", unite: "m2", quantite: peinture, regle: "pièces : plafond + périmètre × hauteur sous plafond − faïence (ouvertures non déduites, règle du Studio)", niveau: n,
+      cibles: [{ roles: ["mur_interieur", "cloison"], niveau: n, rang: 1 }, { roles: ["facade"], niveau: n, saufDetails: ["pignon"], rang: 3 }, { roles: ["plafond"], niveau: n, rang: 1 }] });
+
+    // ── Escaliers (et trémies), gaines.
+    for (const e of m.escaliers.filter((x) => x.niveau === n)) ajouterEscalier(acc, n, n < niveauMax, maison, null);
+    for (const g of (m.gaines ?? []).filter((x) => x.niveau === n)) {
+      acc.ajouter({ lot: "03", ouvrage: "voile-beton-int-18", unite: "m2", quantite: perimetre(g.polygone_m) * H, regle: "parois de gaine : périmètre × hauteur d’étage", hypotheses: ["voile béton 18 cm supposé"], niveau: n,
+        cibles: [{ roles: ["autre"], niveau: n, details: ["gaine", "gaine_reservee"], rang: 0 }] });
+    }
+  }
+
+  // ── Ascenseurs : une colonne de gaines = un ascenseur (sauf gaine « réservée »).
+  const colonnes = new Map<string, { niveaux: Set<number>; reservee: boolean }>();
+  for (const g of m.gaines ?? []) {
+    const [cx, cy] = centre(g.polygone_m);
+    const k = `${Math.round(cx * 2) / 2}|${Math.round(cy * 2) / 2}`;
+    const c = colonnes.get(k) ?? { niveaux: new Set<number>(), reservee: false };
+    c.niveaux.add(g.niveau);
+    c.reservee = c.reservee || !!g.reservee;
+    colonnes.set(k, c);
+  }
+  for (const c of colonnes.values()) {
+    if (c.reservee) {
+      acc.ajouter({ lot: "17", ouvrage: null, cle: "ascenseur-reserve", designation: "Ascenseur (gaine réservée)", unite: "U", quantite: null, regle: "gaine réservée sans ascenseur posé", niveau: null, portee: "logement",
+        raison: "gaine réservée : aucun ascenseur posé dans la maquette", cibles: [{ roles: ["autre"], details: ["gaine_reservee"], rang: 1 }] });
+      continue;
+    }
+    acc.ajouter({ lot: "17", ouvrage: "ascenseur", unite: "U", quantite: 1, regle: "une gaine d’ascenseur (colonne) = un ascenseur", hypotheses: [`${c.niveaux.size} arrêts desservis`], niveau: null, portee: "logement",
+      cibles: [{ roles: ["autre"], details: ["gaine"], rang: 1 }] });
+    if (c.niveaux.size > 2) acc.ajouter({ lot: "17", ouvrage: "ascenseur-arret-supplementaire", unite: "U", quantite: c.niveaux.size - 2, regle: "arrêts au-delà des deux premiers", niveau: null, portee: "logement",
+      cibles: [{ roles: ["autre"], details: ["gaine"], rang: 2 }] });
+  }
+
+  // ── Toiture (réglages « Extérieur », posée sur le rectangle du niveau le plus haut, comme la scène).
+  const cadres = R.toit === "aucun" ? [] : cadresToit(m);
+  if (R.toit === "aucun") nonQ.push({ lot: "04", objet: "toiture", raison: "aucune toiture affichée (réglage « Extérieur ») : couverture et plancher haut non comptés" });
+  const haut = m.pieces.filter((p) => p.niveau === niveauMax && !estExterieure(p)).reduce((s, p) => s + aire(p.polygone_m), 0);
+  for (const c of cadres) {
+    if (R.toit === "plat") {
+      const W = c.W, D = c.D, ep = 0.15;
+      acc.ajouter({ lot: "03", ouvrage: "plancher-dalle-pleine-20", unite: "m2", quantite: W * D, regle: "dalle de toiture-terrasse = rectangle de la toiture", niveau: null, portee: "toit",
+        cibles: [{ roles: ["toiture"], details: ["dalle"], rang: 0 }] });
+      acc.ajouter({ lot: "05", ouvrage: "etancheite-terrasse-inaccessible", unite: "m2", quantite: (W - 2 * ep) * (D - 2 * ep), regle: "surface intérieure aux acrotères", niveau: null, portee: "toit",
+        cibles: [{ roles: ["terrasse_toit"], rang: 0 }] });
+      acc.ajouter({ lot: "03", ouvrage: "acrotere-ba", unite: "ml", quantite: 2 * (W + D), regle: "périmètre de la toiture-terrasse", niveau: null, portee: "toit", cibles: [{ roles: ["acrotere"], rang: 0 }] });
+      acc.ajouter({ lot: "05", ouvrage: "etancheite-releves", unite: "ml", quantite: 2 * (W + D - 4 * ep), regle: "périmètre intérieur aux acrotères", niveau: null, portee: "toit", cibles: [{ roles: ["acrotere"], rang: 1 }] });
+      continue;
+    }
+    const pente = (R.pente_deg * Math.PI) / 180;
+    const long = R.faitageLong || R.toit === "4pans";
+    const A = long ? c.W : c.D;
+    const B = long ? c.D : c.W;
+    const a = A / 2 + (R.toit === "2pans" ? 0.25 : 0.45);
+    const b = B / 2 + 0.45;
+    const rampant = (2 * a * 2 * b) / Math.cos(pente);
+    const couv = R.couverture === "ardoise" ? "couverture-ardoise" : R.couverture === "zinc" ? "couverture-zinc" : "couverture-tuile";
+    const hypT = [`toiture ${R.toit === "2pans" ? "à 2 pans" : "à 4 pans"}, pente ${fr(R.pente_deg, 0)}°, débords de 45 cm (dessin de la maquette)`];
+    acc.ajouter({ lot: "04", ouvrage: couv, unite: "m2", quantite: rampant, regle: "surface de toiture en rampant (plan débords compris / cos de la pente)", hypotheses: hypT, niveau: null, portee: "toit",
+      cibles: [{ roles: ["couverture"], rang: 0 }, { roles: ["rive"], details: ["pignon"], rang: 0 }] });
+    acc.ajouter({ lot: "04", ouvrage: "charpente-bois", unite: "m2", quantite: rampant, regle: "surface de toiture en rampant", hypotheses: ["charpente bois supposée"], niveau: null, portee: "toit",
+      cibles: [{ roles: ["toiture"], details: ["sous_face"], rang: 0 }, { roles: ["couverture"], rang: 1 }] });
+    acc.ajouter({ lot: "04", ouvrage: "zinguerie", unite: "ml", quantite: R.toit === "2pans" ? 2 * 2 * a : 2 * (2 * a + 2 * b), regle: "longueur des égouts (gouttières)", hypotheses: ["descentes d’eaux pluviales non comptées"], niveau: null, portee: "toit",
+      cibles: [{ roles: ["rive"], details: ["egout"], rang: 0 }, { roles: ["couverture"], rang: 2 }] });
+    acc.ajouter({ lot: "03", ouvrage: "plancher-dalle-pleine-20", unite: "m2", quantite: haut / cadres.length, source: "estime", regle: "plancher haut sous comble = surface des pièces du dernier niveau (règle du Studio)",
+      hypotheses: ["plancher haut supposé en dalle béton ; non dessiné par la maquette"], niveau: null, portee: "toit", cibles: [{ roles: ["toiture"], details: ["sous_face"], rang: 1 }] });
+    if (R.toit === "2pans") {
+      const pignon = B * B * Math.tan(pente) / 2;
+      const fin = facadeDefaut;
+      const sys = systemeFacade(fin.dessin, maison);
+      acc.ajouter({ lot: "03", ouvrage: struct, unite: "m2", quantite: pignon, regle: "deux pignons triangulaires : portée × hauteur du toit / 2 × 2", hypotheses: ["pignons maçonnés supposés"], niveau: null, portee: "toit",
+        cibles: [{ roles: ["facade"], details: ["pignon"], rang: 0 }] });
+      acc.ajouter({ lot: "06", ouvrage: sys.ouvrage, unite: "m2", quantite: pignon, regle: "surface des pignons", hypotheses: [sys.regle], niveau: null, portee: "toit",
+        cibles: [{ roles: ["facade"], details: ["pignon"], rang: 1 }] });
+    }
+  }
+  if (cadres.length && R.toit !== "plat") nonQ.push({ lot: "04", objet: "isolation des combles", raison: "non dessinée par la maquette : non comptée" });
+
+  // ── Équipements par logement (aucun objet 3D ne les représente, sauf les appareils sanitaires).
+  const base = { unite: "U" as const, source: "estime" as const, niveau: null, portee: "logement" as const };
+  acc.ajouter({ ...base, lot: "14", ouvrage: "plomberie-logement", quantite: logements, regle: "un ensemble par logement (appareils sanitaires et réseaux compris)" });
+  acc.ajouter({ ...base, lot: "15", ouvrage: "chauffage-logement", quantite: logements, regle: "un ensemble par logement", hypotheses: [maison ? "pompe à chaleur air / eau individuelle supposée (RE 2020)" : "production collective supposée (RE 2020)"] });
+  acc.ajouter({ ...base, lot: "15", ouvrage: "vmc-logement", quantite: logements, regle: "un ensemble par logement", hypotheses: ["VMC simple flux hygro B supposée"] });
+  acc.ajouter({ ...base, lot: "16", ouvrage: "electricite-logement", quantite: logements, regle: "un ensemble par logement", hypotheses: ["NF C 15-100, équipement selon la surface du logement"] });
+
+  // ── Meubles posés : sanitaires, escaliers du catalogue, balcons rapportés, jardin.
+  for (const mb of meubles) {
+    const a = catalogue.get(mb.catalogue);
+    if (!a) continue;
+    const c = (rang = 0): CibleObjet[] => [{ roles: ["meuble", "escalier", "arbre", "haie", "cloture", "allee", "terrasse_bois", "piscine", "garage", "portail", "jardin", "autre"], meubles: [mb.id], rang }];
+    const [l, p] = a.dimensions_m;
+    switch (a.forme) {
+      case "baignoire": case "douche": case "vasque": case "lave_main": case "wc":
+        acc.cibler({ lot: "14", ouvrage: "plomberie-logement", unite: "U", regle: "un ensemble par logement (appareils sanitaires et réseaux compris)", niveau: null, portee: "logement", cibles: c() });
+        break;
+      case "escalier_droit": case "escalier_quart":
+        ajouterEscalier(acc, mb.niveau, mb.niveau < niveauMax, maison, mb.id);
+        break;
+      case "arbre": case "conifere":
+        acc.ajouter({ lot: "18", ouvrage: "plantation-arbre", unite: "U", quantite: 1, regle: "arbres posés sur le terrain", niveau: null, portee: "jardin", cibles: c() });
+        break;
+      case "cloture": case "portail":
+        acc.ajouter({ lot: "08", ouvrage: "cloture-portail", unite: "ml", quantite: l, regle: "longueur des clôtures et portails posés", niveau: null, portee: "jardin", cibles: c() });
+        break;
+      case "dallage_jardin":
+        acc.ajouter({ lot: "18", ouvrage: "cheminement-pave", unite: "m2", quantite: l * p, regle: "surface des dallages posés", niveau: null, portee: "jardin", cibles: c() });
+        break;
+      case "balcon":
+        if (mb.niveau >= 1) {
+          acc.ajouter({ lot: "03", ouvrage: "balcon-ba", unite: "m2", quantite: l * p, regle: "balcons rapportés : largeur × profondeur", niveau: mb.niveau, cibles: c() });
+          acc.ajouter({ lot: gc.lot, ouvrage: gc.ouvrage, unite: "ml", quantite: l + 2 * p, regle: "balcons rapportés : largeur + 2 retours", hypotheses: [gc.hyp], niveau: mb.niveau, cibles: c(1) });
+        } else {
+          acc.ajouter({ lot: "03", ouvrage: null, cle: "balcon-rdc", designation: "Balcon posé au rez-de-chaussée", unite: "U", quantite: 1, regle: "articles posés", niveau: null, portee: "jardin", raison: "balcon au rez-de-chaussée : ouvrage non défini", cibles: c() });
+        }
+        break;
+      case "haie": case "arbuste": case "allee": case "terrasse_bois": case "piscine": case "garage":
+      case "auvent": case "marquise": case "brise_soleil": case "pergola": case "perron": case "jardiniere": case "colonne": {
+        const lot: CodeLot = a.forme === "garage" || a.forme === "perron" || a.forme === "colonne" ? "03" : a.forme === "auvent" || a.forme === "marquise" || a.forme === "brise_soleil" ? "08" : "18";
+        const enMl = a.forme === "haie";
+        const enM2 = a.forme === "allee" || a.forme === "terrasse_bois";
+        acc.ajouter({ lot, ouvrage: null, cle: a.forme, designation: a.nom.replace(/\s+\d.*$/, ""), unite: enMl ? "ml" : enM2 ? "m2" : "U", quantite: enMl ? l : enM2 ? l * p : 1,
+          regle: enMl ? "longueur des articles posés" : enM2 ? "surface des articles posés" : "nombre d’articles posés", niveau: null, portee: "jardin",
+          raison: `« ${a.nom} » : aucun ouvrage de la grille Mimmoza ne convient`, cibles: c() });
+        break;
+      }
+      default:
+        break; // mobilier : hors marché de travaux (rattachement.ts le dit « hors DPGF »)
+    }
+  }
+
+  // ── Terrain.
+  if (R.terrain !== "aucun") acc.ajouter({ lot: "18", ouvrage: null, cle: "terrain", designation: `Terrain (${R.terrain})`, unite: "m2", quantite: null, regle: "plateau de terrain de la maquette", niveau: null, portee: "jardin",
+    raison: "surface du terrain non mesurée par la couche BIM (dessin de présentation)", cibles: [{ roles: ["terrain"], rang: 0 }] });
+
+  nonQ.push(
+    { lot: "00", objet: "installation de chantier", raison: "hors maquette" },
+    { lot: "01", objet: "terrassements, VRD et branchements", raison: "hors maquette" },
+    { lot: "02", objet: "fondations", raison: "non visibles sur la maquette" },
+    { lot: "08", objet: "garde-corps des baies en étage", raison: "non dessinés par la maquette" },
+  );
+
+  return { postes: acc.fin(), maison, logements, hypotheses: hyp, nonQuantifie: nonQ };
+}
+
+function ajouterEscalier(acc: Accumulateur, n: number, dessus: boolean, maison: boolean, meuble: string | null): void {
+  const cibles: CibleObjet[] = meuble
+    ? [{ roles: ["escalier", "meuble", "garde_corps"], meubles: [meuble], rang: 0 }]
+    : [
+      { roles: ["escalier"], niveau: n, rang: 0 },
+      { roles: ["garde_corps"], niveau: n, details: ["escalier", "main_courante"], rang: 0 },
+      ...(maison ? [{ roles: ["garde_corps"] as RoleExport[], niveau: n + 1, details: ["tremie"], rang: 0 }] : []),
+    ];
+  if (maison) acc.ajouter({ lot: "10", ouvrage: "escalier-bois", unite: "U", quantite: 1, regle: "un escalier par niveau desservi (départ)", hypotheses: ["escalier de maison supposé en bois, garde-corps compris (règle du Studio)"], niveau: n, cibles });
+  else acc.ajouter({ lot: "03", ouvrage: "escalier-ba-volee", unite: "U", quantite: 1, regle: "une volée par niveau desservi (départ)", hypotheses: ["escalier béton armé supposé"], niveau: n, cibles });
+  if (!maison && !meuble) acc.ajouter({ lot: "08", ouvrage: null, cle: "garde-corps-tremie", designation: "Garde-corps de trémie d’escalier", unite: "ml", quantite: null, regle: "pourtour des trémies", niveau: n + 1,
+    raison: "longueur des garde-corps de trémie non mesurée par la couche BIM", cibles: [{ roles: ["garde_corps"], niveau: n + 1, details: ["tremie"], rang: 0 }] });
+  if (dessus) acc.ajouter({ lot: "03", ouvrage: "tremie-dalle", unite: "U", quantite: 1, regle: "une trémie par escalier menant à un étage", niveau: n, cibles: cibles.map((c) => ({ ...c, rang: 1 })) });
+}

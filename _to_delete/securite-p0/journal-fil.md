@@ -1,0 +1,9 @@
+## Journal au fil de l'eau
+- Branche `securite-p0` créée depuis `main` (1258d499). Les modifications non commitées déjà présentes sur `main` (VolumeParcelle3D.tsx, pontCommandesStudio.ts, fins de ligne CRLF de copilot-chat/index.ts, etc.) ne sont PAS incluses dans les commits de cette branche.
+- Faille 1 : `toolBilanPromoteur` localisé l.7692 (branche main ; l.7732 sur bim-chat). Lecture `getAdmin()` de `promoteur_studies` filtrée sur `id` seul. L'outil est aussi autorisé en mission de prospection (`OUTILS_CHAT_MISSION_PROSPECTION`), où `auth` vaut `null`.
+- Revue des 51 appels `getAdmin()` de index.ts et des dépôts `agent/*.ts` : en cours.
+- Faille 2 : écrivains de `credit_transactions` = 13 RPC SECURITY DEFINER (propriétaire postgres, BYPASSRLS) + 1 écriture directe navigateur (`src/spaces/admin/pages/Utilisateurs.tsx`, attribution admin). Politiques `credit_transactions_insert_own` et `credit_transactions_insert_admin` ouvertes ; privilèges INSERT/UPDATE/DELETE accordés à `authenticated` ET `anon`.
+- Faille 3 : jobs cron 1, 3, 4, 5 (JWT de rôle anon décodé, jamais recopié). Jobs 7 et 8 lisent déjà Vault (`agent_service_role_key`).
+- Faille 4 : auth-bridge, bpe-proxy, plu-from-parcelle-v2 (déployées depuis Mimmoza_backend, CI 07/08) et terrain-analysis-v1 (déployée depuis le poste local) ont `verify_jwt=false` en production.
+- `copilot-chat/index.ts` : la copie de travail de `main` était en CRLF (dépôt en LF, diff sans les CR = vide). Je l'ai remise en LF avant modification pour que le commit ne porte que les lignes changées. Copie AVANT : `_to_delete/securite-p0/copilot-chat.index.ts.AVANT`.
+- Faille 1 corrigée : module `agent/bilan-promoteur.ts`, 4 points d'appel dans index.ts, 1 ligne dans `agent/mission.ts`. Tests : `agent/securite-p0-bilan.test.ts` 7/7 (Node + shim, Deno absent du poste), `agent/mission.test.ts` 48/48 (Node `--experimental-transform-types`).
