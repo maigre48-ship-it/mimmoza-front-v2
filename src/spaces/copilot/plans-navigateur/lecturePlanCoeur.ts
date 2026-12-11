@@ -3,7 +3,7 @@
 // CALCULS-NAVIGATEUR-1 — CŒUR de la lecture d'un plan sur l'appareil du client. Exécuté dans le Web Worker
 // (lecturePlan.worker.ts) et, pour les tests, sous Node : paquet importPlans et pdf.js sont INJECTÉS.
 //
-// Même appel que le serveur : `analyserPlan([{ nom, octets, mime: null }], { adresse: null, pdfjs, reponses })`, où
+// Même appel que le serveur : `analyserPlan([{ nom, octets, mime: null }], { adresse: null, pdfjs, reponses, lectureRaster: false })`, où
 // `nom` est celui que le serveur donne au paquet (chemin de stockage sans horodatage, `nomDuChemin`). L'adresse n'est
 // pas connue ici : le serveur l'applique ensuite (`appliquerAdresse`, prouvé identique). Résultat : une
 // `LectureNavigateur` (contrat partagé), contrôlée par le même validateur que le serveur avant d'être rendue.
@@ -91,7 +91,9 @@ export async function lirePlanCoeur(e: EntreeCoeur, d: { paquet: PaquetLecture; 
   const nom = nomDuChemin(e.chemin);
   const reponses = e.reponses ?? {};
   // Fin de la lecture des pages → reconnaissance (sans point d'accroche dans le paquet).
-  const plan = await d.paquet.analyserPlan([{ nom, octets: e.octets, mime: null }], { adresse: null, pdfjs, reponses });
+  // LECTURE-SITE-2 : `lectureRaster: false`, comme import-plans-v1 — le site n'a ni décodeur d'image ni OCR (lecture des scans
+  // du Studio, LECTURE-PLANS-24) : un PDF scanné reçoit le motif « Plan scanné : … » au lieu d'une géométrie raster sans noms.
+  const plan = await d.paquet.analyserPlan([{ nom, octets: e.octets, mime: null }], { adresse: null, pdfjs, reponses, lectureRaster: false });
   const erreurs = erreursPlanReconnu(plan);
   if (erreurs.length) throw new Error(`résultat de lecture hors contrat (${erreurs.slice(0, 2).join(' ; ')})`);
   signaler({ etape: 'fin', part: 1, texte: 'Plan lu sur cet appareil.' });
