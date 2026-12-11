@@ -26,6 +26,7 @@ import type { VueImageDevis } from '../../_shared/conversation/blocs.ts';
 import type { ValidationMission } from '../../_shared/mission-carte/configurateur.ts';
 import type { Prealable } from '../../_shared/mission-carte/execution.ts';
 import type { VersionAtelier } from '../../_shared/mission-file/versionsAtelier.ts';
+import { VERSION_N_M07 } from '../../_shared/mission-file/versionM07.ts';
 import { missionAsyncActive } from '../../_shared/mission-file/fond.ts';
 import { VUES_MISSION_MAX, missionImagesActive, prealableImages, saisieDesVues, vuesChoisiesNettes } from '../../_shared/mission-file/imagesMission.ts';
 import { catalogueVues, vueCochable } from '../../../../src/lib/studio/catalogueVues.ts';
@@ -74,7 +75,7 @@ export function prealablesImages(lire: (k: string) => string | undefined): Parti
 export function choixVuesImages(
   proposees: readonly VueImageDevis[], v: Pick<ValidationMission, 'vuesImages'>,
   // DÉCISION ALBÉ 11/12 (D-FPA-3) : version de l'Atelier choisie au devis (la même que celle du film), posée dans la saisie.
-  version?: { readonly conceptionId: string; readonly n: number } | null,
+  version?: { readonly conceptionId: string; readonly n: number } | typeof VERSION_N_M07 | null,
 ): { ok: true; vues: string[]; saisie: Record<string, unknown> } | { ok: false; raison: string } {
   if (!v.vuesImages?.length) return { ok: false, raison: 'Les images (M14) demandent de choisir leurs vues dans le configurateur avant de valider.' };
   if (v.vuesImages.length > VUES_MISSION_MAX) return { ok: false, raison: `${VUES_MISSION_MAX} vues au plus par mission.` };
@@ -83,6 +84,8 @@ export function choixVuesImages(
   if (refusees.length) return { ok: false, raison: `Vue non proposée : ${refusees.join(', ')}. Choisissez parmi les vues du catalogue affichées dans le configurateur.` };
   const n = vuesChoisiesNettes(v.vuesImages);
   if (!n.ok) return { ok: false, raison: `Vues refusées : ${n.raison}.` };
+  // PARCOURS-INTEGRATION-6 : « Maquette produite par M07 (à venir) » → `version_n: 'm07'` (même choix que le film).
+  if (version === VERSION_N_M07) return { ok: true, vues: n.vues, saisie: saisieDesVues(n.vues, null, VERSION_N_M07) };
   return { ok: true, vues: n.vues, saisie: version ? saisieDesVues(n.vues, version.conceptionId, version.n) : saisieDesVues(n.vues) };
 }
 

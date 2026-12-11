@@ -101,6 +101,19 @@ export interface ExecuteurLong {
   reglementPartiel?(resultat: ResultatModule, ligne: LigneDevis): ReglementPartiel | null;
 }
 
+/**
+ * PARCOURS-INTEGRATION-6 — levée par `enfiler` quand le module ne peut pas encore déposer son travail parce qu'un module
+ * amont n'a pas produit ce qu'il rend (M14 / M15 sur « Maquette produite par M07 (à venir) », M07 pas encore livré). Le
+ * module reste « en cours », RIEN n'est déposé, la mission est « à suivre » ; au-delà de `attenteMaxMs` (délai PROPRE au
+ * module) depuis la première attente, il est arrêté en panne motivée → remboursé (rien montré). Module à délais propres
+ * seulement (`delais`) ; ailleurs : erreur ordinaire (panne), comme avant.
+ */
+export class AttenteAmont extends Error {
+  readonly attenteMaxMs: number;
+  // Pas de propriété de paramètre : ce module est aussi chargé par les tests du site (Node, types effacés seulement).
+  constructor(libelle: string, attenteMaxMs: number) { super(libelle); this.name = 'AttenteAmont'; this.attenteMaxMs = attenteMaxMs; }
+}
+
 /** SECOND-BILAN-RECALC-1 : complément recalculé d'un module long livré (blocs montrés, données ajoutées, déclencheur). */
 export interface ComplementRecalcule {
   readonly blocs: Bloc[];
@@ -220,7 +233,22 @@ function executeurDeFileAvecDelais(code: CodeModule, long: ExecuteurLong, d: Del
     if (s.resultat) return s.resultat;
     const maintenant = p.horloge();
     if (!s.travail) {
-      const { travailId } = await long.enfiler(c, `mission:${p.point.cle_mission}:${code}`);
+      let depot: { travailId: string };
+      try {
+        depot = await long.enfiler(c, `mission:${p.point.cle_mission}:${code}`);
+      } catch (e) {
+        // PARCOURS-INTEGRATION-6 : amont pas encore prêt (M07) → attente DITE dans la file, bornée par le délai du module.
+        if (!(e instanceof AttenteAmont)) throw e;
+        const depuis = s.attenteAmont?.depuis ?? new Date(maintenant).toISOString();
+        const attendu = maintenant - Date.parse(depuis);
+        if (Number.isFinite(attendu) && attendu > e.attenteMaxMs) {
+          throw new PanneModule(`${e.message} : toujours rien après ${heures(e.attenteMaxMs)}, module arrêté et remboursé s’il n’a rien montré`);
+        }
+        s.attenteAmont = { depuis, libelle: e.message };
+        await sauver();
+        throw new TravailEnFile({ code, etat: 'en_file', libelle: e.message });
+      }
+      const { travailId } = depot;
       s.travail = { id: travailId, depuis: new Date(maintenant).toISOString(), etat: 'en_file', libelle: `travail déposé dans la file de la ${d.service}` };
       await sauver();
       throw new TravailEnFile({ code, etat: 'en_file', libelle: s.travail.libelle, travailId });

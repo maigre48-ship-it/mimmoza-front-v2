@@ -36,6 +36,7 @@ import type { Prealable } from '../../_shared/mission-carte/execution.ts';
 import { missionAsyncActive } from '../../_shared/mission-file/fond.ts';
 import { CLE_SAISIE_FILM, missionFilmActive, prealableFilm } from '../../_shared/mission-file/filmMission.ts';
 import type { VersionAtelier } from '../../_shared/mission-file/versionsAtelier.ts';
+import { VERSION_N_M07 } from '../../_shared/mission-file/versionM07.ts';
 import { raisonM07Impossible } from './mission-m07.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 
@@ -95,7 +96,9 @@ export function candidatsScenarioFilm(src: SourceScenariosFilm | null): Candidat
  * Saisie `film_scenario` de la mission pour un scénario choisi (lue par `prealableFilm`). FILM-PONT-ATELIER-1 : avec la
  * version de l'Atelier choisie au devis, `conception_id` + `version_n` (sans elle : saisie d'avant, à l'identique).
  */
-export function saisieDuScenario(c: CandidatScenarioFilm, version?: VersionAtelier | null): Record<string, unknown> {
+export function saisieDuScenario(c: CandidatScenarioFilm, version?: VersionAtelier | typeof VERSION_N_M07 | null): Record<string, unknown> {
+  // PARCOURS-INTEGRATION-6 : « Maquette produite par M07 (à venir) » → `version_n: 'm07'`, sans conception (relu à l'exécution).
+  if (version === VERSION_N_M07) return { [CLE_SAISIE_FILM]: { empreinte: c.devis.empreinte, scenario: c.scenario, version_n: VERSION_N_M07 } };
   return { [CLE_SAISIE_FILM]: { empreinte: c.devis.empreinte, scenario: c.scenario, ...(version ? { conception_id: version.conceptionId, version_n: version.n } : {}) } };
 }
 

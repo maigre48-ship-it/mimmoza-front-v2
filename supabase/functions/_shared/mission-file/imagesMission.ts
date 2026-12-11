@@ -21,6 +21,9 @@
 //   · maquette rendue = DERNIÈRE VERSION ENREGISTRÉE de la conception (celle du devis, sinon la conception fille de la
 //     mission écrite par le pont) — MÊME RÈGLE que filmMission.ts. Raccord : la fonction de choix réutilisable de
 //     FILM-PONT-ATELIER-1 remplacera `conceptionARendre` ci-dessous (une seule ligne d'appel), sans autre changement.
+//   · PARCOURS-INTEGRATION-6 : `version_n: 'm07'` (sans `conception_id`) = « Maquette produite par M07 (à venir) » →
+//     enfiler lit `etat.mission_pont.versionAtelier` (versionM07.ts), même version que le film (D-FPA-3) ; M07 pas livré →
+//     attente dans la file (délai propre : 7 jours au plus) ; refus d'écriture → panne motivée → remboursé.
 // =============================================================================
 
 import { jetonsDepuisEur, moduleMission, prixModuleHT } from '../billing/catalogue.ts';
@@ -34,6 +37,7 @@ import { MAX_VUES_PAR_IMAGE, VUES_CATALOGUE, libelleVue, vuesDisponibles, type V
 import type { IdentiteMission } from './identite.ts';
 import { lirePont } from './pontProjet.ts';
 import type { DelaisModuleLong, EtatTravail, ExecuteurLong, ReglementPartiel } from './tranche.ts';
+import { VERSION_N_M07, versionDeM07PourRendu } from './versionM07.ts';
 
 export const INTERRUPTEUR_MISSION_IMAGES = 'COPILOT_MISSION_IMAGES';
 /** Seule la valeur exacte « actif » allume les images en mission. */
@@ -53,6 +57,9 @@ export const DELAIS_IMAGES: DelaisModuleLong = {
   phraseAttente: 'les images sont calculées par la machine de rendu de Mimmoza (poste dédié) : elles démarrent dès qu’elle est allumée et libre ; aucun délai n’est garanti ; chaque vue non livrée sous 7 jours est remboursée automatiquement.',
 };
 
+/** PARCOURS-INTEGRATION-6 : attente maximale de la version produite par M07 avant d'arrêter les images (délai propre : 7 jours). */
+export const ATTENTE_M07_IMAGES_MS = DELAIS_IMAGES.livraisonMaxMs;
+
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const estObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 /** Même règle que `cheminDuClient` de rendu/executeurs.ts (recopiée, comme cheminDuClientFilm ; concordance testée). */
@@ -64,6 +71,8 @@ export interface ChoixImages {
   readonly vues: VueCatalogue[]; readonly conceptionId: string | null;
   /** DÉCISION ALBÉ 11/12 (D-FPA-3) : version de l'Atelier 3D choisie au devis (null : règle d'avant, dernière version). */
   readonly versionN: number | null;
+  /** PARCOURS-INTEGRATION-6 : version choisie au devis = celle que M07 produira (`version_n: 'm07'`). Absent sinon. */
+  readonly versionM07?: true;
 }
 
 /** Vues choisies au devis : 1 à 6 vues « cochables » du catalogue, sans doublon, rendues dans l'ordre du catalogue. Pur. */
@@ -87,6 +96,11 @@ export function lireChoixImages(saisies: Readonly<Record<string, unknown>> | und
   // DÉCISION ALBÉ 11/12 (D-FPA-3) : version de l'Atelier choisie au devis, lue comme `lireChoixFilm` (absente : comportement
   // d'avant, à l'identique) ; présente → entier 1..999 999 ET conception présente.
   const n = brut.version_n;
+  // PARCOURS-INTEGRATION-6 : « Maquette produite par M07 (à venir) » — explicite, et sans conception (même règle que le film).
+  if (n === VERSION_N_M07) {
+    if (c !== undefined && c !== null) return { ok: false, raison: 'maquette du devis : « M07 (à venir) » ne porte pas de conception' };
+    return { ok: true, choix: { vues: v.vues, conceptionId: null, versionN: null, versionM07: true } };
+  }
   if (n !== undefined && n !== null && !(Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 999_999 && typeof c === 'string')) {
     return { ok: false, raison: 'maquette du devis : version de l’Atelier 3D invalide' };
   }
@@ -94,7 +108,9 @@ export function lireChoixImages(saisies: Readonly<Record<string, unknown>> | und
 }
 
 /** Saisie `images_vues` de la mission (posée par l'outil `mission_carte` à la validation). */
-export function saisieDesVues(vues: readonly string[], conceptionId?: string | null, versionN?: number | null): Record<string, unknown> {
+export function saisieDesVues(vues: readonly string[], conceptionId?: string | null, versionN?: number | typeof VERSION_N_M07 | null): Record<string, unknown> {
+  // PARCOURS-INTEGRATION-6 : « Maquette produite par M07 (à venir) » → `version_n: 'm07'`, sans conception.
+  if (versionN === VERSION_N_M07) return { [CLE_SAISIE_IMAGES]: { vues: [...vues], version_n: VERSION_N_M07 } };
   return { [CLE_SAISIE_IMAGES]: {
     vues: [...vues], ...(conceptionId ? { conception_id: conceptionId } : {}),
     // DÉCISION ALBÉ 11/12 (D-FPA-3) : même { conception_id, version_n } que `film_scenario` quand la version est choisie au devis.
@@ -115,6 +131,7 @@ export const prealableImages: Prealable = ({ ligne, saisies }) => {
   return Promise.resolve({ images: {
     vues: l.choix.vues, conception_id: l.choix.conceptionId,
     ...(l.choix.versionN !== null ? { version_n: l.choix.versionN } : {}),
+    ...(l.choix.versionM07 ? { version_n: VERSION_N_M07 } : {}),
   } });
 };
 
@@ -249,7 +266,10 @@ export function executeurImages(a: {
       if (!port.deposerImages) throw new PanneModule('dépôt des images indisponible sur ce serveur');
       // DÉCISION ALBÉ 11/12 (D-FPA-3, raccord FILM-PONT-ATELIER-1) : version choisie au devis → `versionEnregistree`
       // (relue chez le propriétaire ; introuvable → panne motivée, JAMAIS une autre version) ; sinon règle d'avant.
-      const version = choix.versionN !== null && choix.conceptionId
+      // PARCOURS-INTEGRATION-6 : « M07 (à venir) » → la version écrite par M07 (pont), la même que celle du film.
+      const version = choix.versionM07
+        ? await versionDeM07PourRendu({ db: a.db, identite: a.identite, port, c, module: 'M14', attenteMaxMs: ATTENTE_M07_IMAGES_MS })
+        : choix.versionN !== null && choix.conceptionId
         ? await versionEnregistree(port, choix.conceptionId, choix.versionN)
         : await conceptionARendre({ db: a.db, identite: a.identite, port }, choix.conceptionId);
       const r = await port.deposerImages({ conception: version, options: optionsImagesMission(choix.vues), cle, titre: `Images du projet — ${choix.vues.length} vue(s)` });

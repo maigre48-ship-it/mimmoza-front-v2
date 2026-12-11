@@ -22,6 +22,8 @@
 // (`vuesImages`, envoyées par le serveur seulement interrupteur COPILOT_MISSION_IMAGES allumé), le CHOIX DE 1 À 6 VUES du
 // catalogue est obligatoire ; le prix de M14 est PAR VUE (quantité = nombre de vues) et les vues partent avec la
 // validation. Bloc sans vues : affichage et devis d'avant, à l'identique.
+// PARCOURS-INTEGRATION-6 : entrée « Maquette produite par M07 (à venir) » (clé `va1-m07`, serveur, interrupteur
+// COPILOT_M07_VERSION_ATELIER) montrée SEULEMENT si M07 est coché (`versionsAtelierVisibles`) ; bloc sans elle : d'avant.
 // =============================================================================
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BlocConfigurateurMission } from '@shared/conversation/blocs';
@@ -29,7 +31,7 @@ import { MENTION_PROFESSIONNEL, eurDepuisJetons, jetonsDepuisEur, sommeModulesPa
 import {
   basculerModule, consigneModuleImpossible, devisDeSelection, estCodeModule, etatOffre, grilleAJour, grilleDuBloc, messageValidation, modulesParGroupe,
   phrasePrerequis, prixModuleJetons as prixModuleJetonsDeGrille, prixSaisiNet, scenarioFilmParDefaut, scenarioFilmRequis, selectionDuPack,
-  versionAtelierParDefaut, versionAtelierRequise,
+  versionAtelierParDefaut, versionAtelierRequise, versionsAtelierVisibles, CLE_VERSION_ATELIER_M07,
   VUES_IMAGES_DEVIS_MAX, vuesImagesParDefaut, vuesImagesRequises,
 } from '@shared/mission-carte/configurateur';
 import { useRendu } from '../contexte';
@@ -89,7 +91,10 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   // FILM-PONT-ATELIER-1 : version de l'Atelier 3D à filmer, obligatoire quand M15 est coché et que le bloc en propose.
   const [versionAtelier, setVersionAtelier] = useState<string | null>(() => versionAtelierParDefaut(bloc));
   const versionRequise = versionAtelierRequise(selection, bloc);
-  const versionChoisie = versionRequise ? bloc.versionsAtelier?.find((v) => v.cle === versionAtelier) ?? null : null;
+  // PARCOURS-INTEGRATION-6 : versions visibles pour la sélection (sans l'entrée « M07 (à venir) » si M07 n'est pas coché).
+  const versionsVisibles = versionsAtelierVisibles(selection, bloc);
+  const versionChoisie = versionRequise ? versionsVisibles.find((v) => v.cle === versionAtelier) ?? null : null;
+  const versionM07 = versionChoisie?.cle === CLE_VERSION_ATELIER_M07;
   const defautVersion = versionAtelierParDefaut(bloc);
   // DÉCISION ALBÉ 11/12 (D-FPA-3) : une seule version pour M14 et M15 ; textes du film inchangés quand M15 est coché.
   const versionFilmee = selection.includes('M15');
@@ -198,14 +203,14 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
         <fieldset className="mzr-config__groupe mzr-config__versions" disabled={lectureSeule}>
           <legend className="mzr-sous-titre">{versionFilmee ? 'Version de l’Atelier 3D à filmer (obligatoire)' : 'Version de l’Atelier 3D à rendre en images (obligatoire)'}</legend>
           <ul className="mzr-config__liste">
-            {bloc.versionsAtelier!.map((v) => {
+            {versionsVisibles.map((v) => {
               const idV = `${id}-version-${v.cle}`;
               return (
                 <li key={v.cle} className="mzr-config__scenario">
                   <input id={idV} type="radio" name={`${id}-version`} checked={versionAtelier === v.cle}
                     aria-describedby={`${idV}-info`} onChange={() => setVersionAtelier(v.cle)} />
-                  <label htmlFor={idV} className="mzr-config__libelle">{v.libelle}{v.cle === defautVersion ? ' (la plus récente, proposée par défaut)' : ''}</label>
-                  <span id={`${idV}-info`} className="mzr-config__info">{dateVersion(v.creeLe)}</span>
+                  <label htmlFor={idV} className="mzr-config__libelle">{v.libelle}{v.cle === defautVersion ? (v.cle === CLE_VERSION_ATELIER_M07 ? ' (proposée par défaut : aucune version enregistrée)' : ' (la plus récente, proposée par défaut)') : ''}</label>
+                  <span id={`${idV}-info`} className="mzr-config__info">{v.cle === CLE_VERSION_ATELIER_M07 ? 'écrite par M07 à sa livraison' : dateVersion(v.creeLe)}</span>
                 </li>
               );
             })}
@@ -263,7 +268,9 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
           <ul className="mzr-config__recap">
             {devis.lignes.map((l) => <li key={l.code}>{libelleModule(l.code)} — {l.prix_jetons === 0 ? 'inclus' : jetons(l.prix_jetons)}</li>)}
           </ul>
-          {versionChoisie && (versionFilmee
+          {versionChoisie && (versionM07
+            ? <p className="mzr-texte">{versionFilmee ? 'Maquette filmée' : 'Maquette rendue en images'} : la maquette produite par M07 dans cette mission (elle devient une version de l’Atelier 3D à la livraison de M07 ; {versionFilmee ? 'le film attend' : 'les images attendent'} M07 ; si elle ne peut pas être enregistrée, {versionFilmee ? 'le film vous est remboursé' : 'les images vous sont remboursées'}).</p>
+            : versionFilmee
             ? <p className="mzr-texte">Maquette filmée : {versionChoisie.libelle} (version enregistrée dans l’Atelier 3D ; une version enregistrée plus tard ne sera pas filmée).</p>
             : <p className="mzr-texte">Maquette rendue en images : {versionChoisie.libelle} (version enregistrée dans l’Atelier 3D ; une version enregistrée plus tard ne sera pas rendue).</p>)}
           {scenarioChoisi && <p className="mzr-texte">Scénario du film : « {scenarioChoisi.titre} » ({scenarioChoisi.dureeS} s). Film final livré en MP4 1080p (la 4K s’y ajoute seulement si la machine de rendu la produit), rendu sur le poste de production : s’il n’est pas livré sous 7 jours, il vous est remboursé.</p>}

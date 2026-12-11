@@ -48,7 +48,10 @@ import { saisieDuScenario } from './mission-film.ts';
 // FILM-PONT-ATELIER-1 (D-FM-2) : version de l'Atelier 3D choisie au devis (présent seulement via `reel.film.versions`).
 import {
   RAISON_SANS_VERSION_ATELIER, RAISON_VERSIONS_ILLISIBLES, choisirVersionAtelier, versionsAtelierDevis, type VersionAtelier,
+  // PARCOURS-INTEGRATION-6 : entrée « Maquette produite par M07 (à venir) » (COPILOT_M07_VERSION_ATELIER).
+  CLE_VERSION_ATELIER_M07, ENTREE_VERSION_M07_DEVIS, LIBELLE_VERSION_ATELIER_M07, VERSIONS_ATELIER_MAX,
 } from '../../_shared/mission-file/versionsAtelier.ts';
+import { VERSION_N_M07 } from '../../_shared/mission-file/versionM07.ts';
 // IMAGES-MISSION-1 (interrupteur COPILOT_MISSION_IMAGES, éteint par défaut ; `reel.images` absent sinon) : grille 2026-12-g,
 // vues de M14 choisies au devis.
 import { CODE_M14, VERSION_GRILLE_IMAGES, grilleImages } from '../../_shared/billing/grille-images.ts';
@@ -132,7 +135,15 @@ export interface ModeReelMissionCarte {
    * contient M07 est alors chiffrée dans la grille candidate 2026-12-c (M07 ouvert, prix inchangés) ; `raisonImpossible`
    * non nulle → M07 « impossible ici » (tâche de fond, moteur ou cœur de projet non branchés : jamais vendu pour rien).
    */
-  readonly m07?: { readonly raisonImpossible: string | null };
+  readonly m07?: {
+    readonly raisonImpossible: string | null;
+    /**
+     * PARCOURS-INTEGRATION-6 : présent (true) SEULEMENT quand COPILOT_M07_VERSION_ATELIER=actif (`avecMissionM07`) : M07
+     * écrira sa maquette comme version de l'Atelier → le choix de version de M14 / M15 propose « Maquette produite par
+     * M07 (à venir) » (clé `va1-m07`, saisie `version_n: 'm07'`). Absent : calcul d'avant, à l'identique.
+     */
+    readonly versionAtelier?: true;
+  };
   /**
    * FILM-MISSION-1 : présent SEULEMENT quand COPILOT_MISSION_FILM=actif (fourni par `avecMissionFilm`). Une sélection qui
    * contient M15 est alors chiffrée dans la grille candidate 2026-12-f (M07 et M15 ouverts, prix inchangés) ;
@@ -303,7 +314,11 @@ async function executerReel(
   // d'avant), sinon celle des images (M14 seul, film éteint). Aucune des deux : undefined, calcul d'avant.
   const sourceVersions = reel.film?.versions ?? reel.images?.versions;
   const versionsFilm: readonly VersionAtelier[] | null | undefined = sourceVersions ? await sourceVersions().catch(() => null) : undefined;
-  const raisonVersions = versionsFilm === null ? RAISON_VERSIONS_ILLISIBLES : versionsFilm && !versionsFilm.length ? RAISON_SANS_VERSION_ATELIER : null;
+  // PARCOURS-INTEGRATION-6 : « Maquette produite par M07 (à venir) » proposable — interrupteur allumé, M07 vendable ici et
+  // source des versions branchée (sinon le choix de version n'existe pas). Une liste VIDE ne rend alors plus M14 / M15
+  // « impossible ici » (M14 et M15 exigent M07 : la version existera quand ils démarreront). Liste illisible : d'avant.
+  const versionM07 = !!(reel.m07?.versionAtelier && !reel.m07.raisonImpossible && sourceVersions);
+  const raisonVersions = versionsFilm === null ? RAISON_VERSIONS_ILLISIBLES : versionsFilm && !versionsFilm.length && !versionM07 ? RAISON_SANS_VERSION_ATELIER : null;
   // D-PI5-2 : M14 « impossible ici » faute de version seulement quand les IMAGES ont branché la source (sinon : d'avant).
   const raisonVersionsImages = reel.images?.versions && !reel.images.raisonImpossible ? raisonVersions : null;
   const impossiblesFilm: readonly ModuleImpossible[] = [
@@ -353,7 +368,7 @@ async function executerReel(
     const solde = await reel.lireSolde();
     const g = grilleDe(selection);
     impossibles = options(g).impossibles;
-    const bloc = avecVuesImages(reel, avecVersionsAtelier(versionsFilm, await avecScenariosFilm(reel, blocConfigurateur({
+    const bloc = avecVuesImages(reel, avecVersionsAtelier(versionsFilm, versionM07, await avecScenariosFilm(reel, blocConfigurateur({
       missionId: o.nouvelId(),
       titre: o.adresseBrute ? `Votre dossier pour ${o.adresseBrute}` : 'Votre dossier à la carte',
       adresse: o.adresseBrute, selection, soldeJetons: solde, ...options(g),
@@ -399,7 +414,7 @@ async function executerReel(
     // IMAGES-MISSION-1 : M14 × nombre de vues choisies (seulement `reel.images` présent ; sinon appel d'avant, identique).
     const quantites = reel.images ? quantitesDeValidation(validation) : undefined;
     const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, ...options(gv), ...(quantites ? { quantites } : {}) });
-    const nouveau = async (titre: string) => avecVuesImages(reel, avecVersionsAtelier(versionsFilm, await avecScenariosFilm(reel, blocConfigurateur({
+    const nouveau = async (titre: string) => avecVuesImages(reel, avecVersionsAtelier(versionsFilm, versionM07, await avecScenariosFilm(reel, blocConfigurateur({
       missionId: o.nouvelId(), titre, adresse: validation.adresse ?? null, selection: validation.selection, soldeJetons: await reel.lireSolde(), ...options(grilleDe(validation.selection)),
     }))));
     if (!validation.adresse) {
@@ -442,9 +457,19 @@ async function executerReel(
         };
       }
       // FILM-PONT-ATELIER-1 : version de l'Atelier choisie au devis, OBLIGATOIRE et relue parmi celles du projet MAINTENANT.
-      let version: VersionAtelier | null = null;
-      if (versionsFilm !== undefined) {
-        const v = choixVersionAtelier(versionsFilm, validation);
+      let version: VersionAtelier | typeof VERSION_N_M07 | null = null;
+      // PARCOURS-INTEGRATION-6 : « Maquette produite par M07 (à venir) » choisie → relue ici (proposée ? M07 dans la mission ?).
+      const refusM07 = validation.versionAtelier === CLE_VERSION_ATELIER_M07 ? refusVersionM07(versionM07, validation, 'M15') : null;
+      if (refusM07) {
+        const bloc = await nouveau('Nouveau devis');
+        return {
+          status: 'error', source: SOURCE_REEL, message: `${refusM07} Rien n’est lancé ni débité. Un nouveau configurateur est affiché : demande à l’utilisateur de choisir la version de l’Atelier 3D à filmer puis de valider.`,
+          data: { kind: 'mission_carte_v1', operation, simulation: false, refus: refusM07, mimmoza_blocs: message([bloc], o.projetId) },
+        };
+      }
+      if (validation.versionAtelier === CLE_VERSION_ATELIER_M07) version = VERSION_N_M07;
+      else if (versionsFilm !== undefined) {
+        const v = choixVersionAtelier(versionsFilm, validation, versionM07);
         if (!v.ok) {
           const bloc = await nouveau('Nouveau devis');
           return {
@@ -462,11 +487,17 @@ async function executerReel(
       // DÉCISION ALBÉ 11/12 (D-FPA-3) : quand le projet a des versions de l'Atelier (source branchée, au moins une), la version
       // choisie au devis est OBLIGATOIRE pour M14 aussi, relue parmi celles du projet MAINTENANT ; c'est la MÊME clé que
       // celle du film (un seul choix par mission). Sans version (source absente ou liste vide) : règle d'avant.
-      let versionImages: VersionAtelier | null = null;
-      if (versionsFilm?.length) {
-        const raisonV = !validation.versionAtelier
+      let versionImages: VersionAtelier | typeof VERSION_N_M07 | null = null;
+      // PARCOURS-INTEGRATION-6 : le choix est aussi OBLIGATOIRE quand la seule entrée est « M07 (à venir) » (liste lisible).
+      // Choix « M07 (à venir) » reçu : toujours relu (refusé s'il n'est pas proposé ici ou si M07 n'est pas dans la mission).
+      const choixM07 = validation.versionAtelier === CLE_VERSION_ATELIER_M07;
+      if (choixM07 && !refusVersionM07(versionM07, validation, 'M14')) versionImages = VERSION_N_M07;
+      if (versionsFilm?.length || (versionM07 && versionsFilm) || choixM07) {
+        const raisonV = choixM07
+          ? refusVersionM07(versionM07, validation, 'M14')
+          : !validation.versionAtelier
           ? 'Les images (M14) demandent de choisir la version de l’Atelier 3D à rendre dans le configurateur avant de valider.'
-          : !(versionImages = choisirVersionAtelier(versionsFilm, validation.versionAtelier))
+          : !(versionImages = choisirVersionAtelier(versionsFilm ?? [], validation.versionAtelier))
             ? 'La version de l’Atelier 3D choisie n’est pas (ou plus) une version enregistrée de ce projet.' : null;
         if (raisonV) {
           const bloc = await nouveau('Nouveau devis');
@@ -476,7 +507,8 @@ async function executerReel(
           };
         }
       }
-      const choix = choixVuesImages(reel.images.vues, validation, versionImages ? { conceptionId: versionImages.conceptionId, n: versionImages.n } : null);
+      const choix = choixVuesImages(reel.images.vues, validation, versionImages === VERSION_N_M07 ? VERSION_N_M07
+        : versionImages ? { conceptionId: versionImages.conceptionId, n: versionImages.n } : null);
       if (!choix.ok) {
         const bloc = await nouveau('Nouveau devis');
         return {
@@ -554,7 +586,7 @@ async function avecScenariosFilm(reel: ModeReelMissionCarte, bloc: BlocConfigura
  * Ajoute au bloc les versions de l'Atelier proposées au devis, SEULEMENT si la source est branchée et a rendu au moins une
  * version, que le bloc est dans la grille du film (2026-12-f) et que M15 y est vendable. Sinon : bloc rendu tel quel.
  */
-function avecVersionsAtelier(versions: readonly VersionAtelier[] | null | undefined, bloc: BlocConfigurateurMission): BlocConfigurateurMission {
+function avecVersionsAtelier(versions: readonly VersionAtelier[] | null | undefined, versionM07: boolean, bloc: BlocConfigurateurMission): BlocConfigurateurMission {
   // DÉCISION ALBÉ 11/12 (D-FPA-3) : aussi dans la grille des images (2026-12-g) quand M14 y est vendable — la même version
   // sert à M14 et à M15. Grille du film : condition d'avant, inchangée.
   const vendable = (code: string) => !(bloc.impossibles ?? []).some((i) => i.code === code);
@@ -562,15 +594,22 @@ function avecVersionsAtelier(versions: readonly VersionAtelier[] | null | undefi
   const h = grilleUniqueActive()?.version;
   const film = (bloc.versionGrille === VERSION_GRILLE_FILM || bloc.versionGrille === h) && vendable(CODE_M15);
   const images = (bloc.versionGrille === VERSION_GRILLE_IMAGES || bloc.versionGrille === h) && vendable(CODE_M14);
-  if (!versions?.length || !(film || images)) return bloc;
-  const l = versionsAtelierDevis(versions);
+  // PARCOURS-INTEGRATION-6 : entrée « M07 (à venir) » si proposable (interrupteur, source lisible) et M07 vendable dans le
+  // bloc ; APRÈS les versions enregistrées (au plus 7 + elle), par défaut seulement s'il n'y en a aucune.
+  const m07 = versionM07 && versions !== null && vendable(CODE_M07);
+  if (!(versions?.length || m07) || !(film || images)) return bloc;
+  const l = m07 ? [...versionsAtelierDevis(versions ?? []).slice(0, VERSIONS_ATELIER_MAX - 1), ENTREE_VERSION_M07_DEVIS] : versionsAtelierDevis(versions!);
   return { ...bloc, versionsAtelier: l, versionAtelierDefaut: l[0].cle };
 }
 
 /** Consigne au modèle quand le bloc propose des versions de l'Atelier (sinon chaîne vide : message d'avant inchangé). */
 function noteVersionAtelier(bloc: BlocConfigurateurMission): string {
-  const l = bloc.versionsAtelier;
-  if (!l?.length) return '';
+  const tout = bloc.versionsAtelier;
+  if (!tout?.length) return '';
+  // PARCOURS-INTEGRATION-6 : entrée « M07 (à venir) » dite à part ; sans elle, texte d'avant à l'identique.
+  const avecM07 = tout.some((v) => v.cle === CLE_VERSION_ATELIER_M07);
+  if (avecM07) return noteVersionAtelierM07(bloc, tout.filter((v) => v.cle !== CLE_VERSION_ATELIER_M07));
+  const l = tout;
   const defaut = l.find((v) => v.cle === bloc.versionAtelierDefaut) ?? l[0];
   // DÉCISION ALBÉ 11/12 (D-FPA-3) : bloc de la grille des images → consigne pour M14 (grille du film : texte d'avant).
   if (bloc.versionGrille === VERSION_GRILLE_IMAGES || (bloc.versionGrille === grilleUniqueActive()?.version && !bloc.selection.includes(CODE_M15))) {
@@ -582,13 +621,35 @@ function noteVersionAtelier(bloc: BlocConfigurateurMission): string {
 }
 
 /** Version choisie dans la validation, relue parmi celles du projet (jamais prise du navigateur). */
-function choixVersionAtelier(versions: readonly VersionAtelier[] | null, v: ValidationMission): { ok: true; version: VersionAtelier } | { ok: false; raison: string } {
+function choixVersionAtelier(versions: readonly VersionAtelier[] | null, v: ValidationMission, versionM07 = false): { ok: true; version: VersionAtelier } | { ok: false; raison: string } {
   if (versions === null) return { ok: false, raison: 'Les versions de l’Atelier 3D sont illisibles pour le moment.' };
-  if (!versions.length) return { ok: false, raison: 'Le film (M15) demande une version enregistrée dans l’Atelier 3D : enregistrez d’abord une version dans l’Atelier 3D.' };
+  // PARCOURS-INTEGRATION-6 : liste vide mais « M07 (à venir) » proposable → c'est le CHOIX qui manque (message ci-dessous).
+  if (!versions.length && !versionM07) return { ok: false, raison: 'Le film (M15) demande une version enregistrée dans l’Atelier 3D : enregistrez d’abord une version dans l’Atelier 3D.' };
   if (!v.versionAtelier) return { ok: false, raison: 'Le film (M15) demande de choisir la version de l’Atelier 3D à filmer dans le configurateur avant de valider.' };
   const version = choisirVersionAtelier(versions, v.versionAtelier);
   if (!version) return { ok: false, raison: 'La version de l’Atelier 3D choisie n’est pas (ou plus) une version enregistrée de ce projet.' };
   return { ok: true, version };
+}
+
+// ── PARCOURS-INTEGRATION-6 : « Maquette produite par M07 (à venir) » ─────────────────────────────────────────
+
+/** Refus motivé du choix « M07 (à venir) » à la validation (null : accepté). Relu ici, jamais cru du navigateur. */
+function refusVersionM07(proposable: boolean, v: ValidationMission, module: 'M14' | 'M15'): string | null {
+  const quoi = module === 'M15' ? 'Le film (M15)' : 'Les images (M14)';
+  if (!proposable) return `${quoi} : « ${LIBELLE_VERSION_ATELIER_M07} » n’est pas proposée sur ce serveur.`;
+  if (!v.selection.includes(CODE_M07)) return `${quoi} : « ${LIBELLE_VERSION_ATELIER_M07} » demande que la maquette 3D (M07) fasse partie de la mission.`;
+  return null;
+}
+
+/** Consigne au modèle quand le bloc propose l'entrée « M07 (à venir) » (avec ou sans versions enregistrées). */
+function noteVersionAtelierM07(bloc: BlocConfigurateurMission, enregistrees: readonly { libelle: string; cle: string }[]): string {
+  const images = bloc.versionGrille === VERSION_GRILLE_IMAGES || (bloc.versionGrille === grilleUniqueActive()?.version && !bloc.selection.includes(CODE_M15));
+  const qui = images ? 'Images (M14) : le CHOIX DE LA VERSION DE L’ATELIER 3D à rendre' : 'Film (M15) : le CHOIX DE LA VERSION DE L’ATELIER 3D à filmer';
+  const defaut = enregistrees.find((v) => v.cle === bloc.versionAtelierDefaut);
+  return `${qui} est OBLIGATOIRE dans le configurateur ; ` +
+    (enregistrees.length ? `${enregistrees.length} version(s) enregistrée(s) (« ${defaut?.libelle ?? enregistrees[0].libelle} » par défaut, la plus récente) et ` : 'aucune version enregistrée : ') +
+    `« ${LIBELLE_VERSION_ATELIER_M07} »${enregistrees.length ? '' : ' (proposée par défaut)'}, la maquette que M07 produira dans cette mission, proposée seulement si M07 est coché ; ` +
+    'le film et les images l’attendent et sont remboursés si elle ne peut pas être enregistrée. N’invente aucune autre version. ';
 }
 
 // ── IMAGES-MISSION-1 : vues de M14 choisies au devis ─────────────────────────────────────────────────────────

@@ -453,6 +453,16 @@ export interface VersionAtelierDevis {
 }
 /** Clé d'une version de l'Atelier au devis : « va1-<uuid>-v<n> ». */
 export const RE_CLE_VERSION_ATELIER = /^va1-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-v[1-9][0-9]{0,5}$/;
+/**
+ * PARCOURS-INTEGRATION-6 (interrupteur serveur COPILOT_M07_VERSION_ATELIER, éteint par défaut ; jamais envoyée sinon) :
+ * clé de l'entrée « Maquette produite par M07 (à venir) » — la version de l'Atelier que M07 écrira à sa finalisation
+ * (PONT-M07-ATELIER-1). Son `n` vaut 0 (numéro pas encore connu) ; elle n'est montrée que si M07 est coché.
+ */
+export const CLE_VERSION_ATELIER_M07 = 'va1-m07';
+/** Libellé de cette entrée au devis. */
+export const LIBELLE_VERSION_ATELIER_M07 = 'Maquette produite par M07 (à venir)';
+/** Clé de version au devis bien formée : une version enregistrée (« va1-<uuid>-v<n> ») ou l'entrée M07. */
+export const cleVersionDevisValide = (k: string): boolean => k === CLE_VERSION_ATELIER_M07 || RE_CLE_VERSION_ATELIER.test(k);
 
 /** IMAGES-MISSION-1 — une vue du catalogue proposée au devis de M14. */
 export interface VueImageDevis {
@@ -1136,14 +1146,15 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
         ...(o.versionsAtelier !== undefined ? { versionsAtelier: liste(o.versionsAtelier, `${chemin}.versionsAtelier`, 1, 8).map((x, i) => {
           const c = `${chemin}.versionsAtelier[${i}]`; const m = objet(x, c); cles(m, c, ['cle', 'n', 'libelle', 'creeLe']);
           const k = texte(m.cle, `${c}.cle`, 60);
-          if (!RE_CLE_VERSION_ATELIER.test(k)) throw new Refus(`${c}.cle`, 'clé de version mal formée');
+          // PARCOURS-INTEGRATION-6 : l'entrée « M07 (à venir) » est admise, avec n = 0 (et seulement elle).
+          if (!cleVersionDevisValide(k)) throw new Refus(`${c}.cle`, 'clé de version mal formée');
           const creeLe = texteOuNull(m.creeLe, `${c}.creeLe`, 40);
           if (creeLe !== null && !Number.isFinite(Date.parse(creeLe))) throw new Refus(`${c}.creeLe`, 'date mal formée');
-          return { cle: k, n: nombre(m.n, `${c}.n`, 1, 999_999, true), libelle: texte(m.libelle, `${c}.libelle`, 160), creeLe };
+          return { cle: k, n: k === CLE_VERSION_ATELIER_M07 ? nombre(m.n, `${c}.n`, 0, 0, true) : nombre(m.n, `${c}.n`, 1, 999_999, true), libelle: texte(m.libelle, `${c}.libelle`, 160), creeLe };
         }) } : {}),
         ...(o.versionAtelierDefaut !== undefined ? { versionAtelierDefaut: (() => {
           const k = texte(o.versionAtelierDefaut, `${chemin}.versionAtelierDefaut`, 60);
-          if (!RE_CLE_VERSION_ATELIER.test(k)) throw new Refus(`${chemin}.versionAtelierDefaut`, 'clé de version mal formée');
+          if (!cleVersionDevisValide(k)) throw new Refus(`${chemin}.versionAtelierDefaut`, 'clé de version mal formée');
           return k;
         })() } : {}),
         // IMAGES-MISSION-1 : vues de M14 au devis (absentes : bloc identique à avant).

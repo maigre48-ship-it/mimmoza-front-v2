@@ -23,7 +23,7 @@ import { CODE_M15, grilleFilmDeVersion } from '../billing/grille-film.ts';
 // IMAGES-MISSION-1 (interrupteur serveur COPILOT_MISSION_IMAGES, éteint par défaut) : grille candidate 2026-12-g (M07 + M14).
 import { CODE_M14, grilleImagesDeVersion } from '../billing/grille-images.ts';
 import {
-  RE_CLE_VERSION_ATELIER, RE_EMPREINTE_SCENARIO, encoderAction, lireAction,
+  CLE_VERSION_ATELIER_M07, RE_CLE_VERSION_ATELIER, RE_EMPREINTE_SCENARIO, encoderAction, lireAction,
   type ActionUtilisateur, type BlocConfigurateurMission, type ModuleImpossible,
 } from '../conversation/blocs.ts';
 
@@ -127,7 +127,20 @@ export function empreinteScenarioNette(v: unknown): string | undefined {
 // est coché (le serveur n'envoie des versions que si l'un d'eux est vendable dans la grille du bloc).
 export const MODULES_VERSION_ATELIER: readonly string[] = ['M14', CODE_M15];
 export function versionAtelierRequise(selection: readonly string[], b: Pick<BlocConfigurateurMission, 'versionsAtelier'>): boolean {
-  return MODULES_VERSION_ATELIER.some((c) => selection.includes(c)) && !!b.versionsAtelier?.length;
+  // PARCOURS-INTEGRATION-6 : seules les versions VISIBLES pour cette sélection comptent (l'entrée « M07 (à venir) » ne
+  // l'est que si M07 est coché). Bloc sans cette entrée : calcul d'avant, identique.
+  return MODULES_VERSION_ATELIER.some((c) => selection.includes(c)) && versionsAtelierVisibles(selection, b).length > 0;
+}
+export { CLE_VERSION_ATELIER_M07 };
+/** Module dont la maquette devient une version de l'Atelier (PONT-M07-ATELIER-1). */
+export const CODE_M07_VERSION_ATELIER = 'M07';
+/**
+ * PARCOURS-INTEGRATION-6 — versions proposées pour CETTE sélection : celles du bloc, sans l'entrée « Maquette produite par
+ * M07 (à venir) » quand M07 n'est pas coché. Bloc sans cette entrée : la liste du bloc telle quelle. Pur.
+ */
+export function versionsAtelierVisibles<V extends { readonly cle: string }>(selection: readonly string[], b: { readonly versionsAtelier?: readonly V[] }): readonly V[] {
+  const l = b.versionsAtelier ?? [];
+  return selection.includes(CODE_M07_VERSION_ATELIER) ? l : l.filter((v) => v.cle !== CLE_VERSION_ATELIER_M07);
 }
 /** Version proposée par défaut : celle du bloc si elle est dans la liste, sinon la première (la plus récente), sinon null. */
 export function versionAtelierParDefaut(b: Pick<BlocConfigurateurMission, 'versionsAtelier' | 'versionAtelierDefaut'>): string | null {
@@ -135,7 +148,8 @@ export function versionAtelierParDefaut(b: Pick<BlocConfigurateurMission, 'versi
   return l.find((v) => v.cle === b.versionAtelierDefaut)?.cle ?? l[0]?.cle ?? null;
 }
 export function cleVersionAtelierNette(v: unknown): string | undefined {
-  return typeof v === 'string' && RE_CLE_VERSION_ATELIER.test(v) ? v : undefined;
+  // PARCOURS-INTEGRATION-6 : l'entrée « M07 (à venir) » (`va1-m07`) part aussi avec la validation ; le serveur la relit.
+  return typeof v === 'string' && (RE_CLE_VERSION_ATELIER.test(v) || v === CLE_VERSION_ATELIER_M07) ? v : undefined;
 }
 /** Raison « impossible ici » de M15 quand le projet n'a aucune version enregistrée (≤ 200 caractères, contrat du bloc). */
 export const RAISON_SANS_VERSION_ATELIER = 'aucune version enregistrée dans l’Atelier 3D pour ce projet : enregistrez d’abord une version dans l’Atelier 3D';

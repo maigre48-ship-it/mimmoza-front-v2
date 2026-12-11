@@ -26,6 +26,8 @@ import { moteurDossierActif } from '../../_shared/mission-file/dossierMoteur.ts'
 import { SECRET_ACCEPTER_V2, sortiesDepuisLivres } from '../../_shared/mission-file/pontProjet.ts';
 import { demandeDossierProjetDepuisMission } from '../../_shared/projet/pontMission.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
+// PARCOURS-INTEGRATION-6 (interrupteur COPILOT_M07_VERSION_ATELIER, éteint : objet `m07` identique à avant).
+import { m07VersionAtelierActive } from '../../_shared/mission-file/pontAtelier.ts';
 
 export { INTERRUPTEUR_MISSION_M07, missionM07Active } from '../../_shared/billing/grille-m07.ts';
 
@@ -76,7 +78,12 @@ export function avecMissionM07(deps: DependancesMissionCarte, lire: (k: string) 
     ...deps,
     reel: {
       ...reel,
-      m07: { raisonImpossible: raisonM07Impossible(lire, { fond: !!reel.fond }) },
+      m07: {
+        raisonImpossible: raisonM07Impossible(lire, { fond: !!reel.fond }),
+        // PARCOURS-INTEGRATION-6 : M07 écrit sa maquette comme version de l'Atelier (PONT-M07-ATELIER-1) → le devis de
+        // M14 / M15 peut proposer « Maquette produite par M07 (à venir) ». Éteint : clé absente (objet d'avant).
+        ...(m07VersionAtelierActive(lire) ? { versionAtelier: true as const } : {}),
+      },
       prealables: (v) => ({ ...(prealables ? prealables(v) : {}), [CODE_M07]: prealableM07 }),
     },
   };

@@ -17,11 +17,18 @@
 // ensuite la version par `PortStudioServeur.versionEnregistree(conceptionId, n)` (rendu/fileStudioServeur.ts).
 // =============================================================================
 
-import { RE_CLE_VERSION_ATELIER, type VersionAtelierDevis } from '../conversation/blocs.ts';
+import { CLE_VERSION_ATELIER_M07, LIBELLE_VERSION_ATELIER_M07, RE_CLE_VERSION_ATELIER, type VersionAtelierDevis } from '../conversation/blocs.ts';
 import { RAISON_SANS_VERSION_ATELIER } from '../mission-carte/configurateur.ts';
 import { modeleDuProprietaire } from '../rendu/fileStudioServeur.ts';
 
-export { RAISON_SANS_VERSION_ATELIER, RE_CLE_VERSION_ATELIER, type VersionAtelierDevis };
+export { CLE_VERSION_ATELIER_M07, LIBELLE_VERSION_ATELIER_M07, RAISON_SANS_VERSION_ATELIER, RE_CLE_VERSION_ATELIER, type VersionAtelierDevis };
+
+/**
+ * PARCOURS-INTEGRATION-6 (COPILOT_M07_VERSION_ATELIER) — entrée « Maquette produite par M07 (à venir) » au devis : la
+ * version que M07 écrira dans cette mission (n = 0 : numéro pas encore connu, aucune date). Toujours APRÈS les versions
+ * enregistrées ; proposée par défaut seulement s'il n'y en a aucune. Le site ne la montre que si M07 est coché.
+ */
+export const ENTREE_VERSION_M07_DEVIS: VersionAtelierDevis = { cle: CLE_VERSION_ATELIER_M07, n: 0, libelle: LIBELLE_VERSION_ATELIER_M07, creeLe: null };
 
 // deno-lint-ignore no-explicit-any
 type Requete = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- client Supabase non typé

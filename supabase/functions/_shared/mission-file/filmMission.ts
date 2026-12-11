@@ -23,6 +23,9 @@
 //   finaliser  MP4 FINAL dans le dossier du travail (`<user>/<job>/film.mp4`) → bloc `video` (+ affiche) ; débit UNIQUE
 //              au livrable (tranche.ts : résultat sauvé avant le débit, jamais recalculé) ;
 //   abandonner travail retiré de la file (annulé) quand un délai arrête le module.
+// PARCOURS-INTEGRATION-6 : `version_n: 'm07'` (sans `conception_id`) = « Maquette produite par M07 (à venir) » → enfiler lit
+//              `etat.mission_pont.versionAtelier` (versionM07.ts) : M07 pas livré → attente dans la file (7 jours au plus),
+//              refus d'écriture de la version → panne motivée → remboursé. Saisie sans cette valeur : code d'avant.
 // =============================================================================
 
 import type { Bloc, BlocVideo } from '../conversation/blocs.ts';
@@ -34,6 +37,7 @@ import { optionsFilmDepuisScenario } from '../../../../src/lib/studio/filmsChat.
 import type { IdentiteMission } from './identite.ts';
 import { lirePont } from './pontProjet.ts';
 import type { DelaisModuleLong, EtatTravail, ExecuteurLong } from './tranche.ts';
+import { VERSION_N_M07, versionDeM07PourRendu } from './versionM07.ts';
 
 export const INTERRUPTEUR_MISSION_FILM = 'COPILOT_MISSION_FILM';
 /** Seule la valeur exacte « actif » allume le film en mission. */
@@ -54,6 +58,9 @@ export const DELAIS_FILM: DelaisModuleLong = {
   phraseAttente: 'le film est calculé par la machine de rendu de Mimmoza (poste dédié) : il démarre dès qu’elle est allumée et libre ; aucun délai n’est garanti, remboursement automatique s’il n’est pas livré sous 7 jours.',
 };
 
+/** PARCOURS-INTEGRATION-6 : attente maximale de la version produite par M07 avant d'arrêter le film (délai propre : 7 jours, D-F3). */
+export const ATTENTE_M07_FILM_MS = DELAIS_FILM.livraisonMaxMs;
+
 const RE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Même règle que `cheminDuClient` de rendu/executeurs.ts (recopiée pour ne pas embarquer les exécutants de rendu dans la
@@ -68,6 +75,8 @@ export interface ChoixFilm {
   readonly scenario: ScenarioFilm; readonly empreinte: string; readonly conceptionId: string | null;
   /** FILM-PONT-ATELIER-1 : numéro de la version de l'Atelier choisie au devis (null : saisie d'avant, dernière version). */
   readonly versionN: number | null;
+  /** PARCOURS-INTEGRATION-6 : version choisie au devis = celle que M07 produira (`version_n: 'm07'`). Absent sinon. */
+  readonly versionM07?: true;
 }
 
 /** Choix du devis lu SANS confiance dans les saisies de la mission. Pur. */
@@ -83,6 +92,11 @@ export function lireChoixFilm(saisies: Readonly<Record<string, unknown>> | undef
   if (c !== undefined && c !== null && !(typeof c === 'string' && RE_UUID.test(c))) return { ok: false, raison: 'maquette du devis : identifiant de conception invalide' };
   // FILM-PONT-ATELIER-1 : version de l'Atelier choisie au devis (absente : comportement d'avant, à l'identique).
   const n = brut.version_n;
+  // PARCOURS-INTEGRATION-6 : « Maquette produite par M07 (à venir) » — explicite, et sans conception (elle n'existe pas encore).
+  if (n === VERSION_N_M07) {
+    if (c !== undefined && c !== null) return { ok: false, raison: 'maquette du devis : « M07 (à venir) » ne porte pas de conception' };
+    return { ok: true, choix: { scenario: v.scenario, empreinte, conceptionId: null, versionN: null, versionM07: true } };
+  }
   if (n !== undefined && n !== null && !(Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 999_999 && typeof c === 'string')) {
     return { ok: false, raison: 'maquette du devis : version de l’Atelier 3D invalide' };
   }
@@ -99,6 +113,7 @@ export const prealableFilm: Prealable = ({ saisies }) => {
   return Promise.resolve({ film: {
     scenario: l.choix.scenario, empreinte: l.choix.empreinte, conception_id: l.choix.conceptionId,
     ...(l.choix.versionN !== null ? { version_n: l.choix.versionN } : {}),
+    ...(l.choix.versionM07 ? { version_n: VERSION_N_M07 } : {}),
   } });
 };
 
@@ -140,6 +155,13 @@ export function executeurFilm(a: {
     async enfiler(c: ContexteExecution, cle: string) {
       const choix = choixDuContexte(c);
       if (!choix) throw new PanneModule('scénario du devis non transmis à l’exécutant du film');
+      // PARCOURS-INTEGRATION-6 : la version que M07 a écrite (pont), et elle seule ; attente / refus → versionM07.ts.
+      if (choix.versionM07) {
+        const choisie = await versionDeM07PourRendu({ db: a.db, identite: a.identite, port, c, module: 'M15', attenteMaxMs: ATTENTE_M07_FILM_MS });
+        const options = { ...optionsFilmDepuisScenario(choix.scenario).options, scenario: choix.scenario };
+        const r = await port.deposerFilm({ conception: choisie, options, cle, titre: choix.scenario.titre });
+        return { travailId: r.job.id };
+      }
       // Maquette à filmer : la conception du devis, sinon celle de la mission (pont), dans sa DERNIÈRE version enregistrée.
       const conceptionId = choix.conceptionId ?? (await lirePont(a.db, a.identite)).conceptionId ?? null;
       if (!conceptionId || !RE_UUID.test(conceptionId)) throw new PanneModule('aucune maquette à filmer : pas de conception rattachée à la mission');

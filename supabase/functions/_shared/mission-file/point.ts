@@ -45,6 +45,11 @@ export interface SuiviModuleFile {
    * tout nouveau recalcul, même après une coupure et une reprise.
    */
   recalcul?: { readonly le: string; readonly declencheur: string } | null;
+  /**
+   * PARCOURS-INTEGRATION-6 (choix « Maquette produite par M07 (à venir) » ; jamais posé sinon) : début de l'attente d'un
+   * module long dont l'amont (M07) n'a pas encore produit la version de l'Atelier à rendre (tranche.ts, `AttenteAmont`).
+   */
+  attenteAmont?: { readonly depuis: string; readonly libelle: string } | null;
 }
 
 export type StatutPoint = 'en_cours' | 'a_suivre' | 'question' | 'terminee';
