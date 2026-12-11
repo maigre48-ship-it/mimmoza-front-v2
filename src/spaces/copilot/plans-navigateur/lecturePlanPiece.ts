@@ -32,7 +32,24 @@ export interface EntreePiecePlan {
   lire?(o: OptionsLecturePlan): Promise<IssueLecturePlan>;
   /** LECTURE-REPONSES-1 : garder le fichier dans la page pour une relecture avec réponses (défaut : interrupteur du site). */
   readonly memoriser?: boolean;
+  /**
+   * LECTURE-PLANS-22 : le service de calcul de Mimmoza lit-il les planches lourdes ? `false` : quand la lecture sur
+   * l'appareil n'aboutit pas, le message le dit et donne les solutions (aucune promesse) ; absent : texte d'avant.
+   * Valeur du site : `serviceMoteurPlansSite()` (VITE_SERVICE_MOTEUR_PLANS=actif).
+   */
+  readonly serviceMoteur?: boolean;
 }
+
+/** LECTURE-PLANS-22 : interrupteur du site VITE_SERVICE_MOTEUR_PLANS=actif (comparaison stricte), éteint par défaut. */
+export function serviceMoteurPlansSite(env?: Readonly<Record<string, unknown>> | null): boolean {
+  const e = env !== undefined ? env : (import.meta as unknown as { env?: Readonly<Record<string, unknown>> }).env;
+  return e?.['VITE_SERVICE_MOTEUR_PLANS'] === 'actif';
+}
+
+/** LECTURE-PLANS-22 : planche lourde non lue sur l'appareil, sans service de calcul : ce qui se passe et quoi faire. */
+export const SANS_SERVICE =
+  'le serveur de Mimmoza ne peut pas la lire non plus pour l’instant (service de calcul pas encore en service). '
+  + 'Rejoignez-la depuis un ordinateur avec Chrome ou Edge, ou exportez un PDF par niveau sans images (moins de 10 Mo) ou un DXF';
 
 export interface SortiePiecePlan {
   /** Chemin du résultat déposé ; null si la voie habituelle reste. */
@@ -51,11 +68,15 @@ export async function lirePlanPourPiece(e: EntreePiecePlan): Promise<SortiePiece
   const pre = choisirVoie({ format, octets: e.fichier.size, pages: e.pages ?? null, appareil });
   if (pre.voie === 'serveur') return RIEN;
   if (pre.voie === 'impossible') return { lecturePath: null, detail: pre.raison };
-  if (pre.voie === 'service-moteur') return { lecturePath: null, detail: `Planche lourde : ${REPLI} (${pre.raison}).` };
+  const sansService = e.serviceMoteur === false;
+  if (pre.voie === 'service-moteur') {
+    return { lecturePath: null, detail: sansService ? `Planche lourde non lue sur cet appareil (${pre.raison}) : ${SANS_SERVICE}.` : `Planche lourde : ${REPLI} (${pre.raison}).` };
+  }
   const nom = e.chemin.split('/').pop()?.replace(/^\d{8}-\d{6}-/, '') ?? 'plan';
   e.surEtape?.(`Lecture du plan « ${nom} » sur cet appareil…`);
   let octets: Uint8Array;
-  try { octets = new Uint8Array(await e.fichier.arrayBuffer()); } catch { return { lecturePath: null, detail: `Lecture sur cet appareil impossible : ${REPLI}.` }; }
+  const repli = sansService ? SANS_SERVICE : REPLI;
+  try { octets = new Uint8Array(await e.fichier.arrayBuffer()); } catch { return { lecturePath: null, detail: `Lecture sur cet appareil impossible : ${repli}.` }; }
   const issue = await (e.lire ?? lirePlanDansLeNavigateur)({
     chemin: e.chemin, octets, appareil, estimationS: pre.estimationS,
     ...(e.signal ? { signal: e.signal } : {}),
@@ -63,8 +84,8 @@ export async function lirePlanPourPiece(e: EntreePiecePlan): Promise<SortiePiece
   });
   if (!issue.ok) {
     if (issue.motif === 'autre-voie' && issue.voie?.voie === 'serveur') return RIEN;
-    if (issue.motif === 'annule') return { lecturePath: null, detail: `Lecture sur cet appareil annulée : ${REPLI}.` };
-    return { lecturePath: null, detail: `${issue.message.replace(/\.$/, '')} : ${REPLI}.` };
+    if (issue.motif === 'annule') return { lecturePath: null, detail: `Lecture sur cet appareil annulée : ${repli}.` };
+    return { lecturePath: null, detail: `${issue.message.replace(/\.$/, '')} : ${repli}.` };
   }
   const json = JSON.stringify(issue.lecture);
   const cible = cheminLectureNavigateur(e.chemin);
@@ -72,7 +93,7 @@ export async function lirePlanPourPiece(e: EntreePiecePlan): Promise<SortiePiece
     e.surEtape?.(`Envoi du plan lu « ${nom} » (${Math.max(1, Math.round(json.length / 1024))} Ko)…`);
     await e.deposer(cible, new Blob([json], { type: 'application/json' }));
   } catch {
-    return { lecturePath: null, detail: `Plan lu sur cet appareil mais résultat non envoyé : ${REPLI}.` };
+    return { lecturePath: null, detail: `Plan lu sur cet appareil mais résultat non envoyé : ${repli}.` };
   }
   // LECTURE-REPONSES-1 : fichier gardé dans la page pour le relire avec les réponses de la carte (interrupteur du site).
   if (e.memoriser ?? lectureReponsesActiveSite()) memoriserPlanDeLOnglet(e.chemin, { fichier: e.fichier, deposer: e.deposer });

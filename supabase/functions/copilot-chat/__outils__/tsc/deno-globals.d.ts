@@ -12,6 +12,7 @@ declare namespace Deno {
 // Modules résolus par Deno seulement (paquet JS du Studio, npm: d'unpdf).
 declare module '*/importPlans.mjs' { const m: Record<string, unknown>; export = m; }
 declare module 'npm:unpdf@1.4.0' {
-  export function getDocumentProxy(d: Uint8Array): Promise<{ numPages: number }>;
+  // LECTURE-INTEGRATION-1 : getPage / getTextContent (sommaire des pages d'un dossier, import-plans-v1/index.ts).
+  export function getDocumentProxy(d: Uint8Array): Promise<{ numPages: number; getPage(n: number): Promise<{ getTextContent(): Promise<{ items: unknown[] }> }> }>;
   export function getResolvedPDFJS(): Promise<unknown>;
 }

@@ -32,7 +32,7 @@ import {
 } from './piecesJointesLogique';
 import { SEUIL_UPLOAD_REPRENABLE, televerserTus } from './televersementTus';
 import { preparerPhotoTelephone } from '@/lib/studio/photoTelephone';
-import { lirePlanPourPiece } from '../plans-navigateur/lecturePlanPiece';
+import { lirePlanPourPiece, serviceMoteurPlansSite } from '../plans-navigateur/lecturePlanPiece';
 
 /** Pièce jointe transmise à copilot-chat (base64 V1.7 OU référence Storage V1.8). */
 export interface CopilotAttachment {
@@ -228,7 +228,7 @@ export async function preparerPiecesJointes(
         }
         // CALCULS-NAVIGATEUR-1 : DXF lourd lu sur cet appareil quand il en est capable (résultat seul déposé).
         const lu = cheminPlan
-          ? await lirePlanPourPiece({ fichier: file, type: TYPE_DXF, chemin: cheminPlan, signal: p.signal, surEtape: p.surEtape, deposer: (c, b) => televerser(c, b, 'application/json') })
+          ? await lirePlanPourPiece({ fichier: file, type: TYPE_DXF, chemin: cheminPlan, signal: p.signal, surEtape: p.surEtape, deposer: (c, b) => televerser(c, b, 'application/json'), serviceMoteur: serviceMoteurPlansSite() })
           : null;
         acceptees.push({
           id, name: file.name, size: file.size, mediaType: TYPE_DXF, data: await readAsBase64(file),
@@ -243,7 +243,7 @@ export async function preparerPiecesJointes(
         // Intégration MPP 2 : DWG déposé pour analyser_plan (qui en lit la version et demande un export DXF ou PDF).
         const chemin = cheminPieceJointe(await utilisateur(), dossier, file.name, TYPE_DWG);
         await televerser(chemin, file, TYPE_DWG, (e, t) => p.surEtape?.(`Envoi du plan « ${file.name} » : ${Math.round((100 * e) / Math.max(1, t))} %`));
-        acceptees.push({ id, name: file.name, size: file.size, mediaType: TYPE_DWG, storagePath: chemin, detail: 'Plan DWG · examiné par Mimmo, jamais envoyé au modèle de langage' });
+        acceptees.push({ id, name: file.name, size: file.size, mediaType: TYPE_DWG, storagePath: chemin, detail: 'Plan DWG · non lu par Mimmoza (seule sa version est identifiée) : exportez-le en DXF ou en PDF vectoriel' });
         nb++;
         continue;
       }
@@ -280,7 +280,7 @@ export async function preparerPiecesJointes(
         piece.detail = resumePiece({ nbPages: pages?.length ?? null, estimation, scanne });
         // CALCULS-NAVIGATEUR-1 : planche lourde lue sur cet appareil quand il en est capable (résultat seul déposé).
         if (!scanne) {
-          const lu = await lirePlanPourPiece({ fichier: file, type: file.type, chemin, pages: pages?.length ?? null, signal: p.signal, surEtape: p.surEtape, deposer: (c, b) => televerser(c, b, 'application/json') });
+          const lu = await lirePlanPourPiece({ fichier: file, type: file.type, chemin, pages: pages?.length ?? null, signal: p.signal, surEtape: p.surEtape, deposer: (c, b) => televerser(c, b, 'application/json'), serviceMoteur: serviceMoteurPlansSite() });
           if (lu.detail) piece.detail = `${piece.detail} · ${lu.detail}`;
         }
         // Préparation 3D (plans) : le base64 reste disponible pour les PDF légers.

@@ -18,11 +18,28 @@
 //     par import-plans-v1 (provenance « corrigé par l'utilisateur après relecture Sonnet ») ; `lireReponseApplication`
 //     relit la réponse sans confiance ;
 //   · mémoire SERVEUR (table plan_relectures, si elle existe) : `depuisLigneServeur` ; la mémoire locale reste le repli.
+// LECTURE-PLANS-16 (relecture v2) :
+//   · contrôles de la page (type de feuille, niveaux, cotes, ouvertures douteuses, alertes du code) relus sans confiance
+//     et mis en phrases (`phrasesControles`) ; contexte envoyé avec la relecture (`contexteDeCarte`) ;
+//   · relecture par TUILES et relecture des DXF : DÉSACTIVÉES par défaut (décision d'Albé du 09/12 : « on fait ce qui
+//     coûte le moins ») — RELECTURE_PAR_TUILES_ACTIVE, RELECTURE_DXF_ACTIVE ;
+//   · un lot de tuiles retrouvé seul dans la mémoire du serveur n'est pas pris pour la relecture de la page.
 // =============================================================================
 import { validerCartePlan, type CartePlan, type NiveauCarte } from './cartePlan.ts';
-import type { CorrectionPiece, PlanResume, RelectureValidee, VerdictAffiche } from '../../../../supabase/functions/_shared/plans/relecture.ts';
+import type { ControlesValides, CorrectionPiece, InfosTuiles, PlanResume, RelectureValidee, TypeFeuille, VerdictAffiche } from '../../../../supabase/functions/_shared/plans/relecture.ts';
 
-export type { CorrectionPiece, PlanResume, RelectureValidee, VerdictAffiche };
+export type { ControlesValides, CorrectionPiece, InfosTuiles, PlanResume, RelectureValidee, VerdictAffiche };
+
+/**
+ * LECTURE-PLANS-16 — relecture par tuiles (4 px/mm, coût par page plus élevé : A0 ≈ 5 appels). DÉSACTIVÉE : décision
+ * d'Albé du 09/12 (« on fait ce qui coûte le moins »). L'activer demande AUSSI le secret RELECTURE_TUILES_ACTIVE=1.
+ */
+export const RELECTURE_PAR_TUILES_ACTIVE = false;
+/**
+ * LECTURE-PLANS-16 — relecture d'un DXF à partir de son rendu raster dans le navigateur (relecturePlanDxf.ts). DÉSACTIVÉE
+ * (même décision : chaque DXF lu ajouterait une relecture débitée) ; l'activer ajoute une relecture aux DXF importés.
+ */
+export const RELECTURE_DXF_ACTIVE = false;
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : null);
@@ -38,7 +55,7 @@ export interface SourceRelecture {
   readonly appelId: string;
   /** Chemin dans le stockage des pièces jointes (dossier de l'utilisateur). */
   readonly chemin: string;
-  readonly type: 'pdf' | 'image';
+  readonly type: 'pdf' | 'image' | 'dxf';
   /** Plan lu à l'instant : relecture lancée sans clic (décision du 03/12 : relecture systématique). */
   readonly recent: boolean;
   /** RELECTURE-PLANS-2 : entrée de la lecture (mêmes fichiers, adresse et réponses : mêmes identifiants de pièce). */
@@ -58,15 +75,17 @@ export function entreeLecture(input: unknown): EntreeLecture | null {
 }
 
 const RE_RELISIBLE = /\.(pdf|png|jpe?g)$/i;
+const RE_RELISIBLE_DXF = /\.(pdf|png|jpe?g|dxf)$/i;
 const nomAffiche = (chemin: string) => (chemin.split('/').pop() ?? '').replace(/^\d{8}-\d{6}-/, '');
 
 /** Pièce jointe à relire pour une carte (le nom de la carte est celui du fichier sans l'horodatage du stockage). */
-export function sourcePourCarte(input: unknown, carte: CartePlan): Omit<SourceRelecture, 'appelId' | 'recent'> | null {
+export function sourcePourCarte(input: unknown, carte: CartePlan, o: { readonly dxf?: boolean } = {}): Omit<SourceRelecture, 'appelId' | 'recent'> | null {
   const pj = obj(input)?.['pieces_jointes'];
-  const chemins = (Array.isArray(pj) ? pj : []).filter((c): c is string => typeof c === 'string' && c.length <= 400 && RE_RELISIBLE.test(c));
+  const re = o.dxf ? RE_RELISIBLE_DXF : RE_RELISIBLE;
+  const chemins = (Array.isArray(pj) ? pj : []).filter((c): c is string => typeof c === 'string' && c.length <= 400 && re.test(c));
   const chemin = chemins.find((c) => nomAffiche(c) === carte.fichier) ?? (chemins.length === 1 ? chemins[0] : null);
   if (!chemin) return null;
-  return { chemin, type: /\.pdf$/i.test(chemin) ? 'pdf' : 'image' };
+  return { chemin, type: /\.pdf$/i.test(chemin) ? 'pdf' : /\.dxf$/i.test(chemin) ? 'dxf' : 'image' };
 }
 
 /** Sources alignées sur cartesPlanDesOutils (même parcours, même filtre) ; null quand aucune image n'est relisible (DXF…). */
@@ -75,7 +94,7 @@ export function sourcesRelecturePlans(
   creeLe: string | number | null | undefined,
   maintenantMs: number,
   /** RELECTURE-PLANS-2 : joindre l'entrée de la lecture (pour écrire les corrections dans le projet). */
-  options: { readonly avecEntree?: boolean } = {},
+  options: { readonly avecEntree?: boolean; readonly dxf?: boolean } = {},
 ): (SourceRelecture | null)[] {
   const t = typeof creeLe === 'number' ? creeLe : typeof creeLe === 'string' ? Date.parse(creeLe) : NaN;
   const recent = Number.isFinite(t) && maintenantMs - t >= -60_000 && maintenantMs - t <= FENETRE_AUTOMATIQUE_MS;
@@ -86,7 +105,7 @@ export function sourcesRelecturePlans(
     if (!o || o['mimmoza_plan'] === undefined) continue;
     const c = validerCartePlan(o['mimmoza_plan']);
     if (!c) continue;
-    const s = tc.id ? sourcePourCarte(tc.input, c) : null;
+    const s = tc.id ? sourcePourCarte(tc.input, c, { dxf: options.dxf ?? RELECTURE_DXF_ACTIVE }) : null;
     const entree = options.avecEntree ? entreeLecture(tc.input) : null;
     out.push(s && tc.id ? { ...s, appelId: tc.id, recent, ...(entree ? { entree } : {}) } : null);
   }
@@ -306,12 +325,76 @@ export function relectureSure(v: unknown): RelectureValidee | null {
   const pieces = r['pieces'].slice(0, 100).map(correctionSure);
   const ajouts = r['ajouts'].slice(0, 40).map(correctionSure);
   if (pieces.some((p) => !p) || ajouts.some((p) => !p)) return null;
+  const controles = controlesSurs(r['controles']);
+  const tuiles = tuilesSures(r['tuiles']);
+  const conflits = Array.isArray(r['conflits']) ? (r['conflits'] as unknown[]).map((x) => txt(x, 80)).filter((x): x is string => !!x).slice(0, 100) : [];
   return {
     version: 'relecture-plans-1', lisible: r['lisible'], pieces: pieces as CorrectionPiece[], ajouts: ajouts as CorrectionPiece[],
     rejetees: Array.isArray(r['rejetees']) ? (r['rejetees'] as unknown[]).map(obj).filter((x): x is Obj => !!x).map((x) => ({ indice: nb(x['indice']) ?? 0, raison: txt(x['raison'], 200) ?? '' })) : [],
     remarque: txt(r['remarque'], 600),
+    ...(controles ? { controles } : {}), ...(tuiles ? { tuiles } : {}), ...(conflits.length ? { conflits } : {}),
   };
 }
+
+// ── LECTURE-PLANS-16 : contrôles de la page ──────────────────────────────────
+
+const TYPES_FEUILLE_SITE: readonly string[] = ['plan_de_niveau', 'plan_de_masse', 'situation', 'facade', 'coupe', 'detail', 'notice', 'autre', 'indetermine'];
+const LIBELLE_FEUILLE_SITE: Readonly<Record<string, string>> = {
+  plan_de_niveau: 'plan de niveau', plan_de_masse: 'plan de masse', situation: 'plan de situation', facade: 'façade', coupe: 'coupe',
+  detail: 'détail', notice: 'notice ou tableau', autre: 'autre feuille', indetermine: 'type non établi', mixte: 'planche mixte',
+};
+
+/** Contrôles relus sans confiance (réponse du serveur ou mémoire) ; null si absents ou inutilisables. */
+export function controlesSurs(v: unknown): ControlesValides | null {
+  const c = obj(v);
+  if (!c) return null;
+  const f = obj(c['feuille']), n = obj(c['niveaux']), k = obj(c['cotes']);
+  const type = f?.['type'];
+  if (!f || !n || !k || (type !== 'mixte' && !TYPES_FEUILLE_SITE.includes(type as string))) return null;
+  const types = Array.isArray(f['types']) ? (f['types'] as unknown[]).filter((t): t is TypeFeuille => TYPES_FEUILLE_SITE.includes(t as string)).slice(0, 9) : undefined;
+  const lus = (Array.isArray(n['lus']) ? n['lus'] as unknown[] : []).slice(0, 12).map(obj).filter((x): x is Obj => !!x)
+    .map((x) => ({ nom: txt(x['nom'], 60), texteLu: txt(x['texteLu'], 200), rang: typeof x['rang'] === 'number' || typeof x['rang'] === 'string' ? x['rang'] as number | string : null }))
+    .filter((x): x is { nom: string; texteLu: string; rang: number | string } => !!x.nom && !!x.texteLu && x.rang !== null);
+  const conc = n['concordance'];
+  const etat = k['etat'];
+  return {
+    feuille: { type: type as TypeFeuille | 'mixte', ...(types ? { types } : {}), texteLu: txt(f['texteLu'], 200), justification: txt(f['justification'], 400) },
+    niveaux: { lus, concordance: conc === 'concorde' || conc === 'different' || conc === 'indetermine' ? conc : 'non_lu' },
+    cotes: { etat: etat === 'presentes' || etat === 'absentes' ? etat : 'non_dit', exempleLu: txt(k['exempleLu'], 120), justification: txt(k['justification'], 400) },
+    ouverturesDouteuses: (Array.isArray(c['ouverturesDouteuses']) ? c['ouverturesDouteuses'] as unknown[] : []).slice(0, 100).map(obj).filter((x): x is Obj => !!x)
+      .map((x) => ({ pieceId: txt(x['pieceId'], 80), description: txt(x['description'], 200) ?? '', texteLu: txt(x['texteLu'], 200), justification: txt(x['justification'], 400) ?? '' }))
+      .filter((x) => x.description && x.justification),
+    alertes: (Array.isArray(c['alertes']) ? c['alertes'] as unknown[] : []).map((x) => txt(x, 600)).filter((x): x is string => !!x).slice(0, 20),
+  };
+}
+
+function tuilesSures(v: unknown): InfosTuiles | null {
+  const t = obj(v);
+  if (!t || !Array.isArray(t['indices'])) return null;
+  const total = nb(t['total']), lot = nb(t['lot']), lots = nb(t['lots']);
+  if (total === null || lot === null || lots === null) return null;
+  return { indices: (t['indices'] as unknown[]).filter((x): x is number => typeof x === 'number').slice(0, 40), total, pxParMm: nb(t['pxParMm']), lot, lots };
+}
+
+/** Phrases des contrôles pour l'affichage (le texte lu sur l'image est toujours cité). */
+export function phrasesControles(c: ControlesValides): string[] {
+  const out: string[] = [];
+  const f = c.feuille;
+  out.push(f.type === 'indetermine' ? 'Type de feuille : non établi (aucun titre lisible).'
+    : `Type de feuille : ${f.type === 'mixte' ? `planche mixte (${(f.types ?? []).map((t) => LIBELLE_FEUILLE_SITE[t]).join(', ')})` : LIBELLE_FEUILLE_SITE[f.type]}${f.texteLu ? ` — écrit : « ${f.texteLu} »` : ''}.`);
+  out.push(c.niveaux.lus.length ? `Niveau(x) écrit(s) sur la page : ${c.niveaux.lus.map((n) => n.nom).join(', ')}${c.niveaux.concordance === 'concorde' ? ' (concorde avec la lecture)' : ''}.` : 'Niveau : aucun nom de niveau lu sur la page.');
+  out.push(c.cotes.etat === 'presentes' ? `Cotes : présentes (par exemple « ${c.cotes.exempleLu} »).` : c.cotes.etat === 'absentes' ? 'Cotes : aucune cote visible selon la relecture.' : 'Cotes : non établi.');
+  if (c.ouverturesDouteuses.length) out.push(`Ouvertures douteuses : ${c.ouverturesDouteuses.map((o) => `${o.description} (${o.justification})`).join(' ; ')}.`);
+  return out;
+}
+
+/** Contexte envoyé avec la relecture : libellés de tous les niveaux de la carte et format de la source (hors empreinte). */
+export const contexteDeCarte = (carte: CartePlan, format: SourceRelecture['type']): { niveaux_carte: string[]; format: SourceRelecture['type'] } =>
+  ({ niveaux_carte: carte.niveaux.slice(0, 30).map((n) => n.libelle), format });
+
+/** Coût cumulé de plusieurs appels (lots de tuiles). */
+export const cumulerCouts = (cs: readonly CoutRelecture[]): CoutRelecture =>
+  ({ jetons: cs.reduce((s, c) => s + c.jetons, 0), jetonsReserves: cs.reduce((s, c) => s + c.jetonsReserves, 0), eurHT: Math.round(cs.reduce((s, c) => s + c.eurHT, 0) * 100) / 100 });
 
 /** Réponse HTTP de relire-plan-v1 → résultat affichable. */
 export function lireReponseRelecture(statut: number, corps: unknown): ResultatRelecture {
@@ -382,6 +465,8 @@ export function depuisLigneServeur(v: unknown): RelectureMemorisee | null {
   const page = nb(l?.['page']);
   const jetons = nb(l?.['cout_jetons']), reserves = nb(l?.['cout_jetons_reserves']), eur = typeof l?.['cout_eur_ht'] === 'string' ? Number(l['cout_eur_ht']) : nb(l?.['cout_eur_ht']);
   if (!l || !relecture || page === null || jetons === null || reserves === null || eur === null || !Number.isFinite(eur)) return null;
+  // LECTURE-PLANS-16 : un LOT de tuiles n'est pas la relecture de la page (les autres lots sont relus, sans débit, à la demande).
+  if (relecture.tuiles && relecture.tuiles.lots > 1) return null;
   return {
     page, relecture, cout: { jetons, jetonsReserves: reserves, eurHT: eur }, decisions: decisionsSures(l['decisions']), envoye: false,
     serveurId: txt(l['id'], 80), dejaRelue: true, modele: txt(l['modele'], 80), date: txt(l['cree_le'], 40), application: applicationSure(l['application']),

@@ -2,6 +2,7 @@
 // INTEGRATION-7 — rencontre de RELECTURE-PLANS-2 (corrections validées) et de CALCULS-NAVIGATEUR-1 (plan lu dans le
 // navigateur) dans import-plans-v1/handler.ts. Règle de la fusion : avec des corrections, la lecture navigateur est
 // IGNORÉE (seul executerAnalyserPlan du paquet sait appliquer les corrections) ; une planche lourde garde le refus 422.
+// LECTURE-PLANS-22B : sauf si elle a déjà été lue dans le navigateur — les corrections sont alors appliquées à ce plan.
 // Plans SYNTHÉTIQUES (aidePlanArchicad.ts) ; paquet importPlans réel ; faux client en mémoire ; aucun réseau.
 // Node : node --experimental-transform-types --no-warnings --import ./supabase/functions/copilot-chat/__outils__/deno-node.mjs --test <ce fichier>
 /* eslint-disable @typescript-eslint/no-explicit-any -- lecture libre des sorties dans les assertions */
@@ -87,15 +88,20 @@ Deno.test('INTEGRATION-7 — corrections validées + lecture navigateur recevabl
   na.ok(!j2.resultat.message.startsWith('Plan lu sur l’appareil'), 'aucune phrase « lu sur l’appareil »');
 });
 
-Deno.test('INTEGRATION-7 — planche LOURDE + corrections + lecture navigateur : refus 422 inchangé, moteur non sollicité', async () => {
+// LECTURE-PLANS-22B (Autorisation d'Albé du 09/12 12 h 12) : l'ancien « refus 422 inchangé » devient un SUCCÈS — la planche
+// lourde déjà lue dans le navigateur reçoit les corrections (appliquerCorrections du paquet), sans le service moteur.
+// Le niveau de la correction est celui de la lecture (l'ancien « n0 » n'existe pas dans ce plan : il aurait été refusé).
+Deno.test('INTEGRATION-7 — planche LOURDE + corrections + lecture navigateur : corrections appliquées au plan lu dans le navigateur, moteur non sollicité', async () => {
   const lourde = ecrirePdf(planNiveauArchicad({ ailes: 1, graine: 11, octetsImage: 11 * 1024 * 1024 }));
   const base = nouvelleBase(); const p = await projet(base);
   const f = new FileFactice();
-  const n = deps(base, p, { pdf: lourde, moteur: f, lecture: await lectureNavigateur(lourde) });
-  const correction = { niveauId: 'n0', texteLu: 'Cellier', justification: 'essai', pieceId: null, genre: 'piece_manquante', nom: 'Cellier' };
+  const lecture = await lectureNavigateur(lourde);
+  const n = deps(base, p, { pdf: lourde, moteur: f, lecture });
+  const correction = { niveauId: JSON.parse(lecture).plan.niveaux[0].id, texteLu: 'Cellier', justification: 'essai', pieceId: null, genre: 'piece_manquante', nom: 'Cellier' };
   const r = await traiterImportPlans(requete({ pieces_jointes: [PDF], conversation_id: CONV, corrections: [correction] }, true), n.d);
   const j: any = await r.json();
-  na.equal(r.status, 422, JSON.stringify(j).slice(0, 300));
-  na.match(JSON.stringify(j), /corrections_planche_lourde/);
+  na.equal(r.status, 200, JSON.stringify(j).slice(0, 300));
+  na.equal(j.resultat.data.corrections.appliquees.length, 1, 'la correction est appliquée');
+  na.equal(j.enregistrement.enregistre, true, 'nouvelle version enregistrée');
   na.equal(f.appels, 0, 'service moteur non sollicité');
 });
