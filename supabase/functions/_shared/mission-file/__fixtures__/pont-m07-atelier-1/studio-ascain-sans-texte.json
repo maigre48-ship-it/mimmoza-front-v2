@@ -1,0 +1,103 @@
+{
+ "_source": "Sortie RÉELLE du moteur (Studio pont-m07-atelier-studio-1, 1b8637a9), tâche dossier-projet Ascain AP0350, livrable IFC seul, 11/12/2026 : champ donnees.dossierProjet.studio SANS le texte .mstudio.json (2 159 454 octets, sha256 f71f97b7…) ; métriques, conformité, règles et résumé tels que rendus.",
+ "studio": {
+  "format": "mimmozia-studio",
+  "extension": ".mstudio.json",
+  "octets": 2159454,
+  "sha256": "f71f97b76b885145d13223bad33be4b6cbc4fe82e2f2be7e5957bc4c4e656aa8",
+  "metriques": {
+   "emprise_m2": 595,
+   "sdp_m2": 1190,
+   "shab_m2": 945,
+   "nb_logements": 16,
+   "typologies": {
+    "T1": 2,
+    "T2": 5,
+    "T3": 6,
+    "T4": 3,
+    "T5": 0
+   },
+   "niveaux": 2,
+   "hauteur_m": 7.4,
+   "pleine_terre_m2": 0,
+   "places_stationnement": null,
+   "precision": "auto"
+  },
+  "conformite": [
+   {
+    "cle": "hauteur_max_m",
+    "valeur_modele": 7.4,
+    "limite": null,
+    "ok": null,
+    "ecart": "Règle inconnue : non contrôlée."
+   },
+   {
+    "cle": "niveaux_max",
+    "valeur_modele": 2,
+    "limite": 2,
+    "ok": true,
+    "ecart": "Respectée (règle estimée, à confirmer)."
+   },
+   {
+    "cle": "emprise_sol_max_pct",
+    "valeur_modele": null,
+    "limite": null,
+    "ok": null,
+    "ecart": "Règle inconnue : non contrôlée."
+   },
+   {
+    "cle": "recul_voie_m",
+    "valeur_modele": null,
+    "limite": null,
+    "ok": null,
+    "ecart": "Règle inconnue : non contrôlée."
+   },
+   {
+    "cle": "recul_limites_m",
+    "valeur_modele": null,
+    "limite": null,
+    "ok": null,
+    "ecart": "Règle inconnue : non contrôlée."
+   },
+   {
+    "cle": "recul_limites_formule",
+    "valeur_modele": null,
+    "limite": null,
+    "ok": null,
+    "ecart": "Règle inconnue : non contrôlée."
+   },
+   {
+    "cle": "pleine_terre_min_pct",
+    "valeur_modele": null,
+    "limite": null,
+    "ok": null,
+    "ecart": "Règle inconnue : non contrôlée."
+   },
+   {
+    "cle": "stationnement_par_logement",
+    "valeur_modele": null,
+    "limite": null,
+    "ok": null,
+    "ecart": "Règle inconnue : non contrôlée."
+   },
+   {
+    "cle": "mixite_sociale_pct",
+    "valeur_modele": null,
+    "limite": null,
+    "ok": null,
+    "ecart": "Règle inconnue : non contrôlée."
+   }
+  ],
+  "regles": [
+   {
+    "cle": "niveaux_max",
+    "valeur": 2,
+    "unite": "niveaux",
+    "statut": "estime",
+    "source": "enveloppe d’urbanisme de la mission (M03), transmise au moteur"
+   }
+  ],
+  "resume": "Maquette produite par le moteur (M07) — Emprise 595 m² · SDP 1 190 m² · SHAB 945 m² · 16 logement(s) (T1 2, T2 5, T3 6, T4 3) · R+1, 7,4 m · proposition automatique (estimation). PLU : 1 règle(s) respectée(s), 8 non contrôlée(s).",
+  "origine": "generation"
+ }
+}
