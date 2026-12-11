@@ -5,3 +5,4 @@ export * from "./quantitatifMaquette";
 export * from "./rattachement";
 export * from "./chiffrageMaquetteBim";
 export * from "./recoloration";
+export * from "./coefficientsRegionauxStudio";

@@ -1,4 +1,4 @@
-// src/lib/maquette3d-bim/chiffrageMaquetteBim.ts — MAQUETTE-BIM-1 (11/12/2026)
+// src/lib/maquette3d-bim/chiffrageMaquetteBim.ts — MAQUETTE-BIM-1 (11/12/2026), MAQUETTE-BIM-2 (11/12/2026)
 // =============================================================================
 // MONTANTS des postes de la maquette, par lot (module PUR, testé par Vitest). Source des montants, DANS L'ORDRE :
 //   (a) « projet »      : la DPGF du projet chiffré par le Studio (contrat `mimmoza-chiffrage`, saisies de la DPGF
@@ -9,6 +9,9 @@
 //   (c) « non-chiffre » : sinon, montant vide avec sa raison (jamais 0, jamais un prix deviné).
 // Calculs en centimes : le total HT est la somme exacte des lots, chaque lot la somme exacte de ses lignes chiffrées.
 // versChiffrageContrat : le résultat au format du contrat, pour construireDpgf → TableauDpgf (« Voir la DPGF complète »).
+// MAQUETTE-BIM-2 : barème × coefficient régional du Studio (coefficientsRegionauxStudio.ts) quand le département de la
+// maquette est connu (code INSEE de la parcelle choisie), sinon « hors coefficient régional » ; partDeLigne = quantité et
+// montant de l'élément cliqué seul (au prix unitaire de sa ligne).
 // =============================================================================
 
 import { LOTS, type Chiffrage, type CodeLot, type LigneChiffree, type ProvenancePrix, type SourceQuantite, type TotalLot, type Unite } from "../bim/contratChiffrage";
@@ -16,6 +19,7 @@ import { chiffragePourMaquette, construireDpgf, LIBELLES_PROVENANCE_PRIX, type D
 import type { PrixGrille } from "../bim/prixUtilisateurBim";
 import { GRILLE_STUDIO, GRILLE_STUDIO_DATE_VALEUR, GRILLE_STUDIO_VERSION, type PrixBareme } from "./grilleReferenceStudio";
 import { COULEURS_LOTS } from "./lotsCouleurs";
+import { coefficientRegional, normaliserDepartement, type CoefficientRegional } from "./coefficientsRegionauxStudio";
 import type { PosteMaquette, QuantitatifMaquette } from "./quantitatifMaquette";
 
 export const MENTION_BIM = "Estimation — à valider par un professionnel";
@@ -41,6 +45,9 @@ export interface LigneBim {
   /** Ligne du projet : quantité mesurée sur la maquette pour le même ouvrage (comparaison), sinon null. */
   readonly quantiteMaquette: number | null;
   readonly prixUnitaireHT: number | null;
+  /** Barème : prix de la grille AVANT coefficient régional, et le coefficient appliqué (1 : hors coefficient). */
+  readonly prixGrilleHT?: number | null;
+  readonly coefficientRegional?: number | null;
   readonly montantHT: number | null;
   readonly source: SourceMontant;
   readonly provenancePrix: ProvenancePrix | null;
@@ -96,6 +103,28 @@ export interface OptionsChiffrageBim {
   readonly grillePubliee?: { readonly grille: readonly PrixGrille[]; readonly emisLe: string | null } | null;
   /** Copie de la grille (défaut : GRILLE_STUDIO) — paramètre pour les tests. */
   readonly grille?: readonly PrixBareme[];
+  /** Département de la maquette (« 64 », « 2A », « 971 ») : coefficient régional du Studio appliqué au barème. */
+  readonly departement?: string | null;
+}
+
+/** Département de la maquette, lu sur la parcelle choisie (code INSEE, sinon les 5 premiers caractères de l'IDU). */
+export function departementDeLaMaquette(r: { readonly parcelle?: { readonly insee?: string; readonly idu?: string } | null } | null | undefined): string | null {
+  const p = r?.parcelle;
+  const insee = (p?.insee ?? (p?.idu ? p.idu.slice(0, 5) : "")).toUpperCase();
+  if (!/^(\d{5}|2[AB]\d{3})$/.test(insee)) return null;
+  return normaliserDepartement(insee.startsWith("97") ? insee.slice(0, 3) : insee.slice(0, 2));
+}
+
+/** Coefficient régional à appliquer au barème : null si le département est absent ou inconnu de la table. */
+export function coefficientDeLaMaquette(departement: string | null | undefined): CoefficientRegional | null {
+  if (!departement) return null;
+  const c = coefficientRegional(departement);
+  return c.connu ? c : null;
+}
+
+/** Part d'une ligne portée par un élément : quantité de l'élément × prix unitaire de la ligne (null sans prix unitaire). */
+export function partDeLigne(l: LigneBim, quantite: number): { readonly quantite: number; readonly montantHT: number | null } {
+  return { quantite: r2(quantite), montantHT: l.montantHT !== null && l.prixUnitaireHT !== null ? r2(r2(quantite) * l.prixUnitaireHT) : null };
 }
 
 const LIBELLE_LOT = new Map<string, string>(LOTS.map((l) => [l.code, l.libelle]));
@@ -119,6 +148,9 @@ export function chiffrerMaquette(q: QuantitatifMaquette, o: OptionsChiffrageBim 
   const parPoste: Record<string, LigneBim> = {};
   const lots: LotBim[] = [];
   let utilisePubliee = false, utiliseCopie = false;
+  const coefReg = coefficientDeLaMaquette(o.departement);
+  const k = coefReg?.coefficient ?? 1;
+  const libCoef = coefReg ? `coefficient régional ×${fr(k)} (département ${coefReg.departement}, ${coefReg.region}) — ${coefReg.source}` : null;
 
   for (const lotDef of LOTS) {
     const code = lotDef.code;
@@ -173,10 +205,10 @@ export function chiffrerMaquette(q: QuantitatifMaquette, o: OptionsChiffrageBim 
         else if (p.quantite === null) l = ligneNonChiffree(p, "quantité non mesurable sur la maquette");
         else if (pub && pub.unite === p.unite) {
           utilisePubliee = true;
-          l = ligneBareme(p, pub.prixHT, `Grille publiée par le Studio${o.grillePubliee?.emisLe ? ` le ${o.grillePubliee.emisLe.slice(0, 10)}` : ""} — ${pub.source}`);
+          l = ligneBareme(p, pub.prixHT, `Grille publiée par le Studio${o.grillePubliee?.emisLe ? ` le ${o.grillePubliee.emisLe.slice(0, 10)}` : ""} — ${pub.source}`, k, libCoef);
         } else if (ref && ref.unite === p.unite) {
           utiliseCopie = true;
-          l = ligneBareme(p, ref.prixHT, ref.source);
+          l = ligneBareme(p, ref.prixHT, ref.source, k, libCoef);
         } else l = ligneNonChiffree(p, `aucun prix de la grille Mimmoza pour « ${p.ouvrage} » en ${p.unite}`);
         lignes.push(l);
         parPoste[p.id] = l;
@@ -206,22 +238,28 @@ export function chiffrerMaquette(q: QuantitatifMaquette, o: OptionsChiffrageBim 
   if (projet) sources.push(`DPGF du projet (chiffrage du Studio, valeur ${projet.dateValeur}${projet.departement ? `, département ${projet.departement}` : ""}${projet.coefficientRegional !== 1 ? `, coefficient régional ×${fr(projet.coefficientRegional)}` : ""}) pour les lots ${[...lotsProjet].sort().join(", ")}.`);
   if (utilisePubliee) sources.push(`Grille de référence Mimmoza publiée par le Studio${o.grillePubliee?.emisLe ? ` le ${o.grillePubliee.emisLe.slice(0, 10)}` : ""}, appliquée aux quantités de la maquette : estimation.`);
   if (utiliseCopie) sources.push(`Grille de référence Mimmoza (${GRILLE_STUDIO_VERSION}, valeur ${GRILLE_STUDIO_DATE_VALEUR}), appliquée aux quantités de la maquette : estimation.`);
-  if (utilisePubliee || utiliseCopie) sources.push("Barème : France métropolitaine, hors coefficient régional (département de la maquette non connu), € HT fourni-posé.");
+  if (utilisePubliee || utiliseCopie) sources.push(coefReg
+    ? `Barème : prix France métropolitaine × ${libCoef}. € HT fourni-posé.`
+    : `Barème : France métropolitaine, hors coefficient régional (${o.departement ? `département « ${o.departement} » absent de la table du Studio` : "département de la maquette non connu : aucune parcelle choisie"}), € HT fourni-posé.`);
   if (projet && !projet.lots.length) avert.push("Le chiffrage du projet ne contient aucun lot chiffré.");
 
   return {
     lots, totalHT: totalC / 100, complet: nonChiffrees === 0, parSource, mention: MENTION_BIM, sources,
     hypotheses: [...q.hypotheses, ...(projet ? projet.hypotheses : [])], avertissements: avert, lignesParPoste: parPoste, lignesContrat: contrat,
-    dateValeur: projet?.dateValeur ?? GRILLE_STUDIO_DATE_VALEUR, departement: projet?.departement ?? null, coefficientRegional: projet?.coefficientRegional ?? 1,
+    dateValeur: projet?.dateValeur ?? GRILLE_STUDIO_DATE_VALEUR,
+    departement: projet ? projet.departement : coefReg?.departement ?? null,
+    coefficientRegional: projet ? projet.coefficientRegional : k,
   };
 }
 
-function ligneBareme(p: PosteMaquette, prixHT: number, source: string): LigneBim {
-  const pu = r2(prixHT);
+function ligneBareme(p: PosteMaquette, prixHT: number, source: string, coef = 1, libCoef: string | null = null): LigneBim {
+  const pu = r2(prixHT * coef);
   return {
     id: p.id, lot: p.lot, postes: [p.id], ouvrage: p.ouvrage, designation: p.designation, unite: p.unite, quantite: p.quantite, sourceQuantite: p.sourceQuantite,
-    regle: p.regle, hypotheses: p.hypotheses, quantiteMaquette: null, prixUnitaireHT: pu, montantHT: r2(p.quantite! * pu), source: "bareme",
-    provenancePrix: "grille-mimmoza", sourcePrix: `${source} — barème appliqué à la quantité ${p.sourceQuantite === "estime" ? "estimée" : "mesurée"} sur la maquette : estimation`, motif: null,
+    regle: p.regle, hypotheses: p.hypotheses, quantiteMaquette: null, prixUnitaireHT: pu, prixGrilleHT: r2(prixHT), coefficientRegional: coef, montantHT: r2(p.quantite! * pu), source: "bareme",
+    provenancePrix: "grille-mimmoza",
+    sourcePrix: `${source} — ${libCoef ? `prix ${fr(r2(prixHT))} € × ${libCoef}` : "hors coefficient régional"} — barème appliqué à la quantité ${p.sourceQuantite === "estime" ? "estimée" : "mesurée"} sur la maquette : estimation`,
+    motif: null,
   };
 }
 

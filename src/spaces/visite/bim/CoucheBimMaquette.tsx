@@ -1,4 +1,4 @@
-// src/spaces/visite/bim/CoucheBimMaquette.tsx — MAQUETTE-BIM-1 (11/12/2026)
+// src/spaces/visite/bim/CoucheBimMaquette.tsx — MAQUETTE-BIM-1 (11/12/2026), MAQUETTE-BIM-2 (11/12/2026 : part de l'objet seul)
 // =============================================================================
 // Couche « BIM » de la maquette 3D, en un seul composant à poser dans la barre de commandes de VueMaquette3D :
 //   · bouton bascule « Maquette / BIM » ;
@@ -16,7 +16,7 @@ import { TableauDpgf } from "../../copilot/studio3d/bim/TableauDpgf";
 import { dpgfEnCsv, MIME_CSV } from "../../../lib/bim/dpgfCsv";
 import type { Unite } from "../../../lib/bim/contratChiffrage";
 import { LIBELLES_SOURCE_MONTANT, type LigneBim, type LotBim } from "../../../lib/maquette3d-bim";
-import { useVueBim, type FicheBim, type OptionsVueBim, type VueBim } from "./useVueBim";
+import { useVueBim, type FicheBim, type OptionsVueBim, type PartFiche, type VueBim } from "./useVueBim";
 import "../../copilot/studio3d/bim/Bim.css";
 import "./coucheBimMaquette.css";
 
@@ -137,6 +137,7 @@ function LigneLot({ lot, choisi, onChoisir }: { lot: LotBim; choisi: boolean; on
 
 function FicheObjet({ fiche, onFermer }: { fiche: FicheBim; onFermer: () => void }) {
   const [principale, ...autres] = fiche.lignes;
+  const [partPrincipale, ...partsAutres] = fiche.parts;
   return (
     <section className="bim3d-fiche" aria-label="Fiche de l’objet choisi">
       <div className="bim3d-tete">
@@ -147,12 +148,19 @@ function FicheObjet({ fiche, onFermer }: { fiche: FicheBim; onFermer: () => void
       {fiche.lot && (
         <p className="bim3d-fiche-lot"><span className="bim3d-pastille" style={{ background: fiche.lot.couleur }} aria-hidden="true" /> Lot {fiche.lot.code} · {fiche.lot.libelle}</p>
       )}
-      {principale && <DetailLigne ligne={principale} />}
+      {principale && <DetailLigne ligne={principale} part={partPrincipale ?? null} />}
       {autres.length > 0 && (
         <details>
           <summary>Autres lignes de cet objet ({autres.length})</summary>
           <ul className="bim3d-autres">
-            {autres.map((l) => <li key={l.id}><b>Lot {l.lot}</b> · {l.designation} — {euros(l.montantHT)}</li>)}
+            {autres.map((l, i) => {
+              const p = partsAutres[i] ?? null;
+              return (
+                <li key={l.id}>
+                  <b>Lot {l.lot}</b> · {l.designation} — {p && !p.ligneEntiere ? <>cet élément {quantite(p.quantite, l.unite)} · {p.montantHT === null ? "non chiffré" : EUR2.format(p.montantHT)} ; ligne </> : null}{euros(l.montantHT)}
+                </li>
+              );
+            })}
           </ul>
         </details>
       )}
@@ -160,18 +168,32 @@ function FicheObjet({ fiche, onFermer }: { fiche: FicheBim; onFermer: () => void
   );
 }
 
-function DetailLigne({ ligne: l }: { ligne: LigneBim }) {
+function DetailLigne({ ligne: l, part }: { ligne: LigneBim; part?: PartFiche | null }) {
   return (
     <dl className="bim3d-detail">
+      {part !== undefined && (
+        <>
+          <dt>Cet élément</dt>
+          <dd>
+            {part ? (
+              <>
+                {part.libelle} : <strong>{quantite(part.quantite, l.unite)}</strong>
+                {" · "}<strong>{part.montantHT === null ? "non chiffré" : `${EUR2.format(part.montantHT)} HT`}</strong>
+                {part.ligneEntiere && <span className="bim3d-gris"> (toute la ligne)</span>}
+              </>
+            ) : <span className="bim3d-gris">non isolable : l’objet est compris dans la ligne ci-dessous</span>}
+          </dd>
+        </>
+      )}
       <dt>Ligne</dt><dd>{l.designation}</dd>
-      <dt>Quantité</dt>
+      <dt>Quantité (ligne)</dt>
       <dd>
         {quantite(l.quantite, l.unite)}
         {l.sourceQuantite && <span className="bim3d-gris"> · {l.sourceQuantite === "mesure" ? "mesurée sur la maquette" : l.sourceQuantite === "estime" ? "estimée (règle dite)" : "saisie"}</span>}
         {l.quantiteMaquette !== null && <span className="bim3d-gris"> · maquette : {quantite(l.quantiteMaquette, l.unite)}</span>}
       </dd>
       <dt>Prix unitaire</dt><dd>{l.prixUnitaireHT === null ? "—" : `${EUR2.format(l.prixUnitaireHT)} HT / ${l.unite ? UNITES[l.unite] : "u"}`}</dd>
-      <dt>Montant</dt><dd><strong>{l.montantHT === null ? "non chiffré" : `${EUR2.format(l.montantHT)} HT`}</strong></dd>
+      <dt>Montant (ligne)</dt><dd><strong>{l.montantHT === null ? "non chiffré" : `${EUR2.format(l.montantHT)} HT`}</strong></dd>
       <dt>Source</dt><dd>{l.motif ? `${l.sourcePrix} — ${l.motif}` : l.sourcePrix}</dd>
       {l.regle && (<><dt>Règle</dt><dd>{l.regle}</dd></>)}
       {l.hypotheses.length > 0 && (<><dt>Hypothèses</dt><dd>{l.hypotheses.join(" ; ")}</dd></>)}

@@ -141,3 +141,19 @@ export function objetSous(racine: THREE.Object3D, camera: THREE.Camera, ndc: { x
   }
   return null;
 }
+
+/**
+ * MAQUETTE-BIM-2 — Ancre d'un objet dans le plan de la maquette (m) : position de son ancêtre posé directement dans le
+ * groupe de niveau (celui qui porte `userData.mz.niveau` sans rôle). La scène pose chaque tronçon de mur dans un groupe
+ * placé au MILIEU du segment (scene.ts, construireTroncon : versScene(x, y) = (x, alt, −y)) : l'ancre retrouve donc le
+ * tronçon cliqué (mur, fenêtre, volet, porte, garde-corps). null : objet hors groupe de niveau (toiture, jardin).
+ */
+export function ancreObjet(o: THREE.Object3D): [number, number] | null {
+  for (let p: THREE.Object3D | null = o; p && p.parent; p = p.parent) {
+    const mz = p.parent.userData?.mz as Record<string, unknown> | undefined;
+    if (mz && typeof mz === "object" && typeof mz.niveau === "number" && typeof mz.role !== "string") {
+      return p === o && estMesh(o) ? null : [p.position.x, -p.position.z];
+    }
+  }
+  return null;
+}

@@ -1,4 +1,4 @@
-// src/lib/maquette3d-bim/rattachement.ts — MAQUETTE-BIM-1 (11/12/2026)
+// src/lib/maquette3d-bim/rattachement.ts — MAQUETTE-BIM-1 (11/12/2026), MAQUETTE-BIM-2 (11/12/2026 : elementDuPoste)
 // =============================================================================
 // Objet de la scène → postes du quantitatif (module PUR, sans three.js : il lit la marque userData.mz déjà posée par
 // la scène pour l'export .glb — rolesExport.ts — complétée par le niveau de ses parents).
@@ -7,7 +7,8 @@
 // =============================================================================
 
 import type { RoleExport } from "../maquette3d/rolesExport";
-import type { CibleObjet, PosteMaquette, QuantitatifMaquette } from "./quantitatifMaquette";
+import type { Pt } from "../maquette3d/modele";
+import type { CibleObjet, ElementPoste, PosteMaquette, QuantitatifMaquette } from "./quantitatifMaquette";
 
 /** Marque d'un objet (userData.mz et niveau hérité des parents). Champs inconnus ignorés. */
 export interface MarqueObjet {
@@ -94,4 +95,46 @@ export function titreObjet(m: MarqueObjet, libelleNiveau: (n: number) => string,
   if (piece) morceaux.push(piece);
   if (m.face) morceaux.push(`face ${m.face}`);
   return morceaux.join(" · ");
+}
+
+/** Part d'un poste portée par l'objet cliqué SEUL (son morceau de mur, sa fenêtre, sa pièce, son meuble…). */
+export interface PartObjet {
+  readonly cle: string;
+  readonly libelle: string;
+  /** Quantité de l'objet seul, dans l'unité du poste (élément / nombre d'objets identiques qu'il regroupe). */
+  readonly quantite: number;
+  /** Vrai : l'objet porte toute la ligne (toiture entière, ensemble par logement, dalle d'un seul tenant). */
+  readonly ligneEntiere: boolean;
+}
+
+const arrondi = (v: number): number => Math.round(v * 100 + (v >= 0 ? 1e-7 : -1e-7)) / 100;
+
+/**
+ * Élément du poste qui correspond à l'objet cliqué. L'objet est reconnu, dans l'ordre :
+ *   · par son meuble (`marque.meuble`) ;
+ *   · par sa pièce (sol, plafond : `marque.piece`) ;
+ *   · par l'ancre de son tronçon de mur (`ancre` : milieu du segment, lu sur le groupe que la scène pose à ce point),
+ *     à 3 cm près et sur le même niveau ;
+ *   · sinon, si le poste n'a qu'un élément, c'est lui (toiture, équipements par logement, escalier unique du niveau) ;
+ *   · une dalle de niveau (`role: "dalle"`) porte toute la ligne.
+ * null : l'objet ne se distingue pas dans la ligne (ex. plinthe, peinture d'une pièce vue depuis un mur).
+ */
+export function elementDuPoste(poste: PosteMaquette, m: MarqueObjet, ancre: Pt | null = null): PartObjet | null {
+  const els: readonly ElementPoste[] = poste.elements ?? [];
+  if (!els.length || poste.quantite === null) return null;
+  let e: ElementPoste | undefined;
+  if (m.meuble) e = els.find((x) => x.meuble === m.meuble);
+  else if (m.piece && (m.role === "sol" || m.role === "plafond")) e = els.find((x) => x.piece === m.piece);
+  if (!e && !m.meuble && ancre) {
+    e = els.find((x) => x.ancre && (x.niveau === null || m.niveau === undefined || x.niveau === m.niveau)
+      && Math.hypot(x.ancre[0] - ancre[0], x.ancre[1] - ancre[1]) < 0.03);
+  }
+  if (!e && els.length === 1) e = els[0];
+  if (!e) {
+    if (m.role === "dalle") return { cle: "ligne", libelle: "dalle entière du niveau", quantite: poste.quantite, ligneEntiere: true };
+    return null;
+  }
+  const n = e.identiques && e.identiques > 1 ? e.identiques : 1;
+  const q = arrondi(e.quantite / n);
+  return { cle: e.cle, libelle: e.libelle, quantite: q, ligneEntiere: n === 1 && els.length === 1 };
 }

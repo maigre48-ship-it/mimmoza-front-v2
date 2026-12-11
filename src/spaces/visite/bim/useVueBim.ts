@@ -1,10 +1,12 @@
-// src/spaces/visite/bim/useVueBim.ts — MAQUETTE-BIM-1 (11/12/2026)
+// src/spaces/visite/bim/useVueBim.ts — MAQUETTE-BIM-1 (11/12/2026), MAQUETTE-BIM-2 (11/12/2026)
 // =============================================================================
 // Crochet de la vue « BIM » de la maquette 3D : quantitatif + chiffrage de la maquette (purs, src/lib/maquette3d-bim),
 // recoloration de la scène par lot (matériaux d'origine restaurés à l'identique au retour en vue Maquette),
 // lot mis en évidence, fiche de l'objet cliqué, DPGF complète. Ne modifie ni scene.ts ni VisiteMaquette3D.tsx :
 // la scène est lue sur la visionneuse (accesVisionneuse.ts) et réappliquée toutes les 500 ms tant que la vue BIM est
 // active (la visionneuse reconstruit ses maillages quand on change les finitions ou l'extérieur).
+// MAQUETTE-BIM-2 : la fiche donne aussi la quantité et le montant de l'objet cliqué SEUL (ancre du tronçon, pièce, meuble),
+// et le barème suit le coefficient régional du département de la parcelle choisie (exterieur.parcelle.insee).
 // =============================================================================
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -17,8 +19,8 @@ import type { Chiffrage, CodeLot } from "../../../lib/bim/contratChiffrage";
 import type { Dpgf } from "../../../lib/bim/dpgf";
 import { CLE_GRILLE_PRIX_DERNIER, lireGrillePubliee } from "../../../lib/bim/prixUtilisateurBim";
 import {
-  chiffrerMaquette, COULEURS_LOTS, dpgfDeLaMaquette, empreinteTexte, indexerPostes, marqueObjet, objetSous, quantifierMaquette, rattacher,
-  RecolorationBim, titreObjet,
+  ancreObjet, chiffrerMaquette, COULEURS_LOTS, departementDeLaMaquette, dpgfDeLaMaquette, elementDuPoste, empreinteTexte, indexerPostes, marqueObjet, objetSous,
+  partDeLigne, quantifierMaquette, rattacher, RecolorationBim, titreObjet,
   type ChiffrageBimMaquette, type LigneBim, type LotBim, type MarqueObjet, type PosteMaquette, type QuantitatifMaquette, type Rattachement, type TeinteBim,
 } from "../../../lib/maquette3d-bim";
 import { sceneDeVisionneuse, type SceneBim } from "./accesVisionneuse";
@@ -43,6 +45,16 @@ export interface OptionsVueBim {
   readonly stockage?: { getItem(k: string): string | null } | null;
 }
 
+/** Part d'une ligne portée par l'objet cliqué seul (MAQUETTE-BIM-2). */
+export interface PartFiche {
+  readonly libelle: string;
+  readonly quantite: number;
+  /** Quantité de l'objet × prix unitaire de la ligne ; null si la ligne n'a pas de prix unitaire (non chiffrée). */
+  readonly montantHT: number | null;
+  /** L'objet porte toute la ligne (toiture entière, ensemble par logement…). */
+  readonly ligneEntiere: boolean;
+}
+
 export interface FicheBim {
   readonly cle: string;
   readonly titre: string;
@@ -50,6 +62,8 @@ export interface FicheBim {
   readonly lot: LotBim | null;
   /** Lignes de l'objet, la principale d'abord. */
   readonly lignes: readonly LigneBim[];
+  /** Part de chaque ligne (même ordre que `lignes`) portée par l'objet SEUL ; null : non isolable dans la ligne. */
+  readonly parts: readonly (PartFiche | null)[];
   readonly postes: readonly PosteMaquette[];
   /** Objet hors marché de travaux (mobilier) ou sans correspondance : texte affiché à la place des lignes. */
   readonly message: string | null;
@@ -82,7 +96,7 @@ export function useVueBim(o: OptionsVueBim): VueBim {
   const [actif, setActif] = useState(false);
   const [disponible, setDisponible] = useState(true);
   const [lotSelectionne, setLot] = useState<CodeLot | null>(null);
-  const [choix, setChoix] = useState<{ cle: string; marque: MarqueObjet } | null>(null);
+  const [choix, setChoix] = useState<{ cle: string; marque: MarqueObjet; ancre: [number, number] | null } | null>(null);
   const [dpgfOuverte, setDpgfOuverte] = useState(false);
   const actifReel = actif && !o.inactif;
 
@@ -99,9 +113,11 @@ export function useVueBim(o: OptionsVueBim): VueBim {
     () => (actif ? quantifierMaquette(o.maquette, { exterieur: o.exterieur, finitions: o.finitions, meubles: o.meubles, catalogue: o.catalogue }) : QUANTITATIF_VIDE),
     [actif, o.maquette, o.exterieur, o.finitions, o.meubles, o.catalogue],
   );
+  // Département de la maquette : parcelle choisie (code INSEE) → coefficient régional du Studio sur le barème.
+  const departement = departementDeLaMaquette(o.exterieur);
   const chiffrage = useMemo(
-    () => chiffrerMaquette(quantitatif, { projet: o.chiffrage ? { chiffrage: o.chiffrage, dpgf: o.dpgfProjet ?? null } : null, grillePubliee }),
-    [quantitatif, o.chiffrage, o.dpgfProjet, grillePubliee],
+    () => chiffrerMaquette(quantitatif, { projet: o.chiffrage ? { chiffrage: o.chiffrage, dpgf: o.dpgfProjet ?? null } : null, grillePubliee, departement }),
+    [quantitatif, o.chiffrage, o.dpgfProjet, grillePubliee, departement],
   );
   const index = useMemo(() => indexerPostes(quantitatif), [quantitatif]);
   const dpgf = useMemo(() => {
@@ -146,7 +162,7 @@ export function useVueBim(o: OptionsVueBim): VueBim {
         const ndc = { x: ((ev.clientX - r.left) / r.width) * 2 - 1, y: -((ev.clientY - r.top) / r.height) * 2 + 1 };
         const mesh = objetSous(s.scene, s.camera, ndc, (m) => marqueObjet(m) !== null);
         const marque = mesh ? marqueObjet(mesh) : null;
-        setChoix(mesh && marque ? { cle: cleObjet(mesh, marque), marque } : null);
+        setChoix(mesh && marque ? { cle: cleObjet(mesh, marque), marque, ancre: ancreObjet(mesh) } : null);
       };
       s.toile.addEventListener("pointerdown", bas);
       s.toile.addEventListener("pointerup", haut);
@@ -183,16 +199,21 @@ export function useVueBim(o: OptionsVueBim): VueBim {
     const r = rattacher(choix.marque, quantitatif, index);
     const titre = titreObjet(choix.marque, libelleCourtNiveau, (id) => o.maquette.pieces.find((p) => p.id === id)?.titre);
     if (r.type !== "postes") {
-      return { cle: choix.cle, titre, marque: choix.marque, lot: null, lignes: [], postes: [],
+      return { cle: choix.cle, titre, marque: choix.marque, lot: null, lignes: [], parts: [], postes: [],
         message: r.type === "hors-dpgf" ? r.raison : "Élément sans correspondance dans la DPGF (décor, repère ou détail non chiffré)." };
     }
     const lignes: LigneBim[] = [];
+    const parts: (PartFiche | null)[] = [];
     for (const p of r.postes) {
       const l = chiffrage.lignesParPoste[p.id];
-      if (l && !lignes.includes(l)) lignes.push(l);
+      if (!l || lignes.includes(l)) continue;
+      lignes.push(l);
+      // L'objet seul : son élément dans le poste (même ligne), au prix unitaire de la ligne.
+      const e = elementDuPoste(p, choix.marque, choix.ancre);
+      parts.push(e ? { libelle: e.libelle, ligneEntiere: e.ligneEntiere, ...partDeLigne(l, e.quantite) } : null);
     }
     const lot = chiffrage.lots.find((l) => l.code === r.postes[0].lot) ?? null;
-    return { cle: choix.cle, titre, marque: choix.marque, lot, lignes, postes: r.postes, message: null };
+    return { cle: choix.cle, titre, marque: choix.marque, lot, lignes, parts, postes: r.postes, message: null };
   }, [choix, quantitatif, index, chiffrage, o.maquette]);
 
   return {
