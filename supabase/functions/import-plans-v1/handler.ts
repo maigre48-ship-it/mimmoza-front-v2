@@ -94,6 +94,19 @@ export interface ModuleImportPlans {
   readonly MOTIF_PLAN_SCANNE_HORS_LIGNE?: string;
 }
 
+/**
+ * LECTURE-SITE-2 : le paquet a-t-il rendu un scan NON LU en ligne ? Motif dans le message ; avec des corrections, le message
+ * est « Aucune correction n'a pu être appliquée… » et le motif est dans le résumé du plan (data.plan.resume).
+ */
+export function scanNonLuEnLigne(r: ResultatAnalyse, motif: string): boolean {
+  if (r.message.includes(motif)) return true;
+  const plan = r.data && typeof r.data['plan'] === 'object' && r.data['plan'] ? r.data['plan'] as Obj : null;
+  return typeof plan?.['resume'] === 'string' && plan['resume'].includes(motif);
+}
+
+/** LECTURE-SITE-2 : raison d'orientation d'un scan confié au service moteur (voie A de MOTEUR-SCANS-1). */
+export const RAISON_PLAN_SCANNE = 'plan scanné';
+
 /** Texte de MOTIF_PLAN_SCANNE_HORS_LIGNE du paquet lecture-plans-24 (repli si le module ne l'exporte pas). */
 export const MOTIF_PLAN_SCANNE_DEFAUT = 'Plan scanné : lecture complète dans le Studio ou par le service moteur.';
 
@@ -129,6 +142,12 @@ export interface DependancesImport {
    * d'être mise dans une file que personne ne traite. Absent (undefined) : comportement d'avant (mise en file).
    */
   readonly moteurEnService?: boolean;
+  /**
+   * LECTURE-SITE-2, voie A de MOTEUR-SCANS-1 (interrupteur IMPORT_PLANS_SCANS_VERS_MOTEUR=actif, ÉTEINT par défaut) : un
+   * scan non lu en ligne (motif MOTIF_PLAN_SCANNE_HORS_LIGNE) est confié au service moteur, comme une planche lourde.
+   * Absent ou false : le motif « Plan scanné : … » est rendu tel quel (comportement de LECTURE-PLANS-24).
+   */
+  readonly scansVersMoteur?: boolean;
 }
 
 function json(corps: unknown, statut = 200): Response {
@@ -388,6 +407,16 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
       lectureRaster: false,
     },
   );
+  // LECTURE-SITE-2 (voie A de MOTEUR-SCANS-1, interrupteur éteint par défaut) : scan non lu en ligne → service moteur, qui le lit
+  // comme le banc (décodeur d'image et OCR). Seulement si le service est en service ; projet et version requis (refus 422
+  // de passerParLeMoteur) ; corrections de relecture sur un scan : refus 422 (le moteur ne les applique pas).
+  if (d.scansVersMoteur === true && fileMoteur && scanNonLuEnLigne(r, d.module.MOTIF_PLAN_SCANNE_HORS_LIGNE ?? MOTIF_PLAN_SCANNE_DEFAUT)) {
+    if (corrige) return refus(422, 'corrections_plan_scanne', 'Ce plan scanné est lu par le service moteur : les corrections de la relecture ne peuvent pas encore y être enregistrées. Elles restent visibles dans la relecture ; rien n’est modifié.');
+    const m = await passerParLeMoteur(fileMoteur, entree, RAISON_PLAN_SCANNE, projetId && projet ? projetId : null, courante);
+    if (m.reponse) return m.reponse;
+    r = m.resultat!;
+    viaMoteur = m.suivi!;
+  }
   }
 
   // LECTURE-PLANS-22 : conseil « IFC » du paquet retiré (l'IFC n'est pas lu) ; pages lues / ignorées dites.
@@ -461,7 +490,7 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
   // LECTURE-SITE-2 : scan non lu en ligne → le motif « Plan scanné : … » suffit (pas de « Non enregistré : … le plan est lu »,
   // qui le contredirait) ; la raison reste dans `enregistrement`.
   const scanNonLu = !enregistrement.enregistre && r.message.includes(d.module.MOTIF_PLAN_SCANNE_HORS_LIGNE ?? MOTIF_PLAN_SCANNE_DEFAUT);
-  const message = `${viaMoteur ? 'Plan lu par le service moteur (planche lourde). ' : lu ? 'Plan lu sur l’appareil de l’utilisateur (planche lue dans son navigateur, résultat revalidé par le serveur). ' : ''}${r.message.replace(' Version du projet préparée (à enregistrer par projet-core-v1).', '')}${enregistrement.enregistre ? ` Enregistré comme version ${String(enregistrement.version['n'])} du projet.` : scanNonLu ? '' : ` Non enregistré : ${enregistrement.raison}.`}`;
+  const message = `${viaMoteur ? `Plan lu par le service moteur (${viaMoteur['raison_orientation'] === RAISON_PLAN_SCANNE ? 'plan scanné' : 'planche lourde'}). ` : lu ? 'Plan lu sur l’appareil de l’utilisateur (planche lue dans son navigateur, résultat revalidé par le serveur). ' : ''}${r.message.replace(' Version du projet préparée (à enregistrer par projet-core-v1).', '')}${enregistrement.enregistre ? ` Enregistré comme version ${String(enregistrement.version['n'])} du projet.` : scanNonLu ? '' : ` Non enregistré : ${enregistrement.raison}.`}`;
   return json({ ok: true, resultat: { status: r.status, source: r.source, message, data }, mimmoza_plan: carte, enregistrement });
 }
 
@@ -474,7 +503,9 @@ export async function traiterImportPlans(req: Request, d: DependancesImport): Pr
 async function passerParLeMoteur(
   moteur: PortMoteur, entree: EntreeImport, raison: string, projetId: string | null, courante: Obj | null,
 ): Promise<{ reponse?: Response; resultat?: ResultatAnalyse; suivi?: Obj }> {
-  const lourd = `Plan trop lourd pour une lecture immédiate (${raison})`;
+  // LECTURE-SITE-2 : libellé propre au plan scanné (voie A de MOTEUR-SCANS-1) ; planche lourde inchangée.
+  const scan = raison === RAISON_PLAN_SCANNE;
+  const lourd = scan ? 'Plan scanné (lecture complète par le service moteur)' : `Plan trop lourd pour une lecture immédiate (${raison})`;
   if (!projetId) {
     return { reponse: refus(422, 'projet_requis', `${lourd} : il doit être lu par le service moteur de Mimmoza, qui travaille sur un projet. Rattachez la conversation à un projet, puis redemandez la lecture.`) };
   }
@@ -493,7 +524,7 @@ async function passerParLeMoteur(
       job = rep.job; nouveau = !rep.deja;
     }
   } catch (e) {
-    return { reponse: refus(503, 'moteur_indisponible', `${lourd} et la file du service moteur est indisponible (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}). Rien n’est lu ; réessayez plus tard ou envoyez un plan par niveau plus léger.`) };
+    return { reponse: refus(503, 'moteur_indisponible', `${lourd} et la file du service moteur est indisponible (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}). Rien n’est lu ; réessayez plus tard ou ${scan ? 'déposez le plan en DXF ou en PDF issu du logiciel' : 'envoyez un plan par niveau plus léger'}.`) };
   }
   const s = suiviTravail(job);
   const suivi: Obj = { job_id: job.id, etat: s.etat, libelle: s.libelle, raison_orientation: raison, ...(typeof job.progression === 'number' ? { progression: job.progression } : {}), ...(job.erreur ? { erreur: job.erreur } : {}) };

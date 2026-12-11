@@ -72,6 +72,8 @@ Deno.serve(async (req: Request) => {
       },
       moteur: portMoteurSupabase(client as unknown as ClientMoteur),
       moteurEnService: env('IMPORT_PLANS_SERVICE_MOTEUR') === 'actif',
+      // LECTURE-SITE-2 (voie A de MOTEUR-SCANS-1) : option lue, jamais posée — scans non lus en ligne confiés au service moteur.
+      scansVersMoteur: env('IMPORT_PLANS_SCANS_VERS_MOTEUR') === 'actif',
       // LECTURE-PLANS-22 : titres des pages d'un dossier (texte seul, pour le sommaire) ; aucune page n'est analysée ici.
       textesPagesPdf: async (octets, maxPages) => {
         const doc = await getDocumentProxy(octets.slice());
