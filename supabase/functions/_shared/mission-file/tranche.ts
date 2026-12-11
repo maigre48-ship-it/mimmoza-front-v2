@@ -23,6 +23,7 @@
 // =============================================================================
 
 import type { CodeModule } from '../billing/catalogue.ts';
+import type { Bloc } from '../conversation/blocs.ts';
 import type { ValidationMission } from '../mission-carte/configurateur.ts';
 import {
   PanneModule, TravailEnFile, executerMission, reprendreMission,
@@ -79,6 +80,25 @@ export interface ExecuteurLong {
   readonly delais?: DelaisModuleLong;
   /** FILM-MISSION-1 : retire le travail de la file quand le module est arrêté par un délai (best effort ; rend true si retiré). */
   abandonner?(travailId: string, raison: string): Promise<boolean>;
+  /**
+   * SECOND-BILAN-RECALC-1 — facultatif (absent : rien ne change). Appelé en fin de tranche pour un module LONG déjà
+   * LIVRÉ, tant que le point de reprise ne porte pas sa marque `recalcul` : complément à montrer quand un module amont
+   * qu'il n'attendait pas est livré APRÈS lui (M13 livré après M07). Rend null s'il n'y a rien à recalculer. Ne touche
+   * jamais à la facturation (aucun démarrage, aucun débit, aucun remboursement).
+   */
+  recalculer?(r: { readonly resultat: ResultatModule; readonly travailId: string | null; readonly livres: ReadonlyMap<CodeModule, ResultatModule> }): Promise<ComplementRecalcule | null>;
+}
+
+/** SECOND-BILAN-RECALC-1 : complément recalculé d'un module long livré (blocs montrés, données ajoutées, déclencheur). */
+export interface ComplementRecalcule {
+  readonly blocs: Bloc[];
+  /** Ajoutées aux données du module (clés nouvelles seulement, jamais celles d'avant). */
+  readonly donnees: Readonly<Record<string, unknown>>;
+  readonly le: string;
+  /** Module dont la livraison a déclenché le recalcul (M13). */
+  readonly declencheur: CodeModule;
+  /** Ligne du journal de la mission. */
+  readonly journal: string;
 }
 
 /** Dépôt du point de reprise (agent_missions.etat.mission_file en réel ; mémoire dans les tests). */
@@ -135,6 +155,37 @@ function envelopper(code: CodeModule, ex: Executeur | undefined, p: ParametresTr
       },
     });
   };
+}
+
+/**
+ * SECOND-BILAN-RECALC-1 — fin de tranche : pour chaque module LONG livré qui sait se recalculer (`recalculer`) et dont
+ * le point ne porte pas encore la marque `recalcul`, le complément est calculé, montré (une émission), ajouté aux
+ * données du module, et la marque est posée ; tout est écrit par la sauvegarde de fin de tranche (une coupure avant elle :
+ * la tranche suivante refait le même calcul, une seule émission). Aucune opération de facturation. Une erreur est notée
+ * au journal, jamais bloquante (le module reste livré tel quel).
+ */
+async function recalculsApresLivraison(p: ParametresTranche): Promise<void> {
+  for (const l of p.point.devis.lignes) {
+    const long = p.longs?.[l.code];
+    if (!long?.recalculer || !estLivre(p.port, l.code)) continue;
+    const s = p.point.modules[l.code];
+    if (!s?.resultat || s.recalcul) continue;
+    const livres = new Map<CodeModule, ResultatModule>();
+    for (const x of p.point.devis.lignes) {
+      const r = p.point.modules[x.code]?.resultat;
+      if (r && estLivre(p.port, x.code)) livres.set(x.code, r);
+    }
+    try {
+      const c = await long.recalculer({ resultat: s.resultat, travailId: s.travail?.id ?? null, livres });
+      if (!c) continue;
+      s.resultat = { ...s.resultat, donnees: { ...(s.resultat.donnees ?? {}), ...c.donnees } };
+      s.recalcul = { le: c.le, declencheur: c.declencheur };
+      p.point.emissions.push({ code: l.code, blocs: c.blocs, partiel: false });
+      noter(p.point, [c.journal]);
+    } catch (e) {
+      noter(p.point, [`${l.code} : recalcul impossible (${(e instanceof Error ? e.message : String(e)).slice(0, 200)}) ; résultat livré inchangé`]);
+    }
+  }
 }
 
 const heures = (ms: number) => { const h = ms / 3600_000; return h >= 48 && Number.isInteger(h / 24) ? `${h / 24} jours` : `${Math.round(h)} h`; };
@@ -281,6 +332,7 @@ export async function avancerTranche(p: ParametresTranche): Promise<ResultatTran
   p.point.tranches += 1;
   p.point.statut = rapport.statut === 'a_suivre' ? 'a_suivre' : rapport.statut === 'en_attente_saisie' ? 'question' : 'terminee';
   noter(p.point, [`tranche ${p.point.tranches} (${new Date(debut).toISOString()})`, ...rapport.journal]);
+  await recalculsApresLivraison(p);
   await sauver();
   return { rapport, point: p.point, livres: livresBase() };
 }

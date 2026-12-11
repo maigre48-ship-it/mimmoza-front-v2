@@ -17,6 +17,7 @@
 
 import type { Bloc, BlocSyntheseFinanciere, Chiffre } from '../conversation/blocs.ts';
 import { PanneModule, type ContexteExecution, type ResultatModule } from '../mission-carte/execution.ts';
+import type { CodeModule } from '../billing/catalogue.ts';
 import type { ClientMissionCarte } from '../mission-carte/port-supabase.ts';
 import { OPERATION_DOSSIER_PROJET, cleIdempotenceMoteur } from '../moteur/fileMoteur.ts';
 import { portMoteurServeur, type ClientMoteurServeur, type PortMoteurServeur } from '../moteur/fileMoteurServeur.ts';
@@ -28,7 +29,7 @@ import type { IdentiteMission } from './identite.ts';
 import { assurerEtatProjet, ecrirePont, lirePont, sortiesDepuisLivres, type EtatPont } from './pontProjet.ts';
 // MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint : rien ne change) : en-tête du bloc M03 gardé pour la fin.
 import { missionM07Active } from '../billing/grille-m07.ts';
-import type { EtatTravail, ExecuteurLong } from './tranche.ts';
+import type { ComplementRecalcule, EtatTravail, ExecuteurLong } from './tranche.ts';
 
 export const INTERRUPTEUR_MOTEUR_DOSSIER = 'COPILOT_MISSION_MOTEUR_DOSSIER';
 export const MODULE_DOSSIER_PROJET = 'M07' as const;
@@ -114,14 +115,30 @@ export const LIBELLE_RETENIR_BILAN = 'Retenir ce bilan';
 const fr0 = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 const eur = (v: number) => `${v < 0 ? '−' : ''}${fr0(Math.abs(v))} €`;
 
+// SECOND-BILAN-RECALC-1 (décision D-BSP-3) — M13 livré APRÈS M07 (M13 attendait une réponse de l'utilisateur) : le
+// second bilan, refusé faute de prix à la finalisation de M07, est recalculé UNE fois à la livraison de M13, avec le
+// prix retenu par M13 et le même résultat du moteur. Même interrupteur COPILOT_SECOND_BILAN_PRIX_M13 (éteint : rien).
+// Aucun nouveau débit ; le bilan de M13 n'est pas remplacé ; le bouton « Retenir ce bilan » reste offert.
+/** Recalcul du second bilan : date (ISO) et module déclencheur, affichés dans le bloc « Second bilan (recalculé) ». */
+export interface RecalculSecondBilan { readonly le: string; readonly declencheur: 'M13' }
+
+/** « 11/12/2026 à 14:02 UTC » (pur ; jamais l'heure locale du serveur). */
+export function dateRecalcul(iso: string): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return 'date non transmise';
+  const z = (n: number) => String(n).padStart(2, '0');
+  return `${z(d.getUTCDate())}/${z(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} à ${z(d.getUTCHours())}:${z(d.getUTCMinutes())} UTC`;
+}
+
 /** Blocs du SECOND bilan (DPGF du moteur), avec le bouton « Retenir ce bilan ». Pur. */
-export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true }>, o: { cleMission: string; travailId: string | null; noteVrd: string | null; resume: string | null; hypotheses: readonly string[]; controlesEnEchec: readonly string[]; controleGabarit?: ControleJoint | null; prixVente?: PrixRetenuM13 | null }): Bloc[] {
+export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true }>, o: { cleMission: string; travailId: string | null; noteVrd: string | null; resume: string | null; hypotheses: readonly string[]; controlesEnEchec: readonly string[]; controleGabarit?: ControleJoint | null; prixVente?: PrixRetenuM13 | null; recalcul?: RecalculSecondBilan | null }): Bloc[] {
   const ref = `mission-carte:${o.cleMission}#M07.second-bilan`;
   const ch = (valeur: number, cle: string, unite: Chiffre['unite'] = 'EUR'): Chiffre => ({ valeur, unite, source: 'calcule', ref: `${ref}.${cle}` });
   const a = b.bilanApres;
   const synthese: BlocSyntheseFinanciere = {
     type: 'synthese_financiere',
-    titre: 'Second bilan — travaux chiffrés par la DPGF du moteur (à retenir d’un clic)',
+    // SECOND-BILAN-RECALC-1 : titre propre au bloc recalculé (absent : titre d'avant).
+    titre: o.recalcul ? 'Second bilan (recalculé) — travaux chiffrés par la DPGF du moteur (à retenir d’un clic)' : 'Second bilan — travaux chiffrés par la DPGF du moteur (à retenir d’un clic)',
     base: 'HT',
     ca: ch(a.ca_ht_eur, 'ca_ht_eur'), prixRevient: ch(a.cout_total_eur, 'cout_total_eur'), marge: ch(a.resultat_eur, 'resultat_eur'),
     tauxMarge: ch(a.marge_sur_ca_pct, 'marge_sur_ca_pct', 'PCT'),
@@ -132,6 +149,7 @@ export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true 
     statut: 'brouillon',
     avertissements: [
       `Charge foncière admissible : ${eur(b.avant.chargeFonciereEur)} (bilan de M13, travaux au ratio) → ${eur(b.apres.chargeFonciereEur)} (travaux de la DPGF).`,
+      ...(o.recalcul ? [`Recalculé le ${dateRecalcul(o.recalcul.le)}, à la livraison du bilan de M13 (prix de vente connu après la DPGF) ; aucun nouveau débit.`] : []),
       'Le bilan de M13 reste celui de la mission tant que vous ne retenez pas celui-ci.',
       // BILAN-SECOND-PRIX-1 : prix de vente repris de M13, source dite (absent interrupteur éteint).
       ...(o.prixVente ? [`Prix de vente repris de M13 : ${o.prixVente.court}.`] : []),
@@ -142,7 +160,8 @@ export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true 
     ].map((x) => x.slice(0, 300)).slice(0, 10),
   };
   const md = [
-    '### Second bilan : avec la DPGF du service moteur',
+    o.recalcul ? '### Second bilan (recalculé) : avec la DPGF du service moteur' : '### Second bilan : avec la DPGF du service moteur',
+    o.recalcul ? `_Recalculé le ${dateRecalcul(o.recalcul.le)}, à la livraison du bilan de M13 : le premier calcul, fait à la livraison de la DPGF, avait été refusé faute de prix de vente. Même DPGF du moteur, aucun nouveau débit._` : '',
     o.resume ? `Dossier projet du moteur : ${o.resume}` : '',
     o.prixVente ? `\n**Prix de vente** (le même que le bilan de M13) : ${o.prixVente.source}.` : '',
     '\n| | Bilan de M13 (ratio) | DPGF, foncier constant | DPGF, à rebours |\n|---|---|---|---|',
@@ -158,7 +177,7 @@ export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true 
   ].filter(Boolean).join('\n');
   return [
     synthese,
-    { type: 'texte', markdown: md.slice(0, 12_000), resume: `Second bilan avec la DPGF du moteur : charge foncière ${eur(b.apres.chargeFonciereEur)} (contre ${eur(b.avant.chargeFonciereEur)}).` },
+    { type: 'texte', markdown: md.slice(0, 12_000), resume: `Second bilan${o.recalcul ? ' (recalculé)' : ''} avec la DPGF du moteur : charge foncière ${eur(b.apres.chargeFonciereEur)} (contre ${eur(b.avant.chargeFonciereEur)}).` },
     {
       type: 'action',
       actions: [{
@@ -176,7 +195,48 @@ export function executeurDossierProjet(a: {
 }): ExecuteurLong {
   const port = a.port ?? portMoteurServeur(a.db as unknown as ClientMoteurServeur, a.identite);
   let dernierTravail: string | null = null;
+  /**
+   * SECOND-BILAN-RECALC-1 : second bilan recalculé à la livraison de M13, ou null (rien à faire : second bilan déjà
+   * calculé ou déjà recalculé, M13 non livré ou sans prix retenu, travail du moteur illisible, bilan encore refusé).
+   */
+  const recalculer = async (x: { readonly resultat: ResultatModule; readonly travailId: string | null; readonly livres: ReadonlyMap<CodeModule, ResultatModule> }): Promise<ComplementRecalcule | null> => {
+    if (!secondBilanPrixM13Actif(a.lire)) return null;
+    const d = (x.resultat.donnees ?? {}) as Record<string, unknown>;
+    // Seulement un second bilan REFUSÉ à la finalisation de M07, jamais déjà recalculé (double garde avec la marque du point).
+    if (d.second_bilan !== null || !Array.isArray(d.second_bilan_refus) || 'second_bilan_recalcule' in d || !x.travailId) return null;
+    const sorties = sortiesDepuisLivres(x.livres);
+    const prixM13 = prixRetenuParM13(sorties);
+    if (!prixM13) return null; // M13 non livré (en attente, « je ne sais pas », remboursé) ou sans prix : refus d'avant, inchangé
+    const t = await port.lire(x.travailId);
+    if (!t || t.statut !== 'termine' || !t.resultat) return null;
+    const r = retourMoteurDossierProjet(t.resultat, `moteur:${x.travailId}#chiffrage.totalHT`);
+    if ('erreur' in r) return null;
+    const b = bilanAvecDpgfMoteur(sortiesAvecPrixM13(sorties, prixM13), r.retour);
+    if (!b.applique) return null;
+    const le = new Date(a.horloge()).toISOString();
+    const cg = urbaChiffresActifFond(a.lire) ? controleGabaritMoteur(sorties, t.resultat) : null;
+    const blocs = blocsSecondBilan(b, {
+      cleMission: a.identite.cleMission, travailId: x.travailId, noteVrd: noteVrdExterieursDpgf(r.retour), resume: r.dossier.resume,
+      hypotheses: r.dossier.hypotheses, controlesEnEchec: r.dossier.controlesEnEchec, ...(cg ? { controleGabarit: cg } : {}), prixVente: prixM13,
+      recalcul: { le, declencheur: 'M13' },
+    });
+    // Le clic « Retenir ce bilan » lit le pont : il retient le second bilan recalculé (jamais automatiquement).
+    const pont = await lirePont(a.db, a.identite);
+    await ecrirePont(a.db, a.identite, { ...pont, secondBilan: { travailId: x.travailId, resultatEur: b.apres.resultatEur, chargeFonciereEur: b.apres.chargeFonciereEur, le } });
+    return {
+      blocs, le, declencheur: 'M13',
+      donnees: {
+        second_bilan_recalcule: {
+          charge_fonciere_eur: b.apres.chargeFonciereEur, resultat_eur: b.apres.resultatEur, retenu: false, recalcule_le: le, declencheur: 'M13',
+          prix_vente: { eur_m2: prixM13.prixEurM2, base: prixM13.base, origine: prixM13.origine, millesime: prixM13.millesime, source: prixM13.source },
+        },
+      },
+      journal: `M07 : second bilan recalculé à la livraison de M13 (prix ${prixM13.origine}), sans débit`,
+    };
+  };
   return {
+    // SECOND-BILAN-RECALC-1 : présent seulement interrupteur allumé (éteint : objet d'avant, tranche inchangée).
+    ...(secondBilanPrixM13Actif(a.lire) ? { recalculer } : {}),
     async enfiler(c: ContexteExecution) {
       const sorties = sortiesDepuisLivres(c.livres);
       // PARCOURS-INTEGRATION-2 : valeurs LUES de M03 dans l'entrée du moteur (interrupteur ; éteint : demande d'avant).
