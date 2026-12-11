@@ -21,6 +21,11 @@ import {
 } from './bilanCalcul.ts';
 // BIM-04 : onglet « Travaux par lot » (chiffrage du modèle 3D) relié aux hypothèses.
 import { ajouterOngletTravaux, relierHypothesesTravaux } from './travauxLotsExcel.ts';
+// BILAN-BASCULE-1 : onglets du moteur de bilan unique derrière VITE_BILAN_MOTEUR_UNIQUE (non posé : rien n'est ajouté).
+import { ajouterOngletsMoteurUnique } from './bilanExcelMoteurUnique.ts';
+// BILAN-BASCULE-2 (q. 5) : en mode « unique », onglets « Bilan » et « Sensibilité » en valeurs du moteur unique.
+import { ajouterFeuilleBilanValeursUnique, ajouterFeuilleSensibiliteValeursUnique, NOTE_VALEURS_UNIQUE } from './bilanExcelMoteurUnique.ts';
+import { modeBilanMoteurUnique, type ModeBilanMoteurUnique } from '../../../promoteur/bilan-promoteur/interrupteurBilanUnique.ts';
 
 // ── Charte ───────────────────────────────────────────────────────────────────
 const VIOLET = 'FF6D5DFC', TITRE = 'FF233451', GRIS = 'FF5B5F78', FOND_TITRE = 'FFF1EFFF', ENCRE = 'FF172238';
@@ -175,7 +180,7 @@ export function resultatsBilan(m: ModeleRapport): ResultatBilan[] {
 // ── Onglets ──────────────────────────────────────────────────────────────────
 
 /** Ajoute les 4 onglets du bilan à un classeur (seul, ou à la suite du rapport). */
-export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport): void {
+export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport, modeUnique: ModeBilanMoteurUnique = modeBilanMoteurUnique()): void {
   const terrains = m.terrains.length ? m.terrains : [TERRAIN_VIDE];
   const n = terrains.length;
   const colT = (i: number) => lettre(COL_PREMIER_TERRAIN + i);
@@ -196,7 +201,8 @@ export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport): voi
   titre(h, 'Hypothèses du bilan promoteur — modifiables',
     'Cellules jaunes = à saisir ou modifier : tout le classeur se recalcule. Cellule vide = donnée inconnue (« à renseigner »), jamais remplacée par 0 en silence. '
     + 'Chaque colonne de terrain reprend la valeur commune, sauf valeur propre au terrain. Pourcentages : saisir 8 % (ou 0,08). La source de chaque valeur est en commentaire.'
-    + (m.hypothesesDepuisTexte ? ' Certaines valeurs ont été reprises du texte du rapport (version 1) : à vérifier.' : ''), colEtat);
+    + (m.hypothesesDepuisTexte ? ' Certaines valeurs ont été reprises du texte du rapport (version 1) : à vérifier.' : '')
+    + (modeUnique === 'unique' ? ` ${NOTE_VALEURS_UNIQUE}` : ''), colEtat);
   entete(h, LIGNE_ENTETE, ['Hypothèse', 'Unité', 'Valeur commune', ...terrains.map(enteteTerrain), 'État']);
   terrains.forEach((t, i) => { h.getCell(LIGNE_ENTETE, COL_PREMIER_TERRAIN + i).note = `Parcelle ${t.idu}${t.adresse ? ` — ${t.adresse}` : ''}`; });
 
@@ -268,6 +274,9 @@ export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport): voi
   for (let r = LIGNE_SURFACE; r <= LIGNE_GABARIT; r++) for (let c = 1; c <= colEtat; c++) { const x = h.getCell(r, c); if (!x.border || !Object.keys(x.border).length) x.border = filet; }
 
   // ── Bilan ──
+  // BILAN-BASCULE-2 : mode « unique » → valeurs du moteur unique ; sinon le bloc d'origine, inchangé (non réindenté).
+  if (modeUnique === 'unique') ajouterFeuilleBilanValeursUnique(wb, m, FEUILLE_BILAN, mise, pied);
+  else {
   const b = wb.addWorksheet(FEUILLE_BILAN, { views: [{ state: 'frozen', xSplit: 3, ySplit: LIGNE_ENTETE, showGridLines: false }], pageSetup: mise });
   b.columns = [{ width: 44 }, { width: 8 }, { width: 42 }, ...terrains.map(() => ({ width: 19 }))];
   b.headerFooter.oddFooter = pied;
@@ -341,8 +350,11 @@ export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport): voi
     { type: 'expression', priority: 2, formulae: [`${premier}${L.postes}>0`], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFFEF3C7' } }, font: { color: { argb: 'FFB45309' }, bold: true } } },
     { type: 'expression', priority: 3, formulae: [`${premier}${L.postes}=0`], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFDCFCE7' } }, font: { color: { argb: 'FF047857' }, bold: true } } },
   ] });
+  } // fin du bloc d'origine de l'onglet « Bilan »
 
   // ── Sensibilité ──
+  if (modeUnique === 'unique') ajouterFeuilleSensibiliteValeursUnique(wb, m, FEUILLE_SENSI, VARIATIONS_SENSIBILITE, mise, pied);
+  else {
   const s = wb.addWorksheet(FEUILLE_SENSI, { views: [{ showGridLines: false }], pageSetup: mise });
   s.columns = [{ width: 3 }, { width: 30 }, ...VARIATIONS_SENSIBILITE.map(() => ({ width: 18 }))];
   s.headerFooter.oddFooter = pied;
@@ -375,6 +387,7 @@ export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport): voi
   s.addConditionalFormatting({ ref: `C${LS + 1}:${fin}${LS + VARIATIONS_SENSIBILITE.length}`, rules: [
     { type: 'expression', priority: 1, formulae: [`AND(ISNUMBER(C${LS + 1}),C${LS + 1}<0)`], style: { font: { color: { argb: 'FFB91C1C' } } } },
   ] });
+  } // fin du bloc d'origine de l'onglet « Sensibilité »
 
   // ── Sources & limites ──
   const src = wb.addWorksheet(FEUILLE_SOURCES, { views: [{ showGridLines: false }], pageSetup: { ...mise, orientation: 'portrait' } });
@@ -390,6 +403,8 @@ export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport): voi
       x.height = Math.max(18, Math.ceil(l.length / 82) * 15 + 4);
     }
   };
+  if (modeUnique === 'unique') bloc('Moteur de bilan unique', [NOTE_VALEURS_UNIQUE,
+    'Onglet « Moteur unique — écarts » : comparaison avec l’ancien calcul à rebours ; onglet « Bilan moteur unique » : même détail que l’onglet « Bilan ».']);
   bloc('Mode d’emploi', [
     '1. Onglet « Hypothèses » : modifiez les cellules jaunes (valeur commune, ou valeur propre d’un terrain). Orange = indispensable et vide ; jaune foncé = non chiffré (compté 0).',
     '2. Onglet « Bilan » : chiffre d’affaires, coûts, charge foncière admissible et, si vous saisissez un prix négocié, la marge réelle.',
@@ -415,6 +430,9 @@ export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport): voi
     const refs = ajouterOngletTravaux(wb, m.chiffrageTravaux);
     relierHypothesesTravaux(h, refs, LIGNE_HYP.cout_travaux_eur_m2_sdp, LIGNE_HYP.aleas_pct_travaux, m.chiffrageTravaux);
   }
+
+  // BILAN-BASCULE-1 — mode « eteint » (défaut) : aucun onglet ajouté.
+  ajouterOngletsMoteurUnique(wb, m, modeUnique);
 }
 
 export function preparerClasseur(wb: ExcelJS.Workbook, m: ModeleRapport): void {
@@ -426,9 +444,9 @@ export function preparerClasseur(wb: ExcelJS.Workbook, m: ModeleRapport): void {
   wb.calcProperties = { ...(wb.calcProperties ?? {}), fullCalcOnLoad: true };
 }
 
-export function construireClasseurBilan(m: ModeleRapport): ExcelJS.Workbook {
+export function construireClasseurBilan(m: ModeleRapport, modeUnique: ModeBilanMoteurUnique = modeBilanMoteurUnique()): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   preparerClasseur(wb, m);
-  ajouterOngletsBilan(wb, m);
+  ajouterOngletsBilan(wb, m, modeUnique);
   return wb;
 }
