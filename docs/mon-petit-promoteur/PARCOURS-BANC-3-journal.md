@@ -140,6 +140,12 @@ git worktree remove --force ..\mimmoza-front-v2-banc3-$B
 Forcer les planchers d'une branche (ex. test lancé hors worktree) : `$env:BANC_BRANCHE = "parcours-mission-1"` avant la
 commande du test, puis `Remove-Item Env:BANC_BRANCHE`.
 
+> **Correction (PARCOURS-BANC-7, 11/12/2026).** `BANC_BRANCHE` ne choisit que les **planchers** vérifiés, jamais le **code**
+> mesuré : le banc mesure toujours le code de la copie où il tourne. Lancer le test dans le dossier principal (sur `main`)
+> avec `BANC_BRANCHE = "parcours-mission-1"` vérifie le code de `main` contre les planchers de `parcours-mission-1`. Pour
+> mesurer une branche, il faut une copie (worktree) de cette branche, puis `git restore --source parcours-banc-7 --
+> scripts/parcours tests/parcours` dans cette copie. Commandes : `PARCOURS-BANC-7-journal.md` § 5.
+
 ## 7. Récapitulatif pour Codex
 
 ```text
