@@ -1,0 +1,30 @@
+/* src/spaces/copilot/accueil/boutonVisite3D.css — bandeau « Visitez votre plan en 3D » de l'accueil de Mimmo. */
+.mzia-visite3d {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px;
+  margin: 14px 0 6px; padding: 14px 16px;
+  background: linear-gradient(135deg, #f4f0ff 0%, #ffffff 70%);
+  border: 1px solid #ddd3ff; border-radius: 18px;
+}
+.mzia-visite3d.is-survol { border-color: #5b3df5; border-style: dashed; background: #efeaff; }
+.mzia-visite3d__icone {
+  flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center;
+  background: #5b3df5; color: #fff;
+}
+.mzia-visite3d__texte { flex: 1 1 260px; min-width: 0; display: grid; gap: 2px; }
+.mzia-visite3d__titre { font-weight: 700; font-size: 16px; color: #1d1b26; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mzia-visite3d__nouveau { font-size: 11px; font-weight: 600; color: #5b3df5; background: #e6ddff; border-radius: 99px; padding: 2px 8px; }
+.mzia-visite3d__explication { font-size: 14px; color: #6b6880; }
+.mzia-visite3d__refus { font-size: 13px; color: #9a3412; }
+.mzia-visite3d__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.mzia-visite3d__bouton {
+  min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #5b3df5; color: #fff;
+  font: 600 14px Inter, system-ui, sans-serif; cursor: pointer;
+}
+.mzia-visite3d__bouton:hover { background: #4a2fe0; }
+.mzia-visite3d__bouton:focus-visible, .mzia-visite3d__exemple:focus-visible { outline: 3px solid #5b3df5; outline-offset: 2px; }
+.mzia-visite3d__exemple { font-size: 14px; font-weight: 500; color: #5b3df5; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+.mzia-visite3d__exemple:hover { text-decoration: underline; }
+@media (max-width: 600px) {
+  .mzia-visite3d__actions { width: 100%; }
+  .mzia-visite3d__bouton { flex: 1; }
+}

@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 08/12/2026 (mise en production n° 14, étape 5.2, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (MENAGE-1). Jamais de db push.
 -- =============================================================================
 -- SÉCURITÉ-NETTOYAGE-1 (07/12/2026) — À DÉCIDER. Application par l'éditeur SQL de Supabase (jamais `db push`).
 -- Contenu ci-dessous = supabase/migrations/20260926_copilot_parcel_dossiers.sql À L'IDENTIQUE (aucune ligne changée).

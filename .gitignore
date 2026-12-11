@@ -51,3 +51,7 @@ mimmoza-src.zip
 
 # TAILLE-1 : copies de déploiement compactes, régénérées avant chaque déploiement (scripts/preparer-deploiement.mjs)
 supabase/.deploiement/
+
+# Caches Python (scripts de vignettes)
+__pycache__/
+*.pyc

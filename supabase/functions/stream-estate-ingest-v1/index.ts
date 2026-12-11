@@ -7,6 +7,7 @@ import {
   TARIFS,
   verifierSolde,
 } from "../_shared/billing/featureBilling.ts";
+import { assurerGrilleServeur } from '../_shared/billing/grilleServeur.ts';
 
 const HANDLER_VERSION = "stream-estate-ingest-v1-geo-smart-v8";
 
@@ -798,6 +799,7 @@ function estAppelInterne(req: Request): boolean {
 }
 
 serve(async (req) => {
+  await assurerGrilleServeur(); // TARIFS-ADMIN : prix en vigueur = grille active publiée depuis l'administration
   if (req.method === "OPTIONS") {
     return new Response("ok", { status: 200, headers: corsHeaders });
   }

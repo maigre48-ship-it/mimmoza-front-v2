@@ -15,7 +15,7 @@
 // (0dbc9c63) identiques quelle que soit la grille active (testé). Elle ne sert plus qu'à RELIRE les devis déjà émis.
 // =============================================================================
 
-import { PACKS_MISSION_2026_12_B, empreinteCatalogue, type GrilleMission, type ModuleMission } from './catalogue.ts';
+import { ACTES_2026_12_B, PACKS_MISSION_2026_12_B, empreinteCatalogue, type GrilleMission, type ModuleMission } from './catalogue.ts';
 import { modulesGrilleM07 } from './grille-m07.ts';
 
 export const VERSION_GRILLE_FILM = '2026-12-f';
@@ -28,7 +28,8 @@ export function modulesGrilleFilm(base: readonly ModuleMission[] = modulesGrille
 
 let memo: GrilleMission | null = null;
 export function grilleFilm(): GrilleMission {
-  memo ??= { version: VERSION_GRILLE_FILM, modules: modulesGrilleFilm(), packs: PACKS_MISSION_2026_12_B };
+  // PARCOURS-INTEGRATION-7 : actes de 2026-12-b, sans abonnements ni paramètres (TARIFS-ADMIN) : contenu et empreinte figés.
+  memo ??= { version: VERSION_GRILLE_FILM, modules: modulesGrilleFilm(), packs: PACKS_MISSION_2026_12_B, actes: ACTES_2026_12_B, abonnements: [], parametres: [] };
   return memo;
 }
 

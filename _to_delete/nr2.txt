@@ -1,0 +1,226 @@
+TAP version 13
+# Subtest: fond : choisi dans l’étape 6 (mémoire), prime sur le dernier devis ; résumé d’une ligne ; réglage « fond » proposé
+ok 1 - fond : choisi dans l’étape 6 (mémoire), prime sur le dernier devis ; résumé d’une ligne ; réglage « fond » proposé
+  ---
+  duration_ms: 40.672012
+  type: 'test'
+  ...
+# Subtest: fond : envoyé au serveur dans l’instantané (options complètes), relu avec les règles de la base
+ok 2 - fond : envoyé au serveur dans l’instantané (options complètes), relu avec les règles de la base
+  ---
+  duration_ms: 3.739785
+  type: 'test'
+  ...
+# Subtest: fond : devis d’image en attente → nouveau devis demandé ; sinon simple mémoire ; tuiles sur le devis ou la parcelle
+ok 3 - fond : devis d’image en attente → nouveau devis demandé ; sinon simple mémoire ; tuiles sur le devis ou la parcelle
+  ---
+  duration_ms: 1.315099
+  type: 'test'
+  ...
+# Subtest: gamme / cible sans étude : réglages dans les étapes 4 / 5, mémorisés, libellés Standard / Confort / Premium
+ok 4 - gamme / cible sans étude : réglages dans les étapes 4 / 5, mémorisés, libellés Standard / Confort / Premium
+  ---
+  duration_ms: 3.388962
+  type: 'test'
+  ...
+# Subtest: gamme / cible : les cibles sont reconnues par le worker (mêmes motifs que interieursImage.ts cibleDuBrief)
+ok 5 - gamme / cible : les cibles sont reconnues par le worker (mêmes motifs que interieursImage.ts cibleDuBrief)
+  ---
+  duration_ms: 0.630412
+  type: 'test'
+  ...
+# Subtest: gamme / cible : avec une étude, rien ne change (accès « Gamme » vers le brief de l’étude, pas de petit réglage)
+ok 6 - gamme / cible : avec une étude, rien ne change (accès « Gamme » vers le brief de l’étude, pas de petit réglage)
+  ---
+  duration_ms: 0.401066
+  type: 'test'
+  ...
+# Subtest: aperçu du film : travail film qualite « apercu » → à valider → validé ; film final débloqué ; un aperçu d’image ne compte pas
+ok 7 - aperçu du film : travail film qualite « apercu » → à valider → validé ; film final débloqué ; un aperçu d’image ne compte pas
+  ---
+  duration_ms: 4.341172
+  type: 'test'
+  ...
+# Subtest: aperçu de la visite : même règle ; travaux film / visite lus avec leur qualité
+ok 8 - aperçu de la visite : même règle ; travaux film / visite lus avec leur qualité
+  ---
+  duration_ms: 1.265775
+  type: 'test'
+  ...
+# Subtest: aperçu film / visite côté site : options (qualite « apercu » gardée, « finale » non recopiée), résumé, durée
+ok 9 - aperçu film / visite côté site : options (qualite « apercu » gardée, « finale » non recopiée), résumé, durée
+  ---
+  duration_ms: 1.332863
+  type: 'test'
+  ...
+# Subtest: témoin personnalisé dans le Studio : l’étape « Intérieurs » est faite avec son résumé, même sans gamme
+ok 10 - témoin personnalisé dans le Studio : l’étape « Intérieurs » est faite avec son résumé, même sans gamme
+  ---
+  duration_ms: 2.383608
+  type: 'test'
+  ...
+# Subtest: carte du chat (23/11 : seule à porter les réglages) : cible (étape 4), gamme (étape 5) et fond (étape 6) réglables dans l’étape, valeurs mémorisées affichées
+ok 11 - carte du chat (23/11 : seule à porter les réglages) : cible (étape 4), gamme (étape 5) et fond (étape 6) réglables dans l’étape, valeurs mémorisées affichées
+  ---
+  duration_ms: 4014.564284
+  type: 'test'
+  ...
+# Subtest: aucune action du parcours (toutes étapes, tous types, tous états) ne mène hors de la page
+ok 12 - aucune action du parcours (toutes étapes, tous types, tous états) ne mène hors de la page
+  ---
+  duration_ms: 4.380749
+  type: 'test'
+  ...
+# Subtest: les composants du parcours ne contiennent aucune navigation (navigate, Link, location, href interne)
+ok 13 - les composants du parcours ne contiennent aucune navigation (navigate, Link, location, href interne)
+  ---
+  duration_ms: 103.809203
+  type: 'test'
+  ...
+# Subtest: étape 1 : cible « terrain » (champ + carte du panneau), jamais un message « aide-moi à choisir »
+ok 14 - étape 1 : cible « terrain » (champ + carte du panneau), jamais un message « aide-moi à choisir »
+  ---
+  duration_ms: 0.81761
+  type: 'test'
+  ...
+# Subtest: étape 2 : programme dans l’étape (lancer / modifier) ; devis et suivi = action de la mission (VIS-21)
+ok 15 - étape 2 : programme dans l’étape (lancer / modifier) ; devis et suivi = action de la mission (VIS-21)
+  ---
+  duration_ms: 0.643337
+  type: 'test'
+  ...
+# Subtest: étape 1 : la saisie envoie le bon message (assiette, parcelle seule, adresse)
+ok 16 - étape 1 : la saisie envoie le bon message (assiette, parcelle seule, adresse)
+  ---
+  duration_ms: 3.944255
+  type: 'test'
+  ...
+# Subtest: carte : centrage sur un IDU complet ou une adresse, rien pour une parcelle sans commune
+ok 17 - carte : centrage sur un IDU complet ou une adresse, rien pour une parcelle sans commune
+  ---
+  duration_ms: 0.437445
+  type: 'test'
+  ...
+# Subtest: sélection multiple sur la carte → assiette (bascule, surface totale, message de confirmation)
+ok 18 - sélection multiple sur la carte → assiette (bascule, surface totale, message de confirmation)
+  ---
+  duration_ms: 18.824667
+  type: 'test'
+  ...
+# Subtest: étape 2 : programme pré-rempli depuis la demande et message de mission
+ok 19 - étape 2 : programme pré-rempli depuis la demande et message de mission
+  ---
+  duration_ms: 1.691657
+  type: 'test'
+  ...
+# Subtest: cartes d’action de Mimmo : sur MimmozIA, aucune navigation vers Foncier / Programmation, ni création d’opération
+ok 20 - cartes d’action de Mimmo : sur MimmozIA, aucune navigation vers Foncier / Programmation, ni création d’opération
+  ---
+  duration_ms: 0.93323
+  type: 'test'
+  ...
+# Subtest: rendu : étape 1 dans la carte du chat (champ, carte) ; étape 2 pré-remplie depuis la demande ; récapitulatif sans commande
+ok 21 - rendu : étape 1 dans la carte du chat (champ, carte) ; étape 2 pré-remplie depuis la demande ; récapitulatif sans commande
+  ---
+  duration_ms: 3971.087837
+  type: 'test'
+  ...
+# Subtest: devis en attente : l’étape 2 porte l’action « mission » (lancer, id du devis), aucun message à Mimmo
+ok 22 - devis en attente : l’étape 2 porte l’action « mission » (lancer, id du devis), aucun message à Mimmo
+  ---
+  duration_ms: 4.756762
+  type: 'test'
+  ...
+# Subtest: écran : la mission de conception de la conversation donne son identifiant à l’étape
+ok 23 - écran : la mission de conception de la conversation donne son identifiant à l’étape
+  ---
+  duration_ms: 1.62464
+  type: 'test'
+  ...
+# Subtest: cartes d’action déjà dans le fil : brief créatif attendu, devis d’aperçu / de rendu final → renvoi, pas de 2e bouton
+ok 24 - cartes d’action déjà dans le fil : brief créatif attendu, devis d’aperçu / de rendu final → renvoi, pas de 2e bouton
+  ---
+  duration_ms: 0.750422
+  type: 'test'
+  ...
+# Subtest: même handler : carte du devis, panneau Missions et parcours appellent lancerMissionDuDevis ; jamais validerDevis en direct
+ok 25 - même handler : carte du devis, panneau Missions et parcours appellent lancerMissionDuDevis ; jamais validerDevis en direct
+  ---
+  duration_ms: 113.898418
+  type: 'test'
+  ...
+# Subtest: lancement : une seule réservation même si la carte du devis et le parcours sont cliqués ensemble
+ok 26 - lancement : une seule réservation même si la carte du devis et le parcours sont cliqués ensemble
+  ---
+  duration_ms: 11.800214
+  type: 'test'
+  ...
+# Subtest: erreur réelle du 23/11 : crédit du fournisseur épuisé → message honnête, jamais « pas assez de jetons »
+ok 27 - erreur réelle du 23/11 : crédit du fournisseur épuisé → message honnête, jamais « pas assez de jetons »
+  ---
+  duration_ms: 1.879146
+  type: 'test'
+  ...
+# Subtest: mission : erreur lisible, pause reconnue (bouton « Reprendre »)
+ok 28 - mission : erreur lisible, pause reconnue (bouton « Reprendre »)
+  ---
+  duration_ms: 1.030496
+  type: 'test'
+  ...
+# Subtest: bloc serveur : un devis en attente ne se repropose pas
+ok 29 - bloc serveur : un devis en attente ne se repropose pas
+  ---
+  duration_ms: 0.912411
+  type: 'test'
+  ...
+# Subtest: rendu : carte « Votre parcours » sous un devis → aucun bouton concurrent ; récapitulatif sans commande
+ok 30 - rendu : carte « Votre parcours » sous un devis → aucun bouton concurrent ; récapitulatif sans commande
+  ---
+  duration_ms: 1341.609046
+  type: 'test'
+  ...
+# Subtest: cas réel : conception d1cde026 TERMINÉE + 2 devis postérieurs non lancés → étape 2 FAITE, pas de « Lancer »
+ok 31 - cas réel : conception d1cde026 TERMINÉE + 2 devis postérieurs non lancés → étape 2 FAITE, pas de « Lancer »
+  ---
+  duration_ms: 3.453663
+  type: 'test'
+  ...
+# Subtest: étape 5 : dit ce qu’on y fait, UN bouton « Aménager le logement » vers la page du Studio
+ok 32 - étape 5 : dit ce qu’on y fait, UN bouton « Aménager le logement » vers la page du Studio
+  ---
+  duration_ms: 5.566171
+  type: 'test'
+  ...
+# Subtest: vue intérieure demandée (séjour, chambre…) : l’étape 5 n’est plus facultative (interieurRequis)
+ok 33 - vue intérieure demandée (séjour, chambre…) : l’étape 5 n’est plus facultative (interieurRequis)
+  ---
+  duration_ms: 1.78165
+  type: 'test'
+  ...
+# Subtest: aperçu du témoin (Espace 3D) : proposé par Mimmo sans personnalisation ; sinon SON résumé (style, meubles) et la gamme
+ok 34 - aperçu du témoin (Espace 3D) : proposé par Mimmo sans personnalisation ; sinon SON résumé (style, meubles) et la gamme
+  ---
+  duration_ms: 0.727007
+  type: 'test'
+  ...
+# Subtest: Espace 3D, écran de l’étape 5 : aperçu + le MÊME bouton (onParcours = actionnerParcours de la carte du chat)
+ok 35 - Espace 3D, écran de l’étape 5 : aperçu + le MÊME bouton (onParcours = actionnerParcours de la carte du chat)
+  ---
+  duration_ms: 65.18361
+  type: 'test'
+  ...
+# Subtest: rendu de la carte du chat : l’étape 5 FACULTATIVE porte bien son bouton « Aménager le logement »
+ok 36 - rendu de la carte du chat : l’étape 5 FACULTATIVE porte bien son bouton « Aménager le logement »
+  ---
+  duration_ms: 1271.459004
+  type: 'test'
+  ...
+1..36
+# tests 36
+# suites 0
+# pass 36
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 15500.691053

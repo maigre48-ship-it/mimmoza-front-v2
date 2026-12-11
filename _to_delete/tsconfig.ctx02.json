@@ -1,0 +1,2 @@
+{ "extends": "../tsconfig.app.json", "compilerOptions": { "noEmit": true, "incremental": false, "composite": false, "skipLibCheck": true, "tsBuildInfoFile": null },
+  "include": ["../src/vite-env.d.ts"], "files": ["../src/spaces/copilot/studio3d/contexteReel.ts", "../src/spaces/copilot/studio3d/VolumeParcelle3D.tsx", "../src/spaces/copilot/studio3d/contexteReel.test.ts"] }

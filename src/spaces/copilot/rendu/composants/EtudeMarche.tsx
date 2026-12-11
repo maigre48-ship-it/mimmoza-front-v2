@@ -9,6 +9,7 @@ import type { BlocEtudeMarche, Chiffre } from '@shared/conversation/blocs';
 import { afficherChiffre, titreChiffre } from '../format';
 import { BarreActions, TitreBloc } from './communs';
 import { CarteVentes } from './CarteVentes';
+import { libelleVentesRetenues } from '../adaptateurs/marche';
 
 const CONFIANCE: Readonly<Record<BlocEtudeMarche['confiance'], string>> = { elevee: 'Confiance élevée', moyenne: 'Confiance moyenne', faible: 'Confiance faible' };
 const dateCourte = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : null);
@@ -73,10 +74,10 @@ export function EtudeMarche({ bloc }: { bloc: BlocEtudeMarche }) {
       )}
       {bloc.synthese && <p className="mzr-texte">{bloc.synthese}</p>}
       <dl className="mzr-kpis">
-        {bloc.prixM2 && <div className="mzr-kpi" title={titreChiffre(bloc.prixM2.chiffre)}><dt>Prix {bloc.prixM2.statistique === 'median' ? 'médian' : 'moyen'}{enrichi ? ` — ancien${suffixeRef}` : ''}</dt><dd className="mzr-kpi__valeur">{afficherChiffre(bloc.prixM2.chiffre)}</dd></div>}
+        {bloc.prixM2 && <div className="mzr-kpi" title={titreChiffre(bloc.prixM2.chiffre)}><dt>Prix {bloc.prixM2.statistique === 'median' ? 'médian' : 'moyen'}{enrichi ? ` — ancien${suffixeRef}` : ''}{enrichi && ancien ? ` (${ancien.transactions.toLocaleString('fr-FR')} ventes)` : ''}</dt><dd className="mzr-kpi__valeur">{afficherChiffre(bloc.prixM2.chiffre)}</dd></div>}
         {ancien?.moyenne && <div className="mzr-kpi" title={titreChiffre(ancien.moyenne)}><dt>Prix moyen — ancien{suffixeRef}</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{afficherChiffre(ancien.moyenne)}</dd></div>}
         {autreAncien?.mediane && <div className="mzr-kpi" title={titreChiffre(autreAncien.mediane)}><dt>Prix médian — ancien, {lib(autreAncien.typeBien)}</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{afficherChiffre(autreAncien.mediane)}</dd></div>}
-        {bloc.transactions !== null && <div className="mzr-kpi"><dt>Transactions analysées</dt><dd className="mzr-kpi__valeur">{bloc.transactions.toLocaleString('fr-FR')}</dd></div>}
+        {bloc.transactions !== null && <div className="mzr-kpi"><dt>{libelleVentesRetenues(bloc)}</dt><dd className="mzr-kpi__valeur">{bloc.transactions.toLocaleString('fr-FR')}</dd></div>}
         {bloc.fourchette && <div className="mzr-kpi" title={`${titreChiffre(bloc.fourchette.bas)} — ${titreChiffre(bloc.fourchette.haut)}`}><dt>{bloc.fourchette.nature === 'q1_q3' ? 'Fourchette (1er – 3e quartile)' : 'Fourchette (min – max)'}</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{afficherChiffre(bloc.fourchette.bas)} – {afficherChiffre(bloc.fourchette.haut)}</dd></div>}
         {neuf && <div className="mzr-kpi" title={neuf.mediane ? titreChiffre(neuf.mediane) : (neuf.motif ?? undefined)}><dt>Prix médian — neuf (VEFA){neuf?.typeBien ? `, ${lib(neuf.typeBien)}` : ''}</dt><dd className="mzr-kpi__valeur mzr-kpi__valeur--moyen">{neuf.mediane ? afficherChiffre(neuf.mediane) : <span className="mzr-absent">Absent — non estimé</span>}</dd></div>}
         {bloc.evolution && <div className="mzr-kpi" title={titreChiffre(bloc.evolution.chiffre)}><dt>Évolution ({bloc.evolution.periode})</dt><dd className={`mzr-kpi__valeur${bloc.evolution.chiffre.valeur > 0 ? ' mzr-positif' : bloc.evolution.chiffre.valeur < 0 ? ' mzr-negatif' : ''}`}>{bloc.evolution.chiffre.valeur > 0 ? '+' : ''}{afficherChiffre(bloc.evolution.chiffre)}</dd></div>}

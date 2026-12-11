@@ -6,7 +6,7 @@
 // Node : node --experimental-transform-types --no-warnings --import ./supabase/functions/copilot-chat/__outils__/deno-node.mjs --test supabase/functions/_shared/billing/integration14-packs.test.ts
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { MODULES_MISSION, PACKS_MISSION, sommeModulesPackHT } from './catalogue.ts';
+import { MODULES_MISSION, PACKS_MISSION, VERSION_GRILLE, sommeModulesPackHT } from './catalogue.ts';
 import { calculerDevisMission } from './mission.ts';
 
 const prix = (code: string) => MODULES_MISSION.find((m) => m.code === code)!.prixHT;
@@ -33,7 +33,7 @@ test('packs Dossier banque et Commercialisation : fermés, et pas ouvrables tels
 
 test('grille active : le devis M17 seul = pack Faisabilité + dossier inclus (1 190 jetons), jamais de pack fermé', () => {
   const d = calculerDevisMission([{ code: 'M17' }], { maintenant: Date.UTC(2026, 11, 7, 12) });
-  assert.equal(d.version_grille, '2026-12-b');
+  assert.equal(d.version_grille, VERSION_GRILLE);
   assert.deepEqual(d.packs_appliques.map((p) => p.code), ['faisabilite']);
   assert.equal(d.total_jetons, 1190);
   assert.equal(d.lignes.find((l) => l.code === 'M17')!.tarif, 'inclus');

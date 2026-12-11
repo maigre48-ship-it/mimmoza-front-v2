@@ -1,6 +1,7 @@
 // Cohérence du catalogue unique (lot MC-0) : catalogue.ts ⇄ migration (table billing_catalogue) ⇄ constantes
 // encore dupliquées côté serveur (marge du chat, TARIFS de featureBilling.ts).
 // Node : node --experimental-transform-types --no-warnings --test supabase/functions/_shared/billing/catalogue-table.test.ts
+import { VERSION_GRILLE_B, grilleB } from './grille-2026-12-b.ts';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
@@ -19,7 +20,8 @@ const RETOUR = 'supabase/migrations_rollback/20261201120000_mc0_catalogue_factur
 
 // INTÉGRATION 14 : grille 2026-12-b ouverte (décision d’Albé du 07/12/2026). Sa migration est appliquée par l’éditeur
 // SQL (hors supabase/migrations, comme les autres migrations à décider) ; la migration MC-0 garde la grille 2026-12-a figée.
-const MIGRATION_ACTIVE = 'supabase/migrations_a_decider/20261207120000_mc3_grille_2026_12_b.sql';
+// Grille 2026-12-c (11/12/2026, film à 149 € HT) : la migration active est celle de 2026-12-c ; 2026-12-b reste figée dans la sienne.
+const MIGRATION_ACTIVE = 'supabase/migrations_a_decider/20261211150000_grille_2026_12_c_film_149.sql';
 
 test('table : la migration contient le bloc généré à l’octet près (mêmes lignes, même empreinte)', () => {
   const sql = lire(MIGRATION_ACTIVE);
@@ -55,16 +57,17 @@ test('table : les devis figés des scénarios SQL portent l’empreinte et la ve
     );
     assert.deepEqual(recalcule, { ...d, version_grille: VERSION_GRILLE, empreinte_catalogue: empreinteCatalogue() }, `${f} : reproduit par calculerDevisMission`);
   }
-  // Ceux de MISSION-CARTE-3 (grille 2026-12-b) portent la version et l’empreinte courantes.
+  // Ceux de MISSION-CARTE-3 restent liés à la grille 2026-12-b (figée) ; leurs lignes sont reproduites à l’identique
+  // par la grille active 2026-12-c (M17 et M18 n’ont pas changé).
   for (const f of ['devis_b_dossier_banque.json', 'devis_b_brochure.json']) {
     const d = JSON.parse(lire('supabase/scripts/mc3_devis/' + f));
-    assert.equal(d.empreinte_catalogue, empreinteCatalogue(), f);
-    assert.equal(d.version_grille, VERSION_GRILLE, f);
+    assert.equal(d.empreinte_catalogue, empreinteCatalogue(grilleB()), f);
+    assert.equal(d.version_grille, VERSION_GRILLE_B, f);
     const recalcule = calculerDevisMission(
       d.lignes.filter((l: { origine: string }) => l.origine === 'coche').map((l: { code: string; quantite: number }) => ({ code: l.code, quantite: l.quantite })),
       { maintenant: Date.parse(d.cree_le) },
     );
-    assert.deepEqual(recalcule, d, `${f} : reproduit par calculerDevisMission`);
+    assert.deepEqual(recalcule, { ...d, version_grille: VERSION_GRILLE, empreinte_catalogue: empreinteCatalogue() }, `${f} : reproduit par calculerDevisMission`);
   }
 });
 
@@ -85,10 +88,10 @@ test('migration : aucune écriture de solde ni de transaction de crédit', () =>
   assert.ok(!/insert\s+into\s+public\.credit_transactions/i.test(sql));
 });
 
-test('catalogue : 1 jeton = 0,10 € ; prix en jetons = euros × 10 ; 51 lignes', () => {
+test('catalogue : 1 jeton = 0,10 € ; prix en jetons = euros × 10 ; 63 lignes (51 + 9 abonnements + 3 paramètres, TARIFS-ADMIN)', () => {
   assert.equal(JETON_VALEUR_EUR, 0.1);
   const lignes = lignesCatalogue();
-  assert.equal(lignes.length, 51);
+  assert.equal(lignes.length, 63);
   for (const l of lignes) {
     if (l.genre !== 'pack_jetons') assert.equal(l.prix_jetons, Math.round(l.prix_ht_eur * 10), l.code);
   }
@@ -105,7 +108,13 @@ test('catalogue : prix validés par Albé (01/12/2026) et sommes des packs du do
   // INTÉGRATION 14 : décision d’Albé du 07/12/2026 — M17 Dossier banque et M18 Brochure inclus (0 €).
   assert.deepEqual({ M17: prix.M17, M18: prix.M18 }, { M17: 0, M18: 0 });
   const packs = Object.fromEntries(PACKS_MISSION.map((p) => [p.code, [p.prixHT, sommeModulesPackHT(p)]]));
-  assert.deepEqual(packs, { express: [29, 33], faisabilite: [119, 150], dossier_banque: [479, 456], commercialisation: [3390, 3619] });
+  assert.deepEqual(packs, { express: [29, 33], faisabilite: [119, 150], dossier_banque: [479, 456], commercialisation: [2129, 2278] });
+  // Grille 2026-12-c (décision d’Albé du 11/12/2026) : film 60 s à 149 € HT, packs qui le contiennent ajustés.
+  assert.equal(MODULES_MISSION.find((m) => m.code === 'M15')!.prixHT, 149);
+  assert.deepEqual(
+    Object.fromEntries(ACTES_EUROS.filter((a) => ['film_60s', 'film_sup', 'pack_lancement'].includes(a.code)).map((a) => [a.code, a.prixHT])),
+    { film_60s: 149, pack_lancement: 2049, film_sup: 99 },
+  );
   assert.equal(ACTES_EUROS.find((a) => a.code === 'rapport_faisabilite_parcelle')!.prixHT, 29, 'D-MC9');
   // Chaque pack ne contient que des modules connus, et est fermé pour ses dépendances obligatoires… sauf
   // Commercialisation, qui suppose la faisabilité déjà faite (M01, M03, M06 ajoutés sinon : testé dans mission.test.ts).
@@ -162,8 +171,9 @@ test('serveur : TARIFS de featureBilling.ts = actes en jetons du catalogue (CORR
   assert.match(src, /export \{ TARIFS, tarifFacade, type QualiteFacade \} from '\.\/tarifsFonctionnalites\.ts';/);
   assert.doesNotMatch(src, /export const TARIFS/);
   const pur = lire('supabase/functions/_shared/billing/tarifsFonctionnalites.ts');
-  const bloc = pur.slice(pur.indexOf('export const TARIFS'), pur.indexOf('} as const;', pur.indexOf('export const TARIFS')));
-  const lignes = [...bloc.matchAll(/^\s*(\w+):\s*([^,]+),/gm)].map((m) => [m[1], m[2].trim()]);
+  // TARIFS-ADMIN (11/12/2026) : accesseurs (lecture vivante du catalogue, prix modifiables depuis l'administration).
+  const bloc = pur.slice(pur.indexOf('export const TARIFS'), pur.indexOf('\n};', pur.indexOf('export const TARIFS')));
+  const lignes = [...bloc.matchAll(/^\s*get (\w+)\(\): number \{ return ([^;]+); \},/gm)].map((m) => [m[1], m[2].trim()]);
   assert.deepEqual(lignes.map(([k]) => k).sort(), ['export_rapport_ia', 'facade_high', 'facade_low', 'facade_medium', 'refresh_veille', 'rendu_ia']);
   for (const [k, v] of lignes) assert.equal(v, `ACTES_JETONS.${k}`, `${k} lu dans le catalogue, pas recopié`);
   for (const [k] of lignes) assert.ok(Number.isInteger((ACTES_JETONS as Record<string, number>)[k]), `${k} existe au catalogue`);

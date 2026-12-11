@@ -23,7 +23,7 @@
 // RELIRE les devis déjà émis en 2026-12-c ; quand 2026-12-h est active, un nouveau devis est fait dans 2026-12-h.
 // =============================================================================
 
-import { MODULES_MISSION_2026_12_B, PACKS_MISSION_2026_12_B, empreinteCatalogue, grilleActive, type GrilleMission, type ModuleMission } from './catalogue.ts';
+import { ACTES_2026_12_B, MODULES_MISSION_2026_12_B, PACKS_MISSION_2026_12_B, empreinteCatalogue, grilleActive, type GrilleMission, type ModuleMission } from './catalogue.ts';
 
 export const INTERRUPTEUR_MISSION_M07 = 'COPILOT_MISSION_M07';
 /** Seule la valeur exacte « actif » allume l'ouverture de M07. */
@@ -43,7 +43,8 @@ export function modulesGrilleM07(base: readonly ModuleMission[] = MODULES_MISSIO
 let memo: GrilleMission | null = null;
 /** La grille candidate complète (version 2026-12-c, modules et packs de 2026-12-b FIGÉE : GRILLE-UNIQUE-1). */
 export function grilleM07(): GrilleMission {
-  memo ??= { version: VERSION_GRILLE_M07, modules: modulesGrilleM07(), packs: PACKS_MISSION_2026_12_B };
+  // PARCOURS-INTEGRATION-7 : actes de 2026-12-b, sans abonnements ni paramètres (TARIFS-ADMIN) : contenu et empreinte figés.
+  memo ??= { version: VERSION_GRILLE_M07, modules: modulesGrilleM07(), packs: PACKS_MISSION_2026_12_B, actes: ACTES_2026_12_B, abonnements: [], parametres: [] };
   return memo;
 }
 

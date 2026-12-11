@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 10/12/2026 (mise en production n° 18, étape 5, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (MENAGE-1). Jamais de db push.
 -- supabase/migrations_a_decider/20261209120000_bd1_mission_module_attendre.sql
 -- =============================================================================
 -- BANQUE-DECLENCHEMENT-1, phase 3 — À DÉCIDER (hors de supabase/migrations : `db push` ne l'applique pas).

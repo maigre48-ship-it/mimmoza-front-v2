@@ -34,7 +34,8 @@ const IDU = '64065000AB0001';
 const TOUS = { urbanisme: true, risques: true, dvf: true };
 const AUTH = { userId: U, authHeader: 'Bearer FICTIF' };
 /** Grille 2026-12-b ACTIVE (correctif d'ouverture appliqué) : tests de l'état fermé sautés, tests « APRÈS OUVERTURE » lancés. */
-const OUVERT = (VERSION_GRILLE as string) === VERSION_GRILLE_B;
+// Grille 2026-12-c (11/12/2026) : « ouvert » = 2026-12-b ou une grille postérieure.
+const OUVERT = (VERSION_GRILLE as string) >= VERSION_GRILLE_B;
 const FERME = { skip: OUVERT ? 'grille 2026-12-b active' : false };
 const SI_OUVERT = { skip: OUVERT ? false : 'grille 2026-12-b pas encore active (décision d’Albé)' };
 
@@ -282,7 +283,7 @@ test('APRÈS OUVERTURE — outil RÉEL de bout en bout : M17 cochable (« Exige 
   assert.deepEqual(conf.selection, ['M17']);
   const sel = basculerModule([], 'M17', true).selection;
   const d = devisDeSelection(sel, { maintenant: T0 });
-  assert.equal(d.version_grille, '2026-12-b');
+  assert.equal(d.version_grille, VERSION_GRILLE);
   const v = actionMissionDuMessage(messageValidation({ missionId: 'mc-o', selection: sel, totalJetons: d.total_jetons, versionGrille: d.version_grille, empreinteCatalogue: d.empreinte_catalogue, adresse: ADRESSE }));
   const s = await executerOutilMissionCarte({ operation: 'valider' }, { mission_carte_action: v }, deps);
   assert.equal(s.status, 'ok', s.message);

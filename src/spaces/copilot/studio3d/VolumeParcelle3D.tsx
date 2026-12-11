@@ -19,8 +19,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Axis3d, Rotate3d, Scan, SquareDashed } from 'lucide-react';
+import { Axis3d, Building2, Rotate3d, Scan, SquareDashed } from 'lucide-react';
 import { corpsAffiches, libelleNiveaux, type VolumePropose } from './volumeParcelle';
+import { contexteEnCache, type ContexteReel } from './contexteReel';
 import type { CartouchePlan, RotationAxo } from './planAxonometriqueLogique';
 import { PlanAxonometrique } from './PlanAxonometrique';
 
@@ -105,7 +106,24 @@ export default function VolumeParcelle3D({ volume, cartouche }: { volume: Volume
   const [axo, setAxo] = useState(false);
   const [rotationAxo, setRotationAxo] = useState<RotationAxo>(0);
   const cartoucheAxo: CartouchePlan = cartouche ?? { idu: '', mention: volume.mentionPlu };
-  const cle = JSON.stringify([volume.contour, volume.emprise, volume.niveaux, volume.batiments, volume.voies]);
+  // CTX-02 — environnement réel (voisins BD TOPO, routes, photo aérienne IGN) autour de la parcelle, affiché par défaut.
+  const [afficherContexte, setAfficherContexte] = useState(true);
+  const origineCle = volume.origine && volume.contour.length >= 3 ? `${volume.origine.lon},${volume.origine.lat}` : '';
+  // Résultat rattaché à SA parcelle : l'état (chargement / prêt / échec) en est déduit, sans setState dans l'effet.
+  const [lu, setLu] = useState<{ cle: string; contexte: ContexteReel | null }>({ cle: '', contexte: null });
+  useEffect(() => {
+    if (!origineCle) return;
+    let vivant = true;
+    contexteEnCache(volume.origine, [volume.contour])
+      .then((c) => { if (vivant) setLu({ cle: origineCle, contexte: c }); })
+      .catch(() => { if (vivant) setLu({ cle: origineCle, contexte: null }); });
+    return () => { vivant = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [origineCle]);
+  const etatContexte: 'chargement' | 'pret' | 'echec' = !origineCle ? 'echec' : lu.cle !== origineCle ? 'chargement' : lu.contexte ? 'pret' : 'echec';
+  const contexte = lu.cle === origineCle ? lu.contexte : null;
+  const contexteMontre = afficherContexte && etatContexte === 'pret' ? contexte : null;
+  const cle = JSON.stringify([volume.contour, volume.emprise, volume.niveaux, volume.batiments, volume.voies, contexteMontre ? origineCle : null]);
 
   useEffect(() => {
     const element = hote.current;
@@ -137,11 +155,15 @@ export default function VolumeParcelle3D({ volume, cartouche }: { volume: Volume
     const jetables: { dispose(): void }[] = [];
     const garder = <T extends { dispose(): void }>(o: T) => { jetables.push(o); return o; };
 
-    // Plateau : halo clair et sol qui ne montre que l'ombre.
-    const halo = new THREE.Mesh(garder(new THREE.CircleGeometry(etendue * 1.6, 64)),
-      garder(new THREE.MeshBasicMaterial({ map: garder(texturePlateau()), transparent: true, depthWrite: false })));
-    halo.rotation.x = -Math.PI / 2; halo.position.y = -0.02;
-    scene.add(halo);
+    // Plateau : halo clair et sol qui ne montre que l'ombre (sans environnement réel ; sinon, le sol réel le remplace).
+    if (!contexteMontre) {
+      const halo = new THREE.Mesh(garder(new THREE.CircleGeometry(etendue * 1.6, 64)),
+        garder(new THREE.MeshBasicMaterial({ map: garder(texturePlateau()), transparent: true, depthWrite: false })));
+      halo.rotation.x = -Math.PI / 2; halo.position.y = -0.02;
+      scene.add(halo);
+    } else {
+      poserContexte(scene, contexteMontre, cx, cy, garder);
+    }
     const sol = new THREE.Mesh(garder(new THREE.PlaneGeometry(etendue * 4, etendue * 4)), garder(new THREE.ShadowMaterial({ color: '#2a1f6b', opacity: 0.16 })));
     sol.rotation.x = -Math.PI / 2; sol.position.y = -0.01; sol.receiveShadow = true;
     scene.add(sol);
@@ -161,7 +183,7 @@ export default function VolumeParcelle3D({ volume, cartouche }: { volume: Volume
 
     let cible = new THREE.Vector3(0, SOCLE, 0);
     // Caméra : direction fixe (sud-est, en surplomb), distance recalculée pour cadrer toute la parcelle.
-    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, etendue * 20);
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, Math.max(etendue * 20, (contexteMontre?.rayonM ?? 0) * 8));
     const direction = new THREE.Vector3(0.55, 0.62, 0.78).normalize();
     const rayon = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), volume.hauteurM) / 2;
     const cadrer = (aspect: number) => {
@@ -349,7 +371,84 @@ export default function VolumeParcelle3D({ volume, cartouche }: { volume: Volume
         <Scan size={16} aria-hidden="true" /><span className="mzia-volume__sr">Recentrer la vue</span>
       </button>
       {boutonAxo}
+      <button type="button" className="mzia-volume__outil" aria-pressed={afficherContexte && etatContexte === 'pret'}
+        disabled={etatContexte !== 'pret'} onClick={() => setAfficherContexte(a => !a)}
+        title={etatContexte === 'chargement' ? 'Chargement de l’environnement réel…' : etatContexte === 'echec' ? 'Environnement réel indisponible' : afficherContexte ? 'Masquer l’environnement réel' : 'Montrer l’environnement réel'}>
+        <Building2 size={16} aria-hidden="true" /><span className="mzia-volume__sr">Environnement réel</span>
+      </button>
     </div>
     {!axo && <LegendeCotes volume={volume} />}
+    {!axo && <NoteContexte etat={etatContexte} contexte={contexteMontre} />}
   </figure>;
+}
+
+/** CTX-02 — sous la vue : source IGN et ce qui est supposé ou manquant (jamais caché). */
+function NoteContexte({ etat, contexte }: { etat: 'chargement' | 'pret' | 'echec'; contexte: ContexteReel | null }) {
+  if (etat === 'chargement') return <figcaption className="mzia-volume__vue-note">Chargement de l’environnement réel (IGN)…</figcaption>;
+  if (etat === 'echec') return <figcaption className="mzia-volume__vue-note">Environnement réel indisponible : seule la parcelle est montrée.</figcaption>;
+  if (!contexte) return null;
+  const n = contexte.batiments.length;
+  return <figcaption className="mzia-volume__vue-note">
+    {n ? `${n} bâtiment(s) voisin(s) dans ${contexte.rayonM} m` : `Aucun bâtiment voisin dans ${contexte.rayonM} m`}
+    {contexte.notes.length ? ` — ${contexte.notes.join(' ')}` : ''} {contexte.mention}
+  </figcaption>;
+}
+
+/**
+ * CTX-02 — pose l'environnement réel dans la scène : photo aérienne au sol (si l'IGN autorise la texture, sinon sol
+ * neutre), routes en aplat, voisins extrudés en maquette blanche (hauteur inconnue : plus transparents).
+ * Même repère que le socle : forme (x − cx, y − cy) tournée de −90° autour de x.
+ */
+function poserContexte(scene: THREE.Scene, c: ContexteReel, cx: number, cy: number, garder: <T extends { dispose(): void }>(o: T) => T): void {
+  const [x0, y0, x1, y1] = c.ortho?.emprise ?? [-c.rayonM, -c.rayonM, c.rayonM, c.rayonM];
+  const solMat = garder(new THREE.MeshStandardMaterial({ color: '#e9e7ef', roughness: 1 }));
+  const sol = new THREE.Mesh(garder(new THREE.PlaneGeometry(x1 - x0, y1 - y0)), solMat);
+  sol.rotation.x = -Math.PI / 2;
+  sol.position.set((x0 + x1) / 2 - cx, -0.04, -((y0 + y1) / 2 - cy));
+  sol.receiveShadow = true;
+  scene.add(sol);
+  if (c.ortho) {
+    const chargeur = new THREE.TextureLoader();
+    chargeur.setCrossOrigin('anonymous');
+    chargeur.load(c.ortho.url, (t) => {
+      t.colorSpace = THREE.SRGBColorSpace;
+      garder(t);
+      solMat.map = t; solMat.color.set('#ffffff'); solMat.needsUpdate = true;
+    }, undefined, () => { /* texture refusée (CORS) ou service muet : sol neutre */ });
+  }
+  // Routes : rubans de la largeur de chaussée.
+  const pos: number[] = [];
+  for (const r of c.routes) {
+    for (let i = 0; i + 1 < r.points.length; i++) {
+      const a = r.points[i]!, b = r.points[i + 1]!;
+      const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy);
+      if (l < 0.01) continue;
+      const nx = -dy / l * r.largeurM / 2, ny = dx / l * r.largeurM / 2;
+      const q = [[a.x + nx, a.y + ny], [a.x - nx, a.y - ny], [b.x - nx, b.y - ny], [b.x + nx, b.y + ny]].map(([x, y]) => [x! - cx, 0.01, -(y! - cy)]);
+      for (const k of [0, 1, 2, 0, 2, 3]) pos.push(...q[k]!);
+    }
+  }
+  if (pos.length) {
+    const g = garder(new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, garder(new THREE.MeshStandardMaterial({ color: '#8d8a9c', roughness: 0.95, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })));
+    m.receiveShadow = true;
+    scene.add(m);
+  }
+  // Voisins : maquette blanche à arêtes fines.
+  const plein = garder(new THREE.MeshStandardMaterial({ color: '#f5f4f9', roughness: 0.88 }));
+  const doute = garder(new THREE.MeshStandardMaterial({ color: '#f5f4f9', roughness: 0.88, transparent: true, opacity: 0.55 }));
+  const arete = garder(new THREE.LineBasicMaterial({ color: '#a9a4c2', transparent: true, opacity: 0.8 }));
+  for (const b of c.batiments) {
+    const forme = new THREE.Shape(b.anneau.map(p => new THREE.Vector2(p.x - cx, p.y - cy)));
+    const geo = garder(new THREE.ExtrudeGeometry(forme, { depth: b.hauteurM, bevelEnabled: false }));
+    const m = new THREE.Mesh(geo, b.statut === 'inconnue' ? doute : plein);
+    m.rotation.x = -Math.PI / 2;
+    m.castShadow = true; m.receiveShadow = true;
+    scene.add(m);
+    const l = new THREE.LineSegments(garder(new THREE.EdgesGeometry(geo, 30)), arete);
+    l.rotation.x = -Math.PI / 2;
+    scene.add(l);
+  }
 }

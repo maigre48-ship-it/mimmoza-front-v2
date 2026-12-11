@@ -1250,7 +1250,9 @@ export function AppShell(props: AppShellProps) {
 
   // Pages qui gerent elles-memes leur header/footer (landing dediee)
   const isBarePage =
-    location.pathname === "/" || location.pathname === "/decouvrir" || location.pathname.startsWith("/connexion");
+    location.pathname === "/" || location.pathname === "/decouvrir" || location.pathname.startsWith("/connexion") ||
+    // Visites et maquettes 3D : plein écran, sans l'en-tête ni le pied de l'application (pages montrées aux clients).
+    location.pathname.startsWith("/visite/") || location.pathname.startsWith("/maquette-3d");
 
   const isPublicPage =
     location.pathname === "/" ||

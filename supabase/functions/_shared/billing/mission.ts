@@ -33,6 +33,7 @@ import {
   prixModuleHT,
   type CodeModule,
   type CodePackMission,
+  type GrilleMission,
   type ModuleMission,
   type PackMission,
 } from './catalogue.ts';
@@ -60,6 +61,11 @@ export type EtatProjetModule =
 export interface CatalogueMission {
   modules: readonly ModuleMission[];
   packs: readonly PackMission[];
+  /** Grille 2026-12-c : actes en euros de la grille candidate ou figée (pour son empreinte) ; par défaut ceux de catalogue.ts. */
+  actes?: GrilleMission['actes'];
+  /** TARIFS-ADMIN : abonnements et paramètres de la grille candidate ou figée (pour son empreinte). */
+  abonnements?: GrilleMission['abonnements'];
+  parametres?: GrilleMission['parametres'];
   /**
    * MISSION-CARTE-3 : version d'une grille candidate (ex. « 2026-12-b »). Présente, le devis porte CETTE version et
    * l'empreinte de CETTE grille ; absente (tests existants), la version et l'empreinte de la grille active.
@@ -381,7 +387,7 @@ export function calculerDevisMission(selection: readonly ChoixModule[], options:
   const mentions = lignes.filter((l) => l.mention_professionnel).map((l) => `${l.code} ${l.libelle} : ${MENTION_PROFESSIONNEL}`);
   return {
     version_grille: catalogue.version ?? VERSION_GRILLE,
-    empreinte_catalogue: catalogue.version ? empreinteCatalogue({ version: catalogue.version, modules: catalogue.modules, packs: catalogue.packs }) : empreinteCatalogue(),
+    empreinte_catalogue: catalogue.version ? empreinteCatalogue({ version: catalogue.version, modules: catalogue.modules, packs: catalogue.packs, actes: catalogue.actes, abonnements: catalogue.abonnements, parametres: catalogue.parametres }) : empreinteCatalogue(),
     lignes,
     indisponibles: indispoAffiches,
     informations,

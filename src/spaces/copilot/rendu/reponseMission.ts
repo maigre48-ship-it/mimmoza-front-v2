@@ -17,7 +17,7 @@ export function valeurSaisie(format: FormatSaisie, brut: string): string | null 
   const t = brut.replace(/\s+/g, ' ').trim();
   if (!t) return null;
   if (format === 'texte') return t.slice(0, 300);
-  const n = Number(t.replace(/[\s  .]/g, '').replace(',', '.').replace(/€.*$/, ''));
+  const n = Number(t.replace(/[\s\u202f\u00a0.]/g, '').replace(',', '.').replace(/€.*$/, ''));
   return Number.isFinite(n) && n >= 1000 && n <= 50000 ? String(Math.round(n)) : null;
 }
 

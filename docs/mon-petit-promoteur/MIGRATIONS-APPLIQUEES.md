@@ -1,0 +1,118 @@
+# Registre des migrations appliquées en production HORS `db push`
+
+Créé par MENAGE-1 le 09/12/2026, mis à jour par MENAGE-1B le 10/12/2026 (MEP 16 et 17) puis par l'intégration 19 le 10/12/2026 (MEP-18 et MENAGE-1). Projet Supabase `fwvrqngbafqdaekbdfnm`.
+
+## Pourquoi ce registre
+Les migrations de Mimmoza sont appliquées **à la main, par l'éditeur SQL de Supabase**, une à une, avec leur
+vérification AVANT / APRÈS. On n'utilise **jamais** `supabase db push`.
+
+La table `supabase_migrations.schema_migrations` ne sert donc pas de registre fiable :
+- elle ne contient que les migrations passées par l'outil MCP `apply_migration` (89 lignes au 09/12/2026, la
+  dernière étant `20261204070459 c2_options_chaine_rendus`), et sous l'**horodatage du jour d'application**, pas
+  sous celui du nom de fichier du dépôt ;
+- sur les 83 fichiers `.sql` de `supabase/migrations/`, **82 ont un horodatage absent** de
+  `schema_migrations` (constat MENAGE-1, lecture seule). Un `db push` essaierait donc de les rejouer presque tous ;
+- les migrations passées par l'éditeur SQL n'y figurent pas du tout.
+
+Ce document est donc **le registre** des migrations appliquées par l'éditeur SQL. Chaque fichier listé ici porte en
+tête la mention `-- [APPLIQUÉE EN PRODUCTION] … NE PAS RÉAPPLIQUER.`
+
+## Règles
+1. Une migration appliquée par l'éditeur SQL **reste** dans `supabase/migrations_a_decider/` : on ne la déplace pas
+   vers `supabase/migrations/` (voir « Option écartée » ci-dessous).
+2. Après application, on ajoute une ligne au tableau ci-dessous (date, MEP, étape, fichier, preuve en base) et les
+   3 lignes de marquage en tête du fichier (même fin de ligne que le fichier : LF ou CRLF).
+3. Ne jamais lancer `supabase db push` ni `supabase migration up` sur la production.
+
+## Mise en production n° 14 — 08/12/2026 (éditeur SQL, `PLAN-MISE-EN-PRODUCTION-14.md`, étape 5)
+
+| Étape | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (09/12/2026, lecture seule) |
+|---|---|---|---|---|
+| 5.1 | `20261207120000_mc3_grille_2026_12_b.sql` | `7271189099eb` | `20261207120000_mc3_grille_2026_12_b_rollback.sql` | `billing_catalogue_versions` : `2026-12-a 0a393c07 false` ; `2026-12-b 99a1fa79 true` |
+| 5.2 | `20261207160000_securite1_copilot_parcel_dossiers.sql` (CRLF) | `73d47f648298` | `….rollback.sql` | tables `copilot_parcel_dossiers` et `copilot_parcel_dossier_events` présentes |
+| 5.3 | `20261207150000_audit1_balayage_reservations_copilot.sql` | `5c573ae9d7b0` | `….rollback.sql` | tâche cron `copilot-reservations-orphelines` `*/15 * * * *` |
+| 5.4 | `20261207150100_audit1_index_doublons.sql` | `00ab8fb6a444` | `….rollback.sql` | index témoins `admin_users_email_idx`, `agent_missions_projet_idx`, `idx_api_cache_expires` absents |
+| 5.5 | `20261207150200_audit1_bucket_visites_limite.sql` | `051a9ed3fafe` | `….rollback.sql` | bucket `visites` : `file_size_limit = 20971520` |
+| 5.6 | `20261207150300_audit1_maires_rne_sans_anon.sql` | `a25057a77212` | `….rollback.sql` | `maires_rne` : aucun droit pour anon |
+| 5.7 | `20261207170000_integ14_revoquer_truncate.sql` | `3d5988347a2c` | `….rollback.sql` | `sauvegardes_securite.integ14_truncate_avant` présente |
+
+Vérifications associées : `VERIFICATIONS-audit1.sql`, `…securite1_copilot_parcel_dossiers.verification.sql`,
+`…integ14_revoquer_truncate.verification.sql`.
+L'empreinte est celle du fichier **avant** l'ajout des 3 lignes de marquage (commit ab40fb50) ; pour la recalculer :
+`git show ab40fb50:supabase/migrations_a_decider/<fichier> | sha256sum`.
+
+Note : la demande de MENAGE-1 parlait de « 8 fichiers » ; le plan n° 14 n'en applique que **7** (5.1 à 5.7). Les
+autres fichiers du 07/12 sont des retours arrière ou des vérifications, jamais appliqués comme migrations.
+
+## Mise en production n° 16 — 09/12/2026 (éditeur SQL, `PLAN-MISE-EN-PRODUCTION-16.md`, étape 5)
+
+| Étape | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (10/12/2026, lecture seule) |
+|---|---|---|---|---|
+| 5 | `20261208190000_deals1_defauts_anon_tables.sql` | `5f1975dc81b6` | `….rollback.sql` | `sauvegardes_securite.deals1_defauts_anon_avant` présente ; privilèges par défaut du rôle `postgres` sur les tables de `public` : plus aucun pour `anon` (`authenticated`, `service_role` inchangés) ; ceux de `supabase_admin` inchangés (hors de portée, comme prévu) |
+
+## Mise en production n° 17 — 10/12/2026 matin (éditeur SQL, `PLAN-MISE-EN-PRODUCTION-17.md`, étapes 5 et 6)
+
+| Étape | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (10/12/2026, lecture seule) |
+|---|---|---|---|---|
+| 5 | `20261208200000_audit2_mark_dossier_events_sans_anon.sql` | `69dd145b1001` | `….rollback.sql` | `has_function_privilege('anon', 'public.mark_copilot_parcel_dossier_events_read(uuid)', 'EXECUTE') = false` |
+| 6.1 | `20261208180000_deals1_marchand_deals.sql` | `cb1186b0b054` | `….rollback.sql` | table `public.marchand_deals` présente (vide au 10/12/2026) ; `VITE_DEALS_EN_BASE` reste éteint (décision d'Albé, n° 17 étape 6.5) |
+
+Pour ces trois fichiers, l'empreinte est celle du fichier **avant** l'ajout des 3 lignes de marquage (MENAGE-1B ; fichiers
+identiques à ceux de `902f1478`, MEP-18) : `git show 902f1478:supabase/migrations_a_decider/<fichier> | sha256sum`.
+
+## Mise en production n° 18 et MENAGE-1 — 10/12/2026 (éditeur SQL)
+
+| Étape | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (10/12/2026, lecture seule) |
+|---|---|---|---|---|
+| MEP-18, 5 | `20261209120000_bd1_mission_module_attendre.sql` | `071e4c91a4ac` | `….rollback.sql` | fonction `public.mission_module_attendre(uuid, text)` présente ; EXECUTE : `service_role` oui, `anon` et `authenticated` non ; 0 module en `attente_utilisateur` au moment de l'application |
+| MENAGE-1 | `20261209090000_menage1_packs_jetons_2026_12_b.sql` | `f6875071adbc` | `….rollback.sql` | 4 packs actifs en `2026-12-b`, jetons et prix inchangés (200/20,00 ; 1000/95,00 ; 2500/225,00 ; 5000/425,00) ; 6 anciens packs sans version, inchangés |
+| MENAGE-1 | `20261209090100_menage1_devis_novembre_expires.sql` | `065dcba10636` | `….rollback.sql` | 0 devis de novembre ouvert ; 5 missions `annulee` avec le texte MENAGE-1, 0 jeton ; 5 événements `devis → annulee` ; contrôle financier inchangé (1 219 transactions, 15 705 jetons, 605 réservations) |
+
+Empreintes : `git show 902f1478:supabase/migrations_a_decider/<fichier> | sha256sum` (bd1) et
+`git show 34deb531:supabase/migrations_a_decider/<fichier> | sha256sum` (MENAGE-1), fichiers avant marquage.
+
+**Incident d'encodage (MENAGE-1, devis)** : le fichier avait été copié par `git show … | Set-Clipboard`, qui fait passer
+le texte par l'encodage de la console Windows. Le texte de clôture a donc été écrit mal encodé (« expir├® »). Corrigé
+le 10/12/2026 par un `update` de `agent_missions.erreur` (5 lignes) ; les 5 lignes de `job_evenements` gardent le texte
+mal encodé (l'historique est protégé par `_job_evenements_figer`, sans conséquence fonctionnelle).
+**Règle** : copier un fichier SQL vers le presse-papiers TOUJOURS par
+`Get-Content -Raw -Encoding UTF8 <fichier> | Set-Clipboard`, jamais par `git show … | Set-Clipboard`.
+
+## Maquette 3D — 11/12/2026 (éditeur SQL, hors plan de mise en production)
+
+| Étape | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (11/12/2026, lecture seule) |
+|---|---|---|---|---|
+| MAQUETTE-EXPORT | `20261211120000_maquettes_bucket.sql` | `3854bc1fe21c` | `….rollback.sql` | bucket `maquettes` privé, 104 857 600 octets, `model/gltf-binary` et `application/json` ; 3 politiques `maquettes_delete/insert/select_proprietaire` sur `storage.objects` ; bucket `visites` inchangé (public, 20 Mo, json/jpeg/png/webp) |
+| MAQUETTE-SAUVEGARDE | `20261211140000_maquettes_3d_amenagement.sql` | `dd95756c81d6` | `….rollback.sql` | table `public.maquettes_3d` présente, RLS active, 4 politiques propriétaire, `anon` sans droit, contrainte unique `(user_id, cle)` |
+
+Empreintes : `sha256sum` des fichiers du 11/12/2026 avant l'ajout des 3 lignes de marquage. Le bucket a été appliqué par
+l'outil SQL de Supabase (MCP `execute_sql`, même contenu que le fichier), la table par Albé dans l'éditeur SQL.
+
+## Tarifs modifiables depuis l'administration — 11/12/2026 (éditeur SQL, Albé)
+
+| Étape | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (11/12/2026, lecture seule) |
+|---|---|---|---|---|
+| TARIFS-ADMIN | `20261211145000_tarifs_admin.sql` | `721bba5926bd` | `….rollback.sql` | table `billing_grille_journal`, fonction `billing_publier_grille(text, text, jsonb, text, uuid, jsonb)` présentes ; contrainte `billing_catalogue_genre_check` avec `abonnement` et `parametre` |
+| GRILLE-2026-12-c | `20261211150000_grille_2026_12_c_film_149.sql` | `d40b844ea072` | `….rollback.sql` | version `2026-12-c` ACTIVE, empreinte `a52c885a` (= code), 63 lignes dont 12 abonnements / paramètres, créée le 11/12/2026 à 13 h 14 ; 2026-12-a et 2026-12-b inactives |
+
+Fonctions déployées le 11/12/2026 (13 h 14 – 14 h 15) : admin-tarifs-v1, copilot-chat, commande-image-v1, facade-ai-render,
+studio-ai, export-report-v1, rendu-travaux-v1, stream-estate-ingest-v1. `stripe-webhook` NON déployée (jamais déployée en
+production ; Stripe pas branché) — son `deno.json` vide a été remplacé par `{}`. Désormais, une grille publiée depuis
+Administration › Tarifs n'a PAS de fichier de migration : elle est tracée dans `billing_grille_journal`.
+
+## Migrations à décider, pas encore appliquées (pour mémoire, ne pas marquer)
+- `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : alimentation de
+  `insee_socioeco_communes.evolution_population_5y` ; pas encore faite au 10/12/2026 (34 930 lignes, 0 renseignée).
+- À inscrire ici, avec leur preuve, le jour où elles sont appliquées.
+
+## Option écartée : déplacer les fichiers vers `supabase/migrations/`
+- **Risque principal** : un fichier rangé dans `supabase/migrations/` sans ligne dans `schema_migrations` est
+  considéré comme « à appliquer » par `db push` ou par une branche Supabase : il serait **rejoué**. Rejouer
+  `mc3` échouerait au mieux (gel des grilles), rejouer `audit1_index_doublons` serait sans effet, mais rejouer
+  `integ14_revoquer_truncate` ou `securite1` dans un autre ordre que celui du plan peut laisser un état différent.
+- Pour le rendre sûr, il faudrait aussi insérer une ligne par fichier dans `supabase_migrations.schema_migrations`
+  (écriture en base, sur une table de l'outillage) : décision à part, et elle ne règlerait pas les 82 autres écarts.
+- Le déplacement casserait aussi des tests existants : `grille-2026-12-b.test.ts` exige qu'**aucun** fichier `mc3` ne
+  soit dans `supabase/migrations/`, `catalogue-table.test.ts` exige qu'aucun fichier de `supabase/migrations/` ne
+  cite la grille active (`'2026-12-b'`), et ces deux tests lisent `mc3` à son chemin actuel ; trois autres tests
+  (`securiteP0`, `siteChaine2`, `modificationSolde`) refusent tout fichier `rollback` dans `supabase/migrations/`.

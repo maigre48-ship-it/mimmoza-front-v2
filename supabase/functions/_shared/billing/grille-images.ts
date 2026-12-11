@@ -16,7 +16,7 @@
 // =============================================================================
 
 // GRILLE-UNIQUE-1 § 7 (raccord PARCOURS-INTEGRATION-5) : 2026-12-g FIGÉE sur les packs de 2026-12-b, comme 2026-12-c et 2026-12-f.
-import { PACKS_MISSION_2026_12_B, empreinteCatalogue, type GrilleMission, type ModuleMission } from './catalogue.ts';
+import { ACTES_2026_12_B, PACKS_MISSION_2026_12_B, empreinteCatalogue, type GrilleMission, type ModuleMission } from './catalogue.ts';
 import { modulesGrilleM07 } from './grille-m07.ts';
 
 export const VERSION_GRILLE_IMAGES = '2026-12-g';
@@ -29,7 +29,8 @@ export function modulesGrilleImages(base: readonly ModuleMission[] = modulesGril
 
 let memo: GrilleMission | null = null;
 export function grilleImages(): GrilleMission {
-  memo ??= { version: VERSION_GRILLE_IMAGES, modules: modulesGrilleImages(), packs: PACKS_MISSION_2026_12_B };
+  // PARCOURS-INTEGRATION-7 : actes de 2026-12-b, sans abonnements ni paramètres (TARIFS-ADMIN) : contenu et empreinte figés.
+  memo ??= { version: VERSION_GRILLE_IMAGES, modules: modulesGrilleImages(), packs: PACKS_MISSION_2026_12_B, actes: ACTES_2026_12_B, abonnements: [], parametres: [] };
   return memo;
 }
 

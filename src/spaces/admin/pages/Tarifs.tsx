@@ -5,11 +5,15 @@
 // contradictoire (packs à 0,04 €/jeton, formules Promoteur/Réhabilitation à
 // 149/299 €). La grille vit désormais dans le code, à un seul endroit :
 //   src/lib/billing/grille.ts
-// Cette page l'affiche en lecture seule, avec le €/jeton et la marge estimée.
-// Pour changer un prix : modifier grille.ts, puis déployer.
+// Cette page l'affiche, avec le €/jeton et la marge estimée.
+// TARIFS-ADMIN (11/12/2026) : TOUT le catalogue se modifie ICI (bloc « Tarifs modifiables », nouvelle grille publiée
+// en base) : prix, libellés, statuts, formules, Studio, API, packs de jetons, mission à la carte, actions IA, remises.
+// Les tableaux ci-dessous en sont l'aperçu en lecture seule.
 // ──────────────────────────────────────────────────────────────────────────────
 
 import { BadgeEuro, Coins, Info } from "lucide-react";
+
+import PrixModifiables from "./tarifs/PrixModifiables";
 
 import {
   FORMULES,
@@ -48,13 +52,15 @@ export default function AdminTarifsPage() {
         </div>
         <h1 className="text-3xl font-semibold tracking-tight text-slate-950">Grille tarifaire</h1>
         <p className="mt-1.5 text-sm text-slate-500">
-          Lecture seule. Source unique :{" "}
+          Tous les tarifs se modifient dans le bloc ci-dessous ; les tableaux suivants en sont l'aperçu. Textes des cartes :{" "}
           <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[12px]">src/lib/billing/grille.ts</code>
           {" "}— affichée sur <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[12px]">/tarifs</code> et{" "}
           <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[12px]">/abonnement</code>. 1 jeton ={" "}
           {fmt(JETON_VALEUR_EUR, 2)} HT.
         </p>
       </div>
+
+      <PrixModifiables />
 
       <div className="rounded-[32px] border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="mb-4 text-lg font-semibold text-slate-900">Formules</h2>

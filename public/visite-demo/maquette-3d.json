@@ -1,0 +1,1052 @@
+{
+ "format": "mimmozia.maquette-3d",
+ "version": 1,
+ "titre": "Maison R+1 · démonstration",
+ "niveaux": [
+  {
+   "niveau": 0,
+   "libelle": "Rez-de-chaussée",
+   "altitude_m": 0,
+   "hauteur_m": 2.5
+  },
+  {
+   "niveau": 1,
+   "libelle": "Étage",
+   "altitude_m": 2.75,
+   "hauteur_m": 2.5
+  }
+ ],
+ "pieces": [
+  {
+   "id": "sejour",
+   "titre": "Séjour",
+   "fonction": "sejour",
+   "niveau": 0,
+   "polygone_m": [
+    [
+     4,
+     0
+    ],
+    [
+     10,
+     0
+    ],
+    [
+     10,
+     5
+    ],
+    [
+     4,
+     5
+    ]
+   ]
+  },
+  {
+   "id": "cuisine",
+   "titre": "Cuisine ouverte",
+   "fonction": "cuisine",
+   "niveau": 0,
+   "polygone_m": [
+    [
+     4,
+     5
+    ],
+    [
+     10,
+     5
+    ],
+    [
+     10,
+     8
+    ],
+    [
+     4,
+     8
+    ]
+   ]
+  },
+  {
+   "id": "entree",
+   "titre": "Entrée et escalier",
+   "fonction": "entree",
+   "niveau": 0,
+   "polygone_m": [
+    [
+     0,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     4,
+     8
+    ],
+    [
+     0,
+     8
+    ]
+   ]
+  },
+  {
+   "id": "wc",
+   "titre": "WC",
+   "fonction": "wc",
+   "niveau": 0,
+   "polygone_m": [
+    [
+     0,
+     0
+    ],
+    [
+     1.4,
+     0
+    ],
+    [
+     1.4,
+     3
+    ],
+    [
+     0,
+     3
+    ]
+   ]
+  },
+  {
+   "id": "bureau",
+   "titre": "Bureau",
+   "fonction": "bureau",
+   "niveau": 0,
+   "polygone_m": [
+    [
+     1.4,
+     0
+    ],
+    [
+     4,
+     0
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     1.4,
+     3
+    ]
+   ]
+  },
+  {
+   "id": "terrasse",
+   "titre": "Terrasse",
+   "fonction": "terrasse",
+   "niveau": 0,
+   "polygone_m": [
+    [
+     4,
+     -2.5
+    ],
+    [
+     10,
+     -2.5
+    ],
+    [
+     10,
+     0
+    ],
+    [
+     4,
+     0
+    ]
+   ]
+  },
+  {
+   "id": "ch3",
+   "titre": "Chambre 3",
+   "fonction": "chambre",
+   "niveau": 1,
+   "polygone_m": [
+    [
+     0,
+     0
+    ],
+    [
+     4,
+     0
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     0,
+     3
+    ]
+   ]
+  },
+  {
+   "id": "dressing",
+   "titre": "Dressing",
+   "fonction": "dressing",
+   "niveau": 1,
+   "polygone_m": [
+    [
+     0,
+     3
+    ],
+    [
+     1.8,
+     3
+    ],
+    [
+     1.8,
+     5.5
+    ],
+    [
+     0,
+     5.5
+    ]
+   ]
+  },
+  {
+   "id": "sde",
+   "titre": "Salle d'eau",
+   "fonction": "salle d'eau",
+   "niveau": 1,
+   "polygone_m": [
+    [
+     0,
+     5.5
+    ],
+    [
+     1.8,
+     5.5
+    ],
+    [
+     1.8,
+     8
+    ],
+    [
+     0,
+     8
+    ]
+   ]
+  },
+  {
+   "id": "palier",
+   "titre": "Palier",
+   "fonction": "degagement",
+   "niveau": 1,
+   "polygone_m": [
+    [
+     1.8,
+     3
+    ],
+    [
+     4,
+     3
+    ],
+    [
+     4,
+     8
+    ],
+    [
+     1.8,
+     8
+    ]
+   ]
+  },
+  {
+   "id": "couloir",
+   "titre": "Couloir",
+   "fonction": "degagement",
+   "niveau": 1,
+   "polygone_m": [
+    [
+     4,
+     3
+    ],
+    [
+     6.5,
+     3
+    ],
+    [
+     6.5,
+     4
+    ],
+    [
+     4,
+     4
+    ]
+   ]
+  },
+  {
+   "id": "sdb",
+   "titre": "Salle de bains",
+   "fonction": "salle de bains",
+   "niveau": 1,
+   "polygone_m": [
+    [
+     4,
+     0
+    ],
+    [
+     6.5,
+     0
+    ],
+    [
+     6.5,
+     3
+    ],
+    [
+     4,
+     3
+    ]
+   ]
+  },
+  {
+   "id": "ch2",
+   "titre": "Chambre 2",
+   "fonction": "chambre",
+   "niveau": 1,
+   "polygone_m": [
+    [
+     6.5,
+     0
+    ],
+    [
+     10,
+     0
+    ],
+    [
+     10,
+     4
+    ],
+    [
+     6.5,
+     4
+    ]
+   ]
+  },
+  {
+   "id": "parentale",
+   "titre": "Chambre parentale",
+   "fonction": "chambre",
+   "niveau": 1,
+   "polygone_m": [
+    [
+     4,
+     4
+    ],
+    [
+     10,
+     4
+    ],
+    [
+     10,
+     8
+    ],
+    [
+     4,
+     8
+    ]
+   ]
+  },
+  {
+   "id": "balcon",
+   "titre": "Balcon",
+   "fonction": "balcon",
+   "niveau": 1,
+   "polygone_m": [
+    [
+     6,
+     8
+    ],
+    [
+     9.5,
+     8
+    ],
+    [
+     9.5,
+     9.4
+    ],
+    [
+     6,
+     9.4
+    ]
+   ]
+  }
+ ],
+ "ouvertures": [
+  {
+   "niveau": 0,
+   "type": "porte",
+   "a": [
+    1,
+    8
+   ],
+   "b": [
+    2,
+    8
+   ]
+  },
+  {
+   "niveau": 0,
+   "type": "porte",
+   "a": [
+    4,
+    3.3
+   ],
+   "b": [
+    4,
+    4.7
+   ]
+  },
+  {
+   "niveau": 0,
+   "type": "porte",
+   "a": [
+    5,
+    5
+   ],
+   "b": [
+    8,
+    5
+   ]
+  },
+  {
+   "niveau": 0,
+   "type": "porte",
+   "a": [
+    0.4,
+    3
+   ],
+   "b": [
+    1.1,
+    3
+   ]
+  },
+  {
+   "niveau": 0,
+   "type": "porte",
+   "a": [
+    2.0,
+    3
+   ],
+   "b": [
+    2.8,
+    3
+   ]
+  },
+  {
+   "niveau": 0,
+   "type": "baie",
+   "a": [
+    5,
+    0
+   ],
+   "b": [
+    9,
+    0
+   ]
+  },
+  {
+   "niveau": 0,
+   "type": "fenetre",
+   "a": [
+    10,
+    1.5
+   ],
+   "b": [
+    10,
+    3.5
+   ]
+  },
+  {
+   "niveau": 0,
+   "type": "fenetre",
+   "a": [
+    10,
+    6
+   ],
+   "b": [
+    10,
+    7.5
+   ]
+  },
+  {
+   "niveau": 0,
+   "type": "fenetre",
+   "a": [
+    6,
+    8
+   ],
+   "b": [
+    8,
+    8
+   ]
+  },
+  {
+   "niveau": 0,
+   "type": "fenetre",
+   "a": [
+    2,
+    0
+   ],
+   "b": [
+    3.4,
+    0
+   ]
+  },
+  {
+   "niveau": 0,
+   "type": "fenetre",
+   "a": [
+    0,
+    1
+   ],
+   "b": [
+    0,
+    1.6
+   ]
+  },
+  {
+   "niveau": 0,
+   "type": "fenetre",
+   "a": [
+    0,
+    5
+   ],
+   "b": [
+    0,
+    6.5
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "porte",
+   "a": [
+    2.4,
+    3
+   ],
+   "b": [
+    3.2,
+    3
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "porte",
+   "a": [
+    1.8,
+    3.6
+   ],
+   "b": [
+    1.8,
+    4.4
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "porte",
+   "a": [
+    1.8,
+    6
+   ],
+   "b": [
+    1.8,
+    6.8
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "porte",
+   "a": [
+    4,
+    3.1
+   ],
+   "b": [
+    4,
+    3.9
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "porte",
+   "a": [
+    4.6,
+    3
+   ],
+   "b": [
+    5.4,
+    3
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "porte",
+   "a": [
+    6.5,
+    3.1
+   ],
+   "b": [
+    6.5,
+    3.9
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "porte",
+   "a": [
+    4,
+    4.5
+   ],
+   "b": [
+    4,
+    5.3
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "fenetre",
+   "a": [
+    1,
+    0
+   ],
+   "b": [
+    3,
+    0
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "fenetre",
+   "a": [
+    0,
+    0.8
+   ],
+   "b": [
+    0,
+    2.2
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "fenetre",
+   "a": [
+    4.8,
+    0
+   ],
+   "b": [
+    5.7,
+    0
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "fenetre",
+   "a": [
+    7.2,
+    0
+   ],
+   "b": [
+    9.2,
+    0
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "fenetre",
+   "a": [
+    10,
+    1
+   ],
+   "b": [
+    10,
+    3
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "fenetre",
+   "a": [
+    10,
+    5
+   ],
+   "b": [
+    10,
+    7
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "baie",
+   "a": [
+    6.5,
+    8
+   ],
+   "b": [
+    9,
+    8
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "fenetre",
+   "a": [
+    0,
+    6
+   ],
+   "b": [
+    0,
+    7
+   ]
+  },
+  {
+   "niveau": 1,
+   "type": "fenetre",
+   "a": [
+    2.4,
+    8
+   ],
+   "b": [
+    3.4,
+    8
+   ]
+  }
+ ],
+ "escaliers": [
+  {
+   "niveau": 0,
+   "polygone_m": [
+    [
+     2.8,
+     3.4
+    ],
+    [
+     3.8,
+     3.4
+    ],
+    [
+     3.8,
+     7.4
+    ],
+    [
+     2.8,
+     7.4
+    ]
+   ],
+   "montee": [
+    0,
+    1
+   ]
+  }
+ ],
+ "meubles": [
+  {
+   "id": "demo-1",
+   "catalogue": "meuble-tv",
+   "niveau": 0,
+   "x": 4.3,
+   "y": 1.6,
+   "rotation_deg": 90
+  },
+  {
+   "id": "demo-2",
+   "catalogue": "canape-3p",
+   "niveau": 0,
+   "x": 8.55,
+   "y": 2.2,
+   "rotation_deg": 270
+  },
+  {
+   "id": "demo-3",
+   "catalogue": "table-basse",
+   "niveau": 0,
+   "x": 6.7,
+   "y": 2.2,
+   "rotation_deg": 90
+  },
+  {
+   "id": "demo-4",
+   "catalogue": "tapis-salon",
+   "niveau": 0,
+   "x": 6.8,
+   "y": 2.2,
+   "rotation_deg": 90
+  },
+  {
+   "id": "demo-5",
+   "catalogue": "fauteuil",
+   "niveau": 0,
+   "x": 6.7,
+   "y": 4.2,
+   "rotation_deg": 180
+  },
+  {
+   "id": "demo-6",
+   "catalogue": "plante-grande",
+   "niveau": 0,
+   "x": 9.55,
+   "y": 4.55,
+   "rotation_deg": 0
+  },
+  {
+   "id": "demo-7",
+   "catalogue": "lampadaire",
+   "niveau": 0,
+   "x": 9.6,
+   "y": 0.5,
+   "rotation_deg": 0
+  },
+  {
+   "id": "demo-8",
+   "catalogue": "cuisine-240",
+   "niveau": 0,
+   "x": 8.6,
+   "y": 7.58,
+   "rotation_deg": 180
+  },
+  {
+   "id": "demo-9",
+   "catalogue": "refrigerateur",
+   "niveau": 0,
+   "x": 6.95,
+   "y": 7.55,
+   "rotation_deg": 180
+  },
+  {
+   "id": "demo-10",
+   "catalogue": "ilot",
+   "niveau": 0,
+   "x": 8.4,
+   "y": 6.1,
+   "rotation_deg": 0
+  },
+  {
+   "id": "demo-11",
+   "catalogue": "table-repas-4",
+   "niveau": 0,
+   "x": 5.4,
+   "y": 6.5,
+   "rotation_deg": 90
+  },
+  {
+   "id": "demo-12",
+   "catalogue": "commode",
+   "niveau": 0,
+   "x": 0.35,
+   "y": 4.6,
+   "rotation_deg": 90
+  },
+  {
+   "id": "demo-13",
+   "catalogue": "plante-petite",
+   "niveau": 0,
+   "x": 0.5,
+   "y": 7.45,
+   "rotation_deg": 0
+  },
+  {
+   "id": "demo-14",
+   "catalogue": "bureau",
+   "niveau": 0,
+   "x": 2.7,
+   "y": 0.55,
+   "rotation_deg": 180
+  },
+  {
+   "id": "demo-15",
+   "catalogue": "bibliotheque",
+   "niveau": 0,
+   "x": 3.7,
+   "y": 1.7,
+   "rotation_deg": 270
+  },
+  {
+   "id": "demo-16",
+   "catalogue": "wc",
+   "niveau": 0,
+   "x": 0.7,
+   "y": 0.45,
+   "rotation_deg": 180
+  },
+  {
+   "id": "demo-17",
+   "catalogue": "table-repas-4",
+   "niveau": 0,
+   "x": 7,
+   "y": -1.3,
+   "rotation_deg": 0
+  },
+  {
+   "id": "demo-18",
+   "catalogue": "plante-grande",
+   "niveau": 0,
+   "x": 9.5,
+   "y": -2.1,
+   "rotation_deg": 0
+  },
+  {
+   "id": "demo-19",
+   "catalogue": "fauteuil",
+   "niveau": 0,
+   "x": 4.9,
+   "y": -1.2,
+   "rotation_deg": 90
+  },
+  {
+   "id": "demo-20",
+   "catalogue": "lit-160",
+   "niveau": 1,
+   "x": 7.5,
+   "y": 5.1,
+   "rotation_deg": 180
+  },
+  {
+   "id": "demo-21",
+   "catalogue": "chevet",
+   "niveau": 1,
+   "x": 6.45,
+   "y": 4.3,
+   "rotation_deg": 180
+  },
+  {
+   "id": "demo-22",
+   "catalogue": "chevet",
+   "niveau": 1,
+   "x": 8.55,
+   "y": 4.3,
+   "rotation_deg": 180
+  },
+  {
+   "id": "demo-23",
+   "catalogue": "armoire-160",
+   "niveau": 1,
+   "x": 4.42,
+   "y": 6.9,
+   "rotation_deg": 90
+  },
+  {
+   "id": "demo-24",
+   "catalogue": "commode",
+   "niveau": 1,
+   "x": 9.7,
+   "y": 7.3,
+   "rotation_deg": 270
+  },
+  {
+   "id": "demo-25",
+   "catalogue": "lit-140",
+   "niveau": 1,
+   "x": 7.5,
+   "y": 1.5,
+   "rotation_deg": 90
+  },
+  {
+   "id": "demo-26",
+   "catalogue": "armoire-100",
+   "niveau": 1,
+   "x": 9.62,
+   "y": 3.3,
+   "rotation_deg": 270
+  },
+  {
+   "id": "demo-27",
+   "catalogue": "lit-90",
+   "niveau": 1,
+   "x": 0.55,
+   "y": 2.0,
+   "rotation_deg": 0
+  },
+  {
+   "id": "demo-28",
+   "catalogue": "bureau",
+   "niveau": 1,
+   "x": 2.9,
+   "y": 0.45,
+   "rotation_deg": 180
+  },
+  {
+   "id": "demo-29",
+   "catalogue": "baignoire",
+   "niveau": 1,
+   "x": 4.5,
+   "y": 1.2,
+   "rotation_deg": 0
+  },
+  {
+   "id": "demo-30",
+   "catalogue": "vasque",
+   "niveau": 1,
+   "x": 6.2,
+   "y": 2.4,
+   "rotation_deg": 270
+  },
+  {
+   "id": "demo-31",
+   "catalogue": "wc",
+   "niveau": 1,
+   "x": 6.15,
+   "y": 0.6,
+   "rotation_deg": 270
+  },
+  {
+   "id": "demo-32",
+   "catalogue": "douche",
+   "niveau": 1,
+   "x": 0.55,
+   "y": 7.3,
+   "rotation_deg": 0
+  },
+  {
+   "id": "demo-33",
+   "catalogue": "vasque",
+   "niveau": 1,
+   "x": 0.36,
+   "y": 6.1,
+   "rotation_deg": 90
+  },
+  {
+   "id": "demo-34",
+   "catalogue": "armoire-100",
+   "niveau": 1,
+   "x": 0.42,
+   "y": 4.25,
+   "rotation_deg": 90
+  },
+  {
+   "id": "demo-35",
+   "catalogue": "plante-petite",
+   "niveau": 1,
+   "x": 3.6,
+   "y": 7.6,
+   "rotation_deg": 0
+  },
+  {
+   "id": "demo-36",
+   "catalogue": "chaise",
+   "niveau": 1,
+   "x": 6.8,
+   "y": 8.7,
+   "rotation_deg": 90
+  },
+  {
+   "id": "demo-37",
+   "catalogue": "chaise",
+   "niveau": 1,
+   "x": 8.6,
+   "y": 8.7,
+   "rotation_deg": 270
+  },
+  {
+   "id": "demo-38",
+   "catalogue": "plante-petite",
+   "niveau": 1,
+   "x": 9.1,
+   "y": 9.05,
+   "rotation_deg": 0
+  }
+ ]
+}

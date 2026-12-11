@@ -18,10 +18,12 @@ const lire = (c: string) => readFileSync(racine + c, 'utf8');
 const RETOUR_B = 'supabase/migrations_a_decider/20261207120000_mc3_grille_2026_12_b_rollback.sql';
 const T0 = Date.UTC(2026, 11, 7, 12, 0, 0);
 /** Grille 2026-12-b ACTIVE (correctif d'ouverture appliqué) : les tests de l'état fermé sont alors sautés, ceux de l'état ouvert tournent. */
-const OUVERT = (VERSION_GRILLE as string) === VERSION_GRILLE_B;
+// Grille 2026-12-c (11/12/2026) : « ouvert » = 2026-12-b ou une grille postérieure (comparaison AAAA-MM-lettre).
+const OUVERT = (VERSION_GRILLE as string) >= VERSION_GRILLE_B;
+const EXACTEMENT_B = { skip: (VERSION_GRILLE as string) === VERSION_GRILLE_B ? false : 'grille active postérieure à 2026-12-b' };
 const FERME = { skip: OUVERT ? 'grille 2026-12-b active' : false };
 const SI_OUVERT = { skip: OUVERT ? false : 'grille 2026-12-b pas encore active (décision d’Albé)' };
-const catB = () => { const g = grilleB(); return { modules: g.modules, packs: g.packs, version: g.version }; };
+const catB = () => { const g = grilleB(); return { modules: g.modules, packs: g.packs, version: g.version, actes: g.actes, abonnements: g.abonnements, parametres: g.parametres }; };
 
 test('grille active INCHANGÉE : 2026-12-a, empreinte 0a393c07, M17 et M18 « bientôt » (rien ne change pour l’utilisateur)', FERME, () => {
   assert.equal(VERSION_GRILLE, '2026-12-a');
@@ -32,7 +34,7 @@ test('grille active INCHANGÉE : 2026-12-a, empreinte 0a393c07, M17 et M18 « bi
   assert.equal(moduleMission('M18')!.statutOffre, 'bientot');
 });
 
-test('APRÈS OUVERTURE : la grille active EST la grille 2026-12-b (même empreinte que la migration)', SI_OUVERT, () => {
+test('APRÈS OUVERTURE : la grille active EST la grille 2026-12-b (même empreinte que la migration)', EXACTEMENT_B, () => {
   assert.equal(empreinteCatalogue(), empreinteCatalogue(grilleB()));
   assert.equal(catalogueEnSql(), catalogueEnSql(grilleB()));
   assert.equal(moduleMission('M17')!.statutOffre, 'disponible');

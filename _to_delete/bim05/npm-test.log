@@ -1,0 +1,3117 @@
+
+> mimmoza-front-v2@0.0.0 test
+> node scripts/lancer-tests.mjs
+
+Tests vitest ignorés (vitest non installé) : 3
+   - src/spaces/copilot/studio3d/intentionPrevisualisation.test.ts
+   - src/spaces/marchand/scoring/sourcingSmartScore.engine.test.ts
+   - src/spaces/promoteur/shared/ouvrirStudio3D.test.ts
+Tests node --test : 176 fichiers
+
+TAP version 13
+# Subtest: production : aucune Basic Auth demandée
+ok 1 - production : aucune Basic Auth demandée
+  ---
+  duration_ms: 34.866215
+  type: 'test'
+  ...
+# Subtest: preview : 401 sans identifiants, accès avec les bons
+ok 2 - preview : 401 sans identifiants, accès avec les bons
+  ---
+  duration_ms: 5.393712
+  type: 'test'
+  ...
+# Subtest: hors production sans VERCEL_ENV : reste protégé
+ok 3 - hors production sans VERCEL_ENV : reste protégé
+  ---
+  duration_ms: 1.811631
+  type: 'test'
+  ...
+# Subtest: preview : Authorization malformé → 401 sans exception
+ok 4 - preview : Authorization malformé → 401 sans exception
+  ---
+  duration_ms: 6.867052
+  type: 'test'
+  ...
+# Subtest: App.tsx — pages chargées à la demande
+    # Subtest: déclare un nombre plausible de pages différées
+    ok 1 - déclare un nombre plausible de pages différées
+      ---
+      duration_ms: 1.832196
+      type: 'test'
+      ...
+    # Subtest: chaque import dynamique pointe vers un fichier existant qui exporte le composant
+    ok 2 - chaque import dynamique pointe vers un fichier existant qui exporte le composant
+      ---
+      duration_ms: 3929.356604
+      type: 'test'
+      ...
+    # Subtest: chaque page différée est utilisée dans une route (pas de déclaration morte)
+    ok 3 - chaque page différée est utilisée dans une route (pas de déclaration morte)
+      ---
+      duration_ms: 12.495908
+      type: 'test'
+      ...
+    # Subtest: la page d'entrée « / » est le seul import statique de page
+    ok 4 - la page d'entrée « / » est le seul import statique de page
+      ---
+      duration_ms: 1.486948
+      type: 'test'
+      ...
+    1..4
+ok 5 - App.tsx — pages chargées à la demande
+  ---
+  duration_ms: 3948.717745
+  type: 'suite'
+  ...
+# Subtest: un message français déjà rédigé est conservé
+ok 6 - un message français déjà rédigé est conservé
+  ---
+  duration_ms: 4.16666
+  type: 'test'
+  ...
+# Subtest: les messages techniques sont remplacés par le repli
+ok 7 - les messages techniques sont remplacés par le repli
+  ---
+  duration_ms: 3.639805
+  type: 'test'
+  ...
+# Subtest: une cause connue précise le repli
+ok 8 - une cause connue précise le repli
+  ---
+  duration_ms: 0.793424
+  type: 'test'
+  ...
+# Subtest: valeurs non erreurs
+ok 9 - valeurs non erreurs
+  ---
+  duration_ms: 0.499713
+  type: 'test'
+  ...
+# Subtest: API (a) : chaque formule payante vend ses crédits au moins 1,60 € / 1 000, en mensuel comme en annuel
+ok 10 - API (a) : chaque formule payante vend ses crédits au moins 1,60 € / 1 000, en mensuel comme en annuel
+  ---
+  duration_ms: 3.311449
+  type: 'test'
+  ...
+# Subtest: API (a) : la recharge prépayée coûte plus cher au crédit que le forfait mensuel de la même formule
+ok 11 - API (a) : la recharge prépayée coûte plus cher au crédit que le forfait mensuel de la même formule
+  ---
+  duration_ms: 0.303289
+  type: 'test'
+  ...
+# Subtest: API (a) : chiffres des formules conformes au contrat
+ok 12 - API (a) : chiffres des formules conformes au contrat
+  ---
+  duration_ms: 1.835241
+  type: 'test'
+  ...
+# Subtest: API (b) : l'essai est gratuit, sans recharge, 500 crédits uniques valables 30 jours
+ok 13 - API (b) : l'essai est gratuit, sans recharge, 500 crédits uniques valables 30 jours
+  ---
+  duration_ms: 0.453575
+  type: 'test'
+  ...
+# Subtest: API : aucun avantage promis qui n'existe pas (SLA, webhooks, liste d'IP, journaux en temps réel)
+ok 14 - API : aucun avantage promis qui n'existe pas (SLA, webhooks, liste d'IP, journaux en temps réel)
+  ---
+  duration_ms: 1.113204
+  type: 'test'
+  ...
+# Subtest: API : chaque endpoint « /v1/ » coûte au moins 1 crédit, chemins uniques
+ok 15 - API : chaque endpoint « /v1/ » coûte au moins 1 crédit, chemins uniques
+  ---
+  duration_ms: 0.662975
+  type: 'test'
+  ...
+# Subtest: API (c) : la table des coûts du front est identique à celle de la passerelle
+ok 16 - API (c) : la table des coûts du front est identique à celle de la passerelle
+  ---
+  duration_ms: 27.95591
+  type: 'test'
+  ...
+# Subtest: API : aucun appel vendu à perte, marge brute ≥ 80 % au prix le plus bas (Scale annuel)
+ok 17 - API : aucun appel vendu à perte, marge brute ≥ 80 % au prix le plus bas (Scale annuel)
+  ---
+  duration_ms: 1.091302
+  type: 'test'
+  ...
+# Subtest: grille : seules Découverte, Indépendant et Pro sont proposées
+ok 18 - grille : seules Découverte, Indépendant et Pro sont proposées
+  ---
+  duration_ms: 2.307112
+  type: 'test'
+  ...
+# Subtest: grille : aucune formule ne promet de crédits API inclus (l'API se souscrit à part)
+ok 19 - grille : aucune formule ne promet de crédits API inclus (l'API se souscrit à part)
+  ---
+  duration_ms: 0.528529
+  type: 'test'
+  ...
+# Subtest: ancien code proplus : traité comme Pro partout dans la grille
+ok 20 - ancien code proplus : traité comme Pro partout dans la grille
+  ---
+  duration_ms: 0.263583
+  type: 'test'
+  ...
+# Subtest: Studio 3D : la remise vise les abonnés Pro (ancien code proplus compris), pas les autres
+ok 21 - Studio 3D : la remise vise les abonnés Pro (ancien code proplus compris), pas les autres
+  ---
+  duration_ms: 0.173501
+  type: 'test'
+  ...
+# Subtest: formules vendues : Découverte, Indépendant, Pro
+ok 22 - formules vendues : Découverte, Indépendant, Pro
+  ---
+  duration_ms: 3.494016
+  type: 'test'
+  ...
+# Subtest: normaliserPlan : proplus (ex-« Équipe ») → pro, les autres inchangés
+ok 23 - normaliserPlan : proplus (ex-« Équipe ») → pro, les autres inchangés
+  ---
+  duration_ms: 0.536794
+  type: 'test'
+  ...
+# Subtest: proplus : mêmes droits que Pro, libellé « Pro »
+ok 24 - proplus : mêmes droits que Pro, libellé « Pro »
+  ---
+  duration_ms: 1.595599
+  type: 'test'
+  ...
+# Subtest: droits des formules vendues inchangés
+ok 25 - droits des formules vendues inchangés
+  ---
+  duration_ms: 0.785399
+  type: 'test'
+  ...
+# Subtest: Studio 3D : chaque offre reste bénéficiaire au pire cas, remises comprises
+ok 26 - Studio 3D : chaque offre reste bénéficiaire au pire cas, remises comprises
+  ---
+  duration_ms: 2.58917
+  type: 'test'
+  ...
+# Subtest: couchesIgn — URL des tuiles WMTS Géoplateforme
+    # Subtest: satellite : ORTHOIMAGERY.ORTHOPHOTOS, style normal, JPEG, PM
+    ok 1 - satellite : ORTHOIMAGERY.ORTHOPHOTOS, style normal, JPEG, PM
+      ---
+      duration_ms: 2.839006
+      type: 'test'
+      ...
+    # Subtest: cadastre : PARCELLAIRE_EXPRESS, style « PCI vecteur » encodé PCI%20vecteur, PNG
+    ok 2 - cadastre : PARCELLAIRE_EXPRESS, style « PCI vecteur » encodé PCI%20vecteur, PNG
+      ---
+      duration_ms: 0.623509
+      type: 'test'
+      ...
+    # Subtest: gabarits Leaflet {z} {x} {y} présents, aucune autre accolade, jamais wxs.ign.fr
+    ok 3 - gabarits Leaflet {z} {x} {y} présents, aucune autre accolade, jamais wxs.ign.fr
+      ---
+      duration_ms: 0.864049
+      type: 'test'
+      ...
+    # Subtest: même TILEMATRIXSET que le Plan IGN en production (homogène)
+    ok 4 - même TILEMATRIXSET que le Plan IGN en production (homogène)
+      ---
+      duration_ms: 0.237904
+      type: 'test'
+      ...
+    # Subtest: jeu de tuiles paramétrable (PM_0_19 si l’alias PM devait disparaître)
+    ok 5 - jeu de tuiles paramétrable (PM_0_19 si l’alias PM devait disparaître)
+      ---
+      duration_ms: 1.654356
+      type: 'test'
+      ...
+    1..5
+ok 27 - couchesIgn — URL des tuiles WMTS Géoplateforme
+  ---
+  duration_ms: 8.92041
+  type: 'suite'
+  ...
+# Subtest: couchesIgn — zooms, attribution, défauts
+    # Subtest: zooms natifs 19 et suréchantillonnage jusqu’à 21
+    ok 1 - zooms natifs 19 et suréchantillonnage jusqu’à 21
+      ---
+      duration_ms: 0.414561
+      type: 'test'
+      ...
+    # Subtest: attribution « © IGN – Géoplateforme »
+    ok 2 - attribution « © IGN – Géoplateforme »
+      ---
+      duration_ms: 0.400745
+      type: 'test'
+      ...
+    # Subtest: défauts : Satellite + Cadastre (parcelle), Plan sans cadastre (thématique), opacité 0.8
+    ok 3 - défauts : Satellite + Cadastre (parcelle), Plan sans cadastre (thématique), opacité 0.8
+      ---
+      duration_ms: 1.620672
+      type: 'test'
+      ...
+    1..3
+ok 28 - couchesIgn — zooms, attribution, défauts
+  ---
+  duration_ms: 3.308974
+  type: 'suite'
+  ...
+# Subtest: empriseParcelle — emprise
+    # Subtest: Polygon
+    ok 1 - Polygon
+      ---
+      duration_ms: 3.303163
+      type: 'test'
+      ...
+    # Subtest: MultiPolygon et GeometryCollection
+    ok 2 - MultiPolygon et GeometryCollection
+      ---
+      duration_ms: 1.486987
+      type: 'test'
+      ...
+    # Subtest: géométrie Lambert 93 (mètres), vide ou absente : null
+    ok 3 - géométrie Lambert 93 (mètres), vide ou absente : null
+      ---
+      duration_ms: 0.470438
+      type: 'test'
+      ...
+    # Subtest: union de plusieurs parcelles (sélection multiple), invalides ignorées
+    ok 4 - union de plusieurs parcelles (sélection multiple), invalides ignorées
+      ---
+      duration_ms: 0.655971
+      type: 'test'
+      ...
+    # Subtest: format Leaflet [[sud, ouest], [nord, est]]
+    ok 5 - format Leaflet [[sud, ouest], [nord, est]]
+      ---
+      duration_ms: 0.468564
+      type: 'test'
+      ...
+    1..5
+ok 29 - empriseParcelle — emprise
+  ---
+  duration_ms: 9.09849
+  type: 'suite'
+  ...
+# Subtest: empriseParcelle — recadrage
+    # Subtest: recadre seulement quand la parcelle cible change
+    ok 1 - recadre seulement quand la parcelle cible change
+      ---
+      duration_ms: 0.677814
+      type: 'test'
+      ...
+    # Subtest: clé de sélection stable (ordre, doublons et vides indifférents)
+    ok 2 - clé de sélection stable (ordre, doublons et vides indifférents)
+      ---
+      duration_ms: 0.71273
+      type: 'test'
+      ...
+    1..2
+ok 30 - empriseParcelle — recadrage
+  ---
+  duration_ms: 2.441559
+  type: 'suite'
+  ...
+# Subtest: empriseParcelle — features à surligner
+    # Subtest: sélection + extras hors zone chargée, dédoublonnés
+    ok 1 - sélection + extras hors zone chargée, dédoublonnés
+      ---
+      duration_ms: 1.927298
+      type: 'test'
+      ...
+    # Subtest: aucun identifiant : rien ; géométrie non WGS84 écartée
+    ok 2 - aucun identifiant : rien ; géométrie non WGS84 écartée
+      ---
+      duration_ms: 0.733981
+      type: 'test'
+      ...
+    1..2
+ok 31 - empriseParcelle — features à surligner
+  ---
+  duration_ms: 3.453068
+  type: 'suite'
+  ...
+# Subtest: preferencesCouches — persistance du choix
+    # Subtest: clé distincte par contexte (versionnée)
+    ok 1 - clé distincte par contexte (versionnée)
+      ---
+      duration_ms: 1.400422
+      type: 'test'
+      ...
+    # Subtest: sans rien de stocké : préférences par défaut du contexte
+    ok 2 - sans rien de stocké : préférences par défaut du contexte
+      ---
+      duration_ms: 1.167508
+      type: 'test'
+      ...
+    # Subtest: aller-retour écriture → lecture
+    ok 3 - aller-retour écriture → lecture
+      ---
+      duration_ms: 0.526184
+      type: 'test'
+      ...
+    # Subtest: JSON abîmé ou stockage qui lève : jamais d’exception, défauts
+    ok 4 - JSON abîmé ou stockage qui lève : jamais d’exception, défauts
+      ---
+      duration_ms: 0.665569
+      type: 'test'
+      ...
+    # Subtest: champs invalides remplacés un par un par le défaut
+    ok 5 - champs invalides remplacés un par un par le défaut
+      ---
+      duration_ms: 0.457543
+      type: 'test'
+      ...
+    # Subtest: opacité bornée [0.2 ; 1] et arrondie au pas de 0.05
+    ok 6 - opacité bornée [0.2 ; 1] et arrondie au pas de 0.05
+      ---
+      duration_ms: 0.239717
+      type: 'test'
+      ...
+    1..6
+ok 32 - preferencesCouches — persistance du choix
+  ---
+  duration_ms: 6.172116
+  type: 'suite'
+  ...
+# Subtest: preferencesCouches — repli Satellite → Plan
+    # Subtest: quelques tuiles manquantes ne déclenchent pas le repli
+    ok 1 - quelques tuiles manquantes ne déclenchent pas le repli
+      ---
+      duration_ms: 0.669196
+      type: 'test'
+      ...
+    # Subtest: panne dès 4 échecs majoritaires
+    ok 2 - panne dès 4 échecs majoritaires
+      ---
+      duration_ms: 0.531114
+      type: 'test'
+      ...
+    # Subtest: une fois en panne, l’état reste figé (pas de clignotement)
+    ok 3 - une fois en panne, l’état reste figé (pas de clignotement)
+      ---
+      duration_ms: 0.315161
+      type: 'test'
+      ...
+    # Subtest: fond effectif : plan si le satellite choisi est en panne
+    ok 4 - fond effectif : plan si le satellite choisi est en panne
+      ---
+      duration_ms: 0.672333
+      type: 'test'
+      ...
+    1..4
+ok 33 - preferencesCouches — repli Satellite → Plan
+  ---
+  duration_ms: 4.266667
+  type: 'suite'
+  ...
+# Subtest: route : ni query string, ni ancre, identifiants masqués
+ok 34 - route : ni query string, ni ancre, identifiants masqués
+  ---
+  duration_ms: 2.608226
+  type: 'test'
+  ...
+# Subtest: contexte : clés sensibles et valeurs complexes écartées, valeurs tronquées
+ok 35 - contexte : clés sensibles et valeurs complexes écartées, valeurs tronquées
+  ---
+  duration_ms: 1.995878
+  type: 'test'
+  ...
+# Subtest: bruit connu ignoré
+ok 36 - bruit connu ignoré
+  ---
+  duration_ms: 0.71283
+  type: 'test'
+  ...
+# Subtest: limiteur : dé-duplication par empreinte et plafond par minute
+ok 37 - limiteur : dé-duplication par empreinte et plafond par minute
+  ---
+  duration_ms: 0.375346
+  type: 'test'
+  ...
+# Subtest: échantillonnage
+ok 38 - échantillonnage
+  ---
+  duration_ms: 0.311083
+  type: 'test'
+  ...
+# Subtest: version : variable d’environnement, sinon hash du bundle
+ok 39 - version : variable d’environnement, sinon hash du bundle
+  ---
+  duration_ms: 0.5088
+  type: 'test'
+  ...
+# Subtest: empreinte : stable malgré identifiants, nombres et hash de build
+ok 40 - empreinte : stable malgré identifiants, nombres et hash de build
+  ---
+  duration_ms: 1.570236
+  type: 'test'
+  ...
+# Subtest: charge utile : bornée et sans donnée superflue
+ok 41 - charge utile : bornée et sans donnée superflue
+  ---
+  duration_ms: 1.042489
+  type: 'test'
+  ...
+# Subtest: decrireErreur : Error, chaîne, objet
+ok 42 - decrireErreur : Error, chaîne, objet
+  ---
+  duration_ms: 0.836957
+  type: 'test'
+  ...
+# [journal] client_errors indisponible : relation "client_errors" does not exist
+# [journal] échec du journal (ignoré) Error: boom
+#     at Object.from (file:///sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/monitoring/journalEdge.test.ts:26:39)
+#     at journaliserEchecEdge (file:///sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/supabase/functions/_shared/copilot-stream/journal.ts:64:30)
+#     at TestContext.<anonymous> (file:///sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/monitoring/journalEdge.test.ts:27:9)
+#     at async Test.run (node:internal/test_runner/test:1054:7)
+#     at async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+# Subtest: journal Edge : ligne bornée, source edge, aucune donnée saisie
+ok 43 - journal Edge : ligne bornée, source edge, aucune donnée saisie
+  ---
+  duration_ms: 2.772961
+  type: 'test'
+  ...
+# Subtest: journal Edge : ne lève jamais, même si la table manque
+ok 44 - journal Edge : ne lève jamais, même si la table manque
+  ---
+  duration_ms: 2.234223
+  type: 'test'
+  ...
+# Subtest: temps de trajet
+    # Subtest: haversine : ~1 km pour 0,009° de latitude
+    ok 1 - haversine : ~1 km pour 0,009° de latitude
+      ---
+      duration_ms: 2.255113
+      type: 'test'
+      ...
+    # Subtest: à pied 4,5 km/h avec détour ; vélo plafonné ; isochrones cohérentes
+    ok 2 - à pied 4,5 km/h avec détour ; vélo plafonné ; isochrones cohérentes
+      ---
+      duration_ms: 2.236964
+      type: 'test'
+      ...
+    # Subtest: en transport : seulement loin, arrêt proche, et plus rapide que la marche
+    ok 3 - en transport : seulement loin, arrêt proche, et plus rapide que la marche
+      ---
+      duration_ms: 0.237223
+      type: 'test'
+      ...
+    1..3
+ok 45 - temps de trajet
+  ---
+  duration_ms: 7.964567
+  type: 'suite'
+  ...
+# Subtest: classement des sources
+    # Subtest: BPE : codes 2021-2024 et anciens ; le nom tranche (D307 pharmacie, EHPAD écarté)
+    ok 1 - BPE : codes 2021-2024 et anciens ; le nom tranche (D307 pharmacie, EHPAD écarté)
+      ---
+      duration_ms: 0.602309
+      type: 'test'
+      ...
+    # Subtest: OSM : métro, tram, gare, parc, restaurant, médecin
+    ok 2 - OSM : métro, tram, gare, parc, restaurant, médecin
+      ---
+      duration_ms: 0.355598
+      type: 'test'
+      ...
+    # Subtest: mobilité : « metro » de mobility_stops affiché prudemment, entrées de station écartées
+    ok 3 - mobilité : « metro » de mobility_stops affiché prudemment, entrées de station écartées
+      ---
+      duration_ms: 0.527246
+      type: 'test'
+      ...
+    # Subtest: Overpass : requête bornée, éléments sans nom écartés, centre des polygones lu
+    ok 4 - Overpass : requête bornée, éléments sans nom écartés, centre des polygones lu
+      ---
+      duration_ms: 1.290205
+      type: 'test'
+      ...
+    # Subtest: SIRENE : seuls les établissements d’au moins 50 salariés sont « Emploi »
+    ok 5 - SIRENE : seuls les établissements d’au moins 50 salariés sont « Emploi »
+      ---
+      duration_ms: 0.632086
+      type: 'test'
+      ...
+    # Subtest: noms lisibles
+    ok 6 - noms lisibles
+      ---
+      duration_ms: 0.455559
+      type: 'test'
+      ...
+    1..6
+ok 46 - classement des sources
+  ---
+  duration_ms: 4.837594
+  type: 'suite'
+  ...
+# Subtest: atouts — Ascain (64065, maison hexagonale)
+    # Subtest: 7 catégories dans l’ordre, rural
+    ok 1 - 7 catégories dans l’ordre, rural
+      ---
+      duration_ms: 0.427206
+      type: 'test'
+      ...
+    # Subtest: commerces réels triés par distance avec temps à pied et à vélo
+    ok 2 - commerces réels triés par distance avec temps à pied et à vélo
+      ---
+      duration_ms: 0.402748
+      type: 'test'
+      ...
+    # Subtest: écoles et santé : école primaire et pharmacie d’Ascain
+    ok 3 - écoles et santé : école primaire et pharmacie d’Ascain
+      ---
+      duration_ms: 0.105662
+      type: 'test'
+      ...
+    # Subtest: transports : gare SNCF de Saint-Jean-de-Luz retenue au-delà du rayon (≤ 15 km), arrêt de bus (démo) d’abord
+    ok 4 - transports : gare SNCF de Saint-Jean-de-Luz retenue au-delà du rayon (≤ 15 km), arrêt de bus (démo) d’abord
+      ---
+      duration_ms: 0.123556
+      type: 'test'
+      ...
+    # Subtest: synthèse « À 5 min à pied : … »
+    ok 5 - synthèse « À 5 min à pied : … »
+      ---
+      duration_ms: 0.134206
+      type: 'test'
+      ...
+    # Subtest: emploi : employeur ≥ 50 salariés (démo), sans coordonnées → listé, pas placé
+    ok 6 - emploi : employeur ≥ 50 salariés (démo), sans coordonnées → listé, pas placé
+      ---
+      duration_ms: 0.098398
+      type: 'test'
+      ...
+    # Subtest: sources et licences, mention des temps estimés
+    ok 7 - sources et licences, mention des temps estimés
+      ---
+      duration_ms: 0.376639
+      type: 'test'
+      ...
+    # Subtest: source OSM indisponible → « indisponible », jamais « aucun lieu »
+    ok 8 - source OSM indisponible → « indisponible », jamais « aucun lieu »
+      ---
+      duration_ms: 1.407666
+      type: 'test'
+      ...
+    # Subtest: relu par lireAtouts (stockage, sortie d’outil)
+    ok 9 - relu par lireAtouts (stockage, sortie d’outil)
+      ---
+      duration_ms: 0.48195
+      type: 'test'
+      ...
+    1..9
+ok 47 - atouts — Ascain (64065, maison hexagonale)
+  ---
+  duration_ms: 3.99926
+  type: 'suite'
+  ...
+# Subtest: atouts — ville dense
+    # Subtest: Paris (GTFS IDFM réel) : urbain, arrêts dédoublonnés, Hôtel de Ville à 1 min
+    ok 1 - Paris (GTFS IDFM réel) : urbain, arrêts dédoublonnés, Hôtel de Ville à 1 min
+      ---
+      duration_ms: 1.660629
+      type: 'test'
+      ...
+    # Subtest: Lyon (gares réelles + OSM démo) : la station de métro OSM au mode précis devant les gares
+    ok 2 - Lyon (gares réelles + OSM démo) : la station de métro OSM au mode précis devant les gares
+      ---
+      duration_ms: 2.560345
+      type: 'test'
+      ...
+    1..2
+ok 48 - atouts — ville dense
+  ---
+  duration_ms: 4.364227
+  type: 'suite'
+  ...
+# Subtest: textes : chat et dossier client
+    # Subtest: lignes de synthèse et bloc « Le quartier » du dossier
+    ok 1 - lignes de synthèse et bloc « Le quartier » du dossier
+      ---
+      duration_ms: 0.767655
+      type: 'test'
+      ...
+    # Subtest: carte du chat relue depuis la sortie d’outil
+    ok 2 - carte du chat relue depuis la sortie d’outil
+      ---
+      duration_ms: 0.232072
+      type: 'test'
+      ...
+    1..2
+ok 49 - textes : chat et dossier client
+  ---
+  duration_ms: 1.223925
+  type: 'suite'
+  ...
+# Subtest: menu de navigation du bureau de vente
+    # Subtest: six entrées, vue aérienne trouvée, visite /visite/<id>, plans « À venir »
+    ok 1 - six entrées, vue aérienne trouvée, visite /visite/<id>, plans « À venir »
+      ---
+      duration_ms: 2.737464
+      type: 'test'
+      ...
+    # Subtest: sans livrable : rien de simulé
+    ok 2 - sans livrable : rien de simulé
+      ---
+      duration_ms: 0.519297
+      type: 'test'
+      ...
+    # Subtest: adresses
+    ok 3 - adresses
+      ---
+      duration_ms: 0.825836
+      type: 'test'
+      ...
+    1..3
+ok 50 - menu de navigation du bureau de vente
+  ---
+  duration_ms: 4.403116
+  type: 'suite'
+  ...
+# Subtest: projet depuis la parcelle (studio_preparations)
+    # Subtest: Ascain 64065000AI0002 : centroïde dans la parcelle, INSEE 64065
+    ok 1 - Ascain 64065000AI0002 : centroïde dans la parcelle, INSEE 64065
+      ---
+      duration_ms: 1.37838
+      type: 'test'
+      ...
+    1..1
+ok 51 - projet depuis la parcelle (studio_preparations)
+  ---
+  duration_ms: 1.538976
+  type: 'suite'
+  ...
+# node:internal/modules/esm/resolve:275
+#     throw new ERR_MODULE_NOT_FOUND(
+#           ^
+# Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/revue/modele' imported from /sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/revue/revue.test.ts
+#     at finalizeResolution (node:internal/modules/esm/resolve:275:11)
+#     at moduleResolve (node:internal/modules/esm/resolve:865:10)
+#     at defaultResolve (node:internal/modules/esm/resolve:989:11)
+#     at \#cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+#     at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+#     at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+#     at ModuleJob._link (node:internal/modules/esm/module_job:182:49) {
+#   code: 'ERR_MODULE_NOT_FOUND',
+#   url: 'file:///sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/revue/modele'
+# }
+# Node.js v22.23.5
+# Subtest: src/lib/revue/revue.test.ts
+not ok 14 - src/lib/revue/revue.test.ts
+  ---
+  duration_ms: 381.085778
+  type: 'test'
+  location: '/sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/revue/revue.test.ts:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# node:internal/modules/esm/resolve:275
+#     throw new ERR_MODULE_NOT_FOUND(
+#           ^
+# Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/revue/modele' imported from /sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/revue/depot.ts
+#     at finalizeResolution (node:internal/modules/esm/resolve:275:11)
+#     at moduleResolve (node:internal/modules/esm/resolve:865:10)
+#     at defaultResolve (node:internal/modules/esm/resolve:989:11)
+#     at \#cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+#     at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+#     at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+#     at ModuleJob._link (node:internal/modules/esm/module_job:182:49) {
+#   code: 'ERR_MODULE_NOT_FOUND',
+#   url: 'file:///sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/revue/modele'
+# }
+# Node.js v22.23.5
+# Subtest: src/lib/revue/vis85Revue.test.ts
+not ok 15 - src/lib/revue/vis85Revue.test.ts
+  ---
+  duration_ms: 293.756396
+  type: 'test'
+  location: '/sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/revue/vis85Revue.test.ts:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: FIN-A1 demande lue telle quelle ; absente ou mal formée : rien
+ok 54 - FIN-A1 demande lue telle quelle ; absente ou mal formée : rien
+  ---
+  duration_ms: 1.849819
+  type: 'test'
+  ...
+# Subtest: FIN-A2 seule la dernière sortie de parcours portant la photo affiche la carte
+ok 55 - FIN-A2 seule la dernière sortie de parcours portant la photo affiche la carte
+  ---
+  duration_ms: 0.544529
+  type: 'test'
+  ...
+# Subtest: catalogue des vues : 15 identifiants communs, extérieurs livrés, privatifs et intérieurs « sous condition », hall « bientôt »
+ok 56 - catalogue des vues : 15 identifiants communs, extérieurs livrés, privatifs et intérieurs « sous condition », hall « bientôt »
+  ---
+  duration_ms: 5.256048
+  type: 'test'
+  ...
+# Subtest: brief projet : direction RETENUE, palette valide, références https de la direction, programme agrégé, habillage en premier
+ok 57 - brief projet : direction RETENUE, palette valide, références https de la direction, programme agrégé, habillage en premier
+  ---
+  duration_ms: 5.477137
+  type: 'test'
+  ...
+# Subtest: versionnage : la révision n’augmente que si ce qui part au rendu change ; relecture défensive du stockage
+ok 58 - versionnage : la révision n’augmente que si ce qui part au rendu change ; relecture défensive du stockage
+  ---
+  duration_ms: 6.282156
+  type: 'test'
+  ...
+# Subtest: habillage → libellés du lexique du Studio (teinte comprise, garde-corps seulement avec balcons)
+ok 59 - habillage → libellés du lexique du Studio (teinte comprise, garde-corps seulement avec balcons)
+  ---
+  duration_ms: 0.812891
+  type: 'test'
+  ...
+# Subtest: contrat : passage unique — sans brief, MÊME objet et même projet ; avec, champs validés par le contrat v2
+ok 60 - contrat : passage unique — sans brief, MÊME objet et même projet ; avec, champs validés par le contrat v2
+  ---
+  duration_ms: 10.766312
+  type: 'test'
+  ...
+# Subtest: blocs du chat : sans brief projet, message de brief identique ; avec, `projet` et `vues` (image seulement)
+ok 61 - blocs du chat : sans brief projet, message de brief identique ; avec, `projet` et `vues` (image seulement)
+  ---
+  duration_ms: 2.682769
+  type: 'test'
+  ...
+# Subtest: options image (FilmVisitePanel) : 1 à 6 vues livrées, crépuscule ; vues non produites lues avec leur raison
+ok 62 - options image (FilmVisitePanel) : 1 à 6 vues livrées, crépuscule ; vues non produites lues avec leur raison
+  ---
+  duration_ms: 1.327272
+  type: 'test'
+  ...
+# Subtest: matière de façade : celle du brief passe avant le texte de la fiche ; sans brief, commande inchangée
+ok 63 - matière de façade : celle du brief passe avant le texte de la fiche ; sans brief, commande inchangée
+  ---
+  duration_ms: 8.636969
+  type: 'test'
+  ...
+# Subtest: validation : la maison basque de l’exemple est comprise sans correction
+ok 64 - validation : la maison basque de l’exemple est comprise sans correction
+  ---
+  duration_ms: 11.201722
+  type: 'test'
+  ...
+# Subtest: validation : rien n’est deviné — valeurs hors liste écartées et DITES (proposition du modèle)
+ok 65 - validation : rien n’est deviné — valeurs hors liste écartées et DITES (proposition du modèle)
+  ---
+  duration_ms: 2.647902
+  type: 'test'
+  ...
+# Subtest: validation : cohérences rétablies et dites (attique / pente, teinte / matière, soubassement / commerces, couverture)
+ok 66 - validation : cohérences rétablies et dites (attique / pente, teinte / matière, soubassement / commerces, couverture)
+  ---
+  duration_ms: 0.645331
+  type: 'test'
+  ...
+# Subtest: validation : bornes des textes et de la liste d’éléments ; aucun accent grave de bloc ne passe
+ok 67 - validation : bornes des textes et de la liste d’éléments ; aucun accent grave de bloc ne passe
+  ---
+  duration_ms: 0.743548
+  type: 'test'
+  ...
+# Subtest: validation stricte (bloc de la carte) : version exigée, toute valeur hors liste ou incohérence est refusée
+ok 68 - validation stricte (bloc de la carte) : version exigée, toute valeur hors liste ou incohérence est refusée
+  ---
+  duration_ms: 1.793142
+  type: 'test'
+  ...
+# Subtest: forme et niveaux demandés au moteur
+ok 69 - forme et niveaux demandés au moteur
+  ---
+  duration_ms: 0.56577
+  type: 'test'
+  ...
+# Subtest: brief d’habillage : champs du rendu, toiture la plus proche, précisions bornées à 100 caractères
+ok 70 - brief d’habillage : champs du rendu, toiture la plus proche, précisions bornées à 100 caractères
+  ---
+  duration_ms: 1.512385
+  type: 'test'
+  ...
+# Subtest: clauses du Studio : toiture, style basque, colombages, volets ; rien d’inventé hors style
+ok 71 - clauses du Studio : toiture, style basque, colombages, volets ; rien d’inventé hors style
+  ---
+  duration_ms: 1.144965
+  type: 'test'
+  ...
+# Subtest: commande de création : ouverture du Studio (toutes les clauses) et rendu (toiture remplacée, style ajouté)
+ok 72 - commande de création : ouverture du Studio (toutes les clauses) et rendu (toiture remplacée, style ajouté)
+  ---
+  duration_ms: 5.329148
+  type: 'test'
+  ...
+# Subtest: plusieurs bâtiments : seule la toiture est remplacée, six clauses au plus, jamais de style
+ok 73 - plusieurs bâtiments : seule la toiture est remplacée, six clauses au plus, jamais de style
+  ---
+  duration_ms: 1.292045
+  type: 'test'
+  ...
+# Subtest: bilan honnête : ce qui est reproduit, approché, pas encore reproduit
+ok 74 - bilan honnête : ce qui est reproduit, approché, pas encore reproduit
+  ---
+  duration_ms: 2.093033
+  type: 'test'
+  ...
+# Subtest: phrase lisible de la description
+ok 75 - phrase lisible de la description
+  ---
+  duration_ms: 1.682394
+  type: 'test'
+  ...
+# Subtest: message « Reproduire en 3D » : bloc de description relu en mode strict + bloc d’habillage sans type de rendu
+ok 76 - message « Reproduire en 3D » : bloc de description relu en mode strict + bloc d’habillage sans type de rendu
+  ---
+  duration_ms: 1.374121
+  type: 'test'
+  ...
+# Subtest: VIS-60 — choix des livrables
+    # Subtest: couverture = la perspective 3/4 HD (original de la livraison commerciale), aperçu web pour le PDF
+    ok 1 - couverture = la perspective 3/4 HD (original de la livraison commerciale), aperçu web pour le PDF
+      ---
+      duration_ms: 1.575145
+      type: 'test'
+      ...
+    # Subtest: une image par vue ; la finale l’emporte sur un aperçu ; extérieures avant intérieures
+    ok 2 - une image par vue ; la finale l’emporte sur un aperçu ; extérieures avant intérieures
+      ---
+      duration_ms: 1.475566
+      type: 'test'
+      ...
+    # Subtest: film : le plus récent en qualité FINALE, pas l’aperçu plus récent ; le film en échec est ignoré
+    ok 3 - film : le plus récent en qualité FINALE, pas l’aperçu plus récent ; le film en échec est ignoré
+      ---
+      duration_ms: 0.219128
+      type: 'test'
+      ...
+    # Subtest: plans : PDF, DXF, IFC et aperçus réellement envoyés ; rien du rapport d’assets
+    ok 4 - plans : PDF, DXF, IFC et aperçus réellement envoyés ; rien du rapport d’assets
+      ---
+      duration_ms: 0.323097
+      type: 'test'
+      ...
+    # Subtest: visite 360° : identifiant retenu (lien public permanent)
+    ok 5 - visite 360° : identifiant retenu (lien public permanent)
+      ---
+      duration_ms: 0.16742
+      type: 'test'
+      ...
+    1..5
+ok 77 - VIS-60 — choix des livrables
+  ---
+  duration_ms: 5.394222
+  type: 'suite'
+  ...
+# Subtest: VIS-60 — état du dossier
+    # Subtest: pas prêt tant qu’un rendu est en attente ; prêt ensuite
+    ok 1 - pas prêt tant qu’un rendu est en attente ; prêt ensuite
+      ---
+      duration_ms: 1.58783
+      type: 'test'
+      ...
+    # Subtest: rien de terminé : pas préparable
+    ok 2 - rien de terminé : pas préparable
+      ---
+      duration_ms: 0.304832
+      type: 'test'
+      ...
+    1..2
+ok 78 - VIS-60 — état du dossier
+  ---
+  duration_ms: 2.417673
+  type: 'suite'
+  ...
+# Subtest: VIS-60 — textes client
+    # Subtest: aucune mention de BlenderKit ni de Poly Haven
+    ok 1 - aucune mention de BlenderKit ni de Poly Haven
+      ---
+      duration_ms: 0.392909
+      type: 'test'
+      ...
+    # Subtest: programme : SDP lue, SHAB absente dite « à confirmer » (jamais estimée)
+    ok 2 - programme : SDP lue, SHAB absente dite « à confirmer » (jamais estimée)
+      ---
+      duration_ms: 22.048238
+      type: 'test'
+      ...
+    # Subtest: notice : contenu, liens, mention neutre, aucun tiers
+    ok 3 - notice : contenu, liens, mention neutre, aucun tiers
+      ---
+      duration_ms: 2.023241
+      type: 'test'
+      ...
+    # Subtest: noms de fichiers sûrs
+    ok 4 - noms de fichiers sûrs
+      ---
+      duration_ms: 0.505655
+      type: 'test'
+      ...
+    1..4
+ok 79 - VIS-60 — textes client
+  ---
+  duration_ms: 25.480586
+  type: 'suite'
+  ...
+# Subtest: VIS-60 — PDF
+    # Subtest: dimensions JPEG et PNG
+    ok 1 - dimensions JPEG et PNG
+      ---
+      duration_ms: 0.640763
+      type: 'test'
+      ...
+    # Subtest: JPEG à la manière de ffmpeg (DHT avant SOF, commentaire) : réordonné, jsPDF lit les vraies dimensions
+    ok 2 - JPEG à la manière de ffmpeg (DHT avant SOF, commentaire) : réordonné, jsPDF lit les vraies dimensions
+      ---
+      duration_ms: 14.213653
+      type: 'test'
+      ...
+    # Subtest: textes compatibles polices standard
+    ok 3 - textes compatibles polices standard
+      ---
+      duration_ms: 0.383912
+      type: 'test'
+      ...
+    # Subtest: PDF complet : couverture, programme, planches, QR et liens, mention, AUCUN fournisseur tiers
+    ok 4 - PDF complet : couverture, programme, planches, QR et liens, mention, AUCUN fournisseur tiers
+      ---
+      duration_ms: 53.659492
+      type: 'test'
+      ...
+    1..4
+ok 80 - VIS-60 — PDF
+  ---
+  duration_ms: 69.268157
+  type: 'suite'
+  ...
+# Subtest: VIS-71 — page « Le quartier » du dossier client
+    # Subtest: avec atouts : une page de plus, accroche, catégories, mention « non contractuels »
+    ok 1 - avec atouts : une page de plus, accroche, catégories, mention « non contractuels »
+      ---
+      duration_ms: 15.244876
+      type: 'test'
+      ...
+    # Subtest: sans catégorie renseignée : aucune page (jamais simulée)
+    ok 2 - sans catégorie renseignée : aucune page (jamais simulée)
+      ---
+      duration_ms: 6.098225
+      type: 'test'
+      ...
+    1..2
+ok 81 - VIS-71 — page « Le quartier » du dossier client
+  ---
+  duration_ms: 21.577419
+  type: 'suite'
+  ...
+# Subtest: VIS-60 — ZIP stocké
+    # Subtest: CRC32 de référence
+    ok 1 - CRC32 de référence
+      ---
+      duration_ms: 0.38243
+      type: 'test'
+      ...
+    # Subtest: aller-retour : noms UTF-8, données, CRC
+    ok 2 - aller-retour : noms UTF-8, données, CRC
+      ---
+      duration_ms: 0.789536
+      type: 'test'
+      ...
+    # Subtest: refuse un doublon et un chemin remontant
+    ok 3 - refuse un doublon et un chemin remontant
+      ---
+      duration_ms: 0.637025
+      type: 'test'
+      ...
+    1..3
+ok 82 - VIS-60 — ZIP stocké
+  ---
+  duration_ms: 2.066754
+  type: 'suite'
+  ...
+# Subtest: VIS-60 — proposition dans le chat
+    # Subtest: seul un appel terminé de studio_dossier_client avec pret = vrai met le bouton en évidence
+    ok 1 - seul un appel terminé de studio_dossier_client avec pret = vrai met le bouton en évidence
+      ---
+      duration_ms: 0.331012
+      type: 'test'
+      ...
+    1..1
+ok 83 - VIS-60 — proposition dans le chat
+  ---
+  duration_ms: 0.444257
+  type: 'suite'
+  ...
+# Subtest: LOT G8 — durée d’une image dans une photo
+    # Subtest: le devis d’une image dans une photo ne reprend plus la formule de l’image d’étude (57 min à 2 h 17)
+    ok 1 - le devis d’une image dans une photo ne reprend plus la formule de l’image d’étude (57 min à 2 h 17)
+      ---
+      duration_ms: 1.695896
+      type: 'test'
+      ...
+    # Subtest: carte du site et atelier
+    ok 2 - carte du site et atelier
+      ---
+      duration_ms: 0.533447
+      type: 'test'
+      ...
+    # Subtest: ligne de suivi d’un rendu en cours
+    ok 3 - ligne de suivi d’un rendu en cours
+      ---
+      duration_ms: 0.470527
+      type: 'test'
+      ...
+    # Subtest: la carte de suivi d’une image dans une photo en cours affiche le temps écoulé
+    ok 4 - la carte de suivi d’une image dans une photo en cours affiche le temps écoulé
+      ---
+      duration_ms: 2.024192
+      type: 'test'
+      ...
+    1..4
+ok 84 - LOT G8 — durée d’une image dans une photo
+  ---
+  duration_ms: 6.140366
+  type: 'suite'
+  ...
+# Subtest: VIS-60 — durée lisible
+    # Subtest: arrondie vers le bas, jamais plus que le réel
+    ok 1 - arrondie vers le bas, jamais plus que le réel
+      ---
+      duration_ms: 0.900899
+      type: 'test'
+      ...
+    # Subtest: heure de Paris
+    ok 2 - heure de Paris
+      ---
+      duration_ms: 49.091196
+      type: 'test'
+      ...
+    1..2
+ok 85 - VIS-60 — durée lisible
+  ---
+  duration_ms: 51.543103
+  type: 'suite'
+  ...
+# Subtest: VIS-60 — avec signal de vie
+    # Subtest: hors ligne : durée depuis le DERNIER SIGNAL, sur l’horloge du serveur (pas celle du PC du client)
+    ok 1 - hors ligne : durée depuis le DERNIER SIGNAL, sur l’horloge du serveur (pas celle du PC du client)
+      ---
+      duration_ms: 1.543295
+      type: 'test'
+      ...
+    # Subtest: 3 signaux manqués = hors ligne ; 2 = encore en ligne
+    ok 2 - 3 signaux manqués = hors ligne ; 2 = encore en ligne
+      ---
+      duration_ms: 0.833891
+      type: 'test'
+      ...
+    # Subtest: allumée mais Unreal introuvable : « indisponible », le client est prévenu
+    ok 3 - allumée mais Unreal introuvable : « indisponible », le client est prévenu
+      ---
+      duration_ms: 0.672122
+      type: 'test'
+      ...
+    # Subtest: occupée : le travail attend son tour
+    ok 4 - occupée : le travail attend son tour
+      ---
+      duration_ms: 0.285345
+      type: 'test'
+      ...
+    1..4
+ok 86 - VIS-60 — avec signal de vie
+  ---
+  duration_ms: 3.792406
+  type: 'suite'
+  ...
+# Subtest: VIS-60 — sans signal de vie (migration non appliquée) : déduction, jamais affirmation
+    # Subtest: aucune activité récente : « non confirmé », durée d’attente du client exacte
+    ok 1 - aucune activité récente : « non confirmé », durée d’attente du client exacte
+      ---
+      duration_ms: 0.47648
+      type: 'test'
+      ...
+    1..1
+ok 87 - VIS-60 — sans signal de vie (migration non appliquée) : déduction, jamais affirmation
+  ---
+  duration_ms: 0.868197
+  type: 'suite'
+  ...
+# Subtest: G2 — HEIC reconnu au contenu (ftyp), au type ou à l’extension ; JPEG non
+ok 88 - G2 — HEIC reconnu au contenu (ftyp), au type ou à l’extension ; JPEG non
+  ---
+  duration_ms: 2.573761
+  type: 'test'
+  ...
+# Subtest: G2 — EXIF relus dans le HEIF (meta / iinf / iloc) : bloc TIFF exact
+ok 89 - G2 — EXIF relus dans le HEIF (meta / iinf / iloc) : bloc TIFF exact
+  ---
+  duration_ms: 3.760515
+  type: 'test'
+  ...
+# Subtest: G2 — JPEG converti : EXIF d’origine recopiés (date, focale), orientation ramenée à 1, JFIF gardé
+ok 90 - G2 — JPEG converti : EXIF d’origine recopiés (date, focale), orientation ramenée à 1, JFIF gardé
+  ---
+  duration_ms: 1.865018
+  type: 'test'
+  ...
+# Subtest: G2 — JPEG illisible ou bloc trop grand : null (rien d’inventé)
+ok 91 - G2 — JPEG illisible ou bloc trop grand : null (rien d’inventé)
+  ---
+  duration_ms: 0.422917
+  type: 'test'
+  ...
+# Subtest: option livraison : mêmes règles que le worker (null = absent, formats connus, mention jamais vide)
+ok 92 - option livraison : mêmes règles que le worker (null = absent, formats connus, mention jamais vide)
+  ---
+  duration_ms: 3.384057
+  type: 'test'
+  ...
+# Subtest: resultat.livraison_commerciale : ZIP, vues × formats (inconnus écartés), plan de vente ; illisible → null
+ok 93 - resultat.livraison_commerciale : ZIP, vues × formats (inconnus écartés), plan de vente ; illisible → null
+  ---
+  duration_ms: 0.928502
+  type: 'test'
+  ...
+# Subtest: rendu_mimmoza et niveau de réalisme : lus tels quels ; « photoréaliste » seulement si établi
+ok 94 - rendu_mimmoza et niveau de réalisme : lus tels quels ; « photoréaliste » seulement si établi
+  ---
+  duration_ms: 0.386017
+  type: 'test'
+  ...
+# Subtest: lireTravail : champs VIS-10 lus ; résultat d’avant VIS-10 strictement inchangé
+ok 95 - lireTravail : champs VIS-10 lus ; résultat d’avant VIS-10 strictement inchangé
+  ---
+  duration_ms: 1.335278
+  type: 'test'
+  ...
+# Subtest: devis : vues « sous condition » — probablement refusées d’après l’habillage, sinon « selon le projet »
+ok 96 - devis : vues « sous condition » — probablement refusées d’après l’habillage, sinon « selon le projet »
+  ---
+  duration_ms: 0.814674
+  type: 'test'
+  ...
+# Subtest: livraison par défaut : image finale ⇒ { active: true } ; aperçu, film, plans seuls ⇒ rien ; drapeau à false ⇒ aucune clé
+ok 97 - livraison par défaut : image finale ⇒ { active: true } ; aperçu, film, plans seuls ⇒ rien ; drapeau à false ⇒ aucune clé
+  ---
+  duration_ms: 0.536704
+  type: 'test'
+  ...
+# Subtest: message de masque : relu, octets du PNG rendus tels quels
+ok 98 - message de masque : relu, octets du PNG rendus tels quels
+  ---
+  duration_ms: 5.70268
+  type: 'test'
+  ...
+# Subtest: message de masque : refusé s’il est mal formé, d’un autre travail, pas un PNG ou de taille différente
+ok 99 - message de masque : refusé s’il est mal formé, d’un autre travail, pas un PNG ou de taille différente
+  ---
+  duration_ms: 5.057018
+  type: 'test'
+  ...
+# Subtest: masque et calage : la taille doit être exactement celle de la photo calée
+ok 100 - masque et calage : la taille doit être exactement celle de la photo calée
+  ---
+  duration_ms: 0.39802
+  type: 'test'
+  ...
+# Subtest: examinerMessageCalage : masque gardé (pas de fin d’échange), refus explicite, origine et fenêtre contrôlées
+ok 101 - examinerMessageCalage : masque gardé (pas de fin d’échange), refus explicite, origine et fenêtre contrôlées
+  ---
+  duration_ms: 3.398328
+  type: 'test'
+  ...
+# Subtest: messageAtelier : masque_url seulement s’il existe (sinon message du lot P2 inchangé)
+ok 102 - messageAtelier : masque_url seulement s’il existe (sinon message du lot P2 inchangé)
+  ---
+  duration_ms: 0.755061
+  type: 'test'
+  ...
+# Subtest: chemin du masque : <uid>/<uuid>.png, même motif que la base
+ok 103 - chemin du masque : <uid>/<uuid>.png, même motif que la base
+  ---
+  duration_ms: 0.308408
+  type: 'test'
+  ...
+# Subtest: option masque_existant : clés, dossier du compte, taille
+ok 104 - option masque_existant : clés, dossier du compte, taille
+  ---
+  duration_ms: 0.500384
+  type: 'test'
+  ...
+# Subtest: validerOptions : masque_existant accepté seulement avec un calage validé
+ok 105 - validerOptions : masque_existant accepté seulement avec un calage validé
+  ---
+  duration_ms: 1.812528
+  type: 'test'
+  ...
+# Subtest: optionsAvecCalage : le masque de CET atelier est joint ; celui d’une image précédente est retiré
+ok 106 - optionsAvecCalage : le masque de CET atelier est joint ; celui d’une image précédente est retiré
+  ---
+  duration_ms: 1.115508
+  type: 'test'
+  ...
+# Subtest: messageErreurTravail : contrainte de propriétaire du masque dite clairement
+ok 107 - messageErreurTravail : contrainte de propriétaire du masque dite clairement
+  ---
+  duration_ms: 0.894667
+  type: 'test'
+  ...
+# Subtest: lireExistant : rien n’est complété ni deviné
+ok 108 - lireExistant : rien n’est complété ni deviné
+  ---
+  duration_ms: 0.436724
+  type: 'test'
+  ...
+# Subtest: libelleEffacement : mention complète, sans nom d’outil ; seulement ce que le résultat contient
+ok 109 - libelleEffacement : mention complète, sans nom d’outil ; seulement ce que le résultat contient
+  ---
+  duration_ms: 2.115396
+  type: 'test'
+  ...
+# Subtest: lirePhotomontage : existant lu sur une image livrée seulement ; masque_path de l’atelier conservé
+ok 110 - lirePhotomontage : existant lu sur une image livrée seulement ; masque_path de l’atelier conservé
+  ---
+  duration_ms: 0.736706
+  type: 'test'
+  ...
+# Subtest: libelleResultatImage : effacement sur l’image livrée, « corriger la zone » sur l’image à valider
+ok 111 - libelleResultatImage : effacement sur l’image livrée, « corriger la zone » sur l’image à valider
+  ---
+  duration_ms: 0.390154
+  type: 'test'
+  ...
+# Subtest: avertissementsSansMention : la mention seule n’est pas répétée quand elle a son bloc
+ok 112 - avertissementsSansMention : la mention seule n’est pas répétée quand elle a son bloc
+  ---
+  duration_ms: 0.362652
+  type: 'test'
+  ...
+# Subtest: carte du chat : image livrée avec effacement (mention, lien des zones) et image à valider (raison, atelier)
+ok 113 - carte du chat : image livrée avec effacement (mention, lien des zones) et image à valider (raison, atelier)
+  ---
+  duration_ms: 2.40577
+  type: 'test'
+  ...
+# Subtest: contrat : version, bloc, valeurs par défaut lisibles
+ok 114 - contrat : version, bloc, valeurs par défaut lisibles
+  ---
+  duration_ms: 5.362461
+  type: 'test'
+  ...
+# Subtest: contrat : les quatre exemples sont valides SANS correction, et la validation est idempotente
+ok 115 - contrat : les quatre exemples sont valides SANS correction, et la validation est idempotente
+  ---
+  duration_ms: 27.104736
+  type: 'test'
+  ...
+# Subtest: contrat : les références de matière de la compatibilité VIS-22 existent dans le catalogue extérieur VIS-24
+ok 116 - contrat : les références de matière de la compatibilité VIS-22 existent dans le catalogue extérieur VIS-24
+  ---
+  duration_ms: 0.915236
+  type: 'test'
+  ...
+# Subtest: contrat : façades d'un rectangle (gauche → droite vu de l'extérieur) et d'un volume tourné
+ok 117 - contrat : façades d'un rectangle (gauche → droite vu de l'extérieur) et d'un volume tourné
+  ---
+  duration_ms: 2.905564
+  type: 'test'
+  ...
+# Subtest: contrat : L, polygone remis dans le bon sens, cercle et arc
+ok 118 - contrat : L, polygone remis dans le bon sens, cercle et arc
+  ---
+  duration_ms: 1.722627
+  type: 'test'
+  ...
+# Subtest: validation : jamais d'exception, refus clairs quand rien n'est lisible
+ok 119 - validation : jamais d'exception, refus clairs quand rien n'est lisible
+  ---
+  duration_ms: 0.593943
+  type: 'test'
+  ...
+# Subtest: validation : bornes ramenées et DITES en français
+ok 120 - validation : bornes ramenées et DITES en français
+  ---
+  duration_ms: 1.011811
+  type: 'test'
+  ...
+# Subtest: validation : hauteur seule → niveaux et hauteur d'étage déduits
+ok 121 - validation : hauteur seule → niveaux et hauteur d'étage déduits
+  ---
+  duration_ms: 0.44545
+  type: 'test'
+  ...
+# Subtest: validation : rien ne flotte — volume en l'air posé au sol, volume au-dessus posé sur son appui
+ok 122 - validation : rien ne flotte — volume en l'air posé au sol, volume au-dessus posé sur son appui
+  ---
+  duration_ms: 1.510462
+  type: 'test'
+  ...
+# Subtest: validation : briques qui flottent posées au sol ; briques qui s'appuient de proche en proche gardées
+ok 123 - validation : briques qui flottent posées au sol ; briques qui s'appuient de proche en proche gardées
+  ---
+  duration_ms: 1.151366
+  type: 'test'
+  ...
+# Subtest: validation : ouvertures tenues dans leur façade, leur étage, et sans chevauchement
+ok 124 - validation : ouvertures tenues dans leur façade, leur étage, et sans chevauchement
+  ---
+  duration_ms: 1.301714
+  type: 'test'
+  ...
+# Subtest: validation : lucarne sur un pignon déplacée sur un pan ; lucarne sur toit plat devient fenêtre
+ok 125 - validation : lucarne sur un pignon déplacée sur un pan ; lucarne sur toit plat devient fenêtre
+  ---
+  duration_ms: 2.276614
+  type: 'test'
+  ...
+# Subtest: validation : chevauchements absurdes signalés (pas corrigés), doublons retirés
+ok 126 - validation : chevauchements absurdes signalés (pas corrigés), doublons retirés
+  ---
+  duration_ms: 0.490756
+  type: 'test'
+  ...
+# Subtest: validation : identifiants en double renommés, matières lues sans confiance
+ok 127 - validation : identifiants en double renommés, matières lues sans confiance
+  ---
+  duration_ms: 0.519952
+  type: 'test'
+  ...
+# Subtest: validation : bornes de nombre d'objets
+ok 128 - validation : bornes de nombre d'objets
+  ---
+  duration_ms: 4.24589
+  type: 'test'
+  ...
+# Subtest: validation : mode strict (bloc relu d'un message) — la moindre correction est un refus
+ok 129 - validation : mode strict (bloc relu d'un message) — la moindre correction est un refus
+  ---
+  duration_ms: 2.779724
+  type: 'test'
+  ...
+# Subtest: résumé lisible et empreinte stable
+ok 130 - résumé lisible et empreinte stable
+  ---
+  duration_ms: 4.158805
+  type: 'test'
+  ...
+# Subtest: retouches : ajouter une lucarne, décaler le garage, retirer, modifier
+ok 131 - retouches : ajouter une lucarne, décaler le garage, retirer, modifier
+  ---
+  duration_ms: 5.977365
+  type: 'test'
+  ...
+# Subtest: retouches : refus propres (id inconnu, dernier volume, action inconnue) — modèle rendu intact
+ok 132 - retouches : refus propres (id inconnu, dernier volume, action inconnue) — modèle rendu intact
+  ---
+  duration_ms: 1.994665
+  type: 'test'
+  ...
+# Subtest: compatibilité : modèle → description VIS-22 valide (basque, L, tourelle, U)
+ok 133 - compatibilité : modèle → description VIS-22 valide (basque, L, tourelle, U)
+  ---
+  duration_ms: 6.351099
+  type: 'test'
+  ...
+# Subtest: compatibilité : description VIS-22 → modèle composé (le passé continue de marcher)
+ok 134 - compatibilité : description VIS-22 → modèle composé (le passé continue de marcher)
+  ---
+  duration_ms: 25.134385
+  type: 'test'
+  ...
+# Subtest: exemples : géométrie attendue (hauteurs, toits, ouvertures posées)
+ok 135 - exemples : géométrie attendue (hauteurs, toits, ouvertures posées)
+  ---
+  duration_ms: 2.188957
+  type: 'test'
+  ...
+# Subtest: trois parcours, 8 étapes chacun, dans l’ordre décidé
+ok 136 - trois parcours, 8 étapes chacun, dans l’ordre décidé
+  ---
+  duration_ms: 5.726216
+  type: 'test'
+  ...
+# Subtest: conversation vide : terrain à faire, la suite bloquée avec la raison et l’étape qui débloque
+ok 137 - conversation vide : terrain à faire, la suite bloquée avec la raison et l’étape qui débloque
+  ---
+  duration_ms: 0.94819
+  type: 'test'
+  ...
+# Subtest: cas réel Ascain : 1–3 faits, prochaine étape = Style & façades, résumés tirés de l’état
+ok 138 - cas réel Ascain : 1–3 faits, prochaine étape = Style & façades, résumés tirés de l’état
+  ---
+  duration_ms: 0.816939
+  type: 'test'
+  ...
+# Subtest: conception : devis, en cours, échec, fiche décrite dans le chat
+ok 139 - conception : devis, en cours, échec, fiche décrite dans le chat
+  ---
+  duration_ms: 1.686468
+  type: 'test'
+  ...
+# Subtest: style : fait avec le résumé de l’habillage ; en cours quand Mimmo l’attend
+ok 140 - style : fait avec le résumé de l’habillage ; en cours quand Mimmo l’attend
+  ---
+  duration_ms: 0.48191
+  type: 'test'
+  ...
+# Subtest: intérieurs : facultatifs sans vue intérieure, requis avec une vue intérieure, faits avec une gamme
+ok 141 - intérieurs : facultatifs sans vue intérieure, requis avec une vue intérieure, faits avec une gamme
+  ---
+  duration_ms: 1.056436
+  type: 'test'
+  ...
+# Subtest: vues & ambiance : proposé (pack) ou choisi, résumé lisible, réglages du brief si une étude est rattachée
+ok 142 - vues & ambiance : proposé (pack) ou choisi, résumé lisible, réglages du brief si une étude est rattachée
+  ---
+  duration_ms: 0.720936
+  type: 'test'
+  ...
+# Subtest: film et visite : réglages résumés sans jargon
+ok 143 - film et visite : réglages résumés sans jargon
+  ---
+  duration_ms: 0.596448
+  type: 'test'
+  ...
+# Subtest: aperçu : à faire → en calcul → prêt à valider → validé ; jamais validé sans un aperçu TERMINÉ
+ok 144 - aperçu : à faire → en calcul → prêt à valider → validé ; jamais validé sans un aperçu TERMINÉ
+  ---
+  duration_ms: 1.775744
+  type: 'test'
+  ...
+# Subtest: final : bloqué tant que l’aperçu n’est pas validé, puis à faire, en calcul, livré
+ok 145 - final : bloqué tant que l’aperçu n’est pas validé, puis à faire, en calcul, livré
+  ---
+  duration_ms: 1.501184
+  type: 'test'
+  ...
+# Subtest: parcours complet : terminé, pas de prochaine étape
+ok 146 - parcours complet : terminé, pas de prochaine étape
+  ---
+  duration_ms: 3.305145
+  type: 'test'
+  ...
+# Subtest: clic sur une étape bloquée → l’étape qui la débloque (en chaîne)
+ok 147 - clic sur une étape bloquée → l’étape qui la débloque (en chaîne)
+  ---
+  duration_ms: 0.356039
+  type: 'test'
+  ...
+# Subtest: rendus de la base (studio_jobs) lus défensivement
+ok 148 - rendus de la base (studio_jobs) lus défensivement
+  ---
+  duration_ms: 0.974399
+  type: 'test'
+  ...
+# Subtest: validation d’aperçu : message lisible + bloc relu, dernier gagnant, bloc masqué
+ok 149 - validation d’aperçu : message lisible + bloc relu, dernier gagnant, bloc masqué
+  ---
+  duration_ms: 0.954511
+  type: 'test'
+  ...
+# Subtest: type de parcours demandé par le message
+ok 150 - type de parcours demandé par le message
+  ---
+  duration_ms: 3.961348
+  type: 'test'
+  ...
+# Subtest: instantané de l’écran : relu défensivement par le serveur
+ok 151 - instantané de l’écran : relu défensivement par le serveur
+  ---
+  duration_ms: 0.739662
+  type: 'test'
+  ...
+# Subtest: bloc système « PARCOURS — FAIT FOI » : étapes, statuts, prochaine étape, consignes
+ok 152 - bloc système « PARCOURS — FAIT FOI » : étapes, statuts, prochaine étape, consignes
+  ---
+  duration_ms: 0.762525
+  type: 'test'
+  ...
+# Subtest: terrain et programme lus dans les critères RÉELS de la mission 51029769 (assiette groupée)
+ok 153 - terrain et programme lus dans les critères RÉELS de la mission 51029769 (assiette groupée)
+  ---
+  duration_ms: 0.536924
+  type: 'test'
+  ...
+# Subtest: 23/11 — étape 3 « Préparer » : conception terminée connue → action directe gratuite (jamais un message à Mimmo)
+ok 154 - 23/11 — étape 3 « Préparer » : conception terminée connue → action directe gratuite (jamais un message à Mimmo)
+  ---
+  duration_ms: 0.28338
+  type: 'test'
+  ...
+# Subtest: X9-F1 : l’essai du 17/11 (ancienne machine, image de synthèse livrée) → AUCUNE image montrée, photo demandée, atelier proposé
+ok 155 - X9-F1 : l’essai du 17/11 (ancienne machine, image de synthèse livrée) → AUCUNE image montrée, photo demandée, atelier proposé
+  ---
+  duration_ms: 5.494744
+  type: 'test'
+  ...
+# Subtest: X9-F2 : machine à jour (aucune image, `photo_requise`) → résultat lisible, aucune image, textes du site
+ok 156 - X9-F2 : machine à jour (aucune image, `photo_requise`) → résultat lisible, aucune image, textes du site
+  ---
+  duration_ms: 0.574436
+  type: 'test'
+  ...
+# Subtest: X9-F3 : extension insérée dans une vraie photo → images montrées ; projet NEUF : comportement inchangé
+ok 157 - X9-F3 : extension insérée dans une vraie photo → images montrées ; projet NEUF : comportement inchangé
+  ---
+  duration_ms: 1.075322
+  type: 'test'
+  ...
+# Subtest: X9-F4 : codes déduits d’une ancienne machine (repli, fond étude) ; jamais de « livré » sans photo source
+ok 158 - X9-F4 : codes déduits d’une ancienne machine (repli, fond étude) ; jamais de « livré » sans photo source
+  ---
+  duration_ms: 0.578523
+  type: 'test'
+  ...
+# Subtest: X9-F5 : message « photo de ma maison » (bloc sans brief), demande de l’outil, contour de la fiche, textes sans nom interne
+ok 159 - X9-F5 : message « photo de ma maison » (bloc sans brief), demande de l’outil, contour de la fiche, textes sans nom interne
+  ---
+  duration_ms: 1.454094
+  type: 'test'
+  ...
+# Subtest: options : une image d’étude garde EXACTEMENT ses options d’avant ; les nouvelles clés suivent le contrat
+ok 160 - options : une image d’étude garde EXACTEMENT ses options d’avant ; les nouvelles clés suivent le contrat
+  ---
+  duration_ms: 4.513251
+  type: 'test'
+  ...
+# Subtest: couverture réelle de AS0249 : photos Licence Ouverte à 60 m au plus, les plus proches d’abord ; CC-BY-SA écartées
+ok 161 - couverture réelle de AS0249 : photos Licence Ouverte à 60 m au plus, les plus proches d’abord ; CC-BY-SA écartées
+  ---
+  duration_ms: 43.213045
+  type: 'test'
+  ...
+# Subtest: distance au contour : 0 dedans, ~10 m à 10 m au sud du point le plus au sud
+ok 162 - distance au contour : 0 dedans, ~10 m à 10 m au sud du point le plus au sud
+  ---
+  duration_ms: 0.422236
+  type: 'test'
+  ...
+# Subtest: EXIF lus dans le navigateur : position, direction (GPSImgDirection), focale, orientation ; rien de deviné
+ok 163 - EXIF lus dans le navigateur : position, direction (GPSImgDirection), focale, orientation ; rien de deviné
+  ---
+  duration_ms: 2.144061
+  type: 'test'
+  ...
+# Subtest: diagnostic : paysage exigé, position et direction à saisir si absentes, zoom signalé, format et taille
+ok 164 - diagnostic : paysage exigé, position et direction à saisir si absentes, zoom signalé, format et taille
+  ---
+  duration_ms: 0.806229
+  type: 'test'
+  ...
+# Subtest: point de vue : rien à transmettre si l’EXIF a tout ; sinon position et direction saisies sur le plan
+ok 165 - point de vue : rien à transmettre si l’EXIF a tout ; sinon position et direction saisies sur le plan
+  ---
+  duration_ms: 0.850463
+  type: 'test'
+  ...
+# Subtest: résultat : libellé honnête — insérée seulement si livrée ; sinon image d’étude avec la raison ; atelier si à valider
+ok 166 - résultat : libellé honnête — insérée seulement si livrée ; sinon image d’étude avec la raison ; atelier si à valider
+  ---
+  duration_ms: 2.825291
+  type: 'test'
+  ...
+# Subtest: atelier : adresse, filtre du retour (origine, fenêtre, travail, calage revalidé), nouveau travail identique avec le calage
+ok 167 - atelier : adresse, filtre du retour (origine, fenêtre, travail, calage revalidé), nouveau travail identique avec le calage
+  ---
+  duration_ms: 1.943368
+  type: 'test'
+  ...
+# Subtest: bornes du calage identiques à celles du worker (lot P3) : 2 à 12 points, |z| ≤ 1000 m, 1 à 20 000 px, points dans l’image
+ok 168 - bornes du calage identiques à celles du worker (lot P3) : 2 à 12 points, |z| ≤ 1000 m, 1 à 20 000 px, points dans l’image
+  ---
+  duration_ms: 1.601666
+  type: 'test'
+  ...
+# Subtest: reste du défaut du 10/11 : un appel de suivi plus ancien n’affiche plus sa sortie figée quand un état plus récent cite le même travail
+ok 169 - reste du défaut du 10/11 : un appel de suivi plus ancien n’affiche plus sa sortie figée quand un état plus récent cite le même travail
+  ---
+  duration_ms: 1.625031
+  type: 'test'
+  ...
+# Subtest: carte « Fond de l’image » : tuiles selon la couverture ; message avec le brief du devis et le fond
+ok 170 - carte « Fond de l’image » : tuiles selon la couverture ; message avec le brief du devis et le fond
+  ---
+  duration_ms: 2.656559
+  type: 'test'
+  ...
+# Subtest: G9-1 : bloc EXIF d’un JPEG relu (et absent → null) ; orientation lue
+ok 171 - G9-1 : bloc EXIF d’un JPEG relu (et absent → null) ; orientation lue
+  ---
+  duration_ms: 3.324944
+  type: 'test'
+  ...
+# Subtest: G9-2 : copie EXIF : orientation 1, dimensions mises à jour, GPS et focale gardés ; original intact
+ok 172 - G9-2 : copie EXIF : orientation 1, dimensions mises à jour, GPS et focale gardés ; original intact
+  ---
+  duration_ms: 2.671156
+  type: 'test'
+  ...
+# Subtest: G9-3 : décision : photo droite ≤ 5 Mo telle quelle ; > 5 Mo réduite pour le chat, original gardé ; tournée redressée
+ok 173 - G9-3 : décision : photo droite ≤ 5 Mo telle quelle ; > 5 Mo réduite pour le chat, original gardé ; tournée redressée
+  ---
+  duration_ms: 0.470157
+  type: 'test'
+  ...
+# Subtest: G9-4 : tailles : côté long ≤ 4096 px au départ, puis ×0,85, jamais sous le minimum ; qualités ≥ 0,9
+ok 174 - G9-4 : tailles : côté long ≤ 4096 px au départ, puis ×0,85, jamais sous le minimum ; qualités ≥ 0,9
+  ---
+  duration_ms: 0.837638
+  type: 'test'
+  ...
+# Subtest: G9-5 : phrase de la pastille, sans jargon
+ok 175 - G9-5 : phrase de la pastille, sans jargon
+  ---
+  duration_ms: 0.474616
+  type: 'test'
+  ...
+# Subtest: plans envoyés, même modèle que l’image → proposés (PDF, DXF, aperçu), gratuits, mention indicative
+ok 176 - plans envoyés, même modèle que l’image → proposés (PDF, DXF, aperçu), gratuits, mention indicative
+  ---
+  duration_ms: 3.318271
+  type: 'test'
+  ...
+# Subtest: aucun bloc de plans (rendu antérieur, projet neuf) → rien
+ok 177 - aucun bloc de plans (rendu antérieur, projet neuf) → rien
+  ---
+  duration_ms: 0.397929
+  type: 'test'
+  ...
+# Subtest: jamais un plan d’un autre modèle que l’image, ni sans identifiant de modèle
+ok 178 - jamais un plan d’un autre modèle que l’image, ni sans identifiant de modèle
+  ---
+  duration_ms: 0.260257
+  type: 'test'
+  ...
+# Subtest: stockage qui a refusé le PDF → aucun lien, la raison est dite ; échec du dessin → raison dite
+ok 179 - stockage qui a refusé le PDF → aucun lien, la raison est dite ; échec du dessin → raison dite
+  ---
+  duration_ms: 0.176006
+  type: 'test'
+  ...
+# Subtest: chemins hors du seau des plans refusés (remontée, adresse complète)
+ok 180 - chemins hors du seau des plans refusés (remontée, adresse complète)
+  ---
+  duration_ms: 0.66036
+  type: 'test'
+  ...
+# Subtest: ce que dit l’outil au modèle : plans prêts (sans liens ni cotes) ou indisponibles (aucune promesse) ; aucun nom interne
+ok 181 - ce que dit l’outil au modèle : plans prêts (sans liens ni cotes) ou indisponibles (aucune promesse) ; aucun nom interne
+  ---
+  duration_ms: 0.946326
+  type: 'test'
+  ...
+# Subtest: G10b : plans de la maison lus depuis resultat.maison, titre et phrase de la maison
+ok 182 - G10b : plans de la maison lus depuis resultat.maison, titre et phrase de la maison
+  ---
+  duration_ms: 0.41943
+  type: 'test'
+  ...
+# Subtest: G10b : plans de la maison d’un autre modèle que l’image → non proposés
+ok 183 - G10b : plans de la maison d’un autre modèle que l’image → non proposés
+  ---
+  duration_ms: 0.329539
+  type: 'test'
+  ...
+# Subtest: INT-R1 retouche faite : mention et contrôle de forme cités, sans nom interne
+ok 184 - INT-R1 retouche faite : mention et contrôle de forme cités, sans nom interne
+  ---
+  duration_ms: 20.551366
+  type: 'test'
+  ...
+# Subtest: INT-R2 retouche refusée : la raison est dite ; non installée : rien
+ok 185 - INT-R2 retouche refusée : la raison est dite ; non installée : rien
+  ---
+  duration_ms: 1.182947
+  type: 'test'
+  ...
+# Subtest: INT-P1 photo en portrait : acceptée avec un conseil, jamais bloquante
+ok 186 - INT-P1 photo en portrait : acceptée avec un conseil, jamais bloquante
+  ---
+  duration_ms: 0.720575
+  type: 'test'
+  ...
+# Subtest: FIN-R1 seuil cité tel que transmis ; absent : pas de minimum inventé
+ok 187 - FIN-R1 seuil cité tel que transmis ; absent : pas de minimum inventé
+  ---
+  duration_ms: 0.535762
+  type: 'test'
+  ...
+# Subtest: C3D-S1 clôture remodélisée : mention citée avant la retouche ; repli dit ; absente : rien
+ok 188 - C3D-S1 clôture remodélisée : mention citée avant la retouche ; repli dit ; absente : rien
+  ---
+  duration_ms: 0.671181
+  type: 'test'
+  ...
+# Subtest: options du film et de la visite
+    # Subtest: pré-remplit les choix du fondateur
+    ok 1 - pré-remplit les choix du fondateur
+      ---
+      duration_ms: 1.765438
+      type: 'test'
+      ...
+    # Subtest: complète les options absentes et accepte les valeurs prévues
+    ok 2 - complète les options absentes et accepte les valeurs prévues
+      ---
+      duration_ms: 0.525142
+      type: 'test'
+      ...
+    # Subtest: refuse les valeurs hors contrat avec un message clair
+    ok 3 - refuse les valeurs hors contrat avec un message clair
+      ---
+      duration_ms: 0.433898
+      type: 'test'
+      ...
+    1..3
+ok 189 - options du film et de la visite
+  ---
+  duration_ms: 4.693786
+  type: 'suite'
+  ...
+# Subtest: construction du travail depuis la fiche
+    # Subtest: joint la charge « Voir en 3D » telle quelle, avec le draft, le titre et la conversation
+    ok 1 - joint la charge « Voir en 3D » telle quelle, avec le draft, le titre et la conversation
+      ---
+      duration_ms: 1.052318
+      type: 'test'
+      ...
+    # Subtest: refuse un draft seul, sans charge Studio
+    ok 2 - refuse un draft seul, sans charge Studio
+      ---
+      duration_ms: 0.255929
+      type: 'test'
+      ...
+    # Subtest: demande ce qui manque, sans rien deviner
+    ok 3 - demande ce qui manque, sans rien deviner
+      ---
+      duration_ms: 0.310252
+      type: 'test'
+      ...
+    # Subtest: donne un titre lisible et borné
+    ok 4 - donne un titre lisible et borné
+      ---
+      duration_ms: 0.577733
+      type: 'test'
+      ...
+    1..4
+ok 190 - construction du travail depuis la fiche
+  ---
+  duration_ms: 3.043457
+  type: 'suite'
+  ...
+# Subtest: libellés d’état en français courant
+    # Subtest: donne un libellé court pour chaque statut
+    ok 1 - donne un libellé court pour chaque statut
+      ---
+      duration_ms: 0.394232
+      type: 'test'
+      ...
+    # Subtest: décrit le suivi avec l’étape et la progression bornée
+    ok 2 - décrit le suivi avec l’étape et la progression bornée
+      ---
+      duration_ms: 0.942749
+      type: 'test'
+      ...
+    # Subtest: résume les options pour l’historique
+    ok 3 - résume les options pour l’historique
+      ---
+      duration_ms: 0.583693
+      type: 'test'
+      ...
+    1..3
+ok 191 - libellés d’état en français courant
+  ---
+  duration_ms: 2.212501
+  type: 'suite'
+  ...
+# Subtest: éléments omis faute d’asset photoréaliste
+    # Subtest: forme la phrase affichée à l’utilisateur
+    ok 1 - forme la phrase affichée à l’utilisateur
+      ---
+      duration_ms: 0.441543
+      type: 'test'
+      ...
+    # Subtest: ignore les entrées mal formées et les doublons
+    ok 2 - ignore les entrées mal formées et les doublons
+      ---
+      duration_ms: 0.433397
+      type: 'test'
+      ...
+    1..2
+ok 192 - éléments omis faute d’asset photoréaliste
+  ---
+  duration_ms: 1.089129
+  type: 'suite'
+  ...
+# Subtest: lecture d’une ligne studio_jobs
+    # Subtest: normalise un film terminé
+    ok 1 - normalise un film terminé
+      ---
+      duration_ms: 0.791501
+      type: 'test'
+      ...
+    # Subtest: refuse un identifiant de visite suspect et une ligne incomplète
+    ok 2 - refuse un identifiant de visite suspect et une ligne incomplète
+      ---
+      duration_ms: 0.203939
+      type: 'test'
+      ...
+    # Subtest: construit le lien public de la visite
+    ok 3 - construit le lien public de la visite
+      ---
+      duration_ms: 0.165345
+      type: 'test'
+      ...
+    1..3
+ok 193 - lecture d’une ligne studio_jobs
+  ---
+  duration_ms: 1.319427
+  type: 'suite'
+  ...
+# Subtest: file absente (migration non appliquée)
+    # Subtest: reconnaît les erreurs « table introuvable »
+    ok 1 - reconnaît les erreurs « table introuvable »
+      ---
+      duration_ms: 0.278892
+      type: 'test'
+      ...
+    # Subtest: relaie le message du plafond tel quel
+    ok 2 - relaie le message du plafond tel quel
+      ---
+      duration_ms: 0.39799
+      type: 'test'
+      ...
+    1..2
+ok 194 - file absente (migration non appliquée)
+  ---
+  duration_ms: 0.805307
+  type: 'suite'
+  ...
+# Subtest: manifeste de visite 360°
+    # Subtest: lit un manifeste valide et retire les liens orphelins et chemins dangereux
+    ok 1 - lit un manifeste valide et retire les liens orphelins et chemins dangereux
+      ---
+      duration_ms: 1.338464
+      type: 'test'
+      ...
+    # Subtest: corrige un départ inconnu et refuse une version inconnue
+    ok 2 - corrige un départ inconnu et refuse une version inconnue
+      ---
+      duration_ms: 0.314621
+      type: 'test'
+      ...
+    1..2
+ok 195 - manifeste de visite 360°
+  ---
+  duration_ms: 1.841043
+  type: 'suite'
+  ...
+# Subtest: image photoréaliste (3e type de rendu)
+    # Subtest: options par défaut : une vue 3/4 gauche, en journée
+    ok 1 - options par défaut : une vue 3/4 gauche, en journée
+      ---
+      duration_ms: 0.612428
+      type: 'test'
+      ...
+    # Subtest: accepte 1 à 3 vues (remises dans l’ordre) et la fin de journée ; refuse la nuit et le hors contrat
+    ok 2 - accepte 1 à 3 vues (remises dans l’ordre) et la fin de journée ; refuse la nuit et le hors contrat
+      ---
+      duration_ms: 1.484426
+      type: 'test'
+      ...
+    # Subtest: construit le travail comme pour le film (même fiche « Voir en 3D »)
+    ok 3 - construit le travail comme pour le film (même fiche « Voir en 3D »)
+      ---
+      duration_ms: 0.318638
+      type: 'test'
+      ...
+    # Subtest: durée estimée affichée selon le nombre de vues
+    ok 4 - durée estimée affichée selon le nombre de vues
+      ---
+      duration_ms: 0.372791
+      type: 'test'
+      ...
+    # Subtest: LOT E0 — définition : haute définition par défaut, aperçu rapide possible, rien d’autre
+    ok 5 - LOT E0 — définition : haute définition par défaut, aperçu rapide possible, rien d’autre
+      ---
+      duration_ms: 0.37201
+      type: 'test'
+      ...
+    # Subtest: LOT E0 — base pas encore migrée : l’image est « bientôt disponible », le plafond (ancien et nouveau message) est relayé
+    ok 6 - LOT E0 — base pas encore migrée : l’image est « bientôt disponible », le plafond (ancien et nouveau message) est relayé
+      ---
+      duration_ms: 0.399953
+      type: 'test'
+      ...
+    # Subtest: lit le résultat du worker (images JPEG + PNG) et en fait un suivi lisible
+    ok 7 - lit le résultat du worker (images JPEG + PNG) et en fait un suivi lisible
+      ---
+      duration_ms: 0.942518
+      type: 'test'
+      ...
+    1..7
+ok 196 - image photoréaliste (3e type de rendu)
+  ---
+  duration_ms: 4.894844
+  type: 'suite'
+  ...
+# Subtest: I5 — « non_verifie » lu et affiché « Réalisme non vérifié » (jamais « photoréaliste »)
+ok 197 - I5 — « non_verifie » lu et affiché « Réalisme non vérifié » (jamais « photoréaliste »)
+  ---
+  duration_ms: 2.958845
+  type: 'test'
+  ...
+# Subtest: I5 — badge par vue : niveau et manques de chaque image, lus seulement s’ils sont lisibles
+ok 198 - I5 — badge par vue : niveau et manques de chaque image, lus seulement s’ils sont lisibles
+  ---
+  duration_ms: 1.772983
+  type: 'test'
+  ...
+# Subtest: M3/M4 — livraison non produite : la raison est lue (et absente si une livraison existe)
+ok 199 - M3/M4 — livraison non produite : la raison est lue (et absente si une livraison existe)
+  ---
+  duration_ms: 0.390425
+  type: 'test'
+  ...
+# Subtest: I2 — ambiance absente non forcée ; ambiance choisie gardée ; résumé honnête
+ok 200 - I2 — ambiance absente non forcée ; ambiance choisie gardée ; résumé honnête
+  ---
+  duration_ms: 1.819712
+  type: 'test'
+  ...
+# Subtest: I1 a — durée : facteur par vue, pack plaquette, vues décentrées et aérienne comptées
+ok 201 - I1 a — durée : facteur par vue, pack plaquette, vues décentrées et aérienne comptées
+  ---
+  duration_ms: 1.400873
+  type: 'test'
+  ...
+# Subtest: validerScenario : scénario correct accepté sans correction
+ok 202 - validerScenario : scénario correct accepté sans correction
+  ---
+  duration_ms: 3.946165
+  type: 'test'
+  ...
+# Subtest: validerScenario : bornes du nombre de plans (3 à 12)
+ok 203 - validerScenario : bornes du nombre de plans (3 à 12)
+  ---
+  duration_ms: 0.662494
+  type: 'test'
+  ...
+# Subtest: validerScenario : durée de plan ramenée dans 2–15 s, total corrigé ET dit
+ok 204 - validerScenario : durée de plan ramenée dans 2–15 s, total corrigé ET dit
+  ---
+  duration_ms: 0.420302
+  type: 'test'
+  ...
+# Subtest: validerScenario : total hors 15–120 s ramené dans les bornes (plans étirés) ET dit
+ok 205 - validerScenario : total hors 15–120 s ramené dans les bornes (plans étirés) ET dit
+  ---
+  duration_ms: 0.271438
+  type: 'test'
+  ...
+# Subtest: validerScenario : prompt > 280 et texte à l’écran > 60 raccourcis (dit) ; enums inconnus refusés
+ok 206 - validerScenario : prompt > 280 et texte à l’écran > 60 raccourcis (dit) ; enums inconnus refusés
+  ---
+  duration_ms: 0.687201
+  type: 'test'
+  ...
+# Subtest: validerScenario : identifiants en double renumérotés, voix off vide retirée
+ok 207 - validerScenario : identifiants en double renumérotés, voix off vide retirée
+  ---
+  duration_ms: 0.260447
+  type: 'test'
+  ...
+# Subtest: empreinteScenario : stable (ordre des clés indifférent) ; change avec le contenu et avec le projet
+ok 208 - empreinteScenario : stable (ordre des clés indifférent) ; change avec le contenu et avec le projet
+  ---
+  duration_ms: 1.337772
+  type: 'test'
+  ...
+# Subtest: maison hexagonale : 3 propositions différentes, valides, SANS plan impossible (ni balcon, ni terrasse, ni baie)
+ok 209 - maison hexagonale : 3 propositions différentes, valides, SANS plan impossible (ni balcon, ni terrasse, ni baie)
+  ---
+  duration_ms: 2.700573
+  type: 'test'
+  ...
+# Subtest: collectif sans logement intérieur connu : la 2e proposition devient un tour extérieur
+ok 210 - collectif sans logement intérieur connu : la 2e proposition devient un tour extérieur
+  ---
+  duration_ms: 0.923913
+  type: 'test'
+  ...
+# Subtest: modification par phrase : « raccourcis à 30 s »
+ok 211 - modification par phrase : « raccourcis à 30 s »
+  ---
+  duration_ms: 5.396767
+  type: 'test'
+  ...
+# Subtest: modification par phrase : ajout cuisine accepté ; ajout balcon REFUSÉ avec raison (maison sans balcon)
+ok 212 - modification par phrase : ajout cuisine accepté ; ajout balcon REFUSÉ avec raison (maison sans balcon)
+  ---
+  duration_ms: 2.802622
+  type: 'test'
+  ...
+# Subtest: modification par phrase : « plus de drone », « en vertical », « sans musique », « de nuit »
+ok 213 - modification par phrase : « plus de drone », « en vertical », « sans musique », « de nuit »
+  ---
+  duration_ms: 1.164081
+  type: 'test'
+  ...
+# Subtest: bloc mimmoza-scenario : aller-retour, bloc masqué, bloc invalide refusé
+ok 214 - bloc mimmoza-scenario : aller-retour, bloc masqué, bloc invalide refusé
+  ---
+  duration_ms: 1.67232
+  type: 'test'
+  ...
+# Subtest: options film d’avant (repli) : palier de durée, couvert → jour, carré → 16:9, écarts DITS
+ok 215 - options film d’avant (repli) : palier de durée, couvert → jour, carré → 16:9, écarts DITS
+  ---
+  duration_ms: 0.551773
+  type: 'test'
+  ...
+# Subtest: traces → état : le choix le plus récent de chaque thème l’emporte (ordre quelconque) ; traces étrangères ignorées
+ok 216 - traces → état : le choix le plus récent de chaque thème l’emporte (ordre quelconque) ; traces étrangères ignorées
+  ---
+  duration_ms: 3.843203
+  type: 'test'
+  ...
+# Subtest: garde : un thème manquant → sortie partielle (aucun devis) ; tout choisi → null
+ok 217 - garde : un thème manquant → sortie partielle (aucun devis) ; tout choisi → null
+  ---
+  duration_ms: 0.908974
+  type: 'test'
+  ...
+# Subtest: rappel : une ligne par thème, accords justes, aménagement résumé ; fiche du travail
+ok 218 - rappel : une ligne par thème, accords justes, aménagement résumé ; fiche du travail
+  ---
+  duration_ms: 20.149595
+  type: 'test'
+  ...
+# Subtest: aménagement partagé (même clé que le Studio) : lu pour le BON projet seulement, forme contrôlée
+ok 219 - aménagement partagé (même clé que le Studio) : lu pour le BON projet seulement, forme contrôlée
+  ---
+  duration_ms: 24.10901
+  type: 'test'
+  ...
+# Subtest: lancement depuis l’Espace 3D : la fiche du travail porte l’habillage et l’aménagement ; bouton grisé tant que tout n’est pas choisi
+ok 220 - lancement depuis l’Espace 3D : la fiche du travail porte l’habillage et l’aménagement ; bouton grisé tant que tout n’est pas choisi
+  ---
+  duration_ms: 31.517821
+  type: 'test'
+  ...
+# Subtest: CSS : couleurs verrouillées malgré `.jarvis-dossier * { color: inherit !important }` ; boutons actifs bleu clair
+ok 221 - CSS : couleurs verrouillées malgré `.jarvis-dossier * { color: inherit !important }` ; boutons actifs bleu clair
+  ---
+  duration_ms: 39.836723
+  type: 'test'
+  ...
+# Subtest: progression : en attente sans pourcentage ; en cours : étape, %, temps restant estimé (extrapolation) ; silence → pas d’estimation
+ok 222 - progression : en attente sans pourcentage ; en cours : étape, %, temps restant estimé (extrapolation) ; silence → pas d’estimation
+  ---
+  duration_ms: 1.718689
+  type: 'test'
+  ...
+# Subtest: échec : « Vérifiez la description du bâtiment » remplacé par la VRAIE cause (détail connu) ou une phrase qui n’accuse pas la description
+ok 223 - échec : « Vérifiez la description du bâtiment » remplacé par la VRAIE cause (détail connu) ou une phrase qui n’accuse pas la description
+  ---
+  duration_ms: 3.454421
+  type: 'test'
+  ...
+# Subtest: phraseSuivi (cartes du chat, Dossier 3D, parcours) : la vraie cause, jamais le message trompeur
+ok 224 - phraseSuivi (cartes du chat, Dossier 3D, parcours) : la vraie cause, jamais le message trompeur
+  ---
+  duration_ms: 0.941016
+  type: 'test'
+  ...
+# node:internal/modules/esm/resolve:275
+#     throw new ERR_MODULE_NOT_FOUND(
+#           ^
+# Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/vente/filtreVente' imported from /sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/vente/carteGrilleVente.ts
+#     at finalizeResolution (node:internal/modules/esm/resolve:275:11)
+#     at moduleResolve (node:internal/modules/esm/resolve:865:10)
+#     at defaultResolve (node:internal/modules/esm/resolve:989:11)
+#     at \#cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+#     at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+#     at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+#     at ModuleJob._link (node:internal/modules/esm/module_job:182:49) {
+#   code: 'ERR_MODULE_NOT_FOUND',
+#   url: 'file:///sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/vente/filtreVente'
+# }
+# Node.js v22.23.5
+# Subtest: src/lib/studio/vis71StyleFacade.test.ts
+not ok 36 - src/lib/studio/vis71StyleFacade.test.ts
+  ---
+  duration_ms: 836.501253
+  type: 'test'
+  location: '/sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/studio/vis71StyleFacade.test.ts:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: Studio (domaine public) : sans configuration, <origine de la page>/studio/
+ok 226 - Studio (domaine public) : sans configuration, <origine de la page>/studio/
+  ---
+  duration_ms: 1.858546
+  type: 'test'
+  ...
+# Subtest: Studio (domaine public) : l'adresse technique d'une autre origine est IGNORÉE (panne du 03/11)
+ok 227 - Studio (domaine public) : l'adresse technique d'une autre origine est IGNORÉE (panne du 03/11)
+  ---
+  duration_ms: 0.659318
+  type: 'test'
+  ...
+# Subtest: Studio (domaine public) : adresse locale, http, invalide ou protocole-relatif -> même origine, jamais d'erreur
+ok 228 - Studio (domaine public) : adresse locale, http, invalide ou protocole-relatif -> même origine, jamais d'erreur
+  ---
+  duration_ms: 0.709354
+  type: 'test'
+  ...
+# Subtest: Studio (domaine public) : une adresse de la MÊME origine ou un chemin est gardé
+ok 229 - Studio (domaine public) : une adresse de la MÊME origine ou un chemin est gardé
+  ---
+  duration_ms: 0.513175
+  type: 'test'
+  ...
+# Subtest: Studio (poste local) : développement localhost <-> localhost respecté
+ok 230 - Studio (poste local) : développement localhost <-> localhost respecté
+  ---
+  duration_ms: 0.388621
+  type: 'test'
+  ...
+# Subtest: Studio (poste local) : une adresse invalide est signalée au développeur
+ok 231 - Studio (poste local) : une adresse invalide est signalée au développeur
+  ---
+  duration_ms: 1.057518
+  type: 'test'
+  ...
+# Subtest: Studio 3D (retour) : la page courante est retrouvée telle quelle, paramètres compris
+ok 232 - Studio 3D (retour) : la page courante est retrouvée telle quelle, paramètres compris
+  ---
+  duration_ms: 1.497397
+  type: 'test'
+  ...
+# Subtest: Studio 3D (retour) : sur MimmozIA, la conversation ouverte est rattachée
+ok 233 - Studio 3D (retour) : sur MimmozIA, la conversation ouverte est rattachée
+  ---
+  duration_ms: 0.569035
+  type: 'test'
+  ...
+# Subtest: Studio 3D (retour) : jamais Studio, la connexion, la vitrine ni une adresse étrangère
+ok 234 - Studio 3D (retour) : jamais Studio, la connexion, la vitrine ni une adresse étrangère
+  ---
+  duration_ms: 0.448506
+  type: 'test'
+  ...
+# Subtest: Studio 3D (retour) : une adresse démesurée retombe sur l'accueil MimmozIA
+ok 235 - Studio 3D (retour) : une adresse démesurée retombe sur l'accueil MimmozIA
+  ---
+  duration_ms: 0.276557
+  type: 'test'
+  ...
+# Subtest: Studio 3D (adresse) : nouveau projet + retour, même origine, sans ancre
+ok 236 - Studio 3D (adresse) : nouveau projet + retour, même origine, sans ancre
+  ---
+  duration_ms: 0.559056
+  type: 'test'
+  ...
+# Subtest: les matières proposées par le Studio sont TOUTES dans la liste blanche du site (zone par zone)
+ok 237 - les matières proposées par le Studio sont TOUTES dans la liste blanche du site (zone par zone)
+  ---
+  duration_ms: 1.690856
+  type: 'test'
+  ...
+# Subtest: lecture défensive (fichier du compte rendu, stockage partagé)
+ok 238 - lecture défensive (fichier du compte rendu, stockage partagé)
+  ---
+  duration_ms: 3.953854
+  type: 'test'
+  ...
+# Subtest: trace « Habiller le projet » : le style suit le chemin VIS-71 SANS changement serveur ; les matières vont dans la fiche
+ok 239 - trace « Habiller le projet » : le style suit le chemin VIS-71 SANS changement serveur ; les matières vont dans la fiche
+  ---
+  duration_ms: 1.364133
+  type: 'test'
+  ...
+# Subtest: le chat : plusieurs styles dans une phrase, dans l’ordre (même lecture que le Studio)
+ok 240 - le chat : plusieurs styles dans une phrase, dans l’ordre (même lecture que le Studio)
+  ---
+  duration_ms: 2.55234
+  type: 'test'
+  ...
+# Subtest: pont : commandes VIS-83 au catalogue (copie identique du Studio)
+ok 241 - pont : commandes VIS-83 au catalogue (copie identique du Studio)
+  ---
+  duration_ms: 1.078077
+  type: 'test'
+  ...
+# Subtest: cartes du chat : un bouton par action, commandes valides
+ok 242 - cartes du chat : un bouton par action, commandes valides
+  ---
+  duration_ms: 2.642958
+  type: 'test'
+  ...
+# node:internal/modules/esm/resolve:275
+#     throw new ERR_MODULE_NOT_FOUND(
+#           ^
+# Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/vente/filtreVente' imported from /sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/vente/filtreVente.test.ts
+#     at finalizeResolution (node:internal/modules/esm/resolve:275:11)
+#     at moduleResolve (node:internal/modules/esm/resolve:865:10)
+#     at defaultResolve (node:internal/modules/esm/resolve:989:11)
+#     at \#cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+#     at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+#     at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+#     at ModuleJob._link (node:internal/modules/esm/module_job:182:49) {
+#   code: 'ERR_MODULE_NOT_FOUND',
+#   url: 'file:///sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/vente/filtreVente'
+# }
+# Node.js v22.23.5
+# Subtest: src/lib/vente/filtreVente.test.ts
+not ok 40 - src/lib/vente/filtreVente.test.ts
+  ---
+  duration_ms: 204.059053
+  type: 'test'
+  location: '/sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/vente/filtreVente.test.ts:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# node:internal/modules/esm/resolve:275
+#     throw new ERR_MODULE_NOT_FOUND(
+#           ^
+# Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/pages/visite/manifeste' imported from /sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/visiteInteractive/metadonnees.ts
+#     at finalizeResolution (node:internal/modules/esm/resolve:275:11)
+#     at moduleResolve (node:internal/modules/esm/resolve:865:10)
+#     at defaultResolve (node:internal/modules/esm/resolve:989:11)
+#     at \#cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+#     at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+#     at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+#     at ModuleJob._link (node:internal/modules/esm/module_job:182:49) {
+#   code: 'ERR_MODULE_NOT_FOUND',
+#   url: 'file:///sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/pages/visite/manifeste'
+# }
+# Node.js v22.23.5
+# Subtest: src/lib/visiteInteractive/metadonnees.test.ts
+not ok 41 - src/lib/visiteInteractive/metadonnees.test.ts
+  ---
+  duration_ms: 265.64045
+  type: 'test'
+  location: '/sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/visiteInteractive/metadonnees.test.ts:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# node:internal/modules/esm/resolve:275
+#     throw new ERR_MODULE_NOT_FOUND(
+#           ^
+# Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/visiteInteractive/xrLogique' imported from /sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/visiteInteractive/xrLogique.test.ts
+#     at finalizeResolution (node:internal/modules/esm/resolve:275:11)
+#     at moduleResolve (node:internal/modules/esm/resolve:865:10)
+#     at defaultResolve (node:internal/modules/esm/resolve:989:11)
+#     at \#cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+#     at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+#     at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+#     at ModuleJob._link (node:internal/modules/esm/module_job:182:49) {
+#   code: 'ERR_MODULE_NOT_FOUND',
+#   url: 'file:///sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/visiteInteractive/xrLogique'
+# }
+# Node.js v22.23.5
+# Subtest: src/lib/visiteInteractive/xrLogique.test.ts
+not ok 42 - src/lib/visiteInteractive/xrLogique.test.ts
+  ---
+  duration_ms: 189.33734
+  type: 'test'
+  location: '/sessions/rcw-01hsyxoh4txp589jbzx2cf8m/mnt/mimmoza-front-v2/src/lib/visiteInteractive/xrLogique.test.ts:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# Subtest: normaliser retire accents, apostrophes et majuscules
+ok 246 - normaliser retire accents, apostrophes et majuscules
+  ---
+  duration_ms: 3.656146
+  type: 'test'
+  ...
+# Subtest: correspond : tous les mots doivent être présents, sans tenir compte des accents
+ok 247 - correspond : tous les mots doivent être présents, sans tenir compte des accents
+  ---
+  duration_ms: 0.53487
+  type: 'test'
+  ...
+# Subtest: identifiants et adresses
+    # Subtest: accepte un UUID ou « demo », refuse le reste
+    ok 1 - accepte un UUID ou « demo », refuse le reste
+      ---
+      duration_ms: 1.44091
+      type: 'test'
+      ...
+    # Subtest: construit l'adresse publique du bucket visites
+    ok 2 - construit l'adresse publique du bucket visites
+      ---
+      duration_ms: 0.437615
+      type: 'test'
+      ...
+    # Subtest: ne charge jamais un fichier hors du dossier de la visite
+    ok 3 - ne charge jamais un fichier hors du dossier de la visite
+      ---
+      duration_ms: 0.575528
+      type: 'test'
+      ...
+    # Subtest: messages d'erreur clairs
+    ok 4 - messages d'erreur clairs
+      ---
+      duration_ms: 0.841923
+      type: 'test'
+      ...
+    1..4
+ok 248 - identifiants et adresses
+  ---
+  duration_ms: 4.642344
+  type: 'suite'
+  ...
+# Subtest: lecture du manifeste v1
+    # Subtest: lit un manifeste conforme
+    ok 1 - lit un manifeste conforme
+      ---
+      duration_ms: 4.272501
+      type: 'test'
+      ...
+    # Subtest: refuse ce qui empêche la visite
+    ok 2 - refuse ce qui empêche la visite
+      ---
+      duration_ms: 0.426404
+      type: 'test'
+      ...
+    # Subtest: répare sans cacher : liens morts retirés, départ absent, mention ajoutée
+    ok 3 - répare sans cacher : liens morts retirés, départ absent, mention ajoutée
+      ---
+      duration_ms: 0.507197
+      type: 'test'
+      ...
+    # Subtest: écarte une image au nom suspect
+    ok 4 - écarte une image au nom suspect
+      ---
+      duration_ms: 0.553887
+      type: 'test'
+      ...
+    # Subtest: plan : PNG accepté, SVG écarté (bucket public, contenu actif)
+    ok 5 - plan : PNG accepté, SVG écarté (bucket public, contenu actif)
+      ---
+      duration_ms: 0.821047
+      type: 'test'
+      ...
+    # Subtest: normalise caps et inclinaisons
+    ok 6 - normalise caps et inclinaisons
+      ---
+      duration_ms: 0.484514
+      type: 'test'
+      ...
+    1..6
+ok 249 - lecture du manifeste v1
+  ---
+  duration_ms: 7.617814
+  type: 'suite'
+  ...
+# Subtest: orientation (même convention que le studio)
+    # Subtest: cap 0 = nord = −Z, cap 90 = est = +X
+    ok 1 - cap 0 = nord = −Z, cap 90 = est = +X
+      ---
+      duration_ms: 0.469035
+      type: 'test'
+      ...
+    # Subtest: aller-retour cap ↔ direction
+    ok 2 - aller-retour cap ↔ direction
+      ---
+      duration_ms: 0.345449
+      type: 'test'
+      ...
+    # Subtest: centre de l'image = nord, est aux trois quarts
+    ok 3 - centre de l'image = nord, est aux trois quarts
+      ---
+      duration_ms: 0.217696
+      type: 'test'
+      ...
+    # Subtest: écart de cap signé
+    ok 4 - écart de cap signé
+      ---
+      duration_ms: 0.086154
+      type: 'test'
+      ...
+    1..4
+ok 250 - orientation (même convention que le studio)
+  ---
+  duration_ms: 1.476006
+  type: 'suite'
+  ...
+# Subtest: plan, pièces, textures
+    # Subtest: place un point du plan (nord en haut)
+    ok 1 - place un point du plan (nord en haut)
+      ---
+      duration_ms: 0.449338
+      type: 'test'
+      ...
+    # Subtest: choisit le plan du niveau
+    ok 2 - choisit le plan du niveau
+      ---
+      duration_ms: 0.126462
+      type: 'test'
+      ...
+    # Subtest: regroupe extérieur puis intérieur
+    ok 3 - regroupe extérieur puis intérieur
+      ---
+      duration_ms: 0.316815
+      type: 'test'
+      ...
+    # Subtest: borne la texture au GPU et au téléphone
+    ok 4 - borne la texture au GPU et au téléphone
+      ---
+      duration_ms: 0.102917
+      type: 'test'
+      ...
+    1..4
+ok 251 - plan, pièces, textures
+  ---
+  duration_ms: 1.155605
+  type: 'suite'
+  ...
+# Subtest: visite de démonstration (public/visite-demo)
+    # Subtest: manifeste conforme et fichiers présents
+    ok 1 - manifeste conforme et fichiers présents
+      ---
+      duration_ms: 41.068118
+      type: 'test'
+      ...
+    1..1
+ok 252 - visite de démonstration (public/visite-demo)
+  ---
+  duration_ms: 41.204338
+  type: 'suite'
+  ...
+# Subtest: massing — cas Montreuil 1 134 m² : chaque ligne figée
+ok 253 - massing — cas Montreuil 1 134 m² : chaque ligne figée
+  ---
+  duration_ms: 1.739068
+  type: 'test'
+  ...
+# Subtest: massing — les honoraires sont un pourcentage du CHIFFRE D'AFFAIRES (et non des travaux)
+ok 254 - massing — les honoraires sont un pourcentage du CHIFFRE D'AFFAIRES (et non des travaux)
+  ---
+  duration_ms: 0.207375
+  type: 'test'
+  ...
+# Subtest: massing — les frais financiers sont un pourcentage des TRAVAUX (et non du CA)
+ok 255 - massing — les frais financiers sont un pourcentage des TRAVAUX (et non du CA)
+  ---
+  duration_ms: 0.152912
+  type: 'test'
+  ...
+# Subtest: massing — la charge foncière admissible ne déduit ni frais d'acquisition, ni aléas, ni commercialisation, ni démolition
+ok 256 - massing — la charge foncière admissible ne déduit ni frais d'acquisition, ni aléas, ni commercialisation, ni démolition
+  ---
+  duration_ms: 0.287318
+  type: 'test'
+  ...
+# Subtest: massing — valeurs par défaut du module : honoraires 6 % du CA, frais financiers 3 % des travaux, marge cible 15 %, VRD 90 €/m² d'emprise
+ok 257 - massing — valeurs par défaut du module : honoraires 6 % du CA, frais financiers 3 % des travaux, marge cible 15 %, VRD 90 €/m² d'emprise
+  ---
+  duration_ms: 0.161078
+  type: 'test'
+  ...
+# Subtest: ÉCART figé — mêmes taux, postes absents du massing mis à zéro des deux côtés : 166 698 € d'écart de charge foncière
+ok 258 - ÉCART figé — mêmes taux, postes absents du massing mis à zéro des deux côtés : 166 698 € d'écart de charge foncière
+  ---
+  duration_ms: 0.993942
+  type: 'test'
+  ...
+# Subtest: CONVERGENCE — le bilan de la page Massing donne la même charge foncière que le bilan à rebours du rapport
+ok 259 - CONVERGENCE — le bilan de la page Massing donne la même charge foncière que le bilan à rebours du rapport # SKIP Échoue aujourd'hui : 1 001 010 € contre 1 167 708 € à taux égaux (assiettes inversées : honoraires sur le CA, frais financiers sur les travaux). Attend les réponses d'Albé (questions 1 et 2).
+  ---
+  duration_ms: 0.250428
+  type: 'test'
+  ...
+# Subtest: manifeste : entrées valides gardées dans l’ordre, invalides écartées
+ok 260 - manifeste : entrées valides gardées dans l’ordre, invalides écartées
+  ---
+  duration_ms: 2.652572
+  type: 'test'
+  ...
+# Subtest: manifeste : 4 images au plus, manifeste absent ou cassé = aucune image
+ok 261 - manifeste : 4 images au plus, manifeste absent ou cassé = aucune image
+  ---
+  duration_ms: 0.463224
+  type: 'test'
+  ...
+# Subtest: sources : srcset 1x/2x en AVIF, WebP et JPEG de repli
+ok 262 - sources : srcset 1x/2x en AVIF, WebP et JPEG de repli
+  ---
+  duration_ms: 0.223256
+  type: 'test'
+  ...
+# Subtest: navigation en boucle
+ok 263 - navigation en boucle
+  ---
+  duration_ms: 0.144105
+  type: 'test'
+  ...
+# Subtest: glissement : horizontal net seulement
+ok 264 - glissement : horizontal net seulement
+  ---
+  duration_ms: 0.281267
+  type: 'test'
+  ...
+# Subtest: chargement paresseux : image affichée + suivante + déjà vues
+ok 265 - chargement paresseux : image affichée + suivante + déjà vues
+  ---
+  duration_ms: 0.427425
+  type: 'test'
+  ...
+# Subtest: lireDevis : borne le minimum et refuse un devis sans maximum
+ok 266 - lireDevis : borne le minimum et refuse un devis sans maximum
+  ---
+  duration_ms: 4.695178
+  type: 'test'
+  ...
+# Subtest: lirePropositionDevis : événement à plat, mission imbriquée, data, JSON texte
+ok 267 - lirePropositionDevis : événement à plat, mission imbriquée, data, JSON texte
+  ---
+  duration_ms: 0.468103
+  type: 'test'
+  ...
+# Subtest: devisAAfficher : une seule carte par mission (outil + événement)
+ok 268 - devisAAfficher : une seule carte par mission (outil + événement)
+  ---
+  duration_ms: 0.542665
+  type: 'test'
+  ...
+# Subtest: devisAAfficher : préparation, erreur, et appel sans id masqué si une carte existe
+ok 269 - devisAAfficher : préparation, erreur, et appel sans id masqué si une carte existe
+  ---
+  duration_ms: 0.505094
+  type: 'test'
+  ...
+# Subtest: formatJetons / formatEuros : valeur du jeton fournie par l’application
+ok 270 - formatJetons / formatEuros : valeur du jeton fournie par l’application
+  ---
+  duration_ms: 22.477547
+  type: 'test'
+  ...
+# Subtest: resumerDevis : fourchette, réserve et solde insuffisant
+ok 271 - resumerDevis : fourchette, réserve et solde insuffisant
+  ---
+  duration_ms: 0.77534
+  type: 'test'
+  ...
+# Subtest: dureeLisible
+ok 272 - dureeLisible
+  ---
+  duration_ms: 0.336893
+  type: 'test'
+  ...
+# Subtest: progression : bornée, 100 % à la fin, jetons plafonnés à la réserve
+ok 273 - progression : bornée, 100 % à la fin, jetons plafonnés à la réserve
+  ---
+  duration_ms: 0.40351
+  type: 'test'
+  ...
+# Subtest: statuts : actives, annulables, réponse attendue
+ok 274 - statuts : actives, annulables, réponse attendue
+  ---
+  duration_ms: 0.530593
+  type: 'test'
+  ...
+# Subtest: lireMission et lireRapport : tolérants aux champs manquants
+ok 275 - lireMission et lireRapport : tolérants aux champs manquants
+  ---
+  duration_ms: 0.909616
+  type: 'test'
+  ...
+# Subtest: tonVerdict
+ok 276 - tonVerdict
+  ---
+  duration_ms: 0.844431
+  type: 'test'
+  ...
+# Subtest: lireIssueEnvoi : courrier prêt, boîte non connectée (parcours normal), refus lisible
+ok 277 - lireIssueEnvoi : courrier prêt, boîte non connectée (parcours normal), refus lisible
+  ---
+  duration_ms: 0.656523
+  type: 'test'
+  ...
+# Subtest: lienMailto / texteACopier
+ok 278 - lienMailto / texteACopier
+  ---
+  duration_ms: 0.435141
+  type: 'test'
+  ...
+# Subtest: lienSur et lireBriefing : seuls les liens internes ou http(s) passent
+ok 279 - lienSur et lireBriefing : seuls les liens internes ou http(s) passent
+  ---
+  duration_ms: 0.547795
+  type: 'test'
+  ...
+# Subtest: messageErreurAgent : phrases simples, jamais de jargon SQL
+ok 280 - messageErreurAgent : phrases simples, jamais de jargon SQL
+  ---
+  duration_ms: 0.572443
+  type: 'test'
+  ...
+# Subtest: consommeCeMois et bornerBudget
+ok 281 - consommeCeMois et bornerBudget
+  ---
+  duration_ms: 0.210743
+  type: 'test'
+  ...
+# Subtest: trierMemoire : épinglés d’abord puis plus récents
+ok 282 - trierMemoire : épinglés d’abord puis plus récents
+  ---
+  duration_ms: 0.230119
+  type: 'test'
+  ...
+# Subtest: devis expiré : dates lues, expiration détectée, erreur serveur traduite
+ok 283 - devis expiré : dates lues, expiration détectée, erreur serveur traduite
+  ---
+  duration_ms: 0.190153
+  type: 'test'
+  ...
+# Subtest: entrées du bilan : surfaces et logements du modèle, part sociale de la règle, hypothèses du terrain
+ok 284 - entrées du bilan : surfaces et logements du modèle, part sociale de la règle, hypothèses du terrain
+  ---
+  duration_ms: 2.59443
+  type: 'test'
+  ...
+# Subtest: bilan d’une version = moteur (calculerChargeFonciere) sur les mêmes hypothèses
+ok 285 - bilan d’une version = moteur (calculerChargeFonciere) sur les mêmes hypothèses
+  ---
+  duration_ms: 3.405267
+  type: 'test'
+  ...
+# Subtest: écarts entre versions et texte des écarts
+ok 286 - écarts entre versions et texte des écarts
+  ---
+  duration_ms: 0.514141
+  type: 'test'
+  ...
+# Subtest: conformité : studio prioritaire, calcul depuis les métriques, inconnue jamais « respectée »
+ok 287 - conformité : studio prioritaire, calcul depuis les métriques, inconnue jamais « respectée »
+  ---
+  duration_ms: 2.225476
+  type: 'test'
+  ...
+# Subtest: formulaire : pré-remplissage et saisies (vide/inconnu ⇒ null, bornes)
+ok 288 - formulaire : pré-remplissage et saisies (vide/inconnu ⇒ null, bornes)
+  ---
+  duration_ms: 0.87503
+  type: 'test'
+  ...
+# Subtest: chemins du bucket : <uid>/<conception>/<nom> en minuscules, formats et tailles
+ok 289 - chemins du bucket : <uid>/<conception>/<nom> en minuscules, formats et tailles
+  ---
+  duration_ms: 2.545797
+  type: 'test'
+  ...
+# Subtest: divers : conception lue, numéro de version, débit, message de lancement
+ok 290 - divers : conception lue, numéro de version, débit, message de lancement
+  ---
+  duration_ms: 1.064081
+  type: 'test'
+  ...
+# Subtest: bilan Excel de la version : surfaces du modèle en valeurs propres au terrain
+ok 291 - bilan Excel de la version : surfaces du modèle en valeurs propres au terrain
+  ---
+  duration_ms: 15.216919
+  type: 'test'
+  ...
+# Subtest: rapport de conception : règles, manquantes en libellés, prochaine étape
+ok 292 - rapport de conception : règles, manquantes en libellés, prochaine étape
+  ---
+  duration_ms: 1.136238
+  type: 'test'
+  ...
+# Subtest: ouverture : conception.ouvrir envoyé UNE fois par session malgré les « prêt » répétés
+ok 293 - ouverture : conception.ouvrir envoyé UNE fois par session malgré les « prêt » répétés
+  ---
+  duration_ms: 0.891721
+  type: 'test'
+  ...
+# Subtest: saisie : une fraction pour une règle en % déclenche un avertissement
+ok 294 - saisie : une fraction pour une règle en % déclenche un avertissement
+  ---
+  duration_ms: 0.394152
+  type: 'test'
+  ...
+# Subtest: logements non comptables (null) : bilan calculé sur la SHAB, stationnement non contrôlé, jamais 0
+ok 295 - logements non comptables (null) : bilan calculé sur la SHAB, stationnement non contrôlé, jamais 0
+  ---
+  duration_ms: 0.531043
+  type: 'test'
+  ...
+# Subtest: relit uniquement la liaison explicite persistée
+ok 296 - relit uniquement la liaison explicite persistée
+  ---
+  duration_ms: 2.67819
+  type: 'test'
+  ...
+# Subtest: refuse une liaison inaccessible et propage une migration absente
+ok 297 - refuse une liaison inaccessible et propage une migration absente
+  ---
+  duration_ms: 1.114747
+  type: 'test'
+  ...
+# Subtest: enregistre avant autoriser ouverture, y compris suppression explicite
+ok 298 - enregistre avant autoriser ouverture, y compris suppression explicite
+  ---
+  duration_ms: 0.582221
+  type: 'test'
+  ...
+# Subtest: refuse identifiant hors liste et échec sauvegarde sans ouvrir
+ok 299 - refuse identifiant hors liste et échec sauvegarde sans ouvrir
+  ---
+  duration_ms: 0.391918
+  type: 'test'
+  ...
+# Subtest: projet et URL portent la même étude choisie, absence reste null
+ok 300 - projet et URL portent la même étude choisie, absence reste null
+  ---
+  duration_ms: 4.551494
+  type: 'test'
+  ...
+# Subtest: sauvegarde puis relit le changement explicite A vers B
+ok 301 - sauvegarde puis relit le changement explicite A vers B
+  ---
+  duration_ms: 0.567783
+  type: 'test'
+  ...
+# Subtest: refuse étude explicite invalide et conserve parcelle pendant changement de liaison
+ok 302 - refuse étude explicite invalide et conserve parcelle pendant changement de liaison
+  ---
+  duration_ms: 0.975511
+  type: 'test'
+  ...
+# Subtest: étude archivée : jamais proposée ni acceptée, liaison archivée signalée sans présélection
+ok 303 - étude archivée : jamais proposée ni acceptée, liaison archivée signalée sans présélection
+  ---
+  duration_ms: 0.684626
+  type: 'test'
+  ...
+# Subtest: lot A-1 : formule « non réglementée » (UC 7-3) alors que le recul aux limites est chiffré → « voir recul aux limites »
+ok 304 - lot A-1 : formule « non réglementée » (UC 7-3) alors que le recul aux limites est chiffré → « voir recul aux limites »
+  ---
+  duration_ms: 6.094578
+  type: 'test'
+  ...
+# Subtest: lot A-2 : « part de logements sociaux : non réglementée (UC 12-1.2, p. 117) » → inconnue, « non trouvée dans les articles lus »
+ok 305 - lot A-2 : « part de logements sociaux : non réglementée (UC 12-1.2, p. 117) » → inconnue, « non trouvée dans les articles lus »
+  ---
+  duration_ms: 0.668806
+  type: 'test'
+  ...
+# Subtest: lot A-4 : « 1 place/logement », « 1,1 places/logement » (citations intactes)
+ok 306 - lot A-4 : « 1 place/logement », « 1,1 places/logement » (citations intactes)
+  ---
+  duration_ms: 0.85942
+  type: 'test'
+  ...
+# Subtest: lot A : parité avec le serveur (mêmes mots-clés, même verdict sujet)
+ok 307 - lot A : parité avec le serveur (mêmes mots-clés, même verdict sujet)
+  ---
+  duration_ms: 1.94974
+  type: 'test'
+  ...
+# Subtest: le plan d’une mission est bien rendu avec des <li> imbriqués dans la ligne de journal
+ok 308 - le plan d’une mission est bien rendu avec des <li> imbriqués dans la ligne de journal
+  ---
+  duration_ms: 4.273624
+  type: 'test'
+  ...
+# Subtest: la grille du journal ne vise que les lignes du journal, pas les listes de leur texte
+ok 309 - la grille du journal ne vise que les lignes du journal, pas les listes de leur texte
+  ---
+  duration_ms: 0.559978
+  type: 'test'
+  ...
+# Subtest: VIS-15 point 1 : devis refusé puis reproposé dans le même tour → aucune carte rouge (pendant ET après)
+ok 310 - VIS-15 point 1 : devis refusé puis reproposé dans le même tour → aucune carte rouge (pendant ET après)
+  ---
+  duration_ms: 1.935923
+  type: 'test'
+  ...
+# Subtest: VIS-15 point 2 : studio_preparer_3d sans conception → phrase claire, jamais une carte vide
+ok 311 - VIS-15 point 2 : studio_preparer_3d sans conception → phrase claire, jamais une carte vide
+  ---
+  duration_ms: 3.497093
+  type: 'test'
+  ...
+# Subtest: VIS-15 point 3 : fin de mission de conception → « Ouvrir mon projet en 3D », Mimmo propose la suite
+ok 312 - VIS-15 point 3 : fin de mission de conception → « Ouvrir mon projet en 3D », Mimmo propose la suite
+  ---
+  duration_ms: 2.166454
+  type: 'test'
+  ...
+# Subtest: VIS-15 point 3/5 : réponse du serveur → ouverture, écart de gabarit et assiette transmis
+ok 313 - VIS-15 point 3/5 : réponse du serveur → ouverture, écart de gabarit et assiette transmis
+  ---
+  duration_ms: 0.705527
+  type: 'test'
+  ...
+# Subtest: v1 : verdicts lisibles, sigles en capitales, hypothèses reprises du texte et signalées
+ok 314 - v1 : verdicts lisibles, sigles en capitales, hypothèses reprises du texte et signalées
+  ---
+  duration_ms: 15.790769
+  type: 'test'
+  ...
+# Subtest: v2 : pourcentages en fraction, tri par rang, valeur propre à null = inconnue pour ce terrain
+ok 315 - v2 : pourcentages en fraction, tri par rang, valeur propre à null = inconnue pour ce terrain
+  ---
+  duration_ms: 1.872653
+  type: 'test'
+  ...
+# Subtest: petits utilitaires
+ok 316 - petits utilitaires
+  ---
+  duration_ms: 0.944613
+  type: 'test'
+  ...
+# Subtest: cohérence avec le moteur : même charge foncière (arrondie) sur plusieurs jeux
+ok 317 - cohérence avec le moteur : même charge foncière (arrondie) sur plusieurs jeux
+  ---
+  duration_ms: 1.895777
+  type: 'test'
+  ...
+# Subtest: calcul de contrôle à la main (jeu complet)
+ok 318 - calcul de contrôle à la main (jeu complet)
+  ---
+  duration_ms: 1.2422
+  type: 'test'
+  ...
+# Subtest: bilan Excel : vraies formules, cellules vides « à renseigner », recalcul à l’ouverture
+ok 319 - bilan Excel : vraies formules, cellules vides « à renseigner », recalcul à l’ouverture
+  ---
+  duration_ms: 553.252523
+  type: 'test'
+  ...
+# Subtest: bilan Excel v2 : valeurs en cache = calcul JS, valeur propre au terrain écrite en dur
+ok 320 - bilan Excel v2 : valeurs en cache = calcul JS, valeur propre au terrain écrite en dur
+  ---
+  duration_ms: 6.918915
+  type: 'test'
+  ...
+# Subtest: Excel du rapport : onglets du rapport puis du bilan
+ok 321 - Excel du rapport : onglets du rapport puis du bilan
+  ---
+  duration_ms: 15.414031
+  type: 'test'
+  ...
+# Subtest: Word : page de garde, verdicts lisibles et avertissement
+ok 322 - Word : page de garde, verdicts lisibles et avertissement
+  ---
+  duration_ms: 296.357858
+  type: 'test'
+  ...
+# Subtest: PDF : document multipage généré sans navigateur
+ok 323 - PDF : document multipage généré sans navigateur
+  ---
+  duration_ms: 118.241138
+  type: 'test'
+  ...
+# Subtest: VIS-16 point 1 : la carte du panneau Missions ramène la conversation de la mission au premier plan
+ok 324 - VIS-16 point 1 : la carte du panneau Missions ramène la conversation de la mission au premier plan
+  ---
+  duration_ms: 1.807649
+  type: 'test'
+  ...
+# Subtest: VIS-16 point 3 : vues prévues (pack plaquette, 6 vues) lues et renvoyées avec l’habillage
+ok 325 - VIS-16 point 3 : vues prévues (pack plaquette, 6 vues) lues et renvoyées avec l’habillage
+  ---
+  duration_ms: 2.919815
+  type: 'test'
+  ...
+# Subtest: VIS-16 point 4 : carte d’action — ce qui sera chiffré est dit, avec la durée courte ; pré-remplissage dit
+ok 326 - VIS-16 point 4 : carte d’action — ce qui sera chiffré est dit, avec la durée courte ; pré-remplissage dit
+  ---
+  duration_ms: 1.02182
+  type: 'test'
+  ...
+# Subtest: VIS-16 point 4 : pré-remplissage avec l’habillage mémorisé du brief projet de l’étude
+ok 327 - VIS-16 point 4 : pré-remplissage avec l’habillage mémorisé du brief projet de l’étude
+  ---
+  duration_ms: 0.993836
+  type: 'test'
+  ...
+# Subtest: VIS-16 : brief projet enregistré → habillage (sens inverse exact de materiauxHabillage)
+ok 328 - VIS-16 : brief projet enregistré → habillage (sens inverse exact de materiauxHabillage)
+  ---
+  duration_ms: 0.798353
+  type: 'test'
+  ...
+# Subtest: bleu avant le premier texte assistant, vert dès les premiers mots
+ok 329 - bleu avant le premier texte assistant, vert dès les premiers mots
+  ---
+  duration_ms: 1.681157
+  type: 'test'
+  ...
+# Subtest: rouge pour une conclusion explicitement défavorable
+ok 330 - rouge pour une conclusion explicitement défavorable
+  ---
+  duration_ms: 2.083455
+  type: 'test'
+  ...
+# Subtest: pas de rouge pour absence de risque, nuance ou simple négation
+ok 331 - pas de rouge pour absence de risque, nuance ou simple négation
+  ---
+  duration_ms: 0.886247
+  type: 'test'
+  ...
+# Subtest: D1 — une réponse courte reste un message de chat
+ok 332 - D1 — une réponse courte reste un message de chat
+  ---
+  duration_ms: 2.970488
+  type: 'test'
+  ...
+# Subtest: D1 — une réponse longue ou structurée devient un document
+ok 333 - D1 — une réponse longue ou structurée devient un document
+  ---
+  duration_ms: 0.830054
+  type: 'test'
+  ...
+# Subtest: D1 — conclusion, sections numérotées, réserves et sources en pied
+ok 334 - D1 — conclusion, sections numérotées, réserves et sources en pied
+  ---
+  duration_ms: 43.459822
+  type: 'test'
+  ...
+# Subtest: D1 — mots inchangés : chaque ligne de contenu se retrouve telle quelle
+ok 335 - D1 — mots inchangés : chaque ligne de contenu se retrouve telle quelle
+  ---
+  duration_ms: 6.445107
+  type: 'test'
+  ...
+# Subtest: D1 — section « Ce qu’il faut retenir » utilisée comme conclusion quand rien ne précède
+ok 336 - D1 — section « Ce qu’il faut retenir » utilisée comme conclusion quand rien ne précède
+  ---
+  duration_ms: 1.353612
+  type: 'test'
+  ...
+# Subtest: D1 — titre de niveau 1 repris comme titre du document
+ok 337 - D1 — titre de niveau 1 repris comme titre du document
+  ---
+  duration_ms: 0.374013
+  type: 'test'
+  ...
+# Subtest: D1 — un ``` dans un bloc de code ne crée pas de faux titre
+ok 338 - D1 — un ``` dans un bloc de code ne crée pas de faux titre
+  ---
+  duration_ms: 0.480106
+  type: 'test'
+  ...
+# Subtest: D1 — nettoyage des numéros de titres
+ok 339 - D1 — nettoyage des numéros de titres
+  ---
+  duration_ms: 0.174113
+  type: 'test'
+  ...
+# Subtest: D1 — type de document
+ok 340 - D1 — type de document
+  ---
+  duration_ms: 0.681781
+  type: 'test'
+  ...
+# Subtest: D1 — résumé du chat : 1 à 3 phrases, borné
+ok 341 - D1 — résumé du chat : 1 à 3 phrases, borné
+  ---
+  duration_ms: 6.967549
+  type: 'test'
+  ...
+# Subtest: D1 — points d’un objectif de mission
+ok 342 - D1 — points d’un objectif de mission
+  ---
+  duration_ms: 0.666342
+  type: 'test'
+  ...
+# Subtest: D1 — titre d’objectif sans la phrase d’annonce « La mission doit : »
+ok 343 - D1 — titre d’objectif sans la phrase d’annonce « La mission doit : »
+  ---
+  duration_ms: 0.4718
+  type: 'test'
+  ...
+# Subtest: la superficie retenue n’inclut que les parcelles confirmées
+ok 344 - la superficie retenue n’inclut que les parcelles confirmées
+  ---
+  duration_ms: 11.130387
+  type: 'test'
+  ...
+# Subtest: la simulation fiscale expose ses hypothèses et suit la surface saisie
+ok 345 - la simulation fiscale expose ses hypothèses et suit la surface saisie
+  ---
+  duration_ms: 12.032778
+  type: 'test'
+  ...
+# Subtest: une parcelle détectée seule ne déclenche pas de verdict de faisabilité
+ok 346 - une parcelle détectée seule ne déclenche pas de verdict de faisabilité
+  ---
+  duration_ms: 1.577511
+  type: 'test'
+  ...
+# Subtest: dossier Ascain : point, preuves, conflit PPRI et périmètre explicite
+ok 347 - dossier Ascain : point, preuves, conflit PPRI et périmètre explicite
+  ---
+  duration_ms: 3.995554
+  type: 'test'
+  ...
+# Subtest: aucun dossier décisionnel sans preuves structurées
+ok 348 - aucun dossier décisionnel sans preuves structurées
+  ---
+  duration_ms: 0.238645
+  type: 'test'
+  ...
+# Subtest: stratégie : marché et cession fondés sur le périmètre choisi, sans constructibilité présumée
+ok 349 - stratégie : marché et cession fondés sur le périmètre choisi, sans constructibilité présumée
+  ---
+  duration_ms: 2.791396
+  type: 'test'
+  ...
+# Subtest: stratégie indisponible sans parcelles choisies
+ok 350 - stratégie indisponible sans parcelles choisies
+  ---
+  duration_ms: 0.367341
+  type: 'test'
+  ...
+# Subtest: un hôtel reçoit ses métriques propres et un score explicitement limité
+ok 351 - un hôtel reçoit ses métriques propres et un score explicitement limité
+  ---
+  duration_ms: 0.713662
+  type: 'test'
+  ...
+# Subtest: clinique et programme libre ne reçoivent pas un faux score de logement
+ok 352 - clinique et programme libre ne reçoivent pas un faux score de logement
+  ---
+  duration_ms: 0.674898
+  type: 'test'
+  ...
+# Subtest: supermarché utilise seulement le contexte commerce, sans prétendre mesurer la chalandise
+ok 353 - supermarché utilise seulement le contexte commerce, sans prétendre mesurer la chalandise
+  ---
+  duration_ms: 0.404482
+  type: 'test'
+  ...
+# Subtest: sans programme choisi, aucun modèle logement par défaut ne classe les usages
+ok 354 - sans programme choisi, aucun modèle logement par défaut ne classe les usages
+  ---
+  duration_ms: 0.200453
+  type: 'test'
+  ...
+# Subtest: une résidence senior autonome n’est pas classée en EHPAD
+ok 355 - une résidence senior autonome n’est pas classée en EHPAD
+  ---
+  duration_ms: 0.35623
+  type: 'test'
+  ...

@@ -15,6 +15,8 @@ const HIDDEN_PREFIXES = [
   '/admin',
   '/compte', '/account', '/abonnement', '/jetons',
   '/marchand-de-bien/planning',   // Rendu travaux (investisseur)
+  // Visites 360° et maquettes 3D : pages plein écran montrées aux clients, sans rapport avec la parcelle.
+  '/visite/', '/maquette-3d',
   // '/opportunites' et '/apporteur' RETIRÉS de cette liste : ce sont deux
   // espaces métier complets — opportunités détectées, dépôt et pool d'affaires
   // — où l'utilisateur a autant besoin du copilote qu'ailleurs. Les masquer

@@ -109,6 +109,7 @@ import { usePromoteurStudy } from "../../shared/usePromoteurStudy";
 import { CONDITIONS_SCORE, GO_SCORE, GRADE_D_SCORE } from "@/lib/scoring/decisionThresholds";
 import { messageErreur } from "@/components/ui/messageErreur";
 import { signalEvolutionPopulation } from "./utils/evolutionPopulation5ans";
+import { signalEvolutionRevenu } from "./utils/evolutionRevenu5ans";
 
 // ============================================
 // DEBUG FLAGS
@@ -2227,10 +2228,12 @@ function getEconomicMomentumV2(insee: InseeData | null): EconomicMomentumV2 {
     score += signalPop.points;
     if (signalPop.note) notes.push(signalPop.note);
   }
-  if (evoRev != null) {
-    if (evoRev > 2)      { score += 2; notes.push(`revenus +${evoRev.toFixed(1)}%/an`); }
-    else if (evoRev > 0)  { score += 1; }
-    else if (evoRev < 0)  { score -= 1; notes.push(`revenus en baisse`); }
+  // MENAGE-1 : evoRev est, comme evoPop, une évolution TOTALE sur 5 ans (en %) ; seuils annuels inchangés,
+  // appliqués à l'équivalent annuel composé (utils/evolutionRevenu5ans.ts).
+  const signalRev = signalEvolutionRevenu(evoRev);
+  if (signalRev) {
+    score += signalRev.points;
+    if (signalRev.note) notes.push(signalRev.note);
   }
   if (evoChom != null) {
     if (evoChom < -1)    { score += 2; notes.push(`chômage en forte baisse`); }

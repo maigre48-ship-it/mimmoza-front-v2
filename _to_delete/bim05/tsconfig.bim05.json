@@ -1,0 +1,4 @@
+{ "extends": "../../tsconfig.app.json",
+  "compilerOptions": { "noEmit": true, "incremental": false, "composite": false, "skipLibCheck": true, "tsBuildInfoFile": null },
+  "include": [],
+  "files": ["../../src/spaces/copilot/studio3d/visionneuseIfc/index.ts", "../../src/spaces/copilot/studio3d/visionneuseIfc/VisionneuseIfc.tsx", "../../src/spaces/copilot/studio3d/visionneuseIfc/chargeur.ts", "../../src/spaces/copilot/studio3d/visionneuseIfc/moteur3d.ts", "../../src/spaces/copilot/studio3d/visionneuseIfc/maquette.ts", "../../src/spaces/copilot/studio3d/visionneuseIfc/lectureIfc.ts", "../../src/spaces/copilot/studio3d/visionneuseIfc/geometrie.ts", "../../src/spaces/copilot/studio3d/visionneuseIfc/diagnostic.ts", "../../src/spaces/copilot/studio3d/visionneuseIfc/types.ts", "../../src/spaces/copilot/studio3d/visionneuseIfc/selectionLots.ts"] }

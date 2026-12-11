@@ -7,10 +7,12 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Loader2 } from "lucide-react";
-import { urlFichier, type ManifesteVisite } from "../../pages/visite/manifeste";
+import { Box, Loader2 } from "lucide-react";
+import { ID_DEMO, urlFichier, type ManifesteVisite } from "../../pages/visite/manifeste";
 import { FICHIER_INTERACTIF, lireVisiteInteractive, type VisiteInteractive as Visite } from "../../lib/visiteInteractive/metadonnees";
 import VisiteInteractive from "./VisiteInteractive";
+import { FICHIER_MAQUETTE } from "../../lib/maquette3d/modele";
+import "./visiteMaquette3D.css";
 
 type Choix = { readonly type: "attente" } | { readonly type: "classique" } | { readonly type: "interactive"; readonly visite: Visite };
 
@@ -48,8 +50,17 @@ export default function ChoixVisionneuse({ manifeste, dossier, visiteId, repli }
     return () => ctrl.abort();
   }, [classique, dossier, manifeste]);
 
-  if (choix.type === "classique") return <>{repli}</>;
-  if (choix.type === "interactive") return <VisiteInteractive visite={choix.visite} manifeste={manifeste} dossier={dossier} visiteId={visiteId} />;
+  // La démo 360° (panoramas d'essai) et la maison de démonstration en 3D ne montrent pas le même bien : pas de lien croisé.
+  const lien = visiteId !== ID_DEMO;
+  if (choix.type === "classique") return <>{repli}{lien && <LienMaquette3D dossier={dossier} disponible={null} />}</>;
+  if (choix.type === "interactive") {
+    return (
+      <>
+        <VisiteInteractive visite={choix.visite} manifeste={manifeste} dossier={dossier} visiteId={visiteId} />
+        {lien && <LienMaquette3D dossier={dossier} disponible={choix.visite.pieces.length > 0 ? true : null} />}
+      </>
+    );
+  }
   return (
     <div className="v360-racine v360-ecran">
       <div className="v360-message" role="status" aria-live="polite">
@@ -57,5 +68,32 @@ export default function ChoixVisionneuse({ manifeste, dossier, visiteId, repli }
         <p>Chargement de la visite…</p>
       </div>
     </div>
+  );
+}
+
+/**
+ * Bouton « Maquette 3D » posé sur la visite 360° : affiché si la maquette est publiée
+ * (maquette-3d.json) ou si les pièces de la visite interactive permettent de la monter.
+ */
+function LienMaquette3D({ dossier, disponible }: { readonly dossier: string; readonly disponible: boolean | null }) {
+  const [, setRecherche] = useSearchParams();
+  const [publiee, setPubliee] = useState(false);
+  useEffect(() => {
+    if (disponible) return;
+    const ctrl = new AbortController();
+    fetch(urlFichier(dossier, FICHIER_MAQUETTE), { signal: ctrl.signal, cache: "no-cache" })
+      .then((r) => setPubliee(r.ok))
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, [dossier, disponible]);
+  if (!disponible && !publiee) return null;
+  return (
+    <button
+      type="button"
+      className="m3d-lien"
+      onClick={() => setRecherche((r) => { const s = new URLSearchParams(r); s.set("vue", "maquette"); return s; })}
+    >
+      <Box aria-hidden="true" /> Maquette 3D
+    </button>
   );
 }
