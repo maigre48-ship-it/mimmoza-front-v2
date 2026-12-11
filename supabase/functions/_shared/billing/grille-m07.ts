@@ -16,9 +16,14 @@
 // Procédure MC-0 : une grille publiée ne se modifie pas ; nouvelle grille = nouvelle version. Le bloc SQL de cette
 // version (`catalogueEnSql(grilleM07())`) n'est écrit dans AUCUNE migration : rien n'est lu en base par le devis (calcul
 // côté serveur, catalogue.ts) ; à ajouter à une migration seulement si Albé décide de rendre 2026-12-c ACTIVE.
+//
+// GRILLE-UNIQUE-1 : 2026-12-c est FIGÉE. Elle est construite sur la grille 2026-12-b écrite en dur
+// (MODULES_MISSION_2026_12_B, PACKS_MISSION_2026_12_B) et non plus sur la grille active : son contenu et son empreinte
+// (08e6c3cc) restent identiques quelle que soit la grille active (2026-12-h comprise ; testé). Elle ne sert plus qu'à
+// RELIRE les devis déjà émis en 2026-12-c ; quand 2026-12-h est active, un nouveau devis est fait dans 2026-12-h.
 // =============================================================================
 
-import { MODULES_MISSION, PACKS_MISSION, empreinteCatalogue, grilleActive, type GrilleMission, type ModuleMission } from './catalogue.ts';
+import { MODULES_MISSION_2026_12_B, PACKS_MISSION_2026_12_B, empreinteCatalogue, grilleActive, type GrilleMission, type ModuleMission } from './catalogue.ts';
 
 export const INTERRUPTEUR_MISSION_M07 = 'COPILOT_MISSION_M07';
 /** Seule la valeur exacte « actif » allume l'ouverture de M07. */
@@ -29,16 +34,16 @@ export const CODE_M07 = 'M07' as const;
 export const LIBELLE_M07_MOTEUR = 'Conception 3D, plans, IFC et DPGF par le moteur';
 
 /** Applique l'ouverture de M07 à une liste de modules (idempotent ; prix, nature, exécutant, dépendances inchangés). */
-export function modulesGrilleM07(base: readonly ModuleMission[] = MODULES_MISSION): ModuleMission[] {
+export function modulesGrilleM07(base: readonly ModuleMission[] = MODULES_MISSION_2026_12_B): ModuleMission[] {
   return base.map((m) => (m.code === CODE_M07
     ? { ...m, libelle: LIBELLE_M07_MOTEUR, statutOffre: 'disponible' as const, mentionProfessionnel: true }
     : m));
 }
 
 let memo: GrilleMission | null = null;
-/** La grille candidate complète (version 2026-12-c, modules, packs de la grille active). */
+/** La grille candidate complète (version 2026-12-c, modules et packs de 2026-12-b FIGÉE : GRILLE-UNIQUE-1). */
 export function grilleM07(): GrilleMission {
-  memo ??= { version: VERSION_GRILLE_M07, modules: modulesGrilleM07(), packs: PACKS_MISSION };
+  memo ??= { version: VERSION_GRILLE_M07, modules: modulesGrilleM07(), packs: PACKS_MISSION_2026_12_B };
   return memo;
 }
 

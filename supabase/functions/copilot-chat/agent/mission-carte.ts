@@ -14,7 +14,7 @@
 //   · SIMULATION (CONFIG-1) : sans `deps.reel` — modules FICTIFS (simulation.ts), port EN MÉMOIRE ; tests et démonstration.
 // =============================================================================
 
-import { packMission } from '../../_shared/billing/catalogue.ts';
+import { grilleUniqueActive, packMission } from '../../_shared/billing/catalogue.ts';
 import type { Bloc, BlocConfigurateurMission, MessageBlocs, ModuleImpossible } from '../../_shared/conversation/blocs.ts';
 import {
   PACK_PAR_DEFAUT, blocConfigurateur, devisDeSelection, lireValidation, missionCarteActive, selectionDuPack,
@@ -272,8 +272,16 @@ async function executerReel(
     ...(!reel.m07 ? [{ code: CODE_M07, raison: 'maquette 3D non ouverte sur ce serveur' }] : reel.m07.raisonImpossible ? [{ code: CODE_M07, raison: reel.m07.raisonImpossible }] : []),
     ...(reel.film?.raisonImpossible ? [{ code: CODE_M15, raison: reel.film.raisonImpossible }] : []),
   ];
-  const grilleDe = (sel: readonly string[]) => (reel.film && sel.includes(CODE_M15) ? grilleFilm() : reel.m07 && sel.includes(CODE_M07) ? grilleM07() : undefined);
-  const options = (g: ReturnType<typeof grilleDe>) => (g && g.version === VERSION_GRILLE_FILM ? { grille: g, impossibles: impossiblesFilm } : g ? { grille: g, impossibles: impossiblesM07 } : { impossibles: impossiblesBase });
+  // GRILLE-UNIQUE-1 : grille unique 2026-12-h ACTIVE → tout NOUVEAU devis est fait dans la grille active (les interrupteurs ne
+  // choisissent plus la grille) ; M07 / M15 y sont « disponibles » mais restent impossibles si leur interrupteur est éteint.
+  // Grille unique inactive (aujourd'hui) : `unique` est undefined et les lignes d'avant s'appliquent à l'identique.
+  const unique = grilleUniqueActive();
+  const impossiblesUnique: readonly ModuleImpossible[] = [
+    ...impossiblesFilm,
+    ...(!reel.film ? [{ code: CODE_M15, raison: 'film non ouvert sur ce serveur' }] : []),
+  ];
+  const grilleDe = (sel: readonly string[]) => (unique ? unique : reel.film && sel.includes(CODE_M15) ? grilleFilm() : reel.m07 && sel.includes(CODE_M07) ? grilleM07() : undefined);
+  const options = (g: ReturnType<typeof grilleDe>) => (unique && g === unique ? { grille: g, impossibles: impossiblesUnique } : g && g.version === VERSION_GRILLE_FILM ? { grille: g, impossibles: impossiblesFilm } : g ? { grille: g, impossibles: impossiblesM07 } : { impossibles: impossiblesBase });
   let impossibles = impossiblesBase;
 
   if (operation === 'proposer' || operation === 'devis') {
@@ -330,8 +338,9 @@ async function executerReel(
     }
     // MISSION-M07-1 : la grille 2026-12-c n'est reprise que si l'interrupteur est allumé ET que la validation la désigne ;
     // sinon le devis est recalculé dans la grille active et une validation 2026-12-c est refusée (grille changée).
+    // GRILLE-UNIQUE-1 : 2026-12-c / 2026-12-f (figées) relisent les devis déjà émis ; sinon, grille unique active si elle l'est.
     const gv = reel.film && validation.versionGrille === VERSION_GRILLE_FILM ? grilleFilm()
-      : reel.m07 && validation.versionGrille === VERSION_GRILLE_M07 ? grilleM07() : undefined;
+      : reel.m07 && validation.versionGrille === VERSION_GRILLE_M07 ? grilleM07() : unique;
     const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, ...options(gv) });
     const nouveau = async (titre: string) => await avecScenariosFilm(reel, blocConfigurateur({
       missionId: o.nouvelId(), titre, adresse: validation.adresse ?? null, selection: validation.selection, soldeJetons: await reel.lireSolde(), ...options(grilleDe(validation.selection)),
@@ -411,7 +420,9 @@ async function executerReel(
  */
 async function avecScenariosFilm(reel: ModeReelMissionCarte, bloc: BlocConfigurateurMission): Promise<BlocConfigurateurMission> {
   const source = reel.film?.scenarios;
-  if (!source || bloc.versionGrille !== VERSION_GRILLE_FILM || (bloc.impossibles ?? []).some((i) => i.code === CODE_M15)) return bloc;
+  // GRILLE-UNIQUE-1 : aussi dans la grille unique 2026-12-h quand elle est active (M15 y est ouvert).
+  const grilleDuFilm = bloc.versionGrille === VERSION_GRILLE_FILM || bloc.versionGrille === grilleUniqueActive()?.version;
+  if (!source || !grilleDuFilm || (bloc.impossibles ?? []).some((i) => i.code === CODE_M15)) return bloc;
   const candidats = await source();
   if (!candidats.length) return bloc;
   return { ...bloc, scenariosFilm: candidats.map((c) => c.devis), scenarioFilmDefaut: candidats[0].devis.empreinte };
