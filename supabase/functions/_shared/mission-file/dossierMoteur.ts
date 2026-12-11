@@ -20,7 +20,7 @@ import { PanneModule, type ContexteExecution, type ResultatModule } from '../mis
 import type { ClientMissionCarte } from '../mission-carte/port-supabase.ts';
 import { OPERATION_DOSSIER_PROJET, cleIdempotenceMoteur } from '../moteur/fileMoteur.ts';
 import { portMoteurServeur, type ClientMoteurServeur, type PortMoteurServeur } from '../moteur/fileMoteurServeur.ts';
-import { bilanAvecDpgfMoteur, controleGabaritMoteur, demandeDossierProjetDepuisMission, noteVrdExterieursDpgf, retourMoteurDossierProjet, type ResultatPontBilan } from '../projet/pontMission.ts';
+import { bilanAvecDpgfMoteur, controleGabaritMoteur, demandeDossierProjetDepuisMission, noteVrdExterieursDpgf, retourMoteurDossierProjet, type ResultatPontBilan, type SortiesMission } from '../projet/pontMission.ts';
 // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut) : contrôle du gabarit du moteur.
 import { blocControleGabarit, markdownControle } from '../urbanisme/raccordementChiffres.ts';
 import type { ControleGabarit } from '../urbanisme/chiffres.ts';
@@ -40,6 +40,66 @@ export const urbaChiffresActifFond = (lire: (k: string) => string | undefined): 
 /** Contrôle du gabarit du moteur, joint au résultat de mission et au second bilan (PARCOURS-INTEGRATION-2). */
 export interface ControleJoint { readonly controle: ControleGabarit; readonly objet: string }
 
+// BILAN-SECOND-PRIX-1 (décision D-B5-3) — le second bilan reprend le prix de vente RETENU PAR M13 (repli ECLN
+// départemental, médiane DVF du neuf ou prix saisi par l'utilisateur), avec sa source affichée. Interrupteur
+// COPILOT_SECOND_BILAN_PRIX_M13=actif (ÉTEINT par défaut ; seule la valeur exacte « actif » l'allume) ; éteint : sortie
+// identique à l'octet près. Jamais de prix inventé : sans prix retenu par M13, le refus motivé d'avant reste.
+export const INTERRUPTEUR_SECOND_BILAN_PRIX_M13 = 'COPILOT_SECOND_BILAN_PRIX_M13';
+export const secondBilanPrixM13Actif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_SECOND_BILAN_PRIX_M13) === 'actif';
+
+/** Prix de vente retenu par M13, tel que M13 l'a livré dans ses données, et sa source affichée. */
+export interface PrixRetenuM13 {
+  readonly prixEurM2: number;
+  readonly base: 'TTC' | 'HT';
+  /** Origine : moyenne départementale ECLN, médiane DVF du neuf, ou saisie de l'utilisateur. */
+  readonly origine: 'ecln_departemental' | 'dvf_neuf' | 'saisi_utilisateur';
+  /** Provenance passée au moteur de bilan, EXACTEMENT comme `m13` (ECLN = donnée publique tierce « outil »). */
+  readonly provenance: 'outil' | 'etude' | 'utilisateur';
+  /** ECLN : millésime (trimestre SDES) lu dans le libellé de M13 ; null sinon ou s'il n'y est pas. */
+  readonly millesime: string | null;
+  /** Source affichée dans le second bilan (texte complet). */
+  readonly source: string;
+  /** Forme courte (avertissement du bloc de synthèse, borné à 300 caractères). */
+  readonly court: string;
+}
+
+/**
+ * Prix retenu par M13 (module LIVRÉ, données `prix_vente_*` de mission-carte-reels.ts), ou null : M13 non livré, prix
+ * absent, nul, non fini, base ou provenance inconnue. Pur ; ne lit QUE ce que M13 a livré (aucune estimation).
+ */
+export function prixRetenuParM13(s: SortiesMission): PrixRetenuM13 | null {
+  if (!s.lignes.some((l) => l.code === 'M13' && l.statut === 'livre')) return null;
+  const d = s.donnees['M13'];
+  if (!d || typeof d !== 'object') return null;
+  const m = d as Record<string, unknown>;
+  const prix = typeof m.prix_vente_eur_m2 === 'number' && Number.isFinite(m.prix_vente_eur_m2) && m.prix_vente_eur_m2 > 0 ? m.prix_vente_eur_m2 : null;
+  const base = m.prix_vente_base === 'HT' || m.prix_vente_base === 'TTC' ? m.prix_vente_base : null;
+  if (prix === null || base === null) return null;
+  const p = `${fr0(prix)} €/m²`;
+  if (m.prix_vente_provenance === 'ecln' && base === 'TTC') {
+    const libelle = typeof m.prix_vente_libelle === 'string' ? m.prix_vente_libelle.slice(0, 160) : null;
+    const millesime = libelle?.match(/ECLN\s+(\d{4}-T[1-4])/)?.[1] ?? null;
+    return {
+      prixEurM2: prix, base, origine: 'ecln_departemental', provenance: 'outil', millesime,
+      court: `ECLN départemental (SDES), millésime ${millesime ?? 'non transmis'}, ${p} TTC hors parking — repère départemental, pas une vente autour du terrain`,
+      source: `ECLN départemental (SDES), millésime ${millesime ?? 'non transmis par M13'} — ${libelle ?? 'moyenne départementale ECLN'} : ${p} TTC hors parking, appartements neufs réservés ; repère retenu par M13 faute de ventes de neuf autour du terrain, moins précis que des ventes proches`,
+    };
+  }
+  if (m.prix_vente_provenance === 'utilisateur' && base === 'HT') {
+    return { prixEurM2: prix, base, origine: 'saisi_utilisateur', provenance: 'utilisateur', millesime: null, court: `saisi par l’utilisateur, non vérifié (${p} SHAB HT)`, source: `saisi par l’utilisateur, non vérifié : ${p} SHAB HT (logements neufs)` };
+  }
+  if (m.prix_vente_provenance === 'etude' && base === 'TTC') {
+    return { prixEurM2: prix, base, origine: 'dvf_neuf', provenance: 'etude', millesime: null, court: `DVF neuf, médiane retenue par M13 (${p} SHAB, tenue pour TTC)`, source: `DVF neuf : médiane des ventes d’appartements neufs (VEFA) retenue par M13, ${p} SHAB, tenue pour TTC ([H])` };
+  }
+  return null;
+}
+
+/** Sorties de mission où M13 porte `prix_retenu` (lu par `entreesBilanMission`, pontMission.ts). Pur ; copie. */
+export function sortiesAvecPrixM13(s: SortiesMission, p: PrixRetenuM13): SortiesMission {
+  const m13 = (s.donnees['M13'] && typeof s.donnees['M13'] === 'object' ? s.donnees['M13'] : {}) as Record<string, unknown>;
+  return { ...s, donnees: { ...s.donnees, M13: { ...m13, prix_retenu: { prixEurM2: p.prixEurM2, base: p.base, provenance: p.provenance, source: p.source } } } };
+}
+
 /** MISSION-M07-1 : en-tête (sans règle) du bloc de contraintes de M03, ou null. Pur. */
 export function enteteBlocM03(blocs: readonly unknown[] | undefined): NonNullable<EtatPont['enteteM03']> | null {
   const b = (blocs ?? []).find((x) => !!x && typeof x === 'object' && (x as { type?: unknown }).type === 'contraintes_reglementaires') as Record<string, unknown> | undefined;
@@ -55,7 +115,7 @@ const fr0 = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g
 const eur = (v: number) => `${v < 0 ? '−' : ''}${fr0(Math.abs(v))} €`;
 
 /** Blocs du SECOND bilan (DPGF du moteur), avec le bouton « Retenir ce bilan ». Pur. */
-export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true }>, o: { cleMission: string; travailId: string | null; noteVrd: string | null; resume: string | null; hypotheses: readonly string[]; controlesEnEchec: readonly string[]; controleGabarit?: ControleJoint | null }): Bloc[] {
+export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true }>, o: { cleMission: string; travailId: string | null; noteVrd: string | null; resume: string | null; hypotheses: readonly string[]; controlesEnEchec: readonly string[]; controleGabarit?: ControleJoint | null; prixVente?: PrixRetenuM13 | null }): Bloc[] {
   const ref = `mission-carte:${o.cleMission}#M07.second-bilan`;
   const ch = (valeur: number, cle: string, unite: Chiffre['unite'] = 'EUR'): Chiffre => ({ valeur, unite, source: 'calcule', ref: `${ref}.${cle}` });
   const a = b.bilanApres;
@@ -73,6 +133,8 @@ export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true 
     avertissements: [
       `Charge foncière admissible : ${eur(b.avant.chargeFonciereEur)} (bilan de M13, travaux au ratio) → ${eur(b.apres.chargeFonciereEur)} (travaux de la DPGF).`,
       'Le bilan de M13 reste celui de la mission tant que vous ne retenez pas celui-ci.',
+      // BILAN-SECOND-PRIX-1 : prix de vente repris de M13, source dite (absent interrupteur éteint).
+      ...(o.prixVente ? [`Prix de vente repris de M13 : ${o.prixVente.court}.`] : []),
       ...(o.noteVrd ? [o.noteVrd] : []),
       // PARCOURS-INTEGRATION-2 : alertes du contrôle du gabarit (valeurs lues), jamais « conforme ».
       ...(o.controleGabarit && o.controleGabarit.controle.depassements ? [`Gabarit du moteur : ${o.controleGabarit.controle.message}`] : []),
@@ -82,6 +144,7 @@ export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true 
   const md = [
     '### Second bilan : avec la DPGF du service moteur',
     o.resume ? `Dossier projet du moteur : ${o.resume}` : '',
+    o.prixVente ? `\n**Prix de vente** (le même que le bilan de M13) : ${o.prixVente.source}.` : '',
     '\n| | Bilan de M13 (ratio) | DPGF, foncier constant | DPGF, à rebours |\n|---|---|---|---|',
     `| Base travaux | ${eur(b.avant.baseTravauxEur)} | ${eur(b.aFoncierConstant.baseTravauxEur)} | ${eur(b.apres.baseTravauxEur)} |`,
     `| Coût total | ${eur(b.avant.coutTotalEur)} | ${eur(b.aFoncierConstant.coutTotalEur)} | ${eur(b.apres.coutTotalEur)} |`,
@@ -143,7 +206,9 @@ export function executeurDossierProjet(a: {
       const ref = `moteur:${dernierTravail ?? 'dossier-projet'}#chiffrage.totalHT`;
       const r = retourMoteurDossierProjet(resultat, ref);
       if ('erreur' in r) throw new PanneModule(`résultat du moteur illisible : ${r.erreur}`);
-      const b = bilanAvecDpgfMoteur(sorties, r.retour);
+      // BILAN-SECOND-PRIX-1 (interrupteur ; éteint : appel d'avant, inchangé) : prix retenu par M13, jamais inventé.
+      const prixM13 = secondBilanPrixM13Actif(a.lire) ? prixRetenuParM13(sorties) : null;
+      const b = bilanAvecDpgfMoteur(prixM13 ? sortiesAvecPrixM13(sorties, prixM13) : sorties, r.retour);
       const artefacts = [`moteur:${dernierTravail ?? 'dossier-projet'}`];
       const dossier = { resume: r.dossier.resume, hypotheses: r.dossier.hypotheses, controles_en_echec: r.dossier.controlesEnEchec, total_ht: r.retour.chiffrage.totalHT, aleas_ht: r.retour.chiffrage.aleasHT, lots: r.retour.chiffrage.parLot.length };
       // PARCOURS-INTEGRATION-2 : gabarit du moteur contrôlé contre les valeurs LUES (interrupteur ; éteint : rien).
@@ -158,13 +223,20 @@ export function executeurDossierProjet(a: {
           artefacts, donnees: { dossier_projet: dossier, second_bilan: null, second_bilan_refus: b.raisons, ...donneesCg },
         } satisfies ResultatModule;
       }
-      const blocs = blocsSecondBilan(b, { cleMission: a.identite.cleMission, travailId: dernierTravail, noteVrd: noteVrdExterieursDpgf(r.retour), resume: r.dossier.resume, hypotheses: r.dossier.hypotheses, controlesEnEchec: r.dossier.controlesEnEchec, ...(cg ? { controleGabarit: cg } : {}) });
+      const blocs = blocsSecondBilan(b, { cleMission: a.identite.cleMission, travailId: dernierTravail, noteVrd: noteVrdExterieursDpgf(r.retour), resume: r.dossier.resume, hypotheses: r.dossier.hypotheses, controlesEnEchec: r.dossier.controlesEnEchec, ...(cg ? { controleGabarit: cg } : {}), ...(prixM13 ? { prixVente: prixM13 } : {}) });
       if (blocCg) blocs.push(blocCg);
       const pont = await lirePont(a.db, a.identite);
       await ecrirePont(a.db, a.identite, { ...pont, secondBilan: { travailId: dernierTravail, resultatEur: b.apres.resultatEur, chargeFonciereEur: b.apres.chargeFonciereEur, le: new Date(a.horloge()).toISOString() } });
       return {
         blocs, artefacts,
-        donnees: { dossier_projet: dossier, second_bilan: { charge_fonciere_eur: b.apres.chargeFonciereEur, resultat_eur: b.apres.resultatEur, retenu: false }, ...donneesCg },
+        donnees: {
+          dossier_projet: dossier,
+          second_bilan: {
+            charge_fonciere_eur: b.apres.chargeFonciereEur, resultat_eur: b.apres.resultatEur, retenu: false,
+            ...(prixM13 ? { prix_vente: { eur_m2: prixM13.prixEurM2, base: prixM13.base, origine: prixM13.origine, millesime: prixM13.millesime, source: prixM13.source } } : {}),
+          },
+          ...donneesCg,
+        },
       } satisfies ResultatModule;
     },
   };
