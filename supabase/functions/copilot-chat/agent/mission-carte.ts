@@ -38,7 +38,7 @@ import { projetMissionDuRapport } from './mission-carte-documents.ts';
 import { sortieMissionDeFond, type IssueFond } from '../../_shared/mission-file/fond.ts';
 // BANQUE-DECLENCHEMENT-1 : document demandé dans le message reçu (M17 / M18) → coché au configurateur avec ses prérequis.
 import { documentsDuContexte, selectionDocumentMission } from './document-mission.ts';
-// MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint par défaut ; `reel.m07` absent sinon) : grille 2026-12-c.
+// MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint par défaut ; `reel.m07` absent sinon) : grille 2026-12-c-m07.
 import { CODE_M07, VERSION_GRILLE_M07, grilleM07 } from '../../_shared/billing/grille-m07.ts';
 // FILM-MISSION-1 (interrupteur COPILOT_MISSION_FILM, éteint par défaut ; `reel.film` absent sinon) : grille 2026-12-f.
 import { CODE_M15, VERSION_GRILLE_FILM, grilleFilm } from '../../_shared/billing/grille-film.ts';
@@ -132,7 +132,7 @@ export interface ModeReelMissionCarte {
    */
   /**
    * MISSION-M07-1 : présent SEULEMENT quand COPILOT_MISSION_M07=actif (fourni par `avecMissionM07`). Une sélection qui
-   * contient M07 est alors chiffrée dans la grille candidate 2026-12-c (M07 ouvert, prix inchangés) ; `raisonImpossible`
+   * contient M07 est alors chiffrée dans la grille candidate 2026-12-c-m07 (M07 ouvert, prix inchangés) ; `raisonImpossible`
    * non nulle → M07 « impossible ici » (tâche de fond, moteur ou cœur de projet non branchés : jamais vendu pour rien).
    */
   readonly m07?: {
@@ -302,7 +302,7 @@ async function executerReel(
     return { status: 'error', source: SOURCE_REEL, message: 'Identité non vérifiée : la mission à la carte demande d’être connecté. Rien n’est lancé ni débité.' };
   }
   const impossiblesBase = reel.impossibles;
-  // MISSION-M07-1 : grille 2026-12-c seulement si l'interrupteur est allumé ET que la sélection contient M07 ; sinon tout
+  // MISSION-M07-1 : grille 2026-12-c-m07 seulement si l'interrupteur est allumé ET que la sélection contient M07 ; sinon tout
   // est calculé exactement comme avant (grille active, mêmes impossibles), même interrupteur allumé.
   const impossiblesM07: readonly ModuleImpossible[] = reel.m07?.raisonImpossible
     ? [...impossiblesBase, { code: CODE_M07, raison: reel.m07.raisonImpossible }] : impossiblesBase;
@@ -405,9 +405,9 @@ async function executerReel(
         message: 'Aucune validation explicite dans le message de l’utilisateur : rien n’est lancé ni débité. Demande-lui de cliquer « Valider la mission » dans le configurateur, puis de confirmer.',
       };
     }
-    // MISSION-M07-1 : la grille 2026-12-c n'est reprise que si l'interrupteur est allumé ET que la validation la désigne ;
-    // sinon le devis est recalculé dans la grille active et une validation 2026-12-c est refusée (grille changée).
-    // GRILLE-UNIQUE-1 : 2026-12-c / 2026-12-f (figées) relisent les devis déjà émis ; sinon, grille unique active si elle l'est.
+    // MISSION-M07-1 : la grille 2026-12-c-m07 n'est reprise que si l'interrupteur est allumé ET que la validation la désigne ;
+    // sinon le devis est recalculé dans la grille active et une validation 2026-12-c-m07 est refusée (grille changée).
+    // GRILLE-UNIQUE-1 : 2026-12-c-m07 / 2026-12-f (figées) relisent les devis déjà émis ; sinon, grille unique active si elle l'est.
     const gv = reel.film && validation.versionGrille === VERSION_GRILLE_FILM ? grilleFilm()
       : reel.images && validation.versionGrille === VERSION_GRILLE_IMAGES ? grilleImages()
       : reel.m07 && validation.versionGrille === VERSION_GRILLE_M07 ? grilleM07() : unique;

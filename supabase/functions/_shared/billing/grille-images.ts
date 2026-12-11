@@ -4,18 +4,18 @@
 // dépend obligatoirement).
 // -----------------------------------------------------------------------------
 // INTERRUPTEUR : COPILOT_MISSION_IMAGES=actif (ÉTEINT par défaut). Éteint, ce fichier n'est lu par AUCUN chemin.
-// Base : la grille candidate 2026-12-c de MISSION-M07-1 (M07 ouvert, prix inchangés), car M14 exige M07 (obligatoire).
-// Changements par rapport à 2026-12-c — et RIEN d'autre (un test le vérifie contre la grille ACTIVE) :
+// Base : la grille candidate 2026-12-c-m07 de MISSION-M07-1 (M07 ouvert, prix inchangés), car M14 exige M07 (obligatoire).
+// Changements par rapport à 2026-12-c-m07 — et RIEN d'autre (un test le vérifie contre la grille ACTIVE) :
 //   · M14 : « bientot » → « disponible ». PRIX : AUCUN changement (149 € HT la vue = 1 490 jetons, palier 5 vues 590 €
 //     HT = 5 900 jetons, grille active), unité « vue », libellé, nature, exécutant « worker », dépendances (M07
 //     obligatoire) inchangés ;
 //   · packs : ceux de la grille active (le catalogue des packs n'est PAS touché : OFFRE-GRILLE-1 y travaille).
 // Version « 2026-12-g » : format imposé par la base (^[0-9]{4}-[0-9]{2}-[a-z]$) ; « d » est pris par OFFRE-GRILLE-1,
 // « f » par le film (FILM-MISSION-1), « e » laissé libre comme l'a laissé FILM-MISSION-1. Bloc SQL écrit dans AUCUNE
-// migration (le devis est calculé côté serveur depuis le code, comme 2026-12-c et 2026-12-f).
+// migration (le devis est calculé côté serveur depuis le code, comme 2026-12-c-m07 et 2026-12-f).
 // =============================================================================
 
-// GRILLE-UNIQUE-1 § 7 (raccord PARCOURS-INTEGRATION-5) : 2026-12-g FIGÉE sur les packs de 2026-12-b, comme 2026-12-c et 2026-12-f.
+// GRILLE-UNIQUE-1 § 7 (raccord PARCOURS-INTEGRATION-5) : 2026-12-g FIGÉE sur les packs de 2026-12-b, comme 2026-12-c-m07 et 2026-12-f.
 import { ACTES_2026_12_B, PACKS_MISSION_2026_12_B, empreinteCatalogue, type GrilleMission, type ModuleMission } from './catalogue.ts';
 import { modulesGrilleM07 } from './grille-m07.ts';
 

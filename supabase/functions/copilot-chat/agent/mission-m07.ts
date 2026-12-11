@@ -6,7 +6,7 @@
 // QUELLES (même objet) : M07 reste « bientôt », catalogue, devis et goldens inchangés.
 //
 // Allumé :
-//   · une sélection qui contient M07 est chiffrée dans la grille candidate 2026-12-c (_shared/billing/grille-m07.ts :
+//   · une sélection qui contient M07 est chiffrée dans la grille candidate 2026-12-c-m07 (_shared/billing/grille-m07.ts :
 //     M07 disponible, PRIX INCHANGÉ, 49 € HT = 490 jetons) ;
 //   · M07 n'est vendu que si le serveur peut l'exécuter : sinon « impossible ici » avec la raison (jamais vendu pour
 //     rien, jamais d'échec silencieux) — tâche de fond (COPILOT_MISSION_ASYNC + secret de la route planifiée), exécutant

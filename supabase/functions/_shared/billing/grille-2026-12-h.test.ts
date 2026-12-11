@@ -34,7 +34,10 @@ const LIGNE_ACTIVATION = 'export const GRILLE_2026_12_H_ACTIVE = false as boolea
 // toute modification de GRILLE-UNIQUE-1 (même horloge T, devisDeSelection du configurateur).
 const SEL_C = [['M07'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M13'], ['M07', 'M08', 'M09', 'M12b'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M17', 'M18', 'M07']];
 const SEL_F = [['M15'], ['M07', 'M15'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M14', 'M15'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M07', 'M15', 'M16']];
-const FIGE = { c: { empreinte: '08e6c3cc', devis: '7ae3a2ab', totaux: [1260, 1560, 1680, 1260, 1680] }, f: { empreinte: '0dbc9c63', devis: 'b7e4f644', totaux: [16160, 16160, 16460, 16580] } };
+// PARCOURS-INTEGRATION-7 : grille M07 renommée « 2026-12-c-m07 » (« 2026-12-c » = grille film 149 € de PRODUCTION) ; seules
+// la version et l'empreinte des devis changent (08e6c3cc → dc82fd67 ; devis 7ae3a2ab → ad0ca1fb, 7ae3a2ab une fois les deux
+// chaînes remises : PARCOURS-INTEGRATION-7-journal.md).
+const FIGE = { c: { empreinte: 'dc82fd67', devis: 'ad0ca1fb', totaux: [1260, 1560, 1680, 1260, 1680] }, f: { empreinte: '0dbc9c63', devis: 'b7e4f644', totaux: [16160, 16160, 16460, 16580] } };
 // DÉCISION ALBÉ 11/12 (18 h 30, GRILLE-FILM-149) : film à 149 € ; P2, P3 et Commercialisation recalculés → a9921d1e.
 const EMPREINTE_H = 'a9921d1e'; // DÉCISION ALBÉ 11/12 (D-GU-3) : 55c054db → 934e55fe (M07) → dee883f6 (mention « professionnel » partout)
 /** Grille « images » 2026-12-g d'IMAGES-MISSION-1 (67afee1c), mesurée sur sa branche ; figée = même empreinte. */
@@ -327,7 +330,7 @@ test('activation SIMULÉE : les devis émis en 2026-12-c et 2026-12-f sont RELUS
       assert.ok(a.cfg.grilleAJour({ versionGrille: version, empreinteCatalogue: empreinte }, g), `${version} : bloc à jour`);
       return sels.map((s) => a.cfg.devisDeSelection(s, { maintenant: T, grille: g }));
     };
-    const dc = relire('2026-12-c', FIGE.c.empreinte, SEL_C);
+    const dc = relire('2026-12-c-m07', FIGE.c.empreinte, SEL_C);
     const df = relire('2026-12-f', FIGE.f.empreinte, SEL_F);
     assert.deepEqual(dc.map((d) => d.total_jetons), FIGE.c.totaux);
     assert.deepEqual(df.map((d) => d.total_jetons), FIGE.f.totaux);
@@ -340,7 +343,7 @@ test('activation SIMULÉE : les devis émis en 2026-12-c et 2026-12-f sont RELUS
     // Un bloc 2026-12-b d'avant l'activation n'est plus à jour (nouveau devis demandé, rien débité) — comme à chaque grille.
     assert.equal(a.cfg.grilleAJour({ versionGrille: '2026-12-b', empreinteCatalogue: '99a1fa79' }), false);
     // Une empreinte c / f altérée ne désigne pas la grille figée.
-    assert.equal(a.cfg.grilleDuBloc({ versionGrille: '2026-12-c', empreinteCatalogue: 'fbfc0ae3' }).version, '2026-12-h');
+    assert.equal(a.cfg.grilleDuBloc({ versionGrille: '2026-12-c-m07', empreinteCatalogue: 'fbfc0ae3' }).version, '2026-12-h');
   } finally { a.nettoyer(); }
 });
 

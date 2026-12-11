@@ -9,7 +9,7 @@
 // polies des ajouts / retraits de dépendances, jetons `--mpp-*` (via les variables `--mzr-*` de rendu.css), mobile :
 // liste verticale, total collé en bas du bloc.
 // CONFIG-M07-FRONT-1 : toutes les fonctions du configurateur reçoivent la GRILLE DU BLOC (`grilleDuBloc`, version +
-// empreinte envoyées par le serveur) : 2026-12-c (M07 ouvert, interrupteur serveur COPILOT_MISSION_M07) si le bloc la
+// empreinte envoyées par le serveur) : 2026-12-c-m07 (M07 ouvert, interrupteur serveur COPILOT_MISSION_M07) si le bloc la
 // désigne exactement, sinon la grille active — un bloc de la grille active s'affiche alors à l'identique.
 // FILM-L5-1 (lot L5) : grille 2026-12-f (M07 + M15) reconnue ; quand M15 est coché et que le bloc propose des scénarios
 // (`scenariosFilm`, envoyés par le serveur seulement interrupteur COPILOT_MISSION_FILM allumé), le CHOIX D'UN SCÉNARIO est

@@ -4,7 +4,7 @@
 // TOUJOURS INACTIVE : activation avec l'ouverture de M07, D-OG-5).
 // -----------------------------------------------------------------------------
 // Nom : D-PI4-1 proposait « 2026-12-g », mais IMAGES-MISSION-1 (branche images-mission-1, non fusionnée) a déjà publié
-// sous ce nom SA grille candidate (grille-images.ts : 2026-12-c + M14 « disponible », empreinte b64a6d32). Deux contenus
+// sous ce nom SA grille candidate (grille-images.ts : 2026-12-c-m07 + M14 « disponible », empreinte b64a6d32). Deux contenus
 // sous un même numéro sont interdits (procédure MC-0) : la grille unique s'appelle donc « 2026-12-h ».
 // INACTIVE : catalogue.ts porte `GRILLE_2026_12_H_ACTIVE = false`. Tant que cette constante vaut false, la grille active
 // reste 2026-12-b À L'IDENTIQUE (mêmes objets, empreinte 99a1fa79 : un test le vérifie) et rien de ce fichier n'est lu par
@@ -89,7 +89,7 @@ export const MENTION_PROFESSIONNEL_AJOUTEE_H: readonly string[] = [
 export function modulesGrilleH(base: readonly ModuleMission[], options: OptionsGrilleH = OPTIONS_GRILLE_H): ModuleMission[] {
   return base.map((m) => {
     // DÉCISION ALBÉ 11/12 (D-GU-3) : la mention « à valider par un professionnel » est mise PARTOUT (M07 avec le libellé
-    // « Maquette 3D et volumétrie », comme 2026-12-c ; M14, M15 et les autres modules de MENTION_PROFESSIONNEL_AJOUTEE_H).
+    // « Maquette 3D et volumétrie », comme 2026-12-c-m07 ; M14, M15 et les autres modules de MENTION_PROFESSIONNEL_AJOUTEE_H).
     const n = MENTION_PROFESSIONNEL_AJOUTEE_H.includes(m.code) ? { ...m, mentionProfessionnel: true } : m;
     if (m.code === 'M07') return { ...n, libelle: LIBELLE_M07_H, statutOffre: 'disponible' as const };
     if (m.code === 'M15') return { ...n, prixHT: PRIX_M15_H, statutOffre: 'disponible' as const }; // GRILLE-FILM-149

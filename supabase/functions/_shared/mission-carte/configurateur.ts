@@ -16,7 +16,7 @@ import {
   type CodeModule, type CodePackMission, type GrilleMission, type GroupeModule, type ModuleMission,
 } from '../billing/catalogue.ts';
 import { calculerDevisMission, type DevisMission, type EtatProjetModule } from '../billing/mission.ts';
-// MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint par défaut) : grille candidate 2026-12-c (M07 ouvert, prix inchangés).
+// MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint par défaut) : grille candidate 2026-12-c-m07 (M07 ouvert, prix inchangés).
 import { grilleDeVersion } from '../billing/grille-m07.ts';
 // FILM-L5-1 (interrupteur serveur COPILOT_MISSION_FILM, éteint par défaut) : grille candidate 2026-12-f (M07 + M15 ouverts).
 import { CODE_M15, grilleFilmDeVersion } from '../billing/grille-film.ts';
@@ -55,7 +55,7 @@ const moduleDe = (code: string, grille?: GrilleMission): ModuleMission | undefin
   grille ? grille.modules.find((m) => m.code === code) : moduleMission(code);
 
 /**
- * MISSION-M07-1 : grille du bloc (version + empreinte envoyées par le serveur). 2026-12-c si le bloc la désigne
+ * MISSION-M07-1 : grille du bloc (version + empreinte envoyées par le serveur). 2026-12-c-m07 si le bloc la désigne
  * exactement, sinon la grille active. Le navigateur n'a pas l'interrupteur : c'est le SERVEUR qui choisit la grille du
  * bloc et qui refuse, à la validation, une grille qu'il n'a pas ouverte.
  * FILM-L5-1 : 2026-12-f (M07 + M15 ouverts, prix inchangés) si le bloc la désigne exactement (version ET empreinte) ;
@@ -286,7 +286,7 @@ export function blocConfigurateur(p: {
   soldeJetons?: number | null;
   fictif?: boolean;
   statut?: 'proposition' | 'validee';
-  /** MISSION-M07-1 : grille candidate (2026-12-c) ; absente → grille active, bloc identique à avant. */
+  /** MISSION-M07-1 : grille candidate (2026-12-c-m07) ; absente → grille active, bloc identique à avant. */
   grille?: GrilleMission;
 }): BlocConfigurateurMission {
   const impossibles = (p.impossibles ?? []).filter((i) => estCodeModule(i.code));

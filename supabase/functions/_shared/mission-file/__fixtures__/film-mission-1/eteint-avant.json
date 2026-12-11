@@ -477,8 +477,8 @@
      "cle_mission": "mc-ascain-m07",
      "adresse": "Parcelle 64065000AP0350, Ascain (essai PARCOURS-COMPLET-1)",
      "devis": {
-      "version_grille": "2026-12-c",
-      "empreinte_catalogue": "08e6c3cc",
+      "version_grille": "2026-12-c-m07",
+      "empreinte_catalogue": "dc82fd67",
       "lignes": [
        {
         "code": "M01",
@@ -1343,8 +1343,8 @@
      "cle_mission": "mc-ascain-m07",
      "adresse": "Parcelle 64065000AP0350, Ascain (essai PARCOURS-COMPLET-1)",
      "devis": {
-      "version_grille": "2026-12-c",
-      "empreinte_catalogue": "08e6c3cc",
+      "version_grille": "2026-12-c-m07",
+      "empreinte_catalogue": "dc82fd67",
       "lignes": [
        {
         "code": "M01",
@@ -2564,8 +2564,8 @@
      "cle_mission": "mc-ascain-m07",
      "adresse": "Parcelle 64065000AP0350, Ascain (essai PARCOURS-COMPLET-1)",
      "devis": {
-      "version_grille": "2026-12-c",
-      "empreinte_catalogue": "08e6c3cc",
+      "version_grille": "2026-12-c-m07",
+      "empreinte_catalogue": "dc82fd67",
       "lignes": [
        {
         "code": "M01",
@@ -4245,8 +4245,8 @@
      "cle_mission": "mc-ascain-m07",
      "adresse": "Parcelle 64065000AP0350, Ascain (essai PARCOURS-COMPLET-1)",
      "devis": {
-      "version_grille": "2026-12-c",
-      "empreinte_catalogue": "08e6c3cc",
+      "version_grille": "2026-12-c-m07",
+      "empreinte_catalogue": "dc82fd67",
       "lignes": [
        {
         "code": "M01",
@@ -5112,8 +5112,8 @@
      "cle_mission": "mc-ascain-m07",
      "adresse": "Parcelle 64065000AP0350, Ascain (essai PARCOURS-COMPLET-1)",
      "devis": {
-      "version_grille": "2026-12-c",
-      "empreinte_catalogue": "08e6c3cc",
+      "version_grille": "2026-12-c-m07",
+      "empreinte_catalogue": "dc82fd67",
       "lignes": [
        {
         "code": "M01",
@@ -5990,8 +5990,8 @@
      "cle_mission": "mc-ascain-m07",
      "adresse": "Parcelle 64065000AP0350, Ascain (essai PARCOURS-COMPLET-1)",
      "devis": {
-      "version_grille": "2026-12-c",
-      "empreinte_catalogue": "08e6c3cc",
+      "version_grille": "2026-12-c-m07",
+      "empreinte_catalogue": "dc82fd67",
       "lignes": [
        {
         "code": "M01",
@@ -6878,8 +6878,8 @@
      "cle_mission": "mc-ascain-m07",
      "adresse": "Parcelle 64065000AP0350, Ascain (essai PARCOURS-COMPLET-1)",
      "devis": {
-      "version_grille": "2026-12-c",
-      "empreinte_catalogue": "08e6c3cc",
+      "version_grille": "2026-12-c-m07",
+      "empreinte_catalogue": "dc82fd67",
       "lignes": [
        {
         "code": "M01",
@@ -7776,8 +7776,8 @@
      "cle_mission": "mc-ascain-m07",
      "adresse": "Parcelle 64065000AP0350, Ascain (essai PARCOURS-COMPLET-1)",
      "devis": {
-      "version_grille": "2026-12-c",
-      "empreinte_catalogue": "08e6c3cc",
+      "version_grille": "2026-12-c-m07",
+      "empreinte_catalogue": "dc82fd67",
       "lignes": [
        {
         "code": "M01",
@@ -9061,8 +9061,8 @@
      "cle_mission": "mc-ascain-m07",
      "adresse": "Parcelle 64065000AP0350, Ascain (essai PARCOURS-COMPLET-1)",
      "devis": {
-      "version_grille": "2026-12-c",
-      "empreinte_catalogue": "08e6c3cc",
+      "version_grille": "2026-12-c-m07",
+      "empreinte_catalogue": "dc82fd67",
       "lignes": [
        {
         "code": "M01",
@@ -9919,8 +9919,8 @@
      "cle_mission": "mc-ascain-m07",
      "adresse": "Parcelle 64065000AP0350, Ascain (essai PARCOURS-COMPLET-1)",
      "devis": {
-      "version_grille": "2026-12-c",
-      "empreinte_catalogue": "08e6c3cc",
+      "version_grille": "2026-12-c-m07",
+      "empreinte_catalogue": "dc82fd67",
       "lignes": [
        {
         "code": "M01",
@@ -10774,7 +10774,7 @@
      "informations": [
       "M06 : M05 est conseillé (non ajouté)."
      ],
-     "version_grille": "2026-12-c"
+     "version_grille": "2026-12-c-m07"
     },
     "mimmoza_blocs": {
      "version": 1,
@@ -10787,8 +10787,8 @@
        "selection": [
         "M07"
        ],
-       "versionGrille": "2026-12-c",
-       "empreinteCatalogue": "08e6c3cc",
+       "versionGrille": "2026-12-c-m07",
+       "empreinteCatalogue": "dc82fd67",
        "soldeJetons": 50000,
        "statut": "proposition",
        "resume": "Configurateur de mission : 1 module(s) coché(s) ; prix et total calculés par le catalogue Mimmoza."
@@ -10842,7 +10842,7 @@
      "informations": [
       "M06 : M05 est conseillé (non ajouté)."
      ],
-     "version_grille": "2026-12-c"
+     "version_grille": "2026-12-c-m07"
     },
     "mimmoza_blocs": {
      "version": 1,
@@ -10855,8 +10855,8 @@
        "selection": [
         "M07"
        ],
-       "versionGrille": "2026-12-c",
-       "empreinteCatalogue": "08e6c3cc",
+       "versionGrille": "2026-12-c-m07",
+       "empreinteCatalogue": "dc82fd67",
        "soldeJetons": 50000,
        "statut": "proposition",
        "resume": "Configurateur de mission : 1 module(s) coché(s) ; prix et total calculés par le catalogue Mimmoza."
@@ -10917,7 +10917,7 @@
       "M06 : M05 est conseillé (non ajouté).",
       "M18 : M05 est conseillé (non ajouté)."
      ],
-     "version_grille": "2026-12-c"
+     "version_grille": "2026-12-c-m07"
     },
     "mimmoza_blocs": {
      "version": 1,
@@ -10931,8 +10931,8 @@
         "M07",
         "M18"
        ],
-       "versionGrille": "2026-12-c",
-       "empreinteCatalogue": "08e6c3cc",
+       "versionGrille": "2026-12-c-m07",
+       "empreinteCatalogue": "dc82fd67",
        "soldeJetons": 50000,
        "statut": "proposition",
        "resume": "Configurateur de mission : 2 module(s) coché(s) ; prix et total calculés par le catalogue Mimmoza."

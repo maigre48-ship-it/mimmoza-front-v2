@@ -12,7 +12,7 @@
 //      sérialisé : émission de M07, données de M07, récapitulatif de fin (blocsDeLIssue), bilan de facturation ;
 //   2. bloc de contexte du modèle « travaux du service moteur » (blocSuiviMoteur) pour un dossier projet et une lecture
 //      de plan.
-// `grille` : grille du devis (par défaut 2026-12-c) ; `selection` : modules commandés (par défaut M07 seul + prérequis).
+// `grille` : grille du devis (par défaut 2026-12-c-m07) ; `selection` : modules commandés (par défaut M07 seul + prérequis).
 import { readFileSync } from 'node:fs';
 import type { CodeModule, GrilleMission } from '../../billing/catalogue.ts';
 import { grilleM07 } from '../../billing/grille-m07.ts';

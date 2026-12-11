@@ -3,15 +3,15 @@
 // FILM-MISSION-1 — GRILLE CANDIDATE 2026-12-f : ouverture de M15 « Film 60 s » (avec M07, dont il dépend).
 // -----------------------------------------------------------------------------
 // INTERRUPTEUR : COPILOT_MISSION_FILM=actif (ÉTEINT par défaut). Éteint, ce fichier n'est lu par AUCUN chemin.
-// Base : la grille candidate 2026-12-c de MISSION-M07-1 (M07 ouvert, prix inchangés), car M15 exige M07 (obligatoire).
-// Changements par rapport à 2026-12-c — et RIEN d'autre (un test le vérifie contre la grille ACTIVE) :
+// Base : la grille candidate 2026-12-c-m07 de MISSION-M07-1 (M07 ouvert, prix inchangés), car M15 exige M07 (obligatoire).
+// Changements par rapport à 2026-12-c-m07 — et RIEN d'autre (un test le vérifie contre la grille ACTIVE) :
 //   · M15 : « bientot » → « disponible ». PRIX : AUCUN changement (1 490 € HT = 14 900 jetons, grille active),
 //     libellé, nature, exécutant « worker », dépendances (M07 obligatoire, M14 conseillé) inchangés ;
 //   · packs : ceux de la grille active (le catalogue des packs n'est PAS touché : OFFRE-GRILLE-1 y travaille).
 // Version « 2026-12-f » : format imposé par la base (^[0-9]{4}-[0-9]{2}-[a-z]$) ; 2026-12-d est pris par OFFRE-GRILLE-1,
 // « e » laissé libre. Bloc SQL écrit dans AUCUNE migration (le devis est calculé côté serveur depuis le code).
 //
-// GRILLE-UNIQUE-1 : 2026-12-f est FIGÉE (base 2026-12-c figée, packs de 2026-12-b écrits en dur) : contenu et empreinte
+// GRILLE-UNIQUE-1 : 2026-12-f est FIGÉE (base 2026-12-c-m07 figée, packs de 2026-12-b écrits en dur) : contenu et empreinte
 // (0dbc9c63) identiques quelle que soit la grille active (testé). Elle ne sert plus qu'à RELIRE les devis déjà émis.
 // =============================================================================
 
