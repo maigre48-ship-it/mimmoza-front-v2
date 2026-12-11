@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   ABONNEMENTS_2026_12_C, ACTES_2026_12_B, ACTES_2026_12_C, CODES_MODULES, GRILLE_2026_12_D_ACTIVE, GRILLE_2026_12_H_ACTIVE,
   MODULES_MISSION, MODULES_MISSION_2026_12_C, PACKS_MISSION, PACKS_MISSION_2026_12_B, PACKS_MISSION_2026_12_C,
-  PARAMETRES_2026_12_C, VERSION_GRILLE, empreinteCatalogue, fnv1a, grilleActive, grilleH,
+  PARAMETRES_2026_12_C, VERSION_GRILLE, empreinteCatalogue, fnv1a, grilleH,
   grilleUniqueActive, jetonsDepuisEur, jsonCanonique, lignesCatalogue, sommeModulesPackHT, type GrilleMission,
 } from './catalogue.ts';
 import { DEBUT_BLOC, FIN_BLOC, catalogueEnSql } from './catalogue-sql.ts';
@@ -50,6 +50,8 @@ const PROD_C: GrilleMission = {
   version: '2026-12-c', modules: MODULES_MISSION_2026_12_C, packs: PACKS_MISSION_2026_12_C,
   actes: ACTES_2026_12_C, abonnements: ABONNEMENTS_2026_12_C, parametres: PARAMETRES_2026_12_C,
 };
+/** PARCOURS-INTEGRATION-7 : version, modules et packs d'une grille (sans ses actes, abonnements ni paramètres). */
+const partieMission = (g: GrilleMission) => ({ version: g.version, modules: g.modules, packs: g.packs });
 const blocDe = (sql: string) => sql.slice(sql.indexOf(DEBUT_BLOC), sql.indexOf(FIN_BLOC) + FIN_BLOC.length);
 /** Grille « images » 2026-12-g d'IMAGES-MISSION-1 (67afee1c), mesurée sur sa branche ; figée = même empreinte. */
 const EMPREINTE_IMAGES_G = 'b64a6d32';
@@ -215,8 +217,7 @@ test('2026-12-h = 2026-12-d option A + Commercialisation sans M18 + M07, M14 et 
   assert.equal(empreinteCatalogue(g), EMPREINTE_H);
   // PARCOURS-INTEGRATION-7 : construireGrilleH ne rend que version, modules et packs (grilleH() y ajoute les actes,
   // abonnements et paramètres de la production).
-  const { actes: _actes, abonnements: _abonnements, parametres: _parametres, ...gMission } = g;
-  assert.deepStrictEqual(construireGrilleH(g.modules, g.packs), gMission, 'idempotente');
+  assert.deepStrictEqual(construireGrilleH(g.modules, g.packs), partieMission(g), 'idempotente');
 });
 
 test('libellé de M07 dans 2026-12-h : « Maquette 3D et volumétrie » (D-MF-1), prix 49 € = 490 jetons', () => {
@@ -328,8 +329,7 @@ test('activation SIMULÉE de 2026-12-h : grille active = 2026-12-h ; 2026-12-c /
     assert.equal(a.cat.empreinteCatalogue(), EMPREINTE_H);
     // PARCOURS-INTEGRATION-7 : grilleH() porte aussi ses actes, abonnements et paramètres (ceux de la production, figés) ;
     // la grille active, ceux du catalogue en mémoire (les mêmes) : mêmes lignes.
-    const { actes: _actes, abonnements: _abonnements, parametres: _parametres, ...hMission } = grilleH();
-    assert.equal(jsonCanonique(a.cat.grilleActive()), jsonCanonique(hMission), 'la grille active est exactement 2026-12-h');
+    assert.equal(jsonCanonique(a.cat.grilleActive()), jsonCanonique(partieMission(grilleH())), 'la grille active est exactement 2026-12-h');
     assert.equal(jsonCanonique(a.cat.lignesCatalogue()), jsonCanonique(lignesCatalogue(grilleH())), 'mêmes lignes de catalogue');
     assert.equal(a.cat.grilleUniqueActive()?.version, '2026-12-h');
     assert.equal(a.cat.MODULES_MISSION.find((m) => m.code === 'M07')!.libelle, 'Maquette 3D et volumétrie');
