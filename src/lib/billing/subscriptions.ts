@@ -5,6 +5,7 @@ import type {
   SubscriptionStatus,
 } from "./billing.types";
 import { getPlanEntry, planCodeFromStripePriceId } from "./catalog";
+import { construireRequeteAchat, ErreurAchat, messageErreurAchat, type PeriodiciteAchat } from "./achat";
 
 // ─── Lecture profil ───────────────────────────────────────────────────────────
 
@@ -158,20 +159,46 @@ export function profileMrr(profile: BillingProfile): number {
 // Ces fonctions appellent une Edge Function Supabase qui crée la session Stripe.
 // L'Edge Function a accès à STRIPE_SECRET_KEY côté serveur.
 
+// STRIPE-TARIFS-1 (11/12/2026) : on demande un PRODUIT de la grille (code de formule + périodicité, ou code de pack
+// de jetons) ; le serveur retrouve le prix Stripe à jour par sa clé de recherche (lookup_key). Plus de priceId.
+// STRIPE-SERVICE-1 (11/12/2026) : plus de userId dans le corps ; le serveur identifie l'utilisateur par le JETON DE
+// SESSION (Authorization: Bearer). Corps construit par achat.ts (testé) ; erreurs traduites en messages clairs.
 export async function createCheckoutSession(params: {
-  userId: string;
-  priceId: string;
-  mode: "subscription" | "payment";
-  successUrl: string;
-  cancelUrl: string;
+  /** Code d'abonnement (« avance », « pro », « studio_pro », « api_growth »…) ou de pack (« tokens_1000 »…). */
+  produit: string;
+  /** Abonnements : « mensuel » (défaut) ou « annuel ». */
+  periodicite?: PeriodiciteAchat;
+  /** Page où revenir après Stripe (défaut : page courante). */
+  cheminRetour?: string;
 }): Promise<{ url: string }> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const jeton = sessionData.session?.access_token;
+  if (!jeton) throw new ErreurAchat(messageErreurAchat(401, null), 401, "UNAUTHORIZED");
+
+  const corps = construireRequeteAchat({
+    produit: params.produit,
+    periodicite: params.periodicite,
+    origine: window.location.origin,
+    cheminRetour: params.cheminRetour ?? window.location.pathname,
+  });
   const { data, error } = await supabase.functions.invoke("stripe-create-checkout", {
-    body: params,
+    body: corps,
+    headers: { Authorization: `Bearer ${jeton}` },
   });
 
-  if (error) throw error;
-  if (!data?.url) throw new Error("URL de checkout manquante dans la réponse.");
+  if (error) {
+    const reponse = (error as { context?: Response }).context;
+    const detail = await reponse?.json?.().catch(() => null) as { code?: string; error?: string } | null;
+    throw new ErreurAchat(messageErreurAchat(reponse?.status ?? null, detail), reponse?.status ?? null, detail?.code ?? null);
+  }
+  if (!data?.url) throw new ErreurAchat(messageErreurAchat(null, null));
   return { url: data.url as string };
+}
+
+/** Démarre l'achat : crée la session Stripe puis quitte la page vers le paiement. Lève ErreurAchat (message clair). */
+export async function lancerAchat(params: Parameters<typeof createCheckoutSession>[0]): Promise<void> {
+  const { url } = await createCheckoutSession(params);
+  window.location.assign(url);
 }
 
 export async function createBillingPortalSession(params: {
@@ -185,4 +212,4 @@ export async function createBillingPortalSession(params: {
   if (error) throw error;
   if (!data?.url) throw new Error("URL du portail manquante dans la réponse.");
   return { url: data.url as string };
-}
+}

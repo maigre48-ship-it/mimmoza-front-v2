@@ -2,9 +2,14 @@
    Classes propres (bim3d-*) ; reprend les variables de .m3d-racine quand elles existent. */
 .bim3d-bascule .bim3d-actif { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .bim3d-bascule[aria-pressed="true"] .bim3d-actif { text-decoration-color: #fff; }
+/* MAQUETTE-BIM-3 : en pause (Extérieur, Finitions, Images & film pro), bouton désactivé, « Maquette » mis en avant. */
+.bim3d-bascule:disabled { opacity: .55; cursor: not-allowed; }
 
 .bim3d-panneau {
-  position: absolute; left: 64px; top: var(--m3d-haut, 84px); bottom: 96px; width: 340px; z-index: 3;
+  /* MAQUETTE-BIM-3 : à droite du sélecteur d'étage (.m3d-niveaux, left 12px, ~66 px de large). --bim3d-gauche est
+     mesuré par CoucheBimMaquette (bord droit du sélecteur + 12 px, ou 12 px sans sélecteur) ; 96px = repli avant mesure.
+     Pas de variable partagée de largeur du sélecteur dans visiteMaquette3D.css : décalage propre à la couche BIM. */
+  position: absolute; left: var(--bim3d-gauche, 96px); top: var(--m3d-haut, 84px); bottom: 96px; width: 340px; z-index: 3;
   display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
   background: #fff; border: 1px solid var(--m3d-trait, #e6e3f0); border-radius: 16px; padding: 14px;
   box-shadow: 0 8px 28px rgba(30, 27, 40, .12); color: var(--m3d-encre, #1d1b26); font-size: 14px;
@@ -54,7 +59,8 @@
 .bim3d-dpgf { margin: 0; }
 
 @media (max-width: 720px) {
-  .bim3d-panneau { left: 10px; right: 10px; width: auto; top: auto; bottom: 96px; max-height: 55vh; }
+  /* MAQUETTE-BIM-3 : le sélecteur d'étage reste à gauche, centré en hauteur, dans la zone du panneau : on le contourne. */
+  .bim3d-panneau { left: var(--bim3d-gauche, 80px); right: 10px; width: auto; top: auto; bottom: 96px; max-height: 55vh; }
 }
 
 /* Case « Avec meubles » (11/12/2026) */

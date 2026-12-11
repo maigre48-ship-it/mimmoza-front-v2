@@ -19,19 +19,23 @@ import { useSearchParams } from "react-router-dom";
 import {
   ChevronLeft, ChevronRight, ClipboardCopy, Compass, Copy, Layers, Loader2, Map as IconePlan, Redo2, RotateCcw,
   RotateCw, Rotate3d, Scissors, Search, Sofa, Sparkles, Trash2, Undo2, X, Box, Wand, Paintbrush, Accessibility, House,
-  Clapperboard,
+  Clapperboard, Trees,
 } from "lucide-react";
 import { ID_DEMO, urlFichier, type ManifesteVisite } from "../../pages/visite/manifeste";
 import { FICHIER_INTERACTIF, lireVisiteInteractive } from "../../lib/visiteInteractive/metadonnees";
 import {
   FICHIER_MAQUETTE, FORMAT_MAQUETTE, centre, cleAmenagement, dansPolygone, formatSurface, libelleCourtNiveau, libelleNiveau, lireMaquette,
-  lireMeubles, maquetteDepuisPieces, surfaceHabitable, type Maquette, type MeublePlace, type PieceMaquette,
+  libelleSurfaceTotale, lireMeubles, maquetteDepuisPieces, surfaceHabitable, type Maquette, type MeublePlace, type PieceMaquette,
 } from "../../lib/maquette3d/modele";
 import {
   CATALOGUE_INTEGRE, CATEGORIES, FICHIER_CATALOGUE, estEscalier, estJardin, fusionnerCatalogues, lireCatalogue, rechercherArticles,
   type ArticleCatalogue, type Categorie,
 } from "../../lib/maquette3d/catalogue";
 import { VisionneuseMaquette } from "../../lib/maquette3d/scene";
+import {
+  SEUIL_FILTRE_LISTE, SEUIL_GRANDE_MAQUETTE, TAILLE_MIN_PASTILLE_PX, choisirPastilles, filtrePiece, largeurPastille, libellesPieces,
+  prioritePastille, type CandidatPastille,
+} from "../../lib/maquette3d/grandesMaquettes";
 import { CoucheBimMaquette } from "./bim";
 import { amenagerAutomatiquement } from "../../lib/maquette3d/amenagementAuto";
 import { cleFinitions, lireFinitions, type Finitions } from "../../lib/maquette3d/finitions";
@@ -223,12 +227,46 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
     return () => ro.disconnect();
   }, []);
   const vis = useRef<VisionneuseMaquette | null>(null);
+  /**
+   * Partie de la vue couverte par le panneau ouvert (Pièces, Extérieur, Finitions, Aménager, Images & film pro), mesurée
+   * dans le DOM : la vue cadre la maison ou la parcelle dans la zone restée visible (VISITE-RESTES-1, 11/12/2026).
+   *   - panneau latéral (bureau, tablette, téléphone en paysage) : largeur couverte à droite ;
+   *   - feuille du bas (téléphone en portrait, panneau sur plus de 60 % de la largeur) : hauteur couverte en bas, et
+   *     l'en-tête en haut (VISITE-MOBILE-1).
+   * Liste des pièces repliée : un simple bandeau, ignoré.
+   */
+  const mesurerPanneau = useCallback((): { droite: number; bas: number; haut: number } => {
+    const r = racine.current;
+    const p = r?.querySelector<HTMLElement>(":scope > .m3d-panneau");
+    if (!r || !p || p.classList.contains("ferme")) return { droite: 0, bas: 0, haut: 0 };
+    const zr = r.getBoundingClientRect();
+    const zp = p.getBoundingClientRect();
+    if (zp.width > zr.width * 0.6) {
+      // En haut : l'en-tête et, sur téléphone, la rangée des étages posée dessous.
+      const bords = [entete.current, r.querySelector<HTMLElement>(":scope > .m3d-niveaux")]
+        .map((x) => (x ? x.getBoundingClientRect().bottom - zr.top : 0));
+      return { droite: 0, bas: Math.max(0, zr.bottom - zp.top), haut: Math.max(0, ...bords) };
+    }
+    return { droite: Math.max(0, zr.right - zp.left), bas: 0, haut: 0 };
+  }, []);
+  /** Mesure transmise à la visionneuse, et hauteur de la feuille du bas en variable CSS (poignée, messages). */
+  const appliquerMesure = useCallback((v: VisionneuseMaquette | null): void => {
+    const m = mesurerPanneau();
+    racine.current?.style.setProperty("--m3d-bas", `${Math.round(m.bas)}px`);
+    v?.setCouvertDroite(m.droite);
+    v?.setCouvertBas(m.bas, m.haut);
+  }, [mesurerPanneau]);
   const pastilles = useRef(new Map<string, HTMLButtonElement>());
   const mobile = useMemo(estMobile, []);
+  // Libellés d'affichage (GRANDES-MAQUETTES-1) : abréviations développées, pièces sans nom rebaptisées d'après leur
+  // surface et leur voisine. La maquette elle-même (fonction, titre d'origine) n'est pas modifiée.
+  const libelles = useMemo(() => libellesPieces(maquette.pieces), [maquette]);
   const pieces = useMemo(
-    () => [...maquette.pieces].filter((p) => p.surface_m2 >= 0.5).sort((a, b) => a.niveau - b.niveau),
-    [maquette],
+    () => [...maquette.pieces].filter((p) => p.surface_m2 >= 0.5).sort((a, b) => a.niveau - b.niveau)
+      .map((p) => ({ ...p, titre: libelles.get(p.id)?.titre ?? p.titre })),
+    [maquette, libelles],
   );
+  const [rechercheListe, setRechercheListe] = useState("");
   const niveaux = maquette.niveaux;
   const [niveau, setNiveau] = useState(niveaux[0]?.niveau ?? 0);
   const [vue, setVue] = useState<"ensemble" | "plan" | null>("ensemble");
@@ -312,11 +350,13 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
     vis.current = v;
     v.rappels.selection = setSelection;
     v.rappels.vueLibre = () => { setRotation(false); setVue(null); };
+    v.rappels.recadre = (vv) => { setVue(vv); setCourante(-1); };
     v.rappels.meubles = (liste, fin) => (fin ? valider(liste) : setMeubles(liste));
     v.rappels.piece = (id) => {
       const i = pieces.findIndex((p) => p.id === id);
       if (i >= 0) setCourante(i);
     };
+    appliquerMesure(v); // avant charger : le premier cadrage tient compte du panneau
     v.setExterieur(exterieurRef.current); // avant charger : une seule construction
     v.charger(maquette, catalogue, valide.current);
     v.setFinitions(finitionsRef.current);
@@ -330,6 +370,25 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [maquette, catalogue, dossier, mobile]);
 
+  // Feuille du bas réduite à son en-tête (poignée, téléphone) : dépliée à chaque changement de panneau.
+  const [feuilleReduite, setFeuilleReduite] = useState(false);
+  useEffect(() => { setFeuilleReduite(false); }, [proOuvert, edition, exterieurOuvert, finitionsOuvert, listeOuverte]);
+  const feuilleOuverte = proOuvert || edition || exterieurOuvert || finitionsOuvert || listeOuverte;
+  // Poignée : glisser vers le bas réduit, vers le haut déplie ; un appui simple bascule.
+  const poignee = useRef<{ y: number; glisse: boolean }>({ y: 0, glisse: false });
+  // Panneau ouvert, fermé, changé ou redimensionné (fenêtre, liste repliée) : la zone visible est remesurée.
+  useEffect(() => {
+    const r = racine.current;
+    if (!r) return;
+    const maj = (): void => { appliquerMesure(vis.current); };
+    maj();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(maj);
+    ro.observe(r);
+    const p = r.querySelector(":scope > .m3d-panneau");
+    if (p) ro.observe(p);
+    return () => ro.disconnect();
+  }, [proOuvert, edition, exterieurOuvert, finitionsOuvert, listeOuverte, feuilleReduite, appliquerMesure]);
   useEffect(() => { vis.current?.setCoupe(coupe); }, [coupe]);
   useEffect(() => { vis.current?.setRotationAuto(rotation); }, [rotation]);
   useEffect(() => { vis.current?.setHauteQualite(haute); }, [haute]);
@@ -339,38 +398,91 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
   useEffect(() => { vis.current?.setModeFinitions(finitionsOuvert); }, [finitionsOuvert]);
   // Premier passage : déjà appliqué avant charger() ; ensuite, la maquette est reconstruite à chaque réglage.
   const premierExterieur = useRef(true);
+  // Parcelle choisie ou maison posée à la main : la vue d'ensemble cadre toute la parcelle, une fois l'extérieur
+  // appliqué à la visionneuse (avant, la caméra restait sur la maison et la parcelle sortait du champ) — 11/12/2026.
+  const cadrerTerrain = useRef(false);
+  // « Annuler » / « Rétablir » qui change la parcelle : recadrage demandé (terrain ou maison seule) — VISITE-MOBILE-1.
+  const recadrage = useRef<{ terrain: boolean } | null>(null);
   useEffect(() => {
     if (premierExterieur.current) { premierExterieur.current = false; return; }
     vis.current?.setExterieur(exterieur);
+    if (cadrerTerrain.current) {
+      cadrerTerrain.current = false;
+      recadrage.current = null;
+      vis.current?.vue("ensemble", true, true);
+    } else if (recadrage.current) {
+      const { terrain } = recadrage.current;
+      recadrage.current = null;
+      vis.current?.vue(vueRef.current === "plan" ? "plan" : "ensemble", true, terrain);
+    }
   }, [exterieur]);
   useEffect(() => { vis.current?.setToitVisible(toit || exterieurOuvert); }, [toit, exterieurOuvert]);
   const cercles = useMemo<readonly CerclePMR[]>(() => (pmr ? cerclesPMR(maquette, meubles, catalogue) : []), [pmr, maquette, meubles, catalogue]);
   useEffect(() => { vis.current?.setCerclesPMR(pmr ? cercles : null); }, [pmr, cercles]);
 
-  // Pastilles : repositionnées à chaque image, sans re-rendu React.
+  // Pastilles : repositionnées à chaque image, sans re-rendu React. Grande maquette (plus de SEUIL_GRANDE_MAQUETTE
+  // pièces sur le niveau) : seules les pièces assez grandes à l'écran ont une pastille, sans chevauchement, les plus
+  // grandes d'abord et la pièce choisie toujours ; zoomer en fait apparaître d'autres. Le test « caché par un mur »
+  // (un lancer de rayon par pastille) n'est fait que pour les pastilles montrées, 16 par image au plus.
+  const couranteRef = useRef(courante);
+  couranteRef.current = courante;
+  const vueRef = useRef(vue);
+  vueRef.current = vue;
   useEffect(() => {
     let raf = 0;
+    const centres = new Map(pieces.map((p) => [p.id, centre(p.polygone_m)] as const));
+    const parNiveau = new Map<number, number>();
+    for (const p of pieces) parNiveau.set(p.niveau, (parNiveau.get(p.niveau) ?? 0) + 1);
+    const masques = new Map<string, boolean>();
+    let tourMasque = 0;
     const tour = (): void => {
       const v = vis.current;
       if (v) {
         const n = v.getNiveau();
         const toitVu = v.toitAffiche();
+        const grand = (parNiveau.get(n) ?? 0) > SEUIL_GRANDE_MAQUETTE;
+        const nommee = vueRef.current === "plan";
+        const choisie = couranteRef.current >= 0 ? pieces[couranteRef.current]?.id : undefined;
+        const places: { p: PieceMaquette; b: HTMLButtonElement; x: number; y: number }[] = [];
+        const cands: CandidatPastille[] = [];
         for (const p of pieces) {
           const b = pastilles.current.get(p.id);
           if (!b) continue;
           if (p.niveau !== n || toitVu) { b.hidden = true; continue; }
-          const [x, y] = centre(p.polygone_m);
-          const pr = v.projeter(x, y, p.niveau);
-          b.hidden = !pr.visible;
-          b.style.transform = `translate(${(pr.x - 14).toFixed(1)}px, ${(pr.y - 14).toFixed(1)}px)`;
-          b.classList.toggle("m3d-cachee", pr.cache);
+          const [x, y] = centres.get(p.id) ?? centre(p.polygone_m);
+          const pr = v.projeter(x, y, p.niveau, 1.1, false);
+          if (!pr.visible) { b.hidden = true; continue; }
+          if (grand) {
+            // Taille de la pièce à l'écran : côté du carré de même surface, projeté.
+            const bord = v.projeter(x + Math.sqrt(p.surface_m2), y, p.niveau, 1.1, false);
+            const taille = Math.hypot(bord.x - pr.x, bord.y - pr.y);
+            if (p.id !== choisie && taille < TAILLE_MIN_PASTILLE_PX) { b.hidden = true; continue; }
+            cands.push({ id: p.id, x: pr.x, y: pr.y, largeur: largeurPastille(p.titre, nommee || p.id === choisie), priorite: prioritePastille(p, !!libelles.get(p.id)?.sansNom, p.id === choisie) });
+          }
+          places.push({ p, b, x: pr.x, y: pr.y });
+        }
+        const gardees = grand ? choisirPastilles(cands) : null;
+        const montrees = places.filter((q) => !gardees || gardees.has(q.p.id));
+        for (const q of places) if (gardees && !gardees.has(q.p.id)) q.b.hidden = true;
+        // Masquage par les murs : toutes les pastilles sur une petite maquette, 16 par image (à tour de rôle) sinon.
+        const parImage = grand ? 16 : montrees.length;
+        for (let k = 0; k < Math.min(parImage, montrees.length); k++) {
+          const q = montrees[(tourMasque + k) % montrees.length];
+          const [x, y] = centres.get(q.p.id) ?? centre(q.p.polygone_m);
+          masques.set(q.p.id, v.projeter(x, y, q.p.niveau).cache);
+        }
+        tourMasque = montrees.length ? (tourMasque + parImage) % montrees.length : 0;
+        for (const q of montrees) {
+          q.b.hidden = false;
+          q.b.style.transform = `translate(${(q.x - 14).toFixed(1)}px, ${(q.y - 14).toFixed(1)}px)`;
+          q.b.classList.toggle("m3d-cachee", masques.get(q.p.id) ?? false);
         }
       }
       raf = requestAnimationFrame(tour);
     };
     raf = requestAnimationFrame(tour);
     return () => cancelAnimationFrame(raf);
-  }, [pieces]);
+  }, [pieces, libelles]);
 
   const allerA = useCallback((i: number) => {
     const n = pieces.length;
@@ -435,24 +547,48 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
     const v = vis.current;
     if (v) valider(v.agirSurSelection(action));
   };
+  /**
+   * Extérieur d'une étape annulée ou rétablie (VISITE-MOBILE-1) : si la parcelle change (pose annulée, par exemple), la
+   * vue d'ensemble est recadrée une fois l'extérieur appliqué — sur la parcelle s'il en reste une, sinon sur la maison.
+   * Avant, la caméra gardait le recul de la parcelle après « Annuler ».
+   */
+  const recadrerApres = (r: ReglagesExterieur): void => {
+    const avant = exterieurRef.current;
+    changerExterieur(r);
+    if (avant.parcelle === r.parcelle) return;
+    recadrage.current = { terrain: !!r.parcelle };
+    if (vueRef.current !== "plan") setVue("ensemble");
+  };
   const annuler = (): void => {
+    // Flèches de parcelle cliquées il y a moins de 0,7 s (jardin pas encore replacé) : « Annuler » remet la parcelle
+    // d'avant le lot. Avant (11/12/2026), il annulait l'étape précédente, puis le minuteur replaçait le jardin dans
+    // l'état annulé et vidait « Rétablir ».
+    const lot = lotParcelle.current;
+    if (lot) {
+      window.clearTimeout(lot.minuteur);
+      lotParcelle.current = null;
+      changerExterieur(lot.avant, "Déplacement de la parcelle annulé.");
+      return;
+    }
     const prec = historique.passe[historique.passe.length - 1];
     if (!prec) return;
     setHistorique((h) => ({ passe: h.passe.slice(0, -1), futur: [valide.current, ...h.futur] }));
     valide.current = prec;
     const ePrec = exterieurDeLEtape.current.get(prec);
-    if (ePrec) changerExterieur(ePrec);
+    if (ePrec) recadrerApres(ePrec);
     setMeubles(prec);
     vis.current?.remplacerMeubles(prec);
     ecrireSauvegarde(visiteId, prec);
   };
   const retablir = (): void => {
+    // Lot de flèches en cours : c'est une nouvelle action, elle est validée d'abord (et vide « Rétablir »).
+    if (lotParcelle.current) { finirLotParcelle(); return; }
     const suiv = historique.futur[0];
     if (!suiv) return;
     setHistorique((h) => ({ passe: [...h.passe, valide.current], futur: h.futur.slice(1) }));
     valide.current = suiv;
     const eSuiv = exterieurDeLEtape.current.get(suiv);
-    if (eSuiv) changerExterieur(eSuiv);
+    if (eSuiv) recadrerApres(eSuiv);
     setMeubles(suiv);
     vis.current?.remplacerMeubles(suiv);
     ecrireSauvegarde(visiteId, suiv);
@@ -568,22 +704,28 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
   const choisirParcelle = (geo: unknown, libelle: string): void => {
     const p = parcelleMimmoza(maquette, geo, libelle);
     if (!p) { setMessage("Cette parcelle n'a pas de contour lisible."); return; }
+    cadrerTerrain.current = true;
+    setVue("ensemble");
     poserSurParcelle(p, `${libelle} (${p.surface_m2.toLocaleString("fr-FR")} m²).`, true);
-    vis.current?.vue("ensemble");
   };
   /** Flèches et rotation de la parcelle : la parcelle bouge tout de suite, le jardin suit 0,7 s après le dernier clic. */
   const lotParcelle = useRef<{ avant: ReglagesExterieur; minuteur: number } | null>(null);
+  /** Fin du lot de flèches : le jardin suit, en une étape d'historique. */
+  const finirLotParcelle = (): void => {
+    const lot = lotParcelle.current;
+    if (!lot) return;
+    window.clearTimeout(lot.minuteur);
+    lotParcelle.current = null;
+    jardinSuit(lot.avant, exterieurRef.current, "Parcelle déplacée.");
+  };
   const deplacerParcelle = (p: ReglageParcelle): void => {
     const r = exterieurRef.current;
     if (!lotParcelle.current) lotParcelle.current = { avant: r, minuteur: 0 };
     window.clearTimeout(lotParcelle.current.minuteur);
     changerExterieur({ ...r, parcelle: p });
-    lotParcelle.current.minuteur = window.setTimeout(() => {
-      const avant = lotParcelle.current?.avant ?? r;
-      lotParcelle.current = null;
-      jardinSuit(avant, exterieurRef.current, "Parcelle déplacée.");
-    }, 700);
+    lotParcelle.current.minuteur = window.setTimeout(finirLotParcelle, 700);
   };
+  useEffect(() => () => { if (lotParcelle.current) window.clearTimeout(lotParcelle.current.minuteur); }, []);
   const ajouterBalcons = (): void => {
     const v = vis.current;
     if (!v) return;
@@ -631,10 +773,11 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
   };
 
   const nbNiveau = (n: number): number => meubles.filter((m) => m.niveau === n).length;
+  const filtreListe = useMemo(() => filtrePiece(rechercheListe), [rechercheListe]);
   const total = surfaceHabitable(maquette);
 
   return (
-    <div className="m3d-racine" ref={racine}>
+    <div className={`m3d-racine${feuilleOuverte ? " m3d-feuille-ouverte" : ""}${feuilleOuverte && feuilleReduite ? " m3d-feuille-reduite" : ""}`} ref={racine}>
       <div className="m3d-scene" ref={hote}>
         <div className="m3d-pastilles" aria-label="Pièces sur la maquette">
           {pieces.map((p, i) => (
@@ -660,10 +803,10 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
         </div>
         <nav className="m3d-actions" aria-label="Commandes de la maquette">
           <div className="m3d-groupe" role="group" aria-label="Vue">
-            <button type="button" className="m3d-bouton" aria-pressed={vue === "ensemble"} onClick={() => changerVue("ensemble")}>
+            <button type="button" className="m3d-bouton" aria-pressed={vue === "ensemble"} onClick={() => changerVue("ensemble")} title="Vue d'ensemble de la maquette (double-tap sur la maquette pour recadrer)">
               <Box aria-hidden="true" /><span className="m3d-libelle">Maquette</span>
             </button>
-            <button type="button" className="m3d-bouton" aria-pressed={vue === "plan"} onClick={() => changerVue("plan")}>
+            <button type="button" className="m3d-bouton" aria-pressed={vue === "plan"} onClick={() => changerVue("plan")} title="Plan 2D vu de dessus">
               <IconePlan aria-hidden="true" /><span className="m3d-libelle">Plan 2D</span>
             </button>
           </div>
@@ -701,9 +844,9 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
             <Paintbrush aria-hidden="true" /><span className="m3d-libelle">Finitions</span>
           </button>
           <button type="button" className="m3d-bouton" aria-pressed={exterieurOuvert} onClick={ouvrirExterieur} title="Façades, menuiseries, toiture et jardin">
-            <House aria-hidden="true" /><span className="m3d-libelle">Extérieur</span>
+            <Trees aria-hidden="true" /><span className="m3d-libelle">Extérieur</span>
           </button>
-          <button type="button" className="m3d-bouton m3d-principal" aria-pressed={edition} onClick={() => { setProOuvert(false); setFinitionsOuvert(false); setExterieurOuvert(false); setEdition((e) => !e); }}>
+          <button type="button" className="m3d-bouton m3d-principal" aria-pressed={edition} onClick={() => { setProOuvert(false); setFinitionsOuvert(false); setExterieurOuvert(false); setEdition((e) => !e); }} title="Aménager : ajouter, déplacer et pivoter les meubles">
             <Sofa aria-hidden="true" /><span className="m3d-libelle">Aménager</span>
           </button>
           <button type="button" className="m3d-bouton m3d-principal m3d-secondaire" aria-pressed={proOuvert} onClick={() => { setEdition(false); setFinitionsOuvert(false); setExterieurOuvert(false); setProOuvert((o) => !o); }} title="Images photoréalistes et film calculés à partir de cette maquette">
@@ -817,7 +960,7 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
           onAgir={agir}
           onAnnuler={historique.passe.length ? annuler : undefined}
           onDeplacerParcelle={deplacerParcelle}
-          onPoserSurParcelle={(p) => poserSurParcelle(p, "")}
+          onPoserSurParcelle={(p) => { cadrerTerrain.current = true; setVue("ensemble"); poserSurParcelle(p, ""); }}
           parcelleDisponible={parcelleDisponible}
           horsParcelle={horsParcelle}
           onAjouterBalcons={ajouterBalcons}
@@ -846,24 +989,36 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
         <aside className={`m3d-panneau m3d-pieces ${listeOuverte ? "" : "ferme"}`} aria-label="Pièces">
           <button type="button" className="m3d-panneau-tete m3d-repli" onClick={() => setListeOuverte((o) => !o)} aria-expanded={listeOuverte}>
             <h2>Pièces</h2>
-            <span className="m3d-total">{formatSurface(total)} habitables</span>
+            <span className="m3d-total">{formatSurface(total)} {libelleSurfaceTotale(maquette)}</span>
           </button>
+          {listeOuverte && pieces.length > SEUIL_FILTRE_LISTE && (
+            <label className="m3d-recherche m3d-filtre-pieces">
+              <Search aria-hidden="true" />
+              <input type="search" value={rechercheListe} onChange={(e) => setRechercheListe(e.target.value)} placeholder={`Filtrer les ${pieces.length} pièces (nom, code, m²)`} aria-label="Filtrer les pièces" />
+              {rechercheListe && <span className="m3d-total">{pieces.filter((p, i) => filtreListe(p.titre, p.surface_m2, i + 1)).length} / {pieces.length}</span>}
+            </label>
+          )}
           {listeOuverte && (
             <ul className="m3d-liste">
-              {niveaux.map((n) => (
-                <li key={n.niveau}>
-                  {niveaux.length > 1 && <p className="m3d-niveau-titre">{n.libelle} · {formatSurface(surfaceHabitable(maquette, n.niveau))}</p>}
-                  <ul>
-                    {pieces.map((p, i) => p.niveau !== n.niveau ? null : (
-                      <li key={p.id}>
-                        <button type="button" className={i === courante ? "actif" : ""} onClick={() => allerA(i)}>
-                          <i>{i + 1}</i><span>{p.titre}</span><em>{formatSurface(p.surface_m2)}</em>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </li>
-              ))}
+              {niveaux.map((n) => {
+                const lignes = pieces.map((p, i) => [p, i] as const).filter(([p, i]) => p.niveau === n.niveau && filtreListe(p.titre, p.surface_m2, i + 1));
+                if (!lignes.length && rechercheListe) return null;
+                return (
+                  <li key={n.niveau}>
+                    {niveaux.length > 1 && <p className="m3d-niveau-titre">{n.libelle} · {formatSurface(surfaceHabitable(maquette, n.niveau))}</p>}
+                    <ul>
+                      {lignes.map(([p, i]) => (
+                        <li key={p.id}>
+                          <button type="button" className={i === courante ? "actif" : ""} onClick={() => allerA(i)} title={libelles.get(p.id)?.detail ?? p.titre}>
+                            <i>{i + 1}</i><span>{p.titre}</span><em>{formatSurface(p.surface_m2)}</em>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                );
+              })}
+              {rechercheListe && !pieces.some((p, i) => filtreListe(p.titre, p.surface_m2, i + 1)) && <li className="m3d-vide">Aucune pièce ne correspond.</li>}
             </ul>
           )}
           {listeOuverte && (maquette.avertissementsSource?.length || maquette.nordSource) ? (
@@ -878,13 +1033,35 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
         </aside>
       )}
 
+      {feuilleOuverte && (
+        // Poignée de la feuille du bas (téléphone en portrait seulement, masquée ailleurs par la feuille de style).
+        <button
+          type="button"
+          className="m3d-poignee"
+          aria-expanded={!feuilleReduite}
+          aria-label={feuilleReduite ? "Agrandir le panneau" : "Réduire le panneau pour voir la maquette"}
+          title={feuilleReduite ? "Agrandir le panneau" : "Réduire le panneau"}
+          onPointerDown={(e) => { poignee.current = { y: e.clientY, glisse: false }; }}
+          onPointerUp={(e) => {
+            const dy = e.clientY - poignee.current.y;
+            if (Math.abs(dy) > 24) { poignee.current.glisse = true; setFeuilleReduite(dy > 0); }
+          }}
+          onClick={() => {
+            if (poignee.current.glisse) { poignee.current.glisse = false; return; }
+            setFeuilleReduite((r) => !r);
+          }}
+        >
+          <span aria-hidden="true" />
+        </button>
+      )}
+
       <footer className="m3d-barre">
         <button type="button" onClick={() => allerA(courante < 0 ? pieces.length - 1 : courante - 1)} aria-label="Pièce précédente"><ChevronLeft aria-hidden="true" /></button>
         <div aria-live="polite">
           {piece ? (
             <>
-              <span>{courante + 1} · {piece.titre} — {formatSurface(piece.surface_m2)}</span>
-              <small>{niveaux.length > 1 ? `${libelleNiveau(piece.niveau)} · ` : ""}{descriptionPiece(piece, meubles, parId)}{libellePMR(cercles.find((c) => c.piece === piece.id))}</small>
+              <span>{courante + 1} · {libelles.get(piece.id)?.sansNom ? piece.titre.replace(/ [\d,]+ m²$/, "") : piece.titre} — {formatSurface(piece.surface_m2)}</span>
+              <small>{niveaux.length > 1 ? `${libelleNiveau(piece.niveau)} · ` : ""}{libelles.get(piece.id)?.detail ? `${libelles.get(piece.id)?.detail} · ` : ""}{descriptionPiece(piece, meubles, parId)}{libellePMR(cercles.find((c) => c.piece === piece.id))}</small>
             </>
           ) : (
             <span>Sélectionnez une pièce</span>

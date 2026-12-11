@@ -112,7 +112,15 @@ export function maquetteVersFichier(m: Maquette): Record<string, unknown> {
       niveau: o.niveau, type: o.type, a: pt(o.a), b: pt(o.b),
       ...(o.allege_m !== undefined ? { allege_m: o.allege_m } : {}), ...(o.hauteur_m !== undefined ? { hauteur_m: o.hauteur_m } : {}),
     })),
-    escaliers: m.escaliers.map((e) => ({ niveau: e.niveau, polygone_m: e.polygone_m.map(pt), montee: pt(e.montee) })),
+    escaliers: m.escaliers.map((e) => ({
+      niveau: e.niveau, polygone_m: e.polygone_m.map(pt), montee: pt(e.montee),
+      // Compléments (forme, hélice, quart tournant, marches, hauteurs) : relus par lireMaquette, gardés à l'export.
+      ...(e.forme ? { forme: e.forme } : {}), ...(e.tournant ? { tournant: e.tournant } : {}),
+      ...(e.largeur_m !== undefined ? { largeur_m: e.largeur_m } : {}), ...(e.rotation ? { rotation: e.rotation } : {}),
+      ...(e.marches !== undefined ? { marches: e.marches } : {}), ...(e.depart_m !== undefined ? { depart_m: e.depart_m } : {}),
+      ...(e.arrivee_m !== undefined ? { arrivee_m: e.arrivee_m } : {}), ...(e.centre_m ? { centre_m: pt(e.centre_m) } : {}),
+      ...(e.rayon_m !== undefined ? { rayon_m: e.rayon_m } : {}),
+    })),
     meubles: m.meubles.map((x) => ({ ...x })),
     ...(m.murs?.length ? { murs: m.murs.map((x) => ({ niveau: x.niveau, a: pt(x.a), b: pt(x.b), epaisseur_m: x.epaisseur_m, nature: x.nature })) } : {}),
     ...(m.dalles?.length ? { dalles: m.dalles.map((d) => ({ niveau: d.niveau, polygone_m: d.polygone_m.map(pt) })) } : {}),

@@ -54,8 +54,10 @@ export type {
 export {
   getBillingProfile, getOrCreateBillingProfile, updateSubscriptionFromStripe, markSubscriptionCanceled,
   downgradeToPlan, isSubscriptionActive, daysUntilRenewal, profileMrr,
-  createCheckoutSession, createBillingPortalSession
+  createCheckoutSession, createBillingPortalSession, lancerAchat
 } from "./subscriptions";
+export { construireRequeteAchat, messageErreurAchat, messageRetourPaiement, ErreurAchat } from "./achat";
+export type { RequeteAchat, PeriodiciteAchat } from "./achat";
 
 // ─── Invoices ──────────────────────────────────────────────────────────────────
 

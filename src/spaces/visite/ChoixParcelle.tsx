@@ -58,7 +58,17 @@ export function libelleParcelle(p: Parcelle): string {
   return section && numero ? `Parcelle ${section} ${numero}${commune ? ` · ${commune}` : ""}` : `Parcelle ${String(q["idu"] ?? q["id"] ?? "")}`.trim();
 }
 
-export default function ChoixParcelle({ onChoisir }: { onChoisir: (geo: Parcelle, libelle: string) => void }) {
+export interface ChoixParcelleProps {
+  readonly onChoisir: (geo: Parcelle, libelle: string) => void;
+  /**
+   * Parcelle déjà en place (VISITE-RESTES-1, 11/12/2026) : le formulaire est remplacé par une ligne compacte
+   * (référence + « Changer ») ; « Changer » rouvre le choix. Absent : formulaire toujours affiché.
+   */
+  readonly actuelle?: { readonly libelle: string; readonly detail?: string } | null;
+}
+
+export default function ChoixParcelle({ onChoisir, actuelle = null }: ChoixParcelleProps) {
+  const [changer, setChanger] = useState(false);
   const [requete, setRequete] = useState("");
   const [reference, setReference] = useState("");
   const [suggestions, setSuggestions] = useState<Adresse[]>([]);
@@ -113,10 +123,31 @@ export default function ChoixParcelle({ onChoisir }: { onChoisir: (geo: Parcelle
       .catch(() => setErreur("Recherche impossible : le cadastre IGN ne répond pas. Réessayez ou passez par l'adresse."))
       .finally(() => setOccupe(null));
   };
+  const utiliser = (p: Parcelle): void => {
+    setChanger(false);
+    setParcelle(null);
+    setCarte(false);
+    onChoisir({ ...p, properties: { ...p.properties, ...(adresse ? { adresse: adresse.label } : {}) } }, libelleParcelle(p));
+  };
   const contenance = typeof parcelle?.properties["contenance"] === "number" ? ` · ${Math.round(parcelle.properties["contenance"] as number).toLocaleString("fr-FR")} m²` : "";
+
+  if (actuelle && !changer) {
+    return (
+      <div className="m3d-choix-parcelle m3d-parcelle-choisie">
+        <p className="m3d-aide"><MapPin aria-hidden="true" /><span><strong>{actuelle.libelle}</strong>{actuelle.detail ? ` · ${actuelle.detail}` : ""}</span></p>
+        <button type="button" className="m3d-outil" onClick={() => setChanger(true)} aria-label={`Changer de parcelle (actuelle : ${actuelle.libelle})`}>Changer</button>
+      </div>
+    );
+  }
 
   return (
     <div className="m3d-choix-parcelle">
+      {actuelle && (
+        <p className="m3d-aide m3d-parcelle-garder">
+          <span>Parcelle actuelle : <strong>{actuelle.libelle}</strong></span>
+          <button type="button" className="m3d-lien-simple" onClick={() => setChanger(false)}>Garder</button>
+        </p>
+      )}
       <label className="m3d-etiquette" htmlFor="m3d-ref-cadastrale">Parcelle cadastrale</label>
       <form className="m3d-recherche" onSubmit={chercherReference} role="search">
         <Hash aria-hidden="true" />
@@ -140,7 +171,7 @@ export default function ChoixParcelle({ onChoisir }: { onChoisir: (geo: Parcelle
       {parcelle && (
         <div className="m3d-parcelle-trouvee">
           <p className="m3d-aide"><strong>{libelleParcelle(parcelle)}</strong>{contenance}</p>
-          <button type="button" className="m3d-outil m3d-outil-fort" onClick={() => onChoisir({ ...parcelle, properties: { ...parcelle.properties, ...(adresse ? { adresse: adresse.label } : {}) } }, libelleParcelle(parcelle))}>Utiliser cette parcelle</button>
+          <button type="button" className="m3d-outil m3d-outil-fort" onClick={() => utiliser(parcelle)}>Utiliser cette parcelle</button>
         </div>
       )}
       {adresse && !carte && <button type="button" className="m3d-lien-simple" onClick={() => setCarte(true)}>Choisir sur la carte cadastrale</button>}

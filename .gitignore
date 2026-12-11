@@ -55,3 +55,6 @@ supabase/.deploiement/
 # Caches Python (scripts de vignettes)
 __pycache__/
 *.pyc
+
+# Plans de clients (documents de promoteurs) : fixtures locales, jamais sur GitHub
+src/lib/maquette3d/__fixtures__/grand-plan-bureaux.maquette.json

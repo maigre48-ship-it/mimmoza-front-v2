@@ -554,6 +554,16 @@ export function amenagerAutomatiquement(
   const nouveaux: MeublePlace[] = [];
   const pieces = new Map<string, Piece>();
   const reserves: { niveau: number; coins: Pt[] }[] = [];
+  // Escaliers de la maquette (plan lu, Studio) : rien n'est posé sur leur emprise, ni sur la trémie qu'ils ouvrent
+  // dans le niveau du dessus (une volée arrêtée à un palier intermédiaire n'ouvre pas le plancher).
+  const ordreNiveaux = [...m.niveaux].sort((a, b) => a.niveau - b.niveau);
+  for (const e of m.escaliers) {
+    reserves.push({ niveau: e.niveau, coins: [...e.polygone_m] });
+    const i = ordreNiveaux.findIndex((n) => n.niveau === e.niveau);
+    const haut = i >= 0 ? ordreNiveaux[i + 1] : undefined;
+    const franchit = haut && (e.arrivee_m === undefined || e.arrivee_m >= haut.altitude_m - ordreNiveaux[i].altitude_m - 0.3);
+    if (haut && franchit) reserves.push({ niveau: haut.niveau, coins: [...e.polygone_m] });
+  }
   // Les escaliers d'abord : ils fixent la circulation et la trémie de l'étage, les meubles s'organisent autour.
   const notes = proposerEscaliers(m, existants, cat, pieces, nouveaux, creerPiece, reserves);
   const types = new Map(m.pieces.map((p) => [p.id, typePiece(p)]));

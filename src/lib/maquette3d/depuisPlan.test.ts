@@ -57,6 +57,25 @@ describe("plan lu → maquette 3D", () => {
     assert.ok(r.constats.some((c) => /superposés/.test(c)));
   });
 
+  it("escaliers ajoutés au PlanReconnu du vrai paquet (forme interne du paquet) : placés, sans doublon à l'étage", async () => {
+    const plan = (await lire()) as { niveaux: Record<string, unknown>[] };
+    const sans = maquetteDepuisPlanReconnu(plan, "maison.dxf");
+    assert.ok(sans.ok && sans.maquette.escaliers.length === 0, "le paquet ne transmet pas encore ses escaliers : rien ne change");
+    // Ce que le paquet reconnaît déjà (depart au pied de la volée, sur son axe ; montee unitaire ; largeur ; longueur ; marches).
+    const volee = { id: "v/escalier-1", depart: { x: 1, y: 1 }, montee: { x: 0, y: 1 }, largeur: 0.9, longueur: 3.5, marches: 14, sens: { statut: "lu" } };
+    plan.niveaux[0] = { ...plan.niveaux[0], escaliers: [volee] };
+    plan.niveaux[1] = { ...plan.niveaux[1], escaliers: [volee] };
+    const r = maquetteDepuisPlanReconnu(plan, "maison.dxf");
+    assert.ok(r.ok, r.ok ? "" : r.erreur);
+    if (!r.ok) return;
+    assert.equal(r.maquette.escaliers.length, 1);
+    const e = r.maquette.escaliers[0];
+    assert.equal(e.niveau, 0);
+    assert.equal(e.marches, 14);
+    assert.deepEqual(e.montee, [0, 1]);
+    assert.ok(r.constats.some((c) => /1 escalier du plan placé/.test(c)));
+  });
+
   it("refuse un résultat inconnu ou vide", () => {
     assert.equal(maquetteDepuisPlanReconnu({ version: "autre" }, "x").ok, false);
     assert.equal(maquetteDepuisPlanReconnu({ version: "mimmoza.plan-reconnu/1", niveaux: [] }, "x").ok, false);

@@ -24,7 +24,7 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
-  arrondi, cadre, cadreMaquette, centre, dansPolygone, emplacementLibre, emprise, estExterieure, estHumide, normaliserAngle, nouvelIdMeuble, pieceSous, troncons,
+  arriveeEscalier, arrondi, cadre, cadreMaquette, centre, dansPolygone, emplacementLibre, emprise, estExterieure, estHumide, normaleDehors, normaliserAngle, nouvelIdMeuble, pieceSous, troncons,
   type Maquette, type MeublePlace, type NiveauMaquette, type PieceMaquette, type Pt, type Troncon,
 } from "./modele";
 import { estArchitecture, estAuSol, estEscalier, estJardin, type ArticleCatalogue } from "./catalogue";
@@ -34,14 +34,17 @@ import { construireMeuble, type OptionsMeuble } from "./meubles3d";
 import { murParId, solParId, type Finitions } from "./finitions";
 import { RAYON_PMR_M, type CerclePMR } from "./pmr";
 import {
-  EXTERIEUR_DEFAUT, cadresToit, contourJardin, couleurVolets, emplacementJardin, facadeDe, facadeParId, menuiserieParId, orientation,
-  type Orientation, type ReglagesExterieur,
+  EXTERIEUR_DEFAUT, cadrageZoneVisible, cadresToit, champVisibleDeg, contourJardin, couleurVolets, distanceCadrage, emplacementJardin, facadeDe, facadeParId, menuiserieParId, orientation,
+  reculMaximal, zoneCadree, type Orientation, type ReglagesExterieur,
 } from "./exterieur";
-import { construireTerrain, construireToit } from "./exterieur3d";
+import { construireTerrain, construireToits, construireToitsBas } from "./exterieur3d";
+import { toitsBas } from "./toitsNiveaux";
+import { occlusionAmbianteConseillee } from "./grandesMaquettes";
 import { contourPlace } from "./parcelle";
 // Export .glb (« Images & film pro ») : rôle de chaque maillage, lu par exportGlb.ts (chargé à la demande).
 import { marqueTroncon, roleArticle, type ContexteTroncon, type FaceExport, type NatureMatiere, type RoleForce } from "./rolesExport";
 import type { ExportGlbMaquette } from "./exportGlb";
+import { estDoubleTape, estTape, type Tape } from "./gestesTactiles";
 
 export type VueMaquette = "ensemble" | "plan";
 
@@ -58,6 +61,8 @@ export interface Rappels {
   vueLibre?: () => void;
   /** Mode finitions : pièce touchée sur la maquette (clic sur son sol). */
   piece?: (id: string) => void;
+  /** Double-tap sur la maquette (téléphone, tablette) : la vue a été recadrée (VISITE-MOBILE-1). */
+  recadre?: (vue: VueMaquette) => void;
 }
 
 export type { ExportGlbMaquette };
@@ -145,6 +150,8 @@ export class VisionneuseMaquette {
   private readonly controls: OrbitControls;
   private readonly M: Materiaux;
   private composer: EffectComposer | null = null;
+  /** Passe d'occlusion ambiante : coupée sur les grandes maquettes (occlusionAmbianteConseillee). */
+  private gtao: GTAOPass | null = null;
   private haute = false;
   private readonly niveaux = new Map<number, NiveauScene>();
   private readonly groupeMeubles = new THREE.Group();
@@ -157,6 +164,22 @@ export class VisionneuseMaquette {
   private courant = 0;
   private facteur = 1;
   private cible = 1;
+  /** Largeur (px) couverte à droite par le panneau latéral ouvert, et décalage de l'image appliqué (animé). */
+  private couvertDroite = 0;
+  private decalageVue = 0;
+  /**
+   * Feuille du bas (téléphone) : hauteur couverte en bas, en-tête couvrant le haut, et décalage vertical appliqué
+   * (animé) — VISITE-MOBILE-1. L'en-tête ne compte qu'avec une feuille ouverte (cadrageZoneVisible).
+   */
+  private couvertBas = 0;
+  private couvertHaut = 0;
+  private decalageVueY = 0;
+  /** Dernier cadrage d'ensemble : parcelle comprise ou non (recadrage par double-tap, feuille ouverte ou fermée). */
+  private dernierTerrain = false;
+  /** Double-tap : doigts posés sur la toile, appui en cours (un seul doigt) et dernier tap. */
+  private readonly doigts = new Set<number>();
+  private tapeAppui: Tape | null = null;
+  private dernierTape: Tape | null = null;
   private edition = false;
   private selection: string | null = null;
   private readonly cadreSelection = new THREE.Box3Helper(new THREE.Box3(), COULEUR_SELECTION);
@@ -176,6 +199,10 @@ export class VisionneuseMaquette {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, opts.mobile ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap; // filtrage doux (radius) ; PCFSoft est déprécié
+    // GRANDES-MAQUETTES-1 : la carte d'ombres n'est recalculée que si un objet qui porte ombre a bougé (signatureOmbres) :
+    // tourner autour de la maquette ne la change pas. Sur un grand plan, c'est plus de la moitié des appels de dessin.
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.92;
@@ -213,6 +240,7 @@ export class VisionneuseMaquette {
     sol.position.y = -DALLE_M - 0.01;
     sol.receiveShadow = true;
     this.scene.add(sol);
+    this.solStudio = sol;
     this.scene.add(this.groupeMeubles);
     this.cadreSelection.visible = false;
     this.scene.add(this.cadreSelection);
@@ -221,6 +249,7 @@ export class VisionneuseMaquette {
     toile.addEventListener("pointerdown", this.surAppui, { capture: true });
     window.addEventListener("pointermove", this.surMouvement);
     window.addEventListener("pointerup", this.surRelache);
+    window.addEventListener("pointercancel", this.surAnnulationPointeur);
     toile.addEventListener("keydown", this.surTouche);
 
     this.controls = new OrbitControls(this.camera, toile);
@@ -230,6 +259,9 @@ export class VisionneuseMaquette {
     this.controls.maxPolarAngle = Math.PI * 0.47;
     this.controls.autoRotate = true;
     this.controls.autoRotateSpeed = 0.5;
+    // Au doigt (VISITE-MOBILE-1) : un doigt tourne autour, deux doigts zooment (pincement) et déplacent. La toile a
+    // touch-action: none : la page ne défile pas pendant la manipulation.
+    this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.addEventListener("start", () => {
       this.anim = null;
       if (this.controls.autoRotate) {
@@ -257,6 +289,7 @@ export class VisionneuseMaquette {
         });
       };
       composer.addPass(gtao);
+      this.gtao = gtao;
       composer.addPass(new OutputPass());
       this.composer = composer;
       this.haute = !opts.mobile;
@@ -271,11 +304,17 @@ export class VisionneuseMaquette {
   }
 
   private readonly soleil: THREE.DirectionalLight;
+  /** Sol de studio : centré sous la maquette et agrandi pour un grand plan (cadrerSoleil). */
+  private solStudio: THREE.Mesh | null = null;
+  /** Signature des objets qui portent ombre à la dernière carte d'ombres calculée. */
+  private sigOmbres = "";
 
   // ───────────── construction ─────────────
 
   charger(maquette: Maquette, catalogue: readonly ArticleCatalogue[], meubles: readonly MeublePlace[]): void {
     this.maquette = maquette;
+    // Grande maquette (> 1 500 m² d'emprise ou > 60 pièces) : pas d'occlusion ambiante GTAO, trop coûteuse.
+    if (this.gtao) this.gtao.enabled = occlusionAmbianteConseillee(maquette.pieces);
     this.catalogue = new Map(catalogue.map((a) => [a.id, a]));
     this.meubles = [];
     this.signatureTremies = "";
@@ -303,6 +342,32 @@ export class VisionneuseMaquette {
     this.soleil.target.position.copy(c);
     Object.assign(this.soleil.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 0.5, far: haut + r * 4 });
     this.soleil.shadow.camera.updateProjectionMatrix();
+    // Sol de studio sous toute la maquette (un plan de bureaux de 140 m dépassait le disque de 120 m centré sur l'origine).
+    if (this.solStudio) {
+      this.solStudio.position.x = c.x;
+      this.solStudio.position.z = c.z;
+      this.solStudio.scale.setScalar(Math.max(1, (r * 1.6) / 120));
+    }
+  }
+
+  /**
+   * Empreinte des objets visibles qui portent ombre (position, échelle, rotation, géométrie) et du soleil : la carte
+   * d'ombres n'est recalculée que quand elle change (meuble déplacé, murs coupés, étage changé, maquette reconstruite).
+   */
+  private signatureOmbres(): string {
+    this.scene.updateMatrixWorld();
+    let n = 0;
+    let h = 0;
+    this.scene.traverseVisible((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.castShadow) return;
+      const e = mesh.matrixWorld.elements;
+      n++;
+      h += (e[12] * 1.31 + e[13] * 2.17 + e[14] * 3.07 + e[0] * 0.71 + e[5] * 0.53 + e[10] * 0.97 + e[2] * 0.37 + e[8] * 0.29 + e[4] * 0.43) * ((n % 97) + 1)
+        + (mesh.geometry.id % 1009) * 0.001;
+    });
+    const s = this.soleil.position;
+    return `${n}:${h}:${s.x}:${s.y}:${s.z}`;
   }
 
   // ───────────── extérieur : toiture, terrain ─────────────
@@ -349,12 +414,13 @@ export class VisionneuseMaquette {
       const dy = w.b[1] - w.a[1];
       const L = Math.hypot(dx, dy);
       if (L < 0.05) continue;
-      // Normale tournée vers l'extérieur (à l'opposé du centre du niveau).
-      let nx = -dy / L;
-      let ny = dx / L;
+      // Normale tournée vers l'extérieur : le côté du mur sans pièce (juste aussi côté cour) ; à défaut, à l'opposé du
+      // centre du niveau.
       const mx = (w.a[0] + w.b[0]) / 2;
       const my = (w.a[1] + w.b[1]) / 2;
-      if (nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny; }
+      const sonde = normaleDehors(m, haut, w.a, w.b, w.epaisseur_m);
+      let [nx, ny] = sonde ?? [-dy / L, dx / L];
+      if (!sonde && nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny; }
       const mat = this.matFacade(orientation(nx, ny));
       const a = new THREE.Mesh(new THREE.BoxGeometry(L + w.epaisseur_m, 0.65, w.epaisseur_m), [mat, mat, this.M.arase, this.M.arase, mat, mat]);
       a.position.set(mx, alt + 0.325, -my);
@@ -390,29 +456,16 @@ export class VisionneuseMaquette {
     if (!m) return;
     const R = this.exterieur;
     // Toit-terrasse : posé sur les pièces mêmes du dernier niveau (cours et patios restent ouverts), acrotère sur les
-    // façades. Toits en pente : une toiture par aile (plan en L, en T…) ; un seul rectangle pour une emprise rectangulaire.
+    // façades. Toits en pente : une toiture continue sur les ailes (plan en L, en T, en U : noues et arêtiers, NOUE-TOIT-1) ;
+    // un seul rectangle pour une emprise rectangulaire.
     if (R.toit === "plat" && this.toitTerrasseExact(m)) { /* posé */ }
-    else if (R.toit !== "aucun") for (const c of cadresToit(m)) this.groupeToit.add(construireToit(c, R, this.M, (o) => this.matFacade(o)));
-    // Parties basses non couvertes par l'étage du dessus (rez-de-chaussée plus grand que l'étage) : toit plat.
-    const haut = this.niveauHaut();
-    if (R.toit !== "aucun") {
-      for (const info of m.niveaux) {
-        if (info.niveau === haut) continue;
-        const dessus = m.pieces.filter((p) => p.niveau > info.niveau);
-        for (const p of m.pieces.filter((q) => q.niveau === info.niveau && !estExterieure(q))) {
-          const [cx, cy] = centre(p.polygone_m);
-          if (dessus.some((q) => dansPolygone(cx, cy, q.polygone_m))) continue;
-          const forme = new THREE.Shape(p.polygone_m.map(([x, y]) => new THREE.Vector2(x, y)));
-          const geo = new THREE.ExtrudeGeometry(forme, { depth: 0.3, bevelEnabled: false });
-          geo.rotateX(-Math.PI / 2);
-          const dalle = new THREE.Mesh(geo, [this.M.exterieur("gravier"), this.M.dalle]);
-          dalle.position.y = info.altitude_m + info.hauteur_m;
-          dalle.castShadow = dalle.receiveShadow = true;
-          dalle.userData.mz = { role: "terrasse_toit", niveau: info.niveau, detail: "toit_bas" };
-          this.groupeToit.add(dalle);
-        }
-      }
-    }
+    else if (R.toit !== "aucun") for (const t of construireToits(cadresToit(m), R, this.M, (o) => this.matFacade(o))) this.groupeToit.add(t);
+    // Parties basses non couvertes par l'étage du dessus (étage en retrait, R+1 sur une aile, attique) : toiture-terrasse
+    // accessible au niveau du plancher du dessus, acrotère et garde-corps sur les bords extérieurs seulement ; appentis
+    // adossé à l'étage quand le toit est en pente et la partie basse un simple rectangle peu profond (TOIT-NIVEAUX-1).
+    // Avant : une dalle de gravier par pièce dont le CENTRE n'était sous aucune pièce du dessus — pièce à cheval
+    // laissée nue, pas d'acrotère, dalle 5 cm au-dessus du plancher de l'étage.
+    for (const t of construireToitsBas(toitsBas(m, R), R, this.M, (o) => this.matFacade(o), this.matMenuiserie())) this.groupeToit.add(t);
     this.scene.add(this.groupeToit);
     this.terrain = construireTerrain(contourJardin(m, R), R, this.M, this.altitudeJardin());
     if (this.terrain) this.terrain.userData.mz = { role: "terrain", detail: R.terrain };
@@ -539,7 +592,8 @@ export class VisionneuseMaquette {
       const montee = (dessus ? dessus.altitude_m : info.altitude_m + info.hauteur_m + DALLE_M) - info.altitude_m;
       const depart = e.depart_m ?? 0;
       const arrivee = e.arrivee_m ?? montee;
-      if (e.forme === "helicoidal" && e.centre_m && e.rayon_m) this.construireHelice(groupe, e.centre_m, e.rayon_m, e.marches, e.montee, depart, arrivee, e.polygone_m);
+      if (e.forme === "helicoidal" && e.centre_m && e.rayon_m) this.construireHelice(groupe, e.centre_m, e.rayon_m, e.marches, e.montee, depart, arrivee, e.polygone_m, e.rotation);
+      else if (e.forme === "quart_tournant" && e.tournant) this.construireQuart(groupe, e.polygone_m, e.montee, e.tournant, e.largeur_m, arrivee - depart, depart, e.marches);
       else this.construireEscalier(groupe, e.polygone_m, e.montee, arrivee - depart, depart, e.marches);
     }
 
@@ -567,7 +621,8 @@ export class VisionneuseMaquette {
     if (metres) m.scale.set(1, 1, 1);
     else m.scale.set(L, h, ep);
     m.position.set(decalage, (y0 + y1) / 2, o.z ?? 0);
-    m.castShadow = mat !== this.M.vitre;
+    // Vitres, plinthes et arases (couvertes par l'ombre du mur) ne portent pas d'ombre : autant d'appels de dessin en moins.
+    m.castShadow = mat !== this.M.vitre && mat !== this.M.plinthe && mat !== this.M.arase;
     m.receiveShadow = true;
     niv.parties.push({ m, y0, y1, role, porte, base: metres ? h : 1, ...(faces ? { faces } : {}) });
     if (this.mzTroncon) m.userData.mz = marqueTroncon(this.mzTroncon, this.natureMz(mat));
@@ -840,7 +895,10 @@ export class VisionneuseMaquette {
   }
 
   /** Escalier hélicoïdal : marches en éventail autour d'un fût, main courante en hélice. */
-  private construireHelice(groupe: THREE.Group, c: Pt, rayon: number, marches: number | undefined, montee: Pt, depart: number, arrivee: number, poly: readonly Pt[] = []): void {
+  private construireHelice(
+    groupe: THREE.Group, c: Pt, rayon: number, marches: number | undefined, montee: Pt, depart: number, arrivee: number, poly: readonly Pt[] = [],
+    rotation?: "trigo" | "horaire",
+  ): void {
     const hauteur = arrivee - depart;
     const n = marches ?? Math.max(8, Math.round(hauteur / 0.18));
     // Pas angulaire : 16 marches par tour, au plus un tour pour la volée.
@@ -857,7 +915,7 @@ export class VisionneuseMaquette {
     };
     const trigo = essai(1);
     const horaire = essai(-1);
-    const { a0, pas: pasAngle } = trigo.score >= horaire.score ? trigo : horaire;
+    const { a0, pas: pasAngle } = rotation ? (rotation === "trigo" ? trigo : horaire) : trigo.score >= horaire.score ? trigo : horaire;
     const fut = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, hauteur + 0.9, 12), this.M.noir);
     const p0 = versScene(c[0], c[1]);
     fut.position.set(p0.x, depart + (hauteur + 0.9) / 2, p0.z);
@@ -954,35 +1012,89 @@ export class VisionneuseMaquette {
     }
   }
 
+  /**
+   * Volée droite : marches dans le repère de la montée (u = montee, v = à sa gauche), sur l'étendue de l'emprise
+   * projetée sur ces deux axes — une volée oblique sur le plan reste oblique. Montée alignée sur un axe : rendu inchangé.
+   */
   private construireEscalier(groupe: THREE.Group, poly: readonly Pt[], montee: Pt, hauteur: number, base = 0, marches?: number): void {
-    const xs = poly.map((p) => p[0]);
-    const ys = poly.map((p) => p[1]);
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const selonX = Math.abs(montee[0]) >= Math.abs(montee[1]);
-    const longueur = selonX ? x1 - x0 : y1 - y0;
-    const largeur = selonX ? y1 - y0 : x1 - x0;
+    const l = Math.hypot(montee[0], montee[1]) || 1;
+    const u: Pt = [montee[0] / l, montee[1] / l];
+    const v: Pt = [-u[1], u[0]];
+    const s = poly.map((p) => p[0] * u[0] + p[1] * u[1]);
+    const q = poly.map((p) => p[0] * v[0] + p[1] * v[1]);
+    const [s0, s1, q0, q1] = [Math.min(...s), Math.max(...s), Math.min(...q), Math.max(...q)];
     const n = marches ?? Math.max(3, Math.round(hauteur / 0.18));
-    const giron = longueur / n;
-    const sens = selonX ? Math.sign(montee[0]) || 1 : Math.sign(montee[1]) || 1;
-    for (let i = 0; i < n; i++) {
-      const h = ((i + 1) * hauteur) / n;
-      const debut = sens > 0 ? i * giron : longueur - (i + 1) * giron;
-      const cx = selonX ? x0 + debut + giron / 2 : (x0 + x1) / 2;
-      const cy = selonX ? (y0 + y1) / 2 : y0 + debut + giron / 2;
-      const p = versScene(cx, cy);
-      const marche = new THREE.Mesh(unite, this.M.marche);
-      marche.scale.set(selonX ? giron : largeur, 0.05, selonX ? largeur : giron);
-      marche.position.set(p.x, base + h - 0.025, p.z);
-      marche.castShadow = marche.receiveShadow = true;
-      marche.userData.mz = { role: "escalier", detail: "marche" };
-      groupe.add(marche);
-      const contre = new THREE.Mesh(unite, this.M.blanc);
-      contre.scale.set(selonX ? giron : largeur * 0.98, base + h - 0.05, selonX ? largeur * 0.98 : giron);
-      contre.position.set(p.x, (base + h - 0.05) / 2, p.z);
-      contre.receiveShadow = true;
-      contre.userData.mz = { role: "escalier", detail: "contremarche" };
-      groupe.add(contre);
+    this.voleeDroite(groupe, u, s0, s1 - s0, (q0 + q1) / 2, q1 - q0, n, 0, n, hauteur, base);
+  }
+
+  /** Marches `k0`…`k0 + nb − 1` (sur `total`) d'une volée de l'axe u, de s0 sur `longueur`, centrée en q (axe gauche(u)). */
+  private voleeDroite(groupe: THREE.Group, u: Pt, s0: number, longueur: number, qc: number, largeur: number, nb: number, k0: number, total: number, hauteur: number, base: number): void {
+    const v: Pt = [-u[1], u[0]];
+    const giron = longueur / Math.max(1, nb);
+    const angle = Math.atan2(u[1], u[0]);
+    for (let i = 0; i < nb; i++) {
+      const h = ((k0 + i + 1) * hauteur) / total;
+      const sc = s0 + (i + 0.5) * giron;
+      this.blocMarche(groupe, [u[0] * sc + v[0] * qc, u[1] * sc + v[1] * qc], angle, giron, largeur, base + h);
     }
+  }
+
+  /** Une marche (dessus à `haut`) et son massif jusqu'au sol, axe X local selon `angle` (plan, sens trigo). */
+  private blocMarche(groupe: THREE.Group, c: Pt, angle: number, selonAxe: number, travers: number, haut: number): void {
+    const p = versScene(c[0], c[1]);
+    const marche = new THREE.Mesh(unite, this.M.marche);
+    marche.scale.set(selonAxe, 0.05, travers);
+    marche.position.set(p.x, haut - 0.025, p.z);
+    // Axe X local (plan : (cos a, sin a) → scène : (cos a, −sin a)) : rotation.y = a.
+    marche.rotation.y = angle;
+    marche.castShadow = marche.receiveShadow = true;
+    marche.userData.mz = { role: "escalier", detail: "marche" };
+    groupe.add(marche);
+    const contre = new THREE.Mesh(unite, this.M.blanc);
+    contre.scale.set(selonAxe, Math.max(0.001, haut - 0.05), travers * 0.98);
+    contre.position.set(p.x, (haut - 0.05) / 2, p.z);
+    contre.rotation.y = angle;
+    contre.receiveShadow = true;
+    contre.userData.mz = { role: "escalier", detail: "contremarche" };
+    groupe.add(contre);
+  }
+
+  /**
+   * Quart tournant (plan lu) : première volée selon la montée, le long du côté opposé au virage ; palier d'angle au bout ;
+   * seconde volée vers le côté du virage. Emprise projetée sur (u, d) : u = montée, d = côté du virage.
+   */
+  private construireQuart(
+    groupe: THREE.Group, poly: readonly Pt[], montee: Pt, tournant: "gauche" | "droite", largeurVolee: number | undefined,
+    hauteur: number, base = 0, marches?: number,
+  ): void {
+    const l = Math.hypot(montee[0], montee[1]) || 1;
+    const u: Pt = [montee[0] / l, montee[1] / l];
+    const d: Pt = tournant === "droite" ? [u[1], -u[0]] : [-u[1], u[0]];
+    const s = poly.map((p) => p[0] * u[0] + p[1] * u[1]);
+    const q = poly.map((p) => p[0] * d[0] + p[1] * d[1]);
+    const [s0, s1, q0, q1] = [Math.min(...s), Math.max(...s), Math.min(...q), Math.max(...q)];
+    const L = s1 - s0;
+    const W = q1 - q0;
+    const w = Math.max(0.5, Math.min(largeurVolee ?? 1, L / 2, W / 2));
+    const n = marches ?? Math.max(6, Math.round(hauteur / 0.18));
+    // Marches réparties sur les deux volées au prorata de leur longueur ; le palier compte pour une marche.
+    const l1 = L - w;
+    const l2 = W - w;
+    const n1 = Math.max(1, Math.min(n - 2, Math.round(((n - 1) * l1) / Math.max(0.01, l1 + l2))));
+    const n2 = Math.max(1, n - 1 - n1);
+    const total = n1 + 1 + n2;
+    // Coordonnées (s, q) → plan.
+    const vers = (sv: number, qv: number): Pt => [u[0] * sv + d[0] * qv, u[1] * sv + d[1] * qv];
+    const angU = Math.atan2(u[1], u[0]);
+    const angD = Math.atan2(d[1], d[0]);
+    // Volée 1 : s ∈ [s0, s1 − w], q ∈ [q0, q0 + w].
+    const g1 = l1 / n1;
+    for (let i = 0; i < n1; i++) this.blocMarche(groupe, vers(s0 + (i + 0.5) * g1, q0 + w / 2), angU, g1, w, base + ((i + 1) * hauteur) / total);
+    // Palier d'angle.
+    this.blocMarche(groupe, vers(s1 - w / 2, q0 + w / 2), angU, w, w, base + ((n1 + 1) * hauteur) / total);
+    // Volée 2 : q ∈ [q0 + w, q1], s ∈ [s1 − w, s1], montée selon d.
+    const g2 = l2 / n2;
+    for (let j = 0; j < n2; j++) this.blocMarche(groupe, vers(s1 - w / 2, q0 + w + (j + 0.5) * g2), angD, g2, w, base + ((n1 + 2 + j) * hauteur) / total);
   }
 
   // ───────────── meubles ─────────────
@@ -1157,9 +1269,9 @@ export class VisionneuseMaquette {
       ? explicites.map((t) => {
         const [cx, cy] = centre(t);
         const e = escaliersDessous.find((x) => dansPolygone(cx, cy, x.polygone_m) || dansPolygone(...centre(x.polygone_m), t));
-        return { poly: [...t], montee: e && e.forme !== "helicoidal" ? e.montee : null };
+        return { poly: [...t], montee: e ? arriveeEscalier(e) : null };
       })
-      : escaliersDessous.map((e) => ({ poly: [...e.polygone_m], montee: e.forme === "helicoidal" ? null : e.montee }));
+      : escaliersDessous.map((e) => ({ poly: [...e.polygone_m], montee: arriveeEscalier(e) }));
     for (const g of (mq.gaines ?? []).filter((x) => x.niveau === niveau)) {
       if ((mq.gaines ?? []).some((x) => x.niveau === dessous.niveau && Math.hypot(centre(x.polygone_m)[0] - centre(g.polygone_m)[0], centre(x.polygone_m)[1] - centre(g.polygone_m)[1]) < 0.3)) {
         out.push({ poly: [...g.polygone_m], montee: null });
@@ -1439,20 +1551,21 @@ export class VisionneuseMaquette {
     return !!this.composer;
   }
 
-  vue(v: VueMaquette, anime = true): void {
+  /**
+   * Vue d'ensemble ou plan. `terrain` (11/12/2026) : cadre toute la parcelle (ou le jardin) avec le bâtiment, après le
+   * choix ou la pose sur la parcelle. Le recul maximal suit la distance de cadrage (grandes emprises, grandes parcelles).
+   */
+  vue(v: VueMaquette, anime = true, terrain = false): void {
     if (!this.maquette) return;
-    const n = this.niveaux.get(this.courant);
-    const alt = n?.info.altitude_m ?? 0;
-    const [x0, y0, x1, y1] = cadreMaquette(this.maquette, this.courant);
-    const c = versScene((x0 + x1) / 2, (y0 + y1) / 2, alt);
-    const r = Math.max(4, Math.hypot(x1 - x0, y1 - y0) / 2);
     const plan = v === "plan";
     this.vueActive = v;
+    this.dernierTerrain = terrain;
     this.majToit();
     this.controls.enableRotate = !plan;
     this.controls.maxPolarAngle = plan ? 0.001 : Math.PI * 0.47;
-    const fov = THREE.MathUtils.degToRad(this.camera.fov);
-    const d = (r / Math.tan(fov / 2)) * (this.camera.aspect < 1 ? 1.25 / this.camera.aspect : 1.1);
+    const cadrage = this.cadrage(terrain);
+    if (!cadrage) return;
+    const { c, d, alt } = cadrage;
     const pos = plan
       ? new THREE.Vector3(c.x, alt + d, c.z + 0.001)
       : new THREE.Vector3(c.x + d * 0.5, alt + d * 0.62, c.z + d * 0.68);
@@ -1467,6 +1580,32 @@ export class VisionneuseMaquette {
       this.controls.target.copy(c);
       this.controls.update();
     }
+  }
+
+  /**
+   * Cible et distance du cadrage d'ensemble, sur la zone VISIBLE : à gauche du panneau latéral (VISITE-RESTES-1), ou
+   * entre l'en-tête et la feuille du bas sur téléphone (VISITE-MOBILE-1). Met à jour le recul maximal et la portée.
+   */
+  private cadrage(terrain: boolean): { c: THREE.Vector3; d: number; alt: number } | null {
+    if (!this.maquette) return null;
+    const alt = this.niveaux.get(this.courant)?.info.altitude_m ?? 0;
+    const [x0, y0, x1, y1] = zoneCadree(this.maquette, this.exterieur, this.courant, terrain);
+    const c = versScene((x0 + x1) / 2, (y0 + y1) / 2, alt);
+    const r = Math.max(4, Math.hypot(x1 - x0, y1 - y0) / 2);
+    const zone = this.zoneVisible();
+    const d = distanceCadrage(r, champVisibleDeg(this.camera.fov, zone.part_hauteur), zone.aspect);
+    // Grand plan (140 m de long) : recul maximal et portée de la caméra suivent la taille de ce qu'on cadre.
+    this.controls.maxDistance = reculMaximal(d);
+    const loin = Math.max(400, d * 4);
+    if (this.camera.far !== loin) {
+      this.camera.far = loin;
+      this.camera.updateProjectionMatrix();
+    }
+    return { c, d, alt };
+  }
+
+  private zoneVisible(): ReturnType<typeof cadrageZoneVisible> {
+    return cadrageZoneVisible(this.hote.clientWidth, this.hote.clientHeight, this.couvertDroite, this.couvertBas, this.couvertHaut);
   }
 
   /** Approche de la pièce : la caméra se place au-dessus, un peu en retrait vers l'extérieur du logement. */
@@ -1492,13 +1631,77 @@ export class VisionneuseMaquette {
     this.voler(cible.clone().add(ext.multiplyScalar(d * 0.55)).add(new THREE.Vector3(0, d, d * 0.35)), cible);
   }
 
+  /**
+   * Panneau latéral ouvert à droite (px couverts, mesurés dans le DOM ; 0 = aucun) : l'image est décalée pour que la
+   * cible de la caméra (maison, parcelle) soit au centre de la zone libre. Le décalage glisse en douceur (boucle).
+   */
+  setCouvertDroite(px: number): void {
+    this.couvertDroite = Number.isFinite(px) ? Math.max(0, px) : 0;
+    // Avant le chargement (premier cadrage) : décalage posé d'emblée, sans glissement.
+    if (!this.maquette) this.poserDecalage();
+  }
+
+  /**
+   * Feuille du bas ouverte (téléphone, VISITE-MOBILE-1) : `px` couverts en bas (0 = aucune), `hautPx` couverts par
+   * l'en-tête. L'image remonte pour que la cible tombe au centre de la bande libre ; en vue d'ensemble ou plan, la
+   * caméra recule (ou se rapproche à la fermeture) en gardant son angle, pour que la maison tienne dans la bande.
+   */
+  setCouvertBas(px: number, hautPx = 0): void {
+    const bas = Number.isFinite(px) ? Math.max(0, px) : 0;
+    const haut = Number.isFinite(hautPx) ? Math.max(0, hautPx) : 0;
+    if (!this.maquette) {
+      this.couvertBas = bas;
+      this.couvertHaut = haut;
+      this.poserDecalage();
+      return;
+    }
+    const recadrer = Math.abs(bas - this.couvertBas) >= 40 && this.vueActive !== "piece";
+    const vol = recadrer && !!this.anim;
+    const avant = recadrer && !vol ? this.cadrage(this.dernierTerrain) : null;
+    this.couvertBas = bas;
+    this.couvertHaut = haut;
+    // Vol déjà en cours vers la vue d'ensemble (panneau ouvert par un bouton qui recadre) : il est refait sur la bande.
+    if (vol && this.vueActive !== "piece") { this.vue(this.vueActive, true, this.dernierTerrain); return; }
+    if (!avant) return;
+    const apres = this.cadrage(this.dernierTerrain);
+    if (!apres) return;
+    // Même angle et même zoom relatif (l'utilisateur a pu tourner ou zoomer) : seule la distance suit la bande libre.
+    const dir = this.camera.position.clone().sub(this.controls.target);
+    if (dir.lengthSq() < 1e-6) dir.set(0.5, 0.62, 0.68);
+    const dist = dir.length() * (apres.d / avant.d);
+    this.voler(apres.c.clone().add(dir.normalize().multiplyScalar(dist)), apres.c, 600);
+  }
+
+  /** Décalages posés d'emblée, sans glissement (avant le chargement, redimensionnement). */
+  private poserDecalage(): void {
+    const z = this.zoneVisible();
+    this.decalageVue = z.decalage_px;
+    this.decalageVueY = z.decalage_y_px;
+    this.appliquerDecalage();
+  }
+
+  /** Applique le décalage d'image courant (setViewOffset), ou le retire. */
+  private appliquerDecalage(): void {
+    const w = Math.max(1, this.hote.clientWidth);
+    const h = Math.max(1, this.hote.clientHeight);
+    if (Math.abs(this.decalageVue) < 0.5 && Math.abs(this.decalageVueY) < 0.5) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(w, h, this.decalageVue, this.decalageVueY, w, h);
+  }
+
+  /** Double-tap : vue d'ensemble (ou plan) recadrée sur la zone visible, comme le bouton « Maquette ». */
+  private recadrer(): void {
+    const v: VueMaquette = this.vueActive === "plan" ? "plan" : "ensemble";
+    this.vue(v, true, this.dernierTerrain);
+    this.rappels.recadre?.(v);
+  }
+
   private voler(p1: THREE.Vector3, t1: THREE.Vector3, duree = 1100): void {
     const reduit = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     this.anim = { p0: this.camera.position.clone(), t0: this.controls.target.clone(), p1, t1, debut: performance.now(), duree: reduit ? 1 : duree };
   }
 
   /** Position écran (px, relatifs à l'hôte) d'un point du plan, et s'il est caché par un mur. */
-  projeter(x: number, y: number, niveau: number, hauteur = 1.1): Projection {
+  projeter(x: number, y: number, niveau: number, hauteur = 1.1, testerMasque = true): Projection {
     const n = this.niveaux.get(niveau);
     const p = versScene(x, y, (n?.info.altitude_m ?? 0) + hauteur);
     const v = p.clone().project(this.camera);
@@ -1506,7 +1709,7 @@ export class VisionneuseMaquette {
     const h = this.hote.clientHeight;
     const visible = v.z < 1 && niveau <= this.courant;
     let cache = false;
-    if (visible && n) {
+    if (visible && n && testerMasque) {
       const dist = this.camera.position.distanceTo(p);
       this.rayon.set(this.camera.position, p.clone().sub(this.camera.position).normalize());
       this.rayon.far = dist;
@@ -1546,6 +1749,12 @@ export class VisionneuseMaquette {
   }
 
   private readonly surAppui = (e: PointerEvent): void => {
+    if (e.pointerType === "touch") {
+      this.doigts.add(e.pointerId);
+      // Deux doigts : pincement ou déplacement, jamais un tap.
+      this.tapeAppui = this.doigts.size === 1 ? { t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
+      if (this.doigts.size > 1) this.dernierTape = null;
+    }
     if (e.button !== 0) return;
     this.appui = { x: e.clientX, y: e.clientY };
     if (!this.edition) return;
@@ -1584,7 +1793,28 @@ export class VisionneuseMaquette {
     this.rappels.meubles?.(this.meubles, false);
   };
 
+  private readonly surAnnulationPointeur = (e: PointerEvent): void => {
+    this.doigts.delete(e.pointerId);
+    this.tapeAppui = null;
+  };
+
+  /** Doigt relevé : un tap, et deux taps rapprochés recadrent la vue (VISITE-MOBILE-1). */
+  private suivreTape(e: PointerEvent): void {
+    if (e.pointerType !== "touch") return;
+    this.doigts.delete(e.pointerId);
+    const appui = this.tapeAppui;
+    this.tapeAppui = null;
+    if (!appui || e.target !== this.renderer.domElement || this.glisse) return;
+    const tape = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+    if (!estTape(appui, tape)) { this.dernierTape = null; return; }
+    if (estDoubleTape(this.dernierTape, tape)) {
+      this.dernierTape = null;
+      this.recadrer();
+    } else this.dernierTape = tape;
+  }
+
   private readonly surRelache = (e: PointerEvent): void => {
+    this.suivreTape(e);
     if (this.glisse) {
       const bouge = this.glisse.bouge;
       this.glisse = null;
@@ -1638,6 +1868,7 @@ export class VisionneuseMaquette {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.poserDecalage();
     if (this.composer) {
       this.composer.setPixelRatio(this.renderer.getPixelRatio());
       this.composer.setSize(w, h);
@@ -1653,6 +1884,16 @@ export class VisionneuseMaquette {
       this.controls.target.lerpVectors(this.anim.t0, this.anim.t1, e);
       if (k === 1) this.anim = null;
     }
+    const zone = this.zoneVisible();
+    const butDecalage = zone.decalage_px;
+    const butDecalageY = zone.decalage_y_px;
+    if (Math.abs(this.decalageVue - butDecalage) > 0.25 || Math.abs(this.decalageVueY - butDecalageY) > 0.25) {
+      this.decalageVue += (butDecalage - this.decalageVue) * 0.15;
+      if (Math.abs(this.decalageVue - butDecalage) < 0.5) this.decalageVue = butDecalage;
+      this.decalageVueY += (butDecalageY - this.decalageVueY) * 0.15;
+      if (Math.abs(this.decalageVueY - butDecalageY) < 0.5) this.decalageVueY = butDecalageY;
+      this.appliquerDecalage();
+    }
     const but = this.cible;
     if (Math.abs(this.facteur - but) > 0.001) {
       this.facteur += (but - this.facteur) * 0.15;
@@ -1664,6 +1905,11 @@ export class VisionneuseMaquette {
       if (o) this.cadreSelection.box.setFromObject(o.racine).expandByScalar(0.03);
     }
     this.controls.update();
+    const sig = this.signatureOmbres();
+    if (sig !== this.sigOmbres) {
+      this.sigOmbres = sig;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     if (this.haute && this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
     this.raf = requestAnimationFrame(this.boucle);
@@ -1729,6 +1975,7 @@ export class VisionneuseMaquette {
     toile.removeEventListener("keydown", this.surTouche);
     window.removeEventListener("pointermove", this.surMouvement);
     window.removeEventListener("pointerup", this.surRelache);
+    window.removeEventListener("pointercancel", this.surAnnulationPointeur);
     this.controls.dispose();
     this.composer?.dispose();
     this.scene.traverse((o) => {

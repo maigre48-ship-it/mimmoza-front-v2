@@ -8,15 +8,20 @@
 // les ouvertures rattachées à un mur (centre, largeur, allège, hauteur), les pièces au NU des murs (nom, surface),
 // le contour extérieur, l'altitude et la hauteur sous plafond — en mètres, x vers la droite, y vers le haut du plan.
 //
+// Escaliers : `niveaux[i].escaliers` (et une liste `escaliers` à la racine, avec un numéro de niveau) sont lus de façon
+// TOLÉRANTE par escaliersPlan.ts et placés dans la maquette (volée droite, quart tournant, hélice) : la scène découpe
+// alors la trémie de l'étage, et « Meubler » ne propose plus d'escalier pour ces niveaux.
+//
 // Rien n'est inventé : une hauteur supposée par le paquet est signalée comme telle ; une pièce sans contour n'a pas
 // de pastille ; un niveau sans contour ni mur est écarté. Les niveaux sont superposés par le CENTRE de leur contour
 // extérieur (chaque page de plan a sa propre origine) : hypothèse signalée quand il y a plusieurs niveaux.
 // =============================================================================
 
 import {
-  aire, cadre, libelleNiveau, type DalleMaquette, type Maquette, type MurMaquette, type NatureMur,
+  aire, cadre, libelleNiveau, type DalleMaquette, type Escalier, type Maquette, type MurMaquette, type NatureMur,
   type NiveauMaquette, type Ouverture, type PieceMaquette, type Pt, type TypeOuverture,
 } from "./modele";
+import { lireEscalierPlan, listeEscaliers, memeEmprise, translaterEscalier, type EscalierPlan } from "./escaliersPlan";
 
 type Obj = Record<string, unknown>;
 
@@ -77,6 +82,10 @@ export function maquetteDepuisPlanReconnu(plan: unknown, titre: string): Convers
     ouvertures: { murId: string; centre: Pt; largeur: number; type: unknown; enFacade: boolean; allege: number | null; hauteur: number | null }[];
     pieces: { id: string; nom: string; surface: number | null; contour: Pt[] | null }[];
     contour: Pt[] | null;
+    /** Index du niveau tel qu'écrit dans le plan (avant renumérotation) et rang dans la liste : pour la liste racine. */
+    indexOrigine: number;
+    rang: number;
+    escaliers: unknown[];
   }
 
   const lus: NiveauLu[] = [];
@@ -119,6 +128,7 @@ export function maquetteDepuisPlanReconnu(plan: unknown, titre: string): Convers
       hspSupposee: nature(n["hauteurSousPlafond"]) !== "lu",
       hauteurEtage: (() => { const h = nombre(n["hauteurEtage"]); return h && h > 2 && h < 10 ? h : 2.7; })(),
       murs, ouvertures, pieces, contour: ctr,
+      indexOrigine: nombre(n["index"]) ?? i, rang: i, escaliers: listeEscaliers(n["escaliers"]),
     });
   });
   if (!lus.length) return { ok: false, erreur: "aucun mur ni aucune pièce n'a été reconnu sur ce plan" };
@@ -156,12 +166,14 @@ export function maquetteDepuisPlanReconnu(plan: unknown, titre: string): Convers
   const murs: MurMaquette[] = [];
   const ouvertures: Ouverture[] = [];
   const dalles: DalleMaquette[] = [];
+  const decalages = new Map<NiveauLu, (p: Pt) => Pt>();
   let sansContour = 0;
   for (const n of lus) {
     const [cx, cy] = centreDe(n);
     const dx = ref[0] - cx;
     const dy = ref[1] - cy;
     const t = (p: Pt): Pt => [arr(p[0] + dx), arr(p[1] + dy)];
+    decalages.set(n, t);
     const parId = new Map(n.murs.map((m) => [m.id, m]));
     for (const m of n.murs) murs.push({ niveau: n.index, a: t(m.a), b: t(m.b), epaisseur_m: arr(m.ep), nature: m.nature });
     for (const o of n.ouvertures) {
@@ -194,15 +206,85 @@ export function maquetteDepuisPlanReconnu(plan: unknown, titre: string): Convers
   }
   if (!pieces.length) return { ok: false, erreur: "le plan ne donne ni pièce fermée ni contour du bâtiment" };
 
+  const niveauxGardes = niveaux.filter((n) => pieces.some((p) => p.niveau === n.niveau) || murs.some((m) => m.niveau === n.niveau));
+  const escaliers = placerEscaliersDuPlan(plan["escaliers"], lus, decalages, niveauxGardes.map((n) => n.niveau), constats);
+
   const statut = typeof plan["statut"] === "string" ? plan["statut"] : "partiel";
   return {
     ok: true, statut, constats,
     maquette: {
       titre: titre.replace(/\.(pdf|dxf)$/i, "").slice(0, 120) || "Plan en 3D",
-      niveaux: niveaux.filter((n) => pieces.some((p) => p.niveau === n.niveau) || murs.some((m) => m.niveau === n.niveau)),
-      pieces, ouvertures, escaliers: [], meubles: [], murs, dalles, source: "plan",
+      niveaux: niveauxGardes,
+      pieces, ouvertures, escaliers, meubles: [], murs, dalles, source: "plan",
     },
   };
+}
+
+/**
+ * Escaliers du plan → escaliers de la maquette, sur leur niveau de DÉPART, dans le repère superposé.
+ *  · lus sur chaque niveau (`niveaux[i].escaliers`) et dans la liste racine (`escaliers`, champ `niveau` = index du
+ *    niveau dans le plan, à défaut son rang) ; invalides écartés avec leur motif ;
+ *  · une volée qui DESCEND (vue depuis l'étage) est rattachée au niveau du dessous ;
+ *  · un même escalier dessiné sur deux niveaux (départ au rez-de-chaussée, arrivée à l'étage) n'est gardé qu'une fois,
+ *    sur le niveau du dessous ; deux escaliers de même emprise sur un niveau aussi ;
+ *  · un escalier lu seulement sur le dernier niveau, sans escalier au niveau du dessous, est l'arrivée de celui-ci.
+ */
+function placerEscaliersDuPlan(
+  racine: unknown, lus: readonly { index: number; indexOrigine: number; rang: number; escaliers: unknown[] }[],
+  decalages: ReadonlyMap<unknown, (p: Pt) => Pt>, niveauxGardes: readonly number[], constats: string[],
+): Escalier[] {
+  interface Candidat { niveau: number; e: EscalierPlan; descend: boolean }
+  const candidats: Candidat[] = [];
+  const motifs: string[] = [];
+  const notes = new Set<string>();
+  const prendre = (brut: unknown, n: (typeof lus)[number] | undefined) => {
+    const r = lireEscalierPlan(brut);
+    if (!r.ok) { motifs.push(r.motif); return; }
+    const niv = n ?? (r.niveau !== null ? lus.find((x) => x.indexOrigine === r.niveau) ?? lus.find((x) => x.rang === r.niveau) : lus.length === 1 ? lus[0] : undefined);
+    if (!niv) { motifs.push(r.niveau === null ? "niveau de l'escalier non précisé" : `niveau ${r.niveau} absent du plan`); return; }
+    const t = decalages.get(niv) ?? ((p: Pt) => p);
+    r.notes.forEach((x) => notes.add(x));
+    candidats.push({ niveau: niv.index, e: translaterEscalier(r.escalier, t), descend: r.descend });
+  };
+  for (const n of lus) for (const b of n.escaliers) prendre(b, n);
+  for (const b of listeEscaliers(racine)) prendre(b, undefined);
+  if (!candidats.length && !motifs.length) return [];
+
+  const ordre = [...niveauxGardes].sort((a, b) => a - b);
+  const dessous = (k: number): number | null => { const i = ordre.indexOf(k); return i > 0 ? ordre[i - 1] : null; };
+  const dessus = (k: number): number | null => { const i = ordre.indexOf(k); return i >= 0 && i + 1 < ordre.length ? ordre[i + 1] : null; };
+  const places: Escalier[] = [];
+  let doublons = 0;
+  let rattaches = 0;
+  let versNonDessine = 0;
+  // Descentes d'abord ramenées sur leur niveau de départ, puis traitement du bas vers le haut.
+  const tries = candidats
+    .map((c) => (c.descend ? { ...c, niveau: dessous(c.niveau) ?? Number.NaN } : c))
+    .filter((c) => { if (Number.isNaN(c.niveau)) { motifs.push("escalier descendant depuis le niveau le plus bas"); return false; } return true; })
+    .filter((c) => { if (!ordre.includes(c.niveau)) { motifs.push("escalier sur un niveau sans mur ni pièce"); return false; } return true; })
+    .sort((a, b) => a.niveau - b.niveau);
+  for (const c of tries) {
+    let niveau = c.niveau;
+    if (places.some((p) => p.niveau === niveau && memeEmprise(p.polygone_m, c.e.polygone_m))) { doublons++; continue; }
+    const kb = dessous(niveau);
+    if (kb !== null && places.some((p) => p.niveau === kb && memeEmprise(p.polygone_m, c.e.polygone_m))) { doublons++; continue; }
+    if (dessus(niveau) === null) {
+      if (kb !== null && !places.some((p) => p.niveau === kb) && !tries.some((x) => x.niveau === kb)) { niveau = kb; rattaches++; }
+      else versNonDessine++;
+    }
+    places.push({ niveau, ...c.e });
+  }
+
+  if (places.length) constats.push(`${places.length} escalier${places.length > 1 ? "s" : ""} du plan placé${places.length > 1 ? "s" : ""} dans la maquette (trémie de l'étage découpée).`);
+  if (doublons) constats.push(`${doublons} escalier${doublons > 1 ? "s" : ""} dessiné${doublons > 1 ? "s" : ""} sur deux niveaux : gardé${doublons > 1 ? "s" : ""} une seule fois, sur son niveau de départ.`);
+  if (rattaches) constats.push(`${rattaches} escalier${rattaches > 1 ? "s" : ""} lu${rattaches > 1 ? "s" : ""} seulement sur le dernier niveau : rattaché${rattaches > 1 ? "s" : ""} au niveau du dessous, d'où il${rattaches > 1 ? "s" : ""} monte${rattaches > 1 ? "nt" : ""}.`);
+  if (versNonDessine) constats.push(`${versNonDessine} escalier${versNonDessine > 1 ? "s" : ""} monte${versNonDessine > 1 ? "nt" : ""} vers un niveau non dessiné sur le plan.`);
+  for (const n of notes) constats.push(`Escalier du plan : ${n}.`);
+  if (motifs.length) {
+    const uniques = [...new Set(motifs)];
+    constats.push(`${motifs.length} escalier${motifs.length > 1 ? "s" : ""} du plan ignoré${motifs.length > 1 ? "s" : ""} (${uniques.join(" ; ")}) : ajoutez-le${motifs.length > 1 ? "s" : ""} avec « Aménager » si besoin.`);
+  }
+  return places;
 }
 
 /** « SEJOUR » → « Séjour » ; « CHAMBRE 1 » → « Chambre 1 » (accents usuels rétablis). */

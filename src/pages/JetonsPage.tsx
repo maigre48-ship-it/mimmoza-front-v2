@@ -11,8 +11,10 @@ import {
   Ticket,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
+import { BoutonAchat } from "../components/billing/BoutonAchat";
+import { messageRetourPaiement } from "../lib/billing/achat";
 import {
   MESSAGE_PAIEMENT_INDISPONIBLE,
   PACKS_JETONS,
@@ -49,6 +51,8 @@ function getPlanLabel(plan?: string): string {
 
 export default function JetonsPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const retourPaiement = messageRetourPaiement(params.get("paiement"));
 
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [tokens, setTokens] = useState<number>(0);
@@ -161,6 +165,18 @@ export default function JetonsPage() {
           <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-600">
             {"Consultez votre solde en temps reel et votre historique de consommation."}
           </p>
+          {retourPaiement && (
+            <p
+              role="status"
+              className={`mt-4 max-w-2xl rounded-2xl border px-4 py-3 text-sm ${
+                retourPaiement.ton === "succes"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-slate-200 bg-slate-50 text-slate-600"
+              }`}
+            >
+              {retourPaiement.texte}
+            </p>
+          )}
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
@@ -217,10 +233,11 @@ export default function JetonsPage() {
             <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
               {PACKS_JETONS.map((pack, i) => ({
                 ...PRESENTATION_PACKS[i % PRESENTATION_PACKS.length],
+                code: pack.code,
                 qty: pack.jetons,
                 prix: pack.prixHT,
                 remise: pack.remisePct,
-              })).map(({ icon: Icon, color, label, qty, prix, remise, desc }) => (
+              })).map(({ icon: Icon, color, label, code, qty, prix, remise, desc }) => (
                 <div
                   key={label}
                   className="rounded-3xl border border-slate-200 bg-white/95 p-6 shadow-[0_10px_30px_rgba(15,23,42,0.04)]"
@@ -235,6 +252,15 @@ export default function JetonsPage() {
                     {remise > 0 && <span className="ml-1 font-medium text-emerald-600">(−{remise} %)</span>}
                   </div>
                   <p className="mt-4 text-sm leading-6 text-slate-600">{desc}</p>
+                  {PAIEMENT_EN_LIGNE_DISPONIBLE && (
+                    <BoutonAchat
+                      produit={code}
+                      cheminRetour="/jetons"
+                      className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-950 px-4 py-2.5 text-sm font-medium text-white transition-all hover:bg-slate-800"
+                    >
+                      Acheter
+                    </BoutonAchat>
+                  )}
                 </div>
               ))}
             </div>

@@ -1,4 +1,5 @@
-// src/spaces/visite/bim/CoucheBimMaquette.tsx — MAQUETTE-BIM-1 (11/12/2026), MAQUETTE-BIM-2 (11/12/2026 : part de l'objet seul)
+// src/spaces/visite/bim/CoucheBimMaquette.tsx — MAQUETTE-BIM-1 (11/12/2026), MAQUETTE-BIM-2 (11/12/2026 : part de l'objet seul),
+// MAQUETTE-BIM-3 (11/12/2026 : bouton fidèle à l'état réel en pause ; panneau placé à droite du sélecteur d'étage)
 // =============================================================================
 // Couche « BIM » de la maquette 3D, en un seul composant à poser dans la barre de commandes de VueMaquette3D :
 //   · bouton bascule « Maquette / BIM » ;
@@ -9,13 +10,13 @@
 // Le panneau est rendu (portail) dans le conteneur `.m3d-racine` le plus proche du bouton.
 // =============================================================================
 
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Calculator, FileSpreadsheet, X } from "lucide-react";
 import { TableauDpgf } from "../../copilot/studio3d/bim/TableauDpgf";
 import { dpgfEnCsv, MIME_CSV } from "../../../lib/bim/dpgfCsv";
 import type { Unite } from "../../../lib/bim/contratChiffrage";
-import { LIBELLES_SOURCE_MONTANT, type LigneBim, type LotBim } from "../../../lib/maquette3d-bim";
+import { affichageVueBim, gaucheDuPanneauBim, LIBELLES_SOURCE_MONTANT, type LigneBim, type LotBim } from "../../../lib/maquette3d-bim";
 import { useVueBim, type FicheBim, type OptionsVueBim, type PartFiche, type VueBim } from "./useVueBim";
 import "../../copilot/studio3d/bim/Bim.css";
 import "./coucheBimMaquette.css";
@@ -47,39 +48,68 @@ export function CoucheBimMaquette({ conteneur = null, ...options }: CoucheBimMaq
   useEffect(() => {
     setCible(conteneur ?? (bouton.current?.closest(".m3d-racine") as HTMLElement | null) ?? (typeof document !== "undefined" ? document.body : null));
   }, [conteneur]);
+  const gauche = useGaucheDuPanneau(bimVisible ? cible : null);
   return (
     <>
       <BoutonBim vue={vue} refBouton={bouton} inactif={!!options.inactif} />
-      {bimVisible && cible && createPortal(<PanneauBim vue={vue} avecMeubles={avecMeubles} onAvecMeubles={setAvecMeubles} />, cible)}
-      {vue.actif && vue.dpgfOuverte && vue.dpgf && cible && createPortal(<DialogueDpgf vue={vue} />, cible)}
+      {bimVisible && cible && createPortal(<PanneauBim vue={vue} avecMeubles={avecMeubles} onAvecMeubles={setAvecMeubles} gauche={gauche} />, cible)}
+      {bimVisible && vue.dpgfOuverte && vue.dpgf && cible && createPortal(<DialogueDpgf vue={vue} />, cible)}
     </>
   );
 }
 
+/**
+ * MAQUETTE-BIM-3 : bord gauche du panneau (px), mesuré sur le sélecteur d'étage `.m3d-niveaux` du conteneur, tenu à jour
+ * quand l'écran ou le sélecteur changent de taille. null tant que rien n'est mesuré (le CSS garde alors son repli).
+ */
+function useGaucheDuPanneau(cible: HTMLElement | null): number | null {
+  const [gauche, setGauche] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (!cible || typeof window === "undefined") return;
+    const mesurer = (): void => {
+      const n = cible.querySelector<HTMLElement>(".m3d-niveaux");
+      setGauche(gaucheDuPanneauBim(n ? n.getBoundingClientRect() : null, cible.getBoundingClientRect()));
+    };
+    mesurer();
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(mesurer);
+    ro?.observe(cible);
+    const n = cible.querySelector<HTMLElement>(".m3d-niveaux");
+    if (n) ro?.observe(n);
+    window.addEventListener("resize", mesurer);
+    return () => { ro?.disconnect(); window.removeEventListener("resize", mesurer); };
+  }, [cible]);
+  return gauche;
+}
+
 export function BoutonBim({ vue, refBouton, inactif = false }: { vue: VueBim; refBouton?: Ref<HTMLButtonElement>; inactif?: boolean }) {
+  // MAQUETTE-BIM-3 : le bouton suit l'état VISIBLE (pause = vraies matières → « Maquette » mis en avant, désactivé).
+  const a = affichageVueBim(vue.actif, inactif);
   return (
     <button
       ref={refBouton}
       type="button"
-      className="m3d-bouton bim3d-bascule"
-      aria-pressed={vue.actif && !inactif}
-      disabled={inactif}
+      className={`m3d-bouton bim3d-bascule bim3d-etat-${a.etat}`}
+      aria-pressed={a.appuye}
+      disabled={a.desactive}
+      data-etat-bim={a.etat}
       onClick={vue.basculer}
-      title={inactif ? "Vue BIM en pause pendant Extérieur, Finitions ou Images & film pro (vraies matières affichées) ; elle revient à la fermeture" : vue.actif ? "Revenir à la maquette" : "Voir les lots de travaux et le chiffrage sur la maquette"}
+      title={a.titre}
     >
       <Calculator aria-hidden="true" />
       <span className="m3d-libelle">
-        <span className={vue.actif ? "" : "bim3d-actif"}>Maquette</span> / <span className={vue.actif ? "bim3d-actif" : ""}>BIM</span>
+        <span className={a.misEnAvant === "Maquette" ? "bim3d-actif" : ""}>Maquette</span> / <span className={a.misEnAvant === "BIM" ? "bim3d-actif" : ""}>BIM</span>
       </span>
     </button>
   );
 }
 
-export function PanneauBim({ vue, avecMeubles, onAvecMeubles }: { vue: VueBim; avecMeubles?: boolean; onAvecMeubles?: (v: boolean) => void }) {
+export function PanneauBim({ vue, avecMeubles, onAvecMeubles, gauche = null }: { vue: VueBim; avecMeubles?: boolean; onAvecMeubles?: (v: boolean) => void; gauche?: number | null }) {
   const c = vue.chiffrage;
   const nonChiffrees = c.lots.reduce((s, l) => s + l.lignesNonChiffrees, 0);
+  // MAQUETTE-BIM-3 : à droite du sélecteur d'étage, jamais dessus (variable lue par coucheBimMaquette.css).
+  const style = gauche === null ? undefined : ({ "--bim3d-gauche": `${gauche}px` } as CSSProperties);
   return (
-    <aside className="bim3d-panneau" aria-label="Vue BIM : lots de travaux et chiffrage">
+    <aside className="bim3d-panneau" aria-label="Vue BIM : lots de travaux et chiffrage" style={style}>
       <div className="bim3d-tete">
         <h2>Vue BIM · chiffrage</h2>
         <button type="button" className="bim3d-fermer" onClick={() => vue.activer(false)} aria-label="Revenir à la maquette"><X aria-hidden="true" /></button>

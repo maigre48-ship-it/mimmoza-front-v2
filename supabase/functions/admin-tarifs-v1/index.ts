@@ -5,12 +5,18 @@
 // l'écriture passe par les fonctions SQL billing_publier_grille / billing_reactiver_grille (clé de service).
 // POST { action: 'publier', version_attendue, changements: [{ genre, code, prix }] }
 // POST { action: 'reactiver', version_attendue, version }
+// POST { action: 'etat_stripe' } · POST { action: 'resynchroniser_stripe' }   (STRIPE-TARIFS-1)
+// STRIPE-TARIFS-1 : après chaque publication / réactivation réussie, les prix Stripe (abonnements, packs de jetons)
+// sont synchronisés (_shared/billing/syncStripe.ts) — sans jamais bloquer la publication. Clé : STRIPE_SECRET_KEY
+// (absente → état « non configuré »). Journal : table billing_stripe_synchro (migration 20261211190000).
 // Déploiement : supabase functions deploy admin-tarifs-v1 --project-ref fwvrqngbafqdaekbdfnm
 // =============================================================================
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { ErreurTarifs, traiter, type PortTarifs } from './logique.ts';
 import type { LigneServeur } from '../_shared/billing/grilleDynamique.ts';
+import { clientStripeDepuisEnvironnement } from '../_shared/billing/clientStripeHttp.ts';
+import type { RapportSynchro } from '../_shared/billing/syncStripe.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -77,6 +83,25 @@ function port(db: SupabaseClient): PortTarifs {
     async reactiver(p) {
       verifier(await db.rpc('billing_reactiver_grille', { p_version: p.version, p_version_attendue: p.versionAttendue, p_auteur: p.auteur }));
     },
+    // STRIPE-TARIFS-1 : journal des synchronisations Stripe (les erreurs sont rattrapées par logique.ts).
+    async journaliserSynchro(r) {
+      const { error } = await db.from('billing_stripe_synchro').insert({
+        version_grille: r.version, declencheur: r.declencheur, etat: r.etat, verifies: r.verifies,
+        crees: r.crees, archives: r.archives, erreurs: r.erreurs, message: r.message, auteur: r.auteur, cree_le: r.le,
+      });
+      if (error) throw new Error(error.message);
+    },
+    async derniereSynchro() {
+      const { data, error } = await db.from('billing_stripe_synchro')
+        .select('version_grille,declencheur,etat,verifies,crees,archives,erreurs,message,cree_le')
+        .order('cree_le', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!data) return null;
+      return {
+        version: data.version_grille, declencheur: data.declencheur, etat: data.etat, verifies: data.verifies,
+        crees: data.crees ?? [], archives: data.archives ?? [], erreurs: data.erreurs ?? [], message: data.message, le: data.cree_le,
+      } as RapportSynchro;
+    },
   };
 }
 
@@ -88,7 +113,7 @@ Deno.serve(async (req: Request) => {
   try {
     const { auteur, db } = await exigerAdmin(req);
     const corps = await req.json().catch(() => null);
-    return json(await traiter(corps, auteur, port(db)));
+    return json(await traiter(corps, auteur, port(db), new Date(), clientStripeDepuisEnvironnement()));
   } catch (e) {
     if (e instanceof ErreurTarifs) return json({ ok: false, code: e.code, message: e.message }, e.statut);
     console.error('[admin-tarifs-v1]', e);

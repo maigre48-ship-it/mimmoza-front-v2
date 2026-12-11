@@ -1,4 +1,4 @@
-// src/lib/maquette3d-bim/correspondance.test.ts — MAQUETTE-BIM-1 (11/12/2026)
+// src/lib/maquette3d-bim/correspondance.test.ts — MAQUETTE-BIM-1 (11/12/2026), mis à jour par MAQUETTE-BIM-2 (terrasse chiffrée, coefficient régional)
 // Correspondance éléments de la maquette → lots de DPGF, quantités et montants (Vitest).
 //   npx vitest run src/lib/maquette3d-bim
 import { readFileSync } from "node:fs";
@@ -60,7 +60,10 @@ function verifierInvariants(q: QuantitatifMaquette, c: ChiffrageBimMaquette): vo
         expect(x.provenancePrix, x.id).not.toBeNull();
         if (x.source === "bareme") {
           // Jamais de prix inventé : le prix unitaire est celui de la grille, le montant = quantité × prix.
-          expect(x.prixUnitaireHT).toBe(GRILLE.get(x.ouvrage!)!.prixHT);
+          // MAQUETTE-BIM-2 : × coefficient régional du département (1 = hors coefficient).
+          const k = x.coefficientRegional ?? 1;
+          expect(x.prixGrilleHT).toBe(GRILLE.get(x.ouvrage!)!.prixHT);
+          expect(x.prixUnitaireHT).toBe(k === 1 ? GRILLE.get(x.ouvrage!)!.prixHT : Math.round(GRILLE.get(x.ouvrage!)!.prixHT * k * 100) / 100);
           expect(cents(x.montantHT)).toBe(cents(x.quantite! * x.prixUnitaireHT!));
           expect(x.sourcePrix).toMatch(/estimation/);
         }
@@ -104,8 +107,9 @@ describe("maison de démonstration (public/visite-demo/maquette-3d.json, R+1)", 
     // Toiture 2 pans (réglage par défaut), tuiles : couverture = charpente.
     expect(EXTERIEUR_DEFAUT.toit).toBe("2pans");
     expect(poste(q, "04.couverture-tuile.toit").quantite).toBe(poste(q, "04.charpente-bois.toit").quantite);
-    // Terrasse de plain-pied : non chiffrée, raison dite.
-    expect(poste(q, "18.terrasse-rdc.RDC").raisonNonChiffre).toMatch(/terrasse/);
+    // Terrasse de plain-pied (MAQUETTE-BIM-2) : ouvrage cheminement-pave de la grille (règle du Studio), chiffrée.
+    expect(poste(q, "18.cheminement-pave.RDC").raisonNonChiffre).toBeNull();
+    expect(q.postes.some((p) => p.id === "18.terrasse-rdc.RDC")).toBe(false);
   });
 
   it("rattache chaque élément de la scène à son lot", () => {
@@ -138,7 +142,7 @@ describe("maison de démonstration (public/visite-demo/maquette-3d.json, R+1)", 
   it("chiffre au barème (estimation), total = somme des lots, aucun montant sans source", () => {
     verifierInvariants(q, c);
     expect(c.lots.every((l) => l.source !== "projet")).toBe(true);
-    expect(c.complet).toBe(false); // terrasse de plain-pied non chiffrée : total dit partiel
+    expect(c.complet).toBe(true); // MAQUETTE-BIM-2 : la terrasse de plain-pied est chiffrée, plus aucune ligne non chiffrée sur la démo
     expect(c.totalHT).toBeGreaterThan(100_000);
     expect(c.mention).toBe("Estimation — à valider par un professionnel");
     expect(c.sources.join(" ")).toMatch(/hors coefficient régional/);

@@ -6,3 +6,4 @@ export * from "./rattachement";
 export * from "./chiffrageMaquetteBim";
 export * from "./recoloration";
 export * from "./coefficientsRegionauxStudio";
+export * from "./etatVueBim";

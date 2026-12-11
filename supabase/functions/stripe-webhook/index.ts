@@ -1,7 +1,15 @@
 // supabase/functions/stripe-webhook/index.ts
 //
 // Edge Function Supabase qui reçoit les webhooks Stripe et orchestre
-// la mise à jour de billing_profiles, token_ledger et billing_invoices.
+// la mise à jour de billing_profiles, des jetons (credit_accounts via apply_token_ledger_entry) et billing_invoices.
+//
+// STRIPE-SERVICE-1 (11/12/2026) : la logique est dans logique.ts (testée sous Node) ; ce fichier ne fait que
+// vérifier la signature, garder l'idempotence par identifiant d'événement, et brancher le PORT sur Supabase.
+//   · jetons inclus : une fois par facture de période (invoice.paid), plus jamais sur customer.subscription.updated ;
+//   · packs : une fois par facture ; remboursement total : un seul retrait ;
+//   · abonnements studio_* / api_* : table billing_abonnements_famille, la formule plateforme n'est pas touchée.
+// Déduplication : RPC appliquer_mouvement_stripe_unique (migration 20261211200000, à appliquer AVANT le déploiement) ;
+// à défaut, lecture préalable de credit_transactions.
 //
 // Variables d'environnement requises :
 //   STRIPE_SECRET_KEY        — clé secrète Stripe
@@ -12,8 +20,8 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { ABONNEMENTS } from "../_shared/billing/catalogue.ts";
 import { assurerGrilleServeur } from "../_shared/billing/grilleServeur.ts";
+import { traiterEvenement, type EvenementStripe, type MouvementJetons, type PortWebhook } from "./logique.ts";
 
 const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") ?? "", {
   apiVersion: "2024-06-20",
@@ -27,70 +35,113 @@ const supabase = createClient(
 
 const WEBHOOK_SECRET = Deno.env.get("STRIPE_WEBHOOK_SECRET") ?? "";
 
-// ─── Catalogue local (dupliqué pour éviter les imports circulaires) ───────────
+const MIGRATION = "20261211200000_stripe_service_dedup_familles.sql";
 
-const PLAN_PRICE_MAP: Record<string, string> = {
-  price_starter_monthly_REPLACE: "starter",
-  price_starter_annual_REPLACE: "starter",
-  price_pro_monthly_REPLACE: "pro",
-  price_pro_annual_REPLACE: "pro",
-  price_promo_starter_monthly_REPLACE: "promoteur_starter",
-  price_promo_starter_annual_REPLACE: "promoteur_starter",
-  price_promo_pro_monthly_REPLACE: "promoteur_pro",
-  price_promo_pro_annual_REPLACE: "promoteur_pro",
-  price_financeur_pro_monthly_REPLACE: "financeur_pro",
-  price_financeur_pro_annual_REPLACE: "financeur_pro",
-};
+type ErreurPg = { code?: string; message?: string } | null;
+/** Fonction ou table absente (migration pas encore appliquée). */
+const absente = (e: ErreurPg) =>
+  !!e && (["PGRST202", "PGRST205", "42883", "42P01"].includes(e.code ?? "") || /could not find|does not exist/i.test(e.message ?? ""));
 
-// Packs alignés sur la grille unique du 21/10/2026 (src/lib/billing/grille.ts,
-// recopiée ici car la fonction est déployée seule) : 1 jeton = 0,10 € HT.
-//   100 jetons = 10 € HT · 500 = 45 € HT · 2 000 = 160 € HT.
-const TOKEN_PACK_MAP: Record<string, { code: string; tokens: number }> = {
-  price_tokens_100_REPLACE:  { code: "tokens_100",  tokens: 100  },
-  price_tokens_500_REPLACE:  { code: "tokens_500",  tokens: 500  },
-  price_tokens_2000_REPLACE: { code: "tokens_2000", tokens: 2000 },
-};
-
-// Jetons inclus chaque mois par formule (grille.ts → JETONS_INCLUS_PAR_FORMULE).
-// Codes MimmozIA (basique/avance/pro/proplus) + codes historiques, traduits
-// comme dans syncPlanFromServer.ts : starter/promoteur_starter → Indépendant,
-// promoteur_pro/financeur_pro/enterprise → Équipe.
-const PLAN_INCLUDED_TOKENS: Record<string, number> = {
-  basique: 0, avance: 200, pro: 800, proplus: 2500,
-  starter: 200, promoteur_starter: 200,
-  promoteur_pro: 2500, financeur_pro: 2500, enterprise: 2500,
-};
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-async function resolveUserIdFromCustomer(stripeCustomerId: string): Promise<string | null> {
-  const { data } = await supabase
-    .from("billing_profiles")
-    .select("user_id")
-    .eq("stripe_customer_id", stripeCustomerId)
-    .maybeSingle();
-  return (data as { user_id: string } | null)?.user_id ?? null;
-}
-
-async function applyTokenLedgerEntry(params: {
-  userId: string;
-  direction: "credit" | "debit";
-  amount: number;
-  reason: string;
-  sourceRef: string | null;
-  metadata: Record<string, unknown>;
-}): Promise<void> {
+async function appliquerSansRegistre(m: MouvementJetons): Promise<"applique" | "deja_applique"> {
+  // Repli (migration absente) : apply_token_ledger_entry écrit « <raison> · <référence> » dans credit_transactions.
+  const { data: deja, error: eLecture } = await supabase
+    .from("credit_transactions")
+    .select("id")
+    .eq("user_id", m.userId)
+    .eq("description", `${m.raison} · ${m.sourceRef}`)
+    .limit(1);
+  if (eLecture) throw eLecture;
+  if ((deja ?? []).length > 0) return "deja_applique";
   const { error } = await supabase.rpc("apply_token_ledger_entry", {
-    p_user_id:         params.userId,
-    p_direction:       params.direction,
-    p_amount:          params.amount,
-    p_reason:          params.reason,
-    p_source_ref:      params.sourceRef,
-    p_metadata:        params.metadata,
-    p_is_admin_action: false,
+    p_user_id: m.userId, p_direction: m.direction, p_amount: m.montant, p_reason: m.raison,
+    p_source_ref: m.sourceRef, p_metadata: m.metadata, p_is_admin_action: false,
   });
   if (error) throw error;
+  return "applique";
 }
+
+const port: PortWebhook = {
+  async utilisateurDuClient(customerId) {
+    const { data } = await supabase
+      .from("billing_profiles")
+      .select("user_id")
+      .eq("stripe_customer_id", customerId)
+      .maybeSingle();
+    return (data as { user_id: string } | null)?.user_id ?? null;
+  },
+  async lireProfil(userId) {
+    const { data, error } = await supabase
+      .from("billing_profiles")
+      .select("stripe_subscription_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw error;
+    return (data as { stripe_subscription_id: string | null } | null) ?? null;
+  },
+  async majProfil(userId, champs) {
+    const { error } = await supabase.from("billing_profiles").update(champs).eq("user_id", userId);
+    if (error) throw error;
+  },
+  async enregistrerAbonnementFamille(l) {
+    const { error } = await supabase
+      .from("billing_abonnements_famille")
+      .upsert({ ...l, maj_le: new Date().toISOString() }, { onConflict: "stripe_subscription_id" });
+    if (absente(error)) {
+      throw new Error(`Abonnement ${l.famille} ${l.plan_code} non enregistré : appliquer la migration ${MIGRATION} (la formule plateforme n'a pas été modifiée).`);
+    }
+    if (error) throw error;
+  },
+  async enregistrerFacture(ligne) {
+    const { error } = await supabase.from("billing_invoices").upsert(ligne, { onConflict: "stripe_invoice_id" });
+    if (error) throw error;
+  },
+  async majFacturesDuPaiement(pi, champs) {
+    const { error } = await supabase.from("billing_invoices").update(champs).eq("stripe_payment_intent_id", pi);
+    if (error) throw error;
+  },
+  async factureDuPaiement(pi) {
+    const { data } = await supabase
+      .from("billing_invoices")
+      .select("stripe_invoice_id")
+      .eq("stripe_payment_intent_id", pi)
+      .limit(1)
+      .maybeSingle();
+    return (data as { stripe_invoice_id: string | null } | null)?.stripe_invoice_id ?? null;
+  },
+  async mouvementUnique(m) {
+    const { data, error } = await supabase.rpc("appliquer_mouvement_stripe_unique", {
+      p_source_ref: m.sourceRef, p_user_id: m.userId, p_direction: m.direction, p_amount: m.montant,
+      p_reason: m.raison, p_metadata: m.metadata,
+    });
+    if (absente(error)) {
+      console.warn(`[stripe-webhook] ${MIGRATION} non appliquée : déduplication par lecture préalable`);
+      return await appliquerSansRegistre(m);
+    }
+    if (error) throw error;
+    return (data as { deja_applique?: boolean } | null)?.deja_applique ? "deja_applique" : "applique";
+  },
+  async mouvementApplique(sourceRef) {
+    const { data, error } = await supabase
+      .from("billing_stripe_mouvements")
+      .select("user_id, montant, direction")
+      .eq("source_ref", sourceRef)
+      .maybeSingle();
+    if (!error) {
+      const d = data as { user_id: string; montant: number; direction: string } | null;
+      return d && d.direction === "credit" ? { userId: d.user_id, montant: d.montant } : null;
+    }
+    if (!absente(error)) throw error;
+    const { data: tx, error: e2 } = await supabase
+      .from("credit_transactions")
+      .select("user_id, amount")
+      .in("description", [`pack_purchase · ${sourceRef}`, `subscription_grant · ${sourceRef}`])
+      .gt("amount", 0)
+      .limit(1);
+    if (e2) throw e2;
+    const t = (tx ?? [])[0] as { user_id: string; amount: number } | undefined;
+    return t ? { userId: t.user_id, montant: t.amount } : null;
+  },
+};
 
 async function logWebhookEvent(
   stripeEventId: string,
@@ -110,149 +161,13 @@ async function logWebhookEvent(
   );
 }
 
-// ─── Handlers par type d'événement ───────────────────────────────────────────
-
-async function handleSubscriptionUpsert(sub: Stripe.Subscription): Promise<void> {
-  const customerId = typeof sub.customer === "string" ? sub.customer : sub.customer.id;
-  const userId = await resolveUserIdFromCustomer(customerId);
-  if (!userId) throw new Error(`user introuvable pour customer ${customerId}`);
-
-  const priceId = sub.items.data[0]?.price.id ?? "";
-  const planCode = PLAN_PRICE_MAP[priceId] ?? "free";
-
-  await supabase.from("billing_profiles").update({
-    stripe_customer_id:                customerId,
-    stripe_subscription_id:            sub.id,
-    stripe_price_id:                   priceId,
-    plan_code:                         planCode,
-    subscription_status:               sub.status,
-    subscription_current_period_start: new Date(sub.current_period_start * 1000).toISOString(),
-    subscription_current_period_end:   new Date(sub.current_period_end   * 1000).toISOString(),
-    subscription_canceled_at:          sub.canceled_at ? new Date(sub.canceled_at * 1000).toISOString() : null,
-    trial_end:                         sub.trial_end   ? new Date(sub.trial_end   * 1000).toISOString() : null,
-    updated_at:                        new Date().toISOString(),
-  }).eq("user_id", userId);
-
-  // Créditer les jetons inclus à la première activation
-  if (sub.status === "active" && planCode !== "free") {
-    // TARIFS-ADMIN (11/12/2026) : formules vendues (basique, avance, pro) = jetons inclus de la grille active
-    // (modifiables depuis Administration › Tarifs) ; codes historiques = table ci-dessus.
-    const vendue = ABONNEMENTS.find((a) => a.famille === "plateforme" && a.code === planCode);
-    const included = vendue ? (vendue.jetonsMensuels ?? 0) : (PLAN_INCLUDED_TOKENS[planCode] ?? 0);
-    if (included > 0) {
-      await applyTokenLedgerEntry({
-        userId,
-        direction:  "credit",
-        amount:     included,
-        reason:     "subscription_grant",
-        sourceRef:  sub.id,
-        metadata:   { plan_code: planCode },
-      });
-    }
-  }
-}
-
-async function handleSubscriptionDeleted(sub: Stripe.Subscription): Promise<void> {
-  const customerId = typeof sub.customer === "string" ? sub.customer : sub.customer.id;
-  const userId = await resolveUserIdFromCustomer(customerId);
-  if (!userId) return;
-
-  await supabase.from("billing_profiles").update({
-    subscription_status:      "canceled",
-    subscription_canceled_at: new Date().toISOString(),
-    plan_code:                "free",
-    updated_at:               new Date().toISOString(),
-  }).eq("user_id", userId);
-}
-
-async function handleInvoicePaid(invoice: Stripe.Invoice): Promise<void> {
-  const customerId = typeof invoice.customer === "string" ? invoice.customer : invoice.customer?.id ?? "";
-  const userId = await resolveUserIdFromCustomer(customerId);
-  if (!userId) throw new Error(`user introuvable pour customer ${customerId}`);
-
-  const priceId = invoice.lines.data[0]?.price?.id ?? "";
-  const isPack = priceId in TOKEN_PACK_MAP;
-  const packInfo = isPack ? TOKEN_PACK_MAP[priceId] : null;
-
-  const invoiceType = isPack ? "token_pack" : "subscription";
-  const planCode = !isPack ? (PLAN_PRICE_MAP[priceId] ?? null) : null;
-
-  // Enregistrer la facture
-  await supabase.from("billing_invoices").upsert({
-    user_id:                  userId,
-    stripe_invoice_id:        invoice.id,
-    stripe_payment_intent_id: typeof invoice.payment_intent === "string" ? invoice.payment_intent : null,
-    stripe_customer_id:       customerId,
-    invoice_type:             invoiceType,
-    plan_code:                planCode,
-    token_pack_code:          packInfo?.code ?? null,
-    amount_cents:             invoice.subtotal,
-    tax_cents:                invoice.tax ?? 0,
-    total_cents:              invoice.total,
-    currency:                 invoice.currency,
-    status:                   "succeeded",
-    invoice_pdf_url:          invoice.invoice_pdf,
-    invoice_hosted_url:       invoice.hosted_invoice_url,
-    period_start:             invoice.period_start ? new Date(invoice.period_start * 1000).toISOString() : null,
-    period_end:               invoice.period_end   ? new Date(invoice.period_end   * 1000).toISOString() : null,
-    paid_at:                  new Date().toISOString(),
-  }, { onConflict: "stripe_invoice_id" });
-
-  // Si achat de pack : créditer les jetons
-  if (packInfo) {
-    await applyTokenLedgerEntry({
-      userId,
-      direction:  "credit",
-      amount:     packInfo.tokens,
-      reason:     "pack_purchase",
-      sourceRef:  typeof invoice.payment_intent === "string" ? invoice.payment_intent : null,
-      metadata:   { pack_code: packInfo.code, invoice_id: invoice.id },
-    });
-  }
-}
-
-async function handleInvoicePaymentFailed(invoice: Stripe.Invoice): Promise<void> {
-  if (!invoice.id) return;
-
-  await supabase.from("billing_invoices").upsert({
-    stripe_invoice_id: invoice.id,
-    status:            "failed",
-    failed_at:         new Date().toISOString(),
-  }, { onConflict: "stripe_invoice_id" });
-
-  // Marquer past_due sur l'abonnement
-  const customerId = typeof invoice.customer === "string" ? invoice.customer : invoice.customer?.id ?? "";
-  const userId = await resolveUserIdFromCustomer(customerId);
-  if (userId) {
-    await supabase.from("billing_profiles").update({
-      subscription_status: "past_due",
-      updated_at:          new Date().toISOString(),
-    }).eq("user_id", userId);
-  }
-}
-
-async function handleChargeRefunded(charge: Stripe.Charge): Promise<void> {
-  const amountRefunded = charge.amount_refunded;
-  if (!amountRefunded) return;
-
-  // Retrouver la facture via payment_intent
-  const piId = typeof charge.payment_intent === "string" ? charge.payment_intent : null;
-  if (!piId) return;
-
-  await supabase.from("billing_invoices").update({
-    status:               amountRefunded < charge.amount ? "partially_refunded" : "refunded",
-    refund_amount_cents:  amountRefunded,
-    refunded_at:          new Date().toISOString(),
-  }).eq("stripe_payment_intent_id", piId);
-}
-
 // ─── Handler principal ────────────────────────────────────────────────────────
 
 serve(async (req: Request) => {
-  await assurerGrilleServeur(); // TARIFS-ADMIN : jetons inclus des formules = grille active
   if (req.method !== "POST") {
     return new Response("Method Not Allowed", { status: 405 });
   }
+  await assurerGrilleServeur(); // TARIFS-ADMIN : jetons inclus des formules = grille active
 
   const body        = await req.text();
   const signature   = req.headers.get("stripe-signature") ?? "";
@@ -265,7 +180,8 @@ serve(async (req: Request) => {
     return new Response("Webhook signature verification failed", { status: 400 });
   }
 
-  // Idempotence : ignorer les événements déjà traités
+  // Idempotence (1er niveau) : ignorer les événements déjà traités. Le 2e niveau est la référence de chaque
+  // mouvement de jetons (stripe_invoice:<id>), qui protège aussi contre deux événements différents pour une facture.
   const { data: existing } = await supabase
     .from("stripe_webhook_logs")
     .select("processed")
@@ -277,38 +193,14 @@ serve(async (req: Request) => {
   }
 
   try {
-    switch (event.type) {
-      case "customer.subscription.created":
-      case "customer.subscription.updated":
-        await handleSubscriptionUpsert(event.data.object as Stripe.Subscription);
-        break;
-
-      case "customer.subscription.deleted":
-        await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
-        break;
-
-      case "invoice.paid":
-        await handleInvoicePaid(event.data.object as Stripe.Invoice);
-        break;
-
-      case "invoice.payment_failed":
-        await handleInvoicePaymentFailed(event.data.object as Stripe.Invoice);
-        break;
-
-      case "charge.refunded":
-        await handleChargeRefunded(event.data.object as Stripe.Charge);
-        break;
-
-      default:
-        console.log(`[stripe-webhook] événement non géré: ${event.type}`);
-    }
-
+    const compteRendu = await traiterEvenement(event as unknown as EvenementStripe, port);
+    for (const a of compteRendu.alertes) console.warn(`[stripe-webhook] ${event.type} : ${a}`);
     await logWebhookEvent(event.id, event.type, event.data.object);
-    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, ...compteRendu }), { status: 200 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[stripe-webhook] erreur sur ${event.type}:`, message);
     await logWebhookEvent(event.id, event.type, event.data.object, message);
     return new Response(JSON.stringify({ ok: false, error: message }), { status: 500 });
   }
-});
+});

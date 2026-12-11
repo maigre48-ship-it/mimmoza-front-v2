@@ -109,7 +109,7 @@ export default function PanneauExterieur({
   return (
     <aside className="m3d-panneau m3d-finitions m3d-exterieur" aria-label="Extérieur">
       <div className="m3d-panneau-tete">
-        <h2><House aria-hidden="true" /> Extérieur</h2>
+        <h2><Trees aria-hidden="true" /> Extérieur</h2>
         <button type="button" className="m3d-fermer" onClick={onFermer} aria-label="Fermer l'extérieur"><X aria-hidden="true" /></button>
       </div>
 
@@ -221,7 +221,8 @@ export default function PanneauExterieur({
                 <Puces libelle="Sens du faîtage" valeur={r.faitageLong ? "long" : "court"} onChange={(v) => maj({ faitageLong: v === "long" })} valeurs={[["long", "Faîtage dans la longueur"], ["court", "Dans la largeur"]]} />
               )}
             </section>
-            <p className="m3d-aide">Le toit s'affiche en vue Maquette, au dernier étage, murs entiers. Il couvre le rectangle de l'étage le plus haut ; les parties plus basses reçoivent un toit plat.</p>
+            {/* Texte à jour du 11/12/2026 : toit-terrasse sur les pièces mêmes, toits en pente par aile (plus de « rectangle »). */}
+            <p className="m3d-aide">Le toit s'affiche en vue Maquette, au dernier étage, murs entiers. Toit-terrasse : posé sur les pièces du dernier étage (cours et patios restent ouverts). Toit en pente : un toit par aile (plan en L, en T, en U). Les parties plus basses reçoivent un toit plat.</p>
           </>
         )}
 
@@ -245,11 +246,14 @@ export default function PanneauExterieur({
               />
               {/* Champ toujours visible (retour d'Albé du 11/12/2026) : référence cadastrale, adresse ou carte. */}
               <Suspense fallback={<p className="m3d-aide"><Loader2 className="m3d-tourne" aria-hidden="true" /> Chargement…</p>}>
-                <ChoixParcelle onChoisir={onChoisirParcelle} />
+                {/* Parcelle en place : ligne compacte (référence + « Changer »), le formulaire revient au clic (VISITE-RESTES-1). */}
+                <ChoixParcelle
+                  onChoisir={onChoisirParcelle}
+                  actuelle={p ? { libelle: p.libelle, detail: `${p.surface_m2.toLocaleString("fr-FR")} m²${p.source === "maquette" ? " · position du projet" : ""}` } : null}
+                />
               </Suspense>
               {p ? (
                 <>
-                  <p className="m3d-aide"><strong>{p.libelle}</strong> · {p.surface_m2.toLocaleString("fr-FR")} m²{p.source === "maquette" ? " · position du projet" : ""}</p>
                   {horsParcelle > 0 && <p className="m3d-aide m3d-alerte" role="status">Le bâtiment dépasse de la parcelle{p.source === "mimmoza" ? " : déplacez ou pivotez la parcelle." : "."}</p>}
                   {p.source === "mimmoza" && (
                     <>
