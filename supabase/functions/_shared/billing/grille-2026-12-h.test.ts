@@ -15,7 +15,7 @@ import {
 import { DEBUT_BLOC, FIN_BLOC, catalogueEnSql } from './catalogue-sql.ts';
 import { grilleB } from './grille-2026-12-b.ts';
 import { grilleD } from './grille-2026-12-d.ts';
-import { LIBELLE_M07_H, MENTION_PROFESSIONNEL_AJOUTEE_H, OPTIONS_GRILLE_H, VERSION_GRILLE_H, construireGrilleH, modulesGrilleH } from './grille-2026-12-h.ts';
+import { LIBELLE_M07_H, MENTION_PROFESSIONNEL_AJOUTEE_H, OPTIONS_GRILLE_H, PRIX_M15_H, PRIX_PACKS_FILM_149_H, VERSION_GRILLE_H, construireGrilleH, modulesGrilleH } from './grille-2026-12-h.ts';
 import { LIBELLE_M07_MOTEUR, empreinteGrilleM07, grilleM07 } from './grille-m07.ts';
 import { empreinteGrilleFilm, grilleFilm } from './grille-film.ts';
 import { calculerDevisMission, type ChoixModule } from './mission.ts';
@@ -35,7 +35,8 @@ const LIGNE_ACTIVATION = 'export const GRILLE_2026_12_H_ACTIVE = false as boolea
 const SEL_C = [['M07'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M13'], ['M07', 'M08', 'M09', 'M12b'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M17', 'M18', 'M07']];
 const SEL_F = [['M15'], ['M07', 'M15'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M14', 'M15'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M07', 'M15', 'M16']];
 const FIGE = { c: { empreinte: '08e6c3cc', devis: '7ae3a2ab', totaux: [1260, 1560, 1680, 1260, 1680] }, f: { empreinte: '0dbc9c63', devis: 'b7e4f644', totaux: [16160, 16160, 16460, 16580] } };
-const EMPREINTE_H = 'dee883f6'; // DÉCISION ALBÉ 11/12 (D-GU-3) : 55c054db → 934e55fe (M07) → dee883f6 (mention « professionnel » partout)
+// DÉCISION ALBÉ 11/12 (18 h 30, GRILLE-FILM-149) : film à 149 € ; P2, P3 et Commercialisation recalculés → a9921d1e.
+const EMPREINTE_H = 'a9921d1e'; // DÉCISION ALBÉ 11/12 (D-GU-3) : 55c054db → 934e55fe (M07) → dee883f6 (mention « professionnel » partout)
 /** Grille « images » 2026-12-g d'IMAGES-MISSION-1 (67afee1c), mesurée sur sa branche ; figée = même empreinte. */
 const EMPREINTE_IMAGES_G = 'b64a6d32';
 
@@ -146,18 +147,28 @@ test('2026-12-h = 2026-12-d option A + Commercialisation sans M18 + M07, M14 et 
   for (const [i, m] of g.modules.entries()) {
     const a = b.modules[i];
     assert.equal(m.mentionProfessionnel, true, `${m.code} : D-GU-3 partout`);
-    if (m.code === 'M07' || m.code === 'M14' || m.code === 'M15') {
+    if (m.code === 'M15') {
+      // DÉCISION ALBÉ 11/12 (18 h 30) : film à 149 € HT = 1 490 jetons (au lieu de 1 490 € = 14 900 jetons).
+      assert.equal(a.prixHT, 1490);
+      assert.equal(m.prixHT, 149);
+      assert.equal(PRIX_M15_H, 149);
+      assert.deepEqual({ ...m, prixHT: a.prixHT, statutOffre: a.statutOffre, mentionProfessionnel: a.mentionProfessionnel }, a, 'M15 : seuls le prix, le statut et la mention changent');
+      assert.equal(m.statutOffre, 'disponible');
+    } else if (m.code === 'M07' || m.code === 'M14') {
       assert.deepEqual({ ...m, statutOffre: a.statutOffre, mentionProfessionnel: a.mentionProfessionnel }, a, `${m.code} : seuls le statut et la mention changent (libellé de M07 identique à 2026-12-b)`);
       assert.equal(m.statutOffre, 'disponible');
     } else if (MENTION_PROFESSIONNEL_AJOUTEE_H.includes(m.code)) {
       assert.deepStrictEqual({ ...m, mentionProfessionnel: a.mentionProfessionnel }, a, `${m.code} : seule la mention change`);
     } else assert.deepStrictEqual(m, a, `${m.code} : identique`);
   }
-  // Packs = 2026-12-d option A, sauf Commercialisation : M18 (0 €) retiré (D-OG-6), prix et statut inchangés.
-  const d = grilleD(b, 'A').packs;
+  // Packs = 2026-12-d option A, sauf Commercialisation : M18 (0 €) retiré (D-OG-6) ; GRILLE-FILM-149 : seuls les PRIX des
+  // packs qui contiennent M15 changent (Commercialisation, P2, P3), compositions et statuts identiques.
+  assert.deepEqual(PRIX_PACKS_FILM_149_H, { commercialisation: 2129, dossier_complet: 1249, dossier_complet_lancement: 2399 });
+  assert.deepEqual(g.packs.filter((p) => p.modules.some((l) => l.code === 'M15')).map((p) => p.code).sort(), Object.keys(PRIX_PACKS_FILM_149_H).sort(), 'tous les packs avec M15, et eux seuls');
+  const d = grilleD(b, 'A').packs.map((p) => (p.code in PRIX_PACKS_FILM_149_H ? { ...p, prixHT: PRIX_PACKS_FILM_149_H[p.code] } : p));
   for (const [i, p] of g.packs.entries()) {
-    if (p.code !== 'commercialisation') { assert.deepStrictEqual(p, d[i], `${p.code} : = 2026-12-d A`); continue; }
-    assert.deepStrictEqual(p, { ...d[i], modules: d[i].modules.filter((l) => l.code !== 'M18') }, 'Commercialisation : seul M18 retiré');
+    if (p.code !== 'commercialisation') { assert.deepStrictEqual(p, d[i], `${p.code} : = 2026-12-d A (prix film 149 €)`); continue; }
+    assert.deepStrictEqual(p, { ...d[i], modules: d[i].modules.filter((l) => l.code !== 'M18') }, 'Commercialisation : seul M18 retiré (et prix film 149 €)');
     assert.deepEqual(p.modules.map((l) => `${l.code}x${l.quantite}`), ['M07x1', 'M14x5', 'M15x1', 'M16x1']);
   }
   assert.equal(g.packs.length, d.length);
@@ -165,11 +176,11 @@ test('2026-12-h = 2026-12-d option A + Commercialisation sans M18 + M07, M14 et 
   for (const c of ['dossier_etude', 'dossier_complet', 'dossier_complet_lancement']) assert.equal(g.packs.find((p) => p.code === c)!.statutOffre, 'bientot', c);
   assert.deepEqual(g.packs.map((p) => [p.code, p.prixHT, jetonsDepuisEur(p.prixHT), p.statutOffre]), [
     ['express', 29, 290, 'disponible'], ['faisabilite', 119, 1190, 'disponible'], ['dossier_banque', 359, 3590, 'bientot'],
-    ['commercialisation', 3390, 33900, 'bientot'], ['dossier_etude', 790, 7900, 'bientot'], ['dossier_complet', 2290, 22900, 'bientot'],
-    ['dossier_complet_lancement', 3690, 36900, 'bientot'], ['dossier_projet', 390, 3900, 'bientot'],
+    ['commercialisation', 2129, 21290, 'bientot'], ['dossier_etude', 790, 7900, 'bientot'], ['dossier_complet', 1249, 12490, 'bientot'],
+    ['dossier_complet_lancement', 2399, 23990, 'bientot'], ['dossier_projet', 390, 3900, 'bientot'],
   ]);
   const lb = lignesCatalogue(b), lg = lignesCatalogue(g);
-  for (const [i, l] of lg.entries()) if (l.genre !== 'pack_mission') {
+  for (const [i, l] of lg.entries()) if (l.genre !== 'pack_mission' && l.code !== 'M15') {
     assert.equal(l.prix_ht_eur, lb[i].prix_ht_eur, l.code);
     assert.equal(l.prix_jetons, lb[i].prix_jetons, l.code);
   }
@@ -221,7 +232,16 @@ test('chaque pack de 2026-12-h est MOINS CHER que la somme de ses modules', () =
     sommes[p.code] = sommeModulesPackHT(p, g.modules);
     assert.ok(p.prixHT < sommes[p.code], `${p.code} : ${p.prixHT} € ≥ ${sommes[p.code]} €`);
   }
-  assert.deepEqual(sommes, { express: 33, faisabilite: 150, dossier_banque: 456, commercialisation: 3619, dossier_etude: 1001, dossier_complet: 2932, dossier_complet_lancement: 4422, dossier_projet: 496 });
+  // DÉCISION ALBÉ 11/12 (film à 149 €) : commercialisation 3 619 → 2 278, P2 2 932 → 1 591, P3 4 422 → 3 081.
+  assert.deepEqual(sommes, { express: 33, faisabilite: 150, dossier_banque: 456, commercialisation: 2278, dossier_etude: 1001, dossier_complet: 1591, dossier_complet_lancement: 3081, dossier_projet: 496 });
+  // Remise des packs recalculés : P2 −21,5 %, P3 −22,1 % (même logique que P1 −21,1 %) ; Commercialisation −6,5 % (production).
+  const remise = (c: string) => Math.round((1 - g.packs.find((p) => p.code === c)!.prixHT / sommeModulesPackHT(g.packs.find((p) => p.code === c)!, g.modules)) * 1000) / 10;
+  assert.deepEqual([remise('dossier_complet'), remise('dossier_complet_lancement'), remise('commercialisation')], [21.5, 22.1, 6.5]);
+  // Échelle cohérente : P2 < P1 + 4 vues + film ; P3 < P2 + M16 (sinon le pack du dessus ne serait jamais le meilleur choix).
+  const prix = (c: string) => g.packs.find((p) => p.code === c)!.prixHT;
+  const mod = (c: string) => g.modules.find((m) => m.code === c)!.prixHT;
+  assert.ok(prix('dossier_etude') < prix('dossier_complet') && prix('dossier_complet') < prix('dossier_etude') + 4 * mod('M14') + mod('M15'));
+  assert.ok(prix('dossier_complet') < prix('dossier_complet_lancement') && prix('dossier_complet_lancement') < prix('dossier_complet') + mod('M16'));
 });
 
 test('le BON pack est choisi : dans 2026-12-h telle quelle, et chaque pack quand tout est ouvert', () => {
@@ -242,12 +262,12 @@ test('le BON pack est choisi : dans 2026-12-h telle quelle, et chaque pack quand
   assert.deepEqual(proj.indisponibles.map((i) => i.code).sort(), ['M08', 'M09', 'M12b']);
   const m15 = calculerDevisMission([{ code: 'M15' }], { maintenant: T, catalogue: g });
   assert.deepEqual(m15.indisponibles, []);
-  assert.equal(m15.total_jetons, 14900 + 490 + 490 + 190 + 90);
+  assert.equal(m15.total_jetons, 1490 + 490 + 490 + 190 + 90); // DÉCISION ALBÉ 11/12 : film 149 € = 1 490 jetons
   // D-IM-3 : M14 vendable dans la même mission que M15 (5 vues au palier 590 €).
   const im = calculerDevisMission([{ code: 'M14', quantite: 5 }, { code: 'M15' }], { maintenant: T, catalogue: g });
   assert.deepEqual([im.indisponibles, im.erreurs], [[], []]);
-  assert.deepEqual(im.lignes.map((l) => [l.code, l.prix_jetons]), [['M01', 90], ['M03', 190], ['M06', 490], ['M07', 490], ['M14', 5900], ['M15', 14900]]);
-  assert.equal(im.total_jetons, 22060);
+  assert.deepEqual(im.lignes.map((l) => [l.code, l.prix_jetons]), [['M01', 90], ['M03', 190], ['M06', 490], ['M07', 490], ['M14', 5900], ['M15', 1490]]);
+  assert.equal(im.total_jetons, 8650); // DÉCISION ALBÉ 11/12 : 22 060 → 8 650 jetons (film 149 €)
   // Tout ouvert : chaque pack est choisi pour sa composition.
   const cat = toutDisponible(g);
   for (const p of g.packs) {
