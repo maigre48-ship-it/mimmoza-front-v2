@@ -39,6 +39,12 @@ export interface SuiviModuleFile {
    * sont retirés (ils sont dans `emissions`) et seules ses données restent (modules en aval).
    */
   resultat?: ResultatModule | null;
+  /**
+   * SECOND-BILAN-RECALC-1 (interrupteur COPILOT_SECOND_BILAN_PRIX_M13 ; éteint : jamais posé) : complément recalculé
+   * APRÈS la livraison du module (second bilan de M07 à l'arrivée de M13). Posé une seule fois : sa présence interdit
+   * tout nouveau recalcul, même après une coupure et une reprise.
+   */
+  recalcul?: { readonly le: string; readonly declencheur: string } | null;
 }
 
 export type StatutPoint = 'en_cours' | 'a_suivre' | 'question' | 'terminee';
