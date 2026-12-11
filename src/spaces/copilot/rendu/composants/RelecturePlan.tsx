@@ -120,6 +120,7 @@ export function RelecturePlan({ carte, niveau, indexNiveau, source, conversation
   // RELECTURE-PLANS-2 : relecture déjà faite (autre appareil) retrouvée dans la mémoire du serveur, sans débit.
   useEffect(() => {
     if (serveurVu) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- rien à chercher sur le serveur : drapeau posé une fois (serveurVu stoppe l'effet)
     if (phase.etat !== 'attente' || niveau.pieces.length === 0) { setServeurVu(true); return; }
     let vivant = true;
     void import('../relecturePlanClient').then((c) => c.lireMemoireServeur(source.appelId, niveau.id)).catch(() => null).then((m) => {
@@ -132,6 +133,7 @@ export function RelecturePlan({ carte, niveau, indexNiveau, source, conversation
 
   // Relecture systématique : lancée sans clic pour un plan qui vient d'être lu (jamais en relisant l'historique).
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- lancement unique (LANCEES) d'un traitement asynchrone, voulu sans clic
     if (serveurVu && phase.etat === 'attente' && source.recent && niveau.pieces.length > 0 && !LANCEES.has(cle)) void lancer();
   }, [serveurVu, phase.etat, source.recent, niveau.pieces.length, cle, lancer]);
 

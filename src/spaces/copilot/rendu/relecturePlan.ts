@@ -45,7 +45,7 @@ type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : null);
 const txt = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length <= max ? v : null);
 const nb = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const fr = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 2 }).replace(/[  ]/g, ' ');
+const fr = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 2 }).replace(/[\u202f\u00a0]/g, ' ');
 
 /** Une relecture lancée automatiquement seulement pour un plan lu il y a moins de 15 minutes (pas en relisant l'historique). */
 export const FENETRE_AUTOMATIQUE_MS = 15 * 60 * 1000;
@@ -176,6 +176,7 @@ export type Decisions = Readonly<Record<string, Decision>>;
 
 /** Pose (ou retire, si elle est déjà posée) la décision d'une ligne. Pur. */
 export function decider(d: Decisions, id: string, choix: Decision): Decisions {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- la clé est retirée par déstructuration (valeur ignorée)
   if (d[id] === choix) { const { [id]: _retire, ...reste } = d; return reste; }
   return { ...d, [id]: choix };
 }

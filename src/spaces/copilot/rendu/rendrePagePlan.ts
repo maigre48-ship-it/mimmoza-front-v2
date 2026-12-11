@@ -21,7 +21,7 @@ function chargerPdfjs(): Promise<typeof import('pdfjs-dist')> {
   pdfjsPromesse ??= (async () => {
     const pdfjs = await import('pdfjs-dist');
     if (!pdfjs.GlobalWorkerOptions.workerPort && !pdfjs.GlobalWorkerOptions.workerSrc) {
-      // @ts-ignore - import worker Vite (?worker), comme FoncierPluPage
+      // Import worker Vite (?worker), comme FoncierPluPage : typé par vite/client (module « *?worker »).
       const { default: PdfJsWorker } = await import('pdfjs-dist/build/pdf.worker.min.mjs?worker');
       pdfjs.GlobalWorkerOptions.workerPort = new PdfJsWorker();
     }
