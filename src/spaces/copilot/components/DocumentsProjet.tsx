@@ -10,14 +10,25 @@
 // INTEGRATION-11 — à côté du bouton « Dossier banque », une petite liste pour CHANGER l'illustration de couverture :
 // « Automatique (selon le programme) » par défaut + les six illustrations ; sans effet quand le projet a un vrai visuel
 // (dit à l'écran). Choix gardé dans le navigateur, par conversation.
+// BANQUE-PIECES-1 — « Compléter le dossier banque » ouvre le formulaire des pièces que Mimmoza ne produit pas
+// (PiecesBanque.tsx), avec l'état de complétude ; pièces gardées dans le navigateur, par conversation, et relues par
+// l'export du dossier. Aucune pièce n'est obligatoire.
+// BANQUE-TABLEUR-1 — « Bilan et trésorerie (Excel) » à côté de « Dossier banque PDF · Word » : classeur pour la banque
+// (bilan, trésorerie mensuelle, trimestres, hypothèses), généré dans le navigateur ; exceljs chargé au clic.
+// BANQUE-INTEGRATION-3 — le formulaire des pièces reçoit le programme (pré-remplissage de la grille de prix, BANQUE-LOTS-1) ;
+// les pièces jointes (PiecesJointesBanque.tsx, BANQUE-PJ-1, bouton « Dossier complet (.zip) ») s'ouvrent dessous.
 import { Download } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { donneesProjetDepuisConversation, projetExploitable, type MessageProjet } from '../rendu/export/donneesProjet';
 import { modeleBrochure, recapitulatifBrochure, typologiesDepuisTexte, type ComplementsBrochure } from '../rendu/export/brochure';
 import type { NatureDocumentProjet } from '../rendu/export/exporterDossierProjet';
 import {
-  illustrationDuChoix, lireChoixIllustration, noteIllustrationCouverture, OPTIONS_ILLUSTRATION_COUVERTURE, type ChoixIllustrationCouverture,
+  CHOIX_AUTOMATIQUE, illustrationDuChoix, lireChoixIllustration, NOTE_SANS_ILLUSTRATION, noteIllustrationCouverture, OPTIONS_ILLUSTRATION_COUVERTURE,
+  visuelDuProjet, type ChoixIllustrationCouverture,
 } from '../rendu/export/couverture';
+import { clePiecesConversation, completude, complementsAvecContactDeclare, ecrirePiecesStockees, lirePiecesStockees, type PiecesDeclarees } from '../rendu/export/piecesDeclarees';
+import { PiecesBanque } from './PiecesBanque';
+import { PiecesJointesBanque } from './PiecesJointesBanque';
 
 const LIBELLES: Readonly<Record<NatureDocumentProjet, string>> = { dossier_banque: 'Dossier banque', brochure: 'Brochure' };
 
@@ -49,6 +60,7 @@ function lireSaisie(cle: string): SaisieBrochure {
   try { const v = window.localStorage.getItem(cle); return v ? { ...SAISIE_VIDE, ...(JSON.parse(v) as Partial<SaisieBrochure>) } : SAISIE_VIDE; } catch { return SAISIE_VIDE; }
 }
 const cleIllustration = (messages: readonly MessageProjet[]) => `mimmoza.couverture.illustration.v1:${messages.find((m) => m.id)?.id ?? 'conversation'}`;
+const stockageNavigateur = (): Storage | null => { try { return window.localStorage; } catch { return null; } };
 function lireIllustration(cle: string): ChoixIllustrationCouverture {
   try { return lireChoixIllustration(window.localStorage.getItem(cle)); } catch { return lireChoixIllustration(null); }
 }
@@ -72,18 +84,38 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
   const donnees = useMemo(() => donneesProjetDepuisConversation(messages), [messages]);
   const exploitable = projetExploitable(donnees);
   const cle = useMemo(() => cleStockage(messages), [messages]);
-  const [saisie, setSaisie] = useState<SaisieBrochure>(() => lireSaisie(cle));
-  useEffect(() => { setSaisie(lireSaisie(cle)); }, [cle]);
+  // ESLINT : l'état garde la clé lue ; quand la conversation change, le stockage est relu pendant le rendu (pas d'effet).
+  const [saisieLue, setSaisieLue] = useState<{ readonly cle: string; readonly valeur: SaisieBrochure }>(() => ({ cle, valeur: lireSaisie(cle) }));
+  if (saisieLue.cle !== cle) setSaisieLue({ cle, valeur: lireSaisie(cle) });
+  const saisie = saisieLue.valeur;
+  const setSaisie = (valeur: SaisieBrochure) => setSaisieLue({ cle, valeur });
   const complements = useMemo(() => complementsDepuisSaisie(saisie), [saisie]);
-  const recap = useMemo(() => recapitulatifBrochure(modeleBrochure(donnees, new Date().toISOString().slice(0, 10), complements)), [donnees, complements]);
+  // BANQUE-PIECES-1 : pièces du dossier banque de cette conversation ; le récapitulatif de la brochure tient compte du
+  // contact déclaré, seule pièce que la brochure peut reprendre (comme à l'export).
+  const clePieces = useMemo(() => clePiecesConversation(messages), [messages]);
+  const [piecesLues, setPiecesLues] = useState<{ readonly cle: string; readonly valeur: PiecesDeclarees }>(() => ({ cle: clePieces, valeur: lirePiecesStockees(stockageNavigateur(), clePieces) }));
+  if (piecesLues.cle !== clePieces) setPiecesLues({ cle: clePieces, valeur: lirePiecesStockees(stockageNavigateur(), clePieces) });
+  const pieces = piecesLues.valeur;
+  const setPieces = (valeur: PiecesDeclarees) => setPiecesLues({ cle: clePieces, valeur });
+  const [formulairePieces, setFormulairePieces] = useState(false);
+  const etatPieces = useMemo(() => completude(pieces), [pieces]);
+  const recap = useMemo(() => recapitulatifBrochure(modeleBrochure(donnees, new Date().toISOString().slice(0, 10), complementsAvecContactDeclare(complements, pieces))), [donnees, complements, pieces]);
   const [enCours, setEnCours] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [formulaire, setFormulaire] = useState(false);
   const cleIllu = useMemo(() => cleIllustration(messages), [messages]);
-  const [illustration, setIllustration] = useState<ChoixIllustrationCouverture>(() => lireIllustration(cleIllu));
-  useEffect(() => { setIllustration(lireIllustration(cleIllu)); }, [cleIllu]);
-  const noteIllustration = useMemo(() => noteIllustrationCouverture(donnees, illustration), [donnees, illustration]);
+  const [illustrationLue, setIllustrationLue] = useState<{ readonly cle: string; readonly valeur: ChoixIllustrationCouverture }>(() => ({ cle: cleIllu, valeur: lireIllustration(cleIllu) }));
+  if (illustrationLue.cle !== cleIllu) setIllustrationLue({ cle: cleIllu, valeur: lireIllustration(cleIllu) });
+  const illustration = illustrationLue.valeur;
+  const setIllustration = (valeur: ChoixIllustrationCouverture) => setIllustrationLue({ cle: cleIllu, valeur });
+  // BANQUE-RACCORD-1 : sans visuel réel et sans illustration choisie, le dossier banque n'a pas d'illustration (l'écran le dit).
+  const noteIllustration = useMemo(() => (illustration === CHOIX_AUTOMATIQUE && !visuelDuProjet(donnees.visuels)
+    ? NOTE_SANS_ILLUSTRATION : noteIllustrationCouverture(donnees, illustration)), [donnees, illustration]);
   if (!exploitable) return null;
+  const modifierPieces = (p: PiecesDeclarees) => {
+    setPieces(p);
+    ecrirePiecesStockees(stockageNavigateur(), clePieces, p); // stockage indisponible : pièces gardées pour la session seulement
+  };
   const choisirIllustrationDossier = (v: ChoixIllustrationCouverture) => {
     setIllustration(v);
     try { window.localStorage.setItem(cleIllu, v); } catch { /* stockage indisponible : choix gardé pour la session */ }
@@ -105,6 +137,17 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
       setInfo('Le document n’a pas pu être préparé. Réessayez dans quelques instants.');
     } finally { setEnCours(null); }
   };
+  const exporterTableur = async () => {
+    if (enCours) return;
+    setEnCours('dossier_banque:xlsx'); setInfo(null);
+    try {
+      const { exporterBilanTresorerie } = await import('../rendu/export/exporterBilanTresorerie');
+      const r = await exporterBilanTresorerie(messages);
+      if (r.tresorerieIndisponible) setInfo(`Bilan et trésorerie (Excel) : trésorerie mensuelle non renseignée (${r.tresorerieIndisponible}).`);
+    } catch {
+      setInfo('Le classeur n’a pas pu être préparé. Réessayez dans quelques instants.');
+    } finally { setEnCours(null); }
+  };
   return (
     <div className="copilot-message-actions" aria-busy={enCours !== null} aria-label="Documents du projet" style={{ flexWrap: 'wrap' }}>
       {(['dossier_banque', 'brochure'] as const).map((nature) => (
@@ -117,11 +160,22 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
               <Download size={14} aria-hidden="true" /> {enCours === `${nature}:${format}` ? 'Préparation…' : label}
             </button>
           ))}
+          {nature === 'dossier_banque' && (
+            <button type="button" onClick={() => void exporterTableur()} disabled={enCours !== null}
+              aria-label="Télécharger le bilan et la trésorerie du dossier banque en Excel"
+              title="Bilan détaillé, trésorerie mensuelle et trimestrielle, hypothèses (Excel), établi depuis les données du projet">
+              <Download size={14} aria-hidden="true" /> {enCours === 'dossier_banque:xlsx' ? 'Préparation…' : 'Bilan et trésorerie (Excel)'}
+            </button>
+          )}
           {nature === 'dossier_banque' && <ChoixIllustrationDossier valeur={illustration} note={noteIllustration} onChange={choisirIllustrationDossier} disabled={enCours !== null} />}
         </span>
       ))}
+      <button type="button" onClick={() => setFormulairePieces((v) => !v)} aria-expanded={formulairePieces}
+        title={`Pièces du dossier banque déclarées : ${etatPieces.texte}`}>Compléter le dossier banque ({etatPieces.renseignees}/{etatPieces.total})</button>
       <button type="button" onClick={() => setFormulaire((v) => !v)} aria-expanded={formulaire}>Compléter la brochure</button>
       {info && <span role="status" style={{ flexBasis: '100%' }}>{info}</span>}
+      {formulairePieces && <PiecesBanque key={clePieces} pieces={pieces} onChange={modifierPieces} aujourdhui={new Date().toISOString().slice(0, 10)} programme={donnees.bilan?.programme ?? donnees.programme ?? null} />}
+      {formulairePieces && <PiecesJointesBanque key={`pj:${clePieces}`} messages={messages} complements={complements} optionsExport={{ illustration: illustrationDuChoix(illustration) }} />}
       {formulaire && (
         <form onSubmit={(e) => e.preventDefault()} aria-label="Compléter la brochure" style={{ flexBasis: '100%', display: 'grid', gap: 8, marginTop: 6, padding: 12, border: '1px solid #e8ebf1', borderRadius: 10, background: '#f7f6fc' }}>
           <p style={{ margin: 0, color: '#5b5f78' }}>

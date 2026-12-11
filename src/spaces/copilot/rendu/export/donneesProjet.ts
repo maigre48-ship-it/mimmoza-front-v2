@@ -6,7 +6,9 @@
 //                 ou bloc `contraintes_reglementaires` d'un message ;
 //   · marché    : bloc `etude_marche` (sortie de `get_dvf_comparables` adaptée par adaptateurs/marche.ts, ou bloc) ;
 //   · bilan     : sortie du moteur de bilan unique en mode programme (`calculer_bilan_financier`, BILAN-2), complète ou
-//                 partielle ; à défaut, bloc `synthese_financiere` (ex. `projet_bilan`) ;
+//                 partielle ; à défaut, bloc `synthese_financiere` (ex. `projet_bilan`). BANQUE-MOTEUR-FRONT-1 : les champs
+//                 BANQUE-MOTEUR-1 (`data.tresorerie`, `data.postes_a_chiffrer`, `data.appels_fonds_vefa`,
+//                 `affichage.tresorerie_mensuelle`) sont relus quand ils sont présents, ignorés sinon ;
 //   · visuels   : images des blocs `galerie_images` et `galerie_variantes` (fichiers réels du projet) ;
 //   · proximité : sortie de `get_equipements_proches` (BPE INSEE), seulement si la recherche est centrée sur la parcelle
 //                 ou un point (BROCHURE-2 ; une recherche au centre de la commune ne décrit pas le terrain).
@@ -61,6 +63,123 @@ export interface BilanProjet {
   readonly reserves: readonly string[];
   readonly manques: readonly string[];
   readonly question: string | null;
+  /** BANQUE-TRESORERIE-1 : données d'entrée de l'outil (`chiffres_entree`), pour rejouer la trésorerie du moteur. */
+  readonly chiffresEntree?: Readonly<Record<string, unknown>> | null;
+  /**
+   * BANQUE-MOTEUR-FRONT-1 — champs de la sortie BANQUE-MOTEUR-1, présents SEULEMENT quand la sortie les porte (clés
+   * absentes sinon : objet identique à avant). `tresorerieOutil` : `data.tresorerie` (indicateurs compacts du moteur) ;
+   * `tresorerieMensuelleOutil` : `affichage.tresorerie_mensuelle` (mois du moteur au centime, hors `data`) ;
+   * `postesAChiffrer` : `data.postes_a_chiffrer` ; `appelsFondsVefa` : `data.appels_fonds_vefa`. Champ illisible = absent.
+   */
+  readonly tresorerieOutil?: TresorerieOutil;
+  readonly tresorerieMensuelleOutil?: TresorerieMensuelleOutil;
+  readonly postesAChiffrer?: readonly PosteAChiffrerOutil[];
+  readonly appelsFondsVefa?: AppelsFondsVefaOutil;
+}
+
+/* ───────────── BANQUE-MOTEUR-FRONT-1 : sortie BANQUE-MOTEUR-1 (types locaux, lecture stricte) ───────────── */
+
+export interface TriOutil { readonly valeur_pct: number | null; readonly motif: string | null }
+/** `data.tresorerie` : montants à l'euro, TRI à 0,01 point (tresorerieCompacte de BANQUE-MOTEUR-1). */
+export interface TresorerieOutil {
+  readonly base: string | null;
+  /** Dernier rang de mois du calcul (indicateur `dureeOperationMois` du moteur : N, soit N + 1 mois de trésorerie). */
+  readonly duree_operation_mois: number;
+  readonly besoin_max_tresorerie_eur: number;
+  readonly credit_max_encours_eur: number;
+  readonly fonds_propres_apportes_eur: number;
+  readonly tirages_credit_cumules_eur: number;
+  readonly frais_financiers_eur: number;
+  readonly interets_eur: number;
+  readonly tri_operation: TriOutil;
+  readonly tri_fonds_propres: TriOutil;
+}
+export const CLES_MOIS_OUTIL = [
+  'mois', 'encaissements', 'decaissementsOperation', 'fluxOperation', 'cumulOperation', 'fraisFinanciers', 'interets', 'apportFondsPropres',
+  'tirageCredit', 'remboursementCredit', 'encoursCredit', 'distributionFondsPropres', 'tresorerieFinDeMois', 'ventesCumuleesPct', 'avancementTravauxPct',
+] as const;
+export const CLES_NATURES_OUTIL = ['foncier', 'travaux', 'honoraires', 'taxes', 'commercial', 'structure'] as const;
+/** Un mois de `affichage.tresorerie_mensuelle` (mêmes champs que MoisTresorerie du moteur, au centime). */
+export type MoisTresorerieOutil = { readonly [K in (typeof CLES_MOIS_OUTIL)[number]]: number } & {
+  readonly date: string | null;
+  readonly decaissementsParNature: Readonly<Record<(typeof CLES_NATURES_OUTIL)[number], number>> | null;
+};
+export interface TresorerieMensuelleOutil { readonly mois: readonly MoisTresorerieOutil[] }
+export interface PosteAChiffrerOutil { readonly cle: string; readonly libelle: string; readonly motif: string }
+export interface ControleVefaOutil { readonly jalon: 'fondations' | 'hors_eau' | 'achevement'; readonly plafond_pct: number; readonly part_max_pct: number | null; readonly tenu: boolean | null }
+export interface AppelsFondsVefaOutil {
+  readonly mode: 'avancement' | 'jalons';
+  readonly jalons_indisponibles: string | null;
+  readonly jalons_pct_duree_travaux: { readonly fondations: number; readonly hors_eau: number; readonly provenance: 'utilisateur' | 'reglage' } | null;
+  readonly controles: readonly ControleVefaOutil[];
+  readonly part_avant_fondations_max_pct: number | null;
+  readonly plafonds_tenus: boolean | null;
+  readonly reference: string;
+}
+
+const triOutil = (v: unknown): TriOutil | null => (estObj(v) && (v.valeur_pct === null || fini(v.valeur_pct)) ? { valeur_pct: v.valeur_pct as number | null, motif: txt(v.motif) } : null);
+
+/** `data.tresorerie` → TresorerieOutil ; null si absent ou illisible (un seul champ manquant suffit). Pure. */
+export function tresorerieOutilDepuis(v: unknown): TresorerieOutil | null {
+  if (!estObj(v)) return null;
+  const cles = ['duree_operation_mois', 'besoin_max_tresorerie_eur', 'credit_max_encours_eur', 'fonds_propres_apportes_eur', 'tirages_credit_cumules_eur', 'frais_financiers_eur', 'interets_eur'] as const;
+  if (!cles.every((k) => fini(v[k]))) return null;
+  const triO = triOutil(v.tri_operation), triF = triOutil(v.tri_fonds_propres);
+  if (!triO || !triF) return null;
+  return {
+    base: txt(v.base), duree_operation_mois: v.duree_operation_mois as number, besoin_max_tresorerie_eur: v.besoin_max_tresorerie_eur as number,
+    credit_max_encours_eur: v.credit_max_encours_eur as number, fonds_propres_apportes_eur: v.fonds_propres_apportes_eur as number,
+    tirages_credit_cumules_eur: v.tirages_credit_cumules_eur as number, frais_financiers_eur: v.frais_financiers_eur as number, interets_eur: v.interets_eur as number,
+    tri_operation: triO, tri_fonds_propres: triF,
+  };
+}
+
+/** `affichage.tresorerie_mensuelle` → mois lus ; null si absent, vide ou un seul mois illisible. Pure. */
+export function tresorerieMensuelleOutilDepuis(v: unknown): TresorerieMensuelleOutil | null {
+  if (!estObj(v) || !Array.isArray(v.mois) || !v.mois.length) return null;
+  const mois: MoisTresorerieOutil[] = [];
+  for (const [t, m] of v.mois.entries()) {
+    if (!estObj(m) || !CLES_MOIS_OUTIL.every((k) => fini(m[k])) || m.mois !== t) return null;
+    const n = m.decaissementsParNature;
+    const natures = estObj(n) && CLES_NATURES_OUTIL.every((k) => fini(n[k])) ? Object.fromEntries(CLES_NATURES_OUTIL.map((k) => [k, n[k] as number])) as MoisTresorerieOutil['decaissementsParNature'] : null;
+    mois.push({ ...Object.fromEntries(CLES_MOIS_OUTIL.map((k) => [k, m[k] as number])), date: txt(m.date), decaissementsParNature: natures } as MoisTresorerieOutil);
+  }
+  return { mois };
+}
+
+/** `data.postes_a_chiffrer` → liste ; null si absent ou illisible (tableau vide = aucun poste à chiffrer). Pure. */
+export function postesAChiffrerDepuis(v: unknown): PosteAChiffrerOutil[] | null {
+  if (!Array.isArray(v) || !v.every((x) => estObj(x) && txt(x.cle) && txt(x.libelle) && txt(x.motif))) return null;
+  return v.map((x) => ({ cle: txt(x.cle)!, libelle: txt(x.libelle)!, motif: txt(x.motif)! }));
+}
+
+/** `data.appels_fonds_vefa` → contrôle du moteur ; null si absent ou illisible. Pure. */
+export function appelsFondsVefaDepuis(v: unknown): AppelsFondsVefaOutil | null {
+  if (!estObj(v) || (v.mode !== 'avancement' && v.mode !== 'jalons') || !Array.isArray(v.controles) || !txt(v.reference)) return null;
+  if (!(v.plafonds_tenus === null || typeof v.plafonds_tenus === 'boolean')) return null;
+  const controles: ControleVefaOutil[] = [];
+  for (const c of v.controles) {
+    if (!estObj(c) || (c.jalon !== 'fondations' && c.jalon !== 'hors_eau' && c.jalon !== 'achevement') || !fini(c.plafond_pct)) return null;
+    if (!(c.part_max_pct === null || fini(c.part_max_pct)) || !(c.tenu === null || typeof c.tenu === 'boolean')) return null;
+    controles.push({ jalon: c.jalon, plafond_pct: c.plafond_pct, part_max_pct: c.part_max_pct as number | null, tenu: c.tenu as boolean | null });
+  }
+  const j = v.jalons_pct_duree_travaux;
+  const jalons = estObj(j) && fini(j.fondations) && fini(j.hors_eau) && (j.provenance === 'utilisateur' || j.provenance === 'reglage')
+    ? { fondations: j.fondations, hors_eau: j.hors_eau, provenance: j.provenance as 'utilisateur' | 'reglage' } : null;
+  return {
+    mode: v.mode, jalons_indisponibles: txt(v.jalons_indisponibles), jalons_pct_duree_travaux: jalons, controles,
+    part_avant_fondations_max_pct: fini(v.part_avant_fondations_max_pct) ? v.part_avant_fondations_max_pct : null,
+    plafonds_tenus: v.plafonds_tenus as boolean | null, reference: txt(v.reference)!,
+  };
+}
+
+/** Champs BANQUE-MOTEUR-1 d'une sortie complète : seulement ceux qui sont présents ET lisibles (sinon aucun champ). Pure. */
+function champsMoteur1(output: Record<string, unknown>, d: Record<string, unknown>) {
+  const tr = tresorerieOutilDepuis(d.tresorerie);
+  const tm = estObj(output.affichage) ? tresorerieMensuelleOutilDepuis(output.affichage.tresorerie_mensuelle) : null;
+  const pc = postesAChiffrerDepuis(d.postes_a_chiffrer);
+  const av = appelsFondsVefaDepuis(d.appels_fonds_vefa);
+  return { ...(tr ? { tresorerieOutil: tr } : {}), ...(tm ? { tresorerieMensuelleOutil: tm } : {}), ...(pc ? { postesAChiffrer: pc } : {}), ...(av ? { appelsFondsVefa: av } : {}) };
 }
 
 export interface ParcelleProjet { readonly idu: string | null; readonly commune: string | null; readonly insee: string | null; readonly surfaceM2: number | null }
@@ -119,6 +238,8 @@ export function bilanDepuisSortie(output: unknown, calculeLe: string | null = nu
       defautsMoteur: tableau(d.hypotheses_moteur_par_defaut, (x) => typeof x.libelle === 'string'),
       reserves: Array.isArray(d.reserves) ? d.reserves.filter((x): x is string => typeof x === 'string') : [],
       manques: [], question: txt(d.question_unique),
+      chiffresEntree: estObj(d.chiffres_entree) ? d.chiffres_entree : null,
+      ...champsMoteur1(output, d),
     };
   }
   // Partiel (BILAN-2) : manques et question, programme éventuel ; AUCUN montant repris.

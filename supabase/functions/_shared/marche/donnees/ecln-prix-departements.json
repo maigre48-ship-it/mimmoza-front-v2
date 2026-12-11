@@ -1,0 +1,1968 @@
+{
+  "schema": "ecln-prix-departements/v1",
+  "source": {
+    "producteur": "SDES — Service des données et études statistiques (CGDD/SDES/SDSLC/BSOLL)",
+    "enquete": "Enquête sur la commercialisation des logements neufs (ECLN)",
+    "jeu": "Données départementales sur la commercialisation des logements neufs",
+    "fichier": "Ventes aux particuliers - Données trimestrielles brutes",
+    "datasetId": "63ecafe2c23793f3638edf24",
+    "datafileRid": "95e4190c-4d70-403f-9537-5b71fd005b1c",
+    "millesimeDido": "2026-11",
+    "trimestre": "2026-T3",
+    "periode": {
+      "debut": "2026-07-01",
+      "fin": "2026-09-30"
+    },
+    "datePublication": "2026-11-24",
+    "consulteLe": "2026-12-08",
+    "urlJeu": "https://www.statistiques.developpement-durable.gouv.fr/catalogue?page=dataset&datasetId=63ecafe2c23793f3638edf24",
+    "urlApi": "https://data.statistiques.developpement-durable.gouv.fr/dido/api/v1/datafiles/95e4190c-4d70-403f-9537-5b71fd005b1c/rows?millesime=2026-11&TRIMESTRE=eq:2026-T3",
+    "urlMetadonnees": "https://data.statistiques.developpement-durable.gouv.fr/dido/api/v1/datasets/63ecafe2c23793f3638edf24",
+    "licence": {
+      "identifiantDido": "fr-lo",
+      "libelle": "Licence ouverte (décret n° 2017-638) — réutilisation libre, y compris commerciale, sans altération, en citant la source et la date de mise à jour",
+      "url": "https://www.statistiques.developpement-durable.gouv.fr/mentions-legales",
+      "mention": "Source : SDES, enquête ECLN, données départementales, 2026-T3 (millésime 2026-11, publié le 24/11/2026)"
+    },
+    "unite": {
+      "prixM2": "€/m², prix TTC MOYEN des logements neufs réservés par des particuliers au cours du trimestre (colonne PRIX_M2 : « Prix TTC moyen au m² des logements neufs réservés par des particuliers, en euros ») ; prix à la réservation, hors frais de notaire et frais divers, parking non compris dans le prix",
+      "prixMoyenLogement": "€ TTC par logement, maisons (individuel) seulement (colonne PRIX_MOY_IND)",
+      "reservations": "nombre de logements réservés par des particuliers au cours du trimestre (colonne RESA)",
+      "surface": "surface de référence du prix au m² non précisée dans les pages consultées"
+    },
+    "champ": "Programmes (permis) de 5 logements et plus destinés à la vente, France métropolitaine ; ventes aux particuliers (ventes en bloc exclues) ; constructions de particuliers pour leur propre occupation exclues",
+    "types": {
+      "collectif": "Appartement (logements collectifs)",
+      "individuel": "Maison (logements individuels de programmes de 5 logements et plus)",
+      "tousLogements": "ensemble, JAMAIS utilisé comme repère d’un type"
+    },
+    "secret": "Valeur couverte par le secret statistique (« secret ») ou sans réservation (« 0 ») : prixM2 = null, valeur publiée dans prixM2Publie. Jamais estimée.",
+    "methodologie": [
+      "Notice méthodologique SDES (mise à jour février 2023) : « prix à la réservation TTC du logement, hors frais de notaire et frais divers » ; « Si le lot contient un parking, il n’est pas pris en compte dans le prix » ; chiffres des trimestres précédents « susceptibles d’avoir été révisés » — https://www.dre.paca.developpement-durable.gouv.fr/IMG/pdf/notice_methodologique_sdes_ecln-vdef.pdf",
+      "Présentation de l’enquête (champ : permis de 5 logements et plus destinés à la vente, France métropolitaine) — https://www.statistiques.developpement-durable.gouv.fr/enquete-sur-la-commercialisation-des-logements-neufs-ecln",
+      "Publication « Commercialisation des logements neufs — vente aux particuliers au 3e trimestre 2026 » — https://www.statistiques.developpement-durable.gouv.fr/commercialisation-des-logements-neufs-vente-aux-particuliers-au-3e-trimestre-2026"
+    ]
+  },
+  "departements": {
+    "10": {
+      "libelle": "Aube",
+      "collectif": {
+        "reservations": 6,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 6,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "11": {
+      "libelle": "Aude",
+      "collectif": {
+        "reservations": 30,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 31,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "12": {
+      "libelle": "Aveyron",
+      "collectif": {
+        "reservations": 34,
+        "prixM2": 3185,
+        "prixM2Publie": "3185"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 34,
+        "prixM2": 3185,
+        "prixM2Publie": "3185"
+      }
+    },
+    "13": {
+      "libelle": "Bouches-du-Rhône",
+      "collectif": {
+        "reservations": 392,
+        "prixM2": 4832,
+        "prixM2Publie": "4832"
+      },
+      "individuel": {
+        "reservations": 21,
+        "prixM2": 5126,
+        "prixM2Publie": "5126",
+        "prixMoyenLogement": 521013,
+        "prixMoyenLogementPublie": "521013"
+      },
+      "tousLogements": {
+        "reservations": 413,
+        "prixM2": 4858,
+        "prixM2Publie": "4858"
+      }
+    },
+    "14": {
+      "libelle": "Calvados",
+      "collectif": {
+        "reservations": 290,
+        "prixM2": 4388,
+        "prixM2Publie": "4388"
+      },
+      "individuel": {
+        "reservations": 13,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 303,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "15": {
+      "libelle": "Cantal",
+      "collectif": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "16": {
+      "libelle": "Charente",
+      "collectif": {
+        "reservations": 11,
+        "prixM2": 4320,
+        "prixM2Publie": "4320"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 11,
+        "prixM2": 4320,
+        "prixM2Publie": "4320"
+      }
+    },
+    "17": {
+      "libelle": "Charente-Maritime",
+      "collectif": {
+        "reservations": 89,
+        "prixM2": 5127,
+        "prixM2Publie": "5127"
+      },
+      "individuel": {
+        "reservations": 25,
+        "prixM2": 3558,
+        "prixM2Publie": "3558",
+        "prixMoyenLogement": 303925,
+        "prixMoyenLogementPublie": "303925"
+      },
+      "tousLogements": {
+        "reservations": 114,
+        "prixM2": 4628,
+        "prixM2Publie": "4628"
+      }
+    },
+    "18": {
+      "libelle": "Cher",
+      "collectif": {
+        "reservations": 5,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 3,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 8,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "19": {
+      "libelle": "Corrèze",
+      "collectif": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "21": {
+      "libelle": "Côte-d'Or",
+      "collectif": {
+        "reservations": 90,
+        "prixM2": 3606,
+        "prixM2Publie": "3606"
+      },
+      "individuel": {
+        "reservations": 2,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 92,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "22": {
+      "libelle": "Côtes-d'Armor",
+      "collectif": {
+        "reservations": 68,
+        "prixM2": 4878,
+        "prixM2Publie": "4878"
+      },
+      "individuel": {
+        "reservations": 9,
+        "prixM2": 4306,
+        "prixM2Publie": "4306",
+        "prixMoyenLogement": 357907,
+        "prixMoyenLogementPublie": "357907"
+      },
+      "tousLogements": {
+        "reservations": 77,
+        "prixM2": 4793,
+        "prixM2Publie": "4793"
+      }
+    },
+    "23": {
+      "libelle": "Creuse",
+      "collectif": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      }
+    },
+    "24": {
+      "libelle": "Dordogne",
+      "collectif": {
+        "reservations": 28,
+        "prixM2": 4166,
+        "prixM2Publie": "4166"
+      },
+      "individuel": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 29,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "25": {
+      "libelle": "Doubs",
+      "collectif": {
+        "reservations": 67,
+        "prixM2": 4235,
+        "prixM2Publie": "4235"
+      },
+      "individuel": {
+        "reservations": 5,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 72,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "26": {
+      "libelle": "Drôme",
+      "collectif": {
+        "reservations": 45,
+        "prixM2": 3284,
+        "prixM2Publie": "3284"
+      },
+      "individuel": {
+        "reservations": 7,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 52,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "27": {
+      "libelle": "Eure",
+      "collectif": {
+        "reservations": 13,
+        "prixM2": 3201,
+        "prixM2Publie": "3201"
+      },
+      "individuel": {
+        "reservations": 4,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 17,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "28": {
+      "libelle": "Eure-et-Loir",
+      "collectif": {
+        "reservations": 64,
+        "prixM2": 2839,
+        "prixM2Publie": "2839"
+      },
+      "individuel": {
+        "reservations": 5,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 69,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "29": {
+      "libelle": "Finistère",
+      "collectif": {
+        "reservations": 145,
+        "prixM2": 4308,
+        "prixM2Publie": "4308"
+      },
+      "individuel": {
+        "reservations": 5,
+        "prixM2": 3998,
+        "prixM2Publie": "3998",
+        "prixMoyenLogement": 357514,
+        "prixMoyenLogementPublie": "357514"
+      },
+      "tousLogements": {
+        "reservations": 150,
+        "prixM2": 4292,
+        "prixM2Publie": "4292"
+      }
+    },
+    "30": {
+      "libelle": "Gard",
+      "collectif": {
+        "reservations": 67,
+        "prixM2": 4481,
+        "prixM2Publie": "4481"
+      },
+      "individuel": {
+        "reservations": 3,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 70,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "31": {
+      "libelle": "Haute-Garonne",
+      "collectif": {
+        "reservations": 573,
+        "prixM2": 4495,
+        "prixM2Publie": "4495"
+      },
+      "individuel": {
+        "reservations": 13,
+        "prixM2": 3192,
+        "prixM2Publie": "3192",
+        "prixMoyenLogement": 236515,
+        "prixMoyenLogementPublie": "236515"
+      },
+      "tousLogements": {
+        "reservations": 586,
+        "prixM2": 4450,
+        "prixM2Publie": "4450"
+      }
+    },
+    "32": {
+      "libelle": "Gers",
+      "collectif": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      }
+    },
+    "33": {
+      "libelle": "Gironde",
+      "collectif": {
+        "reservations": 361,
+        "prixM2": 4347,
+        "prixM2Publie": "4347"
+      },
+      "individuel": {
+        "reservations": 44,
+        "prixM2": 4155,
+        "prixM2Publie": "4155",
+        "prixMoyenLogement": 321089,
+        "prixMoyenLogementPublie": "321089"
+      },
+      "tousLogements": {
+        "reservations": 405,
+        "prixM2": 4318,
+        "prixM2Publie": "4318"
+      }
+    },
+    "34": {
+      "libelle": "Hérault",
+      "collectif": {
+        "reservations": 376,
+        "prixM2": 4572,
+        "prixM2Publie": "4572"
+      },
+      "individuel": {
+        "reservations": 6,
+        "prixM2": 4169,
+        "prixM2Publie": "4169",
+        "prixMoyenLogement": 365487,
+        "prixMoyenLogementPublie": "365487"
+      },
+      "tousLogements": {
+        "reservations": 382,
+        "prixM2": 4562,
+        "prixM2Publie": "4562"
+      }
+    },
+    "35": {
+      "libelle": "Ille-et-Vilaine",
+      "collectif": {
+        "reservations": 368,
+        "prixM2": 4334,
+        "prixM2Publie": "4334"
+      },
+      "individuel": {
+        "reservations": 16,
+        "prixM2": 3865,
+        "prixM2Publie": "3865",
+        "prixMoyenLogement": 344458,
+        "prixMoyenLogementPublie": "344458"
+      },
+      "tousLogements": {
+        "reservations": 384,
+        "prixM2": 4301,
+        "prixM2Publie": "4301"
+      }
+    },
+    "36": {
+      "libelle": "Indre",
+      "collectif": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      }
+    },
+    "37": {
+      "libelle": "Indre-et-Loire",
+      "collectif": {
+        "reservations": 121,
+        "prixM2": 4065,
+        "prixM2Publie": "4065"
+      },
+      "individuel": {
+        "reservations": 9,
+        "prixM2": 3792,
+        "prixM2Publie": "3792",
+        "prixMoyenLogement": 313047,
+        "prixMoyenLogementPublie": "313047"
+      },
+      "tousLogements": {
+        "reservations": 130,
+        "prixM2": 4034,
+        "prixM2Publie": "4034"
+      }
+    },
+    "38": {
+      "libelle": "Isère",
+      "collectif": {
+        "reservations": 324,
+        "prixM2": 4179,
+        "prixM2Publie": "4179"
+      },
+      "individuel": {
+        "reservations": 9,
+        "prixM2": 3143,
+        "prixM2Publie": "3143",
+        "prixMoyenLogement": 328668,
+        "prixMoyenLogementPublie": "328668"
+      },
+      "tousLogements": {
+        "reservations": 333,
+        "prixM2": 4132,
+        "prixM2Publie": "4132"
+      }
+    },
+    "39": {
+      "libelle": "Jura",
+      "collectif": {
+        "reservations": 13,
+        "prixM2": 4448,
+        "prixM2Publie": "4448"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 13,
+        "prixM2": 4448,
+        "prixM2Publie": "4448"
+      }
+    },
+    "40": {
+      "libelle": "Landes",
+      "collectif": {
+        "reservations": 132,
+        "prixM2": 4220,
+        "prixM2Publie": "4220"
+      },
+      "individuel": {
+        "reservations": 15,
+        "prixM2": 3326,
+        "prixM2Publie": "3326",
+        "prixMoyenLogement": 280034,
+        "prixMoyenLogementPublie": "280034"
+      },
+      "tousLogements": {
+        "reservations": 147,
+        "prixM2": 4085,
+        "prixM2Publie": "4085"
+      }
+    },
+    "41": {
+      "libelle": "Loir-et-Cher",
+      "collectif": {
+        "reservations": 6,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 6,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "42": {
+      "libelle": "Loire",
+      "collectif": {
+        "reservations": 104,
+        "prixM2": 3441,
+        "prixM2Publie": "3441"
+      },
+      "individuel": {
+        "reservations": 8,
+        "prixM2": 2882,
+        "prixM2Publie": "2882",
+        "prixMoyenLogement": 286432,
+        "prixMoyenLogementPublie": "286432"
+      },
+      "tousLogements": {
+        "reservations": 112,
+        "prixM2": 3375,
+        "prixM2Publie": "3375"
+      }
+    },
+    "43": {
+      "libelle": "Haute-Loire",
+      "collectif": {
+        "reservations": 4,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 2,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 6,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "44": {
+      "libelle": "Loire-Atlantique",
+      "collectif": {
+        "reservations": 250,
+        "prixM2": 4707,
+        "prixM2Publie": "4707"
+      },
+      "individuel": {
+        "reservations": 13,
+        "prixM2": 3603,
+        "prixM2Publie": "3603",
+        "prixMoyenLogement": 301606,
+        "prixMoyenLogementPublie": "301606"
+      },
+      "tousLogements": {
+        "reservations": 263,
+        "prixM2": 4625,
+        "prixM2Publie": "4625"
+      }
+    },
+    "45": {
+      "libelle": "Loiret",
+      "collectif": {
+        "reservations": 114,
+        "prixM2": 4462,
+        "prixM2Publie": "4462"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 114,
+        "prixM2": 4462,
+        "prixM2Publie": "4462"
+      }
+    },
+    "46": {
+      "libelle": "Lot",
+      "collectif": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "47": {
+      "libelle": "Lot-et-Garonne",
+      "collectif": {
+        "reservations": 18,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 2,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 20,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "48": {
+      "libelle": "Lozère",
+      "collectif": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      }
+    },
+    "49": {
+      "libelle": "Maine-et-Loire",
+      "collectif": {
+        "reservations": 158,
+        "prixM2": 3967,
+        "prixM2Publie": "3967"
+      },
+      "individuel": {
+        "reservations": 10,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 168,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "50": {
+      "libelle": "Manche",
+      "collectif": {
+        "reservations": 87,
+        "prixM2": 3896,
+        "prixM2Publie": "3896"
+      },
+      "individuel": {
+        "reservations": 14,
+        "prixM2": 3832,
+        "prixM2Publie": "3832",
+        "prixMoyenLogement": 269737,
+        "prixMoyenLogementPublie": "269737"
+      },
+      "tousLogements": {
+        "reservations": 101,
+        "prixM2": 3885,
+        "prixM2Publie": "3885"
+      }
+    },
+    "51": {
+      "libelle": "Marne",
+      "collectif": {
+        "reservations": 38,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 38,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "52": {
+      "libelle": "Haute-Marne",
+      "collectif": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      }
+    },
+    "53": {
+      "libelle": "Mayenne",
+      "collectif": {
+        "reservations": 21,
+        "prixM2": 3306,
+        "prixM2Publie": "3306"
+      },
+      "individuel": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 22,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "54": {
+      "libelle": "Meurthe-et-Moselle",
+      "collectif": {
+        "reservations": 68,
+        "prixM2": 3655,
+        "prixM2Publie": "3655"
+      },
+      "individuel": {
+        "reservations": 2,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 70,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "55": {
+      "libelle": "Meuse",
+      "collectif": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      },
+      "individuel": {
+        "reservations": 3,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 3,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "56": {
+      "libelle": "Morbihan",
+      "collectif": {
+        "reservations": 173,
+        "prixM2": 5055,
+        "prixM2Publie": "5055"
+      },
+      "individuel": {
+        "reservations": 18,
+        "prixM2": 4819,
+        "prixM2Publie": "4819",
+        "prixMoyenLogement": 509457,
+        "prixMoyenLogementPublie": "509457"
+      },
+      "tousLogements": {
+        "reservations": 191,
+        "prixM2": 5013,
+        "prixM2Publie": "5013"
+      }
+    },
+    "57": {
+      "libelle": "Moselle",
+      "collectif": {
+        "reservations": 271,
+        "prixM2": 4198,
+        "prixM2Publie": "4198"
+      },
+      "individuel": {
+        "reservations": 7,
+        "prixM2": 3340,
+        "prixM2Publie": "3340",
+        "prixMoyenLogement": 347857,
+        "prixMoyenLogementPublie": "347857"
+      },
+      "tousLogements": {
+        "reservations": 278,
+        "prixM2": 4156,
+        "prixM2Publie": "4156"
+      }
+    },
+    "58": {
+      "libelle": "Nièvre",
+      "collectif": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      }
+    },
+    "59": {
+      "libelle": "Nord",
+      "collectif": {
+        "reservations": 328,
+        "prixM2": 4414,
+        "prixM2Publie": "4414"
+      },
+      "individuel": {
+        "reservations": 26,
+        "prixM2": 3220,
+        "prixM2Publie": "3220",
+        "prixMoyenLogement": 284739,
+        "prixMoyenLogementPublie": "284739"
+      },
+      "tousLogements": {
+        "reservations": 354,
+        "prixM2": 4280,
+        "prixM2Publie": "4280"
+      }
+    },
+    "60": {
+      "libelle": "Oise",
+      "collectif": {
+        "reservations": 37,
+        "prixM2": 3601,
+        "prixM2Publie": "3601"
+      },
+      "individuel": {
+        "reservations": 11,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 48,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "61": {
+      "libelle": "Orne",
+      "collectif": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      }
+    },
+    "62": {
+      "libelle": "Pas-de-Calais",
+      "collectif": {
+        "reservations": 166,
+        "prixM2": 4510,
+        "prixM2Publie": "4510"
+      },
+      "individuel": {
+        "reservations": 13,
+        "prixM2": 3849,
+        "prixM2Publie": "3849",
+        "prixMoyenLogement": 360038,
+        "prixMoyenLogementPublie": "360038"
+      },
+      "tousLogements": {
+        "reservations": 179,
+        "prixM2": 4436,
+        "prixM2Publie": "4436"
+      }
+    },
+    "63": {
+      "libelle": "Puy-de-Dôme",
+      "collectif": {
+        "reservations": 61,
+        "prixM2": 4138,
+        "prixM2Publie": "4138"
+      },
+      "individuel": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 62,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "64": {
+      "libelle": "Pyrénées-Atlantiques",
+      "collectif": {
+        "reservations": 170,
+        "prixM2": 4804,
+        "prixM2Publie": "4804"
+      },
+      "individuel": {
+        "reservations": 6,
+        "prixM2": 4019,
+        "prixM2Publie": "4019",
+        "prixMoyenLogement": 446833,
+        "prixMoyenLogementPublie": "446833"
+      },
+      "tousLogements": {
+        "reservations": 176,
+        "prixM2": 4753,
+        "prixM2Publie": "4753"
+      }
+    },
+    "65": {
+      "libelle": "Hautes-Pyrénées",
+      "collectif": {
+        "reservations": 64,
+        "prixM2": 5129,
+        "prixM2Publie": "5129"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 64,
+        "prixM2": 5129,
+        "prixM2Publie": "5129"
+      }
+    },
+    "66": {
+      "libelle": "Pyrénées-Orientales",
+      "collectif": {
+        "reservations": 76,
+        "prixM2": 4312,
+        "prixM2Publie": "4312"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 76,
+        "prixM2": 4312,
+        "prixM2Publie": "4312"
+      }
+    },
+    "67": {
+      "libelle": "Bas-Rhin",
+      "collectif": {
+        "reservations": 351,
+        "prixM2": 4449,
+        "prixM2Publie": "4449"
+      },
+      "individuel": {
+        "reservations": 22,
+        "prixM2": 3461,
+        "prixM2Publie": "3461",
+        "prixMoyenLogement": 306657,
+        "prixMoyenLogementPublie": "306657"
+      },
+      "tousLogements": {
+        "reservations": 373,
+        "prixM2": 4358,
+        "prixM2Publie": "4358"
+      }
+    },
+    "68": {
+      "libelle": "Haut-Rhin",
+      "collectif": {
+        "reservations": 175,
+        "prixM2": 4358,
+        "prixM2Publie": "4358"
+      },
+      "individuel": {
+        "reservations": 31,
+        "prixM2": 3005,
+        "prixM2Publie": "3005",
+        "prixMoyenLogement": 261639,
+        "prixMoyenLogementPublie": "261639"
+      },
+      "tousLogements": {
+        "reservations": 206,
+        "prixM2": 4053,
+        "prixM2Publie": "4053"
+      }
+    },
+    "69": {
+      "libelle": "Rhône",
+      "collectif": {
+        "reservations": 511,
+        "prixM2": 4441,
+        "prixM2Publie": "4441"
+      },
+      "individuel": {
+        "reservations": 12,
+        "prixM2": 4892,
+        "prixM2Publie": "4892",
+        "prixMoyenLogement": 494492,
+        "prixMoyenLogementPublie": "494492"
+      },
+      "tousLogements": {
+        "reservations": 523,
+        "prixM2": 4459,
+        "prixM2Publie": "4459"
+      }
+    },
+    "70": {
+      "libelle": "Haute-Saône",
+      "collectif": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      }
+    },
+    "71": {
+      "libelle": "Saône-et-Loire",
+      "collectif": {
+        "reservations": 22,
+        "prixM2": 3290,
+        "prixM2Publie": "3290"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 22,
+        "prixM2": 3290,
+        "prixM2Publie": "3290"
+      }
+    },
+    "72": {
+      "libelle": "Sarthe",
+      "collectif": {
+        "reservations": 30,
+        "prixM2": 3454,
+        "prixM2Publie": "3454"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 30,
+        "prixM2": 3454,
+        "prixM2Publie": "3454"
+      }
+    },
+    "73": {
+      "libelle": "Savoie",
+      "collectif": {
+        "reservations": 215,
+        "prixM2": 7547,
+        "prixM2Publie": "7547"
+      },
+      "individuel": {
+        "reservations": 23,
+        "prixM2": 8630,
+        "prixM2Publie": "8630",
+        "prixMoyenLogement": 894135,
+        "prixMoyenLogementPublie": "894135"
+      },
+      "tousLogements": {
+        "reservations": 238,
+        "prixM2": 7705,
+        "prixM2Publie": "7705"
+      }
+    },
+    "74": {
+      "libelle": "Haute-Savoie",
+      "collectif": {
+        "reservations": 618,
+        "prixM2": 5716,
+        "prixM2Publie": "5716"
+      },
+      "individuel": {
+        "reservations": 23,
+        "prixM2": 4832,
+        "prixM2Publie": "4832",
+        "prixMoyenLogement": 469745,
+        "prixMoyenLogementPublie": "469745"
+      },
+      "tousLogements": {
+        "reservations": 641,
+        "prixM2": 5669,
+        "prixM2Publie": "5669"
+      }
+    },
+    "75": {
+      "libelle": "Paris",
+      "collectif": {
+        "reservations": 38,
+        "prixM2": 15138,
+        "prixM2Publie": "15138"
+      },
+      "individuel": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 39,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "76": {
+      "libelle": "Seine-Maritime",
+      "collectif": {
+        "reservations": 212,
+        "prixM2": 4058,
+        "prixM2Publie": "4058"
+      },
+      "individuel": {
+        "reservations": 19,
+        "prixM2": 2762,
+        "prixM2Publie": "2762",
+        "prixMoyenLogement": 206509,
+        "prixMoyenLogementPublie": "206509"
+      },
+      "tousLogements": {
+        "reservations": 231,
+        "prixM2": 3897,
+        "prixM2Publie": "3897"
+      }
+    },
+    "77": {
+      "libelle": "Seine-et-Marne",
+      "collectif": {
+        "reservations": 352,
+        "prixM2": 4377,
+        "prixM2Publie": "4377"
+      },
+      "individuel": {
+        "reservations": 59,
+        "prixM2": 4156,
+        "prixM2Publie": "4156",
+        "prixMoyenLogement": 256706,
+        "prixMoyenLogementPublie": "256706"
+      },
+      "tousLogements": {
+        "reservations": 411,
+        "prixM2": 4343,
+        "prixM2Publie": "4343"
+      }
+    },
+    "78": {
+      "libelle": "Yvelines",
+      "collectif": {
+        "reservations": 447,
+        "prixM2": 5195,
+        "prixM2Publie": "5195"
+      },
+      "individuel": {
+        "reservations": 67,
+        "prixM2": 4402,
+        "prixM2Publie": "4402",
+        "prixMoyenLogement": 447746,
+        "prixMoyenLogementPublie": "447746"
+      },
+      "tousLogements": {
+        "reservations": 514,
+        "prixM2": 5031,
+        "prixM2Publie": "5031"
+      }
+    },
+    "79": {
+      "libelle": "Deux-Sèvres",
+      "collectif": {
+        "reservations": 27,
+        "prixM2": 4849,
+        "prixM2Publie": "4849"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 27,
+        "prixM2": 4849,
+        "prixM2Publie": "4849"
+      }
+    },
+    "80": {
+      "libelle": "Somme",
+      "collectif": {
+        "reservations": 36,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 36,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "81": {
+      "libelle": "Tarn",
+      "collectif": {
+        "reservations": 24,
+        "prixM2": 4194,
+        "prixM2Publie": "4194"
+      },
+      "individuel": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 25,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "82": {
+      "libelle": "Tarn-et-Garonne",
+      "collectif": {
+        "reservations": 17,
+        "prixM2": 4474,
+        "prixM2Publie": "4474"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 17,
+        "prixM2": 4474,
+        "prixM2Publie": "4474"
+      }
+    },
+    "83": {
+      "libelle": "Var",
+      "collectif": {
+        "reservations": 216,
+        "prixM2": 5683,
+        "prixM2Publie": "5683"
+      },
+      "individuel": {
+        "reservations": 16,
+        "prixM2": 8038,
+        "prixM2Publie": "8038",
+        "prixMoyenLogement": 839230,
+        "prixMoyenLogementPublie": "839230"
+      },
+      "tousLogements": {
+        "reservations": 232,
+        "prixM2": 5947,
+        "prixM2Publie": "5947"
+      }
+    },
+    "84": {
+      "libelle": "Vaucluse",
+      "collectif": {
+        "reservations": 57,
+        "prixM2": 4157,
+        "prixM2Publie": "4157"
+      },
+      "individuel": {
+        "reservations": 4,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 61,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "85": {
+      "libelle": "Vendée",
+      "collectif": {
+        "reservations": 198,
+        "prixM2": 3884,
+        "prixM2Publie": "3884"
+      },
+      "individuel": {
+        "reservations": 13,
+        "prixM2": 3920,
+        "prixM2Publie": "3920",
+        "prixMoyenLogement": 272317,
+        "prixMoyenLogementPublie": "272317"
+      },
+      "tousLogements": {
+        "reservations": 211,
+        "prixM2": 3887,
+        "prixM2Publie": "3887"
+      }
+    },
+    "86": {
+      "libelle": "Vienne",
+      "collectif": {
+        "reservations": 54,
+        "prixM2": 3450,
+        "prixM2Publie": "3450"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 54,
+        "prixM2": 3450,
+        "prixM2Publie": "3450"
+      }
+    },
+    "87": {
+      "libelle": "Haute-Vienne",
+      "collectif": {
+        "reservations": 2,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 3,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "88": {
+      "libelle": "Vosges",
+      "collectif": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "89": {
+      "libelle": "Yonne",
+      "collectif": {
+        "reservations": 44,
+        "prixM2": 3535,
+        "prixM2Publie": "3535"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 44,
+        "prixM2": 3535,
+        "prixM2Publie": "3535"
+      }
+    },
+    "90": {
+      "libelle": "Territoire de Belfort",
+      "collectif": {
+        "reservations": 8,
+        "prixM2": 3099,
+        "prixM2Publie": "3099"
+      },
+      "individuel": {
+        "reservations": 2,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 10,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "91": {
+      "libelle": "Essonne",
+      "collectif": {
+        "reservations": 368,
+        "prixM2": 4303,
+        "prixM2Publie": "4303"
+      },
+      "individuel": {
+        "reservations": 27,
+        "prixM2": 3792,
+        "prixM2Publie": "3792",
+        "prixMoyenLogement": 343916,
+        "prixMoyenLogementPublie": "343916"
+      },
+      "tousLogements": {
+        "reservations": 395,
+        "prixM2": 4251,
+        "prixM2Publie": "4251"
+      }
+    },
+    "92": {
+      "libelle": "Hauts-de-Seine",
+      "collectif": {
+        "reservations": 773,
+        "prixM2": 6738,
+        "prixM2Publie": "6738"
+      },
+      "individuel": {
+        "reservations": 5,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 778,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "93": {
+      "libelle": "Seine-Saint-Denis",
+      "collectif": {
+        "reservations": 723,
+        "prixM2": 4777,
+        "prixM2Publie": "4777"
+      },
+      "individuel": {
+        "reservations": 10,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 733,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "94": {
+      "libelle": "Val-de-Marne",
+      "collectif": {
+        "reservations": 818,
+        "prixM2": 5497,
+        "prixM2Publie": "5497"
+      },
+      "individuel": {
+        "reservations": 5,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 823,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "95": {
+      "libelle": "Val-d'Oise",
+      "collectif": {
+        "reservations": 331,
+        "prixM2": 4532,
+        "prixM2Publie": "4532"
+      },
+      "individuel": {
+        "reservations": 28,
+        "prixM2": 4067,
+        "prixM2Publie": "4067",
+        "prixMoyenLogement": 358076,
+        "prixMoyenLogementPublie": "358076"
+      },
+      "tousLogements": {
+        "reservations": 359,
+        "prixM2": 4477,
+        "prixM2Publie": "4477"
+      }
+    },
+    "01": {
+      "libelle": "Ain",
+      "collectif": {
+        "reservations": 164,
+        "prixM2": 4496,
+        "prixM2Publie": "4496"
+      },
+      "individuel": {
+        "reservations": 17,
+        "prixM2": 3333,
+        "prixM2Publie": "3333",
+        "prixMoyenLogement": 341920,
+        "prixMoyenLogementPublie": "341920"
+      },
+      "tousLogements": {
+        "reservations": 181,
+        "prixM2": 4332,
+        "prixM2Publie": "4332"
+      }
+    },
+    "02": {
+      "libelle": "Aisne",
+      "collectif": {
+        "reservations": 5,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 5,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "2A": {
+      "libelle": "Corse-du-Sud",
+      "collectif": {
+        "reservations": 88,
+        "prixM2": 5507,
+        "prixM2Publie": "5507"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 88,
+        "prixM2": 5507,
+        "prixM2Publie": "5507"
+      }
+    },
+    "2B": {
+      "libelle": "Haute-Corse",
+      "collectif": {
+        "reservations": 61,
+        "prixM2": 4503,
+        "prixM2Publie": "4503"
+      },
+      "individuel": {
+        "reservations": 3,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 64,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "03": {
+      "libelle": "Allier",
+      "collectif": {
+        "reservations": 6,
+        "prixM2": 4296,
+        "prixM2Publie": "4296"
+      },
+      "individuel": {
+        "reservations": 1,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 7,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "04": {
+      "libelle": "Alpes-de-Haute-Provence",
+      "collectif": {
+        "reservations": 8,
+        "prixM2": 3242,
+        "prixM2Publie": "3242"
+      },
+      "individuel": {
+        "reservations": 11,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 19,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "05": {
+      "libelle": "Hautes-Alpes",
+      "tousLogements": {
+        "reservations": 44,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "collectif": {
+        "reservations": 41,
+        "prixM2": 5494,
+        "prixM2Publie": "5494"
+      },
+      "individuel": {
+        "reservations": 3,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      }
+    },
+    "06": {
+      "libelle": "Alpes-Maritimes",
+      "collectif": {
+        "reservations": 298,
+        "prixM2": 7716,
+        "prixM2Publie": "7716"
+      },
+      "individuel": {
+        "reservations": 9,
+        "prixM2": 6669,
+        "prixM2Publie": "6669",
+        "prixMoyenLogement": 629068,
+        "prixMoyenLogementPublie": "629068"
+      },
+      "tousLogements": {
+        "reservations": 307,
+        "prixM2": 7667,
+        "prixM2Publie": "7667"
+      }
+    },
+    "07": {
+      "libelle": "Ardèche",
+      "collectif": {
+        "reservations": 13,
+        "prixM2": 2937,
+        "prixM2Publie": "2937"
+      },
+      "individuel": {
+        "reservations": 2,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 15,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    },
+    "08": {
+      "libelle": "Ardennes",
+      "collectif": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      },
+      "individuel": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "0"
+      },
+      "tousLogements": {
+        "reservations": 0,
+        "prixM2": null,
+        "prixM2Publie": "0"
+      }
+    },
+    "09": {
+      "libelle": "Ariège",
+      "collectif": {
+        "reservations": 2,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      },
+      "individuel": {
+        "reservations": 2,
+        "prixM2": null,
+        "prixM2Publie": "secret",
+        "prixMoyenLogement": null,
+        "prixMoyenLogementPublie": "secret"
+      },
+      "tousLogements": {
+        "reservations": 4,
+        "prixM2": null,
+        "prixM2Publie": "secret"
+      }
+    }
+  }
+}

@@ -16,12 +16,19 @@ export { dateFr, grouper };
 export type ElementDocument =
   | { readonly type: 'paragraphe'; readonly texte: string; readonly ton?: 'normal' | 'discret' | 'italique' | 'fort' }
   | { readonly type: 'puces'; readonly items: readonly string[]; readonly discret?: boolean }
-  | { readonly type: 'tableau'; readonly titre?: string; readonly tete: readonly string[]; readonly lignes: readonly (readonly string[])[]; readonly derniereLigneTotal?: boolean }
+  | {
+    readonly type: 'tableau'; readonly titre?: string; readonly tete: readonly string[]; readonly lignes: readonly (readonly string[])[]; readonly derniereLigneTotal?: boolean;
+    /** BANQUE-FICHE-1 : feu de chaque ligne (couleur de la cellule `colonneFeu`, pastille en PDF) ; absent = rendu inchangé. */
+    readonly feux?: readonly (Feu | null)[]; readonly colonneFeu?: number;
+  }
   | { readonly type: 'encadre'; readonly ton: 'alerte' | 'info'; readonly lignes: readonly string[] }
   /** Visuel du projet : `media` présent = fichier réel du projet (résolu à l'export) ; absent = emplacement prévu. */
   | { readonly type: 'visuel'; readonly id: string; readonly legende: string; readonly media: RefMedia | null };
 
 export interface SectionDocument { readonly titre: string; readonly elements: readonly ElementDocument[] }
+
+/** BANQUE-FICHE-1 : feu d'une ligne de tableau — favorable (vert), vigilance (orange), neutre (gris : non renseigné, déclaré, sans seuil). */
+export type Feu = 'favorable' | 'vigilance' | 'neutre';
 
 export interface DocumentExport {
   /** « Dossier de financement » ou « Brochure commerciale » (propriétés du fichier). */
@@ -37,16 +44,78 @@ export interface DocumentExport {
   readonly nomFichier: string;
   /** COUVERTURE-1 : page de couverture (dossier de financement) ; absente = pas de couverture. */
   readonly couverture?: CouvertureDocument;
+  /**
+   * BANQUE-FORME-1 : légende facultative, rendue EN TÊTE du document (après le titre, avant la 1re section) en PDF et
+   * en Word. Sert à expliquer les marques et sources courtes avant leur premier emploi (« [H] », « calcul Mimmoza »).
+   * Absente = rendu inchangé.
+   */
+  readonly legende?: LegendeDocument;
+  /**
+   * BANQUE-FICHE-1 : fiche de synthèse NON numérotée, rendue sur sa propre page juste après la couverture (avant le titre
+   * du document et la section 1), en PDF et en Word. Absente = rendu inchangé. Hors `sections` (le dossier garde ses 12
+   * sections numérotées) et hors `textesDuDocument` (voir `textesDuDocumentComplet`).
+   */
+  readonly fiche?: SectionDocument;
+  /** BANQUE-FICHE-1 : sommaire court (titres des sections et annexes, sans numéro de page), rendu après la légende. */
+  readonly sommaire?: readonly string[];
 }
+
+/** BANQUE-FORME-1 : légende de lecture (titre court + une ligne par marque ou source abrégée). */
+export interface LegendeDocument { readonly titre: string; readonly lignes: readonly string[] }
 
 /** Image résolue par l'exporteur du navigateur (jamais par les modules purs). */
 export interface ImageResolue { readonly dataUrl: string; readonly format: 'JPEG' | 'PNG'; readonly largeur: number; readonly hauteur: number; readonly octets?: Uint8Array }
 
+/** Forme historique (féminin singulier), gardée pour compatibilité. Pour accorder, utiliser `nonRenseigne()`. */
 export const NON_RENSEIGNE = 'non renseignée';
+
+/**
+ * BANQUE-FORME-1 — « non renseigné » accordé au nom qu'il qualifie. Pure.
+ *   nonRenseigne()          → « non renseignée »  (défaut = NON_RENSEIGNE, compatibilité)
+ *   nonRenseigne('m')       → « non renseigné »   (Chiffre d'affaires, Coût total, Résultat, Nombre de logements…)
+ *   nonRenseigne('f')       → « non renseignée »  (Commune, Parcelle, Zone, Surface, Marge…)
+ *   nonRenseigne('m', 'p')  → « non renseignés »  (Fonds propres, Risques…)
+ *   nonRenseigne('f', 'p')  → « non renseignées » (Typologies, Règles…)
+ */
+export function nonRenseigne(genre: 'm' | 'f' = 'f', nombre: 's' | 'p' = 's'): string {
+  return `non renseigné${genre === 'f' ? 'e' : ''}${nombre === 'p' ? 's' : ''}`;
+}
+export const NON_RENSEIGNE_M = nonRenseigne('m');
+export const NON_RENSEIGNE_F = nonRenseigne('f');
+export const NON_RENSEIGNES_M = nonRenseigne('m', 'p');
+export const NON_RENSEIGNEES_F = nonRenseigne('f', 'p');
+/** Vrai pour toute forme accordée de « non renseigné » (remplace les comparaisons `=== NON_RENSEIGNE`). Pure. */
+export const estNonRenseigne = (v: string | null | undefined): boolean => typeof v === 'string' && /^non renseign[ée]e?s?$/.test(v.trim());
+
+/**
+ * Genre et nombre du PREMIER nom d'un libellé de tableau (« Chiffre d’affaires TTC » → masculin singulier), lus dans
+ * un lexique fermé des libellés du dossier. Mot inconnu → féminin singulier (forme historique, rien n'est deviné). Pure.
+ */
+const GENRES: Readonly<Record<string, readonly ['m' | 'f', 's' | 'p']>> = {
+  chiffre: ['m', 's'], cout: ['m', 's'], resultat: ['m', 's'], nombre: ['m', 's'], prix: ['m', 's'], document: ['m', 's'],
+  programme: ['m', 's'], ratio: ['m', 's'], taux: ['m', 's'], bilan: ['m', 's'], planning: ['m', 's'], seuil: ['m', 's'],
+  montant: ['m', 's'], calendrier: ['m', 's'], foncier: ['m', 's'], terrain: ['m', 's'], permis: ['m', 's'], apport: ['m', 's'],
+  ecart: ['m', 's'], niveaux: ['m', 'p'], // BANQUE-RACCORD-1 : libellés « Écart prix de sortie / marché », « Niveaux »
+  besoin: ['m', 's'], credit: ['m', 's'], ventes: ['f', 'p'], preventes: ['f', 'p'], // BANQUE-RACCORD-1 : plan de financement (autorisation du 08/12, 18 h 20)
+  fonds: ['m', 'p'], risques: ['m', 'p'], postes: ['m', 'p'], frais: ['m', 'p'], honoraires: ['m', 'p'],
+  commune: ['f', 's'], parcelle: ['f', 's'], zone: ['f', 's'], surface: ['f', 's'], marge: ['f', 's'], hauteur: ['f', 's'],
+  emprise: ['f', 's'], reference: ['f', 's'], adresse: ['f', 's'], date: ['f', 's'], duree: ['f', 's'], synthese: ['f', 's'],
+  etude: ['f', 's'], garantie: ['f', 's'], autorisation: ['f', 's'], maitrise: ['f', 's'], tresorerie: ['f', 's'],
+  typologies: ['f', 'p'], regles: ['f', 'p'], hypotheses: ['f', 'p'], sensibilites: ['f', 'p'], references: ['f', 'p'],
+};
+export function nonRenseignePour(libelle: string): string {
+  const mot = libelle.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z]+/)?.[0] ?? '';
+  const g = GENRES[mot];
+  return g ? nonRenseigne(g[0], g[1]) : NON_RENSEIGNE;
+}
 export const eur = (n: number | null | undefined): string => (typeof n === 'number' && Number.isFinite(n) ? `${grouper(n)} €` : NON_RENSEIGNE);
 export const m2 = (n: number | null | undefined, decimales = 0): string => (typeof n === 'number' && Number.isFinite(n) ? `${grouper(n, Number.isInteger(n) ? 0 : decimales || 1)} m²` : NON_RENSEIGNE);
 export const pct = (n: number | null | undefined): string => (typeof n === 'number' && Number.isFinite(n) ? `${grouper(n, Number.isInteger(n) ? 0 : 1)} %` : NON_RENSEIGNE);
 export const nombre = (n: number | null | undefined): string => (typeof n === 'number' && Number.isFinite(n) ? grouper(n, Number.isInteger(n) ? 0 : 2) : NON_RENSEIGNE);
+
+/** BANQUE-FORME-1 : source courte des montants calculés par le moteur de bilan (expliquée dans la légende). */
+export const SOURCE_CALCUL_MIMMOZA = 'calcul Mimmoza';
+const RE_MOTEUR_BILAN = /(?:Bilan promoteur\s*[—–-]\s*)?moteur de bilan Mimmoza(?:\s*,\s*(?:calcul du \d{2}\/\d{2}\/\d{4}|date du calcul non précisée))?|Bilan Mimmoza \(moteur de bilan\)(?:\s*,\s*\d{2}\/\d{2}\/\d{4})?/g;
 
 /**
  * Source lisible par un tiers (banque, acquéreur) : retire les noms de fichiers, de constantes et d'outils internes,
@@ -58,6 +127,9 @@ export function sourceLisible(brut: string | null | undefined): string {
   const h = /^\[H\]\s*/.test(s);
   s = s.replace(/^\[H\]\s*/, '');
   let parDefaut = false;
+  // BANQUE-FORME-1 : « Bilan promoteur — moteur de bilan Mimmoza, calcul du 02/12/2026 » (répété dans la colonne Source)
+  // → source courte et constante « calcul Mimmoza » ; la date du calcul est donnée une fois, dans la légende.
+  s = s.replace(RE_MOTEUR_BILAN, SOURCE_CALCUL_MIMMOZA);
   const avant = s;
   // « défaut du moteur (Page.tsx, CONSTANTE cle (note (imbriquée))) » : la parenthèse entière.
   s = s.replace(/d[ée]faut du moteur\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/gi, () => { parDefaut = true; return ''; });
@@ -92,6 +164,7 @@ export function sansConforme(t: string): string {
 /** Tous les textes d'un document (contrôles des tests, recherche). */
 export function textesDuDocument(d: DocumentExport): string[] {
   const t: string[] = [d.sujet, d.titre, d.sousTitre, ...d.bandeau, d.mention, ...d.manques];
+  if (d.legende) t.push(d.legende.titre, ...d.legende.lignes);
   for (const s of d.sections) {
     t.push(s.titre);
     for (const e of s.elements) {
@@ -105,4 +178,78 @@ export function textesDuDocument(d: DocumentExport): string[] {
   return t;
 }
 
+/**
+ * BANQUE-FICHE-1 : textes du document AVEC la fiche de synthèse et le sommaire (contrôles des tests : mots interdits,
+ * questions ouvertes). `textesDuDocument` reste celui des sections, verrouillé par les tests des lots précédents.
+ */
+export function textesDuDocumentComplet(d: DocumentExport): string[] {
+  const t = textesDuDocument(d);
+  if (d.sommaire) t.push(...d.sommaire);
+  if (d.fiche) t.push(...textesDuDocument({ ...d, bandeau: [], manques: [], legende: undefined, sommaire: undefined, fiche: undefined, sections: [d.fiche] }).slice(4));
+  return t;
+}
+
 export const nomFichierSur = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'projet';
+
+/* ─────────── BANQUE-FORME-1 — défauts de forme génériques (rendus PDF et Word) ─────────── */
+
+/** Lignes de légende des marques et sources courtes ; `dateCalcul` (JJ/MM/AAAA) = date du bilan, si connue. Pure. */
+export function legendeSources(o: { readonly dateCalcul?: string | null; readonly hypotheses?: boolean } = {}): LegendeDocument {
+  const lignes = [
+    ...(o.hypotheses === false ? [] : ['[H] = hypothèse par défaut ou non officielle, à remplacer par une donnée de l’opération.']),
+    `${SOURCE_CALCUL_MIMMOZA} = montant ou surface issu du bilan promoteur calculé par Mimmoza${o.dateCalcul ? ` (calcul du ${o.dateCalcul})` : ' (date du calcul non précisée)'}.`,
+  ];
+  return { titre: 'Lecture du document', lignes };
+}
+
+/** Accord de « somme de » avec le nom qui suit Σ (lexique fermé ; sinon « somme : »). */
+const SOMME_FEMININ = new Set(['section', 'recette', 'ligne', 'valeur']);
+const SOMME_MASCULIN = new Set(['coût', 'cout', 'montant', 'poste', 'encours', 'prix', 'flux']);
+/**
+ * « Σ » n'existe pas dans la police standard des PDF (textePdf le supprimait : « ( lignes ci-dessus) »). Il est écrit
+ * en toutes lettres, AVANT le nettoyage de police, dans les rendus PDF et Word : « (Σ lignes ci-dessus) » →
+ * « (somme des lignes ci-dessus) » ; « Σ section foncier » → « somme de la section foncier » ; « −Σ (flux) » →
+ * « −somme (flux) ». Les autres caractères ne changent pas. Pure, idempotente.
+ */
+export function sansSigma(t: string): string {
+  if (!t.includes('Σ')) return t;
+  return t.replace(/Σ\s*(\(|[\p{L}\p{N}]+)?/gu, (_m, suite: string | undefined) => {
+    if (!suite) return 'somme ';
+    if (suite === '(') return 'somme (';
+    const mot = suite.toLowerCase();
+    if (/(?:s|x)$/.test(mot)) return `somme des ${suite}`;
+    if (SOMME_FEMININ.has(mot)) return `somme de la ${suite}`;
+    if (SOMME_MASCULIN.has(mot)) return `somme du ${suite}`;
+    return `somme : ${suite}`;
+  }).replace(/somme\s+$/, 'somme');
+}
+
+/** Espace insécable (U+00A0 : présente dans la police standard des PDF, jeu WinAnsi, et dans Word). */
+export const INSECABLE = '\u00a0';
+const UNITES = '€|%|m²|m³|m2|ha|km|m(?![\\p{L}²³\\d])';
+const RE_URL = /\b(?:https?:\/\/|www\.)\S+/g;
+/**
+ * Typographie française du RENDU (PDF, Word), sans toucher aux chiffres ni aux identifiants (seules des espaces sont
+ * ajoutées ou rendues insécables ; les adresses web sont laissées telles quelles). Pure, idempotente.
+ *   · espace insécable avant « % » et « € » collés à un nombre : « 2% » → « 2 % », « 0€ » → « 0 € », « 5%/an » → « 5 %/an » ;
+ *   · l'espace entre un nombre et son unité devient insécable : « 1 020 m² », « 4,8 % », « 12 m » ;
+ *   · l'espace des milliers devient insécable : « 1 020 », « 4 208 204 » (jamais de coupure dans un nombre).
+ */
+export function typoRendu(t: string): string {
+  if (!t) return t;
+  const morceaux: string[] = [];
+  let dernier = 0;
+  for (const m of t.matchAll(RE_URL)) { morceaux.push(typoMorceau(t.slice(dernier, m.index)), m[0]); dernier = m.index! + m[0].length; }
+  morceaux.push(typoMorceau(t.slice(dernier)));
+  return morceaux.join('');
+}
+function typoMorceau(t: string): string {
+  // Milliers : groupe de 1 à 3 chiffres (début de nombre) suivi de groupes de 3 séparés par une espace.
+  let r = t.replace(/(?<![\d,.])\d{1,3}(?:[ \u202f\u00a0]\d{3})+(?![\d])/g, (n) => n.replace(/[ \u202f]/g, INSECABLE));
+  // Nombre + unité : espace (ou aucune, pour % et €) → insécable.
+  r = r.replace(new RegExp(`(\\d)[ \\u202f]?(${UNITES})`, 'gu'), (_m, c: string, u: string) => `${c}${INSECABLE}${u}`);
+  return r;
+}
+
+/** Texte d'une cellule ou d'un paragraphe prêt pour le Word : Σ en toutes lettres, puis typographie. Pure. */
+export const texteRendu = (t: string): string => typoRendu(sansSigma(t));

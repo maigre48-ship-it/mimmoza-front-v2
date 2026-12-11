@@ -18,6 +18,7 @@ const BLANC: RGB = [255, 255, 255];
 const PW = 210, PH = 297, M = 18, CW = PW - 2 * M, HAUT = 26, BAS = PH - 20;
 
 /** Texte pour la police standard : textePdf, en GARDANT les espaces insécables (U+00A0, jeu WinAnsi). */
+// eslint-disable-next-line no-control-regex -- sentinelle U+0007 volontaire, remplacée juste après
 export const textePdfBrochure = (s: string): string => textePdf(s.replace(/[\u00a0\u202f]/g, '\u0007')).replace(/\u0007/g, '\u00a0');
 const T = textePdfBrochure;
 

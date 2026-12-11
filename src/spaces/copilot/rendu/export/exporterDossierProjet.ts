@@ -8,8 +8,12 @@ import { resoudreMediaSupabase } from '../medias';
 import { brochureDepuisProjet, modeleBrochure, type ComplementsBrochure } from './brochure';
 import type { DocumentExport, ImageResolue } from './documentExport';
 import { dossierBanqueDepuisProjet } from './dossierBanque';
-import { couvertureDossierBanque, couvertureSansVisuel, ID_IMAGE_COUVERTURE, type CleIllustration } from './couverture';
+import { couvertureAvecOptionsBanque, couvertureDossierBanque, couvertureSansVisuel, ID_IMAGE_COUVERTURE, optionsCouvertureBanque, type CleIllustration } from './couverture';
 import { donneesProjetDepuisConversation, type MessageProjet } from './donneesProjet';
+import { clePiecesConversation, complementsAvecContactDeclare, lirePiecesStockees } from './piecesDeclarees';
+import type { DossierComplet } from './dossierComplet';
+import { clePiecesJointesConversation, etatPiecesJointes, tableDesAnnexes, type PieceJointe, type StockagePiecesJointes } from './piecesJointes';
+import type { OptionsFinancement } from './dossierBanqueFinancement';
 
 export type NatureDocumentProjet = 'dossier_banque' | 'brochure';
 
@@ -20,6 +24,9 @@ function telecharger(blob: Blob, nom: string) {
   document.body.appendChild(a); a.click(); a.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+/** BANQUE-PIECES-1 : stockage du navigateur, null s'il est indisponible (navigation privée stricte, hors navigateur). */
+const stockageNavigateur = (): Storage | null => { try { return typeof window === 'undefined' ? null : window.localStorage; } catch { return null; } };
 
 /** Image du projet → JPEG ou PNG (redessinée sur un canevas si besoin, ex. WebP), avec ses dimensions. */
 async function lireImage(media: RefMedia): Promise<ImageResolue | null> {
@@ -64,21 +71,61 @@ async function imagesDu(d: DocumentExport): Promise<Map<string, ImageResolue>> {
  * compléments saisis par l'utilisateur ; le DocumentExport renvoyé porte la liste des manques pour l'interface.
  */
 /** INTEGRATION-11 : illustration de couverture choisie par l'utilisateur (null = automatique ; sans effet si le projet a un visuel). */
-export interface OptionsExportDossier { readonly illustration?: CleIllustration | null }
+/**
+ * BANQUE-RACCORD-1 (BANQUE-FORME-1 § 6) : `sansIllustration` — dossier banque sans visuel réel : couverture sans
+ * illustration générique. Par défaut : vrai quand l'utilisateur n'a CHOISI aucune illustration (liste « Automatique ») ;
+ * une illustration choisie dans la liste reste imprimée, avec sa mention.
+ */
+export interface OptionsExportDossier { readonly illustration?: CleIllustration | null; readonly sansIllustration?: boolean }
 
-export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[], complements: ComplementsBrochure = {}, options: OptionsExportDossier = {}): Promise<DocumentExport> {
+/**
+ * BANQUE-INTEGRATION-3 (raccord BANQUE-PJ-1 § 6.2) : table des annexes des pièces JOINTES de la conversation, pour qu'elle
+ * figure aussi dans le PDF simple et le Word. Aucune pièce jointe (ou stockage illisible) : null, dossier inchangé.
+ */
+const annexesDesPieces = (pj: readonly PieceJointe[]): OptionsFinancement['annexesJointes'] =>
+  (pj.length ? { table: tableDesAnnexes(pj), nonJointes: etatPiecesJointes(pj).nonJointes } : null);
+
+async function stockagePiecesJointes(stockage?: StockagePiecesJointes): Promise<StockagePiecesJointes> {
+  return stockage ?? (await (await import('./piecesJointesIndexedDb')).stockagePiecesJointesNavigateur()).stockage;
+}
+
+async function piecesJointesListees(messages: readonly MessageProjet[], stockage?: StockagePiecesJointes): Promise<PieceJointe[]> {
+  try { return await (await stockagePiecesJointes(stockage)).lister(clePiecesJointesConversation(messages)); } catch { return []; }
+}
+
+/** BANQUE-PJ-1 : préparation commune (document, images, compléments) de l'export simple et du « Dossier complet ». */
+async function preparerDocument(nature: NatureDocumentProjet, messages: readonly MessageProjet[], complementsSaisis: ComplementsBrochure, options: OptionsExportDossier, annexesJointes: OptionsFinancement['annexesJointes'] = null) {
   const donnees = donneesProjetDepuisConversation(messages);
   const edite = new Date().toISOString().slice(0, 10);
-  let d = nature === 'dossier_banque' ? dossierBanqueDepuisProjet(donnees, edite) : brochureDepuisProjet(donnees, edite, complements);
+  // BANQUE-PIECES-1 : pièces déclarées de CETTE conversation (stockage du navigateur, écrit par « Compléter le dossier
+  // banque ») ; la brochure n'en reprend que le contact, et seulement si elle n'a pas déjà le sien.
+  const pieces = lirePiecesStockees(stockageNavigateur(), clePiecesConversation(messages));
+  const complements = complementsAvecContactDeclare(complementsSaisis, pieces);
+  // BANQUE-INTEGRATION-3 : avec des pièces jointes, la table des annexes entre dans le dossier (option `annexesJointes`) ;
+  // sans pièce jointe, appel inchangé (dossier identique à BANQUE-PIECES-1).
+  let d = nature !== 'dossier_banque' ? brochureDepuisProjet(donnees, edite, complements)
+    : annexesJointes ? dossierBanqueDepuisProjet(donnees, edite, { pieces, dateDemarrage: pieces.dateDemarrage ?? null, annexesJointes })
+    : dossierBanqueDepuisProjet(donnees, edite, { pieces, dateDemarrage: pieces.dateDemarrage ?? null });
   const images = await imagesDu(d);
   // COUVERTURE-1 : visuel réel du projet, sinon (ou s'il est illisible) illustration générique AVEC sa mention.
   if (d.couverture) {
     let c = couvertureDossierBanque(donnees, edite, { adresse: complements.adresse, illustration: options.illustration ?? null });
+    // BANQUE-RACCORD-1 : porteur = société de promotion DÉCLARÉE, à défaut SCCV ; sans visuel réel ni illustration choisie,
+    // couverture sans illustration générique. (`d.couverture` n'existe que pour le dossier banque : brochure inchangée.)
+    if (nature === 'dossier_banque') c = couvertureAvecOptionsBanque(c, optionsCouvertureBanque(pieces, options.illustration, options.sansIllustration));
     let img = c.image.source === 'projet' ? await lireImage(c.image.media) : null;
     if (!img) { c = couvertureSansVisuel(c); img = c.image.source === 'illustration' ? await lireImageUrl(c.image.chemin) : null; }
     if (img) images.set(ID_IMAGE_COUVERTURE, img);
-    d = { ...d, couverture: c };
+    // BANQUE-INTEGRATION-3 (raccord BANQUE-FICHE-1 n° 1) : la couverture reconstruite garde le titre du document
+    // (« Pré-dossier de financement » pour un projet insuffisant), à l'export simple comme au « Dossier complet ».
+    d = { ...d, couverture: { ...c, titre: d.couverture.titre } };
   }
+  return { d, images, donnees, edite, complements, pieces };
+}
+
+export async function exporterDossierProjet(nature: NatureDocumentProjet, format: 'pdf' | 'docx', messages: readonly MessageProjet[], complementsSaisis: ComplementsBrochure = {}, options: OptionsExportDossier = {}): Promise<DocumentExport> {
+  const annexesJointes = nature === 'dossier_banque' ? annexesDesPieces(await piecesJointesListees(messages)) : null;
+  const { d, images, donnees, edite, complements } = await preparerDocument(nature, messages, complementsSaisis, options, annexesJointes);
   if (nature === 'brochure') {
     const m = modeleBrochure(donnees, edite, complements);
     if (format === 'pdf') {
@@ -98,4 +145,27 @@ export async function exporterDossierProjet(nature: NatureDocumentProjet, format
   const [{ construireWordDocument }, { Packer }] = await Promise.all([import('./documentExportWord'), import('docx')]);
   telecharger(await Packer.toBlob(construireWordDocument(d, images)), `${d.nomFichier}.docx`);
   return d;
+}
+
+/**
+ * BANQUE-PJ-1 — « Dossier complet (.zip) » : dossier de financement en PDF terminé par sa table des annexes, table des
+ * annexes en PDF, pièces jointes de CETTE conversation telles quelles (stockage du navigateur) et empreintes SHA-256.
+ * Pas de PDF unique : la fusion demanderait pdf-lib, non installé (décision d'Albé, journal BANQUE-PJ-1). `stockage` :
+ * celui du composant (repli en mémoire compris) ; par défaut, le stockage du navigateur.
+ */
+export async function exporterDossierComplet(messages: readonly MessageProjet[], complementsSaisis: ComplementsBrochure = {}, options: OptionsExportDossier = {}, stockage?: StockagePiecesJointes): Promise<DossierComplet> {
+  const s = await stockagePiecesJointes(stockage);
+  const conversation = clePiecesJointesConversation(messages);
+  const pj = await s.lister(conversation);
+  // La table du dossier est remplacée par assemblerDossierComplet par celle des pièces effectivement remises.
+  const { d, images, edite, donnees, pieces } = await preparerDocument('dossier_banque', messages, complementsSaisis, options, annexesDesPieces(pj));
+  const avecContenu = await Promise.all(pj.map(async (piece) => ({ piece, contenu: await s.lireContenu(conversation, piece.id).catch(() => null) })));
+  // BANQUE-INTEGRATION-3 (raccord BANQUE-TABLEUR-1 § 10) : le classeur Excel part avec le dossier (mêmes données et pièces).
+  const [{ assemblerDossierComplet }, { construireClasseurBilanTresorerie, nomFichierBilanTresorerie }] = await Promise.all([import('./dossierComplet'), import('./bilanTresorerieExcel')]);
+  const { classeur } = construireClasseurBilanTresorerie(donnees, edite, { pieces, dateDemarrage: pieces.dateDemarrage ?? null });
+  const octetsClasseur = new Uint8Array(await classeur.xlsx.writeBuffer() as ArrayBuffer);
+  const r = await assemblerDossierComplet(d, images, avecContenu, edite, new Date(), { classeur: { nom: nomFichierBilanTresorerie(donnees, edite), octets: octetsClasseur } });
+  const copie = new Uint8Array(r.octets.byteLength); copie.set(r.octets);
+  telecharger(new Blob([copie.buffer], { type: 'application/zip' }), r.nomFichier);
+  return r;
 }
