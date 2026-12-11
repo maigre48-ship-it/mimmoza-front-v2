@@ -62,7 +62,8 @@ test('éteint : dépendances rendues TELLES QUELLES (même objet) ; allumé sans
 });
 
 test('allumé : M15 chiffré dans la grille 2026-12-f (14 900 jetons, prix de la grille active) mais « impossible ici » tant que le scénario au devis (L5) manque', async () => {
-  assert.equal(SCENARIO_AU_DEVIS_OUVERT, false, 'lot L5 non fait : M15 ne se vend pas encore dans le chat');
+  // FILM-L5-1 : lot L5 fait ; sans source de scénarios branchée (cas de ce test), M15 reste « impossible ici », même raison.
+  assert.equal(SCENARIO_AU_DEVIS_OUVERT, true, 'lot L5 fait (FILM-L5-1)');
   const s = await executerOutilMissionCarte({ operation: 'devis', modules: ['M07', 'M15'] }, {}, complet(deps({ fond: true }), env()));
   assert.equal(s.status, 'ok');
   const dv = s.data!.devis as Devis;
@@ -85,7 +86,8 @@ test('« impossible ici » : raisons dans l’ordre (tâche de fond, secret, M07
   assert.match(String(raisonFilmImpossible(env(['COPILOT_MISSION_M07']))), /maquette 3D \(M07\), que le film filme, pas encore ouverte/);
   assert.match(String(raisonFilmImpossible(env(['COPILOT_MISSION_MOTEUR_DOSSIER']))), /M07\) impossible ici : service moteur/);
   assert.match(String(raisonFilmImpossible(env(['PROJET_CORE_ACCEPTER_V2']))), /M07\) impossible ici : enregistrement du projet/);
-  assert.equal(raisonFilmImpossible(env()), 'choix du scénario du film au devis pas encore ouvert');
+  assert.equal(raisonFilmImpossible(env()), null);
+  assert.equal(raisonFilmImpossible(env(), { scenarioAuDevis: false }), 'choix du scénario du film au devis pas encore ouvert');
   assert.equal(raisonFilmImpossible(env(), { scenarioAuDevis: true }), null);
   // M07 éteint mais film allumé : M07 aussi « impossible ici » dans la grille du film (jamais vendu sans moteur).
 });
