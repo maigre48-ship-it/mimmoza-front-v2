@@ -21,8 +21,16 @@ update public.billing_catalogue_versions set active = false where active and ver
 update public.billing_catalogue_versions set active = true where version_grille = '2026-12-c' and not active;
 
 do $$
+declare
+  v_synchro boolean := false;
 begin
+  -- PARCOURS-INTEGRATION-7 : journal des synchronisations Stripe (STRIPE-TARIFS-1, migration à décider) : clé étrangère
+  -- « on delete restrict » vers les versions ; lu seulement si la table existe.
+  if to_regclass('public.billing_stripe_synchro') is not null then
+    execute 'select exists (select 1 from public.billing_stripe_synchro where version_grille = ''2026-12-h'')' into v_synchro;
+  end if;
   if exists (select 1 from public.billing_catalogue_versions where version_grille = '2026-12-h')
+     and not v_synchro
      and not exists (select 1 from public.agent_mission_modules where version_grille = '2026-12-h')
      and not exists (select 1 from public.credit_packs where version_grille = '2026-12-h')
      -- PARCOURS-INTEGRATION-7 : journal de l'administration (TARIFS-ADMIN) : clé étrangère « on delete restrict ».
