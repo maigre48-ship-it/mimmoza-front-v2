@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   CODES_MODULES, GRILLE_2026_12_D_ACTIVE, MODULES_MISSION, PACKS_MISSION, SEUIL_PAIEMENT_DIRECT_EUR, VERSION_GRILLE,
-  empreinteCatalogue, fnv1a, grilleActive, jetonsDepuisEur, jsonCanonique, lignesCatalogue, sommeModulesPackHT,
+  empreinteCatalogue, fnv1a, jetonsDepuisEur, jsonCanonique, sommeModulesPackHT,
   type GrilleMission,
 } from './catalogue.ts';
 import { DEBUT_BLOC, FIN_BLOC, catalogueEnSql } from './catalogue-sql.ts';
@@ -21,6 +21,7 @@ import { calculerDevisMission, type ChoixModule } from './mission.ts';
 const racine = fileURLToPath(new URL('../../../../', import.meta.url));
 const lire = (c: string) => readFileSync(racine + c, 'utf8');
 const MIGRATION_B = 'supabase/migrations_a_decider/20261207120000_mc3_grille_2026_12_b.sql';
+const MIGRATION_C = 'supabase/migrations_a_decider/20261211150000_grille_2026_12_c_film_149.sql';
 const MIGRATION_D = 'supabase/migrations_a_decider/20261210120000_offre_grille_2026_12_d.sql';
 const RETOUR_D = 'supabase/migrations_a_decider/20261210120000_offre_grille_2026_12_d_rollback.sql';
 const OPTIONS: readonly OptionM07[] = ['A', 'B'];
@@ -40,16 +41,18 @@ const selectionDuPack = (codes: readonly { code: string; quantite: number }[], a
 
 // ── Grille active : INCHANGÉE ────────────────────────────────────────────────
 
-test('grille active INCHANGÉE : 2026-12-d inactive ; égalité stricte avec 2026-12-b (objets, lignes, empreinte, SQL)', () => {
+// DÉCISION ALBÉ 11/12 : film 149 € (PARCOURS-INTEGRATION-7) — la grille active est désormais la grille de PRODUCTION
+// 2026-12-c (main, film 149 €, appliquée le 11/12) et non plus 2026-12-b : ce contrôle vérifie qu'elle est inchangée.
+test('grille active INCHANGÉE : 2026-12-d inactive ; grille de production 2026-12-c (film 149 €) à l’identique (empreinte, SQL)', () => {
   assert.equal(GRILLE_2026_12_D_ACTIVE, false);
-  assert.equal(VERSION_GRILLE, '2026-12-b');
-  assert.equal(empreinteCatalogue(), '99a1fa79', 'empreinte de 2026-12-b avant OFFRE-GRILLE-1 (d1affe6c)');
-  assert.ok(lire(MIGRATION_B).includes(`values ('2026-12-b', '99a1fa79', 0.1)`), 'même empreinte que la migration 2026-12-b');
-  assert.deepStrictEqual(grilleActive(), grilleB());
-  assert.deepStrictEqual(lignesCatalogue(), lignesCatalogue(grilleB()));
-  assert.equal(catalogueEnSql(), catalogueEnSql(grilleB()));
+  assert.equal(VERSION_GRILLE, '2026-12-c');
+  assert.equal(empreinteCatalogue(), 'a52c885a', 'empreinte de la grille de production 2026-12-c');
+  assert.ok(lire(MIGRATION_B).includes(`values ('2026-12-b', '99a1fa79', 0.1)`), 'migration 2026-12-b inchangée');
+  const sqlC = lire(MIGRATION_C);
+  assert.ok(sqlC.includes(`values ('2026-12-c', 'a52c885a', 0.1)`), 'même empreinte que la migration 2026-12-c appliquée');
+  assert.equal(catalogueEnSql(), sqlC.slice(sqlC.indexOf(DEBUT_BLOC), sqlC.indexOf(FIN_BLOC) + FIN_BLOC.length));
   assert.deepEqual(PACKS_MISSION.map((p) => [p.code, p.prixHT, p.statutOffre]), [
-    ['express', 29, 'disponible'], ['faisabilite', 119, 'disponible'], ['dossier_banque', 479, 'bientot'], ['commercialisation', 3390, 'bientot'],
+    ['express', 29, 'disponible'], ['faisabilite', 119, 'disponible'], ['dossier_banque', 479, 'bientot'], ['commercialisation', 2129, 'bientot'],
   ]);
   assert.deepEqual(MODULES_MISSION.filter((m) => m.statutOffre === 'disponible').map((m) => m.code), ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M17', 'M18']);
 });
@@ -68,23 +71,29 @@ test('devis existants IDENTIQUES : 26 devis (21 modules seuls + packs + vues/fil
   const d1 = sels.map((s) => calculerDevisMission(s, { maintenant: T }));
   const d2 = sels.map((s) => calculerDevisMission(s, { maintenant: T, catalogue: tout }));
   assert.equal(sels.length, 26);
-  assert.equal(fnv1a(jsonCanonique(d1)), '1e17fc2f');
-  assert.equal(fnv1a(jsonCanonique(d2)), '056b8fd4');
+  // DÉCISION ALBÉ 11/12 : film 149 € — batterie mesurée sur main (b82db0de, production) : 0bc140c9 / 346d7a87 ; la branche
+  // donne les mêmes (avant, sur 2026-12-b : 1e17fc2f / 056b8fd4).
+  assert.equal(fnv1a(jsonCanonique(d1)), '0bc140c9');
+  assert.equal(fnv1a(jsonCanonique(d2)), '346d7a87');
 });
 
 // ── Grille candidate 2026-12-d ───────────────────────────────────────────────
+// DÉCISION ALBÉ 11/12 : film 149 € — 2026-12-d (remplacée par 2026-12-h, jamais appliquée) reste mesurée sur SA base,
+// 2026-12-b FIGÉE (actes de 2026-12-b, sans abonnements ni paramètres) : mêmes contrôles, empreintes et bloc SQL qu'avant.
+const BASE = grilleB();
+const grilleDB = (o: OptionM07): GrilleMission => ({ ...grilleD(BASE, o), actes: BASE.actes, abonnements: [], parametres: [] });
 
 test('2026-12-d option A : seuls les packs changent (Dossier banque corrigé + 4 packs) ; aucun module, aucun statut', () => {
-  const g = grilleD(grilleActive(), 'A');
+  const g = grilleDB('A');
   assert.equal(OPTION_M07_D, 'A');
   assert.equal(g.version, VERSION_GRILLE_D);
-  assert.deepStrictEqual(g.modules, [...MODULES_MISSION]);
-  g.modules.forEach((m, i) => assert.equal(m, MODULES_MISSION[i], `${m.code} : même objet`));
+  assert.deepStrictEqual(g.modules, [...BASE.modules]);
+  g.modules.forEach((m, i) => assert.equal(m, BASE.modules[i], `${m.code} : même objet`));
   for (const code of ['express', 'faisabilite', 'commercialisation']) {
-    assert.equal(g.packs.find((p) => p.code === code), PACKS_MISSION.find((p) => p.code === code), `${code} : même objet`);
+    assert.equal(g.packs.find((p) => p.code === code), BASE.packs.find((p) => p.code === code), `${code} : même objet`);
   }
   const db = g.packs.find((p) => p.code === 'dossier_banque')!;
-  const dbA = PACKS_MISSION.find((p) => p.code === 'dossier_banque')!;
+  const dbA = BASE.packs.find((p) => p.code === 'dossier_banque')!;
   assert.deepEqual({ ...db, modules: dbA.modules, prixHT: dbA.prixHT }, dbA, 'Dossier banque : seuls composition et prix changent');
   assert.deepEqual(db.modules, dbA.modules.filter((l) => l.code !== 'M17'), 'M17 (inclus, 0 €) retiré, rien d’autre');
   assert.equal(db.statutOffre, 'bientot');
@@ -103,20 +112,20 @@ test('2026-12-d option A : seuls les packs changent (Dossier banque corrigé + 4
 });
 
 test('2026-12-d option B : M07 forfait « Dossier projet » 390 €, M08 / M09 / M12b inclus ; rien d’autre ; pas de pack dossier_projet', () => {
-  const g = grilleD(grilleActive(), 'B');
-  const changes = g.modules.filter((m, i) => JSON.stringify(m) !== JSON.stringify(MODULES_MISSION[i])).map((m) => m.code);
+  const g = grilleDB('B');
+  const changes = g.modules.filter((m, i) => JSON.stringify(m) !== JSON.stringify(BASE.modules[i])).map((m) => m.code);
   assert.deepEqual(changes, ['M07', 'M08', 'M09', 'M12b']);
   const m07 = g.modules.find((m) => m.code === 'M07')!;
-  const a07 = MODULES_MISSION.find((m) => m.code === 'M07')!;
+  const a07 = BASE.modules.find((m) => m.code === 'M07')!;
   assert.deepEqual({ ...m07, prixHT: a07.prixHT, libelle: a07.libelle, mentionProfessionnel: a07.mentionProfessionnel }, a07);
   assert.equal(m07.prixHT, 390);
   assert.equal(m07.libelle, LIBELLE_M07_DOSSIER_PROJET);
   for (const c of INCLUS_DANS_M07_OPTION_B) {
     const m = g.modules.find((x) => x.code === c)!;
-    assert.deepEqual({ ...m, prixHT: MODULES_MISSION.find((x) => x.code === c)!.prixHT }, MODULES_MISSION.find((x) => x.code === c));
+    assert.deepEqual({ ...m, prixHT: BASE.modules.find((x) => x.code === c)!.prixHT }, BASE.modules.find((x) => x.code === c));
     assert.equal(m.prixHT, 0);
   }
-  for (const [i, m] of g.modules.entries()) assert.equal(m.statutOffre, MODULES_MISSION[i].statutOffre, `${m.code} : statut inchangé`);
+  for (const [i, m] of g.modules.entries()) assert.equal(m.statutOffre, BASE.modules[i].statutOffre, `${m.code} : statut inchangé`);
   assert.deepEqual(g.packs.map((p) => [p.code, p.prixHT]), [
     ['express', 29], ['faisabilite', 119], ['dossier_banque', 629], ['commercialisation', 3390],
     ['dossier_etude', 699], ['dossier_complet', 2290], ['dossier_complet_lancement', 3690],
@@ -126,7 +135,7 @@ test('2026-12-d option B : M07 forfait « Dossier projet » 390 €, M08 / M09 /
 
 test('chaque pack est MOINS CHER que la somme de ses modules, sans module inclus (0 €), dans les deux options', () => {
   for (const o of OPTIONS) {
-    const g = grilleD(grilleActive(), o);
+    const g = grilleDB(o);
     for (const p of g.packs) {
       assert.ok(p.prixHT < sommeModulesPackHT(p, g.modules), `${o} ${p.code} : ${p.prixHT} € ≥ ${sommeModulesPackHT(p, g.modules)} €`);
       if (p.code === 'commercialisation') continue; // non touché : contient M18 (0 €), décision D-OG-6
@@ -134,14 +143,14 @@ test('chaque pack est MOINS CHER que la somme de ses modules, sans module inclus
     }
   }
   // Sommes attendues (option A) : 1 001 / 2 932 / 4 422 / 456 / 496 €.
-  const gA = grilleD(grilleActive(), 'A');
+  const gA = grilleDB('A');
   const somme = (c: string) => sommeModulesPackHT(gA.packs.find((p) => p.code === c)!, gA.modules);
   assert.deepEqual(['dossier_etude', 'dossier_complet', 'dossier_complet_lancement', 'dossier_banque', 'dossier_projet'].map(somme), [1001, 2932, 4422, 456, 496]);
 });
 
 test('le devis CHOISIT bien chaque pack quand sa composition est commandée (tout ouvert), dans les deux options', () => {
   for (const o of OPTIONS) {
-    const g = grilleD(grilleActive(), o);
+    const g = grilleDB(o);
     const cat = toutDisponible(g);
     for (const p of g.packs) {
       if (p.code === 'commercialisation') continue; // contient M18 inclus : ne peut pas s'appliquer (D-OG-6)
@@ -155,7 +164,7 @@ test('le devis CHOISIT bien chaque pack quand sa composition est commandée (tou
     }
   }
   // Le « dossier complet » commandé : exactement le prix du pack (M17 / M18 inclus, aucun module hors pack payant).
-  const cat = toutDisponible(grilleD(grilleActive(), 'A'));
+  const cat = toutDisponible(grilleDB('A'));
   const calculs = ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M08', 'M09', 'M10', 'M11', 'M12a', 'M12b', 'M13', 'M13b', 'M17', 'M18'].map((code) => ({ code }));
   const p2 = calculerDevisMission([...calculs, { code: 'M14', quantite: 5 }, { code: 'M15' }], { maintenant: T, catalogue: cat });
   assert.equal(p2.total_jetons, 22900);
@@ -166,7 +175,7 @@ test('le devis CHOISIT bien chaque pack quand sa composition est commandée (tou
 });
 
 test('grille candidate FERMÉE telle quelle : les nouveaux packs ne s’appliquent pas (modules « bientôt »)', () => {
-  const g = grilleD(grilleActive(), 'A');
+  const g = grilleDB('A');
   const d = calculerDevisMission([{ code: 'M14', quantite: 5 }, { code: 'M15' }], { maintenant: T, catalogue: { ...g } });
   assert.deepEqual(d.packs_appliques, []);
   assert.equal(d.total_jetons, 0);
@@ -178,7 +187,7 @@ test('grille candidate FERMÉE telle quelle : les nouveaux packs ne s’applique
 
 test('idempotence : 2026-12-d appliquée à elle-même ne change rien (vrai aussi après activation)', () => {
   for (const o of OPTIONS) {
-    const g = grilleD(grilleActive(), o);
+    const g = grilleD(BASE, o);
     assert.deepStrictEqual(grilleD(g, o), g);
   }
   assert.deepEqual([...CODES_PACKS_MISSION_D], ['dossier_etude', 'dossier_complet', 'dossier_complet_lancement', 'dossier_projet']);
@@ -191,7 +200,7 @@ test('paiement direct OBLIGATOIRE au-delà de 500 € : même seuil que le catal
   assert.equal(modePaiementD(500), 'jetons');
   assert.equal(modePaiementD(500.1), 'paiement_direct');
   assert.equal(modePaiementD(2290), 'paiement_direct');
-  const cat = toutDisponible(grilleD(grilleActive(), 'A'));
+  const cat = toutDisponible(grilleDB('A'));
   for (const sel of [[{ code: 'M15' }], [{ code: 'M13' }], [{ code: 'M17' }], [{ code: 'M14', quantite: 5 }]] as ChoixModule[][]) {
     const d = calculerDevisMission(sel, { maintenant: T, catalogue: cat });
     assert.equal(modePaiementD(d.total_eur) === 'paiement_direct', d.paiement_direct_conseille, JSON.stringify(sel));
@@ -203,7 +212,7 @@ test('migration 2026-12-d (à décider, NON appliquée) : bloc généré à l’
   const debut = sql.indexOf(DEBUT_BLOC);
   const fin = sql.indexOf(FIN_BLOC);
   assert.ok(debut >= 0 && fin > debut);
-  assert.equal(sql.slice(debut, fin + FIN_BLOC.length), catalogueEnSql(grilleD(grilleActive(), 'A')));
+  assert.equal(sql.slice(debut, fin + FIN_BLOC.length), catalogueEnSql(grilleDB('A')));
   assert.ok(sql.includes(`values ('2026-12-d', 'abdc6cd8', 0.1)`));
   assert.ok(sql.includes(`set active = true where version_grille = '2026-12-d'`));
   assert.ok(!existsSync(racine + 'supabase/migrations/20261210120000_offre_grille_2026_12_d.sql'), 'hors supabase/migrations');

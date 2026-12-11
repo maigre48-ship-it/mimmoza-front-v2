@@ -8,12 +8,12 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  CODES_MODULES, GRILLE_2026_12_D_ACTIVE, GRILLE_2026_12_H_ACTIVE, MODULES_MISSION, MODULES_MISSION_2026_12_B,
-  PACKS_MISSION, PACKS_MISSION_2026_12_B, VERSION_GRILLE, empreinteCatalogue, fnv1a, grilleActive, grilleH,
+  ABONNEMENTS_2026_12_C, ACTES_2026_12_B, ACTES_2026_12_C, CODES_MODULES, GRILLE_2026_12_D_ACTIVE, GRILLE_2026_12_H_ACTIVE,
+  MODULES_MISSION, MODULES_MISSION_2026_12_C, PACKS_MISSION, PACKS_MISSION_2026_12_B, PACKS_MISSION_2026_12_C,
+  PARAMETRES_2026_12_C, VERSION_GRILLE, empreinteCatalogue, fnv1a, grilleActive, grilleH,
   grilleUniqueActive, jetonsDepuisEur, jsonCanonique, lignesCatalogue, sommeModulesPackHT, type GrilleMission,
 } from './catalogue.ts';
 import { DEBUT_BLOC, FIN_BLOC, catalogueEnSql } from './catalogue-sql.ts';
-import { grilleB } from './grille-2026-12-b.ts';
 import { grilleD } from './grille-2026-12-d.ts';
 import { LIBELLE_M07_H, MENTION_PROFESSIONNEL_AJOUTEE_H, OPTIONS_GRILLE_H, PRIX_M15_H, PRIX_PACKS_FILM_149_H, VERSION_GRILLE_H, construireGrilleH, modulesGrilleH } from './grille-2026-12-h.ts';
 import { LIBELLE_M07_MOTEUR, empreinteGrilleM07, grilleM07 } from './grille-m07.ts';
@@ -24,8 +24,11 @@ const ici = fileURLToPath(new URL('.', import.meta.url));
 const shared = fileURLToPath(new URL('../', import.meta.url));
 const racine = fileURLToPath(new URL('../../../../', import.meta.url));
 const lire = (c: string) => readFileSync(racine + c, 'utf8');
-const MIGRATION_H = 'supabase/migrations_a_decider/20261211120000_grille_unique_2026_12_h.sql';
-const RETOUR_H = 'supabase/migrations_a_decider/20261211120000_grille_unique_2026_12_h_rollback.sql';
+// PARCOURS-INTEGRATION-7 : migration renommée 20261211120000 → 20261211160000 (horodatage pris par
+// 20261211120000_maquettes_bucket.sql de main ; h passe après la grille c de production).
+const MIGRATION_H = 'supabase/migrations_a_decider/20261211160000_grille_unique_2026_12_h.sql';
+const RETOUR_H = 'supabase/migrations_a_decider/20261211160000_grille_unique_2026_12_h_rollback.sql';
+const MIGRATION_C = 'supabase/migrations_a_decider/20261211150000_grille_2026_12_c_film_149.sql';
 const MIGRATION_D = 'supabase/migrations_a_decider/20261210120000_offre_grille_2026_12_d.sql';
 const T = Date.UTC(2026, 11, 11, 12);
 const LIGNE_ACTIVATION = 'export const GRILLE_2026_12_H_ACTIVE = false as boolean;';
@@ -39,7 +42,15 @@ const SEL_F = [['M15'], ['M07', 'M15'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07
 // chaînes remises : PARCOURS-INTEGRATION-7-journal.md).
 const FIGE = { c: { empreinte: 'dc82fd67', devis: 'ad0ca1fb', totaux: [1260, 1560, 1680, 1260, 1680] }, f: { empreinte: '0dbc9c63', devis: 'b7e4f644', totaux: [16160, 16160, 16460, 16580] } };
 // DÉCISION ALBÉ 11/12 (18 h 30, GRILLE-FILM-149) : film à 149 € ; P2, P3 et Commercialisation recalculés → a9921d1e.
-const EMPREINTE_H = 'a9921d1e'; // DÉCISION ALBÉ 11/12 (D-GU-3) : 55c054db → 934e55fe (M07) → dee883f6 (mention « professionnel » partout)
+// DÉCISION ALBÉ 11/12 : film 149 € — PARCOURS-INTEGRATION-7 : h refondée sur la grille de production 2026-12-c (actes de
+// production, abonnements et paramètres) → 50943552.
+const EMPREINTE_H = '50943552'; // DÉCISION ALBÉ 11/12 (D-GU-3) : 55c054db → 934e55fe (M07) → dee883f6 (mention « professionnel » partout) → a9921d1e (film 149 €)
+/** PARCOURS-INTEGRATION-7 : la grille de PRODUCTION 2026-12-c, figée (copies du code) : la base de 2026-12-h. */
+const PROD_C: GrilleMission = {
+  version: '2026-12-c', modules: MODULES_MISSION_2026_12_C, packs: PACKS_MISSION_2026_12_C,
+  actes: ACTES_2026_12_C, abonnements: ABONNEMENTS_2026_12_C, parametres: PARAMETRES_2026_12_C,
+};
+const blocDe = (sql: string) => sql.slice(sql.indexOf(DEBUT_BLOC), sql.indexOf(FIN_BLOC) + FIN_BLOC.length);
 /** Grille « images » 2026-12-g d'IMAGES-MISSION-1 (67afee1c), mesurée sur sa branche ; figée = même empreinte. */
 const EMPREINTE_IMAGES_G = 'b64a6d32';
 
@@ -76,15 +87,17 @@ async function copieActivee() {
 
 // ── 1. Grille active : STRICTEMENT identique ─────────────────────────────────
 
-test('grille active STRICTEMENT identique : 2026-12-h inactive, 2026-12-b mêmes objets, empreinte 99a1fa79, même SQL', () => {
+// DÉCISION ALBÉ 11/12 : film 149 € (PARCOURS-INTEGRATION-7) — la grille active est la grille de PRODUCTION 2026-12-c (main).
+test('grille active STRICTEMENT identique : 2026-12-h inactive, grille de production 2026-12-c (a52c885a), même SQL que sa migration', () => {
   assert.equal(GRILLE_2026_12_H_ACTIVE, false);
   assert.equal(GRILLE_2026_12_D_ACTIVE, false);
-  assert.equal(VERSION_GRILLE, '2026-12-b');
-  assert.equal(empreinteCatalogue(), '99a1fa79');
-  assert.equal(MODULES_MISSION, MODULES_MISSION_2026_12_B, 'même objet');
-  assert.equal(PACKS_MISSION, PACKS_MISSION_2026_12_B, 'même objet');
-  assert.deepStrictEqual(grilleActive(), grilleB());
-  assert.equal(catalogueEnSql(), catalogueEnSql(grilleB()));
+  assert.equal(VERSION_GRILLE, '2026-12-c');
+  assert.equal(empreinteCatalogue(), 'a52c885a');
+  assert.deepStrictEqual(MODULES_MISSION, MODULES_MISSION_2026_12_C, 'copie figée = valeurs du code');
+  assert.deepStrictEqual(PACKS_MISSION, PACKS_MISSION_2026_12_C, 'copie figée = valeurs du code');
+  assert.notEqual(MODULES_MISSION[0], MODULES_MISSION_2026_12_C[0], 'jamais le même objet : l’administration modifie la grille active en place');
+  assert.equal(empreinteCatalogue(PROD_C), 'a52c885a');
+  assert.equal(catalogueEnSql(), blocDe(lire(MIGRATION_C)), 'bloc de la migration 2026-12-c appliquée');
   assert.equal(grilleUniqueActive(), undefined, 'aucun nouveau devis dans 2026-12-h');
   assert.deepEqual(MODULES_MISSION.filter((m) => m.statutOffre === 'disponible').map((m) => m.code), ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M17', 'M18']);
   assert.ok(!(GRILLE_2026_12_D_ACTIVE && GRILLE_2026_12_H_ACTIVE), 'jamais les deux');
@@ -92,7 +105,7 @@ test('grille active STRICTEMENT identique : 2026-12-h inactive, 2026-12-b mêmes
 
 // ── 2. Devis existants : identiques ──────────────────────────────────────────
 
-test('devis existants IDENTIQUES : 26 devis de la grille active (1e17fc2f / 056b8fd4) et devis 2026-12-c / 2026-12-f', async () => {
+test('devis existants IDENTIQUES : 26 devis de la grille active (0bc140c9 / 346d7a87, = main) et devis 2026-12-c-m07 / 2026-12-f', async () => {
   const sels: ChoixModule[][] = [
     ...CODES_MODULES.map((c) => [{ code: c }]),
     ['M01', 'M03', 'M04'].map((code) => ({ code })),
@@ -103,8 +116,10 @@ test('devis existants IDENTIQUES : 26 devis de la grille active (1e17fc2f / 056b
   ];
   const tout = { modules: MODULES_MISSION.map((m) => ({ ...m, statutOffre: 'disponible' as const })), packs: PACKS_MISSION.map((p) => ({ ...p, statutOffre: 'disponible' as const })) };
   const T26 = Date.UTC(2026, 11, 10, 12); // horloge de la batterie d'OFFRE-GRILLE-1
-  assert.equal(fnv1a(jsonCanonique(sels.map((s) => calculerDevisMission(s, { maintenant: T26 })))), '1e17fc2f');
-  assert.equal(fnv1a(jsonCanonique(sels.map((s) => calculerDevisMission(s, { maintenant: T26, catalogue: tout })))), '056b8fd4');
+  // DÉCISION ALBÉ 11/12 : film 149 € — batterie mesurée sur main (b82db0de, production) : 0bc140c9 / 346d7a87 (avant, sur
+  // 2026-12-b : 1e17fc2f / 056b8fd4).
+  assert.equal(fnv1a(jsonCanonique(sels.map((s) => calculerDevisMission(s, { maintenant: T26 })))), '0bc140c9');
+  assert.equal(fnv1a(jsonCanonique(sels.map((s) => calculerDevisMission(s, { maintenant: T26, catalogue: tout })))), '346d7a87');
   const { devisDeSelection } = await import('../mission-carte/configurateur.ts');
   const dc = SEL_C.map((s) => devisDeSelection(s, { maintenant: T, grille: grilleM07() }));
   const df = SEL_F.map((s) => devisDeSelection(s, { maintenant: T, grille: grilleFilm() }));
@@ -136,7 +151,7 @@ test('2026-12-c et 2026-12-f FIGÉES : construites sur 2026-12-b écrite en dur,
 
 test('2026-12-h = 2026-12-d option A + Commercialisation sans M18 + M07, M14 et M15 « disponible » ; aucun prix de module ne change', () => {
   const g = grilleH();
-  const b = grilleB();
+  const b = PROD_C; // DÉCISION ALBÉ 11/12 : film 149 € — base : la grille de production 2026-12-c (et non plus 2026-12-b)
   assert.equal(g.version, VERSION_GRILLE_H);
   assert.equal(g.version, '2026-12-h');
   assert.match(g.version, /^[0-9]{4}-[0-9]{2}-[a-z]$/);
@@ -146,16 +161,16 @@ test('2026-12-h = 2026-12-d option A + Commercialisation sans M18 + M07, M14 et 
   // tous les modules qui ne la portaient pas dans 2026-12-b ; M07, M14, M15 changent aussi de statut.
   assert.deepEqual(MENTION_PROFESSIONNEL_AJOUTEE_H, ['M01', 'M02', 'M04', 'M05', 'M07', 'M13', 'M13b', 'M14', 'M15', 'M16', 'M18']);
   assert.deepEqual(changes, ['M01', 'M02', 'M04', 'M05', 'M07', 'M13', 'M13b', 'M14', 'M15', 'M16', 'M18']);
-  assert.deepEqual(b.modules.filter((m) => !m.mentionProfessionnel).map((m) => m.code), [...MENTION_PROFESSIONNEL_AJOUTEE_H], 'exactement les modules sans mention dans 2026-12-b');
+  assert.deepEqual(b.modules.filter((m) => !m.mentionProfessionnel).map((m) => m.code), [...MENTION_PROFESSIONNEL_AJOUTEE_H], 'exactement les modules sans mention dans 2026-12-c');
   for (const [i, m] of g.modules.entries()) {
     const a = b.modules[i];
     assert.equal(m.mentionProfessionnel, true, `${m.code} : D-GU-3 partout`);
     if (m.code === 'M15') {
-      // DÉCISION ALBÉ 11/12 (18 h 30) : film à 149 € HT = 1 490 jetons (au lieu de 1 490 € = 14 900 jetons).
-      assert.equal(a.prixHT, 1490);
+      // DÉCISION ALBÉ 11/12 (18 h 30) : film à 149 € HT = 1 490 jetons, prix de la production (2026-12-c) : inchangé.
+      assert.equal(a.prixHT, 149);
       assert.equal(m.prixHT, 149);
       assert.equal(PRIX_M15_H, 149);
-      assert.deepEqual({ ...m, prixHT: a.prixHT, statutOffre: a.statutOffre, mentionProfessionnel: a.mentionProfessionnel }, a, 'M15 : seuls le prix, le statut et la mention changent');
+      assert.deepEqual({ ...m, statutOffre: a.statutOffre, mentionProfessionnel: a.mentionProfessionnel }, a, 'M15 : seuls le statut et la mention changent');
       assert.equal(m.statutOffre, 'disponible');
     } else if (m.code === 'M07' || m.code === 'M14') {
       assert.deepEqual({ ...m, statutOffre: a.statutOffre, mentionProfessionnel: a.mentionProfessionnel }, a, `${m.code} : seuls le statut et la mention changent (libellé de M07 identique à 2026-12-b)`);
@@ -182,13 +197,26 @@ test('2026-12-h = 2026-12-d option A + Commercialisation sans M18 + M07, M14 et 
     ['commercialisation', 2129, 21290, 'bientot'], ['dossier_etude', 790, 7900, 'bientot'], ['dossier_complet', 1249, 12490, 'bientot'],
     ['dossier_complet_lancement', 2399, 23990, 'bientot'], ['dossier_projet', 390, 3900, 'bientot'],
   ]);
+  // DÉCISION ALBÉ 11/12 : film 149 € — mêmes prix que la production pour TOUTES les lignes hors packs de mission (M15,
+  // actes du film, abonnements et paramètres compris) ; mêmes lignes, plus les 4 nouveaux packs.
   const lb = lignesCatalogue(b), lg = lignesCatalogue(g);
-  for (const [i, l] of lg.entries()) if (l.genre !== 'pack_mission' && l.code !== 'M15') {
-    assert.equal(l.prix_ht_eur, lb[i].prix_ht_eur, l.code);
-    assert.equal(l.prix_jetons, lb[i].prix_jetons, l.code);
+  const cle = (l: { genre: string; code: string }) => `${l.genre}:${l.code}`;
+  const parCle = new Map(lb.map((l) => [cle(l), l]));
+  assert.deepEqual(lg.filter((l) => !parCle.has(cle(l))).map(cle), ['pack_mission:dossier_etude', 'pack_mission:dossier_complet', 'pack_mission:dossier_complet_lancement', 'pack_mission:dossier_projet']);
+  assert.equal(lg.length, lb.length + 4);
+  for (const l of lg) if (l.genre !== 'pack_mission') {
+    assert.equal(l.prix_ht_eur, parCle.get(cle(l))!.prix_ht_eur, l.code);
+    assert.equal(l.prix_jetons, parCle.get(cle(l))!.prix_jetons, l.code);
+    if (l.genre !== 'module_mission') assert.deepStrictEqual(l, parCle.get(cle(l)), `${l.code} : ligne identique à la production`);
+  }
+  for (const [c, e] of [['film_60s', 149], ['film_sup', 99], ['pack_lancement', 2049]] as const) {
+    assert.equal(lg.find((l) => l.genre === 'acte_euros' && l.code === c)!.prix_ht_eur, e, `${c} : prix de production`);
   }
   assert.equal(empreinteCatalogue(g), EMPREINTE_H);
-  assert.deepStrictEqual(construireGrilleH(g.modules, g.packs), g, 'idempotente');
+  // PARCOURS-INTEGRATION-7 : construireGrilleH ne rend que version, modules et packs (grilleH() y ajoute les actes,
+  // abonnements et paramètres de la production).
+  const { actes: _actes, abonnements: _abonnements, parametres: _parametres, ...gMission } = g;
+  assert.deepStrictEqual(construireGrilleH(g.modules, g.packs), gMission, 'idempotente');
 });
 
 test('libellé de M07 dans 2026-12-h : « Maquette 3D et volumétrie » (D-MF-1), prix 49 € = 490 jetons', () => {
@@ -214,10 +242,10 @@ test('M14 ouvert dans 2026-12-h (D-IM-3, option ALLUMÉE) : seul le statut chang
   assert.deepEqual([m14.prixHT, m14.unite, m14.paliers], [149, 'vue', [{ quantite: 5, prixHT: 590 }]], 'prix de la grille « images » 2026-12-g');
   // DÉCISION ALBÉ 11/12 (D-GU-3 partout) : la mention de M14 passe aussi à true (option ouverte ou non).
   assert.equal(m14.mentionProfessionnel, true, 'D-GU-3');
-  assert.deepEqual({ ...m14, statutOffre: 'bientot', mentionProfessionnel: false }, MODULES_MISSION_2026_12_B.find((m) => m.code === 'M14'));
+  assert.deepEqual({ ...m14, statutOffre: 'bientot', mentionProfessionnel: false }, MODULES_MISSION_2026_12_C.find((m) => m.code === 'M14'));
   assert.equal(empreinteCatalogue(avec), EMPREINTE_H);
   assert.notEqual(empreinteCatalogue(sans), EMPREINTE_H, 'option figée à la publication (sinon : grille suivante)');
-  assert.deepEqual(modulesGrilleH(modulesGrilleH(MODULES_MISSION_2026_12_B)), modulesGrilleH(MODULES_MISSION_2026_12_B));
+  assert.deepEqual(modulesGrilleH(modulesGrilleH(MODULES_MISSION_2026_12_C)), modulesGrilleH(MODULES_MISSION_2026_12_C));
 });
 
 test('version 2026-12-h déclarée par UN SEUL fichier de facturation (garde contre deux grilles sous un même nom)', () => {
@@ -298,7 +326,11 @@ test('activation SIMULÉE de 2026-12-h : grille active = 2026-12-h ; 2026-12-c /
     assert.equal(a.cat.GRILLE_2026_12_H_ACTIVE, true);
     assert.equal(a.cat.VERSION_GRILLE, '2026-12-h');
     assert.equal(a.cat.empreinteCatalogue(), EMPREINTE_H);
-    assert.equal(jsonCanonique(a.cat.grilleActive()), jsonCanonique(grilleH()), 'la grille active est exactement 2026-12-h');
+    // PARCOURS-INTEGRATION-7 : grilleH() porte aussi ses actes, abonnements et paramètres (ceux de la production, figés) ;
+    // la grille active, ceux du catalogue en mémoire (les mêmes) : mêmes lignes.
+    const { actes: _actes, abonnements: _abonnements, parametres: _parametres, ...hMission } = grilleH();
+    assert.equal(jsonCanonique(a.cat.grilleActive()), jsonCanonique(hMission), 'la grille active est exactement 2026-12-h');
+    assert.equal(jsonCanonique(a.cat.lignesCatalogue()), jsonCanonique(lignesCatalogue(grilleH())), 'mêmes lignes de catalogue');
     assert.equal(a.cat.grilleUniqueActive()?.version, '2026-12-h');
     assert.equal(a.cat.MODULES_MISSION.find((m) => m.code === 'M07')!.libelle, 'Maquette 3D et volumétrie');
     assert.equal(a.sql.catalogueEnSql(), catalogueEnSql(grilleH()), 'bloc SQL actif = bloc de la migration');
@@ -311,8 +343,9 @@ test('activation SIMULÉE de 2026-12-h : grille active = 2026-12-h ; 2026-12-c /
     assert.equal(jsonCanonique(a.cat.lignesCatalogue(a.film.grilleFilm())), jsonCanonique(lignesCatalogue(grilleFilm())));
     // Raccord IMAGES-MISSION-1 : la grille « images » 2026-12-g, construite FIGÉE (2026-12-c figée + M14, packs de
     // 2026-12-b), garde son empreinte b64a6d32 avant et après l'activation.
+    // DÉCISION ALBÉ 11/12 : film 149 € — actes de 2026-12-b, sans abonnements ni paramètres (comme grille-images.ts).
     const images = (m07: typeof import('./grille-m07.ts'), packs: typeof PACKS_MISSION_2026_12_B) => ({
-      version: '2026-12-g', packs,
+      version: '2026-12-g', packs, actes: ACTES_2026_12_B, abonnements: [], parametres: [],
       modules: m07.modulesGrilleM07().map((m) => (m.code === 'M14' ? { ...m, statutOffre: 'disponible' as const } : m)),
     });
     assert.equal(empreinteCatalogue(images(await import('./grille-m07.ts'), PACKS_MISSION_2026_12_B)), EMPREINTE_IMAGES_G);
@@ -342,6 +375,8 @@ test('activation SIMULÉE : les devis émis en 2026-12-c et 2026-12-f sont RELUS
     assert.ok(a.cfg.grilleAJour({ versionGrille: '2026-12-h', empreinteCatalogue: EMPREINTE_H }));
     // Un bloc 2026-12-b d'avant l'activation n'est plus à jour (nouveau devis demandé, rien débité) — comme à chaque grille.
     assert.equal(a.cfg.grilleAJour({ versionGrille: '2026-12-b', empreinteCatalogue: '99a1fa79' }), false);
+    // PARCOURS-INTEGRATION-7 : de même pour un bloc de la grille de production 2026-12-c.
+    assert.equal(a.cfg.grilleAJour({ versionGrille: '2026-12-c', empreinteCatalogue: 'a52c885a' }), false);
     // Une empreinte c / f altérée ne désigne pas la grille figée.
     assert.equal(a.cfg.grilleDuBloc({ versionGrille: '2026-12-c-m07', empreinteCatalogue: 'fbfc0ae3' }).version, '2026-12-h');
   } finally { a.nettoyer(); }
@@ -358,10 +393,16 @@ test('migration 2026-12-h (à décider, NON appliquée) : bloc généré à l’
   assert.ok(sql.includes(`values ('2026-12-h', '${EMPREINTE_H}', 0.1)`));
   assert.ok(sql.includes(`set active = true where version_grille = '2026-12-h'`));
   assert.ok(sql.includes('20261210120000_offre_grille_2026_12_d.sql'), 'cite la migration remplacée');
-  assert.ok(!existsSync(racine + 'supabase/migrations/20261211120000_grille_unique_2026_12_h.sql'), 'hors supabase/migrations');
+  assert.ok(!existsSync(racine + 'supabase/migrations/20261211160000_grille_unique_2026_12_h.sql'), 'hors supabase/migrations');
+  assert.ok(!existsSync(racine + 'supabase/migrations_a_decider/20261211120000_grille_unique_2026_12_h.sql'), 'ancien nom retiré');
+  // PARCOURS-INTEGRATION-7 : contrôles préalables — grille de production active (2026-12-c, a52c885a), numéro h libre.
+  assert.ok(sql.includes(`if v_active is distinct from '2026-12-c' or v_empreinte is distinct from 'a52c885a' then`));
+  assert.ok(sql.includes(`where version_grille = '2026-12-h' and empreinte is distinct from '${EMPREINTE_H}'`));
+  assert.ok(sql.includes('20261211145000_tarifs_admin.sql'));
   assert.ok(existsSync(racine + MIGRATION_D), 'l’ancienne migration 2026-12-d n’est PAS supprimée');
   const r = lire(RETOUR_H);
-  assert.ok(r.includes(`set active = true where version_grille = '2026-12-b'`));
+  // DÉCISION ALBÉ 11/12 : film 149 € — le retour arrière réactive la grille de production 2026-12-c (et non plus 2026-12-b).
+  assert.ok(r.includes(`set active = true where version_grille = '2026-12-c'`));
   assert.ok(r.includes(`delete from public.billing_catalogue_versions where version_grille = '2026-12-h'`));
   const sansCommentaires = (t: string) => t.replace(/^--.*$/gm, '');
   for (const t of [sql, r]) assert.ok(!/credit_accounts|credit_transactions/i.test(sansCommentaires(t)), 'aucun solde touché');

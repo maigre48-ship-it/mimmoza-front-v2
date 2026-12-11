@@ -10708,7 +10708,7 @@
      "lignes": [],
      "indisponibles": [],
      "informations": [],
-     "version_grille": "2026-12-b"
+     "version_grille": "2026-12-c"
     },
     "mimmoza_blocs": {
      "version": 1,
@@ -10719,8 +10719,8 @@
        "titre": "Votre dossier à la carte",
        "adresse": null,
        "selection": [],
-       "versionGrille": "2026-12-b",
-       "empreinteCatalogue": "99a1fa79",
+       "versionGrille": "2026-12-c",
+       "empreinteCatalogue": "a52c885a",
        "soldeJetons": 50000,
        "statut": "proposition",
        "resume": "Configurateur de mission : 0 module(s) coché(s) ; prix et total calculés par le catalogue Mimmoza."
@@ -11000,7 +11000,7 @@
      "informations": [
       "M13 : M12a non commandé, remplacé par « ratio » (précision indicative)."
      ],
-     "version_grille": "2026-12-b"
+     "version_grille": "2026-12-c"
     },
     "mimmoza_blocs": {
      "version": 1,
@@ -11018,8 +11018,8 @@
         "M06",
         "M13"
        ],
-       "versionGrille": "2026-12-b",
-       "empreinteCatalogue": "99a1fa79",
+       "versionGrille": "2026-12-c",
+       "empreinteCatalogue": "a52c885a",
        "soldeJetons": 50000,
        "statut": "proposition",
        "resume": "Configurateur de mission : 6 module(s) coché(s) ; prix et total calculés par le catalogue Mimmoza."

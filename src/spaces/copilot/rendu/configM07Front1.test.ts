@@ -221,7 +221,9 @@ test('2026-12-c : seuls M07 et son libellé changent dans le configurateur (autr
     const i = b.findIndex((l) => l.includes(`-${c}"`));
     na.equal(b[i].replaceAll(LIBELLE_M07, ancien), a[i], `ligne ${c}`);
   }
-  na.equal(grilleM07().packs, grilleDuBloc(actif).packs, 'packs inchangés');
+  // DÉCISION ALBÉ 11/12 : film 149 € (PARCOURS-INTEGRATION-7) — la grille active (production 2026-12-c) vend le pack
+  // Commercialisation 2 129 € ; la grille M07, figée sur 2026-12-b, le garde à 3 390 €. Tout le reste est identique.
+  na.deepStrictEqual(grilleM07().packs.map((p) => (p.code === 'commercialisation' ? { ...p, prixHT: 2129 } : p)), grilleDuBloc(actif).packs, 'packs inchangés (hors prix de Commercialisation)');
 });
 
 // ── 3. Chaîne réelle (missionM07.test.ts) : tâche de fond, second bilan, gabarit, « Retenir ce bilan » ──────────

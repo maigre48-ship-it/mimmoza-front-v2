@@ -36,7 +36,12 @@ const T0 = Date.UTC(2026, 11, 10, 9, 0, 0);
 const H = 3600_000, J = 24 * H;
 const SEL: CodeModule[] = ['M01', 'M03', 'M05', 'M06', 'M07', 'M15'];
 const SC = scenarioEssai();
-const PRIX_M15 = jetonsDepuisEur(prixModuleHT(moduleMission('M15')!));
+// DÉCISION ALBÉ 11/12 : film 149 € (PARCOURS-INTEGRATION-7) — la grille active (production 2026-12-c) vend M15 à 149 € ;
+// la grille 2026-12-f, FIGÉE sur 2026-12-b, le garde à 1 490 € (ses devis déjà émis se relisent à l'identique). Le prix
+// débité par cette chaîne est celui de la grille du devis (2026-12-f) ; en production, le film se vendra dans 2026-12-h
+// (149 €) : COPILOT_MISSION_FILM ne s'allume qu'avec 2026-12-h active (PARCOURS-INTEGRATION-7-journal.md, D-PI7-2).
+const PRIX_M15 = jetonsDepuisEur(prixModuleHT(grilleFilm().modules.find((m) => m.code === 'M15')!));
+const PRIX_M15_PRODUCTION = jetonsDepuisEur(prixModuleHT(moduleMission('M15')!));
 
 /** Modules amont FICTIFS (texte + données minimales) : la mission ne dépend que de leur livraison. */
 function amont(): Executeurs {
@@ -98,13 +103,14 @@ function aucunDoubleDebit(port: PortFacturationMemoire) {
 }
 const partiels = (p: PointMission) => p.emissions.filter((e) => e.code === 'M15' && e.partiel).length;
 
-test('devis 2026-12-f : M15 au prix de la grille active (1 490 € HT), M07 obligatoire ; scénario du devis lu sans confiance', () => {
+test('devis 2026-12-f : M15 au prix de la grille 2026-12-f figée (1 490 € HT ; production : 149 €), M07 obligatoire ; scénario du devis lu sans confiance', () => {
   const d = devisDeSelection(['M15'], { maintenant: T0, grille: grilleFilm() });
   assert.equal(d.version_grille, VERSION_GRILLE_FILM);
   assert.deepEqual(d.indisponibles, []);
   const l = d.lignes.find((x) => x.code === 'M15')!;
   assert.equal(l.prix_jetons, PRIX_M15);
   assert.equal(PRIX_M15, 14_900);
+  assert.equal(PRIX_M15_PRODUCTION, 1_490, 'DÉCISION ALBÉ 11/12 : film 149 € dans la grille de production');
   assert.ok(d.lignes.some((x) => x.code === 'M07'), 'M07 ajouté (dépendance obligatoire)');
   assert.ok(lireChoixFilm(saisieFilm(SC)).ok);
   assert.ok(!lireChoixFilm({}).ok);
