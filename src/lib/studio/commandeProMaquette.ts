@@ -14,7 +14,7 @@
 
 import { MAX_VUES_PAR_IMAGE, VUES_DISPONIBLES, libelleVue, type VueCatalogue } from './catalogueVues.ts';
 import { jetonsDepuisEur, moduleMission, prixModuleHT } from '../../../supabase/functions/_shared/billing/catalogue.ts';
-import type { SiteMaquette } from './maquetteArchitecte.ts';
+import type { PlacementSite, SiteMaquette } from './maquetteArchitecte.ts';
 
 export type AmbiancePro = 'jour' | 'fin_de_journee' | 'crepuscule';
 export const AMBIANCES_PRO: readonly AmbiancePro[] = ['jour', 'fin_de_journee', 'crepuscule'];
@@ -106,6 +106,8 @@ const RE_INSEE = /^(\d{5}|2[AB]\d{3})$/;
 export function siteDepuis(p: {
   readonly parcelleJardin: { readonly source: 'maquette' | 'mimmoza'; readonly rot_deg: number } | null;
   readonly selection: { readonly focusParcelId: string | null; readonly communeInsee?: string | null; readonly adresse?: string | null } | null;
+  /** Placement complet (parcelle.ts › placementPourRendu) : contour placé, dx, dy, rot_deg, centre WGS84. */
+  readonly placement?: { readonly polygone_m: readonly (readonly [number, number])[]; readonly dx: number; readonly dy: number; readonly rot_deg: number; readonly centre_wgs84?: readonly [number, number]; readonly surface_m2?: number } | null;
 }): SiteMaquette | null {
   const id = p.selection?.focusParcelId?.trim() || null;
   const parcelle = id && /^[0-9A-Za-z_-]{1,40}$/.test(id) ? id : null;
@@ -114,10 +116,17 @@ export function siteDepuis(p: {
   const adresse = p.selection?.adresse?.trim().slice(0, 200) || null;
   if (!parcelle && !adresse) return null;
   const nord = p.parcelleJardin?.source === 'mimmoza' ? Math.round(p.parcelleJardin.rot_deg * 10) / 10 : null;
+  const pl = p.placement;
+  const placement: PlacementSite | null = pl && pl.polygone_m.length >= 3 ? {
+    polygone_m: pl.polygone_m.map(([x, y]) => [x, y] as [number, number]), dx: pl.dx, dy: pl.dy, rot_deg: pl.rot_deg,
+    ...(pl.centre_wgs84 ? { centre_wgs84: [pl.centre_wgs84[0], pl.centre_wgs84[1]] as [number, number] } : {}),
+    ...(pl.surface_m2 !== undefined ? { surface_m2: pl.surface_m2 } : {}),
+  } : null;
   return {
     ...(adresse ? { adresse } : {}),
     ...(parcelle ? { parcelle } : {}),
     ...(insee ? { insee } : {}),
     ...(nord !== null ? { orientation_nord_deg: nord } : {}),
+    ...(placement ? { placement } : {}),
   };
 }

@@ -7,7 +7,7 @@
 //     v: 1, source: "maquette-3d", format: "glb", bucket: "maquettes",
 //     chemin: "<user_id>/<maquette_id>/<horodatage>-<empreinte8>.glb", empreinte: "sha256:…",
 //     json: "<user_id>/<maquette_id>/<horodatage>-<empreinte8>/maquette-complete.json",
-//     maquette_id, titre, site: { adresse?, parcelle?, insee?, orientation_nord_deg? } | null
+//     maquette_id, titre, site: { adresse?, parcelle?, insee?, orientation_nord_deg?, placement? } | null
 //   }
 // Le worker lit le .glb (repère et rôles : extras du nœud racine) et l'instantané maquette-complete.json dans le
 // bucket privé « maquettes » avec sa clé de service. site = null : terrain neutre (le worker le dit).
@@ -26,6 +26,43 @@ export interface SiteMaquette {
    * 0 : le « nord » du plan est le nord réel. Absent : inconnu.
    */
   readonly orientation_nord_deg?: number;
+  /**
+   * Placement complet de la maison sur la parcelle réelle (11/12/2026) : contour de la parcelle PLACÉ dans le repère
+   * de la maquette (x = est du plan, y = nord du plan, mètres ; le .glb : X = x, Z = −y), transformation appliquée à la
+   * parcelle (rotation rot_deg autour de son centre puis translation dx, dy) et centre réel en WGS84 [lon, lat].
+   * Le rendu pose la maison sur la parcelle réelle et oriente le nord avec orientation_nord_deg.
+   */
+  readonly placement?: PlacementSite;
+}
+
+export interface PlacementSite {
+  readonly polygone_m: readonly (readonly [number, number])[];
+  readonly dx: number;
+  readonly dy: number;
+  readonly rot_deg: number;
+  readonly centre_wgs84?: readonly [number, number];
+  readonly surface_m2?: number;
+}
+
+function lirePlacement(v: unknown): PlacementSite | null {
+  if (!estObjet(v)) return null;
+  const cles = Object.keys(v);
+  if (cles.some((k) => !['polygone_m', 'dx', 'dy', 'rot_deg', 'centre_wgs84', 'surface_m2'].includes(k))) return null;
+  const fini = (x: unknown, max: number): x is number => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= max;
+  const poly = v['polygone_m'];
+  if (!Array.isArray(poly) || poly.length < 3 || poly.length > 2000) return null;
+  if (!poly.every((p) => Array.isArray(p) && p.length === 2 && fini(p[0], 100_000) && fini(p[1], 100_000))) return null;
+  if (!fini(v['dx'], 100_000) || !fini(v['dy'], 100_000) || !fini(v['rot_deg'], 360)) return null;
+  const c = v['centre_wgs84'];
+  if (c !== undefined && !(Array.isArray(c) && c.length === 2 && fini(c[0], 180) && fini(c[1], 90))) return null;
+  const s = v['surface_m2'];
+  if (s !== undefined && !fini(s, 1e8)) return null;
+  return {
+    polygone_m: (poly as [number, number][]).map(([x, y]) => [x, y] as [number, number]),
+    dx: v['dx'] as number, dy: v['dy'] as number, rot_deg: v['rot_deg'] as number,
+    ...(c !== undefined ? { centre_wgs84: [(c as number[])[0], (c as number[])[1]] as [number, number] } : {}),
+    ...(s !== undefined ? { surface_m2: s as number } : {}),
+  };
 }
 
 export interface MaquetteArchitecte {
@@ -64,8 +101,9 @@ function lireSite(v: unknown): { ok: true; site: SiteMaquette | null } | { ok: f
   if (v === null || v === undefined) return { ok: true, site: null };
   if (!estObjet(v)) return { ok: false };
   const cles = Object.keys(v);
-  if (cles.some((k) => !['adresse', 'parcelle', 'insee', 'orientation_nord_deg'].includes(k))) return { ok: false };
-  const site: { adresse?: string; parcelle?: string; insee?: string; orientation_nord_deg?: number } = {};
+  if (cles.some((k) => !['adresse', 'parcelle', 'insee', 'orientation_nord_deg', 'placement'].includes(k))) return { ok: false };
+  const site: { adresse?: string; parcelle?: string; insee?: string; orientation_nord_deg?: number; placement?: PlacementSite } = {};
+  if (v['placement'] !== undefined) { const pl = lirePlacement(v['placement']); if (!pl) return { ok: false }; site.placement = pl; }
   if (v['adresse'] !== undefined) { const a = texteCourt(v['adresse'], 200); if (!a) return { ok: false }; site.adresse = a; }
   if (v['parcelle'] !== undefined) {
     const p = texteCourt(v['parcelle'], 40);

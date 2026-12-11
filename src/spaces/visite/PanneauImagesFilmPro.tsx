@@ -22,6 +22,7 @@ import type { Maquette, MeublePlace } from "../../lib/maquette3d/modele";
 import type { Finitions } from "../../lib/maquette3d/finitions";
 import type { ReglagesExterieur } from "../../lib/maquette3d/exterieur";
 import { cheminsMaquette, empreinteSha256, idMaquetteSur, maquetteComplete } from "../../lib/maquette3d/maquetteComplete";
+import { placementPourRendu } from "../../lib/maquette3d/parcelle";
 import { ordreRoles, TAILLE_CIBLE_GLB, type ExportGlbMaquette } from "../../lib/maquette3d/exportGlb";
 import { construireMaquetteArchitecte, type MaquetteArchitecte } from "../../lib/studio/maquetteArchitecte";
 import {
@@ -182,7 +183,8 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
       const selection = pj && (pj.idu || pj.adresse)
         ? { focusParcelId: pj.idu ?? null, communeInsee: pj.insee ?? null, adresse: pj.adresse ?? null }
         : services.selectionParcelle();
-      const site = siteDepuis({ parcelleJardin: pj, selection });
+      // Placement complet (contour placé, dx, dy, rot_deg, centre WGS84) : le rendu pose la maison sur la parcelle réelle.
+      const site = siteDepuis({ parcelleJardin: pj, selection, placement: placementPourRendu(pj) });
       const fiche = construireMaquetteArchitecte({ chemin: chemins.glb, json: chemins.json, empreinte: r.empreinte, maquetteId, titre: maquette.titre, site });
       let devis: DevisAffiche | null = null;
       if (vues.length && !imagesFermees) {

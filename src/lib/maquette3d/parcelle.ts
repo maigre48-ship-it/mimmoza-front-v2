@@ -200,3 +200,37 @@ export function lireParcelle(brut: unknown): ReglageParcelle | null {
       ? { centre_wgs84: [o["centre_wgs84"][0], o["centre_wgs84"][1]] as [number, number] } : {}),
   };
 }
+
+/**
+ * Placement complet transmis au rendu Unreal (fiche du worker et maquette-complete.json) : la parcelle réelle
+ * (idu, insee, centre WGS84) et son contour PLACÉ dans le repère de la maquette (x = est du plan, y = nord du plan,
+ * mètres), avec la transformation (rotation autour du centre de la parcelle, puis translation) et l'angle du nord réel
+ * par rapport à l'axe +y du plan (= rot_deg pour une parcelle Mimmoza ; 0 pour la parcelle du projet).
+ */
+export interface PlacementParcelle {
+  readonly idu?: string;
+  readonly insee?: string;
+  readonly centre_wgs84?: readonly [number, number];
+  readonly polygone_m: readonly (readonly [number, number])[];
+  readonly dx: number;
+  readonly dy: number;
+  readonly rot_deg: number;
+  readonly orientation_nord_deg: number;
+  readonly surface_m2: number;
+}
+
+export function placementPourRendu(p: ReglageParcelle | null | undefined): PlacementParcelle | null {
+  if (!p) return null;
+  const mimmoza = p.source === "mimmoza";
+  return {
+    ...(p.idu ? { idu: p.idu } : {}),
+    ...(p.insee ? { insee: p.insee } : {}),
+    ...(p.centre_wgs84 ? { centre_wgs84: [p.centre_wgs84[0], p.centre_wgs84[1]] as [number, number] } : {}),
+    polygone_m: contourPlace(p).map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100] as [number, number]),
+    dx: mimmoza ? p.dx : 0,
+    dy: mimmoza ? p.dy : 0,
+    rot_deg: mimmoza ? p.rot_deg : 0,
+    orientation_nord_deg: mimmoza ? Math.round(p.rot_deg * 10) / 10 : 0,
+    surface_m2: p.surface_m2,
+  };
+}

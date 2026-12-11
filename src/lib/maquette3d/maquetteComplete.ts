@@ -14,6 +14,7 @@
 import { dansPolygone, estExterieure, troncons, type Maquette, type MeublePlace, type Pt } from "./modele";
 import type { Finitions } from "./finitions";
 import { orientation, type Orientation, type ReglagesExterieur } from "./exterieur";
+import { placementPourRendu, type PlacementParcelle } from "./parcelle";
 
 export const FORMAT_MAQUETTE_COMPLETE = "mimmozia.maquette-complete";
 export const FICHIER_MAQUETTE_COMPLETE = "maquette-complete.json";
@@ -128,6 +129,8 @@ export interface MaquetteComplete {
   readonly meubles: readonly MeublePlace[];
   readonly finitions: Finitions;
   readonly exterieur: ReglagesExterieur;
+  /** Parcelle réelle et son contour PLACÉ dans le repère de la maquette (null : pas de parcelle). */
+  readonly parcelle_placee: PlacementParcelle | null;
   readonly cree_le: string;
   readonly empreinte_glb: string;
 }
@@ -143,6 +146,7 @@ export function maquetteComplete(p: {
     meubles: p.meubles.map((m) => ({ ...m })),
     finitions: p.finitions,
     exterieur: p.exterieur,
+    parcelle_placee: placementPourRendu(p.exterieur.parcelle),
     cree_le: p.cree_le,
     empreinte_glb: p.empreinte_glb,
   };

@@ -304,3 +304,7 @@
 
 /* Champ « Parcelle cadastrale » (11/12/2026) */
 .m3d-etiquette { font-size: 13px; font-weight: 600; margin: 4px 0 -2px; }
+
+/* Pose automatique de la maison sur la parcelle (11/12/2026) */
+.m3d-recul { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 8px; font-size: 13px; }
+.m3d-recul input { width: 64px; margin: 0 4px 0 8px; padding: 4px 6px; border: 1px solid var(--m3d-trait); border-radius: 8px; font: inherit; text-align: right; }

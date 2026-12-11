@@ -37,6 +37,10 @@ export interface PanneauExterieurProps {
   readonly onAmenagerJardinAvec: (inclure: Readonly<Record<ElementJardin, boolean>>) => void;
   /** Annuler la dernière modification des éléments posés (absent : rien à annuler). */
   readonly onAnnuler?: () => void;
+  /** Flèches / rotation de la parcelle : la visite replace le jardin après un court délai. */
+  readonly onDeplacerParcelle?: (p: ReglageParcelle) => void;
+  /** Pose automatique de la maison sur la parcelle (recul aux limites, porte côté limite longue, jardin côté séjour). */
+  readonly onPoserSurParcelle?: (p: ReglageParcelle) => void;
   readonly onOrigine: () => void;
   readonly onFermer: () => void;
 }
@@ -79,7 +83,7 @@ function Puces<T extends string>({ valeurs, valeur, onChange, libelle, disabled 
 }
 
 export default function PanneauExterieur({
-  reglages: r, onChange, onOrigine, onFermer, parcelleDisponible, horsParcelle, onAjouterBalcons, onAjouterElement,
+  reglages: r, onChange, onOrigine, onFermer, parcelleDisponible, horsParcelle, onAjouterBalcons, onAjouterElement, onDeplacerParcelle, onPoserSurParcelle,
   onChoisirParcelle, selection, onAgir, onAmenagerJardinAvec, onAnnuler,
 }: PanneauExterieurProps) {
   const [inclure, setInclure] = useState<Record<ElementJardin, boolean>>({ ...INCLURE_DEFAUT });
@@ -98,7 +102,8 @@ export default function PanneauExterieur({
   const p = r.parcelle;
   const deplacer = (dx: number, dy: number, rot: number): void => {
     if (!p || p.source !== "mimmoza") return;
-    maj({ parcelle: { ...p, dx: Math.round((p.dx + dx) * 100) / 100, dy: Math.round((p.dy + dy) * 100) / 100, rot_deg: (((p.rot_deg + rot) % 360) + 360) % 360 } });
+    const nouvelle = { ...p, dx: Math.round((p.dx + dx) * 100) / 100, dy: Math.round((p.dy + dy) * 100) / 100, rot_deg: (((p.rot_deg + rot) % 360) + 360) % 360 };
+    if (onDeplacerParcelle) onDeplacerParcelle(nouvelle); else maj({ parcelle: nouvelle });
   };
 
   return (
@@ -232,6 +237,7 @@ export default function PanneauExterieur({
                 libelle="Forme du jardin" valeur={p ? "parcelle" : "autour"}
                 onChange={(v) => {
                   if (v === "autour") maj({ parcelle: null, parcelleChoisie: true });
+                  else if (parcelleDisponible && onPoserSurParcelle) onPoserSurParcelle(parcelleDisponible);
                   else if (parcelleDisponible) maj({ parcelle: parcelleDisponible, parcelleChoisie: true, terrain: r.terrain === "aucun" ? "pelouse" : r.terrain }, `Jardin à la forme de la parcelle (${parcelleDisponible.surface_m2} m²).`);
                   else document.getElementById("m3d-ref-cadastrale")?.focus();
                 }}
@@ -247,7 +253,13 @@ export default function PanneauExterieur({
                   {horsParcelle > 0 && <p className="m3d-aide m3d-alerte" role="status">Le bâtiment dépasse de la parcelle{p.source === "mimmoza" ? " : déplacez ou pivotez la parcelle." : "."}</p>}
                   {p.source === "mimmoza" && (
                     <>
-                      <p className="m3d-aide">Le plan n'est pas géoréférencé : placez la parcelle sous la maison (pas de 1 m, 5°).</p>
+                      <p className="m3d-aide">La maison est posée automatiquement (recul aux limites, porte d'entrée face à la limite la plus longue, jardin côté séjour). Corrigez à la main si besoin (pas de 1 m, 5°) : le jardin suit.</p>
+                      <div className="m3d-recul">
+                        <label>Recul aux limites
+                          <input type="number" min={0} max={20} step={0.5} value={r.recul_m} onChange={(e) => maj({ recul_m: Math.max(0, Math.min(20, Number(e.target.value) || 0)) })} aria-label="Recul minimal de la maison aux limites, en mètres" /> m
+                        </label>
+                        {onPoserSurParcelle && <button type="button" className="m3d-outil m3d-outil-fort" onClick={() => onPoserSurParcelle(p)}><Crosshair aria-hidden="true" /> Poser la maison sur la parcelle</button>}
+                      </div>
                       <div className="m3d-categories" role="group" aria-label="Placer la parcelle">
                         <button type="button" className="m3d-puce" onClick={() => deplacer(-1, 0, 0)} aria-label="Parcelle vers l'ouest"><ArrowLeft aria-hidden="true" /></button>
                         <button type="button" className="m3d-puce" onClick={() => deplacer(1, 0, 0)} aria-label="Parcelle vers l'est"><ArrowRight aria-hidden="true" /></button>
@@ -255,7 +267,6 @@ export default function PanneauExterieur({
                         <button type="button" className="m3d-puce" onClick={() => deplacer(0, -1, 0)} aria-label="Parcelle vers le sud"><ArrowDown aria-hidden="true" /></button>
                         <button type="button" className="m3d-puce" onClick={() => deplacer(0, 0, 5)} aria-label="Pivoter la parcelle de 5° à gauche"><RotateCcw aria-hidden="true" /></button>
                         <button type="button" className="m3d-puce" onClick={() => deplacer(0, 0, -5)} aria-label="Pivoter la parcelle de 5° à droite"><RotateCw aria-hidden="true" /></button>
-                        {parcelleDisponible && <button type="button" className="m3d-puce" onClick={() => maj({ parcelle: parcelleDisponible })}><Crosshair aria-hidden="true" /> Recentrer</button>}
                       </div>
                     </>
                   )}

@@ -103,13 +103,15 @@ export interface ReglagesExterieur {
   readonly limite: Limite;
   /** L'utilisateur a choisi la forme du jardin (sinon la parcelle sélectionnée est prise d'office, si elle existe). */
   readonly parcelleChoisie: boolean;
+  /** Recul minimal (m) de la maison aux limites quand on la pose automatiquement sur la parcelle. */
+  readonly recul_m: number;
 }
 
 export const EXTERIEUR_DEFAUT: ReglagesExterieur = {
   facade: "enduit-blanc", facadesParCote: {}, soubassement: null,
   menuiserie: "alu-anthracite", volets: "aucun", couleurVolets: "gris", gardeCorps: "verre",
   toit: "2pans", couverture: "tuile", pente_deg: 35, faitageLong: true,
-  terrain: "aucun", jardin_m: 6, parcelle: null, limite: "haie", parcelleChoisie: false,
+  terrain: "aucun", jardin_m: 6, parcelle: null, limite: "haie", parcelleChoisie: false, recul_m: 3,
 };
 
 /** Emprise (m²) au-delà de laquelle le toit proposé d'office est un toit-terrasse (immeubles, bureaux, plateaux). */
@@ -165,6 +167,7 @@ export function lireExterieur(brut: unknown): ReglagesExterieur {
     faitageLong: typeof o["faitageLong"] === "boolean" ? o["faitageLong"] : d.faitageLong,
     terrain: parmi(o["terrain"], ["aucun", "pelouse", "gravier", "dallage"] as const, d.terrain),
     jardin_m: nombre(o["jardin_m"], 1, 30, d.jardin_m),
+    recul_m: nombre(o["recul_m"], 0, 20, d.recul_m),
     parcelle: lireParcelle(o["parcelle"]),
     limite: parmi(o["limite"], ["haie", "cloture", "aucune"] as const, d.limite),
     parcelleChoisie: o["parcelleChoisie"] === true,
