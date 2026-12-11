@@ -139,11 +139,12 @@ export function cleVersionAtelierNette(v: unknown): string | undefined {
 }
 /** Raison « impossible ici » de M15 quand le projet n'a aucune version enregistrée (≤ 200 caractères, contrat du bloc). */
 export const RAISON_SANS_VERSION_ATELIER = 'aucune version enregistrée dans l’Atelier 3D pour ce projet : enregistrez d’abord une version dans l’Atelier 3D';
-/** Consigne montrée sous M15 « impossible ici » faute de version enregistrée (texte fixe, aucun lien externe). */
+/** Consigne montrée sous M15 (et M14, D-PI5-2) « impossible ici » faute de version enregistrée (texte fixe, aucun lien externe). */
 export const CONSIGNE_ATELIER_FILM = 'Ouvrez l’Atelier 3D (panneau Missions, onglet Conception), cliquez « Enregistrer cette version », puis demandez un nouveau devis à Mimmo.';
 /** Consigne à montrer sous un module « impossible ici » (null : aucune). Pur. */
 export function consigneModuleImpossible(code: string, raison: string | null): string | null {
-  return code === CODE_M15 && raison === RAISON_SANS_VERSION_ATELIER ? CONSIGNE_ATELIER_FILM : null;
+  // PARCOURS-INTEGRATION-5B (D-PI5-2, D-FPA-3) : même consigne sous M14 (une seule version de l'Atelier pour M14 et M15).
+  return MODULES_VERSION_ATELIER.includes(code) && raison === RAISON_SANS_VERSION_ATELIER ? CONSIGNE_ATELIER_FILM : null;
 }
 
 export type EtatOffreModule = 'disponible' | 'bientot' | 'impossible' | 'retire';

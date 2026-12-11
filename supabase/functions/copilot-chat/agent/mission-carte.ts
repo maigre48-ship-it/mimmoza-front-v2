@@ -157,7 +157,15 @@ export interface ModeReelMissionCarte {
    * qui contient M14 (sans M15 chiffré dans la grille du film) est alors chiffrée dans la grille candidate 2026-12-g (M07 et
    * M14 ouverts, prix inchangés), M14 × nombre de vues choisies ; `raisonImpossible` non nulle → M14 « impossible ici ».
    */
-  readonly images?: { readonly raisonImpossible: string | null; readonly vues: readonly VueImageDevis[]; readonly vuesDefaut: readonly string[] };
+  readonly images?: {
+    readonly raisonImpossible: string | null; readonly vues: readonly VueImageDevis[]; readonly vuesDefaut: readonly string[];
+    /**
+     * PARCOURS-INTEGRATION-5B (D-PI5-2) : même source de versions de l'Atelier que `film.versions`, branchée par
+     * `avecMissionImages` (avec `versions`). Présente : la version à rendre est OBLIGATOIRE pour M14 ; aucune version → M14
+     * « impossible ici » avec la consigne Atelier. Absente : règle d'avant (D-FPA-3 par la source du film, sinon rien).
+     */
+    readonly versions?: () => Promise<readonly VersionAtelier[]>;
+  };
   readonly fond?: {
     lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>): Promise<IssueFond>;
     reprendre(a: {
@@ -291,19 +299,24 @@ async function executerReel(
   // exactement le calcul d'avant (reel.film absent : les deux lignes d'origine, inchangées).
   // FILM-PONT-ATELIER-1 : versions de l'Atelier lues UNE fois par appel, seulement si la source est branchée (undefined
   // sinon : calcul d'avant) ; erreur → null (M15 « impossible ici », jamais vendu à l'aveugle) ; [] → aucune version.
-  const versionsFilm: readonly VersionAtelier[] | null | undefined = reel.film?.versions ? await reel.film.versions().catch(() => null) : undefined;
+  // PARCOURS-INTEGRATION-5B (D-PI5-2, D-FPA-3) : UNE source, UNE lecture — celle du film si elle est branchée (calcul
+  // d'avant), sinon celle des images (M14 seul, film éteint). Aucune des deux : undefined, calcul d'avant.
+  const sourceVersions = reel.film?.versions ?? reel.images?.versions;
+  const versionsFilm: readonly VersionAtelier[] | null | undefined = sourceVersions ? await sourceVersions().catch(() => null) : undefined;
   const raisonVersions = versionsFilm === null ? RAISON_VERSIONS_ILLISIBLES : versionsFilm && !versionsFilm.length ? RAISON_SANS_VERSION_ATELIER : null;
+  // D-PI5-2 : M14 « impossible ici » faute de version seulement quand les IMAGES ont branché la source (sinon : d'avant).
+  const raisonVersionsImages = reel.images?.versions && !reel.images.raisonImpossible ? raisonVersions : null;
   const impossiblesFilm: readonly ModuleImpossible[] = [
     ...impossiblesBase,
     ...(!reel.m07 ? [{ code: CODE_M07, raison: 'maquette 3D non ouverte sur ce serveur' }] : reel.m07.raisonImpossible ? [{ code: CODE_M07, raison: reel.m07.raisonImpossible }] : []),
-    ...(reel.film?.raisonImpossible ? [{ code: CODE_M15, raison: reel.film.raisonImpossible }] : raisonVersions ? [{ code: CODE_M15, raison: raisonVersions }] : []),
+    ...(reel.film?.raisonImpossible ? [{ code: CODE_M15, raison: reel.film.raisonImpossible }] : reel.film && raisonVersions ? [{ code: CODE_M15, raison: raisonVersions }] : []),
   ];
   // IMAGES-MISSION-1 : grille 2026-12-g seulement si COPILOT_MISSION_IMAGES est allumé ET que la sélection contient M14 (le
   // film garde la priorité quand M15 y est aussi) ; `reel.images` absent : expressions d'avant, mêmes résultats.
   const impossiblesImages: readonly ModuleImpossible[] = [
     ...impossiblesBase,
     ...(!reel.m07 ? [{ code: CODE_M07, raison: 'maquette 3D non ouverte sur ce serveur' }] : reel.m07.raisonImpossible ? [{ code: CODE_M07, raison: reel.m07.raisonImpossible }] : []),
-    ...(reel.images?.raisonImpossible ? [{ code: CODE_M14, raison: reel.images.raisonImpossible }] : []),
+    ...(reel.images?.raisonImpossible ? [{ code: CODE_M14, raison: reel.images.raisonImpossible }] : raisonVersionsImages ? [{ code: CODE_M14, raison: raisonVersionsImages }] : []),
   ];
   // GRILLE-UNIQUE-1 : grille unique 2026-12-h ACTIVE → tout NOUVEAU devis est fait dans la grille active (les interrupteurs ne
   // choisissent plus la grille) ; M07 / M15 y sont « disponibles » mais restent impossibles si leur interrupteur est éteint.
@@ -315,7 +328,8 @@ async function executerReel(
     // D-IM-3 (raccord PARCOURS-INTEGRATION-5, GRILLE-UNIQUE-1 § 7) : M14 impossible seulement sans son exécutant
     // (COPILOT_MISSION_IMAGES éteint) ; allumé, avec la raison de `raisonImagesImpossible` s'il en a une (comme en 2026-12-g).
     ...(!reel.images ? [{ code: CODE_M14, raison: 'perspectives non ouvertes sur ce serveur' }]
-      : reel.images.raisonImpossible ? [{ code: CODE_M14, raison: reel.images.raisonImpossible }] : []),
+      : reel.images.raisonImpossible ? [{ code: CODE_M14, raison: reel.images.raisonImpossible }]
+      : raisonVersionsImages ? [{ code: CODE_M14, raison: raisonVersionsImages }] : []),
   ];
   const grilleDe = (sel: readonly string[]) => (unique ? unique : reel.film && sel.includes(CODE_M15) ? grilleFilm()
     : reel.images && sel.includes(CODE_M14) ? grilleImages() : reel.m07 && sel.includes(CODE_M07) ? grilleM07() : undefined);
@@ -405,6 +419,16 @@ async function executerReel(
       const bloc = await nouveau('Nouveau devis');
       return {
         status: 'error', source: SOURCE_REEL, message: `${raison} Rien n’est lancé ni débité. Un nouveau configurateur est affiché (sans le film) : dis à l’utilisateur d’enregistrer d’abord une version dans l’Atelier 3D.`,
+        data: { kind: 'mission_carte_v1', operation, simulation: false, refus: raison, mimmoza_blocs: message([bloc], o.projetId) },
+      };
+    }
+    // PARCOURS-INTEGRATION-5B (D-PI5-2) : même refus pour M14 quand les images ont branché la source et qu'aucune version
+    // n'est rendable ici (liste vide ou illisible). Source des images absente : aucun changement.
+    if (raisonVersionsImages && validation.selection.includes(CODE_M14)) {
+      const raison = `Les images (M14) sont impossibles ici : ${raisonVersionsImages}.`;
+      const bloc = await nouveau('Nouveau devis');
+      return {
+        status: 'error', source: SOURCE_REEL, message: `${raison} Rien n’est lancé ni débité. Un nouveau configurateur est affiché (sans les images) : dis à l’utilisateur d’enregistrer d’abord une version dans l’Atelier 3D.`,
         data: { kind: 'mission_carte_v1', operation, simulation: false, refus: raison, mimmoza_blocs: message([bloc], o.projetId) },
       };
     }

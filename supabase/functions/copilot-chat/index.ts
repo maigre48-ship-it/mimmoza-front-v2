@@ -5214,7 +5214,12 @@ async function executeToolLieu(
     // FILM-PONT-ATELIER-1 (D-FM-2) : versions enregistrées de l'Atelier 3D du projet de la conversation (lecture seule).
     versions: () => listerVersionsAtelier(getAdmin(), auth?.userId ?? null,
       typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null),
-  }), (k) => Deno.env.get(k))) as ToolResult;
+  }), (k) => Deno.env.get(k), {
+    // PARCOURS-INTEGRATION-5B (D-PI5-2, D-FPA-3) : MÊME source branchée aussi par les images (derrière COPILOT_MISSION_IMAGES),
+    // pour M14 seul quand le film est éteint ; film allumé, la source du film est lue (une seule lecture par appel).
+    versions: () => listerVersionsAtelier(getAdmin(), auth?.userId ?? null,
+      typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null),
+  })) as ToolResult;
   // URBA-1 (interrupteur COPILOT_SYNTHESE_URBANISME) : assemblage par le code des exécuteurs EXISTANTS ci-dessous.
   if (name === OUTIL_URBANISME && urbanismeActif((k) => Deno.env.get(k))) return await executerSyntheseUrbanisme(input, sourcesUrbanisme(input, ctx) as unknown as SourcesUrbanisme, new Date()) as ToolResult;
   // FAISABILITE-VARIANTES-1 (interrupteur COPILOT_VARIANTES_PROGRAMME) : calcul pur, aucun débit, aucune lecture.

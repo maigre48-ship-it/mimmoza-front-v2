@@ -25,6 +25,7 @@ import type { CodeModule } from '../../_shared/billing/catalogue.ts';
 import type { VueImageDevis } from '../../_shared/conversation/blocs.ts';
 import type { ValidationMission } from '../../_shared/mission-carte/configurateur.ts';
 import type { Prealable } from '../../_shared/mission-carte/execution.ts';
+import type { VersionAtelier } from '../../_shared/mission-file/versionsAtelier.ts';
 import { missionAsyncActive } from '../../_shared/mission-file/fond.ts';
 import { VUES_MISSION_MAX, missionImagesActive, prealableImages, saisieDesVues, vuesChoisiesNettes } from '../../_shared/mission-file/imagesMission.ts';
 import { catalogueVues, vueCochable } from '../../../../src/lib/studio/catalogueVues.ts';
@@ -89,7 +90,10 @@ export function choixVuesImages(
  * Ajoute l'ouverture de M14 aux dépendances réelles de l'outil `mission_carte` (après `avecMissionFilm`). Éteint, ou sans
  * mode réel : MÊME objet rendu.
  */
-export function avecMissionImages(deps: DependancesMissionCarte, lire: (k: string) => string | undefined): DependancesMissionCarte {
+export function avecMissionImages(
+  deps: DependancesMissionCarte, lire: (k: string) => string | undefined,
+  o: { readonly versions?: () => Promise<readonly VersionAtelier[]> } = {},
+): DependancesMissionCarte {
   const reel = deps.reel;
   if (!reel || !missionImagesActive(lire)) return deps;
   const prealables = reel.prealables;
@@ -98,7 +102,12 @@ export function avecMissionImages(deps: DependancesMissionCarte, lire: (k: strin
     ...deps,
     reel: {
       ...reel,
-      images: { raisonImpossible: raisonImagesImpossible(lire, { fond: !!reel.fond }), vues, vuesDefaut: vuesDefautImages(vues) },
+      images: {
+        raisonImpossible: raisonImagesImpossible(lire, { fond: !!reel.fond }), vues, vuesDefaut: vuesDefautImages(vues),
+        // PARCOURS-INTEGRATION-5B (D-PI5-2, D-FPA-3) : versions de l'Atelier 3D branchées AUSSI par les images (derrière
+        // COPILOT_MISSION_IMAGES), pour que M14 seul (film éteint) propose le choix de version. Sans source : bloc d'avant.
+        ...(o.versions ? { versions: o.versions } : {}),
+      },
       prealables: (v) => ({ ...(prealables ? prealables(v) : {}), [CODE_M14]: prealableImages }),
     },
   };
