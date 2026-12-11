@@ -216,6 +216,7 @@ export const CONSIGNE_TUILES = [
   'Les mêmes règles absolues s’appliquent à chaque tuile : rien d’inventé, tout recopié de l’image.',
 ].join('\n');
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- « controles » retiré du schéma par déstructuration (valeur ignorée)
 const { controles: _c, ...PROPRIETES_PAGE } = SCHEMA_REPONSE.properties;
 /** Schéma de sortie du mode tuiles : une entrée par tuile, chacune au format de la page entière. */
 export const SCHEMA_REPONSE_TUILES = {

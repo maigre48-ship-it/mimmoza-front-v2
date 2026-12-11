@@ -569,7 +569,7 @@ export function normaliser(s: string): string {
 /** Nombres écrits dans un texte (« 24,10 m² », « 1 024.5 ») ; virgule ou point décimal. */
 export function nombresDuTexte(s: string): number[] {
   const out: number[] = [];
-  for (const m of s.replace(/(\d)[\s  ](?=\d{3}\b)/g, '$1').matchAll(/\d+(?:[.,]\d+)?/g)) out.push(Number(m[0].replace(',', '.')));
+  for (const m of s.replace(/(\d)[\s\u00a0\u202f](?=\d{3}\b)/g, '$1').matchAll(/\d+(?:[.,]\d+)?/g)) out.push(Number(m[0].replace(',', '.')));
   return out;
 }
 /** Surface lue dans une valeur (« 24,10 », « 24.1 m² ») ; null si absente ou hors bornes (0,5 à 5 000 m²). */
