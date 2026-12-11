@@ -12,17 +12,20 @@
 --
 -- Procédure MC-0 : une grille publiée ne se modifie pas ; nouvelle grille = NOUVELLE version. Le bloc ci-dessous est
 -- GÉNÉRÉ depuis supabase/functions/_shared/billing/grille-2026-12-h.ts (catalogueEnSql(grilleH())) ; un test vérifie
--- l'égalité à l'octet. Empreinte : dee883f6.
+-- l'égalité à l'octet. Empreinte : a9921d1e.
 --
 -- Changements par rapport à 2026-12-b :
 --   · M07 « bientot » → « disponible », libellé « Maquette 3D et volumétrie » (inchangé), 49 € (inchangé) ;
 --   · M14 « bientot » → « disponible », 149 € HT la vue, palier 5 vues 590 € (inchangés) — D-IM-3 ;
---   · M15 « bientot » → « disponible », 1 490 € (inchangé) ;
+--   · M15 « bientot » → « disponible » et 1 490 € → 149 € HT = 1 490 jetons (DÉCISION ALBÉ 11/12, 18 h 30, GRILLE-FILM-149 :
+--     « Film à 149 €. Je pourrai ajuster plus tard. » — même prix que la grille de production 2026-12-c) ;
 --   · mention « à valider par un professionnel » sur TOUS les modules (D-GU-3, décision d'Albé du 11/12 à 9 h 55 :
 --     « partout ») : M01, M02, M04, M05, M07, M13, M13b, M14, M15, M16, M18 passent de false à true ;
---   · pack Commercialisation : M18 (inclus, 0 €) retiré de sa composition (D-OG-6), 3 390 € (inchangé) ;
+--   · pack Commercialisation : M18 (inclus, 0 €) retiré de sa composition (D-OG-6), 3 390 € → 2 129 € (prix de production,
+--     film à 149 €, À VALIDER PAR ALBÉ — D-F149-3) ;
 --   · pack Dossier banque 479 € → 359 € (M17, inclus, retiré de sa composition) ;
---   · nouveaux packs dossier_etude 790 €, dossier_complet 2 290 €, dossier_complet_lancement 3 690 €,
+--   · nouveaux packs dossier_etude 790 €, dossier_complet 1 249 € (avant 2 290 €), dossier_complet_lancement 2 399 €
+--     (avant 3 690 €) — film à 149 €, prix À VALIDER PAR ALBÉ (D-F149-1, D-F149-2, GRILLE-FILM-149-journal.md) —,
 --     dossier_projet 390 € (M07 + M08 + M09 + M12b), tous « bientot » (P1 à P3 jusqu'à Stripe, D-OG-4).
 -- Aucun pack de jetons, aucun acte, aucun autre prix ne change.
 -- Les grilles 2026-12-c, 2026-12-f et 2026-12-g (« images », IMAGES-MISSION-1) n'ont AUCUNE ligne en base (devis
@@ -51,7 +54,7 @@ end $$;
 
 -- >>> CATALOGUE GÉNÉRÉ par supabase/functions/_shared/billing/catalogue-sql.ts — ne pas modifier à la main
 insert into public.billing_catalogue_versions (version_grille, empreinte, jeton_valeur_eur)
-values ('2026-12-h', 'dee883f6', 0.1)
+values ('2026-12-h', 'a9921d1e', 0.1)
 on conflict (version_grille) do nothing;
 
 insert into public.billing_catalogue
@@ -99,7 +102,7 @@ values
   ('2026-12-h', 'module_mission', 'M13', 'Bilan promoteur', 39, 390, null, 'disponible', '{"dependances":[{"code":"M06","sorte":"obligatoire"},{"code":"M12a","sorte":"substituable","substitut":"ratio"},{"code":"M05","sorte":"substituable","substitut":"saisie"}],"executant":"edge","groupe":"economie","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M13b', 'Trésorerie et TRI', 29, 290, null, 'bientot', '{"dependances":[{"code":"M13","sorte":"obligatoire"}],"executant":"edge","groupe":"economie","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M14', 'Perspective photoréaliste', 149, 1490, null, 'disponible', '{"dependances":[{"code":"M07","sorte":"obligatoire"}],"executant":"worker","groupe":"visuels","mention_professionnel":true,"nature":"rendu","paliers":[{"prix_ht_eur":590,"prix_jetons":5900,"quantite":5}],"unite":"vue"}'::jsonb),
-  ('2026-12-h', 'module_mission', 'M15', 'Film 60 s', 1490, 14900, null, 'disponible', '{"dependances":[{"code":"M07","sorte":"obligatoire"},{"code":"M14","sorte":"conseillee"}],"executant":"worker","groupe":"visuels","mention_professionnel":true,"nature":"rendu"}'::jsonb),
+  ('2026-12-h', 'module_mission', 'M15', 'Film 60 s', 149, 1490, null, 'disponible', '{"dependances":[{"code":"M07","sorte":"obligatoire"},{"code":"M14","sorte":"conseillee"}],"executant":"worker","groupe":"visuels","mention_professionnel":true,"nature":"rendu"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M16', 'Visite virtuelle 360° (6 mois)', 1490, 14900, null, 'bientot', '{"dependances":[{"code":"M07","sorte":"obligatoire"}],"executant":"worker","groupe":"visuels","mention_professionnel":true,"nature":"rendu"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M17', 'Dossier banque', 0, 0, null, 'disponible', '{"dependances":[{"code":"M13","sorte":"obligatoire"},{"code":"M05","sorte":"obligatoire"},{"code":"M03","sorte":"obligatoire"},{"code":"M04","sorte":"obligatoire"},{"code":"M13b","sorte":"conseillee"}],"executant":"edge","groupe":"documents","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M18', 'Brochure commerciale (hors images)', 0, 0, null, 'disponible', '{"dependances":[{"code":"M06","sorte":"obligatoire"},{"code":"M05","sorte":"conseillee"},{"code":"M14","sorte":"conseillee"},{"code":"M08","sorte":"conseillee"}],"executant":"edge","groupe":"documents","mention_professionnel":true,"nature":"calcul"}'::jsonb),
@@ -107,10 +110,10 @@ values
   ('2026-12-h', 'pack_mission', 'express', 'Pack express', 29, 290, null, 'disponible', '{"modules":[{"code":"M01","quantite":1},{"code":"M03","quantite":1},{"code":"M04","quantite":1}],"somme_modules_ht_eur":33}'::jsonb),
   ('2026-12-h', 'pack_mission', 'faisabilite', 'Pack Faisabilité', 119, 1190, null, 'disponible', '{"modules":[{"code":"M01","quantite":1},{"code":"M03","quantite":1},{"code":"M04","quantite":1},{"code":"M05","quantite":1},{"code":"M06","quantite":1},{"code":"M13","quantite":1}],"somme_modules_ht_eur":150}'::jsonb),
   ('2026-12-h', 'pack_mission', 'dossier_banque', 'Pack Dossier banque', 359, 3590, null, 'bientot', '{"modules":[{"code":"M01","quantite":1},{"code":"M03","quantite":1},{"code":"M04","quantite":1},{"code":"M05","quantite":1},{"code":"M06","quantite":1},{"code":"M13","quantite":1},{"code":"M07","quantite":1},{"code":"M12a","quantite":1},{"code":"M13b","quantite":1},{"code":"M14","quantite":1}],"somme_modules_ht_eur":456}'::jsonb),
-  ('2026-12-h', 'pack_mission', 'commercialisation', 'Pack Commercialisation', 3390, 33900, null, 'bientot', '{"modules":[{"code":"M07","quantite":1},{"code":"M14","quantite":5},{"code":"M15","quantite":1},{"code":"M16","quantite":1}],"somme_modules_ht_eur":3619}'::jsonb),
+  ('2026-12-h', 'pack_mission', 'commercialisation', 'Pack Commercialisation', 2129, 21290, null, 'bientot', '{"modules":[{"code":"M07","quantite":1},{"code":"M14","quantite":5},{"code":"M15","quantite":1},{"code":"M16","quantite":1}],"somme_modules_ht_eur":2278}'::jsonb),
   ('2026-12-h', 'pack_mission', 'dossier_etude', 'Pack Dossier complet — Étude', 790, 7900, null, 'bientot', '{"modules":[{"code":"M01","quantite":1},{"code":"M03","quantite":1},{"code":"M04","quantite":1},{"code":"M05","quantite":1},{"code":"M06","quantite":1},{"code":"M07","quantite":1},{"code":"M08","quantite":1},{"code":"M09","quantite":1},{"code":"M10","quantite":1},{"code":"M11","quantite":1},{"code":"M12a","quantite":1},{"code":"M12b","quantite":1},{"code":"M13","quantite":1},{"code":"M13b","quantite":1},{"code":"M14","quantite":1}],"somme_modules_ht_eur":1001}'::jsonb),
-  ('2026-12-h', 'pack_mission', 'dossier_complet', 'Pack Dossier complet', 2290, 22900, null, 'bientot', '{"modules":[{"code":"M01","quantite":1},{"code":"M03","quantite":1},{"code":"M04","quantite":1},{"code":"M05","quantite":1},{"code":"M06","quantite":1},{"code":"M07","quantite":1},{"code":"M08","quantite":1},{"code":"M09","quantite":1},{"code":"M10","quantite":1},{"code":"M11","quantite":1},{"code":"M12a","quantite":1},{"code":"M12b","quantite":1},{"code":"M13","quantite":1},{"code":"M13b","quantite":1},{"code":"M14","quantite":5},{"code":"M15","quantite":1}],"somme_modules_ht_eur":2932}'::jsonb),
-  ('2026-12-h', 'pack_mission', 'dossier_complet_lancement', 'Pack Dossier complet + lancement', 3690, 36900, null, 'bientot', '{"modules":[{"code":"M01","quantite":1},{"code":"M03","quantite":1},{"code":"M04","quantite":1},{"code":"M05","quantite":1},{"code":"M06","quantite":1},{"code":"M07","quantite":1},{"code":"M08","quantite":1},{"code":"M09","quantite":1},{"code":"M10","quantite":1},{"code":"M11","quantite":1},{"code":"M12a","quantite":1},{"code":"M12b","quantite":1},{"code":"M13","quantite":1},{"code":"M13b","quantite":1},{"code":"M14","quantite":5},{"code":"M15","quantite":1},{"code":"M16","quantite":1}],"somme_modules_ht_eur":4422}'::jsonb),
+  ('2026-12-h', 'pack_mission', 'dossier_complet', 'Pack Dossier complet', 1249, 12490, null, 'bientot', '{"modules":[{"code":"M01","quantite":1},{"code":"M03","quantite":1},{"code":"M04","quantite":1},{"code":"M05","quantite":1},{"code":"M06","quantite":1},{"code":"M07","quantite":1},{"code":"M08","quantite":1},{"code":"M09","quantite":1},{"code":"M10","quantite":1},{"code":"M11","quantite":1},{"code":"M12a","quantite":1},{"code":"M12b","quantite":1},{"code":"M13","quantite":1},{"code":"M13b","quantite":1},{"code":"M14","quantite":5},{"code":"M15","quantite":1}],"somme_modules_ht_eur":1591}'::jsonb),
+  ('2026-12-h', 'pack_mission', 'dossier_complet_lancement', 'Pack Dossier complet + lancement', 2399, 23990, null, 'bientot', '{"modules":[{"code":"M01","quantite":1},{"code":"M03","quantite":1},{"code":"M04","quantite":1},{"code":"M05","quantite":1},{"code":"M06","quantite":1},{"code":"M07","quantite":1},{"code":"M08","quantite":1},{"code":"M09","quantite":1},{"code":"M10","quantite":1},{"code":"M11","quantite":1},{"code":"M12a","quantite":1},{"code":"M12b","quantite":1},{"code":"M13","quantite":1},{"code":"M13b","quantite":1},{"code":"M14","quantite":5},{"code":"M15","quantite":1},{"code":"M16","quantite":1}],"somme_modules_ht_eur":3081}'::jsonb),
   ('2026-12-h', 'pack_mission', 'dossier_projet', 'Pack Dossier projet (maquette, plans, IFC, DPGF)', 390, 3900, null, 'bientot', '{"modules":[{"code":"M07","quantite":1},{"code":"M08","quantite":1},{"code":"M09","quantite":1},{"code":"M12b","quantite":1}],"somme_modules_ht_eur":496}'::jsonb)
 on conflict (version_grille, genre, code) do nothing;
 -- <<< FIN DU CATALOGUE GÉNÉRÉ
@@ -124,8 +127,8 @@ begin
   if (select version_grille from public.billing_catalogue_versions where active) is distinct from '2026-12-h' then
     raise exception 'Activation de 2026-12-h non faite';
   end if;
-  if (select empreinte from public.billing_catalogue_versions where version_grille = '2026-12-h') is distinct from 'dee883f6' then
-    raise exception '2026-12-h : empreinte dee883f6 attendue (une autre grille porte déjà ce numéro ?)';
+  if (select empreinte from public.billing_catalogue_versions where version_grille = '2026-12-h') is distinct from 'a9921d1e' then
+    raise exception '2026-12-h : empreinte a9921d1e attendue (une autre grille porte déjà ce numéro ?)';
   end if;
   if (select count(*) from public.billing_catalogue where version_grille = '2026-12-h' and genre = 'pack_mission') <> 8 then
     raise exception '2026-12-h : 8 packs de mission attendus';
