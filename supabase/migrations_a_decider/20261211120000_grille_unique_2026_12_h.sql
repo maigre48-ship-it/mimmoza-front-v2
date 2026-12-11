@@ -12,7 +12,7 @@
 --
 -- Procédure MC-0 : une grille publiée ne se modifie pas ; nouvelle grille = NOUVELLE version. Le bloc ci-dessous est
 -- GÉNÉRÉ depuis supabase/functions/_shared/billing/grille-2026-12-h.ts (catalogueEnSql(grilleH())) ; un test vérifie
--- l'égalité à l'octet. Empreinte : 55c054db.
+-- l'égalité à l'octet. Empreinte : 934e55fe.
 --
 -- Changements par rapport à 2026-12-b :
 --   · M07 « bientot » → « disponible », libellé « Maquette 3D et volumétrie » (inchangé), 49 € (inchangé) ;
@@ -49,7 +49,7 @@ end $$;
 
 -- >>> CATALOGUE GÉNÉRÉ par supabase/functions/_shared/billing/catalogue-sql.ts — ne pas modifier à la main
 insert into public.billing_catalogue_versions (version_grille, empreinte, jeton_valeur_eur)
-values ('2026-12-h', '55c054db', 0.1)
+values ('2026-12-h', '934e55fe', 0.1)
 on conflict (version_grille) do nothing;
 
 insert into public.billing_catalogue
@@ -87,7 +87,7 @@ values
   ('2026-12-h', 'module_mission', 'M04', 'Risques', 5, 50, null, 'disponible', '{"dependances":[{"code":"M01","sorte":"obligatoire"}],"executant":"edge","groupe":"terrain","mention_professionnel":false,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M05', 'Étude de marché', 29, 290, null, 'disponible', '{"dependances":[{"code":"M01","sorte":"obligatoire"}],"executant":"edge","groupe":"economie","mention_professionnel":false,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M06', 'Programme et faisabilité', 49, 490, null, 'disponible', '{"dependances":[{"code":"M03","sorte":"obligatoire"},{"code":"M05","sorte":"conseillee"},{"code":"M02","sorte":"conseillee"}],"executant":"edge","groupe":"conception","mention_professionnel":true,"nature":"calcul"}'::jsonb),
-  ('2026-12-h', 'module_mission', 'M07', 'Maquette 3D et volumétrie', 49, 490, null, 'disponible', '{"dependances":[{"code":"M06","sorte":"obligatoire"},{"code":"M03","sorte":"obligatoire"}],"executant":"moteur","groupe":"conception","mention_professionnel":false,"nature":"calcul"}'::jsonb),
+  ('2026-12-h', 'module_mission', 'M07', 'Maquette 3D et volumétrie', 49, 490, null, 'disponible', '{"dependances":[{"code":"M06","sorte":"obligatoire"},{"code":"M03","sorte":"obligatoire"}],"executant":"moteur","groupe":"conception","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M08', 'Plans d''architecte', 149, 1490, null, 'bientot', '{"dependances":[{"code":"M07","sorte":"obligatoire"}],"executant":"moteur","groupe":"conception","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M09', 'Maquette BIM (IFC)', 149, 1490, null, 'bientot', '{"dependances":[{"code":"M07","sorte":"obligatoire"}],"executant":"moteur","groupe":"conception","mention_professionnel":true,"nature":"calcul"}'::jsonb),
   ('2026-12-h', 'module_mission', 'M10', 'Contrôle PMR', 49, 490, null, 'bientot', '{"dependances":[{"code":"M08","sorte":"obligatoire"}],"executant":"moteur","groupe":"conception","mention_professionnel":true,"nature":"calcul"}'::jsonb),
@@ -122,8 +122,8 @@ begin
   if (select version_grille from public.billing_catalogue_versions where active) is distinct from '2026-12-h' then
     raise exception 'Activation de 2026-12-h non faite';
   end if;
-  if (select empreinte from public.billing_catalogue_versions where version_grille = '2026-12-h') is distinct from '55c054db' then
-    raise exception '2026-12-h : empreinte 55c054db attendue (une autre grille porte déjà ce numéro ?)';
+  if (select empreinte from public.billing_catalogue_versions where version_grille = '2026-12-h') is distinct from '934e55fe' then
+    raise exception '2026-12-h : empreinte 934e55fe attendue (une autre grille porte déjà ce numéro ?)';
   end if;
   if (select count(*) from public.billing_catalogue where version_grille = '2026-12-h' and genre = 'pack_mission') <> 8 then
     raise exception '2026-12-h : 8 packs de mission attendus';

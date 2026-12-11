@@ -35,7 +35,7 @@ const LIGNE_ACTIVATION = 'export const GRILLE_2026_12_H_ACTIVE = false as boolea
 const SEL_C = [['M07'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M13'], ['M07', 'M08', 'M09', 'M12b'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M17', 'M18', 'M07']];
 const SEL_F = [['M15'], ['M07', 'M15'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M07', 'M14', 'M15'], ['M01', 'M03', 'M04', 'M05', 'M06', 'M13', 'M07', 'M15', 'M16']];
 const FIGE = { c: { empreinte: '08e6c3cc', devis: '7ae3a2ab', totaux: [1260, 1560, 1680, 1260, 1680] }, f: { empreinte: '0dbc9c63', devis: 'b7e4f644', totaux: [16160, 16160, 16460, 16580] } };
-const EMPREINTE_H = '55c054db';
+const EMPREINTE_H = '934e55fe'; // DÉCISION ALBÉ 11/12 (D-GU-3) : 55c054db → 934e55fe (mention « professionnel » sur M07)
 /** Grille « images » 2026-12-g d'IMAGES-MISSION-1 (67afee1c), mesurée sur sa branche ; figée = même empreinte. */
 const EMPREINTE_IMAGES_G = 'b64a6d32';
 
@@ -142,7 +142,10 @@ test('2026-12-h = 2026-12-d option A + Commercialisation sans M18 + M07, M14 et 
   for (const [i, m] of g.modules.entries()) {
     const a = b.modules[i];
     if (m.code === 'M07' || m.code === 'M14' || m.code === 'M15') {
-      assert.deepEqual({ ...m, statutOffre: a.statutOffre }, a, `${m.code} : seul le statut change (libellé de M07 identique à 2026-12-b)`);
+      // DÉCISION ALBÉ 11/12 (D-GU-3) : pour M07, la mention « à valider par un professionnel » passe aussi à true.
+      assert.deepEqual({ ...m, statutOffre: a.statutOffre, ...(m.code === 'M07' ? { mentionProfessionnel: a.mentionProfessionnel } : {}) }, a, `${m.code} : seul le statut change (et la mention pour M07, D-GU-3 ; libellé de M07 identique à 2026-12-b)`);
+      if (m.code === 'M07') assert.equal(m.mentionProfessionnel, true, 'D-GU-3');
+      else assert.equal(m.mentionProfessionnel, a.mentionProfessionnel, `${m.code} : mention de 2026-12-b gardée`);
       assert.equal(m.statutOffre, 'disponible');
     } else assert.deepStrictEqual(m, a, `${m.code} : identique`);
   }
@@ -177,7 +180,7 @@ test('libellé de M07 dans 2026-12-h : « Maquette 3D et volumétrie » (D-MF-1)
   assert.notEqual(m07.libelle, LIBELLE_M07_MOTEUR);
   assert.equal(m07.prixHT, 49);
   assert.equal(lignesCatalogue(grilleH()).find((l) => l.code === 'M07')!.prix_jetons, 490);
-  assert.equal(m07.mentionProfessionnel, false, 'D-GU-3 : mention de 2026-12-b gardée');
+  assert.equal(m07.mentionProfessionnel, true, 'DÉCISION ALBÉ 11/12 (D-GU-3) : mention « à valider par un professionnel » gardée partout, M07 compris');
   assert.ok(lire(MIGRATION_H).includes(`('2026-12-h', 'module_mission', 'M07', 'Maquette 3D et volumétrie', 49, 490, null, 'disponible'`));
 });
 

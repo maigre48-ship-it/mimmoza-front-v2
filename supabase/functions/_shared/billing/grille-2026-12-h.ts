@@ -58,7 +58,9 @@ export const OPTIONS_GRILLE_H: OptionsGrilleH = { ouvrirM14: true };
 /** Applique 2026-12-h aux modules de 2026-12-b (idempotent ; aucun prix, aucune dépendance ne change). */
 export function modulesGrilleH(base: readonly ModuleMission[], options: OptionsGrilleH = OPTIONS_GRILLE_H): ModuleMission[] {
   return base.map((m) => {
-    if (m.code === 'M07') return { ...m, libelle: LIBELLE_M07_H, statutOffre: 'disponible' as const };
+    // DÉCISION ALBÉ 11/12 (D-GU-3) : la mention « à valider par un professionnel » est gardée PARTOUT, y compris sur M07
+    // avec le libellé « Maquette 3D et volumétrie » (comme 2026-12-c) ; les autres modules gardent celle de 2026-12-b.
+    if (m.code === 'M07') return { ...m, libelle: LIBELLE_M07_H, statutOffre: 'disponible' as const, mentionProfessionnel: true };
     if (m.code === 'M15') return { ...m, statutOffre: 'disponible' as const };
     if (m.code === 'M14' && options.ouvrirM14) return { ...m, statutOffre: 'disponible' as const };
     return m;
