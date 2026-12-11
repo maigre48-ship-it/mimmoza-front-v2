@@ -1,0 +1,280 @@
+{
+ "_provenance": "URBA-SUITE-1 (10/12/2026) — extraits des réponses BRUTES de la collecte réelle du 02/12/2026 (scripts/urbanisme/collecter-reel.mjs, dossier C:\\Users\\maigr\\Dev\\_urba-reel\\<idu>\\, manifest.json). Les fichiers du dossier sont ré-indentés par la collecte : l'empreinte SHA-256 citée est celle du corps BRUT, recopiée du manifeste. « reponse » = fichier recopié tel quel ; « proprietes » = propriétés recopiées telles quelles, géométrie retirée (taille). Aucune valeur inventée.",
+ "323430000D0002": {
+  "commune": "Riguepeu (32343)",
+  "point_retenu": {
+   "lon": 0.3308,
+   "lat": 43.6602
+  },
+  "cadastre-idu": {
+   "url": "https://apicarto.ign.fr/api/cadastre/parcelle?code_insee=32343&section=0D&numero=0002",
+   "date": "2026-12-02T12:50:51.521Z",
+   "statut_http": 200,
+   "octets_bruts": 1122,
+   "sha256_corps_brut": "ec1c1109f2e86188fd340b2aa321dae77e983f7a292aa111d34ea2b5458f831e",
+   "reponse": {
+    "type": "FeatureCollection",
+    "features": [
+     {
+      "type": "Feature",
+      "id": "parcelle.30018970",
+      "geometry": {
+       "type": "MultiPolygon",
+       "coordinates": [
+        [
+         [
+          [
+           0.33045234,
+           43.66013433
+          ],
+          [
+           0.33085277,
+           43.66034998
+          ],
+          [
+           0.33156622,
+           43.66029915
+          ],
+          [
+           0.33205891,
+           43.66020339
+          ],
+          [
+           0.33224412,
+           43.66012735
+          ],
+          [
+           0.33235663,
+           43.66012399
+          ],
+          [
+           0.33288104,
+           43.66012732
+          ],
+          [
+           0.33299287,
+           43.66011448
+          ],
+          [
+           0.33341861,
+           43.66007424
+          ],
+          [
+           0.33349749,
+           43.66003422
+          ],
+          [
+           0.33372623,
+           43.65994746
+          ],
+          [
+           0.33374172,
+           43.6599184
+          ],
+          [
+           0.33365413,
+           43.65988195
+          ],
+          [
+           0.33308638,
+           43.65992798
+          ],
+          [
+           0.33283554,
+           43.6599645
+          ],
+          [
+           0.33242744,
+           43.65996944
+          ],
+          [
+           0.33231237,
+           43.65995869
+          ],
+          [
+           0.33214065,
+           43.65995511
+          ],
+          [
+           0.33193004,
+           43.65999612
+          ],
+          [
+           0.33171671,
+           43.66002879
+          ],
+          [
+           0.33149564,
+           43.660089
+          ],
+          [
+           0.33102171,
+           43.6601096
+          ],
+          [
+           0.33045234,
+           43.66013433
+          ]
+         ]
+        ]
+       ]
+      },
+      "geometry_name": "geom",
+      "properties": {
+       "gid": 27942826,
+       "numero": "0002",
+       "feuille": 1,
+       "section": "0D",
+       "code_dep": "32",
+       "nom_com": "Riguepeu",
+       "code_com": "343",
+       "com_abs": "000",
+       "code_arr": "000",
+       "idu": "323430000D0002",
+       "contenance": 5208,
+       "code_insee": "32343"
+      }
+     }
+    ],
+    "totalFeatures": 1,
+    "numberMatched": 1,
+    "numberReturned": 1,
+    "timeStamp": "2026-12-02T12:50:50.217Z",
+    "crs": {
+     "type": "name",
+     "properties": {
+      "name": "urn:ogc:def:crs:EPSG::4326"
+     }
+    }
+   }
+  },
+  "gpu-municipality": {
+   "url": "https://apicarto.ign.fr/api/gpu/municipality?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B0.3308%2C43.6602%5D%7D",
+   "date": "2026-12-02T12:50:51.713Z",
+   "statut_http": 200,
+   "octets_bruts": 7825,
+   "sha256_corps_brut": "801a0df45af0231debaa206294b68eee84f9fa3fae1cb8352d9fbd3aae20e395",
+   "proprietes": [
+    {
+     "gid": 14163158,
+     "insee": "32343",
+     "name": "RIGUEPEU",
+     "is_rnu": false,
+     "is_deleted": false,
+     "is_coastline": false
+    }
+   ]
+  },
+  "gpu-zone-urba": {
+   "url": "https://apicarto.ign.fr/api/gpu/zone-urba?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B0.3308%2C43.6602%5D%7D",
+   "date": "2026-12-02T12:50:51.829Z",
+   "statut_http": 200,
+   "octets_bruts": 147,
+   "sha256_corps_brut": "07383796a2a4fb4b87a31bfcf3708b28403af561161cf58d9688385653526625",
+   "reponse": {
+    "type": "FeatureCollection",
+    "features": [],
+    "totalFeatures": 0,
+    "numberMatched": 0,
+    "numberReturned": 0,
+    "timeStamp": "2026-12-02T12:50:50.448Z",
+    "crs": null
+   }
+  },
+  "gpu-secteur-cc": {
+   "url": "https://apicarto.ign.fr/api/gpu/secteur-cc?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B0.3308%2C43.6602%5D%7D",
+   "date": "2026-12-02T12:50:52.255Z",
+   "statut_http": 200,
+   "octets_bruts": 198647,
+   "sha256_corps_brut": "fad0b57dde7732064e7dc7c238066f920679d37c6632d126e77865306ccd0be3",
+   "interrogation": "point",
+   "numberReturned": 1,
+   "timeStamp": "2026-12-02T12:50:50.889Z",
+   "proprietes": [
+    {
+     "gid": 14744,
+     "gpu_doc_id": "3a44fae04c839c081bc2c82a19d91163",
+     "gpu_status": "production",
+     "gpu_timestamp": "2017-03-02T21:56:27Z",
+     "partition": "DU_32343",
+     "libelle": "ZN",
+     "libelong": null,
+     "typesect": "03",
+     "fermreco": null,
+     "destdomi": "07",
+     "nomfic": null,
+     "urlfic": null,
+     "insee": "32343",
+     "datappro": "20161219",
+     "datvalid": null,
+     "idurba": null,
+     "lib_idzone": null,
+     "symbole": null
+    }
+   ],
+   "geometrie_retiree": "MultiPolygon, 7991 sommets (470671 octets ré-indentés)",
+   "controle_contour": {
+    "methode": "URBA-SUITE-1, 10/12/2026 : sommets distincts du contour cadastral (cadastre-idu ci-dessus) testés dans le MultiPolygon du secteur (pair-impair, trous déduits) ; ne prouve pas l'inclusion des arêtes",
+    "sommets_distincts": 22,
+    "sommets_dans_le_secteur": 22
+   }
+  }
+ },
+ "23102000AW0034": {
+  "commune": "Ladapeyre (23102)",
+  "point_retenu": {
+   "lon": 2.05,
+   "lat": 46.25
+  },
+  "gpu-municipality": {
+   "url": "https://apicarto.ign.fr/api/gpu/municipality?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B2.05%2C46.25%5D%7D",
+   "date": "2026-12-02T12:50:45.056Z",
+   "statut_http": 200,
+   "octets_bruts": 14334,
+   "sha256_corps_brut": "817003d143783e280e76c3e7e66f8c9360f7ddb57a8da24749fca8012e28a49f",
+   "proprietes": [
+    {
+     "gid": 14147575,
+     "insee": "23102",
+     "name": "LADAPEYRE",
+     "is_rnu": true,
+     "is_deleted": false,
+     "is_coastline": false
+    }
+   ]
+  },
+  "gpu-zone-urba": {
+   "url": "https://apicarto.ign.fr/api/gpu/zone-urba?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B2.05%2C46.25%5D%7D",
+   "date": "2026-12-02T12:50:45.168Z",
+   "statut_http": 200,
+   "octets_bruts": 147,
+   "sha256_corps_brut": "c990952033337da0dc56621db242c1fbb906847007171416ffab647544cb25fd",
+   "reponse": {
+    "type": "FeatureCollection",
+    "features": [],
+    "totalFeatures": 0,
+    "numberMatched": 0,
+    "numberReturned": 0,
+    "timeStamp": "2026-12-02T12:50:43.787Z",
+    "crs": null
+   }
+  },
+  "gpu-secteur-cc": {
+   "url": "https://apicarto.ign.fr/api/gpu/secteur-cc?geom=%7B%22type%22%3A%22Point%22%2C%22coordinates%22%3A%5B2.05%2C46.25%5D%7D",
+   "date": "2026-12-02T12:50:45.290Z",
+   "statut_http": 200,
+   "octets_bruts": 147,
+   "sha256_corps_brut": "8ff0eeffaba3c1ad31f7424cc0027632bc34ea6d88c901d55091b2d1326a9a38",
+   "interrogation": "point",
+   "reponse": {
+    "type": "FeatureCollection",
+    "features": [],
+    "totalFeatures": 0,
+    "numberMatched": 0,
+    "numberReturned": 0,
+    "timeStamp": "2026-12-02T12:50:43.897Z",
+    "crs": null
+   }
+  }
+ }
+}

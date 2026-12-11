@@ -1,5 +1,6 @@
 import { reparerEncodageProfond } from '../_shared/texte/reparerEncodage.ts';
 import { alertesValeursMultiples, COUCHES_SUR_PARCELLE, geometrieDepuisIdu, geometrieValide, urlCouche, type GeometrieParcelle } from './logique.ts';
+import { champsReponseSecteurCc, doitLireSecteurCc, lireSecteursCc, phraseSecteurCc, secteurCcActif } from '../_shared/urbanisme/secteurCc.ts';
 
 // supabase/functions/gpu-parcelle-v1/index.ts
 // Mimmoza — Urbanisme réglementaire au point, via API Carto GPU (IGN, TOKEN-FREE)
@@ -16,6 +17,8 @@ import { alertesValeursMultiples, COUCHES_SUR_PARCELLE, geometrieDepuisIdu, geom
 //   prescription-lin  → idem                          (linéaires)
 //   prescription-pct  → idem                          (ponctuelles)
 //   info-surf         → libelle, typeinf, stypeinf    (informations, ex. zonage assainissement)
+//   secteur-cc        → libelle, libelong, typesect   (URBA-SUITE-1 : SEULEMENT si COPILOT_URBA_RNU=actif, commune hors
+//                       RNU et zone-urba vide — carte communale —, lue sur le CONTOUR de la parcelle si connu)
 //
 // ⚠️ CE QUE LE GPU NE PORTE PAS : le droit de préemption urbain (DPU) et les ZAD
 //   ne sont PAS des couches du standard CNIG et ne sont donc pas interrogeables
@@ -180,6 +183,19 @@ Deno.serve(async (req: Request) => {
 
   // ── Zone d'urbanisme ─────────────────────────────────────────
   const zonesRaw = parCouche.get('zone-urba');
+
+  // ── URBA-SUITE-1 : secteur de carte communale (interrupteur COPILOT_URBA_RNU, ÉTEINT par défaut : jamais lu) ──
+  const lectureSecteur = doitLireSecteurCc({
+    actif: secteurCcActif((k) => Deno.env.get(k)), auRnu: commune.au_rnu,
+    zonesInterrogees: aInterroger.includes('zone-urba'), zones: zonesRaw ?? null,
+  })
+    ? await lireSecteursCc({
+      fetch, base: APICARTO, lon, lat, timeoutMs: TIMEOUT_MS, reparer: reparerEncodageProfond,
+      parcelle: parcelle ?? geometrieValide(body.geometrie) ??
+        (typeof body.idu === 'string' && body.idu.trim() ? await geometrieDepuisIdu(body.idu, fetch).catch(() => null) : null),
+    })
+    : null;
+  const secteurCc = champsReponseSecteurCc(lectureSecteur);
   const zones = (zonesRaw ?? []).map((f: any) => {
     const p = f?.properties ?? {};
     const tz = s(p.typezone);
@@ -228,7 +244,7 @@ Deno.serve(async (req: Request) => {
   });
 
   // ── Statut global ────────────────────────────────────────────
-  const rienDeTrouve = zones.length === 0 && prescriptions.length === 0 && infos.length === 0;
+  const rienDeTrouve = zones.length === 0 && prescriptions.length === 0 && infos.length === 0 && !lectureSecteur?.secteurs?.length;
   const status = echecs.length === aInterroger.length
     ? 'error'
     : rienDeTrouve ? 'no_data' : 'ok';
@@ -263,6 +279,7 @@ Deno.serve(async (req: Request) => {
         (impacts.length ? `, dont ${impacts.length} à impact opérationnel probable : ${impacts.slice(0, 4).map((p) => p.libelle).join(' ; ')}. ` : '. ')
       : 'Aucune prescription publiée au point. ') +
     (alertes.length ? `⚠️ ${alertes.join(' ')} ` : '') +
+    (lectureSecteur ? `${phraseSecteurCc(lectureSecteur)} ` : '') +
     (interrogation === 'point' ? 'Prescriptions lues au POINT seulement (contour de la parcelle non disponible) : une prescription voisine ou une autre zone de la parcelle peut manquer. ' : '') +
     (echecs.length ? `⚠️ Couche(s) non interrogée(s) faute de réponse : ${echecs.join(', ')}. ` : '') +
     `Le GPU ne contient que ce que la collectivité a numérisé : une absence de résultat n'est pas une preuve d'absence de règle. ` +
@@ -283,11 +300,13 @@ Deno.serve(async (req: Request) => {
       // Lot Q3 : comment les prescriptions ont été lues, et valeurs multiples d'une même famille.
       ...(interrogation ? { interrogation_prescriptions: interrogation } : {}),
       ...(alertes.length ? { alertes_prescriptions: alertes } : {}),
+      ...secteurCc.stats,   // URBA-SUITE-1 : absent interrupteur éteint
     },
     items: {
       zones,
       prescriptions: prescriptions.slice(0, limite),
       informations: infos.slice(0, limite),
+      ...secteurCc.items,   // URBA-SUITE-1 : secteurs_cc, absent interrupteur éteint
     },
     avertissement:
       "Géoportail de l'urbanisme : source de RÉFÉRENCE pour le zonage publié, mais NON EXHAUSTIVE " +

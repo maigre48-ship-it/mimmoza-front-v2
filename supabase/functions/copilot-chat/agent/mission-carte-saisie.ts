@@ -620,6 +620,13 @@ function reglesDeclareesOuQuestion(c: ContextePrealable, u: Obj): Readonly<Recor
   if (u.rnu_statut === 'non_ouvert_a_la_construction') {
     throw new PanneModule(`secteur de la carte communale non ouvert à la construction${typeof u.rnu_secteur === 'string' ? ` (${u.rnu_secteur})` : ''}, sauf exceptions prévues par la loi : aucun programme calculé ; à vérifier en mairie sur le plan de la carte communale (un certificat d’urbanisme peut le confirmer)`);
   }
+  // URBA-SUITE-1 (décision D-M06-3 retenue par Albé) : secteur de carte communale « réservé aux activités » (TYPESECT 02 du
+  // standard CNIG CC v2024 rév. 2025-11, énumération SecteurType ; art. R161-5 du code de l'urbanisme cité par le standard :
+  // secteur « réservé à l'implantation d'activités, notamment celles qui sont incompatibles avec le voisinage des zones
+  // habitées ») → pas de programme de logements calculé : M06 arrêté avec ce motif et remboursé ; jamais de question.
+  if (u.rnu_statut === 'reserve_aux_activites') {
+    throw new PanneModule(`secteur réservé aux activités : logement non admis, à vérifier en mairie (carte communale${typeof u.rnu_secteur === 'string' ? `, ${u.rnu_secteur}` : ''} ; standard CNIG « Secteur réservé aux activités », art. R161-5 du code de l’urbanisme) : aucun programme de logements calculé ; un certificat d’urbanisme peut le confirmer`);
+  }
   if (r?.inconnu) {
     throw new PanneModule(`aucune règle chiffrée lue par Mimmoza${motif ? ` (${motif})` : ''} et règles non connues de l’utilisateur (« je ne sais pas ») : programme non calculé, aucune hauteur ni emprise n’est supposée ; les modules qui ne dépendent pas du programme continuent`);
   }
