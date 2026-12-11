@@ -53,6 +53,8 @@
     "FIA-V01": "vert",
     "FIA-V02": "vert",
     "FIA-V03": "vert",
+    "FIA-V04": "vert",
+    "FIA-V05": "vert",
     "FIA-A01": "vert",
     "FIA-A02": "non_testable",
     "FIA-A03": "vert",
@@ -69,5 +71,6 @@
     "FIA-C08": "vert",
     "FIA-C09": "vert",
     "FIA-C10": "vert"
-  }
+  },
+  "commentaire_faisa_variantes_1": "FAISA-VARIANTES-1 (10/12/2026) : FIA-V04 et FIA-V05 ajoutés (verts, interrupteur éteint ou allumé). FIA-A06 reste « rouge » dans la référence : il n'est vert qu'avec COPILOT_VARIANTES_PROGRAMME=actif (configuration de production : éteint). GOLDEN À VALIDER PAR ALBÉ."
 }
