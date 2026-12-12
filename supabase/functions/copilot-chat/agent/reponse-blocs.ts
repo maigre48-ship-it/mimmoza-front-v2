@@ -29,6 +29,7 @@ import {
 } from '../../_shared/conversation/blocs.ts';
 // MARCHE-1 : étude de marché DVF (neuf / ancien, typologies, carte, sources datées) → bloc `etude_marche`.
 import { blocDepuisEtude } from '../../_shared/marche/blocEtudeMarche.ts';
+import { avecSelectionType } from '../../_shared/marche/selectionTypeBloc.ts';
 
 /** Interrupteur : COPILOT_REPONSE_BLOCS=actif (comparaison stricte), éteint par défaut. */
 export function reponseBlocsActive(lire: (k: string) => string | undefined): boolean {
@@ -155,7 +156,10 @@ export function etudeMarcheDepuisDvf(sortie: unknown): Bloc | null {
   const insee = tx(obj(obj(etude.perimetre).commune).insee, 10);
   const ref = `${idSur(tx(s.source, 60) ?? 'dvf')}:${insee ? idSur(insee) : 'commune'}`;
   // Les boutons d'export PDF / Word sont ceux du composant (générés dans le navigateur depuis CE bloc).
-  return blocDepuisEtude(etude, { ref });
+  const bloc = blocDepuisEtude(etude, { ref });
+  // MARCHE-UI-1 : type comparé, périmètre utilisé et élargissements (selection_type de MARCHE-TYPE-1) portés par la carte.
+  // Sans selection_type dans la sortie : le bloc d'avant, tel quel.
+  return bloc ? avecSelectionType(bloc, obj(s.data).selection_type, ref) : bloc;
 }
 
 /**

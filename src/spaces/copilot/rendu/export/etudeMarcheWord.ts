@@ -41,6 +41,7 @@ export function construireWordEtudeMarche(d: DocumentEtudeMarche): Document {
     new Paragraph({ text: d.titre, heading: HeadingLevel.TITLE, spacing: { after: 120 } }),
     para(d.sousTitre, { gris: true }),
     ...(d.perimetre ? [para(`Périmètre : ${d.perimetre}`, { gris: true })] : []),
+    ...(d.selection ?? []).map((s) => para(s, { gris: true })),
     para(d.confiance, { gris: true }),
     ...d.avertissements.map((a) => puce(a, ORANGE)),
   ];

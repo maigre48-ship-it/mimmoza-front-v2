@@ -12,6 +12,9 @@ import {
   type ReferenceEcln,
 } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
 
+// MARCHE-UI-1 : type comparé au projet (selectionType du bloc) ; absent : document identique à avant.
+import { affichageSelection, blocPourAffichage, lignesSelectionDocument, MOTIF_INSUFFISANT } from '../../../../../supabase/functions/_shared/marche/selectionTypeBloc.ts';
+
 export interface LigneIndicateur { readonly libelle: string; readonly valeur: string; readonly source: string }
 export interface PointDocument { readonly x: number; readonly y: number; readonly prixM2: number; readonly segment: 'ancien' | 'neuf' }
 export interface DocumentEtudeMarche {
@@ -35,6 +38,8 @@ export interface DocumentEtudeMarche {
   readonly nomFichier: string;
   /** BANQUE-007 : indicateur du neuf (type de référence) et, si un prix de sortie est transmis, son écart au marché. */
   readonly confrontation: { readonly neuf: IndicateurNeuf; readonly ecart: EcartPrixSortie | null; readonly ecln?: ReferenceEcln | null };
+  /** MARCHE-UI-1 : type comparé et périmètre utilisé par segment. Champ ABSENT sans `selectionType` dans le bloc. */
+  readonly selection?: readonly string[];
 }
 
 /** BANQUE-007 : prix de sortie retenu au bilan (€/m²), avec sa base ; null = base non précisée (aucune conversion). */
@@ -105,7 +110,11 @@ export function projeter(centre: { lat: number; lon: number }, p: { lat: number;
 
 const nomSur = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'zone';
 
-export function documentDepuisBloc(bloc: BlocEtudeMarche, editeLe: string, options: OptionsDocumentMarche = {}): DocumentEtudeMarche {
+export function documentDepuisBloc(blocRecu: BlocEtudeMarche, editeLe: string, options: OptionsDocumentMarche = {}): DocumentEtudeMarche {
+  // MARCHE-UI-1 : segment « insuffisant » → ses prix ne sont pas écrits. Sans `selectionType` : `bloc` EST le bloc reçu.
+  const bloc = blocPourAffichage(blocRecu);
+  const selection = lignesSelectionDocument(bloc);
+  const bandeauSelection = affichageSelection(bloc)?.bandeau ?? [];
   const segs = bloc.segments ?? [];
   // MARCHE-2 : prix principal = type de référence ; les lignes sans typeBien sont des totaux tous types.
   const ref = bloc.typeReference;
@@ -132,6 +141,7 @@ export function documentDepuisBloc(bloc: BlocEtudeMarche, editeLe: string, optio
     const insuffisant = !neuf.mediane && neuf.transactions > 0 && neuf.transactions < MIN_VENTES_NEUF;
     ajouter(`Prix médian au m² — neuf (VEFA)${neuf.typeBien ? `, ${lib(neuf.typeBien)}` : ''}`, neuf.mediane
       ? `${eurM2(neuf.mediane)}${indNeuf.indicatif ? ` (indicatif : ${grouper(neuf.transactions)} ventes)` : ''}`
+      : neuf.motif === MOTIF_INSUFFISANT && selection.length ? 'insuffisant — non publié, non estimé'
       : insuffisant ? `échantillon insuffisant (${grouper(neuf.transactions)} vente(s), minimum ${MIN_VENTES_NEUF}) — non publié` : 'absent des données — non estimé', neuf.mediane);
   } else if (neufTotal) {
     // Type de référence sans aucune vente neuve (le neuf d'un autre type reste dans le tableau « Neuf et ancien »).
@@ -199,7 +209,7 @@ export function documentDepuisBloc(bloc: BlocEtudeMarche, editeLe: string, optio
     confiance: `Confiance ${LIB_CONFIANCE[bloc.confiance]}`,
     synthese: bloc.synthese ?? null,
     indicateurs, segments, typologies, serie, comparables, carte,
-    avertissements: [...(bloc.avertissements ?? []), ...(ecart ? [ecart.texte, ...ecart.limites] : [])],
+    avertissements: [...(bloc.avertissements ?? []), ...bandeauSelection, ...(ecart ? [ecart.texte, ...ecart.limites] : [])],
     manques: [...(bloc.manques ?? []), ...(ref && !neufType && neufTotal && neufTotal.transactions > 0 ? [indNeuf.texte] : [])],
     sources: [...s.map((x) => [x.nom, x.licence ? `licence ${x.licence}` : null, x.millesimes?.length ? `millésimes ${x.millesimes.join(', ')}` : null,
       x.date ? `données jusqu’au ${dateFr(x.date)}` : 'date non précisée', x.ref ? `référence ${x.ref}` : null].filter(Boolean).join(' — ')),
@@ -217,5 +227,6 @@ export function documentDepuisBloc(bloc: BlocEtudeMarche, editeLe: string, optio
     mention: 'Document établi automatiquement par Mimmoza à partir de données publiques. Il ne constitue ni une expertise ni une estimation de la valeur d’un bien.',
     nomFichier: `etude-marche-${nomSur(zone)}-${editeLe.slice(0, 10)}`,
     confrontation: ecln ? { neuf: indNeuf, ecart, ecln } : { neuf: indNeuf, ecart },
+    ...(selection.length ? { selection } : {}),
   };
 }
