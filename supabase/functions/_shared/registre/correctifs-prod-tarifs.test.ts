@@ -10,9 +10,11 @@ import { readFileSync } from 'node:fs';
 import { avecContexteCouts, configurerCouts, definirContexteCouts, noterUsageAppel, type LigneUsageCout } from './couts.ts';
 import { coutUsd, coutUsdSuivi, TARIF_REPLI, TARIFS_MODELES, tarifDe, tarifSuivi } from './tarifs.ts';
 import { debitJetons as debitProactif } from '../../agent-proactif-v1/logique.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 const J = { entreeNonCachee: 1_000, cacheLu: 100_000, cacheEcrit5m: 0, cacheEcrit1h: 0, sortie: 2_000, recherchesWeb: 0 };
-const lire = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const lire = (p: string) => sansCR(readFileSync(new URL(p, import.meta.url), 'utf8'));
 const attendre = () => new Promise((r) => setTimeout(r, 5));
 
 Deno.test('CORRECTIFS-PROD tarifs — Sonnet 5.5 et Opus 5.5 relevés (page des prix Anthropic, 01-02/12/2026)', () => {

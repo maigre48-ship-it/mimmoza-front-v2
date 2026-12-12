@@ -13,12 +13,14 @@ import { descriptionDuMessage } from '../../../../src/lib/studio/descriptionBati
 import { type ScenarioFilm } from '../../../../src/lib/studio/scenarioFilm.ts';
 import { lireBlocScenario, messageScenario } from '../../../../src/lib/studio/filmsChat.ts';
 import { habillageDesTraces, paramsTraceHabillage, type ThemeHabillage, type ModeTheme } from '../../../../src/lib/studio/habillageProjet.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 globalThis.fetch = (() => { throw new Error('RÉSEAU INTERDIT EN TEST'); }) as typeof fetch;
 const ok = (v: unknown, m?: string) => na.ok(v, m);
 const eq = (a: unknown, b: unknown, m?: string) => na.deepStrictEqual(a, b, m);
 
-const FX = JSON.parse(Deno.readTextFileSync(new URL('../../../../src/lib/studio/__fixtures__/vis34-ascain-ai0002.json', import.meta.url)));
+const FX = JSON.parse(sansCR(Deno.readTextFileSync(new URL('../../../../src/lib/studio/__fixtures__/vis34-ascain-ai0002.json', import.meta.url))));
 const USER = '0d6f1a2b-0000-4000-8000-000000000001';
 const CONV = '0113d281-835a-43af-9442-da7d4608c0a7';
 
@@ -179,7 +181,7 @@ Deno.test('MACHINE — le devis du film porte la phrase du signal de vie quand i
 });
 
 Deno.test('BRANCHEMENT index.ts — trois outils : import, liste, case executeTool, filtre du vertical, proposition au tour ; consignes', () => {
-  const idx = Deno.readTextFileSync(new URL('../index.ts', import.meta.url));
+  const idx = sansCR(Deno.readTextFileSync(new URL('../index.ts', import.meta.url)));
   for (const [def, nom, garde] of [
     ['OUTIL_DOSSIER_CLIENT_DEF', 'OUTIL_DOSSIER_CLIENT', 'dossierClientAuTour'],
     ['OUTIL_QUARTIER_VENTE_DEF', 'OUTIL_QUARTIER_VENTE', 'quartierAuTour'],

@@ -12,9 +12,11 @@ import { DEBUT_BLOC, FIN_BLOC, catalogueEnSql } from './catalogue-sql.ts';
 import { DEPENDANCES_PROPOSEES, PRIX_PROPOSES, VERSION_GRILLE_B, grilleB, modulesGrilleB } from './grille-2026-12-b.ts';
 import { calculerDevisMission } from './mission.ts';
 import { MIGRATION_B, devisMc3 } from '../../../scripts/mc3_generer.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 const racine = fileURLToPath(new URL('../../../../', import.meta.url));
-const lire = (c: string) => readFileSync(racine + c, 'utf8');
+const lire = (c: string) => sansCR(readFileSync(racine + c, 'utf8'));
 const RETOUR_B = 'supabase/migrations_a_decider/20261207120000_mc3_grille_2026_12_b_rollback.sql';
 const T0 = Date.UTC(2026, 11, 7, 12, 0, 0);
 /** Grille 2026-12-b ACTIVE (correctif d'ouverture appliqué) : les tests de l'état fermé sont alors sautés, ceux de l'état ouvert tournent. */

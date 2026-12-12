@@ -4,11 +4,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- index.ts est importé dynamiquement, sans types (test) */
 import * as na from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
-const source = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+const source = sansCR(readFileSync(new URL('../index.ts', import.meta.url), 'utf8'));
 
 Deno.test('Interrupteur CONFIG-1 — comparaison stricte à « actif » (configurateur.ts)', () => {
-  const c = readFileSync(new URL('../../_shared/mission-carte/configurateur.ts', import.meta.url), 'utf8');
+  const c = sansCR(readFileSync(new URL('../../_shared/mission-carte/configurateur.ts', import.meta.url), 'utf8'));
   na.match(c, /export function missionCarteActive\(lire[\s\S]{0,80}?\): boolean \{\s*return lire\(INTERRUPTEUR_MISSION_CARTE\) === 'actif';\s*\}/);
   na.match(c, /export const INTERRUPTEUR_MISSION_CARTE = 'COPILOT_MISSION_CARTE';/);
 });

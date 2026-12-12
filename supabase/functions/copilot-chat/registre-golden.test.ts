@@ -10,6 +10,8 @@
 import * as na from 'node:assert/strict';
 import { anthropicWebTools, WEB_LIMITS } from './webTools.ts';
 import { construireCorpsAnthropic } from './requete-anthropic.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 type Mode = 'quick' | 'advanced' | 'report';
 const MODES: Mode[] = ['quick', 'advanced', 'report'];
@@ -38,7 +40,7 @@ function comparer(fichier: string, actuel: string): void {
     return;
   }
   let attendu: string;
-  try { attendu = Deno.readTextFileSync(url); } catch {
+  try { attendu = sansCR(Deno.readTextFileSync(url)); } catch {
     throw new Error(`référence absente : __golden__/${fichier} — la créer avec MAJ_GOLDEN=1 (changement volontaire, à relire)`);
   }
   if (attendu === actuel) return;
@@ -102,8 +104,8 @@ for (const mode of MODES) {
     // deno-lint-ignore no-explicit-any
     const nu = sansMarqueurs(corps) as any;
     const nOutils = index.toolsForMode(mode).length;
-    na.equal(json(nu.tools.slice(0, nOutils)), Deno.readTextFileSync(new URL(`outils-${mode}.json`, dossier)), 'outils ≠ référence T0.4');
-    na.equal(json(nu.tools.slice(nOutils)), Deno.readTextFileSync(new URL(`outils-web-${mode}.json`, dossier)), 'outils web ≠ référence T0.4');
-    na.equal(nu.system[0].text + '\n', Deno.readTextFileSync(new URL(`prompt-systeme-promoteur-${mode}.txt`, dossier)), 'système ≠ référence T0.4');
+    na.equal(json(nu.tools.slice(0, nOutils)), sansCR(Deno.readTextFileSync(new URL(`outils-${mode}.json`, dossier))), 'outils ≠ référence T0.4');
+    na.equal(json(nu.tools.slice(nOutils)), sansCR(Deno.readTextFileSync(new URL(`outils-web-${mode}.json`, dossier))), 'outils web ≠ référence T0.4');
+    na.equal(nu.system[0].text + '\n', sansCR(Deno.readTextFileSync(new URL(`prompt-systeme-promoteur-${mode}.txt`, dossier))), 'système ≠ référence T0.4');
   });
 }

@@ -7,6 +7,8 @@
 import * as na from 'node:assert/strict';
 import { META_COPILOT } from '../_shared/registre/meta-copilot.ts';
 import { exporterRegistre } from '../_shared/registre/mod.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 // deno-lint-ignore no-explicit-any
 const D = Deno as any;
@@ -16,7 +18,7 @@ D.serve = () => ({ finished: Promise.resolve(), shutdown: async () => {}, ref() 
 let index: any;
 try { index = await import('./index.ts'); } finally { D.serve = servir; }
 
-const source = Deno.readTextFileSync(new URL('./index.ts', import.meta.url));
+const source = sansCR(Deno.readTextFileSync(new URL('./index.ts', import.meta.url)));
 const debut = source.indexOf('async function executeToolBrut(');
 const fin = source.indexOf("default:\n      return { status: 'error', source: 'copilot', message: `Tool inconnu", debut);
 const aiguillage = source.slice(debut, fin);
@@ -54,6 +56,6 @@ Deno.test('T1.4 — instantané versionné du registre (registre.json)', () => {
   const url = new URL('../_shared/registre/registre.json', import.meta.url);
   const actuel = JSON.stringify(exporterRegistre(index.REGISTRE), null, 2) + '\n';
   if (Deno.env.get('MAJ_GOLDEN') === '1') { D.writeTextFileSync(url, actuel); return; }
-  const attendu = Deno.readTextFileSync(url);
+  const attendu = sansCR(Deno.readTextFileSync(url));
   na.ok(attendu === actuel, 'les métadonnées du registre ont changé : incrémenter VERSION_REGISTRE, regénérer (MAJ_GOLDEN=1) et relire le diff');
 });

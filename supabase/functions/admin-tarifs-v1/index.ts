@@ -42,13 +42,13 @@ async function exigerAdmin(req: Request): Promise<{ auteur: string; db: Supabase
   const secrete = premiereCle(Deno.env.get('SUPABASE_SECRET_KEYS'))
     ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SERVICE_ROLE_KEY') ?? '';
   if (!url || !publique || !secrete) throw new ErreurTarifs('CONFIG', 'Configuration Supabase manquante.', 500);
-  const utilisateur = createClient(url, publique, {
+  const userClient = createClient(url, publique, {
     global: { headers: { Authorization: auth } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: u, error: eu } = await utilisateur.auth.getUser();
+  const { data: u, error: eu } = await userClient.auth.getUser();
   if (eu || !u.user) throw new ErreurTarifs('UNAUTHENTICATED', 'Session invalide.', 401);
-  const { data: admin, error: ea } = await utilisateur.rpc('is_current_user_admin');
+  const { data: admin, error: ea } = await userClient.rpc('is_current_user_admin');
   if (ea) throw new ErreurTarifs('ADMIN_CHECK_FAILED', 'Vérification administrateur impossible.', 500);
   if (admin !== true) throw new ErreurTarifs('FORBIDDEN', 'Accès réservé aux administrateurs.', 403);
   return { auteur: u.user.id, db: createClient(url, secrete, { auth: { persistSession: false, autoRefreshToken: false } }) };

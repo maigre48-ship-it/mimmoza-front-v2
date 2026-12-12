@@ -5,6 +5,8 @@
 import * as na from 'node:assert/strict';
 import { executerOutilConfigurateurLot, executerOutilVariantesFacade, OUTIL_CONFIGURATEUR_LOT, OUTIL_VARIANTES_FACADE, configurateurPertinent, variantesPertinentes } from './variantes-configurateur.ts';
 import { executerOutilRevueCommentaires, lecteurRevueSupabase, OUTIL_REVUE_COMMENTAIRES, revueCommentairesPertinente } from './revue-commentaires.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 globalThis.fetch = (() => { throw new Error('RÉSEAU INTERDIT EN TEST'); }) as typeof fetch;
 const ok = (v: unknown, m?: string) => na.ok(v, m);
@@ -12,7 +14,7 @@ const eq = (a: unknown, b: unknown, m?: string) => na.deepStrictEqual(a, b, m);
 const USER = '0d6f1a2b-0000-4000-8000-000000000001';
 
 Deno.test('BRANCHEMENT index.ts — variantes_facade, configurateur_lot, revue_commentaires : import, liste, case, filtre du vertical, proposition au tour', () => {
-  const idx = Deno.readTextFileSync(new URL('../index.ts', import.meta.url));
+  const idx = sansCR(Deno.readTextFileSync(new URL('../index.ts', import.meta.url)));
   for (const [def, nom, garde, executer, module] of [
     ['OUTIL_VARIANTES_FACADE_DEF', 'OUTIL_VARIANTES_FACADE', 'variantesAuTour', 'executerOutilVariantesFacade', './agent/variantes-configurateur.ts'],
     ['OUTIL_CONFIGURATEUR_LOT_DEF', 'OUTIL_CONFIGURATEUR_LOT', 'configurateurAuTour', 'executerOutilConfigurateurLot', './agent/variantes-configurateur.ts'],

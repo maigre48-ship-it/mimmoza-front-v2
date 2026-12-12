@@ -7,8 +7,10 @@ import test from 'node:test';
 import { ACTES_JETONS } from './catalogue.ts';
 import { TARIFS, tarifFacade } from './tarifsFonctionnalites.ts';
 import { ACTION_COSTS, facadeCost } from '../../../../src/lib/billing/actionCosts.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
-const lire = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const lire = (p: string) => sansCR(readFileSync(new URL(p, import.meta.url), 'utf8'));
 
 test('façade : débit = prix affiché pour chaque qualité (10 / 20 / 40)', () => {
   for (const q of ['low', 'medium', 'high'] as const) {

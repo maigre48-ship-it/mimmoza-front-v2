@@ -25,8 +25,10 @@ import {
   urlBdnbParcelle, urlCadastre, type DepotExtension,
 } from './extension.ts';
 import { facadesVoieDeLaParcelle } from './voisines-parcelle.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
-const FX = JSON.parse(Deno.readTextFileSync(new URL('../../../../src/spaces/copilot/studio3d/__fixtures__/extension-x3-reel.json', import.meta.url)));
+const FX = JSON.parse(sansCR(Deno.readTextFileSync(new URL('../../../../src/spaces/copilot/studio3d/__fixtures__/extension-x3-reel.json', import.meta.url))));
 type SiteFx = { idu: string; contourWgs84: [number, number][]; surParcelle: string[]; batiments: BatimentBdTopo[] };
 const site = (idu: string): SiteFx => FX.bdtopo.sites.find((s: SiteFx) => s.idu === idu);
 const P0646 = 'BATIMENT0000000312986202';
@@ -305,7 +307,7 @@ Deno.test('X3-12 : O0521 — annexes BD TOPO conservées et prises comme obstacl
 
 // ── Contrat X0 (copie) et options ─────────────────────────────────────────────────────────────────────────
 Deno.test('X3-13 : contrat X0 — copie VERBATIM du Studio (empreinte), validation identique, refus du mode « partiel »', async () => {
-  const brut = await Deno.readTextFile(new URL('../../_shared/extension/contrat.ts', import.meta.url));
+  const brut = sansCR(await Deno.readTextFile(new URL('../../_shared/extension/contrat.ts', import.meta.url)));
   const m = /sha256 du fichier source : ([0-9a-f]{64})/.exec(brut)!;
   const corps = brut.slice(brut.indexOf('// ----- DÉBUT DE LA COPIE -----\n') + '// ----- DÉBUT DE LA COPIE -----\n'.length);
   const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(corps)))).map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -449,7 +451,7 @@ Deno.test('FIN-P1 : plans sans image — devis (0 jeton, fond étude, maison con
   assertEquals(demandePlansSeuls('je veux juste les plans, sans image'), true);
   assertEquals(demandePlansSeuls('lance l’image de mon extension'), false);
   assertEquals(demandePlansSeuls('quel est le plan local d’urbanisme ?'), false);
-  const prep = JSON.parse(await Deno.readTextFile(new URL('../../../../src/spaces/copilot/studio3d/__fixtures__/preparation-AE0414.json', import.meta.url))).ligne;
+  const prep = JSON.parse(sansCR(await Deno.readTextFile(new URL('../../../../src/spaces/copilot/studio3d/__fixtures__/preparation-AE0414.json', import.meta.url)))).ligne;
   const p = jouer(contexte('930470000P0646'), ['agrandir ma maison', 'Maison existante : Conserver la maison',
     'Toit de la maison : 2 pans · Niveaux de la maison : R+1 · Type d’extension : Arrière · Façade (vue de la rue) : À l’arrière',
     'Dimensions (largeur × profondeur) : 5 × 4 m · Hauteur de l’extension : Plain-pied', 'Surface de plancher existante : 118 m² · Demandeur : Particulier'])[4]!;

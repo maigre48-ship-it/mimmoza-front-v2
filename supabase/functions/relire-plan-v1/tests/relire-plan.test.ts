@@ -10,6 +10,8 @@ import { readFileSync } from 'node:fs';
 import { traiterRelecture, type DependancesRelecture, type ResultatReservation } from '../handler.ts';
 import { debitRelecture, NOM_OUTIL_REPONSE, plafondRelecture, validerEntreeRelecture } from '../../_shared/plans/relecture.ts';
 import { pngFactice, PLAN } from '../../_shared/plans/relecture.fixtures.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 const UID = '0a0a0a0a-0000-4000-8000-000000000001';
 const CONV = '0c0c0c0c-0000-4000-8000-000000000002';
@@ -130,12 +132,12 @@ Deno.test('entrée invalide, méthode, conversation d’un autre compte', async 
 });
 
 Deno.test('index.ts : appelant utilisateur exigé, clé anon refusée, RPC de jetons au service_role, modèle Sonnet du chat', () => {
-  const src = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+  const src = sansCR(readFileSync(new URL('../index.ts', import.meta.url), 'utf8'));
   na.match(src, /identifierAppelant\(req, \['utilisateur'\]\)/);
   na.match(src, /Deno\.env\.get\('COPILOT_MODEL_SONNET'\) \?\? modelesDesPaliers/);
   for (const rpc of ['copilot_reserve_credits', 'copilot_settle_credits', 'copilot_refund_credits']) na.match(src, new RegExp(`admin\\.rpc\\('${rpc}'`));
   na.match(src, /p_user_id: userId/);
-  na.ok(!/\bfetch\(/.test(readFileSync(new URL('../handler.ts', import.meta.url), 'utf8')), 'handler sans réseau');
-  const config = readFileSync(new URL('../../../config.toml', import.meta.url), 'utf8');
+  na.ok(!/\bfetch\(/.test(sansCR(readFileSync(new URL('../handler.ts', import.meta.url), 'utf8'))), 'handler sans réseau');
+  const config = sansCR(readFileSync(new URL('../../../config.toml', import.meta.url), 'utf8'));
   na.match(config, /\[functions\.relire-plan-v1\]\n(#[^\n]*\n)*verify_jwt = true/);
 });
