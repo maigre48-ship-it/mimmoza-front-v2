@@ -165,8 +165,9 @@ async function communeParNom(r: Extract<RefCadastrale, { forme: 'section_numero'
 /**
  * Résout une référence cadastrale par API Carto (et geo.api.gouv.fr pour une commune nommée). Sortie de la forme de
  * get_parcelle_depuis_adresse : `ok` (une seule parcelle), `not_found` (rien, ou ambiguïté), `error` (service en panne).
+ * MULTI-PARCELLES-1 : `o.avecGeometrie` ajoute le contour (`geometrie`) à la sortie ; absent : sortie strictement identique.
  */
-export async function resoudreReferenceCadastrale(ref: RefCadastrale, chercher: Chercher): Promise<SortieResolution> {
+export async function resoudreReferenceCadastrale(ref: RefCadastrale, chercher: Chercher, o: { readonly avecGeometrie?: boolean } = {}): Promise<SortieResolution> {
   let codeInsee: string, prefixe: string, nomCommune: string | null = null;
   const sources = [SOURCE_CADASTRE];
   if (ref.forme === 'idu') { codeInsee = ref.codeInsee; prefixe = ref.prefixe; }
@@ -215,6 +216,8 @@ export async function resoudreReferenceCadastrale(ref: RefCadastrale, chercher: 
         perimetre: 'parcelle_designee_par_sa_reference',
         reference_saisie: ref.forme === 'idu' ? ref.idu : libRef,
         unite_fonciere_confirmee: false,
+        // MULTI-PARCELLES-1 : contour du cadastre, seulement à la demande (unité foncière) ; sinon sortie d'avant.
+        ...(o.avecGeometrie ? { geometrie: f.geometry ?? null } : {}),
         avertissement: 'Parcelle désignée par sa référence cadastrale : l’unité foncière du projet peut compter d’autres parcelles ; sa contenance ne vaut pas surface totale du terrain.' +
           (centre ? ' Les risques et le marché sont mesurés au centre géométrique de la parcelle.' : ' Géométrie absente de la réponse du cadastre : aucun point transmis aux modules suivants.'),
       },

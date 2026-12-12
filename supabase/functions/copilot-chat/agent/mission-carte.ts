@@ -34,6 +34,8 @@ import {
 import { MARQUE_FICTIF, executeursFictifs } from '../../_shared/mission-carte/simulation.ts';
 import { blocsDuRapport } from '../../_shared/mission-carte/recapitulatif.ts';
 import { projetMissionDuRapport } from './mission-carte-documents.ts';
+// MULTI-PARCELLES-1 (interrupteur COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut) : plusieurs parcelles dans le terrain.
+import { multiParcellesActif } from '../../_shared/mission-carte/unite-fonciere.ts';
 // PARCOURS-INTEGRATION-1 : mission en tâche de fond (COPILOT_MISSION_ASYNC, éteint par défaut ; `reel.fond` absent sinon).
 import { sortieMissionDeFond, type IssueFond } from '../../_shared/mission-file/fond.ts';
 // BANQUE-DECLENCHEMENT-1 : document demandé dans le message reçu (M17 / M18) → coché au configurateur avec ses prérequis.
@@ -85,8 +87,23 @@ export const OUTIL_MISSION_CARTE_DEF = {
 
 /** Outils ajoutés à TOOLS : AUCUN quand l'interrupteur est éteint. */
 export function outilsMissionCarte(lire: (k: string) => string | undefined): typeof OUTIL_MISSION_CARTE_DEF[] {
-  return missionCarteActive(lire) ? [OUTIL_MISSION_CARTE_DEF] : [];
+  if (!missionCarteActive(lire)) return [];
+  // MULTI-PARCELLES-1 (COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut : définition d'avant, golden inchangé).
+  if (!multiParcellesActif(lire)) return [OUTIL_MISSION_CARTE_DEF];
+  return [{
+    ...OUTIL_MISSION_CARTE_DEF,
+    input_schema: {
+      ...OUTIL_MISSION_CARTE_DEF.input_schema,
+      properties: { ...OUTIL_MISSION_CARTE_DEF.input_schema.properties, adresse: { type: 'string', description: DESCRIPTION_ADRESSE_MULTI } },
+    },
+  }];
 }
+
+/** MULTI-PARCELLES-1 : description du champ `adresse` quand plusieurs parcelles sont admises. */
+export const DESCRIPTION_ADRESSE_MULTI =
+  'Adresse du terrain donnée par l’utilisateur (proposer). Si l’utilisateur désigne PLUSIEURS parcelles (unité foncière), ' +
+  'mets ici TOUTES leurs références cadastrales, séparées par des virgules, telles qu’il les a données (identifiants à 14 ' +
+  'caractères, ou « section AI n° 2, 3 et 5 à Ascain ») : n’en retire aucune, n’en ajoute aucune, 8 parcelles au plus.';
 
 const RE_MISSION = /\b(mission|dossier complet|pack|faisabilit[ée]|configurateur|devis|à la carte|a la carte)\b/i;
 /** Le tour parle d'une mission à la carte, ou porte la validation du configurateur. Toujours faux si l'interrupteur est éteint. */
@@ -124,6 +141,11 @@ export interface ModeReelMissionCarte {
   readonly dureeMaxMs?: number;
   /** BANQUE-DECLENCHEMENT-1 phase 2 : préalables des modules (M13 : prix du neuf « élargir puis demander »). */
   prealables?(v: ValidationMission): Partial<Record<CodeModule, Prealable>>;
+  /**
+   * MULTI-PARCELLES-1 (interrupteur COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut : absent) : récapitulatif des
+   * parcelles quand le terrain en désigne plusieurs, affiché AVANT le configurateur ; null : une seule parcelle ou adresse.
+   */
+  recapParcelles?(terrain: string): Promise<{ bloc: Bloc; note: string } | null>;
   /** Phase 2 : rattache la mission de l'utilisateur en attente de réponse (null si aucune). */
   rattacher?(filtre?: { champ?: string; cle?: string }): Promise<{ port: PortFacturationMission; reprise: Record<string, unknown>; executeurs: Executeurs } | null>;
   /**
@@ -374,13 +396,15 @@ async function executerReel(
       adresse: o.adresseBrute, selection, soldeJetons: solde, ...options(g),
     }))));
     const devis = devisDeSelection(bloc.selection, { maintenant: o.maintenant, ...options(g) });
+    // MULTI-PARCELLES-1 : `reel.recapParcelles` absent (interrupteur éteint) → `recap` null, sortie d'avant à l'identique.
+    const recap = operation === 'proposer' && reel.recapParcelles && o.adresseBrute ? await reel.recapParcelles(o.adresseBrute) : null;
     return {
       status: 'ok', source: SOURCE_REEL,
       message: 'Configurateur affiché dans le chat. Les prix et le total viennent du catalogue et du calcul du devis : ne les recalcule pas. ' +
         'Invite l’utilisateur à cocher ses modules puis à cliquer « Valider la mission » ; rien n’est réservé ni débité avant sa confirmation explicite. ' +
         (impossibles.length ? `Modules indisponibles ici : ${impossibles.map((i) => `${i.code} (${i.raison})`).join(', ')}. ` : '') +
         (doc?.refus.length ? `Document demandé non disponible ici : ${doc.refus.join(' ')} ` : '') +
-        noteScenarioFilm(bloc) + noteVersionAtelier(bloc) + noteVuesImages(bloc),
+        noteScenarioFilm(bloc) + noteVersionAtelier(bloc) + noteVuesImages(bloc) + (recap ? ` ${recap.note}` : ''),
       data: {
         kind: 'mission_carte_v1', operation, simulation: false, mission_id: bloc.missionId, solde_jetons: solde,
         devis: {
@@ -389,7 +413,7 @@ async function executerReel(
           lignes: devis.lignes.map((l) => ({ code: l.code, libelle: l.libelle, prix_jetons: l.prix_jetons, origine: l.origine })),
           indisponibles: devis.indisponibles, informations: devis.informations, version_grille: devis.version_grille,
         },
-        mimmoza_blocs: message([bloc], o.projetId),
+        mimmoza_blocs: message(recap ? [recap.bloc, bloc] : [bloc], o.projetId),
       },
     };
   }

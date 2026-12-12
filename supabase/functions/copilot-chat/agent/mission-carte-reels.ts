@@ -48,6 +48,11 @@ import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/enveloppe.ts';
 import type { Prealable } from '../../_shared/mission-carte/execution.ts';
 // PARCOURS-MISSION-1 (PC-A) : M01 par référence cadastrale (IDU ou « section AI n° 2 à Ascain »), API Carto cadastre.
 import { chercherReseau, inseeDeLaParcelle, lireReferenceCadastrale, resoudreReferenceCadastrale, type Chercher } from '../../_shared/mission-carte/parcelle-cadastrale.ts';
+// MULTI-PARCELLES-1 (interrupteur COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut) : mission sur plusieurs parcelles.
+import {
+  MAX_PARCELLES_UNITE, MENTION_UF, calculerUniteFonciere, lireReferencesCadastrales, markdownUnite, multiParcellesActif, verdictUnite,
+  type GeometrieUF, type UniteFonciere,
+} from '../../_shared/mission-carte/unite-fonciere.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
 export interface SortieOutilChat { status: string; source?: string; message?: string; data?: Record<string, unknown> }
@@ -115,9 +120,143 @@ const foncierDe = (c: ContexteExecution): Foncier => {
 };
 const refParcelle = (f: Foncier) => ({ cadastral_ref: f.idu, parcel_id: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}), ...(f.code_insee ? { code_insee: f.code_insee } : {}) });
 
-function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: string) => Promise<BatiParcelle | null>, chercher?: Chercher): Executeur {
+// ── MULTI-PARCELLES-1 : unité foncière (plusieurs références cadastrales dans le texte du terrain) ───────────────
+
+interface ParcelleResolue { idu: string; lat: number | null; lng: number | null; code_insee: string | null; contenance_m2: number | null; commune: string | null; section: string | null; numero: string | null; geometrie: GeometrieUF | null; source: string | null }
+
+/**
+ * Résout chaque référence au cadastre (API Carto, contours compris) et calcule l'unité. Une référence non résolue, un
+ * doublon de parcelle ou plus de MAX_PARCELLES_UNITE parcelles : échec motivé (rien n'est choisi à la place de l'utilisateur).
+ */
+export async function resoudreUniteFonciere(texteTerrain: string, chercher: Chercher):
+  Promise<{ ok: true; unite: UniteFonciere; parcelles: ParcelleResolue[] } | { ok: false; message: string } | null> {
+  const refs = lireReferencesCadastrales(texteTerrain);
+  if (refs.length < 2) return null;
+  if (refs.length > MAX_PARCELLES_UNITE) return { ok: false, message: `${refs.length} parcelles désignées : une mission porte sur ${MAX_PARCELLES_UNITE} parcelles au plus — découpez la demande` };
+  const sorties = await Promise.all(refs.map((r) => resoudreReferenceCadastrale(r, chercher, { avecGeometrie: true })));
+  const parcelles: ParcelleResolue[] = [];
+  for (let i = 0; i < sorties.length; i++) {
+    const s = sorties[i];
+    if (s.status !== 'ok') return { ok: false, message: `parcelle n° ${i + 1} de la liste non résolue : ${tx(s.message, 300) ?? 'référence cadastrale non résolue'}` };
+    const d = obj(s.data), a = obj(d.adresse), p = obj(d.parcelle), u = obj(d.a_utiliser_ensuite), g = obj(d.geometrie);
+    const idu = tx(p.idu, 20)?.toUpperCase() ?? null;
+    if (!idu || !RE_IDU.test(idu)) return { ok: false, message: `parcelle n° ${i + 1} de la liste : identifiant cadastral illisible` };
+    if (parcelles.some((x) => x.idu === idu)) continue; // même parcelle désignée deux fois
+    parcelles.push({
+      idu, lat: nb(u.lat), lng: nb(u.lng), code_insee: inseeDeLaParcelle(tx(u.code_insee, 5) ?? tx(p.code_insee, 5), idu), contenance_m2: nb(p.contenance_m2),
+      commune: tx(a.commune, 120), section: tx(p.section, 4), numero: tx(p.numero, 6), source: tx(s.source, 160),
+      geometrie: g.type === 'Polygon' || g.type === 'MultiPolygon' ? g as unknown as GeometrieUF : null,
+    });
+  }
+  if (parcelles.length < 2) return null;
+  return { ok: true, unite: calculerUniteFonciere(parcelles), parcelles };
+}
+
+/** Données de l'unité transmises aux modules suivants (M03 surtout). */
+export interface DonneesUniteFonciere {
+  parcelles: { idu: string; lat: number | null; lng: number | null; contenance_m2: number | null; commune: string | null; code_insee: string | null }[];
+  reference: string; verdict: ReturnType<typeof verdictUnite>; union_faite: boolean; surface_totale_m2: number | null; aire_contours_m2: number | null;
+  groupes: string[][]; distance_min_groupes_m: number | null;
+}
+const uniteDe = (c: ContexteExecution): DonneesUniteFonciere | null => {
+  const u = obj(c.livres.get('M01')?.donnees).unite_fonciere as DonneesUniteFonciere | undefined;
+  return u && Array.isArray(u.parcelles) && u.parcelles.length >= 2 ? u : null;
+};
+/** Terrain nommé dans les textes de M06 / M13 : « parcelle `IDU` » (comme avant), ou l'unité quand M03 l'a appliquée. */
+const terrainNomme = (c: ContexteExecution, f: Foncier, code = true): string => {
+  const u = obj(obj(c.livres.get('M03')?.donnees).unite_fonciere);
+  const q = (x: string) => (code ? `\`${x}\`` : x);
+  return u.appliquee === true && Array.isArray(u.parcelles) ? `unité foncière de ${u.parcelles.length} parcelles (référence ${q(f.idu)})` : `parcelle ${q(f.idu)}`;
+};
+
+/** Phrase ajoutée à M06 / M13 quand plusieurs parcelles sont désignées ('' sinon — interrupteur éteint : toujours ''). */
+const noteUnite = (c: ContexteExecution, f: Foncier): string => {
+  const u = uniteDe(c);
+  if (!u) return '';
+  const a = obj(obj(c.livres.get('M03')?.donnees).unite_fonciere);
+  return a.appliquee === true
+    ? `Unité foncière de ${u.parcelles.length} parcelles (${u.parcelles.map((p) => p.idu).join(', ')}) : calcul sur l’ensemble, ${MENTION_UF}.`
+    : `${u.parcelles.length} parcelles désignées, mais le calcul ne porte que sur la parcelle de référence ${f.idu}${tx(a.motif, 200) ? ` (${tx(a.motif, 200)})` : ''} : les autres parcelles ne sont pas comptées — ${MENTION_UF}.`;
+};
+
+interface ZoneParcelle { idu: string; zone: string | null; document: string | null; lu: boolean }
+/** Zone du PLU lue au centre de CHAQUE parcelle (outil existant get_zonage_plu) ; une lecture en échec reste « non lue ». */
+async function zonesUnite(appeler: AppelerOutil, u: DonneesUniteFonciere): Promise<ZoneParcelle[]> {
+  return await Promise.all(u.parcelles.map(async (p): Promise<ZoneParcelle> => {
+    const s = await appeler('get_zonage_plu', { cadastral_ref: p.idu, parcel_id: p.idu, ...(p.lat !== null && p.lng !== null ? { lat: p.lat, lng: p.lng } : {}) }).catch(() => ({ status: 'error' } as SortieOutilChat));
+    if (s.status !== 'ok') return { idu: p.idu, zone: null, document: null, lu: false };
+    const d = obj(s.data), zs = (Array.isArray(d.zones) ? d.zones : []).map(obj);
+    return { idu: p.idu, zone: tx(obj(d.zone_principale).zone, 40) ?? tx(zs[0]?.zone, 40), document: tx(zs[0]?.document_urbanisme, 80), lu: true };
+  }));
+}
+
+/** Décision d'appliquer l'unité à l'urbanisme : un seul tenant, union faite, UNE zone lue partout, un seul document. Pur. */
+export function decisionUnite(u: DonneesUniteFonciere, zones: readonly ZoneParcelle[]): { appliquer: boolean; motif: string | null; cas: 'ok' | 'non_contigues' | 'plusieurs_zones' | 'zone_non_lue' | 'union_impossible' } {
+  if (u.verdict !== 'un_seul_tenant') return { appliquer: false, cas: 'non_contigues', motif: u.verdict === 'non_contigues' ? 'parcelles non contiguës d’après les contours du cadastre' : 'contiguïté non vérifiable (contour cadastral absent)' };
+  if (!u.union_faite) return { appliquer: false, cas: 'union_impossible', motif: 'contours non raccordables en un contour unique' };
+  if (zones.some((z) => !z.lu || !z.zone)) return { appliquer: false, cas: 'zone_non_lue', motif: `zone du PLU non lue pour ${zones.filter((z) => !z.lu || !z.zone).map((z) => z.idu).join(', ')}` };
+  const codes = [...new Set(zones.map((z) => z.zone!))], docs = [...new Set(zones.map((z) => z.document).filter(Boolean))];
+  if (codes.length > 1) return { appliquer: false, cas: 'plusieurs_zones', motif: `unité à cheval sur ${codes.length} zones du PLU (${codes.join(', ')})` };
+  if (docs.length > 1) return { appliquer: false, cas: 'plusieurs_zones', motif: `parcelles couvertes par ${docs.length} documents d’urbanisme différents` };
+  return { appliquer: true, cas: 'ok', motif: null };
+}
+
+/** Texte « unité foncière » ajouté à la synthèse d'urbanisme (M03). */
+function blocUniteM03(u: DonneesUniteFonciere, zones: readonly ZoneParcelle[], dec: ReturnType<typeof decisionUnite>, outil: Record<string, unknown>, f: Foncier): { bloc: Bloc; appliquee: boolean; motif: string | null } {
+  const appliquee = dec.appliquer && outil.appliquee === true;
+  const motif = appliquee ? null : dec.motif ?? tx(outil.motif, 200) ?? 'unité non reprise par la synthèse d’urbanisme';
+  const table = `| Parcelle | Zone lue au centre de la parcelle | Document |\n|---|---|---|\n${zones.map((z) => `| \`${z.idu}\`${z.idu === f.idu ? ' (référence)' : ''} | ${z.zone ?? (z.lu ? 'aucune zone' : 'non lue')} | ${z.document ?? '—'} |`).join('\n')}`;
+  const md = appliquee ? [
+    `### Unité foncière — ${u.parcelles.length} parcelles, une seule zone (${zones[0]?.zone})`,
+    table,
+    `\nL’enveloppe constructible ci-dessus est calculée sur **l’ensemble des ${u.parcelles.length} parcelles** : ${nb(outil.surface_m2) !== null ? `${m2(nb(outil.surface_m2)!)} — ` : ''}${tx(outil.source_surface, 120) ?? 'contour de l’ensemble'} ; contour = union des contours du cadastre (limites communes retirées).`,
+    `Restent lus sur la seule parcelle de référence \`${f.idu}\` : prescriptions, servitudes, risques, plans de prévention et monuments historiques. La zone est lue au centre de chaque parcelle : une parcelle elle-même à cheval sur deux zones n’est pas détectée.`,
+    `\n_Une unité foncière suppose un même propriétaire (non vérifié) — ${MENTION_UF}._`,
+  ] : [
+    dec.cas === 'plusieurs_zones' ? '### Unité foncière à cheval sur plusieurs zones du PLU' : `### Unité foncière non retenue pour le calcul — ${motif}`,
+    table,
+    `\n**${motif.charAt(0).toUpperCase()}${motif.slice(1)}.** Mimmoza n’applique aucune règle de répartition entre zones ou entre terrains séparés : la synthèse ci-dessus porte sur **la seule parcelle de référence \`${f.idu}\`**, pas sur l’ensemble.`,
+    `\n**Deux façons de continuer**\n1. **Traiter séparément** : une mission par zone ou par terrain d’un seul tenant.\n2. **Continuer avec cette lecture** : programme et bilan calculés sur la parcelle de référence seule, avec la réserve « ${MENTION_UF} ».`,
+  ];
+  return { bloc: texte(md.join('\n'), appliquee ? `Unité foncière de ${u.parcelles.length} parcelles en zone ${zones[0]?.zone} : enveloppe calculée sur l’ensemble.` : `Unité foncière non retenue (${motif}) : synthèse sur la parcelle ${f.idu} seule.`), appliquee, motif };
+}
+
+async function m01Unite(r: { unite: UniteFonciere; parcelles: ParcelleResolue[] }, adresse: string, lireBati?: (idu: string) => Promise<BatiParcelle | null>): Promise<ResultatModule> {
+  const u = r.unite;
+  const ref = r.parcelles.find((p) => p.idu === u.reference) ?? r.parcelles[0];
+  const f: Foncier = { idu: ref.idu, lat: ref.lat, lng: ref.lng, code_insee: ref.code_insee, contenance_m2: ref.contenance_m2, commune: ref.commune, adresse: `Unité de ${r.parcelles.length} parcelles — ${r.parcelles.map((p) => p.idu).join(', ')}`.slice(0, 200) };
+  // Bâti existant : lu parcelle par parcelle (lecture seule) ; la parcelle de référence garde le rôle d'avant.
+  const batis = lireBati ? await Promise.all(r.parcelles.map((p) => lireBati(p.idu))) : undefined;
+  const bati = batis ? batis[r.parcelles.indexOf(ref)] : undefined;
+  const autresBatis = batis ? r.parcelles.filter((p, i) => p !== ref && terrainBati(batis[i])).map((p) => p.idu) : [];
+  const md = [
+    markdownUnite(u, { titre: `Identification foncière — ${r.parcelles.length} parcelles` }),
+    `\nTerrain désigné par ses références cadastrales : « ${adresse.slice(0, 160)} » (aucune adresse postale géocodée).`,
+    `Parcelle de référence \`${ref.idu}\` (la plus grande contenance) : les risques et le marché sont mesurés à son centre géométrique.`,
+    bati !== undefined ? ligneBati(bati) : '',
+    autresBatis.length ? `- Bâti existant relevé aussi sur : ${autresBatis.map((x) => `\`${x}\``).join(', ')} (lecture par parcelle ; le programme ne le déduit pas).` : '',
+  ].filter(Boolean).join('\n');
+  const donneesUnite: DonneesUniteFonciere = {
+    parcelles: r.parcelles.map((p) => ({ idu: p.idu, lat: p.lat, lng: p.lng, contenance_m2: p.contenance_m2, commune: p.commune, code_insee: p.code_insee })),
+    reference: ref.idu, verdict: verdictUnite(u), union_faite: u.union_faite, surface_totale_m2: u.surface_totale_m2, aire_contours_m2: u.aire_contours_m2,
+    groupes: u.groupes.map((g) => [...g]), distance_min_groupes_m: u.distance_min_groupes_m,
+  };
+  return {
+    blocs: [texte(md, `${r.parcelles.length} parcelles identifiées (${verdictUnite(u) === 'un_seul_tenant' ? 'un seul tenant' : verdictUnite(u) === 'non_contigues' ? 'NON contiguës' : 'contiguïté non vérifiable'}), référence ${ref.idu}.`)],
+    artefacts: r.parcelles.map((p) => `parcelle:${p.idu}`),
+    donnees: { ...f, reference_cadastrale: true, unite_fonciere: donneesUnite, ...(bati !== undefined ? { bati, terrain_bati: terrainBati(bati) } : {}) },
+  };
+}
+
+function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: string) => Promise<BatiParcelle | null>, chercher?: Chercher, multi = false): Executeur {
   return async () => {
     if (!adresse) throw new PanneModule('aucune adresse de terrain dans la mission');
+    // MULTI-PARCELLES-1 (interrupteur éteint : `multi` faux, rien n'est lu) : plusieurs références → unité foncière.
+    if (multi && chercher) {
+      const r = await resoudreUniteFonciere(adresse, chercher);
+      if (r && !r.ok) throw new PanneModule(r.message);
+      if (r) return await m01Unite(r, adresse, lireBati);
+    }
     // PARCOURS-MISSION-1 (PC-A) : référence cadastrale (IDU 14 caractères, « section AI n° 2 à Ascain ») → API Carto
     // cadastre, sans passer par le géocodeur (qui rendait 0 résultat). Sans `chercher` (tests d'avant) : comme avant.
     const ref = chercher ? lireReferenceCadastrale(adresse) : null;
@@ -197,8 +336,16 @@ export function secteurRnu(d: Record<string, unknown>): { rnu_statut?: string; r
 function m03(appeler: AppelerOutil, chiffres = false, question = false): Executeur {
   return async (c) => {
     const f = foncierDe(c);
-    const s = await appeler('synthese_urbanisme', { cadastral_ref: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}) });
+    // MULTI-PARCELLES-1 : `uf` n'existe que si M01 a identifié plusieurs parcelles (interrupteur allumé) ; sinon appel d'avant.
+    const uf = uniteDe(c);
+    const zonesUf = uf ? await zonesUnite(appeler, uf) : null;
+    const decUf = uf && zonesUf ? decisionUnite(uf, zonesUf) : null;
+    const s = await appeler('synthese_urbanisme', {
+      cadastral_ref: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}),
+      ...(uf && decUf?.appliquer ? { parcelles_unite: uf.parcelles.map((p) => p.idu) } : {}),
+    });
     if (s.status !== 'ok') throw new PanneModule(echec(s, 'synthèse d’urbanisme non calculée'));
+    const unite = uf && zonesUf && decUf ? blocUniteM03(uf, zonesUf, decUf, obj(obj(s.data).unite_fonciere), f) : null;
     const blocs = composantsDeSortie('synthese_urbanisme', s);
     if (!blocs.length) throw new PanneModule('synthèse d’urbanisme sans bloc affichable');
     const d = obj(s.data), e = obj(d.enveloppe);
@@ -215,7 +362,7 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false): Execute
       `\nAucune hauteur ni emprise n’est supposée. Le programme (M06) vous demandera la hauteur (ou le nombre de niveaux) et l’emprise maximale lues dans votre règlement ; vos valeurs seront marquées « ${MENTION_DECLARE} ».`,
     ].filter(Boolean).join('\n'), `${TEXTE_M03_A_COMPLETER} (${vide.motif.slice(0, 120)}).`)] : [];
     return {
-      blocs: [...blocs, ...blocVide, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
+      blocs: [...blocs, ...(unite ? [unite.bloc] : []), ...blocVide, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
       artefacts: [`synthese_urbanisme:${f.idu}:${tx(d.date_consultation, 40) ?? 'sans-date'}`],
       donnees: {
         statut_global: tx(d.statut_global, 60), zone: tx(obj(d.zone).code, 40), sdp_brute_m2: sdp, enveloppe_statut: tx(e.statut, 20),
@@ -226,6 +373,8 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false): Execute
         manquants: Array.isArray(e.manquants) ? (e.manquants as unknown[]).map((x) => tx(x, 200)).filter(Boolean).slice(0, 6) : [],
         // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES) : valeurs LUES (article, page) et `non_chiffres`.
         ...(chiffres && chiffresDeDonnees(d.chiffres) ? { chiffres: d.chiffres } : {}),
+        // MULTI-PARCELLES-1 : unité appliquée ou non (et pourquoi), zones lues par parcelle — jamais présent interrupteur éteint.
+        ...(unite && uf && zonesUf ? { unite_fonciere: { appliquee: unite.appliquee, motif: unite.motif, parcelles: uf.parcelles.map((p) => p.idu), zones: zonesUf.map((z) => ({ idu: z.idu, zone: z.zone })) } } : {}),
         // MISSION-M06-1 : état transmis aux modules suivants (M06 pose sa question, M13 / M17 le rappellent).
         ...(vide ? { a_completer: true, regles_chiffrees_lues: 0, motif_a_completer: vide.motif, valeurs_graphiques: vide.graphiques,
           ...(vide.rnu_statut ? { rnu_statut: vide.rnu_statut, ...(vide.rnu_secteur ? { rnu_secteur: vide.rnu_secteur } : {}), ...(vide.rnu_explication ? { rnu_explication: vide.rnu_explication } : {}) } : {}) } : {}),
@@ -373,7 +522,8 @@ function m06(plafondSaisi = false, chiffres = false): Executeur {
         : plafond ? '### Plafond théorique d’emprise × niveaux — hauteur saisie, ce n’est pas un programme'
         : '### Programme et faisabilité — plafond théorique',
       bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
-      `Calculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (parcelle \`${f.idu}\`${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).`,
+      `Calculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (${terrainNomme(c, f)}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).`,
+      noteUnite(c, f) ? `\n> ${noteUnite(c, f)}` : '',
       '\n| Indicateur | Valeur | Formule |\n|---|---|---|',
       saisi
         ? `> **Hauteur ${MENTION_SAISI}** : ${saisi.lu}. Le règlement lu ne donne pas de hauteur maximale : à vérifier au PLU (article sur la hauteur des constructions).\n`
@@ -427,7 +577,7 @@ function m13(): Executeur {
         : 'aucun prix de vente du neuf (étude de marché non commandée) : le bilan n’est pas calculé');
     }
     const r = entreesDepuisProgramme({
-      titre: `Bilan à rebours — parcelle ${f.idu}`, sdpM2: sdp, prixVenteEurM2: prix, foncierEur: null,
+      titre: `Bilan à rebours — ${terrainNomme(c, f, false)}`, sdpM2: sdp, prixVenteEurM2: prix, foncierEur: null,
       ...(retenu?.base === 'HT' ? { basePrixVente: 'HT' as const } : {}),
       taxeAmenagement: { ileDeFrance: estIleDeFrance(f.code_insee) === true },
       // PARCOURS-MISSION-1 : le repère ECLN est une donnée publique tierce (« outil »), ni une étude autour du terrain ni une saisie.
@@ -474,6 +624,7 @@ function m13(): Executeur {
         ...(obj(c.livres.get('M06')?.donnees).programme_confirme === true
           ? [`Terrain déjà construit — projet confirmé par l’utilisateur : ${String(obj(c.livres.get('M06')?.donnees).projet_libelle ?? 'programme saisi')}, ${m2(sdp)} de SDP.`]
           : obj(c.livres.get('M06')?.donnees).terrain_bati === true ? ['Terrain déjà construit : bilan calculé sur le plafond théorique d’un terrain nu, pas sur un projet.'] : []),
+        ...(noteUnite(c, f) ? [noteUnite(c, f)] : []),
         ...r.avertissements.slice(0, 3),
         MENTION_PROFESSIONNEL,
       ].map((a) => a.slice(0, 300)).slice(0, 10),
@@ -516,6 +667,8 @@ export interface OptionsExecuteursReels {
   readonly chercherCadastre?: Chercher;
   /** PARCOURS-INTEGRATION-1 (2 e) : défaut = interrupteur COPILOT_MISSION_PLAFOND_SAISI (éteint). */
   readonly plafondSaisi?: boolean;
+  /** MULTI-PARCELLES-1 : défaut = interrupteur COPILOT_MISSION_MULTI_PARCELLES (éteint). */
+  readonly multiParcelles?: boolean;
   /** PARCOURS-INTEGRATION-2 : défaut = interrupteur COPILOT_URBA_CHIFFRES (éteint). */
   readonly urbaChiffres?: boolean;
   /** MISSION-M06-1 : défaut = interrupteur COPILOT_MISSION_M06_QUESTION (éteint). */
@@ -524,7 +677,7 @@ export interface OptionsExecuteursReels {
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13() };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif()), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13() };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   const tous: Executeurs = { ...executeursDocuments(), ...ext, ...base };
@@ -554,6 +707,28 @@ export function repliEclnActif(lire: (k: string) => string | undefined = (k) => 
   return lire('COPILOT_MISSION_REPLI_ECLN') === 'actif';
 }
 
+/**
+ * MULTI-PARCELLES-1 — récapitulatif des parcelles choisies, affiché AVANT le devis (opération « proposer »). null : le
+ * terrain ne désigne pas plusieurs parcelles (configurateur d'avant). Lecture seule du cadastre ; rien n'est débité.
+ */
+export async function recapParcellesAvantDevis(terrain: string, chercher: Chercher): Promise<{ bloc: Bloc; note: string } | null> {
+  const r = await resoudreUniteFonciere(terrain, chercher).catch((e) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
+  if (!r) return null;
+  if (!r.ok) {
+    return {
+      bloc: texte(`### Parcelles choisies — à corriger\nUne des parcelles désignées n’a pas pu être lue au cadastre : ${r.message}.\n\nSi vous validez en l’état, le module « Identification foncière » échouera et la mission sera remboursée. Corrigez la liste des références puis demandez un nouveau devis.`, 'Liste de parcelles à corriger avant de valider.'),
+      note: `ATTENTION : la liste de parcelles n’est pas résolue (${r.message}). Dis-le à l’utilisateur et demande-lui de corriger les références AVANT de valider ; n’invente aucune parcelle. `,
+    };
+  }
+  const v = verdictUnite(r.unite);
+  return {
+    bloc: texte(markdownUnite(r.unite, { avantDevis: true }), `${r.parcelles.length} parcelles : ${v === 'un_seul_tenant' ? 'un seul tenant' : v === 'non_contigues' ? 'NON contiguës' : 'contiguïté non vérifiable'}${r.unite.surface_totale_m2 !== null ? `, ${m2(r.unite.surface_totale_m2)} au total` : ''}.`),
+    note: `Un récapitulatif des ${r.parcelles.length} parcelles est affiché AVANT le devis : ne le recopie pas. ` + (v === 'un_seul_tenant' && r.unite.union_faite
+      ? `Les parcelles forment un seul tenant d’après le cadastre ; rappelle que l’identité de propriétaire n’est pas vérifiée et que le zonage sera vérifié parcelle par parcelle par le module Urbanisme (${MENTION_UF}). `
+      : `Les parcelles NE forment PAS une unité d’un seul tenant exploitable (voir le récapitulatif) : dis-le clairement et propose les deux choix — traiter séparément (une mission par terrain) ou continuer avec la réserve « ${MENTION_UF} », la mission ne calculant alors que sur la parcelle de référence ${r.unite.reference}. N’invente aucune règle de regroupement. `),
+  };
+}
+
 export { TEXTE_TERRAIN_BATI };
 
 // ── Dépendances réelles de l'outil (assemblées ici pour garder index.ts minimal) ─────────────────────────────
@@ -579,7 +754,10 @@ export function dependancesReelles<C extends object, A>(p: {
   readonly chercherCadastre?: Chercher;
   /** PARCOURS-MISSION-1 (PC-B) : repli ECLN ; défaut : interrupteur COPILOT_MISSION_REPLI_ECLN. */
   readonly repliEcln?: boolean;
+  /** MULTI-PARCELLES-1 : défaut : interrupteur COPILOT_MISSION_MULTI_PARCELLES (éteint). */
+  readonly multiParcelles?: boolean;
 }): DependancesMissionCarte {
+  const multiParcelles = p.multiParcelles ?? multiParcellesActif();
   const chercherCadastre = p.chercherCadastre ?? chercherReseau;
   const repliEcln = p.repliEcln ?? repliEclnActif();
   const brut = p.ctx as unknown as Record<string, unknown>;
@@ -595,8 +773,10 @@ export function dependancesReelles<C extends object, A>(p: {
         userId: userId ?? '', cleMission: v.missionId, adresse: v.adresse ?? null, projetId, conversationId,
         objectif: `Mission à la carte${v.adresse ? ` — ${v.adresse}` : ''} (${v.selection.join(', ')})`,
       }),
-      executeurs: (v) => executeursReels({ appeler, adresse: v.adresse ?? null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre }),
+      executeurs: (v) => executeursReels({ appeler, adresse: v.adresse ?? null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre, multiParcelles }),
       impossibles: modulesImpossiblesServeur(p.services),
+      // MULTI-PARCELLES-1 : récapitulatif des parcelles AVANT le devis (absent interrupteur éteint : configurateur d'avant).
+      ...(multiParcelles ? { recapParcelles: (terrain: string) => recapParcellesAvantDevis(terrain, chercherCadastre) } : {}),
       // Phase 2 : préalables (prix du neuf) et reprise d'une mission en attente de la réponse de l'utilisateur.
       // PARCOURS-MISSION-1 : + hauteur saisie (M06) et repli ECLN (M13, interrupteur).
       prealables: () => prealablesReels(appeler, { repliEcln }),
@@ -604,7 +784,7 @@ export function dependancesReelles<C extends object, A>(p: {
         if (!userId) return null;
         const r = await PortFacturationSupabase.rattacher(p.admin(), { userId, ...(filtre ?? {}) });
         if (!r) return null;
-        return { port: r.port, reprise: r.reprise, executeurs: executeursReels({ appeler, adresse: typeof r.reprise.adresse === 'string' ? r.reprise.adresse : null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre }) };
+        return { port: r.port, reprise: r.reprise, executeurs: executeursReels({ appeler, adresse: typeof r.reprise.adresse === 'string' ? r.reprise.adresse : null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre, multiParcelles }) };
       },
     },
   };

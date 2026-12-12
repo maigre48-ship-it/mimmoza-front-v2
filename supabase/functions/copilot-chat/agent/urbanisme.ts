@@ -14,6 +14,8 @@
 import type { EntreeSynthese, SyntheseUrbanisme } from '../../_shared/urbanisme/synthese.ts';
 import type { SortieOutil } from '../../_shared/urbanisme/risques.ts';
 import type { Geometrie } from '../../_shared/urbanisme/enveloppe.ts';
+// MULTI-PARCELLES-1 : seul import de calcul (petit module pur, déjà dans le graphe de copilot-chat par la mission à la carte).
+import { calculerUniteFonciere, lireListeIdu, multiParcellesActif } from '../../_shared/mission-carte/unite-fonciere.ts';
 
 export const INTERRUPTEUR_URBANISME = 'COPILOT_SYNTHESE_URBANISME';
 export const OUTIL_URBANISME = 'synthese_urbanisme';
@@ -104,7 +106,7 @@ const CONSIGNES =
   "pas pour toi. Rappelle que la réponse s'exporte en PDF ou en Word.";
 
 /** Exécute l'outil. `maintenant` injecté (tests). Une source en échec n'empêche jamais la synthèse : elle devient « non vérifiée ». */
-export async function executerSyntheseUrbanisme(input: Record<string, unknown>, sources: SourcesUrbanisme, maintenant: Date, o: { readonly chiffres?: boolean } = {}): Promise<ResultatOutilUrbanisme> {
+export async function executerSyntheseUrbanisme(input: Record<string, unknown>, sources: SourcesUrbanisme, maintenant: Date, o: { readonly chiffres?: boolean; readonly multiParcelles?: boolean } = {}): Promise<ResultatOutilUrbanisme> {
   const point = await sources.point();
   if ('echec' in point) return { status: 'not_found', source: 'synthese_urbanisme', message: `${point.echec} Aucune synthèse d'urbanisme sans parcelle localisée : n'avance aucune règle.` };
   const zoneUtilisateur = typeof input.zone_code === 'string' && input.zone_code.trim() ? input.zone_code.trim() : null;
@@ -115,9 +117,14 @@ export async function executerSyntheseUrbanisme(input: Record<string, unknown>, 
     sources.servitudes().catch(enErreur), sources.risques().catch(enErreur), sources.ppr().catch(enErreur), sources.monuments().catch(enErreur),
     sources.parcelle(point.idu).catch(() => null),
   ]);
+  // MULTI-PARCELLES-1 (interrupteur COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut : `unite` reste null, rien ne change).
+  // `parcelles_unite` = liste d'IDU ; les contours sont RELUS au cadastre ici (jamais reçus de l'appelant) et l'enveloppe
+  // n'est calculée sur l'ensemble que si les parcelles forment un seul tenant dont l'union a pu être faite.
+  const unite = (o.multiParcelles ?? multiParcellesActif()) ? await uniteDeLEntree(input.parcelles_unite, point.idu, sources) : null;
   const entree: EntreeSynthese = {
     dateConsultation: maintenant.toISOString(), point: { lat: point.lat, lon: point.lon, idu: point.idu },
-    zonage, prescriptions, reglement: reglement as Record<string, unknown> | null, servitudes, risques, ppr, monuments, parcelle, zoneUtilisateur,
+    zonage, prescriptions, reglement: reglement as Record<string, unknown> | null, servitudes, risques, ppr, monuments,
+    parcelle: unite?.appliquee ? { surface_m2: unite.surface_m2, geometrie: unite.geometrie as Geometrie } : parcelle, zoneUtilisateur,
   };
   const calcul = await sources.synthetiser(entree).catch((e) => ({ erreur: e instanceof Error ? e.message : String(e) }));
   if ('erreur' in calcul) return { status: 'error', source: 'synthese_urbanisme', message: `Synthèse d'urbanisme non calculée (${calcul.erreur}). N'avance aucune règle ni aucune conclusion ; propose de réessayer.` };
@@ -127,6 +134,30 @@ export async function executerSyntheseUrbanisme(input: Record<string, unknown>, 
   const s = avecChiffres ? calcul.synthese : sansChiffres as SyntheseUrbanisme;
   return {
     status: 'ok', source: 'synthese_urbanisme — Géoportail de l’urbanisme, Géorisques, Mérimée (assemblage par le code, URBA-1)',
-    data: { ...s, summary: s.message_statut, consignes: avecChiffres ? CONSIGNES + CONSIGNE_CHIFFRES : CONSIGNES, bloc_affichage: calcul.bloc },
+    data: {
+      ...s, summary: s.message_statut, consignes: avecChiffres ? CONSIGNES + CONSIGNE_CHIFFRES : CONSIGNES, bloc_affichage: calcul.bloc,
+      ...(unite ? { unite_fonciere: { appliquee: unite.appliquee, parcelles: unite.parcelles, surface_m2: unite.surface_m2, source_surface: unite.source_surface, motif: unite.motif } } : {}),
+    },
+  };
+}
+
+/**
+ * MULTI-PARCELLES-1 — unité foncière demandée à la synthèse. null : pas de liste valable (2 à 8 IDU, dont celui du point).
+ * Sinon `appliquee` dit si l'enveloppe est calculée sur l'ensemble ; quand elle ne l'est pas, `motif` dit pourquoi et la
+ * synthèse reste celle de la parcelle du point (comportement d'avant).
+ */
+async function uniteDeLEntree(brut: unknown, iduPoint: string | null, sources: SourcesUrbanisme): Promise<
+  { appliquee: boolean; parcelles: string[]; surface_m2: number | null; source_surface: string | null; geometrie: unknown; motif: string | null } | null> {
+  const idus = lireListeIdu(brut);
+  if (!idus || !iduPoint || !idus.includes(iduPoint)) return null;
+  const refus = (motif: string) => ({ appliquee: false, parcelles: idus, surface_m2: null, source_surface: null, geometrie: null, motif });
+  const contours = await Promise.all(idus.map((idu) => sources.parcelle(idu).catch(() => null)));
+  if (contours.some((c) => !c?.geometrie)) return refus('contour cadastral indisponible pour au moins une parcelle');
+  const u = calculerUniteFonciere(idus.map((idu, i) => ({ idu, contenance_m2: contours[i]!.surface_m2, geometrie: contours[i]!.geometrie })));
+  if (u.contigue !== true) return refus('parcelles non contiguës d’après les contours du cadastre');
+  if (!u.union_faite || !u.geometrie) return refus('contours non raccordables en un contour unique');
+  return {
+    appliquee: true, parcelles: idus, geometrie: u.geometrie, motif: null,
+    surface_m2: u.surface_totale_m2, source_surface: u.surface_totale_m2 !== null ? `somme des contenances cadastrales de ${idus.length} parcelles` : `aire du contour de l’ensemble (${idus.length} parcelles)`,
   };
 }
