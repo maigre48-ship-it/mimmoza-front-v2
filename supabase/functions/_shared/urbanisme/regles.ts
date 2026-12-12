@@ -93,6 +93,13 @@ export interface EntreeExtraction {
    * Absent ou faux : extraction d'avant, inchangée.
    */
   lectureSymboles?: boolean;
+  /**
+   * FAISA-URBA-1 (interrupteur COPILOT_URBA_LECTURE_ELARGIE, ÉTEINT par défaut) : lit aussi des formulations courantes
+   * jusque-là ignorées — coefficient d'emprise au sol écrit en fraction (« CES fixé à 0,40 » → 40 %), places « de
+   * stationnement » par logement (« 2 places de stationnement par logement »), et places « par tranche de 60 m² de
+   * surface de plancher » (formule, valeur par logement NON déduite : « à vérifier »). Absent ou faux : inchangé.
+   */
+  lectureElargie?: boolean;
 }
 
 export interface ResultatExtraction { regles: RegleExtraite[]; non_resolues: NonResolue[]; pages_lues: number[] }
@@ -254,6 +261,14 @@ interface Candidat { cle: CleRegle; valeur: number; mesure: string | null; secte
 
 const RE_METRES = /(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:m\b|m[èe]tres?\b)/g;
 const RE_PCT = /(\d{1,3}(?:[.,]\d{1,2})?)\s*%/g;
+/** FAISA-URBA-1 (lecture élargie) — un pourcentage dans la phrase (non global : sans état entre deux appels). */
+const RE_PCT_UN = /\d\s*%/;
+/** FAISA-URBA-1 — « coefficient d'emprise au sol (CES) est fixé à 0,40 », « CES maximal : 0,5 », « CES ≤ 0,35 ». */
+const RE_CES_FRACTION = /(?:coefficient\s+d.emprise\s+au\s+sol|\bC\.?E\.?S\.?\b)[^.;0-9]{0,60}?(?:fix[ée]e?\s+à|limit[ée]e?\s+à|maxim(?:al|um)e?\s*(?:de|:|est\s+de)?|ne\s+(?:doit|peut)\s+(?:pas\s+)?(?:exc[ée]der|d[ée]passer)|est\s+de|≤|⩽|<=|=|:)\s*(0(?:[.,]\d{1,2})?|1(?:[.,]0{1,2})?)(?![\d.,]*\s*(?:%|m\b|m²|m[èe]tres?))/i;
+/** FAISA-URBA-1 — « 2 places de stationnement par logement », « trois places de parking / logement ». */
+const RE_PLACES_PAR_LOGEMENT_ELARGI = /(?:minimum de\s*)?(\d{1,2}(?:[.,]\d{1,2})?|une|deux|trois)\s*places?\s+(?:de\s+(?:stationnement|parking)\s+)?(?:\/|par)\s*(?:logement|logt)\b/i;
+/** FAISA-URBA-1 — « une place (de stationnement) par tranche (entamée) de 60 m² de surface de plancher ». */
+const RE_PLACES_PAR_TRANCHE = /(une|\d{1,2})\s*places?\s+(?:de\s+(?:stationnement|parking)\s+)?par\s+tranche\s+(?:entam[ée]e\s+)?de\s+(\d{2,3})\s*m(?:²|2)\s+de\s+(?:la\s+)?(?:surface\s+de\s+plancher|SDP)/i;
 const AVANT_INTERDIT = /(?:d[ée]passe pas|largeur(?: minimale| maximale)?|plate-forme|profondeur(?: de)?|bande de|longueur|sur plus de|à moins de|plus de|au-del[àa] de|inf[ée]rieure? à|surface|tranche de|par tranche)\s*(?:d.une |de |d')?$/i;
 
 /** URBA-3 — valeur qui est une LARGEUR de voie (« voies dont la largeur est supérieure à 10 mètres », Saint-Cloud UA 10.2 p. 21). */
@@ -279,7 +294,7 @@ function mesureHauteur(fenetre: string): string | null {
 /** PARCOURS-INTEGRATION-2 : même motif que RE_H_SYMBOLE de chiffres.ts (« H ≤ 9 m », « Hmax = 9 m »). */
 const RE_H_SYMBOLE_REGLE = /\bH\s*(?:max(?:imale|imum)?|maxi)?\s*(?:≤|⩽|<=|=|:)\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:m\b|m[èe]tres?\b)/i;
 
-function candidatsDuTroncon(t: Troncon, theme: Theme, lectureSymboles = false): Candidat[] {
+function candidatsDuTroncon(t: Troncon, theme: Theme, lectureSymboles = false, lectureElargie = false): Candidat[] {
   const out: Candidat[] = [];
   const ph = phrases(t.texte);
   ph.forEach((phrase, i) => {
@@ -310,6 +325,14 @@ function candidatsDuTroncon(t: Troncon, theme: Theme, lectureSymboles = false): 
     } else if (theme === 'emprise') {
       if (/emprise au sol/i.test(phrase) && /exc[ée]d|limit[ée]e|maxim|au plus|ne (?:doit|peut)/i.test(phrase)) {
         for (const m of phrase.matchAll(RE_PCT)) if (!exclue(phrase, m.index ?? 0, m[0].length)) out.push({ ...base, cle: 'emprise_sol_max_pct', valeur: nombre(m[1]), mesure: null, bande: bandeDe(phrase.slice(0, m.index ?? 0), avant), formule: null });
+      }
+      // FAISA-URBA-1 (lecture élargie) : coefficient d'emprise au sol écrit en fraction, sans « % » dans la phrase.
+      if (lectureElargie && !RE_PCT_UN.test(phrase)) {
+        const ces = RE_CES_FRACTION.exec(phrase);
+        if (ces && !exclue(phrase, ces.index ?? 0, ces[0].length)) {
+          const v = nombre(ces[1]);
+          if (v > 0 && v <= 1) out.push({ ...base, cle: 'emprise_sol_max_pct', valeur: Math.round(v * 10000) / 100, mesure: `CES ${ces[1]}`, bande: bandeDe(phrase.slice(0, ces.index ?? 0), avant), formule: null });
+        }
       }
       pleineTerre(phrase, base, out);
     } else if (theme === 'espaces') {
@@ -354,9 +377,17 @@ function candidatsDuTroncon(t: Troncon, theme: Theme, lectureSymboles = false): 
         out.push({ ...base, cle: 'recul_limites_m', valeur: nombre(m[1]), mesure: null, bande: null, formule: null });
       }
     } else if (theme === 'stationnement') {
-      const m = /(?:minimum de\s*)?(\d{1,2}(?:[.,]\d{1,2})?|une|deux)\s*places?\s*(?:\/|par)\s*(?:logement|logt)\b/i.exec(phrase);
+      // FAISA-URBA-1 (lecture élargie) : « 2 places de stationnement par logement », « trois places par logement ».
+      const m = /(?:minimum de\s*)?(\d{1,2}(?:[.,]\d{1,2})?|une|deux)\s*places?\s*(?:\/|par)\s*(?:logement|logt)\b/i.exec(phrase)
+        ?? (lectureElargie ? RE_PLACES_PAR_LOGEMENT_ELARGI.exec(phrase) : null);
+      // FAISA-URBA-1 (lecture élargie) : « une place par tranche de 60 m² de surface de plancher » → formule seule
+      // (le nombre de places par logement dépend de la taille des logements : jamais déduit ici).
+      const tranche = !m && lectureElargie ? RE_PLACES_PAR_TRANCHE.exec(phrase) : null;
+      if (tranche && !/locatifs? financ|pr[êe]t aid[ée]/i.test(phrase.slice(0, tranche.index ?? 0).slice(-80))) {
+        out.push({ ...base, cle: 'stationnement_par_logement', valeur: NaN, mesure: null, bande: null, formule: plat(tranche[0]) });
+      }
       if (m && !/locatifs? financ|pr[êe]t aid[ée]/i.test(phrase.slice(0, m.index ?? 0).slice(-80))) {
-        const v = m[1] === 'une' ? 1 : m[1] === 'deux' ? 2 : nombre(m[1]);
+        const v = m[1] === 'une' ? 1 : m[1] === 'deux' ? 2 : lectureElargie && /^une$/i.test(m[1]) ? 1 : lectureElargie && /^deux$/i.test(m[1]) ? 2 : lectureElargie && /^trois$/i.test(m[1]) ? 3 : nombre(m[1]);
         const f = /(une|\d+)\s*places?\s*pour\s*(\d+)\s*m²\s*de\s*(?:surface de )?plancher/i.exec(phrase);
         out.push({ ...base, cle: 'stationnement_par_logement', valeur: v, mesure: /minimum/i.test(m[0]) ? 'minimum' : null, bande: null, formule: f ? plat(f[0]) : null });
       }
@@ -458,7 +489,7 @@ export function extraireRegles(e: EntreeExtraction): ResultatExtraction {
   const nonReglementes = new Map<Theme, Troncon>();
   for (const t of troncons) {
     if (!t.theme) continue;
-    candidats.push(...candidatsDuTroncon(t, t.theme, e.lectureSymboles === true));
+    candidats.push(...candidatsDuTroncon(t, t.theme, e.lectureSymboles === true, e.lectureElargie === true));
     if (t.theme === 'emprise' && t.origine !== 'fiche_indices') { /* pleine terre parfois en emprise (nature en ville) : déjà traité */ }
     if (RE_NON_REGLEMENTE.test(t.texte.slice(0, 400))) nonReglementes.set(t.theme, t);
   }
