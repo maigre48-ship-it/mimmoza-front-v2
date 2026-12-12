@@ -122,6 +122,11 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
   const coutSource = typeof input.cout_travaux_source === 'string' && input.cout_travaux_source.trim() ? input.cout_travaux_source.trim().slice(0, 160) : null;
   const idf = estIleDeFrance(typeof input.commune_insee === 'string' ? input.commune_insee : null);
   const provenances: Partial<Record<string, ProvenanceProgramme>> = coutSource ? { coutTravauxEurM2Sdp: 'outil' } : {};
+  // FAISA-SUITE-1 (F-4) : SHAB et logements posés par le SERVEUR depuis la variante retenue (champ réservé, retiré de
+  // toute entrée du modèle par la boucle) → provenance « outil » et source dite. Absent : rien ne change.
+  const vr = input._variante_retenue as { source?: unknown } | null | undefined;
+  const srcVariante = vr && typeof vr === 'object' && typeof vr.source === 'string' && vr.source.trim() ? vr.source.trim().slice(0, 400) : null;
+  if (srcVariante) { provenances.shabM2 = 'outil'; provenances.nombreLogements = 'outil'; }
   const p0: EntreesProgramme = {
     titre: typeof input.titre === 'string' ? input.titre : 'Bilan promoteur',
     sdpM2: sdp!, prixVenteEurM2: e.prix ?? null, basePrixVente: base, tvaVentePct: e.tva,
@@ -132,7 +137,7 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
     taxeAmenagement: { tauxCommunalPct: e.tc, tauxDepartementalPct: e.td, ileDeFrance: idf === true },
     taux: { moePct: e.moe, assuranceDoPct: e.doPct, aleasPct: e.aleas, commercialisationPctCa: e.com },
     fondsPropresEur: e.fp, margeCiblePct: e.cible,
-    provenances, sources: coutSource ? { coutTravauxEurM2Sdp: coutSource } : {},
+    provenances, sources: { ...(coutSource ? { coutTravauxEurM2Sdp: coutSource } : {}), ...(srcVariante ? { shabM2: srcVariante, nombreLogements: srcVariante } : {}) },
   };
   // BRANCHEMENTS-CHAT-1 : sans complément, `p` EST `p0` (même objet).
   const p = avecComplementProgramme(p0, complement);

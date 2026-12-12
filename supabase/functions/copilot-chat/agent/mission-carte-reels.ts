@@ -27,6 +27,7 @@ import { PanneModule, type ContexteExecution, type Executeur, type Executeurs, t
 import { calculerBilanUnique } from '../../_shared/finance/bilan/moteur.ts';
 import { chargeFonciereMaximale } from '../../_shared/finance/bilan/inversion.ts';
 import { arrondirBilan, bilanProgramme, enEuros, entreesDepuisProgramme, estIleDeFrance, type EntreesProgramme } from '../../_shared/finance/bilan/programme.ts';
+import { logementsUniqueActif, nombreLogementsUnique, traceLogements } from '../../_shared/programme/nombreLogements.ts';
 import { composantsDeSortie } from './reponse-blocs.ts';
 import { PortFacturationSupabase, lireSoldeJetons, type ClientMissionCarte } from '../../_shared/mission-carte/port-supabase.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
@@ -45,6 +46,9 @@ import {
 import { urbaChiffresActif } from './urbanisme.ts';
 import { blocControleGabarit, chiffresDeDonnees, controlerAvecChiffres, markdownControle } from '../../_shared/urbanisme/raccordementChiffres.ts';
 import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/enveloppe.ts';
+// FAISA-URBA-1 (interrupteurs COPILOT_URBA_FICHE_RELECTURE et COPILOT_FAISA_GARDE_EMPRISE, éteints par défaut).
+import { ficheRelecture } from '../../_shared/urbanisme/ficheRelecture.ts';
+import { gardeEmprise, gardeEmpriseActif } from './faisa-garde-emprise.ts';
 import type { Prealable } from '../../_shared/mission-carte/execution.ts';
 // PARCOURS-MISSION-1 (PC-A) : M01 par référence cadastrale (IDU ou « section AI n° 2 à Ascain »), API Carto cadastre.
 import { chercherReseau, inseeDeLaParcelle, lireReferenceCadastrale, resoudreReferenceCadastrale, type Chercher } from '../../_shared/mission-carte/parcelle-cadastrale.ts';
@@ -194,7 +198,7 @@ export function secteurRnu(d: Record<string, unknown>): { rnu_statut?: string; r
   return { rnu_statut: statut, ...(secteur ? { rnu_secteur: secteur } : {}), ...(tx(c.explication, 300) ? { rnu_explication: tx(c.explication, 300)! } : {}) };
 }
 
-function m03(appeler: AppelerOutil, chiffres = false, question = false): Executeur {
+function m03(appeler: AppelerOutil, chiffres = false, question = false, fiche = false): Executeur {
   return async (c) => {
     const f = foncierDe(c);
     const s = await appeler('synthese_urbanisme', { cadastral_ref: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}) });
@@ -214,8 +218,11 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false): Execute
       vide.graphiques.length ? `\nValeur(s) lue(s) au document graphique, non reprises dans un calcul : ${vide.graphiques.join(' ; ')}.` : '',
       `\nAucune hauteur ni emprise n’est supposée. Le programme (M06) vous demandera la hauteur (ou le nombre de niveaux) et l’emprise maximale lues dans votre règlement ; vos valeurs seront marquées « ${MENTION_DECLARE} ».`,
     ].filter(Boolean).join('\n'), `${TEXTE_M03_A_COMPLETER} (${vide.motif.slice(0, 120)}).`)] : [];
+    // FAISA-URBA-1 (U8) — fiche de relecture pour un professionnel (interrupteur COPILOT_URBA_FICHE_RELECTURE, éteint : absente).
+    const relecture = fiche ? ficheRelecture(d) : null;
+    const blocFiche = relecture ? [texte(relecture.markdown, `Fiche de relecture : ${relecture.points.length} point(s) à valider par un professionnel${relecture.bloquants.length ? ` ; bloquant le chiffrage : ${relecture.bloquants.join(', ')}` : ''}.`)] : [];
     return {
-      blocs: [...blocs, ...blocVide, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
+      blocs: [...blocs, ...blocVide, ...blocFiche, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
       artefacts: [`synthese_urbanisme:${f.idu}:${tx(d.date_consultation, 40) ?? 'sans-date'}`],
       donnees: {
         statut_global: tx(d.statut_global, 60), zone: tx(obj(d.zone).code, 40), sdp_brute_m2: sdp, enveloppe_statut: tx(e.statut, 20),
@@ -229,6 +236,8 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false): Execute
         // MISSION-M06-1 : état transmis aux modules suivants (M06 pose sa question, M13 / M17 le rappellent).
         ...(vide ? { a_completer: true, regles_chiffrees_lues: 0, motif_a_completer: vide.motif, valeurs_graphiques: vide.graphiques,
           ...(vide.rnu_statut ? { rnu_statut: vide.rnu_statut, ...(vide.rnu_secteur ? { rnu_secteur: vide.rnu_secteur } : {}), ...(vide.rnu_explication ? { rnu_explication: vide.rnu_explication } : {}) } : {}) } : {}),
+        // FAISA-URBA-1 (U8) : résumé de la fiche de relecture (interrupteur éteint : champ absent).
+        ...(relecture ? { fiche_relecture: { version: relecture.version, points: relecture.points.length, bloquants: relecture.bloquants } } : {}),
       },
     };
   };
@@ -334,7 +343,7 @@ function m06Declare(c: ContexteExecution, f: Foncier, u: Record<string, unknown>
   };
 }
 
-function m06(plafondSaisi = false, chiffres = false): Executeur {
+function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const u = obj(c.livres.get('M03')?.donnees);
@@ -368,6 +377,8 @@ function m06(plafondSaisi = false, chiffres = false): Executeur {
       ...(empProg !== null ? { emprise_m2: empProg } : {}), ...(nb(u.surface_terrain_m2) !== null ? { surface_terrain_m2: nb(u.surface_terrain_m2)! } : {}),
       surface_plancher_m2: p.sdp_m2,
     }) : null;
+    // FAISA-URBA-1 (F3) : emprise bornée par les seuls reculs (interrupteur COPILOT_FAISA_GARDE_EMPRISE ; éteint : null).
+    const alerteEmprise = garde ? gardeEmprise(u, empProg) : null;
     const md = [
       bati ? '### Programme et faisabilité — terrain bâti — plafond théorique, ne représente pas un projet'
         : plafond ? '### Plafond théorique d’emprise × niveaux — hauteur saisie, ce n’est pas un programme'
@@ -388,6 +399,7 @@ function m06(plafondSaisi = false, chiffres = false): Executeur {
       limites.length ? `\n**Règles qui limitent**\n${limites.map((l) => `- ${l}`).join('\n')}` : '',
       u.enveloppe_statut === 'partielle' && Array.isArray(u.manquants) && (u.manquants as string[]).length
         ? `\n**Enveloppe partielle — non pris en compte** : ${(u.manquants as string[]).join(' ; ')}.` : '',
+      alerteEmprise ? `\n${alerteEmprise.texte}` : '',
       hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${h.source}`).join('\n')}` : '',
       controle ? `\n${markdownControle(controle, 'programme M06')}` : '',
       `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
@@ -402,7 +414,10 @@ function m06(plafondSaisi = false, chiffres = false): Executeur {
         sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, ...(bati ? { terrain_bati: true, plafond_theorique: true } : {}),
         ...(saisi ? { hauteur_saisie: true, niveaux_saisis: saisi.niveaux, hauteur_saisie_m: saisi.hauteur_m, source_sdp: saisi.source } : {}),
         ...(plafond ? { plafond_theorique: true, logements_au_plus: p.logements } : {}),
+        // FAISA-SUITE-1 (F-6, interrupteur COPILOT_LOGEMENTS_UNIQUE ; éteint : clé absente) : trace du nombre de logements.
+        ...(logementsUniqueActif((k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)) ? { logements_trace: traceLogements(nombreLogementsUnique({ sdpM2: p.sdp_m2, ratioShabSdp: p.ratio_shab_sdp })!) } : {}),
         ...(lue ? { hauteur_lue: true, niveaux_lus: lue.niveaux, hauteur_lue_m: lue.hauteur_m, source_sdp: lue.source, references_hauteur: [...lue.references] } : {}),
+        ...(alerteEmprise ? { emprise_non_bornee: true, emprise_part_terrain_pct: alerteEmprise.part_terrain_pct, emprise_regles_non_lues: [...alerteEmprise.regles_non_lues] } : {}),
         ...(controle ? { controle_gabarit: { depassements: controle.depassements, non_controles: controle.non_controles, message: controle.message, alertes: controle.alertes.map((a) => ({ champ: a.champ, nature: a.nature, message: a.message })) } } : {}),
       },
     } satisfies ResultatModule;
@@ -562,11 +577,21 @@ export interface OptionsExecuteursReels {
   readonly urbaChiffres?: boolean;
   /** MISSION-M06-1 : défaut = interrupteur COPILOT_MISSION_M06_QUESTION (éteint). */
   readonly m06Question?: boolean;
+  /** FAISA-URBA-1 (U8) : défaut = interrupteur COPILOT_URBA_FICHE_RELECTURE (éteint). */
+  readonly ficheRelecture?: boolean;
+  /** FAISA-URBA-1 (F3) : défaut = interrupteur COPILOT_FAISA_GARDE_EMPRISE (éteint). */
+  readonly gardeEmprise?: boolean;
+}
+
+/** FAISA-URBA-1 — SEULE la valeur exacte « actif » allume la fiche de relecture dans M03. */
+export const INTERRUPTEUR_FICHE_RELECTURE = 'COPILOT_URBA_FICHE_RELECTURE';
+export function ficheRelectureActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
+  return lire(INTERRUPTEUR_FICHE_RELECTURE) === 'actif';
 }
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13() };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13() };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   const tous: Executeurs = { ...executeursDocuments(), ...ext, ...base };
