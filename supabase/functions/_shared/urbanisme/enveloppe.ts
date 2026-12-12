@@ -405,7 +405,7 @@ function calculerEnveloppeAvec(p: EntreeEnveloppe, retraitForce: number | null):
       emprise.push({ regle: `Reculs : ${recul} m sur tout le pourtour (${[rv ? `voie ${rv.valeur} m` : null, rl ? `limites ${rl.valeur} m minimum` : rlNonTranche ? libRlNonTranche : null].filter(Boolean).join(', ')})`, valeur: plafondM2(aireDansReculs()), detail: `surface restant à l’intérieur des reculs${ech ? ` (terrain concave : mesurée sur une grille de ${arrondi(ech.pas, 2)} m)` : ''}` });
       hypotheses.push(`Façade sur rue non identifiée : le recul le plus fort (${recul} m) est appliqué sur tout le pourtour — hypothèse prudente, à affiner avec le plan.`);
     }
-    if (ech) hypotheses.push(`Terrain concave : la surface à l'intérieur des reculs est mesurée sur une grille de ${arrondi(ech.pas, 2)} m (distance à chaque limite) ; le contour de cette zone n'est pas tracé (aucun polygone transmis au Studio).`);
+    if (ech) hypotheses.push(`Terrain concave : la surface à l'intérieur des reculs est mesurée sur une grille de ${arrondi(ech.pas, 2)} m (distance à chaque limite) ; le contour de cette zone n'est pas tracé (il n'est donc pas dessiné dans la maquette 3D).`);
     if (rv?.note && !(fac && rv === rv0 && fac.facades.some((f) => reculVoieSelonLargeur(r('recul_voie_m'), f)))) hypotheses.push(`Recul sur voie : ${rv.note}.`);
     if (rl?.note) hypotheses.push(`Recul aux limites : ${rl.note}.`);
     // URBA-3 — implantation SUR limite séparative admise (sous conditions) : non modélisée, l'enveloppe la minore.
