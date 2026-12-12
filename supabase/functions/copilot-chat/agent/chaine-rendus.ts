@@ -213,6 +213,10 @@ export interface TravauxDpgf {
   readonly aleasTaux: number | null;
   readonly lignesARenseigner: number;
   readonly complet: boolean;
+  /** CHIFFRAGE-1 : coefficient régional (0,5 à 2), département et date de valeur de la DPGF — présents seulement si la page les transmet. */
+  readonly coefficientRegional?: number;
+  readonly departement?: string;
+  readonly dateValeur?: string;
 }
 
 const texte = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
@@ -245,7 +249,14 @@ export function travauxDpgfDuContexte(brut: unknown): TravauxDpgf | null {
   if (!fini(b.totalLotsHT) || Math.abs(somme - b.totalLotsHT) > 1) return null;
   const aleasTaux = fini(b.aleasTaux) && b.aleasTaux >= 0 && b.aleasTaux <= 0.3 ? b.aleasTaux : null;
   const lignes = fini(b.lignesARenseigner) && Number.isInteger(b.lignesARenseigner) && b.lignesARenseigner >= 0 ? b.lignesARenseigner : 0;
-  return { lots, source, aleasTaux, lignesARenseigner: lignes, complet: b.complet === true && lignes === 0 };
+  // CHIFFRAGE-1 : champs facultatifs, lus sans confiance ; absents du contexte → objet identique à avant.
+  const coef = fini(b.coefficientRegional) && b.coefficientRegional >= 0.5 && b.coefficientRegional <= 2 ? b.coefficientRegional : null;
+  const dep = typeof b.departement === 'string' && /^(\d{2,3}|2[AB])$/.test(b.departement.trim()) ? b.departement.trim() : null;
+  const dateValeur = typeof b.dateValeur === 'string' && /^\d{4}-\d{2}(-\d{2})?$/.test(b.dateValeur.trim()) ? b.dateValeur.trim() : null;
+  return {
+    lots, source, aleasTaux, lignesARenseigner: lignes, complet: b.complet === true && lignes === 0,
+    ...(coef !== null ? { coefficientRegional: coef } : {}), ...(dep ? { departement: dep } : {}), ...(dateValeur ? { dateValeur } : {}),
+  };
 }
 
 const eur = (v: number): string => `${Math.round(v).toLocaleString('fr-FR').replace(/[  ]/g, ' ')} €`;
@@ -270,6 +281,9 @@ export function complementDpgf(d: TravauxDpgf): ComplementProgramme {
       `Coût des travaux tiré de la DPGF de la maquette (${d.lots.length} corps d’état, ${eur(total)} HT) : un autre coût des travaux donné n’est pas compté.`,
       ...(d.complet ? [] : [`${d.lignesARenseigner} ligne(s) de la DPGF à renseigner : le coût des travaux est PARTIEL (sous-estimé).`]),
     ],
+    // CHIFFRAGE-1 : seulement si la page a transmis ces champs (sinon objet identique à avant).
+    ...(d.coefficientRegional !== undefined || d.departement !== undefined || d.dateValeur !== undefined
+      ? { dpgf: { coefficientRegional: d.coefficientRegional ?? null, departement: d.departement ?? null, dateValeur: d.dateValeur ?? null } } : {}),
   };
 }
 
