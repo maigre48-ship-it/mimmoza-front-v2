@@ -31,6 +31,11 @@ import { composantsDeSortie } from './reponse-blocs.ts';
 import { PortFacturationSupabase, lireSoldeJetons, type ClientMissionCarte } from '../../_shared/mission-carte/port-supabase.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 import { MODULES_DOCUMENTS, executeursDocuments } from './mission-carte-documents.ts';
+// MISSION-EXECUTANTS-1 (interrupteurs COPILOT_MISSION_M08 / _M09 / _M12, éteints par défaut) : livrables du service moteur.
+import { MODULES_LIVRABLES_MOTEUR, livrableMoteurActif, raisonLivrableImpossible } from '../../_shared/mission-file/livrablesMoteur.ts';
+import { executeurM08 } from './mission-m08.ts';
+import { executeurM09 } from './mission-m09.ts';
+import { executeurM12a, executeurM12b } from './mission-m12.ts';
 // BANQUE-DECLENCHEMENT-1 phase 2 : prix du neuf « élargir puis demander », terrain déjà bâti.
 import {
   TEXTE_TERRAIN_BATI, brochureSurTerrainBati, ligneBati, lireBatiParcelle, prealableM13, terrainBati, type BatiParcelle, type PrixNeufRetenu,
@@ -82,7 +87,7 @@ export interface ServicesMission { readonly urbanisme: boolean; readonly risques
  * Modules qui ne peuvent pas être exécutés ici (service non branché), plus ceux qui en dépendent obligatoirement.
  * Déterministe : le configurateur et la validation calculent le MÊME devis. Seuls les modules disponibles sont listés.
  */
-export function modulesImpossiblesServeur(s: ServicesMission): ModuleImpossible[] {
+export function modulesImpossiblesServeur(s: ServicesMission, lire?: (k: string) => string | undefined): ModuleImpossible[] {
   const raisons = new Map<CodeModule, string>();
   if (!s.urbanisme) raisons.set('M03', 'synthèse d’urbanisme pas encore ouverte sur le serveur');
   if (!s.risques) raisons.set('M04', 'service Géorisques non branché');
@@ -102,7 +107,15 @@ export function modulesImpossiblesServeur(s: ServicesMission): ModuleImpossible[
     const amont = (moduleMission(code)?.dependances ?? []).find((d) => d.sorte === 'obligatoire' && raisons.has(d.code));
     if (amont) raisons.set(code, `dépend de ${moduleMission(amont.code)?.libelle ?? amont.code}, indisponible`);
   }
-  return [...MODULES_BRANCHES, ...MODULES_DOCUMENTS].filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
+  // MISSION-EXECUTANTS-1 : M08, M09, M12a, M12b, seulement s'ils sont DISPONIBLES dans la grille active (« bientôt »
+  // aujourd'hui : rien d'ajouté). Disponibles sans leur interrupteur, sans M07 ou sans le service moteur : « impossible
+  // ici » avec la raison (jamais vendus pour rien).
+  for (const code of MODULES_LIVRABLES_MOTEUR) {
+    if (moduleMission(code)?.statutOffre !== 'disponible') continue;
+    const raison = raisonLivrableImpossible(code, lire);
+    if (raison) raisons.set(code, raison);
+  }
+  return [...MODULES_BRANCHES, ...MODULES_DOCUMENTS, ...MODULES_LIVRABLES_MOTEUR].filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
 }
 
 // ── Exécutants ────────────────────────────────────────────────────────────────
@@ -520,6 +533,20 @@ export interface OptionsExecuteursReels {
   readonly urbaChiffres?: boolean;
   /** MISSION-M06-1 : défaut = interrupteur COPILOT_MISSION_M06_QUESTION (éteint). */
   readonly m06Question?: boolean;
+  /** MISSION-EXECUTANTS-1 : lecture des interrupteurs de M08 / M09 / M12 ; défaut : environnement de la fonction. */
+  readonly lire?: (k: string) => string | undefined;
+}
+
+/**
+ * MISSION-EXECUTANTS-1 — exécutants des livrables du service moteur, CHACUN derrière son interrupteur (éteint : absent,
+ * le module reste « exécutant non branché », comme avant). Purs : ils lisent le résultat livré de M07.
+ */
+export function executeursLivrablesMoteur(lire?: (k: string) => string | undefined): Executeurs {
+  return {
+    ...(livrableMoteurActif('M08', lire) ? { M08: executeurM08 } : {}),
+    ...(livrableMoteurActif('M09', lire) ? { M09: executeurM09 } : {}),
+    ...(livrableMoteurActif('M12a', lire) ? { M12a: executeurM12a, M12b: executeurM12b } : {}),
+  };
 }
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
@@ -527,7 +554,8 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13() };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
-  const tous: Executeurs = { ...executeursDocuments(), ...ext, ...base };
+  // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).
+  const tous: Executeurs = { ...executeursDocuments(), ...executeursLivrablesMoteur(o.lire), ...ext, ...base };
   // Phase 2 : pas de brochure tirée du plafond théorique d'un terrain déjà bâti.
   return tous.M18 ? { ...tous, M18: brochureSurTerrainBati(tous.M18) } : tous;
 }
