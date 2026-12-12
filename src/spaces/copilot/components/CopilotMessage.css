@@ -12,7 +12,31 @@
 .copilot-message-markdown h6 { line-height: 1.3; }
 .copilot-message-markdown ul,
 .copilot-message-markdown ol { padding-left: 1.25rem !important; }
+/* CHAT-RENDU-1 : la remise à zéro du site (Tailwind : ol, ul { list-style: none }) retirait les puces et les numéros de
+   toutes les listes du chat ; les options numérotées (« 1. … 2. … ») n'avaient plus de numéro. Listes imbriquées prévues. */
+.copilot-message-markdown ul { list-style: disc outside; }
+.copilot-message-markdown ol { list-style: decimal outside; }
+.copilot-message-markdown ul ul, .copilot-message-markdown ol ul { list-style-type: circle; }
+.copilot-message-markdown ul ul ul, .copilot-message-markdown ol ul ul { list-style-type: square; }
+.copilot-message-markdown ol ol, .copilot-message-markdown ul ol { list-style-type: lower-alpha; }
+.copilot-message-markdown li { display: list-item; }
+.copilot-message-markdown li::marker { color: #64748b; }
+/* CHAT-RENDU-1 : le convertisseur écrit la taille des titres dans la balise (17 / 15 / 13 px, réglée pour le PDF) ;
+   dans le chat, un titre ### (13 px) sortait plus petit que le texte courant (15,5 px). Tailles relatives au texte,
+   avec !important parce que le style est dans la balise. L'annexe « rapport factuel » (.copilot-rapport, texte en
+   12 px, titres réglés plus bas) et le PDF ne sont pas concernés. */
+.copilot-message-markdown:not(.copilot-rapport) h1 { font-size: 1.35em !important; }
+.copilot-message-markdown:not(.copilot-rapport) h2 { font-size: 1.22em !important; }
+.copilot-message-markdown:not(.copilot-rapport) h3 { font-size: 1.1em !important; }
+.copilot-message-markdown:not(.copilot-rapport) h4,
+.copilot-message-markdown:not(.copilot-rapport) h5,
+.copilot-message-markdown:not(.copilot-rapport) h6 { font-size: 1em !important; }
 .copilot-message-markdown table { display:block;width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch; }
+/* CHAT-RENDU-1 : dans un tableau, un mot ou un identifiant (99101000ZY0001) n'est plus coupé lettre par lettre.
+   « anywhere » (hérité du conteneur) laissait les colonnes se réduire à une lettre ; avec « break-word » une colonne
+   garde au moins la largeur de son mot le plus long, et un tableau trop large défile dans son cadre (ligne du dessus). */
+.copilot-message-markdown table th,
+.copilot-message-markdown table td { overflow-wrap: break-word; }
 .copilot-message-markdown blockquote { border-radius: 0 8px 8px 0; }
 /* LOT E1-suivi : images Markdown (stockage du projet uniquement, cf. imagesMarkdown.ts). */
 .copilot-message-markdown img.copilot-markdown-image { display:block;max-width:min(100%,720px);height:auto; }

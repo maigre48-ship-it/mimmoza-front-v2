@@ -645,10 +645,12 @@ function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
       bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
       `Calculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (${terrainNomme(c, f)}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).`,
       noteUnite(c, f) ? `\n> ${noteUnite(c, f)}` : '',
-      '\n| Indicateur | Valeur | Formule |\n|---|---|---|',
+      // CHAT-RENDU-1 : la note de hauteur s'écrit AVANT le tableau. Placée entre l'en-tête et les lignes, elle coupait le
+      // tableau Markdown en deux : les lignes sortaient en texte brut, avec leurs barres verticales.
       saisi
-        ? `> **Hauteur ${MENTION_SAISI}** : ${saisi.lu}. Le règlement lu ne donne pas de hauteur maximale : à vérifier au PLU (article sur la hauteur des constructions).\n`
-        : lue ? `> **Hauteur ${MENTION_LU}** : ${lue.lu}. Valeur lue, indicative : à vérifier par un professionnel.\n` : '',
+        ? `\n> **Hauteur ${MENTION_SAISI}** : ${saisi.lu}. Le règlement lu ne donne pas de hauteur maximale : à vérifier au PLU (article sur la hauteur des constructions).`
+        : lue ? `\n> **Hauteur ${MENTION_LU}** : ${lue.lu}. Valeur lue, indicative : à vérifier par un professionnel.` : '',
+      '\n| Indicateur | Valeur | Formule |\n|---|---|---|',
       saisi
         ? `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | emprise plafond de la synthèse (${m2(saisi.emprise_m2)}) × ${saisi.niveaux} niveau(x) — **${MENTION_SAISI}** |`
         : lue ? `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | emprise plafond (${m2(lue.emprise_m2)}) × ${lue.niveaux} niveau(x) — **hauteur ${MENTION_LU}** (${lue.references.join(' ; ')}) |`

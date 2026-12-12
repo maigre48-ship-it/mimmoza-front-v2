@@ -30,6 +30,17 @@
 .mzr-titre { margin: 0; font-size: var(--mpp-taille-titre-composant, 17px); font-weight: 600; letter-spacing: -0.005em; }
 .mzr-sous-titre { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--mzr-texte-2); }
 .mzr-texte { margin: 0; }
+/* CHAT-RENDU-1 (règle écrite par UI-CAPTURES-1 sur faisa-urba-ui-1, 1d934b7a, reprise ici) : tableaux des blocs texte
+   (récapitulatif de parcelles, hypothèses du bilan, fiche de relecture…). Sans largeur minimale, les colonnes étroites
+   coupaient les mots lettre par lettre (« Rete-nu », « N-° », « 99101000ZY00 / 01 »). Les en-têtes restent sur une
+   ligne, chaque colonne garde une largeur lisible et le tableau défile dans son cadre (overflow-x: auto de
+   .copilot-message-markdown table). Complément : les mots eux-mêmes ne sont plus coupés (CopilotMessage.css,
+   overflow-wrap: break-word sur les cellules) — sans lui, la dernière colonne (3em) coupait encore les identifiants. */
+.mzr-texte table th { white-space: nowrap; }
+.mzr-texte table td { min-width: 9.5em; }
+.mzr-texte table td:first-child { min-width: 7.5em; }
+.mzr-texte table td:last-child:not(:first-child) { min-width: 3em; }
+.mzr-texte table td code { white-space: nowrap; }
 .mzr-secondaire { margin: 0; font-size: var(--mpp-taille-secondaire, 13px); color: var(--mzr-texte-2); }
 .mzr-secondaire:empty { display: none; }
 .mzr-positif { color: var(--mzr-vert) !important; }
