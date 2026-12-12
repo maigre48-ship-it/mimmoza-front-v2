@@ -50,6 +50,8 @@ import { acheteDansDevis, acheteSurPort, livrablesM07Filtres } from '../../_shar
 // IMAGES-MISSION-1 (interrupteur COPILOT_MISSION_IMAGES, éteint : rien n'est ajouté) : exécutant long M14 et son préalable.
 import { DELAIS_IMAGES, MODULE_IMAGES, executeurImages, missionImagesActive, reglementVues } from '../../_shared/mission-file/imagesMission.ts';
 import { prealablesImages } from './mission-images.ts';
+// MISSION-FOND-PROJET-1 : `projet_mission` (parcelle, programme, bilan de M13) de la publication de fin de mission.
+import { projetMissionDuRapport, type ProjetMission } from './mission-carte-documents.ts';
 import { lireBatiParcelle } from './mission-carte-saisie.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 
@@ -119,6 +121,34 @@ export function titrePublication(issue: Pick<IssueFond, 'rapport' | 'etats'>, o:
   return fin;
 }
 
+/**
+ * MISSION-FOND-PROJET-1 — `projet_mission` d'une mission de fond TERMINÉE : même calcul que le chemin synchrone
+ * (`projetMissionDuRapport` sur les données des modules livrés) ; null si la mission n'est pas terminée ou si ni M17 ni
+ * M18 n'a été livré (rien n'est alors écrit en plus). Pure.
+ */
+export function projetMissionDeLIssue(issue: Pick<IssueFond, 'rapport'>): ProjetMission | null {
+  return issue.rapport.statut === 'terminee' ? projetMissionDuRapport(issue.rapport.donneesLivrees) : null;
+}
+
+/**
+ * MISSION-FOND-PROJET-1 — ligne `copilot_tool_calls` « mission_carte » rattachée au message publié : le site
+ * (donneesProjet.ts, `projetMissionDepuisSortie`) y lit `data.projet_mission` comme pour une mission synchrone. Mêmes
+ * colonnes que saveAssistantMessage (index.ts) ; aucun `mimmoza_blocs` (les blocs sont déjà dans le texte du message :
+ * sinon ils s'afficheraient deux fois). Pure.
+ */
+export function ligneOutilProjetMission(m: Pick<MissionDeFond, 'id' | 'user_id' | 'conversation_id'>, messageId: string, pm: ProjetMission): Record<string, unknown> {
+  return {
+    message_id: messageId, conversation_id: m.conversation_id, user_id: m.user_id,
+    tool_name: 'mission_carte', tool_input: { operation: 'fond', mission_id: m.id },
+    tool_output: {
+      status: 'ok', source: 'mission-fond',
+      message: 'Mission à la carte terminée en tâche de fond : récapitulatif publié dans la conversation.',
+      data: { kind: 'mission_carte_v1', operation: 'fond', simulation: false, mission_id: m.id, projet_mission: pm },
+    },
+    status: 'success', error: null, duration_ms: 0,
+  };
+}
+
 /** Publie les blocs de fin (question ou récapitulatif) dans la conversation de la mission (propriétaire vérifié). */
 export async function publierDansConversation(db: ClientMissionCarte, m: MissionDeFond, issue: IssueFond, o: { readonly film?: boolean } = {}): Promise<void> {
   if (!estUuid(m.conversation_id)) return;
@@ -126,11 +156,22 @@ export async function publierDansConversation(db: ClientMissionCarte, m: Mission
   if (c.error || !c.data) return;
   const titre = titrePublication(issue, o);
   const texte = `${titre}\n\n${encoderBlocsDansTexte({ version: 1, ...(estUuid(m.projet_id) ? { projetId: m.projet_id } : {}), blocs: issue.blocs as Bloc[] })}`;
-  const r = await db.from('copilot_messages').insert({
+  // MISSION-FOND-PROJET-1 : sans `projet_mission`, insertion strictement identique à avant (pas de `select`).
+  const pm = projetMissionDeLIssue(issue);
+  const insertion = db.from('copilot_messages').insert({
     conversation_id: m.conversation_id, user_id: m.user_id, role: 'assistant',
     content: [{ type: 'text', text: texte }], mode: 'report', model: 'mission-file', credits_cost: 0,
   });
+  const r = pm ? await insertion.select('id').single() : await insertion;
   if (r.error) throw new Error(`publication dans la conversation : ${r.error.message ?? 'erreur'}`);
+  if (!pm) return;
+  // Jamais bloquant (comme saveAssistantMessage) : le message est publié ; une erreur ici ne doit pas le republier.
+  const messageId = (r.data as { id?: unknown } | null)?.id;
+  if (!estUuid(messageId)) { console.error('[mission-fond] projet_mission non écrit : identifiant du message illisible'); return; }
+  try {
+    const t = await db.from('copilot_tool_calls').insert(ligneOutilProjetMission(m, messageId, pm));
+    if (t?.error) console.error('[mission-fond] projet_mission non écrit :', t.error.message ?? 'erreur');
+  } catch (e) { console.error('[mission-fond] projet_mission non écrit :', e); }
 }
 
 /** Pont : après une tranche, dès que les modules « edge » sont réglés, état du projet puis conception fille (une fois). */
