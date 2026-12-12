@@ -20,6 +20,8 @@
 import { calculerBilanUnique } from './moteur.ts';
 import { DEFAUTS } from './defauts.ts';
 import type { Ajustements, EntreesBilan, LotTravaux, RecetteLot, ResultatBilanUnique } from './types.ts';
+// FAISA-SUITE-1 (F-6) : le nombre de logements par défaut se calcule à UN seul endroit (même formule, même résultat).
+import { logementsParSurfaceMoyenne } from '../../programme/nombreLogements.ts';
 
 /** Hypothèse par défaut du programme : valeur + source (« [H] » quand elle n'est pas une règle officielle). */
 interface DefautProgramme { readonly valeur: number | string; readonly unite: string; readonly libelle: string; readonly source: string; readonly h: boolean }
@@ -199,7 +201,7 @@ export function entreesDepuisProgramme(p: EntreesProgramme, prixLlsForce?: numbe
   } else {
     surfaceMoyenne = moyenne ?? (defaut('surfaceMoyenneLogementM2') as number);
     if (moyenne !== null) fournie('surfaceMoyenneLogementM2', 'Surface moyenne d’un logement', moyenne, 'm² SHAB');
-    logements = Math.max(1, Math.floor(shab / surfaceMoyenne));
+    logements = logementsParSurfaceMoyenne(shab, surfaceMoyenne);
   }
   // LLS : nombre donné, ou part × logements arrondie au supérieur (une servitude de mixité est un minimum).
   let nbLls = 0;

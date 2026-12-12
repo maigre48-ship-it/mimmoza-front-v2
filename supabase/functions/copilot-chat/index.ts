@@ -193,6 +193,8 @@ import {
   AVIS_PROGRAMMES_REDIGES, CHAMP_SOURCES_TOUR, executerComparerProgrammesSources as executerComparerProgrammes, offreVariantes,
   programmesCalculesAuTour, type SortieDuTour,
 } from './agent/variantes-sources.ts';
+// FAISA-SUITE-1 (F-4) : variante validée → LE programme de la suite, derrière COPILOT_VARIANTE_RETENUE=actif (éteint : rien n'est lu ni posé).
+import { appliquerVarianteRetenue, consigneVarianteRetenue, OUTILS_VARIANTE_RETENUE, resoudreVarianteRetenue, varianteRetenueActif } from './agent/variante-retenue.ts';
 import { chercherContourParcelle } from './agent/conception.ts';
 import { grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
@@ -11387,6 +11389,17 @@ const PRIOR_RESULTS_MAX_CALLS = 12;
 /** Troncature d'une sortie d'outil isolée. */
 const PRIOR_RESULT_MAX_CHARS = 900;
 
+/** FAISA-SUITE-1 (F-4) : dernière comparaison RÉUSSIE de la conversation (entrée et sortie conservées) ; null sinon — ne lève jamais. */
+async function derniereComparaisonProgrammes(conversationId: string): Promise<{ entree: unknown; sortie: unknown } | null> {
+  try {
+    const { data } = await getAdmin().from('copilot_tool_calls').select('tool_input, tool_output')
+      .eq('conversation_id', conversationId).eq('tool_name', OUTIL_VARIANTES_PROGRAMME).in('status', ['success', 'ok'])
+      .order('created_at', { ascending: false }).limit(1);
+    const l = Array.isArray(data) ? data[0] as Record<string, unknown> | undefined : undefined;
+    return l ? { entree: l.tool_input, sortie: l.tool_output } : null;
+  } catch { return null; }
+}
+
 async function buildSavedStudioDraftBlock(conversationId: string, userId: string): Promise<string> {
   try {
     const { data, error } = await getAdmin().from('copilot_studio3d_drafts')
@@ -12251,6 +12264,11 @@ async function runOrchestrator(params: {
   if (construireAuTour) system = `${system}\n\n${consigneConstruire(variantesDemandees)}`;
   // FAISABILITE-VARIANTES-1 : ajoutée APRÈS la consigne ORCH-3, qu'elle prime pour les programmes chiffrés.
   if (programmesAuTour) system = `${system}\n\n${consigneTroisProgrammes()}`;
+  // FAISA-SUITE-1 (F-4 ; éteint : aucune lecture, `varianteDuFil` null) : variante retenue dans la conversation, relue dans
+  // la dernière comparaison CONSERVÉE (copilot_tool_calls) et les messages de l'utilisateur — jamais dans le texte du modèle.
+  const comparaisonDuFil = varianteRetenueActif((k) => Deno.env.get(k)) && agentDisponible(ctx.vertical) && conversationIdTour ? await derniereComparaisonProgrammes(conversationIdTour) : null;
+  const varianteDuFil = comparaisonDuFil ? resoudreVarianteRetenue(comparaisonDuFil.sortie, params.messages.map((m) => ({ role: m.role, texte: extractText(m.content) })), comparaisonDuFil.entree) : null;
+  if (varianteDuFil) system = `${system}\n\n${consigneVarianteRetenue(varianteDuFil)}`;
   // ORCH (c) : réponse en composants (interrupteur) ; action d'un composant reçue dans ce message.
   if (blocsActifs()) {
     if (!COMPOSANTS_BLOCS.has(ctx)) COMPOSANTS_BLOCS.set(ctx, new ComposantsDuTour());
@@ -12506,6 +12524,8 @@ async function runOrchestrator(params: {
             sorties: sortiesDuTour, offre: offreVariantes((k) => Deno.env.get(k)),
             textes_utilisateur: params.messages.filter((m) => m.role === 'user').map((m) => extractText(m.content)),
           } }
+          // FAISA-SUITE-1 (F-4) : programme de la variante retenue posé par le SERVEUR ; sans variante, seule la clé réservée est retirée.
+          : OUTILS_VARIANTE_RETENUE.has(tu.name) ? appliquerVarianteRetenue(tu.name, tu.input, varianteDuFil, userText)
           : tu.input;
         const output = await executeTool(tu.name, entreeOutil, ctx, auth);
         if (variantesSourcees) sortiesDuTour.push({ name: tu.name, output });

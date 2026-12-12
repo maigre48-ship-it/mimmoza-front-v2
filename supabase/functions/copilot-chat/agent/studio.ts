@@ -131,6 +131,9 @@ import { LIBELLES_PARTIE_CATALOGUE, PARTIES_CATALOGUE, lireMatieresBrief, matier
 // BRANCHEMENTS-CHAT-1 — chaîne des rendus (version des plans, plan de visite, séquence du film), interrupteur COPILOT_CHAINE_RENDUS.
 import { aDesClesChaine, chaineDuTravail, NOTE_CHAINE_NON_TRANSMISE, sansOptionsChaine, type ChaineTravail } from './chaine-rendus.ts';
 import type { TraceLue } from '../../../../src/lib/studio/chaineRendus/optionsChaine.ts';
+// FAISA-SUITE-1 : un seul nombre de logements (F-6) ; variante retenue → programme de la 3D (F-4). Interrupteurs éteints par défaut.
+import { logementsUniqueActif, nombreLogementsUnique, traceLogements, type NombreLogements } from '../../_shared/programme/nombreLogements.ts';
+import { conceptionAvecVarianteRetenue } from './variante-retenue.ts';
 
 // Lot fiche-3d : déplacés dans src/spaces/copilot/studio3d/controlesVolume.ts (code pur partagé avec la fiche du chat).
 export { controlerVolume, formuleRecul, lireRegles, regleCitee, type ControleVolume, type RegleLue, type Verdict } from './studio-front.ts';
@@ -253,6 +256,8 @@ export interface ResumePreparation {
   emprise_pct: number | null;
   sdp_estimee_m2: number;
   logements_places: number | null;
+  /** FAISA-SUITE-1 (F-6) : trace du nombre (présente seulement interrupteur allumé). */
+  logements_trace?: ReturnType<typeof traceLogements>;
   logements_vises: number | null;
   programme_atteint: boolean | null;
   recul_applique_m: number;
@@ -305,7 +310,20 @@ export async function sha256Hex(s: string): Promise<string> {
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * FAISA-SUITE-1 (F-6, interrupteur COPILOT_LOGEMENTS_UNIQUE ; éteint : null → nombre d'avant, ⌊SDP ÷ 70 m²⌋) : nombre de
+ * logements du volume par la règle UNIQUE. Programme atteint → le nombre du programme (fiche de conception ou variante
+ * retenue) ; sinon ⌊SDP du volume × 0,85 ÷ 62 m²⌋, comme M06 et le moteur de bilan. Pure (lecteur passé).
+ */
+export function logementsDuVolume(v: Pick<VolumePropose, 'sdpM2' | 'programmeAtteint'>, programme: Pick<ProgrammeVolume, 'logements'>, lire: (k: string) => string | undefined): NombreLogements | null {
+  if (!logementsUniqueActif(lire)) return null;
+  return v.programmeAtteint === true && programme.logements !== null
+    ? nombreLogementsUnique({ sdpM2: v.sdpM2, declare: { nombre: programme.logements, source: 'programme du projet (fiche de conception ou variante retenue), atteint par ce volume' } })
+    : nombreLogementsUnique({ sdpM2: v.sdpM2 });
+}
+
 export function resumerVolume(v: VolumePropose, controles: ControleVolume[], programme: ProgrammeVolume): ResumePreparation {
+  const unique = logementsDuVolume(v, programme, (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined));
   const emprise = v.kpi?.empriseTotaleM2 ?? v.emprise?.surfaceM2 ?? 0;
   const batiments = v.batiments?.length ?? (v.emprise ? 1 : 0);
   // Lot formes-batiment : un bâtiment à ailes est nommé par sa forme (« immeuble en L »…).
@@ -318,7 +336,8 @@ export function resumerVolume(v: VolumePropose, controles: ControleVolume[], pro
     emprise_batie_m2: Math.round(emprise),
     emprise_pct: v.surfaceParcelleM2 > 0 ? Math.round(emprise / v.surfaceParcelleM2 * 1000) / 10 : null,
     sdp_estimee_m2: Math.round(v.sdpM2),
-    logements_places: v.logementsEstimes,
+    logements_places: unique ? unique.logements : v.logementsEstimes,
+    ...(unique ? { logements_trace: traceLogements(unique) } : {}),
     logements_vises: programme.logements,
     programme_atteint: v.programmeAtteint,
     recul_applique_m: v.reculM,
@@ -2110,9 +2129,13 @@ async function preparer3D(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
   // dossier le plus récent du compte).
   const iduExt = ext && !estUuid(input.conception_id) && typeof input.idu !== 'string' ? await iduExtensionConversation(env, env.userId!) : null;
   // (Sans dossier pour la parcelle du parcours : comportement antérieur inchangé.)
-  const c = (iduExt ? await resoudreConception({ ...input, idu: iduExt }, env) : null) ?? await resoudreConception(input, env);
-  if (!c && ext) return erreur(MESSAGE_EXTENSION_SANS_DOSSIER, 'partial');
-  if (!c) return erreur(messageSansConception(idusDemandees(input)), 'not_found');
+  const c0 = (iduExt ? await resoudreConception({ ...input, idu: iduExt }, env) : null) ?? await resoudreConception(input, env);
+  if (!c0 && ext) return erreur(MESSAGE_EXTENSION_SANS_DOSSIER, 'partial');
+  if (!c0) return erreur(messageSansConception(idusDemandees(input)), 'not_found');
+  // FAISA-SUITE-1 (F-4, interrupteur COPILOT_VARIANTE_RETENUE ; éteint ou sans variante : `c` EST `c0`) : la variante
+  // retenue (posée par le serveur) devient le programme de CE calcul ; jamais pour une extension.
+  const vr = ext ? { conception: c0, note: null } : conceptionAvecVarianteRetenue(c0, input);
+  const c = vr.conception;
   // VIS-15 : assiette groupée demandée mais conception sur une partie seulement → rien n'est préparé.
   { const nonCouverte = messageAssietteNonCouverte(c, idusDemandees(input)); if (nonCouverte) return erreur(nonCouverte, 'partial'); }
   // Lot formes-batiment : forme choisie dans la fiche (bloc du message, relu par index.ts) ou paramètre `forme`.
@@ -2234,6 +2257,8 @@ async function preparer3D(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
     data: {
       preparation_id: id, conception_id: c.id, idu: c.idu, commune: c.commune, empreinte: empreintePrep,
       calcul: 'déterministe — moteur du Dossier 3D (volumeParcelle + implantationProgramme), aucune IA',
+      // FAISA-SUITE-1 (F-4) : dit quel programme a servi (variante retenue appliquée, ou refusée : autre terrain).
+      ...(vr.note ? { programme_retenu: vr.note } : {}),
       // VIS-34 : le projet en vigueur (dessin validé) et sa portée, tels qu'enregistrés avec cette 3D préparée.
       ...(projet && resumePrep.projet_en_vigueur ? { projet_en_vigueur: {
         empreinte: projet.empreinte, nom: projet.nom, portee: projet.portee, portee_choisie: projet.portee_choisie,
