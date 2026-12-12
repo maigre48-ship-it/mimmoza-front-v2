@@ -55,7 +55,9 @@ import { projetMissionDuRapport, type ProjetMission } from './mission-carte-docu
 import { lireBatiParcelle } from './mission-carte-saisie.ts';
 // VARIANTE-M07-1 (interrupteur COPILOT_VARIANTE_RETENUE, éteint : rien n'est gardé, exécutant de M07 rendu tel quel) :
 // variante de programme retenue dans la conversation, gardée à la validation du devis et passée à M07.
-import { avecVarianteM07, lireVarianteMission, livresAvecVariante, saisieVarianteMission } from './variante-mission.ts';
+// VARIANTE-MISSION-2 (interrupteur dépendant COPILOT_VARIANTE_MISSION, éteint : exécutants rendus tels quels) : la variante
+// gardée devient le programme de TOUTE la mission (M06 plafond + retenu, M13, M17, `projet_mission`, M07).
+import { avecVarianteM07, avecVarianteMission, lireVarianteMission, livresAvecVariante, saisieVarianteMission, varianteMissionActif } from './variante-mission.ts';
 import { varianteRetenueActif } from './variante-retenue.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 
@@ -98,7 +100,7 @@ export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond
   const appeler = appelerEnMission(d.executer, id);
   const h = d.horloge ?? Date.now;
   return {
-    executeurs: executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau }),
+    executeurs: avecVarianteMission(executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau }), lireVarianteMission(m.point.saisies), d.lire),
     prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire), ...prealablesFilm(d.lire), ...prealablesImages(d.lire) },
     ...(moteurDossierActif(d.lire) || missionFilmActive(d.lire) || missionImagesActive(d.lire) ? { longs: {
       ...(moteurDossierActif(d.lire) ? { [MODULE_DOSSIER_PROJET]: avecVarianteM07(livrablesM07Filtres(executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }), d.lire, acheteDansDevis(m.point)), lireVarianteMission(m.point.saisies), d.lire) } : {}),
@@ -290,15 +292,19 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
           const port = reel.creerPort(v) as PortFacturationSupabase;
           // VARIANTE-M07-1 : variante retenue À LA VALIDATION, gardée dans les réponses de la mission (seulement
           // interrupteur allumé, M07 au devis et exécutant du moteur branché ; sinon `saisies`, le même objet).
-          const gardee = moteurDossierActif(o.lire) ? saisieVarianteMission(o.varianteRetenue, devis.lignes.map((x) => x.code), o.lire, MODULE_DOSSIER_PROJET) : null;
+          // VARIANTE-MISSION-2 (COPILOT_VARIANTE_MISSION) : gardée aussi dès que M06 est au devis, même sans M07 (sinon : la ligne d'avant).
+          const gardee = (moteurDossierActif(o.lire) ? saisieVarianteMission(o.varianteRetenue, devis.lignes.map((x) => x.code), o.lire, MODULE_DOSSIER_PROJET) : null)
+            ?? (varianteMissionActif(o.lire) ? saisieVarianteMission(o.varianteRetenue, devis.lignes.map((x) => x.code), o.lire, 'M06') : null);
           const saisiesMission = gardee ? { ...saisies, ...gardee } : saisies;
           const l = longs(port, v.missionId, saisiesMission);
           const issue = await lancerMissionDeFond({
             db: o.admin(), port, validation: v, devis, horloge: h, saisies: saisiesMission,
-            construction: { executeurs: reel.executeurs(v), ...(reel.prealables ? { prealables: reel.prealables(v) } : {}), ...(l ? { longs: l } : {}) },
+            construction: { executeurs: avecVarianteMission(reel.executeurs(v), gardee ? lireVarianteMission(gardee) : null, o.lire), ...(reel.prealables ? { prealables: reel.prealables(v) } : {}), ...(l ? { longs: l } : {}) },
           });
           const vg = gardee ? lireVarianteMission(gardee) : null;
           if (!vg || issue.rapport.statut === 'refusee') return issue;
+          // VARIANTE-MISSION-2 : la variante est le programme de toute la mission (dit au modèle à la place de la ligne « M07 » d'avant).
+          if (varianteMissionActif(o.lire)) return { ...issue, rapport: { ...issue.rapport, journal: [...issue.rapport.journal, `Programme de la mission : la variante ${vg.code} retenue dans la conversation (${vg.programme.nb_logements} logements, ${vg.programme.sdp_cible_m2} m² de SDP, ${vg.programme.shab_cible_m2} m² de SHAB) est gardée pour TOUTE la mission. Si elle correspond au terrain et au plafond calculé par M06, M06 présente le plafond ET ce programme retenu, et le bilan de M13, le dossier banque (M17) et le dossier du service moteur (M07) sont calculés sur le programme retenu ; sinon la raison est dite dans le résultat de M06 et la mission reste sur le programme calculé.${vg.logements_sociaux > 0 ? ` Les ${vg.logements_sociaux} logements sociaux exigés par cette variante ne sont PAS comptés au prix d’un bailleur (aucun prix bailleur connu) : dis-le.` : ''}`] } };
           // Dit au modèle (journal de la sortie de l'outil) : la maquette de M07 partira de la variante retenue.
           return { ...issue, rapport: { ...issue.rapport, journal: [...issue.rapport.journal, `M07 : la variante ${vg.code} retenue dans la conversation (${vg.programme.nb_logements} logements, ${vg.programme.sdp_cible_m2} m² de SDP) est gardée pour le dossier du service moteur ; elle sera appliquée si elle correspond au terrain et au programme de la mission (dit dans le résultat de M07). M06 et le bilan de M13 restent sur le programme calculé par la mission.`] } };
         },
@@ -307,7 +313,7 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
           return await reprendreMissionDeFond({
             db: o.admin(), port: a.port as PortFacturationSupabase, saisies: a.saisies, horloge: h,
             ...(a.remplacements ? { remplacements: a.remplacements } : {}),
-            construction: { executeurs: a.executeurs, ...(a.prealables ? { prealables: a.prealables } : {}), ...(l ? { longs: l } : {}) },
+            construction: { executeurs: avecVarianteMission(a.executeurs, lireVarianteMission(a.saisies), o.lire), ...(a.prealables ? { prealables: a.prealables } : {}), ...(l ? { longs: l } : {}) },
           });
         },
       },
