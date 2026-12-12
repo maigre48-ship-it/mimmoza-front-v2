@@ -938,6 +938,11 @@
     "production": 22,
     "allumes": 28.11
    }
+  },
+  {
+   "date": "2026-12-12",
+   "agent": "PARCOURS-BANC-8",
+   "changement": "planchers v7 À VALIDER PAR ALBÉ (grille v6 inchangée) pour parcours-integration-9 et parcours-banc-8 : Paris 11e allumés 26,25 ; Castelnau allumés gardé à 42,25 alors que la mesure est 22,25 (COPILOT_URBA_RUPTURES + COPILOT_URBA_CHIFFRES ensemble)."
   }
  ],
  "grille_v5": {
@@ -1835,7 +1840,452 @@
       }
      }
     }
+   },
+   "parcours-integration-9": {
+    "production": {
+     "paris11-BL0012": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "marseille4-0E0219": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "ladapeyre-AW0034": {
+      "total": 19,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "riguepeu-0D0002": {
+      "total": 19,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "stpierre-BC0187": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "castelnau-CM0412": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     }
+    },
+    "allumes": {
+     "paris11-BL0012": {
+      "total": 26.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "marseille4-0E0219": {
+      "total": 26.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "ladapeyre-AW0034": {
+      "total": 23.25,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "riguepeu-0D0002": {
+      "total": 23.25,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "stpierre-BC0187": {
+      "total": 26.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "castelnau-CM0412": {
+      "total": 42.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 6,
+       "B6": 8,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 2,
+       "B12": 6.25,
+       "B13": 0
+      }
+     }
+    }
+   },
+   "parcours-banc-8": {
+    "production": {
+     "paris11-BL0012": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "marseille4-0E0219": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "ladapeyre-AW0034": {
+      "total": 19,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "riguepeu-0D0002": {
+      "total": 19,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "stpierre-BC0187": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     },
+     "castelnau-CM0412": {
+      "total": 22,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 2,
+       "B13": 0
+      }
+     }
+    },
+    "allumes": {
+     "paris11-BL0012": {
+      "total": 26.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "marseille4-0E0219": {
+      "total": 26.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "ladapeyre-AW0034": {
+      "total": 23.25,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "riguepeu-0D0002": {
+      "total": 23.25,
+      "blocs": {
+       "B1": 3,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "stpierre-BC0187": {
+      "total": 26.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 0,
+       "B6": 0,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 0,
+       "B12": 6.25,
+       "B13": 0
+      }
+     },
+     "castelnau-CM0412": {
+      "total": 42.25,
+      "blocs": {
+       "B1": 6,
+       "B2": 0,
+       "B3": 4,
+       "B4": 0,
+       "B5": 6,
+       "B6": 8,
+       "B7": 0,
+       "B8": 6,
+       "B9": 1,
+       "B10": 3,
+       "B11": 2,
+       "B12": 6.25,
+       "B13": 0
+      }
+     }
+    }
    }
-  }
+  },
+  "planchers_v7": "PARCOURS-BANC-8 — PLANCHERS v7 À VALIDER PAR ALBÉ (grille de notation v6 INCHANGÉE), par parcelle et par mode : parcours-integration-9 (e7a09390), 12/12/2026, banc parcours-banc-8 (1bd86eb1) : « interrupteurs allumés » comme parcours-banc-7, plus COPILOT_URBA_RUPTURES, COPILOT_URBA_CHIFFRES, COPILOT_URBA_LECTURE_ELARGIE (synthèse rejouée par la branche sur l'entrée figée), COPILOT_MISSION_PLAFOND_SAISI, COPILOT_URBA_FICHE_RELECTURE, COPILOT_FAISA_GARDE_EMPRISE ; grille v6 inchangée. Relevé : Paris 11e en « interrupteurs allumés » 22,25 -> 26,25 (B12 2,25 -> 6,25 : avec COPILOT_URBA_RUPTURES, M06 pose la question de hauteur au lieu de tomber en panne). Autres parcelles : mesure = plancher de parcours-integration-6. Castelnau-le-Lez en « interrupteurs allumés » : mesuré 22,25, plancher GARDÉ à 42,25 (jamais abaissé ici) — voir le commit séparé et la décision D-PB8-1."
  }
 }

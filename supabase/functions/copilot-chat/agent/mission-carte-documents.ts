@@ -107,7 +107,7 @@ function m17(): Executeur {
           ? `${tx(b13.prix_vente_libelle, 120) ?? 'moyenne départementale ECLN'} : ${grouper(nb(b13.prix_vente_eur_m2) ?? 0)} €/m² TTC hors parking (repère départemental, pas une vente autour du terrain)`
           : `${grouper(nb(b13.prix_vente_eur_m2) ?? 0)} €/m² HT, saisi par l’utilisateur`, b13.prix_vente_provenance === 'ecln' ? 'M13 — SDES, enquête ECLN' : 'M13 — saisie de l’utilisateur']]
         : []),
-      ['Programme', `${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, environ ${programme.logements} logements [H]${obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? ` — hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x))` : ''}${obj(c.livres.get('M06')?.donnees).regles_declarees === true ? ` — hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et emprise déclarées par l’utilisateur, non vérifiées (aucune règle chiffrée lue)` : ''}`, 'M06 — moteur de bilan'],
+      ['Programme', `${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, environ ${programme.logements} logements [H]${obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? ` — hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x))` : ''}${obj(c.livres.get('M06')?.donnees).regles_declarees === true ? ` — hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et emprise déclarées par l’utilisateur, non vérifiées (aucune règle chiffrée lue)` : ''}${programmeEmpriseDeclaree(obj(c.livres.get('M06')?.donnees))}`, 'M06 — moteur de bilan'],
       ['Bilan à rebours', `CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, 'M13 — moteur de bilan'],
     ];
     const md = [
@@ -129,6 +129,16 @@ function m17(): Executeur {
   });
 }
 
+/**
+ * M06-NIVEAUX-1 (jamais présent sans COPILOT_MISSION_M06_QUESTION et COPILOT_URBA_CHIFFRES ; sinon chaîne vide) : le
+ * programme repose sur une emprise DÉCLARÉE (jamais dite lue) ; le périmètre d'attente signalé reste dit.
+ */
+function programmeEmpriseDeclaree(m06: Record<string, unknown>): string {
+  if (m06.emprise_declaree !== true) return '';
+  return ` — emprise déclarée par l’utilisateur, non vérifiée ; ${m06.niveaux_origine === 'lus' ? `niveaux lus par Mimmoza (${String(m06.niveaux_lus ?? '?')} niveau(x)), à valider par un professionnel` : `niveaux déclarés par l’utilisateur, non vérifiés (${String(m06.niveaux_declares ?? '?')} niveau(x))`}` +
+    (m06.perimetre_attente === true ? ' ; périmètre d’attente signalé : constructibilité gelée, à vérifier en mairie (plafond calculé sans en tenir compte)' : '');
+}
+
 /** M18 — Brochure commerciale assemblée depuis la mission. Exige parcelle et programme. */
 function m18(): Executeur {
   return (c) => Promise.resolve().then((): ResultatModule => {
@@ -141,6 +151,8 @@ function m18(): Executeur {
       '\nLa brochure publique masque toute rubrique sans information. À compléter pour une brochure complète : nom commercial, adresse du programme, typologies et prix (saisis par vous, jamais estimés), prestations, contact, visuels du projet (sans visuel, couverture typographique).',
       'Mentions légales incluses (document non contractuel, surfaces indicatives, état des risques, VEFA). Aucun chiffre interne (marge, coûts) n’y figure.',
       '\nTéléchargez-la en PDF ou en Word avec le bouton « Brochure » sous la réponse ; « Compléter la brochure » ajoute vos informations.',
+      // M06-NIVEAUX-1 : périmètre d'attente signalé par M06 (absent sinon : texte d'avant).
+      ...(obj(c.livres.get('M06')?.donnees).perimetre_attente === true ? ['\n**Attention — périmètre d’attente signalé sur la parcelle : constructibilité gelée, à vérifier en mairie.** Le programme de cette brochure est un plafond théorique calculé sans en tenir compte (emprise déclarée par l’utilisateur, non vérifiée) : ne la diffusez pas avant vérification.'] : []),
     ].join('\n');
     const projet: ProjetMission = { version: 1, parcelle: { idu: p.idu, commune: p.commune, insee: p.insee, surfaceM2: p.surfaceM2 }, adresse: p.adresse, programme, documents: ['brochure'] };
     return {

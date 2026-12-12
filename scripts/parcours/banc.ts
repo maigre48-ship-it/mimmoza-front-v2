@@ -27,6 +27,7 @@
 //        --import ./scripts/crochets-tests.mjs scripts/parcours/banc.ts [--sortie <fichier.json>] [--urba-rejeu <dossier>] [--json]
 //        [--mode production|allumes]   (par défaut : les deux modes)
 //        [--jeu reference|elargi]        (PARCOURS-BANC-4 ; par défaut : reference = fixtures/parcelles.json)
+//        [--sans <INTERRUPTEUR,…>]       (PARCOURS-BANC-8 ; diagnostic : laisse ces interrupteurs éteints en « interrupteurs allumés »)
 //        [--grille v6|v5|v4]             (PARCOURS-BANC-7 ; par défaut : v6, GRILLE v6 À VALIDER PAR ALBÉ (D-B6-1) ; v5 validée par
 //                                         Albé le 11/12 (D-B5-1) ; v4 = grille parcours-banc-3)
 //
@@ -47,8 +48,8 @@
 // COPILOT_URBA_RNU est allumé (si la branche porte rnu.ts) : le banc joint à la synthèse figée d'une commune au RNU ou en
 // carte communale le bloc `rnu` que construireSynthese joint quand l'interrupteur est allumé (même fonction syntheseRnu de
 // la branche), avec le secteur de carte communale COLLECTÉ le 02/12/2026 (fixtures/urbanisme-rnu/secteurs-cc.json) si la
-// branche lit cette couche (secteurCc.ts, URBA-SUITE-1). COPILOT_VARIANTES_PROGRAMME et COPILOT_URBA_RUPTURES : NON
-// exercés (voir INTERRUPTEURS_NON_EXERCES). Production actuelle : inchangée.
+// branche lit cette couche (secteurCc.ts, URBA-SUITE-1). COPILOT_VARIANTES_PROGRAMME : NON
+// exercé (voir INTERRUPTEURS_NON_EXERCES) ; COPILOT_URBA_RUPTURES : exercé depuis PARCOURS-BANC-8. Production actuelle : inchangée.
 //
 // PARCOURS-BANC-7 : en « interrupteurs allumés », les interrupteurs de parcours-integration-6 sont exercés quand la
 // branche les porte : COPILOT_M07_LIVRABLES_ACHETES (sortie de M07 filtrée selon le devis, comme mission-fond.ts),
@@ -57,9 +58,21 @@
 // COPILOT_MISSION_IMAGES (M14, entrée par identifiant d'Ascain AP0350, grille 2026-12-g), sur « Maquette produite par M07
 // (à venir) », worker de rendu SIMULÉ. Grille de notation v6 par défaut (GRILLE v6 À VALIDER PAR ALBÉ, D-B6-1).
 //
+// PARCOURS-BANC-8 : en « interrupteurs allumés », le banc exerce aussi, quand la branche mesurée les porte :
+//   · COPILOT_URBA_RUPTURES, COPILOT_URBA_CHIFFRES, COPILOT_URBA_LECTURE_ELARGIE — lus par plu-reglement-v1 AVANT la synthèse :
+//     le banc rejoue construireSynthese DE LA BRANCHE sur l'ENTRÉE figée de la synthèse (fixtures/urbanisme-entree/<idu>.json.gz,
+//     produite par scripts/parcours/preparer-entrees-urba.ts depuis la collecte réelle, aucun interrupteur dedans) avec les
+//     champs urbaRuptures / urbaChiffres / urbaLectureElargie ; le champ `chiffres` est transmis à la mission comme le fait
+//     l'outil synthese_urbanisme (copilot-chat/agent/urbanisme.ts) quand COPILOT_URBA_CHIFFRES est allumé, retiré sinon ;
+//   · COPILOT_URBA_CHIFFRES (côté mission), COPILOT_MISSION_PLAFOND_SAISI, COPILOT_URBA_FICHE_RELECTURE et
+//     COPILOT_FAISA_GARDE_EMPRISE : options urbaChiffres / plafondSaisi / ficheRelecture / gardeEmprise de executeursReels et
+//     prealablesReels, passées EXPLICITEMENT (éteintes en « production actuelle », allumées en « interrupteurs allumés ») : le
+//     mode ne dépend plus de ces variables dans l'environnement du banc.
+// « Production actuelle » : synthèses FIGÉES (interrupteurs éteints), comme avant — scores inchangés.
+//
 // MESURER UNE BRANCHE : ce script mesure le CODE DE LA COPIE OÙ IL TOURNE (il importe ../../supabase et ../../src). La
 // variable BANC_BRANCHE ne choisit QUE les planchers lus par les tests (tests/parcours/planchers*.json), jamais le code
-// mesuré. Pour mesurer une branche X : copie (worktree) de X, puis `git restore --source parcours-banc-7 -- scripts/parcours
+// mesuré. Pour mesurer une branche X : copie (worktree) de X, puis `git restore --source parcours-banc-8 -- scripts/parcours
 // tests/parcours` dans cette copie, puis le banc et les tests avec BANC_BRANCHE = X (commandes : journal PARCOURS-BANC-7 § 5).
 // =============================================================================
 
@@ -358,10 +371,50 @@ export async function chargerRnu(racine = RACINE): Promise<OutilsRnu | null> {
   return (outilsRnu = { joindre, secteurCc });
 }
 
+// ── PARCOURS-BANC-8 : interrupteurs d'urbanisme lus AVANT la synthèse, exercés en « interrupteurs allumés » ───────────
+// En production, plu-reglement-v1 (actionSynthese) pose urbaChiffres / urbaRuptures / urbaLectureElargie dans l'entrée de
+// construireSynthese selon COPILOT_URBA_CHIFFRES / COPILOT_URBA_RUPTURES / COPILOT_URBA_LECTURE_ELARGIE. Le banc fait de
+// même avec l'ENTRÉE FIGÉE de la parcelle (fixtures/urbanisme-entree/<idu>.json.gz : rejeu hors ligne de la collecte réelle,
+// preparer-entrees-urba.ts) et la fonction construireSynthese DE LA BRANCHE. Un interrupteur que la branche ne lit pas n'est
+// pas posé ; une parcelle sans entrée figée garde sa synthèse figée. Limite dite : avec COPILOT_URBA_RUPTURES la production
+// lit aussi les bâtiments BD TOPO (alerte « terrain déjà bâti ») ; ils ne sont dans l'entrée figée que s'ils ont été collectés
+// (champ `batiments_bdtopo_collectes` de la fixture) — jamais inventés.
+const CHEMIN_SYNTHESE = 'supabase/functions/_shared/urbanisme/synthese.ts';
+const DOSSIER_ENTREES_URBA = 'urbanisme-entree';
+export interface InterrupteursUrba { readonly ruptures: boolean; readonly chiffres: boolean; readonly lectureElargie: boolean }
+export interface OutilsUrbaEntree {
+  /** Interrupteurs que la branche lit dans l'entrée de la synthèse (cherchés dans SON synthese.ts). */
+  readonly porte: InterrupteursUrba;
+  /** Synthèse rejouée par la branche sur l'entrée figée de la parcelle ; null si aucune entrée figée. */
+  readonly rejouer: (idu: string, i: InterrupteursUrba) => Record<string, unknown> | null;
+  readonly parcelles: readonly string[];
+}
+let outilsUrbaEntree: OutilsUrbaEntree | null | undefined;
+export async function chargerUrbaEntree(racine = RACINE): Promise<OutilsUrbaEntree | null> {
+  if (outilsUrbaEntree !== undefined) return outilsUrbaEntree;
+  const fichier = join(racine, CHEMIN_SYNTHESE);
+  const dossier = join(FIXTURES, DOSSIER_ENTREES_URBA);
+  if (!existsSync(fichier) || !existsSync(dossier)) return (outilsUrbaEntree = null);
+  const src = readFileSync(fichier, 'utf8');
+  const porte: InterrupteursUrba = { ruptures: /\burbaRuptures\b/.test(src), chiffres: /\burbaChiffres\b/.test(src), lectureElargie: /\burbaLectureElargie\b/.test(src) };
+  const m = await import(pathToFileURL(fichier).href) as Obj;
+  if (typeof m.construireSynthese !== 'function' || !(porte.ruptures || porte.chiffres || porte.lectureElargie)) return (outilsUrbaEntree = null);
+  const parcelles = readdirSync(dossier).filter((f) => f.endsWith('.json.gz')).map((f) => f.slice(0, -'.json.gz'.length)).sort();
+  const entrees = new Map<string, Obj>();
+  const rejouer = (idu: string, i: InterrupteursUrba): Obj | null => {
+    if (!parcelles.includes(idu)) return null;
+    if (!entrees.has(idu)) entrees.set(idu, obj((JSON.parse(gunzipSync(readFileSync(join(dossier, `${idu}.json.gz`))).toString('utf8')) as Obj).entree));
+    const entree = { ...structuredClone(entrees.get(idu)!), ...(i.chiffres && porte.chiffres ? { urbaChiffres: true } : {}), ...(i.ruptures && porte.ruptures ? { urbaRuptures: true } : {}),
+      ...(i.lectureElargie && porte.lectureElargie ? { urbaLectureElargie: true } : {}) };
+    // Passage par JSON : même forme que la réponse de plu-reglement-v1 lue par le chat (champs undefined absents).
+    return JSON.parse(JSON.stringify((m.construireSynthese as (e: Obj) => unknown)(entree))) as Obj;
+  };
+  return (outilsUrbaEntree = { porte, rejouer, parcelles });
+}
+
 /** PARCOURS-BANC-6 : interrupteurs que le banc N'EXERCE PAS, et pourquoi (dit dans la sortie et le journal). */
 export const INTERRUPTEURS_NON_EXERCES: Readonly<Record<string, string>> = {
   COPILOT_VARIANTES_PROGRAMME: 'outil du chat comparer_trois_programmes (orchestrateur copilot-chat/index.ts), jamais appelé par la mission à la carte que rejoue le banc ; mesuré par le banc de fiabilité (FAISA-VARIANTES-1)',
-  COPILOT_URBA_RUPTURES: 'lu par plu-reglement-v1 AVANT la synthèse (bâtiments BD TOPO, informations surfaciques, retraits ambigus) : il faut rejouer construireSynthese sur la collecte brute, absente des fixtures du banc (synthèses figées, interrupteur éteint)',
 };
 
 type Obj = Record<string, unknown>;
@@ -450,7 +503,15 @@ const OUTILS_PAR_IDENTIFIANT = new Set(['recuperer_parcelle', 'get_parcel_summar
 
 export interface Appel { readonly outil: string; readonly entree: string; readonly issue: string }
 
-export function outilsSimules(c: CasBanc, entree: 'parcours' | 'identifiant', appels: Appel[], urbaRejeu: string | null, rnu: OutilsRnu | null = null): AppelerOutil {
+/** PARCOURS-BANC-8 : rejeu de la synthèse par la branche, interrupteurs d'urbanisme allumés (« interrupteurs allumés » seulement). */
+export interface RejeuUrba { readonly outils: OutilsUrbaEntree; readonly interrupteurs: InterrupteursUrba; readonly note?: (x: UrbanismeMission) => void }
+/** PARCOURS-BANC-8 : d'où vient la synthèse d'urbanisme d'une mission, et ce que les interrupteurs y ont changé. */
+export interface UrbanismeMission {
+  readonly source: 'figee' | 'rejouee_par_la_branche' | 'dossier_externe';
+  readonly interrupteurs: readonly string[];
+  readonly empriseM2: number | null; readonly sdpM2: number | null; readonly alertes: number; readonly chiffresTransmis: boolean;
+}
+export function outilsSimules(c: CasBanc, entree: 'parcours' | 'identifiant', appels: Appel[], urbaRejeu: string | null, rnu: OutilsRnu | null = null, urba: RejeuUrba | null = null): AppelerOutil {
   const noter = (outil: string, input: Obj, s: SortieOutilChat): SortieOutilChat => {
     appels.push({ outil, entree: JSON.stringify(input).slice(0, 160), issue: `${s.status}${s.message ? ` — ${String(s.message).slice(0, 160)}` : ''}` });
     return s;
@@ -479,11 +540,25 @@ export function outilsSimules(c: CasBanc, entree: 'parcours' | 'identifiant', ap
     if (nom === 'synthese_urbanisme') {
       const ext = urbaRejeu ? join(urbaRejeu, c.idu, 'synthese.json') : null;
       const fx = join(FIXTURES, 'urbanisme', `${c.idu}.json`);
-      const s0 = ext && existsSync(ext) ? obj(lireJson(ext).synthese) : c.urbanisme && existsSync(fx) ? obj(lireJson(fx).synthese) : null;
+      const externe = !!ext && existsSync(ext);
+      const fige = externe ? obj(lireJson(ext!).synthese) : c.urbanisme && existsSync(fx) ? obj(lireJson(fx).synthese) : null;
+      // PARCOURS-BANC-8 : synthèse rejouée par la branche sur l'entrée figée, interrupteurs d'urbanisme allumés (jamais si
+      // --urba-rejeu fournit la synthèse, jamais pour une parcelle sans synthèse figée ni entrée figée).
+      const rejouee = !externe && fige && urba ? urba.outils.rejouer(c.idu, urba.interrupteurs) : null;
+      // `chiffres` : transmis seulement avec COPILOT_URBA_CHIFFRES (comme urbanisme.ts) ; sinon retiré (sortie d'avant).
+      const avecChiffres = !!rejouee && urba!.interrupteurs.chiffres && !!rejouee.chiffres;
+      const { chiffres: _chiffres, ...sansChiffres } = rejouee ?? {};
+      const s0 = rejouee ? (avecChiffres ? rejouee : sansChiffres as Obj) : fige;
       const s = s0 && rnu ? rnu.joindre(s0) : s0; // PARCOURS-BANC-6 : COPILOT_URBA_RNU (« interrupteurs allumés »)
+      if (s && urba?.note) {
+        const p = urba.outils.porte, i = urba.interrupteurs;
+        urba.note({ source: externe ? 'dossier_externe' : rejouee ? 'rejouee_par_la_branche' : 'figee',
+          interrupteurs: rejouee ? [...(i.ruptures && p.ruptures ? ['COPILOT_URBA_RUPTURES'] : []), ...(i.chiffres && p.chiffres ? ['COPILOT_URBA_CHIFFRES'] : []), ...(i.lectureElargie && p.lectureElargie ? ['COPILOT_URBA_LECTURE_ELARGIE'] : [])] : [],
+          empriseM2: nb(obj(s.enveloppe).emprise_max_m2), sdpM2: nb(obj(s.enveloppe).surface_plancher_brute_m2), alertes: Array.isArray(s.alertes) ? s.alertes.length : 0, chiffresTransmis: avecChiffres });
+      }
       if (!s) return noter(nom, input, { status: 'error', source: 'synthese_urbanisme', message: `${NON_REJOUABLE} : aucune collecte GPU / règlement / Géorisques de cette parcelle.` });
       return noter(nom, input, {
-        status: 'ok', source: `BANC — synthèse ${ext && existsSync(ext) ? `rejouée par la branche (${ext})` : 'figée (rejeu hors ligne de la collecte réelle du 02/12/2026)'}${s !== s0 ? ' + bloc rnu de la branche (COPILOT_URBA_RNU, PARCOURS-BANC-6)' : ''}`,
+        status: 'ok', source: `BANC — synthèse ${externe ? `rejouée par la branche (${ext})` : rejouee ? 'rejouée par la branche sur l’entrée figée de la collecte réelle, interrupteurs d’urbanisme allumés (PARCOURS-BANC-8)' : 'figée (rejeu hors ligne de la collecte réelle du 02/12/2026)'}${s !== s0 ? ' + bloc rnu de la branche (COPILOT_URBA_RNU, PARCOURS-BANC-6)' : ''}`,
         data: { ...s, summary: s.message_statut, bloc_affichage: blocContraintes(s as never) },
       });
     }
@@ -540,6 +615,14 @@ export interface Capacites {
   /** PARCOURS-PONT-1 : pont mission → projet présent ; `pontRaccorde` : appelé par la mission. */
   readonly pont: boolean;
   readonly pontRaccorde: boolean;
+  /** PARCOURS-BANC-8 : interrupteurs d'urbanisme que la branche lit dans l'entrée de la synthèse ET que le banc peut rejouer
+   *  (entrées figées présentes) ; tous faux si synthese.ts ne les porte pas ou si fixtures/urbanisme-entree est absent. */
+  readonly urba: InterrupteursUrba;
+  /** PARCOURS-BANC-8 : options de executeursReels / prealablesReels portées par la branche (mission-carte-reels.ts). */
+  readonly urbaChiffresMission: boolean;
+  readonly plafondSaisi: boolean;
+  readonly ficheRelecture: boolean;
+  readonly gardeEmprise: boolean;
   /** Phrases lisibles (« présent / absent », et pourquoi). */
   readonly constats: readonly string[];
   /** PARCOURS-BANC-6 : interrupteurs allumés par le banc en « interrupteurs allumés » (ou non exercés), en phrases. */
@@ -578,6 +661,12 @@ export async function detecterCapacites(racine = RACINE): Promise<Capacites> {
   // PARCOURS-BANC-6 (D-BSP-2) : interrupteurs de la seconde vague, dits à part (les 5 constats ci-dessous ne changent pas).
   const m07 = await chargerM07(racine);
   const rnu = await chargerRnu(racine);
+  // PARCOURS-BANC-8 : interrupteurs d'urbanisme (entrée de la synthèse) et options de la mission portées par la branche.
+  const ue = await chargerUrbaEntree(racine);
+  const urba: InterrupteursUrba = ue ? ue.porte : { ruptures: false, chiffres: false, lectureElargie: false };
+  const optionReels = (nom: string) => new RegExp(`readonly ${nom}\\?: boolean`).test(srcReels);
+  const urbaChiffresMission = optionReels('urbaChiffres'), plafondSaisi = optionReels('plafondSaisi'), ficheRelecture = optionReels('ficheRelecture'), gardeEmprise = optionReels('gardeEmprise');
+  const rejeuDit = ue ? `synthèse rejouée par construireSynthese de la branche sur l’entrée figée de ${ue.parcelles.length} parcelle(s) en « interrupteurs allumés »` : 'aucun rejeu (synthese.ts de la branche ou fixtures/urbanisme-entree absents)';
   const interrupteurs = [
     `M07 dans l'ordre de la tâche de fond (D-BSP-2) : ${m07 ? (async ? 'oui — dépôt à la tranche 1, finalisation à la tranche suivante (M13 déjà livré)' : 'non — mission de fond absente : dépôt et finalisation d’un trait') : 'sans objet (grille 2026-12-c absente)'}`,
     `COPILOT_SECOND_BILAN_PRIX_M13 : ${m07?.secondBilanPrixM13 ? 'présent — allumé pour l’exécutant de M07 en « interrupteurs allumés »' : 'absent de la branche'}`,
@@ -587,10 +676,18 @@ export async function detecterCapacites(racine = RACINE): Promise<Capacites> {
     `COPILOT_MISSION_FILM : ${m07?.film ? `présent — M15 commandé sur « Maquette produite par M07 (à venir) » pour Ascain AP0350, entrée par adresse (grille ${m07.film.version}), scénario par défaut du devis, worker de rendu SIMULÉ ; ailleurs M07 n’est pas rejouable, M15 n’est pas commandé` : 'non exercé — la branche ne porte pas grille-film.ts, filmMission.ts et « Maquette produite par M07 (à venir) » (versionM07.ts, PARCOURS-INTEGRATION-6) : sans version enregistrée, une mission neuve ne peut pas vendre M15'}`,
     `COPILOT_MISSION_IMAGES : ${m07?.images ? `présent — M14 commandé sur « Maquette produite par M07 (à venir) » pour Ascain AP0350, entrée par identifiant (grille ${m07.images.version} : M14 sans M15), vues par défaut du devis, worker de rendu SIMULÉ ; non noté par B10, qui ne lit que les missions par adresse (la grille 2026-12-h, qui vend M14 et M15 ensemble, est INACTIVE)` : 'non exercé — la branche ne porte pas grille-images.ts, imagesMission.ts et « Maquette produite par M07 (à venir) » (versionM07.ts, PARCOURS-INTEGRATION-6)'}`,
     `COPILOT_URBA_RNU : ${rnu ? `présent — bloc rnu de la branche joint aux synthèses RNU / carte communale en « interrupteurs allumés »${rnu.secteurCc ? ' ; secteur de carte communale collecté le 02/12/2026 (lu par la branche : secteurCc.ts)' : ' ; secteur de carte communale non lu (secteurCc.ts absent de la branche)'}` : 'absent de la branche'}`,
+    // PARCOURS-BANC-8 : interrupteurs d'urbanisme lus avant la synthèse, et options de la mission.
+    `COPILOT_URBA_RUPTURES : ${urba.ruptures ? `présent — ${rejeuDit} (retraits ambigus, alertes, niveaux « R+n » des prescriptions) ; bâtiments BD TOPO : seulement s’ils sont dans la collecte figée (jamais inventés)` : 'absent de la branche (ou non rejouable : entrées figées absentes)'}`,
+    `COPILOT_URBA_CHIFFRES : ${urba.chiffres || urbaChiffresMission ? `présent — ${urba.chiffres ? `${rejeuDit}, champ « chiffres » transmis à la mission comme par l’outil synthese_urbanisme` : 'synthèse non rejouée'} ; option urbaChiffres de la mission ${urbaChiffresMission ? 'allumée (M03, M06, préalable de M06)' : 'absente de la branche'}` : 'absent de la branche'}`,
+    `COPILOT_URBA_LECTURE_ELARGIE : ${urba.lectureElargie ? `présent — ${rejeuDit} (CES en fraction, places de stationnement)` : 'absent de la branche (ou non rejouable : entrées figées absentes)'}`,
+    `COPILOT_MISSION_PLAFOND_SAISI : ${plafondSaisi ? 'présent — option plafondSaisi de executeursReels allumée en « interrupteurs allumés » (M06 : plafond « emprise × niveaux » quand la hauteur est saisie)' : 'absent de la branche'}`,
+    `COPILOT_URBA_FICHE_RELECTURE : ${ficheRelecture ? 'présent — option ficheRelecture de executeursReels allumée en « interrupteurs allumés » (fiche de relecture professionnelle dans M03)' : 'absent de la branche'}`,
+    `COPILOT_FAISA_GARDE_EMPRISE : ${gardeEmprise ? 'présent — option gardeEmprise de executeursReels allumée en « interrupteurs allumés » (M06 : emprise bornée par les seuls reculs)' : 'absent de la branche'}`,
     ...Object.entries(INTERRUPTEURS_NON_EXERCES).map(([k, v]) => `${k} : NON exercé par le banc — ${v}`),
   ];
   return {
     cadastre, repliEcln, async, reponses: valeurDuChampBranche !== null, m06Question, pont, pontRaccorde, interrupteurs,
+    urba, urbaChiffresMission, plafondSaisi, ficheRelecture, gardeEmprise,
     constats: [
       `Accès cadastre de la mission (chercherCadastre) : ${c(cadastre, 'branché en production par défaut : mesuré dans les deux modes (réponses API Carto enregistrées)', 'M01 passe par le géocodeur seul')}`,
       `Repli ECLN de M13 (COPILOT_MISSION_REPLI_ECLN) : ${c(repliEcln, 'éteint en « production actuelle », allumé en « interrupteurs allumés »', 'M13 demande le prix quand DVF ne donne pas de neuf')}`,
@@ -678,21 +775,73 @@ export interface DetailMission extends MissionRejouee {
   readonly question: string | null;
   /** PARCOURS-BANC-2 : réponse SIMULÉE rejouée (la mission attendait ce champ) ; null sinon. */
   readonly reponseSimulee: { readonly champ: string; readonly texte: string; readonly question: string; readonly statutAvant: string } | null;
+  /** PARCOURS-BANC-8 : synthèse d'urbanisme servie à la mission (figée, ou rejouée par la branche interrupteurs allumés) ; null si jamais demandée. */
+  readonly urbanisme: UrbanismeMission | null;
+  /** PARCOURS-BANC-8 : ce que les interrupteurs de la mission ont produit dans les données livrées (null : module non livré). */
+  readonly effets: {
+    /** COPILOT_URBA_FICHE_RELECTURE : nombre de points de la fiche de relecture jointe à M03 (null : pas de fiche). */
+    readonly ficheRelectureM03: number | null;
+    /** COPILOT_URBA_CHIFFRES : valeurs chiffrées lues transmises par M03 ; contrôle du gabarit fait par M06. */
+    readonly chiffresM03: boolean; readonly controleGabaritM06: boolean;
+    /** COPILOT_MISSION_PLAFOND_SAISI : « au plus N logements » (hauteur saisie) ; null sinon. */
+    readonly logementsAuPlusM06: number | null;
+    /** COPILOT_FAISA_GARDE_EMPRISE : M06 signale une emprise bornée par les seuls reculs. */
+    readonly empriseNonBorneeM06: boolean;
+  };
 }
 
 /** Options de la mission selon le mode (les mêmes que dependancesReelles en production, interrupteurs éteints par défaut). */
-export interface OptionsMode { readonly chercherCadastre: boolean; readonly repliEcln: boolean; readonly fond: boolean; readonly m06Question: boolean }
-export function optionsDuMode(mode: ModeBanc, k: Capacites): OptionsMode {
+export interface OptionsMode {
+  readonly chercherCadastre: boolean; readonly repliEcln: boolean; readonly fond: boolean; readonly m06Question: boolean;
+  /** PARCOURS-BANC-8 : interrupteurs d'urbanisme lus avant la synthèse (rejeu par la branche) et options de la mission. */
+  readonly urbaRuptures: boolean; readonly urbaChiffres: boolean; readonly urbaLectureElargie: boolean;
+  readonly urbaChiffresMission: boolean; readonly plafondSaisi: boolean; readonly ficheRelecture: boolean; readonly gardeEmprise: boolean;
+}
+/** PARCOURS-BANC-8 (--sans) : interrupteurs que l'on peut laisser ÉTEINTS en « interrupteurs allumés », pour isoler l'effet de chacun. */
+export const OPTIONS_PAR_INTERRUPTEUR: Readonly<Record<string, readonly (keyof OptionsMode)[]>> = {
+  COPILOT_MISSION_REPLI_ECLN: ['repliEcln'], COPILOT_MISSION_ASYNC: ['fond'], COPILOT_MISSION_M06_QUESTION: ['m06Question'],
+  COPILOT_URBA_RUPTURES: ['urbaRuptures'], COPILOT_URBA_CHIFFRES: ['urbaChiffres', 'urbaChiffresMission'], COPILOT_URBA_LECTURE_ELARGIE: ['urbaLectureElargie'],
+  COPILOT_MISSION_PLAFOND_SAISI: ['plafondSaisi'], COPILOT_URBA_FICHE_RELECTURE: ['ficheRelecture'], COPILOT_FAISA_GARDE_EMPRISE: ['gardeEmprise'],
+};
+/** PARCOURS-BANC-8 : interrupteurs exercés depuis PARCOURS-BANC-8 (leur effet est mesuré à part : avec / sans). */
+export const INTERRUPTEURS_BANC_8: readonly string[] = ['COPILOT_URBA_RUPTURES', 'COPILOT_URBA_CHIFFRES', 'COPILOT_URBA_LECTURE_ELARGIE', 'COPILOT_MISSION_PLAFOND_SAISI', 'COPILOT_URBA_FICHE_RELECTURE', 'COPILOT_FAISA_GARDE_EMPRISE'];
+/** PARCOURS-BANC-8 : score « interrupteurs allumés » avec et sans les interrupteurs de INTERRUPTEURS_BANC_8 (mêmes missions par ailleurs). */
+export interface EffetInterrupteurs {
+  readonly interrupteurs: readonly string[];
+  readonly total: { readonly avec: number; readonly sans: number };
+  readonly parCas: Readonly<Record<string, { readonly avec: number; readonly sans: number }>>;
+  /** Parcelles dont le score BAISSE quand ces interrupteurs sont allumés (à regarder avant tout allumage). */
+  readonly baisses: readonly string[];
+}
+export async function effetDesInterrupteurs(avec: ResultatBanc, o: { urbaRejeu?: string | null; jeu?: JeuBanc; grille?: VersionGrille } = {}): Promise<EffetInterrupteurs> {
+  const sans = await lancerBanc({ ...o, mode: 'allumes', sans: INTERRUPTEURS_BANC_8 });
+  const parCas = Object.fromEntries(Object.keys(avec.scoresParCas).map((k) => [k, { avec: avec.scoresParCas[k].total, sans: sans.scoresParCas[k].total }]));
+  return { interrupteurs: INTERRUPTEURS_BANC_8, total: { avec: avec.score.total, sans: sans.score.total }, parCas, baisses: Object.keys(parCas).filter((k) => parCas[k].avec < parCas[k].sans) };
+}
+export function optionsDuMode(mode: ModeBanc, k: Capacites, sans: readonly string[] = []): OptionsMode {
+  const o = optionsDuModeComplet(mode, k);
+  const eteints = sans.flatMap((x) => OPTIONS_PAR_INTERRUPTEUR[x] ?? []);
+  return eteints.length ? { ...o, ...Object.fromEntries(eteints.map((x) => [x, false])) } : o;
+}
+function optionsDuModeComplet(mode: ModeBanc, k: Capacites): OptionsMode {
   return {
     chercherCadastre: k.cadastre, // branché par défaut en production (dependancesReelles : chercherReseau)
     repliEcln: k.repliEcln && mode === 'allumes', // COPILOT_MISSION_REPLI_ECLN éteint par défaut
     fond: k.async && mode === 'allumes', // COPILOT_MISSION_ASYNC éteint par défaut
     m06Question: k.m06Question && mode === 'allumes', // COPILOT_MISSION_M06_QUESTION éteint par défaut (PARCOURS-BANC-5)
+    // PARCOURS-BANC-8 : tous éteints par défaut en production.
+    urbaRuptures: k.urba.ruptures && mode === 'allumes', // COPILOT_URBA_RUPTURES
+    urbaChiffres: k.urba.chiffres && mode === 'allumes', // COPILOT_URBA_CHIFFRES (synthèse)
+    urbaLectureElargie: k.urba.lectureElargie && mode === 'allumes', // COPILOT_URBA_LECTURE_ELARGIE
+    urbaChiffresMission: k.urbaChiffresMission && mode === 'allumes', // COPILOT_URBA_CHIFFRES (mission)
+    plafondSaisi: k.plafondSaisi && mode === 'allumes', // COPILOT_MISSION_PLAFOND_SAISI
+    ficheRelecture: k.ficheRelecture && mode === 'allumes', // COPILOT_URBA_FICHE_RELECTURE
+    gardeEmprise: k.gardeEmprise && mode === 'allumes', // COPILOT_FAISA_GARDE_EMPRISE
   };
 }
 
-async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: readonly string[], urbaRejeu: string | null, mode: ModeBanc, k: Capacites): Promise<DetailMission> {
-  const o = optionsDuMode(mode, k);
+async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: readonly string[], urbaRejeu: string | null, mode: ModeBanc, k: Capacites, sans: readonly string[] = []): Promise<DetailMission> {
+  const o = optionsDuMode(mode, k, sans);
   const m07 = mode === 'allumes' ? await chargerM07() : null; // PARCOURS-BANC-5 (D-M07-4)
   // PARCOURS-BANC-7 : M15 (adresse) ou M14 (identifiant) pour Ascain AP0350, mission de fond seulement (comme raisonFilmImpossible).
   const rendu = m07 && o.fond && c.cle === CAS_M07_FIGE ? (entree === 'parcours' ? m07.film : m07.images) : null;
@@ -707,12 +856,18 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
   }));
   const appels: Appel[] = [];
   const rnu = mode === 'allumes' ? await chargerRnu() : null; // PARCOURS-BANC-6 : COPILOT_URBA_RNU
-  const appeler = outilsSimules(c, entree, appels, urbaRejeu, rnu);
+  // PARCOURS-BANC-8 : interrupteurs d'urbanisme lus avant la synthèse (rejeu par la branche, « interrupteurs allumés » seulement).
+  const ue = o.urbaRuptures || o.urbaChiffres || o.urbaLectureElargie ? await chargerUrbaEntree() : null;
+  let urbanisme: UrbanismeMission | null = null;
+  const appeler = outilsSimules(c, entree, appels, urbaRejeu, rnu, ue ? { outils: ue, interrupteurs: { ruptures: o.urbaRuptures, chiffres: o.urbaChiffres && o.urbaChiffresMission, lectureElargie: o.urbaLectureElargie }, note: (x) => { urbanisme = x; } } : null);
+  // PARCOURS-BANC-8 : options de la mission passées EXPLICITEMENT quand la branche les porte (éteintes en production).
+  const optionsMission = { ...(k.urbaChiffresMission ? { urbaChiffres: o.urbaChiffresMission } : {}), ...(k.plafondSaisi ? { plafondSaisi: o.plafondSaisi } : {}),
+    ...(k.ficheRelecture ? { ficheRelecture: o.ficheRelecture } : {}), ...(k.gardeEmprise ? { gardeEmprise: o.gardeEmprise } : {}) };
   // Solde SIMULÉ du banc : 5 000 jetons, ou le total du devis s'il est plus haut (M15 seul vaut 14 900 jetons).
   const port = new PortFacturationMemoire(Math.max(5000, devis.total_jetons), () => INSTANT_BANC);
   const t0 = performance.now();
   const prealables0 = typeof (reels as Obj).prealablesReels === 'function'
-    ? (reels.prealablesReels as (a: AppelerOutil, x?: { repliEcln?: boolean; m06Question?: boolean }) => ReturnType<typeof reels.prealablesReels>)(appeler, { ...(o.repliEcln ? { repliEcln: true } : {}), ...(k.m06Question ? { m06Question: o.m06Question } : {}) })
+    ? (reels.prealablesReels as (a: AppelerOutil, x?: { repliEcln?: boolean; m06Question?: boolean; urbaChiffres?: boolean }) => ReturnType<typeof reels.prealablesReels>)(appeler, { ...(o.repliEcln ? { repliEcln: true } : {}), ...(k.m06Question ? { m06Question: o.m06Question } : {}), ...(k.urbaChiffresMission ? { urbaChiffres: o.urbaChiffresMission } : {}) })
     : undefined;
   const prealables = m07 ? { ...(prealables0 ?? {}), M07: m07.prealable, ...(rendu ? { [rendu.code]: rendu.prealable } : {}) } : prealables0;
   const monde = m07 && c.cle === CAS_M07_FIGE ? m07.monde() : null; // PARCOURS-BANC-7 : base en mémoire partagée par M07 et M14 / M15
@@ -720,7 +875,7 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
   const rendus = new Map<CodeModule, ResultatModule>();
   // PARCOURS-BANC-5 : l'option m06Question est passée EXPLICITEMENT (éteinte en production, allumée en « interrupteurs
   // allumés ») : le mode ne dépend plus de COPILOT_MISSION_M06_QUESTION dans l'environnement du banc.
-  const bruts0 = (reels.executeursReels as (x: Obj) => Executeurs)({ appeler, adresse, ...(o.chercherCadastre ? { chercherCadastre: chercherCadastreEnregistre(appels) } : {}), ...(k.m06Question ? { m06Question: o.m06Question } : {}) });
+  const bruts0 = (reels.executeursReels as (x: Obj) => Executeurs)({ appeler, adresse, ...(o.chercherCadastre ? { chercherCadastre: chercherCadastreEnregistre(appels) } : {}), ...(k.m06Question ? { m06Question: o.m06Question } : {}), ...optionsMission });
   const bruts: Executeurs = m07 ? { ...bruts0, M07: m07.executeur(c.cle, o.fond, monde, devis), ...(rendu && monde ? { [rendu.code]: rendu.executeur(monde, o.fond) } : {}) } : bruts0; // PARCOURS-BANC-6 : en deux temps si de fond
   const executeurs: Executeurs = Object.fromEntries(Object.entries(bruts).map(([code, ex]) => [code, async (ctx: Parameters<NonNullable<Executeurs[CodeModule]>>[0]) => {
     const r = await ex!(ctx);
@@ -805,7 +960,9 @@ async function rejouer(c: CasBanc, entree: 'parcours' | 'identifiant', surPc: re
       versionAtelierM07: d.M07 ? (obj(d.M07.version_atelier).modele_ref ? 'ecrite' : d.M07.version_atelier_refus ? `refus : ${String(d.M07.version_atelier_refus)}` : 'absente') : null,
       rendu: rendu ? { code: rendu.code, grille: rendu.version, livre: !!d[rendu.code], conceptionRendue: monde ? obj(monde.studio.jobs[0]?.conception).modele_ref as string ?? null : null } : null },
     mode, adresseValidee: adresse, journal: rapports.flatMap((x) => [...(x.etiquette ? [x.etiquette] : []), ...x.r.journal]),
-    appels, dureeMs, question: r.saisie?.question ?? null, reponseSimulee,
+    appels, dureeMs, question: r.saisie?.question ?? null, reponseSimulee, urbanisme,
+    effets: { ficheRelectureM03: nb(obj(d.M03?.fiche_relecture).points), chiffresM03: !!(d.M03 && d.M03.chiffres), controleGabaritM06: !!(d.M06 && d.M06.controle_gabarit),
+      logementsAuPlusM06: d.M06?.hauteur_saisie === true ? nb(d.M06.logements_au_plus) : null, empriseNonBorneeM06: d.M06?.emprise_non_bornee === true },
   };
 }
 
@@ -855,7 +1012,8 @@ export interface ResultatBanc {
   readonly scoresParGrille: Readonly<Record<VersionGrille, { readonly score: Score; readonly parCas: Readonly<Record<string, Score>> }>>;
 }
 
-export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc; jeu?: JeuBanc; grille?: VersionGrille } = {}): Promise<ResultatBanc> {
+export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc; jeu?: JeuBanc; grille?: VersionGrille; sans?: readonly string[] } = {}): Promise<ResultatBanc> {
+  const sans = o.sans ?? [];
   const grille = o.grille ?? GRILLE_PAR_DEFAUT;
   const mode = o.mode ?? 'production';
   const jeu = o.jeu ?? 'reference';
@@ -867,8 +1025,8 @@ export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc
   const missions: DetailMission[] = [];
   try {
     for (const c of cas) {
-      missions.push(await rejouer(c, 'parcours', surPc, o.urbaRejeu ?? null, mode, capacites));
-      missions.push(await rejouer(c, 'identifiant', surPc, o.urbaRejeu ?? null, mode, capacites));
+      missions.push(await rejouer(c, 'parcours', surPc, o.urbaRejeu ?? null, mode, capacites, sans));
+      missions.push(await rejouer(c, 'identifiant', surPc, o.urbaRejeu ?? null, mode, capacites, sans));
     }
   } finally { console.log = log; }
   const m07 = mode === 'allumes' ? await chargerM07() : null; // PARCOURS-BANC-5 (D-M07-4) : grille 2026-12-c si la branche la porte
@@ -878,7 +1036,7 @@ export async function lancerBanc(o: { urbaRejeu?: string | null; mode?: ModeBanc
     parCas: Object.fromEntries(cas.map((c) => [c.cle, calculerScore(missions.filter((m) => m.cas === c.cle), constats, ouverts, g)])),
   }])) as ResultatBanc['scoresParGrille'];
   return {
-    banc: 'parcours-banc-7', mode, options: optionsDuMode(mode, capacites), capacites, instant: new Date(INSTANT_BANC).toISOString(), grille: m07 ? m07.version : VERSION_GRILLE,
+    banc: 'parcours-banc-8', mode, options: optionsDuMode(mode, capacites, sans), capacites, instant: new Date(INSTANT_BANC).toISOString(), grille: m07 ? m07.version : VERSION_GRILLE,
     modulesOuverts: ouverts, constats, missions, score: scoresParGrille[grille].score,
     jeu, scoresParCas: scoresParGrille[grille].parCas, grilleNotation: grille, scoresParGrille,
   };
@@ -895,7 +1053,10 @@ export function tableauEtapes(r: ResultatBanc): string {
 }
 
 function afficher(r: ResultatBanc): void {
-  console.log(`\n=== Mode « ${LIBELLE_MODE[r.mode]} » — options : cadastre ${r.options.chercherCadastre ? 'oui' : 'non'}, repli ECLN ${r.options.repliEcln ? 'oui' : 'non'}, mission de fond ${r.options.fond ? 'oui' : 'non'}, question de M06 ${r.options.m06Question ? 'oui' : 'non'}\n`);
+  console.log(`\n=== Mode « ${LIBELLE_MODE[r.mode]} » — options : cadastre ${r.options.chercherCadastre ? 'oui' : 'non'}, repli ECLN ${r.options.repliEcln ? 'oui' : 'non'}, mission de fond ${r.options.fond ? 'oui' : 'non'}, question de M06 ${r.options.m06Question ? 'oui' : 'non'}`);
+  // PARCOURS-BANC-8
+  const ouiNon = (b: boolean) => (b ? 'oui' : 'non');
+  console.log(`    urbanisme (synthèse rejouée par la branche) : ruptures ${ouiNon(r.options.urbaRuptures)}, chiffres ${ouiNon(r.options.urbaChiffres && r.options.urbaChiffresMission)}, lecture élargie ${ouiNon(r.options.urbaLectureElargie)} ; mission : chiffres ${ouiNon(r.options.urbaChiffresMission)}, plafond saisi ${ouiNon(r.options.plafondSaisi)}, fiche de relecture ${ouiNon(r.options.ficheRelecture)}, garde d’emprise ${ouiNon(r.options.gardeEmprise)}\n`);
   console.log(tableauEtapes(r));
   console.log('\nRaisons (parcours par adresse) :');
   for (const m of r.missions.filter((x) => x.entree === 'parcours')) {
@@ -906,6 +1067,15 @@ function afficher(r: ResultatBanc): void {
   for (const m of r.missions.filter((x) => x.mesures.versionAtelierM07 || x.mesures.livrablesNonCompris || x.mesures.rendu)) {
     const k = m.mesures;
     console.log(`  ${m.cas}/${m.entree} : livrables de M07 non compris (filtrage) ${k.livrablesNonCompris ? (k.livrablesNonCompris.join(', ') || 'aucun') : 'non filtré'} ; version de l’Atelier écrite par M07 : ${k.versionAtelierM07 ?? '—'}${k.rendu ? ` ; ${k.rendu.code} (grille ${k.rendu.grille}) ${k.rendu.livre ? 'livré' : 'NON livré'}, maquette rendue ${k.rendu.conceptionRendue ?? '—'}` : ''}`);
+  }
+  // PARCOURS-BANC-8 : synthèses rejouées par la branche, interrupteurs d'urbanisme allumés.
+  for (const m of r.missions.filter((x) => x.entree === 'parcours' && x.urbanisme?.source === 'rejouee_par_la_branche')) {
+    const u = m.urbanisme!;
+    console.log(`  ${m.cas} : synthèse d’urbanisme rejouée par la branche (${u.interrupteurs.join(', ')}) — emprise plafond ${u.empriseM2 ?? '—'} m², SDP ${u.sdpM2 ?? '—'} m², ${u.alertes} alerte(s), chiffres ${u.chiffresTransmis ? 'transmis' : 'non transmis'}`);
+  }
+  for (const m of r.missions.filter((x) => x.entree === 'parcours' && (x.effets.ficheRelectureM03 !== null || x.effets.chiffresM03 || x.effets.controleGabaritM06 || x.effets.logementsAuPlusM06 !== null || x.effets.empriseNonBorneeM06))) {
+    const e = m.effets;
+    console.log(`  ${m.cas} : effets des interrupteurs de la mission — fiche de relecture M03 ${e.ficheRelectureM03 !== null ? `${e.ficheRelectureM03} point(s)` : 'absente'} ; chiffres lus transmis par M03 ${e.chiffresM03 ? 'oui' : 'non'} ; contrôle du gabarit M06 ${e.controleGabaritM06 ? 'oui' : 'non'} ; plafond saisi M06 ${e.logementsAuPlusM06 !== null ? `au plus ${e.logementsAuPlusM06} logements` : 'non'} ; emprise non bornée signalée ${e.empriseNonBorneeM06 ? 'oui' : 'non'}`);
   }
   console.log(`\nScore « Parcours complet » (${LIBELLE_MODE[r.mode]}, jeu ${r.jeu}, grille ${NOM_GRILLE[r.grilleNotation]}) : ${String(r.score.total).replace('.', ',')} / 100\n`);
   console.log(tableauScore(r.score));
@@ -921,25 +1091,39 @@ async function principal(): Promise<void> {
   if (!(jeu in FICHIER_JEU)) throw new Error(`--jeu ${jeu} inconnu (reference | elargi)`);
   const grille = (val('--grille') ?? GRILLE_PAR_DEFAUT) as VersionGrille;
   if (!VERSIONS_GRILLE.includes(grille)) throw new Error(`--grille ${grille} inconnue (${VERSIONS_GRILLE.join(' | ')})`);
+  // PARCOURS-BANC-8 : --sans <INTERRUPTEUR,…> laisse ces interrupteurs ÉTEINTS en « interrupteurs allumés » (diagnostic).
+  const sans = (val('--sans') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  for (const x of sans) if (!(x in OPTIONS_PAR_INTERRUPTEUR)) throw new Error(`--sans ${x} inconnu (${Object.keys(OPTIONS_PAR_INTERRUPTEUR).join(' | ')})`);
   const resultats: ResultatBanc[] = [];
-  for (const mode of modes) resultats.push(await lancerBanc({ urbaRejeu, mode, jeu, grille }));
+  for (const mode of modes) resultats.push(await lancerBanc({ urbaRejeu, mode, jeu, grille, sans }));
+  if (sans.length) console.log(`ATTENTION — mesure de DIAGNOSTIC : interrupteurs laissés éteints en « interrupteurs allumés » : ${sans.join(', ')} (ne pas comparer aux planchers)`);
+  // PARCOURS-BANC-8 : effet des interrupteurs exercés depuis PARCOURS-BANC-8 (« interrupteurs allumés » avec / sans eux).
+  const allumes = resultats.find((r) => r.mode === 'allumes');
+  const effet = allumes && !sans.length ? await effetDesInterrupteurs(allumes, { urbaRejeu, jeu, grille }) : null;
   const sortie = val('--sortie');
-  const json = { banc: 'parcours-banc-7', jeu, grille: grille,
+  const json = { banc: 'parcours-banc-8', jeu, grille: grille, ...(effet ? { effetInterrupteursBanc8: effet } : {}),
     scoresParGrille: Object.fromEntries(VERSIONS_GRILLE.map((g) => [g, Object.fromEntries(resultats.map((r) => [r.mode, { total: r.scoresParGrille[g].score.total, parCas: Object.fromEntries(Object.entries(r.scoresParGrille[g].parCas).map(([k, x]) => [k, x.total])) }]))])),
     capacites: resultats[0].capacites, scores: Object.fromEntries(resultats.map((r) => [r.mode, r.score.total])),
     scoresParCas: Object.fromEntries(resultats.map((r) => [r.mode, Object.fromEntries(Object.entries(r.scoresParCas).map(([k, x]) => [k, x.total]))])), resultats };
   if (sortie) writeFileSync(resolve(sortie), JSON.stringify(json, null, 1));
   if (argv.includes('--json')) { console.log(JSON.stringify(json, null, 1)); return; }
-  console.log(`Banc « Parcours complet » (PARCOURS-BANC-2) — grille ${resultats[0].grille} — modules ouverts : ${resultats[0].modulesOuverts.join(', ')}`);
+  console.log(`Banc « Parcours complet » (PARCOURS-BANC-2 … PARCOURS-BANC-8) — grille ${resultats[0].grille} — modules ouverts : ${resultats[0].modulesOuverts.join(', ')}`);
   if (resultats.some((r) => r.mode === 'allumes')) console.log(`Adaptation M07 (PARCOURS-BANC-5, D-M07-4) : ${(await chargerM07()) ? 'grille 2026-12-c présente — « interrupteurs allumés » chiffré dans 2026-12-c, M07 rejoué (moteur SIMULÉ, sortie figée d’Ascain AP0350)' : 'grille 2026-12-c absente de la branche — grille active seule'}`);
   console.log('\nCe que la branche mesurée sait faire :');
   for (const x of resultats[0].capacites.constats) console.log(`  · ${x}`);
   if (resultats.some((r) => r.mode === 'allumes')) {
-    console.log('Interrupteurs de la seconde vague en « interrupteurs allumés » (PARCOURS-BANC-6, PARCOURS-BANC-7) :');
+    console.log('Interrupteurs de la seconde vague en « interrupteurs allumés » (PARCOURS-BANC-6, PARCOURS-BANC-7, PARCOURS-BANC-8) :');
     for (const x of resultats[0].capacites.interrupteurs) console.log(`  · ${x}`);
   }
   for (const r of resultats) afficher(r);
   console.log(`\nRésumé (grille ${NOM_GRILLE[grille]}) : ${resultats.map((r) => `${LIBELLE_MODE[r.mode]} ${String(r.score.total).replace('.', ',')} / 100`).join(' ; ')}`);
+  if (effet) {
+    const fr = (n: number) => String(n).replace('.', ',');
+    const ecart = (a: number, b: number) => { const d = Math.round((a - b) * 100) / 100; return d === 0 ? 'inchangé' : `${d > 0 ? '+' : '−'}${fr(Math.abs(d))}`; };
+    console.log(`Effet des interrupteurs exercés depuis PARCOURS-BANC-8 (${effet.interrupteurs.join(', ')}), « interrupteurs allumés » sans eux → avec eux : total ${fr(effet.total.sans)} → ${fr(effet.total.avec)} (${ecart(effet.total.avec, effet.total.sans)})`);
+    console.log(`  par parcelle : ${Object.entries(effet.parCas).map(([k, x]) => `${k} ${fr(x.sans)} → ${fr(x.avec)} (${ecart(x.avec, x.sans)})`).join(' ; ')}`);
+    if (effet.baisses.length) console.log(`  ATTENTION — BAISSE avec ces interrupteurs : ${effet.baisses.join(', ')} ; isoler l’interrupteur en cause avec --mode allumes --sans <INTERRUPTEUR>`);
+  }
   for (const autre of VERSIONS_GRILLE.filter((g) => g !== grille).reverse()) {
     console.log(`Pour comparer (grille ${NOM_GRILLE[autre]}, mêmes missions) : ${resultats.map((r) => `${LIBELLE_MODE[r.mode]} ${String(r.scoresParGrille[autre].score.total).replace('.', ',')} / 100`).join(' ; ')}`);
   }
