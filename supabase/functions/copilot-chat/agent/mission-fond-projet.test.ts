@@ -15,11 +15,11 @@ import { calculerDevisMission } from '../../_shared/billing/mission.ts';
 import { grilleB } from '../../_shared/billing/grille-2026-12-b.ts';
 import { grilleM07 } from '../../_shared/billing/grille-m07.ts';
 import { messageValidation, type ValidationMission } from '../../_shared/mission-carte/configurateur.ts';
-import { PortFacturationMemoire } from '../../_shared/mission-carte/execution.ts';
+import { PortFacturationMemoire, SaisieRequise } from '../../_shared/mission-carte/execution.ts';
 import type { ClientMissionCarte } from '../../_shared/mission-carte/port-supabase.ts';
 import { clientFictif, type Tables } from '../../_shared/mission-file/__outils__/tablesFictives.ts';
 import { blocsDeLIssue, type IssueFond } from '../../_shared/mission-file/fond.ts';
-import { lirePoint, nouveauPoint, type PointMission } from '../../_shared/mission-file/point.ts';
+import { TAILLE_MAX_POINT, blocsLivres, lirePoint, nouveauPoint, type PointMission } from '../../_shared/mission-file/point.ts';
 import type { MissionDeFond } from '../../_shared/mission-file/supabase.ts';
 import { avancerTranche, type DepotPoint, type EtatTravail, type ExecuteurLong } from '../../_shared/mission-file/tranche.ts';
 import { executerSyntheseUrbanisme, type SourcesUrbanisme } from './urbanisme.ts';
@@ -134,10 +134,14 @@ async function missionDeFondTerminee(sel: CodeModule[]) {
 }
 
 /**
- * CONSTAT (hors du correctif, décision d'Albé) : quand M03 / M04 / M05 / M13 sont livrés dans une tranche ANTÉRIEURE à
- * celle de M17, le point de reprise ne garde pas leurs blocs (bornerPoint) et M17 tombe en panne (remboursé).
+ * M17-TRANCHES-1 : M03 / M04 / M05 sont livrés dans une tranche ANTÉRIEURE à celle de M06, M13 et M17. Avant : le point
+ * de reprise ne gardait pas leurs blocs (bornerPoint) dans `modules` et M17 tombait en panne (remboursé). Maintenant : à
+ * la reprise, les blocs sont relus dans `point.emissions` (tranche.ts), sans rien ajouter au point.
+ * `o.tranches` = 3 : une tranche de plus s'épuise après M13 (M17 seul dans la dernière : il relit AUSSI M13).
+ * `o.remplissage` : octets FICTIFS ajoutés aux saisies pour dépasser TAILLE_MAX_POINT (émissions résumées par bornerPoint).
+ * `o.questionM17` : M17 pose une question FICTIVE à la reprise (données de reprise écrites par `mettreEnAttente`).
  */
-async function missionSepareeDeM17() {
+async function missionSepareeDeM17(o: { tranches?: 2 | 3; remplissage?: number; questionM17?: boolean } = {}) {
   const g = grilleB();
   const devis = calculerDevisMission([{ code: 'M17' as CodeModule }], { maintenant: T0, catalogue: { modules: g.modules, packs: g.packs, version: g.version } });
   const validation = actionMissionDuMessage(messageValidation({
@@ -149,13 +153,44 @@ async function missionSepareeDeM17() {
   const port = new PortFacturationMemoire(10_000, horloge);
   const depot = new DepotMemoire();
   // La 1re tranche s'épuise juste après M05 (DVF) : M06, M13 et M17 passent à la tranche planifiée.
-  const commun = { port, depot, executeurs: executeursReels({ appeler: outils(() => { now = T0 + BUDGET; }), adresse: ADRESSE }), horloge, budgetMs: BUDGET };
-  const r1 = await avancerTranche({ ...commun, point: nouveauPoint({ cleMission: 'mfp1-separee', adresse: ADRESSE, devis, maintenant: T0 }), lancement: { validation } });
+  const reels = executeursReels({ appeler: outils(() => { now = T0 + BUDGET; }), adresse: ADRESSE });
+  const m13 = reels.M13!;
+  let debutTranche = T0;
+  // 3 tranches : l'horloge passe l'échéance de la tranche en cours dès que M13 a rendu son résultat.
+  const executeurs = o.tranches === 3 ? { ...reels, M13: async (c: Parameters<typeof m13>[0]) => { const r = await m13(c); now = debutTranche + BUDGET; return r; } } : reels;
+  const commun = {
+    port, depot, executeurs, horloge, budgetMs: BUDGET,
+    ...(o.questionM17 ? { prealables: { M17: () => { throw new SaisieRequise({ code: 'M17' as CodeModule, champ: 'champ_fictif', question: 'Question FICTIVE (test M17-TRANCHES-1) ?', explication: 'fictif' }); } } } : {}),
+  };
+  const saisies = o.remplissage ? { remplissage_fictif: 'x'.repeat(o.remplissage) } : undefined;
+  const r1 = await avancerTranche({ ...commun, point: nouveauPoint({ cleMission: 'mfp1-separee', adresse: ADRESSE, devis, maintenant: T0, ...(saisies ? { saisies } : {}) }), lancement: { validation } });
   assert.equal(r1.rapport.statut, 'a_suivre');
-  now = T0 + 10 * BUDGET;
-  const r2 = await avancerTranche({ ...commun, point: (await depot.lire())! });
-  return { r2, port };
+  const pointApres1 = depot.json!;
+  now = debutTranche = T0 + 10 * BUDGET;
+  let r2 = await avancerTranche({ ...commun, point: (await depot.lire())! });
+  const pointAvantDerniere = o.tranches === 3 ? depot.json! : pointApres1;
+  if (o.tranches === 3) {
+    assert.equal(r2.rapport.statut, 'a_suivre', r2.point.journal.join('\n'));
+    now = debutTranche = T0 + 20 * BUDGET;
+    r2 = await avancerTranche({ ...commun, point: (await depot.lire())! });
+  }
+  return { r2, port, depot, devis, pointApres1, pointAvantDerniere };
 }
+
+/** La même mission d'un seul tenant (aucune tranche épuisée) : référence du résultat attendu. */
+async function missionDUnSeulTenant() {
+  const g = grilleB();
+  const devis = calculerDevisMission([{ code: 'M17' as CodeModule }], { maintenant: T0, catalogue: { modules: g.modules, packs: g.packs, version: g.version } });
+  const validation = actionMissionDuMessage(messageValidation({
+    missionId: 'mfp1-separee', selection: devis.lignes.map((l) => l.code), totalJetons: devis.total_jetons, versionGrille: devis.version_grille, empreinteCatalogue: devis.empreinte_catalogue, adresse: ADRESSE,
+  })) as unknown as ValidationMission;
+  const port = new PortFacturationMemoire(10_000, () => T0);
+  const depot = new DepotMemoire();
+  const r = await avancerTranche({ port, depot, executeurs: executeursReels({ appeler: outils(), adresse: ADRESSE }), horloge: () => T0, budgetMs: 600_000, point: nouveauPoint({ cleMission: 'mfp1-separee', adresse: ADRESSE, devis, maintenant: T0 }), lancement: { validation } });
+  assert.equal(r.rapport.statut, 'terminee', r.point.journal.join('\n'));
+  return { r, port };
+}
+const emissionFinale = (p: PointMission, code: CodeModule) => p.emissions.find((e) => e.code === code && !e.partiel);
 
 /** Relecture du site (copilotClient.fetchMessages) : messages + appels d'outils groupés par message_id. */
 function conversationRelue(t: Tables): MessageProjet[] {
@@ -248,7 +283,95 @@ test('ligne d’outil : mêmes colonnes que saveAssistantMessage (index.ts), auc
   assert.deepEqual(Object.keys(l).sort(), ['conversation_id', 'duration_ms', 'error', 'message_id', 'status', 'tool_input', 'tool_name', 'tool_output', 'user_id']);
 });
 
-test('CONSTAT (décision d’Albé, hors correctif) : M17 dans une tranche postérieure à M03/M04/M05 → panne, aucun projet_mission', { todo: 'M17 relit les blocs des modules livrés, que le point de reprise ne garde pas (bornerPoint)' }, async () => {
-  const { r2, port } = await missionSepareeDeM17();
+test('M17-TRANCHES-1 : M17 dans une tranche postérieure à M03/M04/M05 → livré, même dossier qu’en un seul tenant, projet_mission transmis', async () => {
+  const { r2, port, depot, pointApres1 } = await missionSepareeDeM17();
   assert.equal(port.etat('M17')?.statut, 'livre', r2.rapport.journal.join('\n'));
+  assert.equal(r2.rapport.statut, 'terminee');
+  // Le cas est bien celui du constat : après la 1re tranche, M03 / M04 / M05 sont livrés et leurs blocs ne sont plus
+  // dans `modules` (bornerPoint), seulement dans `emissions` ; M06, M13 et M17 n'ont pas commencé.
+  const p1 = lirePoint({ mission_file: JSON.parse(pointApres1) })!;
+  for (const code of ['M03', 'M04', 'M05'] as CodeModule[]) {
+    assert.equal(p1.modules[code]?.resultat?.blocs.length, 0, `${code} : blocs retirés de modules`);
+    assert.ok(blocsLivres(p1, code).length > 0, `${code} : blocs relus dans emissions`);
+  }
+  for (const code of ['M06', 'M13', 'M17'] as CodeModule[]) assert.equal(p1.modules[code]?.resultat ?? null, null, `${code} pas encore exécuté`);
+  // Rien n'est remboursé ; tous les modules du devis sont livrés.
+  for (const l of r2.point.devis.lignes) assert.equal(port.etat(l.code)?.statut, 'livre', l.code);
+  assert.equal(r2.rapport.bilan?.totalRembourse, 0);
+  // Même résultat que la même mission d'un seul tenant : blocs, artefact (empreinte du dossier) et données de M17 et M13.
+  const ref = await missionDUnSeulTenant();
+  assert.ok(ref.r.rapport.bilan && ref.r.rapport.bilan.totalDebite > 0);
+  assert.equal(r2.rapport.bilan?.totalDebite, ref.r.rapport.bilan.totalDebite, 'même débit');
+  for (const code of ['M06', 'M13', 'M17'] as CodeModule[]) {
+    assert.deepEqual(emissionFinale(r2.point, code)?.blocs, emissionFinale(ref.r.point, code)?.blocs, `${code} : mêmes blocs`);
+    assert.deepEqual(r2.rapport.donneesLivrees?.[code], ref.r.rapport.donneesLivrees?.[code], `${code} : mêmes données`);
+    assert.deepEqual(r2.point.modules[code]?.resultat?.artefacts, ref.r.point.modules[code]?.resultat?.artefacts, `${code} : mêmes artefacts`);
+  }
+  // Le point de reprise ne grossit pas : chaque bloc n'y est qu'une fois (dans emissions), au même octet près que la
+  // mission d'un seul tenant (hors journal, dates et compteur de tranches) ; très loin du plafond.
+  const fin = lirePoint({ mission_file: JSON.parse(depot.json!) })!;
+  for (const l of fin.devis.lignes) assert.equal(fin.modules[l.code]?.resultat?.blocs.length, 0, `${l.code} : aucun bloc en double dans modules`);
+  assert.deepEqual(fin.emissions, ref.r.point.emissions, 'mêmes émissions');
+  assert.deepEqual(Object.fromEntries(Object.entries(fin.modules).map(([c, s]) => [c, s!.resultat])), Object.fromEntries(Object.entries(ref.r.point.modules).map(([c, s]) => [c, s!.resultat])), 'mêmes résultats sauvés');
+  assert.ok(depot.json!.length < TAILLE_MAX_POINT / 2, `point de ${depot.json!.length} octets`);
+  // Publication de fond : projet_mission (parcelle, programme, bilan de M13) → dossier banque du site « bilan calculé ».
+  const issue: IssueFond = { rapport: r2.rapport, point: r2.point, ...blocsDeLIssue(r2, port, 'mfp1-separee') };
+  const pm = projetMissionDeLIssue(issue);
+  assert.ok(pm, 'projet_mission présent');
+  assert.deepEqual(pm, projetMissionDeLIssue({ rapport: ref.r.rapport }), 'même projet_mission qu’en un seul tenant');
+  const m: MissionDeFond = { id: MA, user_id: A, worker: null, bail_jusqu_a: null, conversation_id: CONV, projet_id: null, criteres: { cle_mission: 'mfp1-separee' }, point: r2.point };
+  const t: Tables = { copilot_conversations: [{ id: CONV, user_id: A }] };
+  await publierDansConversation(clientFictif(t) as unknown as ClientMissionCarte, m, issue);
+  const msgs = conversationRelue(t);
+  assert.equal(donneesProjetDepuisConversation(msgs).parcelle?.idu, IDU);
+  assert.equal(statutDossier(msgs), 'bilan calculé');
+  assert.ok(!JSON.stringify(t).match(/\bconforme\b/i));
+});
+
+test('M17-TRANCHES-1 : M17 seul dans une 3e tranche (M13 livré dans la 2e) → il relit la synthèse chiffrée de M13', async () => {
+  const { r2, port, pointAvantDerniere } = await missionSepareeDeM17({ tranches: 3 });
+  const p2 = lirePoint({ mission_file: JSON.parse(pointAvantDerniere) })!;
+  assert.equal(p2.tranches, 2);
+  assert.equal(p2.modules.M13?.resultat?.blocs.length, 0, 'M13 livré à la 2e tranche : blocs retirés de modules');
+  assert.equal(p2.modules.M17?.resultat ?? null, null, 'M17 pas encore exécuté');
+  assert.equal(r2.point.tranches, 3);
+  assert.equal(port.etat('M17')?.statut, 'livre', r2.rapport.journal.join('\n'));
+  const ref = await missionDUnSeulTenant();
+  assert.deepEqual(emissionFinale(r2.point, 'M17')?.blocs, emissionFinale(ref.r.point, 'M17')?.blocs, 'même dossier (dont la ligne « Bilan à rebours » lue dans la synthèse de M13)');
+  assert.deepEqual(r2.point.modules.M17?.resultat?.artefacts, ref.r.point.modules.M17?.resultat?.artefacts);
+  assert.deepEqual(projetMissionDeLIssue({ rapport: r2.rapport }), projetMissionDeLIssue({ rapport: ref.r.rapport }));
+});
+
+test('M17-TRANCHES-1 : point au-delà du plafond (émissions résumées) → aucun bloc reconstitué, M17 en panne motivée et remboursé', async () => {
+  // M13 livré à la 2e tranche, M17 seul dans la 3e ; remplissage FICTIF des saisies au-delà du plafond.
+  const { r2, port, depot, pointAvantDerniere } = await missionSepareeDeM17({ tranches: 3, remplissage: TAILLE_MAX_POINT });
+  // bornerPoint a résumé les émissions (point trop gros) : la relecture rend la ligne de résumé, jamais un bloc inventé.
+  const p2 = lirePoint({ mission_file: JSON.parse(pointAvantDerniere) })!;
+  assert.ok(pointAvantDerniere.length > TAILLE_MAX_POINT, 'le remplissage fictif dépasse bien le plafond');
+  for (const code of ['M03', 'M13'] as CodeModule[]) {
+    assert.equal(blocsLivres(p2, code).length, 1);
+    assert.match(String((blocsLivres(p2, code)[0] as { markdown?: string }).markdown), /trop volumineux pour être conservé ici/);
+  }
+  assert.equal(r2.rapport.statut, 'terminee', r2.rapport.journal.join('\n'));
+  assert.equal(port.etat('M13')?.statut, 'livre', 'M13 ne lit que des données : livré');
+  assert.equal(port.etat('M17')?.statut, 'rembourse');
+  assert.match(String(port.etat('M17')?.raison), /bilan promoteur sans synthèse chiffrée/);
+  assert.equal(port.etat('M17')?.jetonsDebites, 0, 'rien montré : remboursé');
+  assert.equal(projetMissionDeLIssue({ rapport: r2.rapport }), null);
+  // Les données (jamais résumées) sont intactes.
+  const fin = lirePoint({ mission_file: JSON.parse(depot.json!) })!;
+  assert.ok(fin.modules.M13?.resultat?.donnees?.bilan_programme);
+});
+
+test('M17-TRANCHES-1 : question posée à la reprise → les blocs relus ne sont pas réécrits dans les données de reprise', async () => {
+  const { r2, port } = await missionSepareeDeM17({ questionM17: true });
+  assert.equal(r2.rapport.statut, 'en_attente_saisie', r2.rapport.journal.join('\n'));
+  const livres = port.attente!.reprise.livres as Record<string, { blocs: unknown[]; donnees?: unknown }>;
+  // M03 / M04 / M05 (tranche antérieure, blocs relus dans emissions) : forme d'avant, blocs vides, données gardées.
+  for (const code of ['M03', 'M04', 'M05']) {
+    assert.deepEqual(livres[code].blocs, [], `${code} : blocs non réécrits`);
+  }
+  assert.ok(livres.M03.donnees && livres.M05.donnees, 'données en aval gardées');
+  assert.equal(port.etat('M13')?.statut, 'livre');
+  assert.notEqual(port.etat('M17')?.statut, 'livre');
 });

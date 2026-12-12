@@ -31,7 +31,7 @@ import {
   type ContexteExecution, type Executeur, type Executeurs, type PortFacturationMission, type Prealable, type RapportExecution, type ResultatModule,
 } from '../mission-carte/execution.ts';
 import { PHRASE_DEPEND_DU_PC } from '../moteur/fileMoteur.ts';
-import { ajouterEmission, bornerPoint, noter, suivi, type PointMission } from './point.ts';
+import { ajouterEmission, blocsLivres, bornerPoint, noter, suivi, type PointMission } from './point.ts';
 
 // ── Durées (fonction Edge, doc Supabase « Limits » lue le 09/12/2026 : horloge murale 150 s (Free) / 400 s (Pro),
 //    délai d'inactivité de la requête 150 s, CPU 2 s par worker) ───────────────────────────────────────────────
@@ -365,6 +365,29 @@ function portReglementPartiel(base: PortFacturationMission, p: ParametresTranche
 }
 
 /**
+ * M17-TRANCHES-1 — port de la REPRISE quand des blocs ont été relus dans `emissions` : si la tranche pose une question
+ * (`mettreEnAttente`), les données de reprise rangées en base gardent, pour ces modules, la forme d'avant (blocs vides) :
+ * les blocs relus ne sont jamais écrits une seconde fois (ils restent dans `emissions`). Rien d'autre ne change ; sans
+ * bloc relu ou sans `mettreEnAttente`, c'est le port d'origine, le même objet.
+ */
+function portSansBlocsRelus(base: PortFacturationMission, relus: ReadonlySet<CodeModule>): PortFacturationMission {
+  if (!relus.size || !base.mettreEnAttente) return base;
+  const sansBlocs = (livres: unknown): unknown => (livres && typeof livres === 'object' && !Array.isArray(livres)
+    ? Object.fromEntries(Object.entries(livres as Record<string, unknown>).map(([code, r]) => [code, relus.has(code as CodeModule) && r && typeof r === 'object' ? { ...r, blocs: [] } : r]))
+    : livres);
+  return {
+    reserver: (d) => base.reserver(d),
+    demarrer: (code) => base.demarrer(code),
+    marquerVisible: (code) => base.marquerVisible(code),
+    terminer: (code, issue, artefacts, raison) => base.terminer(code, issue, artefacts, raison),
+    etat: (code) => base.etat(code),
+    cloturer: () => base.cloturer(),
+    mettreEnAttente: (dm, rp) => base.mettreEnAttente!(dm, { ...rp, livres: sansBlocs(rp.livres) }),
+    ...(base.terminerPartiel ? { terminerPartiel: (c: CodeModule, j: number, a: readonly string[], rs: string) => base.terminerPartiel!(c, j, a, rs) } : {}),
+  };
+}
+
+/**
  * Une TRANCHE : lancement (réservation, R1) ou reprise, puis les modules restants jusqu'à l'échéance de la tranche.
  * Rend le rapport du moteur : `a_suivre` (à reprendre à la prochaine tranche), `en_attente_saisie` (question posée),
  * `terminee` (close, reste rendu) ou `refusee` (rien réservé).
@@ -411,12 +434,18 @@ export async function avancerTranche(p: ParametresTranche): Promise<ResultatTran
     reserve = true;
   } else {
     // Modules déjà livrés en base : leurs données (aval) viennent du point de reprise ; jamais relancés.
+    // M17-TRANCHES-1 : leurs BLOCS, que `bornerPoint` retire de `modules`, sont relus dans `emissions` (lecture seule,
+    // le point ne grossit pas) : un module en aval d'une tranche postérieure (M17) les voit comme en un seul tenant.
     const livres = new Map<CodeModule, ResultatModule>();
+    const relus = new Set<CodeModule>();
     for (const l of p.point.devis.lignes) {
-      const r = p.point.modules[l.code]?.resultat;
-      if (estLivre(p.port, l.code)) livres.set(l.code, r ?? { blocs: [], artefacts: [] });
+      if (!estLivre(p.port, l.code)) continue;
+      const r = p.point.modules[l.code]?.resultat ?? { blocs: [], artefacts: [] };
+      const blocs = r.blocs.length ? r.blocs : blocsLivres(p.point, l.code);
+      if (blocs.length && !r.blocs.length) relus.add(l.code);
+      livres.set(l.code, relus.has(l.code) ? { ...r, blocs } : r);
     }
-    rapport = await reprendreMission({ ...commun, livres });
+    rapport = await reprendreMission({ ...commun, port: portSansBlocsRelus(commun.port, relus), livres });
   }
   p.point.tranches += 1;
   p.point.statut = rapport.statut === 'a_suivre' ? 'a_suivre' : rapport.statut === 'en_attente_saisie' ? 'question' : 'terminee';

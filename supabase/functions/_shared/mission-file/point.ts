@@ -116,6 +116,19 @@ export function noter(p: PointMission, lignes: readonly string[]): void {
 const RESUME = '_Résultat du module ';
 
 /**
+ * M17-TRANCHES-1 — blocs FINAUX d'un module déjà livré, relus dans `emissions` (là où `bornerPoint` les laisse quand il
+ * les retire de `modules`). Sert à la REPRISE : un module en aval exécuté dans une tranche postérieure (M17, qui lit la
+ * synthèse chiffrée de M13 ; M06, qui lit le bloc des règles de M03) retrouve les mêmes blocs que dans une exécution
+ * d'un seul tenant. Lecture seule : rien n'est ajouté au point (sa taille ne change pas). Première émission finale du
+ * module (celle de la livraison ; un complément recalculé après livraison vient toujours après elle). Si le point a
+ * dépassé `TAILLE_MAX_POINT` et que cette émission a été résumée, c'est la ligne de résumé qui est rendue (jamais de
+ * bloc reconstitué) : le module en aval qui exige un chiffre de ces blocs s'arrête alors en panne motivée.
+ */
+export function blocsLivres(p: PointMission, code: CodeModule): EmissionBlocs['blocs'] {
+  return p.emissions.find((e) => e.code === code && !e.partiel)?.blocs ?? [];
+}
+
+/**
  * Borne la taille du point : (1) les blocs des modules déjà livrés sont retirés de `modules` (ils sont dans
  * `emissions`) ; (2) si c'est encore trop gros, les blocs les plus anciens d'`emissions` sont remplacés par une ligne
  * qui le dit (les données des modules, nécessaires en aval, ne sont jamais retirées). Rend le JSON écrit.
