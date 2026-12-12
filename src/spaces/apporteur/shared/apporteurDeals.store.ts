@@ -7,6 +7,16 @@
 
 import { supabase } from "@/lib/supabaseClient";
 import { userStorage } from "@/lib/storage/userScopedStorage";
+import {
+  PriseEnChargeError,
+  RPC_RATTACHER_ETUDE,
+  RPC_REFUSER,
+  codePriseEnCharge,
+  parametresRattacherEtude,
+  parametresRefuser,
+} from "./apporteurDealsPriseEnCharge";
+
+export { PriseEnChargeError, type PriseEnChargeErreur } from "./apporteurDealsPriseEnCharge";
 
 const LEGACY_STORAGE_KEY = "mimmoza.apporteur.deals.v1";
 const TABLE = "apporteur_deals";
@@ -194,9 +204,9 @@ export async function listApporteurDeals(
 
 /**
  * Les deals déposés par l'utilisateur courant.
- * Nécessaire car la policy `select` expose aussi les deals 'depose' des
- * autres apporteurs (pool promoteur) : sans ce filtre, l'apporteur verrait
- * les dépôts de ses concurrents.
+ * SECU-APPORTEUR-1 : la policy `select` ne montre plus que les deals dont on est
+ * propriétaire ou destinataire (transmis_a) ; le filtre user_id reste utile pour
+ * ne pas mêler les deals pris en charge comme promoteur.
  */
 export async function listMesApporteurDeals(): Promise<ApporteurDeal[]> {
   const { data: auth } = await supabase.auth.getUser();
@@ -431,9 +441,33 @@ export async function debloquerDeal(dealId: string): Promise<DeblocageResult> {
   };
 }
 
-/** Refus par le promoteur : le deal sort du pool. */
-export async function refuserDeal(id: string): Promise<ApporteurDeal | null> {
-  return updateApporteurDeal(id, { status: "refuse" });
+// ------------------------------------------------------------
+// Gestes du promoteur sur un deal qu'il a pris en charge (SECU-APPORTEUR-1).
+// Le promoteur ne modifie plus la table en direct : deux fonctions SQL
+// SECURITY DEFINER vérifient qu'il a débloqué / reçu le deal et n'écrivent que
+// promoteur_study_id et status (jamais prix, commission ni coordonnées).
+// ------------------------------------------------------------
+
+/**
+ * Rattache une étude du promoteur courant au deal ; `qualifier: true` fait
+ * passer le deal de 'en_etude' à 'qualifie'.
+ */
+export async function rattacherEtudeApporteurDeal(
+  dealId: string,
+  studyId: string,
+  options: { qualifier?: boolean } = {}
+): Promise<void> {
+  const { error } = await supabase.rpc(
+    RPC_RATTACHER_ETUDE,
+    parametresRattacherEtude(dealId, studyId, options.qualifier ?? false)
+  );
+  if (error) throw new PriseEnChargeError(codePriseEnCharge(error.message));
+}
+
+/** Refus par le promoteur qui a débloqué le deal : le deal sort du pool. */
+export async function refuserDeal(id: string): Promise<void> {
+  const { error } = await supabase.rpc(RPC_REFUSER, parametresRefuser(id));
+  if (error) throw new PriseEnChargeError(codePriseEnCharge(error.message));
 }
 
 // ------------------------------------------------------------

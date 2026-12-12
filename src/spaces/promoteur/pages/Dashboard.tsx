@@ -20,7 +20,7 @@ import { useNavigate } from "react-router-dom";
 import type { ApporteurDeal, ApporteurDealStatus } from "../../apporteur/shared/apporteurDeals.store";
 import {
   listApporteurDeals,
-  updateApporteurDeal,
+  rattacherEtudeApporteurDeal,
 } from "../../apporteur/shared/apporteurDeals.store";
 import {
   clearActiveStudyId,
@@ -555,7 +555,7 @@ export default function Dashboard(): React.ReactElement {
     clearAllPromoteurSessionKeys();
     setActiveStudyId(newStudy.id);
     try {
-      await updateApporteurDeal(deal.id, { promoteurStudyId: newStudy.id });
+      await rattacherEtudeApporteurDeal(deal.id, newStudy.id);
       setApporteurDeals(prev => prev.map(d => d.id === deal.id ? { ...d, promoteurStudyId: newStudy.id } : d));
     } catch (err) {
       console.error("[Dashboard] Liaison étude ↔ deal échouée:", err);

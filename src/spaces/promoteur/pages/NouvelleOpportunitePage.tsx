@@ -2,7 +2,7 @@
 
 import {
   getPoolDeal,
-  updateApporteurDeal,
+  rattacherEtudeApporteurDeal,
   debloquerDeal,
   type ApporteurDeal,
   type PoolDeal,
@@ -204,10 +204,7 @@ export default function NouvelleOpportunitePage() {
         // Pose aussi transmis_a, requis par le check constraint.
         await debloquerDeal(sourceDeal.id);
 
-        await updateApporteurDeal(sourceDeal.id, {
-          status:           "qualifie",
-          promoteurStudyId: study.id,
-        });
+        await rattacherEtudeApporteurDeal(sourceDeal.id, study.id, { qualifier: true });
       }
 
       navigate(`/promoteur/foncier?study=${study.id}`);
