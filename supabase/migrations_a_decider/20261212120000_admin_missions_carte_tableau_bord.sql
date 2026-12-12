@@ -8,6 +8,15 @@
 -- VITE_ADMIN_MISSIONS_CARTE=actif). Le calcul (taux, durées, remboursements) est fait dans le navigateur par
 -- src/spaces/admin/lib/tableauBordMissions.ts (testé).
 -- Accès : administrateur seulement (public.is_current_user_admin(), table admin_users), sinon erreur 42501.
+--
+-- MISSION-CHAT-3 (revue du 12/12/2026) — trois durcissements, toujours en lecture seule :
+--   1. plus AUCUN identifiant d'utilisateur dans la réponse : `user_id` est remplacé par `compte`, un simple rang
+--      (1, 2, 3…) propre à chaque réponse, qui ne sert qu'à compter les comptes distincts ;
+--   2. raison de non-livraison bornée à 160 caractères (ce que la page affiche) ;
+--   3. période bornée : p_depuis null → 90 jours (au lieu de « tout l'historique »).
+-- Droits vérifiés, inchangés : EXECUTE retiré à PUBLIC et à anon, rendu à authenticated seul. Un compte connecté non
+-- administrateur peut donc appeler la fonction, mais la garde le refuse AVANT toute lecture (42501) ; service_role
+-- (sans auth.uid()) est refusé de même. SECURITY DEFINER avec search_path fixé (public, pg_temp), noms qualifiés.
 -- Retour arrière : 20261212120000_admin_missions_carte_tableau_bord_rollback.sql.
 --
 -- Vérification immédiate SANS appliquer cette migration (éditeur SQL, lecture seule) :
@@ -33,19 +42,20 @@ begin
 
   select coalesce(array_agg(x.id), '{}') into v_ids
     from (select m.id from public.agent_missions m
-           where m.type = 'mission_carte' and m.cree_le >= coalesce(p_depuis, '-infinity'::timestamptz)
+           where m.type = 'mission_carte' and m.cree_le >= coalesce(p_depuis, now() - interval '90 days')
            order by m.cree_le desc limit 2000) x;
 
   return jsonb_build_object(
-    'depuis', p_depuis,
+    'depuis', coalesce(p_depuis, now() - interval '90 days'),
     'missions', coalesce((
-      select jsonb_agg(jsonb_build_object('id', m.id, 'statut', m.statut, 'cree_le', m.cree_le,
-                                          'termine_le', m.termine_le, 'user_id', m.user_id) order by m.cree_le desc)
-        from public.agent_missions m where m.id = any (v_ids)), '[]'::jsonb),
+      select jsonb_agg(jsonb_build_object('id', x.id, 'statut', x.statut, 'cree_le', x.cree_le,
+                                          'termine_le', x.termine_le, 'compte', x.compte) order by x.cree_le desc)
+        from (select m.id, m.statut, m.cree_le, m.termine_le, dense_rank() over (order by m.user_id) as compte
+                from public.agent_missions m where m.id = any (v_ids)) x), '[]'::jsonb),
     'modules', coalesce((
       select jsonb_agg(jsonb_build_object('mission_id', mm.mission_id, 'module_code', mm.module_code, 'statut', mm.statut,
                                           'prix_jetons', mm.prix_jetons, 'jetons_debites', mm.jetons_debites,
-                                          'jetons_rembourses', mm.jetons_rembourses, 'raison', left(mm.raison, 400)))
+                                          'jetons_rembourses', mm.jetons_rembourses, 'raison', left(mm.raison, 160)))
         from public.agent_mission_modules mm where mm.mission_id = any (v_ids)), '[]'::jsonb)
   );
 end;
@@ -55,4 +65,4 @@ revoke all on function public.admin_missions_carte_tableau_bord(timestamptz) fro
 grant execute on function public.admin_missions_carte_tableau_bord(timestamptz) to authenticated;
 
 comment on function public.admin_missions_carte_tableau_bord(timestamptz) is
-  'MISSION-CHAT-1 : lecture seule, administrateurs seulement ; missions à la carte et leurs modules pour le tableau de bord.';
+  'MISSION-CHAT-1 / MISSION-CHAT-3 : lecture seule, administrateurs seulement ; missions à la carte et leurs modules pour le tableau de bord, sans identifiant d''utilisateur.';

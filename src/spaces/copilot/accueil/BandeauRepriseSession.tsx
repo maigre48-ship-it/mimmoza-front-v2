@@ -13,15 +13,20 @@ export function BandeauRepriseSession() {
   if (!proposition) return null;
   return (
     <div className="mzia-reprise" role="region" aria-label="Reprendre la dernière conversation"
-      style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 auto 12px', maxWidth: 720, padding: '8px 12px', borderRadius: 12, background: 'rgba(15,23,42,.05)' }}>
-      <MessageSquare size={16} aria-hidden="true" />
-      <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      // UI-CAPTURES-1 : largeur bornée au conteneur (sans cela le bandeau prenait la largeur de son texte et débordait
+      // de l'écran d'un téléphone), texte à la taille des autres mentions de l'accueil, titre sur deux lignes au plus
+      // (sur une seule ligne, un téléphone n'en montrait rien).
+      style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 auto 12px', width: '100%', maxWidth: 720, boxSizing: 'border-box', padding: '8px 12px', borderRadius: 12, background: 'rgba(15,23,42,.05)', fontSize: 13 }}>
+      <MessageSquare size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+      <span title={proposition.titre} style={{ flex: 1, minWidth: 0, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', lineHeight: 1.35 }}>
         Dernière conversation : « {proposition.titre} »
       </span>
-      <button type="button" className="mzia-chip" onClick={() => void useCopilotStore.getState().selectConversation(proposition.id)}>
+      <button type="button" className="mzia-chip" style={{ flexShrink: 0, cursor: 'pointer' }} aria-label={`Reprendre la conversation « ${proposition.titre} »`} onClick={() => void useCopilotStore.getState().selectConversation(proposition.id)}>
         Reprendre
       </button>
-      <button type="button" className="mzia-chip__x" onClick={fermer} title="Ne plus proposer" aria-label="Ne plus proposer cette conversation">
+      {/* MISSION-CHAT-3 : cible de 24 × 24 px au moins (la classe commune fait 16 × 16 sur ordinateur). La taille est dans
+          MimmozIAPage.css (.mzia-chip__x--24), pas en style direct : sur téléphone la règle des 44 px doit l'emporter. */}
+      <button type="button" className="mzia-chip__x mzia-chip__x--24" style={{ flexShrink: 0 }} onClick={fermer} title="Ne plus proposer" aria-label="Ne plus proposer cette conversation">
         <X size={12} aria-hidden="true" />
       </button>
     </div>

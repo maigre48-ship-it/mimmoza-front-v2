@@ -106,6 +106,11 @@ const AdminErreursPage = differer(() => import("./spaces/admin/pages/Erreurs"), 
 // MISSION-CHAT-1 : tableau de bord des missions à la carte réelles (interrupteur VITE_ADMIN_MISSIONS_CARTE, éteint par défaut).
 const AdminMissionsCartePage = differer(() => import("./spaces/admin/pages/MissionsCarte"), "default");
 const ADMIN_MISSIONS_CARTE_ACTIF = import.meta.env.VITE_ADMIN_MISSIONS_CARTE === "actif";
+// MISSION-CHAT-3 : reprise de session du chat (VITE_CHAT_REPRISE_SESSION, éteint par défaut) — garde de confidentialité :
+// l'enregistrement local d'un compte est retiré dès qu'il se déconnecte ou qu'un autre compte se connecte. Éteint : rien n'est chargé.
+if (import.meta.env.VITE_CHAT_REPRISE_SESSION === "actif") {
+  void import("./spaces/copilot/store/repriseSessionGarde").then((m) => m.installerGardeRepriseSession()).catch(() => { /* confort : jamais bloquant */ });
+}
 
 /* ── Admin › Agent commercial (barrel : un seul morceau pour tout le module) ── */
 const chargerAgentCommercial = () => import("./spaces/admin/pages/agentCommercial");

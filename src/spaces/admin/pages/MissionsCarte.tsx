@@ -6,10 +6,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { construireTableauBord, dureeCourte, pourcent, type MissionBrute, type ModuleBrut } from "../lib/tableauBordMissions";
+import { JETON_VALEUR_EUR } from "@/lib/billing/mission";
+import { construireTableauBord, dureeCourte, eurosJetons, pourcent, tableauVide, type MissionBrute, type ModuleBrut } from "../lib/tableauBordMissions";
 
 const JOURS = [7, 30, 90, 365] as const;
-const euros = (j: number) => `${(j * 0.1).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} € HT`;
+// MISSION-CHAT-3 : valeur du jeton lue dans le catalogue (JETON_VALEUR_EUR), plus écrite en dur.
+const euros = (j: number) => eurosJetons(j, JETON_VALEUR_EUR);
 
 export default function MissionsCartePage() {
   const [jours, setJours] = useState<number>(90);
@@ -43,20 +45,21 @@ export default function MissionsCartePage() {
         <p className="text-sm font-semibold uppercase tracking-[0.18em] text-sky-700">Missions à la carte</p>
         <h1 className="mt-1 text-2xl font-semibold text-slate-950">Missions réelles : réussite, durée, remboursements</h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-600">Comptage des missions de type « mission à la carte » sorties du devis. Aucune estimation : une valeur absente s’affiche « — ».</p>
-        <div className="mt-6 flex flex-wrap items-center gap-2">
+        <div className="mt-6 flex flex-wrap items-center gap-2" role="group" aria-label="Période">
           {JOURS.map((j) => (
-            <button key={j} type="button" onClick={() => setJours(j)}
+            <button key={j} type="button" aria-pressed={j === jours} onClick={() => setJours(j)}
               className={`rounded-xl border px-3 py-1.5 text-sm ${j === jours ? "border-sky-600 bg-sky-50 text-sky-800" : "border-slate-200 text-slate-700"}`}>
               {j} jours
             </button>
           ))}
           <button type="button" disabled={charge} onClick={() => void charger(jours)}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60">
-            {charge ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} Actualiser
+            {charge ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="h-4 w-4" aria-hidden="true" />} Actualiser
           </button>
         </div>
         {erreur && <p role="alert" className="mt-4 text-sm text-red-700">{erreur}</p>}
-        {tb && (
+        {/* MISSION-CHAT-3 : sans mission sur la période, pas de tuiles à « 0 » / « — » : un seul message, plus bas. */}
+        {tb && !tableauVide(tb) && (
           <div className="mt-6 grid gap-3 sm:grid-cols-4">
             {[
               ["Missions lancées", `${tb.lancees}`, `${tb.missions} créées · ${tb.utilisateurs} compte(s)`],
@@ -77,17 +80,21 @@ export default function MissionsCartePage() {
       {tb && tb.modules.length > 0 && (
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
           <h2 className="text-lg font-semibold text-slate-900">Par module</h2>
+          {/* UI-CAPTURES-1 : le tableau défile dans son cadre au lieu d'élargir la page ; en-têtes de colonnes déclarés. */}
+          <div className="overflow-x-auto">
           <table className="mt-3 w-full text-sm">
-            <thead><tr className="text-left text-slate-500"><th>Module</th><th>Commandés</th><th>Livrés</th><th>Non livrés</th><th>En cours</th><th>Taux de livraison</th><th>Remboursé</th></tr></thead>
+            <caption className="sr-only">Commandes, livraisons et remboursements par module</caption>
+            <thead><tr className="whitespace-nowrap text-left text-slate-500">{["Module", "Commandés", "Livrés", "Non livrés", "En cours", "Taux de livraison", "Remboursé"].map((t) => <th key={t} scope="col" className="pr-4 font-medium">{t}</th>)}</tr></thead>
             <tbody>
               {tb.modules.map((m) => (
                 <tr key={m.code} className="border-t border-slate-100">
-                  <td className="py-1.5 font-medium">{m.code}</td><td>{m.commandes}</td><td>{m.livres}</td><td>{m.nonLivres}</td>
-                  <td>{m.enCours}</td><td>{pourcent(m.tauxLivraison)}</td><td>{euros(m.jetonsRembourses)}</td>
+                  <th scope="row" className="py-1.5 pr-4 text-left font-medium">{m.code}</th><td>{m.commandes}</td><td>{m.livres}</td><td>{m.nonLivres}</td>
+                  <td>{m.enCours}</td><td>{pourcent(m.tauxLivraison)}</td><td className="whitespace-nowrap">{euros(m.jetonsRembourses)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </section>
       )}
 
@@ -100,8 +107,8 @@ export default function MissionsCartePage() {
         </section>
       )}
 
-      {tb && tb.missions === 0 && !erreur && (
-        <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">Aucune mission à la carte sur la période.</p>
+      {tb && tableauVide(tb) && !erreur && (
+        <p role="status" className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">Aucune mission à la carte sur les {jours} derniers jours. Choisissez une période plus longue pour remonter plus loin.</p>
       )}
     </div>
   );
