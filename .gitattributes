@@ -1,0 +1,3 @@
+# Les goldens du chat sont comparés à l'octet : fins de ligne LF sur tous les postes (sous Windows, la conversion
+# en CRLF par Git faisait échouer les tests golden).
+supabase/functions/copilot-chat/__golden__/** text eol=lf
