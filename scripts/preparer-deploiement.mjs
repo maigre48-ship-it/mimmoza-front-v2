@@ -783,7 +783,7 @@ export function elaguerCopie(fichiers, entree) {
     touches++;
     fichiers.set(k, b);
   }
-  return { declarations, imports_reduits: importsReduits, exports_reduits: exportsReduits, octets, fichiers: touches, noms: Object.fromEntries([...retires].sort(([x], [y]) => (x < y ? -1 : 1))) };
+  return { declarations, imports_reduits: importsReduits, exports_reduits: exportsReduits, octets, fichiers: touches, noms: Object.fromEntries([...retires].sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, v]) => [k, [...v].sort()])) };
 }
 
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
