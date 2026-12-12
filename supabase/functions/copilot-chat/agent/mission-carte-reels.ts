@@ -27,6 +27,7 @@ import { PanneModule, type ContexteExecution, type Executeur, type Executeurs, t
 import { calculerBilanUnique } from '../../_shared/finance/bilan/moteur.ts';
 import { chargeFonciereMaximale } from '../../_shared/finance/bilan/inversion.ts';
 import { arrondirBilan, enEuros, entreesDepuisProgramme, estIleDeFrance } from '../../_shared/finance/bilan/programme.ts';
+import { logementsUniqueActif, nombreLogementsUnique, traceLogements } from '../../_shared/programme/nombreLogements.ts';
 import { composantsDeSortie } from './reponse-blocs.ts';
 import { PortFacturationSupabase, lireSoldeJetons, type ClientMissionCarte } from '../../_shared/mission-carte/port-supabase.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
@@ -413,6 +414,8 @@ function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
         sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, ...(bati ? { terrain_bati: true, plafond_theorique: true } : {}),
         ...(saisi ? { hauteur_saisie: true, niveaux_saisis: saisi.niveaux, hauteur_saisie_m: saisi.hauteur_m, source_sdp: saisi.source } : {}),
         ...(plafond ? { plafond_theorique: true, logements_au_plus: p.logements } : {}),
+        // FAISA-SUITE-1 (F-6, interrupteur COPILOT_LOGEMENTS_UNIQUE ; éteint : clé absente) : trace du nombre de logements.
+        ...(logementsUniqueActif((k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)) ? { logements_trace: traceLogements(nombreLogementsUnique({ sdpM2: p.sdp_m2, ratioShabSdp: p.ratio_shab_sdp })!) } : {}),
         ...(lue ? { hauteur_lue: true, niveaux_lus: lue.niveaux, hauteur_lue_m: lue.hauteur_m, source_sdp: lue.source, references_hauteur: [...lue.references] } : {}),
         ...(alerteEmprise ? { emprise_non_bornee: true, emprise_part_terrain_pct: alerteEmprise.part_terrain_pct, emprise_regles_non_lues: [...alerteEmprise.regles_non_lues] } : {}),
         ...(controle ? { controle_gabarit: { depassements: controle.depassements, non_controles: controle.non_controles, message: controle.message, alertes: controle.alertes.map((a) => ({ champ: a.champ, nature: a.nature, message: a.message })) } } : {}),
