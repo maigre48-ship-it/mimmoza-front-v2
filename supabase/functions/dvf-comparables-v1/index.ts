@@ -1,7 +1,7 @@
 // supabase/functions/dvf-comparables-v1/index.ts
 // Point d'entrée HTTP. MARCHE-1 (v2.1.0) : la logique vit dans handler.ts (historique des versions en tête de ce
 // fichier-là), importable par les tests sans démarrer de serveur.
-//   POST body : { lat?, lon?, commune_insee?, parcel_id?, radius_km?, horizon_months?, type_local? }
+//   POST body : { lat?, lon?, commune_insee?, parcel_id?, radius_km?, horizon_months?, type_local?, type_projet? }
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { corsHeaders, getDvfComparables } from "./handler.ts";
 // SÉCURITÉ-NETTOYAGE-1 : verify_jwt = false en production → l'appelant est vérifié ici
@@ -30,6 +30,8 @@ serve(exigerAppelant(["service", "utilisateur"], corsHeaders, async (req: Reques
       radius_km: body.radius_km ?? 2,
       horizon_months: body.horizon_months ?? 24,
       type_local: body.type_local ?? null,
+      // MARCHE-TYPE-1 : type du programme (collectif → appartements, individuel → maisons) ; absent → inchangé.
+      type_projet: body.type_projet ?? null,
       debug: body.debug ?? false,
     });
     return json(result, 200);

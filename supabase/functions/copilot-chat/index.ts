@@ -148,6 +148,8 @@ import { m07LivrablesAchetesActif } from '../_shared/mission-file/livrablesM07.t
 import { lireAction } from '../_shared/conversation/blocs.ts';
 // MARCHE-1 : étude de marché DVF (dvf-comparables-v1 ≥ 2.1.0) relayée au modèle, bornée.
 import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
+// MARCHE-TYPE-1 : type de projet → comparables DVF du bon type, élargissement dit (module pur, sans le moteur).
+import { normaliserTypeProjet, selectionParTypeProjet, typeLocalDuProjet } from '../_shared/marche/typeProjetDvf.ts';
 // CHAT-FIABILITE-2 : parcelle résolue par l'adresse = référence des outils de lieu suivants ; sources de l'étude de marché.
 import { executerAvecParcelleReference, lireAppelsLieu, pointAdresseDeLaParcelle, pointNonConfirmeDuTour, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
 import { ancrageDvf, annoterEtudeAncrage } from './agent/ancrage-dvf.ts';
@@ -3558,6 +3560,16 @@ const TOOLS: ToolDef[] = [
         rayon_m: { type: 'number', description: 'Rayon de recherche en mètres (défaut 2000)' },
         horizon_months: { type: 'number', description: 'Profondeur historique en mois (défaut 24)' },
         type_local: { type: 'string', description: 'Filtre type de bien (Appartement, Maison, Local)' },
+        typeProjet: {
+          type: 'string',
+          enum: ['collectif', 'individuel', 'mixte'],
+          description:
+            "Type du PROGRAMME EN COURS (projet, faisabilité, maquette, ou dit dans la conversation) : 'collectif' " +
+            "(immeuble, appartements) → ventes d'appartements ; 'individuel' (maisons, lotissement) → ventes de maisons ; " +
+            "'mixte' → les deux, séparés. Remplis-le dès que le programme est connu, sinon omets-le (ne le devine pas). " +
+            "Si le résultat contient selection_type.substitutions, répète chaque phrase telle quelle " +
+            "(ex. « pas assez de ventes d'appartements neufs, j'ai élargi à … »).",
+        },
       },
     },
     available_in_modes: ['advanced', 'report'],
@@ -6105,6 +6117,9 @@ async function toolDvfComparables(input: Record<string, unknown>, ctx: MimmozaCo
   const radiusKm = num(input.rayon_m) != null ? num(input.rayon_m)! / 1000 : 2;
   const horizonMonths = num(input.horizon_months) ?? 24;
   const typeLocal = str(input.type_local) ?? undefined;
+  // MARCHE-TYPE-1 : type du programme en cours (facultatif ; absent → comportement inchangé).
+  const typeProjet = normaliserTypeProjet(input.typeProjet ?? input.type_projet);
+  const typeProjetEtude = typeProjet === 'collectif' || typeProjet === 'individuel' ? typeProjet : undefined;
 
   // ── Path A : fonction DVF dédiée (dvf-comparables-v1) ──
   const dedicated = INTERNAL_FUNCTIONS.dvf;
@@ -6124,14 +6139,19 @@ async function toolDvfComparables(input: Record<string, unknown>, ctx: MimmozaCo
         radius_km: radiusKm,
         horizon_months: horizonMonths,
         type_local: typeLocal,
+        // MARCHE-TYPE-1 : référence de prix = type du projet (sans filtre dur : l'autre type reste lisible pour
+        // l'élargissement). Absent du corps quand le projet n'est pas connu (JSON identique à avant).
+        type_projet: typeProjetEtude,
       };
       const brutCtx = ctx as unknown as Record<string, unknown>;
       const surfaceBien = surfaceBienDuMessage(brutCtx.message_utilisateur) ?? (typeof ctx.surface === 'number' ? ctx.surface : null);
       const raw = annoterEtudeAncrage(await callInternalFunction(dedicated, body), ancrage);
       const s = summarizeDvfDedicated(raw, { surfaceBien });
       const point_origine = ancrage.origine;
+      // MARCHE-TYPE-1 : comparables du type du projet, élargissement (périmètre, puis autre type) DIT en toutes lettres.
+      const selection_type = typeProjet && s.data ? selectionParTypeProjet(s.data.etude, typeProjet) : null;
       return avecAjustement(
-        { status: s.status, source: dedicated, data: s.data ? { ...s.data, point_origine } : s.data, message: s.message },
+        { status: s.status, source: dedicated, data: s.data ? { ...s.data, point_origine, ...(selection_type ? { selection_type } : {}) } : s.data, message: s.message },
         insee,
       );
     } catch (e) {
@@ -6156,12 +6176,22 @@ async function toolDvfComparables(input: Record<string, unknown>, ctx: MimmozaCo
       commune_insee: ref.code_insee ?? undefined,
       lat: ref.lat ?? undefined,
       lon: ref.lng ?? undefined,             // ⚠️ "lon"
-      type_local: typeLocal,
+      // MARCHE-TYPE-1 : sans étude par type sur ce repli, le type du projet devient un filtre (dit dans selection_type).
+      type_local: typeLocal ?? typeLocalDuProjet(typeProjet) ?? undefined,
       radius_km: radiusKm,
     };
     const raw = await callInternalFunction(fn, body);
+    const filtreProjet = !typeLocal ? typeLocalDuProjet(typeProjet) : null;
     return avecAjustement(
-      { status: 'ok', source: fn, data: summarizeDvfFromSmartScore(raw) },
+      { status: 'ok', source: fn, data: {
+        ...summarizeDvfFromSmartScore(raw),
+        ...(typeProjet ? { selection_type: {
+          typeProjet, typeDemande: typeLocalDuProjet(typeProjet), statut: 'non_disponible', substitutions: [],
+          message: filtreProjet
+            ? `Source de repli (SmartScore) : ventes filtrées sur le type ${filtreProjet}, sans séparation neuf / ancien ni élargissement par type. Dis-le.`
+            : 'Source de repli (SmartScore) : pas de détail par type de projet. Dis-le.',
+        } } : {}),
+      } },
       insee,
     );
   } catch (e) {
