@@ -69,7 +69,10 @@ const GRAVITES = new Set(['bloquante', 'importante', 'mineure']);
 const PRIORITES = new Set(['bloquante', 'importante', 'utile']);
 const CLES_QUESTION = new Set(['echelle', 'hauteur-sous-plafond', 'epaisseur-dalle', 'nombre-niveaux', 'niveau-du-plan', 'position-rue', 'forme-toit', 'adresse', 'usage', 'lecture', 'format']);
 // LECTURE-SITE-3 (LECTURE-ESCALIERS-1) : formes d'escalier du format mimmoza.plan-reconnu.escalier/1.
-const FORMES_ESCALIER = new Set(['droite', 'quart-tournant', 'demi-tournant', 'helicoidale']);
+// LECTURE-SITE-4 : + 'droite-a-palier' (deux volées liées montant dans le même sens ; escaliersComplements.ts).
+const FORMES_ESCALIER = new Set(['droite', 'quart-tournant', 'demi-tournant', 'helicoidale', 'droite-a-palier']);
+const NIVEAUX_RELIES = new Set(['superieur', 'inferieur']);
+const ROTATIONS_HELICE = new Set(['horaire', 'anti-horaire']);
 const PREFIXE_ESCALIER = 'mimmoza.plan-reconnu.escalier/';
 const MAX_TEXTE = 20_000;
 const MAX_TABLEAU = 100_000;
@@ -124,7 +127,19 @@ function escaliersRecevables(v: unknown): boolean {
     && valeur(x['largeur'], 'number') && valeur(x['longueur'], 'number') && valeur(x['marches'], 'number') && valeur(x['giron'], 'number')
     && valeur(x['forme'], 'string', FORMES_ESCALIER)
     && textes(x['voleesLiees'], 500) && textes(x['superposeeA'], 500) && contour(x['emprise'], 64)
-    && num(x['confiance']) && (x['confiance'] as number) >= 0 && (x['confiance'] as number) <= 1 && textes(x['preuves'], 50));
+    && num(x['confiance']) && (x['confiance'] as number) >= 0 && (x['confiance'] as number) <= 1 && textes(x['preuves'], 50)
+    && complementsEscalierRecevables(x));
+}
+/** LECTURE-SITE-4 — champs FACULTATIFS du format escalier/1 (absents = recevable, comme avant). */
+function complementsEscalierRecevables(x: Obj): boolean {
+  const p = x['palier'];
+  return (x['versNiveau'] === undefined || NIVEAUX_RELIES.has(x['versNiveau'] as string))
+    && (x['ordre'] === undefined || (Number.isInteger(x['ordre']) && (x['ordre'] as number) >= 1 && (x['ordre'] as number) <= 500))
+    && (p === undefined || (estObj(p) && tab(p['contour'], 64) && (p['contour'] as unknown[]).length >= 3 && contour(p['contour'], 64)
+      && (p['nature'] === undefined || NATURES.has(p['nature'] as string)) && (p['source'] === undefined || txt(p['source'], 2000))))
+    && (x['centre'] === undefined || pt(x['centre']))
+    && (x['rayon'] === undefined || (num(x['rayon']) && (x['rayon'] as number) > 0 && (x['rayon'] as number) <= 1000))
+    && (x['rotation'] === undefined || ROTATIONS_HELICE.has(x['rotation'] as string));
 }
 
 /** Contrôle de forme d'un `PlanReconnu` (contrat mimmoza.plan-reconnu/1). Liste vide = recevable. */
