@@ -4,6 +4,7 @@ import { decouperSegments } from '../charts/copilotChart.types.ts';
 import { decouperReponse, etudeEnTableaux, nettoyerSynthese, titreDepuisQuestion } from '../utils/rapportAnalyse.ts';
 import { sansBlocsChoix } from '../utils/choixCliquables.ts';
 import { texteExportable } from '../utils/exportCopilotPdf.ts';
+import { lireCalendrierBilan, tableauxCalendrierBilan } from '../rendu/calendrierBilan.ts';
 
 export type ExportCell = string | number | boolean | null;
 export type ReportTable = { title: string; columns: string[]; rows: ExportCell[][];
@@ -108,6 +109,9 @@ export function buildResponseReport(params: { response: ChatMessage; question?: 
         section.tables.push({title:'Leviers de marge cible',columns:['Levier','Valeur','Unité'],rows:[['Économies à recettes constantes',number(levers.economies_necessaires_a_recettes_constantes_eur),'€'],['Recettes cibles à coûts constants',number(levers.recettes_cibles_a_couts_constants_eur),'€'],['Prix cible à surface et coûts constants',number(levers.prix_vente_cible_a_surface_et_couts_constants_m2_eur),'€/m²'],['Surface cible à prix et coûts constants',number(levers.surface_cible_a_prix_et_couts_constants_m2),'m²']]});
         if (str(levers.reserve)) section.notes.push(str(levers.reserve));
       }
+      // BILAN-CALENDRIER-UI-1 : calendrier et frais financiers (COPILOT_BILAN_DUREES actif) ; absents → rien d'ajouté.
+      const calendrier = lireCalendrierBilan(d);
+      if (calendrier) { section.tables.push(...tableauxCalendrierBilan(calendrier)); section.notes.push(...calendrier.dureesSupposees); }
       for (const list of [d.hypotheses,d.reserves]) if(Array.isArray(list)) section.notes.push(...list.filter((n):n is string=>typeof n==='string'));
     } else if(Array.isArray(d.missing)) section.notes.push(...d.missing.filter((n):n is string=>typeof n==='string').map(n=>`À préciser : ${n}`));
     report.sections.push(section);
