@@ -208,7 +208,8 @@ const LIB_CATEGORIE: Record<CategoriePoint, string> = {
 
 /** Markdown de la fiche : un tableau par catégorie, case « Visa » vide, mention en tête et en pied. Pure. */
 export function markdownFiche(f: Omit<FicheRelecture, 'markdown'>): string {
-  const l: string[] = [`### ${f.titre}`, '', `_${f.mention}_`, ''];
+  // UI-CAPTURES-1 : italique en *…* — le convertisseur du chat ne lit pas _…_ (les tirets bas restaient affichés).
+  const l: string[] = [`### ${f.titre}`, '', `*${f.mention}*`, ''];
   if (f.zone || f.date_consultation) l.push(`Zone ${f.zone ?? 'non identifiée'} · sources consultées le ${f.date_consultation ? f.date_consultation.slice(0, 10).split('-').reverse().join('/') : 'date inconnue'}.`, '');
   l.push(f.bloquants.length
     ? `**Bloque le chiffrage tant que ce n’est pas lu :** ${f.bloquants.join(' ; ')}. Aucune surface de plancher n’est fiable sans ces valeurs.`
@@ -223,6 +224,7 @@ export function markdownFiche(f: Omit<FicheRelecture, 'markdown'>): string {
     }
     l.push('');
   }
-  l.push('Relu par : ____________________ (nom, qualité) · le ____ / ____ / ________ · signature : ____________', '', `_${f.mention}_`);
+  // UI-CAPTURES-1 : pointillés et non tirets bas — « __ » est lu comme du gras par le convertisseur du chat.
+  l.push('Relu par : ……………………………… (nom, qualité) · le …… / …… / ………… · signature : ………………………', '', `*${f.mention}*`);
   return l.join('\n');
 }
