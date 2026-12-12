@@ -58,6 +58,8 @@ import {
   KIND_ZONES_PARCELLES, LECTURE_ZONES_PARCELLES, lireReleveContraintes, markdownContraintes, markdownZonageAvantDevis, noteZonageAvantDevis,
   unionRisques, zonageAvantDevis, type ZonageAvantDevis,
 } from '../../_shared/mission-carte/unite-lectures.ts';
+// MULTI-PARCELLES-UI-2 (même interrupteur) : récapitulatif lisible et choix explicite porté par le configurateur.
+import { choixUnite, markdownRecapACorriger, markdownRecapLisible, type ChoixUnite } from '../../_shared/mission-carte/unite-recap-lisible.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
 export interface SortieOutilChat { status: string; source?: string; message?: string; data?: Record<string, unknown> }
@@ -740,12 +742,17 @@ export function repliEclnActif(lire: (k: string) => string | undefined = (k) => 
  * MULTI-PARCELLES-1 — récapitulatif des parcelles choisies, affiché AVANT le devis (opération « proposer »). null : le
  * terrain ne désigne pas plusieurs parcelles (configurateur d'avant). Lecture seule du cadastre ; rien n'est débité.
  */
-export async function recapParcellesAvantDevis(terrain: string, chercher: Chercher, appeler?: AppelerOutil): Promise<{ bloc: Bloc; note: string; donnees?: Record<string, unknown> } | null> {
+/**
+ * MULTI-PARCELLES-UI-2 — `o.lisible` : présentation lisible du récapitulatif (parcelles nommées par section et numéro,
+ * identifiant complet écrit une seule fois, un seul tableau étroit) ; absent : texte de MULTI-PARCELLES-1 / -2 à
+ * l'identique. `choix` (toujours rendu quand le cas se présente) : choix explicite à porter par le configurateur.
+ */
+export async function recapParcellesAvantDevis(terrain: string, chercher: Chercher, appeler?: AppelerOutil, o: { readonly lisible?: boolean } = {}): Promise<{ bloc: Bloc; note: string; donnees?: Record<string, unknown>; choix?: ChoixUnite } | null> {
   const r = await resoudreUniteFonciere(terrain, chercher).catch((e) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
   if (!r) return null;
   if (!r.ok) {
     return {
-      bloc: texte(`### Parcelles choisies — à corriger\nUne des parcelles désignées n’a pas pu être lue au cadastre : ${r.message}.\n\nSi vous validez en l’état, le module « Identification foncière » échouera et la mission sera remboursée. Corrigez la liste des références puis demandez un nouveau devis.`, 'Liste de parcelles à corriger avant de valider.'),
+      bloc: texte(o.lisible ? markdownRecapACorriger(r.message) : `### Parcelles choisies — à corriger\nUne des parcelles désignées n’a pas pu être lue au cadastre : ${r.message}.\n\nSi vous validez en l’état, le module « Identification foncière » échouera et la mission sera remboursée. Corrigez la liste des références puis demandez un nouveau devis.`, 'Liste de parcelles à corriger avant de valider.'),
       note: `ATTENTION : la liste de parcelles n’est pas résolue (${r.message}). Dis-le à l’utilisateur et demande-lui de corriger les références AVANT de valider ; n’invente aucune parcelle. `,
     };
   }
@@ -753,8 +760,10 @@ export async function recapParcellesAvantDevis(terrain: string, chercher: Cherch
   // MULTI-PARCELLES-2 : zone de chaque parcelle lue AVANT le devis (`appeler` absent : récapitulatif de MULTI-PARCELLES-1).
   const z = appeler ? await lireZonageAvantDevis(r.parcelles.map((p) => p.idu), r.unite.reference, appeler) : null;
   const resumeZ = !z ? '' : z.cas === 'une_zone' ? `, zone ${z.groupes[0].zone}` : z.cas === 'plusieurs_zones' ? `, À CHEVAL SUR ${z.groupes.length} ZONES (${z.groupes.map((g) => g.zone).join(', ')})` : z.cas === 'incomplet' ? ', zonage lu en partie' : ', zonage non lu';
+  const choix = choixUnite(r.unite, z);
   return {
-    bloc: texte(markdownUnite(r.unite, { avantDevis: true, ...(z ? { sectionZonage: markdownZonageAvantDevis(z, { reference: r.unite.reference, unSeulTenant: v === 'un_seul_tenant' && r.unite.union_faite }) } : {}) }),
+    ...(choix ? { choix } : {}),
+    bloc: texte(o.lisible ? markdownRecapLisible(r.unite, z, { choixAuDevis: true }) : markdownUnite(r.unite, { avantDevis: true, ...(z ? { sectionZonage: markdownZonageAvantDevis(z, { reference: r.unite.reference, unSeulTenant: v === 'un_seul_tenant' && r.unite.union_faite }) } : {}) }),
       `${r.parcelles.length} parcelles : ${v === 'un_seul_tenant' ? 'un seul tenant' : v === 'non_contigues' ? 'NON contiguës' : 'contiguïté non vérifiable'}${r.unite.surface_totale_m2 !== null ? `, ${m2(r.unite.surface_totale_m2)} au total` : ''}${resumeZ}.`),
     ...(z ? { donnees: {
       parcelles: r.parcelles.map((p) => p.idu), reference: r.unite.reference, verdict: v, surface_totale_m2: r.unite.surface_totale_m2,
@@ -812,6 +821,12 @@ export function dependancesReelles<C extends object, A>(p: {
   readonly repliEcln?: boolean;
   /** MULTI-PARCELLES-1 : défaut : interrupteur COPILOT_MISSION_MULTI_PARCELLES (éteint). */
   readonly multiParcelles?: boolean;
+  /**
+   * MULTI-PARCELLES-UI-2 : présentation LISIBLE du récapitulatif d'avant devis (sans effet interrupteur éteint). Absent :
+   * texte de MULTI-PARCELLES-1 / -2 à l'identique. index.ts le demande ; il sera le défaut quand les textes d'origine
+   * seront retirés (décision D-MPU2-1).
+   */
+  readonly recapLisible?: boolean;
 }): DependancesMissionCarte {
   const multiParcelles = p.multiParcelles ?? multiParcellesActif();
   const chercherCadastre = p.chercherCadastre ?? chercherReseau;
@@ -833,7 +848,7 @@ export function dependancesReelles<C extends object, A>(p: {
       impossibles: modulesImpossiblesServeur(p.services),
       // MULTI-PARCELLES-1 : récapitulatif des parcelles AVANT le devis (absent interrupteur éteint : configurateur d'avant).
       // MULTI-PARCELLES-2 : le récapitulatif lit aussi la zone de chaque parcelle (outil synthese_urbanisme, lecture légère).
-      ...(multiParcelles ? { recapParcelles: (terrain: string) => recapParcellesAvantDevis(terrain, chercherCadastre, appeler) } : {}),
+      ...(multiParcelles ? { recapParcelles: (terrain: string) => recapParcellesAvantDevis(terrain, chercherCadastre, appeler, p.recapLisible ? { lisible: true } : {}) } : {}),
       // Phase 2 : préalables (prix du neuf) et reprise d'une mission en attente de la réponse de l'utilisateur.
       // PARCOURS-MISSION-1 : + hauteur saisie (M06) et repli ECLN (M13, interrupteur).
       prealables: () => prealablesReels(appeler, { repliEcln }),

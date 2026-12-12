@@ -24,6 +24,11 @@
 // validation. Bloc sans vues : affichage et devis d'avant, à l'identique.
 // PARCOURS-INTEGRATION-6 : entrée « Maquette produite par M07 (à venir) » (clé `va1-m07`, serveur, interrupteur
 // COPILOT_M07_VERSION_ATELIER) montrée SEULEMENT si M07 est coché (`versionsAtelierVisibles`) ; bloc sans elle : d'avant.
+// MULTI-PARCELLES-UI-2 : quand le bloc porte `choixUnite` (serveur, interrupteur COPILOT_MISSION_MULTI_PARCELLES : unité à
+// cheval sur plusieurs zones du PLU, parcelles non contiguës…), un CHOIX EXPLICITE est obligatoire avant « Valider la
+// mission » : « traiter séparément » (une demande de devis pré-remplie par groupe, ce devis-ci n'est pas validé) ou
+// « continuer sur la parcelle de référence » (case à cocher reprenant la réserve « à valider par un professionnel »).
+// Le message de validation, le devis et la facturation ne changent pas. Bloc sans `choixUnite` : affichage d'avant.
 // =============================================================================
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BlocConfigurateurMission } from '@shared/conversation/blocs';
@@ -34,6 +39,7 @@ import {
   versionAtelierParDefaut, versionAtelierRequise, versionsAtelierVisibles, CLE_VERSION_ATELIER_M07,
   VUES_IMAGES_DEVIS_MAX, vuesImagesParDefaut, vuesImagesRequises,
 } from '@shared/mission-carte/configurateur';
+import { PHRASE_MOTIF_CHOIX, choixUniteValide, demandeDuGroupe, enumerer, type VoieUnite } from '@shared/mission-carte/choix-unite';
 import { useRendu } from '../contexte';
 import { TitreBloc } from './communs';
 import './configurateur.css';
@@ -98,8 +104,22 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   const defautVersion = versionAtelierParDefaut(bloc);
   // DÉCISION ALBÉ 11/12 (D-FPA-3) : une seule version pour M14 et M15 ; textes du film inchangés quand M15 est coché.
   const versionFilmee = selection.includes('M15');
+  // MULTI-PARCELLES-UI-2 : choix explicite quand le calcul ne peut pas porter sur l'ensemble des parcelles (bloc sans
+  // `choixUnite` : `choixOk` toujours vrai, rien n'est rendu de plus).
+  const choixU = bloc.choixUnite;
+  const separable = (choixU?.groupes.length ?? 0) > 1;
+  const [voieUnite, setVoieUnite] = useState<VoieUnite>(null);
+  const [reserveAcceptee, setReserveAcceptee] = useState(false);
+  const [groupePrepare, setGroupePrepare] = useState<number | null>(null);
+  const continuer = !!choixU && (separable ? voieUnite === 'continuer' : true);
+  const choixOk = choixUniteValide(choixU, voieUnite, reserveAcceptee);
+  const preparerGroupe = (i: number) => {
+    if (!choixU || !ctx.preRemplir) return;
+    ctx.preRemplir(demandeDuGroupe(choixU.groupes[i].parcelles.map((p) => p.idu)));
+    setGroupePrepare(i);
+  };
   const peutValider = aJour && !!ctx.envoyer && devis.lignes.length > 0 && devis.erreurs.length === 0 && (!filmRequis || scenarioChoisi !== null)
-    && (!versionRequise || versionChoisie !== null) && vuesOk;
+    && (!versionRequise || versionChoisie !== null) && vuesOk && choixOk;
 
   useEffect(() => { if (phase === 'confirmation') confirmationRef.current?.focus(); }, [phase]);
 
@@ -241,6 +261,70 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
         </fieldset>
       )}
 
+      {choixU && phase !== 'envoyee' && (
+        <fieldset className="mzr-config__groupe mzr-config__choix-unite" disabled={lectureSeule}>
+          <legend className="mzr-sous-titre">Votre choix avant de valider (obligatoire)</legend>
+          <p className="mzr-texte mzr-config__choix-motif">
+            {PHRASE_MOTIF_CHOIX[choixU.motif]} : l’urbanisme, le programme et le bilan ne peuvent pas être calculés sur l’ensemble.
+            Rien n’est réservé ni débité avant votre validation.
+          </p>
+          <ul className="mzr-config__liste">
+            {separable && (
+              <li className="mzr-config__module mzr-config__choix">
+                <input id={`${id}-unite-separer`} type="radio" name={`${id}-unite`} checked={voieUnite === 'separer'}
+                  aria-describedby={`${id}-unite-separer-info`} onChange={() => { setVoieUnite('separer'); setReserveAcceptee(false); }} />
+                <label htmlFor={`${id}-unite-separer`} className="mzr-config__libelle">Traiter séparément : une demande de devis par groupe de parcelles</label>
+                <span id={`${id}-unite-separer-info`} className="mzr-config__info">Ce devis-ci n’est pas validé. Chaque groupe reçoit son propre récapitulatif et son propre devis.</span>
+                {voieUnite === 'separer' && (
+                  <ul className="mzr-config__groupes-unite">
+                    {choixU.groupes.map((g, i) => (
+                      <li key={g.libelle}>
+                        <span><strong>{g.libelle}</strong> : {g.parcelles.length > 1 ? 'parcelles' : 'parcelle'} {enumerer(g.parcelles.map((x) => x.nom))}</span>
+                        {ctx.preRemplir
+                          ? <button type="button" className="mzr-bouton mzr-bouton--discret" onClick={() => preparerGroupe(i)}>
+                              {groupePrepare === i ? 'Demande préparée' : 'Préparer la demande'}<span className="mzr-visuellement-cache"> pour {g.libelle}</span>
+                            </button>
+                          : <span className="mzr-secondaire">Demande à écrire dans le chat : « {demandeDuGroupe(g.parcelles.map((x) => x.idu))} »</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            )}
+            <li className="mzr-config__module mzr-config__choix">
+              {separable
+                ? <input id={`${id}-unite-continuer`} type="radio" name={`${id}-unite`} checked={voieUnite === 'continuer'}
+                    aria-describedby={`${id}-unite-continuer-info`} onChange={() => setVoieUnite('continuer')} />
+                : <span aria-hidden="true" />}
+              <label htmlFor={separable ? `${id}-unite-continuer` : `${id}-unite-reserve`} className="mzr-config__libelle">
+                Continuer sur la parcelle de référence {choixU.reference.nom}{choixU.zoneReference ? ` (zone ${choixU.zoneReference})` : ''}
+              </label>
+              <span id={`${id}-unite-continuer-info`} className="mzr-config__info">La mission liste toutes vos parcelles ; ce devis reste celui affiché.</span>
+              {continuer && (
+                <span className="mzr-config__reserve">
+                  <input id={`${id}-unite-reserve`} type="checkbox" checked={reserveAcceptee} onChange={(e) => setReserveAcceptee(e.currentTarget.checked)} />
+                  <label htmlFor={`${id}-unite-reserve`}>
+                    Je comprends que l’urbanisme, le programme et le bilan ne porteront que sur la parcelle {choixU.reference.nom} ; les autres
+                    parcelles ne sont pas comptées. Résultat à valider par un professionnel.
+                  </label>
+                </span>
+              )}
+            </li>
+          </ul>
+          <p className="mzr-visuellement-cache" role="status">{groupePrepare !== null && voieUnite === 'separer' ? `Demande écrite dans la zone de saisie du chat pour ${choixU.groupes[groupePrepare].libelle} : relisez-la puis envoyez-la.` : ''}</p>
+          {groupePrepare !== null && voieUnite === 'separer' && (
+            <p className="mzr-secondaire">La demande de « {choixU.groupes[groupePrepare].libelle} » est écrite dans la zone de saisie du chat : relisez-la puis envoyez-la. Revenez ici pour préparer celle d’un autre groupe.</p>
+          )}
+          {!choixOk && phase === 'choix' && (
+            <p className="mzr-config__alerte" role="note">
+              {voieUnite === 'separer' ? 'Ce devis ne peut pas être validé tant que vous traitez les groupes séparément.'
+                : continuer ? 'Cochez la case pour pouvoir valider la mission sur la parcelle de référence.'
+                : 'Faites ce choix pour pouvoir valider la mission.'}
+            </p>
+          )}
+        </fieldset>
+      )}
+
       <p className="mzr-visuellement-cache" aria-live="polite">{annonce?.textes.join(' ') ?? ''}</p>
 
       <div className="mzr-config__total" aria-live="polite">
@@ -275,6 +359,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
             : <p className="mzr-texte">Maquette rendue en images : {versionChoisie.libelle} (version enregistrée dans l’Atelier 3D ; une version enregistrée plus tard ne sera pas rendue).</p>)}
           {scenarioChoisi && <p className="mzr-texte">Scénario du film : « {scenarioChoisi.titre} » ({scenarioChoisi.dureeS} s). Film final livré en MP4 1080p (la 4K s’y ajoute seulement si la machine de rendu la produit), rendu sur le poste de production : s’il n’est pas livré sous 7 jours, il vous est remboursé.</p>}
           {imagesRequises && vuesImages.length > 0 && <p className="mzr-texte">Images : {vuesImages.length} vue(s) — {(bloc.vuesImages ?? []).filter((v) => vuesImages.includes(v.id)).map((v) => v.libelle).join(', ')}. Rendues en définition finale sur le poste de production (légende « Rendu du projet — non contractuel ») ; seules les vues livrées sont débitées, chaque vue non livrée sous 7 jours vous est remboursée.</p>}
+          {choixU && <p className="mzr-texte">Plusieurs parcelles : vous continuez sur la parcelle de référence {choixU.reference.nom} ; l’urbanisme, le programme et le bilan ne porteront que sur elle, les autres parcelles ne sont pas comptées — à valider par un professionnel.</p>}
           <p className="mzr-secondaire">{devis.regle_remboursement}</p>
           {devis.mentions.length > 0 && <p className="mzr-secondaire">{MENTION_PROFESSIONNEL}</p>}
           {selection.includes('M13') && (

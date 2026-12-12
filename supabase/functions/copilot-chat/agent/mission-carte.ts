@@ -15,7 +15,7 @@
 // =============================================================================
 
 import { grilleUniqueActive, packMission } from '../../_shared/billing/catalogue.ts';
-import type { Bloc, BlocConfigurateurMission, MessageBlocs, ModuleImpossible } from '../../_shared/conversation/blocs.ts';
+import type { Bloc, BlocConfigurateurMission, ChoixUniteMission, MessageBlocs, ModuleImpossible } from '../../_shared/conversation/blocs.ts';
 import {
   PACK_PAR_DEFAUT, blocConfigurateur, devisDeSelection, lireValidation, missionCarteActive, selectionDuPack,
   type ValidationMission,
@@ -146,7 +146,7 @@ export interface ModeReelMissionCarte {
    * MULTI-PARCELLES-1 (interrupteur COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut : absent) : récapitulatif des
    * parcelles quand le terrain en désigne plusieurs, affiché AVANT le configurateur ; null : une seule parcelle ou adresse.
    */
-  recapParcelles?(terrain: string): Promise<{ bloc: Bloc; note: string; donnees?: Record<string, unknown> } | null>;
+  recapParcelles?(terrain: string): Promise<{ bloc: Bloc; note: string; donnees?: Record<string, unknown>; choix?: ChoixUniteMission } | null>;
   /** Phase 2 : rattache la mission de l'utilisateur en attente de réponse (null si aucune). */
   rattacher?(filtre?: { champ?: string; cle?: string }): Promise<{ port: PortFacturationMission; reprise: Record<string, unknown>; executeurs: Executeurs } | null>;
   /**
@@ -221,7 +221,7 @@ export interface DependancesMissionCarte {
    * (`recapParcellesSimulation` : références lues dans le texte, rien n'est lu au cadastre), seulement si
    * `multiParcelles` est vrai (défaut : interrupteur COPILOT_MISSION_MULTI_PARCELLES, éteint → sortie d'avant).
    */
-  recapParcelles?(terrain: string): Promise<{ bloc: Bloc; note: string; donnees?: Record<string, unknown> } | null>;
+  recapParcelles?(terrain: string): Promise<{ bloc: Bloc; note: string; donnees?: Record<string, unknown>; choix?: ChoixUniteMission } | null>;
   multiParcelles?: boolean;
 }
 
@@ -229,7 +229,7 @@ export interface DependancesMissionCarte {
  * MULTI-PARCELLES-2 — récapitulatif d'avant devis en SIMULATION, sans cadastre ni zonage (pur) : il liste les références
  * LUES dans le texte et dit ce qui n'est pas vérifié. null : moins de deux références (configurateur d'avant).
  */
-export function recapParcellesSimulation(terrain: string): { bloc: Bloc; note: string; donnees?: Record<string, unknown> } | null {
+export function recapParcellesSimulation(terrain: string): { bloc: Bloc; note: string; donnees?: Record<string, unknown>; choix?: ChoixUniteMission } | null {
   const refs = lireReferencesCadastrales(terrain);
   if (refs.length < 2) return null;
   const noms = refs.map((r) => (r.forme === 'idu' ? r.idu : `section ${r.section.replace(/^0/, '')} n° ${Number(r.numero)} à ${r.commune}`));
@@ -247,6 +247,14 @@ export function recapParcellesSimulation(terrain: string): { bloc: Bloc; note: s
     note: `Un récapitulatif des ${refs.length} parcelles désignées est affiché AVANT le devis : ne le recopie pas. SIMULATION : ni le cadastre ni le zonage ne sont lus, ne dis rien de la contiguïté, de la surface ou de la zone. `,
     donnees: { parcelles: noms, simulation: true },
   };
+}
+
+/**
+ * MULTI-PARCELLES-UI-2 — pose le choix explicite sur le configurateur quand le récapitulatif en rend un (unité à cheval
+ * sur plusieurs zones, parcelles non contiguës…). Sans choix : le bloc est rendu tel quel (même objet).
+ */
+function avecChoixUnite(bloc: BlocConfigurateurMission, choix: ChoixUniteMission | undefined): BlocConfigurateurMission {
+  return choix ? { ...bloc, choixUnite: choix } : bloc;
 }
 
 /** Durées par défaut du mode réel (fonction Edge : ≈ 150 s d'horloge murale par requête, modèle compris). */
@@ -305,7 +313,7 @@ export async function executerOutilMissionCarte(
           indisponibles: devis.indisponibles, informations: devis.informations, version_grille: devis.version_grille,
         },
         ...(recap?.donnees ? { unite_fonciere: recap.donnees } : {}),
-        mimmoza_blocs: message(recap ? [recap.bloc, bloc] : [bloc], projetId),
+        mimmoza_blocs: message(recap ? [recap.bloc, avecChoixUnite(bloc, recap.choix)] : [bloc], projetId),
       },
     };
   }
@@ -452,7 +460,7 @@ async function executerReel(
           indisponibles: devis.indisponibles, informations: devis.informations, version_grille: devis.version_grille,
         },
         ...(recap?.donnees ? { unite_fonciere: recap.donnees } : {}),
-        mimmoza_blocs: message(recap ? [recap.bloc, bloc] : [bloc], o.projetId),
+        mimmoza_blocs: message(recap ? [recap.bloc, avecChoixUnite(bloc, recap.choix)] : [bloc], o.projetId),
       },
     };
   }

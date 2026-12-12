@@ -28,10 +28,20 @@
 .mzr-config__confirmation { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--mzr-accent); border-radius: var(--mzr-rayon); background: var(--mzr-fond); }
 .mzr-config__confirmation h4:focus-visible { outline: 2px solid var(--mzr-accent); outline-offset: 2px; }
 .mzr-config__recap { margin: 0; padding-left: 18px; font-size: 14px; }
+/* MULTI-PARCELLES-UI-2 — choix explicite d'une mission sur plusieurs parcelles (rendu seulement si le bloc porte `choixUnite`). */
+.mzr-config__choix-unite { padding: 10px 12px; border: 1px solid var(--mzr-orange, #b45309); border-radius: var(--mzr-rayon-petit); background: var(--mpp-orange-doux, #FBF1E2); }
+.mzr-config__choix-motif { margin: 4px 0 0; font-size: 14px; }
+.mzr-config__choix { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+.mzr-config__choix input[type="radio"] { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--mzr-accent); }
+.mzr-config__choix .mzr-config__libelle { font-weight: 600; }
+.mzr-config__reserve { grid-column: 2 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: start; margin-top: 6px; padding: 8px 10px; border-radius: var(--mzr-rayon-petit); background: var(--mzr-surface); font-size: 14px; }
+.mzr-config__reserve label { cursor: pointer; }
+.mzr-config__groupes-unite { grid-column: 2 / -1; list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.mzr-config__groupes-unite li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; font-size: 14px; }
 /* Mobile : prix sous le libellé, boutons pleine largeur, total collé en bas du bloc. */
 @media (max-width: 560px) {
   .mzr-config__module { grid-template-columns: auto minmax(0, 1fr); }
   .mzr-config__prix { grid-column: 2; }
   .mzr-config__total { flex-direction: column; align-items: stretch; }
-  .mzr-config__total .mzr-bouton, .mzr-config__packs .mzr-bouton, .mzr-config__confirmation .mzr-bouton { width: 100%; justify-content: center; }
+  .mzr-config__total .mzr-bouton, .mzr-config__packs .mzr-bouton, .mzr-config__confirmation .mzr-bouton, .mzr-config__groupes-unite .mzr-bouton { width: 100%; justify-content: center; }
 }

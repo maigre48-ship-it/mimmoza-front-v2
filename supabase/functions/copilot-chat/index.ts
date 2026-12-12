@@ -5206,6 +5206,8 @@ async function executeToolLieu(
     // appelés par executeTool (registre, coûts, même identité) ; pré-vol = services branchés sur ce serveur.
     userId: auth?.userId ?? null, admin: getAdmin, executer: executeTool, auth, ctx,
     services: { urbanisme: urbanismeActif((k) => Deno.env.get(k)), risques: Boolean(INTERNAL_FUNCTIONS.risks), dvf: Boolean(INTERNAL_FUNCTIONS.dvf) },
+    // MULTI-PARCELLES-UI-2 : récapitulatif d'avant devis en présentation lisible (sans effet si COPILOT_MISSION_MULTI_PARCELLES est éteint).
+    recapLisible: true,
   }), {
     admin: getAdmin, lire: (k) => Deno.env.get(k),
     conversationId: typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null,
