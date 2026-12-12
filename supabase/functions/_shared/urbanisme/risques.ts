@@ -1,4 +1,5 @@
 // supabase/functions/_shared/urbanisme/risques.ts
+import { couper } from '../texte/client.ts';
 // =============================================================
 // URBA-1 — FICHE « servitudes d'utilité publique et risques » : un sujet par ligne, TOUJOURS présent, avec sa source
 // et ses dates. Module PUR : il lit les sorties des outils existants (get_servitudes, get_risks_georisques,
@@ -216,7 +217,7 @@ export function ficheRisques(e: EntreeRisques): LigneRisque[] {
   if (mentionInond) {
     const l = out.find((x) => x.sujet === 'ppri')!;
     if (l.statut !== 'constate') { l.statut = 'a_verifier'; }
-    l.detail += ` Le règlement lu cite un secteur inondable / PPRI${mentionInond.page ? ` (p. ${mentionInond.page})` : ''} : « ${mentionInond.texte.slice(0, 160)} ».`;
+    l.detail += ` Le règlement lu cite un secteur inondable / PPRI${mentionInond.page ? ` (p. ${mentionInond.page})` : ''} : « ${couper(mentionInond.texte, 160)} ».`;
   }
   // MEP5-CORR (02/12, production, Ascain) : GASPAR date le PPRI au 26/03/1997, le règlement du PLU cite un PPRI approuvé
   // le 06/02/2014. Deux dates différentes = deux versions possibles (révision non saisie ?) : on le DIT, sans trancher.
