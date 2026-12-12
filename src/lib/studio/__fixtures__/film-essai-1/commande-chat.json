@@ -1,0 +1,777 @@
+{
+  "id": "0fe10000-0000-4000-8000-00000000c4a7",
+  "user_id": "0d6f1a2b-0000-4000-8000-000000000001",
+  "conversation_id": "0113d281-835a-43af-9442-da7d4608c0a7",
+  "type": "film",
+  "statut": "en_attente",
+  "fiche": {
+    "version": 1,
+    "charge": {
+      "format": "mimmoza-projet-v2",
+      "version": 2,
+      "projetId": "mzchat-0113d281-835a-43af-9442-da7d4608c0a7",
+      "etudeId": null,
+      "revision": 0,
+      "parentEmpreinte": null,
+      "horodatage": "2026-12-12T09:00:00.000Z",
+      "origine": "mimmoza-front",
+      "session": {
+        "id": "b372705a-211c-4104-bffd-a421dbe568f8",
+        "conversationId": "0113d281-835a-43af-9442-da7d4608c0a7",
+        "retourOrigine": "https://mimmoza.vercel.app",
+        "retourUrl": null
+      },
+      "site": {
+        "communeInsee": "64065",
+        "adresse": "Ascain",
+        "pointAdresse": null,
+        "parcelles": [
+          {
+            "id": "64065000AI0002",
+            "geometrie": {
+              "type": "MultiPolygon",
+              "coordinates": [
+                [
+                  [
+                    [
+                      -1.62138314,
+                      43.34842995
+                    ],
+                    [
+                      -1.62115568,
+                      43.34818375
+                    ],
+                    [
+                      -1.6210962,
+                      43.34811961
+                    ],
+                    [
+                      -1.62105021,
+                      43.34806976
+                    ],
+                    [
+                      -1.62101086,
+                      43.34802719
+                    ],
+                    [
+                      -1.62053462,
+                      43.3475121
+                    ],
+                    [
+                      -1.62057694,
+                      43.34751633
+                    ],
+                    [
+                      -1.62065978,
+                      43.34751468
+                    ],
+                    [
+                      -1.62076856,
+                      43.34749912
+                    ],
+                    [
+                      -1.62082957,
+                      43.34751003
+                    ],
+                    [
+                      -1.62086819,
+                      43.34752045
+                    ],
+                    [
+                      -1.62090609,
+                      43.3475419
+                    ],
+                    [
+                      -1.62093588,
+                      43.34756082
+                    ],
+                    [
+                      -1.62096429,
+                      43.34758096
+                    ],
+                    [
+                      -1.62100377,
+                      43.34761432
+                    ],
+                    [
+                      -1.62104468,
+                      43.3476625
+                    ],
+                    [
+                      -1.62117855,
+                      43.34785502
+                    ],
+                    [
+                      -1.62126076,
+                      43.34795613
+                    ],
+                    [
+                      -1.62130915,
+                      43.34800831
+                    ],
+                    [
+                      -1.62135228,
+                      43.34805171
+                    ],
+                    [
+                      -1.62139705,
+                      43.34809422
+                    ],
+                    [
+                      -1.621418,
+                      43.34812135
+                    ],
+                    [
+                      -1.62146652,
+                      43.34823498
+                    ],
+                    [
+                      -1.62148356,
+                      43.34829967
+                    ],
+                    [
+                      -1.62138438,
+                      43.34842845
+                    ],
+                    [
+                      -1.62138314,
+                      43.34842995
+                    ]
+                  ]
+                ]
+              ]
+            }
+          }
+        ],
+        "relief": null,
+        "reliefOmis": false
+      },
+      "repere": null,
+      "batiments": [],
+      "acces": [],
+      "programme": {
+        "logementsVises": null,
+        "logementsModelises": null,
+        "surfacePlancherM2": null,
+        "brief": "Dossier 3D confirmé avec Mimmo.\nobjectif : Immeuble de logements en R+1, volume d’étude proposé par Mimmo sur la parcelle 64065000AI0002\nlocalisation : Ascain\nprogramme : 12 logements\ndimensions : 10 m x 10,5 m\ncontraintes : Règles PLU appliquées — conformité à vérifier par un professionnel. Volume simple calculé avec les règles PLU lues listées dans le Dossier 3D, complétées par des valeurs par défaut ; implantation et conformité à vérifier.\nhabillage demandé : style contemporain (par défaut) · façade enduit clair (beige) · fenêtres verticales · aucun balcon · sans attique · rez-de-chaussée : logements · fin de journée · toit à deux pans en tuiles · menuiseries anthracite · soubassement en pierre · précisions : « volets battants brun ; cheminée ; garage accolé à gauche »\nbâtiment décrit : maison contemporain, Rez-de-chaussée seul, toit à quatre pans en tuiles, façade enduit clair, fenêtres verticales, menuiseries anthracite, volets battants brun, soubassement en pierre, cheminée, garage accolé à gauche\nhauteur : 2 niveaux × 3 m = 6 m au sommet de la toiture-terrasse (acrotère non compris) pour 7 m max. (PLU Ascain (test) ; lue dans le règlement). Hauteur maximale comptée ACROTÈRE COMPRIS (décision de prudence ; mode de calcul du règlement — égout ou acrotère — non lu) : un acrotère ou des hauteurs d’étage supérieures à 3 m modélisés par le Studio dépasseraient la règle ; hauteur rendue à contrôler.",
+        "commandeArchitecture": "Crée un immeuble R+1 de 10 m sur 10, 5 m, façade en enduit, fenêtres verticales, toiture à quatre pans en tuiles."
+      },
+      "photos": [],
+      "regles": [
+        {
+          "id": "emprise-sol-max",
+          "champ": "emprise_sol.max_pct",
+          "categorie": "emprise",
+          "valeur": 40,
+          "unite": "%",
+          "zone": null,
+          "source": {
+            "documentId": null,
+            "intitule": "PLU Ascain (test) — lue dans le règlement",
+            "article": "UC 9, p. 28",
+            "extrait": "L'emprise au sol des constructions ne doit pas excéder 40 %",
+            "page": null,
+            "date": null
+          },
+          "provenance": "document",
+          "etat": "ordinaire",
+          "validation": {
+            "statut": "non-validee",
+            "par": null,
+            "le": null
+          }
+        },
+        {
+          "id": "hauteur-max",
+          "champ": "hauteur.max_m",
+          "categorie": "hauteur",
+          "valeur": 7,
+          "unite": "m",
+          "zone": null,
+          "source": {
+            "documentId": null,
+            "intitule": "PLU Ascain (test) — lue dans le règlement — hauteur comptée acrotère compris (prudence ; mode de calcul du règlement non lu)",
+            "article": "UC 10, p. 28",
+            "extrait": "UC (zone générale) (7 m) ou UCa (9 m), au choix du constructeur",
+            "page": null,
+            "date": null
+          },
+          "provenance": "document",
+          "etat": "ordinaire",
+          "validation": {
+            "statut": "non-validee",
+            "par": null,
+            "le": null
+          }
+        },
+        {
+          "id": "pleine-terre-min",
+          "champ": "pleine_terre.min_pct",
+          "categorie": "pleine-terre",
+          "valeur": 35,
+          "unite": "%",
+          "zone": null,
+          "source": {
+            "documentId": null,
+            "intitule": "PLU Ascain (test) — lue dans le règlement",
+            "article": "UC 13, p. 32",
+            "extrait": "35 % minimum de l'unité foncière doit être maintenu en pleine terre",
+            "page": null,
+            "date": null
+          },
+          "provenance": "document",
+          "etat": "ordinaire",
+          "validation": {
+            "statut": "non-validee",
+            "par": null,
+            "le": null
+          }
+        },
+        {
+          "id": "recul-separative",
+          "champ": "reculs.separatives.min_m",
+          "categorie": "separative",
+          "valeur": 3,
+          "unite": "m",
+          "zone": null,
+          "source": {
+            "documentId": null,
+            "intitule": "PLU Ascain (test) — lue dans le règlement",
+            "article": "UC 7, p. 27",
+            "extrait": "La distance comptée horizontalement de la construction aux limites",
+            "page": null,
+            "date": null
+          },
+          "provenance": "document",
+          "etat": "ordinaire",
+          "validation": {
+            "statut": "non-validee",
+            "par": null,
+            "le": null
+          }
+        },
+        {
+          "id": "recul-voirie",
+          "champ": "reculs.voirie.min_m",
+          "categorie": "voirie",
+          "valeur": 5,
+          "unite": "m",
+          "zone": null,
+          "source": {
+            "documentId": null,
+            "intitule": "PLU Ascain (test) — lue dans le règlement",
+            "article": "UC 6, p. 26",
+            "extrait": "RD 918 (20 m) ou voies dont la plate-forme ne dépasse pas 10 m (5 m)",
+            "page": null,
+            "date": null
+          },
+          "provenance": "document",
+          "etat": "ordinaire",
+          "validation": {
+            "statut": "non-validee",
+            "par": null,
+            "le": null
+          }
+        }
+      ],
+      "controle": null,
+      "extensionsV1": {
+        "implantation": {
+          "lon": -1.6208107661729585,
+          "lat": 43.34763688808875,
+          "orientationDeg": -123.9,
+          "entryOffsetM": 0
+        },
+        "compositionArchitecture": null,
+        "volumeAiles": null
+      },
+      "omissions": {
+        "validations": false,
+        "liensPhotos": false
+      }
+    },
+    "draft": {
+      "version": 1,
+      "objectif": "Immeuble de logements en R+1, volume d’étude proposé par Mimmo sur la parcelle 64065000AI0002",
+      "localisation": "Ascain",
+      "programme": "12 logements",
+      "dimensions": "10 m x 10,5 m",
+      "style": null,
+      "contraintes": "Règles PLU appliquées — conformité à vérifier par un professionnel. Volume simple calculé avec les règles PLU lues listées dans le Dossier 3D, complétées par des valeurs par défaut ; implantation et conformité à vérifier.",
+      "questions": [],
+      "pieces": []
+    },
+    "titre": "Maison hexagonale avec tourelle et garage — Ascain",
+    "conversation_id": "0113d281-835a-43af-9442-da7d4608c0a7",
+    "origine": "mimmo",
+    "preparation_id": "9b000000-0000-4000-8000-000000000001",
+    "brief_rendu": {
+      "style": "contemporain",
+      "facade": "enduit_clair",
+      "ouvertures": "fenetres_verticales",
+      "balcons": "aucun",
+      "attique": false,
+      "rdc": "logements",
+      "ambiance": "fin_de_journee",
+      "toiture": "deux_pans_tuiles",
+      "teinte": "naturelle",
+      "garde_corps": "metal",
+      "menuiseries": "anthracite",
+      "soubassement": "pierre",
+      "precisions": "volets battants brun ; cheminée ; garage accolé à gauche",
+      "defauts": [
+        "style"
+      ]
+    },
+    "description_batiment": {
+      "v": 1,
+      "origine": "texte",
+      "type": "maison",
+      "forme": null,
+      "niveaux": 1,
+      "style": "contemporain",
+      "toiture": {
+        "forme": "quatre_pans",
+        "couverture": "tuiles"
+      },
+      "facade": {
+        "materiau": "enduit_clair",
+        "teinte": "naturelle",
+        "couleur": "#e8e0d4"
+      },
+      "ouvertures": {
+        "type": "fenetres_verticales",
+        "menuiseries": "anthracite",
+        "volets": "battants",
+        "couleurVolets": "brun"
+      },
+      "balcons": {
+        "type": "aucun",
+        "gardeCorps": "metal"
+      },
+      "attique": false,
+      "rdc": "logements",
+      "soubassement": "pierre",
+      "elements": [
+        {
+          "type": "cheminee",
+          "couleur": null,
+          "cote": null,
+          "precision": null
+        },
+        {
+          "type": "garage_accole",
+          "couleur": null,
+          "cote": "gauche",
+          "precision": null
+        }
+      ],
+      "remarques": "Plan hexagonal régulier pour le corps principal avec toit en pyramide. Tourelle cylindrique R+1 avec toit conique à droite. Garage accolé à gauche avec toit en appentis.",
+      "incertains": []
+    },
+    "modele_batiment": {
+      "v": 1,
+      "empreinte": "mb1-1c39e983",
+      "modele": {
+        "v": 1,
+        "origine": "texte",
+        "nom": "Maison hexagonale avec tourelle et garage",
+        "type": "maison",
+        "style": "contemporain",
+        "styleLibre": null,
+        "matieres": {
+          "murs": {
+            "refStudio": null,
+            "couleur": "#e8e0d4",
+            "famille": "enduit"
+          },
+          "volets": {
+            "refStudio": null,
+            "couleur": "#5c4a35",
+            "famille": "bois"
+          },
+          "toiture": {
+            "refStudio": null,
+            "couleur": "#4a3728",
+            "famille": "tuile"
+          },
+          "menuiseries": {
+            "refStudio": null,
+            "couleur": "#3a3a3a",
+            "famille": "bois"
+          },
+          "soubassement": {
+            "refStudio": "av-pierre-calcaire",
+            "couleur": null,
+            "famille": "pierre"
+          }
+        },
+        "volumes": [
+          {
+            "id": "corps",
+            "nom": "Corps principal hexagonal",
+            "role": "principal",
+            "plan": {
+              "type": "polygone",
+              "points": [
+                [
+                  0,
+                  -6
+                ],
+                [
+                  5.2,
+                  -3
+                ],
+                [
+                  5.2,
+                  3
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  -5.2,
+                  3
+                ],
+                [
+                  -5.2,
+                  -3
+                ]
+              ]
+            },
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "rotation": 0,
+            "altitudeBase": 0,
+            "niveaux": 1,
+            "hauteurEtage": 3,
+            "hauteur": 3,
+            "soubassement": 0.5,
+            "toit": {
+              "forme": "pyramide",
+              "pente": 38,
+              "debord": 0.6,
+              "faitage": "largeur",
+              "basVers": "arriere",
+              "acrotere": 0,
+              "vegetalise": false,
+              "matiere": null
+            },
+            "matieres": {}
+          },
+          {
+            "id": "garage",
+            "nom": "Garage accolé à gauche",
+            "role": "garage",
+            "plan": {
+              "type": "rectangle",
+              "largeur": 6,
+              "profondeur": 7
+            },
+            "position": {
+              "x": -9.2,
+              "y": -0.5
+            },
+            "rotation": 0,
+            "altitudeBase": 0,
+            "niveaux": 1,
+            "hauteurEtage": 2.6,
+            "hauteur": 2.6,
+            "soubassement": 0,
+            "toit": {
+              "forme": "un_pan",
+              "pente": 10,
+              "debord": 0.3,
+              "faitage": "largeur",
+              "basVers": "gauche",
+              "acrotere": 0,
+              "vegetalise": false,
+              "matiere": null
+            },
+            "matieres": {}
+          },
+          {
+            "id": "tourelle",
+            "nom": "Tourelle à droite",
+            "role": "autre",
+            "plan": {
+              "type": "cercle",
+              "rayon": 2
+            },
+            "position": {
+              "x": 7,
+              "y": 0
+            },
+            "rotation": 0,
+            "altitudeBase": 0,
+            "niveaux": 2,
+            "hauteurEtage": 2.8,
+            "hauteur": 5.6,
+            "soubassement": 0.5,
+            "toit": {
+              "forme": "conique",
+              "pente": 55,
+              "debord": 0.3,
+              "faitage": "largeur",
+              "basVers": "arriere",
+              "acrotere": 0,
+              "vegetalise": false,
+              "matiere": null
+            },
+            "matieres": {}
+          }
+        ],
+        "ouvertures": [
+          {
+            "id": "porte-entree",
+            "volume": "corps",
+            "facade": "avant",
+            "niveau": 0,
+            "type": "porte",
+            "largeur": 1.1,
+            "hauteur": 2.1,
+            "allege": 0,
+            "position": 5.2,
+            "nombre": 1,
+            "entraxe": null,
+            "volets": "aucun",
+            "matiere": null
+          },
+          {
+            "id": "fen-corps-gauche-0",
+            "volume": "corps",
+            "facade": "gauche",
+            "niveau": 0,
+            "type": "fenetre",
+            "largeur": 1.2,
+            "hauteur": 1.4,
+            "allege": 0.9,
+            "position": null,
+            "nombre": 1,
+            "entraxe": null,
+            "volets": "battants",
+            "matiere": null
+          },
+          {
+            "id": "fen-corps-droite-0",
+            "volume": "corps",
+            "facade": "droite",
+            "niveau": 0,
+            "type": "fenetre",
+            "largeur": 1.2,
+            "hauteur": 1.4,
+            "allege": 0.9,
+            "position": null,
+            "nombre": 1,
+            "entraxe": null,
+            "volets": "battants",
+            "matiere": null
+          },
+          {
+            "id": "porte-garage",
+            "volume": "garage",
+            "facade": "avant",
+            "niveau": 0,
+            "type": "porte_garage",
+            "largeur": 2.8,
+            "hauteur": 2.1,
+            "allege": 0,
+            "position": null,
+            "nombre": 1,
+            "entraxe": null,
+            "volets": "aucun",
+            "matiere": null
+          },
+          {
+            "id": "fen-garage-av",
+            "volume": "garage",
+            "facade": "avant",
+            "niveau": 0,
+            "type": "fenetre",
+            "largeur": 0.9,
+            "hauteur": 0.9,
+            "allege": 1,
+            "position": 5,
+            "nombre": 1,
+            "entraxe": null,
+            "volets": "aucun",
+            "matiere": null
+          }
+        ],
+        "elements": [
+          {
+            "id": "cheminee",
+            "type": "cheminee",
+            "nom": null,
+            "volume": "corps",
+            "facade": null,
+            "niveau": null,
+            "position": null,
+            "point": {
+              "x": 1.5,
+              "y": 2,
+              "z": 0
+            },
+            "largeur": 0.6,
+            "profondeur": 0.6,
+            "hauteur": 1,
+            "parametres": {},
+            "briques": [],
+            "matiere": null
+          }
+        ],
+        "remarques": "Plan hexagonal régulier pour le corps principal avec toit en pyramide. Tourelle cylindrique R+1 avec toit conique à droite. Garage accolé à gauche avec toit en appentis."
+      },
+      "portee": "projet",
+      "nom": "Maison hexagonale avec tourelle et garage"
+    },
+    "projet_en_vigueur": {
+      "v": 1,
+      "source": "dessin",
+      "empreinte": "mb1-1c39e983",
+      "nom": "Maison hexagonale avec tourelle et garage",
+      "portee": "projet"
+    },
+    "habillage_batiments": {
+      "clauses": [],
+      "balcons": null,
+      "details": {
+        "menuiseries": "av-aluminium-noir",
+        "soubassement": "pierre-claire-contemp"
+      }
+    },
+    "devis_id": "281604ac-01cc-5a5c-a453-c59064d3c540",
+    "scenario_film": {
+      "v": 1,
+      "titre": "Arrivée par la rue au coucher du soleil",
+      "intention": "Un film cinématique qui fait arriver le spectateur par la rue, découvre « Maison hexagonale avec tourelle et garage » dans la lumière dorée du soir, s’approche de l’entrée et entre dans le séjour, puis s’élève au-dessus de la parcelle.",
+      "duree_s": 45,
+      "format": "16:9",
+      "ambiance": "fin_de_journee",
+      "style": "cinematique",
+      "musique": {
+        "ambiance": "elegante"
+      },
+      "voix_off": null,
+      "plans": [
+        {
+          "id": "p1",
+          "prompt": "On arrive par la rue vers « Maison hexagonale avec tourelle et garage », dans la lumière dorée du soir, à hauteur de piéton — travelling avant.",
+          "sujet": "exterieur_rue",
+          "mouvement": "travelling_avant",
+          "duree_s": 8,
+          "texte_ecran": "Maison hexagonale avec tourelle et garage"
+        },
+        {
+          "id": "p2",
+          "prompt": "La façade de « Maison hexagonale avec tourelle et garage » se découvre, dans la lumière dorée du soir, verticales droites — travelling latéral.",
+          "sujet": "facade",
+          "mouvement": "travelling_lateral",
+          "duree_s": 8,
+          "transition": "fondu"
+        },
+        {
+          "id": "p3",
+          "prompt": "Le jardin de « Maison hexagonale avec tourelle et garage », pelouse et plantations, dans la lumière dorée du soir — panoramique.",
+          "sujet": "jardin",
+          "mouvement": "panoramique",
+          "duree_s": 6
+        },
+        {
+          "id": "p4",
+          "prompt": "On s’approche de la porte d’entrée de « Maison hexagonale avec tourelle et garage », dans la lumière dorée du soir — approche de la porte.",
+          "sujet": "entree",
+          "mouvement": "approche_porte",
+          "duree_s": 6
+        },
+        {
+          "id": "p5",
+          "prompt": "Le séjour meublé et ses volumes, dans la lumière dorée du soir — travelling avant.",
+          "sujet": "sejour",
+          "mouvement": "travelling_avant",
+          "duree_s": 7
+        },
+        {
+          "id": "p6",
+          "prompt": "Vue aérienne de « Maison hexagonale avec tourelle et garage » sur sa parcelle, dans la lumière dorée du soir — drone en montée.",
+          "sujet": "aerien",
+          "mouvement": "drone_montee",
+          "duree_s": 10,
+          "transition": "fondu"
+        }
+      ],
+      "empreinte_projet": "mb1-1c39e983"
+    }
+  },
+  "options": {
+    "ambiance": "fin_de_journee",
+    "duree_s": 30,
+    "format": "16:9",
+    "interieurs": true,
+    "musique": true,
+    "scenario": {
+      "v": 1,
+      "titre": "Arrivée par la rue au coucher du soleil",
+      "intention": "Un film cinématique qui fait arriver le spectateur par la rue, découvre « Maison hexagonale avec tourelle et garage » dans la lumière dorée du soir, s’approche de l’entrée et entre dans le séjour, puis s’élève au-dessus de la parcelle.",
+      "duree_s": 45,
+      "format": "16:9",
+      "ambiance": "fin_de_journee",
+      "style": "cinematique",
+      "musique": {
+        "ambiance": "elegante"
+      },
+      "voix_off": null,
+      "plans": [
+        {
+          "id": "p1",
+          "prompt": "On arrive par la rue vers « Maison hexagonale avec tourelle et garage », dans la lumière dorée du soir, à hauteur de piéton — travelling avant.",
+          "sujet": "exterieur_rue",
+          "mouvement": "travelling_avant",
+          "duree_s": 8,
+          "texte_ecran": "Maison hexagonale avec tourelle et garage"
+        },
+        {
+          "id": "p2",
+          "prompt": "La façade de « Maison hexagonale avec tourelle et garage » se découvre, dans la lumière dorée du soir, verticales droites — travelling latéral.",
+          "sujet": "facade",
+          "mouvement": "travelling_lateral",
+          "duree_s": 8,
+          "transition": "fondu"
+        },
+        {
+          "id": "p3",
+          "prompt": "Le jardin de « Maison hexagonale avec tourelle et garage », pelouse et plantations, dans la lumière dorée du soir — panoramique.",
+          "sujet": "jardin",
+          "mouvement": "panoramique",
+          "duree_s": 6
+        },
+        {
+          "id": "p4",
+          "prompt": "On s’approche de la porte d’entrée de « Maison hexagonale avec tourelle et garage », dans la lumière dorée du soir — approche de la porte.",
+          "sujet": "entree",
+          "mouvement": "approche_porte",
+          "duree_s": 6
+        },
+        {
+          "id": "p5",
+          "prompt": "Le séjour meublé et ses volumes, dans la lumière dorée du soir — travelling avant.",
+          "sujet": "sejour",
+          "mouvement": "travelling_avant",
+          "duree_s": 7
+        },
+        {
+          "id": "p6",
+          "prompt": "Vue aérienne de « Maison hexagonale avec tourelle et garage » sur sa parcelle, dans la lumière dorée du soir — drone en montée.",
+          "sujet": "aerien",
+          "mouvement": "drone_montee",
+          "duree_s": 10,
+          "transition": "fondu"
+        }
+      ],
+      "empreinte_projet": "mb1-1c39e983"
+    }
+  }
+}

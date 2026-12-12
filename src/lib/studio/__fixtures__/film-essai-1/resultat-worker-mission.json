@@ -1,0 +1,53 @@
+{
+  "job": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "user_id": "0d6f1a2b-0000-4000-8000-000000000001",
+    "type": "film"
+  },
+  "issue": "termine",
+  "options_lues": {
+    "scenarioSource": "options",
+    "empreinte": "sf1-264b87e1",
+    "dureeS": 60,
+    "format": "16:9",
+    "ambiance": "jour"
+  },
+  "travail": {
+    "statut": "termine",
+    "progression": 100,
+    "etape": "Envoi du film",
+    "erreur": null,
+    "resultat": {
+      "video_path": "0d6f1a2b-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000001/film.mp4",
+      "poster_path": "0d6f1a2b-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000001/poster.jpg",
+      "duree_s": 1,
+      "avertissements": [
+        "Scène fictive (test à blanc sans construction du projet).",
+        "Aucune musique libre de droits n’est disponible pour cette durée sur la machine de rendu : le film est livré sans musique.",
+        "Les intérieurs n’ont pas pu être filmés pour ce projet : le film montre l’extérieur uniquement."
+      ]
+    },
+    "elements_omis": [
+      {
+        "categorie": "voitures",
+        "raison": "aucun asset photoréaliste certifié installé (faux rendu)"
+      },
+      {
+        "categorie": "personnes",
+        "raison": "aucun MetaHuman installé (faux rendu)"
+      }
+    ]
+  },
+  "depots": [
+    {
+      "bucket": "studio-rendus",
+      "chemin": "0d6f1a2b-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000001/film.mp4",
+      "type": "video/mp4"
+    },
+    {
+      "bucket": "studio-rendus",
+      "chemin": "0d6f1a2b-0000-4000-8000-000000000001/00000000-0000-4000-8000-000000000001/poster.jpg",
+      "type": "image/jpeg"
+    }
+  ]
+}

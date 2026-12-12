@@ -1,0 +1,120 @@
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "user_id": "0d6f1a2b-0000-4000-8000-000000000001",
+  "conversation_id": "0113d281-835a-43af-9442-da7d4608c0a7",
+  "type": "film",
+  "statut": "en_attente",
+  "fiche": {
+    "version": 1,
+    "conception": {
+      "conception_id": "00000000-0000-4000-8000-0000000fecc1",
+      "n": 3,
+      "modele_ref": "0d6f1a2b-0000-4000-8000-000000000001/00000000-0000-4000-8000-0000000fecc1/modele-v3.mstudio.json"
+    },
+    "titre": "Essai FILM-MISSION-1",
+    "conversation_id": "0113d281-835a-43af-9442-da7d4608c0a7",
+    "origine": "mission",
+    "cle_mission": "cle-essai-film-1",
+    "scenario_film": {
+      "v": 1,
+      "titre": "Essai FILM-MISSION-1",
+      "intention": "Scénario de test (aucune donnée réelle).",
+      "duree_s": 60,
+      "format": "16:9",
+      "ambiance": "jour",
+      "style": "commercial",
+      "musique": {
+        "ambiance": "douce"
+      },
+      "voix_off": null,
+      "plans": [
+        {
+          "id": "p1",
+          "prompt": "Approche depuis la rue",
+          "sujet": "exterieur_rue",
+          "mouvement": "travelling_avant",
+          "duree_s": 15,
+          "transition": "fondu"
+        },
+        {
+          "id": "p2",
+          "prompt": "Façade principale",
+          "sujet": "facade",
+          "mouvement": "orbite",
+          "duree_s": 15,
+          "transition": "fondu"
+        },
+        {
+          "id": "p3",
+          "prompt": "Vue aérienne",
+          "sujet": "aerien",
+          "mouvement": "drone_montee",
+          "duree_s": 15,
+          "transition": "fondu"
+        },
+        {
+          "id": "p4",
+          "prompt": "Séjour",
+          "sujet": "sejour",
+          "mouvement": "fixe",
+          "duree_s": 15,
+          "transition": "coupe"
+        }
+      ]
+    }
+  },
+  "options": {
+    "duree_s": 60,
+    "ambiance": "jour",
+    "format": "16:9",
+    "interieurs": true,
+    "musique": true,
+    "scenario": {
+      "v": 1,
+      "titre": "Essai FILM-MISSION-1",
+      "intention": "Scénario de test (aucune donnée réelle).",
+      "duree_s": 60,
+      "format": "16:9",
+      "ambiance": "jour",
+      "style": "commercial",
+      "musique": {
+        "ambiance": "douce"
+      },
+      "voix_off": null,
+      "plans": [
+        {
+          "id": "p1",
+          "prompt": "Approche depuis la rue",
+          "sujet": "exterieur_rue",
+          "mouvement": "travelling_avant",
+          "duree_s": 15,
+          "transition": "fondu"
+        },
+        {
+          "id": "p2",
+          "prompt": "Façade principale",
+          "sujet": "facade",
+          "mouvement": "orbite",
+          "duree_s": 15,
+          "transition": "fondu"
+        },
+        {
+          "id": "p3",
+          "prompt": "Vue aérienne",
+          "sujet": "aerien",
+          "mouvement": "drone_montee",
+          "duree_s": 15,
+          "transition": "fondu"
+        },
+        {
+          "id": "p4",
+          "prompt": "Séjour",
+          "sujet": "sejour",
+          "mouvement": "fixe",
+          "duree_s": 15,
+          "transition": "coupe"
+        }
+      ]
+    }
+  }
+}

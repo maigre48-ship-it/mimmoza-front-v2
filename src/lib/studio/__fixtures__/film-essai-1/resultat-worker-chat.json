@@ -1,0 +1,59 @@
+{
+  "job": {
+    "id": "0fe10000-0000-4000-8000-00000000c4a7",
+    "user_id": "0d6f1a2b-0000-4000-8000-000000000001",
+    "type": "film"
+  },
+  "issue": "termine",
+  "options_lues": {
+    "scenarioSource": "options",
+    "empreinte": "sf1-c42bdf77",
+    "dureeS": 30,
+    "format": "16:9",
+    "ambiance": "fin_de_journee"
+  },
+  "travail": {
+    "statut": "termine",
+    "progression": 100,
+    "etape": "Envoi du film",
+    "erreur": null,
+    "resultat": {
+      "video_path": "0d6f1a2b-0000-4000-8000-000000000001/0fe10000-0000-4000-8000-00000000c4a7/film.mp4",
+      "poster_path": "0d6f1a2b-0000-4000-8000-000000000001/0fe10000-0000-4000-8000-00000000c4a7/poster.jpg",
+      "duree_s": 1,
+      "avertissements": [
+        "Le relief du terrain n’était pas disponible : le rendu est calculé sur un terrain supposé plat.",
+        "Bâtiment construit à partir du dessin du chat (volumes, toits, ouvertures, éléments) ; posé sur la 3D préparée du terrain.",
+        "Photoréalisme : un objet sans modèle 3D validé (mobilier, végétation, détail décoratif) peut être omis de l’image ; il est alors signalé.",
+        "Matières sans référence du catalogue (couleur choisie dans le chat) : rendues en couleur unie, sans texture photo.",
+        "Précisions libres : transmises au Studio à titre informatif, non interprétées (aucun brief projet enregistré dans Mimmoza ; enregistrez-le dans la page « Style & tendances » pour qu’elles s’appliquent).",
+        "Façades sans fenêtre dans le dessin : 5 fenêtre(s) ajoutée(s) dans la vue 3D et les rendus (Corps principal hexagonal, Tourelle à droite) — une pièce principale doit avoir du jour ; votre dessin n’est pas modifié ; les plans, l’IFC et le métré les montrent marquées « ajoutée pour l’éclairement » (ajoutez vos fenêtres dans le dessin pour les placer vous-même). Fenêtre(s) du dessin masquée(s) par un volume voisin à moins de 1,5 m (fen-corps-gauche-0 → « Garage accolé à gauche ») : retirée(s) de la vue 3D et des rendus (elles ne donnaient que sur un mur, vitrage noir) ; votre dessin n’est pas modifié (éloignez le volume ou déplacez la fenêtre).",
+        "Scène fictive (test à blanc sans construction du projet).",
+        "Aucune musique libre de droits n’est disponible pour cette durée sur la machine de rendu : le film est livré sans musique.",
+        "Les intérieurs n’ont pas pu être filmés pour ce projet : le film montre l’extérieur uniquement."
+      ]
+    },
+    "elements_omis": [
+      {
+        "categorie": "voitures",
+        "raison": "aucun asset photoréaliste certifié installé (faux rendu)"
+      },
+      {
+        "categorie": "personnes",
+        "raison": "aucun MetaHuman installé (faux rendu)"
+      }
+    ]
+  },
+  "depots": [
+    {
+      "bucket": "studio-rendus",
+      "chemin": "0d6f1a2b-0000-4000-8000-000000000001/0fe10000-0000-4000-8000-00000000c4a7/film.mp4",
+      "type": "video/mp4"
+    },
+    {
+      "bucket": "studio-rendus",
+      "chemin": "0d6f1a2b-0000-4000-8000-000000000001/0fe10000-0000-4000-8000-00000000c4a7/poster.jpg",
+      "type": "image/jpeg"
+    }
+  ]
+}
