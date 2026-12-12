@@ -33,6 +33,11 @@
 //       4. un fichier que l'effaceur refuse pour un PARAMÈTRE-PROPRIÉTÉ (« constructor(private x: T) ») est effacé
 //          quand même, constructeur mis à part : le constructeur est masqué le temps de l'effacement (l'effaceur
 //          garde les positions), puis remis TEL QUEL à sa place. Le contrôle par compilation (3) s'applique.
+//       5. un SAUT DE LIGNE entre deux jetons est retiré quand il ne peut pas compter : juste après « ; », « { »,
+//          « , », « ( » ou « [ » (l'insertion automatique d'un point-virgule n'a jamais lieu là). Jamais dans ni
+//          autour d'un import / export (la CLI lit les imports ligne à ligne), jamais au-delà de 1 000 caractères
+//          par ligne. Contrôles : mêmes jetons, aucun saut de ligne ajouté, mêmes chemins suivis par la CLI, puis
+//          le contrôle par compilation (3).
 //   · les sources ne sont JAMAIS modifiées. La copie est ignorée par git (.gitignore) et par ESLint.
 // supabase/config.toml fait pointer [functions.<f>] entrypoint vers cette copie : il faut donc la
 // (re)générer JUSTE AVANT chaque déploiement de la fonction (commande dans docs/mon-petit-promoteur/TAILLE-1-journal.md).
@@ -272,6 +277,69 @@ export function resserrerScript(chemin, texte) {
   return sortie;
 }
 
+/** ALLÈGEMENT-1 : longueur de ligne au-delà de laquelle le saut de ligne est gardé (lisibilité des traces). */
+export const LIGNE_MAX = 1000;
+const FIN_SANS_ASI = new Set([
+  ts.SyntaxKind.SemicolonToken, ts.SyntaxKind.OpenBraceToken, ts.SyntaxKind.CommaToken,
+  ts.SyntaxKind.OpenParenToken, ts.SyntaxKind.OpenBracketToken,
+]);
+
+/**
+ * ALLÈGEMENT-1 : retire le saut de ligne qui suit « ; », « { », « , », « ( » ou « [ ». Après ces jetons, la
+ * grammaire n'insère jamais de point-virgule automatique et aucune production « restreinte » (return, throw,
+ * break, continue, yield, ++/--, =>) ne s'arrête : le saut de ligne ne porte aucun sens. Gardés : tout saut de
+ * ligne dans ou autour d'une déclaration import / export de premier niveau, avant le mot export / import, et
+ * celui qui ferait dépasser LIGNE_MAX. Contrôle : mêmes jetons, aucun saut de ligne ajouté, aucun retiré ailleurs.
+ */
+export function joindreLignes(chemin, texte) {
+  const { sf, jetons: a } = analyser(chemin, texte);
+  const debuts = new Set();
+  const fins = new Set();
+  const zones = [];
+  for (const st of sf.statements) {
+    if (ts.isImportDeclaration(st) || ts.isExportDeclaration(st) || ts.isExportAssignment(st) || ts.isImportEqualsDeclaration(st)) {
+      zones.push([st.getStart(sf), st.end]);
+      fins.add(st.end);
+    }
+  }
+  const dansZone = (p) => zones.some(([x, y]) => p >= x && p < y);
+  let sortie = "";
+  let fin = 0;
+  let prec = null;
+  let colonne = 0;
+  for (const j of a) {
+    const blanc = texte.slice(fin, j.debut);
+    const t = texte.slice(j.debut, j.fin);
+    const retirable = blanc === "\n" && prec !== null && FIN_SANS_ASI.has(prec.kind)
+      && j.kind !== ts.SyntaxKind.ImportKeyword && j.kind !== ts.SyntaxKind.ExportKeyword && j.kind !== ts.SyntaxKind.EndOfFileToken
+      && !fins.has(prec.fin) && !dansZone(j.debut) && colonne + t.length <= LIGNE_MAX;
+    if (retirable) debuts.add(sortie.length);
+    else sortie += blanc;
+    sortie += t;
+    const dernier = sortie.lastIndexOf("\n");
+    colonne = sortie.length - dernier - 1;
+    fin = j.fin;
+    prec = { kind: j.kind, fin: j.fin };
+  }
+  sortie += texte.slice(fin);
+  // Contrôle : mêmes jetons ; un saut de ligne ne disparaît qu'aux endroits retenus, aucun n'apparaît.
+  const { jetons: b } = analyser(chemin, sortie);
+  if (a.length !== b.length) throw new ControleEchoue(`${chemin} : ${a.length} jetons avant de joindre les lignes, ${b.length} après`);
+  let finA = 0, finB = 0;
+  for (let i = 0; i < a.length; i++) {
+    const ja = a[i], jb = b[i];
+    if (ja.kind !== jb.kind || texte.slice(ja.debut, ja.fin) !== sortie.slice(jb.debut, jb.fin)) {
+      throw new ControleEchoue(`${chemin} : jeton n° ${i} différent après avoir joint les lignes`);
+    }
+    const avant = aSautDeLigne(texte.slice(finA, ja.debut)), apres = aSautDeLigne(sortie.slice(finB, jb.debut));
+    if (avant !== apres && !(avant && !apres && debuts.has(jb.debut) && i > 0 && FIN_SANS_ASI.has(a[i - 1].kind))) {
+      throw new ControleEchoue(`${chemin} : saut de ligne perdu ou ajouté avant le jeton n° ${i}`);
+    }
+    finA = ja.fin; finB = jb.fin;
+  }
+  return sortie;
+}
+
 /** Les chemins que la CLI suivrait dans ce texte (même filtre que taille-fonction.mjs), dans l'ordre. */
 export function cheminsSuivis(texte) {
   const sortie = [];
@@ -319,7 +387,7 @@ export function empreinteJs(chemin, texte) {
 }
 
 /** Bilan de l'allègement, rempli par compacterFichier (manifeste). */
-export const nouveauBilan = () => ({ types_effaces: 0, types_gardes: [], types_effaces_hors_constructeurs: [], resserres: 0, replis: [] });
+export const nouveauBilan = () => ({ types_effaces: 0, types_gardes: [], types_effaces_hors_constructeurs: [], resserres: 0, lignes_jointes: 0, replis: [] });
 
 /** Transforme un fichier selon son extension (les autres sont recopiés tels quels). */
 export function compacterFichier(chemin, contenu, bilan = nouveauBilan()) {
@@ -349,12 +417,19 @@ export function compacterFichier(chemin, contenu, bilan = nouveauBilan()) {
       const r = resserrerScript(chemin, sortie);
       if (cheminsSuivis(r) === cheminsSuivis(sortie)) { sortie = r; resserre = true; }
     }
+    let joint = false;
+    if (resserre) {
+      // ALLÈGEMENT-1 : sauts de ligne sans portée retirés (jamais sans le resserrement, jamais en .tsx / .jsx).
+      const l = joindreLignes(chemin, sortie);
+      if (l !== sortie && cheminsSuivis(l) === cheminsSuivis(sortie)) { sortie = l; joint = true; }
+    }
     if (sortie !== prudent && empreinteJs(chemin, source) !== empreinteJs(chemin, sortie)) {
       bilan.replis.push(chemin);
       return Buffer.from(prudent, "utf8");
     }
     if (efface) bilan.types_effaces++;
     if (resserre) bilan.resserres++;
+    if (joint) bilan.lignes_jointes++;
     return Buffer.from(sortie, "utf8");
   }
   if (chemin.endsWith(".json")) return Buffer.from(compacterJson(chemin, new TextDecoder().decode(contenu)), "utf8");
