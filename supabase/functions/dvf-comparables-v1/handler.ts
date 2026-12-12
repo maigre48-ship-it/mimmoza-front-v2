@@ -1,5 +1,10 @@
 // supabase/functions/dvf-comparables-v1/handler.ts
 // MARCHE-1 : logique de la fonction, SANS `serve` (importable par les tests sous Node / Deno). Point d'entrée : index.ts.
+// VERSION 2.3.0 — MARCHE-TYPE-1 (12/12/2026)
+//   - Entrée facultative `type_projet` ('collectif' | 'individuel') : passée au moteur (typeProjet) → type de référence =
+//     type du projet (stats / comps historiques et élargissement visé), SANS filtre dur (l'autre type reste dans
+//     l'étude, pour l'élargissement par type fait côté copilot-chat). Absente ou autre valeur : comportement inchangé.
+//   - Cache : suffixe « :tp-<type> » seulement quand le type de projet est fourni (clés existantes inchangées).
 // VERSION 2.2.0 — MARCHE-2 (02/12/2026, essai sur DVF réelles)
 //   - Période ancrée sur la dernière date des données (plus sur la date du jour) ; 12 mois de plus lus.
 //   - Neuf : VEFA sans surface bâtie lues par la surface Carrez du lot unique ; appartements et maisons séparés.
@@ -80,6 +85,11 @@ const supabase =
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 type DvfTypeLocal = "Appartement" | "Maison" | "Local" | null;
+type DvfTypeProjet = "collectif" | "individuel" | null;
+/** MARCHE-TYPE-1 : seules deux valeurs agissent sur le moteur ; tout le reste est ignoré (comportement inchangé). */
+export function typeProjetDvf(v: unknown): DvfTypeProjet {
+  return v === "collectif" || v === "individuel" ? v : null;
+}
 type DvfStatus = "ok" | "no_data" | "no_localization" | "error";
 
 interface DvfComp {
@@ -340,8 +350,10 @@ async function fetchDvfLive(params: {
   radiusM: number;
   horizonMonths: number;
   typeLocal: DvfTypeLocal;
+  typeProjet?: DvfTypeProjet;
 }): Promise<{ stats: DvfStats; comps: DvfComp[]; etude: EtudeMarcheDvf }> {
   const { communeCode, refLat, refLon, pointSource, radiusM, horizonMonths, typeLocal } = params;
+  const typeProjet = params.typeProjet ?? null;
   const dvfCode = await resolveDvfCode(communeCode, refLat, refLon);
   const aujourdhui = new Date().toISOString().slice(0, 10);
   const typeBien = typeLocal === "Appartement" || typeLocal === "Maison" ? typeLocal : null;
@@ -353,6 +365,7 @@ async function fetchDvfLive(params: {
     centre: { lat: refLat, lon: refLon },
     centreOrigine: pointSource === "payload" ? "point" : "centre_commune",
     rayonM: radiusM, mois: horizonMonths, aujourdhui, moisDisponibles: 12 * lu.anneesLues.length, typeBien,
+    ...(typeProjet ? { typeProjet } : {}),
     commune: { insee: dvfCode, nom: lu.rows.find((r) => r.nom_commune)?.nom_commune ?? null },
     source: SOURCE_DVF(lu.anneesLues),
   });
@@ -390,11 +403,13 @@ export async function getDvfComparables(input: {
   radius_km?: number;
   horizon_months?: number;
   type_local?: DvfTypeLocal;
+  type_projet?: string | null;
   debug?: boolean;
 }) {
   const radius_km = input.radius_km ?? 2;
   const horizon_months = input.horizon_months ?? 24;
   const type_local = input.type_local ?? null;
+  const type_projet = typeProjetDvf(input.type_projet);
 
   // 1. Résolution : code commune (pour récupérer le bon CSV) + point de référence.
   let lat = numOrNull(input.lat);
@@ -415,6 +430,7 @@ export async function getDvfComparables(input: {
 
   const params = {
     lat, lon, commune_insee: communeCode, radius_km, horizon_months, type_local, point_source: pointSource,
+    ...(type_projet ? { type_projet } : {}),
   };
 
   if (!communeCode || lat == null || lon == null) {
@@ -430,7 +446,7 @@ export async function getDvfComparables(input: {
   // 2. Cache (résultat compact uniquement).
   // MARCHE-1 : préfixe « dvfc2 » — les anciennes entrées (sans étude, doublons non traités) ne sont plus relues.
   // Le point (parcelle) entre dans la clé : deux parcelles d'une même commune n'ont pas le même rayon.
-  const cacheKey = `dvfc3:${communeCode}:${lat.toFixed(4)},${lon.toFixed(4)}:${horizon_months}:${radius_km}:${type_local ?? "all"}`;
+  const cacheKey = `dvfc3:${communeCode}:${lat.toFixed(4)},${lon.toFixed(4)}:${horizon_months}:${radius_km}:${type_local ?? "all"}${type_projet ? `:tp-${type_projet}` : ""}`;
   const cached = await getFromCache(cacheKey);
 
   // 3. Lecture live (ou cache).
@@ -445,7 +461,7 @@ export async function getDvfComparables(input: {
     } else {
       const r = await fetchDvfLive({
         communeCode, refLat: lat, refLon: lon, pointSource,
-        radiusM: Math.round(radius_km * 1000), horizonMonths: horizon_months, typeLocal: type_local,
+        radiusM: Math.round(radius_km * 1000), horizonMonths: horizon_months, typeLocal: type_local, typeProjet: type_projet,
       });
       stats = r.stats;
       comps = r.comps;
