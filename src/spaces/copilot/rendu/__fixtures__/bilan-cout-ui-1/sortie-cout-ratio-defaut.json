@@ -534,17 +534,18 @@
       "mode": "ratio_defaut",
       "base_travaux_eur": 2220000,
       "cout_eur_m2_sdp": 1850,
-      "source": "[H] 1 850 €/m² SDP, défaut du moteur de bilan (promoteur/shared/constructionCostRefs.ts COUT_BATIMENT_REF_EUR_M2_SDP) : moyenne nationale, gamme standard — à remplacer par le barème de la commune, un chiffrage ou votre coût",
+      "source": "[H] 1 850 €/m² SDP, défaut du moteur de bilan Mimmoza : moyenne nationale, gamme standard — à remplacer par le barème de la commune, un chiffrage ou votre coût",
       "coefficient_regional": "Coefficient régional : aucun (×1). Le ratio par défaut de 1 850 €/m² SDP n’est pas ajusté à la commune.",
       "aleas": {
         "pct": 3,
-        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS contingencyPct)"
+        "source": "[H] valeur par défaut du bilan Mimmoza"
       },
       "mention": "Estimation — à valider par un économiste de la construction.",
+      "legende_hypothese": "[H] = hypothèse par défaut de Mimmoza (ce n’est pas une règle officielle) : à remplacer par votre valeur.",
       "phrases": [
-        "Coût des travaux retenu : 2 220 000 € HT hors aléas, soit 1 850 €/m² de SDP. Source : [H] 1 850 €/m² SDP, défaut du moteur de bilan (promoteur/shared/constructionCostRefs.ts COUT_BATIMENT_REF_EUR_M2_SDP) : moyenne nationale, gamme standard — à remplacer par le barème de la commune, un chiffrage ou votre coût.",
+        "Coût des travaux retenu : 2 220 000 € HT hors aléas, soit 1 850 €/m² de SDP. Source : [H] 1 850 €/m² SDP, défaut du moteur de bilan Mimmoza : moyenne nationale, gamme standard — à remplacer par le barème de la commune, un chiffrage ou votre coût.",
         "Coefficient régional : aucun (×1). Le ratio par défaut de 1 850 €/m² SDP n’est pas ajusté à la commune.",
-        "Aléas travaux : 3 % ([H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS contingencyPct)).",
+        "Aléas travaux : 3 % ([H] valeur par défaut du bilan Mimmoza).",
         "Estimation — à valider par un économiste de la construction."
       ]
     }
