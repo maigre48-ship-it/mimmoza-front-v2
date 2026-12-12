@@ -30,6 +30,11 @@ import { lireQuestionRegles } from '@/spaces/promoteur/shared/echangeStudio/conc
 import { useAgentUi } from './agentUi.store';
 import { ObjectifMission, TexteLisible } from './TexteLisible';
 import { scinderObjectif } from '../utils/lisibilite';
+// MISSION-CHAT-1 : suivi par module d'une mission à la carte (interrupteur VITE_MISSION_SUIVI_MODULES, éteint par défaut).
+import { CarteSuiviModules } from './suiviModules/CarteSuiviModules';
+import { suiviModulesActif, suiviModulesAffichable } from './suiviModules/suiviModulesLogique';
+
+const SUIVI_MODULES_ACTIF = suiviModulesActif(import.meta.env as unknown as Record<string, unknown>);
 
 function Barres({ m }: { m: Mission }) {
   const p = progression(m);
@@ -218,6 +223,8 @@ function DetailMission({ id }: { id: string }) {
       </div>
 
       {erreur && <p className="mzag-alerte" role="alert">{erreur}</p>}
+
+      {suiviModulesAffichable(mission, SUIVI_MODULES_ACTIF) && <CarteSuiviModules missionId={mission.id} relecture={mission.maj_le} />}
 
       {peutRepondre(mission) && lireQuestionRegles(mission.question_en_attente) && (
         <FormulaireRegles missionId={mission.id} question={lireQuestionRegles(mission.question_en_attente)!} onRepondu={() => void relire()} />
