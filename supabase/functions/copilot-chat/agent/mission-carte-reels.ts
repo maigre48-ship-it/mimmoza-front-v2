@@ -45,8 +45,9 @@ import {
 import { urbaChiffresActif } from './urbanisme.ts';
 import { blocControleGabarit, chiffresDeDonnees, controlerAvecChiffres, markdownControle } from '../../_shared/urbanisme/raccordementChiffres.ts';
 import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/enveloppe.ts';
-// FAISA-URBA-1 (interrupteur COPILOT_URBA_FICHE_RELECTURE, éteint par défaut).
+// FAISA-URBA-1 (interrupteurs COPILOT_URBA_FICHE_RELECTURE et COPILOT_FAISA_GARDE_EMPRISE, éteints par défaut).
 import { ficheRelecture } from '../../_shared/urbanisme/ficheRelecture.ts';
+import { gardeEmprise, gardeEmpriseActif } from './faisa-garde-emprise.ts';
 import type { Prealable } from '../../_shared/mission-carte/execution.ts';
 // PARCOURS-MISSION-1 (PC-A) : M01 par référence cadastrale (IDU ou « section AI n° 2 à Ascain »), API Carto cadastre.
 import { chercherReseau, inseeDeLaParcelle, lireReferenceCadastrale, resoudreReferenceCadastrale, type Chercher } from '../../_shared/mission-carte/parcelle-cadastrale.ts';
@@ -341,7 +342,7 @@ function m06Declare(c: ContexteExecution, f: Foncier, u: Record<string, unknown>
   };
 }
 
-function m06(plafondSaisi = false, chiffres = false): Executeur {
+function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const u = obj(c.livres.get('M03')?.donnees);
@@ -375,6 +376,8 @@ function m06(plafondSaisi = false, chiffres = false): Executeur {
       ...(empProg !== null ? { emprise_m2: empProg } : {}), ...(nb(u.surface_terrain_m2) !== null ? { surface_terrain_m2: nb(u.surface_terrain_m2)! } : {}),
       surface_plancher_m2: p.sdp_m2,
     }) : null;
+    // FAISA-URBA-1 (F3) : emprise bornée par les seuls reculs (interrupteur COPILOT_FAISA_GARDE_EMPRISE ; éteint : null).
+    const alerteEmprise = garde ? gardeEmprise(u, empProg) : null;
     const md = [
       bati ? '### Programme et faisabilité — terrain bâti — plafond théorique, ne représente pas un projet'
         : plafond ? '### Plafond théorique d’emprise × niveaux — hauteur saisie, ce n’est pas un programme'
@@ -395,6 +398,7 @@ function m06(plafondSaisi = false, chiffres = false): Executeur {
       limites.length ? `\n**Règles qui limitent**\n${limites.map((l) => `- ${l}`).join('\n')}` : '',
       u.enveloppe_statut === 'partielle' && Array.isArray(u.manquants) && (u.manquants as string[]).length
         ? `\n**Enveloppe partielle — non pris en compte** : ${(u.manquants as string[]).join(' ; ')}.` : '',
+      alerteEmprise ? `\n${alerteEmprise.texte}` : '',
       hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${h.source}`).join('\n')}` : '',
       controle ? `\n${markdownControle(controle, 'programme M06')}` : '',
       `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
@@ -410,6 +414,7 @@ function m06(plafondSaisi = false, chiffres = false): Executeur {
         ...(saisi ? { hauteur_saisie: true, niveaux_saisis: saisi.niveaux, hauteur_saisie_m: saisi.hauteur_m, source_sdp: saisi.source } : {}),
         ...(plafond ? { plafond_theorique: true, logements_au_plus: p.logements } : {}),
         ...(lue ? { hauteur_lue: true, niveaux_lus: lue.niveaux, hauteur_lue_m: lue.hauteur_m, source_sdp: lue.source, references_hauteur: [...lue.references] } : {}),
+        ...(alerteEmprise ? { emprise_non_bornee: true, emprise_part_terrain_pct: alerteEmprise.part_terrain_pct, emprise_regles_non_lues: [...alerteEmprise.regles_non_lues] } : {}),
         ...(controle ? { controle_gabarit: { depassements: controle.depassements, non_controles: controle.non_controles, message: controle.message, alertes: controle.alertes.map((a) => ({ champ: a.champ, nature: a.nature, message: a.message })) } } : {}),
       },
     } satisfies ResultatModule;
@@ -529,6 +534,8 @@ export interface OptionsExecuteursReels {
   readonly m06Question?: boolean;
   /** FAISA-URBA-1 (U8) : défaut = interrupteur COPILOT_URBA_FICHE_RELECTURE (éteint). */
   readonly ficheRelecture?: boolean;
+  /** FAISA-URBA-1 (F3) : défaut = interrupteur COPILOT_FAISA_GARDE_EMPRISE (éteint). */
+  readonly gardeEmprise?: boolean;
 }
 
 /** FAISA-URBA-1 — SEULE la valeur exacte « actif » allume la fiche de relecture dans M03. */
@@ -539,7 +546,7 @@ export function ficheRelectureActif(lire: (k: string) => string | undefined = (k
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13() };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13() };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   const tous: Executeurs = { ...executeursDocuments(), ...ext, ...base };
