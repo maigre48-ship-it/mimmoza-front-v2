@@ -49,38 +49,66 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
-// ── Rendu inline : **gras**, *italique*, `code`, [texte](url), ![alt](url) ───
+// ── Rendu inline : **gras**, *italique*, _italique_, `code`, [texte](url), ![alt](url) ───
 // Appliqué APRÈS échappement HTML. On ne réintroduit que des balises maîtrisées.
 // LOT E1-suivi : images et liens sont mis de côté AVANT le gras / l'italique /
 // le code — sinon un « __ » d'un jeton d'URL signée devenait <strong> au milieu
 // de l'adresse — puis réinsérés. Une image n'est affichée que si son URL est
 // celle du stockage du projet (imagesMarkdown.ts) ; sinon c'est un simple lien,
 // et le « ! » ne reste plus seul à l'écran.
+// CHAT-RENDU-1 : le code `…` est mis de côté de la même façon (son contenu n'est plus relu : ni gras ni italique
+// dedans), et l'italique s'écrit aussi _…_ — c'est l'écriture de la mention commune des modules de mission
+// (« _Document indicatif, à valider par un professionnel._ »), qui s'affichait avec ses tirets bas.
 const MARQUE_DEBUT = '\uE000';
 const MARQUE_FIN = '\uE001';
 
-function formaterTexte(escaped: string): string {
+type Reserver = (html: string) => string;
+
+/**
+ * Italique _…_ , volontairement plus strict que le Markdown courant, pour ne jamais toucher un identifiant :
+ *  - le tiret bas ouvrant suit le début du texte, un blanc ou une ponctuation ouvrante — jamais une lettre, un
+ *    chiffre, un tiret bas, ni « / . - = » (`mission_carte_v1`, `a_b`, un chemin, une adresse restent intacts) ;
+ *  - il est suivi d'un caractère visible, le tiret bas fermant est précédé d'un caractère visible ;
+ *  - le tiret bas fermant précède la fin du texte, un blanc ou une ponctuation fermante ;
+ *  - un tiret bas collé à une lettre ou un chiffre qui le suit fait partie du texte (« _voir mission_carte_v1_ ») ;
+ *  - l'italique ne passe pas d'une ligne à l'autre.
+ * Le texte reçu est déjà échappé : les seules balises qu'il contient sont celles posées ici (strong, em, br).
+ */
+const ITALIQUE_TIRET_BAS = /(^|[\s([{«“‘’>—–,;:!?])_(?![\s_])((?:(?!<br>)[^_]|_(?=[\p{L}\p{N}_]))*?)_(?=$|[\s.,;:!?)\]}»”’<&—–])/gu;
+const nombre = (texte: string, motif: RegExp) => (texte.match(motif) ?? []).length;
+
+function formaterTexte(escaped: string, reserver: Reserver): string {
   let s = escaped;
-  // code inline `…`
-  s = s.replace(/`([^`]+)`/g, '<code style="background:#f1f5f9;border-radius:4px;padding:1px 5px;font-size:0.9em;font-family:ui-monospace,Menlo,monospace;">$1</code>');
+  // code inline `…` — mis de côté : rien n'y est mis en forme
+  s = s.replace(/`([^`]+)`/g, (_m, code: string) => reserver(`<code style="background:#f1f5f9;border-radius:4px;padding:1px 5px;font-size:0.9em;font-family:ui-monospace,Menlo,monospace;">${code}</code>`));
   // gras **…** ou __…__
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
   // italique *…* (évite de manger les ** déjà traités)
   s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
+  // italique _…_ (règles ci-dessus) ; refusé si son contenu finit par un blanc ou coupe une balise déjà posée
+  s = s.replace(ITALIQUE_TIRET_BAS, (tout: string, avant: string, contenu: string) => {
+    if (/\s$/.test(contenu)) return tout;
+    if (nombre(contenu, /<strong>/g) !== nombre(contenu, /<\/strong>/g) || nombre(contenu, /<em>/g) !== nombre(contenu, /<\/em>/g)) return tout;
+    return `${avant}<em>${contenu}</em>`;
+  });
   return s;
 }
 
 function renderInline(escaped: string): string {
   const reserves: string[] = [];
-  const reserver = (html: string) => `${MARQUE_DEBUT}${reserves.push(html) - 1}${MARQUE_FIN}`;
+  const reserver: Reserver = (html) => `${MARQUE_DEBUT}${reserves.push(html) - 1}${MARQUE_FIN}`;
   let s = escaped.replace(/[\uE000\uE001]/g, '');
   // images ![alt](url) — avant les liens, dont elles reprennent la syntaxe
   s = s.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, (_m, alt: string, url: string) => reserver(htmlImage(alt, url)));
   // liens [texte](url)
-  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, texte: string, url: string) => reserver(htmlLien(formaterTexte(texte), url)));
-  s = formaterTexte(s);
-  return s.replace(/\uE000(\d+)\uE001/g, (_m, i: string) => reserves[Number(i)] ?? '');
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, texte: string, url: string) => reserver(htmlLien(formaterTexte(texte, reserver), url)));
+  s = formaterTexte(s, reserver);
+  // Réinsertion ; un morceau réservé peut en contenir un autre (code dans le texte d'un lien) : au plus 3 passes.
+  for (let passe = 0; passe < 3 && s.includes(MARQUE_DEBUT); passe++) {
+    s = s.replace(/\uE000(\d+)\uE001/g, (_m, i: string) => reserves[Number(i)] ?? '');
+  }
+  return s;
 }
 
 // ── Détection d'une ligne de tableau Markdown ───────────────────────────────
