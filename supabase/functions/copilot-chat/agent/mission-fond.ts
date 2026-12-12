@@ -53,6 +53,12 @@ import { prealablesImages } from './mission-images.ts';
 // MISSION-FOND-PROJET-1 : `projet_mission` (parcelle, programme, bilan de M13) de la publication de fin de mission.
 import { projetMissionDuRapport, type ProjetMission } from './mission-carte-documents.ts';
 import { lireBatiParcelle } from './mission-carte-saisie.ts';
+// VARIANTE-M07-1 (interrupteur COPILOT_VARIANTE_RETENUE, éteint : rien n'est gardé, exécutant de M07 rendu tel quel) :
+// variante de programme retenue dans la conversation, gardée à la validation du devis et passée à M07.
+// VARIANTE-MISSION-2 (interrupteur dépendant COPILOT_VARIANTE_MISSION, éteint : exécutants rendus tels quels) : la variante
+// gardée devient le programme de TOUTE la mission (M06 plafond + retenu, M13, M17, `projet_mission`, M07).
+import { avecVarianteM07, avecVarianteMission, lireVarianteMission, livresAvecVariante, saisieVarianteMission, varianteMissionActif } from './variante-mission.ts';
+import { varianteRetenueActif } from './variante-retenue.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 
 export { ROUTE_INTERNE_MISSION_FOND, missionAsyncActive };
@@ -94,10 +100,10 @@ export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond
   const appeler = appelerEnMission(d.executer, id);
   const h = d.horloge ?? Date.now;
   return {
-    executeurs: executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau }),
+    executeurs: avecVarianteMission(executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau }), lireVarianteMission(m.point.saisies), d.lire),
     prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire), ...prealablesFilm(d.lire), ...prealablesImages(d.lire) },
     ...(moteurDossierActif(d.lire) || missionFilmActive(d.lire) || missionImagesActive(d.lire) ? { longs: {
-      ...(moteurDossierActif(d.lire) ? { [MODULE_DOSSIER_PROJET]: livrablesM07Filtres(executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }), d.lire, acheteDansDevis(m.point)) } : {}),
+      ...(moteurDossierActif(d.lire) ? { [MODULE_DOSSIER_PROJET]: avecVarianteM07(livrablesM07Filtres(executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }), d.lire, acheteDansDevis(m.point)), lireVarianteMission(m.point.saisies), d.lire) } : {}),
       ...(missionFilmActive(d.lire) ? { [MODULE_FILM]: executeurFilm({ db: d.db, identite: id }) } : {}),
       ...(missionImagesActive(d.lire) ? { [MODULE_IMAGES]: executeurImages({ db: d.db, identite: id }) } : {}),
     } as Partial<Record<CodeModule, ExecuteurLong>> } : {}),
@@ -184,7 +190,9 @@ export async function pontApresTranche(m: MissionDeFond, point: PointMission, po
   const livres = new Map<CodeModule, ResultatModule>();
   for (const c of codes) { const r = point.modules[c]?.resultat; if (port.etat(c)?.statut === 'livre' && r) livres.set(c, r); }
   if (!livres.has('M06')) return [];
-  const sorties = sortiesDepuisLivres(livres);
+  // VARIANTE-M07-1 : même programme que celui que M07 envoie au moteur (variante gardée à la validation ; éteint : `livres`).
+  const variante = varianteRetenueActif(d.lire) ? lireVarianteMission(point.saisies) : null;
+  const sorties = sortiesDepuisLivres(variante ? livresAvecVariante(livres, variante).livres : livres);
   const notes: string[] = [];
   const e = await assurerEtatProjet({ db: d.db, identite: id, sorties, lire: d.lire, horloge: d.horloge ?? Date.now });
   notes.push(e.ok ? `état du projet : projet ${e.pont.projetId}, version ${e.pont.n}` : e.raison);
@@ -218,12 +226,14 @@ export { ENTETE_SECRET_MISSION_FOND };
 export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
   readonly admin: () => ClientMissionCarte; readonly lire: (k: string) => string | undefined; readonly horloge?: () => number;
   readonly conversationId?: string | null; readonly projetId?: string | null;
+  /** VARIANTE-M07-1 : variante retenue dans la conversation À CE TOUR (index.ts ; null ou absente : rien n'est gardé). */
+  readonly varianteRetenue?: unknown;
 }): DependancesMissionCarte {
   const reel = deps.reel;
   if (!reel || !missionAsyncActive(o.lire) || !reel.userId) return deps;
   const h = o.horloge ?? Date.now;
   const userId = reel.userId;
-  const longs = (port: PortFacturationMission, cle: string): Partial<Record<CodeModule, ExecuteurLong>> | undefined => {
+  const longs = (port: PortFacturationMission, cle: string, saisies: Readonly<Record<string, unknown>>): Partial<Record<CodeModule, ExecuteurLong>> | undefined => {
     // FILM-MISSION-1 : M15 ajouté seulement interrupteur allumé ; éteint, la suite est le code d'avant, inchangé.
     // IMAGES-MISSION-1 : M14 ajouté seulement interrupteur allumé ; éteint, `film` est exactement la valeur d'avant.
     const film0 = missionFilmActive(o.lire) ? longFilm(port, cle) : undefined;
@@ -240,7 +250,11 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
     // PARCOURS-INTEGRATION-5B (D-PI5-4) : `recalculer` (SECOND-BILAN-RECALC-1) passe aussi dans l'enveloppe du chat, pour que
     // le second bilan soit recalculé lors d'une reprise faite dans le chat (réponse à la question de M13), comme dans la
     // route planifiée. Seulement COPILOT_SECOND_BILAN_PRIX_M13=actif (la condition de l'exécutant) ; éteint : enveloppe d'avant.
-    return { [MODULE_DOSSIER_PROJET]: { enfiler: (c, k) => vrai().enfiler(c, k), lire: (t) => vrai().lire(t), finaliser: (r, c) => vrai().finaliser(r, c), ...(secondBilanPrixM13Actif(o.lire) ? { recalculer: (r: Parameters<NonNullable<ExecuteurLong['recalculer']>>[0]) => vrai().recalculer?.(r) ?? Promise.resolve(null) } : {}) }, ...(film ?? {}) };
+    const sans: Partial<Record<CodeModule, ExecuteurLong>> = { [MODULE_DOSSIER_PROJET]: { enfiler: (c, k) => vrai().enfiler(c, k), lire: (t) => vrai().lire(t), finaliser: (r, c) => vrai().finaliser(r, c), ...(secondBilanPrixM13Actif(o.lire) ? { recalculer: (r: Parameters<NonNullable<ExecuteurLong['recalculer']>>[0]) => vrai().recalculer?.(r) ?? Promise.resolve(null) } : {}) }, ...(film ?? {}) };
+    // VARIANTE-M07-1 : variante gardée dans les réponses de la mission, passée à M07 (éteint ou absente : `sans`, l'objet d'avant).
+    const m07 = sans[MODULE_DOSSIER_PROJET]!;
+    const m07Variante = avecVarianteM07(m07, lireVarianteMission(saisies), o.lire);
+    return m07Variante === m07 ? sans : { ...sans, [MODULE_DOSSIER_PROJET]: m07Variante };
   };
   /** FILM-MISSION-1 : exécutant long M15 au nom de la mission réservée (identité construite à la première utilisation). */
   const longFilm = (port: PortFacturationMission, cle: string): Partial<Record<CodeModule, ExecuteurLong>> => {
@@ -276,18 +290,30 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
       fond: {
         async lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>) {
           const port = reel.creerPort(v) as PortFacturationSupabase;
-          const l = longs(port, v.missionId);
-          return await lancerMissionDeFond({
-            db: o.admin(), port, validation: v, devis, horloge: h, saisies,
-            construction: { executeurs: reel.executeurs(v), ...(reel.prealables ? { prealables: reel.prealables(v) } : {}), ...(l ? { longs: l } : {}) },
+          // VARIANTE-M07-1 : variante retenue À LA VALIDATION, gardée dans les réponses de la mission (seulement
+          // interrupteur allumé, M07 au devis et exécutant du moteur branché ; sinon `saisies`, le même objet).
+          // VARIANTE-MISSION-2 (COPILOT_VARIANTE_MISSION) : gardée aussi dès que M06 est au devis, même sans M07 (sinon : la ligne d'avant).
+          const gardee = (moteurDossierActif(o.lire) ? saisieVarianteMission(o.varianteRetenue, devis.lignes.map((x) => x.code), o.lire, MODULE_DOSSIER_PROJET) : null)
+            ?? (varianteMissionActif(o.lire) ? saisieVarianteMission(o.varianteRetenue, devis.lignes.map((x) => x.code), o.lire, 'M06') : null);
+          const saisiesMission = gardee ? { ...saisies, ...gardee } : saisies;
+          const l = longs(port, v.missionId, saisiesMission);
+          const issue = await lancerMissionDeFond({
+            db: o.admin(), port, validation: v, devis, horloge: h, saisies: saisiesMission,
+            construction: { executeurs: avecVarianteMission(reel.executeurs(v), gardee ? lireVarianteMission(gardee) : null, o.lire), ...(reel.prealables ? { prealables: reel.prealables(v) } : {}), ...(l ? { longs: l } : {}) },
           });
+          const vg = gardee ? lireVarianteMission(gardee) : null;
+          if (!vg || issue.rapport.statut === 'refusee') return issue;
+          // VARIANTE-MISSION-2 : la variante est le programme de toute la mission (dit au modèle à la place de la ligne « M07 » d'avant).
+          if (varianteMissionActif(o.lire)) return { ...issue, rapport: { ...issue.rapport, journal: [...issue.rapport.journal, `Programme de la mission : la variante ${vg.code} retenue dans la conversation (${vg.programme.nb_logements} logements, ${vg.programme.sdp_cible_m2} m² de SDP, ${vg.programme.shab_cible_m2} m² de SHAB) est gardée pour TOUTE la mission. Si elle correspond au terrain et au plafond calculé par M06, M06 présente le plafond ET ce programme retenu, et le bilan de M13, le dossier banque (M17) et le dossier du service moteur (M07) sont calculés sur le programme retenu ; sinon la raison est dite dans le résultat de M06 et la mission reste sur le programme calculé.${vg.logements_sociaux > 0 ? ` Les ${vg.logements_sociaux} logements sociaux exigés par cette variante ne sont PAS comptés au prix d’un bailleur (aucun prix bailleur connu) : dis-le.` : ''}`] } };
+          // Dit au modèle (journal de la sortie de l'outil) : la maquette de M07 partira de la variante retenue.
+          return { ...issue, rapport: { ...issue.rapport, journal: [...issue.rapport.journal, `M07 : la variante ${vg.code} retenue dans la conversation (${vg.programme.nb_logements} logements, ${vg.programme.sdp_cible_m2} m² de SDP) est gardée pour le dossier du service moteur ; elle sera appliquée si elle correspond au terrain et au programme de la mission (dit dans le résultat de M07). M06 et le bilan de M13 restent sur le programme calculé par la mission.`] } };
         },
         async reprendre(a: { port: PortFacturationMission; executeurs: Executeurs; prealables?: Partial<Record<CodeModule, Prealable>>; saisies: Readonly<Record<string, unknown>>; remplacements?: Partial<Record<CodeModule, ResultatModule>>; cle: string }) {
-          const l = longs(a.port, a.cle);
+          const l = longs(a.port, a.cle, a.saisies);
           return await reprendreMissionDeFond({
             db: o.admin(), port: a.port as PortFacturationSupabase, saisies: a.saisies, horloge: h,
             ...(a.remplacements ? { remplacements: a.remplacements } : {}),
-            construction: { executeurs: a.executeurs, ...(a.prealables ? { prealables: a.prealables } : {}), ...(l ? { longs: l } : {}) },
+            construction: { executeurs: avecVarianteMission(a.executeurs, lireVarianteMission(a.saisies), o.lire), ...(a.prealables ? { prealables: a.prealables } : {}), ...(l ? { longs: l } : {}) },
           });
         },
       },

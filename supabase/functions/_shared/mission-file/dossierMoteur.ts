@@ -141,8 +141,20 @@ export function dateRecalcul(iso: string): string {
   return `${p.day}/${p.month}/${p.year} à ${p.hour}:${p.minute} (heure de Paris)`;
 }
 
+/**
+ * VARIANTE-MISSION-2 — code de la variante quand elle est le programme RETENU de la mission : M06 livré la porte
+ * (`programme_variante.appliquee`, posé par `avecVarianteMission`, interrupteur COPILOT_VARIANTE_MISSION) ET le bilan de
+ * M13 est calculé dessus. null sinon (interrupteur éteint : toujours null → libellés d'avant). Pure.
+ */
+export function varianteDeLaMission(livres: ReadonlyMap<CodeModule, ResultatModule>): string | null {
+  const o = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
+  const g = o(livres.get('M06')?.donnees), pv = o(g.programme_variante);
+  const code = typeof g.variante_retenue === 'string' && /^[A-C]$/.test(g.variante_retenue) ? g.variante_retenue : null;
+  return code && pv.appliquee === true && pv.code === code && o(o(livres.get('M13')?.donnees).programme_retenu).variante === code ? code : null;
+}
+
 /** Blocs du SECOND bilan (DPGF du moteur), avec le bouton « Retenir ce bilan ». Pur. */
-export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true }>, o: { cleMission: string; travailId: string | null; noteVrd: string | null; resume: string | null; hypotheses: readonly string[]; controlesEnEchec: readonly string[]; controleGabarit?: ControleJoint | null; prixVente?: PrixRetenuM13 | null; recalcul?: RecalculSecondBilan | null }): Bloc[] {
+export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true }>, o: { cleMission: string; travailId: string | null; noteVrd: string | null; resume: string | null; hypotheses: readonly string[]; controlesEnEchec: readonly string[]; controleGabarit?: ControleJoint | null; prixVente?: PrixRetenuM13 | null; recalcul?: RecalculSecondBilan | null; /** VARIANTE-MISSION-2 : code de la variante qui est le programme de la mission (absent : libellés d'avant). */ varianteMission?: string | null }): Bloc[] {
   const ref = `mission-carte:${o.cleMission}#M07.second-bilan`;
   const ch = (valeur: number, cle: string, unite: Chiffre['unite'] = 'EUR'): Chiffre => ({ valeur, unite, source: 'calcule', ref: `${ref}.${cle}` });
   const a = b.bilanApres;
@@ -175,7 +187,8 @@ export function blocsSecondBilan(b: Extract<ResultatPontBilan, { applique: true 
     o.recalcul ? `_Recalculé le ${dateRecalcul(o.recalcul.le)}, à la livraison du bilan de M13 : le premier calcul, fait à la livraison de la DPGF, avait été refusé faute de prix de vente. Même DPGF du moteur, aucun nouveau débit._` : '',
     o.resume ? `Dossier projet du moteur : ${o.resume}` : '',
     o.prixVente ? `\n**Prix de vente** (le même que le bilan de M13) : ${o.prixVente.source}.` : '',
-    '\n| | Bilan de M13 (ratio) | DPGF, foncier constant | DPGF, à rebours |\n|---|---|---|---|',
+    // VARIANTE-MISSION-2 : colonne renommée SEULEMENT quand la variante retenue est le programme de la mission.
+    `\n| | ${o.varianteMission ? `Bilan de M13 (ratio, variante ${o.varianteMission})` : 'Bilan de M13 (ratio)'} | DPGF, foncier constant | DPGF, à rebours |\n|---|---|---|---|`,
     `| Base travaux | ${eur(b.avant.baseTravauxEur)} | ${eur(b.aFoncierConstant.baseTravauxEur)} | ${eur(b.apres.baseTravauxEur)} |`,
     `| Coût total | ${eur(b.avant.coutTotalEur)} | ${eur(b.aFoncierConstant.coutTotalEur)} | ${eur(b.apres.coutTotalEur)} |`,
     `| Résultat | ${eur(b.avant.resultatEur)} | ${eur(b.aFoncierConstant.resultatEur)} | ${eur(b.apres.resultatEur)} |`,
@@ -230,6 +243,7 @@ export function executeurDossierProjet(a: {
       cleMission: a.identite.cleMission, travailId: x.travailId, noteVrd: noteVrdExterieursDpgf(r.retour), resume: r.dossier.resume,
       hypotheses: r.dossier.hypotheses, controlesEnEchec: r.dossier.controlesEnEchec, ...(cg ? { controleGabarit: cg } : {}), prixVente: prixM13,
       recalcul: { le, declencheur: 'M13' },
+      ...(varianteDeLaMission(x.livres) ? { varianteMission: varianteDeLaMission(x.livres) } : {}),
     });
     // Le clic « Retenir ce bilan » lit le pont : il retient le second bilan recalculé (jamais automatiquement).
     const pont = await lirePont(a.db, a.identite);
@@ -299,7 +313,7 @@ export function executeurDossierProjet(a: {
           artefacts, donnees: { dossier_projet: dossier, second_bilan: null, second_bilan_refus: b.raisons, ...donneesCg, ...donneesAtelier, ...donneesLivrables },
         } satisfies ResultatModule;
       }
-      const blocs = blocsSecondBilan(b, { cleMission: a.identite.cleMission, travailId: dernierTravail, noteVrd: noteVrdExterieursDpgf(r.retour), resume: r.dossier.resume, hypotheses: r.dossier.hypotheses, controlesEnEchec: r.dossier.controlesEnEchec, ...(cg ? { controleGabarit: cg } : {}), ...(prixM13 ? { prixVente: prixM13 } : {}) });
+      const blocs = blocsSecondBilan(b, { cleMission: a.identite.cleMission, travailId: dernierTravail, noteVrd: noteVrdExterieursDpgf(r.retour), resume: r.dossier.resume, hypotheses: r.dossier.hypotheses, controlesEnEchec: r.dossier.controlesEnEchec, ...(cg ? { controleGabarit: cg } : {}), ...(prixM13 ? { prixVente: prixM13 } : {}), ...(varianteDeLaMission(c.livres) ? { varianteMission: varianteDeLaMission(c.livres) } : {}) });
       if (blocCg) blocs.push(blocCg);
       const pont = await lirePont(a.db, a.identite);
       await ecrirePont(a.db, a.identite, { ...pont, secondBilan: { travailId: dernierTravail, resultatEur: b.apres.resultatEur, chargeFonciereEur: b.apres.chargeFonciereEur, le: new Date(a.horloge()).toISOString() } });

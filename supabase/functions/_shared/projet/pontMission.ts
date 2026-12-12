@@ -151,6 +151,13 @@ export function entreesBilanMission(s: SortiesMission, complement: Partial<Entre
   const source = prixRetenu !== null
     ? (tx(retenu.source, 300) ?? 'prix retenu par le préalable de M13')
     : `médiane DVF des ventes d’appartements neufs (${tx(m?.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(m?.transactionsNeuf) ?? '?'} ventes)`;
+  // VARIANTE-M07-1 : M06 marqué « variante retenue » (posé seulement par `sortiesMissionAvecVariante`, interrupteur
+  // COPILOT_VARIANTE_RETENUE ; jamais présent sinon) → la SHAB vendue et le nombre de logements sont ceux de la variante,
+  // source dite, au lieu du ratio SHAB/SDP et de la surface moyenne par défaut. Absent : appel d'avant, à l'identique.
+  const codeVr = tx(g?.variante_retenue, 4);
+  const vr = codeVr && nb(g?.shab_m2) !== null && nb(g?.shab_m2)! > 0 && nb(g?.logements) !== null && Number.isInteger(nb(g?.logements)) && nb(g?.logements)! > 0
+    ? { shab: nb(g?.shab_m2)!, logements: nb(g?.logements)!, source: tx(obj(g?.logements_trace).source, 300) ?? `variante ${codeVr} retenue par l’utilisateur` } : null;
+  const provPrixBase = (prixRetenu !== null ? (tx(retenu.provenance, 20) ?? 'utilisateur') : 'etude') as 'etude';
   const resolues = entreesDepuisProgramme({
     titre: `Bilan à rebours — parcelle ${idu}`, sdpM2: sdp!, prixVenteEurM2: prix!, foncierEur: null,
     ...(prixRetenu !== null && retenu.base === 'HT' ? { basePrixVente: 'HT' as const } : {}),
@@ -158,6 +165,11 @@ export function entreesBilanMission(s: SortiesMission, complement: Partial<Entre
     provenances: { prixVenteEurM2: (prixRetenu !== null ? (tx(retenu.provenance, 20) ?? 'utilisateur') : 'etude') as 'etude' },
     sources: { prixVenteEurM2: source },
     ...complement,
+    ...(vr ? {
+      shabM2: vr.shab, nombreLogements: vr.logements,
+      provenances: { ...(complement.provenances ?? { prixVenteEurM2: provPrixBase }), shabM2: 'outil' as const, nombreLogements: 'outil' as const },
+      sources: { ...(complement.sources ?? { prixVenteEurM2: source }), shabM2: vr.source, nombreLogements: vr.source },
+    } : {}),
   });
   if (resolues.manques.length) return { ok: false, raisons: resolues.manques.map((x) => `bilan incomplet : ${x}`) };
   return { ok: true, resolues, prix: { valeur: prix!, source } };

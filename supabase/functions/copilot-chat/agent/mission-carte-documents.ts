@@ -50,6 +50,15 @@ export interface ProjetMission {
    * M13 n'est pas livré ou n'en a pas rendu (sortie inchangée).
    */
   readonly bilan?: Readonly<Record<string, unknown>>;
+  /**
+   * VARIANTE-MISSION-2 : présent SEULEMENT quand `programme` est la variante retenue par l'utilisateur (et non le
+   * plafond calculé par M06, gardé ici pour mémoire). Les logements sociaux exigés ne sont pas comptés au prix bailleur.
+   */
+  readonly variante?: {
+    readonly code: string; readonly nom: string | null; readonly source: string | null;
+    readonly logements_sociaux: number; readonly logements_sociaux_au_prix_bailleur: false;
+    readonly plafond: { readonly sdp_m2: number | null; readonly shab_m2: number | null; readonly logements: number | null };
+  };
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -74,11 +83,53 @@ export function programmeDeLaMission(c: Pick<ContexteExecution, 'livres'>): Prog
   const g = obj(c.livres.get('M06')?.donnees);
   const sdp = nb(g.sdp_m2);
   if (sdp === null || sdp <= 0) return null;
+  // VARIANTE-MISSION-2 : programme RETENU (variante) — SHAB et logements de la variante, pas le ratio par défaut.
+  const vr = programmeRetenuDeM06(g);
+  if (vr) {
+    const q = entreesDepuisProgramme({ sdpM2: vr.sdp_m2, shabM2: vr.shab_m2, nombreLogements: vr.logements, foncierEur: null }).programme;
+    return q.logements === vr.logements && q.shab_m2 === vr.shab_m2 && q.sdp_m2 === vr.sdp_m2 ? q : null;
+  }
   const p = entreesDepuisProgramme({ sdpM2: sdp, foncierEur: null }).programme;
   return p.logements === nb(g.logements) && p.shab_m2 === nb(g.shab_m2) ? p : null;
 }
 
 const empreinte = (x: unknown) => fnv1a(jsonCanonique(x));
+
+/** VARIANTE-MISSION-2 — programme RETENU porté par M06 quand la variante de l'utilisateur est celle de la mission. */
+export interface ProgrammeRetenuM06 {
+  readonly code: string; readonly nom: string | null; readonly sdp_m2: number; readonly shab_m2: number; readonly logements: number;
+  readonly logements_sociaux: number; readonly source: string | null; readonly source_logements: string;
+  readonly plafond: { readonly sdp_m2: number | null; readonly shab_m2: number | null; readonly logements: number | null };
+}
+
+/**
+ * Lu dans les données de M06 : non nul SEULEMENT si M06 porte la marque posée par `avecVarianteMission`
+ * (variante-mission.ts, interrupteur COPILOT_VARIANTE_MISSION) — `programme_variante.appliquee === true` ET
+ * `variante_retenue`. Jamais présent sinon : M13, M17 et M18 se comportent alors exactement comme avant. Pure.
+ */
+export function programmeRetenuDeM06(donneesM06: unknown): ProgrammeRetenuM06 | null {
+  const g = obj(donneesM06), pv = obj(g.programme_variante), pl = obj(pv.plafond);
+  const code = tx(g.variante_retenue, 4);
+  const sdp = nb(g.sdp_m2), shab = nb(g.shab_m2), log = nb(g.logements);
+  if (pv.appliquee !== true || !code || pv.code !== code || sdp === null || sdp <= 0 || shab === null || shab <= 0 || log === null || !Number.isInteger(log) || log < 1) return null;
+  const soc = nb(pv.logements_sociaux);
+  return {
+    code, nom: tx(pv.nom, 120), sdp_m2: sdp, shab_m2: shab, logements: log, logements_sociaux: soc !== null && Number.isInteger(soc) && soc > 0 ? soc : 0,
+    source: tx(pv.source, 300), source_logements: tx(obj(g.logements_trace).source, 300) ?? `variante ${code} retenue par l’utilisateur`,
+    plafond: { sdp_m2: nb(pl.sdp_m2), shab_m2: nb(pl.shab_m2), logements: nb(pl.logements) },
+  };
+}
+
+/** Phrase unique sur les logements sociaux d'une variante NON comptés au prix d'un bailleur ('' s'il n'y en a pas). */
+export function mentionSociauxNonComptes(vr: Pick<ProgrammeRetenuM06, 'code' | 'logements_sociaux'>): string {
+  return vr.logements_sociaux > 0
+    ? `Logements sociaux : la variante ${vr.code} en exige ${vr.logements_sociaux}, NON comptés au prix d’un bailleur (aucun prix bailleur connu, aucun inventé) : tous les logements sont comptés au prix du libre, le chiffre d’affaires est surestimé — à corriger avec le prix du bailleur.`
+    : '';
+}
+
+const varianteDuProjet = (vr: ProgrammeRetenuM06): NonNullable<ProjetMission['variante']> => ({
+  code: vr.code, nom: vr.nom, source: vr.source, logements_sociaux: vr.logements_sociaux, logements_sociaux_au_prix_bailleur: false, plafond: vr.plafond,
+});
 
 /** M17 — Dossier de financement assemblé depuis la mission. Exige parcelle, urbanisme, risques, marché, bilan. */
 function m17(): Executeur {
@@ -96,6 +147,13 @@ function m17(): Executeur {
     const b13 = obj(c.livres.get('M13')?.donnees);
     const charge = nb(b13.charge_fonciere_admissible_eur);
     const prixNeuf = nb(marche.prixNeufM2);
+    // VARIANTE-MISSION-2 : le dossier porte le programme RETENU (variante), le plafond de M06 étant rappelé (null : texte d'avant).
+    const vr = programmeRetenuDeM06(c.livres.get('M06')?.donnees);
+    // Le bilan repris doit être celui du MÊME programme : un bilan de M13 calculé sur un autre programme n'est pas assemblé.
+    const p13 = obj(b13.programme_retenu);
+    if (vr && !(p13.variante === vr.code && nb(p13.shab_m2) === vr.shab_m2 && nb(p13.logements) === vr.logements)) {
+      throw new PanneModule(`le bilan de M13 n’a pas été calculé sur le programme retenu (variante ${vr.code}) : aucun dossier avec deux programmes différents`);
+    }
     const lignes: string[][] = [
       ['Parcelle', `\`${p.idu}\`${p.surfaceM2 !== null ? `, ${m2(p.surfaceM2)}` : ''}${p.commune ? `, ${p.commune}` : ''}`, 'M01 — cadastre'],
       ['Urbanisme', `statut ${tx(u.statut_global, 60) ?? 'indicatif'}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}${u.a_completer === true ? ' — aucune règle chiffrée lue, à compléter' : ''}`, 'M03 — synthèse d’urbanisme'],
@@ -107,8 +165,9 @@ function m17(): Executeur {
           ? `${tx(b13.prix_vente_libelle, 120) ?? 'moyenne départementale ECLN'} : ${grouper(nb(b13.prix_vente_eur_m2) ?? 0)} €/m² TTC hors parking (repère départemental, pas une vente autour du terrain)`
           : `${grouper(nb(b13.prix_vente_eur_m2) ?? 0)} €/m² HT, saisi par l’utilisateur`, b13.prix_vente_provenance === 'ecln' ? 'M13 — SDES, enquête ECLN' : 'M13 — saisie de l’utilisateur']]
         : []),
-      ['Programme', `${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, environ ${programme.logements} logements [H]${obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? ` — hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x))` : ''}${obj(c.livres.get('M06')?.donnees).regles_declarees === true ? ` — hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et emprise déclarées par l’utilisateur, non vérifiées (aucune règle chiffrée lue)` : ''}${programmeEmpriseDeclaree(obj(c.livres.get('M06')?.donnees))}`, 'M06 — moteur de bilan'],
-      ['Bilan à rebours', `CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, 'M13 — moteur de bilan'],
+      ...(vr ? [['Programme retenu', `variante ${vr.code}${vr.nom ? ` (« ${vr.nom} »)` : ''} retenue par vous : ${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, ${programme.logements} logements — plafond calculé par M06 : ${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'SDP non calculée'} de SDP${vr.plafond.logements !== null ? `, ${vr.plafond.logements} logements` : ''} (non retenu)`, `M06 — ${vr.source_logements.replace(/\|/g, '/').slice(0, 160)}`]] : []),
+      ...(vr ? [] : [['Programme', `${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, environ ${programme.logements} logements [H]${obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? ` — hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x))` : ''}${obj(c.livres.get('M06')?.donnees).regles_declarees === true ? ` — hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et emprise déclarées par l’utilisateur, non vérifiées (aucune règle chiffrée lue)` : ''}${programmeEmpriseDeclaree(obj(c.livres.get('M06')?.donnees))}`, 'M06 — moteur de bilan']]),
+      ['Bilan à rebours', `${vr ? `sur le programme retenu (variante ${vr.code}) : ` : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, 'M13 — moteur de bilan'],
     ];
     const md = [
       '### Dossier de financement — prêt',
@@ -117,10 +176,11 @@ function m17(): Executeur {
       ...lignes.map((l) => `| ${l.join(' | ')} |`),
       '\n**Pièces à fournir par vous** (le dossier les liste « non renseignées ») :',
       ...PIECES_BANCAIRES_A_FOURNIR.map((x) => `- ${x.replace(/ : non renseignée?s?$/, '')}`),
+      ...(vr && vr.logements_sociaux > 0 ? [`\n**${mentionSociauxNonComptes(vr)}**`] : []),
       '\nTéléchargez le dossier en PDF ou en Word avec le bouton « Dossier banque » sous la réponse (couverture, 12 rubriques, contrôle des totaux).',
       `\n_${MENTION_PROFESSIONNEL}_`,
     ].join('\n');
-    const projet: ProjetMission = { version: 1, parcelle: { idu: p.idu, commune: p.commune, insee: p.insee, surfaceM2: p.surfaceM2 }, adresse: p.adresse, programme, documents: ['dossier_banque'] };
+    const projet: ProjetMission = { version: 1, parcelle: { idu: p.idu, commune: p.commune, insee: p.insee, surfaceM2: p.surfaceM2 }, adresse: p.adresse, programme, documents: ['dossier_banque'], ...(vr ? { variante: varianteDuProjet(vr) } : {}) };
     return {
       blocs: [texte(md, `Dossier de financement prêt (parcelle ${p.idu}).`)],
       artefacts: [`dossier_banque:${p.idu}:${empreinte({ lignes, programme })}`],
@@ -154,7 +214,8 @@ function m18(): Executeur {
       // M06-NIVEAUX-1 : périmètre d'attente signalé par M06 (absent sinon : texte d'avant).
       ...(obj(c.livres.get('M06')?.donnees).perimetre_attente === true ? ['\n**Attention — périmètre d’attente signalé sur la parcelle : constructibilité gelée, à vérifier en mairie.** Le programme de cette brochure est un plafond théorique calculé sans en tenir compte (emprise déclarée par l’utilisateur, non vérifiée) : ne la diffusez pas avant vérification.'] : []),
     ].join('\n');
-    const projet: ProjetMission = { version: 1, parcelle: { idu: p.idu, commune: p.commune, insee: p.insee, surfaceM2: p.surfaceM2 }, adresse: p.adresse, programme, documents: ['brochure'] };
+    const vr = programmeRetenuDeM06(c.livres.get('M06')?.donnees); // VARIANTE-MISSION-2 (null : comme avant)
+    const projet: ProjetMission = { version: 1, parcelle: { idu: p.idu, commune: p.commune, insee: p.insee, surfaceM2: p.surfaceM2 }, adresse: p.adresse, programme, documents: ['brochure'], ...(vr ? { variante: varianteDuProjet(vr) } : {}) };
     return {
       blocs: [texte(md, `Brochure prête (environ ${programme.logements} logements).`)],
       artefacts: [`brochure:${p.idu}:${empreinte({ commune: p.commune, programme })}`],

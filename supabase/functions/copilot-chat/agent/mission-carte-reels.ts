@@ -31,7 +31,7 @@ import { logementsUniqueActif, nombreLogementsUnique, traceLogements } from '../
 import { composantsDeSortie } from './reponse-blocs.ts';
 import { PortFacturationSupabase, lireSoldeJetons, type ClientMissionCarte } from '../../_shared/mission-carte/port-supabase.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
-import { MODULES_DOCUMENTS, executeursDocuments } from './mission-carte-documents.ts';
+import { MODULES_DOCUMENTS, executeursDocuments, mentionSociauxNonComptes, programmeRetenuDeM06 } from './mission-carte-documents.ts';
 // MISSION-EXECUTANTS-1 (interrupteurs COPILOT_MISSION_M08 / _M09 / _M12, éteints par défaut) : livrables du service moteur.
 import { MODULES_LIVRABLES_MOTEUR, livrableMoteurActif, raisonLivrableImpossible } from '../../_shared/mission-file/livrablesMoteur.ts';
 import { executeurM08 } from './mission-m08.ts';
@@ -686,13 +686,18 @@ function m13(): Executeur {
         ? 'aucune vente d’appartement NEUF dans l’étude de marché DVF : le prix de vente n’est pas estimé depuis l’ancien, le bilan n’est pas calculé'
         : 'aucun prix de vente du neuf (étude de marché non commandée) : le bilan n’est pas calculé');
     }
+    // VARIANTE-MISSION-2 (interrupteur COPILOT_VARIANTE_MISSION ; éteint : null, tout ce qui suit est le code d'avant) :
+    // M06 porte le programme RETENU (variante de l'utilisateur) → le bilan est calculé sur SA SHAB vendue et SON nombre
+    // de logements (source dite), pas sur le ratio SHAB/SDP ni la surface moyenne par défaut.
+    const vr = programmeRetenuDeM06(g);
     const entreesProgramme: EntreesProgramme = {
       titre: `Bilan à rebours — ${terrainNomme(c, f, false)}`, sdpM2: sdp, prixVenteEurM2: prix, foncierEur: null,
       ...(retenu?.base === 'HT' ? { basePrixVente: 'HT' as const } : {}),
+      ...(vr ? { shabM2: vr.shab_m2, nombreLogements: vr.logements } : {}),
       taxeAmenagement: { ileDeFrance: estIleDeFrance(f.code_insee) === true },
       // PARCOURS-MISSION-1 : le repère ECLN est une donnée publique tierce (« outil »), ni une étude autour du terrain ni une saisie.
-      provenances: { prixVenteEurM2: retenu?.provenance === 'ecln' ? 'outil' : retenu?.provenance ?? 'etude' },
-      sources: { prixVenteEurM2: retenu ? retenu.source : `médiane DVF des ventes d’appartements neufs (${tx(marche.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(marche.transactionsNeuf) ?? '?'} ventes)` },
+      provenances: { prixVenteEurM2: retenu?.provenance === 'ecln' ? 'outil' : retenu?.provenance ?? 'etude', ...(vr ? { shabM2: 'outil' as const, nombreLogements: 'outil' as const } : {}) },
+      sources: { prixVenteEurM2: retenu ? retenu.source : `médiane DVF des ventes d’appartements neufs (${tx(marche.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(marche.transactionsNeuf) ?? '?'} ventes)`, ...(vr ? { shabM2: vr.source_logements, nombreLogements: vr.source_logements } : {}) },
     };
     const r = entreesDepuisProgramme(entreesProgramme);
     if (r.manques.length) throw new PanneModule(`bilan incomplet : ${r.manques.join(' ; ')}`);
@@ -708,9 +713,15 @@ function m13(): Executeur {
     const ch = (valeur: number, cle: string, unite: Chiffre['unite'] = 'EUR'): Chiffre => ({ valeur, unite, source: 'calcule', ref: `${ref}.${cle}` });
     const taux = arr2((b.resultat_eur / b.ca_ht_eur) * 100);
     const inatteignable = x === 0 && !!inv.motif;
+    // VARIANTE-MISSION-2 : « plafond » contre « retenu », dit dans les avertissements, le texte et les données.
+    const plafondDit = vr ? `${vr.plafond.logements !== null ? `${vr.plafond.logements} logements, ` : ''}${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'SDP non calculée'} de SDP` : '';
+    const avertissementsVariante = vr ? [
+      `Programme du bilan : variante ${vr.code} RETENUE par vous (${r.programme.logements} logements, ${m2(r.programme.sdp_m2)} de SDP, ${m2(r.programme.shab_m2)} de SHAB vendue) — pas le plafond calculé par M06 (${plafondDit}).`,
+      ...(vr.logements_sociaux > 0 ? [mentionSociauxNonComptes(vr)] : []),
+    ] : [];
     const bloc: BlocSyntheseFinanciere = {
       type: 'synthese_financiere',
-      titre: 'Bilan promoteur à rebours (charge foncière admissible)',
+      titre: vr ? `Bilan promoteur à rebours (charge foncière admissible) — programme retenu : variante ${vr.code}` : 'Bilan promoteur à rebours (charge foncière admissible)',
       base: 'HT',
       ca: ch(b.ca_ht_eur, 'ca_ht_eur'), prixRevient: ch(b.cout_total_eur, 'cout_total_eur'), marge: ch(b.resultat_eur, 'resultat_eur'),
       tauxMarge: ch(taux, 'marge_sur_ca_pct', 'PCT'),
@@ -729,6 +740,7 @@ function m13(): Executeur {
             // PARCOURS-MISSION-1 (PC-B, D-1) : repère présenté comme tel, jamais comme un prix observé autour du terrain.
             ? `Prix de vente : ${retenu.libelle ?? 'moyenne départementale ECLN'}, ${String(Math.round(prix))} €/m² TTC hors parking (${retenu.perimetre}, appartements neufs réservés, SDES) — aucune vente de neuf exploitable autour du terrain ; converti en HT par le moteur ; remplacez-le par votre prix au configurateur.`
             : `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB${retenu && retenu.perimetre !== '2 km, 24 mois' ? ` (périmètre élargi : ${retenu.perimetre})` : ''}, tenu pour TTC ([H]) et converti en HT par le moteur.`,
+        ...avertissementsVariante,
         ...(obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? [`Programme calculé avec une hauteur ${MENTION_SAISI} (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x)) : le PLU lu n’en donne pas.`] : []),
         // MISSION-M06-1 : jamais présent interrupteur éteint.
         ...(obj(c.livres.get('M06')?.donnees).regles_declarees === true ? [`Programme calculé avec une hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et une emprise ${MENTION_DECLARE} : aucune règle chiffrée lue par Mimmoza (M03 à compléter).`] : []),
@@ -736,13 +748,22 @@ function m13(): Executeur {
           ? [`Terrain déjà construit — projet confirmé par l’utilisateur : ${String(obj(c.livres.get('M06')?.donnees).projet_libelle ?? 'programme saisi')}, ${m2(sdp)} de SDP.`]
           : obj(c.livres.get('M06')?.donnees).terrain_bati === true ? ['Terrain déjà construit : bilan calculé sur le plafond théorique d’un terrain nu, pas sur un projet.'] : []),
         ...(noteUnite(c, f) ? [noteUnite(c, f)] : []),
-        ...r.avertissements.slice(0, 3),
+        // VARIANTE-MISSION-2 : avec une variante, une réserve du moteur de moins par avertissement ajouté (10 au plus, mention gardée).
+        ...r.avertissements.slice(0, Math.max(1, 3 - avertissementsVariante.length)),
         MENTION_PROFESSIONNEL,
       ].map((a) => a.slice(0, 300)).slice(0, 10),
       resume: inatteignable ? 'Bilan à rebours : marge cible inatteignable même avec un terrain gratuit.' : `Charge foncière admissible ${enEuros(x)} HT (moteur de bilan Mimmoza).`,
     };
     const hyps = r.hypotheses.filter((h) => h.provenance !== 'utilisateur');
     const md = [
+      ...(vr ? [
+        `### Programme du bilan : retenu (variante ${vr.code}), pas le plafond`,
+        `| | Plafond calculé (M06) | Programme retenu (variante ${vr.code}) — base de ce bilan |\n|---|---|---|`,
+        `| Surface de plancher (SDP) | ${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'non calculée'} | ${m2(r.programme.sdp_m2)} |`,
+        `| Surface habitable vendue (SHAB) | ${vr.plafond.shab_m2 !== null ? m2(vr.plafond.shab_m2) : 'non calculée'} | ${m2(r.programme.shab_m2)} |`,
+        `| Logements | ${vr.plafond.logements ?? 'non calculé'} | ${r.programme.logements} |`,
+        `\nLe chiffre d’affaires, les coûts et la charge foncière admissible ci-dessus sont calculés sur le programme RETENU. Aucun bilan n’est calculé sur le plafond dans cette mission.${vr.logements_sociaux > 0 ? `\n\n**${mentionSociauxNonComptes(vr)}**` : ''}\n`,
+      ] : []),
       '### Hypothèses du bilan',
       '| Hypothèse | Valeur | Source |\n|---|---|---|',
       ...hyps.slice(0, 20).map((h) => `| ${h.libelle} | ${String(h.valeur).replace('.', ',')} ${h.unite} | ${h.source.replace(/\|/g, '/').slice(0, 300)} |`),
@@ -758,6 +779,8 @@ function m13(): Executeur {
         // PARCOURS-MISSION-1 : origine du prix de sortie, reprise par le dossier de financement (M17).
         prix_vente_provenance: retenu?.provenance ?? 'etude', prix_vente_eur_m2: prix, prix_vente_base: retenu?.base ?? 'TTC',
         ...(retenu?.provenance === 'ecln' ? { prix_vente_libelle: `${retenu.libelle ?? 'moyenne départementale ECLN'}, ${retenu.perimetre}` } : {}),
+        // VARIANTE-MISSION-2 : programme sur lequel CE bilan est calculé (relu par M17 : même programme exigé) et plafond de M06.
+        ...(vr ? { programme_retenu: { variante: vr.code, sdp_m2: r.programme.sdp_m2, shab_m2: r.programme.shab_m2, logements: r.programme.logements, logements_sociaux: vr.logements_sociaux, logements_sociaux_au_prix_bailleur: false }, programme_plafond: vr.plafond } : {}),
         // PARCOURS-INTEGRATION-8 : bilan programme COMPLET au foncier = charge foncière admissible (même moteur, mêmes
         // entrées), transmis au site par `projet_mission` pour que le « Dossier banque » du chat porte le bilan de la
         // mission (avant : « bilan non renseigné » alors que M13 était livré). Absent si la marge cible est inatteignable
