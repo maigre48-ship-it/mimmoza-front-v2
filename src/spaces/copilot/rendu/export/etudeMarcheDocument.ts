@@ -13,7 +13,10 @@ import {
 } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
 
 // MARCHE-UI-1 : type comparé au projet (selectionType du bloc) ; absent : document identique à avant.
-import { affichageSelection, blocPourAffichage, lignesSelectionDocument, MOTIF_INSUFFISANT } from '../../../../../supabase/functions/_shared/marche/selectionTypeBloc.ts';
+// MARCHE-UI-2 : le prix écrit est celui que la sélection retient (périmètre élargi, autre type), dit comme tel.
+import {
+  affichageSelection, blocPourAffichage, ligneElargieApres, ligneHorsTypeProjet, lignesSelectionDocument, MOTIF_INSUFFISANT, prixRetenus, syntheseAffichee,
+} from '../../../../../supabase/functions/_shared/marche/selectionTypeBloc.ts';
 
 export interface LigneIndicateur { readonly libelle: string; readonly valeur: string; readonly source: string }
 export interface PointDocument { readonly x: number; readonly y: number; readonly prixM2: number; readonly segment: 'ancien' | 'neuf' }
@@ -115,11 +118,20 @@ export function documentDepuisBloc(blocRecu: BlocEtudeMarche, editeLe: string, o
   const bloc = blocPourAffichage(blocRecu);
   const selection = lignesSelectionDocument(bloc);
   const bandeauSelection = affichageSelection(bloc)?.bandeau ?? [];
+  // MARCHE-UI-2 : sans `selectionType`, `retenus` est null et rien ne change ci-dessous.
+  const retenus = prixRetenus(bloc);
+  const rNeuf = retenus?.neuf ?? null;
+  const rAncien = retenus?.ancien ?? null;
   const segs = bloc.segments ?? [];
   // MARCHE-2 : prix principal = type de référence ; les lignes sans typeBien sont des totaux tous types.
   const ref = bloc.typeReference;
   const lib = (t?: string) => (t === 'Appartement' ? 'appartements' : t === 'Maison' ? 'maisons' : '');
   const suffixeRef = ref ? `, ${lib(ref)}` : '';
+  // Ancien retenu sur un périmètre élargi : remplace le prix principal si c'est le type de référence (`ancienElargi`) ;
+  // sinon il a sa propre ligne (`ancienElargiAutre`) et le prix principal, qui porte sur l'autre type, reste.
+  const elargiA = rAncien?.nature === 'perimetre_elargi' ? rAncien : null;
+  const ancienElargi = elargiA && (!ref || ref === elargiA.typeRetenu) ? elargiA : null;
+  const ancienElargiAutre = elargiA && !ancienElargi ? elargiA : null;
   const ancien = segs.find((s) => s.segment === 'ancien' && !!ref && s.typeBien === ref) ?? segs.find((s) => s.segment === 'ancien' && !s.typeBien) ?? null;
   // BANQUE-007 : le neuf du TYPE DE RÉFÉRENCE seulement. AVANT : à défaut de ligne neuf de ce type, la ligne neuf « tous
   // types » était prise (médiane des appartements neufs affichée pour un projet de maisons). Sans type de référence
@@ -132,12 +144,19 @@ export function documentDepuisBloc(blocRecu: BlocEtudeMarche, editeLe: string, o
   const zone = bloc.zone ?? 'zone non précisée';
   const indicateurs: LigneIndicateur[] = [];
   const ajouter = (libelle: string, valeur: string, c?: Chiffre | null) => indicateurs.push({ libelle, valeur, source: sourceDe(bloc, c) });
-  if (bloc.prixM2) ajouter(`Prix ${bloc.prixM2.statistique === 'median' ? 'médian' : 'moyen'} au m² — ancien${suffixeRef}`, eurM2(bloc.prixM2.chiffre), bloc.prixM2.chiffre);
+  // MARCHE-UI-2 : ancien retenu sur un périmètre élargi → sa médiane, marquée ; moyenne et fourchette du périmètre de l'étude non écrites.
+  if (ancienElargi) ajouter(`Prix médian au m² — ancien${ancienElargi.suffixe}`, ancienElargi.mediane ? eurM2(ancienElargi.mediane) : 'non publié', ancienElargi.mediane);
+  else if (bloc.prixM2) ajouter(`Prix ${bloc.prixM2.statistique === 'median' ? 'médian' : 'moyen'} au m² — ancien${suffixeRef}`, eurM2(bloc.prixM2.chiffre), bloc.prixM2.chiffre);
   else ajouter(`Prix médian au m² — ancien${suffixeRef}`, 'non publié (trop peu de ventes)');
-  if (ancien?.moyenne) ajouter(`Prix moyen au m² — ancien${suffixeRef}`, eurM2(ancien.moyenne), ancien.moyenne);
-  if (bloc.fourchette) ajouter(`Fourchette de prix — ancien${suffixeRef}`, fourchetteTexte(bloc.fourchette), bloc.fourchette.bas);
+  if (ancienElargiAutre) ajouter(`Prix médian au m² — ancien${ancienElargiAutre.suffixe}`, ancienElargiAutre.mediane ? eurM2(ancienElargiAutre.mediane) : 'non publié', ancienElargiAutre.mediane);
+  if (rAncien && rAncien.nature === 'autre_type') ajouter(`Prix médian au m² — ancien${rAncien.suffixe}`, rAncien.mediane ? eurM2(rAncien.mediane) : 'non publié', rAncien.mediane);
+  if (!ancienElargi && ancien?.moyenne) ajouter(`Prix moyen au m² — ancien${suffixeRef}`, eurM2(ancien.moyenne), ancien.moyenne);
+  if (!ancienElargi && bloc.fourchette) ajouter(`Fourchette de prix — ancien${suffixeRef}`, fourchetteTexte(bloc.fourchette), bloc.fourchette.bas);
   ajouter('Ventes retenues (neuf et ancien)', bloc.transactions === null ? '—' : grouper(bloc.transactions));
-  if (neuf) {
+  if (rNeuf && rNeuf.nature === 'perimetre_elargi') {
+    // MARCHE-UI-2 : une seule ligne pour le neuf, celle du périmètre élargi retenu (jamais « insuffisant » à côté).
+    ajouter(`Prix médian au m² — neuf (VEFA)${rNeuf.suffixe}`, rNeuf.mediane ? eurM2(rNeuf.mediane) : 'non publié', rNeuf.mediane);
+  } else if (neuf) {
     const insuffisant = !neuf.mediane && neuf.transactions > 0 && neuf.transactions < MIN_VENTES_NEUF;
     ajouter(`Prix médian au m² — neuf (VEFA)${neuf.typeBien ? `, ${lib(neuf.typeBien)}` : ''}`, neuf.mediane
       ? `${eurM2(neuf.mediane)}${indNeuf.indicatif ? ` (indicatif : ${grouper(neuf.transactions)} ventes)` : ''}`
@@ -147,6 +166,8 @@ export function documentDepuisBloc(blocRecu: BlocEtudeMarche, editeLe: string, o
     // Type de référence sans aucune vente neuve (le neuf d'un autre type reste dans le tableau « Neuf et ancien »).
     ajouter(`Prix médian au m² — neuf (VEFA)${ref && neufTotal.transactions > 0 ? `, ${lib(ref)}` : ''}`, 'absent des données — non estimé');
   }
+  // MARCHE-UI-2 : autre type retenu pour le neuf → son prix, sous le nom du type réellement mesuré.
+  if (rNeuf && rNeuf.nature === 'autre_type') ajouter(`Prix médian au m² — neuf (VEFA)${rNeuf.suffixe}`, rNeuf.mediane ? eurM2(rNeuf.mediane) : 'non publié', rNeuf.mediane);
   const prixSortie = options.prixSortie ?? null;
   const ecln = options.ecln ?? null;
   // BANQUE-MARCHE-RACCORD-1 : le repère ECLN n'est transmis que s'il est fourni (sinon arguments identiques à avant).
@@ -171,17 +192,26 @@ export function documentDepuisBloc(blocRecu: BlocEtudeMarche, editeLe: string, o
     indicateurs.push({ libelle: 'Écart du prix de sortie retenu au marché', valeur,
       source: parEcln ? `${ecln!.source} ; prix de sortie : bilan du projet` : `${sourceDe(bloc, null)} ; prix de sortie : bilan du projet` });
   }
-  if (bloc.evolution) ajouter(`Évolution des prix (${bloc.evolution.periode})`, `${bloc.evolution.chiffre.valeur > 0 ? '+' : ''}${grouper(bloc.evolution.chiffre.valeur, 1)} %`, bloc.evolution.chiffre);
+  if (ancienElargi) ajouter('Évolution des prix', 'non calculée sur le périmètre élargi');
+  else if (bloc.evolution) ajouter(`Évolution des prix (${bloc.evolution.periode})`, `${bloc.evolution.chiffre.valeur > 0 ? '+' : ''}${grouper(bloc.evolution.chiffre.valeur, 1)} %`, bloc.evolution.chiffre);
   else ajouter('Évolution des prix', 'non calculée (voir données manquantes)');
 
   const segments = {
     tete: ['Segment', 'Ventes', 'Médiane', 'Moyenne', 'Fourchette', 'Remarque'],
-    lignes: segs.map((s) => [`${LIB_SEGMENT[s.segment]}${s.typeBien ? ` — ${lib(s.typeBien)}` : parType ? ' — tous types' : ''}`, grouper(s.transactions), eurM2(s.mediane), eurM2(s.moyenne), fourchetteTexte(s.fourchette ?? null), s.motif ?? '']),
+    lignes: segs.flatMap((s) => {
+      const horsType = ligneHorsTypeProjet(retenus, s);
+      const elargie = ligneElargieApres(retenus, s, segs);
+      return [
+        [`${LIB_SEGMENT[s.segment]}${s.typeBien ? ` — ${lib(s.typeBien)}` : parType ? ' — tous types' : ''}`, grouper(s.transactions), eurM2(s.mediane), eurM2(s.moyenne), fourchetteTexte(s.fourchette ?? null),
+          horsType ? [s.motif, 'ce n’est pas le type du projet'].filter(Boolean).join(' — ') : s.motif ?? ''],
+        ...(elargie ? [[`${LIB_SEGMENT[s.segment]} — ${lib(elargie.typeRetenu)} — ${elargie.mention}`, elargie.transactions !== null ? grouper(elargie.transactions) : '—', eurM2(elargie.mediane), '—', '—', 'prix retenu (périmètre élargi)']] : []),
+      ];
+    }),
   };
   const typologies = bloc.typologies?.length
     ? { tete: ['Typologie', 'Ventes', 'Part', 'Médiane'], lignes: bloc.typologies.map((t) => [t.libelle, grouper(t.transactions), `${grouper(t.partPct, 1)} %`, t.mediane ? eurM2(t.mediane) : 'moins de 5 ventes']) }
     : null;
-  const serie = bloc.serie && bloc.serie.length
+  const serie = !ancienElargi && bloc.serie && bloc.serie.length
     ? { tete: ['Année', 'Médiane de l’ancien'], lignes: bloc.serie.map((p) => [p.periode, `${grouper(p.valeur)} €/m²`]) }
     : null;
   const comparables = bloc.comparables?.length
@@ -207,10 +237,13 @@ export function documentDepuisBloc(blocRecu: BlocEtudeMarche, editeLe: string, o
     sousTitre: `Édition du ${dateFr(editeLe)} · Données DVF jusqu’au ${dateFr(s[0]?.date ?? null)}`,
     perimetre: bloc.perimetre ?? null,
     confiance: `Confiance ${LIB_CONFIANCE[bloc.confiance]}`,
-    synthese: bloc.synthese ?? null,
+    synthese: syntheseAffichee(bloc, retenus) ?? null,
     indicateurs, segments, typologies, serie, comparables, carte,
     avertissements: [...(bloc.avertissements ?? []), ...bandeauSelection, ...(ecart ? [ecart.texte, ...ecart.limites] : [])],
-    manques: [...(bloc.manques ?? []), ...(ref && !neufType && neufTotal && neufTotal.transactions > 0 ? [indNeuf.texte] : [])],
+    manques: [...(retenus?.noteManques && (bloc.manques ?? []).length ? [retenus.noteManques] : []), ...(bloc.manques ?? []), 
+      // MARCHE-UI-2 : l'autre type RETENU pour le neuf est écrit par sa propre ligne d'indicateur ; la phrase « autre type
+      // de bien, non retenu comme référence » ne s'écrit donc pas à côté.
+      ...(ref && !neufType && neufTotal && neufTotal.transactions > 0 && rNeuf?.nature !== 'autre_type' ? [indNeuf.texte] : [])],
     sources: [...s.map((x) => [x.nom, x.licence ? `licence ${x.licence}` : null, x.millesimes?.length ? `millésimes ${x.millesimes.join(', ')}` : null,
       x.date ? `données jusqu’au ${dateFr(x.date)}` : 'date non précisée', x.ref ? `référence ${x.ref}` : null].filter(Boolean).join(' — ')),
       ...(parEcln ? [ecln!.source] : [])],

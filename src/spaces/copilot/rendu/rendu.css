@@ -227,6 +227,8 @@
 .mzr-selection-type__lignes { margin: 2px 0 0; padding: 0; list-style: none; font-size: var(--mpp-taille-secondaire, 13px); color: var(--mzr-texte-2); }
 .mzr-selection-type__insuffisant { font-style: italic; }
 .mzr-selection-type__bandeau { margin: 6px 0 0; padding: 5px 10px 5px 24px; border-left: 2px solid var(--mzr-texte-2); background: color-mix(in srgb, var(--mzr-texte-2) 7%, transparent); font-size: 12.5px; color: var(--mzr-texte-2); }
+/* MARCHE-UI-2 : ligne du tableau « Neuf et ancien » portant le prix retenu sur un périmètre élargi. */
+.mzr-ligne-elargie { background: color-mix(in srgb, var(--mzr-texte-2) 7%, transparent); }
 .mzr-volets { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; }
 .mzr-barre { display: inline-block; height: 8px; max-width: 80px; margin-right: 6px; border-radius: 2px; background: var(--mzr-accent); vertical-align: middle; }
 .mzr-carte { margin: 6px 0; max-width: 360px; }
