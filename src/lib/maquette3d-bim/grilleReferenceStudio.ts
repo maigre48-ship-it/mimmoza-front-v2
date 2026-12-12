@@ -2,7 +2,7 @@
 // =============================================================================
 // COPIE GÉNÉRÉE (ne pas modifier à la main) de la grille de référence Mimmoza du Studio :
 //   mimmozia-studio/src/core/bim/prix/bibliotheque.ts (OUVRAGES, sourceRecoupee, SOURCE_GRILLE) + prix/sources.ts,
-//   version grille-mimmoza-2026-08-v2, valeur 2026-08, commit Studio 345026ef — 154 ouvrages.
+//   version grille-mimmoza-2026-09-v3, valeur 2026-09, commit Studio e35724c1 — 154 ouvrages.
 // C'est la MÊME grille que celle que le Studio publie au site (`mimmoza.bim.grille-prix.v1.*`, lue par
 // src/lib/bim/prixUtilisateurBim.ts → lireGrillePubliee) : elle sert de barème quand rien n'a été publié.
 // Prix € HT fourni-posé, France métropolitaine, HORS coefficient régional ; chaque prix garde sa source.
@@ -11,9 +11,9 @@
 
 import type { CodeLot, Unite } from "../bim/contratChiffrage";
 
-export const GRILLE_STUDIO_VERSION = "grille-mimmoza-2026-08-v2";
-export const GRILLE_STUDIO_DATE_VALEUR = "2026-08";
-export const GRILLE_STUDIO_MENTION = "grille de référence Mimmoza, adossée à des sources publiques (Insee, SDES, Banque des Territoires, DRIEAT Île-de-France, USH, CGDD, rapport Rivaton, ADEME, ADETEC), valeur 2026-08 — à confronter aux prix de vos entreprises";
+export const GRILLE_STUDIO_VERSION = "grille-mimmoza-2026-09-v3";
+export const GRILLE_STUDIO_DATE_VALEUR = "2026-09";
+export const GRILLE_STUDIO_MENTION = "grille de référence Mimmoza, adossée à des sources publiques (Insee, SDES, Banque des Territoires, DRIEAT Île-de-France, USH, CGDD, rapport Rivaton, ADEME, ADETEC), valeur 2026-09 — à confronter aux prix de vos entreprises";
 
 export interface PrixBareme {
   readonly ouvrage: string;
@@ -26,10 +26,10 @@ export interface PrixBareme {
 }
 
 const SOURCES: readonly string[] = [
-  "grille de référence Mimmoza, adossée à des sources publiques (Insee, SDES, Banque des Territoires, DRIEAT Île-de-France, USH, CGDD, rapport Rivaton, ADEME, ADETEC), valeur 2026-08 — à confronter aux prix de vos entreprises ; prix unitaire : estimation recoupée avec DRIEAT Île-de-France — même étude, fiche Romainville (93) : 76 logements collectifs (2013-04-15) ; DRIEAT Île-de-France — Étude « coût de la construction bois en Île-de-France », fiche Fosses (95) : 31 logements sociaux BBC (2013-04-15) — ni prix officiel ni prix mesuré, France métropolitaine hors coefficient régional",
-  "grille de référence Mimmoza, adossée à des sources publiques (Insee, SDES, Banque des Territoires, DRIEAT Île-de-France, USH, CGDD, rapport Rivaton, ADEME, ADETEC), valeur 2026-08 — à confronter aux prix de vos entreprises ; prix unitaire : estimation d’économiste sans source publique directe (le lot est recoupé en part du total avec des opérations réelles publiées) — ni prix officiel ni prix mesuré, France métropolitaine hors coefficient régional",
-  "grille de référence Mimmoza, adossée à des sources publiques (Insee, SDES, Banque des Territoires, DRIEAT Île-de-France, USH, CGDD, rapport Rivaton, ADEME, ADETEC), valeur 2026-08 — à confronter aux prix de vos entreprises ; prix unitaire : estimation recoupée avec DRIEAT Île-de-France — Étude « coût de la construction bois en Île-de-France », fiche Fosses (95) : 31 logements sociaux BBC (2013-04-15) ; DRIEAT Île-de-France — même étude, fiche Romainville (93) : 76 logements collectifs (2013-04-15) ; Insee — Informations Rapides n° 248 : index Bâtiment, Travaux publics et divers de la construction, août 2026 (2026-10-15) — ni prix officiel ni prix mesuré, France métropolitaine hors coefficient régional",
-  "grille de référence Mimmoza, adossée à des sources publiques (Insee, SDES, Banque des Territoires, DRIEAT Île-de-France, USH, CGDD, rapport Rivaton, ADEME, ADETEC), valeur 2026-08 — à confronter aux prix de vos entreprises ; prix unitaire : estimation recoupée avec DRIEAT Île-de-France — Étude « coût de la construction bois en Île-de-France », fiche Fosses (95) : 31 logements sociaux BBC (2013-04-15) ; Robin Rivaton — Rapport sur l’évaluation de la réglementation environnementale 2020 (2025-07) ; Insee — Informations Rapides n° 248 : index Bâtiment, Travaux publics et divers de la construction, août 2026 (2026-10-15) — ni prix officiel ni prix mesuré, France métropolitaine hors coefficient régional",
+  "grille de référence Mimmoza, adossée à des sources publiques (Insee, SDES, Banque des Territoires, DRIEAT Île-de-France, USH, CGDD, rapport Rivaton, ADEME, ADETEC), valeur 2026-09 — à confronter aux prix de vos entreprises ; prix unitaire : estimation recoupée avec DRIEAT Île-de-France — même étude, fiche Romainville (93) : 76 logements collectifs (2013-04-15) ; DRIEAT Île-de-France — Étude « coût de la construction bois en Île-de-France », fiche Fosses (95) : 31 logements sociaux BBC (2013-04-15) — ni prix officiel ni prix mesuré, France métropolitaine hors coefficient régional",
+  "grille de référence Mimmoza, adossée à des sources publiques (Insee, SDES, Banque des Territoires, DRIEAT Île-de-France, USH, CGDD, rapport Rivaton, ADEME, ADETEC), valeur 2026-09 — à confronter aux prix de vos entreprises ; prix unitaire : estimation d’économiste sans source publique directe (le lot est recoupé en part du total avec des opérations réelles publiées) — ni prix officiel ni prix mesuré, France métropolitaine hors coefficient régional",
+  "grille de référence Mimmoza, adossée à des sources publiques (Insee, SDES, Banque des Territoires, DRIEAT Île-de-France, USH, CGDD, rapport Rivaton, ADEME, ADETEC), valeur 2026-09 — à confronter aux prix de vos entreprises ; prix unitaire : estimation recoupée avec DRIEAT Île-de-France — Étude « coût de la construction bois en Île-de-France », fiche Fosses (95) : 31 logements sociaux BBC (2013-04-15) ; DRIEAT Île-de-France — même étude, fiche Romainville (93) : 76 logements collectifs (2013-04-15) ; Insee — Informations Rapides n° 248 : index Bâtiment, Travaux publics et divers de la construction, août 2026 (2026-10-15) — ni prix officiel ni prix mesuré, France métropolitaine hors coefficient régional",
+  "grille de référence Mimmoza, adossée à des sources publiques (Insee, SDES, Banque des Territoires, DRIEAT Île-de-France, USH, CGDD, rapport Rivaton, ADEME, ADETEC), valeur 2026-09 — à confronter aux prix de vos entreprises ; prix unitaire : estimation recoupée avec DRIEAT Île-de-France — Étude « coût de la construction bois en Île-de-France », fiche Fosses (95) : 31 logements sociaux BBC (2013-04-15) ; Robin Rivaton — Rapport sur l’évaluation de la réglementation environnementale 2020 (2025-07) ; Insee — Informations Rapides n° 248 : index Bâtiment, Travaux publics et divers de la construction, août 2026 (2026-10-15) — ni prix officiel ni prix mesuré, France métropolitaine hors coefficient régional",
 ];
 
 type Brut = readonly [string, CodeLot, string, Unite, number, number, number, number];
