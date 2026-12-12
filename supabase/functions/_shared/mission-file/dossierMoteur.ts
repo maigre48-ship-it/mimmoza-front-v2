@@ -32,6 +32,8 @@ import { missionM07Active } from '../billing/grille-m07.ts';
 import type { ComplementRecalcule, EtatTravail, ExecuteurLong } from './tranche.ts';
 // PONT-M07-ATELIER-1 (interrupteur COPILOT_M07_VERSION_ATELIER, éteint : rien n'est lu ni écrit) : version de l'Atelier 3D.
 import { m07VersionAtelierActive, versionAtelierDeM07, type ClientAtelier } from './pontAtelier.ts';
+// MISSION-EXECUTANTS-1 (interrupteurs COPILOT_MISSION_M08 / _M09 / _M12, éteints : {}) : fichiers du moteur gardés pour M08, M09, M12.
+import { donneesLivrablesMoteur } from './livrablesMoteur.ts';
 
 export const INTERRUPTEUR_MOTEUR_DOSSIER = 'COPILOT_MISSION_MOTEUR_DOSSIER';
 export const MODULE_DOSSIER_PROJET = 'M07' as const;
@@ -289,10 +291,12 @@ export function executeurDossierProjet(a: {
       // PONT-M07-ATELIER-1 : maquette du moteur → version de l'Atelier 3D (origine « generation »), une fois par mission.
       // Éteint, ou résultat sans projet Studio (contrat v1) : {} — résultat de M07 identique.
       const donneesAtelier = m07VersionAtelierActive(a.lire) ? await versionAtelierDeM07({ db: a.db as ClientAtelier, identite: a.identite, sorties, resultat }) : {};
+      // MISSION-EXECUTANTS-1 : plans, IFC et DPGF déclarés par le moteur, lus sans confiance ({} interrupteurs éteints).
+      const donneesLivrables = donneesLivrablesMoteur(a.lire, resultat, { travailId: dernierTravail, userId: a.identite.userId });
       if (!b.applique) {
         return {
           blocs: [{ type: 'texte', markdown: `### Dossier projet du moteur\n${r.dossier.resume ?? 'Maquette, plans, IFC et DPGF produits par le service moteur.'}\n\n**Second bilan non calculé** : ${b.raisons.join(' ; ')}. Le bilan de M13 reste le bilan de la mission.${cg ? `\n\n${markdownControle(cg.controle, cg.objet)}` : ''}`, resume: 'Dossier projet du moteur ; second bilan non calculé.' }, ...(blocCg ? [blocCg] : [])],
-          artefacts, donnees: { dossier_projet: dossier, second_bilan: null, second_bilan_refus: b.raisons, ...donneesCg, ...donneesAtelier },
+          artefacts, donnees: { dossier_projet: dossier, second_bilan: null, second_bilan_refus: b.raisons, ...donneesCg, ...donneesAtelier, ...donneesLivrables },
         } satisfies ResultatModule;
       }
       const blocs = blocsSecondBilan(b, { cleMission: a.identite.cleMission, travailId: dernierTravail, noteVrd: noteVrdExterieursDpgf(r.retour), resume: r.dossier.resume, hypotheses: r.dossier.hypotheses, controlesEnEchec: r.dossier.controlesEnEchec, ...(cg ? { controleGabarit: cg } : {}), ...(prixM13 ? { prixVente: prixM13 } : {}) });
@@ -309,6 +313,7 @@ export function executeurDossierProjet(a: {
           },
           ...donneesCg,
           ...donneesAtelier,
+          ...donneesLivrables,
         },
       } satisfies ResultatModule;
     },

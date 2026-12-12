@@ -23,6 +23,8 @@ import { grilleActive, jetonsDepuisEur, prixModuleHT, type CodeModule, type Gril
 import type { Bloc, BlocSyntheseFinanciere, PosteCout } from '../conversation/blocs.ts';
 import type { ResultatModule } from '../mission-carte/execution.ts';
 import type { ExecuteurLong } from './tranche.ts';
+// MISSION-EXECUTANTS-1 : la clé `livrables_moteur` (absente interrupteurs éteints) est remise après le filtrage, réduite aux achats.
+import { remettreLivrablesMoteur } from './livrablesMoteur.ts';
 
 export const INTERRUPTEUR_M07_LIVRABLES_ACHETES = 'COPILOT_M07_LIVRABLES_ACHETES';
 /** Seule la valeur exacte « actif » allume le filtrage. */
@@ -289,7 +291,7 @@ export function filtrerComplementM07<C>(c: C, a: AchatsM07): C {
  */
 export function livrablesM07Filtres(ex: ExecuteurLong, lire: (k: string) => string | undefined, achete: (c: CodeModule) => boolean): ExecuteurLong {
   if (!m07LivrablesAchetesActif(lire)) return ex;
-  const out: ExecuteurLong = { ...ex, finaliser: async (r, c) => filtrerResultatM07(await ex.finaliser(r, c), achatsM07(achete)) };
+  const out: ExecuteurLong = { ...ex, finaliser: async (r, c) => { const brut = await ex.finaliser(r, c); return remettreLivrablesMoteur(filtrerResultatM07(brut, achatsM07(achete)), brut, achete); } };
   const recalculer = (ex as { recalculer?: (...args: unknown[]) => Promise<unknown> }).recalculer;
   if (typeof recalculer === 'function') {
     Object.assign(out, { recalculer: async (...args: unknown[]) => filtrerComplementM07(await recalculer.apply(ex, args), achatsM07(achete)) });
