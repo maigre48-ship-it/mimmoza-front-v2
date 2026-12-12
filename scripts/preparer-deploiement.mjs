@@ -45,7 +45,9 @@
 //          n'apparaît NULLE PART ailleurs dans son fichier (comparaison de texte : un homonyme suffit à garder) et
 //          aucun autre fichier ne l'importe. Les exports de index.ts sont tous gardés. Un import dont un nom ne
 //          sert plus perd ce nom ; s'il n'en reste aucun il devient « import './x.ts' » : le module est toujours
-//          chargé, dans le même ordre, et AUCUN fichier ne sort de la copie par ce moyen. Jamais retirés : classes,
+//          chargé, dans le même ordre, et AUCUN fichier ne sort de la copie par ce moyen. De même un nom d'une liste
+//          « export { a, b } » ou « export { a } from './x.ts' » qu'aucun fichier n'importe n'est plus exporté (sauf
+//          dans index.ts) ; « export … from » vidé devient « import './x.ts' ». Jamais retirés : classes,
 //          let / var, instructions, tout ce qui a un effet à l'import. Contrôles (sinon arrêt, code 2) : chaque
 //          fichier se réanalyse sans erreur, aucun nom retiré ne subsiste dans son fichier, tout nom importé reste
 //          exporté par sa cible, mêmes fichiers atteints. Détail au manifeste (« elagues »).
@@ -579,7 +581,7 @@ export function elaguerCopie(fichiers, entree) {
   const avant = analyserTout();
   const exportsAvant = new Map([...avant].map(([k, sf]) => [k, exportsDe(sf)]));
   const retires = new Map();
-  let declarations = 0, importsReduits = 0;
+  let declarations = 0, importsReduits = 0, exportsReduits = 0;
   let arbres = avant;
   for (let tour = 0; ; tour++) {
     if (tour > 100) throw new ControleEchoue("élagage : pas de point fixe après 100 tours");
@@ -626,6 +628,18 @@ export function elaguerCopie(fichiers, entree) {
           coupes.push([st.getStart(sf), st.end,
             gardes.length > 0 ? `import {${gardes.map((e) => e.getText(sf)).join(",")}}from${spec};` : `import ${spec};`]);
           importsReduits++;
+        } else if (ts.isExportDeclaration(st) && !st.isTypeOnly && !st.attributes && st.exportClause && ts.isNamedExports(st.exportClause)
+          && k !== entree && !entier.has(k)) {
+          // « export { a, b } » ou « export { a } from './m.ts' » : un nom qu'aucun autre fichier n'importe n'est plus exporté.
+          const elements = st.exportClause.elements;
+          const gardes = elements.filter((e) => e.isTypeOnly || demandes.get(k)?.has(e.name.text));
+          if (gardes.length === elements.length) return;
+          const liste = gardes.map((e) => e.getText(sf)).join(",");
+          const spec = st.moduleSpecifier ? st.moduleSpecifier.getText(sf) : null;
+          // Sans nom restant, « export … from » devient « import './m.ts' » : le module reste chargé, au même rang.
+          coupes.push([st.getStart(sf), st.end,
+            spec ? (gardes.length > 0 ? `export {${liste}}from${spec};` : `import ${spec};`) : (gardes.length > 0 ? `export {${liste}};` : "")]);
+          exportsReduits++;
         }
       });
       if (coupes.length === 0) continue;
@@ -661,7 +675,7 @@ export function elaguerCopie(fichiers, entree) {
     touches++;
     fichiers.set(k, b);
   }
-  return { declarations, imports_reduits: importsReduits, octets, fichiers: touches, noms: Object.fromEntries([...retires].sort(([x], [y]) => (x < y ? -1 : 1))) };
+  return { declarations, imports_reduits: importsReduits, exports_reduits: exportsReduits, octets, fichiers: touches, noms: Object.fromEntries([...retires].sort(([x], [y]) => (x < y ? -1 : 1))) };
 }
 
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
@@ -718,7 +732,7 @@ export function genererCopie(racineDepot, nomFonction, options = {}) {
     allegement: {
       ...bilan,
       sources_non_envoyees: source.nombre - copie.nombre,
-      elagage: elagage ? { declarations: elagage.declarations, imports_reduits: elagage.imports_reduits, octets: elagage.octets, fichiers: elagage.fichiers } : null,
+      elagage: elagage ? { declarations: elagage.declarations, imports_reduits: elagage.imports_reduits, exports_reduits: elagage.exports_reduits, octets: elagage.octets, fichiers: elagage.fichiers } : null,
     },
     sources: empreintes,
     elagues: elagage ? Object.fromEntries(Object.entries(elagage.noms).map(([k, v]) => [k.slice(prefixe.length + 1), v])) : {},
