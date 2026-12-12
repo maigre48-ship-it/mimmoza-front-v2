@@ -29,6 +29,10 @@
 //          le fichier REPLIE sur le compactage TAILLE-1 seul (sans 1 ni 2), et c'est noté au manifeste ;
 //       Node 22.18+ requis pour générer (stripTypeScriptTypes) ; sans lui, le script s'arrête (genererCopie,
 //       appelée par le test de taille sous Deno, se contente alors du compactage TAILLE-1 pour les .ts).
+//   · ALLÈGEMENT-1 (12/12), en plus, toujours sans toucher au texte d'un jeton gardé :
+//       4. un fichier que l'effaceur refuse pour un PARAMÈTRE-PROPRIÉTÉ (« constructor(private x: T) ») est effacé
+//          quand même, constructeur mis à part : le constructeur est masqué le temps de l'effacement (l'effaceur
+//          garde les positions), puis remis TEL QUEL à sa place. Le contrôle par compilation (3) s'applique.
 //   · les sources ne sont JAMAIS modifiées. La copie est ignorée par git (.gitignore) et par ESLint.
 // supabase/config.toml fait pointer [functions.<f>] entrypoint vers cette copie : il faut donc la
 // (re)générer JUSTE AVANT chaque déploiement de la fonction (commande dans docs/mon-petit-promoteur/TAILLE-1-journal.md).
@@ -190,6 +194,49 @@ export function effacerTypes(texte) {
   }
 }
 
+/**
+ * ALLÈGEMENT-1 : efface les types d'un fichier que l'effaceur refuse à cause de paramètres-propriétés
+ * (« constructor(private x: T) »). Chaque constructeur concerné est remplacé, le temps de l'effacement, par
+ * « constructor(){} » complété d'espaces (même longueur, sauts de ligne gardés) ; l'effaceur garde les positions, donc le constructeur
+ * d'origine est ensuite remis TEL QUEL (types compris) au même endroit. Lève si rien n'est à masquer, si
+ * l'effaceur refuse encore (enum, namespace) ou si une position a bougé.
+ */
+export function effacerTypesHorsConstructeurs(chemin, texte) {
+  const sf = ts.createSourceFile(chemin, texte, ts.ScriptTarget.Latest, true, natureScript(chemin));
+  const zones = [];
+  const visiter = (n) => {
+    if (ts.isConstructorDeclaration(n) && n.parameters.some((p) => ts.getCombinedModifierFlags(p) & ts.ModifierFlags.ParameterPropertyModifier)) {
+      zones.push([n.getStart(sf), n.end]);
+      return;
+    }
+    ts.forEachChild(n, visiter);
+  };
+  visiter(sf);
+  if (zones.length === 0) throw new ControleEchoue(`${chemin} : aucun paramètre-propriété à masquer`);
+  let masque = texte;
+  for (const [a, b] of zones) {
+    // Bouchon « constructor(){} » posé sur des espaces ; les sauts de ligne du constructeur restent en place
+    // (le mot « constructor » tient sur une ligne, puis « ( ) { } » un par un).
+    const cases = texte.slice(a, b).split("").map((c) => (/[\r\n\u2028\u2029]/.test(c) ? c : " "));
+    let i = cases.join("").search(/ {11}/);
+    if (i < 0) throw new ControleEchoue(`${chemin} : constructeur non masquable`);
+    for (const c of "constructor") cases[i++] = c;
+    for (const c of "(){}") {
+      while (i < cases.length && cases[i] !== " ") i++;
+      if (i >= cases.length) throw new ControleEchoue(`${chemin} : constructeur non masquable`);
+      cases[i++] = c;
+    }
+    masque = masque.slice(0, a) + cases.join("") + masque.slice(b);
+  }
+  let efface = effacerTypes(masque);
+  if (efface.length !== texte.length) throw new ControleEchoue(`${chemin} : l'effaceur a déplacé le texte`);
+  for (const [a, b] of zones) {
+    if (efface.slice(a, b) !== masque.slice(a, b)) throw new ControleEchoue(`${chemin} : le masque du constructeur a été modifié`);
+    efface = efface.slice(0, a) + texte.slice(a, b) + efface.slice(b);
+  }
+  return efface;
+}
+
 const CAR_MOT = /[A-Za-z0-9_$\\\u0080-\uFFFF]/;
 const CAR_OPERATEUR = "+-*/%&|^!~<>=?.:";
 
@@ -272,7 +319,7 @@ export function empreinteJs(chemin, texte) {
 }
 
 /** Bilan de l'allègement, rempli par compacterFichier (manifeste). */
-export const nouveauBilan = () => ({ types_effaces: 0, types_gardes: [], resserres: 0, replis: [] });
+export const nouveauBilan = () => ({ types_effaces: 0, types_gardes: [], types_effaces_hors_constructeurs: [], resserres: 0, replis: [] });
 
 /** Transforme un fichier selon son extension (les autres sont recopiés tels quels). */
 export function compacterFichier(chemin, contenu, bilan = nouveauBilan()) {
@@ -286,7 +333,14 @@ export function compacterFichier(chemin, contenu, bilan = nouveauBilan()) {
         texte = effacerTypes(source);
         efface = true;
       } catch {
-        bilan.types_gardes.push(chemin); // enum, paramètre-propriété, namespace : types gardés
+        try {
+          texte = effacerTypesHorsConstructeurs(chemin, source); // ALLÈGEMENT-1 : paramètre-propriété
+          efface = true;
+          bilan.types_effaces_hors_constructeurs.push(chemin);
+        } catch {
+          texte = source;
+          bilan.types_gardes.push(chemin); // enum, namespace : types gardés
+        }
       }
     }
     let sortie = efface ? compacterScript(chemin, texte) : prudent;
