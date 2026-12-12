@@ -44,6 +44,9 @@ const cleRef = (r: RefCadastrale) => (r.forme === 'idu' ? r.idu : `${r.section}$
  * TOUTES les références cadastrales du texte (pur), sans doublon, dans l'ordre de saisie. Formes lues :
  *   · plusieurs identifiants IDU : « 64065000AI0002, 64065000AI0003 et 64065000AI0004 » ;
  *   · une section et plusieurs numéros : « section AI n° 2, 3 et 5 à Ascain (64) ».
+ *   · MULTI-PARCELLES-2 — références MÊLÉES, lues comme une liste : plusieurs sections dans la même phrase
+ *     (« AI 2 et AK 14 à Ascain », « section AI n° 2, 3 et section AK n° 14 à Ascain »), ou des identifiants IDU suivis de
+ *     « parcelle AK 14 à Ascain ». Toutes partagent la commune écrite après la dernière référence.
  * Une seule référence, ou aucune : tableau de 0 ou 1 élément (la mission reste alors celle d'une parcelle).
  */
 export function lireReferencesCadastrales(texte: string | null | undefined): RefCadastrale[] {
@@ -57,12 +60,77 @@ export function lireReferencesCadastrales(texte: string | null | undefined): Ref
   while ((m = RE_IDU_G.exec(brut)) !== null) {
     ajouter(lireReferenceCadastrale(`${m[1]}${m[2]}${m[3]}${m[4]}`));
   }
-  if (refs.length) return refs;
   const t = sansAccents(texte).toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ').trim();
+  // MULTI-PARCELLES-2 : liste « section + numéro » (sections mêlées admises). Avec des IDU déjà lus, une seule suffit.
+  const liste = lireListeSections(t, refs.length ? 1 : 2);
+  if (liste.length) { for (const r of liste) ajouter(r); return refs; }
+  if (refs.length) return refs;
   const s = /\b(?:sections?|parcelles?(?:\s+cadastrees?)?(?:\s+section)?)\s+([0-9]?[a-z]{1,2})\s*,?\s*(?:n\s*°\s*|n\s*os?\.?\s+|numeros?\s+|nos\s+)?(\d{1,4}(?:\s*(?:,|;|\+|et|\/)\s*(?:n\s*°\s*)?\d{1,4})+)(.*)$/.exec(t);
   if (!s) { ajouter(lireReferenceCadastrale(texte)); return refs; }
   for (const n of s[2].match(/\d{1,4}/g) ?? []) ajouter(lireReferenceCadastrale(`section ${s[1]} n° ${n}${s[3]}`));
   return refs;
+}
+
+// ── MULTI-PARCELLES-2 : liste de « section + numéro », sections mêlées ───────
+
+const RE_MOT_CLE = /^(?:(?:les |des |aux |la |ma |mes |nos )?(?:sections?|parcelles?|cadastrees?|references? cadastrales?|ref\.? cadastrales?)\s*:?\s+)+/;
+const RE_SEPARATEUR = /^\s*(?:,|;|\+|\/|&|\bet\b|\bpuis\b|\bainsi que\b)\s*(?:(?:,|\bet\b)\s*)?/;
+const RE_MARQUE_NUMERO = /^(?:n\s*°\s*|n\s*os?\b\.?\s*|numeros?\s+|num\.?\s+|#\s*)/;
+/** Mots courants de deux lettres jamais pris pour une section s'ils ne suivent pas « section » / « parcelle ». */
+const MOTS_COURANTS = new Set(['le', 'la', 'de', 'du', 'au', 'et', 'en', 'un', 'no', 'os', 'ou', 'ce', 'sa', 'ma', 'ta', 'il', 'on', 'si', 'ne', 'se', 'je', 'tu', 'bd', 'av']);
+/** Sans mot-clé du tout (« AI 2 et AK 14 à Ascain ») : les abréviations de voies ne sont pas des sections. */
+const VOIES = new Set(['rd', 'rn', 'cd', 'cr', 'vc', 'cv', 'ch', 'rt', 'za', 'zi', 'zc']);
+
+/**
+ * Lit une LISTE de références « section + numéro » dans le texte normalisé (minuscules, sans accents). Chaque élément
+ * porte sa section, ou reprend la précédente (« AI 2, 3 et AK 14 » → AI 2, AI 3, AK 14). La commune est celle écrite
+ * après la dernière référence. Deux formes d'entrée : après un mot-clé (« parcelles », « section »…) n'importe où dans
+ * la phrase, ou une phrase qui COMMENCE par les références. `minimum` : nombre d'éléments exigé (sinon liste vide).
+ * Rien n'est deviné : un élément illisible arrête la liste ; sans commune lisible, la liste est vide.
+ */
+function lireListeSections(t: string, minimum: number): RefCadastrale[] {
+  const departs: { i: number; nu: boolean }[] = [];
+  const reCle = /\b(?:sections?|parcelles?|cadastrees?|references? cadastrales?)\s*:?\s+(?=[0-9]?[a-z]{1,2}\s*(?:n\s*°|n\s*os?\b|numeros?\b|num\b|#|,)?\s*\d)/g;
+  let k: RegExpExecArray | null;
+  while ((k = reCle.exec(t)) !== null) departs.push({ i: k.index, nu: false });
+  departs.push({ i: 0, nu: true });
+  for (const d of departs) {
+    const elements: { section: string; numero: string }[] = [];
+    let reste = t.slice(d.i), section: string | null = null, fin = reste;
+    for (let n = 0; n <= MAX_PARCELLES_UNITE * 2; n++) {
+      let r = reste;
+      if (n > 0) { const sep = RE_SEPARATEUR.exec(r); if (!sep) break; r = r.slice(sep[0].length); }
+      const cle = RE_MOT_CLE.exec(r);
+      if (cle) r = r.slice(cle[0].length);
+      const m = /^([0-9]?[a-z]{1,2})\s*,?\s*(?=\S)/.exec(r);
+      let sec: string | null = null, marque = false;
+      if (m && /^(?:n\s*°|n\s*os?\b|numeros?\b|num\b|#|\d)/.test(r.slice(m[0].length))) {
+        const mot = m[1];
+        const apres = r.slice(m[0].length);
+        marque = RE_MARQUE_NUMERO.test(apres);
+        // Section admise : après un mot-clé, toujours ; sinon deux caractères qui ne sont pas un mot courant ; une lettre
+        // seule : seulement dans une liste ouverte par un mot-clé (a, d, l, n, y : suivie de « n° ») ; jamais une
+        // abréviation de voie dans une phrase sans mot-clé.
+        const admise = cle ? true : mot.length === 2 ? !MOTS_COURANTS.has(mot) && !(d.nu && VOIES.has(mot)) : !d.nu && (marque || !'adlny'.includes(mot));
+        if (admise && !/^n\s*°?$|^no?s?$/.test(mot)) { sec = mot; r = apres; }
+      }
+      if (!sec && (n === 0 || cle)) break;
+      const mq = RE_MARQUE_NUMERO.exec(r);
+      if (mq) r = r.slice(mq[0].length);
+      const num = /^(\d{1,4})(?![0-9a-z])/.exec(r);
+      if (!num) break;
+      section = sec ?? section;
+      if (!section) break;
+      elements.push({ section, numero: num[1] });
+      reste = r.slice(num[0].length); fin = reste;
+    }
+    if (elements.length < minimum) continue;
+    // Forme sans mot-clé : la phrase doit se poursuivre par la commune (« à … », « , … », « sur … », « commune de … »).
+    if (d.nu && !/^\s*(?:,|a\b|sur\b|commune\b|\()/.test(fin)) continue;
+    const lues = elements.map((e) => lireReferenceCadastrale(`section ${e.section} n° ${e.numero}${fin}`));
+    if (lues.every((x): x is RefCadastrale => x !== null && x.forme === 'section_numero')) return lues;
+  }
+  return [];
 }
 
 // ── Géométrie (plan local en mètres) ─────────────────────────────────────────
@@ -296,7 +364,11 @@ export function reservesUnite(u: UniteFonciere): string[] {
 }
 
 /** Récapitulatif des parcelles choisies (markdown), affiché AVANT le devis et repris par M01. */
-export function markdownUnite(u: UniteFonciere, o: { readonly titre?: string; readonly avantDevis?: boolean } = {}): string {
+export function markdownUnite(u: UniteFonciere, o: {
+  readonly titre?: string; readonly avantDevis?: boolean;
+  /** MULTI-PARCELLES-2 : section « zonage lu avant le devis » (déjà rédigée) ; absente : texte de MULTI-PARCELLES-1. */
+  readonly sectionZonage?: string;
+} = {}): string {
   const v = verdictUnite(u);
   const lignes = u.parcelles.map((p) => `| \`${p.idu}\`${p.idu === u.reference ? ' (référence)' : ''} | ${p.commune ?? '—'} | ${p.contenance_m2 !== null ? m2(p.contenance_m2) : 'non publiée'} | ${p.aire_contour_m2 !== null ? m2(p.aire_contour_m2) : '—'} |`);
   const total = u.surface_totale_m2 !== null ? `**${m2(u.surface_totale_m2)}** (somme des contenances cadastrales)`
@@ -311,7 +383,8 @@ export function markdownUnite(u: UniteFonciere, o: { readonly titre?: string; re
       : v === 'non_contigues'
         ? `- Contiguïté : **parcelles NON contiguës** — ${u.groupes.length} ensembles séparés : ${u.groupes.map((g) => g.join(' + ')).join(' | ')}${u.distance_min_groupes_m !== null ? ` (distance minimale mesurée : ${fr1(u.distance_min_groupes_m)} m)` : ''}.`
         : '- Contiguïté : **non vérifiable** (contour cadastral absent pour au moins une parcelle).',
-    v === 'un_seul_tenant' && u.union_faite ? '- Urbanisme, programme et bilan : calculés sur l’ensemble si toutes les parcelles sont dans la même zone du PLU (vérifié par le module Urbanisme).' : '',
+    v === 'un_seul_tenant' && u.union_faite && !o.sectionZonage ? '- Urbanisme, programme et bilan : calculés sur l’ensemble si toutes les parcelles sont dans la même zone du PLU (vérifié par le module Urbanisme).' : '',
+    o.sectionZonage ?? '',
     v !== 'un_seul_tenant' || !u.union_faite
       ? `\n**Deux façons de continuer**\n1. **Traiter séparément** : une mission par terrain d’un seul tenant (${u.groupes.map((g) => g.join(' + ')).join(' | ')}).\n2. **Continuer quand même** : la mission liste toutes les parcelles, mais l’urbanisme, le programme et le bilan ne portent que sur la parcelle de référence \`${u.reference}\` — réserve « ${MENTION_UF} ». Aucune règle n’est appliquée à un ensemble qui n’est pas d’un seul tenant.`
       : '',
