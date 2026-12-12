@@ -52,8 +52,34 @@ export function sourceClient(brut: string | null | undefined): string {
   return `${h ? '[H] ' : ''}${base}`;
 }
 
+/**
+ * SOURCES-BILAN-1 — marque d'une hypothèse par défaut dans les textes NOUVEAUX montrés au client (encart « Coût des
+ * travaux — hypothèses », calendrier, frais financiers, durées supposées du bilan du tchat). UNE SEULE ligne à changer
+ * pour l'écrire autrement (ex. '(hypothèse)') : la légende ci-dessous et `marqueClient()` suivent.
+ * Les sorties d'avant (tableau des hypothèses, programme.ts, dossier banque) gardent leur « [H] » écrit en dur.
+ */
+export const MARQUE_H = '[H]';
+
 /** Légende de la marque [H], à écrire une fois là où elle apparaît. */
-export const LEGENDE_H = '[H] = hypothèse par défaut de Mimmoza (ce n’est pas une règle officielle) : à remplacer par votre valeur.';
+export const LEGENDE_H = MARQUE_H === '[H]'
+  ? '[H] = hypothèse par défaut de Mimmoza (ce n’est pas une règle officielle) : à remplacer par votre valeur.'
+  : `« ${MARQUE_H} » : valeur par défaut de Mimmoza (ce n’est pas une règle officielle), à remplacer par votre valeur.`;
+
+/** Texte écrit par le moteur avec « [H] » → même texte avec la marque du client (identique tant que MARQUE_H = '[H]'). */
+export function marqueClient(s: string): string {
+  return MARQUE_H === '[H]' ? s : s.replace(/\[H\]/g, MARQUE_H);
+}
+
+/** Source d'une hypothèse pour un bloc NOUVEAU du bilan : `sourceClient()` puis la marque du client. */
+export function sourceBilanClient(brut: string | null | undefined): string {
+  return marqueClient(sourceClient(brut));
+}
+
+/** Nombre écrit à la française : espace des milliers, virgule décimale (« 1 900 », « 1 873,33 »). Aucun arrondi. */
+export function nombreFr(v: number): string {
+  const [entier, decimales] = String(Math.abs(v)).split('.');
+  return `${v < 0 ? '−' : ''}${entier.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${decimales ? `,${decimales}` : ''}`;
+}
 
 const VOCABULAIRE: readonly (readonly [RegExp, string])[] = [
   [/Plans de prévention non collectés \(GASPAR v1 pprn \/ pprt \/ pprm absents de la collecte\)\.?/g, 'Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.'],

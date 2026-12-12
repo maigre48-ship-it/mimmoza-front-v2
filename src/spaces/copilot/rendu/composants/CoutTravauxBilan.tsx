@@ -29,6 +29,7 @@ export function CoutTravauxBilan({ affiche }: { affiche: CoutTravauxAffiche }) {
         {l.detail && <dd style={{ margin: 0, flexBasis: '100%', color: T.textMuted, fontSize: 12, overflowWrap: 'anywhere' }}>{l.detail}</dd>}
       </div>)}
     </dl>
+    {affiche.legende && <p data-legende="hypothese" style={{ margin: '6px 0 0', color: T.textMuted, fontSize: 12 }}>{affiche.legende}</p>}
     <p role="note" style={{ margin: '8px 0 0', paddingTop: 7, borderTop: `1px solid ${T.borderSoft}`, fontSize: 12, fontWeight: 600 }}>{affiche.mention}</p>
   </div>;
 }

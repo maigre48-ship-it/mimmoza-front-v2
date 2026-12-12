@@ -9,7 +9,9 @@
 //     fait que les mettre en forme (séparateurs, signe, unité) ;
 //   · données absentes (interrupteur éteint) ou illisibles → `null` : la carte du bilan reste celle d'avant ;
 //   · un élément facultatif illisible (aléas, écart) est omis, jamais deviné ;
-//   · l'encart n'existe JAMAIS sans la mention « à valider » : celle du moteur, sinon MENTION_COUT_TRAVAUX.
+//   · l'encart n'existe JAMAIS sans la mention « à valider » : celle du moteur, sinon MENTION_COUT_TRAVAUX ;
+//   · SOURCES-BILAN-1 : la légende de la marque [H] est celle du moteur (`cout_travaux.legende_hypothese`), recopiée ;
+//     le libellé de la marque n'est écrit qu'à UN endroit (MARQUE_H, supabase/functions/_shared/texte/client.ts).
 // Module PUR (aucun réseau, aucune horloge, aucun DOM) : testé par node --test, imports relatifs.
 // =============================================================================
 import { eurosEntiers } from './calendrierBilan.ts';
@@ -52,6 +54,8 @@ export interface CoutTravauxAffiche {
   readonly hypothese: boolean;
   readonly lignes: readonly LigneCout[];
   readonly mention: string;
+  /** SOURCES-BILAN-1 : légende de la marque d'hypothèse ([H]) écrite par le moteur ; null si la sortie n'en porte pas. */
+  readonly legende: string | null;
 }
 
 /** « +12 345 € » / « −152 930 € » / « 0 € » : signe écrit, montant du moteur. */
@@ -95,7 +99,7 @@ export function lireCoutTravauxBilan(data: unknown): CoutTravauxAffiche | null {
       part: pctSigne(e.ecart_pct), long: false,
     });
   }
-  return { mode, hypothese, lignes, mention: texte(k.mention, 300) ?? MENTION_COUT_TRAVAUX };
+  return { mode, hypothese, lignes, mention: texte(k.mention, 300) ?? MENTION_COUT_TRAVAUX, legende: texte(k.legende_hypothese, 300) };
 }
 
 /** Tableau pour les exports de la réponse (Word, Excel, PowerPoint) : mêmes valeurs que la carte. */

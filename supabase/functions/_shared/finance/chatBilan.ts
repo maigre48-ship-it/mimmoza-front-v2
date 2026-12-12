@@ -4,6 +4,7 @@ import { bilanProgramme, enEuros as enEurosChat, estIleDeFrance, type EntreesPro
 import type { LotTravaux } from './bilan/types.ts';
 import { calendrierEtFraisFinanciers } from './bilan/calendrier.ts';
 import { bilanHypothesesCoutActif, hypothesesCout, type ContexteDpgf } from './hypothesesCout.ts';
+import { MARQUE_H } from '../texte/client.ts';
 
 export const COST_FIELDS = {
   foncier_eur: 'Foncier / acquisition',
@@ -235,7 +236,7 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
   const cal = options.durees ? calendrierEtFraisFinanciers(p) : null;
   const aCiterDurees: Record<string, string> = {};
   if (cal) {
-    for (const d of cal.calendrier.durees) aCiterDurees[`duree.${d.cle}`] = `${d.mois} mois${d.provenance === 'defaut' ? ' [H]' : ''}`;
+    for (const d of cal.calendrier.durees) aCiterDurees[`duree.${d.cle}`] = `${d.mois} mois${d.provenance === 'defaut' ? ` ${MARQUE_H}` : ''}`;
     aCiterDurees['calendrier.duree_operation_mois'] = `${cal.calendrier.duree_operation_mois} mois`;
     aCiterDurees['financier.interets_eur'] = enEurosChat(cal.frais_financiers.interets_eur);
     aCiterDurees['financier.portage_foncier_eur'] = enEurosChat(cal.frais_financiers.dont_portage_foncier_eur);
