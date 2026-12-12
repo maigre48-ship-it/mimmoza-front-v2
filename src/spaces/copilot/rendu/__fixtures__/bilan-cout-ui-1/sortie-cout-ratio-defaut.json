@@ -1,0 +1,552 @@
+{
+  "status": "ok",
+  "source": "Moteur de bilan unique Mimmoza — bilan programme (SDP → SHAB, prix TTC → HT)",
+  "message": "COÛT DES TRAVAUX : dis les phrases de « cout_travaux.phrases » telles quelles (source du coût, coefficient régional, aléas, écart éventuel, mention « à valider par un économiste de la construction »). BILAN PROGRAMME calculé par le moteur unique. Cite les montants de « a_citer » TELS QUELS (arrondis une seule fois par le moteur ; aucun recalcul, aucun autre arrondi). Dis que le prix de vente est retenu TTC et converti en HT (sauf base donnée), que le CA porte sur la SHAB (SDP × ratio), marque [H] chaque hypothèse par défaut, puis pose UNE question : question_unique s’il y en a une. Résultat avant impôt sur les sociétés.",
+  "data": {
+    "kind": "chat_bilan_vente_v1",
+    "mode": "programme",
+    "titre": "Résidence d’essai (FICTIF)",
+    "base_montants": "HT",
+    "programme": {
+      "sdp_m2": 1200,
+      "ratio_shab_sdp": 0.85,
+      "shab_m2": 1020,
+      "logements": 16,
+      "surface_moyenne_logement_m2": 62,
+      "logements_lls": 0,
+      "shab_lls_m2": 0,
+      "logements_libres": 16,
+      "shab_libre_m2": 1020
+    },
+    "recettes_detail": [
+      {
+        "libelle": "Logements libres",
+        "tva_pct": 20,
+        "montant_ht_eur": 4420000,
+        "montant_ttc_eur": 5304000,
+        "formule": "1 020 m² × 5 200 €/m² TTC ÷ (1 + 20 %)"
+      }
+    ],
+    "recettes_ttc_eur": 5304000,
+    "tva_collectee_eur": 884000,
+    "postes": [
+      {
+        "label": "Prix d'acquisition",
+        "montant_eur": 900000,
+        "formule": "900 000 €"
+      },
+      {
+        "label": "Frais d'acquisition (notaire)",
+        "montant_eur": 9000,
+        "formule": "1 % × prix d'acquisition"
+      },
+      {
+        "label": "Droit fixe d'enregistrement",
+        "montant_eur": 125,
+        "formule": "droit fixe 125 €"
+      },
+      {
+        "label": "Travaux (ratio)",
+        "montant_eur": 2220000,
+        "formule": "1 200 m² SDP × 1 850 €/m² × coef. régional 1"
+      },
+      {
+        "label": "VRD / raccordements",
+        "montant_eur": 133200,
+        "formule": "6 % × base travaux (Σ lignes ci-dessus)"
+      },
+      {
+        "label": "Aménagements extérieurs",
+        "montant_eur": 66600,
+        "formule": "3 % × base travaux (Σ lignes ci-dessus)"
+      },
+      {
+        "label": "Aléas travaux",
+        "montant_eur": 66600,
+        "formule": "3 % × base travaux (Σ lignes ci-dessus)"
+      },
+      {
+        "label": "MOE / architecte",
+        "montant_eur": 222000,
+        "formule": "10 % × base travaux (Σ lignes ci-dessus)"
+      },
+      {
+        "label": "BET",
+        "montant_eur": 66600,
+        "formule": "3 % × base travaux (Σ lignes ci-dessus)"
+      },
+      {
+        "label": "Assurance dommages-ouvrage",
+        "montant_eur": 44400,
+        "formule": "2 % × base travaux (Σ lignes ci-dessus)"
+      },
+      {
+        "label": "Géomètre",
+        "montant_eur": 6000,
+        "formule": "forfait 6 000 €"
+      },
+      {
+        "label": "Étude de sol",
+        "montant_eur": 12000,
+        "formule": "forfait 12 000 €"
+      },
+      {
+        "label": "SPS / CT / OPC",
+        "montant_eur": 15000,
+        "formule": "forfait 15 000 €"
+      },
+      {
+        "label": "Divers montage",
+        "montant_eur": 8000,
+        "formule": "forfait 8 000 €"
+      },
+      {
+        "label": "Taxe d'aménagement",
+        "montant_eur": 80280,
+        "formule": "(1 200 m²) × 892 €/m² × (5 % communal + 2,5 % départemental)"
+      },
+      {
+        "label": "Redevance d'archéologie préventive",
+        "montant_eur": 4282,
+        "formule": "(1 200 m²) × 892 €/m² × 0,4 %"
+      },
+      {
+        "label": "Commercialisation (% CA)",
+        "montant_eur": 221000,
+        "formule": "5 % × CA HT"
+      },
+      {
+        "label": "Intérêts sur l'encours",
+        "montant_eur": 46971,
+        "formule": "Σ encours de crédit en début de mois × 4 % / 12"
+      },
+      {
+        "label": "Frais de dossier / garanties",
+        "montant_eur": 8000,
+        "formule": "forfait 8 000 €"
+      }
+    ],
+    "totaux_sections_eur": {
+      "foncier": 909125,
+      "travaux": 2486400,
+      "honoraires": 374000,
+      "taxes": 84562,
+      "commercial": 221000,
+      "financier": 54971
+    },
+    "recettes_eur": 4420000,
+    "cout_total_eur": 4130058,
+    "resultat_eur": 289942,
+    "marge_sur_ca_pct": 6.6,
+    "seuil_equilibre_recettes_eur": 4114797,
+    "surface_vendable_m2": 1020,
+    "prix_equilibre_m2_eur": 4034,
+    "prix_equilibre_libre_m2_eur": 4841,
+    "scenarios": [
+      {
+        "label": "Base",
+        "recettes_eur": 4420000,
+        "cout_total_eur": 4130058,
+        "resultat_eur": 289942,
+        "marge_sur_ca_pct": 6.6,
+        "ecart_resultat_base_eur": 0,
+        "travaux_eur": 2486400,
+        "honoraires_eur": 374000,
+        "commercialisation_eur": 221000,
+        "financier_eur": 54971
+      },
+      {
+        "label": "Ventes −5 %",
+        "recettes_eur": 4199000,
+        "cout_total_eur": 4123694,
+        "resultat_eur": 75306,
+        "marge_sur_ca_pct": 1.8,
+        "ecart_resultat_base_eur": -214636,
+        "travaux_eur": 2486400,
+        "honoraires_eur": 374000,
+        "commercialisation_eur": 209950,
+        "financier_eur": 59657
+      },
+      {
+        "label": "Travaux +10 % (honoraires, DO, aléas recalculés)",
+        "recettes_eur": 4420000,
+        "cout_total_eur": 4420639,
+        "resultat_eur": -639,
+        "marge_sur_ca_pct": 0,
+        "ecart_resultat_base_eur": -290581,
+        "travaux_eur": 2735040,
+        "honoraires_eur": 407300,
+        "commercialisation_eur": 221000,
+        "financier_eur": 63612
+      },
+      {
+        "label": "Ventes −5 % et travaux +10 %",
+        "recettes_eur": 4199000,
+        "cout_total_eur": 4415472,
+        "resultat_eur": -216472,
+        "marge_sur_ca_pct": -5.2,
+        "ecart_resultat_base_eur": -506414,
+        "travaux_eur": 2735040,
+        "honoraires_eur": 407300,
+        "commercialisation_eur": 209950,
+        "financier_eur": 69495
+      }
+    ],
+    "synthese_scenarios": {
+      "nombre_scenarios": 4,
+      "nombre_resultats_positifs": 2,
+      "nombre_resultats_nuls": 0,
+      "nombre_resultats_negatifs": 2,
+      "scenario_minimum": {
+        "label": "Ventes −5 % et travaux +10 %",
+        "resultat_eur": -216472,
+        "marge_sur_ca_pct": -5.2
+      },
+      "interpretation": "Chaque scénario rejoue le moteur : les coûts proportionnels (commercialisation, honoraires, DO, aléas, VRD) et les intérêts y sont recalculés."
+    },
+    "hypotheses": [
+      "Surface de plancher (SDP) : 1200 m² — donnée utilisateur",
+      "Ratio SHAB / SDP (collectif) : 0,85 × — [H] borne basse prudente de la fourchette professionnelle 0,85–0,92 en collectif (cahier BILAN-2, dire d’expert) ; aucune source publique retenue ; même valeur dans le front depuis l’intégration 5 (surfaceCoefficients.ts, décision D1)",
+      "Surface moyenne d’un logement : 62 m² SHAB — [H] src/spaces/promoteur/shared/buildingMetrics.ts SURFACE_MOYENNE_LOGEMENT_M2 (arrondi à l’inférieur)",
+      "Prix de vente des logements libres : 5200 €/m² SHAB — donnée utilisateur",
+      "Base du prix de vente : TTC — [H] usage de la promotion : un prix au m² communiqué s’entend TTC (cahier BILAN-2) — à confirmer",
+      "TVA sur les ventes (logements libres) : 20 % — CGI art. 278 (taux normal) ; immeuble neuf taxé sur le prix total (BOI-TVA-IMM-10-20-10, 13/05/2020) — 5,5 % en accession sociale ANRU/QPV ou PSLA : à indiquer",
+      "Prix d’acquisition du terrain : 900000 € — donnée utilisateur",
+      "Régime d’acquisition : assujetti TVA avec engagement de construire — [H] régime habituel du promoteur (CGI art. 1594-0 G A) — à confirmer ; sinon droit commun",
+      "Émoluments du notaire, contribution de sécurité immobilière et débours : 1 % du prix — [H] ordre de grandeur (émoluments réglementés dégressifs, CSI 0,10 %) — à remplacer par le décompte du notaire",
+      "Droit fixe (engagement de construire) : 125 € — CGI art. 1594-0 G A et 691 bis ; BOI-ENR-DMTOI-10-40 (01/06/2016) : exonération sous réserve du droit fixe, construction dans les 4 ans",
+      "Coût des travaux : 1850 €/m² SDP HT — [H] défaut du moteur (promoteur/shared/constructionCostRefs.ts) — demander le coût ou le barème",
+      "Valeur forfaitaire 2026 de la taxe d’aménagement (hors Île-de-France) : 892 €/m² — BOI-IF-TU-10-30-10 (26/08/2026) : 892 € hors Île-de-France, 1 011 € en Île-de-France",
+      "Taux communal de la taxe d’aménagement : 5 % — [H] taux de la commune non lu : plafond du taux ordinaire (1 à 5 %, economie.gouv.fr), hypothèse prudente",
+      "Taux départemental de la taxe d’aménagement : 2,5 % — [H] taux du département non lu : plafond légal (2,5 %, economie.gouv.fr), hypothèse prudente",
+      "Taux de la redevance d’archéologie préventive : 0,4 % — ecologie.gouv.fr : 0,40 % de la valeur forfaitaire, même assiette que la taxe d’aménagement",
+      "Surface taxable : SDP — [H] assimilée à la SDP (la surface taxable compte aussi les surfaces closes et couvertes non comptées en SDP, ex. stationnements couverts)"
+    ],
+    "hypotheses_detail": [
+      {
+        "cle": "sdpM2",
+        "libelle": "Surface de plancher (SDP)",
+        "valeur": 1200,
+        "unite": "m²",
+        "provenance": "utilisateur",
+        "source": "donnée de l’utilisateur"
+      },
+      {
+        "cle": "ratioShabSdp",
+        "libelle": "Ratio SHAB / SDP (collectif)",
+        "valeur": 0.85,
+        "unite": "×",
+        "provenance": "defaut",
+        "source": "[H] borne basse prudente de la fourchette professionnelle 0,85–0,92 en collectif (cahier BILAN-2, dire d’expert) ; aucune source publique retenue ; même valeur dans le front depuis l’intégration 5 (surfaceCoefficients.ts, décision D1)"
+      },
+      {
+        "cle": "surfaceMoyenneLogementM2",
+        "libelle": "Surface moyenne d’un logement",
+        "valeur": 62,
+        "unite": "m² SHAB",
+        "provenance": "defaut",
+        "source": "[H] src/spaces/promoteur/shared/buildingMetrics.ts SURFACE_MOYENNE_LOGEMENT_M2 (arrondi à l’inférieur)"
+      },
+      {
+        "cle": "prixVenteEurM2",
+        "libelle": "Prix de vente des logements libres",
+        "valeur": 5200,
+        "unite": "€/m² SHAB",
+        "provenance": "utilisateur",
+        "source": "donnée de l’utilisateur"
+      },
+      {
+        "cle": "basePrixVente",
+        "libelle": "Base du prix de vente",
+        "valeur": "TTC",
+        "unite": "",
+        "provenance": "defaut",
+        "source": "[H] usage de la promotion : un prix au m² communiqué s’entend TTC (cahier BILAN-2) — à confirmer"
+      },
+      {
+        "cle": "tvaVentePct",
+        "libelle": "TVA sur les ventes (logements libres)",
+        "valeur": 20,
+        "unite": "%",
+        "provenance": "defaut",
+        "source": "CGI art. 278 (taux normal) ; immeuble neuf taxé sur le prix total (BOI-TVA-IMM-10-20-10, 13/05/2020) — 5,5 % en accession sociale ANRU/QPV ou PSLA : à indiquer"
+      },
+      {
+        "cle": "foncierEur",
+        "libelle": "Prix d’acquisition du terrain",
+        "valeur": 900000,
+        "unite": "€",
+        "provenance": "utilisateur",
+        "source": "donnée de l’utilisateur"
+      },
+      {
+        "cle": "regimeAcquisition",
+        "libelle": "Régime d’acquisition",
+        "valeur": "assujetti TVA avec engagement de construire",
+        "unite": "",
+        "provenance": "defaut",
+        "source": "[H] régime habituel du promoteur (CGI art. 1594-0 G A) — à confirmer ; sinon droit commun"
+      },
+      {
+        "cle": "fraisNotairePct",
+        "libelle": "Émoluments du notaire, contribution de sécurité immobilière et débours",
+        "valeur": 1,
+        "unite": "% du prix",
+        "provenance": "defaut",
+        "source": "[H] ordre de grandeur (émoluments réglementés dégressifs, CSI 0,10 %) — à remplacer par le décompte du notaire"
+      },
+      {
+        "cle": "droitFixeEur",
+        "libelle": "Droit fixe (engagement de construire)",
+        "valeur": 125,
+        "unite": "€",
+        "provenance": "defaut",
+        "source": "CGI art. 1594-0 G A et 691 bis ; BOI-ENR-DMTOI-10-40 (01/06/2016) : exonération sous réserve du droit fixe, construction dans les 4 ans"
+      },
+      {
+        "cle": "coutTravauxEurM2Sdp",
+        "libelle": "Coût des travaux",
+        "valeur": 1850,
+        "unite": "€/m² SDP HT",
+        "provenance": "defaut",
+        "source": "[H] défaut du moteur (promoteur/shared/constructionCostRefs.ts) — demander le coût ou le barème"
+      },
+      {
+        "cle": "valeurTaHorsIdfEurM2",
+        "libelle": "Valeur forfaitaire 2026 de la taxe d’aménagement (hors Île-de-France)",
+        "valeur": 892,
+        "unite": "€/m²",
+        "provenance": "defaut",
+        "source": "BOI-IF-TU-10-30-10 (26/08/2026) : 892 € hors Île-de-France, 1 011 € en Île-de-France"
+      },
+      {
+        "cle": "tauxTaCommunalPct",
+        "libelle": "Taux communal de la taxe d’aménagement",
+        "valeur": 5,
+        "unite": "%",
+        "provenance": "defaut",
+        "source": "[H] taux de la commune non lu : plafond du taux ordinaire (1 à 5 %, economie.gouv.fr), hypothèse prudente"
+      },
+      {
+        "cle": "tauxTaDepartementalPct",
+        "libelle": "Taux départemental de la taxe d’aménagement",
+        "valeur": 2.5,
+        "unite": "%",
+        "provenance": "defaut",
+        "source": "[H] taux du département non lu : plafond légal (2,5 %, economie.gouv.fr), hypothèse prudente"
+      },
+      {
+        "cle": "tauxRapPct",
+        "libelle": "Taux de la redevance d’archéologie préventive",
+        "valeur": 0.4,
+        "unite": "%",
+        "provenance": "defaut",
+        "source": "ecologie.gouv.fr : 0,40 % de la valeur forfaitaire, même assiette que la taxe d’aménagement"
+      },
+      {
+        "cle": "surfaceTaxable",
+        "libelle": "Surface taxable",
+        "valeur": "SDP",
+        "unite": "",
+        "provenance": "defaut",
+        "source": "[H] assimilée à la SDP (la surface taxable compte aussi les surfaces closes et couvertes non comptées en SDP, ex. stationnements couverts)"
+      }
+    ],
+    "hypotheses_moteur_par_defaut": [
+      {
+        "libelle": "Durée d'acquisition",
+        "valeur": 3,
+        "unite": "mois",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureeAcquisitionMois)"
+      },
+      {
+        "libelle": "Durée du permis",
+        "valeur": 6,
+        "unite": "mois",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureePermisMois)"
+      },
+      {
+        "libelle": "Durée de purge des recours",
+        "valeur": 3,
+        "unite": "mois",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureePurgeMois)"
+      },
+      {
+        "libelle": "Durée des travaux",
+        "valeur": 18,
+        "unite": "mois",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureeTravauxMois)"
+      },
+      {
+        "libelle": "Durée de commercialisation",
+        "valeur": 24,
+        "unite": "mois",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureeCommercialisationMois)"
+      },
+      {
+        "libelle": "Coût des travaux (forfait tout compris)",
+        "valeur": 1850,
+        "unite": "€/m² SDP",
+        "source": "[H] défaut du moteur (promoteur/shared/constructionCostRefs.ts COUT_BATIMENT_REF_EUR_M2_SDP)"
+      },
+      {
+        "libelle": "VRD / raccordements",
+        "valeur": 6,
+        "unite": "% travaux",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS vrdPct)"
+      },
+      {
+        "libelle": "Aménagements extérieurs",
+        "valeur": 3,
+        "unite": "% travaux",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS extPct)"
+      },
+      {
+        "libelle": "Aléas travaux",
+        "valeur": 3,
+        "unite": "% travaux",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS contingencyPct)"
+      },
+      {
+        "libelle": "MOE / architecte",
+        "valeur": 10,
+        "unite": "% travaux",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS moePct)"
+      },
+      {
+        "libelle": "BET",
+        "valeur": 3,
+        "unite": "% travaux",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS betPct)"
+      },
+      {
+        "libelle": "Assurance dommages-ouvrage",
+        "valeur": 2,
+        "unite": "% travaux",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS insuranceDoPct)"
+      },
+      {
+        "libelle": "Géomètre",
+        "valeur": 6000,
+        "unite": "€",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS surveyorEur)"
+      },
+      {
+        "libelle": "Étude de sol (géotechnique)",
+        "valeur": 12000,
+        "unite": "€",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS geotechEur)"
+      },
+      {
+        "libelle": "SPS / CT / OPC",
+        "valeur": 15000,
+        "unite": "€",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS spsCtOpcEur)"
+      },
+      {
+        "libelle": "Divers montage",
+        "valeur": 8000,
+        "unite": "€",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS miscEur)"
+      },
+      {
+        "libelle": "Commercialisation",
+        "valeur": 5,
+        "unite": "% CA",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS marketingPctCa (5 % : décision D2 d'Albé, intégration 5))"
+      },
+      {
+        "libelle": "Taux du crédit",
+        "valeur": 4,
+        "unite": "%/an",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS financingRatePct (lu ici comme un taux ANNUEL appliqué à l'encours))"
+      },
+      {
+        "libelle": "Frais de dossier / garanties (forfait)",
+        "valeur": 8000,
+        "unite": "€",
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS financingFeesEur)"
+      }
+    ],
+    "question_unique": "Le prix de 5 200 €/m² est-il TTC (TVA 20 %, retenu ici) ou HT ?",
+    "a_citer": {
+      "sdp_m2": "1 200 m²",
+      "shab_m2": "1 020 m²",
+      "ratio_shab_sdp": "0,85",
+      "logements": "16",
+      "ca_ttc_eur": "5 304 000 €",
+      "tva_collectee_eur": "884 000 €",
+      "ca_ht_eur": "4 420 000 €",
+      "cout_total_eur": "4 130 058 €",
+      "resultat_eur": "289 942 €",
+      "marge_sur_ca_pct": "6,6 %",
+      "seuil_ca_ht_eur": "4 114 797 €",
+      "prix_equilibre_m2_shab_ht_eur": "4 034 €/m²",
+      "prix_equilibre_libre_m2_eur": "4 841 €/m² TTC",
+      "poste.foncier.prix": "900 000 €",
+      "poste.foncier.frais": "9 000 €",
+      "poste.foncier.droitFixe": "125 €",
+      "poste.travaux.base": "2 220 000 €",
+      "poste.travaux.vrd": "133 200 €",
+      "poste.travaux.exterieurs": "66 600 €",
+      "poste.travaux.aleas": "66 600 €",
+      "poste.honoraires.moe": "222 000 €",
+      "poste.honoraires.bet": "66 600 €",
+      "poste.honoraires.do": "44 400 €",
+      "poste.honoraires.geometre": "6 000 €",
+      "poste.honoraires.etudeSol": "12 000 €",
+      "poste.honoraires.spsCtOpc": "15 000 €",
+      "poste.honoraires.divers": "8 000 €",
+      "poste.taxes.amenagement": "80 280 €",
+      "poste.taxes.rap": "4 282 €",
+      "poste.commercial.pct": "221 000 €",
+      "poste.financier.interets": "46 971 €",
+      "poste.financier.dossier": "8 000 €",
+      "total.foncier": "909 125 €",
+      "total.travaux": "2 486 400 €",
+      "total.honoraires": "374 000 €",
+      "total.taxes": "84 562 €",
+      "total.commercial": "221 000 €",
+      "total.financier": "54 971 €",
+      "scenario.0.resultat_eur": "289 942 €",
+      "scenario.0.marge_sur_ca_pct": "6,6 %",
+      "scenario.1.resultat_eur": "75 306 €",
+      "scenario.1.marge_sur_ca_pct": "1,8 %",
+      "scenario.2.resultat_eur": "-639 €",
+      "scenario.2.marge_sur_ca_pct": "0 %",
+      "scenario.3.resultat_eur": "-216 472 €",
+      "scenario.3.marge_sur_ca_pct": "-5,2 %"
+    },
+    "reserves": [
+      "[H] Financement : aucun apport saisi — l’encours est porté par un crédit au taux du moteur (intérêts mois par mois sur l’encours) ; un déficit final est comblé par les fonds propres.",
+      "Postes à 0 € faute de donnée (à compléter si besoin) : Droits et taxes d'acquisition, Honoraires de négociation, Démolition, Dépollution, Libération du terrain, Autres taxes, Commercialisation (forfait), Communication, Frais de structure, Commission d'engagement, Garantie financière d'achèvement, Frais bancaires.",
+      "TVA : vente d’un immeuble neuf taxée sur le PRIX TOTAL (BOI-TVA-IMM-10-20-10) ; la TVA sur marge ne vise que les terrains à bâtir et les immeubles de plus de 5 ans. Le prix du terrain est compté sans TVA (vendeur non assujetti) : si le vendeur est assujetti (TVA sur le prix total ou sur la marge), saisir le prix HT ; la TVA éventuellement récupérable et son préfinancement ne sont pas modélisés.",
+      "Résultat avant impôt sur les sociétés, frais de structure non comptés.",
+      "Sensibilités : le moteur est rejoué pour chaque scénario ; commercialisation (% du CA), MOE, BET, DO, VRD et aléas (% des travaux) et intérêts sont recalculés."
+    ],
+    "chiffres_entree": {
+      "titre": "Résidence d’essai (FICTIF)",
+      "sdp_m2": 1200,
+      "prix_vente_m2_eur": 5200,
+      "foncier_eur": 900000
+    },
+    "cout_travaux": {
+      "mode": "ratio_defaut",
+      "base_travaux_eur": 2220000,
+      "cout_eur_m2_sdp": 1850,
+      "source": "[H] 1 850 €/m² SDP, défaut du moteur de bilan (promoteur/shared/constructionCostRefs.ts COUT_BATIMENT_REF_EUR_M2_SDP) : moyenne nationale, gamme standard — à remplacer par le barème de la commune, un chiffrage ou votre coût",
+      "coefficient_regional": "Coefficient régional : aucun (×1). Le ratio par défaut de 1 850 €/m² SDP n’est pas ajusté à la commune.",
+      "aleas": {
+        "pct": 3,
+        "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS contingencyPct)"
+      },
+      "mention": "Estimation — à valider par un économiste de la construction.",
+      "phrases": [
+        "Coût des travaux retenu : 2 220 000 € HT hors aléas, soit 1 850 €/m² de SDP. Source : [H] 1 850 €/m² SDP, défaut du moteur de bilan (promoteur/shared/constructionCostRefs.ts COUT_BATIMENT_REF_EUR_M2_SDP) : moyenne nationale, gamme standard — à remplacer par le barème de la commune, un chiffrage ou votre coût.",
+        "Coefficient régional : aucun (×1). Le ratio par défaut de 1 850 €/m² SDP n’est pas ajusté à la commune.",
+        "Aléas travaux : 3 % ([H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS contingencyPct)).",
+        "Estimation — à valider par un économiste de la construction."
+      ]
+    }
+  }
+}

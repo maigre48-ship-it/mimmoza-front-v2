@@ -1,0 +1,10 @@
+BILAN-COUT-UI-1 — fixtures (12/12/2026). Opération FICTIVE « Résidence d’essai (FICTIF) » : 1 200 m² SDP,
+5 200 €/m² TTC, foncier 900 000 € (la même que __fixtures__/bilan-calendrier-ui-1). Les montants ne sont PAS écrits
+à la main : ce sont les sorties de calculerBilanProgramme (branche bilan-cout-ui-1 = bilan-calendrier-ui-1 + chiffrage-1).
+Le test coutTravauxBilan.test.ts les recalcule et vérifie l'égalité.
+  sortie-cout-ratio-defaut.json       : E sans coût de travaux, { hypothesesCout: true }              — ratio par défaut du moteur.
+  sortie-cout-ratio-donne-durees.json : E (1 900 €/m² SDP donné), { durees: true, hypothesesCout: true } — les deux interrupteurs.
+  sortie-cout-dpgf-durees.json        : E + DPGF, { durees: true, hypothesesCout: true }               — écart DPGF / ratio.
+La DPGF est FICTIVE (6 lots d'essai, 2 248 000 € HT, coefficient ×1,04, département 64, valeur 2026-11) : elle est
+écrite dans le test (constante DPGF) et lue par travauxDpgfDuContexte comme celle que la page transmet.
+Interrupteurs éteints : sortie et carte de __fixtures__/bilan-calendrier-ui-1 (sortie-eteint.json, carte-eteint-62126f1b.html).

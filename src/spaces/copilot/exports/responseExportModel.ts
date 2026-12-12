@@ -4,7 +4,8 @@ import { decouperSegments } from '../charts/copilotChart.types.ts';
 import { decouperReponse, etudeEnTableaux, nettoyerSynthese, titreDepuisQuestion } from '../utils/rapportAnalyse.ts';
 import { sansBlocsChoix } from '../utils/choixCliquables.ts';
 import { texteExportable } from '../utils/exportCopilotPdf.ts';
-import { lireCalendrierBilan, tableauxCalendrierBilan } from '../rendu/calendrierBilan.ts';
+import { MENTION_CALENDRIER, lireCalendrierBilan, tableauxCalendrierBilan } from '../rendu/calendrierBilan.ts';
+import { lireCoutTravauxBilan, tableauCoutTravauxBilan } from '../rendu/coutTravauxBilan.ts';
 
 export type ExportCell = string | number | boolean | null;
 export type ReportTable = { title: string; columns: string[]; rows: ExportCell[][];
@@ -110,8 +111,11 @@ export function buildResponseReport(params: { response: ChatMessage; question?: 
         if (str(levers.reserve)) section.notes.push(str(levers.reserve));
       }
       // BILAN-CALENDRIER-UI-1 : calendrier et frais financiers (COPILOT_BILAN_DUREES actif) ; absents → rien d'ajouté.
+      // BILAN-COUT-UI-1 : hypothèses de coût des travaux (COPILOT_BILAN_HYPOTHESES_COUT actif) et mentions « à valider » ; absentes → rien d'ajouté.
+      const coutTravaux = lireCoutTravauxBilan(d);
+      if (coutTravaux) { section.tables.push(tableauCoutTravauxBilan(coutTravaux)); section.notes.push(`Coût des travaux : ${coutTravaux.mention}`); }
       const calendrier = lireCalendrierBilan(d);
-      if (calendrier) { section.tables.push(...tableauxCalendrierBilan(calendrier)); section.notes.push(...calendrier.dureesSupposees); }
+      if (calendrier) { section.tables.push(...tableauxCalendrierBilan(calendrier)); section.notes.push(MENTION_CALENDRIER, ...calendrier.dureesSupposees); }
       for (const list of [d.hypotheses,d.reserves]) if(Array.isArray(list)) section.notes.push(...list.filter((n):n is string=>typeof n==='string'));
     } else if(Array.isArray(d.missing)) section.notes.push(...d.missing.filter((n):n is string=>typeof n==='string').map(n=>`À préciser : ${n}`));
     report.sections.push(section);

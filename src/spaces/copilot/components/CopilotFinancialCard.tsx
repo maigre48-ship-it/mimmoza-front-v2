@@ -3,6 +3,8 @@ import { COPILOT_THEME as T } from './copilotTheme';
 import { CopilotToolCallCard } from './CopilotToolCallCard';
 import { lireCalendrierBilan } from '../rendu/calendrierBilan';
 import { CalendrierBilan } from '../rendu/composants/CalendrierBilan';
+import { lireCoutTravauxBilan } from '../rendu/coutTravauxBilan';
+import { CoutTravauxBilan } from '../rendu/composants/CoutTravauxBilan';
 
 type Bilan = {
   kind: string; titre: string; base_montants: string;
@@ -43,6 +45,8 @@ export function CopilotFinancialCard({ call, onSend }: { call: ActiveToolCall; o
   ];
   // BILAN-CALENDRIER-UI-1 : calendrier et frais financiers (COPILOT_BILAN_DUREES actif) ; absents → null, carte d'avant.
   const calendrier = lireCalendrierBilan(data);
+  // BILAN-COUT-UI-1 : hypothèses de coût des travaux (COPILOT_BILAN_HYPOTHESES_COUT actif) ; absentes → null, carte d'avant.
+  const coutTravaux = lireCoutTravauxBilan(data);
   const cell = { padding: '7px 6px', borderBottom: `1px solid ${T.borderSoft}`, textAlign: 'right' as const, whiteSpace: 'nowrap' as const };
   return <section aria-label="Bilan financier calculé" style={{ padding: 14, border: `1px solid ${T.borderSoft}`, borderRadius: 12, color: T.text, margin: '8px 0', fontSize: 13 }}>
     <strong style={{ fontSize: 15 }}>{data.titre}</strong>
@@ -55,6 +59,7 @@ export function CopilotFinancialCard({ call, onSend }: { call: ActiveToolCall; o
         <dt>{poste.label}</dt><dd style={{ margin: 0 }}>{euros(poste.montant_eur)}</dd>
       </div>)}</dl>
     </details>
+    {coutTravaux && <CoutTravauxBilan affiche={coutTravaux} />}
     {calendrier && <CalendrierBilan affiche={calendrier} />}
     <div style={{ overflowX: 'auto', marginTop: 12 }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>

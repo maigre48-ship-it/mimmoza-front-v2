@@ -3,6 +3,7 @@ import { empreinte, executerOmbre, ombreTchat, type MontantsTchat } from './bila
 import { bilanProgramme, enEuros as enEurosChat, estIleDeFrance, type EntreesProgramme, type ProvenanceProgramme } from './bilan/programme.ts';
 import type { LotTravaux } from './bilan/types.ts';
 import { calendrierEtFraisFinanciers } from './bilan/calendrier.ts';
+import { bilanHypothesesCoutActif, hypothesesCout, type ContexteDpgf } from './hypothesesCout.ts';
 
 export const COST_FIELDS = {
   foncier_eur: 'Foncier / acquisition',
@@ -76,8 +77,12 @@ export const CHAT_BILAN_SCHEMA_DUREES = {
   ...CHAT_BILAN_SCHEMA,
   properties: { ...CHAT_BILAN_SCHEMA.properties, ...CHAMPS_DUREES },
 };
-/** Options de calcul (BILAN-DUREES-1). Absentes : comportement d'avant. */
-export interface OptionsBilan { readonly durees?: boolean }
+/**
+ * Options de calcul. Absentes : comportement d'avant.
+ * `durees` (BILAN-DUREES-1) ; `hypothesesCout` (CHIFFRAGE-1, voir plus bas). Fusion BILAN-COUT-UI-1 : un seul type
+ * pour les deux, sinon l'appel `{ durees: true }` de copilot-chat/index.ts aurait éteint les hypothèses de coût.
+ */
+export interface OptionsBilan { readonly durees?: boolean; readonly hypothesesCout?: boolean }
 const CLES_DUREES = [
   ['duree_acquisition_mois', 'dureeAcquisitionMois'], ['duree_permis_mois', 'dureePermisMois'], ['duree_purge_recours_mois', 'dureePurgeMois'],
   ['duree_travaux_mois', 'dureeTravauxMois'], ['duree_commercialisation_mois', 'dureeCommercialisationMois'],
@@ -101,6 +106,26 @@ export interface ComplementProgramme {
   readonly aleasPct?: number | null;
   /** Phrases à dire (DPGF partielle…), jointes à la sortie dans `travaux_dpgf.notes`. */
   readonly notes?: readonly string[];
+  /** CHIFFRAGE-1 : coefficient régional, département et date de valeur de la DPGF, si la page les transmet. */
+  readonly dpgf?: ContexteDpgf;
+}
+
+/**
+ * CHIFFRAGE-1 — options du bilan du chat. `hypothesesCout` (interrupteur COPILOT_BILAN_HYPOTHESES_COUT, éteint par
+ * défaut) : ajoute `cout_travaux` (source du coût, €/m² SDP, coefficient régional, aléas, écart DPGF / ratio, mention
+ * « à valider par un économiste ») à la sortie du mode programme. Absent ou faux : sortie d'avant, à l'octet près.
+ */
+export type OptionsBilanChat = OptionsBilan;
+export const optionsBilanChat = (lire: (k: string) => string | undefined): OptionsBilanChat => (bilanHypothesesCoutActif(lire) ? { hypothesesCout: true } : {});
+/**
+ * Options lues dans l'environnement de la fonction Edge quand l'appelant n'en passe pas : `copilot-chat/index.ts` n'est
+ * PAS modifié (ses deux appels restent tels quels). Hors Deno (site, tests sans variable) : {} → sortie d'avant.
+ */
+function optionsDeLEnvironnement(): OptionsBilanChat {
+  try {
+    const env = (globalThis as { Deno?: { env?: { get(k: string): string | undefined } } }).Deno?.env;
+    return env ? optionsBilanChat((k) => env.get(k)) : {};
+  } catch { return {}; }
 }
 
 function avecComplementProgramme(p: EntreesProgramme, c: ComplementProgramme | null): EntreesProgramme {
@@ -117,7 +142,7 @@ function avecComplementProgramme(p: EntreesProgramme, c: ComplementProgramme | n
 }
 
 /** BILAN-2 — mode programme : tous les montants sortent du moteur unique (bilan/programme.ts). */
-export function calculerBilanProgramme(input: Record<string, unknown>, complement: ComplementProgramme | null = null, options: OptionsBilan = {}) {
+export function calculerBilanProgramme(input: Record<string, unknown>, complement: ComplementProgramme | null = null, options: OptionsBilan = optionsDeLEnvironnement()) {
   const invalid: string[] = [];
   const num = (k: string, max = 1e12): number | undefined => {
     const v = input[k];
@@ -222,9 +247,12 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
     aCiterDurees['financier.cout_mois_permis_supplementaire_eur'] = enEurosChat(cal.frais_financiers.cout_mois_permis_supplementaire_eur);
   }
   const messageDurees = cal ? ` CALENDRIER : présente les phases de « calendrier » (promesse, permis, purge des recours, travaux, commercialisation) et la durée totale ; explique les frais financiers avec « frais_financiers_detail.explication » (intérêts, dont portage du foncier, coût d’un mois de permis en plus).${cal.durees_supposees.length ? ' Pour chaque durée par défaut, dis-le tel quel avec « durees_supposees » (ex. « J’ai supposé 6 mois pour… — dites-moi si c’est différent ») ; si l’utilisateur donne une autre durée, relance l’outil avec le champ duree_*_mois correspondant.' : ''}` : '';
+  // CHIFFRAGE-1 (interrupteur éteint : `cout` est null, rien n'est ajouté ni changé). Aucun montant du bilan n'est touché.
+  // Fusion BILAN-COUT-UI-1 : option non précisée (ex. `{ durees: true }`) → interrupteur lu dans l'environnement ; `false` éteint.
+  const cout = (options.hypothesesCout ?? optionsDeLEnvironnement().hypothesesCout) ? hypothesesCout({ programme: p, sansDpgf: p0, bilan: b, hypotheses: r.hypotheses, defautsMoteur: r.hypotheses_moteur_par_defaut ?? [], dpgf: p !== p0 ? complement?.dpgf ?? null : null }) : null;
   return {
     status: 'ok' as const, source: SOURCE_PROGRAMME,
-    message: 'BILAN PROGRAMME calculé par le moteur unique. Cite les montants de « a_citer » TELS QUELS (arrondis une seule fois par le moteur ; aucun recalcul, aucun autre arrondi). Dis que le prix de vente est retenu TTC et converti en HT (sauf base donnée), que le CA porte sur la SHAB (SDP × ratio), marque [H] chaque hypothèse par défaut, puis pose UNE question : question_unique s’il y en a une. Résultat avant impôt sur les sociétés.' + messageDurees,
+    message: (cout ? 'COÛT DES TRAVAUX : dis les phrases de « cout_travaux.phrases » telles quelles (source du coût, coefficient régional, aléas, écart éventuel, mention « à valider par un économiste de la construction »). ' : '') + 'BILAN PROGRAMME calculé par le moteur unique. Cite les montants de « a_citer » TELS QUELS (arrondis une seule fois par le moteur ; aucun recalcul, aucun autre arrondi). Dis que le prix de vente est retenu TTC et converti en HT (sauf base donnée), que le CA porte sur la SHAB (SDP × ratio), marque [H] chaque hypothèse par défaut, puis pose UNE question : question_unique s’il y en a une. Résultat avant impôt sur les sociétés.' + messageDurees,
     data: {
       kind: 'chat_bilan_vente_v1', mode: 'programme', titre: p.titre,
       base_montants: 'HT', programme: r.programme,
@@ -254,6 +282,7 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
       chiffres_entree: input,
       ...travauxDpgf,
       ...(cal ? { calendrier: cal.calendrier, frais_financiers_detail: cal.frais_financiers, durees_supposees: cal.durees_supposees } : {}),
+      ...(cout ? { cout_travaux: cout } : {}),
     },
   };
 }
@@ -264,7 +293,7 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
  * sortie programme porte les mêmes champs lus par la fiche (kind, base_montants, postes, recettes_eur, cout_total_eur,
  * resultat_eur, marge_sur_ca_pct, scenarios, hypotheses, reserves) ; son type exact est celui de calculerBilanProgramme.
  */
-export function calculateChatBilan(input: Record<string, unknown>, complement: ComplementProgramme | null = null, options: OptionsBilan = {}): ReturnType<typeof calculerBilanDeclare> {
+export function calculateChatBilan(input: Record<string, unknown>, complement: ComplementProgramme | null = null, options: OptionsBilan = optionsDeLEnvironnement()): ReturnType<typeof calculerBilanDeclare> {
   if (input.sdp_m2 !== undefined && input.sdp_m2 !== null) return calculerBilanProgramme(input, complement, options) as unknown as ReturnType<typeof calculerBilanDeclare>;
   return calculerBilanDeclare(input);
 }

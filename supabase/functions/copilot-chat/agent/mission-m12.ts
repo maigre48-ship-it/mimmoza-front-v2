@@ -17,6 +17,8 @@ import type { Bloc, DocumentProjet } from '../../_shared/conversation/blocs.ts';
 import { PanneModule, type Executeur, type ResultatModule } from '../../_shared/mission-carte/execution.ts';
 import { SEAU_LIVRABLES, artefactFichier, eurHT, livrablesMoteurDeM07, taille, totauxParLot, type LivrablesMoteur } from '../../_shared/mission-file/livrablesMoteur.ts';
 
+import { coutDepuisChiffrage, effetSurBilanM13 } from './mission-m13-chiffrage.ts';
+
 export { INTERRUPTEUR_MISSION_M12 } from '../../_shared/mission-file/livrablesMoteur.ts';
 
 type Chiffrage = NonNullable<LivrablesMoteur['chiffrage']>;
@@ -85,3 +87,18 @@ export const executeurM12b: Executeur = async (c) => {
     donnees: { dpgf: { ...donnees(l, ch), fichiers: xlsx.map((f) => ({ format: 'XLSX', chemin: f.chemin, octets: f.octets })) } },
   } satisfies ResultatModule;
 };
+
+// CHIFFRAGE-1 (interrupteur COPILOT_MISSION_M13_CHIFFRAGE, éteint par défaut : ces enveloppes ne sont jamais construites).
+// M13 est d'ordinaire livré AVANT le chiffrage (la maquette du moteur est longue) : à sa livraison, M12a (sinon M12b, si
+// M12a ne l'a pas déjà fait) ajoute le bilan recalculé avec le chiffrage à la place du ratio, à côté de celui de M13,
+// avec l'écart. Aucune panne nouvelle : sans M13 livré, ou si le rapprochement est refusé, le module est livré tel quel
+// (avec la raison dite). Le bilan de M13 n'est jamais remplacé.
+const avecEffetBilan = (ex: Executeur, code: 'M12a' | 'M12b'): Executeur => async (c) => {
+  const res = await ex(c);
+  const k = coutDepuisChiffrage(new Map([...c.livres, [code, res]]));
+  if (!k || k.code !== code) return res;
+  const idu = (c.livres.get('M01')?.donnees as { idu?: unknown } | undefined)?.idu;
+  const e = effetSurBilanM13(c.livres, k, typeof idu === 'string' && idu ? idu.slice(0, 20) : 'mission');
+  return e ? { ...res, blocs: [...res.blocs, ...e.blocs], donnees: { ...res.donnees, ...e.donnees } } : res;
+};
+export const executeursM12AvecBilan = (): { M12a: Executeur; M12b: Executeur } => ({ M12a: avecEffetBilan(executeurM12a, 'M12a'), M12b: avecEffetBilan(executeurM12b, 'M12b') });

@@ -20,6 +20,10 @@ export interface TravauxDpgfChat {
   readonly aleasTaux: number;
   readonly lignesARenseigner: number;
   readonly complet: boolean;
+  /** CHIFFRAGE-1 : coefficient régional, département et date de valeur de la DPGF (dits par le bilan du chat, jamais réappliqués). */
+  readonly coefficientRegional: number;
+  readonly departement: string | null;
+  readonly dateValeur: string;
 }
 
 /** null : pas de DPGF, ou aucun lot chiffré (le bilan du chat garde alors son coût des travaux). */
@@ -30,5 +34,6 @@ export function travauxDpgfPourChat(d: Dpgf | null | undefined): TravauxDpgfChat
   return {
     lots, totalLotsHT: lots.reduce((s, l) => s + l.montantHT, 0), source: sourceDpgf(d),
     aleasTaux: d.aleas.taux, lignesARenseigner: d.lignesARenseigner, complet: d.complet,
+    coefficientRegional: d.coefficientRegional, departement: d.departement, dateValeur: d.dateValeur,
   };
 }
