@@ -18,6 +18,7 @@
 // =============================================================================
 
 import { calculerBilanUnique } from './moteur.ts';
+import { DEFAUTS } from './defauts.ts';
 import type { Ajustements, EntreesBilan, LotTravaux, RecetteLot, ResultatBilanUnique } from './types.ts';
 
 /** Hypothèse par défaut du programme : valeur + source (« [H] » quand elle n'est pas une règle officielle). */
@@ -75,6 +76,26 @@ export interface EntreesProgramme {
   readonly taux?: { readonly moePct?: number; readonly assuranceDoPct?: number; readonly aleasPct?: number; readonly commercialisationPctCa?: number };
   readonly fondsPropresEur?: number;
   readonly margeCiblePct?: number;
+  /**
+   * BILAN-DUREES-1 — durées des phases, en mois, SEULEMENT si l'utilisateur les a dites (sinon les défauts du moteur,
+   * `defauts.ts`, s'appliquent comme avant). Absent : entrées du moteur STRICTEMENT identiques à avant.
+   */
+  readonly planning?: {
+    readonly dureeAcquisitionMois?: number;
+    readonly dureePermisMois?: number;
+    readonly dureePurgeMois?: number;
+    readonly dureeTravauxMois?: number;
+    readonly dureeCommercialisationMois?: number;
+  };
+  /**
+   * BILAN-DUREES-1 — début de la commercialisation : « permis » = à l'obtention du permis (fin de l'acquisition + du
+   * permis) ; absent = règle du moteur d'avant (mois 0, dès la promesse).
+   */
+  readonly debutCommercialisation?: 'permis';
+  /** BILAN-DUREES-1 — mois 0 de l'échéancier (AAAA-MM), pour dater le calendrier. Absent : calendrier en mois. */
+  readonly debut?: string;
+  /** BILAN-DUREES-1 — taux annuel du crédit (%), si l'utilisateur le donne. Absent : défaut du moteur. */
+  readonly tauxCreditPct?: number;
   /** Provenance des valeurs fournies (défaut : « utilisateur ») — ex. { coutTravauxEurM2Sdp: 'outil' }. */
   readonly provenances?: Partial<Record<string, ProvenanceProgramme>>;
   /** Libellé de la source d'une valeur venue d'un outil ou d'une étude (ex. « get_couts_construction, barème Mimmoza »). */
@@ -104,6 +125,15 @@ export const enEuros = (n: number, suffixe = '€'): string => `${n < 0 ? '-' : 
 export const enPct = (n: number): string => `${String(pct1(n)).replace('.', ',')} %`;
 /** 297.5 → « 297,5 » ; 5500 → « 5 500 ». */
 const nombreFr = (n: number): string => { const [e, d] = String(n).split('.'); return `${e.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${d ? `,${d}` : ''}`; };
+
+/** BILAN-DUREES-1 — libellés des durées de phase (clés de `EntreesPlanning`). */
+export const LIBELLES_DUREES = [
+  ['dureeAcquisitionMois', 'Durée de la promesse jusqu’au dépôt du permis (acquisition)'],
+  ['dureePermisMois', 'Durée d’obtention du permis de construire'],
+  ['dureePurgeMois', 'Délai de purge des recours et du retrait'],
+  ['dureeTravauxMois', 'Durée des travaux'],
+  ['dureeCommercialisationMois', 'Durée de commercialisation'],
+] as const;
 
 const DEPARTEMENTS_IDF = new Set(['75', '77', '78', '91', '92', '93', '94', '95']);
 /** Île-de-France d'après le code INSEE de la commune (null si illisible). Pure. */
@@ -258,6 +288,26 @@ export function entreesDepuisProgramme(p: EntreesProgramme, prixLlsForce?: numbe
   }
   if (fini(p.fondsPropresEur)) fournie('fondsPropresEur', 'Fonds propres', p.fondsPropresEur, '€');
   if (fini(p.margeCiblePct)) fournie('margeCiblePct', 'Marge cible', p.margeCiblePct, '% CA HT');
+  // BILAN-DUREES-1 : durées et taux fournis seulement (aucune clé ajoutée sinon : entrées d'avant à l'identique).
+  const planning: Record<string, number> = {};
+  for (const [k, lib] of LIBELLES_DUREES) {
+    const v = p.planning?.[k];
+    if (fini(v) && v >= 0) { planning[k] = v; fournie(`planning.${k}`, lib, v, 'mois'); }
+  }
+  const planningMoteur: Record<string, number | string> = { ...planning };
+  if (p.debutCommercialisation === 'permis') {
+    const dAcq = planning.dureeAcquisitionMois ?? DEFAUTS.dureeAcquisitionMois.valeur;
+    const dPermis = planning.dureePermisMois ?? DEFAUTS.dureePermisMois.valeur;
+    planningMoteur.moisDebutCommercialisation = Math.round(dAcq + dPermis);
+  }
+  if (typeof p.debut === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(p.debut)) planningMoteur.debut = p.debut;
+  const aPlanning = Object.keys(planningMoteur).length > 0;
+  const aTaux = fini(p.tauxCreditPct) && p.tauxCreditPct >= 0;
+  if (aTaux) fournie('tauxCreditPct', 'Taux annuel du crédit', p.tauxCreditPct!, '%/an');
+  const financement = {
+    ...(fini(p.fondsPropresEur) ? { fondsPropresEur: p.fondsPropresEur } : {}),
+    ...(aTaux ? { tauxCreditPct: p.tauxCreditPct } : {}),
+  };
 
   const entrees: EntreesBilan = {
     titre: p.titre ?? 'Bilan promoteur',
@@ -270,7 +320,8 @@ export function entreesDepuisProgramme(p: EntreesProgramme, prixLlsForce?: numbe
       taxeAmenagement: { surfaceTaxableM2: sdp, surfaceAbattueM2: sdpLls, valeurForfaitaireEurM2: valeur, tauxCommunalPct: tc, tauxDepartementalPct: td, tauxRapPct: rap },
     },
     recettes,
-    ...(fini(p.fondsPropresEur) ? { financement: { fondsPropresEur: p.fondsPropresEur } } : {}),
+    ...(aPlanning ? { planning: planningMoteur } : {}),
+    ...(Object.keys(financement).length ? { financement } : {}),
     ...(fini(p.margeCiblePct) ? { margeCiblePctCa: p.margeCiblePct } : {}),
   };
   return { entrees, hypotheses: hyps, programme, avertissements, manques, baseConfirmee, llsSansPrix };
