@@ -192,6 +192,15 @@
           "type_local": {
             "type": "string",
             "description": "Filtre type de bien (Appartement, Maison, Local)"
+          },
+          "typeProjet": {
+            "type": "string",
+            "enum": [
+              "collectif",
+              "individuel",
+              "mixte"
+            ],
+            "description": "Type du PROGRAMME EN COURS (projet, faisabilité, maquette, ou dit dans la conversation) : 'collectif' (immeuble, appartements) → ventes d'appartements ; 'individuel' (maisons, lotissement) → ventes de maisons ; 'mixte' → les deux, séparés. Remplis-le dès que le programme est connu, sinon omets-le (ne le devine pas). Si le résultat contient selection_type.substitutions, répète chaque phrase telle quelle (ex. « pas assez de ventes d'appartements neufs, j'ai élargi à … »)."
           }
         }
       }
