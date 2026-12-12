@@ -123,6 +123,11 @@ export interface EntreeSynthese {
   urbaRuptures?: boolean;
   /** URBA-RNU-1 — interrupteur COPILOT_URBA_RNU (ÉTEINT par défaut) : joint `rnu` (rnu.ts) aux synthèses RNU / carte communale. Absent : inchangé. */
   urbaRnu?: boolean;
+  /**
+   * FAISA-URBA-1 — interrupteur COPILOT_URBA_LECTURE_ELARGIE (lu par plu-reglement-v1, ÉTEINT par défaut) : regles.ts lit
+   * aussi le CES écrit en fraction et les places « de stationnement » par logement / par tranche de SDP. Absent : inchangé.
+   */
+  urbaLectureElargie?: boolean;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -154,7 +159,7 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     const indices = Array.isArray(r!.decoupage_zone) ? (r!.decoupage_zone as Array<Record<string, unknown>>).map((x) => ({
       famille: String(x.famille) as 'voies' | 'limites' | 'emprise' | 'hauteur', indice: String(x.indice), pages: Array.isArray(x.pages) ? (x.pages as unknown[]).map(Number) : [],
     })) : null;
-    const ex = extraireRegles({ pages: pagesDepuisTexte(r!.texte as string), zone: zoneCode, indices, document: { libelle: `${document.libelle_type}${document.territoire ? ` — ${document.territoire}` : ''}${document.date_approbation ? `, approuvé le ${document.date_approbation.split('-').reverse().join('/')}` : ''}${document.fichier_reglement ? ` (${document.fichier_reglement})` : ''}`, url: document.url_reglement }, ...(e.urbaChiffres === true ? { lectureSymboles: true } : {}) });
+    const ex = extraireRegles({ pages: pagesDepuisTexte(r!.texte as string), zone: zoneCode, indices, document: { libelle: `${document.libelle_type}${document.territoire ? ` — ${document.territoire}` : ''}${document.date_approbation ? `, approuvé le ${document.date_approbation.split('-').reverse().join('/')}` : ''}${document.fichier_reglement ? ` (${document.fichier_reglement})` : ''}`, url: document.url_reglement }, ...(e.urbaChiffres === true ? { lectureSymboles: true } : {}), ...(e.urbaLectureElargie === true ? { lectureElargie: true } : {}) });
     regles = ex.regles; pagesLues = ex.pages_lues; nonResolues.push(...ex.non_resolues);
     // URBA-2 : bandes de constructibilité et hauteur relative à la voie (mêmes pages, même document).
     gabarit = extraireGabarit({ pages: pagesDepuisTexte(r!.texte as string), document: { libelle: document.libelle_type, url: document.url_reglement }, pagesThematiques: (indices ?? []).flatMap((x) => x.pages) });
