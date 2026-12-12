@@ -26,11 +26,18 @@ import type { Bloc, BlocEtudeMarche, BlocSyntheseFinanciere, Chiffre, ModuleImpo
 import { PanneModule, type ContexteExecution, type Executeur, type Executeurs, type ResultatModule } from '../../_shared/mission-carte/execution.ts';
 import { calculerBilanUnique } from '../../_shared/finance/bilan/moteur.ts';
 import { chargeFonciereMaximale } from '../../_shared/finance/bilan/inversion.ts';
-import { arrondirBilan, enEuros, entreesDepuisProgramme, estIleDeFrance } from '../../_shared/finance/bilan/programme.ts';
+import { arrondirBilan, enEuros, entreesDepuisProgramme, estIleDeFrance, type EntreesProgramme } from '../../_shared/finance/bilan/programme.ts';
 import { composantsDeSortie } from './reponse-blocs.ts';
 import { PortFacturationSupabase, lireSoldeJetons, type ClientMissionCarte } from '../../_shared/mission-carte/port-supabase.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 import { MODULES_DOCUMENTS, executeursDocuments } from './mission-carte-documents.ts';
+// MISSION-EXECUTANTS-1 (interrupteurs COPILOT_MISSION_M08 / _M09 / _M12, éteints par défaut) : livrables du service moteur.
+import { MODULES_LIVRABLES_MOTEUR, livrableMoteurActif, raisonLivrableImpossible } from '../../_shared/mission-file/livrablesMoteur.ts';
+import { executeurM08 } from './mission-m08.ts';
+import { executeurM09 } from './mission-m09.ts';
+import { executeurM12a, executeurM12b, executeursM12AvecBilan } from './mission-m12.ts';
+// CHIFFRAGE-1 (interrupteur COPILOT_MISSION_M13_CHIFFRAGE, éteint par défaut) : le chiffrage par corps d'état alimente le bilan.
+import { ajoutsM13, coutDepuisChiffrage, ecartAvecRatio, entreesAvecChiffrage, m13ChiffrageActif } from './mission-m13-chiffrage.ts';
 // BANQUE-DECLENCHEMENT-1 phase 2 : prix du neuf « élargir puis demander », terrain déjà bâti.
 import {
   TEXTE_TERRAIN_BATI, brochureSurTerrainBati, ligneBati, lireBatiParcelle, prealableM13, terrainBati, type BatiParcelle, type PrixNeufRetenu,
@@ -82,7 +89,7 @@ export interface ServicesMission { readonly urbanisme: boolean; readonly risques
  * Modules qui ne peuvent pas être exécutés ici (service non branché), plus ceux qui en dépendent obligatoirement.
  * Déterministe : le configurateur et la validation calculent le MÊME devis. Seuls les modules disponibles sont listés.
  */
-export function modulesImpossiblesServeur(s: ServicesMission): ModuleImpossible[] {
+export function modulesImpossiblesServeur(s: ServicesMission, lire?: (k: string) => string | undefined): ModuleImpossible[] {
   const raisons = new Map<CodeModule, string>();
   if (!s.urbanisme) raisons.set('M03', 'synthèse d’urbanisme pas encore ouverte sur le serveur');
   if (!s.risques) raisons.set('M04', 'service Géorisques non branché');
@@ -102,7 +109,15 @@ export function modulesImpossiblesServeur(s: ServicesMission): ModuleImpossible[
     const amont = (moduleMission(code)?.dependances ?? []).find((d) => d.sorte === 'obligatoire' && raisons.has(d.code));
     if (amont) raisons.set(code, `dépend de ${moduleMission(amont.code)?.libelle ?? amont.code}, indisponible`);
   }
-  return [...MODULES_BRANCHES, ...MODULES_DOCUMENTS].filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
+  // MISSION-EXECUTANTS-1 : M08, M09, M12a, M12b, seulement s'ils sont DISPONIBLES dans la grille active (« bientôt »
+  // aujourd'hui : rien d'ajouté). Disponibles sans leur interrupteur, sans M07 ou sans le service moteur : « impossible
+  // ici » avec la raison (jamais vendus pour rien).
+  for (const code of MODULES_LIVRABLES_MOTEUR) {
+    if (moduleMission(code)?.statutOffre !== 'disponible') continue;
+    const raison = raisonLivrableImpossible(code, lire);
+    if (raison) raisons.set(code, raison);
+  }
+  return [...MODULES_BRANCHES, ...MODULES_DOCUMENTS, ...MODULES_LIVRABLES_MOTEUR].filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
 }
 
 // ── Exécutants ────────────────────────────────────────────────────────────────
@@ -411,7 +426,7 @@ function m06(plafondSaisi = false, chiffres = false): Executeur {
 
 const arr2 = (v: number) => Math.round(v * 100) / 100;
 
-function m13(): Executeur {
+function m13(chiffrage = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const g = obj(c.livres.get('M06')?.donnees);
@@ -426,14 +441,18 @@ function m13(): Executeur {
         ? 'aucune vente d’appartement NEUF dans l’étude de marché DVF : le prix de vente n’est pas estimé depuis l’ancien, le bilan n’est pas calculé'
         : 'aucun prix de vente du neuf (étude de marché non commandée) : le bilan n’est pas calculé');
     }
-    const r = entreesDepuisProgramme({
+    const args: EntreesProgramme = {
       titre: `Bilan à rebours — parcelle ${f.idu}`, sdpM2: sdp, prixVenteEurM2: prix, foncierEur: null,
       ...(retenu?.base === 'HT' ? { basePrixVente: 'HT' as const } : {}),
       taxeAmenagement: { ileDeFrance: estIleDeFrance(f.code_insee) === true },
       // PARCOURS-MISSION-1 : le repère ECLN est une donnée publique tierce (« outil »), ni une étude autour du terrain ni une saisie.
       provenances: { prixVenteEurM2: retenu?.provenance === 'ecln' ? 'outil' : retenu?.provenance ?? 'etude' },
       sources: { prixVenteEurM2: retenu ? retenu.source : `médiane DVF des ventes d’appartements neufs (${tx(marche.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(marche.transactionsNeuf) ?? '?'} ventes)` },
-    });
+    };
+    // CHIFFRAGE-1 : un chiffrage par corps d'état DÉJÀ livré dans la mission (M12a, sinon M12b) remplace le ratio €/m².
+    // Interrupteur éteint, ou aucun chiffrage utilisable : `cout` est null et le bilan est celui d'avant.
+    const cout = chiffrage ? coutDepuisChiffrage(c.livres) : null;
+    const r = entreesDepuisProgramme(cout ? entreesAvecChiffrage(args, cout) : args);
     if (r.manques.length) throw new PanneModule(`bilan incomplet : ${r.manques.join(' ; ')}`);
     const inv = chargeFonciereMaximale(r.entrees);
     if (inv.chargeFonciereMax === null) throw new PanneModule(`charge foncière non calculable : ${inv.motif ?? 'bilan incomplet'}`);
@@ -447,6 +466,8 @@ function m13(): Executeur {
     const ch = (valeur: number, cle: string, unite: Chiffre['unite'] = 'EUR'): Chiffre => ({ valeur, unite, source: 'calcule', ref: `${ref}.${cle}` });
     const taux = arr2((b.resultat_eur / b.ca_ht_eur) * 100);
     const inatteignable = x === 0 && !!inv.motif;
+    // CHIFFRAGE-1 : source du coût et écart avec le ratio (null interrupteur éteint ou sans chiffrage).
+    const ajout = cout ? ajoutsM13(cout, ecartAvecRatio(args, cout, x)) : null;
     const bloc: BlocSyntheseFinanciere = {
       type: 'synthese_financiere',
       titre: 'Bilan promoteur à rebours (charge foncière admissible)',
@@ -468,6 +489,7 @@ function m13(): Executeur {
             // PARCOURS-MISSION-1 (PC-B, D-1) : repère présenté comme tel, jamais comme un prix observé autour du terrain.
             ? `Prix de vente : ${retenu.libelle ?? 'moyenne départementale ECLN'}, ${String(Math.round(prix))} €/m² TTC hors parking (${retenu.perimetre}, appartements neufs réservés, SDES) — aucune vente de neuf exploitable autour du terrain ; converti en HT par le moteur ; remplacez-le par votre prix au configurateur.`
             : `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB${retenu && retenu.perimetre !== '2 km, 24 mois' ? ` (périmètre élargi : ${retenu.perimetre})` : ''}, tenu pour TTC ([H]) et converti en HT par le moteur.`,
+        ...(ajout ? ajout.avertissements : []),
         ...(obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? [`Programme calculé avec une hauteur ${MENTION_SAISI} (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x)) : le PLU lu n’en donne pas.`] : []),
         // MISSION-M06-1 : jamais présent interrupteur éteint.
         ...(obj(c.livres.get('M06')?.donnees).regles_declarees === true ? [`Programme calculé avec une hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et une emprise ${MENTION_DECLARE} : aucune règle chiffrée lue par Mimmoza (M03 à compléter).`] : []),
@@ -487,6 +509,7 @@ function m13(): Executeur {
       ...defautsMoteur.slice(0, 15).map((h) => `| ${h.libelle} | ${String(h.valeur ?? '—').replace('.', ',')} ${h.unite} | [H] défaut du moteur (${String(h.origine).replace(/\|/g, '/').slice(0, 160)}) |`),
       `\nFormule : ${inv.formule}.`,
       `\n_${MENTION_PROFESSIONNEL}_ Les hypothèses marquées [H] sont des valeurs par défaut documentées, à remplacer par les vôtres.`,
+      ...(ajout ? [`\n${ajout.markdown}`] : []),
     ].join('\n');
     return {
       blocs: [bloc, texte(md, 'Hypothèses du bilan, avec leur source.')],
@@ -496,6 +519,7 @@ function m13(): Executeur {
         // PARCOURS-MISSION-1 : origine du prix de sortie, reprise par le dossier de financement (M17).
         prix_vente_provenance: retenu?.provenance ?? 'etude', prix_vente_eur_m2: prix, prix_vente_base: retenu?.base ?? 'TTC',
         ...(retenu?.provenance === 'ecln' ? { prix_vente_libelle: `${retenu.libelle ?? 'moyenne départementale ECLN'}, ${retenu.perimetre}` } : {}),
+        ...(ajout ? ajout.donnees : {}),
       },
     } satisfies ResultatModule;
   });
@@ -520,14 +544,32 @@ export interface OptionsExecuteursReels {
   readonly urbaChiffres?: boolean;
   /** MISSION-M06-1 : défaut = interrupteur COPILOT_MISSION_M06_QUESTION (éteint). */
   readonly m06Question?: boolean;
+  /** MISSION-EXECUTANTS-1 : lecture des interrupteurs de M08 / M09 / M12 ; défaut : environnement de la fonction. */
+  readonly lire?: (k: string) => string | undefined;
+  /** CHIFFRAGE-1 : défaut = interrupteur COPILOT_MISSION_M13_CHIFFRAGE (éteint). */
+  readonly m13Chiffrage?: boolean;
+}
+
+/**
+ * MISSION-EXECUTANTS-1 — exécutants des livrables du service moteur, CHACUN derrière son interrupteur (éteint : absent,
+ * le module reste « exécutant non branché », comme avant). Purs : ils lisent le résultat livré de M07.
+ */
+export function executeursLivrablesMoteur(lire?: (k: string) => string | undefined): Executeurs {
+  return {
+    ...(livrableMoteurActif('M08', lire) ? { M08: executeurM08 } : {}),
+    ...(livrableMoteurActif('M09', lire) ? { M09: executeurM09 } : {}),
+    // CHIFFRAGE-1 : interrupteur COPILOT_MISSION_M13_CHIFFRAGE éteint → les MÊMES exécutants qu'avant.
+    ...(livrableMoteurActif('M12a', lire) ? (m13ChiffrageActif(lire) ? executeursM12AvecBilan() : { M12a: executeurM12a, M12b: executeurM12b }) : {}),
+  };
 }
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13() };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire)) };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
-  const tous: Executeurs = { ...executeursDocuments(), ...ext, ...base };
+  // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).
+  const tous: Executeurs = { ...executeursDocuments(), ...executeursLivrablesMoteur(o.lire), ...ext, ...base };
   // Phase 2 : pas de brochure tirée du plafond théorique d'un terrain déjà bâti.
   return tous.M18 ? { ...tous, M18: brochureSurTerrainBati(tous.M18) } : tous;
 }
