@@ -6,10 +6,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { construireTableauBord, dureeCourte, pourcent, type MissionBrute, type ModuleBrut } from "../lib/tableauBordMissions";
+import { JETON_VALEUR_EUR } from "@/lib/billing/mission";
+import { construireTableauBord, dureeCourte, eurosJetons, pourcent, tableauVide, type MissionBrute, type ModuleBrut } from "../lib/tableauBordMissions";
 
 const JOURS = [7, 30, 90, 365] as const;
-const euros = (j: number) => `${(j * 0.1).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} € HT`;
+// MISSION-CHAT-3 : valeur du jeton lue dans le catalogue (JETON_VALEUR_EUR), plus écrite en dur.
+const euros = (j: number) => eurosJetons(j, JETON_VALEUR_EUR);
 
 export default function MissionsCartePage() {
   const [jours, setJours] = useState<number>(90);
@@ -56,7 +58,8 @@ export default function MissionsCartePage() {
           </button>
         </div>
         {erreur && <p role="alert" className="mt-4 text-sm text-red-700">{erreur}</p>}
-        {tb && (
+        {/* MISSION-CHAT-3 : sans mission sur la période, pas de tuiles à « 0 » / « — » : un seul message, plus bas. */}
+        {tb && !tableauVide(tb) && (
           <div className="mt-6 grid gap-3 sm:grid-cols-4">
             {[
               ["Missions lancées", `${tb.lancees}`, `${tb.missions} créées · ${tb.utilisateurs} compte(s)`],
@@ -104,8 +107,8 @@ export default function MissionsCartePage() {
         </section>
       )}
 
-      {tb && tb.missions === 0 && !erreur && (
-        <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">Aucune mission à la carte sur la période.</p>
+      {tb && tableauVide(tb) && !erreur && (
+        <p role="status" className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">Aucune mission à la carte sur les {jours} derniers jours. Choisissez une période plus longue pour remonter plus loin.</p>
       )}
     </div>
   );

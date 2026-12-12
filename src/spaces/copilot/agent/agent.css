@@ -78,6 +78,10 @@
 .mzag-pastille--succes { background: var(--ag-vert-fond); color: var(--ag-vert); }
 .mzag-pastille--alerte { background: var(--ag-orange-fond); color: var(--ag-orange); }
 .mzag-pastille--erreur { background: var(--ag-rouge-fond); color: var(--ag-rouge); }
+/* MISSION-CHAT-3 (suivi des modules) : « Non livré — remboursé » — neutre et cerclé (ni orange d'attente, ni rouge
+   d'erreur : le client est remboursé). Texte #334155 sur blanc : contraste 10,3:1 ; cercle #64748b : 4,8:1. */
+.mzag-pastille--rembourse { background: #fff; color: #334155; box-shadow: inset 0 0 0 1px #64748b; }
+.mzag-suivi__code { margin-left: 6px; font-size: 10.5px; font-weight: 500; letter-spacing: .02em; color: var(--ag-texte-2); white-space: nowrap; }
 .mzag-pastille--actif::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: mzag-pouls 1.4s ease-in-out infinite; }
 @keyframes mzag-pouls { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .mzag-pastille--actif::before { animation: none; } }

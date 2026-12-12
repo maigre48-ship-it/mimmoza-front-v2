@@ -14,6 +14,13 @@
 //   · la conversation proposée à la reprise n'est montrée QUE si elle figure dans la liste des conversations de
 //     l'utilisateur relue en base (RLS) — le titre affiché vient de cette liste, jamais du stockage local.
 // Interrupteur du site : VITE_CHAT_REPRISE_SESSION=actif (éteint par défaut → rien n'est lu ni écrit).
+//
+// MISSION-CHAT-3 (revue de confidentialité, 12/12/2026) :
+//   · `purgerSiEtranger` : l'enregistrement est RETIRÉ du navigateur dès que personne n'est connecté (déconnexion,
+//     session expirée) ou qu'un autre compte est reconnu — avant, il restait lisible dans le stockage du navigateur
+//     jusqu'à la première écriture d'un autre compte ;
+//   · `dunAutreCompte` : dans une page restée ouverte, le texte présent dans un champ quand le compte change (autre
+//     onglet) appartient à l'ancien compte : il n'est ni gardé à l'écran ni enregistré sous le nouveau.
 // =============================================================================
 
 export const INTERRUPTEUR_REPRISE_SESSION = 'VITE_CHAT_REPRISE_SESSION';
@@ -130,4 +137,53 @@ export function propositionReprise(
   if (!c || c.archived) return null;
   const titre = (c.title ?? '').trim().slice(0, 120) || 'Conversation sans titre';
   return { id: c.id, titre };
+}
+
+/**
+ * MISSION-CHAT-3 — retire l'enregistrement s'il n'appartient pas à `utilisateur` (null = personne de connecté), s'il
+ * est illisible, ou si tout y est périmé. À appeler à chaque changement de session. Rend true si quelque chose a été
+ * retiré. Ne lève jamais (stockage absent, interdit ou plein).
+ */
+export function purgerSiEtranger(stockage: Stockage | null, utilisateur: string | null, maintenant: number): boolean {
+  if (!stockage) return false;
+  try {
+    const brut = stockage.getItem(CLE_STOCKAGE_REPRISE);
+    if (brut === null) return false;
+    let proprietaire: unknown = null;
+    try { proprietaire = (JSON.parse(brut) as { utilisateur?: unknown } | null)?.utilisateur ?? null; } catch { proprietaire = null; }
+    if (!utilisateur || proprietaire !== utilisateur) { stockage.removeItem(CLE_STOCKAGE_REPRISE); return true; }
+    const e = lireEtat(stockage, utilisateur, maintenant);
+    if (!e.derniere && Object.keys(e.brouillons).length === 0) { stockage.removeItem(CLE_STOCKAGE_REPRISE); return true; }
+    return false;
+  } catch { return false; }
+}
+
+/**
+ * MISSION-CHAT-3 — ce qui est à l'écran (texte d'un champ, conversation ouverte) a-t-il été produit sous un AUTRE
+ * compte que celui qui est reconnu maintenant ? `proprietaire` = dernier compte sous lequel la page a travaillé
+ * (null : aucun encore). Vrai aussi quand plus personne n'est connecté.
+ */
+export function dunAutreCompte(proprietaire: string | null, utilisateur: string | null): boolean {
+  return proprietaire !== null && proprietaire !== utilisateur;
+}
+
+/** Ce qu'il faut du client d'authentification (Supabase) pour la garde ; injecté, ce module reste pur. */
+export interface AuthReprise {
+  getSession: () => Promise<{ data: { session: { user?: { id?: string } | null } | null } }>;
+  onAuthStateChange: (suite: (evenement: string, session: { user?: { id?: string } | null } | null) => void) => unknown;
+}
+
+/**
+ * MISSION-CHAT-3 — garde de confidentialité : à l'ouverture du site puis à chaque changement de session (déconnexion,
+ * session expirée, autre compte, y compris depuis un autre onglet), retire l'enregistrement qui n'appartient pas au
+ * compte connecté. Ne lève jamais ; n'écrit rien.
+ */
+export function poserGardeReprise(auth: AuthReprise, stockage: () => Stockage | null, maintenant: () => number): void {
+  const purger = (session: { user?: { id?: string } | null } | null) => {
+    try { purgerSiEtranger(stockage(), session?.user?.id ?? null, maintenant()); } catch { /* confort : jamais bloquant */ }
+  };
+  try {
+    void auth.getSession().then(({ data }) => purger(data.session)).catch(() => { /* session illisible : on ne touche à rien */ });
+    auth.onAuthStateChange((_evenement, session) => purger(session));
+  } catch { /* client indisponible */ }
 }

@@ -12,7 +12,12 @@
 // = terminée sans aucun module non livré. Les durées ne portent que sur les missions qui ont une date de fin.
 // =============================================================================
 
-export interface MissionBrute { readonly id: string; readonly statut: string; readonly cree_le: string | null; readonly termine_le: string | null; readonly user_id?: string | null }
+// MISSION-CHAT-3 : `compte` = numéro opaque du compte (rang rendu par la RPC, sans identifiant d'utilisateur) ; il ne sert
+// qu'à compter les comptes distincts. `user_id` reste lu pour compatibilité (anciennes réponses, tests).
+export interface MissionBrute {
+  readonly id: string; readonly statut: string; readonly cree_le: string | null; readonly termine_le: string | null;
+  readonly compte?: number | string | null; readonly user_id?: string | null;
+}
 export interface ModuleBrut {
   readonly mission_id: string; readonly module_code: string; readonly statut: string;
   readonly prix_jetons?: number | null; readonly jetons_debites?: number | null; readonly jetons_rembourses?: number | null;
@@ -79,7 +84,8 @@ export function construireTableauBord(missions: readonly MissionBrute[], modules
     const lancee = mi.statut !== 'devis' && !(mi.statut === 'annulee' && mods.every((x) => x.statut === 'devis' || x.statut === 'annule'));
     if (!lancee) continue;
     lancees += 1;
-    if (mi.user_id) utilisateurs.add(mi.user_id);
+    const compte = mi.compte ?? mi.user_id;
+    if (compte !== null && compte !== undefined && compte !== '') utilisateurs.add(String(compte));
     if (FINIS.has(mi.statut)) {
       finiesLancees += 1;
       const livres = mods.filter((x) => x.statut === 'livre').length;
@@ -136,4 +142,16 @@ export function dureeCourte(s: number | null): string {
   if (s >= 3600) return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')} min`;
   if (s >= 60) return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s`;
   return `${s} s`;
+}
+
+/** MISSION-CHAT-3 — aucune mission sur la période : la page n'affiche ni tuiles ni tableaux, un seul message. */
+export function tableauVide(tb: Pick<TableauBordMissions, 'missions'>): boolean {
+  return tb.missions === 0;
+}
+/**
+ * MISSION-CHAT-3 — montant en euros HT d'un nombre de jetons. La valeur du jeton est TOUJOURS passée par l'appelant
+ * (constante du catalogue JETON_VALEUR_EUR) : aucune valeur par défaut, aucune valeur écrite en dur ici.
+ */
+export function eurosJetons(jetons: number, valeurJetonEur: number): string {
+  return `${(jetons * valeurJetonEur).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} € HT`;
 }

@@ -71,7 +71,9 @@ export function lireLigneSuivi(brut: unknown): LigneModuleSuivi | null {
 }
 
 export type EtatModule = 'livre' | 'en_cours' | 'a_venir' | 'attend_vous' | 'rembourse' | 'non_livre' | 'annule' | 'devis';
-export type TonModule = 'ok' | 'attente' | 'neutre' | 'alerte';
+// MISSION-CHAT-3 : ton « rembourse » — un module non livré MAIS remboursé n'est ni une attente ni une alerte (le client
+// ne perd rien) : pastille neutre à part, distincte de « En cours » / « Attend votre réponse » (orange).
+export type TonModule = 'ok' | 'attente' | 'neutre' | 'alerte' | 'rembourse';
 
 export interface ModuleSuiviVue {
   readonly code: string;
@@ -108,7 +110,7 @@ const LIBELLES_ETAT: Readonly<Record<EtatModule, string>> = {
 };
 const TONS: Readonly<Record<EtatModule, TonModule>> = {
   livre: 'ok', en_cours: 'attente', a_venir: 'neutre', attend_vous: 'attente',
-  rembourse: 'alerte', non_livre: 'alerte', annule: 'neutre', devis: 'neutre',
+  rembourse: 'rembourse', non_livre: 'alerte', annule: 'neutre', devis: 'neutre',
 };
 
 export interface SuiviModules {
@@ -165,4 +167,21 @@ export function construireSuivi(
     resume = morceaux.join(' · ') + '.';
   }
   return { modules, livres, attendus, enCours, attendVous, nonLivres, jetonsRembourses, lignesIllisibles: lues.length - lignes.length, resume };
+}
+
+/**
+ * MISSION-CHAT-3 — où répondre quand un module « attend votre réponse ». La question et son champ de réponse sont
+ * affichés par le panneau de la mission, sous la carte de suivi (blocs `.mzag-question`). `blocPresent` : ce bloc
+ * existe-t-il à l'écran ? Oui → bouton qui y mène ; non → texte qui dit où répondre (jamais de lien vers rien).
+ */
+export const CLASSE_BLOC_QUESTION = 'mzag-question';
+export function aideReponse(blocPresent: boolean): { readonly bouton: string | null; readonly texte: string | null } {
+  return blocPresent
+    ? { bouton: 'Voir la question et répondre', texte: null }
+    : { bouton: null, texte: 'La question est posée dans la conversation de cette mission : répondez-y pour que la mission reprenne.' };
+}
+
+/** Le code interne (« M03 ») n'est montré, discret, que s'il n'est pas déjà le libellé affiché (module hors catalogue). */
+export function codeDiscret(m: Pick<ModuleSuiviVue, 'code' | 'libelle'>): string | null {
+  return m.libelle.trim() === m.code ? null : m.code;
 }

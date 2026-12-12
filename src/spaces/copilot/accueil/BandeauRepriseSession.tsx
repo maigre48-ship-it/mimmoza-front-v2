@@ -24,7 +24,9 @@ export function BandeauRepriseSession() {
       <button type="button" className="mzia-chip" style={{ flexShrink: 0, cursor: 'pointer' }} aria-label={`Reprendre la conversation « ${proposition.titre} »`} onClick={() => void useCopilotStore.getState().selectConversation(proposition.id)}>
         Reprendre
       </button>
-      <button type="button" className="mzia-chip__x" style={{ flexShrink: 0 }} onClick={fermer} title="Ne plus proposer" aria-label="Ne plus proposer cette conversation">
+      {/* MISSION-CHAT-3 : cible de 24 × 24 px au moins (la classe commune fait 16 × 16 sur ordinateur). La taille est dans
+          MimmozIAPage.css (.mzia-chip__x--24), pas en style direct : sur téléphone la règle des 44 px doit l'emporter. */}
+      <button type="button" className="mzia-chip__x mzia-chip__x--24" style={{ flexShrink: 0 }} onClick={fermer} title="Ne plus proposer" aria-label="Ne plus proposer cette conversation">
         <X size={12} aria-hidden="true" />
       </button>
     </div>
