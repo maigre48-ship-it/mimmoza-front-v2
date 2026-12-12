@@ -8,6 +8,11 @@ export interface ValeurRendu {
   readonly versionProjet?: string;
   /** Envoie un message dans le chat (actions transmises à l'orchestrateur). Absent : actions orchestrateur masquées. */
   readonly envoyer?: (texte: string) => void;
+  /**
+   * MULTI-PARCELLES-UI-2 — écrit un texte dans la zone de saisie du chat, SANS l'envoyer (l'utilisateur relit puis envoie).
+   * Absent : le composant montre le texte à recopier.
+   */
+  readonly preRemplir?: (texte: string) => void;
   /** URL affichable d'un fichier du projet (signée pour les seaux privés) ; null si inaccessible. */
   readonly resoudreMedia: (ref: RefMedia, telecharger?: string) => Promise<string | null>;
 }

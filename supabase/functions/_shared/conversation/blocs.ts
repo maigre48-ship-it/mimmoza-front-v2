@@ -465,6 +465,28 @@ export interface BlocConfigurateurMission extends BlocBase {
   readonly vuesImages?: readonly VueImageDevis[];
   /** Vues cochées par défaut (parmi `vuesImages`). */
   readonly vuesImagesDefaut?: readonly string[];
+  /**
+   * MULTI-PARCELLES-UI-2 (interrupteur serveur COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut ; absent sinon) : le
+   * terrain désigne plusieurs parcelles et l'urbanisme, le programme et le bilan ne peuvent PAS porter sur l'ensemble
+   * (zones différentes du PLU, parcelles non contiguës…). Un CHOIX EXPLICITE est alors OBLIGATOIRE avant de valider :
+   * « traiter séparément » (une demande de devis pré-remplie par groupe) ou « continuer sur la parcelle de référence »
+   * (case à cocher reprenant la réserve « à valider par un professionnel »). Absent : configurateur d'avant, à l'identique.
+   */
+  readonly choixUnite?: ChoixUniteMission;
+}
+
+/** MULTI-PARCELLES-UI-2 — parcelle nommée : identifiant cadastral complet (14 caractères) et nom court (« ZY 1 »). */
+export interface ParcelleNommee { readonly idu: string; readonly nom: string }
+export const MOTIFS_CHOIX_UNITE = ['plusieurs_zones', 'non_contigues', 'contiguite_non_verifiable', 'contours_non_raccordables'] as const;
+export type MotifChoixUnite = typeof MOTIFS_CHOIX_UNITE[number];
+/** MULTI-PARCELLES-UI-2 — choix à faire avant de valider une mission sur plusieurs parcelles (voir `choixUnite`). */
+export interface ChoixUniteMission {
+  readonly motif: MotifChoixUnite;
+  readonly reference: ParcelleNommee;
+  /** Zone du PLU lue pour la parcelle de référence ; absente si elle n'a pas été lue. */
+  readonly zoneReference?: string;
+  /** Groupes à traiter séparément (un par zone, ou un par terrain d'un seul tenant) ; vide : rien à séparer. */
+  readonly groupes: readonly { readonly libelle: string; readonly parcelles: readonly ParcelleNommee[] }[];
 }
 
 /** FILM-PONT-ATELIER-1 — une version enregistrée de l'Atelier 3D proposée au devis. */
@@ -682,6 +704,8 @@ function nombreOuNull(v: unknown, chemin: string, min = -Infinity, max = Infinit
 }
 /** CONFIG-1 : même motif que la contrainte SQL de agent_mission_modules.module_code. */
 const RE_CODE_MODULE = /^M[0-9]{2}[ab]?$/;
+/** MULTI-PARCELLES-UI-2 : identifiant cadastral d'une parcelle (14 caractères). */
+const RE_IDU_PARCELLE = /^(?:2[AB]\d{3}|\d{5})\d{3}[0-9A-Z]{2}\d{4}$/;
 function booleen(v: unknown, chemin: string): boolean {
   if (typeof v !== 'boolean') throw new Refus(chemin, 'booléen attendu');
   return v;
@@ -1154,7 +1178,7 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
       return { type, ...b, actions: b.actions };
     }
     case 'configurateur_mission': {
-      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut', 'scenariosFilm', 'scenarioFilmDefaut', 'versionsAtelier', 'versionAtelierDefaut', 'vuesImages', 'vuesImagesDefaut']);
+      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut', 'scenariosFilm', 'scenarioFilmDefaut', 'versionsAtelier', 'versionAtelierDefaut', 'vuesImages', 'vuesImagesDefaut', 'choixUnite']);
       const code = (v: unknown, c: string): string => {
         const s = texte(v, c, 8);
         if (!RE_CODE_MODULE.test(s)) throw new Refus(c, 'code de module mal formé');
@@ -1228,6 +1252,27 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
           if (!RE_VUE_DEVIS.test(id)) throw new Refus(`${chemin}.vuesImagesDefaut[${i}]`, 'identifiant de vue mal formé');
           return id;
         }) } : {}),
+        // MULTI-PARCELLES-UI-2 : choix explicite avant validation (absent : bloc identique à avant).
+        ...(o.choixUnite !== undefined ? { choixUnite: (() => {
+          const c = `${chemin}.choixUnite`; const m = objet(o.choixUnite, c); cles(m, c, ['motif', 'reference', 'zoneReference', 'groupes']);
+          const parcelle = (x: unknown, cp: string): ParcelleNommee => {
+            const p = objet(x, cp); cles(p, cp, ['idu', 'nom']);
+            const idu = texte(p.idu, `${cp}.idu`, 14);
+            if (!RE_IDU_PARCELLE.test(idu)) throw new Refus(`${cp}.idu`, 'identifiant cadastral mal formé');
+            return { idu, nom: texte(p.nom, `${cp}.nom`, 20) };
+          };
+          const groupes = liste(m.groupes, `${c}.groupes`, 0, 8).map((x, i) => {
+            const cg = `${c}.groupes[${i}]`; const g = objet(x, cg); cles(g, cg, ['libelle', 'parcelles']);
+            return { libelle: texte(g.libelle, `${cg}.libelle`, 120), parcelles: liste(g.parcelles, `${cg}.parcelles`, 1, 8).map((y, k) => parcelle(y, `${cg}.parcelles[${k}]`)) };
+          });
+          const idus = groupes.flatMap((g) => g.parcelles.map((p) => p.idu));
+          if (new Set(idus).size !== idus.length) throw new Refus(`${c}.groupes`, 'parcelle présente dans deux groupes');
+          return {
+            motif: parmi(m.motif, `${c}.motif`, MOTIFS_CHOIX_UNITE), reference: parcelle(m.reference, `${c}.reference`),
+            ...(m.zoneReference !== undefined ? { zoneReference: texte(m.zoneReference, `${c}.zoneReference`, 80) } : {}),
+            groupes,
+          };
+        })() } : {}),
       };
     }
     case 'contraintes_reglementaires': {

@@ -133,6 +133,8 @@ export function CopilotMessage(props: MessageProps) {
 const DOSSIERS_SIGNALES = new Set<string>();
 
 function CopilotMessageContent({ message, question, conversationId, onSend, onVisualiserMission, onRemplirSaisie, onOuvrirHabillage }: MessageProps) {
+  // MULTI-PARCELLES-UI-2 : le configurateur de mission peut écrire une demande dans la zone de saisie (sans l'envoyer).
+  const preRemplir = useMemo(() => (onRemplirSaisie ? (texte: string) => onRemplirSaisie(() => texte) : undefined), [onRemplirSaisie]);
   const isUser = message.role === 'user';
   const actionRuns = useCopilotStore((s) => s.actionRuns);
   const messages = useCopilotStore((s) => s.messages);
@@ -407,7 +409,7 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
       </Suspense></CopilotRenderBoundary>}
       {/* UI-2 : composants métiers des réponses structurées (registre fermé, données validées). */}
       {rendus.rendus.length > 0 && <CopilotRenderBoundary label="Contenu structuré"><Suspense fallback={<div style={{ minHeight: 120 }} />}>
-        <RenduRiche rendus={rendus.rendus} envoyer={onSend} />
+        <RenduRiche rendus={rendus.rendus} envoyer={onSend} preRemplir={preRemplir} />
       </Suspense></CopilotRenderBoundary>}
       {appelsAction.length > 0 && (
         <div style={{ marginTop: 8 }}>

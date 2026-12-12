@@ -5222,6 +5222,8 @@ async function executeToolLieu(
     // appelés par executeTool (registre, coûts, même identité) ; pré-vol = services branchés sur ce serveur.
     userId: auth?.userId ?? null, admin: getAdmin, executer: executeTool, auth, ctx,
     services: { urbanisme: urbanismeActif((k) => Deno.env.get(k)), risques: Boolean(INTERNAL_FUNCTIONS.risks), dvf: Boolean(INTERNAL_FUNCTIONS.dvf) },
+    // MULTI-PARCELLES-UI-2 : récapitulatif d'avant devis en présentation lisible (sans effet si COPILOT_MISSION_MULTI_PARCELLES est éteint).
+    recapLisible: true,
   }), {
     admin: getAdmin, lire: (k) => Deno.env.get(k),
     conversationId: typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null,
@@ -9984,6 +9986,9 @@ function sourcesUrbanisme(input: Record<string, unknown>, ctx: MimmozaContext) {
     zonage: () => toolZonagePlu(input, ctx),
     // MULTI-PARCELLES-1 : zone au centre d'une autre parcelle de l'unité (appelée seulement si COPILOT_MISSION_MULTI_PARCELLES=actif).
     zonageAuPoint: (lat: number, lon: number, idu: string) => toolZonagePlu({ lat, lng: lon, cadastral_ref: idu }, ctx),
+    // MULTI-PARCELLES-2 : prescriptions et servitudes au centre d'une autre parcelle de l'unité (mêmes exécuteurs ; appelées seulement si COPILOT_MISSION_MULTI_PARCELLES=actif).
+    prescriptionsAuPoint: (lat: number, lon: number, idu: string) => toolPrescriptionsUrbanisme({ lat, lng: lon, cadastral_ref: idu }, ctx),
+    servitudesAuPoint: (lat: number, lon: number, idu: string) => toolServitudes({ lat, lng: lon, cadastral_ref: idu }, ctx),
     prescriptions: () => toolPrescriptionsUrbanisme(input, ctx),
     reglement: (lat: number, lon: number, zone: string | null) => lireReglementGpuBrut(lat, lon, zone, LECTURE_REGLEMENT_CHAT_MS),
     servitudes: () => toolServitudes(input, ctx),

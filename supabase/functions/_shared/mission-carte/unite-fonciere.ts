@@ -17,7 +17,11 @@
 // Jamais « conforme » ; tout ce qui n'est pas vérifié est dit « à valider par un professionnel ».
 // =============================================================================
 
-import { lireReferenceCadastrale, type RefCadastrale } from './parcelle-cadastrale.ts';
+// MULTI-PARCELLES-UI-2 : le lecteur des références (pur, sans Deno) vit dans references-cadastrales.ts pour être partagé
+// avec la saisie de l'accueil du site ; il est ré-exporté ici, à l'identique.
+import { MAX_PARCELLES_UNITE, lireReferencesCadastrales } from './references-cadastrales.ts';
+
+export { MAX_PARCELLES_UNITE, lireReferencesCadastrales };
 
 export type GeometrieUF = { type: 'Polygon'; coordinates: number[][][] } | { type: 'MultiPolygon'; coordinates: number[][][][] };
 
@@ -26,44 +30,12 @@ export function multiParcellesActif(lire: (k: string) => string | undefined = (k
   return lire('COPILOT_MISSION_MULTI_PARCELLES') === 'actif';
 }
 
-/** Nombre maximal de parcelles d'une mission (borne technique : le texte du terrain fait 200 caractères au plus). */
-export const MAX_PARCELLES_UNITE = 8;
 /** Tolérance d'accrochage des sommets (m) : deux sommets plus proches sont tenus pour le même point du plan cadastral. */
 export const TOLERANCE_M = 0.05;
 /** En deçà de cette longueur (m), une limite commune est tenue pour un simple contact ponctuel (signalé, non retenu). */
 export const LIMITE_COMMUNE_MIN_M = 0.5;
 export const MENTION_UF = 'à valider par un professionnel';
 
-const sansAccents = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '');
-const RE_IDU_G = /(?:^|[^0-9A-Z])((?:2[AB]|\d{2})\d{3})\s?(\d{3})\s?([0-9A-Z]{2})\s?(\d{4})(?![0-9A-Z])/g;
-
-/** Identifiant de comparaison d'une référence (IDU, ou section + numéro + commune). */
-const cleRef = (r: RefCadastrale) => (r.forme === 'idu' ? r.idu : `${r.section}${r.numero}@${r.commune}`);
-
-/**
- * TOUTES les références cadastrales du texte (pur), sans doublon, dans l'ordre de saisie. Formes lues :
- *   · plusieurs identifiants IDU : « 64065000AI0002, 64065000AI0003 et 64065000AI0004 » ;
- *   · une section et plusieurs numéros : « section AI n° 2, 3 et 5 à Ascain (64) ».
- * Une seule référence, ou aucune : tableau de 0 ou 1 élément (la mission reste alors celle d'une parcelle).
- */
-export function lireReferencesCadastrales(texte: string | null | undefined): RefCadastrale[] {
-  if (typeof texte !== 'string' || !texte.trim()) return [];
-  const vus = new Set<string>();
-  const refs: RefCadastrale[] = [];
-  const ajouter = (r: RefCadastrale | null) => { if (r && !vus.has(cleRef(r))) { vus.add(cleRef(r)); refs.push(r); } };
-  const brut = sansAccents(texte).toUpperCase().replace(/\s+/g, ' ').trim();
-  RE_IDU_G.lastIndex = 0;
-  let m: RegExpExecArray | null;
-  while ((m = RE_IDU_G.exec(brut)) !== null) {
-    ajouter(lireReferenceCadastrale(`${m[1]}${m[2]}${m[3]}${m[4]}`));
-  }
-  if (refs.length) return refs;
-  const t = sansAccents(texte).toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ').trim();
-  const s = /\b(?:sections?|parcelles?(?:\s+cadastrees?)?(?:\s+section)?)\s+([0-9]?[a-z]{1,2})\s*,?\s*(?:n\s*°\s*|n\s*os?\.?\s+|numeros?\s+|nos\s+)?(\d{1,4}(?:\s*(?:,|;|\+|et|\/)\s*(?:n\s*°\s*)?\d{1,4})+)(.*)$/.exec(t);
-  if (!s) { ajouter(lireReferenceCadastrale(texte)); return refs; }
-  for (const n of s[2].match(/\d{1,4}/g) ?? []) ajouter(lireReferenceCadastrale(`section ${s[1]} n° ${n}${s[3]}`));
-  return refs;
-}
 
 // ── Géométrie (plan local en mètres) ─────────────────────────────────────────
 
@@ -296,7 +268,11 @@ export function reservesUnite(u: UniteFonciere): string[] {
 }
 
 /** Récapitulatif des parcelles choisies (markdown), affiché AVANT le devis et repris par M01. */
-export function markdownUnite(u: UniteFonciere, o: { readonly titre?: string; readonly avantDevis?: boolean } = {}): string {
+export function markdownUnite(u: UniteFonciere, o: {
+  readonly titre?: string; readonly avantDevis?: boolean;
+  /** MULTI-PARCELLES-2 : section « zonage lu avant le devis » (déjà rédigée) ; absente : texte de MULTI-PARCELLES-1. */
+  readonly sectionZonage?: string;
+} = {}): string {
   const v = verdictUnite(u);
   const lignes = u.parcelles.map((p) => `| \`${p.idu}\`${p.idu === u.reference ? ' (référence)' : ''} | ${p.commune ?? '—'} | ${p.contenance_m2 !== null ? m2(p.contenance_m2) : 'non publiée'} | ${p.aire_contour_m2 !== null ? m2(p.aire_contour_m2) : '—'} |`);
   const total = u.surface_totale_m2 !== null ? `**${m2(u.surface_totale_m2)}** (somme des contenances cadastrales)`
@@ -311,7 +287,8 @@ export function markdownUnite(u: UniteFonciere, o: { readonly titre?: string; re
       : v === 'non_contigues'
         ? `- Contiguïté : **parcelles NON contiguës** — ${u.groupes.length} ensembles séparés : ${u.groupes.map((g) => g.join(' + ')).join(' | ')}${u.distance_min_groupes_m !== null ? ` (distance minimale mesurée : ${fr1(u.distance_min_groupes_m)} m)` : ''}.`
         : '- Contiguïté : **non vérifiable** (contour cadastral absent pour au moins une parcelle).',
-    v === 'un_seul_tenant' && u.union_faite ? '- Urbanisme, programme et bilan : calculés sur l’ensemble si toutes les parcelles sont dans la même zone du PLU (vérifié par le module Urbanisme).' : '',
+    v === 'un_seul_tenant' && u.union_faite && !o.sectionZonage ? '- Urbanisme, programme et bilan : calculés sur l’ensemble si toutes les parcelles sont dans la même zone du PLU (vérifié par le module Urbanisme).' : '',
+    o.sectionZonage ?? '',
     v !== 'un_seul_tenant' || !u.union_faite
       ? `\n**Deux façons de continuer**\n1. **Traiter séparément** : une mission par terrain d’un seul tenant (${u.groupes.map((g) => g.join(' + ')).join(' | ')}).\n2. **Continuer quand même** : la mission liste toutes les parcelles, mais l’urbanisme, le programme et le bilan ne portent que sur la parcelle de référence \`${u.reference}\` — réserve « ${MENTION_UF} ». Aucune règle n’est appliquée à un ensemble qui n’est pas d’un seul tenant.`
       : '',

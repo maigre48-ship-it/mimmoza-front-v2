@@ -41,7 +41,7 @@ import { executeurM12a, executeurM12b, executeursM12AvecBilan } from './mission-
 import { ajoutsM13, coutDepuisChiffrage, ecartAvecRatio, entreesAvecChiffrage, m13ChiffrageActif } from './mission-m13-chiffrage.ts';
 // BANQUE-DECLENCHEMENT-1 phase 2 : prix du neuf « élargir puis demander », terrain déjà bâti.
 import {
-  TEXTE_TERRAIN_BATI, brochureSurTerrainBati, ligneBati, lireBatiParcelle, prealableM13, terrainBati, type BatiParcelle, type PrixNeufRetenu,
+  SOURCE_BATI, TEXTE_TERRAIN_BATI, brochureSurTerrainBati, ligneBati, lireBatiParcelle, prealableM13, terrainBati, type BatiParcelle, type PrixNeufRetenu,
   // PARCOURS-MISSION-1 (PC-C) : hauteur / niveaux saisis quand le PLU ne les donne pas.
   MENTION_SAISI, prealableM06, type ProgrammeHauteurSaisie,
   // PARCOURS-INTEGRATION-2 : programme tiré d'une hauteur / de niveaux LUS au règlement (chiffres de M03).
@@ -66,6 +66,13 @@ import {
   MAX_PARCELLES_UNITE, MENTION_UF, calculerUniteFonciere, lireReferencesCadastrales, markdownUnite, multiParcellesActif, verdictUnite,
   type GeometrieUF, type UniteFonciere,
 } from '../../_shared/mission-carte/unite-fonciere.ts';
+// MULTI-PARCELLES-2 (même interrupteur) : zonage lu AVANT le devis, risques / prescriptions / servitudes par parcelle.
+import {
+  KIND_ZONES_PARCELLES, LECTURE_ZONES_PARCELLES, lireReleveContraintes, markdownContraintes, markdownZonageAvantDevis, noteZonageAvantDevis,
+  unionRisques, zonageAvantDevis, type ZonageAvantDevis,
+} from '../../_shared/mission-carte/unite-lectures.ts';
+// MULTI-PARCELLES-UI-2 (même interrupteur) : récapitulatif lisible et choix explicite porté par le configurateur.
+import { choixUnite, markdownRecapACorriger, markdownRecapLisible, type ChoixUnite } from '../../_shared/mission-carte/unite-recap-lisible.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
 export interface SortieOutilChat { status: string; source?: string; message?: string; data?: Record<string, unknown> }
@@ -206,18 +213,25 @@ function blocUniteM03(u: DonneesUniteFonciere, outil: Record<string, unknown>, f
   const zones = (Array.isArray(outil.zones) ? outil.zones : []).map(obj).map((z) => ({ idu: tx(z.idu, 20) ?? '?', zone: tx(z.zone, 40), document: tx(z.document, 80), lu: z.lu === true }));
   // Sans réponse de la synthèse sur l'unité (liste refusée, interrupteur éteint côté outil) : dit tel quel, jamais supposé.
   const motif = appliquee ? null : tx(outil.motif, 200) ?? 'unité non reprise par la synthèse d’urbanisme';
+  // MULTI-PARCELLES-2 : prescriptions et servitudes relevées sur chaque parcelle (absent : texte de MULTI-PARCELLES-1).
+  const releve = lireReleveContraintes(outil.contraintes_parcelles);
+  const sectionReleve = releve ? `\n${markdownContraintes(releve, { parcelles: u.parcelles.map((p) => p.idu), reference: f.idu })}` : '';
   const table = zones.length ? `| Parcelle | Zone lue au centre de la parcelle | Document |\n|---|---|---|\n${zones.map((z) => `| \`${z.idu}\`${z.idu === f.idu ? ' (référence)' : ''} | ${z.zone ?? (z.lu ? 'aucune zone' : 'non lue')} | ${z.document ?? '—'} |`).join('\n')}` : '';
   const md = appliquee ? [
     `### Unité foncière — ${u.parcelles.length} parcelles, une seule zone (${zones[0]?.zone ?? '?'})`,
     table,
     `\nL’enveloppe constructible ci-dessus est calculée sur **l’ensemble des ${u.parcelles.length} parcelles** : ${nb(outil.surface_m2) !== null ? `${m2(nb(outil.surface_m2)!)} — ` : ''}${tx(outil.source_surface, 120) ?? 'contour de l’ensemble'} ; contour = union des contours du cadastre (limites communes retirées).`,
-    `Restent lus sur la seule parcelle de référence \`${f.idu}\` : prescriptions, servitudes, risques, plans de prévention et monuments historiques. La zone est lue au centre de chaque parcelle : une parcelle elle-même à cheval sur deux zones n’est pas détectée.`,
+    releve
+      ? `Prescriptions et servitudes : relevées sur chaque parcelle (tableau ci-dessous). Risques : lus sur chaque parcelle par le module Risques. Restent lus sur la seule parcelle de référence \`${f.idu}\` : le règlement de sa zone, les plans de prévention et les monuments historiques. La zone est lue au centre de chaque parcelle : une parcelle elle-même à cheval sur deux zones n’est pas détectée.`
+      : `Restent lus sur la seule parcelle de référence \`${f.idu}\` : prescriptions, servitudes, risques, plans de prévention et monuments historiques. La zone est lue au centre de chaque parcelle : une parcelle elle-même à cheval sur deux zones n’est pas détectée.`,
     `\n_Une unité foncière suppose un même propriétaire (non vérifié) — ${MENTION_UF}._`,
+    sectionReleve,
   ] : [
     outil.cas === 'plusieurs_zones' ? '### Unité foncière à cheval sur plusieurs zones du PLU' : `### Unité foncière non retenue pour le calcul — ${motif}`,
     table,
     `\n**${motif!.charAt(0).toUpperCase()}${motif!.slice(1)}.** Mimmoza n’applique aucune règle de répartition entre zones ou entre terrains séparés : la synthèse ci-dessus porte sur **la seule parcelle de référence \`${f.idu}\`**, pas sur l’ensemble.`,
     `\n**Deux façons de continuer**\n1. **Traiter séparément** : une mission par zone ou par terrain d’un seul tenant.\n2. **Continuer avec cette lecture** : programme et bilan calculés sur la parcelle de référence seule, avec la réserve « ${MENTION_UF} ».`,
+    sectionReleve,
   ];
   return {
     bloc: texte(md.filter(Boolean).join('\n'), appliquee ? `Unité foncière de ${u.parcelles.length} parcelles en zone ${zones[0]?.zone ?? '?'} : enveloppe calculée sur l’ensemble.` : `Unité foncière non retenue (${motif}) : synthèse sur la parcelle ${f.idu} seule.`),
@@ -231,14 +245,22 @@ async function m01Unite(r: { unite: UniteFonciere; parcelles: ParcelleResolue[] 
   const f: Foncier = { idu: ref.idu, lat: ref.lat, lng: ref.lng, code_insee: ref.code_insee, contenance_m2: ref.contenance_m2, commune: ref.commune, adresse: `Unité de ${r.parcelles.length} parcelles — ${r.parcelles.map((p) => p.idu).join(', ')}`.slice(0, 200) };
   // Bâti existant : lu parcelle par parcelle (lecture seule) ; la parcelle de référence garde le rôle d'avant.
   const batis = lireBati ? await Promise.all(r.parcelles.map((p) => lireBati(p.idu))) : undefined;
-  const bati = batis ? batis[r.parcelles.indexOf(ref)] : undefined;
-  const autresBatis = batis ? r.parcelles.filter((p, i) => p !== ref && terrainBati(batis[i])).map((p) => p.idu) : [];
+  // MULTI-PARCELLES-2 : le drapeau « terrain bâti » vaut pour l'unité dès qu'UNE parcelle désignée est bâtie ; l'emprise
+  // transmise est alors la somme des emprises lues (source dite). Une parcelle absente de la base : « non vérifié ».
+  const batiRef = batis ? batis[r.parcelles.indexOf(ref)] : undefined;
+  const baties = batis ? r.parcelles.filter((_, i) => terrainBati(batis[i])).map((p) => p.idu) : [];
+  const nonVerifiees = batis ? r.parcelles.filter((_, i) => batis[i] === null).map((p) => p.idu) : [];
+  const bati: BatiParcelle | null | undefined = batis && baties.length && !(baties.length === 1 && baties[0] === ref.idu) ? {
+    surfaceParcelleM2: batis.every((b) => b && b.surfaceParcelleM2 !== null) ? batis.reduce((s, b) => s + (b!.surfaceParcelleM2 ?? 0), 0) : null,
+    empriseBatieM2: batis.reduce((s, b) => s + (b?.empriseBatieM2 ?? 0), 0), tauxOccupation: null,
+    source: `${SOURCE_BATI} — somme des emprises lues sur les ${r.parcelles.length - nonVerifiees.length} parcelles vérifiées de l’unité ; parcelle(s) bâtie(s) : ${baties.join(', ')}`,
+  } : batiRef;
   const md = [
     markdownUnite(u, { titre: `Identification foncière — ${r.parcelles.length} parcelles` }),
     `\nTerrain désigné par ses références cadastrales : « ${adresse.slice(0, 160)} » (aucune adresse postale géocodée).`,
-    `Parcelle de référence \`${ref.idu}\` (la plus grande contenance) : les risques et le marché sont mesurés à son centre géométrique.`,
-    bati !== undefined ? ligneBati(bati) : '',
-    autresBatis.length ? `- Bâti existant relevé aussi sur : ${autresBatis.map((x) => `\`${x}\``).join(', ')} (lecture par parcelle ; le programme ne le déduit pas).` : '',
+    `Parcelle de référence \`${ref.idu}\` (la plus grande contenance) : le marché est mesuré à son centre géométrique ; les risques sont lus sur chaque parcelle.`,
+    ...(batis ? r.parcelles.map((p, i) => ligneBati(batis[i]).replace('- Bâti existant :', `- Bâti existant \`${p.idu}\` :`)) : []),
+    baties.length ? `- **Terrain déjà construit** : ${baties.map((x) => `\`${x}\``).join(', ')} — le drapeau « terrain bâti » vaut pour toute l’unité (le programme sera un plafond théorique tant que le projet n’est pas précisé).` : '',
   ].filter(Boolean).join('\n');
   const donneesUnite: DonneesUniteFonciere = {
     parcelles: r.parcelles.map((p) => ({ idu: p.idu, lat: p.lat, lng: p.lng, contenance_m2: p.contenance_m2, commune: p.commune, code_insee: p.code_insee })),
@@ -248,7 +270,10 @@ async function m01Unite(r: { unite: UniteFonciere; parcelles: ParcelleResolue[] 
   return {
     blocs: [texte(md, `${r.parcelles.length} parcelles identifiées (${verdictUnite(u) === 'un_seul_tenant' ? 'un seul tenant' : verdictUnite(u) === 'non_contigues' ? 'NON contiguës' : 'contiguïté non vérifiable'}), référence ${ref.idu}.`)],
     artefacts: r.parcelles.map((p) => `parcelle:${p.idu}`),
-    donnees: { ...f, reference_cadastrale: true, unite_fonciere: donneesUnite, ...(bati !== undefined ? { bati, terrain_bati: terrainBati(bati) } : {}) },
+    donnees: {
+      ...f, reference_cadastrale: true, unite_fonciere: donneesUnite,
+      ...(bati !== undefined ? { bati, terrain_bati: baties.length > 0, ...(baties.length ? { parcelles_baties: baties } : {}), ...(nonVerifiees.length ? { bati_non_verifie: nonVerifiees } : {}) } : {}),
+    },
   };
 }
 
@@ -398,9 +423,33 @@ function valeurLisible(v: unknown): string | null {
   return tx(v, 80);
 }
 
+/**
+ * MULTI-PARCELLES-2 — M04 sur une unité : une lecture Géorisques par parcelle (même outil, même prix de module), puis
+ * l'union. La parcelle de référence doit être lue (sinon panne, remboursée, comme pour une parcelle) ; une AUTRE
+ * parcelle en échec est dite « non lue » dans le livrable, jamais « sans risque ».
+ */
+async function m04Unite(appeler: AppelerOutil, f: Foncier, uf: DonneesUniteFonciere): Promise<ResultatModule> {
+  const lectures = await Promise.all(uf.parcelles.map(async (p) => {
+    const cible = p.idu === f.idu ? f : { ...f, idu: p.idu, lat: p.lat, lng: p.lng, code_insee: p.code_insee ?? f.code_insee };
+    const sortie = await appeler('get_risks_georisques', refParcelle(cible)).catch((e): SortieOutilChat => ({ status: 'error', message: e instanceof Error ? e.message : String(e) }));
+    return { idu: p.idu, sortie };
+  }));
+  const ref = lectures.find((l) => l.idu === f.idu);
+  if (!ref || ref.sortie.status !== 'ok') throw new PanneModule(ref ? echec(ref.sortie, 'Géorisques indisponible') : 'Géorisques indisponible');
+  const u = unionRisques(lectures, { mention: MENTION_PROFESSIONNEL });
+  if (u.vide) throw new PanneModule('réponse Géorisques vide');
+  return {
+    blocs: [texte(u.markdown, u.resume)], artefacts: u.lues.map((i) => `risques:${i}`),
+    donnees: { parcelles_lues: [...u.lues], parcelles_non_lues: u.non_lues.map((x) => x.idu), differences_entre_parcelles: u.differences },
+  };
+}
+
 function m04(appeler: AppelerOutil): Executeur {
   return async (c) => {
     const f = foncierDe(c);
+    // MULTI-PARCELLES-2 : `uf` n'existe que si M01 a identifié plusieurs parcelles (interrupteur allumé) ; sinon lecture d'avant.
+    const uf = uniteDe(c);
+    if (uf) return await m04Unite(appeler, f, uf);
     const s = await appeler('get_risks_georisques', refParcelle(f));
     if (s.status !== 'ok') throw new PanneModule(echec(s, 'Géorisques indisponible'));
     const d = obj(s.data);
@@ -890,22 +939,56 @@ export function repliEclnActif(lire: (k: string) => string | undefined = (k) => 
  * MULTI-PARCELLES-1 — récapitulatif des parcelles choisies, affiché AVANT le devis (opération « proposer »). null : le
  * terrain ne désigne pas plusieurs parcelles (configurateur d'avant). Lecture seule du cadastre ; rien n'est débité.
  */
-export async function recapParcellesAvantDevis(terrain: string, chercher: Chercher): Promise<{ bloc: Bloc; note: string } | null> {
+/**
+ * MULTI-PARCELLES-UI-2 — `o.lisible` : présentation lisible du récapitulatif (parcelles nommées par section et numéro,
+ * identifiant complet écrit une seule fois, un seul tableau étroit) ; absent : texte de MULTI-PARCELLES-1 / -2 à
+ * l'identique. `choix` (toujours rendu quand le cas se présente) : choix explicite à porter par le configurateur.
+ */
+export async function recapParcellesAvantDevis(terrain: string, chercher: Chercher, appeler?: AppelerOutil, o: { readonly lisible?: boolean } = {}): Promise<{ bloc: Bloc; note: string; donnees?: Record<string, unknown>; choix?: ChoixUnite } | null> {
   const r = await resoudreUniteFonciere(terrain, chercher).catch((e) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
   if (!r) return null;
   if (!r.ok) {
     return {
-      bloc: texte(`### Parcelles choisies — à corriger\nUne des parcelles désignées n’a pas pu être lue au cadastre : ${r.message}.\n\nSi vous validez en l’état, le module « Identification foncière » échouera et la mission sera remboursée. Corrigez la liste des références puis demandez un nouveau devis.`, 'Liste de parcelles à corriger avant de valider.'),
+      bloc: texte(o.lisible ? markdownRecapACorriger(r.message) : `### Parcelles choisies — à corriger\nUne des parcelles désignées n’a pas pu être lue au cadastre : ${r.message}.\n\nSi vous validez en l’état, le module « Identification foncière » échouera et la mission sera remboursée. Corrigez la liste des références puis demandez un nouveau devis.`, 'Liste de parcelles à corriger avant de valider.'),
       note: `ATTENTION : la liste de parcelles n’est pas résolue (${r.message}). Dis-le à l’utilisateur et demande-lui de corriger les références AVANT de valider ; n’invente aucune parcelle. `,
     };
   }
   const v = verdictUnite(r.unite);
+  // MULTI-PARCELLES-2 : zone de chaque parcelle lue AVANT le devis (`appeler` absent : récapitulatif de MULTI-PARCELLES-1).
+  const z = appeler ? await lireZonageAvantDevis(r.parcelles.map((p) => p.idu), r.unite.reference, appeler) : null;
+  const resumeZ = !z ? '' : z.cas === 'une_zone' ? `, zone ${z.groupes[0].zone}` : z.cas === 'plusieurs_zones' ? `, À CHEVAL SUR ${z.groupes.length} ZONES (${z.groupes.map((g) => g.zone).join(', ')})` : z.cas === 'incomplet' ? ', zonage lu en partie' : ', zonage non lu';
+  const choix = choixUnite(r.unite, z);
   return {
-    bloc: texte(markdownUnite(r.unite, { avantDevis: true }), `${r.parcelles.length} parcelles : ${v === 'un_seul_tenant' ? 'un seul tenant' : v === 'non_contigues' ? 'NON contiguës' : 'contiguïté non vérifiable'}${r.unite.surface_totale_m2 !== null ? `, ${m2(r.unite.surface_totale_m2)} au total` : ''}.`),
-    note: `Un récapitulatif des ${r.parcelles.length} parcelles est affiché AVANT le devis : ne le recopie pas. ` + (v === 'un_seul_tenant' && r.unite.union_faite
-      ? `Les parcelles forment un seul tenant d’après le cadastre ; rappelle que l’identité de propriétaire n’est pas vérifiée et que le zonage sera vérifié parcelle par parcelle par le module Urbanisme (${MENTION_UF}). `
+    ...(choix ? { choix } : {}),
+    bloc: texte(o.lisible ? markdownRecapLisible(r.unite, z, { choixAuDevis: true }) : markdownUnite(r.unite, { avantDevis: true, ...(z ? { sectionZonage: markdownZonageAvantDevis(z, { reference: r.unite.reference, unSeulTenant: v === 'un_seul_tenant' && r.unite.union_faite }) } : {}) }),
+      `${r.parcelles.length} parcelles : ${v === 'un_seul_tenant' ? 'un seul tenant' : v === 'non_contigues' ? 'NON contiguës' : 'contiguïté non vérifiable'}${r.unite.surface_totale_m2 !== null ? `, ${m2(r.unite.surface_totale_m2)} au total` : ''}${resumeZ}.`),
+    ...(z ? { donnees: {
+      parcelles: r.parcelles.map((p) => p.idu), reference: r.unite.reference, verdict: v, surface_totale_m2: r.unite.surface_totale_m2,
+      zonage: { cas: z.cas, groupes: z.groupes.map((g) => ({ zone: g.zone, document: g.document, parcelles: [...g.parcelles] })), non_lues: [...z.non_lues], date: z.date },
+    } } : {}),
+    note: `Un récapitulatif des ${r.parcelles.length} parcelles est affiché AVANT le devis : ne le recopie pas. ` + (z ? noteZonageAvantDevis(z, r.unite.reference) : '') + (v === 'un_seul_tenant' && r.unite.union_faite
+      ? (z && z.cas !== 'non_lu'
+        ? `Les parcelles forment un seul tenant d’après le cadastre ; rappelle que l’identité de propriétaire n’est pas vérifiée (${MENTION_UF}). `
+        : `Les parcelles forment un seul tenant d’après le cadastre ; rappelle que l’identité de propriétaire n’est pas vérifiée et que le zonage sera vérifié parcelle par parcelle par le module Urbanisme (${MENTION_UF}). `)
       : `Les parcelles NE forment PAS une unité d’un seul tenant exploitable (voir le récapitulatif) : dis-le clairement et propose les deux choix — traiter séparément (une mission par terrain) ou continuer avec la réserve « ${MENTION_UF} », la mission ne calculant alors que sur la parcelle de référence ${r.unite.reference}. N’invente aucune règle de regroupement. `),
   };
+}
+
+/**
+ * MULTI-PARCELLES-2 — zone de chaque parcelle, lue AVANT le devis par l'outil `synthese_urbanisme` en lecture légère
+ * (`lecture: 'zones_parcelles'` : contours relus au cadastre, zone au centre de chaque parcelle ; aucun règlement lu,
+ * aucun calcul). Aucun outil nouveau : `synthese_urbanisme` est déjà celui de M03 (liste blanche des missions inchangée).
+ * Outil éteint, en panne ou réponse d'une autre forme : « non lu », dit tel quel — jamais une zone supposée.
+ */
+async function lireZonageAvantDevis(idus: readonly string[], reference: string, appeler: AppelerOutil): Promise<ZonageAvantDevis> {
+  const s = await appeler('synthese_urbanisme', { cadastral_ref: reference, parcelles_unite: [...idus], lecture: LECTURE_ZONES_PARCELLES })
+    .catch((e): SortieOutilChat => ({ status: 'error', message: e instanceof Error ? e.message : String(e) }));
+  const d = obj(s.data);
+  if (s.status !== 'ok' || d.kind !== KIND_ZONES_PARCELLES) {
+    return zonageAvantDevis(idus, [], { motif: s.status === 'ok' ? 'lecture du zonage par parcelle non disponible sur ce serveur' : 'synthèse d’urbanisme indisponible sur ce serveur' });
+  }
+  const zones = (Array.isArray(d.zones) ? d.zones : []).map(obj).map((x) => ({ idu: tx(x.idu, 20) ?? '', zone: tx(x.zone, 80), document: tx(x.document, 80), lu: x.lu === true }));
+  return zonageAvantDevis(idus, zones, { date: tx(d.date_consultation, 40), motif: tx(d.motif_non_lu, 160) });
 }
 
 export { TEXTE_TERRAIN_BATI };
@@ -935,6 +1018,12 @@ export function dependancesReelles<C extends object, A>(p: {
   readonly repliEcln?: boolean;
   /** MULTI-PARCELLES-1 : défaut : interrupteur COPILOT_MISSION_MULTI_PARCELLES (éteint). */
   readonly multiParcelles?: boolean;
+  /**
+   * MULTI-PARCELLES-UI-2 : présentation LISIBLE du récapitulatif d'avant devis (sans effet interrupteur éteint). Absent :
+   * texte de MULTI-PARCELLES-1 / -2 à l'identique. index.ts le demande ; il sera le défaut quand les textes d'origine
+   * seront retirés (décision D-MPU2-1).
+   */
+  readonly recapLisible?: boolean;
 }): DependancesMissionCarte {
   const multiParcelles = p.multiParcelles ?? multiParcellesActif();
   const chercherCadastre = p.chercherCadastre ?? chercherReseau;
@@ -955,7 +1044,8 @@ export function dependancesReelles<C extends object, A>(p: {
       executeurs: (v) => executeursReels({ appeler, adresse: v.adresse ?? null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre, multiParcelles }),
       impossibles: modulesImpossiblesServeur(p.services),
       // MULTI-PARCELLES-1 : récapitulatif des parcelles AVANT le devis (absent interrupteur éteint : configurateur d'avant).
-      ...(multiParcelles ? { recapParcelles: (terrain: string) => recapParcellesAvantDevis(terrain, chercherCadastre) } : {}),
+      // MULTI-PARCELLES-2 : le récapitulatif lit aussi la zone de chaque parcelle (outil synthese_urbanisme, lecture légère).
+      ...(multiParcelles ? { recapParcelles: (terrain: string) => recapParcellesAvantDevis(terrain, chercherCadastre, appeler, p.recapLisible ? { lisible: true } : {}) } : {}),
       // Phase 2 : préalables (prix du neuf) et reprise d'une mission en attente de la réponse de l'utilisateur.
       // PARCOURS-MISSION-1 : + hauteur saisie (M06) et repli ECLN (M13, interrupteur).
       prealables: () => prealablesReels(appeler, { repliEcln }),

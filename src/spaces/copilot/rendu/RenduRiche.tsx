@@ -16,12 +16,14 @@ import './rendu.css';
 export interface RenduRicheProps {
   readonly rendus: readonly MessageBlocsValide[];
   readonly envoyer?: (texte: string) => void;
+  /** MULTI-PARCELLES-UI-2 : écrit un texte dans la zone de saisie du chat, sans l'envoyer. */
+  readonly preRemplir?: (texte: string) => void;
   /** Résolution des médias (défaut : stockage Supabase du projet). La page de démonstration en fournit une autre. */
   readonly resoudreMedia?: (ref: RefMedia, telecharger?: string) => Promise<string | null>;
 }
 
-function MessageRendu({ m, envoyer, resoudreMedia }: { m: MessageBlocsValide; envoyer?: (t: string) => void; resoudreMedia: ValeurRendu['resoudreMedia'] }) {
-  const valeur = useMemo<ValeurRendu>(() => ({ projetId: m.projetId, versionProjet: m.versionProjet, envoyer, resoudreMedia }), [m.projetId, m.versionProjet, envoyer, resoudreMedia]);
+function MessageRendu({ m, envoyer, preRemplir, resoudreMedia }: { m: MessageBlocsValide; envoyer?: (t: string) => void; preRemplir?: (t: string) => void; resoudreMedia: ValeurRendu['resoudreMedia'] }) {
+  const valeur = useMemo<ValeurRendu>(() => ({ projetId: m.projetId, versionProjet: m.versionProjet, envoyer, ...(preRemplir ? { preRemplir } : {}), resoudreMedia }), [m.projetId, m.versionProjet, envoyer, preRemplir, resoudreMedia]);
   return (
     <ContexteRendu.Provider value={valeur}>
       {m.blocs.map((b, i) => (
@@ -34,7 +36,7 @@ function MessageRendu({ m, envoyer, resoudreMedia }: { m: MessageBlocsValide; en
   );
 }
 
-export function RenduRiche({ rendus, envoyer, resoudreMedia = resoudreMediaSupabase }: RenduRicheProps) {
+export function RenduRiche({ rendus, envoyer, preRemplir, resoudreMedia = resoudreMediaSupabase }: RenduRicheProps) {
   if (!rendus.length) return null;
-  return <div className="mzr">{rendus.map((m, i) => <MessageRendu key={i} m={m} envoyer={envoyer} resoudreMedia={resoudreMedia} />)}</div>;
+  return <div className="mzr">{rendus.map((m, i) => <MessageRendu key={i} m={m} envoyer={envoyer} preRemplir={preRemplir} resoudreMedia={resoudreMedia} />)}</div>;
 }
