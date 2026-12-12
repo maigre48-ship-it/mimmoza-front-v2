@@ -1,4 +1,5 @@
 // supabase/functions/_shared/urbanisme/regles.ts
+import { couper } from '../texte/client.ts';
 // =============================================================
 // URBA-1 — EXTRACTION DÉTERMINISTE des règles d'un règlement de PLU / PLUi lu au Géoportail de l'urbanisme.
 //
@@ -193,7 +194,7 @@ export function tronconsArticles(pages: readonly PageLue[]): Troncon[] {
         const herite = altSection && niveau > altNiveau;
         if (herite) alternatif = true;
         else { altSection = alternatif; altNiveau = niveau; }
-        courant = { article: `${m[1] ? m[1].replace(/\s+/g, ' ') : `§ ${m[2] ?? m[4]}`} — ${titre.slice(0, 60)}`, theme, origine: 'titre', alternatif };
+        courant = { article: `${m[1] ? m[1].replace(/\s+/g, ' ') : `§ ${m[2] ?? m[4]}`} — ${couper(titre, 60)}`, theme, origine: 'titre', alternatif };
         pos = idx;
       }
       pousser(p.texte.length);

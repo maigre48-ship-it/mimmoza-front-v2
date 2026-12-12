@@ -12,6 +12,8 @@
 // « conforme » ; elle dit quels points BLOQUENT le chiffrage (hauteur / niveaux, emprise) tant qu'ils ne sont pas lus.
 // =============================================================
 
+import { articleLisible, couper, libelleLien, vocabulaireClient } from '../texte/client.ts';
+
 export const VERSION_FICHE_RELECTURE = 'fiche-relecture-1';
 export const MENTION_FICHE =
   'Fiche de relecture établie automatiquement par Mimmoza : elle liste ce qui doit être vérifié, elle ne valide rien. ' +
@@ -52,11 +54,12 @@ export interface FicheRelecture {
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
 const arr = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') as Obj[] : []);
-const txt = (v: unknown, max = 300): string | null => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, max) : null);
+// TEXTES-CLIENT-1 : coupe à la fin d'un mot, avec « … » (avant : au milieu d'un mot, sans signe).
+const txt = (v: unknown, max = 300): string | null => (typeof v === 'string' && v.trim() ? couper(v.trim().replace(/\s+/g, ' '), max) : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const fr = (v: number) => String(v).replace('.', ',');
 /** Une cellule de tableau Markdown ne peut contenir ni « | » ni retour à la ligne. */
-const cellule = (s: string | null) => (s ?? '—').replace(/\|/g, '/').replace(/\s+/g, ' ').trim() || '—';
+const cellule = (s: string | null) => vocabulaireClient(s ?? '—').replace(/\|/g, '/').replace(/\s+/g, ' ').trim() || '—';
 
 /** Lien vers une page du règlement (« …pdf#page=411 »), à partir de l'URL du document ; null sans URL ou sans page. */
 export function lienPage(urlReglement: string | null, page: number | null): string | null {
@@ -114,7 +117,7 @@ export function ficheRelecture(synthese: unknown): FicheRelecture {
     const lu = num(r.valeur) !== null && statut === 'extraite';
     points.push({
       id: `R${++n}`, categorie: 'regle', sujet: `${txt(r.libelle, 120) ?? cle} — ${LIB_STATUT[statut] ?? statut}`,
-      retenu, source: [txt(c.article, 120), page !== null ? `p. ${page}` : null].filter(Boolean).join(', ') || null,
+      retenu, source: [txt(c.article, 120) ? articleLisible(txt(c.article, 120)!) : null, page !== null ? `p. ${page}` : null].filter(Boolean).join(', ') || null,
       lien: txt(c.lien, 500) ?? lienPage(urlReglement, page),
       a_verifier: `${lu ? 'Valeur et conditions d’application' : 'Valeur à lire et à trancher'} : ${VERIF_REGLE[cle] ?? 'conditions d’application.'}`,
       bloquant_chiffrage: false,
@@ -138,9 +141,9 @@ export function ficheRelecture(synthese: unknown): FicheRelecture {
     const bloque = (!hauteurLue && SUJETS_HAUTEUR.test(sujet)) || (!empriseLue && SUJETS_EMPRISE.test(sujet));
     points.push({
       id: `N${++n}`, categorie: 'non_resolu', sujet, retenu: null,
-      source: [txt(p.article, 120), page !== null ? `p. ${page}` : null].filter(Boolean).join(', ') || null,
+      source: [txt(p.article, 120) ? articleLisible(txt(p.article, 120)!) : null, page !== null ? `p. ${page}` : null].filter(Boolean).join(', ') || null,
       lien: auPlan && carteGpu ? carteGpu : lienPage(urlReglement, page) ?? (auPlan ? carteGpu : null),
-      a_verifier: `${raison}${auPlan && carteGpu ? ' — plan de zonage au Géoportail (lien).' : ''}`.slice(0, 420),
+      a_verifier: `${couper(vocabulaireClient(raison), 380)}${auPlan && carteGpu ? ' — voir le plan de zonage (lien dans la colonne « Source »).' : ''}`,
       bloquant_chiffrage: bloque,
     });
   }
@@ -152,7 +155,7 @@ export function ficheRelecture(synthese: unknown): FicheRelecture {
     points.push({
       id: `E${++n}`, categorie: 'enveloppe', sujet: `Enveloppe constructible indicative — ${txt(env.statut, 20) ?? 'statut inconnu'}`,
       retenu: sdp !== null ? `${fr(sdp)} m² de surface de plancher BRUTE (plafond théorique)` : 'aucune surface de plancher calculée',
-      source: 'calcul Mimmoza (enveloppe.ts)', lien: null,
+      source: 'calcul Mimmoza (enveloppe constructible indicative)', lien: null,
       a_verifier: 'Reculs, prospects, bandes et pleine terre réellement applicables à la géométrie du terrain ; ce plafond n’est ni une SDP de projet ni une surface vendable.',
       bloquant_chiffrage: false,
     });
@@ -189,7 +192,7 @@ export function ficheRelecture(synthese: unknown): FicheRelecture {
   points.push({
     id: `D${++n}`, categorie: 'document', sujet: 'Document d’urbanisme lu et version en vigueur', retenu: libDoc,
     source: txt(doc.source, 200), lien: urlReglement,
-    a_verifier: `Version opposable à la date du dépôt, procédures en cours (modification, révision, sursis à statuer).${motifs.length ? ` Signalé : ${motifs.join(' ; ')}` : ''}`.slice(0, 500),
+    a_verifier: couper(`Version opposable à la date du dépôt, procédures en cours (modification, révision, sursis à statuer).${motifs.length ? ` Signalé : ${motifs.join(' ; ')}` : ''}`, 500),
     bloquant_chiffrage: false,
   });
 
@@ -219,7 +222,11 @@ export function markdownFiche(f: Omit<FicheRelecture, 'markdown'>): string {
     if (!ps.length) continue;
     l.push(`#### ${LIB_CATEGORIE[cat]}`, '', '| N° | Point | Retenu par Mimmoza | Source | À vérifier | Visa |', '|---|---|---|---|---|---|');
     for (const p of ps) {
-      const src = p.lien ? `${cellule(p.source ?? 'lien')} ([ouvrir](${p.lien.replace(/\)/g, '%29')}))` : cellule(p.source);
+      // TEXTES-CLIENT-1 : lien au libellé descriptif (« règlement, page 405 », « plan de zonage sur le Géoportail… ») ;
+      // la page n'est pas répétée quand le libellé du lien la donne déjà.
+      const lib = p.lien ? libelleLien(p.lien) : '';
+      const srcTexte = p.source && /^règlement, page/.test(lib) ? p.source.replace(/,? ?p\. \d+$/, '') : p.source;
+      const src = p.lien ? `${srcTexte ? `${cellule(srcTexte)} — ` : ''}[${lib}](${p.lien.replace(/\)/g, '%29')})` : cellule(p.source);
       l.push(`| ${p.id}${p.bloquant_chiffrage ? ' (bloquant)' : ''} | ${cellule(p.sujet)} | ${cellule(p.retenu)} | ${src} | ${cellule(p.a_verifier)} | ☐ |`);
     }
     l.push('');
