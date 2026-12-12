@@ -5212,6 +5212,8 @@ async function executeToolLieu(
     admin: getAdmin, lire: (k) => Deno.env.get(k),
     conversationId: typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null,
     projetId: typeof (ctx as unknown as Record<string, unknown>).projet_id === 'string' ? (ctx as unknown as Record<string, unknown>).projet_id as string : null,
+    // VARIANTE-M07-1 : variante retenue à ce tour (posée plus bas par le serveur, jamais par le modèle ; absente : rien).
+    varianteRetenue: (ctx as unknown as Record<string, unknown>).variante_retenue_tour ?? null,
   }), (k) => Deno.env.get(k)), (k) => Deno.env.get(k), {
     scenarios: () => sourceScenariosFilm(depotFilmsSupabase(getAdmin()), auth?.userId ?? null,
       typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null),
@@ -12230,6 +12232,11 @@ async function runOrchestrator(params: {
   const comparaisonDuFil = varianteRetenueActif((k) => Deno.env.get(k)) && agentDisponible(ctx.vertical) && conversationIdTour ? await derniereComparaisonProgrammes(conversationIdTour) : null;
   const varianteDuFil = comparaisonDuFil ? resoudreVarianteRetenue(comparaisonDuFil.sortie, params.messages.map((m) => ({ role: m.role, texte: extractText(m.content) })), comparaisonDuFil.entree) : null;
   if (varianteDuFil) system = `${system}\n\n${consigneVarianteRetenue(varianteDuFil)}`;
+  // VARIANTE-M07-1 : la variante retenue à ce tour est donnée à l'outil mission_carte (validation du devis → M07 de la
+  // mission de fond). Rien de retenu, ou interrupteur éteint : la clé n'existe pas (retirée si le client l'avait envoyée :
+  // seule une variante résolue par le SERVEUR passe).
+  if (varianteDuFil) (ctx as unknown as Record<string, unknown>).variante_retenue_tour = varianteDuFil;
+  else delete (ctx as unknown as Record<string, unknown>).variante_retenue_tour;
   // ORCH (c) : réponse en composants (interrupteur) ; action d'un composant reçue dans ce message.
   if (blocsActifs()) {
     if (!COMPOSANTS_BLOCS.has(ctx)) COMPOSANTS_BLOCS.set(ctx, new ComposantsDuTour());
