@@ -20,6 +20,10 @@
 .copilot-message-markdown ul ul ul, .copilot-message-markdown ol ul ul { list-style-type: square; }
 .copilot-message-markdown ol ol, .copilot-message-markdown ul ol { list-style-type: lower-alpha; }
 .copilot-message-markdown li { display: list-item; }
+/* CHAT-RENDU-2 : une sous-liste (le convertisseur garde désormais 3 niveaux) n'est décalée que de son retrait
+   (1,25rem) : sans cette ligne, la marge écrite dans la balise (20 px, réglée pour le PDF) s'y ajoutait à chaque
+   niveau — trop pour un téléphone. */
+.copilot-message-markdown li > ul, .copilot-message-markdown li > ol { margin: 2px 0 !important; }
 .copilot-message-markdown li::marker { color: #64748b; }
 /* CHAT-RENDU-1 : le convertisseur écrit la taille des titres dans la balise (17 / 15 / 13 px, réglée pour le PDF) ;
    dans le chat, un titre ### (13 px) sortait plus petit que le texte courant (15,5 px). Tailles relatives au texte,
