@@ -1,0 +1,8 @@
+BILAN-CALENDRIER-UI-1 — fixtures (12/12/2026). Opération FICTIVE « Résidence d’essai (FICTIF) » : 1 200 m² SDP,
+5 200 €/m² TTC, foncier 900 000 €, travaux 1 900 €/m² SDP (cas d'essai de calendrier.test.ts, BILAN-DUREES-1).
+Les montants ne sont PAS écrits à la main : ce sont les sorties de calculerBilanProgramme (branche bilan-durees-1, 62126f1b).
+  sortie-eteint.json        : calculerBilanProgramme(E, null, {})                — interrupteur éteint.
+  sortie-allume.json        : calculerBilanProgramme(E, null, { durees: true })  — 5 durées par défaut, non daté.
+  sortie-allume-datee.json  : idem avec date_debut_operation « 2027-01 » et duree_permis_mois 8 (donnée utilisateur).
+  carte-eteint-62126f1b.html: rendu de CopilotFinancialCard TEL QU'IL ÉTAIT à 62126f1b (avant ce lot) pour
+                              sortie-eteint.json, appel { id: 'tc-eteint', status: 'success' }, avec onSend.
