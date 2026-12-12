@@ -321,6 +321,33 @@ export function markdownUnite(u: UniteFonciere, o: { readonly titre?: string; re
   ].filter(Boolean).join('\n');
 }
 
+export interface ZoneParcelle { readonly idu: string; readonly zone: string | null; readonly document: string | null; readonly lu: boolean }
+export type CasUnite = 'ok' | 'non_contigues' | 'plusieurs_zones' | 'zone_non_lue' | 'union_impossible';
+
+/** Zone lue dans une sortie de zonage du GPU (forme de get_zonage_plu) ; `lu` faux si la lecture a échoué. Pur. */
+export function zoneDeSortie(idu: string, s: { status?: unknown; data?: unknown } | null | undefined): ZoneParcelle {
+  const o = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
+  const t = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : null);
+  if (!s || s.status !== 'ok') return { idu, zone: null, document: null, lu: false };
+  const d = o(s.data), zs = (Array.isArray(d.zones) ? d.zones : []).map(o);
+  return { idu, zone: t(o(d.zone_principale).zone) ?? t(zs[0]?.zone), document: t(zs[0]?.document_urbanisme), lu: true };
+}
+
+/**
+ * Peut-on calculer l'urbanisme sur l'ENSEMBLE ? Oui seulement si : un seul tenant, union des contours faite, UNE même
+ * zone lue pour chaque parcelle, un seul document d'urbanisme. Sinon le motif est dit ; aucune règle de répartition. Pur.
+ */
+export function decisionUnite(u: { readonly contigue: boolean | null; readonly union_faite: boolean }, zones: readonly ZoneParcelle[]): { appliquer: boolean; motif: string | null; cas: CasUnite } {
+  if (u.contigue !== true) return { appliquer: false, cas: 'non_contigues', motif: u.contigue === false ? 'parcelles non contiguës d’après les contours du cadastre' : 'contiguïté non vérifiable (contour cadastral absent)' };
+  if (!u.union_faite) return { appliquer: false, cas: 'union_impossible', motif: 'contours non raccordables en un contour unique' };
+  const nonLues = zones.filter((z) => !z.lu || !z.zone);
+  if (!zones.length || nonLues.length) return { appliquer: false, cas: 'zone_non_lue', motif: `zone du PLU non lue pour ${nonLues.length ? nonLues.map((z) => z.idu).join(', ') : 'les parcelles'}` };
+  const codes = [...new Set(zones.map((z) => z.zone!))], docs = [...new Set(zones.map((z) => z.document).filter(Boolean))];
+  if (codes.length > 1) return { appliquer: false, cas: 'plusieurs_zones', motif: `unité à cheval sur ${codes.length} zones du PLU (${codes.join(', ')})` };
+  if (docs.length > 1) return { appliquer: false, cas: 'plusieurs_zones', motif: `parcelles couvertes par ${docs.length} documents d’urbanisme différents` };
+  return { appliquer: true, cas: 'ok', motif: null };
+}
+
 /** Liste d'IDU reçue d'un outil (2 à MAX_PARCELLES_UNITE identifiants bien formés, sans doublon) ; null sinon. */
 export function lireListeIdu(v: unknown): string[] | null {
   if (!Array.isArray(v)) return null;

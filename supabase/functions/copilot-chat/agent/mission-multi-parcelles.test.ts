@@ -11,7 +11,7 @@ import { validerMessageBlocs, type BlocSyntheseFinanciere } from '../../_shared/
 import { devisDeSelection, messageValidation } from '../../_shared/mission-carte/configurateur.ts';
 import { PortFacturationMemoire, executerMission } from '../../_shared/mission-carte/execution.ts';
 import { BaseFictive } from '../../_shared/mission-carte/__outils__/baseFictive.ts';
-import { calculerUniteFonciere } from '../../_shared/mission-carte/unite-fonciere.ts';
+import { calculerUniteFonciere, decisionUnite } from '../../_shared/mission-carte/unite-fonciere.ts';
 import { LAT0, LON0, PARCELLES_FICTIVES, cadastreFictif, idu } from '../../_shared/mission-carte/__fixtures__/unite-fonciere-fictive.ts';
 import { executerSyntheseUrbanisme, type SourcesUrbanisme } from './urbanisme.ts';
 import { FICTIF, pagesAscainUC, texteMarque } from '../../_shared/urbanisme/fixtures/jeux.ts';
@@ -20,7 +20,7 @@ import { blocContraintes } from '../../_shared/urbanisme/bloc.ts';
 import { construireEtudeMarche } from '../../_shared/marche/etudeMarche.ts';
 import { GRANDE_VILLE_FICTIVE, SOURCE_FICTIVE, grandeVilleFictive } from '../../_shared/marche/__fixtures__/dvf-fictif.ts';
 import { DESCRIPTION_ADRESSE_MULTI, OUTIL_MISSION_CARTE_DEF, actionMissionDuMessage, executerOutilMissionCarte, outilsMissionCarte } from './mission-carte.ts';
-import { decisionUnite, dependancesReelles, executeursReels, recapParcellesAvantDevis, resoudreUniteFonciere, type AppelerOutil, type SortieOutilChat } from './mission-carte-reels.ts';
+import { dependancesReelles, executeursReels, recapParcellesAvantDevis, resoudreUniteFonciere, type AppelerOutil, type SortieOutilChat } from './mission-carte-reels.ts';
 import type { CodeModule } from '../../_shared/billing/catalogue.ts';
 
 const T0 = Date.UTC(2026, 11, 12, 9, 0, 0);
@@ -32,7 +32,7 @@ const DEUX = `${idu(1)}, ${idu(2)}`;
 const SEPAREES = `${idu(1)}, ${idu(2)} et ${idu(4)}`;
 
 /** Sources d'urbanisme FICTIVES ; le contour de chaque parcelle vient du faux cadastre (relu par IDU, comme en vrai). */
-function sourcesUrba(iduPoint: string): SourcesUrbanisme {
+function sourcesUrba(iduPoint: string, zones?: Record<string, string | null>, journalZones?: string[]): SourcesUrbanisme {
   return {
     point: () => Promise.resolve({ lat: LAT0, lon: LON0, idu: iduPoint }),
     zonage: () => Promise.resolve(FICTIF.zonage('UC', '99101_PLU_FICTIF')),
@@ -42,6 +42,7 @@ function sourcesUrba(iduPoint: string): SourcesUrbanisme {
     risques: () => Promise.resolve(FICTIF.risques({ argiles: { niveau_alea: 'Faible' } })),
     ppr: () => Promise.resolve(FICTIF.ppr([])),
     monuments: () => Promise.resolve(FICTIF.monuments(false, null)),
+    zonageAuPoint: (_lat, _lon, i) => { journalZones?.push(i); const z = zones && i in zones ? zones[i] : 'UC'; return z === null ? Promise.reject(new Error('GPU en panne (FICTIF)')) : Promise.resolve(FICTIF.zonage(z, '99101_PLU_FICTIF')); },
     parcelle: (i) => Promise.resolve(i && PARCELLES_FICTIVES[i] ? { surface_m2: PARCELLES_FICTIVES[i].contenance, geometrie: PARCELLES_FICTIVES[i].geometrie } : null) as ReturnType<SourcesUrbanisme['parcelle']>,
     synthetiser: (e) => { const synthese = construireSynthese(e); return Promise.resolve({ synthese, bloc: blocContraintes(synthese) }); },
   };
@@ -51,17 +52,16 @@ const etude = () => construireEtudeMarche(grandeVilleFictive(), {
   aujourdhui: '2026-12-02', moisDisponibles: 72, commune: { insee: GRANDE_VILLE_FICTIVE.insee, nom: 'FICTIF' }, source: SOURCE_FICTIVE, typeProjet: 'collectif',
 });
 
+/** Journal des zones lues : écrit « zone:IDU » dans le journal des outils. */
+const zonesLues = (journal: string[]): string[] => ({ push: (i: string) => journal.push(`zone:${i}`) }) as unknown as string[];
+
 /** Outils du chat FICTIFS. `zones` : zone du PLU rendue par get_zonage_plu pour chaque IDU (défaut UC ; null = service en panne). */
 function outils(o: { journal?: string[]; zones?: Record<string, string | null>; multi?: boolean } = {}): AppelerOutil {
   return async (nom, input): Promise<SortieOutilChat> => {
     o.journal?.push(`${nom}:${JSON.stringify(input)}`);
     switch (nom) {
       case 'get_parcelle_depuis_adresse': return { status: 'not_found', source: 'Base Adresse Nationale', message: 'Adresse introuvable (FICTIF).' };
-      case 'get_zonage_plu': {
-        const z = o.zones && String(input.cadastral_ref) in o.zones ? o.zones[String(input.cadastral_ref)] : 'UC';
-        return z === null ? { status: 'error', message: 'GPU en panne (FICTIF)' } : FICTIF.zonage(z, '99101_PLU_FICTIF') as SortieOutilChat;
-      }
-      case 'synthese_urbanisme': return executerSyntheseUrbanisme(input, sourcesUrba(String(input.cadastral_ref)), new Date(T0), { multiParcelles: o.multi ?? true });
+      case 'synthese_urbanisme': return executerSyntheseUrbanisme(input, sourcesUrba(String(input.cadastral_ref), o.zones, o.journal ? zonesLues(o.journal) : undefined), new Date(T0), { multiParcelles: o.multi ?? true });
       case 'get_risks_georisques': return { status: 'ok', source: 'risk-study (FICTIF)', data: { point_origine: 'cadastre', categories: [{ nom: 'Naturels', niveau_risque: 'faible', criteres_mesures: 5, criteres_total: 6 }], faits: { seisme: { zone: 3 } } } };
       case 'get_dvf_comparables': return { status: 'ok', source: 'dvf-comparables-v1', data: { etude: etude() } };
       default: return { status: 'error', message: `outil inattendu ${nom}` };
@@ -91,7 +91,7 @@ test('ÉTEINT : deux références dans le terrain → mission d’UNE parcelle c
   assert.equal(m.donnees('M01').idu, idu(1));
   assert.equal(m.donnees('M01').unite_fonciere, undefined);
   assert.equal(m.donnees('M03').unite_fonciere, undefined);
-  assert.ok(!journal.some((j) => j.startsWith('get_zonage_plu')), 'aucune lecture de zone supplémentaire');
+  assert.ok(!journal.some((j) => j.startsWith('zone:')), 'aucune lecture de zone supplémentaire');
   assert.ok(!journal.some((j) => j.includes('parcelles_unite')));
   assert.doesNotMatch(m.textes, /[Uu]nité foncière de \d/);
   // Outil et dépendances : définition d'avant, pas de récapitulatif.
@@ -126,7 +126,8 @@ test('ALLUMÉ, deux parcelles contiguës en zone UC : unité d’un seul tenant,
   assert.equal(uf.reference, idu(1));
   assert.equal(m.donnees('M01').idu, idu(1), 'la parcelle de référence reste l’identifiant transmis');
   // Zone lue pour CHAQUE parcelle, puis synthèse demandée sur l'unité.
-  assert.equal(journal.filter((j) => j.startsWith('get_zonage_plu')).length, 2);
+  assert.deepEqual(journal.filter((j) => j.startsWith('zone:')), [`zone:${idu(2)}`], 'zone lue pour l’autre parcelle (celle du point l’est déjà)');
+  assert.deepEqual([...new Set(journal.map((j) => j.split(':')[0]))].filter((n) => n !== 'zone').sort(), ['get_dvf_comparables', 'get_risks_georisques', 'synthese_urbanisme'], 'aucun outil nouveau appelé par la mission');
   assert.ok(journal.some((j) => j.startsWith('synthese_urbanisme') && j.includes(`"parcelles_unite":["${idu(1)}","${idu(2)}"]`)), journal.join('\n'));
   const u3 = m.donnees('M03').unite_fonciere as Record<string, unknown>;
   assert.equal(u3.appliquee, true);
@@ -150,7 +151,6 @@ test('ALLUMÉ, unité à cheval sur DEUX zones : dit clairement, aucune règle d
   const une = await mission(idu(1));
   const m = await mission(DEUX, { journal, zones: { [idu(2)]: 'N' } });
   assert.equal(m.statut('M03'), 'livre');
-  assert.ok(!journal.some((j) => j.includes('parcelles_unite')), 'la synthèse n’est pas demandée sur l’unité');
   const u3 = m.donnees('M03').unite_fonciere as Record<string, unknown>;
   assert.equal(u3.appliquee, false);
   assert.match(String(u3.motif), /à cheval sur 2 zones du PLU \(UC, N\)/);
@@ -176,7 +176,7 @@ test('ALLUMÉ, parcelles NON contiguës : M01 le dit, urbanisme / programme sur 
   const uf = m.donnees('M01').unite_fonciere as Record<string, unknown>;
   assert.equal(uf.verdict, 'non_contigues');
   assert.equal(uf.distance_min_groupes_m, 20);
-  assert.ok(!journal.some((j) => j.includes('parcelles_unite')));
+  assert.ok(!journal.some((j) => j.startsWith('zone:')), 'non contiguës : aucune zone lue en plus');
   assert.equal((m.donnees('M03').unite_fonciere as Record<string, unknown>).appliquee, false);
   assert.match(m.textes, /NON contiguës/);
   assert.match(m.textes, /Traiter séparément/);
@@ -197,14 +197,17 @@ test('ALLUMÉ, une parcelle de la liste introuvable : M01 en panne motivée (rem
 });
 
 test('décision (pure) : un seul tenant + union + une zone + un document, sinon motif', () => {
-  const base = { parcelles: [], reference: idu(1), verdict: 'un_seul_tenant' as const, union_faite: true, surface_totale_m2: 1, aire_contours_m2: 1, groupes: [], distance_min_groupes_m: null };
+  const base = { contigue: true as boolean | null, union_faite: true };
   const z = (zone: string | null, document: string | null = 'D1', lu = true) => ({ idu: idu(1), zone, document, lu });
   assert.equal(decisionUnite(base, [z('UC'), z('UC')]).appliquer, true);
   assert.equal(decisionUnite(base, [z('UC'), z('UCa')]).cas, 'plusieurs_zones');
   assert.equal(decisionUnite(base, [z('UC'), z('UC', 'D2')]).cas, 'plusieurs_zones');
   assert.equal(decisionUnite(base, [z('UC'), z(null)]).cas, 'zone_non_lue');
+  assert.equal(decisionUnite(base, [z('UC'), z('UC', 'D1', false)]).cas, 'zone_non_lue');
+  assert.equal(decisionUnite(base, []).cas, 'zone_non_lue');
   assert.equal(decisionUnite({ ...base, union_faite: false }, [z('UC'), z('UC')]).cas, 'union_impossible');
-  assert.equal(decisionUnite({ ...base, verdict: 'non_verifiable' }, [z('UC'), z('UC')]).cas, 'non_contigues');
+  assert.equal(decisionUnite({ ...base, contigue: null }, [z('UC'), z('UC')]).cas, 'non_contigues');
+  assert.equal(decisionUnite({ ...base, contigue: false }, [z('UC'), z('UC')]).cas, 'non_contigues');
 });
 
 test('synthèse d’urbanisme : contours RELUS au cadastre ; liste sans la parcelle du point, ou non contiguë → non appliquée', async () => {
@@ -216,6 +219,10 @@ test('synthèse d’urbanisme : contours RELUS au cadastre ; liste sans la parce
   assert.match(String(sep.motif), /non contiguës/);
   const inconnue = (await d([idu(1), idu(8)])).unite_fonciere as Record<string, unknown>;
   assert.match(String(inconnue.motif), /contour cadastral indisponible/);
+  const sansSource = { ...sourcesUrba(idu(1)), zonageAuPoint: undefined };
+  const ss = ((await executerSyntheseUrbanisme({ cadastral_ref: idu(1), parcelles_unite: [idu(1), idu(2)] }, sansSource, new Date(T0), { multiParcelles: true })).data!.unite_fonciere) as Record<string, unknown>;
+  assert.equal(ss.appliquee, false);
+  assert.match(String(ss.motif), /zone du PLU non lue pour 99101000ZY0002/);
   const ok = await d([idu(1), idu(2), idu(3)]);
   assert.equal((ok.unite_fonciere as Record<string, unknown>).appliquee, true);
   assert.equal((ok.unite_fonciere as Record<string, unknown>).surface_m2, 2700);
@@ -232,7 +239,7 @@ test('AVANT LE DEVIS : récapitulatif des parcelles puis configurateur ; prix id
   assert.equal(p.status, 'ok', p.message);
   assert.deepEqual(blocsDe(avant).map((b) => b.type), ['configurateur_mission']);
   assert.deepEqual(blocsDe(p).map((b) => b.type), ['texte', 'configurateur_mission']);
-  const [recap, conf] = blocsDe(p) as [{ markdown: string }, { adresse: string; selection: string[]; missionId: string }];
+  const [recap, conf] = blocsDe(p) as unknown as [{ markdown: string }, { adresse: string; selection: string[]; missionId: string }];
   assert.match(recap.markdown, /Parcelles choisies \(2\)/);
   assert.match(recap.markdown, /2 100 m²/);
   assert.match(recap.markdown, /un seul tenant/);

@@ -179,46 +179,29 @@ const noteUnite = (c: ContexteExecution, f: Foncier): string => {
     : `${u.parcelles.length} parcelles désignées, mais le calcul ne porte que sur la parcelle de référence ${f.idu}${tx(a.motif, 200) ? ` (${tx(a.motif, 200)})` : ''} : les autres parcelles ne sont pas comptées — ${MENTION_UF}.`;
 };
 
-interface ZoneParcelle { idu: string; zone: string | null; document: string | null; lu: boolean }
-/** Zone du PLU lue au centre de CHAQUE parcelle (outil existant get_zonage_plu) ; une lecture en échec reste « non lue ». */
-async function zonesUnite(appeler: AppelerOutil, u: DonneesUniteFonciere): Promise<ZoneParcelle[]> {
-  return await Promise.all(u.parcelles.map(async (p): Promise<ZoneParcelle> => {
-    const s = await appeler('get_zonage_plu', { cadastral_ref: p.idu, parcel_id: p.idu, ...(p.lat !== null && p.lng !== null ? { lat: p.lat, lng: p.lng } : {}) }).catch(() => ({ status: 'error' } as SortieOutilChat));
-    if (s.status !== 'ok') return { idu: p.idu, zone: null, document: null, lu: false };
-    const d = obj(s.data), zs = (Array.isArray(d.zones) ? d.zones : []).map(obj);
-    return { idu: p.idu, zone: tx(obj(d.zone_principale).zone, 40) ?? tx(zs[0]?.zone, 40), document: tx(zs[0]?.document_urbanisme, 80), lu: true };
-  }));
-}
-
-/** Décision d'appliquer l'unité à l'urbanisme : un seul tenant, union faite, UNE zone lue partout, un seul document. Pur. */
-export function decisionUnite(u: DonneesUniteFonciere, zones: readonly ZoneParcelle[]): { appliquer: boolean; motif: string | null; cas: 'ok' | 'non_contigues' | 'plusieurs_zones' | 'zone_non_lue' | 'union_impossible' } {
-  if (u.verdict !== 'un_seul_tenant') return { appliquer: false, cas: 'non_contigues', motif: u.verdict === 'non_contigues' ? 'parcelles non contiguës d’après les contours du cadastre' : 'contiguïté non vérifiable (contour cadastral absent)' };
-  if (!u.union_faite) return { appliquer: false, cas: 'union_impossible', motif: 'contours non raccordables en un contour unique' };
-  if (zones.some((z) => !z.lu || !z.zone)) return { appliquer: false, cas: 'zone_non_lue', motif: `zone du PLU non lue pour ${zones.filter((z) => !z.lu || !z.zone).map((z) => z.idu).join(', ')}` };
-  const codes = [...new Set(zones.map((z) => z.zone!))], docs = [...new Set(zones.map((z) => z.document).filter(Boolean))];
-  if (codes.length > 1) return { appliquer: false, cas: 'plusieurs_zones', motif: `unité à cheval sur ${codes.length} zones du PLU (${codes.join(', ')})` };
-  if (docs.length > 1) return { appliquer: false, cas: 'plusieurs_zones', motif: `parcelles couvertes par ${docs.length} documents d’urbanisme différents` };
-  return { appliquer: true, cas: 'ok', motif: null };
-}
-
 /** Texte « unité foncière » ajouté à la synthèse d'urbanisme (M03). */
-function blocUniteM03(u: DonneesUniteFonciere, zones: readonly ZoneParcelle[], dec: ReturnType<typeof decisionUnite>, outil: Record<string, unknown>, f: Foncier): { bloc: Bloc; appliquee: boolean; motif: string | null } {
-  const appliquee = dec.appliquer && outil.appliquee === true;
-  const motif = appliquee ? null : dec.motif ?? tx(outil.motif, 200) ?? 'unité non reprise par la synthèse d’urbanisme';
-  const table = `| Parcelle | Zone lue au centre de la parcelle | Document |\n|---|---|---|\n${zones.map((z) => `| \`${z.idu}\`${z.idu === f.idu ? ' (référence)' : ''} | ${z.zone ?? (z.lu ? 'aucune zone' : 'non lue')} | ${z.document ?? '—'} |`).join('\n')}`;
+function blocUniteM03(u: DonneesUniteFonciere, outil: Record<string, unknown>, f: Foncier): { bloc: Bloc; appliquee: boolean; motif: string | null; zones: { idu: string; zone: string | null }[] } {
+  const appliquee = outil.appliquee === true;
+  const zones = (Array.isArray(outil.zones) ? outil.zones : []).map(obj).map((z) => ({ idu: tx(z.idu, 20) ?? '?', zone: tx(z.zone, 40), document: tx(z.document, 80), lu: z.lu === true }));
+  // Sans réponse de la synthèse sur l'unité (liste refusée, interrupteur éteint côté outil) : dit tel quel, jamais supposé.
+  const motif = appliquee ? null : tx(outil.motif, 200) ?? 'unité non reprise par la synthèse d’urbanisme';
+  const table = zones.length ? `| Parcelle | Zone lue au centre de la parcelle | Document |\n|---|---|---|\n${zones.map((z) => `| \`${z.idu}\`${z.idu === f.idu ? ' (référence)' : ''} | ${z.zone ?? (z.lu ? 'aucune zone' : 'non lue')} | ${z.document ?? '—'} |`).join('\n')}` : '';
   const md = appliquee ? [
-    `### Unité foncière — ${u.parcelles.length} parcelles, une seule zone (${zones[0]?.zone})`,
+    `### Unité foncière — ${u.parcelles.length} parcelles, une seule zone (${zones[0]?.zone ?? '?'})`,
     table,
     `\nL’enveloppe constructible ci-dessus est calculée sur **l’ensemble des ${u.parcelles.length} parcelles** : ${nb(outil.surface_m2) !== null ? `${m2(nb(outil.surface_m2)!)} — ` : ''}${tx(outil.source_surface, 120) ?? 'contour de l’ensemble'} ; contour = union des contours du cadastre (limites communes retirées).`,
     `Restent lus sur la seule parcelle de référence \`${f.idu}\` : prescriptions, servitudes, risques, plans de prévention et monuments historiques. La zone est lue au centre de chaque parcelle : une parcelle elle-même à cheval sur deux zones n’est pas détectée.`,
     `\n_Une unité foncière suppose un même propriétaire (non vérifié) — ${MENTION_UF}._`,
   ] : [
-    dec.cas === 'plusieurs_zones' ? '### Unité foncière à cheval sur plusieurs zones du PLU' : `### Unité foncière non retenue pour le calcul — ${motif}`,
+    outil.cas === 'plusieurs_zones' ? '### Unité foncière à cheval sur plusieurs zones du PLU' : `### Unité foncière non retenue pour le calcul — ${motif}`,
     table,
-    `\n**${motif.charAt(0).toUpperCase()}${motif.slice(1)}.** Mimmoza n’applique aucune règle de répartition entre zones ou entre terrains séparés : la synthèse ci-dessus porte sur **la seule parcelle de référence \`${f.idu}\`**, pas sur l’ensemble.`,
+    `\n**${motif!.charAt(0).toUpperCase()}${motif!.slice(1)}.** Mimmoza n’applique aucune règle de répartition entre zones ou entre terrains séparés : la synthèse ci-dessus porte sur **la seule parcelle de référence \`${f.idu}\`**, pas sur l’ensemble.`,
     `\n**Deux façons de continuer**\n1. **Traiter séparément** : une mission par zone ou par terrain d’un seul tenant.\n2. **Continuer avec cette lecture** : programme et bilan calculés sur la parcelle de référence seule, avec la réserve « ${MENTION_UF} ».`,
   ];
-  return { bloc: texte(md.join('\n'), appliquee ? `Unité foncière de ${u.parcelles.length} parcelles en zone ${zones[0]?.zone} : enveloppe calculée sur l’ensemble.` : `Unité foncière non retenue (${motif}) : synthèse sur la parcelle ${f.idu} seule.`), appliquee, motif };
+  return {
+    bloc: texte(md.filter(Boolean).join('\n'), appliquee ? `Unité foncière de ${u.parcelles.length} parcelles en zone ${zones[0]?.zone ?? '?'} : enveloppe calculée sur l’ensemble.` : `Unité foncière non retenue (${motif}) : synthèse sur la parcelle ${f.idu} seule.`),
+    appliquee, motif, zones: zones.map((z) => ({ idu: z.idu, zone: z.zone })),
+  };
 }
 
 async function m01Unite(r: { unite: UniteFonciere; parcelles: ParcelleResolue[] }, adresse: string, lireBati?: (idu: string) => Promise<BatiParcelle | null>): Promise<ResultatModule> {
@@ -338,14 +321,13 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false): Execute
     const f = foncierDe(c);
     // MULTI-PARCELLES-1 : `uf` n'existe que si M01 a identifié plusieurs parcelles (interrupteur allumé) ; sinon appel d'avant.
     const uf = uniteDe(c);
-    const zonesUf = uf ? await zonesUnite(appeler, uf) : null;
-    const decUf = uf && zonesUf ? decisionUnite(uf, zonesUf) : null;
     const s = await appeler('synthese_urbanisme', {
       cadastral_ref: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}),
-      ...(uf && decUf?.appliquer ? { parcelles_unite: uf.parcelles.map((p) => p.idu) } : {}),
+      ...(uf ? { parcelles_unite: uf.parcelles.map((p) => p.idu) } : {}),
     });
     if (s.status !== 'ok') throw new PanneModule(echec(s, 'synthèse d’urbanisme non calculée'));
-    const unite = uf && zonesUf && decUf ? blocUniteM03(uf, zonesUf, decUf, obj(obj(s.data).unite_fonciere), f) : null;
+    // La synthèse relit les contours, vérifie la contiguïté et lit la zone de chaque parcelle : elle dit si l'unité est appliquée.
+    const unite = uf ? blocUniteM03(uf, obj(obj(s.data).unite_fonciere), f) : null;
     const blocs = composantsDeSortie('synthese_urbanisme', s);
     if (!blocs.length) throw new PanneModule('synthèse d’urbanisme sans bloc affichable');
     const d = obj(s.data), e = obj(d.enveloppe);
@@ -374,7 +356,7 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false): Execute
         // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES) : valeurs LUES (article, page) et `non_chiffres`.
         ...(chiffres && chiffresDeDonnees(d.chiffres) ? { chiffres: d.chiffres } : {}),
         // MULTI-PARCELLES-1 : unité appliquée ou non (et pourquoi), zones lues par parcelle — jamais présent interrupteur éteint.
-        ...(unite && uf && zonesUf ? { unite_fonciere: { appliquee: unite.appliquee, motif: unite.motif, parcelles: uf.parcelles.map((p) => p.idu), zones: zonesUf.map((z) => ({ idu: z.idu, zone: z.zone })) } } : {}),
+        ...(unite && uf ? { unite_fonciere: { appliquee: unite.appliquee, motif: unite.motif, parcelles: uf.parcelles.map((p) => p.idu), zones: unite.zones } } : {}),
         // MISSION-M06-1 : état transmis aux modules suivants (M06 pose sa question, M13 / M17 le rappellent).
         ...(vide ? { a_completer: true, regles_chiffrees_lues: 0, motif_a_completer: vide.motif, valeurs_graphiques: vide.graphiques,
           ...(vide.rnu_statut ? { rnu_statut: vide.rnu_statut, ...(vide.rnu_secteur ? { rnu_secteur: vide.rnu_secteur } : {}), ...(vide.rnu_explication ? { rnu_explication: vide.rnu_explication } : {}) } : {}) } : {}),

@@ -15,7 +15,8 @@ import type { EntreeSynthese, SyntheseUrbanisme } from '../../_shared/urbanisme/
 import type { SortieOutil } from '../../_shared/urbanisme/risques.ts';
 import type { Geometrie } from '../../_shared/urbanisme/enveloppe.ts';
 // MULTI-PARCELLES-1 : seul import de calcul (petit module pur, déjà dans le graphe de copilot-chat par la mission à la carte).
-import { calculerUniteFonciere, lireListeIdu, multiParcellesActif } from '../../_shared/mission-carte/unite-fonciere.ts';
+import { calculerUniteFonciere, decisionUnite, lireListeIdu, multiParcellesActif, zoneDeSortie, type CasUnite } from '../../_shared/mission-carte/unite-fonciere.ts';
+import { centreParcelle } from '../../_shared/mission-carte/parcelle-cadastrale.ts';
 
 export const INTERRUPTEUR_URBANISME = 'COPILOT_SYNTHESE_URBANISME';
 export const OUTIL_URBANISME = 'synthese_urbanisme';
@@ -93,6 +94,8 @@ export interface SourcesUrbanisme {
   ppr(): Promise<SortieOutil>;
   monuments(): Promise<SortieOutil>;
   parcelle(idu: string | null): Promise<{ surface_m2: number | null; geometrie: Geometrie | null } | null>;
+  /** MULTI-PARCELLES-1 : zonage du GPU au centre d'une AUTRE parcelle de l'unité (optionnelle ; absente : zone « non lue »). */
+  zonageAuPoint?(lat: number, lon: number, idu: string): Promise<SortieOutil>;
   /** Calcul de la synthèse (plu-reglement-v1, action « synthese ») : synthèse et bloc du chat déjà construits. */
   synthetiser(entree: EntreeSynthese): Promise<{ synthese: SyntheseUrbanisme; bloc: unknown } | { erreur: string }>;
 }
@@ -120,7 +123,7 @@ export async function executerSyntheseUrbanisme(input: Record<string, unknown>, 
   // MULTI-PARCELLES-1 (interrupteur COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut : `unite` reste null, rien ne change).
   // `parcelles_unite` = liste d'IDU ; les contours sont RELUS au cadastre ici (jamais reçus de l'appelant) et l'enveloppe
   // n'est calculée sur l'ensemble que si les parcelles forment un seul tenant dont l'union a pu être faite.
-  const unite = (o.multiParcelles ?? multiParcellesActif()) ? await uniteDeLEntree(input.parcelles_unite, point.idu, sources) : null;
+  const unite = (o.multiParcelles ?? multiParcellesActif()) ? await uniteDeLEntree(input.parcelles_unite, point.idu, zonage, sources) : null;
   const entree: EntreeSynthese = {
     dateConsultation: maintenant.toISOString(), point: { lat: point.lat, lon: point.lon, idu: point.idu },
     zonage, prescriptions, reglement: reglement as Record<string, unknown> | null, servitudes, risques, ppr, monuments,
@@ -136,28 +139,42 @@ export async function executerSyntheseUrbanisme(input: Record<string, unknown>, 
     status: 'ok', source: 'synthese_urbanisme — Géoportail de l’urbanisme, Géorisques, Mérimée (assemblage par le code, URBA-1)',
     data: {
       ...s, summary: s.message_statut, consignes: avecChiffres ? CONSIGNES + CONSIGNE_CHIFFRES : CONSIGNES, bloc_affichage: calcul.bloc,
-      ...(unite ? { unite_fonciere: { appliquee: unite.appliquee, parcelles: unite.parcelles, surface_m2: unite.surface_m2, source_surface: unite.source_surface, motif: unite.motif } } : {}),
+      ...(unite ? { unite_fonciere: { appliquee: unite.appliquee, cas: unite.cas, parcelles: unite.parcelles, surface_m2: unite.surface_m2, source_surface: unite.source_surface, motif: unite.motif, zones: unite.zones } } : {}),
     },
   };
 }
 
+/** MULTI-PARCELLES-1 : unité foncière vue par la synthèse (rendue dans `data.unite_fonciere`). */
+export interface UniteSynthese {
+  appliquee: boolean; cas: CasUnite; parcelles: string[]; surface_m2: number | null; source_surface: string | null; geometrie: unknown; motif: string | null;
+  zones: { idu: string; zone: string | null; document: string | null; lu: boolean }[];
+}
+
 /**
  * MULTI-PARCELLES-1 — unité foncière demandée à la synthèse. null : pas de liste valable (2 à 8 IDU, dont celui du point).
- * Sinon `appliquee` dit si l'enveloppe est calculée sur l'ensemble ; quand elle ne l'est pas, `motif` dit pourquoi et la
- * synthèse reste celle de la parcelle du point (comportement d'avant).
+ * Les contours sont RELUS au cadastre (jamais reçus de l'appelant) ; la zone est lue au centre de CHAQUE parcelle
+ * (`sources.zonageAuPoint` ; absente ou en échec : « non lue », jamais supposée). `appliquee` dit si l'enveloppe est
+ * calculée sur l'ensemble ; sinon `motif` dit pourquoi et la synthèse reste celle de la parcelle du point.
  */
-async function uniteDeLEntree(brut: unknown, iduPoint: string | null, sources: SourcesUrbanisme): Promise<
-  { appliquee: boolean; parcelles: string[]; surface_m2: number | null; source_surface: string | null; geometrie: unknown; motif: string | null } | null> {
+async function uniteDeLEntree(brut: unknown, iduPoint: string | null, zonagePoint: SortieOutil, sources: SourcesUrbanisme): Promise<UniteSynthese | null> {
   const idus = lireListeIdu(brut);
   if (!idus || !iduPoint || !idus.includes(iduPoint)) return null;
-  const refus = (motif: string) => ({ appliquee: false, parcelles: idus, surface_m2: null, source_surface: null, geometrie: null, motif });
+  const refus = (cas: CasUnite, motif: string, zones: UniteSynthese['zones'] = []): UniteSynthese => ({ appliquee: false, cas, parcelles: idus, surface_m2: null, source_surface: null, geometrie: null, motif, zones });
   const contours = await Promise.all(idus.map((idu) => sources.parcelle(idu).catch(() => null)));
-  if (contours.some((c) => !c?.geometrie)) return refus('contour cadastral indisponible pour au moins une parcelle');
+  if (contours.some((c) => !c?.geometrie)) return refus('non_contigues', 'contour cadastral indisponible pour au moins une parcelle');
   const u = calculerUniteFonciere(idus.map((idu, i) => ({ idu, contenance_m2: contours[i]!.surface_m2, geometrie: contours[i]!.geometrie })));
-  if (u.contigue !== true) return refus('parcelles non contiguës d’après les contours du cadastre');
-  if (!u.union_faite || !u.geometrie) return refus('contours non raccordables en un contour unique');
+  const avant = decisionUnite(u, [{ idu: iduPoint, zone: 'x', document: null, lu: true }]);
+  if (!avant.appliquer) return refus(avant.cas, avant.motif!);
+  const zones = await Promise.all(idus.map(async (idu, i) => {
+    if (idu === iduPoint) return zoneDeSortie(idu, zonagePoint);
+    const c = centreParcelle(contours[i]!.geometrie);
+    if (!c || !sources.zonageAuPoint) return zoneDeSortie(idu, null);
+    return zoneDeSortie(idu, await sources.zonageAuPoint(c.lat, c.lon, idu).catch(() => null));
+  }));
+  const dec = decisionUnite(u, zones);
+  if (!dec.appliquer || !u.geometrie) return refus(dec.cas, dec.motif ?? 'contours non raccordables en un contour unique', zones.map((z) => ({ ...z })));
   return {
-    appliquee: true, parcelles: idus, geometrie: u.geometrie, motif: null,
+    appliquee: true, cas: 'ok', parcelles: idus, geometrie: u.geometrie, motif: null, zones: zones.map((z) => ({ ...z })),
     surface_m2: u.surface_totale_m2, source_surface: u.surface_totale_m2 !== null ? `somme des contenances cadastrales de ${idus.length} parcelles` : `aire du contour de l’ensemble (${idus.length} parcelles)`,
   };
 }
