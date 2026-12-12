@@ -59,9 +59,22 @@ export interface FraisFinanciersExpliques {
   readonly explication: string;
 }
 
+/**
+ * À VALIDER PAR ALBÉ — durées par défaut proposées au tchat : ce sont les défauts du moteur (defauts.ts, repris de la
+ * page Bilan promoteur : 3 / 6 / 3 / 18 / 24 mois), INCHANGÉS ; ce commit n'y ajoute que le repère dit à l'utilisateur.
+ * Ce sont des hypothèses [H], jamais des délais garantis : chacune est modifiable par le champ duree_*_mois.
+ */
+export const REPERES_DUREES: Readonly<Record<CleDuree, string>> = {
+  dureeAcquisitionMois: 'montage, études et dépôt du dossier après la promesse ; très variable selon le terrain',
+  dureePermisMois: 'instruction de droit commun d’un permis de construire de 3 mois (C. urb. R*423-23), allongée en cas de consultation de l’architecte des Bâtiments de France ou de pièces complémentaires demandées',
+  dureePurgeMois: 'recours des tiers : 2 mois à compter du premier jour d’affichage sur le terrain (C. urb. R600-2) ; retrait par l’administration : 3 mois après la décision (C. urb. L424-5)',
+  dureeTravauxMois: 'ordre de grandeur d’un petit immeuble collectif ; plus long avec un sous-sol ou un grand nombre de logements',
+  dureeCommercialisationMois: 'rythme des ventes à confirmer par l’étude de marché',
+};
+
 /** Phrases « j'ai supposé X mois… » pour chaque durée par défaut (à dire à l'utilisateur). */
 export function phrasesDureesSupposees(durees: readonly DureeRetenue[]): string[] {
-  return durees.filter((d) => d.provenance === 'defaut').map((d) => `J’ai supposé ${d.mois} mois pour « ${d.libelle.charAt(0).toLowerCase()}${d.libelle.slice(1)} » [H] — dites-moi si c’est différent.`);
+  return durees.filter((d) => d.provenance === 'defaut').map((d) => `J’ai supposé ${d.mois} mois pour « ${d.libelle.charAt(0).toLowerCase()}${d.libelle.slice(1)} » [H] (repère : ${REPERES_DUREES[d.cle]}) — dites-moi si c’est différent.`);
 }
 
 const valeurHyp = (r: ResultatBilanUnique, cle: string): { valeur: number; saisi: boolean; origine: string } => {

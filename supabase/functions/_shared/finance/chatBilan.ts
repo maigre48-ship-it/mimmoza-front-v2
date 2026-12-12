@@ -171,6 +171,9 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
     provenances, sources: coutSource ? { coutTravauxEurM2Sdp: coutSource } : {},
     ...(Object.keys(planning).length ? { planning } : {}),
     ...(tauxCredit !== undefined ? { tauxCreditPct: tauxCredit } : {}),
+    // BILAN-DUREES-1 — À VALIDER PAR ALBÉ : ventes à partir de l'obtention du permis (règle d'usage proposée ; le moteur
+    // les fait partir du mois 0, dès la promesse). Seulement interrupteur allumé.
+    ...(options.durees ? { debutCommercialisation: 'permis' as const } : {}),
     ...(debutOperation ? { debut: debutOperation } : {}),
   };
   // BRANCHEMENTS-CHAT-1 : sans complément, `p` EST `p0` (même objet).

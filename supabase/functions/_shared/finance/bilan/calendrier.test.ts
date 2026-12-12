@@ -29,15 +29,17 @@ test('ÉTEINT — entrées du moteur sans planning ni taux : aucune clé ajouté
   assert.ok(!r.hypotheses.some((h) => h.cle.startsWith('planning.') || h.cle === 'tauxCreditPct'));
 });
 
-test('ALLUMÉ — calendrier par défaut : 3 + 6 + 3 mois avant l’acte, 18 mois de travaux, ventes dès la promesse (règle du moteur)', () => {
+test('ALLUMÉ — calendrier par défaut : 3 + 6 + 3 mois avant l’acte, 18 mois de travaux, ventes dès le permis', () => {
   const d = data(calculateChatBilan(E, null, { durees: true }));
   const ph = Object.fromEntries(d.calendrier.phases.map((x: { cle: string; debut_mois: number; fin_mois: number }) => [x.cle, [x.debut_mois, x.fin_mois]]));
-  assert.deepEqual(ph, { acquisition: [0, 3], permis: [3, 9], purge: [9, 12], travaux: [12, 30], commercialisation: [0, 24] });
-  assert.equal(d.calendrier.duree_operation_mois, 31);
+  assert.deepEqual(ph, { acquisition: [0, 3], permis: [3, 9], purge: [9, 12], travaux: [12, 30], commercialisation: [9, 33] });
+  assert.equal(d.calendrier.duree_operation_mois, 33);
   assert.ok(d.calendrier.durees.every((x: { provenance: string }) => x.provenance === 'defaut'));
   assert.equal(d.durees_supposees.length, 5);
   assert.ok(d.durees_supposees.some((x: string) => x.startsWith('J’ai supposé 6 mois pour « durée d’obtention du permis de construire » [H]') && x.endsWith('dites-moi si c’est différent.')));
   assert.equal(d.a_citer['duree.dureePermisMois'], '6 mois [H]');
+  // À VALIDER PAR ALBÉ : repère dit avec chaque durée supposée ; ventes dès l'obtention du permis.
+  assert.ok(d.durees_supposees.some((x: string) => x.includes('C. urb. R600-2')));
   assert.match(d.frais_financiers_detail.explication, /dont .* de portage du foncier/);
 });
 
@@ -65,11 +67,12 @@ test('ALLUMÉ — frais financiers : intérêts = poste du bilan, portage foncie
   assert.equal(f.taux_credit_pct, 4);
 });
 
-test('ALLUMÉ — taux plus haut : plus d’intérêts ; durée du permis prise en compte', () => {
+test('ALLUMÉ — plus de mois de permis ou un taux plus haut : plus d’intérêts, résultat plus bas', () => {
   const r = (x: Record<string, unknown>) => data(calculateChatBilan({ ...E, ...x }, null, { durees: true }));
   const a = r({ duree_permis_mois: 6 }), b = r({ duree_permis_mois: 12 }), c = r({ taux_credit_pct: 6 });
-  assert.notEqual(b.frais_financiers_detail.interets_eur, a.frais_financiers_detail.interets_eur);
-  assert.equal(b.calendrier.duree_operation_mois, a.calendrier.duree_operation_mois + 6);
+  assert.ok(b.frais_financiers_detail.interets_eur > a.frais_financiers_detail.interets_eur);
+  assert.ok(b.resultat_eur < a.resultat_eur);
+  assert.ok(a.frais_financiers_detail.cout_mois_permis_supplementaire_eur > 0);
   assert.ok(c.frais_financiers_detail.interets_eur > a.frais_financiers_detail.interets_eur);
   assert.equal(c.frais_financiers_detail.taux_credit_provenance, 'utilisateur');
 });
