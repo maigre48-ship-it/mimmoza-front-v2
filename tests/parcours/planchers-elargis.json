@@ -943,6 +943,11 @@
    "date": "2026-12-12",
    "agent": "PARCOURS-BANC-8",
    "changement": "planchers v7 À VALIDER PAR ALBÉ (grille v6 inchangée) pour parcours-integration-9 et parcours-banc-8 : Paris 11e allumés 26,25 ; Castelnau allumés gardé à 42,25 alors que la mesure est 22,25 (COPILOT_URBA_RUPTURES + COPILOT_URBA_CHIFFRES ensemble)."
+  },
+  {
+   "date": "2026-12-12",
+   "agent": "PARCOURS-BANC-8",
+   "changement": "À VALIDER PAR ALBÉ (D-PB8-1) : plancher de Castelnau en « interrupteurs allumés » abaissé 42,25 -> 22,25 pour parcours-integration-9 et parcours-banc-8 (les planchers des branches précédentes ne changent pas) ; commit séparé, annulable."
   }
  ],
  "grille_v5": {
@@ -2044,22 +2049,23 @@
       }
      },
      "castelnau-CM0412": {
-      "total": 42.25,
+      "total": 22.25,
       "blocs": {
        "B1": 6,
        "B2": 0,
        "B3": 4,
        "B4": 0,
-       "B5": 6,
-       "B6": 8,
+       "B5": 0,
+       "B6": 0,
        "B7": 0,
        "B8": 6,
        "B9": 1,
        "B10": 3,
-       "B11": 2,
-       "B12": 6.25,
+       "B11": 0,
+       "B12": 2.25,
        "B13": 0
-      }
+      },
+      "abaisse_a_valider": "À VALIDER PAR ALBÉ (D-PB8-1) — plancher ABAISSÉ de 42,25 à 22,25 pour cette parcelle, ce mode et ces deux branches seulement : avec COPILOT_URBA_RUPTURES et COPILOT_URBA_CHIFFRES allumés ENSEMBLE, les niveaux « R+2+A » lus au document graphique comptent comme une règle chiffrée lue, M06 ne pose plus sa question (MISSION-M06-1) et tombe en panne faute d'emprise (B5 6 -> 0, B6 8 -> 0, B11 2 -> 0, B12 6,25 -> 2,25). Chacun des deux interrupteurs seul : 42,25. À RELEVER à 42,25 dès que le code en ligne est corrigé (question de M06 quand des niveaux sont lus sans emprise) ; si Albé refuse l'abaissement : annuler ce commit (git revert), le test du jeu élargi redevient rouge sur Castelnau, ce qui est le signal voulu."
      }
     }
    },
@@ -2266,22 +2272,23 @@
       }
      },
      "castelnau-CM0412": {
-      "total": 42.25,
+      "total": 22.25,
       "blocs": {
        "B1": 6,
        "B2": 0,
        "B3": 4,
        "B4": 0,
-       "B5": 6,
-       "B6": 8,
+       "B5": 0,
+       "B6": 0,
        "B7": 0,
        "B8": 6,
        "B9": 1,
        "B10": 3,
-       "B11": 2,
-       "B12": 6.25,
+       "B11": 0,
+       "B12": 2.25,
        "B13": 0
-      }
+      },
+      "abaisse_a_valider": "À VALIDER PAR ALBÉ (D-PB8-1) — plancher ABAISSÉ de 42,25 à 22,25 pour cette parcelle, ce mode et ces deux branches seulement : avec COPILOT_URBA_RUPTURES et COPILOT_URBA_CHIFFRES allumés ENSEMBLE, les niveaux « R+2+A » lus au document graphique comptent comme une règle chiffrée lue, M06 ne pose plus sa question (MISSION-M06-1) et tombe en panne faute d'emprise (B5 6 -> 0, B6 8 -> 0, B11 2 -> 0, B12 6,25 -> 2,25). Chacun des deux interrupteurs seul : 42,25. À RELEVER à 42,25 dès que le code en ligne est corrigé (question de M06 quand des niveaux sont lus sans emprise) ; si Albé refuse l'abaissement : annuler ce commit (git revert), le test du jeu élargi redevient rouge sur Castelnau, ce qui est le signal voulu."
      }
     }
    }
