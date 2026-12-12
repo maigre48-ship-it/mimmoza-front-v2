@@ -1,7 +1,8 @@
 import { computeFinancialBalance } from './proForma.ts';
 import { empreinte, executerOmbre, ombreTchat, type MontantsTchat } from './bilan/ombre.ts';
-import { bilanProgramme, estIleDeFrance, type EntreesProgramme, type ProvenanceProgramme } from './bilan/programme.ts';
+import { bilanProgramme, enEuros as enEurosChat, estIleDeFrance, type EntreesProgramme, type ProvenanceProgramme } from './bilan/programme.ts';
 import type { LotTravaux } from './bilan/types.ts';
+import { calendrierEtFraisFinanciers } from './bilan/calendrier.ts';
 
 export const COST_FIELDS = {
   foncier_eur: 'Foncier / acquisition',
@@ -57,6 +58,31 @@ export const CHAT_BILAN_SCHEMA = {
   },
 };
 
+/**
+ * BILAN-DUREES-1 — champs de durée du bilan programme, ajoutés au schéma SEULEMENT quand l'interrupteur
+ * COPILOT_BILAN_DUREES est « actif » (CHAT_BILAN_SCHEMA_DUREES). Éteint : CHAT_BILAN_SCHEMA d'avant, à l'octet.
+ */
+const dureeField = (description: string) => ({ type: 'number', minimum: 0, maximum: 240, description: `${description} En mois, SEULEMENT si l’utilisateur l’a dite (sinon le moteur suppose une durée et l’outil te dit de la faire confirmer).` });
+export const CHAMPS_DUREES = {
+  duree_acquisition_mois: dureeField('Mode programme : durée de la promesse de vente jusqu’au dépôt du permis (montage, études).'),
+  duree_permis_mois: dureeField('Mode programme : durée d’instruction et d’obtention du permis de construire.'),
+  duree_purge_recours_mois: dureeField('Mode programme : délai de purge des recours des tiers et du retrait, jusqu’à l’acte d’acquisition.'),
+  duree_travaux_mois: dureeField('Mode programme : durée des travaux jusqu’à la livraison.'),
+  duree_commercialisation_mois: dureeField('Mode programme : durée de commercialisation (ventes).'),
+  taux_credit_pct: { type: 'number', minimum: 0, maximum: 30, description: 'Mode programme : taux annuel du crédit promoteur en %, si l’utilisateur le donne.' },
+  date_debut_operation: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}$', description: 'Mode programme : mois de signature de la promesse (AAAA-MM), si l’utilisateur le donne, pour dater le calendrier.' },
+} as const;
+export const CHAT_BILAN_SCHEMA_DUREES = {
+  ...CHAT_BILAN_SCHEMA,
+  properties: { ...CHAT_BILAN_SCHEMA.properties, ...CHAMPS_DUREES },
+};
+/** Options de calcul (BILAN-DUREES-1). Absentes : comportement d'avant. */
+export interface OptionsBilan { readonly durees?: boolean }
+const CLES_DUREES = [
+  ['duree_acquisition_mois', 'dureeAcquisitionMois'], ['duree_permis_mois', 'dureePermisMois'], ['duree_purge_recours_mois', 'dureePurgeMois'],
+  ['duree_travaux_mois', 'dureeTravauxMois'], ['duree_commercialisation_mois', 'dureeCommercialisationMois'],
+] as const;
+
 const round = (v: number) => Math.sign(v) * Math.round((Math.abs(v) + Number.EPSILON) * 100) / 100;
 /** BILAN-2 : postes déclarés refusés en mode programme (le moteur les calcule). */
 const POSTES_CALCULES_PAR_LE_MOTEUR = ['frais_acquisition_eur', 'honoraires_eur', 'assurances_eur', 'taxes_eur', 'commercialisation_eur', 'financement_eur', 'aleas_eur', 'recettes_eur', 'surface_vendable_m2', 'base_montants'] as const;
@@ -91,7 +117,7 @@ function avecComplementProgramme(p: EntreesProgramme, c: ComplementProgramme | n
 }
 
 /** BILAN-2 — mode programme : tous les montants sortent du moteur unique (bilan/programme.ts). */
-export function calculerBilanProgramme(input: Record<string, unknown>, complement: ComplementProgramme | null = null) {
+export function calculerBilanProgramme(input: Record<string, unknown>, complement: ComplementProgramme | null = null, options: OptionsBilan = {}) {
   const invalid: string[] = [];
   const num = (k: string, max = 1e12): number | undefined => {
     const v = input[k];
@@ -116,6 +142,16 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
     moe: num('moe_pct', 100), doPct: num('assurance_do_pct', 100), aleas: num('aleas_pct', 100), com: num('commercialisation_pct', 100),
     fp: num('fonds_propres_eur'), cible: num('marge_cible_pct', 99.99),
   };
+  // BILAN-DUREES-1 (options.durees seulement ; sinon ces clés sont ignorées comme avant).
+  const planning: Record<string, number> = {};
+  let tauxCredit: number | undefined;
+  let debutOperation: string | null = null;
+  if (options.durees) {
+    for (const [cle, cleMoteur] of CLES_DUREES) { const v = num(cle, 240); if (v !== undefined) planning[cleMoteur] = v; }
+    tauxCredit = num('taux_credit_pct', 30);
+    const d = input.date_debut_operation;
+    if (d !== undefined && d !== null) { if (typeof d === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(d)) debutOperation = d; else invalid.push('date_debut_operation (AAAA-MM)'); }
+  }
   if (!sdp || sdp <= 0) invalid.push('sdp_m2 strictement positive');
   if (e.autres !== undefined && e.autres > 0) invalid.push('autres_couts_eur (non pris en compte en mode programme : à signaler à l’utilisateur)');
   if (invalid.length) return { status: 'error' as const, source: SOURCE_PROGRAMME, message: 'Corriger les données avant de calculer.', data: { invalid, missing: [] } };
@@ -133,6 +169,12 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
     taux: { moePct: e.moe, assuranceDoPct: e.doPct, aleasPct: e.aleas, commercialisationPctCa: e.com },
     fondsPropresEur: e.fp, margeCiblePct: e.cible,
     provenances, sources: coutSource ? { coutTravauxEurM2Sdp: coutSource } : {},
+    ...(Object.keys(planning).length ? { planning } : {}),
+    ...(tauxCredit !== undefined ? { tauxCreditPct: tauxCredit } : {}),
+    // BILAN-DUREES-1 — À VALIDER PAR ALBÉ : ventes à partir de l'obtention du permis (règle d'usage proposée ; le moteur
+    // les fait partir du mois 0, dès la promesse). Seulement interrupteur allumé.
+    ...(options.durees ? { debutCommercialisation: 'permis' as const } : {}),
+    ...(debutOperation ? { debut: debutOperation } : {}),
   };
   // BRANCHEMENTS-CHAT-1 : sans complément, `p` EST `p0` (même objet).
   const p = avecComplementProgramme(p0, complement);
@@ -164,9 +206,20 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
     ...(s.cible_atteinte !== undefined ? { cible_atteinte: s.cible_atteinte } : {}),
   }));
   const pire = scenarios.reduce((m, x) => (x.resultat_eur < m.resultat_eur ? x : m));
+  // BILAN-DUREES-1 : calendrier et frais financiers expliqués (aucun montant du bilan ne change).
+  const cal = options.durees ? calendrierEtFraisFinanciers(p) : null;
+  const aCiterDurees: Record<string, string> = {};
+  if (cal) {
+    for (const d of cal.calendrier.durees) aCiterDurees[`duree.${d.cle}`] = `${d.mois} mois${d.provenance === 'defaut' ? ' [H]' : ''}`;
+    aCiterDurees['calendrier.duree_operation_mois'] = `${cal.calendrier.duree_operation_mois} mois`;
+    aCiterDurees['financier.interets_eur'] = enEurosChat(cal.frais_financiers.interets_eur);
+    aCiterDurees['financier.portage_foncier_eur'] = enEurosChat(cal.frais_financiers.dont_portage_foncier_eur);
+    aCiterDurees['financier.cout_mois_permis_supplementaire_eur'] = enEurosChat(cal.frais_financiers.cout_mois_permis_supplementaire_eur);
+  }
+  const messageDurees = cal ? ` CALENDRIER : présente les phases de « calendrier » (promesse, permis, purge des recours, travaux, commercialisation) et la durée totale ; explique les frais financiers avec « frais_financiers_detail.explication » (intérêts, dont portage du foncier, coût d’un mois de permis en plus).${cal.durees_supposees.length ? ' Pour chaque durée par défaut, dis-le tel quel avec « durees_supposees » (ex. « J’ai supposé 6 mois pour… — dites-moi si c’est différent ») ; si l’utilisateur donne une autre durée, relance l’outil avec le champ duree_*_mois correspondant.' : ''}` : '';
   return {
     status: 'ok' as const, source: SOURCE_PROGRAMME,
-    message: 'BILAN PROGRAMME calculé par le moteur unique. Cite les montants de « a_citer » TELS QUELS (arrondis une seule fois par le moteur ; aucun recalcul, aucun autre arrondi). Dis que le prix de vente est retenu TTC et converti en HT (sauf base donnée), que le CA porte sur la SHAB (SDP × ratio), marque [H] chaque hypothèse par défaut, puis pose UNE question : question_unique s’il y en a une. Résultat avant impôt sur les sociétés.',
+    message: 'BILAN PROGRAMME calculé par le moteur unique. Cite les montants de « a_citer » TELS QUELS (arrondis une seule fois par le moteur ; aucun recalcul, aucun autre arrondi). Dis que le prix de vente est retenu TTC et converti en HT (sauf base donnée), que le CA porte sur la SHAB (SDP × ratio), marque [H] chaque hypothèse par défaut, puis pose UNE question : question_unique s’il y en a une. Résultat avant impôt sur les sociétés.' + messageDurees,
     data: {
       kind: 'chat_bilan_vente_v1', mode: 'programme', titre: p.titre,
       base_montants: 'HT', programme: r.programme,
@@ -191,10 +244,11 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
       hypotheses_detail: r.hypotheses,
       hypotheses_moteur_par_defaut: r.hypotheses_moteur_par_defaut ?? [],
       question_unique: r.question_unique,
-      a_citer: r.a_citer,
+      a_citer: cal ? { ...r.a_citer, ...aCiterDurees } : r.a_citer,
       reserves: r.reserves,
       chiffres_entree: input,
       ...travauxDpgf,
+      ...(cal ? { calendrier: cal.calendrier, frais_financiers_detail: cal.frais_financiers, durees_supposees: cal.durees_supposees } : {}),
     },
   };
 }
@@ -205,8 +259,8 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
  * sortie programme porte les mêmes champs lus par la fiche (kind, base_montants, postes, recettes_eur, cout_total_eur,
  * resultat_eur, marge_sur_ca_pct, scenarios, hypotheses, reserves) ; son type exact est celui de calculerBilanProgramme.
  */
-export function calculateChatBilan(input: Record<string, unknown>, complement: ComplementProgramme | null = null): ReturnType<typeof calculerBilanDeclare> {
-  if (input.sdp_m2 !== undefined && input.sdp_m2 !== null) return calculerBilanProgramme(input, complement) as unknown as ReturnType<typeof calculerBilanDeclare>;
+export function calculateChatBilan(input: Record<string, unknown>, complement: ComplementProgramme | null = null, options: OptionsBilan = {}): ReturnType<typeof calculerBilanDeclare> {
+  if (input.sdp_m2 !== undefined && input.sdp_m2 !== null) return calculerBilanProgramme(input, complement, options) as unknown as ReturnType<typeof calculerBilanDeclare>;
   return calculerBilanDeclare(input);
 }
 
