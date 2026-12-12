@@ -287,6 +287,31 @@ export interface CarteEtude {
   readonly rayonM: number | null;
   readonly points: readonly { readonly lat: number; readonly lon: number; readonly prixM2: number; readonly segment: SegmentMarche; readonly date: string | null }[];
 }
+/** MARCHE-UI-1 : d'où viennent les ventes comparées au projet (MARCHE-TYPE-1, `selection_type`). */
+export type SourceSelectionMarche = 'type_projet' | 'type_projet_perimetre_elargi' | 'autre_type' | 'insuffisant';
+export const SOURCES_SELECTION_MARCHE: readonly SourceSelectionMarche[] = ['type_projet', 'type_projet_perimetre_elargi', 'autre_type', 'insuffisant'];
+export type TypeProjetMarche = 'collectif' | 'individuel' | 'mixte';
+export const TYPES_PROJET_MARCHE: readonly TypeProjetMarche[] = ['collectif', 'individuel', 'mixte'];
+/** MARCHE-UI-1 : ventes retenues pour un segment. Source « insuffisant » : AUCUN chiffre (effectif, médiane et phrase nuls). */
+export interface LigneSelectionMarche {
+  readonly segment: SegmentMarche;
+  readonly typeDemande: TypeBienMarche;
+  readonly typeRetenu: TypeBienMarche;
+  readonly source: SourceSelectionMarche;
+  /** Périmètre réellement utilisé pour ce segment. */
+  readonly perimetre: string | null;
+  readonly transactions: number | null;
+  readonly mediane: Chiffre | null;
+  /** Phrase d'élargissement (périmètre ou autre type), telle que produite par MARCHE-TYPE-1. */
+  readonly elargissement: string | null;
+}
+/** MARCHE-UI-1 : type du projet comparé, périmètre utilisé, élargissements dits. */
+export interface SelectionTypeMarche {
+  readonly typeProjet: TypeProjetMarche;
+  readonly statut: 'ok' | 'non_disponible';
+  readonly lignes?: readonly LigneSelectionMarche[];
+  readonly substitutions: readonly string[];
+}
 export interface BlocEtudeMarche extends BlocBase {
   readonly type: 'etude_marche';
   readonly titre?: string;
@@ -310,6 +335,8 @@ export interface BlocEtudeMarche extends BlocBase {
   readonly carte?: CarteEtude | null;
   readonly manques?: readonly string[];
   readonly avertissements?: readonly string[];
+  /** MARCHE-UI-1 (facultatif) : type du projet comparé ; absent = bloc d'avant, affichage inchangé. */
+  readonly selectionType?: SelectionTypeMarche;
 }
 
 export interface BlocGalerieImages extends BlocBase { readonly type: 'galerie_images'; readonly titre?: string; readonly images: readonly ImageProjet[] }
@@ -869,6 +896,31 @@ function synthese(o: Obj, chemin: string): Omit<BlocSyntheseFinanciere, keyof Bl
   };
 }
 
+/** MARCHE-UI-1 : une ligne « insuffisant » qui porterait un chiffre est REFUSÉE (rien d'indicatif n'est affiché). */
+function selectionMarche(v: unknown, chemin: string): SelectionTypeMarche {
+  const o = objet(v, chemin);
+  cles(o, chemin, ['typeProjet', 'statut', 'lignes', 'substitutions']);
+  const lignes = o.lignes === undefined ? undefined : liste(o.lignes, `${chemin}.lignes`, 0, 2).map((l, i): LigneSelectionMarche => {
+    const c = `${chemin}.lignes[${i}]`; const x = objet(l, c);
+    cles(x, c, ['segment', 'typeDemande', 'typeRetenu', 'source', 'perimetre', 'transactions', 'mediane', 'elargissement']);
+    const source = parmi(x.source, `${c}.source`, SOURCES_SELECTION_MARCHE);
+    const ligne = {
+      segment: parmi(x.segment, `${c}.segment`, SEGMENTS_MARCHE),
+      typeDemande: parmi(x.typeDemande, `${c}.typeDemande`, TYPES_BIEN_MARCHE), typeRetenu: parmi(x.typeRetenu, `${c}.typeRetenu`, TYPES_BIEN_MARCHE),
+      source, perimetre: texteOuNull(x.perimetre, `${c}.perimetre`, 200),
+      transactions: nombreOuNull(x.transactions, `${c}.transactions`, 0, 10_000_000, true),
+      mediane: chiffreOuNull(x.mediane, `${c}.mediane`, ['EUR_M2']), elargissement: texteOuNull(x.elargissement, `${c}.elargissement`, 400),
+    };
+    if (source === 'insuffisant' && (ligne.transactions !== null || ligne.mediane !== null || ligne.elargissement !== null)) throw new Refus(c, 'source « insuffisant » : aucun chiffre attendu');
+    return ligne;
+  });
+  return {
+    typeProjet: parmi(o.typeProjet, `${chemin}.typeProjet`, TYPES_PROJET_MARCHE), statut: parmi(o.statut, `${chemin}.statut`, ['ok', 'non_disponible'] as const),
+    ...(lignes !== undefined ? { lignes } : {}),
+    substitutions: liste(o.substitutions, `${chemin}.substitutions`, 0, 6).map((t, i) => texte(t, `${chemin}.substitutions[${i}]`, 400)),
+  };
+}
+
 function marche(o: Obj, chemin: string): Omit<BlocEtudeMarche, keyof BlocBase | 'type'> {
   let prixM2: BlocEtudeMarche['prixM2'] = null;
   if (o.prixM2 !== null) {
@@ -972,6 +1024,7 @@ function marche(o: Obj, chemin: string): Omit<BlocEtudeMarche, keyof BlocBase | 
     ...(carte !== undefined ? { carte } : {}),
     ...(o.manques !== undefined ? { manques: textes(o.manques, `${chemin}.manques`, 400) } : {}),
     ...(o.avertissements !== undefined ? { avertissements: textes(o.avertissements, `${chemin}.avertissements`, 400) } : {}),
+    ...(o.selectionType !== undefined ? { selectionType: selectionMarche(o.selectionType, `${chemin}.selectionType`) } : {}),
   };
 }
 
@@ -1004,7 +1057,7 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
     }
     case 'etude_marche': {
       const b = base(o, chemin, ['titre', 'zone', 'synthese', 'prixM2', 'transactions', 'fourchette', 'evolution', 'serie', 'comparables', 'sources', 'confiance',
-        'perimetre', 'segments', 'typeReference', 'typologies', 'carte', 'manques', 'avertissements']);
+        'perimetre', 'segments', 'typeReference', 'typologies', 'carte', 'manques', 'avertissements', 'selectionType']);
       return { type, ...b, ...marche(o, chemin) };
     }
     case 'galerie_images': {

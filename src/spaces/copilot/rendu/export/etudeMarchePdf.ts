@@ -53,6 +53,8 @@ export function construirePdfEtudeMarche(d: DocumentEtudeMarche): jsPDF {
   for (const l of doc.splitTextToSize(T(d.titre), CW) as string[]) { doc.text(l, ML, y + 2); y += 8; }
   police(9.5, 'normal', GRIS); doc.text(T(d.sousTitre), ML, y); y += 5;
   if (d.perimetre) { doc.text(T(`Périmètre : ${d.perimetre}`), ML, y); y += 5; }
+  // MARCHE-UI-1 : type comparé au projet et périmètre utilisé par segment (absent : rien).
+  for (const l of (d.selection ?? []).flatMap((s) => doc.splitTextToSize(T(s), CW) as string[])) { doc.text(l, ML, y); y += 4.6; }
   doc.text(T(d.confiance), ML, y); y += 7;
 
   if (d.avertissements.length) {
