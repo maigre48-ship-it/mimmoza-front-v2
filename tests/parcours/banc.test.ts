@@ -7,10 +7,11 @@
 //        --import ./scripts/crochets-tests.mjs --test tests/parcours/banc.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { lancerBanc, tailleFixtures, FIXTURES, RACINE, MODES, type ModeBanc, type ResultatBanc } from '../../scripts/parcours/banc.ts';
+import { lancerBanc, tailleFixtures, FIXTURES, RACINE, MODES, INTERRUPTEURS_BANC_8, type ModeBanc, type ResultatBanc } from '../../scripts/parcours/banc.ts';
 import { GRILLE, GRILLE_V4, GRILLE_V6, calculerScore, type VersionGrille } from '../../scripts/parcours/banc-grille.ts';
 
 type Planchers = { total: number; blocs: Record<string, number> };
@@ -26,7 +27,7 @@ const fichier = fichierV4;
 // PARCOURS-BANC-3 : planchers par branche, appliqués EN PLUS des planchers communs (le plus haut des deux, bloc par bloc).
 // Branche DES PLANCHERS : variable BANC_BRANCHE, sinon branche courante du dépôt (worktree) ; inconnue = planchers communs seuls.
 // PARCOURS-BANC-7 : BANC_BRANCHE choisit QUELS PLANCHERS sont vérifiés, PAS le code mesuré. Le banc mesure toujours le code
-// de la copie où il tourne. Pour mesurer une branche X : copie (worktree) de X, `git restore --source parcours-banc-7 --
+// de la copie où il tourne. Pour mesurer une branche X : copie (worktree) de X, `git restore --source parcours-banc-8 --
 // scripts/parcours tests/parcours` dans cette copie, puis les tests avec BANC_BRANCHE = X (journal PARCOURS-BANC-7 § 5).
 function brancheMesuree(): string | null {
   if (process.env.BANC_BRANCHE) return process.env.BANC_BRANCHE;
@@ -232,5 +233,82 @@ test('PARCOURS-BANC-7 : interrupteurs de parcours-integration-6 exercés en « i
       assert.ok(!k.rendu, `${m.cas}/${m.entree} : aucun rendu commandé`);
       for (const c of ['M14', 'M15']) assert.equal(m.etapes.find((e) => e.code === c)?.note, 'hors_mission', `${m.cas}/${m.entree} ${c}`);
     }
+  }
+});
+
+// ── PARCOURS-BANC-8 : interrupteurs d'urbanisme (lus avant la synthèse) et de la mission ────────────────────────────
+const OPTIONS_BANC_8 = ['urbaRuptures', 'urbaChiffres', 'urbaLectureElargie', 'urbaChiffresMission', 'plafondSaisi', 'ficheRelecture', 'gardeEmprise'] as const;
+const EFFETS_ETEINTS = { ficheRelectureM03: null, chiffresM03: false, controleGabaritM06: false, logementsAuPlusM06: null, empriseNonBorneeM06: false };
+
+test('PARCOURS-BANC-8 : interrupteurs d’urbanisme et de mission exercés en « interrupteurs allumés » seulement, quand la branche les porte', async () => {
+  const p = await banc('production');
+  const a = await banc('allumes');
+  // Production actuelle : tout éteint, synthèses figées, aucun effet dans les données livrées.
+  for (const o of OPTIONS_BANC_8) assert.equal(p.options[o], false, `production : ${o} éteint`);
+  for (const m of p.missions) {
+    assert.equal(m.urbanisme, null, `${m.cas} (production) : synthèse figée, jamais rejouée`);
+    assert.deepEqual(m.effets, EFFETS_ETEINTS, `${m.cas} (production) : aucun effet d’interrupteur`);
+  }
+  // Interrupteurs allumés : les options suivent ce que la branche porte.
+  const k = a.capacites;
+  assert.equal(a.options.urbaRuptures, k.urba.ruptures);
+  assert.equal(a.options.urbaChiffres, k.urba.chiffres);
+  assert.equal(a.options.urbaLectureElargie, k.urba.lectureElargie);
+  assert.equal(a.options.urbaChiffresMission, k.urbaChiffresMission);
+  assert.equal(a.options.plafondSaisi, k.plafondSaisi);
+  assert.equal(a.options.ficheRelecture, k.ficheRelecture);
+  assert.equal(a.options.gardeEmprise, k.gardeEmprise);
+  for (const nom of INTERRUPTEURS_BANC_8) {
+    const phrase = k.interrupteurs.find((x) => x.startsWith(`${nom} :`));
+    assert.ok(phrase, `${nom} : dit dans les capacités`);
+    assert.doesNotMatch(phrase!, /NON exercé/, `${nom} : exercé ou dit absent de la branche`);
+  }
+  const rejeu = k.urba.ruptures || k.urba.chiffres || k.urba.lectureElargie;
+  for (const m of a.missions) {
+    const note = (code: string) => m.etapes.find((e) => e.code === code)?.note;
+    if (note('M03') !== 'reussi') continue;
+    if (rejeu) {
+      assert.equal(m.urbanisme?.source, 'rejouee_par_la_branche', `${m.cas} : synthèse rejouée par la branche sur l’entrée figée`);
+      if (k.urba.ruptures) assert.ok(m.urbanisme!.interrupteurs.includes('COPILOT_URBA_RUPTURES'), `${m.cas} : COPILOT_URBA_RUPTURES posé dans l’entrée`);
+      if (k.urba.lectureElargie) assert.ok(m.urbanisme!.interrupteurs.includes('COPILOT_URBA_LECTURE_ELARGIE'), `${m.cas} : COPILOT_URBA_LECTURE_ELARGIE posé dans l’entrée`);
+      // `chiffres` n'est transmis que si la mission le lit aussi (comme l'outil synthese_urbanisme : un seul interrupteur).
+      assert.equal(m.urbanisme!.chiffresTransmis, k.urba.chiffres && k.urbaChiffresMission, `${m.cas} : champ « chiffres » transmis`);
+      if (k.urba.chiffres && k.urbaChiffresMission) assert.equal(m.effets.chiffresM03, true, `${m.cas} : M03 transmet les valeurs lues`);
+    }
+    if (k.ficheRelecture) assert.ok((m.effets.ficheRelectureM03 ?? 0) > 0, `${m.cas} : fiche de relecture jointe à M03`);
+    if (k.plafondSaisi && m.reponseSimulee?.champ === 'hauteur_ou_niveaux' && note('M06') === 'reussi') {
+      assert.ok((m.effets.logementsAuPlusM06 ?? 0) > 0, `${m.cas} : hauteur saisie → plafond « au plus N logements »`);
+    }
+  }
+});
+
+test('PARCOURS-BANC-8 : --sans laisse les interrupteurs éteints ; sans eux, la synthèse redevient la synthèse figée', async () => {
+  const fetch0 = globalThis.fetch;
+  globalThis.fetch = (async (u: unknown) => { appelsReseau.push(String(u)); throw new Error('réseau interdit dans le banc'); }) as typeof fetch;
+  let r: ResultatBanc;
+  try { r = await lancerBanc({ mode: 'allumes', sans: INTERRUPTEURS_BANC_8 }); } finally { globalThis.fetch = fetch0; }
+  assert.deepEqual(appelsReseau, []);
+  for (const o of OPTIONS_BANC_8) assert.equal(r.options[o], false, `--sans : ${o} éteint`);
+  for (const m of r.missions) {
+    assert.equal(m.urbanisme, null, `${m.cas} : synthèse figée`);
+    assert.deepEqual(m.effets, EFFETS_ETEINTS, `${m.cas} : aucun effet d’interrupteur`);
+  }
+  // Les autres interrupteurs restent allumés (mode « interrupteurs allumés » d'avant PARCOURS-BANC-8).
+  assert.equal(r.options.repliEcln, r.capacites.repliEcln);
+  assert.equal(r.options.m06Question, r.capacites.m06Question);
+});
+
+test('PARCOURS-BANC-8 : entrées figées de la synthèse d’urbanisme — une par synthèse figée, sourcées, sans interrupteur dedans', () => {
+  type Cas = { cle: string; idu: string; urbanisme: boolean };
+  const cas = ['parcelles.json', 'parcelles-elargies.json'].flatMap((f) => (JSON.parse(readFileSync(join(FIXTURES, f), 'utf8')) as { cas: Cas[] }).cas);
+  for (const c of cas.filter((x) => x.urbanisme && existsSync(join(FIXTURES, 'urbanisme', `${x.idu}.json`)))) {
+    const f = join(FIXTURES, 'urbanisme-entree', `${c.idu}.json.gz`);
+    assert.ok(existsSync(f), `${c.cle} : entrée figée absente (scripts/parcours/preparer-entrees-urba.ts)`);
+    const e = JSON.parse(gunzipSync(readFileSync(f)).toString('utf8')) as { idu: string; source: string; collecte_le: string | null; figee_avec: string | null; controle_synthese_figee: string; entree: Record<string, unknown> };
+    assert.equal(e.idu, c.idu);
+    assert.ok(e.source && e.collecte_le && e.figee_avec, `${c.cle} : entrée sourcée et datée`);
+    assert.match(e.controle_synthese_figee, /^identique/, `${c.cle} : l’entrée figée redonne la synthèse figée, interrupteurs éteints (contrôle fait au figeage)`);
+    for (const i of ['urbaChiffres', 'urbaRuptures', 'urbaRnu', 'urbaLectureElargie']) assert.equal(e.entree[i], undefined, `${c.cle} : aucun interrupteur (${i}) dans l’entrée figée`);
+    assert.equal(typeof e.entree.dateConsultation, 'string');
   }
 });
