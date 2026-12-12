@@ -103,6 +103,9 @@ const AdminTarifsPage = differer(() => import("./spaces/admin/pages/Tarifs"), "d
 const AdminFraicheurDonneesPage = differer(() => import("./spaces/admin/pages/FraicheurDonnees"), "default");
 const AdminParametresPage = differer(() => import("./spaces/admin/pages/Parametres"), "default");
 const AdminErreursPage = differer(() => import("./spaces/admin/pages/Erreurs"), "default");
+// MISSION-CHAT-1 : tableau de bord des missions à la carte réelles (interrupteur VITE_ADMIN_MISSIONS_CARTE, éteint par défaut).
+const AdminMissionsCartePage = differer(() => import("./spaces/admin/pages/MissionsCarte"), "default");
+const ADMIN_MISSIONS_CARTE_ACTIF = import.meta.env.VITE_ADMIN_MISSIONS_CARTE === "actif";
 
 /* ── Admin › Agent commercial (barrel : un seul morceau pour tout le module) ── */
 const chargerAgentCommercial = () => import("./spaces/admin/pages/agentCommercial");
@@ -587,6 +590,7 @@ function AppRoot() {
             <Route path="parametres"    element={<AdminParametresPage />} />
             {/* Suivi des erreurs remontées par l'application (même garde admin) */}
             <Route path="erreurs"       element={<AdminErreursPage />} />
+            {ADMIN_MISSIONS_CARTE_ACTIF && <Route path="missions-carte" element={<AdminMissionsCartePage />} />}
 
             {/* ── Module Agent commercial ──────────────────────────────────
                 Récupéré de la branche feat/agent-commercial, jamais fusionnée :
