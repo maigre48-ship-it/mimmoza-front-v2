@@ -17,6 +17,8 @@ import { fauxClient, nouvelleBase, type BaseFactice } from '../../projet-core-v1
 import { executerAnalyserPlanDistant } from '../../copilot-chat/agent/outil-analyser-plan.ts';
 import { cartesPlanDesOutils, svgSur, validerCartePlan } from '../../../../src/spaces/copilot/rendu/cartePlan.ts';
 import { extraireRendus } from '../../../../src/spaces/copilot/rendu/extraction.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 const UID = '0a0a0a0a-0000-4000-8000-000000000001';
 const AUTRE = '0a0a0a0a-0000-4000-8000-000000000099';
@@ -142,13 +144,13 @@ Deno.test('import-plans-v1 — refus : chemin d’un autre utilisateur, fichier 
 });
 
 Deno.test('import-plans-v1 — JWT exigé, clé de service jamais lue, paquet copié du Studio', () => {
-  const index = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
-  const handler = readFileSync(new URL('../handler.ts', import.meta.url), 'utf8');
+  const index = sansCR(readFileSync(new URL('../index.ts', import.meta.url), 'utf8'));
+  const handler = sansCR(readFileSync(new URL('../handler.ts', import.meta.url), 'utf8'));
   for (const src of [index, handler]) na.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ''), /SERVICE_ROLE|service_role|getAdmin|SUPABASE_SECRET/i);
   na.match(index, /client\.auth\.getUser\(\)/);
   na.match(index, /SUPABASE_ANON_KEY|SUPABASE_PUBLISHABLE_KEY/);
-  const config = readFileSync(new URL('../../../config.toml', import.meta.url), 'utf8');
+  const config = sansCR(readFileSync(new URL('../../../config.toml', import.meta.url), 'utf8'));
   na.match(config, /\[functions\.import-plans-v1\]\n(?:#.*\n)*verify_jwt = true/);
-  const manifeste = JSON.parse(readFileSync(new URL('../../../../docs/copies-studio/EMPREINTES.json', import.meta.url), 'utf8'));
+  const manifeste = JSON.parse(sansCR(readFileSync(new URL('../../../../docs/copies-studio/EMPREINTES.json', import.meta.url), 'utf8')));
   na.ok(manifeste.copies.some((c: any) => c.cible === 'supabase/functions/_shared/importPlans/importPlans.mjs'), 'paquet inscrit au manifeste des copies');
 });
