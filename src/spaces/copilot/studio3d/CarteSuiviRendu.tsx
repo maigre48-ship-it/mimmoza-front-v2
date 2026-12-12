@@ -15,7 +15,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Clapperboard, ExternalLink, Image as IconeImage, Loader2, Orbit } from 'lucide-react';
 import { lienVisite, lireCauseEchec, phrasesVuesNonProduites, suivreTravail, urlSigneeRendu, type ResultatFilm, type ResultatImage, type TravailStudio } from '@/lib/studio/travaux';
 // FILM-L5-1 — raccord FILM-WORKER-4K-1 : lien « Télécharger en 4K » signé au clic (interrupteur du site, éteint).
-import { film4kSiteActif, libelleLien4k } from '@/lib/studio/filmSite';
+import { film4kSiteActif, filmDeclinaisonsSiteActif, libelleLien4k, libelleLienDeclinaison } from '@/lib/studio/filmSite';
 import { useOuvrir4k } from '../agent/film/useOuvrir4k';
 // VIS-57 — vraie barre de progression (étape, %, temps restant estimé).
 import { BarreProgressionRendu } from './BarreProgressionRendu';
@@ -115,6 +115,12 @@ export function CarteSuiviRendu({ indice, onSend }: { indice: IndiceSuivi; onSen
   // FILM-L5-1 : 4K du film (résultat lu par travauxLogique seulement interrupteur allumé) ; le lecteur reste sur le 1080p.
   const film4k = film4kSiteActif() && travail?.type === 'film' ? (travail.resultat as ResultatFilm | null) : null;
   const { etat4k, ouvrir4k } = useOuvrir4k(film4k?.video_4k_path ?? null);
+  // FILM-DECLINAISONS-1 : 9:16, affiche verticale et teaser (lus seulement interrupteur allumé), signés au clic.
+  const filmDecl = filmDeclinaisonsSiteActif() && travail?.type === 'film' ? (travail.resultat as ResultatFilm | null) : null;
+  const vertical = useOuvrir4k(filmDecl?.video_9x16_path ?? null, 'film-9x16.mp4');
+  const afficheVerticale = useOuvrir4k(filmDecl?.poster_9x16_path ?? null, 'affiche-9x16.jpg');
+  const teaser = useOuvrir4k(filmDecl?.teaser_path ?? null, 'teaser-15s.mp4');
+  const styleLien = { background: 'none', border: 0, padding: 0, marginLeft: 12, cursor: 'pointer', font: 'inherit' } as const;
   const Icone = travail?.type === 'film' || indice.type === 'film' ? Clapperboard : travail?.type === 'visite360' || indice.type === 'visite360' ? Orbit : IconeImage;
 
   return (
@@ -164,6 +170,18 @@ export function CarteSuiviRendu({ indice, onSend }: { indice: IndiceSuivi; onSen
           <ExternalLink size={13} aria-hidden="true" /> {etat4k === 'signature' ? 'Préparation du lien 4K…' : libelleLien4k(film4k.video_4k_taille_mo)}
         </button>}
         {etat4k === 'erreur' && <p className="mz-suivi-rendu__alerte" role="alert">Le fichier 4K n’est pas encore accessible. Réessayez dans un instant.</p>}
+        {(filmDecl?.video_9x16_path || filmDecl?.teaser_path) && <p className="mz-suivi-rendu__detail" aria-label="Autres formats du film">
+          {filmDecl.video_9x16_path && <button type="button" className="mz-suivi-rendu__bouton" style={{ ...styleLien, marginLeft: 0 }} disabled={vertical.etat4k === 'signature'} onClick={vertical.ouvrir4k}>
+            <ExternalLink size={13} aria-hidden="true" /> {libelleLienDeclinaison('vertical', { tailleMo: filmDecl.video_9x16_taille_mo })}
+          </button>}
+          {filmDecl.poster_9x16_path && <button type="button" className="mz-suivi-rendu__bouton" style={styleLien} disabled={afficheVerticale.etat4k === 'signature'} onClick={afficheVerticale.ouvrir4k}>
+            <ExternalLink size={13} aria-hidden="true" /> {libelleLienDeclinaison('affiche')}
+          </button>}
+          {filmDecl.teaser_path && <button type="button" className="mz-suivi-rendu__bouton" style={filmDecl.video_9x16_path ? styleLien : { ...styleLien, marginLeft: 0 }} disabled={teaser.etat4k === 'signature'} onClick={teaser.ouvrir4k}>
+            <ExternalLink size={13} aria-hidden="true" /> {libelleLienDeclinaison('teaser', { tailleMo: filmDecl.teaser_taille_mo, dureeS: filmDecl.teaser_duree_s })}
+          </button>}
+        </p>}
+        {[vertical, afficheVerticale, teaser].some((h) => h.etat4k === 'erreur') && <p className="mz-suivi-rendu__alerte" role="alert">Ce format n’est pas encore accessible. Réessayez dans un instant.</p>}
       </div>}
       {vue.etat === 'termine' && liens?.genre === 'visite' && <a className="mz-suivi-rendu__bouton" href={liens.url} target="_blank" rel="noopener noreferrer">
         <ExternalLink size={14} aria-hidden="true" /> Ouvrir la visite 360°

@@ -22,7 +22,7 @@ import { dureeImagePhotoCourte, estFondPhoto } from './dureeRendu.ts';
 // VIS-57 — vraie cause d'un échec (au lieu de « Vérifiez la description du bâtiment »).
 import { causeEchecRendu } from './causeEchecRendu.ts';
 // FILM-L5-1 : raccord de la 4K du worker (interrupteur du site, éteint par défaut).
-import { film4kSiteActif } from './filmSite.ts';
+import { film4kSiteActif, filmDeclinaisonsSiteActif } from './filmSite.ts';
 // LOT P5-SITE (12/11/2026) — effacement de l'existant : masque corrigé dans l'atelier, mention du résultat.
 // LOT X9 — photo réelle obligatoire pour une image d'extension.
 import { photoRequiseDuResultat, type PhotoRequise } from './photoReelle.ts';
@@ -101,6 +101,16 @@ export interface ResultatFilm {
   video_4k_path?: string | null;
   /** Taille mesurée du fichier 4K, en Mo (1 décimale) ; null si absente ou illisible. */
   video_4k_taille_mo?: number | null;
+  /**
+   * FILM-DECLINAISONS-1 — déclinaisons livrées par le worker (interrupteur du site FILM_DECLINAISONS_SITE_ACTIF, éteint) :
+   * version verticale 9:16, son affiche, teaser. Lues seulement interrupteur allumé et clé présente ; absentes sinon.
+   */
+  video_9x16_path?: string | null;
+  video_9x16_taille_mo?: number | null;
+  poster_9x16_path?: string | null;
+  teaser_path?: string | null;
+  teaser_duree_s?: number | null;
+  teaser_taille_mo?: number | null;
 }
 
 /** `resultat` d'une visite terminée (chemins dans le bucket public `visites`). */
@@ -508,6 +518,25 @@ export function lireFilm4k(brut: Record<string, unknown>, actif: boolean = film4
   return { video_4k_path: v4, video_4k_taille_mo: typeof t4 === 'number' && Number.isFinite(t4) && t4 > 0 ? t4 : null };
 }
 
+/**
+ * FILM-DECLINAISONS-1 — clés des déclinaisons d'un résultat de film : `{}` interrupteur éteint ; sinon seulement les
+ * chemins présents (jamais déduits) et différents du film principal, avec leurs nombres (null si illisibles). Pur.
+ */
+export function lireFilmDeclinaisons(brut: Record<string, unknown>, actif: boolean = filmDeclinaisonsSiteActif()): Pick<ResultatFilm, 'video_9x16_path' | 'video_9x16_taille_mo' | 'poster_9x16_path' | 'teaser_path' | 'teaser_duree_s' | 'teaser_taille_mo'> {
+  if (!actif) return {};
+  const principal = texte(brut.video_path);
+  const chemin = (v: unknown): string | null => { const c = texte(v); return c && c !== principal ? c : null; };
+  const nombre = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+  const v916 = chemin(brut.video_9x16_path);
+  const a916 = chemin(brut.poster_9x16_path);
+  const teaser = chemin(brut.teaser_path);
+  return {
+    ...(v916 ? { video_9x16_path: v916, video_9x16_taille_mo: nombre(brut.video_9x16_taille_mo) } : {}),
+    ...(v916 && a916 ? { poster_9x16_path: a916 } : {}),
+    ...(teaser ? { teaser_path: teaser, teaser_duree_s: nombre(brut.teaser_duree_s), teaser_taille_mo: nombre(brut.teaser_taille_mo) } : {}),
+  };
+}
+
 function lireResultat(type: TypeTravail, brut: unknown): ResultatFilm | ResultatVisite | ResultatImage | null {
   if (!estObjet(brut)) return null;
   const avertissements = Array.isArray(brut.avertissements) ? brut.avertissements.filter((a): a is string => typeof a === 'string' && a.trim() !== '') : [];
@@ -552,6 +581,8 @@ function lireResultat(type: TypeTravail, brut: unknown): ResultatFilm | Resultat
     return {
       video_path: video, poster_path: texte(brut.poster_path), duree_s: typeof brut.duree_s === 'number' ? brut.duree_s : null, avertissements,
       ...lireFilm4k(brut),
+      // FILM-DECLINAISONS-1 : 9:16 et teaser lus seulement interrupteur allumé ; éteint, résultat identique à avant.
+      ...lireFilmDeclinaisons(brut),
     };
   }
   const visite = texte(brut.visite_id);
