@@ -7,7 +7,7 @@
 // toutes lettres, jamais signalée par la seule couleur.
 import type { CSSProperties } from 'react';
 import { COPILOT_THEME as T } from '../../components/copilotTheme';
-import { LEGENDE_HYPOTHESE, LIBELLE_HYPOTHESE, dureeEnMois, type CalendrierAffiche, type CalendrierBilanAffiche, type FraisAffiches } from '../calendrierBilan';
+import { LEGENDE_HYPOTHESE, LIBELLE_HYPOTHESE, MENTION_CALENDRIER, dureeEnMois, type CalendrierAffiche, type CalendrierBilanAffiche, type FraisAffiches } from '../calendrierBilan';
 
 const HACHURES = `repeating-linear-gradient(135deg, ${T.accent} 0 3px, ${T.accentGlow} 3px 7px)`;
 const piste: CSSProperties = { position: 'relative', height: 10, borderRadius: 5, background: T.borderSoft, marginTop: 4 };
@@ -41,13 +41,15 @@ function Frise({ c }: { c: CalendrierAffiche }) {
           {j.etiquette && <span style={{ fontSize: 11, color: T.textMuted, marginTop: 3, whiteSpace: 'nowrap' }}>{j.mois}</span>}
         </span>)}
       </div>
-      <strong style={{ ...sousTitre, marginTop: 8 }}>Jalons</strong>
-      <ol style={sansPuce}>
-        {c.jalons.map((j) => <li key={j.mois} style={{ display: 'flex', gap: 8, padding: '3px 0' }}>
-          <span style={{ flex: '0 0 auto', minWidth: 58, fontWeight: 600, whiteSpace: 'nowrap' }}>Mois {j.mois}</span>
-          <span>{j.libelles.join(' · ')}{j.date ? <span style={{ color: T.textMuted }}> — {j.date}</span> : null}</span>
-        </li>)}
-      </ol>
+      {/* BILAN-COUT-UI-1 : la liste des jalons est repliée par défaut (carte plus courte) ; la frise reste visible. */}
+      <details style={{ marginTop: 6 }}><summary style={{ cursor: 'pointer' }}>Jalons ({c.jalons.length})</summary>
+        <ol style={{ ...sansPuce, marginTop: 4 }}>
+          {c.jalons.map((j) => <li key={j.mois} style={{ display: 'flex', gap: 8, padding: '3px 0' }}>
+            <span style={{ flex: '0 0 auto', minWidth: 58, fontWeight: 600, whiteSpace: 'nowrap' }}>Mois {j.mois}</span>
+            <span>{j.libelles.join(' · ')}{j.date ? <span style={{ color: T.textMuted }}> — {j.date}</span> : null}</span>
+          </li>)}
+        </ol>
+      </details>
     </>}
     {notes.length > 0 && <details style={{ marginTop: 8 }}><summary style={{ cursor: 'pointer' }}>Ce que chaque phase change pour la trésorerie</summary>
       <ul style={{ paddingLeft: 20, color: T.textMuted }}>{notes.map((p) => <li key={p.cle}>{p.libelle} : {p.note}</li>)}</ul>
@@ -85,5 +87,6 @@ export function CalendrierBilan({ affiche }: { affiche: CalendrierBilanAffiche }
       <ul style={{ paddingLeft: 20, color: T.textMuted }}>{affiche.dureesSupposees.map((t, i) => <li key={i}>{t}</li>)}</ul>
     </details>}
     {affiche.frais && <Frais f={affiche.frais} />}
+    <p role="note" style={{ margin: '8px 0 0', fontSize: 12, fontWeight: 600 }}>{MENTION_CALENDRIER}</p>
   </>;
 }

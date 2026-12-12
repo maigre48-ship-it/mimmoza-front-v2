@@ -28,6 +28,8 @@ export const LIBELLE_HYPOTHESE = 'hypothèse';
 export const LIBELLE_DEPOT = 'Dépôt du permis de construire';
 export const LIBELLE_FIN_PURGE = 'Fin de la purge des recours';
 export const LEGENDE_HYPOTHESE = 'Barre hachurée et mention « hypothèse » : durée supposée par Mimmoza, à confirmer. Ce calendrier est indicatif : aucun délai n’est garanti.';
+/** BILAN-COUT-UI-1 : mention portée par le calendrier et les frais financiers dès qu'ils sont affichés ou exportés. */
+export const MENTION_CALENDRIER = 'Calendrier et frais financiers : estimation — à valider par un professionnel.';
 const MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
 /** « 2027-10 » → « octobre 2027 » ; autre chose → null (aucune date devinée). */
