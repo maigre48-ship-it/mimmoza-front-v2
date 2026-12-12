@@ -16,6 +16,9 @@ import { CopilotModeSelector } from './CopilotModeSelector';
 import { useComposerTools, ACCEPT_FILES, type CopilotAttachment } from '../hooks/useComposerTools';
 import { AVERTISSEMENT_TAILLE, estPlanCao, estPlanDwg, estPlanDxf } from '../pieces-jointes/piecesJointesLogique';
 import { useCopilotStore } from '../store/copilotStore';
+// MISSION-CHAT-1 : brouillon conservé par conversation (VITE_CHAT_REPRISE_SESSION, éteint par défaut).
+import { useBrouillonConserve } from '../hooks/useRepriseSession';
+import { CLE_NOUVELLE } from '../store/repriseSession';
 import '../theme/mpp-tokens.css';
 import './CopilotInput.css';
 
@@ -71,6 +74,7 @@ export function CopilotInput({
   remplissage?: RemplissageSaisie | null;
 }) {
   const [value, setValue] = useState('');
+  useBrouillonConserve(useCopilotStore((s) => s.currentConversationId) ?? CLE_NOUVELLE, value, setValue);
   const ref = useRef<HTMLTextAreaElement>(null);
   // UI-1 : survol d'un glisser-déposer (compteur : dragenter/dragleave se déclenchent sur chaque enfant).
   const [depot, setDepot] = useState(false);

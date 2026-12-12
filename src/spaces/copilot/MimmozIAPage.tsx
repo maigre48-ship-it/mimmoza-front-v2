@@ -49,6 +49,10 @@ import { ouvrirWorkspace } from './workspace/workspace.store';
 import { useMimmozIAProfile } from '@/lib/mimmozia/useMimmozIAProfile';
 import AlertesAccueil from '@/components/AlertesAccueil';
 import { useCopilotStore } from './store/copilotStore';
+// MISSION-CHAT-1 : reprise de session (brouillon de l'accueil, dernière conversation) — VITE_CHAT_REPRISE_SESSION.
+import { useBrouillonConserve, useNoterConversation } from './hooks/useRepriseSession';
+import { CLE_ACCUEIL } from './store/repriseSession';
+import { BandeauRepriseSession } from './accueil/BandeauRepriseSession';
 import { PreparationStudio3D } from './studio3d/PreparationStudio3D';
 import { draftBrief, is3DPreparationRequest, latestJarvisDraft, studioCommand, studioComposition, studioSegmentedVolume, type JarvisDraft, type JarvisStudioBuilding, type JarvisSegment } from './studio3d/jarvisDraft';
 import { listJarvisTransferFiles, retainJarvisFiles, type JarvisStoredFile } from './studio3d/jarvisFiles';
@@ -301,6 +305,8 @@ export default function MimmozIAPage() {
   const activeTools = deriveActiveTools(copilot);
 
   const [draft, setDraft] = useState('');
+  useBrouillonConserve(CLE_ACCUEIL, draft, setDraft);
+  useNoterConversation(useCopilotStore((state) => state.currentConversationId));
   const [depotAccueil, setDepotAccueil] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -1172,6 +1178,8 @@ export default function MimmozIAPage() {
           <BoutonVisite3D />
 
           <AlertesAccueil />
+
+          <BandeauRepriseSession />
 
           <div className="mzia-home-actions-heading">OU COMMENCEZ PAR UNE ANALYSE</div>
           <AccueilCartes
