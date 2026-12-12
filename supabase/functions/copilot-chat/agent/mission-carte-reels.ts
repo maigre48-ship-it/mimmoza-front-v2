@@ -45,6 +45,8 @@ import {
 import { urbaChiffresActif } from './urbanisme.ts';
 import { blocControleGabarit, chiffresDeDonnees, controlerAvecChiffres, markdownControle } from '../../_shared/urbanisme/raccordementChiffres.ts';
 import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/enveloppe.ts';
+// FAISA-URBA-1 (interrupteur COPILOT_URBA_FICHE_RELECTURE, éteint par défaut).
+import { ficheRelecture } from '../../_shared/urbanisme/ficheRelecture.ts';
 import type { Prealable } from '../../_shared/mission-carte/execution.ts';
 // PARCOURS-MISSION-1 (PC-A) : M01 par référence cadastrale (IDU ou « section AI n° 2 à Ascain »), API Carto cadastre.
 import { chercherReseau, inseeDeLaParcelle, lireReferenceCadastrale, resoudreReferenceCadastrale, type Chercher } from '../../_shared/mission-carte/parcelle-cadastrale.ts';
@@ -194,7 +196,7 @@ export function secteurRnu(d: Record<string, unknown>): { rnu_statut?: string; r
   return { rnu_statut: statut, ...(secteur ? { rnu_secteur: secteur } : {}), ...(tx(c.explication, 300) ? { rnu_explication: tx(c.explication, 300)! } : {}) };
 }
 
-function m03(appeler: AppelerOutil, chiffres = false, question = false): Executeur {
+function m03(appeler: AppelerOutil, chiffres = false, question = false, fiche = false): Executeur {
   return async (c) => {
     const f = foncierDe(c);
     const s = await appeler('synthese_urbanisme', { cadastral_ref: f.idu, ...(f.lat !== null && f.lng !== null ? { lat: f.lat, lng: f.lng } : {}) });
@@ -214,8 +216,11 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false): Execute
       vide.graphiques.length ? `\nValeur(s) lue(s) au document graphique, non reprises dans un calcul : ${vide.graphiques.join(' ; ')}.` : '',
       `\nAucune hauteur ni emprise n’est supposée. Le programme (M06) vous demandera la hauteur (ou le nombre de niveaux) et l’emprise maximale lues dans votre règlement ; vos valeurs seront marquées « ${MENTION_DECLARE} ».`,
     ].filter(Boolean).join('\n'), `${TEXTE_M03_A_COMPLETER} (${vide.motif.slice(0, 120)}).`)] : [];
+    // FAISA-URBA-1 (U8) — fiche de relecture pour un professionnel (interrupteur COPILOT_URBA_FICHE_RELECTURE, éteint : absente).
+    const relecture = fiche ? ficheRelecture(d) : null;
+    const blocFiche = relecture ? [texte(relecture.markdown, `Fiche de relecture : ${relecture.points.length} point(s) à valider par un professionnel${relecture.bloquants.length ? ` ; bloquant le chiffrage : ${relecture.bloquants.join(', ')}` : ''}.`)] : [];
     return {
-      blocs: [...blocs, ...blocVide, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
+      blocs: [...blocs, ...blocVide, ...blocFiche, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
       artefacts: [`synthese_urbanisme:${f.idu}:${tx(d.date_consultation, 40) ?? 'sans-date'}`],
       donnees: {
         statut_global: tx(d.statut_global, 60), zone: tx(obj(d.zone).code, 40), sdp_brute_m2: sdp, enveloppe_statut: tx(e.statut, 20),
@@ -229,6 +234,8 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false): Execute
         // MISSION-M06-1 : état transmis aux modules suivants (M06 pose sa question, M13 / M17 le rappellent).
         ...(vide ? { a_completer: true, regles_chiffrees_lues: 0, motif_a_completer: vide.motif, valeurs_graphiques: vide.graphiques,
           ...(vide.rnu_statut ? { rnu_statut: vide.rnu_statut, ...(vide.rnu_secteur ? { rnu_secteur: vide.rnu_secteur } : {}), ...(vide.rnu_explication ? { rnu_explication: vide.rnu_explication } : {}) } : {}) } : {}),
+        // FAISA-URBA-1 (U8) : résumé de la fiche de relecture (interrupteur éteint : champ absent).
+        ...(relecture ? { fiche_relecture: { version: relecture.version, points: relecture.points.length, bloquants: relecture.bloquants } } : {}),
       },
     };
   };
@@ -520,11 +527,19 @@ export interface OptionsExecuteursReels {
   readonly urbaChiffres?: boolean;
   /** MISSION-M06-1 : défaut = interrupteur COPILOT_MISSION_M06_QUESTION (éteint). */
   readonly m06Question?: boolean;
+  /** FAISA-URBA-1 (U8) : défaut = interrupteur COPILOT_URBA_FICHE_RELECTURE (éteint). */
+  readonly ficheRelecture?: boolean;
+}
+
+/** FAISA-URBA-1 — SEULE la valeur exacte « actif » allume la fiche de relecture dans M03. */
+export const INTERRUPTEUR_FICHE_RELECTURE = 'COPILOT_URBA_FICHE_RELECTURE';
+export function ficheRelectureActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
+  return lire(INTERRUPTEUR_FICHE_RELECTURE) === 'actif';
 }
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13() };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres), M13: m13() };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   const tous: Executeurs = { ...executeursDocuments(), ...ext, ...base };
