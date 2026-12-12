@@ -38,6 +38,18 @@
 //          autour d'un import / export (la CLI lit les imports ligne à ligne), jamais au-delà de 1 000 caractères
 //          par ligne. Contrôles : mêmes jetons, aucun saut de ligne ajouté, mêmes chemins suivis par la CLI, puis
 //          le contrôle par compilation (3).
+//       6. ÉLAGAGE, sur la copie entière : une déclaration de PREMIER NIVEAU que rien n'utilise à l'exécution ne
+//          part plus. Seules deux formes sont retirables, parce que les retirer ne peut rien exécuter de moins :
+//          « function f() {…} » et « const x = <valeur sans effet> » (littéraux, tableaux et objets de telles
+//          valeurs, fonctions, noms, new Set / Map d'un tableau, Object.freeze). « Rien n'utilise » = le nom
+//          n'apparaît NULLE PART ailleurs dans son fichier (comparaison de texte : un homonyme suffit à garder) et
+//          aucun autre fichier ne l'importe. Les exports de index.ts sont tous gardés. Un import dont un nom ne
+//          sert plus perd ce nom ; s'il n'en reste aucun il devient « import './x.ts' » : le module est toujours
+//          chargé, dans le même ordre, et AUCUN fichier ne sort de la copie par ce moyen. Jamais retirés : classes,
+//          let / var, instructions, tout ce qui a un effet à l'import. Contrôles (sinon arrêt, code 2) : chaque
+//          fichier se réanalyse sans erreur, aucun nom retiré ne subsiste dans son fichier, tout nom importé reste
+//          exporté par sa cible, mêmes fichiers atteints. Détail au manifeste (« elagues »).
+//          « --sans-elagage » génère la copie sans cette étape (comparaison, secours).
 //   · les sources ne sont JAMAIS modifiées. La copie est ignorée par git (.gitignore) et par ESLint.
 // supabase/config.toml fait pointer [functions.<f>] entrypoint vers cette copie : il faut donc la
 // (re)générer JUSTE AVANT chaque déploiement de la fonction (commande dans docs/mon-petit-promoteur/TAILLE-1-journal.md).
@@ -46,13 +58,14 @@
 //     node scripts/preparer-deploiement.mjs copilot-chat               génère (efface puis réécrit la copie)
 //     node scripts/preparer-deploiement.mjs copilot-chat --verifier    contrôle que la copie sur disque est à jour
 //     node scripts/preparer-deploiement.mjs copilot-chat --max 4000000 refuse si la copie dépasse (défaut 4 000 000)
+//     node scripts/preparer-deploiement.mjs copilot-chat --sans-elagage  même copie, sans l'élagage (6)
 // Codes de sortie : 0 = bon ; 1 = copie absente / périmée / trop grosse ; 2 = contrôle d'équivalence en échec.
 // =============================================================================
 
 import { createHash } from "node:crypto";
 import * as moduleNode from "node:module";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, join, posix, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import ts from "typescript";
@@ -436,13 +449,228 @@ export function compacterFichier(chemin, contenu, bilan = nouveauBilan()) {
   return Buffer.from(contenu);
 }
 
+// ── ALLÈGEMENT-1 : élagage des déclarations de premier niveau inutilisées ────────────────────────────────
+
+const K = ts.SyntaxKind;
+const EST_SCRIPT = /\.(ts|tsx|mts|js|mjs|jsx)$/;
+const EST_ELAGABLE = /\.(ts|mts|js|mjs)$/;
+
+/** Une valeur dont l'évaluation ne peut RIEN faire d'autre que la produire (liste fermée ; en cas de doute, non). */
+export function valeurSansEffet(n) {
+  if (!n) return true;
+  switch (n.kind) {
+    case K.StringLiteral: case K.NumericLiteral: case K.BigIntLiteral: case K.NoSubstitutionTemplateLiteral:
+    case K.TrueKeyword: case K.FalseKeyword: case K.NullKeyword: case K.RegularExpressionLiteral:
+    case K.ArrowFunction: case K.FunctionExpression: case K.Identifier:
+      return true;
+    case K.ParenthesizedExpression: case K.AsExpression: case K.SatisfiesExpression: case K.NonNullExpression:
+      return valeurSansEffet(n.expression);
+    case K.PrefixUnaryExpression:
+      return (n.operator === K.MinusToken || n.operator === K.PlusToken || n.operator === K.ExclamationToken)
+        && (n.operand.kind === K.NumericLiteral || n.operand.kind === K.TrueKeyword || n.operand.kind === K.FalseKeyword);
+    case K.ArrayLiteralExpression:
+      return n.elements.every((e) => e.kind !== K.SpreadElement && e.kind !== K.OmittedExpression && valeurSansEffet(e));
+    case K.ObjectLiteralExpression:
+      return n.properties.every((p) =>
+        (ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name) && valeurSansEffet(p.initializer))
+        || ts.isShorthandPropertyAssignment(p)
+        || (ts.isMethodDeclaration(p) && !ts.isComputedPropertyName(p.name)));
+    case K.NewExpression:
+      return ts.isIdentifier(n.expression) && (n.expression.text === "Set" || n.expression.text === "Map")
+        && (n.arguments ?? []).length <= 1 && (n.arguments ?? []).every((x) => x.kind === K.ArrayLiteralExpression && valeurSansEffet(x));
+    case K.CallExpression:
+      return ts.isPropertyAccessExpression(n.expression) && ts.isIdentifier(n.expression.expression)
+        && n.expression.expression.text === "Object" && n.expression.name.text === "freeze"
+        && n.arguments.length === 1 && valeurSansEffet(n.arguments[0]);
+    default:
+      return false;
+  }
+}
+
+const aModificateur = (st, k) => Boolean(st.modifiers?.some((m) => m.kind === k));
+
+/** Les noms liés par une déclaration (identifiant ou motif de déstructuration). */
+function nomsLies(nom, sortie = []) {
+  if (ts.isIdentifier(nom)) sortie.push(nom.text);
+  else for (const e of nom.elements) if (!ts.isOmittedExpression(e)) nomsLies(e.name, sortie);
+  return sortie;
+}
+
+/** Ce qu'un module exporte : { noms: Set, etoile: bool } (etoile = « export * » : la liste n'est pas fermée). */
+function exportsDe(sf) {
+  const noms = new Set();
+  let etoile = false;
+  for (const st of sf.statements) {
+    if (ts.isExportDeclaration(st)) {
+      if (!st.exportClause) etoile = true;
+      else if (ts.isNamespaceExport(st.exportClause)) noms.add(st.exportClause.name.text);
+      else for (const e of st.exportClause.elements) noms.add(e.name.text);
+    } else if (ts.isExportAssignment(st)) noms.add("default");
+    else if (aModificateur(st, K.ExportKeyword)) {
+      if (aModificateur(st, K.DefaultKeyword)) noms.add("default");
+      else if (ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) for (const n of nomsLies(d.name)) noms.add(n);
+      else if (st.name) noms.add(st.name.text);
+    }
+  }
+  return { noms, etoile };
+}
+
+/** Compte les identifiants (par texte) de chaque instruction de premier niveau, et du fichier entier. */
+function compterNoms(sf) {
+  const total = new Map();
+  const parInstruction = [];
+  for (const st of sf.statements) {
+    const m = new Map();
+    const visiter = (n) => {
+      if (estJSDoc(n)) return;
+      if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) m.set(n.text, (m.get(n.text) ?? 0) + 1);
+      ts.forEachChild(n, visiter);
+    };
+    visiter(st);
+    parInstruction.push(m);
+    for (const [k, c] of m) total.set(k, (total.get(k) ?? 0) + c);
+  }
+  return { total, parInstruction };
+}
+
+/** Les imports relatifs d'un module : noms demandés par cible, et cibles prises EN ENTIER (import *, export *, import()). */
+function importsDe(cle, sf, marquer, entier) {
+  const cible = (spec) => posix.normalize(posix.join(posix.dirname(cle), spec));
+  const relatif = (n) => n && ts.isStringLiteralLike(n) && n.text.startsWith(".");
+  for (const st of sf.statements) {
+    if (ts.isImportDeclaration(st) && relatif(st.moduleSpecifier)) {
+      const q = cible(st.moduleSpecifier.text);
+      const c = st.importClause;
+      if (!c) continue;
+      if (c.name) marquer(q, "default", cle);
+      if (c.namedBindings) {
+        if (ts.isNamespaceImport(c.namedBindings)) entier.add(q);
+        else for (const e of c.namedBindings.elements) marquer(q, (e.propertyName ?? e.name).text, cle);
+      }
+    } else if (ts.isExportDeclaration(st) && relatif(st.moduleSpecifier)) {
+      const q = cible(st.moduleSpecifier.text);
+      if (!st.exportClause || ts.isNamespaceExport(st.exportClause)) entier.add(q);
+      else for (const e of st.exportClause.elements) marquer(q, (e.propertyName ?? e.name).text, cle);
+    } else if (ts.isImportEqualsDeclaration(st)) {
+      throw new ControleEchoue(`${cle} : « import x = » non pris en charge par l'élagage`);
+    }
+  }
+  const visiter = (n) => {
+    if (ts.isCallExpression(n) && n.expression.kind === K.ImportKeyword) {
+      const a = n.arguments[0];
+      if (relatif(a)) entier.add(cible(a.text));
+      else if (!a || !ts.isStringLiteralLike(a)) throw new ControleEchoue(`${cle} : import() dynamique à chemin calculé — élagage impossible`);
+    }
+    ts.forEachChild(n, visiter);
+  };
+  visiter(sf);
+}
+
+/**
+ * ALLÈGEMENT-1 : élague la copie (Map<clé, Buffer>, modifiée en place). `entree` = clé de index.ts (ses exports
+ * sont tous gardés). Rend { declarations, imports_reduits, octets, fichiers, noms: { clé: [noms retirés] } }.
+ * Lève ControleEchoue si un contrôle échoue : la copie ne doit alors PAS être utilisée.
+ */
+export function elaguerCopie(fichiers, entree) {
+  const textes = new Map();
+  for (const [k, b] of fichiers) if (EST_SCRIPT.test(k)) textes.set(k, new TextDecoder().decode(b));
+  if (!textes.has(entree)) throw new ControleEchoue(`élagage : entrée absente de la copie (${entree})`);
+  const analyserTout = () => new Map([...textes].map(([k, t]) => [k, analyser(k, t).sf]));
+  const avant = analyserTout();
+  const exportsAvant = new Map([...avant].map(([k, sf]) => [k, exportsDe(sf)]));
+  const retires = new Map();
+  let declarations = 0, importsReduits = 0;
+  let arbres = avant;
+  for (let tour = 0; ; tour++) {
+    if (tour > 100) throw new ControleEchoue("élagage : pas de point fixe après 100 tours");
+    const demandes = new Map();
+    const entier = new Set([entree]);
+    const marquer = (q, nom) => { if (!demandes.has(q)) demandes.set(q, new Set()); demandes.get(q).add(nom); };
+    for (const [k, sf] of arbres) importsDe(k, sf, marquer, entier);
+    let change = false;
+    for (const [k, sf] of arbres) {
+      if (!EST_ELAGABLE.test(k) || k.endsWith(".d.ts")) continue;
+      const texte = textes.get(k);
+      const { total, parInstruction } = compterNoms(sf);
+      const ailleurs = (nom, i) => (total.get(nom) ?? 0) - (parInstruction[i].get(nom) ?? 0) > 0;
+      const coupes = [];
+      sf.statements.forEach((st, i) => {
+        if (ts.isFunctionDeclaration(st) || ts.isVariableStatement(st)) {
+          let noms;
+          if (ts.isFunctionDeclaration(st)) {
+            if (!st.name || !st.body || aModificateur(st, K.DefaultKeyword)) return;
+            noms = [st.name.text];
+          } else {
+            if (!(st.declarationList.flags & ts.NodeFlags.Const) || (st.declarationList.flags & ts.NodeFlags.Using)) return;
+            if (!st.declarationList.declarations.every((d) => ts.isIdentifier(d.name) && d.initializer && valeurSansEffet(d.initializer))) return;
+            noms = st.declarationList.declarations.map((d) => d.name.text);
+          }
+          if (aModificateur(st, K.DeclareKeyword)) return;
+          const exporte = aModificateur(st, K.ExportKeyword);
+          for (const n of noms) {
+            if (ailleurs(n, i)) return; // le nom apparaît ailleurs dans le fichier (usage, homonyme, « export { n } »)
+            if (exporte && (entier.has(k) || demandes.get(k)?.has(n))) return; // importé par un autre fichier
+          }
+          const debutBlanc = st.getFullStart();
+          const debut = /^\s*$/.test(texte.slice(debutBlanc, st.getStart(sf))) ? debutBlanc : st.getStart(sf);
+          coupes.push([debut, st.end, ""]);
+          if (!retires.has(k)) retires.set(k, []);
+          retires.get(k).push(...noms);
+          declarations++;
+        } else if (ts.isImportDeclaration(st) && st.importClause && !st.importClause.isTypeOnly && !st.importClause.name
+          && !st.attributes && st.importClause.namedBindings && ts.isNamedImports(st.importClause.namedBindings)) {
+          const elements = st.importClause.namedBindings.elements;
+          const gardes = elements.filter((e) => e.isTypeOnly || ailleurs(e.name.text, i));
+          if (gardes.length === elements.length) return;
+          const spec = st.moduleSpecifier.getText(sf);
+          coupes.push([st.getStart(sf), st.end,
+            gardes.length > 0 ? `import {${gardes.map((e) => e.getText(sf)).join(",")}}from${spec};` : `import ${spec};`]);
+          importsReduits++;
+        }
+      });
+      if (coupes.length === 0) continue;
+      let t = texte;
+      for (const [a, b, r] of coupes.sort((x, y) => y[0] - x[0])) t = t.slice(0, a) + r + t.slice(b);
+      textes.set(k, t);
+      change = true;
+    }
+    if (!change) break;
+    arbres = analyserTout(); // réanalyse : une erreur de syntaxe arrête tout
+  }
+  // ── Contrôles ──
+  const exportsApres = new Map([...arbres].map(([k, sf]) => [k, exportsDe(sf)]));
+  for (const [k, noms] of retires) {
+    const { total } = compterNoms(arbres.get(k));
+    for (const n of noms) if (total.has(n)) throw new ControleEchoue(`élagage : « ${n} » retiré de ${k} mais encore nommé dans ce fichier`);
+  }
+  const demandes = [];
+  for (const [k, sf] of arbres) importsDe(k, sf, (q, nom) => demandes.push([q, nom, k]), new Set());
+  for (const [q, nom, k] of demandes) {
+    const ap = exportsApres.get(q), av = exportsAvant.get(q);
+    if (!ap) continue; // .json, fichier hors copie : inchangé par l'élagage
+    if (ap.etoile || ap.noms.has(nom)) continue;
+    if (av.noms.has(nom)) throw new ControleEchoue(`élagage : ${k} importe « ${nom} » que ${q} n'exporte plus`);
+  }
+  const specs = (sf) => sf.statements.filter((st) => (ts.isImportDeclaration(st) || ts.isExportDeclaration(st)) && st.moduleSpecifier).map((st) => st.moduleSpecifier.text).join("\n");
+  let octets = 0, touches = 0;
+  for (const [k, t] of textes) {
+    if (specs(avant.get(k)) !== specs(arbres.get(k))) throw new ControleEchoue(`élagage : la liste des modules importés par ${k} a changé`);
+    const b = Buffer.from(t, "utf8");
+    if (b.equals(fichiers.get(k))) continue;
+    octets += fichiers.get(k).length - b.length;
+    touches++;
+    fichiers.set(k, b);
+  }
+  return { declarations, imports_reduits: importsReduits, octets, fichiers: touches, noms: Object.fromEntries([...retires].sort(([x], [y]) => (x < y ? -1 : 1))) };
+}
+
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 
 /**
  * Génère la copie EN MÉMOIRE. Rend { source, copie, fichiers: Map<cheminRelatifDansLaCopie, Buffer>, manifeste }.
  * `copie` = mesure de la CLI sur la copie (en mémoire) : c'est ce qui partira.
  */
-export function genererCopie(racineDepot, nomFonction) {
+export function genererCopie(racineDepot, nomFonction, options = {}) {
   const racine = resolve(racineDepot);
   const source = mesurerFonction(racine, nomFonction, { entree: entreeSource(racine, nomFonction) });
   const prefixe = `${DOSSIER_DEPLOIEMENT}/${nomFonction}`;
@@ -454,11 +682,25 @@ export function genererCopie(racineDepot, nomFonction) {
     empreintes[chemin] = sha256(brut);
     fichiers.set(`${prefixe}/${chemin}`, compacterFichier(chemin, brut, bilan));
   }
-  const parAbsolu = new Map([...fichiers].map(([k, v]) => [resolve(racine, k), v]));
-  const copie = mesurerFonction(racine, nomFonction, {
-    entree: resolve(racine, prefixe, "supabase", "functions", nomFonction, "index.ts"),
-    lire: (c) => parAbsolu.get(c) ?? null,
-  });
+  const mesurerCopie = () => {
+    const parAbsolu = new Map([...fichiers].map(([k, v]) => [resolve(racine, k), v]));
+    return mesurerFonction(racine, nomFonction, {
+      entree: resolve(racine, prefixe, "supabase", "functions", nomFonction, "index.ts"),
+      lire: (c) => parAbsolu.get(c) ?? null,
+    });
+  };
+  // ALLÈGEMENT-1 : élagage des déclarations inutilisées (options.elagage === false pour s'en passer).
+  let elagage = null;
+  if (options.elagage !== false) {
+    const atteintsAvant = mesurerCopie().fichiers.map((f) => f.chemin).sort().join("\n");
+    const garder = new Set(atteintsAvant.split("\n"));
+    for (const k of [...fichiers.keys()]) if (!garder.has(k)) fichiers.delete(k); // jamais atteints (types purs) : hors élagage
+    elagage = elaguerCopie(fichiers, `${prefixe}/supabase/functions/${nomFonction}/index.ts`);
+    if (mesurerCopie().fichiers.map((f) => f.chemin).sort().join("\n") !== atteintsAvant) {
+      throw new ControleEchoue("élagage : les fichiers atteints depuis index.ts ont changé");
+    }
+  }
+  const copie = mesurerCopie();
   const manquants = copie.avertissements.filter((a) => a.startsWith("failed to read file") && a.includes(`${prefixe}/`));
   // ALLÈGEMENT-CHAT-1 : seuls les fichiers encore atteints depuis la copie partent (les fichiers de types
   // purs ne sont plus importés) ; on n'écrit qu'eux.
@@ -466,15 +708,20 @@ export function genererCopie(racineDepot, nomFonction) {
   for (const k of [...fichiers.keys()]) if (!atteints.has(k)) fichiers.delete(k);
   const manifeste = {
     fonction: nomFonction,
-    genere_par: "scripts/preparer-deploiement.mjs (TAILLE-1 + ALLÈGEMENT-CHAT-1)",
+    genere_par: "scripts/preparer-deploiement.mjs (TAILLE-1 + ALLÈGEMENT-CHAT-1 + ALLÈGEMENT-1)",
     node: process.versions.node,
     typescript: ts.version,
     source_octets: source.total,
     source_fichiers: source.nombre,
     copie_octets: copie.total,
     copie_fichiers: copie.nombre,
-    allegement: { ...bilan, sources_non_envoyees: source.nombre - copie.nombre },
+    allegement: {
+      ...bilan,
+      sources_non_envoyees: source.nombre - copie.nombre,
+      elagage: elagage ? { declarations: elagage.declarations, imports_reduits: elagage.imports_reduits, octets: elagage.octets, fichiers: elagage.fichiers } : null,
+    },
     sources: empreintes,
+    elagues: elagage ? Object.fromEntries(Object.entries(elagage.noms).map(([k, v]) => [k.slice(prefixe.length + 1), v])) : {},
   };
   return { source, copie, fichiers, manifeste, manquants };
 }
@@ -492,7 +739,7 @@ function principal() {
   }
   let g;
   try {
-    g = genererCopie(racine, nom);
+    g = genererCopie(racine, nom, { elagage: !args.includes("--sans-elagage") });
   } catch (e) {
     console.error(`ÉCHEC du contrôle d'équivalence : ${e.message}`);
     process.exit(2);
