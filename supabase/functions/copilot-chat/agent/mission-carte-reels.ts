@@ -40,6 +40,8 @@ import {
   MENTION_LU, type ProgrammeHauteurLue,
   // MISSION-M06-1 (interrupteur COPILOT_MISSION_M06_QUESTION, éteint par défaut) : aucune règle chiffrée lue.
   MENTION_DECLARE, TEXTE_M03_A_COMPLETER, m06QuestionActif, type ProgrammeReglesDeclarees,
+  // M06-NIVEAUX-1 : hauteur ou niveaux LUS, emprise non lue → emprise déclarée par l'utilisateur (les deux interrupteurs).
+  MENTION_EMPRISE_DECLAREE, type ProgrammeEmpriseDeclaree,
 } from './mission-carte-saisie.ts';
 // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut) : chiffres lus et contrôle du programme.
 import { urbaChiffresActif } from './urbanisme.ts';
@@ -342,6 +344,64 @@ function m06Declare(c: ContexteExecution, f: Foncier, u: Record<string, unknown>
   };
 }
 
+/**
+ * M06-NIVEAUX-1 : programme « emprise DÉCLARÉE par l'utilisateur × niveaux LUS par Mimmoza » (ou déclarés s'ils diffèrent
+ * de la valeur lue). Même moteur que M06 ; présenté comme un plafond. L'emprise n'est JAMAIS dite lue ; les niveaux lus
+ * gardent leur source ; le périmètre d'attente signalé par la synthèse est dit en tête. Contrôlé, jamais corrigé.
+ */
+function m06EmpriseDeclaree(c: ContexteExecution, f: Foncier, u: Record<string, unknown>, d: ProgrammeEmpriseDeclaree): ResultatModule {
+  const r = entreesDepuisProgramme({ sdpM2: d.sdp_m2, foncierEur: null });
+  const p = r.programme;
+  const hyps = r.hypotheses.filter((h) => h.cle === 'ratioShabSdp' || h.cle === 'surfaceMoyenneLogementM2');
+  const m01d = obj(c.livres.get('M01')?.donnees);
+  const bati = m01d.terrain_bati === true ? obj(m01d.bati) : null;
+  const lus = d.niveaux_origine === 'lus';
+  const ch = chiffresDeDonnees(u.chiffres);
+  const controle = ch ? controlerAvecChiffres(ch, {
+    niveaux: d.niveaux, hauteur_par_niveau_m: HAUTEUR_ETAGE_M, emprise_m2: d.emprise_m2,
+    ...(d.surface_terrain_m2 !== null ? { surface_terrain_m2: d.surface_terrain_m2 } : {}), surface_plancher_m2: p.sdp_m2,
+  }) : null;
+  const attente = d.alertes.filter((a) => /p[ée]rim[èe]tre d.attente/i.test(a));
+  const autres = d.alertes.filter((a) => !attente.includes(a));
+  const titreNiveaux = lus ? 'niveaux lus par Mimmoza' : 'niveaux déclarés par l’utilisateur';
+  const md = [
+    `### Programme et faisabilité — plafond théorique, emprise ${MENTION_EMPRISE_DECLAREE} (${titreNiveaux})`,
+    ...attente.map((a) => `> **Périmètre d’attente — constructibilité gelée, à vérifier en mairie.** ${a} **Le plafond ci-dessous ne tient pas compte de ce gel** : il ne dit pas ce qui peut être construit aujourd’hui.\n`),
+    ...autres.map((a) => `> **À vérifier** : ${a}\n`),
+    bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
+    `> **Emprise au sol non lue par Mimmoza**${d.motif_emprise ? ` (${d.motif_emprise})` : ''} : la valeur ci-dessous est **${MENTION_EMPRISE_DECLAREE}** — ce n’est pas une règle d’urbanisme lue. ` +
+      (lus ? `Niveaux **lus** : ${d.niveaux_lus_texte} (source : ${d.niveaux_lus_source}) — valeur lue, indicative.`
+        : `Niveaux **déclarés par l’utilisateur, non vérifiés** : ${d.niveaux_declares_texte} — **différents de la valeur lue par Mimmoza** (${d.niveaux_lus_texte} ; source : ${d.niveaux_lus_source}).`) +
+      ` À vérifier au règlement applicable (parcelle \`${f.idu}\`${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
+    '| Indicateur | Valeur | Formule |\n|---|---|---|',
+    `| Emprise au sol maximale | ${m2(d.emprise_m2)} | ${d.emprise_lu} — **${MENTION_EMPRISE_DECLAREE}** |`,
+    lus ? `| Niveaux | ${d.niveaux} niveau(x) | ${d.niveaux_lus_texte} — **lus** (${d.niveaux_lus_source}) |`
+      : `| Niveaux | ${d.niveaux} niveau(x) | ${d.niveaux_declares_texte} — **déclarés par l’utilisateur, non vérifiés** (valeur lue par Mimmoza : ${d.niveaux_lus} niveau(x)) |`,
+    `| Surface de plancher brute maximale | ${m2(p.sdp_m2)} | emprise déclarée (${m2(d.emprise_m2)}) × ${d.niveaux} niveau(x) ${lus ? 'lus' : 'déclarés'} |`,
+    `| Surface habitable vendable (SHAB) | ${m2(p.shab_m2)} | SDP × ${String(p.ratio_shab_sdp).replace('.', ',')} |`,
+    `| Logements | au plus ${p.logements} | ⌊SHAB ÷ ${String(p.surface_moyenne_logement_m2).replace('.', ',')} m²⌋ |`,
+    `\n**À lire comme un plafond** : emprise ${MENTION_EMPRISE_DECLAREE} × niveaux ${lus ? 'lus' : 'déclarés'}, soit **au plus ${p.logements} logements** ; les règles non lues (reculs, prospects, pleine terre, stationnement, servitudes) peuvent le réduire fortement. Ce n’est ni un programme ni un projet dessiné.`,
+    d.reserves.length ? `\n**Réserves sur la hauteur lue**\n${d.reserves.map((x) => `- ${x}`).join('\n')}` : '',
+    hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${h.source}`).join('\n')}` : '',
+    controle ? `\n${markdownControle(controle, 'programme M06')}` : '',
+    `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
+  ].filter(Boolean).join('\n');
+  const blocControle = controle ? blocControleGabarit((c.livres.get('M03')?.blocs ?? []).find((b) => b.type === 'contraintes_reglementaires'), controle, 'programme M06') : null;
+  return {
+    blocs: [...(blocControle ? [blocControle] : []), texte(md, `Plafond théorique : emprise ${MENTION_EMPRISE_DECLAREE} × ${d.niveaux} niveau(x) ${lus ? 'lus' : 'déclarés'}, ${m2(p.sdp_m2)} de SDP, au plus ${p.logements} logements — pas un programme${attente.length ? ' ; périmètre d’attente : constructibilité gelée, à vérifier en mairie' : ''}.`)],
+    artefacts: [`programme:${f.idu}:${Math.round(p.sdp_m2)}`],
+    donnees: {
+      sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, ...(bati ? { terrain_bati: true } : {}),
+      emprise_declaree: true, mention_emprise: MENTION_EMPRISE_DECLAREE, emprise_declaree_m2: d.emprise_m2,
+      niveaux_origine: d.niveaux_origine, niveaux_lus: d.niveaux_lus, niveaux_lus_texte: d.niveaux_lus_texte, source_niveaux_lus: d.niveaux_lus_source,
+      ...(lus ? { hauteur_lue: true, hauteur_lue_m: d.hauteur_m, references_hauteur: [...d.references] } : { niveaux_declares: d.niveaux, hauteur_declaree_m: d.hauteur_m }),
+      source_sdp: d.source, plafond_theorique: true, logements_au_plus: p.logements,
+      ...(d.alertes.length ? { alertes_urbanisme: [...d.alertes] } : {}), ...(attente.length ? { perimetre_attente: true } : {}),
+      ...(controle ? { controle_gabarit: { depassements: controle.depassements, non_controles: controle.non_controles, message: controle.message, alertes: controle.alertes.map((a) => ({ champ: a.champ, nature: a.nature, message: a.message })) } } : {}),
+    },
+  };
+}
+
 function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
@@ -349,6 +409,10 @@ function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
     // MISSION-M06-1 : règles déclarées (préalable, interrupteur COPILOT_MISSION_M06_QUESTION ; éteint : jamais présent).
     const declare = (c.prealable?.programme_declare ?? null) as ProgrammeReglesDeclarees | null;
     if (declare) return m06Declare(c, f, u, declare);
+    // M06-NIVEAUX-1 : niveaux LUS, emprise DÉCLARÉE (préalable ; présent seulement si COPILOT_MISSION_M06_QUESTION et
+    // COPILOT_URBA_CHIFFRES sont allumés et que M03 a lu une hauteur sans emprise).
+    const mixte = (chiffres ? c.prealable?.programme_emprise_declaree ?? null : null) as ProgrammeEmpriseDeclaree | null;
+    if (mixte) return m06EmpriseDeclaree(c, f, u, mixte);
     // PARCOURS-MISSION-1 (PC-C) : programme tiré d'une hauteur / d'un nombre de niveaux SAISIS (préalable de M06).
     const saisi = (c.prealable?.programme_saisi ?? null) as ProgrammeHauteurSaisie | null;
     // PARCOURS-INTEGRATION-2 : programme tiré d'une hauteur / de niveaux LUS (préalable, interrupteur COPILOT_URBA_CHIFFRES).

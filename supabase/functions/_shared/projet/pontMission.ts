@@ -734,6 +734,17 @@ export function demandeDossierProjetDepuisMission(s: SortiesMission, o: { readon
     urbanisme = { ...(urbanisme ?? {}), niveaux: nvDecl, ...(empDecl !== null ? { emprise_max_m2: empDecl } : {}) };
     notes.push(`Niveaux (${nvDecl}) et emprise${empDecl !== null ? ` (${empDecl} m²)` : ''} transmis au moteur : DÉCLARÉS par l’utilisateur, non vérifiés (aucune règle chiffrée lue).`);
   }
+  // M06-NIVEAUX-1 (jamais présent sans COPILOT_MISSION_M06_QUESTION et COPILOT_URBA_CHIFFRES) : emprise DÉCLARÉE par
+  // l'utilisateur (non lue par Mimmoza) ; les niveaux LUS suivent le chemin des valeurs lues ci-dessous, les niveaux
+  // déclarés (différents de la valeur lue) sont transmis ici avec leur mention.
+  const empSeule = m06!.emprise_declaree === true ? pos(m06!.emprise_declaree_m2) : null;
+  if (empSeule !== null) {
+    const nvAutres = m06!.niveaux_origine === 'declares' ? ent(m06!.niveaux_declares, 1, 61) : null;
+    urbanisme = { ...(urbanisme ?? {}), emprise_max_m2: empSeule, ...(nvAutres !== null ? { niveaux: nvAutres } : {}) };
+    notes.push(`Emprise (${empSeule} m²) transmise au moteur : DÉCLARÉE par l’utilisateur, non vérifiée (emprise non lue par Mimmoza).` +
+      (nvAutres !== null ? ` Niveaux (${nvAutres}) : DÉCLARÉS par l’utilisateur, non vérifiés, différents de la valeur lue.` : '') +
+      (m06!.perimetre_attente === true ? ' Périmètre d’attente signalé sur la parcelle : constructibilité gelée, à vérifier en mairie.' : ''));
+  }
   // PARCOURS-INTEGRATION-2 : valeurs LUES de M03 (hauteur, niveaux, emprise, reculs) dans les champs du contrat
   // `mimmoza.programme-mission` v1 (le validateur du Studio refuse toute autre clé) ; seulement ce qui manque.
   if (o.chiffres) {

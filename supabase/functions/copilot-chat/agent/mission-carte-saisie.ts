@@ -321,6 +321,8 @@ export interface ReponseMission {
   readonly origine: 'carte' | 'chat';
   /** Identifiant de la mission visée par la carte (cle_mission) ; absent pour une réponse dans le chat. */
   readonly missionCle?: string;
+  /** M06-NIVEAUX-1 : question en attente quand c'est celle de l'emprise seule (pour la reposer telle quelle). */
+  readonly question?: string;
 }
 
 /** Valeur d'un champ lue dans un texte. */
@@ -332,7 +334,9 @@ export function valeurDuChamp(champ: string, texte: string): number | ProjetBati
   if (champ === CHAMP_PROJET_BATI) return lireProjetBati(texte);
   if (champ === CHAMP_HAUTEUR_SAISIE) return lireHauteurSaisie(texte);
   // MISSION-M06-1 : champ posé seulement interrupteur COPILOT_MISSION_M06_QUESTION allumé.
-  if (champ === CHAMP_REGLES_DECLAREES) return lireReglesDeclarees(texte);
+  // M06-NIVEAUX-1 : emprise seule (hauteur déjà lue par Mimmoza), seulement si COPILOT_MISSION_M06_QUESTION ET
+  // COPILOT_URBA_CHIFFRES sont allumés ; sinon, lecture d'avant (hauteur ET emprise, ou « je ne sais pas »).
+  if (champ === CHAMP_REGLES_DECLAREES) return lireReglesDeclarees(texte) ?? (empriseSeuleActive() ? lireEmpriseSeule(texte) : null);
   return null;
 }
 
@@ -348,14 +352,16 @@ export function reponseDeLaCarte(message: string): ReponseMission | null {
 }
 
 /** Mission à la carte de l'utilisateur en attente de réponse : la donnée attendue (lecture seule). null sinon. */
-export async function lireAttenteMission(db: { from(t: string): any }, userId: string | null): Promise<{ champ: string } | null> { // eslint-disable-line @typescript-eslint/no-explicit-any
+export async function lireAttenteMission(db: { from(t: string): any }, userId: string | null): Promise<{ champ: string; question?: string } | null> { // eslint-disable-line @typescript-eslint/no-explicit-any
   if (!userId) return null;
   try {
     const { data, error } = await db.from('agent_missions').select('etat').eq('user_id', userId).eq('type', 'mission_carte')
       .eq('statut', 'attente_utilisateur').order('cree_le', { ascending: false }).limit(1);
     if (error || !Array.isArray(data) || !data.length) return null;
-    const champ = obj(obj(obj((data[0] as Obj).etat).mission_carte_reprise).saisie).champ;
-    return typeof champ === 'string' ? { champ } : null;
+    const saisie = obj(obj(obj((data[0] as Obj).etat).mission_carte_reprise).saisie);
+    const champ = saisie.champ;
+    // M06-NIVEAUX-1 : la question n'est rendue que si c'est celle de l'emprise seule (sinon : objet d'avant).
+    return typeof champ === 'string' ? { champ, ...(estQuestionEmpriseM06(saisie.question) ? { question: saisie.question as string } : {}) } : null;
   } catch {
     return null;
   }
@@ -370,7 +376,7 @@ export async function lireAttenteMission(db: { from(t: string): any }, userId: s
  */
 export async function repriseDuTour(p: {
   message: string; outilsDisponibles: readonly string[]; lire: (k: string) => string | undefined;
-  lireAttente: () => Promise<{ champ: string } | null>;
+  lireAttente: () => Promise<{ champ: string; question?: string } | null>;
 }): Promise<ReponseMission | null> {
   if (p.lire('COPILOT_MISSION_CARTE') !== 'actif' || !p.outilsDisponibles.includes('mission_carte')) return null;
   const carte = reponseDeLaCarte(p.message);
@@ -382,9 +388,15 @@ export async function repriseDuTour(p: {
   const hauteur = lireHauteurSaisie(p.message);
   // MISSION-M06-1 (COPILOT_MISSION_M06_QUESTION, éteint : null, comportement d'avant) : hauteur ET emprise, ou « je ne sais pas ».
   const regles = m06QuestionActif(p.lire) ? lireReglesDeclarees(p.message) : null;
-  if (prix === null && projet === null && hauteur === null && regles === null) return null;
+  // M06-NIVEAUX-1 (COPILOT_MISSION_M06_QUESTION et COPILOT_URBA_CHIFFRES allumés ; sinon null, comportement d'avant) :
+  // emprise seule, retenue seulement si la mission attend la question de l'emprise (hauteur déjà lue par Mimmoza).
+  const empriseSeule = empriseSeuleActive(p.lire) ? lireEmpriseSeule(p.message) : null;
+  if (prix === null && projet === null && hauteur === null && regles === null && empriseSeule === null) return null;
   const attente = await p.lireAttente();
   if (!attente) return null;
+  if (attente.champ === CHAMP_REGLES_DECLAREES && empriseSeuleActive(p.lire) && estQuestionEmpriseM06(attente.question) && (regles !== null || empriseSeule !== null || hauteur !== null)) {
+    return { champ: attente.champ, valeur: regles ?? empriseSeule, origine: 'chat', question: attente.question };
+  }
   // Réponse incomplète (hauteur sans emprise) : valeur null → la question est reposée, rien n'est repris.
   if (attente.champ === CHAMP_REGLES_DECLAREES && m06QuestionActif(p.lire) && (regles !== null || hauteur !== null)) return { champ: attente.champ, valeur: regles, origine: 'chat' };
   if (attente.champ === CHAMP_PRIX_SAISI && prix !== null) return { champ: attente.champ, valeur: prix, origine: 'chat' };
@@ -491,7 +503,12 @@ export function prealableM06(o: { readonly chiffres?: boolean; readonly question
     const ch = o.chiffres ? chiffresDeDonnees(u.chiffres) : null;
     const empLue = ch && !((nb(u.emprise_max_m2) ?? 0) > 0) ? empriseDepuisChiffres(ch, nb(u.surface_terrain_m2)) : null;
     const emprise = empLue ? empLue.emprise_m2 : nb(u.emprise_max_m2);
-    if (emprise === null || emprise <= 0) return undefined;
+    if (emprise === null || emprise <= 0) {
+      // M06-NIVEAUX-1 (les DEUX interrupteurs allumés ; sinon panne d'avant) : hauteur ou niveaux LUS, emprise non lue →
+      // M06 demande la seule emprise, niveaux lus proposés avec leur source, au lieu de tomber en panne.
+      const nlSeul = o.question && ch ? niveauxDepuisChiffres(ch, HAUTEUR_ETAGE_M) : null;
+      return nlSeul ? empriseDeclareeOuQuestion(c, u, ch!, nlSeul) : undefined;
+    }
     if (nb(u.hauteur_max_m) !== null || (nb(u.niveaux) ?? 0) > 0) return undefined;
     // Hauteur ou niveaux LUS (avec article et page) : programme calculé sans rien demander.
     const nl = ch ? niveauxDepuisChiffres(ch, HAUTEUR_ETAGE_M) : null;
@@ -545,7 +562,8 @@ export interface EmpriseDeclaree { readonly pct: number | null; readonly m2: num
 /** Réponse à la question de M06 : valeurs déclarées, ou « je ne sais pas ». */
 export type ReglesDeclarees =
   | { readonly inconnu: true }
-  | { readonly inconnu: false; readonly hauteur: HauteurSaisie; readonly emprise: EmpriseDeclaree };
+  // M06-NIVEAUX-1 : `hauteur` null = emprise seule (réponse à la question de l'emprise, hauteur déjà lue par Mimmoza).
+  | { readonly inconnu: false; readonly hauteur: HauteurSaisie | null; readonly emprise: EmpriseDeclaree };
 
 const RE_NE_SAIT_PAS = /\b(?:je ne sais pas|je sais pas|sais pas|ne sait pas|je ne le sais pas|aucune idee|je n'en sais rien|je ne connais pas|on ne sait pas|inconnue?s?)\b/;
 const fr = (v: number) => String(v).replace('.', ',');
@@ -560,6 +578,15 @@ export function lireReglesDeclarees(message: string | null | undefined): ReglesD
   if (typeof message !== 'string' || message.includes('```mimmoza-')) return null;
   const t = normaliser(message).replace(/m²/g, 'm2');
   const hauteur = lireHauteurSaisie(message);
+  const { emprise, pcts, m2s, horsBornes } = lireEmpriseDeclaree(t);
+  if (horsBornes) return null;
+  if (hauteur && emprise) return { inconnu: false, hauteur, emprise };
+  if (!hauteur && !emprise && pcts === 0 && m2s === 0 && RE_NE_SAIT_PAS.test(t)) return { inconnu: true };
+  return null;
+}
+
+/** Emprise déclarée lue dans un texte normalisé (code de lireReglesDeclarees, inchangé) ; `horsBornes` : valeur refusée. */
+function lireEmpriseDeclaree(t: string): { emprise: EmpriseDeclaree | null; pcts: number; m2s: number; horsBornes: boolean; nommee: boolean } {
   let emprise: EmpriseDeclaree | null = null;
   const ces = /\bces\s*(?:de\s*|=\s*|:\s*)?(0[.,]\d{1,3}|1(?:[.,]0+)?)\b/.exec(t);
   const pcts = [...t.matchAll(/(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:%|pour\s*cent|pourcents?)/g)];
@@ -576,10 +603,40 @@ export function lireReglesDeclarees(message: string | null | undefined): ReglesD
     const v = Number(m2s[0][1].replace(/[ .]/g, '')) + (m2s[0][2] ? Number(`0.${m2s[0][2]}`) : 0);
     emprise = { pct: null, m2: v, lu: `${fr(v)} m²` };
   }
-  if (emprise && ((emprise.pct !== null && (emprise.pct < 1 || emprise.pct > 100)) || (emprise.m2 !== null && (emprise.m2 < 1 || emprise.m2 > 1_000_000)))) return null;
-  if (hauteur && emprise) return { inconnu: false, hauteur, emprise };
-  if (!hauteur && !emprise && pcts.length === 0 && m2s.length === 0 && RE_NE_SAIT_PAS.test(t)) return { inconnu: true };
-  return null;
+  const horsBornes = !!emprise && ((emprise.pct !== null && (emprise.pct < 1 || emprise.pct > 100)) || (emprise.m2 !== null && (emprise.m2 < 1 || emprise.m2 > 1_000_000)));
+  return { emprise, pcts: pcts.length, m2s: m2s.length, horsBornes, nommee: /\b(?:emprise|ces)\b/.test(t) };
+}
+
+// ── M06-NIVEAUX-1 : hauteur ou niveaux LUS par Mimmoza, emprise non lue → M06 ne demande que l'emprise ───────────────
+// Constat PARCOURS-BANC-8 (Castelnau-le-Lez, 12/12/2026) : avec COPILOT_URBA_RUPTURES et COPILOT_URBA_CHIFFRES allumés
+// ensemble, « R+2+A » lu au document graphique devient une valeur lue ; M03 n'est plus « à compléter », M06 ne posait
+// plus sa question et tombait en panne faute d'emprise. Désormais (COPILOT_MISSION_M06_QUESTION ET COPILOT_URBA_CHIFFRES
+// allumés ; sinon rien de ce qui suit n'est atteint) : M06 demande la SEULE grandeur manquante, l'emprise, et propose les
+// niveaux lus avec leur source. L'emprise répondue reste « déclarée par l’utilisateur, non vérifiée » ; jamais présentée
+// comme lue. Le périmètre d'attente signalé par la synthèse (alertes de contexte) est redit dans la question et le livrable.
+
+export const MENTION_EMPRISE_DECLAREE = 'déclarée par l’utilisateur, non vérifiée';
+/** Début FIXE de la question de l'emprise seule (sert à la reconnaître dans les données de reprise). */
+export const DEBUT_QUESTION_EMPRISE_M06 = 'Mimmoza a lu la hauteur mais pas l’emprise au sol de ce terrain';
+export const EXEMPLE_EMPRISE_M06 = '« emprise 40 % », « 300 m² d’emprise », « je ne sais pas »';
+export const estQuestionEmpriseM06 = (q: unknown): q is string => typeof q === 'string' && q.startsWith(DEBUT_QUESTION_EMPRISE_M06);
+/** Les deux interrupteurs (question de M06, chiffres lus) : sans eux, une emprise seule n'est jamais lue. */
+export function empriseSeuleActive(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
+  return m06QuestionActif(lire) && lire('COPILOT_URBA_CHIFFRES') === 'actif';
+}
+
+/**
+ * Emprise SEULE (« emprise 40 % », « CES 0,4 », « 300 m² ») : réponse à la question de l'emprise. null si une hauteur
+ * est aussi donnée (lireReglesDeclarees la lit), si la valeur est hors bornes ou ambiguë, ou si le message est long sans
+ * nommer l'emprise (un pourcentage quelconque dans une phrase n'est pas une emprise). Pur.
+ */
+export function lireEmpriseSeule(message: string | null | undefined): ReglesDeclarees | null {
+  if (typeof message !== 'string' || message.includes('```mimmoza-')) return null;
+  if (lireHauteurSaisie(message)) return null;
+  const t = normaliser(message).replace(/m²/g, 'm2');
+  const { emprise, horsBornes, nommee } = lireEmpriseDeclaree(t);
+  if (!emprise || horsBornes || !(nommee || t.trim().length <= 30)) return null;
+  return { inconnu: false, hauteur: null, emprise };
 }
 
 /** Réponse relue dans les données de reprise (objet JSON) ; null si absente ou illisible. */
@@ -590,7 +647,8 @@ function reglesDesSaisies(v: unknown): ReglesDeclarees | null {
   const h = hauteurDesSaisies(o.hauteur);
   const e = obj(o.emprise);
   const pct = nb(e.pct), m = nb(e.m2);
-  if (!h || typeof e.lu !== 'string' || (pct === null) === (m === null)) return null;
+  // M06-NIVEAUX-1 : `hauteur: null` explicite = emprise seule (jamais écrit sans les deux interrupteurs).
+  if ((!h && o.hauteur !== null) || typeof e.lu !== 'string' || (pct === null) === (m === null)) return null;
   if ((pct !== null && (pct < 1 || pct > 100)) || (m !== null && (m < 1 || m > 1_000_000))) return null;
   return { inconnu: false, hauteur: h, emprise: { pct, m2: m, lu: e.lu } };
 }
@@ -638,6 +696,8 @@ function reglesDeclareesOuQuestion(c: ContextePrealable, u: Obj): Readonly<Recor
       ` Aucune hauteur ni emprise n’est supposée. Répondez par exemple ${EXEMPLE_REGLES_M06} : le programme sera calculé avec vos valeurs, marquées « ${MENTION_DECLARE} », puis le bilan et les documents reprendront. Si vous répondez « je ne sais pas », le programme (M06) est remboursé et la mission continue avec les modules qui n’en dépendent pas.`,
   });
   if (!r) throw question('');
+  // M06-NIVEAUX-1 : emprise seule alors qu'aucune hauteur n'est lue → la question (hauteur ET emprise) est reposée.
+  if (!r.hauteur) throw question('Hauteur ou nombre de niveaux manquant dans votre réponse : donnez-le avec l’emprise. ');
   const emprise = r.emprise.m2 ?? (r.emprise.pct !== null && terrain !== null && terrain > 0 ? Math.round((terrain * r.emprise.pct) / 100) : null);
   if (emprise === null) throw question('Emprise déclarée en % mais surface du terrain inconnue : donnez-la en m². ');
   if (terrain !== null && emprise > terrain) throw question(`Emprise déclarée (${m2(emprise)}) supérieure à la surface du terrain (${m2(terrain)}) : vérifiez-la. `);
@@ -648,4 +708,94 @@ function reglesDeclareesOuQuestion(c: ContextePrealable, u: Obj): Readonly<Recor
     source: `emprise ${m2(emprise)} × ${r.hauteur.niveaux} niveau(x) — hauteur et emprise ${MENTION_DECLARE} (aucune règle chiffrée lue par Mimmoza)`,
   };
   return { programme_declare: programme };
+}
+
+// ── M06-NIVEAUX-1 : préalable « niveaux lus, emprise à déclarer » ───────────────────────────────────────────────────
+
+/** Programme « emprise DÉCLARÉE × niveaux » : niveaux LUS par Mimmoza (repris, sourcés) ou déclarés s'ils diffèrent. */
+export interface ProgrammeEmpriseDeclaree {
+  readonly sdp_m2: number;
+  readonly emprise_m2: number;
+  /** Emprise telle que déclarée (« 40 % du terrain de 601 m², soit 240 m² »). Jamais une valeur lue. */
+  readonly emprise_lu: string;
+  readonly niveaux: number;
+  /** « lus » : valeur lue par Mimmoza, reprise. « declares » : l'utilisateur en a donné une AUTRE, retenue telle quelle. */
+  readonly niveaux_origine: 'lus' | 'declares';
+  readonly hauteur_m: number | null;
+  /** Niveaux lus par Mimmoza, avec leur source (toujours cités, même si l'utilisateur en déclare d'autres). */
+  readonly niveaux_lus: number;
+  readonly niveaux_lus_texte: string;
+  readonly niveaux_lus_source: string;
+  readonly references: readonly string[];
+  /** Niveaux déclarés par l'utilisateur quand ils diffèrent de la valeur lue ; null sinon. */
+  readonly niveaux_declares_texte: string | null;
+  readonly reserves: readonly string[];
+  /** Alertes de contexte de la synthèse (périmètre d'attente, terrain bâti…), telles que lues. */
+  readonly alertes: readonly string[];
+  readonly perimetre_attente: boolean;
+  readonly motif_emprise: string | null;
+  readonly surface_terrain_m2: number | null;
+  readonly source: string;
+}
+
+type ChiffresLus = NonNullable<ReturnType<typeof chiffresDeDonnees>>;
+const RE_PERIMETRE_ATTENTE = /p[ée]rim[èe]tre d.attente/i;
+
+/** Ce qui a été lu pour la hauteur, dit avec sa source (document graphique : jamais « article, page »). */
+function niveauxLusDits(ch: ChiffresLus, nl: { niveaux: number; lu: string }): { texte: string; source: string; ou: string; reserves: string[] } {
+  const n = ch.niveaux_max, h = ch.hauteur_max_m;
+  if (n && n.origine === 'prescription_graphique' && nl.niveaux === n.valeur) {
+    const doc = typeof n.source?.document === 'string' && n.source.document ? n.source.document : 'document graphique du Géoportail de l’urbanisme';
+    return {
+      texte: `${n.valeur} niveau(x), lus « ${n.notation ?? `${n.valeur} niveaux`} » au document graphique${n.attique || n.combles ? ' (attique ou combles non comptés)' : ''}`,
+      source: doc, ou: 'au document graphique', reserves: (Array.isArray(n.reserves) ? n.reserves : []).filter((x): x is string => typeof x === 'string').slice(0, 3),
+    };
+  }
+  const reserves = [...(Array.isArray(n?.reserves) ? n!.reserves : []), ...(Array.isArray(h?.reserves) ? h!.reserves : [])].filter((x): x is string => typeof x === 'string').slice(0, 3);
+  const doc = [n?.source?.document, h?.source?.document].filter((x): x is string => typeof x === 'string' && !!x);
+  return { texte: nl.lu, source: [...new Set(doc)].join(' ; ') || 'règlement lu par Mimmoza', ou: 'au règlement', reserves };
+}
+
+/** Préalable de M06 quand la hauteur (ou les niveaux) est LUE mais pas l'emprise : emprise déclarée, panne motivée, ou question. */
+function empriseDeclareeOuQuestion(c: ContextePrealable, u: Obj, ch: ChiffresLus, nl: { niveaux: number; hauteur_m: number | null; lu: string; references: readonly string[] }): Readonly<Record<string, unknown>> {
+  const r = reglesDesSaisies(c.saisies[CHAMP_REGLES_DECLAREES]);
+  const terrain = nb(u.surface_terrain_m2) ?? nb(obj(c.livres.get('M01')?.donnees).contenance_m2);
+  const dit = niveauxLusDits(ch, nl);
+  const alertes = (Array.isArray(ch.alertes_prealables) ? ch.alertes_prealables : []).map((a) => obj(a).message).filter((x): x is string => typeof x === 'string' && !!x).slice(0, 3);
+  const attente = alertes.filter((a) => RE_PERIMETRE_ATTENTE.test(a));
+  const motifEmprise = ch.non_chiffres.find((x) => x.champ === 'emprise_max_pct')?.raison ?? null;
+  const zone = typeof u.zone === 'string' ? `M03, zone ${u.zone}` : 'M03';
+  const phrase1 = (t: string) => t.split('. ')[0].replace(/[.\s]+$/, '');
+  const ditAttente = attente.length ? ` Attention — ${attente.join(' ')} Un programme calculé ici reste un plafond théorique qui ne tient pas compte de ce gel.` : '';
+  if (r?.inconnu) {
+    throw new PanneModule(`emprise au sol non lue par Mimmoza${motifEmprise ? ` (${motifEmprise.split(' : ')[0].slice(0, 200)})` : ''} et non connue de l’utilisateur (« je ne sais pas ») : programme non calculé, aucune emprise n’est supposée (hauteur lue ${dit.ou} : ${dit.texte})${attente.length ? ` ; ${attente.map(phrase1).join(' ; ').slice(0, 300)}` : ''} ; les modules qui ne dépendent pas du programme continuent`);
+  }
+  const question = (precision: string) => new SaisieRequise({
+    code: c.ligne.code, champ: CHAMP_REGLES_DECLAREES,
+    question: `${DEBUT_QUESTION_EMPRISE_M06} : quelle emprise au sol maximale (en % du terrain ou en m²) lisez-vous dans votre règlement ? Hauteur proposée : ${dit.texte} — indiquez-en une autre si votre règlement diffère. Vous pouvez aussi répondre « je ne sais pas ».`,
+    explication: `${precision}La synthèse d’urbanisme (${zone}) a lu la hauteur ${dit.ou} — ${dit.texte} ; source : ${dit.source} — mais aucune emprise au sol${motifEmprise ? ` (${motifEmprise})` : ''}.` +
+      ` Sans emprise, aucune surface de plancher n’est calculée et aucune n’est supposée.${ditAttente}` +
+      ` Répondez par exemple ${EXEMPLE_EMPRISE_M06} : le programme sera calculé avec votre emprise, marquée « ${MENTION_EMPRISE_DECLAREE} », et les niveaux lus (valeur lue, indicative, à valider par un professionnel), puis le bilan et les documents reprendront. Si vous répondez « je ne sais pas », le programme (M06) est remboursé et la mission continue avec les modules qui n’en dépendent pas.`,
+  });
+  if (!r) throw question('');
+  const emprise = r.emprise.m2 ?? (r.emprise.pct !== null && terrain !== null && terrain > 0 ? Math.round((terrain * r.emprise.pct) / 100) : null);
+  if (emprise === null) throw question('Emprise déclarée en % mais surface du terrain inconnue : donnez-la en m². ');
+  if (terrain !== null && emprise > terrain) throw question(`Emprise déclarée (${m2(emprise)}) supérieure à la surface du terrain (${m2(terrain)}) : vérifiez-la. `);
+  // Niveaux : la valeur LUE est reprise ; si l'utilisateur en donne une AUTRE, c'est la sienne (déclarée), l'écart est dit.
+  const autres = r.hauteur && r.hauteur.niveaux !== nl.niveaux ? r.hauteur : null;
+  const niveaux = autres ? autres.niveaux : nl.niveaux;
+  const empriseLu = r.emprise.m2 !== null ? r.emprise.lu : `${r.emprise.lu} de ${m2(terrain!)}, soit ${m2(emprise)}`;
+  const programme: ProgrammeEmpriseDeclaree = {
+    sdp_m2: Math.round(emprise * niveaux), emprise_m2: emprise, emprise_lu: empriseLu,
+    niveaux, niveaux_origine: autres ? 'declares' : 'lus', hauteur_m: autres ? autres.hauteurM : nl.hauteur_m,
+    niveaux_lus: nl.niveaux, niveaux_lus_texte: dit.texte, niveaux_lus_source: dit.source,
+    // Document graphique : ni article ni page → la source est le document lui-même (jamais « référence non repérée »).
+    references: dit.ou === 'au document graphique' ? [dit.source] : nl.references,
+    niveaux_declares_texte: autres ? autres.lu : null, reserves: dit.reserves, alertes, perimetre_attente: attente.length > 0,
+    motif_emprise: motifEmprise, surface_terrain_m2: terrain,
+    source: autres
+      ? `emprise ${m2(emprise)} × ${niveaux} niveau(x) — emprise et niveaux déclarés par l’utilisateur, non vérifiés (Mimmoza a lu ${dit.texte})`
+      : `emprise ${m2(emprise)} ${MENTION_EMPRISE_DECLAREE} × ${niveaux} niveau(x) lus ${dit.ou} (${dit.source})`,
+  };
+  return { programme_emprise_declaree: programme };
 }
