@@ -33,11 +33,16 @@
 //       4. un fichier que l'effaceur refuse pour un PARAMÈTRE-PROPRIÉTÉ (« constructor(private x: T) ») est effacé
 //          quand même, constructeur mis à part : le constructeur est masqué le temps de l'effacement (l'effaceur
 //          garde les positions), puis remis TEL QUEL à sa place. Le contrôle par compilation (3) s'applique.
-//       5. un SAUT DE LIGNE entre deux jetons est retiré quand il ne peut pas compter : juste après « ; », « { »,
-//          « , », « ( » ou « [ » (l'insertion automatique d'un point-virgule n'a jamais lieu là). Jamais dans ni
-//          autour d'un import / export (la CLI lit les imports ligne à ligne), jamais au-delà de 1 000 caractères
-//          par ligne. Contrôles : mêmes jetons, aucun saut de ligne ajouté, mêmes chemins suivis par la CLI, puis
-//          le contrôle par compilation (3).
+//       5. un SAUT DE LIGNE entre deux jetons est retiré quand il ne peut pas compter : après « ; », « { », « , »,
+//          « ( », « [ », après un opérateur qui attend sa suite, avant un jeton qui continue ce qui précède
+//          (« } », « ) », « . »…), après le « } » d'un bloc-instruction (l'insertion automatique d'un point-virgule
+//          n'a jamais lieu là ; liste exacte : joindreLignes). Jamais après return / throw / break / continue, jamais
+//          dans ni autour d'un import / export (la CLI lit les imports ligne à ligne), jamais au-delà de 1 000
+//          caractères par ligne. Contrôles : mêmes jetons, aucun saut de ligne ajouté, mêmes chemins suivis par la
+//          CLI, puis le contrôle par compilation (3) ;
+//       5 bis. PONCTUATION FINALE : le « ; » de la dernière instruction devant un « } » et la virgule finale d'un
+//          objet, d'un tableau, d'arguments ou de paramètres sont retirés (retirerPonctuationFinale). Contrôles :
+//          mêmes jetons moins ceux-là, puis le contrôle par compilation (3), qui ignore déjà ces deux ponctuations.
 //       6. ÉLAGAGE, sur la copie entière : une déclaration de PREMIER NIVEAU que rien n'utilise à l'exécution ne
 //          part plus. Seules deux formes sont retirables, parce que les retirer ne peut rien exécuter de moins :
 //          « function f() {…} » et « const x = <valeur sans effet> » (littéraux, tableaux et objets de telles
@@ -292,19 +297,104 @@ export function resserrerScript(chemin, texte) {
   return sortie;
 }
 
+const INSTRUCTION_A_POINT_VIRGULE = new Set([
+  ts.SyntaxKind.ExpressionStatement, ts.SyntaxKind.VariableStatement, ts.SyntaxKind.ReturnStatement,
+  ts.SyntaxKind.BreakStatement, ts.SyntaxKind.ContinueStatement, ts.SyntaxKind.ThrowStatement,
+]);
+
+/**
+ * ALLÈGEMENT-1 : retire deux ponctuations qui ne changent rien au programme —
+ *   · le « ; » qui termine la DERNIÈRE instruction avant un « } » (« return x;} » → « return x} ») : devant une
+ *     accolade fermante, le point-virgule est toujours sous-entendu. Seulement pour une instruction-expression,
+ *     une déclaration de variables, return, break, continue, throw (jamais l'instruction vide, ni un champ de classe) ;
+ *   · la VIRGULE FINALE d'un objet, d'un tableau, d'une liste d'arguments ou de paramètres (« [a,b,] » → « [a,b] »),
+ *     sauf si le dernier élément du tableau est un trou (« [a,,] » compte deux cases).
+ * Contrôle : les jetons de la sortie sont ceux de l'entrée, moins exactement les jetons retirés ; aucun blanc ne bouge.
+ */
+export function retirerPonctuationFinale(chemin, texte) {
+  const { sf, jetons: a } = analyser(chemin, texte);
+  const retraits = new Set(); // position du jeton « ; » ou « , » à retirer
+  const apresBlancs = (p) => { while (p < texte.length && /\s/.test(texte[p])) p++; return p; };
+  const virguleFinale = (liste) => {
+    if (!liste || !liste.hasTrailingComma || liste.length === 0) return;
+    const p = apresBlancs(liste[liste.length - 1].end);
+    if (texte[p] === ",") retraits.add(p);
+  };
+  const visiter = (n) => {
+    if (estJSDoc(n)) return;
+    if (INSTRUCTION_A_POINT_VIRGULE.has(n.kind) && texte[n.end - 1] === ";" && texte[apresBlancs(n.end)] === "}") retraits.add(n.end - 1);
+    if (ts.isObjectLiteralExpression(n)) virguleFinale(n.properties);
+    else if (ts.isArrayLiteralExpression(n)) { if (n.elements.length > 0 && !ts.isOmittedExpression(n.elements[n.elements.length - 1])) virguleFinale(n.elements); }
+    else if (ts.isCallExpression(n) || ts.isNewExpression(n)) virguleFinale(n.arguments);
+    else if (ts.isFunctionLike(n)) virguleFinale(n.parameters);
+    ts.forEachChild(n, visiter);
+  };
+  visiter(sf);
+  if (retraits.size === 0) return texte;
+  // Seul un vrai jeton « ; » ou « , » est retiré (jamais un caractère pris dans une chaîne ou un gabarit).
+  const parDebut = new Map(a.map((j) => [j.debut, j]));
+  let sortie = "";
+  let fin = 0;
+  const gardes = [];
+  for (const j of a) {
+    const retire = retraits.has(j.debut) && j.fin === j.debut + 1 && (j.kind === ts.SyntaxKind.SemicolonToken || j.kind === ts.SyntaxKind.CommaToken);
+    sortie += texte.slice(fin, j.debut);
+    if (!retire) { sortie += texte.slice(j.debut, j.fin); gardes.push(j); }
+    fin = j.fin;
+  }
+  sortie += texte.slice(fin);
+  for (const p of retraits) if (!parDebut.has(p)) throw new ControleEchoue(`${chemin} : ponctuation finale hors jeton (position ${p})`);
+  const { jetons: b } = analyser(chemin, sortie);
+  if (gardes.length !== b.length) throw new ControleEchoue(`${chemin} : ${gardes.length} jetons attendus sans la ponctuation finale, ${b.length} trouvés`);
+  for (let i = 0; i < b.length; i++) {
+    if (gardes[i].kind !== b[i].kind || texte.slice(gardes[i].debut, gardes[i].fin) !== sortie.slice(b[i].debut, b[i].fin)) {
+      throw new ControleEchoue(`${chemin} : jeton n° ${i} différent après retrait de la ponctuation finale`);
+    }
+  }
+  return sortie;
+}
+
 /** ALLÈGEMENT-1 : longueur de ligne au-delà de laquelle le saut de ligne est gardé (lisibilité des traces). */
 export const LIGNE_MAX = 1000;
 const FIN_SANS_ASI = new Set([
   ts.SyntaxKind.SemicolonToken, ts.SyntaxKind.OpenBraceToken, ts.SyntaxKind.CommaToken,
   ts.SyntaxKind.OpenParenToken, ts.SyntaxKind.OpenBracketToken,
 ]);
+/** Un opérateur qui ATTEND sa suite : aucun point-virgule automatique ne peut le suivre. */
+const OPERATEUR_EN_ATTENTE = new Set([
+  ts.SyntaxKind.PlusToken, ts.SyntaxKind.ColonToken, ts.SyntaxKind.EqualsToken, ts.SyntaxKind.EqualsGreaterThanToken,
+  ts.SyntaxKind.QuestionToken, ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken,
+]);
+/** Un jeton qui ne peut pas COMMENCER une instruction : il continue forcément ce qui précède. */
+const JETON_DE_SUITE = new Set([
+  ts.SyntaxKind.CloseBraceToken, ts.SyntaxKind.CloseParenToken, ts.SyntaxKind.CloseBracketToken,
+  ts.SyntaxKind.DotToken, ts.SyntaxKind.QuestionDotToken, ts.SyntaxKind.QuestionToken, ts.SyntaxKind.ColonToken,
+  ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.QuestionQuestionToken,
+]);
+/** Mots après lesquels un saut de ligne TERMINE l'instruction (productions « restreintes ») : jamais touchés. */
+const MOT_RESTREINT = new Set([
+  ts.SyntaxKind.ReturnKeyword, ts.SyntaxKind.ThrowKeyword, ts.SyntaxKind.BreakKeyword, ts.SyntaxKind.ContinueKeyword,
+  ts.SyntaxKind.YieldKeyword, ts.SyntaxKind.AsyncKeyword,
+]);
+/** Parents d'un bloc « { … } » qui est une INSTRUCTION complète : rien à terminer après son « } ». */
+const PARENT_DE_BLOC_INSTRUCTION = new Set([
+  ts.SyntaxKind.Block, ts.SyntaxKind.SourceFile, ts.SyntaxKind.IfStatement, ts.SyntaxKind.ForStatement,
+  ts.SyntaxKind.ForOfStatement, ts.SyntaxKind.ForInStatement, ts.SyntaxKind.WhileStatement, ts.SyntaxKind.DoStatement,
+  ts.SyntaxKind.TryStatement, ts.SyntaxKind.CatchClause, ts.SyntaxKind.CaseClause, ts.SyntaxKind.DefaultClause,
+  ts.SyntaxKind.FunctionDeclaration, ts.SyntaxKind.LabeledStatement,
+]);
 
 /**
- * ALLÈGEMENT-1 : retire le saut de ligne qui suit « ; », « { », « , », « ( » ou « [ ». Après ces jetons, la
- * grammaire n'insère jamais de point-virgule automatique et aucune production « restreinte » (return, throw,
- * break, continue, yield, ++/--, =>) ne s'arrête : le saut de ligne ne porte aucun sens. Gardés : tout saut de
- * ligne dans ou autour d'une déclaration import / export de premier niveau, avant le mot export / import, et
- * celui qui ferait dépasser LIGNE_MAX. Contrôle : mêmes jetons, aucun saut de ligne ajouté, aucun retiré ailleurs.
+ * ALLÈGEMENT-1 : retire le saut de ligne qui ne peut pas compter —
+ *   · après « ; », « { », « , », « ( », « [ » ;
+ *   · après un opérateur qui attend sa suite (« + », « : », « = », « => », « ? », « && », « || », « ?? ») ;
+ *   · avant un jeton qui continue forcément ce qui précède (« } », « ) », « ] », « . », « ?. », « ? », « : », « && »,
+ *     « || », « ?? ») ;
+ *   · après le « } » d'un bloc qui est une instruction complète (corps de fonction déclarée, if, for, while, try…).
+ * À ces endroits la grammaire n'insère jamais de point-virgule automatique. Gardés : le saut de ligne après
+ * return / throw / break / continue / yield / async, tout saut de ligne dans ou autour d'une déclaration
+ * import / export de premier niveau et avant le mot export / import, celui dont le retrait collerait deux jetons,
+ * et celui qui ferait dépasser LIGNE_MAX. Contrôle : mêmes jetons, aucun saut de ligne ajouté, aucun retiré ailleurs.
  */
 export function joindreLignes(chemin, texte) {
   const { sf, jetons: a } = analyser(chemin, texte);
@@ -318,6 +408,13 @@ export function joindreLignes(chemin, texte) {
     }
   }
   const dansZone = (p) => zones.some(([x, y]) => p >= x && p < y);
+  const finsDeBloc = new Set();
+  const visiter = (n) => {
+    if (estJSDoc(n)) return;
+    if (n.kind === ts.SyntaxKind.Block && n.parent && PARENT_DE_BLOC_INSTRUCTION.has(n.parent.kind)) finsDeBloc.add(n.end);
+    ts.forEachChild(n, visiter);
+  };
+  visiter(sf);
   let sortie = "";
   let fin = 0;
   let prec = null;
@@ -325,16 +422,20 @@ export function joindreLignes(chemin, texte) {
   for (const j of a) {
     const blanc = texte.slice(fin, j.debut);
     const t = texte.slice(j.debut, j.fin);
-    const retirable = blanc === "\n" && prec !== null && FIN_SANS_ASI.has(prec.kind)
+    const retirable = blanc === "\n" && prec !== null && !MOT_RESTREINT.has(prec.kind)
+      && (FIN_SANS_ASI.has(prec.kind) || OPERATEUR_EN_ATTENTE.has(prec.kind) || JETON_DE_SUITE.has(j.kind)
+        || (prec.kind === ts.SyntaxKind.CloseBraceToken && finsDeBloc.has(prec.fin)))
+      && !espaceUtile(prec.texte, t, prec.kind)
       && j.kind !== ts.SyntaxKind.ImportKeyword && j.kind !== ts.SyntaxKind.ExportKeyword && j.kind !== ts.SyntaxKind.EndOfFileToken
       && !fins.has(prec.fin) && !dansZone(j.debut) && colonne + t.length <= LIGNE_MAX;
     if (retirable) debuts.add(sortie.length);
     else sortie += blanc;
     sortie += t;
-    const dernier = sortie.lastIndexOf("\n");
-    colonne = sortie.length - dernier - 1;
+    const ajoute = retirable ? t : blanc + t;
+    const dernier = ajoute.lastIndexOf("\n");
+    colonne = dernier < 0 ? colonne + ajoute.length : ajoute.length - dernier - 1;
     fin = j.fin;
-    prec = { kind: j.kind, fin: j.fin };
+    prec = { kind: j.kind, fin: j.fin, texte: t };
   }
   sortie += texte.slice(fin);
   // Contrôle : mêmes jetons ; un saut de ligne ne disparaît qu'aux endroits retenus, aucun n'apparaît.
@@ -347,7 +448,7 @@ export function joindreLignes(chemin, texte) {
       throw new ControleEchoue(`${chemin} : jeton n° ${i} différent après avoir joint les lignes`);
     }
     const avant = aSautDeLigne(texte.slice(finA, ja.debut)), apres = aSautDeLigne(sortie.slice(finB, jb.debut));
-    if (avant !== apres && !(avant && !apres && debuts.has(jb.debut) && i > 0 && FIN_SANS_ASI.has(a[i - 1].kind))) {
+    if (avant !== apres && !(avant && !apres && debuts.has(jb.debut))) {
       throw new ControleEchoue(`${chemin} : saut de ligne perdu ou ajouté avant le jeton n° ${i}`);
     }
     finA = ja.fin; finB = jb.fin;
@@ -402,7 +503,7 @@ export function empreinteJs(chemin, texte) {
 }
 
 /** Bilan de l'allègement, rempli par compacterFichier (manifeste). */
-export const nouveauBilan = () => ({ types_effaces: 0, types_gardes: [], types_effaces_hors_constructeurs: [], resserres: 0, lignes_jointes: 0, replis: [] });
+export const nouveauBilan = () => ({ types_effaces: 0, types_gardes: [], types_effaces_hors_constructeurs: [], resserres: 0, ponctuation_finale: 0, lignes_jointes: 0, replis: [] });
 
 /** Transforme un fichier selon son extension (les autres sont recopiés tels quels). */
 export function compacterFichier(chemin, contenu, bilan = nouveauBilan()) {
@@ -432,6 +533,12 @@ export function compacterFichier(chemin, contenu, bilan = nouveauBilan()) {
       const r = resserrerScript(chemin, sortie);
       if (cheminsSuivis(r) === cheminsSuivis(sortie)) { sortie = r; resserre = true; }
     }
+    let ponctuation = false;
+    if (resserre) {
+      // ALLÈGEMENT-1 : « ; » devant « } » et virgules finales (jamais sans le resserrement, jamais en .tsx / .jsx).
+      const p = retirerPonctuationFinale(chemin, sortie);
+      if (p !== sortie && cheminsSuivis(p) === cheminsSuivis(sortie)) { sortie = p; ponctuation = true; }
+    }
     let joint = false;
     if (resserre) {
       // ALLÈGEMENT-1 : sauts de ligne sans portée retirés (jamais sans le resserrement, jamais en .tsx / .jsx).
@@ -444,6 +551,7 @@ export function compacterFichier(chemin, contenu, bilan = nouveauBilan()) {
     }
     if (efface) bilan.types_effaces++;
     if (resserre) bilan.resserres++;
+    if (ponctuation) bilan.ponctuation_finale++;
     if (joint) bilan.lignes_jointes++;
     return Buffer.from(sortie, "utf8");
   }
