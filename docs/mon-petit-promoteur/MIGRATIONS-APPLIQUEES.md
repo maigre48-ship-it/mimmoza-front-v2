@@ -1,6 +1,6 @@
 # Registre des migrations appliquées en production HORS `db push`
 
-Créé par MENAGE-1 le 09/12/2026, mis à jour par MENAGE-1B le 10/12/2026 (MEP 16 et 17) puis par l'intégration 19 le 10/12/2026 (MEP-18 et MENAGE-1). Projet Supabase `fwvrqngbafqdaekbdfnm`.
+Créé par MENAGE-1 le 09/12/2026, mis à jour par MENAGE-1B le 10/12/2026 (MEP 16 et 17) puis par l'intégration 19 le 10/12/2026 (MEP-18 et MENAGE-1) et par l'intégration 23 le 12/12/2026 (DVF-IMPORT-A2, MEP-22). Projet Supabase `fwvrqngbafqdaekbdfnm`.
 
 ## Pourquoi ce registre
 Les migrations de Mimmoza sont appliquées **à la main, par l'éditeur SQL de Supabase**, une à une, avec leur
@@ -100,9 +100,30 @@ studio-ai, export-report-v1, rendu-travaux-v1, stream-estate-ingest-v1. `stripe-
 production ; Stripe pas branché) — son `deno.json` vide a été remplacé par `{}`. Désormais, une grille publiée depuis
 Administration › Tarifs n'a PAS de fichier de migration : elle est tracée dans `billing_grille_journal`.
 
+## DVF-IMPORT-A2 — 10 au 12/12/2026 (éditeur SQL, Albé, hors plan de mise en production)
+
+| Étape | Fichier (`supabase/migrations_a_decider/`, branche `dvf-import-a` 93e9c0c2) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (12/12/2026, lecture seule) |
+|---|---|---|---|---|
+| M1 (10/12/2026) | `20261211100000_dvf_a2_m1_droits_et_table_2025_s1b.sql` | `ced7aa6d82e0` | `….rollback.sql` | droits (lecture authentifiée de `dvf_2025_s2`, plus d'écriture anon / authenticated sur `dvf_2025_s1` et `dvf_2025_s2`) + table neuve `dvf_2025_s1b`, importée depuis le fichier DGFiP (contrôle : `….controle-import.sql`) ; elle est devenue `dvf_2025_s1` à M3 |
+| M2 (11/12/2026) | `20261211100100_dvf_a2_m2_table_2026_s1.sql` | `9963cbff3ac9` | `….rollback.sql` | table `dvf_2026_s1` et vue `dvf_2026_s1_typed` présentes, importées (dernière vente de la vue `dvf` : 30/06/2026) |
+| M3 (avant le 12/12/2026 09:00) | `20261211100200_dvf_a2_m3_bascule_s1_et_vues.sql` | `9dbccb8d1891` | `….rollback.sql` | bascule `dvf_2025_s1` → `dvf_2025_s1_ancienne`, `dvf_2025_s1b` → `dvf_2025_s1`, vues `dvf` / `dvf_all` sur 3 semestres ; vérifiée le 12/12/2026 : `dvf_2025_s1` = 1 720 824 lignes ; `dvf_2025_s1_ancienne` conservée (2 376 905 lignes, 403 Mo) ; vue `dvf` = 3 semestres, dernière vente 30/06/2026 ; Paris 16e, S1 2025 = 3 821 |
+
+Empreintes : `git show 93e9c0c2:supabase/migrations_a_decider/<fichier> | sha256sum` (fichiers LF, sans marquage).
+Ces fichiers ne sont PAS dans `main` : la branche `dvf-import-a` n'est pas fusionnée (décision de l'intégration 23,
+12/12/2026). Les 3 lignes de marquage `-- [APPLIQUÉE EN PRODUCTION] … NE PAS RÉAPPLIQUER.` seront à ajouter dans
+cette branche (ou au moment de sa fusion), selon la règle 2.
+**M4 `20261211100300_dvf_a2_m4_suppression_s1_ancienne.sql` : NON appliquée — à décider, irréversible** (suppression
+de `dvf_2025_s1_ancienne`, 403 Mo) ; voir ci-dessous.
+
+## Mise en production n° 22 — 12/12/2026
+Aucune migration (site `1333ad25`). bpe-proxy v135 (branche `bpe-proxy-1`, 8d98ec5d) : aucune migration non plus
+(lecture de la table existante `bpe_equipements`).
+
 ## Migrations à décider, pas encore appliquées (pour mémoire, ne pas marquer)
 - `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : alimentation de
   `insee_socioeco_communes.evolution_population_5y` ; pas encore faite au 10/12/2026 (34 930 lignes, 0 renseignée).
+- `20261211100300_dvf_a2_m4_suppression_s1_ancienne.*` (DVF-IMPORT-A2, branche `dvf-import-a`) : suppression de
+  l'ancienne table `dvf_2025_s1_ancienne` (2 376 905 lignes, 403 Mo) ; **à décider, irréversible**.
 - À inscrire ici, avec leur preuve, le jour où elles sont appliquées.
 
 ## Option écartée : déplacer les fichiers vers `supabase/migrations/`
