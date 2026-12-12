@@ -249,6 +249,14 @@
     "total": 45,
     "allumes": 67.95
    }
+  },
+  {
+   "banc": "parcours-banc-8",
+   "mesure_sur": "parcours-integration-9 (e7a09390)",
+   "grille": "v6",
+   "total": 47,
+   "allumes": 69.95,
+   "note": "planchers v7 À VALIDER PAR ALBÉ"
   }
  ],
  "grille_v5": {
@@ -406,7 +414,82 @@
       "B13": 0
      }
     }
+   },
+   "parcours-integration-9": {
+    "mesure_sur": "parcours-integration-9 (e7a09390), 12/12/2026, banc parcours-banc-8 (1bd86eb1) : « interrupteurs allumés » comme parcours-banc-7, plus COPILOT_URBA_RUPTURES, COPILOT_URBA_CHIFFRES, COPILOT_URBA_LECTURE_ELARGIE (synthèse rejouée par la branche sur l'entrée figée), COPILOT_MISSION_PLAFOND_SAISI, COPILOT_URBA_FICHE_RELECTURE, COPILOT_FAISA_GARDE_EMPRISE ; grille v6 inchangée",
+    "total": 47,
+    "blocs": {
+     "B1": 6,
+     "B2": 5,
+     "B3": 4,
+     "B4": 6,
+     "B5": 4.5,
+     "B6": 2,
+     "B7": 0,
+     "B8": 6,
+     "B9": 1,
+     "B10": 3,
+     "B11": 4.5,
+     "B12": 5,
+     "B13": 0
+    },
+    "allumes": {
+     "total": 69.95,
+     "blocs": {
+      "B1": 6,
+      "B2": 5,
+      "B3": 4,
+      "B4": 8,
+      "B5": 4.5,
+      "B6": 6,
+      "B7": 10,
+      "B8": 7.2,
+      "B9": 2.5,
+      "B10": 4,
+      "B11": 6.5,
+      "B12": 6.25,
+      "B13": 0
+     }
+    }
+   },
+   "parcours-banc-8": {
+    "mesure_sur": "parcours-integration-9 (e7a09390), 12/12/2026, banc parcours-banc-8 (1bd86eb1) : « interrupteurs allumés » comme parcours-banc-7, plus COPILOT_URBA_RUPTURES, COPILOT_URBA_CHIFFRES, COPILOT_URBA_LECTURE_ELARGIE (synthèse rejouée par la branche sur l'entrée figée), COPILOT_MISSION_PLAFOND_SAISI, COPILOT_URBA_FICHE_RELECTURE, COPILOT_FAISA_GARDE_EMPRISE ; grille v6 inchangée",
+    "total": 47,
+    "blocs": {
+     "B1": 6,
+     "B2": 5,
+     "B3": 4,
+     "B4": 6,
+     "B5": 4.5,
+     "B6": 2,
+     "B7": 0,
+     "B8": 6,
+     "B9": 1,
+     "B10": 3,
+     "B11": 4.5,
+     "B12": 5,
+     "B13": 0
+    },
+    "allumes": {
+     "total": 69.95,
+     "blocs": {
+      "B1": 6,
+      "B2": 5,
+      "B3": 4,
+      "B4": 8,
+      "B5": 4.5,
+      "B6": 6,
+      "B7": 10,
+      "B8": 7.2,
+      "B9": 2.5,
+      "B10": 4,
+      "B11": 6.5,
+      "B12": 6.25,
+      "B13": 0
+     }
+    }
    }
-  }
+  },
+  "planchers_v7": "PARCOURS-BANC-8 — PLANCHERS v7 À VALIDER PAR ALBÉ (grille de notation v6 INCHANGÉE) : planchers de parcours-integration-9 et de parcours-banc-8 (même code mesuré) relevés au niveau mesuré le 12/12/2026 : production 47 (parcours-integration-6 : 45 ; B11 2,5 -> 4,5, le bilan de M13 est transmis au dossier banque, PARCOURS-INTEGRATION-8), interrupteurs allumés 69,95 (67,95 ; B11 4,5 -> 6,5). Aucun plancher abaissé, aucun plancher d'une autre branche modifié. Pour vérifier une branche d'intégration suivante contre ces planchers : BANC_BRANCHE=parcours-banc-8."
  }
 }
