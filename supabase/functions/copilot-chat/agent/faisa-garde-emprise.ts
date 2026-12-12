@@ -48,7 +48,7 @@ export function gardeEmprise(donneesM03: Readonly<Record<string, unknown>>, empr
   const part = S !== null && S > 0 ? Math.round(emprise / S * 100) : null;
   const texte =
     `**Emprise non bornée par une règle lue** : l’emprise retenue (${m2(emprise)}${part !== null ? `, soit ${part} % du terrain de ${m2(S!)}` : ''}) ` +
-    `n’est limitée que par les reculs ; aucune règle de ${nonLues.join(' ni de ')} n’a été lue dans le règlement. ` +
+    `n’est limitée que par les reculs ; aucune règle ${nonLues.map((r) => (/^[aeiouyhéè]/i.test(r) ? `d’${r}` : `de ${r}`)).join(' ni ')} n’a été lue dans le règlement. ` +
     'La surface de plancher ci-dessus en découle : c’est un majorant, que l’emprise au sol réelle, la pleine terre, le stationnement et les prospects réduiront. ' +
     'Faites lire ces règles par un professionnel avant tout engagement sur un prix de terrain.';
   return { emprise_m2: emprise, surface_terrain_m2: S, part_terrain_pct: part, regles_non_lues: nonLues, texte };

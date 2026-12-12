@@ -398,7 +398,8 @@ function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
       limites.length ? `\n**Règles qui limitent**\n${limites.map((l) => `- ${l}`).join('\n')}` : '',
       u.enveloppe_statut === 'partielle' && Array.isArray(u.manquants) && (u.manquants as string[]).length
         ? `\n**Enveloppe partielle — non pris en compte** : ${(u.manquants as string[]).join(' ; ')}.` : '',
-      alerteEmprise ? `\n${alerteEmprise.texte}` : '',
+      // UI-CAPTURES-1 : en encadré (citation), comme la note de hauteur — en simple paragraphe l'alerte ne se voyait pas.
+      alerteEmprise ? `\n> ${alerteEmprise.texte}\n` : '',
       hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${h.source}`).join('\n')}` : '',
       controle ? `\n${markdownControle(controle, 'programme M06')}` : '',
       `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
