@@ -8,8 +8,10 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { CHEMIN_ETEINT_AVANT, ENV_ETEINT, instantaneEteint } from './__outils__/instantaneFilmEteint.ts';
 import { avecMissionFilm } from '../../copilot-chat/agent/mission-film.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
-const AVANT = readFileSync(CHEMIN_ETEINT_AVANT, 'utf8');
+const AVANT = sansCR(readFileSync(CHEMIN_ETEINT_AVANT, 'utf8'));
 
 test('éteint (variable absente) : instantané identique à l’octet près à eteint-avant.json', async () => {
   const apres = JSON.stringify(await instantaneEteint({ envelopper: avecMissionFilm }), null, 1) + '\n';

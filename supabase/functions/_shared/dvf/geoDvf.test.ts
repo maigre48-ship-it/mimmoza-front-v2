@@ -7,8 +7,10 @@ import {
   cleMemoire, COLONNES_GEO_DVF, decouperLigneCsv, departementDeCommune, departementsDvf, enregistrementsCsv,
   hexVersUuid, indexEnTete, lireCsvGeoDvf, mapperEnregistrement,
 } from './geoDvf.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
-const CSV = readFileSync(new URL('./__fixtures__/geo-dvf-64065-2024.csv', import.meta.url), 'utf8');
+const CSV = sansCR(readFileSync(new URL('./__fixtures__/geo-dvf-64065-2024.csv', import.meta.url), 'utf8'));
 const ENTETE = CSV.split('\n')[0];
 
 Deno.test('geoDvf 1 — en-tête réel = 40 colonnes officielles, dans l\'ordre', () => {

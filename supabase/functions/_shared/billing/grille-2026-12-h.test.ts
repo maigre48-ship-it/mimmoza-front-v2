@@ -19,11 +19,13 @@ import { LIBELLE_M07_H, MENTION_PROFESSIONNEL_AJOUTEE_H, OPTIONS_GRILLE_H, PRIX_
 import { LIBELLE_M07_MOTEUR, empreinteGrilleM07, grilleM07 } from './grille-m07.ts';
 import { empreinteGrilleFilm, grilleFilm } from './grille-film.ts';
 import { calculerDevisMission, type ChoixModule } from './mission.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 const ici = fileURLToPath(new URL('.', import.meta.url));
 const shared = fileURLToPath(new URL('../', import.meta.url));
 const racine = fileURLToPath(new URL('../../../../', import.meta.url));
-const lire = (c: string) => readFileSync(racine + c, 'utf8');
+const lire = (c: string) => sansCR(readFileSync(racine + c, 'utf8'));
 // PARCOURS-INTEGRATION-7 : migration renommée 20261211120000 → 20261211160000 (horodatage pris par
 // 20261211120000_maquettes_bucket.sql de main ; h passe après la grille c de production).
 const MIGRATION_H = 'supabase/migrations_a_decider/20261211160000_grille_unique_2026_12_h.sql';
@@ -73,7 +75,7 @@ async function copieActivee() {
   cpSync(join(shared, 'mission-carte', 'configurateur.ts'), join(dossier, 'mission-carte', 'configurateur.ts'));
   cpSync(join(shared, 'conversation', 'blocs.ts'), join(dossier, 'conversation', 'blocs.ts'));
   const fichier = join(dossier, 'billing', 'catalogue.ts');
-  const src = readFileSync(fichier, 'utf8');
+  const src = sansCR(readFileSync(fichier, 'utf8'));
   assert.equal(src.split(LIGNE_ACTIVATION).length, 2, 'ligne d’activation présente une seule fois');
   writeFileSync(fichier, src.replace(LIGNE_ACTIVATION, 'export const GRILLE_2026_12_H_ACTIVE = true as boolean;'));
   const imp = (c: string) => import(pathToFileURL(join(dossier, c)).href);
@@ -144,7 +146,7 @@ test('2026-12-c et 2026-12-f FIGÉES : construites sur 2026-12-b écrite en dur,
   const relecture = readdirSync(ici).filter((f) => /^grille-(m07|film|images)\.ts$/.test(f));
   assert.ok(relecture.includes('grille-m07.ts') && relecture.includes('grille-film.ts'));
   for (const f of relecture) {
-    const src = readFileSync(join(ici, f), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+    const src = sansCR(readFileSync(join(ici, f), 'utf8')).replace(/^\s*\/\/.*$/gm, '');
     assert.ok(!/\bMODULES_MISSION\b|\bPACKS_MISSION\b/.test(src), `${f} : plus aucune lecture de la grille active`);
   }
 });
@@ -251,7 +253,7 @@ test('M14 ouvert dans 2026-12-h (D-IM-3, option ALLUMÉE) : seul le statut chang
 
 test('version 2026-12-h déclarée par UN SEUL fichier de facturation (garde contre deux grilles sous un même nom)', () => {
   const porteurs = readdirSync(ici).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
-    .filter((f) => /['"]2026-12-h['"]/.test(readFileSync(join(ici, f), 'utf8')));
+    .filter((f) => /['"]2026-12-h['"]/.test(sansCR(readFileSync(join(ici, f), 'utf8'))));
   assert.deepEqual(porteurs, ['grille-2026-12-h.ts']);
 });
 

@@ -12,9 +12,11 @@ import {
 } from './catalogue.ts';
 import { DEBUT_BLOC, FIN_BLOC, catalogueEnSql } from './catalogue-sql.ts';
 import { calculerDevisMission } from './mission.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 const racine = fileURLToPath(new URL('../../../../', import.meta.url));
-const lire = (chemin: string) => readFileSync(racine + chemin, 'utf8');
+const lire = (chemin: string) => sansCR(readFileSync(racine + chemin, 'utf8'));
 const MIGRATION = 'supabase/migrations/20261201120000_mc0_catalogue_facturation.sql';
 const RETOUR = 'supabase/migrations_rollback/20261201120000_mc0_catalogue_facturation_rollback.sql';
 

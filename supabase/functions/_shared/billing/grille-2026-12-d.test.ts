@@ -17,9 +17,11 @@ import {
   SEUIL_PAIEMENT_DIRECT_OBLIGATOIRE_EUR, VERSION_GRILLE_D, grilleD, modePaiementD, type OptionM07,
 } from './grille-2026-12-d.ts';
 import { calculerDevisMission, type ChoixModule } from './mission.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 const racine = fileURLToPath(new URL('../../../../', import.meta.url));
-const lire = (c: string) => readFileSync(racine + c, 'utf8');
+const lire = (c: string) => sansCR(readFileSync(racine + c, 'utf8'));
 const MIGRATION_B = 'supabase/migrations_a_decider/20261207120000_mc3_grille_2026_12_b.sql';
 const MIGRATION_C = 'supabase/migrations_a_decider/20261211150000_grille_2026_12_c_film_149.sql';
 const MIGRATION_D = 'supabase/migrations_a_decider/20261210120000_offre_grille_2026_12_d.sql';

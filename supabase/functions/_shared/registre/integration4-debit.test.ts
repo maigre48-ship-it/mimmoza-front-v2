@@ -10,10 +10,12 @@ import { MODELES_PAR_DEFAUT, modelesDesPaliers, TARIF_REPLI, tauxDebit } from '.
 import { debitJetons as debitProactif, devisVeille, MODELES_APPELES, pireCasEtape, pireCasRapport } from '../../agent-proactif-v1/logique.ts';
 import { JETON_VALEUR_EUR, MARGE_CHAT, USD_VERS_EUR } from '../billing/catalogue.ts';
 import { WEB_LIMITS } from '../../copilot-chat/webTools.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 type Tier = 'haiku' | 'sonnet' | 'opus';
 const TIERS: Tier[] = ['haiku', 'sonnet', 'opus'];
-const lire = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const lire = (p: string) => sansCR(readFileSync(new URL(p, import.meta.url), 'utf8'));
 
 /** Formule d'AVANT, recopiée telle quelle (TIER_RATES fixes 1/5, 3/15, 5/25) : référence de non-régression. */
 const ANCIENS: Record<Tier, { in: number; out: number }> = { haiku: { in: 1, out: 5 }, sonnet: { in: 3, out: 15 }, opus: { in: 5, out: 25 } };

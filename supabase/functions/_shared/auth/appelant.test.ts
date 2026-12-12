@@ -8,6 +8,8 @@
 import * as na from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { clesService, estAppelCron, estAppelService, identifierAppelant, utilisateurDuJwt } from './appelant.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 const SECRET_CRON = 'c'.repeat(48);
 const CLE_SECRETE = 'sb_secret_' + 'x'.repeat(30);
@@ -81,7 +83,7 @@ Deno.test('identifierAppelant : chaque fonction n’accepte que les appelants pr
 });
 
 // ── Câblage dans les fonctions (lecture du code) ─────────────────────────────
-const lire = (chemin: string) => readFileSync(new URL(chemin, import.meta.url), 'utf8');
+const lire = (chemin: string) => sansCR(readFileSync(new URL(chemin, import.meta.url), 'utf8'));
 const ATTENDU: Record<string, string> = {
   'bpe-proxy': '"service", "utilisateur"',
   'plu-from-parcelle-v2': '"service", "utilisateur"',

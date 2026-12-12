@@ -19,8 +19,10 @@ import {
   filtrerTexteM07, livrablesM07Filtres, offreLivrable,
 } from './livrablesM07.ts';
 import type { ExecuteurLong } from './tranche.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
-const AVANT = readFileSync(CHEMIN_M07_ETEINT_AVANT, 'utf8');
+const AVANT = sansCR(readFileSync(CHEMIN_M07_ETEINT_AVANT, 'utf8'));
 const avec = (v: string | undefined) => (k: string) => (k === INTERRUPTEUR_M07_LIVRABLES_ACHETES ? v : ENV_M07[k]);
 const ALLUME = avec('actif');
 const ETEINT = avec(undefined);
@@ -208,7 +210,7 @@ test('contexte du modèle : intitulé du travail « dossier projet » neutre all
   const on = blocSuiviMoteur(t, { livrablesAchetes: true });
   assert.ok(on.includes(INTITULE_DOSSIER_PROJET_FILTRE));
   assert.doesNotMatch(on, /\(maquette, plans, IFC, DPGF\)/);
-  const source = readFileSync(new URL('../../copilot-chat/index.ts', import.meta.url), 'utf8');
+  const source = sansCR(readFileSync(new URL('../../copilot-chat/index.ts', import.meta.url), 'utf8'));
   assert.match(source, /m07LivrablesAchetesActif\(\(k\) => Deno\.env\.get\(k\)\) \? blocSuiviMoteur\(travaux, \{ livrablesAchetes: true \}\) : blocSuiviMoteur\(travaux\)/);
 });
 

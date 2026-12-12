@@ -6,6 +6,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- index.ts est importé dynamiquement, sans types (test) */
 import * as na from 'node:assert/strict';
 import { exporterRegistre } from '../_shared/registre/mod.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 type Mode = 'quick' | 'advanced' | 'report';
 const eteint = new URL('./__golden__/', import.meta.url);
@@ -23,21 +25,21 @@ const charge = (outils: any[]) => outils.map((t) => ({ name: t.name, description
 for (const mode of ['quick', 'advanced', 'report'] as Mode[]) {
   Deno.test(`FV1 ALLUMÉ — outils du mode ${mode} = golden éteint + comparer_trois_programmes, rien d’autre`, () => {
     const on = charge(index.toolsForMode(mode));
-    const off = JSON.parse(Deno.readTextFileSync(new URL(`outils-${mode}.json`, eteint)));
+    const off = JSON.parse(sansCR(Deno.readTextFileSync(new URL(`outils-${mode}.json`, eteint))));
     const outil = on.find((t: { name: string }) => t.name === 'comparer_trois_programmes');
     na.ok(outil);
     na.deepEqual(on.filter((t: { name: string }) => t !== outil), off);
   });
   for (const vertical of ['promoteur', 'generique']) {
     Deno.test(`FV1 ALLUMÉ — prompt système INCHANGÉ (${vertical}, ${mode}) : la consigne n’est ajoutée qu’au tour qui la demande`, () => {
-      na.equal(index.buildSystemPrompt({ vertical, route: '/mimmozia' }, mode) + '\n', Deno.readTextFileSync(new URL(`prompt-systeme-${vertical}-${mode}.txt`, eteint)));
+      na.equal(index.buildSystemPrompt({ vertical, route: '/mimmozia' }, mode) + '\n', sansCR(Deno.readTextFileSync(new URL(`prompt-systeme-${vertical}-${mode}.txt`, eteint))));
     });
   }
 }
 
 Deno.test('FV1 ALLUMÉ — registre = registre éteint + une entrée (gratuite, lecture, risque faible), version suffixée', () => {
   const on = exporterRegistre(index.REGISTRE) as { version: string; nombre: number; outils: any[] };
-  const off = JSON.parse(Deno.readTextFileSync(new URL('../_shared/registre/registre.json', import.meta.url)));
+  const off = JSON.parse(sansCR(Deno.readTextFileSync(new URL('../_shared/registre/registre.json', import.meta.url))));
   na.equal(on.version, `${off.version}+comparer_trois_programmes`);
   na.equal(on.nombre, off.nombre + 1);
   na.deepEqual(JSON.parse(JSON.stringify(on.outils.filter((o) => o.id !== 'comparer_trois_programmes'))), off.outils);

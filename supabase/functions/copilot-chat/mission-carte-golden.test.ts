@@ -9,6 +9,8 @@
 import * as na from 'node:assert/strict';
 import { META_COPILOT, META_INTERRUPTEURS } from '../_shared/registre/meta-copilot.ts';
 import { exporterRegistre } from '../_shared/registre/mod.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 type Mode = 'quick' | 'advanced' | 'report';
 const MODES: Mode[] = ['quick', 'advanced', 'report'];
@@ -32,20 +34,20 @@ const json = (v: unknown) => JSON.stringify(v, null, 2) + '\n';
 function comparer(fichier: string, actuel: string): void {
   const url = new URL(fichier, allume);
   if (MAJ) { D.writeTextFileSync(url, actuel); return; }
-  na.equal(actuel, Deno.readTextFileSync(url), `__golden__/mission-carte/${fichier} : ce que voit le modèle (interrupteur allumé) a changé`);
+  na.equal(actuel, sansCR(Deno.readTextFileSync(url)), `__golden__/mission-carte/${fichier} : ce que voit le modèle (interrupteur allumé) a changé`);
 }
 
 for (const mode of MODES) {
   Deno.test(`CONFIG-1 golden ALLUMÉ — outils du mode ${mode} = golden éteint + mission_carte seulement`, () => {
     const on = charge(index.toolsForMode(mode));
-    const off = JSON.parse(Deno.readTextFileSync(new URL(`outils-${mode}.json`, eteint)));
+    const off = JSON.parse(sansCR(Deno.readTextFileSync(new URL(`outils-${mode}.json`, eteint))));
     const attendu = mode === 'quick' ? off : [...off, charge([index.TOOLS.find((t: { name: string }) => t.name === 'mission_carte')])[0]];
     na.deepEqual(on, attendu, 'seule différence admise : mission_carte ajouté en fin de liste (advanced, report)');
     comparer(`outils-${mode}.json`, json(on));
   });
   for (const vertical of ['promoteur', 'generique']) {
     Deno.test(`CONFIG-1 golden ALLUMÉ — prompt système INCHANGÉ (${vertical}, ${mode})`, () => {
-      na.equal(index.buildSystemPrompt({ vertical, route: '/mimmozia' }, mode) + '\n', Deno.readTextFileSync(new URL(`prompt-systeme-${vertical}-${mode}.txt`, eteint)));
+      na.equal(index.buildSystemPrompt({ vertical, route: '/mimmozia' }, mode) + '\n', sansCR(Deno.readTextFileSync(new URL(`prompt-systeme-${vertical}-${mode}.txt`, eteint))));
     });
   }
 }
@@ -64,7 +66,7 @@ Deno.test('CONFIG-1 registre ALLUMÉ — complétude : TOOLS ⇄ META_COPILOT �
 
 Deno.test('CONFIG-1 registre ALLUMÉ — instantané = registre éteint + mission_carte, version suffixée, rien d’autre', () => {
   const on = exporterRegistre(index.REGISTRE) as { version: string; nombre: number; outils: { id: string }[] };
-  const off = JSON.parse(Deno.readTextFileSync(new URL('../_shared/registre/registre.json', import.meta.url)));
+  const off = JSON.parse(sansCR(Deno.readTextFileSync(new URL('../_shared/registre/registre.json', import.meta.url))));
   na.equal(on.version, `${off.version}+mission_carte`);
   na.equal(on.nombre, off.nombre + 1);
   const sans = JSON.parse(JSON.stringify(on.outils.filter((o) => o.id !== 'mission_carte')));

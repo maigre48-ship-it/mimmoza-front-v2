@@ -11,6 +11,8 @@ import { selectToolNames } from '../_shared/copilot-routing/selector.ts';
 import { exporterRegistre } from '../_shared/registre/mod.ts';
 import { consigneBilanMarchand, executerOutilBilanMarchand } from './agent/bilan-marchand.ts';
 import { progressionDuTour } from './agent/reponse-blocs.ts';
+// TESTS-ROUGES-1 : fins de ligne Windows (CRLF, conversion de Git) neutralisées À LA LECTURE ; ce qui est vérifié ne change pas.
+const sansCR = (s: string): string => s.replace(/\r\n/g, '\n');
 
 Deno.env.set('COPILOT_BILAN_MARCHAND', 'actif');
 // deno-lint-ignore no-explicit-any
@@ -21,14 +23,14 @@ D.serve = () => ({ finished: Promise.resolve(), shutdown: async () => {}, ref() 
 let index: any;
 try { index = await import('./index.ts'); } finally { D.serve = servir; }
 const eteint = new URL('./__golden__/', import.meta.url);
-const source = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
+const source = sansCR(readFileSync(new URL('./index.ts', import.meta.url), 'utf8'));
 const charge = (outils: any[]) => outils.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema }));
 const PHRASE = consigneBilanMarchand(() => 'actif');
 
 test('ALLUMÉ — outils des 3 modes = golden éteint + calculer_bilan_marchand (juste après calculer_bilan_financier), rien d’autre', () => {
   for (const mode of ['quick', 'advanced', 'report']) {
     const on = charge(index.toolsForMode(mode));
-    const off = JSON.parse(Deno.readTextFileSync(new URL(`outils-${mode}.json`, eteint)));
+    const off = JSON.parse(sansCR(Deno.readTextFileSync(new URL(`outils-${mode}.json`, eteint))));
     const i = on.findIndex((t: { name: string }) => t.name === 'calculer_bilan_marchand');
     assert.ok(i > 0, mode);
     assert.equal(on[i - 1].name, 'calculer_bilan_financier', mode);
@@ -42,7 +44,7 @@ test('ALLUMÉ — prompt système = golden éteint + la seule phrase de consigne
   for (const mode of ['quick', 'advanced', 'report']) {
     for (const vertical of ['promoteur', 'generique']) {
       const on = index.buildSystemPrompt({ vertical, route: '/mimmozia' }, mode) + '\n';
-      const off = Deno.readTextFileSync(new URL(`prompt-systeme-${vertical}-${mode}.txt`, eteint));
+      const off = sansCR(Deno.readTextFileSync(new URL(`prompt-systeme-${vertical}-${mode}.txt`, eteint)));
       assert.equal(on.split(PHRASE).length, 2, `${vertical} ${mode}`);
       assert.equal(on.replace(PHRASE, ''), off, `${vertical} ${mode}`);
     }
@@ -51,7 +53,7 @@ test('ALLUMÉ — prompt système = golden éteint + la seule phrase de consigne
 
 test('ALLUMÉ — registre = registre éteint + une entrée (lecture, finance), version suffixée', () => {
   const on = exporterRegistre(index.REGISTRE) as { version: string; nombre: number; outils: any[] };
-  const off = JSON.parse(Deno.readTextFileSync(new URL('../_shared/registre/registre.json', import.meta.url)));
+  const off = JSON.parse(sansCR(Deno.readTextFileSync(new URL('../_shared/registre/registre.json', import.meta.url))));
   assert.equal(on.version, `${off.version}+calculer_bilan_marchand`);
   assert.equal(on.nombre, off.nombre + 1);
   assert.deepEqual(JSON.parse(JSON.stringify(on.outils.filter((o) => o.id !== 'calculer_bilan_marchand'))), off.outils);
