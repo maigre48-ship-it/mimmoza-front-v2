@@ -555,8 +555,10 @@ async function executerReel(
         total_devis_jetons: devis.total_jetons, total_debite_jetons: b.totalDebite, total_rembourse_jetons: b.totalRembourse, rendu_jetons: b.rendu,
         modules: b.lignes.map((l) => ({ code: l.code, statut: l.statut, jetons_debites: l.jetonsDebites, jetons_rembourses: l.jetonsRembourses, raison: l.raison })),
         journal: rapport.journal,
-        ...(projetMission ? { projet_mission: projetMission } : {}),
         mimmoza_blocs: message(blocs, o.projetId),
+        // PARCOURS-INTEGRATION-8 : après les blocs (le bilan de M13 qu'il porte ne doit pas pousser le récapitulatif hors
+        // de la part de la sortie lue par le modèle, tronquée à 24 000 caractères).
+        ...(projetMission ? { projet_mission: projetMission } : {}),
       },
     };
   }
@@ -810,8 +812,8 @@ async function reprendreReel(reel: ModeReelMissionCarte, reponse: ReponseMission
       total_devis_jetons: devis.total_jetons, total_debite_jetons: b.totalDebite, total_rembourse_jetons: b.totalRembourse, rendu_jetons: b.rendu,
       modules: b.lignes.map((l) => ({ code: l.code, statut: l.statut, jetons_debites: l.jetonsDebites, jetons_rembourses: l.jetonsRembourses, raison: l.raison })),
       journal: rapport.journal,
-      ...(projetMission ? { projet_mission: projetMission } : {}),
       mimmoza_blocs: message(blocs, o.projetId),
+      ...(projetMission ? { projet_mission: projetMission } : {}), // PARCOURS-INTEGRATION-8 : après les blocs (voir plus haut)
     },
   };
 }

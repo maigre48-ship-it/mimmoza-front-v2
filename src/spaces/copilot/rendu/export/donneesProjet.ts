@@ -277,7 +277,7 @@ const CHAMPS_PROGRAMME = ['sdp_m2', 'ratio_shab_sdp', 'shab_m2', 'logements', 's
  * MISSION-CARTE-3 — sortie de l'outil `mission_carte` → parcelle et programme de la mission (`data.projet_mission`, émis
  * SEULEMENT quand le dossier banque M17 ou la brochure M18 a été livré). null sinon ou si illisible. Pure.
  */
-export function projetMissionDepuisSortie(output: unknown): { parcelle: ParcelleProjet; programme: ProgrammeBilan | null } | null {
+export function projetMissionDepuisSortie(output: unknown, calculeLe: string | null = null): { parcelle: ParcelleProjet; programme: ProgrammeBilan | null; bilan?: BilanProjet } | null {
   if (!estObj(output) || output.status !== 'ok' || !estObj(output.data) || !estObj(output.data.projet_mission)) return null;
   const pm = output.data.projet_mission;
   if (pm.version !== 1 || !estObj(pm.parcelle) || !txt(pm.parcelle.idu)) return null;
@@ -286,7 +286,10 @@ export function projetMissionDepuisSortie(output: unknown): { parcelle: Parcelle
   const g = pm.programme;
   const programme = estObj(g) && CHAMPS_PROGRAMME.every((k) => fini(g[k])) && (g.sdp_m2 as number) > 0
     ? Object.fromEntries(CHAMPS_PROGRAMME.map((k) => [k, g[k]])) as unknown as ProgrammeBilan : null;
-  return { parcelle, programme };
+  // PARCOURS-INTEGRATION-8 : bilan COMPLET de M13 (bilan à rebours, foncier = charge foncière admissible), relu par la même
+  // fonction que la sortie de calculer_bilan_financier ; un bilan partiel ou illisible est ignoré.
+  const bilan = bilanDepuisSortie(pm.bilan, calculeLe);
+  return { parcelle, programme, ...(bilan && bilan.etat === 'complet' ? { bilan } : {}) };
 }
 
 /** Message de la conversation, tel que conservé par le chat (réduit à ce qui est lu). */
@@ -326,8 +329,10 @@ export function donneesProjetDepuisConversation(messages: readonly MessageProjet
         if (b) marche = b;
       } else if (tc.name === 'mission_carte') {
         // MISSION-CARTE-3 : la parcelle vérifiée et le programme de la mission (dossier banque / brochure livrés).
-        const pm = projetMissionDepuisSortie(tc.output);
+        const pm = projetMissionDepuisSortie(tc.output, m.createdAt ?? null);
         if (pm) { parcelle = pm.parcelle; if (pm.programme) programmeMission = pm.programme; }
+        // PARCOURS-INTEGRATION-8 : le bilan de la mission (M13) compte comme un bilan complet (le plus récent l'emporte).
+        if (pm?.bilan) bilan = pm.bilan;
       } else if (tc.name === 'get_equipements_proches') {
         const e = equipementsDepuisSortie(tc.output);
         if (e) equipements = e;

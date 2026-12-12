@@ -44,6 +44,12 @@ export interface ProjetMission {
   /** Programme théorique de M06 (moteur unique, ratios [H]) ; null si M06 n'est pas livré. */
   readonly programme: ProgrammeCalcule | null;
   readonly documents: readonly ('dossier_banque' | 'brochure')[];
+  /**
+   * PARCOURS-INTEGRATION-8 : bilan programme de M13 au foncier = charge foncière admissible (forme de la sortie
+   * `calculer_bilan_financier`, mode programme), lu par donneesProjet.ts pour le « Dossier banque » du site. Absent si
+   * M13 n'est pas livré ou n'en a pas rendu (sortie inchangée).
+   */
+  readonly bilan?: Readonly<Record<string, unknown>>;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -156,5 +162,6 @@ export function projetMissionDuRapport(donneesLivrees: Readonly<Partial<Record<C
   const b = obj(donneesLivrees?.M18).projet as ProjetMission | undefined;
   const base = a ?? b;
   if (!base) return null;
-  return { ...base, documents: [...(a ? ['dossier_banque' as const] : []), ...(b ? ['brochure' as const] : [])] };
+  const bilan = obj(donneesLivrees?.M13).bilan_programme;
+  return { ...base, documents: [...(a ? ['dossier_banque' as const] : []), ...(b ? ['brochure' as const] : [])], ...(bilan && typeof bilan === 'object' ? { bilan: bilan as Record<string, unknown> } : {}) };
 }

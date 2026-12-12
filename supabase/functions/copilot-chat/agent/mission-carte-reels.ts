@@ -26,7 +26,7 @@ import type { Bloc, BlocEtudeMarche, BlocSyntheseFinanciere, Chiffre, ModuleImpo
 import { PanneModule, type ContexteExecution, type Executeur, type Executeurs, type ResultatModule } from '../../_shared/mission-carte/execution.ts';
 import { calculerBilanUnique } from '../../_shared/finance/bilan/moteur.ts';
 import { chargeFonciereMaximale } from '../../_shared/finance/bilan/inversion.ts';
-import { arrondirBilan, enEuros, entreesDepuisProgramme, estIleDeFrance } from '../../_shared/finance/bilan/programme.ts';
+import { arrondirBilan, bilanProgramme, enEuros, entreesDepuisProgramme, estIleDeFrance, type EntreesProgramme } from '../../_shared/finance/bilan/programme.ts';
 import { composantsDeSortie } from './reponse-blocs.ts';
 import { PortFacturationSupabase, lireSoldeJetons, type ClientMissionCarte } from '../../_shared/mission-carte/port-supabase.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
@@ -411,6 +411,42 @@ function m06(plafondSaisi = false, chiffres = false): Executeur {
 
 const arr2 = (v: number) => Math.round(v * 100) / 100;
 
+/**
+ * PARCOURS-INTEGRATION-8 — bilan programme complet de M13 au foncier = charge foncière admissible, dans la forme de la
+ * sortie `calculer_bilan_financier` en mode programme (`chat_bilan_vente_v1`, champs relus par bilanDepuisSortie du site,
+ * sans `a_citer` ni `chiffres_entree` pour rester compact). MÊME moteur (bilanProgramme) et MÊMES entrées que M13 ; la
+ * charge foncière est marquée « outil » avec sa source (jamais un prix de terrain négocié). null si le moteur ne rend pas
+ * exactement le CA, le coût et le résultat affichés par M13 (aucun second bilan différent). Pure.
+ */
+export function bilanProgrammeAuFoncierAdmissible(p: EntreesProgramme, chargeFonciere: number, margeCiblePct: number, affiche: { readonly ca_ht_eur: number; readonly cout_total_eur: number; readonly resultat_eur: number }): Record<string, unknown> | null {
+  if (!(chargeFonciere > 0)) return null;
+  const r = bilanProgramme({
+    ...p, foncierEur: chargeFonciere,
+    provenances: { ...p.provenances, foncierEur: 'outil' },
+    sources: { ...p.sources, foncierEur: `charge foncière admissible calculée par le moteur de bilan Mimmoza (bilan à rebours, marge cible ${String(margeCiblePct).replace('.', ',')} % du CA HT) — ce n’est pas un prix de terrain négocié` },
+  });
+  if (r.statut !== 'ok' || !r.bilan || !r.scenarios || !r.seuil) return null;
+  const b = r.bilan;
+  if (b.ca_ht_eur !== affiche.ca_ht_eur || b.cout_total_eur !== affiche.cout_total_eur || b.resultat_eur !== affiche.resultat_eur) return null;
+  return {
+    status: 'ok', source: 'Moteur de bilan unique Mimmoza — bilan à rebours de la mission à la carte (M13), foncier = charge foncière admissible',
+    data: {
+      kind: 'chat_bilan_vente_v1', mode: 'programme', titre: p.titre ?? 'Bilan à rebours', base_montants: 'HT', programme: r.programme,
+      recettes_detail: b.recettes, recettes_ttc_eur: b.ca_ttc_eur, tva_collectee_eur: b.tva_collectee_eur,
+      postes: b.postes.map((x) => ({ label: x.label, montant_eur: x.montant_eur, formule: x.formule })),
+      totaux_sections_eur: b.totaux_sections_eur,
+      recettes_eur: b.ca_ht_eur, cout_total_eur: b.cout_total_eur, resultat_eur: b.resultat_eur, marge_sur_ca_pct: b.marge_sur_ca_pct,
+      seuil_equilibre_recettes_eur: r.seuil.ca_ht_eur, surface_vendable_m2: r.programme.shab_m2, prix_equilibre_m2_eur: r.seuil.prix_equilibre_m2_shab_ht_eur,
+      ...(r.seuil.prix_equilibre_libre_m2_ttc_eur !== null ? { prix_equilibre_libre_m2_eur: r.seuil.prix_equilibre_libre_m2_ttc_eur } : {}),
+      scenarios: r.scenarios.map((s) => ({ label: s.label, recettes_eur: s.recettes_eur, cout_total_eur: s.cout_total_eur, resultat_eur: s.resultat_eur, marge_sur_ca_pct: s.marge_sur_ca_pct, ecart_resultat_base_eur: s.ecart_resultat_base_eur })),
+      hypotheses_detail: r.hypotheses,
+      hypotheses_moteur_par_defaut: r.hypotheses_moteur_par_defaut ?? [],
+      question_unique: null,
+      reserves: [`Bilan à rebours : le prix du terrain retenu est la charge foncière admissible pour une marge cible de ${String(margeCiblePct).replace('.', ',')} % du CA HT, pas un prix négocié. ${MENTION_PROFESSIONNEL}`, ...r.reserves].slice(0, 12),
+    },
+  };
+}
+
 function m13(): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
@@ -426,14 +462,15 @@ function m13(): Executeur {
         ? 'aucune vente d’appartement NEUF dans l’étude de marché DVF : le prix de vente n’est pas estimé depuis l’ancien, le bilan n’est pas calculé'
         : 'aucun prix de vente du neuf (étude de marché non commandée) : le bilan n’est pas calculé');
     }
-    const r = entreesDepuisProgramme({
+    const entreesProgramme: EntreesProgramme = {
       titre: `Bilan à rebours — parcelle ${f.idu}`, sdpM2: sdp, prixVenteEurM2: prix, foncierEur: null,
       ...(retenu?.base === 'HT' ? { basePrixVente: 'HT' as const } : {}),
       taxeAmenagement: { ileDeFrance: estIleDeFrance(f.code_insee) === true },
       // PARCOURS-MISSION-1 : le repère ECLN est une donnée publique tierce (« outil »), ni une étude autour du terrain ni une saisie.
       provenances: { prixVenteEurM2: retenu?.provenance === 'ecln' ? 'outil' : retenu?.provenance ?? 'etude' },
       sources: { prixVenteEurM2: retenu ? retenu.source : `médiane DVF des ventes d’appartements neufs (${tx(marche.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(marche.transactionsNeuf) ?? '?'} ventes)` },
-    });
+    };
+    const r = entreesDepuisProgramme(entreesProgramme);
     if (r.manques.length) throw new PanneModule(`bilan incomplet : ${r.manques.join(' ; ')}`);
     const inv = chargeFonciereMaximale(r.entrees);
     if (inv.chargeFonciereMax === null) throw new PanneModule(`charge foncière non calculable : ${inv.motif ?? 'bilan incomplet'}`);
@@ -496,6 +533,11 @@ function m13(): Executeur {
         // PARCOURS-MISSION-1 : origine du prix de sortie, reprise par le dossier de financement (M17).
         prix_vente_provenance: retenu?.provenance ?? 'etude', prix_vente_eur_m2: prix, prix_vente_base: retenu?.base ?? 'TTC',
         ...(retenu?.provenance === 'ecln' ? { prix_vente_libelle: `${retenu.libelle ?? 'moyenne départementale ECLN'}, ${retenu.perimetre}` } : {}),
+        // PARCOURS-INTEGRATION-8 : bilan programme COMPLET au foncier = charge foncière admissible (même moteur, mêmes
+        // entrées), transmis au site par `projet_mission` pour que le « Dossier banque » du chat porte le bilan de la
+        // mission (avant : « bilan non renseigné » alors que M13 était livré). Absent si la marge cible est inatteignable
+        // (terrain à 0 €) ou si le moteur rend d'autres montants que ceux affichés par M13 (jamais deux bilans différents).
+        ...(() => { const bp = inatteignable ? null : bilanProgrammeAuFoncierAdmissible(entreesProgramme, x, inv.margeCiblePctCa, b); return bp ? { bilan_programme: bp } : {}; })(),
       },
     } satisfies ResultatModule;
   });
