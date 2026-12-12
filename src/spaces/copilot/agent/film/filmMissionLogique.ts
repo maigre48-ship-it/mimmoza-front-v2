@@ -91,6 +91,18 @@ export function vueFilmMission(ligne: LigneModuleFilm | null, suivi: unknown): V
   };
 }
 
+/**
+ * IMAGES-FILM-1 — identifiant du travail `studio_jobs` du film LIVRÉ (`donnees.film.travail_id`), pour relire dans son
+ * résultat la définition réelle du fichier et la qualité du rendu (filmLivraison.ts) ; null s'il n'est pas lisible.
+ */
+export function travailDuFilmLivre(suivi: unknown): string | null {
+  const s = estObj(suivi) ? suivi : {};
+  const res = estObj(s.resultat) ? s.resultat : {};
+  const film = estObj(res.donnees) && estObj(res.donnees.film) ? res.donnees.film : null;
+  const id = film ? film.travail_id : null;
+  return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id : null;
+}
+
 /** Titre de la section du rapport. */
 export function titreFilmMission(v: VueFilmMission): string {
   if (v.etat === 'livre' || v.etat === 'livre_sans_lien') return 'Film du projet — prêt';

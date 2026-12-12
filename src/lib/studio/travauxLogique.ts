@@ -22,7 +22,9 @@ import { dureeImagePhotoCourte, estFondPhoto } from './dureeRendu.ts';
 // VIS-57 — vraie cause d'un échec (au lieu de « Vérifiez la description du bâtiment »).
 import { causeEchecRendu } from './causeEchecRendu.ts';
 // FILM-L5-1 : raccord de la 4K du worker (interrupteur du site, éteint par défaut).
-import { film4kSiteActif } from './filmSite.ts';
+import { film4kSiteActif, filmLivraisonReelleSiteActif } from './filmSite.ts';
+// IMAGES-FILM-1 : définition réelle du fichier et qualité du rendu d'un film (interrupteur du site, éteint par défaut).
+import { lireLivraisonFilm, type LivraisonFilm } from './filmLivraison.ts';
 // LOT P5-SITE (12/11/2026) — effacement de l'existant : masque corrigé dans l'atelier, mention du résultat.
 // LOT X9 — photo réelle obligatoire pour une image d'extension.
 import { photoRequiseDuResultat, type PhotoRequise } from './photoReelle.ts';
@@ -101,6 +103,11 @@ export interface ResultatFilm {
   video_4k_path?: string | null;
   /** Taille mesurée du fichier 4K, en Mo (1 décimale) ; null si absente ou illisible. */
   video_4k_taille_mo?: number | null;
+  /**
+   * IMAGES-FILM-1 — définition réelle du fichier et qualité du rendu dites par le worker (filmLivraison.ts). Lu
+   * seulement interrupteur du site FILM_LIVRAISON_REELLE_SITE_ACTIF allumé ; absent sinon (résultat identique à avant).
+   */
+  livraison?: LivraisonFilm;
 }
 
 /** `resultat` d'une visite terminée (chemins dans le bucket public `visites`). */
@@ -508,6 +515,14 @@ export function lireFilm4k(brut: Record<string, unknown>, actif: boolean = film4
   return { video_4k_path: v4, video_4k_taille_mo: typeof t4 === 'number' && Number.isFinite(t4) && t4 > 0 ? t4 : null };
 }
 
+/**
+ * IMAGES-FILM-1 — clé `livraison` d'un résultat de film : `{}` interrupteur éteint (résultat identique à avant) ; sinon
+ * la lecture tolérante de filmLivraison.ts (champs absents : null, rien n'est complété). Pur (l'interrupteur est un paramètre).
+ */
+export function livraisonDuResultatFilm(brut: Record<string, unknown>, actif: boolean = filmLivraisonReelleSiteActif()): Pick<ResultatFilm, 'livraison'> {
+  return actif ? { livraison: lireLivraisonFilm(brut) } : {};
+}
+
 function lireResultat(type: TypeTravail, brut: unknown): ResultatFilm | ResultatVisite | ResultatImage | null {
   if (!estObjet(brut)) return null;
   const avertissements = Array.isArray(brut.avertissements) ? brut.avertissements.filter((a): a is string => typeof a === 'string' && a.trim() !== '') : [];
@@ -552,6 +567,8 @@ function lireResultat(type: TypeTravail, brut: unknown): ResultatFilm | Resultat
     return {
       video_path: video, poster_path: texte(brut.poster_path), duree_s: typeof brut.duree_s === 'number' ? brut.duree_s : null, avertissements,
       ...lireFilm4k(brut),
+      // IMAGES-FILM-1 : définition réelle et qualité du rendu, interrupteur allumé seulement.
+      ...livraisonDuResultatFilm(brut),
     };
   }
   const visite = texte(brut.visite_id);

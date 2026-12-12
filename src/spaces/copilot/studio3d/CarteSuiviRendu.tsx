@@ -15,7 +15,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Clapperboard, ExternalLink, Image as IconeImage, Loader2, Orbit } from 'lucide-react';
 import { lienVisite, lireCauseEchec, phrasesVuesNonProduites, suivreTravail, urlSigneeRendu, type ResultatFilm, type ResultatImage, type TravailStudio } from '@/lib/studio/travaux';
 // FILM-L5-1 — raccord FILM-WORKER-4K-1 : lien « Télécharger en 4K » signé au clic (interrupteur du site, éteint).
-import { film4kSiteActif, libelleLien4k } from '@/lib/studio/filmSite';
+import { film4kSiteActif, filmLivraisonReelleSiteActif, libelleLien4k } from '@/lib/studio/filmSite';
+// IMAGES-FILM-1 — définition réelle du fichier livré et qualité du rendu (aperçu signalé) : interrupteur du site, éteint.
+import { vueLivraisonFilm } from '@/lib/studio/filmLivraison';
+// IMAGES-FILM-1 — suivi d'un rendu long : état en clair, machine de rendu (signal de vie), relance (interrupteur, éteint).
+import { LIBELLES_ETAT_SUIVI, NOTE_PAS_DE_COURRIEL, suiviRenduLongSiteActif, vueSuiviLong } from '@/lib/studio/suiviRenduLong';
+import { lireSignalMachine } from '@/lib/studio/signalMachine';
+import type { SignalMachine } from '@/lib/studio/etatMachineRendu';
 import { useOuvrir4k } from '../agent/film/useOuvrir4k';
 // VIS-57 — vraie barre de progression (étape, %, temps restant estimé).
 import { BarreProgressionRendu } from './BarreProgressionRendu';
@@ -39,6 +45,8 @@ type Liens =
 
 /** Rafraîchissement de l'horloge (durées d'attente, signal « machine éteinte »). */
 const HORLOGE_MS = 10_000;
+/** IMAGES-FILM-1 — relecture du signal de vie de la machine de rendu pendant un rendu suivi. */
+const SIGNAL_MACHINE_MS = 30_000;
 
 export function CarteSuiviRendu({ indice, onSend }: { indice: IndiceSuivi; onSend?: (texte: string) => void }) {
   const [travail, setTravail] = useState<TravailStudio | null>(null);
@@ -73,6 +81,23 @@ export function CarteSuiviRendu({ indice, onSend }: { indice: IndiceSuivi; onSen
     const h = window.setInterval(() => setMaintenant(Date.now()), HORLOGE_MS);
     return () => window.clearInterval(h);
   }, [vue.actif]);
+
+  // IMAGES-FILM-1 — suivi long (interrupteur éteint : aucune lecture de plus, aucun affichage de plus).
+  const suiviLongActif = suiviRenduLongSiteActif();
+  const [signal, setSignal] = useState<SignalMachine | null>(null);
+  const [messageEnvoye, setMessageEnvoye] = useState<string | null>(null);
+  const suivreMachine = suiviLongActif && vue.actif && vue.etat !== 'chargement';
+  useEffect(() => {
+    if (!suivreMachine) return;
+    let vivant = true;
+    const lire = () => { void lireSignalMachine().then((x) => { if (vivant) setSignal(x); }); };
+    lire();
+    const h = window.setInterval(lire, SIGNAL_MACHINE_MS);
+    return () => { vivant = false; window.clearInterval(h); };
+  }, [suivreMachine]);
+  const suiviLong = useMemo(() => (suiviLongActif && travail
+    ? vueSuiviLong({ travail, positionFile: indice.origine === 'etat' ? indice.positionFile : null, signal, maintenant }) : null),
+  [suiviLongActif, travail, indice, signal, maintenant]);
 
   const fichiers = useMemo(() => fichiersResultat(travail), [travail]);
   useEffect(() => {
@@ -115,20 +140,35 @@ export function CarteSuiviRendu({ indice, onSend }: { indice: IndiceSuivi; onSen
   // FILM-L5-1 : 4K du film (résultat lu par travauxLogique seulement interrupteur allumé) ; le lecteur reste sur le 1080p.
   const film4k = film4kSiteActif() && travail?.type === 'film' ? (travail.resultat as ResultatFilm | null) : null;
   const { etat4k, ouvrir4k } = useOuvrir4k(film4k?.video_4k_path ?? null);
+  // IMAGES-FILM-1 : ce qui est réellement livré (lu dans le résultat du worker ; `livraison` absent interrupteur éteint).
+  const resultatFilm = travail?.type === 'film' && travail.statut === 'termine' ? (travail.resultat as ResultatFilm | null) : null;
+  const livraisonFilm = filmLivraisonReelleSiteActif() && resultatFilm?.livraison
+    ? vueLivraisonFilm({ livraison: resultatFilm.livraison, options: travail?.options, copie4k: !!resultatFilm.video_4k_path }) : null;
   const Icone = travail?.type === 'film' || indice.type === 'film' ? Clapperboard : travail?.type === 'visite360' || indice.type === 'visite360' ? Orbit : IconeImage;
 
   return (
     <section className={`mz-suivi-rendu is-${vue.etat}`} aria-label={`Suivi du rendu : ${vue.titre}`}>
       <header className="mz-suivi-rendu__tete">
         <Icone size={16} aria-hidden="true" />
-        <strong>{vue.titre}</strong>
+        <strong>{livraisonFilm?.titre ?? vue.titre}</strong>
         <span className="mz-suivi-rendu__pastille">{vue.actif && vue.etat !== 'chargement' && <Loader2 size={12} className="mz-suivi-rendu__tourne" aria-hidden="true" />}{vue.pastille}</span>
       </header>
 
       {(vue.etat === 'en_attente' || vue.etat === 'en_cours') && <BarreProgressionRendu travail={travail} maintenant={maintenant} />}
 
       <p className="mz-suivi-rendu__phrase" role="status" aria-live="polite">{vue.phrase}</p>
-      {vue.alerte && <p className="mz-suivi-rendu__alerte">{vue.alerte}</p>}
+      {/* IMAGES-FILM-1 : l'état CERTAIN de la machine (signal de vie) remplace le « peut-être éteinte » déduit. */}
+      {vue.alerte && !(suiviLong?.machine && suiviLong.machineCertaine) && <p className="mz-suivi-rendu__alerte">{vue.alerte}</p>}
+      {suiviLong && vue.etat !== 'chargement' && vue.etat !== 'introuvable' && <div className="mz-suivi-rendu__long" role="status">
+        <p className="mz-suivi-rendu__detail"><strong>État : {LIBELLES_ETAT_SUIVI[suiviLong.etat]}.</strong>{suiviLong.duree ? ` ${suiviLong.duree}` : ''}</p>
+        {suiviLong.machine && <p className={suiviLong.machineCertaine ? 'mz-suivi-rendu__alerte' : 'mz-suivi-rendu__detail'}>{suiviLong.machine}</p>}
+        {onSend && suiviLong.actions.length > 0 && <div className="mz-suivi-rendu__actions">
+          {suiviLong.actions.map((a) => <button key={a.code} type="button" className="mz-suivi-rendu__bouton is-leger" disabled={messageEnvoye !== null}
+            onClick={() => { setMessageEnvoye(a.message); onSend(a.message); }}>{a.libelle}</button>)}
+        </div>}
+        {onSend && suiviLong.actions.length > 0 && <p className="mz-suivi-rendu__detail">{messageEnvoye ? 'Demande envoyée à Mimmo : sa réponse arrive dans la conversation.' : suiviLong.noteActions}</p>}
+        {vue.actif && <p className="mz-suivi-rendu__detail">{NOTE_PAS_DE_COURRIEL}</p>}
+      </div>}
       {vue.details.map(d => <p key={d} className="mz-suivi-rendu__detail">{d}</p>)}
       {vue.actif && vue.etat !== 'chargement' && <p className="mz-suivi-rendu__detail">Le résultat s’affichera ici dès qu’il sera prêt ; vous pouvez continuer à échanger avec Mimmo.</p>}
 
@@ -164,6 +204,12 @@ export function CarteSuiviRendu({ indice, onSend }: { indice: IndiceSuivi; onSen
           <ExternalLink size={13} aria-hidden="true" /> {etat4k === 'signature' ? 'Préparation du lien 4K…' : libelleLien4k(film4k.video_4k_taille_mo)}
         </button>}
         {etat4k === 'erreur' && <p className="mz-suivi-rendu__alerte" role="alert">Le fichier 4K n’est pas encore accessible. Réessayez dans un instant.</p>}
+        {livraisonFilm && <>
+          {livraisonFilm.alerte && <p className="mz-suivi-rendu__alerte" role="alert">{livraisonFilm.alerte}</p>}
+          {livraisonFilm.note && <p className="mz-suivi-rendu__detail">{livraisonFilm.note}</p>}
+          <p className="mz-suivi-rendu__detail">{livraisonFilm.definition}</p>
+          {livraisonFilm.ecart && <p className="mz-suivi-rendu__detail">{livraisonFilm.ecart}</p>}
+        </>}
       </div>}
       {vue.etat === 'termine' && liens?.genre === 'visite' && <a className="mz-suivi-rendu__bouton" href={liens.url} target="_blank" rel="noopener noreferrer">
         <ExternalLink size={14} aria-hidden="true" /> Ouvrir la visite 360°

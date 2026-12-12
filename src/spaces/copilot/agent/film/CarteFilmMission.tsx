@@ -6,9 +6,14 @@
 // toutes les 60 s. Interrupteur du site : MISSION_FILM_SITE_ACTIF (filmSite.ts), vérifié par l'appelant.
 // =============================================================================
 import { useEffect, useMemo, useState } from 'react';
-import { urlSigneeRendu } from '@/lib/studio/travaux';
+import { lireTravailParId, urlSigneeRendu, type ResultatFilm } from '@/lib/studio/travaux';
+// IMAGES-FILM-1 — définition réelle du fichier livré (relue dans le travail du worker) et machine de rendu pendant l'attente.
+import { filmLivraisonReelleSiteActif } from '@/lib/studio/filmSite';
+import { vueLivraisonFilm, type VueLivraisonFilm } from '@/lib/studio/filmLivraison';
+import { ligneMachineMission, suiviRenduLongSiteActif } from '@/lib/studio/suiviRenduLong';
+import { lireSignalMachine } from '@/lib/studio/signalMachine';
 import { lireFilmMission, type DonneesFilmMission } from './filmMissionApi';
-import { vueFilmMission } from './filmMissionLogique';
+import { travailDuFilmLivre, vueFilmMission } from './filmMissionLogique';
 import { SectionFilmMission, type LiensFilmMission } from './VueFilmMission';
 import { useOuvrir4k } from './useOuvrir4k';
 
@@ -50,6 +55,32 @@ export function CarteFilmMission({ missionId, version }: { missionId: string; ve
 
   const { etat4k, ouvrir4k } = useOuvrir4k(vue.etat === 'livre' ? vue.video4k : null);
 
+  // IMAGES-FILM-1 — film livré : définition réelle et qualité du rendu, relues dans le résultat du travail du worker
+  // (RLS propriétaire). Interrupteur éteint, travail illisible ou résultat sans `livraison` : rien de plus n'est affiché.
+  const travailId = filmLivraisonReelleSiteActif() && vue.etat === 'livre' ? travailDuFilmLivre(donnees?.suivi ?? null) : null;
+  const copie4k = vue.etat === 'livre' && vue.video4k !== null;
+  const [livraison, setLivraison] = useState<{ travailId: string; vue: VueLivraisonFilm } | null>(null);
+  useEffect(() => {
+    if (!travailId) return;
+    let vivant = true;
+    lireTravailParId(travailId).then((t) => {
+      const l = t?.type === 'film' ? (t.resultat as ResultatFilm | null)?.livraison : undefined;
+      if (vivant && l) setLivraison({ travailId, vue: vueLivraisonFilm({ livraison: l, options: t?.options, copie4k }) });
+    }).catch(() => { /* rien de plus n'est affiché */ });
+    return () => { vivant = false; };
+  }, [travailId, copie4k]);
+
+  // IMAGES-FILM-1 — attente : machine de rendu hors ligne ou indisponible, dite seulement si le signal de vie l'établit.
+  const suivreMachine = suiviRenduLongSiteActif() && vue.etat === 'attente';
+  const [machine, setMachine] = useState<string | null>(null);
+  useEffect(() => {
+    if (!suivreMachine) return;
+    let vivant = true;
+    lireSignalMachine().then((s) => { if (vivant) setMachine(ligneMachineMission(s, Date.now(), 'film')); });
+    return () => { vivant = false; };
+  }, [suivreMachine, tic]);
+
   return <SectionFilmMission vue={vue} liens={liens} erreurLiens={erreurLiens}
+    livraison={travailId && livraison?.travailId === travailId ? livraison.vue : null} machine={suivreMachine ? machine : null}
     surErreurVideo={() => setSignature((n) => (n < 1 ? n + 1 : n))} surTelecharger4k={ouvrir4k} etat4k={etat4k} />;
 }

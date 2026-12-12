@@ -7,6 +7,8 @@
 import { Clapperboard, Download, ExternalLink } from 'lucide-react';
 import { libelleLien4k } from '../../../../lib/studio/filmSite';
 import { dureeLisible, titreFilmMission, type VueFilmMission } from './filmMissionLogique';
+// IMAGES-FILM-1 — définition réelle du fichier et qualité du rendu (interrupteur du site, éteint : `livraison` absente).
+import type { VueLivraisonFilm } from '../../../../lib/studio/filmLivraison';
 
 export interface LiensFilmMission {
   readonly video: string;
@@ -22,6 +24,10 @@ export function SectionFilmMission(p: {
   /** Lien 4K signé au clic. */
   surTelecharger4k?: () => void;
   etat4k?: 'pret' | 'signature' | 'erreur';
+  /** IMAGES-FILM-1 — ce qui est réellement livré (relu dans le résultat du worker) ; absent : affichage d'avant. */
+  livraison?: VueLivraisonFilm | null;
+  /** IMAGES-FILM-1 — état de la machine de rendu pendant l'attente (signal de vie) ; absent : affichage d'avant. */
+  machine?: string | null;
 }) {
   const v = p.vue;
   if (v.etat === 'absent') return null;
@@ -32,6 +38,7 @@ export function SectionFilmMission(p: {
       {v.etat === 'attente' && <>
         <p className="mzag-info" role="status" style={{ margin: '4px 0' }}>{v.phrase}</p>
         {v.detail && <p className="mzag-petit" style={{ margin: 0 }}>{v.detail}{v.progression !== null ? ` (${v.progression} %)` : ''}</p>}
+        {p.machine && <p className="mzag-petit" style={{ margin: '4px 0 0' }}>{p.machine}</p>}
       </>}
 
       {v.etat === 'livre' && <>
@@ -50,7 +57,12 @@ export function SectionFilmMission(p: {
         </div>
         {p.etat4k === 'erreur' && <p className="mzag-alerte" role="alert">Le fichier 4K n’est pas encore accessible. Réessayez dans un instant.</p>}
         {p.erreurLiens && <p className="mzag-alerte" role="alert">{p.erreurLiens}</p>}
-        <p className="mzag-petit" style={{ marginBottom: 0 }}>Film final (MP4). Liens valables 1 heure ; ils sont recréés à chaque ouverture du rapport.</p>
+        {p.livraison && <>
+          {p.livraison.alerte && <p className="mzag-alerte" role="alert">{p.livraison.alerte}</p>}
+          <p className="mzag-petit" style={{ margin: '4px 0 0' }}>{p.livraison.definition}</p>
+          {p.livraison.ecart && <p className="mzag-petit" style={{ margin: '4px 0 0' }}>{p.livraison.ecart}</p>}
+        </>}
+        <p className="mzag-petit" style={{ marginBottom: 0 }}>{p.livraison && !p.livraison.final ? 'Fichier MP4.' : 'Film final (MP4).'} Liens valables 1 heure ; ils sont recréés à chaque ouverture du rapport.</p>
       </>}
 
       {v.etat === 'livre_sans_lien' && <p className="mzag-petit">Le film est livré, mais son lien n’est pas lisible ici : il est affiché dans la conversation de la mission.</p>}

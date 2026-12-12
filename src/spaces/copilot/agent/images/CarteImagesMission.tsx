@@ -8,7 +8,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { urlSigneeRendu } from '@/lib/studio/travaux';
 import { lireImagesMission, type DonneesImagesMission } from './imagesMissionApi';
-import { vueImagesMission } from './imagesMissionLogique';
+import { bilanImagesMission, vueImagesMission } from './imagesMissionLogique';
+// IMAGES-FILM-1 — rapprochement commande / règlement / livraison, et machine de rendu pendant l'attente (interrupteurs éteints).
+import { imagesBilanSiteActif } from '@/lib/studio/imagesSite';
+import { ligneMachineMission, suiviRenduLongSiteActif } from '@/lib/studio/suiviRenduLong';
+import { lireSignalMachine } from '@/lib/studio/signalMachine';
 import { SectionImagesMission } from './VueImagesMission';
 
 const RELECTURE_ATTENTE_MS = 60_000;
@@ -45,5 +49,17 @@ export function CarteImagesMission({ missionId, version }: { missionId: string; 
   const liens = cle && signes?.cle === cle ? signes.liens : null;
   const erreurLiens = cle && signes?.cle === cle ? signes.erreur : null;
 
-  return <SectionImagesMission vue={vue} liens={liens} erreurLiens={erreurLiens} />;
+  // IMAGES-FILM-1 — bilan de la commande (interrupteur éteint : null, affichage d'avant).
+  const bilan = useMemo(() => (imagesBilanSiteActif() ? bilanImagesMission(donnees?.ligne ?? null, donnees?.suivi ?? null) : null), [donnees]);
+  // IMAGES-FILM-1 — attente : machine de rendu hors ligne ou indisponible, dite seulement si le signal de vie l'établit.
+  const suivreMachine = suiviRenduLongSiteActif() && vue.etat === 'attente';
+  const [machine, setMachine] = useState<string | null>(null);
+  useEffect(() => {
+    if (!suivreMachine) return;
+    let vivant = true;
+    lireSignalMachine().then((s) => { if (vivant) setMachine(ligneMachineMission(s, Date.now(), 'image')); });
+    return () => { vivant = false; };
+  }, [suivreMachine, tic]);
+
+  return <SectionImagesMission vue={vue} liens={liens} erreurLiens={erreurLiens} bilan={bilan} machine={suivreMachine ? machine : null} />;
 }

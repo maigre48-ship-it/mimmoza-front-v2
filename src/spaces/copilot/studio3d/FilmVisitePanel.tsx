@@ -66,6 +66,9 @@ import { LIBELLE_BOUTON_REVUE, mediasDuPanneau, type MediaAffichePanneau } from 
 // IMAGES-2 — « Commander en 4K » depuis un aperçu d'image terminé : devis en jetons, réservation, suivi, livraison légendée.
 import { CarteCommandeImage } from './CarteCommandeImage';
 import { commandeImage, lireSoldeJetons } from '@/lib/studio/commandeImage';
+// IMAGES-FILM-1 — commande d'images en cours retrouvée sur le compte (interrupteur du site, éteint par défaut).
+import { retrouverCommandeImage } from '@/lib/studio/commandeImage';
+import { repriseCommandeImageSiteActif } from '@/lib/studio/imagesSite';
 import { peutCommanderImage } from '@/lib/studio/commandeImageParcours';
 // SITE-CHAINE-1 : version des plans montrée avant le lancement (et mémorisée pour la création du travail).
 import { LigneVersionPlans } from './LigneVersionPlans';
@@ -625,7 +628,7 @@ export function FilmVisitePanel({ draft, conversationId, assurerValidation, comm
       {commandeSource && <CarteCommandeImage key={commandeSource.id} source={commandeSource} client={commandeImage}
         lireSolde={lireSoldeJetons} conversationId={conversationId} onFermer={() => setCommandeSource(null)}
         stockage={typeof window !== 'undefined' ? window.localStorage : null}
-        suivreTravail={suivreTravail} />}
+        suivreTravail={suivreTravail} retrouverCommande={repriseCommandeImageSiteActif() ? retrouverCommandeImage : undefined} />}
       <HistoriqueRendus travaux={historique} tous={travaux} type={typeParcours} onVoirFilm={t => void voirFilm(t)} onVoirImage={t => void voirImage(t)}
         onCopierLien={id => void copierLien(id)} copie={copie} onValiderApercu={onValiderApercu} apercuValide={apercuValide}
         onRelancer={indispo ? undefined : relancer} relance={relance} onCommanderImage={indispo || !venteOuverte ? undefined : setCommandeSource}

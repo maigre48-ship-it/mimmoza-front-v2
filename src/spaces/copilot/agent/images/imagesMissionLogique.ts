@@ -92,6 +92,52 @@ export function vueImagesMission(ligne: LigneModuleImages | null, suivi: unknown
   };
 }
 
+/**
+ * IMAGES-FILM-1 (12/12/2026) — RAPPROCHEMENT commande / règlement par vue / livraison d'une mission LIVRÉE, dit en clair :
+ * vues commandées, livrées, non livrées ; jetons débités sur le forfait du devis. Tout vient de la ligne M14 et du point
+ * de reprise ; rien n'est recalculé (aucun prix ici). Ce qui ne se rapproche pas est SIGNALÉ, jamais corrigé :
+ *   · vue livrée dont le fichier n'est pas lisible ici (non affichée par `vueImagesMission`) ;
+ *   · débit supérieur au forfait du devis, ou débit entier alors que des vues ne sont pas livrées ;
+ *   · montant débité non indiqué.
+ * null hors livraison lisible. Pur.
+ */
+export interface BilanImagesMission { readonly lignes: readonly string[]; readonly alertes: readonly string[] }
+
+const pluriel = (n: number, mot: string): string => `${n.toLocaleString('fr-FR')} ${mot}${n > 1 ? 's' : ''}`;
+
+export function bilanImagesMission(ligne: LigneModuleImages | null, suivi: unknown): BilanImagesMission | null {
+  if (!ligne || ligne.statut !== 'livre') return null;
+  const s = estObj(suivi) ? suivi : {};
+  const res = estObj(s.resultat) ? s.resultat : {};
+  const d = estObj(res.donnees) && estObj(res.donnees.images) ? res.donnees.images : null;
+  if (!d || !Array.isArray(d.livrees)) return null;
+  const livrees = d.livrees.filter(estObj);
+  const k = livrees.length;
+  const lisibles = livrees.filter((x) => cheminJpeg(x.jpeg_path) !== null).length;
+  const m = Array.isArray(d.non_livrees) ? d.non_livrees.filter(estObj).length : 0;
+  const n = k + m;
+  if (!n) return null;
+  const lignes: string[] = [
+    `${pluriel(n, 'vue')} commandée${n > 1 ? 's' : ''} : ${k} livrée${k > 1 ? 's' : ''} en définition finale${m ? `, ${m} non livrée${m > 1 ? 's' : ''}` : ''}.`,
+  ];
+  const alertes: string[] = [];
+  const { jetons_debites: debit, prix_jetons: forfait } = ligne;
+  if (debit > 0 && forfait > 0) {
+    lignes.push(`Règlement : ${pluriel(debit, 'jeton')} débité${debit > 1 ? 's' : ''} sur les ${pluriel(forfait, 'jeton')} du devis${m && forfait > debit ? ` ; ${pluriel(forfait - debit, 'jeton')} non débité${forfait - debit > 1 ? 's' : ''} pour ${m > 1 ? 'les vues non livrées' : 'la vue non livrée'}` : ''}.`);
+    if (debit > forfait) alertes.push('Le montant débité dépasse le forfait du devis : ce décompte est à vérifier dans votre historique de consommation.');
+    else if (m > 0 && debit === forfait) alertes.push('Des vues ne sont pas livrées alors que le forfait entier apparaît débité : ce décompte est à vérifier dans votre historique de consommation.');
+  } else if (debit > 0) {
+    lignes.push(`Règlement : ${pluriel(debit, 'jeton')} débité${debit > 1 ? 's' : ''}.`);
+  } else {
+    lignes.push('Règlement : montant débité non indiqué ici (voir votre historique de consommation).');
+  }
+  if (lisibles < k) {
+    const x = k - lisibles;
+    alertes.push(`${x} vue${x > 1 ? 's' : ''} livrée${x > 1 ? 's' : ''} dont le fichier n’est pas lisible ici : ${x > 1 ? 'elles sont affichées' : 'elle est affichée'} dans la conversation de la mission.`);
+  }
+  return { lignes, alertes };
+}
+
 export function titreImagesMission(v: VueImagesMission): string {
   if (v.etat === 'livre' || v.etat === 'livre_sans_lien') return 'Images du projet — prêtes';
   if (v.etat === 'rembourse') return 'Images du projet — remboursées';

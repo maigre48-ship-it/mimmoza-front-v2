@@ -4,7 +4,7 @@
 // Les URL signées (1 h) sont préparées par CarteImagesMission.tsx (`urlSigneeRendu`) et passées ici, par chemin.
 // =============================================================================
 import { Images } from 'lucide-react';
-import { titreImagesMission, type VueImagesMission } from './imagesMissionLogique';
+import { titreImagesMission, type BilanImagesMission, type VueImagesMission } from './imagesMissionLogique';
 
 export const LEGENDE_IMAGES = 'Rendu du projet — non contractuel';
 
@@ -13,6 +13,10 @@ export function SectionImagesMission(p: {
   /** URL signées par chemin (absente : en préparation). */
   liens: Readonly<Record<string, string>> | null;
   erreurLiens?: string | null;
+  /** IMAGES-FILM-1 — rapprochement commande / règlement / livraison ; absent : affichage d'avant. */
+  bilan?: BilanImagesMission | null;
+  /** IMAGES-FILM-1 — état de la machine de rendu pendant l'attente (signal de vie) ; absent : affichage d'avant. */
+  machine?: string | null;
 }) {
   const v = p.vue;
   if (v.etat === 'absent') return null;
@@ -23,6 +27,7 @@ export function SectionImagesMission(p: {
       {v.etat === 'attente' && <>
         <p className="mzag-info" role="status" style={{ margin: '4px 0' }}>{v.phrase}</p>
         {v.detail && <p className="mzag-petit" style={{ margin: 0 }}>{v.detail}{v.progression !== null ? ` (${v.progression} %)` : ''}</p>}
+        {p.machine && <p className="mzag-petit" style={{ margin: '4px 0 0' }}>{p.machine}</p>}
       </>}
 
       {v.etat === 'livre' && <>
@@ -44,6 +49,10 @@ export function SectionImagesMission(p: {
         {v.nonLivrees.length > 0 && <div className="mzag-alerte" role="note">
           <p style={{ margin: '4px 0' }}>Vues non livrées, remboursées{v.jetonsRendus > 0 ? ` (${v.jetonsRendus.toLocaleString('fr-FR')} jetons non débités)` : ''} :</p>
           <ul style={{ margin: 0 }}>{v.nonLivrees.map((n) => <li key={n.libelle}>{n.libelle} : {n.raison}</li>)}</ul>
+        </div>}
+        {p.bilan && <div className="mzag-petit" role="note" aria-label="Commande et règlement">
+          {p.bilan.lignes.map((l) => <p key={l} style={{ margin: '4px 0 0' }}>{l}</p>)}
+          {p.bilan.alertes.map((l) => <p key={l} className="mzag-alerte" style={{ margin: '4px 0 0' }}>{l}</p>)}
         </div>}
         {p.erreurLiens && <p className="mzag-alerte" role="alert">{p.erreurLiens}</p>}
         <p className="mzag-petit" style={{ marginBottom: 0 }}>Images de synthèse en définition finale, calculées à partir de la maquette 3D (ce ne sont pas des photographies). Liens valables 1 heure ; ils sont recréés à chaque ouverture du rapport.</p>

@@ -33,6 +33,8 @@ import {
 } from '../../../lib/studio/commandeImageParcours.ts';
 // MAQUETTE-EXPORT (11/12/2026) — défaut du 10/12 : le suivi lit l'état RÉEL du travail studio_jobs de la commande.
 import { phraseSuiviTravail, type EtatTravailLu, type SuivreTravail } from '../../../lib/studio/suiviTravailRendu.ts';
+// IMAGES-FILM-1 (12/12/2026) — commande en cours retrouvée sur le compte quand le navigateur n'en a plus la mémoire.
+import { NOTE_COMMANDE_RETROUVEE } from '../../../lib/studio/commandeImageReprise.ts';
 
 export interface ProprietesCarteCommandeImage {
   /** Aperçu d'image terminé dont la maquette 3D sera reprise. */
@@ -50,13 +52,18 @@ export interface ProprietesCarteCommandeImage {
    * Absent : seul le texte du serveur est affiché (comportement d'avant).
    */
   suivreTravail?: SuivreTravail;
+  /**
+   * IMAGES-FILM-1 — commande EN COURS de cet aperçu retrouvée sur le compte (identifiant, ou null), appelée seulement
+   * quand le stockage du navigateur n'en garde aucune. Absent : comportement d'avant (mémoire du navigateur seule).
+   */
+  retrouverCommande?: (sourceId: string) => Promise<string | null>;
   /** Tests et reprise : état de départ (devis affiché ou commande suivie). */
   initial?: { devis?: DevisAffiche | null; solde?: number | null; etat?: EtatCommande | null; capacites?: CapacitesCommande | null; vente?: EtatVenteImages | null };
 }
 
 type Occupation = 'devis' | 'confirmer' | 'annuler' | 'suivre' | null;
 
-export function CarteCommandeImage({ source, client, lireSolde, conversationId, onFermer, stockage = null, delaiSuiviMs = DELAI_SUIVI_MS, initial, suivreTravail }: ProprietesCarteCommandeImage) {
+export function CarteCommandeImage({ source, client, lireSolde, conversationId, onFermer, stockage = null, delaiSuiviMs = DELAI_SUIVI_MS, initial, suivreTravail, retrouverCommande }: ProprietesCarteCommandeImage) {
   // INTEGRATION-8 : capacités de l'exécutant actif (null : aucune restriction connue, comportement d'avant).
   const [capacites, setCapacites] = useState<CapacitesCommande | null>(initial?.capacites ?? initial?.devis?.capacites ?? null);
   const proposees = vuesProposees(source, capacites);
@@ -69,7 +76,9 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
   // IMAGES-4 : null = inconnu (formulaire d'avant ; le serveur tranche) ; ouverte: false = « Bientôt disponible ».
   const [vente, setVente] = useState<EtatVenteImages | null>(initial?.vente ?? null);
   // Réouverture d'une commande mémorisée : « suivre » dès le premier rendu (au lieu d'un setState dans l'effet).
-  const [occupe, setOccupe] = useState<Occupation>(() => (!initial?.etat && commandeMemorisee(stockage, source.id) ? 'suivre' : null));
+  // IMAGES-FILM-1 : idem pendant la recherche d'une commande en cours sur le compte (aucun devis proposé entre-temps).
+  const [occupe, setOccupe] = useState<Occupation>(() => (!initial?.etat && (commandeMemorisee(stockage, source.id) || retrouverCommande) ? 'suivre' : null));
+  const [retrouvee, setRetrouvee] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [annulationDemandee, setAnnulationDemandee] = useState(false);
   const monte = useRef(true);
@@ -109,6 +118,7 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
 
   const nouvelleCommande = () => {
     oublierCommande(stockage, source.id);
+    setRetrouvee(false);
     setEtat(null); setDevis(null); setAccord(false); setErreur(null); setAnnulationDemandee(false);
   };
 
@@ -116,15 +126,27 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
   useEffect(() => {
     if (initial?.etat) return;
     const id = commandeMemorisee(stockage, source.id);
-    if (!id) return; // « suivre » : état de départ de `occupe` (même condition)
-    void client.suivre(id).then((r) => {
+    const suivreCommande = (commandeId: string) => client.suivre(commandeId).then((r) => {
       if (!monte.current) return;
       setOccupe(null);
       if (r.ok) appliquerEtat(r.valeur);
       else if (r.code === 'commande_introuvable') oublierCommande(stockage, source.id);
       else setErreur(r.message);
     });
-  }, [client, stockage, source.id, initial?.etat, appliquerEtat]);
+    if (!id) {
+      // IMAGES-FILM-1 : pas de mémoire dans ce navigateur → commande en cours cherchée sur le compte (si le site la fournit).
+      if (!retrouverCommande) return; // « suivre » : état de départ de `occupe` (même condition)
+      void retrouverCommande(source.id).catch(() => null).then((trouvee) => {
+        if (!monte.current) return;
+        if (!trouvee) { setOccupe(null); return; }
+        memoriserCommande(stockage, source.id, trouvee);
+        setRetrouvee(true);
+        return suivreCommande(trouvee);
+      });
+      return;
+    }
+    void suivreCommande(id);
+  }, [client, stockage, source.id, initial?.etat, appliquerEtat, retrouverCommande]);
 
   // Suivi automatique tant que la commande n'est pas finie.
   useEffect(() => {
@@ -256,6 +278,8 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
         </button>
       </div>}
     </>}
+
+    {retrouvee && etat && <p className="mzia-commande__note" role="status">{NOTE_COMMANDE_RETROUVEE}</p>}
 
     {/* ── 4. Suivi ── */}
     {etat && !etat.final && <div className="mzia-commande__suivi" role="status">

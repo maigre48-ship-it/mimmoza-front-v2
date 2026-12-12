@@ -3,6 +3,7 @@
 import { supabase } from '@/lib/supabaseClient';
 import { clientCommandeImage, FONCTION_COMMANDE_IMAGE } from './commandeImageLogique';
 
+import { commandeAReprendre, STATUTS_COMMANDE_EN_COURS } from './commandeImageReprise';
 export * from './commandeImageLogique';
 
 /** Le corps JSON d'une réponse d'erreur (402, 409…) est relu : il porte le message à afficher. */
@@ -29,6 +30,21 @@ export async function lireSoldeJetons(): Promise<number | null> {
     if (error || !data) return null;
     const n = (data as { current_credits: unknown }).current_credits;
     return typeof n === 'number' && Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * IMAGES-FILM-1 — commande d'images EN COURS de cet aperçu, retrouvée sur le compte (table `rendu_commandes`, lecture
+ * du propriétaire par RLS) quand le navigateur n'en a plus la mémoire. null : aucune, ou lecture impossible (la carte
+ * garde alors son comportement d'avant). Aucune écriture.
+ */
+export async function retrouverCommandeImage(sourceId: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.from('rendu_commandes').select('id, source_travail_id, statut, cree_le')
+      .eq('source_travail_id', sourceId).in('statut', [...STATUTS_COMMANDE_EN_COURS]).order('cree_le', { ascending: false }).limit(5);
+    return error ? null : commandeAReprendre(data, sourceId);
   } catch {
     return null;
   }
