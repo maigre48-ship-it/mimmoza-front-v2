@@ -53,6 +53,9 @@ import { useCopilotStore } from './store/copilotStore';
 import { useBrouillonConserve, useNoterConversation } from './hooks/useRepriseSession';
 import { CLE_ACCUEIL } from './store/repriseSession';
 import { BandeauRepriseSession } from './accueil/BandeauRepriseSession';
+// MULTI-PARCELLES-1 : mission sur plusieurs parcelles (unité foncière) — VITE_MISSION_MULTI_PARCELLES, éteint par défaut.
+import { SaisieMultiParcelles } from './accueil/SaisieMultiParcelles';
+import { multiParcellesFrontActif } from './accueil/multiParcellesLogique';
 import { PreparationStudio3D } from './studio3d/PreparationStudio3D';
 import { draftBrief, is3DPreparationRequest, latestJarvisDraft, studioCommand, studioComposition, studioSegmentedVolume, type JarvisDraft, type JarvisStudioBuilding, type JarvisSegment } from './studio3d/jarvisDraft';
 import { listJarvisTransferFiles, retainJarvisFiles, type JarvisStoredFile } from './studio3d/jarvisFiles';
@@ -235,6 +238,9 @@ const TRUST = [
 ];
 
 const SIDEBAR_KEY = 'mzia.sidebar.collapsed';
+
+/** MULTI-PARCELLES-1 : interrupteur du site lu une fois (éteint par défaut : rien n'est rendu). */
+const MULTI_PARCELLES_ACTIF = multiParcellesFrontActif(import.meta.env as unknown as Record<string, unknown>);
 
 export default function MimmozIAPage() {
   const copilot = useCopilot() as unknown as LooseCopilotApi;
@@ -1180,6 +1186,8 @@ export default function MimmozIAPage() {
           <AlertesAccueil />
 
           <BandeauRepriseSession />
+
+          {MULTI_PARCELLES_ACTIF && <SaisieMultiParcelles onPreparer={preRemplirDepuisAccueil} />}
 
           <div className="mzia-home-actions-heading">OU COMMENCEZ PAR UNE ANALYSE</div>
           <AccueilCartes

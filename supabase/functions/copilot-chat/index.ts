@@ -9980,6 +9980,8 @@ function sourcesUrbanisme(input: Record<string, unknown>, ctx: MimmozaContext) {
       return { lat: loc.pt.lat, lon: loc.pt.lon, idu };
     },
     zonage: () => toolZonagePlu(input, ctx),
+    // MULTI-PARCELLES-1 : zone au centre d'une autre parcelle de l'unité (appelée seulement si COPILOT_MISSION_MULTI_PARCELLES=actif).
+    zonageAuPoint: (lat: number, lon: number, idu: string) => toolZonagePlu({ lat, lng: lon, cadastral_ref: idu }, ctx),
     prescriptions: () => toolPrescriptionsUrbanisme(input, ctx),
     reglement: (lat: number, lon: number, zone: string | null) => lireReglementGpuBrut(lat, lon, zone, LECTURE_REGLEMENT_CHAT_MS),
     servitudes: () => toolServitudes(input, ctx),
