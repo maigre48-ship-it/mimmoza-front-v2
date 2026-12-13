@@ -377,7 +377,7 @@ function m06(plafondSaisi = false, chiffres = false): Executeur {
       // CHAT-RENDU-1 : la note de hauteur s'écrit AVANT le tableau. Placée entre l'en-tête et les lignes, elle coupait le
       // tableau Markdown en deux : les lignes sortaient en texte brut, avec leurs barres verticales.
       saisi
-        ? `\n> **Hauteur ${MENTION_SAISI}** : ${saisi.lu}. Le règlement lu ne donne pas de hauteur maximale : à vérifier au PLU (article sur la hauteur des constructions).`
+        ? `\n> **Hauteur saisie par l’utilisateur** : ${saisi.lu}. Le règlement lu ne donne pas de hauteur maximale : à vérifier au PLU (article sur la hauteur des constructions).`
         : lue ? `\n> **Hauteur ${MENTION_LU}** : ${lue.lu}. Valeur lue, indicative : à vérifier par un professionnel.` : '',
       '\n| Indicateur | Valeur | Formule |\n|---|---|---|',
       saisi
@@ -397,8 +397,8 @@ function m06(plafondSaisi = false, chiffres = false): Executeur {
     const blocControle = controle ? blocControleGabarit((c.livres.get('M03')?.blocs ?? []).find((b) => b.type === 'contraintes_reglementaires'), controle, 'programme M06') : null;
     return {
       blocs: [...(blocControle ? [blocControle] : []), texte(md, bati ? `Terrain déjà construit : plafond théorique (${m2(p.sdp_m2)} de SDP sur terrain nu), pas un projet.`
-        : plafond ? `Plafond théorique d’emprise × niveaux (hauteur ${MENTION_SAISI}) : ${m2(p.sdp_m2)} de SDP, au plus ${p.logements} logements — pas un programme.`
-        : `Programme théorique : ${m2(p.sdp_m2)} de SDP, ${p.logements} logements${saisi ? ` (hauteur ${MENTION_SAISI})` : ''}.`)],
+        : plafond ? `Plafond théorique d’emprise × niveaux (hauteur saisie par l’utilisateur) : ${m2(p.sdp_m2)} de SDP, au plus ${p.logements} logements — pas un programme.`
+        : `Programme théorique : ${m2(p.sdp_m2)} de SDP, ${p.logements} logements${saisi ? ` (hauteur saisie par l’utilisateur)` : ''}.`)],
       artefacts: [`programme:${f.idu}:${Math.round(p.sdp_m2)}`],
       donnees: {
         sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, ...(bati ? { terrain_bati: true, plafond_theorique: true } : {}),
@@ -470,7 +470,7 @@ function m13(): Executeur {
             // PARCOURS-MISSION-1 (PC-B, D-1) : repère présenté comme tel, jamais comme un prix observé autour du terrain.
             ? `Prix de vente : ${retenu.libelle ?? 'moyenne départementale ECLN'}, ${String(Math.round(prix))} €/m² TTC hors parking (${retenu.perimetre}, appartements neufs réservés, SDES) — aucune vente de neuf exploitable autour du terrain ; converti en HT par le moteur ; remplacez-le par votre prix au configurateur.`
             : `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB${retenu && retenu.perimetre !== '2 km, 24 mois' ? ` (périmètre élargi : ${retenu.perimetre})` : ''}, tenu pour TTC ([H]) et converti en HT par le moteur.`,
-        ...(obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? [`Programme calculé avec une hauteur ${MENTION_SAISI} (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x)) : le PLU lu n’en donne pas.`] : []),
+        ...(obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? [`Programme calculé avec une hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x)) : le PLU lu n’en donne pas.`] : []),
         // MISSION-M06-1 : jamais présent interrupteur éteint.
         ...(obj(c.livres.get('M06')?.donnees).regles_declarees === true ? [`Programme calculé avec une hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et une emprise ${MENTION_DECLARE} : aucune règle chiffrée lue par Mimmoza (M03 à compléter).`] : []),
         ...(obj(c.livres.get('M06')?.donnees).programme_confirme === true

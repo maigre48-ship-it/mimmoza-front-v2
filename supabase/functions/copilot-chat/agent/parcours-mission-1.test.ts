@@ -272,8 +272,8 @@ test('PC-C : mission sans hauteur → ATTENTE (M06, M13, M17, M18 non démarrés
   assert.equal(r2.donneesLivrees?.M06?.sdp_m2, Math.round(emprise * 4));
   assert.equal(r2.donneesLivrees?.M06?.hauteur_saisie, true);
   const texte = JSON.stringify(r2.emissions);
-  assert.match(texte, /Hauteur saisi par l’utilisateur\*\* : R\+3, soit 4 niveau/);
-  assert.match(texte, /Programme calculé avec une hauteur saisi par l’utilisateur/);
+  assert.match(texte, /Hauteur saisie par l’utilisateur\*\* : R\+3, soit 4 niveau/);
+  assert.match(texte, /Programme calculé avec une hauteur saisie par l’utilisateur/);
 });
 
 test('PC-C : réponse dans le chat ou sur la carte reconnue seulement si la mission attend la hauteur ; consigne du tour adaptée', async () => {
