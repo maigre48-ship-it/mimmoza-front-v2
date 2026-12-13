@@ -75,6 +75,13 @@
 .mzdoc-points li { margin: 5px 0; padding-left: 4px; }
 .mzdoc-liste { margin: 4px 0 0 20px; padding: 0; }
 .mzdoc-liste li { margin: 4px 0; }
+/* FINITIONS-AFFICHAGE-1 (décision n° 54) : points et engagements de l'ordre de mission — puces et numéros rétablis
+   (la remise à zéro du site les retirait). */
+ol.mzdoc-points { list-style: decimal outside; }
+ul.mzdoc-points { list-style: disc outside; }
+ul.mzdoc-liste { list-style: disc outside; }
+ol.mzdoc-liste { list-style: decimal outside; }
+.mzdoc-points > li, .mzdoc-liste > li { display: list-item; }
 
 /* ── Tableau de conditions (ordre de mission) ─────────────────────────── */
 .mzdoc-tableau { width: 100%; border-collapse: collapse; font-size: 14px; }

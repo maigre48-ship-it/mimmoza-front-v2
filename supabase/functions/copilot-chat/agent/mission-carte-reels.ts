@@ -97,6 +97,8 @@ const nb = (v: unknown): number | null => (typeof v === 'number' && Number.isFin
 const tx = (v: unknown, max = 200): string | null => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, max) : null);
 const RE_IDU = /^(?:2[AB]\d{3}|\d{5})\d{3}[0-9A-Z]{2}\d{4}$/; // même forme que pointVerifie (index.ts)
 const m2 = (n: number) => `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} m²`;
+/** Décision n° 18 : espace des milliers dans les surfaces écrites par la synthèse (« 4662 m² » → « 4 662 m² ») ; nombres entiers seulement, rien d'autre ne change. */
+export const milliersM2 = (t: string) => t.replace(/(?<![\d.,])\d{4,}(?= m²)/g, (n) => n.replace(/\B(?=(\d{3})+(?!\d))/g, ' '));
 const texte = (markdown: string, resume: string): Bloc => ({ type: 'texte', markdown: markdown.slice(0, 19_000), resume: resume.slice(0, 280) });
 const echec = (s: SortieOutilChat, defaut: string) => tx(s.message, 400) ?? defaut;
 
@@ -388,7 +390,7 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false, fiche = 
       `### ${TEXTE_M03_A_COMPLETER}`,
       `**${TEXTE_M03_A_COMPLETER}.** La synthèse ci-dessus est produite, mais Mimmoza n’y a lu aucune règle chiffrée (hauteur, emprise, reculs) : ${vide.motif}.`,
       vide.graphiques.length ? `\nValeur(s) lue(s) au document graphique, non reprises dans un calcul : ${vide.graphiques.join(' ; ')}.` : '',
-      `\nAucune hauteur ni emprise n’est supposée. Le programme (M06) vous demandera la hauteur (ou le nombre de niveaux) et l’emprise maximale lues dans votre règlement ; vos valeurs seront marquées « ${MENTION_DECLARE} ».`,
+      `\nAucune hauteur ni emprise n’est supposée. Le module « Programme et faisabilité » vous demandera la hauteur (ou le nombre de niveaux) et l’emprise maximale lues dans votre règlement ; vos valeurs seront marquées « ${MENTION_DECLARE} ».`,
     ].filter(Boolean).join('\n'), `${TEXTE_M03_A_COMPLETER} (${vide.motif.slice(0, 120)}).`)] : [];
     // FAISA-URBA-1 (U8) — fiche de relecture pour un professionnel (interrupteur COPILOT_URBA_FICHE_RELECTURE, éteint : absente).
     const relecture = fiche ? ficheRelecture(d) : null;
@@ -525,7 +527,7 @@ function m06Declare(c: ContexteExecution, f: Foncier, u: Record<string, unknown>
   const md = [
     `### Programme et faisabilité — règles ${MENTION_DECLARE}`,
     bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
-    `> **Synthèse d’urbanisme (M03) : aucune règle chiffrée lue, à compléter**${d.motif_m03 ? ` (${d.motif_m03})` : ''}. Hauteur et emprise ci-dessous **${MENTION_DECLARE}** : à vérifier au règlement applicable (${terrainNomme(c, f)}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
+    `> **Synthèse d’urbanisme : aucune règle chiffrée lue, à compléter**${d.motif_m03 ? ` (${d.motif_m03})` : ''}. Hauteur et emprise ci-dessous **${MENTION_DECLARE}** : à vérifier au règlement applicable (${terrainNomme(c, f)}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
     // MULTI-EMPRISE-1 : plusieurs parcelles désignées → surface du calcul dite (interrupteur éteint : '' , filtré).
     noteUnite(c, f) ? `> ${noteUnite(c, f)}\n` : '',
     '| Indicateur | Valeur | Formule |\n|---|---|---|',
@@ -659,7 +661,7 @@ function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
       // CHAT-RENDU-1 : la note de hauteur s'écrit AVANT le tableau. Placée entre l'en-tête et les lignes, elle coupait le
       // tableau Markdown en deux : les lignes sortaient en texte brut, avec leurs barres verticales.
       saisi
-        ? `\n> **Hauteur ${MENTION_SAISI}** : ${saisi.lu}. Le règlement lu ne donne pas de hauteur maximale : à vérifier au PLU (article sur la hauteur des constructions).`
+        ? `\n> **Hauteur saisie par l’utilisateur** : ${saisi.lu}. Le règlement lu ne donne pas de hauteur maximale : à vérifier au PLU (article sur la hauteur des constructions).`
         : lue ? `\n> **Hauteur ${MENTION_LU}** : ${lue.lu}. Valeur lue, indicative : à vérifier par un professionnel.` : '',
       '\n| Indicateur | Valeur | Formule |\n|---|---|---|',
       saisi
@@ -669,7 +671,7 @@ function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
       `| Surface habitable vendable (SHAB) | ${m2(p.shab_m2)} | SDP × ${String(p.ratio_shab_sdp).replace('.', ',')} |`,
       `| Logements | ${plafond ? `au plus ${p.logements}` : p.logements} | ⌊SHAB ÷ ${String(p.surface_moyenne_logement_m2).replace('.', ',')} m²⌋ |`,
       plafond ? `\n**À lire comme un plafond** : emprise plafond (${m2(saisi!.emprise_m2)}) × ${saisi!.niveaux} niveau(x) saisis, soit **au plus ${p.logements} logements** ; les règles non lues (emprise au sol, pleine terre, prospects, stationnement) peuvent le réduire fortement. Ce n’est ni un programme ni un projet dessiné.` : '',
-      limites.length ? `\n**Règles qui limitent**\n${limites.map((l) => `- ${l}`).join('\n')}` : '',
+      limites.length ? `\n**Règles qui limitent**\n${limites.map((l) => `- ${milliersM2(l)}`).join('\n')}` : '',
       u.enveloppe_statut === 'partielle' && Array.isArray(u.manquants) && (u.manquants as string[]).length
         ? `\n**Enveloppe partielle — non pris en compte** : ${(u.manquants as string[]).join(' ; ')}.` : '',
       // UI-CAPTURES-1 : en encadré (citation), comme la note de hauteur — en simple paragraphe l'alerte ne se voyait pas.
@@ -681,8 +683,8 @@ function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
     const blocControle = controle ? blocControleGabarit((c.livres.get('M03')?.blocs ?? []).find((b) => b.type === 'contraintes_reglementaires'), controle, 'programme M06') : null;
     return {
       blocs: [...(blocControle ? [blocControle] : []), texte(md, bati ? `Terrain déjà construit : plafond théorique (${m2(p.sdp_m2)} de SDP sur terrain nu), pas un projet.`
-        : plafond ? `Plafond théorique d’emprise × niveaux (hauteur ${MENTION_SAISI}) : ${m2(p.sdp_m2)} de SDP, au plus ${p.logements} logements — pas un programme.`
-        : `Programme théorique : ${m2(p.sdp_m2)} de SDP, ${p.logements} logements${saisi ? ` (hauteur ${MENTION_SAISI})` : ''}.`)],
+        : plafond ? `Plafond théorique d’emprise × niveaux (hauteur saisie par l’utilisateur) : ${m2(p.sdp_m2)} de SDP, au plus ${p.logements} logements — pas un programme.`
+        : `Programme théorique : ${m2(p.sdp_m2)} de SDP, ${p.logements} logements${saisi ? ` (hauteur saisie par l’utilisateur)` : ''}.`)],
       artefacts: [`programme:${f.idu}:${Math.round(p.sdp_m2)}`],
       donnees: {
         sdp_m2: p.sdp_m2, shab_m2: p.shab_m2, logements: p.logements, ...(bati ? { terrain_bati: true, plafond_theorique: true } : {}),
@@ -835,7 +837,7 @@ function m13(chiffrage = false, mixite = false): Executeur {
         ...avertissementsVariante,
         ...(avertissementMixite ? [avertissementMixite] : []),
         ...(ajout ? ajout.avertissements : []),
-        ...(obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? [`Programme calculé avec une hauteur ${MENTION_SAISI} (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x)) : le PLU lu n’en donne pas.`] : []),
+        ...(obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? [`Programme calculé avec une hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x)) : le PLU lu n’en donne pas.`] : []),
         // MISSION-M06-1 : jamais présent interrupteur éteint.
         ...(obj(c.livres.get('M06')?.donnees).regles_declarees === true ? [`Programme calculé avec une hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et une emprise ${MENTION_DECLARE} : aucune règle chiffrée lue par Mimmoza (M03 à compléter).`] : []),
         ...(obj(c.livres.get('M06')?.donnees).programme_confirme === true

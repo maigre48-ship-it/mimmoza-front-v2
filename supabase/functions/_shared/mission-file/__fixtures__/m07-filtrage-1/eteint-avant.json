@@ -375,43 +375,43 @@
     "etapes": [
      {
       "id": "mc-ascain-m07-M01",
-      "libelle": "M01 Identification foncière et cadastre",
+      "libelle": "Identification foncière et cadastre",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      },
      {
       "id": "mc-ascain-m07-M03",
-      "libelle": "M03 Urbanisme et PLU",
+      "libelle": "Urbanisme et PLU",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      },
      {
       "id": "mc-ascain-m07-M04",
-      "libelle": "M04 Risques",
+      "libelle": "Risques",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      },
      {
       "id": "mc-ascain-m07-M05",
-      "libelle": "M05 Étude de marché",
+      "libelle": "Étude de marché",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      },
      {
       "id": "mc-ascain-m07-M06",
-      "libelle": "M06 Programme et faisabilité",
+      "libelle": "Programme et faisabilité",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      },
      {
       "id": "mc-ascain-m07-M07",
-      "libelle": "M07 Conception 3D, plans, IFC et DPGF par le moteur",
+      "libelle": "Conception 3D, plans, IFC et DPGF par le moteur",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      },
      {
       "id": "mc-ascain-m07-M13",
-      "libelle": "M13 Bilan promoteur",
+      "libelle": "Bilan promoteur",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      }
@@ -954,7 +954,7 @@
    },
    {
     "type": "texte",
-    "markdown": "### Récapitulatif de la mission\n\nDevis : 1680 jetons (168 € HT) réservés. Débité : 1680 jetons (168 € HT). Rendu à la clôture : 0 jetons (0 € HT).\n\n**Débités (module par module, au livrable)**\n- M01 Identification foncière et cadastre : 71 jetons (7,1 € HT) débités\n- M03 Urbanisme et PLU : 151 jetons (15,1 € HT) débités\n- M04 Risques : 40 jetons (4 € HT) débités\n- M05 Étude de marché : 230 jetons (23 € HT) débités\n- M06 Programme et faisabilité : 389 jetons (38,9 € HT) débités\n- M07 Conception 3D, plans, IFC et DPGF par le moteur : 490 jetons (49 € HT) débités\n- M13 Bilan promoteur : 309 jetons (30,9 € HT) débités\n\nUn module n'est remboursé que s'il n'a produit aucun résultat visible. Dès qu'une partie du livrable vous a été montrée, le module est dû. Les modules qui en dépendent et qui n'ont pas démarré sont remboursés. Le total débité ne dépasse jamais ce devis.",
+    "markdown": "### Récapitulatif de la mission\n\nDevis : 1680 jetons (168 € HT) réservés. Débité : 1680 jetons (168 € HT). Rendu à la clôture : 0 jetons (0 € HT).\n\n**Débités (module par module, au livrable)**\n- Identification foncière et cadastre : 71 jetons (7,1 € HT) débités\n- Urbanisme et PLU : 151 jetons (15,1 € HT) débités\n- Risques : 40 jetons (4 € HT) débités\n- Étude de marché : 230 jetons (23 € HT) débités\n- Programme et faisabilité : 389 jetons (38,9 € HT) débités\n- Conception 3D, plans, IFC et DPGF par le moteur : 490 jetons (49 € HT) débités\n- Bilan promoteur : 309 jetons (30,9 € HT) débités\n\nUn module n'est remboursé que s'il n'a produit aucun résultat visible. Dès qu'une partie du livrable vous a été montrée, le module est dû. Les modules qui en dépendent et qui n'ont pas démarré sont remboursés. Le total débité ne dépasse jamais ce devis.",
     "resume": "Mission close : 1680 jetons débités, 0 remboursés."
    }
   ],
@@ -1525,43 +1525,43 @@
     "etapes": [
      {
       "id": "mc-ascain-m07-M01",
-      "libelle": "M01 Identification foncière et cadastre",
+      "libelle": "Identification foncière et cadastre",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      },
      {
       "id": "mc-ascain-m07-M03",
-      "libelle": "M03 Urbanisme et PLU",
+      "libelle": "Urbanisme et PLU",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      },
      {
       "id": "mc-ascain-m07-M04",
-      "libelle": "M04 Risques",
+      "libelle": "Risques",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      },
      {
       "id": "mc-ascain-m07-M05",
-      "libelle": "M05 Étude de marché",
+      "libelle": "Étude de marché",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      },
      {
       "id": "mc-ascain-m07-M06",
-      "libelle": "M06 Programme et faisabilité",
+      "libelle": "Programme et faisabilité",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      },
      {
       "id": "mc-ascain-m07-M07",
-      "libelle": "M07 Conception 3D, plans, IFC et DPGF par le moteur",
+      "libelle": "Conception 3D, plans, IFC et DPGF par le moteur",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      },
      {
       "id": "mc-ascain-m07-M13",
-      "libelle": "M13 Bilan promoteur",
+      "libelle": "Bilan promoteur",
       "statut": "termine",
       "detail": "Livrable livré et vérifié."
      }
@@ -2215,7 +2215,7 @@
    },
    {
     "type": "texte",
-    "markdown": "### Récapitulatif de la mission\n\nDevis : 1680 jetons (168 € HT) réservés. Débité : 1680 jetons (168 € HT). Rendu à la clôture : 0 jetons (0 € HT).\n\n**Débités (module par module, au livrable)**\n- M01 Identification foncière et cadastre : 71 jetons (7,1 € HT) débités\n- M03 Urbanisme et PLU : 151 jetons (15,1 € HT) débités\n- M04 Risques : 40 jetons (4 € HT) débités\n- M05 Étude de marché : 230 jetons (23 € HT) débités\n- M06 Programme et faisabilité : 389 jetons (38,9 € HT) débités\n- M07 Conception 3D, plans, IFC et DPGF par le moteur : 490 jetons (49 € HT) débités\n- M13 Bilan promoteur : 309 jetons (30,9 € HT) débités\n\nUn module n'est remboursé que s'il n'a produit aucun résultat visible. Dès qu'une partie du livrable vous a été montrée, le module est dû. Les modules qui en dépendent et qui n'ont pas démarré sont remboursés. Le total débité ne dépasse jamais ce devis.",
+    "markdown": "### Récapitulatif de la mission\n\nDevis : 1680 jetons (168 € HT) réservés. Débité : 1680 jetons (168 € HT). Rendu à la clôture : 0 jetons (0 € HT).\n\n**Débités (module par module, au livrable)**\n- Identification foncière et cadastre : 71 jetons (7,1 € HT) débités\n- Urbanisme et PLU : 151 jetons (15,1 € HT) débités\n- Risques : 40 jetons (4 € HT) débités\n- Étude de marché : 230 jetons (23 € HT) débités\n- Programme et faisabilité : 389 jetons (38,9 € HT) débités\n- Conception 3D, plans, IFC et DPGF par le moteur : 490 jetons (49 € HT) débités\n- Bilan promoteur : 309 jetons (30,9 € HT) débités\n\nUn module n'est remboursé que s'il n'a produit aucun résultat visible. Dès qu'une partie du livrable vous a été montrée, le module est dû. Les modules qui en dépendent et qui n'ont pas démarré sont remboursés. Le total débité ne dépasse jamais ce devis.",
     "resume": "Mission close : 1680 jetons débités, 0 remboursés."
    }
   ],

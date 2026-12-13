@@ -27,6 +27,7 @@ import { chiffresUrbanisme, type ChiffresUrbanisme } from './chiffres.ts';
 import { alertesPerimetreAttente, alertesPourGabarit, alerteTerrainBati, niveauxDepuisGraphiques, type AlerteUrbanisme } from './ruptures.ts';
 import { documentRnuMarkdown, syntheseRnu, type SecteurCarteCommunale, type SyntheseRnu } from './rnu.ts';
 import { interrogationDuZonage } from './secteurCc.ts';
+import { couper } from '../texte/client.ts';
 
 export type { ContrainteGraphique } from './graphiques.ts';
 export const VERSION_SYNTHESE = 'urba-2' as const;
@@ -307,6 +308,13 @@ const LIB_STATUT_REGLE: Record<RegleExtraite['statut'], string> = { extraite: 'l
 const LIB_STATUT_RISQUE: Record<LigneRisque['statut'], string> = { constate: 'constaté', non_constate: 'non constaté par la source', a_verifier: 'à vérifier', non_verifie: 'non vérifié' };
 const LIB_STATUT_GLOBAL: Record<StatutGlobal, string> = { indicatif: 'Indicatif', a_verifier_professionnel: 'À vérifier par un professionnel', insuffisant: 'Insuffisant — à vérifier par un professionnel' };
 const cellule = (s: string) => s.replace(/\|/g, '/').replace(/\s+/g, ' ').trim();
+/**
+ * FINITIONS-AFFICHAGE-1 — renvois au lexique du règlement (« voie* », « terrain* », PLU de Paris) retirés des extraits
+ * affichés : l'astérisque collé à la fin d'un mot, suivi d'un blanc, d'une ponctuation ou de la fin. Une note sous le
+ * tableau le dit. Le texte du règlement n'est pas modifié ailleurs (citation gardée telle quelle dans les données).
+ */
+export const sansRenvoisLexique = (t: string) => t.replace(/(\p{L})\*(?=[\s,.;:!?)\]»”’]|$)/gu, '$1');
+export const NOTE_LEXIQUE = '« * » : terme défini au lexique du règlement (astérisques retirés des extraits ci-dessus).';
 const dateFr = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : 'non publiée');
 
 export function valeurLisible(r: RegleExtraite): string {
@@ -334,7 +342,15 @@ export function documentMarkdown(s: SyntheseUrbanisme): string {
   l.push('## 2. Règles extraites du règlement', '');
   if (s.regles.length) {
     l.push('| Règle | Valeur | Statut | Article | Page | Extrait |', '|---|---|---|---|---|---|');
-    for (const r of s.regles) l.push(`| ${r.libelle} | ${cellule(valeurLisible(r))} | ${LIB_STATUT_REGLE[r.statut]} | ${cellule(r.citation.article ?? '—')} | ${r.citation.page ?? '—'} | ${cellule(r.citation.extrait).slice(0, 160)} |`);
+    let renvois = false;
+    for (const r of s.regles) {
+      const brut = cellule(r.citation.extrait);
+      const extrait = sansRenvoisLexique(brut);
+      if (extrait !== brut) renvois = true;
+      // Coupé à la fin d'un mot (« … ») et non plus au 160e caractère, au milieu d'un mot.
+      l.push(`| ${r.libelle} | ${cellule(valeurLisible(r))} | ${LIB_STATUT_REGLE[r.statut]} | ${cellule(r.citation.article ?? '—')} | ${r.citation.page ?? '—'} | ${couper(extrait, 160)} |`);
+    }
+    if (renvois) l.push('', NOTE_LEXIQUE);
     const conds = s.regles.flatMap((r) => r.conditions.filter((c) => c.type !== 'formule').slice(0, 3).map((c) => `- ${r.libelle} — ${c.type === 'alternative' ? 'règle alternative' : c.type === 'secteur' ? 'autre secteur' : c.type} (p. ${c.page ?? '?'}) : ${c.texte}`));
     if (conds.length) l.push('', 'Conditions, alternatives et exceptions citées :', '', ...conds.slice(0, 20));
   } else l.push('Aucune règle chiffrée extraite (voir statut et points non résolus).');

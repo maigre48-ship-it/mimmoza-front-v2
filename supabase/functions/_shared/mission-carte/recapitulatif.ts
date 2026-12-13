@@ -28,8 +28,10 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
   }
   const b = rapport.bilan;
   const libelle = new Map(devis.lignes.map((l) => [l.code, l.libelle]));
+  // Décision n° 52 : le client lit le libellé du module, sans son code (« M01 ») ; le devis garde les codes.
+  const nom = (code: string) => libelle.get(code as CodeModule) || code;
   const etapes: EtapeTache[] = b.lignes.map((l) => ({
-    id: `${o.missionId}-${l.code}`, libelle: `${l.code} ${libelle.get(l.code) ?? ''}`.trim().slice(0, 120), statut: ETAPE[l.statut] ?? 'en_attente',
+    id: `${o.missionId}-${l.code}`, libelle: nom(l.code).slice(0, 120), statut: ETAPE[l.statut] ?? 'en_attente',
     ...(l.raison ? { detail: l.raison.slice(0, 600) } : {}),
   }));
   const livres: Livrable[] = b.lignes.filter((l) => l.statut === 'livre').map((l) => ({
@@ -38,8 +40,8 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
     type: TYPE_LIVRABLE[l.code] ?? 'document', titre: `${libelle.get(l.code) ?? l.code}${o.fictif ? ' (FICTIF)' : ''}`.slice(0, 120),
     statut: 'pret', versionSource: null, ...(o.fictif ? { info: 'Données fictives — démonstration' } : {}),
   }));
-  const debits = b.lignes.filter((l) => l.jetonsDebites > 0).map((l) => `- ${l.code} ${libelle.get(l.code) ?? ''} : ${j(l.jetonsDebites)} débités${l.statut === 'livre' ? '' : ` — ${l.raison ?? ''}`}`);
-  const rembourses = b.lignes.filter((l) => l.jetonsRembourses > 0).map((l) => `- ${l.code} ${libelle.get(l.code) ?? ''} : ${j(l.jetonsRembourses)} remboursés — ${l.raison ?? ''}`);
+  const debits = b.lignes.filter((l) => l.jetonsDebites > 0).map((l) => `- ${nom(l.code)} : ${j(l.jetonsDebites)} débités${l.statut === 'livre' ? '' : ` — ${l.raison ?? ''}`}`);
+  const rembourses = b.lignes.filter((l) => l.jetonsRembourses > 0).map((l) => `- ${nom(l.code)} : ${j(l.jetonsRembourses)} remboursés — ${l.raison ?? ''}`);
   const recap = [
     `${prefixe}### Récapitulatif de la mission`,
     `Devis : ${j(devis.total_jetons)} réservés. Débité : ${j(b.totalDebite)}. Rendu à la clôture : ${j(b.rendu)}.`,
@@ -52,7 +54,7 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
   const resultats = rapport.emissions.flatMap((e) => e.blocs);
   // BANQUE-DECLENCHEMENT-1 (phase 2) : mission en attente d'une donnée de l'utilisateur — rien n'est clos ni rendu.
   if (rapport.statut === 'en_attente_saisie' && rapport.saisie) {
-    const attendus = (rapport.enAttente ?? []).map((c) => `${c} ${libelle.get(c) ?? ''}`.trim());
+    const attendus = (rapport.enAttente ?? []).map((c) => nom(c));
     const attente = [
       `${prefixe}### Mission en attente de votre réponse`,
       `**${rapport.saisie.question}**`,

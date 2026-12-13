@@ -220,6 +220,34 @@ function rendreListe(elements: ElementListe[], niveau: number): string {
 
 // ── Rendu Markdown bloc → HTML ───────────────────────────────────────────────
 // Gère : titres #/##/###, listes -/*/1. (sous-listes comprises), tableaux, règles ---, paragraphes.
+/**
+ * FINITIONS-AFFICHAGE-1 (décision n° 55) — blocs de code entre ``` (« clôtures »).
+ *  - ouverture : une ligne faite d'au moins trois accents graves, suivis au plus d'un mot d'information
+ *    (« ```ts », « ```mimmoza-brief ») ; une phrase après les accents graves n'ouvre rien ; fermeture : une ligne d'au moins autant d'accents graves, seule ;
+ *  - sans fermeture, le bloc va jusqu'à la fin du texte (règle du Markdown courant ; utile pendant l'écriture) ;
+ *  - le contenu est rendu tel quel : déjà échappé, aucune coloration, aucune mise en forme Markdown à l'intérieur ;
+ *    le retrait de la ligne d'ouverture est retiré des lignes du bloc ;
+ *  - un texte sans ``` donne exactement le même HTML qu'avant.
+ * Seules balises ajoutées : pre et code, styles fixes. Les lignes longues passent à la ligne (rien ne sort de la page
+ * sur un téléphone ni à l'impression).
+ */
+const CLOTURE_OUVRANTE = /^(`{3,})[ \t]*[\w.+#-]*[ \t]*$/;
+const STYLE_PRE = 'margin:8px 0;padding:10px 12px;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;max-width:100%;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;font-size:12px;line-height:1.5;color:#1e293b;';
+const STYLE_CODE_BLOC = 'font-family:ui-monospace,Menlo,Consolas,monospace;background:none;padding:0;white-space:inherit;';
+const estClotureFermante = (ligne: string, longueur: number) => {
+  const m = /^(`{3,})\s*$/.exec(ligne.trim());
+  return !!m && m[1].length >= longueur;
+};
+function retirerRetrait(ligne: string, retrait: number): string {
+  let k = 0;
+  while (k < retrait && k < ligne.length && ligne[k] === ' ') k++;
+  return ligne.slice(k);
+}
+function rendreBlocCode(contenu: string[]): string {
+  const texte = contenu.join('\n').replace(/[\uE000\uE001]/g, '');
+  return `<pre style="${STYLE_PRE}"><code style="${STYLE_CODE_BLOC}">${texte}</code></pre>`;
+}
+
 export function markdownToSafeHtml(raw: string): string {
   // Les blocs ```mimmoza-chart sont rendus par React dans le fil de
   // conversation, ce que l'export ne peut pas faire : il produit du HTML
@@ -238,6 +266,18 @@ export function markdownToSafeHtml(raw: string): string {
 
     // Ligne vide → saut
     if (trimmed === '') { i++; continue; }
+
+    // Bloc de code entre ``` (décision n° 55) — voir rendreBlocCode.
+    const cloture = CLOTURE_OUVRANTE.exec(trimmed);
+    if (cloture) {
+      const retrait = line.length - line.trimStart().length;
+      const contenu: string[] = [];
+      i++;
+      while (i < lines.length && !estClotureFermante(lines[i], cloture[1].length)) { contenu.push(retirerRetrait(lines[i], retrait)); i++; }
+      if (i < lines.length) i++; // saute la clôture fermante
+      out.push(rendreBlocCode(contenu));
+      continue;
+    }
 
     // Règle horizontale ---
     if (/^-{3,}$/.test(trimmed)) {
@@ -319,6 +359,7 @@ export function markdownToSafeHtml(raw: string): string {
     while (
       i < lines.length &&
       lines[i].trim() !== '' &&
+      !CLOTURE_OUVRANTE.test(lines[i].trim()) &&
       !/^-{3,}$/.test(lines[i].trim()) &&
       !/^#{1,6}\s+/.test(lines[i].trim()) &&
       !/^&gt;\s?/.test(lines[i].trim()) &&
@@ -430,6 +471,7 @@ export async function exportCopilotConversationToPdf(params: {
     em { font-style:italic; }
     a { color:#4f46e5; }
     table { border-collapse:collapse; }
+    ol ol, ul ol { list-style-type:lower-alpha; }
   </style>
 </head>
 <body>
@@ -526,6 +568,8 @@ sup.note{color:#5b4bd6;font-weight:700;margin-left:2px;font-size:7pt}
 ol.notes{margin:4px 0 10px 16px;padding:0;font-size:8pt;color:#475569}
 ol.notes li{margin:1px 0}
 ol.sources{margin:4px 0 0 18px;padding:0;font-size:8.5pt;color:#334155}
+/* FINITIONS-AFFICHAGE-1 (décision n° 54) : sous-listes numérotées « a. b. », comme dans le site. */
+ol ol,ul ol{list-style-type:lower-alpha}
 dl.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 18px;margin:6px 0 10px}
 dl.kv dt{font-size:7.5pt;letter-spacing:.05em;text-transform:uppercase;color:#64748b}
 dl.kv dd{margin:1px 0 0;font-weight:600;color:#0f172a;font-size:9.5pt}

@@ -154,6 +154,11 @@
 .mzag-verdict--mauvais { color: var(--ag-rouge); }
 .mzag-puces { margin: 4px 0 0; padding-left: 16px; }
 .mzag-puces li { margin: 1px 0; }
+/* FINITIONS-AFFICHAGE-1 (décision n° 54) : listes écrites en dur (rapport de mission, bilan vivant, carte de
+   conception) — la remise à zéro du site (Tailwind : ol, ul { list-style: none }) leur retirait puces et numéros. */
+ul.mzag-puces { list-style: disc outside; }
+ol.mzag-puces { list-style: decimal outside; padding-left: 22px; }
+.mzag-puces > li { display: list-item; }
 
 /* ── Actions à valider ───────────────────────────────────────────────── */
 .mzag-action__dest { font-size: 13px; color: var(--ag-texte-2); margin: 4px 0 10px; }
