@@ -5,7 +5,7 @@
 // BANQUE-FORME-1 : tout texte du corps passe par texteRendu (Σ en toutes lettres, espaces insécables avant % et €,
 // entre chiffres groupés et unité) ; légende facultative en tête du document.
 import {
-  AlignmentType, BorderStyle, Document, Footer, HeadingLevel, ImageRun, PageNumber, Paragraph, ShadingType, Table, TableCell,
+  AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, PageNumber, Paragraph, ShadingType, Table, TableCell,
   TableLayoutType, TableRow, TextRun, WidthType,
 } from 'docx';
 import { texteRendu as R, type DocumentExport, type ElementDocument, type Feu, type ImageResolue } from './documentExport.ts';
@@ -77,7 +77,8 @@ export function construireWordDocument(d: DocumentExport, images: ReadonlyMap<st
     elements(d.fiche.elements);
   }
   c.push(
-    new Paragraph({ pageBreakBefore: !!d.fiche, children: [new TextRun({ text: 'MIMMOZA', bold: true, size: 18, color: '24577D' })] }),
+    // FICHE-DOCUMENT-1 : avec `entetePied`, la marque est dans l'en-tête de chaque page (pas de « MIMMOZA » dans le corps).
+    ...(d.entetePied ? [] : [new Paragraph({ pageBreakBefore: !!d.fiche, children: [new TextRun({ text: 'MIMMOZA', bold: true, size: 18, color: '24577D' })] })]),
     new Paragraph({ text: R(d.titre), heading: HeadingLevel.TITLE, spacing: { after: 120 } }),
     para(d.sousTitre, { couleur: GRIS }),
     ...d.bandeau.map((b) => puce(b, NUIT)),
@@ -102,7 +103,8 @@ export function construireWordDocument(d: DocumentExport, images: ReadonlyMap<st
     styles: { default: { document: { run: { font: 'Aptos' } } } },
     sections: [...(d.couverture ? [sectionCouvertureWord(d.couverture, images.get(ID_IMAGE_COUVERTURE))] : []), {
       properties: { page: { margin: { top: 1100, bottom: 1100, left: 1250, right: 1250 } } },
-      footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `${d.titre} — page `, size: 16, color: GRIS }), new TextRun({ children: [PageNumber.CURRENT], size: 16, color: GRIS })] })] }) },
+      ...(d.entetePied ? { headers: { default: new Header({ children: [new Paragraph({ children: [new TextRun({ text: R(d.entetePied), bold: true, size: 16, color: '24577D' })] })] }) } } : {}),
+      footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `${d.entetePied ?? d.titre} — page `, size: 16, color: GRIS }), new TextRun({ children: [PageNumber.CURRENT], size: 16, color: GRIS })] })] }) },
       children: c,
     }],
   });

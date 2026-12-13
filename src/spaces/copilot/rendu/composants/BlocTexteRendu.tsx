@@ -3,8 +3,13 @@
 import type { BlocTexte } from '@shared/conversation/blocs';
 import { markdownToSafeHtml } from '../../utils/exportCopilotPdf';
 import { BarreActions } from './communs';
+import { ficheDuBloc } from '../export/ficheRelectureDocument';
+import { FicheRelectureResume } from './FicheRelectureResume';
 
 export function BlocTexteRendu({ bloc }: { bloc: BlocTexte }) {
+  // FICHE-DOCUMENT-1 : fiche de relecture marquée par le serveur (COPILOT_FICHE_RELECTURE_DOCUMENT) → résumé + téléchargement.
+  const fiche = ficheDuBloc(bloc);
+  if (fiche) return <FicheRelectureResume bloc={bloc} fiche={fiche} />;
   return (
     <>
       <div className="copilot-message-markdown mzr-texte" dangerouslySetInnerHTML={{ __html: markdownToSafeHtml(bloc.markdown) }} />

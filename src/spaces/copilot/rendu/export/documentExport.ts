@@ -58,6 +58,11 @@ export interface DocumentExport {
   readonly fiche?: SectionDocument;
   /** BANQUE-FICHE-1 : sommaire court (titres des sections et annexes, sans numéro de page), rendu après la légende. */
   readonly sommaire?: readonly string[];
+  /**
+   * FICHE-DOCUMENT-1 : bandeau répété en EN-TÊTE et en PIED de chaque page (PDF et Word), à la place de « MIMMOZA » en
+   * tête et du titre en pied (« Mimmoza · Fiche de relecture · À valider par un professionnel »). Absent = rendu inchangé.
+   */
+  readonly entetePied?: string;
 }
 
 /** BANQUE-FORME-1 : légende de lecture (titre court + une ligne par marque ou source abrégée). */

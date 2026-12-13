@@ -57,7 +57,7 @@ import { urbaChiffresActif } from './urbanisme.ts';
 import { blocControleGabarit, chiffresDeDonnees, controlerAvecChiffres, markdownControle } from '../../_shared/urbanisme/raccordementChiffres.ts';
 import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/enveloppe.ts';
 // FAISA-URBA-1 (interrupteurs COPILOT_URBA_FICHE_RELECTURE et COPILOT_FAISA_GARDE_EMPRISE, éteints par défaut).
-import { ficheRelecture } from '../../_shared/urbanisme/ficheRelecture.ts';
+import { ficheRelecture, ID_BLOC_FICHE_DOCUMENT } from '../../_shared/urbanisme/ficheRelecture.ts';
 import { gardeEmprise, gardeEmpriseActif } from './faisa-garde-emprise.ts';
 import type { Prealable } from '../../_shared/mission-carte/execution.ts';
 // PARCOURS-MISSION-1 (PC-A) : M01 par référence cadastrale (IDU ou « section AI n° 2 à Ascain »), API Carto cadastre.
@@ -363,7 +363,7 @@ export function secteurRnu(d: Record<string, unknown>): { rnu_statut?: string; r
   return { rnu_statut: statut, ...(secteur ? { rnu_secteur: secteur } : {}), ...(tx(c.explication, 300) ? { rnu_explication: tx(c.explication, 300)! } : {}) };
 }
 
-function m03(appeler: AppelerOutil, chiffres = false, question = false, fiche = false, mixite = false): Executeur {
+function m03(appeler: AppelerOutil, chiffres = false, question = false, fiche = false, mixite = false, ficheDocument = false): Executeur {
   return async (c) => {
     const f = foncierDe(c);
     // MULTI-PARCELLES-1 : `uf` n'existe que si M01 a identifié plusieurs parcelles (interrupteur allumé) ; sinon appel d'avant.
@@ -392,7 +392,11 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false, fiche = 
     ].filter(Boolean).join('\n'), `${TEXTE_M03_A_COMPLETER} (${vide.motif.slice(0, 120)}).`)] : [];
     // FAISA-URBA-1 (U8) — fiche de relecture pour un professionnel (interrupteur COPILOT_URBA_FICHE_RELECTURE, éteint : absente).
     const relecture = fiche ? ficheRelecture(d) : null;
-    const blocFiche = relecture ? [texte(relecture.markdown, `Fiche de relecture : ${relecture.points.length} point(s) à valider par un professionnel${relecture.bloquants.length ? ` ; bloquant le chiffrage : ${relecture.bloquants.join(', ')}` : ''}.`)] : [];
+    const blocFicheTexte = relecture ? texte(relecture.markdown, `Fiche de relecture : ${relecture.points.length} point(s) à valider par un professionnel${relecture.bloquants.length ? ` ; bloquant le chiffrage : ${relecture.bloquants.join(', ')}` : ''}.`) : null;
+    // FICHE-DOCUMENT-1 (interrupteur COPILOT_FICHE_RELECTURE_DOCUMENT, éteint : bloc d'avant, sans identifiant) : le MÊME
+    // texte, marqué par un identifiant ; le site affiche alors un résumé et propose la fiche complète en PDF / Word
+    // (construite dans le navigateur à partir de ce texte, sans appel réseau). Un site plus ancien affiche la fiche entière.
+    const blocFiche = blocFicheTexte ? [ficheDocument ? { ...blocFicheTexte, id: ID_BLOC_FICHE_DOCUMENT } : blocFicheTexte] : [];
     return {
       blocs: [...blocs, ...(unite ? [unite.bloc] : []), ...blocVide, ...blocFiche, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
       artefacts: [`synthese_urbanisme:${f.idu}:${tx(d.date_consultation, 40) ?? 'sans-date'}`],
@@ -909,6 +913,8 @@ export interface OptionsExecuteursReels {
   readonly ficheRelecture?: boolean;
   /** FAISA-URBA-1 (F3) : défaut = interrupteur COPILOT_FAISA_GARDE_EMPRISE (éteint). */
   readonly gardeEmprise?: boolean;
+  /** FICHE-DOCUMENT-1 : défaut = interrupteur COPILOT_FICHE_RELECTURE_DOCUMENT (éteint) ; sans effet sans la fiche. */
+  readonly ficheDocument?: boolean;
   /** MISSION-EXECUTANTS-1 : lecture des interrupteurs de M08 / M09 / M12 ; défaut : environnement de la fonction. */
   readonly lire?: (k: string) => string | undefined;
   /** CHIFFRAGE-1 : défaut = interrupteur COPILOT_MISSION_M13_CHIFFRAGE (éteint). */
@@ -945,6 +951,16 @@ export function ficheRelectureActif(lire: (k: string) => string | undefined = (k
 }
 
 /**
+ * FICHE-DOCUMENT-1 — SEULE la valeur exacte « actif » marque le bloc de la fiche de relecture (identifiant
+ * ID_BLOC_FICHE_DOCUMENT) : le site affiche un résumé et la fiche complète à télécharger (PDF / Word). Sans effet si
+ * COPILOT_URBA_FICHE_RELECTURE est éteint (pas de fiche).
+ */
+export const INTERRUPTEUR_FICHE_RELECTURE_DOCUMENT = 'COPILOT_FICHE_RELECTURE_DOCUMENT';
+export function ficheRelectureDocumentActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
+  return lire(INTERRUPTEUR_FICHE_RELECTURE_DOCUMENT) === 'actif';
+}
+
+/**
  * MISSION-EXECUTANTS-1 — exécutants des livrables du service moteur, CHACUN derrière son interrupteur (éteint : absent,
  * le module reste « exécutant non branché », comme avant). Purs : ils lisent le résultat livré de M07.
  */
@@ -959,7 +975,7 @@ export function executeursLivrablesMoteur(lire?: (k: string) => string | undefin
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif()), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire)), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire)) };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif()), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire)) };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).

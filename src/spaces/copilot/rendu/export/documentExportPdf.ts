@@ -179,8 +179,8 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
     doc.addPage(); y = HAUT;
   }
 
-  // En-tête
-  police(8, 'bold', ACCENT); doc.text('MIMMOZA', ML, 12);
+  // En-tête (FICHE-DOCUMENT-1 : remplacé par le bandeau `entetePied`, dessiné sur chaque page à la fin).
+  police(8, 'bold', ACCENT); if (!d.entetePied) doc.text('MIMMOZA', ML, 12);
   police(19, 'bold', NUIT);
   for (const l of doc.splitTextToSize(T(d.titre), CW) as string[]) { doc.text(l, ML, y + 2); y += 8; }
   police(9.5, 'normal', GRIS);
@@ -216,8 +216,9 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
   const total = doc.getNumberOfPages();
   for (let p = d.couverture ? 2 : 1; p <= total; p++) {
     doc.setPage(p);
+    if (d.entetePied) { police(8, 'bold', ACCENT); doc.text(T(d.entetePied).slice(0, 110), ML, 12); }
     police(7.5, 'normal', GRIS);
-    doc.text(T(d.titre).slice(0, 90), ML, PH - 8);
+    doc.text(T(d.entetePied ?? d.titre).slice(0, 90), ML, PH - 8);
     doc.text(`${p} / ${total}`, PW - ML, PH - 8, { align: 'right' });
   }
   return doc;

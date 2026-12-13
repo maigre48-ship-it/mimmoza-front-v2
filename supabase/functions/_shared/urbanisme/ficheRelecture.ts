@@ -15,6 +15,12 @@
 import { articleLisible, couper, libelleLien, vocabulaireClient } from '../texte/client.ts';
 
 export const VERSION_FICHE_RELECTURE = 'fiche-relecture-1';
+/**
+ * FICHE-DOCUMENT-1 : identifiant du bloc de texte de la fiche quand COPILOT_FICHE_RELECTURE_DOCUMENT est allumé. Le site
+ * (src/spaces/copilot/rendu/ficheRelectureDocument.ts, même valeur) affiche alors un résumé et un bouton de téléchargement.
+ * Il porte la version du format du texte : à changer si markdownFiche change de forme.
+ */
+export const ID_BLOC_FICHE_DOCUMENT = `${VERSION_FICHE_RELECTURE}-document`;
 export const MENTION_FICHE =
   'Fiche de relecture établie automatiquement par Mimmoza : elle liste ce qui doit être vérifié, elle ne valide rien. ' +
   'Chaque valeur est à valider par un professionnel (architecte, géomètre, juriste en urbanisme) ; le service instructeur ' +
