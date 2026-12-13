@@ -1,0 +1,53 @@
+{
+ "origine": "mep-26-essai a2f7023f, sorties-eteintes.ts",
+ "empreintes": {
+  "variantes_essai_ascain": {
+   "sha256": "ddfefa06169378bc97e7006e3ddca8d854e2ade95c84a85c4a381a2f92a1f382",
+   "octets": 26462
+  },
+  "variantes_synthese_avec_mixite": {
+   "sha256": "ddfefa06169378bc97e7006e3ddca8d854e2ade95c84a85c4a381a2f92a1f382",
+   "octets": 26462
+  },
+  "variantes_prix_bailleur_ecrit": {
+   "sha256": "ddfefa06169378bc97e7006e3ddca8d854e2ade95c84a85c4a381a2f92a1f382",
+   "octets": 26462
+  },
+  "variantes_essais_reels_allumes": {
+   "sha256": "ba33ffea35a0accb4c710c739e419892e60a6dd6f3afb9da9aa7d90f7b291f45",
+   "octets": 26507
+  },
+  "bilan_chat_part_modele": {
+   "sha256": "1cc364ad8f6b946d8ee5bdca5a5d3c73458f121dbf10ad598796fc23c9acd049",
+   "octets": 4633
+  },
+  "bilan_chat_simple": {
+   "sha256": "6fb95c4ea34b145dca344bed7e4542641db99ccc2da830bd8d0648f17ffa8f0d",
+   "octets": 17094
+  },
+  "regles_ascain_uc": {
+   "sha256": "5c9930a343a3e5aecd71167d109019d65ca0c7a4cbe30e8c4b613170364b91e5",
+   "octets": 11206
+  },
+  "m03_lyon_fiche": {
+   "sha256": "87c4e4a20a5d4670c91ad092f9a4e6b25af67a05de0bc1e8cd1830042b61a23a",
+   "octets": 18466
+  },
+  "m03_ascain_fiche": {
+   "sha256": "2a03abe2e8be33d63c60f226c6b2b4c42b62c4516dcb4382ac3f96c4a64aa687",
+   "octets": 22197
+  },
+  "m03_ascain_sans_fiche": {
+   "sha256": "f1015b1e5151ffe03dd11f6abfba83c6dc6d8e0aa0fb0e1ae967d9d046cfee3a",
+   "octets": 10353
+  },
+  "m13_m03_avec_mixite": {
+   "sha256": "4a848501f1c9ede27bafe45ad57ea5c569bb8870f272f74161a998456031f09d",
+   "octets": 21437
+  },
+  "m13_m03_sans_mixite": {
+   "sha256": "4a848501f1c9ede27bafe45ad57ea5c569bb8870f272f74161a998456031f09d",
+   "octets": 21437
+  }
+ }
+}
