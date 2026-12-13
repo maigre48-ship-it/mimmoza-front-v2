@@ -14,7 +14,7 @@
 // =============================================================
 
 import { documentDepuisSources, indicesProcedure, regimeDe, type DocumentUrbanisme, type Regime } from './document.ts';
-import { extraireRegles, pagesDepuisTexte, type NonResolue, type RegleExtraite } from './regles.ts';
+import { extraireRegles, LIB_STATUT_MIXITE, mixiteLisible, pagesDepuisTexte, type NonResolue, type RegleExtraite, type RegleMixiteLue } from './regles.ts';
 import { ficheRisques, type LigneRisque, type SortieOutil } from './risques.ts';
 import { calculerEnveloppe, type Enveloppe, type Geometrie } from './enveloppe.ts';
 import { lirePrescriptions, natureDePrescription as natureGraphique, piecesGraphiques, valeursPourCalcul, type ContrainteGraphique } from './graphiques.ts';
@@ -73,6 +73,9 @@ export interface SyntheseUrbanisme {
   /** URBA-RNU-1 — règles nationales (RNU, carte communale) : présent SEULEMENT si l'entrée porte urbaRnu = true (interrupteur
    *  COPILOT_URBA_RNU, éteint par défaut) et que le régime est « rnu » ou « carte_communale » (rnu.ts). */
   rnu?: SyntheseRnu;
+  /** MIXITE-LLS-1 — règle de mixité sociale lue (part, assiette, seuil, arrondi, catégories, article, page, extrait) :
+   *  présent SEULEMENT si l'entrée porte urbaMixite = true (interrupteur COPILOT_URBA_MIXITE, éteint par défaut). */
+  mixite?: RegleMixiteLue;
 }
 
 /** URBA-2 — données complémentaires (réponses brutes des sources publiques), toutes facultatives. */
@@ -128,6 +131,9 @@ export interface EntreeSynthese {
    * aussi le CES écrit en fraction et les places « de stationnement » par logement / par tranche de SDP. Absent : inchangé.
    */
   urbaLectureElargie?: boolean;
+  /** MIXITE-LLS-1 — interrupteur COPILOT_URBA_MIXITE (lu par plu-reglement-v1, ÉTEINT par défaut) : regles.ts lit la règle de
+   *  mixité sociale (`mixite`) et ses points non résolus ; prescriptions graphiques de mixité rattachées. Absent : inchangé. */
+  urbaMixite?: boolean;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -154,13 +160,14 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
   let regles: RegleExtraite[] = [];
   let pagesLues: number[] = [];
   let gabarit: Gabarit | null = null;
+  let mixite: RegleMixiteLue | null = null;
   const cx = e.complements ?? {};
   if (pret && regime !== 'rnu' && regime !== 'carte_communale') {
     const indices = Array.isArray(r!.decoupage_zone) ? (r!.decoupage_zone as Array<Record<string, unknown>>).map((x) => ({
       famille: String(x.famille) as 'voies' | 'limites' | 'emprise' | 'hauteur', indice: String(x.indice), pages: Array.isArray(x.pages) ? (x.pages as unknown[]).map(Number) : [],
     })) : null;
-    const ex = extraireRegles({ pages: pagesDepuisTexte(r!.texte as string), zone: zoneCode, indices, document: { libelle: `${document.libelle_type}${document.territoire ? ` — ${document.territoire}` : ''}${document.date_approbation ? `, approuvé le ${document.date_approbation.split('-').reverse().join('/')}` : ''}${document.fichier_reglement ? ` (${document.fichier_reglement})` : ''}`, url: document.url_reglement }, ...(e.urbaChiffres === true ? { lectureSymboles: true } : {}), ...(e.urbaLectureElargie === true ? { lectureElargie: true } : {}) });
-    regles = ex.regles; pagesLues = ex.pages_lues; nonResolues.push(...ex.non_resolues);
+    const ex = extraireRegles({ pages: pagesDepuisTexte(r!.texte as string), zone: zoneCode, indices, document: { libelle: `${document.libelle_type}${document.territoire ? ` — ${document.territoire}` : ''}${document.date_approbation ? `, approuvé le ${document.date_approbation.split('-').reverse().join('/')}` : ''}${document.fichier_reglement ? ` (${document.fichier_reglement})` : ''}`, url: document.url_reglement }, ...(e.urbaChiffres === true ? { lectureSymboles: true } : {}), ...(e.urbaLectureElargie === true ? { lectureElargie: true } : {}), ...(e.urbaMixite === true ? { lectureMixite: true } : {}) });
+    regles = ex.regles; mixite = ex.mixite ?? null; pagesLues = ex.pages_lues; nonResolues.push(...ex.non_resolues);
     // URBA-2 : bandes de constructibilité et hauteur relative à la voie (mêmes pages, même document).
     gabarit = extraireGabarit({ pages: pagesDepuisTexte(r!.texte as string), document: { libelle: document.libelle_type, url: document.url_reglement }, pagesThematiques: (indices ?? []).flatMap((x) => x.pages) });
     if (r!.tronque === true) nonResolues.push({ sujet: 'Fin du chapitre de zone', raison: 'non lue (budget de lecture atteint) : des règles peuvent manquer', page: null, article: null, extrait: null });
@@ -183,6 +190,20 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
   const graphiques: ContrainteGraphique[] = lirePrescriptions(prescriptions.slice(0, 30), plans);
   for (const g of graphiques) {
     nonResolues.push({ sujet: `${g.nature} : ${g.libelle}`, raison: g.statut === 'valeur_lue' ? `valeur lue dans les attributs du GPU (${g.valeur!.valeur} ${g.valeur!.unite}) ; emprise exacte à lire sur le plan` : g.renvoi, page: null, article: null, extrait: null });
+  }
+  // MIXITE-LLS-1 : prescription graphique de mixité sociale (« secteur de mixité sociale », « zone de déficit en logement
+  // social ») : la part et le périmètre se lisent sur le plan ; une règle lue au texte reste « à vérifier » d'abord au plan.
+  if (e.urbaMixite === true && pret && regime !== 'rnu' && regime !== 'carte_communale') {
+    const auPlan = graphiques.filter((g) => /mixit[ée]\s+sociale|logements?\s+(?:locatifs?\s+)?sociaux|logement\s+social|L\.?\s?151-15/i.test(`${g.libelle} ${g.texte ?? ''}`));
+    if (mixite && auPlan.length) {
+      const libs = auPlan.map((g) => `« ${g.libelle} »${g.valeur ? ` (${g.valeur.valeur} ${g.valeur.unite})` : ''}`).join(', ');
+      mixite = { ...mixite, conditions: [...mixite.conditions, ...auPlan.map((g) => ({ type: 'graphique' as const, texte: `Prescription du plan : ${g.libelle}${g.texte ? ` — ${g.texte}` : ''}`.slice(0, 280), page: null }))].slice(0, 10) };
+      if (mixite.statut === 'extraite' || mixite.statut === 'non_trouvee') {
+        const raison = `prescription graphique de mixité sociale sur la parcelle (${libs}) : périmètre et part à lire sur le plan`;
+        mixite = { ...mixite, statut: 'a_verifier', raison: mixite.raison ? `${mixite.raison} ; ${raison}` : raison };
+        nonResolues.push({ sujet: `${mixite.libelle} — prescription du plan`, raison, page: null, article: null, extrait: null });
+      }
+    }
   }
   if (e.prescriptions && e.prescriptions.status !== 'ok') nonResolues.push({ sujet: 'Prescriptions graphiques', raison: `non vérifiées : ${txt(e.prescriptions.message) ?? 'couche non lue'}`, page: null, article: null, extrait: null });
 
@@ -269,6 +290,8 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     const ag = alertesPourGabarit(alertes);
     if (ag.length) synthese.chiffres = { ...synthese.chiffres, alertes_prealables: ag };
   }
+  // MIXITE-LLS-1 (interrupteur COPILOT_URBA_MIXITE) : jamais présent interrupteur éteint.
+  if (e.urbaMixite === true && mixite) synthese.mixite = mixite;
   // URBA-RNU-1 (interrupteur COPILOT_URBA_RNU, éteint par défaut) : règles nationales ; secteur de carte communale lu au point si fourni.
   if (e.urbaRnu === true && (regime === 'rnu' || regime === 'carte_communale')) {
     const secteurs = Array.isArray(zd.secteurs_cc) ? (zd.secteurs_cc as SecteurCarteCommunale[]) : null;
@@ -316,6 +339,15 @@ export function documentMarkdown(s: SyntheseUrbanisme): string {
     if (conds.length) l.push('', 'Conditions, alternatives et exceptions citées :', '', ...conds.slice(0, 20));
   } else l.push('Aucune règle chiffrée extraite (voir statut et points non résolus).');
   l.push('');
+  // MIXITE-LLS-1 : seulement si la synthèse porte `mixite` (interrupteur allumé).
+  if (s.mixite) {
+    const m = s.mixite;
+    l.push(`### ${m.libelle}`, '', '| Valeur | Statut | Article | Page | Extrait |', '|---|---|---|---|---|',
+      `| ${cellule(mixiteLisible(m))} | ${LIB_STATUT_MIXITE[m.statut]} | ${cellule(m.citation?.article ?? '—')} | ${m.citation?.page ?? '—'} | ${m.citation ? cellule(m.citation.extrait).slice(0, 160) : '—'} |`);
+    if (m.raison) l.push('', `Point à vérifier : ${m.raison}.`);
+    if (m.conditions.length) l.push('', ...m.conditions.slice(0, 5).map((c) => `- ${c.type === 'graphique' ? 'au plan' : c.type === 'alternative' ? 'cas particulier' : c.type}${c.page ? ` (p. ${c.page})` : ''} : ${c.texte}`));
+    l.push('', `_${m.mention}_`, '');
+  }
   if (s.contraintes_graphiques.length) {
     l.push('## 3. Contraintes reportées au plan (prescriptions)', '', '| Nature | Libellé officiel | Portée | Valeur | Où la lire |', '|---|---|---|---|---|');
     for (const g of s.contraintes_graphiques) l.push(`| ${g.nature} | ${cellule(g.libelle)}${g.texte ? ` — ${cellule(g.texte).slice(0, 120)}` : ''} | ${g.portee ?? '—'} | ${g.valeur ? `${g.valeur.valeur} ${g.valeur.unite}` : '—'} | ${cellule(g.renvoi ?? 'emprise exacte et valeur à lire sur le plan')}${g.document?.url ? ` (${g.document.url})` : ''} |`);

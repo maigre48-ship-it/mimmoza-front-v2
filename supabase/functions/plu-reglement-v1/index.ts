@@ -344,7 +344,7 @@ async function actionSynthese(body: Record<string, unknown>): Promise<Record<str
     if (complements) entree = { ...e, complements };
   }
   // PARCOURS-INTEGRATION-2 : interrupteur COPILOT_URBA_CHIFFRES (ÉTEINT par défaut) lu ICI, jamais dans le corps reçu.
-  const { urbaChiffres: _ignore, urbaRuptures: _ignore2, urbaRnu: _ignoreRnu, urbaLectureElargie: _ignoreElargie, ...sansInterrupteur } = entree;
+  const { urbaChiffres: _ignore, urbaRuptures: _ignore2, urbaRnu: _ignoreRnu, urbaLectureElargie: _ignoreElargie, urbaMixite: _ignoreMixite, ...sansInterrupteur } = entree;
   entree = Deno.env.get('COPILOT_URBA_CHIFFRES') === 'actif' ? { ...sansInterrupteur, urbaChiffres: true } : sansInterrupteur;
   // URBA-RUPTURES-1 : interrupteur COPILOT_URBA_RUPTURES (ÉTEINT par défaut) lu ICI, jamais dans le corps reçu.
   if (urbaRupturesActif((k) => Deno.env.get(k))) entree = { ...entree, urbaRuptures: true };
@@ -352,6 +352,8 @@ async function actionSynthese(body: Record<string, unknown>): Promise<Record<str
   if (Deno.env.get('COPILOT_URBA_RNU') === 'actif') entree = { ...entree, urbaRnu: true };
   // FAISA-URBA-1 : lecture élargie des règles (CES en fraction, places de stationnement) — ÉTEINTE par défaut.
   if (Deno.env.get('COPILOT_URBA_LECTURE_ELARGIE') === 'actif') entree = { ...entree, urbaLectureElargie: true };
+  // MIXITE-LLS-1 : règle de mixité sociale (part, seuil, article, page) — ÉTEINTE par défaut.
+  if (Deno.env.get('COPILOT_URBA_MIXITE') === 'actif') entree = { ...entree, urbaMixite: true };
   const synthese = construireSynthese(entree);
   return { statut: 'pret', synthese, bloc: blocContraintes(synthese) };
 }

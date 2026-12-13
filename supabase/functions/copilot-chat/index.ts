@@ -30,6 +30,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { selectToolNames } from '../_shared/copilot-routing/selector.ts';
 import { calculateChatBilan } from '../_shared/finance/chatBilan.ts';
+import { bilanAvecMixite } from './agent/mixite-bilan.ts';
 // INTÉGRATION 14 : bilan MARCHAND DE BIENS (MARCHAND-BILAN-1), derrière COPILOT_BILAN_MARCHAND=actif (éteint : TOOLS, golden et registre inchangés).
 import { lignesBudgetTravaux } from './agent/budget-travaux.ts';
 import { bilanDureesActif, schemaBilanFinancier } from './agent/bilan-durees.ts';
@@ -194,7 +195,7 @@ import {
 // synthèse d'urbanisme du tour, sorties d'outils de lecture, messages de l'utilisateur) au lieu de croire le modèle.
 // Même nom dans ce fichier (le câblage reste celui de FAISABILITE-VARIANTES-1), seulement atteint interrupteur allumé.
 import {
-  AVIS_PROGRAMMES_REDIGES, CHAMP_SOURCES_TOUR, executerComparerProgrammesSources as executerComparerProgrammes, offreVariantes, optionsEssaisReels,
+  AVIS_PROGRAMMES_REDIGES, CHAMP_SOURCES_TOUR, executerComparerProgrammesSources as executerComparerProgrammes, offreVariantes, optionsEssaisReels, mixiteLlsActif,
   programmesCalculesAuTour, type SortieDuTour,
 } from './agent/variantes-sources.ts';
 // FAISA-SUITE-1 (F-4) : variante validée → LE programme de la suite, derrière COPILOT_VARIANTE_RETENUE=actif (éteint : rien n'est lu ni posé).
@@ -12374,6 +12375,8 @@ async function runOrchestrator(params: {
   // FAISA-VARIANTES-1 (interrupteur COPILOT_VARIANTES_PROGRAMME ; éteint : rien n'est gardé) : sorties COMPLÈTES des
   // outils du tour, seules sources admises (avec les messages de l'utilisateur) pour les entrées de comparer_trois_programmes.
   const variantesSourcees = variantesProgrammeActif((k) => Deno.env.get(k));
+  // MIXITE-LLS-1 (COPILOT_URBA_MIXITE, éteint par défaut) : mixité lue appliquée aux variantes et au bilan.
+  const mixiteLls = mixiteLlsActif((k) => Deno.env.get(k));
   const sortiesDuTour: SortieDuTour[] = [];
   const webStarted = new Map<string, { name: string; input: Record<string, unknown>; at: number }>();
   const onWebToolStart = (id: string, name: string, input: Record<string, unknown>) => {
@@ -12555,12 +12558,17 @@ async function runOrchestrator(params: {
             textes_utilisateur: params.messages.filter((m) => m.role === 'user').map((m) => extractText(m.content)),
             // ESSAIS-REELS-1 : COPILOT_VARIANTES_CHOIX_SANS_BILAN / _PRIX_NEUF_STRICT / _MIXITE_ECARTEE_DITE (éteints par défaut).
             essais_reels: optionsEssaisReels((k) => Deno.env.get(k)),
+            ...(mixiteLls ? { mixite_lls: true } : {}),
           } }
           // FAISA-SUITE-1 (F-4) : programme de la variante retenue posé par le SERVEUR ; sans variante, seule la clé réservée est retirée.
           : OUTILS_VARIANTE_RETENUE.has(tu.name) ? appliquerVarianteRetenue(tu.name, tu.input, varianteDuFil, userText)
           : tu.input;
-        const output = await executeTool(tu.name, entreeOutil, ctx, auth);
+        // MIXITE-LLS-1 : bilan programme dont la part sociale et le prix bailleur sont réglés par leur provenance.
+        const output = mixiteLls && tu.name === 'calculer_bilan_financier'
+          ? await bilanAvecMixite(entreeOutil, { sorties: sortiesDuTour, textes_utilisateur: params.messages.filter((m) => m.role === 'user').map((m) => extractText(m.content)) }, (i) => executeTool(tu.name, i, ctx, auth)) as ToolResult
+          : await executeTool(tu.name, entreeOutil, ctx, auth);
         if (variantesSourcees) sortiesDuTour.push({ name: tu.name, output });
+        else if (mixiteLls) sortiesDuTour.push({ name: tu.name, output });
         const durationMs = Date.now() - started;
         // Le statut métier (not_configured, not_found…) n'est PAS une erreur
         // technique : on le transmet au LLM qui sait l'interpréter.

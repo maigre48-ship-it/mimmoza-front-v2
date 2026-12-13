@@ -123,6 +123,9 @@ export interface EntreeTroisProgrammes {
   foncier_eur?: { valeur: number; source?: string | null } | null;
   cout_travaux_eur_m2_sdp?: { valeur: number; source?: string | null } | null;
   prix_lls_eur_m2_ht?: { valeur: number; source?: string | null } | null;
+  /** MIXITE-LLS-1 (posé par le SERVEUR, interrupteur COPILOT_URBA_MIXITE) : prix HT PAR LOGEMENT payé par le bailleur, écrit
+   *  par l'utilisateur ; converti par variante en € HT/m² SHAB (prix × logements ÷ SHAB : même SHAB moyenne par logement). */
+  prix_lls_eur_logement_ht?: { valeur: number; source?: string | null } | null;
   commune_insee?: string | null;
   marge_cible_pct?: number | null;
 }
@@ -220,13 +223,16 @@ export function calculerTroisProgrammes(e: EntreeTroisProgrammes): ResultatTrois
     const libres = Math.max(0, Math.round(S - emprise));
     const p = verif[i];
     const lls = p?.logements_sociaux_exiges ?? 0;
+    // MIXITE-LLS-1 : prix par logement (absent interrupteur éteint) → € HT/m² SHAB de cette variante.
+    const parLogement = !prixLls ? valeurSourcee(e.prix_lls_eur_logement_ht) : null;
+    const prixLlsV = prixLls ?? (parLogement && rep.shab_m2 > 0 ? { valeur: Math.round(parLogement.valeur * rep.logements / rep.shab_m2 * 100) / 100, source: `${parLogement.source ?? 'prix par logement'} — ${fr(parLogement.valeur)} € HT par logement converti en € HT/m² SHAB (SHAB moyenne de la variante)` } : null);
     const places = p?.stationnement_places ?? null;
     const horsPt = Math.max(0, Math.round(S - emprise - (ptMin ?? 0)));
     const risques: string[] = [], majeurs: string[] = [];
     const surfPlaces = places !== null ? places * SURFACE_PLACE_M2 : null;
     if (surfPlaces !== null && surfPlaces > horsPt) majeurs.push(`Stationnement : ${places} places × ${SURFACE_PLACE_M2} m² = ${m2(surfPlaces)} à loger, pour ${m2(horsPt)} libres hors emprise${ptMin !== null ? ' et hors pleine terre' : ''} — parking enterré ou sous le bâtiment nécessaire, coût NON compté au bilan.`);
     if (b.v.utilisation >= 1) risques.push('Plafond théorique utilisé en entier : la moindre règle non appliquée (recul, prospect, stationnement) réduit le programme.');
-    if (lls > 0 && !prixLls) risques.push(`${lls} logement(s) social(aux) exigé(s) sans prix de vente au bailleur : bilan bloqué (prix d’équilibre donné).`);
+    if (lls > 0 && !prixLlsV) risques.push(`${lls} logement(s) social(aux) exigé(s) sans prix de vente au bailleur : bilan bloqué (prix d’équilibre donné).`);
     const shabMoy = rep.logements ? Math.round(rep.shab_m2 / rep.logements * 10) / 10 : 0;
     const t4 = (rep.comptes.T4 ?? 0) + (rep.comptes.T5 ?? 0);
     const surfaces: NonNullable<VarianteCalculee['surfaces']> = {
@@ -242,7 +248,7 @@ export function calculerTroisProgrammes(e: EntreeTroisProgrammes): ResultatTrois
       prixVenteEurM2: prix?.valeur ?? null, ...(base ? { basePrixVente: base } : {}),
       foncierEur: foncier?.valeur ?? null,
       ...(cout ? { coutTravauxEurM2Sdp: cout.valeur } : {}),
-      ...(lls > 0 ? { lls: { nombre: lls, ...(prixLls ? { prixEurM2Ht: prixLls.valeur } : {}) } } : {}),
+      ...(lls > 0 ? { lls: { nombre: lls, ...(prixLlsV ? { prixEurM2Ht: prixLlsV.valeur } : {}) } } : {}),
       taxeAmenagement: { ileDeFrance: estIleDeFrance(e.commune_insee ?? null) === true },
       ...(fini(e.marge_cible_pct) ? { margeCiblePct: margeCible } : {}),
       provenances: { shabM2: 'outil', nombreLogements: 'outil', prixVenteEurM2: 'etude', foncierEur: 'utilisateur', coutTravauxEurM2Sdp: 'outil', 'lls.nombre': 'outil' },
