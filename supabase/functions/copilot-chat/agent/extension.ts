@@ -16,6 +16,7 @@
 // _shared/extension/secteurProtege.ts ; un service muet ou en panne → « non vérifié », jamais « hors secteur protégé ».
 // =============================================================
 
+import { fetchCadastre } from '../../_shared/geo/cadastreCache.ts';
 import { lireProjetExtension, type DonneesBdnb, type ProjetExtension } from '../../_shared/extension/contrat.ts';
 import {
   anneauParcelle, BATIMENTS_MEMORISES_MAX, batimentsSurParcelle, contourEnLambert93, lireLectureMemorisee, telechargerBatimentsParcelle,
@@ -586,7 +587,8 @@ export async function executerOutilExtension(input: Obj, env: EnvExtension): Pro
   let geometrie: unknown = estObj(c?.parcelle) ? (c!.parcelle as Obj).geometrie : parcellePhoto?.geometrie ?? null;
   let surface: number | null = estObj(c?.parcelle) && typeof (c!.parcelle as Obj).surface_m2 === 'number' ? (c!.parcelle as Obj).surface_m2 as number : parcellePhoto?.surfaceM2 ?? null;
   if (!geometrie) {
-    const r = await lireJson(env.fetch, urlCadastre(iduRetenu));
+    // CADASTRE-MARCHE-2 (COPILOT_CADASTRE_CACHE ; éteint : fetch tel quel) : parcelle déjà lue dans la requête → réponse reprise.
+    const r = await lireJson(fetchCadastre(env.fetch), urlCadastre(iduRetenu));
     const f = 'data' in r && estObj(r.data) && Array.isArray(r.data.features) ? r.data.features[0] : null;
     if (estObj(f)) {
       geometrie = f.geometry;

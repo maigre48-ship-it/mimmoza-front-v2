@@ -155,7 +155,7 @@ import { etudeMarcheSegmentee, outilEtudeMarcheAvecSegments, segmentsEtudeMarche
 import { normaliserTypeProjet, selectionParTypeProjet, typeLocalDuProjet } from '../_shared/marche/typeProjetDvf.ts';
 // ESSAIS-REELS-1 : relance du cadastre (API Carto) après une panne passagère — COPILOT_CADASTRE_RELANCE, éteint par défaut.
 import { avecRelance, cadastreRelanceActif } from '../_shared/geo/cadastreRelance.ts';
-import { avecCacheCadastre, compteursCadastre, lectureCadastre } from '../_shared/geo/cadastreCache.ts';
+import { avecCacheCadastre, compteursCadastre, compteursRequetesCadastre, lectureCadastre, requeteCadastre } from '../_shared/geo/cadastreCache.ts';
 // CHAT-FIABILITE-2 : parcelle résolue par l'adresse = référence des outils de lieu suivants ; sources de l'étude de marché.
 import { executerAvecParcelleReference, lireAppelsLieu, pointAdresseDeLaParcelle, pointNonConfirmeDuTour, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
 import { ancrageDvf, annoterEtudeAncrage } from './agent/ancrage-dvf.ts';
@@ -7478,7 +7478,8 @@ async function parcelCentroidUneFois(iduRaw: string): Promise<IduResultat> {
     if (prefixe !== '000') url.searchParams.set('com_abs', prefixe);
 
     try {
-      const r = await fetch(url.toString(), { signal: AbortSignal.timeout(7000) });
+      // CADASTRE-MARCHE-2 (COPILOT_CADASTRE_CACHE ; éteint : demande directe) : même demande déjà servie dans la requête (M01, contour) → réponse reprise.
+      const r = await requeteCadastre(url.toString(), () => fetch(url.toString(), { signal: AbortSignal.timeout(7000) }));
       if (!r.ok) {
         // Un 4xx dit « cette parcelle n'existe pas / ces paramètres ne matchent rien » :
         // c'est une réponse SUR le fond, pas une panne. Seuls 429 et 5xx sont des incidents.
@@ -12909,6 +12910,8 @@ async function runOrchestrator(params: {
   }
   const lecturesCadastre = compteursCadastre();
   if (lecturesCadastre) console.log('[copilot] cadastre : lectures', lecturesCadastre.lectures, '· économisées', lecturesCadastre.economisees);
+  const requetesCadastre = compteursRequetesCadastre();
+  if (requetesCadastre) console.log('[copilot] cadastre : demandes API Carto', requetesCadastre.requetes, '· évitées', requetesCadastre.evitees);
 
   // CHAT-QUALITE-1 : jamais « revenus non déclarés » dans le message enregistré (dossier pour une banque).
   finalText = neutraliserFormulationsBancaires(finalText);

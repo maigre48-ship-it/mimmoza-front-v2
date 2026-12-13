@@ -18,7 +18,7 @@
 // =============================================================
 
 import { avecRelance, communeEtArrondissement } from '../../_shared/geo/cadastreRelance.ts';
-import { lectureCadastre } from '../../_shared/geo/cadastreCache.ts';
+import { lectureCadastre, requeteCadastre } from '../../_shared/geo/cadastreCache.ts';
 import { TAILLE_MAX_PIECE_JOINTE } from '../../_shared/documents/piecesJointes.ts';
 import { estConditionBande, valeurParBande } from '../../../../src/spaces/copilot/studio3d/reglesParBande.ts';
 import { chercherVoisinesParcelle, type VoisinesParcelle } from './voisines-parcelle.ts';
@@ -1374,7 +1374,8 @@ async function contourUneFois(iduBrut: string, fetchFn: typeof fetch, etendu: bo
     url.searchParams.set('numero', num);
     if (prefixe !== '000') url.searchParams.set('com_abs', prefixe);
     try {
-      const r = await fetchFn(url.toString(), { signal: AbortSignal.timeout(8000) });
+      // CADASTRE-MARCHE-2 (COPILOT_CADASTRE_CACHE ; éteint : demande directe) : parcelle déjà lue dans la requête → réponse reprise.
+      const r = await requeteCadastre(url.toString(), () => fetchFn(url.toString(), { signal: AbortSignal.timeout(8000) }));
       if (!r.ok) { if (r.status === 429 || r.status >= 500) panne = true; continue; }
       const fc = await r.json();
       const f = Array.isArray(fc?.features) ? fc.features[0] : null;
