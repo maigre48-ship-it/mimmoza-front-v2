@@ -32,6 +32,7 @@ import type { Bloc, BlocVideo } from '../conversation/blocs.ts';
 import { PanneModule, type ContexteExecution, type Prealable, type ResultatModule } from '../mission-carte/execution.ts';
 import type { ClientMissionCarte } from '../mission-carte/port-supabase.ts';
 import { portStudioServeur, type ClientStudioServeur, type PortStudioServeur } from '../rendu/fileStudioServeur.ts';
+import { definitionDeclaree, qualiteRenduDeclaree, type DefinitionFilm, type QualiteRenduFilm } from '../rendu/qualiteRenduFilm.ts';
 import { empreinteScenario, validerScenario, type ScenarioFilm } from '../../../../src/lib/studio/scenarioFilm.ts';
 import { optionsFilmDepuisScenario } from '../../../../src/lib/studio/filmsChat.ts';
 import type { IdentiteMission } from './identite.ts';
@@ -43,6 +44,16 @@ export const INTERRUPTEUR_MISSION_FILM = 'COPILOT_MISSION_FILM';
 /** Seule la valeur exacte « actif » allume le film en mission. */
 export const missionFilmActive = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_MISSION_FILM) === 'actif';
 export const MODULE_FILM = 'M15' as const;
+/**
+ * FILM-M15-QUALITE-1 — INTERRUPTEUR (ÉTEINT par défaut ; seule la valeur exacte « actif » l'allume) : M15 exige que le
+ * worker DÉCLARE la qualité réelle du rendu (`qualite_rendu: 'finale'`). Allumé, un résultat sans `qualite_rendu`
+ * (worker d'avant) est refusé (panne motivée → remboursé). Éteint : comportement d'avant pour un worker d'avant.
+ * Indépendamment de l'interrupteur, `qualite_rendu: 'apercu'` est TOUJOURS refusé (film rendu en basse qualité par
+ * réglage `WORKER_QUALITE_FILM=apercu`, jamais livré comme le film final ni débité).
+ */
+export const INTERRUPTEUR_FILM_QUALITE_EXIGEE = 'COPILOT_FILM_QUALITE_EXIGEE';
+export const filmQualiteExigee = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_FILM_QUALITE_EXIGEE) === 'actif';
+export { definitionDeclaree, qualiteRenduDeclaree, type QualiteRenduFilm } from '../rendu/qualiteRenduFilm.ts';
 /**
  * Saisie de la mission qui porte le choix du devis : `{ empreinte: 'sf1-…', scenario: ScenarioFilm, conception_id?: uuid,
  * version_n?: entier ≥ 1 }` (FILM-PONT-ATELIER-1 : `version_n` = version de l'Atelier 3D choisie au devis, exige `conception_id`).
@@ -125,8 +136,13 @@ const choixDuContexte = (c: ContexteExecution): ChoixFilm | null => {
 };
 
 /** Le résultat du worker est-il le FILM FINAL de CE travail ? (aperçu, chemin d'un autre travail ou d'un autre client → non) */
-export function filmFinalDuTravail(resultat: Readonly<Record<string, unknown>>, userId: string, travailId: string): { ok: true; video: string; affiche: string | null; dureeS: number | null; avertissements: string[]; video4k: string | null; taille4kMo: number | null } | { ok: false; raison: string } {
+export function filmFinalDuTravail(resultat: Readonly<Record<string, unknown>>, userId: string, travailId: string, o: { readonly exigerQualite?: boolean } = {}): { ok: true; video: string; affiche: string | null; dureeS: number | null; avertissements: string[]; video4k: string | null; taille4kMo: number | null; qualiteRendu: QualiteRenduFilm; definition: DefinitionFilm | null } | { ok: false; raison: string } {
   if (resultat.qualite === 'apercu') return { ok: false, raison: 'la machine de rendu a rendu un APERÇU, pas le film final : rien n’est livré' };
+  // FILM-M15-QUALITE-1 : qualité RÉELLE déclarée par le worker. « apercu » (réglage WORKER_QUALITE_FILM=apercu) : toujours
+  // refusé ; non déclarée : refusée seulement interrupteur COPILOT_FILM_QUALITE_EXIGEE allumé (worker d'avant).
+  const qualiteRendu = qualiteRenduDeclaree(resultat);
+  if (qualiteRendu === 'apercu') return { ok: false, raison: 'la machine de rendu a rendu ce film en qualité APERÇU (basse définition, réglage de la machine), pas le film final : rien n’est livré' };
+  if (o.exigerQualite && qualiteRendu !== 'finale') return { ok: false, raison: 'la machine de rendu n’a pas indiqué la qualité du film rendu (machine de rendu à mettre à jour) : le film final n’est pas garanti, rien n’est livré' };
   const dossier = `${userId}/${travailId}/`;
   const video = resultat.video_path;
   if (!cheminDuClientFilm(video, userId) || !video.startsWith(dossier) || !/\.mp4$/i.test(video)) return { ok: false, raison: 'film final introuvable dans le dossier du travail' };
@@ -141,13 +157,16 @@ export function filmFinalDuTravail(resultat: Readonly<Record<string, unknown>>, 
   const video4k = cheminDuClientFilm(v4, userId) && v4.startsWith(dossier) && /\.mp4$/i.test(v4) && v4 !== video ? v4 : null;
   const t4 = resultat.video_4k_taille_mo;
   const taille4kMo = video4k && typeof t4 === 'number' && Number.isFinite(t4) && t4 > 0 && t4 <= 100_000 ? t4 : null;
-  return { ok: true, video, affiche, dureeS, avertissements, video4k, taille4kMo };
+  return { ok: true, video, affiche, dureeS, avertissements, video4k, taille4kMo, qualiteRendu, definition: definitionDeclaree(resultat) };
 }
 
 /** Exécutant long M15. Le port de la file est celui du serveur, au nom de l'identité de mission. */
 export function executeurFilm(a: {
   readonly db: ClientMissionCarte; readonly identite: IdentiteMission; readonly port?: PortStudioServeur;
+  /** FILM-M15-QUALITE-1 : lecture des interrupteurs (absente : tout éteint, comportement d'avant). */
+  readonly lire?: (k: string) => string | undefined;
 }): ExecuteurLong {
+  const exigerQualite = a.lire ? filmQualiteExigee(a.lire) : false;
   const port = a.port ?? portStudioServeur(a.db as unknown as ClientStudioServeur, a.identite);
   let dernier: { id: string; empreinte: string | null } | null = null;
   return {
@@ -189,7 +208,7 @@ export function executeurFilm(a: {
     },
     finaliser(resultat) {
       if (!dernier) return Promise.reject(new PanneModule('travail du film inconnu à la livraison'));
-      const f = filmFinalDuTravail(resultat, a.identite.userId, dernier.id);
+      const f = filmFinalDuTravail(resultat, a.identite.userId, dernier.id, { exigerQualite });
       if (!f.ok) return Promise.reject(new PanneModule(f.raison));
       const video: BlocVideo = {
         type: 'video', livrableId: `film-${dernier.id}`.slice(0, 120), titre: 'Film du projet', statut: 'pret',
@@ -202,7 +221,11 @@ export function executeurFilm(a: {
       return Promise.resolve({
         blocs, artefacts: [`studio-rendus:${f.video}`],
         donnees: { film: {
+          // `qualite` = qualité COMMANDÉE (toujours le film final en mission ; lue par le site : 'apercu' → pas de lien). La
+          // qualité RÉELLE du rendu est `qualite_rendu` (FILM-M15-QUALITE-1) : celle déclarée par le worker, sinon « non_indiquee ».
           travail_id: dernier.id, video_path: f.video, poster_path: f.affiche, duree_s: f.dureeS, empreinte_scenario: dernier.empreinte, qualite: 'finale',
+          qualite_rendu: f.qualiteRendu,
+          ...(f.definition ? { video_largeur: f.definition.largeur, video_hauteur: f.definition.hauteur, ...(f.definition.tailleMo !== null ? { video_taille_mo: f.definition.tailleMo } : {}) } : {}),
           // FILM-L5-1 : 4K livrée en plus (lue par le rapport de mission du site) ; absente : données d'avant, à l'identique.
           ...(f.video4k ? { video_4k_path: f.video4k, video_4k_taille_mo: f.taille4kMo } : {}),
         } },

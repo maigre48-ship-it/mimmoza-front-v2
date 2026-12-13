@@ -104,7 +104,7 @@ export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond
     prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire), ...prealablesFilm(d.lire), ...prealablesImages(d.lire) },
     ...(moteurDossierActif(d.lire) || missionFilmActive(d.lire) || missionImagesActive(d.lire) ? { longs: {
       ...(moteurDossierActif(d.lire) ? { [MODULE_DOSSIER_PROJET]: avecVarianteM07(livrablesM07Filtres(executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }), d.lire, acheteDansDevis(m.point)), lireVarianteMission(m.point.saisies), d.lire) } : {}),
-      ...(missionFilmActive(d.lire) ? { [MODULE_FILM]: executeurFilm({ db: d.db, identite: id }) } : {}),
+      ...(missionFilmActive(d.lire) ? { [MODULE_FILM]: executeurFilm({ db: d.db, identite: id, lire: d.lire }) } : {}),
       ...(missionImagesActive(d.lire) ? { [MODULE_IMAGES]: executeurImages({ db: d.db, identite: id }) } : {}),
     } as Partial<Record<CodeModule, ExecuteurLong>> } : {}),
   };
@@ -263,7 +263,7 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
       if (ex) return ex;
       const missionId = (port as Partial<PortFacturationSupabase>).missionId;
       const identite = identiteDeMission({ id: missionId ?? '', user_id: userId, conversation_id: o.conversationId ?? null, projet_id: o.projetId ?? null, point: { cle_mission: cle } as PointMission });
-      ex = executeurFilm({ db: o.admin(), identite });
+      ex = executeurFilm({ db: o.admin(), identite, lire: o.lire });
       return ex;
     };
     return { [MODULE_FILM]: { delais: DELAIS_FILM, enfiler: (c, k) => vrai().enfiler(c, k), lire: (t) => vrai().lire(t), finaliser: (r, c) => vrai().finaliser(r, c), abandonner: (t, r) => vrai().abandonner!(t, r) } };

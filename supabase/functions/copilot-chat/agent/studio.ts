@@ -133,6 +133,7 @@ import { aDesClesChaine, chaineDuTravail, NOTE_CHAINE_NON_TRANSMISE, sansOptions
 import type { TraceLue } from '../../../../src/lib/studio/chaineRendus/optionsChaine.ts';
 // FAISA-SUITE-1 : un seul nombre de logements (F-6) ; variante retenue → programme de la 3D (F-4). Interrupteurs éteints par défaut.
 import { logementsUniqueActif, nombreLogementsUnique, traceLogements, type NombreLogements } from '../../_shared/programme/nombreLogements.ts';
+import { qualiteFilmPourLeChat } from '../../_shared/rendu/qualiteRenduFilm.ts';
 import { conceptionAvecVarianteRetenue } from './variante-retenue.ts';
 
 // Lot fiche-3d : déplacés dans src/spaces/copilot/studio3d/controlesVolume.ts (code pur partagé avec la fiche du chat).
@@ -3381,6 +3382,7 @@ async function etatRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
   }
   const omis = Array.isArray(t.elements_omis) ? t.elements_omis.filter(estObj).map((e) => txt(e.categorie, 80)).filter(Boolean) : [];
   if (omis.length) data.elements_omis = omis;
+  let phraseQualiteFilm = '';
   if (t.statut === 'termine' && estObj(t.resultat)) {
     const r = t.resultat;
     const liens: Obj = {};
@@ -3402,6 +3404,12 @@ async function etatRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
     data.liens = liens;
     data.liens_valables = 'URL signées valables 1 h (rappelle l’outil pour en obtenir de nouvelles) ; la visite 360° a un lien public permanent.';
     if (Array.isArray(r.avertissements)) data.avertissements = r.avertissements.filter((a) => typeof a === 'string').slice(0, 6);
+    // FILM-M15-QUALITE-1 : qualité RÉELLE du film, dite seulement si la machine la déclare (`qualite_rendu`) ; jamais de
+    // refus ici (chemin du chat, sans débit). Worker d'avant : rien de plus, sortie identique à avant.
+    if (t.type === 'film') {
+      const q = qualiteFilmPourLeChat(r);
+      if (q) { data.qualite_rendu = q.qualite_rendu; if (q.definition) data.definition = q.definition; phraseQualiteFilm = q.phrase; }
+    }
   }
   const plans = t.statut === 'termine' && t.type === 'image' ? plansPourModele(t.resultat) : null;
   if (plans) data.plans = plans.data;
@@ -3418,7 +3426,7 @@ async function etatRendu(input: Obj, env: EnvStudio): Promise<ResultatOutil> {
     status: 'ok', source: SOURCE_STUDIO, data,
     message: 'Statut lu en base (écrit par la machine de rendu) à cet instant ; n’invente ni progression ni délai.' +
       ' Le suivi puis le résultat (images, film ou lien de visite) s’affichent dans une carte du chat sous ce message : inutile de recopier les liens ou les images dans ta réponse.' +
-      (plans?.phrase ?? '') + MESSAGE_ETAT_EN_DIRECT,
+      (plans?.phrase ?? '') + phraseQualiteFilm + MESSAGE_ETAT_EN_DIRECT,
   };
 }
 
