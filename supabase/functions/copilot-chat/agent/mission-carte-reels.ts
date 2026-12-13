@@ -71,6 +71,8 @@ const nb = (v: unknown): number | null => (typeof v === 'number' && Number.isFin
 const tx = (v: unknown, max = 200): string | null => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, max) : null);
 const RE_IDU = /^(?:2[AB]\d{3}|\d{5})\d{3}[0-9A-Z]{2}\d{4}$/; // même forme que pointVerifie (index.ts)
 const m2 = (n: number) => `${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} m²`;
+/** Décision n° 18 : espace des milliers dans les surfaces écrites par la synthèse (« 4662 m² » → « 4 662 m² ») ; nombres entiers seulement, rien d'autre ne change. */
+export const milliersM2 = (t: string) => t.replace(/(?<![\d.,])\d{4,}(?= m²)/g, (n) => n.replace(/\B(?=(\d{3})+(?!\d))/g, ' '));
 const texte = (markdown: string, resume: string): Bloc => ({ type: 'texte', markdown: markdown.slice(0, 19_000), resume: resume.slice(0, 280) });
 const echec = (s: SortieOutilChat, defaut: string) => tx(s.message, 400) ?? defaut;
 
@@ -387,7 +389,7 @@ function m06(plafondSaisi = false, chiffres = false): Executeur {
       `| Surface habitable vendable (SHAB) | ${m2(p.shab_m2)} | SDP × ${String(p.ratio_shab_sdp).replace('.', ',')} |`,
       `| Logements | ${plafond ? `au plus ${p.logements}` : p.logements} | ⌊SHAB ÷ ${String(p.surface_moyenne_logement_m2).replace('.', ',')} m²⌋ |`,
       plafond ? `\n**À lire comme un plafond** : emprise plafond (${m2(saisi!.emprise_m2)}) × ${saisi!.niveaux} niveau(x) saisis, soit **au plus ${p.logements} logements** ; les règles non lues (emprise au sol, pleine terre, prospects, stationnement) peuvent le réduire fortement. Ce n’est ni un programme ni un projet dessiné.` : '',
-      limites.length ? `\n**Règles qui limitent**\n${limites.map((l) => `- ${l}`).join('\n')}` : '',
+      limites.length ? `\n**Règles qui limitent**\n${limites.map((l) => `- ${milliersM2(l)}`).join('\n')}` : '',
       u.enveloppe_statut === 'partielle' && Array.isArray(u.manquants) && (u.manquants as string[]).length
         ? `\n**Enveloppe partielle — non pris en compte** : ${(u.manquants as string[]).join(' ; ')}.` : '',
       hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${h.source}`).join('\n')}` : '',
