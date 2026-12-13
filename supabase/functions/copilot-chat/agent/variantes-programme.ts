@@ -439,9 +439,17 @@ export function demandeTroisProgrammes(texte: string | null | undefined): boolea
     || /\bcompar\w*\s+(les |des |mes |ces )?(programmes|variantes de programme)\b/.test(s)
     || /\bmeilleur compromis\b[^.?!\n]{0,60}\brentabilit/.test(s);
 }
+/**
+ * ESSAIS-REELS-1 (13/12/2026, interrupteur COPILOT_VARIANTES_CHOIX_SANS_BILAN, posé par variantes-sources.ts) : sans
+ * variante recommandée (prix du terrain ou du neuf manquant, toutes déficitaires…), la question de l'outil propose aussi de
+ * retenir une variante calculée. Cette phrase n'existe dans aucune sortie quand l'interrupteur est éteint.
+ */
+export const PHRASE_CHOIX_SANS_BILAN = 'Vous pouvez aussi retenir dès maintenant l’une des variantes calculées comme programme de travail';
+const RE_CHOIX_SANS_BILAN = /retenir dès maintenant l.une des variantes calculées comme programme de travail/;
+
 /** La réponse précédente de Mimmo posait la question de validation de cet outil (suite du parcours). Pure. */
 export function suiteTroisProgrammes(texteAssistant: string | null | undefined): boolean {
-  return /Validez-vous la variante [ABC] comme programme de travail/.test(texteAssistant ?? '');
+  return /Validez-vous la variante [ABC] comme programme de travail/.test(texteAssistant ?? '') || RE_CHOIX_SANS_BILAN.test(texteAssistant ?? '');
 }
 
 /** Outils de lecture utiles au parcours (filtrés ensuite par ce qui est disponible au tour). */

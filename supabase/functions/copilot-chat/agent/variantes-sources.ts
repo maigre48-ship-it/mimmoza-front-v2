@@ -27,10 +27,11 @@ import { chiffresDepuisSynthese, type ChiffresUrbanisme, type ReferenceHauteur }
 import type { RegleExtraite } from '../../_shared/urbanisme/regles.ts';
 import { fr, type MesureHauteur, type RegleHauteur, type RegleMixite, type RegleStationnement } from './capacite.ts';
 import {
-  calculerTroisProgrammes, SOURCE_VARIANTES_PROGRAMME, SURFACES_TYPOLOGIES, VARIANTES,
+  calculerTroisProgrammes, PHRASE_CHOIX_SANS_BILAN, SOURCE_VARIANTES_PROGRAMME, SURFACES_TYPOLOGIES, VARIANTES,
   type EntreeTroisProgrammes, type ResultatTroisProgrammes, type Typo, type VarianteCalculee,
 } from './variantes-programme.ts';
 import type { ResultatOutil } from './types.ts';
+import { SEUIL_VENTES_TYPE } from '../../_shared/marche/typeProjetDvf.ts';
 
 /** Champ posé par le SERVEUR dans l'entrée de l'outil (jamais par le modèle : la boucle l'écrase). */
 export const CHAMP_SOURCES_TOUR = '_sources_du_tour';
@@ -51,7 +52,33 @@ export const OUTILS_DE_LECTURE: ReadonlySet<string> = new Set([
 ]);
 
 export interface SortieDuTour { readonly name: string; readonly output: unknown }
-export interface SourcesDuTour { readonly sorties: readonly SortieDuTour[]; readonly textes_utilisateur: readonly string[]; readonly offre?: OffreVariantes }
+export interface SourcesDuTour {
+  readonly sorties: readonly SortieDuTour[]; readonly textes_utilisateur: readonly string[]; readonly offre?: OffreVariantes;
+  /** ESSAIS-REELS-1 : interrupteurs lus par le SERVEUR (jamais par le modèle) ; absents = éteints, comportement d'avant. */
+  readonly essais_reels?: OptionsEssaisReels;
+}
+
+/* ───────────────────────── ESSAIS-REELS-1 (13/12/2026) ─────────────────────────
+ * Premiers essais réels en production (Ascain AP0350) : (1) sans variante recommandée, aucune variante ne pouvait être
+ * retenue (la question de l'outil demandait le prix du terrain, et la variante retenue n'est lue qu'après « Validez-vous
+ * la variante … ») ; (3) la médiane DVF communale « tous biens » (neuf et ancien, maisons et appartements mêlés) de
+ * get_etude_marche était acceptée comme prix de vente du NEUF (le nombre figurait dans une sortie d'outil de lecture) ;
+ * (4) une part de logements sociaux écartée par le code était ensuite dite « confirmée » par le modèle.
+ * Trois interrupteurs, ÉTEINTS par défaut (éteints : sortie identique à l'octet). */
+export const INTERRUPTEUR_CHOIX_SANS_BILAN = 'COPILOT_VARIANTES_CHOIX_SANS_BILAN';
+export const INTERRUPTEUR_PRIX_NEUF_STRICT = 'COPILOT_VARIANTES_PRIX_NEUF_STRICT';
+export const INTERRUPTEUR_MIXITE_ECARTEE_DITE = 'COPILOT_VARIANTES_MIXITE_ECARTEE_DITE';
+export interface OptionsEssaisReels { readonly choix_sans_bilan?: boolean; readonly prix_neuf_strict?: boolean; readonly mixite_dite?: boolean }
+/** Options lues dans l'environnement (valeur exacte « actif »). Pure si `lire` l'est. */
+export function optionsEssaisReels(lire: (k: string) => string | undefined): OptionsEssaisReels {
+  return {
+    choix_sans_bilan: lire(INTERRUPTEUR_CHOIX_SANS_BILAN) === 'actif',
+    prix_neuf_strict: lire(INTERRUPTEUR_PRIX_NEUF_STRICT) === 'actif',
+    mixite_dite: lire(INTERRUPTEUR_MIXITE_ECARTEE_DITE) === 'actif',
+  };
+}
+/** Début de la raison d'un prix écarté parce qu'il n'est pas un prix de ventes NEUVES d'appartements. */
+export const RAISON_PRIX_HORS_NEUF = 'retrouvé seulement hors des ventes NEUVES d’appartements';
 
 export type OrigineValeur = 'lue_reglement' | 'lue_outil' | 'declaree_utilisateur';
 export const LIBELLE_ORIGINE: Readonly<Record<OrigineValeur, string>> = {
@@ -122,6 +149,35 @@ function textesDeSortie(output: unknown): string[] {
   parcourir(output, (_k, x) => { if (typeof x === 'string' && /\d/.test(x)) morceaux.push(x.slice(0, 400_000)); });
   return morceaux;
 }
+/**
+ * ESSAIS-REELS-1 (prix du neuf strict) : la valeur figure-t-elle dans la sortie comme prix de ventes NEUVES
+ * d'appartements, sur un échantillon suffisant ? Chemin de clés contenant « neuf » ou « vefa » ; refus si le chemin passe
+ * par l'ancien, les maisons ou un bloc « tous biens », si un objet englobant déclare des segments mêlés
+ * (« neuf_et_ancien_melanges » de get_etude_marche), une source « insuffisant » ou « autre_type » (MARCHE-TYPE-1), ou
+ * moins de SEUIL_VENTES_TYPE ventes. Pure.
+ */
+export function prixNeufDansSortie(output: unknown, v: number): boolean {
+  let trouve = false; let compte = 0;
+  const marche = (x: unknown, chemin: string[], refus: boolean, prof: number): void => {
+    if (trouve || prof > 14 || ++compte > 60_000) return;
+    if (Array.isArray(x)) { for (const y of x) marche(y, chemin, refus, prof + 1); return; }
+    if (x && typeof x === 'object') {
+      const o = x as Json;
+      const tr = nb(o.transactions ?? o.nb_transactions);
+      const r = refus || o.segments === 'neuf_et_ancien_melanges' || o.source === 'insuffisant' || o.source === 'autre_type' || (tr !== null && tr < SEUIL_VENTES_TYPE);
+      for (const [k, y] of Object.entries(o)) marche(y, [...chemin, k.toLowerCase()], r, prof + 1);
+      return;
+    }
+    if (refus) return;
+    const n = fini(x) ? [x] : typeof x === 'string' ? nombresDuTexte(x) : [];
+    if (!n.some((y) => memeValeur(y, v))) return;
+    const c = chemin.join('.');
+    if (/neuf|vefa/.test(c) && !/ancien|maison|tous|melang|global/.test(c)) trouve = true;
+  };
+  marche(output, [], false, 0);
+  return trouve;
+}
+
 /** Égalité tolérante (arrondi d'affichage : 0,1 % de la valeur, au moins 0,005). */
 export const memeValeur = (a: number, b: number): boolean => Math.abs(a - b) <= Math.max(0.005, Math.abs(b) * 0.001);
 const dansListe = (v: number, l: readonly number[]) => l.some((x) => memeValeur(x, v));
@@ -371,7 +427,13 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
     const m = obj(input[champ]); const v = nb(m.valeur ?? input[champ]);
     if (v === null || v <= 0) return null;
     const base = m.base === 'HT' || m.base === 'TTC' ? { base: m.base as 'HT' | 'TTC' } : {};
-    const outil = trouvee(v, null);
+    const strict = champ === 'prix_vente_neuf_eur_m2' && s.essais_reels?.prix_neuf_strict === true;
+    const brut = trouvee(v, null);
+    const outil = strict ? (lectures.find((x) => prixNeufDansSortie(x.output, v))?.name ?? null) : brut;
+    if (strict && !outil && brut && !declaree(v, champ)) {
+      ecarter(champ, m, `${RAISON_PRIX_HORS_NEUF} : valeur retrouvée dans la sortie de ${brut}, mais comme médiane tous biens (neuf et ancien, maisons et appartements mêlés), prix de l’ancien ou des maisons, ou sur moins de ${SEUIL_VENTES_TYPE} ventes — ce n’est pas un prix de vente du neuf (prix du neuf : insuffisant)`);
+      return null;
+    }
     if (outil) { tracer(champ, v, 'lue_outil', `sortie de ${outil}${txt(m.source, 80) && txt(m.source, 80) !== outil ? ` (source indiquée par l’assistant : ${txt(m.source, 80)})` : ''}`, false); return { valeur: v, source: `${outil} (valeur retrouvée dans sa sortie)`, ...base }; }
     if (declaree(v, champ)) { declarer(champ, v, false); return { valeur: v, source: MENTION_DECLAREE, ...base }; }
     ecarter(champ, m, `non retrouvé dans la sortie d’un outil de lecture du tour (${[...new Set(lectures.map((x) => x.name))].join(', ') || 'aucun'}) ni écrit par l’utilisateur`);
@@ -491,6 +553,23 @@ export function calculerVariantesSourcees(input: Record<string, unknown>, s: Sou
   let question = r.question_validation;
   const a_citer = { ...r.a_citer };
   for (const v of variantes) a_citer[`${v.code}.chiffrage`] = chiffrage(v);
+  // ── ESSAIS-REELS-1 (interrupteurs posés par le serveur ; éteints : rien ne change) ──
+  const er = s.essais_reels ?? {};
+  let contraintes = r.contraintes_non_verifiees;
+  const prixHorsNeuf = res.ecartees.some((e) => e.champ === 'prix_vente_neuf_eur_m2' && e.raison.startsWith(RAISON_PRIX_HORS_NEUF));
+  if (er.prix_neuf_strict === true && prixHorsNeuf && !r.recommandation.variante) {
+    question = 'Les ventes d’appartements NEUFS lues ne suffisent pas pour fixer un prix de sortie (la médiane communale tous biens n’en est pas un) : à quel prix de vente au m² (TTC) partez-vous pour ces logements neufs (programmes neufs comparables, grille du commercialisateur), ou souhaitez-vous que je lise les ventes d’appartements neufs du secteur ?';
+    contraintes = [...contraintes, 'Prix de vente du neuf : insuffisant — la valeur proposée n’est pas un prix de ventes neuves d’appartements (médiane tous biens, ancien ou maisons) ; aucun chiffre d’affaires n’est calculé sur elle.'];
+  }
+  const mx = res.ecartees.find((e) => e.champ === 'mixite_sociale');
+  if (er.mixite_dite === true && mx) {
+    contraintes = [...contraintes, `Mixité sociale : la part proposée (${mx.valeur_proposee}) n’a été ni lue au règlement par un outil du tour ni écrite par l’utilisateur — elle n’est PAS appliquée aux variantes ni au bilan et ne se présente jamais comme « confirmée ». Pour l’appliquer : que l’utilisateur écrive la part, le seuil et l’article du règlement (« article …, N % de logements sociaux dès M logements ») et le prix HT au m² payé par le bailleur ; sans ce prix, le bilan donne le prix d’équilibre des logements sociaux.`];
+  }
+  const disponibles = variantes.filter((v) => v.disponible && v.programme_studio).map((v) => v.code);
+  if (er.choix_sans_bilan === true && offre !== 'mission' && !r.recommandation.variante && disponibles.length) {
+    const liste = disponibles.length === 1 ? disponibles[0] : `${disponibles.slice(0, -1).join(', ')} ou ${disponibles[disponibles.length - 1]}`;
+    question = `${question.replace(/\s+$/, '')} ${PHRASE_CHOIX_SANS_BILAN} (${liste}) : dites par exemple « je retiens la ${disponibles[Math.min(1, disponibles.length - 1)]} » ; son bilan sera complété quand la donnée manquante sera fournie.`;
+  }
   if (offre === 'mission') {
     for (const v of variantes) v.bilan = null;
     for (const k of Object.keys(a_citer)) if (/\.(resultat|marge_sur_ca|charge_fonciere_admissible)$/.test(k)) delete a_citer[k];
@@ -500,7 +579,7 @@ export function calculerVariantesSourcees(input: Record<string, unknown>, s: Sou
   }
   const { variantes: _v, ...reste } = r;
   return {
-    ...reste, variantes, recommandation, question_validation: question, tableau_markdown: tableau, a_citer,
+    ...reste, variantes, recommandation, question_validation: question, tableau_markdown: tableau, a_citer, contraintes_non_verifiees: contraintes,
     provenance: { valeurs: res.valeurs, ecartees: res.ecartees, regles_non_chiffrees: res.non_chiffrees, synthese_lue: res.synthese_lue },
     provenance_markdown, offre,
   };
@@ -513,6 +592,9 @@ export function sourcesDeLEntree(input: Record<string, unknown>): SourcesDuTour 
     sorties: Array.isArray(o.sorties) ? (o.sorties as unknown[]).map(obj).filter((x) => typeof x.name === 'string').map((x) => ({ name: x.name as string, output: x.output })) : [],
     textes_utilisateur: Array.isArray(o.textes_utilisateur) ? (o.textes_utilisateur as unknown[]).filter((t): t is string => typeof t === 'string') : [],
     offre: o.offre === 'mission' ? 'mission' : 'chat',
+    ...(o.essais_reels && typeof o.essais_reels === 'object' ? { essais_reels: {
+      choix_sans_bilan: obj(o.essais_reels).choix_sans_bilan === true, prix_neuf_strict: obj(o.essais_reels).prix_neuf_strict === true, mixite_dite: obj(o.essais_reels).mixite_dite === true,
+    } } : {}),
   };
 }
 

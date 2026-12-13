@@ -17,6 +17,7 @@
 //   4. tout le reste : 'manquant' (valeur null). JAMAIS de règle inventée.
 // =============================================================
 
+import { avecRelance, communeEtArrondissement } from '../../_shared/geo/cadastreRelance.ts';
 import { TAILLE_MAX_PIECE_JOINTE } from '../../_shared/documents/piecesJointes.ts';
 import { estConditionBande, valeurParBande } from '../../../../src/spaces/copilot/studio3d/reglesParBande.ts';
 import { chercherVoisinesParcelle, type VoisinesParcelle } from './voisines-parcelle.ts';
@@ -1335,35 +1336,54 @@ export interface ParcelleConception {
  * Lot C7b : les parcelles voisines sont demandées dans la foulée (voisines-parcelle.ts) ; leur échec ne
  * fait jamais échouer le contour (elles sont alors « indisponibles », avec la raison).
  */
-export async function chercherContourParcelle(iduBrut: string, fetchFn: typeof fetch): Promise<ParcelleConception | null> {
+export async function chercherContourParcelle(
+  iduBrut: string, fetchFn: typeof fetch,
+  // ESSAIS-REELS-1 (interrupteur COPILOT_CADASTRE_RELANCE, lu par l'appelant ; absent ou faux : une seule tentative, inchangé) :
+  // repli « commune + arrondissement » (Paris, Lyon, Marseille) et UNE relance après une panne (429, 5xx, délai, réseau).
+  options: { relance?: boolean; attendre?: (ms: number) => Promise<void> } = {},
+): Promise<ParcelleConception | null> {
+  if (options.relance !== true) return (await contourUneFois(iduBrut, fetchFn, false)).parcelle;
+  const r = await avecRelance(() => contourUneFois(iduBrut, fetchFn, true), (x) => x.parcelle === null && x.panne, { attendre: options.attendre });
+  return r.parcelle;
+}
+
+async function contourUneFois(iduBrut: string, fetchFn: typeof fetch, etendu: boolean): Promise<{ parcelle: ParcelleConception | null; panne: boolean }> {
   const idu = iduBrut.replace(/\s/g, '').toUpperCase();
   const m = /^(2[AB]\d{3}|\d{5})(\d{3})([0-9A-Z]{2})(\d{4})$/.exec(idu);
-  if (!m) return null;
+  if (!m) return { parcelle: null, panne: false };
   const [, insee, prefixe, section, numero] = m;
-  for (const num of numero === String(Number(numero)) ? [numero] : [numero, String(Number(numero))]) {
+  const numeros = numero === String(Number(numero)) ? [numero] : [numero, String(Number(numero))];
+  const arr = etendu ? communeEtArrondissement(insee) : null;
+  const essais = [...numeros.map((num) => ({ num, arr: null as typeof arr })), ...(arr ? numeros.map((num) => ({ num, arr })) : [])];
+  let panne = false;
+  for (const { num, arr: a } of essais) {
     const url = new URL('https://apicarto.ign.fr/api/cadastre/parcelle');
-    url.searchParams.set('code_insee', insee);
+    url.searchParams.set('code_insee', a ? a.commune : insee);
+    if (a) url.searchParams.set('code_arr', a.code_arr);
     url.searchParams.set('section', section);
     url.searchParams.set('numero', num);
     if (prefixe !== '000') url.searchParams.set('com_abs', prefixe);
     try {
       const r = await fetchFn(url.toString(), { signal: AbortSignal.timeout(8000) });
-      if (!r.ok) continue;
+      if (!r.ok) { if (r.status === 429 || r.status >= 500) panne = true; continue; }
       const fc = await r.json();
       const f = Array.isArray(fc?.features) ? fc.features[0] : null;
       if (!f?.geometry || !['Polygon', 'MultiPolygon'].includes(f.geometry.type)) continue;
       const contenance = Number(f.properties?.contenance);
       const voisines = await chercherVoisinesParcelle(idu, f.geometry, fetchFn);   // ne lève jamais
       return {
-        idu,
-        geometrie: f.geometry,
-        surface_m2: Number.isFinite(contenance) && contenance > 0 ? contenance : null,
-        source: 'API Carto IGN — cadastre (contenance cadastrale)',
-        voisines,
+        parcelle: {
+          idu,
+          geometrie: f.geometry,
+          surface_m2: Number.isFinite(contenance) && contenance > 0 ? contenance : null,
+          source: 'API Carto IGN — cadastre (contenance cadastrale)',
+          voisines,
+        },
+        panne: false,
       };
-    } catch { /* essai suivant */ }
+    } catch { panne = true; /* essai suivant */ }
   }
-  return null;
+  return { parcelle: null, panne };
 }
 
 // ── Comptage de tokens d'un appel portant un PDF ────────────────────────────

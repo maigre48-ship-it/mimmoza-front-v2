@@ -151,6 +151,8 @@ import { lireAction } from '../_shared/conversation/blocs.ts';
 import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
 // MARCHE-TYPE-1 : type de projet → comparables DVF du bon type, élargissement dit (module pur, sans le moteur).
 import { normaliserTypeProjet, selectionParTypeProjet, typeLocalDuProjet } from '../_shared/marche/typeProjetDvf.ts';
+// ESSAIS-REELS-1 : relance du cadastre (API Carto) après une panne passagère — COPILOT_CADASTRE_RELANCE, éteint par défaut.
+import { avecRelance, cadastreRelanceActif } from '../_shared/geo/cadastreRelance.ts';
 // CHAT-FIABILITE-2 : parcelle résolue par l'adresse = référence des outils de lieu suivants ; sources de l'étude de marché.
 import { executerAvecParcelleReference, lireAppelsLieu, pointAdresseDeLaParcelle, pointNonConfirmeDuTour, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
 import { ancrageDvf, annoterEtudeAncrage } from './agent/ancrage-dvf.ts';
@@ -190,7 +192,7 @@ import {
 // synthèse d'urbanisme du tour, sorties d'outils de lecture, messages de l'utilisateur) au lieu de croire le modèle.
 // Même nom dans ce fichier (le câblage reste celui de FAISABILITE-VARIANTES-1), seulement atteint interrupteur allumé.
 import {
-  AVIS_PROGRAMMES_REDIGES, CHAMP_SOURCES_TOUR, executerComparerProgrammesSources as executerComparerProgrammes, offreVariantes,
+  AVIS_PROGRAMMES_REDIGES, CHAMP_SOURCES_TOUR, executerComparerProgrammesSources as executerComparerProgrammes, offreVariantes, optionsEssaisReels,
   programmesCalculesAuTour, type SortieDuTour,
 } from './agent/variantes-sources.ts';
 // FAISA-SUITE-1 (F-4) : variante validée → LE programme de la suite, derrière COPILOT_VARIANTE_RETENUE=actif (éteint : rien n'est lu ni posé).
@@ -7425,7 +7427,15 @@ async function parcelCentroidFromIdu(iduRaw: string): Promise<{ lat: number; lon
   return r.echec === null ? { lat: r.lat, lon: r.lon } : null;
 }
 
+// ESSAIS-REELS-1 (COPILOT_CADASTRE_RELANCE=actif, éteint par défaut : une seule série d'essais, comme avant) : après une
+// PANNE (échec « reseau » : 429, 5xx, délai, réseau), une relance après ATTENTE_RELANCE_CADASTRE_MS. Une réponse négative
+// (parcelle introuvable, 4xx) n'est jamais relancée.
 async function parcelCentroidDetaille(iduRaw: string): Promise<IduResultat> {
+  if (!cadastreRelanceActif()) return await parcelCentroidUneFois(iduRaw);
+  return await avecRelance(() => parcelCentroidUneFois(iduRaw), (r) => r.echec === 'reseau');
+}
+
+async function parcelCentroidUneFois(iduRaw: string): Promise<IduResultat> {
   const idu = iduRaw.replace(/\s/g, '').toUpperCase();
   // IDU 14 car. : INSEE[0..5) prefixe[5..8) section[8..10) numero[10..14).
   const m = /^(2[AB]\d{3}|\d{5})(\d{3})([0-9A-Z]{2})(\d{4})$/.exec(idu);
@@ -9997,7 +10007,8 @@ function sourcesUrbanisme(input: Record<string, unknown>, ctx: MimmozaContext) {
     monuments: () => toolMonumentsHistoriques(input, ctx),
     parcelle: async (idu: string | null) => {
       if (!idu) return null;
-      const p = await chercherContourParcelle(idu, fetch);
+      // ESSAIS-REELS-1 (COPILOT_CADASTRE_RELANCE, éteint : une tentative) : repli arrondissement et une relance après panne.
+      const p = await chercherContourParcelle(idu, fetch, cadastreRelanceActif() ? { relance: true } : {});
       return p ? { surface_m2: p.surface_m2, geometrie: p.geometrie } : null;
     },
     // Calcul hors de copilot-chat (limite de 5 Mo de sa source) : plu-reglement-v1, action « synthese », sans réseau.
@@ -12537,6 +12548,8 @@ async function runOrchestrator(params: {
           : tu.name === OUTIL_VARIANTES_PROGRAMME && variantesSourcees ? { ...tu.input, [CHAMP_SOURCES_TOUR]: {
             sorties: sortiesDuTour, offre: offreVariantes((k) => Deno.env.get(k)),
             textes_utilisateur: params.messages.filter((m) => m.role === 'user').map((m) => extractText(m.content)),
+            // ESSAIS-REELS-1 : COPILOT_VARIANTES_CHOIX_SANS_BILAN / _PRIX_NEUF_STRICT / _MIXITE_ECARTEE_DITE (éteints par défaut).
+            essais_reels: optionsEssaisReels((k) => Deno.env.get(k)),
           } }
           // FAISA-SUITE-1 (F-4) : programme de la variante retenue posé par le SERVEUR ; sans variante, seule la clé réservée est retirée.
           : OUTILS_VARIANTE_RETENUE.has(tu.name) ? appliquerVarianteRetenue(tu.name, tu.input, varianteDuFil, userText)
