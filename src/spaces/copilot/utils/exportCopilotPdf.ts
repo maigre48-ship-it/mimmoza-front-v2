@@ -430,6 +430,7 @@ export async function exportCopilotConversationToPdf(params: {
     em { font-style:italic; }
     a { color:#4f46e5; }
     table { border-collapse:collapse; }
+    ol ol, ul ol { list-style-type:lower-alpha; }
   </style>
 </head>
 <body>
@@ -526,6 +527,8 @@ sup.note{color:#5b4bd6;font-weight:700;margin-left:2px;font-size:7pt}
 ol.notes{margin:4px 0 10px 16px;padding:0;font-size:8pt;color:#475569}
 ol.notes li{margin:1px 0}
 ol.sources{margin:4px 0 0 18px;padding:0;font-size:8.5pt;color:#334155}
+/* FINITIONS-AFFICHAGE-1 (décision n° 54) : sous-listes numérotées « a. b. », comme dans le site. */
+ol ol,ul ol{list-style-type:lower-alpha}
 dl.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 18px;margin:6px 0 10px}
 dl.kv dt{font-size:7.5pt;letter-spacing:.05em;text-transform:uppercase;color:#64748b}
 dl.kv dd{margin:1px 0 0;font-weight:600;color:#0f172a;font-size:9.5pt}
