@@ -633,9 +633,9 @@ function reglesDeclareesOuQuestion(c: ContextePrealable, u: Obj): Readonly<Recor
   const graphiques = (Array.isArray(u.valeurs_graphiques) ? (u.valeurs_graphiques as unknown[]) : []).filter((x): x is string => typeof x === 'string').slice(0, 3);
   const question = (precision: string) => new SaisieRequise({
     code: c.ligne.code, champ: CHAMP_REGLES_DECLAREES, question: QUESTION_REGLES_M06,
-    explication: `${precision}La synthèse d’urbanisme (M03) n’a lu aucune règle chiffrée pour ce terrain${typeof u.zone === 'string' ? ` (zone ${u.zone})` : ''} : à compléter${motif ? ` (${motif})` : ''}.` +
+    explication: `${precision}La synthèse d’urbanisme n’a lu aucune règle chiffrée pour ce terrain${typeof u.zone === 'string' ? ` (zone ${u.zone})` : ''} : à compléter${motif ? ` (${motif})` : ''}.` +
       (graphiques.length ? ` Valeur(s) lue(s) au document graphique, non reprises dans un calcul : ${graphiques.join(' ; ')}.` : '') +
-      ` Aucune hauteur ni emprise n’est supposée. Répondez par exemple ${EXEMPLE_REGLES_M06} : le programme sera calculé avec vos valeurs, marquées « ${MENTION_DECLARE} », puis le bilan et les documents reprendront. Si vous répondez « je ne sais pas », le programme (M06) est remboursé et la mission continue avec les modules qui n’en dépendent pas.`,
+      ` Aucune hauteur ni emprise n’est supposée. Répondez par exemple ${EXEMPLE_REGLES_M06} : le programme sera calculé avec vos valeurs, marquées « ${MENTION_DECLARE} », puis le bilan et les documents reprendront. Si vous répondez « je ne sais pas », le module « Programme et faisabilité » est remboursé et la mission continue avec les modules qui n’en dépendent pas.`,
   });
   if (!r) throw question('');
   const emprise = r.emprise.m2 ?? (r.emprise.pct !== null && terrain !== null && terrain > 0 ? Math.round((terrain * r.emprise.pct) / 100) : null);

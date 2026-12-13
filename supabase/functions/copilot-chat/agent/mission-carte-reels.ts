@@ -214,7 +214,7 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false): Execute
       `### ${TEXTE_M03_A_COMPLETER}`,
       `**${TEXTE_M03_A_COMPLETER}.** La synthèse ci-dessus est produite, mais Mimmoza n’y a lu aucune règle chiffrée (hauteur, emprise, reculs) : ${vide.motif}.`,
       vide.graphiques.length ? `\nValeur(s) lue(s) au document graphique, non reprises dans un calcul : ${vide.graphiques.join(' ; ')}.` : '',
-      `\nAucune hauteur ni emprise n’est supposée. Le programme (M06) vous demandera la hauteur (ou le nombre de niveaux) et l’emprise maximale lues dans votre règlement ; vos valeurs seront marquées « ${MENTION_DECLARE} ».`,
+      `\nAucune hauteur ni emprise n’est supposée. Le module « Programme et faisabilité » vous demandera la hauteur (ou le nombre de niveaux) et l’emprise maximale lues dans votre règlement ; vos valeurs seront marquées « ${MENTION_DECLARE} ».`,
     ].filter(Boolean).join('\n'), `${TEXTE_M03_A_COMPLETER} (${vide.motif.slice(0, 120)}).`)] : [];
     return {
       blocs: [...blocs, ...blocVide, texte(`_${MENTION_PROFESSIONNEL}_ Le statut de la synthèse vaut au mieux « indicatif » : aucune conformité n’est déclarée.`, 'Mention : à valider par un professionnel.')],
@@ -314,7 +314,7 @@ function m06Declare(c: ContexteExecution, f: Foncier, u: Record<string, unknown>
   const md = [
     `### Programme et faisabilité — règles ${MENTION_DECLARE}`,
     bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
-    `> **Synthèse d’urbanisme (M03) : aucune règle chiffrée lue, à compléter**${d.motif_m03 ? ` (${d.motif_m03})` : ''}. Hauteur et emprise ci-dessous **${MENTION_DECLARE}** : à vérifier au règlement applicable (parcelle \`${f.idu}\`${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
+    `> **Synthèse d’urbanisme : aucune règle chiffrée lue, à compléter**${d.motif_m03 ? ` (${d.motif_m03})` : ''}. Hauteur et emprise ci-dessous **${MENTION_DECLARE}** : à vérifier au règlement applicable (parcelle \`${f.idu}\`${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
     '| Indicateur | Valeur | Formule |\n|---|---|---|',
     `| Emprise au sol maximale | ${m2(d.emprise_m2)} | ${d.emprise_lu} — **${MENTION_DECLARE}** |`,
     `| Hauteur / niveaux | ${d.niveaux} niveau(x) | ${d.hauteur_lu} — **${MENTION_DECLARE}** |`,
