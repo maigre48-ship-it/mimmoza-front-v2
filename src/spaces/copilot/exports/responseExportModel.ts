@@ -116,6 +116,9 @@ export function buildResponseReport(params: { response: ChatMessage; question?: 
       if (coutTravaux) { section.tables.push(tableauCoutTravauxBilan(coutTravaux)); section.notes.push(`Coût des travaux : ${coutTravaux.mention}`); }
       const calendrier = lireCalendrierBilan(d);
       if (calendrier) { section.tables.push(...tableauxCalendrierBilan(calendrier)); section.notes.push(MENTION_CALENDRIER, ...calendrier.dureesSupposees); }
+      // SOURCES-BILAN-1 : légende de la marque [H] (texte du moteur), une seule fois, seulement si un bloc nouveau la porte.
+      const legendeMarque = coutTravaux?.legende ?? calendrier?.legendeMarque ?? null;
+      if (legendeMarque) section.notes.push(legendeMarque);
       for (const list of [d.hypotheses,d.reserves]) if(Array.isArray(list)) section.notes.push(...list.filter((n):n is string=>typeof n==='string'));
     } else if(Array.isArray(d.missing)) section.notes.push(...d.missing.filter((n):n is string=>typeof n==='string').map(n=>`À préciser : ${n}`));
     report.sections.push(section);

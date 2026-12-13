@@ -4,6 +4,8 @@
 // -----------------------------------------------------------------------------
 // INTERRUPTEUR : COPILOT_BILAN_HYPOTHESES_COUT=actif (ÉTEINT par défaut ; seule la valeur exacte « actif » allume).
 // Éteint : la sortie de calculer_bilan_financier est celle d'avant, à l'octet près.
+// SOURCES-BILAN-1 : les textes de ce bloc (source, coefficient régional, aléas, phrases) sont écrits pour le client —
+// aucun nom de fichier ni de constante du code ; la marque d'hypothèse vient de MARQUE_H (_shared/texte/client.ts).
 //
 // Aucun montant du bilan n'est modifié : ce module LIT le bilan calculé par le moteur unique et dit, pour le poste
 // travaux : d'où vient le coût (défaut du moteur, barème, saisie, DPGF de la maquette), ce qu'il vaut au m² de SDP,
@@ -14,6 +16,8 @@
 
 import { DEFAUTS } from './bilan/defauts.ts';
 import type { BilanArrondi, EntreesProgramme, HypotheseProgramme } from './bilan/programme.ts';
+// SOURCES-BILAN-1 : textes de ce bloc lisibles par un client (ni fichier ni constante du code), marque [H] centralisée.
+import { LEGENDE_H, MARQUE_H, nombreFr, sourceBilanClient } from '../texte/client.ts';
 
 export const INTERRUPTEUR_BILAN_HYPOTHESES_COUT = 'COPILOT_BILAN_HYPOTHESES_COUT';
 /** SEULE la valeur exacte « actif » allume. */
@@ -46,6 +50,8 @@ export interface HypothesesCout {
     readonly vrd_exterieurs_dpgf_eur: number;
   };
   readonly mention: string;
+  /** SOURCES-BILAN-1 : légende de la marque d'hypothèse, présente seulement si un texte du bloc la porte. */
+  readonly legende_hypothese?: string;
   /** Phrases prêtes à dire, dans l'ordre. */
   readonly phrases: readonly string[];
 }
@@ -82,8 +88,8 @@ export function hypothesesCout(e: EntreeHypothesesCout): HypothesesCout {
 
   const source = mode === 'dpgf' ? (p.travauxParLot?.source || 'DPGF de la maquette')
     : mode === 'montant' ? 'montant de travaux donné par l’utilisateur, pris tel quel'
-    : mode === 'ratio_donne' ? (sourceDonnee ? `${frDec(p.coutTravauxEurM2Sdp!)} €/m² SDP — ${sourceDonnee}` : `${frDec(p.coutTravauxEurM2Sdp!)} €/m² SDP donné par l’utilisateur, pris tel quel`)
-    : `[H] ${fr0(defaut)} €/m² SDP, défaut du moteur de bilan (${DEFAUTS.coutTravauxEurM2Sdp.origine}) : moyenne nationale, gamme standard — à remplacer par le barème de la commune, un chiffrage ou votre coût`;
+    : mode === 'ratio_donne' ? (sourceDonnee ? `${frDec(p.coutTravauxEurM2Sdp!)} €/m² SDP — ${sourceDonnee}` : `${nombreFr(p.coutTravauxEurM2Sdp!)} €/m² SDP donné par l’utilisateur, pris tel quel`)
+    : `${MARQUE_H} ${fr0(defaut)} €/m² SDP, défaut du moteur de bilan Mimmoza : moyenne nationale, gamme standard — à remplacer par le barème de la commune, un chiffrage ou votre coût`;
 
   const d = e.dpgf ?? null;
   const coefficient_regional = mode === 'dpgf'
@@ -93,22 +99,22 @@ export function hypothesesCout(e: EntreeHypothesesCout): HypothesesCout {
     : mode === 'montant' ? 'Coefficient régional : sans objet (montant de travaux donné, pris tel quel).'
     : mode === 'ratio_donne'
       ? (sourceDonnee
-        ? 'Coefficient régional : ×1 dans le bilan. Le coût au m² vient d’un outil : si c’est le barème Mimmoza (get_couts_construction), le coefficient de zone et l’indexation y sont déjà compris ; le bilan ne les applique pas une seconde fois.'
+        ? 'Coefficient régional : ×1 dans le bilan. Le coût au m² vient d’une source citée : si c’est le barème Mimmoza, le coefficient de zone et l’indexation y sont déjà compris ; le bilan ne les applique pas une seconde fois.'
         : 'Coefficient régional : ×1 dans le bilan (coût au m² donné par l’utilisateur, pris tel quel).')
       : `Coefficient régional : aucun (×1). Le ratio par défaut de ${fr0(defaut)} €/m² SDP n’est pas ajusté à la commune.`;
 
   const hAleas = h('taux.aleasPct');
   const dAleas = e.defautsMoteur.find((x) => /al[ée]as/i.test(x.libelle));
   const aleas = hAleas && typeof hAleas.valeur === 'number'
-    ? { pct: hAleas.valeur, source: hAleas.provenance === 'utilisateur' ? 'donné par l’utilisateur' : hAleas.source }
-    : dAleas && typeof dAleas.valeur === 'number' ? { pct: dAleas.valeur, source: dAleas.source } : { pct: null, source: 'taux d’aléas non identifié dans les hypothèses du bilan' };
+    ? { pct: hAleas.valeur, source: hAleas.provenance === 'utilisateur' ? 'donné par l’utilisateur' : sourceBilanClient(hAleas.source) }
+    : dAleas && typeof dAleas.valeur === 'number' ? { pct: dAleas.valeur, source: sourceBilanClient(dAleas.source) } : { pct: null, source: 'taux d’aléas non identifié dans les hypothèses du bilan' };
 
   let ecart: HypothesesCout['ecart_avec_ratio'];
   if (mode === 'dpgf' && sdp > 0) {
     const montant = fini(p0.travauxEur) && p0.travauxEur > 0 ? p0.travauxEur : null;
     const ratio = fini(p0.coutTravauxEurM2Sdp) && p0.coutTravauxEurM2Sdp > 0 ? p0.coutTravauxEurM2Sdp : null;
     const refEur = montant ?? Math.round(sdp * (ratio ?? defaut) * 100) / 100;
-    const reference = montant !== null ? 'montant de travaux donné' : ratio !== null ? `ratio donné de ${frDec(ratio)} €/m² SDP` : `ratio par défaut de ${fr0(defaut)} €/m² SDP [H]`;
+    const reference = montant !== null ? 'montant de travaux donné' : ratio !== null ? `ratio donné de ${frDec(ratio)} €/m² SDP` : `ratio par défaut de ${fr0(defaut)} €/m² SDP ${MARQUE_H}`;
     const vrd = lots.filter((l) => l.code === '01' || l.code === '18').reduce((t, l) => t + l.montantHT, 0);
     if (refEur > 0) ecart = { reference, reference_eur: refEur, dpgf_eur: base, ecart_eur: Math.round((base - refEur) * 100) / 100, ecart_pct: Math.round(((base - refEur) / refEur) * 1000) / 10, vrd_exterieurs_dpgf_eur: vrd };
   }
@@ -123,5 +129,7 @@ export function hypothesesCout(e: EntreeHypothesesCout): HypothesesCout {
     ] : []),
     MENTION_ECONOMISTE,
   ];
-  return { mode, base_travaux_eur: base, cout_eur_m2_sdp: m2, source, coefficient_regional, aleas, ...(ecart ? { ecart_avec_ratio: ecart } : {}), mention: MENTION_ECONOMISTE, phrases };
+  // Légende dite seulement quand la marque est écrite dans un texte de ce bloc (source, aléas, référence de l'écart).
+  const marque = [source, aleas.source, ecart?.reference ?? ''].some((t) => t.includes(MARQUE_H));
+  return { mode, base_travaux_eur: base, cout_eur_m2_sdp: m2, source, coefficient_regional, aleas, ...(ecart ? { ecart_avec_ratio: ecart } : {}), mention: MENTION_ECONOMISTE, ...(marque ? { legende_hypothese: LEGENDE_H } : {}), phrases };
 }

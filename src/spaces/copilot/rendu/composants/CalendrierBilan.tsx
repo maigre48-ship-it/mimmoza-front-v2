@@ -85,6 +85,7 @@ export function CalendrierBilan({ affiche }: { affiche: CalendrierBilanAffiche }
     {affiche.calendrier && <Frise c={affiche.calendrier} />}
     {affiche.dureesSupposees.length > 0 && <details style={{ marginTop: 10 }}><summary style={{ cursor: 'pointer' }}>Durées supposées, à confirmer ({affiche.dureesSupposees.length})</summary>
       <ul style={{ paddingLeft: 20, color: T.textMuted }}>{affiche.dureesSupposees.map((t, i) => <li key={i}>{t}</li>)}</ul>
+      {affiche.legendeMarque && <p data-legende="hypothese" style={{ margin: '4px 0 0', color: T.textMuted, fontSize: 12 }}>{affiche.legendeMarque}</p>}
     </details>}
     {affiche.frais && <Frais f={affiche.frais} />}
     <p role="note" style={{ margin: '8px 0 0', fontSize: 12, fontWeight: 600 }}>{MENTION_CALENDRIER}</p>

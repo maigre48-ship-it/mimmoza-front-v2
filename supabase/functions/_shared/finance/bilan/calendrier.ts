@@ -14,6 +14,8 @@
 import { calculerBilanUnique, dateDuMois } from './moteur.ts';
 import { arrondirBilan, entreesDepuisProgramme, euro, enEuros, LIBELLES_DUREES, type EntreesProgramme } from './programme.ts';
 import type { EntreesBilan, ResultatBilanUnique } from './types.ts';
+// SOURCES-BILAN-1 : textes de ce bloc lisibles par un client (ni fichier ni constante du code), marque [H] centralisée.
+import { LEGENDE_H, MARQUE_H, sourceBilanClient } from '../../texte/client.ts';
 
 export type CleDuree = typeof LIBELLES_DUREES[number][0];
 
@@ -44,6 +46,8 @@ export interface CalendrierOperation {
   readonly jalons: { readonly libelle: string; readonly mois: number; readonly date: string | null }[];
   readonly duree_operation_mois: number;
   readonly date_debut: string | null;
+  /** SOURCES-BILAN-1 : légende de la marque d'hypothèse, présente seulement si une durée ou le taux est par défaut. */
+  readonly legende_hypothese?: string;
 }
 
 export interface FraisFinanciersExpliques {
@@ -74,7 +78,7 @@ export const REPERES_DUREES: Readonly<Record<CleDuree, string>> = {
 
 /** Phrases « j'ai supposé X mois… » pour chaque durée par défaut (à dire à l'utilisateur). */
 export function phrasesDureesSupposees(durees: readonly DureeRetenue[]): string[] {
-  return durees.filter((d) => d.provenance === 'defaut').map((d) => `J’ai supposé ${d.mois} mois pour « ${d.libelle.charAt(0).toLowerCase()}${d.libelle.slice(1)} » [H] (repère : ${REPERES_DUREES[d.cle]}) — dites-moi si c’est différent.`);
+  return durees.filter((d) => d.provenance === 'defaut').map((d) => `J’ai supposé ${d.mois} mois pour « ${d.libelle.charAt(0).toLowerCase()}${d.libelle.slice(1)} » ${MARQUE_H} (repère : ${REPERES_DUREES[d.cle]}) — dites-moi si c’est différent.`);
 }
 
 const valeurHyp = (r: ResultatBilanUnique, cle: string): { valeur: number; saisi: boolean; origine: string } => {
@@ -86,7 +90,7 @@ const valeurHyp = (r: ResultatBilanUnique, cle: string): { valeur: number; saisi
 export function calendrierDepuisResultat(r: ResultatBilanUnique, e: EntreesBilan, debut: string | null = null): CalendrierOperation {
   const durees: DureeRetenue[] = LIBELLES_DUREES.map(([cle, libelle]) => {
     const h = valeurHyp(r, cle);
-    return { cle, libelle, mois: h.valeur, provenance: h.saisi ? 'utilisateur' : 'defaut', source: h.saisi ? 'donnée de l’utilisateur' : `[H] défaut du moteur (${h.origine})` } as DureeRetenue;
+    return { cle, libelle, mois: h.valeur, provenance: h.saisi ? 'utilisateur' : 'defaut', source: h.saisi ? 'donnée de l’utilisateur' : sourceBilanClient(`[H] défaut du moteur (${h.origine})`) } as DureeRetenue;
   });
   const d = (cle: CleDuree) => durees.find((x) => x.cle === cle)!.mois;
   const p = e.planning ?? {};
@@ -135,16 +139,17 @@ export function calendrierEtFraisFinanciers(p: EntreesProgramme, debut: string |
   if (base.manques.length) return null;
   const r0 = calculerBilanUnique(base.entrees);
   if (r0.statut !== 'complet') return null;
-  const calendrier = calendrierDepuisResultat(r0, base.entrees, debut);
+  const lu = calendrierDepuisResultat(r0, base.entrees, debut);
   // Portage foncier : même bilan, foncier (prix, donc frais proportionnels) à 0.
   const sansFoncier = calculerBilanUnique(base.entrees, { foncier: 0 });
   const interets = interetsArrondis(r0);
   const portage = Math.max(0, interets - interetsArrondis(sansFoncier));
   // Un mois de permis en plus : tout ce qui suit le permis glisse d'un mois.
-  const permis = calendrier.durees.find((x) => x.cle === 'dureePermisMois')!.mois;
+  const permis = lu.durees.find((x) => x.cle === 'dureePermisMois')!.mois;
   const plusUnMois = entreesDepuisProgramme({ ...p, planning: { ...(p.planning ?? {}), dureePermisMois: permis + 1 } }).entrees;
   const coutMois = arrondirBilan(r0).resultat_eur - arrondirBilan(calculerBilanUnique(plusUnMois)).resultat_eur;
   const taux = valeurHyp(r0, 'tauxCreditPct');
+  const calendrier: CalendrierOperation = lu.durees.some((x) => x.provenance === 'defaut') || !taux.saisi ? { ...lu, legende_hypothese: LEGENDE_H } : lu;
   const total = sectionFin(r0);
   const frais_financiers: FraisFinanciersExpliques = {
     methode: 'Intérêts sur l’encours réel : chaque mois, encours du crédit en début de mois × taux annuel / 12. L’encours monte avec les dépenses (foncier payé à l’acte, travaux à l’avancement, honoraires) et baisse avec les appels de fonds des acquéreurs ; aucun apport saisi = tout le besoin est porté par le crédit.',
@@ -156,7 +161,7 @@ export function calendrierEtFraisFinanciers(p: EntreesProgramme, debut: string |
     total_frais_financiers_eur: total,
     encours_credit_max_eur: euro(r0.indicateurs.creditMaxEncours.valeur),
     cout_mois_permis_supplementaire_eur: coutMois,
-    explication: `Intérêts ${enEuros(interets)}, dont ${enEuros(portage)} de portage du foncier (intérêts du bilan moins ceux du même bilan sans foncier), au taux de ${String(taux.valeur).replace('.', ',')} %/an${taux.saisi ? '' : ' [H]'}. Un mois de permis en plus décale l’acte, les travaux${p.debutCommercialisation === 'permis' ? ', les ventes' : ''} et la livraison et ${coutMois > 0 ? `réduit le résultat de ${enEuros(coutMois)}` : coutMois < 0 ? `augmente le résultat de ${enEuros(-coutMois)} (les ventes, commencées dès la promesse, s’accumulent avant les travaux)` : 'ne change pas le résultat'}.`,
+    explication: `Intérêts ${enEuros(interets)}, dont ${enEuros(portage)} de portage du foncier (intérêts du bilan moins ceux du même bilan sans foncier), au taux de ${String(taux.valeur).replace('.', ',')} % par an${taux.saisi ? '' : ` ${MARQUE_H}`}. Un mois de permis en plus décale l’acte, les travaux${p.debutCommercialisation === 'permis' ? ', les ventes' : ''} et la livraison et ${coutMois > 0 ? `réduit le résultat de ${enEuros(coutMois)}` : coutMois < 0 ? `augmente le résultat de ${enEuros(-coutMois)} (les ventes, commencées dès la promesse, s’accumulent avant les travaux)` : 'ne change pas le résultat'}.`,
   };
   return { calendrier, frais_financiers, durees_supposees: phrasesDureesSupposees(calendrier.durees) };
 }

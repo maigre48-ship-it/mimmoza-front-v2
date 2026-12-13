@@ -541,35 +541,35 @@
      "libelle": "Durée de la promesse jusqu’au dépôt du permis (acquisition)",
      "mois": 3,
      "provenance": "defaut",
-     "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureeAcquisitionMois)"
+     "source": "[H] valeur par défaut du bilan Mimmoza"
     },
     {
      "cle": "dureePermisMois",
      "libelle": "Durée d’obtention du permis de construire",
      "mois": 6,
      "provenance": "defaut",
-     "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureePermisMois)"
+     "source": "[H] valeur par défaut du bilan Mimmoza"
     },
     {
      "cle": "dureePurgeMois",
      "libelle": "Délai de purge des recours et du retrait",
      "mois": 3,
      "provenance": "defaut",
-     "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureePurgeMois)"
+     "source": "[H] valeur par défaut du bilan Mimmoza"
     },
     {
      "cle": "dureeTravauxMois",
      "libelle": "Durée des travaux",
      "mois": 18,
      "provenance": "defaut",
-     "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureeTravauxMois)"
+     "source": "[H] valeur par défaut du bilan Mimmoza"
     },
     {
      "cle": "dureeCommercialisationMois",
      "libelle": "Durée de commercialisation",
      "mois": 24,
      "provenance": "defaut",
-     "source": "[H] défaut du moteur (BilanPromoteurPage.tsx, DEFAULT_ASSUMPTIONS dureeCommercialisationMois)"
+     "source": "[H] valeur par défaut du bilan Mimmoza"
     }
    ],
    "phases": [
@@ -655,7 +655,8 @@
     }
    ],
    "duree_operation_mois": 33,
-   "date_debut": null
+   "date_debut": null,
+   "legende_hypothese": "[H] = hypothèse par défaut de Mimmoza (ce n’est pas une règle officielle) : à remplacer par votre valeur."
   },
   "frais_financiers_detail": {
    "methode": "Intérêts sur l’encours réel : chaque mois, encours du crédit en début de mois × taux annuel / 12. L’encours monte avec les dépenses (foncier payé à l’acte, travaux à l’avancement, honoraires) et baisse avec les appels de fonds des acquéreurs ; aucun apport saisi = tout le besoin est porté par le crédit.",
@@ -667,7 +668,7 @@
    "total_frais_financiers_eur": 91805,
    "encours_credit_max_eur": 1670414,
    "cout_mois_permis_supplementaire_eur": 626,
-   "explication": "Intérêts 83 805 €, dont 53 382 € de portage du foncier (intérêts du bilan moins ceux du même bilan sans foncier), au taux de 4 %/an [H]. Un mois de permis en plus décale l’acte, les travaux, les ventes et la livraison et réduit le résultat de 626 €."
+   "explication": "Intérêts 83 805 €, dont 53 382 € de portage du foncier (intérêts du bilan moins ceux du même bilan sans foncier), au taux de 4 % par an [H]. Un mois de permis en plus décale l’acte, les travaux, les ventes et la livraison et réduit le résultat de 626 €."
   },
   "durees_supposees": [
    "J’ai supposé 3 mois pour « durée de la promesse jusqu’au dépôt du permis (acquisition) » [H] (repère : montage, études et dépôt du dossier après la promesse ; très variable selon le terrain) — dites-moi si c’est différent.",

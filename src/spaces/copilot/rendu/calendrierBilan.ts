@@ -94,6 +94,8 @@ export interface CalendrierBilanAffiche {
   readonly frais: FraisAffiches | null;
   /** Phrases « J'ai supposé X mois… » du moteur, recopiées telles quelles. */
   readonly dureesSupposees: readonly string[];
+  /** SOURCES-BILAN-1 : légende de la marque d'hypothèse ([H]) écrite par le moteur ; null si la sortie n'en porte pas. */
+  readonly legendeMarque: string | null;
 }
 
 /** Écart minimal (en % de la frise) entre deux numéros de mois écrits sous la frise. */
@@ -181,7 +183,8 @@ export function lireCalendrierBilan(data: unknown): CalendrierBilanAffiche | nul
   const frais = lireFrais(data.frais_financiers_detail);
   if (!calendrier && !frais) return null;
   const dureesSupposees = Array.isArray(data.durees_supposees) ? data.durees_supposees.filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim().slice(0, 500)).slice(0, 10) : [];
-  return { calendrier, frais, dureesSupposees };
+  const legendeMarque = estObj(data.calendrier) ? texte(data.calendrier.legende_hypothese, 300) : null;
+  return { calendrier, frais, dureesSupposees, legendeMarque: dureesSupposees.length ? legendeMarque : null };
 }
 
 /** Tableaux pour les exports de la réponse (Word, Excel, PowerPoint) : mêmes valeurs que la carte. */
