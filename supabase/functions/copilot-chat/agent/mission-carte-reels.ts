@@ -53,8 +53,10 @@ import {
   MENTION_EMPRISE_DECLAREE, type ProgrammeEmpriseDeclaree,
   // MIXITE-SUITE-1 (interrupteur COPILOT_URBA_MIXITE) : prix payé par le bailleur social, demandé par M13.
   CHAMP_PRIX_BAILLEUR, EXEMPLE_PRIX_BAILLEUR, QUESTION_PRIX_BAILLEUR, prixBailleurDesSaisies,
+  // MIXITE-SUITE-2 (interrupteur COPILOT_URBA_MIXITE) : « réhabilitation / construction neuve » dans la question du terrain bâti.
+  CHAMP_PROJET_BATI, EXEMPLE_PROJET_BATI_MIXITE, QUESTION_PROJET_BATI_MIXITE,
 } from './mission-carte-saisie.ts';
-import { libelleSeuilSdp, rehabilitationNonAppliquee, seuilSdpAtteint, seuilSdpDe, trancheRehabilitationDe, type SeuilSdp, type TrancheRehabilitation } from './mixite-suite.ts';
+import { libelleSeuilSdp, logementsRehabilitation, rehabilitationNonAppliquee, seuilSdpAtteint, seuilSdpDe, trancheRehabilitationDe, type SeuilSdp, type TrancheRehabilitation } from './mixite-suite.ts';
 import { SaisieRequise } from '../../_shared/mission-carte/execution.ts';
 // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut) : chiffres lus et contrôle du programme.
 import { urbaChiffresActif } from './urbanisme.ts';
@@ -773,22 +775,33 @@ function m13(chiffrage = false, mixite = false): Executeur {
     if (mx) {
       const r0 = entreesDepuisProgramme(entreesBilan);
       const L = r0.programme.logements;
-      if (mx.lue) {
+      // MIXITE-SUITE-2 : réponse « réhabilitation » au terrain bâti → tranches du cas de la réhabilitation (le plus exigeant, [H] dit).
+      const nature = natureProjetDeM06(c);
+      const rehabAppl = mx.rehabilitation && nature === 'rehabilitation' ? logementsRehabilitation(mx.rehabilitation, L, r0.programme.sdp_m2) : null;
+      if (mx.lue || rehabAppl) {
         // MIXITE-SUITE-1 : seuil en m² de SDP comparé à la SDP du bilan (même calcul que le préalable).
-        const exiges = exigesMixiteM13(mx, L, r0.programme.sdp_m2);
+        const exiges = exigesMixiteM13(mx, L, r0.programme.sdp_m2, nature);
+        const dRehab = rehabAppl ? `Mixité sociale — cas de la réhabilitation lu au règlement (${mx.rehabilitation!.reference}), appliqué sur votre réponse « réhabilitation » : ${rehabAppl.calcul}` : '';
         if (exiges > 0) {
           const prixBailleur = nb(c.prealable?.[CHAMP_PRIX_BAILLEUR]);
           if (prixBailleur === null || prixBailleur <= 0) {
-            throw new PanneModule(`bilan non calculé : ${exiges} logement(s) social(aux) sur ${L} exigé(s) par la règle de mixité lue au règlement (${mx.reference} : ${mx.texte}) ; le prix de vente HT payé par le bailleur (€ HT/m² SHAB ou € HT par logement) n’est pas connu et n’est jamais supposé — donnez-le dans le chat pour calculer le bilan`);
+            throw new PanneModule(rehabAppl
+              ? `bilan non calculé : ${exiges} logement(s) social(aux) sur ${L} exigé(s) par le cas de la réhabilitation lu au règlement (${mx.rehabilitation!.reference} : ${rehabAppl.calcul}) ; le prix de vente HT payé par le bailleur (€ HT/m² SHAB ou € HT par logement) n’est pas connu et n’est jamais supposé — donnez-le dans le chat pour calculer le bilan`
+              : `bilan non calculé : ${exiges} logement(s) social(aux) sur ${L} exigé(s) par la règle de mixité lue au règlement (${mx.reference} : ${mx.texte}) ; le prix de vente HT payé par le bailleur (€ HT/m² SHAB ou € HT par logement) n’est pas connu et n’est jamais supposé — donnez-le dans le chat pour calculer le bilan`);
           }
           entreesMx = { ...entreesBilan, lls: { nombre: exiges, prixEurM2Ht: prixBailleur }, provenances: { ...(entreesBilan.provenances ?? {}), 'lls.nombre': 'outil' as const } };
-          avertissementMixite = `Mixité sociale lue au règlement (${mx.reference}) : ${exiges} logement(s) social(aux) vendus au bailleur à ${String(Math.round(prixBailleur))} € HT/m² SHAB (${typeof c.prealable?.prix_bailleur_source === 'string' ? c.prealable.prix_bailleur_source : 'prix saisi par l’utilisateur'}).`;
-        } else avertissementMixite = mx.seuilSdp
+          avertissementMixite = rehabAppl
+            ? `${dRehab} → ${exiges} logement(s) social(aux) vendus au bailleur à ${String(Math.round(prixBailleur))} € HT/m² SHAB (${typeof c.prealable?.prix_bailleur_source === 'string' ? c.prealable.prix_bailleur_source : 'prix saisi par l’utilisateur'}).`
+            : `Mixité sociale lue au règlement (${mx.reference}) : ${exiges} logement(s) social(aux) vendus au bailleur à ${String(Math.round(prixBailleur))} € HT/m² SHAB (${typeof c.prealable?.prix_bailleur_source === 'string' ? c.prealable.prix_bailleur_source : 'prix saisi par l’utilisateur'}).`;
+        } else avertissementMixite = rehabAppl ? `${dRehab} → aucun logement social (tranche non atteinte).` : mx.seuilSdp
           ? `Mixité sociale lue au règlement (${mx.reference}) : seuil non atteint (${m2(r0.programme.sdp_m2)} de SDP ; règle : ${libelleSeuilSdp(mx.seuilSdp)}) — aucun logement social.`
           : `Mixité sociale lue au règlement (${mx.reference}) : seuil non atteint (${L} logements) — aucun logement social.`;
       } else avertissementMixite = `Mixité sociale ${mx.texte} : le bilan compte TOUS les logements au prix du libre tant que la règle n’est pas vérifiée — jamais « confirmée ».`;
       // MIXITE-SUITE-1 : cas de la réhabilitation lu au règlement, signalé (la mission ne sait pas si le projet en est une).
-      if (mx.rehabilitation) avertissementMixite = `${avertissementMixite} Mixité sociale : ${rehabilitationNonAppliquee(mx.rehabilitation)} (précisez-le dans le chat).`;
+      // MIXITE-SUITE-2 : réponse « construction neuve » (ou démolition-reconstruction) → non appliqué, dit ; appliqué → rien à ajouter.
+      if (mx.rehabilitation && !rehabAppl) avertissementMixite = nature === 'construction_neuve'
+        ? `${avertissementMixite} Mixité sociale : cas de la réhabilitation lu (${mx.rehabilitation.reference}) — non appliqué, construction neuve (réponse de l’utilisateur).`
+        : `${avertissementMixite} Mixité sociale : ${rehabilitationNonAppliquee(mx.rehabilitation)} (précisez-le dans le chat).`;
     }
     const r = entreesDepuisProgramme(entreesMx);
     if (r.manques.length) throw new PanneModule(`bilan incomplet : ${r.manques.join(' ; ')}`);
@@ -947,8 +960,20 @@ function mixiteDeM03(c: { livres: ReadonlyMap<CodeModule, ResultatModule> }): Mi
   return { lue, seuil: lue !== null ? nb(seuil.a_partir_de_logements) : null, arrondi, reference, texte, ...(sSdp && lue !== null ? { seuilSdp: sSdp } : {}), ...(rehab ? { rehabilitation: rehab } : {}) };
 }
 
+/**
+ * MIXITE-SUITE-2 — réponse de l'utilisateur à la question du terrain bâti, lue dans M06 confirmé : « réhabilitation », ou
+ * « construction neuve » (démolition-reconstruction comprise). null : pas de réponse de ce type. Pure.
+ */
+function natureProjetDeM06(c: { livres: ReadonlyMap<CodeModule, ResultatModule> }): 'rehabilitation' | 'construction_neuve' | null {
+  const g = obj(c.livres.get('M06')?.donnees);
+  if (g.programme_confirme !== true) return null;
+  return g.projet === 'rehabilitation' ? 'rehabilitation' : g.projet === 'construction_neuve' || g.projet === 'demolition_reconstruction' ? 'construction_neuve' : null;
+}
+
 /** MIXITE-SUITE-1 — logements sociaux exigés par la règle lue de M03 (seuil en logements ou en m² de SDP). Pure. */
-function exigesMixiteM13(mx: MixiteM03, logements: number, sdpM2: number | null): number {
+function exigesMixiteM13(mx: MixiteM03, logements: number, sdpM2: number | null, nature: 'rehabilitation' | 'construction_neuve' | null = null): number {
+  // MIXITE-SUITE-2 : réhabilitation répondue → tranches du cas de la réhabilitation (le plus exigeant des deux, [H] dit).
+  if (mx.rehabilitation && nature === 'rehabilitation') return logementsRehabilitation(mx.rehabilitation, logements, sdpM2).exiges ?? 0;
   if (mx.lue === null) return 0;
   if (mx.seuilSdp) {
     const at = seuilSdpAtteint(mx.seuilSdp, sdpM2);
@@ -966,16 +991,25 @@ function exigesMixiteM13(mx: MixiteM03, logements: number, sdpM2: number | null)
  */
 export function prealableMixiteM13(base: Prealable): Prealable {
   return async (c) => {
-    const pre = await base(c);
     const mx = mixiteDeM03(c);
-    if (!mx || mx.lue === null) return pre;
+    let pre: Awaited<ReturnType<Prealable>>;
+    try {
+      pre = await base(c);
+    } catch (e) {
+      // MIXITE-SUITE-2 : terrain déjà bâti (M06) ET cas de la réhabilitation lu → même question unique, avec
+      // « réhabilitation / construction neuve » en réponses possibles (la règle appliquée au bilan en dépend).
+      if (mx?.rehabilitation && e instanceof SaisieRequise && e.demande.champ === CHAMP_PROJET_BATI) throw questionProjetBatiMixite(e, mx.rehabilitation, c.saisies[CHAMP_PROJET_BATI]);
+      throw e;
+    }
+    const rehabDite = !!mx?.rehabilitation && natureProjetDeM06(c) === 'rehabilitation';
+    if (!mx || (mx.lue === null && !rehabDite)) return pre;
     const g = obj(c.livres.get('M06')?.donnees);
     const sdp = nb(g.sdp_m2);
     if (sdp === null || sdp <= 0) return pre; // M13 lèvera « programme absent », comme avant.
     const vr = programmeRetenuDeM06(g);
     const prog = entreesDepuisProgramme({ sdpM2: sdp, foncierEur: null, ...(vr ? { shabM2: vr.shab_m2, nombreLogements: vr.logements } : {}) }).programme;
     let exiges: number;
-    try { exiges = exigesMixiteM13(mx, prog.logements, prog.sdp_m2); } catch { return pre; } // M13 dira la panne.
+    try { exiges = exigesMixiteM13(mx, prog.logements, prog.sdp_m2, natureProjetDeM06(c)); } catch { return pre; } // M13 dira la panne.
     if (exiges <= 0) return pre;
     const saisi = prixBailleurDesSaisies(c.saisies[CHAMP_PRIX_BAILLEUR]);
     if (saisi && 'inconnu' in saisi) return pre;
@@ -988,9 +1022,18 @@ export function prealableMixiteM13(base: Prealable): Prealable {
     }
     throw new SaisieRequise({
       code: c.ligne.code, champ: CHAMP_PRIX_BAILLEUR, question: QUESTION_PRIX_BAILLEUR,
-      explication: `La règle de mixité sociale lue au règlement (${mx.reference} : ${mx.texte}) exige ${exiges} logement(s) social(aux) sur ${prog.logements} pour ce programme ; ils sont vendus au bailleur social, jamais au prix du libre, et ce prix n’est jamais supposé. Répondez dans le chat avec l’unité, par exemple ${EXEMPLE_PRIX_BAILLEUR} (prix HT : un prix TTC n’est pas repris). Le bilan, puis le dossier banque, reprendront avec votre prix ; sans prix, le bilan n’est pas calculé (module remboursé).`,
+      explication: `${rehabDite ? `Le cas de la réhabilitation lu au règlement (${mx.rehabilitation!.reference}, appliqué sur votre réponse « réhabilitation »)` : `La règle de mixité sociale lue au règlement (${mx.reference} : ${mx.texte})`} exige ${exiges} logement(s) social(aux) sur ${prog.logements} pour ce programme ; ils sont vendus au bailleur social, jamais au prix du libre, et ce prix n’est jamais supposé. Répondez dans le chat avec l’unité, par exemple ${EXEMPLE_PRIX_BAILLEUR} (prix HT : un prix TTC n’est pas repris). Le bilan, puis le dossier banque, reprendront avec votre prix ; sans prix, le bilan n’est pas calculé (module remboursé).`,
     });
   };
+}
+
+/** MIXITE-SUITE-2 — question du terrain bâti avec « réhabilitation / construction neuve » (même champ, question unique). */
+function questionProjetBatiMixite(e: SaisieRequise, rh: TrancheRehabilitation, incomplet: unknown): SaisieRequise {
+  const regle = `Le règlement lu prévoit un cas de la réhabilitation pour la mixité sociale (${rh.reference} : « ${rh.texte} ») : répondez « réhabilitation » ou « construction neuve », la règle appliquée au bilan en dépend (réhabilitation : ces tranches, construction neuve : la part générale lue).`;
+  const explication = incomplet === 'rehabilitation'
+    ? `${TEXTE_TERRAIN_BATI} Pour une réhabilitation, indiquez la surface de plancher réhabilitée (ex. « réhabilitation de 600 m² de SDP ») ou le nombre de logements. ${regle}`
+    : `${e.demande.explication} ${regle} Exemples : ${EXEMPLE_PROJET_BATI_MIXITE}.`;
+  return new SaisieRequise({ ...e.demande, question: QUESTION_PROJET_BATI_MIXITE, explication });
 }
 
 /** FAISA-URBA-1 — SEULE la valeur exacte « actif » allume la fiche de relecture dans M03. */

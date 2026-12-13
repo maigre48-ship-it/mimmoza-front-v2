@@ -264,7 +264,8 @@ const explicationProjetBati = (incomplet: string | null) =>
 
 export type ProjetBati =
   | { readonly type: 'demolition_reconstruction' }
-  | { readonly type: 'surelevation' | 'extension' | 'programme'; readonly sdpM2: number | null; readonly logements: number | null };
+  // MIXITE-SUITE-2 : 'rehabilitation' / 'construction_neuve' rendus SEULEMENT par lireProjetBatiMixite (COPILOT_URBA_MIXITE allumé).
+  | { readonly type: 'surelevation' | 'extension' | 'programme' | 'rehabilitation' | 'construction_neuve'; readonly sdpM2: number | null; readonly logements: number | null };
 
 /**
  * Précision du projet lue dans une réponse. null : rien de reconnu. Une surélévation ou une extension sans surface ni
@@ -292,13 +293,47 @@ export function sdpDuProjet(p: ProjetBati, sdpPlafond: number | null): number | 
     // Même moteur et mêmes défauts que M06 : SHAB = logements × surface moyenne ; SDP = SHAB ÷ ratio SHAB / SDP.
     return Math.ceil((p.logements * DEFAUTS_PROGRAMME.surfaceMoyenneLogementM2.valeur) / DEFAUTS_PROGRAMME.ratioShabSdp.valeur);
   }
+  // MIXITE-SUITE-2 : construction neuve sans chiffre = programme du plafond (comme la démolition-reconstruction).
+  if (p.type === 'construction_neuve') return sdpPlafond;
   return null;
 }
 
 const LIBELLE_PROJET: Readonly<Record<ProjetBati['type'], string>> = {
   demolition_reconstruction: 'démolition-reconstruction (coût de démolition NON compté au bilan)',
   surelevation: 'surélévation (surface créée seulement)', extension: 'extension (surface créée seulement)', programme: 'programme saisi',
+  // MIXITE-SUITE-2 (COPILOT_URBA_MIXITE allumé seulement).
+  rehabilitation: 'réhabilitation du bâtiment existant (surface réhabilitée)', construction_neuve: 'construction neuve',
 };
+
+// ── MIXITE-SUITE-2 : « réhabilitation / construction neuve » dans la question du terrain bâti (M13) ─────────────
+// Interrupteur COPILOT_URBA_MIXITE (ÉTEINT : jamais posé ni lu, lireProjetBati d'avant). Posé par prealableMixiteM13
+// quand la règle de mixité LUE par M03 a un cas de réhabilitation ET que M06 voit un terrain déjà bâti.
+
+export const QUESTION_PROJET_BATI_MIXITE = 'Le terrain est déjà construit : précisez le projet — réhabilitation du bâtiment existant (avec la surface de plancher ou le nombre de logements), construction neuve, démolition-reconstruction, surélévation, extension, ou programme (nombre de logements ou surface de plancher) ?';
+export const EXEMPLE_PROJET_BATI_MIXITE = '« réhabilitation de 600 m² de SDP », « réhabilitation en 8 logements », « construction neuve », « démolition-reconstruction », « 40 logements »';
+const RE_REHAB = /\b(?:rehabilit\w*|transformation d\w* (?:batiment|immeuble|bati)\w*(?: existant\w*)?)/;
+const RE_NEUVE = /\b(?:construction (?:neuve|nouvelle)|constructions? neuves?|construire (?:du )?neuf|batiment neuf|immeuble neuf)\b|^(?:du )?neu(?:f|ve)\.?$/;
+const nie = (t: string, i: number) => /\b(?:pas|ni|sans|non|aucune?|plutot que)\b[^.!?]{0,15}$/.test(t.slice(Math.max(0, i - 25), i));
+
+/**
+ * MIXITE-SUITE-2 — réponse à la question du terrain bâti, avec « réhabilitation » et « construction neuve » en plus.
+ * Une réhabilitation niée (« pas une réhabilitation ») ne compte pas ; les deux dites à la fois : null (question
+ * reposée). Sinon : lecture d'avant (lireProjetBati). Pure.
+ */
+export function lireProjetBatiMixite(message: string | null | undefined): ProjetBati | null {
+  if (typeof message !== 'string' || message.includes('```mimmoza-')) return null;
+  const t = normaliser(message);
+  const r = RE_REHAB.exec(t);
+  const rehab = !!r && !nie(t, r.index);
+  const n = RE_NEUVE.exec(t);
+  const neuve = !!n && !nie(t, n.index);
+  if (rehab && neuve) return null;
+  if (!rehab && !neuve) return lireProjetBati(message);
+  const chiffres = lireProjetBati(message);
+  const sdpM2 = chiffres && 'sdpM2' in chiffres ? chiffres.sdpM2 : null;
+  const logements = chiffres && 'logements' in chiffres ? chiffres.logements : null;
+  return { type: rehab ? 'rehabilitation' : 'construction_neuve', sdpM2, logements };
+}
 
 /**
  * Résultat M06 remplacé par le programme CONFIRMÉ (reprise) : SDP du projet, SHAB et logements par le MÊME moteur que
@@ -331,7 +366,8 @@ export function valeurDuChamp(champ: string, texte: string): number | ProjetBati
     const v = lirePrixSaisi(texte) ?? (/^\s*\d[\d\s.]*(?:,\d+)?\s*$/.test(texte) && !/ttc/i.test(texte) ? Number(texte.replace(/[\s.]/g, '').replace(',', '.')) : null);
     return v !== null && v >= 1000 && v <= 50000 ? Math.round(v) : null;
   }
-  if (champ === CHAMP_PROJET_BATI) return lireProjetBati(texte);
+  // MIXITE-SUITE-2 : « réhabilitation / construction neuve » lus seulement interrupteur COPILOT_URBA_MIXITE allumé.
+  if (champ === CHAMP_PROJET_BATI) return urbaMixiteSaisieActive() ? lireProjetBatiMixite(texte) : lireProjetBati(texte);
   if (champ === CHAMP_HAUTEUR_SAISIE) return lireHauteurSaisie(texte);
   // MIXITE-SUITE-1 : champ posé seulement interrupteur COPILOT_URBA_MIXITE allumé (unité exigée, TTC refusé).
   if (champ === CHAMP_PRIX_BAILLEUR) return lirePrixBailleur(texte);
@@ -385,7 +421,8 @@ export async function repriseDuTour(p: {
   if (carte) return carte;
   if (p.message.includes('```mimmoza-')) return null;
   const prix = lirePrixSaisi(p.message);
-  const projet = lireProjetBati(p.message);
+  // MIXITE-SUITE-2 (COPILOT_URBA_MIXITE, éteint : lecture d'avant) : « réhabilitation / construction neuve » en plus.
+  const projet = urbaMixiteSaisieActive(p.lire) ? lireProjetBatiMixite(p.message) : lireProjetBati(p.message);
   // PARCOURS-MISSION-1 (PC-C) : hauteur ou nombre de niveaux (« 12 m », « 4 niveaux », « R+3 »).
   const hauteur = lireHauteurSaisie(p.message);
   // MISSION-M06-1 (COPILOT_MISSION_M06_QUESTION, éteint : null, comportement d'avant) : hauteur ET emprise, ou « je ne sais pas ».
