@@ -149,6 +149,8 @@ import { m07LivrablesAchetesActif } from '../_shared/mission-file/livrablesM07.t
 import { lireAction } from '../_shared/conversation/blocs.ts';
 // MARCHE-1 : étude de marché DVF (dvf-comparables-v1 ≥ 2.1.0) relayée au modèle, bornée.
 import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
+// MARCHE-ETUDE-NEUF-1 : get_etude_marche par segment (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS ; éteint, rien ne change).
+import { etudeMarcheSegmentee, outilEtudeMarcheAvecSegments, segmentsEtudeMarcheActifs } from '../_shared/marche/etudeMarcheSegments.ts';
 // MARCHE-TYPE-1 : type de projet → comparables DVF du bon type, élargissement dit (module pur, sans le moteur).
 import { normaliserTypeProjet, selectionParTypeProjet, typeLocalDuProjet } from '../_shared/marche/typeProjetDvf.ts';
 // CHAT-FIABILITE-2 : parcelle résolue par l'adresse = référence des outils de lieu suivants ; sources de l'étude de marché.
@@ -3430,7 +3432,8 @@ const TOOLS: ToolDef[] = [
     },
     available_in_modes: ['quick', 'advanced', 'report'],
   },
-  {
+  // MARCHE-ETUDE-NEUF-1 : interrupteur éteint → cette définition, inchangée (même objet).
+  outilEtudeMarcheAvecSegments({
     name: 'get_etude_marche',
     description:
       "ÉTUDE DE MARCHÉ LOCAL autour d'une adresse, d'une commune ou d'un point : " +
@@ -3472,7 +3475,7 @@ const TOOLS: ToolDef[] = [
       },
     },
     available_in_modes: ['quick', 'advanced', 'report'],
-  },
+  }, (k) => Deno.env.get(k)),
   {
     name: 'get_parcel_summary',
     description:
@@ -7311,7 +7314,8 @@ async function toolEtudeMarche(input: Record<string, unknown>, ctx: MimmozaConte
     const s = summarizeMarketStudy(raw);
     return avecAjustement(
       // CHAT-FIABILITE-2 : chaque valeur avec sa source (revenu socio-éco. ≠ FiLoSoFi ; score de la carte ≠ BPE brut).
-      { status: s.status, source: INTERNAL_FUNCTIONS.market, data: clarifierSourcesMarche(s.data), message: s.message },
+      // MARCHE-ETUDE-NEUF-1 (interrupteur allumé seulement) : marche_dvf par segment, prix de sortie du neuf, consigne.
+      { status: s.status, source: INTERNAL_FUNCTIONS.market, data: clarifierSourcesMarche(segmentsEtudeMarcheActifs((k) => Deno.env.get(k)) ? etudeMarcheSegmentee(s.data, raw, input.typeProjet ?? input.type_projet) : s.data), message: s.message },
       insee,
     );
   } catch (e) {
@@ -13899,3 +13903,5 @@ export { summarizePprDedicated };
 export { avecCodeCommuneTravaux, codeCommuneTravaux };
 // DVF-ANCRAGE-1 (tests) : outil DVF complet (point transmis, étude annotée) ; aucun effet sur le serveur.
 export { toolDvfComparables };
+// MARCHE-ETUDE-NEUF-1 : exécuteur de get_etude_marche exporté pour les tests (marche-etude-neuf-1.test.ts).
+export { toolEtudeMarche };
