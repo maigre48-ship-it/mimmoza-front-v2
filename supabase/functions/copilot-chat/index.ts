@@ -31,6 +31,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { selectToolNames } from '../_shared/copilot-routing/selector.ts';
 import { calculateChatBilan } from '../_shared/finance/chatBilan.ts';
 import { bilanAvecMixite, derniereSyntheseUrbanisme } from './agent/mixite-bilan.ts';
+import { parcellesDuContexte } from './agent/mixite-suite-2.ts';
 // INTÉGRATION 14 : bilan MARCHAND DE BIENS (MARCHAND-BILAN-1), derrière COPILOT_BILAN_MARCHAND=actif (éteint : TOOLS, golden et registre inchangés).
 import { lignesBudgetTravaux } from './agent/budget-travaux.ts';
 import { bilanDureesActif, schemaBilanFinancier } from './agent/bilan-durees.ts';
@@ -12563,7 +12564,8 @@ async function runOrchestrator(params: {
         const output = mixiteLls && tu.name === 'calculer_bilan_financier'
           ? await bilanAvecMixite(entreeOutil, { sorties: sortiesDuTour, textes_utilisateur: params.messages.filter((m) => m.role === 'user').map((m) => extractText(m.content)) }, (i) => executeTool(tu.name, i, ctx, auth),
             // MIXITE-SUITE-1 : règle lue dans la synthèse d'un tour PRÉCÉDENT (dite comme telle), si le tour n'en a pas.
-            { precedente: () => derniereSyntheseUrbanisme(getAdmin(), conversationIdTour) }) as ToolResult
+            // MIXITE-SUITE-2 : reprise seulement sur la MÊME parcelle (contexte de la conversation), sinon dit.
+            { precedente: () => derniereSyntheseUrbanisme(getAdmin(), conversationIdTour), parcelles: parcellesDuContexte(ctx) }) as ToolResult
           : await executeTool(tu.name, entreeOutil, ctx, auth);
         if (variantesSourcees) sortiesDuTour.push({ name: tu.name, output });
         else if (mixiteLls) sortiesDuTour.push({ name: tu.name, output });

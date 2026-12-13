@@ -21,6 +21,7 @@ import {
   libelleSeuilSdp, lieuDeLaSynthese, logementsRehabilitation, projetDitRehabilitation, rehabilitationNonAppliquee, SEUIL_SDP_A_VERIFIER,
   seuilSdpAtteint, seuilSdpDe, trancheRehabilitationDe, type SeuilSdp, type TrancheRehabilitation,
 } from './mixite-suite.ts';
+import { memesParcelles, MIXITE_PRECEDENTE_NON_REPRISE, parcellesDeLaSynthese } from './mixite-suite-2.ts';
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? v as Json : {});
@@ -76,14 +77,24 @@ export function mixiteLueDuTour(s: SourcesDuTour, precedente?: Json | null): Mix
 export async function bilanAvecMixite(input: Json, s: SourcesDuTour, calculer: (i: Json) => ResultatOutil | Promise<ResultatOutil>, o: {
   /** MIXITE-SUITE-1 : données de la DERNIÈRE synthèse d'urbanisme d'un tour précédent (lue seulement si le tour n'en a pas). */
   readonly precedente?: () => Promise<Json | null>;
+  /**
+   * MIXITE-SUITE-2 : parcelle(s) du bilan (IDU ; unité foncière : ensemble d'IDU), null si non identifiée. Donnée (même
+   * null) : la synthèse précédente n'est reprise que si elle porte sur le MÊME ensemble de parcelles, sinon c'est dit.
+   * Absente (appelants de MIXITE-SUITE-1) : comportement d'avant.
+   */
+  readonly parcelles?: readonly string[] | null;
 } = {}): Promise<ResultatOutil> {
   if (input.sdp_m2 === undefined || input.sdp_m2 === null) return await calculer(input);
   let lue = mixiteLueDuTour(s);
+  let nonReprise = false;
   if (!lue && o.precedente && !syntheseDuTour(s)) {
     let d: Json | null = null;
     try { d = await o.precedente(); } catch { d = null; }
+    // MIXITE-SUITE-2 : autre parcelle, ou parcelle du bilan inconnue → règle non reprise (dit).
+    if (d && o.parcelles !== undefined && !memesParcelles(parcellesDeLaSynthese(d), o.parcelles)) { nonReprise = !!mixiteLueDuTour(s, d); d = null; }
     lue = d ? mixiteLueDuTour(s, d) : null;
   }
+  if (nonReprise) return avecNonReprise(await bilanAvecMixite(input, s, calculer));
   const partModele = nb(input.part_lls_pct), nbModele = nb(input.logements_lls);
   const notes: string[] = [];
   let entree: Json = input;
@@ -204,4 +215,13 @@ export async function derniereSyntheseUrbanisme(db: { from(t: string): any }, co
   } catch {
     return null;
   }
+}
+
+/** MIXITE-SUITE-2 — ajoute au résultat la phrase « synthèse précédente … : mixité non reprise » (texte cité tel quel). */
+function avecNonReprise(r: ResultatOutil): ResultatOutil {
+  const d = obj(r.data); const m = obj(d.mixite_sociale);
+  const phrase = MIXITE_PRECEDENTE_NON_REPRISE;
+  const texte = typeof m.texte === 'string' && m.texte ? `${m.texte.replace(/\.$/, '')} ; ${phrase}.` : `Mixité sociale : ${phrase}.`;
+  const message = r.message && r.message.includes(CONSIGNE_MIXITE_BILAN) ? r.message : `${r.message ? `${r.message} ` : ''}${CONSIGNE_MIXITE_BILAN}`;
+  return { ...r, data: { ...d, mixite_sociale: { ...m, origine: typeof m.origine === 'string' ? m.origine : 'aucune', texte } }, message };
 }
