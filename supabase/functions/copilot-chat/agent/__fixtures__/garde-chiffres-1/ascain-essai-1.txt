@@ -1,0 +1,59 @@
+programmes possibles et dis-moi lequel tu recommandes.
+13 décembre 2026
+
+Conclusion
+Voici la comparaison complète des trois programmes pour la parcelle 64065000AP0350 — Ascain (1 487 m², zone UC).
+
+1.
+Tableau des trois programmes
+A — Densité prudente	B — Densité médiane	C — Densité maximale
+SDP	714 m² (60 % du plafond)	952 m² (80 % du plafond)	1 190 m² (100 % du plafond)
+Gabarit / emprise	R+1, 357 m²	R+1, 476 m²	R+1, 595 m²
+Espaces libres	1 130 m² (76 %)	1 011 m² (68 %)	892 m² (60 %)
+SHAB vendue	564 m²	745 m²	981 m²
+Logements	7 (3×T3, 3×T4, 1×T5)	11 (3×T2, 5×T3, 3×T4)	17 (2×T1, 7×T2, 7×T3, 1×T4)
+Surface moy./logement	80,6 m²	67,7 m²	57,7 m²
+Stationnement requis	14 places	22 places	34 places
+CA HT estimé	2 318 k€	3 061 k€	4 031 k€
+Bilan (marge)	Non calculable sans prix terrain	Non calculable sans prix terrain	Non calculable sans prix terrain
+Charge foncière adm.	⚠️ 0 € (marge cible inatteignable)	⚠️ 0 € (marge cible inatteignable)	⚠️ 0 € (marge cible inatteignable)
+[source : comparer_trois_programmes — Mimmoza ; règles lues au PLU d'Ascain 64065_PLU_20230204]
+
+2.
+Signal d'alerte majeur : charge foncière nulle sur les trois programmes
+Le moteur indique une charge foncière admissible de 0 € pour les trois variantes, même à foncier gratuit. Cela résulte de la conjonction de trois contraintes structurantes :
+
+1. Le gabarit maximal est R+1. La hauteur plafond de 7 m à l'égout (art. UC 10, p. 28), combinée à la règle de prospect sur limites séparatives ≥ H−3 avec un recul min. de 3 m (art. UC 7, p. 27), ramène le gabarit effectif à 6 m de hauteur, soit 2 niveaux seulement. La SDP brute maximale est donc de 1 190 m² sur un terrain de 1 487 m² — ce qui est modeste.
+
+2. La médiane DVF (4 931 €/m²) mélange neuf et ancien sur la commune. [source : market-study Mimmoza, DVF commune 64065, 128 transactions]. Ce chiffre inclut des transactions dans l'ancien et des maisons ; le prix de vente du neuf est en réalité sensiblement supérieur sur le Pays Basque (souvent 6 000–7 000 €/m² SHAB pour du collectif neuf en zone B1). L'entrée DVF tous biens confondus sous-évalue le prix de sortie du programme et pénalise mécaniquement le CA : c'est le principal biais de ce calcul.
+
+3. La mixité sociale à 60 % LLS (art. UC 2, confirmée par la mémoire projet et le statut de commune carencée SRU — 9,59 % de LLS pour un objectif de 25 %, déficit de 358 logements [source : besoin-logements-sociaux]) n'a pas pu être intégrée dans le moteur, faute de retrouver la règle sous forme d'article dans la sortie de la synthèse d'urbanisme. Elle aurait encore davantage pesé sur le CA, car les LLS sont vendus au bailleur à un prix bien inférieur au marché libre.
+
+3.
+Ce que ces données permettent de dire
+Le programme B (densité médiane, 11 logements, 952 m² SDP) est celui qui, sans prix de terrain, présente la meilleure combinaison entre typologies commercialisables (3 T2 / 5 T3 / 3 T4) et espaces libres suffisants (68 %). C'est la piste la plus équilibrée pour une commercialisation dans un secteur résidentiel comme Ascain.
+
+Toutefois, aucune recommandation ferme n'est possible tant que deux informations cruciales manquent :
+
+Le prix de vente réel du neuf à Ascain ou sur le Pays Basque — la médiane DVF communale tous biens est trop basse pour servir de prix de sortie ; il faut des références de VEFA neuves comparables.
+Le prix du terrain — sans lui, le moteur ne peut pas calculer la marge ni la charge foncière admissible.
+4.
+Contraintes réglementaires et risques à intégrer avant tout bilan
+PPRI en révision : le centroïde de la parcelle est dans le périmètre numérisé d'un PPRi. La zone réglementaire (rouge, bleue…) reste à lire dans le règlement du PPR — cela peut interdire ou restreindre la construction et est bloquant si la parcelle est en zone rouge. À vérifier en priorité à la DDT 64 ou en mairie avant tout autre engagement [source : Géorisques BD GASPAR].
+Abords de monuments historiques : 3 servitudes AC1 recensées (Pont sur la Nivelle, Église de l'Assomption, Maison Earle). Si la parcelle est dans un périmètre délimité des abords (PDA) ou à moins de 500 m en covisibilité, l'avis de l'ABF (Architecte des Bâtiments de France) est conforme (contraignant), que les monuments soient classés ou inscrits. À vérifier auprès de l'UDAP 64 [source : Mérimée / GPU].
+Emplacement réservé n°1 : élargissement de voie (plate-forme 12 m puis 8 m) grevant potentiellement une partie de la parcelle — emprise exacte à lire sur le plan graphique du PLU.
+Mixité sociale 60 % LLS confirmée pour Ascain (commune carencée) : sur 11 logements (programme B), cela représente 7 LLS minimum, vendus au bailleur à prix plafonné. L'équilibre financier dépend directement du prix du bailleur.
+Stationnement : 2 places par logement (art. UC 12, p. 31). Programme B = 22 places. Sur 1 487 m² avec reculs et emprise contrainte, l'organisation du stationnement (souterrain ou surface) conditionne la faisabilité physique du projet — à vérifier sur le plan de masse.
+Aléa argile moyen : étude géotechnique recommandée [source : risk-study Mimmoza].
+Sismicité zone 3 (modérée) : les règles parasismiques s'appliquent à la structure [source : risk-study Mimmoza].
+5.
+La prochaine action
+Vérifier le classement PPRI de la parcelle (zone rouge, bleue ou hors zone) auprès de la DDT des Pyrénées-Atlantiques ou en mairie d'Ascain. Si la parcelle est en zone rouge inondable, les trois programmes tombent. Si elle est en zone bleue avec prescriptions, le programme B reste instructable sous conditions. C'est le seul point qui peut annuler toute la démarche — il doit être levé avant d'aller plus loin.
+
+Ensuite, fournissez le prix du terrain et des références de prix de vente neuf (VEFA comparables sur le secteur) pour que le moteur calcule la marge réelle et désigne un programme recommandé.
+
+À faire valider par un professionnel.
+
+Question de validation de l'outil : Quel est le prix du terrain (ou le prix demandé par le vendeur) ?
+
+Analyse produite par MimmozIA à partir des sources citées. Les estimations sont à confirmer par un professionnel.

@@ -18,6 +18,7 @@
 // =============================================================
 
 import { avecRelance, communeEtArrondissement } from '../../_shared/geo/cadastreRelance.ts';
+import { lectureCadastre } from '../../_shared/geo/cadastreCache.ts';
 import { TAILLE_MAX_PIECE_JOINTE } from '../../_shared/documents/piecesJointes.ts';
 import { estConditionBande, valeurParBande } from '../../../../src/spaces/copilot/studio3d/reglesParBande.ts';
 import { chercherVoisinesParcelle, type VoisinesParcelle } from './voisines-parcelle.ts';
@@ -1341,6 +1342,15 @@ export async function chercherContourParcelle(
   // ESSAIS-REELS-1 (interrupteur COPILOT_CADASTRE_RELANCE, lu par l'appelant ; absent ou faux : une seule tentative, inchangé) :
   // repli « commune + arrondissement » (Paris, Lyon, Marseille) et UNE relance après une panne (429, 5xx, délai, réseau).
   options: { relance?: boolean; attendre?: (ms: number) => Promise<void> } = {},
+): Promise<ParcelleConception | null> {
+  // GARDE-CHIFFRES-1 (COPILOT_CADASTRE_CACHE=actif, éteint : lecture directe) : contour gardé le temps de la requête,
+  // seulement s'il est complet (parcelle ET voisines obtenues) ; un échec n'est jamais gardé.
+  return await lectureCadastre('contour', iduBrut, () => lireContourParcelle(iduBrut, fetchFn, options),
+    (p) => p !== null && p.voisines?.statut === 'disponibles');
+}
+
+async function lireContourParcelle(
+  iduBrut: string, fetchFn: typeof fetch, options: { relance?: boolean; attendre?: (ms: number) => Promise<void> },
 ): Promise<ParcelleConception | null> {
   if (options.relance !== true) return (await contourUneFois(iduBrut, fetchFn, false)).parcelle;
   const r = await avecRelance(() => contourUneFois(iduBrut, fetchFn, true), (x) => x.parcelle === null && x.panne, { attendre: options.attendre });

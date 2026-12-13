@@ -156,6 +156,7 @@ import { etudeMarcheSegmentee, outilEtudeMarcheAvecSegments, segmentsEtudeMarche
 import { normaliserTypeProjet, selectionParTypeProjet, typeLocalDuProjet } from '../_shared/marche/typeProjetDvf.ts';
 // ESSAIS-REELS-1 : relance du cadastre (API Carto) après une panne passagère — COPILOT_CADASTRE_RELANCE, éteint par défaut.
 import { avecRelance, cadastreRelanceActif } from '../_shared/geo/cadastreRelance.ts';
+import { avecCacheCadastre, compteursCadastre, lectureCadastre } from '../_shared/geo/cadastreCache.ts';
 // CHAT-FIABILITE-2 : parcelle résolue par l'adresse = référence des outils de lieu suivants ; sources de l'étude de marché.
 import { executerAvecParcelleReference, lireAppelsLieu, pointAdresseDeLaParcelle, pointNonConfirmeDuTour, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
 import { ancrageDvf, annoterEtudeAncrage } from './agent/ancrage-dvf.ts';
@@ -303,6 +304,7 @@ import { chargerBlocMemoire, projetDuContexte } from './agent/memoire.ts';
 import { DOCTRINE_MISSIONS_CHAT } from './agent/prompt-promoteur.ts';
 import { AVIS_SANS_CONCLUSION, avecConsigneCloture, clotureSansConclusion } from './agent/cloture-tour.ts';
 import { avisCalculNonMoteur, calculParMoteur, CONSIGNE_PAS_DE_CALCUL, expressionsCalculees } from './agent/garde-calcul.ts';
+import { gardeChiffres, gardeChiffresActif } from './agent/garde-chiffres.ts';
 import { situationFiscale } from '../_shared/dispositifs/situation-fiscale.ts';
 // ORCH-3 : capacité réglementaire calculée par le code, parcours « que construire + variantes », garde des variantes rédigées.
 import {
@@ -7435,7 +7437,13 @@ async function parcelCentroidFromIdu(iduRaw: string): Promise<{ lat: number; lon
 // ESSAIS-REELS-1 (COPILOT_CADASTRE_RELANCE=actif, éteint par défaut : une seule série d'essais, comme avant) : après une
 // PANNE (échec « reseau » : 429, 5xx, délai, réseau), une relance après ATTENTE_RELANCE_CADASTRE_MS. Une réponse négative
 // (parcelle introuvable, 4xx) n'est jamais relancée.
+// GARDE-CHIFFRES-1 (COPILOT_CADASTRE_CACHE=actif, éteint par défaut : lecture directe, comme avant) : une RÉUSSITE est
+// gardée le temps de la requête (clé = IDU normalisé) ; un échec n'est jamais gardé (_shared/geo/cadastreCache.ts).
 async function parcelCentroidDetaille(iduRaw: string): Promise<IduResultat> {
+  return await lectureCadastre('centroide', iduRaw, () => parcelCentroidLecture(iduRaw), (r) => r.echec === null);
+}
+
+async function parcelCentroidLecture(iduRaw: string): Promise<IduResultat> {
   if (!cadastreRelanceActif()) return await parcelCentroidUneFois(iduRaw);
   return await avecRelance(() => parcelCentroidUneFois(iduRaw), (r) => r.echec === 'reseau');
 }
@@ -12365,6 +12373,7 @@ async function runOrchestrator(params: {
   let filmForce = false;       // VIS-46 : un seul tour imposé sur les scénarios de film (ou sur le lancement du clic)
   let blocChoixExtension: string | null = null; // LOT X3 : questions du parcours, placées à la toute fin de la réponse
   let dernierTexte = '';
+  const texteModeleTour: string[] = []; // GARDE-CHIFFRES-1 : texte RÉDIGÉ par le modèle (sans les blocs ajoutés par le code)
 
   const messages = [...params.messages];
   // Le journal d'outils peut être fourni par l'appelant : ainsi, si le tour est
@@ -12522,6 +12531,7 @@ async function runOrchestrator(params: {
     webSearches += turn.webSearches;
     webFetches += turn.webFetches;
     finalText = joindreSegment(finalText, turn.textBlocks.join('\n'));
+    texteModeleTour.push(turn.textBlocks.join('\n'));
     if (turn.textBlocks.length) dernierTexte = turn.textBlocks.join('\n');
     finishReason = turn.stopReason;
 
@@ -12785,6 +12795,7 @@ async function runOrchestrator(params: {
       webSearches += finalTurn.webSearches;
       webFetches += finalTurn.webFetches;
       finalText = joindreSegment(finalText, finalTurn.textBlocks.join('\n'));
+      texteModeleTour.push(finalTurn.textBlocks.join('\n'));
       if (finalTurn.textBlocks.length) dernierTexte = finalTurn.textBlocks.join('\n');
       texteCloture += finalTurn.textBlocks.join('\n');
       finishReason = finalTurn.stopReason;
@@ -12892,6 +12903,20 @@ async function runOrchestrator(params: {
     sse.send({ type: 'token', delta: AVIS_PROGRAMMES_REDIGES });
     finalText += AVIS_PROGRAMMES_REDIGES;
   }
+  // GARDE-CHIFFRES-1 (COPILOT_GARDE_CHIFFRES=actif ; éteint : rien) : un montant, un pourcentage, une fourchette ou un ordre de
+  // grandeur du texte du modèle qu'aucune source du tour ne porte est SIGNALÉ sous la réponse (jamais réécrite, aucun nouvel
+  // appel au modèle), et tracé.
+  if (gardeChiffresActif()) {
+    const g = gardeChiffres({ texteModele: texteModeleTour.join('\n'), sortiesOutils: toolCallsLog, messages, rappel: params.priorToolResults, contexte: ctx });
+    if (g.abstention) console.log('[copilot] garde des chiffres suspendue : pièce jointe illisible par la garde');
+    if (g.avis) {
+      console.warn('[copilot] chiffres sans source :', g.sansSource.join(' | '));
+      sse.send({ type: 'token', delta: g.avis });
+      finalText += g.avis;
+    }
+  }
+  const lecturesCadastre = compteursCadastre();
+  if (lecturesCadastre) console.log('[copilot] cadastre : lectures', lecturesCadastre.lectures, '· économisées', lecturesCadastre.economisees);
 
   // CHAT-QUALITE-1 : jamais « revenus non déclarés » dans le message enregistré (dossier pour une banque).
   finalText = neutraliserFormulationsBancaires(finalText);
@@ -13234,7 +13259,8 @@ async function blocAgentChat(userId: string, ctx: MimmozaContext): Promise<strin
 
 // Une requête entrante = une trace Supabase = un budget d'appels imbriqués.
 // TARIFS-ADMIN (11/12/2026) : prix en vigueur = grille active publiée depuis l'administration (cache 60 s, jamais bloquant).
-Deno.serve(async (req: Request) => { await assurerGrilleServeur(); return avecContexteCouts(() => avecBudgetTrace(() => traiterRequete(req))); });
+// GARDE-CHIFFRES-1 : magasin du cadastre propre à CETTE requête (interrupteur COPILOT_CADASTRE_CACHE ; éteint : aucun magasin).
+Deno.serve(async (req: Request) => { await assurerGrilleServeur(); return avecContexteCouts(() => avecBudgetTrace(() => avecCacheCadastre(() => traiterRequete(req)))); });
 
 async function traiterRequete(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') {
@@ -13927,3 +13953,5 @@ export { avecCodeCommuneTravaux, codeCommuneTravaux };
 export { toolDvfComparables };
 // MARCHE-ETUDE-NEUF-1 : exécuteur de get_etude_marche exporté pour les tests (marche-etude-neuf-1.test.ts).
 export { toolEtudeMarche };
+// GARDE-CHIFFRES-1 (tests) : sources de synthese_urbanisme (lectures du cadastre rejouées avec des doubles) ; aucun effet sur le serveur.
+export { sourcesUrbanisme };
