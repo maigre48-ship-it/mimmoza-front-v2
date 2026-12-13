@@ -17,6 +17,12 @@
 
 export const FILM_4K_SITE_ACTIF = false;
 export const MISSION_FILM_SITE_ACTIF = false;
+/**
+ * IMAGES-FILM-1 (12/12/2026) — définition RÉELLE du fichier livré et qualité du rendu (aperçu signalé, jamais présenté
+ * comme le film final) sur la carte de suivi du chat et dans le rapport de mission (filmLivraison.ts). ÉTEINT : rien de
+ * plus n'est lu ni affiché. Même allumage d'essai local que les deux autres (`VITE_FILM_SITE_ESSAI_LOCAL=1`).
+ */
+export const FILM_LIVRAISON_REELLE_SITE_ACTIF = false;
 
 /** Variables lues pour l'allumage d'essai (forme de `import.meta.env` de Vite ; champs lus seulement). */
 export interface EnvEssaiFilm {
@@ -47,6 +53,11 @@ export function film4kSiteActif(env: EnvEssaiFilm | undefined = envVite()): bool
 /** Film de la mission dans le rapport actif : constante du code (production) OU essai local en développement. */
 export function missionFilmSiteActif(env: EnvEssaiFilm | undefined = envVite()): boolean {
   return MISSION_FILM_SITE_ACTIF || essaiLocalFilmActif(env);
+}
+
+/** Définition réelle et qualité du film livré affichées : constante du code (production) OU essai local en développement. */
+export function filmLivraisonReelleSiteActif(env: EnvEssaiFilm | undefined = envVite()): boolean {
+  return FILM_LIVRAISON_REELLE_SITE_ACTIF || essaiLocalFilmActif(env);
 }
 
 /** Libellé du lien 4K (« Télécharger en 4K (312,4 Mo) » ; taille inconnue : sans taille). Pur. */
