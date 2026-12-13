@@ -245,7 +245,7 @@ export const CLE_REPRISE_MISSION = 'mission_carte_reprise';
 export function consigneRepriseMission(r: ReponseMission): string {
   return [
     '# RÉPONSE À UNE MISSION EN ATTENTE (détectée par le serveur)',
-    `L’utilisateur répond à la question de la mission à la carte en attente (${r.champ === CHAMP_PRIX_SAISI ? 'prix de vente HT du neuf' : r.champ === CHAMP_HAUTEUR_SAISIE ? 'hauteur ou nombre de niveaux du projet' : r.champ === CHAMP_REGLES_DECLAREES ? 'hauteur ou niveaux et emprise maximale déclarées (ou « je ne sais pas »)' : 'précision du projet sur un terrain déjà bâti'}, ${r.origine === 'carte' ? 'saisie sur la carte' : 'dans son message'}). ` +
+    `L’utilisateur répond à la question de la mission à la carte en attente (${r.champ === CHAMP_PRIX_SAISI ? 'prix de vente HT du neuf' : r.champ === CHAMP_HAUTEUR_SAISIE ? 'hauteur ou nombre de niveaux du projet' : r.champ === CHAMP_REGLES_DECLAREES ? 'hauteur ou niveaux et emprise maximale déclarées (ou « je ne sais pas »)' : r.champ === CHAMP_PRIX_BAILLEUR ? 'prix de vente HT payé par le bailleur social (ou « je ne sais pas »)' : 'précision du projet sur un terrain déjà bâti'}, ${r.origine === 'carte' ? 'saisie sur la carte' : 'dans son message'}). ` +
       `Appelle \`mission_carte\` avec operation « valider » : le serveur lit la réponse et reprend la mission (${r.champ === CHAMP_HAUTEUR_SAISIE || r.champ === CHAMP_REGLES_DECLAREES ? 'programme, bilan, puis documents' : 'bilan, puis dossier banque'}).`,
     '- Ne recalcule rien et n’annonce aucun montant qui ne vient pas de l’outil.',
   ].join('\n');
@@ -317,7 +317,7 @@ export function programmeConfirme<R extends { readonly blocs: readonly unknown[]
 /** Réponse attendue par une mission en attente, lue côté serveur. `valeur` null : réponse illisible (question reposée). */
 export interface ReponseMission {
   readonly champ: string;
-  readonly valeur: number | ProjetBati | HauteurSaisie | ReglesDeclarees | null;
+  readonly valeur: number | ProjetBati | HauteurSaisie | ReglesDeclarees | PrixBailleurSaisi | null;
   readonly origine: 'carte' | 'chat';
   /** Identifiant de la mission visée par la carte (cle_mission) ; absent pour une réponse dans le chat. */
   readonly missionCle?: string;
@@ -326,13 +326,15 @@ export interface ReponseMission {
 }
 
 /** Valeur d'un champ lue dans un texte. */
-export function valeurDuChamp(champ: string, texte: string): number | ProjetBati | HauteurSaisie | ReglesDeclarees | null {
+export function valeurDuChamp(champ: string, texte: string): number | ProjetBati | HauteurSaisie | ReglesDeclarees | PrixBailleurSaisi | null {
   if (champ === CHAMP_PRIX_SAISI) {
     const v = lirePrixSaisi(texte) ?? (/^\s*\d[\d\s.]*(?:,\d+)?\s*$/.test(texte) && !/ttc/i.test(texte) ? Number(texte.replace(/[\s.]/g, '').replace(',', '.')) : null);
     return v !== null && v >= 1000 && v <= 50000 ? Math.round(v) : null;
   }
   if (champ === CHAMP_PROJET_BATI) return lireProjetBati(texte);
   if (champ === CHAMP_HAUTEUR_SAISIE) return lireHauteurSaisie(texte);
+  // MIXITE-SUITE-1 : champ posé seulement interrupteur COPILOT_URBA_MIXITE allumé (unité exigée, TTC refusé).
+  if (champ === CHAMP_PRIX_BAILLEUR) return lirePrixBailleur(texte);
   // MISSION-M06-1 : champ posé seulement interrupteur COPILOT_MISSION_M06_QUESTION allumé.
   // M06-NIVEAUX-1 : emprise seule (hauteur déjà lue par Mimmoza), seulement si COPILOT_MISSION_M06_QUESTION ET
   // COPILOT_URBA_CHIFFRES sont allumés ; sinon, lecture d'avant (hauteur ET emprise, ou « je ne sais pas »).
@@ -391,7 +393,9 @@ export async function repriseDuTour(p: {
   // M06-NIVEAUX-1 (COPILOT_MISSION_M06_QUESTION et COPILOT_URBA_CHIFFRES allumés ; sinon null, comportement d'avant) :
   // emprise seule, retenue seulement si la mission attend la question de l'emprise (hauteur déjà lue par Mimmoza).
   const empriseSeule = empriseSeuleActive(p.lire) ? lireEmpriseSeule(p.message) : null;
-  if (prix === null && projet === null && hauteur === null && regles === null && empriseSeule === null) return null;
+  // MIXITE-SUITE-1 (COPILOT_URBA_MIXITE, éteint : null, comportement d'avant) : prix payé par le bailleur social.
+  const bailleur = urbaMixiteSaisieActive(p.lire) ? lirePrixBailleur(p.message) : null;
+  if (prix === null && projet === null && hauteur === null && regles === null && empriseSeule === null && bailleur === null) return null;
   const attente = await p.lireAttente();
   if (!attente) return null;
   if (attente.champ === CHAMP_REGLES_DECLAREES && empriseSeuleActive(p.lire) && estQuestionEmpriseM06(attente.question) && (regles !== null || empriseSeule !== null || hauteur !== null)) {
@@ -402,6 +406,7 @@ export async function repriseDuTour(p: {
   if (attente.champ === CHAMP_PRIX_SAISI && prix !== null) return { champ: attente.champ, valeur: prix, origine: 'chat' };
   if (attente.champ === CHAMP_PROJET_BATI && projet !== null) return { champ: attente.champ, valeur: projet, origine: 'chat' };
   if (attente.champ === CHAMP_HAUTEUR_SAISIE && hauteur !== null) return { champ: attente.champ, valeur: hauteur, origine: 'chat' };
+  if (attente.champ === CHAMP_PRIX_BAILLEUR && bailleur !== null) return { champ: attente.champ, valeur: bailleur, origine: 'chat' };
   return null;
 }
 
@@ -798,4 +803,63 @@ function empriseDeclareeOuQuestion(c: ContextePrealable, u: Obj, ch: ChiffresLus
       : `emprise ${m2(emprise)} ${MENTION_EMPRISE_DECLAREE} × ${niveaux} niveau(x) lus ${dit.ou} (${dit.source})`,
   };
   return { programme_emprise_declaree: programme };
+}
+
+
+// ── MIXITE-SUITE-1 (13/12/2026) : prix payé par le bailleur social, demandé par M13 ──────────────────────────────────
+// Interrupteur COPILOT_URBA_MIXITE (ÉTEINT par défaut ; éteint, ce champ n'est jamais posé ni lu). Règle de mixité LUE par
+// M03 et seuil atteint : la mission ATTEND le prix HT que le bailleur paiera (€ HT/m² SHAB ou € HT par logement), une
+// question unique, unité dite et exigée, TTC refusé ; « je ne sais pas » → M13 non calculé (panne remboursée, comme
+// avant). Jamais de prix supposé, jamais les logements sociaux au prix du libre.
+
+/** Même clé que la donnée lue par M13 (`c.prealable.prix_bailleur_lls_ht_m2`, mission-carte-reels.ts). */
+export const CHAMP_PRIX_BAILLEUR = 'prix_bailleur_lls_ht_m2';
+export const QUESTION_PRIX_BAILLEUR = 'Quel prix de vente HT le bailleur social vous paiera-t-il pour les logements sociaux — en € HT par m² habitable (SHAB) ou en € HT par logement ?';
+export const EXEMPLE_PRIX_BAILLEUR = '« 2 100 € HT/m² SHAB », « 150 000 € HT par logement » ou « je ne sais pas »';
+export const PRIX_BAILLEUR_M2_MIN = 300;
+export const PRIX_BAILLEUR_M2_MAX = 20_000;
+export const PRIX_BAILLEUR_LOGEMENT_MIN = 10_000;
+export const PRIX_BAILLEUR_LOGEMENT_MAX = 2_000_000;
+
+/** Prix bailleur saisi : valeur HT et son unité (dite par l'utilisateur), ou « je ne sais pas ». */
+export type PrixBailleurSaisi =
+  | { readonly valeur: number; readonly unite: 'm2_shab' | 'logement'; readonly lu: string }
+  | { readonly inconnu: true; readonly lu: string };
+
+/** MIXITE-SUITE-1 — SEULE la valeur exacte « actif » de COPILOT_URBA_MIXITE pose et lit ce champ. */
+export function urbaMixiteSaisieActive(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
+  return lire('COPILOT_URBA_MIXITE') === 'actif';
+}
+
+const frEntier = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');
+
+/**
+ * Prix bailleur dans une réponse : « 2 100 € HT/m² », « 2100 €/m2 SHAB », « 150 000 € HT par logement », « 150 k€ le
+ * logement » ; « je ne sais pas » / « inconnu » → inconnu. null : rien de lisible, unité absente (€/m² ou €/logement),
+ * prix TTC (la question demande un prix HT : aucune conversion implicite), ou valeur hors bornes. Pure.
+ */
+export function lirePrixBailleur(message: string | null | undefined): PrixBailleurSaisi | null {
+  if (typeof message !== 'string' || message.includes('```mimmoza-')) return null;
+  const t = normaliser(message).replace(/(\d)[\s.\u00a0\u202f](?=\d{3}\b)/g, '$1');
+  if (/\bttc\b|toutes taxes/.test(t)) return null;
+  const m = /\b(\d{2,7})(?:,(\d{1,2}))?\s*(k\s?€|k\s?eur\w*|€|eur\b|euros?\b)\s*(?:ht\b|hors taxes?\b)?\s*(?:\/|par|le|du|au|chaque)?\s*(m2|m²|metres? carres?|logements?|lots?)(?![a-z0-9])/.exec(t);
+  if (m) {
+    let v = Number(`${m[1]}${m[2] ? `.${m[2]}` : ''}`);
+    if (/^k/.test(m[3])) v *= 1000;
+    const unite = /^(?:logement|lot)/.test(m[4]) ? 'logement' as const : 'm2_shab' as const;
+    const ok = unite === 'm2_shab' ? v >= PRIX_BAILLEUR_M2_MIN && v <= PRIX_BAILLEUR_M2_MAX : v >= PRIX_BAILLEUR_LOGEMENT_MIN && v <= PRIX_BAILLEUR_LOGEMENT_MAX;
+    if (!ok) return null;
+    return { valeur: Math.round(v * 100) / 100, unite, lu: unite === 'm2_shab' ? `${frEntier(v)} € HT/m² SHAB` : `${frEntier(v)} € HT par logement` };
+  }
+  if (/\b(?:je ne (?:le )?(?:sais|connais) pas|je n'en sais rien|aucune idee|inconnu|pas (?:encore )?de prix|pas connu|ne sais pas)\b/.test(t)) return { inconnu: true, lu: 'prix bailleur inconnu de l’utilisateur' };
+  return null;
+}
+
+/** Prix bailleur relu dans les saisies de la mission (objet persisté en JSON). null : rien de saisi. Pure. */
+export function prixBailleurDesSaisies(v: unknown): PrixBailleurSaisi | null {
+  const o = obj(v);
+  if (o.inconnu === true) return { inconnu: true, lu: typeof o.lu === 'string' ? o.lu : 'prix bailleur inconnu de l’utilisateur' };
+  const x = nb(o.valeur);
+  if (x === null || x <= 0 || (o.unite !== 'm2_shab' && o.unite !== 'logement')) return null;
+  return { valeur: x, unite: o.unite, lu: typeof o.lu === 'string' ? o.lu : `${frEntier(x)} € HT ${o.unite === 'logement' ? 'par logement' : '/m² SHAB'}` };
 }

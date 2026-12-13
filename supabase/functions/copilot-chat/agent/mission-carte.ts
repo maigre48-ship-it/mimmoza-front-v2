@@ -32,6 +32,8 @@ import {
   CHAMP_REGLES_DECLAREES, EXEMPLE_REGLES_M06, QUESTION_REGLES_M06, m06QuestionActif, type ReglesDeclarees,
   // M06-NIVEAUX-1 : question de l'emprise seule (hauteur lue par Mimmoza, emprise non lue).
   EXEMPLE_EMPRISE_M06, estQuestionEmpriseM06,
+  // MIXITE-SUITE-1 (interrupteur COPILOT_URBA_MIXITE, éteint par défaut) : prix payé par le bailleur social (M13).
+  CHAMP_PRIX_BAILLEUR, EXEMPLE_PRIX_BAILLEUR, QUESTION_PRIX_BAILLEUR, urbaMixiteSaisieActive, type PrixBailleurSaisi,
 } from './mission-carte-saisie.ts';
 import { MARQUE_FICTIF, executeursFictifs } from '../../_shared/mission-carte/simulation.ts';
 import { blocsDuRapport } from '../../_shared/mission-carte/recapitulatif.ts';
@@ -774,7 +776,7 @@ async function choixScenarioFilm(film: NonNullable<ModeReelMissionCarte['film']>
 function reponseDuContexte(v: unknown): ReponseMission | null {
   if (!v || typeof v !== 'object') return null;
   const r = v as Partial<ReponseMission>;
-  if (r.champ !== CHAMP_PRIX_SAISI && r.champ !== CHAMP_PROJET_BATI && r.champ !== CHAMP_HAUTEUR_SAISIE && !(r.champ === CHAMP_REGLES_DECLAREES && m06QuestionActif())) return null;
+  if (r.champ !== CHAMP_PRIX_SAISI && r.champ !== CHAMP_PROJET_BATI && r.champ !== CHAMP_HAUTEUR_SAISIE && !(r.champ === CHAMP_REGLES_DECLAREES && m06QuestionActif()) && !(r.champ === CHAMP_PRIX_BAILLEUR && urbaMixiteSaisieActive())) return null;
   return { champ: r.champ, valeur: r.valeur ?? null, origine: r.origine === 'carte' ? 'carte' : 'chat', ...(typeof r.missionCle === 'string' ? { missionCle: r.missionCle } : {}),
     // M06-NIVEAUX-1 : question de l'emprise seule en attente (absente sinon : objet d'avant).
     ...(r.champ === CHAMP_REGLES_DECLAREES && estQuestionEmpriseM06(r.question) ? { question: r.question } : {}) };
@@ -826,8 +828,8 @@ async function reprendreReel(reel: ModeReelMissionCarte, reponse: ReponseMission
   // Réponse illisible : la mission reste en attente (rien n'est repris ni débité) ; la question est reposée.
   if (reponse.valeur === null || (reponse.champ === CHAMP_PRIX_SAISI && typeof reponse.valeur !== 'number')) {
     // PARCOURS-MISSION-1 : question et exemple propres à la hauteur saisie.
-    const question = reponse.champ === CHAMP_PRIX_SAISI ? 'Quel est votre prix de vente HT au m² habitable (logements neufs) pour ce projet ?' : reponse.champ === CHAMP_HAUTEUR_SAISIE ? QUESTION_HAUTEUR : reponse.champ === CHAMP_REGLES_DECLAREES ? (estQuestionEmpriseM06(reponse.question) ? reponse.question : QUESTION_REGLES_M06) : QUESTION_PROJET_BATI;
-    const exemple = reponse.champ === CHAMP_PRIX_SAISI ? '« 7 500 € HT/m² »' : reponse.champ === CHAMP_HAUTEUR_SAISIE ? '« 12 m », « 4 niveaux », « R+3 »' : reponse.champ === CHAMP_REGLES_DECLAREES ? (estQuestionEmpriseM06(reponse.question) ? EXEMPLE_EMPRISE_M06 : EXEMPLE_REGLES_M06) : '« démolition-reconstruction », « surélévation de 600 m² de SDP », « 40 logements »';
+    const question = reponse.champ === CHAMP_PRIX_SAISI ? 'Quel est votre prix de vente HT au m² habitable (logements neufs) pour ce projet ?' : reponse.champ === CHAMP_PRIX_BAILLEUR ? QUESTION_PRIX_BAILLEUR : reponse.champ === CHAMP_HAUTEUR_SAISIE ? QUESTION_HAUTEUR : reponse.champ === CHAMP_REGLES_DECLAREES ? (estQuestionEmpriseM06(reponse.question) ? reponse.question : QUESTION_REGLES_M06) : QUESTION_PROJET_BATI;
+    const exemple = reponse.champ === CHAMP_PRIX_SAISI ? '« 7 500 € HT/m² »' : reponse.champ === CHAMP_PRIX_BAILLEUR ? `${EXEMPLE_PRIX_BAILLEUR} — un prix TTC ou sans unité n’est pas repris` : reponse.champ === CHAMP_HAUTEUR_SAISIE ? '« 12 m », « 4 niveaux », « R+3 »' : reponse.champ === CHAMP_REGLES_DECLAREES ? (estQuestionEmpriseM06(reponse.question) ? EXEMPLE_EMPRISE_M06 : EXEMPLE_REGLES_M06) : '« démolition-reconstruction », « surélévation de 600 m² de SDP », « 40 logements »';
     return {
       status: 'error', source: SOURCE_REEL,
       message: `Réponse non comprise : la mission reste en attente, rien n’est débité. Repose la question telle quelle : « ${question} » (exemple : ${exemple}).`,
@@ -862,6 +864,11 @@ async function reprendreReel(reel: ModeReelMissionCarte, reponse: ReponseMission
       // M06-NIVEAUX-1 : emprise seule (hauteur lue par Mimmoza) — `hauteur` null seulement dans ce cas.
       : rd.hauteur ? `hauteur (${rd.hauteur.lu}) et emprise (${rd.emprise.lu}) déclarées par l’utilisateur, non vérifiées`
       : `emprise (${rd.emprise.lu}) déclarée par l’utilisateur, non vérifiée`;
+  } else if (reponse.champ === CHAMP_PRIX_BAILLEUR) {
+    // MIXITE-SUITE-1 : prix bailleur saisi → M13 reprend (préalable) ; « je ne sais pas » → M13 non calculé, remboursé.
+    const pb = reponse.valeur as PrixBailleurSaisi;
+    saisies[CHAMP_PRIX_BAILLEUR] = pb;
+    noteReponse = 'inconnu' in pb ? 'prix payé par le bailleur social inconnu : bilan M13 non calculé (remboursé), jamais au prix du libre' : `prix payé par le bailleur social saisi par l’utilisateur (${pb.lu})`;
   } else {
     const projet = reponse.valeur as ProjetBati;
     const m06 = livres.get('M06');

@@ -25,6 +25,7 @@
 import { chiffresDeDonnees } from '../../_shared/urbanisme/raccordementChiffres.ts';
 import { chiffresDepuisSynthese, type ChiffresUrbanisme, type ReferenceHauteur } from '../../_shared/urbanisme/chiffres.ts';
 import type { RegleExtraite } from '../../_shared/urbanisme/regles.ts';
+import { libelleSeuilSdp, projetDitRehabilitation, rehabilitationNonAppliquee, seuilSdpDe, trancheRehabilitationDe } from './mixite-suite.ts';
 import { fr, type MesureHauteur, type RegleHauteur, type RegleMixite, type RegleStationnement } from './capacite.ts';
 import {
   calculerTroisProgrammes, PHRASE_CHOIX_SANS_BILAN, SOURCE_VARIANTES_PROGRAMME, SURFACES_TYPOLOGIES, VARIANTES,
@@ -443,15 +444,27 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
     const c = obj(mxSyn.citation); const ref = Object.keys(c).length ? reference(c.article, c.page) : null;
     const pLue = nb(mxSyn.part_pct); const seuil = obj(mxSyn.seuil);
     const statutLu = txt(mxSyn.statut, 20) ?? 'non_trouvee';
-    if (statutLu === 'extraite' && pLue !== null && pLue > 0 && seuil.unite !== 'm2_sdp') {
+    // MIXITE-SUITE-1 : seuil en m² de SDP comparé à la SDP de chaque variante ; cas de la réhabilitation lu, appliqué
+    // seulement si l'utilisateur dit que son projet est une réhabilitation (sinon signalé).
+    const sSdp = seuilSdpDe(mxSyn.seuil);
+    const rehabLue = trancheRehabilitationDe(mxSyn);
+    const rehabSignal = rehabLue ? ` ; ${rehabilitationNonAppliquee(rehabLue)}` : '';
+    if (rehabLue && projetDitRehabilitation(s.textes_utilisateur)) {
+      tracer('mixite_sociale.rehabilitation', rehabLue.logements_sociaux, 'lue_reglement', `${rehabLue.reference} (« ${rehabLue.texte} ») — projet dit « réhabilitation » par l’utilisateur`, true);
+      mixite = { part_lls_pct: 0, article: txt(c.article, 80), page: nb(c.page) ?? txt(c.page, 20), arrondi_regle: null, tranche_rehabilitation: rehabLue };
+      if (part !== null && part > 0) ecarter('mixite_sociale', mx, `projet dit « réhabilitation » : le cas de la réhabilitation lu au règlement (${rehabLue.reference}) remplace la part générale`);
+      mixiteReglement = { statut: 'extraite', appliquee: true, reference: rehabLue.reference,
+        texte: `Mixité sociale — cas de la réhabilitation LU au règlement (${rehabLue.reference}) : « ${rehabLue.texte} », appliqué parce que vous dites que le projet est une réhabilitation${pLue !== null ? ` (la part générale de ${fr(pLue, 1)} % ne s’applique pas à une réhabilitation)` : ''}${rehabLue.par_tranche_logements && rehabLue.par_tranche_sdp_m2 ? ' ; [H] le plus exigeant des deux (« ou ») retenu' : ''} ; logements sociaux comptés au prix payé par le bailleur, jamais au prix du libre.` };
+    } else if (statutLu === 'extraite' && pLue !== null && pLue > 0 && (seuil.unite !== 'm2_sdp' || (s.mixite_lls === true && sSdp))) {
       tracer('mixite_sociale', pLue, 'lue_reglement', `${ref ?? 'référence non repérée'}${txt(c.document, 160) ? ` — ${txt(c.document, 160)}` : ''}`, true);
       const aPartir = nb(seuil.a_partir_de_logements);
       if (aPartir !== null) tracer('mixite_sociale.a_partir_de_logements', aPartir, 'lue_reglement', `${ref ?? ''} (« ${txt(seuil.texte, 60) ?? ''} »)`.trim(), true);
+      if (sSdp) tracer('mixite_sociale.a_partir_de_sdp_m2', sSdp.valeur_m2, 'lue_reglement', `${ref ?? ''} (« ${sSdp.texte ?? ''} »)`.trim(), true);
       const arr = mxSyn.arrondi === 'superieur' || mxSyn.arrondi === 'inferieur' || mxSyn.arrondi === 'plus_proche' ? mxSyn.arrondi : null;
-      mixite = { part_lls_pct: pLue, a_partir_de_logements: aPartir, article: txt(c.article, 80), page: nb(c.page) ?? txt(c.page, 20), arrondi_regle: arr };
+      mixite = { part_lls_pct: pLue, a_partir_de_logements: aPartir, article: txt(c.article, 80), page: nb(c.page) ?? txt(c.page, 20), arrondi_regle: arr, ...(sSdp ? { a_partir_de_sdp: sSdp } : {}) };
       if (part !== null && !memeValeur(part, pLue)) ecarter('mixite_sociale', mx, `différente de la part lue au règlement (${ecrire('mixite_sociale', pLue)}, ${ref}) : part lue retenue`);
       mixiteReglement = { statut: 'extraite', appliquee: true, reference: ref,
-        texte: `Mixité sociale LUE au règlement (${ref}) : ${fr(pLue, 1)} %${mxSyn.assiette === 'surface_plancher' ? ' de la surface de plancher ([H] appliquée au nombre de logements : même surface moyenne par logement)' : mxSyn.assiette === 'logements' ? ' des logements' : ''}${aPartir !== null ? `, dès ${fr(aPartir)} logements` : ', sans seuil lu'} ; logements sociaux comptés au prix payé par le bailleur, jamais au prix du libre.` };
+        texte: `Mixité sociale LUE au règlement (${ref}) : ${fr(pLue, 1)} %${mxSyn.assiette === 'surface_plancher' ? ' de la surface de plancher ([H] appliquée au nombre de logements : même surface moyenne par logement)' : mxSyn.assiette === 'logements' ? ' des logements' : ''}${aPartir !== null ? `, dès ${fr(aPartir)} logements` : sSdp ? `, ${libelleSeuilSdp(sSdp)} (seuil comparé à la SDP de chaque variante)` : ', sans seuil lu'} ; logements sociaux comptés au prix payé par le bailleur, jamais au prix du libre${s.mixite_lls === true ? rehabSignal : ''}.` };
     } else {
       const raison = statutLu === 'non_trouvee' ? 'aucune règle de mixité sociale trouvée dans les pages lues (ce n’est pas une absence de règle)'
         : seuil.unite === 'm2_sdp' ? `seuil exprimé en m² de surface de plancher (« ${txt(seuil.texte, 60) ?? ''} ») : non comparé automatiquement aux variantes`
@@ -463,7 +476,7 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
         if (sl !== null && declaree(sl, 'mixite_sociale.a_partir_de_logements')) { declarer('mixite_sociale.a_partir_de_logements', sl, true); mixite = { ...mixite, a_partir_de_logements: sl }; }
       }
       mixiteReglement = { statut: statutLu, appliquee: !!mixite, reference: ref,
-        texte: `Mixité sociale : ${raison}${ref ? ` (${ref})` : ''} — ${mixite ? `part ${MENTION_DECLAREE} appliquée` : 'aucune part appliquée'} ; jamais « confirmée » : à vérifier au règlement et au document graphique.` };
+        texte: `Mixité sociale : ${raison}${ref ? ` (${ref})` : ''} — ${mixite ? `part ${MENTION_DECLAREE} appliquée` : 'aucune part appliquée'} ; jamais « confirmée » : à vérifier au règlement et au document graphique${rehabSignal}.` };
     }
   } else if (part !== null && part > 0) {
     const art = txt(mx.article, 80); const outil = art ? trouvee(part, art) : null;

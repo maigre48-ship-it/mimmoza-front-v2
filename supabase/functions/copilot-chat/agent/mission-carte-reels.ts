@@ -51,7 +51,11 @@ import {
   MENTION_DECLARE, TEXTE_M03_A_COMPLETER, m06QuestionActif, type ProgrammeReglesDeclarees,
   // M06-NIVEAUX-1 : hauteur ou niveaux LUS, emprise non lue → emprise déclarée par l'utilisateur (les deux interrupteurs).
   MENTION_EMPRISE_DECLAREE, type ProgrammeEmpriseDeclaree,
+  // MIXITE-SUITE-1 (interrupteur COPILOT_URBA_MIXITE) : prix payé par le bailleur social, demandé par M13.
+  CHAMP_PRIX_BAILLEUR, EXEMPLE_PRIX_BAILLEUR, QUESTION_PRIX_BAILLEUR, prixBailleurDesSaisies,
 } from './mission-carte-saisie.ts';
+import { libelleSeuilSdp, rehabilitationNonAppliquee, seuilSdpAtteint, seuilSdpDe, trancheRehabilitationDe, type SeuilSdp, type TrancheRehabilitation } from './mixite-suite.ts';
+import { SaisieRequise } from '../../_shared/mission-carte/execution.ts';
 // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut) : chiffres lus et contrôle du programme.
 import { urbaChiffresActif } from './urbanisme.ts';
 import { blocControleGabarit, chiffresDeDonnees, controlerAvecChiffres, markdownControle } from '../../_shared/urbanisme/raccordementChiffres.ts';
@@ -770,16 +774,21 @@ function m13(chiffrage = false, mixite = false): Executeur {
       const r0 = entreesDepuisProgramme(entreesBilan);
       const L = r0.programme.logements;
       if (mx.lue) {
-        const exiges = mx.seuil !== null && L < mx.seuil ? 0 : logementsSociauxExiges(L, mx.lue, mx.arrondi);
+        // MIXITE-SUITE-1 : seuil en m² de SDP comparé à la SDP du bilan (même calcul que le préalable).
+        const exiges = exigesMixiteM13(mx, L, r0.programme.sdp_m2);
         if (exiges > 0) {
           const prixBailleur = nb(c.prealable?.[CHAMP_PRIX_BAILLEUR]);
           if (prixBailleur === null || prixBailleur <= 0) {
             throw new PanneModule(`bilan non calculé : ${exiges} logement(s) social(aux) sur ${L} exigé(s) par la règle de mixité lue au règlement (${mx.reference} : ${mx.texte}) ; le prix de vente HT payé par le bailleur (€ HT/m² SHAB ou € HT par logement) n’est pas connu et n’est jamais supposé — donnez-le dans le chat pour calculer le bilan`);
           }
           entreesMx = { ...entreesBilan, lls: { nombre: exiges, prixEurM2Ht: prixBailleur }, provenances: { ...(entreesBilan.provenances ?? {}), 'lls.nombre': 'outil' as const } };
-          avertissementMixite = `Mixité sociale lue au règlement (${mx.reference}) : ${exiges} logement(s) social(aux) vendus au bailleur à ${String(Math.round(prixBailleur))} € HT/m² SHAB (prix saisi par l’utilisateur).`;
-        } else avertissementMixite = `Mixité sociale lue au règlement (${mx.reference}) : seuil non atteint (${L} logements) — aucun logement social.`;
+          avertissementMixite = `Mixité sociale lue au règlement (${mx.reference}) : ${exiges} logement(s) social(aux) vendus au bailleur à ${String(Math.round(prixBailleur))} € HT/m² SHAB (${typeof c.prealable?.prix_bailleur_source === 'string' ? c.prealable.prix_bailleur_source : 'prix saisi par l’utilisateur'}).`;
+        } else avertissementMixite = mx.seuilSdp
+          ? `Mixité sociale lue au règlement (${mx.reference}) : seuil non atteint (${m2(r0.programme.sdp_m2)} de SDP ; règle : ${libelleSeuilSdp(mx.seuilSdp)}) — aucun logement social.`
+          : `Mixité sociale lue au règlement (${mx.reference}) : seuil non atteint (${L} logements) — aucun logement social.`;
       } else avertissementMixite = `Mixité sociale ${mx.texte} : le bilan compte TOUS les logements au prix du libre tant que la règle n’est pas vérifiée — jamais « confirmée ».`;
+      // MIXITE-SUITE-1 : cas de la réhabilitation lu au règlement, signalé (la mission ne sait pas si le projet en est une).
+      if (mx.rehabilitation) avertissementMixite = `${avertissementMixite} Mixité sociale : ${rehabilitationNonAppliquee(mx.rehabilitation)} (précisez-le dans le chat).`;
     }
     const r = entreesDepuisProgramme(entreesMx);
     if (r.manques.length) throw new PanneModule(`bilan incomplet : ${r.manques.join(' ; ')}`);
@@ -917,21 +926,71 @@ export interface OptionsExecuteursReels {
 export function urbaMixiteActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
   return lire('COPILOT_URBA_MIXITE') === 'actif';
 }
-/** MIXITE-LLS-1 — prix HT/m² SHAB payé par le bailleur, rendu par un préalable de M13 (non branché à ce jour : décision d'Albé) ; jamais supposé. */
-export const CHAMP_PRIX_BAILLEUR = 'prix_bailleur_lls_ht_m2';
+/** MIXITE-LLS-1 — prix HT/m² SHAB payé par le bailleur, rendu par le préalable de M13 (MIXITE-SUITE-1 : prealableMixiteM13) ; jamais supposé. */
+export { CHAMP_PRIX_BAILLEUR };
 /** MIXITE-LLS-1 — règle de mixité transmise par M03 : part LUE (statut « extraite », seuil en logements) ou état non lu. Pure. */
-function mixiteDeM03(c: { livres: ReadonlyMap<CodeModule, ResultatModule> }): { lue: number | null; seuil: number | null; arrondi: 'superieur' | 'inferieur' | 'plus_proche' | null; reference: string; texte: string } | null {
+interface MixiteM03 { lue: number | null; seuil: number | null; arrondi: 'superieur' | 'inferieur' | 'plus_proche' | null; reference: string; texte: string; seuilSdp?: SeuilSdp | null; rehabilitation?: TrancheRehabilitation | null }
+function mixiteDeM03(c: { livres: ReadonlyMap<CodeModule, ResultatModule> }): MixiteM03 | null {
   const m = obj(obj(c.livres.get('M03')?.donnees).mixite);
   if (m.cle !== 'mixite_sociale') return null;
   const ci = obj(m.citation);
   const reference = [tx(ci.article, 80), nb(ci.page) !== null ? `p. ${nb(ci.page)}` : null].filter(Boolean).join(', ') || 'référence non repérée';
   const seuil = obj(m.seuil);
-  const lue = m.statut === 'extraite' && nb(m.part_pct) !== null && seuil.unite !== 'm2_sdp' ? nb(m.part_pct) : null;
+  // MIXITE-SUITE-1 : seuil en m² de SDP admis (comparé à la SDP du programme par exigesMixiteM13).
+  const sSdp = seuilSdpDe(m.seuil);
+  const lue = m.statut === 'extraite' && nb(m.part_pct) !== null && (seuil.unite !== 'm2_sdp' || sSdp) ? nb(m.part_pct) : null;
   const arrondi = m.arrondi === 'superieur' || m.arrondi === 'inferieur' || m.arrondi === 'plus_proche' ? m.arrondi : null;
   const texte = lue !== null
-    ? `${String(lue).replace('.', ',')} %${nb(seuil.a_partir_de_logements) !== null ? ` dès ${nb(seuil.a_partir_de_logements)} logements` : ''}${arrondi ? `, arrondi à l’entier ${arrondi === 'superieur' ? 'supérieur' : arrondi === 'inferieur' ? 'inférieur' : 'le plus proche'}` : ', arrondi supérieur [H]'}`
+    ? `${String(lue).replace('.', ',')} %${nb(seuil.a_partir_de_logements) !== null ? ` dès ${nb(seuil.a_partir_de_logements)} logements` : sSdp ? ` ${libelleSeuilSdp(sSdp)}` : ''}${arrondi ? `, arrondi à l’entier ${arrondi === 'superieur' ? 'supérieur' : arrondi === 'inferieur' ? 'inférieur' : 'le plus proche'}` : ', arrondi supérieur [H]'}`
     : m.statut === 'non_trouvee' ? 'non trouvée dans les pages lues du règlement' : `${m.statut === 'ambigue' ? 'ambiguë' : 'à vérifier'}${tx(m.raison, 160) ? ` (${tx(m.raison, 160)})` : ''}`;
-  return { lue, seuil: lue !== null ? nb(seuil.a_partir_de_logements) : null, arrondi, reference, texte };
+  const rehab = trancheRehabilitationDe(m);
+  return { lue, seuil: lue !== null ? nb(seuil.a_partir_de_logements) : null, arrondi, reference, texte, ...(sSdp && lue !== null ? { seuilSdp: sSdp } : {}), ...(rehab ? { rehabilitation: rehab } : {}) };
+}
+
+/** MIXITE-SUITE-1 — logements sociaux exigés par la règle lue de M03 (seuil en logements ou en m² de SDP). Pure. */
+function exigesMixiteM13(mx: MixiteM03, logements: number, sdpM2: number | null): number {
+  if (mx.lue === null) return 0;
+  if (mx.seuilSdp) {
+    const at = seuilSdpAtteint(mx.seuilSdp, sdpM2);
+    if (at === null) throw new PanneModule(`bilan non calculé : seuil de mixité sociale en surface de plancher (${libelleSeuilSdp(mx.seuilSdp)}, ${mx.reference}) et SDP du programme non connue — à vérifier`);
+    if (!at) return 0;
+  } else if (mx.seuil !== null && logements < mx.seuil) return 0;
+  return logementsSociauxExiges(logements, mx.lue, mx.arrondi);
+}
+
+/**
+ * MIXITE-SUITE-1 — préalable de M13 (interrupteur COPILOT_URBA_MIXITE ; éteint : jamais posé). Après le prix du neuf
+ * (préalable d'avant, inchangé) : si la règle de mixité LUE par M03 exige des logements sociaux pour le programme de M06,
+ * la mission ATTEND le prix HT payé par le bailleur (€ HT/m² SHAB ou € HT par logement, converti par la SHAB moyenne du
+ * programme). « Je ne sais pas » : rien n'est rendu, M13 lève sa panne d'avant (remboursée). Jamais de prix supposé.
+ */
+export function prealableMixiteM13(base: Prealable): Prealable {
+  return async (c) => {
+    const pre = await base(c);
+    const mx = mixiteDeM03(c);
+    if (!mx || mx.lue === null) return pre;
+    const g = obj(c.livres.get('M06')?.donnees);
+    const sdp = nb(g.sdp_m2);
+    if (sdp === null || sdp <= 0) return pre; // M13 lèvera « programme absent », comme avant.
+    const vr = programmeRetenuDeM06(g);
+    const prog = entreesDepuisProgramme({ sdpM2: sdp, foncierEur: null, ...(vr ? { shabM2: vr.shab_m2, nombreLogements: vr.logements } : {}) }).programme;
+    let exiges: number;
+    try { exiges = exigesMixiteM13(mx, prog.logements, prog.sdp_m2); } catch { return pre; } // M13 dira la panne.
+    if (exiges <= 0) return pre;
+    const saisi = prixBailleurDesSaisies(c.saisies[CHAMP_PRIX_BAILLEUR]);
+    if (saisi && 'inconnu' in saisi) return pre;
+    if (saisi) {
+      const m2Shab = saisi.unite === 'm2_shab' ? saisi.valeur : prog.shab_m2 > 0 && prog.logements > 0 ? Math.round(saisi.valeur * prog.logements / prog.shab_m2 * 100) / 100 : null;
+      if (m2Shab === null) return pre;
+      const source = saisi.unite === 'm2_shab' ? `prix HT/m² SHAB saisi par l’utilisateur (${saisi.lu})`
+        : `prix saisi par l’utilisateur : ${saisi.lu}, converti en € HT/m² SHAB par la SHAB moyenne du programme (${prog.logements} logements, ${m2(prog.shab_m2)} de SHAB)`;
+      return { ...(pre ?? {}), [CHAMP_PRIX_BAILLEUR]: m2Shab, prix_bailleur_source: source };
+    }
+    throw new SaisieRequise({
+      code: c.ligne.code, champ: CHAMP_PRIX_BAILLEUR, question: QUESTION_PRIX_BAILLEUR,
+      explication: `La règle de mixité sociale lue au règlement (${mx.reference} : ${mx.texte}) exige ${exiges} logement(s) social(aux) sur ${prog.logements} pour ce programme ; ils sont vendus au bailleur social, jamais au prix du libre, et ce prix n’est jamais supposé. Répondez dans le chat avec l’unité, par exemple ${EXEMPLE_PRIX_BAILLEUR} (prix HT : un prix TTC n’est pas repris). Le bilan, puis le dossier banque, reprendront avec votre prix ; sans prix, le bilan n’est pas calculé (module remboursé).`,
+    });
+  };
 }
 
 /** FAISA-URBA-1 — SEULE la valeur exacte « actif » allume la fiche de relecture dans M03. */
@@ -969,12 +1028,14 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
  * PARCOURS-MISSION-1 : M06 demande la hauteur / les niveaux quand le PLU ne les donne pas (PC-C) ; M13 se replie sur la
  * moyenne départementale ECLN si `repliEcln` (PC-B, D-1) avant de demander le prix.
  */
-export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
+export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean; readonly urbaMixite?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
   // PARCOURS-INTEGRATION-2 : M06 utilise la hauteur / les niveaux LUS (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut).
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
   // MISSION-M06-1 : question quand aucune règle chiffrée n'est lue (interrupteur COPILOT_MISSION_M06_QUESTION, éteint par défaut).
   const question = o.m06Question ?? m06QuestionActif();
-  return { M06: question ? prealableM06({ ...(chiffres ? { chiffres: true } : {}), question: true }) : chiffres ? prealableM06({ chiffres: true }) : prealableM06(), M13: prealableM13({ appeler, ...(o.repliEcln ? { repliEcln: true } : {}) }) };
+  const m13 = prealableM13({ appeler, ...(o.repliEcln ? { repliEcln: true } : {}) });
+  // MIXITE-SUITE-1 (COPILOT_URBA_MIXITE, éteint : préalable d'avant) : prix payé par le bailleur social.
+  return { M06: question ? prealableM06({ ...(chiffres ? { chiffres: true } : {}), question: true }) : chiffres ? prealableM06({ chiffres: true }) : prealableM06(), M13: (o.urbaMixite ?? urbaMixiteActif()) ? prealableMixiteM13(m13) : m13 };
 }
 
 /**

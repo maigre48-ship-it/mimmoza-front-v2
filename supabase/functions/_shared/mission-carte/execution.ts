@@ -112,6 +112,12 @@ export type Executeurs = Partial<Record<CodeModule, Executeur>>;
 
 /** MISSION-M06-1 : clé de saisie de la question de M06 (= CHAMP_REGLES_DECLAREES de copilot-chat/agent/mission-carte-saisie.ts, testé égal). */
 export const CLE_ARRET_DEPENDANTS = 'regles_m06_declarees';
+/**
+ * MIXITE-SUITE-1 : clé de saisie du prix payé par le bailleur social (= CHAMP_PRIX_BAILLEUR de
+ * copilot-chat/agent/mission-carte-saisie.ts, testé égal ; posée seulement interrupteur COPILOT_URBA_MIXITE allumé) : même
+ * arrêt des dépendants (« je ne sais pas » → M13 remboursé, M17 arrêté et remboursé au lieu d'un refus AMONT_NON_LIVRE).
+ */
+export const CLE_ARRET_DEPENDANTS_BAILLEUR = 'prix_bailleur_lls_ht_m2';
 
 /** Panne d'un module (outil ou fournisseur en panne, délai dépassé). */
 export class PanneModule extends Error {
@@ -268,7 +274,7 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     // COPILOT_MISSION_M06_QUESTION allumé ; absente, rien ne change). Un module dont un amont requis est réglé SANS être
     // livré (M06 remboursé après « je ne sais pas ») est arrêté et remboursé AVANT son préalable : sinon M13, mis
     // « en attente » avec M06, demanderait un prix pour un programme qui n'existe pas.
-    if (p.saisies && CLE_ARRET_DEPENDANTS in p.saisies) {
+    if (p.saisies && (CLE_ARRET_DEPENDANTS in p.saisies || CLE_ARRET_DEPENDANTS_BAILLEUR in p.saisies)) {
       const amontKo = ligne.depend_de.find((d) => !livres.has(d) && p.port.etat(d)?.regle === true && p.port.etat(d)?.statut !== 'livre');
       if (amontKo) {
         // Non démarré : même voie que la clôture (`annule` sans démarrage) → remboursé, jamais débité.
