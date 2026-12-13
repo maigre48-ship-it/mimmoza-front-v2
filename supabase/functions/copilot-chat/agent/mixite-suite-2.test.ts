@@ -10,6 +10,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- lecture libre des sorties dans les assertions */
 // deno-lint-ignore-file no-explicit-any
 import * as na from 'node:assert/strict';
+import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { bilanAvecMixite } from './mixite-bilan.ts';
 import { calculateChatBilan } from '../../_shared/finance/chatBilan.ts';
@@ -203,4 +204,72 @@ Deno.test('MS2-R4 — mission (port en mémoire) : terrain bâti → question av
   na.equal(port.etat('M13')?.statut, 'livre'); na.equal(port.etat('M17')?.statut, 'livre');
   na.match(String(r3.donneesLivrees!.M13!.mixite_sociale), /appliqué sur votre réponse « réhabilitation » : .*\[H\] le plus exigeant/);
   na.doesNotMatch(JSON.stringify(r3), /\bconforme\b/i);
+});
+
+// ── 3. Arrêt des dépendants : NON généralisé (décision d'Albé en attente) — pannes de M13 qui font encore échouer une
+// mission avec M17 coché. Premier passage : une panne de M13 retire M17 (cascade du port, test vert MS2-A0). En REPRISE
+// après une attente (M13 et M17 « attente_utilisateur », hors cascade), toute panne de M13 sans clé d'arrêt dans les
+// saisies fait rejeter la mission entière (« AMONT_NON_LIVRE M17 »). Chaque test `todo` décrit le comportement SOUHAITÉ
+// (mission close, M13 remboursé, M17 arrêté et remboursé) : il échoue aujourd'hui sans être rouge.
+const T0 = Date.UTC(2026, 11, 13, 10, 0, 0);
+const SEL = basculerModule(selectionDuPack('faisabilite'), 'M17', true).selection as CodeModule[];
+const DEVIS = devisDeSelection(SEL, { maintenant: T0 });
+const V = { missionId: 'mc-fictif-ms2', selection: SEL, totalJetons: DEVIS.total_jetons, versionGrille: DEVIS.version_grille, empreinteCatalogue: DEVIS.empreinte_catalogue, adresse: '1 rue FICTIVE, 64310 Ascain' };
+const DONNEES: Record<string, Record<string, unknown>> = {
+  M01: { idu: AP0350, code_insee: '64065', lat: null, lng: null }, M03: {}, M04: {}, M05: {}, M06: { sdp_m2: 1190, shab_m2: 1011.5, logements: 16 },
+};
+/** DVF sans vente de neuf (statut d'erreur) : le préalable de M13 finit par DEMANDER le prix (attente). */
+const dvfVide = (() => Promise.resolve({ status: 'error', message: 'aucune étude (double de test)' })) as never;
+/** Doubles pour M01…M06 et M17 ; M13 = exécutant RÉEL (urbaMixite éteint) ; préalables RÉELS. */
+function executeurs(m06: Record<string, unknown>, m13?: Executeurs['M13']): Executeurs {
+  const ex: Executeurs = Object.fromEntries(SEL.map((code) => [code, (_c: ContexteExecution) => Promise.resolve(livre(code === 'M06' ? m06 : DONNEES[code] ?? {}))]));
+  ex.M13 = m13 ?? executeursReels({ appeler: appelerAucun, adresse: null, m13Chiffrage: false, urbaMixite: false }).M13!;
+  return ex;
+}
+/** Premier passage jusqu'à l'attente de M13 (M13 et M17 non démarrés), puis reprise avec `saisies`. */
+async function repriseApresAttente(o: { m06: Record<string, unknown>; saisies: Record<string, unknown>; remplacerM06?: Record<string, unknown>; appelerReprise?: unknown; m13?: Executeurs['M13']; delaiModuleMs?: number }) {
+  const port = new PortFacturationMemoire(5000, () => T0);
+  const r1 = await executerMission({ devis: DEVIS, validation: V, executeurs: executeurs(o.m06, o.m13), prealables: prealablesReels(dvfVide), port, maintenant: T0 });
+  na.equal(r1.statut, 'en_attente_saisie', r1.journal.join('\n'));
+  na.deepEqual(r1.enAttente, ['M13', 'M17']);
+  const livres = new Map(Object.entries(port.attente!.reprise.livres as Record<string, ResultatModule>)) as Map<CodeModule, ResultatModule>;
+  if (o.remplacerM06) livres.set('M06', livre(o.remplacerM06));
+  const r = reprendreMission({ devis: DEVIS, livres, executeurs: executeurs(o.remplacerM06 ?? o.m06, o.m13), prealables: prealablesReels((o.appelerReprise ?? dvfVide) as never), port, maintenant: T0, saisies: o.saisies, ...(o.delaiModuleMs ? { delaiModuleMs: o.delaiModuleMs } : {}) });
+  return { port, r };
+}
+/** Comportement souhaité : la reprise se clôt, M13 en panne remboursée, M17 arrêté (non démarré) et remboursé. */
+async function m17Arrete(m: { port: PortFacturationMemoire; r: Promise<any> }, raisonM13: RegExp) {
+  const r = await m.r; // aujourd'hui : rejette « AMONT_NON_LIVRE M17 »
+  na.equal(r.statut, 'terminee');
+  na.equal(m.port.etat('M13')?.statut, 'rembourse'); na.match(String(m.port.etat('M13')?.raison), raisonM13);
+  na.ok(['rembourse', 'retire'].includes(String(m.port.etat('M17')?.statut))); na.equal(m.port.etat('M17')?.jetonsDebites, 0);
+}
+const TODO = { todo: 'arrêt des dépendants non généralisé (décision d’Albé en attente)' };
+const BATI = { ...DONNEES.M06, terrain_bati: true };
+const BATI_CONFIRME = () => programmeConfirme(livre(BATI), { type: 'demolition_reconstruction' })!.donnees!;
+
+Deno.test('MS2-A0 — constats (verts) : premier passage, la panne de M13 retire M17 ; en reprise, la même panne rejette toute la mission', async () => {
+  const port = new PortFacturationMemoire(5000, () => T0);
+  const r = await executerMission({ devis: DEVIS, validation: V, executeurs: executeurs({ sdp_m2: null }), port, maintenant: T0 });
+  na.equal(r.statut, 'terminee'); na.equal(port.etat('M13')?.statut, 'rembourse'); na.equal(port.etat('M17')?.statut, 'retire');
+  const m = await repriseApresAttente({ m06: { sdp_m2: null }, saisies: { prix_vente_neuf_ht_m2: 5200 } });
+  await na.rejects(m.r, /AMONT_NON_LIVRE M17/);
+  na.equal(m.port.etat('M13')?.statut, 'rembourse', 'M13 lui-même est remboursé'); na.equal(m.port.etat('M17')?.statut, 'attente_utilisateur');
+});
+test('MS2-A1 — reprise après le prix du neuf : M13 « programme absent » (M06 livré sans SDP) → M17 devrait être arrêté', TODO, async () => {
+  await m17Arrete(await repriseApresAttente({ m06: { sdp_m2: null }, saisies: { prix_vente_neuf_ht_m2: 5200 } }), /programme absent/);
+});
+test('MS2-A2 — reprise après le projet du terrain bâti : préalable M13, outil DVF en exception (réseau) → M17 devrait être arrêté', TODO, async () => {
+  await m17Arrete(await repriseApresAttente({ m06: BATI, remplacerM06: BATI_CONFIRME(), saisies: {}, appelerReprise: () => Promise.reject(new Error('réseau coupé (double de test)')) }), /réseau coupé/);
+});
+test('MS2-A3 — reprise après le projet du terrain bâti : préalable M13 hors délai → M17 devrait être arrêté', TODO, async () => {
+  await m17Arrete(await repriseApresAttente({ m06: BATI, remplacerM06: BATI_CONFIRME(), saisies: {}, appelerReprise: () => new Promise(() => {}), delaiModuleMs: 50 }), /délai dépassé/);
+});
+test('MS2-A4 — reprise après le prix du neuf : exécutant M13 hors délai → M17 devrait être arrêté', TODO, async () => {
+  const reel = executeursReels({ appeler: appelerAucun, adresse: null, m13Chiffrage: false, urbaMixite: false }).M13!;
+  let lent = false;
+  const m13: Executeurs['M13'] = (c) => (lent ? new Promise(() => {}) : reel(c));
+  const m = await repriseApresAttente({ m06: DONNEES.M06, saisies: { prix_vente_neuf_ht_m2: 5200 }, m13, delaiModuleMs: 50 });
+  lent = true;
+  await m17Arrete(m, /délai dépassé/);
 });
