@@ -267,6 +267,8 @@ import { lireEvolutionPopulationSocioeco } from "../_shared/insee/evolutionPopul
 import { codeCommuneDvf, communeParente, retenirCommune, reverseGeoApi } from "../_shared/commune/resolution.ts";
 // MARCHE-ETUDE-NEUF-1 : segments neuf / ancien × appartements / maisons (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS, éteint).
 import { segmenterVentesDvf } from "../_shared/marche/segmentsDvf.ts";
+// CADASTRE-MARCHE-2 : prix de l'ancien par segment (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS allumé seulement).
+import { prixAncienSegmente } from "../_shared/marche/prixAncienSegment.ts";
 
 // ============================================================================
 // TYPES & CONSTANTS
@@ -2559,7 +2561,10 @@ function computeEhpadSpecific(insee: InseeData | null, bpe: BpeData | null, conc
   return { concurrence, demographie_senior: { population_75_plus: pop75, population_75_plus_source: c75.source, pct_75_plus: c75.valeur, pct_75_plus_estime: c75.estime, pct_75_plus_source: c75.source }, offre_sante: { pharmacies: bpe?.nb_pharmacies ?? 0 }, indicateurs_marche: { densite_lits_1000_seniors: densiteLits, taux_equipement_zone: tauxEquipement, potentiel_marche: potentiel }, analyse_prix: concurrence.prix_stats ? { ...concurrence.prix_stats, ...concurrence.tarifs_gir, cout_mensuel_moyen_gir_1_2: coutMensuelEstime, interpretation: concurrence.prix_stats.prix_hebergement_median ? (concurrence.prix_stats.prix_hebergement_median < 70 ? "Prix compétitifs" : concurrence.prix_stats.prix_hebergement_median < 90 ? "Prix dans la moyenne" : "Prix élevés") : null } : null };
 }
 
-function computeLogementSpecific(insee: InseeData | null, dvf: DvfData | null, bpe: BpeData | null) {
+// CADASTRE-MARCHE-2 (décision n° 5) : `o.segmentsActifs` (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS, lu par le handler) →
+// `prix_m2_ancien` = médiane du segment ANCIEN du type du projet (segments_dvf), ou null + statut ; jamais la médiane
+// tous biens (prixAncienSegment.ts). Sans `o` (interrupteur éteint) : champ d'avant à l'identique.
+function computeLogementSpecific(insee: InseeData | null, dvf: DvfData | null, bpe: BpeData | null, o: { segmentsActifs?: boolean; typeProjet?: unknown } = {}) {
   const population = insee?.population && insee.population > 0 ? insee.population : null;
   const cVac = champDemo(insee, 'pct_logements_vacants');
   const cM15 = champDemo(insee, 'pct_moins_15');
@@ -2574,7 +2579,7 @@ function computeLogementSpecific(insee: InseeData | null, dvf: DvfData | null, b
   // (AnalysePredictivePanel) note un score dessus : il doit voir l'absence.
   const pctFamillesMesure = cM15.valeur != null && c3044.valeur != null ? c3044.valeur + cM15.valeur : null;
   const pctFamillesEstime = cM15.estime != null && c3044.estime != null ? c3044.estime + cM15.estime : null;
-  return { demographie: { menages_total: population != null ? Math.round(population / 2.2) : null, pct_logements_vacants: cVac.valeur, pct_logements_vacants_estime: cVac.estime, pct_logements_vacants_source: cVac.source, pct_moins_15: cM15.valeur, pct_moins_15_estime: cM15.estime, pct_moins_15_source: cM15.source, pct_familles: pctFamillesMesure, pct_familles_estime: pctFamillesEstime, pct_familles_source: (cM15.source === 'mesure' && c3044.source === 'mesure' ? 'mesure' : cM15.source) as SourceChamp }, marche_immobilier: { prix_m2_ancien: dvf?.prix_m2_median ?? null, prix_m2_neuf: null, prix_m2_neuf_statut: 'absent_non_estime' /* MARCHE-2 : était « médiane DVF × 1,2 », une estimation présentée comme un prix du neuf */, evolution_prix_pct: dvf?.evolution_prix_pct ?? null }, cadre_vie: { nb_ecoles: bpe?.nb_ecoles ?? 0, nb_commerces: bpe?.commerces?.count ?? 0, nb_sante: bpe?.sante?.count ?? 0 }, indicateurs_marche: { tension_locative: insee?.densite ? (insee.densite > 3000 ? "forte" : insee.densite > 1000 ? "moyenne" : "faible") : null, attractivite_familiale: (bpe?.nb_ecoles ?? 0) >= 3 ? "forte" : "moyenne" } };
+  return { demographie: { menages_total: population != null ? Math.round(population / 2.2) : null, pct_logements_vacants: cVac.valeur, pct_logements_vacants_estime: cVac.estime, pct_logements_vacants_source: cVac.source, pct_moins_15: cM15.valeur, pct_moins_15_estime: cM15.estime, pct_moins_15_source: cM15.source, pct_familles: pctFamillesMesure, pct_familles_estime: pctFamillesEstime, pct_familles_source: (cM15.source === 'mesure' && c3044.source === 'mesure' ? 'mesure' : cM15.source) as SourceChamp }, marche_immobilier: { prix_m2_ancien: dvf?.prix_m2_median ?? null, prix_m2_neuf: null, prix_m2_neuf_statut: 'absent_non_estime' /* MARCHE-2 : était « médiane DVF × 1,2 », une estimation présentée comme un prix du neuf */, evolution_prix_pct: dvf?.evolution_prix_pct ?? null, ...(o.segmentsActifs ? prixAncienSegmente(dvf?.segments_dvf, o.typeProjet) : {}) }, cadre_vie: { nb_ecoles: bpe?.nb_ecoles ?? 0, nb_commerces: bpe?.commerces?.count ?? 0, nb_sante: bpe?.sante?.count ?? 0 }, indicateurs_marche: { tension_locative: insee?.densite ? (insee.densite > 3000 ? "forte" : insee.densite > 1000 ? "moyenne" : "faible") : null, attractivite_familiale: (bpe?.nb_ecoles ?? 0) >= 3 ? "forte" : "moyenne" } };
 }
 
 function computeCommerceSpecific(insee: InseeData | null, bpe: BpeData | null, transport: TransportData | null) {
@@ -3058,7 +3063,10 @@ serve(async (req: Request): Promise<Response> => {
     const t2 = Date.now();
     try {
       if (projectType === "ehpad") { const concurrence = await fetchEhpadConcurrence(lat, lon, radiusKm, dept); specific = computeEhpadSpecific(insee, bpe, concurrence); }
-      else if (projectType === "logement") specific = computeLogementSpecific(insee, dvf, bpe);
+      // CADASTRE-MARCHE-2 : interrupteur allumé → prix de l'ancien du segment du type (type_projet facultatif) ; éteint : appel d'avant.
+      else if (projectType === "logement") specific = Deno.env.get("COPILOT_ETUDE_MARCHE_SEGMENTS") === "actif"
+        ? computeLogementSpecific(insee, dvf, bpe, { segmentsActifs: true, typeProjet: payload.type_projet ?? payload.typeProjet })
+        : computeLogementSpecific(insee, dvf, bpe);
       else if (projectType === "commerce") specific = computeCommerceSpecific(insee, bpe, transport);
       else if (projectType === "bureaux") specific = computeBureauxSpecific(insee, transport);
       else if (projectType === "residence_etudiante") specific = computeEtudiantSpecific(insee, bpe, transport);
