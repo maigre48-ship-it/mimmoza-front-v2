@@ -23,6 +23,7 @@
 
 import { MENTION_PROFESSIONNEL, moduleMission, type CodeModule } from '../../_shared/billing/catalogue.ts';
 import type { Bloc, BlocEtudeMarche, BlocSyntheseFinanciere, Chiffre, ModuleImpossible } from '../../_shared/conversation/blocs.ts';
+import { logementsSociauxExiges } from './capacite.ts';
 import { PanneModule, type ContexteExecution, type Executeur, type Executeurs, type ResultatModule } from '../../_shared/mission-carte/execution.ts';
 import { calculerBilanUnique } from '../../_shared/finance/bilan/moteur.ts';
 import { chargeFonciereMaximale } from '../../_shared/finance/bilan/inversion.ts';
@@ -362,7 +363,7 @@ export function secteurRnu(d: Record<string, unknown>): { rnu_statut?: string; r
   return { rnu_statut: statut, ...(secteur ? { rnu_secteur: secteur } : {}), ...(tx(c.explication, 300) ? { rnu_explication: tx(c.explication, 300)! } : {}) };
 }
 
-function m03(appeler: AppelerOutil, chiffres = false, question = false, fiche = false): Executeur {
+function m03(appeler: AppelerOutil, chiffres = false, question = false, fiche = false, mixite = false): Executeur {
   return async (c) => {
     const f = foncierDe(c);
     // MULTI-PARCELLES-1 : `uf` n'existe que si M01 a identifié plusieurs parcelles (interrupteur allumé) ; sinon appel d'avant.
@@ -411,6 +412,8 @@ function m03(appeler: AppelerOutil, chiffres = false, question = false, fiche = 
           ...(vide.rnu_statut ? { rnu_statut: vide.rnu_statut, ...(vide.rnu_secteur ? { rnu_secteur: vide.rnu_secteur } : {}), ...(vide.rnu_explication ? { rnu_explication: vide.rnu_explication } : {}) } : {}) } : {}),
         // FAISA-URBA-1 (U8) : résumé de la fiche de relecture (interrupteur éteint : champ absent).
         ...(relecture ? { fiche_relecture: { version: relecture.version, points: relecture.points.length, bloquants: relecture.bloquants } } : {}),
+        // MIXITE-LLS-1 (interrupteur COPILOT_URBA_MIXITE, éteint : champ absent) : règle de mixité lue, reprise par M13.
+        ...(mixite && obj(d.mixite).cle === 'mixite_sociale' ? { mixite: d.mixite } : {}),
       },
     };
   };
@@ -725,7 +728,7 @@ export function bilanProgrammeAuFoncierAdmissible(p: EntreesProgramme, chargeFon
   };
 }
 
-function m13(chiffrage = false): Executeur {
+function m13(chiffrage = false, mixite = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const g = obj(c.livres.get('M06')?.donnees);
@@ -758,7 +761,27 @@ function m13(chiffrage = false): Executeur {
     const cout = chiffrage ? coutDepuisChiffrage(c.livres) : null;
     // MEP 25 : les MÊMES entrées servent au bilan de M13 et au bilan transmis au dossier banque (bilan_programme).
     const entreesBilan: EntreesProgramme = cout ? entreesAvecChiffrage(entreesProgramme, cout) : entreesProgramme;
-    const r = entreesDepuisProgramme(entreesBilan);
+    // MIXITE-LLS-1 (interrupteur éteint : `mx` null, code d'avant) : règle de mixité LUE par M03 et seuil atteint → les
+    // logements sociaux se vendent au bailleur ; sans prix bailleur saisi, AUCUN bilan (jamais au prix du libre, jamais supposé).
+    const mx = mixite ? mixiteDeM03(c) : null;
+    let entreesMx = entreesBilan;
+    let avertissementMixite: string | null = null;
+    if (mx) {
+      const r0 = entreesDepuisProgramme(entreesBilan);
+      const L = r0.programme.logements;
+      if (mx.lue) {
+        const exiges = mx.seuil !== null && L < mx.seuil ? 0 : logementsSociauxExiges(L, mx.lue, mx.arrondi);
+        if (exiges > 0) {
+          const prixBailleur = nb(c.prealable?.[CHAMP_PRIX_BAILLEUR]);
+          if (prixBailleur === null || prixBailleur <= 0) {
+            throw new PanneModule(`bilan non calculé : ${exiges} logement(s) social(aux) sur ${L} exigé(s) par la règle de mixité lue au règlement (${mx.reference} : ${mx.texte}) ; le prix de vente HT payé par le bailleur (€ HT/m² SHAB ou € HT par logement) n’est pas connu et n’est jamais supposé — donnez-le dans le chat pour calculer le bilan`);
+          }
+          entreesMx = { ...entreesBilan, lls: { nombre: exiges, prixEurM2Ht: prixBailleur }, provenances: { ...(entreesBilan.provenances ?? {}), 'lls.nombre': 'outil' as const } };
+          avertissementMixite = `Mixité sociale lue au règlement (${mx.reference}) : ${exiges} logement(s) social(aux) vendus au bailleur à ${String(Math.round(prixBailleur))} € HT/m² SHAB (prix saisi par l’utilisateur).`;
+        } else avertissementMixite = `Mixité sociale lue au règlement (${mx.reference}) : seuil non atteint (${L} logements) — aucun logement social.`;
+      } else avertissementMixite = `Mixité sociale ${mx.texte} : le bilan compte TOUS les logements au prix du libre tant que la règle n’est pas vérifiée — jamais « confirmée ».`;
+    }
+    const r = entreesDepuisProgramme(entreesMx);
     if (r.manques.length) throw new PanneModule(`bilan incomplet : ${r.manques.join(' ; ')}`);
     const inv = chargeFonciereMaximale(r.entrees);
     if (inv.chargeFonciereMax === null) throw new PanneModule(`charge foncière non calculable : ${inv.motif ?? 'bilan incomplet'}`);
@@ -776,7 +799,7 @@ function m13(chiffrage = false): Executeur {
     const plafondDit = vr ? `${vr.plafond.logements !== null ? `${vr.plafond.logements} logements, ` : ''}${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'SDP non calculée'} de SDP` : '';
     const avertissementsVariante = vr ? [
       `Programme du bilan : variante ${vr.code} RETENUE par vous (${r.programme.logements} logements, ${m2(r.programme.sdp_m2)} de SDP, ${m2(r.programme.shab_m2)} de SHAB vendue) — pas le plafond calculé par M06 (${plafondDit}).`,
-      ...(vr.logements_sociaux > 0 ? [mentionSociauxNonComptes(vr)] : []),
+      ...(vr.logements_sociaux > 0 && entreesMx === entreesBilan ? [mentionSociauxNonComptes(vr)] : []),
     ] : [];
     // CHIFFRAGE-1 : source du coût et écart avec le ratio (null interrupteur éteint ou sans chiffrage).
     const ajout = cout ? ajoutsM13(cout, ecartAvecRatio(entreesProgramme, cout, x)) : null;
@@ -802,6 +825,7 @@ function m13(chiffrage = false): Executeur {
             ? `Prix de vente : ${retenu.libelle ?? 'moyenne départementale ECLN'}, ${String(Math.round(prix))} €/m² TTC hors parking (${retenu.perimetre}, appartements neufs réservés, SDES) — aucune vente de neuf exploitable autour du terrain ; converti en HT par le moteur ; remplacez-le par votre prix au configurateur.`
             : `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB${retenu && retenu.perimetre !== '2 km, 24 mois' ? ` (périmètre élargi : ${retenu.perimetre})` : ''}, tenu pour TTC ([H]) et converti en HT par le moteur.`,
         ...avertissementsVariante,
+        ...(avertissementMixite ? [avertissementMixite] : []),
         ...(ajout ? ajout.avertissements : []),
         ...(obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? [`Programme calculé avec une hauteur ${MENTION_SAISI} (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x)) : le PLU lu n’en donne pas.`] : []),
         // MISSION-M06-1 : jamais présent interrupteur éteint.
@@ -848,7 +872,8 @@ function m13(chiffrage = false): Executeur {
         // entrées), transmis au site par `projet_mission` pour que le « Dossier banque » du chat porte le bilan de la
         // mission (avant : « bilan non renseigné » alors que M13 était livré). Absent si la marge cible est inatteignable
         // (terrain à 0 €) ou si le moteur rend d'autres montants que ceux affichés par M13 (jamais deux bilans différents).
-        ...(() => { const bp = inatteignable ? null : bilanProgrammeAuFoncierAdmissible(entreesBilan, x, inv.margeCiblePctCa, b); return bp ? { bilan_programme: bp } : {}; })(),
+        ...(() => { const bp = inatteignable ? null : bilanProgrammeAuFoncierAdmissible(entreesMx, x, inv.margeCiblePctCa, b); return bp ? { bilan_programme: bp } : {}; })(),
+        ...(avertissementMixite ? { mixite_sociale: avertissementMixite } : {}),
         ...(ajout ? ajout.donnees : {}),
       },
     } satisfies ResultatModule;
@@ -884,6 +909,29 @@ export interface OptionsExecuteursReels {
   readonly lire?: (k: string) => string | undefined;
   /** CHIFFRAGE-1 : défaut = interrupteur COPILOT_MISSION_M13_CHIFFRAGE (éteint). */
   readonly m13Chiffrage?: boolean;
+  /** MIXITE-LLS-1 : défaut = interrupteur COPILOT_URBA_MIXITE (éteint). */
+  readonly urbaMixite?: boolean;
+}
+
+/** MIXITE-LLS-1 — SEULE la valeur exacte « actif » allume la mixité lue dans M03 / M13. */
+export function urbaMixiteActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
+  return lire('COPILOT_URBA_MIXITE') === 'actif';
+}
+/** MIXITE-LLS-1 — prix HT/m² SHAB payé par le bailleur, rendu par un préalable de M13 (non branché à ce jour : décision d'Albé) ; jamais supposé. */
+export const CHAMP_PRIX_BAILLEUR = 'prix_bailleur_lls_ht_m2';
+/** MIXITE-LLS-1 — règle de mixité transmise par M03 : part LUE (statut « extraite », seuil en logements) ou état non lu. Pure. */
+function mixiteDeM03(c: { livres: ReadonlyMap<CodeModule, ResultatModule> }): { lue: number | null; seuil: number | null; arrondi: 'superieur' | 'inferieur' | 'plus_proche' | null; reference: string; texte: string } | null {
+  const m = obj(obj(c.livres.get('M03')?.donnees).mixite);
+  if (m.cle !== 'mixite_sociale') return null;
+  const ci = obj(m.citation);
+  const reference = [tx(ci.article, 80), nb(ci.page) !== null ? `p. ${nb(ci.page)}` : null].filter(Boolean).join(', ') || 'référence non repérée';
+  const seuil = obj(m.seuil);
+  const lue = m.statut === 'extraite' && nb(m.part_pct) !== null && seuil.unite !== 'm2_sdp' ? nb(m.part_pct) : null;
+  const arrondi = m.arrondi === 'superieur' || m.arrondi === 'inferieur' || m.arrondi === 'plus_proche' ? m.arrondi : null;
+  const texte = lue !== null
+    ? `${String(lue).replace('.', ',')} %${nb(seuil.a_partir_de_logements) !== null ? ` dès ${nb(seuil.a_partir_de_logements)} logements` : ''}${arrondi ? `, arrondi à l’entier ${arrondi === 'superieur' ? 'supérieur' : arrondi === 'inferieur' ? 'inférieur' : 'le plus proche'}` : ', arrondi supérieur [H]'}`
+    : m.statut === 'non_trouvee' ? 'non trouvée dans les pages lues du règlement' : `${m.statut === 'ambigue' ? 'ambiguë' : 'à vérifier'}${tx(m.raison, 160) ? ` (${tx(m.raison, 160)})` : ''}`;
+  return { lue, seuil: lue !== null ? nb(seuil.a_partir_de_logements) : null, arrondi, reference, texte };
 }
 
 /** FAISA-URBA-1 — SEULE la valeur exacte « actif » allume la fiche de relecture dans M03. */
@@ -907,7 +955,7 @@ export function executeursLivrablesMoteur(lire?: (k: string) => string | undefin
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif()), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire)) };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif()), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire)), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire)) };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).

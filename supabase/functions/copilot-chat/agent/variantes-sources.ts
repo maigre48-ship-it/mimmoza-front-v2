@@ -56,6 +56,38 @@ export interface SourcesDuTour {
   readonly sorties: readonly SortieDuTour[]; readonly textes_utilisateur: readonly string[]; readonly offre?: OffreVariantes;
   /** ESSAIS-REELS-1 : interrupteurs lus par le SERVEUR (jamais par le modèle) ; absents = éteints, comportement d'avant. */
   readonly essais_reels?: OptionsEssaisReels;
+  /**
+   * MIXITE-LLS-1 (interrupteur COPILOT_URBA_MIXITE, lu par le SERVEUR) : la mixité sociale LUE par la synthèse d'urbanisme
+   * (`mixite`) s'applique aux variantes ; le prix payé par le bailleur écrit par l'utilisateur (€/m² SHAB ou €/logement)
+   * est repris. Absent : comportement d'avant.
+   */
+  readonly mixite_lls?: boolean;
+}
+export const INTERRUPTEUR_MIXITE_LLS = 'COPILOT_URBA_MIXITE';
+export const mixiteLlsActif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_MIXITE_LLS) === 'actif';
+
+/**
+ * MIXITE-LLS-1 — prix HT payé par le bailleur social, ÉCRIT par l'utilisateur (« le bailleur paie 2 100 € HT/m² »,
+ * « prix bailleur 150 000 € par logement »). Phrase qui parle du bailleur ou des logements sociaux ; un prix TTC n'est pas
+ * repris (la question demande un prix HT). Le DERNIER prix écrit l'emporte. Jamais estimé. Pure.
+ */
+export function prixBailleurDesTextes(textes: readonly string[]): { valeur: number; unite: 'm2' | 'logement'; extrait: string } | null {
+  let trouve: { valeur: number; unite: 'm2' | 'logement'; extrait: string } | null = null;
+  const re = /(\d{1,3}(?:[ \u00a0\u202f\u2009.]\d{3})+|\d+)(?:,(\d{1,2}))?\s*(k\s?€|€|euros?)\s*(HT|TTC)?\s*(?:hors\s+taxes?\s*)?(?:\/|par|le|du|au)\s*(m²|m2|m[eè]tre\s+carr[ée]|logement)/gi;
+  for (const t of textes) {
+    for (const phrase of t.slice(0, 20_000).split(/(?<=[.!?;\n])\s+/)) {
+      if (!/bailleur|sociaux|social|\bLLS\b|\bPLAI\b|\bPLUS\b|\bPLS\b|\bBRS\b/i.test(phrase)) continue;
+      for (const m of phrase.matchAll(re)) {
+        if ((m[4] ?? '').toUpperCase() === 'TTC' || /\bTTC\b/i.test(phrase.slice(m.index ?? 0, (m.index ?? 0) + m[0].length + 6))) continue;
+        let v = Number(`${m[1].replace(/[ \u00a0\u202f\u2009.]/g, '')}${m[2] ? `.${m[2]}` : ''}`);
+        if (/^k/i.test(m[3])) v *= 1_000;
+        const unite = /logement/i.test(m[5]) ? 'logement' as const : 'm2' as const;
+        if (!(v > 0) || (unite === 'm2' && (v < 300 || v > 20_000)) || (unite === 'logement' && (v < 10_000 || v > 2_000_000))) continue;
+        trouve = { valeur: v, unite, extrait: phrase.replace(/\s+/g, ' ').trim().slice(0, 160) };
+      }
+    }
+  }
+  return trouve;
 }
 
 /* ───────────────────────── ESSAIS-REELS-1 (13/12/2026) ─────────────────────────
@@ -91,6 +123,8 @@ export interface ValeurEcartee { champ: string; libelle: string; valeur_proposee
 export interface RegleNonChiffree { champ: string; raison: string; reference: string | null }
 
 export interface Resolution {
+  /** MIXITE-LLS-1 : état de la règle de mixité de la synthèse (interrupteur allumé et synthèse avec `mixite`). */
+  mixite_reglement?: { statut: string; appliquee: boolean; texte: string; reference: string | null };
   entree: EntreeTroisProgrammes | null;
   erreur: string | null;
   synthese_lue: boolean;
@@ -213,7 +247,7 @@ const GENRES: Readonly<Record<string, GenreValeur>> = {
   surface_terrain_m2: 'm2', hauteur_max_m: 'm', niveaux_max: 'niveaux', emprise_sol_max_pct: 'pct', pleine_terre_min_pct: 'pct',
   stationnement: 'places', 'stationnement.places_par_logement_social': 'places', 'stationnement.visiteurs_une_place_pour_n_logements': 'logements',
   mixite_sociale: 'pct', 'mixite_sociale.a_partir_de_logements': 'logements', prix_vente_neuf_eur_m2: 'eur', foncier_eur: 'eur',
-  cout_travaux_eur_m2_sdp: 'eur', prix_lls_eur_m2_ht: 'eur', marge_cible_pct: 'pct',
+  cout_travaux_eur_m2_sdp: 'eur', prix_lls_eur_m2_ht: 'eur', marge_cible_pct: 'pct', prix_lls_eur_logement_ht: 'eur',
 };
 
 /* ───────────────────────── Résolution des entrées ───────────────────────── */
@@ -225,12 +259,13 @@ const LIBELLES: Readonly<Record<string, string>> = {
   mixite_sociale: 'Mixité sociale (part de logements sociaux)', 'mixite_sociale.a_partir_de_logements': 'Seuil de la mixité sociale',
   enveloppe_sdp_brute_m2: 'Enveloppe constructible (surface de plancher brute)', prix_vente_neuf_eur_m2: 'Prix de vente du neuf',
   foncier_eur: 'Prix du terrain', cout_travaux_eur_m2_sdp: 'Coût de construction', prix_lls_eur_m2_ht: 'Prix de vente au bailleur social', marge_cible_pct: 'Marge cible',
+  prix_lls_eur_logement_ht: 'Prix de vente au bailleur social (par logement)',
 };
 const UNITES: Readonly<Record<string, string>> = {
   surface_terrain_m2: 'm²', hauteur_max_m: 'm', niveaux_max: 'niveau(x)', emprise_sol_max_pct: '%', pleine_terre_min_pct: '%', stationnement: 'place(s) par logement',
   'stationnement.places_par_logement_social': 'place(s) par logement social', 'stationnement.visiteurs_une_place_pour_n_logements': 'logements par place visiteur',
   mixite_sociale: '%', 'mixite_sociale.a_partir_de_logements': 'logements', enveloppe_sdp_brute_m2: 'm²', prix_vente_neuf_eur_m2: '€/m²', foncier_eur: '€',
-  cout_travaux_eur_m2_sdp: '€/m² SDP', prix_lls_eur_m2_ht: '€ HT/m²', marge_cible_pct: '% du CA',
+  cout_travaux_eur_m2_sdp: '€/m² SDP', prix_lls_eur_m2_ht: '€ HT/m²', marge_cible_pct: '% du CA', prix_lls_eur_logement_ht: '€ HT par logement',
 };
 const ecrire = (champ: string, v: number) => `${fr(v, v % 1 ? 2 : 0)} ${UNITES[champ] ?? ''}`.trim();
 
@@ -400,7 +435,37 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
   // ── Mixité sociale : absente de la synthèse → sortie d'outil de lecture (avec son article) ou déclaration ──
   let mixite: RegleMixite | null = null;
   const mx = obj(input.mixite_sociale); const part = nb(mx.part_lls_pct);
-  if (part !== null && part > 0) {
+  // MIXITE-LLS-1 (interrupteur) : la règle LUE par la synthèse prime ; « à vérifier », « ambiguë » ou « non trouvée » : seule
+  // une part ÉCRITE par l'utilisateur s'applique (déclarée, non vérifiée) — jamais celle du modèle, jamais « confirmée ».
+  const mxSyn = s.mixite_lls === true && d ? obj(d.mixite) : null;
+  let mixiteReglement: Resolution['mixite_reglement'];
+  if (mxSyn && mxSyn.cle === 'mixite_sociale') {
+    const c = obj(mxSyn.citation); const ref = Object.keys(c).length ? reference(c.article, c.page) : null;
+    const pLue = nb(mxSyn.part_pct); const seuil = obj(mxSyn.seuil);
+    const statutLu = txt(mxSyn.statut, 20) ?? 'non_trouvee';
+    if (statutLu === 'extraite' && pLue !== null && pLue > 0 && seuil.unite !== 'm2_sdp') {
+      tracer('mixite_sociale', pLue, 'lue_reglement', `${ref ?? 'référence non repérée'}${txt(c.document, 160) ? ` — ${txt(c.document, 160)}` : ''}`, true);
+      const aPartir = nb(seuil.a_partir_de_logements);
+      if (aPartir !== null) tracer('mixite_sociale.a_partir_de_logements', aPartir, 'lue_reglement', `${ref ?? ''} (« ${txt(seuil.texte, 60) ?? ''} »)`.trim(), true);
+      const arr = mxSyn.arrondi === 'superieur' || mxSyn.arrondi === 'inferieur' || mxSyn.arrondi === 'plus_proche' ? mxSyn.arrondi : null;
+      mixite = { part_lls_pct: pLue, a_partir_de_logements: aPartir, article: txt(c.article, 80), page: nb(c.page) ?? txt(c.page, 20), arrondi_regle: arr };
+      if (part !== null && !memeValeur(part, pLue)) ecarter('mixite_sociale', mx, `différente de la part lue au règlement (${ecrire('mixite_sociale', pLue)}, ${ref}) : part lue retenue`);
+      mixiteReglement = { statut: 'extraite', appliquee: true, reference: ref,
+        texte: `Mixité sociale LUE au règlement (${ref}) : ${fr(pLue, 1)} %${mxSyn.assiette === 'surface_plancher' ? ' de la surface de plancher ([H] appliquée au nombre de logements : même surface moyenne par logement)' : mxSyn.assiette === 'logements' ? ' des logements' : ''}${aPartir !== null ? `, dès ${fr(aPartir)} logements` : ', sans seuil lu'} ; logements sociaux comptés au prix payé par le bailleur, jamais au prix du libre.` };
+    } else {
+      const raison = statutLu === 'non_trouvee' ? 'aucune règle de mixité sociale trouvée dans les pages lues (ce n’est pas une absence de règle)'
+        : seuil.unite === 'm2_sdp' ? `seuil exprimé en m² de surface de plancher (« ${txt(seuil.texte, 60) ?? ''} ») : non comparé automatiquement aux variantes`
+          : `règle ${statutLu === 'ambigue' ? 'ambiguë' : 'à vérifier'}${txt(mxSyn.raison, 200) ? ` (${txt(mxSyn.raison, 200)})` : ''}`;
+      if (part !== null && part > 0 && declaree(part, 'mixite_sociale')) { declarer('mixite_sociale', part, true); mixite = { part_lls_pct: part, article: null, page: null }; }
+      else if (part !== null && part > 0) ecarter('mixite_sociale', mx, `synthèse d’urbanisme : ${raison} ; part non écrite par l’utilisateur — non appliquée, jamais « confirmée »`);
+      if (mixite && mx.a_partir_de_logements !== undefined && mx.a_partir_de_logements !== null) {
+        const sl = nb(mx.a_partir_de_logements);
+        if (sl !== null && declaree(sl, 'mixite_sociale.a_partir_de_logements')) { declarer('mixite_sociale.a_partir_de_logements', sl, true); mixite = { ...mixite, a_partir_de_logements: sl }; }
+      }
+      mixiteReglement = { statut: statutLu, appliquee: !!mixite, reference: ref,
+        texte: `Mixité sociale : ${raison}${ref ? ` (${ref})` : ''} — ${mixite ? `part ${MENTION_DECLAREE} appliquée` : 'aucune part appliquée'} ; jamais « confirmée » : à vérifier au règlement et au document graphique.` };
+    }
+  } else if (part !== null && part > 0) {
     const art = txt(mx.article, 80); const outil = art ? trouvee(part, art) : null;
     if (outil) { tracer('mixite_sociale', part, 'lue_outil', `${reference(mx.article, mx.page)} (référence transmise par l’assistant ; retrouvée dans la sortie de ${outil})`, true); mixite = { part_lls_pct: part, article: art, page: (mx.page as string | number | null) ?? null }; }
     else if (declaree(part, 'mixite_sociale')) { declarer('mixite_sociale', part, true); mixite = { part_lls_pct: part, article: null, page: null }; }
@@ -442,7 +507,14 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
   const prix = montant('prix_vente_neuf_eur_m2');
   const foncier = montant('foncier_eur');
   const cout = montant('cout_travaux_eur_m2_sdp');
-  const prixLls = montant('prix_lls_eur_m2_ht');
+  let prixLls = montant('prix_lls_eur_m2_ht');
+  // MIXITE-LLS-1 : prix payé par le bailleur DÉJÀ écrit par l'utilisateur (€/m² SHAB ou €/logement), jamais estimé.
+  let prixLlsLogement: EntreeTroisProgrammes['prix_lls_eur_logement_ht'] = null;
+  if (s.mixite_lls === true && !prixLls) {
+    const pb = prixBailleurDesTextes(s.textes_utilisateur);
+    if (pb && pb.unite === 'm2') { prixLls = { valeur: pb.valeur, source: MENTION_DECLAREE, base: 'HT' }; declarer('prix_lls_eur_m2_ht', pb.valeur, false); }
+    else if (pb) { prixLlsLogement = { valeur: pb.valeur, source: MENTION_DECLAREE }; declarer('prix_lls_eur_logement_ht', pb.valeur, false); }
+  }
   const margeM = nb(input.marge_cible_pct);
   let marge: number | null = null;
   if (margeM !== null) {
@@ -458,9 +530,10 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
     hauteur_max_m: hauteur, niveaux_max: niveaux, emprise_sol_max_pct: emprise, pleine_terre_min_pct: pleine,
     stationnement, mixite_sociale: mixite, enveloppe_sdp_brute_m2: enveloppe,
     prix_vente_neuf_eur_m2: prix, foncier_eur: foncier, cout_travaux_eur_m2_sdp: cout, prix_lls_eur_m2_ht: prixLls,
+    ...(prixLlsLogement ? { prix_lls_eur_logement_ht: prixLlsLogement } : {}),
     commune_insee: txt(parcelle.code_insee, 10) ?? txt(input.commune_insee, 10), marge_cible_pct: marge,
   };
-  return { entree, erreur: null, synthese_lue: !!d, valeurs, ecartees, non_chiffrees: nonChiffrees };
+  return { entree, erreur: null, synthese_lue: !!d, valeurs, ecartees, non_chiffrees: nonChiffrees, ...(mixiteReglement ? { mixite_reglement: mixiteReglement } : {}) };
 }
 
 /* ───────────────────────── Variantes annotées ───────────────────────── */
@@ -565,6 +638,19 @@ export function calculerVariantesSourcees(input: Record<string, unknown>, s: Sou
   if (er.mixite_dite === true && mx) {
     contraintes = [...contraintes, `Mixité sociale : la part proposée (${mx.valeur_proposee}) n’a été ni lue au règlement par un outil du tour ni écrite par l’utilisateur — elle n’est PAS appliquée aux variantes ni au bilan et ne se présente jamais comme « confirmée ». Pour l’appliquer : que l’utilisateur écrive la part, le seuil et l’article du règlement (« article …, N % de logements sociaux dès M logements ») et le prix HT au m² payé par le bailleur ; sans ce prix, le bilan donne le prix d’équilibre des logements sociaux.`];
   }
+  // ── MIXITE-LLS-1 (interrupteur ; éteint : `mixite_reglement` absent, rien ne change) ──
+  if (s.mixite_lls === true && res.mixite_reglement) {
+    contraintes = [...contraintes, res.mixite_reglement.texte];
+    const sansPrix = variantes.filter((v) => v.disponible && (v.surfaces?.logements_sociaux ?? 0) > 0 && !res.entree!.prix_lls_eur_m2_ht && !res.entree!.prix_lls_eur_logement_ht);
+    if (sansPrix.length && res.entree!.prix_vente_neuf_eur_m2) {
+      const eq = sansPrix.filter((v) => v.bilan?.prix_lls_equilibre_m2_ht_eur !== null && v.bilan?.prix_lls_equilibre_m2_ht_eur !== undefined)
+        .map((v) => `${v.code} ${fr(v.bilan!.prix_lls_equilibre_m2_ht_eur!)} € HT/m² SHAB`);
+      question = `${sansPrix.map((v) => `${v.code} : ${v.surfaces!.logements_sociaux} logement(s) social(aux) sur ${v.surfaces!.logements}`).join(' ; ')} (${res.mixite_reglement.appliquee && res.mixite_reglement.statut === 'extraite' ? `mixité lue au règlement, ${res.mixite_reglement.reference ?? 'référence non repérée'}` : `part ${MENTION_DECLAREE}`}). ` +
+        'Quel prix de vente HT le bailleur social vous paiera-t-il pour ces logements — en € HT par m² habitable (SHAB) ou en € HT par logement ? Sans ce prix, aucun bilan n’est calculé (les logements sociaux ne sont jamais comptés au prix du libre)' +
+        (eq.length ? ` ; prix d’équilibre calculé par le moteur (résultat nul) : ${eq.join(', ')}.` : '.');
+      contraintes = [...contraintes, 'Prix de vente au bailleur social : non fourni — bilans des variantes avec logements sociaux non calculés ; aucun prix bailleur n’est supposé.'];
+    }
+  }
   const disponibles = variantes.filter((v) => v.disponible && v.programme_studio).map((v) => v.code);
   if (er.choix_sans_bilan === true && offre !== 'mission' && !r.recommandation.variante && disponibles.length) {
     const liste = disponibles.length === 1 ? disponibles[0] : `${disponibles.slice(0, -1).join(', ')} ou ${disponibles[disponibles.length - 1]}`;
@@ -595,6 +681,7 @@ export function sourcesDeLEntree(input: Record<string, unknown>): SourcesDuTour 
     ...(o.essais_reels && typeof o.essais_reels === 'object' ? { essais_reels: {
       choix_sans_bilan: obj(o.essais_reels).choix_sans_bilan === true, prix_neuf_strict: obj(o.essais_reels).prix_neuf_strict === true, mixite_dite: obj(o.essais_reels).mixite_dite === true,
     } } : {}),
+    ...(o.mixite_lls === true ? { mixite_lls: true } : {}),
   };
 }
 

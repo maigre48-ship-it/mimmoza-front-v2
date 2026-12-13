@@ -36,7 +36,19 @@ export interface RegleStationnement {
   places_par_logement: number; places_par_logement_social?: number | null; visiteurs_une_place_pour_n_logements?: number | null;
   article?: string | null; page?: number | string | null;
 }
-export interface RegleMixite { part_lls_pct: number; a_partir_de_logements?: number | null; article?: string | null; page?: number | string | null }
+export interface RegleMixite {
+  part_lls_pct: number; a_partir_de_logements?: number | null; article?: string | null; page?: number | string | null;
+  /**
+   * MIXITE-LLS-1 (interrupteur COPILOT_URBA_MIXITE ; posé par le SERVEUR depuis la règle lue, jamais par le modèle) : règle
+   * d'arrondi du règlement ; null = non lue → entier supérieur, dit comme hypothèse [H]. Clé absente : comportement d'avant.
+   */
+  arrondi_regle?: 'superieur' | 'inferieur' | 'plus_proche' | null;
+}
+/** MIXITE-LLS-1 — logements sociaux exigés selon l'arrondi lu (absent ou null : entier supérieur). Pure. */
+export function logementsSociauxExiges(n: number, partPct: number, arrondi: RegleMixite['arrondi_regle'] = null): number {
+  const x = n * partPct / 100;
+  return arrondi === 'inferieur' ? Math.floor(x + 1e-9) : arrondi === 'plus_proche' ? Math.round(x) : Math.ceil(x - 1e-9);
+}
 export interface ProgrammeAVerifier { nom?: string; nb_logements?: number | null; nb_logements_sociaux?: number | null; gabarit?: string | null }
 export interface EntreeCapacite {
   surface_terrain_m2: number; source_surface?: string | null;
@@ -164,7 +176,15 @@ export function calculerCapacite(e: EntreeCapacite): Capacite {
   const mix = e.mixite_sociale && nombre(e.mixite_sociale.part_lls_pct) !== null ? e.mixite_sociale : null;
   const partLls = mix ? nombre(mix.part_lls_pct)! : null;
   const seuil = mix && nombre(mix.a_partir_de_logements) !== null ? nombre(mix.a_partir_de_logements)! : null;
-  if (mix) { noter('Mixité sociale', `${fr(partLls!, 1)} % de logements locatifs sociaux${seuil !== null ? ` dès ${fr(seuil)} logements` : ''}`, mix); hypotheses.push('Logements sociaux exigés : arrondis à l’entier SUPÉRIEUR (prudent) ; la règle d’arrondi du règlement n’est pas lue ici.'); }
+  // MIXITE-LLS-1 : `arrondi_regle` présent seulement interrupteur allumé (règle lue) ; absent : texte et calcul d'avant.
+  const avecArrondi = !!mix && 'arrondi_regle' in mix;
+  const arrondi = avecArrondi ? mix!.arrondi_regle ?? null : null;
+  if (mix) {
+    noter('Mixité sociale', `${fr(partLls!, 1)} % de logements locatifs sociaux${seuil !== null ? ` dès ${fr(seuil)} logements` : ''}`, mix);
+    hypotheses.push(!avecArrondi ? 'Logements sociaux exigés : arrondis à l’entier SUPÉRIEUR (prudent) ; la règle d’arrondi du règlement n’est pas lue ici.'
+      : arrondi ? `Logements sociaux exigés : arrondis à l’entier ${arrondi === 'superieur' ? 'supérieur' : arrondi === 'inferieur' ? 'inférieur' : 'le plus proche'}, comme le dit le règlement${mix!.article ? ` (${mix!.article}${mix!.page !== null && mix!.page !== undefined ? `, p. ${mix!.page}` : ''})` : ''}.`
+      : '[H] Logements sociaux exigés : arrondis à l’entier SUPÉRIEUR (prudent) — règle d’arrondi non lue au règlement.');
+  }
   const st = e.stationnement && nombre(e.stationnement.places_par_logement) !== null ? e.stationnement : null;
   if (st) {
     noter('Stationnement', `${fr(nombre(st.places_par_logement)!, 1)} place(s) par logement${nombre(st.places_par_logement_social) !== null ? `, ${fr(nombre(st.places_par_logement_social)!, 1)} par logement social` : ''}${nombre(st.visiteurs_une_place_pour_n_logements) !== null ? `, 1 place visiteur pour ${fr(nombre(st.visiteurs_une_place_pour_n_logements)!)} logements` : ''}`, st);
@@ -180,7 +200,7 @@ export function calculerCapacite(e: EntreeCapacite): Capacite {
       raisons.push(`${gab.toUpperCase().replace(/\s/g, '')} demande ${nvDem} niveaux : la hauteur permet ${gabaritMax ?? `${niveaux} niveau(x)`} (${calculGabarit}).`);
     }
     let exiges: number | null = null;
-    if (n !== null && partLls !== null) exiges = seuil !== null && n < seuil ? 0 : Math.ceil(n * partLls / 100 - 1e-9);
+    if (n !== null && partLls !== null) exiges = seuil !== null && n < seuil ? 0 : avecArrondi ? logementsSociauxExiges(n, partLls, arrondi) : Math.ceil(n * partLls / 100 - 1e-9);
     const prevus = nombre(p.nb_logements_sociaux);
     if (n !== null && prevus !== null && prevus > n) raisons.push(`${fr(prevus)} logements sociaux pour ${fr(n)} logements au total.`);
     if (exiges !== null && prevus !== null && prevus < exiges) raisons.push(`${fr(prevus)} logements sociaux prévus, ${fr(exiges)} exigés (${fr(partLls!, 1)} %${seuil !== null ? ` dès ${fr(seuil)} logements` : ''}).`);

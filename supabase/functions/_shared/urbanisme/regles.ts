@@ -101,9 +101,19 @@ export interface EntreeExtraction {
    * surface de plancher » (formule, valeur par logement NON déduite : « à vérifier »). Absent ou faux : inchangé.
    */
   lectureElargie?: boolean;
+  /**
+   * MIXITE-LLS-1 (interrupteur COPILOT_URBA_MIXITE, ÉTEINT par défaut) : lit aussi la règle de MIXITÉ SOCIALE (part de
+   * logements sociaux imposée au-delà d'un seuil, L.151-15) → `mixite` du résultat. Absent ou faux : résultat d'avant,
+   * sans champ `mixite` ni point non résolu ajouté.
+   */
+  lectureMixite?: boolean;
 }
 
-export interface ResultatExtraction { regles: RegleExtraite[]; non_resolues: NonResolue[]; pages_lues: number[] }
+export interface ResultatExtraction {
+  regles: RegleExtraite[]; non_resolues: NonResolue[]; pages_lues: number[];
+  /** MIXITE-LLS-1 : présent SEULEMENT si `lectureMixite` est vrai. */
+  mixite?: RegleMixiteLue;
+}
 
 // ── Lecture des pages ─────────────────────────────────────────────────────────
 
@@ -585,5 +595,193 @@ export function extraireRegles(e: EntreeExtraction): ResultatExtraction {
   }
   // Une même règle peut être listée deux fois (ambiguë ET renvoi) : on garde la première.
   const dedoublonnees = nonResolues.filter((n, i) => nonResolues.findIndex((x) => x.sujet === n.sujet && x.raison === n.raison && x.article === n.article) === i);
-  return { regles, non_resolues: dedoublonnees, pages_lues: [...new Set(e.pages.map((p) => p.page))].sort((a, b) => a - b) };
+  const resultat: ResultatExtraction = { regles, non_resolues: dedoublonnees, pages_lues: [...new Set(e.pages.map((p) => p.page))].sort((a, b) => a - b) };
+  // MIXITE-LLS-1 (interrupteur) : règle de mixité sociale, et ses points non résolus, ajoutés APRÈS les autres.
+  if (e.lectureMixite === true) {
+    const mx = extraireMixite(troncons, zone, e.document);
+    resultat.mixite = mx.regle;
+    resultat.non_resolues = [...resultat.non_resolues, ...mx.non_resolues];
+  }
+  return resultat;
+}
+
+
+// ── MIXITE-LLS-1 : règle de mixité sociale (interrupteur COPILOT_URBA_MIXITE) ──────────────────────────────────
+// Lecture DÉTERMINISTE, dans TOUS les tronçons lus (la mixité est le plus souvent à l'article 2 « occupations soumises à
+// conditions », sans thème R.123-9) : part de logements sociaux (%), assiette (logements, surface de plancher), seuil de
+// déclenchement (« de plus de 3 logements », « à partir de 12 logements », « dès 800 m² de surface de plancher »), règle
+// d'arrondi, catégories (PLAI, PLUS, PLS, BRS, accession sociale) si le texte les dit, fondement (L.151-15), article, page,
+// extrait. Aucune valeur inventée : un sous-secteur, un renvoi au document graphique (secteur de mixité délimité au plan)
+// ou à une autre disposition rend la règle « à vérifier » ; plusieurs parts applicables la rendent « ambiguë ».
+
+export type StatutMixite = StatutRegle | 'non_trouvee';
+export interface SeuilMixite {
+  valeur: number; unite: 'logements' | 'm2_sdp'; comparaison: 'plus_de' | 'a_partir_de';
+  /** Nombre de logements à partir duquel la règle s'applique (« plus de 3 » → 4) ; null pour un seuil en m². */
+  a_partir_de_logements: number | null; texte: string;
+}
+export type AssietteMixite = 'logements' | 'surface_plancher' | 'surface_habitable';
+export type ArrondiMixite = 'superieur' | 'inferieur' | 'plus_proche';
+export interface CategorieMixite { categories: string[]; part_pct: number | null; sens: 'min' | 'max' | null; extrait: string; page: number }
+export interface ValeurMixite { part_pct: number; assiette: AssietteMixite | null; seuil: SeuilMixite | null; arrondi: ArrondiMixite | null; secteur: string | null; citation: Citation }
+export interface RegleMixiteLue {
+  cle: 'mixite_sociale'; libelle: string; statut: StatutMixite;
+  /** Part minimale de logements sociaux, seulement si elle est unique et applicable (statut « extraite » ou « a_verifier » sur renvoi). */
+  part_pct: number | null; assiette: AssietteMixite | null; seuil: SeuilMixite | null; arrondi: ArrondiMixite | null;
+  categories: CategorieMixite[]; fondement: string | null; citation: Citation | null;
+  valeurs: ValeurMixite[]; autres_secteurs: ValeurMixite[]; conditions: Condition[];
+  /** Pourquoi la règle n'est pas « lue » (statut autre qu'« extraite »). */
+  raison: string | null;
+  mention: string;
+}
+
+export const LIBELLE_MIXITE = 'Mixité sociale (part de logements sociaux)';
+export const MENTION_MIXITE = 'Règle lue automatiquement dans les pages du règlement citées ; elle ne vaut que pour ces pages. La mémoire du projet ou des connaissances générales ne la « confirment » jamais ; à vérifier par un professionnel.';
+
+const RE_MX_SOCIAL = /logements?\s+(?:locatifs?\s+)?sociaux|logements?\s+(?:locatifs?\s+)?social\b|logements?\s+locatifs?\s+aid[ée]s|logements?\s+aid[ée]s|mixit[ée]\s+sociale|\bLLS\b|L\.?\s?151-15\b/i;
+/** Catégories de financement (sigles en majuscules : « PLUS » n'est jamais l'adverbe « plus »). */
+const RE_MX_CATEGORIE = /\b(?:PLAI|PLUS|PLS|PLSA|PSLA|BRS|LLI)\b|accession\s+sociale|bail\s+r[ée]el\s+solidaire|logements?\s+interm[ée]diaires?/;
+const RE_MX_HORS_SUJET = /stationnement|\bplaces?\b|taxe|exon[ée]r|emprise au sol|hauteur|pleine terre/i;
+const RE_MX_PLAN = /secteurs?\s+de\s+mixit[ée]\s+sociale|p[ée]rim[èe]tres?\s+de\s+mixit[ée]/i;
+const RE_MX_PCT = /(\d{1,3}(?:[.,]\d{1,2})?)\s*%/g;
+
+function seuilMixite(phrase: string): SeuilMixite | null {
+  const n = (s: string) => Number(s.replace(/[\s  ]/g, '').replace(',', '.'));
+  const plus = /(?:de\s+|d['’]\s*)?(?:plus\s+de|sup[ée]rieure?s?\s+à|au-del[àa]\s+de)\s+(\d{1,4})\s+logements?/i.exec(phrase);
+  if (plus) return { valeur: n(plus[1]), unite: 'logements', comparaison: 'plus_de', a_partir_de_logements: n(plus[1]) + 1, texte: plat(plus[0]) };
+  const des = /(?:à\s+partir\s+de|dès|d['’]\s*au\s+moins|au\s+moins|un\s+minimum\s+de|sup[ée]rieure?\s+ou\s+[ée]gale?\s+à|[ée]gale?\s+ou\s+sup[ée]rieure?\s+à|≥)\s*(\d{1,4})\s+logements?/i.exec(phrase);
+  if (des) return { valeur: n(des[1]), unite: 'logements', comparaison: 'a_partir_de', a_partir_de_logements: n(des[1]), texte: plat(des[0]) };
+  const m2 = /(plus\s+de|sup[ée]rieure?s?\s+à|au-del[àa]\s+de|à\s+partir\s+de|dès|d['’]\s*au\s+moins|au\s+moins)\s*(\d{1,3}(?:[\s  ]\d{3})*|\d+)\s*m(?:²|2)\s*(?:de\s+)?(?:la\s+)?(?:surface\s+de\s+plancher|SDP)/i.exec(phrase);
+  if (m2) return { valeur: n(m2[2]), unite: 'm2_sdp', comparaison: /plus|sup|au-del/i.test(m2[1]) ? 'plus_de' : 'a_partir_de', a_partir_de_logements: null, texte: plat(m2[0]) };
+  return null;
+}
+
+function arrondiMixite(texte: string): ArrondiMixite | null {
+  const m = /arrondi[es]*\s+(?:à\s+l['’]\s*(?:unit[ée]|entier)\s+|au\s+nombre\s+entier\s+|à\s+l['’]\s*entier\s+)?(sup[ée]rieur|inf[ée]rieur|le\s+plus\s+proche)/i.exec(texte);
+  if (!m) return null;
+  return /sup/i.test(m[1]) ? 'superieur' : /inf/i.test(m[1]) ? 'inferieur' : 'plus_proche';
+}
+
+function assietteMixite(fenetre: string): AssietteMixite | null {
+  const l = /en\s+nombre\s+de\s+logements|du\s+nombre\s+(?:total\s+)?(?:de\s+)?logements|\bdes\s+logements\b|\blogements\s+(?:cr[ée][ée]s|r[ée]alis[ée]s|construits)/i.exec(fenetre);
+  const s = /surface\s+de\s+plancher|\bSDP\b/i.exec(fenetre);
+  const h = /surface\s+habitable|\bSHAB\b/i.exec(fenetre);
+  const c = [l && { a: 'logements' as const, i: l.index }, s && { a: 'surface_plancher' as const, i: s.index }, h && { a: 'surface_habitable' as const, i: h.index }].filter(Boolean) as { a: AssietteMixite; i: number }[];
+  return c.length ? c.sort((x, y) => x.i - y.i)[0].a : null;
+}
+
+export function extraireMixite(troncons: readonly Troncon[], zone: string | null, doc: EntreeExtraction['document']): { regle: RegleMixiteLue; non_resolues: NonResolue[] } {
+  interface Cand { part: number; phrase: string; t: Troncon; secteurs: string[]; assiette: AssietteMixite | null; seuil: SeuilMixite | null; arrondi: ArrondiMixite | null; alternative: boolean; suivante: string | null }
+  const mains: Cand[] = []; const categories: CategorieMixite[] = []; const conditions: Condition[] = []; const vus = new Set<string>();
+  let fondement = null as string | null; let mentionsSansPart = null as { t: Troncon; phrase: string } | null;
+  for (const t of troncons) {
+    const ph = phrases(t.texte);
+    ph.forEach((phrase, i) => {
+      const sujet = RE_MX_SOCIAL.test(phrase), categorie = RE_MX_CATEGORIE.test(phrase);
+      if (!sujet && !categorie) return;
+      if (RE_MX_HORS_SUJET.test(phrase) || RE_EXCLU_PHRASE.test(phrase)) return;
+      if (!fondement && /L\.?\s?151-15\b/.test(phrase)) fondement = 'L.151-15 du code de l’urbanisme';
+      const pcts = [...phrase.matchAll(RE_MX_PCT)];
+      let principale = false;
+      for (const m of pcts) {
+        const idx = m.index ?? 0;
+        const apres = phrase.slice(idx, idx + 160);
+        const iCat = apres.search(RE_MX_CATEGORIE), iSoc = apres.search(RE_MX_SOCIAL);
+        const dont = /\bdont\b[^%]{0,20}$/i.test(phrase.slice(Math.max(0, idx - 30), idx));
+        const part = nombre(m[1]);
+        if (!(part > 0 && part <= 100)) continue;
+        if (dont || (iCat >= 0 && (iSoc < 0 || iCat < iSoc))) {
+          const fen = phrase.slice(Math.max(0, idx - 60), idx + 160);
+          const cats = [...new Set([...fen.matchAll(/\b(?:PLAI|PLUS|PLS|PLSA|PSLA|BRS|LLI)\b|accession\s+sociale|bail\s+r[ée]el\s+solidaire|logements?\s+interm[ée]diaires?/g)].map((x) => plat(x[0])))];
+          const sens = /maxim|au\s+plus|n['’]\s*exc[ée]d|ne\s+(?:peut|doit)\s+(?:pas\s+)?d[ée]passer/i.test(fen) ? 'max' : /minim|au\s+moins/i.test(fen) ? 'min' : null;
+          categories.push({ categories: cats, part_pct: part, sens, extrait: extrait(phrase, 300), page: t.page });
+          continue;
+        }
+        if (iSoc < 0 && !sujet) continue;
+        principale = true;
+        const fen = phrase.slice(Math.max(0, idx - 60), idx + 160);
+        const suivante = ph[i + 1] && /^(?:Le|Ce|Leur)\s+nombre/i.test(ph[i + 1]) ? ph[i + 1] : null;
+        mains.push({ part, phrase, t, secteurs: secteursDe(phrase), assiette: assietteMixite(fen), seuil: seuilMixite(phrase), arrondi: arrondiMixite(phrase) ?? (suivante ? arrondiMixite(suivante) : null), alternative: RE_ALTERNATIVE.test(phrase) || !!t.alternatif, suivante });
+      }
+      if (!principale && !pcts.length && sujet) {
+        // Mention sans part chiffrée (« 1 logement social par tranche de 3 logements », renvoi au plan…) : condition citée.
+        const cle = phrase.slice(0, 80);
+        if (!vus.has(cle)) { vus.add(cle); conditions.push({ type: RE_MX_PLAN.test(phrase) || RE_GRAPHIQUE.test(phrase) ? 'graphique' : RE_RENVOI.test(phrase) ? 'renvoi' : 'alternative', texte: extrait(phrase, 280), page: t.page }); }
+        mentionsSansPart ??= { t, phrase };
+      }
+    });
+  }
+  const versValeur = (c: Cand, secteur: string | null): ValeurMixite => ({ part_pct: c.part, assiette: c.assiette, seuil: c.seuil, arrondi: c.arrondi, secteur, citation: citationDe({ troncon: c.t, phrase: c.phrase }, doc) });
+  const principales = mains.filter((c) => !c.alternative);
+  for (const a of mains.filter((c) => c.alternative).slice(0, 3)) conditions.push({ type: 'alternative', texte: `Exception chiffrée : ${a.part} % — ${extrait(a.phrase, 200)}`, page: a.t.page });
+  const generales = principales.filter((c) => !c.secteurs.length);
+  const duSecteur = zone ? principales.filter((c) => c.secteurs.includes(zone)) : [];
+  // Sous-secteur (« UCa » pour une parcelle en « UC », ou l'inverse) : jamais appliqué d'office, « à vérifier ».
+  const voisins = zone ? principales.filter((c) => c.secteurs.length && !c.secteurs.includes(zone) && c.secteurs.some((s) => s.startsWith(zone) || zone.startsWith(s))) : principales.filter((c) => c.secteurs.length);
+  const autres = principales.filter((c) => c.secteurs.length && !duSecteur.includes(c) && !voisins.includes(c));
+  const applicables = duSecteur.length ? duSecteur : generales;
+  const nonResolues: NonResolue[] = [];
+  const base = { cle: 'mixite_sociale' as const, libelle: LIBELLE_MIXITE, categories: categories.slice(0, 6), fondement, conditions: conditions.slice(0, 8), mention: MENTION_MIXITE };
+  const principal = applicables[0] ?? voisins[0] ?? autres[0] ?? null;
+  const regleVide = (statut: StatutMixite, raison: string, citation: Citation | null): RegleMixiteLue => ({
+    ...base, statut, part_pct: null, assiette: null, seuil: null, arrondi: null, citation, raison,
+    valeurs: applicables.map((c) => versValeur(c, duSecteur.includes(c) ? zone : null)), autres_secteurs: [...voisins, ...autres].map((c) => versValeur(c, c.secteurs.join(', '))),
+  });
+  let regle: RegleMixiteLue;
+  if (!principal) {
+    const cat = categories[0];
+    if (cat || mentionsSansPart) {
+      const ref = mentionsSansPart ? citationDe({ troncon: mentionsSansPart.t, phrase: mentionsSansPart.phrase }, doc) : null;
+      regle = regleVide('a_verifier', 'logements sociaux cités sans part minimale chiffrée reconnue : à lire dans le texte', ref);
+      nonResolues.push({ sujet: LIBELLE_MIXITE, raison: regle.raison!, page: ref?.page ?? cat?.page ?? null, article: ref?.article ?? null, extrait: ref?.extrait ?? cat?.extrait ?? null });
+    } else {
+      regle = regleVide('non_trouvee', 'aucune règle de mixité sociale trouvée dans les pages lues (ce n’est pas une absence de règle : document graphique, OAP, PLH ou autre article non lus)', null);
+      nonResolues.push({ sujet: LIBELLE_MIXITE, raison: regle.raison!, page: null, article: null, extrait: null });
+    }
+  } else if (!applicables.length) {
+    const raison = voisins.length ? `part citée pour un autre secteur ou un sous-secteur (${[...new Set(voisins.flatMap((c) => c.secteurs))].join(', ')}) que celui de la parcelle (${zone ?? 'zone inconnue'}) : à vérifier`
+      : zone ? `parts citées seulement pour d'autres secteurs que ${zone}` : 'parts citées par secteur ; secteur de la parcelle inconnu';
+    regle = regleVide('a_verifier', raison, citationDe({ troncon: principal.t, phrase: principal.phrase }, doc));
+    nonResolues.push({ sujet: LIBELLE_MIXITE, raison, page: principal.t.page, article: principal.t.article, extrait: extrait(principal.phrase, 200) });
+  } else {
+    const distinctes = new Set(applicables.map((c) => `${c.part}|${c.seuil?.valeur ?? ''}|${c.seuil?.unite ?? ''}`));
+    const p = applicables[0];
+    const cit = citationDe({ troncon: p.t, phrase: p.phrase }, doc);
+    if (distinctes.size > 1) {
+      const raison = `plusieurs parts applicables (${applicables.map((c) => `${c.part} %${c.seuil ? ` ${c.seuil.texte}` : ''}`).filter((x, k, t) => t.indexOf(x) === k).join(' ; ')}) selon la taille de l’opération ou la situation : à trancher`;
+      regle = regleVide('ambigue', raison, cit);
+      nonResolues.push({ sujet: LIBELLE_MIXITE, raison, page: p.t.page, article: p.t.article, extrait: extrait(p.phrase, 200) });
+    } else {
+      const motifs: string[] = [];
+      if (RE_GRAPHIQUE.test(p.phrase) || RE_MX_PLAN.test(p.phrase)) motifs.push('secteur de mixité délimité au document graphique : vérifier sur le plan que la parcelle y est');
+      if (RE_RENVOI.test(p.phrase)) motifs.push('renvoi à une autre disposition');
+      if (RE_OAP.test(p.phrase)) motifs.push('renvoi à une OAP');
+      if (RE_COMMUNE.test(p.phrase)) motifs.push('disposition propre à une commune');
+      if (!p.assiette) motifs.push('assiette (nombre de logements ou surface de plancher) non précisée');
+      const statut: StatutMixite = motifs.length ? 'a_verifier' : 'extraite';
+      const raison = motifs.length ? `${motifs.join(', ')} : pièce ou précision non lue par Mimmoza` : null;
+      regle = {
+        ...base, statut, part_pct: p.part, assiette: p.assiette, seuil: p.seuil, arrondi: p.arrondi, citation: cit, raison,
+        valeurs: applicables.map((c) => versValeur(c, duSecteur.includes(c) ? zone : null)), autres_secteurs: [...voisins, ...autres].map((c) => versValeur(c, c.secteurs.join(', '))),
+      };
+      if (raison) nonResolues.push({ sujet: LIBELLE_MIXITE, raison, page: p.t.page, article: p.t.article, extrait: extrait(p.phrase, 200) });
+    }
+  }
+  // Renvoi au plan hors de la phrase de la part (« secteurs de mixité sociale délimités au document graphique ») : point non résolu.
+  const auPlan = conditions.find((c) => c.type === 'graphique');
+  if (auPlan && !nonResolues.some((n) => /document graphique/.test(n.raison))) nonResolues.push({ sujet: `${LIBELLE_MIXITE} — secteur au plan`, raison: 'le règlement renvoie au document graphique (secteur de mixité sociale) : périmètre, et le cas échéant part, à lire sur le plan', page: auPlan.page, article: null, extrait: auPlan.texte.slice(0, 200) });
+  return { regle, non_resolues: nonResolues };
+}
+
+/** Libellé de statut de la règle de mixité (mêmes mots que les autres règles). */
+export const LIB_STATUT_MIXITE: Readonly<Record<StatutMixite, string>> = { extraite: 'lue', a_verifier: 'à vérifier', ambigue: 'ambiguë', non_reglementee: 'non réglementée', non_trouvee: 'non trouvée dans les pages lues' };
+
+/** Valeur lisible : « 60 % des logements, dès 4 logements (plus de 3), arrondi à l'entier supérieur ». Pure. */
+export function mixiteLisible(m: RegleMixiteLue): string {
+  if (m.part_pct === null) return m.valeurs.length ? m.valeurs.map((v) => `${v.part_pct} %${v.seuil ? ` (${v.seuil.texte})` : ''}`).join(' / ') : '—';
+  const as = m.assiette === 'logements' ? ' des logements' : m.assiette === 'surface_plancher' ? ' de la surface de plancher' : m.assiette === 'surface_habitable' ? ' de la surface habitable' : '';
+  const s = m.seuil ? (m.seuil.unite === 'logements' ? `, dès ${m.seuil.a_partir_de_logements} logements (${m.seuil.texte})` : `, ${m.seuil.texte}`) : ', sans seuil lu';
+  const a = m.arrondi ? `, arrondi à l’entier ${m.arrondi === 'superieur' ? 'supérieur' : m.arrondi === 'inferieur' ? 'inférieur' : 'le plus proche'}` : '';
+  const c = m.categories.length ? ` ; ${m.categories.map((x) => `${x.sens === 'max' ? 'au plus ' : x.sens === 'min' ? 'au moins ' : ''}${x.part_pct ?? '?'} % ${x.categories.join('/')}`).join(' ; ')}` : '';
+  return `${m.part_pct} %${as}${s}${a}${c}`;
 }
