@@ -518,7 +518,9 @@ function m06Declare(c: ContexteExecution, f: Foncier, u: Record<string, unknown>
   const md = [
     `### Programme et faisabilité — règles ${MENTION_DECLARE}`,
     bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
-    `> **Synthèse d’urbanisme (M03) : aucune règle chiffrée lue, à compléter**${d.motif_m03 ? ` (${d.motif_m03})` : ''}. Hauteur et emprise ci-dessous **${MENTION_DECLARE}** : à vérifier au règlement applicable (parcelle \`${f.idu}\`${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
+    `> **Synthèse d’urbanisme (M03) : aucune règle chiffrée lue, à compléter**${d.motif_m03 ? ` (${d.motif_m03})` : ''}. Hauteur et emprise ci-dessous **${MENTION_DECLARE}** : à vérifier au règlement applicable (${terrainNomme(c, f)}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
+    // MULTI-EMPRISE-1 : plusieurs parcelles désignées → surface du calcul dite (interrupteur éteint : '' , filtré).
+    noteUnite(c, f) ? `> ${noteUnite(c, f)}\n` : '',
     '| Indicateur | Valeur | Formule |\n|---|---|---|',
     `| Emprise au sol maximale | ${m2(d.emprise_m2)} | ${d.emprise_lu} — **${MENTION_DECLARE}** |`,
     `| Hauteur / niveaux | ${d.niveaux} niveau(x) | ${d.hauteur_lu} — **${MENTION_DECLARE}** |`,
@@ -568,7 +570,9 @@ function m06EmpriseDeclaree(c: ContexteExecution, f: Foncier, u: Record<string, 
     `> **Emprise au sol non lue par Mimmoza**${d.motif_emprise ? ` (${d.motif_emprise})` : ''} : la valeur ci-dessous est **${MENTION_EMPRISE_DECLAREE}** — ce n’est pas une règle d’urbanisme lue. ` +
       (lus ? `Niveaux **lus** : ${d.niveaux_lus_texte} (source : ${d.niveaux_lus_source}) — valeur lue, indicative.`
         : `Niveaux **déclarés par l’utilisateur, non vérifiés** : ${d.niveaux_declares_texte} — **différents de la valeur lue par Mimmoza** (${d.niveaux_lus_texte} ; source : ${d.niveaux_lus_source}).`) +
-      ` À vérifier au règlement applicable (parcelle \`${f.idu}\`${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
+      ` À vérifier au règlement applicable (${terrainNomme(c, f)}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
+    // MULTI-EMPRISE-1 : plusieurs parcelles désignées → surface du calcul dite (interrupteur éteint : '' , filtré).
+    noteUnite(c, f) ? `> ${noteUnite(c, f)}\n` : '',
     '| Indicateur | Valeur | Formule |\n|---|---|---|',
     `| Emprise au sol maximale | ${m2(d.emprise_m2)} | ${d.emprise_lu} — **${MENTION_EMPRISE_DECLAREE}** |`,
     lus ? `| Niveaux | ${d.niveaux} niveau(x) | ${d.niveaux_lus_texte} — **lus** (${d.niveaux_lus_source}) |`

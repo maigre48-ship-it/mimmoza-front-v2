@@ -668,11 +668,39 @@ export interface ProgrammeReglesDeclarees {
 
 type ContextePrealable = Parameters<Prealable>[0];
 
+/**
+ * MULTI-EMPRISE-1 (D-MEP25-1) : surface à laquelle s'applique une emprise déclarée EN %, et comment la nommer.
+ * - Une seule parcelle (interrupteur COPILOT_MISSION_MULTI_PARCELLES éteint, ou une seule référence) : surface de
+ *   l'enveloppe, sinon contenance de M01 ; `nom` null → texte d'avant (« 40 % du terrain de 601 m² »), à l'identique.
+ * - Unité foncière APPLIQUÉE par M03 (un seul tenant, une zone, un document) : surface de l'enveloppe (calculée sur
+ *   l'unité), sinon somme des contenances de M01 ; jamais la seule parcelle de référence. Inconnue → question en m².
+ * - Plusieurs parcelles, unité NON appliquée : la parcelle de référence seule (le calcul ne porte que sur elle), dit.
+ * Une emprise déclarée en m² n'utilise pas cette surface (sauf pour le contrôle « emprise > terrain »).
+ */
+function terrainDuPourcentage(c: ContextePrealable, u: Obj): { surface: number | null; nom: string | null } {
+  const m01 = obj(c.livres.get('M01')?.donnees);
+  const uf = obj(m01.unite_fonciere);
+  const parcelles = Array.isArray(uf.parcelles) ? uf.parcelles : [];
+  const enveloppe = nb(u.surface_terrain_m2);
+  if (parcelles.length < 2) return { surface: enveloppe ?? nb(m01.contenance_m2), nom: null };
+  if (obj(u.unite_fonciere).appliquee === true) {
+    return { surface: enveloppe ?? nb(uf.surface_totale_m2), nom: 'de l’unité foncière' };
+  }
+  const ref = typeof uf.reference === 'string' && uf.reference ? ` ${uf.reference}` : '';
+  return { surface: enveloppe ?? nb(m01.contenance_m2), nom: `de la seule parcelle de référence${ref}` };
+}
+
+/** « 40 % du terrain de 601 m², soit 240 m² » (nom null, texte d'avant) ou « 40 % de l’unité foncière de 1 000 m², soit 400 m² ». */
+function empriseEnPctLue(lu: string, nom: string | null, terrain: number, emprise: number): string {
+  const l = nom ? lu.replace(/ du terrain$/, ` ${nom}`) : lu;
+  return `${l} de ${m2(terrain)}, soit ${m2(emprise)}`;
+}
+
 /** Préalable de M06 quand M03 n'a lu aucune règle chiffrée (interrupteur allumé) : valeurs déclarées, panne motivée, ou question. */
 function reglesDeclareesOuQuestion(c: ContextePrealable, u: Obj): Readonly<Record<string, unknown>> {
   const r = reglesDesSaisies(c.saisies[CHAMP_REGLES_DECLAREES]);
   const motif = typeof u.motif_a_completer === 'string' ? u.motif_a_completer : null;
-  const terrain = nb(u.surface_terrain_m2) ?? nb(obj(c.livres.get('M01')?.donnees).contenance_m2);
+  const { surface: terrain, nom: nomTerrain } = terrainDuPourcentage(c, u);
   // Point d'accroche urba-rnu-1 (`synthese.rnu`, transmis par M03) : secteur de carte communale NON OUVERT à la
   // construction (TYPESECT 03) → aucun programme, M06 remboursé avec ce motif ; jamais de question de hauteur.
   if (u.rnu_statut === 'non_ouvert_a_la_construction') {
@@ -703,7 +731,7 @@ function reglesDeclareesOuQuestion(c: ContextePrealable, u: Obj): Readonly<Recor
   if (terrain !== null && emprise > terrain) throw question(`Emprise déclarée (${m2(emprise)}) supérieure à la surface du terrain (${m2(terrain)}) : vérifiez-la. `);
   const programme: ProgrammeReglesDeclarees = {
     sdp_m2: Math.round(emprise * r.hauteur.niveaux), emprise_m2: emprise,
-    emprise_lu: r.emprise.m2 !== null ? r.emprise.lu : `${r.emprise.lu} de ${m2(terrain!)}, soit ${m2(emprise)}`,
+    emprise_lu: r.emprise.m2 !== null ? r.emprise.lu : empriseEnPctLue(r.emprise.lu, nomTerrain, terrain!, emprise),
     niveaux: r.hauteur.niveaux, hauteur_m: r.hauteur.hauteurM, hauteur_lu: r.hauteur.lu, surface_terrain_m2: terrain, motif_m03: motif,
     source: `emprise ${m2(emprise)} × ${r.hauteur.niveaux} niveau(x) — hauteur et emprise ${MENTION_DECLARE} (aucune règle chiffrée lue par Mimmoza)`,
   };
@@ -759,7 +787,7 @@ function niveauxLusDits(ch: ChiffresLus, nl: { niveaux: number; lu: string }): {
 /** Préalable de M06 quand la hauteur (ou les niveaux) est LUE mais pas l'emprise : emprise déclarée, panne motivée, ou question. */
 function empriseDeclareeOuQuestion(c: ContextePrealable, u: Obj, ch: ChiffresLus, nl: { niveaux: number; hauteur_m: number | null; lu: string; references: readonly string[] }): Readonly<Record<string, unknown>> {
   const r = reglesDesSaisies(c.saisies[CHAMP_REGLES_DECLAREES]);
-  const terrain = nb(u.surface_terrain_m2) ?? nb(obj(c.livres.get('M01')?.donnees).contenance_m2);
+  const { surface: terrain, nom: nomTerrain } = terrainDuPourcentage(c, u);
   const dit = niveauxLusDits(ch, nl);
   const alertes = (Array.isArray(ch.alertes_prealables) ? ch.alertes_prealables : []).map((a) => obj(a).message).filter((x): x is string => typeof x === 'string' && !!x).slice(0, 3);
   const attente = alertes.filter((a) => RE_PERIMETRE_ATTENTE.test(a));
@@ -784,7 +812,7 @@ function empriseDeclareeOuQuestion(c: ContextePrealable, u: Obj, ch: ChiffresLus
   // Niveaux : la valeur LUE est reprise ; si l'utilisateur en donne une AUTRE, c'est la sienne (déclarée), l'écart est dit.
   const autres = r.hauteur && r.hauteur.niveaux !== nl.niveaux ? r.hauteur : null;
   const niveaux = autres ? autres.niveaux : nl.niveaux;
-  const empriseLu = r.emprise.m2 !== null ? r.emprise.lu : `${r.emprise.lu} de ${m2(terrain!)}, soit ${m2(emprise)}`;
+  const empriseLu = r.emprise.m2 !== null ? r.emprise.lu : empriseEnPctLue(r.emprise.lu, nomTerrain, terrain!, emprise);
   const programme: ProgrammeEmpriseDeclaree = {
     sdp_m2: Math.round(emprise * niveaux), emprise_m2: emprise, emprise_lu: empriseLu,
     niveaux, niveaux_origine: autres ? 'declares' : 'lus', hauteur_m: autres ? autres.hauteurM : nl.hauteur_m,
