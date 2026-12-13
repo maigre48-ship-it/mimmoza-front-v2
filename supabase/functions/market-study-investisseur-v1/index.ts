@@ -265,6 +265,8 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { lireEvolutionPopulationSocioeco } from "../_shared/insee/evolutionPopulation.ts";
 import { codeCommuneDvf, communeParente, retenirCommune, reverseGeoApi } from "../_shared/commune/resolution.ts";
+// MARCHE-ETUDE-NEUF-1 : segments neuf / ancien × appartements / maisons (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS, éteint).
+import { segmenterVentesDvf } from "../_shared/marche/segmentsDvf.ts";
 
 // ============================================================================
 // TYPES & CONSTANTS
@@ -845,6 +847,8 @@ interface DvfData {
   // MARCHE-DONNEES-1 — vrai nombre de ventes de la période (COUNT exact
   // PostgREST), même si les statistiques ont dû être plafonnées.
   nb_transactions_total_periode?: number | null;
+  // MARCHE-ETUDE-NEUF-1 — présent seulement interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS allumé.
+  segments_dvf?: ReturnType<typeof segmenterVentesDvf>;
 }
 
 // v1.4.0 — La table `dvf` stocke `code_commune` SANS zéro de tête ('65' pour
@@ -1025,15 +1029,21 @@ async function fetchDvfFromSupabase(
     }
 
     // MARCHE-DONNEES-1 : ordre TOTAL sur les colonnes lues → pagination stable.
-    const COLS_VENTES = "date_mutation, valeur_fonciere, surface_reelle_bati, type_local, commune, prix_m2";
+    // MARCHE-ETUDE-NEUF-1 : interrupteur allumé → `nature_mutation` lue en plus (neuf = VEFA), et triée (ordre total).
+    // Éteint : requête strictement identique à avant.
+    const segmentsActifs = Deno.env.get("COPILOT_ETUDE_MARCHE_SEGMENTS") === "actif";
+    const COLS_VENTES = "date_mutation, valeur_fonciere, surface_reelle_bati, type_local, commune, prix_m2"
+      + (segmentsActifs ? ", nature_mutation" : "");
     // deno-lint-ignore no-explicit-any
-    const ordreVentes = (q: any) => q
+    const avecNature = (q: any) => (segmentsActifs ? q.order("nature_mutation", { ascending: true }) : q);
+    // deno-lint-ignore no-explicit-any
+    const ordreVentes = (q: any) => avecNature(q
       .order("date_mutation", { ascending: false })
       .order("prix_m2", { ascending: true })
       .order("valeur_fonciere", { ascending: true })
       .order("surface_reelle_bati", { ascending: true })
       .order("type_local", { ascending: true })
-      .order("commune", { ascending: true });
+      .order("commune", { ascending: true }));
 
     const [resAll, resRecent, resOld] = await Promise.all([
       // Toutes transactions — stats globales + liste des 20 dernières
@@ -1151,6 +1161,14 @@ async function fetchDvfFromSupabase(
       fenetre_label: fenetreElargie
         ? "tout l'historique disponible (moins de 10 ventes sur 24 mois)"
         : `${DVF_FENETRE_MOIS} derniers mois`,
+      // MARCHE-ETUDE-NEUF-1 (interrupteur allumé seulement) : mêmes lignes, séparées en neuf / ancien × appartements /
+      // maisons (moins de 10 ventes : « insuffisant », sans médiane). Absent interrupteur éteint.
+      ...(segmentsActifs ? {
+        segments_dvf: segmenterVentesDvf(data, {
+          perimetreLibelle: mode === 'commune' ? `commune ${communeInsee}` : `département ${dept} (repli : pas assez de ventes communales)`,
+          periodeLibelle: fenetreElargie ? "tout l'historique disponible (moins de 10 ventes sur 24 mois)" : `${DVF_FENETRE_MOIS} derniers mois`,
+        }),
+      } : {}),
     };
   } catch (e) {
     console.error("[DVF] Error:", e);

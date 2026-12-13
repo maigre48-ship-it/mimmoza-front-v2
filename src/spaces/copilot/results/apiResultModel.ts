@@ -1,6 +1,8 @@
 import type { ActiveToolCall } from '../types/copilot.types';
 // LOT C3 : les textes du serveur sont écrits pour le modèle ; seule leur partie « constat » est affichée.
 import { texteVisible } from './texteVisible.ts';
+// MARCHE-ETUDE-NEUF-1 : type comparé de get_etude_marche (segments), même affichage que la carte etude_marche (MARCHE-UI-1).
+import { lignesSelectionDocument, selectionTypeDepuisSortie } from '../../../../supabase/functions/_shared/marche/selectionTypeBloc.ts';
 
 type RecordData = Record<string, unknown>;
 export type ApiFamily = 'parcel' | 'urbanism' | 'market' | 'risk' | 'energy' | 'building' | 'cost' | 'context' | 'business' | 'finance';
@@ -53,6 +55,45 @@ const sourceName = (v: unknown) => {
   const raw = text(v);
   return raw?.replace(/dvf-comparables-v1/g, 'DVF · DGFiP').replace(/risk-study-v\d+/g, 'Étude des risques · Mimmoza').replace(/market-study/g, 'Étude de marché · Mimmoza').replace(/gpu-parcelle-v1/g, 'Géoportail de l’urbanisme').replace(/dpe-ademe-v1/g, 'DPE · ADEME').replace(/couts-construction-v1/g, 'Barème construction · Mimmoza').replace(/couts-renovation-v1/g, 'Barème rénovation · Mimmoza') ?? null;
 };
+
+type OutilsCarte = {
+  metric: (label: string, value: unknown, unit?: string, hint?: string) => void;
+  note: (value: unknown) => void;
+  table: (title: string, items: unknown, columns: [string, string[], string?][]) => void;
+};
+const PLURIEL_TYPE: Record<string, string> = { Appartement: 'appartements', Maison: 'maisons' };
+const NEUF_TYPE: Record<string, string> = { Appartement: 'appartements neufs', Maison: 'maisons neuves' };
+/**
+ * MARCHE-ETUDE-NEUF-1 — get_etude_marche segmenté : prix de sortie du neuf (type du projet), tableau neuf / ancien ×
+ * appartements / maisons, type comparé (selection_type, affichage MARCHE-UI-1). « Insuffisant » : le mot, aucun prix.
+ */
+function etudeMarcheParSegment(dvf: RecordData, o: OutilsCarte): void {
+  const sortie = record(dvf.prix_de_sortie_neuf);
+  const periode = text(record(dvf.periode).libelle);
+  for (const l of Array.isArray(sortie.lignes) ? sortie.lignes.map(record) : []) {
+    const type = text(l.type) ?? '';
+    const label = `Prix de sortie neuf · ${NEUF_TYPE[type] ?? type}`;
+    if (l.statut === 'ok') o.metric(label, l.mediane_eur_m2, '€/m²', [`${formatApiValue(l.transactions)} ventes VEFA`, text(dvf.perimetre_label), periode].filter(Boolean).join(' · '));
+    else o.metric(label, l.statut === 'insuffisant' ? 'Insuffisant' : 'Non disponible', '', l.statut === 'insuffisant' ? `${formatApiValue(l.transactions)} ventes VEFA, moins de ${formatApiValue(dvf.seuil_ventes)} : aucun prix retenu, rien n’est estimé` : 'Détail neuf / ancien non fourni par la source');
+  }
+  o.metric(dvf.nb_transactions_plafonne === true ? 'Transactions · au moins' : 'Transactions DVF · tous biens', record(dvf.tous_biens).nb_transactions);
+  const par = record(dvf.par_segment);
+  const lignes = (['neuf', 'ancien'] as const).flatMap((seg) => ['Appartement', 'Maison'].map((t) => {
+    const x = record(record(par[seg])[t]);
+    const ok = x.statut === 'ok';
+    return {
+      segment: seg === 'neuf' ? 'Neuf (VEFA)' : 'Ancien', type: PLURIEL_TYPE[t], ventes: x.transactions ?? null,
+      mediane: ok ? x.mediane_eur_m2 : 'Insuffisant', quartiles: ok && number(x.q1_eur_m2) !== null && number(x.q3_eur_m2) !== null ? `${formatApiValue(x.q1_eur_m2)} – ${formatApiValue(x.q3_eur_m2)} €/m²` : '—',
+    };
+  }));
+  if (Object.keys(par).length) o.table('Prix DVF par segment', lignes, [['Segment', ['segment']], ['Type', ['type']], ['Ventes', ['ventes']], ['Médiane', ['mediane'], '€/m²'], ['Q1 – Q3', ['quartiles']]]);
+  const selectionType = selectionTypeDepuisSortie(dvf.selection_type, 'get_etude_marche');
+  for (const ligne of lignesSelectionDocument({ selectionType: selectionType ?? undefined })) o.note(ligne);
+  for (const phrase of selectionType?.substitutions ?? []) o.note(phrase);
+  o.note('Prix de sortie d’un programme neuf : ventes neuves (VEFA) du type du projet seulement — la médiane tous biens n’en est pas un.');
+  if (dvf.segments === 'non_disponible') o.note(dvf.note_segments);
+  for (const limite of Array.isArray(dvf.limites) ? dvf.limites : []) o.note(limite);
+}
 
 /** Adaptateurs de lecture : jamais de nouvelle requête, de valeur IA ou de défaut à zéro. */
 export function buildApiResult(call: ActiveToolCall, options: { tableLimit?: number } = {}): ApiResultModel | null {
@@ -115,7 +156,9 @@ export function buildApiResult(call: ActiveToolCall, options: { tableLimit?: num
       const dvf = record(d.marche_dvf), demo = record(d.demographie_insee);
       const programme = text(at(d, 'commune.project_type_label'));
       if (programme) model.title = `Étude de marché · ${programme}`;
-      metric('Prix médian DVF', dvf.prix_m2_median, '€/m²', text(dvf.perimetre_label) ?? 'Périmètre à vérifier');
+      // MARCHE-ETUDE-NEUF-1 : sortie segmentée (interrupteur serveur allumé) → prix par segment, jamais la médiane tous biens.
+      if (dvf.segments === 'separes' || dvf.segments === 'non_disponible') etudeMarcheParSegment(dvf, { metric, note, table });
+      else metric('Prix médian DVF', dvf.prix_m2_median, '€/m²', text(dvf.perimetre_label) ?? 'Périmètre à vérifier');
       metric(dvf.nb_transactions_plafonne === true ? 'Transactions · au moins' : 'Transactions DVF', dvf.nb_transactions);
       metric('Population', demo.population, 'habitants'); metric('Équipements recensés', at(d, 'equipements_bpe.total_equipements'));
       const scores = record(d.scores);
