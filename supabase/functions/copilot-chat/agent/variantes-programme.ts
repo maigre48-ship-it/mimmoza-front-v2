@@ -465,6 +465,7 @@ export function consigneTroisProgrammes(): string {
     '2. DONNÉES en parallèle : surface (get_parcel_summary), règles (synthese_urbanisme si disponible, sinon get_parcel_plu), risques (get_risks_georisques, get_ppr_detail), prix du NEUF (get_etude_marche ou get_dvf_comparables), coût de construction (get_couts_construction).',
     `3. CALCUL : ${OUTIL_VARIANTES_PROGRAMME} avec chaque valeur LUE et sa source (règles avec article et page). Une valeur non lue n’est pas passée.`,
     '4. RÉPONSE : étude de marché (chiffres de l’outil de marché avec leur portée et leur date), contraintes réglementaires et risques avec leurs sources, puis le tableau et la recommandation de l’outil TELS QUELS, les hypothèses [H] et les contraintes non vérifiées.',
+    '4bis. AUCUN CHIFFRE HORS DES OUTILS : ni prix de vente, ni fourchette, ni ordre de grandeur, ni part de logements sociaux qui ne soit dans une sortie d’outil ou un message de l’utilisateur ; une valeur écartée par l’outil (« provenance ») ne se dit jamais « confirmée » ; une donnée manquante se dit manquante et se demande.',
     '5. FIN : la question de validation de l’outil, et rien d’autre comme question.',
   ].join('\n');
 }
