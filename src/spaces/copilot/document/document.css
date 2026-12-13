@@ -47,9 +47,24 @@
   font-size: 17px; font-weight: 700; color: #0f172a;
 }
 .mzdoc-section__num { color: var(--ag-accent-fort); font-variant-numeric: tabular-nums; }
+/* CHAT-RENDU-2 : sur téléphone, un lien long, un identifiant long ou du code sans espace sortait de la page du
+   document (rien ne les coupait ici, contrairement au fil du chat et au panneau de l'agent). Dans un tableau, les mots
+   ne sont coupés qu'en dernier recours (même règle que le fil, CHAT-RENDU-1). */
+.mzdoc-md { min-width: 0; overflow-wrap: anywhere; }
+.mzdoc-md table th, .mzdoc-md table td { overflow-wrap: break-word; }
 .mzdoc-md p { margin: 0 0 10px; }
 .mzdoc-md ul, .mzdoc-md ol { margin: 6px 0 12px 22px !important; }
 .mzdoc-md li { margin: 3px 0 !important; }
+/* CHAT-RENDU-2 : même défaut que dans le fil du chat (CHAT-RENDU-1) — la remise à zéro du site (Tailwind : ol, ul
+   { list-style: none }) retirait les puces et les numéros des listes du document (à l'écran et à l'impression du
+   panneau). Les niveaux 2 et 3 sont ceux des sous-listes que le convertisseur garde désormais. */
+.mzdoc-md ul { list-style: disc outside; }
+.mzdoc-md ol { list-style: decimal outside; }
+.mzdoc-md ul ul, .mzdoc-md ol ul { list-style-type: circle; }
+.mzdoc-md ul ul ul, .mzdoc-md ol ul ul { list-style-type: square; }
+.mzdoc-md ol ol, .mzdoc-md ul ol { list-style-type: lower-alpha; }
+.mzdoc-md li { display: list-item; }
+.mzdoc-md li > ul, .mzdoc-md li > ol { margin: 2px 0 2px 22px !important; }
 .mzdoc-md h3, .mzdoc-md h4 { font-size: 14.5px !important; margin: 16px 0 6px !important; color: #334155 !important; }
 .mzdoc-md .copilot-markdown-table-wrap { margin: 10px 0 14px; }
 .mzdoc-md strong { color: #0f172a; }

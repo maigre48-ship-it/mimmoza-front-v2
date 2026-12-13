@@ -49,7 +49,7 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
-// ── Rendu inline : **gras**, *italique*, _italique_, `code`, [texte](url), ![alt](url) ───
+// ── Rendu inline : **gras**, __gras__, *italique*, _italique_, `code`, [texte](url), ![alt](url) ───
 // Appliqué APRÈS échappement HTML. On ne réintroduit que des balises maîtrisées.
 // LOT E1-suivi : images et liens sont mis de côté AVANT le gras / l'italique /
 // le code — sinon un « __ » d'un jeton d'URL signée devenait <strong> au milieu
@@ -76,20 +76,47 @@ type Reserver = (html: string) => string;
  */
 const ITALIQUE_TIRET_BAS = /(^|[\s([{«“‘’>—–,;:!?])_(?![\s_])((?:(?!<br>)[^_]|_(?=[\p{L}\p{N}_]))*?)_(?=$|[\s.,;:!?)\]}»”’<&—–])/gu;
 const nombre = (texte: string, motif: RegExp) => (texte.match(motif) ?? []).length;
+/** Vrai si le contenu ne coupe aucune balise déjà posée (autant de <strong> et de <em> ouverts que refermés). */
+const balisesEquilibrees = (contenu: string) =>
+  nombre(contenu, /<strong>/g) === nombre(contenu, /<\/strong>/g) && nombre(contenu, /<em>/g) === nombre(contenu, /<\/em>/g);
+
+/**
+ * CHAT-RENDU-2 — Italique *…* , avec la même prudence que _…_ : « 5 * 3 * 2 » mettait le « 3 » en italique, et les
+ * termes définis d'un règlement (« voie*, … façade* », PLU de Paris) mettaient des demi-phrases en italique.
+ *  - mêmes voisinages que _…_ : avant l'étoile ouvrante, le début du texte, un blanc ou une ponctuation ouvrante —
+ *    jamais une lettre, un chiffre, une étoile, ni « ) ] / . » (« 2*3*4 », « voie*, », « [^>]*x », « a.*.b ») ;
+ *    après l'étoile fermante, la fin du texte, un blanc ou une ponctuation fermante ;
+ *  - le contenu commence et finit par un caractère visible : jamais entre deux espaces (« a * b * c ») ;
+ *  - pas d'italique d'une ligne à l'autre (« 100 €* » … « *hors frais »), ni à cheval sur une balise déjà posée.
+ */
+const ITALIQUE_ETOILE = /(^|[\s([{«“‘’>—–,;:!?])\*(?![\s*])((?:(?!<br>)[^*])*?[^\s*])\*(?=$|[\s.,;:!?)\]}»”’<&—–])/gu;
+
+/**
+ * CHAT-RENDU-2 — Gras __…__ , avec la même prudence que _…_ : « Relu par : ____ … Date : ____ » passait en gras.
+ *  - mêmes voisinages que l'italique _…_ : avant, le début du texte, un blanc ou une ponctuation ouvrante ; après,
+ *    la fin du texte, un blanc ou une ponctuation fermante (un seul tiret bas de plus est admis de chaque côté,
+ *    pour « ___gras et italique___ ») ;
+ *  - le contenu commence et finit par un caractère visible qui n'est pas un tiret bas : une suite de tirets bas
+ *    (ligne à remplir « ____ ») n'ouvre ni ne ferme jamais un gras ;
+ *  - pas de gras d'une ligne à l'autre.
+ */
+const GRAS_TIRETS_BAS = /((?:^|[\s([{«“‘’>—–,;:!?])_?)__(?![\s_])((?:(?!<br>)[^_])*?[^\s_])__(?=_?(?:$|[\s.,;:!?)\]}»”’<&—–]))/gu;
 
 function formaterTexte(escaped: string, reserver: Reserver): string {
   let s = escaped;
   // code inline `…` — mis de côté : rien n'y est mis en forme
   s = s.replace(/`([^`]+)`/g, (_m, code: string) => reserver(`<code style="background:#f1f5f9;border-radius:4px;padding:1px 5px;font-size:0.9em;font-family:ui-monospace,Menlo,monospace;">${code}</code>`));
-  // gras **…** ou __…__
+  // gras **…** ou __…__ (règles ci-dessus pour __…__)
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
-  // italique *…* (évite de manger les ** déjà traités)
-  s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
+  s = s.replace(GRAS_TIRETS_BAS, (tout: string, avant: string, contenu: string) =>
+    (balisesEquilibrees(contenu) ? `${avant}<strong>${contenu}</strong>` : tout));
+  // italique *…* (règles ci-dessus ; évite de manger les ** déjà traités)
+  s = s.replace(ITALIQUE_ETOILE, (tout: string, avant: string, contenu: string) =>
+    (balisesEquilibrees(contenu) ? `${avant}<em>${contenu}</em>` : tout));
   // italique _…_ (règles ci-dessus) ; refusé si son contenu finit par un blanc ou coupe une balise déjà posée
   s = s.replace(ITALIQUE_TIRET_BAS, (tout: string, avant: string, contenu: string) => {
     if (/\s$/.test(contenu)) return tout;
-    if (nombre(contenu, /<strong>/g) !== nombre(contenu, /<\/strong>/g) || nombre(contenu, /<em>/g) !== nombre(contenu, /<\/em>/g)) return tout;
+    if (!balisesEquilibrees(contenu)) return tout;
     return `${avant}<em>${contenu}</em>`;
   });
   return s;
@@ -129,8 +156,70 @@ function splitRow(line: string): string[] {
     .map((c) => c.trim());
 }
 
+// ── Listes : puces, numéros et sous-listes ──────────────────────────────────
+// CHAT-RENDU-2 : une suite de lignes de liste (« - », « * », « 1. ») est lue AVEC son retrait. Une ligne en retrait
+// d'au moins 2 espaces (une tabulation en vaut 4) par rapport au niveau ouvert devient une sous-liste de l'élément
+// qui la précède ; 3 niveaux au plus (au-delà, les éléments restent au 3e niveau). Puces et numéros peuvent se mêler.
+// Sans retrait, la sortie est EXACTEMENT celle d'avant (même HTML, à l'octet) : une liste par suite de lignes de
+// même nature, numéro de départ gardé. Le texte de chaque élément passe par renderInline (déjà échappé) ; les seules
+// balises écrites ici sont ul, ol, li, et le seul attribut variable est `start`, un nombre.
+const LIGNE_PUCE = /^[-*]\s+/;
+const LIGNE_NUMERO = /^\d+\.\s+/;
+const NIVEAUX_LISTE_MAX = 3;
+const RETRAIT_SOUS_LISTE = 2;
+
+interface ElementListe { retrait: number; niveau: number; ordonnee: boolean; numero: number; texte: string }
+
+/** Largeur du retrait d'une ligne : espaces en tête, une tabulation comptée pour 4. */
+function retraitDe(ligne: string): number {
+  let n = 0;
+  for (const c of ligne) {
+    if (c === ' ') n += 1;
+    else if (c === '\t') n += 4;
+    else break;
+  }
+  return n;
+}
+
+/** Donne à chaque élément son niveau (0, 1 ou 2) d'après les retraits ; un niveau ne monte que d'un cran à la fois. */
+function poserNiveaux(elements: ElementListe[]): void {
+  const pile: number[] = [];
+  for (const e of elements) {
+    if (pile.length === 0) { pile.push(e.retrait); continue; }
+    while (pile.length > 1 && e.retrait < pile[pile.length - 1]) pile.pop();
+    if (pile.length === 1 && e.retrait < pile[0]) pile[0] = e.retrait;
+    if (e.retrait >= pile[pile.length - 1] + RETRAIT_SOUS_LISTE && pile.length < NIVEAUX_LISTE_MAX) pile.push(e.retrait);
+    e.niveau = pile.length - 1;
+  }
+}
+
+/** HTML des éléments d'un niveau : une liste par suite d'éléments de même nature, les sous-listes dans leur <li>. */
+function rendreListe(elements: ElementListe[], niveau: number): string {
+  let html = '';
+  let k = 0;
+  while (k < elements.length) {
+    const ordonnee = elements[k].ordonnee;
+    const depart = elements[k].numero;
+    let lignes = '';
+    while (k < elements.length && elements[k].ordonnee === ordonnee) {
+      const texte = elements[k].texte;
+      k++;
+      const debutEnfants = k;
+      while (k < elements.length && elements[k].niveau > niveau) k++;
+      const enfants = k > debutEnfants ? rendreListe(elements.slice(debutEnfants, k), niveau + 1) : '';
+      lignes += `<li style="margin:2px 0;">${renderInline(texte)}${enfants}</li>`;
+    }
+    const tag = ordonnee ? 'ol' : 'ul';
+    // Liste numérotée qui ne commence pas à 1 (« 3. … » après un paragraphe) :
+    // on garde le numéro écrit, au lieu de repartir à 1 (« 1. 1. 1. » à l'écran).
+    const debut = ordonnee && depart > 1 ? ` start="${depart}"` : '';
+    html += `<${tag}${debut} style="margin:${niveau === 0 ? '6px 0 6px' : '2px 0 2px'} 20px;padding:0;">${lignes}</${tag}>`;
+  }
+  return html;
+}
+
 // ── Rendu Markdown bloc → HTML ───────────────────────────────────────────────
-// Gère : titres #/##/###, listes -/*/1., tableaux, règles ---, paragraphes.
+// Gère : titres #/##/###, listes -/*/1. (sous-listes comprises), tableaux, règles ---, paragraphes.
 export function markdownToSafeHtml(raw: string): string {
   // Les blocs ```mimmoza-chart sont rendus par React dans le fil de
   // conversation, ce que l'export ne peut pas faire : il produit du HTML
@@ -142,19 +231,6 @@ export function markdownToSafeHtml(raw: string): string {
   const lines = escapeHtml(graphiquesEnTableaux(sansBlocsChoix(raw)).replace(/\r\n/g, '\n')).split('\n');
   const out: string[] = [];
   let i = 0;
-
-  const flushListBuffer = (buf: string[], ordered: boolean, start = 1) => {
-    if (buf.length === 0) return;
-    const tag = ordered ? 'ol' : 'ul';
-    // Liste numérotée qui ne commence pas à 1 (« 3. … » après un paragraphe) :
-    // on garde le numéro écrit, au lieu de repartir à 1 (« 1. 1. 1. » à l'écran).
-    const debut = ordered && start > 1 ? ` start="${start}"` : '';
-    out.push(
-      `<${tag}${debut} style="margin:6px 0 6px 20px;padding:0;">` +
-      buf.map((li) => `<li style="margin:2px 0;">${renderInline(li)}</li>`).join('') +
-      `</${tag}>`,
-    );
-  };
 
   while (i < lines.length) {
     const line = lines[i];
@@ -217,26 +293,24 @@ export function markdownToSafeHtml(raw: string): string {
       continue;
     }
 
-    // Liste non ordonnée
-    if (/^[-*]\s+/.test(trimmed)) {
-      const buf: string[] = [];
-      while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
-        buf.push(lines[i].trim().replace(/^[-*]\s+/, ''));
+    // Liste (à puces ou numérotée), avec ses sous-listes — voir rendreListe.
+    if (LIGNE_PUCE.test(trimmed) || LIGNE_NUMERO.test(trimmed)) {
+      const elements: ElementListe[] = [];
+      while (i < lines.length) {
+        const t = lines[i].trim();
+        const puce = LIGNE_PUCE.test(t);
+        if (!puce && !LIGNE_NUMERO.test(t)) break;
+        elements.push({
+          retrait: retraitDe(lines[i]),
+          niveau: 0,
+          ordonnee: !puce,
+          numero: puce ? 1 : Number(/^(\d+)\./.exec(t)?.[1] ?? 1),
+          texte: t.replace(puce ? LIGNE_PUCE : LIGNE_NUMERO, ''),
+        });
         i++;
       }
-      flushListBuffer(buf, false);
-      continue;
-    }
-
-    // Liste ordonnée
-    if (/^\d+\.\s+/.test(trimmed)) {
-      const start = Number(/^(\d+)\./.exec(trimmed)?.[1] ?? 1);
-      const buf: string[] = [];
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-        buf.push(lines[i].trim().replace(/^\d+\.\s+/, ''));
-        i++;
-      }
-      flushListBuffer(buf, true, start);
+      poserNiveaux(elements);
+      out.push(rendreListe(elements, 0));
       continue;
     }
 

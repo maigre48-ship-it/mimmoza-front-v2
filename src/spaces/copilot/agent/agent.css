@@ -218,6 +218,16 @@
 .mzag-lisible > :last-child { margin-bottom: 0 !important; }
 .mzag-lisible ul, .mzag-lisible ol { margin: 4px 0 6px !important; padding-left: 1.2rem !important; }
 .mzag-lisible li { margin: 2px 0 !important; }
+/* CHAT-RENDU-2 : même défaut que dans le fil du chat (CHAT-RENDU-1) — la remise à zéro du site (Tailwind : ol, ul
+   { list-style: none }) retirait les puces et les numéros des textes de mission (objectif, question, journal,
+   synthèse). Les niveaux 2 et 3 sont ceux des sous-listes que le convertisseur garde désormais. */
+.mzag-lisible ul { list-style: disc outside; }
+.mzag-lisible ol { list-style: decimal outside; }
+.mzag-lisible ul ul, .mzag-lisible ol ul { list-style-type: circle; }
+.mzag-lisible ul ul ul, .mzag-lisible ol ul ul { list-style-type: square; }
+.mzag-lisible ol ol, .mzag-lisible ul ol { list-style-type: lower-alpha; }
+.mzag-lisible li { display: list-item; }
+.mzag-lisible li > ul, .mzag-lisible li > ol { margin: 2px 0 !important; }
 .mzag-lisible h1, .mzag-lisible h2, .mzag-lisible h3, .mzag-lisible h4 { font-size: 13.5px !important; margin: 8px 0 4px !important; }
 .mzag-lisible .mz-reponse-dabord { font-weight: 600; color: var(--ag-texte); }
 .mzag-objectif__titre { white-space: pre-line; }
