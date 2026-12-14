@@ -47,6 +47,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // MARCHE-1 (v2.1.0) : le calcul passe par le moteur d'étude partagé (doublons, ventes groupées, neuf / ancien,
 // aberrants, élargissement déclaré, sources datées). `statsPrixM2` n'est plus appelée ici.
 import { construireEtudeMarche, type EtudeMarcheDvf } from "../_shared/marche/etudeMarche.ts";
+// NEUF-CARREZ-1 : lecture geo-dvf communale partagée (déplacée d'ici, comportement inchangé).
+import { DVF_CSV_BASE, lireLignesGeoDvfCommune } from "../_shared/dvf/lectureCommuneGeoDvf.ts";
 
 /** MARCHE-1 : `fetch` injectable (tests hors réseau). Production : fetch global. */
 let fetchHttp: typeof fetch = (...a) => fetch(...a);
@@ -61,7 +63,6 @@ export const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const DVF_CSV_BASE = "https://files.data.gouv.fr/geo-dvf/latest/csv";
 const GEO_API_BASE = "https://geo.api.gouv.fr";
 const CACHE_TTL_SECONDS = 7 * 24 * 3600; // 7 jours (le DVF bouge rarement)
 /** Doit rester constant : il fait partie de la clé unique d'api_cache. */
@@ -128,20 +129,6 @@ function formatEur(n: number | null): string {
   return n == null ? "n.c." : Math.round(n).toLocaleString("fr-FR") + " €/m²";
 }
 // Parser CSV minimal (porté de smartscore-enriched-v3 : geo-dvf est sans guillemets).
-function parseCSV(csvText: string): Array<Record<string, string>> {
-  const lines = csvText.split("\n").filter((l) => l.trim());
-  if (lines.length < 2) return [];
-  const headers = lines[0].split(",").map((h) => h.trim());
-  const rows: Array<Record<string, string>> = [];
-  for (let i = 1; i < lines.length; i++) {
-    const values = lines[i].split(",");
-    const row: Record<string, string> = {};
-    for (let j = 0; j < headers.length; j++) row[headers[j]] = (values[j] ?? "").trim();
-    rows.push(row);
-  }
-  return rows;
-}
-
 // ── Résolution commune / arrondissement (Paris / Lyon / Marseille) ──────────────
 const ARR_CITIES = new Set(["75056", "69123", "13055"]);
 const CP_TO_ARR: Record<string, string> = {};
@@ -293,52 +280,12 @@ async function saveToCache(key: string, payload: any): Promise<void> {
  * Lit les fichiers geo-dvf de la commune (un par année) couvrant au moins `moisMin` mois avant aujourd'hui.
  * Les lignes brutes vont au moteur d'étude (_shared/marche/etudeMarche.ts) : doublons, ventes groupées, VEFA,
  * aberrants et élargissement y sont traités (MARCHE-1).
+ * NEUF-CARREZ-1 : le corps est dans _shared/dvf/lectureCommuneGeoDvf.ts (déplacé tel quel, réutilisé par l'étude de
+ * marché) ; même lecture, mêmes journaux, même erreur.
  */
 async function lireLignesDvf(dvfCode: string, moisMin: number): Promise<{ rows: Array<Record<string, string>>; anneesLues: number[] }> {
-  const dep = dvfCode.slice(0, 2);
-  // MARCHE-2 : la période du moteur part de la DERNIÈRE date des données (DVF publiée avec ~6 à 12 mois de retard) :
-  // on lit 12 mois de plus que demandé, sinon le début de la période tomberait dans un millésime non lu.
-  const dateLimit = new Date();
-  dateLimit.setMonth(dateLimit.getMonth() - Math.max(moisMin, 1) - 12);
-  const currentYear = new Date().getFullYear();
-  const startYear = Math.max(2014, dateLimit.getFullYear());
-  const years: number[] = [];
-  for (let y = currentYear; y >= startYear; y--) years.push(y);
-
-  let allRows: Array<Record<string, string>> = [];
-  const anneesLues: number[] = [];
-  const anneesVides: number[] = [];      // 404 : millésime sans aucune vente
-  const anneesEchouees: string[] = [];   // panne réelle
-
-  for (const year of years) {
-    const url = `${DVF_CSV_BASE}/${year}/communes/${dep}/${dvfCode}.csv`;
-    try {
-      const resp = await fetchHttp(url, { signal: AbortSignal.timeout(12000) });
-      if (resp.ok) {
-        const txt = await resp.text();
-        allRows = allRows.concat(parseCSV(txt));
-        anneesLues.push(year);
-      } else if (resp.status === 404) {
-        anneesVides.push(year);
-      } else {
-        anneesEchouees.push(`${year}:HTTP ${resp.status}`);
-      }
-    } catch (e) {
-      anneesEchouees.push(`${year}:${e instanceof Error ? e.name : "erreur"}`);
-    }
-  }
-
-  console.log(
-    `[dvf] ${dvfCode} — lues : ${anneesLues.join(", ") || "aucune"}` +
-    `${anneesVides.length ? ` · sans donnée : ${anneesVides.join(", ")}` : ""}` +
-    `${anneesEchouees.length ? ` · ÉCHECS : ${anneesEchouees.join(", ")}` : ""}` +
-    ` · lignes : ${allRows.length}`,
-  );
-
-  if (anneesLues.length === 0 && anneesEchouees.length > 0) {
-    throw new Error(`source geo-dvf injoignable pour ${dvfCode} (${anneesEchouees.join(", ")})`);
-  }
-  return { rows: allRows, anneesLues };
+  const { rows, anneesLues } = await lireLignesGeoDvfCommune(dvfCode, moisMin, { fetchFn: fetchHttp });
+  return { rows, anneesLues };
 }
 
 /** MARCHE-1 : étude complète (moteur partagé), puis contrat historique { stats, comps } dérivé de l'ANCIEN. */

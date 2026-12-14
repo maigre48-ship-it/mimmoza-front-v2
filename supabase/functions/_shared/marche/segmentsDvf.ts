@@ -71,7 +71,8 @@ export const LIMITE_MUTATION_APPROCHEE =
   'Cette source n’a pas d’identifiant de mutation : une vente est reconnue par sa nature, sa date, sa valeur foncière et sa '
   + 'commune (doublons fusionnés, ventes groupées écartées).';
 
-function stat(prix: number[], dates: string[]): StatSegmentDvf {
+/** Statistiques d'un segment (seuil, quartiles, période). NEUF-CARREZ-1 : exportée pour le complément neuf (neufCarrez.ts). */
+export function stat(prix: number[], dates: string[]): StatSegmentDvf {
   const n = prix.length;
   const triees = [...prix].sort((a, b) => a - b);
   const ds = [...dates].sort();
