@@ -6069,10 +6069,10 @@ async function toolParcelPlu(input: Record<string, unknown>, ctx: MimmozaContext
   return {
     status: 'not_found', source: 'PLU',
     message:
-      "Aucune donnée PLU disponible : le règlement n'a pas été importé sur la page Foncier de Mimmoza, " +
+      "Aucune donnée PLU disponible : aucun règlement de PLU n'est disponible dans Mimmoza pour cette parcelle, " +
       "et le Géoportail de l'urbanisme ne renvoie aucun zonage sur ce point (commune non numérisée, " +
       "localisation trop imprécise, ou commune au RNU). " +
-      "Invite l'utilisateur à uploader le PDF du PLU. N'invente aucune règle d'urbanisme ni aucune OAP, " +
+      "Invite l'utilisateur à joindre le PDF du règlement du PLU au chat (lecture ciblée de la zone) ; ne le renvoie vers aucune autre page. N'invente aucune règle d'urbanisme ni aucune OAP, " +
       "et ne conclus SURTOUT PAS que le terrain est constructible ou non.",
   };
 }
@@ -8543,7 +8543,7 @@ async function toolBilanPromoteur(
         message:
           `L'opération « ${data.title ?? studyId} » n'a pas encore de bilan enregistré. ` +
           'Propose de construire le bilan dans le tchat via calculer_bilan_financier à partir des montants fournis. ' +
-          'La page Bilan reste accessible pour la saisie détaillée.',
+          'L’utilisateur peut aussi donner ses montants poste par poste dans le chat ; ne le renvoie vers aucune autre page.',
       };
     }
 
@@ -10747,7 +10747,7 @@ function buildImplantation2DBlock(im: Record<string, JsonLibre>): string {
     if (im.regles_plu_source === 'placeholder') {
       lines.push(
         "- ⚠️ IMPORTANT : ces règles sont des valeurs PAR DÉFAUT de l'éditeur, PAS le PLU réel de la parcelle. " +
-        "Tu dois le signaler à chaque fois que tu commentes une conformité, et inviter l'utilisateur à importer le règlement PLU sur la page Foncier."
+        "Tu dois le signaler à chaque fois que tu commentes une conformité, et proposer à l'utilisateur de lire le règlement écrit de la zone dans le chat (get_parcel_plu) ou d'y joindre le PDF du règlement ; ne le renvoie vers aucune autre page."
       );
     }
   }

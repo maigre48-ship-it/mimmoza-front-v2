@@ -101,12 +101,12 @@ export function ajouterOngletsMoteurUnique(wb: ExcelJS.Workbook, m: ModeleRappor
     ? 'Charge foncière : calcul du rapport contre moteur de bilan unique (le moteur unique fait foi : onglet « Bilan moteur unique »)'
     : 'Charge foncière : calcul du rapport contre moteur de bilan unique (comparaison ; l’onglet « Bilan » reste le calcul retenu)';
   w.getCell(1, 1).font = police({ bold: true, size: 13 });
-  w.getCell(2, 1).value = 'Étapes : (1) même règle que l’onglet « Bilan » ; (2) postes de la page Bilan promoteur comptés par défaut (BET, DO, géomètre, étude de sol, SPS/CT/OPC, extérieurs, divers, taxe d’aménagement, frais de dossier) ; (3) frais financiers : intérêts sur l’encours mensuel au lieu d’un % du CA. Valeurs, pas des formules.';
+  w.getCell(2, 1).value = 'Étapes : (1) même règle que l’onglet « Bilan » ; (2) postes par défaut du bilan promoteur comptés (BET, DO, géomètre, étude de sol, SPS/CT/OPC, extérieurs, divers, taxe d’aménagement, frais de dossier) ; (3) frais financiers : intérêts sur l’encours mensuel au lieu d’un % du CA. Valeurs, pas des formules.';
   w.getCell(2, 1).font = police({ italic: true, size: 9.5 }); w.getCell(2, 1).alignment = { wrapText: true }; w.mergeCells(2, 1, 2, 5); w.getRow(2).height = 42;
   let r = 4;
   terrains.forEach((t, k) => {
     w.getCell(r, 1).value = `Terrain n°${t.rang} — ${t.idu}`; w.getCell(r, 1).font = police({ bold: true, size: 11.5 }); r++;
-    ['Indicateur', 'Rapport (onglet Bilan)', 'Moteur unique', 'Écart', 'Pourquoi'].forEach((x, j) => { const c = w.getCell(r, j + 1); c.value = x; c.font = police({ bold: true }); });
+    ['Indicateur', 'Rapport (onglet « Bilan »)', 'Moteur unique', 'Écart', 'Pourquoi'].forEach((x, j) => { const c = w.getCell(r, j + 1); c.value = x; c.font = police({ bold: true }); });
     r++;
     for (const e of calculs[k].ecarts.ecarts) {
       w.getCell(r, 1).value = e.indicateur;
@@ -152,7 +152,7 @@ export function ajouterOngletsMoteurUnique(wb: ExcelJS.Workbook, m: ModeleRappor
 
 const FMT_PCT = '0.0" %"';
 const provenance = (source: string) => (source === 'defaut' ? '[H] défaut du moteur' : source === 'saisi' ? 'saisi' : 'calculé');
-export const NOTE_VALEURS_UNIQUE = 'Valeurs calculées par le moteur de bilan unique au moment de l’export (intérêts sur l’encours mensuel, postes de la page Bilan promoteur). '
+export const NOTE_VALEURS_UNIQUE = 'Valeurs calculées par le moteur de bilan unique au moment de l’export (intérêts sur l’encours mensuel, postes par défaut du bilan promoteur). '
   + 'Ce ne sont pas des formules : modifier l’onglet « Hypothèses » ne les recalcule pas (réexporter depuis Mimmoza). « [H] » = valeur par défaut du moteur, à confirmer.';
 
 /** Onglet « Bilan » en mode « unique » : par terrain, poste, montant HT, mode de calcul (texte) et provenance. */
