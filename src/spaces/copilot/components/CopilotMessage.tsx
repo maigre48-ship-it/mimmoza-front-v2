@@ -380,7 +380,7 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
       {message.status === 'complete' && message.toolCalls.some(isGeoCall) && <CopilotRenderBoundary label="Cartes thématiques"><Suspense fallback={<div>Préparation des cartes thématiques…</div>}><CopilotThematicMaps calls={message.toolCalls} onSend={onSend} /></Suspense></CopilotRenderBoundary>}
       {message.status === 'complete' && dossier && conversationId && (
         <CopilotRenderBoundary label="Dossier de parcelle"><Suspense fallback={<div>Préparation du dossier…</div>}>
-          <ParcelDecisionDossier dossier={dossier} conversationId={conversationId} messageId={message.id} onAnalyze={onSend} />
+          <ParcelDecisionDossier dossier={dossier} conversationId={conversationId} messageId={message.id} onAnalyze={onSend} demande={linkedQuestion} />
         </Suspense></CopilotRenderBoundary>
       )}
       {/* Texte et graphiques sont entrelacés : le modèle place ses blocs

@@ -111,6 +111,8 @@
 .mzia-dossier-badge--ready{background:#d1fae5;color:#065f46}
 .mzia-dossier-signal--warning{background:#fffbeb;color:#78350f;border-color:#fcd34d}
 .mzia-dossier-signal--missing{background:#fef2f2;color:#991b1b;border-color:#fca5a5}
+/* CHAT-COHERENCE-1 : règlement PLU lu dans la même réponse (constat, pas une alerte). */
+.mzia-dossier-signal--read{background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe}
 .mzia-dossier-map-toggles label{background:#fff;color:#334155;border-color:#cbd5e1}
 .mzia-dossier-map-legend,.mzia-dossier-calculation summary{color:#334155}
 .mzia-dossier-tax-chart{background:#f8fafc;border-color:#c7d2fe}
