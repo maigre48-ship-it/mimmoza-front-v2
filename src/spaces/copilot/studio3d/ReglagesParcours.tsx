@@ -23,6 +23,8 @@ import type { MessageOutils } from './preparationStudio';
 import './ChoixFondImage.css';
 // VIS-20 : étapes 1 et 2 dans le chat (champ adresse / parcelles, carte cadastrale du panneau, programme).
 import { ReglageProgramme, ReglageTerrain } from './EtapesTerrainProgramme';
+// PARCOURS-TERRAIN-1 : parcelle déjà résolue dans la conversation, proposée à l'étape 1.
+import { parcelleConnueDuFil } from '@/lib/studio/parcoursTerrain';
 
 /** Mémoire du parcours de la conversation, relue à chaque mise à jour. */
 function useMemoire(conversationId: string): MemoireParcours {
@@ -119,7 +121,8 @@ export function reglageDeLEtape(e: EtapeParcours, p: {
   if (!e.reglage || e.statut === 'bloquee') return null;
   const ouvert = p.ouvert?.cle === e.cle;
   if (e.reglage === 'terrain') return <ReglageTerrain key={`terrain-${String(ouvert ? p.ouvert?.jeton : 0)}`} onSend={p.onSend} conversationId={p.conversationId}
-    carteDisponible={!p.dansLeChat} onOuvrirCarte={p.onOuvrirCarte} fait={e.statut === 'fait'} ouvert={ouvert} carteOuverte={ouvert && !!p.ouvert?.carte} />;
+    carteDisponible={!p.dansLeChat} onOuvrirCarte={p.onOuvrirCarte} fait={e.statut === 'fait'} ouvert={ouvert} carteOuverte={ouvert && !!p.ouvert?.carte}
+    parcelleConnue={parcelleConnueDuFil(p.messages)} />;
   if (e.reglage === 'programme') return <ReglageProgramme key={`programme-${String(ouvert ? p.ouvert?.jeton : 0)}`} onSend={p.onSend} fait={e.statut === 'fait'} ouvert={ouvert}
     textesUtilisateur={(p.messages as readonly { role?: string; text?: string }[]).filter((m) => m.role === 'user').map((m) => m.text ?? '')} />;
   if (!p.conversationId) return null;
