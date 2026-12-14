@@ -60,6 +60,8 @@ import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/enveloppe.ts';
 import { ficheRelecture, ID_BLOC_FICHE_DOCUMENT } from '../../_shared/urbanisme/ficheRelecture.ts';
 import { gardeEmprise, gardeEmpriseActif } from './faisa-garde-emprise.ts';
 import type { Prealable } from '../../_shared/mission-carte/execution.ts';
+// TEXTES-CLIENT-1 : libellés montrés au client (aucun chiffre changé) — coupe à la fin d'un mot, sources sans nom de fichier.
+import { LEGENDE_H, couper, sourceClient } from '../../_shared/texte/client.ts';
 // PARCOURS-MISSION-1 (PC-A) : M01 par référence cadastrale (IDU ou « section AI n° 2 à Ascain »), API Carto cadastre.
 import { chercherReseau, inseeDeLaParcelle, lireReferenceCadastrale, resoudreReferenceCadastrale, type Chercher } from '../../_shared/mission-carte/parcelle-cadastrale.ts';
 // MULTI-PARCELLES-1 (interrupteur COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut) : mission sur plusieurs parcelles.
@@ -310,7 +312,7 @@ function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: str
       '### Identification foncière',
       ref
         ? `- Terrain désigné par sa référence cadastrale : « ${adresse.slice(0, 120)} » (aucune adresse postale géocodée)`
-        : `- Adresse retenue : ${f.adresse}${score !== null ? ` (géocodage ${tx(a.precision, 40) ?? ''}, confiance ${score} %)` : ''}`,
+        : `- Adresse retenue : ${f.adresse}${score !== null ? ` (adresse localisée ${precisionLisible(tx(a.precision, 40))}, confiance ${score} %)`.replace('localisée ,', 'localisée,') : ''}`,
       `- Parcelle cadastrale : \`${idu}\`${tx(p.section, 4) ? ` (section ${tx(p.section, 4)}, n° ${tx(p.numero, 6) ?? '?'})` : ''}`,
       f.contenance_m2 !== null ? `- Contenance cadastrale : ${m2(f.contenance_m2)}` : '- Contenance cadastrale : non publiée',
       f.commune ? `- Commune : ${f.commune}${f.code_insee ? ` (INSEE ${f.code_insee})` : ''}` : '',
@@ -326,6 +328,9 @@ function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: str
 }
 
 const fr2 = (v: number) => String(v).replace('.', ',');
+/** TEXTES-CLIENT-1 : précision du géocodage (codes de la Base Adresse Nationale) en français. */
+const LIB_PRECISION: Readonly<Record<string, string>> = { housenumber: 'au numéro', street: 'à la rue', locality: 'au lieu-dit', municipality: 'à la commune' };
+const precisionLisible = (p: string | null) => (p ? LIB_PRECISION[p] ?? `précision « ${p} »` : '');
 
 /**
  * MISSION-M06-1 : M03 n'a lu AUCUNE règle chiffrée (aucune règle extraite avec une valeur, aucune enveloppe chiffrée,
@@ -478,7 +483,7 @@ function m04(appeler: AppelerOutil): Executeur {
       cats.length ? `\n| Catégorie | Niveau de risque | Critères mesurés |\n|---|---|---|\n${cats.slice(0, 12).map((x) => `| ${tx(x.nom, 80)} | ${valeurLisible(x.niveau_risque) ?? 'non mesuré'} | ${nb(x.criteres_mesures) ?? '?'} / ${nb(x.criteres_total) ?? '?'} |`).join('\n')}` : '',
       faits.length ? `\n**Faits relevés**\n${faits.slice(0, 12).join('\n')}` : '',
       '\nUn critère non mesuré n’est ni « sûr » ni « risqué ». ' + MENTION_PROFESSIONNEL,
-      `\nSource : Géorisques (${tx(s.source, 120) ?? 'risk-study'}).`,
+      `\nSource : Géorisques (${tx(s.source, 400) ? couper(tx(s.source, 400)!, 160) : 'georisques.gouv.fr'}).`,
     ].filter(Boolean).join('\n');
     return { blocs: [texte(md, 'Fiche risques Géorisques.')], artefacts: [`risques:${f.idu}`] };
   };
@@ -537,7 +542,7 @@ function m06Declare(c: ContexteExecution, f: Foncier, u: Record<string, unknown>
     `| Surface habitable vendable (SHAB) | ${m2(p.shab_m2)} | SDP × ${String(p.ratio_shab_sdp).replace('.', ',')} |`,
     `| Logements | au plus ${p.logements} | ⌊SHAB ÷ ${String(p.surface_moyenne_logement_m2).replace('.', ',')} m²⌋ |`,
     `\n**À lire comme un plafond** : emprise × niveaux ${MENTION_DECLARE}, soit **au plus ${p.logements} logements** ; les règles non lues (reculs, prospects, pleine terre, stationnement, servitudes) peuvent le réduire fortement. Ce n’est ni un programme ni un projet dessiné.`,
-    hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${h.source}`).join('\n')}` : '',
+    hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${sourceClient(h.source)}`).join('\n')}\n\n${LEGENDE_H}` : '',
     `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
   ].filter(Boolean).join('\n');
   return {
@@ -656,7 +661,7 @@ function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
         : plafond ? '### Plafond théorique d’emprise × niveaux — hauteur saisie, ce n’est pas un programme'
         : '### Programme et faisabilité — plafond théorique',
       bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
-      `Calculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (${terrainNomme(c, f)}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).`,
+      `Calcul automatique de Mimmoza à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (${terrainNomme(c, f)}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).`,
       noteUnite(c, f) ? `\n> ${noteUnite(c, f)}` : '',
       // CHAT-RENDU-1 : la note de hauteur s'écrit AVANT le tableau. Placée entre l'en-tête et les lignes, elle coupait le
       // tableau Markdown en deux : les lignes sortaient en texte brut, avec leurs barres verticales.
@@ -676,7 +681,7 @@ function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
         ? `\n**Enveloppe partielle — non pris en compte** : ${(u.manquants as string[]).join(' ; ')}.` : '',
       // UI-CAPTURES-1 : en encadré (citation), comme la note de hauteur — en simple paragraphe l'alerte ne se voyait pas.
       alerteEmprise ? `\n> ${alerteEmprise.texte}\n` : '',
-      hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${h.source}`).join('\n')}` : '',
+      hyps.length ? `\n**Hypothèses**\n${hyps.map((h) => `- ${h.libelle} : ${String(h.valeur).replace('.', ',')} ${h.unite} — ${sourceClient(h.source)}`).join('\n')}\n\n${LEGENDE_H}` : '',
       controle ? `\n${markdownControle(controle, 'programme M06')}` : '',
       `\nPlafond théorique sous hypothèses, pas un projet dessiné. _${MENTION_PROFESSIONNEL}_`,
     ].filter(Boolean).join('\n');
@@ -827,13 +832,13 @@ function m13(chiffrage = false, mixite = false): Executeur {
       avertissements: [
         inatteignable
           ? `Même avec un terrain gratuit, la marge cible de ${inv.margeCiblePctCa} % du CA n’est pas atteinte : l’opération ne tient pas avec ces hypothèses.`
-          : `Charge foncière admissible : ${enEuros(x)} HT pour une marge cible de ${inv.margeCiblePctCa} % du CA HT${inv.margeCibleSource === 'defaut' ? ' ([H] défaut de la page Bilan)' : ''}.`,
+          : `Charge foncière admissible : ${enEuros(x)} HT pour une marge cible de ${inv.margeCiblePctCa} % du CA HT${inv.margeCibleSource === 'defaut' ? ' (hypothèse par défaut [H], modifiable dans la page Bilan promoteur)' : ''}.`,
         retenu?.base === 'HT'
           ? `Prix de vente : ${String(Math.round(prix))} €/m² SHAB HT, saisi par l’utilisateur.`
           : retenu?.provenance === 'ecln'
             // PARCOURS-MISSION-1 (PC-B, D-1) : repère présenté comme tel, jamais comme un prix observé autour du terrain.
-            ? `Prix de vente : ${retenu.libelle ?? 'moyenne départementale ECLN'}, ${String(Math.round(prix))} €/m² TTC hors parking (${retenu.perimetre}, appartements neufs réservés, SDES) — aucune vente de neuf exploitable autour du terrain ; converti en HT par le moteur ; remplacez-le par votre prix au configurateur.`
-            : `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB${retenu && retenu.perimetre !== '2 km, 24 mois' ? ` (périmètre élargi : ${retenu.perimetre})` : ''}, tenu pour TTC ([H]) et converti en HT par le moteur.`,
+            ? `Prix de vente : ${retenu.libelle ?? 'moyenne départementale ECLN'}, ${String(Math.round(prix))} €/m² TTC hors parking (${retenu.perimetre}, appartements neufs réservés, SDES) — aucune vente de neuf exploitable autour du terrain ; converti en HT par le calcul ; remplacez-le par votre prix au configurateur.`
+            : `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB${retenu && retenu.perimetre !== '2 km, 24 mois' ? ` (périmètre élargi : ${retenu.perimetre})` : ''}, considéré comme TTC (hypothèse [H]) et converti en HT par le calcul.`,
         ...avertissementsVariante,
         ...(avertissementMixite ? [avertissementMixite] : []),
         ...(ajout ? ajout.avertissements : []),
@@ -847,7 +852,7 @@ function m13(chiffrage = false, mixite = false): Executeur {
         // VARIANTE-MISSION-2 : avec une variante, une réserve du moteur de moins par avertissement ajouté (10 au plus, mention gardée).
         ...r.avertissements.slice(0, Math.max(1, 3 - avertissementsVariante.length)),
         MENTION_PROFESSIONNEL,
-      ].map((a) => a.slice(0, 300)).slice(0, 10),
+      ].map((a) => couper(a, 300)).slice(0, 10),
       resume: inatteignable ? 'Bilan à rebours : marge cible inatteignable même avec un terrain gratuit.' : `Charge foncière admissible ${enEuros(x)} HT (moteur de bilan Mimmoza).`,
     };
     const hyps = r.hypotheses.filter((h) => h.provenance !== 'utilisateur');
@@ -862,9 +867,9 @@ function m13(chiffrage = false, mixite = false): Executeur {
       ] : []),
       '### Hypothèses du bilan',
       '| Hypothèse | Valeur | Source |\n|---|---|---|',
-      ...hyps.slice(0, 20).map((h) => `| ${h.libelle} | ${String(h.valeur).replace('.', ',')} ${h.unite} | ${h.source.replace(/\|/g, '/').slice(0, 300)} |`),
-      ...defautsMoteur.slice(0, 15).map((h) => `| ${h.libelle} | ${String(h.valeur ?? '—').replace('.', ',')} ${h.unite} | [H] défaut du moteur (${String(h.origine).replace(/\|/g, '/').slice(0, 160)}) |`),
-      `\nFormule : ${inv.formule}.`,
+      ...hyps.slice(0, 20).map((h) => `| ${h.libelle} | ${String(h.valeur).replace('.', ',')} ${h.unite} | ${couper(sourceClient(h.source).replace(/\|/g, '/'), 300)} |`),
+      ...defautsMoteur.slice(0, 15).map((h) => `| ${h.libelle} | ${String(h.valeur ?? '—').replace('.', ',')} ${h.unite} | [H] valeur par défaut du bilan Mimmoza |`),
+      `\nFormule : ${inv.formule.replace('par dichotomie sur le moteur unique (tolérance 1 centime)', 'recherché par approximations successives, au centime près')}.`,
       `\n_${MENTION_PROFESSIONNEL}_ Les hypothèses marquées [H] sont des valeurs par défaut documentées, à remplacer par les vôtres.`,
       ...(ajout ? [`\n${ajout.markdown}`] : []),
     ].join('\n');

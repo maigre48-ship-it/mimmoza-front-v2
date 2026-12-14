@@ -189,26 +189,26 @@
          "libelle": "Servitudes d'utilité publique (SUP)",
          "valeur": "5 servitude(s) publiée(s) : AC1 — Maison Earle ; AC1 — Eglise de l'Assomption ; PM1 — Plan_de_prevention_des_risques_naturels_previsibles_et_des_risques_miniers ; AC1 — Pont sur la Nivelle ; AC2 — Ensemble dit du Labourd.",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention du risque inondation (PPRI)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« Plan_de_prevention_des_risques_naturels_previsibles_et_des_risques_miniers — PM1_PPRIAscain_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR. Le règlement lu ci…",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Servitude PM1 publiée sur la parcelle (« Plan_de_prevention_des_risques_naturels_previsibles_et_des_risques_miniers — PM1_PPRIAscain_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite …",
          "statut": "constate",
-         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques technologiques (PPRT)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 09/12/2026"
@@ -217,35 +217,35 @@
          "libelle": "Retrait-gonflement des argiles",
          "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Zonage sismique",
          "valeur": "Zone de sismicité 3 (3 - MODEREE).",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Potentiel radon",
          "valeur": "Potentiel radon : catégorie 1.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
-         "valeur": "Servitude patrimoniale publiée : AC1 — Maison Earle ; AC1 — Eglise de l'Assomption ; AC1 — Pont sur la Nivelle ; AC2 — Ensemble dit du Labourd. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce t…",
+         "valeur": "Servitude patrimoniale publiée : AC1 — Maison Earle ; AC1 — Eglise de l'Assomption ; AC1 — Pont sur la Nivelle ; AC2 — Ensemble dit du Labourd. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce …",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Sites et sols pollués (SIS, anciens sites)",
          "valeur": "Aucun site recensé dans le rayon interrogé.",
          "statut": "non_constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         }
        ],
@@ -276,8 +276,8 @@
         "Recul par rapport aux voies et emprises publiques : plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain",
         "Document graphique cité par le règlement : le règlement renvoie au plan : valeurs ou périmètres à lire sur le document graphique (Article 1, Article 3, Article 5, Article UC 1, Article UC 2, Article UC 13 ; p. 10, 11, 12, 23, 24, 32)",
         "Secteur de risque ou zone humide : Indice I de la zone inondable à titre indicatif Cf. Plan Prévention du Risque Inondation PPRI approuvé par AP le 06/02/2014 : emprise exacte à lire sur le plan (64065_reglement_20230204.pdf)",
-        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
-        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
         "OAP : OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (64065_orientations_amenagement_20230204.pdf)"
        ],
        "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=-1.621082&lat=43.347876&zoom=18",
@@ -307,7 +307,7 @@
      "blocs": [
       {
        "type": "texte",
-       "markdown": "### Programme et faisabilité — plafond théorique\nCalculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (parcelle `64065000AI0002`, zone UC).\n\n| Indicateur | Valeur | Formule |\n|---|---|---|\n| Surface de plancher brute maximale | 416 m² | enveloppe de la synthèse (2 niveau(x)) |\n| Surface habitable vendable (SHAB) | 354 m² | SDP × 0,85 |\n| Logements | 5 | ⌊SHAB ÷ 62 m²⌋ |\n\n**Règles qui limitent**\n- L'emprise bâtie est plafonnée à 208 m² par la règle « Reculs : 10 m sur tout le pourtour (voie 10 m, limites 3 m minimum) » (autres plafonds : Emprise au sol 40 % (Article UC 9, p. 28) → 913 m² ; Pleine terre 35 % minimum (Article UC 13, p. 32) → 1 484 m²).\n- La hauteur est plafonnée à 7 m par « Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) » (autre plafond : Prospect sur limites séparatives « (H - 3) » avec 10 m de recul (Article UC 7, p. 27) → 13 m).\n\n**Enveloppe partielle — non pris en compte** : implantation sur limite séparative admise sous conditions (p. 27) : non modélisée, l'enveloppe peut être MINORÉE ; règle de hauteur relative à la voie (alignement opposé) : non calculée, elle peut abaisser la hauteur en front de rue.\n\n**Hypothèses**\n- Ratio SHAB / SDP (collectif) : 0,85 × — [H] borne basse prudente de la fourchette professionnelle 0,85–0,92 en collectif (cahier BILAN-2, dire d’expert) ; aucune source publique retenue ; même valeur dans le front depuis l’intégration 5 (surfaceCoefficients.ts, décision D1)\n- Surface moyenne d’un logement : 62 m² SHAB — [H] src/spaces/promoteur/shared/buildingMetrics.ts SURFACE_MOYENNE_LOGEMENT_M2 (arrondi à l’inférieur)\n\nPlafond théorique sous hypothèses, pas un projet dessiné. _Document indicatif, à valider par un professionnel._",
+       "markdown": "### Programme et faisabilité — plafond théorique\nCalcul automatique de Mimmoza à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (parcelle `64065000AI0002`, zone UC).\n\n| Indicateur | Valeur | Formule |\n|---|---|---|\n| Surface de plancher brute maximale | 416 m² | enveloppe de la synthèse (2 niveau(x)) |\n| Surface habitable vendable (SHAB) | 354 m² | SDP × 0,85 |\n| Logements | 5 | ⌊SHAB ÷ 62 m²⌋ |\n\n**Règles qui limitent**\n- L'emprise bâtie est plafonnée à 208 m² par la règle « Reculs : 10 m sur tout le pourtour (voie 10 m, limites 3 m minimum) » (autres plafonds : Emprise au sol 40 % (Article UC 9, p. 28) → 913 m² ; Pleine terre 35 % minimum (Article UC 13, p. 32) → 1 484 m²).\n- La hauteur est plafonnée à 7 m par « Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) » (autre plafond : Prospect sur limites séparatives « (H - 3) » avec 10 m de recul (Article UC 7, p. 27) → 13 m).\n\n**Enveloppe partielle — non pris en compte** : implantation sur limite séparative admise sous conditions (p. 27) : non modélisée, l'enveloppe peut être MINORÉE ; règle de hauteur relative à la voie (alignement opposé) : non calculée, elle peut abaisser la hauteur en front de rue.\n\n**Hypothèses**\n- Ratio SHAB / SDP (collectif) : 0,85 × — [H] borne basse prudente de la fourchette professionnelle 0,85–0,92 en collectif (dire d’expert) ; aucune source publique retenue\n- Surface moyenne d’un logement : 62 m² SHAB — [H] valeur par défaut du bilan Mimmoza (arrondie à l’entier inférieur)\n\n[H] = hypothèse par défaut de Mimmoza (ce n’est pas une règle officielle) : à remplacer par votre valeur.\n\nPlafond théorique sous hypothèses, pas un projet dessiné. _Document indicatif, à valider par un professionnel._",
        "resume": "Programme théorique : 416 m² de SDP, 5 logements."
       }
      ],
@@ -503,26 +503,26 @@
          "libelle": "Servitudes d'utilité publique (SUP)",
          "valeur": "3 servitude(s) publiée(s) : AC1 — Pont sur la Nivelle ; AC1 — Maison Earle ; AC1 — Eglise de l'Assomption.",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention du risque inondation (PPRI)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 23) : « En secteur inondable (repéré sur le plan de zonage par un indice « I » reporté sur l’ensemble de la zone inondable), les règles du PPRI s’imposent à cell…",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 23) : « En secteur inondable (repéré sur le plan de zonage par un indice « I » …",
          "statut": "a_verifier",
          "source": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques technologiques (PPRT)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 02/12/2026"
@@ -531,35 +531,35 @@
          "libelle": "Retrait-gonflement des argiles",
          "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Zonage sismique",
          "valeur": "Zone de sismicité 3 (3 - MODEREE).",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Potentiel radon",
          "valeur": "Potentiel radon : catégorie 1.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
-         "valeur": "Servitude patrimoniale publiée : AC1 — Pont sur la Nivelle ; AC1 — Maison Earle ; AC1 — Eglise de l'Assomption. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, covisibilité et natur…",
+         "valeur": "Servitude patrimoniale publiée : AC1 — Pont sur la Nivelle ; AC1 — Maison Earle ; AC1 — Eglise de l'Assomption. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, covisibilité …",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN) ; Mérimée (ministère de la Culture)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Sites et sols pollués (SIS, anciens sites)",
          "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
          "statut": "non_verifie",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         }
        ],
@@ -591,9 +591,9 @@
         "Recul par rapport aux voies et emprises publiques : plusieurs valeurs applicables (20 ; 5 ; 10 m) selon la situation : à trancher sur le terrain",
         "Document graphique cité par le règlement : le règlement renvoie au plan : valeurs ou périmètres à lire sur le document graphique (Article 1, Article 3, Article 5, Article UC 1, Article UC 2, Article UC 13 ; p. 10, 11, 12, 23, 24, 32)",
         "Emplacement réservé : Emplacement réservé n°1 : Elargissement de l'ancienne voie du V.F.D.M. à 12m de plate-forme jusqu'au carrefour avec te chemin rural dit cfAnsotlo ko bidea. Depuis ce carrefour jusqu'à la fin à 8m de plate_forme : emprise exacte à lire sur le plan (64065_reglement_20230204.pdf)",
-        "Plan de prévention du risque inondation (PPRI) : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 23) : « En secteur inondable (repéré sur le plan de zonage par un indice « I » reporté sur l’ensemble de la zone inondable), les règles du PPRI s’imposent à celles du P ».",
-        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
-        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention du risque inondation (PPRI) : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 23) : « En secteur inondable (repéré sur le plan de zonage par un indice « I » reporté sur l’ensemble de la zone inondable), les règles du PPRI s’imposent à celles du P ».",
+        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
         "Sites et sols pollués (SIS, anciens sites) : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
         "OAP : OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (64065_orientations_amenagement_20230204.pdf)"
        ],
@@ -624,7 +624,7 @@
      "blocs": [
       {
        "type": "texte",
-       "markdown": "### Programme et faisabilité — plafond théorique\nCalculé par le code à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (parcelle `64065000AP0350`, zone UC).\n\n| Indicateur | Valeur | Formule |\n|---|---|---|\n| Surface de plancher brute maximale | 1 190 m² | enveloppe de la synthèse (2 niveau(x)) |\n| Surface habitable vendable (SHAB) | 1 012 m² | SDP × 0,85 |\n| Logements | 16 | ⌊SHAB ÷ 62 m²⌋ |\n\n**Règles qui limitent**\n- L'emprise bâtie est plafonnée à 595 m² par la règle « Emprise au sol 40 % (Article UC 9, p. 28) » (autres plafonds : Pleine terre 35 % minimum (Article UC 13, p. 32) → 967 m² ; Reculs : 10 m sur Rue Burdin Bidea, 5 m sur Chemin d' Izotzagerria ; 3 m sur les autres limites → 623 m²).\n- La hauteur est plafonnée à 6 m par « Prospect sur limites séparatives « (H - 3) » avec 3 m de recul (Article UC 7, p. 27) » (autre plafond : Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) → 7 m).\n- Prospect « (H - 3) » : autre lecture possible — avec 4 m de retrait sur les limites, hauteur 7 m, emprise 499 m², 2 niveau(x), surface de plancher brute 998 m² ; non retenue (surface de plancher brute moindre).\n\n**Enveloppe partielle — non pris en compte** : implantation sur limite séparative admise sous conditions (p. 27) : non modélisée, l'enveloppe peut être MINORÉE ; règle de hauteur relative à la voie (alignement opposé) : non calculée, elle peut abaisser la hauteur en front de rue.\n\n**Hypothèses**\n- Ratio SHAB / SDP (collectif) : 0,85 × — [H] borne basse prudente de la fourchette professionnelle 0,85–0,92 en collectif (cahier BILAN-2, dire d’expert) ; aucune source publique retenue ; même valeur dans le front depuis l’intégration 5 (surfaceCoefficients.ts, décision D1)\n- Surface moyenne d’un logement : 62 m² SHAB — [H] src/spaces/promoteur/shared/buildingMetrics.ts SURFACE_MOYENNE_LOGEMENT_M2 (arrondi à l’inférieur)\n\nPlafond théorique sous hypothèses, pas un projet dessiné. _Document indicatif, à valider par un professionnel._",
+       "markdown": "### Programme et faisabilité — plafond théorique\nCalcul automatique de Mimmoza à partir de l’enveloppe constructible INDICATIVE de la synthèse d’urbanisme (parcelle `64065000AP0350`, zone UC).\n\n| Indicateur | Valeur | Formule |\n|---|---|---|\n| Surface de plancher brute maximale | 1 190 m² | enveloppe de la synthèse (2 niveau(x)) |\n| Surface habitable vendable (SHAB) | 1 012 m² | SDP × 0,85 |\n| Logements | 16 | ⌊SHAB ÷ 62 m²⌋ |\n\n**Règles qui limitent**\n- L'emprise bâtie est plafonnée à 595 m² par la règle « Emprise au sol 40 % (Article UC 9, p. 28) » (autres plafonds : Pleine terre 35 % minimum (Article UC 13, p. 32) → 967 m² ; Reculs : 10 m sur Rue Burdin Bidea, 5 m sur Chemin d' Izotzagerria ; 3 m sur les autres limites → 623 m²).\n- La hauteur est plafonnée à 6 m par « Prospect sur limites séparatives « (H - 3) » avec 3 m de recul (Article UC 7, p. 27) » (autre plafond : Hauteur maximale 7 m (égout ou acrotère) (Article UC 10, p. 28) → 7 m).\n- Prospect « (H - 3) » : autre lecture possible — avec 4 m de retrait sur les limites, hauteur 7 m, emprise 499 m², 2 niveau(x), surface de plancher brute 998 m² ; non retenue (surface de plancher brute moindre).\n\n**Enveloppe partielle — non pris en compte** : implantation sur limite séparative admise sous conditions (p. 27) : non modélisée, l'enveloppe peut être MINORÉE ; règle de hauteur relative à la voie (alignement opposé) : non calculée, elle peut abaisser la hauteur en front de rue.\n\n**Hypothèses**\n- Ratio SHAB / SDP (collectif) : 0,85 × — [H] borne basse prudente de la fourchette professionnelle 0,85–0,92 en collectif (dire d’expert) ; aucune source publique retenue\n- Surface moyenne d’un logement : 62 m² SHAB — [H] valeur par défaut du bilan Mimmoza (arrondie à l’entier inférieur)\n\n[H] = hypothèse par défaut de Mimmoza (ce n’est pas une règle officielle) : à remplacer par votre valeur.\n\nPlafond théorique sous hypothèses, pas un projet dessiné. _Document indicatif, à valider par un professionnel._",
        "resume": "Programme théorique : 1 190 m² de SDP, 16 logements."
       }
      ],
@@ -754,26 +754,26 @@
          "libelle": "Servitudes d'utilité publique (SUP)",
          "valeur": "3 servitude(s) publiée(s) : AC1 — Château du Vigneau ; AC1 — Cimetière juif ; AC1 — Citadelle.",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention du risque inondation (PPRI)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques technologiques (PPRT)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 09/12/2026"
@@ -782,35 +782,35 @@
          "libelle": "Retrait-gonflement des argiles",
          "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Zonage sismique",
          "valeur": "Zone de sismicité 3 (3 - MODEREE).",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Potentiel radon",
          "valeur": "Potentiel radon : catégorie 1.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
-         "valeur": "Servitude patrimoniale publiée : AC1 — Château du Vigneau ; AC1 — Cimetière juif ; AC1 — Citadelle. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, covisibilité et nature du site : …",
+         "valeur": "Servitude patrimoniale publiée : AC1 — Château du Vigneau ; AC1 — Cimetière juif ; AC1 — Citadelle. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, covisibilité et nature du site …",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Sites et sols pollués (SIS, anciens sites)",
          "valeur": "Aucun site recensé dans le rayon interrogé.",
          "statut": "non_constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         }
        ],
@@ -818,9 +818,9 @@
        "nonResolues": [
         "Règlement écrit : non lu : Règlement « 64102_reglement_20250927.pdf » non collecté (PDF absent du dossier ou non téléchargeable).",
         "Prescription : Secteur diversite sociale : emprise exacte à lire sur le plan (64102_prescription_surf_17_00_20250215.pdf)",
-        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
-        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
-        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
+        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
         "OAP : OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (64102_orientations_amenagement_18_00_01_20151216.pdf, 64102_orientations_amenagement_18_00_02_20070525.pdf, 64102_orientations_amenagement_18_00_03_20070525.pdf)"
        ],
        "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=-1.468234&lat=43.502452&zoom=18",
@@ -998,26 +998,26 @@
          "libelle": "Servitudes d'utilité publique (SUP)",
          "valeur": "2 servitude(s) publiée(s) : T1 — SUP T1 du Rhône ; PM1 — PPRNi Grand Lyon secteur Lyon Villeurbanne.",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention du risque inondation (PPRI)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 43) : « Il s’agit également des caractéristiques physiques de l’inondation (emprise de la zone inondable, hauteur, vitesse, durée de submersion, type de montée d…",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 43) : « Il s’agit également des caractéristiques physiques de l’inondation …",
          "statut": "a_verifier",
          "source": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PPRNi Grand Lyon secteur Lyon Villeurbanne — PM1_GlLynVlBn_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Servitude PM1 publiée sur la parcelle (« PPRNi Grand Lyon secteur Lyon Villeurbanne — PM1_GlLynVlBn_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire …",
          "statut": "constate",
-         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques technologiques (PPRT)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 02/12/2026"
@@ -1026,35 +1026,35 @@
          "libelle": "Retrait-gonflement des argiles",
          "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Zonage sismique",
          "valeur": "Zone de sismicité 2 (2 - FAIBLE).",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Potentiel radon",
          "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
          "statut": "non_verifie",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
          "valeur": "Aucune servitude patrimoniale publiée et aucun monument historique à moins de 500 m dans Mérimée.",
          "statut": "non_constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN) ; Mérimée (ministère de la Culture)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Sites et sols pollués (SIS, anciens sites)",
          "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
          "statut": "non_verifie",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         }
        ],
@@ -1080,8 +1080,8 @@
         "Stationnement (places par logement) : article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte",
         "Document graphique cité par le règlement : le règlement renvoie au plan : valeurs ou périmètres à lire sur le document graphique (§ 1.3 — La lutte contre les risques et les nuisances, § 1.2 — Les destinations des constructions, usages des sols et natur, § 2.1 — Implantation des constructions par rapport aux voies et aux , § 2.2 — Implantation des constructions par rapport aux limites sépar, § 2.4 — Emprise au sol des constructions, § 2.5 — Hauteur des constructions ; p. 32, 33, 34, 35, 36, 37, 45, 53, 401, 402, 403, 404, 405, 406, 407, 409, 410, 411, 412, 414, 415, 416, 419)",
         "Pièce du règlement non lue : 200046977_RLP_reglement_20_00_20261103.pdf : peut contenir des règles applicables (règlement graphique, annexes, OAP)",
-        "Plan de prévention du risque inondation (PPRI) : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 43) : « Il s’agit également des caractéristiques physiques de l’inondation (emprise de la zone inondable, hauteur, vitesse, durée de submersion, type de montée des eaux ».",
-        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention du risque inondation (PPRI) : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Rapport Géorisques à l'adresse : inondation « Risque Existant » (commune : « Risque Existant »). Le règlement lu cite un secteur inondable / PPRI (p. 43) : « Il s’agit également des caractéristiques physiques de l’inondation (emprise de la zone inondable, hauteur, vitesse, durée de submersion, type de montée des eaux ».",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
         "Potentiel radon : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
         "Sites et sols pollués (SIS, anciens sites) : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
         "Version du document : Le règlement lu mentionne « MODIFICATION N° 4 » : vérifier auprès de la mairie la version en vigueur et toute procédure en cours.",
@@ -1266,26 +1266,26 @@
          "libelle": "Servitudes d'utilité publique (SUP)",
          "valeur": "5 servitude(s) publiée(s) : AC1 — Eglise Saint-Ambroise ; AC1 — Boulangerie ; AC2 — Ensemble urbain à Paris ; AC1 — Fontaine de la Roquette ; AC1 — Maison.",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention du risque inondation (PPRI)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque non Connu » (commune : « Risque Existant »).",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Rapport Géorisques à l'adresse : inondation « Risque non Connu » (commune : « Risque Existant »).",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques technologiques (PPRT)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 02/12/2026"
@@ -1294,35 +1294,35 @@
          "libelle": "Retrait-gonflement des argiles",
          "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
          "statut": "non_verifie",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Zonage sismique",
          "valeur": "Zone de sismicité 1 (1 - TRES FAIBLE).",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Potentiel radon",
          "valeur": "Potentiel radon : catégorie 1.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
-         "valeur": "Servitude patrimoniale publiée : AC1 — Eglise Saint-Ambroise ; AC1 — Boulangerie ; AC2 — Ensemble urbain à Paris ; AC1 — Fontaine de la Roquette ; AC1 — Maison. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, …",
+         "valeur": "Servitude patrimoniale publiée : AC1 — Eglise Saint-Ambroise ; AC1 — Boulangerie ; AC2 — Ensemble urbain à Paris ; AC1 — Fontaine de la Roquette ; AC1 — Maison. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité …",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN) ; Mérimée (ministère de la Culture)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Sites et sols pollués (SIS, anciens sites)",
          "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
          "statut": "non_verifie",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         }
        ],
@@ -1348,7 +1348,7 @@
         "Retrait par rapport aux limites séparatives : plusieurs valeurs applicables (0 ; 6 ; 3 m) selon la situation : à trancher sur le terrain",
         "Pleine terre minimale : article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte",
         "Stationnement (places par logement) : article lu, mais aucune valeur chiffrée reconnue : à lire dans le texte",
-        "Document graphique cité par le règlement : le règlement renvoie au plan : valeurs ou périmètres à lire sur le document graphique (§ UG.3 — IMPLANTATION, HAUTEUR ET VOLUMÉTRIE DES, § UG.3.1.1 — Implantation des constructions par rapport aux voies*, § UG.3.1.2 — Implantation des constructions par rapport aux limites sépar, § UG.3.1.3 — Implantation des constructions en vis-à-vis sur un même terr, § UG.3.1.4 — Emprise au sol* et emprise géométrique* des constructions, § UG.3.2.1 — Limitation générale des hauteurs ; p. 16, 18, 55, 61, 62, 63, 65, 67, 68, 69, 70, 71, 72, 73, 80, 81, 94, 103, 104, …",
+        "Document graphique cité par le règlement : le règlement renvoie au plan : valeurs ou périmètres à lire sur le document graphique (§ UG.3 — IMPLANTATION, HAUTEUR ET VOLUMÉTRIE DES, § UG.3.1.1 — Implantation des constructions par rapport aux voies*, § UG.3.1.2 — Implantation des constructions par rapport aux limites sépar, § UG.3.1.3 — Implantation des constructions en vis-à-vis sur un même terr, § UG.3.1.4 — Emprise au sol* et emprise géométrique* des constructions, § UG.3.2.1 — Limitation générale des hauteurs ; p. 16, 18, 55, 61, 62, 63, 65, 67, 68, 69, 70, 71, 72, 73, 80, 81, 94, 103, 104 …",
         "OAP cité par le règlement : orientation d’aménagement et de programmation non lue : vérifier si la parcelle est dans son périmètre (§ UG.4.1.1 — Surface des espaces libres de construction*, § UG.7 — DESSERTE, STATIONNEMENT, § UG.7.2.1 — Stationnement des véhicules motorisés ; p. 16, 94, 95, 113, 114)",
         "Hauteur reportée au plan : Hauteur plafond : reporté au document graphique, valeur à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
         "Prescription : Secteur d'encadrement de l'hébergement touristique : emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
@@ -1357,9 +1357,9 @@
         "Prescription : Voie publique ou privée : emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
         "Prescription : Secteur soumis à l'article UG.1.4.1 : emprise exacte à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
         "Hauteur reportée au plan : Gabarits-enveloppes : reporté au document graphique, valeur à lire sur le plan (plan publié : 75056_reglement_graphique_0_20260616.pdf, 75056_reglement_graphique_1_20260616.pdf, 75056_reglement_graphique_2_20260616.pdf)",
-        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque non Connu » (commune : « Risque Existant »).",
-        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
-        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Rapport Géorisques à l'adresse : inondation « Risque non Connu » (commune : « Risque Existant »).",
+        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
         "Retrait-gonflement des argiles : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
         "Sites et sols pollués (SIS, anciens sites) : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
         "OAP : OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (75056_oap_1_20260616.pdf, 75056_oap_2_20260616.pdf, 75056_oap_3_20260616.pdf)"
@@ -1510,26 +1510,26 @@
          "libelle": "Servitudes d'utilité publique (SUP)",
          "valeur": "4 servitude(s) publiée(s) : PM1 — PM1_MARSEILLE_ass ; AC1 — AC1_Ecole-primaire-Michelet-Foch-II8OCC_abor ; AC1 — AC1_Hotel-Grobet-Labadie-I569N2_abor.",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention du risque inondation (PPRI)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PM1_MARSEILLE_ass — PM1_MARSEILLE_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR. Servitude PM1 publiée sur la parcelle (« PM1_MARSEILLE_ass — PM1_MARSEILLE_a…",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Servitude PM1 publiée sur la parcelle (« PM1_MARSEILLE_ass — PM1_MARSEILLE_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire …",
          "statut": "constate",
-         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) (données publiques de l’IGN) ; Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques technologiques (PPRT)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 09/12/2026"
@@ -1538,35 +1538,35 @@
          "libelle": "Retrait-gonflement des argiles",
          "valeur": "Aléa retrait-gonflement des argiles : Exposition forte.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Zonage sismique",
          "valeur": "Zone de sismicité 2 (2 - FAIBLE).",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Potentiel radon",
          "valeur": "Potentiel radon : catégorie 1.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
-         "valeur": "Servitude patrimoniale publiée : AC1 — AC1_Ecole-primaire-Michelet-Foch-II8OCC_abor ; AC1 — AC1_Hotel-Grobet-Labadie-I569N2_abor. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, cov…",
+         "valeur": "Servitude patrimoniale publiée : AC1 — AC1_Ecole-primaire-Michelet-Foch-II8OCC_abor ; AC1 — AC1_Hotel-Grobet-Labadie-I569N2_abor. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA …",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Sites et sols pollués (SIS, anciens sites)",
          "valeur": "2 site(s) recensé(s) dans le rayon interrogé (SIS / sites et sols pollués).",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         }
        ],
@@ -1576,8 +1576,8 @@
         "Prescription : Zone de bonne desserte activités et habitat : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
         "Prescription : Zonage pluvial 1 : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
         "Périmètre d'OAP : Orientation d'Aménagement et de Programmation thématique : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
-        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
-        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
         "Procédure ou version du document : Liste officielle des versions non lue (Géoportail de l’urbanisme non interrogé ou sans réponse) : procédures en cours non vérifiées.",
         "OAP : OAP « Orientation d'Aménagement et de Programmation thématique — OAP CUT » : contenu non retrouvé, orientations à lire dans la pièce OAP"
        ],
@@ -1727,26 +1727,26 @@
          "libelle": "Servitudes d'utilité publique (SUP)",
          "valeur": "3 servitude(s) publiée(s) : AC1 — Croix de chemin ; AC1 — Eglise Saint-Sulpice-de-Bourges ; AC1 — Château de la Dauge.",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention du risque inondation (PPRI)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques technologiques (PPRT)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 02/12/2026"
@@ -1755,44 +1755,44 @@
          "libelle": "Retrait-gonflement des argiles",
          "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
          "statut": "non_verifie",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Zonage sismique",
          "valeur": "Zone de sismicité 2 (2 - FAIBLE).",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Potentiel radon",
          "valeur": "Potentiel radon : catégorie 3.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
-         "valeur": "Servitude patrimoniale publiée : AC1 — Croix de chemin ; AC1 — Eglise Saint-Sulpice-de-Bourges ; AC1 — Château de la Dauge. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA, covisibil…",
+         "valeur": "Servitude patrimoniale publiée : AC1 — Croix de chemin ; AC1 — Eglise Saint-Sulpice-de-Bourges ; AC1 — Château de la Dauge. Abords de monument historique : accord de l’architecte des Bâtiments de France (son avis s’impose) requis dans un périmètre délimité des abords (PDA) ou, sans PDA, à moins de 500 m ET en covisibilité avec le monument ; hors covisibilité, pas d’avis à ce titre. PDA …",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN) ; Mérimée (ministère de la Culture)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Sites et sols pollués (SIS, anciens sites)",
          "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
          "statut": "non_verifie",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         }
        ],
        "enveloppe": null,
        "nonResolues": [
         "Règlement local : commune au Règlement national d'urbanisme : aucune règle locale chiffrée ; constructibilité limitée aux parties actuellement urbanisées (principe), appréciée au cas par cas",
-        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
-        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
-        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
+        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
         "Retrait-gonflement des argiles : non vérifié : Donnée non renvoyée par Géorisques pour ce point.",
         "Sites et sols pollués (SIS, anciens sites) : non vérifié : Donnée non renvoyée par Géorisques pour ce point."
        ],
@@ -1942,26 +1942,26 @@
          "libelle": "Servitudes d'utilité publique (SUP)",
          "valeur": "1 servitude(s) publiée(s) : PM1 — PM1_RGA-Riguepeu_ass.",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention du risque inondation (PPRI)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Inconnu » (commune : « Risque Existant »).",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Rapport Géorisques à l'adresse : inondation « Risque Inconnu » (commune : « Risque Existant »).",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR ; Géorisques (rapport de risques à l'adresse)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PM1_RGA-Riguepeu_ass — PM1_RGA-Riguepeu_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Servitude PM1 publiée sur la parcelle (« PM1_RGA-Riguepeu_ass — PM1_RGA-Riguepeu_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire …",
          "statut": "constate",
-         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques technologiques (PPRT)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 02/12/2026"
@@ -1970,43 +1970,43 @@
          "libelle": "Retrait-gonflement des argiles",
          "valeur": "Aléa retrait-gonflement des argiles : Exposition forte.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Zonage sismique",
          "valeur": "Zone de sismicité 1 (1 - TRES FAIBLE).",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Potentiel radon",
          "valeur": "Potentiel radon : catégorie 1.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
          "valeur": "Aucune servitude patrimoniale publiée et aucun monument historique à moins de 500 m dans Mérimée.",
          "statut": "non_constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN ; Mérimée (ministère de la Culture)",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN) ; Mérimée (ministère de la Culture)",
          "date": "consulté le 02/12/2026"
         },
         {
          "libelle": "Sites et sols pollués (SIS, anciens sites)",
          "valeur": "Donnée non renvoyée par Géorisques pour ce point.",
          "statut": "non_verifie",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 02/12/2026"
         }
        ],
        "enveloppe": null,
        "nonResolues": [
         "Règlement local : carte communale : elle délimite les secteurs constructibles mais n'a pas de règlement ; les règles du RNU s'appliquent",
-        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Rapport Géorisques à l'adresse : inondation « Risque Inconnu » (commune : « Risque Existant »).",
-        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Rapport Géorisques à l'adresse : inondation « Risque Inconnu » (commune : « Risque Existant »).",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
         "Sites et sols pollués (SIS, anciens sites) : non vérifié : Donnée non renvoyée par Géorisques pour ce point."
        ],
        "lienCarte": "https://www.geoportail-urbanisme.gouv.fr/map/#tile=1&lon=0.330800&lat=43.660200&zoom=18",
@@ -2155,26 +2155,26 @@
          "libelle": "Servitudes d'utilité publique (SUP)",
          "valeur": "1 servitude(s) publiée(s) : PM1 — PM1_Inondation_Val_de_Tours_Val_de_Luynes_ass.",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention du risque inondation (PPRI)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PM1_Inondation_Val_de_Tours_Val_de_Luynes_ass — PM1_Inondation_Val_de_Tours_Val_de_Luynes_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Servitude PM1 publiée sur la parcelle (« PM1_Inondation_Val_de_Tours_Val_de_Luynes_ass — PM1_Inondation_Val_de_Tours_Val_de_Luynes_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite …",
          "statut": "constate",
-         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques technologiques (PPRT)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 09/12/2026"
@@ -2183,43 +2183,43 @@
          "libelle": "Retrait-gonflement des argiles",
          "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Zonage sismique",
          "valeur": "Zone de sismicité 2 (2 - FAIBLE).",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Potentiel radon",
          "valeur": "Potentiel radon : catégorie 1.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
          "valeur": "Servitudes ou Mérimée non interrogés : périmètre ABF non vérifié.",
          "statut": "non_verifie",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Sites et sols pollués (SIS, anciens sites)",
          "valeur": "1 site(s) recensé(s) dans le rayon interrogé (SIS / sites et sols pollués).",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         }
        ],
        "enveloppe": null,
        "nonResolues": [
         "Règlement écrit : non lu : Règlement « 37233_reglement_20221212.pdf » non collecté (PDF absent du dossier ou non téléchargeable).",
-        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
-        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention des risques naturels (PPRN, hors inondation) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
         "Abords de monuments historiques, sites, SPR (avis de l’ABF) : non vérifié : Servitudes ou Mérimée non interrogés : périmètre ABF non vérifié.",
         "Procédure ou version du document : Liste officielle des versions non lue (Géoportail de l’urbanisme non interrogé ou sans réponse) : procédures en cours non vérifiées.",
         "OAP : OAP : aucun périmètre publié sur la parcelle ; pièce(s) OAP du document à vérifier (37233_orientations_amenagement_20181119.pdf)"
@@ -2370,26 +2370,26 @@
          "libelle": "Servitudes d'utilité publique (SUP)",
          "valeur": "1 servitude(s) publiée(s) : PM1 — PM1_PPRn_CASTELNAU_LE_LEZ_ass.",
          "statut": "constate",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention du risque inondation (PPRI)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques naturels (PPRN, hors inondation)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte) Servitude PM1 publiée sur la parcelle (« PM1_PPRn_CASTELNAU_LE_LEZ_ass — PM1_PPRn_CASTELNAU_LE_LEZ_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire sur la carte réglementaire du PPR.",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie. Servitude PM1 publiée sur la parcelle (« PM1_PPRn_CASTELNAU_LE_LEZ_ass — PM1_PPRn_CASTELNAU_LE_LEZ_ass — Enveloppe des zonages réglementaires ») : la couleur de zone (rouge, bleue…) n’est pas écrite dans l’assiette : à lire …",
          "statut": "constate",
-         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géorisques — BD GASPAR ; Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Plan de prévention des risques technologiques (PPRT)",
-         "valeur": "Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+         "valeur": "Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
          "statut": "non_verifie",
          "source": "Géorisques — BD GASPAR",
          "date": "consulté le 09/12/2026"
@@ -2398,35 +2398,35 @@
          "libelle": "Retrait-gonflement des argiles",
          "valeur": "Aléa retrait-gonflement des argiles : Exposition moyenne.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Zonage sismique",
          "valeur": "Zone de sismicité 2 (2 - FAIBLE).",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Potentiel radon",
          "valeur": "Potentiel radon : catégorie 2.",
          "statut": "constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Abords de monuments historiques, sites, SPR (avis de l’ABF)",
          "valeur": "Servitudes ou Mérimée non interrogés : périmètre ABF non vérifié.",
          "statut": "non_verifie",
-         "source": "Géoportail de l'urbanisme (SUP) via API Carto IGN",
+         "source": "Géoportail de l'urbanisme (SUP) (données publiques de l’IGN)",
          "date": "consulté le 09/12/2026"
         },
         {
          "libelle": "Sites et sols pollués (SIS, anciens sites)",
          "valeur": "Aucun site recensé dans le rayon interrogé.",
          "statut": "non_constate",
-         "source": "Géorisques (API publique)",
+         "source": "Géorisques (georisques.gouv.fr)",
          "date": "consulté le 09/12/2026"
         }
        ],
@@ -2442,8 +2442,8 @@
         "Prescription : secteur S2 : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
         "Prescription : Espace perméable : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
         "Prescription : Emprise bâtie : emprise exacte à lire sur le plan (règlement graphique (plan de zonage) du document)",
-        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
-        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention non collectés (GASPAR v1 pprn / pprt / pprm absents de la collecte)",
+        "Plan de prévention du risque inondation (PPRI) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
+        "Plan de prévention des risques technologiques (PPRT) : non vérifié : Plans de prévention des risques non consultés par Mimmoza pour cette parcelle (base nationale GASPAR de Géorisques) : à vérifier sur georisques.gouv.fr ou en mairie.",
         "Abords de monuments historiques, sites, SPR (avis de l’ABF) : non vérifié : Servitudes ou Mérimée non interrogés : périmètre ABF non vérifié.",
         "Procédure ou version du document : Liste officielle des versions non lue (Géoportail de l’urbanisme non interrogé ou sans réponse) : procédures en cours non vérifiées."
        ],
@@ -2471,5 +2471,6 @@
     }
    ]
   }
- }
+ },
+ "textes_clients": "TEXTES-CLIENT-1 (12/12/2026) : libellés refigés avec le code de la branche textes-client-1, interrupteurs éteints — aucun chiffre, aucun statut, aucun débit changé (À VALIDER PAR ALBÉ)"
 }

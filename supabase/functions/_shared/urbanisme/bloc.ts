@@ -4,9 +4,12 @@
 import { lienPublicAdmis, type BlocContraintesReglementaires, type LigneContrainte, type StatutContrainte } from '../conversation/blocs.ts';
 import { valeurLisible, type SyntheseUrbanisme } from './synthese.ts';
 import type { RegleExtraite } from './regles.ts';
+import { couper, vocabulaireClient } from '../texte/client.ts';
 
 const STATUT_REGLE: Record<RegleExtraite['statut'], StatutContrainte> = { extraite: 'lue', a_verifier: 'a_verifier', ambigue: 'ambigue', non_reglementee: 'non_reglementee' };
-const court = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+// TEXTES-CLIENT-1 : coupe à la fin d'un mot (avant : au milieu d'un mot).
+// et tournures internes (collecte, Studio, API) dites en français simple — affichage seulement, la synthèse n'est pas modifiée.
+const court = (s: string, n: number) => couper(vocabulaireClient(s), n);
 const lien = (u: string | null | undefined) => (u && lienPublicAdmis(u) ? u : null);
 const dateFr = (iso: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : null);
 
