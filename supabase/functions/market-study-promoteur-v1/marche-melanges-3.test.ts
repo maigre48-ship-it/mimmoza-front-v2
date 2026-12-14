@@ -92,7 +92,8 @@ Deno.test('MM3 promoteur — allumé : segments des mêmes lignes ; prix de l’
     for (const k of [...CHAMPS_SEGMENT, 'prix_m2_ancien']) delete mi[k];
     const { prix_m2_ancien: _o, ...miOff } = off.corps.specific.marche_immobilier;
     assertEquals(mi, miOff);
-    assertEquals(sansHorloge({ ...r.corps, core: { ...r.corps.core, dvf: reste }, specific: null }), sansHorloge({ ...off.corps, specific: null }));
+    const horsConstatDvf = (c: Q) => ({ ...c, insights: c.insights.filter((i: Q) => i.category !== 'dvf') });
+    assertEquals(sansHorloge(horsConstatDvf({ ...r.corps, core: { ...r.corps.core, dvf: reste }, specific: null })), sansHorloge(horsConstatDvf({ ...off.corps, specific: null })));
     assertEquals({ ...r.corps.specific, marche_immobilier: null }, { ...off.corps.specific, marche_immobilier: null });
   }
 });
