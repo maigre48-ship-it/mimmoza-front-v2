@@ -1,5 +1,17 @@
 // supabase/functions/dvf-comparables-v1/handler.ts
 // MARCHE-1 : logique de la fonction, SANS `serve` (importable par les tests sous Node / Deno). Point d'entrée : index.ts.
+// VERSION 2.4.0 — DVF-COMPARABLES-2 (14/12/2026)
+//   - geo-dvf (comparables au rayon) s'arrête à sa dernière publication (31/12/2025 le 14/12/2026) alors que la base
+//     Mimmoza (vue `dvf`) va jusqu'au 30/06/2026. La sortie a désormais DEUX blocs distincts, chacun sa source et sa période :
+//       · `ventes_geolocalisees` : « ventes géolocalisées jusqu'au JJ/MM/AAAA » = date de la DERNIÈRE vente du fichier lu ;
+//       · `ventes_recentes_commune` : ventes de la commune lues dans la base, STRICTEMENT postérieures à cette date (aucun
+//         doublon), par type (appartement / maison) et segment demandé (type_projet / type_local) — ventesRecentesCommune.ts ;
+//       · `evolution_un_an` : la plus récente FIABLE (base : 1er semestre 2026 vs 1er semestre 2025 ; geo-dvf si celle de
+//         la base est indicative ou non calculée), période et source dites.
+//   - `summary` / `etude.synthese` : « Données DVF jusqu'au … (publication décalée …) » → « Ventes géolocalisées (geo-dvf,
+//     comparables au rayon) jusqu'au … (dernière vente du fichier) » + phrase du bloc commune + évolution la plus récente.
+//   - `stats`, `comps`, `etude` (hors synthèse) et la clé de cache de l'étude : INCHANGÉS. Bloc commune en cache 1 jour
+//     (clé « dvfr1:… »). Base injoignable ou non configurée : bloc « indisponible » qui le dit, jamais bloquant.
 // VERSION 2.3.0 — MARCHE-TYPE-1 (12/12/2026)
 //   - Entrée facultative `type_projet` ('collectif' | 'individuel') : passée au moteur (typeProjet) → type de référence =
 //     type du projet (stats / comps historiques et élargissement visé), SANS filtre dur (l'autre type reste dans
@@ -49,6 +61,11 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { construireEtudeMarche, type EtudeMarcheDvf } from "../_shared/marche/etudeMarche.ts";
 // NEUF-CARREZ-1 : lecture geo-dvf communale partagée (déplacée d'ici, comportement inchangé).
 import { DVF_CSV_BASE, lireLignesGeoDvfCommune } from "../_shared/dvf/lectureCommuneGeoDvf.ts";
+// DVF-COMPARABLES-2 : ventes plus récentes de la commune (base Mimmoza), bloc distinct du rayon géolocalisé.
+import {
+  type ClientBaseDvf, COLONNES_BASE, evolutionGeo, evolutionLaPlusRecente, lireVentesRecentesCommune, NATURES_LUES,
+  syntheseDeuxBlocs, TYPES_LOCAL_LUS, type VentesRecentesCommune,
+} from "./ventesRecentesCommune.ts";
 
 /** MARCHE-1 : `fetch` injectable (tests hors réseau). Production : fetch global. */
 let fetchHttp: typeof fetch = (...a) => fetch(...a);
@@ -250,7 +267,7 @@ async function getFromCache(key: string): Promise<any | null> {
     return null;
   }
 }
-async function saveToCache(key: string, payload: any): Promise<void> {
+async function saveToCache(key: string, payload: any, ttlSeconds = CACHE_TTL_SECONDS): Promise<void> {
   if (!supabase) return;
   try {
     const { error } = await supabase.from("api_cache").upsert(
@@ -261,8 +278,8 @@ async function saveToCache(key: string, payload: any): Promise<void> {
         response: payload,
         status: 200,
         fetched_at: new Date().toISOString(),
-        ttl_seconds: CACHE_TTL_SECONDS,
-        expires_at: new Date(Date.now() + CACHE_TTL_SECONDS * 1000).toISOString(),
+        ttl_seconds: ttlSeconds,
+        expires_at: new Date(Date.now() + ttlSeconds * 1000).toISOString(),
       },
       // L'index unique de la table est api_cache_provider_key_uq (provider,
       // cache_key). Viser `cache_key` seul produirait un 42P10 : « no unique or
@@ -273,6 +290,41 @@ async function saveToCache(key: string, payload: any): Promise<void> {
   } catch (e) {
     console.error("[dvf] écriture du cache : exception", e);
   }
+}
+
+// ── DVF-COMPARABLES-2 : base Mimmoza (vue `dvf`, table `dvf_fraicheur`), lecture seule ──────────────────────────
+/** Bloc « ventes récentes » en cache 1 jour (la base change au plus une fois par semestre). */
+const CACHE_TTL_BASE_SECONDS = 24 * 3600;
+let clientBaseTests: ClientBaseDvf | null | undefined;
+/** Tests : client de base fictif (null = base absente ; undefined = client réel). */
+export function definirClientBasePourTests(c: ClientBaseDvf | null | undefined): void {
+  clientBaseTests = c;
+}
+function clientBase(): ClientBaseDvf | null {
+  if (clientBaseTests !== undefined) return clientBaseTests;
+  if (!supabase) return null;
+  const sb = supabase;
+  return {
+    async fraicheur() {
+      const { data, error } = await sb.from("dvf_fraicheur").select("date_min,date_max").eq("source", "dvf")
+        .abortSignal(AbortSignal.timeout(5000)).maybeSingle();
+      if (error) throw new Error(`dvf_fraicheur : ${error.message}`);
+      return data ? { du: (data as any).date_min ?? null, au: (data as any).date_max ?? null } : null;
+    },
+    async page(q) {
+      // Ordre sur TOUTES les colonnes lues : pagination stable (deux lignes à égalité sont identiques pour le calcul).
+      const { data, error } = await sb.from("dvf").select(COLONNES_BASE)
+        .eq("code_departement", q.departement).eq("code_commune", q.commune)
+        .gte("date_mutation", q.du).lte("date_mutation", q.au)
+        .in("nature_mutation", [...NATURES_LUES]).in("type_local", [...TYPES_LOCAL_LUS])
+        .order("date_mutation").order("valeur_fonciere").order("nature_mutation").order("type_local")
+        .order("surface_reelle_bati").order("nombre_pieces_principales").order("code_postal").order("commune")
+        .range(q.offset, q.offset + q.limite - 1)
+        .abortSignal(AbortSignal.timeout(9000));
+      if (error) throw new Error(`vue dvf : ${error.message}`);
+      return (data ?? []) as any[];
+    },
+  };
 }
 
 // ── Lecture DVF live (CSV geo-dvf par commune) ──────────────────────────────────
@@ -430,9 +482,14 @@ export async function getDvfComparables(input: {
     };
   }
 
+  // 3 bis. DVF-COMPARABLES-2 : deux blocs distincts — rayon géolocalisé (geo-dvf, jusqu'à sa dernière vente) et ventes
+  // plus récentes de la commune (base Mimmoza, strictement après cette date). Jamais fusionnés.
+  const deuxBlocs = etude ? await blocsDvf(etude, communeCode, type_local, type_projet) : null;
+  if (deuxBlocs) etude = deuxBlocs.etude;
+
   // 4. Aucune transaction → statut explicite.
   if (etude && etude.transactions > 0) {
-    return { status: "ok" as DvfStatus, summary: etude.synthese, stats, comps, params, etude };
+    return { status: "ok" as DvfStatus, summary: etude.synthese, stats, comps, params, etude, ...(deuxBlocs?.sortie ?? {}) };
   }
   if (stats.transactions_count === 0) {
     return {
@@ -441,7 +498,7 @@ export async function getDvfComparables(input: {
         `Aucune transaction DVF dans un rayon de ${radius_km} km sur les ${horizon_months} ` +
         `derniers mois${type_local ? ` (type : ${type_local})` : ""}. ` +
         "Le périmètre a déjà été élargi (rayon, période, puis commune entière sur 60 mois) sans trouver de vente exploitable.",
-      stats, comps: [], params, ...(etude ? { etude } : {}),
+      stats, comps: [], params, ...(etude ? { etude } : {}), ...(deuxBlocs?.sortie ?? {}),
     };
   }
 
@@ -453,6 +510,45 @@ export async function getDvfComparables(input: {
     `(Q1 ${formatEur(stats.price_q1_eur_m2)} – Q3 ${formatEur(stats.price_q3_eur_m2)}).`;
 
   return { status: "ok" as DvfStatus, summary, stats, comps, params };
+}
+
+/**
+ * DVF-COMPARABLES-2 : bloc « ventes géolocalisées jusqu'au … », bloc « ventes plus récentes de la commune » (base),
+ * évolution sur un an la plus récente, et synthèse réécrite (copie de l'étude ; l'étude en cache n'est pas modifiée).
+ */
+async function blocsDvf(etude: EtudeMarcheDvf, communeCode: string, typeLocal: DvfTypeLocal, typeProjet: DvfTypeProjet): Promise<{
+  etude: EtudeMarcheDvf;
+  sortie: { ventes_geolocalisees: Record<string, unknown>; ventes_recentes_commune: VentesRecentesCommune; evolution_un_an: unknown };
+}> {
+  const geoJusquau = etude.sources?.[0]?.donneesJusquau ?? null;
+  const codeInsee = etude.perimetre?.commune?.insee ?? communeCode;
+  const typeDemande = typeLocal === "Appartement" || typeLocal === "Maison" ? typeLocal
+    : typeProjet === "collectif" ? "Appartement" : typeProjet === "individuel" ? "Maison" : null;
+  const choix = typeLocal === "Appartement" || typeLocal === "Maison" ? "filtre" as const : typeDemande ? "type_projet" as const : null;
+  const cleBase = `dvfr1:${codeInsee}:${geoJusquau ?? "aucune"}:${typeDemande ?? "all"}:${choix ?? "-"}:${etude.reference?.type ?? "-"}`;
+  let bloc = (await getFromCache(cleBase)) as VentesRecentesCommune | null;
+  if (!bloc?.version) {
+    bloc = await lireVentesRecentesCommune(clientBase(), {
+      codeInsee, nomCommune: etude.perimetre?.commune?.nom ?? null, apres: geoJusquau, typeDemande, choix,
+      typeReference: etude.reference?.type ?? null,
+    });
+    if (bloc.statut !== "indisponible" && bloc.statut !== "partiel") await saveToCache(cleBase, bloc, CACHE_TTL_BASE_SECONDS);
+  }
+  const evoGeo = evolutionGeo(etude.evolution, `périmètre géolocalisé retenu (${etude.perimetre?.libelle ?? "rayon"})`);
+  const evolution = evolutionLaPlusRecente(evoGeo, bloc.evolution);
+  const synthese = syntheseDeuxBlocs(etude.synthese, { geoJusquau, evolutionGeo: evoGeo, bloc, evolutionRetenue: evolution });
+  const fr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+  return {
+    etude: { ...etude, synthese },
+    sortie: {
+      ventes_geolocalisees: {
+        source: SOURCE_DVF([]).nom, jusquau: geoJusquau, perimetre: etude.perimetre?.libelle ?? null,
+        libelle: geoJusquau ? `Ventes géolocalisées (geo-dvf) jusqu’au ${fr(geoJusquau)} (dernière vente du fichier lu)` : "Aucune vente géolocalisée lue",
+      },
+      ventes_recentes_commune: bloc,
+      evolution_un_an: evolution,
+    },
+  };
 }
 
 // ── Handler ─────────────────────────────────────────────────────────────────────
