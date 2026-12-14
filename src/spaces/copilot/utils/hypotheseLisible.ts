@@ -23,7 +23,10 @@ export function hypotheseEnToutesLettres(texte: string): string {
   s = s.replace(new RegExp(`(hypoth[eè]ses?) marqu[ée]es? ${H}`, 'gi'), '$1 par défaut');
   // « (hypothèse [H]) », « hypothèses par défaut [H] », « comme hypothèse [H] » : le mot y est déjà.
   s = s.replace(new RegExp(`(hypoth[eè]ses?(?: par défaut)?)\\s*${H}`, 'gi'), '$1');
-  // « ([H]) » → « (hypothèse) » ; « ([H] défaut de la page Bilan) » → « (hypothèse : défaut de la page Bilan) ».
+  // FONCIER-RENVOIS-1 : réponses enregistrées avant le 14/12 — « défaut de la page Bilan » → « défaut du moteur de bilan ».
+  s = s.replace(/défaut de la page Bilan(?: promoteur)?/g, 'défaut du moteur de bilan');
+  s = s.replace(/modifiable dans la page Bilan promoteur/g, 'donnez votre marge cible dans le chat pour la changer');
+  // « ([H]) » → « (hypothèse) » ; « ([H] défaut du moteur de bilan) » → « (hypothèse : défaut du moteur de bilan) ».
   s = s.replace(new RegExp(`\\(\\s*${H}\\s*\\)`, 'g'), '(hypothèse)');
   s = s.replace(new RegExp(`\\(\\s*${H}\\s+`, 'g'), '(hypothèse : ');
   // En tête de ligne ou d'élément de liste, devant un intitulé court suivi de « : » :

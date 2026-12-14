@@ -614,7 +614,7 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
   let marge: number | null = null;
   if (margeM !== null) {
     if (declaree(margeM, 'marge_cible_pct')) { marge = margeM; declarer('marge_cible_pct', margeM, false); }
-    else ecarter('marge_cible_pct', margeM, 'non écrite par l’utilisateur : marge cible par défaut de la page Bilan');
+    else ecarter('marge_cible_pct', margeM, 'non écrite par l’utilisateur : marge cible par défaut du moteur de bilan');
   }
 
   if (surface === null) {

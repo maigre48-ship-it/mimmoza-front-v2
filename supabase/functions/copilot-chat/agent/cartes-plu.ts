@@ -23,17 +23,17 @@
 export function textesRepliZonageSeul(lectureAutomatiqueTentee: boolean): { note_repli: string; consignes: string } {
   return {
     note_repli:
-      "Aucun règlement de PLU n'a été importé sur la page Foncier" +
+      "Aucun règlement de PLU n'est disponible dans Mimmoza pour cette parcelle" +
       (lectureAutomatiqueTentee ? " et le règlement écrit n'a pas pu être lu automatiquement au Géoportail de l'urbanisme" : '') +
       " : ces éléments se limitent au zonage opposable (code de zone, type U/AU/A/N). " +
       "Les règles chiffrées — hauteur maximale, emprise au sol, retraits, stationnement, OAP — ne " +
       "sont pas disponibles ici. Pour les obtenir : joindre le PDF du règlement au chat " +
-      "(lecture ciblée de la zone, jusqu'à 50 Mo) ou l'importer sur la page Foncier de Mimmoza.",
+      "(lecture ciblée de la zone, jusqu'à 50 Mo).",
     consignes:
       "Ce résultat se limite au ZONAGE OPPOSABLE. Les règles CHIFFRÉES — hauteur maximale, emprise au sol, retraits, " +
       "stationnement, OAP — ne sont PAS disponibles ici : ne les invente sous aucun prétexte. Dis à l'utilisateur que pour " +
-      "les obtenir il peut joindre le PDF du règlement au chat (lecture ciblée de sa zone, jusqu'à 50 Mo) " +
-      "ou l'importer sur la page Foncier de Mimmoza." +
+      "les obtenir il peut joindre le PDF du règlement au chat (lecture ciblée de sa zone, jusqu'à 50 Mo) ; " +
+      "ne le renvoie vers aucune autre page de Mimmoza : tout se fait dans le chat." +
       (lectureAutomatiqueTentee ? " Le motif de l'échec de la lecture automatique est dans lecture_reglement_gpu." : ''),
   };
 }

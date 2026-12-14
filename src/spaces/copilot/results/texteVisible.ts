@@ -41,6 +41,18 @@ const VERBES_INTERDITS = [
 const DEBUT_INTERDICTION = new RegExp(
   `^(?:ne\\s+|n['’]\\s*)(?:(?:le|la|les|l['’]|en|y|lui|leur)\\s*)?(?:${VERBES_INTERDITS.join('|')})(?![\\p{L}])`, 'iu');
 
+/**
+ * FONCIER-RENVOIS-1 (14/12/2026) — « tout se fait dans le chat ». Les anciens textes du serveur, enregistrés dans les
+ * conversations passées, renvoyaient vers la page Foncier : ils sont reformulés comme le serveur les écrit désormais
+ * (supabase/functions/copilot-chat/agent/cartes-plu.ts et index.ts). Seules ces tournures connues sont touchées.
+ */
+export function sansRenvoiPageFoncier(t: string): string {
+  return t
+    .replace(/Aucun règlement de PLU n['’]a été importé sur la page Foncier/g, "Aucun règlement de PLU n'est disponible dans Mimmoza pour cette parcelle")
+    .replace(/le règlement n['’]a pas été importé sur la page Foncier de Mimmoza/g, "aucun règlement de PLU n'est disponible dans Mimmoza pour cette parcelle")
+    .replace(/\s+ou l['’]importer sur la page Foncier(?: de Mimmoza)?(?= pour les obtenir|[.;,]|$)/g, '');
+}
+
 /** Une proposition (phrase ou fin de phrase) est une consigne destinée au modèle. */
 function estConsigne(proposition: string): boolean {
   const p = proposition.trim().replace(/^[«"“(\s⚠️-]+/u, '');
@@ -61,7 +73,7 @@ function phrases(t: string): string[] {
  */
 export function texteVisible(valeur: unknown): string | null {
   if (typeof valeur !== 'string') return null;
-  const brut = valeur.replace(/\s+/g, ' ').trim();
+  const brut = sansRenvoiPageFoncier(valeur.replace(/\s+/g, ' ').trim());
   if (!brut) return null;
   // « (COPILOT_FN_GPU non défini) », « (voir lecture_reglement_gpu) » : détail interne.
   const sansParentheses = brut.replace(/\s*\(([^()]*)\)/g, (tout, dedans: string) => NOM_TECHNIQUE.test(dedans) ? '' : tout);

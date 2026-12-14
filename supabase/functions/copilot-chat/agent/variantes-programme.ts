@@ -202,7 +202,7 @@ export function calculerTroisProgrammes(e: EntreeTroisProgrammes): ResultatTrois
   contraintes.push('Risques, servitudes, ABF, OAP : non vérifiés par cet outil — les reprendre des outils de risques et d’urbanisme.');
   contraintes.push('Qualité architecturale (orientation, vues, façades, insertion) : non mesurée par le code ; les indicateurs donnés (espaces libres, taille des logements) en sont des approximations, à apprécier sur l’implantation 3D.');
   hypotheses.push(`${SOURCE_UTILISATION}.`, `${SOURCE_SURFACES_TYPOLOGIES}.`, `${SOURCE_SURFACE_PLACE}.`,
-    `Ratio SHAB/SDP ${String(DEFAUTS_PROGRAMME.ratioShabSdp.valeur).replace('.', ',')} (décision D1) ; commercialisation ${DEFAUTS.commercialisationPctCa.valeur} % du CA (décision D2) ; marge cible ${fr(margeCible, 1)} % du CA${fini(e.marge_cible_pct) ? ' (donnée)' : ' ([H] défaut de la page Bilan)'}.`,
+    `Ratio SHAB/SDP ${String(DEFAUTS_PROGRAMME.ratioShabSdp.valeur).replace('.', ',')} (décision D1) ; commercialisation ${DEFAUTS.commercialisationPctCa.valeur} % du CA (décision D2) ; marge cible ${fr(margeCible, 1)} % du CA${fini(e.marge_cible_pct) ? ' (donnée)' : ' ([H] défaut du moteur de bilan)'}.`,
     'Emprise d’une variante = SDP ÷ niveaux (même gabarit pour les trois) ; hauteur indicative = niveaux × hauteur d’étage.');
 
   const ptMin = cap.emprise.pleine_terre_min_m2;

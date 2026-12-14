@@ -19,7 +19,7 @@ test('défaut du 10/11 : la consigne « ne les invente sous aucun prétexte. Dis
   const visible = texteVisible(NOTE_REPLI_AVANT_C3)!;
   assert.equal(/invente|prétexte|utilisateur|Dis |lecture_reglement_gpu/.test(visible), false, visible);
   assert.equal(visible,
-    "Aucun règlement de PLU n'a été importé sur la page Foncier et le règlement écrit n'a pas pu être lu automatiquement au Géoportail de l'urbanisme" +
+    "Aucun règlement de PLU n'est disponible dans Mimmoza pour cette parcelle et le règlement écrit n'a pas pu être lu automatiquement au Géoportail de l'urbanisme" +
     " : ces éléments se limitent au ZONAGE OPPOSABLE (code de zone, type U/AU/A/N). " +
     "Les règles CHIFFRÉES — hauteur maximale, emprise au sol, retraits, stationnement, OAP — ne sont PAS disponibles ici.");
 });
@@ -40,7 +40,7 @@ test('messages d’outil du serveur : le constat reste, la consigne part', () =>
       "localisation trop imprécise, ou commune au RNU). " +
       "Invite l'utilisateur à uploader le PDF du PLU. N'invente aucune règle d'urbanisme ni aucune OAP, " +
       "et ne conclus SURTOUT PAS que le terrain est constructible ou non.",
-     "Aucune donnée PLU disponible : le règlement n'a pas été importé sur la page Foncier de Mimmoza, " +
+     "Aucune donnée PLU disponible : aucun règlement de PLU n'est disponible dans Mimmoza pour cette parcelle, " +
       "et le Géoportail de l'urbanisme ne renvoie aucun zonage sur ce point (commune non numérisée, " +
       "localisation trop imprécise, ou commune au RNU)."],
     ["Le service Zonage ABC n'est pas encore branché (COPILOT_FN_ZONAGE non défini). Signale-le sans inventer de zone.",

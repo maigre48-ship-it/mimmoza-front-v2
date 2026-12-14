@@ -1,21 +1,21 @@
 {
- "origine": "mep-26-essai a2f7023f, sorties-eteintes.ts ; décision n° 51 (14/12) : 5 sorties refigées avec les textes clients de textes-client-1 (m03_lyon_fiche, m03_ascain_fiche, m03_ascain_sans_fiche, m13_m03_avec_mixite, m13_m03_sans_mixite) — libellés seulement",
+ "origine": "mep-26-essai a2f7023f, sorties-eteintes.ts ; décision n° 51 (14/12) : 5 sorties refigées avec les textes clients de textes-client-1 (m03_lyon_fiche, m03_ascain_fiche, m03_ascain_sans_fiche, m13_m03_avec_mixite, m13_m03_sans_mixite) — libellés seulement ; FONCIER-RENVOIS-1 (14/12, À VALIDER PAR ALBÉ) : 6 sorties refigées (variantes_essai_ascain, variantes_synthese_avec_mixite, variantes_prix_bailleur_ecrit, variantes_essais_reels_allumes, m13_m03_avec_mixite, m13_m03_sans_mixite) — libellés seulement : « défaut de la page Bilan » → « défaut du moteur de bilan », « modifiable dans la page Bilan promoteur » → « donnez votre marge cible dans le chat pour la changer »",
  "empreintes": {
   "variantes_essai_ascain": {
-   "sha256": "ddfefa06169378bc97e7006e3ddca8d854e2ade95c84a85c4a381a2f92a1f382",
-   "octets": 26462
+   "sha256": "7078d1e4c7c0f7f930f0bb218fb7117b3c87356530850acdf287ac17bf3a2d15",
+   "octets": 26470
   },
   "variantes_synthese_avec_mixite": {
-   "sha256": "ddfefa06169378bc97e7006e3ddca8d854e2ade95c84a85c4a381a2f92a1f382",
-   "octets": 26462
+   "sha256": "7078d1e4c7c0f7f930f0bb218fb7117b3c87356530850acdf287ac17bf3a2d15",
+   "octets": 26470
   },
   "variantes_prix_bailleur_ecrit": {
-   "sha256": "ddfefa06169378bc97e7006e3ddca8d854e2ade95c84a85c4a381a2f92a1f382",
-   "octets": 26462
+   "sha256": "7078d1e4c7c0f7f930f0bb218fb7117b3c87356530850acdf287ac17bf3a2d15",
+   "octets": 26470
   },
   "variantes_essais_reels_allumes": {
-   "sha256": "ba33ffea35a0accb4c710c739e419892e60a6dd6f3afb9da9aa7d90f7b291f45",
-   "octets": 26507
+   "sha256": "ce5a14cbdb202b487763ecaed6afd3db6a652c767466d69188cdcd5369fe4f78",
+   "octets": 26515
   },
   "bilan_chat_part_modele": {
    "sha256": "1cc364ad8f6b946d8ee5bdca5a5d3c73458f121dbf10ad598796fc23c9acd049",
@@ -42,12 +42,12 @@
    "octets": 10794
   },
   "m13_m03_avec_mixite": {
-   "sha256": "0d74a7f5ae4e8ed97b916d5da20bff8dba83613ef6443e307eae0454c8f28d32",
-   "octets": 20691
+   "sha256": "5492f93f2b551c7fae61e7bd6852979ebb3a4c014d082a04f335bfc6aacac1ab",
+   "octets": 20706
   },
   "m13_m03_sans_mixite": {
-   "sha256": "0d74a7f5ae4e8ed97b916d5da20bff8dba83613ef6443e307eae0454c8f28d32",
-   "octets": 20691
+   "sha256": "5492f93f2b551c7fae61e7bd6852979ebb3a4c014d082a04f335bfc6aacac1ab",
+   "octets": 20706
   }
  }
 }

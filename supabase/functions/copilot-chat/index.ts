@@ -3511,7 +3511,7 @@ const TOOLS: ToolDef[] = [
     description:
       "RÈGLES D'URBANISME CHIFFRÉES de la parcelle (zone, hauteur max, emprise au sol, reculs, " +
       "stationnement, pleine terre, COS) ainsi que l'OAP si elle a été analysée. Source primaire : " +
-      "le parser PLU de Mimmoza, le règlement étant importé manuellement sur la page Foncier. " +
+      "le règlement déjà importé dans Mimmoza pour la parcelle, s'il existe. " +
       "C'est l'outil à utiliser pour expliquer, synthétiser ou contrôler la constructibilité DÉTAILLÉE. " +
       "LECTURE AUTOMATIQUE DU RÈGLEMENT : si aucun règlement n'a été importé, l'outil récupère le règlement " +
       "écrit publié au Géoportail de l'urbanisme pour la parcelle et renvoie le TEXTE des pages de sa zone " +
@@ -3525,7 +3525,7 @@ const TOOLS: ToolDef[] = [
       "et regle_ecrite_disponible=false. Dans ce cas tu disposes du code de zone et de son type " +
       "(U/AU/A/N) mais d'AUCUNE règle chiffrée : ne déduis ni hauteur, ni emprise, ni recul, ni " +
       "stationnement du seul code de zone, et dis à l'utilisateur qu'il peut joindre le PDF du " +
-      "règlement au chat ou l'importer sur la page Foncier pour les obtenir. " +
+      "règlement au chat pour les obtenir (ne le renvoie vers aucune autre page). " +
       "N'invente jamais : si une donnée manque, signale-le explicitement.",
     input_schema: {
       type: 'object',
@@ -4436,7 +4436,7 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'calculer_bilan_financier',
-    description: "CALCULE un bilan de promotion / achat-travaux-revente directement dans le tchat, sans ouvrir de page, à partir des montants fournis ou expressément acceptés par l’utilisateur. Utilise le moteur financier partagé avec la page Bilan. MODE PROGRAMME dès qu’une SDP est connue : passe sdp_m2, prix_vente_m2_eur, foncier_eur et seulement ce que l’utilisateur a dit (base du prix, logements, LLS, coût des travaux) ; le moteur calcule TOUS les postes (SHAB, conversion TTC→HT, frais d’acquisition, taxe d’aménagement, sensibilités) : ne calcule aucun poste toi-même et cite « a_citer ». MODE DÉCLARÉ sans SDP : recettes de VENTE totales, dix postes de coûts, base HT ou TTC confirmée. Réutilise les chiffres déjà donnés dans l’échange ; lors d’une variante, conserve les autres données du dernier bilan du même projet. Ne transforme jamais un montant absent en zéro. L’outil retourne les données manquantes, ou le coût total, le solde avant fiscalité, la marge sur CA, le seuil d’équilibre et des sensibilités. Les chiffres issus des outils de coûts ou du marché restent des hypothèses à faire accepter. Ne remplace pas un business plan d’EXPLOITATION hôtelière, EHPAD ou locative par un bilan de vente ; clarifie si l’utilisateur souhaite vendre le bâtiment ou l’exploiter. Ne persiste pas de bilan dans l’opération et ne valide pas sa faisabilité.",
+    description: "CALCULE un bilan de promotion / achat-travaux-revente directement dans le tchat, sans ouvrir de page, à partir des montants fournis ou expressément acceptés par l’utilisateur. Utilise le moteur financier unique de Mimmoza. MODE PROGRAMME dès qu’une SDP est connue : passe sdp_m2, prix_vente_m2_eur, foncier_eur et seulement ce que l’utilisateur a dit (base du prix, logements, LLS, coût des travaux) ; le moteur calcule TOUS les postes (SHAB, conversion TTC→HT, frais d’acquisition, taxe d’aménagement, sensibilités) : ne calcule aucun poste toi-même et cite « a_citer ». MODE DÉCLARÉ sans SDP : recettes de VENTE totales, dix postes de coûts, base HT ou TTC confirmée. Réutilise les chiffres déjà donnés dans l’échange ; lors d’une variante, conserve les autres données du dernier bilan du même projet. Ne transforme jamais un montant absent en zéro. L’outil retourne les données manquantes, ou le coût total, le solde avant fiscalité, la marge sur CA, le seuil d’équilibre et des sensibilités. Les chiffres issus des outils de coûts ou du marché restent des hypothèses à faire accepter. Ne remplace pas un business plan d’EXPLOITATION hôtelière, EHPAD ou locative par un bilan de vente ; clarifie si l’utilisateur souhaite vendre le bâtiment ou l’exploiter. Ne persiste pas de bilan dans l’opération et ne valide pas sa faisabilité.",
     // BILAN-DUREES-1 (interrupteur COPILOT_BILAN_DUREES) : éteint, CHAT_BILAN_SCHEMA d'avant (même objet).
     input_schema: schemaBilanFinancier((k) => Deno.env.get(k)),
     available_in_modes: ['quick', 'advanced', 'report'],
@@ -4889,7 +4889,7 @@ const TOOLS: ToolDef[] = [
       "(« est-ce constructible ? », « en quelle zone suis-je ? », « puis-je construire ici ? »). " +
       "⚠️ IL DONNE LA CONSTRUCTIBILITÉ DE PRINCIPE, PAS LES RÈGLES CHIFFRÉES : hauteur maximale, " +
       "emprise au sol, retraits, stationnement se lisent dans le RÈGLEMENT ÉCRIT — pour cela utilise " +
-      "get_parcel_plu (règlement importé sur la page Foncier). N'invente jamais une règle chiffrée à " +
+      "get_parcel_plu (lecture du règlement écrit de la zone). N'invente jamais une règle chiffrée à " +
       "partir du seul code de zone. " +
       "⚠️ Le GPU ne contient que ce que la collectivité a numérisé : une absence de zonage n'est PAS " +
       "une preuve d'absence de PLU, et encore moins une preuve de constructibilité. " +
