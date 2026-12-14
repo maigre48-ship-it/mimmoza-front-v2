@@ -2933,13 +2933,18 @@ function computeDifferentiatedScores(
 // INSIGHTS
 // ============================================================================
 
-function generateInsights(dvf: DvfData | null, transport: TransportData | null, bpe: BpeData | null, specific: Record<string, unknown> | null, scores: ScoringResult, projectType: ProjectType, insee: InseeData | null) {
+// MARCHE-MELANGES-3 : `o.segmentsActifs` (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS, lu par le handler) → la médiane
+// DVF du constat est étiquetée « tous biens (neuf et ancien mêlés) — contexte » ; sans `o` : message d'avant.
+// Le score « offre » (seuils 5 000 / 2 000 €/m² sur cette même médiane) n'est PAS modifié (changerait des scores).
+function generateInsights(dvf: DvfData | null, transport: TransportData | null, bpe: BpeData | null, specific: Record<string, unknown> | null, scores: ScoringResult, projectType: ProjectType, insee: InseeData | null, o: { segmentsActifs?: boolean } = {}) {
   const insights: Array<{ type: "positive" | "warning" | "negative" | "neutral"; category: string; message: string }> = [];
   if (insee?.revenu_median_source === 'dept_fallback') insights.push({ type: "warning", category: "insee", message: `Revenu médian estimé au niveau du département (source : référentiel Filosofi ${insee.departement})` });
   if (scores.global >= 70) insights.push({ type: "positive", category: "global", message: "Contexte de marché très favorable" });
   else if (scores.global >= 55) insights.push({ type: "positive", category: "global", message: "Contexte de marché favorable" });
   else if (scores.global < 40) insights.push({ type: "warning", category: "global", message: "Contexte de marché défavorable - Analyse approfondie recommandée" });
-  if (dvf && dvf.nb_transactions > 0) insights.push({ type: "neutral", category: "dvf", message: `${dvf.nb_transactions} transactions DVF - Prix médian : ${dvf.prix_m2_median?.toLocaleString("fr-FR") ?? "N/A"} €/m²` });
+  if (dvf && dvf.nb_transactions > 0) insights.push({ type: "neutral", category: "dvf", message: o.segmentsActifs
+    ? `${dvf.nb_transactions} transactions DVF - Prix médian tous biens (neuf et ancien mêlés) — contexte : ${dvf.prix_m2_median?.toLocaleString("fr-FR") ?? "N/A"} €/m²`
+    : `${dvf.nb_transactions} transactions DVF - Prix médian : ${dvf.prix_m2_median?.toLocaleString("fr-FR") ?? "N/A"} €/m²` });
   // ── v1.5.0 — L'insight suit le régime, pas `is_urban` ─────────────────────
   // Cette branche testait `is_urban` et écrivait « Zone non-urbaine — critère
   // transport non applicable ». Deux erreurs désormais : le critère EST
@@ -3075,7 +3080,10 @@ serve(async (req: Request): Promise<Response> => {
     timings.specific = Date.now() - t2;
 
     const scores = computeDifferentiatedScores(dvf, insee, transport, bpe, specific, projectType);
-    const insights = generateInsights(dvf, transport, bpe, specific, scores, projectType, insee);
+    // MARCHE-MELANGES-3 : interrupteur allumé → constat « Prix médian » étiqueté tous biens ; éteint : appel d'avant.
+    const insights = Deno.env.get("COPILOT_ETUDE_MARCHE_SEGMENTS") === "actif"
+      ? generateInsights(dvf, transport, bpe, specific, scores, projectType, insee, { segmentsActifs: true })
+      : generateInsights(dvf, transport, bpe, specific, scores, projectType, insee);
     timings.total = Date.now() - startTime;
 
     const allWarnings: string[] = [];

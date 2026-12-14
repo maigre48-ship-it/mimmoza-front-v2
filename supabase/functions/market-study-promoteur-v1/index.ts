@@ -22,6 +22,10 @@ import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { lireEvolutionPopulationSocioeco } from "../_shared/insee/evolutionPopulation.ts";
 import { codeCommuneDvf, communeParente, estArrondissementPlm, premierInseeValide, retenirCommune, reverseGeoApi } from "../_shared/commune/resolution.ts";
+// MARCHE-MELANGES-3 : segments neuf / ancien × appartements / maisons et prix de l'ancien par segment, comme
+// market-study-investisseur-v1 (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS, éteint par défaut).
+import { segmenterVentesDvf } from "../_shared/marche/segmentsDvf.ts";
+import { prixAncienSegmente } from "../_shared/marche/prixAncienSegment.ts";
 
 // Fenêtre temporelle de la requête DVF principale.
 // Voir le commentaire dans fetchDvfFromSupabase : sans elle, la période
@@ -518,6 +522,8 @@ interface DvfData {
     prix_m2: number | null;
   }>;
   coverage: Coverage;
+  // MARCHE-MELANGES-3 — présent seulement interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS allumé.
+  segments_dvf?: ReturnType<typeof segmenterVentesDvf>;
 }
 
 async function fetchDvfFromSupabase(dept: string | null, communeNom: string | null, codeInsee: string | null = null): Promise<DvfData> {
@@ -605,10 +611,15 @@ async function fetchDvfFromSupabase(dept: string | null, communeNom: string | nu
     // ordre total sur les colonnes lues.
     // deno-lint-ignore no-explicit-any
     const prix = (q: any) => q.not("prix_m2", "is", null).gte("prix_m2", 500).lte("prix_m2", 25000);
+    // MARCHE-MELANGES-3 : interrupteur allumé → `nature_mutation` lue en plus (neuf = VEFA) et triée en dernier
+    // (ordre total) ; éteint : requête strictement identique à avant.
+    const segmentsActifs = Deno.env.get("COPILOT_ETUDE_MARCHE_SEGMENTS") === "actif";
+    // deno-lint-ignore no-explicit-any
+    const avecNature = (q: any) => (segmentsActifs ? q.order("nature_mutation", { ascending: true }) : q);
     const [resAll, resRecent, resOld, resAbsorption] = await Promise.all([
       // Toutes transactions — stats globales + liste des 30 dernières
-      lireToutesLesLignes((c) => prix(applyGeo(
-        supabase.from("dvf").select("date_mutation, valeur_fonciere, surface_reelle_bati, type_local, commune, prix_m2", c ? { count: "exact" } : undefined),
+      lireToutesLesLignes((c) => avecNature(prix(applyGeo(
+        supabase.from("dvf").select("date_mutation, valeur_fonciere, surface_reelle_bati, type_local, commune, prix_m2" + (segmentsActifs ? ", nature_mutation" : ""), c ? { count: "exact" } : undefined),
       ))
         .gte("date_mutation", dateFenetreStr)
         .order("date_mutation", { ascending: false })
@@ -616,7 +627,7 @@ async function fetchDvfFromSupabase(dept: string | null, communeNom: string | nu
         .order("valeur_fonciere", { ascending: true })
         .order("surface_reelle_bati", { ascending: true })
         .order("type_local", { ascending: true })
-        .order("commune", { ascending: true })),
+        .order("commune", { ascending: true }))),
 
       // Période récente : 0-12 mois
       lireToutesLesLignes((c) => prix(applyGeo(supabase.from("dvf").select("prix_m2", c ? { count: "exact" } : undefined)))
@@ -718,7 +729,15 @@ async function fetchDvfFromSupabase(dept: string | null, communeNom: string | nu
       // un prix de marché actuel.
       fenetre_mois: DVF_FENETRE_MOIS,
       fenetre_label: `${DVF_FENETRE_MOIS} derniers mois`,
-      coverage: "ok"
+      coverage: "ok",
+      // MARCHE-MELANGES-3 (interrupteur allumé seulement) : mêmes lignes que la médiane, séparées en neuf / ancien ×
+      // appartements / maisons (moins de 10 ventes : « insuffisant », sans médiane). Absent interrupteur éteint.
+      ...(segmentsActifs ? {
+        segments_dvf: segmenterVentesDvf(data, {
+          perimetreLibelle: useCommune ? `commune ${codeInsee}` : `département ${dept} (repli : moins de 30 ventes communales)`,
+          periodeLibelle: `${DVF_FENETRE_MOIS} derniers mois`,
+        }),
+      } : {}),
     };
   } catch (e) {
     console.error("[DVF] Error:", e);
@@ -1584,9 +1603,12 @@ function computeEhpadSpecific(insee: InseeData | null, bpe: BpeData | null, conc
   return { concurrence, demographie_senior: { population_75_plus: pop75, pct_75_plus: pct75 }, offre_sante: { pharmacies: bpe?.nb_pharmacies ?? 0 }, indicateurs_marche: { densite_lits_1000_seniors: densiteLits, taux_equipement_zone: tauxEquipement, potentiel_marche: potentiel }, analyse_prix: concurrence.prix_stats ? { ...concurrence.prix_stats, ...concurrence.tarifs_gir, cout_mensuel_moyen_gir_1_2: coutMensuelEstime, interpretation: concurrence.prix_stats.prix_hebergement_median ? (concurrence.prix_stats.prix_hebergement_median < 70 ? "Prix compétitifs" : concurrence.prix_stats.prix_hebergement_median < 90 ? "Prix dans la moyenne" : "Prix élevés") : null } : null };
 }
 
-function computeLogementSpecific(insee: InseeData | null, dvf: DvfData | null, bpe: BpeData | null) {
+// MARCHE-MELANGES-3 (même règle que market-study-investisseur-v1, CADASTRE-MARCHE-2) : `o.segmentsActifs` (interrupteur
+// COPILOT_ETUDE_MARCHE_SEGMENTS, lu par le handler) → `prix_m2_ancien` = médiane du segment ANCIEN du type du projet
+// (segments_dvf), ou null + statut ; jamais la médiane tous biens (prixAncienSegment.ts). Sans `o` : champ d'avant.
+function computeLogementSpecific(insee: InseeData | null, dvf: DvfData | null, bpe: BpeData | null, o: { segmentsActifs?: boolean; typeProjet?: unknown } = {}) {
   const population = insee?.population ?? 50000;
-  return { demographie: { menages_total: Math.round(population / 2.2), pct_logements_vacants: insee?.pct_logements_vacants ?? 5, pct_moins_15: insee?.pct_moins_15 ?? 18, pct_familles: (insee?.pct_30_44 ?? 19) + (insee?.pct_moins_15 ?? 18) }, marche_immobilier: { prix_m2_ancien: dvf?.prix_m2_median ?? null, prix_m2_neuf: null, prix_m2_neuf_statut: 'absent_non_estime' /* MARCHE-2 : était « médiane DVF × 1,2 », une estimation présentée comme un prix du neuf */, evolution_prix_pct: dvf?.evolution_prix_pct ?? null }, cadre_vie: { nb_ecoles: bpe?.nb_ecoles ?? 0, nb_commerces: bpe?.commerces?.count ?? 0, nb_sante: bpe?.sante?.count ?? 0 }, indicateurs_marche: { tension_locative: (insee?.densite ?? 0) > 3000 ? "forte" : (insee?.densite ?? 0) > 1000 ? "moyenne" : "faible", attractivite_familiale: (bpe?.nb_ecoles ?? 0) >= 3 ? "forte" : "moyenne" } };
+  return { demographie: { menages_total: Math.round(population / 2.2), pct_logements_vacants: insee?.pct_logements_vacants ?? 5, pct_moins_15: insee?.pct_moins_15 ?? 18, pct_familles: (insee?.pct_30_44 ?? 19) + (insee?.pct_moins_15 ?? 18) }, marche_immobilier: { prix_m2_ancien: dvf?.prix_m2_median ?? null, prix_m2_neuf: null, prix_m2_neuf_statut: 'absent_non_estime' /* MARCHE-2 : était « médiane DVF × 1,2 », une estimation présentée comme un prix du neuf */, evolution_prix_pct: dvf?.evolution_prix_pct ?? null, ...(o.segmentsActifs ? prixAncienSegmente(dvf?.segments_dvf, o.typeProjet) : {}) }, cadre_vie: { nb_ecoles: bpe?.nb_ecoles ?? 0, nb_commerces: bpe?.commerces?.count ?? 0, nb_sante: bpe?.sante?.count ?? 0 }, indicateurs_marche: { tension_locative: (insee?.densite ?? 0) > 3000 ? "forte" : (insee?.densite ?? 0) > 1000 ? "moyenne" : "faible", attractivite_familiale: (bpe?.nb_ecoles ?? 0) >= 3 ? "forte" : "moyenne" } };
 }
 
 function computeCommerceSpecific(insee: InseeData | null, bpe: BpeData | null, transport: TransportData | null) {
@@ -1853,7 +1875,10 @@ serve(async (req: Request): Promise<Response> => {
     let specific: Record<string, unknown> | null = null;
     const t2 = Date.now();
     if (projectType === "ehpad") { const concurrence = await fetchEhpadConcurrence(lat, lon, radiusKm, dept); specific = computeEhpadSpecific(insee, bpe, concurrence); }
-    else if (projectType === "logement") specific = computeLogementSpecific(insee, dvf, bpe);
+    // MARCHE-MELANGES-3 : interrupteur allumé → prix de l'ancien du segment du type (type_projet facultatif) ; éteint : appel d'avant.
+    else if (projectType === "logement") specific = Deno.env.get("COPILOT_ETUDE_MARCHE_SEGMENTS") === "actif"
+      ? computeLogementSpecific(insee, dvf, bpe, { segmentsActifs: true, typeProjet: payload.type_projet ?? payload.typeProjet })
+      : computeLogementSpecific(insee, dvf, bpe);
     else if (projectType === "commerce") specific = computeCommerceSpecific(insee, bpe, transport);
     else if (projectType === "bureaux") specific = computeBureauxSpecific(insee, transport);
     else if (projectType === "residence_etudiante") specific = computeEtudiantSpecific(insee, bpe, transport);
