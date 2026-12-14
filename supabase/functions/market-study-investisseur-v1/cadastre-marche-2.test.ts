@@ -64,7 +64,9 @@ Deno.test('CM2 market-study — allumé : segment ancien du type (Ascain réel),
     const { prix_m2_ancien: _p, prix_m2_ancien_statut: _st, prix_m2_ancien_type_local: _t, prix_m2_ancien_segments: _g, prix_m2_ancien_source: _so, ...mi } = r.corps.specific.marche_immobilier;
     const { prix_m2_ancien: _o, ...miOff } = off.corps.specific.marche_immobilier;
     assertEquals(mi, miOff);
-    assertEquals(sansHorloge({ ...r.corps, core: { ...r.corps.core, dvf }, specific: null }), sansHorloge({ ...off.corps, specific: null }));
+    // À VALIDER PAR ALBÉ : le constat DVF est étiqueté « tous biens » allumé (MARCHE-MELANGES-3, vérifié par marche-melanges-3.test.ts).
+    const horsConstatDvf = (c: Q) => ({ ...c, insights: c.insights.filter((i: Q) => i.category !== 'dvf') });
+    assertEquals(sansHorloge(horsConstatDvf({ ...r.corps, core: { ...r.corps.core, dvf }, specific: null })), sansHorloge(horsConstatDvf({ ...off.corps, specific: null })));
     assertEquals({ ...r.corps.specific, marche_immobilier: null }, { ...off.corps.specific, marche_immobilier: null });
   }
 });
