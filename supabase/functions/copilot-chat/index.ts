@@ -337,6 +337,7 @@ import {
 } from './pieces-jointes.ts';
 import { compterTokensAnthropic } from './agent/conception.ts';
 import { champsZonageSecteurCc, secteurCcActif } from '../_shared/urbanisme/secteurCc.ts';   // URBA-SUITE-1
+import { libelleSourceBpe } from './agent/source-bpe.ts';   // INTEGRATION-23 : source BPE réelle (ODS ou repli)
 
 // =============================================================
 // SECTION 1 — Configuration
@@ -3166,7 +3167,7 @@ function summarizeBpe(
         empty: true,
         rayon_m: meta?.rayonM ?? null,
         precision: meta?.precision ?? null,
-        source: 'Base Permanente des Équipements (INSEE) via OpenDataSoft',
+        source: libelleSourceBpe(root),
       },
     };
   }
@@ -3210,7 +3211,7 @@ function summarizeBpe(
       par_categorie: parCategorie,
       plus_proche_par_categorie: plusProcheParCategorie,
       equipements_les_plus_proches: proches,
-      source: 'Base Permanente des Équipements (INSEE) via OpenDataSoft',
+      source: libelleSourceBpe(root),
       avertissement:
         "La BPE est un inventaire annuel : une ouverture ou une fermeture récente peut ne pas y figurer. " +
         "Les distances sont à vol d'oiseau depuis le point de recherche, pas des temps de trajet." +
