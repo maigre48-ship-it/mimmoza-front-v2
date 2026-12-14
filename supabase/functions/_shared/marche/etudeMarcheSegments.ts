@@ -17,6 +17,10 @@
 //     constats) ; sans segments (fonction pas encore redéployée), elle reste, renommée `prix_m2_median_tous_biens`,
 //     sous `tous_biens` « contexte seulement ».
 // Module PUR (aucun réseau, aucune horloge). Léger : n'importe que typeProjetDvf.ts (déjà dans copilot-chat).
+// NEUF-ECLN-1 (14/12/2026) : si la réponse porte `segments_dvf.neuf_repere_ecln` (sous-interrupteur serveur
+// COPILOT_ETUDE_MARCHE_NEUF_ECLN, neufEcln.ts), chaque ligne « insuffisant » du prix de sortie reçoit `repere_ecln`
+// (repère DÉPARTEMENTAL, à confirmer localement — jamais un prix de sortie) et une consigne : le citer avec sa nature et
+// demander à l'utilisateur de le confirmer en écrivant le prix retenu, ou de saisir le sien. Sans ce champ : identique.
 // =============================================================================
 import {
   libelleVentes, normaliserTypeProjet, selectionParTypeProjet, SEUIL_VENTES_TYPE, typeLocalDuProjet,
@@ -64,6 +68,50 @@ export function outilEtudeMarcheAvecSegments<T extends { description: string; in
   };
 }
 
+/* ───────────── NEUF-ECLN-1 : repère départemental ECLN (constantes partagées avec neufEcln.ts) ───────────── */
+export const NATURE_REPERE_ECLN = 'repere_departemental_ecln';
+export const LIBELLE_REPERE_ECLN = 'repère départemental (ECLN) — à confirmer localement';
+export const USAGE_REPERE_ECLN =
+  'Repère départemental (SDES, enquête ECLN : prix moyen des logements neufs réservés au trimestre) affiché faute de ventes '
+  + 'VEFA DVF suffisantes dans la commune. Ce n’est ni un prix DVF de la commune ni un prix de sortie validé : à confirmer localement.';
+export const CONSIGNE_REPERE_ECLN =
+  'REPÈRE ECLN : quand une ligne « insuffisant » de prix_de_sortie_neuf porte repere_ecln, cite repere_ecln.a_citer avec sa nature '
+  + '(« repère départemental (ECLN) — à confirmer localement » : moyenne du département, logements neufs réservés, trimestre, '
+  + 'réservations, SDES). Ne le présente JAMAIS comme un prix de sortie, une médiane DVF ou un prix de la commune. Demande à '
+  + 'l’utilisateur s’il le retient comme prix de sortie (il écrit alors le prix retenu, ex. « je retiens N €/m² ») ou s’il '
+  + 'saisit son propre prix de vente du neuf ; tant qu’il n’a pas répondu, ne l’utilise dans aucun calcul (variantes, bilan). '
+  + 'repere_ecln sans valeur (secret statistique, aucune réservation, département absent) : dis-le avec repere_ecln.texte.';
+const fmt = (n: number): string => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+
+/** Repère ECLN porté par la réponse (neufEcln.ts) → bloc relayé au modèle, ou null. Pure. */
+function repereEclnPourChat(r: unknown): Obj | null {
+  const x = obj(r);
+  if (x.nature !== NATURE_REPERE_ECLN) return null;
+  const prix = nb(x.prix_moyen_eur_m2);
+  const d = obj(x.departement);
+  const dep = tx(d.code) ? `${tx(d.libelle) ?? 'département'} (${tx(d.code)})` : null;
+  const res = nb(x.reservations);
+  return {
+    nature: NATURE_REPERE_ECLN, libelle: LIBELLE_REPERE_ECLN, statut: tx(x.statut),
+    prix_moyen_eur_m2: prix, statistique: 'moyenne', base: 'TTC', departement: dep, trimestre: tx(x.trimestre),
+    reservations: res, indicatif: x.indicatif === true, source: tx(x.source),
+    ...(prix !== null
+      ? { a_citer: `${LIBELLE_REPERE_ECLN} : ${fmt(prix)} €/m² TTC hors parking, prix moyen des logements neufs réservés`
+          + `${dep ? `, ${dep}` : ''}${tx(x.trimestre) ? `, ECLN ${tx(x.trimestre)}` : ''}${res !== null ? `, ${res} réservation(s)` : ''}`
+          + `${x.indicatif === true ? ' (indicatif : moins de 10 réservations)' : ''} — source SDES` }
+      : { texte: tx(x.texte) }),
+  };
+}
+
+function aFaireAvecRepere(t: TypeLocalDvf, typeProjet: TypeProjetDvf | null, repere: Obj): string {
+  if (repere.prix_moyen_eur_m2 === null) return `${aFaireSansNeuf(t, typeProjet)} Aucun repère départemental ECLN : dis-le (repere_ecln.texte).`;
+  return `Dis-le : pas assez de ventes ${ventesDe(t)} (VEFA) dans DVF pour fixer un prix de sortie. Cite repere_ecln.a_citer `
+    + 'comme repère départemental (ECLN) à confirmer localement — jamais comme prix de sortie ni comme prix DVF de la commune — et '
+    + 'demande à l’utilisateur s’il le retient (en écrivant le prix retenu) ou s’il saisit son propre prix de vente du neuf. '
+    + `Tu peux aussi proposer get_dvf_comparables${typeProjet ? ` (typeProjet='${typeProjet}')` : ''} sur un périmètre plus large. `
+    + 'N’avance AUCUN autre chiffre, ni de mémoire, ni depuis l’ancien, ni depuis une médiane tous biens.';
+}
+
 const ventesDe = (t: TypeLocalDvf) => { const l = libelleVentes(t, 'neuf'); return /^[aeiouy]/.test(l) ? `d’${l}` : `de ${l}`; };
 
 /** Ce qu'il faut faire quand le prix du neuf manque (insuffisant ou source sans segments). */
@@ -73,7 +121,7 @@ function aFaireSansNeuf(t: TypeLocalDvf, typeProjet: TypeProjetDvf | null): stri
     + 'prix de vente du neuf par l’utilisateur. N’avance AUCUN chiffre de mémoire, ni depuis l’ancien, ni depuis une médiane tous biens.';
 }
 
-function prixDeSortie(parType: Obj | null, typeProjet: TypeProjetDvf | null, perimetre: string | null, periode: string | null): Obj {
+function prixDeSortie(parType: Obj | null, typeProjet: TypeProjetDvf | null, perimetre: string | null, periode: string | null, reperes: Obj | null = null): Obj {
   const demande = typeLocalDuProjet(typeProjet);
   const types = demande ? [demande] : [...TYPES];
   const lignes = types.map((t) => {
@@ -82,6 +130,8 @@ function prixDeSortie(parType: Obj | null, typeProjet: TypeProjetDvf | null, per
     const n = Math.max(0, Math.round(nb(s.transactions) ?? 0));
     const med = nb(s.mediane);
     if (s.statut !== 'ok' || n < SEUIL_VENTES_TYPE || med === null) {
+      const repere = reperes ? repereEclnPourChat(reperes[t]) : null;
+      if (repere) return { type: t, statut: 'insuffisant', transactions: n, repere_ecln: repere, a_faire: aFaireAvecRepere(t, typeProjet, repere) };
       return { type: t, statut: 'insuffisant', transactions: n, a_faire: aFaireSansNeuf(t, typeProjet) };
     }
     const f = obj(s.fourchette);
@@ -122,6 +172,8 @@ export function etudeMarcheSegmentee<T extends Obj | undefined>(data: T, brut: u
   const parTypeBrut = seg.version === 'segments-dvf-1' ? obj(seg.parType) : null;
   const perimetre = tx(avant.perimetre_label) ?? tx(obj(seg.perimetre).libelle);
   const periode = tx(obj(seg.periode).libelle);
+  // NEUF-ECLN-1 : présent seulement si la fonction d'étude l'a ajouté (sous-interrupteur serveur allumé).
+  const reperesEcln = parTypeBrut && obj(seg.neuf_repere_ecln).nature === NATURE_REPERE_ECLN ? obj(obj(seg.neuf_repere_ecln).parType) : null;
   const lireSeg = (s: unknown) => {
     const x = obj(s), f = obj(x.fourchette);
     const ok = x.statut === 'ok';
@@ -145,6 +197,8 @@ export function etudeMarcheSegmentee<T extends Obj | undefined>(data: T, brut: u
       evolution_prix_pct_tous_biens: avant.evolution_prix_pct ?? null,
     }),
   };
+  const prix_de_sortie_neuf = prixDeSortie(parTypeBrut, typeProjet, perimetre, periode, reperesEcln);
+  const avecRepere = Array.isArray(prix_de_sortie_neuf.lignes) && (prix_de_sortie_neuf.lignes as Obj[]).some((l) => l.repere_ecln);
   const marche_dvf: Obj = {
     segments: parSegment ? 'separes' : 'non_disponible',
     perimetre: avant.perimetre ?? null, perimetre_label: avant.perimetre_label ?? null,
@@ -153,7 +207,7 @@ export function etudeMarcheSegmentee<T extends Obj | undefined>(data: T, brut: u
     seuil_ventes: SEUIL_VENTES_TYPE,
     par_segment: parSegment,
     ...(parSegment ? {} : { note_segments: 'La source n’a pas renvoyé le détail neuf / ancien par type (fonction d’étude de marché non redéployée) : aucun prix par segment. Dis-le.' }),
-    prix_de_sortie_neuf: prixDeSortie(parTypeBrut, typeProjet, perimetre, periode),
+    prix_de_sortie_neuf,
     ...(selection_type ? { selection_type } : {}),
     tous_biens: tousBiens,
     ...(parSegment ? { exclusions: seg.exclusions ?? null, limites: Array.isArray(seg.limites) ? seg.limites : [] } : {}),
@@ -162,6 +216,7 @@ export function etudeMarcheSegmentee<T extends Obj | undefined>(data: T, brut: u
       + 'Si perimetre = \'departement\', dis qu’aucune médiane communale n’était calculable. '
       + 'Si nb_transactions_plafonne est vrai, écris « au moins N », jamais « N ».',
     consigne_prix_de_sortie: CONSIGNE_PRIX_DE_SORTIE,
+    ...(avecRepere ? { consigne_repere_ecln: CONSIGNE_REPERE_ECLN } : {}),
   };
   const constats = Array.isArray(d.constats) ? (d.constats as unknown[]).filter((c) => obj(c).categorie !== 'dvf') : d.constats;
   return { ...d, marche_dvf, ...(Array.isArray(d.constats) ? { constats } : {}) } as unknown as T;

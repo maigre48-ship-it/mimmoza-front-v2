@@ -75,7 +75,7 @@ import { userStorage } from "@/lib/storage/userScopedStorage";
 import { etudeMarcheSegmentsActive } from "../etudes/marche/utils/prixAncienMarche";
 import { prixAncienPourBilan } from "../shared/prixAncienEtude";
 // MARCHE-MELANGES-5 : charge foncière « marché » sur le prix du NEUF (segment VEFA du type), jamais une médiane mêlée.
-import { messageReferenceAbsente, referenceMarchePourBilan } from "../shared/prixNeufEtude";
+import { LIBELLE_BOUTON_REPERE_ECLN, messageReferenceAbsente, referenceMarchePourBilan, texteRepereEclnChoisi } from "../shared/prixNeufEtude";
 const ETUDE_MARCHE_SEGMENTS_ACTIF = etudeMarcheSegmentsActive(import.meta.env);
 
 // ── Clés localStorage ─────────────────────────────────────────────────────────
@@ -261,6 +261,8 @@ export const BilanPromoteurPage: React.FC = () => {
   const [fondsPropresSaisis, setFondsPropresSaisis] = useState<number | null>(null);
   // MARCHE-MELANGES-5 (allumé seulement) : prix de vente pris comme référence du neuf, sur choix explicite (non enregistré).
   const [prixVenteCommeReference, setPrixVenteCommeReference] = useState(false);
+  // NEUF-ECLN-1 : repère départemental ECLN pris comme référence, sur choix explicite (non enregistré, jamais pour le score).
+  const [repereEclnCommeReference, setRepereEclnCommeReference] = useState(false);
   const modeBilan = useMemo(() => modeBilanMoteurUnique(), []);
   // BILAN-BASE-1 — éteint : aucun effet, `rechargement` reste 0 (l'hydratation ci-dessous ne se relance pas).
   const etudesEnBase = useEtudeBilanEnBase(studyId, ass, fondsPropresSaisis);
@@ -743,7 +745,7 @@ export const BilanPromoteurPage: React.FC = () => {
     const refMarche = referenceMarchePourBilan(ETUDE_MARCHE_SEGMENTS_ACTIF, {
       prixNeufEtude: study?.marche?.prix_m2_neuf, medianePricesLS: marcheFromLS?.prices?.median_eur_m2,
       prixMoyenEtude: dvfStudy.prixMoyen, medianeDvfLS: marcheFromLS?.dvf?.prix_m2_median, marcheEtude: study?.marche,
-      prixVente: ass.salePriceEurM2Hab, prixVenteCommeReference,
+      prixVente: ass.salePriceEurM2Hab, prixVenteCommeReference, repereEclnCommeReference,
     });
     const marketPriceRef = refMarche.prix;
     const marketPriceRefScore = refMarche.prixPourScore;
@@ -985,7 +987,7 @@ export const BilanPromoteurPage: React.FC = () => {
       smartLabel, smartColor, hasPlu,
       label, color,
     };
-  }, [computed.caTotal, computed.coutTotal, computed.marge, computed.margePct, computed.parkingCost, ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, totalHeightM, massing, regionInfo, levelsCount, sensitivity, study?.marche, study?.plu, marcheFromLS, risquesFromSnap, modeBilan, bilanUnique, fondsPropresSaisis, prixVenteCommeReference]);
+  }, [computed.caTotal, computed.coutTotal, computed.marge, computed.margePct, computed.parkingCost, ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, totalHeightM, massing, regionInfo, levelsCount, sensitivity, study?.marche, study?.plu, marcheFromLS, risquesFromSnap, modeBilan, bilanUnique, fondsPropresSaisis, prixVenteCommeReference, repereEclnCommeReference]);
 
   // ── T3.5 — mode ombre : le moteur de bilan unique recalcule ce bilan et journalise l'écart ──
   // (console.debug « [bilan-ombre] » et globalThis.__mimmozaBilanOmbre). AUCUN montant affiché ne change.
@@ -1217,6 +1219,7 @@ export const BilanPromoteurPage: React.FC = () => {
     }
     // MARCHE-MELANGES-5 (allumé seulement) : référence du neuf absente → dit, jamais remplacée par une médiane mêlée.
     if (feasibility.refMarcheDetail && feasibility.refMarcheSource === null) ins.push(`⚠ ${messageReferenceAbsente(feasibility.refMarcheDetail)}`);
+    else if (feasibility.refMarcheSource === "repere_ecln_choisi" && feasibility.refMarcheDetail) ins.push(`📐 ${texteRepereEclnChoisi(feasibility.refMarcheDetail)}.`);
     else if (feasibility.refMarcheSource === "prix_vente_choisi") ins.push(`📐 Référence de la charge foncière de marché : votre prix de vente (${Math.round(ass.salePriceEurM2Hab)} €/m²), choisi faute de prix du neuf (${feasibility.refMarcheDetail?.texte ?? "non disponible"}).`);
 
     // Durée opération
@@ -1435,10 +1438,25 @@ export const BilanPromoteurPage: React.FC = () => {
                       ? messageReferenceAbsente(feasibility.refMarcheDetail)
                       : feasibility.refMarcheSource === "prix_vente_choisi"
                         ? `Référence : votre prix de vente (${Math.round(ass.salePriceEurM2Hab)} €/m²) — ${feasibility.refMarcheDetail.texte}`
-                        : `Référence : ${feasibility.refMarcheDetail.texte}`}
+                        : feasibility.refMarcheSource === "repere_ecln_choisi"
+                          ? texteRepereEclnChoisi(feasibility.refMarcheDetail)
+                          : `Référence : ${feasibility.refMarcheDetail.texte}`}
+                    {/* NEUF-ECLN-1 : repère départemental ECLN à côté de « insuffisant » (si l'étude le porte), choix explicite. */}
+                    {feasibility.refMarcheDetail.repereEcln && (
+                      <div style={{ marginTop: 4, color: "#475569" }}>
+                        {feasibility.refMarcheDetail.repereEcln.texte}
+                        {feasibility.refMarcheDetail.repereEcln.prix !== null && (
+                          <div style={{ marginTop: 4 }}>
+                            <button type="button" onClick={() => { setPrixVenteCommeReference(false); setRepereEclnCommeReference((v) => !v); }} style={{ fontSize: 11, padding: "3px 8px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}>
+                              {repereEclnCommeReference ? "Ne plus prendre le repère ECLN comme référence" : LIBELLE_BOUTON_REPERE_ECLN}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     {feasibility.refMarcheDetail.aSaisir && ass.salePriceEurM2Hab > 0 && (
                       <div style={{ marginTop: 4 }}>
-                        <button type="button" onClick={() => setPrixVenteCommeReference((v) => !v)} style={{ fontSize: 11, padding: "3px 8px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}>
+                        <button type="button" onClick={() => { setRepereEclnCommeReference(false); setPrixVenteCommeReference((v) => !v); }} style={{ fontSize: 11, padding: "3px 8px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}>
                           {prixVenteCommeReference ? "Ne plus prendre mon prix de vente comme référence" : `Prendre mon prix de vente (${Math.round(ass.salePriceEurM2Hab)} €/m²) comme référence du neuf`}
                         </button>
                       </div>

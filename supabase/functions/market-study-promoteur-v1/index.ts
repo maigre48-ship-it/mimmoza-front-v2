@@ -26,6 +26,7 @@ import { codeCommuneDvf, communeParente, estArrondissementPlm, premierInseeValid
 // market-study-investisseur-v1 (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS, éteint par défaut).
 import { segmenterVentesDvf } from "../_shared/marche/segmentsDvf.ts";
 import { segmentsAvecNeufCarrez } from "../_shared/marche/neufCarrez.ts";
+import { segmentsAvecRepereEcln } from "../_shared/marche/neufEcln.ts";
 import { prixAncienSegmente } from "../_shared/marche/prixAncienSegment.ts";
 
 // Fenêtre temporelle de la requête DVF principale.
@@ -736,10 +737,13 @@ async function fetchDvfFromSupabase(dept: string | null, communeNom: string | nu
       ...(segmentsActifs ? {
         // NEUF-CARREZ-1 : sous-interrupteur COPILOT_ETUDE_MARCHE_NEUF_CARREZ=actif → segment neuf lu aussi par la surface
         // Carrez des lots (geo-dvf communal, lecture de get_dvf_comparables) ; éteint : segments tels quels.
-        segments_dvf: await segmentsAvecNeufCarrez(segmenterVentesDvf(data, {
+        // NEUF-ECLN-1 : sous-interrupteur COPILOT_ETUDE_MARCHE_NEUF_ECLN=actif → neuf (VEFA) encore « insuffisant » (après le
+        // complément Carrez) : repère départemental ECLN ajouté À CÔTÉ (neuf_repere_ecln), segment inchangé ; éteint : tel quel.
+        segments_dvf: segmentsAvecRepereEcln(await segmentsAvecNeufCarrez(segmenterVentesDvf(data, {
           perimetreLibelle: useCommune ? `commune ${codeInsee}` : `département ${dept} (repli : moins de 30 ventes communales)`,
           periodeLibelle: `${DVF_FENETRE_MOIS} derniers mois`,
         }), { lire: (k) => Deno.env.get(k), codeInsee, perimetreCommune: useCommune, du: dateFenetreStr, moisFenetre: DVF_FENETRE_MOIS }),
+          { lire: (k) => Deno.env.get(k), codeCommuneOuDepartement: codeInsee ?? dept ?? null }),
       } : {}),
     };
   } catch (e) {

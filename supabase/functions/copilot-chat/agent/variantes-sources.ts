@@ -154,7 +154,9 @@ function textesDeSortie(output: unknown): string[] {
  * d'appartements, sur un échantillon suffisant ? Chemin de clés contenant « neuf » ou « vefa » ; refus si le chemin passe
  * par l'ancien, les maisons ou un bloc « tous biens », si un objet englobant déclare des segments mêlés
  * (« neuf_et_ancien_melanges » de get_etude_marche), une source « insuffisant » ou « autre_type » (MARCHE-TYPE-1), ou
- * moins de SEUIL_VENTES_TYPE ventes. Pure.
+ * moins de SEUIL_VENTES_TYPE ventes. NEUF-ECLN-1 : refus aussi sous un repère départemental ECLN
+ * (`nature: 'repere_departemental_ecln'`) — un repère à confirmer n'est jamais un prix de sortie lu ; il n'est retenu que
+ * si l'utilisateur ÉCRIT le prix qu'il retient (valeur déclarée). Pure.
  */
 export function prixNeufDansSortie(output: unknown, v: number): boolean {
   let trouve = false; let compte = 0;
@@ -164,7 +166,7 @@ export function prixNeufDansSortie(output: unknown, v: number): boolean {
     if (x && typeof x === 'object') {
       const o = x as Json;
       const tr = nb(o.transactions ?? o.nb_transactions);
-      const r = refus || o.segments === 'neuf_et_ancien_melanges' || o.source === 'insuffisant' || o.source === 'autre_type' || (tr !== null && tr < SEUIL_VENTES_TYPE);
+      const r = refus || o.segments === 'neuf_et_ancien_melanges' || o.source === 'insuffisant' || o.source === 'autre_type' || (tr !== null && tr < SEUIL_VENTES_TYPE) || o.nature === 'repere_departemental_ecln';
       for (const [k, y] of Object.entries(o)) marche(y, [...chemin, k.toLowerCase()], r, prof + 1);
       return;
     }
