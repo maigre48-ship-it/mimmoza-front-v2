@@ -21,6 +21,8 @@
 // Réseau : seulement par la fonction `fetch` injectée (tests : réponses simulées).
 // =============================================================================
 
+import { requeteCadastre } from '../geo/cadastreCache.ts';
+
 export type RefCadastrale =
   | { readonly forme: 'idu'; readonly idu: string; readonly codeInsee: string; readonly prefixe: string; readonly section: string; readonly numero: string }
   | {
@@ -227,5 +229,9 @@ export async function resoudreReferenceCadastrale(ref: RefCadastrale, chercher: 
   return { status: 'not_found', source: sources.join(' + '), message: `aucune parcelle ${libRef} au cadastre (API Carto, ${SOURCE_CADASTRE}) : vérifiez la section, le numéro et la commune` };
 }
 
-/** `fetch` réel avec délai (8 s, comme get_parcelle_depuis_adresse). */
-export const chercherReseau: Chercher = (url) => fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+/**
+ * `fetch` réel avec délai (8 s, comme get_parcelle_depuis_adresse).
+ * CADASTRE-MARCHE-2 (COPILOT_CADASTRE_CACHE=actif ; éteint : demande directe, inchangé) : la demande à API Carto
+ * cadastre/parcelle passe par le magasin de la requête (`_shared/geo/cadastreCache.ts`) ; le référentiel des communes non.
+ */
+export const chercherReseau: Chercher = (url) => requeteCadastre(url, () => fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) }));

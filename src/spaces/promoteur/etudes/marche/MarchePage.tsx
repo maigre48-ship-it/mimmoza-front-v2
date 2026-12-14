@@ -110,6 +110,14 @@ import { CONDITIONS_SCORE, GO_SCORE, GRADE_D_SCORE } from "@/lib/scoring/decisio
 import { messageErreur } from "@/components/ui/messageErreur";
 import { signalEvolutionPopulation } from "./utils/evolutionPopulation5ans";
 import { signalEvolutionRevenu } from "./utils/evolutionRevenu5ans";
+// MARCHE-MELANGES-3 : prix de l'ancien par segment (interrupteur du site VITE_ETUDE_MARCHE_SEGMENTS, éteint par défaut).
+import { lignesPrixAncien, prixAncienSegmenteDeReponse, prixM2AncienPourEtude, typeProjetDuProgramme } from "./utils/prixAncienMarche";
+import type { LignePrixAncien } from "./utils/prixAncienMarche";
+import { userStorage } from "@/lib/storage/userScopedStorage";
+import { programmeKey } from "../../store/promoteurProgramme.store";
+
+// MARCHE-MELANGES-3 — éteint (défaut) : demande, enregistrement et affichage d'avant, à l'identique.
+const ETUDE_MARCHE_SEGMENTS_ACTIF = import.meta.env.VITE_ETUDE_MARCHE_SEGMENTS === "actif";
 
 // ============================================
 // DEBUG FLAGS
@@ -1427,7 +1435,7 @@ const MapWithMarkers: React.FC<{
 // ============================================
 // DVF CARD
 // ============================================
-const DvfCard: React.FC<{ dvf: DvfData | null }> = ({ dvf }) => {
+const DvfCard: React.FC<{ dvf: DvfData | null; prixAncien?: LignePrixAncien[] }> = ({ dvf, prixAncien }) => {
   const [showTransactions, setShowTransactions] = useState(false);
 
   if (!dvf || dvf.nb_transactions === 0) {
@@ -1467,6 +1475,9 @@ const DvfCard: React.FC<{ dvf: DvfData | null }> = ({ dvf }) => {
         <div style={{ fontSize: "13px", color: "#059669", fontWeight: 600, marginBottom: "8px" }}>
           PRIX MÉDIAN AU M²
         </div>
+        {prixAncien && prixAncien.length > 0 && (
+          <div style={{ fontSize: "11px", color: "#047857", marginBottom: "6px" }}>tous biens (neuf et ancien mêlés) — contexte</div>
+        )}
         <div style={{ fontSize: "42px", fontWeight: 800, color: "#047857" }}>
           {formatPrice(dvf.prix_m2_median)}
         </div>
@@ -1483,6 +1494,20 @@ const DvfCard: React.FC<{ dvf: DvfData | null }> = ({ dvf }) => {
           </div>
         )}
       </div>
+
+      {/* MARCHE-MELANGES-3 (VITE_ETUDE_MARCHE_SEGMENTS allumé, réponse segmentée) : prix de l'ancien par type, sans chiffre sous le seuil. */}
+      {prixAncien && prixAncien.length > 0 && (
+        <div style={{ display: "grid", gridTemplateColumns: `repeat(${prixAncien.length}, 1fr)`, gap: "10px", marginBottom: "12px" }}>
+          {prixAncien.map((l) => (
+            <div key={l.libelle} style={{ textAlign: "center", padding: "12px", background: "#f8fafc", borderRadius: "10px" }}>
+              <div style={{ fontSize: "10px", color: "#64748b", fontWeight: 500, marginBottom: "4px" }}>{l.libelle}</div>
+              <div style={{ fontSize: "16px", fontWeight: 700, color: l.prix != null ? "#0f766e" : "#94a3b8" }}>
+                {l.prix != null ? formatPrice(l.prix) : (l.mention ?? "insuffisant")}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "10px", marginBottom: "20px" }}>
         {[
@@ -3925,7 +3950,7 @@ const MarketStudyResults: React.FC<{ data: MarketStudyApiResponse }> = ({ data }
 
         {/* DVF + Démographie */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", marginBottom: "24px" }}>
-          <DvfCard dvf={core.dvf} />
+          <DvfCard dvf={core.dvf} prixAncien={ETUDE_MARCHE_SEGMENTS_ACTIF ? lignesPrixAncien(prixAncienSegmenteDeReponse(data)) : undefined} />
           <DemographieCard insee={core.insee} projectType={meta.project_type} ehpadSpecific={ehpadSpecific} />
         </div>
 
@@ -4202,6 +4227,11 @@ export function MarchePage() {
       if (!Number.isNaN(lat) && !Number.isNaN(lon)) { payload.lat = lat; payload.lon = lon; }
       if (codeInsee) payload.commune_insee = codeInsee;
       if (parcelId && parcelId.trim().length >= 10) payload.parcel_id = parcelId.trim();
+      // MARCHE-MELANGES-3 (allumé) : type du projet, seulement s'il est déclaré dans le programme enregistré de l'étude.
+      if (ETUDE_MARCHE_SEGMENTS_ACTIF && studyId) {
+        const typeProjet = typeProjetDuProgramme(userStorage.getItem(programmeKey(studyId)));
+        if (typeProjet) payload.type_projet = typeProjet;
+      }
 
       const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || "";
       const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
@@ -4241,7 +4271,8 @@ export function MarchePage() {
       const marchePayload: PromoteurMarcheData = {
         prix_m2_median:   enriched.core.dvf?.prix_m2_median ?? null,
         prix_m2_neuf:     null,
-        prix_m2_ancien:   enriched.core.dvf?.prix_m2_median ?? null,
+        // MARCHE-MELANGES-3 : allumé → prix du segment ancien du type si la réponse le porte (null sinon) ; éteint : d'avant.
+        prix_m2_ancien:   ETUDE_MARCHE_SEGMENTS_ACTIF ? prixM2AncienPourEtude(enriched, true) : enriched.core.dvf?.prix_m2_median ?? null,
         tension_marche:   scores.global >= 70 ? "forte" : scores.global >= 50 ? "moyenne" : "faible",
         taux_vacance_pct: enriched.core.insee?.pct_logements_vacants ?? null,
         zone_pinel:       null,

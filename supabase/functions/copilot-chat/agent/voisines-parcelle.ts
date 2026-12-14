@@ -18,6 +18,7 @@
 // doute sur la complétude rend les voisines « indisponibles ».
 // =============================================================
 
+import { requeteCadastre } from '../../_shared/geo/cadastreCache.ts';
 import { empriseMaxParBande, identifierCoteVoie, mesurerBandes, type CoteVoie, type MesureBandes } from '../../../../src/spaces/copilot/studio3d/coteVoie.ts';
 import { versWgs84 } from '../../../../src/spaces/copilot/studio3d/volumeParcelle.ts';
 import type { BandeVoie } from '../../../../src/spaces/copilot/studio3d/bandePrincipale.ts';
@@ -113,7 +114,8 @@ export async function chercherVoisinesParcelle(idu: string, geometrie: unknown, 
   url.searchParams.set('_limit', String(LIMITE_VOISINES));
   let fc: unknown;
   try {
-    const r = await fetchFn(url.toString(), { signal: AbortSignal.timeout(DELAI_MS) });
+    // CADASTRE-MARCHE-2 (COPILOT_CADASTRE_CACHE ; éteint : demande directe) : même emprise déjà demandée dans la requête → réponse reprise.
+    const r = await requeteCadastre(url.toString(), () => fetchFn(url.toString(), { signal: AbortSignal.timeout(DELAI_MS) }));
     if (!r.ok) return indisponibles(`Le cadastre (API Carto IGN) a refusé la demande des parcelles voisines (réponse ${r.status}).`);
     fc = await r.json();
   } catch {

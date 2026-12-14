@@ -57,7 +57,11 @@ Deno.test('allumé : nature_mutation lue ; segments des mêmes lignes que la mé
   // Chiffres d'avant inchangés (médiane tous biens, effectifs, périmètre) : seul segments_dvf s'ajoute.
   const { segments_dvf, ...reste } = dvf;
   assertEquals(reste, off.corps.core.dvf);
-  assertEquals(sansHorloge({ ...on.corps, core: { ...on.corps.core, dvf: reste } }), sansHorloge(off.corps));
+  // À VALIDER PAR ALBÉ (décision MARCHE-2 n° 1) : allumé, outre segments_dvf, `specific.marche_immobilier` (prix de l'ancien
+  // par segment, CADASTRE-MARCHE-2) et le constat DVF (étiqueté tous biens, MARCHE-MELANGES-3) changent — vérifiés par
+  // cadastre-marche-2.test.ts et marche-melanges-3.test.ts. Tout le reste de la réponse est identique.
+  const horsChangementsVoulus = (c: Q) => ({ ...c, specific: { ...c.specific, marche_immobilier: null }, insights: c.insights.filter((i: Q) => i.category !== 'dvf') });
+  assertEquals(sansHorloge(horsChangementsVoulus({ ...on.corps, core: { ...on.corps.core, dvf: reste } })), sansHorloge(horsChangementsVoulus(off.corps)));
   // Mêmes lignes : on recalcule les segments sur les ventes que la requête principale a retenues.
   const q = principale(on.requetes)[0];
   const lues = servir(q, VENTES, { maxRows: 100000 }).data;

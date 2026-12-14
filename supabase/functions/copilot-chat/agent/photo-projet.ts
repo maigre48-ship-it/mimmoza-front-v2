@@ -17,6 +17,7 @@
 // Module à I/O injectées (fetch, dépôt) : testé hors ligne (extension-g3.test.ts).
 // =============================================================================
 
+import { requeteCadastre } from '../../_shared/geo/cadastreCache.ts';
 import { lireExifPhoto, type ExifPhotoClient } from '../../../../src/lib/studio/photoClientLogique.ts';
 import type { PhotoClientOption } from '../../../../src/lib/studio/fondImage.ts';
 
@@ -317,7 +318,8 @@ export async function parcelleDepuisPhoto(position: { lon: number; lat: number }
   for (let essai = 0; essai < 2; essai++) {
     if (essai) await new Promise((r) => setTimeout(r, attenteMs));
     try {
-      const r = await f(url.toString(), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(DELAI_MS) });
+      // CADASTRE-MARCHE-2 (COPILOT_CADASTRE_CACHE ; éteint : demande directe) : même carré déjà demandé dans la requête → réponse reprise.
+      const r = await requeteCadastre(url.toString(), () => f(url.toString(), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(DELAI_MS) }));
       if (!r.ok) { derniere = `le cadastre (API Carto IGN) a refusé la demande (réponse ${r.status})`; continue; }
       const fc = await r.json();
       const feats = estObj(fc) && Array.isArray(fc.features) ? fc.features as unknown[] : null;

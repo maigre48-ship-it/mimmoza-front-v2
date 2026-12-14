@@ -214,7 +214,14 @@ export function generatePromoteurSynthese(raw: PromoteurRawInput): PromoteurSynt
     const presents: string[] = [];
     if (isPresent(marche.prixNeufM2)) presents.push(`Prix neuf : ${n(marche.prixNeufM2).toLocaleString('fr-FR')} €/m²`);
     else manquants.push('Prix neuf/m²');
-    if (isPresent(marche.prixAncienM2)) presents.push(`Prix ancien : ${n(marche.prixAncienM2).toLocaleString('fr-FR')} €/m²`);
+    // MARCHE-MELANGES-4 : `prixAncienDetail` (interrupteur VITE_ETUDE_MARCHE_SEGMENTS allumé seulement) dit quel segment
+    // est affiché, ou pourquoi il n'y a pas de prix de l'ancien (« insuffisant », « par type »). Absent : d'avant, à l'identique.
+    const detailAncien = marche.prixAncienDetail;
+    if (detailAncien) {
+      if (isPresent(marche.prixAncienM2)) presents.push(detailAncien.texte);
+      else manquants.push(`Prix ancien/m² — ${detailAncien.texte}`);
+    }
+    else if (isPresent(marche.prixAncienM2)) presents.push(`Prix ancien : ${n(marche.prixAncienM2).toLocaleString('fr-FR')} €/m²`);
     else manquants.push('Prix ancien/m²');
     if (isPresent(marche.nbTransactionsDvf)) presents.push(`${n(marche.nbTransactionsDvf)} transactions DVF`);
     else manquants.push('Transactions DVF');
@@ -588,9 +595,12 @@ export function generatePromoteurSynthese(raw: PromoteurRawInput): PromoteurSynt
           prixDvfMoyen > 0
             ? `Prix moyen DVF : ${prixDvfMoyen.toLocaleString('fr-FR')} EUR/m².`
             : '',
-          prixAncienM2 > 0 && prixAncienM2 !== prixDvfMoyen
-            ? `Prix médian DVF : ${prixAncienM2.toLocaleString('fr-FR')} EUR/m².`
-            : '',
+          // MARCHE-MELANGES-4 : allumé, le prix de l'ancien est un segment (ou absent) — plus « Prix médian DVF ».
+          marche.prixAncienDetail
+            ? `${marche.prixAncienDetail.texte}.`
+            : prixAncienM2 > 0 && prixAncienM2 !== prixDvfMoyen
+              ? `Prix médian DVF : ${prixAncienM2.toLocaleString('fr-FR')} EUR/m².`
+              : '',
           prixProjetM2 > 0
             ? `Prix projet : ${prixProjetM2.toLocaleString('fr-FR')} EUR/m²${
                 refPrixPosition > 0
