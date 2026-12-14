@@ -1167,7 +1167,7 @@ function qualifier(items: SourceResult[], r: Resolved): Qualification {
   evidences.push(evidence({
     id: 'reglement_plu', label: 'Règlement PLU opposable',
     value: null, status: 'unavailable', scope: 'parcel',
-    source: 'Non collecté par cette étude — extraction assurée côté application (page Foncier)',
+    source: 'Non collecté par cette étude — règlement écrit lu dans le chat (Géoportail de l\'urbanisme)',
     warning: "Donnée non disponible — vérification requise. Aucune règle d'urbanisme (zone, emprise, hauteur, recul, stationnement, servitudes du PLU) n'est connue de cette étude. Toute capacité constructive est donc INDÉTERMINABLE.",
   }));
 
@@ -1634,8 +1634,8 @@ function calculerVerdict(
     },
     constructibilite: {
       statut: 'indeterminable',
-      motif: "Le règlement PLU opposable n'est pas collecté par cette étude (limite d'architecture : il est extrait côté application, page Foncier). Sans zone, emprise au sol, hauteur, reculs, stationnement ni servitudes du PLU, aucune surface de plancher ni aucune capacité constructive ne peut être établie. Toute valeur avancée serait une invention.",
-      condition_levee: "Fournir le règlement PLU de la zone via la page Foncier, ou produire un certificat d'urbanisme opérationnel.",
+      motif: "Le règlement PLU opposable n'est pas collecté par cette étude (limite d'architecture : il est lu dans le chat, au Géoportail de l'urbanisme). Sans zone, emprise au sol, hauteur, reculs, stationnement ni servitudes du PLU, aucune surface de plancher ni aucune capacité constructive ne peut être établie. Toute valeur avancée serait une invention.",
+      condition_levee: "Faire lire le règlement PLU de la zone dans le chat ou y joindre son PDF, ou produire un certificat d'urbanisme opérationnel.",
     },
   };
 }
@@ -1958,11 +1958,11 @@ function construireTableauSources(items: SourceResult[], r: Resolved): LigneSour
   lignes.push({
     donnee: 'Règlement PLU opposable',
     organisme: "Commune / Géoportail de l'urbanisme",
-    jeu_de_donnees: 'Non collecté par cette fonction (extraction côté application)',
+    jeu_de_donnees: 'Non collecté par cette fonction (lu dans le chat)',
     millesime: null,
     portee: r.anchor.cadastral_resolved ? 'parcel' : 'nearby',
     statut: 'ko',
-    motif: "hors de portée d'une Edge Function — voir page Foncier",
+    motif: "non collecté par cette étude — lecture du règlement écrit dans le chat",
     duree_ms: 0,
   });
   return lignes;
@@ -2092,7 +2092,7 @@ Deno.serve(async (req: Request) => {
   if (ko.length) {
     avertissements.push(`Sources indisponibles pour cette étude : ${ko.map((k) => k.label).join(', ')}. L'absence de donnée ne vaut pas absence de contrainte.`);
   }
-  avertissements.push("Le règlement PLU n'est pas collecté par cette étude (il est extrait côté application, page Foncier) : aucune capacité constructive ne peut être déduite d'ici.");
+  avertissements.push("Le règlement PLU n'est pas collecté par cette étude (il est lu dans le chat, au Géoportail de l'urbanisme) : aucune capacité constructive ne peut être déduite d'ici.");
   // ── v4 : chaque contradiction remonte dans les avertissements (exigé) ──
   for (const c of contradictions) avertissements.push(c.message);
   if (verdict.risque.niveau === 'bloquant') {

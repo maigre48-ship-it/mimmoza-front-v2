@@ -72,6 +72,56 @@ export function programmeBrief(intent: string): ProgrammeBrief | null {
   };
 }
 
+/**
+ * CHAT-COHERENCE-1 — destination de la DEMANDE de l'utilisateur (question liée à la réponse), pour orienter
+ * « 3 · Préparer la sortie ». Logements → exemples résidentiels ; tertiaire seulement si la demande l'est ;
+ * sinon neutre. Ne choisit jamais le programme à la place de l'utilisateur (le champ reste facultatif).
+ */
+export type DestinationDemande = 'logement' | 'tertiaire' | null;
+
+export function destinationDemande(demande: string | null | undefined): DestinationDemande {
+  const key = (demande ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (!key.trim()) return null;
+  const logement = /\b(logements?|habitations?|habitat|residentiel(?:le)?s?|appartements?|maisons? individuelles?|maisons?|lotissements?|collectifs? d.habitation|residence seniors?|t[1-6]\b)/.test(key);
+  const tertiaire = /\b(bureaux?|tertiaires?|commerces?|commerciaux|locaux? d.activites?|entrepots?|retail)\b/.test(key);
+  if (logement && !tertiaire) return 'logement';
+  if (tertiaire && !logement) return 'tertiaire';
+  return null;
+}
+
+export interface OrientationSortie {
+  placeholder: string;
+  intro: string;
+  /** Programme retenu pour l'analyse quand le champ est laissé vide (demande explicite), sinon ''. */
+  programmeParDefaut: string;
+  /** Options proposées, dans l'ordre utile à la demande. */
+  options: string[];
+}
+
+const OPTIONS_NEUTRES = ['Logements', 'Hôtel', 'EHPAD', 'Clinique', 'Supermarché', 'Bureaux', 'Résidence étudiante'];
+
+export function orientationSortie(demande: string | null | undefined): OrientationSortie {
+  const destination = destinationDemande(demande);
+  if (destination === 'logement') return {
+    placeholder: 'Ex. logements collectifs, maisons individuelles, résidence seniors…',
+    intro: 'Votre demande porte sur des logements : précisez le produit (collectif, individuel, résidence seniors…) ou comparez des variantes. L’analyse confronte la demande, les contraintes, le modèle de commercialisation et les acquéreurs possibles.',
+    programmeParDefaut: 'Logements',
+    options: ['Logements collectifs', 'Maisons individuelles', 'Résidence seniors', 'Résidence étudiante', 'Logements'],
+  };
+  if (destination === 'tertiaire') return {
+    placeholder: 'Ex. bureaux, commerces, locaux d’activité…',
+    intro: 'Comparez librement des usages tertiaires ou indiquez un programme précis. L’analyse confronte la demande, les contraintes, le modèle d’exploitation et les opérateurs possibles.',
+    programmeParDefaut: '',
+    options: ['Bureaux', 'Commerces', 'Locaux d’activité', 'Supermarché', 'Hôtel'],
+  };
+  return {
+    placeholder: 'Ex. logements, hôtel, résidence services, commerces…',
+    intro: 'Comparez librement des usages ou indiquez un programme précis. L’analyse confronte la demande, les contraintes, le modèle d’exploitation et les opérateurs possibles.',
+    programmeParDefaut: '',
+    options: OPTIONS_NEUTRES,
+  };
+}
+
 /** Cadre de décision envoyé au copilote depuis un périmètre choisi sur la carte. */
 export function buildParcelStrategyPrompt(dossier: ParcelDossier, selected: DossierParcel[], intent = ''): string | null {
   if (!selected.length) return null;
