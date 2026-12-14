@@ -69,6 +69,10 @@ import {
   writeSyntheseRawInput,
 } from '../shared/syntheseRawInput.store';
 import { messageErreur } from "@/components/ui/messageErreur";
+// MARCHE-MELANGES-4 : prix de l'ancien par segment (interrupteur du site VITE_ETUDE_MARCHE_SEGMENTS, éteint par défaut).
+import { etudeMarcheSegmentsActive } from '../etudes/marche/utils/prixAncienMarche';
+import { prixAncienPourSynthese } from '../shared/prixAncienEtude';
+const ETUDE_MARCHE_SEGMENTS_ACTIF = etudeMarcheSegmentsActive(import.meta.env);
 
 // ── Clés localStorage ─────────────────────────────────────────────────────────
 // La clé du snapshot Bilan → Synthèse est gérée par syntheseRawInput.store :
@@ -1403,6 +1407,11 @@ if (!generatedImageUrl) return null;
     );
 
     const needsDvfMerge = !!studyMarcheDvf;
+    // MARCHE-MELANGES-4 — éteint : médiane DVF (Évaluation, sinon étude) comme « prix ancien » (d'avant) ;
+    // allumé : prix du segment ancien de l'étude de marché, ou rien + détail — jamais une médiane mêlée.
+    const prixAncien = needsDvfMerge
+      ? prixAncienPourSynthese(ETUDE_MARCHE_SEGMENTS_ACTIF, evaluationDvf?.prixMedianDvf, studyMarcheDvf!.prixMedianDvf, (study as any)?.marche)
+      : null;
 
     return {
       ...base,
@@ -1431,8 +1440,9 @@ if (!generatedImageUrl) return null;
         prixMinDvf:          studyMarcheDvf!.prixMinDvf,
         prixMaxDvf:          studyMarcheDvf!.prixMaxDvf,
         periodeDvf:          studyMarcheDvf!.periodeDvf,
-        // prixAncienM2 = médian DVF local (EvaluationPage) ou médian Supabase
-        prixAncienM2:        evaluationDvf?.prixMedianDvf        ?? studyMarcheDvf!.prixMedianDvf,
+        // prixAncienM2 = médian DVF local (EvaluationPage) ou médian Supabase (éteint) ; segment ancien (allumé, MM4)
+        prixAncienM2:        prixAncien!.prix,
+        ...(prixAncien!.detail ? { prixAncienDetail: prixAncien!.detail } : {}),
         // Absorption : EvaluationPage (locale) prioritaire sur Supabase (large)
         absorptionMensuelle: evaluationDvf?.absorptionMensuelle  ?? studyMarcheDvf!.absorptionMensuelle,
         // prixNeufM2 : prix de vente projet (saisie utilisateur) — jamais écrasé
@@ -1440,7 +1450,7 @@ if (!generatedImageUrl) return null;
         offreConcurrente:    base.marche?.offreConcurrente,
       } : base.marche,
     };
-  }, [rawInputOverride, rawInputFromLS, rawInputFromStudy, rawInputLegacy, snapshotFoncier, parcelData, pluFromLS, studyMarcheDvf, evaluationDvf]);
+  }, [rawInputOverride, rawInputFromLS, rawInputFromStudy, rawInputLegacy, snapshotFoncier, parcelData, pluFromLS, studyMarcheDvf, evaluationDvf, study]);
 
   const buildExportOptions = useCallback(() => ({
     facadeRenderUrl:        facadeRenderUrl          ?? undefined,

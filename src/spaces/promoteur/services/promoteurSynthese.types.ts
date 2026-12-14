@@ -295,6 +295,12 @@ export type PromoteurRawInput = {
   marche?: {
     prixNeufM2?: number;
     prixAncienM2?: number;
+    /** MARCHE-MELANGES-4 (VITE_ETUDE_MARCHE_SEGMENTS allumé seulement) : ce qui est affiché pour le prix de l'ancien. */
+    prixAncienDetail?: {
+      statut: 'ok' | 'insuffisant' | 'par_type' | 'non_disponible' | 'non_segmente';
+      texte: string;
+      aSaisir: boolean;
+    };
     nbTransactionsDvf?: number;
     prixMoyenDvf?: number;
     prixMinDvf?: number;
