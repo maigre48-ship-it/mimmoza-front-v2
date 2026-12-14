@@ -237,7 +237,7 @@ function DealCard({ deal, busy, onDebloquer, onOuvrir, onRefuser }: {
             {busy ? "Déblocage…" : `🔓 Débloquer — ${deal.coutDeblocage} jetons`}
           </ActionButton>
         )}
-        {deal.status !== "refuse" && !reserveParAutre && (
+        {estDebloque && deal.status !== "refuse" && !reserveParAutre && (
           <ActionButton variant="danger" disabled={busy} onClick={() => onRefuser(deal)}>
             Refuser
           </ActionButton>
