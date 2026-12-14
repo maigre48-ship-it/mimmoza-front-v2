@@ -62,7 +62,19 @@ export interface SourcesDuTour {
    * est repris. Absent : comportement d'avant.
    */
   readonly mixite_lls?: boolean;
+  /**
+   * CONSTATS-MEP27-1 (posé par le SERVEUR, seulement avec COPILOT_VARIANTES_PRIX_NEUF_STRICT) : noms des outils de lecture
+   * présents dans le rappel « DONNÉES DÉJÀ OBTENUES DANS CETTE CONVERSATION ». Absent : comportement d'avant.
+   */
+  readonly lectures_rappel?: readonly string[];
 }
+/** CONSTATS-MEP27-1 — outils de lecture cités dans le bloc de rappel des données déjà obtenues (lignes « ### nom … »). Pure. */
+export function lecturesDuRappel(rappel: string | undefined | null): string[] {
+  const noms = [...(rappel ?? '').matchAll(/^### (\S+)/gm)].map((m) => m[1]).filter((n) => OUTILS_DE_LECTURE.has(n));
+  return [...new Set(noms)];
+}
+/** Outils dont la réponse est une lecture du marché (étude de marché, ventes DVF). */
+const OUTILS_MARCHE: ReadonlySet<string> = new Set(['get_etude_marche', 'get_dvf_comparables']);
 export const INTERRUPTEUR_MIXITE_LLS = 'COPILOT_URBA_MIXITE';
 export const mixiteLlsActif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_MIXITE_LLS) === 'actif';
 
@@ -712,6 +724,20 @@ export function calculerVariantesSourcees(input: Record<string, unknown>, s: Sou
     const seg = res.prix_neuf_type.segment === 'Maison' ? ['maisons neuves', 'appartements neufs'] : ['appartements neufs', 'maisons neuves'];
     contraintes = [...contraintes, `Programme mixte : le prix de vente retenu est celui des ${seg[0]} ; celui des ${seg[1]} se dit SÉPARÉMENT (jamais une médiane mêlée). Les variantes appliquent ce seul prix à tous leurs logements : à corriger si les ${seg[1]} se vendent à un autre prix.`];
   }
+  // CONSTATS-MEP27-1 (même interrupteur) : l'étude de marché (ou les ventes DVF) a déjà répondu dans ce tour ou figure dans
+  // le rappel des données déjà obtenues, et aucun prix du neuf n'en sort : ne plus proposer de la (re)lire ; proposer la
+  // saisie du prix par l'utilisateur ou une recherche sur un périmètre plus large.
+  if (er.prix_neuf_strict === true && !res.entree!.prix_vente_neuf_eur_m2 && !r.recommandation.variante) {
+    const lus = new Set([...s.sorties.filter((x) => OUTILS_MARCHE.has(x.name) && obj(x.output).status !== 'error').map((x) => x.name), ...(s.lectures_rappel ?? []).filter((n) => OUTILS_MARCHE.has(n))]);
+    // Seule la proposition de la question de base (variantes-programme.ts) est remplacée ; celle de la question du mode
+    // strict (« … que je lise les ventes d’appartements neufs du secteur ? ») est figée par mep-27-interactions (test 1).
+    const offre = /, ou souhaitez-vous que je lise l’étude de marché du secteur \?$/;
+    if (lus.size && offre.test(question)) {
+      const ventes = ventesNeuvesDuProgramme(typeNeuf);
+      const deja = lus.has('get_etude_marche') ? 'l’étude de marché du secteur, déjà lue, n’en donne pas' : 'les ventes DVF du secteur, déjà lues, n’en donnent pas';
+      question = question.replace(offre, ` (${deja} d’utilisable), ou souhaitez-vous que je cherche les ventes ${/^[aeiouy]/.test(ventes) ? 'd’' : 'de '}${ventes} sur un périmètre plus large (rayon ou période plus longs) ?`);
+    }
+  }
   const mx = res.ecartees.find((e) => e.champ === 'mixite_sociale');
   if (er.mixite_dite === true && mx) {
     contraintes = [...contraintes, `Mixité sociale : la part proposée (${mx.valeur_proposee}) n’a été ni lue au règlement par un outil du tour ni écrite par l’utilisateur — elle n’est PAS appliquée aux variantes ni au bilan et ne se présente jamais comme « confirmée ». Pour l’appliquer : que l’utilisateur écrive la part, le seuil et l’article du règlement (« article …, N % de logements sociaux dès M logements ») et le prix HT au m² payé par le bailleur ; sans ce prix, le bilan donne le prix d’équilibre des logements sociaux.`];
@@ -760,6 +786,7 @@ export function sourcesDeLEntree(input: Record<string, unknown>): SourcesDuTour 
       choix_sans_bilan: obj(o.essais_reels).choix_sans_bilan === true, prix_neuf_strict: obj(o.essais_reels).prix_neuf_strict === true, mixite_dite: obj(o.essais_reels).mixite_dite === true,
     } } : {}),
     ...(o.mixite_lls === true ? { mixite_lls: true } : {}),
+    ...(Array.isArray(o.lectures_rappel) ? { lectures_rappel: (o.lectures_rappel as unknown[]).filter((n): n is string => typeof n === 'string' && OUTILS_DE_LECTURE.has(n)) } : {}),
   };
 }
 
