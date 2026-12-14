@@ -25,6 +25,7 @@ import { codeCommuneDvf, communeParente, estArrondissementPlm, premierInseeValid
 // MARCHE-MELANGES-3 : segments neuf / ancien × appartements / maisons et prix de l'ancien par segment, comme
 // market-study-investisseur-v1 (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS, éteint par défaut).
 import { segmenterVentesDvf } from "../_shared/marche/segmentsDvf.ts";
+import { lireDvfDateMax, periodeCouverteDvf, periodeDvfActive, type PeriodeCouverteDvf } from "../_shared/marche/periodeDvf.ts";
 import { segmentsAvecNeufCarrez } from "../_shared/marche/neufCarrez.ts";
 import { segmentsAvecRepereEcln } from "../_shared/marche/neufEcln.ts";
 import { prixAncienSegmente } from "../_shared/marche/prixAncienSegment.ts";
@@ -502,6 +503,9 @@ async function lireToutesLesLignes(
 
 
 interface DvfData {
+  // MARCHE-PERIODE-1 — présent seulement interrupteur COPILOT_ETUDE_MARCHE_PERIODE allumé, EN TÊTE du bloc :
+  // dates de la première et de la dernière vente retenues (ou fraîcheur de la base à défaut).
+  periode_couverte?: PeriodeCouverteDvf;
   nb_transactions: number;        // MARCHE-DONNEES-1 : ventes sur lesquelles portent les stats (24 mois, échantillon complet)
   nb_transactions_total: number;  // vrai total sur la zone (toutes périodes)
   nb_transactions_total_periode?: number | null; // MARCHE-DONNEES-1 : COUNT exact sur la fenêtre de 24 mois
@@ -541,6 +545,10 @@ async function fetchDvfFromSupabase(dept: string | null, communeNom: string | nu
   try {
     const supabase = getSupabaseClient();
     const HORIZON_MOIS = 12;
+    // MARCHE-PERIODE-1 : interrupteur allumé → fraîcheur de la base (dvf_date_max) lue en parallèle, jamais bloquante ;
+    // éteint : aucune requête de plus, sortie identique.
+    const periodeActive = periodeDvfActive((k) => Deno.env.get(k));
+    const dateMaxP = periodeActive ? lireDvfDateMax(supabase) : null;
 
     // Conversion code INSEE → code_commune DVF (vérifié en base le 10/12, COMMUNE-RESOLUTION-3) : suffixe après
     // le département, SANS zéro de tête. Paris 75116→116 | Lyon 69386→386 | Marseille 13216→216 |
@@ -650,7 +658,10 @@ async function fetchDvfFromSupabase(dept: string | null, communeNom: string | nu
         .gte("date_mutation", dateRecenteStr),
     ]);
 
-    if (resAll.error || !resAll.data?.length) return empty;
+    if (resAll.error || !resAll.data?.length) {
+      // MARCHE-PERIODE-1 : aucune vente retenue → la période dit au moins jusqu'où va la base.
+      return periodeActive ? { periode_couverte: periodeCouverteDvf([], { baseDateMax: await dateMaxP }), ...empty } : empty;
+    }
     // deno-lint-ignore no-explicit-any
     const data = resAll.data as any[];
 
@@ -706,6 +717,10 @@ async function fetchDvfFromSupabase(dept: string | null, communeNom: string | nu
     }
 
     return {
+      // MARCHE-PERIODE-1 (interrupteur allumé) : EN TÊTE, court — une sortie tronquée le garde.
+      ...(periodeActive ? {
+        periode_couverte: periodeCouverteDvf(data, { baseDateMax: await dateMaxP, fenetreLabel: `${DVF_FENETRE_MOIS} derniers mois` }),
+      } : {}),
       nb_transactions: data.length,
       nb_transactions_total: nbTransactionsTotal,
       nb_transactions_total_periode: resAll.total ?? data.length,
