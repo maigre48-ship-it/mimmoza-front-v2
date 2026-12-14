@@ -34,12 +34,17 @@
 // avant ; en service (interrupteur lu dans l'environnement), les deux étages sont allumés ensemble.
 // =============================================================
 
-import { AsyncLocalStorage } from 'node:async_hooks';
+// MEP-28 : ce module est aussi chargé par le SITE (choix-unite → references-cadastrales → parcelle-cadastrale, depuis
+// CADASTRE-MARCHE-2) : import en espace de noms et magasin créé au premier `avecCacheCadastre` (jamais au chargement),
+// sinon la construction Vite échoue (« AsyncLocalStorage is not exported by __vite-browser-external »). Serveur : inchangé.
+import * as crochetsAsync from 'node:async_hooks';
+import type { AsyncLocalStorage } from 'node:async_hooks';
 
 export const INTERRUPTEUR_CADASTRE_CACHE = 'COPILOT_CADASTRE_CACHE';
 
 const lecteurEnv = (k: string): string | undefined => {
-  try { return typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined; } catch { return undefined; }
+  const env = (globalThis as { Deno?: { env?: { get(k: string): string | undefined } } }).Deno?.env;
+  try { return env ? env.get(k) : undefined; } catch { return undefined; }
 };
 
 export function cadastreCacheActif(lire: (k: string) => string | undefined = lecteurEnv): boolean {
@@ -58,10 +63,22 @@ class MagasinCadastre {
   readonly enVol = new Map<string, Promise<unknown>>();
   readonly compteurs: CompteursCadastre = { lectures: 0, economisees: 0 };
   readonly compteursRequetes: CompteursRequetesCadastre = { requetes: 0, evitees: 0 };
-  constructor(readonly requetes: boolean) {}
+  readonly requetes: boolean;
+  constructor(requetes: boolean) { this.requetes = requetes; }
 }
 
-const stockage = new AsyncLocalStorage<MagasinCadastre>();
+let stockageCree: AsyncLocalStorage<MagasinCadastre> | null = null;
+const stockage = {
+  run<T>(m: MagasinCadastre, fn: () => T): T {
+    if (!stockageCree) {
+      const Als = (crochetsAsync as { AsyncLocalStorage?: typeof AsyncLocalStorage }).AsyncLocalStorage;
+      if (!Als) return fn(); // navigateur : aucun magasin (le site n'appelle jamais avecCacheCadastre)
+      stockageCree = new Als<MagasinCadastre>();
+    }
+    return stockageCree.run(m, fn);
+  },
+  getStore(): MagasinCadastre | undefined { return stockageCree?.getStore(); },
+};
 
 /**
  * Exécute `fn` (une requête entrante) avec un magasin neuf si l'interrupteur est allumé ; sinon appelle `fn` tel quel.
