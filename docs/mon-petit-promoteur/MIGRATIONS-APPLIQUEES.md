@@ -119,6 +119,21 @@ de `dvf_2025_s1_ancienne`, 403 Mo) ; voir ci-dessous.
 Aucune migration (site `1333ad25`). bpe-proxy v135 (branche `bpe-proxy-1`, 8d98ec5d) : aucune migration non plus
 (lecture de la table existante `bpe_equipements`).
 
+## Sécurité et DVF-SUITE-1 — 12/12/2026 après-midi (éditeur SQL, Albé, conversation « Intégration 5 »)
+
+| Migration | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 (12 car.) | Retour arrière | Preuve en base (12/12/2026, lecture seule) |
+|---|---|---|---|---|
+| SECU-APPORTEUR-1 étape 1 | `20261212220000_secu_apporteur_1.sql` (branche `secu-apporteur-1` 5279a956, fusionnée en MEP 30) | `2dc538138443` | `20261212220000_secu_apporteur_1_rollback.sql` (section étape 1) | politiques `apporteur_deals_select` / `_update` = `((auth.uid() = user_id) OR (auth.uid() = transmis_a))`, plus de clause `depose` ; `own_unlocks_insert` supprimée ; vue `v_apporteur_deals_pool` en `security_invoker=false,security_barrier=true` (définition inchangée, md5 e5c5b04a…), anon retiré, authenticated = r ; fonctions `rattacher_etude_apporteur_deal(uuid,text,boolean)` et `refuser_apporteur_deal(uuid)` présentes (SECURITY DEFINER, search_path vide) |
+| DVF-SUITE-1 M1 (13 h 19) | `20261212090000_dvf_s1_m1_fraicheur_et_aides.sql` (branche `dvf-suite-1` 6f5f4a88, NON fusionnée) | — | `….rollback.sql` | table `dvf_fraicheur` (date_max 2026-06-30), fonctions `dvf_date_max()` et `dvf_code_insee_vers_dvf()` (64065 → (64,65) ; 2A004 → (2A,4) ; 97411 → (974,11)), table `dvf_suite_1_sauvegarde_fonctions` |
+| DVF-SUITE-1 M3 (13 h 20) | `20261212090200_dvf_s1_m3_comparables_estimation.sql` (même branche) | — | `….rollback.sql` (définitions d'origine sauvegardées dans `dvf_suite_1_sauvegarde_fonctions`) | `get_dvf_estimate_v3` et `get_dvf_comps_v1` sur la vue `dvf` (3 semestres), fenêtre ancrée sur la dernière vente ; 12 mois appartement : Paris 16e 2 722 ventes, Ascain 41, Saint-Denis 974 1 020, Aix 2 051 |
+
+Les fichiers DVF-SUITE-1 ne sont pas dans `main` (branche non fusionnée) : marquage à faire à sa fusion (règle 2).
+**SECU-APPORTEUR-1 étape 2** (`20261212220100_secu_apporteur_1_etape2.sql`) : NON appliquée — à appliquer APRÈS la
+mise en ligne du site de la MEP 30. **SECURITE-DEFINER-1** (`20261212200000_securite_definer_1.sql`) : NON appliquée.
+
+## Mises en production n° 23 à 29 — 12 au 14/12/2026
+Aucune migration (sites jusqu'à `1d7ffa5e`).
+
 ## Migrations à décider, pas encore appliquées (pour mémoire, ne pas marquer)
 - `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : alimentation de
   `insee_socioeco_communes.evolution_population_5y` ; pas encore faite au 10/12/2026 (34 930 lignes, 0 renseignée).
