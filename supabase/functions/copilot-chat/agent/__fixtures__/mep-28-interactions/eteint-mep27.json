@@ -1,0 +1,77 @@
+{
+ "origine": "mep-27-essai 085bc8d0, sorties-eteintes.ts",
+ "empreintes": {
+  "mission_premier_passage_panne_m13": {
+   "sha256": "9ffc201cb767d247afd8f64ca99db7a81cae17015bdb4fcb032f8504f97de1e2",
+   "octets": 6059
+  },
+  "mission_reprise_panne_m13_prix_neuf": {
+   "sha256": "7aa7ffdc5a0bb1955be9ed1ac4667d482dd8f9081046b378e3859baa40a250d2",
+   "octets": 1917
+  },
+  "mission_reprise_bati_dvf_en_panne": {
+   "sha256": "a99575881179b28b04f61ac8c50cee2b8bb5b2b1710728b2fead423a8d21e49b",
+   "octets": 2069
+  },
+  "mission_reprise_m03_mixite_bati": {
+   "sha256": "9698827d65146c5e255d0b6181f7ef6d047a2e089223b2dc23fa1747201c938f",
+   "octets": 7243
+  },
+  "mission_reprise_m03_mixite_livree": {
+   "sha256": "c830d008d55a31f2e0d700da309d855b99afda7dc7e184e8688890fb1b5e5374",
+   "octets": 27349
+  },
+  "saisie_projet_bati_rehabilitation": {
+   "sha256": "559b1a45504fbebb3970c7ca89eca21cfdfdc1d00a0b3fb650e3a9f1c26534ea",
+   "octets": 49
+  },
+  "saisie_projet_bati_construction_neuve": {
+   "sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+   "octets": 4
+  },
+  "saisie_projet_bati_demolition": {
+   "sha256": "38eadb91204a684c3f6a7a3ab38403010c4004a6896b3d9fff2d7547a8b1a0a2",
+   "octets": 36
+  },
+  "regles_ascain_uc_sans_mixite": {
+   "sha256": "5c9930a343a3e5aecd71167d109019d65ca0c7a4cbe30e8c4b613170364b91e5",
+   "octets": 11206
+  },
+  "variantes_ascain_mixite_lue": {
+   "sha256": "ddfefa06169378bc97e7006e3ddca8d854e2ade95c84a85c4a381a2f92a1f382",
+   "octets": 26462
+  },
+  "garde_ascain_essai": {
+   "sha256": "702974c5f2d86272fcdb8ca5cde2b1c6f02db983f89838e84c00b01364b0a51d",
+   "octets": 223
+  },
+  "garde_ascain_sans_affirmation": {
+   "sha256": "702974c5f2d86272fcdb8ca5cde2b1c6f02db983f89838e84c00b01364b0a51d",
+   "octets": 223
+  },
+  "market_study_promoteur_ascain": {
+   "sha256": "46ad1924a3ae37f9796c191ab71b0581c328cb5a1366e5faebfee2a195104040",
+   "octets": 11473
+  },
+  "market_study_promoteur_ascain_collectif": {
+   "sha256": "46ad1924a3ae37f9796c191ab71b0581c328cb5a1366e5faebfee2a195104040",
+   "octets": 11473
+  },
+  "market_study_investisseur_ascain": {
+   "sha256": "a44442d3eb1799bfbe73ce2d6ac9632d75234baa4a1fb89cd160e629ac18a3f4",
+   "octets": 16250
+  },
+  "cadastre_m01_reference": {
+   "sha256": "24af6c00a8164532a3c506a6fbe8ea29267a44382ea0dee581d307decc835b4a",
+   "octets": 408
+  },
+  "synthese_promoteur_prix_ancien": {
+   "sha256": "553ed743e8fd6108bfc7e4631a2ad8bee5276dedf7fefbaba25ec5f78806c259",
+   "octets": 6458
+  },
+  "synthese_promoteur_sans_prix_ancien": {
+   "sha256": "8e67da27e7fdccbdaf47dca837ca5ad72d6fb565e1f0df65940c93a1b8161825",
+   "octets": 6363
+  }
+ }
+}
