@@ -2806,6 +2806,11 @@ function summarizeMarketStudy(
   return {
     status: 'ok',
     data: {
+      // MARCHE-PERIODE-1 : période des ventes DVF EN TÊTE (le rappel des outils coupe chaque sortie à 900 caractères) ;
+      // présente seulement si la fonction d'étude l'a fournie (interrupteur serveur allumé) — sinon rien ne change.
+      ...(dvf?.periode_couverte && typeof dvf.periode_couverte === 'object'
+        ? { periode_dvf: pick(dvf.periode_couverte, ['libelle', 'du', 'au', 'base_a_jour_au']) }
+        : {}),
       convention_scores: 'Scores sur 100 : un score élevé est POSITIF.',
       commune: pick(r.meta ?? {}, ['commune_nom', 'commune_insee', 'departement', 'project_type_label', 'radius_km', 'generated_at']),
       // market-study v1.4.4 — Périmètre réel de CHAQUE source. `radius_km` seul

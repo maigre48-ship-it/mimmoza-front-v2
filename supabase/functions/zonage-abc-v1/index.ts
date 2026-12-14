@@ -482,7 +482,16 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    let row = await readByInsee(codeInsee);
+    // MARCHE-PERIODE-1 (14/12/2026) — arrondissement PLM : la recherche porte D'ABORD sur la COMMUNE.
+    //   Le zonage ABC est un zonage COMMUNAL : la table contient 75056 (Paris, Abis), 69123 (Lyon, A),
+    //   13055 (Marseille, A) et AUCUN arrondissement (relu en base le 14/12). Constat du 14/12 : « Zonage ABC
+    //   introuvable pour Paris 16e arrondissement (code INSEE 75116) » — la version déployée n'avait que le repli
+    //   commune → arrondissements. On lit donc la commune en premier (une requête au lieu de deux), et la réponse
+    //   DIT le repli (« zonage de la commune de Paris »). Ordre conservé ensuite : l'arrondissement lui-même,
+    //   puis la liste des arrondissements, si la table venait à les porter.
+    const codeCommunePlm = communeGlobaleDArrondissement(codeInsee);
+    let row = codeCommunePlm ? await readByInsee(codeCommunePlm) : null;
+    if (!row) row = await readByInsee(codeInsee);
     // ⚠️ Correctif A — repli PLM INVERSE (arrondissement → commune globale).
     //   `PLM_FALLBACK` ne couvre que le sens global → arrondissements, et n'a pour
     //   clés que 75056 / 69123 / 13055. Or `resoudreInsee` ressort désormais
@@ -491,8 +500,7 @@ Deno.serve(async (req: Request) => {
     //   « introuvable » — une absence FABRIQUÉE.
     //   Le repli est ici sans perte d'information : le zonage ABC est identique sur
     //   tous les arrondissements d'une même commune globale. Il reste tracé.
-    const codeGlobalPlm = communeGlobaleDArrondissement(codeInsee);
-    if (!row && codeGlobalPlm) row = await readByInsee(codeGlobalPlm);
+    const codeGlobalPlm = codeCommunePlm; // MARCHE-PERIODE-1 : déjà lu en premier ci-dessus (plus de seconde lecture).
     // PLM : code global absent → repli arrondissements (même zone).
     //   ⚠️ Chaîné sur `codeGlobalPlm` et pas seulement sur `codeInsee` : partant d'un
     //   arrondissement (75104), `PLM_FALLBACK['75104']` est `undefined` et la liste des
@@ -513,18 +521,28 @@ Deno.serve(async (req: Request) => {
     const codeInterroge = row.code_insee != null ? String(row.code_insee) : null;
     _insee.interroge = codeInterroge;
     _insee.repli_plm = codeInterroge != null && codeInterroge !== codeInsee;
-    const suffixeRepli = _insee.repli_plm
+    // MARCHE-PERIODE-1 : repli arrondissement → commune DIT en tête de la réponse (« zonage de la commune de Paris »).
+    const repliCommune = _insee.repli_plm && codeCommunePlm != null && codeInterroge === codeCommunePlm;
+    const nomCommunePlm = repliCommune ? String(row.commune_nom ?? PLM_NOM_GLOBAL[codeCommunePlm!] ?? codeCommunePlm) : null;
+    const suffixeRepli = _insee.repli_plm && !repliCommune
       ? ` (Zonage lu sur le code INSEE ${codeInterroge} : le zonage ABC est commun à tous les arrondissements.)`
       : '';
 
     const zone = String(row.zone);
+    const phrase = repliCommune
+      ? `${communeNomResolu ?? `Code INSEE ${codeInsee}`} (code INSEE ${codeInsee}) : zonage de la commune de ${nomCommunePlm} ` +
+        `(code INSEE ${codeInterroge}, le zonage ABC est fixé à la commune et vaut pour tous ses arrondissements) — ` +
+        `zone ${zone} (${ZONE_LIBELLE[zone] ?? 'zonage ABC'}). ${PINEL_NOTE}`
+      : `${row.commune_nom ?? codeInsee} est en zone ${zone} (${ZONE_LIBELLE[zone] ?? 'zonage ABC'}). ${PINEL_NOTE}`;
     return json({
       status: 'ok',
-      summary: `${row.commune_nom ?? codeInsee} est en zone ${zone} (${ZONE_LIBELLE[zone] ?? 'zonage ABC'}). ${PINEL_NOTE}` + suffixeRepli + suffixeAjustement,
+      summary: phrase + suffixeRepli + suffixeAjustement,
       _insee,
       stats: {
         code_insee: row.code_insee,
         code_insee_demande: codeInsee,
+        // MARCHE-PERIODE-1 : présent seulement pour un arrondissement PLM lu sur sa commune.
+        ...(repliCommune ? { zonage_de_la_commune: `zonage de la commune de ${nomCommunePlm} (${codeInterroge})` } : {}),
         commune_nom: row.commune_nom ?? null,
         zone,
         zone_libelle: ZONE_LIBELLE[zone] ?? null,
