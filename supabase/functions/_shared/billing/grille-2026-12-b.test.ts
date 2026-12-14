@@ -119,7 +119,8 @@ test('migration de la grille 2026-12-b : bloc généré à l’octet, activation
   assert.ok(sql.includes(`update public.billing_catalogue_versions set active = true where version_grille = '2026-12-b' and not active;`));
   // Une fois copiée dans supabase/migrations, le test existant « aucune autre migration ne réécrit la grille 2026-12-a » reste vert.
   assert.ok(!sql.includes(`'2026-12-a'`));
-  assert.equal(lignesCatalogue(grilleB()).length, lignesCatalogue().length);
+  // Décision n° 11 (14/12) : la comparaison ne vaut que tant que la grille active est a ou b (active : 2026-12-c, film 149 €).
+  if ((VERSION_GRILLE as string) <= VERSION_GRILLE_B) assert.equal(lignesCatalogue(grilleB()).length, lignesCatalogue().length);
   const nu = sql.replace(/^\s*--.*$/gm, '');
   assert.ok(!/update\s+public\.credit_accounts/i.test(nu) && !/credit_transactions/i.test(nu) && !/agent_mission/i.test(nu), 'ni solde, ni transaction, ni mission touchés');
 });

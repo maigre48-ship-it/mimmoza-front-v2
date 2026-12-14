@@ -211,20 +211,14 @@ test('MEP 25 · unité foncière + emprise répondue en m² : même programme qu
   assert.equal(unite.m06.sdp_m2, seule.m06.sdp_m2);
 });
 
-test('MEP 25 · CONSTAT (D-MEP25-1, non corrigé ici) : unité foncière + emprise répondue en % — le pourcentage porte sur la SEULE parcelle de référence, et le texte de M06 le dit', async () => {
+test('MEP 25 · D-MEP25-1 corrigé (MULTI-EMPRISE-1) : unité foncière + emprise répondue en % — le pourcentage porte sur l’UNITÉ, et le texte de M06 le dit', async () => {
   const r = await rejouer({ unite: true, reponse: 'emprise 40 %' });
   assert.ok(r.journal.some((l) => l.startsWith('M06 : livré')), r.journal.join(' | '));
-  // Quand aucune emprise n'est lue, l'enveloppe n'a pas de surface de terrain : le préalable de M06 prend la contenance
-  // de M01, c'est-à-dire celle de la parcelle de RÉFÉRENCE (601 m²), et non les 1 000 m² de l'unité.
-  // 40 % × 601 m² = 240 m² (et non 400 m²) ; SDP 720 m² (et non 1 200 m²). Le plafond est donc MINORÉ, jamais majoré.
-  // Ce test fige le comportement constaté pour qu'il ne change pas en silence : à corriger par une décision d'Albé
-  // (quelle surface retenir pour une unité) AVANT d'allumer ensemble COPILOT_MISSION_MULTI_PARCELLES,
-  // COPILOT_MISSION_M06_QUESTION et COPILOT_URBA_CHIFFRES. Si la correction est faite, ces trois valeurs sont à revoir.
-  assert.equal(r.m06.emprise_declaree_m2, 240);
-  assert.equal(r.m06.sdp_m2, 720);
-  // La surface réellement utilisée est écrite en toutes lettres : l'utilisateur peut voir qu'il s'agit de 601 m².
-  assert.match(r.md06, /40 % du terrain de 601 m², soit 240 m²/);
-  // Le texte de M06 nomme la parcelle de référence, pas l'unité (aucune phrase ne dit « calcul sur l'ensemble »).
-  assert.match(r.md06, new RegExp(`parcelle \`${CASTELNAU.idu}\``));
-  assert.doesNotMatch(r.md06, /calcul sur l’ensemble/);
+  // Décision D-ME1-1 (validée par Albé le 14/12) : unité foncière appliquée → le pourcentage porte sur l'unité (1 000 m²).
+  // 40 % × 1 000 m² = 400 m² ; SDP 1 200 m².
+  assert.equal(r.m06.emprise_declaree_m2, 400);
+  assert.equal(r.m06.sdp_m2, 1200);
+  assert.match(r.md06, /40 % de l’unité foncière de 1 000 m², soit 400 m²/);
+  assert.match(r.md06, new RegExp(`unité foncière de 2 parcelles \\(référence \`${CASTELNAU.idu}\`\\)`));
+  assert.match(r.md06, /calcul sur l’ensemble/);
 });

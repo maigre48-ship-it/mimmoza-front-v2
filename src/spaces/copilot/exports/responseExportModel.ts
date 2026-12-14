@@ -6,6 +6,7 @@ import { sansBlocsChoix } from '../utils/choixCliquables.ts';
 import { texteExportable } from '../utils/exportCopilotPdf.ts';
 import { MENTION_CALENDRIER, lireCalendrierBilan, tableauxCalendrierBilan } from '../rendu/calendrierBilan.ts';
 import { lireCoutTravauxBilan, tableauCoutTravauxBilan } from '../rendu/coutTravauxBilan.ts';
+import { hypotheseBilanLisible } from '../rendu/hypothesesBilanLisibles.ts';
 
 export type ExportCell = string | number | boolean | null;
 export type ReportTable = { title: string; columns: string[]; rows: ExportCell[][];
@@ -119,7 +120,7 @@ export function buildResponseReport(params: { response: ChatMessage; question?: 
       // SOURCES-BILAN-1 : légende de la marque [H] (texte du moteur), une seule fois, seulement si un bloc nouveau la porte.
       const legendeMarque = coutTravaux?.legende ?? calendrier?.legendeMarque ?? null;
       if (legendeMarque) section.notes.push(legendeMarque);
-      for (const list of [d.hypotheses,d.reserves]) if(Array.isArray(list)) section.notes.push(...list.filter((n):n is string=>typeof n==='string'));
+      for (const list of [d.hypotheses,d.reserves]) if(Array.isArray(list)) section.notes.push(...list.filter((n):n is string=>typeof n==='string').map(hypotheseBilanLisible)); // décisions n° 17 et 18 (partie 2)
     } else if(Array.isArray(d.missing)) section.notes.push(...d.missing.filter((n):n is string=>typeof n==='string').map(n=>`À préciser : ${n}`));
     report.sections.push(section);
   }

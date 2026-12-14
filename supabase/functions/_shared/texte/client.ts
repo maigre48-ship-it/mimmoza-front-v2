@@ -48,7 +48,10 @@ export function sourceClient(brut: string | null | undefined): string {
     }
     s = s.replace(/^\((.*)\)$/, '$1').trim();
   }
-  const base = parDefaut ? `valeur par défaut du bilan Mimmoza${s ? ` — ${s}` : ''}` : (s || 'source non précisée');
+  // Consigne interne (« demander le coût ou le barème ») dite au client ; précision d'arrondi rattachée à la valeur.
+  s = s.replace(/demander le coût ou le barème/g, 'à remplacer par votre coût de construction');
+  const arrondi = /^arrondi à l’inférieur$/.test(s);
+  const base = parDefaut ? `valeur par défaut du bilan Mimmoza${arrondi ? ' (arrondie à l’entier inférieur)' : s ? ` — ${s}` : ''}` : (s || 'source non précisée');
   return `${h ? '[H] ' : ''}${base}`;
 }
 

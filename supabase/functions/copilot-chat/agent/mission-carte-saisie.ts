@@ -23,7 +23,7 @@ import { DEFAUTS_PROGRAMME, entreesDepuisProgramme } from '../../_shared/finance
 // PARCOURS-MISSION-1 (PC-B, décision D-1 d'Albé du 09/12) : repère départemental du neuf ECLN (SDES), repris de banque-ecln-1.
 import { referenceEcln } from '../../_shared/marche/ecln.ts';
 // PARCOURS-MISSION-1 (PC-C, décision D-2) : même hauteur d'étage supposée que l'enveloppe constructible (3 m).
-import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/enveloppe.ts';
+import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/hauteurEtage.ts';
 // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES) : valeurs chiffrées LUES transmises par M03.
 import { chiffresDeDonnees, empriseDepuisChiffres, hauteurNonChiffree, niveauxDepuisChiffres, questionHauteurNonChiffree } from '../../_shared/urbanisme/raccordementChiffres.ts';
 

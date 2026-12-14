@@ -96,6 +96,8 @@ export function programmeDeLaMission(c: Pick<ContexteExecution, 'livres'>): Prog
 }
 
 const empreinte = (x: unknown) => fnv1a(jsonCanonique(x));
+/** TEXTES-CLIENT-1 : statut de la synthèse d'urbanisme en français (avant : code « a_verifier_professionnel »). */
+const LIB_STATUT_URBA: Readonly<Record<string, string>> = { indicatif: 'indicatif', a_verifier_professionnel: 'à vérifier par un professionnel', insuffisant: 'insuffisant — à vérifier par un professionnel' };
 
 /** VARIANTE-MISSION-2 — programme RETENU porté par M06 quand la variante de l'utilisateur est celle de la mission. */
 export interface ProgrammeRetenuM06 {
@@ -158,7 +160,7 @@ function m17(): Executeur {
     }
     const lignes: string[][] = [
       ['Parcelle', `\`${p.idu}\`${p.surfaceM2 !== null ? `, ${m2(p.surfaceM2)}` : ''}${p.commune ? `, ${p.commune}` : ''}`, `${nomModule('M01')} — cadastre`],
-      ['Urbanisme', `statut ${tx(u.statut_global, 60) ?? 'indicatif'}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}${u.a_completer === true ? ' — aucune règle chiffrée lue, à compléter' : ''}`, `${nomModule('M03')} — synthèse d’urbanisme`],
+      ['Urbanisme', `statut ${LIB_STATUT_URBA[tx(u.statut_global, 60) ?? 'indicatif'] ?? tx(u.statut_global, 60)}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}${u.a_completer === true ? ' — aucune règle chiffrée lue, à compléter' : ''}`, `${nomModule('M03')} — synthèse d’urbanisme`],
       ['Risques', 'fiche Géorisques au point cadastral', `${nomModule('M04')} — Géorisques`],
       ['Marché', prixNeuf !== null ? `médiane du neuf ${grouper(prixNeuf)} €/m² (${nb(marche.transactionsNeuf) ?? '?'} ventes)` : 'étude DVF (pas de vente de neuf)', `${nomModule('M05')} — DVF`],
       // PARCOURS-MISSION-1 : prix de sortie qui ne vient pas d'une médiane DVF (repère ECLN, prix saisi) — dit tel quel.
@@ -168,8 +170,8 @@ function m17(): Executeur {
           : `${grouper(nb(b13.prix_vente_eur_m2) ?? 0)} €/m² HT, saisi par l’utilisateur`, b13.prix_vente_provenance === 'ecln' ? `${nomModule('M13')} — SDES, enquête ECLN` : `${nomModule('M13')} — saisie de l’utilisateur`]]
         : []),
       ...(vr ? [['Programme retenu', `variante ${vr.code}${vr.nom ? ` (« ${vr.nom} »)` : ''} retenue par vous : ${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, ${programme.logements} logements — plafond calculé par M06 : ${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'SDP non calculée'} de SDP${vr.plafond.logements !== null ? `, ${vr.plafond.logements} logements` : ''} (non retenu)`, `${nomModule('M06')} — ${vr.source_logements.replace(/\|/g, '/').slice(0, 160)}`]] : []),
-      ...(vr ? [] : [['Programme', `${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, environ ${programme.logements} logements [H]${obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? ` — hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x))` : ''}${obj(c.livres.get('M06')?.donnees).regles_declarees === true ? ` — hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et emprise déclarées par l’utilisateur, non vérifiées (aucune règle chiffrée lue)` : ''}${programmeEmpriseDeclaree(obj(c.livres.get('M06')?.donnees))}`, `${nomModule('M06')} — moteur de bilan`]]),
-      ['Bilan à rebours', `${vr ? `sur le programme retenu (variante ${vr.code}) : ` : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, `${nomModule('M13')} — moteur de bilan`],
+      ...(vr ? [] : [['Programme', `${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, environ ${programme.logements} logements (hypothèses par défaut [H])${obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? ` — hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x))` : ''}${obj(c.livres.get('M06')?.donnees).regles_declarees === true ? ` — hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et emprise déclarées par l’utilisateur, non vérifiées (aucune règle chiffrée lue)` : ''}${programmeEmpriseDeclaree(obj(c.livres.get('M06')?.donnees))}`, `${nomModule('M06')} — calcul Mimmoza`]]),
+      ['Bilan à rebours', `${vr ? `sur le programme retenu (variante ${vr.code}) : ` : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, `${nomModule('M13')} — calcul Mimmoza`],
     ];
     const md = [
       '### Dossier de financement — prêt',

@@ -127,5 +127,6 @@ Deno.test('câblage index.ts : bloc lu interrupteur allumé seulement, identité
   na.match(index, /depotLectureExisteSupabase\(getUserClient\(auth\.authHeader\) as never, BUCKET_PIECES_JOINTES\)/);
   // Le bloc est posé APRÈS l'instantané, à côté des autres blocs de cartes (jamais persisté).
   na.ok(index.indexOf('.plan_reponses_carte = ') > index.indexOf('.scenario_carte = lireBlocScenario(payload.message)'));
-  na.equal((index.match(/(?<!function )\bexecuteTool\(/g) ?? []).length, 3);
+  // Décision n° 11 (14/12) : + route interne mission de fond (D-PA-4) + bilan avec mixité (MIXITE-LLS-1, boucle du chat).
+  na.equal((index.match(/(?<!function )\bexecuteTool\(/g) ?? []).length, 5);
 });

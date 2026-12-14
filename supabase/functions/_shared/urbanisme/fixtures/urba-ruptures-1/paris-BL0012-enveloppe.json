@@ -565,7 +565,7 @@
   ],
   "hypotheses": [
    "Façade sur rue identifiée (1 arête(s), Rue Sedaine) : recul sur voie appliqué à la façade, retrait sur limites aux autres arêtes.",
-   "Terrain concave : la surface à l'intérieur des reculs est mesurée sur une grille de 0.25 m (distance à chaque limite) ; le contour de cette zone n'est pas tracé (aucun polygone transmis au Studio).",
+   "Terrain concave : la surface à l'intérieur des reculs est mesurée sur une grille de 0.25 m (distance à chaque limite) ; le contour de cette zone n'est pas tracé (il n'est donc pas dessiné dans la maquette 3D).",
    "Recul sur voie : valeur citée, à vérifier (renvoi).",
    "Recul aux limites : plusieurs valeurs citées (0 ; 6 ; 3 m) : la plus restrictive est retenue par prudence."
   ],

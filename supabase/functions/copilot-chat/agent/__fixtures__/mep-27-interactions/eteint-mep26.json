@@ -1,5 +1,5 @@
 {
- "origine": "mep-26-essai a2f7023f, sorties-eteintes.ts",
+ "origine": "mep-26-essai a2f7023f, sorties-eteintes.ts ; décision n° 51 (14/12) : 5 sorties refigées avec les textes clients de textes-client-1 (m03_lyon_fiche, m03_ascain_fiche, m03_ascain_sans_fiche, m13_m03_avec_mixite, m13_m03_sans_mixite) — libellés seulement",
  "empreintes": {
   "variantes_essai_ascain": {
    "sha256": "ddfefa06169378bc97e7006e3ddca8d854e2ade95c84a85c4a381a2f92a1f382",
@@ -30,24 +30,24 @@
    "octets": 11206
   },
   "m03_lyon_fiche": {
-   "sha256": "87c4e4a20a5d4670c91ad092f9a4e6b25af67a05de0bc1e8cd1830042b61a23a",
-   "octets": 18466
+   "sha256": "84aba58cf0639b33942b1c13b6b8bb5aa8ecae967917e78bb8d927eb010cb0bf",
+   "octets": 18817
   },
   "m03_ascain_fiche": {
-   "sha256": "2a03abe2e8be33d63c60f226c6b2b4c42b62c4516dcb4382ac3f96c4a64aa687",
-   "octets": 22197
+   "sha256": "cdd5e9a8f74730163215121844db9b10675548555daa78cd1566ada4fc5070f4",
+   "octets": 22638
   },
   "m03_ascain_sans_fiche": {
-   "sha256": "f1015b1e5151ffe03dd11f6abfba83c6dc6d8e0aa0fb0e1ae967d9d046cfee3a",
-   "octets": 10353
+   "sha256": "eab4a6b428262b53c1033bdca30caaed822ad829ac71c021b216cb2726426298",
+   "octets": 10794
   },
   "m13_m03_avec_mixite": {
-   "sha256": "4a848501f1c9ede27bafe45ad57ea5c569bb8870f272f74161a998456031f09d",
-   "octets": 21437
+   "sha256": "0d74a7f5ae4e8ed97b916d5da20bff8dba83613ef6443e307eae0454c8f28d32",
+   "octets": 20691
   },
   "m13_m03_sans_mixite": {
-   "sha256": "4a848501f1c9ede27bafe45ad57ea5c569bb8870f272f74161a998456031f09d",
-   "octets": 21437
+   "sha256": "0d74a7f5ae4e8ed97b916d5da20bff8dba83613ef6443e307eae0454c8f28d32",
+   "octets": 20691
   }
  }
 }

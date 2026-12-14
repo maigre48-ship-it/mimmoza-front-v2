@@ -482,7 +482,7 @@
               },
               "hypothese": {
                 "type": "string",
-                "description": "Hypothèse retenue si donnée déduite (ex: '[H] surface estimée')."
+                "description": "Hypothèse retenue si donnée déduite (ex: 'hypothèse : surface estimée')."
               }
             },
             "required": [

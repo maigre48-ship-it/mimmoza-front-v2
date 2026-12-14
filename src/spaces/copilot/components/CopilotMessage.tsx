@@ -13,6 +13,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { exportCopilotResponseToPdf, markdownToSafeHtml } from '../utils/exportCopilotPdf';
 import { htmlLisible, mettreEnForme } from '../utils/lisibilite';
+import { hypotheseEnToutesLettres } from '../utils/hypotheseLisible';
 import { structurerRapportFactuel } from '../utils/rapportAnalyse';
 import { decouperSegments } from '../charts/copilotChart.types';
 import { buildParcelDossier } from '../dossier/parcelDossier';
@@ -399,7 +400,7 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
             key={`m${i}`}
             className="copilot-message-markdown"
             style={{ color: T.text, fontSize: 14, lineHeight: 1.6 }}
-            dangerouslySetInnerHTML={{ __html: htmlLisible(seg.text, markdownToSafeHtml, { reponseDabord: i === premierTexte && message.status === 'complete' }) }}
+            dangerouslySetInnerHTML={{ __html: htmlLisible(hypotheseEnToutesLettres(seg.text), markdownToSafeHtml, { reponseDabord: i === premierTexte && message.status === 'complete' }) }}
           />
         ),
       )}
@@ -424,7 +425,7 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
       </CopilotRenderBoundary>}
       {factualReport && <details className="copilot-message-source-report">
         <summary>Ouvrir le rapport factuel complet et les sources</summary>
-        <div className="copilot-message-markdown copilot-rapport" dangerouslySetInnerHTML={{ __html: structurerRapportFactuel(factualReport, (md) => markdownToSafeHtml(mettreEnForme(md))).annexeHtml }} />
+        <div className="copilot-message-markdown copilot-rapport" dangerouslySetInnerHTML={{ __html: structurerRapportFactuel(factualReport, (md) => markdownToSafeHtml(mettreEnForme(hypotheseEnToutesLettres(md)))).annexeHtml }} />
       </details>}
       {message.status === 'complete' && (message.text.trim() || message.toolCalls.length > 0) && (
         <div className="copilot-message-actions" aria-busy={exporting !== null} aria-label="Exporter cette réponse">

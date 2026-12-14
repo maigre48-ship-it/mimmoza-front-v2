@@ -54,10 +54,10 @@ Deno.test('INTEGRATION-4 sécurité — dépendances : site et fonctions Edge n\
   na.ok(adminAccess.indexOf('if (userError || !user) return false;') < adminAccess.indexOf('supabase.rpc("is_current_user_admin")'));
   const tout = [...fichiers('src', /\.(ts|tsx)$/), ...fichiers('supabase/functions', /\.(ts|js|mjs)$/)];
   na.deepEqual(tout.filter((f) => !f.endsWith('integration4-securite-anon.test.ts') && /st_estimatedextent/i.test(lire(f))), [], 'st_estimatedextent : aucun appel');
-  // Fonctions Edge : 6 appelants, tous avec le client UTILISATEUR (jeton de la requête) et APRÈS auth.getUser() réussi
+  // Fonctions Edge : 7 appelants (décision n° 11, 14/12 : + admin-tarifs-v1, tarifs modifiables depuis l'admin), tous avec le client UTILISATEUR (jeton de la requête) et APRÈS auth.getUser() réussi
   // (401 sinon) : l'appel part toujours sous le rôle authenticated, qui garde EXECUTE.
   const edge = fichiers('supabase/functions', /\.(ts|js|mjs)$/).filter((f) => !f.endsWith('integration4-securite-anon.test.ts') && /rpc\(\s*'is_current_user_admin'/.test(lire(f)));
-  na.deepEqual(edge.map((f) => f.replace(/\\/g, '/').split('/')[2]).sort(), ['admin-society-agents', 'agent-commercial-generate', 'agent-commercial-health', 'agent-commercial-integration-status', 'agent-commercial-oauth-start', 'agent-communication-campaign']);
+  na.deepEqual(edge.map((f) => f.replace(/\\/g, '/').split('/')[2]).sort(), ['admin-society-agents', 'admin-tarifs-v1', 'agent-commercial-generate', 'agent-commercial-health', 'agent-commercial-integration-status', 'agent-commercial-oauth-start', 'agent-communication-campaign']);
   for (const f of edge) {
     const s = lire(f);
     const rpc = s.indexOf("rpc('is_current_user_admin')");

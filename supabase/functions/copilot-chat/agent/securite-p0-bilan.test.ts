@@ -110,6 +110,10 @@ Deno.test('Câblage — index.ts et mission.ts passent une identité vérifiée,
   // (BIM-17, intégration : la boucle de Mimmo passe `entreeOutil`, l'entrée du modèle complétée par le SERVEUR.)
   na.equal((index.match(/await executeTool\(tu\.name, (?:tu\.input|entreeOutil), ctx, auth\)/g) ?? []).length, 2);
   // Aucun autre appel ne passe un 5e argument (identité de mission) que le moteur de mission.
-  na.equal((index.match(/(?<!function )\bexecuteTool\(/g) ?? []).length, 3, 'appels de executeTool : 2 boucles du chat + depsMoteur');
+  // Décision n° 11 (14/12) : route interne « mission de fond » (D-PA-4, clé de service + secret interne, identité lue en base)
+  // et bilan avec mixité (MIXITE-LLS-1, même boucle du chat, même ctx / auth, 4 arguments : missionUserId reste null).
+  na.match(index, /executer: \(n, i, c, missionUserId\) => executeTool\(n, i, c as unknown as MimmozaContext, null, missionUserId\)/);
+  na.match(index, /\(i\) => executeTool\(tu\.name, i, ctx, auth\)/);
+  na.equal((index.match(/(?<!function )\bexecuteTool\(/g) ?? []).length, 5, 'appels de executeTool : 2 boucles du chat + bilan avec mixité + depsMoteur + route interne mission de fond');
   na.match(mission, /mission_user_id: m\.user_id,/);
 });

@@ -195,6 +195,40 @@ function verifierMemesJetons(chemin, texte, a, sortie) {
 
 export class ControleEchoue extends Error {}
 
+// ── Allègement de copilot-chat, piste 3 (décision du 14/12) : annotations des schémas JSON ─────────────────
+// Dans la COPIE seulement, un fichier « *.schema.json » perd ses ANNOTATIONS draft-07 (`title`, `description`,
+// `$comment`), que la validation n'utilise pas (_shared/projet/projectGraph/jsonSchema.ts ne les lit pas). Elles ne
+// sont retirées qu'aux endroits où elles sont des MOTS-CLÉS du schéma : jamais le nom d'une propriété déclarée dans
+// `properties` / `definitions` (une propriété peut s'appeler « description »), jamais dans `const`, `enum`, `default`
+// ou `examples` (des données). Contrôle : le schéma copié est égal, en profondeur, au schéma source sans ces
+// annotations, et aucun autre mot-clé n'a bougé.
+export const ANNOTATIONS_SCHEMA = new Set(["title", "description", "$comment"]);
+const SOUS_SCHEMAS_MAP = new Set(["properties", "definitions", "$defs", "patternProperties", "dependencies"]);
+const SOUS_SCHEMA = new Set(["items", "additionalItems", "additionalProperties", "propertyNames", "contains", "not", "if", "then", "else"]);
+const SOUS_SCHEMAS_LISTE = new Set(["allOf", "anyOf", "oneOf", "items"]);
+export function sansAnnotationsSchema(noeud) {
+  if (Array.isArray(noeud) || noeud === null || typeof noeud !== "object") return noeud;
+  const sortie = {};
+  for (const [k, v] of Object.entries(noeud)) {
+    if (ANNOTATIONS_SCHEMA.has(k) && (typeof v === "string")) continue;
+    if (SOUS_SCHEMAS_MAP.has(k) && v && typeof v === "object" && !Array.isArray(v)) {
+      sortie[k] = Object.fromEntries(Object.entries(v).map(([nom, s]) => [nom, sansAnnotationsSchema(s)]));
+    } else if (SOUS_SCHEMAS_LISTE.has(k) && Array.isArray(v)) {
+      sortie[k] = v.map(sansAnnotationsSchema);
+    } else if (SOUS_SCHEMA.has(k)) {
+      sortie[k] = sansAnnotationsSchema(v);
+    } else {
+      sortie[k] = v; // données (const, enum, default, examples…) et mots-clés simples : tels quels
+    }
+  }
+  return sortie;
+}
+/** Compte des annotations retirées (contrôle et manifeste). */
+function compterAnnotations(a, b) {
+  return JSON.stringify(a).length - JSON.stringify(b).length;
+}
+export const EST_SCHEMA_JSON = /\.schema\.json$/;
+
 export function compacterJson(chemin, texte) {
   const valeur = JSON.parse(texte.replace(/^﻿/, ""));
   const sortie = JSON.stringify(valeur);
@@ -555,7 +589,18 @@ export function compacterFichier(chemin, contenu, bilan = nouveauBilan()) {
     if (joint) bilan.lignes_jointes++;
     return Buffer.from(sortie, "utf8");
   }
-  if (chemin.endsWith(".json")) return Buffer.from(compacterJson(chemin, new TextDecoder().decode(contenu)), "utf8");
+  if (chemin.endsWith(".json")) {
+    const compact = compacterJson(chemin, new TextDecoder().decode(contenu));
+    if (!EST_SCHEMA_JSON.test(chemin)) return Buffer.from(compact, "utf8");
+    // Piste 3 : annotations du schéma retirées, puis contrôle (aucun autre mot-clé changé).
+    const valeur = JSON.parse(compact);
+    const allege = sansAnnotationsSchema(valeur);
+    const sortie = JSON.stringify(allege);
+    if (!isDeepStrictEqual(JSON.parse(sortie), sansAnnotationsSchema(valeur)) || compterAnnotations(valeur, allege) < 0) {
+      throw new ControleEchoue(`${chemin} : schéma différent après retrait des annotations`);
+    }
+    return Buffer.from(sortie, "utf8");
+  }
   return Buffer.from(contenu);
 }
 
