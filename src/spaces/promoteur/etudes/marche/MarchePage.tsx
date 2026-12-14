@@ -113,6 +113,8 @@ import { signalEvolutionRevenu } from "./utils/evolutionRevenu5ans";
 // MARCHE-MELANGES-3 : prix de l'ancien par segment (interrupteur du site VITE_ETUDE_MARCHE_SEGMENTS, éteint par défaut).
 import { lignesPrixAncien, prixAncienSegmenteDeReponse, prixM2AncienPourEtude, typeProjetDuProgramme } from "./utils/prixAncienMarche";
 import type { LignePrixAncien } from "./utils/prixAncienMarche";
+// MARCHE-MELANGES-5 : étude enregistrée sans prix par segment → bouton de relance (allumé seulement, jamais automatique).
+import { LIBELLE_BOUTON_RELANCE, relanceSegmentsProposee, TEXTE_NON_SEGMENTE } from "./utils/relanceSegments";
 import { userStorage } from "@/lib/storage/userScopedStorage";
 import { programmeKey } from "../../store/promoteurProgramme.store";
 
@@ -3372,7 +3374,7 @@ const ScoreAdjustmentsCard: React.FC<{
 // ============================================
 // MARKET STUDY RESULTS - v2.8.1
 // ============================================
-const MarketStudyResults: React.FC<{ data: MarketStudyApiResponse }> = ({ data }) => {
+const MarketStudyResults: React.FC<{ data: MarketStudyApiResponse; onRelancer?: () => void }> = ({ data, onRelancer }) => {
   const { meta, core, insights, specific } = data;
   const projectConfig = getSafeProjectConfig(meta.project_type as ProjectType);
 
@@ -3945,6 +3947,16 @@ const MarketStudyResults: React.FC<{ data: MarketStudyApiResponse }> = ({ data }
         {isEhpad && ehpadSpecific && (
           <div style={{ marginBottom: "24px" }}>
             <EhpadCompetitionCard specific={ehpadSpecific} />
+          </div>
+        )}
+
+        {/* MARCHE-MELANGES-5 (allumé, étude « logement » enregistrée sans segments) : le dire, proposer la relance (clic seulement). */}
+        {onRelancer && relanceSegmentsProposee(ETUDE_MARCHE_SEGMENTS_ACTIF, data) && (
+          <div style={{ marginBottom: "16px", padding: "12px 16px", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: "10px", fontSize: "12px", color: "#92400e" }}>
+            <div style={{ marginBottom: "8px" }}>{TEXTE_NON_SEGMENTE}</div>
+            <button type="button" onClick={onRelancer} style={{ fontSize: "12px", fontWeight: 600, padding: "6px 12px", borderRadius: "8px", border: "1px solid #f59e0b", background: "#fff", color: "#92400e", cursor: "pointer" }}>
+              {LIBELLE_BOUTON_RELANCE}
+            </button>
           </div>
         )}
 
@@ -4582,7 +4594,7 @@ export function MarchePage() {
             )}
 
             {!isLoading && analysisResult && (
-              <MarketStudyResults data={analysisResult} />
+              <MarketStudyResults data={analysisResult} onRelancer={ETUDE_MARCHE_SEGMENTS_ACTIF ? handleSubmit : undefined} />
             )}
 
             {!isLoading && !analysisResult && (

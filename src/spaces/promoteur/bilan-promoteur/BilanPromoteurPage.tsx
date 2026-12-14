@@ -74,6 +74,8 @@ import { userStorage } from "@/lib/storage/userScopedStorage";
 // MARCHE-MELANGES-4 : prix de l'ancien par segment (interrupteur du site VITE_ETUDE_MARCHE_SEGMENTS, éteint par défaut).
 import { etudeMarcheSegmentsActive } from "../etudes/marche/utils/prixAncienMarche";
 import { prixAncienPourBilan } from "../shared/prixAncienEtude";
+// MARCHE-MELANGES-5 : charge foncière « marché » sur le prix du NEUF (segment VEFA du type), jamais une médiane mêlée.
+import { messageReferenceAbsente, referenceMarchePourBilan } from "../shared/prixNeufEtude";
 const ETUDE_MARCHE_SEGMENTS_ACTIF = etudeMarcheSegmentsActive(import.meta.env);
 
 // ── Clés localStorage ─────────────────────────────────────────────────────────
@@ -257,6 +259,8 @@ export const BilanPromoteurPage: React.FC = () => {
   const hydratedRef = useRef(false);
   // BILAN-BASCULE-2 — champ « Fonds propres (€) » (modes « parallele » / « unique » seulement) ; null = non saisi.
   const [fondsPropresSaisis, setFondsPropresSaisis] = useState<number | null>(null);
+  // MARCHE-MELANGES-5 (allumé seulement) : prix de vente pris comme référence du neuf, sur choix explicite (non enregistré).
+  const [prixVenteCommeReference, setPrixVenteCommeReference] = useState(false);
   const modeBilan = useMemo(() => modeBilanMoteurUnique(), []);
   // BILAN-BASE-1 — éteint : aucun effet, `rechargement` reste 0 (l'hydratation ci-dessous ne se relance pas).
   const etudesEnBase = useEtudeBilanEnBase(studyId, ass, fondsPropresSaisis);
@@ -734,11 +738,15 @@ export const BilanPromoteurPage: React.FC = () => {
 
     // ── ÉV.2 — Charge foncière marché (≈ 15 % du prix de vente de marché). ──
     const dvfStudy = readStudyDvf(study);
-    const marketPriceRef =
-      study?.marche?.prix_m2_neuf ??
-      (marcheFromLS?.prices?.median_eur_m2 ?? null) ??
-      dvfStudy.prixMoyen ??
-      (marcheFromLS?.dvf?.prix_m2_median ?? null);
+    // MARCHE-MELANGES-5 — éteint : `prix_m2_neuf ?? prices LS ?? prix moyen DVF de l'étude ?? médiane DVF LS` (d'avant, à
+    // l'identique) ; allumé : segment NEUF du type du programme, sinon aucune référence (détail + saisie proposée).
+    const refMarche = referenceMarchePourBilan(ETUDE_MARCHE_SEGMENTS_ACTIF, {
+      prixNeufEtude: study?.marche?.prix_m2_neuf, medianePricesLS: marcheFromLS?.prices?.median_eur_m2,
+      prixMoyenEtude: dvfStudy.prixMoyen, medianeDvfLS: marcheFromLS?.dvf?.prix_m2_median, marcheEtude: study?.marche,
+      prixVente: ass.salePriceEurM2Hab, prixVenteCommeReference,
+    });
+    const marketPriceRef = refMarche.prix;
+    const marketPriceRefScore = refMarche.prixPourScore;
     const chargeFonciereMarcheEurM2Sdp = marketPriceRef && marketPriceRef > 0 ? marketPriceRef * 0.15 : null;
     let chargeMarchePositionPct: number | null = null;
     let chargeMarcheComment: string | null = null;
@@ -799,12 +807,12 @@ export const BilanPromoteurPage: React.FC = () => {
     const concurrence = (study?.marche as Record<string, any> | undefined)?.nb_programmes_concurrents ?? null;
     const absorption  = dvfStudy.absorptionMensuelle ?? (marcheFromLS?.dvf?.absorption_mensuelle ?? null);
 
-    const hasPrix = !!(marketPriceRef && marketPriceRef > 0 && ass.salePriceEurM2Hab > 0);
+    const hasPrix = !!(marketPriceRefScore && marketPriceRefScore > 0 && ass.salePriceEurM2Hab > 0);
     const hasTx   = !!(nbTx && nbTx > 0);
     const hasConc = concurrence !== null && concurrence !== undefined;
     const hasAbs  = absorption !== null && absorption !== undefined;
 
-    const prixSub = hasPrix ? clamp(40 * (1 - 2 * (ass.salePriceEurM2Hab / (marketPriceRef as number) - 1)), 0, 40) : 20; // ≤marché→40, +50%→0
+    const prixSub = hasPrix ? clamp(40 * (1 - 2 * (ass.salePriceEurM2Hab / (marketPriceRefScore as number) - 1)), 0, 40) : 20; // ≤marché→40, +50%→0
     const txSub   = hasTx   ? clamp(((nbTx as number) / 50) * 20, 0, 20) : 10;                                            // 50 tx → 20
     const concSub = hasConc ? clamp(20 - (concurrence as number) * 2, 0, 20) : 10;                                        // 0 concurrent → 20
     const absSub  = hasAbs  ? clamp((absorption as number) * 4, 0, 20) : 10;                                              // 5 logts/mois → 20
@@ -965,6 +973,7 @@ export const BilanPromoteurPage: React.FC = () => {
       prixVendeurActuel, prixTerrainConseille, prixTerrainMax, negociationCible, negociationComment,
       chargeFonciereActuelleEurM2Sdp, chargeFonciereMaxEurM2Sdp,
       chargeFonciereMarcheEurM2Sdp, chargeMarchePositionPct, chargeMarcheComment,
+      refMarcheSource: refMarche.source, refMarcheDetail: refMarche.detail ?? null,
       margeReellePct, margeCiblePct, margeEcartPts, margeColor,
       dureeOperationMois, dureeLabel, dureeColor,
       triPromoteurPct, triLabel, triColor, fondsPropres, fondsPropresLibelle: fpTri.libelle, fondsPropresSource: fpTri.source,
@@ -976,7 +985,7 @@ export const BilanPromoteurPage: React.FC = () => {
       smartLabel, smartColor, hasPlu,
       label, color,
     };
-  }, [computed.caTotal, computed.coutTotal, computed.marge, computed.margePct, computed.parkingCost, ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, totalHeightM, massing, regionInfo, levelsCount, sensitivity, study?.marche, study?.plu, marcheFromLS, risquesFromSnap, modeBilan, bilanUnique, fondsPropresSaisis]);
+  }, [computed.caTotal, computed.coutTotal, computed.marge, computed.margePct, computed.parkingCost, ass, assMoteur, sdpEstimatedM2, surfaceVendableM2, totalHeightM, massing, regionInfo, levelsCount, sensitivity, study?.marche, study?.plu, marcheFromLS, risquesFromSnap, modeBilan, bilanUnique, fondsPropresSaisis, prixVenteCommeReference]);
 
   // ── T3.5 — mode ombre : le moteur de bilan unique recalcule ce bilan et journalise l'écart ──
   // (console.debug « [bilan-ombre] » et globalThis.__mimmozaBilanOmbre). AUCUN montant affiché ne change.
@@ -1206,6 +1215,9 @@ export const BilanPromoteurPage: React.FC = () => {
     } else {
       ins.push(`📐 Charge foncière actuelle : ${Math.round(feasibility.chargeFonciereActuelleEurM2Sdp)} €/m² SDP vs max ${Math.round(feasibility.chargeFonciereMaxEurM2Sdp)} €/m² SDP.`);
     }
+    // MARCHE-MELANGES-5 (allumé seulement) : référence du neuf absente → dit, jamais remplacée par une médiane mêlée.
+    if (feasibility.refMarcheDetail && feasibility.refMarcheSource === null) ins.push(`⚠ ${messageReferenceAbsente(feasibility.refMarcheDetail)}`);
+    else if (feasibility.refMarcheSource === "prix_vente_choisi") ins.push(`📐 Référence de la charge foncière de marché : votre prix de vente (${Math.round(ass.salePriceEurM2Hab)} €/m²), choisi faute de prix du neuf (${feasibility.refMarcheDetail?.texte ?? "non disponible"}).`);
 
     // Durée opération
     ins.push(`📅 La durée prévisionnelle est de ${feasibility.dureeOperationMois} mois (${feasibility.dureeLabel}).`);
@@ -1416,6 +1428,23 @@ export const BilanPromoteurPage: React.FC = () => {
                   </div>
                 )}
                 {feasibility.chargeMarcheComment && <div style={kpiSub}>{feasibility.chargeMarcheComment}</div>}
+                {/* MARCHE-MELANGES-5 (allumé seulement) : d'où vient la référence « marché », ou pourquoi il n'y en a pas. */}
+                {feasibility.refMarcheDetail && (
+                  <div style={{ fontSize: 11, color: feasibility.refMarcheSource === null ? "#b45309" : "#64748b", marginTop: 4 }}>
+                    {feasibility.refMarcheSource === null
+                      ? messageReferenceAbsente(feasibility.refMarcheDetail)
+                      : feasibility.refMarcheSource === "prix_vente_choisi"
+                        ? `Référence : votre prix de vente (${Math.round(ass.salePriceEurM2Hab)} €/m²) — ${feasibility.refMarcheDetail.texte}`
+                        : `Référence : ${feasibility.refMarcheDetail.texte}`}
+                    {feasibility.refMarcheDetail.aSaisir && ass.salePriceEurM2Hab > 0 && (
+                      <div style={{ marginTop: 4 }}>
+                        <button type="button" onClick={() => setPrixVenteCommeReference((v) => !v)} style={{ fontSize: 11, padding: "3px 8px", borderRadius: 6, border: "1px solid #cbd5e1", background: "#fff", cursor: "pointer" }}>
+                          {prixVenteCommeReference ? "Ne plus prendre mon prix de vente comme référence" : `Prendre mon prix de vente (${Math.round(ass.salePriceEurM2Hab)} €/m²) comme référence du neuf`}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div style={{ ...kpiCard, borderTop: `3px solid ${feasibility.margeColor}` }}>

@@ -136,7 +136,9 @@ function mapMarcheAnalysis(input: PromoteurRawInput): MarcheAnalysis {
     prixNeuf > 6000 ? 'TENDU' : prixNeuf > 3500 ? 'INTERMEDIAIRE' : 'DETENDU';
 
   const transactionsRecentes: PrixMarche = {
-    prixMoyenM2: marche.prixMoyenDvf ?? prixAncien,
+    // MARCHE-MELANGES-5 : allumé (`prixAncienDetail` présent), le prix de l'ancien est un SEGMENT : il ne remplace plus la
+    // moyenne DVF de toutes les transactions (tous biens). Éteint : `prixMoyenDvf ?? prixAncien`, à l'identique.
+    prixMoyenM2: marche.prixMoyenDvf ?? (marche.prixAncienDetail ? 0 : prixAncien),
     prixMin: marche.prixMinDvf ?? 0,
     prixMax: marche.prixMaxDvf ?? 0,
     nbTransactions: marche.nbTransactionsDvf ?? 0,

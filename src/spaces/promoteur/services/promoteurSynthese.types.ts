@@ -180,6 +180,8 @@ export type PromoteurSynthese = {
     prixProjetM2: number;
     positionPrix: number;
     prixAncienMoyenM2: number;
+    /** MARCHE-MELANGES-5 : présent seulement si l'entrée porte `prixAncienDetail` (interrupteur allumé). */
+    prixAncienStatut?: 'ok' | 'insuffisant' | 'par_type' | 'non_disponible' | 'non_segmente';
     primiumNeuf: number;
     prixParTypologie: Record<string, number>;
     offreConcurrente: number;
