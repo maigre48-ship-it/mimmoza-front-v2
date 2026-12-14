@@ -31,7 +31,7 @@ import {
   type EntreeTroisProgrammes, type ResultatTroisProgrammes, type Typo, type VarianteCalculee,
 } from './variantes-programme.ts';
 import type { ResultatOutil } from './types.ts';
-import { SEUIL_VENTES_TYPE } from '../../_shared/marche/typeProjetDvf.ts';
+import { normaliserTypeProjet, SEUIL_VENTES_TYPE, type TypeLocalDvf, type TypeProjetDvf } from '../../_shared/marche/typeProjetDvf.ts';
 
 /** Champ posé par le SERVEUR dans l'entrée de l'outil (jamais par le modèle : la boucle l'écrase). */
 export const CHAMP_SOURCES_TOUR = '_sources_du_tour';
@@ -111,6 +111,14 @@ export function optionsEssaisReels(lire: (k: string) => string | undefined): Opt
 }
 /** Début de la raison d'un prix écarté parce qu'il n'est pas un prix de ventes NEUVES d'appartements. */
 export const RAISON_PRIX_HORS_NEUF = 'retrouvé seulement hors des ventes NEUVES d’appartements';
+/** CONSTATS-MEP27-1 : début commun des raisons « hors neuf » (appartements, maisons, ou les deux selon le type du programme). */
+export const PREFIXE_PRIX_HORS_NEUF = 'retrouvé seulement hors des ventes NEUVES';
+/** CONSTATS-MEP27-1 : prix de ventes neuves d'un AUTRE type que celui du programme (appartements pour des maisons…). */
+export const RAISON_PRIX_AUTRE_TYPE = 'retrouvé seulement dans les ventes NEUVES d’un autre type que celui du programme';
+/** Ventes neuves acceptées selon le type du programme (inconnu : appartements, règle d'ESSAIS-REELS-1 inchangée). */
+export const ventesNeuvesDuProgramme = (t: TypeProjetDvf | null): string =>
+  t === 'individuel' ? 'maisons neuves' : t === 'mixte' ? 'appartements neufs et maisons neuves (dits séparément)' : 'appartements neufs';
+const libelleSegmentNeuf = (t: TypeLocalDvf | null): string => (t === 'Maison' ? 'maisons neuves' : t === 'Appartement' ? 'appartements neufs' : 'type non précisé');
 
 export type OrigineValeur = 'lue_reglement' | 'lue_outil' | 'declaree_utilisateur';
 export const LIBELLE_ORIGINE: Readonly<Record<OrigineValeur, string>> = {
@@ -125,6 +133,8 @@ export interface RegleNonChiffree { champ: string; raison: string; reference: st
 export interface Resolution {
   /** MIXITE-LLS-1 : état de la règle de mixité de la synthèse (interrupteur allumé et synthèse avec `mixite`). */
   mixite_reglement?: { statut: string; appliquee: boolean; texte: string; reference: string | null };
+  /** CONSTATS-MEP27-1 (prix du neuf strict) : type du programme lu, seulement s'il est individuel ou mixte. */
+  prix_neuf_type?: { type_programme: TypeProjetDvf; segment: TypeLocalDvf | null };
   entree: EntreeTroisProgrammes | null;
   erreur: string | null;
   synthese_lue: boolean;
@@ -190,26 +200,63 @@ function textesDeSortie(output: unknown): string[] {
  * (« neuf_et_ancien_melanges » de get_etude_marche), une source « insuffisant » ou « autre_type » (MARCHE-TYPE-1), ou
  * moins de SEUIL_VENTES_TYPE ventes. Pure.
  */
-export function prixNeufDansSortie(output: unknown, v: number): boolean {
-  let trouve = false; let compte = 0;
-  const marche = (x: unknown, chemin: string[], refus: boolean, prof: number): void => {
-    if (trouve || prof > 14 || ++compte > 60_000) return;
-    if (Array.isArray(x)) { for (const y of x) marche(y, chemin, refus, prof + 1); return; }
+export function prixNeufDansSortie(output: unknown, v: number, typeProgramme: TypeProjetDvf | null = typeProgrammeDansSortie(output)): boolean {
+  return lirePrixNeuf(output, v, typeProgramme).segment !== undefined;
+}
+
+/**
+ * CONSTATS-MEP27-1 — type du PROGRAMME porté par une sortie de lecture (`prix_de_sortie_neuf.type_projet` de
+ * get_etude_marche segmenté, `selection_type.typeProjet` de get_dvf_comparables) ; null si aucun. Pure.
+ */
+export function typeProgrammeDansSortie(output: unknown): TypeProjetDvf | null {
+  let t: TypeProjetDvf | null = null; let compte = 0;
+  const marche = (x: unknown, prof: number): void => {
+    if (t || prof > 10 || ++compte > 20_000) return;
+    if (Array.isArray(x)) { for (const y of x) marche(y, prof + 1); return; }
+    if (!x || typeof x !== 'object') return;
+    const o = x as Json;
+    t = normaliserTypeProjet(o.type_projet) ?? normaliserTypeProjet(o.typeProjet);
+    for (const y of Object.values(o)) marche(y, prof + 1);
+  };
+  marche(output, 0);
+  return t;
+}
+
+/**
+ * Prix du neuf dans une sortie, selon le TYPE DU PROGRAMME (CONSTATS-MEP27-1) : collectif ou type inconnu → appartements
+ * neufs (ou valeur neuve sans type, règle d'ESSAIS-REELS-1) ; individuel → maisons neuves ; mixte → l'un ou l'autre, le
+ * segment retenu étant dit. `segment` : défini si accepté (null = valeur neuve sans type) ; `autre_type` : segment neuf
+ * d'un autre type où la valeur a été retrouvée (refusé). Pure.
+ */
+export function lirePrixNeuf(output: unknown, v: number, typeProgramme: TypeProjetDvf | null): { segment?: TypeLocalDvf | null; autre_type?: TypeLocalDvf | null } {
+  let accepte: TypeLocalDvf | null | undefined; let autre: TypeLocalDvf | null | undefined; let compte = 0;
+  const admis = (seg: TypeLocalDvf | null): boolean => typeProgramme === 'individuel' ? seg === 'Maison'
+    : typeProgramme === 'mixte' ? seg !== null : seg !== 'Maison';
+  const typeDe = (o: Json): TypeLocalDvf | null => {
+    for (const k of ['typeRetenu', 'type']) if (o[k] === 'Appartement' || o[k] === 'Maison') return o[k] as TypeLocalDvf;
+    return null;
+  };
+  const marche = (x: unknown, chemin: string[], refus: boolean, seg: TypeLocalDvf | null, prof: number): void => {
+    if (accepte !== undefined || prof > 14 || ++compte > 60_000) return;
+    if (Array.isArray(x)) { for (const y of x) marche(y, chemin, refus, seg, prof + 1); return; }
     if (x && typeof x === 'object') {
       const o = x as Json;
       const tr = nb(o.transactions ?? o.nb_transactions);
       const r = refus || o.segments === 'neuf_et_ancien_melanges' || o.source === 'insuffisant' || o.source === 'autre_type' || (tr !== null && tr < SEUIL_VENTES_TYPE);
-      for (const [k, y] of Object.entries(o)) marche(y, [...chemin, k.toLowerCase()], r, prof + 1);
+      const s2 = typeDe(o) ?? seg;
+      for (const [k, y] of Object.entries(o)) marche(y, [...chemin, k.toLowerCase()], r, s2, prof + 1);
       return;
     }
     if (refus) return;
     const n = fini(x) ? [x] : typeof x === 'string' ? nombresDuTexte(x) : [];
     if (!n.some((y) => memeValeur(y, v))) return;
     const c = chemin.join('.');
-    if (/neuf|vefa/.test(c) && !/ancien|maison|tous|melang|global/.test(c)) trouve = true;
+    if (!/neuf|vefa/.test(c) || /ancien|tous|melang|global/.test(c)) return;
+    const segment = /maison/.test(c) ? 'Maison' as const : /appartement/.test(c) ? 'Appartement' as const : seg;
+    if (admis(segment)) accepte = segment; else if (autre === undefined) autre = segment;
   };
-  marche(output, [], false, 0);
-  return trouve;
+  marche(output, [], false, null, 0);
+  return accepte !== undefined ? { segment: accepte } : autre !== undefined ? { autre_type: autre } : {};
 }
 
 /** Égalité tolérante (arrondi d'affichage : 0,1 % de la valeur, au moins 0,005). */
@@ -494,16 +541,37 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
     const base = m.base === 'HT' || m.base === 'TTC' ? { base: m.base as 'HT' | 'TTC' } : {};
     const strict = champ === 'prix_vente_neuf_eur_m2' && s.essais_reels?.prix_neuf_strict === true;
     const brut = trouvee(v, null);
-    const outil = strict ? (lectures.find((x) => prixNeufDansSortie(x.output, v))?.name ?? null) : brut;
+    // CONSTATS-MEP27-1 : le segment accepté suit le type du programme (lu dans la sortie, sinon dans une autre lecture du tour).
+    const typeTour = strict ? (lectures.map((x) => typeProgrammeDansSortie(x.output)).find((t) => t !== null) ?? null) : null;
+    const lus = strict ? lectures.map((x) => ({ name: x.name, type: typeProgrammeDansSortie(x.output) ?? typeTour, r: lirePrixNeuf(x.output, v, typeProgrammeDansSortie(x.output) ?? typeTour) })) : [];
+    const retenu = lus.find((x) => x.r.segment !== undefined);
+    const outil = strict ? (retenu?.name ?? null) : brut;
     if (strict && !outil && brut && !declaree(v, champ)) {
+      const autre = lus.find((x) => x.r.autre_type !== undefined);
+      if (autre && autre.type) {
+        ecarter(champ, m, `${RAISON_PRIX_AUTRE_TYPE} : valeur retrouvée dans la sortie de ${autre.name} comme prix des ${libelleSegmentNeuf(autre.r.autre_type ?? null)}, alors que le programme est ${autre.type} (prix accepté : ${ventesNeuvesDuProgramme(autre.type)}) — ce n’est pas le prix de vente du neuf de ce programme (prix du neuf : insuffisant)`);
+        if (autre.type !== 'collectif') prixNeufType = { type_programme: autre.type, segment: null };
+        return null;
+      }
+      if (typeTour === 'individuel' || typeTour === 'mixte') {
+        ecarter(champ, m, `${PREFIXE_PRIX_HORS_NEUF} de ${ventesNeuvesDuProgramme(typeTour)} (programme ${typeTour}) : valeur retrouvée dans la sortie de ${brut}, mais comme médiane tous biens (neuf et ancien, maisons et appartements mêlés), prix de l’ancien ou sur moins de ${SEUIL_VENTES_TYPE} ventes — ce n’est pas un prix de vente du neuf (prix du neuf : insuffisant)`);
+        prixNeufType = { type_programme: typeTour, segment: null };
+        return null;
+      }
       ecarter(champ, m, `${RAISON_PRIX_HORS_NEUF} : valeur retrouvée dans la sortie de ${brut}, mais comme médiane tous biens (neuf et ancien, maisons et appartements mêlés), prix de l’ancien ou des maisons, ou sur moins de ${SEUIL_VENTES_TYPE} ventes — ce n’est pas un prix de vente du neuf (prix du neuf : insuffisant)`);
       return null;
+    }
+    if (strict && retenu && (retenu.type === 'individuel' || retenu.type === 'mixte')) {
+      prixNeufType = { type_programme: retenu.type, segment: retenu.r.segment ?? null };
+      tracer(champ, v, 'lue_outil', `sortie de ${outil} — prix des ${libelleSegmentNeuf(retenu.r.segment ?? null)} (programme ${retenu.type}${retenu.type === 'mixte' ? ' : appartements et maisons neufs dits séparément' : ''})${txt(m.source, 80) && txt(m.source, 80) !== outil ? ` (source indiquée par l’assistant : ${txt(m.source, 80)})` : ''}`, false);
+      return { valeur: v, source: `${outil} (valeur retrouvée dans sa sortie, ${libelleSegmentNeuf(retenu.r.segment ?? null)})`, ...base };
     }
     if (outil) { tracer(champ, v, 'lue_outil', `sortie de ${outil}${txt(m.source, 80) && txt(m.source, 80) !== outil ? ` (source indiquée par l’assistant : ${txt(m.source, 80)})` : ''}`, false); return { valeur: v, source: `${outil} (valeur retrouvée dans sa sortie)`, ...base }; }
     if (declaree(v, champ)) { declarer(champ, v, false); return { valeur: v, source: MENTION_DECLAREE, ...base }; }
     ecarter(champ, m, `non retrouvé dans la sortie d’un outil de lecture du tour (${[...new Set(lectures.map((x) => x.name))].join(', ') || 'aucun'}) ni écrit par l’utilisateur`);
     return null;
   };
+  let prixNeufType: Resolution['prix_neuf_type'];
   const prix = montant('prix_vente_neuf_eur_m2');
   const foncier = montant('foncier_eur');
   const cout = montant('cout_travaux_eur_m2_sdp');
@@ -533,7 +601,7 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
     ...(prixLlsLogement ? { prix_lls_eur_logement_ht: prixLlsLogement } : {}),
     commune_insee: txt(parcelle.code_insee, 10) ?? txt(input.commune_insee, 10), marge_cible_pct: marge,
   };
-  return { entree, erreur: null, synthese_lue: !!d, valeurs, ecartees, non_chiffrees: nonChiffrees, ...(mixiteReglement ? { mixite_reglement: mixiteReglement } : {}) };
+  return { entree, erreur: null, synthese_lue: !!d, valeurs, ecartees, non_chiffrees: nonChiffrees, ...(mixiteReglement ? { mixite_reglement: mixiteReglement } : {}), ...(prixNeufType ? { prix_neuf_type: prixNeufType } : {}) };
 }
 
 /* ───────────────────────── Variantes annotées ───────────────────────── */
@@ -629,10 +697,20 @@ export function calculerVariantesSourcees(input: Record<string, unknown>, s: Sou
   // ── ESSAIS-REELS-1 (interrupteurs posés par le serveur ; éteints : rien ne change) ──
   const er = s.essais_reels ?? {};
   let contraintes = r.contraintes_non_verifiees;
-  const prixHorsNeuf = res.ecartees.some((e) => e.champ === 'prix_vente_neuf_eur_m2' && e.raison.startsWith(RAISON_PRIX_HORS_NEUF));
+  const prixHorsNeuf = res.ecartees.some((e) => e.champ === 'prix_vente_neuf_eur_m2' && (e.raison.startsWith(PREFIXE_PRIX_HORS_NEUF) || e.raison.startsWith(RAISON_PRIX_AUTRE_TYPE)));
+  // CONSTATS-MEP27-1 : programme individuel ou mixte lu (sinon : appartements neufs, textes d'ESSAIS-REELS-1 inchangés).
+  const typeNeuf = er.prix_neuf_strict === true ? res.prix_neuf_type?.type_programme ?? null : null;
   if (er.prix_neuf_strict === true && prixHorsNeuf && !r.recommandation.variante) {
-    question = 'Les ventes d’appartements NEUFS lues ne suffisent pas pour fixer un prix de sortie (la médiane communale tous biens n’en est pas un) : à quel prix de vente au m² (TTC) partez-vous pour ces logements neufs (programmes neufs comparables, grille du commercialisateur), ou souhaitez-vous que je lise les ventes d’appartements neufs du secteur ?';
-    contraintes = [...contraintes, 'Prix de vente du neuf : insuffisant — la valeur proposée n’est pas un prix de ventes neuves d’appartements (médiane tous biens, ancien ou maisons) ; aucun chiffre d’affaires n’est calculé sur elle.'];
+    question = typeNeuf
+      ? `Les ventes de ${ventesNeuvesDuProgramme(typeNeuf)} lues ne suffisent pas pour fixer un prix de sortie de ce programme ${typeNeuf} (ni la médiane communale tous biens, ni le prix ${typeNeuf === 'individuel' ? 'des appartements neufs' : 'de l’ancien'} n’en sont un) : à quel prix de vente au m² (TTC) partez-vous pour ${typeNeuf === 'individuel' ? 'ces maisons neuves' : 'ces logements neufs, appartements et maisons dits séparément'} (programmes neufs comparables, grille du commercialisateur), ou souhaitez-vous que je lise les ventes de ${ventesNeuvesDuProgramme(typeNeuf)} du secteur ?`
+      : 'Les ventes d’appartements NEUFS lues ne suffisent pas pour fixer un prix de sortie (la médiane communale tous biens n’en est pas un) : à quel prix de vente au m² (TTC) partez-vous pour ces logements neufs (programmes neufs comparables, grille du commercialisateur), ou souhaitez-vous que je lise les ventes d’appartements neufs du secteur ?';
+    contraintes = [...contraintes, typeNeuf
+      ? `Prix de vente du neuf : insuffisant — la valeur proposée n’est pas un prix de ventes de ${ventesNeuvesDuProgramme(typeNeuf)} (programme ${typeNeuf} ; médiane tous biens, ancien${typeNeuf === 'individuel' ? ' ou appartements' : ''}) ; aucun chiffre d’affaires n’est calculé sur elle.`
+      : 'Prix de vente du neuf : insuffisant — la valeur proposée n’est pas un prix de ventes neuves d’appartements (médiane tous biens, ancien ou maisons) ; aucun chiffre d’affaires n’est calculé sur elle.'];
+  }
+  if (typeNeuf === 'mixte' && res.prix_neuf_type?.segment) {
+    const seg = res.prix_neuf_type.segment === 'Maison' ? ['maisons neuves', 'appartements neufs'] : ['appartements neufs', 'maisons neuves'];
+    contraintes = [...contraintes, `Programme mixte : le prix de vente retenu est celui des ${seg[0]} ; celui des ${seg[1]} se dit SÉPARÉMENT (jamais une médiane mêlée). Les variantes appliquent ce seul prix à tous leurs logements : à corriger si les ${seg[1]} se vendent à un autre prix.`];
   }
   const mx = res.ecartees.find((e) => e.champ === 'mixite_sociale');
   if (er.mixite_dite === true && mx) {
