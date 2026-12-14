@@ -16,12 +16,16 @@
 //   · avisChiffresSansSource : la note sobre ajoutée en fin de réponse.
 // La garde ne réécrit JAMAIS la réponse et ne rappelle PAS le modèle (aucun coût) : elle signale, et l'appelant trace.
 // Interrupteur COPILOT_GARDE_CHIFFRES=actif (ÉTEINT par défaut : rien n'est repéré, rien n'est ajouté).
+// GARDE-CHIFFRES-2 : sous-interrupteur COPILOT_GARDE_CHIFFRES_LIBELLE=actif (éteint par défaut, sans effet si la garde est
+// éteinte) — rapprochement par valeur ET par nature du libellé (garde-chiffres-libelle.ts, chiffresSansSourceLibelle).
 //
 // Hors champ (jamais signalé) : dates et années, numéros d'article, de page, de parcelle, codes INSEE, références
 // cadastrales, numérotation de listes, nombres sans unité (niveaux, places, logements comptés), 0 et 100 %.
 // Constantes réglementaires admises sans outil (le prompt les autorise ou ce sont des taux légaux) : TVA 20 / 10 / 5,5 /
 // 2,1 % près de « TVA » ; frais de notaire 7 à 8 % près de « notaire » ; objectifs SRU 20 / 25 % près de « SRU ».
 // =============================================================
+
+import { gardeChiffresLibelleActif, natureDuChiffre, occurrencesDesSources, type GenreSource } from './garde-chiffres-libelle.ts';
 
 export const INTERRUPTEUR_GARDE_CHIFFRES = 'COPILOT_GARDE_CHIFFRES';
 
@@ -44,6 +48,10 @@ export interface ChiffreRepere {
   genre: GenreChiffre;
   /** Valeurs à retrouver (une par borne d'une fourchette), dans l'unité écrite (k€ et M€ déjà multipliés). */
   bornes: Borne[];
+  /** GARDE-CHIFFRES-2 : positions [début, fin) de chaque occurrence dans le texte nettoyé (propre). */
+  occurrences?: Array<[number, number]>;
+  /** GARDE-CHIFFRES-2 (sous-interrupteur allumé) : nature du libellé de l'occurrence sans source, citée dans la note. */
+  libelle?: string;
 }
 
 interface Borne { valeur: number; ecrit: string; echelle: number }
@@ -86,7 +94,7 @@ function echelleEuro(unite: string): number {
   return 1;
 }
 
-const propre = (t: string): string => (t ?? '').replace(/\*\*|__|`/g, '').replace(/\[(?:\d+)\]/g, ' ');
+export const propre = (t: string): string => (t ?? '').replace(/\*\*|__|`/g, '').replace(/\[(?:\d+)\]/g, ' ');
 
 // Contexte immédiatement avant un nombre qui en fait un NUMÉRO, jamais un chiffre à contrôler.
 const RE_NUMERO_AVANT = /(?:\bart(?:icle)?\.?|\bp\.|\bpages?|\bn°|\bno\.|\bnuméro|\bsection|\bparcelles?|\bzone|\blot n°|\bcode|\binsee|\bidu)\s*$/i;
@@ -118,7 +126,9 @@ export function chiffresAControler(texte: string): ChiffreRepere[] {
     if (c.genre === 'pourcent' && c.bornes.every((x) => x.valeur === 100)) return;
     if (constanteAdmise(c, t.slice(Math.max(0, a - 60), Math.min(t.length, b + 40)))) return;
     const texteNet = m[0].replace(/\s+/g, ' ').trim();
-    if (!res.some((r) => r.texte === texteNet)) res.push({ ...c, texte: texteNet });
+    const deja = res.find((r) => r.texte === texteNet);
+    if (deja) deja.occurrences?.push([a, b]);
+    else res.push({ ...c, texte: texteNet, occurrences: [[a, b]] });
   };
   const passe = (re: RegExp, f: (m: RegExpMatchArray) => ChiffreRepere | null) => {
     for (const m of t.matchAll(re)) { const c = f(m); if (c) ajouter(m, c); }
@@ -198,16 +208,68 @@ function borneRetrouvee(b: Borne, genre: GenreChiffre, nombres: Float64Array): b
 }
 
 /** Chiffres repérés dans `texteModele` qu'aucune source ne porte (dans l'ordre du texte). */
-export function chiffresSansSource(texteModele: string, sources: readonly string[] | Float64Array): ChiffreRepere[] {
+export function chiffresSansSource(texteModele: string, sources: readonly string[] | Float64Array, options: { libelle?: boolean } = {}): ChiffreRepere[] {
+  if (options.libelle && !(sources instanceof Float64Array)) return chiffresSansSourceLibelle(texteModele, sources);
   const reperes = chiffresAControler(texteModele);
   if (!reperes.length) return [];
   const nombres = sources instanceof Float64Array ? sources : nombresDesSources(sources);
   return reperes.filter((c) => !c.bornes.every((b) => borneRetrouvee(b, c.genre, nombres)));
 }
 
+// ── GARDE-CHIFFRES-2 : rapprochement par valeur ET par nature (COPILOT_GARDE_CHIFFRES_LIBELLE) ─────────────────
+
+/** Index des nombres des sources par nature : clé « famille|unité|écartée ». */
+export function indexParNature(sources: readonly string[], retenir?: (valeur: number) => boolean): Map<string, Float64Array> {
+  const groupes = new Map<string, number[]>();
+  for (const o of occurrencesDesSources(sources, retenir)) {
+    const k = `${o.famille ?? '∅'}|${o.genre ?? '?'}|${o.ecartee ? 1 : 0}`;
+    const g = groupes.get(k); if (g) g.push(o.valeur); else groupes.set(k, [o.valeur]);
+  }
+  const idx = new Map<string, Float64Array>();
+  for (const [k, v] of groupes) { const a = Float64Array.from(v); a.sort(); idx.set(k, a); }
+  return idx;
+}
+
+function tableauxAdmis(idx: Map<string, Float64Array>, famille: string, genre: GenreChiffre, nie: boolean): Float64Array[] {
+  const genres: Array<GenreSource | '?'> = genre === 'quantite' ? ['?'] : [genre, '?'];
+  const out: Float64Array[] = [];
+  for (const f of [famille, '∅']) for (const g of genres) for (const e of nie ? [0, 1] : [0]) {
+    const t = idx.get(`${f}|${g}|${e}`); if (t) out.push(t);
+  }
+  return out;
+}
+
+/**
+ * Version 2 : chaque OCCURRENCE d'un chiffre est contrôlée avec sa nature. Occurrence sans libellé reconnaissable :
+ * règle de la version 1 (valeur seule, toutes sources). Occurrence de famille F : une source de même valeur, de famille F
+ * ou sans libellé, d'unité compatible, non écartée (sauf si le texte dit lui-même la valeur non appliquée).
+ */
+export function chiffresSansSourceLibelle(texteModele: string, sources: readonly string[]): ChiffreRepere[] {
+  const reperes = chiffresAControler(texteModele);
+  if (!reperes.length) return [];
+  const tous = nombresDesSources(sources);
+  // Valeurs à qualifier : voisines (3 %) d'une borne, aussi en k€ / M€ écrits et en fraction pour les pourcentages.
+  const cibles = reperes.flatMap((c) => c.bornes.flatMap((x) => { const brut = lireNombre(x.ecrit); return [x.valeur, brut, brut * 1e3, brut / 100]; }));
+  const idx = indexParNature(sources, (v) => cibles.some((c) => Math.abs(v - c) <= Math.abs(c) * 0.03 + 1e-9));
+  const t = propre(texteModele);
+  const res: ChiffreRepere[] = [];
+  for (const c of reperes) {
+    let manque: string | null | undefined;
+    for (const [a, b] of c.occurrences ?? []) {
+      const nat = natureDuChiffre(t, a, b);
+      const ok = nat.famille
+        ? (() => { const tabs = tableauxAdmis(idx, nat.famille.id, c.genre, nat.nie); return c.bornes.every((x) => tabs.some((tab) => borneRetrouvee(x, c.genre, tab))); })()
+        : c.bornes.every((x) => borneRetrouvee(x, c.genre, tous));
+      if (!ok) { manque = nat.famille?.libelle ?? null; break; }
+    }
+    if (manque !== undefined) res.push(manque ? { ...c, libelle: manque } : c);
+  }
+  return res;
+}
+
 export function avisChiffresSansSource(chiffres: readonly ChiffreRepere[]): string {
   if (!chiffres.length) return '';
-  const cites = chiffres.slice(0, CHIFFRES_CITES_MAX).map((c) => `« ${c.texte} »`);
+  const cites = chiffres.slice(0, CHIFFRES_CITES_MAX).map((c) => `« ${c.texte} »${c.libelle ? ` (${c.libelle})` : ''}`);
   const reste = chiffres.length - cites.length;
   const liste = cites.length === 1 ? cites[0] : `${cites.slice(0, -1).join(', ')} et ${cites[cites.length - 1]}`;
   const sujet = cites.length === 1 ? `le chiffre ${liste} n'a pas de source` : `les chiffres ${liste}${reste > 0 ? ` (et ${reste} autre${reste > 1 ? 's' : ''})` : ''} n'ont pas de source`;
@@ -274,9 +336,11 @@ export function gardeChiffres(p: {
   messages: ReadonlyArray<MessageBrut>;
   rappel?: string | null;
   contexte?: unknown;
+  /** GARDE-CHIFFRES-2 : rapprochement par nature ; par défaut le sous-interrupteur COPILOT_GARDE_CHIFFRES_LIBELLE. */
+  libelle?: boolean;
 }): { avis: string; sansSource: string[]; abstention: boolean } {
   if (!p.texteModele || !chiffresAControler(p.texteModele).length) return { avis: '', sansSource: [], abstention: false };
   if (sourcesIllisibles(p.messages)) return { avis: '', sansSource: [], abstention: true };
-  const manquants = chiffresSansSource(p.texteModele, sourcesDuTour(p));
-  return { avis: avisChiffresSansSource(manquants), sansSource: manquants.map((c) => c.texte), abstention: false };
+  const manquants = chiffresSansSource(p.texteModele, sourcesDuTour(p), { libelle: p.libelle ?? gardeChiffresLibelleActif() });
+  return { avis: avisChiffresSansSource(manquants), sansSource: manquants.map((c) => (c.libelle ? `${c.texte} (${c.libelle})` : c.texte)), abstention: false };
 }
