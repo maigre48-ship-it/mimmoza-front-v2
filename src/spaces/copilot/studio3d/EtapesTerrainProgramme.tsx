@@ -11,8 +11,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Loader2, MapPin, Send } from 'lucide-react';
 import {
-  basculerParcelleAssiette, lireTypologies, messageAssietteCarte, messageProgrammeParcours, messageTerrainParcours,
-  programmeDeLaDemande, requeteCarte, resumeAssiette, type ParcelleCarte,
+  basculerParcelleAssiette, libelleParcelleConnue, lireTypologies, messageAssietteCarte, messageConfirmerParcelleConnue, messageProgrammeParcours,
+  messageTerrainParcours, programmeDeLaDemande, requeteCarte, resumeAssiette, type ParcelleCarte, type ParcelleConnue,
 } from '@/lib/studio/parcoursTerrain';
 import { parcelleRetenue } from './parcelleConfirmee';
 
@@ -53,7 +53,7 @@ async function localiser(saisie: string, conversationId: string | null): Promise
   return retenue && insee ? { insee, lat: retenue.point.lat, lon: retenue.point.lon } : null;
 }
 
-export function ReglageTerrain({ onSend, conversationId, carteDisponible, onOuvrirCarte, fait, ouvert, carteOuverte }: {
+export function ReglageTerrain({ onSend, conversationId, carteDisponible, onOuvrirCarte, fait, ouvert, carteOuverte, parcelleConnue = null }: {
   onSend?: (texte: string) => void;
   conversationId: string | null;
   /** Panneau Espace 3D : la carte s'affiche ici. Carte du chat : « Choisir sur la carte » ouvre le panneau. */
@@ -63,9 +63,15 @@ export function ReglageTerrain({ onSend, conversationId, carteDisponible, onOuvr
   fait: boolean;
   ouvert?: boolean;
   carteOuverte?: boolean;
+  /** PARCOURS-TERRAIN-1 : parcelle déjà résolue dans la conversation (parcelleConnueDuFil) — proposée, jamais validée sans clic. */
+  parcelleConnue?: ParcelleConnue | null;
 }) {
   const [deplie, setDeplie] = useState(!fait || !!ouvert);
-  const [saisie, setSaisie] = useState('');
+  // PARCOURS-TERRAIN-1 : champ pré-rempli avec la parcelle connue (modifiable) ; suivi tant que l'utilisateur n'y a pas touché.
+  // Étape déjà faite : champ vide (il ne sert qu'à CHANGER de terrain).
+  const [saisie, setSaisie] = useState(!fait && parcelleConnue ? parcelleConnue.idu : '');
+  const [saisieTouchee, setSaisieTouchee] = useState(false);
+  useEffect(() => { if (!fait && !saisieTouchee && parcelleConnue) setSaisie(parcelleConnue.idu); }, [parcelleConnue?.idu]); // eslint-disable-line react-hooks/exhaustive-deps
   const [centre, setCentre] = useState<CentreCarte | null>(null);
   const [carte, setCarte] = useState(false);
   const [selection, setSelection] = useState<ParcelleCarte[]>([]);
@@ -92,22 +98,29 @@ export function ReglageTerrain({ onSend, conversationId, carteDisponible, onOuvr
   // 23/11 : étape faite et repliée → rien (le bouton « Modifier » de l'étape l'ouvre : un seul bouton par action).
   if (!deplie) return fait ? null : <div style={STYLE_BLOC}><div style={STYLE_LIGNE}><button type="button" style={STYLE_BOUTON} onClick={() => setDeplie(true)}>Changer de terrain</button></div></div>;
   const message = messageTerrainParcours(saisie);
-  const envoyer = () => { if (message) { onSend(message); setSaisie(''); } };
+  const envoyer = () => { if (message) { onSend(message); setSaisie(''); setSaisieTouchee(true); } };
+  // PARCOURS-TERRAIN-1 : la parcelle connue est proposée tant que le champ la désigne encore (sinon : « Envoyer à Mimmo »).
+  const proposee = !fait && parcelleConnue && saisie.replace(/\s+/g, '').toUpperCase() === parcelleConnue.idu ? parcelleConnue : null;
+  const confirmerConnue = () => { if (proposee) { onSend(messageConfirmerParcelleConnue(proposee)); setSaisieTouchee(true); } };
   const assiette = resumeAssiette(selection);
   const confirmerCarte = () => { const m = messageAssietteCarte(selection); if (m) { onSend(m); setCarte(false); setSelection([]); } };
 
   return <div style={STYLE_BLOC} role="group" aria-label="Désigner le terrain">
     <div style={STYLE_LIGNE}>
-      <input style={STYLE_CHAMP} value={saisie} onChange={(e) => setSaisie(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); envoyer(); } }}
+      <input style={STYLE_CHAMP} value={saisie} onChange={(e) => { setSaisieTouchee(true); setSaisie(e.target.value); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (proposee) confirmerConnue(); else envoyer(); } }}
         placeholder="Adresse, ou parcelle(s) : 64065000AI0001 et 2" aria-label="Adresse ou numéro(s) de parcelle(s) du terrain" />
-      <button type="button" style={STYLE_PRIMAIRE} disabled={!message} onClick={envoyer}><Send size={12} aria-hidden="true" /> Envoyer à Mimmo</button>
+      {proposee
+        ? <button type="button" style={STYLE_PRIMAIRE} onClick={confirmerConnue}>Confirmer cette parcelle ({libelleParcelleConnue(proposee)})</button>
+        : <button type="button" style={STYLE_PRIMAIRE} disabled={!message} onClick={envoyer}><Send size={12} aria-hidden="true" /> Envoyer à Mimmo</button>}
       <button type="button" style={STYLE_BOUTON} disabled={occupe} onClick={() => void ouvrirCarte()}>
         {occupe ? <Loader2 size={12} className="mz-parcours__tourne" aria-hidden="true" /> : <MapPin size={12} aria-hidden="true" />} Choisir sur la carte
       </button>
     </div>
     <p style={STYLE_NOTE}>{fait
       ? 'Le terrain est déjà confirmé. N’envoyez une adresse ou des parcelles que pour CHANGER de terrain (la conception sera à refaire).'
-      : 'Plusieurs parcelles = une assiette. Mimmo les retrouve, vous les fait confirmer ici, puis passe à l’étape 2.'}
+      : proposee
+        ? `Parcelle trouvée dans la conversation${proposee.commune ? ` (${proposee.commune})` : ''}. Attention : la parcelle sous le point d’adresse ne prouve pas le périmètre de toute la propriété. Si le terrain compte plusieurs parcelles, choisissez l’assiette sur la carte ou modifiez le champ.`
+        : 'Plusieurs parcelles = une assiette. Mimmo les retrouve, vous les fait confirmer ici, puis passe à l’étape 2.'}
       {fait && <> <button type="button" style={STYLE_BOUTON} onClick={() => setDeplie(false)}>Fermer</button></>}</p>
     {note && <p style={STYLE_NOTE} role="status">{note}</p>}
     {carte && centre && <div style={{ display: 'grid', gap: 6 }}>

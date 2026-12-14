@@ -103,6 +103,76 @@ export function messageAssietteCarte(selection: readonly ParcelleCarte[]): strin
   return `${tete} Retiens ce terrain pour le projet, ${SUITE_ETAPE_2}`;
 }
 
+// ── PARCOURS-TERRAIN-1 (14/12/2026) — parcelle déjà résolue dans la conversation ─────────────────────────────
+// Défaut : « étudie la parcelle AP0350 à Ascain » → le chat la résout (get_parcelle_depuis_adresse / get_etude_parcelle),
+// puis l'étape 1 du parcours redemandait le terrain avec un champ vide. Ici : la parcelle la plus récente du fil est
+// lue dans les SORTIES D'OUTILS (jamais dans le texte), proposée en un clic, jamais validée sans clic.
+
+/** Parcelle résolue par un outil du chat : IDU 14 caractères, surface cadastrale, commune (si dites par l'outil). */
+export interface ParcelleConnue { idu: string; surface_m2: number | null; commune: string | null; code_insee: string | null; outil: string }
+
+interface MessageAvecOutils { role?: string; toolCalls?: readonly { name: string; status: string; output?: unknown }[] }
+
+// Département (2 chiffres, ou 2A / 2B) + commune (3) + préfixe (3) + section (2) + numéro (4).
+const RE_IDU_STRICT = /^(?:\d{2}|2[AB])\d{3}\d{3}[0-9A-Z]{2}\d{4}$/;
+const OUTILS_PARCELLE = ['get_etude_parcelle', 'get_parcelle_depuis_adresse', 'get_parcel_summary'];
+const objet = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
+const texteOuNull = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const surfaceOuNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : null);
+
+/** Parcelle lue dans la sortie d'UN appel d'outil réussi ; null : pas une parcelle exploitable (IDU absent ou invalide). */
+function parcelleDeLOutil(t: { name: string; status: string; output?: unknown }): ParcelleConnue | null {
+  if (!OUTILS_PARCELLE.includes(t.name) || t.status !== 'success') return null;
+  const sortie = objet(t.output);
+  if (sortie && typeof sortie.status === 'string' && sortie.status !== 'ok') return null;
+  const data = objet(sortie?.data);
+  if (!data) return null;
+  const p = objet(data.parcelle);
+  const adresse = objet(data.adresse);
+  // get_parcelle_depuis_adresse / get_etude_parcelle : data.parcelle ; get_parcel_summary : data à plat.
+  const brut = texteOuNull(p?.idu) ?? (t.name === 'get_parcel_summary' ? texteOuNull(data.cadastral_ref) ?? texteOuNull(data.parcel_id) : null);
+  const idu = brut?.replace(/\s+/g, '').toUpperCase() ?? null;
+  if (!idu || !RE_IDU_STRICT.test(idu)) return null;
+  return {
+    idu,
+    surface_m2: surfaceOuNull(p?.contenance_m2) ?? surfaceOuNull(p?.surface_m2) ?? surfaceOuNull(data.surface_m2),
+    commune: texteOuNull(p?.commune) ?? texteOuNull(adresse?.commune) ?? texteOuNull(data.commune),
+    code_insee: texteOuNull(p?.code_insee) ?? texteOuNull(data.code_insee) ?? idu.slice(0, 5),
+    outil: t.name,
+  };
+}
+
+/**
+ * Parcelle la plus RÉCENTE résolue dans la conversation (dernier message, dernier outil d'abord) ; null : aucune.
+ * Une surface ou une commune manquante est complétée par un appel plus ancien sur la MÊME parcelle (jamais une autre).
+ */
+export function parcelleConnueDuFil(messages: readonly MessageAvecOutils[] | null | undefined): ParcelleConnue | null {
+  let retenue: ParcelleConnue | null = null;
+  for (let i = (messages?.length ?? 0) - 1; i >= 0; i--) {
+    const m = messages![i];
+    if (m.role && m.role !== 'assistant') continue;
+    for (const t of [...(m.toolCalls ?? [])].reverse()) {
+      const p = parcelleDeLOutil(t);
+      if (!p) continue;
+      if (!retenue) { retenue = p; continue; }
+      if (p.idu !== retenue.idu) continue;
+      retenue = { ...retenue, surface_m2: retenue.surface_m2 ?? p.surface_m2, commune: retenue.commune ?? p.commune };
+    }
+  }
+  return retenue;
+}
+
+/** « 64065000AP0350, 1 487 m² » (surface omise si inconnue). */
+export function libelleParcelleConnue(p: ParcelleConnue): string {
+  return `${p.idu}${p.surface_m2 !== null ? `, ${p.surface_m2.toLocaleString('fr-FR')} m²` : ''}`;
+}
+
+/** Message envoyé à Mimmo par « Confirmer cette parcelle » (le clic de l'utilisateur vaut confirmation). */
+export function messageConfirmerParcelleConnue(p: ParcelleConnue): string {
+  const detail = [p.surface_m2 !== null ? `${p.surface_m2.toLocaleString('fr-FR')} m² cadastraux` : null, p.commune].filter(Boolean).join(', ');
+  return `Je confirme mon terrain : parcelle ${p.idu}${detail ? ` (${detail})` : ''}, déjà trouvée dans cette conversation. Retiens ce terrain pour le projet, ${SUITE_ETAPE_2}`;
+}
+
 /**
  * Où centrer la carte : un IDU complet (commune, section, numéro → parcelle IGN), sinon une adresse à chercher.
  * null : rien d'exploitable (une parcelle « AI0001 » sans commune ne localise rien).
