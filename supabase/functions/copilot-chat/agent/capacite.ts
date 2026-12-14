@@ -19,6 +19,7 @@
 // 40 Ko de plus dans copilot-chat) ; ce module n'ajoute aucun fichier au graphe de déploiement en dehors de lui-même.
 // =============================================================
 
+import { libelleSeuilSdp, logementsRehabilitation, seuilSdpAtteint, type SeuilSdp, type TrancheRehabilitation } from './mixite-suite.ts';
 import { HYPOTHESES_VOLUME } from '../../../../src/spaces/copilot/studio3d/volumeParcelle.ts';
 import type { OutilDef, ResultatOutil } from './types.ts';
 
@@ -43,13 +44,20 @@ export interface RegleMixite {
    * d'arrondi du règlement ; null = non lue → entier supérieur, dit comme hypothèse [H]. Clé absente : comportement d'avant.
    */
   arrondi_regle?: 'superieur' | 'inferieur' | 'plus_proche' | null;
+  /**
+   * MIXITE-SUITE-1 (même interrupteur, posé par le SERVEUR seulement) : seuil LU en m² de surface de plancher, comparé à la
+   * SDP de chaque programme (`ProgrammeAVerifier.sdp_m2`) ; SDP inconnue → exigés non calculés (« à vérifier »).
+   */
+  a_partir_de_sdp?: SeuilSdp | null;
+  /** MIXITE-SUITE-1 : cas de la réhabilitation (projet DIT « réhabilitation » par l'utilisateur) — remplace la part. */
+  tranche_rehabilitation?: TrancheRehabilitation | null;
 }
 /** MIXITE-LLS-1 — logements sociaux exigés selon l'arrondi lu (absent ou null : entier supérieur). Pure. */
 export function logementsSociauxExiges(n: number, partPct: number, arrondi: RegleMixite['arrondi_regle'] = null): number {
   const x = n * partPct / 100;
   return arrondi === 'inferieur' ? Math.floor(x + 1e-9) : arrondi === 'plus_proche' ? Math.round(x) : Math.ceil(x - 1e-9);
 }
-export interface ProgrammeAVerifier { nom?: string; nb_logements?: number | null; nb_logements_sociaux?: number | null; gabarit?: string | null }
+export interface ProgrammeAVerifier { nom?: string; nb_logements?: number | null; nb_logements_sociaux?: number | null; gabarit?: string | null; /** MIXITE-SUITE-1 : SDP du programme (seuil en m²). */ sdp_m2?: number | null }
 export interface EntreeCapacite {
   surface_terrain_m2: number; source_surface?: string | null;
   hauteur_max_m?: RegleHauteur | null; niveaux_max?: RegleChiffree | null;
@@ -179,8 +187,14 @@ export function calculerCapacite(e: EntreeCapacite): Capacite {
   // MIXITE-LLS-1 : `arrondi_regle` présent seulement interrupteur allumé (règle lue) ; absent : texte et calcul d'avant.
   const avecArrondi = !!mix && 'arrondi_regle' in mix;
   const arrondi = avecArrondi ? mix!.arrondi_regle ?? null : null;
-  if (mix) {
-    noter('Mixité sociale', `${fr(partLls!, 1)} % de logements locatifs sociaux${seuil !== null ? ` dès ${fr(seuil)} logements` : ''}`, mix);
+  // MIXITE-SUITE-1 (clés absentes interrupteur éteint : texte et calcul d'avant).
+  const seuilSdp = mix?.a_partir_de_sdp ?? null;
+  const rehab = mix?.tranche_rehabilitation ?? null;
+  if (mix && rehab) {
+    noter('Mixité sociale (réhabilitation)', `${rehab.texte} (projet dit « réhabilitation » par l’utilisateur)`, mix);
+    hypotheses.push(`Logements sociaux de la réhabilitation : ${rehab.logements_sociaux} par tranche COMPLÈTE${rehab.par_tranche_logements ? ` de ${rehab.par_tranche_logements} logements` : ''}${rehab.par_tranche_sdp_m2 ? `${rehab.par_tranche_logements ? ' ou' : ''} de ${fr(rehab.par_tranche_sdp_m2)} m² de SDP` : ''} (${rehab.reference})${rehab.par_tranche_logements && rehab.par_tranche_sdp_m2 ? ' — [H] le plus exigeant des deux retenu' : ''} ; la part générale n’est pas appliquée à une réhabilitation.`);
+  } else if (mix) {
+    noter('Mixité sociale', `${fr(partLls!, 1)} % de logements locatifs sociaux${seuil !== null ? ` dès ${fr(seuil)} logements` : ''}${seuilSdp ? ` ${libelleSeuilSdp(seuilSdp)}` : ''}`, mix);
     hypotheses.push(!avecArrondi ? 'Logements sociaux exigés : arrondis à l’entier SUPÉRIEUR (prudent) ; la règle d’arrondi du règlement n’est pas lue ici.'
       : arrondi ? `Logements sociaux exigés : arrondis à l’entier ${arrondi === 'superieur' ? 'supérieur' : arrondi === 'inferieur' ? 'inférieur' : 'le plus proche'}, comme le dit le règlement${mix!.article ? ` (${mix!.article}${mix!.page !== null && mix!.page !== undefined ? `, p. ${mix!.page}` : ''})` : ''}.`
       : '[H] Logements sociaux exigés : arrondis à l’entier SUPÉRIEUR (prudent) — règle d’arrondi non lue au règlement.');
@@ -201,9 +215,12 @@ export function calculerCapacite(e: EntreeCapacite): Capacite {
     }
     let exiges: number | null = null;
     if (n !== null && partLls !== null) exiges = seuil !== null && n < seuil ? 0 : avecArrondi ? logementsSociauxExiges(n, partLls, arrondi) : Math.ceil(n * partLls / 100 - 1e-9);
+    // MIXITE-SUITE-1 : réhabilitation (tranches) ; seuil en m² de SDP comparé à la SDP du programme (inconnue : non calculé).
+    if (n !== null && rehab) { const rh = logementsRehabilitation(rehab, n, nombre(p.sdp_m2)); exiges = rh.exiges; }
+    else if (n !== null && seuilSdp && exiges !== null) { const at = seuilSdpAtteint(seuilSdp, nombre(p.sdp_m2)); exiges = at === null ? null : at ? exiges : 0; }
     const prevus = nombre(p.nb_logements_sociaux);
     if (n !== null && prevus !== null && prevus > n) raisons.push(`${fr(prevus)} logements sociaux pour ${fr(n)} logements au total.`);
-    if (exiges !== null && prevus !== null && prevus < exiges) raisons.push(`${fr(prevus)} logements sociaux prévus, ${fr(exiges)} exigés (${fr(partLls!, 1)} %${seuil !== null ? ` dès ${fr(seuil)} logements` : ''}).`);
+    if (exiges !== null && prevus !== null && prevus < exiges) raisons.push(`${fr(prevus)} logements sociaux prévus, ${fr(exiges)} exigés (${rehab ? `réhabilitation, ${rehab.reference}` : `${fr(partLls!, 1)} %${seuil !== null ? ` dès ${fr(seuil)} logements` : ''}`}).`);
     let places: number | null = null; let detail: string | null = null;
     if (n !== null && st) {
       const sociaux = prevus ?? exiges ?? 0;

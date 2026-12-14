@@ -633,6 +633,33 @@ export interface RegleMixiteLue {
   /** Pourquoi la règle n'est pas « lue » (statut autre qu'« extraite »). */
   raison: string | null;
   mention: string;
+  /**
+   * MIXITE-SUITE-1 — cas de la réhabilitation / transformation d'un bâtiment existant (« 1 logement social par tranche de
+   * 3 logements ou 200 m² de surface de plancher », Ascain UC 2) : LU et signalé ; appliqué seulement si l'utilisateur dit
+   * que son projet est une réhabilitation. Absent si le texte n'en parle pas.
+   */
+  rehabilitation?: RehabilitationMixite;
+}
+export interface RehabilitationMixite {
+  logements_sociaux: number; par_tranche_logements: number | null; par_tranche_sdp_m2: number | null; citation: Citation; texte: string;
+}
+
+/** MIXITE-SUITE-1 — « 1 logement social par tranche (minimale) de (réhabilitation de) 3 logements ou 200 m² de SDP ». Pure. */
+const RE_MX_TRANCHE = /(\d{1,2})\s*logements?\s+(?:locatifs?\s+)?soci(?:al|aux)\s+par\s+tranche\s+(?:minimale\s+)?(?:de\s+(?:r[ée]habilitation|transformation)\s+)?(?:de\s+)?(\d{1,3})\s+logements?(?:\s+ou\s+(?:de\s+)?(\d{1,3}(?:[\s\u00a0\u202f]\d{3})*|\d+)\s*m(?:²|2)\s+(?:de\s+)?(?:surface\s+de\s+plancher|SDP))?/i;
+const RE_MX_REHAB = /r[ée]habilitation|transformation\s+d['’]\s*un\s+(?:b[âa]timent|immeuble)\s+existant/i;
+export function rehabilitationMixite(troncons: readonly Troncon[], doc: EntreeExtraction['document']): RehabilitationMixite | null {
+  for (const t of troncons) {
+    const m = RE_MX_TRANCHE.exec(t.texte);
+    if (!m) continue;
+    const debut = Math.max(0, (m.index ?? 0) - 400);
+    const avant = t.texte.slice(debut, m.index ?? 0);
+    if (!RE_MX_REHAB.test(avant) && !RE_MX_REHAB.test(m[0])) continue;
+    const iR = avant.search(RE_MX_REHAB); const iP = iR >= 0 ? avant.lastIndexOf('. ', iR) : -1;
+    const ph = avant.slice(iP >= 0 ? iP + 2 : Math.max(0, iR - 40)) + m[0];
+    const n = (x: string | undefined) => (x ? Number(x.replace(/[\s\u00a0\u202f]/g, '')) : null);
+    return { logements_sociaux: Number(m[1]), par_tranche_logements: n(m[2]), par_tranche_sdp_m2: n(m[3]), citation: citationDe({ troncon: t, phrase: ph }, doc), texte: plat(m[0]) };
+  }
+  return null;
 }
 
 export const LIBELLE_MIXITE = 'Mixité sociale (part de logements sociaux)';
@@ -770,6 +797,9 @@ export function extraireMixite(troncons: readonly Troncon[], zone: string | null
   // Renvoi au plan hors de la phrase de la part (« secteurs de mixité sociale délimités au document graphique ») : point non résolu.
   const auPlan = conditions.find((c) => c.type === 'graphique');
   if (auPlan && !nonResolues.some((n) => /document graphique/.test(n.raison))) nonResolues.push({ sujet: `${LIBELLE_MIXITE} — secteur au plan`, raison: 'le règlement renvoie au document graphique (secteur de mixité sociale) : périmètre, et le cas échéant part, à lire sur le plan', page: auPlan.page, article: null, extrait: auPlan.texte.slice(0, 200) });
+  // MIXITE-SUITE-1 : cas de la réhabilitation lu et signalé (champ absent si le texte n'en parle pas).
+  const rehab = rehabilitationMixite(troncons, doc);
+  if (rehab) regle = { ...regle, rehabilitation: rehab };
   return { regle, non_resolues: nonResolues };
 }
 

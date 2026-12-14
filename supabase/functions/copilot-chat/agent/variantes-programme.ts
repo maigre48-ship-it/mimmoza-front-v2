@@ -213,7 +213,7 @@ export function calculerTroisProgrammes(e: EntreeTroisProgrammes): ResultatTrois
     return { v, sdp, rep, motif: rep.logements < 1 ? 'non disponible : surface trop faible pour un logement de cette typologie' : null };
   });
   // Logements sociaux exigés et stationnement : calculerCapacite (même code que calculer_capacite).
-  const verif = calculerCapacite({ ...regles, programmes: brutes.map((b) => ({ nom: b.v.code, nb_logements: b.rep && b.rep.logements >= 1 ? b.rep.logements : null })) }).programmes;
+  const verif = calculerCapacite({ ...regles, programmes: brutes.map((b) => ({ nom: b.v.code, nb_logements: b.rep && b.rep.logements >= 1 ? b.rep.logements : null, ...(e.mixite_sociale?.a_partir_de_sdp || e.mixite_sociale?.tranche_rehabilitation ? { sdp_m2: b.sdp } : {}) })) }).programmes;
 
   const variantes: VarianteCalculee[] = brutes.map((b, i) => {
     const vide: VarianteCalculee = { code: b.v.code, nom: b.v.nom, intention: b.v.intention, disponible: false, motif_indisponible: b.motif, surfaces: null, bilan: null, risques: [], risques_majeurs: [], programme_studio: null };

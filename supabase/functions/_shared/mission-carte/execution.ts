@@ -112,6 +112,12 @@ export type Executeurs = Partial<Record<CodeModule, Executeur>>;
 
 /** MISSION-M06-1 : clé de saisie de la question de M06 (= CHAMP_REGLES_DECLAREES de copilot-chat/agent/mission-carte-saisie.ts, testé égal). */
 export const CLE_ARRET_DEPENDANTS = 'regles_m06_declarees';
+/**
+ * MIXITE-SUITE-1 : clé de saisie du prix payé par le bailleur social (= CHAMP_PRIX_BAILLEUR de
+ * copilot-chat/agent/mission-carte-saisie.ts, testé égal ; posée seulement interrupteur COPILOT_URBA_MIXITE allumé) : même
+ * arrêt des dépendants (« je ne sais pas » → M13 remboursé, M17 arrêté et remboursé au lieu d'un refus AMONT_NON_LIVRE).
+ */
+export const CLE_ARRET_DEPENDANTS_BAILLEUR = 'prix_bailleur_lls_ht_m2';
 
 /**
  * ARRET-DEPENDANTS-1 — interrupteur COPILOT_MISSION_ARRET_DEPENDANTS=actif (ÉTEINT par défaut ; seule la valeur exacte
@@ -309,7 +315,7 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
         journal.push(`${code} : arrêté (dépend de ${amontKo}${origine !== amontKo ? `, panne de ${origine}` : ''}), ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus` : 'aucun débit, remboursé'}`);
         continue;
       }
-    } else if (p.saisies && CLE_ARRET_DEPENDANTS in p.saisies) {
+    } else if (p.saisies && (CLE_ARRET_DEPENDANTS in p.saisies || CLE_ARRET_DEPENDANTS_BAILLEUR in p.saisies)) {
       const amontKo = ligne.depend_de.find((d) => !livres.has(d) && p.port.etat(d)?.regle === true && p.port.etat(d)?.statut !== 'livre');
       if (amontKo) {
         // Non démarré : même voie que la clôture (`annule` sans démarrage) → remboursé, jamais débité.
