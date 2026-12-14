@@ -196,7 +196,7 @@ import {
 // synthèse d'urbanisme du tour, sorties d'outils de lecture, messages de l'utilisateur) au lieu de croire le modèle.
 // Même nom dans ce fichier (le câblage reste celui de FAISABILITE-VARIANTES-1), seulement atteint interrupteur allumé.
 import {
-  AVIS_PROGRAMMES_REDIGES, CHAMP_SOURCES_TOUR, executerComparerProgrammesSources as executerComparerProgrammes, offreVariantes, optionsEssaisReels, mixiteLlsActif,
+  AVIS_PROGRAMMES_REDIGES, CHAMP_SOURCES_TOUR, executerComparerProgrammesSources as executerComparerProgrammes, offreVariantes, optionsEssaisReels, mixiteLlsActif, lecturesDuRappel,
   programmesCalculesAuTour, type SortieDuTour,
 } from './agent/variantes-sources.ts';
 // FAISA-SUITE-1 (F-4) : variante validée → LE programme de la suite, derrière COPILOT_VARIANTE_RETENUE=actif (éteint : rien n'est lu ni posé).
@@ -12569,6 +12569,8 @@ async function runOrchestrator(params: {
             // ESSAIS-REELS-1 : COPILOT_VARIANTES_CHOIX_SANS_BILAN / _PRIX_NEUF_STRICT / _MIXITE_ECARTEE_DITE (éteints par défaut).
             essais_reels: optionsEssaisReels((k) => Deno.env.get(k)),
             ...(mixiteLls ? { mixite_lls: true } : {}),
+            // CONSTATS-MEP27-1 (même interrupteur _PRIX_NEUF_STRICT ; éteint : rien n'est ajouté) : lectures déjà rappelées.
+            ...(optionsEssaisReels((k) => Deno.env.get(k)).prix_neuf_strict ? { lectures_rappel: lecturesDuRappel(params.priorToolResults) } : {}),
           } }
           // FAISA-SUITE-1 (F-4) : programme de la variante retenue posé par le SERVEUR ; sans variante, seule la clé réservée est retirée.
           : OUTILS_VARIANTE_RETENUE.has(tu.name) ? appliquerVarianteRetenue(tu.name, tu.input, varianteDuFil, userText)

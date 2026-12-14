@@ -854,7 +854,7 @@ function m13(chiffrage = false, mixite = false): Executeur {
     const md = [
       ...(vr ? [
         `### Programme du bilan : retenu (variante ${vr.code}), pas le plafond`,
-        `| | Plafond calculé (M06) | Programme retenu (variante ${vr.code}) — base de ce bilan |\n|---|---|---|`,
+        `| | Plafond calculé | Programme retenu (variante ${vr.code}) — base de ce bilan |\n|---|---|---|`,
         `| Surface de plancher (SDP) | ${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'non calculée'} | ${m2(r.programme.sdp_m2)} |`,
         `| Surface habitable vendue (SHAB) | ${vr.plafond.shab_m2 !== null ? m2(vr.plafond.shab_m2) : 'non calculée'} | ${m2(r.programme.shab_m2)} |`,
         `| Logements | ${vr.plafond.logements ?? 'non calculé'} | ${r.programme.logements} |`,
