@@ -15,6 +15,7 @@ import { htmlImage, htmlLien } from './imagesMarkdown.ts';
 import { sansBlocsChoix } from './choixCliquables.ts';
 import { lireAction, separerBlocsDuTexte } from '../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { sansMarqueursBlocs } from '../rendu/extraction.ts';
+import { hypotheseEnToutesLettres } from './hypotheseLisible.ts';
 import { documentMarkdown, type SyntheseUrbanisme } from '../../../../supabase/functions/_shared/urbanisme/synthese.ts';
 
 const LOGO_URL = '/Logo/Logo_mimmoza_base_line_redecoupe.png';
@@ -23,12 +24,13 @@ const LOGO_URL = '/Logo/Logo_mimmoza_base_line_redecoupe.png';
  * Intégration MPP 2 (raccord signalé par UI-2) : texte d'un message tel qu'il doit être exporté (PDF, Word, Excel,
  * PowerPoint) — sans les blocs techniques ```mimmoza-blocs``` (JSON des composants) ni ```mimmoza-action```, ni les
  * marqueurs `<!-- bloc:Bn -->`. Un texte sans eux est rendu tel quel.
+ * Décision n° 17 (14/12) : « [H] » (marque interne) écrit « hypothèse » en toutes lettres.
  */
 export function texteExportable(texte: string): string {
   let t = texte;
   if (t.includes('```mimmoza-blocs')) t = separerBlocsDuTexte(t).visible;
   if (t.includes('```mimmoza-action')) t = lireAction(t).visible;
-  return sansMarqueursBlocs(t);
+  return hypotheseEnToutesLettres(sansMarqueursBlocs(t));
 }
 
 export interface ExportableMessage {
