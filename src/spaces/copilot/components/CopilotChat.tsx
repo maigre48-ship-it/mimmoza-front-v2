@@ -30,7 +30,7 @@ import { CarteParcours, type ActionnerParcours } from '../studio3d/ParcoursGuide
 import { EtapesBimChat } from '../studio3d/bim/EtapesBimChat'; // BIM-10 : étapes BIM et Plans dans la carte du parcours
 // VIS-20 : champs des étapes 1 (terrain) et 2 (programme) aussi dans la carte du chat.
 import { reglageDeLEtape } from '../studio3d/ReglagesParcours';
-import { ancreCarteParcours } from '../studio3d/parcoursEcran';
+import { affichageCarteParcours } from '../studio3d/parcoursEcran';
 import type { CommandeParcours } from '../studio3d/JarvisDraftPanel';
 import { EVENEMENT_PARCOURS_STUDIO, type DemandeParcoursStudio } from '../studio3d/parcours.store';
 import { messageValidationApercu } from '@/lib/studio/parcours';
@@ -257,7 +257,11 @@ export function CopilotChat({
   const [commandeParcours, setCommandeParcours] = useState<CommandeParcours & { conversation: string | null } | null>(null);
   const [noticeParcours, setNoticeParcours] = useState<string | null>(null);
   const [etapePanneau, setEtapePanneau] = useState<{ cle: string; jeton: number } | null>(null);
-  const ancreParcours = useMemo(() => (showStudioDraft ? ancreCarteParcours(messages as never, parcoursEcran.sources) : null), [showStudioDraft, messages, parcoursEcran.sources]);
+  // CHAT-COHERENCE-1 : 'carte' sous une réponse qui touche au parcours visuel ; 'bouton' si le parcours existe mais
+  // que la dernière réponse est hors sujet (la carte ne s'ouvre qu'à la demande) ; null sans parcours.
+  const affichageParcours = useMemo(() => (showStudioDraft ? affichageCarteParcours(messages as never, parcoursEcran.sources) : null), [showStudioDraft, messages, parcoursEcran.sources]);
+  // Réponse sous laquelle l'utilisateur a ouvert la carte (« Afficher votre parcours ») : une nouvelle réponse la referme.
+  const [parcoursOuvertSous, setParcoursOuvertSous] = useState<string | null>(null);
   const montrerPanneau3D = (type: 'projet3d' | 'bim' | 'plan' = 'projet3d') => {
     ouvrirWorkspace({ type, conversationId: currentConversationId ?? null });
     setPleinEcran(false);
@@ -507,7 +511,11 @@ export function CopilotChat({
             // VIS-17 : UNE carte « Votre parcours » par conversation, sous la dernière réponse qui touche au parcours, mise à jour en place.
             // 23/11 : la carte « Votre parcours » est la TRAME PRINCIPALE — toujours EN BAS du fil (après le dernier
             // message), une seule, dès que la conversation touche au parcours (ancre trouvée) ; jamais pendant une réponse.
-            if (index !== messages.length - 1 || !ancreParcours || isStreaming || m.status === 'streaming' || !parcoursEcran.charge) return message;
+            if (index !== messages.length - 1 || !affichageParcours || isStreaming || m.status === 'streaming' || !parcoursEcran.charge) return message;
+            if (affichageParcours === 'bouton' && parcoursOuvertSous !== m.id) return <Fragment key={m.id}>{message}
+              <button type="button" className="mz-parcours-ouvrir" onClick={() => setParcoursOuvertSous(m.id)}
+                style={{ alignSelf: 'flex-start', margin: '4px 0 8px', border: `1px solid ${T.border}`, borderRadius: 999, background: 'transparent',
+                  color: T.textMuted, padding: '4px 10px', fontSize: 11, cursor: 'pointer' }}>Afficher votre parcours (images, film, visite)</button></Fragment>;
             return <Fragment key={m.id}>{message}<CarteParcours parcours={parcoursEcran.parcours} onAction={actionnerParcours} conversationId={currentConversationId ?? null}
               onType={parcoursEcran.choisirType} onDetail={() => commanderPanneau('parcours')} notice={noticeParcours}
               bim={<EtapesBimChat conversationId={currentConversationId ?? null} statutVolume={parcoursEcran.parcours.etapes.find((x) => x.cle === 'volume')?.statut ?? null} />}

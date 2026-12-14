@@ -1,4 +1,5 @@
 import type { DossierParcel, ParcelDossier } from './parcelDossier';
+import { reglementLu } from './parcelDossier.ts';
 
 export interface TaxScenario {
   surfaceM2: number;
@@ -46,6 +47,9 @@ export function decisionStatus(dossier: ParcelDossier, selected: DossierParcel[]
   };
   return {
     label: 'Analyse à compléter', level: 'pending',
-    detail: 'Le périmètre est choisi ; les règles écrites et les pièces du bien restent nécessaires avant de conclure sur la faisabilité.',
+    // CHAT-COHERENCE-1 : pas de « règles écrites nécessaires » quand la même réponse les a lues.
+    detail: reglementLu(dossier.pluLu)
+      ? 'Le périmètre est choisi et le règlement écrit a été lu dans cette réponse ; la constructibilité reste à confirmer avec les pièces du bien avant de conclure sur la faisabilité.'
+      : 'Le périmètre est choisi ; les règles écrites et les pièces du bien restent nécessaires avant de conclure sur la faisabilité.',
   };
 }

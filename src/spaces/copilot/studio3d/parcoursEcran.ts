@@ -199,6 +199,39 @@ export function ancreCarteParcours(messages: readonly MessageEcran[], sources: S
   return avance ? derniereReponse : null;
 }
 
+/**
+ * CHAT-COHERENCE-1 (14/12/2026) — RÈGLE D'AFFICHAGE de la carte « Votre parcours » dans le fil.
+ * Constat : CopilotChat plaçait la carte sous la DERNIÈRE réponse dès qu'une ancre existait n'importe où dans la
+ * conversation (ou dès qu'une conception était terminée) : elle suivait des questions sans rapport (« Quel est le
+ * marché immobilier à Ascain ? »).
+ * Règle :
+ *   · 'carte'  — la DERNIÈRE réponse touche au parcours visuel : sa question parle d'images / visuels / rendus /
+ *                film / vidéo / visite / 3D / maquette / Studio, ou porte un bloc parcours / brief, ou la réponse
+ *                a appelé un outil Studio ou mission (mêmes critères que ancreCarteParcours, plus la 3D) ;
+ *   · 'bouton' — le parcours existe dans la conversation (ancre trouvée, ou conception / 3D / rendus avancés) mais
+ *                la dernière réponse est hors sujet : un simple bouton « Afficher votre parcours » ; la carte
+ *                n'apparaît que si l'utilisateur l'ouvre ;
+ *   · null     — aucun parcours dans la conversation.
+ * La carte reste UNIQUE et toujours en bas du fil (décision du 23/11), jamais pendant une réponse.
+ */
+export function affichageCarteParcours(messages: readonly MessageEcran[], sources: SourcesParcours | null): 'carte' | 'bouton' | null {
+  const i = messages.length - 1;
+  const derniere = messages[i];
+  if (!derniere || derniere.role !== 'assistant') return null;
+  const question = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user')?.text ?? '';
+  const lu = lireBlocParcours(question);
+  const pertinente = lu.present || /```mimmoza-brief/.test(question)
+    || typeParcoursDesMessagesStrict(lu.visible) || parle3D(lu.visible)
+    || (derniere.toolCalls ?? []).some((t) => RE_OUTILS_PARCOURS.test(t.name));
+  if (pertinente) return 'carte';
+  return ancreCarteParcours(messages, sources) ? 'bouton' : null;
+}
+
+/** La question parle de la 3D (« prépare la 3D », « maquette », « Espace 3D », « Studio »). */
+function parle3D(texte: string): boolean {
+  return /(^|[^\p{L}\d])(3\s*d|maquettes?|studio)(?![\p{L}\d])/iu.test(texte);
+}
+
 function typeParcoursDesMessagesStrict(texte: string): boolean {
   // typeParcoursDesMessages retombe sur « image » ; ici seul un vrai mot du parcours compte.
   return /(^|[^\p{L}])(images?|visuels?|perspectives?|plaquettes?|rendus?|films?|vid[ée]os?|visites?\s*(?:virtuelles?|360)|360\s*°?)(?![\p{L}\d])/iu.test(texte);

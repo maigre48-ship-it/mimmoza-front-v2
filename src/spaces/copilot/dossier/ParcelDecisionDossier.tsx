@@ -1,8 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import type { DossierParcel, ParcelDossier } from './parcelDossier';
-import { evidenceScopeLabel, evidenceStatusLabel, formatEvidenceValue } from './parcelDossier';
+import { evidenceScopeLabel, evidenceStatusLabel, formatEvidenceValue, reglementLu } from './parcelDossier';
 import { decisionStatus, selectedArea, taxScenarios } from './dossierCalculations';
-import { buildParcelStrategyPrompt, programmeBrief } from './parcelStrategy';
+import { buildParcelStrategyPrompt, orientationSortie, programmeBrief } from './parcelStrategy';
 import { loadDossierEvents, loadParcelDossier, saveParcelDossier, type DossierEvent } from './dossierRepository';
 import { printParcelDossier } from './exportParcelDossier';
 import { supabase } from '@/lib/supabaseClient';
@@ -18,6 +18,8 @@ interface Props {
   conversationId: string;
   messageId: string;
   onAnalyze?: (message: string) => void;
+  /** CHAT-COHERENCE-1 — question de l'utilisateur liée à la réponse : oriente « 3 · Préparer la sortie ». */
+  demande?: string | null;
 }
 
 interface LocalState {
@@ -44,7 +46,7 @@ function readLocal(key: string): LocalState | null {
   } catch { return null; }
 }
 
-export function ParcelDecisionDossier({ dossier, conversationId, messageId, onAnalyze }: Props) {
+export function ParcelDecisionDossier({ dossier, conversationId, messageId, onAnalyze, demande = null }: Props) {
   const key = localKey(conversationId, messageId);
   const initial = useMemo(() => readLocal(key), [key]);
   const [selected, setSelected] = useState<DossierParcel[]>(initial?.selected ?? []);
@@ -58,7 +60,10 @@ export function ParcelDecisionDossier({ dossier, conversationId, messageId, onAn
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [events, setEvents] = useState<DossierEvent[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
-  const programme = programmeBrief(programmeIntent);
+  const orientation = useMemo(() => orientationSortie(demande), [demande]);
+  // Champ laissé vide : la destination demandée (ex. « Logements ») oriente l'analyse, sans remplir le champ.
+  const programmeEffectif = programmeIntent.trim() || orientation.programmeParDefaut;
+  const programme = programmeBrief(programmeEffectif);
   const status = decisionStatus(dossier, selected);
   const area = selectedArea(selected);
   const scenarios = taxScenarios(builtSurfaceM2, cadastralRentPerM2, dossier.taxRate);
@@ -71,7 +76,9 @@ export function ParcelDecisionDossier({ dossier, conversationId, messageId, onAn
   }, { confirmed: 0, estimated: 0, unavailable: 0 });
   const evidenceTotal = Math.max(1, dossier.evidences.length);
   const floodSignal = dossier.prescriptions.some((value) => /inond|ppri/i.test(value)) || dossier.servitudes.some((value) => /ppri/i.test(value));
-  const pluMissing = dossier.evidences.some((evidence) => evidence.id === 'reglement_plu' && evidence.status === 'unavailable');
+  // CHAT-COHERENCE-1 : le règlement lu dans la même réponse (carte « Règles du PLU ») fait foi sur l'absence déclarée par l'étude.
+  const pluLu = reglementLu(dossier.pluLu);
+  const pluMissing = !pluLu && dossier.evidences.some((evidence) => evidence.id === 'reglement_plu' && evidence.status === 'unavailable');
   const handleFeaturesLoaded = useCallback((features: CadastreFeature[]) => setMapFeatures(features), []);
 
   useEffect(() => {
@@ -131,7 +138,7 @@ export function ParcelDecisionDossier({ dossier, conversationId, messageId, onAn
   };
 
   const analyzeStrategy = () => {
-    const prompt = buildParcelStrategyPrompt(dossier, selected, programmeIntent);
+    const prompt = buildParcelStrategyPrompt(dossier, selected, programmeEffectif);
     if (prompt) onAnalyze?.(prompt);
   };
 
@@ -149,11 +156,12 @@ export function ParcelDecisionDossier({ dossier, conversationId, messageId, onAn
     <div className="mzia-dossier-highlights">
       <div className="mzia-dossier-highlight--detected"><span>Parcelle sous le point</span><strong>{dossier.detectedParcel?.id ?? 'Non résolue'}</strong><small>{dossier.detectedParcel?.areaM2 == null ? 'Surface inconnue' : `${dossier.detectedParcel.areaM2} m² · périmètre incomplet`}</small></div>
       <div className="mzia-dossier-highlight--selected"><span>Périmètre choisi</span><strong>{selected.length ? `${selected.length} parcelle${selected.length > 1 ? 's' : ''}` : 'À sélectionner'}</strong><small>{area == null ? 'Surface à confirmer' : `${area.toLocaleString('fr-FR')} m² cadastraux cumulés`}</small></div>
-      <div className="mzia-dossier-highlight--zone"><span>Zone au point</span><strong>{dossier.zone ?? 'Non disponible'}</strong><small>Règlement écrit à vérifier</small></div>
+      <div className="mzia-dossier-highlight--zone"><span>Zone au point</span><strong>{dossier.zone ?? 'Non disponible'}</strong><small>{pluLu ? 'Règlement écrit lu dans cette réponse' : 'Règlement écrit à vérifier'}</small></div>
     </div>
     <div className="mzia-dossier-signals" aria-label="Points de vigilance">
       {floodSignal && <div className="mzia-dossier-signal mzia-dossier-signal--warning"><strong>Inondation · signal au point</strong><span>Prescription GPU relevée ; plan et règlement PPRI à consulter.</span></div>}
       {pluMissing && <div className="mzia-dossier-signal mzia-dossier-signal--missing"><strong>Règlement PLU manquant</strong><span>Constructibilité non déterminable à ce stade.</span></div>}
+      {pluLu && <div className="mzia-dossier-signal mzia-dossier-signal--read"><strong>Règlement PLU lu{dossier.pluLu?.zone ? ` · zone ${dossier.pluLu.zone}` : ''}</strong><span>Règles lues dans la réponse, constructibilité à confirmer.</span></div>}
     </div>
 
     {dossier.point ? <Suspense fallback={<p className="mzia-dossier-map-loading">Chargement de la carte cadastrale…</p>}><DossierParcelMap point={dossier.point} detectedId={dossier.detectedParcel?.id ?? null} selected={selected} onChange={setSelected} onFeaturesLoaded={handleFeaturesLoaded} /></Suspense> : <p className="mzia-dossier-error">Coordonnées absentes : carte indisponible.</p>}
@@ -194,10 +202,10 @@ export function ParcelDecisionDossier({ dossier, conversationId, messageId, onAn
 
     <section className="mzia-dossier-strategy" aria-labelledby="mzia-dossier-strategy-heading">
       <div className="mzia-dossier-section-heading"><div><span className="mzia-dossier-eyebrow">3 · Préparer la sortie</span><h4 id="mzia-dossier-strategy-heading">Du terrain au projet vendable</h4></div></div>
-      <p>Comparez librement des usages ou indiquez un programme précis. L’analyse confronte la demande, les contraintes, le modèle d’exploitation et les opérateurs possibles.</p>
+      <p>{orientation.intro}</p>
       <label className="mzia-dossier-programme-label" htmlFor="mzia-dossier-programme">Programme envisagé <span>(facultatif)</span></label>
-      <input id="mzia-dossier-programme" className="mzia-dossier-programme-input" list="mzia-dossier-programmes" value={programmeIntent} maxLength={120} placeholder="Ex. bureaux, commerces, locaux d’activité…" onChange={(event) => setProgrammeIntent(event.target.value)} />
-      <datalist id="mzia-dossier-programmes"><option value="Logements" /><option value="Hôtel" /><option value="EHPAD" /><option value="Clinique" /><option value="Supermarché" /><option value="Bureaux" /><option value="Résidence étudiante" /></datalist>
+      <input id="mzia-dossier-programme" className="mzia-dossier-programme-input" list="mzia-dossier-programmes" value={programmeIntent} maxLength={120} placeholder={orientation.placeholder} onChange={(event) => setProgrammeIntent(event.target.value)} />
+      <datalist id="mzia-dossier-programmes">{orientation.options.map((option) => <option key={option} value={option} />)}</datalist>
       {programme && <p className="mzia-dossier-programme-caveat">{programme.marketCaveat}</p>}
       <div className="mzia-dossier-strategy-steps">
         <div><strong>Marché</strong><span>Transactions, profondeur de la demande et limites des données.</span></div>
