@@ -751,6 +751,8 @@ export function generatePromoteurSynthese(raw: PromoteurRawInput): PromoteurSynt
       prixNeufMoyenM2,
       prixProjetM2,
       prixAncienMoyenM2:     prixAncienM2,
+      // MARCHE-MELANGES-5 : statut du prix de l'ancien pour le PDF (« insuffisant », « non disponible »…) ; absent éteint.
+      ...(marche.prixAncienDetail ? { prixAncienStatut: marche.prixAncienDetail.statut } : {}),
       positionPrix,
       primiumNeuf,
       prixParTypologie:      {},

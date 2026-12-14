@@ -17,6 +17,7 @@ import { jsPDF } from 'jspdf';
 import logoMimmozaSimple from '../../../assets/logo-mimmoza-simple.png';
 import logoMimmoza from '../../../assets/logo-mimmoza.png';
 import { auditSynthese, type DocumentAudit } from './promoteurPdf.audit';
+import { cellulePrixAncienPdf, libellePrixMoyenTransactionsPdf } from './promoteurPdf.prixAncien';
 import {
   DOC_STATUS_COLORS,
   DOC_STATUS_LABELS,
@@ -2556,9 +2557,10 @@ function addMarche(st: St): void {
     kpiY2,
     kpiW,
     kpiH,
-    'Prix ancien moyen',
-    m.prixAncienMoyenM2 > 0 ? `${fmtNum(m.prixAncienMoyenM2)} EUR/m2` : 'N/A',
-    m.prixAncienMoyenM2 > 0 ? SP.main : C.amber,
+    // MARCHE-MELANGES-5 : sans `prixAncienStatut` (éteint) → « Prix ancien moyen » / « N/A », à l'identique.
+    cellulePrixAncienPdf(m, fmtNum).label,
+    cellulePrixAncienPdf(m, fmtNum).valeur,
+    cellulePrixAncienPdf(m, fmtNum).present ? SP.main : C.amber,
   );
 
   miniMetric(
@@ -2601,7 +2603,7 @@ function addMarche(st: St): void {
 
   const dvfRows = [
     { l: 'Transactions', v: hasDvf ? String(m.transactionsRecentes.nbTransactions) : 'N/A', src: m.transactionsRecentes.source || 'DVF' },
-    { l: 'Prix moyen', v: hasDvf ? `${fmtNum(m.transactionsRecentes.prixMoyenM2)} EUR/m2` : 'N/A', src: m.transactionsRecentes.periode || '' },
+    { l: libellePrixMoyenTransactionsPdf(m), v: hasDvf ? `${fmtNum(m.transactionsRecentes.prixMoyenM2)} EUR/m2` : 'N/A', src: m.transactionsRecentes.periode || '' },
     { l: 'Prix min', v: hasDvf ? `${fmtNum(m.transactionsRecentes.prixMin)} EUR/m2` : 'N/A', src: '' },
     { l: 'Prix max', v: hasDvf ? `${fmtNum(m.transactionsRecentes.prixMax)} EUR/m2` : 'N/A', src: '' },
     { l: 'Absorption', v: m.absorptionMensuelle != null ? `${m.absorptionMensuelle} ventes/mois` : 'N/A', src: 'Estimation' },

@@ -267,6 +267,8 @@ import { lireEvolutionPopulationSocioeco } from "../_shared/insee/evolutionPopul
 import { codeCommuneDvf, communeParente, retenirCommune, reverseGeoApi } from "../_shared/commune/resolution.ts";
 // MARCHE-ETUDE-NEUF-1 : segments neuf / ancien × appartements / maisons (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS, éteint).
 import { segmenterVentesDvf } from "../_shared/marche/segmentsDvf.ts";
+import { segmentsAvecNeufCarrez } from "../_shared/marche/neufCarrez.ts";
+import { segmentsAvecRepereEcln } from "../_shared/marche/neufEcln.ts";
 // CADASTRE-MARCHE-2 : prix de l'ancien par segment (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS allumé seulement).
 import { prixAncienSegmente } from "../_shared/marche/prixAncienSegment.ts";
 
@@ -1166,10 +1168,17 @@ async function fetchDvfFromSupabase(
       // MARCHE-ETUDE-NEUF-1 (interrupteur allumé seulement) : mêmes lignes, séparées en neuf / ancien × appartements /
       // maisons (moins de 10 ventes : « insuffisant », sans médiane). Absent interrupteur éteint.
       ...(segmentsActifs ? {
-        segments_dvf: segmenterVentesDvf(data, {
+        // NEUF-CARREZ-1 : sous-interrupteur COPILOT_ETUDE_MARCHE_NEUF_CARREZ=actif → segment neuf lu aussi par la surface
+        // Carrez des lots (geo-dvf communal, lecture de get_dvf_comparables) ; éteint : segments tels quels.
+        // NEUF-ECLN-1 : sous-interrupteur COPILOT_ETUDE_MARCHE_NEUF_ECLN=actif → neuf (VEFA) encore « insuffisant » (après le
+        // complément Carrez) : repère départemental ECLN ajouté À CÔTÉ (neuf_repere_ecln), segment inchangé ; éteint : tel quel.
+        segments_dvf: segmentsAvecRepereEcln(await segmentsAvecNeufCarrez(segmenterVentesDvf(data, {
           perimetreLibelle: mode === 'commune' ? `commune ${communeInsee}` : `département ${dept} (repli : pas assez de ventes communales)`,
           periodeLibelle: fenetreElargie ? "tout l'historique disponible (moins de 10 ventes sur 24 mois)" : `${DVF_FENETRE_MOIS} derniers mois`,
-        }),
+        }), {
+          lire: (k) => Deno.env.get(k), codeInsee: communeInsee ?? null, perimetreCommune: mode === 'commune',
+          du: fenetreElargie ? null : dateIlYAMois(DVF_FENETRE_MOIS), moisFenetre: DVF_FENETRE_MOIS,
+        }), { lire: (k) => Deno.env.get(k), codeCommuneOuDepartement: communeInsee ?? dept ?? null }),
       } : {}),
     };
   } catch (e) {

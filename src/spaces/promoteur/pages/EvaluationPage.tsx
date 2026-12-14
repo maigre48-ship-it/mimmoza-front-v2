@@ -16,7 +16,11 @@ import { ACCENT_PRO } from "../shared/promoteurDesign.tokens";
 import { usePromoteurStudy } from "../shared/usePromoteurStudy";
 import { userStorage } from "@/lib/storage/userScopedStorage";
 import { estimerPrixNeufM2 } from "../shared/prixNeuf";
+// MARCHE-MELANGES-5 : cartes ancien / neuf par segment quand VITE_ETUDE_MARCHE_SEGMENTS=actif (éteint : d'avant).
+import { carteAncienEvaluation, carteNeufEvaluation, sourcePrixSortie } from "../shared/marcheEvaluation";
+import { etudeMarcheSegmentsActive } from "../etudes/marche/utils/prixAncienMarche";
 import { messageErreur } from "@/components/ui/messageErreur";
+const ETUDE_MARCHE_SEGMENTS_ACTIF = etudeMarcheSegmentsActive(import.meta.env);
 
 // ─────────────────────────────────────────────
 // Constantes design
@@ -566,7 +570,8 @@ const EvaluationPage: React.FC = () => {
       : marche.prix_m2_median
       ? "DVF étude marché"
       : "DVF local";
-    const source = `${estimation.label} (${origine})`;
+    // MARCHE-MELANGES-5 : calcul inchangé ; allumé, la source dit que la médiane est « tous biens » (neuf et ancien mêlés).
+    const source = sourcePrixSortie(ETUDE_MARCHE_SEGMENTS_ACTIF, estimation.label, origine);
     return {
       prixM2Ref: prixRef,
       prixBas: Math.round(prixRef * 0.95 * surface),
@@ -1436,12 +1441,31 @@ const EvaluationPage: React.FC = () => {
                     </>
                   ) : <div style={{ fontSize: 13, color: "#94a3b8" }}>—</div>}
                 </div>
+                {!ETUDE_MARCHE_SEGMENTS_ACTIF ? (
                 <div style={S.kpiCard}>
                   <div style={S.kpiLabel}>Médian ancien DVF</div>
                   {marche.prix_m2_median != null ? (
                     <div style={{ fontSize: 20, fontWeight: 900, color: "#0f172a" }}>{fmtN(marche.prix_m2_median)}<span style={{ fontSize: 11, fontWeight: 500 }}> €/m²</span></div>
                   ) : <div style={{ fontSize: 13, color: "#94a3b8" }}>—</div>}
                 </div>
+                ) : (() => {
+                  // MARCHE-MELANGES-5 (allumé) : segment ancien de l'étude de marché, ou médiane étiquetée « tous biens ».
+                  const c = carteAncienEvaluation(true, study?.marche, marche.prix_m2_median);
+                  return (
+                    <div style={S.kpiCard}>
+                      <div style={S.kpiLabel}>{c.titre}</div>
+                      {c.lignes.map((l, i) => (
+                        <div key={i}>
+                          {l.libelle && <div style={{ fontSize: 10, color: "#64748b", marginTop: 2 }}>{l.libelle}</div>}
+                          {l.prix != null ? (
+                            <div style={{ fontSize: c.lignes.length > 1 ? 15 : 20, fontWeight: 900, color: "#0f172a" }}>{fmtN(l.prix)}<span style={{ fontSize: 11, fontWeight: 500 }}> €/m²</span></div>
+                          ) : <div style={{ fontSize: 13, color: "#94a3b8" }}>{l.mention ?? "—"}</div>}
+                        </div>
+                      ))}
+                      {c.note && <div style={{ fontSize: 10, color: "#94a3b8", marginTop: 2 }}>{c.note}</div>}
+                    </div>
+                  );
+                })()}
                 <div style={S.kpiCard}>
                   <div style={S.kpiLabel}>Prix marché neuf</div>
                   {(() => {
@@ -1452,6 +1476,19 @@ const EvaluationPage: React.FC = () => {
                       null,
                       marche.prix_m2_median_neuf ?? marche.prix_m2_median,
                     );
+                    // MARCHE-MELANGES-5 (allumé) : segment neuf (VEFA) de l'étude, sinon estimation dite « tous biens ».
+                    if (ETUDE_MARCHE_SEGMENTS_ACTIF) {
+                      const c = carteNeufEvaluation(true, study?.marche, marche.prix_m2_median_neuf ?? marche.prix_m2_median);
+                      const l = c.lignes[0];
+                      return (
+                        <>
+                          {l.prix != null
+                            ? <div style={{ fontSize: 20, fontWeight: 900, color: ACCENT_PRO }}>{fmtN(l.prix)}<span style={{ fontSize: 11, fontWeight: 500 }}> €/m²</span></div>
+                            : <div style={{ fontSize: 13, color: "#94a3b8" }}>{l.mention ?? "—"}</div>}
+                          {c.note && <div style={{ fontSize: 10, color: "#94a3b8", marginTop: 2 }}>{c.note}</div>}
+                        </>
+                      );
+                    }
                     return est ? (
                       <>
                         <div style={{ fontSize: 20, fontWeight: 900, color: ACCENT_PRO }}>{fmtN(est.prixM2)}<span style={{ fontSize: 11, fontWeight: 500 }}> €/m²</span></div>
