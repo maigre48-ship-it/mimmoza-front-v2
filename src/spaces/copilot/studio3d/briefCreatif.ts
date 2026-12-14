@@ -41,6 +41,10 @@ export const BRIEF_BLOC_LANGUE = 'mimmoza-brief';
 export const BRIEF_BLOC_VERSION = 1;
 // VIS-16 : libellés des vues prévues (carte d'action du chat).
 import { estVueCatalogue, libelleCourtVue } from '../../../lib/studio/catalogueVues.ts';
+// Allègement de copilot-chat (piste 1, décision du 14/12) : STUDIO, niveauxCorps et hauteurCorps vivent dans
+// niveauxStudio.ts (seule partie de ce fichier atteinte par le serveur) ; réexportés ici à l'identique pour le site.
+import { STUDIO, hauteurCorps, niveauxCorps } from './niveauxStudio.ts';
+export { STUDIO, hauteurCorps, niveauxCorps };
 
 export const OUTIL_LANCER_RENDU = 'studio_lancer_rendu';
 
@@ -894,14 +898,6 @@ export function dessinStyle(style: Style): (DessinTravee & { polys: PolySvg[] })
   return { largeur: L, hauteur: H, rects, motif: null, polys };
 }
 
-// ── Dimensions du Studio (mimmozia-studio/src/core/architecture) ──────────────
-/** defaults.ts DEFAULT_LEVELS / DEFAULT_FACADE ; BalconyGenerator.ts BALCONY_DEFAULTS. */
-export const STUDIO = {
-  hauteurRdc: 3.3, hauteurEtage: 2.8, hauteurAttique: 2.7, dalle: 0.22, retraitAttique: 2,
-  trame: 3.2, margeExtremite: 0.9,
-  balcon: { profondeur: 1.4, epaisseur: 0.18, gardeCorps: 1.05, retraitFilant: 0.3 },
-  allegeMurRideau: 0.9,
-} as const;
 
 /** FacadeGenerator.ts::windowDims (DEFAULT_FACADE : 1,40 × 1,55 m, allège 0,95 m) pour les trois types du brief. */
 export function dimsFenetre(o: Ouvertures, trame: number, hauteurNiveau: number): { largeur: number; hauteur: number; allege: number } {
@@ -915,22 +911,6 @@ export function dimsFenetre(o: Ouvertures, trame: number, hauteurNiveau: number)
   if (o === 'baies_vitrees') return clamp(maxW, hauteurNiveau - 0.55, 0.08);
   if (o === 'fenetres_horizontales') return clamp(1.4 * 1.6, 1, 1.2);
   return clamp(0.8, Math.max(1.8, 1.55 * 1.3), 0.7);
-}
-
-/** Niveaux d'un corps : rez + étages (+ attique), cote de plancher et hauteur libre. */
-export function niveauxCorps(n: number, attique: boolean): { role: 'rdc' | 'etage' | 'attique'; cote: number; hauteur: number }[] {
-  const out: { role: 'rdc' | 'etage' | 'attique'; cote: number; hauteur: number }[] = [{ role: 'rdc', cote: 0, hauteur: STUDIO.hauteurRdc }];
-  let z = STUDIO.hauteurRdc;
-  for (let i = 1; i < n; i++) { z += STUDIO.dalle; out.push({ role: 'etage', cote: z, hauteur: STUDIO.hauteurEtage }); z += STUDIO.hauteurEtage; }
-  if (attique) { z += STUDIO.dalle; out.push({ role: 'attique', cote: z, hauteur: STUDIO.hauteurAttique }); }
-  return out;
-}
-
-/** Hauteur totale (R+2 = 9,34 m ; + attique = 12,26 m, valeurs mesurées sur le Studio au lot E1-rendu). */
-export function hauteurCorps(n: number, attique: boolean): number {
-  const nv = niveauxCorps(n, attique);
-  const d = nv[nv.length - 1];
-  return Math.round((d.cote + d.hauteur) * 100) / 100;
 }
 
 /** Travées d'une façade de longueur L : centres (le long de la façade, origine au milieu) et angles. */

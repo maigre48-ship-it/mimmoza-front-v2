@@ -20,7 +20,9 @@
 //     sous-secteurs, valeurs inférieures à 2,5 m pour une hauteur).
 // =============================================================
 
-import { phrases, tronconsArticles, type NonResolue, type PageLue, type RegleExtraite, type Theme } from './regles.ts';
+// Allègement de copilot-chat (piste 1, 14/12) : phrases et tronçons lus dans reglesBase.ts (regles.ts n'entre plus dans la copie).
+import { phrases, tronconsArticles } from './reglesBase.ts';
+import type { NonResolue, PageLue, RegleExtraite, Theme } from './regles.ts';
 
 export const VERSION_CHIFFRES = 'urba-chiffres-1' as const;
 

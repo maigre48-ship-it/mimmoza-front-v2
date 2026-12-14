@@ -55,7 +55,7 @@ import {
 // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut) : chiffres lus et contrôle du programme.
 import { urbaChiffresActif } from './urbanisme.ts';
 import { blocControleGabarit, chiffresDeDonnees, controlerAvecChiffres, markdownControle } from '../../_shared/urbanisme/raccordementChiffres.ts';
-import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/enveloppe.ts';
+import { HAUTEUR_ETAGE_M } from '../../_shared/urbanisme/hauteurEtage.ts';
 // FAISA-URBA-1 (interrupteurs COPILOT_URBA_FICHE_RELECTURE et COPILOT_FAISA_GARDE_EMPRISE, éteints par défaut).
 import { ficheRelecture, ID_BLOC_FICHE_DOCUMENT } from '../../_shared/urbanisme/ficheRelecture.ts';
 import { gardeEmprise, gardeEmpriseActif } from './faisa-garde-emprise.ts';

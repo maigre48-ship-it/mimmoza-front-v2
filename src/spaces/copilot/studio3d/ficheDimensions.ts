@@ -33,7 +33,8 @@
 // citée » seulement pour une règle confirmée et citée), sinon « à vérifier ».
 // =============================================================================
 
-import { hauteurCorps, type ApercuVolume } from './briefCreatif.ts';
+import type { ApercuVolume } from './briefCreatif.ts';
+import { hauteurCorps } from './niveauxStudio.ts';
 import { conditionSelonBande, controlerVolume, limiteSelonBande, regleCitee, type ControleVolume, type RegleLue } from './controlesVolume.ts';
 import { verifierBandeVolume } from './bandePrincipale.ts';
 import { HYPOTHESES_PROGRAMME } from './implantationProgramme.ts';

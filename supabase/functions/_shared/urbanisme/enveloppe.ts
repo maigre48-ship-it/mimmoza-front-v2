@@ -18,8 +18,10 @@ import type { CleGraphique } from './graphiques.ts';
 type Vec2 = { x: number; y: number };
 export type Geometrie = { type: 'Polygon'; coordinates: number[][][] } | { type: 'MultiPolygon'; coordinates: number[][][][] };
 
-/** Hauteur d'étage SUPPOSÉE pour convertir une hauteur en niveaux (hypothèse affichée). */
-export const HAUTEUR_ETAGE_M = 3;
+// Allègement de copilot-chat (piste 1, 14/12) : la constante vit dans hauteurEtage.ts (seule partie de ce fichier
+// atteinte par le chat) ; réexportée ici à l'identique.
+import { HAUTEUR_ETAGE_M } from './hauteurEtage.ts';
+export { HAUTEUR_ETAGE_M };
 
 export interface ContrainteCalculee { regle: string; valeur: number; detail: string }
 
