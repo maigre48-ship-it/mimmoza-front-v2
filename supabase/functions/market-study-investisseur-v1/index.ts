@@ -267,6 +267,7 @@ import { lireEvolutionPopulationSocioeco } from "../_shared/insee/evolutionPopul
 import { codeCommuneDvf, communeParente, retenirCommune, reverseGeoApi } from "../_shared/commune/resolution.ts";
 // MARCHE-ETUDE-NEUF-1 : segments neuf / ancien × appartements / maisons (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS, éteint).
 import { segmenterVentesDvf } from "../_shared/marche/segmentsDvf.ts";
+import { lireDvfDateMax, periodeCouverteDvf, periodeDvfActive, type PeriodeCouverteDvf } from "../_shared/marche/periodeDvf.ts";
 import { segmentsAvecNeufCarrez } from "../_shared/marche/neufCarrez.ts";
 import { segmentsAvecRepereEcln } from "../_shared/marche/neufEcln.ts";
 // CADASTRE-MARCHE-2 : prix de l'ancien par segment (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS allumé seulement).
@@ -827,6 +828,9 @@ async function resolveCommune(
 // ============================================================================
 
 interface DvfData {
+  // MARCHE-PERIODE-1 — présent seulement interrupteur COPILOT_ETUDE_MARCHE_PERIODE allumé, EN TÊTE du bloc :
+  // dates de la première et de la dernière vente retenues (ou fraîcheur de la base à défaut).
+  periode_couverte?: PeriodeCouverteDvf;
   nb_transactions: number;
   prix_m2_median: number | null;
   prix_m2_moyen: number | null;
@@ -982,6 +986,10 @@ async function fetchDvfFromSupabase(
 
   try {
     const supabase = getSupabaseClient();
+    // MARCHE-PERIODE-1 : interrupteur allumé → fraîcheur de la base (dvf_date_max) lue en parallèle, jamais bloquante ;
+    // éteint : aucune requête de plus, sortie identique.
+    const periodeActive = periodeDvfActive((k) => Deno.env.get(k));
+    const dateMaxP = periodeActive ? lireDvfDateMax(supabase) : null;
 
     // Calcul des bornes temporelles dynamiques
     const now = new Date();
@@ -1085,7 +1093,10 @@ async function fetchDvfFromSupabase(
       }
     }
 
-    if (resPrincipal.error || !resPrincipal.data?.length) return empty;
+    if (resPrincipal.error || !resPrincipal.data?.length) {
+      // MARCHE-PERIODE-1 : aucune vente retenue → la période dit au moins jusqu'où va la base.
+      return periodeActive ? { periode_couverte: periodeCouverteDvf([], { baseDateMax: await dateMaxP }), ...empty } : empty;
+    }
     const data = resPrincipal.data;
 
     // Stats globales
@@ -1130,6 +1141,13 @@ async function fetchDvfFromSupabase(
     }
 
     return {
+      // MARCHE-PERIODE-1 (interrupteur allumé) : EN TÊTE, court — une sortie tronquée le garde.
+      ...(periodeActive ? {
+        periode_couverte: periodeCouverteDvf(data as Array<{ date_mutation?: unknown }>, {
+          baseDateMax: await dateMaxP,
+          fenetreLabel: fenetreElargie ? "tout l'historique disponible (moins de 10 ventes sur 24 mois)" : `${DVF_FENETRE_MOIS} derniers mois`,
+        }),
+      } : {}),
       // MARCHE-DONNEES-1 : nombre de ventes sur lequel portent médiane,
       // moyenne et fourchette — l'échantillon complet, sauf plafond déclaré.
       nb_transactions: data.length,
