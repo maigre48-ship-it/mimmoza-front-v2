@@ -123,6 +123,7 @@ import { estVente, statsPrixM2 } from "../_shared/dvf/stats.ts";
 import { weightedAverage } from "../_shared/providers/scoring.ts";
 import type { Coverage } from "../_shared/providers/types.ts";
 import { resolveArrondissementCode } from "./arrondissement.ts";
+import { cleCacheDvf, codeCommuneBase, dvfAMettreEnCache, extraireMobiliteGtfs, ordreResolutionPoint, statsDvfDepuisEstimationBase } from "./coordonnees.ts"; // COORDONNEES-1
 
 // v4.0: SmartScore V4 INLINED
 // ====================================================================
@@ -702,13 +703,13 @@ async function resolveZoneProfile(communeInsee: string | null): Promise<ZoneProf
 // ----------------------------------------------------
 // TYPES
 // ----------------------------------------------------
-type MarketStudyPayload = { mode: "market_study"; parcel_id?: string; commune_insee?: string | number; project_nature: string; radius_km?: number; horizon_months?: number; lat?: number; lon?: number; targets?: { unit_price_m2?: number; nightly_rate?: number; monthly_rent?: number; }; dpe_label?: string | null; debug?: boolean; };
+type MarketStudyPayload = { mode: "market_study"; point_precision?: string; parcel_id?: string; commune_insee?: string | number; project_nature: string; radius_km?: number; horizon_months?: number; lat?: number; lon?: number; targets?: { unit_price_m2?: number; nightly_rate?: number; monthly_rent?: number; }; dpe_label?: string | null; debug?: boolean; };
 type ResolvedPoint = { lat: number; lon: number; source: "payload" | "parcel" | "commune"; parcel_id?: string; commune_insee?: string; surface_m2?: number; };
 type DvfMarketStats = { transactions_count: number; transactions_count_previous: number; price_median_eur_m2: number | null; price_mean_eur_m2: number | null; price_q1_eur_m2: number | null; price_q3_eur_m2: number | null; evolution_pct: number | null; volume_total_eur: number | null; surface_mean_m2: number | null; };
 type MarketKpi = { label: string; value: string | number | null; unit?: string; trend?: "up" | "down" | "stable" | null; description?: string; };
 type MarketInsight = { type: "positive" | "negative" | "neutral" | "warning"; title: string; description: string; source?: string; };
 type MarketComp = { id: string; address?: string; price_m2?: number; surface_m2?: number; date?: string; type_local?: string; distance_m?: number; commune?: string; };
-type StandardPayload = { mode?: "standard" | undefined; address?: string; cp?: string; ville?: string; surface?: number; prix?: number; travaux?: number; userCriteria?: Record<string, unknown>; meloId?: string; type_local?: string; dep_code?: string; commune_code?: string; lat?: number; lon?: number; parcel_id?: string; commune_insee?: string | number; transports?: unknown; radius_km?: number; horizon_months?: number; dpe_label?: string | null; debug?: boolean; };
+type StandardPayload = { mode?: "standard" | undefined; point_precision?: string; address?: string; cp?: string; ville?: string; surface?: number; prix?: number; travaux?: number; userCriteria?: Record<string, unknown>; meloId?: string; type_local?: string; dep_code?: string; commune_code?: string; lat?: number; lon?: number; parcel_id?: string; commune_insee?: string | number; transports?: unknown; radius_km?: number; horizon_months?: number; dpe_label?: string | null; debug?: boolean; };
 type CoverageMap = { dvf: Coverage; transport: Coverage; ecoles: Coverage; bpe: Coverage; sante: Coverage; insee: Coverage; ehpad: Coverage; };
 type SmartScoreComponents = { transport_score: number | null; ecoles_score: number | null; commodites_score: number | null; marche_score: number | null; sante_score: number | null; };
 type ProfessionnelsSanteDetails = { medecins_generalistes: number; medecins_specialistes: number; dentistes: number; infirmiers: number; kinesitherapeutes: number; pharmacies: number; autres: number; };
@@ -928,6 +929,12 @@ async function resolvePointFromParcelId(parcelId: string, communeInsee?: string 
 
 async function resolveAnalysisPoint(payload: MarketStudyPayload): Promise<{ point: ResolvedPoint | null; error: string | null; inseeMeta?: any; debugResolve?: any }> {
   const { parcel_id, commune_insee, lat, lon, debug } = payload;
+  // COORDONNEES-1 : centre de commune MARQUÉ → la parcelle d'abord, le centre en dernier recours.
+  if (ordreResolutionPoint(payload) === "parcelle_puis_payload" && parcel_id) {
+    const res = await resolvePointFromParcelId(parcel_id, commune_insee ?? null, !!debug);
+    if (res.point) { console.log("Point resolu depuis parcel_id (centre de commune transmis ecarte)"); return { point: res.point, error: null }; }
+    if (lat != null && lon != null) return { point: { lat, lon, source: "commune", parcel_id, commune_insee: commune_insee?.toString() ?? undefined }, error: null };
+  }
   if (lat != null && lon != null && Number.isFinite(lat) && Number.isFinite(lon)) {
     let resolvedInsee = commune_insee?.toString() ?? null;
     if (!resolvedInsee) {
@@ -960,6 +967,14 @@ async function resolveAnalysisPoint(payload: MarketStudyPayload): Promise<{ poin
 
 async function resolveStandardPoint(payload: StandardPayload): Promise<{ point: ResolvedPoint | null; error: string | null; debugResolve?: any }> {
   const { parcel_id, commune_insee, commune_code, lat, lon, debug } = payload;
+  // COORDONNEES-1 : centre de commune MARQUÉ (copilot-chat) → la parcelle d'abord, le centre en dernier recours
+  // (Paris 16e, 14/12 : « Point resolu depuis payload lat/lon » = Châtelet, ~4,7 km de 75116000DT0032).
+  if (ordreResolutionPoint(payload) === "parcelle_puis_payload" && parcel_id) {
+    const res = await resolvePointFromParcelId(parcel_id, commune_insee?.toString() ?? commune_code ?? null, !!debug);
+    if (res.point) { console.log("[Standard] Point resolu depuis parcel_id (centre de commune transmis ecarte)"); return { point: res.point, error: null }; }
+    console.log("[Standard] parcel_id non resolu : centre de commune transmis (dernier recours)");
+    if (lat != null && lon != null) return { point: { lat, lon, source: "commune", parcel_id, commune_insee: commune_insee?.toString() ?? commune_code ?? undefined }, error: null };
+  }
   if (lat != null && lon != null && Number.isFinite(lat) && Number.isFinite(lon)) {
     let resolvedInsee = commune_insee?.toString() ?? commune_code ?? null;
     if (!resolvedInsee) {
@@ -1005,16 +1020,15 @@ function parseCSV(csvText: string): Array<Record<string, string>> {
 // ============================================================================
 // DVF PROVIDER
 // ============================================================================
-type DvfApiResult = { provider: "dvf"; source: string; coverage: Coverage; reason?: string; kpis: { n: number; median_price_m2: number | null; avg_price_m2: number | null; q1_price_m2: number | null; q3_price_m2: number | null; }; comps: MarketComp[]; };
+type DvfApiResult = { provider: "dvf"; source: string; coverage: Coverage; reason?: string; dvf_code?: string; kpis: { n: number; median_price_m2: number | null; avg_price_m2: number | null; q1_price_m2: number | null; q3_price_m2: number | null; }; comps: MarketComp[]; };
 
-function getDvfCacheKey(communeInsee: string | null, lat: number, lon: number, months: number, typeLocal: string | null): string {
-  const key = communeInsee ?? (String(Math.round(lat*100)) + "_" + String(Math.round(lon*100)));
-  return "dvf:" + key + ":" + String(months) + ":" + (typeLocal || "all");
-}
+// COORDONNEES-1 : getDvfCacheKey (commune seule) remplacé par cleCacheDvf (./coordonnees.ts).
 
 async function dvfMarketKpis(params: { lat: number; lon: number; radius_m?: number; horizon_months?: number; type_local?: string | null; commune_insee?: string | null; ttl_seconds?: number; debug?: boolean; }): Promise<DvfApiResult> {
   const { lat, lon, radius_m = 2000, horizon_months = 24, type_local = null, commune_insee = null, ttl_seconds = 86400, debug = false } = params;
-  const cacheKey = getDvfCacheKey(commune_insee, lat, lon, horizon_months, type_local);
+  // COORDONNEES-1 : la clé porte le point (≈ 100 m) et le rayon ; l'ancienne (commune seule) servait 24 h un résultat
+  // calculé autour d'un autre point (« dvf:75116:24:Appartement » = 0 vente autour de Châtelet).
+  const cacheKey = cleCacheDvf({ commune: commune_insee, lat, lon, rayonM: radius_m, mois: horizon_months, typeLocal: type_local });
   const cached = await getFromCache(cacheKey);
   if (cached) { if (debug) console.log("DVF from cache"); return { ...cached, source: "cache" }; }
   let codeCommune = commune_insee; let nomCommune: string | null = null;
@@ -1070,26 +1084,30 @@ async function dvfMarketKpis(params: { lat: number; lon: number; radius_m?: numb
   const median_price_m2 = p.median, avg_price_m2 = p.mean, q1_price_m2 = p.q1, q3_price_m2 = p.q3;
   const comps: MarketComp[] = transactions.slice(0,20).map((t,idx) => ({ id: t.record.id||String(idx), address: t.record.adresse??undefined, price_m2: t.price_m2, surface_m2: t.surface, date: t.record.date_mutation??undefined, type_local: t.record.type_local??undefined, distance_m: t.record.distance_m, commune: t.record.nom_commune??nomCommune??undefined }));
   const result: DvfApiResult = { provider: "dvf", source: "csv:" + csvSources.join(","), coverage: n > 0 ? "ok" : "no_data", kpis: { n, median_price_m2, avg_price_m2, q1_price_m2, q3_price_m2 }, comps };
-  await saveToCache(cacheKey, "dvf", result, ttl_seconds);
-  return result;
+  if (dvfAMettreEnCache(result)) await saveToCache(cacheKey, "dvf", result, ttl_seconds);
+  return { ...result, dvf_code: dvfCode };
 }
 
 function unwrapRpcSingleRow(data: any): any | null { if (!data) return null; if (Array.isArray(data)) return data.length > 0 ? data[0] : null; return data; }
 
-async function fetchDvfMarketStatsRpc(point: ResolvedPoint, radiusKm: number, months: number, typeLocal: string | null): Promise<{ stats: DvfMarketStats | null; comps: MarketComp[]; error: string | null }> {
+// COORDONNEES-1 : le repli lisait get_dvf_market_stats_radius / get_dvf_comps_radius sur `dvf_geo` — table VIDE (0 ligne
+// au 14/12) : 0 vente → pilier marché 22/100. Il lit désormais la base propre via get_dvf_estimate_v3 (vue `dvf`,
+// 3 semestres, fenêtre ancrée sur dvf_date_max, codes INSEE → DVF corrigés). Périmètre : la COMMUNE (ou l'arrondissement),
+// DIT dans `reason` ; aucun comparable individuel (la vue n'a pas de coordonnées). Lecture seule.
+async function fetchDvfMarketStatsRpc(point: ResolvedPoint, _radiusKm: number, months: number, typeLocal: string | null, dvfCode?: string | null): Promise<{ stats: DvfMarketStats | null; comps: MarketComp[]; error: string | null; perimetre?: string }> {
   if (!supabase) return { stats: null, comps: [], error: "Supabase non initialise" };
-  const radiusM = Math.round(radiusKm * 1000); console.log("Fallback -> RPC get_dvf_market_stats_radius");
+  let code = codeCommuneBase(dvfCode ?? point.commune_insee ?? null);
+  if (!code && (dvfCode ?? point.commune_insee)) {
+    try { code = codeCommuneBase((await resolveArrondissementCode(String(dvfCode ?? point.commune_insee), point.lat, point.lon, null, false)).dvfCode); } catch { code = null; }
+  }
+  if (!code) return { stats: null, comps: [], error: "COMMUNE_DVF_INCONNUE" };
+  console.log("Fallback -> base DVF (get_dvf_estimate_v3) commune", code);
   try {
-    let statsData: any = null, statsError: any = null;
-    const attempt1 = await supabase.rpc("get_dvf_market_stats_radius", { p_lat: point.lat, p_lon: point.lon, p_months: months, p_radius_m: radiusM, p_type_local: typeLocal });
-    if (attempt1.error) { const attempt2 = await supabase.rpc("get_dvf_market_stats_radius", { p_lat: point.lat, p_lon: point.lon, p_radius_m: radiusM, p_months: months, p_type_local: typeLocal }); if (attempt2.error) statsError = attempt2.error; else statsData = attempt2.data; } else statsData = attempt1.data;
-    if (statsError) return { stats: null, comps: [], error: "STATS_RPC_ERROR" };
-    const row = unwrapRpcSingleRow(statsData); const rawStats = row?.stats ? row.stats : row;
-    const stats: DvfMarketStats = { transactions_count: Number(rawStats?.transactions_count??0)||0, transactions_count_previous: Number(rawStats?.transactions_count_previous??0)||0, price_median_eur_m2: numOrNull(rawStats?.price_median_eur_m2), price_mean_eur_m2: numOrNull(rawStats?.price_mean_eur_m2), price_q1_eur_m2: numOrNull(rawStats?.price_q1_eur_m2), price_q3_eur_m2: numOrNull(rawStats?.price_q3_eur_m2), evolution_pct: numOrNull(rawStats?.evolution_pct), volume_total_eur: numOrNull(rawStats?.volume_total_eur), surface_mean_m2: numOrNull(rawStats?.surface_mean_m2) };
-    const { data: compsData } = await supabase.rpc("get_dvf_comps_radius", { p_lat: point.lat, p_lon: point.lon, p_radius_m: Math.min(radiusM,1500), p_months: Math.min(months,12), p_type_local: typeLocal, p_limit: 15 });
-    let comps: MarketComp[] = [];
-    if (Array.isArray(compsData)) comps = compsData.map((c: any, idx: number) => ({ id: safeToString(c.id)??String(idx), address: safeToString(c.adresse)??undefined, price_m2: numOrNull(c.price_m2)??undefined, surface_m2: numOrNull(c.surface_m2)??undefined, date: safeToString(c.date_mutation)??undefined, type_local: safeToString(c.type_local)??undefined, distance_m: numOrNull(c.distance_m)??undefined, commune: safeToString(c.commune)??undefined }));
-    return { stats, comps, error: null };
+    const { data, error } = await supabase.rpc("get_dvf_estimate_v3", { p_commune_insee: code, p_surface_m2: 1, p_months: months, p_type_local: typeLocal, p_pieces: null, p_code_postal: null, p_min_samples: 10 });
+    if (error) return { stats: null, comps: [], error: "DVF_BASE_RPC_ERROR" };
+    const lu = statsDvfDepuisEstimationBase(data);
+    if (!lu) return { stats: null, comps: [], error: null };
+    return { stats: lu.stats as DvfMarketStats, comps: [], error: null, perimetre: lu.perimetre };
   } catch (e) { console.error("fetchDvfMarketStatsRpc error"); return { stats: null, comps: [], error: "DVF_STATS_ERROR" }; }
 }
 
@@ -1405,28 +1423,10 @@ async function fetchTransportScoreIdfm(lat: number, lon: number, radiusM: number
 // ============================================================================
 // v4.4: TRANSPORT — helpers GTFS
 // ============================================================================
+// COORDONNEES-1 : lecteur du contrat RÉEL de transport-score-gtfs-v1 (`{ score: { total, pillars: { x: { score } } } }`),
+// l'ancien (`scoring.scoreTransport ?? total`) rendait toujours null → GTFS jamais retenu. Voir ./coordonnees.ts.
 function extractMobilityFromGtfsResponse(json: unknown): MobilityGtfsResult | null {
-  if (!json || typeof json !== "object") return null;
-  const j = json as Record<string, unknown>;
-  const scoring = (j.scoring ?? j) as Record<string, unknown>;
-  const total = numOrNull(scoring.scoreTransport ?? scoring.total);
-  if (total == null || total <= 0) return null;
-  const pillars = (scoring.pillars ?? {}) as Record<string, unknown>;
-  return {
-    total: Math.round(total),
-    pillars: {
-      rail:       numOrNull(pillars.rail),
-      urban:      numOrNull(pillars.urban),
-      employment: numOrNull(pillars.employment),
-      multimodal: numOrNull(pillars.multimodal),
-    },
-    nearest_stop_m:  numOrNull(scoring.nearest_stop_m ?? scoring.nearestStopM),
-    has_metro_train: scoring.has_metro_train === true || scoring.hasMetroTrain === true,
-    has_tram:        scoring.has_tram === true || scoring.hasTram === true,
-    is_urban:        scoring.is_urban === true || scoring.isUrban === true,
-    label:   safeToString(scoring.label)   ?? _labelFromGtfsScore(Math.round(total)),
-    summary: safeToString(scoring.summary) ?? "",
-  };
+  return extraireMobiliteGtfs(json);
 }
 
 function _labelFromGtfsScore(score: number): string {
@@ -1877,7 +1877,7 @@ async function handleMarketStudy(payload: MarketStudyPayload): Promise<Response>
   const dvfApi = await dvfMarketKpis({ lat: point.lat, lon: point.lon, radius_m: Math.round(radius_km * 1000), horizon_months, type_local: dvfTypeLocal, commune_insee: communeInseeFinal, ttl_seconds: 86400, debug });
   dvfCoverage = dvfApi.coverage; dvfReason = dvfApi.reason ?? null; dvfSource = dvfApi.source;
   if (dvfApi.coverage === "ok" || dvfApi.coverage === "no_data") { dvfStats = { transactions_count: dvfApi.kpis.n, transactions_count_previous: 0, price_median_eur_m2: dvfApi.kpis.median_price_m2, price_mean_eur_m2: dvfApi.kpis.avg_price_m2, price_q1_eur_m2: dvfApi.kpis.q1_price_m2, price_q3_eur_m2: dvfApi.kpis.q3_price_m2, evolution_pct: null, volume_total_eur: null, surface_mean_m2: null }; comps = dvfApi.comps; }
-  if ((dvfApi.coverage === "not_covered" || dvfApi.coverage === "error" || dvfApi.coverage === "no_data") && dvfApi.kpis.n === 0) { const r = await fetchDvfMarketStatsRpc(point, radius_km, horizon_months, dvfTypeLocal); if (r.stats && r.stats.transactions_count > 0) { dvfStats = r.stats; comps = r.comps; dvfCoverage = "ok"; dvfReason = "RPC fallback OK"; dvfSource = "rpc"; } else if (r.error) { dvfCoverage = dvfApi.coverage === "no_data" ? "no_data" : "error"; dvfReason = r.error; } }
+  if ((dvfApi.coverage === "not_covered" || dvfApi.coverage === "error" || dvfApi.coverage === "no_data") && dvfApi.kpis.n === 0) { const r = await fetchDvfMarketStatsRpc(point, radius_km, horizon_months, dvfTypeLocal, dvfApi.dvf_code ?? null); if (r.stats && r.stats.transactions_count > 0) { dvfStats = r.stats; comps = r.comps; dvfCoverage = "ok"; dvfReason = r.perimetre ?? "Repli base DVF (commune)"; dvfSource = "base:commune"; } else if (r.error) { dvfCoverage = dvfApi.coverage === "no_data" ? "no_data" : "error"; dvfReason = r.error; } }
   const indices = computeMarketIndices(dvfStats, transportResult.score, transportResult.applicable, bpeResult.scoreCommodites, targets, bpeResult.coverage);
   const verdict = generateVerdict(indices.global_score, dvfStats, dvfCoverage, project_nature, transportResult.applicable);
   let santeScore: number | null = null;
@@ -2028,7 +2028,7 @@ async function handleStandard(payload: StandardPayload): Promise<Response> {
     const dvfApi = await dvfMarketKpis({ lat: point.lat, lon: point.lon, radius_m: Math.round(radius_km * 1000), horizon_months, type_local: dvfTypeLocal, commune_insee: communeInseeFinal, ttl_seconds: 86400, debug });
     dvfCoverage = dvfApi.coverage; dvfReason = dvfApi.reason ?? null; dvfSource = dvfApi.source;
     if (dvfApi.coverage === "ok" || dvfApi.coverage === "no_data") { dvfStats = { transactions_count: dvfApi.kpis.n, transactions_count_previous: 0, price_median_eur_m2: dvfApi.kpis.median_price_m2, price_mean_eur_m2: dvfApi.kpis.avg_price_m2, price_q1_eur_m2: dvfApi.kpis.q1_price_m2, price_q3_eur_m2: dvfApi.kpis.q3_price_m2, evolution_pct: null, volume_total_eur: null, surface_mean_m2: null }; comps = dvfApi.comps; }
-    if ((dvfApi.coverage === "not_covered" || dvfApi.coverage === "error" || dvfApi.coverage === "no_data") && dvfApi.kpis.n === 0) { const r = await fetchDvfMarketStatsRpc(point, radius_km, horizon_months, dvfTypeLocal); if (r.stats && r.stats.transactions_count > 0) { dvfStats = r.stats; comps = r.comps; dvfCoverage = "ok"; dvfReason = "RPC fallback OK"; dvfSource = "rpc"; } else if (r.error) { dvfCoverage = dvfApi.coverage === "no_data" ? "no_data" : "error"; dvfReason = r.error; } }
+    if ((dvfApi.coverage === "not_covered" || dvfApi.coverage === "error" || dvfApi.coverage === "no_data") && dvfApi.kpis.n === 0) { const r = await fetchDvfMarketStatsRpc(point, radius_km, horizon_months, dvfTypeLocal, dvfApi.dvf_code ?? null); if (r.stats && r.stats.transactions_count > 0) { dvfStats = r.stats; comps = r.comps; dvfCoverage = "ok"; dvfReason = r.perimetre ?? "Repli base DVF (commune)"; dvfSource = "base:commune"; } else if (r.error) { dvfCoverage = dvfApi.coverage === "no_data" ? "no_data" : "error"; dvfReason = r.error; } }
   }
   // v4.6 : rayon gradué sur le niveau INSEE (cf. RAYONS_PAR_NIVEAU_7).
   const ehpadRadius = zone.ehpadRadius;

@@ -159,7 +159,8 @@ import { normaliserTypeProjet, selectionParTypeProjet, typeLocalDuProjet } from 
 import { avecRelance, cadastreRelanceActif } from '../_shared/geo/cadastreRelance.ts';
 import { avecCacheCadastre, compteursCadastre, compteursRequetesCadastre, lectureCadastre, requeteCadastre } from '../_shared/geo/cadastreCache.ts';
 // CHAT-FIABILITE-2 : parcelle résolue par l'adresse = référence des outils de lieu suivants ; sources de l'étude de marché.
-import { executerAvecParcelleReference, lireAppelsLieu, pointAdresseDeLaParcelle, pointNonConfirmeDuTour, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
+import { autreLieu, executerAvecParcelleReference, lireAppelsLieu, parcelleReference, pointAdresseDeLaParcelle, pointNonConfirmeDuTour, REGLE_AUTRE_LIEU, retenirParcelleConversation } from './agent/parcelle-reference.ts';
+import { choisirPointRecherche, corpsPointSmartScore, type PointRecherche } from './agent/point-recherche.ts'; // COORDONNEES-1
 import { ancrageDvf, annoterEtudeAncrage } from './agent/ancrage-dvf.ts';
 // BILAN-INDICES-5 : code commune du deal (contexte de page, origine « deal »), barème rénovation seulement, jamais pour un autre lieu.
 import { codeCommuneDuDealPourBareme, retenirMessagesUtilisateur } from './agent/code-commune-deal.ts';
@@ -3146,7 +3147,7 @@ function summarizeSirene(
  */
 function summarizeBpe(
   raw: unknown,
-  meta?: { rayonM?: number; precision?: 'parcelle' | 'point' | 'centre_commune' },
+  meta?: { rayonM?: number; precision?: 'parcelle' | 'point' | 'centre_commune'; point?: { origine: string; phrase: string; lat: number; lon: number } },
 ): { status: ToolStatus; data?: Record<string, unknown>; message?: string } {
   const root = raw as Record<string, JsonLibre>;
   if (!root || typeof root !== 'object') {
@@ -3172,6 +3173,8 @@ function summarizeBpe(
         empty: true,
         rayon_m: meta?.rayonM ?? null,
         precision: meta?.precision ?? null,
+        // COORDONNEES-1 : d'où le rayon est mesuré (parcelle, adresse, voie, centre de la commune).
+        ...(meta?.point ? { point_recherche: meta.point } : {}),
         source: libelleSourceBpe(root),
       },
     };
@@ -3213,6 +3216,8 @@ function summarizeBpe(
       total_dans_rayon: typeof root.count === 'number' ? root.count : items.length,
       rayon_m: meta?.rayonM ?? null,
       precision: meta?.precision ?? null,
+      // COORDONNEES-1 : d'où les distances sont mesurées (parcelle, adresse, voie, centre de la commune).
+      ...(meta?.point ? { point_recherche: meta.point } : {}),
       par_categorie: parCategorie,
       plus_proche_par_categorie: plusProcheParCategorie,
       equipements_les_plus_proches: proches,
@@ -3222,7 +3227,7 @@ function summarizeBpe(
         "Les distances sont à vol d'oiseau depuis le point de recherche, pas des temps de trajet." +
         (meta?.precision === 'centre_commune'
           ? " Recherche centrée sur le centre de la commune (aucune parcelle localisée) : les distances sont relatives à ce centre."
-          : ''),
+          : meta?.point?.phrase ? ` ${meta.point.phrase}` : ''),
     },
   };
 }
@@ -6094,11 +6099,30 @@ async function toolSmartScore(input: Record<string, unknown>, ctx: MimmozaContex
   ref.code_insee = insee.code;
   ref.code_insee_origine = insee.code ? 'contexte' : undefined;
   if (insee.nom) ref.commune = insee.nom;
-  if (ref.lat == null && insee.lat != null && insee.lng != null) {
-    ref.lat = insee.lat; ref.lng = insee.lng;
-  }
 
-  if (!hasAnyIdentifier(ref) && !ref.commune && !ref.code_insee) {
+  // COORDONNEES-1 : le centroïde de la commune n'est plus copié dans ref.lat/lng (Paris 16e, 14/12 : score calculé à
+  // Châtelet, ~4,7 km de 75116000DT0032). Point de la parcelle (centre cadastral, sinon point d'adresse BAN qui est DANS
+  // la parcelle) > adresse résolue dans la conversation > centre de la commune, en dernier recours, MARQUÉ et dit.
+  let parcelleCadastre: { lat: number; lon: number; idu: string | null } | null = null;
+  let parcelleAdresseVerifiee: { idu: string; lat: number; lon: number; adresse: string | null } | null = null;
+  if (ref.lat == null || ref.lng == null) {
+    const pv = await pointVerifie(input, ctx);
+    if (pv?.origine === 'cadastre') parcelleCadastre = { lat: pv.lat, lon: pv.lon, idu: pv.idu };
+    else if (pv?.origine === 'adresse_dans_parcelle' && pv.idu) parcelleAdresseVerifiee = { idu: pv.idu, lat: pv.lat, lon: pv.lon, adresse: parcelleReference(ctx)?.adresse ?? null };
+    else if (pv) { ref.lat = pv.lat; ref.lng = pv.lon; }
+  }
+  const adresses = candidatsAdresseConversation(input, ctx);
+  const point = choisirPointRecherche({
+    coordonnees: { lat: ref.lat, lon: ref.lng, origine: num(input.lat) != null ? 'coordonnees_transmises' : 'parcelle_ouverte' },
+    parcelleCadastre,
+    parcelleAdresse: parcelleAdresseVerifiee ?? adresses.parcelleAdresse,
+    pointNonConfirme: adresses.pointNonConfirme,
+    codeInsee: insee.code,
+    centreCommune: { lat: insee.lat, lon: insee.lng, nom: insee.nom },
+  });
+  console.log('[smartscore] point=', point.origine, '| lat=', point.lat, '| lon=', point.lon);
+
+  if (!hasAnyIdentifier(ref) && !ref.commune && !ref.code_insee && point.lat == null) {
     return avecAjustement({ status: 'not_found', source: 'SmartScore', message: 'Aucune parcelle ni localisation identifiée.' }, insee);
   }
   try {
@@ -6107,13 +6131,12 @@ async function toolSmartScore(input: Record<string, unknown>, ctx: MimmozaContex
       mode: 'standard',
       parcel_id: ref.parcel_id ?? undefined,
       commune_insee: ref.code_insee ?? undefined,
-      lat: ref.lat ?? undefined,
-      lon: ref.lng ?? undefined,   // ⚠️ la fonction attend "lon", pas "lng"
+      ...corpsPointSmartScore(point),   // ⚠️ la fonction attend "lon", pas "lng" ; centre de commune MARQUÉ
       type_local: str(input.type_local) ?? undefined,
     };
     const raw = await callInternalFunction(INTERNAL_FUNCTIONS.smartscore, body);
     return avecAjustement(
-      { status: 'ok', source: INTERNAL_FUNCTIONS.smartscore, data: summarizeSmartScore(raw) },
+      { status: 'ok', source: INTERNAL_FUNCTIONS.smartscore, data: { ...summarizeSmartScore(raw), point_recherche: { origine: point.origine, precision: point.precision, phrase: point.phrase, lat: point.lat, lon: point.lon } } },
       insee,
     );
   } catch (e) {
@@ -6561,7 +6584,9 @@ async function toolPotentielSolaire(input: Record<string, unknown>, ctx: Mimmoza
   // déplaçait donc silencieusement le point de mesure.
   const insee = await resoudreInseeFiable(input, ctx, ref);
   if (lat == null || lng == null) {
-    if (insee.lat != null && insee.lng != null) { lat = insee.lat; lng = insee.lng; }
+    // COORDONNEES-1 : adresse résolue dans la conversation avant le centroïde de la commune (dernier recours).
+    const choix = choisirPointRecherche({ ...candidatsAdresseConversation(input, ctx), codeInsee: insee.code, centreCommune: { lat: insee.lat, lon: insee.lng, nom: insee.nom } });
+    if (choix.lat != null && choix.lon != null) { lat = choix.lat; lng = choix.lon; }
   }
 
   if (lat == null || lng == null) {
@@ -7599,9 +7624,11 @@ async function toolSitadel(input: Record<string, unknown>, ctx: MimmozaContext):
     }, insee);
   }
 
-  // 1b) Dernier repli : centroïde de la commune vérifiée.
-  if ((lat == null || lon == null) && insee.lat != null && insee.lng != null) {
-    lat = insee.lat; lon = insee.lng; precision = 'centre_commune';
+  // 1b) COORDONNEES-1 : point de l'adresse résolue dans la conversation (parcelle sûre, puis point BAN non confirmé de
+  //     ce tour), puis — dernier recours — centroïde de la commune vérifiée.
+  if (lat == null || lon == null) {
+    const choix = choisirPointRecherche({ ...candidatsAdresseConversation(input, ctx), codeInsee: insee.code, centreCommune: { lat: insee.lat, lon: insee.lng, nom: insee.nom } });
+    if (choix.lat != null && choix.lon != null) { lat = choix.lat; lon = choix.lon; precision = choix.precision; }
   }
 
   // Périmètre effectif de la réponse, à ANNONCER : c'est le garde-fou contre une
@@ -7737,9 +7764,11 @@ async function toolEtablissementsProches(
     }
   }
 
-  // 1b) Dernier repli : centroïde de la commune vérifiée.
-  if ((lat == null || lon == null) && insee.lat != null && insee.lng != null) {
-    lat = insee.lat; lon = insee.lng; precision = 'centre_commune';
+  // 1b) COORDONNEES-1 : point de l'adresse résolue dans la conversation (parcelle sûre, puis point BAN non confirmé de
+  //     ce tour), puis — dernier recours — centroïde de la commune vérifiée.
+  if (lat == null || lon == null) {
+    const choix = choisirPointRecherche({ ...candidatsAdresseConversation(input, ctx), codeInsee: insee.code, centreCommune: { lat: insee.lat, lon: insee.lng, nom: insee.nom } });
+    if (choix.lat != null && choix.lon != null) { lat = choix.lat; lon = choix.lon; precision = choix.precision; }
   }
 
   console.log('[sirene] precision=', precision, '| lat=', lat, '| lon=', lon);
@@ -7871,7 +7900,7 @@ async function toolEquipementsProches(
       radius_m: rayonM,
       limit: 500,
     });
-    const s = summarizeBpe(raw, { rayonM, precision: loc.precision });
+    const s = summarizeBpe(raw, { rayonM, precision: loc.precision, point: { origine: loc.origine, phrase: loc.phrase, lat, lon } });
     return avecAjustement(
       { status: s.status, source: INTERNAL_FUNCTIONS.bpe, data: s.data, message: s.message },
       loc.insee,
@@ -8787,32 +8816,47 @@ async function toolContexteCommune(
 async function resolvePointForTool(
   input: Record<string, unknown>,
   ctx: MimmozaContext,
-): Promise<{ lat: number | null; lon: number | null; precision: 'parcelle' | 'point' | 'centre_commune'; insee: ResolutionInsee }> {
+): Promise<PointRecherche & { insee: ResolutionInsee }> {
   const ref = resolveParcelRef(input, ctx);
 
-  let lat = num(input.lat) ?? ref.lat;
-  let lon = num(input.lng) ?? ref.lng;
-  let precision: 'parcelle' | 'point' | 'centre_commune' =
-    lat != null && lon != null ? 'point' : 'centre_commune';
+  const lat = num(input.lat) ?? ref.lat;
+  const lon = num(input.lng) ?? ref.lng;
 
   // Correctif A : remplace la cascade locale code/CP/nom → geo.api, qui prenait
   // le code proposé sans jamais le confronter au nom de commune.
   const insee = await resoudreInseeFiable(input, ctx, ref);
 
+  let parcelleCadastre: { lat: number; lon: number; idu: string } | null = null;
   if (lat == null || lon == null) {
     const idu = str(input.cadastral_ref) ?? str(input.parcel_id) ?? ref.cadastral_ref ?? ref.parcel_id;
     if (idu) {
       const c = await parcelCentroidFromIdu(idu);
-      if (c) { lat = c.lat; lon = c.lon; precision = 'parcelle'; }
+      if (c) parcelleCadastre = { lat: c.lat, lon: c.lon, idu };
     }
   }
 
-  // Dernier repli : centroïde de la commune vérifiée.
-  if ((lat == null || lon == null) && insee.lat != null && insee.lng != null) {
-    lat = insee.lat; lon = insee.lng; precision = 'centre_commune';
-  }
+  // COORDONNEES-1 : avant le centre de la commune, le point de l'adresse résolue dans la conversation (parcelle sûre,
+  // puis point BAN non confirmé de ce tour). Le centre de la commune reste le DERNIER recours, et il est dit (`phrase`).
+  const choix = choisirPointRecherche({
+    coordonnees: { lat, lon, origine: num(input.lat) != null ? 'coordonnees_transmises' : 'parcelle_ouverte' },
+    parcelleCadastre,
+    ...candidatsAdresseConversation(input, ctx),
+    codeInsee: insee.code,
+    centreCommune: { lat: insee.lat, lon: insee.lng, nom: insee.nom },
+  });
+  return { ...choix, insee };
+}
 
-  return { lat: lat ?? null, lon: lon ?? null, precision, insee };
+/**
+ * COORDONNEES-1 — candidats « adresse » de la conversation pour choisirPointRecherche : parcelle résolue sûrement depuis
+ * une adresse (sauf si l'entrée désigne un autre lieu) et point BAN non confirmé de ce tour. Lecture seule de l'état.
+ */
+function candidatsAdresseConversation(input: Record<string, unknown>, ctx: MimmozaContext) {
+  const r = parcelleReference(ctx);
+  return {
+    parcelleAdresse: r && !autreLieu(input, r) ? { idu: r.idu, lat: r.lat, lon: r.lon, adresse: r.adresse } : null,
+    pointNonConfirme: pointNonConfirmeDuTour(ctx),
+  };
 }
 
 // ─── Brique GPU (gpu-parcelle-v1 via COPILOT_FN_GPU) ──────────
@@ -13973,3 +14017,5 @@ export { toolDvfComparables };
 export { toolEtudeMarche };
 // GARDE-CHIFFRES-1 (tests) : sources de synthese_urbanisme (lectures du cadastre rejouées avec des doubles) ; aucun effet sur le serveur.
 export { sourcesUrbanisme };
+// COORDONNEES-1 (tests) : outils à rayon (point de recherche) ; aucun effet sur le serveur.
+export { toolEquipementsProches, toolSmartScore };
