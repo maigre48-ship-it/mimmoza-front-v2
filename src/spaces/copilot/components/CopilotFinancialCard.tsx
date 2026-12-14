@@ -5,6 +5,8 @@ import { lireCalendrierBilan } from '../rendu/calendrierBilan';
 import { CalendrierBilan } from '../rendu/composants/CalendrierBilan';
 import { lireCoutTravauxBilan } from '../rendu/coutTravauxBilan';
 import { CoutTravauxBilan } from '../rendu/composants/CoutTravauxBilan';
+// Décisions n° 17 et 18 (partie 2), 14/12 : liste des hypothèses lisible (« hypothèse » en toutes lettres, sans jargon).
+import { hypotheseBilanLisible } from '../rendu/hypothesesBilanLisibles';
 
 type Bilan = {
   kind: string; titre: string; base_montants: string;
@@ -83,7 +85,7 @@ export function CopilotFinancialCard({ call, onSend }: { call: ActiveToolCall; o
       </details>
     </div>}
     <details style={{ marginTop: 10 }}><summary style={{ cursor: 'pointer' }}>Hypothèses et périmètre du calcul</summary>
-      <ul style={{ paddingLeft: 20, color: T.textMuted }}>{[...data.hypotheses, ...data.reserves].map((text, index) => <li key={index}>{text}</li>)}</ul>
+      <ul style={{ paddingLeft: 20, color: T.textMuted }}>{[...data.hypotheses, ...data.reserves].map((text, index) => <li key={index}>{hypotheseBilanLisible(text)}</li>)}</ul>
     </details>
     {data.base_montants === 'TTC' && <p style={{ color: T.textMuted }}>Solde TTC avant traitement de la TVA : ne constitue pas une marge économique HT.</p>}
     {onSend && <button type="button" onClick={() => onSend(`Je souhaite modifier une hypothèse du bilan « ${data.titre} ». Demande-moi laquelle, puis recalcule avec le moteur en conservant les autres chiffres de ce bilan.`)}

@@ -26,6 +26,9 @@ export function hypotheseEnToutesLettres(texte: string): string {
   // « ([H]) » → « (hypothèse) » ; « ([H] défaut de la page Bilan) » → « (hypothèse : défaut de la page Bilan) ».
   s = s.replace(new RegExp(`\\(\\s*${H}\\s*\\)`, 'g'), '(hypothèse)');
   s = s.replace(new RegExp(`\\(\\s*${H}\\s+`, 'g'), '(hypothèse : ');
+  // En tête de ligne ou d'élément de liste, devant un intitulé court suivi de « : » :
+  // « [H] Financement : aucun apport saisi… » → « Financement (hypothèse) : aucun apport saisi… ».
+  s = s.replace(new RegExp(`(^|\\n|[-*•]\\s+)${H}\\s+([^:\\n|\\d]{2,40}?) : `, 'g'), '$1$2 (hypothèse) : ');
   // En tête de ligne, d'élément de liste ou de cellule : « [H] valeur par défaut… » → « Hypothèse : valeur par défaut… ».
   s = s.replace(new RegExp(`(^|\\n|\\|\\s*|[-*•]\\s+|>\\s*)${H}\\s+(?=[^\\s(|])`, 'g'), '$1Hypothèse : ');
   // Après « ; », « : », « — » : « hypothèse : … » en minuscule.
