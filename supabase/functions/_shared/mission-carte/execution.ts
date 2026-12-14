@@ -113,6 +113,31 @@ export type Executeurs = Partial<Record<CodeModule, Executeur>>;
 /** MISSION-M06-1 : clé de saisie de la question de M06 (= CHAMP_REGLES_DECLAREES de copilot-chat/agent/mission-carte-saisie.ts, testé égal). */
 export const CLE_ARRET_DEPENDANTS = 'regles_m06_declarees';
 
+/**
+ * ARRET-DEPENDANTS-1 — interrupteur COPILOT_MISSION_ARRET_DEPENDANTS=actif (ÉTEINT par défaut ; seule la valeur exacte
+ * « actif » allume). Allumé : un module dont un amont requis est RÉGLÉ SANS ÊTRE LIVRÉ (panne de l'exécutant ou du
+ * préalable, délai dépassé, panne métier, arrêt en chaîne) est arrêté et remboursé AVANT son préalable, quel que soit
+ * son statut (`attente_utilisateur` compris : en REPRISE, la cascade du port / de mission_module_terminer ne retire que
+ * les modules `devis` / `en_attente`). Même écriture que l'arrêt de MISSION-M06-1 (`terminer(code, 'annule')`, non
+ * démarré → remboursé, idempotent côté base) : aucune migration. Éteint : rien ne change (seule la clé
+ * CLE_ARRET_DEPENDANTS arrête, comme avant).
+ */
+export const INTERRUPTEUR_ARRET_DEPENDANTS = 'COPILOT_MISSION_ARRET_DEPENDANTS';
+export function arretDependantsActif(lire?: (k: string) => string | undefined): boolean {
+  const env = (globalThis as { Deno?: { env?: { get(k: string): string | undefined } } }).Deno?.env;
+  const l = lire ?? ((k: string) => { try { return env?.get(k); } catch { return undefined; } });
+  return l(INTERRUPTEUR_ARRET_DEPENDANTS) === 'actif';
+}
+
+/** ARRET-DEPENDANTS-1 — module arrêté parce qu'un amont requis n'a pas été livré (`origine` : premier module en panne de la chaîne). */
+export interface ArretDependant {
+  readonly code: CodeModule;
+  readonly amont: CodeModule;
+  readonly origine: CodeModule;
+  readonly jetonsRembourses: number;
+  readonly jetonsDebites: number;
+}
+
 /** Panne d'un module (outil ou fournisseur en panne, délai dépassé). */
 export class PanneModule extends Error {
   constructor(message: string) { super(message); this.name = 'PanneModule'; }
@@ -183,6 +208,8 @@ export interface RapportExecution {
   readonly enAttente?: readonly CodeModule[];
   /** PARCOURS-ASYNC-1 (statut `a_suivre`) : travaux confiés à une file, pas encore finis. */
   readonly enFile?: readonly AttenteFile[];
+  /** ARRET-DEPENDANTS-1 (interrupteur allumé, et seulement si au moins un arrêt) : dépendants arrêtés et remboursés. */
+  readonly arretes?: readonly ArretDependant[];
 }
 
 export interface ParametresExecution {
@@ -205,6 +232,8 @@ export interface ParametresExecution {
   readonly saisies?: Readonly<Record<string, unknown>>;
   /** PARCOURS-ASYNC-1 : présent = tranche d'une mission de fond (échéance → « à suivre », jamais de clôture anticipée). */
   readonly fond?: ExecutionDeFond;
+  /** ARRET-DEPENDANTS-1 : défaut = interrupteur COPILOT_MISSION_ARRET_DEPENDANTS (éteint). */
+  readonly arretDependants?: boolean;
 }
 
 /** Délai dépassé d'un module : une panne comme une autre (aucun débit si rien n'a été montré). */
@@ -251,6 +280,8 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
   let demande: DemandeSaisie | null = null;
   const suite = new Set<CodeModule>(); // PARCOURS-ASYNC-1 : modules « à suivre » (file, ou tranche écoulée)
   const enFile: AttenteFile[] = [];
+  const arret = p.arretDependants ?? arretDependantsActif();
+  const arretes: ArretDependant[] = [];
   for (const ligne of lignes) {
     const code = ligne.code;
     if (p.fond && p.echeance !== undefined && horloge() >= p.echeance && !p.port.etat(code)?.regle && !livres.has(code)) {
@@ -268,7 +299,17 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     // COPILOT_MISSION_M06_QUESTION allumé ; absente, rien ne change). Un module dont un amont requis est réglé SANS être
     // livré (M06 remboursé après « je ne sais pas ») est arrêté et remboursé AVANT son préalable : sinon M13, mis
     // « en attente » avec M06, demanderait un prix pour un programme qui n'existe pas.
-    if (p.saisies && CLE_ARRET_DEPENDANTS in p.saisies) {
+    if (arret) {
+      // ARRET-DEPENDANTS-1 : même règle, généralisée à toute panne d'un amont requis (voir INTERRUPTEUR_ARRET_DEPENDANTS).
+      const amontKo = ligne.depend_de.find((d) => !livres.has(d) && p.port.etat(d)?.regle === true && p.port.etat(d)?.statut !== 'livre');
+      if (amontKo) {
+        const e = await p.port.terminer(code, 'annule', [], `Dépend de ${amontKo}, arrêté : non démarré`);
+        const origine = arretes.find((a) => a.code === amontKo)?.origine ?? amontKo;
+        arretes.push({ code, amont: amontKo, origine, jetonsRembourses: e.jetonsRembourses, jetonsDebites: e.jetonsDebites });
+        journal.push(`${code} : arrêté (dépend de ${amontKo}${origine !== amontKo ? `, panne de ${origine}` : ''}), ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus` : 'aucun débit, remboursé'}`);
+        continue;
+      }
+    } else if (p.saisies && CLE_ARRET_DEPENDANTS in p.saisies) {
       const amontKo = ligne.depend_de.find((d) => !livres.has(d) && p.port.etat(d)?.regle === true && p.port.etat(d)?.statut !== 'livre');
       if (amontKo) {
         // Non démarré : même voie que la clôture (`annule` sans démarrage) → remboursé, jamais débité.
@@ -340,16 +381,16 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     await p.port.mettreEnAttente(demande, { devis: p.devis, livres: Object.fromEntries(livres), en_attente: enAttente, saisie: demande, saisies: p.saisies ?? {} });
     const bilan = bilanProvisoire(p.devis, p.port, attente);
     journal.push(`attente : ${enAttente.join(', ')} non démarré(s), réservation conservée (${bilan.totalDebite} débités à ce stade)`);
-    return { statut: 'en_attente_saisie', raison: null, emissions, bilan, journal, donneesLivrees, saisie: demande, enAttente };
+    return { statut: 'en_attente_saisie', raison: null, emissions, bilan, journal, donneesLivrees, saisie: demande, enAttente, ...(arretes.length ? { arretes } : {}) };
   }
   if (p.fond && suite.size) {
     // PARCOURS-ASYNC-1 : mission NON close ; la tranche suivante reprendra les modules « à suivre ».
     journal.push(`à suivre : ${lignes.map((l) => l.code).filter((c) => suite.has(c)).join(', ')}`);
-    return { statut: 'a_suivre', raison: null, emissions, bilan: bilanProvisoire(p.devis, p.port, attente), journal, donneesLivrees, enFile };
+    return { statut: 'a_suivre', raison: null, emissions, bilan: bilanProvisoire(p.devis, p.port, attente), journal, donneesLivrees, enFile, ...(arretes.length ? { arretes } : {}) };
   }
   const bilan = await p.port.cloturer();
   journal.push(`clôture : ${bilan.totalDebite} débités, ${bilan.totalRembourse} remboursés, ${bilan.rendu} rendus sur ${bilan.reserve} réservés`);
-  return { statut: 'terminee', raison: null, emissions, bilan, journal, donneesLivrees };
+  return { statut: 'terminee', raison: null, emissions, bilan, journal, donneesLivrees, ...(arretes.length ? { arretes } : {}) };
 }
 
 /** Phase 2 : état de la mission en attente (rien n'est rendu : la réservation reste posée jusqu'à la reprise ou à l'abandon). */

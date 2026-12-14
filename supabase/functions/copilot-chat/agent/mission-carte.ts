@@ -799,7 +799,18 @@ function noteTerrainBati(r: RapportExecution): string {
     : '';
   return (r.donneesLivrees?.M06?.terrain_bati === true || r.donneesLivrees?.M01?.terrain_bati === true
     ? ` IMPORTANT, à dire à l’utilisateur : « ${TEXTE_TERRAIN_BATI} » ; ne présente pas le nombre de logements comme un projet.`
-    : '') + plafond + vide + empriseDeclaree;
+    : '') + plafond + vide + empriseDeclaree + noteArrets(r);
+}
+
+/**
+ * ARRET-DEPENDANTS-1 (interrupteur COPILOT_MISSION_ARRET_DEPENDANTS ; éteint : `arretes` absent → chaîne vide) : modules
+ * arrêtés parce qu'un module dont ils dépendent n'a pas été livré.
+ */
+function noteArrets(r: RapportExecution): string {
+  const a = r.arretes ?? [];
+  if (!a.length) return '';
+  const origines = [...new Set(a.map((x) => x.origine))];
+  return ` IMPORTANT : ${origines.map((o) => `${o} n’a pas été livré (panne) ; ${a.filter((x) => x.origine === o).map((x) => x.code).join(', ')}, qui en dépend${a.filter((x) => x.origine === o).length > 1 ? 'ent' : ''}, arrêté(s) sans démarrer et remboursé(s)`).join(' ; ')} — dis-le avec les libellés du récapitulatif (« Modules arrêtés après une panne »), sans inventer de résultat.`;
 }
 
 function sortieAttente(rapport: RapportExecution, blocs: Bloc[], operation: unknown, missionId: string, projetId: string | null): Sortie {
