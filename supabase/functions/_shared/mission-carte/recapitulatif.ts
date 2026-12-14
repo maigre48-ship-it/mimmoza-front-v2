@@ -42,12 +42,16 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
   }));
   const debits = b.lignes.filter((l) => l.jetonsDebites > 0).map((l) => `- ${nom(l.code)} : ${j(l.jetonsDebites)} débités${l.statut === 'livre' ? '' : ` — ${l.raison ?? ''}`}`);
   const rembourses = b.lignes.filter((l) => l.jetonsRembourses > 0).map((l) => `- ${nom(l.code)} : ${j(l.jetonsRembourses)} remboursés — ${l.raison ?? ''}`);
+  // ARRET-DEPENDANTS-1 (interrupteur allumé, et seulement si un dépendant a été arrêté ; sinon chaîne vide, texte d'avant) :
+  // quel module n'a pas été livré (et pourquoi), quels modules qui en dépendent sont arrêtés sans démarrer, et remboursés.
+  const arrets = texteArrets(rapport, b, nom, j);
   const recap = [
     `${prefixe}### Récapitulatif de la mission`,
     `Devis : ${j(devis.total_jetons)} réservés. Débité : ${j(b.totalDebite)}. Rendu à la clôture : ${j(b.rendu)}.`,
     o.fictif ? '_Simulation : aucun jeton n’a été réellement réservé ni débité sur votre compte._' : '',
     debits.length ? `**Débités (module par module, au livrable)**\n${debits.join('\n')}` : '',
     rembourses.length ? `**Remboursés**\n${rembourses.join('\n')}` : '',
+    arrets,
     b.perteAbsorbee > 0 ? `Dépassement absorbé par Mimmoza : ${j(b.perteAbsorbee)} (jamais facturé).` : '',
     devis.regle_remboursement,
   ].filter(Boolean).join('\n\n');
@@ -63,6 +67,7 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
       `Débité à ce stade : ${j(b.totalDebite)} sur ${j(devis.total_jetons)} réservés. Le reste de la réservation reste bloqué jusqu’à la reprise ; sans réponse sous 72 heures, la mission est close et les modules non démarrés sont remboursés.`,
       debits.length ? `**Débités (module par module, au livrable)**\n${debits.join('\n')}` : '',
       rembourses.length ? `**Remboursés**\n${rembourses.join('\n')}` : '',
+      arrets,
     ].filter(Boolean).join('\n\n');
     return [
       { type: 'progression_taches', titre: `${prefixe}Avancement de la mission`.slice(0, 120), origine: 'gestionnaire_taches', etapes: etapes.slice(0, 20) },
@@ -92,4 +97,25 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
     ...(livres.length ? [{ type: 'grille_livrables' as const, titre: `${prefixe}Livrables`.slice(0, 120), livrables: livres.slice(0, 24) }] : []),
     { type: 'texte', markdown: recap, resume: `Mission close : ${b.totalDebite} jetons débités, ${b.totalRembourse} remboursés.` },
   ];
+}
+
+/**
+ * ARRET-DEPENDANTS-1 — paragraphe des arrêts en chaîne : « Bilan promoteur » n'a pas été livré (raison) → « Dossier
+ * banque » arrêté sans démarrer, remboursé. Vide sans arrêt (interrupteur éteint : jamais d'arrêt listé).
+ */
+export function texteArrets(
+  rapport: RapportExecution,
+  b: { readonly lignes: readonly { readonly code: CodeModule; readonly raison: string | null }[] },
+  nom: (code: string) => string,
+  j: (n: number) => string,
+): string {
+  const arretes = rapport.arretes ?? [];
+  if (!arretes.length) return '';
+  const origines = [...new Set(arretes.map((a) => a.origine))];
+  const lignes = origines.map((o) => {
+    const raison = (b.lignes.find((l) => l.code === o)?.raison ?? '').replace(/\s+—\s+Aucun résultat visible : remboursé\.$/, '').slice(0, 300);
+    const deps = arretes.filter((a) => a.origine === o).map((a) => `« ${nom(a.code)} » (${a.jetonsDebites > 0 ? `${j(a.jetonsDebites)} dus, résultat déjà montré` : a.jetonsRembourses > 0 ? `${j(a.jetonsRembourses)} remboursés` : 'aucun débit'})`);
+    return `- « ${nom(o)} » n’a pas été livré${raison ? ` (${raison})` : ''} : ${deps.length > 1 ? 'les modules qui en dépendent sont arrêtés sans démarrer' : 'le module qui en dépend est arrêté sans démarrer'} — ${deps.join(', ')}.`;
+  });
+  return `**Modules arrêtés après une panne (non démarrés, rien n’a été produit)**\n${lignes.join('\n')}`;
 }
