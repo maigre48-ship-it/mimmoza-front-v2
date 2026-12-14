@@ -128,11 +128,17 @@ Aucune migration (site `1333ad25`). bpe-proxy v135 (branche `bpe-proxy-1`, 8d98e
 | DVF-SUITE-1 M3 (13 h 20) | `20261212090200_dvf_s1_m3_comparables_estimation.sql` (même branche) | — | `….rollback.sql` (définitions d'origine sauvegardées dans `dvf_suite_1_sauvegarde_fonctions`) | `get_dvf_estimate_v3` et `get_dvf_comps_v1` sur la vue `dvf` (3 semestres), fenêtre ancrée sur la dernière vente ; 12 mois appartement : Paris 16e 2 722 ventes, Ascain 41, Saint-Denis 974 1 020, Aix 2 051 |
 
 Les fichiers DVF-SUITE-1 ne sont pas dans `main` (branche non fusionnée) : marquage à faire à sa fusion (règle 2).
-**SECU-APPORTEUR-1 étape 2** (`20261212220100_secu_apporteur_1_etape2.sql`) : NON appliquée — à appliquer APRÈS la
-mise en ligne du site de la MEP 30. **SECURITE-DEFINER-1** (`20261212200000_securite_definer_1.sql`) : NON appliquée.
+SECU-APPORTEUR-1 étape 2 et SECURITE-DEFINER-1 : appliquées le 14/12/2026 (voir « Mise en production n° 30 »).
 
 ## Mises en production n° 23 à 29 — 12 au 14/12/2026
 Aucune migration (sites jusqu'à `1d7ffa5e`).
+
+## Mise en production n° 30 — 14/12/2026 (éditeur SQL, Albé, `PLAN-MEP-30.md` étapes 4 et 5)
+
+| Migration | Fichier (`supabase/migrations_a_decider/`) | Retour arrière | Preuve en base (14/12/2026, lecture seule) |
+|---|---|---|---|
+| SECURITE-DEFINER-1 (≈ 16 h 10) | `20261212200000_securite_definer_1.sql` | `20261212200000_securite_definer_1_rollback.sql` | sur les 24 surcharges des 21 fonctions visées, seules restent exécutables par le navigateur `_revue_est_proprietaire(uuid)` (authenticated, voulu : liens de revue) et `plu_get_for_parcelle_any(text,text)` (surcharge non visée, non DEFINER) ; service_role garde l'accès partout |
+| SECU-APPORTEUR-1 étape 2 (≈ 16 h 11) | `20261212220100_secu_apporteur_1_etape2.sql` | section « ÉTAPE 2 » de `20261212220000_secu_apporteur_1_rollback.sql` | `apporteur_deals_update` = `(auth.uid() = user_id)` en USING et en WITH CHECK |
 
 ## Migrations à décider, pas encore appliquées (pour mémoire, ne pas marquer)
 - `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : alimentation de
