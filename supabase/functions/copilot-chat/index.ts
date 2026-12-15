@@ -336,6 +336,12 @@ import {
   CONSIGNE_FILET_MISSION, OUTILS_CADRAGE_MISSION, TEXTE_APRES_FILET_MISSION, consigneIntentionMission,
   detecterIntentionMission, proposeMissionEnTexte,
 } from './agent/intention-mission.ts';
+// FACE-UNIQUE-1 (interrupteur COPILOT_MISSION_FACE_UNIQUE, éteint par défaut : rien de ce module n'est appelé) : le
+// configurateur mission_carte est la seule porte d'étude d'UN terrain ; proposer_mission = prospection (moteur caché).
+import {
+  CLE_TYPES_MISSION_TOUR, CONSIGNE_FACE_UNIQUE, aiguillerFaceUnique, carteImposee, consigneIntentionCarte, faceUniqueActive,
+  filetMissionPermis, outilsAgentChat, outilsDuTourFaceUnique, refusTypeMission, typesAdmisDuTour,
+} from './agent/face-unique.ts';
 import { clesServiceRole, estCleServiceRole } from './agent/interne.ts';
 import type { MoteurDeps } from './agent/types.ts';
 // Gros documents (V1.8) : pièces jointes par stockage, lecture ciblée, règlement GPU.
@@ -5121,7 +5127,8 @@ const TOOLS: ToolDef[] = [
   // Agent autonome : prospection foncière + missions / mémoire (ces quatre
   // derniers réservés au vertical promoteur, filtrés dans runOrchestrator).
   TOOL_RECHERCHER_PARCELLES,
-  ...OUTILS_AGENT_CHAT,
+  // FACE-UNIQUE-1 : éteint, la liste d'avant telle quelle ; allumé, proposer_mission exposé pour la prospection seule.
+  ...outilsAgentChat(OUTILS_AGENT_CHAT, (k) => Deno.env.get(k)),
   // Lot E1 : outils Studio (vertical promoteur, proposés quand le tour parle de 3D / rendu).
   ...OUTILS_STUDIO_CHAT,
   // LOT X3 : parcours « extension de maison » (proposé seulement quand le tour en parle ou le poursuit).
@@ -5394,11 +5401,16 @@ async function executeToolLieu(
     case 'proposer_mission':
     case 'etat_mission':
     case 'lister_missions':
-    case 'memoriser':
+    case 'memoriser': {
+      // FACE-UNIQUE-1 : type non admis au tour (faisabilité, conception hors parcours) → refus, aucun devis. Clé absente
+      // (interrupteur éteint) : null, rien ne change.
+      const refus = name === 'proposer_mission' ? refusTypeMission(input, (ctx as unknown as Record<string, unknown>)[CLE_TYPES_MISSION_TOUR]) : null;
+      if (refus) return refus as ToolResult;
       // userId : TOUJOURS celui du JWT vérifié (auth), jamais ctx.user.id.
       return ((await executerOutilAgentChat(name, input, ctx as unknown as Record<string, unknown>,
         auth?.userId ?? null, depsMoteur(), depotSupabase(getAdmin())))
         ?? { status: 'error', source: 'copilot', message: `Tool inconnu : ${name}` }) as ToolResult;
+    }
     case 'studio_preparer_3d':
     case 'studio_lancer_rendu':
     case 'studio_etat_rendu': {
@@ -12435,7 +12447,11 @@ async function runOrchestrator(params: {
   // est restreint au cadrage léger + proposer_mission, imposé après au plus un
   // tour de cadrage (agent/intention-mission.ts).
   const missionPossible = tools.some((tool) => tool.name === 'proposer_mission');
-  const intentionMission = missionPossible ? detecterIntentionMission(userText) : { mission: false };
+  // FACE-UNIQUE-1 (éteint : null, detecterIntentionMission comme avant) : une étude d'UN terrain ou d'UNE assiette va au
+  // configurateur ; l'intention multi-terrains garde proposer_mission, ramené à la prospection.
+  const aiguillage = faceUniqueActive((k) => Deno.env.get(k)) && agentDisponible(ctx.vertical)
+    ? aiguillerFaceUnique(userText, { variantesConstruire: construireAuTour && variantesDemandees }) : null;
+  const intentionMission = missionPossible ? (aiguillage ? aiguillage.mission : detecterIntentionMission(userText)) : { mission: false };
   // BANQUE-DECLENCHEMENT-1 (09/12) : demande explicite d'un dossier banque (M17) ou d'une brochure (M18) → mission à la
   // carte, seule offerte et imposée au premier tour ; le module est coché par le serveur (contexte du tour, jamais
   // l'entrée du modèle). Interrupteur éteint, mode quick ou validation du configurateur : rien ne change.
@@ -12460,12 +12476,23 @@ async function runOrchestrator(params: {
     })
     : null;
   (ctx as unknown as Record<string, unknown>)[CLE_REPRISE_MISSION] = repriseMission;
+  // FACE-UNIQUE-1 : étude d'un terrain retenue seulement si aucune voie plus précise ne prend le message (validation du
+  // configurateur, dossier banque / brochure, « Ajouter ce module », reprise d'une mission en attente).
+  const intentionCarte = aiguillage?.carte && !consigneMission && !documentMission && !commandeModule && !repriseMission ? aiguillage.carte : null;
+  const aiguillageTour = aiguillage ? { ...aiguillage, carte: intentionCarte } : null;
+  // Types de proposer_mission admis à l'exécution (garde du serveur), posés seulement face unique allumée.
+  if (aiguillageTour) (ctx as unknown as Record<string, unknown>)[CLE_TYPES_MISSION_TOUR] = typesAdmisDuTour(aiguillageTour);
   let toolsDuTour = intentionMission.mission
     ? availableTools.filter((tool) => OUTILS_CADRAGE_MISSION.has(tool.name))
     // MISSION-UX-1 : « Ajouter ce module » → même outil seul que la demande de document.
     : commandeModule ? availableTools.filter((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name))
     : documentMission || repriseMission ? availableTools.filter((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name))
     : tools;
+  if (aiguillageTour) {
+    toolsDuTour = outilsDuTourFaceUnique({ outilsDuTour: toolsDuTour, disponibles: availableTools, aiguillage: aiguillageTour, validationCarte: Boolean(consigneMission) });
+  }
+  // FACE-UNIQUE-1 : étude d'un terrain DÉSIGNÉ → mission_carte imposée au premier tour (même voie qu'un dossier banque).
+  const carteForcable = Boolean(aiguillageTour && carteImposee(aiguillageTour, toolsDuTour));
   // Lot choix-cliquables : outils Studio au tour → la question d'habillage n'est jamais posée par le modèle.
   const systemStudio0 = studioAuTour ? `${system}\n\n${CONSIGNE_RENDU_STUDIO}` : system;
   // VIS-16 : plaquette demandée → état réel de la mission, puis rendu image avec le pack (vues choisies par le serveur).
@@ -12480,11 +12507,15 @@ async function runOrchestrator(params: {
     : documentMission ? `${system}\n\n${consigneDocumentMission(documentMission)}`
     : commandeModule ? `${system}\n\n${consigneCommandeModule(commandeModule)}`
     : repriseMission ? `${system}\n\n${consigneRepriseMission(repriseMission)}`
+    : intentionCarte ? `${system}\n\n${consigneIntentionCarte(intentionCarte)}`
     : systemExtension;
   const systemTour1 = bilanRetenu ? `${systemTour0}\n\n${bilanRetenu}` : systemTour0;
   // CHAT-FAISA-2 (COPILOT_CHAT_FAISA_2, éteint : prompt d'avant à l'octet) : gabarit, règle plus favorable, zone ABC, noms d'outils.
   const chatFaisa2 = chatFaisa2Actif((k) => Deno.env.get(k));
-  const systemTour = chatFaisa2 ? `${systemTour1}\n\n${CONSIGNE_CHAT_FAISA_2}` : systemTour1;
+  const systemTour2 = chatFaisa2 ? `${systemTour1}\n\n${CONSIGNE_CHAT_FAISA_2}` : systemTour1;
+  // FACE-UNIQUE-1 (éteint : rien d'ajouté) : consigne unique dès qu'une des deux missions est offerte au tour.
+  const systemTour = aiguillageTour && toolsDuTour.some((tool) => tool.name === 'proposer_mission' || tool.name === OUTIL_MISSION_CARTE)
+    ? `${systemTour2}\n\n${CONSIGNE_FACE_UNIQUE}` : systemTour2;
   // CHAT-FAISA-2 : noms techniques des outils, remplacés par un libellé dans le texte diffusé et enregistré.
   const nomsOutils: ReadonlySet<string> = chatFaisa2 ? new Set([...TOOLS, ...availableTools].map((t) => t.name)) : new Set();
   let missionProposee = false;
@@ -12599,7 +12630,7 @@ async function runOrchestrator(params: {
 
     const forcerMission = intentionMission.mission && !missionProposee && !missionForcee && iter >= 1;
     if (forcerMission) missionForcee = true;
-    const forcerDocument = Boolean(documentMission || repriseMission) && !documentForce && iter === 0 && toolsDuTour.some((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name));
+    const forcerDocument = (Boolean(documentMission || repriseMission) || carteForcable) && !documentForce && iter === 0 && toolsDuTour.some((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name));
     // MISSION-UX-1 (D-MF-2) : clic « Ajouter ce module » → même appel imposé au premier tour (un seul).
     const forcerCommande = Boolean(commandeModule) && !forcerDocument && !documentForce && iter === 0 && toolsDuTour.some((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name));
     if (forcerDocument || forcerCommande) documentForce = true;
@@ -12635,7 +12666,7 @@ async function runOrchestrator(params: {
         : forcerMaison ? { type: 'tool', name: OUTIL_MAISON_NEUVE }
         : forcerFilm ? { type: 'tool', name: lancementFilmAuTour ? 'studio_lancer_rendu' : OUTIL_PROPOSER_FILM }
         : forcerRendu || forcerPlans ? { type: 'tool', name: 'studio_lancer_rendu' } : undefined,
-      webBudget: webUnavailable || intentionMission.mission || documentMission || repriseMission || commandeModule ? { search: 0, fetch: 0 }
+      webBudget: webUnavailable || intentionMission.mission || documentMission || repriseMission || commandeModule || intentionCarte ? { search: 0, fetch: 0 }
         : { search: Math.max(0, WEB_LIMITS[mode].search - webSearches),
           fetch: Math.max(0, WEB_LIMITS[mode].fetch - webFetches) },
       maxTokens: budgetSortie(mode, tier),
@@ -12984,7 +13015,9 @@ async function runOrchestrator(params: {
   // l'exécute comme dans la boucle. Jamais bloquant pour la réponse déjà écrite.
   const outilMission = tools.find((tool) => tool.name === 'proposer_mission');
   const suiviMission = toolCallsLog.some((c) => c.name === 'etat_mission' || c.name === 'lister_missions');
-  if (outilMission && !missionProposee && !missionForcee && !suiviMission && proposeMissionEnTexte(dernierTexte)
+  // FACE-UNIQUE-1 (éteint : aiguillageTour null, condition d'avant) : jamais quand mission_carte est au tour ni pour UN terrain.
+  const filetPermis = !aiguillageTour || filetMissionPermis({ outilsDuTour: [...tools, ...toolsDuTour], appels: toolCallsLog, aiguillage: aiguillageTour, message: userText });
+  if (outilMission && filetPermis && !missionProposee && !missionForcee && !suiviMission && proposeMissionEnTexte(dernierTexte)
       && Date.now() < (params.deadlineAt ?? Number.POSITIVE_INFINITY) - 15_000) {
     try {
       messages.push({ role: 'assistant', content: dernierTexte });

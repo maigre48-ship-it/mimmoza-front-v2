@@ -42,6 +42,8 @@ import { projetMissionDuRapport } from './mission-carte-documents.ts';
 import { MAX_PARCELLES_UNITE, MENTION_UF, lireReferencesCadastrales, multiParcellesActif } from '../../_shared/mission-carte/unite-fonciere.ts';
 // M01-COMMUNE-1 (interrupteur COPILOT_M01_COMMUNE_GARDEE, éteint par défaut) : terrain STRUCTURÉ (idu / parcel_ids).
 import { idusStructures, m01CommuneGardeeActif, terrainDepuisIdus } from '../../_shared/mission-carte/commune-gardee.ts';
+// FACE-UNIQUE-1 (interrupteur COPILOT_MISSION_FACE_UNIQUE, éteint par défaut) : seule porte d'étude d'un terrain, mode quick.
+import { faceUniqueActive } from './face-unique.ts';
 // PARCOURS-INTEGRATION-1 : mission en tâche de fond (COPILOT_MISSION_ASYNC, éteint par défaut ; `reel.fond` absent sinon).
 import { sortieMissionDeFond, type IssueFond } from '../../_shared/mission-file/fond.ts';
 // BANQUE-DECLENCHEMENT-1 : document demandé dans le message reçu (M17 / M18) → coché au configurateur avec ses prérequis.
@@ -94,15 +96,25 @@ export const OUTIL_MISSION_CARTE_DEF = {
   available_in_modes: ['advanced', 'report'] as Array<'quick' | 'advanced' | 'report'>,
 };
 
+/**
+ * FACE-UNIQUE-1 (COPILOT_MISSION_FACE_UNIQUE, éteint par défaut : définition d'avant, golden inchangé) : le configurateur
+ * est la seule porte pour étudier UN terrain ou UNE assiette → offert aussi en mode quick (le mode par défaut du site),
+ * description qui le dit.
+ */
+export const DESCRIPTION_MISSION_CARTE_FACE_UNIQUE =
+  'SEULE PORTE pour étudier UN terrain ou UNE assiette de parcelles : faisabilité, mission complète, dossier, étude, ' +
+  'mission à la carte (plusieurs terrains à trouver ou comparer : proposer_mission, prospection). ' + OUTIL_MISSION_CARTE_DEF.description;
+
 /** Outils ajoutés à TOOLS : AUCUN quand l'interrupteur est éteint. */
 export function outilsMissionCarte(lire: (k: string) => string | undefined): typeof OUTIL_MISSION_CARTE_DEF[] {
   if (!missionCarteActive(lire)) return [];
   // MULTI-PARCELLES-1 (COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut : définition d'avant, golden inchangé).
   // M01-COMMUNE-1 (COPILOT_M01_COMMUNE_GARDEE, éteint par défaut : définition d'avant, golden inchangé) : idu / parcel_ids.
-  const multi = multiParcellesActif(lire), garde = m01CommuneGardeeActif(lire);
-  if (!multi && !garde) return [OUTIL_MISSION_CARTE_DEF];
+  const multi = multiParcellesActif(lire), garde = m01CommuneGardeeActif(lire), face = faceUniqueActive(lire);
+  if (!multi && !garde && !face) return [OUTIL_MISSION_CARTE_DEF];
   return [{
     ...OUTIL_MISSION_CARTE_DEF,
+    ...(face ? { description: DESCRIPTION_MISSION_CARTE_FACE_UNIQUE, available_in_modes: ['quick', 'advanced', 'report'] as Array<'quick' | 'advanced' | 'report'> } : {}),
     input_schema: {
       ...OUTIL_MISSION_CARTE_DEF.input_schema,
       properties: {
