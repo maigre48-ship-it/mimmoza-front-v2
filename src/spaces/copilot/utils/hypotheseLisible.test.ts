@@ -17,7 +17,7 @@ test('formes du serveur et du modèle : plus aucun « [H] », le mot « hypothè
       'Les hypothèses par défaut sont des valeurs par défaut documentées, à remplacer par les vôtres.'],
     ['environ 5 logements (hypothèses par défaut [H])', 'environ 5 logements (hypothèses par défaut)'],
     ['considéré comme TTC (hypothèse [H]) et converti en HT', 'considéré comme TTC (hypothèse) et converti en HT'],
-    ['marge cible de 10 % du CA HT ([H] défaut de la page Bilan).', 'marge cible de 10 % du CA HT (hypothèse : défaut de la page Bilan).'],
+    ['marge cible de 10 % du CA HT ([H] défaut de la page Bilan).', 'marge cible de 10 % du CA HT (hypothèse : défaut du moteur de bilan).'],
     ['converti en HT ([H]).', 'converti en HT (hypothèse).'],
     ['| Frais | 3 % | [H] valeur par défaut du bilan Mimmoza |', '| Frais | 3 % | Hypothèse : valeur par défaut du bilan Mimmoza |'],
     ['- [H] Répartition du nombre de logements : T2 40 %.', '- Répartition du nombre de logements (hypothèse) : T2 40 %.'],

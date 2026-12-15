@@ -854,7 +854,7 @@ function m13(chiffrage = false, mixite = false): Executeur {
       avertissements: [
         inatteignable
           ? `Même avec un terrain gratuit, la marge cible de ${inv.margeCiblePctCa} % du CA n’est pas atteinte : l’opération ne tient pas avec ces hypothèses.`
-          : `Charge foncière admissible : ${enEuros(x)} HT pour une marge cible de ${inv.margeCiblePctCa} % du CA HT${inv.margeCibleSource === 'defaut' ? ' (hypothèse par défaut [H], modifiable dans la page Bilan promoteur)' : ''}.`,
+          : `Charge foncière admissible : ${enEuros(x)} HT pour une marge cible de ${inv.margeCiblePctCa} % du CA HT${inv.margeCibleSource === 'defaut' ? ' (hypothèse par défaut [H] ; donnez votre marge cible dans le chat pour la changer)' : ''}.`,
         retenu?.base === 'HT'
           ? `Prix de vente : ${String(Math.round(prix))} €/m² SHAB HT, saisi par l’utilisateur.`
           : retenu?.provenance === 'ecln'

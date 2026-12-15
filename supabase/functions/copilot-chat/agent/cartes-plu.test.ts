@@ -14,11 +14,11 @@ Deno.test('note_repli (affichée dans la carte) ne contient aucune consigne dest
 
 Deno.test('note_repli garde le constat et la marche à suivre', () => {
   const { note_repli } = textesRepliZonageSeul(true);
-  na.match(note_repli, /Aucun règlement de PLU n'a été importé sur la page Foncier/);
+  na.match(note_repli, /Aucun règlement de PLU n'est disponible dans Mimmoza pour cette parcelle/);
   na.match(note_repli, /n'a pas pu être lu automatiquement au Géoportail de l'urbanisme/);
   na.match(note_repli, /zonage opposable \(code de zone, type U\/AU\/A\/N\)/);
   na.match(note_repli, /hauteur maximale, emprise au sol, retraits, stationnement, OAP — ne sont pas disponibles ici\./);
-  na.match(note_repli, /joindre le PDF du règlement au chat .*jusqu'à 50 Mo.* ou l'importer sur la page Foncier de Mimmoza\.$/);
+  na.match(note_repli, /joindre le PDF du règlement au chat \(lecture ciblée de la zone, jusqu'à 50 Mo\)\.$/);
   na.equal(/Géoportail/.test(textesRepliZonageSeul(false).note_repli), false);
 });
 
