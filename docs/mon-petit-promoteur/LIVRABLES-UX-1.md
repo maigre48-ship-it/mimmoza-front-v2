@@ -327,3 +327,139 @@ Aucun test existant ni golden modifié.
 2. Allumer `COPILOT_MISSION_COHERENCE_1` : barème au lieu de 1 850 €/m², mixité non lue en tête, marge cible sourcée.
 3. Lot suivant B5 / B8 (nombre de logements souhaité et marge cible dans le configurateur) : oui / non.
 4. Pour l'essai : recharger /mimmozia (Ctrl + F5) après la mise en ligne du site.
+
+---
+
+# LIVRABLES-UX-2 (15/12/2026, soir)
+
+Branche `livrables-ux-2`, partie de `aa695870` (PRODUCTION MEP 41). **Site seul** ; aucun fichier serveur touché. Aucun
+push, aucun déploiement, aucune écriture Supabase (SELECT seulement).
+
+## Constat d'Albé (18:55)
+
+Sur la mission à la carte de 17 h 52 (Ascain AI0001 + AI0002, `agent_missions` a4f9f4c4-4803-48b7-b98e-81cf2c4b03ee) :
+pas de « Voir dans la réponse » sur les cartes « Livrables », pas de « Voir le résultat » sur les étapes, pas de bouton
+« Ouvrir la maquette 3D » ; « Détail » ne déplie que « Livrable livré et vérifié. ».
+
+## Données réelles relues (SELECT)
+
+- `agent_missions` a4f9f4c4… : terminée à 16:52:42 UTC, conversation b7e84827-…
+- `copilot_messages` c097c73a-… (réponse assistant, 16:53:31 UTC) : texte seul (aucun bloc ```mimmoza-blocs```).
+- `copilot_tool_calls` 1dcd4dab-… (`mission_carte`, `valider`, 61 825 caractères) : `data.mimmoza_blocs` (15 blocs) ET
+  `data.maquette_3d` (module M07, proposition complète) ; `data.mission_id` = **`mc-115bed65-e614-4dc1-a75a-eb6a437cb00e`**.
+- Identifiants des étapes et des livrables : **`mc-115bed65-…-M01` … `-M13`**. Même forme pour les trois missions du
+  15/12 (mc-51775e2b-…, mc-0bd8790c-…, mc-115bed65-…).
+
+## Causes
+
+1. **Piste n° 1 (préfixe « mc- ») : INFIRMÉE pour les données de production.** L'identifiant de mission porté par les
+   blocs n'est pas l'UUID de `agent_missions` mais `mc-<uuid>` : `RE_MODULE_MISSION` reconnaît bien les identifiants réels
+   (les tests de LIVRABLES-UX-1 utilisaient déjà l'identifiant réel mc-115bed65-…). Le risque reste réel si
+   l'identifiant change de forme (UUID nu) : AVANT, un UUID nu faisait disparaître TOUS les boutons (mesuré : 0 / 0 / 0).
+2. **Piste n° 2 (message rechargé) : INFIRMÉE.** `fetchMessages` relit `copilot_tool_calls.tool_output` en entier ; la
+   carte `data.maquette_3d` RÉELLE est lue (`cartesMaquette3D`) et placée sous le bloc de M07. Aucun changement serveur.
+3. **Cause la plus probable : le navigateur d'Albé n'exécutait pas le code de LIVRABLES-UX-1.** Mesure décisive : le
+   message RÉEL, reconstruit comme après un rechargement et rendu EN ENTIER avec le code EXACT de `aa695870`, affiche
+   6 « Voir dans la réponse › », 1 « Ouvrir la maquette 3D › » (carte M07), 7 « Voir le résultat » et le bouton sous le
+   bloc de M07. Or `aa695870` a été validé à **18:43** (heure de Paris) : à 18:55, la construction Vercel n'était
+   peut-être pas finie, ou l'onglet /mimmozia était ouvert depuis avant la mise en ligne (une application d'une page
+   garde son ancien code tant qu'on ne recharge pas). **Non vérifiable d'ici** (mimmoza.fr refusé par le réseau de la
+   session) : à contrôler dans Vercel (heure de fin du déploiement de aa695870) et par Ctrl + F5.
+4. **Défaut réel côté produit** (demande d'Albé) : « Détail » d'une étape livrée ne proposait que « Livrable livré et
+   vérifié. », sans le geste ; et l'étape M07 n'ouvrait pas la maquette.
+
+## Corrections (site)
+
+### `src/spaces/copilot/rendu/sectionsMission.ts`
+
+AVANT :
+```ts
+const RE_MODULE_MISSION = /^mc-[0-9a-z-]+-(M\d{2}[ab]?)$/i;
+```
+APRÈS :
+```ts
+const RE_MODULE_MISSION = /^(?:mc-[0-9a-z-]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})-(M\d{2}[ab]?)$/i;
+// + resultatDansLaReponse(id, titre, sections?) : identifiant de module OU section de même titre dans la réponse
+// + estModuleMaquette(id, titre) : M07 par l'identifiant, sinon par le titre « Maquette 3D et volumétrie »
+// + titresSections(rendus) : titres des sections (repères data-mzr-section) de la réponse entière
+```
+Même élargissement dans `livrablesMission.ts` (`estLivrableMission`, `noteLivrableMission`).
+
+### `src/spaces/copilot/rendu/contexte.ts` + `RenduRiche.tsx`
+
+AVANT : le contexte du rendu portait projet, version, envoi, médias, bilan retenu, maquettes.
+APRÈS : + `sections` (titres des sections de la réponse entière, calculés par `RenduRiche` avec `titresSections`).
+Signature d'appel de `RenduRiche` inchangée.
+
+### `src/spaces/copilot/rendu/composants/GrilleLivrables.tsx`
+
+AVANT :
+```ts
+export function gesteLivrableMission(l, maquetteDisponible) {
+  const code = codeModuleMission(l.id);
+  if (!code) return null;
+  return code === 'M07' && maquetteDisponible ? 'maquette' : 'section';
+}
+```
+APRÈS :
+```ts
+export function gesteLivrableMission(l, maquetteDisponible, sections?) {
+  const parTitre = !l.versionSource && !l.apercu ? sections : undefined;   // jamais un livrable de PROJET
+  if (!resultatDansLaReponse(l.id, l.titre, parTitre)) return null;
+  return maquetteDisponible && estModuleMaquette(l.id, l.titre) ? 'maquette' : 'section';
+}
+```
+Le geste ne dépend plus de la forme de l'identifiant : un livrable sans version ni aperçu dont le titre est celui d'une
+section de la réponse défile jusqu'à elle. Livrables de projet (version ou aperçu) : geste d'avant (espace de travail).
+
+### `src/spaces/copilot/rendu/composants/ProgressionTaches.tsx`
+
+AVANT : « Voir le résultat » seulement si l'identifiant est `mc-…-Mxx` ; « Détail » déplie « Livrable livré et vérifié. »
+seul ; pas de maquette.
+APRÈS (`gestesEtape`, `Etape` exportés) :
+- étape terminée (hors travail `v_jobs`) dont le résultat est dans la réponse (identifiant OU titre) → « Voir le résultat » ;
+- M07 avec la carte de la maquette proposée dans le message → « Ouvrir la maquette 3D » à côté ;
+- « Détail » déplié → « Livrable livré et vérifié. » **+ « Afficher le résultat dans la réponse › »** (+ maquette pour M07) ;
+- section introuvable / page sans écouteur de maquette → phrase dans l'étape (jamais d'exception).
+`rendu.css` : `.mzr-etape__liens` (boutons sur une ligne).
+
+## Tests sur données RÉELLES
+
+Fixture `src/spaces/copilot/rendu/__fixtures__/mission-ascain-a4f9f4c4-blocs-2026-12-15.json` (SELECT du 15/12) : blocs
+« Avancement » et « Livrables » VERBATIM, 13 autres blocs réduits à leur intertitre réel ; carte `maquette_3d` RÉELLE
+(fixture de LIVRABLES-UX-1). Le message est reconstruit comme `fetchMessages` après rechargement puis rendu EN ENTIER
+(`extraireRendus` → `cartesMaquette3D` → `RenduRiche` → registre), sans appeler les composants à la main.
+
+`src/spaces/copilot/rendu/livrablesUx2Front.test.ts` (7 tests) :
+
+| Test | Vérifie |
+|---|---|
+| B1 | identifiants réels `mc-…` reconnus ; UUID nu de `agent_missions` aussi ; livrable de projet non |
+| B2 | message rechargé : carte M07 relue dans `copilot_tool_calls`, placée sous le bloc de M07 |
+| B3 | rendu entier du message réel : 6 « Voir dans la réponse › », 1 « Ouvrir la maquette 3D › », 7 « Voir le résultat », bouton sous M07 |
+| B4 | mêmes boutons avec des identifiants UUID nus (AVANT : 0 / 0 / 0, mesuré sur le code de aa695870) |
+| B5 | identifiant de forme inconnue : le titre de la section suffit ; sans carte de maquette, M07 défile (7 / 0) |
+| B6 | « Détail » déplié : « Livrable livré et vérifié. Afficher le résultat dans la réponse › » ; M07 + « Ouvrir la maquette 3D » |
+| B7 | livrable de projet (version) jamais détourné ; titre sans section → aucun geste |
+
+Aucun test existant ni golden modifié (les 6 tests de LIVRABLES-UX-1 restent verts sans retouche).
+
+| Vérification | aa695870 | livrables-ux-2 |
+|---|---|---|
+| `npx tsc -b` | 0 | 0 |
+| vite build (`NODE_OPTIONS=--max-old-space-size=6144`) | ok | ok (1 min 49 s) |
+| `npm test` | 2 524 / 2 508 / 0 | **2 531 / 2 515 / 0** (16 ignorés) |
+| Serveur | — | non touché (ni tsc index, ni tests fonctions, ni taille copilot-chat à refaire) |
+
+## Mise en ligne
+
+- **Site changé : oui** (Vercel). **Aucune fonction à redéployer.**
+- Après la mise en ligne : **attendre la fin du déploiement Vercel, puis Ctrl + F5 sur /mimmozia** et rouvrir la
+  conversation de la mission (l'historique suffit : rien à relancer, la mission a4f9f4c4 doit montrer les boutons).
+- Contrôle rapide que le navigateur a le bon code : outils de développement → Sources → rechercher « Afficher le résultat
+  dans la réponse » (présent dans `RenduRiche-*.js` du nouveau site).
+
+## Décision à prendre (Albé)
+
+1. Ajouter un avertissement « Nouvelle version de Mimmoza disponible — recharger » quand un onglet ouvert tourne sur
+   l'ancien code (cause probable du constat de 18:55) : oui / non (lot séparé, non fait ici).
