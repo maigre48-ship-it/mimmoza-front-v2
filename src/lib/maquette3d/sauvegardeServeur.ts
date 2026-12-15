@@ -1,7 +1,8 @@
 // src/lib/maquette3d/sauvegardeServeur.ts
 // =============================================================================
 // Sauvegarde SERVEUR de la maquette 3D — partie PURE, testée par sauvegardeServeur.test.ts.
-// Table public.maquettes_3d (migration 20261211140000_maquettes_3d_amenagement.sql, à appliquer) : une ligne par
+// Table public.maquettes_3d (migration 20261211140000_maquettes_3d_amenagement.sql, APPLIQUÉE en production — constaté le
+// 15/12/2026 par MENAGE-2 : table, RLS « propriétaire » sur les 4 opérations) : une ligne par
 // utilisateur et par maquette (« cle ») avec l'aménagement, les finitions et l'extérieur ; pour une maquette tirée d'un
 // plan déposé, la maquette elle-même (sinon elle ne vit que dans le navigateur où le plan a été lu).
 // Règle de fusion : la version la plus récente gagne (horodatage local enregistré à chaque modification sur

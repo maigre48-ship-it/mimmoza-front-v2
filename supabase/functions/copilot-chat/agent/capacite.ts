@@ -37,6 +37,13 @@ export interface RegleHauteur extends RegleChiffree { mesure?: MesureHauteur }
 export interface RegleStationnement {
   places_par_logement: number; places_par_logement_social?: number | null; visiteurs_une_place_pour_n_logements?: number | null;
   article?: string | null; page?: number | string | null;
+  /**
+   * MENAGE-2 (interrupteur COPILOT_STATIONNEMENT_LLS ; posés par le SERVEUR depuis la règle LUE, jamais par le modèle) :
+   * places visiteurs exigées seulement au-delà de N logements, et « une place pour N m² de SDP » (le plus exigeant avec le
+   * minimum par logement, sur la SDP du programme). Clés absentes : calcul et texte d'avant.
+   */
+  visiteurs_au_dela_de_logements?: number | null;
+  une_place_pour_m2_sdp?: number | null;
 }
 export interface RegleMixite {
   part_lls_pct: number; a_partir_de_logements?: number | null; article?: string | null; page?: number | string | null;
@@ -274,8 +281,11 @@ export function calculerCapacite(e: EntreeCapacite, opts: OptionsCapacite = {}):
   }
   const st = e.stationnement && nombre(e.stationnement.places_par_logement) !== null ? e.stationnement : null;
   if (st) {
-    noter('Stationnement', `${fr(nombre(st.places_par_logement)!, 1)} place(s) par logement${nombre(st.places_par_logement_social) !== null ? `, ${fr(nombre(st.places_par_logement_social)!, 1)} par logement social` : ''}${nombre(st.visiteurs_une_place_pour_n_logements) !== null ? `, 1 place visiteur pour ${fr(nombre(st.visiteurs_une_place_pour_n_logements)!)} logements` : ''}`, st);
+    noter('Stationnement', `${fr(nombre(st.places_par_logement)!, 1)} place(s) par logement${nombre(st.une_place_pour_m2_sdp) !== null ? ` (et 1 place pour ${fr(nombre(st.une_place_pour_m2_sdp)!)} m² de surface de plancher)` : ''}${nombre(st.places_par_logement_social) !== null ? `, ${fr(nombre(st.places_par_logement_social)!, 1)} par logement social` : ''}${nombre(st.visiteurs_une_place_pour_n_logements) !== null ? `, 1 place visiteur pour ${fr(nombre(st.visiteurs_une_place_pour_n_logements)!)} logements${nombre(st.visiteurs_au_dela_de_logements) !== null ? ` au-delà de ${fr(nombre(st.visiteurs_au_dela_de_logements)!)} logements` : ''}` : ''}`, st);
     if (nombre(st.visiteurs_une_place_pour_n_logements) !== null) hypotheses.push('Places visiteurs arrondies à l’entier SUPÉRIEUR (prudent).');
+    // MENAGE-2 (clés absentes interrupteur éteint : rien n'est ajouté).
+    if (nombre(st.visiteurs_au_dela_de_logements) !== null) hypotheses.push(`Places visiteurs exigées seulement au-delà de ${fr(nombre(st.visiteurs_au_dela_de_logements)!)} logements (règle lue).`);
+    if (nombre(st.une_place_pour_m2_sdp) !== null) hypotheses.push(`[H] Règle « une place pour ${fr(nombre(st.une_place_pour_m2_sdp)!)} m² de surface de plancher » appliquée aux logements libres sur leur part de la SDP du programme (même surface moyenne par logement), le minimum par logement s’appliquant si plus exigeant ; logements sociaux au minimum lu (la loi plafonne à 1 place par logement social, art. L.151-35).`);
   }
   const programmes: ProgrammeVerifie[] = (Array.isArray(e.programmes) ? e.programmes : []).slice(0, 3).map((p, i) => {
     const raisons: string[] = [];
@@ -299,9 +309,21 @@ export function calculerCapacite(e: EntreeCapacite, opts: OptionsCapacite = {}):
       const sociaux = prevus ?? exiges ?? 0;
       const ppl = nombre(st.places_par_logement)!; const pls = nombre(st.places_par_logement_social) ?? ppl;
       const nVis = nombre(st.visiteurs_une_place_pour_n_logements);
-      const vis = nVis && nVis > 0 ? Math.ceil(n / nVis - 1e-9) : 0;
-      places = Math.ceil((n - sociaux) * ppl + sociaux * pls - 1e-9) + vis;
-      detail = `${fr(n - sociaux)} logement(s) libre(s) × ${fr(ppl, 1)} + ${fr(sociaux)} social(aux) × ${fr(pls, 1)}${nVis ? ` + ${fr(vis)} visiteur(s) (1 pour ${fr(nVis)})` : ''} = ${fr(places)} places`;
+      // MENAGE-2 : seuil des visiteurs et « une place pour N m² de SDP » (clés absentes : calcul d'avant, à l'identique).
+      const seuilVis = nombre(st.visiteurs_au_dela_de_logements);
+      const sousSeuilVis = seuilVis !== null && n <= seuilVis;
+      const vis = nVis && nVis > 0 && !sousSeuilVis ? Math.ceil(n / nVis - 1e-9) : 0;
+      const m2Place = nombre(st.une_place_pour_m2_sdp); const sdpProg = nombre(p.sdp_m2);
+      const libres = n - sociaux;
+      const parSdp = m2Place !== null && m2Place > 0 && sdpProg !== null && sdpProg > 0 && n > 0 ? Math.ceil(sdpProg * libres / n / m2Place - 1e-9) : null;
+      const parMin = Math.ceil(libres * ppl - 1e-9);
+      if (parSdp !== null && parSdp > parMin) {
+        places = parSdp + Math.ceil(sociaux * pls - 1e-9) + vis;
+        detail = `${fr(libres)} logement(s) libre(s) : ${fr(Math.round(sdpProg! * libres / n))} m² de SDP ÷ ${fr(m2Place!)} = ${fr(parSdp)} (plus que ${fr(ppl, 1)} par logement) + ${fr(sociaux)} social(aux) × ${fr(pls, 1)}${nVis ? ` + ${fr(vis)} visiteur(s) (1 pour ${fr(nVis)}${seuilVis !== null ? ` au-delà de ${fr(seuilVis)} logements` : ''})` : ''} = ${fr(places)} places`;
+      } else {
+        places = Math.ceil((n - sociaux) * ppl + sociaux * pls - 1e-9) + vis;
+        detail = `${fr(n - sociaux)} logement(s) libre(s) × ${fr(ppl, 1)} + ${fr(sociaux)} social(aux) × ${fr(pls, 1)}${nVis ? (sousSeuilVis ? ` + 0 visiteur (${fr(n)} logements, pas plus de ${fr(seuilVis!)})` : ` + ${fr(vis)} visiteur(s) (1 pour ${fr(nVis)}${seuilVis !== null ? ` au-delà de ${fr(seuilVis)} logements` : ''})`) : ''} = ${fr(places)} places`;
+      }
     }
     const vide = n === null && gab === null;
     return { nom, nb_logements: n, gabarit_demande: gab, logements_sociaux_exiges: exiges, logements_sociaux_prevus: prevus, stationnement_places: places, stationnement_detail: detail,

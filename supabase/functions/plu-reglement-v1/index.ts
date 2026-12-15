@@ -56,6 +56,7 @@ import {
 // dont la source approche la limite de 5 Mo du déploiement Supabase.
 import { construireSynthese, type EntreeSynthese } from '../_shared/urbanisme/synthese.ts';
 import { blocContraintes } from '../_shared/urbanisme/bloc.ts';
+import { stationnementLlsActif } from '../_shared/urbanisme/regles.ts';
 // URBA-2 : compléments (versions et procédures publiées, pièces, voirie BD TOPO, parcelles voisines, rapport Géorisques).
 import { collecterComplements } from '../_shared/urbanisme/complements.ts';
 import { urbaRupturesActif } from '../_shared/urbanisme/ruptures.ts';
@@ -345,7 +346,7 @@ async function actionSynthese(body: Record<string, unknown>): Promise<Record<str
     if (complements) entree = { ...e, complements };
   }
   // PARCOURS-INTEGRATION-2 : interrupteur COPILOT_URBA_CHIFFRES (ÉTEINT par défaut) lu ICI, jamais dans le corps reçu.
-  const { urbaChiffres: _ignore, urbaRuptures: _ignore2, urbaRnu: _ignoreRnu, urbaLectureElargie: _ignoreElargie, urbaMixite: _ignoreMixite, urbaMixiteEntrePages: _ignoreEntrePages, ...sansInterrupteur } = entree;
+  const { urbaChiffres: _ignore, urbaRuptures: _ignore2, urbaRnu: _ignoreRnu, urbaLectureElargie: _ignoreElargie, urbaMixite: _ignoreMixite, urbaMixiteEntrePages: _ignoreEntrePages, urbaStationnementLls: _ignoreStationnementLls, ...sansInterrupteur } = entree;
   entree = lireEnv('COPILOT_URBA_CHIFFRES') === 'actif' ? { ...sansInterrupteur, urbaChiffres: true } : sansInterrupteur;
   // URBA-RUPTURES-1 : interrupteur COPILOT_URBA_RUPTURES (ÉTEINT par défaut) lu ICI, jamais dans le corps reçu.
   if (urbaRupturesActif((k) => Deno.env.get(k))) entree = { ...entree, urbaRuptures: true };
@@ -357,6 +358,8 @@ async function actionSynthese(body: Record<string, unknown>): Promise<Record<str
   if (lireEnv('COPILOT_URBA_MIXITE') === 'actif') entree = { ...entree, urbaMixite: true };
   // LIVRABLES-UX-1 : phrase de mixité coupée par un saut de page (Ascain UC 2, p. 23-24) recollée — ÉTEINTE par défaut.
   if (lireEnv('COPILOT_MIXITE_ENTRE_PAGES') === 'actif') entree = { ...entree, urbaMixiteEntrePages: true };
+  // MENAGE-2 : compléments de la règle de stationnement (logements sociaux, visiteurs, m² de SDP) — ÉTEINT par défaut.
+  if (stationnementLlsActif(lireEnv)) entree = { ...entree, urbaStationnementLls: true };
   const synthese = construireSynthese(entree);
   return { statut: 'pret', synthese, bloc: blocContraintes(synthese) };
 }

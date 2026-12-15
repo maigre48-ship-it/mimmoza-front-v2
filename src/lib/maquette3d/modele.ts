@@ -380,8 +380,13 @@ export function lireMaquette(brut: unknown): LectureMaquette {
       ...(dalles.length ? { dalles } : {}),
       ...(gaines.length ? { gaines } : {}),
       ...(Array.isArray(brut["avertissements"]) && brut["avertissements"].some(estTexte)
-        ? { avertissementsSource: brut["avertissements"].filter(estTexte).slice(0, 20).map((t) => t.slice(0, 300)) } : {}),
-      ...(estObjet(brut["repere"]) && estTexte(brut["repere"]["nord"]) ? { nordSource: brut["repere"]["nord"].slice(0, 200) } : {}),
+        ? { avertissementsSource: brut["avertissements"].filter(estTexte).slice(0, 20).map((t) => t.slice(0, 300)) }
+        // MENAGE-2 : maquette de l'application relue (appareil, compte) : ses champs portent leur nom en mémoire. Avant, la
+        // mention « Proposition indicative Mimmoza — ni plan d'architecte… » était perdue à chaque réouverture.
+        : Array.isArray(brut["avertissementsSource"]) && brut["avertissementsSource"].some(estTexte)
+          ? { avertissementsSource: brut["avertissementsSource"].filter(estTexte).slice(0, 20).map((t) => t.slice(0, 300)) } : {}),
+      ...(estObjet(brut["repere"]) && estTexte(brut["repere"]["nord"]) ? { nordSource: brut["repere"]["nord"].slice(0, 200) }
+        : estTexte(brut["nordSource"]) ? { nordSource: brut["nordSource"].slice(0, 200) } : {}),
       ...(Object.keys(lireFinitions(brut["finitions"])).length ? { finitions: lireFinitions(brut["finitions"]) } : {}),
       ...(estObjet(brut["exterieur"]) ? { exterieur: brut["exterieur"] } : {}),
       // Parcelle du projet, en mètres dans le repère de la maquette (facultatif) : « parcelle_m » ou « parcelle.polygone_m ».

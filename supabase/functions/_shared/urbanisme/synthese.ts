@@ -138,6 +138,9 @@ export interface EntreeSynthese {
   /** LIVRABLES-UX-1 — interrupteur COPILOT_MIXITE_ENTRE_PAGES (lu par plu-reglement-v1, ÉTEINT par défaut) : phrase de mixité
    *  coupée par un saut de page recollée (regles.ts, `mixiteEntrePages`). Sans effet sans `urbaMixite`. Absent : inchangé. */
   urbaMixiteEntrePages?: boolean;
+  /** MENAGE-2 — interrupteur COPILOT_STATIONNEMENT_LLS (lu par plu-reglement-v1, ÉTEINT par défaut) : la règle de stationnement
+   *  porte ses compléments lus (logements sociaux, visiteurs, une place pour N m² de SDP). Absent : inchangé. */
+  urbaStationnementLls?: boolean;
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -170,7 +173,7 @@ export function construireSynthese(e: EntreeSynthese): SyntheseUrbanisme {
     const indices = Array.isArray(r!.decoupage_zone) ? (r!.decoupage_zone as Array<Record<string, unknown>>).map((x) => ({
       famille: String(x.famille) as 'voies' | 'limites' | 'emprise' | 'hauteur', indice: String(x.indice), pages: Array.isArray(x.pages) ? (x.pages as unknown[]).map(Number) : [],
     })) : null;
-    const ex = extraireRegles({ pages: pagesDepuisTexte(r!.texte as string), zone: zoneCode, indices, document: { libelle: `${document.libelle_type}${document.territoire ? ` — ${document.territoire}` : ''}${document.date_approbation ? `, approuvé le ${document.date_approbation.split('-').reverse().join('/')}` : ''}${document.fichier_reglement ? ` (${document.fichier_reglement})` : ''}`, url: document.url_reglement }, ...(e.urbaChiffres === true ? { lectureSymboles: true } : {}), ...(e.urbaLectureElargie === true ? { lectureElargie: true } : {}), ...(e.urbaMixite === true ? { lectureMixite: true } : {}), ...(e.urbaMixite === true && e.urbaMixiteEntrePages === true ? { mixiteEntrePages: true } : {}) });
+    const ex = extraireRegles({ pages: pagesDepuisTexte(r!.texte as string), zone: zoneCode, indices, document: { libelle: `${document.libelle_type}${document.territoire ? ` — ${document.territoire}` : ''}${document.date_approbation ? `, approuvé le ${document.date_approbation.split('-').reverse().join('/')}` : ''}${document.fichier_reglement ? ` (${document.fichier_reglement})` : ''}`, url: document.url_reglement }, ...(e.urbaChiffres === true ? { lectureSymboles: true } : {}), ...(e.urbaLectureElargie === true ? { lectureElargie: true } : {}), ...(e.urbaMixite === true ? { lectureMixite: true } : {}), ...(e.urbaMixite === true && e.urbaMixiteEntrePages === true ? { mixiteEntrePages: true } : {}), ...(e.urbaStationnementLls === true ? { lectureStationnementLls: true } : {}) });
     regles = ex.regles; mixite = ex.mixite ?? null; pagesLues = ex.pages_lues; nonResolues.push(...ex.non_resolues);
     // URBA-2 : bandes de constructibilité et hauteur relative à la voie (mêmes pages, même document).
     gabarit = extraireGabarit({ pages: pagesDepuisTexte(r!.texte as string), document: { libelle: document.libelle_type, url: document.url_reglement }, pagesThematiques: (indices ?? []).flatMap((x) => x.pages) });

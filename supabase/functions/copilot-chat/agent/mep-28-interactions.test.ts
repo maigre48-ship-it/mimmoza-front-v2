@@ -64,6 +64,20 @@ const syn = (data: unknown): SortieDuTour => ({ name: 'synthese_urbanisme', outp
 // ---------------------------------------------------------------------------------------------------------------------
 // 1. Tous les interrupteurs éteints = sorties de mep-27-essai
 // ---------------------------------------------------------------------------------------------------------------------
+// MENAGE-2 : horloge figée le temps d'un appel (`new Date()` sans argument et `Date.now()`), restaurée ensuite.
+const HORLOGE_EMPREINTES = Date.UTC(2026, 11, 14, 10, 0, 0);
+async function avecHorlogeFigee<T>(instant: number, f: () => Promise<T>): Promise<T> {
+  const DateOrigine = globalThis.Date;
+  class DateFigee extends DateOrigine {
+    constructor(...a: unknown[]) {
+      if (a.length) super(...(a as [string | number])); else super(instant);
+    }
+    static now(): number { return instant; }
+  }
+  globalThis.Date = DateFigee as unknown as DateConstructor;
+  try { return await f(); } finally { globalThis.Date = DateOrigine; }
+}
+
 Deno.test('MEP 28 · tous les interrupteurs ÉTEINTS : aucun ne s’allume, et les sorties sont celles de mep-27-essai (18 empreintes)', async () => {
   const eteints = Object.fromEntries(INTERRUPTEURS_MEP28.map((k) => [k, undefined]));
   await avecEnv(eteints, async () => {
@@ -84,7 +98,10 @@ Deno.test('MEP 28 · tous les interrupteurs ÉTEINTS : aucun ne s’allume, et l
     na.deepEqual(prixAncienPourBilan(false, etude, 4911), { prix: 4911 });
     na.deepEqual(prixAncienPourSynthese(false, undefined, 4911, etude), { prix: 4911 });
     const reference = JSON.parse(readFileSync(new URL('./__fixtures__/mep-28-interactions/eteint-mep27.json', import.meta.url), 'utf8')).empreintes;
-    const actuelles = empreintes(await sortiesEteintes());
+    // MENAGE-2 (15/12/2026) : horloge figée pendant le calcul des sorties. market-study-promoteur-v1 borne ses
+    // ventes « récentes » avec new Date() (- 1 an) : l'empreinte market_study_promoteur_ascain changeait avec la date
+    // du jour (rouge depuis le 15/12). Référence calculée le 14/12/2026 → horloge au 14/12/2026 10:00 UTC.
+    const actuelles = empreintes(await avecHorlogeFigee(HORLOGE_EMPREINTES, () => sortiesEteintes()));
     na.deepEqual(Object.keys(actuelles), Object.keys(reference));
     for (const k of Object.keys(reference)) na.deepEqual(actuelles[k], reference[k], `${k} : sortie différente de mep-27-essai`);
   });
