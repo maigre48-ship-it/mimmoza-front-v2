@@ -12,7 +12,7 @@ import { ContexteRendu, MaquettesDuMessage, type ValeurRendu } from './contexte'
 import { resoudreMediaSupabase } from './medias';
 import { lireBilanRetenuSupabase } from './bilanRetenuClient';
 import { RenduBloc } from './RegistreBlocs';
-import { ATTRIBUT_SECTION, carteMaquetteEnLigne, estBlocMaquetteMission, titreDeBloc } from './sectionsMission';
+import { ATTRIBUT_SECTION, carteMaquetteEnLigne, estBlocMaquetteMission, titreDeBloc, titresSections } from './sectionsMission';
 import { CarteMaquette3D as BoutonMaquette3D } from '../studio3d/CarteMaquette3D';
 import type { CarteMaquette3D } from '../studio3d/carteMaquette3D';
 import './rendu.css';
@@ -30,8 +30,9 @@ export interface RenduRicheProps {
   readonly maquettes?: readonly CarteMaquette3D[];
 }
 
-function MessageRendu({ m, envoyer, preRemplir, resoudreMedia, lireBilanRetenu, maquettes, enLigne }: { m: MessageBlocsValide; envoyer?: (t: string) => void; preRemplir?: (t: string) => void; resoudreMedia: ValeurRendu['resoudreMedia']; lireBilanRetenu?: ValeurRendu['lireBilanRetenu']; maquettes?: readonly CarteMaquette3D[]; enLigne: CarteMaquette3D | null }) {
-  const valeur = useMemo<ValeurRendu>(() => ({ projetId: m.projetId, versionProjet: m.versionProjet, envoyer, ...(preRemplir ? { preRemplir } : {}), resoudreMedia, ...(lireBilanRetenu ? { lireBilanRetenu } : {}), ...(maquettes?.length ? { maquettes } : {}) }), [m.projetId, m.versionProjet, envoyer, preRemplir, resoudreMedia, lireBilanRetenu, maquettes]);
+function MessageRendu({ m, envoyer, preRemplir, resoudreMedia, lireBilanRetenu, maquettes, enLigne, sections }: { m: MessageBlocsValide; envoyer?: (t: string) => void; preRemplir?: (t: string) => void; resoudreMedia: ValeurRendu['resoudreMedia']; lireBilanRetenu?: ValeurRendu['lireBilanRetenu']; maquettes?: readonly CarteMaquette3D[]; enLigne: CarteMaquette3D | null; sections?: readonly string[] }) {
+  // LIVRABLES-UX-2 : `sections` = titres des sections de la réponse entière (cartes de livrables et étapes s'y rapportent).
+  const valeur = useMemo<ValeurRendu>(() => ({ projetId: m.projetId, versionProjet: m.versionProjet, envoyer, ...(preRemplir ? { preRemplir } : {}), resoudreMedia, ...(lireBilanRetenu ? { lireBilanRetenu } : {}), ...(maquettes?.length ? { maquettes } : {}), ...(sections?.length ? { sections } : {}) }), [m.projetId, m.versionProjet, envoyer, preRemplir, resoudreMedia, lireBilanRetenu, maquettes, sections]);
   // LIVRABLES-UX-1 : le bouton de la maquette proposée suit le PREMIER bloc « Maquette 3D et volumétrie ».
   const iMaquette = enLigne ? m.blocs.findIndex(estBlocMaquetteMission) : -1;
   return (
@@ -57,9 +58,10 @@ export function RenduRiche({ rendus, envoyer, preRemplir, resoudreMedia = resoud
   // LIVRABLES-UX-1 : cartes du message (prop, sinon contexte posé par CopilotMessage).
   const duMessage = useContext(MaquettesDuMessage);
   const maquettes = maquettesProp ?? (duMessage.length ? duMessage : undefined);
+  const sections = useMemo(() => titresSections(rendus), [rendus]);
   if (!rendus.length) return null;
   const enLigne = carteMaquetteEnLigne(rendus, maquettes);
   // Un seul bouton en ligne : sous le premier message de blocs qui porte le bloc de M07.
   const iEnLigne = enLigne ? rendus.findIndex((m) => m.blocs.some(estBlocMaquetteMission)) : -1;
-  return <div className="mzr">{rendus.map((m, i) => <MessageRendu key={i} m={m} envoyer={envoyer} preRemplir={preRemplir} resoudreMedia={resoudreMedia} lireBilanRetenu={lireBilanRetenu} maquettes={maquettes} enLigne={i === iEnLigne ? enLigne : null} />)}</div>;
+  return <div className="mzr">{rendus.map((m, i) => <MessageRendu key={i} m={m} envoyer={envoyer} preRemplir={preRemplir} resoudreMedia={resoudreMedia} lireBilanRetenu={lireBilanRetenu} maquettes={maquettes} enLigne={i === iEnLigne ? enLigne : null} sections={sections} />)}</div>;
 }

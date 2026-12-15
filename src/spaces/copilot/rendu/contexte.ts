@@ -26,6 +26,11 @@ export interface ValeurRendu {
    * CopilotMessage). La carte de livrable « Maquette 3D et volumétrie » et le bloc de M07 s'en servent. Absent : rien.
    */
   readonly maquettes?: readonly CarteMaquette3D[];
+  /**
+   * LIVRABLES-UX-2 : titres des sections (repères `data-mzr-section`) de la réponse entière, posés par RenduRiche. Une carte
+   * de livrable ou une étape dont le titre y figure propose « Voir dans la réponse » / « Voir le résultat ». Absent : rien.
+   */
+  readonly sections?: readonly string[];
 }
 
 export const ContexteRendu = createContext<ValeurRendu>({ resoudreMedia: async () => null });

@@ -17,12 +17,36 @@ export const ATTRIBUT_SECTION = 'data-mzr-section';
 /** Classe ajoutée un instant à la section atteinte (repère visuel). */
 export const CLASSE_SECTION_ATTEINTE = 'mzr-section--atteinte';
 
-const RE_MODULE_MISSION = /^mc-[0-9a-z-]+-(M\d{2}[ab]?)$/i;
+// LIVRABLES-UX-2 : l'identifiant de mission des blocs (`o.missionId` de _shared/mission-carte/recapitulatif.ts) vaut
+// « mc-<uuid> » en production (relu en SELECT le 15/12 : mc-115bed65-…, mc-0bd8790c-…, mc-51775e2b-…), mais rien au
+// contrat ne l'impose : un UUID nu (agent_missions.id) est accepté aussi, pour que les boutons ne dépendent plus d'un préfixe.
+const RE_MODULE_MISSION = /^(?:mc-[0-9a-z-]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})-(M\d{2}[ab]?)$/i;
 
-/** Code du module d'un livrable / d'une étape de mission à la carte (`mc-<uuid>-M07` → « M07 »), sinon null. */
+/** Code du module d'un livrable / d'une étape de mission à la carte (`mc-<uuid>-M07` ou `<uuid>-M07` → « M07 »), sinon null. */
 export function codeModuleMission(id: string): string | null {
   const m = RE_MODULE_MISSION.exec(id);
   return m ? m[1].toUpperCase() : null;
+}
+
+/**
+ * LIVRABLES-UX-2 — le livrable / l'étape a-t-il un résultat à montrer DANS la réponse ? Oui si son identifiant est celui
+ * d'un module de mission, OU si une section de la même réponse porte son titre (repères lus au rendu : le geste ne
+ * dépend plus de la forme de l'identifiant). `sections` absent : identifiant seul (comportement de LIVRABLES-UX-1).
+ */
+export function resultatDansLaReponse(id: string, titre: string, sections?: readonly string[]): boolean {
+  if (codeModuleMission(id) !== null) return true;
+  return !!sections?.length && indexSection(sections, titre) >= 0;
+}
+
+/** Module M07 (« Maquette 3D et volumétrie »), par l'identifiant ou par le titre. */
+export function estModuleMaquette(id: string, titre: string): boolean {
+  const code = codeModuleMission(id);
+  return code ? code === 'M07' : cleLivrable(titre) === cleLivrable('Maquette 3D et volumétrie');
+}
+
+/** Titres des sections (repères) de tous les messages de blocs d'une réponse, dans l'ordre. */
+export function titresSections(rendus: readonly { readonly blocs: readonly unknown[] }[]): string[] {
+  return rendus.flatMap((m) => m.blocs.map(titreDeBloc)).filter(Boolean);
 }
 
 /** Normalisation de comparaison : minuscules, sans accents ni ponctuation, espaces simples. */

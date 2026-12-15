@@ -1,0 +1,168 @@
+{
+ "_source": "SELECT du 15/12/2026 (LIVRABLES-UX-2) : agent_missions a4f9f4c4-4803-48b7-b98e-81cf2c4b03ee (conversation b7e84827-…, message assistant c097c73a-…), copilot_tool_calls 1dcd4dab-8105-42b5-b64d-d1e47055805f (mission_carte, operation valider). Blocs progression_taches et grille_livrables VERBATIM ; les 13 autres blocs réduits à leur intertitre réel (les blocs contraintes_reglementaires / etude_marche / synthese_financiere remplacés par un bloc texte portant leur titre réel).",
+ "agent_mission_id": "a4f9f4c4-4803-48b7-b98e-81cf2c4b03ee",
+ "message_id": "c097c73a-8f28-49b4-abcd-bccff8f5f5fc",
+ "tool_call_id": "1dcd4dab-8105-42b5-b64d-d1e47055805f",
+ "mission_id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e",
+ "mimmoza_blocs": {
+  "version": 1,
+  "blocs": [
+   {
+    "type": "progression_taches",
+    "titre": "Avancement de la mission",
+    "etapes": [
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M01",
+      "detail": "Livrable livré et vérifié.",
+      "statut": "termine",
+      "libelle": "Identification foncière et cadastre"
+     },
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M03",
+      "detail": "Livrable livré et vérifié.",
+      "statut": "termine",
+      "libelle": "Urbanisme et PLU"
+     },
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M04",
+      "detail": "Livrable livré et vérifié.",
+      "statut": "termine",
+      "libelle": "Risques"
+     },
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M05",
+      "detail": "Livrable livré et vérifié.",
+      "statut": "termine",
+      "libelle": "Étude de marché"
+     },
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M06",
+      "detail": "Livrable livré et vérifié.",
+      "statut": "termine",
+      "libelle": "Programme et faisabilité"
+     },
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M07",
+      "detail": "Livrable livré et vérifié.",
+      "statut": "termine",
+      "libelle": "Maquette 3D et volumétrie"
+     },
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M13",
+      "detail": "Livrable livré et vérifié.",
+      "statut": "termine",
+      "libelle": "Bilan promoteur"
+     }
+    ],
+    "origine": "gestionnaire_taches"
+   },
+   {
+    "type": "texte",
+    "markdown": "### Identification foncière — 2 parcelles\n| Parcelle | Commune | Contenance cadastrale |"
+   },
+   {
+    "type": "texte",
+    "markdown": "### Urbanisme — 64065000AI0002, ASCAIN\n(bloc contraintes_reglementaires réel : titre repris)"
+   },
+   {
+    "type": "texte",
+    "markdown": "### Unité foncière — 2 parcelles, une seule zone (UC)\n| Parcelle | Zone lue au centre de la parcelle |"
+   },
+   {
+    "type": "texte",
+    "markdown": "### Fiche de relecture — synthèse d’urbanisme 64065000AI0002, ASCAIN\n*Fiche de relecture établie au*"
+   },
+   {
+    "type": "texte",
+    "markdown": "_Document indicatif, à valider par un professionnel._ Le statut de la synthèse vaut au mieux « indicatif »."
+   },
+   {
+    "type": "texte",
+    "markdown": "### Risques (Géorisques) — 2 parcelles\nUne lecture Géorisques par parcelle (2 lues sur 2)."
+   },
+   {
+    "type": "texte",
+    "markdown": "### Étude de marché\n(bloc etude_marche réel : titre repris)"
+   },
+   {
+    "type": "texte",
+    "markdown": "### Contrôle du gabarit — programme M06\n(bloc contraintes_reglementaires réel : titre repris)"
+   },
+   {
+    "type": "texte",
+    "markdown": "### Programme et faisabilité — plafond théorique\nCalcul automatique de Mimmoza à partir de l’enveloppe"
+   },
+   {
+    "type": "texte",
+    "markdown": "### Maquette 3D et volumétrie — proposition Mimmoza\nMimmoza dessine une maquette INDICATIVE sur les parcelles"
+   },
+   {
+    "type": "texte",
+    "markdown": "### Bilan promoteur au prix d’acquisition saisi, comparé à la charge foncière admissible\n(bloc synthese_financiere réel : titre repris)"
+   },
+   {
+    "type": "texte",
+    "markdown": "### Prix d’acquisition comparé à la charge foncière admissible\n| | Montant HT | Source |"
+   },
+   {
+    "type": "grille_livrables",
+    "titre": "Livrables",
+    "livrables": [
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M01",
+      "type": "document",
+      "titre": "Identification foncière et cadastre",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M03",
+      "type": "document",
+      "titre": "Urbanisme et PLU",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M04",
+      "type": "document",
+      "titre": "Risques",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M05",
+      "type": "etude_marche",
+      "titre": "Étude de marché",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M06",
+      "type": "faisabilite",
+      "titre": "Programme et faisabilité",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M07",
+      "type": "document",
+      "titre": "Maquette 3D et volumétrie",
+      "statut": "pret",
+      "versionSource": null
+     },
+     {
+      "id": "mc-115bed65-e614-4dc1-a75a-eb6a437cb00e-M13",
+      "type": "bilan",
+      "titre": "Bilan promoteur",
+      "statut": "pret",
+      "versionSource": null
+     }
+    ]
+   },
+   {
+    "type": "texte",
+    "markdown": "### Récapitulatif de la mission\nDevis : 1680 jetons (168 € HT) réservés. Débité : 1680 jetons (168 € HT)."
+   }
+  ]
+ }
+}

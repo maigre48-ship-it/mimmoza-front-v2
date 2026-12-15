@@ -259,4 +259,5 @@
 .mzr-section:focus { outline: none; }
 .mzr-section.mzr-section--atteinte { outline-color: color-mix(in srgb, var(--mzr-accent) 55%, transparent); }
 .mzr-livrable__aller { font-size: 13px; font-weight: 500; color: var(--mzr-accent); }
+.mzr-etape__liens { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; } /* LIVRABLES-UX-2 : « Voir le résultat » + « Ouvrir la maquette 3D » */
 @media (prefers-reduced-motion: reduce) { .mzr-section { transition: none; } }

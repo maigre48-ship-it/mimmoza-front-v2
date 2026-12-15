@@ -9,7 +9,8 @@
 
 /** Préfixe des documents du navigateur (= PREFIXE_DOCUMENT_NAVIGATEUR_MISSION de _shared/mission-carte/recapitulatif.ts). */
 export const PREFIXE_DOCUMENT_NAVIGATEUR = 'document-navigateur:';
-const RE_MODULE_MISSION = /^mc-[0-9a-z-]+-M\d{2}[ab]?$/i;
+// LIVRABLES-UX-2 : même forme que sectionsMission.ts (préfixe « mc- » OU UUID nu de agent_missions).
+const RE_MODULE_MISSION = /^(?:mc-[0-9a-z-]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})-M\d{2}[ab]?$/i;
 
 /** Livrable d'une mission à la carte (résultat déjà affiché, ou document généré dans le navigateur). */
 export function estLivrableMission(id: string): boolean {
