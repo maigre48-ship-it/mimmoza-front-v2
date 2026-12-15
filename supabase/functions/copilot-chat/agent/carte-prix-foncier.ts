@@ -63,9 +63,9 @@ export function prixFoncierPrerempli(input: Record<string, unknown>, messageUtil
   return outil !== undefined ? { valeurEur: outil, origine: 'outil' } : { valeurEur: null, origine: null };
 }
 
-/** Pose le champ sur le configurateur (bloc rendu avec `prixFoncier`). */
+/** Pose le champ sur le configurateur (bloc rendu avec `foncier`). */
 export function avecPrixFoncier(bloc: BlocConfigurateurMission, p: PrixFoncierDevis): BlocConfigurateurMission {
-  return { ...bloc, prixFoncier: p };
+  return { ...bloc, foncier: p };
 }
 
 /** Note ajoutée au message de l'outil (proposer / devis) : ce que le configurateur porte, à dire tel quel. */

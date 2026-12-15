@@ -484,7 +484,7 @@ export interface BlocConfigurateurMission extends BlocBase {
    * cité dans la conversation (`valeurEur`, null : champ vide). Il part avec la validation (`prix_acquisition_eur`) ; le
    * bilan M13 le prend comme foncier et le compare à la charge foncière admissible. Absent : configurateur d'avant.
    */
-  readonly prixFoncier?: PrixFoncierDevis;
+  readonly foncier?: PrixFoncierDevis;
 }
 
 /** CARTE-FONCIER-1 — prix d'acquisition du foncier proposé au devis (prérempli) et son origine. */
@@ -1200,7 +1200,7 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
       return { type, ...b, actions: b.actions };
     }
     case 'configurateur_mission': {
-      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut', 'scenariosFilm', 'scenarioFilmDefaut', 'versionsAtelier', 'versionAtelierDefaut', 'vuesImages', 'vuesImagesDefaut', 'choixUnite', 'prixFoncier']);
+      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut', 'scenariosFilm', 'scenarioFilmDefaut', 'versionsAtelier', 'versionAtelierDefaut', 'vuesImages', 'vuesImagesDefaut', 'choixUnite', 'foncier']);
       const code = (v: unknown, c: string): string => {
         const s = texte(v, c, 8);
         if (!RE_CODE_MODULE.test(s)) throw new Refus(c, 'code de module mal formé');
@@ -1296,8 +1296,8 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
           };
         })() } : {}),
         // CARTE-FONCIER-1 : champ du prix d'acquisition du foncier (absent : bloc identique à avant).
-        ...(o.prixFoncier !== undefined ? { prixFoncier: (() => {
-          const c = `${chemin}.prixFoncier`; const m = objet(o.prixFoncier, c); cles(m, c, ['valeurEur', 'origine']);
+        ...(o.foncier !== undefined ? { foncier: (() => {
+          const c = `${chemin}.foncier`; const m = objet(o.foncier, c); cles(m, c, ['valeurEur', 'origine']);
           const valeurEur = nombreOuNull(m.valeurEur, `${c}.valeurEur`, 1000, 1_000_000_000, true);
           const origine = m.origine === null || m.origine === undefined ? null : parmi(m.origine, `${c}.origine`, ['message', 'outil', 'validation'] as const);
           if ((valeurEur === null) !== (origine === null)) throw new Refus(c, 'origine et valeur vont ensemble');

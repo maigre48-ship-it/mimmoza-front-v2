@@ -29,9 +29,9 @@
 // mission » : « traiter séparément » (une demande de devis pré-remplie par groupe, ce devis-ci n'est pas validé) ou
 // « continuer sur la parcelle de référence » (case à cocher reprenant la réserve « à valider par un professionnel »).
 // Le message de validation, le devis et la facturation ne changent pas. Bloc sans `choixUnite` : affichage d'avant.
-// CARTE-FONCIER-1 : quand le bloc porte `prixFoncier` (serveur, interrupteur COPILOT_CARTE_PRIX_FONCIER), la confirmation
+// CARTE-FONCIER-1 : quand le bloc porte `foncier` (serveur, interrupteur COPILOT_CARTE_PRIX_FONCIER), la confirmation
 // montre, à côté du prix de vente, le champ « Prix d'acquisition du foncier (€ HT, facultatif) » PRÉREMPLI avec le prix cité
-// dans la conversation ; il part avec la validation (bilan M13 coché). Bloc sans `prixFoncier` : affichage d'avant.
+// dans la conversation ; il part avec la validation (bilan M13 coché). Bloc sans `foncier` : affichage d'avant.
 // =============================================================================
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BlocConfigurateurMission, PrixFoncierDevis } from '@shared/conversation/blocs';
@@ -104,9 +104,9 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   const [prixSaisi, setPrixSaisi] = useState('');
   const prixVenteHtM2 = prixSaisiNet(prixSaisi);
   const prixInvalide = prixSaisi.trim() !== '' && prixVenteHtM2 === undefined;
-  // CARTE-FONCIER-1 : prix d'acquisition du foncier (bloc sans `prixFoncier` : rien, validation d'avant).
-  const champFoncier = bloc.prixFoncier;
-  const [foncierSaisi, setFoncierSaisi] = useState(() => valeurInitialePrixFoncier(bloc.prixFoncier));
+  // CARTE-FONCIER-1 : prix d'acquisition du foncier (bloc sans `foncier` : rien, validation d'avant).
+  const champFoncier = bloc.foncier;
+  const [foncierSaisi, setFoncierSaisi] = useState(() => valeurInitialePrixFoncier(bloc.foncier));
   const prixAcquisitionEur = champFoncier ? prixFoncierNet(foncierSaisi) : undefined;
   const foncierInvalide = !!champFoncier && selection.includes('M13') && foncierSaisi.trim() !== '' && prixAcquisitionEur === undefined;
   const confirmationRef = useRef<HTMLHeadingElement>(null);

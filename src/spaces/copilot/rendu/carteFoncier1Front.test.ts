@@ -1,8 +1,8 @@
 // src/spaces/copilot/rendu/carteFoncier1Front.test.ts
 // CARTE-FONCIER-1 — champ « Prix d'acquisition du foncier (€ HT, facultatif) » de la confirmation du configurateur,
-// PRÉREMPLI avec le prix cité dans la conversation (bloc `prixFoncier` envoyé par le serveur, interrupteur
+// PRÉREMPLI avec le prix cité dans la conversation (bloc `foncier` envoyé par le serveur, interrupteur
 // COPILOT_CARTE_PRIX_FONCIER). Rendu serveur React, sans réseau ni navigateur. La confirmation n'apparaissant qu'après un
-// clic, le champ est rendu seul (composant exporté) ; le rendu du configurateur SANS `prixFoncier` reste celui d'avant.
+// clic, le champ est rendu seul (composant exporté) ; le rendu du configurateur SANS `foncier` reste celui d'avant.
 // Lancement : node --import ./scripts/crochets-tests.mjs --test src/spaces/copilot/rendu/carteFoncier1Front.test.ts
 import { test } from 'node:test';
 import * as na from 'node:assert/strict';
@@ -27,13 +27,13 @@ const rendre = (b: unknown) => renderToStaticMarkup(createElement(ContexteRendu.
   { value: { envoyer: () => undefined, resoudreMedia: async () => null } }, createElement(ConfigurateurMission as never, { bloc: b } as never)));
 const base = blocConfigurateur({ missionId: 'mc-cf1-front', titre: 'Votre dossier pour Ascain, parcelles AI0001 et AI0002', adresse: 'Ascain, parcelles AI0001 et AI0002', selection: selectionDuPack('faisabilite') });
 
-test('bloc avec `prixFoncier` : accepté par le validateur des blocs ; valeurs mal formées refusées', () => {
+test('bloc avec `foncier` : accepté par le validateur des blocs ; valeurs mal formées refusées', () => {
   for (const pf of [{ valeurEur: 100000, origine: 'message' }, { valeurEur: null, origine: null }, { valeurEur: 250000, origine: 'validation' }]) {
-    const r = validerMessageBlocs({ version: 1, blocs: [{ ...base, prixFoncier: pf }] });
+    const r = validerMessageBlocs({ version: 1, blocs: [{ ...base, foncier: pf }] });
     na.ok(r.ok && !r.erreurs.length, JSON.stringify(r.erreurs));
   }
   for (const pf of [{ valeurEur: 12, origine: 'message' }, { valeurEur: 100000, origine: null }, { valeurEur: 100000, origine: 'devine' }, { valeurEur: 100000, origine: 'message', x: 1 }]) {
-    const r = validerMessageBlocs({ version: 1, blocs: [{ ...base, prixFoncier: pf }] });
+    const r = validerMessageBlocs({ version: 1, blocs: [{ ...base, foncier: pf }] });
     na.ok(r.erreurs.length > 0, JSON.stringify(pf));
   }
 });
@@ -63,7 +63,7 @@ test('validation : le prix (prérempli puis confirmé) part avec la validation e
   na.equal(lireValidation(sans)!.prixAcquisitionEur, undefined);
 });
 
-test('configurateur : rendu identique avec ou sans `prixFoncier` tant que la confirmation n’est pas ouverte', () => {
-  na.equal(rendre({ ...base, prixFoncier: { valeurEur: 100000, origine: 'message' } }), rendre(base));
+test('configurateur : rendu identique avec ou sans `foncier` tant que la confirmation n’est pas ouverte', () => {
+  na.equal(rendre({ ...base, foncier: { valeurEur: 100000, origine: 'message' } }), rendre(base));
   na.doesNotMatch(texte(rendre(base)), /Prix d’acquisition du foncier/);
 });

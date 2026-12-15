@@ -157,7 +157,7 @@ test('REJEU ÉTEINT : message exact → configurateur d’avant (aucun champ, au
     assert.equal(s1.status, 'ok', s1.message);
     assert.equal(JSON.stringify(s1), JSON.stringify(s2), 'éteint : le message et le paramètre ne sont pas lus');
     const conf = blocsDe(s1).find((x) => x.type === 'configurateur_mission') as BlocConfigurateurMission;
-    assert.equal('prixFoncier' in conf, false);
+    assert.equal('foncier' in conf, false);
     assert.doesNotMatch(s1.message ?? '', /foncier/i);
     // Validation sans prix : message de validation d'avant, à l'identique (aucune clé, aucune phrase).
     const d = devisDeSelection(conf.selection, { maintenant: T0 });
@@ -172,12 +172,12 @@ test('REJEU ALLUMÉ : message exact → champ prérempli à 100 000 € HT, tran
     const p = await executerOutilMissionCarte({ operation: 'proposer', adresse: TERRAIN }, { message_utilisateur: MESSAGE }, d);
     assert.equal(p.status, 'ok', p.message);
     const conf = blocsDe(p).find((x) => x.type === 'configurateur_mission') as BlocConfigurateurMission;
-    assert.deepEqual(conf.prixFoncier, { valeurEur: 100000, origine: 'message' });
+    assert.deepEqual(conf.foncier, { valeurEur: 100000, origine: 'message' });
     assert.match(p.message!, /Prix d’acquisition du foncier : 100 000 € HT, PRÉREMPLI dans le configurateur/);
     assert.match(p.message!, /jamais « à saisir à la validation »/);
     assert.equal(db.missions.length, 0, 'rien de réservé avant la validation');
     // Site : la confirmation montre « 100 000 » ; l'utilisateur confirme sans y toucher.
-    const champ = eurosGroupes(conf.prixFoncier!.valeurEur!);
+    const champ = eurosGroupes(conf.foncier!.valeurEur!);
     assert.equal(champ, '100 000');
     const dv = devisDeSelection(conf.selection, { maintenant: T0 });
     const msg = messageValidation({

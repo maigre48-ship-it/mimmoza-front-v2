@@ -338,7 +338,7 @@ export interface ValidationMission {
   readonly prixVenteHtM2?: number;
   /**
    * CARTE-FONCIER-1 (interrupteur serveur COPILOT_CARTE_PRIX_FONCIER, éteint par défaut ; le champ n'est montré que si le
-   * bloc porte `prixFoncier`) : prix d'acquisition du foncier en € HT SAISI (ou laissé prérempli) par l'utilisateur au
+   * bloc porte `foncier`) : prix d'acquisition du foncier en € HT SAISI (ou laissé prérempli) par l'utilisateur au
    * configurateur, facultatif. Repris par le bilan M13 comme foncier, comparé à la charge foncière admissible. Il ne change
    * JAMAIS le devis.
    */
