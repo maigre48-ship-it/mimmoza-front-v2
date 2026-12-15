@@ -12,7 +12,7 @@ import { ouvrirDansWorkspace } from '../workspace';
 import { useRendu } from '../contexte';
 import { messageVersOrchestrateur } from '../actions';
 import { noteLivrableMission, PREFIXE_DOCUMENT_NAVIGATEUR } from '../livrablesMission';
-import { allerALaSection, codeModuleMission } from '../sectionsMission';
+import { allerALaSection, estModuleMaquette, resultatDansLaReponse } from '../sectionsMission';
 import { demanderOuvertureMaquette } from '../../studio3d/carteMaquette3D';
 import { MESSAGE_SANS_ECOUTEUR } from '../../studio3d/CarteMaquette3D';
 import { BarreActions, BarreProgression, ImageMedia, TitreBloc } from './communs';
@@ -25,11 +25,13 @@ const ICONES: Readonly<Record<TypeLivrable, LucideIcon>> = {
 /**
  * LIVRABLES-UX-1 — geste d'une carte de livrable de mission à la carte (`mc-<mission>-Mxx`) : la maquette s'ouvre pour
  * M07 (carte « Ouvrir la maquette 3D » du message), sinon la réponse défile jusqu'à la section du module. Pur.
+ * LIVRABLES-UX-2 : `sections` (titres des sections de la réponse, contexte du rendu) — un livrable sans version de
+ * projet ni aperçu dont le titre est celui d'une section de la réponse a le même geste, quel que soit son identifiant.
  */
-export function gesteLivrableMission(l: Pick<Livrable, 'id' | 'titre'>, maquetteDisponible: boolean): 'maquette' | 'section' | null {
-  const code = codeModuleMission(l.id);
-  if (!code) return null;
-  return code === 'M07' && maquetteDisponible ? 'maquette' : 'section';
+export function gesteLivrableMission(l: Pick<Livrable, 'id' | 'titre'> & { versionSource?: string | null; apercu?: unknown }, maquetteDisponible: boolean, sections?: readonly string[]): 'maquette' | 'section' | null {
+  const parTitre = !l.versionSource && !l.apercu ? sections : undefined;
+  if (!resultatDansLaReponse(l.id, l.titre, parTitre)) return null;
+  return maquetteDisponible && estModuleMaquette(l.id, l.titre) ? 'maquette' : 'section';
 }
 
 function CarteLivrable({ l, onNonOuvert, onNote }: { l: Livrable; onNonOuvert: (l: Livrable) => void; onNote: (n: string | null) => void }) {
@@ -37,7 +39,7 @@ function CarteLivrable({ l, onNonOuvert, onNote }: { l: Livrable; onNonOuvert: (
   const Icone = ICONES[l.type];
   const inactif = l.statut === 'indisponible';
   const carteMaquette = ctx.maquettes?.find((c) => !!c.proposition) ?? null;
-  const geste = inactif ? null : gesteLivrableMission(l, !!carteMaquette);
+  const geste = inactif ? null : gesteLivrableMission(l, !!carteMaquette, ctx.sections);
   const [attente, setAttente] = useState(false);
   const ouvrir = (ev: { currentTarget: HTMLElement }) => {
     if (inactif || attente) return;
