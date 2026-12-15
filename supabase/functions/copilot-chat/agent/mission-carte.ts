@@ -61,6 +61,8 @@ import { CODE_M15, VERSION_GRILLE_FILM, grilleFilm } from '../../_shared/billing
 // FILM-L5-1 (lot L5) : scénario du film choisi au devis (présent seulement via `reel.film.scenarios`).
 import type { CandidatScenarioFilm } from './mission-film.ts';
 import { saisieDuScenario } from './mission-film.ts';
+// MISSION-IMAGES-1 : bons des rendus lancés depuis la maquette, joints à la carte de M07.
+import { bonsDuRapport, carteAvecBons, noteRendusMaquette } from './mission-rendus-maquette.ts';
 // FILM-PONT-ATELIER-1 (D-FM-2) : version de l'Atelier 3D choisie au devis (présent seulement via `reel.film.versions`).
 import {
   RAISON_SANS_VERSION_ATELIER, RAISON_VERSIONS_ILLISIBLES, choisirVersionAtelier, versionsAtelierDevis, type VersionAtelier,
@@ -249,6 +251,11 @@ export interface ModeReelMissionCarte {
      * choisie au devis (OBLIGATOIRE) ; aucune version → M15 « impossible ici ». Absent : comportement de FILM-L5-1.
      */
     readonly versions?: () => Promise<readonly VersionAtelier[]>;
+    /**
+     * MISSION-IMAGES-1 (COPILOT_MISSION_RENDUS_MAQUETTE) : film de la maquette de M07, lancé depuis la maquette (bon) — ni
+     * scénario ni version au devis. Absent : règles d'avant (FILM-L5-1, FILM-PONT-ATELIER-1).
+     */
+    readonly depuisMaquette?: true;
   };
   /**
    * IMAGES-MISSION-1 : présent SEULEMENT quand COPILOT_MISSION_IMAGES=actif (fourni par `avecMissionImages`). Une sélection
@@ -263,6 +270,8 @@ export interface ModeReelMissionCarte {
      * « impossible ici » avec la consigne Atelier. Absente : règle d'avant (D-FPA-3 par la source du film, sinon rien).
      */
     readonly versions?: () => Promise<readonly VersionAtelier[]>;
+    /** MISSION-IMAGES-1 (COPILOT_MISSION_RENDUS_MAQUETTE) : images de la maquette de M07, lancées depuis la maquette (bon). */
+    readonly depuisMaquette?: true;
   };
   readonly fond?: {
     lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>): Promise<IssueFond>;
@@ -638,7 +647,8 @@ async function executerReel(
         data: { kind: 'mission_carte_v1', operation, simulation: false, refus: raison, mimmoza_blocs: message([bloc], o.projetId) },
       };
     }
-    if (reel.film && devis.lignes.some((l) => l.code === CODE_M15)) {
+    // MISSION-IMAGES-1 : film de la maquette (bon) → ni scénario ni version à relire (aucune saisie : rien à transmettre).
+    if (reel.film && !reel.film.depuisMaquette && devis.lignes.some((l) => l.code === CODE_M15)) {
       const choix = await choixScenarioFilm(reel.film, validation);
       if (!choix.ok) {
         const bloc = await nouveau('Nouveau devis');
@@ -738,12 +748,13 @@ async function executerReel(
     // MISSION-CARTE-3 : parcelle et programme pour les boutons « Dossier banque » / « Brochure » du site, SEULEMENT si
     // M17 ou M18 a été livré (grille active 2026-12-a : jamais ; la sortie est alors inchangée).
     const projetMission = projetMissionDuRapport(rapport.donneesLivrees);
-    const maquetteM07 = carteMaquetteDuRapport(rapport.donneesLivrees);
+    // MISSION-IMAGES-1 : bons de M14 / M15 remis (rapport.aLaLivraison) → portés par la carte de M07 (sinon : carte d'avant).
+    const maquetteM07 = carteAvecBons(carteMaquetteDuRapport(rapport.donneesLivrees), bonsDuRapport(rapport.aLaLivraison));
     return {
       status: 'ok', source: SOURCE_REEL,
       message: 'Mission exécutée module par module, résultats affichés dans le chat. Restitue uniquement les montants du récapitulatif ; ' +
         'un module remboursé n’a rien produit (dis pourquoi, sans inventer de résultat) ; ne dis jamais qu’un terrain ou un projet est « conforme ».' +
-        noteTerrainBati(rapport),
+        noteTerrainBati(rapport) + noteRendusMaquette(rapport.aLaLivraison),
       data: {
         kind: 'mission_carte_v1', operation, simulation: false, mission_id: validation.missionId,
         total_devis_jetons: devis.total_jetons, total_debite_jetons: b.totalDebite, total_rembourse_jetons: b.totalRembourse, rendu_jetons: b.rendu,
@@ -1025,11 +1036,11 @@ async function reprendreReel(reel: ModeReelMissionCarte, reponse: ReponseMission
   if (rapport.statut === 'en_attente_saisie') return sortieAttente(rapport, blocs, 'valider', missionId, o.projetId);
   const b = rapport.bilan!;
   const projetMission = projetMissionDuRapport(rapport.donneesLivrees);
-  const maquetteM07 = carteMaquetteDuRapport(rapport.donneesLivrees);
+  const maquetteM07 = carteAvecBons(carteMaquetteDuRapport(rapport.donneesLivrees), bonsDuRapport(rapport.aLaLivraison));
   return {
     status: 'ok', source: SOURCE_REEL,
     message: `Mission REPRISE (${noteReponse}), puis close. Restitue uniquement les montants du récapitulatif ; ` +
-      'un module remboursé n’a rien produit (dis pourquoi) ; ne dis jamais qu’un terrain ou un projet est « conforme ».' + noteTerrainBati(rapport),
+      'un module remboursé n’a rien produit (dis pourquoi) ; ne dis jamais qu’un terrain ou un projet est « conforme ».' + noteTerrainBati(rapport) + noteRendusMaquette(rapport.aLaLivraison),
     data: {
       kind: 'mission_carte_v1', operation: 'valider', simulation: false, mission_id: missionId, reprise: true,
       total_devis_jetons: devis.total_jetons, total_debite_jetons: b.totalDebite, total_rembourse_jetons: b.totalRembourse, rendu_jetons: b.rendu,

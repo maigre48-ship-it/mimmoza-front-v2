@@ -21,6 +21,9 @@ import { DEVIS_VALIDITE_MS, VERSION_GRILLE, eurDepuisJetons, jetonsDepuisEur, mo
 import { MAX_VUES_PAR_IMAGE, VUES_DISPONIBLES, estVueCatalogue, libelleVue, type VueCatalogue } from '../../../../src/lib/studio/catalogueVues.ts';
 // MAQUETTE-EXPORT (11/12/2026) — commande depuis la maquette 3D de la visite (fiche.maquette_architecte, VIS-81).
 import { idSourceMaquette, validerMaquetteArchitecte, type MaquetteArchitecte } from '../../../../src/lib/studio/maquetteArchitecte.ts';
+// MISSION-IMAGES-1 : commande issue d'un BON de mission (M14 / M15 depuis la maquette de M07) et film payant.
+import { cleBon, prixDuBon, type ModuleBon } from './bonMission.ts';
+import { jetonsFilm } from './commandeFilm.ts';
 
 export type NomExecuteur = 'pc_albe' | 'runpod';
 export type AmbianceImage = 'jour' | 'fin_de_journee' | 'crepuscule';
@@ -107,6 +110,15 @@ export interface DevisImage {
   coutEur: number;
   /** MAQUETTE-EXPORT — maquette de départ (validée, signée avec le devis) ; `src` est alors idSourceMaquette(empreinte). */
   mq?: MaquetteArchitecte;
+  /**
+   * MISSION-IMAGES-1 — devis issu d'un BON de mission : mission, module, forfait figé au devis de la mission. Le prix du
+   * devis est alors min(forfait, catalogue) et la commande a UNE clé par (compte, mission, module). Absent : devis d'avant.
+   */
+  bon?: { m: string; k: ModuleBon; j: number };
+  /** MISSION-IMAGES-1 — commande d'un FILM 60 s (vues = ['film_60s'], prix M15). Absent : images (devis d'avant). */
+  film?: true;
+  /** MISSION-IMAGES-1 — film : intérieurs filmés. */
+  fint?: boolean;
 }
 
 export type RefusDemande = { ok: false; code: 'source_invalide' | 'vues_invalides' | 'ambiance_invalide'; message: string };
@@ -223,13 +235,21 @@ export async function lireDevis(jeton: unknown, secret: string, userId: string, 
   if (d.uid !== userId) return { ok: false, code: 'devis_autre_compte', message: 'Ce devis a été établi pour un autre compte.' };
   if (d.grille !== VERSION_GRILLE) return { ok: false, code: 'grille_changee', message: 'Les prix ont changé depuis ce devis : demandez un nouveau devis.' };
   // Le prix est RECALCULÉ : un devis signé avec une autre grille de prix ne passe pas, même si la version est la même.
-  if (d.jetons !== jetonsPourVues(d.vues.length)) return invalide;
+  // MISSION-IMAGES-1 : film → prix M15 ; bon de mission → min(forfait du bon, catalogue). Sinon : règle d'avant.
+  if (d.jetons !== jetonsAttendus(d)) return invalide;
   if (maintenant > d.exp) return { ok: false, code: 'devis_expire', message: 'Ce devis a expiré : demandez un nouveau devis.' };
   return { ok: true, devis: d };
 }
 
-/** Clé d'idempotence d'une commande : un même devis ne réserve qu'une fois. */
+/** MISSION-IMAGES-1 — prix d'un devis recalculé (images d'avant : jetonsPourVues ; film : M15 ; bon : plafonné). */
+export function jetonsAttendus(d: Pick<DevisImage, 'vues' | 'bon' | 'film'>): number {
+  const catalogue = d.film ? jetonsFilm() : jetonsPourVues(d.vues.length);
+  return d.bon ? prixDuBon(d.bon.j, catalogue) : catalogue;
+}
+
+/** Clé d'idempotence d'une commande : un même devis ne réserve qu'une fois (MISSION-IMAGES-1 : un bon, une commande). */
 export async function cleCommande(d: DevisImage): Promise<string> {
+  if (d.bon) return await cleBon({ u: d.uid, m: d.bon.m, k: d.bon.k });
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(JSON.stringify([d.uid, d.src, d.vues, d.amb, d.emis, d.exe]))));
   return 'img-' + Array.from(h.slice(0, 16), (o) => o.toString(16).padStart(2, '0')).join('');
 }

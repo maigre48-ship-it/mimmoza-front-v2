@@ -33,6 +33,8 @@ export interface EtatExecution {
   erreur: string | null;
   /** Coût fournisseur réel (euros) quand l'exécutant le connaît ; null sinon (PC d'Albé : estimation seulement). */
   coutReelEur: number | null;
+  /** MISSION-IMAGES-1 — résultat BRUT du travail terminé (PC d'Albé ; film : video_path, qualite_rendu…). Absent : inconnu. */
+  resultat?: Obj | null;
 }
 
 export interface TravailRendu {
@@ -85,7 +87,7 @@ export interface LigneStudioJob {
 
 export interface PortFileStudio {
   /** Insère un travail « image » (client de l'UTILISATEUR : RLS, déclencheur de protection, plafond de 2 actifs). */
-  inserer(l: { user_id: string; conversation_id: string | null; type: 'image'; fiche: Obj; options: Obj }): Promise<string>;
+  inserer(l: { user_id: string; conversation_id: string | null; type: 'image' | 'film'; fiche: Obj; options: Obj }): Promise<string>;
   lire(id: string, userId: string): Promise<LigneStudioJob | null>;
   /** Annulation par le propriétaire (seule transition permise au client). */
   annuler(id: string, userId: string): Promise<void>;
@@ -100,7 +102,13 @@ export class ExecuteurPcAlbe implements ExecuteurRendu {
     // La fiche porte la commande : le worker l'ignore, le suivi (et un humain) la retrouvent.
     // MAQUETTE-EXPORT : commande depuis la maquette (fiche.maquette_architecte) → aucun travail de départ à citer.
     const fiche = { ...t.fiche, commande_rendu_id: t.commandeId, ...(t.fiche['maquette_architecte'] ? {} : { source_travail_id: t.sourceTravailId }) };
-    const id = await this.file.inserer({ user_id: t.userId, conversation_id: t.conversationId, type: 'image', fiche, options: t.options });
+    // MISSION-IMAGES-1 : une commande de FILM (options.livrable = 'film') entre dans la file comme un travail « film » ;
+    // `livrable` et `bon_mission` sont des clés de la COMMANDE (rendu_commandes), pas du worker : jamais envoyées à
+    // studio_jobs (la base refuse toute clé inconnue, _studio_job_options_valides). Commande d'avant : options intactes.
+    const film = t.options['livrable'] === 'film';
+    const { livrable: _l, bon_mission: _b, ...optionsTravail } = t.options;
+    const propres = film || 'bon_mission' in t.options ? optionsTravail : t.options;
+    const id = await this.file.inserer({ user_id: t.userId, conversation_id: t.conversationId, type: film ? 'film' : 'image', fiche, options: propres });
     return { ref: id };
   }
 
@@ -113,6 +121,7 @@ export class ExecuteurPcAlbe implements ExecuteurRendu {
       images: statut === 'termine' ? imagesDepuis(l.resultat?.['images'], userId) : [],
       vuesNonProduites: chaines(l.resultat?.['vues_non_produites']),
       erreur: l.erreur, coutReelEur: null,
+      ...(statut === 'termine' ? { resultat: l.resultat ?? null } : {}),
     };
   }
 

@@ -32,6 +32,8 @@ import { VUES_MISSION_MAX, missionImagesActive, prealableImages, saisieDesVues, 
 import { catalogueVues, vueCochable } from '../../../../src/lib/studio/catalogueVues.ts';
 import { raisonM07Impossible } from './mission-m07.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
+// MISSION-IMAGES-1 : M14 depuis la maquette proposée par M07 (interrupteur COPILOT_MISSION_RENDUS_MAQUETTE, éteint).
+import { avecExecuteurRendu, raisonRendusMaquetteImpossible, rendusMaquetteMission } from './mission-rendus-maquette.ts';
 
 export { INTERRUPTEUR_MISSION_IMAGES, missionImagesActive } from '../../_shared/mission-file/imagesMission.ts';
 
@@ -101,6 +103,18 @@ export function avecMissionImages(
   if (!reel || !missionImagesActive(lire)) return deps;
   const prealables = reel.prealables;
   const vues = vuesProposeesImages();
+  // MISSION-IMAGES-1 (COPILOT_MISSION_RENDUS_MAQUETTE + M07 maquette proposée ; éteint : ligne sans effet) : M14 rendu depuis
+  // la maquette de M07 — ni tâche de fond, ni moteur, ni version de l'Atelier ; vues choisies au devis comme avant.
+  if (rendusMaquetteMission(lire)) {
+    return {
+      ...deps,
+      reel: {
+        ...avecExecuteurRendu(reel, 'M14', lire),
+        images: { raisonImpossible: raisonRendusMaquetteImpossible(lire), vues, vuesDefaut: vuesDefautImages(vues), depuisMaquette: true },
+        prealables: (v) => ({ ...(prealables ? prealables(v) : {}), [CODE_M14]: prealableImages }),
+      },
+    };
+  }
   return {
     ...deps,
     reel: {

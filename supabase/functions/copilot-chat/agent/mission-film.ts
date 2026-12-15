@@ -39,6 +39,8 @@ import type { VersionAtelier } from '../../_shared/mission-file/versionsAtelier.
 import { VERSION_N_M07 } from '../../_shared/mission-file/versionM07.ts';
 import { raisonM07Impossible } from './mission-m07.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
+// MISSION-IMAGES-1 : M15 depuis la maquette proposée par M07 (interrupteur COPILOT_MISSION_RENDUS_MAQUETTE, éteint).
+import { avecExecuteurRendu, raisonRendusMaquetteImpossible, rendusMaquetteMission } from './mission-rendus-maquette.ts';
 
 export { INTERRUPTEUR_MISSION_FILM, missionFilmActive } from '../../_shared/mission-file/filmMission.ts';
 
@@ -131,6 +133,11 @@ export function avecMissionFilm(
 ): DependancesMissionCarte {
   const reel = deps.reel;
   if (!reel || !missionFilmActive(lire)) return deps;
+  // MISSION-IMAGES-1 (COPILOT_MISSION_RENDUS_MAQUETTE + M07 maquette proposée ; éteint : ligne sans effet) : M15 = le film de
+  // la maquette de M07 (options d'« Images & film pro ») — ni scénario au devis, ni version de l'Atelier, ni tâche de fond.
+  if (rendusMaquetteMission(lire)) {
+    return { ...deps, reel: { ...avecExecuteurRendu(reel, 'M15', lire), film: { raisonImpossible: raisonRendusMaquetteImpossible(lire), depuisMaquette: true } } };
+  }
   const prealables = reel.prealables;
   // FILM-L5-1 : choix au devis ouvert seulement avec une source de scénarios (sinon « impossible ici », raison d'avant).
   const source = SCENARIO_AU_DEVIS_OUVERT ? o.scenarios : undefined;

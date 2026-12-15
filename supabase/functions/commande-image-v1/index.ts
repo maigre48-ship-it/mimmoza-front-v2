@@ -9,6 +9,8 @@
 //   RENDU_DEVIS_SECRET (≥ 16 caractères) — signature des devis ; absent → fonction indisponible (aucun devis émis) ;
 //   RENDU_EXECUTEUR — « runpod » pour la machine louée ; absent → PC d'Albé (file studio_jobs) ;
 //   RUNPOD_API_KEY, RUNPOD_ENDPOINT_ID, RUNPOD_BASE_URL?, RUNPOD_USD_PAR_SECONDE? — absents → RunPod inactif, AUCUN appel.
+//   COPILOT_INTERRUPTEURS (MISSION-IMAGES-1) — COPILOT_MISSION_RENDUS_MAQUETTE (bons de mission), COPILOT_FILM_MAQUETTE_PAYANT
+//     (film payant hors mission, éteint), COPILOT_FILM_QUALITE_EXIGEE (film sans qualité déclarée : non livré) ;
 //   RENDU_COMMANDES_ESSAI (IMAGES-4) — uuid de comptes autorisés à commander AVANT l'ouverture de la vente ; absent →
 //     personne. La vente est FERMÉE par défaut ; elle s'ouvre à tous quand M14 est « disponible » dans le catalogue MC-0.
 // =============================================================================
@@ -19,6 +21,10 @@ import { configRunPodDepuis, ExecuteurPcAlbe, ExecuteurRunPod } from '../_shared
 import { preparerRenouvellement } from '../_shared/rendu/renouvellementDepot.ts';
 import { lireComptesEssai } from '../_shared/rendu/venteImages.ts';
 import { assurerGrilleServeur } from '../_shared/billing/grilleServeur.ts';
+// MISSION-IMAGES-1 : interrupteurs (liste COPILOT_INTERRUPTEURS) des bons de mission, du film payant et de la qualité du film.
+import { lireEnv } from '../_shared/config/interrupteurs.ts';
+import { filmMaquettePayant, rendusMaquetteActifs } from '../_shared/rendu/bonMission.ts';
+import { filmQualiteExigeeServeur } from '../_shared/rendu/commandeFilm.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? undefined;
 const SUPABASE_URL = env('SUPABASE_URL') ?? '';
@@ -67,6 +73,8 @@ Deno.serve(async (req: Request) => {
       executeurSouhaite: env('RENDU_EXECUTEUR'),
       secretDevis: secret,
       maintenant: () => Date.now(),
+      // MISSION-IMAGES-1 (éteints : bons et film payant refusés, comportement d'avant pour tout le reste).
+      bonsActifs: rendusMaquetteActifs(lireEnv), filmPayant: filmMaquettePayant(lireEnv), exigerQualiteFilm: filmQualiteExigeeServeur(lireEnv),
     }, { comptesEssai: lireComptesEssai(env('RENDU_COMMANDES_ESSAI')) }); // IMAGES-4 : statut M14 lu dans le catalogue
   } catch (e) {
     console.error('[commande-image-v1] erreur', e instanceof Error ? e.message : String(e));

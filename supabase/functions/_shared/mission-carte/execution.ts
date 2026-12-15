@@ -176,6 +176,21 @@ export class TravailEnFile extends Error {
   readonly attente: AttenteFile;
   constructor(attente: AttenteFile) { super(attente.libelle); this.name = 'TravailEnFile'; this.attente = attente; }
 }
+/**
+ * MISSION-IMAGES-1 — levée par l'exécutant d'un module RÉGLÉ HORS MISSION, À LA LIVRAISON (M14 / M15 « depuis la maquette »,
+ * interrupteur COPILOT_MISSION_RENDUS_MAQUETTE) : l'exécutant ne livre pas le rendu ; il remet un BON (signé) que le site
+ * convertit en commande, débitée par la commande à la livraison seulement. La mission ne débite donc RIEN pour ce module :
+ * ligne terminée « annulée » SANS résultat marqué visible (règle MC-0 : remboursée, rendue à la clôture), les blocs (le
+ * bouton) sont montrés, et les données du bon sont rendues dans `RapportExecution.aLaLivraison`. Jamais levée ailleurs.
+ */
+export class ReglementALaLivraison extends Error {
+  readonly blocs: readonly Bloc[];
+  readonly donnees: Readonly<Record<string, unknown>>;
+  constructor(p: { raison: string; blocs: readonly Bloc[]; donnees: Readonly<Record<string, unknown>> }) {
+    super(p.raison); this.name = 'ReglementALaLivraison'; this.blocs = p.blocs; this.donnees = p.donnees;
+  }
+}
+
 export interface AttenteFile {
   readonly code: CodeModule;
   /** `attente_moteur` : le travail n'a pas démarré (service moteur éteint ou occupé) — affiché, jamais silencieux. */
@@ -217,6 +232,8 @@ export interface RapportExecution {
   readonly enFile?: readonly AttenteFile[];
   /** ARRET-DEPENDANTS-1 (interrupteur allumé, et seulement si au moins un arrêt) : dépendants arrêtés et remboursés. */
   readonly arretes?: readonly ArretDependant[];
+  /** MISSION-IMAGES-1 : modules réglés hors mission, à la livraison (bons), par code. Absent sinon (rapport d'avant). */
+  readonly aLaLivraison?: Readonly<Partial<Record<CodeModule, Readonly<Record<string, unknown>>>>>;
 }
 
 export interface ParametresExecution {
@@ -289,6 +306,7 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
   const enFile: AttenteFile[] = [];
   const arret = p.arretDependants ?? arretDependantsActif();
   const arretes: ArretDependant[] = [];
+  const aLaLivraison: Partial<Record<CodeModule, Readonly<Record<string, unknown>>>> = {};
   for (const ligne of lignes) {
     const code = ligne.code;
     if (p.fond && p.echeance !== undefined && horloge() >= p.echeance && !p.port.etat(code)?.regle && !livres.has(code)) {
@@ -375,6 +393,14 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
       journal.push(`${code} : livré, ${e.jetonsDebites} jetons débités`);
     } catch (err) {
       if (err instanceof TravailEnFile && p.fond) { suite.add(code); enFile.push(err.attente); journal.push(`${code} : ${err.attente.libelle}`); continue; }
+      if (err instanceof ReglementALaLivraison) {
+        // MISSION-IMAGES-1 : rien n'est marqué visible ni débité ici ; le bouton (bon) est montré ; la ligne est rendue.
+        const e = await p.port.terminer(code, 'annule', [], err.message);
+        emissions.push({ code, blocs: err.blocs, partiel: false });
+        aLaLivraison[code] = err.donnees;
+        journal.push(`${code} : réglé hors mission à la livraison (bon remis), ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus` : 'aucun débit dans la mission'}`);
+        continue;
+      }
       const raison = err instanceof Error ? err.message : 'panne inconnue';
       const e = await p.port.terminer(code, 'echec', [], `Panne : ${raison}`);
       journal.push(`${code} : panne, ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus (résultat déjà montré)` : 'aucun débit, remboursé'}`);
@@ -382,22 +408,23 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
   }
   const donneesLivrees: Partial<Record<CodeModule, Readonly<Record<string, unknown>>>> = {};
   for (const [code, res] of livres) if (res.donnees) donneesLivrees[code] = res.donnees;
+  const bons = Object.keys(aLaLivraison).length ? { aLaLivraison } : {};
   if (attente.size && demande && p.port.mettreEnAttente) {
     // Phase 2 : mission NON close ; la réservation reste posée ; les données de reprise sont les résultats livrés.
     const enAttente = lignes.map((l) => l.code).filter((c) => attente.has(c));
     await p.port.mettreEnAttente(demande, { devis: p.devis, livres: Object.fromEntries(livres), en_attente: enAttente, saisie: demande, saisies: p.saisies ?? {} });
     const bilan = bilanProvisoire(p.devis, p.port, attente);
     journal.push(`attente : ${enAttente.join(', ')} non démarré(s), réservation conservée (${bilan.totalDebite} débités à ce stade)`);
-    return { statut: 'en_attente_saisie', raison: null, emissions, bilan, journal, donneesLivrees, saisie: demande, enAttente, ...(arretes.length ? { arretes } : {}) };
+    return { statut: 'en_attente_saisie', raison: null, emissions, bilan, journal, donneesLivrees, saisie: demande, enAttente, ...(arretes.length ? { arretes } : {}), ...bons };
   }
   if (p.fond && suite.size) {
     // PARCOURS-ASYNC-1 : mission NON close ; la tranche suivante reprendra les modules « à suivre ».
     journal.push(`à suivre : ${lignes.map((l) => l.code).filter((c) => suite.has(c)).join(', ')}`);
-    return { statut: 'a_suivre', raison: null, emissions, bilan: bilanProvisoire(p.devis, p.port, attente), journal, donneesLivrees, enFile, ...(arretes.length ? { arretes } : {}) };
+    return { statut: 'a_suivre', raison: null, emissions, bilan: bilanProvisoire(p.devis, p.port, attente), journal, donneesLivrees, enFile, ...(arretes.length ? { arretes } : {}), ...bons };
   }
   const bilan = await p.port.cloturer();
   journal.push(`clôture : ${bilan.totalDebite} débités, ${bilan.totalRembourse} remboursés, ${bilan.rendu} rendus sur ${bilan.reserve} réservés`);
-  return { statut: 'terminee', raison: null, emissions, bilan, journal, donneesLivrees, ...(arretes.length ? { arretes } : {}) };
+  return { statut: 'terminee', raison: null, emissions, bilan, journal, donneesLivrees, ...(arretes.length ? { arretes } : {}), ...bons };
 }
 
 /** Phase 2 : état de la mission en attente (rien n'est rendu : la réservation reste posée jusqu'à la reprise ou à l'abandon). */

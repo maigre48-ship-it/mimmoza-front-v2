@@ -52,6 +52,10 @@ import { acheteDansDevis, acheteSurPort, livrablesM07Filtres } from '../../_shar
 // IMAGES-MISSION-1 (interrupteur COPILOT_MISSION_IMAGES, éteint : rien n'est ajouté) : exécutant long M14 et son préalable.
 import { DELAIS_IMAGES, MODULE_IMAGES, executeurImages, missionImagesActive, reglementVues } from '../../_shared/mission-file/imagesMission.ts';
 import { prealablesImages } from './mission-images.ts';
+// MISSION-IMAGES-1 (COPILOT_MISSION_RENDUS_MAQUETTE + M07 maquette proposée ; éteint : rien ne change) : M14 / M15 = bons remis
+// (exécutants synchrones, réglés à la livraison hors mission) — jamais les exécutants longs de l'Atelier en même temps.
+import { executeursRendusMaquette, rendusMaquetteMission } from './mission-rendus-maquette.ts';
+import { SECRET_BON } from '../../_shared/rendu/bonMission.ts';
 // MISSION-FOND-PROJET-1 : `projet_mission` (parcelle, programme, bilan de M13) de la publication de fin de mission.
 import { projetMissionDuRapport, type ProjetMission } from './mission-carte-documents.ts';
 import { lireBatiParcelle } from './mission-carte-saisie.ts';
@@ -101,6 +105,21 @@ export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond
   if (!(await verifierRattachement(d.db, id))) throw new Error('IDENTITE_MISSION_REFUSEE : mission introuvable chez son propriétaire');
   const appeler = appelerEnMission(d.executer, id);
   const h = d.horloge ?? Date.now;
+  // MISSION-IMAGES-1 : bons de M14 / M15 (images / film de la maquette de M07), réglés à la livraison hors mission.
+  if (rendusMaquetteMission(d.lire)) {
+    const base = await construireMissionDeFondAvant(m, d, id, appeler, h);
+    const { [MODULE_FILM]: _f, [MODULE_IMAGES]: _i, ...longs } = base.longs ?? {};
+    const { [MODULE_FILM]: _pf, ...prealables } = base.prealables ?? {};
+    return {
+      executeurs: { ...base.executeurs, ...executeursRendusMaquette({ images: missionImagesActive(d.lire), film: missionFilmActive(d.lire) }, { userId: id.userId, missionId: id.cleMission, conversationId: id.conversationId, secret: d.lire(SECRET_BON) }) },
+      prealables, ...(Object.keys(longs).length ? { longs } : {}),
+    };
+  }
+  return await construireMissionDeFondAvant(m, d, id, appeler, h);
+}
+
+/** Construction d'avant (MISSION-IMAGES-1 : extraite telle quelle). */
+async function construireMissionDeFondAvant(m: MissionDeFond, d: DepsRouteFond, id: IdentiteMission, appeler: AppelerOutil, h: () => number): Promise<ConstructionMission> {
   return {
     executeurs: avecVarianteMission(executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau }), lireVarianteMission(m.point.saisies), d.lire),
     prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire), ...prealablesFilm(d.lire), ...prealablesImages(d.lire) },
@@ -238,8 +257,10 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
   const longs = (port: PortFacturationMission, cle: string, saisies: Readonly<Record<string, unknown>>): Partial<Record<CodeModule, ExecuteurLong>> | undefined => {
     // FILM-MISSION-1 : M15 ajouté seulement interrupteur allumé ; éteint, la suite est le code d'avant, inchangé.
     // IMAGES-MISSION-1 : M14 ajouté seulement interrupteur allumé ; éteint, `film` est exactement la valeur d'avant.
-    const film0 = missionFilmActive(o.lire) ? longFilm(port, cle) : undefined;
-    const film = missionImagesActive(o.lire) ? { ...(film0 ?? {}), ...longImages(port, cle) } : film0;
+    // MISSION-IMAGES-1 : bons de M14 / M15 (exécutants synchrones de reel.executeurs) → aucun exécutant long pour eux.
+    const bons = rendusMaquetteMission(o.lire);
+    const film0 = missionFilmActive(o.lire) && !bons ? longFilm(port, cle) : undefined;
+    const film = missionImagesActive(o.lire) && !bons ? { ...(film0 ?? {}), ...longImages(port, cle) } : film0;
     // TOUT-EN-LIGNE-1 : M07 = maquette proposée (exécutant synchrone de executeursReels) → pas de travail du service moteur.
     if (!moteurDossierActif(o.lire) || m07MaquetteActive(o.lire)) return film;
     let ex: ExecuteurLong | null = null;
