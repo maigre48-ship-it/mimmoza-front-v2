@@ -14,7 +14,7 @@
 import type { EntreePlanPropose, PointMesure, ProgrammePlanPropose, ReglesPlanPropose, Typo } from "./planPropose";
 
 /** Interrupteur unique du reroutage côté site. false = rien ne change. */
-export const CONVERGENCE_3D_SITE_ACTIF = false;
+export const CONVERGENCE_3D_SITE_ACTIF = true;
 
 /** Événement : « ouvrir la maquette 3D du projet de la conversation » (écouté par MimmozIAPage quand l'interrupteur est allumé). */
 export const EVENEMENT_OUVRIR_MAQUETTE_3D = "mimmoza:ouvrir-maquette-3d";
