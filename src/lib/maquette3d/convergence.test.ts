@@ -62,7 +62,7 @@ describe("convergence 3D — lecture des règles", () => {
 });
 
 describe("convergence 3D — de la conception du chat à la maquette (Ascain)", () => {
-  it("conception (agent_conceptions) → plan proposé R+1, 12 logements, 7 LLS, dans l'assiette", () => {
+  it("conception (agent_conceptions) → plan proposé R+1, 12 logements, 8 LLS (libellé « 7 LLS » relevé au minimum du PLU), dans l'assiette", () => {
     const e = entreeDepuisConception({
       idu: "64065000AI0002", commune: "Ascain",
       parcelle: { idu: "64065000AI0002", geometrie: GEO_ASCAIN },
@@ -77,7 +77,7 @@ describe("convergence 3D — de la conception du chat à la maquette (Ascain)", 
     if (!r.ok) return;
     assert.equal(r.bilan.niveaux, 2);
     assert.equal(r.bilan.logements_places, 12);
-    assert.equal(r.bilan.lls, 7);
+    assert.equal(r.bilan.lls, 8); // CONVERGENCE-3D-2 : 60 % de 12 = 7,2 → 8 (art. UC 2), au-dessus des 7 du libellé
     assert.ok(r.bilan.recul_min_mesure_m >= 3.5);
     assert.ok(r.bilan.emprise_pct <= 40);
   });
@@ -90,7 +90,7 @@ describe("convergence 3D — de la conception du chat à la maquette (Ascain)", 
     assert.ok(r.ok, r.ok ? "" : r.erreur);
     if (!r.ok) return;
     assert.equal(r.bilan.logements_places, 12);
-    assert.equal(r.bilan.lls, 7);
+    assert.equal(r.bilan.lls, 8); // CONVERGENCE-3D-2 : minimum du PLU arrondi à l'entier supérieur
     assert.match(r.constats.join(" "), /Typologies non précisées/);
   });
 });

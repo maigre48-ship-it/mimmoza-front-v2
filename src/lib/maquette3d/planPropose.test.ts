@@ -1,5 +1,5 @@
 // CONVERGENCE-3D-1 — « Mimmoza dessine » : plan indicatif sur l'assiette d'Ascain (AI0001 + AI0002, 2 349 m², zone UC,
-// 7 m à l'égout → R+1, emprise 40 %, pleine terre 35 %, 12 logements dont 7 LLS).
+// 7 m à l'égout → R+1, emprise 40 %, pleine terre 35 %, 12 logements dont 8 LLS : 60 % de 12 = 7,2 → 8, art. UC 2).
 // Géométrie SYNTHÉTIQUE de même surface (AI0002 2 283 m² + AI0001 66 m² accolée) : le contour réel du cadastre n'est pas
 // dans le dépôt ; la proposition réelle part du GeoJSON de la conception (agent_conceptions.parcelle).
 import { describe, it } from "node:test";
@@ -24,13 +24,13 @@ describe("Mimmoza dessine — plan proposé (Ascain)", () => {
     assert.ok(r.maquette.avertissementsSource?.includes(MENTION_PROPOSITION));
     assert.equal(r.maquette.source, "plan");
   });
-  it("7 m à l'égout → R+1 (2 niveaux), 12 logements, 7 LLS", () => {
+  it("7 m à l'égout → R+1 (2 niveaux), 12 logements, 8 LLS", () => {
     if (!r.ok) return assert.fail();
     assert.equal(r.bilan.niveaux, 2);
     assert.deepEqual(r.maquette.niveaux.map((n) => n.niveau), [0, 1]);
     assert.equal(r.bilan.logements_places, 12);
     assert.equal(r.logements.length, 12);
-    assert.equal(r.logements.filter((l) => l.lls).length, 7);
+    assert.equal(r.logements.filter((l) => l.lls).length, 8);
     assert.deepEqual(
       Object.fromEntries(["T2", "T3", "T4"].map((t) => [t, r.logements.filter((l) => l.typologie === t).length])),
       { T2: 3, T3: 6, T4: 3 },
