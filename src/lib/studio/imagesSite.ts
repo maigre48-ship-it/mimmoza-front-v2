@@ -22,7 +22,7 @@ export const MISSION_IMAGES_SITE_ACTIF = true;
  * Aucun prix, aucune réservation, aucun débit n'est touché : lecture et affichage seulement.
  */
 export const IMAGES_BILAN_SITE_ACTIF = true;
-export const REPRISE_COMMANDE_IMAGE_SITE_ACTIF = true;
+export const REPRISE_COMMANDE_IMAGE_SITE_ACTIF = false;
 
 export interface EnvEssaiImages {
   readonly DEV?: unknown;
