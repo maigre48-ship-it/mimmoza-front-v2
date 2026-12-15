@@ -22,7 +22,7 @@ export const MISSION_FILM_SITE_ACTIF = true;
  * comme le film final) sur la carte de suivi du chat et dans le rapport de mission (filmLivraison.ts). ÉTEINT : rien de
  * plus n'est lu ni affiché. Même allumage d'essai local que les deux autres (`VITE_FILM_SITE_ESSAI_LOCAL=1`).
  */
-export const FILM_LIVRAISON_REELLE_SITE_ACTIF = false;
+export const FILM_LIVRAISON_REELLE_SITE_ACTIF = true;
 /**
  * FILM-DECLINAISONS-1 (12/12/2026) — raccord des DÉCLINAISONS livrées par le worker (branche Studio film-declinaisons-1,
  * `WORKER_FILM_DECLINAISONS`) : `video_9x16_path` (+ `video_9x16_taille_mo`), `poster_9x16_path`, `teaser_path`
