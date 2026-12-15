@@ -365,3 +365,22 @@ test('commande d’image de bout en bout dans 2026-12-i : vente ouverte par la g
   }
   assert.deepEqual(appels, [], 'aucun appel RunPod');
 });
+
+test('défense : une grille publiée qui porterait un numéro figé (2026-12-f, admin-tarifs-v1 pas encore redéployé) est relue telle quelle à la validation, jamais la grille figée du film', async () => {
+  const n = publier(M07_OUVERT, VERSION_GRILLE_FILM);
+  const env = { ...PROD, COPILOT_MISSION_FILM: 'actif' };
+  await avecEnv(env, async () => {
+    const db = new BaseFictive({ soldes: { [U]: 3000 }, maintenant: () => T0 });
+    const d0 = deps(db, env);
+    const p = await executerOutilMissionCarte({ operation: 'proposer', adresse: ADRESSE }, {}, d0);
+    const conf = blocsDe(p).find((b) => b.type === 'configurateur_mission') as BlocConfigurateurMission;
+    assert.equal(conf.versionGrille, VERSION_GRILLE_FILM);
+    const dv = devisDeSelection(['M01', 'M03', 'M06', 'M07'], { maintenant: T0, grille: grilleDuBloc(conf) });
+    assert.equal(dv.empreinte_catalogue, n.empreinte);
+    const v = actionMissionDuMessage(messageValidation({ missionId: conf.missionId, selection: dv.lignes.map((l) => l.code), totalJetons: dv.total_jetons, versionGrille: dv.version_grille, empreinteCatalogue: dv.empreinte_catalogue, adresse: ADRESSE }))!;
+    const s = await executerOutilMissionCarte({ operation: 'valider' }, { mission_carte_action: v }, d0);
+    assert.equal(s.status, 'ok', s.message);
+    const m07 = (s.data!.modules as { code: string; jetons_debites: number }[]).find((x) => x.code === 'M07')!;
+    assert.equal(m07.jetons_debites, 490);
+  });
+});

@@ -590,7 +590,9 @@ async function executerReel(
     // MISSION-M07-1 : la grille 2026-12-c-m07 n'est reprise que si l'interrupteur est allumé ET que la validation la désigne ;
     // sinon le devis est recalculé dans la grille active et une validation 2026-12-c-m07 est refusée (grille changée).
     // GRILLE-UNIQUE-1 : 2026-12-c-m07 / 2026-12-f (figées) relisent les devis déjà émis ; sinon, grille unique active si elle l'est.
-    const gv = reel.film && validation.versionGrille === VERSION_GRILLE_FILM ? grilleFilm()
+    // GRILLE-H-1 : la grille publiée (unique) d'abord quand la validation la désigne — jamais une grille figée de même nom.
+    const gv = unique && validation.versionGrille === unique.version ? unique
+      : reel.film && validation.versionGrille === VERSION_GRILLE_FILM ? grilleFilm()
       : reel.images && validation.versionGrille === VERSION_GRILLE_IMAGES ? grilleImages()
       : reel.m07 && validation.versionGrille === VERSION_GRILLE_M07 ? grilleM07() : unique;
     // IMAGES-MISSION-1 : M14 × nombre de vues choisies (seulement `reel.images` présent ; sinon appel d'avant, identique).
