@@ -19,6 +19,7 @@
 // Module PUR.
 // =============================================================================
 
+import { valeurInterrupteur } from "../../_shared/config/interrupteurs.ts";
 export const INTERRUPTEUR_MAQUETTE_3D = 'COPILOT_MAQUETTE_3D';
 /** Nom EXACT de l'événement du site (src/lib/maquette3d/convergence.ts, EVENEMENT_OUVRIR_MAQUETTE_3D). */
 export const EVENEMENT_OUVRIR_MAQUETTE_3D = 'mimmoza:ouvrir-maquette-3d';
@@ -28,7 +29,7 @@ export const LIBELLE_OUVRIR_MAQUETTE_3D = 'Ouvrir la maquette 3D';
 const lireEnv = (k: string): string | undefined => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined);
 
 export function maquette3dActive(lire: (k: string) => string | undefined = lireEnv): boolean {
-  return lire(INTERRUPTEUR_MAQUETTE_3D) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_MAQUETTE_3D) === 'actif';
 }
 
 /** Carte « maquette 3D » rendue dans la sortie d'outil (le site l'ouvre par l'événement, détail { panneau? }). */

@@ -20,6 +20,7 @@
 //   · une phrase est ajoutée à `limites` (relayée au chat).
 // Aucun type insuffisant (neuf « ok » partout) : segments tels quels. Pur : aucun réseau, aucune horloge.
 // =============================================================================
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import { referenceEcln, type ReferenceEcln } from './ecln.ts';
 import {
   INTERRUPTEUR_SEGMENTS_ETUDE_MARCHE, LIBELLE_REPERE_ECLN, NATURE_REPERE_ECLN, USAGE_REPERE_ECLN,
@@ -35,7 +36,7 @@ const grouper = (n: number): string => Math.round(n).toString().replace(/\B(?=(\
 type Lire = (k: string) => string | undefined;
 /** Allumé seulement si les DEUX interrupteurs valent « actif ». */
 export function neufEclnActif(lire: Lire): boolean {
-  return lire(INTERRUPTEUR_SEGMENTS_ETUDE_MARCHE) === 'actif' && lire(INTERRUPTEUR_NEUF_ECLN) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_SEGMENTS_ETUDE_MARCHE) === 'actif' && valeurInterrupteur(lire, INTERRUPTEUR_NEUF_ECLN) === 'actif';
 }
 
 /** Repère ECLN d'un type, tel que porté par l'étude (champs à plat, lisibles par le chat et par le Bilan). */

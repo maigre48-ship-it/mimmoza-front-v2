@@ -19,7 +19,8 @@
 // Module PUR (aucune I/O) : index.ts l'appelle, les tests aussi.
 // =============================================================================
 
-import { missionCarteActive } from '../../_shared/mission-carte/configurateur.ts';
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
+import { missionCarteActive } from '../../_shared/config/interrupteurs-figes.ts';
 import { detecterIntentionMission, normaliser, type IntentionMission } from './intention-mission.ts';
 import { OUTIL_PROPOSER_MISSION } from './outils.ts';
 import type { OutilDef, TypeMission } from './types.ts';
@@ -32,7 +33,7 @@ const lireEnv = (k: string): string | undefined => (typeof Deno !== 'undefined' 
 
 /** Face unique allumée : COPILOT_MISSION_FACE_UNIQUE=actif ET COPILOT_MISSION_CARTE=actif. */
 export function faceUniqueActive(lire: (k: string) => string | undefined = lireEnv): boolean {
-  return lire(INTERRUPTEUR_FACE_UNIQUE) === 'actif' && missionCarteActive(lire);
+  return valeurInterrupteur(lire, INTERRUPTEUR_FACE_UNIQUE) === 'actif' && missionCarteActive(lire);
 }
 
 // ── (a) proposer_mission exposé au chat : prospection seulement ───────────────

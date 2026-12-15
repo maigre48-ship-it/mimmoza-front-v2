@@ -9,6 +9,7 @@
 // arrondissement de CETTE ville ; sinon le code reçu est rendu tel quel. Rien n'est deviné.
 // =============================================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import { inseeDeLaParcelle } from '../mission-carte/parcelle-cadastrale.ts';
 
 export const INTERRUPTEUR_INSEE_ARRONDISSEMENT = 'COPILOT_INSEE_ARRONDISSEMENT';
@@ -17,6 +18,6 @@ const lireEnv = (k: string): string | undefined => (typeof Deno !== 'undefined' 
 
 /** Code INSEE à rendre pour une parcelle (arrondissement si l'interrupteur est allumé). Pure à `lire` près. */
 export function codeInseeParcelle(code: string | null, idu: string | null, lire: (k: string) => string | undefined = lireEnv): string | null {
-  if (lire(INTERRUPTEUR_INSEE_ARRONDISSEMENT) !== 'actif') return code;
+  if (valeurInterrupteur(lire, INTERRUPTEUR_INSEE_ARRONDISSEMENT) !== 'actif') return code;
   return inseeDeLaParcelle(code, idu);
 }

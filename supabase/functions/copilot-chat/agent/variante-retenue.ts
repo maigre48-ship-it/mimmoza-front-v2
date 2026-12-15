@@ -19,6 +19,7 @@
 // Derrière l'interrupteur COPILOT_VARIANTE_RETENUE=actif (ÉTEINT par défaut) : éteint, rien n'est lu, rien n'est
 // ajouté, aucune entrée d'outil n'est touchée.
 // =============================================================
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { OUTIL_VARIANTES_PROGRAMME, SOURCE_SURFACES_TYPOLOGIES, suiteTroisProgrammes, variantesProgrammeActif } from './variantes-programme.ts';
 import { nombreLogementsUnique, sommeTypologies, traceLogements, type NombreLogements, type TypoLogement } from '../../_shared/programme/nombreLogements.ts';
 import type { SortiesMission } from '../../_shared/projet/pontMission.ts';
@@ -30,7 +31,7 @@ const lecteurEnv = (k: string): string | undefined => (typeof Deno !== 'undefine
 
 /** Allumé seulement si l'outil des variantes l'est aussi (sans lui, aucune variante calculée à retenir). */
 export function varianteRetenueActif(lire: (k: string) => string | undefined = lecteurEnv): boolean {
-  return lire(INTERRUPTEUR_VARIANTE_RETENUE) === 'actif' && variantesProgrammeActif(lire);
+  return valeurInterrupteur(lire, INTERRUPTEUR_VARIANTE_RETENUE) === 'actif' && variantesProgrammeActif(lire);
 }
 
 export type CodeVariante = 'A' | 'B' | 'C';

@@ -22,6 +22,7 @@
 // l'insertion et l'écriture du pont. Conception : la conception FILLE de la mission (`assurerConceptionFille`).
 // =============================================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import { lireControles, lireMetriques, type ControleRegle, type MetriquesModele } from '../../../../src/spaces/promoteur/shared/echangeStudio/conception.ts';
 import { estUuid, type ClientMissionCarte } from '../mission-carte/port-supabase.ts';
 import type { SortiesMission } from '../projet/pontMission.ts';
@@ -29,7 +30,7 @@ import type { IdentiteMission } from './identite.ts';
 import { assurerConceptionFille, ecrirePont, lirePont } from './pontProjet.ts';
 
 export const INTERRUPTEUR_M07_VERSION_ATELIER = 'COPILOT_M07_VERSION_ATELIER';
-export const m07VersionAtelierActive = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_M07_VERSION_ATELIER) === 'actif';
+export const m07VersionAtelierActive = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_M07_VERSION_ATELIER) === 'actif';
 
 /** Seau et chemin du modèle : mêmes que l'Atelier (src/spaces/copilot/agent/conception/conceptionLogique.ts). */
 export const BUCKET_CONCEPTION = 'agent-conception';

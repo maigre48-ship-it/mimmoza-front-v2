@@ -22,6 +22,7 @@
 // (repère DÉPARTEMENTAL, à confirmer localement — jamais un prix de sortie) et une consigne : le citer avec sa nature et
 // demander à l'utilisateur de le confirmer en écrivant le prix retenu, ou de saisir le sien. Sans ce champ : identique.
 // =============================================================================
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import {
   libelleVentes, normaliserTypeProjet, selectionParTypeProjet, SEUIL_VENTES_TYPE, typeLocalDuProjet,
   type TypeLocalDvf, type TypeProjetDvf,
@@ -38,7 +39,7 @@ const SEGS = ['neuf', 'ancien'] as const;
 
 /** Interrupteur : seule la valeur « actif » allume. */
 export function segmentsEtudeMarcheActifs(lire: Lire): boolean {
-  return lire(INTERRUPTEUR_SEGMENTS_ETUDE_MARCHE) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_SEGMENTS_ETUDE_MARCHE) === 'actif';
 }
 
 export const DESCRIPTION_TYPE_PROJET_ETUDE =

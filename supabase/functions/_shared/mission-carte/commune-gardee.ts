@@ -23,6 +23,7 @@
 // que les noms diffèrent → vérification impossible, dite (M01 en panne, remboursé), jamais une commune supposée.
 // =============================================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import { lireReferenceCadastrale, ARRONDISSEMENTS_PLM, GEO_COMMUNES, SOURCE_COMMUNES, type Chercher, type RefCadastrale } from './parcelle-cadastrale.ts';
 import { lireListeSections, lireReferencesCadastrales } from './references-cadastrales.ts';
 
@@ -30,7 +31,7 @@ export const INTERRUPTEUR_M01_COMMUNE_GARDEE = 'COPILOT_M01_COMMUNE_GARDEE';
 
 /** Interrupteur (secret de la fonction). Éteint par défaut. */
 export function m01CommuneGardeeActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire(INTERRUPTEUR_M01_COMMUNE_GARDEE) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_M01_COMMUNE_GARDEE) === 'actif';
 }
 
 /** Commune nommée dans le texte du terrain (nom en minuscules sans accents, tel qu'écrit). */

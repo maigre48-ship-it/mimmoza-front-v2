@@ -14,6 +14,7 @@
 // Module pur (sauf les lectures injectées) ; testé dans banque-declenchement-1-phase2.test.ts.
 // =============================================================================
 
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import type { BlocEtudeMarche } from '../../_shared/conversation/blocs.ts';
 import { PanneModule, SaisieRequise, type Executeur, type Prealable } from '../../_shared/mission-carte/execution.ts';
 import { composantsDeSortie } from './reponse-blocs.ts';
@@ -416,7 +417,7 @@ export async function repriseDuTour(p: {
   message: string; outilsDisponibles: readonly string[]; lire: (k: string) => string | undefined;
   lireAttente: () => Promise<{ champ: string; question?: string } | null>;
 }): Promise<ReponseMission | null> {
-  if (p.lire('COPILOT_MISSION_CARTE') !== 'actif' || !p.outilsDisponibles.includes('mission_carte')) return null;
+  if (valeurInterrupteur(p.lire, 'COPILOT_MISSION_CARTE') !== 'actif' || !p.outilsDisponibles.includes('mission_carte')) return null;
   const carte = reponseDeLaCarte(p.message);
   if (carte) return carte;
   if (p.message.includes('```mimmoza-')) return null;
@@ -590,7 +591,7 @@ export function prealableM06(o: { readonly chiffres?: boolean; readonly question
 
 /** Interrupteur de MISSION-M06-1 (seule la valeur exacte « actif » l'allume). */
 export function m06QuestionActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire('COPILOT_MISSION_M06_QUESTION') === 'actif';
+  return valeurInterrupteur(lire, 'COPILOT_MISSION_M06_QUESTION') === 'actif';
 }
 
 export const CHAMP_REGLES_DECLAREES = 'regles_m06_declarees';
@@ -664,7 +665,7 @@ export const EXEMPLE_EMPRISE_M06 = '« emprise 40 % », « 300 m² d’emprise �
 export const estQuestionEmpriseM06 = (q: unknown): q is string => typeof q === 'string' && q.startsWith(DEBUT_QUESTION_EMPRISE_M06);
 /** Les deux interrupteurs (question de M06, chiffres lus) : sans eux, une emprise seule n'est jamais lue. */
 export function empriseSeuleActive(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return m06QuestionActif(lire) && lire('COPILOT_URBA_CHIFFRES') === 'actif';
+  return m06QuestionActif(lire) && valeurInterrupteur(lire, 'COPILOT_URBA_CHIFFRES') === 'actif';
 }
 
 /**
@@ -893,7 +894,7 @@ export type PrixBailleurSaisi =
 
 /** MIXITE-SUITE-1 — SEULE la valeur exacte « actif » de COPILOT_URBA_MIXITE pose et lit ce champ. */
 export function urbaMixiteSaisieActive(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire('COPILOT_URBA_MIXITE') === 'actif';
+  return valeurInterrupteur(lire, 'COPILOT_URBA_MIXITE') === 'actif';
 }
 
 const frEntier = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u202f');

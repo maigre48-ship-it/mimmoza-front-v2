@@ -14,7 +14,8 @@
 
 import type { GrilleMission } from '../../_shared/billing/catalogue.ts';
 import { lireAction, type ModuleImpossible } from '../../_shared/conversation/blocs.ts';
-import { basculerModule, estCodeModule, missionCarteActive } from '../../_shared/mission-carte/configurateur.ts';
+import { basculerModule, estCodeModule } from '../../_shared/mission-carte/configurateur.ts';
+import { missionCarteActive } from '../../_shared/config/interrupteurs-figes.ts';
 import { m07LivrablesAchetesActif } from '../../_shared/mission-file/livrablesM07.ts';
 
 /** Clé du contexte du tour posée par index.ts (jamais persistée, jamais lue dans l'entrée du modèle). */

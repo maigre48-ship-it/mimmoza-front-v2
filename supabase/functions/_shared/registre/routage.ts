@@ -10,10 +10,11 @@
 // Le plafond est le palier le plus haut de la formule (PLAN_POLICY.tiers) : on peut descendre, jamais monter au-delà.
 // Les seuils sont à régler après mesure (usage_couts) et passage du banc (evals/copilot).
 
+import { valeurInterrupteur } from "../config/interrupteurs.ts";
 export type Palier = 'haiku' | 'sonnet' | 'opus';
 const ORDRE: Record<Palier, number> = { haiku: 0, sonnet: 1, opus: 2 };
 
-export const routageParTacheActif = (lire: (k: string) => string | undefined): boolean => lire('COPILOT_ROUTAGE') === 'par-tache';
+export const routageParTacheActif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, 'COPILOT_ROUTAGE') === 'par-tache';
 
 /** Mots qui demandent du raisonnement : jamais Haiku. */
 const RAISONNEMENT = /\b(compar|variante|recommand|conseill|arbitr|strat[ée]g|optimi|analys|[ée]tud|bilan|faisabilit|r[èe]glement|plu\b|justifi|pourquoi|sc[ée]nario|rapport|dossier|synth[èe]se|calcul|rentab|marge|projet)/i;

@@ -19,6 +19,7 @@
 // État du pont : `agent_missions.etat.mission_pont` (jsonb existant, aucune migration).
 // =============================================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import type { CodeModule } from '../billing/catalogue.ts';
 import type { ResultatModule } from '../mission-carte/execution.ts';
 import { estUuid, type ClientMissionCarte } from '../mission-carte/port-supabase.ts';
@@ -30,7 +31,7 @@ import type { IdentiteMission } from './identite.ts';
 export const INTERRUPTEUR_PONT_PROJET = 'COPILOT_MISSION_PONT_PROJET';
 export const SECRET_ACCEPTER_V2 = 'PROJET_CORE_ACCEPTER_V2';
 export const CLE_PONT = 'mission_pont';
-export const pontProjetActif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_PONT_PROJET) === 'actif';
+export const pontProjetActif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_PONT_PROJET) === 'actif';
 
 /** Modules « edge » qui alimentent l'état du projet. */
 export const MODULES_PONT: readonly CodeModule[] = ['M01', 'M03', 'M04', 'M05', 'M06', 'M13'];

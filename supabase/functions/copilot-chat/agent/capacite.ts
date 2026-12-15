@@ -19,6 +19,7 @@
 // 40 Ko de plus dans copilot-chat) ; ce module n'ajoute aucun fichier au graphe de déploiement en dehors de lui-même.
 // =============================================================
 
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { libelleSeuilSdp, logementsRehabilitation, seuilSdpAtteint, type SeuilSdp, type TrancheRehabilitation } from './mixite-suite.ts';
 import { HYPOTHESES_VOLUME } from '../../../../src/spaces/copilot/studio3d/volumeParcelle.ts';
 import type { OutilDef, ResultatOutil } from './types.ts';
@@ -160,7 +161,7 @@ const lireEnv = (k: string): string | undefined => {
 };
 /** Options de l'outil lues dans l'environnement : COPILOT_CHAT_FAISA_2=actif seulement (éteint : calcul d'avant). */
 export function optionsCapaciteEnv(lire: (k: string) => string | undefined = lireEnv): OptionsCapacite {
-  return lire('COPILOT_CHAT_FAISA_2') === 'actif' ? { chatFaisa2: true } : {};
+  return valeurInterrupteur(lire, 'COPILOT_CHAT_FAISA_2') === 'actif' ? { chatFaisa2: true } : {};
 }
 
 const POINT_DE_MESURE: Record<MesureHauteur, string> = {

@@ -11,6 +11,7 @@
 // statut global jamais « conforme ». Contrainte de taille (02/12) : la source de copilot-chat approche la limite de
 // 5 Mo du déploiement — ce module n'importe QUE des types (effacés), les modules de calcul restent hors de son graphe.
 // =============================================================
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import type { EntreeSynthese, SyntheseUrbanisme } from '../../_shared/urbanisme/synthese.ts';
 import type { SortieOutil } from '../../_shared/urbanisme/risques.ts';
 import type { Geometrie } from '../../_shared/urbanisme/enveloppe.ts';
@@ -30,7 +31,7 @@ export const OUTIL_URBANISME = 'synthese_urbanisme';
  */
 export const INTERRUPTEUR_URBA_CHIFFRES = 'COPILOT_URBA_CHIFFRES';
 export function urbaChiffresActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire(INTERRUPTEUR_URBA_CHIFFRES) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_URBA_CHIFFRES) === 'actif';
 }
 export const CONSIGNE_CHIFFRES =
   " Chiffres d'urbanisme (`chiffres`) : cite chaque valeur avec son article et sa page ; pour chaque entrée de " +
@@ -38,7 +39,7 @@ export const CONSIGNE_CHIFFRES =
 
 /** SEULE la valeur exacte « actif » allume l'outil. */
 export function urbanismeActif(lire: (k: string) => string | undefined): boolean {
-  return lire(INTERRUPTEUR_URBANISME) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_URBANISME) === 'actif';
 }
 
 export const OUTIL_URBANISME_DEF = {

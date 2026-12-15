@@ -17,6 +17,7 @@
 // Module PUR (aucun réseau, aucune base, aucune horloge).
 // =============================================================================
 
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { MENTION_PROFESSIONNEL, type CodeModule } from '../../_shared/billing/catalogue.ts';
 import type { Bloc, BlocSyntheseFinanciere, Chiffre } from '../../_shared/conversation/blocs.ts';
 import type { ResultatModule } from '../../_shared/mission-carte/execution.ts';
@@ -32,7 +33,7 @@ import { CLE_LIVRABLES_MOTEUR } from '../../_shared/mission-file/livrablesMoteur
 export const INTERRUPTEUR_MISSION_M13_CHIFFRAGE = 'COPILOT_MISSION_M13_CHIFFRAGE';
 /** SEULE la valeur exacte « actif » allume. */
 export function m13ChiffrageActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire(INTERRUPTEUR_MISSION_M13_CHIFFRAGE) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_MISSION_M13_CHIFFRAGE) === 'actif';
 }
 
 export { MENTION_ECONOMISTE };

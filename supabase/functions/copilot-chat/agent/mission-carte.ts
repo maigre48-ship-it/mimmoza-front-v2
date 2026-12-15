@@ -17,9 +17,10 @@
 import { grilleUniqueActive, packMission } from '../../_shared/billing/catalogue.ts';
 import type { Bloc, BlocConfigurateurMission, ChoixUniteMission, MessageBlocs, ModuleImpossible } from '../../_shared/conversation/blocs.ts';
 import {
-  PACK_PAR_DEFAUT, blocConfigurateur, devisDeSelection, lireValidation, missionCarteActive, selectionDuPack,
+  PACK_PAR_DEFAUT, blocConfigurateur, devisDeSelection, lireValidation, selectionDuPack,
   type ValidationMission,
 } from '../../_shared/mission-carte/configurateur.ts';
+import { missionCarteActive } from '../../_shared/config/interrupteurs-figes.ts';
 import {
   PortFacturationMemoire, executerMission, reprendreMission, type Executeurs, type PortFacturationMission, type Prealable, type RapportExecution, type ResultatModule,
 } from '../../_shared/mission-carte/execution.ts';

@@ -21,6 +21,7 @@
 // active les déclare « bientôt » (le devis les écarte) ; une extension fournie pour eux garde la priorité.
 // =============================================================================
 
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { MENTION_PROFESSIONNEL, moduleMission, type CodeModule } from '../../_shared/billing/catalogue.ts';
 import type { Bloc, BlocEtudeMarche, BlocSyntheseFinanciere, Chiffre, ModuleImpossible } from '../../_shared/conversation/blocs.ts';
 import { logementsSociauxExiges } from './capacite.ts';
@@ -542,7 +543,7 @@ function m05(appeler: AppelerOutil): Executeur {
  * « emprise × niveaux » qu'elle est, avec « au plus N logements », jamais comme un programme. Éteint : texte d'avant.
  */
 export function plafondSaisiActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire('COPILOT_MISSION_PLAFOND_SAISI') === 'actif';
+  return valeurInterrupteur(lire, 'COPILOT_MISSION_PLAFOND_SAISI') === 'actif';
 }
 
 /**
@@ -976,7 +977,7 @@ export interface OptionsExecuteursReels {
 
 /** MIXITE-LLS-1 — SEULE la valeur exacte « actif » allume la mixité lue dans M03 / M13. */
 export function urbaMixiteActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire('COPILOT_URBA_MIXITE') === 'actif';
+  return valeurInterrupteur(lire, 'COPILOT_URBA_MIXITE') === 'actif';
 }
 /** MIXITE-LLS-1 — prix HT/m² SHAB payé par le bailleur, rendu par le préalable de M13 (MIXITE-SUITE-1 : prealableMixiteM13) ; jamais supposé. */
 export { CHAMP_PRIX_BAILLEUR };
@@ -1078,7 +1079,7 @@ function questionProjetBatiMixite(e: SaisieRequise, rh: TrancheRehabilitation, i
 /** FAISA-URBA-1 — SEULE la valeur exacte « actif » allume la fiche de relecture dans M03. */
 export const INTERRUPTEUR_FICHE_RELECTURE = 'COPILOT_URBA_FICHE_RELECTURE';
 export function ficheRelectureActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire(INTERRUPTEUR_FICHE_RELECTURE) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_FICHE_RELECTURE) === 'actif';
 }
 
 /**
@@ -1088,7 +1089,7 @@ export function ficheRelectureActif(lire: (k: string) => string | undefined = (k
  */
 export const INTERRUPTEUR_FICHE_RELECTURE_DOCUMENT = 'COPILOT_FICHE_RELECTURE_DOCUMENT';
 export function ficheRelectureDocumentActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire(INTERRUPTEUR_FICHE_RELECTURE_DOCUMENT) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_FICHE_RELECTURE_DOCUMENT) === 'actif';
 }
 
 /**
@@ -1136,7 +1137,7 @@ export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?:
  * banque-declenchement-1). Lu ici pour ne pas toucher index.ts.
  */
 export function repliEclnActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire('COPILOT_MISSION_REPLI_ECLN') === 'actif';
+  return valeurInterrupteur(lire, 'COPILOT_MISSION_REPLI_ECLN') === 'actif';
 }
 
 /**

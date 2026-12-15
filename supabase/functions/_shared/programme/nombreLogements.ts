@@ -15,10 +15,11 @@
 // identique à avant), les autres appelants derrière l'interrupteur COPILOT_LOGEMENTS_UNIQUE (éteint par défaut).
 // =============================================================================
 
+import { valeurInterrupteur } from "../config/interrupteurs.ts";
 export const INTERRUPTEUR_LOGEMENTS_UNIQUE = 'COPILOT_LOGEMENTS_UNIQUE';
 /** SEULE la valeur exacte « actif » allume. */
 export function logementsUniqueActif(lire: (k: string) => string | undefined): boolean {
-  return lire(INTERRUPTEUR_LOGEMENTS_UNIQUE) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_LOGEMENTS_UNIQUE) === 'actif';
 }
 
 /** Mêmes valeurs que DEFAUTS_PROGRAMME (finance/bilan/programme.ts) — égalité vérifiée par test. */

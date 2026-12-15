@@ -29,6 +29,7 @@
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 import { selectToolNames } from '../_shared/copilot-routing/selector.ts';
+import { lireEnv } from '../_shared/config/interrupteurs.ts';
 import { calculateChatBilan } from '../_shared/finance/chatBilan.ts';
 import { bilanAvecMixite, derniereSyntheseUrbanisme } from './agent/mixite-bilan.ts';
 import { parcellesDuContexte } from './agent/mixite-suite-2.ts';
@@ -167,7 +168,7 @@ import { codeCommuneDuDealPourBareme, retenirMessagesUtilisateur } from './agent
 import { clarifierSourcesMarche, surfaceBienDuMessage } from './agent/sources-marche.ts';
 // CONFIG-1 : mission à la carte dans le chat, derrière COPILOT_MISSION_CARTE=actif (éteint : TOOLS, golden et registre inchangés).
 import { actionMissionDuMessage, consigneMissionCarte, executerOutilMissionCarte, missionCartePertinente, OUTIL_MISSION_CARTE, outilsMissionCarte } from './agent/mission-carte.ts';
-import { missionCarteActive } from '../_shared/mission-carte/configurateur.ts';
+import { missionCarteActive } from '../_shared/config/interrupteurs-figes.ts';
 // BANQUE-DECLENCHEMENT-1 : « prépare-moi un dossier banque / une brochure » → mission à la carte, M17 / M18 cochés.
 import { CLE_DOCUMENT_MISSION, OUTIL_DOCUMENT_MISSION, OUTILS_DOCUMENT_MISSION, consigneDocumentMission, demandeDocumentDuTour } from './agent/document-mission.ts';
 // MISSION-UX-1 (D-MF-2) : bouton « Ajouter ce module » (COPILOT_M07_LIVRABLES_ACHETES + COPILOT_MISSION_CARTE ; éteints : null).
@@ -228,7 +229,7 @@ const ETAT_AGENT_BIM17 = new WeakMap<object, { texteAssistantPrecedent: string; 
  * adaptative retombent sur le comportement d'avant BIM-17 (agentAuTour reste faux). Le golden T0.4 (tools par mode)
  * n'est pas concerné : seule la sélection par tour l'est.
  */
-function mimmoBim17Actif(lire: (k: string) => string | undefined = (k) => Deno.env.get(k)): boolean {
+function mimmoBim17Actif(lire: (k: string) => string | undefined = lireEnv): boolean {
   return lire('COPILOT_MIMMO_BIM17') === 'actif';
 }
 /** ORCH (c) : interrupteur des réponses en blocs — COPILOT_REPONSE_BLOCS=actif ; éteint, rien ne change. */
@@ -5222,14 +5223,14 @@ interface AuthCtx { userId: string; authHeader: string }
 const REGISTRE = construireRegistre({
   outils: TOOLS,
   catalogue: CATALOGUE_STUDIO_REGISTRE as unknown as Parameters<typeof construireRegistre>[0]['catalogue'],
-  options: { modeValidation: Deno.env.get('COPILOT_REGISTRE_VALIDATION') === 'bloquante' ? 'bloquante' : null },
+  options: { modeValidation: lireEnv('COPILOT_REGISTRE_VALIDATION') === 'bloquante' ? 'bloquante' : null },
 });
 
 // T1.8 — coût de chaque appel IA : calculé toujours, ÉCRIT dans usage_couts seulement avec le secret
 // COPILOT_USAGE_COUTS=actif (table de la migration M7) ; coupé seul si la table manque ; jamais bloquant.
 configurerCouts({
   usdVersEur: USD_TO_EUR,
-  inserer: Deno.env.get('COPILOT_USAGE_COUTS') === 'actif' ? (ligne) => getAdmin().from('usage_couts').insert(ligne) : null,
+  inserer: lireEnv('COPILOT_USAGE_COUTS') === 'actif' ? (ligne) => getAdmin().from('usage_couts').insert(ligne) : null,
 });
 
 function executeTool(
@@ -12456,7 +12457,7 @@ async function runOrchestrator(params: {
   }
   // BIM-17 : réflexion adaptative pour les tâches d'agent — OPTION, désactivée par défaut (secret COPILOT_AGENT_THINKING=adaptive),
   // modèles Sonnet / Opus 4.6 et suivants seulement (Haiku 4.5 : non). Coût : jetons de réflexion facturés en sortie (journal BIM-17 § 4).
-  const reflexionBim17 = agentAuTour && Deno.env.get('COPILOT_AGENT_THINKING') === 'adaptive' && modeleReflexionAdaptative(model);
+  const reflexionBim17 = agentAuTour && lireEnv('COPILOT_AGENT_THINKING') === 'adaptive' && modeleReflexionAdaptative(model);
 
   // Demande multi-terrains (prospection, « les N meilleurs terrains »,
   // comparaison, dossier multi-parcelles) : incident du 02/11, le modèle

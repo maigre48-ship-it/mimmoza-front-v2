@@ -25,6 +25,7 @@
 //     même règle « sur la parcelle » que le Studio : la moitié au moins de l'emprise dans le contour cadastral).
 // =============================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import { anneauParcelle, batimentsSurParcelle, contourEnLambert93, lireBatimentsWfs, MENTION_BDTOPO, type BatimentBdTopo } from '../extension/bdtopoParcelle.ts';
 import type { AlerteGabarit, ChiffresUrbanisme } from './chiffres.ts';
 import { lireNotationNiveaux } from './chiffres.ts';
@@ -33,7 +34,7 @@ import type { Geometrie } from './enveloppe.ts';
 
 export const INTERRUPTEUR_URBA_RUPTURES = 'COPILOT_URBA_RUPTURES';
 /** Lecture de l'interrupteur (valeur exacte « actif », comme COPILOT_URBA_CHIFFRES) : le lecteur est injecté. */
-export const urbaRupturesActif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_URBA_RUPTURES) === 'actif';
+export const urbaRupturesActif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_URBA_RUPTURES) === 'actif';
 
 export const SOURCE_CNIG_PLU = 'Standard CNIG PLU v2024-01 (cnig.gouv.fr, 231220_standard_cnig_plu_v2024-01.pdf)';
 

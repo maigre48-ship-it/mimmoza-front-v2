@@ -27,6 +27,7 @@
 //     élargie à tout l'historique) : segment neuf de la vue INCHANGÉ, `neuf_source.statut = 'non_applique'` + motif.
 // Le Bilan (prixNeufEtude.ts) et le chat (etudeMarcheSegments.ts) lisent `parType.neuf` : rien d'autre à changer.
 // =============================================================================
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import { ventesDepuisLignes, type LigneDvf } from './etudeMarche.ts';
 import { LIMITE_VEFA_SANS_SURFACE, stat, type SegmentsDvf, type StatSegmentDvf, type TypeLogementDvf } from './segmentsDvf.ts';
 import { lireLignesGeoDvfCommune, type LectureCommuneGeoDvf } from '../dvf/lectureCommuneGeoDvf.ts';
@@ -41,7 +42,7 @@ const TYPES: readonly TypeLogementDvf[] = ['Appartement', 'Maison'];
 type Lire = (k: string) => string | undefined;
 /** Allumé seulement si les DEUX interrupteurs valent « actif ». */
 export function neufCarrezActif(lire: Lire): boolean {
-  return lire(INTERRUPTEUR_SEGMENTS_ETUDE_MARCHE) === 'actif' && lire(INTERRUPTEUR_NEUF_CARREZ) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_SEGMENTS_ETUDE_MARCHE) === 'actif' && valeurInterrupteur(lire, INTERRUPTEUR_NEUF_CARREZ) === 'actif';
 }
 
 export interface BasesNeuf { readonly surface_bati: number; readonly carrez: number }

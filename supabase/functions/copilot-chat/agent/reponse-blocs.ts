@@ -21,6 +21,7 @@
 //      tâches longues, les lignes de `v_jobs` lues par projet_etat.
 // Module PUR (testé par Deno / Node) : les lectures en base restent dans index.ts.
 // =============================================================
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import {
   type ActionUtilisateur, type Bloc, type BlocGalerieVariantes, type BlocGrilleLivrables, type BlocProgressionTaches,
   type BlocSyntheseFinanciere, type Chiffre, encoderBlocsDansTexte, type EtapeTache, LIBELLES_ACTION, type Livrable,
@@ -33,7 +34,7 @@ import { avecSelectionType } from '../../_shared/marche/selectionTypeBloc.ts';
 
 /** Interrupteur : COPILOT_REPONSE_BLOCS=actif (comparaison stricte), éteint par défaut. */
 export function reponseBlocsActive(lire: (k: string) => string | undefined): boolean {
-  return lire('COPILOT_REPONSE_BLOCS') === 'actif';
+  return valeurInterrupteur(lire, 'COPILOT_REPONSE_BLOCS') === 'actif';
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});

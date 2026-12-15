@@ -38,6 +38,7 @@
 // =============================================================
 
 // T3.5 (équipe E, fonction calculerChargeFonciere seulement) : mode ombre du moteur de bilan unique.
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { empreinte, executerOmbre, ombreRebours, type HypothesesRebours } from '../../_shared/finance/bilan/ombre.ts';
 
 const texte = (v: unknown, max: number): string => {
@@ -556,7 +557,7 @@ const lireEnvRapport = (k: string): string | undefined => {
  * en clair (« … art. UC 2. Règle de destination (…) : non citée, à vérifier (source, article et page). »), au lieu d'être
  * collé au milieu de la phrase.
  */
-export function reformulerAVerifier(phrase: string, manquants: SujetPreuve[], lisible: boolean = lireEnvRapport('COPILOT_CHAT_FAISA_2') === 'actif'): string {
+export function reformulerAVerifier(phrase: string, manquants: SujetPreuve[], lisible: boolean = valeurInterrupteur(lireEnvRapport, 'COPILOT_CHAT_FAISA_2') === 'actif'): string {
   if (lisible) return `À vérifier : ${sansPointFinal(phrase)}. ${manquants.map((m) => `${LIBELLE_SUJET_LISIBLE[m]} : non citée, à vérifier (source, article et page).`).join(' ')}`;
   return `À vérifier : ${sansPointFinal(phrase)} — ${manquants.map((m) => LIBELLE_SUJET[m]).join(' et ')} non citée (source, article et page requis).`;
 }

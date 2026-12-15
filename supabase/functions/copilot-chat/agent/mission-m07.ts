@@ -18,7 +18,8 @@
 //     24 h sans prise en charge → arrêté, remboursé (tranche.ts) ; fin → dossier projet + second bilan + alertes de gabarit.
 // =============================================================================
 
-import { CODE_M07, missionM07Active } from '../../_shared/billing/grille-m07.ts';
+import { CODE_M07 } from '../../_shared/billing/grille-m07.ts';
+import { missionM07Active } from '../../_shared/config/interrupteurs-figes.ts';
 import type { CodeModule } from '../../_shared/billing/catalogue.ts';
 import { PanneModule, type Prealable } from '../../_shared/mission-carte/execution.ts';
 import { missionAsyncActive } from '../../_shared/mission-file/fond.ts';
@@ -29,7 +30,8 @@ import type { DependancesMissionCarte } from './mission-carte.ts';
 // PARCOURS-INTEGRATION-6 (interrupteur COPILOT_M07_VERSION_ATELIER, éteint : objet `m07` identique à avant).
 import { m07VersionAtelierActive } from '../../_shared/mission-file/pontAtelier.ts';
 
-export { INTERRUPTEUR_MISSION_M07, missionM07Active } from '../../_shared/billing/grille-m07.ts';
+export { INTERRUPTEUR_MISSION_M07 } from '../../_shared/billing/grille-m07.ts';
+export { missionM07Active } from '../../_shared/config/interrupteurs-figes.ts';
 
 /** Longueur minimale du secret de la route planifiée (même règle que mission-fond.ts). */
 const SECRET_FOND = 'COPILOT_MISSION_FOND_SECRET';

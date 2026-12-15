@@ -26,6 +26,7 @@
 //     attente dans la file (délai propre : 7 jours au plus) ; refus d'écriture → panne motivée → remboursé.
 // =============================================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import { jetonsDepuisEur, moduleMission, prixModuleHT } from '../billing/catalogue.ts';
 import type { LigneDevis } from '../billing/mission.ts';
 import type { Bloc, BlocGalerieImages, ImageProjet } from '../conversation/blocs.ts';
@@ -41,7 +42,7 @@ import { VERSION_N_M07, versionDeM07PourRendu } from './versionM07.ts';
 
 export const INTERRUPTEUR_MISSION_IMAGES = 'COPILOT_MISSION_IMAGES';
 /** Seule la valeur exacte « actif » allume les images en mission. */
-export const missionImagesActive = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_MISSION_IMAGES) === 'actif';
+export const missionImagesActive = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_MISSION_IMAGES) === 'actif';
 export const MODULE_IMAGES = 'M14' as const;
 /** Saisie de la mission qui porte le choix du devis : `{ vues: VueCatalogue[], conception_id?: uuid }`. */
 export const CLE_SAISIE_IMAGES = 'images_vues';

@@ -13,6 +13,7 @@
 // Raccordements (index.ts, mission-carte.ts) : docs/mon-petit-promoteur/PARCOURS-ASYNC-1-journal.md, « À raccorder ».
 // =============================================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import type { CodeModule } from '../billing/catalogue.ts';
 import type { DevisMission } from '../billing/mission.ts';
 import type { Bloc } from '../conversation/blocs.ts';
@@ -27,7 +28,7 @@ import { BUDGET_TRANCHE_CHAT_MS, BUDGET_TRANCHE_FOND_MS, avancerTranche, type Ex
 
 export const INTERRUPTEUR_MISSION_ASYNC = 'COPILOT_MISSION_ASYNC';
 export const ROUTE_INTERNE_MISSION_FOND = 'mission_carte_avancer';
-export const missionAsyncActive = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_MISSION_ASYNC) === 'actif';
+export const missionAsyncActive = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_MISSION_ASYNC) === 'actif';
 
 /** Exécutants d'une mission (index.ts : les mêmes que `reel.executeurs(v)` / `reel.prealables(v)` du mode réel). */
 export interface ConstructionMission {

@@ -21,6 +21,7 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { lireEvolutionPopulationSocioeco } from "../_shared/insee/evolutionPopulation.ts";
+import { lireEnv } from "../_shared/config/interrupteurs.ts";
 import { codeCommuneDvf, communeParente, estArrondissementPlm, premierInseeValide, retenirCommune, reverseGeoApi } from "../_shared/commune/resolution.ts";
 // MARCHE-MELANGES-3 : segments neuf / ancien × appartements / maisons et prix de l'ancien par segment, comme
 // market-study-investisseur-v1 (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS, éteint par défaut).
@@ -623,7 +624,7 @@ async function fetchDvfFromSupabase(dept: string | null, communeNom: string | nu
     const prix = (q: any) => q.not("prix_m2", "is", null).gte("prix_m2", 500).lte("prix_m2", 25000);
     // MARCHE-MELANGES-3 : interrupteur allumé → `nature_mutation` lue en plus (neuf = VEFA) et triée en dernier
     // (ordre total) ; éteint : requête strictement identique à avant.
-    const segmentsActifs = Deno.env.get("COPILOT_ETUDE_MARCHE_SEGMENTS") === "actif";
+    const segmentsActifs = lireEnv("COPILOT_ETUDE_MARCHE_SEGMENTS") === "actif";
     // deno-lint-ignore no-explicit-any
     const avecNature = (q: any) => (segmentsActifs ? q.order("nature_mutation", { ascending: true }) : q);
     const [resAll, resRecent, resOld, resAbsorption] = await Promise.all([
@@ -1902,7 +1903,7 @@ serve(async (req: Request): Promise<Response> => {
     const t2 = Date.now();
     if (projectType === "ehpad") { const concurrence = await fetchEhpadConcurrence(lat, lon, radiusKm, dept); specific = computeEhpadSpecific(insee, bpe, concurrence); }
     // MARCHE-MELANGES-3 : interrupteur allumé → prix de l'ancien du segment du type (type_projet facultatif) ; éteint : appel d'avant.
-    else if (projectType === "logement") specific = Deno.env.get("COPILOT_ETUDE_MARCHE_SEGMENTS") === "actif"
+    else if (projectType === "logement") specific = lireEnv("COPILOT_ETUDE_MARCHE_SEGMENTS") === "actif"
       ? computeLogementSpecific(insee, dvf, bpe, { segmentsActifs: true, typeProjet: payload.type_projet ?? payload.typeProjet })
       : computeLogementSpecific(insee, dvf, bpe);
     else if (projectType === "commerce") specific = computeCommerceSpecific(insee, bpe, transport);
@@ -1912,7 +1913,7 @@ serve(async (req: Request): Promise<Response> => {
     timings.specific = Date.now() - t2;
 
     const scores = computeDifferentiatedScores(dvf, insee, transport, bpe, specific, projectType);
-    const insights = generateInsights(dvf, transport, bpe, specific, scores, projectType, insee, { segmentsActifs: Deno.env.get("COPILOT_ETUDE_MARCHE_SEGMENTS") === "actif" });
+    const insights = generateInsights(dvf, transport, bpe, specific, scores, projectType, insee, { segmentsActifs: lireEnv("COPILOT_ETUDE_MARCHE_SEGMENTS") === "actif" });
     timings.total = Date.now() - startTime;
 
     const allWarnings: string[] = [];

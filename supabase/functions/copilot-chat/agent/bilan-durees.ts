@@ -8,13 +8,14 @@
 // Allumé : schéma + champs duree_*_mois / taux_credit_pct / date_debut_operation ; en mode programme, ventes à partir
 // de l'obtention du permis, sortie + `calendrier`, `frais_financiers_detail`, `durees_supposees`.
 // =============================================================================
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { CHAT_BILAN_SCHEMA, CHAT_BILAN_SCHEMA_DUREES } from '../../_shared/finance/chatBilan.ts';
 
 export const INTERRUPTEUR_BILAN_DUREES = 'COPILOT_BILAN_DUREES';
 
 /** SEULE la valeur exacte « actif » allume les durées. */
 export function bilanDureesActif(lire: (k: string) => string | undefined): boolean {
-  return lire(INTERRUPTEUR_BILAN_DUREES) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_BILAN_DUREES) === 'actif';
 }
 
 /** Schéma de `calculer_bilan_financier` : celui d'avant (même objet) tant que l'interrupteur est éteint. */

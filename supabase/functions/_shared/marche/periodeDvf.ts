@@ -12,10 +12,11 @@
 // Module PUR, sauf lireDvfDateMax (un appel RPC, jamais bloquant : null en cas d'échec).
 // =============================================================
 
+import { valeurInterrupteur } from "../config/interrupteurs.ts";
 export const INTERRUPTEUR_PERIODE_DVF = 'COPILOT_ETUDE_MARCHE_PERIODE';
 
 export function periodeDvfActive(lire: (k: string) => string | undefined): boolean {
-  return lire(INTERRUPTEUR_PERIODE_DVF) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_PERIODE_DVF) === 'actif';
 }
 
 export interface PeriodeCouverteDvf {

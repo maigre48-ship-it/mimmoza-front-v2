@@ -37,6 +37,7 @@
 // MEP-28 : ce module est aussi chargé par le SITE (choix-unite → references-cadastrales → parcelle-cadastrale, depuis
 // CADASTRE-MARCHE-2) : import en espace de noms et magasin créé au premier `avecCacheCadastre` (jamais au chargement),
 // sinon la construction Vite échoue (« AsyncLocalStorage is not exported by __vite-browser-external »). Serveur : inchangé.
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import * as crochetsAsync from 'node:async_hooks';
 import type { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -48,7 +49,7 @@ const lecteurEnv = (k: string): string | undefined => {
 };
 
 export function cadastreCacheActif(lire: (k: string) => string | undefined = lecteurEnv): boolean {
-  return lire(INTERRUPTEUR_CADASTRE_CACHE) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_CADASTRE_CACHE) === 'actif';
 }
 
 export type EspaceCadastre = 'centroide' | 'contour';

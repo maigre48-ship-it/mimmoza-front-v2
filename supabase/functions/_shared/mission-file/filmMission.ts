@@ -28,6 +28,7 @@
 //              refus d'écriture de la version → panne motivée → remboursé. Saisie sans cette valeur : code d'avant.
 // =============================================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import type { Bloc, BlocVideo } from '../conversation/blocs.ts';
 import { PanneModule, type ContexteExecution, type Prealable, type ResultatModule } from '../mission-carte/execution.ts';
 import type { ClientMissionCarte } from '../mission-carte/port-supabase.ts';
@@ -42,7 +43,7 @@ import { VERSION_N_M07, versionDeM07PourRendu } from './versionM07.ts';
 
 export const INTERRUPTEUR_MISSION_FILM = 'COPILOT_MISSION_FILM';
 /** Seule la valeur exacte « actif » allume le film en mission. */
-export const missionFilmActive = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_MISSION_FILM) === 'actif';
+export const missionFilmActive = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_MISSION_FILM) === 'actif';
 export const MODULE_FILM = 'M15' as const;
 /**
  * FILM-M15-QUALITE-1 — INTERRUPTEUR (ÉTEINT par défaut ; seule la valeur exacte « actif » l'allume) : M15 exige que le
@@ -52,7 +53,7 @@ export const MODULE_FILM = 'M15' as const;
  * réglage `WORKER_QUALITE_FILM=apercu`, jamais livré comme le film final ni débité).
  */
 export const INTERRUPTEUR_FILM_QUALITE_EXIGEE = 'COPILOT_FILM_QUALITE_EXIGEE';
-export const filmQualiteExigee = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_FILM_QUALITE_EXIGEE) === 'actif';
+export const filmQualiteExigee = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_FILM_QUALITE_EXIGEE) === 'actif';
 export { definitionDeclaree, qualiteRenduDeclaree, type QualiteRenduFilm } from '../rendu/qualiteRenduFilm.ts';
 /**
  * Saisie de la mission qui porte le choix du devis : `{ empreinte: 'sf1-…', scenario: ScenarioFilm, conception_id?: uuid,

@@ -11,6 +11,7 @@
 // Le TEXTE vu par le modèle ne change pas : golden test registre-golden.test.ts (corps de requête figé).
 // Interrupteur : secret COPILOT_PROMPT_CACHE=desactive (retour exact à la requête d'avant T1.8).
 
+import { valeurInterrupteur } from "../_shared/config/interrupteurs.ts";
 export interface OutilModele { name: string; description: string; input_schema: unknown }
 export interface ParamsCorps {
   model: string;
@@ -26,7 +27,7 @@ export interface ParamsCorps {
 }
 
 export const CACHE_EPHEMERE = { type: 'ephemeral' } as const;
-export const promptCacheActif = (lire: (k: string) => string | undefined): boolean => lire('COPILOT_PROMPT_CACHE') !== 'desactive';
+export const promptCacheActif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, 'COPILOT_PROMPT_CACHE') !== 'desactive';
 
 export function construireCorpsAnthropic(p: ParamsCorps, o: { cache: boolean }): Record<string, unknown> {
   const outils = p.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.input_schema }));

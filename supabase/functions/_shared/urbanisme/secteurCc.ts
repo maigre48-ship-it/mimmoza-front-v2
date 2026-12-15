@@ -20,6 +20,7 @@
 // =============================================================
 
 /** Même forme que `SecteurCarteCommunale` de rnu.ts (redéclarée ici pour ne rien importer de plus côté chat). */
+import { valeurInterrupteur } from "../config/interrupteurs.ts";
 export interface SecteurCc { readonly libelle: string | null; readonly libelong: string | null; readonly typesect: string | null }
 export type InterrogationSecteur = 'parcelle' | 'point';
 export type GeometrieSecteur = { type: 'Polygon' | 'MultiPolygon'; coordinates: unknown };
@@ -27,7 +28,7 @@ export type GeometrieSecteur = { type: 'Polygon' | 'MultiPolygon'; coordinates: 
 export const COUCHE_SECTEUR_CC = 'secteur-cc';
 /** Même interrupteur que la synthèse RNU (rnu.ts, INTERRUPTEUR_URBA_RNU) : sans lui, le secteur ne servirait à rien. */
 export const INTERRUPTEUR_SECTEUR_CC = 'COPILOT_URBA_RNU';
-export const secteurCcActif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_SECTEUR_CC) === 'actif';
+export const secteurCcActif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_SECTEUR_CC) === 'actif';
 
 /** La couche n'est lue que pour une commune hors RNU dont la couche zone-urba a été interrogée et n'a rien rendu. */
 export function doitLireSecteurCc(p: { actif: boolean; auRnu: boolean; zonesInterrogees: boolean; zones: readonly unknown[] | null }): boolean {

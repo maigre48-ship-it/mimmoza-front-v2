@@ -22,6 +22,7 @@
 // ne sont jamais lues. Le calcul reste celui de variantes-programme.ts (inchangé) ; ce module l'alimente et annote
 // chaque variante (hypothèses, règles avec article et page, valeurs déclarées non vérifiées, statut de chiffrage).
 // =============================================================
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { chiffresDeDonnees } from '../../_shared/urbanisme/raccordementChiffres.ts';
 import { chiffresDepuisSynthese, type ChiffresUrbanisme, type ReferenceHauteur } from '../../_shared/urbanisme/chiffres.ts';
 import type { RegleExtraite } from '../../_shared/urbanisme/regles.ts';
@@ -53,7 +54,7 @@ export type OffreVariantes = 'chat' | 'mission';
 export const OFFRE_VARIANTES_PAR_DEFAUT: OffreVariantes = 'chat';
 /** « mission » (valeur exacte) : aperçu des surfaces dans le chat, bilans et recommandation réservés à la mission. Sinon « chat ». */
 export function offreVariantes(lire: (k: string) => string | undefined): OffreVariantes {
-  return lire(INTERRUPTEUR_OFFRE_VARIANTES) === 'mission' ? 'mission' : OFFRE_VARIANTES_PAR_DEFAUT;
+  return valeurInterrupteur(lire, INTERRUPTEUR_OFFRE_VARIANTES) === 'mission' ? 'mission' : OFFRE_VARIANTES_PAR_DEFAUT;
 }
 
 /** Outils de LECTURE dont la sortie peut prouver une valeur. Tout autre outil (calculs qui recopient l'entrée) est ignoré. */
@@ -95,7 +96,7 @@ export interface SourcesDuTour {
 }
 /** FAISA-VARIANTES-3 : interrupteur serveur de l'apport de FAISA-VARIANTES-2 (valeur exacte « actif » ; éteint par défaut). */
 export const INTERRUPTEUR_FAISA_VARIANTES_2 = 'COPILOT_FAISA_VARIANTES_2';
-export const faisaVariantes2Actif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_FAISA_VARIANTES_2) === 'actif';
+export const faisaVariantes2Actif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_FAISA_VARIANTES_2) === 'actif';
 /** CONSTATS-MEP27-1 — outils de lecture cités dans le bloc de rappel des données déjà obtenues (lignes « ### nom … »). Pure. */
 export function lecturesDuRappel(rappel: string | undefined | null): string[] {
   const noms = [...(rappel ?? '').matchAll(/^### (\S+)/gm)].map((m) => m[1]).filter((n) => OUTILS_DE_LECTURE.has(n));
@@ -104,7 +105,7 @@ export function lecturesDuRappel(rappel: string | undefined | null): string[] {
 /** Outils dont la réponse est une lecture du marché (étude de marché, ventes DVF). */
 const OUTILS_MARCHE: ReadonlySet<string> = new Set(['get_etude_marche', 'get_dvf_comparables']);
 export const INTERRUPTEUR_MIXITE_LLS = 'COPILOT_URBA_MIXITE';
-export const mixiteLlsActif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_MIXITE_LLS) === 'actif';
+export const mixiteLlsActif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_MIXITE_LLS) === 'actif';
 
 /**
  * MIXITE-LLS-1 — prix HT payé par le bailleur social, ÉCRIT par l'utilisateur (« le bailleur paie 2 100 € HT/m² »,
@@ -144,9 +145,9 @@ export interface OptionsEssaisReels { readonly choix_sans_bilan?: boolean; reado
 /** Options lues dans l'environnement (valeur exacte « actif »). Pure si `lire` l'est. */
 export function optionsEssaisReels(lire: (k: string) => string | undefined): OptionsEssaisReels {
   return {
-    choix_sans_bilan: lire(INTERRUPTEUR_CHOIX_SANS_BILAN) === 'actif',
-    prix_neuf_strict: lire(INTERRUPTEUR_PRIX_NEUF_STRICT) === 'actif',
-    mixite_dite: lire(INTERRUPTEUR_MIXITE_ECARTEE_DITE) === 'actif',
+    choix_sans_bilan: valeurInterrupteur(lire, INTERRUPTEUR_CHOIX_SANS_BILAN) === 'actif',
+    prix_neuf_strict: valeurInterrupteur(lire, INTERRUPTEUR_PRIX_NEUF_STRICT) === 'actif',
+    mixite_dite: valeurInterrupteur(lire, INTERRUPTEUR_MIXITE_ECARTEE_DITE) === 'actif',
   };
 }
 /** Début de la raison d'un prix écarté parce qu'il n'est pas un prix de ventes NEUVES d'appartements. */

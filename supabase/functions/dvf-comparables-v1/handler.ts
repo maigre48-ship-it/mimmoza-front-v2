@@ -48,6 +48,7 @@
 //
 //   POST body : { lat?, lon?, commune_insee?, parcel_id?, radius_km?, horizon_months?, type_local? }
 
+import { valeurInterrupteur } from "../_shared/config/interrupteurs.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // ⚠️ CET IMPORT MANQUAIT — c'est LA cause de la panne DVF.
 //
@@ -166,7 +167,7 @@ export function arrondissementFourni(
   communeCode: string | null, parcelId: string | null,
   lire: (k: string) => string | undefined = (k) => (typeof Deno !== "undefined" ? Deno.env.get(k) : undefined),
 ): string | null {
-  if (lire(INTERRUPTEUR_DVF_ARRONDISSEMENT) !== "actif" || !communeCode || !parcelId) return null;
+  if (valeurInterrupteur(lire, INTERRUPTEUR_DVF_ARRONDISSEMENT) !== "actif" || !communeCode || !parcelId) return null;
   const plage = PLAGES_ARR[communeCode];
   if (!plage) return null;
   const n = Number(/^\d{5}/.exec(parcelId)?.[0] ?? NaN);

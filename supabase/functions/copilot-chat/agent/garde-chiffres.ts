@@ -25,6 +25,7 @@
 // 2,1 % près de « TVA » ; frais de notaire 7 à 8 % près de « notaire » ; objectifs SRU 20 / 25 % près de « SRU ».
 // =============================================================
 
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { gardeChiffresLibelleActif, natureDuChiffre, occurrencesDesSources, type GenreSource } from './garde-chiffres-libelle.ts';
 
 export const INTERRUPTEUR_GARDE_CHIFFRES = 'COPILOT_GARDE_CHIFFRES';
@@ -34,7 +35,7 @@ const lecteurEnv = (k: string): string | undefined => {
 };
 
 export function gardeChiffresActif(lire: (k: string) => string | undefined = lecteurEnv): boolean {
-  return lire(INTERRUPTEUR_GARDE_CHIFFRES) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_GARDE_CHIFFRES) === 'actif';
 }
 
 /** Nombre maximal de chiffres cités dans la note (les autres sont comptés dans le journal). */

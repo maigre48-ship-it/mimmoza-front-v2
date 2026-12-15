@@ -17,6 +17,7 @@
 // Interrupteur COPILOT_LECTURE_REPONSES=actif (comparaison stricte), ÉTEINT par défaut : éteint, rien ne change.
 // La lecture et sa revalidation restent celles d'import-plans-v1 ; aucun appel d'outil en plus, aucun jeton.
 // =============================================================================
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { OUTIL_ANALYSER_PLAN_DEF } from './outil-analyser-plan.ts';
 import { validerCheminPieceJointe } from '../../_shared/documents/piecesJointes.ts';
 import type { ResultatOutil } from './types.ts';
@@ -31,7 +32,7 @@ const ETATS: ReadonlySet<string> = new Set(['relue', 'echec', 'absente']);
 
 /** Interrupteur : COPILOT_LECTURE_REPONSES=actif (comparaison stricte), éteint par défaut. */
 export function lectureReponsesActive(lire: (k: string) => string | undefined): boolean {
-  return lire('COPILOT_LECTURE_REPONSES') === 'actif';
+  return valeurInterrupteur(lire, 'COPILOT_LECTURE_REPONSES') === 'actif';
 }
 
 export interface BlocPlanReponses {

@@ -23,6 +23,7 @@
 // Sous-interrupteur COPILOT_GARDE_CHIFFRES_LIBELLE=actif — sans effet si COPILOT_GARDE_CHIFFRES est éteint.
 // =============================================================
 
+import { valeurInterrupteur } from "../../_shared/config/interrupteurs.ts";
 export const INTERRUPTEUR_GARDE_CHIFFRES_LIBELLE = 'COPILOT_GARDE_CHIFFRES_LIBELLE';
 
 const lecteurEnv = (k: string): string | undefined => {
@@ -31,7 +32,7 @@ const lecteurEnv = (k: string): string | undefined => {
 
 /** Vrai seulement si la garde (COPILOT_GARDE_CHIFFRES) ET le sous-interrupteur valent exactement « actif ». */
 export function gardeChiffresLibelleActif(lire: (k: string) => string | undefined = lecteurEnv): boolean {
-  return lire('COPILOT_GARDE_CHIFFRES') === 'actif' && lire(INTERRUPTEUR_GARDE_CHIFFRES_LIBELLE) === 'actif';
+  return valeurInterrupteur(lire, 'COPILOT_GARDE_CHIFFRES') === 'actif' && valeurInterrupteur(lire, INTERRUPTEUR_GARDE_CHIFFRES_LIBELLE) === 'actif';
 }
 
 export interface Famille { id: string; libelle: string; motif: RegExp }

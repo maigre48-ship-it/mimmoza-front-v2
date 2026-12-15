@@ -23,6 +23,7 @@
 //   R5 plafond : le total débité ne dépasse jamais le devis (excédent absorbé par Mimmoza).
 // =============================================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import { decisionModule, type DevisMission, type LigneDevis, type StatutModule } from '../billing/mission.ts';
 import type { CodeModule } from '../billing/catalogue.ts';
 import type { Bloc } from '../conversation/blocs.ts';
@@ -132,7 +133,7 @@ export const INTERRUPTEUR_ARRET_DEPENDANTS = 'COPILOT_MISSION_ARRET_DEPENDANTS';
 export function arretDependantsActif(lire?: (k: string) => string | undefined): boolean {
   const env = (globalThis as { Deno?: { env?: { get(k: string): string | undefined } } }).Deno?.env;
   const l = lire ?? ((k: string) => { try { return env?.get(k); } catch { return undefined; } });
-  return l(INTERRUPTEUR_ARRET_DEPENDANTS) === 'actif';
+  return valeurInterrupteur(l, INTERRUPTEUR_ARRET_DEPENDANTS) === 'actif';
 }
 
 /** ARRET-DEPENDANTS-1 — module arrêté parce qu'un amont requis n'a pas été livré (`origine` : premier module en panne de la chaîne). */

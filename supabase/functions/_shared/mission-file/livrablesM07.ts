@@ -19,6 +19,7 @@
 // Module pur (sauf la lecture du catalogue).
 // =============================================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import { grilleActive, jetonsDepuisEur, prixModuleHT, type CodeModule, type GrilleMission } from '../billing/catalogue.ts';
 import type { Bloc, BlocSyntheseFinanciere, PosteCout } from '../conversation/blocs.ts';
 import type { ResultatModule } from '../mission-carte/execution.ts';
@@ -28,7 +29,7 @@ import { remettreLivrablesMoteur } from './livrablesMoteur.ts';
 
 export const INTERRUPTEUR_M07_LIVRABLES_ACHETES = 'COPILOT_M07_LIVRABLES_ACHETES';
 /** Seule la valeur exacte « actif » allume le filtrage. */
-export const m07LivrablesAchetesActif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_M07_LIVRABLES_ACHETES) === 'actif';
+export const m07LivrablesAchetesActif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_M07_LIVRABLES_ACHETES) === 'actif';
 
 export type LivrableM07 = 'plans' | 'ifc' | 'dpgf';
 export const LIVRABLES_M07: readonly LivrableM07[] = ['plans', 'ifc', 'dpgf'];

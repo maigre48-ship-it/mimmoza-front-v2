@@ -17,6 +17,7 @@
 // TOOLS, ni proposé, ni exécuté — goldens, registre et prompt système inchangés (patron de COPILOT_SYNTHESE_URBANISME).
 // Implantation et volumétrie 3D : le Studio (programme_studio de la variante validée), voir le journal § 5.
 // =============================================================
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { calculerCapacite, fr, HAUTEUR_ETAGE_M, OUTIL_CALCULER_CAPACITE_DEF, type RegleChiffree, type RegleHauteur, type RegleMixite, type RegleStationnement } from './capacite.ts';
 import { bilanProgramme, DEFAUTS_PROGRAMME, enEuros, enPct, entreesDepuisProgramme, estIleDeFrance, type EntreesProgramme, type ResultatProgramme } from '../../_shared/finance/bilan/programme.ts';
 import { calculerBilanUnique } from '../../_shared/finance/bilan/moteur.ts';
@@ -30,7 +31,7 @@ export const SOURCE_VARIANTES_PROGRAMME = 'Mimmoza · trois programmes comparés
 
 /** SEULE la valeur exacte « actif » allume l'outil. */
 export function variantesProgrammeActif(lire: (k: string) => string | undefined): boolean {
-  return lire(INTERRUPTEUR_VARIANTES_PROGRAMME) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_VARIANTES_PROGRAMME) === 'actif';
 }
 
 /* ───────────────────────── Hypothèses des trois programmes ([H], documentées) ───────────────────────── */

@@ -23,6 +23,7 @@
 // à l'octet). Module PUR (aucun réseau, aucune base, aucune horloge).
 // =============================================================
 
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { chiffresDeLaSynthese, mesureDe, nombresDeclares, syntheseDuTour, type SortieDuTour } from './variantes-sources.ts';
 import { HAUTEUR_ETAGE_M, OUTIL_CALCULER_CAPACITE } from './capacite.ts';
 import { LANGUE_BLOC_CHOIX } from './choix.ts';
@@ -36,7 +37,7 @@ const lecteurEnv = (k: string): string | undefined => {
 };
 /** SEULE la valeur exacte « actif » allume CHAT-FAISA-2. */
 export function chatFaisa2Actif(lire: (k: string) => string | undefined = lecteurEnv): boolean {
-  return lire(INTERRUPTEUR_CHAT_FAISA_2) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_CHAT_FAISA_2) === 'actif';
 }
 
 type Json = Record<string, unknown>;

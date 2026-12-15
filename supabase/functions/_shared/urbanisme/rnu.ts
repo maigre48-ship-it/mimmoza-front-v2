@@ -20,10 +20,11 @@
 // Module PUR : aucune E/S, aucune horloge. Interrupteur COPILOT_URBA_RNU (ÉTEINT par défaut) : voir urbaRnuActif.
 // =============================================================
 
+import { valeurInterrupteur } from "../config/interrupteurs.ts";
 export const VERSION_RNU = 'urba-rnu-1' as const;
 /** Interrupteur : la synthèse RNU n'est jointe que si la variable vaut exactement « actif ». */
 export const INTERRUPTEUR_URBA_RNU = 'COPILOT_URBA_RNU';
-export const urbaRnuActif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_URBA_RNU) === 'actif';
+export const urbaRnuActif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_URBA_RNU) === 'actif';
 
 /** Mention fixe reproduite pour tout ce qui n'est pas chiffré. */
 export const A_VERIFIER_EN_MAIRIE = 'non chiffré, à vérifier en mairie';

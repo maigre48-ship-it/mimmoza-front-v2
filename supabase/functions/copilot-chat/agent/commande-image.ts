@@ -16,6 +16,7 @@
 // JWT (auth.getUser()) et en tire SEUL l'identité. Aucun identifiant d'utilisateur n'est jamais mis dans le corps.
 // Module PUR (transport injecté) : testé par commande-image.test.ts.
 // =============================================================================
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import type { OutilDef, ResultatOutil } from './types.ts';
 
 type Obj = Record<string, unknown>;
@@ -26,7 +27,7 @@ const SOURCE = 'commande-image';
 
 /** Interrupteur : COPILOT_COMMANDE_IMAGES=actif (comparaison stricte), éteint par défaut. */
 export function commandeImagesActive(lire: (k: string) => string | undefined): boolean {
-  return lire('COPILOT_COMMANDE_IMAGES') === 'actif';
+  return valeurInterrupteur(lire, 'COPILOT_COMMANDE_IMAGES') === 'actif';
 }
 
 /** Phrase du devis d'un APERÇU d'image quand l'interrupteur est allumé (remplace « les rendus ne sont pas facturés »). */

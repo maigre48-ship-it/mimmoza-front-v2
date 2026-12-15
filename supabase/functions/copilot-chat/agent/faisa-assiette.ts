@@ -27,6 +27,7 @@
 // INTERRUPTEUR : COPILOT_FAISA_ASSIETTE=actif (ÉTEINT par défaut). Éteint, rien ne change (rapport, devis).
 // =============================================================
 
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { idusDeLaDemande } from './assiette.ts';
 import {
   calculerChargeFonciere, lireHypothesesPartielles, type BilanTerrain, type BrouillonRapport,
@@ -36,7 +37,7 @@ export const INTERRUPTEUR_FAISA_ASSIETTE = 'COPILOT_FAISA_ASSIETTE';
 
 /** SEULE la valeur exacte « actif » allume le lot. */
 export function faisaAssietteActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire(INTERRUPTEUR_FAISA_ASSIETTE) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_FAISA_ASSIETTE) === 'actif';
 }
 
 /** Types de mission dont le rapport compare des terrains (une assiette y est UN terrain). */

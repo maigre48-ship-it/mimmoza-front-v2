@@ -14,6 +14,7 @@
 // valider par un économiste de la construction. Module PUR.
 // =============================================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import { DEFAUTS } from './bilan/defauts.ts';
 import type { BilanArrondi, EntreesProgramme, HypotheseProgramme } from './bilan/programme.ts';
 // SOURCES-BILAN-1 : textes de ce bloc lisibles par un client (ni fichier ni constante du code), marque [H] centralisée.
@@ -21,7 +22,7 @@ import { LEGENDE_H, MARQUE_H, nombreFr, sourceBilanClient } from '../texte/clien
 
 export const INTERRUPTEUR_BILAN_HYPOTHESES_COUT = 'COPILOT_BILAN_HYPOTHESES_COUT';
 /** SEULE la valeur exacte « actif » allume. */
-export const bilanHypothesesCoutActif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_BILAN_HYPOTHESES_COUT) === 'actif';
+export const bilanHypothesesCoutActif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_BILAN_HYPOTHESES_COUT) === 'actif';
 
 /** Mention portée par tout coût de travaux estimé (chat, mission, bilan). */
 export const MENTION_ECONOMISTE = 'Estimation — à valider par un économiste de la construction.';

@@ -22,7 +22,8 @@
 // =============================================================================
 
 import type { ModuleImpossible } from '../../_shared/conversation/blocs.ts';
-import { basculerModule, missionCarteActive, selectionDuPack } from '../../_shared/mission-carte/configurateur.ts';
+import { basculerModule, selectionDuPack } from '../../_shared/mission-carte/configurateur.ts';
+import { missionCarteActive } from '../../_shared/config/interrupteurs-figes.ts';
 import { normaliser } from './intention-mission.ts';
 
 export type CodeDocumentMission = 'M17' | 'M18';

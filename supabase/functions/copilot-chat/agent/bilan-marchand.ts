@@ -6,6 +6,7 @@
 // prompt système, aucun aiguillage → ce que voit le modèle est IDENTIQUE aux goldens d'avant (registre meta-4).
 // Allumé : l'outil, ses métadonnées (META_INTERRUPTEURS, version de registre suffixée) et la phrase de la règle 4sexvicies.
 // =============================================================================
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import { CHAT_BILAN_MARCHAND_SCHEMA, executerBilanMarchandTchat } from '../../_shared/finance/marchand/mod.ts';
 import type { OutilDef } from './types.ts';
 
@@ -15,7 +16,7 @@ export const SOURCE_BILAN_MARCHAND = 'moteur bilan marchand Mimmoza';
 
 /** SEULE la valeur exacte « actif » allume l'outil. */
 export function bilanMarchandActif(lire: (k: string) => string | undefined): boolean {
-  return lire(INTERRUPTEUR_BILAN_MARCHAND) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_BILAN_MARCHAND) === 'actif';
 }
 
 export const OUTIL_BILAN_MARCHAND_DEF: OutilDef = {

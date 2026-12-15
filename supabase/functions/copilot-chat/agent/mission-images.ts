@@ -20,7 +20,7 @@
 // =============================================================================
 
 import { CODE_M14 } from '../../_shared/billing/grille-images.ts';
-import { missionM07Active } from '../../_shared/billing/grille-m07.ts';
+import { missionM07Active } from '../../_shared/config/interrupteurs-figes.ts';
 import type { CodeModule } from '../../_shared/billing/catalogue.ts';
 import type { VueImageDevis } from '../../_shared/conversation/blocs.ts';
 import type { ValidationMission } from '../../_shared/mission-carte/configurateur.ts';

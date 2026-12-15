@@ -12,10 +12,11 @@
 // dans le programme. Interrupteur COPILOT_FAISA_GARDE_EMPRISE (ÉTEINT par défaut).
 // =============================================================
 
+import { valeurInterrupteur } from "../../_shared/config/interrupteurs.ts";
 export const INTERRUPTEUR_GARDE_EMPRISE = 'COPILOT_FAISA_GARDE_EMPRISE';
 /** SEULE la valeur exacte « actif » allume la garde. */
 export function gardeEmpriseActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire(INTERRUPTEUR_GARDE_EMPRISE) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_GARDE_EMPRISE) === 'actif';
 }
 
 export interface GardeEmprise {

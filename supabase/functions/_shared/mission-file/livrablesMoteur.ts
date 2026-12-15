@@ -17,6 +17,7 @@
 // Module PUR.
 // =============================================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import type { CodeModule } from '../billing/catalogue.ts';
 import type { ContexteExecution, ResultatModule } from '../mission-carte/execution.ts';
 import { PanneModule } from '../mission-carte/execution.ts';
@@ -35,7 +36,7 @@ export const INTERRUPTEUR_DU_MODULE: Readonly<Record<CodeLivrableMoteur, string>
 };
 const ENV: Lire = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined);
 /** Exécutant d'un module ouvert sur ce serveur ? (défaut : environnement de la fonction). */
-export const livrableMoteurActif = (code: CodeLivrableMoteur, lire: Lire = ENV): boolean => lire(INTERRUPTEUR_DU_MODULE[code]) === 'actif';
+export const livrableMoteurActif = (code: CodeLivrableMoteur, lire: Lire = ENV): boolean => valeurInterrupteur(lire, INTERRUPTEUR_DU_MODULE[code]) === 'actif';
 export const unLivrableMoteurActif = (lire: Lire = ENV): boolean => MODULES_LIVRABLES_MOTEUR.some((c) => livrableMoteurActif(c, lire));
 
 export const SEAU_LIVRABLES = 'bim-livrables' as const;
@@ -175,7 +176,7 @@ export const artefactFichier = (f: FichierMoteur): string => `${SEAU_LIVRABLES}:
 /** Raison pour laquelle un module de livrable ne peut pas être vendu ici (null : il le peut). Texte pour l'utilisateur. */
 export function raisonLivrableImpossible(code: CodeLivrableMoteur, lire: Lire = ENV): string | null {
   if (!livrableMoteurActif(code, lire)) return 'livrable du service moteur non ouvert sur ce serveur';
-  if (lire('COPILOT_MISSION_M07') !== 'actif') return 'maquette 3D du moteur (M07) non ouverte sur ce serveur';
-  if (lire('COPILOT_MISSION_MOTEUR_DOSSIER') !== 'actif') return 'service moteur (maquette, plans, IFC, DPGF) non branché sur ce serveur';
+  if (valeurInterrupteur(lire, 'COPILOT_MISSION_M07') !== 'actif') return 'maquette 3D du moteur (M07) non ouverte sur ce serveur';
+  if (valeurInterrupteur(lire, 'COPILOT_MISSION_MOTEUR_DOSSIER') !== 'actif') return 'service moteur (maquette, plans, IFC, DPGF) non branché sur ce serveur';
   return null;
 }

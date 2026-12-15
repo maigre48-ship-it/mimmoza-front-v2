@@ -19,6 +19,7 @@
 // `calculer_bilan_financier` inchangés → ce que voit le modèle est IDENTIQUE aux goldens.
 // Aucun débit : outil en lecture seule ; les rendus restent à 0 jeton (aucune vente ouverte, grille inchangée).
 // =============================================================================
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import type { OutilDef, ResultatOutil } from './types.ts';
 import {
   CLES_CHAINE, etatVersionAvantLancement, optionsChaineRendu, sansOptionsChaine, versionPlansConnue,
@@ -38,7 +39,7 @@ export const SOURCE_CHAINE = 'MimmozIA · Chaîne des rendus';
 
 /** SEULE la valeur exacte « actif » allume. */
 export function chaineRendusActif(lire: (k: string) => string | undefined): boolean {
-  return lire(INTERRUPTEUR_CHAINE_RENDUS) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_CHAINE_RENDUS) === 'actif';
 }
 
 /* ─── Outil (lecture seule) ─── */

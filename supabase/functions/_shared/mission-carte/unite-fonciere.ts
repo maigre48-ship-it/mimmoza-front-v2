@@ -19,6 +19,7 @@
 
 // MULTI-PARCELLES-UI-2 : le lecteur des références (pur, sans Deno) vit dans references-cadastrales.ts pour être partagé
 // avec la saisie de l'accueil du site ; il est ré-exporté ici, à l'identique.
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import { MAX_PARCELLES_UNITE, lireReferencesCadastrales } from './references-cadastrales.ts';
 
 export { MAX_PARCELLES_UNITE, lireReferencesCadastrales };
@@ -27,7 +28,7 @@ export type GeometrieUF = { type: 'Polygon'; coordinates: number[][][] } | { typ
 
 /** Interrupteur (secret de la fonction). Éteint par défaut. */
 export function multiParcellesActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
-  return lire('COPILOT_MISSION_MULTI_PARCELLES') === 'actif';
+  return valeurInterrupteur(lire, 'COPILOT_MISSION_MULTI_PARCELLES') === 'actif';
 }
 
 /** Tolérance d'accrochage des sommets (m) : deux sommets plus proches sont tenus pour le même point du plan cadastral. */

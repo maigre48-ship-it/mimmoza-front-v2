@@ -14,6 +14,7 @@
 // une réponse négative (parcelle inexistante, 4xx) n'est jamais relancée.
 // =============================================================
 
+import { valeurInterrupteur } from "../config/interrupteurs.ts";
 export const INTERRUPTEUR_CADASTRE_RELANCE = 'COPILOT_CADASTRE_RELANCE';
 /** Attente avant la relance (le service répond d'ordinaire en moins d'une seconde quand il n'est pas en panne). */
 export const ATTENTE_RELANCE_CADASTRE_MS = 1500;
@@ -25,7 +26,7 @@ const lecteurEnv = (k: string): string | undefined => {
 };
 
 export function cadastreRelanceActif(lire: (k: string) => string | undefined = lecteurEnv): boolean {
-  return lire(INTERRUPTEUR_CADASTRE_RELANCE) === 'actif';
+  return valeurInterrupteur(lire, INTERRUPTEUR_CADASTRE_RELANCE) === 'actif';
 }
 
 export const dormir = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));

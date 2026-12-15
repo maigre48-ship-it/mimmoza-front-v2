@@ -16,6 +16,7 @@
 // « studio ») pour le système : le chat sait ce qui a été fait dans le Studio (un seul fil, une seule mémoire).
 // Module PUR (testé par Deno) — aucune dépendance à index.ts.
 // =============================================================
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import type { OutilDef, ResultatOutil } from './types.ts';
 import {
   CATALOGUE_COMMANDES_CHAT, entreeCatalogue, PHRASE_EN_ATTENTE, phraseDevisVoirLot, validerCommandeChat,
@@ -71,7 +72,7 @@ export const OUTIL_STUDIO_COMMANDER_DEF: OutilDef = definition(CATALOGUE_COMMAND
 export const OUTIL_STUDIO_COMMANDER_HORS_CHAINE_DEF: OutilDef = definition(HORS_CHAINE);
 /** Déclaration envoyée au modèle : complète si COPILOT_CHAINE_RENDUS=actif (valeur exacte), sinon celle d'avant. */
 export function outilStudioCommander(lire: (k: string) => string | undefined): OutilDef {
-  return lire('COPILOT_CHAINE_RENDUS') === 'actif' ? OUTIL_STUDIO_COMMANDER_DEF : OUTIL_STUDIO_COMMANDER_HORS_CHAINE_DEF;
+  return valeurInterrupteur(lire, 'COPILOT_CHAINE_RENDUS') === 'actif' ? OUTIL_STUDIO_COMMANDER_DEF : OUTIL_STUDIO_COMMANDER_HORS_CHAINE_DEF;
 }
 
 const sansAccents = (t: string): string => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’]/g, "'");

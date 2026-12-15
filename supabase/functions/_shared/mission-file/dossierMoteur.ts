@@ -15,6 +15,7 @@
 //              bilan » : le bilan de M13 n'est JAMAIS remplacé automatiquement (décision d'Albé du 09/12).
 // =============================================================================
 
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import type { Bloc, BlocSyntheseFinanciere, Chiffre } from '../conversation/blocs.ts';
 import { PanneModule, type ContexteExecution, type ResultatModule } from '../mission-carte/execution.ts';
 import type { CodeModule } from '../billing/catalogue.ts';
@@ -28,7 +29,7 @@ import type { ControleGabarit } from '../urbanisme/chiffres.ts';
 import type { IdentiteMission } from './identite.ts';
 import { assurerEtatProjet, ecrirePont, lirePont, sortiesDepuisLivres, type EtatPont } from './pontProjet.ts';
 // MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint : rien ne change) : en-tête du bloc M03 gardé pour la fin.
-import { missionM07Active } from '../billing/grille-m07.ts';
+import { missionM07Active } from '../config/interrupteurs-figes.ts';
 import type { ComplementRecalcule, EtatTravail, ExecuteurLong } from './tranche.ts';
 // PONT-M07-ATELIER-1 (interrupteur COPILOT_M07_VERSION_ATELIER, éteint : rien n'est lu ni écrit) : version de l'Atelier 3D.
 import { m07VersionAtelierActive, versionAtelierDeM07, type ClientAtelier } from './pontAtelier.ts';
@@ -37,10 +38,10 @@ import { donneesLivrablesMoteur } from './livrablesMoteur.ts';
 
 export const INTERRUPTEUR_MOTEUR_DOSSIER = 'COPILOT_MISSION_MOTEUR_DOSSIER';
 export const MODULE_DOSSIER_PROJET = 'M07' as const;
-export const moteurDossierActif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_MOTEUR_DOSSIER) === 'actif';
+export const moteurDossierActif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_MOTEUR_DOSSIER) === 'actif';
 /** PARCOURS-INTEGRATION-2 : même interrupteur que le chat (copilot-chat/agent/urbanisme.ts), lu par l'exécutant long. */
 export const INTERRUPTEUR_URBA_CHIFFRES = 'COPILOT_URBA_CHIFFRES';
-export const urbaChiffresActifFond = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_URBA_CHIFFRES) === 'actif';
+export const urbaChiffresActifFond = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_URBA_CHIFFRES) === 'actif';
 
 /** Contrôle du gabarit du moteur, joint au résultat de mission et au second bilan (PARCOURS-INTEGRATION-2). */
 export interface ControleJoint { readonly controle: ControleGabarit; readonly objet: string }
@@ -50,7 +51,7 @@ export interface ControleJoint { readonly controle: ControleGabarit; readonly ob
 // COPILOT_SECOND_BILAN_PRIX_M13=actif (ÉTEINT par défaut ; seule la valeur exacte « actif » l'allume) ; éteint : sortie
 // identique à l'octet près. Jamais de prix inventé : sans prix retenu par M13, le refus motivé d'avant reste.
 export const INTERRUPTEUR_SECOND_BILAN_PRIX_M13 = 'COPILOT_SECOND_BILAN_PRIX_M13';
-export const secondBilanPrixM13Actif = (lire: (k: string) => string | undefined): boolean => lire(INTERRUPTEUR_SECOND_BILAN_PRIX_M13) === 'actif';
+export const secondBilanPrixM13Actif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_SECOND_BILAN_PRIX_M13) === 'actif';
 
 /** Prix de vente retenu par M13, tel que M13 l'a livré dans ses données, et sa source affichée. */
 export interface PrixRetenuM13 {

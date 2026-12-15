@@ -18,6 +18,7 @@
 //              plafond de M06) : dans ce cas le dossier reprend le programme de M06, comme avant.
 // Module PUR (aucun réseau, aucune base, aucune horloge). La facturation n'est jamais touchée.
 // =============================================================================
+import { valeurInterrupteur } from '../../_shared/config/interrupteurs.ts';
 import type { CodeModule } from '../../_shared/billing/catalogue.ts';
 import type { Bloc } from '../../_shared/conversation/blocs.ts';
 import type { Executeurs, ResultatModule } from '../../_shared/mission-carte/execution.ts';
@@ -37,7 +38,7 @@ export const CHAMP_VARIANTE_MISSION = 'variante_retenue_mission';
  */
 export const INTERRUPTEUR_VARIANTE_MISSION = 'COPILOT_VARIANTE_MISSION';
 export function varianteMissionActif(lire: (k: string) => string | undefined): boolean {
-  return lire(INTERRUPTEUR_VARIANTE_MISSION) === 'actif' && varianteRetenueActif(lire);
+  return valeurInterrupteur(lire, INTERRUPTEUR_VARIANTE_MISSION) === 'actif' && varianteRetenueActif(lire);
 }
 
 type Obj = Record<string, unknown>;

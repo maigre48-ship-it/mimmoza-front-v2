@@ -27,7 +27,7 @@
 // =============================================================================
 
 import { CODE_M15 } from '../../_shared/billing/grille-film.ts';
-import { missionM07Active } from '../../_shared/billing/grille-m07.ts';
+import { missionM07Active } from '../../_shared/config/interrupteurs-figes.ts';
 import type { CodeModule } from '../../_shared/billing/catalogue.ts';
 import type { ScenarioFilmDevis } from '../../_shared/conversation/blocs.ts';
 import { capacitesDepuisBrief, proposerScenarios } from '../../../../src/lib/studio/filmsChat.ts';
