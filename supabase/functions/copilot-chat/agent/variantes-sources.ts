@@ -93,6 +93,12 @@ export interface SourcesDuTour {
   readonly chat_faisa_2?: boolean;
   /** FAISA-VARIANTES-2 : sorties des tours précédents relues en base par le serveur (seulement interrupteur allumé). */
   readonly conversation?: SourcesConversation;
+  /**
+   * MENAGE-2 (interrupteur COPILOT_STATIONNEMENT_LLS, posé par le SERVEUR ; absent : comportement d'avant) : les compléments
+   * LUS de la règle de stationnement (`complements_stationnement` de la synthèse : logements sociaux, visiteurs et leur
+   * seuil, une place pour N m² de SDP) s'appliquent aux variantes ; une valeur du modèle différente est écartée.
+   */
+  readonly stationnement_lls?: boolean;
 }
 /** FAISA-VARIANTES-3 : interrupteur serveur de l'apport de FAISA-VARIANTES-2 (valeur exacte « actif » ; éteint par défaut). */
 export const INTERRUPTEUR_FAISA_VARIANTES_2 = 'COPILOT_FAISA_VARIANTES_2';
@@ -599,11 +605,28 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
     else if (declaree(v, 'stationnement')) { declarer('stationnement', v, true); stationnement = { places_par_logement: v, article: null, page: null }; }
     else ecarter('stationnement', stM, 'règle de stationnement non lue (ni synthèse, ni sortie d’outil de lecture avec son article, ni message de l’utilisateur)');
   }
+  // MENAGE-2 (interrupteur COPILOT_STATIONNEMENT_LLS ; éteint : cSt null, rien ne change) : compléments LUS de la règle
+  // (Ascain UC 12 : logement social 1 place, visiteurs 1 pour 3 logements au-delà de 3, une place pour 60 m² de SDP).
+  // Une valeur lue prime sur celle du modèle (écartée si différente) ; non lue : contrôle d'avant sur la valeur du modèle.
+  const cSt = s.stationnement_lls === true && rSt && stationnement ? obj(rSt.complements_stationnement) : null;
+  const socLu = cSt ? nb(cSt.places_par_logement_social) : null;
+  const visLu = cSt ? nb(cSt.visiteurs_une_place_pour_n_logements) : null;
   if (stationnement) {
     const art = stationnement.article ?? null;
-    const soc = stM.places_par_logement_social !== undefined && stM.places_par_logement_social !== null ? secondaire('stationnement.places_par_logement_social', stM.places_par_logement_social, art) : null;
-    const vis = stM.visiteurs_une_place_pour_n_logements !== undefined && stM.visiteurs_une_place_pour_n_logements !== null ? secondaire('stationnement.visiteurs_une_place_pour_n_logements', stM.visiteurs_une_place_pour_n_logements, art) : null;
-    stationnement = { ...stationnement, ...(soc !== null ? { places_par_logement_social: soc } : {}), ...(vis !== null ? { visiteurs_une_place_pour_n_logements: vis } : {}) };
+    const ref = reference(stationnement.article, stationnement.page);
+    const lu = (champ: string, v: number, modele: unknown): number => {
+      tracer(champ, v, 'lue_reglement', `${ref} — complément de la règle de stationnement lu par la synthèse d’urbanisme${mentionSyn}`, true);
+      if (nb(modele) !== null && !memeValeur(nb(modele)!, v)) ecarter(champ, modele, `différente de la valeur lue au règlement (${ref}) : valeur lue retenue`);
+      return v;
+    };
+    const soc = socLu !== null ? lu('stationnement.places_par_logement_social', socLu, stM.places_par_logement_social)
+      : stM.places_par_logement_social !== undefined && stM.places_par_logement_social !== null ? secondaire('stationnement.places_par_logement_social', stM.places_par_logement_social, art) : null;
+    const vis = visLu !== null ? lu('stationnement.visiteurs_une_place_pour_n_logements', visLu, stM.visiteurs_une_place_pour_n_logements)
+      : stM.visiteurs_une_place_pour_n_logements !== undefined && stM.visiteurs_une_place_pour_n_logements !== null ? secondaire('stationnement.visiteurs_une_place_pour_n_logements', stM.visiteurs_une_place_pour_n_logements, art) : null;
+    const seuilVis = cSt && visLu !== null ? nb(cSt.visiteurs_au_dela_de_logements) : null;
+    const m2Place = cSt ? nb(cSt.une_place_pour_m2_sdp) : null;
+    stationnement = { ...stationnement, ...(soc !== null ? { places_par_logement_social: soc } : {}), ...(vis !== null ? { visiteurs_une_place_pour_n_logements: vis } : {}),
+      ...(seuilVis !== null ? { visiteurs_au_dela_de_logements: seuilVis } : {}), ...(m2Place !== null && m2Place > 0 ? { une_place_pour_m2_sdp: m2Place } : {}) };
   }
 
   // ── Mixité sociale : absente de la synthèse → sortie d'outil de lecture (avec son article) ou déclaration ──
@@ -947,6 +970,8 @@ export function sourcesDeLEntree(input: Record<string, unknown>): SourcesDuTour 
     // FAISA-VARIANTES-3 : interrupteur COPILOT_FAISA_VARIANTES_2 posé par le serveur (absent : comportement d'avant).
     ...(o.faisa_variantes_2 === true ? { faisa_variantes_2: true } : {}),
     ...(o.chat_faisa_2 === true ? { chat_faisa_2: true } : {}),
+    // MENAGE-2 : interrupteur COPILOT_STATIONNEMENT_LLS posé par le serveur (absent : comportement d'avant).
+    ...(o.stationnement_lls === true ? { stationnement_lls: true } : {}),
     ...(o.conversation && typeof obj(o.conversation).maintenant === 'string' && Array.isArray(obj(o.conversation).lignes) ? { conversation: {
       maintenant: obj(o.conversation).maintenant as string,
       lignes: (obj(o.conversation).lignes as unknown[]).map(obj).filter((l) => typeof l.name === 'string' && typeof l.cree_le === 'string')

@@ -2,6 +2,7 @@
 // Allègement de copilot-chat (piste 1, 14/12) : partie atteinte par le chat déplacée telle quelle dans reglesBase.ts.
 import { DEF, DEFINITIONS_REGLES, phrases, themeDuTitre, tronconsArticles } from './reglesBase.ts'; // themeDuTitre : réexporté seulement
 import type { Troncon } from './reglesBase.ts';
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
 export { DEFINITIONS_REGLES, phrases, themeDuTitre, tronconsArticles };
 // =============================================================
 // URBA-1 — EXTRACTION DÉTERMINISTE des règles d'un règlement de PLU / PLUi lu au Géoportail de l'urbanisme.
@@ -67,6 +68,37 @@ export interface RegleExtraite {
   autres_secteurs: Valeur[];
   conditions: Condition[];
   theme_origine: 'titre' | 'numerotation' | 'fiche_indices';
+  /**
+   * MENAGE-2 (interrupteur COPILOT_STATIONNEMENT_LLS, ÉTEINT par défaut) : compléments LUS de la règle de stationnement
+   * (logements sociaux, visiteurs, une place pour N m² de SDP). Présent SEULEMENT sur `stationnement_par_logement`, et
+   * seulement si l'entrée porte `lectureStationnementLls`. Absent : résultat d'avant.
+   */
+  complements_stationnement?: ComplementsStationnement;
+}
+
+/** MENAGE-2 — interrupteur serveur (valeur exacte « actif » ; secret individuel ou liste COPILOT_INTERRUPTEURS). */
+export const INTERRUPTEUR_STATIONNEMENT_LLS = 'COPILOT_STATIONNEMENT_LLS';
+export const stationnementLlsActif = (lire: (k: string) => string | undefined): boolean =>
+  valeurInterrupteur(lire, INTERRUPTEUR_STATIONNEMENT_LLS) === 'actif';
+
+/**
+ * MENAGE-2 — compléments de la règle de stationnement des logements, lus dans l'article (chacun avec sa citation ;
+ * null = non lu). Ascain UC 12 : « une place pour 60 m² de plancher, avec un minimum de 2 places par logement ; excepté
+ * pour les logements locatifs financés avec un prêt aidé par l'Etat pour lesquels 1 place/logt minimum est nécessaire ;
+ * et une place supplémentaire par tranche de 3 logements destinée au stationnement visiteur dans le cadre de toute
+ * opération d'aménagement de plus de 3 logements ».
+ */
+export interface ComplementsStationnement {
+  /** Places par logement locatif social (prêt aidé de l'État). */
+  places_par_logement_social: number | null;
+  /** Une place visiteur pour N logements. */
+  visiteurs_une_place_pour_n_logements: number | null;
+  /** Places visiteurs exigées seulement AU-DELÀ de N logements (« opération de plus de 3 logements »). */
+  visiteurs_au_dela_de_logements: number | null;
+  /** Une place pour N m² de surface de plancher (le minimum par logement s'y ajoute : le plus exigeant des deux). */
+  une_place_pour_m2_sdp: number | null;
+  citation_social: Citation | null;
+  citation_visiteurs: Citation | null;
 }
 
 export interface NonResolue { sujet: string; raison: string; page: number | null; article: string | null; extrait: string | null }
@@ -106,6 +138,11 @@ export interface EntreeExtraction {
    * Sans effet sans `lectureMixite`. Absent : lecture d'avant.
    */
   mixiteEntrePages?: boolean;
+  /**
+   * MENAGE-2 (interrupteur COPILOT_STATIONNEMENT_LLS, lu par plu-reglement-v1, ÉTEINT par défaut) : la règle de
+   * stationnement lue porte aussi ses compléments (`complements_stationnement`). Absent ou faux : résultat d'avant.
+   */
+  lectureStationnementLls?: boolean;
 }
 
 export interface ResultatExtraction {
@@ -377,6 +414,52 @@ export function plusRestrictive(cle: CleRegle, valeurs: readonly number[]): numb
   return DEF.get(cle)!.sens === 'max' ? Math.min(...v) : Math.max(...v);
 }
 
+/** MENAGE-2 — « 1 place/logt », « une place par logement », « 1,5 place par logement social ». */
+const RE_SOCIAL_MOT = /logements?\s+locatifs?\s+(?:sociaux|financ[ée]s?\s+(?:avec|par)\s+(?:un\s+)?pr[êe]ts?\s+aid[ée]s?)|pr[êe]ts?\s+aid[ée]s?\s+(?:par|de)\s+l.[ÉE]tat|logements?\s+(?:locatifs?\s+)?sociaux|logements?\s+social/i;
+const RE_PLACES_LOGT = /(\d{1,2}(?:[.,]\d{1,2})?|une|deux)\s*places?\s*(?:de\s+(?:stationnement|parking)\s+)?(?:\/|par)\s*(?:logement|logt)\b/i;
+const RE_VISITEURS = /(une|\d{1,2})\s*places?\s+(?:suppl[ée]mentaires?\s+)?(?:de\s+stationnement\s+)?(?:par|pour)\s+(?:tranche\s+(?:entam[ée]e\s+|compl[èe]te\s+)?de\s+)?(\d{1,2})\s+logements?/i;
+const RE_SEUIL_VISITEURS = /(?:de\s+plus\s+de|au-del[àa]\s+de|sup[ée]rieure?s?\s+à)\s*(\d{1,3})\s+logements?/i;
+const RE_PLACE_PAR_M2 = /(?:une|1)\s*places?\s*(?:de\s+stationnement\s+)?(?:pour|par)\s+(?:tranche\s+(?:entam[ée]e\s+)?de\s+)?(\d{2,3})\s*m(?:²|2)\s+de\s+(?:la\s+)?(?:surface\s+de\s+)?(?:plancher|SDP)/i;
+const nbPlaces = (x: string): number => (/^une$/i.test(x) ? 1 : /^deux$/i.test(x) ? 2 : Number(x.replace(',', '.')));
+
+/**
+ * MENAGE-2 — compléments de la règle de stationnement des LOGEMENTS lus dans les tronçons de l'article (pure).
+ * Seules les phrases qui parlent de logements sont lues (hôtels, commerces, bureaux, vélos : ignorés).
+ */
+export function complementsStationnement(troncons: readonly Troncon[], doc: EntreeExtraction['document']): ComplementsStationnement {
+  const out: ComplementsStationnement = { places_par_logement_social: null, visiteurs_une_place_pour_n_logements: null, visiteurs_au_dela_de_logements: null, une_place_pour_m2_sdp: null, citation_social: null, citation_visiteurs: null };
+  for (const t of troncons) {
+    for (const ph of phrases(t.texte)) {
+      if (!/logement|logt/i.test(ph) || /v[ée]los?|cycles?|bicyclettes?|h[ôo]tel|chambre/i.test(ph.slice(0, 40))) continue;
+      // Une place pour 60 m² de plancher : dans une phrase qui fixe aussi un minimum PAR LOGEMENT (habitations).
+      if (out.une_place_pour_m2_sdp === null && RE_PLACES_LOGT.test(ph)) {
+        const m2 = RE_PLACE_PAR_M2.exec(ph);
+        if (m2 && (m2.index ?? 0) < (RE_PLACES_LOGT.exec(ph)?.index ?? 0)) out.une_place_pour_m2_sdp = Number(m2[1]);
+      }
+      // Logements sociaux : mot-clé, puis « N place(s) par logement » APRÈS lui (jamais le minimum général qui précède).
+      if (out.places_par_logement_social === null) {
+        const mot = RE_SOCIAL_MOT.exec(ph);
+        if (mot) {
+          const suite = ph.slice((mot.index ?? 0) + mot[0].length, (mot.index ?? 0) + mot[0].length + 140);
+          const pl = RE_PLACES_LOGT.exec(suite);
+          if (pl) { const v = nbPlaces(pl[1]); if (v > 0 && v <= 3) { out.places_par_logement_social = v; out.citation_social = citationDe({ troncon: t, phrase: ph.slice(ph.lastIndexOf(';', mot.index ?? 0) + 1) }, doc); } }
+        }
+      }
+      // Visiteurs : « une place (supplémentaire) par tranche de 3 logements … visiteur(s) » ; seuil « de plus de 3 logements ».
+      if (out.visiteurs_une_place_pour_n_logements === null && /visiteurs?/i.test(ph)) {
+        const v = RE_VISITEURS.exec(ph);
+        if (v && nbPlaces(v[1]) === 1 && Number(v[2]) >= 1) {
+          out.visiteurs_une_place_pour_n_logements = Number(v[2]);
+          const seuil = RE_SEUIL_VISITEURS.exec(ph.slice((v.index ?? 0) + v[0].length));
+          out.visiteurs_au_dela_de_logements = seuil ? Number(seuil[1]) : null;
+          out.citation_visiteurs = citationDe({ troncon: t, phrase: ph.slice(ph.lastIndexOf(';', v.index ?? 0) + 1) }, doc);
+        }
+      }
+    }
+  }
+  return out;
+}
+
 export function extraireRegles(e: EntreeExtraction): ResultatExtraction {
   const zone = normaliserZone(e.zone);
   const nonResolues: NonResolue[] = [];
@@ -474,6 +557,14 @@ export function extraireRegles(e: EntreeExtraction): ResultatExtraction {
       autres_secteurs: autres.map((c) => versValeur(c, c.secteurs.join(', '))),
       conditions: conditions.slice(0, 12), theme_origine: principal.troncon.origine,
     });
+  }
+  // MENAGE-2 (interrupteur) : compléments de la règle de stationnement (sociaux, visiteurs, m² de SDP), lus dans l'article.
+  if (e.lectureStationnementLls === true) {
+    const st = regles.find((r) => r.cle === 'stationnement_par_logement' && r.statut === 'extraite' && r.valeur !== null);
+    if (st) {
+      const trs = troncons.filter((t) => t.theme === 'stationnement' && t.article === st.citation.article);
+      st.complements_stationnement = complementsStationnement(trs.length ? trs : troncons.filter((t) => t.theme === 'stationnement'), e.document);
+    }
   }
   // Renvois graphiques et OAP hors des règles chiffrées : UN point non résolu par nature, avec les articles et pages.
   const renvois = new Map<string, { pages: Set<number>; articles: Set<string>; extrait: string; page: number }>();

@@ -204,6 +204,8 @@ import {
   AVIS_PROGRAMMES_REDIGES, CHAMP_SOURCES_TOUR, executerComparerProgrammesSources as executerComparerProgrammes, offreVariantes, optionsEssaisReels, mixiteLlsActif, lecturesDuRappel, faisaVariantes2Actif,
   programmesCalculesAuTour, type SortieDuTour,
 } from './agent/variantes-sources.ts';
+// MENAGE-2 : interrupteur COPILOT_STATIONNEMENT_LLS (compléments lus de la règle de stationnement), éteint par défaut.
+import { stationnementLlsActif } from '../_shared/urbanisme/regles.ts';
 // FAISA-SUITE-1 (F-4) : variante validée → LE programme de la suite, derrière COPILOT_VARIANTE_RETENUE=actif (éteint : rien n'est lu ni posé).
 import { appliquerVarianteRetenue, consigneVarianteRetenue, OUTILS_VARIANTE_RETENUE, resoudreVarianteRetenue, varianteRetenueActif } from './agent/variante-retenue.ts';
 // FAISA-VARIANTES-2 : sorties VÉRIFIÉES des tours précédents (copilot_tool_calls, moins de 24 h, même parcelle), relues
@@ -12763,6 +12765,8 @@ async function runOrchestrator(params: {
             ...(mixiteLls ? { mixite_lls: true } : {}),
             // CHAT-FAISA-2 (éteint : rien n'est ajouté) : assiette de la conversation, mixité lue de la même zone.
             ...(chatFaisa2 ? { chat_faisa_2: true } : {}),
+            // MENAGE-2 (COPILOT_STATIONNEMENT_LLS, éteint par défaut ; éteint : rien n'est ajouté) : compléments lus du stationnement.
+            ...(stationnementLlsActif((k) => Deno.env.get(k)) ? { stationnement_lls: true } : {}),
             // CONSTATS-MEP27-1 (même interrupteur _PRIX_NEUF_STRICT ; éteint : rien n'est ajouté) : lectures déjà rappelées.
             ...(optionsEssaisReels((k) => Deno.env.get(k)).prix_neuf_strict ? { lectures_rappel: lecturesDuRappel(params.priorToolResults) } : {}),
             // FAISA-VARIANTES-2 / -3 (interrupteur COPILOT_FAISA_VARIANTES_2, éteint par défaut ; éteint : rien n'est lu ni ajouté) :
