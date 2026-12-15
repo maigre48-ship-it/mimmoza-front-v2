@@ -337,6 +337,13 @@ export interface ValidationMission {
    */
   readonly prixVenteHtM2?: number;
   /**
+   * CARTE-FONCIER-1 (interrupteur serveur COPILOT_CARTE_PRIX_FONCIER, éteint par défaut ; le champ n'est montré que si le
+   * bloc porte `prixFoncier`) : prix d'acquisition du foncier en € HT SAISI (ou laissé prérempli) par l'utilisateur au
+   * configurateur, facultatif. Repris par le bilan M13 comme foncier, comparé à la charge foncière admissible. Il ne change
+   * JAMAIS le devis.
+   */
+  readonly prixAcquisitionEur?: number;
+  /**
    * FILM-L5-1 : empreinte (« sf1-… ») du scénario du film CHOISI au configurateur, quand M15 est coché. Le serveur relit le
    * scénario complet par cette empreinte parmi ceux qu'il a proposés ; il ne change JAMAIS le devis.
    */
@@ -358,6 +365,19 @@ export function prixSaisiNet(v: unknown): number | undefined {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.replace(/[\s  .]/g, '').replace(',', '.')) : NaN;
   return Number.isFinite(n) && n >= 1000 && n <= 50000 ? Math.round(n) : undefined;
 }
+
+/**
+ * CARTE-FONCIER-1 : prix d'acquisition du foncier en € HT, entier de 1 000 à 1 000 000 000 (espaces, points de milliers,
+ * « € », « HT » et virgule décimale tolérés) ; undefined sinon (jamais corrigé ni estimé).
+ */
+export function prixFoncierNet(v: unknown): number | undefined {
+  const n = typeof v === 'number' ? v
+    : typeof v === 'string' && /\d/.test(v) && /^[\d\s  .,€]*(?:HT)?[\s  ]*€?[\s  ]*$/i.test(v.trim())
+      ? Number(v.replace(/HT/gi, '').replace(/[\s  .€]/g, '').replace(',', '.')) : NaN;
+  return Number.isFinite(n) && n >= 1000 && n <= 1_000_000_000 ? Math.round(n) : undefined;
+}
+/** CARTE-FONCIER-1 : montant en euros écrit à la française, format fixe (« 100 000 »), indépendant de l'ICU du moteur. */
+export const eurosGroupes = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
 /** Adresse lisible (≤ 200 caractères, sans saut de ligne) ou undefined. */
 function adresseNette(v: unknown): string | undefined {
@@ -382,6 +402,7 @@ export function actionValidation(v: ValidationMission, projetId?: string): Actio
       confirmation: 'explicite',
       ...(adresseNette(v.adresse) ? { adresse: adresseNette(v.adresse)! } : {}),
       ...(prixSaisiNet(v.prixVenteHtM2) !== undefined ? { prix_vente_ht_m2: prixSaisiNet(v.prixVenteHtM2)! } : {}),
+      ...(prixFoncierNet(v.prixAcquisitionEur) !== undefined ? { prix_acquisition_eur: prixFoncierNet(v.prixAcquisitionEur)! } : {}),
       ...(empreinteScenarioNette(v.scenarioFilm) ? { scenario_film: v.scenarioFilm! } : {}),
       ...(cleVersionAtelierNette(v.versionAtelier) ? { version_atelier: v.versionAtelier! } : {}),
       ...(vuesImagesNettes(v.vuesImages) ? { vues_images: vuesImagesNettes(v.vuesImages)!.join(',') } : {}),
@@ -394,7 +415,9 @@ export function messageValidation(v: ValidationMission, projetId?: string): stri
   // Format fixe (indépendant de l'ICU du moteur) : le message est relu par le serveur et par les tests.
   const total = `${v.totalJetons} jetons (${String(eurDepuisJetons(v.totalJetons)).replace('.', ',')} € HT)`;
   const prix = prixSaisiNet(v.prixVenteHtM2);
-  return encoderAction(actionValidation(v, projetId), `Je valide la mission : ${v.selection.length} module(s), ${total}.${prix !== undefined ? ` Mon prix de vente : ${String(prix).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} € HT/m² habitable.` : ''}`);
+  // CARTE-FONCIER-1 : phrase ajoutée seulement quand un prix d'acquisition part avec la validation (sinon texte d'avant).
+  const foncier = prixFoncierNet(v.prixAcquisitionEur);
+  return encoderAction(actionValidation(v, projetId), `Je valide la mission : ${v.selection.length} module(s), ${total}.${prix !== undefined ? ` Mon prix de vente : ${String(prix).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} € HT/m² habitable.` : ''}${foncier !== undefined ? ` Prix d’acquisition du foncier : ${eurosGroupes(foncier)} € HT.` : ''}`);
 }
 
 /**
@@ -414,6 +437,7 @@ export function lireValidation(texteMessage: string): ValidationMission | null {
   if (!Number.isInteger(c.total_jetons) || c.total_jetons < 0) return null;
   const adresse = adresseNette(c.adresse);
   const prix = prixSaisiNet(c.prix_vente_ht_m2);
+  const foncier = prixFoncierNet(c.prix_acquisition_eur);
   const scenario = empreinteScenarioNette(c.scenario_film);
   const versionAtelier = cleVersionAtelierNette(c.version_atelier);
   const vues = vuesImagesNettes(c.vues_images);
@@ -421,6 +445,7 @@ export function lireValidation(texteMessage: string): ValidationMission | null {
     missionId: action.objet.id, selection: trier(codes as CodeModule[]), totalJetons: c.total_jetons, versionGrille: c.version_grille, empreinteCatalogue: c.empreinte_catalogue,
     ...(adresse ? { adresse } : {}),
     ...(prix !== undefined ? { prixVenteHtM2: prix } : {}),
+    ...(foncier !== undefined ? { prixAcquisitionEur: foncier } : {}),
     ...(scenario ? { scenarioFilm: scenario } : {}),
     ...(versionAtelier ? { versionAtelier } : {}),
     ...(vues ? { vuesImages: vues } : {}),

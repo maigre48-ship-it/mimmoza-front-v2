@@ -84,6 +84,8 @@ import {
 // MULTI-PARCELLES-UI-2 (même interrupteur) : récapitulatif lisible et choix explicite porté par le configurateur.
 import { choixUnite, markdownRecapACorriger, markdownRecapLisible, type ChoixUnite } from '../../_shared/mission-carte/unite-recap-lisible.ts';
 // M01-COMMUNE-1 (interrupteur COPILOT_M01_COMMUNE_GARDEE, éteint par défaut) : lecture du terrain élargie et garde de commune.
+// CARTE-FONCIER-1 (interrupteur COPILOT_CARTE_PRIX_FONCIER, éteint par défaut) : prix d'acquisition saisi → foncier du bilan M13.
+import { avecPrixFoncierPrealable, cartePrixFoncierActif, prixFoncierDuPrealable } from './carte-prix-foncier.ts';
 import { MESSAGE_TRACE_ILLISIBLE, communeDeLAdresse, lireTerrainCadastral, m01CommuneGardeeActif, verifierCommune } from '../../_shared/mission-carte/commune-gardee.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
@@ -770,6 +772,77 @@ export function bilanProgrammeAuFoncierAdmissible(p: EntreesProgramme, chargeFon
   };
 }
 
+/**
+ * CARTE-FONCIER-1 — comparaison du prix d'acquisition SAISI à la charge foncière admissible (bilan M13 de la mission). Pure.
+ * `bPa` : bilan du moteur unique au foncier = prix saisi (mêmes entrées que le bilan à rebours).
+ */
+export function comparaisonPrixFoncier(prix: number, admissible: number, margeCiblePct: number, bPa: { readonly ca_ht_eur: number; readonly cout_total_eur: number; readonly resultat_eur: number }, inatteignable: boolean): {
+  avertissement: string; resume: string; markdown: string;
+  donnees: { valeur_eur: number; source: string; charge_fonciere_admissible_eur: number; ecart_eur: number; resultat_eur: number; marge_sur_ca_pct: number; ca_ht_eur: number; cout_total_eur: number; marge_cible_pct: number };
+} {
+  const ecart = Math.round(admissible - prix);
+  const marge = arr2((bPa.resultat_eur / bPa.ca_ht_eur) * 100);
+  const pct = (v: number) => `${String(v).replace('.', ',')} %`;
+  const cible = pct(margeCiblePct);
+  const sens = inatteignable
+    ? `même avec un terrain gratuit, la marge cible de ${cible} du CA HT n’est pas atteinte`
+    : ecart >= 0 ? `prix saisi inférieur de ${enEuros(ecart)} HT à la charge foncière admissible (${enEuros(admissible)} HT, marge cible ${cible} du CA HT)`
+    : `prix saisi SUPÉRIEUR de ${enEuros(-ecart)} HT à la charge foncière admissible (${enEuros(admissible)} HT, marge cible ${cible} du CA HT) : la marge cible n’est pas atteinte`;
+  const avertissement = `Foncier retenu : ${enEuros(prix)} HT, prix d’acquisition saisi par l’utilisateur ; ${sens} ; marge réelle à ce prix : ${enEuros(bPa.resultat_eur)} HT, soit ${pct(marge)} du CA HT.`;
+  const markdown = [
+    '### Prix d’acquisition comparé à la charge foncière admissible',
+    '| | Montant HT | Source |\n|---|---|---|',
+    `| Prix d’acquisition du foncier | ${enEuros(prix)} | saisi par l’utilisateur (configurateur de la mission) |`,
+    `| Charge foncière admissible | ${enEuros(admissible)} | calcul Mimmoza (bilan à rebours, marge cible ${cible} du CA HT)${inatteignable ? ' — marge cible inatteignable même avec un terrain gratuit' : ''} |`,
+    `| Écart (admissible − prix saisi) | ${ecart >= 0 ? '+' : '−'}${enEuros(Math.abs(ecart))} | ${ecart >= 0 ? 'marge de négociation au-delà de la marge cible' : 'dépassement : la marge cible n’est pas atteinte à ce prix'} |`,
+    `| Marge réelle avec ce prix | ${enEuros(bPa.resultat_eur)} (${pct(marge)} du CA HT) | bilan Mimmoza, foncier = prix saisi |`,
+    '\nLe chiffre d’affaires, le prix de revient et la marge affichés ci-dessus sont calculés avec le prix d’acquisition saisi ; la charge foncière admissible est le prix du terrain qui donnerait exactement la marge cible.\n',
+  ].join('\n');
+  return {
+    avertissement, markdown,
+    resume: `Bilan au prix d’acquisition saisi (${enEuros(prix)} HT) : marge ${enEuros(bPa.resultat_eur)} HT (${pct(marge)} du CA) ; charge foncière admissible ${enEuros(admissible)} HT.`,
+    donnees: {
+      valeur_eur: prix, source: 'saisi par l’utilisateur (configurateur de la mission)', charge_fonciere_admissible_eur: admissible, ecart_eur: ecart,
+      resultat_eur: bPa.resultat_eur, marge_sur_ca_pct: marge, ca_ht_eur: bPa.ca_ht_eur, cout_total_eur: bPa.cout_total_eur, marge_cible_pct: margeCiblePct,
+    },
+  };
+}
+
+/**
+ * CARTE-FONCIER-1 — bilan programme complet de M13 au foncier = prix d'acquisition SAISI (même forme que
+ * `bilanProgrammeAuFoncierAdmissible`, lu par le « Dossier banque » et l'Excel du site) : la ligne « Prix d'acquisition du
+ * terrain » porte la valeur, la provenance « utilisateur » et sa source. null si le moteur ne rend pas exactement les
+ * montants affichés par M13 (jamais deux bilans différents). Pure.
+ */
+export function bilanProgrammeAuPrixSaisi(p: EntreesProgramme, prix: number, admissible: number, margeCiblePct: number, affiche: { readonly ca_ht_eur: number; readonly cout_total_eur: number; readonly resultat_eur: number }): Record<string, unknown> | null {
+  if (!(prix > 0)) return null;
+  const r = bilanProgramme({
+    ...p, foncierEur: prix,
+    provenances: { ...p.provenances, foncierEur: 'utilisateur' },
+    sources: { ...p.sources, foncierEur: 'prix d’acquisition du foncier saisi par l’utilisateur (configurateur de la mission)' },
+  });
+  if (r.statut !== 'ok' || !r.bilan || !r.scenarios || !r.seuil) return null;
+  const b = r.bilan;
+  if (b.ca_ht_eur !== affiche.ca_ht_eur || b.cout_total_eur !== affiche.cout_total_eur || b.resultat_eur !== affiche.resultat_eur) return null;
+  return {
+    status: 'ok', source: 'Moteur de bilan unique Mimmoza — bilan de la mission à la carte (M13), foncier = prix d’acquisition saisi par l’utilisateur',
+    data: {
+      kind: 'chat_bilan_vente_v1', mode: 'programme', titre: p.titre ?? 'Bilan promoteur', base_montants: 'HT', programme: r.programme,
+      recettes_detail: b.recettes, recettes_ttc_eur: b.ca_ttc_eur, tva_collectee_eur: b.tva_collectee_eur,
+      postes: b.postes.map((x) => ({ label: x.label, montant_eur: x.montant_eur, formule: x.formule })),
+      totaux_sections_eur: b.totaux_sections_eur,
+      recettes_eur: b.ca_ht_eur, cout_total_eur: b.cout_total_eur, resultat_eur: b.resultat_eur, marge_sur_ca_pct: b.marge_sur_ca_pct,
+      seuil_equilibre_recettes_eur: r.seuil.ca_ht_eur, surface_vendable_m2: r.programme.shab_m2, prix_equilibre_m2_eur: r.seuil.prix_equilibre_m2_shab_ht_eur,
+      ...(r.seuil.prix_equilibre_libre_m2_ttc_eur !== null ? { prix_equilibre_libre_m2_eur: r.seuil.prix_equilibre_libre_m2_ttc_eur } : {}),
+      scenarios: r.scenarios.map((s) => ({ label: s.label, recettes_eur: s.recettes_eur, cout_total_eur: s.cout_total_eur, resultat_eur: s.resultat_eur, marge_sur_ca_pct: s.marge_sur_ca_pct, ecart_resultat_base_eur: s.ecart_resultat_base_eur })),
+      hypotheses_detail: r.hypotheses,
+      hypotheses_moteur_par_defaut: r.hypotheses_moteur_par_defaut ?? [],
+      question_unique: null,
+      reserves: [`Foncier : prix d’acquisition saisi par l’utilisateur (${enEuros(prix)} HT). Charge foncière admissible pour une marge cible de ${String(margeCiblePct).replace('.', ',')} % du CA HT : ${enEuros(admissible)} HT (écart ${enEuros(Math.round(admissible - prix))}). ${MENTION_PROFESSIONNEL}`, ...r.reserves].slice(0, 12),
+    },
+  };
+}
+
 function m13(chiffrage = false, mixite = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
@@ -851,8 +924,15 @@ function m13(chiffrage = false, mixite = false): Executeur {
     if (!(b.ca_ht_eur > 0)) throw new PanneModule('chiffre d’affaires nul');
     const ref = `mission-carte:${f.idu}#M13`;
     const ch = (valeur: number, cle: string, unite: Chiffre['unite'] = 'EUR'): Chiffre => ({ valeur, unite, source: 'calcule', ref: `${ref}.${cle}` });
-    const taux = arr2((b.resultat_eur / b.ca_ht_eur) * 100);
     const inatteignable = x === 0 && !!inv.motif;
+    // CARTE-FONCIER-1 (interrupteur COPILOT_CARTE_PRIX_FONCIER ; éteint, ou aucun prix saisi : `pa` null, code d'avant) : le
+    // prix d'acquisition SAISI au configurateur devient le foncier du bilan affiché ; la charge foncière admissible (bilan à
+    // rebours ci-dessus, inchangé) et l'écart restent dits. Même moteur, mêmes entrées : seul le prix du terrain change.
+    const pa = prixFoncierDuPrealable(c.prealable);
+    const bPa = pa ? arrondirBilan(calculerBilanUnique({ ...r.entrees, foncier: { ...r.entrees.foncier, prixEur: pa.valeur_eur } })) : null;
+    const comparaison = pa && bPa ? comparaisonPrixFoncier(pa.valeur_eur, x, inv.margeCiblePctCa, bPa, inatteignable) : null;
+    const bb = bPa ?? b;
+    const taux = arr2((bb.resultat_eur / bb.ca_ht_eur) * 100);
     // VARIANTE-MISSION-2 : « plafond » contre « retenu », dit dans les avertissements, le texte et les données.
     const plafondDit = vr ? `${vr.plafond.logements !== null ? `${vr.plafond.logements} logements, ` : ''}${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'SDP non calculée'} de SDP` : '';
     const avertissementsVariante = vr ? [
@@ -863,17 +943,19 @@ function m13(chiffrage = false, mixite = false): Executeur {
     const ajout = cout ? ajoutsM13(cout, ecartAvecRatio(entreesProgramme, cout, x)) : null;
     const bloc: BlocSyntheseFinanciere = {
       type: 'synthese_financiere',
-      titre: vr ? `Bilan promoteur à rebours (charge foncière admissible) — programme retenu : variante ${vr.code}` : 'Bilan promoteur à rebours (charge foncière admissible)',
+      titre: comparaison ? `Bilan promoteur au prix d’acquisition saisi, comparé à la charge foncière admissible${vr ? ` — programme retenu : variante ${vr.code}` : ''}`
+        : vr ? `Bilan promoteur à rebours (charge foncière admissible) — programme retenu : variante ${vr.code}` : 'Bilan promoteur à rebours (charge foncière admissible)',
       base: 'HT',
-      ca: ch(b.ca_ht_eur, 'ca_ht_eur'), prixRevient: ch(b.cout_total_eur, 'cout_total_eur'), marge: ch(b.resultat_eur, 'resultat_eur'),
+      ca: ch(bb.ca_ht_eur, 'ca_ht_eur'), prixRevient: ch(bb.cout_total_eur, 'cout_total_eur'), marge: ch(bb.resultat_eur, 'resultat_eur'),
       tauxMarge: ch(taux, 'marge_sur_ca_pct', 'PCT'),
-      repartitionCouts: b.postes.filter((p) => p.montant_eur !== 0).slice(0, 30).map((p, n) => ({
+      repartitionCouts: bb.postes.filter((p) => p.montant_eur !== 0).slice(0, 30).map((p, n) => ({
         cle: `poste-${n + 1}`, libelle: p.label.slice(0, 80), montant: { valeur: p.montant_eur, unite: 'EUR' as const, source: 'calcule' as const, ref: `${ref}.postes.${n}` },
       })),
       reference: { moteur: 'bilan-unique', ref, version: 1 },
       statut: 'brouillon',
       avertissements: [
-        inatteignable
+        comparaison ? comparaison.avertissement
+        : inatteignable
           ? `Même avec un terrain gratuit, la marge cible de ${inv.margeCiblePctCa} % du CA n’est pas atteinte : l’opération ne tient pas avec ces hypothèses.`
           : `Charge foncière admissible : ${enEuros(x)} HT pour une marge cible de ${inv.margeCiblePctCa} % du CA HT${inv.margeCibleSource === 'defaut' ? ' (hypothèse par défaut [H] ; donnez votre marge cible dans le chat pour la changer)' : ''}.`,
         retenu?.base === 'HT'
@@ -896,10 +978,12 @@ function m13(chiffrage = false, mixite = false): Executeur {
         ...r.avertissements.slice(0, Math.max(1, 3 - avertissementsVariante.length)),
         MENTION_PROFESSIONNEL,
       ].map((a) => couper(a, 300)).slice(0, 10),
-      resume: inatteignable ? 'Bilan à rebours : marge cible inatteignable même avec un terrain gratuit.' : `Charge foncière admissible ${enEuros(x)} HT (moteur de bilan Mimmoza).`,
+      resume: comparaison ? comparaison.resume
+        : inatteignable ? 'Bilan à rebours : marge cible inatteignable même avec un terrain gratuit.' : `Charge foncière admissible ${enEuros(x)} HT (moteur de bilan Mimmoza).`,
     };
     const hyps = r.hypotheses.filter((h) => h.provenance !== 'utilisateur');
     const md = [
+      ...(comparaison ? [comparaison.markdown] : []),
       ...(vr ? [
         `### Programme du bilan : retenu (variante ${vr.code}), pas le plafond`,
         `| | Plafond calculé | Programme retenu (variante ${vr.code}) — base de ce bilan |\n|---|---|---|`,
@@ -930,7 +1014,9 @@ function m13(chiffrage = false, mixite = false): Executeur {
         // entrées), transmis au site par `projet_mission` pour que le « Dossier banque » du chat porte le bilan de la
         // mission (avant : « bilan non renseigné » alors que M13 était livré). Absent si la marge cible est inatteignable
         // (terrain à 0 €) ou si le moteur rend d'autres montants que ceux affichés par M13 (jamais deux bilans différents).
-        ...(() => { const bp = inatteignable ? null : bilanProgrammeAuFoncierAdmissible(entreesMx, x, inv.margeCiblePctCa, b); return bp ? { bilan_programme: bp } : {}; })(),
+        // CARTE-FONCIER-1 : prix saisi → le bilan transmis (dossier banque, Excel) porte ce foncier et sa source.
+        ...(() => { const bp = pa && bPa ? bilanProgrammeAuPrixSaisi(entreesMx, pa.valeur_eur, x, inv.margeCiblePctCa, bPa) : inatteignable ? null : bilanProgrammeAuFoncierAdmissible(entreesMx, x, inv.margeCiblePctCa, b); return bp ? { bilan_programme: bp } : {}; })(),
+        ...(comparaison ? { prix_acquisition_foncier: comparaison.donnees } : {}),
         ...(avertissementMixite ? { mixite_sociale: avertissementMixite } : {}),
         ...(ajout ? ajout.donnees : {}),
       },
@@ -1121,14 +1207,16 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
  * PARCOURS-MISSION-1 : M06 demande la hauteur / les niveaux quand le PLU ne les donne pas (PC-C) ; M13 se replie sur la
  * moyenne départementale ECLN si `repliEcln` (PC-B, D-1) avant de demander le prix.
  */
-export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean; readonly urbaMixite?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
+export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean; readonly urbaMixite?: boolean; readonly prixFoncier?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
   // PARCOURS-INTEGRATION-2 : M06 utilise la hauteur / les niveaux LUS (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut).
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
   // MISSION-M06-1 : question quand aucune règle chiffrée n'est lue (interrupteur COPILOT_MISSION_M06_QUESTION, éteint par défaut).
   const question = o.m06Question ?? m06QuestionActif();
   const m13 = prealableM13({ appeler, ...(o.repliEcln ? { repliEcln: true } : {}) });
   // MIXITE-SUITE-1 (COPILOT_URBA_MIXITE, éteint : préalable d'avant) : prix payé par le bailleur social.
-  return { M06: question ? prealableM06({ ...(chiffres ? { chiffres: true } : {}), question: true }) : chiffres ? prealableM06({ chiffres: true }) : prealableM06(), M13: (o.urbaMixite ?? urbaMixiteActif()) ? prealableMixiteM13(m13) : m13 };
+  const m13m = (o.urbaMixite ?? urbaMixiteActif()) ? prealableMixiteM13(m13) : m13;
+  // CARTE-FONCIER-1 (COPILOT_CARTE_PRIX_FONCIER, éteint : préalable d'avant, même fonction) : prix d'acquisition saisi rendu à M13.
+  return { M06: question ? prealableM06({ ...(chiffres ? { chiffres: true } : {}), question: true }) : chiffres ? prealableM06({ chiffres: true }) : prealableM06(), M13: (o.prixFoncier ?? cartePrixFoncierActif()) ? avecPrixFoncierPrealable(m13m) : m13m };
 }
 
 /**

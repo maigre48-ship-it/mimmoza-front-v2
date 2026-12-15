@@ -150,6 +150,8 @@ function m17(): Executeur {
     const marche = obj(c.livres.get('M05')?.donnees);
     const b13 = obj(c.livres.get('M13')?.donnees);
     const charge = nb(b13.charge_fonciere_admissible_eur);
+    const pa13 = obj(b13.prix_acquisition_foncier);
+    const paV = nb(pa13.valeur_eur);
     const prixNeuf = nb(marche.prixNeufM2);
     // VARIANTE-MISSION-2 : le dossier porte le programme RETENU (variante), le plafond de M06 étant rappelé (null : texte d'avant).
     const vr = programmeRetenuDeM06(c.livres.get('M06')?.donnees);
@@ -171,7 +173,11 @@ function m17(): Executeur {
         : []),
       ...(vr ? [['Programme retenu', `variante ${vr.code}${vr.nom ? ` (« ${vr.nom} »)` : ''} retenue par vous : ${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, ${programme.logements} logements — plafond calculé par M06 : ${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'SDP non calculée'} de SDP${vr.plafond.logements !== null ? `, ${vr.plafond.logements} logements` : ''} (non retenu)`, `${nomModule('M06')} — ${vr.source_logements.replace(/\|/g, '/').slice(0, 160)}`]] : []),
       ...(vr ? [] : [['Programme', `${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, environ ${programme.logements} logements (hypothèses par défaut [H])${obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? ` — hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x))` : ''}${obj(c.livres.get('M06')?.donnees).regles_declarees === true ? ` — hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et emprise déclarées par l’utilisateur, non vérifiées (aucune règle chiffrée lue)` : ''}${programmeEmpriseDeclaree(obj(c.livres.get('M06')?.donnees))}`, `${nomModule('M06')} — calcul Mimmoza`]]),
-      ['Bilan à rebours', `${vr ? `sur le programme retenu (variante ${vr.code}) : ` : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, `${nomModule('M13')} — calcul Mimmoza`],
+      // CARTE-FONCIER-1 (COPILOT_CARTE_PRIX_FONCIER ; sans prix saisi, `pa13` vide : ligne d'avant) : foncier au prix saisi.
+      ...(paV !== null ? [
+        ['Foncier', `${enEuros(paV)} HT — prix d’acquisition saisi par l’utilisateur${charge !== null ? ` ; charge foncière admissible ${enEuros(charge)} HT, écart ${enEuros(Math.round(charge - paV))}` : ''}`, `${nomModule('M13')} — saisie de l’utilisateur`],
+        ['Bilan au prix saisi', `${vr ? `sur le programme retenu (variante ${vr.code}) : ` : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT (foncier ${enEuros(paV)} HT compris), marge ${enEuros(bilan.marge.valeur)} HT`, `${nomModule('M13')} — calcul Mimmoza`],
+      ] : [['Bilan à rebours', `${vr ? `sur le programme retenu (variante ${vr.code}) : ` : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, `${nomModule('M13')} — calcul Mimmoza`]]),
     ];
     const md = [
       '### Dossier de financement — prêt',

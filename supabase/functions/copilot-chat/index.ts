@@ -343,6 +343,8 @@ import {
   CLE_TYPES_MISSION_TOUR, aiguillerFaceUnique, carteImposee, consigneFaceUniqueDuTour, consigneIntentionCarte, faceUniqueActive,
   filetMissionPermis, outilsAgentChat, outilsDuTourFaceUnique, refusTypeMission, typesAdmisDuTour,
 } from './agent/face-unique.ts';
+// CARTE-FONCIER-1 (interrupteur COPILOT_CARTE_PRIX_FONCIER, éteint par défaut) : consigne du tour du configurateur.
+import { consigneFoncierCarteDuTour } from './agent/carte-prix-foncier.ts';
 // FACE-UNIQUE-1 — libellés 3D (interrupteur COPILOT_MAQUETTE_3D, éteint par défaut, à allumer avec CONVERGENCE_3D_SITE_ACTIF
 // du site) : la maquette 3D remplace le Studio comme espace 3D nommé ; carte `maquette_3d` dans la sortie de studio_preparer_3d.
 import {
@@ -12514,6 +12516,10 @@ async function runOrchestrator(params: {
   // FACE-UNIQUE-1 (éteint : rien d'ajouté) : consigne unique dès qu'une des deux missions est offerte au tour.
   const consigneFaceUnique = aiguillageTour ? consigneFaceUniqueDuTour(toolsDuTour) : null;
   if (consigneFaceUnique) system = `${system}\n\n${consigneFaceUnique}`;
+  // CARTE-FONCIER-1 (COPILOT_CARTE_PRIX_FONCIER, éteint : rien d'ajouté) : configurateur au tour → prix du foncier prérempli,
+  // aucun gabarit R+n affirmé de mémoire (consigne du TOUR, jamais le prompt de base : goldens inchangés).
+  const consigneFoncierCarte = consigneFoncierCarteDuTour(toolsDuTour, (k) => Deno.env.get(k));
+  if (consigneFoncierCarte) system = `${system}\n\n${consigneFoncierCarte}`;
   // FACE-UNIQUE-1 (COPILOT_MAQUETTE_3D éteint : rien d'ajouté) : outils 3D au tour → la maquette est le seul espace 3D nommé.
   if (maquette3dActive((k) => Deno.env.get(k)) && toolsDuTour.some((tool) => NOMS_OUTILS_STUDIO.has(tool.name))) system = `${system}\n\n${CONSIGNE_MAQUETTE_3D}`;
   // Lot choix-cliquables : outils Studio au tour → la question d'habillage n'est jamais posée par le modèle.

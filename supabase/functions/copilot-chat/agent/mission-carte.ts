@@ -72,6 +72,11 @@ import { CODE_M14, VERSION_GRILLE_IMAGES, grilleImages } from '../../_shared/bil
 import type { VueImageDevis } from '../../_shared/conversation/blocs.ts';
 import { quantitesDeValidation } from '../../_shared/mission-carte/configurateur.ts';
 import { choixVuesImages } from './mission-images.ts';
+// CARTE-FONCIER-1 (interrupteur COPILOT_CARTE_PRIX_FONCIER, éteint par défaut) : prix d'acquisition du foncier au configurateur.
+import {
+  PROPRIETE_PRIX_ACQUISITION, avecPrixFoncier, cartePrixFoncierActif, notePrixFoncier, prixFoncierPrerempli, saisiePrixFoncier,
+} from './carte-prix-foncier.ts';
+import type { PrixFoncierDevis } from '../../_shared/conversation/blocs.ts';
 
 export const OUTIL_MISSION_CARTE = 'mission_carte';
 
@@ -112,7 +117,9 @@ export function outilsMissionCarte(lire: (k: string) => string | undefined): typ
   // MULTI-PARCELLES-1 (COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut : définition d'avant, golden inchangé).
   // M01-COMMUNE-1 (COPILOT_M01_COMMUNE_GARDEE, éteint par défaut : définition d'avant, golden inchangé) : idu / parcel_ids.
   const multi = multiParcellesActif(lire), garde = m01CommuneGardeeActif(lire), face = faceUniqueActive(lire);
-  if (!multi && !garde && !face) return [OUTIL_MISSION_CARTE_DEF];
+  // CARTE-FONCIER-1 (COPILOT_CARTE_PRIX_FONCIER, éteint par défaut : définition d'avant, golden inchangé) : prix_acquisition_eur.
+  const foncier = cartePrixFoncierActif(lire);
+  if (!multi && !garde && !face && !foncier) return [OUTIL_MISSION_CARTE_DEF];
   return [{
     ...OUTIL_MISSION_CARTE_DEF,
     ...(face ? { description: DESCRIPTION_MISSION_CARTE_FACE_UNIQUE, available_in_modes: ['quick', 'advanced', 'report'] as Array<'quick' | 'advanced' | 'report'> } : {}),
@@ -122,6 +129,7 @@ export function outilsMissionCarte(lire: (k: string) => string | undefined): typ
         ...OUTIL_MISSION_CARTE_DEF.input_schema.properties,
         ...(multi ? { adresse: { type: 'string', description: DESCRIPTION_ADRESSE_MULTI } } : {}),
         ...(garde ? PROPRIETES_TERRAIN_STRUCTURE : {}),
+        ...(foncier ? PROPRIETE_PRIX_ACQUISITION : {}),
       },
     },
   }];
@@ -270,6 +278,8 @@ export interface DependancesMissionCarte {
   multiParcelles?: boolean;
   /** M01-COMMUNE-1 : défaut : interrupteur COPILOT_M01_COMMUNE_GARDEE (éteint : `idu` / `parcel_ids` ignorés, comme avant). */
   communeGardee?: boolean;
+  /** CARTE-FONCIER-1 : défaut : interrupteur COPILOT_CARTE_PRIX_FONCIER (éteint : aucun champ, aucune saisie, comme avant). */
+  prixFoncier?: boolean;
 }
 
 /**
@@ -320,7 +330,7 @@ function message(blocs: Bloc[], projetId?: string | null): MessageBlocs {
 
 export async function executerOutilMissionCarte(
   input: Record<string, unknown>,
-  ctx: { projet_id?: unknown; mission_carte_action?: unknown; mission_carte_document?: unknown; mission_carte_reprise?: unknown; mission_carte_commande?: unknown },
+  ctx: { projet_id?: unknown; mission_carte_action?: unknown; mission_carte_document?: unknown; mission_carte_reprise?: unknown; mission_carte_commande?: unknown; message_utilisateur?: unknown },
   deps: DependancesMissionCarte = {},
 ): Promise<Sortie> {
   const maintenant = (deps.maintenant ?? Date.now)();
@@ -342,7 +352,10 @@ export async function executerOutilMissionCarte(
     }
     if (st.idus.length) adresseBrute = terrainDepuisIdus(st.idus, adresseBrute);
   }
-  if (deps.reel) return await executerReel(input, ctx, deps.reel, { maintenant, horloge: deps.maintenant ?? Date.now, projetId, nouvelId, adresseBrute });
+  // CARTE-FONCIER-1 (éteint : null partout, rien n'est lu ni ajouté) : champ du prix d'acquisition, prérempli.
+  const foncierActif = deps.prixFoncier ?? cartePrixFoncierActif();
+  const prixFoncier = foncierActif && (operation === 'proposer' || operation === 'devis') ? prixFoncierPrerempli(input, ctx.message_utilisateur) : null;
+  if (deps.reel) return await executerReel(input, ctx, deps.reel, { maintenant, horloge: deps.maintenant ?? Date.now, projetId, nouvelId, adresseBrute, prixFoncier, foncierActif });
 
   if (operation === 'proposer' || operation === 'devis') {
     const documents = operation === 'proposer' ? documentsDuContexte(ctx.mission_carte_document) : [];
@@ -350,11 +363,12 @@ export async function executerOutilMissionCarte(
       ? input.modules.filter((x): x is string => typeof x === 'string')
       : documents.length ? selectionDocumentMission(documents).selection
       : selectionDuPack(typeof input.pack === 'string' && packMission(input.pack) ? input.pack : PACK_PAR_DEFAUT);
-    const bloc = blocConfigurateur({
+    const bloc0 = blocConfigurateur({
       missionId: nouvelId(),
       titre: adresseBrute ? `Votre dossier pour ${adresseBrute}` : 'Votre dossier à la carte',
       adresse: adresseBrute, selection, soldeJetons: SOLDE_FICTIF_JETONS, fictif: true,
     });
+    const bloc = prixFoncier ? avecPrixFoncier(bloc0, prixFoncier) : bloc0;
     const devis = devisDeSelection(bloc.selection, { maintenant });
     // MULTI-PARCELLES-2 : récapitulatif avant le devis, en simulation aussi (interrupteur éteint et rien d'injecté : `recap` null, sortie d'avant).
     const recap = operation === 'proposer' && adresseBrute
@@ -364,7 +378,7 @@ export async function executerOutilMissionCarte(
       status: 'ok', source: SOURCE,
       message: 'Configurateur affiché dans le chat. Les prix et le total viennent du catalogue et du calcul du devis : ne les recalcule pas. ' +
         'Invite l’utilisateur à cocher ses modules puis à cliquer « Valider la mission » ; rien n’est débité avant sa confirmation explicite. ' +
-        `SIMULATION (${MARQUE_FICTIF}) : l’exécution de ce lot produit des résultats fictifs.` + (recap ? ` ${recap.note}` : ''),
+        `SIMULATION (${MARQUE_FICTIF}) : l’exécution de ce lot produit des résultats fictifs.` + (recap ? ` ${recap.note}` : '') + (prixFoncier ? notePrixFoncier(prixFoncier) : ''),
       data: {
         kind: 'mission_carte_v1', operation, simulation: true, mission_id: bloc.missionId,
         devis: {
@@ -424,7 +438,7 @@ async function executerReel(
   input: Record<string, unknown>,
   ctx: { projet_id?: unknown; mission_carte_action?: unknown; mission_carte_document?: unknown; mission_carte_reprise?: unknown; mission_carte_commande?: unknown },
   reel: ModeReelMissionCarte,
-  o: { maintenant: number; horloge: () => number; projetId: string | null; nouvelId: () => string; adresseBrute: string | null },
+  o: { maintenant: number; horloge: () => number; projetId: string | null; nouvelId: () => string; adresseBrute: string | null; prixFoncier: PrixFoncierDevis | null; foncierActif: boolean },
 ): Promise<Sortie> {
   const operation = input.operation;
   if (!reel.userId) {
@@ -504,11 +518,13 @@ async function executerReel(
     const solde = await reel.lireSolde();
     const g = grilleDe(selection);
     impossibles = options(g).impossibles;
-    const bloc = avecVuesImages(reel, avecVersionsAtelier(versionsFilm, versionM07, await avecScenariosFilm(reel, blocConfigurateur({
+    const bloc0 = avecVuesImages(reel, avecVersionsAtelier(versionsFilm, versionM07, await avecScenariosFilm(reel, blocConfigurateur({
       missionId: o.nouvelId(),
       titre: adresseBrute ? `Votre dossier pour ${adresseBrute}` : 'Votre dossier à la carte',
       adresse: adresseBrute, selection, soldeJetons: solde, ...options(g),
     }))));
+    // CARTE-FONCIER-1 (éteint : `o.prixFoncier` null, bloc d'avant, même objet).
+    const bloc = o.prixFoncier ? avecPrixFoncier(bloc0, o.prixFoncier) : bloc0;
     const devis = devisDeSelection(bloc.selection, { maintenant: o.maintenant, ...options(g) });
     // MULTI-PARCELLES-1 : `reel.recapParcelles` absent (interrupteur éteint) → `recap` null, sortie d'avant à l'identique.
     const recap = operation === 'proposer' && reel.recapParcelles && o.adresseBrute ? await reel.recapParcelles(o.adresseBrute) : null;
@@ -519,7 +535,7 @@ async function executerReel(
         (impossibles.length ? `Modules indisponibles ici : ${impossibles.map((i) => `${i.code} (${i.raison})`).join(', ')}. ` : '') +
         (doc?.refus.length ? `Document demandé non disponible ici : ${doc.refus.join(' ')} ` : '') +
         (cmd?.refus ? `Module demandé non commandable ici : ${cmd.refus} Dis-le ; rien n’est coché d’office. ` : cmd ? `Module ${commande?.module ?? ''} coché à la demande de l’utilisateur (bouton « Ajouter ce module »), avec ses prérequis. ` : '') +
-        noteScenarioFilm(bloc) + noteVersionAtelier(bloc) + noteVuesImages(bloc) + (recap ? ` ${recap.note}` : ''),
+        noteScenarioFilm(bloc) + noteVersionAtelier(bloc) + noteVuesImages(bloc) + (recap ? ` ${recap.note}` : '') + (o.prixFoncier ? notePrixFoncier(o.prixFoncier) : ''),
       data: {
         kind: 'mission_carte_v1', operation, simulation: false, mission_id: bloc.missionId, solde_jetons: solde,
         devis: {
@@ -554,9 +570,13 @@ async function executerReel(
     // IMAGES-MISSION-1 : M14 × nombre de vues choisies (seulement `reel.images` présent ; sinon appel d'avant, identique).
     const quantites = reel.images ? quantitesDeValidation(validation) : undefined;
     const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, ...options(gv), ...(quantites ? { quantites } : {}) });
-    const nouveau = async (titre: string) => avecVuesImages(reel, avecVersionsAtelier(versionsFilm, versionM07, await avecScenariosFilm(reel, blocConfigurateur({
+    const nouveau0 = async (titre: string) => avecVuesImages(reel, avecVersionsAtelier(versionsFilm, versionM07, await avecScenariosFilm(reel, blocConfigurateur({
       missionId: o.nouvelId(), titre, adresse: validation.adresse ?? null, selection: validation.selection, soldeJetons: await reel.lireSolde(), ...options(grilleDe(validation.selection)),
     }))));
+    // CARTE-FONCIER-1 (éteint : nouveau0, appel d'avant) : le nouveau devis garde le prix d'acquisition de la validation refusée.
+    const foncierValide = o.foncierActif ? saisiePrixFoncier(validation) : {};
+    const nouveau = !o.foncierActif ? nouveau0 : async (titre: string) => avecPrixFoncier(await nouveau0(titre),
+      validation.prixAcquisitionEur !== undefined ? { valeurEur: validation.prixAcquisitionEur, origine: 'validation' } : { valeurEur: null, origine: null });
     if (!validation.adresse) {
       const bloc = await nouveau('Nouveau devis');
       return {
@@ -661,7 +681,7 @@ async function executerReel(
     const debut = o.maintenant;
     // PARCOURS-INTEGRATION-1 (COPILOT_MISSION_ASYNC) : réservation + première tranche, la suite en tâche de fond.
     const fond = reel.fond
-      ? await reel.fond.lancer(validation, devis, { ...(validation.prixVenteHtM2 !== undefined ? { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } : {}), ...saisieFilm })
+      ? await reel.fond.lancer(validation, devis, { ...(validation.prixVenteHtM2 !== undefined ? { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } : {}), ...saisieFilm, ...foncierValide })
       : null;
     if (fond && fond.rapport.statut === 'a_suivre') return sortieMissionDeFond(fond, { missionId: validation.missionId, projetId: o.projetId, operation }) as Sortie;
     const rapport = fond ? fond.rapport : await executerMission({
@@ -669,8 +689,9 @@ async function executerReel(
       delaiModuleMs: reel.delaiModuleMs ?? DELAI_MODULE_MS, echeance: debut + (reel.dureeMaxMs ?? DUREE_MAX_MISSION_MS), horloge: o.horloge,
       ...(reel.prealables ? { prealables: reel.prealables(validation) } : {}),
       // PARCOURS-MISSION-1 (PC-B, D-1) : prix de vente HT saisi au configurateur (facultatif) → retenu par M13 avant DVF / ECLN.
-      ...(validation.prixVenteHtM2 !== undefined || Object.keys(saisieFilm).length
-        ? { saisies: { ...(validation.prixVenteHtM2 !== undefined ? { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } : {}), ...saisieFilm } } : {}),
+      // CARTE-FONCIER-1 : prix d'acquisition du foncier saisi au configurateur (éteint : `foncierValide` vide, saisies d'avant).
+      ...(validation.prixVenteHtM2 !== undefined || Object.keys(saisieFilm).length || Object.keys(foncierValide).length
+        ? { saisies: { ...(validation.prixVenteHtM2 !== undefined ? { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } : {}), ...saisieFilm, ...foncierValide } } : {}),
     });
     const blocs = fond ? fond.blocs : blocsDuRapport(devis, rapport, { fictif: false, missionId: validation.missionId });
     if (rapport.statut === 'en_attente_saisie') return sortieAttente(rapport, blocs, operation, validation.missionId, o.projetId);

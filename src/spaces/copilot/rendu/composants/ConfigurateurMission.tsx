@@ -29,13 +29,16 @@
 // mission » : « traiter séparément » (une demande de devis pré-remplie par groupe, ce devis-ci n'est pas validé) ou
 // « continuer sur la parcelle de référence » (case à cocher reprenant la réserve « à valider par un professionnel »).
 // Le message de validation, le devis et la facturation ne changent pas. Bloc sans `choixUnite` : affichage d'avant.
+// CARTE-FONCIER-1 : quand le bloc porte `prixFoncier` (serveur, interrupteur COPILOT_CARTE_PRIX_FONCIER), la confirmation
+// montre, à côté du prix de vente, le champ « Prix d'acquisition du foncier (€ HT, facultatif) » PRÉREMPLI avec le prix cité
+// dans la conversation ; il part avec la validation (bilan M13 coché). Bloc sans `prixFoncier` : affichage d'avant.
 // =============================================================================
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { BlocConfigurateurMission } from '@shared/conversation/blocs';
+import type { BlocConfigurateurMission, PrixFoncierDevis } from '@shared/conversation/blocs';
 import { MENTION_PROFESSIONNEL, eurDepuisJetons, jetonsDepuisEur, sommeModulesPackHT, type CodeModule } from '@shared/billing/catalogue';
 import {
   basculerModule, consigneModuleImpossible, devisDeSelection, estCodeModule, etatOffre, grilleAJour, grilleDuBloc, messageValidation, modulesParGroupe,
-  phrasePrerequis, prixModuleJetons as prixModuleJetonsDeGrille, prixSaisiNet, scenarioFilmParDefaut, scenarioFilmRequis, selectionDuPack,
+  eurosGroupes, phrasePrerequis, prixFoncierNet, prixModuleJetons as prixModuleJetonsDeGrille, prixSaisiNet, scenarioFilmParDefaut, scenarioFilmRequis, selectionDuPack,
   versionAtelierParDefaut, versionAtelierRequise, versionsAtelierVisibles, CLE_VERSION_ATELIER_M07,
   VUES_IMAGES_DEVIS_MAX, vuesImagesParDefaut, vuesImagesRequises,
 } from '@shared/mission-carte/configurateur';
@@ -54,6 +57,33 @@ const dateVersion = (iso: string | null): string => {
   const t = iso ? Date.parse(iso) : NaN;
   return Number.isFinite(t) ? `enregistrée le ${new Date(t).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}` : '';
 };
+/** CARTE-FONCIER-1 : origine du prix prérempli, dite sous le champ. */
+const ORIGINE_PRIX_FONCIER: Readonly<Record<string, string>> = {
+  message: 'prérempli d’après votre message', outil: 'prérempli d’après la conversation', validation: 'repris de votre validation précédente',
+};
+/** CARTE-FONCIER-1 : valeur de départ du champ (« 100 000 ») ; vide sans prix prérempli. */
+const valeurInitialePrixFoncier = (p: PrixFoncierDevis | undefined): string => (p && p.valeurEur !== null ? eurosGroupes(p.valeurEur) : '');
+
+/**
+ * CARTE-FONCIER-1 — champ « Prix d'acquisition du foncier (€ HT, facultatif) » de la confirmation, à côté du prix de vente.
+ * Exporté pour être rendu seul par les tests (la confirmation n'apparaît qu'après un clic).
+ */
+export function ChampPrixFoncier({ id, valeur, origine, invalide, onChange }: {
+  id: string; valeur: string; origine: PrixFoncierDevis['origine']; invalide: boolean; onChange: (v: string) => void;
+}) {
+  return (
+    <p className="mzr-secondaire">
+      <label htmlFor={`${id}-foncier`}>Prix d’acquisition du foncier (€ HT, facultatif) : </label>
+      <input id={`${id}-foncier`} className="mzr-champ" inputMode="numeric" value={valeur} placeholder="ex. 100 000"
+        aria-describedby={`${id}-foncier-aide`} maxLength={16} onChange={(e) => onChange(e.currentTarget.value)} /> € HT
+      <span id={`${id}-foncier-aide`} className="mzr-secondaire" role={invalide ? 'alert' : undefined}>
+        {invalide ? ' Montant entre 1 000 € et 1 000 000 000 € HT, ou laissez vide.'
+          : ` ${origine && valeur.trim() ? `${ORIGINE_PRIX_FONCIER[origine] ?? 'prérempli'} ; ` : ''}le bilan le prend comme foncier et le compare à la charge foncière admissible. Vide : le bilan calcule seulement la charge foncière admissible.`}
+      </span>
+    </p>
+  );
+}
+
 const ORIGINE_SCENARIO: Readonly<Record<string, string>> = {
   carte: 'Scénario proposé dans cette conversation', message: 'Scénario que vous avez envoyé', standard: 'Scénario standard du chat',
 };
@@ -74,6 +104,11 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   const [prixSaisi, setPrixSaisi] = useState('');
   const prixVenteHtM2 = prixSaisiNet(prixSaisi);
   const prixInvalide = prixSaisi.trim() !== '' && prixVenteHtM2 === undefined;
+  // CARTE-FONCIER-1 : prix d'acquisition du foncier (bloc sans `prixFoncier` : rien, validation d'avant).
+  const champFoncier = bloc.prixFoncier;
+  const [foncierSaisi, setFoncierSaisi] = useState(() => valeurInitialePrixFoncier(bloc.prixFoncier));
+  const prixAcquisitionEur = champFoncier ? prixFoncierNet(foncierSaisi) : undefined;
+  const foncierInvalide = !!champFoncier && selection.includes('M13') && foncierSaisi.trim() !== '' && prixAcquisitionEur === undefined;
   const confirmationRef = useRef<HTMLHeadingElement>(null);
   // Horloge figée à l'affichage : le devis affiché est un aperçu, le serveur recalcule et date le sien.
   const [maintenant] = useState(() => Date.now());
@@ -133,13 +168,14 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   };
   const prendrePack = (code: string) => { setSelection(selectionDuPack(code)); setAnnonce(null); };
   const confirmer = () => {
-    if (!peutValider || !ctx.envoyer) return;
+    if (!peutValider || !ctx.envoyer || foncierInvalide) return;
     ctx.envoyer(messageValidation({
       missionId: bloc.missionId, selection, totalJetons: devis.total_jetons,
       versionGrille: devis.version_grille, empreinteCatalogue: devis.empreinte_catalogue,
       // MISSION-CARTE-2 : l'adresse du configurateur accompagne la validation (elle ne change jamais le devis).
       ...(bloc.adresse ? { adresse: bloc.adresse } : {}),
       ...(selection.includes('M13') && prixVenteHtM2 !== undefined ? { prixVenteHtM2 } : {}),
+      ...(champFoncier && selection.includes('M13') && prixAcquisitionEur !== undefined ? { prixAcquisitionEur } : {}),
       ...(scenarioChoisi ? { scenarioFilm: scenarioChoisi.empreinte } : {}),
       ...(versionChoisie ? { versionAtelier: versionChoisie.cle } : {}),
       ...(imagesRequises && vuesImages.length ? { vuesImages } : {}),
@@ -375,8 +411,11 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
               </span>
             </p>
           )}
+          {champFoncier && selection.includes('M13') && (
+            <ChampPrixFoncier id={id} valeur={foncierSaisi} origine={champFoncier.origine} invalide={foncierInvalide} onChange={setFoncierSaisi} />
+          )}
           <div className="mzr-outils">
-            <button type="button" className="mzr-bouton mzr-bouton--principal" disabled={prixInvalide} onClick={confirmer}>Confirmer et lancer</button>
+            <button type="button" className="mzr-bouton mzr-bouton--principal" disabled={prixInvalide || foncierInvalide} onClick={confirmer}>Confirmer et lancer</button>
             <button type="button" className="mzr-bouton mzr-bouton--discret" onClick={() => setPhase('choix')}>Revenir</button>
           </div>
         </div>
