@@ -41,7 +41,7 @@ export const RECUL_DEFAUT_M = 3;
 const EP_FACADE = 0.3;
 const EP_REFEND = 0.2;
 const EP_CLOISON = 0.1;
-const BANDE_INTERIEURE_M = 2.2;
+const BANDE_INTERIEURE_M = 2.0;
 const LARGEUR_SDE_M = 2.4;
 /** Traversant : salle d'eau plus étroite (1,8 × 3 m) pour que la dernière chambre ouvre sur l'entrée. */
 const LARGEUR_SDE_TRAVERSANT_M = 1.8;
@@ -174,10 +174,13 @@ interface PlotPlan {
   cotes: { A: Slot[]; B: Slot[] }[];
 }
 
+/** Largeur minimale du séjour / cuisine d'un logement mono-orienté : plus large quand il y a plus de chambres. */
+const sejourMin = (ch: number): number => SEJOUR_MIN_M + 0.6 * ch;
+
 const largeurMin = (t: Typo, bande: Bande): number => {
   const ch = CHAMBRES[t];
   if (bande === "traversant") return Math.max(SEJOUR_MIN_M + 0.5, LARGEUR_CHAMBRE_TRAVERSANT_M * ch, SURFACE_CIBLE[t] / PROFONDEUR_PLOT_M);
-  return Math.max(SEJOUR_MIN_M + LARGEUR_CHAMBRE_M * ch, SURFACE_CIBLE[t] / (PROFONDEUR_PLOT_M / 2));
+  return Math.max(sejourMin(ch) + LARGEUR_CHAMBRE_M * ch, SURFACE_CIBLE[t] / (PROFONDEUR_PLOT_M / 2));
 };
 
 /** Logements d'un côté de cage : 1 → traversant ; 2 → avant + arrière. Largeur nécessaire. */
@@ -304,9 +307,9 @@ function chercherPose(plots: readonly PlotPlan[], contour: readonly Pt[], recul:
         }
       }
     }
-    if (meilleur) return meilleur; // la disposition la plus allongée qui tient est gardée
   }
-  return null;
+  // Toutes les dispositions (une rangée, deux…) sont essayées : la plus éloignée des limites est gardée.
+  return meilleur;
 }
 
 // ───────────────────────── Dessin d'un plot ─────────────────────────
@@ -361,7 +364,7 @@ function dessinerLogement(
     fenetre(murFacade, (sej0 + w) / 2, 0, Math.min(2.4, w - sej0 - 1), true);
     fenetre(murPignon, w, F / 2, 1.2);
     portePiece(`${cle}/bande`, sej0, w, F);
-    piece("entree", "Entrée", 0, F, sde0, prof);
+    piece("entree", ch > 1 ? "Entrée / dégagement" : "Entrée", 0, F, sde0, prof);
     piece("sde", "Salle d'eau", sde0, F, w, prof);
     cl("sde", vers(sde0, F), vers(sde0, prof));
     porte(`${cle}/sde`, sde0, (F + prof) / 2, 0.8);
