@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { grilleH, type CodeModule } from '../../_shared/billing/catalogue.ts';
+import { grilleH, grilleUniqueActive, type CodeModule } from '../../_shared/billing/catalogue.ts';
 import { devisDeSelection } from '../../_shared/mission-carte/configurateur.ts';
 import { PanneModule, PortFacturationMemoire, executerMission, type ContexteExecution, type Executeurs, type ResultatModule } from '../../_shared/mission-carte/execution.ts';
 import type { Chercher } from '../../_shared/mission-carte/parcelle-cadastrale.ts';
@@ -183,7 +183,8 @@ test('dépendances : éteint = MÊME objet ; allumé = pas de grille 2026-12-c-m
   const deps = { reel: { userId: 'u', impossibles: [], m07: { raisonImpossible: 'service moteur non branché' } } } as unknown as DependancesMissionCarte;
   assert.equal(avecMissionM07(deps, () => undefined), deps);
   const a = avecMissionM07(deps, LES_DEUX);
-  assert.equal(a.reel!.m07, undefined, 'grille h inactive : M07 chiffré dans la grille ACTIVE');
+  // Grille h inactive (production) : M07 chiffré dans la grille ACTIVE ; h active : M07 ouvert sans raison d'impossibilité.
+  assert.deepEqual(a.reel!.m07, grilleUniqueActive() ? { raisonImpossible: null } : undefined);
   assert.deepEqual(avecM07Maquette({}), {});
   assert.deepEqual(prealablesM07(env(['COPILOT_MISSION_M07'])).M07 !== undefined, true, 'chemin moteur : préalable d’avant');
   assert.deepEqual(prealablesM07(env(['COPILOT_MISSION_M07', INTERRUPTEUR_M07_MAQUETTE, INTERRUPTEUR_MAQUETTE_3D])), {});
