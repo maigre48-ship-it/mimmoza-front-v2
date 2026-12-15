@@ -41,6 +41,8 @@ import { outilChatAutoriseEnMission } from './outils.ts';
 import { executeursReels, prealablesReels, repliEclnActif, type AppelerOutil, type SortieOutilChat } from './mission-carte-reels.ts';
 // MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint : {}) : préalable de M07 dans la route planifiée.
 import { prealablesM07 } from './mission-m07.ts';
+// TOUT-EN-LIGNE-1 : M07 = maquette proposée (COPILOT_M07_MAQUETTE) → aucun travail long du service moteur pour M07.
+import { m07MaquetteActive } from './mission-m07-maquette.ts';
 // FILM-MISSION-1 (interrupteur COPILOT_MISSION_FILM, éteint : rien n'est ajouté) : exécutant long M15 et son préalable.
 import { DELAIS_FILM, MODULE_FILM, executeurFilm, missionFilmActive } from '../../_shared/mission-file/filmMission.ts';
 import { prealablesFilm } from './mission-film.ts';
@@ -103,7 +105,7 @@ export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond
     executeurs: avecVarianteMission(executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau }), lireVarianteMission(m.point.saisies), d.lire),
     prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire), ...prealablesFilm(d.lire), ...prealablesImages(d.lire) },
     ...(moteurDossierActif(d.lire) || missionFilmActive(d.lire) || missionImagesActive(d.lire) ? { longs: {
-      ...(moteurDossierActif(d.lire) ? { [MODULE_DOSSIER_PROJET]: avecVarianteM07(livrablesM07Filtres(executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }), d.lire, acheteDansDevis(m.point)), lireVarianteMission(m.point.saisies), d.lire) } : {}),
+      ...(moteurDossierActif(d.lire) && !m07MaquetteActive(d.lire) ? { [MODULE_DOSSIER_PROJET]: avecVarianteM07(livrablesM07Filtres(executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }), d.lire, acheteDansDevis(m.point)), lireVarianteMission(m.point.saisies), d.lire) } : {}),
       ...(missionFilmActive(d.lire) ? { [MODULE_FILM]: executeurFilm({ db: d.db, identite: id, lire: d.lire }) } : {}),
       ...(missionImagesActive(d.lire) ? { [MODULE_IMAGES]: executeurImages({ db: d.db, identite: id }) } : {}),
     } as Partial<Record<CodeModule, ExecuteurLong>> } : {}),
@@ -238,7 +240,8 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
     // IMAGES-MISSION-1 : M14 ajouté seulement interrupteur allumé ; éteint, `film` est exactement la valeur d'avant.
     const film0 = missionFilmActive(o.lire) ? longFilm(port, cle) : undefined;
     const film = missionImagesActive(o.lire) ? { ...(film0 ?? {}), ...longImages(port, cle) } : film0;
-    if (!moteurDossierActif(o.lire)) return film;
+    // TOUT-EN-LIGNE-1 : M07 = maquette proposée (exécutant synchrone de executeursReels) → pas de travail du service moteur.
+    if (!moteurDossierActif(o.lire) || m07MaquetteActive(o.lire)) return film;
     let ex: ExecuteurLong | null = null;
     const vrai = (): ExecuteurLong => {
       if (ex) return ex;

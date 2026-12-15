@@ -29,6 +29,9 @@ import { demandeDossierProjetDepuisMission } from '../../_shared/projet/pontMiss
 import type { DependancesMissionCarte } from './mission-carte.ts';
 // PARCOURS-INTEGRATION-6 (interrupteur COPILOT_M07_VERSION_ATELIER, éteint : objet `m07` identique à avant).
 import { m07VersionAtelierActive } from '../../_shared/mission-file/pontAtelier.ts';
+// TOUT-EN-LIGNE-1 : M07 = maquette 3D proposée (interrupteur COPILOT_M07_MAQUETTE, inerte sans COPILOT_MAQUETTE_3D).
+import { grilleUniqueActive } from '../../_shared/billing/catalogue.ts';
+import { m07MaquetteActive } from './mission-m07-maquette.ts';
 
 export { INTERRUPTEUR_MISSION_M07 } from '../../_shared/billing/grille-m07.ts';
 export { missionM07Active } from '../../_shared/config/interrupteurs-figes.ts';
@@ -65,6 +68,8 @@ export const prealableM07: Prealable = async ({ livres }) => {
 
 /** Préalables ajoutés par l'interrupteur (route planifiée et chat) ; {} éteint. */
 export function prealablesM07(lire: (k: string) => string | undefined): Partial<Record<CodeModule, Prealable>> {
+  // TOUT-EN-LIGNE-1 : M07 = maquette proposée → pas de préalable du service moteur.
+  if (m07MaquetteActive(lire)) return {};
   return missionM07Active(lire) ? { [CODE_M07]: prealableM07 } : {};
 }
 
@@ -74,6 +79,8 @@ export function prealablesM07(lire: (k: string) => string | undefined): Partial<
  */
 export function avecMissionM07(deps: DependancesMissionCarte, lire: (k: string) => string | undefined): DependancesMissionCarte {
   const reel = deps.reel;
+  // TOUT-EN-LIGNE-1 (COPILOT_M07_MAQUETTE + COPILOT_MAQUETTE_3D ; éteints : ligne sans effet) : M07 = maquette proposée.
+  if (reel && m07MaquetteActive(lire)) return avecM07Maquette(deps);
   if (!reel || !missionM07Active(lire)) return deps;
   const prealables = reel.prealables;
   return {
@@ -89,4 +96,20 @@ export function avecMissionM07(deps: DependancesMissionCarte, lire: (k: string) 
       prealables: (v) => ({ ...(prealables ? prealables(v) : {}), [CODE_M07]: prealableM07 }),
     },
   };
+}
+
+/**
+ * TOUT-EN-LIGNE-1 — M07 « maquette 3D proposée » (interrupteur COPILOT_M07_MAQUETTE, avec COPILOT_MAQUETTE_3D). Remplace le
+ * chemin du service moteur. L'exécutant est posé par `executeursReels` (chat, reprise et mission de fond) ; ici, seulement
+ * le choix de la grille :
+ *   · grille unique 2026-12-h ACTIVE : `m07` posé sans raison d'impossibilité (M07 y est « disponible ») ;
+ *   · sinon : `m07` RETIRÉ — M07 est chiffré dans la grille ACTIVE (vendable seulement si elle le dit « disponible », par
+ *     exemple après une publication depuis Administration › Tarifs), jamais dans la grille candidate 2026-12-c-m07 que la
+ *     base refuse.
+ */
+export function avecM07Maquette(deps: DependancesMissionCarte): DependancesMissionCarte {
+  const reel = deps.reel;
+  if (!reel) return deps;
+  const { m07: _ancien, ...reste } = reel;
+  return { ...deps, reel: { ...reste, ...(grilleUniqueActive() ? { m07: { raisonImpossible: null } } : {}) } };
 }

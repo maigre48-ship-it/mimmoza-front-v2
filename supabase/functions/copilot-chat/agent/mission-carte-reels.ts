@@ -86,6 +86,8 @@ import { choixUnite, markdownRecapACorriger, markdownRecapLisible, type ChoixUni
 // M01-COMMUNE-1 (interrupteur COPILOT_M01_COMMUNE_GARDEE, éteint par défaut) : lecture du terrain élargie et garde de commune.
 // CARTE-FONCIER-1 (interrupteur COPILOT_CARTE_PRIX_FONCIER, éteint par défaut) : prix d'acquisition saisi → foncier du bilan M13.
 import { avecPrixFoncierPrealable, cartePrixFoncierActif, prixFoncierDuPrealable } from './carte-prix-foncier.ts';
+// TOUT-EN-LIGNE-1 : M07 = maquette 3D proposée (interrupteur COPILOT_M07_MAQUETTE, inerte sans COPILOT_MAQUETTE_3D).
+import { executeurM07Maquette, m07MaquetteActive } from './mission-m07-maquette.ts';
 import { MESSAGE_TRACE_ILLISIBLE, communeDeLAdresse, lireTerrainCadastral, m01CommuneGardeeActif, verifierCommune } from '../../_shared/mission-carte/commune-gardee.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
@@ -1197,7 +1199,9 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).
-  const tous: Executeurs = { ...executeursDocuments(), ...executeursLivrablesMoteur(o.lire), ...ext, ...base };
+  const tous0: Executeurs = { ...executeursDocuments(), ...executeursLivrablesMoteur(o.lire), ...ext, ...base };
+  // TOUT-EN-LIGNE-1 (COPILOT_M07_MAQUETTE avec COPILOT_MAQUETTE_3D ; éteints : même objet) : M07 = maquette 3D proposée.
+  const tous: Executeurs = m07MaquetteActive(o.lire) ? { ...tous0, M07: executeurM07Maquette(o.chercherCadastre) } : tous0;
   // Phase 2 : pas de brochure tirée du plafond théorique d'un terrain déjà bâti.
   return tous.M18 ? { ...tous, M18: brochureSurTerrainBati(tous.M18) } : tous;
 }

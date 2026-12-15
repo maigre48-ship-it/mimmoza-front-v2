@@ -39,6 +39,8 @@ import {
 import { MARQUE_FICTIF, executeursFictifs } from '../../_shared/mission-carte/simulation.ts';
 import { blocsDuRapport } from '../../_shared/mission-carte/recapitulatif.ts';
 import { projetMissionDuRapport } from './mission-carte-documents.ts';
+// TOUT-EN-LIGNE-1 : carte de la maquette proposée par M07 (présente seulement si M07 « maquette » a été livré).
+import { carteMaquetteDuRapport } from './mission-m07-maquette.ts';
 // MULTI-PARCELLES-1 (interrupteur COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut) : plusieurs parcelles dans le terrain.
 import { MAX_PARCELLES_UNITE, MENTION_UF, lireReferencesCadastrales, multiParcellesActif } from '../../_shared/mission-carte/unite-fonciere.ts';
 // M01-COMMUNE-1 (interrupteur COPILOT_M01_COMMUNE_GARDEE, éteint par défaut) : terrain STRUCTURÉ (idu / parcel_ids).
@@ -706,6 +708,7 @@ async function executerReel(
     // MISSION-CARTE-3 : parcelle et programme pour les boutons « Dossier banque » / « Brochure » du site, SEULEMENT si
     // M17 ou M18 a été livré (grille active 2026-12-a : jamais ; la sortie est alors inchangée).
     const projetMission = projetMissionDuRapport(rapport.donneesLivrees);
+    const maquetteM07 = carteMaquetteDuRapport(rapport.donneesLivrees);
     return {
       status: 'ok', source: SOURCE_REEL,
       message: 'Mission exécutée module par module, résultats affichés dans le chat. Restitue uniquement les montants du récapitulatif ; ' +
@@ -720,6 +723,8 @@ async function executerReel(
         // PARCOURS-INTEGRATION-8 : après les blocs (le bilan de M13 qu'il porte ne doit pas pousser le récapitulatif hors
         // de la part de la sortie lue par le modèle, tronquée à 24 000 caractères).
         ...(projetMission ? { projet_mission: projetMission } : {}),
+        // TOUT-EN-LIGNE-1 : carte « Ouvrir la maquette 3D » du M07 livré (maquette proposée) ; absente sinon (sortie d'avant).
+        ...(maquetteM07 ? { maquette_3d: maquetteM07 } : {}),
       },
     };
   }
@@ -990,6 +995,7 @@ async function reprendreReel(reel: ModeReelMissionCarte, reponse: ReponseMission
   if (rapport.statut === 'en_attente_saisie') return sortieAttente(rapport, blocs, 'valider', missionId, o.projetId);
   const b = rapport.bilan!;
   const projetMission = projetMissionDuRapport(rapport.donneesLivrees);
+  const maquetteM07 = carteMaquetteDuRapport(rapport.donneesLivrees);
   return {
     status: 'ok', source: SOURCE_REEL,
     message: `Mission REPRISE (${noteReponse}), puis close. Restitue uniquement les montants du récapitulatif ; ` +
@@ -1001,6 +1007,7 @@ async function reprendreReel(reel: ModeReelMissionCarte, reponse: ReponseMission
       journal: rapport.journal,
       mimmoza_blocs: message(blocs, o.projetId),
       ...(projetMission ? { projet_mission: projetMission } : {}), // PARCOURS-INTEGRATION-8 : après les blocs (voir plus haut)
+      ...(maquetteM07 ? { maquette_3d: maquetteM07 } : {}), // TOUT-EN-LIGNE-1 : maquette proposée par M07 (absente sinon)
     },
   };
 }
