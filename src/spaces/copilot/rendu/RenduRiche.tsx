@@ -10,6 +10,7 @@ import { texteFallback } from '@shared/conversation/blocs';
 import { CopilotRenderBoundary } from '../components/CopilotRenderBoundary';
 import { ContexteRendu, type ValeurRendu } from './contexte';
 import { resoudreMediaSupabase } from './medias';
+import { lireBilanRetenuSupabase } from './bilanRetenuClient';
 import { RenduBloc } from './RegistreBlocs';
 import './rendu.css';
 
@@ -20,10 +21,12 @@ export interface RenduRicheProps {
   readonly preRemplir?: (texte: string) => void;
   /** Résolution des médias (défaut : stockage Supabase du projet). La page de démonstration en fournit une autre. */
   readonly resoudreMedia?: (ref: RefMedia, telecharger?: string) => Promise<string | null>;
+  /** MISSION-UX-1 : état « Bilan retenu » relu dans la mission (défaut : client Supabase du site, session de l'utilisateur). */
+  readonly lireBilanRetenu?: ValeurRendu['lireBilanRetenu'];
 }
 
-function MessageRendu({ m, envoyer, preRemplir, resoudreMedia }: { m: MessageBlocsValide; envoyer?: (t: string) => void; preRemplir?: (t: string) => void; resoudreMedia: ValeurRendu['resoudreMedia'] }) {
-  const valeur = useMemo<ValeurRendu>(() => ({ projetId: m.projetId, versionProjet: m.versionProjet, envoyer, ...(preRemplir ? { preRemplir } : {}), resoudreMedia }), [m.projetId, m.versionProjet, envoyer, preRemplir, resoudreMedia]);
+function MessageRendu({ m, envoyer, preRemplir, resoudreMedia, lireBilanRetenu }: { m: MessageBlocsValide; envoyer?: (t: string) => void; preRemplir?: (t: string) => void; resoudreMedia: ValeurRendu['resoudreMedia']; lireBilanRetenu?: ValeurRendu['lireBilanRetenu'] }) {
+  const valeur = useMemo<ValeurRendu>(() => ({ projetId: m.projetId, versionProjet: m.versionProjet, envoyer, ...(preRemplir ? { preRemplir } : {}), resoudreMedia, ...(lireBilanRetenu ? { lireBilanRetenu } : {}) }), [m.projetId, m.versionProjet, envoyer, preRemplir, resoudreMedia, lireBilanRetenu]);
   return (
     <ContexteRendu.Provider value={valeur}>
       {m.blocs.map((b, i) => (
@@ -36,7 +39,7 @@ function MessageRendu({ m, envoyer, preRemplir, resoudreMedia }: { m: MessageBlo
   );
 }
 
-export function RenduRiche({ rendus, envoyer, preRemplir, resoudreMedia = resoudreMediaSupabase }: RenduRicheProps) {
+export function RenduRiche({ rendus, envoyer, preRemplir, resoudreMedia = resoudreMediaSupabase, lireBilanRetenu = lireBilanRetenuSupabase }: RenduRicheProps) {
   if (!rendus.length) return null;
-  return <div className="mzr">{rendus.map((m, i) => <MessageRendu key={i} m={m} envoyer={envoyer} preRemplir={preRemplir} resoudreMedia={resoudreMedia} />)}</div>;
+  return <div className="mzr">{rendus.map((m, i) => <MessageRendu key={i} m={m} envoyer={envoyer} preRemplir={preRemplir} resoudreMedia={resoudreMedia} lireBilanRetenu={lireBilanRetenu} />)}</div>;
 }

@@ -41,6 +41,8 @@ import {
 } from '@shared/mission-carte/configurateur';
 import { PHRASE_MOTIF_CHOIX, choixUniteValide, demandeDuGroupe, enumerer, type VoieUnite } from '@shared/mission-carte/choix-unite';
 import { useRendu } from '../contexte';
+// MISSION-UX-1 (D-FPA-2) : bouton « Ouvrir l'Atelier 3D » sous la consigne (seulement là où elle est montrée).
+import { LIBELLE_OUVRIR_ATELIER, demanderOuvertureAtelier } from '../ouvrirAtelier';
 import { TitreBloc } from './communs';
 import './configurateur.css';
 
@@ -186,6 +188,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
                     {m.mentionProfessionnel ? ' · À valider par un professionnel.' : ''}
                   </span>
                   {consigne && <span className="mzr-config__info mzr-config__consigne" role="note">{consigne}</span>}
+                  {consigne && <button type="button" className="mzr-bouton mzr-bouton--discret mzr-config__atelier" onClick={() => demanderOuvertureAtelier(m.code)}>{LIBELLE_OUVRIR_ATELIER}</button>}
                   {annonce?.code === m.code && <span className="mzr-config__annonce">{annonce.textes.join(' ')}</span>}
                 </li>
               );

@@ -18,6 +18,8 @@
 .mzr-config__info, .mzr-config__annonce { grid-column: 2 / -1; font-size: var(--mpp-taille-secondaire, 13px); color: var(--mzr-texte-2); }
 .mzr-config__info:empty { display: none; }
 .mzr-config__annonce { color: var(--mzr-accent); }
+/* MISSION-UX-1 (D-FPA-2) : bouton « Ouvrir l'Atelier 3D » sous la consigne (M14 / M15 impossibles faute de version). */
+.mzr-config__atelier { grid-column: 2 / -1; justify-self: start; margin-top: 4px; }
 .mzr-config__module--bientot, .mzr-config__module--impossible, .mzr-config__module--retire { background: var(--mzr-surface); }
 .mzr-config__module--bientot .mzr-config__libelle, .mzr-config__module--impossible .mzr-config__libelle { color: var(--mzr-texte-2); cursor: default; }
 .mzr-config__badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--mzr-bordure); color: var(--mzr-texte-2); }

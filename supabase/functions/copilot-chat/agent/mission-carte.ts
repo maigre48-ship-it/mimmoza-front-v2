@@ -44,6 +44,9 @@ import { MAX_PARCELLES_UNITE, MENTION_UF, lireReferencesCadastrales, multiParcel
 import { sortieMissionDeFond, type IssueFond } from '../../_shared/mission-file/fond.ts';
 // BANQUE-DECLENCHEMENT-1 : document demandé dans le message reçu (M17 / M18) → coché au configurateur avec ses prérequis.
 import { documentsDuContexte, selectionDocumentMission } from './document-mission.ts';
+// MISSION-UX-1 (D-MF-2) : « Ajouter ce module » (contexte du tour `mission_carte_commande`, posé par index.ts seulement
+// interrupteurs COPILOT_M07_LIVRABLES_ACHETES et COPILOT_MISSION_CARTE allumés ; absent : calcul d'avant, identique).
+import { commandeDuContexte, selectionCommandeModule } from './commande-module.ts';
 // MISSION-M07-1 (interrupteur COPILOT_MISSION_M07, éteint par défaut ; `reel.m07` absent sinon) : grille 2026-12-c-m07.
 import { CODE_M07, VERSION_GRILLE_M07, grilleM07 } from '../../_shared/billing/grille-m07.ts';
 // FILM-MISSION-1 (interrupteur COPILOT_MISSION_FILM, éteint par défaut ; `reel.film` absent sinon) : grille 2026-12-f.
@@ -277,7 +280,7 @@ function message(blocs: Bloc[], projetId?: string | null): MessageBlocs {
 
 export async function executerOutilMissionCarte(
   input: Record<string, unknown>,
-  ctx: { projet_id?: unknown; mission_carte_action?: unknown; mission_carte_document?: unknown; mission_carte_reprise?: unknown },
+  ctx: { projet_id?: unknown; mission_carte_action?: unknown; mission_carte_document?: unknown; mission_carte_reprise?: unknown; mission_carte_commande?: unknown },
   deps: DependancesMissionCarte = {},
 ): Promise<Sortie> {
   const maintenant = (deps.maintenant ?? Date.now)();
@@ -365,7 +368,7 @@ const SOURCE_REEL = 'mission-carte';
 
 async function executerReel(
   input: Record<string, unknown>,
-  ctx: { projet_id?: unknown; mission_carte_action?: unknown; mission_carte_document?: unknown; mission_carte_reprise?: unknown },
+  ctx: { projet_id?: unknown; mission_carte_action?: unknown; mission_carte_document?: unknown; mission_carte_reprise?: unknown; mission_carte_commande?: unknown },
   reel: ModeReelMissionCarte,
   o: { maintenant: number; horloge: () => number; projetId: string | null; nouvelId: () => string; adresseBrute: string | null },
 ): Promise<Sortie> {
@@ -426,15 +429,22 @@ async function executerReel(
   let impossibles = impossiblesBase;
 
   if (operation === 'proposer' || operation === 'devis') {
-    if (operation === 'proposer' && !o.adresseBrute) {
+    // MISSION-UX-1 : module demandé par le bouton « Ajouter ce module » (null sans lui : tout est calculé comme avant).
+    const commande = operation === 'proposer' ? commandeDuContexte(ctx.mission_carte_commande) : null;
+    const adresseBrute = o.adresseBrute ?? commande?.adresse ?? null;
+    if (operation === 'proposer' && !adresseBrute) {
       return { status: 'error', source: SOURCE_REEL, message: 'Il manque l’adresse du terrain : demande-la (numéro, voie, commune) avant d’afficher le configurateur. Rien n’est débité.' };
     }
     // BANQUE-DECLENCHEMENT-1 : un document demandé dans le message (M17 / M18, posé par index.ts) est coché d'office,
     // avec ses prérequis ; un module non cochable ici n'est pas ajouté et sa raison est dite au modèle.
     const documents = operation === 'proposer' ? documentsDuContexte(ctx.mission_carte_document) : [];
     const doc = documents.length ? selectionDocumentMission(documents, impossibles) : null;
+    // MISSION-UX-1 : module demandé coché avec ses prérequis, dans la grille et avec les impossibles de son devis.
+    const gCommande = commande ? grilleDe([commande.module]) : undefined;
+    const cmd = commande ? selectionCommandeModule(commande, options(gCommande).impossibles, gCommande) : null;
     const selection = operation === 'devis' && Array.isArray(input.modules)
       ? input.modules.filter((x): x is string => typeof x === 'string')
+      : cmd ? cmd.selection
       : doc ? doc.selection
       : selectionDuPack(typeof input.pack === 'string' && packMission(input.pack) ? input.pack : PACK_PAR_DEFAUT);
     const solde = await reel.lireSolde();
@@ -442,8 +452,8 @@ async function executerReel(
     impossibles = options(g).impossibles;
     const bloc = avecVuesImages(reel, avecVersionsAtelier(versionsFilm, versionM07, await avecScenariosFilm(reel, blocConfigurateur({
       missionId: o.nouvelId(),
-      titre: o.adresseBrute ? `Votre dossier pour ${o.adresseBrute}` : 'Votre dossier à la carte',
-      adresse: o.adresseBrute, selection, soldeJetons: solde, ...options(g),
+      titre: adresseBrute ? `Votre dossier pour ${adresseBrute}` : 'Votre dossier à la carte',
+      adresse: adresseBrute, selection, soldeJetons: solde, ...options(g),
     }))));
     const devis = devisDeSelection(bloc.selection, { maintenant: o.maintenant, ...options(g) });
     // MULTI-PARCELLES-1 : `reel.recapParcelles` absent (interrupteur éteint) → `recap` null, sortie d'avant à l'identique.
@@ -454,6 +464,7 @@ async function executerReel(
         'Invite l’utilisateur à cocher ses modules puis à cliquer « Valider la mission » ; rien n’est réservé ni débité avant sa confirmation explicite. ' +
         (impossibles.length ? `Modules indisponibles ici : ${impossibles.map((i) => `${i.code} (${i.raison})`).join(', ')}. ` : '') +
         (doc?.refus.length ? `Document demandé non disponible ici : ${doc.refus.join(' ')} ` : '') +
+        (cmd?.refus ? `Module demandé non commandable ici : ${cmd.refus} Dis-le ; rien n’est coché d’office. ` : cmd ? `Module ${commande?.module ?? ''} coché à la demande de l’utilisateur (bouton « Ajouter ce module »), avec ses prérequis. ` : '') +
         noteScenarioFilm(bloc) + noteVersionAtelier(bloc) + noteVuesImages(bloc) + (recap ? ` ${recap.note}` : ''),
       data: {
         kind: 'mission_carte_v1', operation, simulation: false, mission_id: bloc.missionId, solde_jetons: solde,

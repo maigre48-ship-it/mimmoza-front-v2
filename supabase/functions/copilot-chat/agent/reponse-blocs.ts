@@ -354,6 +354,8 @@ export function consigneAction(a: ActionUtilisateur, projet: { nom: string | nul
   if (a.action === 'ouvrir_livrable' && a.objet.id.startsWith(PREFIXE_DOCUMENT_NAVIGATEUR)) return 'ACTION D’UN COMPOSANT : ouverture d’un dossier banque ou d’une brochure. Ces documents sont établis dans le navigateur de l’utilisateur : n’appelle aucun outil ; indique en une phrase les boutons « Dossier banque » et « Brochure » (PDF ou Word) sous la réponse (aucun jeton débité).';
   // BANQUE-DECLENCHEMENT-1 : réponse saisie sur la carte d'une mission en attente ; la consigne vient de mission-carte-saisie.ts.
   if (a.action === 'repondre_mission') return 'ACTION D’UN COMPOSANT : réponse de l’utilisateur à une mission à la carte en attente (saisie sur la carte). Si l’outil mission_carte est disponible, appelle-le avec operation « valider » ; le serveur lit la réponse. N’invente aucune valeur.';
+  // MISSION-UX-1 (D-MF-2) : « Ajouter ce module » ; la consigne détaillée vient de agent/commande-module.ts (interrupteurs).
+  if (a.action === 'commander_module') return 'ACTION D’UN COMPOSANT : ajout d’un module à une mission à la carte (bouton « Ajouter ce module »). Si l’outil mission_carte est disponible, appelle-le avec operation « proposer » ; le serveur coche le module. Sinon, dis en une phrase que l’ajout n’est pas ouvert ici (rien n’est débité). N’annonce aucun prix de tête.';
   if (a.action === 'valider_mission') return 'ACTION D’UN COMPOSANT : validation explicite du configurateur de mission. Si l’outil mission_carte est disponible, appelle-le avec operation « valider » ; sinon, dis en une phrase que la mission à la carte n’est pas encore ouverte (rien n’est débité).';
   const quoi = LIBELLES_ACTION[a.action];
   return [
