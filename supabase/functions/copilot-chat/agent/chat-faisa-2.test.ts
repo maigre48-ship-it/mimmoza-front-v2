@@ -426,3 +426,13 @@ Deno.test('CF2-11 — « 4 021 €/m² » du moteur de bilan n’est plus signal
   na.ok(!avec.sansSource.some((x) => x.startsWith('4 021')));
   na.ok(avec.sansSource.some((x) => x.startsWith('2 000–2 500')));
 });
+
+Deno.test('CF2-12 — devis : « 0,70 € à 12,60 € HT » (7 à 126 jetons × 0,10 €) n’est plus signalé ; un autre montant l’est', () => {
+  const devis = { id: 'd', name: 'proposer_mission', status: 'success', output: { status: 'ok', data: { devis: { jetons_min: 7, jetons_max: 126 } } } };
+  const texteModele = 'Cette mission coûtera entre 0,70 € à 12,60 € HT. Un architecte facturerait 3 000 €.';
+  const base = { texteModele, sortiesOutils: [], messages: [{ role: 'user', content: 'conception' }], libelle: true };
+  na.ok(gardeChiffres(base).sansSource.some((x) => x.includes('0,70 € à 12,60 € HT')), 'constat de production');
+  const g = gardeChiffres({ ...base, sourcesCalcul: sortiesDeCalcul([devis]) });
+  na.ok(!g.sansSource.some((x) => x.includes('0,70 € à 12,60 € HT')));
+  na.ok(g.sansSource.some((x) => x.startsWith('3 000')));
+});

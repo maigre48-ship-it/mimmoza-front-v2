@@ -26,6 +26,7 @@
 import { chiffresDeLaSynthese, mesureDe, nombresDeclares, syntheseDuTour, type SortieDuTour } from './variantes-sources.ts';
 import { HAUTEUR_ETAGE_M, OUTIL_CALCULER_CAPACITE } from './capacite.ts';
 import { LANGUE_BLOC_CHOIX } from './choix.ts';
+import { eurDepuisJetons } from '../../_shared/billing/catalogue.ts';
 import type { ResultatOutil } from './types.ts';
 
 export const INTERRUPTEUR_CHAT_FAISA_2 = 'COPILOT_CHAT_FAISA_2';
@@ -204,9 +205,34 @@ export function texteAfficheParLeChat(texte: string, appels: ReadonlyArray<{ nam
 
 /** Outils de CALCUL (moteurs déterministes du serveur) : leurs résultats sont des sources pour la garde des chiffres. */
 export const RE_OUTIL_DE_CALCUL = /^(?:calculer_|comparer_|simuler_)|^get_couts_(?:construction|renovation)$/;
-/** Sorties des outils de calcul aboutis du tour (pour `gardeChiffres({ sourcesCalcul })`). Pure. */
+/** Outils qui rendent un DEVIS (jetons calculés par le système, convertis par la grille : 1 jeton = 0,10 € HT). */
+export const OUTILS_DEVIS: ReadonlySet<string> = new Set(['proposer_mission', 'proposer_mission_carte', 'mission_carte', 'proposer_film']);
+
+/** Montants en euros HT des jetons d'un devis (toute clé contenant « jeton »), par la grille (eurDepuisJetons). Pure. */
+export function eurosDesJetons(sortie: unknown): number[] {
+  const out: number[] = [];
+  const voir = (v: unknown, cle: string, prof: number): void => {
+    if (prof > 8 || out.length > 200) return;
+    if (typeof v === 'number' && Number.isFinite(v) && /jeton/i.test(cle)) { out.push(eurDepuisJetons(v)); return; }
+    if (Array.isArray(v)) { for (const x of v) voir(x, cle, prof + 1); return; }
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v as Json)) voir(x, k, prof + 1);
+  };
+  voir(sortie, '', 0);
+  return out;
+}
+
+/**
+ * Sorties des outils de calcul aboutis du tour (pour `gardeChiffres({ sourcesCalcul })`) ; pour un devis, s'y ajoutent
+ * ses jetons convertis en euros HT par la grille tarifaire (« 0,70 € à 12,60 € HT » pour 7 à 126 jetons). Pure.
+ */
 export function sortiesDeCalcul(appels: ReadonlyArray<{ name: string; status?: string; output?: unknown }>): unknown[] {
-  return appels.filter((a) => RE_OUTIL_DE_CALCUL.test(a.name) && a.status === 'success').map((a) => a.output);
+  const out: unknown[] = [];
+  for (const a of appels) {
+    if (a.status !== 'success') continue;
+    if (RE_OUTIL_DE_CALCUL.test(a.name)) out.push(a.output);
+    if (OUTILS_DEVIS.has(a.name)) { out.push(a.output); const e = eurosDesJetons(a.output); if (e.length) out.push({ euros_ht_des_jetons: e }); }
+  }
+  return out;
 }
 
 /* ───────────────────────── 3. Zonage ABC : jamais la zone du modèle ───────────────────────── */
