@@ -332,14 +332,29 @@ function chercherPose(plots: readonly PlotPlan[], contour: readonly Pt[], recul:
     for (const th of angles) {
       const tournes = centres.map((r) => r.map((p) => rot(p, th)));
       for (let tx = x0; tx <= x1; tx += 1) {
+        // LIVRABLES-UX-1 (perf, résultat identique) : la distance signée au contour est 1-lipschitzienne. Un coin à la
+        // distance d < recul l'est encore à moins de d + k après k pas de 1 m : ces positions échoueraient au même test,
+        // elles sont sautées sans calcul (≈ 60 s → < 1 s sur l'unité foncière d'Ascain AI0001 + AI0002 du 15/12).
+        let sauterJusqua = -Infinity;
         for (let ty = y0; ty <= y1; ty += 1) {
+          if (ty < sauterJusqua) continue;
           // Coins d'abord (rapide), pourtour ensuite.
           let coins = Infinity;
           for (const r of tournes) {
             for (const c of r) coins = Math.min(coins, distanceSignee([c[0] + tx, c[1] + ty], contour));
             if (coins < recul - 1e-6) break;
           }
-          if (coins < recul - 1e-6 || (meilleur && coins <= meilleur.marge + 1e-6)) continue;
+          if (coins < recul - 1e-6) {
+            const pas = Math.ceil(recul - 1e-6 - coins - 1e-7) - 1; // k tel que coins + k + 1e-7 < recul - 1e-6
+            if (pas >= 1) sauterJusqua = ty + pas + 0.5;
+            continue;
+          }
+          if (meilleur && coins <= meilleur.marge + 1e-6) {
+            // Même raisonnement : la meilleure marge ne fait que croître, ces positions resteraient sous elle.
+            const pas = Math.ceil(meilleur.marge + 1e-6 - coins - 1e-7);
+            if (pas >= 1) sauterJusqua = ty + pas - 0.5;
+            continue;
+          }
           let mg = Infinity;
           for (const r of tournes) mg = Math.min(mg, marge(r.map(([x, y]) => [x + tx, y + ty] as Pt), contour));
           if (mg < recul - 1e-6) continue;
