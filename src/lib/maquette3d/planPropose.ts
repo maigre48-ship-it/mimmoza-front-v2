@@ -31,6 +31,20 @@ import { distanceSignee } from "./placementParcelle";
 export const MENTION_PROPOSITION = "Proposition indicative Mimmoza — ni plan d'architecte ni étude de capacité : à faire vérifier par un professionnel.";
 export const ORIGINE_PROPOSITION = "proposition-mimmoza";
 
+/**
+ * MENAGE-2 — maquette relue (appareil ou compte) : est-ce une proposition Mimmoza ? Oui si elle porte la mention, si le
+ * fichier mémorisé est celui d'une proposition, ou si son titre le dit (« Proposition Mimmoza — Ascain… » : maquettes
+ * gardées avant le 15/12/2026, dont la mention avait été perdue). La mention est alors remise. Pure.
+ */
+export function relirePropositionMimmoza<M extends { readonly titre: string; readonly avertissementsSource?: readonly string[] }>(
+  m: M, o: { readonly fichierProposition?: boolean } = {},
+): { readonly maquette: M; readonly proposition: boolean } {
+  const avecMention = (m.avertissementsSource ?? []).includes(MENTION_PROPOSITION);
+  const proposition = avecMention || o.fichierProposition === true || /^Proposition (?:indicative )?Mimmoza\b/i.test(m.titre);
+  if (!proposition || avecMention) return { maquette: m, proposition };
+  return { maquette: { ...m, avertissementsSource: [MENTION_PROPOSITION, ...(m.avertissementsSource ?? [])] }, proposition };
+}
+
 export type Typo = "T1" | "T2" | "T3" | "T4" | "T5";
 export const TYPOS: readonly Typo[] = ["T1", "T2", "T3", "T4", "T5"];
 /** Surfaces habitables visées par typologie (m²), repères usuels du logement collectif neuf. */

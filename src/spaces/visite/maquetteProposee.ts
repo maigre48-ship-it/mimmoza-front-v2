@@ -4,7 +4,10 @@
 //   · proposition Mimmoza : plan proposé (planPropose.ts) → maquette meublée (amenagementAuto) → mémorisée sur
 //     l'appareil (planLocal, comme un plan lu) → adresse /maquette-3d/<id> ;
 //   · plan fourni (PDF vectoriel, DXF) : déposé en attente pour la page /maquette-3d, qui le lit sur l'appareil.
-// Rien n'est envoyé ni écrit en base ici ; aucun jeton.
+// Rien n'est envoyé ni écrit en base ici ; aucun jeton. MENAGE-2 (15/12/2026) : à l'ouverture de /maquette-3d/<id>, la
+// page (VisiteMaquette3D → useSauvegardeMaquette, clé « plan:<id> », garderMaquette) garde ENSUITE la maquette entière,
+// ses meubles, finitions et extérieur dans le compte (table public.maquettes_3d) si l'utilisateur est connecté : c'est
+// ce que dit « enregistré dans votre compte ». Elle se rouvre sur un autre appareil par son lien /maquette-3d/<id>.
 // =============================================================================
 
 import { amenagerAutomatiquement } from "../../lib/maquette3d/amenagementAuto";

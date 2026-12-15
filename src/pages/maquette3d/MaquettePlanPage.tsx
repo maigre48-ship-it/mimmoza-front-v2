@@ -19,6 +19,7 @@ import {
 } from "../../lib/maquette3d/planLocal";
 import { VueMaquette3D } from "../../spaces/visite/VisiteMaquette3D";
 import { FICHIER_PROPOSITION } from "../../lib/maquette3d/convergence";
+import { relirePropositionMimmoza } from "../../lib/maquette3d/planPropose";
 import { chargerMaquetteServeur } from "../../spaces/visite/useSauvegardeMaquette";
 import "../../spaces/visite/visiteMaquette3D.css";
 
@@ -95,11 +96,17 @@ export default function MaquettePlanPage() {
     if (idPlanValide(planId)) {
       const p = relirePlan(planId);
       const m = p ? revalider(p.maquette) : null;
-      if (p && m) { setEtat({ type: "pret", id: planId, maquette: m, constats: p.constats, ...(p.fichier === FICHIER_PROPOSITION ? { proposition: true } : {}) }); return; }
+      if (p && m) {
+        // MENAGE-2 : la mention « Proposition indicative Mimmoza » est remise (elle était perdue à la relecture).
+        const rp = relirePropositionMimmoza(m, { fichierProposition: p.fichier === FICHIER_PROPOSITION });
+        setEtat({ type: "pret", id: planId, maquette: rp.maquette, constats: p.constats, ...(rp.proposition ? { proposition: true } : {}) });
+        return;
+      }
       // Pas sur cet appareil : maquette gardée dans le compte (sauvegarde serveur), sinon choisir de nouveau le plan.
       setEtat({ type: "lecture", fichier: "", part: 0.05, texte: "Recherche de la maquette dans votre compte…" });
       void chargerMaquetteServeur(`plan:${planId}`).then((ms) => {
-        if (ms) setEtat({ type: "pret", id: planId, maquette: ms, constats: [] });
+        // MENAGE-2 : proposition Mimmoza rouverte depuis le compte → présentée comme telle (surtitre et mention), pas « Votre plan ».
+        if (ms) { const rp = relirePropositionMimmoza(ms); setEtat({ type: "pret", id: planId, maquette: rp.maquette, constats: [], ...(rp.proposition ? { proposition: true } : {}) }); }
         else setEtat({ type: "choix", message: "Cette maquette n'est pas (ou plus) sur cet appareil : choisissez de nouveau le plan." });
       });
       return;
