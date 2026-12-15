@@ -12,6 +12,7 @@
 // =============================================================================
 
 import type { EntreePlanPropose, PointMesure, ProgrammePlanPropose, ReglesPlanPropose, Typo } from "./planPropose";
+import type { BonRenduSite } from "../studio/bonsRenduMission";
 
 /** Interrupteur unique du reroutage côté site. false = rien ne change. */
 export const CONVERGENCE_3D_SITE_ACTIF = true;
@@ -27,6 +28,11 @@ export interface DemandeOuvertureMaquette {
    * absente : 3D préparée courante de la conversation, comme avant.
    */
   readonly proposition?: PropositionMission;
+  /**
+   * MISSION-IMAGES-1 : bons signés des rendus commandés dans la mission (M14 / M15), gardés pour la maquette ouverte et
+   * présentés par « Images & film pro ». Absents : comportement d'avant.
+   */
+  readonly bons?: readonly BonRenduSite[];
   /** Réponse affichée sous le parcours (null : ouvert). */
   repondre: (message: string | null) => void;
   prise?: boolean;

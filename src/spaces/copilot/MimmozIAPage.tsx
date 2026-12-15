@@ -666,7 +666,7 @@ export default function MimmozIAPage() {
         void (async () => {
           // LIVRABLES-UX-1 : même chemin, extrait (testé de bout en bout) ; le calcul du plan suit le chargement du module.
           const { ouvrirPropositionMission } = await import('@/spaces/visite/maquetteProposee');
-          return ouvrirPropositionMission(proposition, d.panneau, naviguerMaquette);
+          return ouvrirPropositionMission(proposition, d.panneau, naviguerMaquette, d.bons ?? []);
         })().then((m) => d.repondre(m), (err: unknown) => d.repondre(err instanceof Error ? err.message : 'Ouverture de la maquette impossible.'));
         return;
       }

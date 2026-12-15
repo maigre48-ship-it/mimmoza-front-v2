@@ -32,6 +32,7 @@ import {
 import { libelleVue, type VueCatalogue } from "../../lib/studio/catalogueVues";
 import type { ClientCommandeImage, DevisAffiche, EtatCommande, EtatVenteImages } from "../../lib/studio/commandeImageLogique";
 import { phraseSuiviTravail, type EtatTravailLu, type SuivreTravail } from "../../lib/studio/suiviTravailRendu";
+import { lireBonsMaquette, oublierBons, phraseBon, type BonRenduSite, type ModuleBonSite } from "../../lib/studio/bonsRenduMission";
 import "./panneauImagesFilmPro.css";
 
 const ChoixParcelle = lazy(() => import("./ChoixParcelle"));
@@ -43,7 +44,7 @@ const DELAI_SUIVI_MS = 10_000;
 export interface ServicesImagesFilmPro {
   utilisateur(): Promise<string | null>;
   deposer(chemin: string, contenu: Blob, type: string, surProgres?: (envoye: number, total: number) => void): Promise<void>;
-  client: Pick<ClientCommandeImage, "devis" | "confirmer" | "suivre" | "vente">;
+  client: Pick<ClientCommandeImage, "devis" | "confirmer" | "suivre" | "vente"> & Partial<Pick<ClientCommandeImage, "devisBon">>;
   lireSolde(): Promise<number | null>;
   lancerFilm(p: { fiche: Record<string, unknown>; options: Record<string, unknown>; maquetteId: string }): Promise<{ ok: true; id: string } | { ok: false; message: string }>;
   suivreTravail: SuivreTravail;
@@ -62,6 +63,8 @@ export interface ProprietesPanneauImagesFilmPro {
   readonly delaiSuiviMs?: number;
   /** Choix de la parcelle (adresse ou carte cadastrale) : même effet que dans Extérieur › Jardin. */
   readonly onChoisirParcelle?: (geo: unknown, libelle: string) => void;
+  /** MISSION-IMAGES-1 : bons de la mission (tests) ; absent : lus sur l'appareil pour cette maquette (interrupteur du site). */
+  readonly bons?: readonly BonRenduSite[];
 }
 
 type Phase = "choix" | "preparation" | "devis" | "suivi";
@@ -69,15 +72,19 @@ type Phase = "choix" | "preparation" | "devis" | "suivi";
 interface Prepare {
   readonly fiche: MaquetteArchitecte;
   readonly devis: DevisAffiche | null;
+  /** MISSION-IMAGES-1 : devis du film commandé (bon de mission M15) ; null : film d'avant (sans débit) ou pas de film. */
+  readonly devisFilm: DevisAffiche | null;
+  /** MISSION-IMAGES-1 : commande des rendus de la mission (bons). */
+  readonly mission: boolean;
   readonly solde: number | null;
   readonly taille: number;
   readonly resume: string;
 }
 
-interface Memo { commandeId?: string; filmId?: string }
+interface Memo { commandeId?: string; filmId?: string; filmCommandeId?: string }
 const cleMemo = (id: string) => `mzia-images-film-pro:${id}`;
 const lireMemo = (id: string): Memo | null => {
-  try { const v = JSON.parse(localStorage.getItem(cleMemo(id)) ?? "null") as Memo | null; return v && (v.commandeId || v.filmId) ? v : null; } catch { return null; }
+  try { const v = JSON.parse(localStorage.getItem(cleMemo(id)) ?? "null") as Memo | null; return v && (v.commandeId || v.filmId || v.filmCommandeId) ? v : null; } catch { return null; }
 };
 const ecrireMemo = (id: string, m: Memo | null): void => {
   try { if (m) localStorage.setItem(cleMemo(id), JSON.stringify(m)); else localStorage.removeItem(cleMemo(id)); } catch { /* navigation privée */ }
@@ -102,6 +109,9 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
   const [travailImages, setTravailImages] = useState<EtatTravailLu | null>(null);
   const [travailFilm, setTravailFilm] = useState<EtatTravailLu | null>(null);
   const [telechargement, setTelechargement] = useState<{ glb: string; json: string; resume: string } | null>(null);
+  // MISSION-IMAGES-1 : bons des rendus commandés dans la mission (M14 / M15) et commande du film qui en est issue.
+  const [bons, setBons] = useState<readonly BonRenduSite[]>(() => p.bons ?? lireBonsMaquette(visiteId));
+  const [commandeFilm, setCommandeFilm] = useState<EtatCommande | null>(null);
   const monte = useRef(true);
   useEffect(() => () => { monte.current = false; }, []);
 
@@ -122,6 +132,7 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
       setPhase("suivi");
       if (memo.filmId) setFilmId(memo.filmId);
       if (memo.commandeId) void services.client.suivre(memo.commandeId).then((r) => { if (monte.current && r.ok) setCommande(r.valeur); });
+      if (memo.filmCommandeId) void services.client.suivre(memo.filmCommandeId).then((r) => { if (monte.current && r.ok) setCommandeFilm(r.valeur); });
     }
   }, [services, visiteId]);
 
@@ -169,23 +180,7 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
     if (!uid) { setErreur("Connectez-vous à Mimmoza pour commander des images ou un film ; le téléchargement de la maquette reste possible."); return; }
     setPhase("preparation");
     try {
-      const date = new Date();
-      const r = await exporter(date);
-      if (r.glb.byteLength > TAILLE_MAX_GLB) throw new Error(`maquette trop lourde (${mo(r.glb.byteLength)}, 100 Mo au plus)`);
-      const chemins = cheminsMaquette(uid, maquetteId, date, r.empreinte);
-      setEtape("Envoi de la maquette…");
-      await services.deposer(chemins.glb, new Blob([r.glb], { type: "model/gltf-binary" }), "model/gltf-binary", (envoye, total) => {
-        if (monte.current && total > 0) setEtape(`Envoi de la maquette… ${Math.round((envoye / total) * 100)} %`);
-      });
-      await services.deposer(chemins.json, new Blob([JSON.stringify(r.json)], { type: "application/json" }), "application/json");
-      // Site du rendu : parcelle choisie dans la maquette (cadastre IGN ou Foncier), sinon sélection Promoteur › Foncier.
-      const pj = p.exterieur.parcelle;
-      const selection = pj && (pj.idu || pj.adresse)
-        ? { focusParcelId: pj.idu ?? null, communeInsee: pj.insee ?? null, adresse: pj.adresse ?? null }
-        : services.selectionParcelle();
-      // Placement complet (contour placé, dx, dy, rot_deg, centre WGS84) : le rendu pose la maison sur la parcelle réelle.
-      const site = siteDepuis({ parcelleJardin: pj, selection, placement: placementPourRendu(pj) });
-      const fiche = construireMaquetteArchitecte({ chemin: chemins.glb, json: chemins.json, empreinte: r.empreinte, maquetteId, titre: maquette.titre, site });
+      const { fiche, taille, resume } = await deposerMaquette(services, uid);
       let devis: DevisAffiche | null = null;
       if (vues.length && !imagesFermees) {
         setEtape("Calcul du devis…");
@@ -195,17 +190,69 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
       }
       const solde = devis ? await services.lireSolde().catch(() => null) : null;
       if (!monte.current) return;
-      setPrepare({ fiche, devis, solde, taille: r.glb.byteLength, resume: r.resume });
+      setPrepare({ fiche, devis, devisFilm: null, mission: false, solde, taille, resume });
       setPhase("devis");
     } catch (e) {
-      if (!monte.current) return;
-      const texte = e instanceof Error ? e.message : String(e);
-      // Bucket « maquettes » absent (migration 20261211120000 non appliquée) : on le dit clairement.
-      setErreur(/bucket not found|bucket.*(introuvable|absent)|not found.*bucket/i.test(texte)
-        ? "Le stockage des maquettes n'est pas encore activé sur le serveur Mimmoza : les images et le film ne peuvent pas encore être commandés depuis la maquette. « Télécharger la maquette » reste possible."
-        : texte);
-      setPhase("choix");
+      echecPreparation(e);
     }
+  };
+
+  // MISSION-IMAGES-1 — rendus commandés dans la mission : même export / dépôt, puis devis de CHAQUE bon (prix ≤ mission).
+  const preparerMission = async (): Promise<void> => {
+    if (!services?.client.devisBon || !bons.length) return;
+    setErreur(null);
+    setAccord(false);
+    const uid = await services.utilisateur();
+    if (!uid) { setErreur("Connectez-vous à Mimmoza (le compte de la mission) pour lancer les rendus de la mission."); return; }
+    setPhase("preparation");
+    try {
+      const { fiche, taille, resume } = await deposerMaquette(services, uid);
+      setEtape("Devis de la mission…");
+      let devis: DevisAffiche | null = null;
+      let devisFilm: DevisAffiche | null = null;
+      for (const b of bons) {
+        const d = await services.client.devisBon({ bon: b.bon, maquetteArchitecte: fiche, ambiance: choix.ambiance, interieurs: choix.interieur });
+        if (!d.ok) throw new Error(`${b.libelle} : ${d.message}`);
+        if (b.module === "M15") devisFilm = d.valeur; else devis = d.valeur;
+      }
+      const solde = await services.lireSolde().catch(() => null);
+      if (!monte.current) return;
+      setPrepare({ fiche, devis, devisFilm, mission: true, solde, taille, resume });
+      setPhase("devis");
+    } catch (e) {
+      echecPreparation(e);
+    }
+  };
+
+  const echecPreparation = (e: unknown): void => {
+    if (!monte.current) return;
+    const texte = e instanceof Error ? e.message : String(e);
+    // Bucket « maquettes » absent (migration 20261211120000 non appliquée) : on le dit clairement.
+    setErreur(/bucket not found|bucket.*(introuvable|absent)|not found.*bucket/i.test(texte)
+      ? "Le stockage des maquettes n'est pas encore activé sur le serveur Mimmoza : les images et le film ne peuvent pas encore être commandés depuis la maquette. « Télécharger la maquette » reste possible."
+      : texte);
+    setPhase("choix");
+  };
+
+  const deposerMaquette = async (sv: ServicesImagesFilmPro, uid: string): Promise<{ fiche: MaquetteArchitecte; taille: number; resume: string }> => {
+      const date = new Date();
+      const r = await exporter(date);
+      if (r.glb.byteLength > TAILLE_MAX_GLB) throw new Error(`maquette trop lourde (${mo(r.glb.byteLength)}, 100 Mo au plus)`);
+      const chemins = cheminsMaquette(uid, maquetteId, date, r.empreinte);
+      setEtape("Envoi de la maquette…");
+      await sv.deposer(chemins.glb, new Blob([r.glb], { type: "model/gltf-binary" }), "model/gltf-binary", (envoye, total) => {
+        if (monte.current && total > 0) setEtape(`Envoi de la maquette… ${Math.round((envoye / total) * 100)} %`);
+      });
+      await sv.deposer(chemins.json, new Blob([JSON.stringify(r.json)], { type: "application/json" }), "application/json");
+      // Site du rendu : parcelle choisie dans la maquette (cadastre IGN ou Foncier), sinon sélection Promoteur › Foncier.
+      const pj = p.exterieur.parcelle;
+      const selection = pj && (pj.idu || pj.adresse)
+        ? { focusParcelId: pj.idu ?? null, communeInsee: pj.insee ?? null, adresse: pj.adresse ?? null }
+        : sv.selectionParcelle();
+      // Placement complet (contour placé, dx, dy, rot_deg, centre WGS84) : le rendu pose la maison sur la parcelle réelle.
+      const site = siteDepuis({ parcelleJardin: pj, selection, placement: placementPourRendu(pj) });
+      const fiche = construireMaquetteArchitecte({ chemin: chemins.glb, json: chemins.json, empreinte: r.empreinte, maquetteId, titre: maquette.titre, site });
+      return { fiche, taille: r.glb.byteLength, resume: r.resume };
   };
 
   // ── 3. confirmer ──
@@ -216,16 +263,26 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
     setEtape("Commande en cours…");
     const memo: Memo = {};
     const erreurs: string[] = [];
+    const convertis: ModuleBonSite[] = [];
     if (prepare.devis) {
       const r = await services.client.confirmer(prepare.devis.jetonDevis);
-      if (r.ok) { memo.commandeId = r.valeur.commandeId; setCommande(r.valeur); } else erreurs.push(`Images : ${r.message}`);
+      if (r.ok) { memo.commandeId = r.valeur.commandeId; setCommande(r.valeur); if (prepare.mission) convertis.push("M14"); } else erreurs.push(`Images : ${r.message}`);
     }
-    if (choix.film) {
+    // MISSION-IMAGES-1 : film de la mission = commande payée à la livraison (jamais le film gratuit d'avant en plus).
+    if (prepare.devisFilm) {
+      const r = await services.client.confirmer(prepare.devisFilm.jetonDevis);
+      if (r.ok) {
+        memo.filmCommandeId = r.valeur.commandeId; setCommandeFilm(r.valeur);
+        if (r.valeur.travailId) { memo.filmId = r.valeur.travailId; setFilmId(r.valeur.travailId); }
+        if (prepare.mission) convertis.push("M15");
+      } else erreurs.push(`Film : ${r.message}`);
+    } else if (choix.film && !prepare.mission) {
       const f = await services.lancerFilm({ fiche: { maquette_architecte: prepare.fiche, titre: maquette.titre }, options: optionsFilmPro(choix), maquetteId });
       if (f.ok) { memo.filmId = f.id; setFilmId(f.id); } else erreurs.push(`Film : ${f.message}`);
     }
+    if (convertis.length) { oublierBons(visiteId, convertis); setBons((b) => b.filter((x) => !convertis.includes(x.module))); }
     if (!monte.current) return;
-    if (memo.commandeId || memo.filmId) { ecrireMemo(visiteId, memo); setPhase("suivi"); } else setPhase("devis");
+    if (memo.commandeId || memo.filmId || memo.filmCommandeId) { ecrireMemo(visiteId, memo); setPhase("suivi"); } else setPhase("devis");
     if (erreurs.length) setErreur(erreurs.join(" "));
   };
 
@@ -247,8 +304,18 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
     return () => clearTimeout(minuterie);
   }, [services, commande, p.delaiSuiviMs]);
 
+  // MISSION-IMAGES-1 : la commande du film est relue toutes les 10 s jusqu'à son règlement (débit au film final, sinon rendu).
+  useEffect(() => {
+    if (!services || !commandeFilm || commandeFilm.final) return;
+    const minuterie = setTimeout(() => {
+      void services.client.suivre(commandeFilm.commandeId).then((r) => { if (monte.current) { if (r.ok) setCommandeFilm(r.valeur); else setCommandeFilm({ ...commandeFilm }); } });
+    }, p.delaiSuiviMs ?? DELAI_SUIVI_MS);
+    return () => clearTimeout(minuterie);
+  }, [services, commandeFilm, p.delaiSuiviMs]);
+
   const nouvelle = (): void => {
     ecrireMemo(visiteId, null);
+    setCommandeFilm(null);
     setCommande(null); setFilmId(null); setTravailFilm(null); setTravailImages(null); setPrepare(null); setAccord(false); setPhase("choix");
   };
 
@@ -256,6 +323,7 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
     setChoix((c) => ({ ...c, [cle]: c[cle].includes(v) ? c[cle].filter((x) => x !== v) : [...c[cle], v] }));
   };
 
+  const totalReserve = (prepare?.devis?.jetons ?? 0) + (prepare?.devisFilm?.jetons ?? 0);
   const suiviImages = travailImages ? phraseSuiviTravail(travailImages, "Le rendu des images") : null;
   const suiviFilm = travailFilm ? phraseSuiviTravail(travailFilm, "Le film") : filmId ? { texte: "Le film attend une machine de rendu.", pourcentage: null, final: false, ton: "attente" as const } : null;
 
@@ -286,6 +354,12 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
       )}
 
       <div className="m3d-pro-corps">
+        {phase === "choix" && bons.length > 0 && <section className="m3d-pro-groupe m3d-pro-mission" aria-label="Commandé dans votre mission">
+          <strong>Commandé dans votre mission</strong>
+          {bons.map((b) => <p key={b.module}>{phraseBon(b, (v) => libelleVuesPro(v as VueCatalogue[]))}</p>)}
+          <small>Prix figé par la mission (jamais plus) ; rien n’a été débité dans la mission : les jetons sont réservés au lancement et débités seulement à la livraison. Rien de livré sous 7 jours : tout vous est rendu.</small>
+          <button type="button" className="m3d-outil m3d-outil-fort" disabled={!services?.client.devisBon} onClick={() => void preparerMission()}>Lancer les rendus de la mission</button>
+        </section>}
         {phase === "choix" && <>
           <fieldset className="m3d-pro-groupe">
             <legend>Livrables</legend>
@@ -325,19 +399,26 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
         {phase === "devis" && prepare && <div className="m3d-pro-devis" role="group" aria-label="Devis">
           <p className="m3d-aide">Maquette déposée ({prepare.resume}).</p>
           {prepare.devis && <>
+            {prepare.devisFilm && <strong>Images</strong>}
             <p className="m3d-pro-prix"><b>{prepare.devis.jetons} jetons</b> ({String(prepare.devis.prixHtEur).replace(".", ",")} € HT)</p>
             <p>{prepare.devis.vues.length} image{prepare.devis.vues.length > 1 ? "s" : ""} 4K — {libelleVuesPro(prepare.devis.vues as VueCatalogue[])} — ambiance {LIBELLES_AMBIANCE_PRO[prepare.devis.ambiance].toLowerCase()}.</p>
-            {prepare.solde !== null && <p className={prepare.solde < prepare.devis.jetons ? "m3d-pro-alerte" : ""}>Votre solde : {prepare.solde} jetons.</p>}
+            {prepare.solde !== null && !prepare.devisFilm && <p className={prepare.solde < prepare.devis.jetons ? "m3d-pro-alerte" : ""}>Votre solde : {prepare.solde} jetons.</p>}
             <small>Seules les vues livrées sont débitées ; aucune image livrée : tout vous est rendu. Chaque image est légendée « Rendu du projet — non contractuel ».</small>
             {prepare.devis.note && <small>{prepare.devis.note}</small>}
           </>}
-          {choix.film && <p>Film 60 s : lancé avec la commande, aucun jeton débité aujourd’hui.</p>}
+          {prepare.devisFilm && <>
+            <p className="m3d-pro-prix"><b>{prepare.devisFilm.jetons} jetons</b> ({String(prepare.devisFilm.prixHtEur).replace(".", ",")} € HT)</p>
+            <p>Film 60 s de la maquette — débité seulement à la livraison du film final ; rien de livré sous 7 jours : tout vous est rendu.</p>
+          </>}
+          {prepare.mission && <small>Commandé dans votre mission : prix figé par le devis de la mission (jamais plus).</small>}
+          {!prepare.devisFilm && !prepare.mission && choix.film && <p>Film 60 s : lancé avec la commande, aucun jeton débité aujourd’hui.</p>}
           {!prepare.fiche.site && <small>Aucune parcelle ni adresse connue : la maison sera posée sur un terrain neutre.</small>}
           <label className="m3d-pro-case">
             <input type="checkbox" checked={accord} onChange={(e) => setAccord(e.target.checked)} />
-            {prepare.devis ? ` J’accepte que ${prepare.devis.jetons} jetons soient réservés.` : " Je lance le film."}
+            {totalReserve > 0 ? ` J’accepte que ${totalReserve} jetons soient réservés.` : " Je lance le film."}
           </label>
-          <button type="button" className="m3d-outil m3d-outil-fort" disabled={!accord || (!!prepare.devis && prepare.solde !== null && prepare.solde < prepare.devis.jetons)} onClick={() => void confirmer()}>
+          {prepare.devisFilm && prepare.solde !== null && <p className={prepare.solde < totalReserve ? "m3d-pro-alerte" : ""}>Votre solde : {prepare.solde} jetons.</p>}
+          <button type="button" className="m3d-outil m3d-outil-fort" disabled={!accord || (totalReserve > 0 && prepare.solde !== null && prepare.solde < totalReserve)} onClick={() => void confirmer()}>
             Confirmer la commande
           </button>
           <button type="button" className="m3d-outil" onClick={() => setPhase("choix")}>Modifier</button>
@@ -361,9 +442,12 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
           </section>}
           {suiviFilm && <section aria-label="Suivi du film" role="status">
             <strong>Film</strong>
-            <p>{suiviFilm.texte}</p>
+            {commandeFilm?.final ? <>
+              <p>{commandeFilm.statut === "livree" ? <><Check aria-hidden="true" /> Film livré.</> : "Aucun film livré : vos jetons vous ont été rendus."}</p>
+              {commandeFilm.film && <p><a href={commandeFilm.film.url} target="_blank" rel="noreferrer" download>Télécharger le film (MP4)</a></p>}
+            </> : <p>{suiviFilm.texte}</p>}
             {suiviFilm.pourcentage != null && !suiviFilm.final && <progress max={100} value={suiviFilm.pourcentage}>{suiviFilm.pourcentage} %</progress>}
-            {suiviFilm.final && suiviFilm.ton === "succes" && <small>Retrouvez le film dans l’Espace 3D de Mimmoza.</small>}
+            {suiviFilm.final && suiviFilm.ton === "succes" && !commandeFilm && <small>Retrouvez le film dans l’Espace 3D de Mimmoza.</small>}
           </section>}
           <small>Vous pouvez fermer ce panneau : la commande continue et sera retrouvée ici.</small>
           <button type="button" className="m3d-outil" onClick={nouvelle}>Nouvelle commande</button>

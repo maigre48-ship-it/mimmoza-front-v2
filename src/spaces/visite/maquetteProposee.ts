@@ -17,6 +17,7 @@ export { FICHIER_PROPOSITION };
 import { deposerPlanEnAttente, memoriserPlan, nouvelIdPlan, planAccepte } from "../../lib/maquette3d/planLocal";
 import { proposerPlan, type EntreePlanPropose } from "../../lib/maquette3d/planPropose";
 import { unirParcelles } from "../../lib/maquette3d/unionParcelles";
+import { memoriserBons, type BonRenduSite } from "../../lib/studio/bonsRenduMission";
 import type { Feature, MultiPolygon, Polygon } from "geojson";
 
 /**
@@ -55,9 +56,11 @@ export function preparerMaquetteProposee(entree: EntreePlanPropose, panneau?: "p
  * SA proposition, meublée, gardée sur l'appareil, puis `naviguer(url)`. Rend null (ouverte) ou la raison. Même chemin que
  * l'écouteur de MimmozIAPage (extrait ici pour être testé de bout en bout).
  */
-export function ouvrirPropositionMission(p: PropositionMission, panneau: "pro" | undefined, naviguer: (url: string) => void): string | null {
+export function ouvrirPropositionMission(p: PropositionMission, panneau: "pro" | undefined, naviguer: (url: string) => void, bons: readonly BonRenduSite[] = []): string | null {
   const m = preparerMaquetteProposee(entreeDepuisPropositionMission(p), panneau);
   if (!m.ok) return m.erreur;
+  // MISSION-IMAGES-1 : bons des rendus de la mission gardés pour CETTE maquette (lus par « Images & film pro »).
+  if (bons.length) memoriserBons(m.id, bons);
   naviguer(m.url);
   return null;
 }

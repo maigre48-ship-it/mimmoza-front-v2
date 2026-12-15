@@ -10,6 +10,8 @@
 // MimmozIAPage quand CONVERGENCE_3D_SITE_ACTIF est allumé. Module PUR (lecture sans confiance de la sortie d'outil).
 // =============================================================================
 import { EVENEMENT_OUVRIR_MAQUETTE_3D, lirePropositionMission, type DemandeOuvertureMaquette, type PropositionMission } from '../../../lib/maquette3d/convergence';
+// MISSION-IMAGES-1 : bons des rendus de la mission (M14 / M15) portés par la carte de M07 (`rendus`).
+import { lireBonsCarte, RENDUS_MISSION_SITE_ACTIF, type BonRenduSite } from '../../../lib/studio/bonsRenduMission';
 
 export const LIBELLE_BOUTON_MAQUETTE_3D = 'Ouvrir la maquette 3D';
 
@@ -19,6 +21,8 @@ export interface CarteMaquette3D {
   readonly panneau?: 'pro';
   readonly preparationId?: string;
   readonly proposition?: PropositionMission;
+  /** MISSION-IMAGES-1 : bons des rendus de la mission (absents : carte d'avant). */
+  readonly bons?: readonly BonRenduSite[];
 }
 
 interface AppelOutil { readonly id: string; readonly name: string; readonly status?: string; readonly output?: unknown }
@@ -36,7 +40,9 @@ export function lireCarteMaquette3D(tc: AppelOutil): CarteMaquette3D | null {
   const panneau = c.panneau === 'pro' ? { panneau: 'pro' as const } : {};
   if (c.module === 'M07') {
     const proposition = lirePropositionMission(c.proposition);
-    return proposition ? { cle: tc.id, libelle, ...panneau, proposition } : null;
+    // MISSION-IMAGES-1 (interrupteur du site éteint, ou aucun bon : carte d'avant, à l'identique).
+    const bons = RENDUS_MISSION_SITE_ACTIF ? lireBonsCarte(c.rendus) : [];
+    return proposition ? { cle: tc.id, libelle, ...panneau, proposition, ...(bons.length ? { bons } : {}) } : null;
   }
   const prep = typeof c.preparation_id === 'string' && RE_UUID.test(c.preparation_id) ? c.preparation_id : null;
   const conc = typeof c.conception_id === 'string' && RE_UUID.test(c.conception_id) ? c.conception_id : null;
@@ -57,6 +63,7 @@ export function cartesMaquette3D(appels: readonly AppelOutil[]): CarteMaquette3D
 export function demanderOuvertureMaquette(carte: CarteMaquette3D, repondre: (message: string | null) => void, cible: Pick<Window, 'dispatchEvent'> = window): boolean {
   const demande: DemandeOuvertureMaquette = {
     repondre, ...(carte.panneau ? { panneau: carte.panneau } : {}), ...(carte.proposition ? { proposition: carte.proposition } : {}),
+    ...(carte.bons?.length ? { bons: carte.bons } : {}),
   };
   cible.dispatchEvent(new CustomEvent(EVENEMENT_OUVRIR_MAQUETTE_3D, { detail: demande }));
   return demande.prise === true;

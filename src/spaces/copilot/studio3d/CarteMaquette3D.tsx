@@ -29,6 +29,9 @@ export function CarteMaquette3D({ carte }: { carte: Carte }) {
       {p && <p style={{ margin: '8px 0 0', color: T.textMuted, fontSize: 12 }}>
         Proposition indicative Mimmoza — {p.parcelles.length > 1 ? `${p.parcelles.length} parcelles` : `parcelle ${p.parcelles[0]}`}{p.programme.nb_logements !== null ? `, ${p.programme.nb_logements} logement(s) au programme` : ''} ; à faire vérifier par un professionnel.
       </p>}
+      {carte.bons?.length ? <p style={{ margin: '6px 0 0', color: T.textMuted, fontSize: 12 }}>
+        {carte.bons.map((b) => b.libelle).join(' et ')} : déjà commandé{carte.bons.length > 1 ? 's' : ''} dans la mission — à lancer dans « Images &amp; film pro » ; débité{carte.bons.length > 1 ? 's' : ''} seulement à la livraison.
+      </p> : null}
       {etat.notice && <p role="status" style={{ margin: '8px 0 0', color: '#9a3412', fontSize: 13 }}>{etat.notice}</p>}
     </div>
   );

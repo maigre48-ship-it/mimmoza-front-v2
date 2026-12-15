@@ -55,6 +55,10 @@ export interface DevisAffiche {
   note: string | null;
   /** INTEGRATION-8 — capacités de l'exécutant de ce devis (absent / null : aucune restriction). */
   capacites?: CapacitesCommande | null;
+  /** MISSION-IMAGES-1 — devis d'un FILM (vues = ['film_60s']). */
+  film?: boolean;
+  /** MISSION-IMAGES-1 — devis issu d'un bon de mission : mission, module, forfait figé au devis de la mission. */
+  mission?: { id: string; module: 'M14' | 'M15'; forfait: number } | null;
 }
 
 export interface ImageLivree { vue: string; libelle: string; url: string; legende: string }
@@ -80,6 +84,8 @@ export interface EtatCommande {
   etapeRendu?: string | null;
   /** MAQUETTE-EXPORT — travail studio_jobs créé pour la commande (PC d'Albé) : son état réel se suit directement. */
   travailId?: string | null;
+  /** MISSION-IMAGES-1 — film commandé livré : lien signé du MP4 (et de l'affiche). Absent : pas un film, ou non livré. */
+  film?: { url: string; affiche: string | null } | null;
 }
 
 export type Resultat<T> = { ok: true; valeur: T } | { ok: false; code: string; message: string };
@@ -112,6 +118,27 @@ export function lireEtat(c: Obj): EtatCommande {
     execution: c['execution'] === 'en_file' || c['execution'] === 'en_cours' ? c['execution'] : null,
     etapeRendu: typeof c['etape_rendu'] === 'string' ? c['etape_rendu'] : null,
     travailId: typeof c['travail_id'] === 'string' && /^[0-9a-f-]{36}$/i.test(c['travail_id']) ? c['travail_id'] : null,
+    // MISSION-IMAGES-1 : clé ajoutée seulement pour un film livré (état d'avant inchangé pour les images).
+    ...(filmLivre(l) ? { film: filmLivre(l) } : {}),
+  };
+}
+
+function filmLivre(l: Obj | null): { url: string; affiche: string | null } | null {
+  const f = l?.['film'];
+  if (!f || typeof f !== 'object') return null;
+  const o = f as Obj;
+  return typeof o['url'] === 'string' && /^https:\/\//.test(o['url']) ? { url: o['url'], affiche: typeof o['affiche'] === 'string' ? o['affiche'] : null } : null;
+}
+
+function devisDepuis(c: Obj): DevisAffiche {
+  const d = c['devis'] as Obj;
+  const m = c['mission'] as Obj | undefined;
+  return {
+    jetonDevis: String(c['jeton_devis']), jetons: Number(d['jetons']), prixHtEur: Number(d['prix_ht_eur']), vues: d['vues'] as string[],
+    ambiance: d['ambiance'] as Ambiance, expireLe: String(d['expire_le']), texte: String(c['texte']), note: (c['note'] as string | null) ?? null,
+    ...(c['capacites'] !== undefined ? { capacites: lireCapacites(c['capacites']) } : {}),
+    ...(d['film'] === true ? { film: true } : {}),
+    ...(m && (m['module'] === 'M14' || m['module'] === 'M15') ? { mission: { id: String(m['id']), module: m['module'], forfait: Number(m['forfait']) } } : {}),
   };
 }
 
@@ -132,6 +159,14 @@ export function clientCommandeImage(invoke: Invoquer) {
         ambiance: d['ambiance'] as Ambiance, expireLe: String(d['expire_le']), texte: String(c['texte']), note: (c['note'] as string | null) ?? null,
         ...(c['capacites'] !== undefined ? { capacites: lireCapacites(c['capacites']) } : {}),
       } };
+    },
+    /**
+     * MISSION-IMAGES-1 — devis d'un BON de mission (M14 : vues du bon ; M15 : film) sur la maquette déposée ; prix ≤ forfait
+     * de la mission ; rien n'est réservé.
+     */
+    async devisBon(p: { bon: string; maquetteArchitecte: unknown; ambiance?: Ambiance; interieurs?: boolean }): Promise<Resultat<DevisAffiche>> {
+      const c = await appeler(invoke, { action: 'devis', bon_mission: p.bon, maquette_architecte: p.maquetteArchitecte, ambiance: p.ambiance, interieurs: p.interieurs === true });
+      return c['ok'] === true ? { ok: true, valeur: devisDepuis(c) } : echec(c);
     },
     /** INTEGRATION-8 — capacités de l'exécutant actif ; échec (réseau, ancienne fonction) : null, rien n'est restreint. */
     async capacites(): Promise<CapacitesCommande | null> {
