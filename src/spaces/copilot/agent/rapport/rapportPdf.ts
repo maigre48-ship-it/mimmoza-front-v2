@@ -5,7 +5,7 @@
 // textePdf() : la police standard des PDF ne sait pas dessiner ≈, −, →…
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { DEFINITIONS_HYPOTHESES, fEur, fEurM2, fM2, fNb, formatHypothese, type ModeleRapport, type TerrainModele, type TonVerdict } from './rapportModele.ts';
+import { DEFINITIONS_HYPOTHESES, libelleTerrain, fEur, fEurM2, fM2, fNb, formatHypothese, type ModeleRapport, type TerrainModele, type TonVerdict } from './rapportModele.ts';
 import { LIBELLE_QUALITE_CONTACT, proprietaireTexte, textePdf as T } from './rapportTexte.ts';
 
 type RGB = [number, number, number];
@@ -127,8 +127,8 @@ export function construirePdfRapport(m: ModeleRapport, options: OptionsPdf = {})
   const meilleur = m.terrains[0];
   const cfs = m.terrains.map((t) => t.charge_fonciere).filter((x): x is number => x != null);
   const cartes: [string, string, string][] = [
-    ['Terrains retenus', String(m.terrains.length), m.terrains.length ? m.terrains.map((t) => t.idu.slice(-6)).join(' · ') : '—'],
-    ['Terrain n°1', meilleur ? meilleur.idu.slice(-6) : '—', meilleur?.verdict ?? ''],
+    ['Terrains retenus', String(m.terrains.length), m.terrains.length ? m.terrains.map((t) => libelleTerrain(t)).join(' · ') : '—'],
+    ['Terrain n°1', meilleur ? libelleTerrain(meilleur) : '—', meilleur?.verdict ?? ''],
     ['Charge foncière (max.)', cfs.length ? fEur(Math.max(...cfs)) : 'non calculée', 'hors taxes'],
   ];
   const lc = (CW - 8) / 3;
@@ -158,7 +158,7 @@ export function construirePdfRapport(m: ModeleRapport, options: OptionsPdf = {})
   if (m.terrains.length) {
     section('Tableau comparatif');
     tableau(['Rang', 'Parcelle', 'Surface', 'Zonage', 'Propriétaire', 'Charge foncière', '€/m² terrain', 'Verdict'],
-      m.terrains.map((t) => [String(t.rang), t.idu.slice(-6), fM2(t.surface_m2), t.zonageCode ?? '—', proprietaireTexte(t), fEur(t.charge_fonciere), fEurM2(t.charge_fonciere_m2), t.verdict ?? '—']),
+      m.terrains.map((t) => [String(t.rang), libelleTerrain(t), fM2(t.surface_m2), t.zonageCode ?? '—', proprietaireTexte(t), fEur(t.charge_fonciere), fEurM2(t.charge_fonciere_m2), t.verdict ?? '—']),
       { largeurs: [11, 17, 18, 22, 42, 25, 20, 23], taille: 7.6, colVerdict: 7, tons: m.terrains.map((t) => t.ton) });
   }
 

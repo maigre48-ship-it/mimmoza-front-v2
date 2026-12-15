@@ -13,7 +13,7 @@
 // =============================================================================
 import ExcelJS from 'exceljs';
 import {
-  DEFINITIONS_HYPOTHESES, LIBELLE_UNITE, hypothesesTerrain, type CleHypothese, type ModeleRapport,
+  DEFINITIONS_HYPOTHESES, LIBELLE_UNITE, hypothesesTerrain, libelleTerrain, prixAcquisitionDuTerrain, type CleHypothese, type ModeleRapport,
   type Nombre, type TerrainModele, type UniteHypothese,
 } from './rapportModele.ts';
 import {
@@ -164,8 +164,8 @@ const validationPct: ExcelJS.DataValidation = {
   showErrorMessage: true, errorTitle: 'Pourcentage', error: 'Saisissez un pourcentage entre 0 % et 100 % (par exemple 8 %).',
 };
 
-export const enteteTerrain = (t: Pick<TerrainModele, 'rang' | 'idu' | 'adresse'>): string =>
-  `#${t.rang} · ${t.idu.length > 8 ? t.idu.slice(-6) : t.idu}${t.adresse ? `\n${t.adresse.split(',')[0]}` : ''}`;
+export const enteteTerrain = (t: Pick<TerrainModele, 'rang' | 'idu' | 'adresse'> & Pick<Partial<TerrainModele>, 'assiette' | 'libelle'>): string =>
+  `#${t.rang} · ${libelleTerrain(t)}${t.adresse ? `\n${t.adresse.split(',')[0]}` : ''}`;
 
 const TERRAIN_VIDE = {
   rang: 1, idu: 'Terrain', adresse: null, surface_m2: null, hypothesesSpecifiques: {}, charge_fonciere: null, sources: [],
@@ -174,7 +174,8 @@ const TERRAIN_VIDE = {
 /** Résultats JS par terrain (mêmes règles que les formules). */
 export function resultatsBilan(m: ModeleRapport): ResultatBilan[] {
   const terrains = m.terrains.length ? m.terrains : [TERRAIN_VIDE];
-  return terrains.map((t) => calculerBilan(entreesDepuisJeu(hypothesesTerrain(m, t), t.surface_m2)));
+  // FAISA-ASSIETTE-1 : prix d'acquisition donné par l'utilisateur → marge réelle (même valeur que la cellule saisie).
+  return terrains.map((t) => calculerBilan(entreesDepuisJeu(hypothesesTerrain(m, t), t.surface_m2, prixAcquisitionDuTerrain(m, t))));
 }
 
 // ── Onglets ──────────────────────────────────────────────────────────────────
@@ -204,7 +205,11 @@ export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport, mode
     + (m.hypothesesDepuisTexte ? ' Certaines valeurs ont été reprises du texte du rapport (version 1) : à vérifier.' : '')
     + (modeUnique === 'unique' ? ` ${NOTE_VALEURS_UNIQUE}` : ''), colEtat);
   entete(h, LIGNE_ENTETE, ['Hypothèse', 'Unité', 'Valeur commune', ...terrains.map(enteteTerrain), 'État']);
-  terrains.forEach((t, i) => { h.getCell(LIGNE_ENTETE, COL_PREMIER_TERRAIN + i).note = `Parcelle ${t.idu}${t.adresse ? ` — ${t.adresse}` : ''}`; });
+  terrains.forEach((t, i) => {
+    h.getCell(LIGNE_ENTETE, COL_PREMIER_TERRAIN + i).note = t.assiette
+      ? `Assiette de ${t.assiette.idus.length} parcelles (un seul terrain) : ${t.assiette.parcelles.map((p) => `${p.idu}${p.surface_m2 != null ? ` (${p.surface_m2} m²)` : ''}`).join(' + ')}${t.adresse ? ` — ${t.adresse}` : ''}`
+      : `Parcelle ${t.idu}${t.adresse ? ` — ${t.adresse}` : ''}`;
+  });
 
   const ligneSansCommun = (ligne: number, libelle: string, unite: string) => {
     h.getCell(ligne, 1).value = libelle; h.getCell(ligne, 1).font = police({ bold: true });
@@ -216,7 +221,7 @@ export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport, mode
   ligneSansCommun(LIGNE_SURFACE, 'Surface du terrain', 'm²');
   terrains.forEach((t, i) => {
     const c = h.getCell(LIGNE_SURFACE, COL_PREMIER_TERRAIN + i);
-    if (t.surface_m2 != null) { c.value = t.surface_m2; c.note = 'Source : cadastre (rapport de mission)'; }
+    if (t.surface_m2 != null) { c.value = t.surface_m2; c.note = t.assiette ? 'Source : cadastre — somme des parcelles de l’assiette (rapport de mission)' : 'Source : cadastre (rapport de mission)'; }
     saisie(c); c.numFmt = FORMATS.m2;
   });
 
@@ -267,7 +272,12 @@ export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport, mode
   terrains.forEach((_, i) => {
     const c = h.getCell(LIGNE_NEGOCIE, COL_PREMIER_TERRAIN + i);
     saisie(c); c.numFmt = FORMATS.eur;
-    c.note = 'Saisissez le prix discuté avec le vendeur : l’onglet « Bilan » calcule alors la marge réelle.';
+    // FAISA-ASSIETTE-1 : prix donné par l'utilisateur dans le chat, repris (modifiable) avec sa source.
+    const prix = prixAcquisitionDuTerrain(m, terrains[i]);
+    if (prix != null) c.value = prix;
+    c.note = prix != null
+      ? `Source : ${m.prixAcquisition?.source ?? 'indiqué par l’utilisateur'}. Modifiable : l’onglet « Bilan » recalcule la marge réelle.`
+      : 'Saisissez le prix discuté avec le vendeur : l’onglet « Bilan » calcule alors la marge réelle.';
   });
   h.getCell(LIGNE_GABARIT, 1).value = 'Gabarit visé (information)'; h.getCell(LIGNE_GABARIT, 1).font = police();
   const g = h.getCell(LIGNE_GABARIT, 3); if (m.gabarit) g.value = m.gabarit; saisie(g);
@@ -366,7 +376,7 @@ export function ajouterOngletsBilan(wb: ExcelJS.Workbook, m: ModeleRapport, mode
   const coin = s.getCell(LS, 2); coin.value = 'Prix de vente ↓  /  Coût des travaux →';
   coin.font = police({ bold: true, color: { argb: 'FFFFFFFF' } }); coin.fill = remplir(VIOLET); coin.alignment = { wrapText: true, vertical: 'middle' };
   s.getRow(LS).height = 34;
-  const e1 = entreesDepuisJeu(jeux[0], t1.surface_m2);
+  const e1 = entreesDepuisJeu(jeux[0], t1.surface_m2, prixAcquisitionDuTerrain(m, t1));
   const fmtVar = '+0%;-0%;0%';
   VARIATIONS_SENSIBILITE.forEach((dc, j) => {
     const c = s.getCell(LS, 3 + j); c.value = dc; saisie(c); c.numFmt = fmtVar; c.font = police({ bold: true, color: { argb: SAISIE_POLICE } }); c.alignment = { horizontal: 'center', vertical: 'middle' };

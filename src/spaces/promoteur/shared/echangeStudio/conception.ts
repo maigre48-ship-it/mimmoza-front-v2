@@ -478,7 +478,8 @@ export function construireReponseRegles(
 
 export interface SuiteProposee {
   type: 'conception';
-  terrains: Array<{ idu: string; rang: number; raison: string }>;
+  /** FAISA-ASSIETTE-1 : `parcel_ids` présent pour une assiette (toutes ses parcelles, la conception les couvre toutes). */
+  terrains: Array<{ idu: string; rang: number; raison: string; parcel_ids?: string[] }>;
   texte: string;
 }
 
@@ -487,7 +488,8 @@ export function lireSuiteProposee(v: unknown): SuiteProposee | null {
   const terrains = v.terrains.flatMap((t, i) => {
     if (!estObj(t)) return [];
     const idu = chaine(t.idu, 40);
-    return idu ? [{ idu, rang: fini(t.rang) ? Math.round(t.rang) : i + 1, raison: chaine(t.raison, 500) ?? '' }] : [];
+    const parcelIds = Array.isArray(t.parcel_ids) ? t.parcel_ids.map((x) => chaine(x, 40)).filter((x): x is string => !!x).slice(0, 12) : [];
+    return idu ? [{ idu, rang: fini(t.rang) ? Math.round(t.rang) : i + 1, raison: chaine(t.raison, 500) ?? '', ...(parcelIds.length > 1 ? { parcel_ids: parcelIds } : {}) }] : [];
   }).sort((a, b) => a.rang - b.rang);
   if (!terrains.length) return null;
   return { type: 'conception', terrains, texte: chaine(v.texte, 1500) ?? 'Concevoir le projet sur un terrain retenu.' };

@@ -389,8 +389,13 @@ export function dossierReglement(q: Pick<QuestionReglesConception, 'dossier_regl
 
 // ── Lancer la conception depuis le rapport de prospection ────────────────────
 
-export function messageLancerConception(t: { idu: string; adresse?: string | null; commune?: string | null; raison?: string | null }, missionOrigineId: string): string {
+export function messageLancerConception(t: { idu: string; adresse?: string | null; commune?: string | null; raison?: string | null; parcel_ids?: string[] }, missionOrigineId: string): string {
   const lieu = [t.adresse, t.commune].filter(Boolean).join(', ');
+  // FAISA-ASSIETTE-1 : assiette retenue → la conception porte sur TOUTES ses parcelles (critères parcel_ids).
+  if (t.parcel_ids && t.parcel_ids.length > 1) {
+    return `Concevoir le projet sur l’assiette ${t.parcel_ids.join(' + ')}${lieu ? ` (${lieu})` : ''}, retenue par la mission ${missionOrigineId}. `
+      + `Propose-moi une mission de conception (type « conception », critères : parcel_ids [${t.parcel_ids.join(', ')}], mission_origine_id ${missionOrigineId}) avec son devis.`;
+  }
   return `Concevoir le projet sur le terrain ${t.idu}${lieu ? ` (${lieu})` : ''}, retenu par la prospection ${missionOrigineId}. `
     + `Propose-moi une mission de conception (type « conception », critères : idu ${t.idu}, mission_origine_id ${missionOrigineId}) avec son devis.`;
 }

@@ -5,7 +5,7 @@ import {
   AlignmentType, BorderStyle, Document, Footer, HeadingLevel, PageBreak, PageNumber, Paragraph, ShadingType,
   Table, TableCell, TableLayoutType, TableRow, TextRun, WidthType,
 } from 'docx';
-import { DEFINITIONS_HYPOTHESES, fEur, fEurM2, fM2, fNb, formatHypothese, type ModeleRapport, type TerrainModele } from './rapportModele.ts';
+import { DEFINITIONS_HYPOTHESES, libelleTerrain, fEur, fEurM2, fM2, fNb, formatHypothese, type ModeleRapport, type TerrainModele } from './rapportModele.ts';
 import { LIBELLE_QUALITE_CONTACT, proprietaireTexte } from './rapportTexte.ts';
 
 const LARGEUR = 9360; // A4, marges ~2,2 cm (twips)
@@ -91,7 +91,7 @@ export function construireWordRapport(m: ModeleRapport): Document {
   if (m.terrains.length) {
     enfants.push(titre('Tableau comparatif'), table(
       ['Rang', 'Parcelle', 'Surface', 'Zonage', 'Propriétaire', 'Charge foncière', '€/m² terrain', 'Verdict'],
-      m.terrains.map((t) => [String(t.rang), t.idu.slice(-6), fM2(t.surface_m2), t.zonageCode ?? '—', proprietaireTexte(t), fEur(t.charge_fonciere), fEurM2(t.charge_fonciere_m2), t.verdict ?? '—']),
+      m.terrains.map((t) => [String(t.rang), libelleTerrain(t), fM2(t.surface_m2), t.zonageCode ?? '—', proprietaireTexte(t), fEur(t.charge_fonciere), fEurM2(t.charge_fonciere_m2), t.verdict ?? '—']),
       [8, 11, 11, 12, 23, 14, 12, 11],
     ));
     enfants.push(titre('Fiches des terrains', HeadingLevel.HEADING_1, true));
