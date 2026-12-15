@@ -19,7 +19,7 @@
 // =============================================================================
 import { dureeLisible, vueMachineRendu, type SignalMachine, type VueMachineRendu } from './etatMachineRendu.ts';
 
-export const SUIVI_RENDU_LONG_SITE_ACTIF = false;
+export const SUIVI_RENDU_LONG_SITE_ACTIF = true;
 
 export interface EnvEssaiSuivi {
   readonly DEV?: unknown;
