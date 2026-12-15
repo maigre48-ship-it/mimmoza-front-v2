@@ -345,7 +345,7 @@ async function actionSynthese(body: Record<string, unknown>): Promise<Record<str
     if (complements) entree = { ...e, complements };
   }
   // PARCOURS-INTEGRATION-2 : interrupteur COPILOT_URBA_CHIFFRES (ÉTEINT par défaut) lu ICI, jamais dans le corps reçu.
-  const { urbaChiffres: _ignore, urbaRuptures: _ignore2, urbaRnu: _ignoreRnu, urbaLectureElargie: _ignoreElargie, urbaMixite: _ignoreMixite, ...sansInterrupteur } = entree;
+  const { urbaChiffres: _ignore, urbaRuptures: _ignore2, urbaRnu: _ignoreRnu, urbaLectureElargie: _ignoreElargie, urbaMixite: _ignoreMixite, urbaMixiteEntrePages: _ignoreEntrePages, ...sansInterrupteur } = entree;
   entree = lireEnv('COPILOT_URBA_CHIFFRES') === 'actif' ? { ...sansInterrupteur, urbaChiffres: true } : sansInterrupteur;
   // URBA-RUPTURES-1 : interrupteur COPILOT_URBA_RUPTURES (ÉTEINT par défaut) lu ICI, jamais dans le corps reçu.
   if (urbaRupturesActif((k) => Deno.env.get(k))) entree = { ...entree, urbaRuptures: true };
@@ -355,6 +355,8 @@ async function actionSynthese(body: Record<string, unknown>): Promise<Record<str
   if (lireEnv('COPILOT_URBA_LECTURE_ELARGIE') === 'actif') entree = { ...entree, urbaLectureElargie: true };
   // MIXITE-LLS-1 : règle de mixité sociale (part, seuil, article, page) — ÉTEINTE par défaut.
   if (lireEnv('COPILOT_URBA_MIXITE') === 'actif') entree = { ...entree, urbaMixite: true };
+  // LIVRABLES-UX-1 : phrase de mixité coupée par un saut de page (Ascain UC 2, p. 23-24) recollée — ÉTEINTE par défaut.
+  if (lireEnv('COPILOT_MIXITE_ENTRE_PAGES') === 'actif') entree = { ...entree, urbaMixiteEntrePages: true };
   const synthese = construireSynthese(entree);
   return { statut: 'pret', synthese, bloc: blocContraintes(synthese) };
 }

@@ -99,6 +99,13 @@ export interface EntreeExtraction {
    * sans champ `mixite` ni point non résolu ajouté.
    */
   lectureMixite?: boolean;
+  /**
+   * LIVRABLES-UX-1 (interrupteur COPILOT_MIXITE_ENTRE_PAGES, lu par plu-reglement-v1, ÉTEINT par défaut) : une phrase de
+   * mixité coupée par un saut de page (Ascain UC 2 : « … consacré au minimum 60%, en nombre de logements (arrondi …), » en
+   * bas de la p. 23, « à la réalisation de logements sociaux … » en haut de la p. 24) est recollée avant la lecture.
+   * Sans effet sans `lectureMixite`. Absent : lecture d'avant.
+   */
+  mixiteEntrePages?: boolean;
 }
 
 export interface ResultatExtraction {
@@ -489,7 +496,7 @@ export function extraireRegles(e: EntreeExtraction): ResultatExtraction {
   const resultat: ResultatExtraction = { regles, non_resolues: dedoublonnees, pages_lues: [...new Set(e.pages.map((p) => p.page))].sort((a, b) => a - b) };
   // MIXITE-LLS-1 (interrupteur) : règle de mixité sociale, et ses points non résolus, ajoutés APRÈS les autres.
   if (e.lectureMixite === true) {
-    const mx = extraireMixite(troncons, zone, e.document);
+    const mx = extraireMixite(troncons, zone, e.document, e.mixiteEntrePages === true ? { entrePages: true } : {});
     resultat.mixite = mx.regle;
     resultat.non_resolues = [...resultat.non_resolues, ...mx.non_resolues];
   }
@@ -588,12 +595,49 @@ function assietteMixite(fenetre: string): AssietteMixite | null {
   return c.length ? c.sort((x, y) => x.i - y.i)[0].a : null;
 }
 
-export function extraireMixite(troncons: readonly Troncon[], zone: string | null, doc: EntreeExtraction['document']): { regle: RegleMixiteLue; non_resolues: NonResolue[] } {
+/** Fin de phrase (la phrase n'est pas coupée par le saut de page). */
+const RE_FIN_PHRASE = /[.;!?:»]\s*$/;
+/** Ligne d'en-tête ou de pied de page (« 24 », « Page 24 / 127 », « Zone UC », « PLU d'Ascain — Règlement ») : courte et typée. */
+const estEnTeteOuPied = (l: string): boolean => {
+  const x = l.trim();
+  return !x || (x.length <= 60 && !x.includes(',') && !/^[a-zà-ÿ]/.test(x) && /^(?:(?:page\s+)?\d{1,4}(?:\s*\/\s*\d{1,4})?|zone\s+[A-Z0-9]{1,6}[a-z]{0,3}|.*\b(?:r[èe]glement|P\.?L\.?U\.?(?:i|m)?)\b.*)$/i.test(x) && !/^ARTICLE\b/i.test(x));
+};
+
+/**
+ * LIVRABLES-UX-1 — phrases de chaque tronçon, avec recollage d'une phrase coupée par un SAUT DE PAGE : un tronçon suivi
+ * de celui de la page SUIVANTE perd ses lignes de pied de page (3 au plus), le suivant ses lignes d'en-tête ; si le premier
+ * finit sans ponctuation et que le second reprend par une minuscule, la fin de phrase est rattachée à la page où la phrase
+ * COMMENCE (citation, page) et retirée de la page suivante. Pure.
+ */
+export function phrasesEntrePages(troncons: readonly Troncon[]): string[][] {
+  const textes = troncons.map((t) => t.texte);
+  for (let i = 0; i + 1 < troncons.length; i++) {
+    if (troncons[i + 1].page !== troncons[i].page + 1) continue;
+    const a = textes[i].replace(/\s+$/, '').split('\n');
+    const b = textes[i + 1].replace(/^\s+/, '').split('\n');
+    let na = 0, nb = 0;
+    while (na < 3 && a.length - na > 1 && estEnTeteOuPied(a[a.length - 1 - na])) na++;
+    while (nb < 3 && b.length - nb > 1 && estEnTeteOuPied(b[nb])) nb++;
+    const finA = a.slice(0, a.length - na).join('\n').replace(/\s+$/, '');
+    const debutB = b.slice(nb).join('\n').replace(/^\s+/, '');
+    if (RE_FIN_PHRASE.test(finA) || !/^[a-zà-ÿ]/.test(debutB)) continue;
+    // Fin de la phrase coupée : jusqu'à la première ponctuation finale suivie d'un blanc (ou tout le début, à défaut).
+    const m = /[.;!?](?=\s|$)/.exec(debutB);
+    const coupe = m ? m.index + 1 : debutB.length;
+    textes[i] = `${finA} ${debutB.slice(0, coupe)}`;
+    textes[i + 1] = debutB.slice(coupe);
+  }
+  return textes.map((t) => phrases(t));
+}
+
+export function extraireMixite(troncons: readonly Troncon[], zone: string | null, doc: EntreeExtraction['document'], o: { readonly entrePages?: boolean } = {}): { regle: RegleMixiteLue; non_resolues: NonResolue[] } {
   interface Cand { part: number; phrase: string; t: Troncon; secteurs: string[]; assiette: AssietteMixite | null; seuil: SeuilMixite | null; arrondi: ArrondiMixite | null; alternative: boolean; suivante: string | null }
   const mains: Cand[] = []; const categories: CategorieMixite[] = []; const conditions: Condition[] = []; const vus = new Set<string>();
   let fondement = null as string | null; let mentionsSansPart = null as { t: Troncon; phrase: string } | null;
-  for (const t of troncons) {
-    const ph = phrases(t.texte);
+  // LIVRABLES-UX-1 (COPILOT_MIXITE_ENTRE_PAGES ; éteint : phrases d'avant, à l'identique).
+  const phrasesPar = o.entrePages === true ? phrasesEntrePages(troncons) : troncons.map((t) => phrases(t.texte));
+  troncons.forEach((t, iT) => {
+    const ph = phrasesPar[iT];
     ph.forEach((phrase, i) => {
       const sujet = RE_MX_SOCIAL.test(phrase), categorie = RE_MX_CATEGORIE.test(phrase);
       if (!sujet && !categorie) return;
@@ -628,7 +672,7 @@ export function extraireMixite(troncons: readonly Troncon[], zone: string | null
         mentionsSansPart ??= { t, phrase };
       }
     });
-  }
+  });
   const versValeur = (c: Cand, secteur: string | null): ValeurMixite => ({ part_pct: c.part, assiette: c.assiette, seuil: c.seuil, arrondi: c.arrondi, secteur, citation: citationDe({ troncon: c.t, phrase: c.phrase }, doc) });
   const principales = mains.filter((c) => !c.alternative);
   for (const a of mains.filter((c) => c.alternative).slice(0, 3)) conditions.push({ type: 'alternative', texte: `Exception chiffrée : ${a.part} % — ${extrait(a.phrase, 200)}`, page: a.t.page });
