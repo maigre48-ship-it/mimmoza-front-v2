@@ -6,6 +6,14 @@
 - ce journal.
 
 Aucun golden n'a changé : il n'y a donc pas de commit « GOLDEN À VALIDER PAR ALBÉ ».
+
+> **FAISA-VARIANTES-3 (15/12/2026, INTEG-35).** Cet apport a été refait sur la production MEP 34 (d0dd463d) dans la branche
+> `faisa-variantes-3` : TOUT le comportement nouveau décrit ci-dessous (sources des tours précédents, programme M06 repris,
+> valeur déclarée rattachée à un champ, refus expliqué) est derrière un second interrupteur serveur,
+> **`COPILOT_FAISA_VARIANTES_2=actif`** (éteint par défaut), en plus de `COPILOT_VARIANTES_PROGRAMME=actif`. Éteint, la
+> règle d'avant s'applique (une valeur écrite dans les messages avec son unité est « déclarée ») et aucune lecture de
+> `copilot_tool_calls` n'a lieu : les tests existants de main (NE1, ER1 « défaut 3 », MEP 27 « mixité + garde (Ascain) »)
+> restent verts sans modification. Les tests de ce lot allument l'interrupteur (champ `faisa_variantes_2` posé par le serveur).
 **Demande annexe (AUDIT-MODULES-2, coordinateur) :** branche séparée `grille-bim-v3` (commit 14569765), créée sur `main` (b82db0de). Voir le § 8.
 
 Rien n'a été poussé ni déployé. Aucune migration n'a été appliquée. Aucun appel à l'API Anthropic, au chat de production, à la base ni aux outils MCP Supabase.
