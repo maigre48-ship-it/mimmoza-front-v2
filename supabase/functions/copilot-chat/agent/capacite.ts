@@ -127,9 +127,73 @@ export interface Capacite {
   regles_citees: { regle: string; valeur: string; source: string }[];
   hypotheses: string[]; manquants: string[];
   a_citer: Record<string, string>;
+  /**
+   * CHAT-FAISA-2 (interrupteur COPILOT_CHAT_FAISA_2, option `chatFaisa2` ; éteint : clé ABSENTE) : lectures du gabarit
+   * AU-DELÀ des niveaux pleins de 3 m (combles au-dessus de l'égout, niveau supplémentaire à hauteur d'étage réduite),
+   * chacune avec SA surface de plancher brute — jamais tranchées par le code ni par le modèle : l'utilisateur choisit.
+   */
+  gabarit_options?: OptionsGabarit;
 }
 
-export function calculerCapacite(e: EntreeCapacite): Capacite {
+/** CHAT-FAISA-2 — une lecture possible du gabarit, calculée par le code (jamais retenue d'office). */
+export interface OptionGabarit {
+  code: 'niveaux_pleins' | 'combles' | 'etage_reduit';
+  gabarit: string; niveaux_pleins: number; hauteur_etage_m: number;
+  surface_plancher_brute_m2: number | null; explication: string;
+}
+export interface OptionsGabarit {
+  /** Ce que mesure la hauteur lue (égout, acrotère, faîtage…), en clair. */
+  point_de_mesure: string;
+  options: OptionGabarit[];
+  /** Programme(s) dont le gabarit dépasse les niveaux pleins : la question à poser (une seule), sinon null. */
+  question: string | null;
+}
+
+/** CHAT-FAISA-2 — hauteur d'étage usuelle minimale du logement collectif neuf (hauteur sous plafond 2,50 m + plancher), [H]. */
+export const HAUTEUR_ETAGE_USUELLE_MIN_M = 2.7;
+
+/** Options d'un calcul de capacité (interrupteurs lus par l'appelant). */
+export interface OptionsCapacite { chatFaisa2?: boolean }
+
+const POINT_DE_MESURE: Record<MesureHauteur, string> = {
+  egout: 'hauteur mesurée à l’égout du toit : avec une toiture à pentes, les combles au-dessus de l’égout ne comptent pas dans cette hauteur',
+  acrotere: 'hauteur mesurée à l’acrotère (toiture terrasse) : tout niveau est compris dans cette hauteur',
+  faitage: 'hauteur mesurée au faîtage : toiture et combles compris dans cette hauteur',
+  totale: 'hauteur totale (point le plus haut) : toiture et combles compris',
+  non_precisee: 'point de mesure non précisé (égout, acrotère ou faîtage) : à lire dans le règlement avant de conclure',
+};
+
+/**
+ * CHAT-FAISA-2 — lectures du gabarit sous une hauteur lue. Niveaux pleins à 3 m (convention du moteur 3D) ; à l'ÉGOUT,
+ * un niveau de combles au-dessus de l'égout ; pour toute mesure, un niveau de plus à hauteur d'étage réduite (h ÷ (n+1)),
+ * comparée à l'usage. Aucune option n'est retenue : la question revient à l'utilisateur. Pure.
+ */
+export function optionsGabarit(h: number, mesure: MesureHauteur, niveaux: number, empRetenue: number | null, programmes: readonly ProgrammeAVerifier[] = []): OptionsGabarit {
+  const sdp = (n: number) => (empRetenue !== null ? Math.round(empRetenue * n) : null);
+  const options: OptionGabarit[] = [];
+  if (niveaux >= 1) {
+    options.push({ code: 'niveaux_pleins', gabarit: gabaritDeNiveaux(niveaux), niveaux_pleins: niveaux, hauteur_etage_m: HAUTEUR_ETAGE_M, surface_plancher_brute_m2: sdp(niveaux),
+      explication: `${niveaux} niveau${niveaux > 1 ? 'x' : ''} plein${niveaux > 1 ? 's' : ''} de ${fr(HAUTEUR_ETAGE_M, 2)} m sous ${fr(h, 2)} m (${LIBELLE_MESURE[mesure]}).` });
+  }
+  if (mesure === 'egout' && niveaux >= 1) {
+    options.push({ code: 'combles', gabarit: `${gabaritDeNiveaux(niveaux)} + combles`, niveaux_pleins: niveaux, hauteur_etage_m: HAUTEUR_ETAGE_M, surface_plancher_brute_m2: sdp(niveaux),
+      explication: `${niveaux} niveau${niveaux > 1 ? 'x' : ''} plein${niveaux > 1 ? 's' : ''} sous l’égout + un niveau de combles aménagés sous la toiture à pentes (au-dessus de l’égout, hors hauteur mesurée) : surface des combles NON chiffrée ici (partie sous 1,80 m exclue), pente, faîtage éventuel et aspect des toitures à vérifier au règlement.` });
+  }
+  const n2 = niveaux + 1;
+  const he = Math.floor((h / n2) * 100 + 1e-9) / 100;
+  if (h > 0) {
+    options.push({ code: 'etage_reduit', gabarit: gabaritDeNiveaux(n2), niveaux_pleins: n2, hauteur_etage_m: he, surface_plancher_brute_m2: sdp(n2),
+      explication: `${n2} niveaux sous ${fr(h, 2)} m (${LIBELLE_MESURE[mesure]}) : ${fr(he, 2)} m d’étage à étage au plus, ${he < HAUTEUR_ETAGE_USUELLE_MIN_M ? `sous l’usage du logement collectif neuf ([H] ${fr(HAUTEUR_ETAGE_USUELLE_MIN_M, 2)} m : hauteur sous plafond 2,50 m + plancher) — faisabilité à faire confirmer par l’architecte` : 'à faire confirmer par l’architecte'}${mesure === 'egout' ? ' ; ou dernier niveau partiellement sous la toiture (mansardé), ce qui revient aux combles' : ''}.` });
+  }
+  const depassent = programmes.filter((p) => { const nv = niveauxDuGabaritTexte(typeof p.gabarit === 'string' ? p.gabarit : null); return nv !== null && nv > niveaux; });
+  const gabDem = depassent.length ? String(depassent[0].gabarit).toUpperCase().replace(/\s/g, '') : null;
+  const question = gabDem
+    ? `Le ${gabDem} demandé dépasse ${gabaritDeNiveaux(niveaux)} en niveaux pleins de ${fr(HAUTEUR_ETAGE_M, 2)} m sous ${fr(h, 2)} m (${LIBELLE_MESURE[mesure]}). Quelle lecture étudier : ${options.filter((o) => o.code !== 'niveaux_pleins').map((o) => o.gabarit).concat(gabaritDeNiveaux(niveaux)).join(', ou ')} ?`
+    : null;
+  return { point_de_mesure: POINT_DE_MESURE[mesure], options, question };
+}
+
+export function calculerCapacite(e: EntreeCapacite, opts: OptionsCapacite = {}): Capacite {
   const S = nombre(e.surface_terrain_m2) ?? 0;
   const hypotheses: string[] = [], manquants: string[] = [], regles: Capacite['regles_citees'] = [];
   const a_citer: Record<string, string> = { surface_terrain: `${fr(S)} m²` };
@@ -243,6 +307,8 @@ export function calculerCapacite(e: EntreeCapacite): Capacite {
     gabarit: { hauteur_max_m: h, mesure: h !== null ? LIBELLE_MESURE[mesure] : null, hauteur_etage_m: HAUTEUR_ETAGE_M, niveaux_max: niveaux, gabarit_max: gabaritMax, calcul: calculGabarit, source: h !== null ? (citer(e.hauteur_max_m) ?? SANS_ARTICLE) : null },
     emprise: { emprise_max_m2: empMax, pleine_terre_min_m2: ptMin, emprise_retenue_m2: empRetenue, limitee_par: limitee, calcul: calcEmp },
     surface_plancher_brute_max_m2: sdpBrute, programmes, regles_citees: regles, hypotheses, manquants, a_citer,
+    ...(opts.chatFaisa2 && h !== null && h > 0 && niveaux !== null
+      ? { gabarit_options: optionsGabarit(h, mesure, niveaux, empRetenue, Array.isArray(e.programmes) ? e.programmes.slice(0, 3) : []) } : {}),
   };
 }
 
@@ -305,7 +371,7 @@ export const OUTIL_CALCULER_CAPACITE_DEF: OutilDef = {
 };
 
 /** Exécute calculer_capacite (pur). */
-export function executerCalculerCapacite(input: Record<string, unknown>): ResultatOutil {
+export function executerCalculerCapacite(input: Record<string, unknown>, opts: OptionsCapacite = {}): ResultatOutil {
   const S = nombre(input.surface_terrain_m2);
   if (S === null || S <= 0) {
     return { status: 'error', source: SOURCE_CAPACITE, message: 'Surface du terrain absente ou invalide : lis-la d’abord (contenance cadastrale) ; ne l’estime pas.' };
@@ -318,7 +384,7 @@ export function executerCalculerCapacite(input: Record<string, unknown>): Result
     emprise_sol_max_pct: regle<RegleChiffree>(input.emprise_sol_max_pct), pleine_terre_min_pct: regle<RegleChiffree>(input.pleine_terre_min_pct),
     stationnement: regle<RegleStationnement>(input.stationnement), mixite_sociale: regle<RegleMixite>(input.mixite_sociale),
     programmes: Array.isArray(input.programmes) ? (input.programmes as unknown[]).map((p) => (obj(p) ?? {}) as ProgrammeAVerifier) : null,
-  });
+  }, opts);
   const incoherents = c.programmes.filter((p) => p.incoherent);
   return {
     status: 'ok', source: SOURCE_CAPACITE,
@@ -326,7 +392,12 @@ export function executerCalculerCapacite(input: Record<string, unknown>): Result
       ...c,
       consigne: 'Cite ces valeurs telles quelles (« a_citer »), avec l’article de chaque règle (« regles_citees ») ; ne refais aucun calcul. ' +
         'Le gabarit ne dépasse jamais « gabarit.gabarit_max ». Ce n’est pas une variante de projet (les variantes viennent du Studio). ' +
-        (incoherents.length ? `Programme(s) INCOHÉRENT(S) : ${incoherents.map((p) => p.nom).join(', ')} — ne les présente pas ; dis pourquoi (« raisons »).` : ''),
+        (incoherents.length ? `Programme(s) INCOHÉRENT(S) : ${incoherents.map((p) => p.nom).join(', ')} — ne les présente pas ; dis pourquoi (« raisons »).` : '') +
+        // CHAT-FAISA-2 (éteint : rien n'est ajouté) : lectures du gabarit, jamais tranchées.
+        (c.gabarit_options ? ` Point de mesure : ${c.gabarit_options.point_de_mesure}. Lectures du gabarit (« gabarit_options ») : ne retiens AUCUNE d’office ` +
+          '(ni une hauteur d’un autre secteur ou d’une dérogation non établie pour la parcelle) ; présente-les avec leur surface de plancher brute, ' +
+          (c.gabarit_options.question ? `ou pose UNE question : « ${c.gabarit_options.question} » ; ` : '') +
+          'un bilan ne dépasse jamais la surface de plancher de la lecture retenue PAR L’UTILISATEUR.' : ''),
     },
   };
 }

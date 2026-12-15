@@ -361,7 +361,7 @@ const UNITES: Readonly<Record<string, string>> = {
 const ecrire = (champ: string, v: number) => `${fr(v, v % 1 ? 2 : 0)} ${UNITES[champ] ?? ''}`.trim();
 
 /** Mesure de hauteur lue → convention de calculer_capacite (« égout ou acrotère » : égout, la plus prudente). */
-function mesureDe(r: ReferenceHauteur): MesureHauteur {
+export function mesureDe(r: ReferenceHauteur): MesureHauteur {
   return r === 'egout' || r === 'egout_ou_acrotere' ? 'egout' : r === 'acrotere' ? 'acrotere' : r === 'faitage' ? 'faitage' : r === 'absolue' ? 'totale' : 'non_precisee';
 }
 

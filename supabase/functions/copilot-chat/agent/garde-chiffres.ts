@@ -338,9 +338,17 @@ export function gardeChiffres(p: {
   contexte?: unknown;
   /** GARDE-CHIFFRES-2 : rapprochement par nature ; par défaut le sous-interrupteur COPILOT_GARDE_CHIFFRES_LIBELLE. */
   libelle?: boolean;
+  /**
+   * CHAT-FAISA-2 (interrupteur COPILOT_CHAT_FAISA_2 ; absent : comportement d'avant) : texte tel que le chat l'AFFICHE
+   * (chat-faisa-2.ts, texteAfficheParLeChat). Un chiffre sans source qui n'y figure pas n'est pas signalé (le signaler
+   * citerait un chiffre que l'utilisateur ne voit nulle part).
+   */
+  texteAffiche?: string;
 }): { avis: string; sansSource: string[]; abstention: boolean } {
   if (!p.texteModele || !chiffresAControler(p.texteModele).length) return { avis: '', sansSource: [], abstention: false };
   if (sourcesIllisibles(p.messages)) return { avis: '', sansSource: [], abstention: true };
-  const manquants = chiffresSansSource(p.texteModele, sourcesDuTour(p), { libelle: p.libelle ?? gardeChiffresLibelleActif() });
+  const tous = chiffresSansSource(p.texteModele, sourcesDuTour(p), { libelle: p.libelle ?? gardeChiffresLibelleActif() });
+  const affiche = p.texteAffiche === undefined ? null : propre(p.texteAffiche).replace(/\s+/g, ' ');
+  const manquants = affiche === null ? tous : tous.filter((c) => affiche.includes(c.texte));
   return { avis: avisChiffresSansSource(manquants), sansSource: manquants.map((c) => (c.libelle ? `${c.texte} (${c.libelle})` : c.texte)), abstention: false };
 }

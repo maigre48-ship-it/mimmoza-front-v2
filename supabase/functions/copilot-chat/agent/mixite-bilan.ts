@@ -22,6 +22,7 @@ import {
   seuilSdpAtteint, seuilSdpDe, trancheRehabilitationDe, type SeuilSdp, type TrancheRehabilitation,
 } from './mixite-suite.ts';
 import { memesParcelles, MIXITE_PRECEDENTE_NON_REPRISE, parcellesDeLaSynthese } from './mixite-suite-2.ts';
+import { questionMixite, referenceMixiteDuTour } from './chat-faisa-2.ts';
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? v as Json : {});
@@ -83,6 +84,11 @@ export async function bilanAvecMixite(input: Json, s: SourcesDuTour, calculer: (
    * Absente (appelants de MIXITE-SUITE-1) : comportement d'avant.
    */
   readonly parcelles?: readonly string[] | null;
+  /**
+   * CHAT-FAISA-2 (interrupteur COPILOT_CHAT_FAISA_2, lu par l'appelant ; absent : comportement d'avant) : part non vérifiée →
+   * UNE question courte et son bloc de choix « Oui, 60 % (art. UC 2) / Autre taux » (`bloc_choix`, ajouté par le serveur).
+   */
+  readonly chatFaisa2?: boolean;
 } = {}): Promise<ResultatOutil> {
   if (input.sdp_m2 === undefined || input.sdp_m2 === null) return await calculer(input);
   let lue = mixiteLueDuTour(s);
@@ -94,7 +100,7 @@ export async function bilanAvecMixite(input: Json, s: SourcesDuTour, calculer: (
     if (d && o.parcelles !== undefined && !memesParcelles(parcellesDeLaSynthese(d), o.parcelles)) { nonReprise = !!mixiteLueDuTour(s, d); d = null; }
     lue = d ? mixiteLueDuTour(s, d) : null;
   }
-  if (nonReprise) return avecNonReprise(await bilanAvecMixite(input, s, calculer));
+  if (nonReprise) return avecNonReprise(await bilanAvecMixite(input, s, calculer, o.chatFaisa2 ? { chatFaisa2: true } : {}));
   const partModele = nb(input.part_lls_pct), nbModele = nb(input.logements_lls);
   const notes: string[] = [];
   let entree: Json = input;
@@ -141,6 +147,17 @@ export async function bilanAvecMixite(input: Json, s: SourcesDuTour, calculer: (
   } else if (partModele !== null || nbModele !== null) {
     const pctUser = nombresDeclares(s.textes_utilisateur, 'pct'), logUser = nombresDeclares(s.textes_utilisateur, 'logements');
     const declaree = (partModele !== null && pctUser.some((x) => proche(x, partModele))) || (partModele === null && nbModele !== null && logUser.some((x) => proche(x, nbModele)));
+    if (!declaree && o.chatFaisa2) {
+      // CHAT-FAISA-2 : même garde (aucun bilan sur une part ni lue ni écrite), question unique et cliquable.
+      const valeur = partModele !== null ? `${fr(partModele)} %` : `${nbModele} logement(s)`;
+      const q = questionMixite(partModele, nbModele, referenceMixiteDuTour(s.sorties, partModele));
+      return {
+        status: 'partial', source: SOURCE_MIXITE_BILAN,
+        message: 'BILAN NON CALCULÉ : part de logements sociaux à confirmer par l’utilisateur. Dis-le en une phrase (jamais « confirmée »), puis pose UNIQUEMENT question_unique ; ses réponses cliquables sont ajoutées par le serveur (n’écris aucun bloc de choix). Aucun montant.',
+        data: { missing: ['Part de logements sociaux confirmée par l’utilisateur'], question_unique: q.question, bloc_choix: q.bloc,
+          mixite_sociale: { origine: 'non_verifiee', texte: `Mixité sociale : ${valeur} proposé(s) par l’assistant, à confirmer par vous — non appliqué(s), aucun bilan calculé dessus.` }, chiffres_recus: input },
+      };
+    }
     if (!declaree) {
       const valeur = partModele !== null ? `${fr(partModele)} %` : `${nbModele} logement(s)`;
       const question = `La part de logements sociaux (${valeur}) n’a été ni lue au règlement par la synthèse d’urbanisme de ce tour, ni écrite par vous : quelle part (ou quel nombre) de logements sociaux, avec son seuil et l’article du règlement, et quel prix de vente HT le bailleur vous paiera-t-il (€ HT par m² habitable ou par logement) ?`;

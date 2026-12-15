@@ -313,6 +313,11 @@ import { DOCTRINE_MISSIONS_CHAT } from './agent/prompt-promoteur.ts';
 import { AVIS_SANS_CONCLUSION, avecConsigneCloture, clotureSansConclusion } from './agent/cloture-tour.ts';
 import { avisCalculNonMoteur, calculParMoteur, CONSIGNE_PAS_DE_CALCUL, expressionsCalculees } from './agent/garde-calcul.ts';
 import { gardeChiffres, gardeChiffresActif } from './agent/garde-chiffres.ts';
+// CHAT-FAISA-2 (COPILOT_CHAT_FAISA_2, éteint par défaut) : gabarit lu, texte affiché, zonage ABC, noms d'outils, mixité.
+import {
+  avecNoteHauteur, avecZoneDuBareme, chatFaisa2Actif, coherenceBilanCapacite, CONSIGNE_CHAT_FAISA_2, coutsSansZoneDuModele,
+  filtreFluxNomsOutils, hauteurLueAppliquee, sansNomsOutils, texteAfficheParLeChat,
+} from './agent/chat-faisa-2.ts';
 import { situationFiscale } from '../_shared/dispositifs/situation-fiscale.ts';
 // ORCH-3 : capacité réglementaire calculée par le code, parcours « que construire + variantes », garde des variantes rédigées.
 import {
@@ -5505,7 +5510,8 @@ async function executeToolLieu(
     // BIM-17 : catalogue complet (lecture), commande générique validée, attente du compte rendu, état du projet (lecture seule).
     case OUTIL_STUDIO_CATALOGUE: return executerStudioCatalogue(input) as ToolResult;
     // ORCH-3 : capacité réglementaire (calcul pur du code, aucune lecture ni écriture).
-    case OUTIL_CALCULER_CAPACITE: return executerCalculerCapacite(input) as ToolResult;
+    // CHAT-FAISA-2 (éteint : appel d'avant) : lectures du gabarit au-delà des niveaux pleins (gabarit_options).
+    case OUTIL_CALCULER_CAPACITE: return (chatFaisa2Actif() ? executerCalculerCapacite(input, { chatFaisa2: true }) : executerCalculerCapacite(input)) as ToolResult;
     case OUTIL_STUDIO_COMMANDE: {
       const brut = ctx as unknown as Record<string, unknown>;
       const etat = ETAT_AGENT_BIM17.get(ctx) ?? { texteAssistantPrecedent: '', commandesEmises: 0, maxCommandes: 8 };
@@ -7412,6 +7418,9 @@ async function toolCoutsConstruction(input: Record<string, unknown>, ctx: Mimmoz
   // Correctif A : le coefficient de zone dépend de la commune ; le code INSEE
   // brut de l'input n'était confronté à aucun référentiel avant de la choisir.
   // Le code reste facultatif ici (le barème a un défaut national).
+  // CHAT-FAISA-2 (éteint : entrée d'avant) : la zone ABC n'est jamais celle du modèle ; le barème la résout depuis la commune.
+  const sansZone = chatFaisa2Actif() ? coutsSansZoneDuModele(input) : null;
+  if (sansZone) input = sansZone.input;
   const ref = resolveParcelRef(input, ctx);
   const insee = await resoudreInseeFiable(input, ctx, ref);
   const body = {
@@ -7426,10 +7435,8 @@ async function toolCoutsConstruction(input: Record<string, unknown>, ctx: Mimmoz
   try {
     const raw = await callInternalFunction(INTERNAL_FUNCTIONS.couts, body);
     const s = summarizeCoutsConstruction(raw);
-    return avecAjustement(
-      { status: s.status, source: INTERNAL_FUNCTIONS.couts, data: s.data, message: s.message },
-      insee,
-    );
+    const r: ToolResult = { status: s.status, source: INTERNAL_FUNCTIONS.couts, data: s.data, message: s.message };
+    return avecAjustement(sansZone ? avecZoneDuBareme(r, sansZone.zoneModele) as ToolResult : r, insee);
   } catch (e) {
     return avecAjustement({ status: 'error', source: INTERNAL_FUNCTIONS.couts, message: errMsg(e) }, insee);
   }
@@ -12464,7 +12471,13 @@ async function runOrchestrator(params: {
     : commandeModule ? `${system}\n\n${consigneCommandeModule(commandeModule)}`
     : repriseMission ? `${system}\n\n${consigneRepriseMission(repriseMission)}`
     : systemExtension;
-  const systemTour = bilanRetenu ? `${systemTour0}\n\n${bilanRetenu}` : systemTour0;
+  const systemTour1 = bilanRetenu ? `${systemTour0}\n\n${bilanRetenu}` : systemTour0;
+  // CHAT-FAISA-2 (COPILOT_CHAT_FAISA_2, éteint : prompt d'avant à l'octet) : gabarit, règle plus favorable, zone ABC, noms d'outils.
+  const chatFaisa2 = chatFaisa2Actif((k) => Deno.env.get(k));
+  const systemTour = chatFaisa2 ? `${systemTour1}\n\n${CONSIGNE_CHAT_FAISA_2}` : systemTour1;
+  // CHAT-FAISA-2 : noms techniques des outils, remplacés par un libellé dans le texte diffusé et enregistré.
+  const nomsOutils: ReadonlySet<string> = chatFaisa2 ? new Set([...TOOLS, ...availableTools].map((t) => t.name)) : new Set();
+  const segmentAffiche = (t: string) => (chatFaisa2 ? sansNomsOutils(t, nomsOutils) : t);
   let missionProposee = false;
   let missionForcee = false;   // un seul tour imposé, même si l'outil échoue
   let documentForce = false;   // BANQUE-DECLENCHEMENT-1 : un seul tour imposé sur l'outil de la mission à la carte
@@ -12489,6 +12502,8 @@ async function runOrchestrator(params: {
   // MIXITE-LLS-1 (COPILOT_URBA_MIXITE, éteint par défaut) : mixité lue appliquée aux variantes et au bilan.
   const mixiteLls = mixiteLlsActif((k) => Deno.env.get(k));
   const sortiesDuTour: SortieDuTour[] = [];
+  let hauteurCapacite: { input: Record<string, unknown>; note: string | null } | null = null; // CHAT-FAISA-2
+  let blocChoixMixite: string | null = null; // CHAT-FAISA-2 : réponses cliquables de la question de mixité (dernier bilan du tour)
   const webStarted = new Map<string, { name: string; input: Record<string, unknown>; at: number }>();
   const onWebToolStart = (id: string, name: string, input: Record<string, unknown>) => {
     webStarted.set(id, { name, input, at: Date.now() });
@@ -12601,6 +12616,7 @@ async function runOrchestrator(params: {
       outilDisponible: !(mode === 'quick' && rapportParcellaireAffiche) && toolsDuTour.some((tool) => tool.name === 'studio_lancer_rendu'),
     });
     if (forcerRendu) renduForce = true;
+    const fluxNoms = chatFaisa2 ? filtreFluxNomsOutils((delta) => sse.send({ type: 'token', delta }), nomsOutils) : null;
     const turn = await streamLLMTurn({
       model, system: systemTour, messages,
       tools: mode === 'quick' && rapportParcellaireAffiche ? [] : toolsDuTour,
@@ -12617,7 +12633,7 @@ async function runOrchestrator(params: {
       maxTokens: budgetSortie(mode, tier),
       thinking: reflexionBim17 && !intentionMission.mission,
       // CHAT-QUALITE-1 : le texte d'un nouveau tour commence un nouveau paragraphe (plus de « .Voici » collé).
-      onToken: emetteurDeTour((delta) => sse.send({ type: 'token', delta }), () => sse.texteDiffuse),
+      onToken: emetteurDeTour(fluxNoms ? fluxNoms.envoyer : (delta) => sse.send({ type: 'token', delta }), () => sse.texteDiffuse),
       onGenerationStart: demarrageGeneration,
       onWebToolStart,
       onWebToolEnd,
@@ -12635,8 +12651,9 @@ async function runOrchestrator(params: {
     entreeDernierTourBim17 = turn.inputTokens;
     webSearches += turn.webSearches;
     webFetches += turn.webFetches;
-    finalText = joindreSegment(finalText, turn.textBlocks.join('\n'));
-    texteModeleTour.push(turn.textBlocks.join('\n'));
+    fluxNoms?.vider();
+    finalText = joindreSegment(finalText, segmentAffiche(turn.textBlocks.join('\n')));
+    texteModeleTour.push(segmentAffiche(turn.textBlocks.join('\n')));
     if (turn.textBlocks.length) dernierTexte = turn.textBlocks.join('\n');
     finishReason = turn.stopReason;
 
@@ -12683,16 +12700,29 @@ async function runOrchestrator(params: {
           } }
           // FAISA-SUITE-1 (F-4) : programme de la variante retenue posé par le SERVEUR ; sans variante, seule la clé réservée est retirée.
           : OUTILS_VARIANTE_RETENUE.has(tu.name) ? appliquerVarianteRetenue(tu.name, tu.input, varianteDuFil, userText)
+          // CHAT-FAISA-2 : hauteur LUE (synthèse du tour) réappliquée — jamais une valeur plus favorable du modèle.
+          : chatFaisa2 && tu.name === OUTIL_CALCULER_CAPACITE ? (hauteurCapacite = hauteurLueAppliquee(tu.input, sortiesDuTour)).input
           : tu.input;
         // MIXITE-LLS-1 : bilan programme dont la part sociale et le prix bailleur sont réglés par leur provenance.
-        const output = mixiteLls && tu.name === 'calculer_bilan_financier'
+        const output0 = mixiteLls && tu.name === 'calculer_bilan_financier'
           ? await bilanAvecMixite(entreeOutil, { sorties: sortiesDuTour, textes_utilisateur: params.messages.filter((m) => m.role === 'user').map((m) => extractText(m.content)) }, (i) => executeTool(tu.name, i, ctx, auth),
             // MIXITE-SUITE-1 : règle lue dans la synthèse d'un tour PRÉCÉDENT (dite comme telle), si le tour n'en a pas.
             // MIXITE-SUITE-2 : reprise seulement sur la MÊME parcelle (contexte de la conversation), sinon dit.
-            { precedente: () => derniereSyntheseUrbanisme(getAdmin(), conversationIdTour), parcelles: parcellesDuContexte(ctx) }) as ToolResult
+            { precedente: () => derniereSyntheseUrbanisme(getAdmin(), conversationIdTour), parcelles: parcellesDuContexte(ctx),
+              ...(chatFaisa2 ? { chatFaisa2: true } : {}) }) as ToolResult
           : await executeTool(tu.name, entreeOutil, ctx, auth);
-        if (variantesSourcees) sortiesDuTour.push({ name: tu.name, output });
-        else if (mixiteLls) sortiesDuTour.push({ name: tu.name, output });
+        // CHAT-FAISA-2 (éteint : sortie inchangée) : provenance de la hauteur ; bilan comparé à la capacité du tour.
+        const output = !chatFaisa2 ? output0
+          : tu.name === OUTIL_CALCULER_CAPACITE ? avecNoteHauteur(output0, hauteurCapacite?.note ?? null) as ToolResult
+          : tu.name === 'calculer_bilan_financier' ? coherenceBilanCapacite(output0, entreeOutil, sortiesDuTour) as ToolResult
+          : output0;
+        hauteurCapacite = null;
+        // CHAT-FAISA-2 : question de mixité à confirmer → ses réponses cliquables, à la toute fin de la réponse.
+        if (chatFaisa2 && tu.name === 'calculer_bilan_financier') {
+          const bloc = (output as { data?: Record<string, unknown> }).data?.bloc_choix;
+          blocChoixMixite = typeof bloc === 'string' && bloc ? bloc : null;
+        }
+        if (variantesSourcees || mixiteLls || chatFaisa2) sortiesDuTour.push({ name: tu.name, output });
         const durationMs = Date.now() - started;
         // Le statut métier (not_configured, not_found…) n'est PAS une erreur
         // technique : on le transmet au LLM qui sait l'interpréter.
@@ -12885,6 +12915,7 @@ async function runOrchestrator(params: {
     const messagesCloture = finishReason === 'pause_turn' ? messages : avecConsigneCloture(messages);
     let texteCloture = '';
     for (let attempt = 0; attempt < 3; attempt++) {
+      const fluxNomsCloture = chatFaisa2 ? filtreFluxNomsOutils((delta) => sse.send({ type: 'token', delta }), nomsOutils) : null;
       const finalTurn = await streamLLMTurn({
         model, system: systemTour, messages: messagesCloture, tools: [],
         webBudget: webUnavailable ? { search: 0, fetch: 0 }
@@ -12892,7 +12923,7 @@ async function runOrchestrator(params: {
             fetch: Math.max(0, WEB_LIMITS[mode].fetch - webFetches) },
         maxTokens: budgetSortie(mode, tier),
         thinking: reflexionBim17 && !intentionMission.mission,
-        onToken: emetteurDeTour((delta) => sse.send({ type: 'token', delta }), () => sse.texteDiffuse),
+        onToken: emetteurDeTour(fluxNomsCloture ? fluxNomsCloture.envoyer : (delta) => sse.send({ type: 'token', delta }), () => sse.texteDiffuse),
         onGenerationStart: demarrageGeneration,
         onWebToolStart,
         onWebToolEnd,
@@ -12908,8 +12939,9 @@ async function runOrchestrator(params: {
       totalOut += finalTurn.outputTokens;
       webSearches += finalTurn.webSearches;
       webFetches += finalTurn.webFetches;
-      finalText = joindreSegment(finalText, finalTurn.textBlocks.join('\n'));
-      texteModeleTour.push(finalTurn.textBlocks.join('\n'));
+      fluxNomsCloture?.vider();
+      finalText = joindreSegment(finalText, segmentAffiche(finalTurn.textBlocks.join('\n')));
+      texteModeleTour.push(segmentAffiche(finalTurn.textBlocks.join('\n')));
       if (finalTurn.textBlocks.length) dernierTexte = finalTurn.textBlocks.join('\n');
       texteCloture += finalTurn.textBlocks.join('\n');
       finishReason = finalTurn.stopReason;
@@ -12992,6 +13024,11 @@ async function runOrchestrator(params: {
     sse.send({ type: 'token', delta: `\n\n${blocChoixExtension}` });
     finalText += `\n\n${blocChoixExtension}`;
   }
+  // CHAT-FAISA-2 (éteint : jamais posé) : question de mixité du dernier bilan → ses réponses cliquables, en dernier.
+  if (blocChoixMixite && !blocChoixExtension && !finalText.includes(blocChoixMixite)) {
+    sse.send({ type: 'token', delta: `\n\n${blocChoixMixite}` });
+    finalText += `\n\n${blocChoixMixite}`;
+  }
 
   // Lot C4 : le modèle ne calcule pas. Une opération posée par écrit sans qu'aucun moteur de calcul n'ait
   // tourné dans ce tour est SIGNALÉE sous la réponse (jamais réécrite), et tracée.
@@ -13021,7 +13058,9 @@ async function runOrchestrator(params: {
   // grandeur du texte du modèle qu'aucune source du tour ne porte est SIGNALÉ sous la réponse (jamais réécrite, aucun nouvel
   // appel au modèle), et tracé.
   if (gardeChiffresActif()) {
-    const g = gardeChiffres({ texteModele: texteModeleTour.join('\n'), sortiesOutils: toolCallsLog, messages, rappel: params.priorToolResults, contexte: ctx });
+    const g = gardeChiffres({ texteModele: texteModeleTour.join('\n'), sortiesOutils: toolCallsLog, messages, rappel: params.priorToolResults, contexte: ctx,
+      // CHAT-FAISA-2 (éteint : clé absente, garde d'avant) : seuls les chiffres du texte que le chat AFFICHE sont signalés.
+      ...(chatFaisa2 ? { texteAffiche: texteAfficheParLeChat(finalText, toolCallsLog) } : {}) });
     if (g.abstention) console.log('[copilot] garde des chiffres suspendue : pièce jointe illisible par la garde');
     if (g.avis) {
       console.warn('[copilot] chiffres sans source :', g.sansSource.join(' | '));
@@ -14073,3 +14112,5 @@ export { toolEtudeMarche };
 export { sourcesUrbanisme };
 // COORDONNEES-1 (tests) : outils à rayon (point de recherche) ; aucun effet sur le serveur.
 export { toolEquipementsProches, toolSmartScore };
+// CHAT-FAISA-2 (tests) : barème des coûts de construction (zone ABC jamais celle du modèle) ; aucun effet sur le serveur.
+export { toolCoutsConstruction };
