@@ -133,7 +133,7 @@ const CIBLES_DANS_LA_CARTE: ReadonlySet<string> = new Set(['terrain', 'programme
 /** UX-IMAGES-1 : statuts vus par conversation — la carte est remontée sous chaque nouveau message, la mémoire reste. */
 const statutsVusParConversation = new Map<string, StatutsEtapes>();
 
-export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, notice, bim, conversationId }: {
+export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, notice, bim, conversationId, libelleDetail }: {
   parcours: Parcours; onAction: ActionnerParcours; onType?: (t: TypeParcours) => void;
   /** UX-IMAGES-1 : conversation (mémoire des statuts d'un montage à l'autre, pour annoncer une validation). */
   conversationId?: string | null;
@@ -145,6 +145,8 @@ export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, n
   reglage?: (e: EtapeParcours, ouvert: { cle: string; jeton: number } | null) => ReactNode;
   /** Montre l'Espace 3D (récapitulatif et détail). */
   onDetail?: () => void;
+  /** CONVERGENCE-3D-1 : libellé du bouton de détail (défaut : « Voir le récapitulatif dans l'Espace 3D »). */
+  libelleDetail?: string;
 }) {
   const { faites, total } = avancement(parcours);
   const [ouverte, setOuverte] = useState<{ cle: string; jeton: number } | null>(null);
@@ -209,6 +211,6 @@ export function CarteParcours({ parcours, onAction, onType, onDetail, reglage, n
       {bim}
     </ol>
     {parcours.termine && <p className="mz-parcours__fini"><Circle size={10} aria-hidden="true" /> Toutes les étapes sont faites.</p>}
-    {onDetail && <button type="button" className="mz-parcours__detail" onClick={onDetail}>Voir le récapitulatif dans l’Espace 3D</button>}
+    {onDetail && <button type="button" className="mz-parcours__detail" onClick={onDetail}>{libelleDetail ?? 'Voir le récapitulatif dans l’Espace 3D'}</button>}
   </aside>;
 }

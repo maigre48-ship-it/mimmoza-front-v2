@@ -26,6 +26,9 @@ export interface DemandeOuvertureMaquette {
   prise?: boolean;
 }
 
+/** Nom de fichier des propositions mémorisées sur l'appareil (la page /maquette-3d les présente comme telles). */
+export const FICHIER_PROPOSITION = "proposition-mimmoza.json";
+
 /** Adresse de la maquette d'un plan mémorisé sur l'appareil (planLocal). */
 export function urlMaquettePlan(id: string, panneau?: "pro"): string {
   return `/maquette-3d/${encodeURIComponent(id)}${panneau ? `?panneau=${panneau}` : ""}`;

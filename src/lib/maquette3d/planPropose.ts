@@ -164,7 +164,6 @@ export function listeTypologies(p: ProgrammePlanPropose, constats: string[]): Ty
 
 // ───────────────────────── Géométrie locale ─────────────────────────
 
-interface Rect { x0: number; y0: number; x1: number; y1: number }
 type Bande = "avant" | "arriere" | "traversant";
 interface Slot { typo: Typo; idx: number; bande: Bande }
 
@@ -570,7 +569,8 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
       }
       const L = longueurPlot(p);
       const h = EP_FACADE / 2;
-      dalles.push({ niveau: niv, polygone_m: [[-h, -h], [L + h, -h], [L + h, PROFONDEUR_PLOT_M + h], [-h, PROFONDEUR_PLOT_M + h]].map((q) => t(q as Pt)) });
+      const coinsDalle: Pt[] = [[-h, -h], [L + h, -h], [L + h, PROFONDEUR_PLOT_M + h], [-h, PROFONDEUR_PLOT_M + h]];
+      dalles.push({ niveau: niv, polygone_m: coinsDalle.map(t) });
       // Volée droite dans la cage, contre la façade arrière, qui monte vers l'avant (arrivée sur le palier).
       if (niv < niveauxUtiles - 1) {
         const xc = p.wA + LARGEUR_CAGE_M / 2;
@@ -583,7 +583,8 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
           const dep = t([xc, y1]);
           escaliersNiv.push({ id: `b${j + 1}/escalier`, forme: "droit", depart: { x: dep[0], y: dep[1] }, montee: { x: r3(montee[0]), y: r3(montee[1]) }, largeur: larg, longueur: long, marches });
         } else {
-          const poly = [[xc - larg / 2, y1], [xc + larg / 2, y1], [xc + larg / 2, y1 - long], [xc - larg / 2, y1 - long]].map((q) => t(q as Pt));
+          const coins: Pt[] = [[xc - larg / 2, y1], [xc + larg / 2, y1], [xc + larg / 2, y1 - long], [xc - larg / 2, y1 - long]];
+          const poly = coins.map(t);
           escaliers.push({ niveau: niv, polygone_m: poly, montee: [r3(montee[0]), r3(montee[1])], forme: "droit", largeur_m: larg, marches });
         }
       }

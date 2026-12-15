@@ -3,6 +3,9 @@
 // du PLU réunies (avec leur source), choix de la voie du plan, versions
 // enregistrées (bilan, conformité), film / visite 360° d'une version.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+// CONVERGENCE-3D-1 : interrupteur éteint = comportement d'avant ; allumé = la maquette 3D remplace le Studio pour concevoir.
+import { CONVERGENCE_3D_SITE_ACTIF, entreeDepuisConception } from '@/lib/maquette3d/convergence';
 import { ArrowLeft, Clapperboard, FileUp, Orbit, PenLine, Sparkles } from 'lucide-react';
 import { LIBELLE_REGLE, type PrecisionPlan } from '@/spaces/promoteur/shared/echangeStudio/conception';
 import { construireTravail, creerTravail, optionsParDefaut, type TypeTravail } from '@/lib/studio/travaux';
@@ -73,6 +76,7 @@ function DetailConception({ id, onRetour }: { id: string; onRetour: () => void }
   const [info, setInfo] = useState<string | null>(null);
   const fichier = useRef<HTMLInputElement | null>(null);
   const version = useAgentUi((s) => s.version);
+  const navigate = useNavigate();
 
   const relire = useCallback(async () => {
     try {
@@ -82,11 +86,27 @@ function DetailConception({ id, onRetour }: { id: string; onRetour: () => void }
   }, [id]);
   useEffect(() => { void relire(); }, [relire, version]);
 
-  const ouvrirAtelier = async (voie: PrecisionPlan, planFichier: string | null) => {
+  /** CONVERGENCE-3D-1 : proposition Mimmoza (plan dessiné par planPropose.ts) ouverte dans la maquette 3D. */
+  const ouvrirMaquetteProposee = async (panneau?: 'pro') => {
+    if (!c) return;
+    const { preparerMaquetteProposee } = await import('@/spaces/visite/maquetteProposee');
+    const o = preparerMaquetteProposee(entreeDepuisConception(c), panneau);
+    if (!o.ok) { setErreur(o.erreur); return; }
+    useAgentUi.getState().fermer();
+    navigate(o.url);
+  };
+
+  const ouvrirAtelier = async (voie: PrecisionPlan, planFichier: string | null, fichierLocal: File | null = null) => {
     if (!c) return;
     setOccupe(voie); setErreur(null);
     try {
       await choisirVoiePlan(c.id, voie, planFichier);
+      if (CONVERGENCE_3D_SITE_ACTIF && voie === 'auto') { await ouvrirMaquetteProposee(); return; }
+      if (CONVERGENCE_3D_SITE_ACTIF && voie === 'plan_fourni' && fichierLocal) {
+        const { ouvrirPlanFourniDansLaMaquette, planLisibleParLaMaquette } = await import('@/spaces/visite/maquetteProposee');
+        if (planLisibleParLaMaquette(fichierLocal)) { useAgentUi.getState().fermer(); navigate(ouvrirPlanFourniDansLaMaquette(fichierLocal)); return; }
+        // Photo ou scan : lecture serveur du Studio (inchangé).
+      }
       const planUrl = planFichier ? await urlSignee(planFichier) : null;
       useAgentUi.getState().fermer();
       useAtelierConception.getState().ouvrir({ conception: { ...c, plan_source: voie, plan_fichier: planFichier }, voie, planUrl, modeleUrl: null });
@@ -98,12 +118,19 @@ function DetailConception({ id, onRetour }: { id: string; onRetour: () => void }
     if (!c) return;
     setErreur(null);
     try {
+      // CONVERGENCE-3D-1 : un DXF n'entre pas dans le dossier de la conception (PDF, PNG, JPG) : lu sur l'appareil par la maquette.
+      if (CONVERGENCE_3D_SITE_ACTIF && /\.dxf$/i.test(f.name)) {
+        const { ouvrirPlanFourniDansLaMaquette } = await import('@/spaces/visite/maquetteProposee');
+        useAgentUi.getState().fermer();
+        navigate(ouvrirPlanFourniDansLaMaquette(f));
+        return;
+      }
       const uid = await utilisateurId();
       const ch = cheminPlan(uid, c.id, f);
       if (!ch.ok) { setErreur(ch.erreur); return; }
       setOccupe('plan_fourni');
       await deposerFichier(ch.chemin, f, ch.type);
-      await ouvrirAtelier('plan_fourni', ch.chemin);
+      await ouvrirAtelier('plan_fourni', ch.chemin, f);
     } catch (e) { setErreur(e instanceof Error ? e.message : 'Dépôt impossible.'); setOccupe(null); }
   };
 
@@ -119,6 +146,8 @@ function DetailConception({ id, onRetour }: { id: string; onRetour: () => void }
     if (!c) return;
     setOccupe(`${type}-${v.n}`); setInfo(null); setErreur(null);
     try {
+      // CONVERGENCE-3D-1 : film / visite d'une proposition Mimmoza → « Images & film pro » de la maquette (export .glb).
+      if (CONVERGENCE_3D_SITE_ACTIF && c.plan_source === 'auto') { await ouvrirMaquetteProposee('pro'); return; }
       const mission = await lireMissionOrigine(c.mission_id ?? c.mission_origine_id);
       if (!mission?.conversation_id) { setErreur('Ouvrez la conversation de la mission pour lancer un film ou une visite.'); return; }
       const page = new URL(window.location.href); page.hash = '';
@@ -193,7 +222,7 @@ function DetailConception({ id, onRetour }: { id: string; onRetour: () => void }
             <strong>{VOIES_PLAN.plan_fourni.titre}</strong>
             <p>{VOIES_PLAN.plan_fourni.texte}</p>
             <p className="mzcp-precision">{VOIES_PLAN.plan_fourni.precision}</p>
-            <input ref={fichier} type="file" accept="application/pdf,image/png,image/jpeg" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void deposerPlan(f); }} />
+            <input ref={fichier} type="file" accept={CONVERGENCE_3D_SITE_ACTIF ? 'application/pdf,image/png,image/jpeg,.dxf' : 'application/pdf,image/png,image/jpeg'} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void deposerPlan(f); }} />
             <button type="button" className="mzag-btn mzag-btn--petit" disabled={!reglesPretes || occupe !== null} onClick={() => fichier.current?.click()}>
               {occupe === 'plan_fourni' ? 'Envoi…' : 'Déposer le plan'}
             </button>

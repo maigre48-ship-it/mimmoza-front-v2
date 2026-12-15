@@ -210,10 +210,12 @@ export interface VueMaquette3DProps {
   readonly surtitre?: string;
   /** Boutons supplémentaires dans la barre de commandes (ex. « Autre plan »). */
   readonly actions?: ReactNode;
+  /** CONVERGENCE-3D-1 : panneau ouvert à l'arrivée (« pro » = Images & film pro, export .glb). Absent : aucun. */
+  readonly panneauInitial?: "pro";
 }
 
 /** Maquette chargée : utilisable telle quelle par une autre page (plan lu sur l'appareil, /maquette-3d). */
-export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour360 = null, surtitre = "Maquette 3D", actions }: VueMaquette3DProps) {
+export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour360 = null, surtitre = "Maquette 3D", actions, panneauInitial }: VueMaquette3DProps) {
   const hote = useRef<HTMLDivElement>(null);
   // Les panneaux de droite commencent sous l'en-tête, quelle que soit sa hauteur (barre de boutons sur 1 ou 2 lignes).
   const racine = useRef<HTMLDivElement>(null);
@@ -311,7 +313,7 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
   }, [visiteId]);
   // Extérieur : façades, menuiseries, toiture, jardin (sauvegarde sur l'appareil, sinon réglages de la maquette).
   const [exterieurOuvert, setExterieurOuvert] = useState(false);
-  const [proOuvert, setProOuvert] = useState(false);
+  const [proOuvert, setProOuvert] = useState(panneauInitial === "pro");
   const [toit, setToit] = useState(false);
   const [exterieur, setExterieurEtat] = useState<ReglagesExterieur>(() => lireExterieurSauve(visiteId) ?? exterieurDOrigine(maquette));
   const exterieurRef = useRef(exterieur);

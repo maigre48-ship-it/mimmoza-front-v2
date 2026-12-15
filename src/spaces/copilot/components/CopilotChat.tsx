@@ -45,6 +45,9 @@ import { classeAffichage, etapeDuDossier, EVENEMENT_OUVRIR_WORKSPACE, LIBELLES_W
 import { estPlanDxf } from '../pieces-jointes/piecesJointesLogique';
 import { champsBriefDeLaConversation } from '@/spaces/promoteur/shared/briefProjet.store';
 import { changementFil, doitSuivreLeBas, estEnBas, signatureFil, type SignatureFil } from './defilementChat';
+// CONVERGENCE-3D-1 : interrupteur allumé → les étapes qui ouvraient le Studio (bâtiment, intérieur, extérieurs, dimensions)
+// ouvrent la maquette 3D ; les feuilles Images / Film / Visite, son panneau « Images & film pro » (export .glb).
+import { CONVERGENCE_3D_SITE_ACTIF, EVENEMENT_OUVRIR_MAQUETTE_3D, type DemandeOuvertureMaquette } from '@/lib/maquette3d/convergence';
 
 export function CopilotChat({
   forceMode,
@@ -326,6 +329,14 @@ export function CopilotChat({
     // VIS-33 : la conversation part dans l'adresse : les matières choisies dans la page reviennent dans SA carte d'habillage.
     if (action.cible === 'catalogue-exterieur') { window.open(adresseCatalogueConversation(currentConversationId ?? null), '_blank', 'noopener'); return; }
     if (action.cible === 'habillage') { ouvrirHabillage(null); return; }
+    if (CONVERGENCE_3D_SITE_ACTIF && (action.cible === 'studio-interieur' || action.cible === 'studio-batiment' || action.cible === 'studio-exterieur'
+      || action.cible === 'dimensions' || action.cible === 'feuille-image' || action.cible === 'feuille-film' || action.cible === 'feuille-visite')) {
+      const pro = action.cible === 'feuille-image' || action.cible === 'feuille-film' || action.cible === 'feuille-visite';
+      const demande: DemandeOuvertureMaquette = { ...(pro ? { panneau: 'pro' as const } : {}), repondre: setNoticeParcours };
+      window.dispatchEvent(new CustomEvent(EVENEMENT_OUVRIR_MAQUETTE_3D, { detail: demande }));
+      if (!demande.prise) setNoticeParcours('La maquette 3D s’ouvre depuis la page MimmozIA.');
+      return;
+    }
     if (action.cible === 'studio-interieur' || action.cible === 'studio-batiment' || action.cible === 'studio-exterieur') {
       montrerPanneau3D();
       const demande: DemandeParcoursStudio = action.cible === 'studio-interieur'
@@ -517,7 +528,12 @@ export function CopilotChat({
                 style={{ alignSelf: 'flex-start', margin: '4px 0 8px', border: `1px solid ${T.border}`, borderRadius: 999, background: 'transparent',
                   color: T.textMuted, padding: '4px 10px', fontSize: 11, cursor: 'pointer' }}>Afficher votre parcours (images, film, visite)</button></Fragment>;
             return <Fragment key={m.id}>{message}<CarteParcours parcours={parcoursEcran.parcours} onAction={actionnerParcours} conversationId={currentConversationId ?? null}
-              onType={parcoursEcran.choisirType} onDetail={() => commanderPanneau('parcours')} notice={noticeParcours}
+              onType={parcoursEcran.choisirType} onDetail={CONVERGENCE_3D_SITE_ACTIF ? () => {
+                const demande: DemandeOuvertureMaquette = { repondre: setNoticeParcours };
+                window.dispatchEvent(new CustomEvent(EVENEMENT_OUVRIR_MAQUETTE_3D, { detail: demande }));
+                if (!demande.prise) setNoticeParcours('La maquette 3D s’ouvre depuis la page MimmozIA.');
+              } : () => commanderPanneau('parcours')}
+              {...(CONVERGENCE_3D_SITE_ACTIF ? { libelleDetail: 'Voir la maquette 3D' } : {})} notice={noticeParcours}
               bim={<EtapesBimChat conversationId={currentConversationId ?? null} statutVolume={parcoursEcran.parcours.etapes.find((x) => x.cle === 'volume')?.statut ?? null} />}
               reglage={(e, ouvert) => reglageDeLEtape(e, { conversationId: currentConversationId ?? null, messages: messages as never, onSend: (t) => handleSend(t), dansLeChat: true, onOuvrirCarte: () => commanderPanneau('terrain-carte'),
                 vuesEtape: parcoursEcran.sources.rendu.vues, onValiderVues: (vues) => { try { if (currentConversationId) champsBriefDeLaConversation(currentConversationId, { reglages: { vues } }); } catch { /* sans étude : mémoire du parcours */ } },
