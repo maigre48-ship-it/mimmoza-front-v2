@@ -13,7 +13,7 @@
 // =============================================================================
 
 /** Interrupteur du site (allumage dans un commit séparé : `git revert <sha>` pour revenir). */
-export const RENDUS_MISSION_SITE_ACTIF = false as boolean;
+export const RENDUS_MISSION_SITE_ACTIF = true as boolean;
 
 export type ModuleBonSite = 'M14' | 'M15';
 
