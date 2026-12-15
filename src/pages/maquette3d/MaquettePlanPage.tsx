@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Box, FileUp, Loader2, Upload, X } from "lucide-react";
 import { lirePlanDansLeNavigateur } from "../../spaces/copilot/plans-navigateur/lecturePlanNavigateur";
 import { maquetteDepuisPlanReconnu, resumeMaquettePlan } from "../../lib/maquette3d/depuisPlan";
@@ -18,6 +18,7 @@ import {
   FORMATS_PLAN_3D, idPlanValide, memoriserPlan, nouvelIdPlan, prendrePlanEnAttente, refusPlan, relirePlan,
 } from "../../lib/maquette3d/planLocal";
 import { VueMaquette3D } from "../../spaces/visite/VisiteMaquette3D";
+import { FICHIER_PROPOSITION } from "../../lib/maquette3d/convergence";
 import { chargerMaquetteServeur } from "../../spaces/visite/useSauvegardeMaquette";
 import "../../spaces/visite/visiteMaquette3D.css";
 
@@ -25,7 +26,7 @@ type Etat =
   | { readonly type: "choix"; readonly message?: string }
   | { readonly type: "lecture"; readonly fichier: string; readonly part: number; readonly texte: string }
   | { readonly type: "erreur"; readonly message: string; readonly versChat: boolean }
-  | { readonly type: "pret"; readonly id: string; readonly maquette: Maquette; readonly constats: readonly string[] };
+  | { readonly type: "pret"; readonly id: string; readonly maquette: Maquette; readonly constats: readonly string[]; readonly proposition?: boolean };
 
 /** Maquette relue de l'appareil : revalidée comme un fichier publié (rien n'est supposé). */
 function revalider(m: Maquette): Maquette | null {
@@ -35,6 +36,9 @@ function revalider(m: Maquette): Maquette | null {
 
 export default function MaquettePlanPage() {
   const { planId } = useParams<{ planId?: string }>();
+  // CONVERGENCE-3D-1 : « ?panneau=pro » ouvre « Images & film pro » à l'arrivée (Images / Film / Visite par l'export .glb).
+  const [recherche] = useSearchParams();
+  const panneauInitial = recherche.get("panneau") === "pro" ? "pro" as const : undefined;
   const navigate = useNavigate();
   const entree = useRef<HTMLInputElement>(null);
   const annulation = useRef<AbortController | null>(null);
@@ -91,7 +95,7 @@ export default function MaquettePlanPage() {
     if (idPlanValide(planId)) {
       const p = relirePlan(planId);
       const m = p ? revalider(p.maquette) : null;
-      if (p && m) { setEtat({ type: "pret", id: planId, maquette: m, constats: p.constats }); return; }
+      if (p && m) { setEtat({ type: "pret", id: planId, maquette: m, constats: p.constats, ...(p.fichier === FICHIER_PROPOSITION ? { proposition: true } : {}) }); return; }
       // Pas sur cet appareil : maquette gardée dans le compte (sauvegarde serveur), sinon choisir de nouveau le plan.
       setEtat({ type: "lecture", fichier: "", part: 0.05, texte: "Recherche de la maquette dans votre compte…" });
       void chargerMaquetteServeur(`plan:${planId}`).then((ms) => {
@@ -137,7 +141,8 @@ export default function MaquettePlanPage() {
           maquette={etat.maquette}
           catalogue={CATALOGUE_INTEGRE}
           visiteId={etat.id}
-          surtitre="Votre plan en 3D"
+          surtitre={etat.proposition ? "Proposition indicative Mimmoza" : "Votre plan en 3D"}
+          panneauInitial={panneauInitial}
           actions={
             <>
               <button type="button" className="m3d-bouton" onClick={choisir} title="Visiter un autre plan">

@@ -11,7 +11,7 @@
 // La toiture couvre l'emprise du niveau le plus haut (rectangle orienté) : sur un plan en L, elle est simplifiée.
 // =============================================================================
 
-import { aire, cadre, cadreMaquette, dansPolygone, estExterieure, type Maquette, type Pt } from "./modele";
+import { aire, cadre, cadreMaquette, dansPolygone, estExterieure, niveauRez, type Maquette, type Pt } from "./modele";
 import type { FinitionMur } from "./finitions";
 import { contourPlace, lireParcelle, type ReglageParcelle } from "./parcelle";
 
@@ -63,6 +63,12 @@ export type FormeToit = "aucun" | "plat" | "2pans" | "4pans";
 export type Couverture = "tuile" | "ardoise" | "zinc";
 export type Terrain = "aucun" | "pelouse" | "gravier" | "dallage";
 export type Limite = "haie" | "cloture" | "aucune";
+/**
+ * Couverture des parties basses des étages en retrait (toitsNiveaux.ts) — VISITE-NUIT-1 : « auto » = appentis quand le
+ * toit principal est en pente et que la partie basse s'y prête, sinon toit-terrasse ; « terrasse » partout ; « appentis »
+ * partout où c'est géométriquement possible (sinon terrasse).
+ */
+export type PartiesBasses = "auto" | "terrasse" | "appentis";
 
 export const COULEURS_VOLETS: readonly { id: string; nom: string; teinte: string }[] = [
   { id: "blanc", nom: "Blanc", teinte: "#efefec" },
@@ -105,13 +111,15 @@ export interface ReglagesExterieur {
   readonly parcelleChoisie: boolean;
   /** Recul minimal (m) de la maison aux limites quand on la pose automatiquement sur la parcelle. */
   readonly recul_m: number;
+  /** Couverture des parties basses des étages en retrait (VISITE-NUIT-1). */
+  readonly partiesBasses: PartiesBasses;
 }
 
 export const EXTERIEUR_DEFAUT: ReglagesExterieur = {
   facade: "enduit-blanc", facadesParCote: {}, soubassement: null,
   menuiserie: "alu-anthracite", volets: "aucun", couleurVolets: "gris", gardeCorps: "verre",
   toit: "2pans", couverture: "tuile", pente_deg: 35, faitageLong: true,
-  terrain: "aucun", jardin_m: 6, parcelle: null, limite: "haie", parcelleChoisie: false, recul_m: 3,
+  terrain: "aucun", jardin_m: 6, parcelle: null, limite: "haie", parcelleChoisie: false, recul_m: 3, partiesBasses: "auto",
 };
 
 /** Emprise (m²) au-delà de laquelle le toit proposé d'office est un toit-terrasse (immeubles, bureaux, plateaux). */
@@ -171,6 +179,7 @@ export function lireExterieur(brut: unknown): ReglagesExterieur {
     parcelle: lireParcelle(o["parcelle"]),
     limite: parmi(o["limite"], ["haie", "cloture", "aucune"] as const, d.limite),
     parcelleChoisie: o["parcelleChoisie"] === true,
+    partiesBasses: parmi(o["partiesBasses"], ["auto", "terrasse", "appentis"] as const, d.partiesBasses),
   };
 }
 
@@ -371,7 +380,7 @@ export function rectDansContour(r: RectPlan, contour: readonly Pt[]): boolean {
 
 /** Vrai si le rectangle touche le bâtiment (pièces du rez-de-chaussée, balcons compris, avec 20 cm de garde). */
 export function toucheBatiment(m: Pick<Maquette, "pieces" | "niveaux">, r: RectPlan): boolean {
-  const n0 = Math.min(...m.niveaux.map((n) => n.niveau));
+  const n0 = niveauRez(m.niveaux);
   const g = 0.2;
   const pts: Pt[] = [];
   for (let x = r.x0 - g; x <= r.x1 + g + 1e-9; x += Math.max(0.1, (r.x1 - r.x0 + 2 * g) / 6)) for (let y = r.y0 - g; y <= r.y1 + g + 1e-9; y += Math.max(0.1, (r.y1 - r.y0 + 2 * g) / 6)) pts.push([x, y]);
@@ -414,10 +423,134 @@ export function zoneCadree(
   return cadre([...contourJardin(m, r), [x0, y0], [x1, y1]]);
 }
 
+/**
+ * Emprise des niveaux AFFICHÉS quand on regarde le niveau `niveau` (VISITE-NUIT-1) : lui et ceux du dessous (une terrasse
+ * ou une aile du rez-de-chaussée qui dépasse sous l'étage restent visibles), sans les sous-sols quand on regarde un
+ * niveau hors sol (ils sont sous le terrain). Au rez-de-chaussée (ou au niveau le plus bas), c'est cadreMaquette(m, niveau).
+ */
+export function cadreNiveauxVisibles(
+  m: Pick<Maquette, "pieces" | "murs" | "dalles" | "niveaux">, niveau: number,
+): [number, number, number, number] {
+  const visibles = new Set(m.niveaux.map((n) => n.niveau).filter((n) => n <= niveau && (niveau < 0 || n >= 0)));
+  visibles.add(niveau);
+  const pts: Pt[] = [];
+  for (const n of visibles) {
+    const [x0, y0, x1, y1] = cadreMaquette(m, n);
+    if ([x0, y0, x1, y1].every(Number.isFinite)) pts.push([x0, y0], [x1, y1]);
+  }
+  return pts.length ? cadre(pts) : cadreMaquette(m, niveau);
+}
+
 /** Distance caméra–cible pour voir un disque de `rayon` mètres (champ vertical `fovDeg`, rapport largeur / hauteur). */
 export function distanceCadrage(rayon: number, fovDeg: number, aspect: number): number {
   const fov = (fovDeg * Math.PI) / 180;
   return (rayon / Math.tan(fov / 2)) * (aspect < 1 ? 1.25 / aspect : 1.1);
+}
+
+/**
+ * Direction de la caméra en vue d'ensemble (depuis la cible, repère de la scène : y en haut, z = −y du plan) :
+ * (0,5 ; 0,62 ; 0,68), soit une plongée d'environ 36°. Partagée par scene.ts (position de la vue) et rayonCadrage.
+ */
+export const DIRECTION_VUE_ENSEMBLE: readonly [number, number, number] = [0.5, 0.62, 0.68];
+
+/** Volume à cadrer, relatif à la cible de la caméra : emprise en plan [x0, y0, x1, y1] (m) et hauteurs (m). */
+export interface VolumeCadre {
+  /** Emprise en plan, coordonnées relatives à la cible (la cible est en (0, 0) à l'altitude du niveau affiché). */
+  readonly emprise: readonly [number, number, number, number];
+  /** Hauteur visible au-dessus de la cible : haut des murs du niveau affiché ou, toit affiché, faîtage. */
+  readonly haut_m: number;
+  /** Profondeur visible au-dessous de la cible : niveaux inférieurs encore affichés (rez-de-chaussée sous l'étage). */
+  readonly bas_m: number;
+}
+
+/** Marge du cadrage exact (comme distanceCadrage en paysage). */
+const MARGE_CADRAGE = 1.1;
+
+/**
+ * Distance minimale pour que les 8 coins du volume tiennent dans l'image, en PERSPECTIVE, la caméra regardant la cible
+ * depuis `direction` (plan : vu de dessus). Pour un coin q : profondeur d − q·u, et |q·axe| ≤ (d − q·u)·tan(demi-champ)
+ * sur chaque axe de l'image (largeur : × aspect), avec la marge de 10 %.
+ */
+export function distanceVolume(v: VolumeCadre, fovDeg: number, aspect: number, direction: readonly [number, number, number] | "plan" = DIRECTION_VUE_ENSEMBLE): number {
+  const t = Math.tan((fovDeg * Math.PI) / 360);
+  const a = Number.isFinite(aspect) && aspect > 0 ? aspect : 1;
+  if (!(t > 0) || !Number.isFinite(t)) return 0;
+  // Repère de la caméra : u (de la cible vers la caméra), droite, haut de l'image.
+  let u: [number, number, number];
+  let droite: [number, number, number];
+  let haut: [number, number, number];
+  if (direction === "plan") {
+    u = [0, 1, 0]; droite = [1, 0, 0]; haut = [0, 0, -1];
+  } else {
+    const n = Math.hypot(...direction) || 1;
+    u = [direction[0] / n, direction[1] / n, direction[2] / n];
+    const h = Math.hypot(u[0], u[2]) || 1;
+    droite = [u[2] / h, 0, -u[0] / h];
+    // haut = u × droite (perpendiculaire aux deux, composante verticale positive).
+    haut = [u[1] * droite[2] - u[2] * droite[1], u[2] * droite[0] - u[0] * droite[2], u[0] * droite[1] - u[1] * droite[0]];
+    if (haut[1] < 0) haut = [-haut[0], -haut[1], -haut[2]];
+  }
+  const dot = (p: readonly number[], q: readonly number[]): number => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const [x0, y0, x1, y1] = v.emprise;
+  const hs = [Math.max(0, v.haut_m) || 0, -(Math.max(0, v.bas_m) || 0)];
+  let d = 0;
+  for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of hs) {
+    const q = [x, z, -y];
+    if (!q.every(Number.isFinite)) continue;
+    const prof = dot(q, u);
+    d = Math.max(d, prof + (Math.abs(dot(q, haut)) * MARGE_CADRAGE) / t, prof + (Math.abs(dot(q, droite)) * MARGE_CADRAGE) / (t * a));
+  }
+  return d;
+}
+
+/**
+ * Rayon à cadrer en tenant compte de la HAUTEUR du bâtiment et de la perspective (VISITE-NUIT-1, 11/12/2026). Avant,
+ * seul le disque de l'emprise au sol (`rayon`) était cadré : un toit, ou le rez-de-chaussée et sa terrasse sous l'étage
+ * affiché, pouvaient sortir de l'image — marge faible en bas sur téléphone, maison coupée sous le toit sur bureau à
+ * l'ouverture d'« Extérieur ». Le rayon rendu est le plus grand de `rayon` et du rayon équivalent à distanceVolume :
+ * il ne fait que GRANDIR (le cadrage d'un niveau bas, déjà large grâce au disque, reste exactement celui d'avant).
+ */
+export function rayonCadrage(rayon: number, v: VolumeCadre, fovDeg: number, aspect: number, direction: readonly [number, number, number] | "plan" = DIRECTION_VUE_ENSEMBLE): number {
+  const r = Number.isFinite(rayon) && rayon > 0 ? rayon : 0;
+  const unite = distanceCadrage(1, fovDeg, aspect);
+  if (!(unite > 0) || !Number.isFinite(unite)) return r;
+  return Math.max(r, distanceVolume(v, fovDeg, aspect, direction) / unite);
+}
+
+/** Recul fait par la vue (panneau latéral ouvert, toit affiché) : distance d'avant, distance posée. */
+export interface ReculPanneau {
+  readonly de: number;
+  readonly a: number;
+}
+
+/**
+ * Distance caméra–cible quand le cadrage change — zone visible plus étroite ou plus large (panneau latéral ouvert,
+ * fermé ou changé), toit affiché ou masqué — VISITE-NUIT-1, en vue d'ensemble ou en plan. `avant` / `apres` : distances de cadrage de la maison dans l'ancienne et
+ * la nouvelle zone ; `distance` : distance actuelle (ou visée par le vol en cours) ; `manipulee` : l'utilisateur a
+ * tourné ou zoomé depuis le dernier cadrage automatique ; `recul` : recul fait à l'ouverture précédente (sinon null).
+ *   - Zone rétrécie (ouverture) : la caméra ne RECULE que si la maison ne tient plus. Sans manipulation, jusqu'à la
+ *     distance de cadrage de la zone libre ; après un zoom de l'utilisateur, en gardant son zoom relatif (comme la
+ *     feuille du bas), sans dépasser le cadrage. Jamais de rapprochement : une maison qui tient déjà ne bouge pas.
+ *   - Zone élargie (fermeture) : on défait le recul de l'ouverture si l'utilisateur n'a pas zoomé depuis (distance
+ *     inchangée), sans revenir plus près que le cadrage de la zone rendue ; sinon rien.
+ */
+export function distanceApresPanneau(o: {
+  readonly distance: number; readonly avant: number; readonly apres: number; readonly manipulee: boolean; readonly recul: ReculPanneau | null;
+}): { distance: number; recul: ReculPanneau | null } {
+  const { distance, avant, apres } = o;
+  if (![distance, avant, apres].every((x) => Number.isFinite(x) && x > 0)) return { distance, recul: o.recul };
+  if (apres >= avant) {
+    // La maison tient déjà dans la zone libre : rien. Sinon, jusqu'au cadrage (zoom relatif gardé après un zoom avant).
+    const voulue = o.manipulee ? Math.min(distance * (apres / avant), apres) : apres;
+    if (voulue <= distance * 1.01) return { distance, recul: o.recul };
+    return { distance: voulue, recul: { de: o.recul?.de ?? distance, a: voulue } };
+  }
+  if (o.recul && Math.abs(distance - o.recul.a) <= o.recul.a * 0.02) {
+    const d = Math.min(distance, Math.max(o.recul.de, apres));
+    // Retour partiel (une autre cause de recul demeure, ex. le toit encore affiché) : le reste pourra être défait ensuite.
+    return { distance: d, recul: d > o.recul.de * 1.01 ? { de: o.recul.de, a: d } : null };
+  }
+  return { distance, recul: null };
 }
 
 /** Part de la largeur au-delà de laquelle un panneau ne « couvre » plus la droite (téléphone : panneau en bas, pleine largeur). */

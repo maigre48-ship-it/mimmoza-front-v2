@@ -5,7 +5,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { EXTERIEUR_DEFAUT, PART_MAX_COUVERT_VERTICAL, PART_MAX_PANNEAU_DROITE, cadrageZoneVisible, champVisibleDeg, cadresToit, distanceCadrage, exterieurDOrigine, reculMaximal, zoneCadree, type ReglagesExterieur } from "./exterieur.ts";
+import {
+  DIRECTION_VUE_ENSEMBLE, EXTERIEUR_DEFAUT, PART_MAX_COUVERT_VERTICAL, PART_MAX_PANNEAU_DROITE, cadreNiveauxVisibles, cadrageZoneVisible, champVisibleDeg, cadresToit,
+  distanceApresPanneau, distanceCadrage, distanceVolume, exterieurDOrigine, rayonCadrage, reculMaximal, zoneCadree, type ReglagesExterieur, type VolumeCadre,
+} from "./exterieur.ts";
 import { cadreMaquette, lireMaquette, type Maquette, type Pt } from "./modele.ts";
 import { contourPlace, parcelleMimmoza } from "./parcelle.ts";
 import { placerMaisonSurParcelle } from "./placementParcelle.ts";
@@ -158,5 +161,140 @@ describe("cadrage sur la bande visible (feuille du bas, téléphone) — VISITE-
     assert.equal(z.decalage_px, 150);
     assert.equal(z.decalage_y_px, 50);
     assert.equal(z.aspect, 700 / 500);
+  });
+});
+
+// ───────────── VISITE-NUIT-1 : hauteur au cadrage, recul à l'ouverture d'un panneau latéral ─────────────
+
+/** Projection d'un point (relatif à la cible, repère de la scène) par une caméra placée à `d` dans DIRECTION_VUE_ENSEMBLE. */
+function projeter(q: readonly [number, number, number], d: number, fovDeg: number, aspect: number): [number, number] {
+  const n = Math.hypot(...DIRECTION_VUE_ENSEMBLE);
+  const u = DIRECTION_VUE_ENSEMBLE.map((x) => x / n);
+  const h = Math.hypot(u[0], u[2]);
+  const dr = [u[2] / h, 0, -u[0] / h];
+  const ht = [u[1] * dr[2] - u[2] * dr[1], u[2] * dr[0] - u[0] * dr[2], u[0] * dr[1] - u[1] * dr[0]];
+  const dot = (a: readonly number[], b: readonly number[]): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const t = Math.tan((fovDeg * Math.PI) / 360);
+  const prof = d - dot(q, u);
+  return [dot(q, dr) / (prof * t * aspect), Math.abs(dot(q, ht)) / (prof * t)];
+}
+
+const coins = (v: VolumeCadre): [number, number, number][] => {
+  const [x0, y0, x1, y1] = v.emprise;
+  const out: [number, number, number][] = [];
+  for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [v.haut_m, -v.bas_m]) out.push([x, z, -y]);
+  return out;
+};
+
+describe("hauteur du bâtiment au cadrage — VISITE-NUIT-1", () => {
+  it("démo au rez-de-chaussée, bureau 1 280 × 800 : cadrage d'avant inchangé (0 %)", () => {
+    const m = demo();
+    const [x0, y0, x1, y1] = cadreMaquette(m, 0);
+    const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+    const r = Math.max(4, Math.hypot(x1 - x0, y1 - y0) / 2);
+    const v: VolumeCadre = { emprise: [x0 - cx, y0 - cy, x1 - cx, y1 - cy], haut_m: m.niveaux[0].hauteur_m, bas_m: 0 };
+    for (const aspect of [1280 / 800, (1280 - 352) / 800]) assert.equal(rayonCadrage(r, v, 36, aspect), r, `aspect ${aspect}`);
+  });
+
+  it("démo à l'étage avec le toit (faîtage à 8,5 m) : le rayon grandit, et les 8 coins tiennent dans l'image", () => {
+    const m = demo();
+    const [x0, y0, x1, y1] = cadreNiveauxVisibles(m, 1);
+    const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+    const r = Math.hypot(x1 - x0, y1 - y0) / 2;
+    const v: VolumeCadre = { emprise: [x0 - cx, y0 - cy, x1 - cx, y1 - cy], haut_m: 8.5 - 2.75, bas_m: 2.75 };
+    for (const [aspect, fov] of [[1280 / 800, 36], [(820 - 352) / 1180, 36], [390 / 220, champVisibleDeg(36, 220 / 844)]]) {
+      const re = rayonCadrage(r, v, fov, aspect);
+      // En portrait (tablette), le disque de l'emprise, cadré en largeur, laisse déjà assez de hauteur.
+      assert.ok(aspect < 1 ? re >= r : re > r, `aspect ${aspect} : ${re} ≤ ${r}`);
+      const d = distanceCadrage(re, fov, aspect);
+      for (const q of coins(v)) {
+        const [px, py] = projeter(q, d, fov, aspect);
+        assert.ok(Math.abs(px) <= 1 / 1.1 + 1e-9 && py <= 1 / 1.1 + 1e-9, `coin ${q} hors champ (${px}, ${py})`);
+      }
+    }
+    // Ancien calcul (emprise de l'étage seul, sans hauteur, cible au centre de l'étage) : la maison sortait de l'image.
+    const [a0, b0, a1, b1] = cadreMaquette(m, 1);
+    const [ax, ay] = [(a0 + a1) / 2, (b0 + b1) / 2];
+    const ancien = distanceCadrage(Math.hypot(a1 - a0, b1 - b0) / 2, 36, 1280 / 800);
+    const vAncien: VolumeCadre = { emprise: [x0 - ax, y0 - ay, x1 - ax, y1 - ay], haut_m: v.haut_m, bas_m: v.bas_m };
+    assert.ok(coins(vAncien).some((q) => projeter(q, ancien, 36, 1280 / 800)[1] > 1), "l'ancien cadrage tenait déjà");
+  });
+
+  it("plan vu de dessus : la hauteur ne compte presque pas ; valeurs invalides neutres", () => {
+    const v: VolumeCadre = { emprise: [-5, -5, 5, 5], haut_m: 2.5, bas_m: 0 };
+    assert.equal(rayonCadrage(7.1, v, 36, 1.6, "plan"), 7.1);
+    assert.equal(rayonCadrage(7, { emprise: [Number.NaN, 0, 1, 1], haut_m: Number.NaN, bas_m: -3 }, 36, 1.6), 7);
+    assert.equal(distanceVolume(v, 0, 1.6), 0);
+  });
+
+  it("cadreNiveauxVisibles : rez-de-chaussée = son emprise ; étage = avec le rez-de-chaussée ; sous-sols ignorés hors sol", () => {
+    const m = demo();
+    assert.deepEqual(cadreNiveauxVisibles(m, 0), cadreMaquette(m, 0));
+    const [, y0] = cadreNiveauxVisibles(m, 1);
+    assert.equal(y0, cadreMaquette(m, 0)[1], "terrasse du rez-de-chaussée hors du cadre de l'étage");
+    const ss = lireMaquette({
+      format: "mimmozia.maquette-3d", version: 1, titre: "Sous-sol",
+      niveaux: [{ niveau: -1, libelle: "Sous-sol", altitude_m: -2.8, hauteur_m: 2.5 }, { niveau: 0, libelle: "RDC", altitude_m: 0, hauteur_m: 2.7 }],
+      pieces: [
+        { id: "c", titre: "Cave", fonction: "cave", niveau: -1, polygone_m: [[-10, -10], [20, -10], [20, 20], [-10, 20]] },
+        { id: "s", titre: "Séjour", fonction: "sejour", niveau: 0, polygone_m: [[0, 0], [10, 0], [10, 8], [0, 8]] },
+      ],
+      ouvertures: [], escaliers: [], meubles: [],
+    });
+    assert.ok(ss.ok);
+    assert.deepEqual(cadreNiveauxVisibles(ss.maquette, 0), [0, 0, 10, 8]);
+    assert.deepEqual(cadreNiveauxVisibles(ss.maquette, -1), [-10, -10, 20, 20]);
+  });
+});
+
+describe("recul à l'ouverture d'un panneau latéral — VISITE-NUIT-1", () => {
+  it("bureau : la maison tient déjà (distance ≥ cadrage de la zone libre) → rien ne bouge", () => {
+    const avant = distanceCadrage(7.25, 36, 1280 / 800);
+    const apres = distanceCadrage(7.25, 36, (1280 - 352) / 800);
+    assert.equal(apres, avant); // paysage des deux côtés : même distance
+    for (const manipulee of [false, true]) {
+      const r = distanceApresPanneau({ distance: avant, avant, apres, manipulee, recul: null });
+      assert.equal(r.distance, avant);
+      assert.equal(r.recul, null);
+    }
+    // Zoom arrière de l'utilisateur : jamais de rapprochement.
+    assert.equal(distanceApresPanneau({ distance: 60, avant, apres, manipulee: true, recul: null }).distance, 60);
+  });
+
+  it("tablette : panneau de 352 px sur 820 px → recul jusqu'au cadrage de la zone libre, défait à la fermeture", () => {
+    const avant = distanceCadrage(7.25, 36, 820 / 1180);
+    const apres = distanceCadrage(7.25, 36, (820 - 352) / 1180);
+    assert.ok(apres > avant * 1.5);
+    const o = distanceApresPanneau({ distance: avant, avant, apres, manipulee: false, recul: null });
+    assert.equal(o.distance, apres);
+    assert.deepEqual(o.recul, { de: avant, a: apres });
+    const f = distanceApresPanneau({ distance: o.distance, avant: apres, apres: avant, manipulee: false, recul: o.recul });
+    assert.equal(f.distance, avant);
+    assert.equal(f.recul, null);
+  });
+
+  it("tablette après un zoom avant de l'utilisateur : zoom relatif gardé ; après un zoom pendant l'ouverture : pas de retour", () => {
+    const avant = 40;
+    const apres = 70;
+    const o = distanceApresPanneau({ distance: 20, avant, apres, manipulee: true, recul: null });
+    assert.equal(o.distance, 35);
+    // L'utilisateur a zoomé (25 m) avant de fermer : sa distance est gardée.
+    assert.equal(distanceApresPanneau({ distance: 25, avant: apres, apres: avant, manipulee: true, recul: o.recul }).distance, 25);
+  });
+
+  it("deux causes (panneau puis toit) : retour en deux temps, jamais plus près que le cadrage restant", () => {
+    const panneau = distanceApresPanneau({ distance: 42, avant: 42, apres: 66, manipulee: false, recul: null });
+    const toit = distanceApresPanneau({ distance: panneau.distance, avant: 66, apres: 75, manipulee: false, recul: panneau.recul });
+    assert.deepEqual(toit.recul, { de: 42, a: 75 });
+    // Fermeture du panneau (toit encore affiché : cadrage plein écran à 48 m) puis masquage du toit (cadrage à 42 m).
+    const f1 = distanceApresPanneau({ distance: 75, avant: 75, apres: 48, manipulee: false, recul: toit.recul });
+    assert.equal(f1.distance, 48);
+    const f2 = distanceApresPanneau({ distance: 48, avant: 48, apres: 42, manipulee: false, recul: f1.recul });
+    assert.equal(f2.distance, 42);
+    assert.equal(f2.recul, null);
+  });
+
+  it("valeurs invalides : distance inchangée", () => {
+    for (const x of [0, Number.NaN, -3]) assert.equal(distanceApresPanneau({ distance: 30, avant: x, apres: 40, manipulee: false, recul: null }).distance, 30);
   });
 });

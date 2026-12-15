@@ -10,7 +10,7 @@ import { COUVERTURES, orientation, type CadreToit, type Orientation, type Reglag
 import type { Pt } from "./modele";
 import type { Materiaux } from "./materiaux";
 import { toitureAiles, type ToitureAiles } from "./noues";
-import type { AppentisBas, RectBas, ToitBas } from "./toitsNiveaux";
+import { DALLAGE_TERRASSE_M, type AppentisBas, type RectBas, type ToitBas } from "./toitsNiveaux";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const DEBORD_M = 0.45;
@@ -302,8 +302,8 @@ export function construireTerrain(contour: readonly Pt[], r: ReglagesExterieur, 
 
 // ───────────────────────── Toitures des niveaux en retrait (TOIT-NIVEAUX-1, 11/12/2026) ─────────────────────────
 
-/** Épaisseur du dallage sur plots de la terrasse basse, posé sur le plancher du dessus. */
-export const DALLAGE_TERRASSE_M = 0.03;
+/** Épaisseur du dallage sur plots de la terrasse basse (définie dans toitsNiveaux.ts, qui en déduit le seuil des portes-fenêtres). */
+export { DALLAGE_TERRASSE_M };
 /** Hauteur du garde-corps d'une terrasse accessible, au-dessus du dallage. */
 export const GARDE_CORPS_TERRASSE_M = 1.0;
 /** Hauteur de l'acrotère maçonné sous un garde-corps vitré ou à barreaux. */

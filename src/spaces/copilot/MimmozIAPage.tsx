@@ -1,5 +1,9 @@
 import { texteDictee } from './utils/texteDictee';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+// CONVERGENCE-3D-1 : interrupteur allumé → la maquette 3D (proposition Mimmoza) remplace le Studio pour concevoir.
+import { CONVERGENCE_3D_SITE_ACTIF, entreeDepuisPreparation, EVENEMENT_OUVRIR_MAQUETTE_3D, type DemandeOuvertureMaquette } from '@/lib/maquette3d/convergence';
+import type { PreparationStockee } from './studio3d/preparationStudio';
 import {
   MapPin, Home, TrendingUp, Gauge, LandPlot, Sparkles,
   Paperclip, Mic, ArrowUp, X, Box,
@@ -640,6 +644,37 @@ export default function MimmozIAPage() {
     window.addEventListener(EVENEMENT_OUVRIR_PLANS_STUDIO, surPlans);
     return () => window.removeEventListener(EVENEMENT_OUVRIR_PLANS_STUDIO, surPlans);
   }, [preparerDossier]);
+  // CONVERGENCE-3D-1 — maquette 3D du projet de la conversation : plan proposé par Mimmoza depuis la 3D préparée
+  // (parcelle, règles PLU, programme), meublé, ouvert sur /maquette-3d/<id> (« ?panneau=pro » : Images & film pro).
+  const naviguerMaquette = useNavigate();
+  const ouvrirMaquetteProposee = useCallback(async (p: PreparationStockee, panneau?: 'pro'): Promise<string | null> => {
+    const { preparerMaquetteProposee } = await import('@/spaces/visite/maquetteProposee');
+    const m = preparerMaquetteProposee(entreeDepuisPreparation(p), panneau);
+    if (!m.ok) return m.erreur;
+    naviguerMaquette(m.url);
+    return null;
+  }, [naviguerMaquette]);
+  useEffect(() => {
+    if (!CONVERGENCE_3D_SITE_ACTIF) return;
+    const surMaquette = (e: Event) => {
+      const d = (e as CustomEvent<DemandeOuvertureMaquette>).detail;
+      if (!d || typeof d.repondre !== 'function') return;
+      d.prise = true;
+      void (async () => {
+        const state = useCopilotStore.getState();
+        const conversationId = state.currentConversationId;
+        if (!conversationId) return 'Ouvrez d’abord la conversation du projet.';
+        const ref = preparationCourante(state.messages as never, conversationId) ?? await chargerPreparationBase(conversationId);
+        if (!ref) return 'Préparez d’abord la 3D du projet (étape 3) : la maquette s’ouvrira ensuite.';
+        const lu = await supabase.from('studio_preparations').select('id,idu,entree,volume').eq('id', ref.preparationId).maybeSingle();
+        const p = lu.error ? null : lirePreparationStockee(lu.data);
+        if (!p) return 'La 3D préparée est illisible : demandez à Mimmo de la préparer à nouveau.';
+        return ouvrirMaquetteProposee(p, d.panneau);
+      })().then((m) => d.repondre(m), (err: unknown) => d.repondre(err instanceof Error ? err.message : 'Ouverture de la maquette impossible.'));
+    };
+    window.addEventListener(EVENEMENT_OUVRIR_MAQUETTE_3D, surMaquette);
+    return () => window.removeEventListener(EVENEMENT_OUVRIR_MAQUETTE_3D, surMaquette);
+  }, [ouvrirMaquetteProposee]);
   // VIS-15 : « Ouvrir mon projet en 3D » (fin de mission de conception, chat ou panneau Missions) — le serveur prépare la 3D
   // de la conception de la mission (action directe, moteur déterministe, aucun jeton), puis le Studio s'ouvre par le
   // parcours existant « Voir en 3D », comme « Ouvrir la 3D préparée » du Dossier 3D.
@@ -660,6 +695,10 @@ export default function MimmozIAPage() {
         const lu = await supabase.from('studio_preparations').select('id,idu,entree,volume').eq('id', issue.preparationId).maybeSingle();
         const p = lu.error ? null : lirePreparationStockee(lu.data);
         if (!p) return { ok: false as const, message: 'La 3D préparée est illisible : réessayez.' };
+        if (CONVERGENCE_3D_SITE_ACTIF) {
+          const refus = await ouvrirMaquetteProposee(p);
+          return refus ? { ok: false as const, message: refus } : { ...issue, ouvert: true };
+        }
         const o = ouverturePreparation(p);
         if (!o.ok) return { ok: false as const, message: o.erreur };
         const res = await voirEn3D(o.fiche, conversationId, o.terrain);
@@ -668,7 +707,7 @@ export default function MimmozIAPage() {
     };
     window.addEventListener(EVENEMENT_OUVRIR_PROJET_3D, surProjet3D);
     return () => window.removeEventListener(EVENEMENT_OUVRIR_PROJET_3D, surProjet3D);
-  }, [voirEn3D]);
+  }, [voirEn3D, ouvrirMaquetteProposee]);
   // VIS-18a — logement témoin personnalisé envoyé par le Studio (cadre : sa fenêtre et son origine ; autre onglet :
   // BroadcastChannel, même origine, projet de la conversation courante) → copie locale, studio_temoins, événement.
   useEffect(() => {

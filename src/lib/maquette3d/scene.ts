@@ -24,7 +24,7 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
-  arriveeEscalier, arrondi, cadre, cadreMaquette, centre, dansPolygone, emplacementLibre, emprise, estExterieure, estHumide, normaleDehors, normaliserAngle, nouvelIdMeuble, pieceSous, troncons,
+  arriveeEscalier, arrondi, cadre, cadreMaquette, centre, dansPolygone, emplacementLibre, emprise, estExterieure, estHumide, niveauRez, normaleDehors, normaliserAngle, nouvelIdMeuble, pieceSous, tremieDans, troncons,
   type Maquette, type MeublePlace, type NiveauMaquette, type PieceMaquette, type Pt, type Troncon,
 } from "./modele";
 import { estArchitecture, estAuSol, estEscalier, estJardin, type ArticleCatalogue } from "./catalogue";
@@ -34,11 +34,11 @@ import { construireMeuble, type OptionsMeuble } from "./meubles3d";
 import { murParId, solParId, type Finitions } from "./finitions";
 import { RAYON_PMR_M, type CerclePMR } from "./pmr";
 import {
-  EXTERIEUR_DEFAUT, cadrageZoneVisible, cadresToit, champVisibleDeg, contourJardin, couleurVolets, distanceCadrage, emplacementJardin, facadeDe, facadeParId, menuiserieParId, orientation,
-  reculMaximal, zoneCadree, type Orientation, type ReglagesExterieur,
+  DIRECTION_VUE_ENSEMBLE, EXTERIEUR_DEFAUT, cadreNiveauxVisibles, cadrageZoneVisible, cadresToit, champVisibleDeg, contourJardin, couleurVolets, distanceApresPanneau, distanceCadrage, emplacementJardin,
+  facadeDe, facadeParId, menuiserieParId, orientation, rayonCadrage, reculMaximal, zoneCadree, type Orientation, type ReculPanneau, type ReglagesExterieur,
 } from "./exterieur";
 import { construireTerrain, construireToits, construireToitsBas } from "./exterieur3d";
-import { toitsBas } from "./toitsNiveaux";
+import { accesTerrasses, toitsBas } from "./toitsNiveaux";
 import { occlusionAmbianteConseillee } from "./grandesMaquettes";
 import { contourPlace } from "./parcelle";
 // Export .glb (« Images & film pro ») : rôle de chaque maillage, lu par exportGlb.ts (chargé à la demande).
@@ -131,6 +131,8 @@ function boiteMur(L: number, h: number, ep: number): THREE.BoxGeometry {
   return g;
 }
 const versScene = (x: number, y: number, alt = 0): THREE.Vector3 => new THREE.Vector3(x, alt, -y);
+/** Les deux coins d'un cadre [xmin, ymin, xmax, ymax]. */
+const paires = ([x0, y0, x1, y1]: readonly number[]): Pt[] => [[x0, y0], [x1, y1]];
 const adoucir = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 function typeSol(p: PieceMaquette): TypeSol {
@@ -176,6 +178,10 @@ export class VisionneuseMaquette {
   private decalageVueY = 0;
   /** Dernier cadrage d'ensemble : parcelle comprise ou non (recadrage par double-tap, feuille ouverte ou fermée). */
   private dernierTerrain = false;
+  /** L'utilisateur a tourné ou zoomé depuis le dernier cadrage automatique (vue()) — VISITE-NUIT-1. */
+  private manipulee = false;
+  /** Recul fait à l'ouverture d'un panneau latéral, défait à sa fermeture (distanceApresPanneau) — VISITE-NUIT-1. */
+  private reculPanneau: ReculPanneau | null = null;
   /** Double-tap : doigts posés sur la toile, appui en cours (un seul doigt) et dernier tap. */
   private readonly doigts = new Set<number>();
   private tapeAppui: Tape | null = null;
@@ -264,6 +270,7 @@ export class VisionneuseMaquette {
     this.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.controls.addEventListener("start", () => {
       this.anim = null;
+      this.manipulee = true;
       if (this.controls.autoRotate) {
         this.controls.autoRotate = false;
         this.rappels.vueLibre?.();
@@ -325,7 +332,8 @@ export class VisionneuseMaquette {
     this.cadrerSoleil();
 
     this.remplacerMeubles(meubles);
-    this.courant = maquette.niveaux[0]?.niveau ?? 0;
+    // Départ au rez-de-chaussée, pas au sous-sol (VISITE-NUIT-1).
+    this.courant = niveauRez(maquette.niveaux);
     this.afficherNiveaux();
     this.vue("ensemble", false);
   }
@@ -378,14 +386,19 @@ export class VisionneuseMaquette {
   private toitDemande = false;
   private vueActive: VueMaquette | "piece" = "ensemble";
 
-  /** Altitude du dessus du terrain (et des articles de jardin) : sous le plancher du rez-de-chaussée. */
+  /**
+   * Altitude du dessus du terrain (et des articles de jardin) : sous le plancher du rez-de-chaussée — pas du sous-sol
+   * (VISITE-NUIT-1 : avant, le jardin descendait au niveau −1 et le sous-sol sortait de terre).
+   */
   private altitudeJardin(): number {
-    const bas = [...(this.maquette?.niveaux ?? [])].sort((a, b) => a.niveau - b.niveau)[0];
-    return (bas?.altitude_m ?? 0) - DALLE_M + 0.005;
+    const niveaux = this.maquette?.niveaux ?? [];
+    const rez = niveaux.find((n) => n.niveau === niveauRez(niveaux));
+    return (rez?.altitude_m ?? 0) - DALLE_M + 0.005;
   }
 
+  /** Niveau du rez-de-chaussée (jardin, balcons posés au sol) : le plus bas des niveaux hors sol (niveauRez). */
   private niveauBas(): number {
-    return Math.min(...(this.maquette?.niveaux ?? []).map((n) => n.niveau), 0);
+    return niveauRez(this.maquette?.niveaux ?? []);
   }
 
   /**
@@ -469,6 +482,7 @@ export class VisionneuseMaquette {
     this.scene.add(this.groupeToit);
     this.terrain = construireTerrain(contourJardin(m, R), R, this.M, this.altitudeJardin());
     if (this.terrain) this.terrain.userData.mz = { role: "terrain", detail: R.terrain };
+    if (this.terrain) this.terrain.visible = this.courant >= 0; // masqué vu d'un sous-sol (afficherNiveaux)
     if (this.terrain) this.scene.add(this.terrain);
     this.dessinerParcelle();
     this.majToit();
@@ -534,7 +548,13 @@ export class VisionneuseMaquette {
   setToitVisible(actif: boolean): void {
     this.toitDemande = actif;
     if (actif && this.vueActive === "piece") this.vue("ensemble");
+    // VISITE-NUIT-1 : en vue d'ensemble, un toit qui apparaît (bouton Toiture, panneau Extérieur) peut sortir de l'image
+    // (cadrage fait sans lui, puis passage au dernier étage à distance gardée) : la caméra recule s'il ne tient pas, et
+    // revient quand il disparaît.
+    const avant = this.maquette && this.vueActive === "ensemble" ? this.cadrage(this.dernierTerrain) : null;
     this.majToit();
+    const apres = avant ? this.cadrage(this.dernierTerrain) : null;
+    if (avant && apres) this.ajusterDistance(avant.d, apres);
   }
 
   private majToit(): void {
@@ -550,8 +570,10 @@ export class VisionneuseMaquette {
     // Trémies : emprise des escaliers du niveau du dessous, découpée dans les sols et la dalle de ce niveau.
     const trous = this.tremies(info.niveau);
     const percer = (forme: THREE.Shape, poly: readonly Pt[]): void => {
-      for (const t of trous) {
-        if (t.every(([x, y]) => dansPolygone(x, y, poly))) forme.holes.push(new THREE.Path(t.map(([x, y]) => new THREE.Vector2(x, y))));
+      for (const t0 of trous) {
+        // Escalier contre un mur : bord de la trémie sur le bord du sol → trémie resserrée d'1,5 cm pour être percée.
+        const t = tremieDans(t0, poly);
+        if (t) forme.holes.push(new THREE.Path(t.map(([x, y]) => new THREE.Vector2(x, y))));
       }
     };
 
@@ -584,7 +606,8 @@ export class VisionneuseMaquette {
       groupe.add(dalle);
     }
 
-    for (const t of troncons(m, info.niveau)) this.construireTroncon(niv, t);
+    // VISITE-NUIT-1 : une fenêtre de pièce de vie qui donne sur une terrasse basse devient une porte-fenêtre.
+    for (const t of troncons(this.avecAccesTerrasses(m), info.niveau)) this.construireTroncon(niv, t);
     this.mzTroncon = null;
 
     for (const e of m.escaliers.filter((x) => x.niveau === info.niveau)) {
@@ -594,6 +617,7 @@ export class VisionneuseMaquette {
       const arrivee = e.arrivee_m ?? montee;
       if (e.forme === "helicoidal" && e.centre_m && e.rayon_m) this.construireHelice(groupe, e.centre_m, e.rayon_m, e.marches, e.montee, depart, arrivee, e.polygone_m, e.rotation);
       else if (e.forme === "quart_tournant" && e.tournant) this.construireQuart(groupe, e.polygone_m, e.montee, e.tournant, e.largeur_m, arrivee - depart, depart, e.marches);
+      else if (e.forme === "demi_tournant" && e.tournant) this.construireDemi(groupe, e.polygone_m, e.montee, e.tournant, e.largeur_m, arrivee - depart, depart, e.marches);
       else this.construireEscalier(groupe, e.polygone_m, e.montee, arrivee - depart, depart, e.marches);
     }
 
@@ -784,7 +808,8 @@ export class VisionneuseMaquette {
       face: (cotes.find((x) => x?.startsWith("ext:"))?.slice(4) as FaceExport | undefined) ?? null,
       pieces: cotes.filter((x): x is string => !!x && !x.startsWith("ext:")),
     };
-    const bas0 = niv.info.niveau === Math.min(...(this.maquette?.niveaux ?? [niv.info]).map((n) => n.niveau));
+    // Soubassement au rez-de-chaussée, pas au sous-sol enterré (VISITE-NUIT-1).
+    const bas0 = niv.info.niveau === niveauRez(this.maquette?.niveaux ?? [niv.info]);
     const soub = bas0 && dehors ? facadeParId(R.soubassement) : undefined;
     /** Plaque de soubassement côté dehors, du bas de la dalle à `haut` (m). */
     const soubassement = (long: number, haut: number): void => {
@@ -842,7 +867,8 @@ export class VisionneuseMaquette {
         this.forceMz(null);
       }
     } else {
-      const bas = t.type === "fenetre" ? Math.min(1.6, Math.max(0, t.allege ?? 0.9)) : 0;
+      // Porte-fenêtre (« baie ») : seuil éventuel (accès à une terrasse basse, au-dessus du dallage — VISITE-NUIT-1).
+      const bas = t.type === "fenetre" ? Math.min(1.6, Math.max(0, t.allege ?? 0.9)) : Math.min(0.2, Math.max(0, t.allege ?? 0));
       const haut = Math.min(H - 0.05, t.hauteur !== undefined ? bas + t.hauteur : 2.15);
       if (bas > 0) {
         const allege = this.partie(niv, this.M.mur, L, 0, bas, ep, "corps");
@@ -1097,6 +1123,44 @@ export class VisionneuseMaquette {
     for (let j = 0; j < n2; j++) this.blocMarche(groupe, vers(s1 - w / 2, q0 + w + (j + 0.5) * g2), angD, g2, w, base + ((n1 + 2 + j) * hauteur) / total);
   }
 
+  /**
+   * Demi-tournant (plan lu) : première volée selon la montée, du côté opposé au virage ; palier sur toute la largeur au
+   * bout ; seconde volée en sens inverse, du côté du virage. Emprise projetée sur (u, d) : u = montée, d = côté du virage.
+   * Le palier compte pour une marche ; la seconde volée garde le giron de la première (elle peut être plus courte).
+   */
+  private construireDemi(
+    groupe: THREE.Group, poly: readonly Pt[], montee: Pt, tournant: "gauche" | "droite", largeurVolee: number | undefined,
+    hauteur: number, base = 0, marches?: number,
+  ): void {
+    const l = Math.hypot(montee[0], montee[1]) || 1;
+    const u: Pt = [montee[0] / l, montee[1] / l];
+    const d: Pt = tournant === "droite" ? [u[1], -u[0]] : [-u[1], u[0]];
+    const s = poly.map((p) => p[0] * u[0] + p[1] * u[1]);
+    const q = poly.map((p) => p[0] * d[0] + p[1] * d[1]);
+    const [s0, s1, q0, q1] = [Math.min(...s), Math.max(...s), Math.min(...q), Math.max(...q)];
+    const L = s1 - s0;
+    const W = q1 - q0;
+    const w = Math.max(0.5, Math.min(largeurVolee ?? 1, W / 2));
+    // Profondeur du palier : la largeur des volées, sans dépasser le tiers de la longueur de la cage.
+    const wp = Math.min(w, L / 3);
+    const lv = L - wp;
+    const n = marches ?? Math.max(6, Math.round(hauteur / 0.18));
+    const n1 = Math.max(1, Math.round((n - 1) / 2));
+    const n2 = Math.max(1, n - 1 - n1);
+    const total = n1 + 1 + n2;
+    const vers = (sv: number, qv: number): Pt => [u[0] * sv + d[0] * qv, u[1] * sv + d[1] * qv];
+    const angU = Math.atan2(u[1], u[0]);
+    const angR = Math.atan2(-u[1], -u[0]);
+    // Volée 1 : s ∈ [s0, s0 + lv], q ∈ [q0, q0 + w].
+    const g1 = lv / n1;
+    for (let i = 0; i < n1; i++) this.blocMarche(groupe, vers(s0 + (i + 0.5) * g1, q0 + w / 2), angU, g1, w, base + ((i + 1) * hauteur) / total);
+    // Palier : s ∈ [s1 − wp, s1], toute la largeur.
+    this.blocMarche(groupe, vers(s1 - wp / 2, (q0 + q1) / 2), angU, wp, W, base + ((n1 + 1) * hauteur) / total);
+    // Volée 2 : q ∈ [q1 − w, q1], du palier vers s0, même giron que la première (bornée à la cage).
+    const g2 = Math.min(g1, lv / n2);
+    for (let j = 0; j < n2; j++) this.blocMarche(groupe, vers(s1 - wp - (j + 0.5) * g2, q1 - w / 2), angR, g2, w, base + ((n1 + 2 + j) * hauteur) / total);
+  }
+
   // ───────────── meubles ─────────────
 
   private estJardinMeuble(m: MeublePlace): boolean {
@@ -1311,6 +1375,19 @@ export class VisionneuseMaquette {
     this.reconstruireNiveaux();
   }
 
+  /** Maquette aux ouvertures effectives : accès aux terrasses basses (accesTerrasses), selon la toiture choisie. */
+  private avecAccesTerrasses(m: Maquette): Maquette {
+    const R = this.exterieur;
+    const cle = `${R.toit}|${R.pente_deg}|${R.partiesBasses}`;
+    if (this.accesCache?.m === m && this.accesCache.cle === cle) return this.accesCache.res;
+    const { ouvertures, acces } = accesTerrasses(m, toitsBas(m, R));
+    const res = acces.length ? { ...m, ouvertures } : m;
+    this.accesCache = { m, cle, res };
+    return res;
+  }
+
+  private accesCache: { m: Maquette; cle: string; res: Maquette } | null = null;
+
   private reconstruireNiveaux(): void {
     if (!this.maquette) return;
     for (const info of this.maquette.niveaux) {
@@ -1461,6 +1538,12 @@ export class VisionneuseMaquette {
     const [x0, y0, x1, y1] = this.maquette ? cadreMaquette(this.maquette, n) : [0, 0, 0, 0];
     const cible = versScene((x0 + x1) / 2, (y0 + y1) / 2, (this.niveaux.get(n)?.info.altitude_m ?? 0) + 0.3);
     this.voler(this.camera.position.clone().add(new THREE.Vector3(cible.x - this.controls.target.x, dy, cible.z - this.controls.target.z)), cible, 900);
+    // VISITE-NUIT-1 : en vue d'ensemble, un niveau qui ne tient pas à la distance gardée (étage avec le rez-de-chaussée
+    // dessous, sous-sol plus grand que la maison) fait reculer la caméra — jamais avancer, rien après un zoom.
+    if (this.vueActive !== "piece") {
+      const c = this.cadrage(this.dernierTerrain);
+      if (c) this.ajusterDistance(c.d, c, false);
+    }
   }
 
   getNiveau(): number {
@@ -1468,7 +1551,17 @@ export class VisionneuseMaquette {
   }
 
   private afficherNiveaux(): void {
-    for (const [num, n] of this.niveaux) n.groupe.visible = num <= this.courant;
+    // VISITE-NUIT-1 : vu d'un niveau hors sol, les sous-sols (sous le terrain) sont masqués ; vu d'un sous-sol, le terrain
+    // et la parcelle, qui le recouvriraient, le sont.
+    for (const [num, n] of this.niveaux) n.groupe.visible = num <= this.courant && (this.courant < 0 || num >= 0);
+    const sousSol = this.courant < 0;
+    if (this.terrain) this.terrain.visible = !sousSol;
+    this.groupeParcelle.visible = !sousSol;
+    // Fond du studio : descendu sous le sous-sol affiché (sinon il le recouvre).
+    if (this.solStudio) {
+      const alts = [...this.niveaux.values()].filter((n) => n.info.niveau <= this.courant).map((n) => n.info.altitude_m);
+      this.solStudio.position.y = (sousSol && alts.length ? Math.min(0, ...alts) : 0) - DALLE_M - 0.01;
+    }
     for (const c of this.cercles) c.groupe.visible = c.niveau === this.courant;
     for (const m of this.meubles) {
       const o = this.objets.get(m.id);
@@ -1560,15 +1653,18 @@ export class VisionneuseMaquette {
     const plan = v === "plan";
     this.vueActive = v;
     this.dernierTerrain = terrain;
+    this.manipulee = false;
+    this.reculPanneau = null;
     this.majToit();
     this.controls.enableRotate = !plan;
     this.controls.maxPolarAngle = plan ? 0.001 : Math.PI * 0.47;
     const cadrage = this.cadrage(terrain);
     if (!cadrage) return;
     const { c, d, alt } = cadrage;
+    const [dx, dy, dz] = DIRECTION_VUE_ENSEMBLE;
     const pos = plan
       ? new THREE.Vector3(c.x, alt + d, c.z + 0.001)
-      : new THREE.Vector3(c.x + d * 0.5, alt + d * 0.62, c.z + d * 0.68);
+      : new THREE.Vector3(c.x + d * dx, alt + d * dy, c.z + d * dz);
     if (plan) this.arreterRotation();
     // Le brouillard n'efface que l'horizon, jamais la maquette (caméra plus loin sur téléphone).
     const brume = this.scene.fog as THREE.Fog;
@@ -1589,11 +1685,20 @@ export class VisionneuseMaquette {
   private cadrage(terrain: boolean): { c: THREE.Vector3; d: number; alt: number } | null {
     if (!this.maquette) return null;
     const alt = this.niveaux.get(this.courant)?.info.altitude_m ?? 0;
-    const [x0, y0, x1, y1] = zoneCadree(this.maquette, this.exterieur, this.courant, terrain);
+    // VISITE-NUIT-1 : avec les niveaux du dessous encore affichés (terrasse du rez-de-chaussée sous un étage).
+    const [x0, y0, x1, y1] = cadre([
+      ...paires(zoneCadree(this.maquette, this.exterieur, this.courant, terrain)),
+      ...paires(cadreNiveauxVisibles(this.maquette, this.courant)),
+    ]);
     const c = versScene((x0 + x1) / 2, (y0 + y1) / 2, alt);
-    const r = Math.max(4, Math.hypot(x1 - x0, y1 - y0) / 2);
     const zone = this.zoneVisible();
-    const d = distanceCadrage(r, champVisibleDeg(this.camera.fov, zone.part_hauteur), zone.aspect);
+    // VISITE-NUIT-1 : la hauteur visible (toit compris, niveaux du dessous) compte aussi, pas seulement l'emprise au sol.
+    const { haut, bas } = this.hauteursVisibles(alt);
+    const fov = champVisibleDeg(this.camera.fov, zone.part_hauteur);
+    const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+    const volume = { emprise: [x0 - cx, y0 - cy, x1 - cx, y1 - cy] as const, haut_m: haut, bas_m: bas };
+    const r = rayonCadrage(Math.max(4, Math.hypot(x1 - x0, y1 - y0) / 2), volume, fov, zone.aspect, this.vueActive === "plan" ? "plan" : DIRECTION_VUE_ENSEMBLE);
+    const d = distanceCadrage(r, fov, zone.aspect);
     // Grand plan (140 m de long) : recul maximal et portée de la caméra suivent la taille de ce qu'on cadre.
     this.controls.maxDistance = reculMaximal(d);
     const loin = Math.max(400, d * 4);
@@ -1602,6 +1707,25 @@ export class VisionneuseMaquette {
       this.camera.updateProjectionMatrix();
     }
     return { c, d, alt };
+  }
+
+  /**
+   * Hauteurs visibles autour de la cible (altitude `alt` du niveau affiché) : au-dessus, haut des murs du niveau ou, toit
+   * affiché, faîtage ; au-dessous, niveaux inférieurs affichés — sans les sous-sols quand on regarde un niveau hors sol
+   * (ils sont sous le terrain).
+   */
+  private hauteursVisibles(alt: number): { haut: number; bas: number } {
+    const info = this.niveaux.get(this.courant)?.info;
+    let haut = info ? info.hauteur_m : 0;
+    if (this.groupeToit.visible && this.groupeToit.children.length) {
+      const b = new THREE.Box3().setFromObject(this.groupeToit);
+      if (!b.isEmpty()) haut = Math.max(haut, b.max.y - alt);
+    }
+    const alts = [...this.niveaux.values()]
+      .filter((n) => n.info.niveau <= this.courant && (this.courant < 0 || n.info.niveau >= 0))
+      .map((n) => n.info.altitude_m);
+    const bas = alts.length ? Math.max(0, alt - Math.min(...alts)) : 0;
+    return { haut, bas };
   }
 
   private zoneVisible(): ReturnType<typeof cadrageZoneVisible> {
@@ -1636,9 +1760,43 @@ export class VisionneuseMaquette {
    * cible de la caméra (maison, parcelle) soit au centre de la zone libre. Le décalage glisse en douceur (boucle).
    */
   setCouvertDroite(px: number): void {
-    this.couvertDroite = Number.isFinite(px) ? Math.max(0, px) : 0;
+    const droite = Number.isFinite(px) ? Math.max(0, px) : 0;
     // Avant le chargement (premier cadrage) : décalage posé d'emblée, sans glissement.
-    if (!this.maquette) this.poserDecalage();
+    if (!this.maquette) {
+      this.couvertDroite = droite;
+      this.poserDecalage();
+      return;
+    }
+    // VISITE-NUIT-1 : en vue d'ensemble ou plan, la caméra recule si la maison ne tient plus à gauche du panneau
+    // (tablette), en gardant l'angle choisi ; à la fermeture, ce recul est défait. Maison qui tient déjà : rien ne bouge.
+    const recadrer = Math.abs(droite - this.couvertDroite) >= 40 && this.vueActive !== "piece";
+    const avant = recadrer ? this.cadrage(this.dernierTerrain) : null;
+    this.couvertDroite = droite;
+    if (!avant) return;
+    const apres = this.cadrage(this.dernierTerrain);
+    if (apres) this.ajusterDistance(avant.d, apres);
+  }
+
+  /**
+   * Cadrage passé de la distance `avant` à `apres` (zone visible ou contenu changés) : recul si la maison ne tient plus,
+   * retour à la disparition de la cause (distanceApresPanneau), en gardant l'angle de l'utilisateur. La cible passe au
+   * centre du cadrage (celui pour lequel la distance est calculée), sauf si l'utilisateur a déplacé la vue.
+   */
+  private ajusterDistance(avant: number, cadrage: { c: THREE.Vector3; d: number }, memoriser = true): void {
+    const apres = cadrage.d;
+    // Vol en cours (bouton qui change de niveau ou recadre en ouvrant le panneau) : c'est sa destination qui est ajustée.
+    const p = this.anim ? this.anim.p1 : this.camera.position;
+    const t = this.anim ? this.anim.t1 : this.controls.target;
+    const dir = p.clone().sub(t);
+    const dist = dir.length();
+    if (dist < 1e-3) return;
+    const r = distanceApresPanneau({ distance: dist, avant, apres, manipulee: this.manipulee, recul: memoriser ? this.reculPanneau : null });
+    if (memoriser) this.reculPanneau = r.recul;
+    if (Math.abs(r.distance - dist) < 1e-3) return;
+    const cible = this.manipulee ? t.clone() : cadrage.c.clone();
+    const p1 = cible.clone().add(dir.multiplyScalar(r.distance / dist));
+    if (this.anim) { this.anim.p1 = p1; this.anim.t1 = cible; }
+    else this.voler(p1, cible, 600);
   }
 
   /**

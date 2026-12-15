@@ -14,6 +14,9 @@
 // =============================================================================
 import { usePreparationCourante } from './preparationBase';
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+// CONVERGENCE-3D-1 : interrupteur allumé → « Ouvrir la 3D préparée » ouvre la maquette 3D (proposition Mimmoza), pas le Studio.
+import { CONVERGENCE_3D_SITE_ACTIF, entreeDepuisPreparation } from '@/lib/maquette3d/convergence';
 import { ArrowUpRight, Box } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import { messageErreur } from '@/components/ui/messageErreur';
@@ -47,6 +50,7 @@ export function PreparationStudioSection({ messages, conversationId, onOpenStudi
   const extension = useMemo(() => derniereVueExtension(messages), [messages]);
   const [ouverture, setOuverture] = useState(false);
   const [notice, setNotice] = useState('');
+  const navigate = useNavigate();
 
   const ouvrir = async () => {
     if (!ref || !conversationId || !onOpenStudio || ouverture) return;
@@ -56,6 +60,13 @@ export function PreparationStudioSection({ messages, conversationId, onOpenStudi
       if (error) throw new Error('La 3D préparée n’a pas pu être relue. Réessayez.');
       const p = lirePreparationStockee(data);
       if (!p) throw new Error('La 3D préparée est introuvable ou illisible : demandez à Mimmo de la préparer à nouveau.');
+      if (CONVERGENCE_3D_SITE_ACTIF) {
+        const { preparerMaquetteProposee } = await import('@/spaces/visite/maquetteProposee');
+        const m = preparerMaquetteProposee(entreeDepuisPreparation(p));
+        if (!m.ok) throw new Error(m.erreur);
+        navigate(m.url);
+        return;
+      }
       const o = ouverturePreparation(p);
       if (!o.ok) throw new Error(o.erreur);
       const issue = await onOpenStudio(o.fiche, conversationId, o.terrain);
@@ -83,7 +94,7 @@ export function PreparationStudioSection({ messages, conversationId, onOpenStudi
       </details>}
       {ref.alertes.map(a => <p key={a} role="status">{a}</p>)}
       {conversationId && onOpenStudio && <button type="button" className="jarvis-dossier__launch" disabled={ouverture} onClick={() => void ouvrir()}>
-        <Box size={16} /> {ouverture ? 'Ouverture de Studio…' : 'Ouvrir la 3D préparée'} <ArrowUpRight size={17} />
+        <Box size={16} /> {CONVERGENCE_3D_SITE_ACTIF ? (ouverture ? 'Ouverture de la maquette…' : 'Ouvrir la maquette 3D') : (ouverture ? 'Ouverture de Studio…' : 'Ouvrir la 3D préparée')} <ArrowUpRight size={17} />
       </button>}
       {notice && <p role="alert">{notice}</p>}
     </>}

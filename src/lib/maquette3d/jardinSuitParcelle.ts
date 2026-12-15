@@ -9,12 +9,15 @@
 //   3. tout élément qui sortirait encore du contour est retiré (les éléments de limite, posés SUR la limite, sont
 //      jugés sur leur centre).
 // Sans élément de jardin posé, rien n'est ajouté. Les meubles de l'intérieur ne bougent jamais.
+// À l'ouverture d'une sauvegarde (miseAJourOuverture) : une parcelle d'avant la pose automatique est posée une fois, et
+// un jardin resté hors du contour est replacé (PARCELLE-POSE-2, 12/12/2026).
 // =============================================================================
 
 import { estJardin, type ArticleCatalogue } from "./catalogue";
 import { contourJardin, type ReglagesExterieur } from "./exterieur";
 import { amenagerJardin, type ElementJardin } from "./jardinAuto";
 import { dansPolygone, type Maquette, type MeublePlace, type Pt } from "./modele";
+import { contourPlace, partHorsParcelle } from "./parcelle";
 
 type M = Pick<Maquette, "pieces" | "niveaux" | "ouvertures" | "murs" | "dalles">;
 
@@ -90,4 +93,32 @@ export function reposerJardin(
     meubles: gardes, change: true, poses: res.poses - retires, retires,
     notes: [...res.notes, ...(retires ? [`${retires} élément(s) retiré(s) faute de place dans la parcelle.`] : [])],
   };
+}
+
+/** Nombre d'éléments de jardin hors du contour du jardin (parcelle placée, sinon rectangle autour du bâtiment). */
+export function elementsHorsContour(
+  m: M, meubles: readonly MeublePlace[], catalogue: readonly ArticleCatalogue[],
+  reglages: Pick<ReglagesExterieur, "parcelle" | "jardin_m">,
+): number {
+  const parId = new Map(catalogue.map((a) => [a.id, a]));
+  const contour = contourJardin(m, reglages);
+  return meubles.filter((x) => { const a = parId.get(x.catalogue); return !!a && estJardin(a) && !dansContour(x, a, contour); }).length;
+}
+
+/**
+ * Mise à jour d'une sauvegarde à l'ouverture (appareil ou compte) — PARCELLE-POSE-2, 12/12/2026 :
+ *   · « poser » : parcelle Mimmoza sans marque `pose` (enregistrée avant la pose automatique : la parcelle était
+ *     seulement glissée sous la maison, le jardin posé autour du bâtiment), ou posée automatiquement mais dont la maison
+ *     dépasse. Une parcelle réglée à la main (« manuel ») n'est jamais reposée : le choix de l'utilisateur est gardé ;
+ *   · « jardin » : parcelle en place, mais des éléments du jardin sortent de son contour — même si la maison tient ;
+ *   · null : rien à faire.
+ */
+export function miseAJourOuverture(
+  m: M, meubles: readonly MeublePlace[], catalogue: readonly ArticleCatalogue[],
+  reglages: Pick<ReglagesExterieur, "parcelle" | "jardin_m">,
+): "poser" | "jardin" | null {
+  const p = reglages.parcelle;
+  if (!p) return null;
+  if (p.source === "mimmoza" && (!p.pose || (p.pose === "auto" && partHorsParcelle(m, contourPlace(p)) > 0))) return "poser";
+  return elementsHorsContour(m, meubles, catalogue, reglages) > 0 ? "jardin" : null;
 }

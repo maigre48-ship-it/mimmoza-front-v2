@@ -26,6 +26,16 @@
 //
 // Rien n'est inventé en silence : une largeur ou une longueur manquante est supposée et dite ; un escalier sans
 // position, sans sens de montée, ou aux dimensions hors d'échelle (cm, mm…) est écarté avec un motif.
+//
+// Contrat du paquet importPlans (LECTURE-ESCALIERS-1, branche site lecture-site-3) : chaque entrée de
+// `niveaux[i].escaliers` dont `version` commence par « mimmoza.plan-reconnu.escalier/ » est UNE VOLÉE :
+//   { version, id, depart {x,y} (milieu du bord de départ), montee {x,y} unitaire, sens { nature, source },
+//     largeur, longueur, marches, giron : Valeur<number>, forme : Valeur<"droite"|"quart-tournant"|"demi-tournant"|
+//     "helicoidale"|null>, voleesLiees : ids des volées du même niveau reliées par un palier, superposeeA : ids des
+//     volées d'AUTRES niveaux de même emprise, emprise : 4 points, confiance 0..1, preuves }
+// en mètres, dans le repère des murs du niveau (x à droite, y vers le haut). Sa `forme` décrit l'ASSEMBLAGE des volées
+// liées, pas la volée : lireEscaliersListe regroupe donc les volées liées en un seul escalier (droit, droit à palier,
+// quart tournant, demi-tournant) avant de le placer.
 // =============================================================================
 
 import { centre, type Escalier, type Pt } from "./modele";
@@ -36,7 +46,11 @@ type Obj = Record<string, unknown>;
 export type EscalierPlan = Omit<Escalier, "niveau">;
 
 export type LectureEscalier =
-  | { readonly ok: true; readonly escalier: EscalierPlan; readonly descend: boolean; readonly notes: readonly string[]; readonly niveau: number | null }
+  | {
+    readonly ok: true; readonly escalier: EscalierPlan; readonly descend: boolean; readonly notes: readonly string[]; readonly niveau: number | null;
+    /** Volées du paquet : identifiants des volées assemblées, et des volées d'autres niveaux de même emprise. */
+    readonly ids?: readonly string[]; readonly superposeeA?: readonly string[];
+  }
   | { readonly ok: false; readonly motif: string };
 
 export const LARGEUR_DEFAUT_M = 0.9;
@@ -360,6 +374,207 @@ export function lireEscalierPlan(brut: unknown): LectureEscalier {
       ...(marchesOk !== undefined ? { marches: marchesOk } : {}),
     },
   };
+}
+
+// ───────────────────────── volées du paquet importPlans (mimmoza.plan-reconnu.escalier/1) ─────────────────────────
+
+/** Préfixe de version des volées du paquet (une future « escalier/2 » est lue de la même façon). */
+export const PREFIXE_VOLEE_PAQUET = "mimmoza.plan-reconnu.escalier/";
+/** Distance maximale entre l'arrivée d'une volée et le départ de la suivante, au-delà des demi-largeurs (comme le paquet). */
+const TOLERANCE_PALIER_M = 0.4;
+
+/** Vrai pour une volée au format du paquet importPlans. */
+export function estVoleePaquet(v: unknown): boolean {
+  return estObj(v) && typeof v["version"] === "string" && v["version"].startsWith(PREFIXE_VOLEE_PAQUET);
+}
+
+interface VoleePaquet {
+  readonly id: string;
+  readonly brut: Obj;
+  readonly depart: Pt;
+  readonly u: Pt;
+  readonly largeur: number;
+  readonly longueur: number;
+  readonly marches: number | null;
+  readonly forme: string | null;
+  readonly liees: readonly string[];
+  readonly superposeeA: readonly string[];
+  readonly emprise: readonly Pt[];
+}
+
+const textesDe = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+function lireVoleePaquet(o: Obj, rang: number): VoleePaquet | null {
+  const depart = lirePt(o["depart"]);
+  const m = lirePt(o["montee"]);
+  const u = m ? unitaire(m[0], m[1]) : null;
+  const largeur = lireNombre(o["largeur"]);
+  const longueur = lireNombre(o["longueur"]);
+  if (!depart || !u || largeur === null || longueur === null) return null;
+  if (largeur < LARGEUR_MIN || largeur > LARGEUR_MAX || longueur < LONGUEUR_MIN || longueur > LONGUEUR_MAX) return null;
+  const v = gauche(u);
+  const h = largeur / 2;
+  const a: Pt = [depart[0] - v[0] * h, depart[1] - v[1] * h];
+  const b: Pt = [depart[0] + v[0] * h, depart[1] + v[1] * h];
+  const emprise = lirePoly(o["emprise"]) ?? [a, [a[0] + u[0] * longueur, a[1] + u[1] * longueur], [b[0] + u[0] * longueur, b[1] + u[1] * longueur], b];
+  const n = lireNombre(o["marches"]);
+  return {
+    id: typeof o["id"] === "string" && o["id"] ? o["id"] : `volee-${rang + 1}`,
+    brut: o, depart, u, largeur, longueur,
+    marches: n !== null && n >= 1 && n <= 40 ? Math.round(n) : null,
+    forme: mot(o["forme"]), liees: textesDe(o["voleesLiees"]), superposeeA: textesDe(o["superposeeA"]), emprise,
+  };
+}
+
+const arriveeVolee = (v: VoleePaquet): Pt => [v.depart[0] + v.u[0] * v.longueur, v.depart[1] + v.u[1] * v.longueur];
+const dist = (a: Pt, b: Pt): number => Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+/** Groupes de volées liées (`voleesLiees`, lu dans les deux sens), dans l'ordre de la liste. */
+function groupesLies(volees: readonly VoleePaquet[]): VoleePaquet[][] {
+  const parId = new Map(volees.map((v) => [v.id, v]));
+  const vu = new Set<VoleePaquet>();
+  const groupes: VoleePaquet[][] = [];
+  for (const v0 of volees) {
+    if (vu.has(v0)) continue;
+    const g: VoleePaquet[] = [];
+    const pile = [v0];
+    vu.add(v0);
+    while (pile.length) {
+      const v = pile.pop() as VoleePaquet;
+      g.push(v);
+      const voisins = [...v.liees.map((id) => parId.get(id)), ...volees.filter((x) => x.liees.includes(v.id))];
+      for (const x of voisins) if (x && !vu.has(x)) { vu.add(x); pile.push(x); }
+    }
+    groupes.push(volees.filter((v) => g.includes(v)));
+  }
+  return groupes;
+}
+
+/**
+ * Ordre de montée des volées liées : chaque volée est suivie de celle dont le départ est le plus proche de son arrivée
+ * (palier) ; la première est celle qu'aucune ne précède. `suppose` : ordre non tranché par la géométrie (ex. demi-tournant
+ * à volées égales, dont les deux sens sont possibles) — l'ordre de la liste est gardé.
+ */
+function ordreMontee(g: readonly VoleePaquet[]): { ordre: VoleePaquet[]; suppose: boolean } | null {
+  const suivante = new Map<VoleePaquet, VoleePaquet>();
+  for (const a of g) {
+    let best: VoleePaquet | null = null;
+    let dmin = Infinity;
+    for (const b of g) {
+      if (b === a) continue;
+      const dd = dist(arriveeVolee(a), b.depart);
+      if (dd <= (a.largeur + b.largeur) / 2 + TOLERANCE_PALIER_M && dd < dmin - 1e-6) { dmin = dd; best = b; }
+    }
+    if (best) suivante.set(a, best);
+  }
+  const precedees = new Set(suivante.values());
+  const premieres = g.filter((v) => !precedees.has(v));
+  const suppose = premieres.length !== 1;
+  const ordre: VoleePaquet[] = [];
+  let v: VoleePaquet | undefined = premieres[0] ?? g[0];
+  while (v && !ordre.includes(v)) { ordre.push(v); v = suivante.get(v); }
+  return ordre.length === g.length ? { ordre, suppose } : null;
+}
+
+/**
+ * Assemble des volées liées du paquet en UN escalier de la maquette : la forme est tranchée par la géométrie (angle
+ * entre la première et la dernière volée), pas par l'étiquette `forme` du paquet (qui range sous « demi-tournant » deux
+ * volées parallèles, de même sens ou non).
+ */
+function assemblerVolees(g: readonly VoleePaquet[], niveau: number | null): LectureEscalier {
+  const o = ordreMontee(g);
+  if (!o) return { ok: false, motif: `${g.length} volées liées sans enchaînement lisible (${g.map((v) => v.id).join(", ")})` };
+  const { ordre } = o;
+  // Identifiants dans l'ordre de la montée.
+  const ids = ordre.map((v) => v.id);
+  const superposeeA = [...new Set(ordre.flatMap((v) => v.superposeeA))];
+  const notes: string[] = [];
+  if (o.suppose) notes.push("ordre des volées supposé (premier départ non tranché par le dessin)");
+  const prem = ordre[0];
+  const dern = ordre[ordre.length - 1];
+  const u = prem.u;
+  const c = u[0] * dern.u[0] + u[1] * dern.u[1];
+  const coins = g.flatMap((v) => v.emprise);
+  const largeur = Math.max(...g.map((v) => v.largeur));
+  const marchesConnues = g.every((v) => v.marches !== null);
+  // Le palier compte pour une marche (comme le rendu du quart tournant).
+  const marches = marchesConnues ? g.reduce((s, v) => s + (v.marches as number), 0) + (g.length - 1) : null;
+  if (g.some((v) => suppose(v.brut["sens"]))) notes.push("sens de montée supposé par la lecture du plan");
+  let forme: "droit" | "quart_tournant" | "demi_tournant";
+  let d: Pt;
+  if (Math.abs(c) < 0.17) {
+    forme = "quart_tournant";
+    d = dern.u;
+  } else if (c < -0.98) {
+    forme = "demi_tournant";
+    // Côté du virage : de l'axe de la première volée vers celui de la dernière.
+    const w: Pt = [dern.depart[0] - prem.depart[0], dern.depart[1] - prem.depart[1]];
+    const ps = w[0] * u[0] + w[1] * u[1];
+    const perp = unitaire(w[0] - u[0] * ps, w[1] - u[1] * ps);
+    if (!perp) return { ok: false, motif: `volées opposées superposées (${ids.join(", ")})` };
+    d = perp;
+  } else if (c > 0.98) {
+    forme = "droit";
+    d = gauche(u);
+  } else {
+    return { ok: false, motif: `volées liées à angle non droit (${ids.join(", ")})` };
+  }
+  const e = etendue(coins, u, d);
+  let s1 = e.s1;
+  if (forme === "demi_tournant") {
+    // Palier NON lu par le paquet : au bout des volées, profondeur = largeur des volées (supposée, et dite).
+    const bout = Math.max(...[arriveeVolee(prem), dern.depart].map((p) => p[0] * u[0] + p[1] * u[1]));
+    if (s1 < bout + largeur - 1e-6) { s1 = bout + largeur; notes.push("palier non dessiné : profondeur égale à la largeur des volées supposée"); }
+  }
+  const L = s1 - e.s0;
+  const W = e.q1 - e.q0;
+  if (L > LONGUEUR_MAX || W > LONGUEUR_MAX) return { ok: false, motif: "emprise hors d'échelle" };
+  const vers = (sv: number, qv: number): Pt => [u[0] * sv + d[0] * qv, u[1] * sv + d[1] * qv];
+  const poly: Pt[] = [vers(e.s0, e.q0), vers(s1, e.q0), vers(s1, e.q1), vers(e.s0, e.q1)];
+  const tournant: "gauche" | "droite" = u[0] * d[1] - u[1] * d[0] > 0 ? "gauche" : "droite";
+  if (forme === "droit" && g.length > 1) notes.push("volées dans le même axe : escalier droit à palier intermédiaire");
+  return {
+    ok: true, descend: false, notes, niveau, ids, superposeeA,
+    escalier: {
+      polygone_m: sensTrigo(poly).map(arrPt), montee: arrPt(u), forme,
+      ...(forme !== "droit" ? { tournant, largeur_m: arr(Math.min(...g.map((v) => v.largeur))) } : {}),
+      ...(marches !== null && marches >= 2 && marches <= 40 ? { marches } : {}),
+    },
+  };
+}
+
+/**
+ * Lit la liste d'escaliers d'un niveau (ou de la racine) : volées du paquet regroupées par `voleesLiees` et assemblées ;
+ * toute autre entrée lue une à une par lireEscalierPlan (formes anciennes, Studio, saisies).
+ */
+export function lireEscaliersListe(liste: readonly unknown[]): LectureEscalier[] {
+  const out: LectureEscalier[] = [];
+  const volees: VoleePaquet[] = [];
+  liste.forEach((brut, i) => {
+    if (!estVoleePaquet(brut)) { out.push(lireEscalierPlan(brut)); return; }
+    const v = lireVoleePaquet(brut as Obj, i);
+    if (v) volees.push(v);
+    else out.push(lireEscalierPlan(brut)); // volée incomplète : le motif de lireEscalierPlan l'explique
+  });
+  for (const g of groupesLies(volees)) {
+    const niveau = lireNombre(premier(g[0].brut, ["niveau", "niveauIndex", "niveau_index", "indexNiveau"]));
+    if (g.length === 1) {
+      // Volée seule : droite (ou hélicoïdale, centre et rayon tirés de l'emprise). Une volée « quart-tournant » ou
+      // « demi-tournant » dont la volée liée manque (écartée, ou d'un autre niveau) est placée droite, et c'est dit.
+      const v = g[0];
+      const helice = /helic/.test(v.forme ?? "");
+      const orpheline = !helice && v.forme !== null && !/droit/.test(v.forme);
+      const r = lireEscalierPlan(helice ? v.brut : { ...v.brut, forme: "droit" });
+      if (r.ok) {
+        const notes = [...r.notes];
+        if (orpheline) notes.push(`volée « ${(v.forme ?? "").replace(/_/g, "-")} » sans sa volée liée : placée comme volée droite`);
+        out.push({ ...r, notes, ids: [v.id], superposeeA: [...v.superposeeA] });
+      } else out.push(r);
+      continue;
+    }
+    out.push(assemblerVolees(g, niveau));
+  }
+  return out;
 }
 
 /** Liste d'escaliers d'un niveau ou de la racine : tableau, ou objet { liste | elements | items }. */

@@ -3,7 +3,8 @@
 // Panneau « Extérieur » de la maquette 3D, en quatre onglets :
 //   Façades     : revêtement de tout le bâtiment ou d'une façade (nord, sud, est, ouest), soubassement ;
 //   Menuiseries : couleur des châssis, volets (battants, roulants) et leur couleur, garde-corps ;
-//   Toiture     : aucune, plate, 2 pans, 4 pans ; tuiles, ardoise, zinc ; pente ; sens du faîtage ;
+//   Toiture     : aucune, plate, 2 pans, 4 pans ; tuiles, ardoise, zinc ; pente ; sens du faîtage ; parties basses des
+//                 étages en retrait (automatique, toit-terrasse, appentis — VISITE-NUIT-1) ;
 //   Jardin      : terrain (pelouse, gravier, dallage), taille, « Aménager le jardin ».
 // La maquette est reconstruite à chaque changement (VisionneuseMaquette.setExterieur).
 // =============================================================================
@@ -15,7 +16,7 @@ import { CATALOGUE_ARCHITECTURE } from "../../lib/maquette3d/catalogue";
 import type { ReglageParcelle } from "../../lib/maquette3d/parcelle";
 import {
   COULEURS_VOLETS, COUVERTURES, FACADES, LIBELLE_ORIENTATION, MENUISERIES, ORIENTATIONS, facadeDe, facadeParId,
-  type FinitionFacade, type Orientation, type ReglagesExterieur,
+  type FinitionFacade, type Orientation, type PartiesBasses, type ReglagesExterieur,
 } from "../../lib/maquette3d/exterieur";
 
 const ChoixParcelle = lazy(() => import("./ChoixParcelle"));
@@ -43,7 +44,16 @@ export interface PanneauExterieurProps {
   readonly onPoserSurParcelle?: (p: ReglageParcelle) => void;
   readonly onOrigine: () => void;
   readonly onFermer: () => void;
+  /**
+   * Parties basses des étages en retrait (etatPartiesBasses) : le choix « Parties basses » ne s'affiche que s'il y en a
+   * (VISITE-NUIT-1). Absent : aucune.
+   */
+  readonly partiesBasses?: { readonly presentes: number; readonly appentis: number; readonly refusees: number };
+  /** Réglage enregistré comme une étape d'historique (« Annuler » / « Rétablir ») ; absent : comme onChange. */
+  readonly onChangeAnnulable?: (r: ReglagesExterieur, message?: string) => void;
 }
+
+const LIBELLE_PARTIES_BASSES: Record<PartiesBasses, string> = { auto: "automatique", terrasse: "toit-terrasse", appentis: "appentis" };
 
 type Onglet = "facades" | "menuiseries" | "toiture" | "jardin";
 const ONGLETS: readonly [Onglet, string][] = [["facades", "Façades"], ["menuiseries", "Menuiseries"], ["toiture", "Toiture"], ["jardin", "Jardin"]];
@@ -84,7 +94,7 @@ function Puces<T extends string>({ valeurs, valeur, onChange, libelle, disabled 
 
 export default function PanneauExterieur({
   reglages: r, onChange, onOrigine, onFermer, parcelleDisponible, horsParcelle, onAjouterBalcons, onAjouterElement, onDeplacerParcelle, onPoserSurParcelle,
-  onChoisirParcelle, selection, onAgir, onAmenagerJardinAvec, onAnnuler,
+  onChoisirParcelle, selection, onAgir, onAmenagerJardinAvec, onAnnuler, partiesBasses, onChangeAnnulable,
 }: PanneauExterieurProps) {
   const [inclure, setInclure] = useState<Record<ElementJardin, boolean>>({ ...INCLURE_DEFAUT });
   // (11/12/2026) le champ de parcelle est toujours affiché : plus d'état « chercher une parcelle ».
@@ -98,11 +108,12 @@ export default function PanneauExterieur({
     else maj({ facadesParCote: { ...r.facadesParCote, [cote]: id } }, `${facadeParId(id)?.nom ?? ""} sur la façade ${LIBELLE_ORIENTATION[cote].toLowerCase()}.`);
   };
   const familles = [...new Set(FACADES.map((f) => f.famille))];
-  const pente = r.toit === "2pans" || r.toit === "4pans";
+  // Couverture et pente servent aussi aux appentis des parties basses demandés sous un toit-terrasse (VISITE-NUIT-1).
+  const pente = r.toit === "2pans" || r.toit === "4pans" || (r.partiesBasses === "appentis" && (partiesBasses?.appentis ?? 0) > 0);
   const p = r.parcelle;
   const deplacer = (dx: number, dy: number, rot: number): void => {
     if (!p || p.source !== "mimmoza") return;
-    const nouvelle = { ...p, dx: Math.round((p.dx + dx) * 100) / 100, dy: Math.round((p.dy + dy) * 100) / 100, rot_deg: (((p.rot_deg + rot) % 360) + 360) % 360 };
+    const nouvelle = { ...p, dx: Math.round((p.dx + dx) * 100) / 100, dy: Math.round((p.dy + dy) * 100) / 100, rot_deg: (((p.rot_deg + rot) % 360) + 360) % 360, pose: "manuel" as const };
     if (onDeplacerParcelle) onDeplacerParcelle(nouvelle); else maj({ parcelle: nouvelle });
   };
 
@@ -221,8 +232,27 @@ export default function PanneauExterieur({
                 <Puces libelle="Sens du faîtage" valeur={r.faitageLong ? "long" : "court"} onChange={(v) => maj({ faitageLong: v === "long" })} valeurs={[["long", "Faîtage dans la longueur"], ["court", "Dans la largeur"]]} />
               )}
             </section>
+            {partiesBasses && partiesBasses.presentes > 0 && (
+              <section>
+                <h3>Parties basses</h3>
+                <Puces
+                  libelle="Couverture des parties basses" valeur={r.partiesBasses}
+                  onChange={(v) => (onChangeAnnulable ?? onChange)({ ...r, partiesBasses: v }, `Parties basses : ${LIBELLE_PARTIES_BASSES[v]}.`)}
+                  valeurs={[["auto", "Automatique"], ["terrasse", "Toit-terrasse"], ["appentis", "Appentis"]]}
+                />
+                <p className="m3d-aide">
+                  Parties d'un niveau que l'étage du dessus ne couvre pas (étage en retrait).
+                  {r.partiesBasses === "auto" ? " Automatique : appentis sous un toit en pente quand la forme s'y prête, sinon toit-terrasse." : ""}
+                </p>
+                {partiesBasses.refusees > 0 && (
+                  <p className="m3d-aide" role="status">
+                    {partiesBasses.refusees > 1 ? `${partiesBasses.refusees} parties basses restent` : "Une partie basse reste"} en toit-terrasse : un appentis demande un rectangle adossé à l'étage, libre sur les trois autres côtés, et assez peu profond pour passer sous les fenêtres de l'étage.
+                  </p>
+                )}
+              </section>
+            )}
             {/* Texte à jour du 11/12/2026 : toit-terrasse sur les pièces mêmes, toits en pente par aile (plus de « rectangle »). */}
-            <p className="m3d-aide">Le toit s'affiche en vue Maquette, au dernier étage, murs entiers. Toit-terrasse : posé sur les pièces du dernier étage (cours et patios restent ouverts). Toit en pente : un toit par aile (plan en L, en T, en U). Les parties plus basses reçoivent un toit plat.</p>
+            <p className="m3d-aide">Le toit s'affiche en vue Maquette, au dernier étage, murs entiers. Toit-terrasse : posé sur les pièces du dernier étage (cours et patios restent ouverts). Toit en pente : un toit par aile (plan en L, en T, en U).{partiesBasses && partiesBasses.presentes > 0 ? "" : " Les parties plus basses reçoivent un toit plat."}</p>
           </>
         )}
 
@@ -249,6 +279,7 @@ export default function PanneauExterieur({
                 {/* Parcelle en place : ligne compacte (référence + « Changer »), le formulaire revient au clic (VISITE-RESTES-1). */}
                 <ChoixParcelle
                   onChoisir={onChoisirParcelle}
+                  inseeConnu={p?.insee ?? null}
                   actuelle={p ? { libelle: p.libelle, detail: `${p.surface_m2.toLocaleString("fr-FR")} m²${p.source === "maquette" ? " · position du projet" : ""}` } : null}
                 />
               </Suspense>

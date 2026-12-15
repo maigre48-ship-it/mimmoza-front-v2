@@ -1,0 +1,862 @@
+{
+ "version": "mimmoza.plan-reconnu/1",
+ "statut": "exploitable",
+ "fichier": {
+  "nom": "maison-droite-r1.dxf",
+  "format": "dxf",
+  "octets": 3068,
+  "sha256": "059642d952320730c88d2aa2df65ee753a0e37d92a8849b259003deeb29f620c",
+  "description": "DXF texte (AC1015, AutoCAD 2000-2002)"
+ },
+ "adresse": null,
+ "echelle": {
+  "metresParUnite": {
+   "valeur": 1,
+   "nature": "deduit",
+   "source": "unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+  },
+  "denominateur": null,
+  "cotesConcordantes": 0,
+  "cotesDiscordantes": 0
+ },
+ "niveaux": [
+  {
+   "id": "p1v1",
+   "index": {
+    "valeur": 0,
+    "nature": "lu",
+    "source": "titre « REZ-DE-CHAUSSEE » lu sur le plan"
+   },
+   "libelle": "Rez-de-chaussée",
+   "page": 1,
+   "altitude": {
+    "valeur": 0,
+    "nature": "hypothese",
+    "source": "niveau 0 × hauteur d’étage 2,70 m SUPPOSÉE"
+   },
+   "hauteurSousPlafond": {
+    "valeur": 2.5,
+    "nature": "hypothese",
+    "source": "hauteur sous plafond non écrite sur le plan : 2,50 m SUPPOSÉE"
+   },
+   "epaisseurDalle": {
+    "valeur": 0.2,
+    "nature": "hypothese",
+    "source": "épaisseur de plancher non dessinée en plan : 0,20 m SUPPOSÉE"
+   },
+   "hauteurEtage": {
+    "valeur": 2.7,
+    "nature": "hypothese",
+    "source": "hauteur sous plafond (hypothese) + épaisseur de plancher (hypothese)"
+   },
+   "echelleVue": {
+    "denominateur": null,
+    "nature": "deduit",
+    "source": "unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+   },
+   "contourExterieur": [
+    {
+     "x": -2.498001805406602e-16,
+     "y": 0
+    },
+    {
+     "x": 10,
+     "y": 0
+    },
+    {
+     "x": 10,
+     "y": 8
+    },
+    {
+     "x": 2.3592239273284576e-16,
+     "y": 8
+    }
+   ],
+   "murs": [
+    {
+     "id": "p1v1/mur-1",
+     "a": {
+      "x": -2.498001805406602e-16,
+      "y": 0.1
+     },
+     "b": {
+      "x": 10,
+      "y": 0.1
+     },
+     "longueur": {
+      "valeur": 10,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 100, DXF LWPOLYLINE 101 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "epaisseur": {
+      "valeur": 0.2,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 100, DXF LWPOLYLINE 101 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "nature": {
+      "valeur": "facade",
+      "nature": "deduit",
+      "source": "un nu sur le contour extérieur de l’union des murs"
+     },
+     "calque": "A-MUR"
+    },
+    {
+     "id": "p1v1/mur-2",
+     "a": {
+      "x": 2.3592239273284576e-16,
+      "y": 7.9
+     },
+     "b": {
+      "x": 10,
+      "y": 7.9
+     },
+     "longueur": {
+      "valeur": 10,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 100, DXF LWPOLYLINE 101 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "epaisseur": {
+      "valeur": 0.2,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 100, DXF LWPOLYLINE 101 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "nature": {
+      "valeur": "facade",
+      "nature": "deduit",
+      "source": "un nu sur le contour extérieur de l’union des murs"
+     },
+     "calque": "A-MUR"
+    },
+    {
+     "id": "p1v1/mur-3",
+     "a": {
+      "x": 9.9,
+      "y": 4.422497965896246e-18
+     },
+     "b": {
+      "x": 9.9,
+      "y": 8.000000000000002
+     },
+     "longueur": {
+      "valeur": 8,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 100, DXF LWPOLYLINE 101 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "epaisseur": {
+      "valeur": 0.2,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 100, DXF LWPOLYLINE 101 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "nature": {
+      "valeur": "facade",
+      "nature": "deduit",
+      "source": "un nu sur le contour extérieur de l’union des murs"
+     },
+     "calque": "A-MUR"
+    },
+    {
+     "id": "p1v1/mur-4",
+     "a": {
+      "x": 0.09999999999999977,
+      "y": -6.123233995736752e-18
+     },
+     "b": {
+      "x": 0.10000000000000026,
+      "y": 8
+     },
+     "longueur": {
+      "valeur": 8,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 100, DXF LWPOLYLINE 101 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "epaisseur": {
+      "valeur": 0.2,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 100, DXF LWPOLYLINE 101 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "nature": {
+      "valeur": "facade",
+      "nature": "deduit",
+      "source": "un nu sur le contour extérieur de l’union des murs"
+     },
+     "calque": "A-MUR"
+    },
+    {
+     "id": "p1v1/mur-5",
+     "a": {
+      "x": 5.035,
+      "y": 0.2
+     },
+     "b": {
+      "x": 5.035000000000001,
+      "y": 7.800000000000001
+     },
+     "longueur": {
+      "valeur": 7.6,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 103, DXF LWPOLYLINE 104 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "epaisseur": {
+      "valeur": 0.07,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 103, DXF LWPOLYLINE 104 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "nature": {
+      "valeur": "cloison",
+      "nature": "deduit",
+      "source": "épaisseur 7,0 cm < 14.000000000000002 cm, intérieur"
+     },
+     "calque": "A-CLOISON"
+    }
+   ],
+   "ouvertures": [],
+   "pieces": [
+    {
+     "id": "p1v1/piece-1",
+     "contour": [
+      {
+       "x": 0.1999999999999998,
+       "y": 0.2
+      },
+      {
+       "x": 0.2000000000000003,
+       "y": 7.800000000000001
+      },
+      {
+       "x": 5.000000000000001,
+       "y": 7.800000000000001
+      },
+      {
+       "x": 5.000000000000001,
+       "y": 0.2
+      }
+     ],
+     "nom": {
+      "valeur": "SEJOUR",
+      "nature": "lu",
+      "source": "texte « SEJOUR » (DXF TEXT 105)"
+     },
+     "surface": {
+      "valeur": 36.48,
+      "nature": "deduit",
+      "source": "vide fermé entre les nus des murs (ouvertures refermées au droit des tableaux) ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "surfaceEcrite": null,
+     "hauteurSousPlafond": null,
+     "surfaceRetenue": {
+      "valeur": 36.48,
+      "nature": "deduit",
+      "source": "vide fermé entre les nus des murs (ouvertures refermées au droit des tableaux) ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     }
+    },
+    {
+     "id": "p1v1/piece-2",
+     "contour": [
+      {
+       "x": 5.07,
+       "y": 0.2
+      },
+      {
+       "x": 5.07,
+       "y": 7.800000000000001
+      },
+      {
+       "x": 9.8,
+       "y": 7.800000000000001
+      },
+      {
+       "x": 9.8,
+       "y": 0.2
+      }
+     ],
+     "nom": {
+      "valeur": "CUISINE",
+      "nature": "lu",
+      "source": "texte « CUISINE » (DXF TEXT 106)"
+     },
+     "surface": {
+      "valeur": 35.95,
+      "nature": "deduit",
+      "source": "vide fermé entre les nus des murs (ouvertures refermées au droit des tableaux) ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "surfaceEcrite": null,
+     "hauteurSousPlafond": null,
+     "surfaceRetenue": {
+      "valeur": 35.95,
+      "nature": "deduit",
+      "source": "vide fermé entre les nus des murs (ouvertures refermées au droit des tableaux) ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     }
+    }
+   ],
+   "surfaces": {
+    "sommePieces": {
+     "valeur": 72.43,
+     "nature": "deduit",
+     "source": "somme des 2 contour(s) de pièce isolé(s)"
+    },
+    "sommeEcrite": null,
+    "emprise": {
+     "valeur": 80,
+     "nature": "deduit",
+     "source": "aire du contour extérieur reconnu"
+    }
+   },
+   "escaliers": [
+    {
+     "version": "mimmoza.plan-reconnu.escalier/1",
+     "id": "p1v1/escalier-1",
+     "depart": {
+      "x": 6.05,
+      "y": 1
+     },
+     "montee": {
+      "x": 0,
+      "y": 1
+     },
+     "sens": {
+      "nature": "lu",
+      "source": "pointe de flèche (DXF LWPOLYLINE 11E, DXF LWPOLYLINE 11E)"
+     },
+     "largeur": {
+      "valeur": 1,
+      "nature": "deduit",
+      "source": "contour de l'escalier et 11 nez de marche, pas 0,250 m ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "longueur": {
+      "valeur": 3,
+      "nature": "deduit",
+      "source": "contour de l'escalier et 11 nez de marche, pas 0,250 m ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "marches": {
+      "valeur": 12,
+      "nature": "deduit",
+      "source": "girons comptés entre le départ et l’arrivée dessinés (12)"
+     },
+     "giron": {
+      "valeur": 0.25,
+      "nature": "deduit",
+      "source": "pas régulier des nez de marche ; contour de l'escalier et 11 nez de marche, pas 0,250 m ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "forme": {
+      "valeur": "droite",
+      "nature": "hypothese",
+      "source": "volée seule reconnue sur le niveau (limons dessinés) : une autre volée non reconnue ou des marches balancées ne sont pas exclues"
+     },
+     "voleesLiees": [],
+     "superposeeA": [
+      "p1v2/escalier-2"
+     ],
+     "emprise": [
+      {
+       "x": 6.55,
+       "y": 1
+      },
+      {
+       "x": 6.55,
+       "y": 4
+      },
+      {
+       "x": 5.55,
+       "y": 4
+      },
+      {
+       "x": 5.55,
+       "y": 1
+      }
+     ],
+     "confiance": 0.9,
+     "preuves": [
+      "volée régulière : 12 marches, giron 0,25 m (+0,5)",
+      "limons (contour) dessinés (+0,2)",
+      "sens lu : pointe de flèche (DXF LWPOLYLINE 11E, DXF LWPOLYLINE 11E) (+0,2)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "p1v2",
+   "index": {
+    "valeur": 1,
+    "nature": "lu",
+    "source": "titre « R+1 » lu sur le plan"
+   },
+   "libelle": "R+1",
+   "page": 1,
+   "altitude": {
+    "valeur": 2.7,
+    "nature": "hypothese",
+    "source": "niveau 1 × hauteur d’étage 2,70 m SUPPOSÉE"
+   },
+   "hauteurSousPlafond": {
+    "valeur": 2.5,
+    "nature": "hypothese",
+    "source": "hauteur sous plafond non écrite sur le plan : 2,50 m SUPPOSÉE"
+   },
+   "epaisseurDalle": {
+    "valeur": 0.2,
+    "nature": "hypothese",
+    "source": "épaisseur de plancher non dessinée en plan : 0,20 m SUPPOSÉE"
+   },
+   "hauteurEtage": {
+    "valeur": 2.7,
+    "nature": "hypothese",
+    "source": "hauteur sous plafond (hypothese) + épaisseur de plancher (hypothese)"
+   },
+   "echelleVue": {
+    "denominateur": null,
+    "nature": "deduit",
+    "source": "unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+   },
+   "contourExterieur": [
+    {
+     "x": 0,
+     "y": 0
+    },
+    {
+     "x": 10,
+     "y": 0
+    },
+    {
+     "x": 10,
+     "y": 8
+    },
+    {
+     "x": 0,
+     "y": 8
+    }
+   ],
+   "murs": [
+    {
+     "id": "p1v2/mur-1-2",
+     "a": {
+      "x": 0,
+      "y": 0.1
+     },
+     "b": {
+      "x": 10,
+      "y": 0.1
+     },
+     "longueur": {
+      "valeur": 10,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 107, DXF LWPOLYLINE 108 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "epaisseur": {
+      "valeur": 0.2,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 107, DXF LWPOLYLINE 108 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "nature": {
+      "valeur": "facade",
+      "nature": "deduit",
+      "source": "un nu sur le contour extérieur de l’union des murs"
+     },
+     "calque": "A-MUR"
+    },
+    {
+     "id": "p1v2/mur-2-2",
+     "a": {
+      "x": 0,
+      "y": 7.9
+     },
+     "b": {
+      "x": 10,
+      "y": 7.9
+     },
+     "longueur": {
+      "valeur": 10,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 107, DXF LWPOLYLINE 108 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "epaisseur": {
+      "valeur": 0.2,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 107, DXF LWPOLYLINE 108 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "nature": {
+      "valeur": "facade",
+      "nature": "deduit",
+      "source": "un nu sur le contour extérieur de l’union des murs"
+     },
+     "calque": "A-MUR"
+    },
+    {
+     "id": "p1v2/mur-6",
+     "a": {
+      "x": 9.899999999999999,
+      "y": 1.0210259062153813e-18
+     },
+     "b": {
+      "x": 9.899999999999999,
+      "y": 8
+     },
+     "longueur": {
+      "valeur": 8,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 107, DXF LWPOLYLINE 108 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "epaisseur": {
+      "valeur": 0.2,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 107, DXF LWPOLYLINE 108 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "nature": {
+      "valeur": "facade",
+      "nature": "deduit",
+      "source": "un nu sur le contour extérieur de l’union des murs"
+     },
+     "calque": "A-MUR"
+    },
+    {
+     "id": "p1v2/mur-7",
+     "a": {
+      "x": 0.10000000000000142,
+      "y": 4.353081752396519e-18
+     },
+     "b": {
+      "x": 0.10000000000000142,
+      "y": 8
+     },
+     "longueur": {
+      "valeur": 8,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 107, DXF LWPOLYLINE 108 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "epaisseur": {
+      "valeur": 0.2,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 107, DXF LWPOLYLINE 108 ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "nature": {
+      "valeur": "facade",
+      "nature": "deduit",
+      "source": "un nu sur le contour extérieur de l’union des murs"
+     },
+     "calque": "A-MUR"
+    },
+    {
+     "id": "p1v2/mur-8",
+     "a": {
+      "x": 5.035,
+      "y": 0.2
+     },
+     "b": {
+      "x": 5.035,
+      "y": 7.800000000000001
+     },
+     "longueur": {
+      "valeur": 7.6,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 10A, DXF LWPOLYLINE 10B ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "epaisseur": {
+      "valeur": 0.07,
+      "nature": "deduit",
+      "source": "nus appariés (deux traits) : DXF LWPOLYLINE 10A, DXF LWPOLYLINE 10B ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "nature": {
+      "valeur": "cloison",
+      "nature": "deduit",
+      "source": "épaisseur 7,0 cm < 14.000000000000002 cm, intérieur"
+     },
+     "calque": "A-CLOISON"
+    }
+   ],
+   "ouvertures": [],
+   "pieces": [
+    {
+     "id": "p1v2/piece-3",
+     "contour": [
+      {
+       "x": 0.20000000000000284,
+       "y": 0.2
+      },
+      {
+       "x": 0.20000000000000284,
+       "y": 7.800000000000001
+      },
+      {
+       "x": 5,
+       "y": 7.800000000000001
+      },
+      {
+       "x": 5,
+       "y": 0.2
+      }
+     ],
+     "nom": {
+      "valeur": "CHAMBRE 1",
+      "nature": "lu",
+      "source": "texte « CHAMBRE 1 » (DXF TEXT 10C)"
+     },
+     "surface": {
+      "valeur": 36.48,
+      "nature": "deduit",
+      "source": "vide fermé entre les nus des murs (ouvertures refermées au droit des tableaux) ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "surfaceEcrite": null,
+     "hauteurSousPlafond": null,
+     "surfaceRetenue": {
+      "valeur": 36.48,
+      "nature": "deduit",
+      "source": "vide fermé entre les nus des murs (ouvertures refermées au droit des tableaux) ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     }
+    },
+    {
+     "id": "p1v2/piece-4",
+     "contour": [
+      {
+       "x": 5.07,
+       "y": 0.2
+      },
+      {
+       "x": 5.07,
+       "y": 7.800000000000001
+      },
+      {
+       "x": 9.799999999999997,
+       "y": 7.800000000000001
+      },
+      {
+       "x": 9.799999999999997,
+       "y": 0.2
+      }
+     ],
+     "nom": {
+      "valeur": "CHAMBRE 2",
+      "nature": "lu",
+      "source": "texte « CHAMBRE 2 » (DXF TEXT 10D)"
+     },
+     "surface": {
+      "valeur": 35.95,
+      "nature": "deduit",
+      "source": "vide fermé entre les nus des murs (ouvertures refermées au droit des tableaux) ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "surfaceEcrite": null,
+     "hauteurSousPlafond": null,
+     "surfaceRetenue": {
+      "valeur": 35.95,
+      "nature": "deduit",
+      "source": "vide fermé entre les nus des murs (ouvertures refermées au droit des tableaux) ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     }
+    }
+   ],
+   "surfaces": {
+    "sommePieces": {
+     "valeur": 72.43,
+     "nature": "deduit",
+     "source": "somme des 2 contour(s) de pièce isolé(s)"
+    },
+    "sommeEcrite": null,
+    "emprise": {
+     "valeur": 80,
+     "nature": "deduit",
+     "source": "aire du contour extérieur reconnu"
+    }
+   },
+   "escaliers": [
+    {
+     "version": "mimmoza.plan-reconnu.escalier/1",
+     "id": "p1v2/escalier-2",
+     "depart": {
+      "x": 6.05,
+      "y": 1
+     },
+     "montee": {
+      "x": 0,
+      "y": 1
+     },
+     "sens": {
+      "nature": "lu",
+      "source": "pointe de flèche (DXF LWPOLYLINE 12F, DXF LWPOLYLINE 12F)"
+     },
+     "largeur": {
+      "valeur": 1,
+      "nature": "deduit",
+      "source": "contour de l'escalier et 11 nez de marche, pas 0,250 m ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "longueur": {
+      "valeur": 3,
+      "nature": "deduit",
+      "source": "contour de l'escalier et 11 nez de marche, pas 0,250 m ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "marches": {
+      "valeur": 12,
+      "nature": "deduit",
+      "source": "girons comptés entre le départ et l’arrivée dessinés (12)"
+     },
+     "giron": {
+      "valeur": 0.25,
+      "nature": "deduit",
+      "source": "pas régulier des nez de marche ; contour de l'escalier et 11 nez de marche, pas 0,250 m ; échelle : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes"
+     },
+     "forme": {
+      "valeur": "droite",
+      "nature": "hypothese",
+      "source": "volée seule reconnue sur le niveau (limons dessinés) : une autre volée non reconnue ou des marches balancées ne sont pas exclues"
+     },
+     "voleesLiees": [],
+     "superposeeA": [
+      "p1v1/escalier-1"
+     ],
+     "emprise": [
+      {
+       "x": 6.55,
+       "y": 1
+      },
+      {
+       "x": 6.55,
+       "y": 4
+      },
+      {
+       "x": 5.55,
+       "y": 4
+      },
+      {
+       "x": 5.55,
+       "y": 1
+      }
+     ],
+     "confiance": 0.9,
+     "preuves": [
+      "volée régulière : 12 marches, giron 0,25 m (+0,5)",
+      "limons (contour) dessinés (+0,2)",
+      "sens lu : pointe de flèche (DXF LWPOLYLINE 12F, DXF LWPOLYLINE 12F) (+0,2)"
+     ]
+    }
+   ]
+  }
+ ],
+ "nombreNiveaux": {
+  "valeur": 2,
+  "nature": "deduit",
+  "source": "2 plans de niveau déposés"
+ },
+ "incertitudes": [
+  {
+   "id": "inc-echelle",
+   "element": "echelle",
+   "gravite": "importante",
+   "message": "Échelle déduite : unités du fichier : $INSUNITS = 6 (m) : vraie grandeur présumée — vérifiée par les cotes. Elle n’a pas été vérifiée par au moins deux cotes concordantes."
+  },
+  {
+   "id": "inc-hsp-defaut-p1v1",
+   "element": "niveau:p1v1",
+   "gravite": "importante",
+   "message": "Rez-de-chaussée : hauteur sous plafond non écrite, 2,50 m supposée."
+  },
+  {
+   "id": "inc-dalle-p1v1",
+   "element": "niveau:p1v1",
+   "gravite": "importante",
+   "message": "Rez-de-chaussée : épaisseur de plancher non dessinée en plan, 0,20 m supposée."
+  },
+  {
+   "id": "inc-hsp-defaut-p1v2",
+   "element": "niveau:p1v2",
+   "gravite": "importante",
+   "message": "R+1 : hauteur sous plafond non écrite, 2,50 m supposée."
+  },
+  {
+   "id": "inc-dalle-p1v2",
+   "element": "niveau:p1v2",
+   "gravite": "importante",
+   "message": "R+1 : épaisseur de plancher non dessinée en plan, 0,20 m supposée."
+  }
+ ],
+ "questions": [
+  {
+   "id": "q-nombre-niveaux",
+   "cle": "nombre-niveaux",
+   "priorite": "importante",
+   "proposition": "2",
+   "question": "Le bâtiment compte-t-il bien 2 niveau(x), ceux des plans déposés (pas de sous-sol ni de combles aménagés en plus) ?",
+   "choix": [
+    "Oui",
+    "Non, je précise"
+   ],
+   "effet": "Surface de plancher et maquette."
+  },
+  {
+   "id": "q-hsp",
+   "cle": "hauteur-sous-plafond",
+   "priorite": "importante",
+   "proposition": "2,50",
+   "question": "Quelle est la hauteur sous plafond ? (non écrite sur le plan ; 2,50 m supposée)",
+   "choix": [
+    "2,50 m",
+    "2,60 m",
+    "2,70 m",
+    "Autre"
+   ],
+   "effet": "Hauteur du bâtiment, façades, coupes, quantitatif des murs."
+  },
+  {
+   "id": "q-dalle",
+   "cle": "epaisseur-dalle",
+   "priorite": "importante",
+   "proposition": "0,20",
+   "question": "Quelle épaisseur de plancher (dalle + chape) ? Un plan de niveau ne la montre pas ; 0,20 m est supposé.",
+   "choix": [
+    "0,20 m",
+    "0,23 m",
+    "0,25 m",
+    "Autre"
+   ],
+   "effet": "Hauteur d’étage, coupes, quantitatif béton."
+  },
+  {
+   "id": "q-adresse",
+   "cle": "adresse",
+   "priorite": "importante",
+   "proposition": null,
+   "question": "Quelle est l’adresse (ou la parcelle) du projet ?",
+   "choix": [],
+   "effet": "Implantation, règles d’urbanisme, prix de référence et bilan."
+  },
+  {
+   "id": "q-rue",
+   "cle": "position-rue",
+   "priorite": "utile",
+   "proposition": "En bas du plan",
+   "question": "De quel côté du plan se trouve la rue ? (supposée en bas de la feuille)",
+   "choix": [
+    "En bas du plan",
+    "En haut",
+    "À gauche",
+    "À droite"
+   ],
+   "effet": "Façade avant de la maquette, orientation, plan de masse."
+  },
+  {
+   "id": "q-toit",
+   "cle": "forme-toit",
+   "priorite": "utile",
+   "proposition": "Toit-terrasse",
+   "question": "Quelle est la forme du toit ? (un plan de niveau ne la montre pas ; toit-terrasse supposé pour la maquette)",
+   "choix": [
+    "Toit-terrasse",
+    "Deux pans",
+    "Quatre pans",
+    "Autre"
+   ],
+   "effet": "Maquette, façades, quantitatif de couverture."
+  }
+ ],
+ "diagnostic": {
+  "lignes": [
+   "maison-droite-r1.dxf : DXF AC1015, utf-8, $INSUNITS = 6.",
+   "Entités : LINE 30, LWPOLYLINE 12, TEXT 6 ; 0 cote(s) DIMENSION ; 4 polyligne(s) fermée(s).",
+   "Calques par rôle présumé : cloison → A-CLOISON (4) ; escalier → A-ESCALIER (34) ; mur → A-MUR (4) ; texte → A-TEXTE (6)."
+  ],
+  "avertissements": [
+   "p1 : 2 interruption(s) de plus de 6 m sans mur perpendiculaire : murs alignés SÉPARÉS (jamais comblés)."
+  ]
+ },
+ "couverture": [
+  1
+ ],
+ "resume": "Plan « maison-droite-r1.dxf » lu (DXF texte (AC1015, AutoCAD 2000-2002)) : 2 niveau(x) dessiné(s), 10 murs, 0 ouvertures, 4 pièces ; échelle déduite. 5 incertitude(s), dont 0 bloquante(s) ; 6 question(s).",
+ "masse": null,
+ "elevations": null
+}

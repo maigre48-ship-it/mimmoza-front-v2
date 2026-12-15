@@ -8,7 +8,7 @@
 // =============================================================================
 
 import { estArchitecture, type ArticleCatalogue } from "./catalogue";
-import { estExterieure, nouvelIdMeuble, pieceSous, troncons, type Maquette, type MeublePlace, type Pt } from "./modele";
+import { estExterieure, niveauRez, nouvelIdMeuble, pieceSous, troncons, type Maquette, type MeublePlace, type Pt } from "./modele";
 
 type M = Pick<Maquette, "pieces" | "ouvertures" | "murs" | "niveaux">;
 
@@ -94,7 +94,7 @@ export function proposerBalcons(m: M, existants: readonly MeublePlace[], catalog
   const parId = new Map(catalogue.map((a) => [a.id, a]));
   const balcon = parId.get("balcon");
   const filant = parId.get("balcon-filant");
-  const n0 = Math.min(...m.niveaux.map((n) => n.niveau));
+  const n0 = niveauRez(m.niveaux);
   const nouveaux: MeublePlace[] = [];
   const deja = (niveau: number, x: number, y: number): boolean =>
     [...existants, ...nouveaux].some((e) => {
@@ -102,7 +102,7 @@ export function proposerBalcons(m: M, existants: readonly MeublePlace[], catalog
       return e.niveau === niveau && !!a && estArchitecture(a) && /^balcon/.test(a.id) && Math.hypot(e.x - x, e.y - y) < 1.8;
     });
   for (const info of m.niveaux) {
-    if (info.niveau === n0) continue;
+    if (info.niveau <= n0) continue; // rez-de-chaussée et sous-sols (enterrés) : pas de balcon — VISITE-NUIT-1
     for (const f of facadesNiveau(m, info.niveau)) {
       if (f.type !== "baie") continue;
       const L = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
