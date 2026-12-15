@@ -34,6 +34,8 @@ import { phraseStudioSansConception } from '../agent/projet3DMission';
 import { CONVERGENCE_3D_SITE_ACTIF } from '@/lib/maquette3d/convergence';
 import { cartesMaquette3D } from '../studio3d/carteMaquette3D';
 import { CarteMaquette3D } from '../studio3d/CarteMaquette3D';
+// LIVRABLES-UX-1 : bouton de la maquette proposée (M07) sous son bloc, dans le rendu riche (plus seulement en bas).
+import { carteMaquetteEnLigne } from '../rendu/sectionsMission';
 import { CarteSuiviRendu } from '../studio3d/CarteSuiviRendu';
 import { appelsSuiviRemplaces, cartesSuivi } from '../studio3d/suiviRenduChat';
 import { CarteBriefCreatif } from '../studio3d/CarteBriefCreatif';
@@ -368,6 +370,9 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
     || (isActionTool(tc.name) && tc.status !== 'running' && !!readAction(tc.output));
   // TOUT-EN-LIGNE-1 : éteint (CONVERGENCE_3D_SITE_ACTIF false) → liste vide, rien de rendu (affichage d'avant).
   const cartesMaquette = CONVERGENCE_3D_SITE_ACTIF && message.status === 'complete' ? cartesMaquette3D(message.toolCalls) : [];
+  // LIVRABLES-UX-1 : la carte de M07 rendue sous le bloc « Maquette 3D et volumétrie » n'est pas répétée en bas.
+  const carteEnLigne = carteMaquetteEnLigne(rendus.rendus, cartesMaquette);
+  const cartesMaquetteBas = carteEnLigne ? cartesMaquette.filter((c) => c !== carteEnLigne) : cartesMaquette;
   const appelsInfo = message.toolCalls.filter((tc) => !estInteractif(tc));
   const appelsAction = message.toolCalls.filter(estInteractif);
 
@@ -416,15 +421,15 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
       </Suspense></CopilotRenderBoundary>}
       {/* UI-2 : composants métiers des réponses structurées (registre fermé, données validées). */}
       {rendus.rendus.length > 0 && <CopilotRenderBoundary label="Contenu structuré"><Suspense fallback={<div style={{ minHeight: 120 }} />}>
-        <RenduRiche rendus={rendus.rendus} envoyer={onSend} preRemplir={preRemplir} />
+        <RenduRiche rendus={rendus.rendus} envoyer={onSend} preRemplir={preRemplir} maquettes={cartesMaquette} />
       </Suspense></CopilotRenderBoundary>}
       {appelsAction.length > 0 && (
         <div style={{ marginTop: 8 }}>
           {appelsAction.map((tc) => <CopilotRenderBoundary key={tc.id} label="Action proposée">{rendreAppel(tc)}</CopilotRenderBoundary>)}
         </div>
       )}
-      {cartesMaquette.length > 0 && <CopilotRenderBoundary label="Maquette 3D">
-        {cartesMaquette.map((c) => <CarteMaquette3D key={c.cle} carte={c} />)}
+      {cartesMaquetteBas.length > 0 && <CopilotRenderBoundary label="Maquette 3D">
+        {cartesMaquetteBas.map((c) => <CarteMaquette3D key={c.cle} carte={c} />)}
       </CopilotRenderBoundary>}
       {/* VIS-45 : comptes rendus automatiques du Studio (« Bâtiment posé… », « Relief mesuré… »), sans jetons. */}
       <LignesStudio messageId={message.id} />

@@ -253,3 +253,10 @@
 .mzr-alertes-gabarit p { margin: 0; }
 .mzr-chiffres-lus { display: grid; gap: 6px; }
 .mzr-bouton:disabled { cursor: default; opacity: 0.75; }
+
+/* LIVRABLES-UX-1 : enveloppe de chaque bloc (repère de section) ; section atteinte depuis « Livrables » / « Voir le résultat ». */
+.mzr-section { min-width: 0; scroll-margin-top: 72px; border-radius: var(--mzr-rayon); outline: 2px solid transparent; outline-offset: 6px; transition: outline-color 0.3s; }
+.mzr-section:focus { outline: none; }
+.mzr-section.mzr-section--atteinte { outline-color: color-mix(in srgb, var(--mzr-accent) 55%, transparent); }
+.mzr-livrable__aller { font-size: 13px; font-weight: 500; color: var(--mzr-accent); }
+@media (prefers-reduced-motion: reduce) { .mzr-section { transition: none; } }

@@ -11,7 +11,10 @@ import { LIBELLES_STATUT } from '../format';
 import { ouvrirDansWorkspace } from '../workspace';
 import { useRendu } from '../contexte';
 import { messageVersOrchestrateur } from '../actions';
-import { noteLivrableMission } from '../livrablesMission';
+import { noteLivrableMission, PREFIXE_DOCUMENT_NAVIGATEUR } from '../livrablesMission';
+import { allerALaSection, codeModuleMission } from '../sectionsMission';
+import { demanderOuvertureMaquette } from '../../studio3d/carteMaquette3D';
+import { MESSAGE_SANS_ECOUTEUR } from '../../studio3d/CarteMaquette3D';
 import { BarreActions, BarreProgression, ImageMedia, TitreBloc } from './communs';
 
 const ICONES: Readonly<Record<TypeLivrable, LucideIcon>> = {
@@ -19,26 +22,58 @@ const ICONES: Readonly<Record<TypeLivrable, LucideIcon>> = {
   film: Film, visite: Compass, dossier_banque: Landmark, brochure: BookOpen, document: FileText,
 };
 
-function CarteLivrable({ l, onNonOuvert }: { l: Livrable; onNonOuvert: (l: Livrable) => void }) {
+/**
+ * LIVRABLES-UX-1 — geste d'une carte de livrable de mission à la carte (`mc-<mission>-Mxx`) : la maquette s'ouvre pour
+ * M07 (carte « Ouvrir la maquette 3D » du message), sinon la réponse défile jusqu'à la section du module. Pur.
+ */
+export function gesteLivrableMission(l: Pick<Livrable, 'id' | 'titre'>, maquetteDisponible: boolean): 'maquette' | 'section' | null {
+  const code = codeModuleMission(l.id);
+  if (!code) return null;
+  return code === 'M07' && maquetteDisponible ? 'maquette' : 'section';
+}
+
+function CarteLivrable({ l, onNonOuvert, onNote }: { l: Livrable; onNonOuvert: (l: Livrable) => void; onNote: (n: string | null) => void }) {
   const ctx = useRendu();
   const Icone = ICONES[l.type];
   const inactif = l.statut === 'indisponible';
-  const ouvrir = () => {
-    if (inactif) return;
+  const carteMaquette = ctx.maquettes?.find((c) => !!c.proposition) ?? null;
+  const geste = inactif ? null : gesteLivrableMission(l, !!carteMaquette);
+  const [attente, setAttente] = useState(false);
+  const ouvrir = (ev: { currentTarget: HTMLElement }) => {
+    if (inactif || attente) return;
+    const el = ev.currentTarget;
+    // LIVRABLES-UX-1 : livrable de mission à la carte → maquette (M07) ou section de la réponse ; jamais l'espace de travail.
+    if (geste === 'maquette' && carteMaquette) {
+      setAttente(true);
+      onNote('Ouverture de la maquette 3D…');
+      const prise = demanderOuvertureMaquette(carteMaquette, (m) => { setAttente(false); onNote(m); });
+      if (!prise) { setAttente(false); onNote(MESSAGE_SANS_ECOUTEUR); }
+      return;
+    }
+    if (geste === 'section') {
+      if (allerALaSection(el, l.titre)) { onNote(null); return; }
+      onNonOuvert(l);
+      return;
+    }
     const pris = ouvrirDansWorkspace({ genre: 'livrable', id: l.id, titre: l.titre, typeLivrable: l.type, projetId: ctx.projetId, versionProjet: l.versionSource ?? ctx.versionProjet, media: l.apercu ?? null });
     if (!pris) onNonOuvert(l);
   };
   const statut = l.statut === 'en_cours' && typeof l.progression === 'number' ? `${LIBELLES_STATUT.en_cours} · ${Math.round(l.progression)} %` : LIBELLES_STATUT[l.statut];
+  // LIVRABLES-UX-1 : ce que fait le clic, écrit sur la carte (elle avait l'air d'un bouton sans rien dire).
+  const indication = geste === 'maquette' ? (attente ? 'Ouverture de la maquette…' : 'Ouvrir la maquette 3D')
+    : geste === 'section' ? 'Voir dans la réponse'
+    : l.id.startsWith(PREFIXE_DOCUMENT_NAVIGATEUR) ? 'PDF / Word : boutons sous la réponse' : null;
   return (
     <li className="mzr-livrable-cellule">
-      <button type="button" className={`mzr-livrable mzr-livrable--${l.statut}`} onClick={ouvrir} aria-disabled={inactif || undefined}
-        aria-label={`${l.titre}${l.format ? ` (${l.format})` : ''} — ${statut}${inactif ? '' : ' — ouvrir'}`}>
+      <button type="button" className={`mzr-livrable mzr-livrable--${l.statut}`} onClick={ouvrir} aria-disabled={inactif || undefined} aria-busy={attente || undefined}
+        aria-label={`${l.titre}${l.format ? ` (${l.format})` : ''} — ${statut}${inactif ? '' : ` — ${indication ? indication.toLowerCase() : 'ouvrir'}`}`}>
         <span className="mzr-livrable__icone" aria-hidden><Icone size={20} /></span>
         <span className="mzr-livrable__texte">
           <span className="mzr-livrable__titre">{l.titre}</span>
           {(l.info || l.format) && <span className="mzr-secondaire">{[l.format, l.info].filter(Boolean).join(' · ')}</span>}
           {l.statut !== 'pret' && <span className={`mzr-statut mzr-statut--${l.statut}`}>{statut}</span>}
           {l.statut === 'en_cours' && <BarreProgression valeur={l.progression} libelle={`Production — ${l.titre}`} />}
+          {indication && !inactif && <span className="mzr-livrable__aller" aria-hidden>{indication} ›</span>}
         </span>
         {l.apercu && <span className="mzr-livrable__apercu"><ImageMedia media={l.apercu} alt="" ratio="1 / 1" /></span>}
       </button>
@@ -63,7 +98,7 @@ export function GrilleLivrables({ bloc }: { bloc: BlocGrilleLivrables }) {
   return (
     <section className="mzr-bloc" aria-label={bloc.titre ?? 'Livrables du projet'}>
       {bloc.titre && <TitreBloc>{bloc.titre}</TitreBloc>}
-      <ul className="mzr-livrables">{bloc.livrables.map((l) => <CarteLivrable key={l.id} l={l} onNonOuvert={nonOuvert} />)}</ul>
+      <ul className="mzr-livrables">{bloc.livrables.map((l) => <CarteLivrable key={l.id} l={l} onNonOuvert={nonOuvert} onNote={setNote} />)}</ul>
       <p className="mzr-secondaire" role="status" aria-live="polite">{note}</p>
       {bloc.actions && <BarreActions actions={bloc.actions} />}
     </section>

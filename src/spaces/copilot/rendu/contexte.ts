@@ -2,6 +2,7 @@
 // UI-2 — Contexte du rendu riche : projet et version du message, envoi au chat, résolution des médias.
 import { createContext, useContext } from 'react';
 import type { RefMedia } from '@shared/conversation/blocs';
+import type { CarteMaquette3D } from '../studio3d/carteMaquette3D';
 
 export interface ValeurRendu {
   readonly projetId?: string;
@@ -20,6 +21,11 @@ export interface ValeurRendu {
    * null si la lecture est impossible. Absent (tests, démonstration) : état local seulement, comme avant.
    */
   readonly lireBilanRetenu?: (cleMission: string) => Promise<boolean | null>;
+  /**
+   * LIVRABLES-UX-1 : cartes « Ouvrir la maquette 3D » du message (sortie `data.maquette_3d` des outils, lues par
+   * CopilotMessage). La carte de livrable « Maquette 3D et volumétrie » et le bloc de M07 s'en servent. Absent : rien.
+   */
+  readonly maquettes?: readonly CarteMaquette3D[];
 }
 
 export const ContexteRendu = createContext<ValeurRendu>({ resoudreMedia: async () => null });

@@ -9,7 +9,7 @@
 
 import { amenagerAutomatiquement } from "../../lib/maquette3d/amenagementAuto";
 import { CATALOGUE_INTEGRE } from "../../lib/maquette3d/catalogue";
-import { FICHIER_PROPOSITION, urlMaquettePlan } from "../../lib/maquette3d/convergence";
+import { entreeDepuisPropositionMission, FICHIER_PROPOSITION, urlMaquettePlan, type PropositionMission } from "../../lib/maquette3d/convergence";
 export { FICHIER_PROPOSITION };
 import { deposerPlanEnAttente, memoriserPlan, nouvelIdPlan, planAccepte } from "../../lib/maquette3d/planLocal";
 import { proposerPlan, type EntreePlanPropose } from "../../lib/maquette3d/planPropose";
@@ -45,6 +45,18 @@ export function preparerMaquetteProposee(entree: EntreePlanPropose, panneau?: "p
     return { ok: false, erreur: "La maquette n'a pas pu être gardée sur cet appareil (navigation privée ou place insuffisante)." };
   }
   return { ok: true, id, url: urlMaquettePlan(id, panneau) };
+}
+
+/**
+ * LIVRABLES-UX-1 — maquette PROPOSÉE par M07 (carte « Ouvrir la maquette 3D » d'une mission à la carte) : dessinée depuis
+ * SA proposition, meublée, gardée sur l'appareil, puis `naviguer(url)`. Rend null (ouverte) ou la raison. Même chemin que
+ * l'écouteur de MimmozIAPage (extrait ici pour être testé de bout en bout).
+ */
+export function ouvrirPropositionMission(p: PropositionMission, panneau: "pro" | undefined, naviguer: (url: string) => void): string | null {
+  const m = preparerMaquetteProposee(entreeDepuisPropositionMission(p), panneau);
+  if (!m.ok) return m.erreur;
+  naviguer(m.url);
+  return null;
 }
 
 /** Plan fourni : PDF vectoriel ou DXF lus par la maquette ; une image (photo, scan) reste pour le Studio (lecture serveur). */

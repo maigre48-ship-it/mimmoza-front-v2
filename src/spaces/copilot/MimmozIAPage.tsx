@@ -2,7 +2,7 @@ import { texteDictee } from './utils/texteDictee';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 // CONVERGENCE-3D-1 : interrupteur allumé → la maquette 3D (proposition Mimmoza) remplace le Studio pour concevoir.
-import { CONVERGENCE_3D_SITE_ACTIF, entreeDepuisPreparation, entreeDepuisPropositionMission, EVENEMENT_OUVRIR_MAQUETTE_3D, type DemandeOuvertureMaquette } from '@/lib/maquette3d/convergence';
+import { CONVERGENCE_3D_SITE_ACTIF, entreeDepuisPreparation, EVENEMENT_OUVRIR_MAQUETTE_3D, type DemandeOuvertureMaquette } from '@/lib/maquette3d/convergence';
 import type { PreparationStockee } from './studio3d/preparationStudio';
 import {
   MapPin, Home, TrendingUp, Gauge, LandPlot, Sparkles,
@@ -664,11 +664,9 @@ export default function MimmozIAPage() {
       const proposition = d.proposition;
       if (proposition) {
         void (async () => {
-          const { preparerMaquetteProposee } = await import('@/spaces/visite/maquetteProposee');
-          const m = preparerMaquetteProposee(entreeDepuisPropositionMission(proposition), d.panneau);
-          if (!m.ok) return m.erreur;
-          naviguerMaquette(m.url);
-          return null;
+          // LIVRABLES-UX-1 : même chemin, extrait (testé de bout en bout) ; le calcul du plan suit le chargement du module.
+          const { ouvrirPropositionMission } = await import('@/spaces/visite/maquetteProposee');
+          return ouvrirPropositionMission(proposition, d.panneau, naviguerMaquette);
         })().then((m) => d.repondre(m), (err: unknown) => d.repondre(err instanceof Error ? err.message : 'Ouverture de la maquette impossible.'));
         return;
       }

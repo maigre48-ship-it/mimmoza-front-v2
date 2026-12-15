@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { AlertTriangle, Check, Circle, Loader2, Pause, X } from 'lucide-react';
 import type { BlocProgressionTaches, EtapeTache, StatutEtape } from '@shared/conversation/blocs';
 import { BarreActions, TitreBloc } from './communs';
+import { allerALaSection, codeModuleMission } from '../sectionsMission';
 
 const LIBELLES: Readonly<Record<StatutEtape, string>> = {
   en_attente: 'En attente', en_cours: 'En cours', attente_utilisateur: 'Votre réponse est attendue', termine: 'Terminé', echec: 'Échec', annule: 'Annulé',
@@ -22,6 +23,8 @@ function Icone({ s }: { s: StatutEtape }) {
 
 function Etape({ e }: { e: EtapeTache }) {
   const [ouvert, setOuvert] = useState(false);
+  const [introuvable, setIntrouvable] = useState(false);
+  const voirResultat = e.statut === 'termine' && codeModuleMission(e.id) !== null;
   const actions = e.jobId
     ? e.statut === 'en_cours' || e.statut === 'en_attente' ? [{ action: 'annuler_tache' as const, objet: { type: 'tache' as const, id: e.jobId } }]
       : e.statut === 'echec' ? [{ action: 'reprendre_tache' as const, objet: { type: 'tache' as const, id: e.jobId } }] : []
@@ -32,6 +35,11 @@ function Etape({ e }: { e: EtapeTache }) {
       <span className="mzr-etape__texte">
         <span>{e.libelle}</span>
         <span className="mzr-secondaire">{LIBELLES[e.statut]}{e.statut === 'en_cours' && typeof e.progression === 'number' ? ` · ${Math.round(e.progression)} %` : ''}</span>
+        {/* LIVRABLES-UX-1 : étape terminée d'une mission à la carte → « Voir le résultat » (défile jusqu'à sa section). */}
+        {voirResultat && <span className="mzr-etape__liens">
+          <button type="button" className="mzr-lien mzr-lien--petit" onClick={(ev) => { if (!allerALaSection(ev.currentTarget, e.libelle)) setIntrouvable(true); }}>Voir le résultat</button>
+        </span>}
+        {introuvable && <span className="mzr-etape__detail" role="status">Le résultat de « {e.libelle} » est affiché dans cette réponse, plus bas.</span>}
         {e.detail && <>
           <button type="button" className="mzr-lien mzr-lien--petit" aria-expanded={ouvert} onClick={() => setOuvert((o) => !o)}>{ouvert ? 'Masquer le détail' : 'Détail'}</button>
           {ouvert && <span className="mzr-etape__detail">{e.detail}</span>}
