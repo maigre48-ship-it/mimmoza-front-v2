@@ -57,3 +57,65 @@ export function parametresApiCarto(ref: ReferenceCadastrale, inseeAdresse: strin
 export function libelleReference(ref: ReferenceCadastrale): string {
   return [ref.insee, ref.prefixe && ref.prefixe !== "000" ? ref.prefixe : null, ref.section, ref.numero].filter(Boolean).join(" ");
 }
+
+/** Libellé sans commune : « AI 0002 » (préfixe d'ancienne commune gardé s'il n'est pas « 000 »). */
+export function libelleCourtReference(ref: ReferenceCadastrale): string {
+  return [ref.prefixe && ref.prefixe !== "000" ? ref.prefixe : null, ref.section, ref.numero].filter(Boolean).join(" ");
+}
+
+/** IDU (14 caractères) d'une référence dont la commune est connue ; préfixe « 000 » si non saisi. */
+export function iduReference(ref: ReferenceCadastrale): string | null {
+  return ref.insee ? `${ref.insee}${ref.prefixe ?? "000"}${ref.section}${ref.numero}` : null;
+}
+
+/** Nombre maximal de parcelles réunies en une saisie (une requête au cadastre par parcelle). */
+export const MAX_PARCELLES = 12;
+
+export interface SaisieParcelles {
+  /** Références reconnues, sans doublon, dans l'ordre de saisie ; commune complétée quand elle est connue. */
+  readonly refs: readonly ReferenceCadastrale[];
+  /** Morceaux de saisie non reconnus, tels que saisis. */
+  readonly invalides: readonly string[];
+  /** Références saisies deux fois (libellé court), ignorées la seconde fois. */
+  readonly doublons: readonly string[];
+  /** Au moins une référence n'a pas de commune (ni dans la saisie, ni connue par ailleurs). */
+  readonly communeManquante: boolean;
+}
+
+/**
+ * Saisie de une ou plusieurs parcelles (champ « Parcelle(s) » de la visite 3D — PARCELLES-CHAMP-1, 12/12/2026).
+ * Séparateurs : « + », « , », « ; » (et « & »). Un numéro seul reprend la section de la référence précédente :
+ * « AI 2 + 3 » = AI 0002 + AI 0003. Commune d'une référence sans code INSEE : celle d'une autre référence de la même
+ * saisie (« 64065 AI 2 + AI 3 »), sinon `inseeConnu` (parcelle déjà en place ou adresse), sinon inconnue.
+ */
+export function lireSaisieParcelles(saisie: string, inseeConnu: string | null = null): SaisieParcelles {
+  const morceaux = saisie.split(/[+,;&]/).map((m) => m.trim()).filter(Boolean);
+  const lues: ReferenceCadastrale[] = [];
+  const invalides: string[] = [];
+  for (const m of morceaux) {
+    const prec = lues[lues.length - 1];
+    if (prec && /^\d{1,4}$/.test(m)) { lues.push({ ...prec, numero: numero4(m) }); continue; }
+    const ref = lireReferenceCadastrale(m);
+    if (ref) lues.push(ref); else invalides.push(m);
+  }
+  const inseeSaisi = lues.find((r) => r.insee)?.insee ?? null;
+  const commune = inseeSaisi ?? (inseeConnu && new RegExp(`^${INSEE}$`).test(inseeConnu) ? inseeConnu : null);
+  const refs: ReferenceCadastrale[] = [];
+  const doublons: string[] = [];
+  const vus = new Set<string>();
+  for (const r of lues) {
+    const ref = r.insee ? r : { ...r, insee: commune };
+    const cle = `${ref.insee ?? "?"}|${ref.prefixe && ref.prefixe !== "000" ? ref.prefixe : ""}|${ref.section}|${ref.numero}`;
+    if (vus.has(cle)) { doublons.push(libelleCourtReference(ref)); continue; }
+    vus.add(cle);
+    refs.push(ref);
+  }
+  return { refs, invalides, doublons, communeManquante: refs.some((r) => !r.insee) };
+}
+
+/** Texte du champ pour une liste d'IDU : « AI 0002 + AI 0003 » (même commune) ; code INSEE ajouté si elles diffèrent. */
+export function texteSaisieParcelles(idus: readonly string[]): string {
+  const refs = idus.map(lireReferenceCadastrale).filter((r): r is ReferenceCadastrale => !!r);
+  const communes = new Set(refs.map((r) => r.insee));
+  return refs.map((r) => (communes.size > 1 ? `${r.insee} ${libelleCourtReference(r)}` : libelleCourtReference(r))).join(" + ");
+}

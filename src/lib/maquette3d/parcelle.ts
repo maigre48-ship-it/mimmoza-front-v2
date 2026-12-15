@@ -9,7 +9,7 @@
 // Le jardin, ses haies et l'aménagement automatique suivent alors le contour de la parcelle.
 // =============================================================================
 
-import { cadre, dansPolygone, estExterieure, type Maquette, type Pt } from "./modele";
+import { cadre, dansPolygone, estExterieure, niveauRez, type Maquette, type Pt } from "./modele";
 
 export interface ReglageParcelle {
   /** Contour en mètres. Source « mimmoza » : centré sur (0, 0), avant placement ; « maquette » : repère de la maquette. */
@@ -21,16 +21,41 @@ export interface ReglageParcelle {
   readonly dx: number;
   readonly dy: number;
   readonly rot_deg: number;
+  /** Qui a placé la parcelle (source « mimmoza ») : « auto » = pose automatique de la maison (placementParcelle.ts),
+   *  « manuel » = flèches ou rotation de l'utilisateur. Absent : parcelle enregistrée avant la pose automatique
+   *  (sauvegardes d'avant le 11/12/2026 après-midi) — la maison et le jardin y sont posés une fois à l'ouverture. */
+  readonly pose?: "auto" | "manuel";
   /** Référence réelle (parcelle choisie au cadastre ou dans Foncier) : transmise au rendu Unreal pour poser la maison
    *  sur la parcelle réelle. idu = identifiant cadastral (14 caractères), centre en degrés WGS84 [lon, lat]. */
   readonly idu?: string;
   readonly insee?: string;
   readonly adresse?: string;
   readonly centre_wgs84?: readonly [number, number];
+  /** Parcelles réunies (PARCELLES-CHAMP-1, 12/12/2026) : IDU des parcelles cadastrales dont la parcelle est l'union,
+   *  dans l'ordre de saisie. Absent : une seule parcelle (son IDU est dans `idu`) ou sauvegarde d'avant le 12/12/2026. */
+  readonly refs?: readonly string[];
+}
+
+/** IDU cadastral (14 caractères) : INSEE 5 (2A/2B en Corse) + préfixe 3 + section 2 + numéro 4. */
+export const MOTIF_IDU = /^(\d{5}|2[AB]\d{3})\d{3}[0-9A-Z]{2}\d{4}$/;
+
+/** Liste d'IDU lue d'une valeur quelconque : IDU valides seulement, sans doublon, 20 au plus ; null si aucune. */
+export function lireRefs(brut: unknown): string[] | null {
+  if (!Array.isArray(brut)) return null;
+  const refs = [...new Set(brut.filter((v): v is string => typeof v === "string").map((v) => v.trim().toUpperCase()).filter((v) => MOTIF_IDU.test(v)))].slice(0, 20);
+  return refs.length ? refs : null;
+}
+
+/** Références de la parcelle pour le champ « Parcelle(s) » : `refs`, sinon l'IDU seul (anciennes sauvegardes). */
+export function refsParcelle(p: Pick<ReglageParcelle, "refs" | "idu"> | null | undefined): string[] {
+  if (!p) return [];
+  if (p.refs?.length) return [...p.refs];
+  const idu = p.idu?.toUpperCase();
+  return idu && MOTIF_IDU.test(idu) ? [idu] : [];
 }
 
 /** Référence cadastrale lue dans les propriétés d'une parcelle (IGN apicarto ou sélection Foncier). */
-export function referenceParcelle(geo: unknown): { idu?: string; insee?: string; adresse?: string } {
+export function referenceParcelle(geo: unknown): { idu?: string; insee?: string; adresse?: string; refs?: string[] } {
   const o = geo && typeof geo === "object" ? (geo as Record<string, unknown>) : {};
   const p = (o["properties"] && typeof o["properties"] === "object" ? o["properties"] : {}) as Record<string, unknown>;
   const texte = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -39,7 +64,12 @@ export function referenceParcelle(geo: unknown): { idu?: string; insee?: string;
   const com = texte(p["code_com"]);
   const insee = texte(p["code_insee"]) ?? (dep && com ? `${dep}${com}` : null) ?? (idu ? idu.slice(0, 5) : null);
   const adresse = [p["adresse"], p["address"], p["label"]].map(texte).find((v): v is string => !!v);
-  return { ...(idu ? { idu } : {}), ...(insee && /^(\d{5}|2[AB]\d{3})$/.test(insee) ? { insee } : {}), ...(adresse ? { adresse: adresse.slice(0, 200) } : {}) };
+  // Union de parcelles (rechercheParcelles.ts) : la liste des IDU est portée par la propriété « idus ».
+  const refs = lireRefs(p["idus"]);
+  return {
+    ...(idu ? { idu } : {}), ...(insee && /^(\d{5}|2[AB]\d{3})$/.test(insee) ? { insee } : {}), ...(adresse ? { adresse: adresse.slice(0, 200) } : {}),
+    ...(refs ? { refs } : {}),
+  };
 }
 
 export function surfacePolygone(p: readonly Pt[]): number {
@@ -132,7 +162,7 @@ export function contourDepuisGeoJSON(brut: unknown): { contour: Pt[]; surface_m2
 
 /** Centre de l'emprise du rez-de-chaussée (pièces intérieures). */
 export function centreBatiment(m: Pick<Maquette, "pieces" | "niveaux">): Pt {
-  const n0 = Math.min(...m.niveaux.map((n) => n.niveau));
+  const n0 = niveauRez(m.niveaux);
   const pts = m.pieces.filter((p) => p.niveau === n0 && !estExterieure(p)).flatMap((p) => p.polygone_m);
   const [x0, y0, x1, y1] = cadre(pts.length ? pts : m.pieces.flatMap((p) => p.polygone_m));
   return [(x0 + x1) / 2, (y0 + y1) / 2];
@@ -164,7 +194,7 @@ export function contourPlace(p: ReglageParcelle): Pt[] {
 
 /** Part du rez-de-chaussée (sommets des pièces intérieures) hors de la parcelle : 0 = tout dedans. */
 export function partHorsParcelle(m: Pick<Maquette, "pieces" | "niveaux">, contour: readonly Pt[]): number {
-  const n0 = Math.min(...m.niveaux.map((n) => n.niveau));
+  const n0 = niveauRez(m.niveaux);
   const pts = m.pieces.filter((p) => p.niveau === n0 && !estExterieure(p)).flatMap((p) => p.polygone_m);
   if (!pts.length) return 0;
   return pts.filter(([x, y]) => !dansPolygone(x, y, contour) && !surBord(x, y, contour)).length / pts.length;
@@ -187,17 +217,20 @@ export function lireParcelle(brut: unknown): ReglageParcelle | null {
   const contour = lireContour(o["polygone_m"]);
   if (!contour) return null;
   const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const refs = lireRefs(o["refs"]);
   return {
     polygone_m: contour,
     source: o["source"] === "maquette" ? "maquette" : "mimmoza",
     libelle: typeof o["libelle"] === "string" ? o["libelle"].slice(0, 80) : "Parcelle",
     surface_m2: Math.round(Math.abs(surfacePolygone(contour))),
     dx: num(o["dx"]), dy: num(o["dy"]), rot_deg: ((num(o["rot_deg"]) % 360) + 360) % 360,
+    ...(o["pose"] === "auto" || o["pose"] === "manuel" ? { pose: o["pose"] } : {}),
     ...(typeof o["idu"] === "string" && /^[0-9A-Za-z]{10,20}$/.test(o["idu"]) ? { idu: o["idu"] } : {}),
     ...(typeof o["insee"] === "string" && /^(\d{5}|2[AB]\d{3})$/.test(o["insee"]) ? { insee: o["insee"] } : {}),
     ...(typeof o["adresse"] === "string" ? { adresse: o["adresse"].slice(0, 200) } : {}),
     ...(Array.isArray(o["centre_wgs84"]) && o["centre_wgs84"].length === 2 && o["centre_wgs84"].every((v) => typeof v === "number" && Number.isFinite(v))
       ? { centre_wgs84: [o["centre_wgs84"][0], o["centre_wgs84"][1]] as [number, number] } : {}),
+    ...(refs ? { refs } : {}),
   };
 }
 
@@ -217,6 +250,8 @@ export interface PlacementParcelle {
   readonly rot_deg: number;
   readonly orientation_nord_deg: number;
   readonly surface_m2: number;
+  /** IDU des parcelles réunies (absent : une seule parcelle, voir `idu`). */
+  readonly refs?: readonly string[];
 }
 
 export function placementPourRendu(p: ReglageParcelle | null | undefined): PlacementParcelle | null {
@@ -232,5 +267,6 @@ export function placementPourRendu(p: ReglageParcelle | null | undefined): Place
     rot_deg: mimmoza ? p.rot_deg : 0,
     orientation_nord_deg: mimmoza ? Math.round(p.rot_deg * 10) / 10 : 0,
     surface_m2: p.surface_m2,
+    ...(p.refs?.length ? { refs: [...p.refs] } : {}),
   };
 }

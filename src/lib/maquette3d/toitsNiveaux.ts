@@ -8,12 +8,14 @@
 //   · avec un toit en pente (2 ou 4 pans), un APPENTIS (un pan adossé à la façade de l'étage) quand la partie basse est
 //     un rectangle simple adossé sur un côté entier, libre sur les trois autres, et assez peu profond pour qu'un pan
 //     de pente raisonnable tienne sous les allèges de l'étage ; sinon, terrasse.
+//   · réglage « Parties basses » (VISITE-NUIT-1) : automatique (ci-dessus), toit-terrasse partout, ou appentis partout
+//     où c'est géométriquement possible (même sous un toit principal plat), terrasse ailleurs (etatPartiesBasses).
 // Le dernier niveau garde sa toiture (exterieur.ts / noues.ts). Méthode : coordonnées compressées dans le repère du
 // bâtiment — exacte pour un plan orthogonal (le cas courant), en marches d'escalier de 50 cm au plus sinon.
 // =============================================================================
 
-import { angleNiveau, type ReglagesExterieur } from "./exterieur";
-import { dansPolygone, estExterieure, type Maquette, type Pt } from "./modele";
+import { angleNiveau, type PartiesBasses, type ReglagesExterieur } from "./exterieur";
+import { dansPolygone, estExterieure, estHumide, type Maquette, type Ouverture, type PieceMaquette, type Pt } from "./modele";
 
 /** Rectangle de terrasse, dans le repère du bâtiment (u, v) et en plan (4 sommets, sens trigonométrique). */
 export interface RectBas {
@@ -59,6 +61,14 @@ export interface ToitBas {
   readonly acroteres: readonly AcrotereBas[];
   readonly appentis: AppentisBas | null;
 }
+
+/** Épaisseur du dallage sur plots de la terrasse basse, posé sur le plancher du dessus (exterieur3d.ts). */
+export const DALLAGE_TERRASSE_M = 0.03;
+/** Rejingot : le seuil d'une porte-fenêtre sur terrasse dépasse le dallage fini de 2 cm (l'eau ne rentre pas). */
+export const REJINGOT_M = 0.02;
+/** Haut d'une fenêtre sans hauteur donnée (scene.ts : 2,15 m) et hauteur minimale d'un passage de porte-fenêtre. */
+const HAUT_MENUISERIE_DEFAUT_M = 2.15;
+const PASSAGE_MIN_M = 2.0;
 
 /** Plus petite largeur gardée pour une terrasse basse : en deçà, c'est un écart d'épaisseur de mur, pas un retrait. */
 export const LARGEUR_MIN_TERRASSE_M = 0.3;
@@ -106,9 +116,11 @@ function souder(vals: number[]): number[] {
  */
 export function toitsBas(
   m: Pick<Maquette, "pieces" | "murs" | "dalles" | "niveaux">,
-  r: Pick<ReglagesExterieur, "toit" | "pente_deg"> = { toit: "plat", pente_deg: 35 },
+  r: Pick<ReglagesExterieur, "toit" | "pente_deg"> & { readonly partiesBasses?: PartiesBasses } = { toit: "plat", pente_deg: 35 },
 ): ToitBas[] {
   if (r.toit === "aucun") return [];
+  const mode = r.partiesBasses ?? "auto";
+  const essayerAppentis = mode === "appentis" || (mode === "auto" && (r.toit === "2pans" || r.toit === "4pans"));
   const niveaux = [...m.niveaux].sort((a, b) => a.niveau - b.niveau);
   const out: ToitBas[] = [];
   for (let k = 0; k + 1 < niveaux.length; k++) {
@@ -129,7 +141,7 @@ export function toitsBas(
     if (!t) continue;
     const base = info.altitude_m + info.hauteur_m;
     const sol = Math.max(base, dessus.altitude_m);
-    const appentis = r.toit === "2pans" || r.toit === "4pans" ? appentisPossible(t, r.pente_deg, epaisseurFacade(m, dessus.niveau), epaisseurFacade(m, info.niveau)) : null;
+    const appentis = essayerAppentis ? appentisPossible(t, r.pente_deg, epaisseurFacade(m, dessus.niveau), epaisseurFacade(m, info.niveau)) : null;
     out.push({ niveau: info.niveau, base, sol, theta: t.theta, rects: t.rects, acroteres: appentis ? [] : t.acroteres, appentis });
   }
   return out;
@@ -339,4 +351,95 @@ function appentisPossible(t: Decouverte, pente_deg: number, epHaut: number, ep: 
   const pente = Math.min(pente_deg, max);
   if (pente < PENTE_MIN_APPENTIS_DEG) return null;
   return { rect, adosse, pente_deg: pente, epHaut, ep };
+}
+
+/**
+ * État des parties basses pour le panneau Extérieur (VISITE-NUIT-1) : y en a-t-il (le choix ne s'affiche que dans ce
+ * cas), combien sont couvertes d'un appentis, et combien restent en terrasse alors que l'appentis est demandé (forme qui
+ * ne s'y prête pas : message discret). Toit « aucun » : comme un toit plat (le choix reste visible, sans effet).
+ */
+export function etatPartiesBasses(
+  m: Pick<Maquette, "pieces" | "murs" | "dalles" | "niveaux">,
+  r: Pick<ReglagesExterieur, "toit" | "pente_deg" | "partiesBasses">,
+): { readonly presentes: number; readonly appentis: number; readonly refusees: number } {
+  const T = toitsBas(m, r.toit === "aucun" ? { ...r, toit: "plat" } : r);
+  const appentis = T.filter((t) => t.appentis).length;
+  return { presentes: T.length, appentis, refusees: r.partiesBasses === "appentis" ? T.length - appentis : 0 };
+}
+
+// ───────────────────────── Accès aux terrasses basses (VISITE-NUIT-1) ─────────────────────────
+
+/** Pièce de vie (séjour, salon, salle à manger, chambre, bureau…) : une porte-fenêtre y donne accès à la terrasse. */
+export function estPieceDeVie(p: Pick<PieceMaquette, "fonction" | "titre">): boolean {
+  if (estExterieure(p) || estHumide(p)) return false;
+  return /s[ée]jour|salon|living|salle (?:à|a) manger|chambre|\bch\.? ?\d|suite|bureau|pi[èe]ce de vie|biblioth[èe]que/i.test(`${p.fonction} ${p.titre}`);
+}
+
+/** Fenêtre changée en porte-fenêtre : indice dans `ouvertures`, pièce desservie, seuil retenu. */
+export interface AccesTerrasse {
+  readonly indice: number;
+  readonly piece: string;
+  readonly niveau: number;
+  readonly seuil_m: number;
+}
+
+/**
+ * Accès aux terrasses basses : quand une pièce de vie d'un étage a une façade qui donne sur une terrasse (toitsBas, sans
+ * appentis), UNE fenêtre de cette façade — la plus large — devient une porte-fenêtre (« baie ») dont le seuil est au
+ * dallage fini + rejingot, le haut restant celui de la fenêtre (2 m de passage au moins). Choix de l'utilisateur
+ * respectés : si la pièce a déjà une porte ou une porte-fenêtre sur cette façade côté terrasse, rien ne change ; salles
+ * de bains, WC, cuisines, celliers gardent leurs fenêtres. Rend les ouvertures (nouvelles, la maquette n'est pas
+ * modifiée) et la liste des changements.
+ */
+export function accesTerrasses(
+  m: Pick<Maquette, "pieces" | "ouvertures" | "niveaux">, toits: readonly ToitBas[],
+): { readonly ouvertures: readonly Ouverture[]; readonly acces: readonly AccesTerrasse[] } {
+  const niveaux = [...m.niveaux].sort((a, b) => a.niveau - b.niveau);
+  const acces: AccesTerrasse[] = [];
+  const out = [...m.ouvertures];
+  for (const T of toits) {
+    if (T.appentis || !T.rects.length) continue;
+    const k = niveaux.findIndex((n) => n.niveau === T.niveau);
+    const dessus = k >= 0 ? niveaux[k + 1] : undefined;
+    if (!dessus) continue;
+    const seuil = Math.max(0, T.sol + DALLAGE_TERRASSE_M - dessus.altitude_m) + REJINGOT_M;
+    const surTerrasse = (x: number, y: number): boolean => T.rects.some((r) => dansPolygone(x, y, r.poly));
+    // Ouvertures de l'étage qui donnent sur la terrasse : pièce intérieure d'un côté, terrasse de l'autre.
+    const groupes = new Map<string, { piece: PieceMaquette; indices: number[]; acces: boolean }>();
+    m.ouvertures.forEach((o, i) => {
+      if (o.niveau !== dessus.niveau) return;
+      const L = Math.hypot(o.b[0] - o.a[0], o.b[1] - o.a[1]);
+      if (L < 0.3) return;
+      const [mx, my] = [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2];
+      const [nx, ny] = [-(o.b[1] - o.a[1]) / L, (o.b[0] - o.a[0]) / L];
+      for (const sens of [1, -1]) {
+        // Dehors à 40 cm du nu (mur de 30 cm au plus), pièce à 30 cm de l'autre côté.
+        const [ox, oy] = [mx + sens * nx * 0.4, my + sens * ny * 0.4];
+        const [ix, iy] = [mx - sens * nx * 0.3, my - sens * ny * 0.3];
+        if (!surTerrasse(ox, oy)) continue;
+        if (m.pieces.some((p) => p.niveau === dessus.niveau && dansPolygone(ox, oy, p.polygone_m))) continue;
+        const piece = m.pieces.find((p) => p.niveau === dessus.niveau && !estExterieure(p) && dansPolygone(ix, iy, p.polygone_m));
+        if (!piece) continue;
+        // Façade : la pièce et la droite de l'ouverture (normale dehors, distance à l'origine arrondie à 10 cm).
+        const [dx, dy] = [sens * nx, sens * ny];
+        const cle = `${piece.id}|${Math.round(dx * 100)}|${Math.round(dy * 100)}|${Math.round((mx * dx + my * dy) * 10)}`;
+        const g = groupes.get(cle) ?? { piece, indices: [], acces: false };
+        if (o.type === "fenetre") g.indices.push(i);
+        else g.acces = true;
+        groupes.set(cle, g);
+        break;
+      }
+    });
+    for (const g of groupes.values()) {
+      if (g.acces || !g.indices.length || !estPieceDeVie(g.piece)) continue;
+      const largeur = (i: number): number => Math.hypot(m.ouvertures[i].b[0] - m.ouvertures[i].a[0], m.ouvertures[i].b[1] - m.ouvertures[i].a[1]);
+      const i = g.indices.reduce((best, j) => (largeur(j) > largeur(best) + 1e-6 ? j : best), g.indices[0]);
+      const o = m.ouvertures[i];
+      const haut = o.hauteur_m !== undefined ? (o.allege_m ?? 0.9) + o.hauteur_m : HAUT_MENUISERIE_DEFAUT_M;
+      const hauteur = Math.min(Math.max(PASSAGE_MIN_M, haut - seuil), Math.max(PASSAGE_MIN_M, dessus.hauteur_m - seuil - 0.05));
+      out[i] = { niveau: o.niveau, type: "baie", a: o.a, b: o.b, allege_m: Math.round(seuil * 1000) / 1000, hauteur_m: Math.round(hauteur * 1000) / 1000 };
+      acces.push({ indice: i, piece: g.piece.id, niveau: o.niveau, seuil_m: out[i].allege_m ?? seuil });
+    }
+  }
+  return { ouvertures: out, acces };
 }

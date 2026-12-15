@@ -15,7 +15,7 @@
 import { estJardin, type ArticleCatalogue } from "./catalogue";
 import { rotationVers } from "./architecture";
 import { contourJardin, empriseBatiment, emplacementJardin, toucheBatiment, type Limite, type RectPlan, type ReglagesExterieur } from "./exterieur";
-import { dansPolygone, emprise, estExterieure, nouvelIdMeuble, pieceSous, type Maquette, type MeublePlace, type Ouverture, type Pt } from "./modele";
+import { dansPolygone, emprise, estExterieure, niveauRez, nouvelIdMeuble, pieceSous, type Maquette, type MeublePlace, type Ouverture, type Pt } from "./modele";
 
 export interface ResultatJardin {
   /** Meubles de l'intérieur gardés + articles de jardin posés. */
@@ -68,7 +68,7 @@ export function amenagerJardin(
   const veut = (e: ElementJardin): boolean => inclure[e] ?? INCLURE_DEFAUT[e] ?? false;
   const parId = new Map(catalogue.map((a) => [a.id, a]));
   const interieur = existants.filter((x) => { const a = parId.get(x.catalogue); return !a || !estJardin(a); });
-  const n0 = Math.min(...m.niveaux.map((n) => n.niveau));
+  const n0 = niveauRez(m.niveaux);
   const zone = contourJardin(m, reglages);
   const [bx0, by0, bx1, by1] = empriseBatiment(m);
   const occupes: RectPlan[] = [];

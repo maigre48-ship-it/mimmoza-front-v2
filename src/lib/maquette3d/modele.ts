@@ -78,8 +78,10 @@ export interface Escalier {
   /** Compléments du Studio (facultatifs) : hélice (centre, rayon), nombre de marches, hauteurs de départ et d'arrivée
    *  au-dessus du sol fini du niveau (une volée peut s'arrêter à un palier intermédiaire).
    *  Quart tournant (escaliers lus sur un plan) : première volée selon `montee`, palier d'angle au bout, seconde volée
-   *  vers la `tournant` (gauche / droite, vu en montant) ; `largeur_m` = largeur des volées. */
-  readonly forme?: "droit" | "quart_tournant" | "helicoidal";
+   *  vers la `tournant` (gauche / droite, vu en montant) ; `largeur_m` = largeur des volées.
+   *  Demi-tournant (deux volées parallèles de sens opposés, palier au bout de la première) : première volée selon
+   *  `montee` du côté opposé à `tournant`, seconde volée en sens inverse du côté `tournant`. */
+  readonly forme?: "droit" | "quart_tournant" | "demi_tournant" | "helicoidal";
   readonly tournant?: "gauche" | "droite";
   readonly largeur_m?: number;
   /** Hélice : sens de rotation en montant, vu de dessus (sinon déduit de `montee`). */
@@ -93,10 +95,12 @@ export interface Escalier {
 
 /**
  * Direction (unitaire, en plan) dans laquelle on ARRIVE en haut de l'escalier : celle de la montée pour une volée
- * droite, celle de la seconde volée pour un quart tournant ; null pour une hélice (arrivée tangente, côté inconnu).
+ * droite, celle de la seconde volée pour un quart tournant, l'inverse de la montée pour un demi-tournant ; null pour
+ * une hélice (arrivée tangente, côté inconnu).
  */
 export function arriveeEscalier(e: Pick<Escalier, "montee" | "forme" | "tournant">): Pt | null {
   if (e.forme === "helicoidal") return null;
+  if (e.forme === "demi_tournant") return [0 - e.montee[0], 0 - e.montee[1]];
   if (e.forme === "quart_tournant") {
     const [ux, uy] = e.montee;
     return e.tournant === "droite" ? [uy, 0 - ux] : [0 - uy, ux];
@@ -227,6 +231,17 @@ export function estHumide(p: Pick<PieceMaquette, "fonction" | "titre">): boolean
   return /bain|douche|salle d.?eau|\bsdb\b|\bsde\b|\bwc\b|toilette|buanderie|cellier|cuisine/i.test(`${p.fonction} ${p.titre}`);
 }
 
+/**
+ * Niveau du rez-de-chaussée (VISITE-NUIT-1) : le plus bas des niveaux hors sol (≥ 0) ; sans niveau hors sol, le plus
+ * bas. Avant, « le niveau le plus bas » servait de rez-de-chaussée partout : avec un sous-sol, le jardin descendait à
+ * −2,80 m (le sous-sol sortait de terre), la pose sur la parcelle visait la cave, les baies du rez recevaient des balcons.
+ */
+export function niveauRez(niveaux: readonly { readonly niveau: number }[]): number {
+  const hors = niveaux.filter((n) => n.niveau >= 0).map((n) => n.niveau);
+  if (hors.length) return Math.min(...hors);
+  return niveaux.length ? Math.min(...niveaux.map((n) => n.niveau)) : 0;
+}
+
 export function libelleNiveau(n: number): string {
   if (n === 0) return "Rez-de-chaussée";
   if (n < 0) return n === -1 ? "Sous-sol" : `Sous-sol ${-n}`;
@@ -341,13 +356,13 @@ export function lireMaquette(brut: unknown): LectureMaquette {
     const hauteur = (v: unknown): number | undefined => (estNombre(v) && v >= 0 && v < 8 ? v : undefined);
     const depart = hauteur(e["depart_m"]);
     const arrivee = hauteur(e["arrivee_m"]);
-    const quart = e["forme"] === "quart_tournant" && (e["tournant"] === "gauche" || e["tournant"] === "droite");
+    const quart = (e["forme"] === "quart_tournant" || e["forme"] === "demi_tournant") && (e["tournant"] === "gauche" || e["tournant"] === "droite");
     escaliers.push({
       niveau: estNombre(e["niveau"]) ? Math.round(e["niveau"]) : 0, polygone_m: poly, montee: [m[0] / l, m[1] / l],
       ...(helice
         ? { forme: "helicoidal" as const, centre_m: centre, rayon_m: e["rayon_m"] as number, ...(e["rotation"] === "trigo" || e["rotation"] === "horaire" ? { rotation: e["rotation"] } : {}) }
         : quart
-          ? { forme: "quart_tournant" as const, tournant: e["tournant"] as "gauche" | "droite", ...(estNombre(e["largeur_m"]) && e["largeur_m"] >= 0.5 && e["largeur_m"] <= 3 ? { largeur_m: e["largeur_m"] } : {}) }
+          ? { forme: e["forme"] as "quart_tournant" | "demi_tournant", tournant: e["tournant"] as "gauche" | "droite", ...(estNombre(e["largeur_m"]) && e["largeur_m"] >= 0.5 && e["largeur_m"] <= 3 ? { largeur_m: e["largeur_m"] } : {}) }
           : e["forme"] === "droit" ? { forme: "droit" as const } : {}),
       ...(estNombre(e["marches"]) && e["marches"] >= 2 && e["marches"] <= 40 ? { marches: Math.round(e["marches"]) } : {}),
       ...(depart !== undefined ? { depart_m: depart } : {}),
@@ -494,6 +509,21 @@ export function dansPolygone(x: number, y: number, poly: readonly Pt[]): boolean
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) dedans = !dedans;
   }
   return dedans;
+}
+
+/**
+ * Trémie à percer dans un sol (ou une dalle) : la trémie elle-même si tous ses sommets sont dans le polygone ; sinon,
+ * pour un escalier posé contre un mur (bord de la trémie SUR le nu du mur, donc sur le bord du sol de la pièce), la
+ * trémie resserrée de `retrait` m vers son centre si elle y tient alors ; sinon null (trémie à cheval sur deux pièces).
+ */
+export function tremieDans(trou: readonly Pt[], poly: readonly Pt[], retrait = 0.015): Pt[] | null {
+  if (trou.every(([x, y]) => dansPolygone(x, y, poly))) return [...trou];
+  const [cx, cy] = centre(trou);
+  const serre = trou.map(([x, y]): Pt => {
+    const l = Math.hypot(cx - x, cy - y);
+    return l > retrait * 2 ? [x + ((cx - x) * retrait) / l, y + ((cy - y) * retrait) / l] : [x, y];
+  });
+  return serre.every(([x, y]) => dansPolygone(x, y, poly)) ? serre : null;
 }
 
 // ───────────────────────── Placement d'un nouveau meuble ─────────────────────────

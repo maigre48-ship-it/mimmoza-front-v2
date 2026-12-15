@@ -12,7 +12,7 @@
 // La piscine n'entre pas dans l'emprise : « Aménager le jardin » la repose ensuite dans le contour.
 // =============================================================================
 
-import { dansPolygone, estExterieure, pieceSous, type Maquette, type Pt } from "./modele";
+import { dansPolygone, estExterieure, niveauRez, pieceSous, type Maquette, type Pt } from "./modele";
 import type { ReglageParcelle } from "./parcelle";
 
 export const RECUL_DEFAUT_M = 3;
@@ -83,7 +83,7 @@ function rayon(o: Pt, u: Pt, contour: readonly Pt[]): number {
 
 /** Points de l'emprise du rez-de-chaussée (pièces intérieures et terrasses du plan). */
 export function empriseRdc(m: Pick<Maquette, "pieces" | "niveaux">): Pt[] {
-  const n0 = Math.min(...m.niveaux.map((n) => n.niveau));
+  const n0 = niveauRez(m.niveaux);
   return m.pieces.filter((p) => p.niveau === n0).flatMap((p) => p.polygone_m);
 }
 
@@ -102,7 +102,7 @@ function echantillons(env: readonly Pt[], pas = 1.5): Pt[] {
 
 /** Normale sortante de la porte d'entrée (repère de la maison), si le plan en a une en façade. */
 export function directionPorteEntree(m: M, env: readonly Pt[], centreMaison: Pt): Pt | null {
-  const n0 = Math.min(...m.niveaux.map((n) => n.niveau));
+  const n0 = niveauRez(m.niveaux);
   let meilleure: { n: Pt; note: number } | null = null;
   for (const o of m.ouvertures) {
     if (o.niveau !== n0 || o.type !== "porte") continue;
@@ -121,7 +121,7 @@ export function directionPorteEntree(m: M, env: readonly Pt[], centreMaison: Pt)
 
 /** Direction du jardin principal : côté des baies du rez-de-chaussée (normale sortante moyenne), sinon côté du séjour. */
 export function directionJardin(m: M, centreMaison: Pt): Pt | null {
-  const n0 = Math.min(...m.niveaux.map((n) => n.niveau));
+  const n0 = niveauRez(m.niveaux);
   let sx = 0;
   let sy = 0;
   for (const o of m.ouvertures) {
@@ -283,7 +283,7 @@ export function placerMaisonSurParcelle(
   // Repère : point parcelle = R(α)(h − cM) + t ⇔ contourPlace(rot = −α, d = cM − R(−α) t).
   const rot = normaliserDeg(-deg(final.a));
   const tr = tourner(final.t, -final.a);
-  const parcelle: ReglageParcelle = { ...p, rot_deg: rot, dx: Math.round((cM[0] - tr[0]) * 100) / 100, dy: Math.round((cM[1] - tr[1]) * 100) / 100 };
+  const parcelle: ReglageParcelle = { ...p, pose: "auto", rot_deg: rot, dx: Math.round((cM[0] - tr[0]) * 100) / 100, dy: Math.round((cM[1] - tr[1]) * 100) / 100 };
   const dedans = final.hors === 0;
   const reculRespecte = dedans && final.dmin >= recul - 0.05;
   const porteOk = !!porte && Math.hypot(...((): Pt => { const n = tourner(porte, final.a); return [n[0] - plusLong.n[0], n[1] - plusLong.n[1]]; })()) < 0.3;

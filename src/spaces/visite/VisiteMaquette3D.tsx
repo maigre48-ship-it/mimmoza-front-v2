@@ -25,7 +25,7 @@ import { ID_DEMO, urlFichier, type ManifesteVisite } from "../../pages/visite/ma
 import { FICHIER_INTERACTIF, lireVisiteInteractive } from "../../lib/visiteInteractive/metadonnees";
 import {
   FICHIER_MAQUETTE, FORMAT_MAQUETTE, centre, cleAmenagement, dansPolygone, formatSurface, libelleCourtNiveau, libelleNiveau, lireMaquette,
-  libelleSurfaceTotale, lireMeubles, maquetteDepuisPieces, surfaceHabitable, type Maquette, type MeublePlace, type PieceMaquette,
+  libelleSurfaceTotale, lireMeubles, maquetteDepuisPieces, niveauRez, surfaceHabitable, type Maquette, type MeublePlace, type PieceMaquette,
 } from "../../lib/maquette3d/modele";
 import {
   CATALOGUE_INTEGRE, CATEGORIES, FICHIER_CATALOGUE, estEscalier, estJardin, fusionnerCatalogues, lireCatalogue, rechercherArticles,
@@ -42,11 +42,13 @@ import { cleFinitions, lireFinitions, type Finitions } from "../../lib/maquette3
 import PanneauFinitions from "./PanneauFinitions";
 import { cerclesPMR, type CerclePMR } from "../../lib/maquette3d/pmr";
 import { cleExterieur, exterieurDOrigine, lireExterieur, type ReglagesExterieur } from "../../lib/maquette3d/exterieur";
+import { etatPartiesBasses } from "../../lib/maquette3d/toitsNiveaux";
 import { amenagerJardin, type ElementJardin } from "../../lib/maquette3d/jardinAuto";
 import { placerMaisonSurParcelle } from "../../lib/maquette3d/placementParcelle";
-import { elementsPoses, reposerJardin } from "../../lib/maquette3d/jardinSuitParcelle";
+import { elementsPoses, miseAJourOuverture, reposerJardin } from "../../lib/maquette3d/jardinSuitParcelle";
 import { proposerBalcons } from "../../lib/maquette3d/architecture";
 import { contourPlace, parcelleMaquette, parcelleMimmoza, partHorsParcelle, type ReglageParcelle } from "../../lib/maquette3d/parcelle";
+import EncartParcelles, { ECRAN_TELEPHONE } from "./EncartParcelles";
 import { getCurrentPromoteurParcelSelection } from "../promoteur/shared/getCurrentPromoteurParcelSelection";
 import PanneauExterieur from "./PanneauExterieur";
 import { useSauvegardeMaquette } from "./useSauvegardeMaquette";
@@ -220,7 +222,18 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
     const e = entete.current;
     const r = racine.current;
     if (!e || !r || typeof ResizeObserver === "undefined") return;
-    const maj = (): void => { r.style.setProperty("--m3d-haut", `${Math.round(e.getBoundingClientRect().bottom - r.getBoundingClientRect().top + 10)}px`); };
+    // Grand écran : bas de l'en-tête SANS le champ « Parcelle(s) » du titre (PARCELLES-CHAMP-1) — ce champ est à gauche,
+    // les panneaux de droite ne descendent pas pour lui. Téléphone (portrait ou paysage) : tout l'en-tête, comme avant
+    // (la rangée des étages se pose dessous).
+    const etroit = typeof window !== "undefined" ? window.matchMedia?.(ECRAN_TELEPHONE) : undefined;
+    const maj = (): void => {
+      const titre = e.querySelector(".m3d-titre h1");
+      const actions = e.querySelector(".m3d-actions");
+      const b = etroit?.matches || !titre || !actions
+        ? e.getBoundingClientRect().bottom
+        : Math.max(actions.getBoundingClientRect().bottom, titre.getBoundingClientRect().bottom + 8);
+      r.style.setProperty("--m3d-haut", `${Math.round(b - r.getBoundingClientRect().top + 10)}px`);
+    };
     const ro = new ResizeObserver(maj);
     ro.observe(e);
     maj();
@@ -268,7 +281,8 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
   );
   const [rechercheListe, setRechercheListe] = useState("");
   const niveaux = maquette.niveaux;
-  const [niveau, setNiveau] = useState(niveaux[0]?.niveau ?? 0);
+  // Départ au rez-de-chaussée, pas au sous-sol (VISITE-NUIT-1) — comme la visionneuse.
+  const [niveau, setNiveau] = useState(() => niveauRez(niveaux));
   const [vue, setVue] = useState<"ensemble" | "plan" | null>("ensemble");
   const [coupe, setCoupe] = useState(false);
   const [rotation, setRotation] = useState(true);
@@ -322,6 +336,8 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
   }, [visiteId]);
 
   // Sauvegarde dans le compte (table maquettes_3d) : reprise sur un autre appareil ; la version la plus récente gagne.
+  // Chaque reprise est ensuite vérifiée (ancienne parcelle à poser, jardin hors contour) : voir mettreAJourSauvegarde.
+  const [reprisesServeur, setReprisesServeur] = useState(0);
   const appliquerServeur = useCallback((e: EtatMaquette) => {
     valide.current = e.meubles;
     vis.current?.remplacerMeubles(e.meubles);
@@ -330,6 +346,7 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
     changerFinitions(e.finitions);
     changerExterieur(e.exterieur);
     setMessage("Aménagement, finitions et extérieur repris depuis votre compte.");
+    setReprisesServeur((n) => n + 1);
   }, [visiteId, changerFinitions, changerExterieur]);
   const etatMaquette = useMemo(() => ({ meubles, finitions, exterieur }), [meubles, finitions, exterieur]);
   const synchro = useSauvegardeMaquette({
@@ -417,6 +434,8 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
     }
   }, [exterieur]);
   useEffect(() => { vis.current?.setToitVisible(toit || exterieurOuvert); }, [toit, exterieurOuvert]);
+  // Parties basses des étages en retrait : le choix « Parties basses » de l'onglet Toiture n'apparaît que s'il y en a.
+  const partiesBasses = useMemo(() => etatPartiesBasses(maquette, exterieur), [maquette, exterieur]);
   const cercles = useMemo<readonly CerclePMR[]>(() => (pmr ? cerclesPMR(maquette, meubles, catalogue) : []), [pmr, maquette, meubles, catalogue]);
   useEffect(() => { vis.current?.setCerclesPMR(pmr ? cercles : null); }, [pmr, cercles]);
 
@@ -572,7 +591,10 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
     }
     const prec = historique.passe[historique.passe.length - 1];
     if (!prec) return;
-    setHistorique((h) => ({ passe: h.passe.slice(0, -1), futur: [valide.current, ...h.futur] }));
+    // État courant lu MAINTENANT (VISITE-NUIT-1) : la fonction passée à setHistorique peut s'exécuter au rendu suivant,
+    // après `valide.current = prec` — « Rétablir » remettait alors l'état annulé au lieu de l'état défait.
+    const courant = valide.current;
+    setHistorique((h) => ({ passe: h.passe.slice(0, -1), futur: [courant, ...h.futur] }));
     valide.current = prec;
     const ePrec = exterieurDeLEtape.current.get(prec);
     if (ePrec) recadrerApres(ePrec);
@@ -585,7 +607,8 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
     if (lotParcelle.current) { finirLotParcelle(); return; }
     const suiv = historique.futur[0];
     if (!suiv) return;
-    setHistorique((h) => ({ passe: [...h.passe, valide.current], futur: h.futur.slice(1) }));
+    const courant = valide.current; // lu maintenant (voir annuler)
+    setHistorique((h) => ({ passe: [...h.passe, courant], futur: h.futur.slice(1) }));
     valide.current = suiv;
     const eSuiv = exterieurDeLEtape.current.get(suiv);
     if (eSuiv) recadrerApres(eSuiv);
@@ -643,7 +666,22 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
    * Parcelle changée (choix, pose, flèches) : le jardin posé dans l'ancien contour est remplacé dans le nouveau, avec
    * les mêmes éléments (jardinSuitParcelle.ts). Une seule étape d'historique : « Annuler » rétablit parcelle ET jardin.
    */
-  const jardinSuit = (avant: ReglagesExterieur, apres: ReglagesExterieur, info: string): void => {
+  /**
+   * Réglage de l'extérieur enregistré comme une étape d'historique (VISITE-NUIT-1, « Parties basses ») : mêmes meubles,
+   * extérieur d'avant et d'après attachés à l'étape — « Annuler » / « Rétablir » le défont et le refont (recadrerApres).
+   */
+  const reglageAnnulable = (apres: ReglagesExterieur, info?: string): void => {
+    if (lotParcelle.current) finirLotParcelle();
+    const avant = exterieurRef.current;
+    const meublesAvant = valide.current;
+    const liste = [...meublesAvant];
+    exterieurDeLEtape.current.set(meublesAvant, avant);
+    exterieurDeLEtape.current.set(liste, apres);
+    changerExterieur(apres, info);
+    valider(liste);
+  };
+  /** `discret` : message court (mise à jour d'une ancienne sauvegarde) — seuls les éléments retirés sont signalés. */
+  const jardinSuit = (avant: ReglagesExterieur, apres: ReglagesExterieur, info: string, discret = false): void => {
     const meublesAvant = valide.current;
     const j = reposerJardin(maquette, meublesAvant, catalogue, apres);
     const liste = j.change ? j.meubles : [...meublesAvant];
@@ -651,15 +689,19 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
     exterieurDeLEtape.current.set(liste, apres);
     vis.current?.remplacerMeubles(liste);
     valider(liste);
-    setMessage([
+    setMessage((discret ? [
+      info,
+      j.retires ? `${j.retires} élément${j.retires > 1 ? "s" : ""} du jardin retiré${j.retires > 1 ? "s" : ""} faute de place dans la parcelle.` : "",
+      "« Annuler » revient en arrière.",
+    ] : [
       info,
       j.change ? `Jardin replacé dans la parcelle : ${j.poses} élément${j.poses > 1 ? "s" : ""}.` : "",
       ...j.notes,
       "« Annuler » revient en arrière.",
-    ].filter(Boolean).join(" "));
+    ]).filter(Boolean).join(" "));
   };
   /** Pose automatique de la maison sur la parcelle (recul, porte, jardin), puis le jardin suit. */
-  const poserSurParcelle = (p: ReglageParcelle, info: string, choisie = true): void => {
+  const poserSurParcelle = (p: ReglageParcelle, info: string, choisie = true, discret = false): void => {
     const avant = exterieurRef.current;
     // Garage posé : ~8 m gardés devant l'entrée pour le garage et son accès.
     const res = placerMaisonSurParcelle(maquette, p, { recul_m: avant.recul_m, devant_m: elementsPoses(valide.current).garage ? 8 : 0 });
@@ -668,7 +710,8 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
       terrain: avant.terrain === "aucun" ? "pelouse" : avant.terrain,
     };
     changerExterieur(apres);
-    jardinSuit(avant, apres, [info, res.message].filter(Boolean).join(" "));
+    // Discret : le détail du placement n'est dit que si le recul voulu n'a pas pu être tenu.
+    jardinSuit(avant, apres, [info, discret && res.reculRespecte ? "" : res.message].filter(Boolean).join(" "), discret);
   };
   /** Parcelle pour le jardin : celle de la maquette (Studio), sinon celle sélectionnée dans Promoteur › Foncier. */
   const parcelleDisponible = useMemo((): ReglageParcelle | null => {
@@ -691,22 +734,47 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
       `Jardin à la forme de ${parcelleDisponible.libelle.toLowerCase().startsWith("parcelle") ? "la " + parcelleDisponible.libelle.toLowerCase() : parcelleDisponible.libelle} (${parcelleDisponible.surface_m2.toLocaleString("fr-FR")} m²).`, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- une fois par parcelle disponible
   }, [parcelleDisponible]);
-  // Parcelle déjà enregistrée mais maison qui en dépasse (sauvegarde d'avant la pose automatique) : posée une fois.
-  useEffect(() => {
+  /**
+   * Sauvegarde ouverte (appareil au chargement, compte à chaque reprise) — PARCELLE-POSE-2, 12/12/2026. Avant, seule une
+   * maison qui DÉPASSAIT de la parcelle était reposée : une sauvegarde d'avant la pose automatique dont la maison tenait
+   * de justesse gardait sa parcelle glissée sous la maison et son jardin posé autour du bâtiment, hors du contour.
+   *   · parcelle Mimmoza sans marque « pose » (ou posée automatiquement et dépassée) : maison posée une fois, le jardin
+   *     suit, en UNE étape d'historique ; une parcelle réglée à la main n'est jamais reposée ;
+   *   · parcelle en place mais jardin hors du contour : jardin replacé, même si la maison tient.
+   */
+  const mettreAJourSauvegarde = (): void => {
+    if (lotParcelle.current) return;
     const r = exterieurRef.current;
-    const p = r.parcelle;
-    if (!p || p.source !== "mimmoza" || partHorsParcelle(maquette, contourPlace(p)) === 0) return;
-    poserSurParcelle(p, "La maison dépassait de la parcelle : elle y est maintenant posée.", r.parcelleChoisie);
+    const action = miseAJourOuverture(maquette, valide.current, catalogue, r);
+    if (action === "poser" && r.parcelle) {
+      // L'étape « avant » garde l'ancien placement marqué « manuel » : après « Annuler », il est respecté à la prochaine
+      // ouverture (seul le jardin resté dehors y serait replacé), au lieu d'être reposé encore.
+      changerExterieur({ ...r, parcelle: { ...r.parcelle, pose: "manuel" } });
+      cadrerTerrain.current = true;
+      poserSurParcelle(r.parcelle, "Maison et jardin posés sur la parcelle (ancienne sauvegarde mise à jour).", r.parcelleChoisie, true);
+    } else if (action === "jardin") {
+      jardinSuit(r, r, "Jardin replacé dans la parcelle (ancienne sauvegarde mise à jour).", true);
+    }
+  };
+  useEffect(() => {
+    mettreAJourSauvegarde();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- au chargement seulement
   }, []);
+  useEffect(() => {
+    if (reprisesServeur) mettreAJourSauvegarde();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- après chaque reprise depuis le compte
+  }, [reprisesServeur]);
   const horsParcelle = useMemo(() => (exterieur.parcelle ? partHorsParcelle(maquette, contourPlace(exterieur.parcelle)) : 0), [maquette, exterieur.parcelle]);
-  /** Parcelle choisie (adresse, carte cadastrale) : la maison est posée dessus et le jardin suit. */
-  const choisirParcelle = (geo: unknown, libelle: string): void => {
+  /**
+   * Parcelle choisie (référence(s), adresse, carte cadastrale ; champ « Parcelle(s) » de l'écran ou onglet Jardin) :
+   * la maison est posée dessus et le jardin suit. `notes` : parcelles non ajoutées (introuvables, non contiguës).
+   */
+  const choisirParcelle = (geo: unknown, libelle: string, notes: readonly string[] = []): void => {
     const p = parcelleMimmoza(maquette, geo, libelle);
     if (!p) { setMessage("Cette parcelle n'a pas de contour lisible."); return; }
     cadrerTerrain.current = true;
     setVue("ensemble");
-    poserSurParcelle(p, `${libelle} (${p.surface_m2.toLocaleString("fr-FR")} m²).`, true);
+    poserSurParcelle(p, [`${libelle} (${p.surface_m2.toLocaleString("fr-FR")} m²).`, ...notes].join(" "), true);
   };
   /** Flèches et rotation de la parcelle : la parcelle bouge tout de suite, le jardin suit 0,7 s après le dernier clic. */
   const lotParcelle = useRef<{ avant: ReglagesExterieur; minuteur: number } | null>(null);
@@ -798,8 +866,11 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
 
       <header className="m3d-entete" ref={entete}>
         <div className="m3d-titre">
-          <span className="m3d-surtitre">{surtitre}</span>
-          <h1>{maquette.titre}</h1>
+          <div className="m3d-titre-texte">
+            <span className="m3d-surtitre">{surtitre}</span>
+            <h1>{maquette.titre}</h1>
+          </div>
+          <EncartParcelles parcelle={exterieur.parcelle} onChoisir={choisirParcelle} />
         </div>
         <nav className="m3d-actions" aria-label="Commandes de la maquette">
           <div className="m3d-groupe" role="group" aria-label="Vue">
@@ -954,6 +1025,8 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
         <PanneauExterieur
           reglages={exterieur}
           onChange={changerExterieur}
+          onChangeAnnulable={reglageAnnulable}
+          partiesBasses={partiesBasses}
           onAmenagerJardinAvec={jardinAuto}
           onChoisirParcelle={choisirParcelle}
           selection={meubleSel && articleSel ? { nom: articleSel.nom } : null}

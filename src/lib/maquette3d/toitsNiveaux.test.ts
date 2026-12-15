@@ -7,11 +7,13 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
-import { EXTERIEUR_DEFAUT, cadreToit, type ReglagesExterieur } from "./exterieur.ts";
+import { EXTERIEUR_DEFAUT, cadreToit, lireExterieur, type ReglagesExterieur } from "./exterieur.ts";
 import { construireToitsBas } from "./exterieur3d.ts";
 import { lireMaquette, dansPolygone, type Maquette, type Pt } from "./modele.ts";
-import { MONTEE_MAX_APPENTIS_M, toitsBas, type ToitBas } from "./toitsNiveaux.ts";
+import { DALLAGE_TERRASSE_M, MONTEE_MAX_APPENTIS_M, REJINGOT_M, accesTerrasses, estPieceDeVie, etatPartiesBasses, toitsBas, type ToitBas } from "./toitsNiveaux.ts";
+import type { Ouverture } from "./modele.ts";
 import type { Materiaux } from "./materiaux.ts";
+import { maquetteComplete } from "./maquetteComplete.ts";
 
 type P = [number, number];
 const rect = (x0: number, y0: number, x1: number, y1: number): P[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -219,5 +221,123 @@ describe("construireToitsBas — objets 3D", () => {
     const b = new THREE.Box3().setFromObject(couv);
     assert.ok(b.max.y <= 2.95 + MONTEE_MAX_APPENTIS_M + 0.18 + 1e-6, `faîte ${b.max.y}`);
     assert.ok(b.min.z >= -(3 - 0.11) - 1e-6, "le pan s'arrête au nu de la façade de l'étage");
+  });
+});
+
+describe("réglage « Parties basses » — VISITE-NUIT-1", () => {
+  const bande = (): ReturnType<typeof maquette> => maquette([piece(0, rect(0, 0, 12, 3)), piece(0, rect(0, 3, 12, 10)), piece(1, rect(0, 3, 12, 10))]);
+  const retrait = (): ReturnType<typeof maquette> => maquette([piece(0, rect(0, 0, 20, 12)), piece(1, rect(0, 0, 12, 12))]);
+
+  it("défaut « automatique » : comportement d'avant (appentis en 2 pans, terrasse en toit plat)", () => {
+    assert.equal(EXTERIEUR_DEFAUT.partiesBasses, "auto");
+    assert.deepEqual(toitsBas(bande(), deuxPans), toitsBas(bande(), { toit: "2pans", pente_deg: 35 }));
+    assert.ok(toitsBas(bande(), deuxPans)[0].appentis);
+    assert.equal(toitsBas(bande(), plat)[0].appentis, null);
+  });
+
+  it("« toit-terrasse » : terrasse et acrotères même sous un toit en pente", () => {
+    const [T] = toitsBas(bande(), { ...deuxPans, partiesBasses: "terrasse" });
+    assert.equal(T.appentis, null);
+    assert.equal(T.acroteres.length, 3);
+    assert.deepEqual(etatPartiesBasses(bande(), { ...deuxPans, partiesBasses: "terrasse" }), { presentes: 1, appentis: 0, refusees: 0 });
+  });
+
+  it("« appentis » : appentis même sous un toit-terrasse, là où la forme s'y prête", () => {
+    const [T] = toitsBas(bande(), { ...plat, partiesBasses: "appentis" });
+    assert.ok(T.appentis);
+    assert.equal(T.acroteres.length, 0);
+    assert.ok(T.appentis!.pente_deg >= 12);
+    assert.deepEqual(etatPartiesBasses(bande(), { ...plat, partiesBasses: "appentis" }), { presentes: 1, appentis: 1, refusees: 0 });
+  });
+
+  it("« appentis » impossible (8 m de profondeur, attique au milieu) : terrasse, et partie comptée comme refusée", () => {
+    const [T] = toitsBas(retrait(), { ...deuxPans, partiesBasses: "appentis" });
+    assert.equal(T.appentis, null);
+    assert.equal(T.acroteres.length, 3);
+    assert.deepEqual(etatPartiesBasses(retrait(), { ...deuxPans, partiesBasses: "appentis" }), { presentes: 1, appentis: 0, refusees: 1 });
+    const N3 = [...N2, { niveau: 2, libelle: "Attique", altitude_m: 5.9, hauteur_m: 2.6 }];
+    const attique = maquette([piece(0, rect(0, 0, 18, 14)), piece(1, rect(0, 0, 18, 14)), piece(2, rect(4, 3, 14, 11))], N3);
+    assert.equal(etatPartiesBasses(attique, { ...plat, partiesBasses: "appentis" }).refusees, 1);
+  });
+
+  it("sans partie basse (démo) : rien à proposer ; toit « aucun » : le choix reste visible", () => {
+    const r = lireMaquette(JSON.parse(readFileSync(new URL("../../../public/visite-demo/maquette-3d.json", import.meta.url), "utf8")));
+    assert.ok(r.ok);
+    assert.equal(etatPartiesBasses(r.maquette, EXTERIEUR_DEFAUT).presentes, 0);
+    assert.equal(etatPartiesBasses(bande(), { ...plat, toit: "aucun" }).presentes, 1);
+    assert.deepEqual(toitsBas(bande(), { ...plat, toit: "aucun", partiesBasses: "appentis" }), []);
+  });
+
+  it("lecture de l'extérieur enregistré : valeur gardée, valeur inconnue ou absente → automatique", () => {
+    assert.equal(lireExterieur({ partiesBasses: "appentis" }).partiesBasses, "appentis");
+    assert.equal(lireExterieur({ partiesBasses: "terrasse" }).partiesBasses, "terrasse");
+    assert.equal(lireExterieur({ partiesBasses: "veranda" }).partiesBasses, "auto");
+    assert.equal(lireExterieur({ toit: "plat" }).partiesBasses, "auto");
+    assert.equal(lireExterieur(JSON.parse(JSON.stringify({ ...EXTERIEUR_DEFAUT, partiesBasses: "appentis" }))).partiesBasses, "appentis");
+  });
+
+  it("export maquette-complete : le réglage voyage avec l'extérieur", () => {
+    const r = lireMaquette(JSON.parse(readFileSync(new URL("../../../public/visite-demo/maquette-3d.json", import.meta.url), "utf8")));
+    assert.ok(r.ok);
+    const c = maquetteComplete({ maquette: r.maquette, meubles: [], finitions: {}, exterieur: { ...EXTERIEUR_DEFAUT, partiesBasses: "terrasse" }, cree_le: "2026-12-12T00:00:00.000Z", empreinte_glb: "sha256:0" });
+    assert.equal(lireExterieur(JSON.parse(JSON.stringify(c)).exterieur).partiesBasses, "terrasse");
+  });
+});
+
+describe("accès aux terrasses basses — VISITE-NUIT-1", () => {
+  const fen = (niveau: number, a: P, b: P, extra: Partial<Ouverture> = {}): Ouverture => ({ niveau, type: "fenetre", a, b, allege_m: 0.9, hauteur_m: 1.25, ...extra });
+  /** RDC 20 × 12 ; étage 12 × 12 (chambre 0–6, séjour 6–12) : terrasse de 8 × 12 à l'est de l'étage. */
+  const base = (ouvertures: Ouverture[], titres: [string, string] = ["Chambre", "Séjour"]) => ({
+    ...maquette([piece(0, rect(0, 0, 20, 12)), piece(1, rect(0, 0, 6, 12), titres[0]), piece(1, rect(6, 0, 12, 12), titres[1])]),
+    ouvertures,
+  });
+
+  it("séjour avec deux fenêtres sur la terrasse : la plus large devient porte-fenêtre, seuil au-dessus du dallage", () => {
+    const m = base([fen(1, [12, 2], [12, 3.2]), fen(1, [12, 7], [12, 9]), fen(1, [0, 4], [0, 5.2]), fen(0, [20, 4], [20, 6])]);
+    const avant = JSON.stringify(m.ouvertures);
+    const r = accesTerrasses(m, toitsBas(m, plat));
+    assert.equal(r.acces.length, 1);
+    assert.equal(r.acces[0].indice, 1);
+    const o = r.ouvertures[1];
+    assert.equal(o.type, "baie");
+    // Plancher de l'étage à 2,95 m, terrasse finie à 2,95 + 3 cm : seuil à dallage + rejingot.
+    assert.ok(Math.abs((o.allege_m ?? 0) - (DALLAGE_TERRASSE_M + REJINGOT_M)) < 1e-9, `seuil ${o.allege_m}`);
+    assert.ok((o.hauteur_m ?? 0) >= 2, `passage ${o.hauteur_m}`);
+    assert.deepEqual([o.a, o.b], [[12, 7], [12, 9]]);
+    // Les autres restent des fenêtres ; la maquette n'est pas modifiée.
+    for (const i of [0, 2, 3]) assert.equal(r.ouvertures[i].type, "fenetre");
+    assert.equal(JSON.stringify(m.ouvertures), avant);
+  });
+
+  it("porte-fenêtre déjà dessinée sur cette façade : choix de l'utilisateur respecté, rien ne change", () => {
+    const m = base([fen(1, [12, 2], [12, 3.2]), { niveau: 1, type: "baie", a: [12, 7], b: [12, 8.8] }]);
+    const r = accesTerrasses(m, toitsBas(m, plat));
+    assert.equal(r.acces.length, 0);
+    assert.deepEqual(r.ouvertures, m.ouvertures);
+  });
+
+  it("salle de bains sur la terrasse : fenêtre gardée ; chambre : porte-fenêtre", () => {
+    const m = base([fen(1, [12, 2], [12, 3]), fen(1, [6, 13], [6, 14])], ["Chambre", "Salle de bains"]);
+    assert.equal(accesTerrasses(m, toitsBas(m, plat)).acces.length, 0);
+    // L : aile sud 18 × 7 au RDC, étage sur l'aile ouest seulement ; la chambre de l'étage (0–7 × 0–7) a une fenêtre à l'est.
+    const l = { ...maquette([piece(0, rect(0, 0, 18, 7)), piece(0, rect(0, 7, 7, 15)), piece(1, rect(0, 0, 7, 7), "Chambre 2"), piece(1, rect(0, 7, 7, 15), "WC")]),
+      ouvertures: [fen(1, [7, 2], [7, 3.4]), fen(1, [7, 9], [7, 10])] };
+    const r = accesTerrasses(l, toitsBas(l, plat));
+    assert.deepEqual(r.acces.map((a) => a.indice), [0]);
+  });
+
+  it("appentis (pas de terrasse) ou aucune partie basse : rien ne change", () => {
+    const bande = { ...maquette([piece(0, rect(0, 0, 12, 3)), piece(0, rect(0, 3, 12, 10)), piece(1, rect(0, 3, 12, 10))]), ouvertures: [fen(1, [3, 3], [5, 3])] };
+    assert.equal(accesTerrasses(bande, toitsBas(bande, deuxPans)).acces.length, 0);
+    // Même bande en toit-terrasse : la fenêtre du séjour (« Séjour », façade sud) devient porte-fenêtre.
+    assert.equal(accesTerrasses(bande, toitsBas(bande, plat)).acces.length, 1);
+    const r = lireMaquette(JSON.parse(readFileSync(new URL("../../../public/visite-demo/maquette-3d.json", import.meta.url), "utf8")));
+    assert.ok(r.ok);
+    assert.equal(accesTerrasses(r.maquette, toitsBas(r.maquette, plat)).acces.length, 0);
+  });
+
+  it("estPieceDeVie : séjour, salon, chambre, bureau oui ; salle de bains, WC, cuisine, cellier, terrasse non", () => {
+    for (const t of ["Séjour", "Salon", "Chambre 1", "Bureau", "Salle à manger", "Suite parentale"]) assert.ok(estPieceDeVie({ fonction: "", titre: t }), t);
+    for (const t of ["Salle de bains", "WC", "Cuisine", "Cellier", "Terrasse", "Dégagement", "Salle d'eau"]) assert.ok(!estPieceDeVie({ fonction: "", titre: t }), t);
   });
 });
