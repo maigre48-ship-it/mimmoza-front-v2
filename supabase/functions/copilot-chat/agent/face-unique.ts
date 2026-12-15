@@ -291,3 +291,8 @@ export function consigneIntentionCarte(c: IntentionCarte): string {
     '- Ensuite, 2 à 4 lignes : ce que le pack va produire, le total affiché par le configurateur (jamais calculé par toi), et qu’il faut cliquer « Valider la mission ». Ne dis jamais que la mission a démarré.',
   ].join('\n');
 }
+
+/** Consigne unique du tour : seulement si proposer_mission ou mission_carte est offert (sinon null). */
+export function consigneFaceUniqueDuTour(outilsDuTour: readonly { name: string }[]): string | null {
+  return outilsDuTour.some((o) => o.name === OUTIL_AGENT || o.name === OUTIL_CARTE) ? CONSIGNE_FACE_UNIQUE : null;
+}

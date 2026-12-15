@@ -9,7 +9,7 @@ import test from 'node:test';
 import { devisDeSelection, messageValidation } from '../../_shared/mission-carte/configurateur.ts';
 import type { CodeModule } from '../../_shared/billing/catalogue.ts';
 import {
-  CONSIGNE_FACE_UNIQUE, INTERRUPTEUR_FACE_UNIQUE, OUTIL_PROPOSER_MISSION_FACE_UNIQUE, OUTIL_PROPOSER_MISSION_PARCOURS,
+  CONSIGNE_FACE_UNIQUE, INTERRUPTEUR_FACE_UNIQUE, consigneFaceUniqueDuTour, OUTIL_PROPOSER_MISSION_FACE_UNIQUE, OUTIL_PROPOSER_MISSION_PARCOURS,
   aiguillerFaceUnique, carteImposee, consigneIntentionCarte, demandeConceptionDuParcours, detecterIntentionCarte,
   faceUniqueActive, filetMissionPermis, outilsAgentChat, outilsDuTourFaceUnique, refusTypeMission, terrainDesigne,
   typesAdmisDuTour,
@@ -239,4 +239,7 @@ test('(e) consigne unique', () => {
   assert.match(CONSIGNE_FACE_UNIQUE, /UN terrain ou UNE assiette .* = `mission_carte`/);
   assert.match(CONSIGNE_FACE_UNIQUE, /PLUSIEURS terrains à trouver, comparer ou classer = `proposer_mission` de type « prospection_fonciere »/);
   assert.match(CONSIGNE_FACE_UNIQUE, /Jamais les deux dans un même tour/);
+  assert.equal(consigneFaceUniqueDuTour([{ name: 'mission_carte' }]), CONSIGNE_FACE_UNIQUE);
+  assert.equal(consigneFaceUniqueDuTour([{ name: 'proposer_mission' }, { name: 'etat_mission' }]), CONSIGNE_FACE_UNIQUE);
+  assert.equal(consigneFaceUniqueDuTour([{ name: 'get_parcel_plu' }]), null, 'aucune mission au tour : rien ajouté');
 });

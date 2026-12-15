@@ -339,7 +339,7 @@ import {
 // FACE-UNIQUE-1 (interrupteur COPILOT_MISSION_FACE_UNIQUE, éteint par défaut : rien de ce module n'est appelé) : le
 // configurateur mission_carte est la seule porte d'étude d'UN terrain ; proposer_mission = prospection (moteur caché).
 import {
-  CLE_TYPES_MISSION_TOUR, CONSIGNE_FACE_UNIQUE, aiguillerFaceUnique, carteImposee, consigneIntentionCarte, faceUniqueActive,
+  CLE_TYPES_MISSION_TOUR, aiguillerFaceUnique, carteImposee, consigneFaceUniqueDuTour, consigneIntentionCarte, faceUniqueActive,
   filetMissionPermis, outilsAgentChat, outilsDuTourFaceUnique, refusTypeMission, typesAdmisDuTour,
 } from './agent/face-unique.ts';
 // FACE-UNIQUE-1 — libellés 3D (interrupteur COPILOT_MAQUETTE_3D, éteint par défaut, à allumer avec CONVERGENCE_3D_SITE_ACTIF
@@ -12432,8 +12432,9 @@ async function runOrchestrator(params: {
   const maxIter = agentAuTour ? configBim17.maxTours : MAX_TOOL_ITERATIONS[mode];
   ETAT_AGENT_BIM17.set(ctx, { texteAssistantPrecedent, commandesEmises: 0, maxCommandes: configBim17.maxCommandes });
   if (agentAuTour) system = `${system}\n\n${consigneAgent(configBim17)}`;
+  if (construireAuTour) system = `${system}\n\n${consigneConstruire(variantesDemandees)}`;
   // FACE-UNIQUE-1 (COPILOT_MAQUETTE_3D éteint : consigne d'avant) : plus de renvoi au bouton du Studio.
-  if (construireAuTour) system = `${system}\n\n${maquette3dActive((k) => Deno.env.get(k)) ? remplacer(consigneConstruire(variantesDemandees), REMPLACEMENTS_CONSIGNE_CONSTRUIRE) : consigneConstruire(variantesDemandees)}`;
+  if (construireAuTour && maquette3dActive((k) => Deno.env.get(k))) system = remplacer(system, REMPLACEMENTS_CONSIGNE_CONSTRUIRE);
   // FAISABILITE-VARIANTES-1 : ajoutée APRÈS la consigne ORCH-3, qu'elle prime pour les programmes chiffrés.
   if (programmesAuTour) system = `${system}\n\n${consigneTroisProgrammes()}`;
   // FAISA-SUITE-1 (F-4 ; éteint : aucune lecture, `varianteDuFil` null) : variante retenue dans la conversation, relue dans
@@ -12509,6 +12510,11 @@ async function runOrchestrator(params: {
   }
   // FACE-UNIQUE-1 : étude d'un terrain DÉSIGNÉ → mission_carte imposée au premier tour (même voie qu'un dossier banque).
   const carteForcable = Boolean(aiguillageTour && carteImposee(aiguillageTour, toolsDuTour));
+  // FACE-UNIQUE-1 (éteint : rien d'ajouté) : consigne unique dès qu'une des deux missions est offerte au tour.
+  const consigneFaceUnique = aiguillageTour ? consigneFaceUniqueDuTour(toolsDuTour) : null;
+  if (consigneFaceUnique) system = `${system}\n\n${consigneFaceUnique}`;
+  // FACE-UNIQUE-1 (COPILOT_MAQUETTE_3D éteint : rien d'ajouté) : outils 3D au tour → la maquette est le seul espace 3D nommé.
+  if (maquette3dActive((k) => Deno.env.get(k)) && toolsDuTour.some((tool) => NOMS_OUTILS_STUDIO.has(tool.name))) system = `${system}\n\n${CONSIGNE_MAQUETTE_3D}`;
   // Lot choix-cliquables : outils Studio au tour → la question d'habillage n'est jamais posée par le modèle.
   const systemStudio0 = studioAuTour ? `${system}\n\n${CONSIGNE_RENDU_STUDIO}` : system;
   // VIS-16 : plaquette demandée → état réel de la mission, puis rendu image avec le pack (vues choisies par le serveur).
@@ -12528,13 +12534,7 @@ async function runOrchestrator(params: {
   const systemTour1 = bilanRetenu ? `${systemTour0}\n\n${bilanRetenu}` : systemTour0;
   // CHAT-FAISA-2 (COPILOT_CHAT_FAISA_2, éteint : prompt d'avant à l'octet) : gabarit, règle plus favorable, zone ABC, noms d'outils.
   const chatFaisa2 = chatFaisa2Actif((k) => Deno.env.get(k));
-  const systemTour2 = chatFaisa2 ? `${systemTour1}\n\n${CONSIGNE_CHAT_FAISA_2}` : systemTour1;
-  // FACE-UNIQUE-1 (éteint : rien d'ajouté) : consigne unique dès qu'une des deux missions est offerte au tour.
-  const systemTour3 = aiguillageTour && toolsDuTour.some((tool) => tool.name === 'proposer_mission' || tool.name === OUTIL_MISSION_CARTE)
-    ? `${systemTour2}\n\n${CONSIGNE_FACE_UNIQUE}` : systemTour2;
-  // FACE-UNIQUE-1 (COPILOT_MAQUETTE_3D éteint : rien d'ajouté) : outils 3D au tour → la maquette est le seul espace 3D nommé.
-  const systemTour = maquette3dActive((k) => Deno.env.get(k)) && toolsDuTour.some((tool) => NOMS_OUTILS_STUDIO.has(tool.name))
-    ? `${systemTour3}\n\n${CONSIGNE_MAQUETTE_3D}` : systemTour3;
+  const systemTour = chatFaisa2 ? `${systemTour1}\n\n${CONSIGNE_CHAT_FAISA_2}` : systemTour1;
   // CHAT-FAISA-2 : noms techniques des outils, remplacés par un libellé dans le texte diffusé et enregistré.
   const nomsOutils: ReadonlySet<string> = chatFaisa2 ? new Set([...TOOLS, ...availableTools].map((t) => t.name)) : new Set();
   let missionProposee = false;
@@ -12649,10 +12649,13 @@ async function runOrchestrator(params: {
 
     const forcerMission = intentionMission.mission && !missionProposee && !missionForcee && iter >= 1;
     if (forcerMission) missionForcee = true;
-    const forcerDocument = (Boolean(documentMission || repriseMission) || carteForcable) && !documentForce && iter === 0 && toolsDuTour.some((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name));
+    const forcerDocument = Boolean(documentMission || repriseMission) && !documentForce && iter === 0 && toolsDuTour.some((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name));
     // MISSION-UX-1 (D-MF-2) : clic « Ajouter ce module » → même appel imposé au premier tour (un seul).
     const forcerCommande = Boolean(commandeModule) && !forcerDocument && !documentForce && iter === 0 && toolsDuTour.some((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name));
     if (forcerDocument || forcerCommande) documentForce = true;
+    // FACE-UNIQUE-1 (éteint : carteForcable faux, jamais posé) : étude d'un terrain désigné → mission_carte imposée au 1er tour.
+    const forcerCarte = carteForcable && !forcerDocument && !forcerCommande && !documentForce && iter === 0 && toolsDuTour.some((tool) => OUTILS_DOCUMENT_MISSION.has(tool.name));
+    if (forcerCarte) documentForce = true;
     // Lot choix-cliquables (incident du 06/11) : 3D préparée dans cette requête + rendu typé demandé, sans
     // appel à studio_lancer_rendu → tour IMPOSÉ sur l'outil (carte « Brief créatif » ou devis ; rien n'est lancé).
     // LOT X3 : demande d'extension (ou réponse au parcours) → premier tour IMPOSÉ sur l'outil (le serveur lit, calcule, affiche).
@@ -12680,6 +12683,7 @@ async function runOrchestrator(params: {
       tools: mode === 'quick' && rapportParcellaireAffiche ? [] : toolsDuTour,
       toolChoice: forcerDocument ? { type: 'tool', name: OUTIL_DOCUMENT_MISSION }
         : forcerCommande ? { type: 'tool', name: OUTIL_DOCUMENT_MISSION }
+        : forcerCarte ? { type: 'tool', name: OUTIL_DOCUMENT_MISSION }
         : forcerMission ? { type: 'tool', name: 'proposer_mission' }
         : forcerExtension ? { type: 'tool', name: OUTIL_EXTENSION_MAISON }
         : forcerMaison ? { type: 'tool', name: OUTIL_MAISON_NEUVE }
