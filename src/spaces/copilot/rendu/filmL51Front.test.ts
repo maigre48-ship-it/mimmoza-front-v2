@@ -35,7 +35,7 @@ const { ContexteRendu } = await import('./contexte.ts');
 const { SectionFilmMission } = await import('../agent/film/VueFilmMission.tsx');
 const { PHRASE_ATTENTE_FILM, filmMissionAffichable, vueFilmMission } = await import('../agent/film/filmMissionLogique.ts');
 const { essaiLocalFilmActif, film4kSiteActif, libelleLien4k, missionFilmSiteActif, FILM_4K_SITE_ACTIF, MISSION_FILM_SITE_ACTIF } = await import('../../../lib/studio/filmSite.ts');
-const { lireFilm4k, lireTravail } = await import('../../../lib/studio/travauxLogique.ts');
+const { lireFilm4k, lireTravail, livraisonDuResultatFilm } = await import('../../../lib/studio/travauxLogique.ts');
 const { collecterLivrables } = await import('../../../lib/studio/dossierClient/dossierClientLogique.ts');
 
 type Bloc = Record<string, unknown> & { type: string };
@@ -140,12 +140,13 @@ test('rapport de mission : remboursé avec sa raison ; échec non remboursé ; a
   na.equal(rendreFilm(vueFilmMission(null, null)), '');
 });
 
-test('interrupteurs du site : éteints par défaut (section du film non affichée, 4K non lue) ; essai local seulement en développement', () => {
-  na.equal(MISSION_FILM_SITE_ACTIF, false);
-  na.equal(FILM_4K_SITE_ACTIF, false);
-  na.equal(missionFilmSiteActif(), false);
-  na.equal(film4kSiteActif(), false);
-  na.equal(filmMissionAffichable({ type: 'mission_carte' }, missionFilmSiteActif()), false);
+// TOUT-EN-LIGNE-1 (À VALIDER PAR ALBÉ) : hors essai local, la CONSTANTE seule décide (éteinte : rien ; allumée : section du film, 4K lue).
+test('interrupteurs du site : la constante décide en production (section du film, 4K) ; essai local seulement en développement', () => {
+  na.equal(typeof MISSION_FILM_SITE_ACTIF, 'boolean');
+  na.equal(typeof FILM_4K_SITE_ACTIF, 'boolean');
+  na.equal(missionFilmSiteActif(), MISSION_FILM_SITE_ACTIF);
+  na.equal(film4kSiteActif(), FILM_4K_SITE_ACTIF);
+  na.equal(filmMissionAffichable({ type: 'mission_carte' }, missionFilmSiteActif()), MISSION_FILM_SITE_ACTIF);
   na.equal(filmMissionAffichable({ type: 'mission_carte' }, true), true);
   na.equal(filmMissionAffichable({ type: 'prospection' }, true), false);
   na.equal(essaiLocalFilmActif({ DEV: true, PROD: false, VITE_FILM_SITE_ESSAI_LOCAL: '1' }), true);
@@ -158,7 +159,8 @@ test('interrupteurs du site : éteints par défaut (section du film non affiché
 test('raccord 4K : carte de suivi et Dossier 3D — éteint = résultat d’avant ; allumé = clés 4K (jamais le 1080p)', () => {
   const brut = { id: J, type: 'film', statut: 'termine', resultat: { video_path: `${A}/${J}/film.mp4`, video_1080p_path: `${A}/${J}/film.mp4`, video_4k_path: `${A}/${J}/film-4k.mp4`, video_4k_taille_mo: 312.4, avertissements: [] } };
   const t = lireTravail(brut)!;
-  na.deepEqual(t.resultat, { video_path: `${A}/${J}/film.mp4`, poster_path: null, duree_s: null, avertissements: [] }, 'éteint : résultat identique à avant');
+  // TOUT-EN-LIGNE-1 (À VALIDER PAR ALBÉ) : constante éteinte → résultat d'avant ; allumée → clés 4K en plus (jamais le 1080p remplacé).
+  na.deepEqual(t.resultat, { video_path: `${A}/${J}/film.mp4`, poster_path: null, duree_s: null, avertissements: [], ...(FILM_4K_SITE_ACTIF ? lireFilm4k(brut.resultat, true) : {}), ...livraisonDuResultatFilm(brut.resultat) }, 'éteint : résultat identique à avant');
   na.deepEqual(lireFilm4k(brut.resultat, true), { video_4k_path: `${A}/${J}/film-4k.mp4`, video_4k_taille_mo: 312.4 });
   na.deepEqual(lireFilm4k({ ...brut.resultat, video_4k_path: `${A}/${J}/film.mp4` }, true), {});
   na.deepEqual(lireFilm4k(brut.resultat, false), {});

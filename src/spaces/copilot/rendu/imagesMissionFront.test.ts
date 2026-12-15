@@ -119,9 +119,10 @@ test('rapport : en attente (7 jours), remboursé motivé, échec, aperçu / chem
   na.equal(rendre(vueImagesMission(null, null)), '');
 });
 
-test('interrupteur du site éteint : aucune section ; essai local seulement en développement', () => {
-  na.equal(MISSION_IMAGES_SITE_ACTIF, false);
-  na.equal(missionImagesSiteActif(undefined), false);
+// TOUT-EN-LIGNE-1 (À VALIDER PAR ALBÉ) : hors essai local, la CONSTANTE seule décide.
+test('interrupteur du site : la constante décide en production ; essai local seulement en développement', () => {
+  na.equal(typeof MISSION_IMAGES_SITE_ACTIF, 'boolean');
+  na.equal(missionImagesSiteActif(undefined), MISSION_IMAGES_SITE_ACTIF);
   na.equal(missionImagesSiteActif({ DEV: true, PROD: false, VITE_IMAGES_SITE_ESSAI_LOCAL: '1' }), true);
   na.equal(essaiLocalImagesActif({ DEV: true, PROD: true, VITE_IMAGES_SITE_ESSAI_LOCAL: '1' }), false);
   na.equal(essaiLocalImagesActif({ DEV: true, PROD: false, VITE_IMAGES_SITE_ESSAI_LOCAL: 'oui' }), false);

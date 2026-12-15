@@ -39,18 +39,17 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 /* ───────────── 1. Film : ce qui est réellement livré ───────────── */
 
-test('interrupteurs IMAGES-FILM-1 : tous éteints par défaut ; essai local en développement seulement', () => {
-  assert.equal(FILM_LIVRAISON_REELLE_SITE_ACTIF, false);
-  assert.equal(SUIVI_RENDU_LONG_SITE_ACTIF, false);
-  assert.equal(IMAGES_BILAN_SITE_ACTIF, false);
-  assert.equal(REPRISE_COMMANDE_IMAGE_SITE_ACTIF, false);
-  for (const f of [filmLivraisonReelleSiteActif, suiviRenduLongSiteActif, imagesBilanSiteActif, repriseCommandeImageSiteActif]) assert.equal(f(), false);
+// TOUT-EN-LIGNE-1 (À VALIDER PAR ALBÉ) : hors essai local, chaque CONSTANTE seule décide (éteinte ou allumée).
+test('interrupteurs IMAGES-FILM-1 : la constante décide en production ; essai local en développement seulement', () => {
+  const constantes = [FILM_LIVRAISON_REELLE_SITE_ACTIF, SUIVI_RENDU_LONG_SITE_ACTIF, IMAGES_BILAN_SITE_ACTIF, REPRISE_COMMANDE_IMAGE_SITE_ACTIF];
+  for (const c of constantes) assert.equal(typeof c, 'boolean');
+  [filmLivraisonReelleSiteActif, suiviRenduLongSiteActif, imagesBilanSiteActif, repriseCommandeImageSiteActif].forEach((f, i) => assert.equal(f(), constantes[i]));
   assert.equal(filmLivraisonReelleSiteActif({ DEV: true, PROD: false, VITE_FILM_SITE_ESSAI_LOCAL: '1' }), true);
-  assert.equal(filmLivraisonReelleSiteActif({ DEV: false, PROD: true, VITE_FILM_SITE_ESSAI_LOCAL: '1' }), false, 'jamais dans un build');
+  assert.equal(filmLivraisonReelleSiteActif({ DEV: false, PROD: true, VITE_FILM_SITE_ESSAI_LOCAL: '1' }), FILM_LIVRAISON_REELLE_SITE_ACTIF, 'dans un build : la constante seule');
   assert.equal(suiviRenduLongSiteActif({ DEV: true, PROD: false, VITE_SUIVI_RENDU_ESSAI_LOCAL: '1' }), true);
-  assert.equal(suiviRenduLongSiteActif({ DEV: true, PROD: true, VITE_SUIVI_RENDU_ESSAI_LOCAL: '1' }), false);
+  assert.equal(suiviRenduLongSiteActif({ DEV: true, PROD: true, VITE_SUIVI_RENDU_ESSAI_LOCAL: '1' }), SUIVI_RENDU_LONG_SITE_ACTIF);
   assert.equal(imagesBilanSiteActif({ DEV: true, PROD: false, VITE_IMAGES_SITE_ESSAI_LOCAL: '1' }), true);
-  assert.equal(repriseCommandeImageSiteActif({ DEV: true, PROD: false, VITE_IMAGES_SITE_ESSAI_LOCAL: 'oui' }), false, 'valeur exacte « 1 »');
+  assert.equal(repriseCommandeImageSiteActif({ DEV: true, PROD: false, VITE_IMAGES_SITE_ESSAI_LOCAL: 'oui' }), REPRISE_COMMANDE_IMAGE_SITE_ACTIF, 'valeur exacte « 1 » (sinon la constante)');
 });
 
 test('film : le résultat actuel du worker ne porte ni définition ni qualité → « non indiquée », rien n’est inventé', () => {
@@ -117,7 +116,8 @@ test('film : interrupteur éteint → travail lu EXACTEMENT comme avant (aucune 
   };
   const t = lireTravail(ligne);
   assert.ok(t && t.resultat, 'travail lisible');
-  assert.equal('livraison' in (t.resultat as ResultatFilm), false, 'éteint : aucune clé de plus');
+  // TOUT-EN-LIGNE-1 (À VALIDER PAR ALBÉ) : la constante décide (éteinte : aucune clé de plus ; allumée : `livraison`).
+  assert.equal('livraison' in (t.resultat as ResultatFilm), FILM_LIVRAISON_REELLE_SITE_ACTIF, 'éteint : aucune clé de plus');
   assert.deepEqual(livraisonDuResultatFilm(ligne.resultat, false), {});
   assert.deepEqual(livraisonDuResultatFilm(ligne.resultat, true), { livraison: { largeur: 1920, hauteur: 1080, tailleMo: null, qualiteRendu: null } });
 });

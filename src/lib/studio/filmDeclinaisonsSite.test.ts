@@ -17,12 +17,13 @@ const RESULTAT = {
   teaser_path: `${A}/${J}/teaser-15s.mp4`, teaser_duree_s: 15, teaser_taille_mo: 10.1,
 };
 
-test('interrupteurs ÉTEINTS en production ; essai local seulement en développement', () => {
-  na.equal(FILM_DECLINAISONS_SITE_ACTIF, false);
-  na.equal(FILM_4K_SITE_ACTIF, false);
-  na.equal(filmDeclinaisonsSiteActif(undefined), false);
+// TOUT-EN-LIGNE-1 (À VALIDER PAR ALBÉ) : en production (build), la CONSTANTE seule décide.
+test('interrupteurs : la constante décide en production ; essai local seulement en développement', () => {
+  na.equal(typeof FILM_DECLINAISONS_SITE_ACTIF, 'boolean');
+  na.equal(typeof FILM_4K_SITE_ACTIF, 'boolean');
+  na.equal(filmDeclinaisonsSiteActif(undefined), FILM_DECLINAISONS_SITE_ACTIF);
   na.equal(filmDeclinaisonsSiteActif({ DEV: true, PROD: false, VITE_FILM_SITE_ESSAI_LOCAL: '1' }), true);
-  na.equal(filmDeclinaisonsSiteActif({ DEV: false, PROD: true, VITE_FILM_SITE_ESSAI_LOCAL: '1' }), false);
+  na.equal(filmDeclinaisonsSiteActif({ DEV: false, PROD: true, VITE_FILM_SITE_ESSAI_LOCAL: '1' }), FILM_DECLINAISONS_SITE_ACTIF);
   na.equal(essaiLocalFilmActif({ DEV: true, PROD: false, VITE_FILM_SITE_ESSAI_LOCAL: '0' }), false);
 });
 
@@ -39,13 +40,14 @@ test('lecture : éteint ⇒ rien ; allumé ⇒ chemins présents seulement, nomb
   na.deepEqual(lireFilmDeclinaisons({ video_path: 'v', poster_path: 'p', duree_s: 60 }, true), {});
 });
 
-test('lireTravail (interrupteur éteint par défaut hors Vite) : résultat du film identique à avant', () => {
+// TOUT-EN-LIGNE-1 (À VALIDER PAR ALBÉ) : constante éteinte → résultat d'avant ; allumée → déclinaisons lues.
+test('lireTravail (hors Vite, la constante décide) : résultat du film d’avant si éteinte, déclinaisons lues si allumée', () => {
   const t = lireTravail({ id: J, user_id: A, type: 'film', statut: 'termine', progression: 100, etape: 'Terminé', options: { duree_s: 60 }, resultat: RESULTAT, cree_le: '2026-12-12T10:00:00Z', maj_le: '2026-12-12T12:00:00Z' });
   na.ok(t);
   const r = t!.resultat as unknown as Record<string, unknown>;
   na.equal(r['video_path'], `${A}/${J}/film.mp4`);
-  na.equal('video_9x16_path' in r, false);
-  na.equal('teaser_path' in r, false);
+  na.equal('video_9x16_path' in r, FILM_DECLINAISONS_SITE_ACTIF);
+  na.equal('teaser_path' in r, FILM_DECLINAISONS_SITE_ACTIF);
 });
 
 test('libellés des liens', () => {

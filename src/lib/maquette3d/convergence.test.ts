@@ -23,7 +23,8 @@ const kx = 111_320 * Math.cos((lat0 * Math.PI) / 180);
 const GEO_ASCAIN = { type: "Polygon", coordinates: [[...ASSIETTE_ASCAIN, ASSIETTE_ASCAIN[0]].map(([x, y]) => [-1.62 + x / kx, lat0 + y / 110_574])] };
 
 describe("convergence 3D — interrupteur et adresses", () => {
-  it("éteint par défaut (false = comportement d'avant à l'octet)", () => assert.equal(CONVERGENCE_3D_SITE_ACTIF, false));
+  // TOUT-EN-LIGNE-1 (À VALIDER PAR ALBÉ) : la constante décide (false = comportement d'avant à l'octet ; true = reroutage).
+  it("interrupteur du site : une constante booléenne", () => assert.equal(typeof CONVERGENCE_3D_SITE_ACTIF, "boolean"));
   it("adresse de la maquette d'un plan", () => {
     assert.equal(urlMaquettePlan("pabc123"), "/maquette-3d/pabc123");
     assert.equal(urlMaquettePlan("pabc123", "pro"), "/maquette-3d/pabc123?panneau=pro");
