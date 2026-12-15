@@ -86,6 +86,11 @@ import { choixUnite, markdownRecapACorriger, markdownRecapLisible, type ChoixUni
 // M01-COMMUNE-1 (interrupteur COPILOT_M01_COMMUNE_GARDEE, éteint par défaut) : lecture du terrain élargie et garde de commune.
 // CARTE-FONCIER-1 (interrupteur COPILOT_CARTE_PRIX_FONCIER, éteint par défaut) : prix d'acquisition saisi → foncier du bilan M13.
 import { avecPrixFoncierPrealable, cartePrixFoncierActif, prixFoncierDuPrealable } from './carte-prix-foncier.ts';
+// LIVRABLES-UX-1 (COPILOT_MISSION_COHERENCE_1, éteint : exécutants et préalables d'avant) : barème, mixité en tête, bâti, marge.
+import {
+  LIGNE_BATI_ABSENT_COHERENTE, SUFFIXE_TITRE_MIXITE, avecCoutBaremeM13, avertissementMixiteEnTete, coherence1Active, coutBaremeDuPrealable,
+  provenanceMargeCible,
+} from './mission-coherence-1.ts';
 // TOUT-EN-LIGNE-1 : M07 = maquette 3D proposée (interrupteur COPILOT_M07_MAQUETTE, inerte sans COPILOT_MAQUETTE_3D).
 import { executeurM07Maquette, m07MaquetteActive } from './mission-m07-maquette.ts';
 import { MESSAGE_TRACE_ILLISIBLE, communeDeLAdresse, lireTerrainCadastral, m01CommuneGardeeActif, verifierCommune } from '../../_shared/mission-carte/commune-gardee.ts';
@@ -264,7 +269,10 @@ function blocUniteM03(u: DonneesUniteFonciere, outil: Record<string, unknown>, f
   };
 }
 
-async function m01Unite(r: { unite: UniteFonciere; parcelles: ParcelleResolue[] }, adresse: string, lireBati?: (idu: string) => Promise<BatiParcelle | null>): Promise<ResultatModule> {
+/** LIVRABLES-UX-1 : ligne de bâti de M01 ; parcelle absente de la base cadastrale du bâti → renvoi à la BD TOPO (interrupteur). */
+const ligneBatiM01 = (b: BatiParcelle | null, coherence: boolean): string => (coherence && !b ? LIGNE_BATI_ABSENT_COHERENTE : ligneBati(b));
+
+async function m01Unite(r: { unite: UniteFonciere; parcelles: ParcelleResolue[] }, adresse: string, lireBati?: (idu: string) => Promise<BatiParcelle | null>, coherence = false): Promise<ResultatModule> {
   const u = r.unite;
   const ref = r.parcelles.find((p) => p.idu === u.reference) ?? r.parcelles[0];
   const f: Foncier = { idu: ref.idu, lat: ref.lat, lng: ref.lng, code_insee: ref.code_insee, contenance_m2: ref.contenance_m2, commune: ref.commune, adresse: `Unité de ${r.parcelles.length} parcelles — ${r.parcelles.map((p) => p.idu).join(', ')}`.slice(0, 200) };
@@ -284,7 +292,7 @@ async function m01Unite(r: { unite: UniteFonciere; parcelles: ParcelleResolue[] 
     markdownUnite(u, { titre: `Identification foncière — ${r.parcelles.length} parcelles` }),
     `\nTerrain désigné par ses références cadastrales : « ${adresse.slice(0, 160)} » (aucune adresse postale géocodée).`,
     `Parcelle de référence \`${ref.idu}\` (la plus grande contenance) : le marché est mesuré à son centre géométrique ; les risques sont lus sur chaque parcelle.`,
-    ...(batis ? r.parcelles.map((p, i) => ligneBati(batis[i]).replace('- Bâti existant :', `- Bâti existant \`${p.idu}\` :`)) : []),
+    ...(batis ? r.parcelles.map((p, i) => ligneBatiM01(batis[i], coherence).replace('- Bâti existant :', `- Bâti existant \`${p.idu}\` :`)) : []),
     baties.length ? `- **Terrain déjà construit** : ${baties.map((x) => `\`${x}\``).join(', ')} — le drapeau « terrain bâti » vaut pour toute l’unité (le programme sera un plafond théorique tant que le projet n’est pas précisé).` : '',
   ].filter(Boolean).join('\n');
   const donneesUnite: DonneesUniteFonciere = {
@@ -302,7 +310,7 @@ async function m01Unite(r: { unite: UniteFonciere; parcelles: ParcelleResolue[] 
   };
 }
 
-function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: string) => Promise<BatiParcelle | null>, chercher?: Chercher, multi = false, gardee = false): Executeur {
+function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: string) => Promise<BatiParcelle | null>, chercher?: Chercher, multi = false, gardee = false, coherence = false): Executeur {
   return async () => {
     if (!adresse) throw new PanneModule('aucune adresse de terrain dans la mission');
     // M01-COMMUNE-1 (interrupteur éteint : `gardee` faux, `lu` null, tout est lu comme avant) : lecture élargie du terrain
@@ -312,7 +320,7 @@ function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: str
     if (multi && chercher) {
       const r = await resoudreUniteFonciere(adresse, chercher, lu ? { communeGardee: true } : {});
       if (r && !r.ok) throw new PanneModule(r.message);
-      if (r) return await m01Unite(r, adresse, lireBati);
+      if (r) return await m01Unite(r, adresse, lireBati, coherence);
     }
     // M01-COMMUNE-1 : une référence cadastrale que personne ne sait lire n'est JAMAIS envoyée au géocodeur (incident du 15/12).
     if (lu?.traceIllisible) throw new PanneModule(MESSAGE_TRACE_ILLISIBLE);
@@ -347,7 +355,7 @@ function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: str
       `- Parcelle cadastrale : \`${idu}\`${tx(p.section, 4) ? ` (section ${tx(p.section, 4)}, n° ${tx(p.numero, 6) ?? '?'})` : ''}`,
       f.contenance_m2 !== null ? `- Contenance cadastrale : ${m2(f.contenance_m2)}` : '- Contenance cadastrale : non publiée',
       f.commune ? `- Commune : ${f.commune}${f.code_insee ? ` (INSEE ${f.code_insee})` : ''}` : '',
-      bati !== undefined ? ligneBati(bati) : '',
+      bati !== undefined ? ligneBatiM01(bati, coherence) : '',
       tx(d.avertissement, 600) ? `\n_${tx(d.avertissement, 600)}_` : '',
       `\nSource : ${tx(s.source, 160) ?? 'Base Adresse Nationale, API Carto cadastre (IGN)'}.`,
     ].filter(Boolean).join('\n');
@@ -845,7 +853,7 @@ export function bilanProgrammeAuPrixSaisi(p: EntreesProgramme, prix: number, adm
   };
 }
 
-function m13(chiffrage = false, mixite = false): Executeur {
+function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const g = obj(c.livres.get('M06')?.donnees);
@@ -864,14 +872,18 @@ function m13(chiffrage = false, mixite = false): Executeur {
     // M06 porte le programme RETENU (variante de l'utilisateur) → le bilan est calculé sur SA SHAB vendue et SON nombre
     // de logements (source dite), pas sur le ratio SHAB/SDP ni la surface moyenne par défaut.
     const vr = programmeRetenuDeM06(g);
+    // LIVRABLES-UX-1 (COPILOT_MISSION_COHERENCE_1 ; éteint : null) : coût des travaux au BARÈME Mimmoza (get_couts_construction,
+    // même outil que le chat), sauf chiffrage par corps d'état livré (CHIFFRAGE-1, qui fait foi).
+    const cb = coherence && !(chiffrage && coutDepuisChiffrage(c.livres)) ? coutBaremeDuPrealable(c.prealable) : null;
     const entreesProgramme: EntreesProgramme = {
       titre: `Bilan à rebours — ${terrainNomme(c, f, false)}`, sdpM2: sdp, prixVenteEurM2: prix, foncierEur: null,
+      ...(cb ? { coutTravauxEurM2Sdp: cb.valeur } : {}),
       ...(retenu?.base === 'HT' ? { basePrixVente: 'HT' as const } : {}),
       ...(vr ? { shabM2: vr.shab_m2, nombreLogements: vr.logements } : {}),
       taxeAmenagement: { ileDeFrance: estIleDeFrance(f.code_insee) === true },
       // PARCOURS-MISSION-1 : le repère ECLN est une donnée publique tierce (« outil »), ni une étude autour du terrain ni une saisie.
-      provenances: { prixVenteEurM2: retenu?.provenance === 'ecln' ? 'outil' : retenu?.provenance ?? 'etude', ...(vr ? { shabM2: 'outil' as const, nombreLogements: 'outil' as const } : {}) },
-      sources: { prixVenteEurM2: retenu ? retenu.source : `médiane DVF des ventes d’appartements neufs (${tx(marche.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(marche.transactionsNeuf) ?? '?'} ventes)`, ...(vr ? { shabM2: vr.source_logements, nombreLogements: vr.source_logements } : {}) },
+      provenances: { prixVenteEurM2: retenu?.provenance === 'ecln' ? 'outil' : retenu?.provenance ?? 'etude', ...(vr ? { shabM2: 'outil' as const, nombreLogements: 'outil' as const } : {}), ...(cb ? { coutTravauxEurM2Sdp: 'outil' as const } : {}) },
+      sources: { prixVenteEurM2: retenu ? retenu.source : `médiane DVF des ventes d’appartements neufs (${tx(marche.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(marche.transactionsNeuf) ?? '?'} ventes)`, ...(vr ? { shabM2: vr.source_logements, nombreLogements: vr.source_logements } : {}), ...(cb ? { coutTravauxEurM2Sdp: cb.source } : {}) },
     };
     // CHIFFRAGE-1 : un chiffrage par corps d'état DÉJÀ livré dans la mission (M12a, sinon M12b) remplace le ratio €/m².
     // Interrupteur éteint, ou aucun chiffrage utilisable : `cout` est null et le bilan est celui d'avant.
@@ -883,6 +895,8 @@ function m13(chiffrage = false, mixite = false): Executeur {
     const mx = mixite ? mixiteDeM03(c) : null;
     let entreesMx = entreesBilan;
     let avertissementMixite: string | null = null;
+    // LIVRABLES-UX-1 (COPILOT_MISSION_COHERENCE_1) : mixité citée mais non chiffrée → dit EN TÊTE du bilan (titre, 1er avertissement).
+    let mixiteEnTete = false;
     if (mx) {
       const r0 = entreesDepuisProgramme(entreesBilan);
       const L = r0.programme.logements;
@@ -907,7 +921,8 @@ function m13(chiffrage = false, mixite = false): Executeur {
         } else avertissementMixite = rehabAppl ? `${dRehab} → aucun logement social (tranche non atteinte).` : mx.seuilSdp
           ? `Mixité sociale lue au règlement (${mx.reference}) : seuil non atteint (${m2(r0.programme.sdp_m2)} de SDP ; règle : ${libelleSeuilSdp(mx.seuilSdp)}) — aucun logement social.`
           : `Mixité sociale lue au règlement (${mx.reference}) : seuil non atteint (${L} logements) — aucun logement social.`;
-      } else avertissementMixite = `Mixité sociale ${mx.texte} : le bilan compte TOUS les logements au prix du libre tant que la règle n’est pas vérifiée — jamais « confirmée ».`;
+      } else if (coherence) { avertissementMixite = avertissementMixiteEnTete(mx.texte); mixiteEnTete = true; }
+      else avertissementMixite = `Mixité sociale ${mx.texte} : le bilan compte TOUS les logements au prix du libre tant que la règle n’est pas vérifiée — jamais « confirmée ».`;
       // MIXITE-SUITE-1 : cas de la réhabilitation lu au règlement, signalé (la mission ne sait pas si le projet en est une).
       // MIXITE-SUITE-2 : réponse « construction neuve » (ou démolition-reconstruction) → non appliqué, dit ; appliqué → rien à ajouter.
       if (mx.rehabilitation && !rehabAppl) avertissementMixite = nature === 'construction_neuve'
@@ -945,8 +960,8 @@ function m13(chiffrage = false, mixite = false): Executeur {
     const ajout = cout ? ajoutsM13(cout, ecartAvecRatio(entreesProgramme, cout, x)) : null;
     const bloc: BlocSyntheseFinanciere = {
       type: 'synthese_financiere',
-      titre: comparaison ? `Bilan promoteur au prix d’acquisition saisi, comparé à la charge foncière admissible${vr ? ` — programme retenu : variante ${vr.code}` : ''}`
-        : vr ? `Bilan promoteur à rebours (charge foncière admissible) — programme retenu : variante ${vr.code}` : 'Bilan promoteur à rebours (charge foncière admissible)',
+      titre: `${comparaison ? `Bilan promoteur au prix d’acquisition saisi, comparé à la charge foncière admissible${vr ? ` — programme retenu : variante ${vr.code}` : ''}`
+        : vr ? `Bilan promoteur à rebours (charge foncière admissible) — programme retenu : variante ${vr.code}` : 'Bilan promoteur à rebours (charge foncière admissible)'}${mixiteEnTete ? SUFFIXE_TITRE_MIXITE : ''}`.slice(0, 200),
       base: 'HT',
       ca: ch(bb.ca_ht_eur, 'ca_ht_eur'), prixRevient: ch(bb.cout_total_eur, 'cout_total_eur'), marge: ch(bb.resultat_eur, 'resultat_eur'),
       tauxMarge: ch(taux, 'marge_sur_ca_pct', 'PCT'),
@@ -956,6 +971,8 @@ function m13(chiffrage = false, mixite = false): Executeur {
       reference: { moteur: 'bilan-unique', ref, version: 1 },
       statut: 'brouillon',
       avertissements: [
+        // LIVRABLES-UX-1 : mixité non chiffrée en PREMIER (éteint : jamais).
+        ...(mixiteEnTete && avertissementMixite ? [avertissementMixite] : []),
         comparaison ? comparaison.avertissement
         : inatteignable
           ? `Même avec un terrain gratuit, la marge cible de ${inv.margeCiblePctCa} % du CA n’est pas atteinte : l’opération ne tient pas avec ces hypothèses.`
@@ -966,8 +983,11 @@ function m13(chiffrage = false, mixite = false): Executeur {
             // PARCOURS-MISSION-1 (PC-B, D-1) : repère présenté comme tel, jamais comme un prix observé autour du terrain.
             ? `Prix de vente : ${retenu.libelle ?? 'moyenne départementale ECLN'}, ${String(Math.round(prix))} €/m² TTC hors parking (${retenu.perimetre}, appartements neufs réservés, SDES) — aucune vente de neuf exploitable autour du terrain ; converti en HT par le calcul ; remplacez-le par votre prix au configurateur.`
             : `Prix de vente : médiane DVF du neuf, ${String(Math.round(prix))} €/m² SHAB${retenu && retenu.perimetre !== '2 km, 24 mois' ? ` (périmètre élargi : ${retenu.perimetre})` : ''}, considéré comme TTC (hypothèse [H]) et converti en HT par le calcul.`,
+        // LIVRABLES-UX-1 : provenance de la marge cible (éteint : jamais) ; coût au barème dit avec sa source.
+        ...(coherence ? [provenanceMargeCible(inv.margeCiblePctCa, inv.margeCibleSource)] : []),
+        ...(cb ? [`Coût des travaux : ${String(Math.round(cb.valeur))} €/m² SDP HT — ${cb.source}.`] : []),
         ...avertissementsVariante,
-        ...(avertissementMixite ? [avertissementMixite] : []),
+        ...(avertissementMixite && !mixiteEnTete ? [avertissementMixite] : []),
         ...(ajout ? ajout.avertissements : []),
         ...(obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? [`Programme calculé avec une hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x)) : le PLU lu n’en donne pas.`] : []),
         // MISSION-M06-1 : jamais présent interrupteur éteint.
@@ -979,7 +999,9 @@ function m13(chiffrage = false, mixite = false): Executeur {
         // VARIANTE-MISSION-2 : avec une variante, une réserve du moteur de moins par avertissement ajouté (10 au plus, mention gardée).
         ...r.avertissements.slice(0, Math.max(1, 3 - avertissementsVariante.length)),
         MENTION_PROFESSIONNEL,
-      ].map((a) => couper(a, 300)).slice(0, 10),
+      ].map((a) => couper(a, 300)).slice(0, coherence ? 99 : 10).filter((a, _i, t) => !coherence || t.length <= 10 || a !== couper(MENTION_PROFESSIONNEL, 300))
+        // LIVRABLES-UX-1 (allumé) : 10 au plus, la mention « à valider par un professionnel » toujours gardée en dernier.
+        .slice(0, 10).map((a, i, t) => (coherence && i === t.length - 1 && t.length === 10 && !t.includes(couper(MENTION_PROFESSIONNEL, 300)) ? couper(MENTION_PROFESSIONNEL, 300) : a)),
       resume: comparaison ? comparaison.resume
         : inatteignable ? 'Bilan à rebours : marge cible inatteignable même avec un terrain gratuit.' : `Charge foncière admissible ${enEuros(x)} HT (moteur de bilan Mimmoza).`,
     };
@@ -1057,6 +1079,8 @@ export interface OptionsExecuteursReels {
   readonly lire?: (k: string) => string | undefined;
   /** CHIFFRAGE-1 : défaut = interrupteur COPILOT_MISSION_M13_CHIFFRAGE (éteint). */
   readonly m13Chiffrage?: boolean;
+  /** LIVRABLES-UX-1 : défaut = interrupteur COPILOT_MISSION_COHERENCE_1 (éteint). */
+  readonly coherence?: boolean;
   /** M01-COMMUNE-1 : défaut = interrupteur COPILOT_M01_COMMUNE_GARDEE (éteint). */
   readonly communeGardee?: boolean;
   /** MIXITE-LLS-1 : défaut = interrupteur COPILOT_URBA_MIXITE (éteint). */
@@ -1195,7 +1219,7 @@ export function executeursLivrablesMoteur(lire?: (k: string) => string | undefin
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire)) };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire)) };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).
@@ -1211,7 +1235,7 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
  * PARCOURS-MISSION-1 : M06 demande la hauteur / les niveaux quand le PLU ne les donne pas (PC-C) ; M13 se replie sur la
  * moyenne départementale ECLN si `repliEcln` (PC-B, D-1) avant de demander le prix.
  */
-export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean; readonly urbaMixite?: boolean; readonly prixFoncier?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
+export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean; readonly urbaMixite?: boolean; readonly prixFoncier?: boolean; readonly coherence?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
   // PARCOURS-INTEGRATION-2 : M06 utilise la hauteur / les niveaux LUS (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut).
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
   // MISSION-M06-1 : question quand aucune règle chiffrée n'est lue (interrupteur COPILOT_MISSION_M06_QUESTION, éteint par défaut).
@@ -1220,7 +1244,9 @@ export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?:
   // MIXITE-SUITE-1 (COPILOT_URBA_MIXITE, éteint : préalable d'avant) : prix payé par le bailleur social.
   const m13m = (o.urbaMixite ?? urbaMixiteActif()) ? prealableMixiteM13(m13) : m13;
   // CARTE-FONCIER-1 (COPILOT_CARTE_PRIX_FONCIER, éteint : préalable d'avant, même fonction) : prix d'acquisition saisi rendu à M13.
-  return { M06: question ? prealableM06({ ...(chiffres ? { chiffres: true } : {}), question: true }) : chiffres ? prealableM06({ chiffres: true }) : prealableM06(), M13: (o.prixFoncier ?? cartePrixFoncierActif()) ? avecPrixFoncierPrealable(m13m) : m13m };
+  const m13f = (o.prixFoncier ?? cartePrixFoncierActif()) ? avecPrixFoncierPrealable(m13m) : m13m;
+  // LIVRABLES-UX-1 (COPILOT_MISSION_COHERENCE_1, éteint : préalable d'avant, même fonction) : coût des travaux au barème.
+  return { M06: question ? prealableM06({ ...(chiffres ? { chiffres: true } : {}), question: true }) : chiffres ? prealableM06({ chiffres: true }) : prealableM06(), M13: (o.coherence ?? coherence1Active()) ? avecCoutBaremeM13(m13f, appeler) : m13f };
 }
 
 /**
