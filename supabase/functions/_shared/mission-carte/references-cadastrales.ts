@@ -67,8 +67,9 @@ const VOIES = new Set(['rd', 'rn', 'cd', 'cr', 'vc', 'cv', 'ch', 'rt', 'za', 'zi
  * après la dernière référence. Deux formes d'entrée : après un mot-clé (« parcelles », « section »…) n'importe où dans
  * la phrase, ou une phrase qui COMMENCE par les références. `minimum` : nombre d'éléments exigé (sinon liste vide).
  * Rien n'est deviné : un élément illisible arrête la liste ; sans commune lisible, la liste est vide.
+ * M01-COMMUNE-1 : exportée (sans changement) pour commune-gardee.ts.
  */
-function lireListeSections(t: string, minimum: number): RefCadastrale[] {
+export function lireListeSections(t: string, minimum: number): RefCadastrale[] {
   const departs: { i: number; nu: boolean }[] = [];
   const reCle = /\b(?:sections?|parcelles?|cadastrees?|references? cadastrales?)\s*:?\s+(?=[0-9]?[a-z]{1,2}\s*(?:n\s*°|n\s*os?\b|numeros?\b|num\b|#|,)?\s*\d)/g;
   let k: RegExpExecArray | null;

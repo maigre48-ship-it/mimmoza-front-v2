@@ -82,6 +82,8 @@ import {
 } from '../../_shared/mission-carte/unite-lectures.ts';
 // MULTI-PARCELLES-UI-2 (même interrupteur) : récapitulatif lisible et choix explicite porté par le configurateur.
 import { choixUnite, markdownRecapACorriger, markdownRecapLisible, type ChoixUnite } from '../../_shared/mission-carte/unite-recap-lisible.ts';
+// M01-COMMUNE-1 (interrupteur COPILOT_M01_COMMUNE_GARDEE, éteint par défaut) : lecture du terrain élargie et garde de commune.
+import { MESSAGE_TRACE_ILLISIBLE, communeDeLAdresse, lireTerrainCadastral, m01CommuneGardeeActif, verifierCommune } from '../../_shared/mission-carte/commune-gardee.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
 export interface SortieOutilChat { status: string; source?: string; message?: string; data?: Record<string, unknown> }
@@ -167,9 +169,11 @@ interface ParcelleResolue { idu: string; lat: number | null; lng: number | null;
  * Résout chaque référence au cadastre (API Carto, contours compris) et calcule l'unité. Une référence non résolue, un
  * doublon de parcelle ou plus de MAX_PARCELLES_UNITE parcelles : échec motivé (rien n'est choisi à la place de l'utilisateur).
  */
-export async function resoudreUniteFonciere(texteTerrain: string, chercher: Chercher):
+export async function resoudreUniteFonciere(texteTerrain: string, chercher: Chercher, o: { readonly communeGardee?: boolean } = {}):
   Promise<{ ok: true; unite: UniteFonciere; parcelles: ParcelleResolue[] } | { ok: false; message: string } | null> {
-  const refs = lireReferencesCadastrales(texteTerrain);
+  // M01-COMMUNE-1 (o.communeGardee, interrupteur éteint : absent → lecture d'avant) : commune écrite en tête, pluriel…
+  const lu = o.communeGardee ? lireTerrainCadastral(texteTerrain) : null;
+  const refs = lu ? lu.refs : lireReferencesCadastrales(texteTerrain);
   if (refs.length < 2) return null;
   if (refs.length > MAX_PARCELLES_UNITE) return { ok: false, message: `${refs.length} parcelles désignées : une mission porte sur ${MAX_PARCELLES_UNITE} parcelles au plus — découpez la demande` };
   const sorties = await Promise.all(refs.map((r) => resoudreReferenceCadastrale(r, chercher, { avecGeometrie: true })));
@@ -188,6 +192,11 @@ export async function resoudreUniteFonciere(texteTerrain: string, chercher: Cher
     });
   }
   if (parcelles.length < 2) return null;
+  // M01-COMMUNE-1 : toutes les parcelles dans UNE commune, celle que le texte nomme ; sinon échec motivé (rien de livré).
+  if (lu) {
+    const v = await verifierCommune(lu.commune, parcelles, chercher);
+    if (!v.ok) return { ok: false, message: v.message };
+  }
   return { ok: true, unite: calculerUniteFonciere(parcelles), parcelles };
 }
 
@@ -288,18 +297,23 @@ async function m01Unite(r: { unite: UniteFonciere; parcelles: ParcelleResolue[] 
   };
 }
 
-function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: string) => Promise<BatiParcelle | null>, chercher?: Chercher, multi = false): Executeur {
+function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: string) => Promise<BatiParcelle | null>, chercher?: Chercher, multi = false, gardee = false): Executeur {
   return async () => {
     if (!adresse) throw new PanneModule('aucune adresse de terrain dans la mission');
+    // M01-COMMUNE-1 (interrupteur éteint : `gardee` faux, `lu` null, tout est lu comme avant) : lecture élargie du terrain
+    // (« Ascain, parcelles AI0001 et AI0002 »), commune nommée, trace cadastrale illisible. Sans `chercher` : comme avant.
+    const lu = gardee && chercher ? lireTerrainCadastral(adresse) : null;
     // MULTI-PARCELLES-1 (interrupteur éteint : `multi` faux, rien n'est lu) : plusieurs références → unité foncière.
     if (multi && chercher) {
-      const r = await resoudreUniteFonciere(adresse, chercher);
+      const r = await resoudreUniteFonciere(adresse, chercher, lu ? { communeGardee: true } : {});
       if (r && !r.ok) throw new PanneModule(r.message);
       if (r) return await m01Unite(r, adresse, lireBati);
     }
+    // M01-COMMUNE-1 : une référence cadastrale que personne ne sait lire n'est JAMAIS envoyée au géocodeur (incident du 15/12).
+    if (lu?.traceIllisible) throw new PanneModule(MESSAGE_TRACE_ILLISIBLE);
     // PARCOURS-MISSION-1 (PC-A) : référence cadastrale (IDU 14 caractères, « section AI n° 2 à Ascain ») → API Carto
     // cadastre, sans passer par le géocodeur (qui rendait 0 résultat). Sans `chercher` (tests d'avant) : comme avant.
-    const ref = chercher ? lireReferenceCadastrale(adresse) : null;
+    const ref = lu ? (lu.refs[0] ?? null) : chercher ? lireReferenceCadastrale(adresse) : null;
     const s: SortieOutilChat = ref ? await resoudreReferenceCadastrale(ref, chercher!) : await appeler('get_parcelle_depuis_adresse', { adresse });
     if (s.status !== 'ok') throw new PanneModule(echec(s, ref ? 'référence cadastrale non résolue' : 'adresse non résolue'));
     const d = obj(s.data), a = obj(d.adresse), p = obj(d.parcelle), u = obj(d.a_utiliser_ensuite);
@@ -311,6 +325,12 @@ function m01(appeler: AppelerOutil, adresse: string | null, lireBati?: (idu: str
       idu, lat: nb(u.lat), lng: nb(u.lng), code_insee: inseeDeLaParcelle(tx(u.code_insee, 5) ?? tx(p.code_insee, 5), idu), contenance_m2: nb(p.contenance_m2),
       commune: tx(a.commune, 120), adresse: tx(a.libelle, 200) ?? adresse,
     };
+    // M01-COMMUNE-1 : la parcelle trouvée est-elle dans la commune nommée ? Vérifié AVANT toute lecture ou tout affichage :
+    // sinon PanneModule (M01 remboursé, dépendants retirés et remboursés — règles d'execution.ts).
+    if (lu) {
+      const v = await verifierCommune(ref ? lu.commune : communeDeLAdresse(adresse), [{ idu, code_insee: f.code_insee, commune: f.commune }], chercher!);
+      if (!v.ok) throw new PanneModule(v.message);
+    }
     const score = nb(a.score_confiance);
     // Phase 2 : bâti existant de la parcelle (lecture seule ; absent ou en erreur : « non vérifié », jamais bloquant).
     const bati = lireBati ? await lireBati(idu) : undefined;
@@ -948,6 +968,8 @@ export interface OptionsExecuteursReels {
   readonly lire?: (k: string) => string | undefined;
   /** CHIFFRAGE-1 : défaut = interrupteur COPILOT_MISSION_M13_CHIFFRAGE (éteint). */
   readonly m13Chiffrage?: boolean;
+  /** M01-COMMUNE-1 : défaut = interrupteur COPILOT_M01_COMMUNE_GARDEE (éteint). */
+  readonly communeGardee?: boolean;
   /** MIXITE-LLS-1 : défaut = interrupteur COPILOT_URBA_MIXITE (éteint). */
   readonly urbaMixite?: boolean;
 }
@@ -1084,7 +1106,7 @@ export function executeursLivrablesMoteur(lire?: (k: string) => string | undefin
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif()), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire)) };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire)) };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).
@@ -1126,8 +1148,9 @@ export function repliEclnActif(lire: (k: string) => string | undefined = (k) => 
  * identifiant complet écrit une seule fois, un seul tableau étroit) ; absent : texte de MULTI-PARCELLES-1 / -2 à
  * l'identique. `choix` (toujours rendu quand le cas se présente) : choix explicite à porter par le configurateur.
  */
-export async function recapParcellesAvantDevis(terrain: string, chercher: Chercher, appeler?: AppelerOutil, o: { readonly lisible?: boolean } = {}): Promise<{ bloc: Bloc; note: string; donnees?: Record<string, unknown>; choix?: ChoixUnite } | null> {
-  const r = await resoudreUniteFonciere(terrain, chercher).catch((e) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
+export async function recapParcellesAvantDevis(terrain: string, chercher: Chercher, appeler?: AppelerOutil, o: { readonly lisible?: boolean; readonly communeGardee?: boolean } = {}): Promise<{ bloc: Bloc; note: string; donnees?: Record<string, unknown>; choix?: ChoixUnite } | null> {
+  // M01-COMMUNE-1 (o.communeGardee absent : appel d'avant) : même lecture et même garde de commune que M01.
+  const r = await resoudreUniteFonciere(terrain, chercher, o.communeGardee ? { communeGardee: true } : {}).catch((e) => ({ ok: false as const, message: e instanceof Error ? e.message : String(e) }));
   if (!r) return null;
   if (!r.ok) {
     return {
@@ -1206,8 +1229,12 @@ export function dependancesReelles<C extends object, A>(p: {
    * seront retirés (décision D-MPU2-1).
    */
   readonly recapLisible?: boolean;
+  /** M01-COMMUNE-1 : défaut : interrupteur COPILOT_M01_COMMUNE_GARDEE (éteint : tout est passé comme avant). */
+  readonly communeGardee?: boolean;
 }): DependancesMissionCarte {
   const multiParcelles = p.multiParcelles ?? multiParcellesActif();
+  const communeGardee = p.communeGardee ?? m01CommuneGardeeActif();
+  const gardeOpt = communeGardee ? { communeGardee: true } : {};
   const chercherCadastre = p.chercherCadastre ?? chercherReseau;
   const repliEcln = p.repliEcln ?? repliEclnActif();
   const brut = p.ctx as unknown as Record<string, unknown>;
@@ -1223,11 +1250,11 @@ export function dependancesReelles<C extends object, A>(p: {
         userId: userId ?? '', cleMission: v.missionId, adresse: v.adresse ?? null, projetId, conversationId,
         objectif: `Mission à la carte${v.adresse ? ` — ${v.adresse}` : ''} (${v.selection.join(', ')})`,
       }),
-      executeurs: (v) => executeursReels({ appeler, adresse: v.adresse ?? null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre, multiParcelles }),
+      executeurs: (v) => executeursReels({ appeler, adresse: v.adresse ?? null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre, multiParcelles, ...gardeOpt }),
       impossibles: modulesImpossiblesServeur(p.services),
       // MULTI-PARCELLES-1 : récapitulatif des parcelles AVANT le devis (absent interrupteur éteint : configurateur d'avant).
       // MULTI-PARCELLES-2 : le récapitulatif lit aussi la zone de chaque parcelle (outil synthese_urbanisme, lecture légère).
-      ...(multiParcelles ? { recapParcelles: (terrain: string) => recapParcellesAvantDevis(terrain, chercherCadastre, appeler, p.recapLisible ? { lisible: true } : {}) } : {}),
+      ...(multiParcelles ? { recapParcelles: (terrain: string) => recapParcellesAvantDevis(terrain, chercherCadastre, appeler, { ...(p.recapLisible ? { lisible: true } : {}), ...gardeOpt }) } : {}),
       // Phase 2 : préalables (prix du neuf) et reprise d'une mission en attente de la réponse de l'utilisateur.
       // PARCOURS-MISSION-1 : + hauteur saisie (M06) et repli ECLN (M13, interrupteur).
       prealables: () => prealablesReels(appeler, { repliEcln }),
@@ -1235,7 +1262,7 @@ export function dependancesReelles<C extends object, A>(p: {
         if (!userId) return null;
         const r = await PortFacturationSupabase.rattacher(p.admin(), { userId, ...(filtre ?? {}) });
         if (!r) return null;
-        return { port: r.port, reprise: r.reprise, executeurs: executeursReels({ appeler, adresse: typeof r.reprise.adresse === 'string' ? r.reprise.adresse : null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre, multiParcelles }) };
+        return { port: r.port, reprise: r.reprise, executeurs: executeursReels({ appeler, adresse: typeof r.reprise.adresse === 'string' ? r.reprise.adresse : null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre, multiParcelles, ...gardeOpt }) };
       },
     },
   };

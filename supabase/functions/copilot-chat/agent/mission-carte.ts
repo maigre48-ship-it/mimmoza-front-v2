@@ -40,6 +40,8 @@ import { blocsDuRapport } from '../../_shared/mission-carte/recapitulatif.ts';
 import { projetMissionDuRapport } from './mission-carte-documents.ts';
 // MULTI-PARCELLES-1 (interrupteur COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut) : plusieurs parcelles dans le terrain.
 import { MAX_PARCELLES_UNITE, MENTION_UF, lireReferencesCadastrales, multiParcellesActif } from '../../_shared/mission-carte/unite-fonciere.ts';
+// M01-COMMUNE-1 (interrupteur COPILOT_M01_COMMUNE_GARDEE, éteint par défaut) : terrain STRUCTURÉ (idu / parcel_ids).
+import { idusStructures, m01CommuneGardeeActif, terrainDepuisIdus } from '../../_shared/mission-carte/commune-gardee.ts';
 // PARCOURS-INTEGRATION-1 : mission en tâche de fond (COPILOT_MISSION_ASYNC, éteint par défaut ; `reel.fond` absent sinon).
 import { sortieMissionDeFond, type IssueFond } from '../../_shared/mission-file/fond.ts';
 // BANQUE-DECLENCHEMENT-1 : document demandé dans le message reçu (M17 / M18) → coché au configurateur avec ses prérequis.
@@ -96,15 +98,38 @@ export const OUTIL_MISSION_CARTE_DEF = {
 export function outilsMissionCarte(lire: (k: string) => string | undefined): typeof OUTIL_MISSION_CARTE_DEF[] {
   if (!missionCarteActive(lire)) return [];
   // MULTI-PARCELLES-1 (COPILOT_MISSION_MULTI_PARCELLES, éteint par défaut : définition d'avant, golden inchangé).
-  if (!multiParcellesActif(lire)) return [OUTIL_MISSION_CARTE_DEF];
+  // M01-COMMUNE-1 (COPILOT_M01_COMMUNE_GARDEE, éteint par défaut : définition d'avant, golden inchangé) : idu / parcel_ids.
+  const multi = multiParcellesActif(lire), garde = m01CommuneGardeeActif(lire);
+  if (!multi && !garde) return [OUTIL_MISSION_CARTE_DEF];
   return [{
     ...OUTIL_MISSION_CARTE_DEF,
     input_schema: {
       ...OUTIL_MISSION_CARTE_DEF.input_schema,
-      properties: { ...OUTIL_MISSION_CARTE_DEF.input_schema.properties, adresse: { type: 'string', description: DESCRIPTION_ADRESSE_MULTI } },
+      properties: {
+        ...OUTIL_MISSION_CARTE_DEF.input_schema.properties,
+        ...(multi ? { adresse: { type: 'string', description: DESCRIPTION_ADRESSE_MULTI } } : {}),
+        ...(garde ? PROPRIETES_TERRAIN_STRUCTURE : {}),
+      },
     },
   }];
 }
+
+/**
+ * M01-COMMUNE-1 (lot 1) — terrain STRUCTURÉ, comme proposer_mission : l'identifiant cadastral connu est passé tel quel,
+ * la parcelle est lue au cadastre par son identifiant (API Carto), jamais retrouvée par le géocodage d'un texte.
+ */
+export const PROPRIETES_TERRAIN_STRUCTURE = {
+  idu: {
+    type: 'string',
+    description: 'Identifiant cadastral à 14 caractères de la parcelle (ex. 64065000AI0002) dès qu’il est connu (donné par ' +
+      'l’utilisateur ou rendu par un outil). Prioritaire sur `adresse` : la parcelle est lue au cadastre par cet identifiant, sans géocodage.',
+  },
+  parcel_ids: {
+    type: 'array', items: { type: 'string' },
+    description: 'Terrain de PLUSIEURS parcelles (unité foncière, 8 au plus) : identifiants cadastraux à 14 caractères de ' +
+      'TOUTES les parcelles, la première = parcelle principale. Mets aussi la commune dans `adresse` (ex. « Ascain ») : elle est vérifiée.',
+  },
+} as const;
 
 /** MULTI-PARCELLES-1 : description du champ `adresse` quand plusieurs parcelles sont admises. */
 export const DESCRIPTION_ADRESSE_MULTI =
@@ -230,6 +255,8 @@ export interface DependancesMissionCarte {
    */
   recapParcelles?(terrain: string): Promise<{ bloc: Bloc; note: string; donnees?: Record<string, unknown>; choix?: ChoixUniteMission } | null>;
   multiParcelles?: boolean;
+  /** M01-COMMUNE-1 : défaut : interrupteur COPILOT_M01_COMMUNE_GARDEE (éteint : `idu` / `parcel_ids` ignorés, comme avant). */
+  communeGardee?: boolean;
 }
 
 /**
@@ -287,7 +314,21 @@ export async function executerOutilMissionCarte(
   const projetId = typeof ctx.projet_id === 'string' ? ctx.projet_id : null;
   const nouvelId = deps.nouvelId ?? (() => `mc-${crypto.randomUUID()}`);
   const operation = input.operation;
-  const adresseBrute = typeof input.adresse === 'string' && input.adresse.trim() ? input.adresse.trim().slice(0, 200) : null;
+  let adresseBrute = typeof input.adresse === 'string' && input.adresse.trim() ? input.adresse.trim().slice(0, 200) : null;
+  // M01-COMMUNE-1 (lot 1, interrupteur éteint : rien n'est lu, calcul d'avant) : `idu` / `parcel_ids` fournis → le terrain
+  // de la mission devient « IDU, IDU à <commune nommée> » : M01 lit ces identifiants au cadastre, sans géocodage du texte.
+  if ((operation === 'proposer' || operation === 'devis') && (deps.communeGardee ?? m01CommuneGardeeActif())) {
+    const st = idusStructures(input, MAX_PARCELLES_UNITE);
+    if (st.invalides.length || st.trop) {
+      return {
+        status: 'error', source: deps.reel ? 'mission-carte' : SOURCE,
+        message: (st.invalides.length ? `Identifiant(s) cadastral(aux) illisible(s) : ${st.invalides.join(', ')} (14 caractères attendus, ex. 64065000AI0002). ` : '') +
+          (st.trop ? `${st.idus.length} parcelles : une mission porte sur ${MAX_PARCELLES_UNITE} parcelles au plus. ` : '') +
+          'Rien n’est affiché ni débité : corrige les identifiants (ou demande-les à l’utilisateur), n’en invente aucun.',
+      };
+    }
+    if (st.idus.length) adresseBrute = terrainDepuisIdus(st.idus, adresseBrute);
+  }
   if (deps.reel) return await executerReel(input, ctx, deps.reel, { maintenant, horloge: deps.maintenant ?? Date.now, projetId, nouvelId, adresseBrute });
 
   if (operation === 'proposer' || operation === 'devis') {
