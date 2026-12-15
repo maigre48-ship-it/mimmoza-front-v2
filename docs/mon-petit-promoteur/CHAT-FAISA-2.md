@@ -218,8 +218,50 @@ Le devis d'une mission (`proposer_mission`) rend des **jetons** ; la conversion 
 ### Correction
 `sortiesDeCalcul` ajoute, pour chaque outil de devis abouti (`proposer_mission`, mission à la carte, film), sa sortie et ses jetons convertis en euros HT par la grille (`eurosDesJetons`) aux sources de la garde. Test CF2-12.
 
+## 12 à 14. Mission de faisabilité (agent/mission.ts) — module `agent/chat-faisa-2-mission.ts`
+
+### 12. Gabarit annoncé dans la synthèse de mission (« théoriquement compatible … R+2 » sous 7 m à l'égout)
+**Cause** : la garde du rapport (rapport.ts, lot Q1) ne vérifie qu'une CITATION (article + page) pour la hauteur ; une phrase « compatible R+2 » passe si une règle de hauteur est citée, sans comparer le R+n à la valeur lue. En faisabilité, aucune règle de hauteur n'est même connue du moteur (`preuvesDesRegles` ne sert qu'à la conception).
+**Correction** : la mission note la hauteur LUE par chaque `synthese_urbanisme` (`etat.hauteur_lue`, `hauteurLueDeSortie`) ; à la normalisation du rapport, toute phrase sans réserve qui annonce un R+n au-delà des niveaux pleins (`phraseGabarit`) est reformulée « À vérifier : … Gabarit : la hauteur lue (7 m, égout ou acrotère, Article UC 10, p. 28) permet R+1 en niveaux pleins de 3 m ; un R+2 suppose des combles au-dessus de l'égout ou des hauteurs d'étage réduites, à confirmer. » (synthèse, points forts → « à vérifier », justifications du classement) ; un programme R+2 au-delà du gabarit est dit dans les limites.
+
+### 13. Prix du neuf de la mission (« 4 300 €/m² SHAB », leviers « 4 500–4 700 €/m² selon DVF »)
+**Cause** : les hypothèses du bilan de mission (`hypotheses_communes.prix_vente_libre_eur_m2_shab`) sont posées par le modèle depuis DVF (ancien / tous biens) ; FAISA-ASSIETTE ne fait que qualifier la source ; la règle « prix du neuf strict » ne vit que dans `comparer_trois_programmes` (chat).
+**Correction** (`prixNeufMission`, avant l'assemblage) : prix venu de DVF et non du neuf → repère ECLN du département (données locales `_shared/marche/ecln.ts`, appartements neufs réservés ; Pyrénées-Atlantiques 2026-T3 : 4 804 €/m² TTC hors parking → 4 003 €/m² HT à TVA 20 %), **bilans recalculés** (moteur `calculerChargeFonciere`, l'assiette FAISA-ASSIETTE se recalcule ensuite sur ce prix), source et limite explicites ; sans repère ECLN : prix gardé, « prix de vente du neuf à demander ». Les phrases qui donnent un prix DVF comme prix de vente sont reformulées (`phrasePrixDvf`).
+
+### 14. Avertissement collé au milieu d'une phrase
+**Cause** : `reformulerAVerifier` (rapport.ts) écrit « À vérifier : <phrase> — règle de destination (articles des occupations interdites / soumises à conditions) non citée (source, article et page requis). », appelé pour la synthèse, les points forts et le classement, en mission ET en conception.
+**Correction** (interrupteur allumé ; éteint : texte d'avant) : « À vérifier : <phrase>. Règle de destination (occupations interdites ou soumises à conditions) : non citée, à vérifier (source, article et page). » — une phrase par règle manquante. (Le numéro d'article n'est pas inventé : le règlement de zone n'est pas lu à cet endroit.)
+
+### Mineur : « Parcelle principale (2 283 m²) » dans le classement de l'assiette
+Remplacé par « Assiette (2 349 m², AI0001 + AI0002) » dans la ligne de l'assiette (interrupteur allumé).
+
+```ts
+// AVANT — agent/mission.ts, normaliserRapport
+  const brouillon = chargerBrouillon(etat.brouillon);
+  …
+  const r = assemblerRapportV2(brouillon, brut, {
+  …
+  if (m && faisaAssietteActif()) appliquerFaisaAssiette(r, m, brouillon);
+```
+```ts
+// APRÈS
+  let brouillon = chargerBrouillon(etat.brouillon);
+  …
+  const faisa2 = chatFaisa2Actif() && (m?.type === 'faisabilite' || m?.type === 'prospection_fonciere');
+  const idu0 = Object.keys(brouillon.terrains)[0] ?? Object.keys(brouillon.bilans)[0] ?? null;
+  const pn = faisa2 ? prixNeufMission(brouillon, idu0 ? idu0.slice(0, 5) : null) : null;
+  if (pn) brouillon = pn.brouillon;
+  const r = assemblerRapportV2(brouillon, brut, {
+  …
+  if (m && faisaAssietteActif()) appliquerFaisaAssiette(r, m, brouillon);
+  if (pn) { (r.limites as string[]).push(...pn.limites); garderRapportMission(r, { hauteur: hl, ecln: pn.ecln, gabaritProgramme: … }); }
+```
+Tests : `agent/chat-faisa-2-mission.test.ts` (6 tests, CF2-M0 à M5, synthèse réelle d'Ascain).
+
 ## Reste à faire (non traité)
 - **Stationnement des variantes** (2 pl/logement appliquées aux LLS) : la lecture du règlement (`_shared/urbanisme/regles.ts`) n'extrait que `stationnement_par_logement` ; les places par logement social et visiteurs ne sont prises que si le modèle les passe ET qu'on les retrouve avec l'article. Corriger = étendre l'extraction d'UC 12 (lot URBA) — non fait ici.
+- Point 13 : le repère ECLN est DÉPARTEMENTAL (pas une étude des ventes neuves autour du terrain) ; la conversion HT à 20 % suppose une TVA pleine (pas de TVA réduite en zone ANRU / QPV). Décision d'Albé : garder ECLN par défaut ou poser la question à l'utilisateur.
+- Point 12 en conception : la conception utilisait déjà la hauteur lue (« R+1 retenu ») ; seul l'avertissement (point 14) y change.
 - Narration interne : la détection est volontairement étroite (première personne + outil/plomberie) ; une narration sans ces marqueurs reste affichée.
 
 ## Tests ajoutés (avec le code)

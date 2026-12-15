@@ -151,6 +151,8 @@ export interface EtatMission {
   conception?: unknown;
   /** Lot Q1 : zones PLU lues par les outils, par idu (rapport.ts : LectureZonage[]) — libellés et écarts de zone. */
   zonages_lus?: unknown;
+  /** CHAT-FAISA-2 (COPILOT_CHAT_FAISA_2) : hauteur lue par une synthèse d'urbanisme de la mission (chat-faisa-2-mission.ts). */
+  hauteur_lue?: unknown;
   /** Lot Q3 : dernière erreur d'étape (signature normalisée, occurrences consécutives) — clôture à la 3e identique. */
   derniere_erreur?: { signature: string; n: number; le?: string } | null;
   /** VIS-21 : mission mise en pause (attente_utilisateur) par une panne du fournisseur d'IA ; « Reprendre » la relance. */

@@ -61,6 +61,8 @@ import { assemblerAssiette, idusDeLaDemande, RE_IDU_ASSIETTE, type IssueAssiette
 import { mettreEnForme } from '../../_shared/texte/miseEnForme.ts';
 // FAISA-ASSIETTE-1 (interrupteur COPILOT_FAISA_ASSIETTE, éteint par défaut) : assiette, prix d'acquisition, devis.
 import { appliquerFaisaAssiette, faisaAssietteActif } from './faisa-assiette.ts';
+import { chatFaisa2Actif } from './chat-faisa-2.ts';
+import { garderRapportMission, hauteurLueDeSortie, prixNeufMission, type HauteurLue } from './chat-faisa-2-mission.ts';
 // SUITE-1 : zonage PLU d'une assiette multi-parcelles (zone par parcelle, règle la plus contraignante).
 import { appliquerZonageAuxRegles, enregistrerLectureZone, lireZonageStocke, lireZonesAssiette, noterTentative, zoneALire, type ZonageAssiette } from './zonage-assiette.ts';
 import { normaliserCodeZone, plagesLisibles } from '../../_shared/documents/lectureCiblee.ts';
@@ -588,13 +590,18 @@ export function normaliserRapport(
   m?: MissionRow,
 ): Record<string, unknown> {
   const kc = m?.type === 'conception' ? chargerConception(etat.conception, m) : null;
-  const brouillon = chargerBrouillon(etat.brouillon);
+  let brouillon = chargerBrouillon(etat.brouillon);
   // Lot Q3 : hypothèses du bilan reprises de la prospection d'origine (missions déjà en cours dont
   // le brouillon n'a pas été amorcé) — jamais inventées, toujours marquées de leur source.
   if (kc && hypothesesToutesInconnues(brouillon.hypotheses_communes)) {
     const h = hypothesesDeLaProspection(kc.donnees_prospection);
     if (h) brouillon.hypotheses_communes = fusionnerHypotheses(brouillon.hypotheses_communes, h);
   }
+  // CHAT-FAISA-2 (éteint : rien ne change) : prix du neuf (ECLN) au lieu d'un prix DVF de l'ancien, bilans recalculés.
+  const faisa2 = chatFaisa2Actif() && (m?.type === 'faisabilite' || m?.type === 'prospection_fonciere');
+  const idu0 = Object.keys(brouillon.terrains)[0] ?? Object.keys(brouillon.bilans)[0] ?? null;
+  const pn = faisa2 ? prixNeufMission(brouillon, idu0 ? idu0.slice(0, 5) : null) : null;
+  if (pn) brouillon = pn.brouillon;
   const r = assemblerRapportV2(brouillon, brut, {
     actions_proposees: etat.actions_ids, memoire_ajoutee: etat.memoire_ajoutee,
     jetons_consommes: jetonsConsommes, limites_ajoutees: limitesAjoutees,
@@ -605,6 +612,13 @@ export function normaliserRapport(
   // FAISA-ASSIETTE-1 (interrupteur COPILOT_FAISA_ASSIETTE, éteint par défaut) : assiette choisie = UN terrain consolidé,
   // prix d'acquisition donné par l'utilisateur reporté (écart à la charge foncière), source du prix de vente qualifiée.
   if (m && faisaAssietteActif()) appliquerFaisaAssiette(r, m, brouillon);
+  // CHAT-FAISA-2 : gabarit annoncé au-delà de la hauteur lue, prix DVF présentés comme prix du neuf, libellé de l'assiette.
+  if (pn) {
+    if (!Array.isArray(r.limites)) r.limites = [];
+    (r.limites as string[]).push(...pn.limites);
+    const hl = etat.hauteur_lue && typeof etat.hauteur_lue === 'object' ? etat.hauteur_lue as HauteurLue : null;
+    garderRapportMission(r, { hauteur: hl, ecln: pn.ecln, gabaritProgramme: brouillon.hypotheses_communes.programme.gabarit });
+  }
   if (m?.type === 'prospection_fonciere' || m?.type === 'faisabilite') {
     // Fin de prospection : proposer la suite « Concevoir le projet » (terrains non écartés, classés).
     const suite = suiteProposee(r.terrains as Array<Record<string, unknown>>, r.classement as Array<{ idu: string; rang: number; justification: string }>);
@@ -1220,6 +1234,8 @@ async function executerOutilChat(c: CtxEtape, tu: { id: string; name: string; in
     });
   }
   noterZonage(c, tu.name, tu.input ?? null, res);   // lot Q1 (C) : zones lues, pour le rapport
+  // CHAT-FAISA-2 (éteint : rien n'est noté) : hauteur lue, pour contrôler le gabarit annoncé par le rapport.
+  if (chatFaisa2Actif()) { const hl = hauteurLueDeSortie(tu.name, res); if (hl) c.etat.hauteur_lue = hl; }
   noterCentroides(c, tu.name, res);                  // lot Q3 : adresses des fiches (BAN)
   await c.depot.journal(c.m.id, 'outil', tu.name, tu.input,
     `${tu.name} : ${resumeResultat(res)} (${Math.round((Date.now() - debut) / 100) / 10} s)`, 0);

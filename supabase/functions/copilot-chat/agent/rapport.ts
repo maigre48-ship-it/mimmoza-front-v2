@@ -542,8 +542,22 @@ function sujetsSansPreuve(phrase: string, preuves: readonly PreuveReglementaire[
 }
 
 const sansPointFinal = (p: string) => p.trim().replace(/[.!…\s]+$/u, '');
-/** Reformulation « à vérifier » d'une affirmation non prouvée, avec la règle manquante nommée. */
-export function reformulerAVerifier(phrase: string, manquants: SujetPreuve[]): string {
+/** CHAT-FAISA-2 (point 14) : libellés courts, en clair, d'une règle manquante (phrase séparée). */
+const LIBELLE_SUJET_LISIBLE: Record<SujetPreuve, string> = {
+  hauteur: 'Règle de hauteur (article de hauteur du règlement)',
+  destination: 'Règle de destination (occupations interdites ou soumises à conditions)',
+};
+const lireEnvRapport = (k: string): string | undefined => {
+  try { return typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined; } catch { return undefined; }
+};
+/**
+ * Reformulation « à vérifier » d'une affirmation non prouvée, avec la règle manquante nommée.
+ * CHAT-FAISA-2 (COPILOT_CHAT_FAISA_2=actif ; éteint : texte d'avant à l'octet) : l'avertissement est une PHRASE SÉPARÉE,
+ * en clair (« … art. UC 2. Règle de destination (…) : non citée, à vérifier (source, article et page). »), au lieu d'être
+ * collé au milieu de la phrase.
+ */
+export function reformulerAVerifier(phrase: string, manquants: SujetPreuve[], lisible: boolean = lireEnvRapport('COPILOT_CHAT_FAISA_2') === 'actif'): string {
+  if (lisible) return `À vérifier : ${sansPointFinal(phrase)}. ${manquants.map((m) => `${LIBELLE_SUJET_LISIBLE[m]} : non citée, à vérifier (source, article et page).`).join(' ')}`;
   return `À vérifier : ${sansPointFinal(phrase)} — ${manquants.map((m) => LIBELLE_SUJET[m]).join(' et ')} non citée (source, article et page requis).`;
 }
 
