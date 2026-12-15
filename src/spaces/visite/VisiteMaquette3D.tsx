@@ -1066,7 +1066,7 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
         <aside className={`m3d-panneau m3d-pieces ${listeOuverte ? "" : "ferme"}`} aria-label="Pièces">
           <button type="button" className="m3d-panneau-tete m3d-repli" onClick={() => setListeOuverte((o) => !o)} aria-expanded={listeOuverte}>
             <h2>Pièces</h2>
-            <span className="m3d-total">{formatSurface(total)} {libelleSurfaceTotale(maquette)}{communs > 0 ? ` · ${formatSurface(communs)} communs` : ""}</span>
+            <span className="m3d-total" title={communs > 0 ? `Hors ${formatSurface(communs)} de parties communes (halls, paliers)` : undefined}>{formatSurface(total)} {libelleSurfaceTotale(maquette)}</span>
           </button>
           {listeOuverte && pieces.length > SEUIL_FILTRE_LISTE && (
             <label className="m3d-recherche m3d-filtre-pieces">
@@ -1082,7 +1082,7 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
                 if (!lignes.length && rechercheListe) return null;
                 return (
                   <li key={n.niveau}>
-                    {niveaux.length > 1 && <p className="m3d-niveau-titre">{n.libelle} · {formatSurface(surfaceHabitable(maquette, n.niveau))}</p>}
+                    {niveaux.length > 1 && <p className="m3d-niveau-titre">{n.libelle} · {formatSurface(surfaceHabitable(maquette, n.niveau))}{communs > 0 ? ` (+ ${formatSurface(surfacePartiesCommunes(maquette, n.niveau))} communs)` : ""}</p>}
                     <ul>
                       {lignes.map(([p, i]) => (
                         <li key={p.id}>
