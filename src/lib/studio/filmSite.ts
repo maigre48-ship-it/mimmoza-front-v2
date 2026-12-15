@@ -16,7 +16,7 @@
 // =============================================================================
 
 export const FILM_4K_SITE_ACTIF = false;
-export const MISSION_FILM_SITE_ACTIF = false;
+export const MISSION_FILM_SITE_ACTIF = true;
 /**
  * IMAGES-FILM-1 (12/12/2026) — définition RÉELLE du fichier livré et qualité du rendu (aperçu signalé, jamais présenté
  * comme le film final) sur la carte de suivi du chat et dans le rapport de mission (filmLivraison.ts). ÉTEINT : rien de
