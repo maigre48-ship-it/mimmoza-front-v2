@@ -277,5 +277,15 @@ Tests : `agent/chat-faisa-2-mission.test.ts` (6 tests, CF2-M0 à M5, synthèse r
 6. La garde « texte affiché » reproduit les règles du front à la date du 15/12 : toute évolution de `CopilotMessage.tsx` / `rapportAnalyse.ts` (coupe « Ce qu'il faut retenir ») devra être reportée dans `texteAfficheParLeChat`. Option : afficher plutôt les lignes jetées par l'annexe (correction front).
 7. `comparer_trois_programmes` garde sa propre provenance des entrées (FAISA-VARIANTES) ; les lectures `gabarit_options` n'y sont pas ajoutées.
 
-## Vérifications
-Voir la section « Résultats » de la réponse de l'agent et ci-dessous.
+## Vérifications (comparées à MEP 35 : npm test 2 411 / 2 395 verts / 0 rouge ; fonctions 2 930 verts / 17 rouges connus)
+| Contrôle | Résultat |
+|---|---|
+| `npx tsc -b` | 0 erreur |
+| `npx vite build` | réussi (1 min 39 s) |
+| `npm test` | 2 411 tests, 2 395 verts, 0 rouge, 16 ignorés — identique (front non modifié) |
+| `npx tsc -p supabase/functions/copilot-chat/__outils__/tsc/tsconfig.index.json --noEmit` | 0 erreur |
+| tests des fonctions (node + deno-node) | 3 001 tests, **2 965 verts**, **17 rouges = les 17 connus** (16 Deno-only + mep-28-interactions daté), 10 todo, 9 ignorés ; +35 verts = les 35 nouveaux tests |
+| taille `node scripts/preparer-deploiement.mjs copilot-chat` | sources 331 fichiers / 7 343 220 octets → copie **305 fichiers, 3 712 928 octets** (< 4 000 000) ; MEP 35 : 303 fichiers, 3 677 824 octets |
+| fonctions touchées (fermeture) | **copilot-chat** seule (verify_jwt = false, config.toml inchangé) |
+
+Aucun test, golden, fixture ou assertion existant modifié : pas de commit « À VALIDER PAR ALBÉ ».
