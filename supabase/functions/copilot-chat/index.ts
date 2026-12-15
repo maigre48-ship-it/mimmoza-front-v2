@@ -342,6 +342,12 @@ import {
   CLE_TYPES_MISSION_TOUR, CONSIGNE_FACE_UNIQUE, aiguillerFaceUnique, carteImposee, consigneIntentionCarte, faceUniqueActive,
   filetMissionPermis, outilsAgentChat, outilsDuTourFaceUnique, refusTypeMission, typesAdmisDuTour,
 } from './agent/face-unique.ts';
+// FACE-UNIQUE-1 — libellés 3D (interrupteur COPILOT_MAQUETTE_3D, éteint par défaut, à allumer avec CONVERGENCE_3D_SITE_ACTIF
+// du site) : la maquette 3D remplace le Studio comme espace 3D nommé ; carte `maquette_3d` dans la sortie de studio_preparer_3d.
+import {
+  CONSIGNE_MAQUETTE_3D, REMPLACEMENTS_CONCEPTION_FAITE, REMPLACEMENTS_CONSIGNE_CONSTRUIRE, avecMaquette3D, maquette3dActive,
+  outilsStudioChatMaquette, remplacer,
+} from './agent/maquette-3d.ts';
 import { clesServiceRole, estCleServiceRole } from './agent/interne.ts';
 import type { MoteurDeps } from './agent/types.ts';
 // Gros documents (V1.8) : pièces jointes par stockage, lecture ciblée, règlement GPU.
@@ -5130,7 +5136,8 @@ const TOOLS: ToolDef[] = [
   // FACE-UNIQUE-1 : éteint, la liste d'avant telle quelle ; allumé, proposer_mission exposé pour la prospection seule.
   ...outilsAgentChat(OUTILS_AGENT_CHAT, (k) => Deno.env.get(k)),
   // Lot E1 : outils Studio (vertical promoteur, proposés quand le tour parle de 3D / rendu).
-  ...OUTILS_STUDIO_CHAT,
+  // FACE-UNIQUE-1 (COPILOT_MAQUETTE_3D éteint : la liste d'avant telle quelle) : « Ouvrir la maquette 3D ».
+  ...outilsStudioChatMaquette(OUTILS_STUDIO_CHAT, (k) => Deno.env.get(k)),
   // LOT X3 : parcours « extension de maison » (proposé seulement quand le tour en parle ou le poursuit).
   OUTIL_EXTENSION_MAISON_DEF,
   // LOT G10b : parcours « maison neuve » (proposé seulement quand le tour en parle ou le poursuit).
@@ -5407,9 +5414,15 @@ async function executeToolLieu(
       const refus = name === 'proposer_mission' ? refusTypeMission(input, (ctx as unknown as Record<string, unknown>)[CLE_TYPES_MISSION_TOUR]) : null;
       if (refus) return refus as ToolResult;
       // userId : TOUJOURS celui du JWT vérifié (auth), jamais ctx.user.id.
-      return ((await executerOutilAgentChat(name, input, ctx as unknown as Record<string, unknown>,
+      const sortieAgent = ((await executerOutilAgentChat(name, input, ctx as unknown as Record<string, unknown>,
         auth?.userId ?? null, depsMoteur(), depotSupabase(getAdmin())))
         ?? { status: 'error', source: 'copilot', message: `Tool inconnu : ${name}` }) as ToolResult;
+      // FACE-UNIQUE-1 (COPILOT_MAQUETTE_3D) : conception déjà faite → le bouton « Ouvrir mon projet en 3D » ouvre la maquette.
+      if (name === 'proposer_mission' && maquette3dActive((k) => Deno.env.get(k)) && typeof sortieAgent.message === 'string'
+        && (sortieAgent.data as Record<string, unknown> | undefined)?.deja_faite === true) {
+        return { ...sortieAgent, message: remplacer(sortieAgent.message, REMPLACEMENTS_CONCEPTION_FAITE) };
+      }
+      return sortieAgent;
     }
     case 'studio_preparer_3d':
     case 'studio_lancer_rendu':
@@ -5422,8 +5435,10 @@ async function executeToolLieu(
       const entree = name === 'studio_lancer_rendu' && entree0.confirmer !== true && entree0.plans_seuls !== true && demandePlaquette(texteRecu)
         ? { ...entree0, pack: 'plaquette' } : entree0;
       // Lot E1 : identité = JWT vérifié ; écritures avec le client UTILISATEUR (RLS).
-      return ((await executerOutilStudio(name, entree, envStudio(ctx, auth)))
+      const sortieStudio = ((await executerOutilStudio(name, entree, envStudio(ctx, auth)))
         ?? { status: 'error', source: 'copilot', message: `Tool inconnu : ${name}` }) as ToolResult;
+      // FACE-UNIQUE-1 (COPILOT_MAQUETTE_3D éteint : sortie d'avant) : « Ouvrir la maquette 3D » + carte `maquette_3d`.
+      return name === 'studio_preparer_3d' && maquette3dActive((k) => Deno.env.get(k)) ? avecMaquette3D(sortieStudio) : sortieStudio;
     }
     case OUTIL_EXTENSION_MAISON:
       // LOT X3 : identité = JWT vérifié ; réponses lues dans le message REÇU (jamais dans les paramètres du modèle).
@@ -12417,7 +12432,8 @@ async function runOrchestrator(params: {
   const maxIter = agentAuTour ? configBim17.maxTours : MAX_TOOL_ITERATIONS[mode];
   ETAT_AGENT_BIM17.set(ctx, { texteAssistantPrecedent, commandesEmises: 0, maxCommandes: configBim17.maxCommandes });
   if (agentAuTour) system = `${system}\n\n${consigneAgent(configBim17)}`;
-  if (construireAuTour) system = `${system}\n\n${consigneConstruire(variantesDemandees)}`;
+  // FACE-UNIQUE-1 (COPILOT_MAQUETTE_3D éteint : consigne d'avant) : plus de renvoi au bouton du Studio.
+  if (construireAuTour) system = `${system}\n\n${maquette3dActive((k) => Deno.env.get(k)) ? remplacer(consigneConstruire(variantesDemandees), REMPLACEMENTS_CONSIGNE_CONSTRUIRE) : consigneConstruire(variantesDemandees)}`;
   // FAISABILITE-VARIANTES-1 : ajoutée APRÈS la consigne ORCH-3, qu'elle prime pour les programmes chiffrés.
   if (programmesAuTour) system = `${system}\n\n${consigneTroisProgrammes()}`;
   // FAISA-SUITE-1 (F-4 ; éteint : aucune lecture, `varianteDuFil` null) : variante retenue dans la conversation, relue dans
@@ -12514,8 +12530,11 @@ async function runOrchestrator(params: {
   const chatFaisa2 = chatFaisa2Actif((k) => Deno.env.get(k));
   const systemTour2 = chatFaisa2 ? `${systemTour1}\n\n${CONSIGNE_CHAT_FAISA_2}` : systemTour1;
   // FACE-UNIQUE-1 (éteint : rien d'ajouté) : consigne unique dès qu'une des deux missions est offerte au tour.
-  const systemTour = aiguillageTour && toolsDuTour.some((tool) => tool.name === 'proposer_mission' || tool.name === OUTIL_MISSION_CARTE)
+  const systemTour3 = aiguillageTour && toolsDuTour.some((tool) => tool.name === 'proposer_mission' || tool.name === OUTIL_MISSION_CARTE)
     ? `${systemTour2}\n\n${CONSIGNE_FACE_UNIQUE}` : systemTour2;
+  // FACE-UNIQUE-1 (COPILOT_MAQUETTE_3D éteint : rien d'ajouté) : outils 3D au tour → la maquette est le seul espace 3D nommé.
+  const systemTour = maquette3dActive((k) => Deno.env.get(k)) && toolsDuTour.some((tool) => NOMS_OUTILS_STUDIO.has(tool.name))
+    ? `${systemTour3}\n\n${CONSIGNE_MAQUETTE_3D}` : systemTour3;
   // CHAT-FAISA-2 : noms techniques des outils, remplacés par un libellé dans le texte diffusé et enregistré.
   const nomsOutils: ReadonlySet<string> = chatFaisa2 ? new Set([...TOOLS, ...availableTools].map((t) => t.name)) : new Set();
   let missionProposee = false;
