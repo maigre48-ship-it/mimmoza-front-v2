@@ -132,7 +132,7 @@ export function propositionDepuisLivres(livres: ReadonlyMap<CodeModule, Resultat
     return { ok: false, raison: 'aucune hauteur ni aucun nombre de niveaux lus ou saisis : la maquette ne peut pas être proposée sans supposer un gabarit' };
   }
   if (logements === null) return { ok: false, raison: 'nombre de logements du programme (M06) absent' };
-  sources.push(`${logements} logement(s) du programme de M06${vr ? ` (variante ${vr.code} retenue)` : m06.plafond_theorique === true || m06.logements_au_plus !== undefined ? ' (plafond théorique : réduit sur le dessin si la parcelle ne le permet pas)' : ''}`);
+  sources.push(`${logements} logement(s) du programme de M06${vr ? (vr.origine === 'souhaite' ? ` (programme souhaité au configurateur, retenu par M06 dans l’enveloppe — plafond calculé : ${vr.plafond.logements ?? '?'} logements)` : ` (variante ${vr.code} retenue)`) : m06.plafond_theorique === true || m06.logements_au_plus !== undefined ? ' (plafond théorique : réduit sur le dessin si la parcelle ne le permet pas)' : ''}`);
   const commune = tx(m01.commune, 120);
   return {
     ok: true,

@@ -33,7 +33,7 @@ import { logementsUniqueActif, nombreLogementsUnique, traceLogements } from '../
 import { composantsDeSortie } from './reponse-blocs.ts';
 import { PortFacturationSupabase, lireSoldeJetons, type ClientMissionCarte } from '../../_shared/mission-carte/port-supabase.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
-import { MODULES_DOCUMENTS, executeursDocuments, mentionSociauxNonComptes, programmeRetenuDeM06 } from './mission-carte-documents.ts';
+import { MODULES_DOCUMENTS, executeursDocuments, libelleRetenu, mentionSociauxNonComptes, programmeRetenuDeM06 } from './mission-carte-documents.ts';
 // MISSION-EXECUTANTS-1 (interrupteurs COPILOT_MISSION_M08 / _M09 / _M12, éteints par défaut) : livrables du service moteur.
 import { MODULES_LIVRABLES_MOTEUR, livrableMoteurActif, raisonLivrableImpossible } from '../../_shared/mission-file/livrablesMoteur.ts';
 import { executeurM08 } from './mission-m08.ts';
@@ -86,6 +86,11 @@ import { choixUnite, markdownRecapACorriger, markdownRecapLisible, type ChoixUni
 // M01-COMMUNE-1 (interrupteur COPILOT_M01_COMMUNE_GARDEE, éteint par défaut) : lecture du terrain élargie et garde de commune.
 // CARTE-FONCIER-1 (interrupteur COPILOT_CARTE_PRIX_FONCIER, éteint par défaut) : prix d'acquisition saisi → foncier du bilan M13.
 import { avecPrixFoncierPrealable, cartePrixFoncierActif, prixFoncierDuPrealable } from './carte-prix-foncier.ts';
+// CARTE-PROGRAMME-1 (interrupteur COPILOT_CARTE_PROGRAMME, éteint par défaut) : nombre de logements souhaité et marge cible.
+import {
+  SOURCE_MARGE_CIBLE_SAISIE, avecMargeCiblePrealable, avecProgrammeSouhaiteM06, avecProgrammeSouhaitePrealable, avertissementSouhaitNonRetenu,
+  carteProgrammeActif, margeCibleDuPrealable,
+} from './carte-programme.ts';
 // LIVRABLES-UX-1 (COPILOT_MISSION_COHERENCE_1, éteint : exécutants et préalables d'avant) : barème, mixité en tête, bâti, marge.
 import {
   LIGNE_BATI_ABSENT_COHERENTE, SUFFIXE_TITRE_MIXITE, avecCoutBaremeM13, avertissementMixiteEnTete, coherence1Active, coutBaremeDuPrealable,
@@ -875,6 +880,10 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
     // LIVRABLES-UX-1 (COPILOT_MISSION_COHERENCE_1 ; éteint : null) : coût des travaux au BARÈME Mimmoza (get_couts_construction,
     // même outil que le chat), sauf chiffrage par corps d'état livré (CHIFFRAGE-1, qui fait foi).
     const cb = coherence && !(chiffrage && coutDepuisChiffrage(c.livres)) ? coutBaremeDuPrealable(c.prealable) : null;
+    // CARTE-PROGRAMME-1 (COPILOT_CARTE_PROGRAMME ; éteint, ou rien de saisi : null, entrées d'avant) : marge cible saisie au
+    // configurateur ; programme souhaité (origine « souhaite ») compté comme une donnée de l'utilisateur.
+    const mcs = margeCibleDuPrealable(c.prealable);
+    const provVr = vr?.origine === 'souhaite' ? 'utilisateur' as const : 'outil' as const;
     const entreesProgramme: EntreesProgramme = {
       titre: `Bilan à rebours — ${terrainNomme(c, f, false)}`, sdpM2: sdp, prixVenteEurM2: prix, foncierEur: null,
       ...(cb ? { coutTravauxEurM2Sdp: cb.valeur } : {}),
@@ -882,8 +891,9 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
       ...(vr ? { shabM2: vr.shab_m2, nombreLogements: vr.logements } : {}),
       taxeAmenagement: { ileDeFrance: estIleDeFrance(f.code_insee) === true },
       // PARCOURS-MISSION-1 : le repère ECLN est une donnée publique tierce (« outil »), ni une étude autour du terrain ni une saisie.
-      provenances: { prixVenteEurM2: retenu?.provenance === 'ecln' ? 'outil' : retenu?.provenance ?? 'etude', ...(vr ? { shabM2: 'outil' as const, nombreLogements: 'outil' as const } : {}), ...(cb ? { coutTravauxEurM2Sdp: 'outil' as const } : {}) },
-      sources: { prixVenteEurM2: retenu ? retenu.source : `médiane DVF des ventes d’appartements neufs (${tx(marche.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(marche.transactionsNeuf) ?? '?'} ventes)`, ...(vr ? { shabM2: vr.source_logements, nombreLogements: vr.source_logements } : {}), ...(cb ? { coutTravauxEurM2Sdp: cb.source } : {}) },
+      provenances: { prixVenteEurM2: retenu?.provenance === 'ecln' ? 'outil' : retenu?.provenance ?? 'etude', ...(vr ? { shabM2: provVr, nombreLogements: provVr } : {}), ...(cb ? { coutTravauxEurM2Sdp: 'outil' as const } : {}), ...(mcs !== null ? { margeCiblePct: 'utilisateur' as const } : {}) },
+      sources: { prixVenteEurM2: retenu ? retenu.source : `médiane DVF des ventes d’appartements neufs (${tx(marche.refPrixNeuf, 120) ?? 'étude de marché'}, ${nb(marche.transactionsNeuf) ?? '?'} ventes)`, ...(vr ? { shabM2: vr.source_logements, nombreLogements: vr.source_logements } : {}), ...(cb ? { coutTravauxEurM2Sdp: cb.source } : {}), ...(mcs !== null ? { margeCiblePct: SOURCE_MARGE_CIBLE_SAISIE } : {}) },
+      ...(mcs !== null ? { margeCiblePct: mcs } : {}),
     };
     // CHIFFRAGE-1 : un chiffrage par corps d'état DÉJÀ livré dans la mission (M12a, sinon M12b) remplace le ratio €/m².
     // Interrupteur éteint, ou aucun chiffrage utilisable : `cout` est null et le bilan est celui d'avant.
@@ -952,16 +962,18 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
     const taux = arr2((bb.resultat_eur / bb.ca_ht_eur) * 100);
     // VARIANTE-MISSION-2 : « plafond » contre « retenu », dit dans les avertissements, le texte et les données.
     const plafondDit = vr ? `${vr.plafond.logements !== null ? `${vr.plafond.logements} logements, ` : ''}${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'SDP non calculée'} de SDP` : '';
-    const avertissementsVariante = vr ? [
-      `Programme du bilan : variante ${vr.code} RETENUE par vous (${r.programme.logements} logements, ${m2(r.programme.sdp_m2)} de SDP, ${m2(r.programme.shab_m2)} de SHAB vendue) — pas le plafond calculé par M06 (${plafondDit}).`,
+    const souhaitRefuse = avertissementSouhaitNonRetenu(g);
+    const avertissementsVariante = souhaitRefuse ? [souhaitRefuse] : vr ? [
+      `Programme du bilan : ${vr.origine === 'souhaite' ? 'programme SOUHAITÉ par vous au configurateur' : `variante ${vr.code} RETENUE par vous`} (${r.programme.logements} logements, ${m2(r.programme.sdp_m2)} de SDP, ${m2(r.programme.shab_m2)} de SHAB vendue) — pas le plafond calculé par M06 (${plafondDit}).`,
       ...(vr.logements_sociaux > 0 && entreesMx === entreesBilan ? [mentionSociauxNonComptes(vr)] : []),
     ] : [];
     // CHIFFRAGE-1 : source du coût et écart avec le ratio (null interrupteur éteint ou sans chiffrage).
     const ajout = cout ? ajoutsM13(cout, ecartAvecRatio(entreesProgramme, cout, x)) : null;
     const bloc: BlocSyntheseFinanciere = {
       type: 'synthese_financiere',
-      titre: `${comparaison ? `Bilan promoteur au prix d’acquisition saisi, comparé à la charge foncière admissible${vr ? ` — programme retenu : variante ${vr.code}` : ''}`
-        : vr ? `Bilan promoteur à rebours (charge foncière admissible) — programme retenu : variante ${vr.code}` : 'Bilan promoteur à rebours (charge foncière admissible)'}${mixiteEnTete ? SUFFIXE_TITRE_MIXITE : ''}`.slice(0, 200),
+      // CARTE-PROGRAMME-1 : programme souhaité dit « — 12 logements souhaités » (titre ≤ 120 caractères) ; variante : d'avant.
+      titre: `${comparaison ? `Bilan promoteur au prix d’acquisition saisi, comparé à la charge foncière admissible${vr ? (vr.origine === 'souhaite' ? ` — ${vr.logements} logements souhaités` : ` — programme retenu : variante ${vr.code}`) : ''}`
+        : vr ? `Bilan promoteur à rebours (charge foncière admissible) — ${vr.origine === 'souhaite' ? `${vr.logements} logements souhaités` : `programme retenu : variante ${vr.code}`}` : 'Bilan promoteur à rebours (charge foncière admissible)'}${mixiteEnTete ? SUFFIXE_TITRE_MIXITE : ''}`.slice(0, 200),
       base: 'HT',
       ca: ch(bb.ca_ht_eur, 'ca_ht_eur'), prixRevient: ch(bb.cout_total_eur, 'cout_total_eur'), marge: ch(bb.resultat_eur, 'resultat_eur'),
       tauxMarge: ch(taux, 'marge_sur_ca_pct', 'PCT'),
@@ -976,6 +988,7 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
         comparaison ? comparaison.avertissement
         : inatteignable
           ? `Même avec un terrain gratuit, la marge cible de ${inv.margeCiblePctCa} % du CA n’est pas atteinte : l’opération ne tient pas avec ces hypothèses.`
+          : mcs !== null ? `Charge foncière admissible : ${enEuros(x)} HT pour une marge cible de ${String(inv.margeCiblePctCa).replace('.', ',')} % du CA HT (${SOURCE_MARGE_CIBLE_SAISIE}).`
           : `Charge foncière admissible : ${enEuros(x)} HT pour une marge cible de ${inv.margeCiblePctCa} % du CA HT${inv.margeCibleSource === 'defaut' ? ' (hypothèse par défaut [H] ; donnez votre marge cible dans le chat pour la changer)' : ''}.`,
         retenu?.base === 'HT'
           ? `Prix de vente : ${String(Math.round(prix))} €/m² SHAB HT, saisi par l’utilisateur.`
@@ -1009,8 +1022,8 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
     const md = [
       ...(comparaison ? [comparaison.markdown] : []),
       ...(vr ? [
-        `### Programme du bilan : retenu (variante ${vr.code}), pas le plafond`,
-        `| | Plafond calculé | Programme retenu (variante ${vr.code}) — base de ce bilan |\n|---|---|---|`,
+        `### Programme du bilan : retenu (${libelleRetenu(vr)}), pas le plafond`,
+        `| | Plafond calculé | Programme retenu (${libelleRetenu(vr)}) — base de ce bilan |\n|---|---|---|`,
         `| Surface de plancher (SDP) | ${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'non calculée'} | ${m2(r.programme.sdp_m2)} |`,
         `| Surface habitable vendue (SHAB) | ${vr.plafond.shab_m2 !== null ? m2(vr.plafond.shab_m2) : 'non calculée'} | ${m2(r.programme.shab_m2)} |`,
         `| Logements | ${vr.plafond.logements ?? 'non calculé'} | ${r.programme.logements} |`,
@@ -1041,6 +1054,8 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
         // CARTE-FONCIER-1 : prix saisi → le bilan transmis (dossier banque, Excel) porte ce foncier et sa source.
         ...(() => { const bp = pa && bPa ? bilanProgrammeAuPrixSaisi(entreesMx, pa.valeur_eur, x, inv.margeCiblePctCa, bPa) : inatteignable ? null : bilanProgrammeAuFoncierAdmissible(entreesMx, x, inv.margeCiblePctCa, b); return bp ? { bilan_programme: bp } : {}; })(),
         ...(comparaison ? { prix_acquisition_foncier: comparaison.donnees } : {}),
+        // CARTE-PROGRAMME-1 : marge cible saisie au configurateur (éteint ou rien de saisi : clé absente).
+        ...(mcs !== null ? { marge_cible_saisie: { pct_ca: mcs, source: SOURCE_MARGE_CIBLE_SAISIE } } : {}),
         ...(avertissementMixite ? { mixite_sociale: avertissementMixite } : {}),
         ...(ajout ? ajout.donnees : {}),
       },
@@ -1085,6 +1100,8 @@ export interface OptionsExecuteursReels {
   readonly communeGardee?: boolean;
   /** MIXITE-LLS-1 : défaut = interrupteur COPILOT_URBA_MIXITE (éteint). */
   readonly urbaMixite?: boolean;
+  /** CARTE-PROGRAMME-1 : défaut = interrupteur COPILOT_CARTE_PROGRAMME (éteint : exécutant de M06 d'avant). */
+  readonly carteProgramme?: boolean;
 }
 
 /** MIXITE-LLS-1 — SEULE la valeur exacte « actif » allume la mixité lue dans M03 / M13. */
@@ -1219,7 +1236,7 @@ export function executeursLivrablesMoteur(lire?: (k: string) => string | undefin
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire)) };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: (o.carteProgramme ?? carteProgrammeActif(o.lire)) ? avecProgrammeSouhaiteM06(m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif())) : m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire)) };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).
@@ -1235,7 +1252,7 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
  * PARCOURS-MISSION-1 : M06 demande la hauteur / les niveaux quand le PLU ne les donne pas (PC-C) ; M13 se replie sur la
  * moyenne départementale ECLN si `repliEcln` (PC-B, D-1) avant de demander le prix.
  */
-export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean; readonly urbaMixite?: boolean; readonly prixFoncier?: boolean; readonly coherence?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
+export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean; readonly urbaMixite?: boolean; readonly prixFoncier?: boolean; readonly coherence?: boolean; readonly carteProgramme?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
   // PARCOURS-INTEGRATION-2 : M06 utilise la hauteur / les niveaux LUS (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut).
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
   // MISSION-M06-1 : question quand aucune règle chiffrée n'est lue (interrupteur COPILOT_MISSION_M06_QUESTION, éteint par défaut).
@@ -1246,7 +1263,11 @@ export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?:
   // CARTE-FONCIER-1 (COPILOT_CARTE_PRIX_FONCIER, éteint : préalable d'avant, même fonction) : prix d'acquisition saisi rendu à M13.
   const m13f = (o.prixFoncier ?? cartePrixFoncierActif()) ? avecPrixFoncierPrealable(m13m) : m13m;
   // LIVRABLES-UX-1 (COPILOT_MISSION_COHERENCE_1, éteint : préalable d'avant, même fonction) : coût des travaux au barème.
-  return { M06: question ? prealableM06({ ...(chiffres ? { chiffres: true } : {}), question: true }) : chiffres ? prealableM06({ chiffres: true }) : prealableM06(), M13: (o.coherence ?? coherence1Active()) ? avecCoutBaremeM13(m13f, appeler) : m13f };
+  const m06p = question ? prealableM06({ ...(chiffres ? { chiffres: true } : {}), question: true }) : chiffres ? prealableM06({ chiffres: true }) : prealableM06();
+  const m13c = (o.coherence ?? coherence1Active()) ? avecCoutBaremeM13(m13f, appeler) : m13f;
+  // CARTE-PROGRAMME-1 (COPILOT_CARTE_PROGRAMME, éteint : préalables d'avant, mêmes fonctions) : programme souhaité (M06), marge cible (M13).
+  if (!(o.carteProgramme ?? carteProgrammeActif())) return { M06: m06p, M13: m13c };
+  return { M06: avecProgrammeSouhaitePrealable(m06p), M13: avecMargeCiblePrealable(m13c) };
 }
 
 /**

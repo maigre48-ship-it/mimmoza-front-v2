@@ -104,7 +104,15 @@ export interface ProgrammeRetenuM06 {
   readonly code: string; readonly nom: string | null; readonly sdp_m2: number; readonly shab_m2: number; readonly logements: number;
   readonly logements_sociaux: number; readonly source: string | null; readonly source_logements: string;
   readonly plafond: { readonly sdp_m2: number | null; readonly shab_m2: number | null; readonly logements: number | null };
+  /**
+   * CARTE-PROGRAMME-1 (COPILOT_CARTE_PROGRAMME ; absent sinon) : le programme retenu est le nombre de logements SOUHAITÉ
+   * au configurateur (code « PS »), pas une variante. Absent : variante retenue (VARIANTE-MISSION-2), textes d'avant.
+   */
+  readonly origine?: 'souhaite';
 }
+
+/** CARTE-PROGRAMME-1 : nom du programme retenu dans les textes (« variante A » comme avant ; « programme souhaité »). */
+export const libelleRetenu = (vr: Pick<ProgrammeRetenuM06, 'code' | 'origine'>): string => (vr.origine === 'souhaite' ? 'programme souhaité' : `variante ${vr.code}`);
 
 /**
  * Lu dans les données de M06 : non nul SEULEMENT si M06 porte la marque posée par `avecVarianteMission`
@@ -121,6 +129,7 @@ export function programmeRetenuDeM06(donneesM06: unknown): ProgrammeRetenuM06 | 
     code, nom: tx(pv.nom, 120), sdp_m2: sdp, shab_m2: shab, logements: log, logements_sociaux: soc !== null && Number.isInteger(soc) && soc > 0 ? soc : 0,
     source: tx(pv.source, 300), source_logements: tx(obj(g.logements_trace).source, 300) ?? `variante ${code} retenue par l’utilisateur`,
     plafond: { sdp_m2: nb(pl.sdp_m2), shab_m2: nb(pl.shab_m2), logements: nb(pl.logements) },
+    ...(pv.origine === 'souhaite' ? { origine: 'souhaite' as const } : {}),
   };
 }
 
@@ -158,7 +167,7 @@ function m17(): Executeur {
     // Le bilan repris doit être celui du MÊME programme : un bilan de M13 calculé sur un autre programme n'est pas assemblé.
     const p13 = obj(b13.programme_retenu);
     if (vr && !(p13.variante === vr.code && nb(p13.shab_m2) === vr.shab_m2 && nb(p13.logements) === vr.logements)) {
-      throw new PanneModule(`le bilan de M13 n’a pas été calculé sur le programme retenu (variante ${vr.code}) : aucun dossier avec deux programmes différents`);
+      throw new PanneModule(`le bilan de M13 n’a pas été calculé sur le programme retenu (${libelleRetenu(vr)}) : aucun dossier avec deux programmes différents`);
     }
     const lignes: string[][] = [
       ['Parcelle', `\`${p.idu}\`${p.surfaceM2 !== null ? `, ${m2(p.surfaceM2)}` : ''}${p.commune ? `, ${p.commune}` : ''}`, `${nomModule('M01')} — cadastre`],
@@ -171,13 +180,13 @@ function m17(): Executeur {
           ? `${tx(b13.prix_vente_libelle, 120) ?? 'moyenne départementale ECLN'} : ${grouper(nb(b13.prix_vente_eur_m2) ?? 0)} €/m² TTC hors parking (repère départemental, pas une vente autour du terrain)`
           : `${grouper(nb(b13.prix_vente_eur_m2) ?? 0)} €/m² HT, saisi par l’utilisateur`, b13.prix_vente_provenance === 'ecln' ? `${nomModule('M13')} — SDES, enquête ECLN` : `${nomModule('M13')} — saisie de l’utilisateur`]]
         : []),
-      ...(vr ? [['Programme retenu', `variante ${vr.code}${vr.nom ? ` (« ${vr.nom} »)` : ''} retenue par vous : ${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, ${programme.logements} logements — plafond calculé par M06 : ${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'SDP non calculée'} de SDP${vr.plafond.logements !== null ? `, ${vr.plafond.logements} logements` : ''} (non retenu)`, `${nomModule('M06')} — ${vr.source_logements.replace(/\|/g, '/').slice(0, 160)}`]] : []),
+      ...(vr ? [['Programme retenu', `${vr.origine === 'souhaite' ? 'programme souhaité au configurateur' : `variante ${vr.code}${vr.nom ? ` (« ${vr.nom} »)` : ''} retenue par vous`} : ${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, ${programme.logements} logements — plafond calculé par M06 : ${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'SDP non calculée'} de SDP${vr.plafond.logements !== null ? `, ${vr.plafond.logements} logements` : ''} (non retenu)`, `${nomModule('M06')} — ${vr.source_logements.replace(/\|/g, '/').slice(0, 160)}`]] : []),
       ...(vr ? [] : [['Programme', `${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, environ ${programme.logements} logements (hypothèses par défaut [H])${obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? ` — hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x))` : ''}${obj(c.livres.get('M06')?.donnees).regles_declarees === true ? ` — hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et emprise déclarées par l’utilisateur, non vérifiées (aucune règle chiffrée lue)` : ''}${programmeEmpriseDeclaree(obj(c.livres.get('M06')?.donnees))}`, `${nomModule('M06')} — calcul Mimmoza`]]),
       // CARTE-FONCIER-1 (COPILOT_CARTE_PRIX_FONCIER ; sans prix saisi, `pa13` vide : ligne d'avant) : foncier au prix saisi.
       ...(paV !== null ? [
         ['Foncier', `${enEuros(paV)} HT — prix d’acquisition saisi par l’utilisateur${charge !== null ? ` ; charge foncière admissible ${enEuros(charge)} HT, écart ${enEuros(Math.round(charge - paV))}` : ''}`, `${nomModule('M13')} — saisie de l’utilisateur`],
-        ['Bilan au prix saisi', `${vr ? `sur le programme retenu (variante ${vr.code}) : ` : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT (foncier ${enEuros(paV)} HT compris), marge ${enEuros(bilan.marge.valeur)} HT`, `${nomModule('M13')} — calcul Mimmoza`],
-      ] : [['Bilan à rebours', `${vr ? `sur le programme retenu (variante ${vr.code}) : ` : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, `${nomModule('M13')} — calcul Mimmoza`]]),
+        ['Bilan au prix saisi', `${vr ? `sur le programme retenu (${libelleRetenu(vr)}) : ` : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT (foncier ${enEuros(paV)} HT compris), marge ${enEuros(bilan.marge.valeur)} HT`, `${nomModule('M13')} — calcul Mimmoza`],
+      ] : [['Bilan à rebours', `${vr ? `sur le programme retenu (${libelleRetenu(vr)}) : ` : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, `${nomModule('M13')} — calcul Mimmoza`]]),
     ];
     const md = [
       '### Dossier de financement — prêt',

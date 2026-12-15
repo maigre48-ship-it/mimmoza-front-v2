@@ -344,6 +344,15 @@ export interface ValidationMission {
    */
   readonly prixAcquisitionEur?: number;
   /**
+   * CARTE-PROGRAMME-1 (interrupteur serveur COPILOT_CARTE_PROGRAMME, éteint par défaut ; champs montrés seulement si le bloc
+   * porte `programmeSouhaite`) : nombre de logements SOUHAITÉ (M06 coché), surface moyenne d'un logement en m² SHAB (citée
+   * dans la conversation ; défaut du moteur 62 m² sinon) et marge cible en % du CA HT (M13 coché), facultatifs. M06 retient
+   * le programme s'il tient dans l'enveloppe, M13 prend la marge cible. Ils ne changent JAMAIS le devis.
+   */
+  readonly logementsSouhaites?: number;
+  readonly surfaceMoyenneM2?: number;
+  readonly margeCiblePct?: number;
+  /**
    * FILM-L5-1 : empreinte (« sf1-… ») du scénario du film CHOISI au configurateur, quand M15 est coché. Le serveur relit le
    * scénario complet par cette empreinte parmi ceux qu'il a proposés ; il ne change JAMAIS le devis.
    */
@@ -376,6 +385,31 @@ export function prixFoncierNet(v: unknown): number | undefined {
       ? Number(v.replace(/HT/gi, '').replace(/[\s  .€]/g, '').replace(',', '.')) : NaN;
   return Number.isFinite(n) && n >= 1000 && n <= 1_000_000_000 ? Math.round(n) : undefined;
 }
+/** CARTE-PROGRAMME-1 : lit un nombre écrit à la française (« 12 », « 62,5 », « 10 % ») ; NaN sinon. */
+function nombreFr(v: unknown, suffixe: RegExp): number {
+  if (typeof v === 'number') return v;
+  if (typeof v !== 'string' || !/\d/.test(v)) return NaN;
+  const t = v.trim().replace(suffixe, '').replace(/[\s  ]/g, '').replace(',', '.');
+  return /^\d+(?:\.\d+)?$/.test(t) ? Number(t) : NaN;
+}
+/** CARTE-PROGRAMME-1 : nombre de logements souhaité, entier de 1 à 999 ; undefined sinon (jamais corrigé ni estimé). */
+export function logementsSouhaitesNet(v: unknown): number | undefined {
+  const n = nombreFr(v, /logements?$/i);
+  return Number.isInteger(n) && n >= 1 && n <= 999 ? n : undefined;
+}
+/** CARTE-PROGRAMME-1 : surface moyenne d'un logement, 20 à 200 m² SHAB (une décimale) ; undefined sinon. */
+export function surfaceMoyenneNet(v: unknown): number | undefined {
+  const n = nombreFr(v, /m(?:²|2)(?:\s*SHAB)?$/i);
+  return Number.isFinite(n) && n >= 20 && n <= 200 ? Math.round(n * 10) / 10 : undefined;
+}
+/** CARTE-PROGRAMME-1 : marge cible en % du CA HT, de 0,5 à 60 (deux décimales) ; undefined sinon. */
+export function margeCibleNet(v: unknown): number | undefined {
+  const n = nombreFr(v, /%$/);
+  return Number.isFinite(n) && n >= 0.5 && n <= 60 ? Math.round(n * 100) / 100 : undefined;
+}
+/** CARTE-PROGRAMME-1 : nombre décimal à la française (« 62,5 », « 10 »), format fixe. */
+export const decimalFr = (n: number): string => String(n).replace('.', ',');
+
 /** CARTE-FONCIER-1 : montant en euros écrit à la française, format fixe (« 100 000 »), indépendant de l'ICU du moteur. */
 export const eurosGroupes = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
@@ -403,6 +437,9 @@ export function actionValidation(v: ValidationMission, projetId?: string): Actio
       ...(adresseNette(v.adresse) ? { adresse: adresseNette(v.adresse)! } : {}),
       ...(prixSaisiNet(v.prixVenteHtM2) !== undefined ? { prix_vente_ht_m2: prixSaisiNet(v.prixVenteHtM2)! } : {}),
       ...(prixFoncierNet(v.prixAcquisitionEur) !== undefined ? { prix_acquisition_eur: prixFoncierNet(v.prixAcquisitionEur)! } : {}),
+      ...(logementsSouhaitesNet(v.logementsSouhaites) !== undefined ? { logements_souhaites: logementsSouhaitesNet(v.logementsSouhaites)! } : {}),
+      ...(logementsSouhaitesNet(v.logementsSouhaites) !== undefined && surfaceMoyenneNet(v.surfaceMoyenneM2) !== undefined ? { surface_moyenne_m2: surfaceMoyenneNet(v.surfaceMoyenneM2)! } : {}),
+      ...(margeCibleNet(v.margeCiblePct) !== undefined ? { marge_cible_pct: margeCibleNet(v.margeCiblePct)! } : {}),
       ...(empreinteScenarioNette(v.scenarioFilm) ? { scenario_film: v.scenarioFilm! } : {}),
       ...(cleVersionAtelierNette(v.versionAtelier) ? { version_atelier: v.versionAtelier! } : {}),
       ...(vuesImagesNettes(v.vuesImages) ? { vues_images: vuesImagesNettes(v.vuesImages)!.join(',') } : {}),
@@ -417,7 +454,10 @@ export function messageValidation(v: ValidationMission, projetId?: string): stri
   const prix = prixSaisiNet(v.prixVenteHtM2);
   // CARTE-FONCIER-1 : phrase ajoutée seulement quand un prix d'acquisition part avec la validation (sinon texte d'avant).
   const foncier = prixFoncierNet(v.prixAcquisitionEur);
-  return encoderAction(actionValidation(v, projetId), `Je valide la mission : ${v.selection.length} module(s), ${total}.${prix !== undefined ? ` Mon prix de vente : ${String(prix).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} € HT/m² habitable.` : ''}${foncier !== undefined ? ` Prix d’acquisition du foncier : ${eurosGroupes(foncier)} € HT.` : ''}`);
+  // CARTE-PROGRAMME-1 : phrases ajoutées seulement quand un programme souhaité / une marge cible part avec la validation.
+  const lg = logementsSouhaitesNet(v.logementsSouhaites), sm = surfaceMoyenneNet(v.surfaceMoyenneM2), mc = margeCibleNet(v.margeCiblePct);
+  const programme = `${lg !== undefined ? ` Nombre de logements souhaité : ${lg}${sm !== undefined ? ` (surface moyenne ${decimalFr(sm)} m² SHAB)` : ''}.` : ''}${mc !== undefined ? ` Marge cible : ${decimalFr(mc)} % du CA HT.` : ''}`;
+  return encoderAction(actionValidation(v, projetId), `Je valide la mission : ${v.selection.length} module(s), ${total}.${prix !== undefined ? ` Mon prix de vente : ${String(prix).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} € HT/m² habitable.` : ''}${foncier !== undefined ? ` Prix d’acquisition du foncier : ${eurosGroupes(foncier)} € HT.` : ''}${programme}`);
 }
 
 /**
@@ -438,6 +478,9 @@ export function lireValidation(texteMessage: string): ValidationMission | null {
   const adresse = adresseNette(c.adresse);
   const prix = prixSaisiNet(c.prix_vente_ht_m2);
   const foncier = prixFoncierNet(c.prix_acquisition_eur);
+  const logements = logementsSouhaitesNet(c.logements_souhaites);
+  const surfaceMoyenne = logements !== undefined ? surfaceMoyenneNet(c.surface_moyenne_m2) : undefined;
+  const marge = margeCibleNet(c.marge_cible_pct);
   const scenario = empreinteScenarioNette(c.scenario_film);
   const versionAtelier = cleVersionAtelierNette(c.version_atelier);
   const vues = vuesImagesNettes(c.vues_images);
@@ -446,6 +489,9 @@ export function lireValidation(texteMessage: string): ValidationMission | null {
     ...(adresse ? { adresse } : {}),
     ...(prix !== undefined ? { prixVenteHtM2: prix } : {}),
     ...(foncier !== undefined ? { prixAcquisitionEur: foncier } : {}),
+    ...(logements !== undefined ? { logementsSouhaites: logements } : {}),
+    ...(surfaceMoyenne !== undefined ? { surfaceMoyenneM2: surfaceMoyenne } : {}),
+    ...(marge !== undefined ? { margeCiblePct: marge } : {}),
     ...(scenario ? { scenarioFilm: scenario } : {}),
     ...(versionAtelier ? { versionAtelier } : {}),
     ...(vues ? { vuesImages: vues } : {}),

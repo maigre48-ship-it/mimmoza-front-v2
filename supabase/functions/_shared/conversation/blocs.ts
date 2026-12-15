@@ -485,6 +485,26 @@ export interface BlocConfigurateurMission extends BlocBase {
    * bilan M13 le prend comme foncier et le compare à la charge foncière admissible. Absent : configurateur d'avant.
    */
   readonly foncier?: PrixFoncierDevis;
+  /**
+   * CARTE-PROGRAMME-1 (interrupteur serveur COPILOT_CARTE_PROGRAMME, éteint par défaut ; absent sinon) : la confirmation
+   * porte les champs « Nombre de logements souhaité (facultatif) » (M06 coché) et « Marge cible (% du CA HT, facultatif) »
+   * (M13 coché), PRÉREMPLIS avec les valeurs citées dans la conversation, et la surface moyenne citée (sinon 62 m² SHAB,
+   * défaut du moteur). Ils partent avec la validation ; M06 retient le programme s'il tient dans l'enveloppe, M13 prend la
+   * marge cible. Absent : configurateur d'avant.
+   */
+  readonly programmeSouhaite?: ProgrammeSouhaiteDevis;
+}
+
+/** CARTE-PROGRAMME-1 — valeur préremplie au devis et son origine (mêmes origines que le prix du foncier). */
+export interface ValeurPreremplieDevis {
+  readonly valeur: number | null;
+  readonly origine: 'message' | 'outil' | 'validation' | null;
+}
+/** CARTE-PROGRAMME-1 — programme souhaité et marge cible proposés au devis (préremplis). */
+export interface ProgrammeSouhaiteDevis {
+  readonly logements: ValeurPreremplieDevis;
+  readonly surfaceMoyenneM2: ValeurPreremplieDevis;
+  readonly margeCiblePct: ValeurPreremplieDevis;
 }
 
 /** CARTE-FONCIER-1 — prix d'acquisition du foncier proposé au devis (prérempli) et son origine. */
@@ -1200,7 +1220,7 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
       return { type, ...b, actions: b.actions };
     }
     case 'configurateur_mission': {
-      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut', 'scenariosFilm', 'scenarioFilmDefaut', 'versionsAtelier', 'versionAtelierDefaut', 'vuesImages', 'vuesImagesDefaut', 'choixUnite', 'foncier']);
+      const b = base(o, chemin, ['missionId', 'titre', 'adresse', 'selection', 'impossibles', 'versionGrille', 'empreinteCatalogue', 'soldeJetons', 'fictif', 'statut', 'scenariosFilm', 'scenarioFilmDefaut', 'versionsAtelier', 'versionAtelierDefaut', 'vuesImages', 'vuesImagesDefaut', 'choixUnite', 'foncier', 'programmeSouhaite']);
       const code = (v: unknown, c: string): string => {
         const s = texte(v, c, 8);
         if (!RE_CODE_MODULE.test(s)) throw new Refus(c, 'code de module mal formé');
@@ -1302,6 +1322,22 @@ function validerBlocBrut(v: unknown, chemin: string): Bloc {
           const origine = m.origine === null || m.origine === undefined ? null : parmi(m.origine, `${c}.origine`, ['message', 'outil', 'validation'] as const);
           if ((valeurEur === null) !== (origine === null)) throw new Refus(c, 'origine et valeur vont ensemble');
           return { valeurEur, origine };
+        })() } : {}),
+        // CARTE-PROGRAMME-1 : nombre de logements souhaité, surface moyenne et marge cible (absent : bloc identique à avant).
+        ...(o.programmeSouhaite !== undefined ? { programmeSouhaite: (() => {
+          const c = `${chemin}.programmeSouhaite`; const m = objet(o.programmeSouhaite, c); cles(m, c, ['logements', 'surfaceMoyenneM2', 'margeCiblePct']);
+          const val = (x: unknown, cc: string, min: number, max: number, entier: boolean) => {
+            const n = objet(x, cc); cles(n, cc, ['valeur', 'origine']);
+            const valeur = nombreOuNull(n.valeur, `${cc}.valeur`, min, max, entier);
+            const origine = n.origine === null || n.origine === undefined ? null : parmi(n.origine, `${cc}.origine`, ['message', 'outil', 'validation'] as const);
+            if ((valeur === null) !== (origine === null)) throw new Refus(cc, 'origine et valeur vont ensemble');
+            return { valeur, origine };
+          };
+          return {
+            logements: val(m.logements, `${c}.logements`, 1, 999, true),
+            surfaceMoyenneM2: val(m.surfaceMoyenneM2, `${c}.surfaceMoyenneM2`, 20, 200, false),
+            margeCiblePct: val(m.margeCiblePct, `${c}.margeCiblePct`, 0.5, 60, false),
+          };
         })() } : {}),
       };
     }
