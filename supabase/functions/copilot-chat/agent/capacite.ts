@@ -154,6 +154,14 @@ export const HAUTEUR_ETAGE_USUELLE_MIN_M = 2.7;
 
 /** Options d'un calcul de capacité (interrupteurs lus par l'appelant). */
 export interface OptionsCapacite { chatFaisa2?: boolean }
+/** CHAT-FAISA-2 : interrupteur lu par l'exécuteur de l'outil (même nom que chat-faisa-2.ts, INTERRUPTEUR_CHAT_FAISA_2). */
+const lireEnv = (k: string): string | undefined => {
+  try { return typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined; } catch { return undefined; }
+};
+/** Options de l'outil lues dans l'environnement : COPILOT_CHAT_FAISA_2=actif seulement (éteint : calcul d'avant). */
+export function optionsCapaciteEnv(lire: (k: string) => string | undefined = lireEnv): OptionsCapacite {
+  return lire('COPILOT_CHAT_FAISA_2') === 'actif' ? { chatFaisa2: true } : {};
+}
 
 const POINT_DE_MESURE: Record<MesureHauteur, string> = {
   egout: 'hauteur mesurée à l’égout du toit : avec une toiture à pentes, les combles au-dessus de l’égout ne comptent pas dans cette hauteur',
@@ -371,7 +379,7 @@ export const OUTIL_CALCULER_CAPACITE_DEF: OutilDef = {
 };
 
 /** Exécute calculer_capacite (pur). */
-export function executerCalculerCapacite(input: Record<string, unknown>, opts: OptionsCapacite = {}): ResultatOutil {
+export function executerCalculerCapacite(input: Record<string, unknown>, opts: OptionsCapacite = optionsCapaciteEnv()): ResultatOutil {
   const S = nombre(input.surface_terrain_m2);
   if (S === null || S <= 0) {
     return { status: 'error', source: SOURCE_CAPACITE, message: 'Surface du terrain absente ou invalide : lis-la d’abord (contenance cadastrale) ; ne l’estime pas.' };

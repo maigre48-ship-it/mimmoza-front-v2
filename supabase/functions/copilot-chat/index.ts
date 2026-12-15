@@ -5510,8 +5510,8 @@ async function executeToolLieu(
     // BIM-17 : catalogue complet (lecture), commande générique validée, attente du compte rendu, état du projet (lecture seule).
     case OUTIL_STUDIO_CATALOGUE: return executerStudioCatalogue(input) as ToolResult;
     // ORCH-3 : capacité réglementaire (calcul pur du code, aucune lecture ni écriture).
-    // CHAT-FAISA-2 (éteint : appel d'avant) : lectures du gabarit au-delà des niveaux pleins (gabarit_options).
-    case OUTIL_CALCULER_CAPACITE: return (chatFaisa2Actif() ? executerCalculerCapacite(input, { chatFaisa2: true }) : executerCalculerCapacite(input)) as ToolResult;
+    // CHAT-FAISA-2 : interrupteur COPILOT_CHAT_FAISA_2 lu par executerCalculerCapacite (éteint : calcul d'avant).
+    case OUTIL_CALCULER_CAPACITE: return executerCalculerCapacite(input) as ToolResult;
     case OUTIL_STUDIO_COMMANDE: {
       const brut = ctx as unknown as Record<string, unknown>;
       const etat = ETAT_AGENT_BIM17.get(ctx) ?? { texteAssistantPrecedent: '', commandesEmises: 0, maxCommandes: 8 };
@@ -11907,6 +11907,11 @@ async function streamLLMTurn(params: {
   toolChoice?: { type: 'tool'; name: string };
   /** BIM-17 : réflexion adaptative (option COPILOT_AGENT_THINKING=adaptive, modèles 4.6 et suivants). */
   thinking?: boolean;
+  /**
+   * CHAT-FAISA-2 (interrupteur COPILOT_CHAT_FAISA_2 ; absent : rien ne change) : noms techniques d'outils remplacés par un
+   * libellé dans les jetons diffusés ET dans `textBlocks` (même texte) ; `contentBlocks` (renvoyés au modèle) intacts.
+   */
+  nomsMasques?: ReadonlySet<string>;
 }): Promise<LLMTurnResult> {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
   if (!apiKey) throw new CopilotError('LLM_ERROR', 'ANTHROPIC_API_KEY manquant');
@@ -11980,6 +11985,10 @@ async function streamLLMTurn(params: {
   const textBlocks: string[] = [];
   const contentBlocks: Record<string, unknown>[] = [];
   const citationDocuments = citationDocumentSources(params.messages.map((message) => message.content));
+  // CHAT-FAISA-2 : filtre des noms d'outils (jetons retenus en fin de mot, vidés à la fin de chaque bloc de texte).
+  const nomsMasques = params.nomsMasques && params.nomsMasques.size ? params.nomsMasques : null;
+  const fluxMasque = nomsMasques ? filtreFluxNomsOutils(params.onToken, nomsMasques) : null;
+  const emettre = fluxMasque ? fluxMasque.envoyer : params.onToken;
   const toolUses: Array<{ id: string; name: string; input: Record<string, unknown> }> = [];
   const partialBlocks: Record<number, {
     type: string; raw: Record<string, unknown>; text?: string; id?: string; name?: string; partialJson?: string; citations?: unknown[];
@@ -12049,7 +12058,7 @@ async function streamLLMTurn(params: {
             } else if (block.type === 'text') {
               partialBlocks[idx] = { type: 'text', raw: block, text: typeof block.text === 'string' ? block.text : '',
                 citations: Array.isArray(block.citations) ? [...block.citations] : [] };
-              if (typeof block.text === 'string' && block.text) params.onToken(block.text);
+              if (typeof block.text === 'string' && block.text) emettre(block.text);
             } else {
               // Les résultats des outils serveur arrivent complets dans cet événement.
               // On les garde intacts pour le tour suivant (encrypted_content inclus).
@@ -12072,7 +12081,7 @@ async function streamLLMTurn(params: {
             if (delta.type === 'text_delta') {
               const t = delta.text as string;
               pb.text = (pb.text ?? '') + t;
-              params.onToken(t);
+              emettre(t);
             } else if (delta.type === 'input_json_delta') {
               pb.partialJson = (pb.partialJson ?? '') + (delta.partial_json as string);
             } else if (delta.type === 'thinking_delta' && pb.type === 'thinking') {
@@ -12090,8 +12099,9 @@ async function streamLLMTurn(params: {
             if (!pb) break;
             if (pb.type === 'text') {
               const cited = citationLinks(pb.citations, citationDocuments);
-              if (pb.text || cited) textBlocks.push((pb.text ?? '') + cited);
-              if (cited) params.onToken(cited);
+              if (pb.text || cited) textBlocks.push(nomsMasques ? sansNomsOutils((pb.text ?? '') + cited, nomsMasques) : (pb.text ?? '') + cited);
+              if (cited) emettre(cited);
+              fluxMasque?.vider();
               contentBlocks.push({ ...pb.raw, text: pb.text ?? '', ...(pb.citations?.length ? { citations: pb.citations } : {}) });
             } else if (pb.type === 'thinking') {
               contentBlocks.push({ type: 'thinking', thinking: pb.text ?? '', signature: pb.signature ?? '' });
@@ -12477,7 +12487,6 @@ async function runOrchestrator(params: {
   const systemTour = chatFaisa2 ? `${systemTour1}\n\n${CONSIGNE_CHAT_FAISA_2}` : systemTour1;
   // CHAT-FAISA-2 : noms techniques des outils, remplacés par un libellé dans le texte diffusé et enregistré.
   const nomsOutils: ReadonlySet<string> = chatFaisa2 ? new Set([...TOOLS, ...availableTools].map((t) => t.name)) : new Set();
-  const segmentAffiche = (t: string) => (chatFaisa2 ? sansNomsOutils(t, nomsOutils) : t);
   let missionProposee = false;
   let missionForcee = false;   // un seul tour imposé, même si l'outil échoue
   let documentForce = false;   // BANQUE-DECLENCHEMENT-1 : un seul tour imposé sur l'outil de la mission à la carte
@@ -12616,7 +12625,6 @@ async function runOrchestrator(params: {
       outilDisponible: !(mode === 'quick' && rapportParcellaireAffiche) && toolsDuTour.some((tool) => tool.name === 'studio_lancer_rendu'),
     });
     if (forcerRendu) renduForce = true;
-    const fluxNoms = chatFaisa2 ? filtreFluxNomsOutils((delta) => sse.send({ type: 'token', delta }), nomsOutils) : null;
     const turn = await streamLLMTurn({
       model, system: systemTour, messages,
       tools: mode === 'quick' && rapportParcellaireAffiche ? [] : toolsDuTour,
@@ -12633,7 +12641,9 @@ async function runOrchestrator(params: {
       maxTokens: budgetSortie(mode, tier),
       thinking: reflexionBim17 && !intentionMission.mission,
       // CHAT-QUALITE-1 : le texte d'un nouveau tour commence un nouveau paragraphe (plus de « .Voici » collé).
-      onToken: emetteurDeTour(fluxNoms ? fluxNoms.envoyer : (delta) => sse.send({ type: 'token', delta }), () => sse.texteDiffuse),
+      onToken: emetteurDeTour((delta) => sse.send({ type: 'token', delta }), () => sse.texteDiffuse),
+      // CHAT-FAISA-2 (éteint : clé absente) : noms techniques des outils remplacés dans le texte diffusé et rendu.
+      ...(chatFaisa2 ? { nomsMasques: nomsOutils } : {}),
       onGenerationStart: demarrageGeneration,
       onWebToolStart,
       onWebToolEnd,
@@ -12651,9 +12661,8 @@ async function runOrchestrator(params: {
     entreeDernierTourBim17 = turn.inputTokens;
     webSearches += turn.webSearches;
     webFetches += turn.webFetches;
-    fluxNoms?.vider();
-    finalText = joindreSegment(finalText, segmentAffiche(turn.textBlocks.join('\n')));
-    texteModeleTour.push(segmentAffiche(turn.textBlocks.join('\n')));
+    finalText = joindreSegment(finalText, turn.textBlocks.join('\n'));
+    texteModeleTour.push(turn.textBlocks.join('\n'));
     if (turn.textBlocks.length) dernierTexte = turn.textBlocks.join('\n');
     finishReason = turn.stopReason;
 
@@ -12708,8 +12717,7 @@ async function runOrchestrator(params: {
           ? await bilanAvecMixite(entreeOutil, { sorties: sortiesDuTour, textes_utilisateur: params.messages.filter((m) => m.role === 'user').map((m) => extractText(m.content)) }, (i) => executeTool(tu.name, i, ctx, auth),
             // MIXITE-SUITE-1 : règle lue dans la synthèse d'un tour PRÉCÉDENT (dite comme telle), si le tour n'en a pas.
             // MIXITE-SUITE-2 : reprise seulement sur la MÊME parcelle (contexte de la conversation), sinon dit.
-            { precedente: () => derniereSyntheseUrbanisme(getAdmin(), conversationIdTour), parcelles: parcellesDuContexte(ctx),
-              ...(chatFaisa2 ? { chatFaisa2: true } : {}) }) as ToolResult
+            { ...(chatFaisa2 ? { chatFaisa2: true } : {}), precedente: () => derniereSyntheseUrbanisme(getAdmin(), conversationIdTour), parcelles: parcellesDuContexte(ctx) }) as ToolResult
           : await executeTool(tu.name, entreeOutil, ctx, auth);
         // CHAT-FAISA-2 (éteint : sortie inchangée) : provenance de la hauteur ; bilan comparé à la capacité du tour.
         const output = !chatFaisa2 ? output0
@@ -12722,7 +12730,9 @@ async function runOrchestrator(params: {
           const bloc = (output as { data?: Record<string, unknown> }).data?.bloc_choix;
           blocChoixMixite = typeof bloc === 'string' && bloc ? bloc : null;
         }
-        if (variantesSourcees || mixiteLls || chatFaisa2) sortiesDuTour.push({ name: tu.name, output });
+        if (variantesSourcees) sortiesDuTour.push({ name: tu.name, output });
+        else if (mixiteLls) sortiesDuTour.push({ name: tu.name, output });
+        else if (chatFaisa2) sortiesDuTour.push({ name: tu.name, output });
         const durationMs = Date.now() - started;
         // Le statut métier (not_configured, not_found…) n'est PAS une erreur
         // technique : on le transmet au LLM qui sait l'interpréter.
@@ -12915,7 +12925,6 @@ async function runOrchestrator(params: {
     const messagesCloture = finishReason === 'pause_turn' ? messages : avecConsigneCloture(messages);
     let texteCloture = '';
     for (let attempt = 0; attempt < 3; attempt++) {
-      const fluxNomsCloture = chatFaisa2 ? filtreFluxNomsOutils((delta) => sse.send({ type: 'token', delta }), nomsOutils) : null;
       const finalTurn = await streamLLMTurn({
         model, system: systemTour, messages: messagesCloture, tools: [],
         webBudget: webUnavailable ? { search: 0, fetch: 0 }
@@ -12923,7 +12932,8 @@ async function runOrchestrator(params: {
             fetch: Math.max(0, WEB_LIMITS[mode].fetch - webFetches) },
         maxTokens: budgetSortie(mode, tier),
         thinking: reflexionBim17 && !intentionMission.mission,
-        onToken: emetteurDeTour(fluxNomsCloture ? fluxNomsCloture.envoyer : (delta) => sse.send({ type: 'token', delta }), () => sse.texteDiffuse),
+        onToken: emetteurDeTour((delta) => sse.send({ type: 'token', delta }), () => sse.texteDiffuse),
+        ...(chatFaisa2 ? { nomsMasques: nomsOutils } : {}),
         onGenerationStart: demarrageGeneration,
         onWebToolStart,
         onWebToolEnd,
@@ -12939,9 +12949,8 @@ async function runOrchestrator(params: {
       totalOut += finalTurn.outputTokens;
       webSearches += finalTurn.webSearches;
       webFetches += finalTurn.webFetches;
-      fluxNomsCloture?.vider();
-      finalText = joindreSegment(finalText, segmentAffiche(finalTurn.textBlocks.join('\n')));
-      texteModeleTour.push(segmentAffiche(finalTurn.textBlocks.join('\n')));
+      finalText = joindreSegment(finalText, finalTurn.textBlocks.join('\n'));
+      texteModeleTour.push(finalTurn.textBlocks.join('\n'));
       if (finalTurn.textBlocks.length) dernierTexte = finalTurn.textBlocks.join('\n');
       texteCloture += finalTurn.textBlocks.join('\n');
       finishReason = finalTurn.stopReason;

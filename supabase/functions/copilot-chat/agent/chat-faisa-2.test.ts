@@ -14,7 +14,7 @@ import {
   dossierParcelleAffiche, filtreFluxNomsOutils, hauteurLueAppliquee, INTERRUPTEUR_CHAT_FAISA_2, libelleOutil, questionMixite,
   referenceMixiteDuTour, sansNomsOutils, texteAfficheParLeChat,
 } from './chat-faisa-2.ts';
-import { calculerCapacite, executerCalculerCapacite, HAUTEUR_ETAGE_USUELLE_MIN_M, optionsGabarit } from './capacite.ts';
+import { calculerCapacite, executerCalculerCapacite, HAUTEUR_ETAGE_USUELLE_MIN_M, optionsCapaciteEnv, optionsGabarit } from './capacite.ts';
 import { gardeChiffres } from './garde-chiffres.ts';
 import { bilanAvecMixite } from './mixite-bilan.ts';
 import { nombresDeclares, type SortieDuTour } from './variantes-sources.ts';
@@ -261,4 +261,24 @@ Deno.test('CF2-5b — bilanAvecMixite : garde MIXITE-LLS-1 conservée (aucun bil
   const ok: any = await bilanAvecMixite(BILAN, s2, calc, { chatFaisa2: true });
   na.equal(ok.status, 'ok'); na.equal(appels, 1);
   na.match(ok.data.mixite_sociale.texte, /déclarée par l’utilisateur, non vérifiée/);
+});
+
+/* ───────────── Câblage d'index.ts (lecture du source) ───────────── */
+
+const INDEX = readFileSync(new URL('../index.ts', import.meta.url), 'utf8');
+
+Deno.test('CF2-6 — câblage : tout derrière COPILOT_CHAT_FAISA_2 ; éteint, chaque point retombe sur le chemin d’avant', () => {
+  na.deepEqual(optionsCapaciteEnv(() => undefined), {});
+  na.deepEqual(optionsCapaciteEnv((k) => (k === 'COPILOT_CHAT_FAISA_2' ? 'actif' : undefined)), { chatFaisa2: true });
+  na.deepEqual(optionsCapaciteEnv(() => 'oui'), {});
+  na.ok(INDEX.includes("const chatFaisa2 = chatFaisa2Actif((k) => Deno.env.get(k));"));
+  na.ok(INDEX.includes("const systemTour = chatFaisa2 ? `${systemTour1}\\n\\n${CONSIGNE_CHAT_FAISA_2}` : systemTour1;"));
+  na.equal(INDEX.split("...(chatFaisa2 ? { nomsMasques: nomsOutils } : {}),").length - 1, 2, 'tour principal et tour de clôture');
+  na.match(INDEX, /const fluxMasque = nomsMasques \? filtreFluxNomsOutils\(params\.onToken, nomsMasques\) : null;/);
+  na.match(INDEX, /textBlocks\.push\(nomsMasques \? sansNomsOutils\(\(pb\.text \?\? ''\) \+ cited, nomsMasques\) : \(pb\.text \?\? ''\) \+ cited\);/);
+  na.match(INDEX, /\.\.\.\(chatFaisa2 \? \{ texteAffiche: texteAfficheParLeChat\(finalText, toolCallsLog\) \} : \{\}\)/);
+  na.match(INDEX, /chatFaisa2 && tu\.name === OUTIL_CALCULER_CAPACITE \? \(hauteurCapacite = hauteurLueAppliquee\(tu\.input, sortiesDuTour\)\)\.input/);
+  na.match(INDEX, /const output = !chatFaisa2 \? output0/);
+  na.match(INDEX, /const sansZone = chatFaisa2Actif\(\) \? coutsSansZoneDuModele\(input\) : null;/);
+  na.match(INDEX, /if \(blocChoixMixite && !blocChoixExtension && !finalText\.includes\(blocChoixMixite\)\)/);
 });
