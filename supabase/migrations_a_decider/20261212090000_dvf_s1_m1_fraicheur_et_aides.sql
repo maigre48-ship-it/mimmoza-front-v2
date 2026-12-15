@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 12/12/2026 à 13 h 19 (DVF-SUITE-1 M1, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (DVF-SUITE-1). Jamais de db push.
 -- =============================================================================
 -- DVF-SUITE-1 / M1 — Fraîcheur DVF (date de la dernière vente) + aides de format + sauvegarde des fonctions remplacées
 -- -----------------------------------------------------------------------------

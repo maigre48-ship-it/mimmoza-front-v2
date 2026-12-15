@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 10/12/2026 (DVF-IMPORT-A2 M1, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (DVF-IMPORT-A2). Jamais de db push.
 -- =============================================================================
 -- DVF-IMPORT-A2 / M1 — Droits (lecture authentifiée de dvf_2025_s2 ; plus d'écriture anon / authenticated sur
 --                     dvf_2025_s1 et dvf_2025_s2) + table NEUVE public.dvf_2025_s1b (À DÉCIDER).

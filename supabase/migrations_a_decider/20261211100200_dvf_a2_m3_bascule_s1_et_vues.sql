@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] avant le 12/12/2026 09:00 (DVF-IMPORT-A2 M3, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (DVF-IMPORT-A2). Jamais de db push.
 -- =============================================================================
 -- DVF-IMPORT-A2 / M3 — BASCULE du 1er semestre 2025 (dvf_2025_s1 → dvf_2025_s1_ancienne, dvf_2025_s1b → dvf_2025_s1)
 --                      + vues dvf et dvf_all sur 3 semestres + rafraîchissement de dvf_marche_historique_cp_type (À DÉCIDER).

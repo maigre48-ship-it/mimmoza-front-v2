@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 11/12/2026 (DVF-IMPORT-A2 M2, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (DVF-IMPORT-A2). Jamais de db push.
 -- =============================================================================
 -- DVF-IMPORT-A2 / M2 — Table public.dvf_2026_s1 (ventes DVF du 1er semestre 2026, format brut DGFiP, 43 colonnes text)
 --                     et vue public.dvf_2026_s1_typed (À DÉCIDER).

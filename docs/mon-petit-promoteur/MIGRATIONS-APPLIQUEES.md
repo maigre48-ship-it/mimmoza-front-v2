@@ -109,9 +109,9 @@ Administration › Tarifs n'a PAS de fichier de migration : elle est tracée dan
 | M3 (avant le 12/12/2026 09:00) | `20261211100200_dvf_a2_m3_bascule_s1_et_vues.sql` | `9dbccb8d1891` | `….rollback.sql` | bascule `dvf_2025_s1` → `dvf_2025_s1_ancienne`, `dvf_2025_s1b` → `dvf_2025_s1`, vues `dvf` / `dvf_all` sur 3 semestres ; vérifiée le 12/12/2026 : `dvf_2025_s1` = 1 720 824 lignes ; `dvf_2025_s1_ancienne` conservée (2 376 905 lignes, 403 Mo) ; vue `dvf` = 3 semestres, dernière vente 30/06/2026 ; Paris 16e, S1 2025 = 3 821 |
 
 Empreintes : `git show 93e9c0c2:supabase/migrations_a_decider/<fichier> | sha256sum` (fichiers LF, sans marquage).
-Ces fichiers ne sont PAS dans `main` : la branche `dvf-import-a` n'est pas fusionnée (décision de l'intégration 23,
-12/12/2026). Les 3 lignes de marquage `-- [APPLIQUÉE EN PRODUCTION] … NE PAS RÉAPPLIQUER.` seront à ajouter dans
-cette branche (ou au moment de sa fusion), selon la règle 2.
+Fichiers entrés dans le dépôt à la MEP 34 (fusion de `dvf-suite-1`, qui contient `dvf-import-a`, INTEG-34, 15/12/2026) ;
+les 3 lignes de marquage `-- [APPLIQUÉE EN PRODUCTION] … NE PAS RÉAPPLIQUER.` ont été ajoutées en tête de M1, M2 et M3
+à ce moment (règle 2) ; les empreintes ci-dessus restent celles d'AVANT marquage.
 **M4 `20261211100300_dvf_a2_m4_suppression_s1_ancienne.sql` : NON appliquée — à décider, irréversible** (suppression
 de `dvf_2025_s1_ancienne`, 403 Mo) ; voir ci-dessous.
 
@@ -127,7 +127,8 @@ Aucune migration (site `1333ad25`). bpe-proxy v135 (branche `bpe-proxy-1`, 8d98e
 | DVF-SUITE-1 M1 (13 h 19) | `20261212090000_dvf_s1_m1_fraicheur_et_aides.sql` (branche `dvf-suite-1` 6f5f4a88, NON fusionnée) | — | `….rollback.sql` | table `dvf_fraicheur` (date_max 2026-06-30), fonctions `dvf_date_max()` et `dvf_code_insee_vers_dvf()` (64065 → (64,65) ; 2A004 → (2A,4) ; 97411 → (974,11)), table `dvf_suite_1_sauvegarde_fonctions` |
 | DVF-SUITE-1 M3 (13 h 20) | `20261212090200_dvf_s1_m3_comparables_estimation.sql` (même branche) | — | `….rollback.sql` (définitions d'origine sauvegardées dans `dvf_suite_1_sauvegarde_fonctions`) | `get_dvf_estimate_v3` et `get_dvf_comps_v1` sur la vue `dvf` (3 semestres), fenêtre ancrée sur la dernière vente ; 12 mois appartement : Paris 16e 2 722 ventes, Ascain 41, Saint-Denis 974 1 020, Aix 2 051 |
 
-Les fichiers DVF-SUITE-1 ne sont pas dans `main` (branche non fusionnée) : marquage à faire à sa fusion (règle 2).
+Fichiers DVF-SUITE-1 entrés dans le dépôt à la MEP 34 (INTEG-34, 15/12/2026) : marquage ajouté en tête de M1 et M3
+(règle 2). M2, M4, M5 et M6 restent **à décider, non appliquées** (voir ci-dessous).
 SECU-APPORTEUR-1 étape 2 et SECURITE-DEFINER-1 : appliquées le 14/12/2026 (voir « Mise en production n° 30 »).
 
 ## Mises en production n° 23 à 29 — 12 au 14/12/2026
@@ -145,6 +146,11 @@ Aucune migration (sites jusqu'à `1d7ffa5e`).
   `insee_socioeco_communes.evolution_population_5y` ; pas encore faite au 10/12/2026 (34 930 lignes, 0 renseignée).
 - `20261211100300_dvf_a2_m4_suppression_s1_ancienne.*` (DVF-IMPORT-A2, branche `dvf-import-a`) : suppression de
   l'ancienne table `dvf_2025_s1_ancienne` (2 376 905 lignes, 403 Mo) ; **à décider, irréversible**.
+- `20261212090100_dvf_s1_m2_…`, `20261212090300_dvf_s1_m4_…`, `20261212090400_dvf_s1_m5_…`,
+  `20261212090500_dvf_s1_m6_…` (DVF-SUITE-1, entrés à la MEP 34) : à décider (journal `DVF-SUITE-1.md` § 8) ; aucun
+  code du site ni des fonctions Edge ne les suppose.
+- `20261212210000_insee_pop2_evolution_population.*` (INSEE-POP-2, entré à la MEP 34) : import des populations et
+  migration `evolution_population_5y` non faits ; aucun code ne les suppose.
 - À inscrire ici, avec leur preuve, le jour où elles sont appliquées.
 
 ## Option écartée : déplacer les fichiers vers `supabase/migrations/`
