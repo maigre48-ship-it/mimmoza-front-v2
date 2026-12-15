@@ -7,7 +7,7 @@
 //   node --experimental-transform-types --no-warnings --import ./supabase/functions/copilot-chat/__outils__/deno-node.mjs --import ./scripts/crochets-tests.mjs --test supabase/functions/copilot-chat/agent/tout-en-ligne-1-bout-en-bout.test.ts
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { lignesCatalogue, empreinteCatalogue, VERSION_GRILLE, type CodeModule } from '../../_shared/billing/catalogue.ts';
+import { lignesCatalogue, empreinteCatalogue, grilleUniqueActive, VERSION_GRILLE, type CodeModule } from '../../_shared/billing/catalogue.ts';
 import { appliquerGrilleServeur, calculerNouvelleGrille, revenirAuCatalogueDuCode, validerChangements, type LigneServeur } from '../../_shared/billing/grilleDynamique.ts';
 import { oublierCacheGrille } from '../../_shared/billing/grilleServeur.ts';
 import { validerMessageBlocs, type Bloc, type BlocConfigurateurMission } from '../../_shared/conversation/blocs.ts';
@@ -98,7 +98,9 @@ test('M07 ouvert depuis Administration › Tarifs + interrupteurs : configurateu
   await avecInterrupteurs(async () => {
     const db = new BaseFictive({ soldes: { [U]: 3000 }, maintenant: () => T0 });
     const d0 = deps(db);
-    assert.equal(d0.reel!.m07, undefined, 'grille h inactive : jamais la grille candidate 2026-12-c-m07');
+    // GRILLE-H-1 (À VALIDER PAR ALBÉ) : grille publiée = grille unique → `m07` posé sans raison ; jamais la grille candidate
+    // 2026-12-c-m07 (vérifié par la version du bloc ci-dessous, celle de la publication).
+    assert.deepEqual(d0.reel!.m07, grilleUniqueActive() ? { raisonImpossible: null } : undefined, 'jamais la grille candidate 2026-12-c-m07');
     const p = await executerOutilMissionCarte({ operation: 'proposer', adresse: ADRESSE }, {}, d0);
     assert.equal(p.status, 'ok', p.message);
     const conf = blocsDe(p).find((b) => b.type === 'configurateur_mission') as BlocConfigurateurMission;
