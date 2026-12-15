@@ -11,7 +11,7 @@
 // Pur : aucun réseau, aucune horloge.
 // =============================================================================
 
-export const MISSION_IMAGES_SITE_ACTIF = false;
+export const MISSION_IMAGES_SITE_ACTIF = true;
 /**
  * IMAGES-FILM-1 (12/12/2026) — deux compléments, ÉTEINTS par défaut (même allumage d'essai local, `VITE_IMAGES_SITE_ESSAI_LOCAL=1`) :
  *   · IMAGES_BILAN_SITE_ACTIF : rapprochement « vues commandées / livrées / non livrées — jetons débités sur le forfait »
