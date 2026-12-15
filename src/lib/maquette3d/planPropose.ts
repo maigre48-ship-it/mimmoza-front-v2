@@ -5,12 +5,17 @@
 // (`mimmoza.plan-reconnu/1` : niveaux, murs, ouvertures, pièces, escaliers), posé sur la parcelle. Module PUR.
 //
 // Méthode (simple et dite) :
-//   · niveaux : hauteur maximale ÷ hauteur d'étage (2,80 m), selon le point de mesure (égout, faîtage − 3 m de comble,
-//     acrotère − 0,5 m ; point inconnu → lu comme l'égout, le plus restrictif), plafonnés par `niveaux_max` et le
-//     gabarit du programme ;
-//   · plots rectangulaires de 12 m de profondeur : une cage d'escalier (3 m, volée droite) au milieu, desservant jusqu'à
-//     quatre logements par palier (un de chaque côté en traversant, ou deux de chaque côté, avant et arrière) ;
-//   · logements découpés par typologie (séjour, chambres, entrée, salle d'eau), surfaces MESURÉES sur le dessin ;
+//   · niveaux : hauteur maximale ÷ hauteur d'étage de référence (2,70 m, validée par Albé le 15/12/2026), selon le point
+//     de mesure (égout, faîtage − 3 m de comble, acrotère − 0,5 m ; point inconnu → lu comme l'égout, le plus
+//     restrictif), plafonnés par `niveaux_max` et le gabarit du programme ; combles non chiffrés (ni surface ni logement) ;
+//   · plots rectangulaires de 12 m de profondeur : une cage d'escalier (3 m, volée droite) au milieu, desservant deux
+//     logements TRAVERSANTS par palier (un de chaque côté) — CONVERGENCE-3D-2 : plus de logements mono-orientés de 6 m
+//     de profondeur, dont le couloir le long des chambres prenait 22 m² (27 % du logement) ;
+//   · logements découpés par typologie : séjour côté façade avant, cuisine ouverte et salle d'eau au cœur, dégagement de
+//     1,20 m le long des chambres (≈ 10 % du logement), chambres côté façade arrière ; surfaces MESURÉES sur le dessin,
+//     au nu intérieur des murs (demi-épaisseur de chaque mur déduite) ;
+//   · surfaces nommées : surface habitable (SHAB) = pièces des logements hors murs, SANS hall ni palier communs ;
+//     parties communes = halls et paliers ; surface de plancher approchée = nu intérieur des façades, trémies déduites ;
 //   · pose : rectangle(s) entièrement dans la parcelle, à la distance de recul de TOUTES les limites (le côté voie n'est
 //     pas connu ici : le plus grand des reculs s'applique partout) ; orientation selon les côtés de la parcelle ;
 //   · emprise au sol ≤ règle ; pleine terre contrôlée sur ce qui reste (voirie et stationnement non dessinés : à déduire) ;
@@ -32,23 +37,41 @@ export const TYPOS: readonly Typo[] = ["T1", "T2", "T3", "T4", "T5"];
 export const SURFACE_CIBLE: Readonly<Record<Typo, number>> = { T1: 30, T2: 45, T3: 65, T4: 82, T5: 100 };
 const CHAMBRES: Readonly<Record<Typo, number>> = { T1: 0, T2: 1, T3: 2, T4: 3, T5: 4 };
 
-export const HAUTEUR_ETAGE_M = 2.8;
+/**
+ * Hauteur d'étage de référence (plancher à plancher) : 2,70 m — hypothèse VALIDÉE PAR ALBÉ le 15/12/2026
+ * (CONVERGENCE-3D-2 ; 2,80 m avant). Seule constante de hauteur d'étage du module : niveaux permis, altitudes, escaliers.
+ */
+export const HAUTEUR_ETAGE_REFERENCE_M = 2.7;
+/** Hauteur de comble déduite d'une hauteur mesurée au faîtage. Combles NON chiffrés (validé par Albé le 15/12/2026). */
+export const COMBLE_FAITAGE_M = 3;
+/** Acrotère déduit d'une hauteur mesurée à l'acrotère. */
+export const ACROTERE_M = 0.5;
 export const HSP_M = 2.5;
 export const PROFONDEUR_PLOT_M = 12;
 export const LARGEUR_CAGE_M = 3;
 export const ECART_PLOTS_M = 4;
 export const RECUL_DEFAUT_M = 3;
+/** Part de l'entrée / dégagement dans la surface d'un logement : 8 à 12 % (repère du logement neuf). */
+export const PART_DEGAGEMENT_MIN = 0.08;
+export const PART_DEGAGEMENT_MAX = 0.12;
 const EP_FACADE = 0.3;
 const EP_REFEND = 0.2;
 const EP_CLOISON = 0.1;
-const BANDE_INTERIEURE_M = 2.0;
+/** Logement traversant (axe façade avant → axe façade arrière = 12 m) : séjour, bande cuisine / salle d'eau, dégagement, chambres. */
+const PROF_SEJOUR_M = 4.4;
+const PROF_COEUR_M = 2.0;
+const PROF_DEGAGEMENT_M = 1.2;
 const LARGEUR_SDE_M = 2.4;
-/** Traversant : salle d'eau plus étroite (1,8 × 3 m) pour que la dernière chambre ouvre sur l'entrée. */
-const LARGEUR_SDE_TRAVERSANT_M = 1.8;
+/** Studio (T1) : entrée et salle d'eau au fond (3 m), entrée proportionnée à la largeur du logement. */
+const PROF_FOND_T1_M = 3;
 const LARGEUR_CHAMBRE_TRAVERSANT_M = 2.9;
-const LARGEUR_CHAMBRE_M = 3;
 const SEJOUR_MIN_M = 4;
-const MAX_PAR_PALIER = 4;
+/** Volée droite de la cage : marches de ≈ 17,5 cm (15 pour 2,70 m), giron 0,27 m, largeur 1,20 m. */
+const MARCHES_ETAGE = Math.max(12, Math.round(HAUTEUR_ETAGE_REFERENCE_M / 0.175));
+const LONGUEUR_VOLEE_M = Math.round(MARCHES_ETAGE * 0.27 * 100) / 100;
+const LARGEUR_VOLEE_M = 1.2;
+/** Deux logements traversants par palier (un de chaque côté de la cage). */
+const MAX_PAR_PALIER = 2;
 
 export type PointMesure = "egout" | "faitage" | "acrotere";
 
@@ -107,7 +130,25 @@ export interface BilanPlanPropose {
   readonly logements_demandes: number;
   readonly logements_places: number;
   readonly lls: number;
+  /**
+   * Surface habitable (SHAB) : somme des pièces des logements au nu intérieur des murs — entrée, dégagement, cuisine et
+   * salle d'eau comprises, SANS hall ni palier communs. C'est le « m² habitables » de la maquette (modele.surfaceHabitable).
+   */
   readonly shab_m2: number;
+  /** Halls et paliers communs (cage d'escalier), au nu intérieur des murs : hors SHAB. */
+  readonly parties_communes_m2: number;
+  /** Plateaux sans logement (côté de cage non affecté) : hors SHAB. */
+  readonly plateaux_libres_m2: number;
+  /** Toutes les pièces dessinées = SHAB + parties communes + plateaux libres. */
+  readonly surface_pieces_m2: number;
+  /**
+   * Surface de plancher APPROCHÉE : nu intérieur des façades de chaque niveau, trémies d'escalier déduites ; murs de
+   * refend et cloisons compris ; AVANT les autres déductions du code de l'urbanisme (art. R.111-22, dont 10 % des
+   * surfaces de logement desservies par des parties communes intérieures) — indicative.
+   */
+  readonly sdp_approchee_m2: number;
+  /** Hauteur d'étage de référence retenue (m). */
+  readonly hauteur_etage_m: number;
 }
 
 export type ResultatPlanPropose =
@@ -133,10 +174,21 @@ const fr = (v: number, d = 1): string => v.toFixed(d).replace(".", ",").replace(
 /** Niveaux permis par la hauteur (R+1 = 2), et la phrase qui le dit. */
 export function niveauxDepuisHauteur(h: number, point: PointMesure | null | undefined): { niveaux: number; phrase: string } {
   const p = point ?? null;
-  const utile = p === "faitage" ? h - 3 : p === "acrotere" ? h - 0.5 : h;
-  const n = Math.max(1, Math.floor((utile + 1e-6) / HAUTEUR_ETAGE_M));
-  const mesure = p === "faitage" ? `au faîtage (3 m de comble déduits)` : p === "acrotere" ? "à l'acrotère (0,5 m déduit)" : p === "egout" ? "à l'égout" : "point de mesure non précisé : lu comme à l'égout (le plus restrictif)";
-  return { niveaux: n, phrase: `${fr(h)} m ${mesure} → ${n} niveau${n > 1 ? "x" : ""} de ${fr(HAUTEUR_ETAGE_M, 2)} m (${n === 1 ? "RDC" : `R+${n - 1}`}).` };
+  const utile = p === "faitage" ? h - COMBLE_FAITAGE_M : p === "acrotere" ? h - ACROTERE_M : h;
+  const n = Math.max(1, Math.floor((utile + 1e-6) / HAUTEUR_ETAGE_REFERENCE_M));
+  const mesure = p === "faitage" ? `au faîtage (${fr(COMBLE_FAITAGE_M)} m de comble déduits, combles non chiffrés)` : p === "acrotere" ? `à l'acrotère (${fr(ACROTERE_M)} m déduit)` : p === "egout" ? "à l'égout" : "point de mesure non précisé : lu comme à l'égout (le plus restrictif)";
+  return { niveaux: n, phrase: `${fr(h)} m ${mesure} → ${n} niveau${n > 1 ? "x" : ""} de ${fr(HAUTEUR_ETAGE_REFERENCE_M, 2)} m (${n === 1 ? "RDC" : `R+${n - 1}`}).` };
+}
+
+/**
+ * Nombre minimal de LLS imposé par une part de mixité sociale : ARRONDI À L'ENTIER SUPÉRIEUR (PLU d'Ascain, art. UC 2 :
+ * 60 % de 12 = 7,2 → 8). Tolérance flottante : une part qui tombe juste (60 % de 10 = 6) reste 6, jamais 7.
+ */
+export function llsMinimumMixite(nbLogements: number, partPct: number): number {
+  if (!(nbLogements > 0) || !(partPct > 0)) return 0;
+  const exact = (nbLogements * partPct) / 100;
+  const proche = Math.round(exact);
+  return Math.min(nbLogements, Math.abs(exact - proche) < 1e-9 * Math.max(1, exact) ? proche : Math.ceil(exact));
 }
 
 // ───────────────────────── Programme ─────────────────────────
@@ -164,8 +216,7 @@ export function listeTypologies(p: ProgrammePlanPropose, constats: string[]): Ty
 
 // ───────────────────────── Géométrie locale ─────────────────────────
 
-type Bande = "avant" | "arriere" | "traversant";
-interface Slot { typo: Typo; idx: number; bande: Bande }
+interface Slot { typo: Typo; idx: number }
 
 interface PlotPlan {
   wA: number;
@@ -174,18 +225,12 @@ interface PlotPlan {
   cotes: { A: Slot[]; B: Slot[] }[];
 }
 
-/** Largeur minimale du séjour / cuisine d'un logement mono-orienté : plus large quand il y a plus de chambres. */
-const sejourMin = (ch: number): number => SEJOUR_MIN_M + 0.6 * ch;
+/** Largeur d'un logement traversant (12 m de profondeur) : séjour, chambres côte à côte, surface visée. */
+const largeurMin = (t: Typo): number => Math.max(SEJOUR_MIN_M + 0.5, LARGEUR_CHAMBRE_TRAVERSANT_M * CHAMBRES[t], SURFACE_CIBLE[t] / PROFONDEUR_PLOT_M);
 
-const largeurMin = (t: Typo, bande: Bande): number => {
-  const ch = CHAMBRES[t];
-  if (bande === "traversant") return Math.max(SEJOUR_MIN_M + 0.5, LARGEUR_CHAMBRE_TRAVERSANT_M * ch, SURFACE_CIBLE[t] / PROFONDEUR_PLOT_M);
-  return Math.max(sejourMin(ch) + LARGEUR_CHAMBRE_M * ch, SURFACE_CIBLE[t] / (PROFONDEUR_PLOT_M / 2));
-};
-
-/** Logements d'un côté de cage : 1 → traversant ; 2 → avant + arrière. Largeur nécessaire. */
+/** Logement d'un côté de cage (traversant). Largeur nécessaire. */
 function largeurCote(slots: readonly Slot[]): number {
-  return slots.reduce((m, s) => Math.max(m, largeurMin(s.typo, s.bande)), 0);
+  return slots.reduce((m, s) => Math.max(m, largeurMin(s.typo)), 0);
 }
 
 /** Répartit les logements (la plus grande typologie d'abord) par niveau, par plot, par côté de cage. */
@@ -200,12 +245,9 @@ function repartir(typos: readonly Typo[], niveaux: number): PlotPlan[] {
     liste.forEach((l, k) => parPlot[k % nPlots].push(l));
     parPlot.forEach((l, j) => {
       const c = plots[j].cotes[niv];
-      // 1 : A traversant ; 2 : A et B traversants ; 3 : A avant/arrière (les deux plus petits), B traversant ; 4 : 2 + 2.
-      if (l.length === 1) c.A.push({ ...l[0], bande: "traversant" });
-      else if (l.length === 2) { c.A.push({ ...l[0], bande: "traversant" }); c.B.push({ ...l[1], bande: "traversant" }); }
-      // (les grands logements en avant/arrière, 6 m de profondeur ; le plus petit en traversant, 12 m)
-      else if (l.length === 3) { c.A.push({ ...l[0], bande: "avant" }, { ...l[1], bande: "arriere" }); c.B.push({ ...l[2], bande: "traversant" }); }
-      else if (l.length === 4) { c.A.push({ ...l[0], bande: "avant" }, { ...l[3], bande: "arriere" }); c.B.push({ ...l[1], bande: "avant" }, { ...l[2], bande: "arriere" }); }
+      // 1 : A traversant ; 2 : A et B traversants (deux logements par palier au plus).
+      if (l[0]) c.A.push(l[0]);
+      if (l[1]) c.B.push(l[1]);
     });
   });
   for (const p of plots) {
@@ -320,79 +362,90 @@ interface Dessin {
   pieces: { id: string; nom: string; contour: Pt[]; titre: string }[];
 }
 
-const rect = (x0: number, y0: number, x1: number, y1: number, retrait = 0.1): Pt[] => {
-  const [a, b] = [Math.min(x0, x1) + retrait, Math.max(x0, x1) - retrait];
-  const [c, d] = [Math.min(y0, y1) + retrait, Math.max(y0, y1) - retrait];
+/** Rectangle d'une pièce au nu intérieur des murs : chaque bord est retiré de la demi-épaisseur du mur qui le borde. */
+const rect = (x0: number, y0: number, x1: number, y1: number, r: { x0: number; x1: number; y0: number; y1: number }): Pt[] => {
+  const [a, b] = x0 <= x1 ? [x0 + r.x0, x1 - r.x1] : [x1 + r.x1, x0 - r.x0];
+  const [c, d] = y0 <= y1 ? [y0 + r.y0, y1 - r.y1] : [y1 + r.y1, y0 - r.y0];
   return [[a, c], [b, c], [b, d], [a, d]];
 };
 
 /**
- * Un logement dans son repère (u depuis le mur de cage vers le pignon, v depuis la façade vers l'intérieur) :
- * `vers` convertit (u, v) en coordonnées du plot. Rend les cloisons, portes, fenêtres et pièces.
+ * Un logement TRAVERSANT dans son repère (u depuis le mur de cage vers le pignon, v depuis la façade avant vers la façade
+ * arrière) : `vers` convertit (u, v) en coordonnées du plot. Rend les cloisons, portes, fenêtres et pièces.
+ *
+ *   v = 0      ┌──────────────── façade avant ────────────────┐
+ *              │ Séjour (baie, fenêtre de pignon)              │
+ *   v = J      │ - - - - - - - - - - - - - - -┌───────────────┤
+ *              │ Cuisine (ouverte sur le séjour)│ Salle d'eau  │
+ *   v = J + C  ├───────────────────────────────┴───────────────┤
+ *   cage ▶ porte│ Entrée / dégagement (1,20 m)                 │
+ *   v = N      ├──────────┬──────────┬────────────────────────┤
+ *              │ Chambre 1│ Chambre 2│ …                       │
+ *   v = prof   └──────────┴──── façade arrière ───────────────┘
+ *
+ * Le dégagement court le long des chambres sur toute la largeur : sa part du logement vaut ≈ 1,2 / 12 = 10 %, quelle que
+ * soit la largeur. Studio (T1) : séjour, puis au fond une entrée (largeur ≈ 0,38 × w) et la salle d'eau.
  */
 function dessinerLogement(
-  d: Dessin, cle: string, titre: string, typo: Typo, w: number, prof: number, traversant: boolean,
-  vers: (u: number, v: number) => Pt, murCage: string, murFacade: string, murFacadeArriere: string | null, murPignon: string,
+  d: Dessin, cle: string, titre: string, typo: Typo, w: number, prof: number,
+  vers: (u: number, v: number) => Pt, murCage: string, murFacade: string, murFacadeArriere: string, murPignon: string,
 ): void {
   const ch = CHAMBRES[typo];
   const cl = (id: string, a: Pt, b: Pt) => d.murs.push({ id: `${cle}/${id}`, a, b, ep: EP_CLOISON, nature: "cloison" });
+  // Demi-épaisseur du mur qui borde la pièce : cage (refend), pignon et façades, cloison sinon.
+  const bord = (x: number, borne: number, ep: number): number => (Math.abs(x - borne) < 1e-9 ? ep / 2 : EP_CLOISON / 2);
   const piece = (id: string, nom: string, u0: number, v0: number, u1: number, v1: number) => {
-    const p = rect(u0, v0, u1, v1).map(([u, v]) => vers(u, v));
+    const r = { x0: bord(u0, 0, EP_REFEND), x1: bord(u1, w, EP_FACADE), y0: bord(v0, 0, EP_FACADE), y1: bord(v1, prof, EP_FACADE) };
+    const p = rect(u0, v0, u1, v1, r).map(([u, v]) => vers(u, v));
     d.pieces.push({ id: `${cle}-${id}`, nom, contour: p, titre: `${nom} · ${titre}` });
   };
   const porte = (murId: string, u: number, v: number, l = 0.9) => d.ouvertures.push({ murId, centre: vers(u, v), largeur: l, type: "porte-interieure", enFacade: false });
   const fenetre = (murId: string, u: number, v: number, l: number, baie = false) =>
     d.ouvertures.push({ murId, centre: vers(u, v), largeur: l, type: baie ? "porte-fenetre" : "fenetre", enFacade: true, ...(baie ? {} : { allege: 1, hauteur: 1.25 }) });
 
-  const sde0 = w - (traversant ? LARGEUR_SDE_TRAVERSANT_M : LARGEUR_SDE_M);
-  // Porte de 0,8 m sur la cloison de bande, dans la partie de la pièce qui donne sur l'entrée (pas sur la salle d'eau).
-  const portePiece = (murId: string, u0: number, u1: number, v: number) => porte(murId, Math.min(Math.max((u0 + u1) / 2, u0 + 0.5), u1 - 0.5, sde0 - 0.5), v, 0.8);
-
-  if (!traversant) {
-    const F = prof - BANDE_INTERIEURE_M;
-    cl("bande", vers(0, F), vers(w, F));
-    const sej0 = ch * LARGEUR_CHAMBRE_M;
-    for (let k = 0; k < ch; k++) {
-      const u0 = k * LARGEUR_CHAMBRE_M;
-      const u1 = u0 + LARGEUR_CHAMBRE_M;
-      piece(`ch${k + 1}`, ch > 1 ? `Chambre ${k + 1}` : "Chambre", u0, 0, u1, F);
-      cl(`ch${k + 1}`, vers(u1, 0), vers(u1, F));
-      fenetre(murFacade, (u0 + u1) / 2, 0, 1.2);
-      portePiece(`${cle}/bande`, u0, u1, F);
-    }
-    piece("sejour", "Séjour / cuisine", sej0, 0, w, F);
-    fenetre(murFacade, (sej0 + w) / 2, 0, Math.min(2.4, w - sej0 - 1), true);
-    fenetre(murPignon, w, F / 2, 1.2);
-    portePiece(`${cle}/bande`, sej0, w, F);
-    piece("entree", ch > 1 ? "Entrée / dégagement" : "Entrée", 0, F, sde0, prof);
-    piece("sde", "Salle d'eau", sde0, F, w, prof);
-    cl("sde", vers(sde0, F), vers(sde0, prof));
-    porte(`${cle}/sde`, sde0, (F + prof) / 2, 0.8);
+  if (!ch) {
+    // Studio : séjour sur toute la largeur, au fond l'entrée (porte de cage) et la salle d'eau (petite fenêtre).
+    const F = prof - PROF_FOND_T1_M;
+    const e = Math.max(1.4, Math.min(w - 1.8, 0.38 * w));
+    cl("fond", vers(0, F), vers(w, F));
+    cl("sde", vers(e, F), vers(e, prof));
+    piece("sejour", "Séjour / cuisine", 0, 0, w, F);
+    fenetre(murFacade, w / 2, 0, Math.min(2.4, w - 1), true);
+    piece("entree", "Entrée", 0, F, e, prof);
+    piece("sde", "Salle d'eau", e, F, w, prof);
+    porte(`${cle}/fond`, e / 2, F, 0.8);
+    porte(`${cle}/sde`, e, (F + prof) / 2, 0.8);
     porte(murCage, 0, (F + prof) / 2, 0.9);
+    fenetre(murFacadeArriere, (e + w) / 2, prof, 0.6);
     return;
   }
-  // Traversant : jour côté façade avant, nuit côté façade arrière, entrée et salle d'eau au milieu.
-  const J = ch ? 4.5 : prof - 3;
-  const N = ch ? prof - 4.5 : prof;
-  cl("jour", vers(0, J), vers(w, J));
-  if (ch) cl("nuit", vers(0, N), vers(w, N));
-  piece("sejour", "Séjour / cuisine", 0, 0, w, J);
+  const J = PROF_SEJOUR_M;
+  const C = J + PROF_COEUR_M;
+  const N = C + PROF_DEGAGEMENT_M;
+  const s0 = w - LARGEUR_SDE_M;
+  // Séjour (façade avant) et cuisine ouverte : pas de cloison entre eux ; la salle d'eau est fermée.
+  piece("sejour", "Séjour", 0, 0, w, J);
   fenetre(murFacade, w / 2, 0, Math.min(2.4, w - 1), true);
-  portePiece(`${cle}/jour`, 0, w, J);
-  piece("entree", "Entrée", 0, J, sde0, N);
-  piece("sde", "Salle d'eau", sde0, J, w, N);
-  cl("sde", vers(sde0, J), vers(sde0, N));
-  porte(`${cle}/sde`, sde0, (J + N) / 2, 0.8);
-  porte(murCage, 0, (J + N) / 2, 0.9);
-  if (!ch && murFacadeArriere) fenetre(murFacadeArriere, w - LARGEUR_SDE_TRAVERSANT_M / 2, prof, 0.6);
-  const lc = ch ? w / ch : 0;
+  fenetre(murPignon, w, J / 2, 1.2);
+  piece("cuisine", "Cuisine", 0, J, s0, C);
+  piece("sde", "Salle d'eau", s0, J, w, C);
+  cl("sde-haut", vers(s0, J), vers(w, J));
+  cl("sde", vers(s0, J), vers(s0, C));
+  // Entrée / dégagement : porte de cage, portes de la cuisine, de la salle d'eau et des chambres.
+  cl("coeur", vers(0, C), vers(w, C));
+  cl("nuit", vers(0, N), vers(w, N));
+  piece("degagement", ch > 1 ? "Entrée / dégagement" : "Entrée", 0, C, w, N);
+  porte(murCage, 0, (C + N) / 2, 0.9);
+  porte(`${cle}/coeur`, Math.max(0.6, Math.min(s0 / 2, s0 - 0.6)), C, 0.9);
+  porte(`${cle}/coeur`, s0 + LARGEUR_SDE_M / 2, C, 0.8);
+  const lc = w / ch;
   for (let k = 0; k < ch; k++) {
     const u0 = k * lc;
     const u1 = u0 + lc;
     piece(`ch${k + 1}`, ch > 1 ? `Chambre ${k + 1}` : "Chambre", u0, N, u1, prof);
     if (k < ch - 1) cl(`ch${k + 1}`, vers(u1, N), vers(u1, prof));
-    if (murFacadeArriere) fenetre(murFacadeArriere, (u0 + u1) / 2, prof, 1.2);
-    portePiece(`${cle}/nuit`, u0, u1, N);
+    fenetre(murFacadeArriere, (u0 + u1) / 2, prof, 1.2);
+    porte(`${cle}/nuit`, Math.min(Math.max((u0 + u1) / 2, u0 + 0.5), u1 - 0.5), N, 0.8);
   }
 }
 
@@ -418,7 +471,9 @@ function dessinerNiveauPlot(p: PlotPlan, j: number, niv: number, nomsLogements: 
   );
   // Cage : hall (RDC) ou palier, porte d'entrée en façade avant au rez.
   const lettre = String.fromCharCode(65 + j);
-  d.pieces.push({ id: `${k}-cage`, nom: niv === 0 ? "Hall" : "Palier", contour: rect(xa, 0, xb, D), titre: `${niv === 0 ? "Hall d'entrée" : "Palier"} · bâtiment ${lettre}` });
+  // Partie commune (nommée « … commun ») : hors surface habitable (modele.ts, estPartieCommune).
+  const rCage = { x0: EP_REFEND / 2, x1: EP_REFEND / 2, y0: EP_FACADE / 2, y1: EP_FACADE / 2 };
+  d.pieces.push({ id: `${k}-cage`, nom: niv === 0 ? "Hall commun" : "Palier commun", contour: rect(xa, 0, xb, D, rCage), titre: `${niv === 0 ? "Hall d'entrée commun" : "Palier commun"} · bâtiment ${lettre}` });
   if (niv === 0) d.ouvertures.push({ murId: fAv, centre: [(xa + xb) / 2, 0], largeur: 1.4, type: "porte", enFacade: true });
   else d.ouvertures.push({ murId: fAv, centre: [(xa + xb) / 2, 0], largeur: 1.2, type: "fenetre", enFacade: true, allege: 1, hauteur: 1.25 });
 
@@ -429,22 +484,15 @@ function dessinerNiveauPlot(p: PlotPlan, j: number, niv: number, nomsLogements: 
     const murCage = `${k}/cage-${gauche ? "a" : "b"}`;
     const murPignon = gauche ? fG : fD;
     if (!slots.length) {
-      d.pieces.push({ id: `${k}-${gauche ? "A" : "B"}-libre`, nom: "Plateau libre", contour: rect(xc, 0, xc + sens * w, D), titre: `Plateau libre (non affecté) · bâtiment ${lettre}` });
+      const r = { x0: EP_REFEND / 2, x1: EP_FACADE / 2, y0: EP_FACADE / 2, y1: EP_FACADE / 2 };
+      const contour = rect(0, 0, w, D, r).map(([u, v]) => [r3(xc + sens * u), r3(v)] as Pt);
+      d.pieces.push({ id: `${k}-${gauche ? "A" : "B"}-libre`, nom: "Plateau libre", contour, titre: `Plateau libre (non affecté) · bâtiment ${lettre}` });
       return;
     }
     for (const s of slots) {
       const nom = nomsLogements.get(s.idx)!;
       const titre = `${nom} (${s.typo}${llsIdx.has(s.idx) ? ", LLS" : ""})`;
-      if (s.bande === "traversant") {
-        dessinerLogement(d, `${k}/${nom}`, titre, s.typo, w, D, true, (u, v) => [r3(xc + sens * u), r3(v)], murCage, fAv, fAr, murPignon);
-      } else if (s.bande === "avant") {
-        dessinerLogement(d, `${k}/${nom}`, titre, s.typo, w, D / 2, false, (u, v) => [r3(xc + sens * u), r3(v)], murCage, fAv, null, murPignon);
-      } else {
-        dessinerLogement(d, `${k}/${nom}`, titre, s.typo, w, D / 2, false, (u, v) => [r3(xc + sens * u), r3(D - v)], murCage, fAr, null, murPignon);
-      }
-    }
-    if (slots.some((s) => s.bande !== "traversant")) {
-      d.murs.push({ id: `${k}/mitoyen-${gauche ? "a" : "b"}`, a: [xc, D / 2], b: [r3(xc + sens * w), D / 2], ep: EP_REFEND, nature: "refend" });
+      dessinerLogement(d, `${k}/${nom}`, titre, s.typo, w, D, (u, v) => [r3(xc + sens * u), r3(v)], murCage, fAv, fAr, murPignon);
     }
   };
   const c = p.cotes[niv];
@@ -527,9 +575,17 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
   const niveauxUtiles = Math.min(niveaux, typos.length);
   if (typos.length < demandes.length) constats.push(`Programme réduit : ${typos.length} logements placés sur ${demandes.length} demandés (${motif} avec un de plus).`);
 
-  // LLS : nombre donné, sinon part de mixité (arrondie au-dessus) ; répartis dans la liste.
-  const nLls = Math.min(typos.length, fin(P.nb_lls) && P.nb_lls >= 0 ? Math.round(P.nb_lls)
-    : fin(R.mixite_sociale_pct) && R.mixite_sociale_pct > 0 ? Math.ceil((typos.length * R.mixite_sociale_pct) / 100 - 1e-9) : 0);
+  // LLS : la part de mixité du PLU est un MINIMUM, arrondi à l'entier supérieur (60 % de 12 = 7,2 → 8) ; un nombre donné
+  // par le programme est gardé s'il est au moins égal, relevé sinon (et c'est dit) ; répartis dans la liste.
+  const llsDonnes = fin(P.nb_lls) && P.nb_lls >= 0 ? Math.round(P.nb_lls) : null;
+  const pctMixite = fin(R.mixite_sociale_pct) && R.mixite_sociale_pct > 0 ? R.mixite_sociale_pct : null;
+  const llsPlu = pctMixite !== null ? llsMinimumMixite(typos.length, pctMixite) : 0;
+  const nLls = Math.min(typos.length, Math.max(llsDonnes ?? 0, llsPlu));
+  if (pctMixite !== null) {
+    const calcul = `${fr(pctMixite)} % de ${typos.length} = ${fr((typos.length * pctMixite) / 100, 2).replace(/(,\d)0$/, "$1")}, arrondi à l'entier supérieur : ${llsPlu}`;
+    if (llsDonnes !== null && llsDonnes < llsPlu) constats.push(`Mixité sociale : ${llsDonnes} LLS au programme, sous le minimum du PLU (${calcul}) : ${nLls} LLS retenus.`);
+    else constats.push(`Mixité sociale : minimum du PLU ${calcul}${llsDonnes !== null && llsDonnes > llsPlu ? ` ; ${llsDonnes} au programme, gardés` : ""}.`);
+  }
   const llsIdx = new Set<number>(Array.from({ length: nLls }, (_, i) => Math.floor((i * typos.length) / nLls)));
   if (nLls) constats.push(`${nLls} ${nLls > 1 ? "logements locatifs sociaux (LLS) repérés" : "logement locatif social (LLS) repéré"} sur le plan, répartis dans les bâtiments.`);
 
@@ -547,6 +603,9 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
   const escaliers: Escalier[] = [];
   const titres = new Map<string, string>();
   const logements: LogementPropose[] = [];
+  let communs = 0;
+  let libres = 0;
+  let sdp = 0;
   for (let niv = 0; niv < niveauxUtiles; niv++) {
     const murs: Record<string, unknown>[] = [];
     const ouvertures: Record<string, unknown>[] = [];
@@ -577,11 +636,12 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
       // Volée droite dans la cage, contre la façade arrière, qui monte vers l'avant (arrivée sur le palier).
       if (niv < niveauxUtiles - 1) {
         const xc = p.wA + LARGEUR_CAGE_M / 2;
-        const long = 4.4;
-        const larg = 1.2;
+        const marches = MARCHES_ETAGE;
+        // La volée (15 marches pour 2,70 m) s'arrête avant les portes palières des logements.
+        const long = LONGUEUR_VOLEE_M;
+        const larg = LARGEUR_VOLEE_M;
         const y1 = PROFONDEUR_PLOT_M - 0.25;
         const montee = rot([0, -1], th);
-        const marches = Math.max(12, Math.round(HAUTEUR_ETAGE_M / 0.175));
         if (niv === 0) {
           const dep = t([xc, y1]);
           escaliersNiv.push({ id: `b${j + 1}/escalier`, forme: "droit", depart: { x: dep[0], y: dep[1] }, montee: { x: r3(montee[0]), y: r3(montee[1]) }, largeur: larg, longueur: long, marches });
@@ -591,20 +651,24 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
           escaliers.push({ niveau: niv, polygone_m: poly, montee: [r3(montee[0]), r3(montee[1])], forme: "droit", largeur_m: larg, marches });
         }
       }
+      // Parties communes, plateaux libres, surface de plancher approchée (nu intérieur des façades, trémie déduite).
+      communs += d.pieces.filter((pc) => pc.id === `b${j + 1}n${niv}-cage`).reduce((acc, pc) => acc + aire(pc.contour), 0);
+      libres += d.pieces.filter((pc) => pc.id.endsWith("-libre")).reduce((acc, pc) => acc + aire(pc.contour), 0);
+      sdp += (L - EP_FACADE) * (PROFONDEUR_PLOT_M - EP_FACADE) - (niv > 0 ? LARGEUR_VOLEE_M * LONGUEUR_VOLEE_M : 0);
       // Logements (surfaces mesurées).
       const c = p.cotes[niv];
       for (const s of [...c.A, ...c.B]) {
         const nom = noms.get(s.idx)!;
         const surf = d.pieces.filter((pc) => pc.id.startsWith(`b${j + 1}n${niv}/${nom}-`)).reduce((acc, pc) => acc + aire(pc.contour), 0);
-        logements.push({ id: nom, typologie: s.typo, niveau: niv, plot: j, lls: llsIdx.has(s.idx), traversant: s.bande === "traversant", surface_m2: r2(surf) });
+        logements.push({ id: nom, typologie: s.typo, niveau: niv, plot: j, lls: llsIdx.has(s.idx), traversant: true, surface_m2: r2(surf) });
       }
     });
     niveauxPlan.push({
       id: `n${niv}`, index: { valeur: niv, nature: "propose", source: "proposition Mimmoza" },
       libelle: niv === 0 ? "Rez-de-chaussée" : `R+${niv}`,
-      altitude: { valeur: niv * HAUTEUR_ETAGE_M, nature: "propose", source: `${fr(HAUTEUR_ETAGE_M, 2)} m par étage (proposition)` },
+      altitude: { valeur: r2(niv * HAUTEUR_ETAGE_REFERENCE_M), nature: "propose", source: `${fr(HAUTEUR_ETAGE_REFERENCE_M, 2)} m par étage (hauteur de référence validée)` },
       hauteurSousPlafond: { valeur: HSP_M, nature: "propose", source: "proposition Mimmoza" },
-      hauteurEtage: { valeur: HAUTEUR_ETAGE_M, nature: "propose", source: "proposition Mimmoza" },
+      hauteurEtage: { valeur: HAUTEUR_ETAGE_REFERENCE_M, nature: "propose", source: "proposition Mimmoza" },
       contourExterieur: null, murs, ouvertures, pieces, escaliers: escaliersNiv,
     });
   }
@@ -638,7 +702,8 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
     `${plots.length} bâtiment${plots.length > 1 ? "s" : ""} (plot${plots.length > 1 ? "s" : ""} de ${fr(PROFONDEUR_PLOT_M)} m de profondeur, cage d'escalier centrale), ${niveauxUtiles === 1 ? "RDC" : `R+${niveauxUtiles - 1}`}.`,
     `Emprise au sol ${fr(emprise, 0)} m² soit ${fr(empPct)} %${empMax !== null ? ` (maximum ${fr(empMax)} %)` : ""} ; reste ${fr(100 - empPct)} % non bâti${ptMin !== null ? ` pour ${fr(ptMin)} % de pleine terre exigés` : ""} : voirie, stationnement et cheminements ne sont pas dessinés et s'en déduisent.`,
     `Recul : ${fr(margeMin)} m au plus près des limites (${fr(recul)} m exigés).`,
-    `${logements.length} logements, ${fr(shab, 0)} m² mesurés sur le dessin (surfaces indicatives, murs compris approximativement).`,
+    `${logements.length} logements : surface habitable ${fr(shab, 0)} m² (pièces des logements au nu intérieur des murs, entrées et dégagements compris), hors ${fr(communs, 0)} m² de halls et paliers communs${libres > 0.5 ? ` et ${fr(libres, 0)} m² de plateaux non affectés` : ""} ; surface de plancher approchée ${fr(sdp, 0)} m² (nu intérieur des façades, trémies déduites, avant les autres déductions réglementaires).`,
+    `Hypothèses validées par Albé le 15/12/2026 : hauteur d'étage de référence ${fr(HAUTEUR_ETAGE_REFERENCE_M, 2)} m ; combles non chiffrés (ni surface ni logement).`,
     ...constatsConv,
     "Stationnement, locaux communs, accessibilité PMR détaillée et structure ne sont pas étudiés.",
     MENTION_PROPOSITION,
@@ -646,10 +711,11 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
   return {
     ok: true, plan, maquette, logements, constats, mention: MENTION_PROPOSITION,
     bilan: {
-      surface_parcelle_m2: Math.round(surface), niveaux: niveauxUtiles, hauteur_egout_m: r2(niveauxUtiles * HAUTEUR_ETAGE_M), plots: plots.length,
+      surface_parcelle_m2: Math.round(surface), niveaux: niveauxUtiles, hauteur_egout_m: r2(niveauxUtiles * HAUTEUR_ETAGE_REFERENCE_M), plots: plots.length,
       emprise_m2: Math.round(emprise), emprise_pct: r2(empPct), emprise_max_pct: empMax, libre_pct: r2(100 - empPct), pleine_terre_min_pct: ptMin,
       recul_applique_m: recul, recul_min_mesure_m: r2(margeMin), logements_demandes: demandes.length, logements_places: logements.length,
-      lls: nLls, shab_m2: Math.round(shab),
+      lls: nLls, shab_m2: Math.round(shab), parties_communes_m2: Math.round(communs), plateaux_libres_m2: Math.round(libres),
+      surface_pieces_m2: Math.round(shab + communs + libres), sdp_approchee_m2: Math.round(sdp), hauteur_etage_m: HAUTEUR_ETAGE_REFERENCE_M,
     },
   };
 }

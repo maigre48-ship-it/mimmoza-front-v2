@@ -721,10 +721,27 @@ export function cadreMaquette(m: Pick<Maquette, "pieces" | "murs" | "dalles">, n
   return cadre(pts.length ? pts : tous(() => true));
 }
 
-/** Surface habitable d'un niveau (hors balcons et terrasses). */
+/**
+ * Partie commune d'un immeuble (hall, palier, circulation, cage d'escalier… marqués « commun(e)(s) »), ou plateau non
+ * affecté : hors surface habitable. CONVERGENCE-3D-2 — le « Hall » d'une maison (sans « commun ») reste habitable.
+ */
+export function estPartieCommune(p: Pick<PieceMaquette, "fonction" | "titre">): boolean {
+  const t = `${p.fonction} ${p.titre}`;
+  // (« salle commune », ancien nom du séjour, reste habitable.)
+  return /\b(hall|palier|circulation|couloir|cage d.?escalier|d[ée]gagement|local|locaux)\b[^·]*\bcommun(e|s|es)?\b|parties? communes?|non affect[ée]/i.test(t);
+}
+
+/** Surface habitable d'un niveau (ou de toute la maquette) : hors balcons et terrasses, hors parties communes. */
 export function surfaceHabitable(m: Pick<Maquette, "pieces">, niveau?: number): number {
   return m.pieces
-    .filter((p) => (niveau === undefined || p.niveau === niveau) && !estExterieure(p))
+    .filter((p) => (niveau === undefined || p.niveau === niveau) && !estExterieure(p) && !estPartieCommune(p))
+    .reduce((s, p) => s + p.surface_m2, 0);
+}
+
+/** Surface des parties communes (halls, paliers… marqués « commun ») et plateaux non affectés : hors surface habitable. */
+export function surfacePartiesCommunes(m: Pick<Maquette, "pieces">, niveau?: number): number {
+  return m.pieces
+    .filter((p) => (niveau === undefined || p.niveau === niveau) && !estExterieure(p) && estPartieCommune(p))
     .reduce((s, p) => s + p.surface_m2, 0);
 }
 

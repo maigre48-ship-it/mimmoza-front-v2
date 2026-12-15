@@ -25,7 +25,7 @@ import { ID_DEMO, urlFichier, type ManifesteVisite } from "../../pages/visite/ma
 import { FICHIER_INTERACTIF, lireVisiteInteractive } from "../../lib/visiteInteractive/metadonnees";
 import {
   FICHIER_MAQUETTE, FORMAT_MAQUETTE, centre, cleAmenagement, dansPolygone, formatSurface, libelleCourtNiveau, libelleNiveau, lireMaquette,
-  libelleSurfaceTotale, lireMeubles, maquetteDepuisPieces, niveauRez, surfaceHabitable, type Maquette, type MeublePlace, type PieceMaquette,
+  libelleSurfaceTotale, lireMeubles, maquetteDepuisPieces, niveauRez, surfaceHabitable, surfacePartiesCommunes, type Maquette, type MeublePlace, type PieceMaquette,
 } from "../../lib/maquette3d/modele";
 import {
   CATALOGUE_INTEGRE, CATEGORIES, FICHIER_CATALOGUE, estEscalier, estJardin, fusionnerCatalogues, lireCatalogue, rechercherArticles,
@@ -845,6 +845,8 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
   const nbNiveau = (n: number): number => meubles.filter((m) => m.niveau === n).length;
   const filtreListe = useMemo(() => filtrePiece(rechercheListe), [rechercheListe]);
   const total = surfaceHabitable(maquette);
+  // CONVERGENCE-3D-2 : halls et paliers communs comptés à part (hors surface habitable).
+  const communs = surfacePartiesCommunes(maquette);
 
   return (
     <div className={`m3d-racine${feuilleOuverte ? " m3d-feuille-ouverte" : ""}${feuilleOuverte && feuilleReduite ? " m3d-feuille-reduite" : ""}`} ref={racine}>
@@ -1064,7 +1066,7 @@ export function VueMaquette3D({ maquette, catalogue, dossier, visiteId, retour36
         <aside className={`m3d-panneau m3d-pieces ${listeOuverte ? "" : "ferme"}`} aria-label="Pièces">
           <button type="button" className="m3d-panneau-tete m3d-repli" onClick={() => setListeOuverte((o) => !o)} aria-expanded={listeOuverte}>
             <h2>Pièces</h2>
-            <span className="m3d-total">{formatSurface(total)} {libelleSurfaceTotale(maquette)}</span>
+            <span className="m3d-total">{formatSurface(total)} {libelleSurfaceTotale(maquette)}{communs > 0 ? ` · ${formatSurface(communs)} communs` : ""}</span>
           </button>
           {listeOuverte && pieces.length > SEUIL_FILTRE_LISTE && (
             <label className="m3d-recherche m3d-filtre-pieces">
