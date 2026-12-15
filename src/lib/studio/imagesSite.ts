@@ -21,7 +21,7 @@ export const MISSION_IMAGES_SITE_ACTIF = true;
  *     stockage vidé) : la carte « Version 4K » la reprend au lieu de proposer un nouveau devis (commandeImageReprise.ts).
  * Aucun prix, aucune réservation, aucun débit n'est touché : lecture et affichage seulement.
  */
-export const IMAGES_BILAN_SITE_ACTIF = true;
+export const IMAGES_BILAN_SITE_ACTIF = false;
 export const REPRISE_COMMANDE_IMAGE_SITE_ACTIF = false;
 
 export interface EnvEssaiImages {
