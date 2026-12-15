@@ -1823,6 +1823,35 @@ function summarizeDvfDedicated(
   const summary = typeof root.summary === 'string' ? root.summary : null;
   const stats = root.stats ?? null;
   const comps = Array.isArray(root.comps) ? root.comps : [];
+  /** DVF-COMPARABLES-2 : blocs de dvf-comparables-v1 ≥ 2.4.0 relayés bornés ; absents → objet vide. */
+  function blocsDvfRecents(r: Record<string, JsonLibre>): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    const geo = r.ventes_geolocalisees;
+    if (geo && typeof geo === 'object') out.ventes_geolocalisees = pick(geo, ['libelle', 'jusquau', 'perimetre']);
+    const b = r.ventes_recentes_commune as Record<string, JsonLibre> | undefined;
+    if (b && typeof b === 'object') {
+      const type = (x: unknown) => (x && typeof x === 'object' ? pick(x, ['transactions', 'mediane', 'fourchette', 'derniere_vente']) : null);
+      const parType = (x: unknown) => {
+        const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+        return { appartements: type(o.Appartement), maisons: type(o.Maison) };
+      };
+      const seg = b.segment_demande as Record<string, unknown> | null | undefined;
+      out.ventes_recentes_commune = {
+        statut: b.statut ?? null,
+        phrase: b.phrase ?? null,
+        source: b.source && typeof b.source === 'object' ? pick(b.source, ['nom', 'base_a_jour_au']) : null,
+        periode: b.periode && typeof b.periode === 'object' ? pick(b.periode, ['du', 'au', 'apres_derniere_vente_geolocalisee']) : null,
+        ancien: parType(b.ancien),
+        neuf: parType(b.neuf),
+        ...(seg && typeof seg === 'object' ? { segment_demande: { type: seg.type ?? null, choix: seg.choix ?? null, ancien: type(seg.ancien) } } : {}),
+        ...(b.motif ? { motif: b.motif } : {}),
+        consigne: 'Bloc DISTINCT du rayon géolocalisé (commune entière, base Mimmoza) : cite-le séparément avec sa source et sa période ; ne l’additionne jamais aux comparables au rayon.',
+      };
+    }
+    const e = r.evolution_un_an;
+    if (e && typeof e === 'object') out.evolution_un_an = pick(e, ['libelle', 'pct', 'indicatif', 'source', 'type']);
+    return out;
+  }
 
   if (status === 'ok' || status === 'no_data') {
     return {
@@ -1845,6 +1874,9 @@ function summarizeDvfDedicated(
         ...(etudePourChat(root.etude) ? { etude: etudePourChat(root.etude) } : {}),
         // CHAT-FIABILITE-2 : avec la surface du bien, la même étude porte la position dans la tranche (calculée).
         ...(o.surfaceBien != null && etudePourChat(root.etude, o) ? { etude: etudePourChat(root.etude, o) } : {}),
+        // DVF-COMPARABLES-2 : deux blocs DISTINCTS (rayon géolocalisé / commune, base Mimmoza), chacun sa source et sa
+        // période, + évolution la plus récente ; seulement si la fonction les fournit (sinon sortie identique).
+        ...blocsDvfRecents(root),
       },
     };
   }
