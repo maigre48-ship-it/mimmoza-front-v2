@@ -203,3 +203,12 @@ test('contrat du site : mention identique à MENTION_PROPOSITION de planPropose.
   const mc = source('./mission-carte.ts');
   assert.equal((mc.match(/\.\.\.\(maquetteM07 \? \{ maquette_3d: maquetteM07 \} : \{\}\)/g) ?? []).length, 2, 'validation directe et reprise');
 });
+
+test('contrat croisé : la carte produite par l’exécutant est relue telle quelle par le site (lireCarteMaquette3D)', async () => {
+  const { lireCarteMaquette3D } = await import('../../../../src/spaces/copilot/studio3d/carteMaquette3D.ts');
+  const ctx = { ligne: {} as never, livres: livresAscain(), montrerPartiel: async () => {} } as ContexteExecution;
+  const r = await executeurM07Maquette(cadastre())(ctx);
+  const carte = lireCarteMaquette3D({ id: 'tc', name: 'mission_carte', status: 'success', output: { status: 'ok', data: { maquette_3d: r.donnees!.maquette_3d } } });
+  assert.ok(carte?.proposition, 'le site relit la proposition');
+  assert.deepEqual(carte!.proposition!.regles, (r.donnees!.maquette_3d as { proposition: { regles: unknown } }).proposition.regles);
+});

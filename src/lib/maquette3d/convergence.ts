@@ -21,6 +21,12 @@ export const EVENEMENT_OUVRIR_MAQUETTE_3D = "mimmoza:ouvrir-maquette-3d";
 export interface DemandeOuvertureMaquette {
   /** « pro » : ouvrir directement le panneau « Images & film pro » (export .glb vers la machine de rendu). */
   readonly panneau?: "pro";
+  /**
+   * TOUT-EN-LIGNE-1 : proposition livrée par M07 de la mission à la carte (carte `maquette_3d` de la sortie de
+   * mission_carte). Présente : la maquette est dessinée depuis CETTE entrée (parcelles, règles, programme de la mission) ;
+   * absente : 3D préparée courante de la conversation, comme avant.
+   */
+  readonly proposition?: PropositionMission;
   /** Réponse affichée sous le parcours (null : ouvert). */
   repondre: (message: string | null) => void;
   prise?: boolean;
@@ -189,4 +195,69 @@ export function entreeDepuisPreparation(p: {
       nb_lls: llsDuLibelle(p.programme?.libelle) ?? (social || null),
     },
   };
+}
+
+// ── TOUT-EN-LIGNE-1 : maquette proposée par M07 de la mission à la carte ─────────────────────────────────────
+
+/** Entrée de « Mimmoza dessine » livrée par M07 (serveur : copilot-chat/agent/mission-m07-maquette.ts, version m07-maquette/1). */
+export interface PropositionMission {
+  readonly version: "m07-maquette/1";
+  readonly titre: string;
+  readonly parcelles: readonly string[];
+  readonly commune: string | null;
+  readonly code_insee: string | null;
+  /** Contours du cadastre (Feature Polygon / MultiPolygon, WGS84), un par parcelle. */
+  readonly parcelles_geo: readonly unknown[];
+  readonly regles: ReglesPlanPropose;
+  readonly programme: ProgrammePlanPropose;
+  readonly sources: readonly string[];
+}
+
+const estObjet = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const nombreOuNul = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const POINTS: readonly PointMesure[] = ["egout", "faitage", "acrotere"];
+
+/** Lecture SANS confiance d'une proposition (sortie d'outil) ; null si elle n'a pas la forme attendue. Pur. */
+export function lirePropositionMission(v: unknown): PropositionMission | null {
+  if (!estObjet(v) || v["version"] !== "m07-maquette/1" || !estObjet(v["regles"]) || !estObjet(v["programme"])) return null;
+  const parcelles = Array.isArray(v["parcelles"]) ? v["parcelles"].filter((x): x is string => typeof x === "string" && /^[0-9A-Z]{14}$/.test(x)) : [];
+  const geo = Array.isArray(v["parcelles_geo"]) ? v["parcelles_geo"].filter((g) => {
+    const t = estObjet(g) ? (g["type"] === "Feature" && estObjet(g["geometry"]) ? g["geometry"]["type"] : g["type"]) : null;
+    return t === "Polygon" || t === "MultiPolygon";
+  }) : [];
+  if (!parcelles.length || !geo.length) return null;
+  const r = v["regles"], p = v["programme"];
+  const point = POINTS.find((x) => x === r["point_mesure"]) ?? null;
+  return {
+    version: "m07-maquette/1",
+    titre: typeof v["titre"] === "string" ? v["titre"].slice(0, 200) : "Proposition Mimmoza",
+    parcelles, commune: typeof v["commune"] === "string" ? v["commune"] : null, code_insee: typeof v["code_insee"] === "string" ? v["code_insee"] : null,
+    parcelles_geo: geo,
+    regles: {
+      hauteur_max_m: nombreOuNul(r["hauteur_max_m"]), point_mesure: point, niveaux_max: nombreOuNul(r["niveaux_max"]),
+      emprise_sol_max_pct: nombreOuNul(r["emprise_sol_max_pct"]), recul_voie_m: nombreOuNul(r["recul_voie_m"]),
+      recul_limites_m: nombreOuNul(r["recul_limites_m"]), pleine_terre_min_pct: nombreOuNul(r["pleine_terre_min_pct"]),
+      mixite_sociale_pct: nombreOuNul(r["mixite_sociale_pct"]),
+    },
+    programme: { nb_logements: nombreOuNul(p["nb_logements"]), typologies: null, niveaux: nombreOuNul(p["niveaux"]), nb_lls: nombreOuNul(p["nb_lls"]) },
+    sources: Array.isArray(v["sources"]) ? v["sources"].filter((x): x is string => typeof x === "string").slice(0, 20) : [],
+  };
+}
+
+/**
+ * Proposition de M07 → entrée de « Mimmoza dessine ». Plusieurs parcelles : un MultiPolygon (réuni ensuite par
+ * unionParcelles dans maquetteProposee.ts, comme l'assiette d'une conception). Pur.
+ */
+export function entreeDepuisPropositionMission(p: PropositionMission): EntreePlanPropose {
+  const polygones: unknown[] = [];
+  for (const g of p.parcelles_geo) {
+    const geom = estObjet(g) && g["type"] === "Feature" ? g["geometry"] : g;
+    if (!estObjet(geom)) continue;
+    if (geom["type"] === "Polygon") polygones.push(geom["coordinates"]);
+    else if (geom["type"] === "MultiPolygon" && Array.isArray(geom["coordinates"])) polygones.push(...geom["coordinates"]);
+  }
+  const parcelle = polygones.length === 1
+    ? { type: "Feature", properties: { idus: p.parcelles }, geometry: { type: "Polygon", coordinates: polygones[0] } }
+    : { type: "Feature", properties: { idus: p.parcelles }, geometry: { type: "MultiPolygon", coordinates: polygones } };
+  return { parcelle, titre: p.titre, regles: p.regles, programme: p.programme };
 }

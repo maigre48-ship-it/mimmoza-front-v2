@@ -2,7 +2,7 @@ import { texteDictee } from './utils/texteDictee';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 // CONVERGENCE-3D-1 : interrupteur allumé → la maquette 3D (proposition Mimmoza) remplace le Studio pour concevoir.
-import { CONVERGENCE_3D_SITE_ACTIF, entreeDepuisPreparation, EVENEMENT_OUVRIR_MAQUETTE_3D, type DemandeOuvertureMaquette } from '@/lib/maquette3d/convergence';
+import { CONVERGENCE_3D_SITE_ACTIF, entreeDepuisPreparation, entreeDepuisPropositionMission, EVENEMENT_OUVRIR_MAQUETTE_3D, type DemandeOuvertureMaquette } from '@/lib/maquette3d/convergence';
 import type { PreparationStockee } from './studio3d/preparationStudio';
 import {
   MapPin, Home, TrendingUp, Gauge, LandPlot, Sparkles,
@@ -660,6 +660,18 @@ export default function MimmozIAPage() {
       const d = (e as CustomEvent<DemandeOuvertureMaquette>).detail;
       if (!d || typeof d.repondre !== 'function') return;
       d.prise = true;
+      // TOUT-EN-LIGNE-1 : maquette proposée par M07 de la mission à la carte → dessinée depuis SA proposition.
+      const proposition = d.proposition;
+      if (proposition) {
+        void (async () => {
+          const { preparerMaquetteProposee } = await import('@/spaces/visite/maquetteProposee');
+          const m = preparerMaquetteProposee(entreeDepuisPropositionMission(proposition), d.panneau);
+          if (!m.ok) return m.erreur;
+          naviguerMaquette(m.url);
+          return null;
+        })().then((m) => d.repondre(m), (err: unknown) => d.repondre(err instanceof Error ? err.message : 'Ouverture de la maquette impossible.'));
+        return;
+      }
       void (async () => {
         const state = useCopilotStore.getState();
         const conversationId = state.currentConversationId;
@@ -674,7 +686,7 @@ export default function MimmozIAPage() {
     };
     window.addEventListener(EVENEMENT_OUVRIR_MAQUETTE_3D, surMaquette);
     return () => window.removeEventListener(EVENEMENT_OUVRIR_MAQUETTE_3D, surMaquette);
-  }, [ouvrirMaquetteProposee]);
+  }, [ouvrirMaquetteProposee, naviguerMaquette]);
   // VIS-15 : « Ouvrir mon projet en 3D » (fin de mission de conception, chat ou panneau Missions) — le serveur prépare la 3D
   // de la conception de la mission (action directe, moteur déterministe, aucun jeton), puis le Studio s'ouvre par le
   // parcours existant « Voir en 3D », comme « Ouvrir la 3D préparée » du Dossier 3D.

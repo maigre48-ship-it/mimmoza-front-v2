@@ -30,6 +30,10 @@ import { trackFire } from '@/lib/mimmozia/track';
 import { CarteDevisMission } from '../agent/CarteDevisMission';
 import { devisAAfficher, estAppelDevis } from '../agent/agentLogique';
 import { phraseStudioSansConception } from '../agent/projet3DMission';
+// TOUT-EN-LIGNE-1 : carte « Ouvrir la maquette 3D » (3D préparée ou maquette proposée par M07), interrupteur du site.
+import { CONVERGENCE_3D_SITE_ACTIF } from '@/lib/maquette3d/convergence';
+import { cartesMaquette3D } from '../studio3d/carteMaquette3D';
+import { CarteMaquette3D } from '../studio3d/CarteMaquette3D';
 import { CarteSuiviRendu } from '../studio3d/CarteSuiviRendu';
 import { appelsSuiviRemplaces, cartesSuivi } from '../studio3d/suiviRenduChat';
 import { CarteBriefCreatif } from '../studio3d/CarteBriefCreatif';
@@ -362,6 +366,8 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
     || (tc.name === OUTIL_EXTENSION_MAISON && tc.status !== 'running')
     || tc.name === 'proposer_suivi_projet'
     || (isActionTool(tc.name) && tc.status !== 'running' && !!readAction(tc.output));
+  // TOUT-EN-LIGNE-1 : éteint (CONVERGENCE_3D_SITE_ACTIF false) → liste vide, rien de rendu (affichage d'avant).
+  const cartesMaquette = CONVERGENCE_3D_SITE_ACTIF && message.status === 'complete' ? cartesMaquette3D(message.toolCalls) : [];
   const appelsInfo = message.toolCalls.filter((tc) => !estInteractif(tc));
   const appelsAction = message.toolCalls.filter(estInteractif);
 
@@ -417,6 +423,9 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
           {appelsAction.map((tc) => <CopilotRenderBoundary key={tc.id} label="Action proposée">{rendreAppel(tc)}</CopilotRenderBoundary>)}
         </div>
       )}
+      {cartesMaquette.length > 0 && <CopilotRenderBoundary label="Maquette 3D">
+        {cartesMaquette.map((c) => <CarteMaquette3D key={c.cle} carte={c} />)}
+      </CopilotRenderBoundary>}
       {/* VIS-45 : comptes rendus automatiques du Studio (« Bâtiment posé… », « Relief mesuré… »), sans jetons. */}
       <LignesStudio messageId={message.id} />
       {choix.bloc && message.status === 'complete' && !carteBriefDemandee && <CopilotRenderBoundary label="Réponses proposées">
