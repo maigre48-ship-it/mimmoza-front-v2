@@ -32,13 +32,17 @@
 // CARTE-FONCIER-1 : quand le bloc porte `foncier` (serveur, interrupteur COPILOT_CARTE_PRIX_FONCIER), la confirmation
 // montre, à côté du prix de vente, le champ « Prix d'acquisition du foncier (€ HT, facultatif) » PRÉREMPLI avec le prix cité
 // dans la conversation ; il part avec la validation (bilan M13 coché). Bloc sans `foncier` : affichage d'avant.
+// CARTE-PROGRAMME-1 : quand le bloc porte `programmeSouhaite` (serveur, interrupteur COPILOT_CARTE_PROGRAMME), la
+// confirmation montre « Nombre de logements souhaité (facultatif) » (M06 coché) et « Marge cible (% du CA HT, facultatif) »
+// (M13 coché), PRÉREMPLIS avec les valeurs citées dans la conversation ; ils partent avec la validation (la surface moyenne
+// citée accompagne le nombre de logements). Bloc sans `programmeSouhaite` : affichage d'avant.
 // =============================================================================
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { BlocConfigurateurMission, PrixFoncierDevis } from '@shared/conversation/blocs';
+import type { BlocConfigurateurMission, PrixFoncierDevis, ValeurPreremplieDevis } from '@shared/conversation/blocs';
 import { MENTION_PROFESSIONNEL, eurDepuisJetons, jetonsDepuisEur, sommeModulesPackHT, type CodeModule } from '@shared/billing/catalogue';
 import {
   basculerModule, consigneModuleImpossible, devisDeSelection, estCodeModule, etatOffre, grilleAJour, grilleDuBloc, messageValidation, modulesParGroupe,
-  eurosGroupes, phrasePrerequis, prixFoncierNet, prixModuleJetons as prixModuleJetonsDeGrille, prixSaisiNet, scenarioFilmParDefaut, scenarioFilmRequis, selectionDuPack,
+  decimalFr, eurosGroupes, logementsSouhaitesNet, margeCibleNet, phrasePrerequis, prixFoncierNet, prixModuleJetons as prixModuleJetonsDeGrille, prixSaisiNet, scenarioFilmParDefaut, scenarioFilmRequis, selectionDuPack,
   versionAtelierParDefaut, versionAtelierRequise, versionsAtelierVisibles, CLE_VERSION_ATELIER_M07,
   VUES_IMAGES_DEVIS_MAX, vuesImagesParDefaut, vuesImagesRequises,
 } from '@shared/mission-carte/configurateur';
@@ -84,6 +88,46 @@ export function ChampPrixFoncier({ id, valeur, origine, invalide, onChange }: {
   );
 }
 
+/** CARTE-PROGRAMME-1 : valeur de départ d'un champ prérempli (« 12 », « 10 ») ; vide sans valeur. */
+const valeurInitiale = (p: ValeurPreremplieDevis | undefined): string => (p && p.valeur !== null ? decimalFr(p.valeur) : '');
+
+/**
+ * CARTE-PROGRAMME-1 — champ « Nombre de logements souhaité (facultatif) » de la confirmation (M06 coché). Exporté pour
+ * être rendu seul par les tests (la confirmation n'apparaît qu'après un clic).
+ */
+export function ChampLogementsSouhaites({ id, valeur, origine, surfaceMoyenneM2, invalide, onChange }: {
+  id: string; valeur: string; origine: ValeurPreremplieDevis['origine']; surfaceMoyenneM2: number | null; invalide: boolean; onChange: (v: string) => void;
+}) {
+  return (
+    <p className="mzr-secondaire">
+      <label htmlFor={`${id}-logements`}>Nombre de logements souhaité (facultatif) : </label>
+      <input id={`${id}-logements`} className="mzr-champ" inputMode="numeric" value={valeur} placeholder="ex. 12"
+        aria-describedby={`${id}-logements-aide`} maxLength={4} onChange={(e) => onChange(e.currentTarget.value)} /> logements
+      <span id={`${id}-logements-aide`} className="mzr-secondaire" role={invalide ? 'alert' : undefined}>
+        {invalide ? ' Nombre entier de 1 à 999, ou laissez vide.'
+          : ` ${origine && valeur.trim() ? `${ORIGINE_PRIX_FONCIER[origine] ?? 'prérempli'} ; ` : ''}surface moyenne ${surfaceMoyenneM2 !== null ? `${decimalFr(surfaceMoyenneM2)} m² habitables (d’après la conversation)` : '62 m² habitables (valeur par défaut)'}. Le programme (M06) retient ce nombre s’il tient dans l’enveloppe constructible, sinon il le dit et propose le plafond ; le bilan et la maquette sont calculés sur le programme retenu. Vide : le plafond théorique est retenu.`}
+      </span>
+    </p>
+  );
+}
+
+/** CARTE-PROGRAMME-1 — champ « Marge cible (% du CA HT, facultatif) » de la confirmation (M13 coché). Exporté pour les tests. */
+export function ChampMargeCible({ id, valeur, origine, invalide, onChange }: {
+  id: string; valeur: string; origine: ValeurPreremplieDevis['origine']; invalide: boolean; onChange: (v: string) => void;
+}) {
+  return (
+    <p className="mzr-secondaire">
+      <label htmlFor={`${id}-marge`}>Marge cible (% du CA HT, facultatif) : </label>
+      <input id={`${id}-marge`} className="mzr-champ" inputMode="decimal" value={valeur} placeholder="ex. 10"
+        aria-describedby={`${id}-marge-aide`} maxLength={6} onChange={(e) => onChange(e.currentTarget.value)} /> %
+      <span id={`${id}-marge-aide`} className="mzr-secondaire" role={invalide ? 'alert' : undefined}>
+        {invalide ? ' Marge entre 0,5 et 60 % du CA HT, ou laissez vide.'
+          : ` ${origine && valeur.trim() ? `${ORIGINE_PRIX_FONCIER[origine] ?? 'prérempli'} ; ` : ''}le bilan calcule la charge foncière admissible avec cette marge. Vide : 18 % du CA HT, valeur par défaut du moteur de bilan (dite dans le bilan).`}
+      </span>
+    </p>
+  );
+}
+
 const ORIGINE_SCENARIO: Readonly<Record<string, string>> = {
   carte: 'Scénario proposé dans cette conversation', message: 'Scénario que vous avez envoyé', standard: 'Scénario standard du chat',
 };
@@ -109,6 +153,15 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   const [foncierSaisi, setFoncierSaisi] = useState(() => valeurInitialePrixFoncier(bloc.foncier));
   const prixAcquisitionEur = champFoncier ? prixFoncierNet(foncierSaisi) : undefined;
   const foncierInvalide = !!champFoncier && selection.includes('M13') && foncierSaisi.trim() !== '' && prixAcquisitionEur === undefined;
+  // CARTE-PROGRAMME-1 : logements souhaités (M06) et marge cible (M13) ; bloc sans `programmeSouhaite` : rien, validation d'avant.
+  const champsProgramme = bloc.programmeSouhaite;
+  const [logementsSaisis, setLogementsSaisis] = useState(() => valeurInitiale(bloc.programmeSouhaite?.logements));
+  const [margeSaisie, setMargeSaisie] = useState(() => valeurInitiale(bloc.programmeSouhaite?.margeCiblePct));
+  const logementsSouhaites = champsProgramme && selection.includes('M06') ? logementsSouhaitesNet(logementsSaisis) : undefined;
+  const margeCiblePct = champsProgramme && selection.includes('M13') ? margeCibleNet(margeSaisie) : undefined;
+  const logementsInvalides = !!champsProgramme && selection.includes('M06') && logementsSaisis.trim() !== '' && logementsSouhaites === undefined;
+  const margeInvalide = !!champsProgramme && selection.includes('M13') && margeSaisie.trim() !== '' && margeCiblePct === undefined;
+  const surfaceMoyenneM2 = champsProgramme?.surfaceMoyenneM2.valeur ?? null;
   const confirmationRef = useRef<HTMLHeadingElement>(null);
   // Horloge figée à l'affichage : le devis affiché est un aperçu, le serveur recalcule et date le sien.
   const [maintenant] = useState(() => Date.now());
@@ -168,7 +221,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   };
   const prendrePack = (code: string) => { setSelection(selectionDuPack(code)); setAnnonce(null); };
   const confirmer = () => {
-    if (!peutValider || !ctx.envoyer || foncierInvalide) return;
+    if (!peutValider || !ctx.envoyer || foncierInvalide || logementsInvalides || margeInvalide) return;
     ctx.envoyer(messageValidation({
       missionId: bloc.missionId, selection, totalJetons: devis.total_jetons,
       versionGrille: devis.version_grille, empreinteCatalogue: devis.empreinte_catalogue,
@@ -176,6 +229,8 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
       ...(bloc.adresse ? { adresse: bloc.adresse } : {}),
       ...(selection.includes('M13') && prixVenteHtM2 !== undefined ? { prixVenteHtM2 } : {}),
       ...(champFoncier && selection.includes('M13') && prixAcquisitionEur !== undefined ? { prixAcquisitionEur } : {}),
+      ...(logementsSouhaites !== undefined ? { logementsSouhaites, ...(surfaceMoyenneM2 !== null ? { surfaceMoyenneM2 } : {}) } : {}),
+      ...(margeCiblePct !== undefined ? { margeCiblePct } : {}),
       ...(scenarioChoisi ? { scenarioFilm: scenarioChoisi.empreinte } : {}),
       ...(versionChoisie ? { versionAtelier: versionChoisie.cle } : {}),
       ...(imagesRequises && vuesImages.length ? { vuesImages } : {}),
@@ -414,8 +469,14 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
           {champFoncier && selection.includes('M13') && (
             <ChampPrixFoncier id={id} valeur={foncierSaisi} origine={champFoncier.origine} invalide={foncierInvalide} onChange={setFoncierSaisi} />
           )}
+          {champsProgramme && selection.includes('M06') && (
+            <ChampLogementsSouhaites id={id} valeur={logementsSaisis} origine={champsProgramme.logements.origine} surfaceMoyenneM2={surfaceMoyenneM2} invalide={logementsInvalides} onChange={setLogementsSaisis} />
+          )}
+          {champsProgramme && selection.includes('M13') && (
+            <ChampMargeCible id={id} valeur={margeSaisie} origine={champsProgramme.margeCiblePct.origine} invalide={margeInvalide} onChange={setMargeSaisie} />
+          )}
           <div className="mzr-outils">
-            <button type="button" className="mzr-bouton mzr-bouton--principal" disabled={prixInvalide || foncierInvalide} onClick={confirmer}>Confirmer et lancer</button>
+            <button type="button" className="mzr-bouton mzr-bouton--principal" disabled={prixInvalide || foncierInvalide || logementsInvalides || margeInvalide} onClick={confirmer}>Confirmer et lancer</button>
             <button type="button" className="mzr-bouton mzr-bouton--discret" onClick={() => setPhase('choix')}>Revenir</button>
           </div>
         </div>
