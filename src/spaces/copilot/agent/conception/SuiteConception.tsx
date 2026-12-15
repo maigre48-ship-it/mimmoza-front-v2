@@ -40,7 +40,7 @@ export function SuiteConception({ mission, modele }: { mission: Mission; modele:
       // La proposition se fait dans la conversation de la prospection quand elle existe.
       if (mission.conversation_id && st.currentConversationId !== mission.conversation_id) await st.selectConversation(mission.conversation_id);
       useAgentUi.getState().fermer();
-      await sendMessage(messageLancerConception({ idu: t.idu, adresse: fiche?.adresse, commune: fiche?.commune, raison: t.raison }, mission.id), { vertical: 'promoteur' });
+      await sendMessage(messageLancerConception({ idu: t.idu, adresse: fiche?.adresse, commune: fiche?.commune, raison: t.raison, ...(t.parcel_ids ? { parcel_ids: t.parcel_ids } : {}) }, mission.id), { vertical: 'promoteur' });
     } catch {
       setErreur('Le message n’a pas pu être envoyé à MimmozIA. Réessayez.');
     } finally { setEnvoi(false); }
@@ -54,7 +54,7 @@ export function SuiteConception({ mission, modele }: { mission: Mission; modele:
         {suite.terrains.map((t) => (
           <label key={t.idu} className={`mzcp-suite__terrain${choix === t.idu ? ' is-choisi' : ''}`}>
             <input type="radio" name={`suite-${mission.id}`} checked={choix === t.idu} onChange={() => setChoix(t.idu)} />
-            <span><strong>#{t.rang} · {t.idu.slice(-6)}</strong>{t.raison && <span className="mzag-petit"> — {t.raison}</span>}</span>
+            <span><strong>#{t.rang} · {t.parcel_ids ? t.parcel_ids.map((x) => x.slice(-6)).join(' + ') : t.idu.slice(-6)}</strong>{t.raison && <span className="mzag-petit"> — {t.raison}</span>}</span>
           </label>
         ))}
       </div>

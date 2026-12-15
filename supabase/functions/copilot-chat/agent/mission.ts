@@ -59,6 +59,8 @@ import { lireTexteExtrait, planifierLecture } from '../../_shared/documents/piec
 // VIS-15 : assiette foncière groupée (plusieurs parcelles contiguës).
 import { assemblerAssiette, idusDeLaDemande, RE_IDU_ASSIETTE, type IssueAssiette } from './assiette.ts';
 import { mettreEnForme } from '../../_shared/texte/miseEnForme.ts';
+// FAISA-ASSIETTE-1 (interrupteur COPILOT_FAISA_ASSIETTE, éteint par défaut) : assiette, prix d'acquisition, devis.
+import { appliquerFaisaAssiette, faisaAssietteActif } from './faisa-assiette.ts';
 // SUITE-1 : zonage PLU d'une assiette multi-parcelles (zone par parcelle, règle la plus contraignante).
 import { appliquerZonageAuxRegles, enregistrerLectureZone, lireZonageStocke, lireZonesAssiette, noterTentative, zoneALire, type ZonageAssiette } from './zonage-assiette.ts';
 import { normaliserCodeZone, plagesLisibles } from '../../_shared/documents/lectureCiblee.ts';
@@ -600,10 +602,16 @@ export function normaliserRapport(
     preuves: kc ? preuvesDesRegles(kc.regles) : [],
     zonages_lus: zonagesLus(etat),
   });
+  // FAISA-ASSIETTE-1 (interrupteur COPILOT_FAISA_ASSIETTE, éteint par défaut) : assiette choisie = UN terrain consolidé,
+  // prix d'acquisition donné par l'utilisateur reporté (écart à la charge foncière), source du prix de vente qualifiée.
+  if (m && faisaAssietteActif()) appliquerFaisaAssiette(r, m, brouillon);
   if (m?.type === 'prospection_fonciere' || m?.type === 'faisabilite') {
     // Fin de prospection : proposer la suite « Concevoir le projet » (terrains non écartés, classés).
     const suite = suiteProposee(r.terrains as Array<Record<string, unknown>>, r.classement as Array<{ idu: string; rang: number; justification: string }>);
     if (suite) r.suite_proposee = suite;
+    // FAISA-ASSIETTE-1 : la suite « Concevoir » de l'assiette porte toutes ses parcelles (conception sur l'assiette).
+    const as = r.assiette as { idus?: string[]; idu_principal?: string } | undefined;
+    if (suite && as?.idus?.length) for (const t of suite.terrains as Array<Record<string, unknown>>) if (t.idu === as.idu_principal) t.parcel_ids = as.idus;
   }
   if (m?.type === 'conception') {
     const k = chargerConception(etat.conception, m);
@@ -2221,7 +2229,8 @@ export async function executerOutilAgentChat(
         const tier = await deps.tierUtilisateur(userId);
         // Pire cas PROPRE aux missions (entrée plafonnée, sortie d'étape, sans web).
         const pire = pireCasEtapeMission(deps.debitJetons, tier);
-        const devis = calculerDevis({ type, tier, pireCasEtape: pire });
+        // FAISA-ASSIETTE-1 (interrupteur allumé) : bas de fourchette réaliste (une mission courte coûte moins que 40 % du max).
+        const devis = calculerDevis({ type, tier, pireCasEtape: pire, ...(faisaAssietteActif() ? { minimumRealiste: true } : {}) });
         if (!devisViable(devis, pire)) {
           return { status: 'error', source: SOURCE, message: 'Devis impossible à établir.' };
         }

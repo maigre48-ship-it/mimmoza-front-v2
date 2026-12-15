@@ -55,14 +55,14 @@ function tableau(ws: ExcelJS.Worksheet, colonnes: string[], lignes: Valeur[][], 
 
 export function lignesComparatif(m: ModeleRapport): Valeur[][] {
   return m.terrains.map((t) => [
-    t.rang, t.idu, [t.adresse, t.commune].filter(Boolean).join(', ') || null, t.surface_m2, t.zonageCode,
+    t.rang, t.assiette ? t.assiette.idus.join(' + ') : t.idu, [t.adresse, t.commune].filter(Boolean).join(', ') || null, t.surface_m2, t.zonageCode,
     proprietaireTexte(t), t.charge_fonciere, t.charge_fonciere_m2, t.verdict,
   ]);
 }
 export const COLONNES_COMPARATIF = ['Rang', 'Parcelle', 'Adresse', 'Surface', 'Zonage', 'Propriétaire', 'Charge foncière admissible', 'Par m² de terrain', 'Verdict'];
 
 function fiche(ws: ExcelJS.Worksheet, t: TerrainModele) {
-  ligneTexte(ws, `#${t.rang} — ${t.idu}${t.adresse ? ` — ${t.adresse}` : ''}`, 'section');
+  ligneTexte(ws, `#${t.rang} — ${t.assiette ? `Assiette ${t.assiette.idus.join(' + ')}` : t.idu}${t.adresse ? ` — ${t.adresse}` : ''}`, 'section');
   const infos: [string, Valeur, string | null][] = [
     ['Commune', t.commune, null], ['Surface', t.surface_m2, FORMATS.m2], ['Zonage', [t.zonageCode, t.zonageLibelle].filter(Boolean).join(' — ') || null, null],
     ['Verdict', t.verdict, null], ['Score', t.score, '0.0'], ['Logements possibles', t.potentiel_logements, '0'],

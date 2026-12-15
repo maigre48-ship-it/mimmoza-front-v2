@@ -244,6 +244,40 @@ export interface TerrainModele {
   cfM2Calculee: boolean;
   bilan: BilanTerrain | null;
   hypothesesSpecifiques: Partial<JeuHypotheses>;
+  /** FAISA-ASSIETTE-1 : assiette choisie par l'utilisateur (plusieurs parcelles = UN terrain), sinon absent. */
+  assiette?: AssietteModele | null;
+  /** FAISA-ASSIETTE-1 : propriétaires des parcelles d'une assiette, quand ils sont plusieurs. */
+  proprietaires?: Proprietaire[];
+  /** Référence courte affichée (« AI0002 », ou « AI0001 + AI0002 » pour une assiette). */
+  libelle?: string;
+}
+
+/** FAISA-ASSIETTE-1 — assiette foncière d'un terrain du rapport. */
+export interface AssietteModele { idus: string[]; libelle: string; parcelles: Array<{ idu: string; surface_m2: Nombre }>; source: string | null }
+
+/** FAISA-ASSIETTE-1 — prix d'acquisition donné par l'utilisateur, et écart à la charge foncière admissible. */
+export interface PrixAcquisitionModele { valeur: number; source: string | null; idu: string | null; chargeFonciere: Nombre; ecart: Nombre }
+
+/** Référence courte d'un terrain : « AI0001 + AI0002 » pour une assiette, sinon les 6 derniers caractères de l'idu. */
+export function libelleTerrain(t: Pick<TerrainModele, 'idu'> & { assiette?: AssietteModele | null; libelle?: string }): string {
+  return t.libelle ?? t.assiette?.libelle ?? (t.idu.length > 8 ? t.idu.slice(-6) : t.idu);
+}
+
+function lireAssiette(v: unknown): AssietteModele | null {
+  if (!estObj(v) || !Array.isArray(v.idus)) return null;
+  const idus = v.idus.map((x) => texte(x)).filter((x): x is string => !!x);
+  if (idus.length < 2) return null;
+  const parcelles = Array.isArray(v.parcelles)
+    ? v.parcelles.filter(estObj).flatMap((p) => { const idu = texte(p.idu); return idu ? [{ idu, surface_m2: nombre(p.surface_m2) }] : []; })
+    : idus.map((idu) => ({ idu, surface_m2: null }));
+  return { idus, libelle: texte(v.libelle) ?? idus.map((i) => (i.length > 8 ? i.slice(-6) : i)).join(' + '), parcelles, source: texte(v.source) };
+}
+
+function lirePrixAcquisition(v: unknown): PrixAcquisitionModele | null {
+  if (!estObj(v)) return null;
+  const valeur = nombre(v.valeur_eur);
+  if (valeur == null || valeur <= 0) return null;
+  return { valeur, source: texte(v.source), idu: texte(v.idu), chargeFonciere: nombre(v.charge_fonciere_admissible_ht), ecart: nombre(v.ecart_eur) };
 }
 
 /** « UC91D19 — Zone de Centralité (PLUi Est E… » → code + libellé. */
@@ -318,6 +352,8 @@ export interface ModeleRapport {
   /** Message honnête quand tous les terrains ont la même charge foncière. */
   noteBilanIdentique: string | null;
   avertissement: string;
+  /** FAISA-ASSIETTE-1 — prix d'acquisition donné par l'utilisateur (rapport v2 `prix_acquisition`), sinon absent. */
+  prixAcquisition?: PrixAcquisitionModele | null;
   /** BIM-04 — chiffrage du modèle 3D (détail par lot, onglet « Travaux par lot » de l'Excel) ; absent : ratio. */
   chiffrageTravaux?: CoutTravauxModele | null;
 }
@@ -424,6 +460,13 @@ export function construireModeleRapport(mission: MissionPourRapport, brut: unkno
       cfM2Calculee: cfM2Source == null && cfM2 != null,
       bilan,
       hypothesesSpecifiques: spec,
+      // FAISA-ASSIETTE-1 : champs présents seulement pour une assiette (rapports existants inchangés).
+      ...((): Partial<TerrainModele> => {
+        const assiette = lireAssiette(t.assiette);
+        if (!assiette) return {};
+        const proprietaires = Array.isArray(t.proprietaires) ? t.proprietaires.map(lireProprietaire).filter((p): p is Proprietaire => !!p) : [];
+        return { assiette, libelle: assiette.libelle, ...(proprietaires.length > 1 ? { proprietaires } : {}) };
+      })(),
     };
   }).sort((a, b) => a.rang - b.rang);
 
@@ -483,7 +526,19 @@ export function construireModeleRapport(mission: MissionPourRapport, brut: unkno
     jetons: nombre(r.jetons_consommes),
     noteBilanIdentique,
     avertissement: AVERTISSEMENT,
+    ...((): Partial<ModeleRapport> => { const p = lirePrixAcquisition(r.prix_acquisition); return p ? { prixAcquisition: p } : {}; })(),
   };
+}
+
+/**
+ * FAISA-ASSIETTE-1 — prix d'acquisition à reporter dans la colonne d'un terrain (ligne « Prix d'acquisition négocié »
+ * de l'Excel, marge réelle du bilan) : le terrain désigné par le rapport, ou l'unique terrain. null sinon.
+ */
+export function prixAcquisitionDuTerrain(m: Pick<ModeleRapport, 'prixAcquisition' | 'terrains'>, t: Pick<TerrainModele, 'idu'>): Nombre {
+  const p = m.prixAcquisition;
+  if (!p) return null;
+  if (p.idu) return p.idu === t.idu ? p.valeur : null;
+  return m.terrains.length === 1 && m.terrains[0].idu === t.idu ? p.valeur : null;
 }
 
 /** Hypothèses effectives d'un terrain : communes, remplacées par ses valeurs propres. */

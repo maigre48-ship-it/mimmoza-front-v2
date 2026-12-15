@@ -178,6 +178,20 @@ export function instantaneDepuisSources(s: SourcesParcours, typeChoisi: TypeParc
 const RE_OUTILS_PARCOURS = /^(studio_|proposer_mission$|etat_mission$)/;
 
 /**
+ * FAISA-ASSIETTE-1 (15/12/2026) — appel d'outil qui touche au parcours visuel. Constat : sous le devis d'une mission de
+ * FAISABILITÉ (« Fais-moi une faisabilité sur un terrain à Ascain »), la carte « Votre parcours · Images — 0 sur 8 » s'affichait :
+ * `proposer_mission` comptait quel que soit le type de mission. Une mission ne touche au parcours que si c'est une
+ * CONCEPTION (dossier → 3D → images) ; type illisible (ancien fil) : comportement d'avant, l'appel compte.
+ */
+export function appelTouchantLeParcours(t: { name: string; input?: unknown; output?: unknown }): boolean {
+  if (!RE_OUTILS_PARCOURS.test(t.name)) return false;
+  if (t.name.startsWith('studio_')) return true;
+  const o = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
+  const type = o(o(t.output)?.data)?.type ?? o(t.input)?.type;
+  return typeof type !== 'string' || !type.trim() || type === 'conception';
+}
+
+/**
  * Message après lequel la carte « Votre parcours » s'affiche (UNE seule carte vivante par conversation) : la dernière
  * réponse de Mimmo qui touche au parcours (question sur une image / un film / une visite / la plaquette, outil Studio ou
  * mission, bloc d'habillage ou de parcours). À défaut, si une conception est terminée ou une 3D préparée, la dernière
@@ -192,7 +206,7 @@ export function ancreCarteParcours(messages: readonly MessageEcran[], sources: S
     const question = [...messages.slice(0, i)].reverse().find((x) => x.role === 'user')?.text ?? '';
     const lu = lireBlocParcours(question);
     const pertinent = lu.present || /```mimmoza-brief/.test(question) || typeParcoursDesMessagesStrict(lu.visible)
-      || (m.toolCalls ?? []).some((t) => RE_OUTILS_PARCOURS.test(t.name));
+      || (m.toolCalls ?? []).some(appelTouchantLeParcours);
     if (pertinent) return m.id;
   }
   const avance = !!sources && (sources.volume.pret || sources.conception?.statut === 'terminee' || sources.travaux.length > 0);
@@ -222,7 +236,7 @@ export function affichageCarteParcours(messages: readonly MessageEcran[], source
   const lu = lireBlocParcours(question);
   const pertinente = lu.present || /```mimmoza-brief/.test(question)
     || typeParcoursDesMessagesStrict(lu.visible) || parle3D(lu.visible)
-    || (derniere.toolCalls ?? []).some((t) => RE_OUTILS_PARCOURS.test(t.name));
+    || (derniere.toolCalls ?? []).some(appelTouchantLeParcours);
   if (pertinente) return 'carte';
   return ancreCarteParcours(messages, sources) ? 'bouton' : null;
 }

@@ -15,7 +15,7 @@
 // Le moteur unique est lu sans modification (ombre.ts, inversion.ts, moteur.ts).
 // =============================================================================
 import type ExcelJS from 'exceljs';
-import { hypothesesTerrain, type ModeleRapport, type Nombre, type TerrainModele } from './rapportModele.ts';
+import { hypothesesTerrain, prixAcquisitionDuTerrain, type ModeleRapport, type Nombre, type TerrainModele } from './rapportModele.ts';
 import { calculerBilan, entreesDepuisJeu, type EntreesBilan } from './bilanCalcul.ts';
 import { entreesDepuisRebours, ombreRebours, type EntreeJournalOmbre, type HypothesesRebours } from '../../../../../supabase/functions/_shared/finance/bilan/ombre.ts';
 import { chargeFonciereMaximale, type ResultatInversion } from '../../../../../supabase/functions/_shared/finance/bilan/inversion.ts';
@@ -93,7 +93,7 @@ const FMT_EUR = '#,##0" €"';
 export function ajouterOngletsMoteurUnique(wb: ExcelJS.Workbook, m: ModeleRapport, mode: ModeBilanMoteurUnique): void {
   if (mode === 'eteint') return;
   const terrains = m.terrains.length ? m.terrains : [TERRAIN_VIDE];
-  const calculs = terrains.map((t) => bilanReboursUnique(entreesDepuisJeu(hypothesesTerrain(m, t), t.surface_m2)));
+  const calculs = terrains.map((t) => bilanReboursUnique(entreesDepuisJeu(hypothesesTerrain(m, t), t.surface_m2, prixAcquisitionDuTerrain(m, t))));
 
   const w = wb.addWorksheet(FEUILLE_MOTEUR_UNIQUE, { views: [{ showGridLines: false }] });
   w.columns = [{ width: 52 }, { width: 18 }, { width: 18 }, { width: 16 }, { width: 80 }];
@@ -175,9 +175,9 @@ export function ajouterFeuilleBilanValeursUnique(wb: ExcelJS.Workbook, m: Modele
   };
   const sousTitre = (t: string) => { b.getCell(l, 1).value = t; b.getCell(l, 1).font = police({ bold: true, size: 11 }); l++; };
   terrains.forEach((t) => {
-    const e = entreesDepuisJeu(hypothesesTerrain(m, t), t.surface_m2);
+    const e = entreesDepuisJeu(hypothesesTerrain(m, t), t.surface_m2, prixAcquisitionDuTerrain(m, t));
     const c = bilanReboursUnique(e);
-    b.getCell(l, 1).value = `Terrain n°${t.rang} — ${t.idu}${t.adresse ? ` (${t.adresse.split(',')[0]})` : ''}`; b.getCell(l, 1).font = police({ bold: true, size: 11.5 }); l++;
+    b.getCell(l, 1).value = `Terrain n°${t.rang} — ${t.assiette ? `assiette ${t.assiette.idus.join(' + ')}` : t.idu}${t.adresse ? ` (${t.adresse.split(',')[0]})` : ''}`; b.getCell(l, 1).font = police({ bold: true, size: 11.5 }); l++;
     if (!c.bilan || !c.inversion) {
       b.getCell(l, 1).value = 'Bilan incomplet : hypothèses indispensables à renseigner (onglet « Hypothèses »). Pas de charge foncière.';
       b.getCell(l, 1).font = police({ italic: true, color: { argb: 'FFB91C1C' } }); l++;

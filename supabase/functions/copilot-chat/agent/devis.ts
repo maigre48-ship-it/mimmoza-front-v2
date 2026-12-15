@@ -116,6 +116,12 @@ export interface EntreeDevis {
   plafondJetons?: number;
   /** Horloge (tests) : date d'émission du devis. */
   maintenant?: Date;
+  /**
+   * FAISA-ASSIETTE-1 (interrupteur COPILOT_FAISA_ASSIETTE) : bas de fourchette = pire cas d'UNE étape au lieu de 40 % du
+   * maximum. Constat du 15/12 : faisabilité annoncée « entre 56 et 140 jetons », coût réel 24 — les étapes réelles
+   * n'atteignent presque jamais le plafond d'entrée, et une mission courte en fait peu. Le maximum (réservé) ne change pas.
+   */
+  minimumRealiste?: boolean;
 }
 
 export function bornerEtapes(n: number | undefined, type: TypeMission): number {
@@ -132,14 +138,17 @@ export function calculerDevis(e: EntreeDevis): Devis {
     etapes = Math.min(etapes, Math.floor(Math.max(0, e.plafondJetons) / pire));
   }
   const jetons_max = etapes * pire;
-  const jetons_min = Math.min(jetons_max, Math.max(pire, Math.ceil(jetons_max * PART_MIN)));
+  const jetons_min = e.minimumRealiste
+    ? Math.min(jetons_max, pire)
+    : Math.min(jetons_max, Math.max(pire, Math.ceil(jetons_max * PART_MIN)));
   const duree_estimee_min = Math.max(2, Math.round((etapes * SECONDES_PAR_ETAPE * 0.6) / 60));
   const techniques = Math.min(ETAPES_TECHNIQUES_RESERVEES[e.type] ?? 0, Math.max(0, etapes - ETAPES_MIN));
   const explication =
     `${LIBELLES[e.type]} en ${etapes} étapes au plus (plan, recherches, analyses, rapport${techniques ? `, dont ${techniques} réservées à la lecture du règlement` : ''}). ` +
     `Chaque étape coûte au maximum ${pire} jetons ; ${jetons_max} jetons sont réservés au lancement, ` +
     `seul le réellement consommé est débité et le reste est rendu à la clôture. ` +
-    `Si la réserve s'épuise, la mission s'arrête proprement avec un rapport partiel.`;
+    `Si la réserve s'épuise, la mission s'arrête proprement avec un rapport partiel.` +
+    (e.minimumRealiste ? ` Le bas de la fourchette correspond à une mission courte : le coût réel dépend du nombre d'étapes réellement faites et reste le plus souvent loin du maximum.` : '');
   const emis = e.maintenant ?? new Date();
   return {
     jetons_min, jetons_max, etapes_max: etapes, duree_estimee_min, tier: e.tier, explication,

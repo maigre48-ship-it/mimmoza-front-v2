@@ -10,9 +10,9 @@ import type { Mission } from './agent.types';
 import { formatJetons } from './agentLogique';
 import { useAgentUi } from './agentUi.store';
 import {
-  construireModeleRapport, DEFINITIONS_HYPOTHESES, fEur, fEurM2, fM2, fNb, formatHypothese, type TerrainModele,
+  construireModeleRapport, DEFINITIONS_HYPOTHESES, libelleTerrain, fEur, fEurM2, fM2, fNb, formatHypothese, type TerrainModele,
 } from './rapport/rapportModele';
-import { LIBELLE_QUALITE_CONTACT, proprietaireTexte } from './rapport/rapportTexte';
+import { LIBELLE_QUALITE_CONTACT, proprietaireTexte, textePrixAcquisition } from './rapport/rapportTexte';
 import type { FormatExport } from './rapport/exporterRapport';
 import { SuiteConception } from './conception/SuiteConception';
 import { CarteConceptionPrete } from './conception/CarteConceptionPrete';
@@ -124,7 +124,7 @@ export function RapportMission({ mission, partiel }: { mission: Mission; partiel
                 {m.terrains.map((t) => (
                   <tr key={t.idu}>
                     <td>#{t.rang}</td>
-                    <td><strong title={t.idu}>{t.idu.slice(-6)}</strong>{t.adresse && <div className="mzag-petit">{t.adresse}</div>}</td>
+                    <td><strong title={t.assiette ? t.assiette.idus.join(' + ') : t.idu}>{libelleTerrain(t)}</strong>{t.assiette && <div className="mzag-petit">Assiette de {t.assiette.idus.length} parcelles</div>}{t.adresse && <div className="mzag-petit">{t.adresse}</div>}</td>
                     <td>{fM2(t.surface_m2)}</td>
                     <td title={t.zonageLibelle ?? undefined}>{t.zonageCode ?? '—'}</td>
                     <td>{proprietaireTexte(t)}</td>
@@ -137,13 +137,14 @@ export function RapportMission({ mission, partiel }: { mission: Mission; partiel
             </table>
           </div>
           {m.noteBilanIdentique && <p className="mzag-info" style={{ margin: '10px 0 0' }}>{m.noteBilanIdentique}</p>}
+          {m.prixAcquisition && <p className="mzag-info" style={{ margin: '10px 0 0' }}>{textePrixAcquisition(m.prixAcquisition)}</p>}
         </>
       )}
 
       {m.classement.some((c) => c.justification && c.justification !== m.terrains.find((t) => t.idu === c.idu)?.verdict) && (
         <>
           <h4>Classement</h4>
-          <ol className="mzag-puces">{m.classement.map((c) => <li key={c.idu}><strong>{c.idu.slice(-6)}</strong> — {c.justification}</li>)}</ol>
+          <ol className="mzag-puces">{m.classement.map((c) => <li key={c.idu}><strong>{(() => { const t = m.terrains.find((x) => x.idu === c.idu); return t ? libelleTerrain(t) : c.idu.slice(-6); })()}</strong> — {c.justification}</li>)}</ol>
         </>
       )}
 
@@ -232,12 +233,12 @@ function FicheTerrain({ t }: { t: TerrainModele }) {
     <details className="mzag-fiche">
       <summary>
         <span className={`mzag-verdict mzag-verdict--${t.ton}`}>{t.verdict ?? '—'}</span>
-        <strong>#{t.rang} · {t.idu}</strong>
+        <strong>#{t.rang} · {t.assiette ? `Assiette ${t.assiette.idus.join(' + ')}` : t.idu}</strong>
         {t.adresse && <span className="mzag-petit"> — {t.adresse}</span>}
       </summary>
       <dl className="mzag-fiche__infos">
         {t.score != null && <><dt>Score</dt><dd>{fNb(t.score)}</dd></>}
-        <dt>Surface</dt><dd>{fM2(t.surface_m2)}</dd>
+        <dt>Surface</dt><dd>{fM2(t.surface_m2)}{t.assiette && <span className="mzag-petit"> — {t.assiette.parcelles.map((p) => `${p.idu.slice(-6)} ${fM2(p.surface_m2)}`).join(' + ')}</span>}</dd>
         <dt>Zonage</dt><dd>{[t.zonageCode, t.zonageLibelle].filter(Boolean).join(' — ') || '—'}</dd>
         <dt>Propriétaire</dt><dd>{proprietaireTexte(t)}{t.proprietaire?.deduit && <span className="mzag-petit"> (d’après le texte du rapport)</span>}</dd>
         <dt>Logements possibles</dt><dd>{fNb(t.potentiel_logements)}</dd>
