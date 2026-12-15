@@ -23,7 +23,7 @@
 // à l'octet). Module PUR (aucun réseau, aucune base, aucune horloge).
 // =============================================================
 
-import { chiffresDeLaSynthese, mesureDe, syntheseDuTour, type SortieDuTour } from './variantes-sources.ts';
+import { chiffresDeLaSynthese, mesureDe, nombresDeclares, syntheseDuTour, type SortieDuTour } from './variantes-sources.ts';
 import { HAUTEUR_ETAGE_M, OUTIL_CALCULER_CAPACITE } from './capacite.ts';
 import { LANGUE_BLOC_CHOIX } from './choix.ts';
 import type { ResultatOutil } from './types.ts';
@@ -120,6 +120,52 @@ export function coherenceBilanCapacite(r: ResultatOutil, input: Json, sorties: r
   return { ...r, data: { ...d, coherence_capacite: texte }, message: `${r.message ? `${r.message} ` : ''}Cite « coherence_capacite » telle quelle.` };
 }
 
+/* ───────────────────────── 1 bis. SDP du bilan : jamais le plafond théorique par défaut ───────────────────────── */
+
+const NBM = '(\\d{1,3}(?:[  \\u202f]\\d{3})+|\\d+)(?:[.,]\\d+)?';
+const lireM2 = (x: string) => Number(x.replace(/[   ]/g, ''));
+/** Plafonds théoriques de surface de plancher connus : capacité / programmes du tour, rappel des tours précédents. Pure. */
+export function plafondsSdp(sorties: readonly SortieDuTour[], rappel?: string | null): number[] {
+  const out: number[] = [];
+  for (const x of sorties) {
+    const d = obj(obj(x.output).data);
+    if (x.name === OUTIL_CALCULER_CAPACITE && nb(d.surface_plancher_brute_max_m2) !== null) out.push(nb(d.surface_plancher_brute_max_m2)!);
+    if (x.name === 'comparer_trois_programmes' && nb(obj(d.plafond).sdp_brute_m2) !== null) out.push(nb(obj(d.plafond).sdp_brute_m2)!);
+  }
+  for (const m of (rappel ?? '').matchAll(/"?(?:surface_plancher_brute_max_m2|sdp_brute_m2)"?\s*[:=]\s*(\d+(?:\.\d+)?)/g)) out.push(Number(m[1]));
+  return [...new Set(out.filter((v) => v > 0))];
+}
+/** Surfaces de plancher écrites dans la conversation (« 700 m² SDP », « SDP de 700 m² »), dans l'ordre. Pure. */
+export function sdpDesTextes(textes: readonly string[]): number[] {
+  const out: number[] = [];
+  const re = new RegExp(`${NBM}\\s*m²\\s*(?:de\\s+)?(?:SDP|surface de plancher)|(?:SDP|surface de plancher)\\s*(?:de|:|=|d['’]environ|≈)?\\s*${NBM}\\s*m²`, 'gi');
+  for (const t of textes) for (const m of t.slice(0, 50_000).matchAll(re)) { const v = lireM2(m[1] ?? m[2]); if (v > 0) out.push(v); }
+  return out;
+}
+
+/**
+ * Bilan programme (`sdp_m2`) égal à un PLAFOND théorique de surface de plancher (capacité réglementaire : emprise × niveaux,
+ * reculs non appliqués) que l'utilisateur n'a pas écrit : le plafond n'est pas un programme → aucun bilan, UNE question
+ * (surface du programme de la conversation, ou plafond) avec ses réponses cliquables. Sinon null. Pure.
+ */
+export function sdpBilanAConfirmer(input: Json, sorties: readonly SortieDuTour[], rappel: string | null | undefined, textesUtilisateur: readonly string[], textesConversation: readonly string[]): ResultatOutil | null {
+  const sdp = nb(input.sdp_m2);
+  if (sdp === null) return null;
+  const plafond = plafondsSdp(sorties, rappel).find((p) => Math.abs(p - sdp) <= 1);
+  if (plafond === undefined) return null;
+  // Surface écrite par l'utilisateur (« 1 880 m² », réponse cliquée comprise) : son choix, le bilan se calcule.
+  if ([...sdpDesTextes(textesUtilisateur), ...nombresDeclares(textesUtilisateur, 'm2')].some((v) => Math.abs(v - sdp) <= 1)) return null;
+  const autres = [...new Set(sdpDesTextes(textesConversation).filter((v) => Math.abs(v - plafond) > 1))].slice(-2);
+  const options = [...autres.map((v) => `${fr(v)} m² de SDP (programme)`), `${fr(plafond)} m² (plafond théorique)`].map((o) => o.slice(0, 60));
+  const question = `Quelle surface de plancher retenir pour le bilan ? ${fr(plafond)} m² est le plafond théorique de la capacité (reculs non appliqués), pas un programme${autres.length ? ` ; la conversation parle de ${autres.map((v) => `${fr(v)} m²`).join(' et ')}` : ''}.`;
+  const bloc = '```' + LANGUE_BLOC_CHOIX + '\n' + JSON.stringify({ v: 1, questions: [{ id: 'sdp_bilan', libelle: 'Surface de plancher du bilan', options: options.length >= 2 ? options : [...options, 'Autre surface'], multiple: false }], libre: true, a_toi_de_choisir: false }) + '\n```';
+  return {
+    status: 'partial', source: 'calculer_bilan_financier — surface de plancher contrôlée (CHAT-FAISA-2)',
+    message: 'BILAN NON CALCULÉ : la surface de plancher passée est le plafond théorique de la capacité, pas celle du programme. Dis-le en une phrase, puis pose UNIQUEMENT question_unique ; ses réponses cliquables sont ajoutées par le serveur (n’écris aucun bloc de choix). Aucun montant.',
+    data: { missing: ['Surface de plancher du programme retenu'], question_unique: question, bloc_choix: bloc, chiffres_recus: input },
+  };
+}
+
 /* ───────────────────────── 2. Garde des chiffres : texte réellement affiché par le chat ───────────────────────── */
 
 /** Titre de la synthèse qui suit un rapport parcellaire (même motif que CopilotMessage.tsx). */
@@ -154,6 +200,13 @@ export function texteAfficheParLeChat(texte: string, appels: ReadonlyArray<{ nam
     }
   }
   return t.replace(RE_BLOC_3D, '').replace(RE_BLOC_3D_OUVERT, '').replace(RE_MARQUEUR_BLOC, '');
+}
+
+/** Outils de CALCUL (moteurs déterministes du serveur) : leurs résultats sont des sources pour la garde des chiffres. */
+export const RE_OUTIL_DE_CALCUL = /^(?:calculer_|comparer_|simuler_)|^get_couts_(?:construction|renovation)$/;
+/** Sorties des outils de calcul aboutis du tour (pour `gardeChiffres({ sourcesCalcul })`). Pure. */
+export function sortiesDeCalcul(appels: ReadonlyArray<{ name: string; status?: string; output?: unknown }>): unknown[] {
+  return appels.filter((a) => RE_OUTIL_DE_CALCUL.test(a.name) && a.status === 'success').map((a) => a.output);
 }
 
 /* ───────────────────────── 3. Zonage ABC : jamais la zone du modèle ───────────────────────── */
@@ -230,6 +283,76 @@ export function filtreFluxNomsOutils(envoyer: (delta: string) => void, noms: Rea
       if (sortie) envoyer(sansNomsOutils(sortie, noms));
     },
     vider: () => { if (retenu) { const r = retenu; retenu = ''; envoyer(sansNomsOutils(r, noms)); } },
+  };
+}
+
+/* ───────────────────────── 6. Narration interne (« plomberie ») : jamais affichée ───────────────────────── */
+
+/** Indices de plomberie : champ nul, résumé technique, moteur qui accepte ou refuse, appels d'outils en parallèle. */
+const RE_PLOMBERIE = /\bchamps?\s+(?:null|nul|vide)\b|\bnull\b|\bsummary\b|\ble moteur (?:accepte|refuse|rejette|n['’]accepte)|\bl['’]outil\b|\bles outils\b|\ben parall[eè]le\b|\bpasser par\b|\bpasse (?:directement )?par\b|\brepasse par\b|\bremontent? pas\b/i;
+const RE_PREMIERE_PERSONNE = /^(?:je\b|j['’]|nous\b|on\b)/i;
+
+/**
+ * Une phrase est une NARRATION INTERNE (à ne pas afficher) quand elle parle de la plomberie : écrite à la première
+ * personne avec un nom d'outil ou un indice de plomberie (« Je dois passer par … pour que le moteur accepte la surface »,
+ * « Je lance les deux en parallèle »), ou mentionnant un champ nul / un « summary » (« … via le summary (champ null) »).
+ * Lignes de tableau et blocs de code : jamais. Pure.
+ */
+export function estNarrationInterne(phrase: string, noms: ReadonlySet<string>): boolean {
+  if (phrase.includes('|')) return false;
+  const p = phrase.trim().replace(/^(?:[-*>•]|\d+[.)])\s+/, '').replace(/^[*_]+/, '');
+  if (!p) return false;
+  const outil = (p.match(/[A-Za-z0-9_]+/g) ?? []).some((m) => m.includes('_') && noms.has(m));
+  if (RE_PREMIERE_PERSONNE.test(p) && (outil || RE_PLOMBERIE.test(p))) return true;
+  return /\bchamps?\s+(?:null|nul)\b|\bsummary\b/i.test(p);
+}
+
+/**
+ * Filtre de texte par PHRASE (fin de phrase « . ! ? … » suivie d'une espace, ou fin de ligne) : narration interne
+ * retirée, noms d'outils remplacés par leur libellé ; blocs de code (```…```) laissés tels quels. Le même objet sert au flux
+ * (`ajouter` au fil des jetons, `vider` en fin de bloc) et au texte enregistré (`texteSansPlomberie`) : même découpage,
+ * même résultat.
+ */
+export class FiltrePhrases {
+  private reste = '';
+  private dansCode = false;
+  constructor(private readonly noms: ReadonlySet<string>) {}
+  private segment(seg: string): string {
+    if (/^\s*```/.test(seg)) { this.dansCode = !this.dansCode; return seg; }
+    if (this.dansCode) return seg;
+    // Phrase retirée ; son retour à la ligne est gardé (la ligne suivante ne se colle pas à la précédente).
+    if (estNarrationInterne(seg, this.noms)) return seg.endsWith('\n') ? '\n' : '';
+    return sansNomsOutils(seg, this.noms);
+  }
+  /** Ajoute du texte ; rend ce qui peut être émis (phrases complètes). */
+  ajouter(t: string): string {
+    this.reste += t;
+    let out = ''; let i = 0;
+    const re = /[.!?…][ \t]|\n/g;
+    for (let m = re.exec(this.reste); m; m = re.exec(this.reste)) {
+      const fin = m.index + m[0].length;
+      out += this.segment(this.reste.slice(i, fin));
+      i = fin;
+    }
+    this.reste = this.reste.slice(i);
+    return out;
+  }
+  /** Fin du bloc : rend le reste (dernière phrase sans ponctuation finale). */
+  vider(): string { const r = this.reste; this.reste = ''; const o = r ? this.segment(r) : ''; this.dansCode = false; return o; }
+}
+
+/** Texte enregistré : même filtre que le flux. Pure. */
+export function texteSansPlomberie(texte: string, noms: ReadonlySet<string>): string {
+  const f = new FiltrePhrases(noms);
+  return f.ajouter(texte) + f.vider();
+}
+
+/** Émetteur filtrant pour le flux (phrases), `vider()` en fin de bloc de texte. */
+export function filtreFluxPhrases(envoyer: (delta: string) => void, noms: ReadonlySet<string>): { envoyer: (delta: string) => void; vider: () => void } {
+  const f = new FiltrePhrases(noms);
+  return {
+    envoyer: (delta: string) => { if (!delta) return; const o = f.ajouter(delta); if (o) envoyer(o); },
+    vider: () => { const o = f.vider(); if (o) envoyer(o); },
   };
 }
 

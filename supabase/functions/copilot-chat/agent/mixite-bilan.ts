@@ -15,7 +15,7 @@
 //     bloque le bilan et donne le prix d'équilibre quand il le peut (prix du terrain connu).
 // =============================================================
 import { logementsSociauxExiges, type RegleMixite } from './capacite.ts';
-import { MENTION_DECLAREE, nombresDeclares, prixBailleurDesTextes, syntheseDuTour, type SourcesDuTour } from './variantes-sources.ts';
+import { MENTION_DECLAREE, nombresDeclares, prixBailleurDesTextes, syntheseDuTour, syntheseMixiteLue, type SourcesDuTour } from './variantes-sources.ts';
 import type { ResultatOutil } from './types.ts';
 import {
   libelleSeuilSdp, lieuDeLaSynthese, logementsRehabilitation, projetDitRehabilitation, rehabilitationNonAppliquee, SEUIL_SDP_A_VERIFIER,
@@ -23,6 +23,7 @@ import {
 } from './mixite-suite.ts';
 import { memesParcelles, MIXITE_PRECEDENTE_NON_REPRISE, parcellesDeLaSynthese } from './mixite-suite-2.ts';
 import { questionMixite, referenceMixiteDuTour } from './chat-faisa-2.ts';
+import { assietteDesTextes } from './variantes-conversation.ts';
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? v as Json : {});
@@ -92,13 +93,24 @@ export async function bilanAvecMixite(input: Json, s: SourcesDuTour, calculer: (
 } = {}): Promise<ResultatOutil> {
   if (input.sdp_m2 === undefined || input.sdp_m2 === null) return await calculer(input);
   let lue = mixiteLueDuTour(s);
+  // CHAT-FAISA-2 : la synthèse du tour ne chiffre pas la mixité → règle LUE d'une synthèse antérieure de la même zone (dite).
+  if (!lue && o.chatFaisa2) {
+    const d0 = syntheseDuTour(s);
+    const alt = d0 ? syntheseMixiteLue(s.sorties, d0) : null;
+    if (alt && alt !== d0) lue = mixiteLueDuTour({ ...s, sorties: [] }, alt);
+  }
   let nonReprise = false;
-  if (!lue && o.precedente && !syntheseDuTour(s)) {
+  if (!lue && o.precedente && (!syntheseDuTour(s) || o.chatFaisa2)) {
     let d: Json | null = null;
     try { d = await o.precedente(); } catch { d = null; }
+    // CHAT-FAISA-2 : synthèse d'une parcelle de l'ASSIETTE désignée dans la conversation (ou du bilan) : même terrain.
+    const assiette = o.chatFaisa2 ? assietteDesTextes(s.textes_utilisateur) : null;
+    const dansAssiette = (l: readonly string[] | null) => !!l && l.length > 0 && l.every((x) => (assiette ?? []).includes(x.slice(-6)) || (o.parcelles ?? []).includes(x));
     // MIXITE-SUITE-2 : autre parcelle, ou parcelle du bilan inconnue → règle non reprise (dit).
-    if (d && o.parcelles !== undefined && !memesParcelles(parcellesDeLaSynthese(d), o.parcelles)) { nonReprise = !!mixiteLueDuTour(s, d); d = null; }
-    lue = d ? mixiteLueDuTour(s, d) : null;
+    if (d && o.parcelles !== undefined && !memesParcelles(parcellesDeLaSynthese(d), o.parcelles) && !(o.chatFaisa2 && dansAssiette(parcellesDeLaSynthese(d)))) { nonReprise = !!mixiteLueDuTour(s, d); d = null; }
+    // CHAT-FAISA-2 : seule une synthèse qui ne chiffre pas la mixité est au tour ; la précédente doit être de la même zone.
+    if (d && o.chatFaisa2 && syntheseDuTour(s) && syntheseMixiteLue([{ name: 'synthese_urbanisme', output: { status: 'ok', data: d } }], syntheseDuTour(s)!) !== d) d = null;
+    lue = d ? mixiteLueDuTour({ ...s, sorties: o.chatFaisa2 ? [] : s.sorties }, d) : null;
   }
   if (nonReprise) return avecNonReprise(await bilanAvecMixite(input, s, calculer, o.chatFaisa2 ? { chatFaisa2: true } : {}));
   const partModele = nb(input.part_lls_pct), nbModele = nb(input.logements_lls);

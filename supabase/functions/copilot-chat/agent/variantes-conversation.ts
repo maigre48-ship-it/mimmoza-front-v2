@@ -104,11 +104,35 @@ export function dateSource(iso: string): string {
  * écrite par l'utilisateur dans son dernier message, sinon la dernière parcelle lue dans la conversation. Un dernier
  * message qui donne une adresse sans lecture au tour → aucune source reprise (parcelle non confirmée).
  */
+/**
+ * CHAT-FAISA-2 — assiette désignée par l'utilisateur dans la conversation : le DERNIER message qui cite des parcelles en
+ * cite au moins deux avec le mot « assiette » / « unité foncière » (« l'assiette AI0001+AI0002 »). Références courtes
+ * (« AI0001 », 6 caractères), triées ; null sinon (un message plus récent qui cite d'autres parcelles sans « assiette »
+ * l'emporte). Pure.
+ */
+export function assietteDesTextes(textes: readonly string[]): string[] | null {
+  for (let i = textes.length - 1; i >= 0; i--) {
+    const t = textes[i] ?? '';
+    const refs = [...new Set([
+      ...[...t.toUpperCase().matchAll(/\b\d{5}[0-9A-Z]{3}([0-9A-Z]{2}\d{4})\b/g)].map((m) => m[1]),
+      ...[...t.matchAll(/(?<![0-9A-Za-z])([A-Z]{1,2})\s?(\d{4})(?![0-9A-Za-z])/g)].map((m) => `${m[1].padStart(2, '0')}${m[2]}`),
+      ...parcellesDuTexte(t).partielles,
+    ])];
+    if (!refs.length) continue;
+    return refs.length >= 2 && /assiette|unit[ée]\s+fonci[èe]re/i.test(t) ? refs.sort() : null;
+  }
+  return null;
+}
+
 export function trierSourcesConversation(
   c: SourcesConversation,
   sortiesDuTour: readonly { name: string; output: unknown }[],
   textesUtilisateur: readonly string[],
+  /** CHAT-FAISA-2 (absent : comportement d'avant) : assiette de la conversation — ses parcelles ne sont pas « une autre parcelle ». */
+  opts: { assiette?: readonly string[] | null } = {},
 ): Conservation {
+  const assiette = opts.assiette && opts.assiette.length >= 2 ? opts.assiette : null;
+  const dansAssiette = (p: string | null): boolean => !!assiette && !!p && p.replace(/^\?/, '').split('+').every((x) => assiette.includes(x.slice(-6)));
   const maintenant = new Date(c.maintenant).getTime();
   // Seuls les outils listés comptent : une sortie de calcul (qui recopie l'entrée du modèle) n'est jamais relue.
   const lignes = [...c.lignes].filter((l) => typeof l.name === 'string' && OUTILS_SOURCES_CONVERSATION.includes(l.name) && typeof l.cree_le === 'string')
@@ -143,7 +167,7 @@ export function trierSourcesConversation(
       : o.status !== 'ok' ? 'sortie en erreur'
       : raisonSansParcelle ? raisonSansParcelle
       : parcelle === null ? 'parcelle non identifiée'
-      : courante === null || parcelle !== courante ? `autre parcelle (${parcelle}${courante ? `, parcelle courante ${courante.replace(/^\?/, '')}` : ''})`
+      : (courante === null || parcelle !== courante) && !(dansAssiette(parcelle) && (courante === null || dansAssiette(courante))) ? `autre parcelle (${parcelle}${courante ? `, parcelle courante ${courante.replace(/^\?/, '')}` : ''})`
       : null;
     if (l.name === 'mission_carte') {
       // La DERNIÈRE mission de moins de 24 h dit si une question structurée attend une réponse (une mission reprise ne l'est plus).

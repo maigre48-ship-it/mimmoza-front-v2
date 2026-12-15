@@ -35,7 +35,7 @@ import type { ResultatOutil } from './types.ts';
 import { normaliserTypeProjet, SEUIL_VENTES_TYPE, type TypeLocalDvf, type TypeProjetDvf } from '../../_shared/marche/typeProjetDvf.ts';
 // FAISA-VARIANTES-2 : sources conservées pour la conversation (24 h, même parcelle) et valeurs déclarées rattachées à un champ.
 import {
-  dateSource, trierSourcesConversation, valeursRattachees, type Conservation, type SourceNonReprise, type SourcesConversation, type ValeurRattachee,
+  assietteDesTextes, dateSource, parcellesDeLaLigne, trierSourcesConversation, valeursRattachees, type Conservation, type SourceNonReprise, type SourcesConversation, type ValeurRattachee,
 } from './variantes-conversation.ts';
 
 /** Champ posé par le SERVEUR dans l'entrée de l'outil (jamais par le modèle : la boucle l'écrase). */
@@ -84,6 +84,12 @@ export interface SourcesDuTour {
    * reprises (24 h, même parcelle), programme M06 repris, et valeur déclarée RATTACHÉE à un champ. Absent : comportement d'avant.
    */
   readonly faisa_variantes_2?: boolean;
+  /**
+   * CHAT-FAISA-2 (interrupteur COPILOT_CHAT_FAISA_2, posé par le SERVEUR ; absent : comportement d'avant) : assiette de la
+   * conversation (surface = somme des contenances lues de ses parcelles ; sources de ses parcelles reprises) et mixité LUE
+   * d'une synthèse de la même zone préférée à une synthèse plus récente qui ne la chiffre pas.
+   */
+  readonly chat_faisa_2?: boolean;
   /** FAISA-VARIANTES-2 : sorties des tours précédents relues en base par le serveur (seulement interrupteur allumé). */
   readonly conversation?: SourcesConversation;
 }
@@ -398,6 +404,45 @@ type ChampRegle = 'hauteur_max_m' | 'niveaux_max' | 'emprise_sol_max_pct' | 'ple
 type ChampChiffres = 'hauteur_max_m' | 'niveaux_max' | 'emprise_max_pct' | 'pleine_terre_pct';
 type Montant = 'prix_vente_neuf_eur_m2' | 'foncier_eur' | 'cout_travaux_eur_m2_sdp' | 'prix_lls_eur_m2_ht';
 
+/** Zone d'une synthèse (« UC »), ou null. */
+const zoneDe = (d: Json): string | null => txt(obj(d.zone).code, 20) ?? txt(d.zone, 20);
+/** Une mixité est LUE (statut « extraite », part chiffrée). */
+const mixiteChiffree = (d: Json): boolean => { const m = obj(d.mixite); return m.cle === 'mixite_sociale' && m.statut === 'extraite' && (nb(m.part_pct) ?? 0) > 0; };
+/**
+ * CHAT-FAISA-2 — synthèse dont la mixité s'applique : `d` si elle la chiffre ; sinon la DERNIÈRE synthèse « ok » de la MÊME
+ * zone qui la chiffre (règle LUE à un tour précédent, reprise) ; sinon `d`. Pure.
+ */
+export function syntheseMixiteLue(sorties: readonly SortieDuTour[], d: Json): Json {
+  if (mixiteChiffree(d) || !zoneDe(d)) return d;
+  for (let i = sorties.length - 1; i >= 0; i--) {
+    const x = sorties[i];
+    if (x.name !== 'synthese_urbanisme' || obj(x.output).status !== 'ok') continue;
+    const c = obj(obj(x.output).data);
+    if (c !== d && zoneDe(c) === zoneDe(d) && mixiteChiffree(c)) return c;
+  }
+  return d;
+}
+/**
+ * CHAT-FAISA-2 — surface d'une assiette : somme des contenances LUES de chacune de ses parcelles (sortie d'outil portant
+ * une seule parcelle), ou null si une parcelle n'a pas de contenance lue (jamais devinée). Pure.
+ */
+export function surfaceAssiette(assiette: readonly string[], lectures: readonly SortieDuTour[]): { surface: number; source: string } | null {
+  const par = new Map<string, number>();
+  for (const x of lectures) {
+    const p = x.parcelle ? x.parcelle.split('+') : parcellesDeLaLigne(x.name, null, x.output);
+    if (p.length !== 1) continue;
+    const ref = p[0].slice(-6);
+    if (!assiette.includes(ref) || par.has(ref)) continue;
+    const d = obj(obj(x.output).data);
+    let v: number | null = nb(obj(d.parcelle).surface_m2) ?? nb(obj(d.parcelle).contenance_m2) ?? nb(d.contenance_m2) ?? nb(d.surface_m2);
+    if (v === null) parcourir(x.output, (k, y) => { if (v === null && /surface|contenance/i.test(k) && !/plancher|habitable|shab|sdp|emprise|bati|libre/i.test(k) && fini(y) && y > 0) v = y; });
+    if (v !== null && v > 0) par.set(ref, v);
+  }
+  if (!assiette.every((r) => par.has(r))) return null;
+  const total = assiette.reduce((t, r) => t + par.get(r)!, 0);
+  return { surface: total, source: `assiette de la conversation : ${assiette.map((r) => `${r} ${fr(par.get(r)!)} m²`).join(' + ')} (contenances lues)` };
+}
+
 /**
  * Résout chaque entrée de l'outil par sa provenance (voir l'en-tête). `input` = ce que le modèle a passé ; `s` = sorties
  * des outils de lecture du tour et messages de l'utilisateur, fournis par le serveur. Pure et déterministe.
@@ -406,7 +451,10 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
   // FAISA-VARIANTES-2 (point 1) : sorties des tours précédents (moins de 24 h, même parcelle) AVANT celles du tour.
   // FAISA-VARIANTES-3 : tout l'apport de FAISA-VARIANTES-2 derrière COPILOT_FAISA_VARIANTES_2 (éteint : comportement d'avant à l'octet).
   const f2 = s.faisa_variantes_2 === true;
-  const conv = f2 && s.conversation ? trierSourcesConversation(s.conversation, s.sorties, s.textes_utilisateur) : null;
+  // CHAT-FAISA-2 : assiette désignée dans la conversation (null : comportement d'avant).
+  const assiette = s.chat_faisa_2 === true ? assietteDesTextes(s.textes_utilisateur) : null;
+  const conv = f2 && s.conversation ? (assiette ? trierSourcesConversation(s.conversation, s.sorties, s.textes_utilisateur, { assiette })
+    : trierSourcesConversation(s.conversation, s.sorties, s.textes_utilisateur)) : null;
   const sorties: readonly SortieDuTour[] = conv ? [...conv.retenues, ...s.sorties] : s.sorties;
   const lectures = sorties.filter((x) => OUTILS_DE_LECTURE.has(x.name) && obj(x.output).status !== 'error');
   const parSortie = lectures.map((x) => ({ name: x.name + mentionTour(x), nombres: nombresDeSortie(x.output), textes: null as string[] | null, output: x.output }));
@@ -468,7 +516,13 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
     }
     return false;
   };
-  if (sModele !== null && sModele > 0 && (dansListe(sModele, surfacesLues) || sommeDe(sModele))) {
+  // CHAT-FAISA-2 : assiette de la conversation dont TOUTES les parcelles ont une contenance lue → leur somme.
+  const sAssiette = assiette ? surfaceAssiette(assiette, lectures) : null;
+  if (sAssiette) {
+    surface = sAssiette.surface; sourceSurface = sAssiette.source;
+    tracer('surface_terrain_m2', surface, 'lue_outil', sourceSurface, false);
+    if (sModele !== null && !memeValeur(surface, sModele)) ecarter('surface_terrain_m2', sModele, `différente de la surface de l’assiette (${sAssiette.source})`);
+  } else if (sModele !== null && sModele > 0 && (dansListe(sModele, surfacesLues) || sommeDe(sModele))) {
     surface = sModele; sourceSurface = dansListe(sModele, surfacesLues) ? 'contenance lue par un outil du tour' : 'somme des contenances lues par les outils du tour';
     tracer('surface_terrain_m2', sModele, 'lue_outil', sourceSurface, false);
   } else if (nb(parcelle.surface_m2) !== null || nb(env.surface_terrain_m2) !== null) {
@@ -556,7 +610,9 @@ export function resoudreEntrees(input: Record<string, unknown>, s: SourcesDuTour
   const mx = obj(input.mixite_sociale); const part = nb(mx.part_lls_pct);
   // MIXITE-LLS-1 (interrupteur) : la règle LUE par la synthèse prime ; « à vérifier », « ambiguë » ou « non trouvée » : seule
   // une part ÉCRITE par l'utilisateur s'applique (déclarée, non vérifiée) — jamais celle du modèle, jamais « confirmée ».
-  const mxSyn = s.mixite_lls === true && d ? obj(d.mixite) : null;
+  // CHAT-FAISA-2 : synthèse plus récente qui ne CHIFFRE pas la mixité → règle LUE d'une synthèse de la même zone retenue.
+  const dMx = s.chat_faisa_2 === true && d ? syntheseMixiteLue(sorties, d) : d;
+  const mxSyn = s.mixite_lls === true && dMx ? obj(dMx.mixite) : null;
   let mixiteReglement: Resolution['mixite_reglement'];
   if (mxSyn && mxSyn.cle === 'mixite_sociale') {
     const c = obj(mxSyn.citation); const ref = Object.keys(c).length ? reference(c.article, c.page) : null;
@@ -889,6 +945,7 @@ export function sourcesDeLEntree(input: Record<string, unknown>): SourcesDuTour 
     ...(Array.isArray(o.lectures_rappel) ? { lectures_rappel: (o.lectures_rappel as unknown[]).filter((n): n is string => typeof n === 'string' && OUTILS_DE_LECTURE.has(n)) } : {}),
     // FAISA-VARIANTES-3 : interrupteur COPILOT_FAISA_VARIANTES_2 posé par le serveur (absent : comportement d'avant).
     ...(o.faisa_variantes_2 === true ? { faisa_variantes_2: true } : {}),
+    ...(o.chat_faisa_2 === true ? { chat_faisa_2: true } : {}),
     ...(o.conversation && typeof obj(o.conversation).maintenant === 'string' && Array.isArray(obj(o.conversation).lignes) ? { conversation: {
       maintenant: obj(o.conversation).maintenant as string,
       lignes: (obj(o.conversation).lignes as unknown[]).map(obj).filter((l) => typeof l.name === 'string' && typeof l.cree_le === 'string')

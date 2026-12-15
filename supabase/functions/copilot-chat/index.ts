@@ -316,7 +316,7 @@ import { gardeChiffres, gardeChiffresActif } from './agent/garde-chiffres.ts';
 // CHAT-FAISA-2 (COPILOT_CHAT_FAISA_2, éteint par défaut) : gabarit lu, texte affiché, zonage ABC, noms d'outils, mixité.
 import {
   avecNoteHauteur, avecZoneDuBareme, chatFaisa2Actif, coherenceBilanCapacite, CONSIGNE_CHAT_FAISA_2, coutsSansZoneDuModele,
-  filtreFluxNomsOutils, hauteurLueAppliquee, sansNomsOutils, texteAfficheParLeChat,
+  filtreFluxPhrases, hauteurLueAppliquee, sdpBilanAConfirmer, sortiesDeCalcul, texteAfficheParLeChat, texteSansPlomberie,
 } from './agent/chat-faisa-2.ts';
 import { situationFiscale } from '../_shared/dispositifs/situation-fiscale.ts';
 // ORCH-3 : capacité réglementaire calculée par le code, parcours « que construire + variantes », garde des variantes rédigées.
@@ -11985,9 +11985,9 @@ async function streamLLMTurn(params: {
   const textBlocks: string[] = [];
   const contentBlocks: Record<string, unknown>[] = [];
   const citationDocuments = citationDocumentSources(params.messages.map((message) => message.content));
-  // CHAT-FAISA-2 : filtre des noms d'outils (jetons retenus en fin de mot, vidés à la fin de chaque bloc de texte).
+  // CHAT-FAISA-2 : filtre par phrase (narration interne retirée, noms d'outils remplacés), vidé à la fin de chaque bloc de texte.
   const nomsMasques = params.nomsMasques && params.nomsMasques.size ? params.nomsMasques : null;
-  const fluxMasque = nomsMasques ? filtreFluxNomsOutils(params.onToken, nomsMasques) : null;
+  const fluxMasque = nomsMasques ? filtreFluxPhrases(params.onToken, nomsMasques) : null;
   const emettre = fluxMasque ? fluxMasque.envoyer : params.onToken;
   const toolUses: Array<{ id: string; name: string; input: Record<string, unknown> }> = [];
   const partialBlocks: Record<number, {
@@ -12099,7 +12099,7 @@ async function streamLLMTurn(params: {
             if (!pb) break;
             if (pb.type === 'text') {
               const cited = citationLinks(pb.citations, citationDocuments);
-              if (pb.text || cited) textBlocks.push(nomsMasques ? sansNomsOutils((pb.text ?? '') + cited, nomsMasques) : (pb.text ?? '') + cited);
+              if (pb.text || cited) textBlocks.push(nomsMasques ? texteSansPlomberie((pb.text ?? '') + cited, nomsMasques) : (pb.text ?? '') + cited);
               if (cited) emettre(cited);
               fluxMasque?.vider();
               contentBlocks.push({ ...pb.raw, text: pb.text ?? '', ...(pb.citations?.length ? { citations: pb.citations } : {}) });
@@ -12700,6 +12700,8 @@ async function runOrchestrator(params: {
             // ESSAIS-REELS-1 : COPILOT_VARIANTES_CHOIX_SANS_BILAN / _PRIX_NEUF_STRICT / _MIXITE_ECARTEE_DITE (éteints par défaut).
             essais_reels: optionsEssaisReels((k) => Deno.env.get(k)),
             ...(mixiteLls ? { mixite_lls: true } : {}),
+            // CHAT-FAISA-2 (éteint : rien n'est ajouté) : assiette de la conversation, mixité lue de la même zone.
+            ...(chatFaisa2 ? { chat_faisa_2: true } : {}),
             // CONSTATS-MEP27-1 (même interrupteur _PRIX_NEUF_STRICT ; éteint : rien n'est ajouté) : lectures déjà rappelées.
             ...(optionsEssaisReels((k) => Deno.env.get(k)).prix_neuf_strict ? { lectures_rappel: lecturesDuRappel(params.priorToolResults) } : {}),
             // FAISA-VARIANTES-2 / -3 (interrupteur COPILOT_FAISA_VARIANTES_2, éteint par défaut ; éteint : rien n'est lu ni ajouté) :
@@ -12712,8 +12714,12 @@ async function runOrchestrator(params: {
           // CHAT-FAISA-2 : hauteur LUE (synthèse du tour) réappliquée — jamais une valeur plus favorable du modèle.
           : chatFaisa2 && tu.name === OUTIL_CALCULER_CAPACITE ? (hauteurCapacite = hauteurLueAppliquee(tu.input, sortiesDuTour)).input
           : tu.input;
+        // CHAT-FAISA-2 (éteint : null) : SDP du bilan = plafond théorique non écrit par l'utilisateur → question, aucun bilan.
+        const arretSdp = chatFaisa2 && tu.name === 'calculer_bilan_financier'
+          ? sdpBilanAConfirmer(entreeOutil, sortiesDuTour, params.priorToolResults, params.messages.filter((m) => m.role === 'user').map((m) => extractText(m.content)), params.messages.map((m) => extractText(m.content)))
+          : null;
         // MIXITE-LLS-1 : bilan programme dont la part sociale et le prix bailleur sont réglés par leur provenance.
-        const output0 = mixiteLls && tu.name === 'calculer_bilan_financier'
+        const output0 = arretSdp ? arretSdp as ToolResult : mixiteLls && tu.name === 'calculer_bilan_financier'
           ? await bilanAvecMixite(entreeOutil, { sorties: sortiesDuTour, textes_utilisateur: params.messages.filter((m) => m.role === 'user').map((m) => extractText(m.content)) }, (i) => executeTool(tu.name, i, ctx, auth),
             // MIXITE-SUITE-1 : règle lue dans la synthèse d'un tour PRÉCÉDENT (dite comme telle), si le tour n'en a pas.
             // MIXITE-SUITE-2 : reprise seulement sur la MÊME parcelle (contexte de la conversation), sinon dit.
@@ -13069,7 +13075,7 @@ async function runOrchestrator(params: {
   if (gardeChiffresActif()) {
     const g = gardeChiffres({ texteModele: texteModeleTour.join('\n'), sortiesOutils: toolCallsLog, messages, rappel: params.priorToolResults, contexte: ctx,
       // CHAT-FAISA-2 (éteint : clé absente, garde d'avant) : seuls les chiffres du texte que le chat AFFICHE sont signalés.
-      ...(chatFaisa2 ? { texteAffiche: texteAfficheParLeChat(finalText, toolCallsLog) } : {}) });
+      ...(chatFaisa2 ? { texteAffiche: texteAfficheParLeChat(finalText, toolCallsLog), sourcesCalcul: sortiesDeCalcul(toolCallsLog) } : {}) });
     if (g.abstention) console.log('[copilot] garde des chiffres suspendue : pièce jointe illisible par la garde');
     if (g.avis) {
       console.warn('[copilot] chiffres sans source :', g.sansSource.join(' | '));

@@ -344,11 +344,19 @@ export function gardeChiffres(p: {
    * citerait un chiffre que l'utilisateur ne voit nulle part).
    */
   texteAffiche?: string;
+  /**
+   * CHAT-FAISA-2 (même interrupteur ; absent : comportement d'avant) : sorties des OUTILS DE CALCUL du tour (moteur de bilan,
+   * programmes, capacité). Un chiffre qu'elles portent (valeur, aux arrondis près) a une source, quelle que soit la nature
+   * reconnue par GARDE-CHIFFRES-2 (« 4 021 €/m² », prix d'équilibre du moteur, rangé « LLS » côté sortie).
+   */
+  sourcesCalcul?: ReadonlyArray<unknown>;
 }): { avis: string; sansSource: string[]; abstention: boolean } {
   if (!p.texteModele || !chiffresAControler(p.texteModele).length) return { avis: '', sansSource: [], abstention: false };
   if (sourcesIllisibles(p.messages)) return { avis: '', sansSource: [], abstention: true };
   const tous = chiffresSansSource(p.texteModele, sourcesDuTour(p), { libelle: p.libelle ?? gardeChiffresLibelleActif() });
   const affiche = p.texteAffiche === undefined ? null : propre(p.texteAffiche).replace(/\s+/g, ' ');
-  const manquants = affiche === null ? tous : tous.filter((c) => affiche.includes(c.texte));
+  const visibles = affiche === null ? tous : tous.filter((c) => affiche.includes(c.texte));
+  const calc = p.sourcesCalcul && p.sourcesCalcul.length ? nombresDesSources(p.sourcesCalcul.map(enTexte)) : null;
+  const manquants = calc === null ? visibles : visibles.filter((c) => !c.bornes.every((b) => borneRetrouvee(b, c.genre, calc)));
   return { avis: avisChiffresSansSource(manquants), sansSource: manquants.map((c) => (c.libelle ? `${c.texte} (${c.libelle})` : c.texte)), abstention: false };
 }

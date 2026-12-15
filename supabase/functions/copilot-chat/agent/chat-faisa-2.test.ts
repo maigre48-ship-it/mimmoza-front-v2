@@ -11,9 +11,12 @@ import * as na from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   avecNoteHauteur, avecZoneDuBareme, chatFaisa2Actif, coherenceBilanCapacite, CONSIGNE_CHAT_FAISA_2, coutsSansZoneDuModele,
-  dossierParcelleAffiche, filtreFluxNomsOutils, hauteurLueAppliquee, INTERRUPTEUR_CHAT_FAISA_2, libelleOutil, questionMixite,
-  referenceMixiteDuTour, sansNomsOutils, texteAfficheParLeChat,
+  dossierParcelleAffiche, estNarrationInterne, filtreFluxNomsOutils, filtreFluxPhrases, hauteurLueAppliquee, INTERRUPTEUR_CHAT_FAISA_2,
+  libelleOutil, plafondsSdp, questionMixite, referenceMixiteDuTour, sansNomsOutils, sdpBilanAConfirmer, sdpDesTextes, sortiesDeCalcul,
+  texteAfficheParLeChat, texteSansPlomberie,
 } from './chat-faisa-2.ts';
+import { assietteDesTextes, trierSourcesConversation } from './variantes-conversation.ts';
+import { calculerVariantesSourcees, surfaceAssiette, syntheseMixiteLue } from './variantes-sources.ts';
 import { calculerCapacite, executerCalculerCapacite, HAUTEUR_ETAGE_USUELLE_MIN_M, optionsCapaciteEnv, optionsGabarit } from './capacite.ts';
 import { gardeChiffres } from './garde-chiffres.ts';
 import { bilanAvecMixite } from './mixite-bilan.ts';
@@ -274,11 +277,152 @@ Deno.test('CF2-6 — câblage : tout derrière COPILOT_CHAT_FAISA_2 ; éteint, c
   na.ok(INDEX.includes("const chatFaisa2 = chatFaisa2Actif((k) => Deno.env.get(k));"));
   na.ok(INDEX.includes("const systemTour = chatFaisa2 ? `${systemTour1}\\n\\n${CONSIGNE_CHAT_FAISA_2}` : systemTour1;"));
   na.equal(INDEX.split("...(chatFaisa2 ? { nomsMasques: nomsOutils } : {}),").length - 1, 2, 'tour principal et tour de clôture');
-  na.match(INDEX, /const fluxMasque = nomsMasques \? filtreFluxNomsOutils\(params\.onToken, nomsMasques\) : null;/);
-  na.match(INDEX, /textBlocks\.push\(nomsMasques \? sansNomsOutils\(\(pb\.text \?\? ''\) \+ cited, nomsMasques\) : \(pb\.text \?\? ''\) \+ cited\);/);
-  na.match(INDEX, /\.\.\.\(chatFaisa2 \? \{ texteAffiche: texteAfficheParLeChat\(finalText, toolCallsLog\) \} : \{\}\)/);
+  na.match(INDEX, /const fluxMasque = nomsMasques \? filtreFluxPhrases\(params\.onToken, nomsMasques\) : null;/);
+  na.match(INDEX, /textBlocks\.push\(nomsMasques \? texteSansPlomberie\(\(pb\.text \?\? ''\) \+ cited, nomsMasques\) : \(pb\.text \?\? ''\) \+ cited\);/);
+  na.match(INDEX, /sourcesCalcul: sortiesDeCalcul\(toolCallsLog\)/);
+  na.match(INDEX, /const output0 = arretSdp \? arretSdp as ToolResult : mixiteLls && tu\.name === 'calculer_bilan_financier'/);
+  na.match(INDEX, /\.\.\.\(chatFaisa2 \? \{ chat_faisa_2: true \} : \{\}\),/);
+  na.match(INDEX, /\.\.\.\(chatFaisa2 \? \{ texteAffiche: texteAfficheParLeChat\(finalText, toolCallsLog\), sourcesCalcul: sortiesDeCalcul\(toolCallsLog\) \} : \{\}\)/);
   na.match(INDEX, /chatFaisa2 && tu\.name === OUTIL_CALCULER_CAPACITE \? \(hauteurCapacite = hauteurLueAppliquee\(tu\.input, sortiesDuTour\)\)\.input/);
   na.match(INDEX, /const output = !chatFaisa2 \? output0/);
   na.match(INDEX, /const sansZone = chatFaisa2Actif\(\) \? coutsSansZoneDuModele\(input\) : null;/);
   na.match(INDEX, /if \(blocChoixMixite && !blocChoixExtension && !finalText\.includes\(blocChoixMixite\)\)/);
+});
+
+/* ───────────── 6. Narration interne (constat du 15/12, réponse « variantes ») ───────────── */
+
+const NOMS6 = new Set(['get_parcel_summary', 'synthese_urbanisme', 'comparer_trois_programmes', 'get_dvf_comparables']);
+const NARRATION = 'Je dois passer par get_parcel_summary pour que le moteur accepte la surface. Je lance les deux en parallèle. Les surfaces ne remontent pas via le summary (champ null). Je passe directement par synthese_urbanisme pour la surface.\n\n## Trois programmes\nVoici trois programmes sur l’assiette de 2 349 m². Je vous recommande le programme B.\n';
+
+Deno.test('CF2-7a — narration interne retirée (constat de production) ; réponse utile, première personne ordinaire, tableaux et code intacts', () => {
+  const t = texteSansPlomberie(NARRATION, NOMS6);
+  na.equal(t, '\n\n## Trois programmes\nVoici trois programmes sur l’assiette de 2 349 m². Je vous recommande le programme B.\n');
+  for (const ok of ['Je lance l’étude avec un coût de 1 700 €/m².', 'Je vous recommande le programme B.', 'Nous retenons 12 logements.', '| Je passe par | null |']) na.equal(estNarrationInterne(ok, NOMS6), false, ok);
+  na.equal(texteSansPlomberie('Prix à affiner (get_dvf_comparables sur 10–15 km).', NOMS6), 'Prix à affiner (comparables DVF sur 10–15 km).');
+  const code = '```mimmoza-choix\n{"v":1,"questions":[{"id":"x","libelle":"X","options":["A","B"],"defaut":null}]}\n```\nJe lance synthese_urbanisme en parallèle.';
+  na.equal(texteSansPlomberie(code, NOMS6), '```mimmoza-choix\n{"v":1,"questions":[{"id":"x","libelle":"X","options":["A","B"],"defaut":null}]}\n```\n');
+});
+
+Deno.test('CF2-7b — flux par phrases : quel que soit le découpage, diffusé = enregistré ; aucune phrase de plomberie diffusée à moitié', () => {
+  const txt = `${NARRATION}Puis comparer_trois_programmes. Je relance get_dvf_comparables en parallèle.\nFin.`;
+  const attendu = texteSansPlomberie(txt, NOMS6);
+  let graine = 11;
+  const alea = () => { graine = (graine * 1103515245 + 12345) % 2147483648; return graine / 2147483648; };
+  for (let essai = 0; essai < 200; essai++) {
+    let diffuse = '';
+    const f = filtreFluxPhrases((d) => { diffuse += d; }, NOMS6);
+    let i = 0;
+    while (i < txt.length) { const n = 1 + Math.floor(alea() * 12); f.envoyer(txt.slice(i, i + n)); i += n; }
+    f.vider();
+    na.equal(diffuse, attendu);
+    na.ok(!diffuse.includes('moteur accepte') && !diffuse.includes('summary') && !diffuse.includes('_'));
+  }
+  na.equal(typeof filtreFluxNomsOutils, 'function', 'filtre mot à mot gardé (exporté) pour les tests CF2-4');
+});
+
+/* ───────────── 7. Assiette de la conversation (variantes) ───────────── */
+
+const AI1 = '64065000AI0001', AI2 = '64065000AI0002';
+const synAI = (idu: string, surface: number, mixite?: any): SortieDuTour => syn({ ...ASCAIN.synthese, parcelle: { ...ASCAIN.synthese.parcelle, idu, surface_m2: surface }, ...(mixite ? { mixite } : {}) });
+
+Deno.test('CF2-8a — assiette désignée dans la conversation ; un message plus récent sur d’autres parcelles sans « assiette » l’annule', () => {
+  na.deepEqual(assietteDesTextes(['Fais-moi une faisabilité sur l’assiette AI0001+AI0002 à Ascain', 'Propose-moi des variantes de programme sur cette assiette']), ['AI0001', 'AI0002']);
+  na.deepEqual(assietteDesTextes([`Unité foncière ${AI1} et ${AI2}`]), ['AI0001', 'AI0002']);
+  na.equal(assietteDesTextes(['assiette AI0001+AI0002', 'Et la parcelle AP 350 ?']), null);
+  na.equal(assietteDesTextes(['Compare AI0001 et AI0002']), null);
+  na.equal(assietteDesTextes(['Bonjour']), null);
+});
+
+Deno.test('CF2-8b — surface de l’assiette = somme des contenances LUES (66 + 2 283 = 2 349 m²) ; une contenance manquante → null', () => {
+  const s = surfaceAssiette(['AI0001', 'AI0002'], [synAI(AI2, 2283), synAI(AI1, 66)]);
+  na.deepEqual(s, { surface: 2349, source: 'assiette de la conversation : AI0001 66 m² + AI0002 2 283 m² (contenances lues)' });
+  na.equal(surfaceAssiette(['AI0001', 'AI0002'], [synAI(AI2, 2283)]), null);
+});
+
+Deno.test('CF2-8c — comparer_trois_programmes : éteint, 2 283 m² (AI0002 seule, constat) ; allumé, 2 349 m² de l’assiette', () => {
+  const textes = ['Fais-moi une faisabilité sur l’assiette AI0001+AI0002 à Ascain, 12 logements R+2, prix du foncier 100 000 €', 'Propose-moi des variantes de programme sur cette assiette'];
+  const entree: any = { surface_terrain_m2: 2283, foncier_eur: { valeur: 100000, source: 'utilisateur' } };
+  const sorties = [synAI(AI1, 66), synAI(AI2, 2283)];
+  const avant = calculerVariantesSourcees(entree, { sorties, textes_utilisateur: textes }) as any;
+  const apres = calculerVariantesSourcees(entree, { sorties, textes_utilisateur: textes, chat_faisa_2: true }) as any;
+  const surf = (r: any) => r.provenance.valeurs.find((v: any) => v.champ === 'surface_terrain_m2');
+  na.match(surf(avant).valeur, /^2 283 m²$/);
+  na.match(surf(apres).valeur, /^2 349 m²$/);
+  na.match(surf(apres).reference, /AI0001 66 m² \+ AI0002 2 283 m²/);
+  na.ok(apres.provenance.ecartees.some((e: any) => e.champ === 'surface_terrain_m2'), 'la surface AI0002 seule passée par le modèle est écartée, dit');
+});
+
+Deno.test('CF2-8d — sources de la conversation : parcelles de l’assiette reprises (plus « autre parcelle ») ; éteint inchangé', () => {
+  const maintenant = '2026-12-15T12:00:00Z';
+  const c = { maintenant, lignes: [
+    { name: 'synthese_urbanisme', input: { idu: AI2 }, output: synAI(AI2, 2283).output, cree_le: '2026-12-15T11:00:00Z' },
+    { name: 'get_parcel_summary', input: { idu: AI1 }, output: { status: 'ok', data: { parcelle: { idu: AI1, surface_m2: 66 } } }, cree_le: '2026-12-15T11:05:00Z' },
+  ] };
+  const textes = ['assiette AI0001+AI0002', 'Propose-moi des variantes de programme sur cette assiette'];
+  const avant = trierSourcesConversation(c as any, [], textes);
+  na.equal(avant.retenues.length, 1, 'constat : la synthèse d’AI0002 n’est pas reprise (autre parcelle que AI0001, en vigueur)');
+  const apres = trierSourcesConversation(c as any, [], textes, { assiette: ['AI0001', 'AI0002'] });
+  na.equal(apres.retenues.length, 2);
+  na.equal(JSON.stringify(trierSourcesConversation(c as any, [], textes, {})), JSON.stringify(avant));
+});
+
+/* ───────────── 8. Mixité : règle lue gardée quand une synthèse plus récente ne la chiffre pas ───────────── */
+
+Deno.test('CF2-9 — mixité LUE (UC 2, 60 %) d’une synthèse antérieure de la même zone préférée à une synthèse « à vérifier » ; autre zone : non', () => {
+  const lue = synAI(AI2, 2283, MIXITE_UC2);
+  const nonChiffree = synAI(AI2, 2283, { ...MIXITE_UC2, statut: 'a_verifier', part_pct: null });
+  const d = (nonChiffree.output as any).data;
+  na.equal(syntheseMixiteLue([lue, nonChiffree], d), (lue.output as any).data);
+  const autreZone = syn({ ...(lue.output as any).data, zone: { code: 'UA' } });
+  na.equal(syntheseMixiteLue([autreZone, nonChiffree], d), d);
+  const textes = ['assiette AI0001+AI0002, 12 logements', 'Propose-moi des variantes'];
+  const entree: any = { surface_terrain_m2: 2283, mixite_sociale: { part_lls_pct: 60 } };
+  const avant = calculerVariantesSourcees(entree, { sorties: [lue, nonChiffree], textes_utilisateur: textes, mixite_lls: true }) as any;
+  const apres = calculerVariantesSourcees(entree, { sorties: [lue, nonChiffree], textes_utilisateur: textes, mixite_lls: true, chat_faisa_2: true }) as any;
+  const lueDans = (r: any) => (r.contraintes_non_verifiees as string[]).some((t) => /Mixité sociale LUE au règlement .*60 %/.test(t));
+  na.equal(lueDans(avant), false, 'constat : la dernière synthèse (non chiffrée) l’emportait');
+  na.equal(lueDans(apres), true);
+});
+
+Deno.test('CF2-9b — bilan : synthèse du tour non chiffrée, synthèse précédente (même zone, parcelle de l’assiette) chiffrée → part LUE appliquée', async () => {
+  const lue = (synAI(AI2, 2283, MIXITE_UC2).output as any).data;
+  const nonChiffree = synAI(AI1, 66, { ...MIXITE_UC2, statut: 'a_verifier', part_pct: null });
+  const s = { sorties: [nonChiffree], textes_utilisateur: ['assiette AI0001+AI0002', 'calcule le bilan'] };
+  const avant: any = await bilanAvecMixite(BILAN, s, calculer, { precedente: async () => lue, parcelles: [AI1, AI2] });
+  na.equal(avant.status, 'partial', 'constat : part non reprise, question');
+  const apres: any = await bilanAvecMixite(BILAN, s, calculer, { precedente: async () => lue, parcelles: [AI1, AI2], chatFaisa2: true });
+  na.equal(apres.status, 'ok');
+  na.equal(apres.data.programme.logements_lls, 8);
+  na.match(apres.data.mixite_sociale.texte, /lue au règlement lors de la synthèse précédente/);
+});
+
+/* ───────────── 9. SDP du bilan ≠ plafond théorique ───────────── */
+
+Deno.test('CF2-10 — bilan sur le plafond 1 880 m² non écrit par l’utilisateur → question « 700 m² (programme) / 1 880 m² (plafond) », aucun bilan', () => {
+  const cap: SortieDuTour = { name: 'calculer_capacite', output: executerCalculerCapacite(ENTREE_PROD) };
+  na.deepEqual(plafondsSdp([cap], null), [1880]);
+  na.deepEqual(plafondsSdp([], '### calculer_capacite {}\n{"surface_plancher_brute_max_m2":1880,"x":1}'), [1880]);
+  na.deepEqual(sdpDesTextes(['Hypothèse : 700 m² SDP, soit ~595 m² SHAB.', 'SDP de 1 880 m²']), [700, 1880]);
+  const conv = ['60 % confirmé, calcule le prix d’équilibre LLS, marge 10 %', 'Programme retenu : 700 m² de SDP, 12 logements.'];
+  const r: any = sdpBilanAConfirmer({ sdp_m2: 1880 }, [cap], null, [conv[0]], conv);
+  na.equal(r.status, 'partial');
+  na.match(r.data.question_unique, /1 880 m² est le plafond théorique de la capacité \(reculs non appliqués\), pas un programme ; la conversation parle de 700 m²/);
+  na.match(r.data.bloc_choix, /"options":\["700 m² de SDP \(programme\)","1 880 m² \(plafond théorique\)"\]/);
+  na.equal(sdpBilanAConfirmer({ sdp_m2: 700 }, [cap], null, [conv[0]], conv), null);
+  na.equal(sdpBilanAConfirmer({ sdp_m2: 1880 }, [cap], null, ['Surface de plancher du bilan : 1 880 m² (plafond théorique)'], conv), null, 'plafond choisi par l’utilisateur');
+  na.equal(sdpBilanAConfirmer({ sdp_m2: 1880 }, [], null, [], conv), null, 'aucun plafond connu');
+});
+
+/* ───────────── 10. Garde : résultats des outils de calcul = source ───────────── */
+
+Deno.test('CF2-11 — « 4 021 €/m² » du moteur de bilan n’est plus signalé ; « 2 000–2 500 €/m² » du modèle l’est toujours', () => {
+  const bilan = { id: 'b', name: 'calculer_bilan_financier', status: 'success', output: { status: 'ok', data: { prix_equilibre_lls_eur_m2_shab: 4021.4, logements_lls: 8 } } };
+  na.equal(sortiesDeCalcul([bilan, { ...bilan, name: 'get_etude_marche' }, { ...bilan, status: 'error' }]).length, 1);
+  const texteModele = 'Prix d’équilibre des logements sociaux : 4 021 €/m². Le marché local se situe vers 2 000–2 500 €/m².';
+  const base = { texteModele, sortiesOutils: [], messages: [{ role: 'user', content: 'calcule' }], libelle: true };
+  const sansCalc = gardeChiffres(base);
+  na.ok(sansCalc.sansSource.some((x) => x.startsWith('4 021')));
+  const avec = gardeChiffres({ ...base, sourcesCalcul: sortiesDeCalcul([bilan]) });
+  na.ok(!avec.sansSource.some((x) => x.startsWith('4 021')));
+  na.ok(avec.sansSource.some((x) => x.startsWith('2 000–2 500')));
 });
