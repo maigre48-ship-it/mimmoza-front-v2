@@ -806,7 +806,7 @@
    "niveau": 0,
    "x": 8.6,
    "y": 7.58,
-   "rotation_deg": 180
+   "rotation_deg": 0
   },
   {
    "id": "demo-9",
@@ -814,7 +814,7 @@
    "niveau": 0,
    "x": 6.95,
    "y": 7.55,
-   "rotation_deg": 180
+   "rotation_deg": 0
   },
   {
    "id": "demo-10",
