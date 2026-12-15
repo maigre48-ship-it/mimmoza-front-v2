@@ -30,7 +30,7 @@ export const FILM_LIVRAISON_REELLE_SITE_ACTIF = true;
  * Lecture du résultat (travauxLogique.ts) et liens signés au clic dans la carte de suivi (CarteSuiviRendu.tsx).
  * ÉTEINT : aucune lecture, aucun lien de plus (le site se comporte exactement comme avant).
  */
-export const FILM_DECLINAISONS_SITE_ACTIF = false;
+export const FILM_DECLINAISONS_SITE_ACTIF = true;
 
 /** Variables lues pour l'allumage d'essai (forme de `import.meta.env` de Vite ; champs lus seulement). */
 export interface EnvEssaiFilm {
