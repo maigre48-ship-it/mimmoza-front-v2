@@ -156,7 +156,7 @@ test('A2 — le bouton de la maquette proposée se place sous le bloc de M07 (un
   // Le source de CopilotMessage n'affiche plus en bas la carte rendue en ligne (pas de doublon).
   const src = readFileSync(new URL('../components/CopilotMessage.tsx', import.meta.url), 'utf8');
   assert.match(src, /cartesMaquetteBas = carteEnLigne \? cartesMaquette\.filter\(\(c\) => c !== carteEnLigne\) : cartesMaquette/);
-  assert.match(src, /<RenduRiche rendus=\{rendus\.rendus\}[^>]*maquettes=\{cartesMaquette\}/);
+  assert.match(src, /<MaquettesDuMessage\.Provider value=\{cartesMaquette\}>\s*<RenduRiche rendus=\{rendus\.rendus\} envoyer=\{onSend\} preRemplir=\{preRemplir\} \/>/);
   const rr = readFileSync(new URL('./RenduRiche.tsx', import.meta.url), 'utf8');
   assert.match(rr, /i === iMaquette && enLigne && <CopilotRenderBoundary label="Maquette 3D"><BoutonMaquette3D carte=\{enLigne\} \/>/);
 });

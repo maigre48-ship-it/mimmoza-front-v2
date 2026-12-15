@@ -36,6 +36,7 @@ import { cartesMaquette3D } from '../studio3d/carteMaquette3D';
 import { CarteMaquette3D } from '../studio3d/CarteMaquette3D';
 // LIVRABLES-UX-1 : bouton de la maquette proposée (M07) sous son bloc, dans le rendu riche (plus seulement en bas).
 import { carteMaquetteEnLigne } from '../rendu/sectionsMission';
+import { MaquettesDuMessage } from '../rendu/contexte';
 import { CarteSuiviRendu } from '../studio3d/CarteSuiviRendu';
 import { appelsSuiviRemplaces, cartesSuivi } from '../studio3d/suiviRenduChat';
 import { CarteBriefCreatif } from '../studio3d/CarteBriefCreatif';
@@ -421,7 +422,9 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
       </Suspense></CopilotRenderBoundary>}
       {/* UI-2 : composants métiers des réponses structurées (registre fermé, données validées). */}
       {rendus.rendus.length > 0 && <CopilotRenderBoundary label="Contenu structuré"><Suspense fallback={<div style={{ minHeight: 120 }} />}>
-        <RenduRiche rendus={rendus.rendus} envoyer={onSend} preRemplir={preRemplir} maquettes={cartesMaquette} />
+        <MaquettesDuMessage.Provider value={cartesMaquette}>
+        <RenduRiche rendus={rendus.rendus} envoyer={onSend} preRemplir={preRemplir} />
+        </MaquettesDuMessage.Provider>
       </Suspense></CopilotRenderBoundary>}
       {appelsAction.length > 0 && (
         <div style={{ marginTop: 8 }}>

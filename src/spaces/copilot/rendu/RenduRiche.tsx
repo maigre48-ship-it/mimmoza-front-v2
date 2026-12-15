@@ -4,11 +4,11 @@
 // Chaque bloc est isolé par CopilotRenderBoundary : une erreur d'affichage donne un repli lisible, jamais une
 // réponse blanche. Projet et version du message sont transmis aux actions (l'utilisateur ne recopie rien).
 // =============================================================================
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 import type { MessageBlocsValide, RefMedia } from '@shared/conversation/blocs';
 import { texteFallback } from '@shared/conversation/blocs';
 import { CopilotRenderBoundary } from '../components/CopilotRenderBoundary';
-import { ContexteRendu, type ValeurRendu } from './contexte';
+import { ContexteRendu, MaquettesDuMessage, type ValeurRendu } from './contexte';
 import { resoudreMediaSupabase } from './medias';
 import { lireBilanRetenuSupabase } from './bilanRetenuClient';
 import { RenduBloc } from './RegistreBlocs';
@@ -53,7 +53,10 @@ function MessageRendu({ m, envoyer, preRemplir, resoudreMedia, lireBilanRetenu, 
   );
 }
 
-export function RenduRiche({ rendus, envoyer, preRemplir, resoudreMedia = resoudreMediaSupabase, lireBilanRetenu = lireBilanRetenuSupabase, maquettes }: RenduRicheProps) {
+export function RenduRiche({ rendus, envoyer, preRemplir, resoudreMedia = resoudreMediaSupabase, lireBilanRetenu = lireBilanRetenuSupabase, maquettes: maquettesProp }: RenduRicheProps) {
+  // LIVRABLES-UX-1 : cartes du message (prop, sinon contexte posé par CopilotMessage).
+  const duMessage = useContext(MaquettesDuMessage);
+  const maquettes = maquettesProp ?? (duMessage.length ? duMessage : undefined);
   if (!rendus.length) return null;
   const enLigne = carteMaquetteEnLigne(rendus, maquettes);
   // Un seul bouton en ligne : sous le premier message de blocs qui porte le bloc de M07.

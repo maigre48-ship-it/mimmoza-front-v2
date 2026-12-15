@@ -29,4 +29,10 @@ export interface ValeurRendu {
 }
 
 export const ContexteRendu = createContext<ValeurRendu>({ resoudreMedia: async () => null });
+
+/**
+ * LIVRABLES-UX-1 : cartes « Ouvrir la maquette 3D » du message, posées par CopilotMessage autour du rendu riche (le
+ * composant RenduRiche garde sa signature d'appel). Valeur par défaut : aucune carte.
+ */
+export const MaquettesDuMessage = createContext<readonly CarteMaquette3D[]>([]);
 export const useRendu = (): ValeurRendu => useContext(ContexteRendu);
