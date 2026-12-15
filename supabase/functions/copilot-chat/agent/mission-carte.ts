@@ -497,14 +497,21 @@ async function executerReel(
   // choisissent plus la grille) ; M07 / M15 y sont « disponibles » mais restent impossibles si leur interrupteur est éteint.
   // Grille unique inactive (aujourd'hui) : `unique` est undefined et les lignes d'avant s'appliquent à l'identique.
   const unique = grilleUniqueActive();
+  // GRILLE-H-1 : grille unique = grille PUBLIÉE (2026-12-e…) où M07 / M14 / M15 peuvent être « bientôt » : un module que la
+  // grille ne vend pas garde son état « bientôt » (jamais requalifié « impossible ici » faute d'exécutant). En 2026-12-h,
+  // les trois sont « disponibles » : filtre sans effet (calcul d'avant).
+  const vendableUnique = (code: string) => unique?.modules.find((m) => m.code === code)?.statutOffre === 'disponible';
   const impossiblesUnique: readonly ModuleImpossible[] = [
-    ...impossiblesFilm,
-    ...(!reel.film ? [{ code: CODE_M15, raison: 'film non ouvert sur ce serveur' }] : []),
-    // D-IM-3 (raccord PARCOURS-INTEGRATION-5, GRILLE-UNIQUE-1 § 7) : M14 impossible seulement sans son exécutant
-    // (COPILOT_MISSION_IMAGES éteint) ; allumé, avec la raison de `raisonImagesImpossible` s'il en a une (comme en 2026-12-g).
-    ...(!reel.images ? [{ code: CODE_M14, raison: 'perspectives non ouvertes sur ce serveur' }]
-      : reel.images.raisonImpossible ? [{ code: CODE_M14, raison: reel.images.raisonImpossible }]
-      : raisonVersionsImages ? [{ code: CODE_M14, raison: raisonVersionsImages }] : []),
+    ...impossiblesBase,
+    ...[
+      ...impossiblesFilm.slice(impossiblesBase.length),
+      ...(!reel.film ? [{ code: CODE_M15, raison: 'film non ouvert sur ce serveur' }] : []),
+      // D-IM-3 (raccord PARCOURS-INTEGRATION-5, GRILLE-UNIQUE-1 § 7) : M14 impossible seulement sans son exécutant
+      // (COPILOT_MISSION_IMAGES éteint) ; allumé, avec la raison de `raisonImagesImpossible` s'il en a une (comme en 2026-12-g).
+      ...(!reel.images ? [{ code: CODE_M14, raison: 'perspectives non ouvertes sur ce serveur' }]
+        : reel.images.raisonImpossible ? [{ code: CODE_M14, raison: reel.images.raisonImpossible }]
+        : raisonVersionsImages ? [{ code: CODE_M14, raison: raisonVersionsImages }] : []),
+    ].filter((i) => vendableUnique(i.code)),
   ];
   const grilleDe = (sel: readonly string[]) => (unique ? unique : reel.film && sel.includes(CODE_M15) ? grilleFilm()
     : reel.images && sel.includes(CODE_M14) ? grilleImages() : reel.m07 && sel.includes(CODE_M07) ? grilleM07() : undefined);

@@ -28,7 +28,9 @@ import {
   PACKS_MISSION,
   PARAMETRES,
   VERSION_GRILLE,
+  definirGrillePubliee,
   definirVersionGrille,
+  grillePublieeEnVigueur,
   empreinteCatalogue,
   lignesCatalogue,
   sommeModulesPackHT,
@@ -36,6 +38,9 @@ import {
   type LigneCatalogue,
   type StatutOffre,
 } from './catalogue.ts';
+import { VERSION_GRILLE_FILM } from './grille-film.ts';
+import { VERSION_GRILLE_IMAGES } from './grille-images.ts';
+import { VERSION_GRILLE_H } from './grille-2026-12-h.ts';
 
 export const GENRES_MODIFIABLES = ['acte_euros', 'acte_jetons', 'module_mission', 'pack_mission', 'pack_jetons', 'abonnement', 'parametre'] as const;
 export type GenreModifiable = (typeof GENRES_MODIFIABLES)[number];
@@ -109,6 +114,8 @@ function remettre(cible: Objet, sauve: Objet): void {
 
 interface Instantane {
   version: string;
+  /** GRILLE-H-1 : grille publiée (lue en base) en mémoire. */
+  publiee: boolean;
   listes: Objet[][];
   jetons: Record<string, number>;
   libellesJetons: Record<string, string>;
@@ -119,6 +126,7 @@ const LISTES = (): Objet[][] => [ACTES_EUROS, MODULES_MISSION, PACKS_MISSION, PA
 function instantane(): Instantane {
   return {
     version: VERSION_GRILLE,
+    publiee: grillePublieeEnVigueur(),
     listes: LISTES().map((l) => l.map((o) => cloner(o))),
     jetons: { ...ACTES_JETONS },
     libellesJetons: { ...ACTES_JETONS_LIBELLES },
@@ -127,6 +135,7 @@ function instantane(): Instantane {
 
 function restaurer(i: Instantane): void {
   definirVersionGrille(i.version);
+  definirGrillePubliee(i.publiee);
   LISTES().forEach((l, n) => l.forEach((o, k) => remettre(o, i.listes[n][k])));
   for (const c of Object.keys(ACTES_JETONS) as CodeActeJetons[]) {
     ACTES_JETONS[c] = i.jetons[c];
@@ -232,7 +241,11 @@ export type ResultatApplication =
  * si l'empreinte recalculée diffère de celle de la base, le catalogue est laissé exactement comme avant.
  */
 export function appliquerGrilleServeur(version: string, empreinte: string, lignes: readonly LigneServeur[]): ResultatApplication {
-  if (version === VERSION_GRILLE && empreinte === empreinteCatalogue()) return { ok: true, version, deja: true };
+  // GRILLE-H-1 : succès (déjà en mémoire ou appliquée) = la grille en mémoire est la grille active de la base.
+  if (version === VERSION_GRILLE && empreinte === empreinteCatalogue()) {
+    definirGrillePubliee(true);
+    return { ok: true, version, deja: true };
+  }
   const avant = instantane();
   for (const l of lignes) {
     if (!appliquerLigne(l)) {
@@ -246,6 +259,7 @@ export function appliquerGrilleServeur(version: string, empreinte: string, ligne
     restaurer(avant);
     return { ok: false, raison: 'empreinte', detail: `grille ${version} : empreinte ${empreinte} en base, ${calculee} recalculée` };
   }
+  definirGrillePubliee(true);
   return { ok: true, version, deja: false };
 }
 
@@ -336,8 +350,27 @@ export function validerChangements(brut: unknown): Changement[] {
   });
 }
 
+/**
+ * GRILLE-H-1 : numéros PRIS par le code sans ligne en base — grilles figées 2026-12-f (film, grille-film.ts) et 2026-12-g
+ * (images, grille-images.ts), grille unique 2026-12-h (grille-2026-12-h.ts et sa migration). Une publication depuis
+ * Administration › Tarifs ne les reçoit jamais (deux contenus sous un même numéro sont interdits ; mission-carte.ts relit
+ * un devis 2026-12-f / 2026-12-g dans la grille figée) : après 2026-12-e vient 2026-12-i. Concordance testée.
+ */
+export const VERSIONS_RESERVEES: readonly string[] = [VERSION_GRILLE_FILM, VERSION_GRILLE_IMAGES, VERSION_GRILLE_H];
+
 /** Version suivante : même mois → lettre suivante ; nouveau mois → « a ». Format imposé par la base : AAAA-MM-[a-z]. */
 export function versionSuivante(existantes: readonly string[], maintenant: Date): string {
+  // GRILLE-H-1 : saute les numéros réservés (VERSIONS_RESERVEES) ; sans eux, calcul d'avant à l'identique.
+  let v = versionSuivanteBrute(existantes, maintenant);
+  const prises = [...existantes];
+  while (VERSIONS_RESERVEES.includes(v)) {
+    prises.push(v);
+    v = versionSuivanteBrute(prises, maintenant);
+  }
+  return v;
+}
+
+function versionSuivanteBrute(existantes: readonly string[], maintenant: Date): string {
   const mois = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit' }).format(maintenant).slice(0, 7);
   const valides = existantes.filter((v) => /^\d{4}-\d{2}-[a-z]$/.test(v)).sort();
   const plusGrande = valides.at(-1) ?? '';

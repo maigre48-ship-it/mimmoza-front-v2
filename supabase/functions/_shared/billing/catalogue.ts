@@ -51,6 +51,34 @@ export const GRILLE_2026_12_D_ACTIVE = false as boolean;
 export const GRILLE_2026_12_H_ACTIVE = false as boolean;
 
 /**
+ * GRILLE-H-1 (15/12/2026) — REMPLAÇANT de GRILLE_2026_12_H_ACTIVE pour la VENTE. true = la grille PUBLIÉE (version active
+ * en base, appliquée par grilleDynamique.ts : aujourd'hui 2026-12-e = 2026-12-c + M07 « disponible », publiée par Albé
+ * depuis Administration › Tarifs) est la grille UNIQUE de tout nouveau devis de mission : les interrupteurs du film (M15),
+ * des images (M14) et de M07 ne choisissent plus de grille candidate figée (2026-12-c-m07, 2026-12-f, 2026-12-g, que la
+ * base refuse : CATALOGUE_DESYNCHRONISE). M14 / M15 sont alors vendables dès qu'Administration › Tarifs les publie
+ * « disponibles » (aucune migration, aucun changement de structure : M14 149 € HT la vue, 590 € les 5 ; M15 149 € HT),
+ * et restent « impossibles ici » tant que leur exécutant n'est pas ouvert sur le serveur (interrupteurs).
+ * La STRUCTURE de 2026-12-h (mention « à valider par un professionnel » partout, packs Dossier complet, Dossier banque
+ * sans M17, Commercialisation sans M18) n'est PAS livrée ici : GRILLE_2026_12_H_ACTIVE reste false (lot à part, à
+ * régénérer sur la grille alors active, avec Stripe). Retour arrière : false (comportement d'avant à l'identique).
+ * Ne vaut que pour une grille LUE EN BASE et appliquée (grilleDynamique.ts : `appliquerGrilleServeur` réussi) : sans grille
+ * publiée en mémoire (tests Node sans base, lecture impossible, grille en base incompatible avec le code), le calcul
+ * d'avant s'applique à l'identique — et la base refuse de toute façon un devis hors de sa grille active.
+ */
+export const GRILLE_PUBLIEE_UNIQUE = true as boolean;
+
+/** GRILLE-H-1 : vrai quand la grille en mémoire est la grille ACTIVE lue en base (posé par grilleDynamique.ts seulement). */
+let grillePublieeAppliquee = false;
+/** Réservé à grilleDynamique.ts (application réussie de la grille active de la base ; instantané / restauration). */
+export function definirGrillePubliee(v: boolean): void {
+  grillePublieeAppliquee = v;
+}
+/** La grille en mémoire est-elle la grille active lue en base ? */
+export function grillePublieeEnVigueur(): boolean {
+  return grillePublieeAppliquee;
+}
+
+/**
  * Version de la grille. À monter à chaque changement de prix (format AAAA-MM-lettre).
  * TARIFS-ADMIN (11/12/2026) : valeur du CODE au démarrage ; remplacée par la version ACTIVE en base dès que
  * grilleDynamique.ts a appliqué la grille publiée (prix modifiables depuis Administration › Tarifs).
@@ -438,9 +466,13 @@ export function grilleH(options: OptionsGrilleH = OPTIONS_GRILLE_H): GrilleMissi
   };
 }
 
-/** GRILLE-UNIQUE-1 : la grille unique 2026-12-h est-elle la grille active ? (choix de la grille d'un NOUVEAU devis) */
+/**
+ * GRILLE-UNIQUE-1 : la grille unique est-elle la grille active ? (choix de la grille d'un NOUVEAU devis)
+ * GRILLE-H-1 : aussi quand GRILLE_PUBLIEE_UNIQUE est vrai ET qu'une grille publiée (lue en base) est en mémoire — la grille
+ * unique est alors la grille PUBLIÉE (version active, ex. 2026-12-e).
+ */
 export function grilleUniqueActive(): GrilleMission | undefined {
-  return GRILLE_2026_12_H_ACTIVE ? grilleActive() : undefined;
+  return GRILLE_2026_12_H_ACTIVE || (GRILLE_PUBLIEE_UNIQUE && grillePublieeAppliquee) ? grilleActive() : undefined;
 }
 
 // ── Catalogue complet, canonique, empreinte ─────────────────────────────────
