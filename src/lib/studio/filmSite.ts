@@ -23,6 +23,14 @@ export const MISSION_FILM_SITE_ACTIF = false;
  * plus n'est lu ni affiché. Même allumage d'essai local que les deux autres (`VITE_FILM_SITE_ESSAI_LOCAL=1`).
  */
 export const FILM_LIVRAISON_REELLE_SITE_ACTIF = false;
+/**
+ * FILM-DECLINAISONS-1 (12/12/2026) — raccord des DÉCLINAISONS livrées par le worker (branche Studio film-declinaisons-1,
+ * `WORKER_FILM_DECLINAISONS`) : `video_9x16_path` (+ `video_9x16_taille_mo`), `poster_9x16_path`, `teaser_path`
+ * (+ `teaser_duree_s`, `teaser_taille_mo`) dans studio_jobs.resultat, fichiers dans le même dossier que film.mp4.
+ * Lecture du résultat (travauxLogique.ts) et liens signés au clic dans la carte de suivi (CarteSuiviRendu.tsx).
+ * ÉTEINT : aucune lecture, aucun lien de plus (le site se comporte exactement comme avant).
+ */
+export const FILM_DECLINAISONS_SITE_ACTIF = false;
 
 /** Variables lues pour l'allumage d'essai (forme de `import.meta.env` de Vite ; champs lus seulement). */
 export interface EnvEssaiFilm {
@@ -58,6 +66,34 @@ export function missionFilmSiteActif(env: EnvEssaiFilm | undefined = envVite()):
 /** Définition réelle et qualité du film livré affichées : constante du code (production) OU essai local en développement. */
 export function filmLivraisonReelleSiteActif(env: EnvEssaiFilm | undefined = envVite()): boolean {
   return FILM_LIVRAISON_REELLE_SITE_ACTIF || essaiLocalFilmActif(env);
+}
+
+/** Raccord des déclinaisons (9:16, teaser) actif : constante du code (production) OU essai local en développement. */
+export function filmDeclinaisonsSiteActif(env: EnvEssaiFilm | undefined = envVite()): boolean {
+  return FILM_DECLINAISONS_SITE_ACTIF || essaiLocalFilmActif(env);
+}
+
+const mo = (t: number | null | undefined): string | null =>
+  typeof t === 'number' && Number.isFinite(t) && t > 0 ? `${t.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo` : null;
+
+/** Libellés des liens des déclinaisons (« Format vertical 9:16 (38,2 Mo) », « Teaser 15 s (10,1 Mo) », « Affiche verticale »). Pur. */
+export function libelleLienDeclinaison(genre: 'vertical' | 'teaser' | 'affiche', o: { readonly tailleMo?: number | null; readonly dureeS?: number | null } = {}): string {
+  const t = mo(o.tailleMo);
+  if (genre === 'affiche') return 'Affiche verticale';
+  if (genre === 'vertical') return `Format vertical 9:16${t ? ` (${t})` : ''}`;
+  const d = typeof o.dureeS === 'number' && Number.isFinite(o.dureeS) && o.dureeS > 0 ? Math.round(o.dureeS) : null;
+  return `Teaser${d ? ` ${d} s` : ''}${t ? ` (${t})` : ''}`;
+}
+
+/**
+ * FILM-DECLINAISONS-1 — décision D2 (« Film 60 s 4K » alors que le client reçoit du 1080p). Libellé EXACT d'un acte de
+ * film selon ce qui est réellement livré : 4K livrée (raccord allumé) ⇒ libellé du catalogue inchangé ; sinon la mention
+ * « 4K » est retirée et remplacée par « Full HD 1080p ». Libellé sans « 4K » : inchangé. Pur. Pas branché : à appeler là où
+ * le libellé est affiché (grille.ts, `aLActe` film_60s), au choix d'Albé (journal FILM-DECLINAISONS-1, D2).
+ */
+export function libelleFilmSelonLivraison(libelle: string, livre4k: boolean): string {
+  if (livre4k || !/\b4K\b/.test(libelle)) return libelle;
+  return `${libelle.replace(/\s*\b4K\b/g, '').replace(/\s{2,}/g, ' ').trim()} Full HD 1080p`;
 }
 
 /** Libellé du lien 4K (« Télécharger en 4K (312,4 Mo) » ; taille inconnue : sans taille). Pur. */
