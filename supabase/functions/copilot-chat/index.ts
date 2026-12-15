@@ -200,11 +200,15 @@ import {
 // synthèse d'urbanisme du tour, sorties d'outils de lecture, messages de l'utilisateur) au lieu de croire le modèle.
 // Même nom dans ce fichier (le câblage reste celui de FAISABILITE-VARIANTES-1), seulement atteint interrupteur allumé.
 import {
-  AVIS_PROGRAMMES_REDIGES, CHAMP_SOURCES_TOUR, executerComparerProgrammesSources as executerComparerProgrammes, offreVariantes, optionsEssaisReels, mixiteLlsActif, lecturesDuRappel,
+  AVIS_PROGRAMMES_REDIGES, CHAMP_SOURCES_TOUR, executerComparerProgrammesSources as executerComparerProgrammes, offreVariantes, optionsEssaisReels, mixiteLlsActif, lecturesDuRappel, faisaVariantes2Actif,
   programmesCalculesAuTour, type SortieDuTour,
 } from './agent/variantes-sources.ts';
 // FAISA-SUITE-1 (F-4) : variante validée → LE programme de la suite, derrière COPILOT_VARIANTE_RETENUE=actif (éteint : rien n'est lu ni posé).
 import { appliquerVarianteRetenue, consigneVarianteRetenue, OUTILS_VARIANTE_RETENUE, resoudreVarianteRetenue, varianteRetenueActif } from './agent/variante-retenue.ts';
+// FAISA-VARIANTES-2 : sorties VÉRIFIÉES des tours précédents (copilot_tool_calls, moins de 24 h, même parcelle), relues
+// seulement quand comparer_trois_programmes est appelé, interrupteurs COPILOT_VARIANTES_PROGRAMME ET COPILOT_FAISA_VARIANTES_2
+// allumés (FAISA-VARIANTES-3 ; éteint : aucune lecture).
+import { lireSourcesConversation } from './agent/variantes-conversation.ts';
 import { chercherContourParcelle } from './agent/conception.ts';
 import { grapheDeVersion, lireProjet, lireVersionParId } from '../_shared/projet/depot.ts';
 // T1.4 — Tool Registry (métadonnées § 8 ; n'altère pas ce que voit le modèle).
@@ -12672,6 +12676,10 @@ async function runOrchestrator(params: {
             ...(mixiteLls ? { mixite_lls: true } : {}),
             // CONSTATS-MEP27-1 (même interrupteur _PRIX_NEUF_STRICT ; éteint : rien n'est ajouté) : lectures déjà rappelées.
             ...(optionsEssaisReels((k) => Deno.env.get(k)).prix_neuf_strict ? { lectures_rappel: lecturesDuRappel(params.priorToolResults) } : {}),
+            // FAISA-VARIANTES-2 / -3 (interrupteur COPILOT_FAISA_VARIANTES_2, éteint par défaut ; éteint : rien n'est lu ni ajouté) :
+            // sorties écrites par le serveur aux tours précédents, avec leur date (jamais le texte du modèle).
+            ...(faisaVariantes2Actif((k) => Deno.env.get(k)) ? { faisa_variantes_2: true,
+              conversation: await lireSourcesConversation(getAdmin(), conversationIdTour, auth?.userId ?? null, new Date()) } : {}),
           } }
           // FAISA-SUITE-1 (F-4) : programme de la variante retenue posé par le SERVEUR ; sans variante, seule la clé réservée est retirée.
           : OUTILS_VARIANTE_RETENUE.has(tu.name) ? appliquerVarianteRetenue(tu.name, tu.input, varianteDuFil, userText)
