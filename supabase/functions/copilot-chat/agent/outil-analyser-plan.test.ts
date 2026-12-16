@@ -90,7 +90,8 @@ Deno.test('analyser_plan — le modèle ne lit ni la carte (SVG) ni la maquette 
   na.deepEqual(sortie.mimmoza_plan.niveaux.length, 1, 'la sortie d’origine (persistée, interface) est intacte');
   // Câblage : boucle d'outils ET rappel des résultats précédents.
   na.match(index, /if \(tu\.name === OUTIL_ANALYSER_PLAN\) contenuResultat = tronquerSortieOutil\(sortiePourModele\(output\), TOOL_OUTPUT_MAX_CHARS\);/);
-  na.match(index, /nom === OUTIL_ANALYSER_PLAN \? sortiePourModele\(row\.tool_output\) : row\.tool_output/);
+  // BANQUE-CHAT-PREP-1 : les autres sorties rappelées passent par sansAffichage (partie `affichage` = écran seulement).
+  na.match(index, /nom === OUTIL_ANALYSER_PLAN \? sortiePourModele\(row\.tool_output\) : sansAffichage\(row\.tool_output\)/);
   na.match(index, /case OUTIL_ANALYSER_PLAN: \{[\s\S]{0,900}?executerAnalyserPlanDistant\(input, \{[\s\S]{0,200}?authHeader: auth\.authHeader/);
 });
 

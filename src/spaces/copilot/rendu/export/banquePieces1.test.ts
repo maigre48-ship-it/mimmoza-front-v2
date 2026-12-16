@@ -15,7 +15,7 @@ import { calculateChatBilan } from '../../../../../supabase/functions/_shared/fi
 import type { BlocContraintesReglementaires } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { donneesProjetDepuisConversation, type MessageProjet } from './donneesProjet.ts';
 import { PIECES_BANCAIRES_NON_PRODUITES, dossierBanqueDepuisProjet } from './dossierBanque.ts';
-import { SEUIL_PRECOMMERCIALISATION_PCT, TITRE_SECTION_PIECES, TITRE_SECTION_PORTEUR, tauxPrecommercialisation } from './dossierBanquePieces.ts';
+import { SEUIL_PRECOMMERCIALISATION_PCT, TITRE_SECTION_GARANTIES, TITRE_SECTION_PIECES, TITRE_SECTION_PORTEUR, tauxPrecommercialisation } from './dossierBanquePieces.ts';
 import { brochureDepuisProjet, modeleBrochure } from './brochure.ts';
 import { textesDuDocument, type DocumentExport } from './documentExport.ts';
 import { construirePdfDocument } from './documentExportPdf.ts';
@@ -83,8 +83,9 @@ test('toutes les pièces : annexe A « déclaré par l’utilisateur le … — 
   const d = projet();
   const sans = dossierBanqueDepuisProjet(d, EDITE);
   const avec = dossierBanqueDepuisProjet(d, EDITE, { pieces: TOUTES });
-  assert.equal(avec.sections.length, 14);
-  assert.deepEqual(avec.sections.slice(12).map((s) => s.titre), [TITRE_SECTION_PIECES, TITRE_SECTION_PORTEUR]);
+  // BANQUE-GARANTIES-1 : annexe C « Garanties » (GFA et sûretés proposées) après A et B.
+  assert.equal(avec.sections.length, 15);
+  assert.deepEqual(avec.sections.slice(12).map((s) => s.titre), [TITRE_SECTION_PIECES, TITRE_SECTION_PORTEUR, TITRE_SECTION_GARANTIES]);
   // BANQUE-INTEGRATION-1 (fusion) : les sections 7 (indicateurs du comité : pré-commercialisation et apport déclarés),
   // 9 (calendrier daté par la date de démarrage déclarée) et 11 (vigilance) reprennent désormais les pièces ; leurs
   // montants calculés sont vérifiés inchangés par banqueIntegration1.test.ts. Les autres sections 1 à 11 sont identiques.
@@ -96,7 +97,10 @@ test('toutes les pièces : annexe A « déclaré par l’utilisateur le … — 
   const t = textesDuDocument({ ...avec, sections: [annexe], manques: [] }).join('\n');
   for (const attendu of ['Compromis (promesse synallagmatique) de vente', '15/10/2026', '913 579 €', 'Obtention du permis de construire définitif ; financement', '30/06/2027',
     'Obtenu', '01/06/2026', '02/11/2026', 'PC 064 999 26 X0042', '05/11/2026', 'Aucun recours ni retrait connu à ce jour (attestation de non-recours à joindre)', '1 357 911 €',
-    'Demandée', 'Banque Fictive du Sud', 'Jeanne Exemple', '01/03/2027', '802 468 €', '3 197 531 €', '02/02/2027', MENTION_DATE_RECOURS]) assert.ok(t.includes(attendu), attendu);
+    'Jeanne Exemple', '01/03/2027', '802 468 €', '3 197 531 €', '02/02/2027', MENTION_DATE_RECOURS]) assert.ok(t.includes(attendu), attendu);
+  // BANQUE-GARANTIES-1 : la GFA est présentée dans l'annexe C (rubrique « Garanties »).
+  const tC = textesDuDocument({ ...avec, sections: [section(avec, TITRE_SECTION_GARANTIES)!], manques: [] }).join('\n');
+  for (const attendu of ['Demandée', 'Banque Fictive du Sud']) assert.ok(tC.includes(attendu), attendu);
   // Jamais « purgé » dans ce qu'écrit BANQUE-PIECES-1 (annexes et section 12) ; la phase « Purge des recours » du
   // planning du moteur (section 9, BANQUE-TRESORERIE-1) n'est pas de ce lot.
   assert.doesNotMatch(textesDuDocument({ ...avec, sections: avec.sections.slice(11), manques: [] }).join('\n'), /purg/i, 'jamais « purgé »');
@@ -183,7 +187,10 @@ test('pièces incohérentes : SIGNALÉES (formulaire et annexe), jamais corrigé
   const annexe = section(doc, TITRE_SECTION_PIECES)!;
   const alerte = annexe.elements.find((e) => e.type === 'encadre' && e.ton === 'alerte' && /^Incohérences/.test(e.lignes[0]));
   assert.ok(alerte && alerte.type === 'encadre');
-  assert.match(alerte.lignes[0], /Incohérences signalées \(6\), non corrigées/);
+  // BANQUE-GARANTIES-1 : l'incohérence de la GFA est signalée dans l'annexe C (rubrique « Garanties »), les 5 autres en annexe A.
+  assert.match(alerte.lignes[0], /Incohérences signalées \(5\), non corrigées/);
+  const alerteC = section(doc, TITRE_SECTION_GARANTIES)!.elements.find((e) => e.type === 'encadre' && e.ton === 'alerte');
+  assert.ok(alerteC && alerteC.type === 'encadre' && alerteC.lignes.some((x) => /obtenue sans garant/.test(x)));
   const t = textesDuDocument({ ...doc, sections: [annexe], manques: [] }).join('\n');
   assert.match(t, /01\/06\/2026/); assert.match(t, /02\/11\/2026/, 'dates affichées telles que déclarées');
 });
@@ -316,10 +323,13 @@ test('porteur et références (annexe B) : société, SCCV, associés, état des
   const b = section(doc, TITRE_SECTION_PORTEUR)!;
   const t = textesDuDocument({ ...doc, sections: [b], manques: [] }).join('\n');
   for (const attendu of ['Promotion Fictive SAS', 'SAS', '12', 'Paul Exemple (président)', 'SCCV Les Tilleuls Fictifs', 'Investisseur Fictif', '80 %', '20 %',
-    'Le Clos Fictif', 'Bourg-Fictif', '6 420 000 €', '2022', 'Réalisée', 'En cours', 'Hypothèque ou promesse d’hypothèque', 'Nantissement des parts de la SCCV',
-    'Caution personnelle des dirigeants', 'Autre : Cession Dailly des réservations', 'déclaré par l’utilisateur le 08/12/2026 — justificatif à joindre']) assert.ok(t.includes(attendu), attendu);
+    'Le Clos Fictif', 'Bourg-Fictif', '6 420 000 €', '2022', 'Réalisée', 'En cours', 'déclaré par l’utilisateur le 08/12/2026 — justificatif à joindre']) assert.ok(t.includes(attendu), attendu);
   assert.match(t, /2 opération\(s\) réalisée\(s\), 1 en cours, 0 projetée\(s\)/);
-  assert.match(t, /Garanties proposées par le porteur \(déclaratives, non constituées à ce stade\)/);
+  // BANQUE-GARANTIES-1 : garanties proposées présentées dans l'annexe C (rubrique « Garanties »), renvoi depuis l'annexe B.
+  assert.match(t, /Garanties proposées par le porteur : voir Annexe C « Garanties »/);
+  const tC = textesDuDocument({ ...doc, sections: [section(doc, TITRE_SECTION_GARANTIES)!], manques: [] }).join('\n');
+  for (const attendu of ['Hypothèque ou promesse d’hypothèque', 'Nantissement des parts de la SCCV', 'Caution personnelle des dirigeants', 'Autre : Cession Dailly des réservations']) assert.ok(tC.includes(attendu), attendu);
+  assert.match(tC, /Garanties proposées par le porteur \(déclaratives, non constituées à ce stade\)/);
   // Porteur seul : annexe B sans annexe A.
   const seul = dossierBanqueDepuisProjet(projet(), EDITE, { pieces: { sccvNom: 'SCCV Fictive', sccvAssocies: [{ nom: 'A', partsPct: 60 }, { nom: 'B', partsPct: 30 }] } });
   assert.deepEqual(seul.sections.slice(12).map((s) => s.titre), [TITRE_SECTION_PORTEUR]);

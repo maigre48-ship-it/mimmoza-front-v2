@@ -5,13 +5,14 @@
 // Sous Windows : node --import ./scripts/crochets-tests.mjs --test src/spaces/copilot/rendu/export/banqueIntegration1.test.ts
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { calculateChatBilan } from '../../../../../supabase/functions/_shared/finance/chatBilan.ts';
 import { donneesProjetDepuisConversation, type DonneesProjet, type MessageProjet } from './donneesProjet.ts';
 import { PIECES_BANCAIRES_NON_PRODUITES, dossierBanqueDepuisProjet } from './dossierBanque.ts';
 import {
   demarrageEffectif, planFinancement, SEUIL_PRECOMMERCIALISATION_PCT as SEUIL_FIN, SEUILS_COMITE, tauxPrecommercialisation as tauxFin, tresorerieDuBilan,
 } from './dossierBanqueFinancement.ts';
-import { SEUIL_PRECOMMERCIALISATION_PCT, TITRE_SECTION_PIECES, TITRE_SECTION_PORTEUR, tauxPrecommercialisation } from './dossierBanquePieces.ts';
+import { SEUIL_PRECOMMERCIALISATION_PCT, TITRE_SECTION_GARANTIES, TITRE_SECTION_PIECES, TITRE_SECTION_PORTEUR, tauxPrecommercialisation } from './dossierBanquePieces.ts';
 import { textesDuDocument, type DocumentExport } from './documentExport.ts';
 import { construirePdfDocument } from './documentExportPdf.ts';
 import { PIECES, type PiecesDeclarees } from './piecesDeclarees.ts';
@@ -20,8 +21,13 @@ const EDITE = '2026-12-08';
 const ENTREE = { titre: 'Résidence des Tilleuls (FICTIF)', sdp_m2: 1200, prix_vente_m2_eur: 5200, foncier_eur: 900000, cout_travaux_eur_m2_sdp: 1900 };
 const conv = (e: Record<string, unknown>): DonneesProjet => donneesProjetDepuisConversation([{ role: 'user', text: 'Dossier banque.' },
   { role: 'assistant', text: 'Bilan.', status: 'complete', createdAt: '2026-12-02T10:10:00Z', toolCalls: [{ id: 'tc-b', name: 'calculer_bilan_financier', status: 'success',
-    output: JSON.parse(JSON.stringify(calculateChatBilan(e))) }] } as MessageProjet]);
+    output: JSON.parse(JSON.stringify(calculateChatBilan(e, null, { tresorerie: true }))) }] } as MessageProjet]); // BANQUE-REPRISE-1 : interrupteur COPILOT_BILAN_TRESORERIE allumé
 /** Toutes les pièces, cohérentes (valeurs FICTIVES, choisies pour ne coïncider avec aucun montant du bilan). */
+/** BANQUE-FUSION-5 : sortie RÉELLE du moteur de main b82db0de pour ENTREE (forme sans trésorerie transmise, celle des
+ *  conversations déjà enregistrées) ; égalité avec la sortie actuelle dépouillée vérifiée dans banqueMoteur1-sorties (banqueMoteurFront1). */
+const SORTIE_MAIN = (JSON.parse(readFileSync(new URL('./__fixtures__/moteurMain-sortie-reference.json', import.meta.url), 'utf8')) as { reference_sans_option: { entree: unknown; sortie: unknown } }).reference_sans_option;
+const convSortie = (output: unknown): DonneesProjet => donneesProjetDepuisConversation([{ role: 'user', text: 'Dossier banque.' },
+  { role: 'assistant', text: 'Bilan.', status: 'complete', createdAt: '2026-12-02T10:10:00Z', toolCalls: [{ id: 'tc-b', name: 'calculer_bilan_financier', status: 'success', output: structuredClone(output) }] } as MessageProjet]);
 const TOUTES: PiecesDeclarees = {
   foncierNature: 'compromis', foncierDateSignature: '2026-10-15', foncierPrix: 913579, foncierConditions: 'Obtention du permis de construire définitif ; financement', foncierDateLimite: '2027-06-30',
   permisStatut: 'obtenu', permisDateDepot: '2026-06-01', permisDateObtention: '2026-11-02', permisNumero: 'PC 064 999 26 X0042', permisDateAffichage: '2026-11-05', recoursStatut: 'aucun_recours_connu',
@@ -65,8 +71,9 @@ test('projet complet + pièces complètes : indicateurs, préventes vs 40 %, app
   const sans = dossierBanqueDepuisProjet(p, EDITE);
   const d = dossierBanqueDepuisProjet(p, EDITE, { pieces: TOUTES });
   // Annexes non numérotées après la section 12, dans l'ordre A puis B ; 12 sections numérotées.
-  assert.deepEqual(d.sections.map((s) => s.titre).slice(11), ['12. Données manquantes', 'Annexe A — Maîtrise foncière, autorisations et commercialisation', 'Annexe B — Porteur et références']);
-  assert.deepEqual([TITRE_SECTION_PIECES, TITRE_SECTION_PORTEUR], d.sections.slice(12).map((s) => s.titre));
+  // BANQUE-GARANTIES-1 : + annexe C « Garanties » (GFA déclarée).
+  assert.deepEqual(d.sections.map((s) => s.titre).slice(11), ['12. Données manquantes', 'Annexe A — Maîtrise foncière, autorisations et commercialisation', 'Annexe B — Porteur et références', 'Annexe C — Garanties']);
+  assert.deepEqual([TITRE_SECTION_PIECES, TITRE_SECTION_PORTEUR, TITRE_SECTION_GARANTIES], d.sections.slice(12).map((s) => s.titre));
   assert.equal(d.sections.filter((s) => /^\d+\. /.test(s.titre)).length, 12);
   // Indicateurs du comité : pré-commercialisation calculée (réservations déclarées ÷ CA TTC du bilan) vs 40 %.
   const ind = tableau(d, /^7\./, 'Indicateurs du comité de crédit');
@@ -177,10 +184,18 @@ test('projet incomplet + pièces : aucun montant calculé inventé ; manques du 
   assert.match(a, /Taux de pré-commercialisation calculé\nnon calculé/);
   assert.match(a, /appliqué à la part du chiffre d’affaires déclarée \(déclaré, taux non calculé\) : inférieure au seuil/);
   assert.doesNotMatch(a, /à une exception près/);
-  assert.deepEqual(d.sections.slice(12).map((s) => s.titre), [TITRE_SECTION_PIECES, TITRE_SECTION_PORTEUR]);
+  assert.deepEqual(d.sections.slice(12).map((s) => s.titre), [TITRE_SECTION_PIECES, TITRE_SECTION_PORTEUR, TITRE_SECTION_GARANTIES]); // BANQUE-GARANTIES-1
   // Bilan complet sans données d'entrée transmises + pièces : trésorerie non renseignée, dite une fois en section 12.
-  const sansEntrees = conv(ENTREE);
+  // BANQUE-FUSION-5 : cas d'une sortie SANS trésorerie transmise = moteur de main (conversations enregistrées).
+  assert.deepEqual(SORTIE_MAIN.entree, ENTREE);
+  const sansEntrees = convSortie(SORTIE_MAIN.sortie);
   const d2 = dossierBanqueDepuisProjet({ ...sansEntrees, bilan: { ...sansEntrees.bilan!, chiffresEntree: null } }, EDITE, { pieces: TOUTES });
   assert.equal(puces12(d2).filter((l) => /^Trésorerie de l’opération .* non renseignée \(données d’entrée du bilan non transmises\)$/.test(l)).length, 1);
   assert.equal(ligne(tableau(d2, /^7\./, 'Indicateurs du comité de crédit'), 'Fonds propres / prix de revient')[1], 'non renseignés', 'pas de ratio sans trésorerie rejouée'); // accord autorisé par Albé (08/12, 18 h 20)
+  // BANQUE-FUSION-5 : sortie actuelle (trésorerie TRANSMISE par l'outil), données d'entrée absentes : valeurs transmises,
+  // dites non contrôlées par recalcul ; aucune ligne « trésorerie non renseignée » en section 12.
+  const avecT = conv(ENTREE);
+  const d3 = dossierBanqueDepuisProjet({ ...avecT, bilan: { ...avecT.bilan!, chiffresEntree: null } }, EDITE, { pieces: TOUTES });
+  assert.equal(puces12(d3).filter((l) => /^Trésorerie de l’opération .* non renseignée/.test(l)).length, 0);
+  assert.ok(textesDuDocument(d3).some((x) => /contrôle par recalcul non effectué \(données d’entrée du bilan non transmises\)/.test(x)));
 });

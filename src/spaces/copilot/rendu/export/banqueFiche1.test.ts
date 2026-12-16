@@ -75,7 +75,7 @@ test('fiche complète (avec pièces) : demande et porteur déclarés, chiffres r
   const f = d.fiche!;
   assert.ok(f);
   assert.equal(f.titre, TITRE_FICHE_COMITE);
-  assert.equal(d.sections.length, 14, 'fiche hors des sections numérotées (12 + annexes A et B)');
+  assert.equal(d.sections.length, 15, 'fiche hors des sections numérotées (12 + annexes A, B et C — BANQUE-GARANTIES-1)');
   assert.ok(!d.sections.some((s) => s.titre === TITRE_FICHE_COMITE));
   const dem = tab(f, 'Demande et porteur');
   assert.deepEqual(dem.lignes[0], ['Crédit sollicité', '3 197 531 € (déclaré)', 'Société de promotion', 'Promotion Fictive SAS (déclarée)'], 'forme SAS déjà dans la raison sociale : non répétée');
@@ -114,7 +114,7 @@ test('fiche complète (avec pièces) : demande et porteur déclarés, chiffres r
   assert.ok(pts.some((p) => /^Indicateurs : marge de 4,8 %/.test(p)));
   // Sommaire : fiche, 12 sections, annexes.
   assert.deepEqual(d.sommaire, [TITRE_FICHE_COMITE, ...d.sections.map((s) => s.titre)]);
-  assert.equal(d.sommaire!.length, 15);
+  assert.equal(d.sommaire!.length, 16); // BANQUE-GARANTIES-1 : + annexe C « Garanties »
 });
 
 test('fiche sans pièces : tout « non déclaré », indicateurs non renseignés au gris, aucune annexe citée ; sortie stable', () => {

@@ -4,6 +4,7 @@
 // écrit à la main. Sous Windows : node --import ./scripts/crochets-tests.mjs --test src/spaces/copilot/rendu/export/banqueTresorerie1.test.ts
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import JSZip from 'jszip';
 import { Packer } from 'docx';
 import { calculateChatBilan } from '../../../../../supabase/functions/_shared/finance/chatBilan.ts';
@@ -18,9 +19,15 @@ import { construireWordDocument } from './documentExportWord.ts';
 
 const EDITE = '2026-12-08';
 const ENTREE = { titre: 'Résidence des Tilleuls (FICTIF)', sdp_m2: 1200, prix_vente_m2_eur: 5200, foncier_eur: 900000, cout_travaux_eur_m2_sdp: 1900 };
-const sortie = (e: Record<string, unknown>) => JSON.parse(JSON.stringify(calculateChatBilan(e)));
+/* BANQUE-REPRISE-1 : sortie de l'outil interrupteur COPILOT_BILAN_TRESORERIE ALLUMÉ (trésorerie, postes à chiffrer et appels de fonds transmis) ; éteint = forme de main, couverte par __fixtures__/moteurMain-sortie-reference.json. */
+const sortie = (e: Record<string, unknown>) => JSON.parse(JSON.stringify(calculateChatBilan(e, null, { tresorerie: true })));
 const conv = (e: Record<string, unknown>): DonneesProjet => donneesProjetDepuisConversation([{ role: 'user', text: 'Dossier banque.' },
   { role: 'assistant', text: 'Bilan.', status: 'complete', createdAt: '2026-12-02T10:10:00Z', toolCalls: [{ id: 'tc-b', name: 'calculer_bilan_financier', status: 'success', output: sortie(e) }] } as MessageProjet]);
+/** BANQUE-FUSION-5 : sortie RÉELLE du moteur de main b82db0de pour ENTREE (forme sans trésorerie transmise, celle des
+ *  conversations déjà enregistrées) ; égalité avec la sortie actuelle dépouillée vérifiée dans banqueMoteurFront1.test.ts. */
+const SORTIE_MAIN = (JSON.parse(readFileSync(new URL('./__fixtures__/moteurMain-sortie-reference.json', import.meta.url), 'utf8')) as { reference_sans_option: { entree: unknown; sortie: unknown } }).reference_sans_option;
+const convMain = (): DonneesProjet => { assert.deepEqual(SORTIE_MAIN.entree, ENTREE); return donneesProjetDepuisConversation([{ role: 'user', text: 'Dossier banque.' },
+  { role: 'assistant', text: 'Bilan.', status: 'complete', createdAt: '2026-12-02T10:10:00Z', toolCalls: [{ id: 'tc-b', name: 'calculer_bilan_financier', status: 'success', output: structuredClone(SORTIE_MAIN.sortie) }] } as MessageProjet]); };
 const section = (d: DocumentExport, re: RegExp) => { const s = d.sections.find((x) => re.test(x.titre)); assert.ok(s, String(re)); return s!; };
 const tableau = (d: DocumentExport, re: RegExp, titre: string) => {
   const t = section(d, re).elements.find((e) => e.type === 'tableau' && e.titre === titre);
@@ -175,7 +182,8 @@ test('projet incomplet : aucun montant, plan de financement et planning « non r
 });
 
 test('bilan sans données d’entrée transmises : emplois et marge seulement, section 9 inchangée', () => {
-  const p = conv(ENTREE);
+  // BANQUE-FUSION-5 : sortie SANS trésorerie transmise (moteur de main, conversations enregistrées) : cas d'origine.
+  const p = convMain();
   const d = dossierBanqueDepuisProjet({ ...p, bilan: { ...p.bilan!, chiffresEntree: null } }, EDITE);
   assert.ok(section(d, /^7\./).elements.some((e) => e.type === 'paragraphe' && /non renseignés \(données d’entrée du bilan non transmises\)/.test(e.texte)));
   assert.equal(nb(ligne(tableau(d, /^7\./, 'Plan de financement — emplois (coût total HT par nature)'), 'Total')[1]), p.bilan!.coutTotal);
@@ -183,6 +191,14 @@ test('bilan sans données d’entrée transmises : emplois et marge seulement, s
   assert.equal(ligne(tableau(d, /^7\./, 'Indicateurs du comité de crédit'), 'Fonds propres / prix de revient')[1], 'non renseignés'); // accord autorisé par Albé (08/12, 18 h 20)
   const t9 = section(d, /^9\./).elements.find((e) => e.type === 'tableau');
   assert.ok(t9 && t9.type === 'tableau' && t9.tete.join('|') === 'Phase|Durée|Source', 'tableau des durées d’origine');
+  // BANQUE-FUSION-5 : sortie actuelle (trésorerie TRANSMISE par l'outil) sans données d'entrée : valeurs transmises, dites
+  // non contrôlées par recalcul ; section 9 : même tableau des durées d'origine (aucun mois rejoué).
+  const pa = conv(ENTREE);
+  const da = dossierBanqueDepuisProjet({ ...pa, bilan: { ...pa.bilan!, chiffresEntree: null } }, EDITE);
+  assert.ok(section(da, /^7\./).elements.some((e) => e.type === 'paragraphe' && /contrôle par recalcul non effectué \(données d’entrée du bilan non transmises\)/.test(e.texte)));
+  assert.equal(nb(ligne(tableau(da, /^7\./, 'Plan de financement — ressources et besoin de trésorerie'), 'Besoin maximal de trésorerie')[1]), pa.bilan!.tresorerieOutil!.besoin_max_tresorerie_eur);
+  const t9a = section(da, /^9\./).elements.find((e) => e.type === 'tableau');
+  assert.ok(t9a && t9a.type === 'tableau' && t9a.tete.join('|') === 'Phase|Durée|Source');
 });
 
 test('arrondi des trimestres : somme exacte ; seuils du comité (décision du 08/12/2026)', () => {

@@ -20,7 +20,7 @@ import { SOURCE_FICTIVE, VILLE_MOYENNE_FICTIVE, villeMoyenneFictive } from '../.
 import type { BlocContraintesReglementaires } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { donneesProjetDepuisConversation, type DonneesProjet, type MessageProjet } from './donneesProjet.ts';
 import { dossierBanqueDepuisProjet, TITRE_PRE_DOSSIER } from './dossierBanque.ts';
-import { montantPrecommercialisationRetenu, tauxPrecommercialisation, VIGILANCE_VEFA_JALONS, type OptionsFinancement } from './dossierBanqueFinancement.ts';
+import { montantPrecommercialisationRetenu, tauxPrecommercialisation, VIGILANCE_VEFA_JALONS, vigilanceVefaOutil, type OptionsFinancement } from './dossierBanqueFinancement.ts';
 import { TITRE_SECTION_PIECES } from './dossierBanquePieces.ts';
 import { pct, textesDuDocumentComplet, type DocumentExport, type SectionDocument } from './documentExport.ts';
 import { construirePdfDocument, MARQUE_FICHE } from './documentExportPdf.ts';
@@ -61,9 +61,13 @@ const marche = (): MessageProjet => {
 };
 const ENTREE = { titre: 'Résidence des Tilleuls (FICTIF)', sdp_m2: 1200, prix_vente_m2_eur: 5200, foncier_eur: 900000, cout_travaux_eur_m2_sdp: 1900 };
 const bilan = (e: Record<string, unknown> = ENTREE): MessageProjet => ({ role: 'assistant', text: 'Bilan.', status: 'complete', createdAt: '2026-12-02T10:10:00Z',
-  toolCalls: [{ id: 'b', name: 'calculer_bilan_financier', status: 'success', output: JSON.parse(JSON.stringify(calculateChatBilan(e))) }] });
+  toolCalls: [{ id: 'b', name: 'calculer_bilan_financier', status: 'success', output: JSON.parse(JSON.stringify(calculateChatBilan(e, null, { tresorerie: true }))) }] }); // BANQUE-REPRISE-1 : interrupteur COPILOT_BILAN_TRESORERIE allumé
 const Q: MessageProjet = { id: 'conv-integ-3', role: 'user', text: 'Prépare le dossier banque.' };
 const complet = (): DonneesProjet => donneesProjetDepuisConversation([Q, urbanisme(), marche(), bilan()]);
+/** BANQUE-FUSION-5 : sortie RÉELLE du moteur de main b82db0de pour ENTREE (forme sans trésorerie transmise, celle des
+ *  conversations déjà enregistrées) ; égalité avec la sortie actuelle dépouillée vérifiée dans banqueMoteur1-sorties (banqueMoteurFront1). */
+const SORTIE_MAIN = (JSON.parse(readFileSync(new URL('./__fixtures__/moteurMain-sortie-reference.json', import.meta.url), 'utf8')) as { reference_sans_option: { entree: unknown; sortie: unknown } }).reference_sans_option;
+const completMain = (): DonneesProjet => { assert.deepEqual(SORTIE_MAIN.entree, ENTREE); const b = bilan(); return donneesProjetDepuisConversation([Q, urbanisme(), marche(), { ...b, toolCalls: [{ ...b.toolCalls![0], output: structuredClone(SORTIE_MAIN.sortie) }] }]); };
 const partiel = (): DonneesProjet => donneesProjetDepuisConversation([Q, bilan({ sdp_m2: 800, foncier_eur: 400000 })]);
 const TOUTES: PiecesDeclarees = {
   foncierNature: 'compromis', foncierDateSignature: '2026-10-15', foncierPrix: 913579, foncierConditions: 'Obtention du permis de construire définitif ; financement', foncierDateLimite: '2027-06-30',
@@ -176,12 +180,21 @@ test('un seul taux de pré-commercialisation (grille de prix) : fiche, section 7
 });
 
 test('même vigilance VEFA dans la fiche, la section 11 et le classeur', async () => {
-  const p = complet();
-  const d = dossierBanqueDepuisProjet(p, EDITE, options());
-  assert.ok(puces(section(d, /^11\./)).includes(VIGILANCE_VEFA_JALONS));
-  assert.ok(puces(d.fiche!).includes(VIGILANCE_VEFA_JALONS), 'point VEFA repris dans la fiche');
-  const { wb } = await classeurRelu(p, options());
-  assert.ok(textesClasseur(wb).includes(`• ${VIGILANCE_VEFA_JALONS}`));
+  // BANQUE-FUSION-5 : sortie actuelle de l'outil (contrôle VEFA transmis, BANQUE-MOTEUR-1) → texte du contrôle ; sortie du
+  // moteur de main (conversations enregistrées) → texte générique d'avant. Chaque fois : le même texte aux trois endroits.
+  const actuel = complet();
+  const cas: [string, DonneesProjet, string, string][] = [
+    ['sortie actuelle', actuel, vigilanceVefaOutil(actuel.bilan!.appelsFondsVefa!), VIGILANCE_VEFA_JALONS],
+    ['sortie du moteur de main', completMain(), VIGILANCE_VEFA_JALONS, vigilanceVefaOutil(actuel.bilan!.appelsFondsVefa!)],
+  ];
+  for (const [nom, p, attendu, autre] of cas) {
+    const d = dossierBanqueDepuisProjet(p, EDITE, options());
+    assert.ok(puces(section(d, /^11\./)).includes(attendu), nom);
+    assert.ok(puces(d.fiche!).includes(attendu), `${nom} : point VEFA repris dans la fiche`);
+    const { wb } = await classeurRelu(p, options());
+    assert.ok(textesClasseur(wb).includes(`• ${attendu}`), nom);
+    assert.ok(![...puces(section(d, /^11\./)), ...puces(d.fiche!)].includes(autre), `${nom} : un seul texte VEFA`);
+  }
 });
 
 test('fiche sur UNE page (projet complet, pièces, grille, pièces jointes) ; préventes de la fiche = grille', async () => {

@@ -7,14 +7,14 @@
 // Exemple de classeur : poser BANQUE_TABLEUR_EXEMPLE=<chemin.xlsx> avant la commande (facultatif).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import ExcelJS from 'exceljs';
 import { calculateChatBilan } from '../../../../../supabase/functions/_shared/finance/chatBilan.ts';
 import { donneesProjetDepuisConversation, type DonneesProjet, type MessageProjet } from './donneesProjet.ts';
 import { dossierBanqueDepuisProjet } from './dossierBanque.ts';
 import { textesDuDocument } from './documentExport.ts';
 import {
-  controleAppelsFondsVefa, planFinancement, PLAFONDS_VEFA_R261_14, tresorerieDuBilan, tresorerieMensuelle, VIGILANCE_VEFA_JALONS,
+  controleAppelsFondsVefa, planFinancement, PLAFONDS_VEFA_R261_14, tresorerieDuBilan, tresorerieMensuelle, VIGILANCE_VEFA_JALONS, vigilanceVefaOutil,
 } from './dossierBanqueFinancement.ts';
 import {
   construireClasseurBilanTresorerie, FORMAT_EUR, nomFichierBilanTresorerie, ONGLETS, TEXTE_BILAN_INDISPONIBLE, TEXTE_TRESORERIE_INDISPONIBLE,
@@ -22,9 +22,15 @@ import {
 
 const EDITE = '2026-12-08';
 const ENTREE = { titre: 'Résidence des Tilleuls (FICTIF)', sdp_m2: 1200, prix_vente_m2_eur: 5200, foncier_eur: 900000, cout_travaux_eur_m2_sdp: 1900 };
-const sortie = (e: Record<string, unknown>) => JSON.parse(JSON.stringify(calculateChatBilan(e)));
+/* BANQUE-REPRISE-1 : sortie de l'outil interrupteur COPILOT_BILAN_TRESORERIE ALLUMÉ (trésorerie, postes à chiffrer et appels de fonds transmis) ; éteint = forme de main, couverte par __fixtures__/moteurMain-sortie-reference.json. */
+const sortie = (e: Record<string, unknown>) => JSON.parse(JSON.stringify(calculateChatBilan(e, null, { tresorerie: true })));
 const conv = (e: Record<string, unknown>): DonneesProjet => donneesProjetDepuisConversation([{ role: 'user', text: 'Dossier banque.' },
   { role: 'assistant', text: 'Bilan.', status: 'complete', createdAt: '2026-12-02T10:10:00Z', toolCalls: [{ id: 'tc-b', name: 'calculer_bilan_financier', status: 'success', output: sortie(e) }] } as MessageProjet]);
+/** BANQUE-FUSION-5 : sortie RÉELLE du moteur de main b82db0de pour ENTREE (forme sans trésorerie transmise, celle des
+ *  conversations déjà enregistrées) ; égalité avec la sortie actuelle dépouillée vérifiée dans banqueMoteurFront1.test.ts. */
+const SORTIE_MAIN = (JSON.parse(readFileSync(new URL('./__fixtures__/moteurMain-sortie-reference.json', import.meta.url), 'utf8')) as { reference_sans_option: { entree: unknown; sortie: unknown } }).reference_sans_option;
+const convMain = (): DonneesProjet => { assert.deepEqual(SORTIE_MAIN.entree, ENTREE); return donneesProjetDepuisConversation([{ role: 'user', text: 'Dossier banque.' },
+  { role: 'assistant', text: 'Bilan.', status: 'complete', createdAt: '2026-12-02T10:10:00Z', toolCalls: [{ id: 'tc-b', name: 'calculer_bilan_financier', status: 'success', output: structuredClone(SORTIE_MAIN.sortie) }] } as MessageProjet]); };
 const INTERDITS = /\bconformes?\b|\bconformité\b|\bpurgée?s?\b|norme bancaire/i;
 const INTERNE = /\.(?:tsx?|mjs|json)\b|\b[a-z]+_[a-z0-9_]+\b|DEFAULT_ASSUMPTIONS|\bAlb[ée]\b|-v\d\b|BilanPromoteurPage|constructionCostRefs|moteur de bilan/;
 
@@ -162,7 +168,10 @@ test('projet complet : cinq onglets, montants en nombres, formules recalculées 
   const textes = textesClasseur(wb);
   assert.match(textes, /seuil de vigilance Mimmoza : alerte en dessous de 8 %/);
   assert.match(textes, /seuil non défini — présenté sans jugement/);
-  assert.ok(textes.includes(VIGILANCE_VEFA_JALONS));
+  // BANQUE-FUSION-5 : contrôle VEFA transmis par l'outil (BANQUE-MOTEUR-1) → son texte ; sortie du moteur de main → texte d'avant.
+  assert.ok(textes.includes(vigilanceVefaOutil(b.appelsFondsVefa!)));
+  assert.ok(!textes.includes(VIGILANCE_VEFA_JALONS));
+  assert.ok(textesClasseur((await relire(convMain())).wb).includes(VIGILANCE_VEFA_JALONS));
   assert.match(textes, /35 % du prix/);
   assert.doesNotMatch(textes, INTERDITS);
   assert.doesNotMatch(textes, INTERNE);
@@ -211,7 +220,8 @@ test('projet incomplet ou sans bilan : aucun chiffre, onglets « non renseignée
 });
 
 test('écart de contrôle : bilan chiffré, trésorerie « non renseignée » sans aucun chiffre', async () => {
-  const p = conv(ENTREE);
+  // BANQUE-FUSION-5 : sortie SANS trésorerie transmise (moteur de main, conversations enregistrées) : cas d'origine.
+  const p = convMain();
   const altere: DonneesProjet = { ...p, bilan: { ...p.bilan!, chiffresEntree: { ...p.bilan!.chiffresEntree, foncier_eur: 950000 } } };
   const { wb, plan, tresorerie: t } = await relire(altere);
   assert.deepEqual(t, { etat: 'indisponible', motif: 'le calcul de trésorerie ne reproduit pas exactement le bilan transmis' });
@@ -219,6 +229,21 @@ test('écart de contrôle : bilan chiffré, trésorerie « non renseignée » sa
   for (const f of [ONGLETS.tresorerie, ONGLETS.trimestres]) {
     assert.deepEqual(cellulesNumeriques(wb).filter((x) => x.startsWith(`${f}!`)), [], f);
     assert.match(String(wb.getWorksheet(f)!.getCell('A4').value), /^Trésorerie mensuelle : non renseignée — bilan incomplet ou écart de contrôle \(le calcul de trésorerie ne reproduit pas/);
+  }
+  // BANQUE-FUSION-5 : sortie actuelle (trésorerie transmise) avec les mêmes données d'entrée altérées : les indicateurs
+  // TRANSMIS restent (synthèse), aucun mois rejoué n'est repris : onglets mensuels sans aucun chiffre.
+  const pa = conv(ENTREE);
+  const r2 = await relire({ ...pa, bilan: { ...pa.bilan!, chiffresEntree: { ...pa.bilan!.chiffresEntree, foncier_eur: 950000 } } });
+  assert.equal(r2.tresorerie.etat, 'indisponible');
+  if (r2.tresorerie.etat === 'indisponible') {
+    assert.equal(r2.tresorerie.indicateurs?.origine, 'outil');
+    assert.equal(r2.tresorerie.indicateurs?.besoinMax, pa.bilan!.tresorerieOutil!.besoin_max_tresorerie_eur);
+    assert.equal(r2.tresorerie.motif, 'détail mensuel non transmis avec le bilan (le calcul de trésorerie ne reproduit pas exactement le bilan transmis)');
+  }
+  assert.equal(evaluer(r2.wb, ONGLETS.bilan, r2.plan.bilan.coutTotal!), pa.bilan!.coutTotal);
+  for (const f of [ONGLETS.tresorerie, ONGLETS.trimestres]) {
+    assert.deepEqual(cellulesNumeriques(r2.wb).filter((x) => x.startsWith(`${f}!`)), [], f);
+    assert.match(String(r2.wb.getWorksheet(f)!.getCell('A4').value), /^Trésorerie mensuelle : non renseignée/);
   }
 });
 
@@ -240,10 +265,17 @@ test('appels de fonds VEFA : plafond de 95 % tenu, jalons fondations / hors d’
   for (const m of r.resultat.tresorerie.slice(0, liv)) { cumul += m.encaissements; assert.ok(cumul <= 0.95 * ca * m.ventesCumuleesPct / 100 + 1, `mois ${m.mois + 1}`); }
   // Le calcul appelle 35 % du prix sans jalon « fondations » : vigilance dans le plan de financement et le dossier.
   assert.ok(v.avancementA35Pct !== null && v.avancementA70Pct !== null);
-  const fin = planFinancement(p.bilan!, 'calcul Mimmoza');
+  // BANQUE-FUSION-5 : sortie du moteur de main (sans contrôle VEFA transmis) → vigilance générique ; sortie actuelle → contrôle transmis.
+  const pm = convMain();
+  const fin = planFinancement(pm.bilan!, 'calcul Mimmoza');
   assert.equal(fin.vigilance.filter((x) => x === VIGILANCE_VEFA_JALONS).length, 1);
+  const finActuel = planFinancement(p.bilan!, 'calcul Mimmoza');
+  assert.deepEqual(finActuel.vigilance.filter((x) => x.startsWith('Appels de fonds VEFA')), [vigilanceVefaOutil(p.bilan!.appelsFondsVefa!)]);
+  assert.match(vigilanceVefaOutil(p.bilan!.appelsFondsVefa!), /plafond de 95 % à l’achèvement de l’immeuble respecté par les encaissements calculés ; plafonds de 35 % à l’achèvement des fondations et 70 % à la mise hors d’eau non vérifiables/);
+  assert.ok(!finActuel.vigilance.includes(VIGILANCE_VEFA_JALONS));
   assert.match(VIGILANCE_VEFA_JALONS, /échéancier des appels de fonds VEFA non modélisé par jalons — à vérifier/);
   assert.match(VIGILANCE_VEFA_JALONS, /art\. R261-14 du code de la construction et de l’habitation/);
-  assert.ok(textesDuDocument(dossierBanqueDepuisProjet(p, EDITE)).join('\n').includes(VIGILANCE_VEFA_JALONS));
+  assert.ok(textesDuDocument(dossierBanqueDepuisProjet(pm, EDITE)).join('\n').includes(VIGILANCE_VEFA_JALONS));
+  assert.ok(textesDuDocument(dossierBanqueDepuisProjet(p, EDITE)).join('\n').includes(vigilanceVefaOutil(p.bilan!.appelsFondsVefa!)));
   assert.doesNotMatch(VIGILANCE_VEFA_JALONS, INTERDITS);
 });
