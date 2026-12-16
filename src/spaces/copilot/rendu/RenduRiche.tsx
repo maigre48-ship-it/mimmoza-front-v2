@@ -13,7 +13,7 @@ import { resoudreMediaSupabase } from './medias';
 import { lireBilanRetenuSupabase } from './bilanRetenuClient';
 import { RenduBloc } from './RegistreBlocs';
 import { ATTRIBUT_SECTION, carteMaquetteEnLigne, estBlocMaquetteMission, titreDeBloc, titresSections } from './sectionsMission';
-import { CarteMaquette3D as BoutonMaquette3D } from '../studio3d/CarteMaquette3D';
+import { CarteMaquette3D as BoutonMaquette3D } from '../studio3d/BoutonMaquette3D';
 import type { CarteMaquette3D } from '../studio3d/carteMaquette3D';
 import './rendu.css';
 

@@ -14,7 +14,7 @@ import { messageVersOrchestrateur } from '../actions';
 import { noteLivrableMission, PREFIXE_DOCUMENT_NAVIGATEUR } from '../livrablesMission';
 import { allerALaSection, estModuleMaquette, resultatDansLaReponse } from '../sectionsMission';
 import { demanderOuvertureMaquette } from '../../studio3d/carteMaquette3D';
-import { MESSAGE_SANS_ECOUTEUR } from '../../studio3d/CarteMaquette3D';
+import { MESSAGE_SANS_ECOUTEUR } from '../../studio3d/BoutonMaquette3D';
 import { BarreActions, BarreProgression, ImageMedia, TitreBloc } from './communs';
 
 const ICONES: Readonly<Record<TypeLivrable, LucideIcon>> = {

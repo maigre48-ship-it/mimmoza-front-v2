@@ -8,7 +8,7 @@ import { BarreActions, TitreBloc } from './communs';
 import { allerALaSection, estModuleMaquette, resultatDansLaReponse } from '../sectionsMission';
 import { useRendu } from '../contexte';
 import { demanderOuvertureMaquette } from '../../studio3d/carteMaquette3D';
-import { MESSAGE_SANS_ECOUTEUR } from '../../studio3d/CarteMaquette3D';
+import { MESSAGE_SANS_ECOUTEUR } from '../../studio3d/BoutonMaquette3D';
 
 const LIBELLES: Readonly<Record<StatutEtape, string>> = {
   en_attente: 'En attente', en_cours: 'En cours', attente_utilisateur: 'Votre réponse est attendue', termine: 'Terminé', echec: 'Échec', annule: 'Annulé',

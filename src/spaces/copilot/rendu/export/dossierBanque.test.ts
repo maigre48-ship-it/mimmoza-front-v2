@@ -125,7 +125,10 @@ test('dossier complet : chiffres sourcés, SHAB = SDP × 0,85 [H], commercialisa
   assert.match(textes, /accord de l’ABF/);
   // Marché : prix DVF avec source et date.
   const indic = tableauDe(d, /^5\./, 'Indicateurs de prix');
-  for (const l of indic.lignes) assert.match(l[2], /données jusqu’au \d{2}\/\d{2}\/\d{4}|date non précisée/);
+  // BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : repère ECLN par défaut → ligne « neuf, moyenne départementale ECLN » datée
+  // par sa publication SDES (au format français), les lignes DVF par « données jusqu’au ».
+  for (const l of indic.lignes) assert.match(l[2], /données jusqu’au \d{2}\/\d{2}\/\d{4}|publié le \d{2}\/\d{2}\/\d{4}|date non précisée/);
+  assert.ok(indic.lignes.some((l) => /ECLN/.test(l[0])), 'repère ECLN présent par défaut');
   // Manques : pièces bancaires et typologies listées ; aucun manque inventé sur ce qui est fourni.
   assert.ok(d.manques.some((m) => /Maîtrise foncière/.test(m)));
   assert.ok(d.manques.some((m) => /Typologies/.test(m)));

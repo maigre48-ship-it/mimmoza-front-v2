@@ -33,7 +33,7 @@ import { phraseStudioSansConception } from '../agent/projet3DMission';
 // TOUT-EN-LIGNE-1 : carte « Ouvrir la maquette 3D » (3D préparée ou maquette proposée par M07), interrupteur du site.
 import { CONVERGENCE_3D_SITE_ACTIF } from '@/lib/maquette3d/convergence';
 import { cartesMaquette3D } from '../studio3d/carteMaquette3D';
-import { CarteMaquette3D } from '../studio3d/CarteMaquette3D';
+import { CarteMaquette3D } from '../studio3d/BoutonMaquette3D';
 // LIVRABLES-UX-1 : bouton de la maquette proposée (M07) sous son bloc, dans le rendu riche (plus seulement en bas).
 import { carteMaquetteEnLigne } from '../rendu/sectionsMission';
 import { MaquettesDuMessage } from '../rendu/contexte';
