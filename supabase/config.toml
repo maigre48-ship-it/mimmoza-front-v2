@@ -63,9 +63,6 @@ verify_jwt = true
 # SÉCURITÉ P0 : contrôle de l'appelant dans le code (_shared/auth/appelant.ts ; auth-bridge : 410).
 verify_jwt = false
 
-[functions.banque-committee-report-v1]
-verify_jwt = false
-
 [functions.banque-market-v1]
 verify_jwt = true
 
