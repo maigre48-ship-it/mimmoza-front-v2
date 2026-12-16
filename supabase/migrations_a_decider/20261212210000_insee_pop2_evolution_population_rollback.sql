@@ -109,7 +109,9 @@ begin
   if v_md5 <> '92456a0dc9e9218b87214f8a9d0babb4' then
     raise exception 'INSEE-POP-2 retour : version restaurée différente de celle du 12/12/2026 (md5 %) — tout est annulé', v_md5;
   end if;
-  if not has_function_privilege('authenticated', v_oid, 'execute') or has_function_privilege('anon', v_oid, 'execute') then
+  -- Droits attendus depuis SECURITY-DEFINER-1 (14/12/2026) : service_role seul (ni authenticated, ni anon).
+  if has_function_privilege('authenticated', v_oid, 'execute') or not has_function_privilege('service_role', v_oid, 'execute')
+     or has_function_privilege('anon', v_oid, 'execute') then
     raise exception 'INSEE-POP-2 retour : droits de get_population_trend inattendus — tout est annulé';
   end if;
   if exists (select 1 from public.insee_socioeco_communes where evolution_population_5y is not null) then
