@@ -802,33 +802,33 @@
   },
   {
    "id": "demo-8",
-   "catalogue": "cuisine-240",
+   "catalogue": "cuisine-180",
    "niveau": 0,
-   "x": 8.6,
-   "y": 7.58,
-   "rotation_deg": 0
+   "x": 8.94,
+   "y": 5.37,
+   "rotation_deg": 180
   },
   {
    "id": "demo-9",
    "catalogue": "refrigerateur",
    "niveau": 0,
-   "x": 6.95,
-   "y": 7.55,
-   "rotation_deg": 0
+   "x": 4.4,
+   "y": 5.385,
+   "rotation_deg": 180
   },
   {
    "id": "demo-10",
    "catalogue": "ilot",
    "niveau": 0,
-   "x": 8.4,
-   "y": 6.1,
+   "x": 8.85,
+   "y": 7.43,
    "rotation_deg": 0
   },
   {
    "id": "demo-11",
    "catalogue": "table-repas-4",
    "niveau": 0,
-   "x": 5.4,
+   "x": 5.65,
    "y": 6.5,
    "rotation_deg": 90
   },
