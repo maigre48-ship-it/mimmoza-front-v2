@@ -74,6 +74,11 @@ export interface EntreesProgramme {
   readonly travauxEur?: number;
   /** C2-BIM : travaux par corps d'état tirés de la DPGF de la maquette (src/lib/bim/dpgfVersBilan.ts) — prioritaire. */
   readonly travauxParLot?: { readonly lots: readonly LotTravaux[]; readonly source: string };
+  /**
+   * CHIFFRAGE-2 — poste direct « Stationnements » (forfait € HT, ex. places en sous-sol × coût par place). Absent :
+   * entrées du moteur STRICTEMENT identiques à avant (aucune clé ajoutée).
+   */
+  readonly stationnementsEur?: number;
   readonly taxeAmenagement?: { readonly tauxCommunalPct?: number; readonly tauxDepartementalPct?: number; readonly ileDeFrance?: boolean };
   readonly taux?: { readonly moePct?: number; readonly assuranceDoPct?: number; readonly aleasPct?: number; readonly commercialisationPctCa?: number };
   readonly fondsPropresEur?: number;
@@ -269,6 +274,9 @@ export function entreesDepuisProgramme(p: EntreesProgramme, prixLlsForce?: numbe
     base = { mode: 'ratio' };
     hyps.push({ cle: 'coutTravauxEurM2Sdp', libelle: 'Coût des travaux', valeur: 1850, unite: '€/m² SDP HT', provenance: 'defaut', source: '[H] défaut du moteur (promoteur/shared/constructionCostRefs.ts) — demander le coût ou le barème' });
   }
+  // CHIFFRAGE-2 : stationnements (forfait) seulement s'ils sont fournis ; absents → aucune hypothèse ni clé ajoutée.
+  const stationnements = fini(p.stationnementsEur) && p.stationnementsEur > 0 ? p.stationnementsEur : null;
+  if (stationnements !== null) fournie('stationnementsEur', 'Stationnements (forfait)', stationnements, '€ HT');
 
   // ── Taxe d'aménagement et RAP ──
   const t = p.taxeAmenagement ?? {};
@@ -315,7 +323,7 @@ export function entreesDepuisProgramme(p: EntreesProgramme, prixLlsForce?: numbe
     titre: p.titre ?? 'Bilan promoteur',
     foncier: { prixEur: foncier, fraisAcquisitionPct: fraisNotaire, droitsPct: droits, ...(droitFixe !== undefined ? { droitFixeEur: droitFixe } : {}) },
     surfaces: { sdpM2: sdp, shabM2: shab },
-    construction: { base, ...(fini(tx.aleasPct) ? { aleasPct: tx.aleasPct } : {}) },
+    construction: { base, ...(fini(tx.aleasPct) ? { aleasPct: tx.aleasPct } : {}), ...(stationnements !== null ? { stationnementsEur: stationnements } : {}) },
     honoraires: { ...(fini(tx.moePct) ? { moePct: tx.moePct } : {}), ...(fini(tx.assuranceDoPct) ? { assuranceDoPct: tx.assuranceDoPct } : {}) },
     commercial: {
       ...(fini(tx.commercialisationPctCa) ? { commercialisationPctCa: tx.commercialisationPctCa } : {}),
