@@ -33,7 +33,7 @@ import { calculerBilanUnique, dateDuMois } from '../../../../../supabase/functio
 import { lireEntreesBanque } from '../../../../../supabase/functions/_shared/finance/bilan/tresorerieProgramme.ts';
 import type { HypotheseResolue, MoisTresorerie, ResultatBilanUnique } from '../../../../../supabase/functions/_shared/finance/bilan/types.ts';
 import type { AppelsFondsVefaOutil, BilanProjet, PosteAChiffrerOutil, TresorerieOutil } from './donneesProjet.ts';
-import { estNonRenseigne, eur, grouper, NON_RENSEIGNE, nonRenseignePour, pct, sourceLisible, type ElementDocument } from './documentExport.ts';
+import { estNonRenseigne, eur, grouper, libelleRecours, NON_RENSEIGNE, nonRenseignePour, pct, sourceLisible, type ElementDocument } from './documentExport.ts';
 
 /** BANQUE-RACCORD-1 (autorisation d'Albé du 08/12, 18 h 20) : « non renseigné » accordé au libellé de la ligne. Pure. */
 const accorder = (l: readonly string[]): string[] => (estNonRenseigne(l[1]) ? [l[0], nonRenseignePour(l[0]), ...l.slice(2)] : [...l]);
@@ -497,15 +497,15 @@ export function phasesDuMoteur(r: ResultatBilanUnique, debut: string | null): Ph
   const finCom = mois.findIndex((m) => m.ventesCumuleesPct >= 100);
   const phases: PhasePlanning[] = [];
   const src = 'calcul de trésorerie Mimmoza'; // BANQUE-RACCORD-1 : sans « moteur de bilan »
-  // Acquisition, permis et purge : enchaînées du mois 1 jusqu'à l'ouverture du chantier, seulement si les durées du
+  // Acquisition, permis et délais de recours (clé moteur dureePurgeMois ; libellé affiché : BANQUE-DECISIONS-1) : enchaînées du mois 1 jusqu'à l'ouverture du chantier, seulement si les durées du
   // moteur aboutissent bien au mois de démarrage des travaux de l'échéancier (sinon non détaillées).
   const a = hAcq && fini(hAcq.valeur) ? hAcq.valeur : null, pc = hPc && fini(hPc.valeur) ? hPc.valeur : null, pu = hPurge && fini(hPurge.valeur) ? hPurge.valeur : null;
   if (a !== null && pc !== null && pu !== null && Number.isInteger(a) && Number.isInteger(pc) && Number.isInteger(pu) && debTrav === a + pc + pu) {
     if (a > 0) phases.push({ phase: 'Acquisition (maîtrise foncière)', duree: duree(hAcq), periode: per(0, a - 1), source: sourceHyp(hAcq) });
     if (pc > 0) phases.push({ phase: 'Permis de construire (instruction)', duree: duree(hPc), periode: per(a, a + pc - 1), source: sourceHyp(hPc) });
-    if (pu > 0) phases.push({ phase: 'Purge des recours', duree: duree(hPurge), periode: per(a + pc, a + pc + pu - 1), source: sourceHyp(hPurge) });
+    if (pu > 0) phases.push({ phase: libelleRecours('Purge des recours'), duree: duree(hPurge), periode: per(a + pc, a + pc + pu - 1), source: sourceHyp(hPurge) });
   } else {
-    for (const [lib, h] of [['Acquisition (maîtrise foncière)', hAcq], ['Permis de construire (instruction)', hPc], ['Purge des recours', hPurge]] as const) {
+    for (const [lib, h] of [['Acquisition (maîtrise foncière)', hAcq], ['Permis de construire (instruction)', hPc], [libelleRecours('Purge des recours'), hPurge]] as const) {
       phases.push({ phase: lib, duree: duree(h), periode: NON_RENSEIGNE, source: sourceHyp(h) });
     }
   }
@@ -569,6 +569,7 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
   // ── Ressources, besoin, crédit, TRI (calcul de trésorerie) ──
   const res: string[][] = [];
   let ind: { fp: number | null; besoin: number | null; credit: number | null } = { fp: null, besoin: null, credit: null };
+  let rapCredit: RapprochementCredit | null = null;
   // Apport DÉCLARÉ (annexe A) : utilisé seulement si le bilan n'a AUCUN apport (ni saisi, ni appelé par le calcul) ;
   // jamais additionné, jamais réinjecté dans la trésorerie rejouée.
   const apportDeclare = nombreDeclare(pieces?.apportFondsPropres);
@@ -581,9 +582,9 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
     const fpConnu = i.apportSaisi || fp > 0;
     fpDeclare = !fpConnu && apportDeclare !== null;
     ind = { fp: fpConnu ? fp : fpDeclare ? apportDeclare : null, besoin, credit };
+    rapCredit = rapprochementCredit(pieces?.creditSollicite, credit);
+    if (rapCredit?.vigilance) vigilance.push(rapCredit.vigilance);
     const tirages = i.tirages;
-    const debTrav = mois ? mois.findIndex((m) => m.avancementTravauxPct > 0) : -1;
-    const venteDemarrage = mois && debTrav >= 0 ? mois[debTrav].ventesCumuleesPct : null;
     const hCom = r ? hypMoteur(r, 'dureeCommercialisationMois') : undefined;
     const triTexte = (x: IndicateursTresorerie['triProjet']) => (x.valeurPct === null ? `non calculé${x.motif ? ` (${x.motif})` : ''}` : pct1(Math.round(x.valeurPct * 10) / 10));
     res.push(
@@ -591,6 +592,9 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
         ? ['Fonds propres apportés', 'apport déclaré par l’utilisateur (montant en annexe A)', 'déclaré, non repris dans le calcul de trésorerie : le calcul porte tout le besoin par le crédit [H]']
         : ['Fonds propres apportés', fpConnu ? eur(fp) : `${nonRenseignePour('Fonds propres apportés')} (aucun apport saisi)`, fpConnu ? `${i.apportSaisi ? 'apport du porteur de projet' : 'complément de fonds propres appelé par le calcul'} — ${srcT}` : '[H] le calcul porte tout le besoin par le crédit'],
       ['Crédit d’accompagnement — encours maximal', eur(credit), `encours de crédit le plus élevé en fin de mois — ${srcT}`],
+      // BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : crédit sollicité DÉCLARÉ rapproché de l'encours maximal calculé.
+      // Montant déclaré : en annexe A seulement (règle BANQUE-PIECES-1 : aucun montant déclaré dans les sections 1 à 11).
+      ...(rapCredit ? [['Crédit sollicité', 'déclaré par l’utilisateur (montant en annexe A)', `rapproché de l’encours maximal calculé (${eur(rapCredit.encoursMax)})${rapCredit.ecartPct === null ? '' : ` : écart de ${rapCredit.ecartPct > 0 ? '+' : rapCredit.ecartPct < 0 ? '−' : ''}${pct1(Math.abs(rapCredit.ecartPct))}`}`]] : []),
       ['Crédit d’accompagnement — tirages cumulés', eur(tirages), `somme des tirages mensuels — ${srcT}`],
       ['Ventes encaissées (appels de fonds VEFA, HT)', eur(b.caHt), `appels de fonds selon l’avancement des travaux, solde à la livraison — ${srcT}`],
       ['Besoin maximal de trésorerie', eur(besoin), `pic, sur l’ensemble des mois, du besoin cumulé (décaissements, frais financiers et intérêts moins encaissements) — ${srcT}`],

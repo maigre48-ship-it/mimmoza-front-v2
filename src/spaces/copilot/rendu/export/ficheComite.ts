@@ -65,6 +65,8 @@ export interface EntreesFiche {
   readonly renvoiAnnexes?: string;
   /** BANQUE-GARANTIES-1 (facultatif) : attestation de GFA jointe (pièces jointes) et impact indicatif du coût de GFA déclaré. */
   readonly garanties?: { readonly attestationGfaJointe: boolean; readonly impactGfa: ImpactGfa | null };
+  /** BANQUE-DECISIONS-1 (facultatif) : encours maximal du crédit calculé en section 7, rapproché du crédit sollicité déclaré. */
+  readonly creditMaxCalcule?: number | null;
 }
 
 /** Valeur de la ligne `libelle` (début du libellé) du tableau de synthèse ; absente → forme accordée de « non renseigné ». */
@@ -131,6 +133,11 @@ export function ficheComite(e: EntreesFiche): SectionDocument {
     ['Crédit sollicité', montantDeclare(p.creditSollicite), 'Société de promotion', societe ? `${societe}${forme && !formeDejaDite ? ` (${forme})` : ''} (${declare(true)})` : nonDeclare(true)],
     ['Apport en fonds propres', montantDeclare(p.apportFondsPropres), 'SCCV de l’opération', sccv ? `${sccv} (${declare(true)})` : nonDeclare(true)],
   ];
+  // BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : sous le crédit sollicité déclaré, l'encours maximal CALCULÉ (section 7) et
+  // l'écart chiffré, sans jugement. Au-delà du seuil, le point de vigilance de la section 11 est REPRIS ici (même constat)
+  // et n'occupe pas l'une des 5 places des points (comme le prix de revient sous-estimé) : la fiche tient sur une page.
+  const rapCredit = rapprochementCredit(p.creditSollicite, e.creditMaxCalcule);
+  if (rapCredit) demande.push(['Encours maximal calculé', `${eur(rapCredit.encoursMax)} (section 7)`, 'Écart au crédit sollicité', ecartCreditFiche(rapCredit)]);
   if (typeof duree === 'number' && Number.isFinite(duree) && duree > 0) demande.push(['Durée du crédit', `${grouper(duree)} mois (${declare(true)})`, '', '']);
   el.push({ type: 'tableau', titre: 'Demande et porteur', tete: ['Demande', 'Valeur', 'Porteur', 'Valeur déclarée'], lignes: demande });
   // BANQUE-GARANTIES-1 (bloc H) : références et comptes du porteur, DÉCLARÉS (annexe B), deux lignes compactes (une page).
@@ -219,8 +226,9 @@ export function ficheComite(e: EntreesFiche): SectionDocument {
 
   // ── Principaux points de vigilance (repris de la section 11, aucun créé) ──
   // BANQUE-GARANTIES-1 : le point « prix de revient sous-estimé », déjà repris ci-dessus, n'occupe pas l'une des 5 places.
-  const points = pointsDeVigilanceFiche(e.vigilance.filter((x) => !x.startsWith(PREFIXE_PRIX_REVIENT)));
-  el.push({ type: 'paragraphe', ton: 'fort', texte: `Principaux points de vigilance (${points.length + (prixRevient ? 1 : 0)} sur ${e.vigilance.length} ; liste complète en section 11)` });
+  const creditRepris = !!rapCredit?.vigilance && e.vigilance.includes(rapCredit.vigilance);
+  const points = pointsDeVigilanceFiche(e.vigilance.filter((x) => !x.startsWith(PREFIXE_PRIX_REVIENT) && !(creditRepris && x === rapCredit!.vigilance)));
+  el.push({ type: 'paragraphe', ton: 'fort', texte: `Principaux points de vigilance (${points.length + (prixRevient ? 1 : 0) + (creditRepris ? 1 : 0)} sur ${e.vigilance.length} ; liste complète en section 11)` });
   el.push(points.length ? { type: 'puces', items: points } : { type: 'paragraphe', texte: 'Aucun point relevé automatiquement ; l’analyse du comité reste nécessaire.' });
 
   // BANQUE-RECETTE-1 : sans bilan complet, la fiche ne dit pas « montants repris des sections 7 et 8 » (il n'y en a pas).
@@ -276,6 +284,16 @@ export function resumePrixRevient(point: string): string {
   if (!n) return sansQuestionOuverte(sansConforme(point));
   const s = Number(n) > 1 ? 's' : '';
   return `Prix de revient sous-estimé : ${n} poste${s} attendu${s} par la banque non chiffré${s} au bilan, marge surestimée d’autant (section 11).`;
+}
+
+/**
+ * BANQUE-DECISIONS-1 — cellule « Écart au crédit sollicité » de la fiche : écart chiffré du crédit sollicité (déclaré) à
+ * l'encours maximal calculé, et rappel du seuil s'il est dépassé (constat, jamais un jugement). Pure.
+ */
+export function ecartCreditFiche(r: RapprochementCredit): string {
+  if (r.ecartPct === null) return 'aucun crédit tiré par le calcul';
+  const e = `${r.ecartPct > 0 ? '+' : r.ecartPct < 0 ? '−' : ''}${pct(Math.abs(r.ecartPct))}`;
+  return Math.abs(r.ecartPct) > SEUIL_ECART_CREDIT_SOLLICITE_PCT ? `${e}, au-delà du seuil de ${pct(SEUIL_ECART_CREDIT_SOLLICITE_PCT)}` : e;
 }
 
 /** Sous-titre de la fiche (nom du projet, mention pré-dossier, date d'édition). Pure. */

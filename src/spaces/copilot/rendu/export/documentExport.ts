@@ -135,7 +135,8 @@ const RE_MOTEUR_BILAN = /(?:Bilan promoteur\s*[—–-]\s*)?moteur de bilan Mimm
  */
 export function sourceLisible(brut: string | null | undefined): string {
   if (!brut || !brut.trim()) return 'source non précisée';
-  let s = brut.trim();
+  // BANQUE-DECISIONS-1 : date de publication ISO (source SDES / ECLN : « publié le 2026-11-24 ») → « publié le 24/11/2026 ».
+  let s = brut.trim().replace(/\bpublié le (\d{4})-(\d{2})-(\d{2})\b/g, 'publié le $3/$2/$1');
   const h = /^\[H\]\s*/.test(s);
   s = s.replace(/^\[H\]\s*/, '');
   let parDefaut = false;
@@ -171,6 +172,21 @@ export function sourceLisible(brut: string | null | undefined): string {
 /** Le document ne qualifie jamais un projet de « conforme » : le mot est remplacé (« avis conforme » → « accord »). */
 export function sansConforme(t: string): string {
   return t.replace(/\bavis conformes?\b/gi, 'accord').replace(/\bnon[- ]conformes?\b/gi, 'à vérifier').replace(/\bconformes?\b/gi, 'à vérifier');
+}
+
+/**
+ * BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) — au RENDU du dossier banque et du classeur, « purge des recours » devient
+ * « délais de recours » (« Durée de purge des recours » → « Durée des délais de recours ») : le dossier ne parle jamais de
+ * purge, notion que seule une attestation de non-recours établit. Les clés et libellés internes du moteur
+ * (dureePurgeMois, defauts.ts) ne changent pas. Pure, idempotente.
+ */
+/** BANQUE-REPRISE-1 — décision « délais de recours » (À VALIDER PAR ALBÉ) : allumée par son propre commit ; faux = libellés d'avant. */
+export const DECISION_LIBELLE_RECOURS: boolean = false;
+
+export function libelleRecours(t: string): string {
+  if (!DECISION_LIBELLE_RECOURS) return t;
+  return t.replace(/\b([Dd])urée de purge des recours\b/g, '$1urée des délais de recours')
+    .replace(/\bPurge des recours\b/g, 'Délais de recours').replace(/\bpurge des recours\b/g, 'délais de recours');
 }
 
 /** Tous les textes d'un document (contrôles des tests, recherche). */

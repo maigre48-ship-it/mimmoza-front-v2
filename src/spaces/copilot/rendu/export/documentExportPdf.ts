@@ -24,10 +24,17 @@ export const COULEUR_FEU: Readonly<Record<Feu, RGB>> = { favorable: VERT, vigila
 export const MARQUE_FICHE = 'MIMMOZA — FICHE COMITÉ';
 const PW = 210, PH = 297, ML = 16, CW = PW - 2 * ML, HAUT = 22, BAS = PH - 16;
 
+/**
+ * BANQUE-DECISIONS-1 : la police standard (WinAnsi) n'a pas de signe moins U+2212 ; `textePdf` le ramenait au trait
+ * d'union (« Ventes -5 % », « CA HT - coût total »). Il est dessiné par le tiret demi-cadratin (WinAnsi 0x96), seul
+ * glyphe de la police standard à la longueur d'un signe moins. Le Word et le classeur gardent le vrai « − ».
+ * BANQUE-REPRISE-1 : appliqué au dossier banque seulement (textePdfRecette) ; les autres PDF restent comme sur main.
+ */
+export const MOINS_PDF = '–';
 /** Texte PDF : Σ en toutes lettres AVANT le nettoyage de police (sinon « ( lignes ci-dessus) »), puis typographie. */
 export const textePdfDocument = (s: string): string => typoRendu(textePdf(sansSigma(s)));
-/** BANQUE-REPRISE-1 : variante « recette » (dossier banque : pluriels accordés, apostrophes typographiques). */
-export const textePdfRecette = (s: string): string => typoRendu(textePdf(sansSigma(s)), true);
+/** BANQUE-REPRISE-1 : variante « recette » (dossier banque : pluriels accordés, apostrophes typographiques, signe moins). */
+export const textePdfRecette = (s: string): string => typoRendu(textePdf(sansSigma(s).replace(/−/g, MOINS_PDF)), true);
 
 /** Colonnes de valeurs (montants, surfaces, taux) : jamais plus étroites que leur plus long nombre + unité. */
 export const RE_COLONNE_VALEUR = /^(?:valeur|montant|ca\b|co[uû]t|r[ée]sultat|marge|dur[ée]e|tva|part\b)/i;

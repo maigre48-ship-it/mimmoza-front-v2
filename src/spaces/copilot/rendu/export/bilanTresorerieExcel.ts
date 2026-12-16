@@ -14,13 +14,15 @@
 import ExcelJS from 'exceljs';
 import type { BilanProjet, DonneesProjet } from './donneesProjet.ts';
 import { dateFr } from './etudeMarcheDocument.ts';
-import { apostrophes, NON_RENSEIGNE, sansSigma, SOURCE_CALCUL_MIMMOZA, sourceLisible } from './documentExport.ts';
+import { apostrophes, libelleRecours, nomFichierSur, NON_RENSEIGNE, sansSigma, SOURCE_CALCUL_MIMMOZA, sourceLisible } from './documentExport.ts';
 import { libProvenance, valeurHyp } from './dossierBanque.ts';
 /** BANQUE-RECETTE-1 : libellés et formules du moteur, écrits comme dans le dossier PDF / Word (« d’acquisition », « somme des lignes »). */
-const lib = (t: string): string => apostrophes(sansSigma(t));
+// BANQUE-DECISIONS-1 : « Durée de purge des recours » → « Durée des délais de recours » (libelleRecours, au rendu).
+const lib = (t: string): string => apostrophes(sansSigma(libelleRecours(t)));
 import {
   LIB_SEUIL_MIMMOZA, NATURES_DECAISSEMENT, vigilanceVefaOutil, type IndicateursTresorerie, PLAFONDS_VEFA_R261_14, REFERENCE_R261_14, SEUILS_COMITE, periodeCourte, planFinancement, ratioPct,
   calculPrecommercialisation, montantPrecommercialisationRetenu, tauxPrecommercialisation, tresorerieMensuelle, type OptionsFinancement, type TresorerieMensuelleTableur,
+  LIB_VENTES_SUPPOSEES, libSeuilRythmeVentes, hypotheseBilanDuMoteur,
 } from './dossierBanqueFinancement.ts';
 
 export const TITRE_CLASSEUR = 'Dossier banque — bilan et trésorerie';
@@ -469,8 +471,12 @@ export function construireClasseurBilanTresorerie(d: DonneesProjet, editeLe: str
   return { classeur: wb, plan: { bilan: pb, tresorerie: pt, trimestres: pq }, tresorerie: t };
 }
 
-/** Nom du fichier : « dossier-banque-bilan-tresorerie-<projet>-<AAAA-MM-JJ>.xlsx ». */
+/**
+ * Nom du fichier : « dossier-banque-bilan-tresorerie-<projet>-<AAAA-MM-JJ>.xlsx ». BANQUE-DECISIONS-1 : <projet> est écrit
+ * comme dans le nom du dossier PDF/Word (même titre, même repli « Opération à … » / « Opération immobilière », même
+ * nomFichierSur) ; avant, le classeur d'un pré-dossier s'appelait « …-projet-… » et le PDF « …-Operation-immobiliere-… ».
+ */
 export function nomFichierBilanTresorerie(d: DonneesProjet, editeLe: string): string {
-  const base = (d.titre ?? d.bilan?.titre ?? 'projet').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'projet';
-  return `dossier-banque-bilan-tresorerie-${base}-${editeLe}.xlsx`;
+  const titre = d.titre ?? d.bilan?.titre ?? (d.parcelle?.commune ? `Opération à ${d.parcelle.commune}` : 'Opération immobilière');
+  return `dossier-banque-bilan-tresorerie-${nomFichierSur(titre)}-${editeLe}.xlsx`;
 }

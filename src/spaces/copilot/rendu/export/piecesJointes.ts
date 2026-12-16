@@ -280,14 +280,29 @@ export interface LigneAnnexe {
   readonly empreinteCourte: string;
 }
 
+/**
+ * BANQUE-DECISIONS-1 — partie « nom du fichier » d'une annexe : type de pièce puis nom donné par l'utilisateur, sans
+ * répéter les mots du type déjà en tête du nom (« promesse-compromis » + « compromis-FICTIF » → « promesse-compromis-FICTIF »,
+ * et non « promesse-compromis-compromis-FICTIF »). Comparaison sans casse ni accents. Pure.
+ */
+export function segmentNomAnnexe(type: TypePieceJointe, nomFichier: string): string {
+  const mots = (s: string) => nomFichierSur(s).split('-').filter(Boolean);
+  const t = mots(type.replace(/_/g, '-')), b = mots(nomFichier.replace(/\.[A-Za-z0-9]{1,5}$/, ''));
+  const egal = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
+  let commun = 0;
+  for (let k = Math.min(t.length, b.length); k > 0; k--) {
+    if (t.slice(t.length - k).every((m, j) => egal(m, b[j]))) { commun = k; break; }
+  }
+  return [...t, ...b.slice(commun)].join('-');
+}
+
 /** Liste numérotée des pièces jointes (ordre des types, puis date). Pure. */
 export function tableDesAnnexes(pieces: readonly PieceJointe[]): LigneAnnexe[] {
   return trierPieces(pieces).map((p, i) => {
     const numero = i + 1;
-    const base = p.nom.replace(/\.[A-Za-z0-9]{1,5}$/, '');
     return {
       numero, id: p.id, type: p.type, libelleType: definitionPieceJointe(p.type).libelle, nom: p.nom,
-      nomArchive: `annexe-${String(numero).padStart(2, '0')}-${nomFichierSur(p.type.replace(/_/g, '-'))}-${nomFichierSur(base)}${EXTENSION[p.format]}`,
+      nomArchive: `annexe-${String(numero).padStart(2, '0')}-${segmentNomAnnexe(p.type, p.nom)}${EXTENSION[p.format]}`,
       jointeLe: p.jointeLe, dateLisible: horodatageLisible(p.jointeLe), taille: p.taille, tailleLisible: tailleLisible(p.taille),
       empreinteSha256: p.empreinteSha256, empreinteCourte: empreinteCourte(p.empreinteSha256),
     };

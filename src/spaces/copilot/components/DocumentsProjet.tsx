@@ -29,6 +29,7 @@ import {
 import { clePiecesConversation, completude, complementsAvecContactDeclare, ecrirePiecesStockees, lirePiecesStockees, type PiecesDeclarees } from '../rendu/export/piecesDeclarees';
 import { PiecesBanque } from './PiecesBanque';
 import { PiecesJointesBanque } from './PiecesJointesBanque';
+import { ECHEC_DOSSIER_COMPLET, LIBELLE_DOSSIER_COMPLET, texteDossierComplet, TITRE_DOSSIER_COMPLET } from './PiecesJointesBanque';
 
 const LIBELLES: Readonly<Record<NatureDocumentProjet, string>> = { dossier_banque: 'Dossier banque', brochure: 'Brochure' };
 
@@ -148,6 +149,21 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
       setInfo('Le classeur n’a pas pu être préparé. Réessayez dans quelques instants.');
     } finally { setEnCours(null); }
   };
+  // BANQUE-DECISIONS-1 : « Dossier complet (.zip) » dès que le dossier banque peut être produit (même condition que les
+  // boutons PDF / Word), sans ouvrir le formulaire ; pièces jointes lues dans le stockage du navigateur (IndexedDB).
+  // Formulaire ouvert : le bouton du panneau des pièces jointes prend le relais (un seul bouton à l'écran).
+  const exporterArchive = async () => {
+    if (enCours) return;
+    setEnCours('dossier_banque:zip'); setInfo(null);
+    try {
+      const [{ exporterDossierComplet }, { stockagePiecesJointesNavigateur }] = await Promise.all([
+        import('../rendu/export/exporterDossierProjet'), import('../rendu/export/piecesJointesIndexedDb')]);
+      const acces = await stockagePiecesJointesNavigateur();
+      setInfo(texteDossierComplet(await exporterDossierComplet(messages, complements, { illustration: illustrationDuChoix(illustration) }, acces.stockage)));
+    } catch {
+      setInfo(ECHEC_DOSSIER_COMPLET);
+    } finally { setEnCours(null); }
+  };
   return (
     <div className="copilot-message-actions" aria-busy={enCours !== null} aria-label="Documents du projet" style={{ flexWrap: 'wrap' }}>
       {(['dossier_banque', 'brochure'] as const).map((nature) => (
@@ -165,6 +181,12 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
               aria-label="Télécharger le bilan et la trésorerie du dossier banque en Excel"
               title="Bilan détaillé, trésorerie mensuelle et trimestrielle, hypothèses (Excel), établi depuis les données du projet">
               <Download size={14} aria-hidden="true" /> {enCours === 'dossier_banque:xlsx' ? 'Préparation…' : 'Bilan et trésorerie (Excel)'}
+            </button>
+          )}
+          {nature === 'dossier_banque' && !formulairePieces && (
+            <button type="button" onClick={() => void exporterArchive()} disabled={enCours !== null}
+              aria-label="Télécharger le dossier banque complet (.zip)" title={TITRE_DOSSIER_COMPLET}>
+              <Download size={14} aria-hidden="true" /> {enCours === 'dossier_banque:zip' ? 'Préparation…' : LIBELLE_DOSSIER_COMPLET}
             </button>
           )}
           {nature === 'dossier_banque' && <ChoixIllustrationDossier valeur={illustration} note={noteIllustration} onChange={choisirIllustrationDossier} disabled={enCours !== null} />}

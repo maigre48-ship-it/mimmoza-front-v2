@@ -27,7 +27,7 @@ import { aucunePiece } from './piecesDeclarees.ts';
 import { sectionTableDesAnnexes } from './piecesJointes.ts';
 import type { BilanProjet, DonneesProjet, HypotheseBilan } from './donneesProjet.ts';
 import {
-  dateFr, estNonRenseigne, eur, grouper, legendeSources, m2, NON_RENSEIGNE, nomFichierSur, nombre, nonRenseignePour, pct, sansConforme,
+  dateFr, estNonRenseigne, eur, grouper, legendeSources, m2, NON_RENSEIGNE, nomFichierSur, nombre, nonRenseignePour, pct, libelleRecours, sansConforme,
   SOURCE_CALCUL_MIMMOZA, sourceLisible, type DocumentExport, type ElementDocument, type SectionDocument,
 } from './documentExport.ts';
 
@@ -138,12 +138,14 @@ export function alerteEcartPrixSortie(ec: EcartPrixSortie | null | undefined, ec
  * des deux : mois relatifs. `pieces` : pièces déclarées dans « Compléter le dossier banque ». Sans options : sortie
  * identique à celle de BANQUE-TRESORERIE-1.
  */
+/** BANQUE-REPRISE-1 — décision « repère ECLN par défaut » (À VALIDER PAR ALBÉ) : allumée par son propre commit ; faux = option d'avant (activé seulement sur demande). */
+export const DECISION_ECLN_PAR_DEFAUT: boolean = false;
+
 export type OptionsDossierBanque = OptionsFinancement & {
   /**
-   * BANQUE-MARCHE-RACCORD-1 : vrai = l'écart du prix de sortie peut se référer au repère départemental ECLN (SDES) quand
-   * le neuf DVF manque (département lu dans la parcelle du projet). Absent ou faux : sortie identique à avant. Option
-   * (et non comportement par défaut) parce que des assertions existantes (banqueFiche1, dossierBanque) figent l'écart
-   * à l'ancien pour Ascain ; elles ne sont pas modifiées (règle du lot) — voir le journal BANQUE-MARCHE-RACCORD-1.
+   * BANQUE-MARCHE-RACCORD-1 : l'écart du prix de sortie peut se référer au repère départemental ECLN (SDES) quand le neuf
+   * DVF manque (département lu dans la parcelle du projet). BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : ACTIVÉ PAR DÉFAUT
+   * (absent = vrai, décision du 08/12 : ECLN = neuf, seuil +15 %) ; `false` = sortie d'avant (écart à l'ancien).
    */
   readonly repereEcln?: boolean;
 };
@@ -165,6 +167,13 @@ export function vigilancePostesNonChiffres(vigilanceFinancement: readonly string
     ? ` Coût de garantie financière d’achèvement déclaré par l’utilisateur : ${eur(impact.coutEur)}, marge indicative de ${pct(impact.margeIndicativePct)} du CA HT (indicatif, hors bilan calculé).` : '';
   return `${PREFIXE_PRIX_REVIENT_SOUS_ESTIME} : ${n} poste${s} attendu${s} par la banque non chiffré${s} dans le bilan (${liste}) — poste non chiffré : le prix de revient est sous-estimé et la marge surestimée d’autant.${gfa}`;
 }
+
+/**
+ * BANQUE-DECISIONS-1 — source dans une CELLULE de tableau (sections 1 et 5) : sans adresse web. Une adresse est un mot
+ * insécable : celle du jeu SDES (repère ECLN, activé par défaut) élargissait la colonne Source et écrasait la colonne
+ * Indicateur à quelques lettres par ligne. L'adresse reste citée dans la liste des sources de la section 5. Pure.
+ */
+export const sourceCellule = (brut: string | null | undefined): string => sourceLisible(brut).replace(/\s*—\s*https?:\/\/\S+/g, '');
 
 export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, options: OptionsDossierBanque = {}): DocumentExport {
   const sections: SectionDocument[] = [];
@@ -311,7 +320,7 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   if (marche && d.marche) {
     mar.push({ type: 'paragraphe', texte: `${marche.titre}${marche.perimetre ? ` — périmètre : ${marche.perimetre}` : ''}. ${marche.confiance}.` });
     if (marche.synthese) mar.push({ type: 'paragraphe', texte: marche.synthese });
-    mar.push({ type: 'tableau', titre: 'Indicateurs de prix', tete: ['Indicateur', 'Valeur', 'Source et date'], lignes: marche.indicateurs.map((i) => [i.libelle, i.valeur, sourceLisible(i.source)]) });
+    mar.push({ type: 'tableau', titre: 'Indicateurs de prix', tete: ['Indicateur', 'Valeur', 'Source et date'], lignes: marche.indicateurs.map((i) => [i.libelle, i.valeur, sourceCellule(i.source)]) });
     if (marche.segments.lignes.length) mar.push({ type: 'tableau', titre: 'Neuf et ancien', tete: marche.segments.tete, lignes: marche.segments.lignes });
     const hPrix = hyp(b, 'prixVenteEurM2'), hBase = hyp(b, 'basePrixVente');
     if (hPrix) mar.push({ type: 'paragraphe', texte: `Prix de vente retenu au bilan : ${valeurHyp(hPrix)}${hBase ? ` (${hBase.valeur}${estDefaut(hBase) ? ' [H], base à confirmer' : ''})` : ''} — ${provenance(hPrix)}.` });
@@ -432,7 +441,7 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   const durees = complet ? complet.defautsMoteur.filter((x) => /^Durée/.test(x.libelle)) : [];
   const phase = (l: string) => { const p = l.replace(/^Durée (?:du |de la |des |de l’|de l'|d’|d'|de )/, ''); return p.charAt(0).toUpperCase() + p.slice(1); };
   sections.push({ titre: '9. Planning prévisionnel', elements: fin.elementsPlanning ? [...fin.elementsPlanning] : durees.length
-    ? [{ type: 'tableau', tete: ['Phase', 'Durée', 'Source'], lignes: durees.map((x) => [phase(x.libelle), valeurHyp(x), sourceLisible(x.source)]) },
+    ? [{ type: 'tableau', tete: ['Phase', 'Durée', 'Source'], lignes: durees.map((x) => [phase(libelleRecours(x.libelle)), valeurHyp(x), sourceLisible(x.source)]) },
       { type: 'paragraphe', ton: 'discret', texte: 'Durées par défaut du calcul de trésorerie [H] ; calendrier daté (acte, dépôt du permis, ouverture de chantier, livraison) : non renseigné.' }]
     : [{ type: 'paragraphe', texte: 'Planning : non renseigné.' }] });
   // BANQUE-INTEGRATION-1 : dates du foncier ou du permis déclarées → ligne remplacée par celle du plan de financement.
@@ -442,8 +451,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   // ── 10. Hypothèses ──
   const hyps: string[][] = [];
   if (complet) {
-    for (const h of complet.hypotheses) hyps.push([h.libelle, valeurHyp(h), libProvenance(h.provenance, h.source), sourceLisible(h.source)]);
-    for (const x of complet.defautsMoteur) hyps.push([x.libelle, valeurHyp(x), libProvenance('defaut', x.source), sourceLisible(x.source)]);
+    for (const h of complet.hypotheses) hyps.push([libelleRecours(h.libelle), valeurHyp(h), libProvenance(h.provenance, h.source), sourceLisible(h.source)]);
+    for (const x of complet.defautsMoteur) hyps.push([libelleRecours(x.libelle), valeurHyp(x), libProvenance('defaut', x.source), sourceLisible(x.source)]);
   }
   const nbH = hyps.filter((l) => l[2].startsWith('[H]') || l[3].startsWith('[H]')).length;
   sections.push({ titre: '10. Hypothèses et provenance des données', elements: hyps.length
@@ -502,6 +511,7 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     // BANQUE-GARANTIES-1 : renvoi aux annexes, état de l'attestation de GFA et impact indicatif (lignes porteur et GFA).
     ...(avecAnnexeC ? { renvoiAnnexes } : {}),
     garanties: { attestationGfaJointe: etatAttestationGfa(pieces, jointes).jointe, impactGfa },
+    creditMaxCalcule: fin.creditMaxCalcule ?? null, // BANQUE-DECISIONS-1 : rapprochement crédit sollicité / encours maximal calculé
   });
   const titreDoc = preDossier ? TITRE_PRE_DOSSIER : TITRE_DOSSIER;
   const couverture = couvertureDossierBanque(d, editeLe);

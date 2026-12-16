@@ -17,6 +17,16 @@ import {
 import { stockagePiecesJointesNavigateur, type AccesStockagePiecesJointes } from '../rendu/export/piecesJointesIndexedDb';
 
 const discret = { color: '#5b5f78', fontSize: '0.85em' } as const;
+
+/** BANQUE-DECISIONS-1 : libellé du bouton d'archive, partagé avec la barre « Documents du projet » (DocumentsProjet.tsx). */
+export const LIBELLE_DOSSIER_COMPLET = 'Dossier complet (.zip)';
+export const TITRE_DOSSIER_COMPLET = 'Archive .zip : dossier de financement (PDF, terminé par la table des annexes), table des annexes, pièces jointes telles quelles, empreintes SHA-256';
+export const ECHEC_DOSSIER_COMPLET = 'Le dossier complet n’a pas pu être préparé. Réessayez dans quelques instants.';
+/** Message après téléchargement de l'archive (nombre de pièces remises, pièces écartées). Pure. */
+export function texteDossierComplet(r: { readonly table: readonly unknown[]; readonly ecartees: readonly string[] }): string {
+  const remises = r.table.length;
+  return `Dossier complet téléchargé : dossier, table des annexes et ${remises} pièce${remises > 1 ? 's' : ''} jointe${remises > 1 ? 's' : ''}.${r.ecartees.length ? ` Pièces écartées : ${r.ecartees.join(' ')}` : ''}`;
+}
 const fichierDe = (f: File) => ({ nom: f.name, taille: f.size, lire: async () => new Uint8Array(await f.arrayBuffer()) });
 
 /** Champ fichier caché derrière un libellé-bouton (accessible au clavier par le champ lui-même). */
@@ -78,13 +88,9 @@ export function PiecesJointesBanque({ messages, complements = {}, optionsExport 
     try {
       const { exporterDossierComplet } = await import('../rendu/export/exporterDossierProjet');
       const r = await exporterDossierComplet(messages, complements, optionsExport, acces.stockage);
-      const remises = r.table.length;
-      setMessage({
-        texte: `Dossier complet téléchargé : dossier, table des annexes et ${remises} pièce${remises > 1 ? 's' : ''} jointe${remises > 1 ? 's' : ''}.${r.ecartees.length ? ` Pièces écartées : ${r.ecartees.join(' ')}` : ''}`,
-        erreur: r.ecartees.length > 0,
-      });
+      setMessage({ texte: texteDossierComplet(r), erreur: r.ecartees.length > 0 });
     } catch {
-      setMessage({ texte: 'Le dossier complet n’a pas pu être préparé. Réessayez dans quelques instants.', erreur: true });
+      setMessage({ texte: ECHEC_DOSSIER_COMPLET, erreur: true });
     } finally { setEnCours(null); }
   };
 
@@ -122,9 +128,8 @@ export function PiecesJointesBanque({ messages, complements = {}, optionsExport 
       </ul>
       {message && <p role={message.erreur ? 'alert' : 'status'} style={{ margin: 0, color: message.erreur ? '#b91c1c' : '#166534' }}>{message.texte}</p>}
       <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-        <button type="button" disabled={occupe} onClick={() => void exporterComplet()}
-          title="Archive .zip : dossier de financement (PDF, terminé par la table des annexes), table des annexes, pièces jointes telles quelles, empreintes SHA-256">
-          {enCours === 'export' ? 'Préparation…' : 'Dossier complet (.zip)'}
+        <button type="button" disabled={occupe} onClick={() => void exporterComplet()} title={TITRE_DOSSIER_COMPLET}>
+          {enCours === 'export' ? 'Préparation…' : LIBELLE_DOSSIER_COMPLET}
         </button>
         <span style={discret}>Dossier PDF, table des annexes et pièces dans une archive ; les pièces ne sont pas fusionnées dans le PDF.</span>
       </span>
