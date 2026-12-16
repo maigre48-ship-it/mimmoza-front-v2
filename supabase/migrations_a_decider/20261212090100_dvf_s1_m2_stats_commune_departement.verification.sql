@@ -25,7 +25,8 @@
 --   c_incoherent    → ('64065','73',24,'Appartement') : success false, error DEPARTEMENT_INCOHERENT
 --   d_trend_64065   → 12 mois (juil. 2025 → juin 2026), d_trend_65 → 12 mois (suffixe seul, mêlé)
 --   surcharges = get_dvf_market_stats_commune(text,integer,text), get_dvf_market_stats_commune(text,text,integer,text)
---   droits identiques sur les deux : {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+--   droits identiques sur les deux : {postgres=X/postgres,service_role=X/postgres} — service_role seul, ni authenticated
+--   ni anon (SECURITY-DEFINER-1 du 14/12/2026 ; vérifié en production le 16/12/2026, SECURITY DEFINER sur les deux)
 -- APRÈS le retour arrière : de nouveau les valeurs AVANT.
 with essais(cas, requete) as (values
   ('a_insee_64065', $q$select public.get_dvf_market_stats_commune('64065', 24, 'Appartement')::text as r$q$),

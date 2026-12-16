@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] dans la nuit du 15 au 16/12/2026 (DVF-SUITE-1 M5, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (nuit du 15 au 16/12/2026). Jamais de db push.
 -- =============================================================================
 -- DVF-SUITE-1 / M5 — dvf_market_kpis_depcom_v1 et dvf_market_trend_depcom_v1 : réparées (source dvf, fenêtre ancrée,
 --                    formats normalisés)  (FACULTATIVE — AUCUN APPELANT)

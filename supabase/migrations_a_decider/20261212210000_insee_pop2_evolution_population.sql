@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] dans la nuit du 15 au 16/12/2026 (INSEE-POP-2, après import de 628 254 lignes, version MODIFIÉE : contrôle des droits service_role seul, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (nuit du 15 au 16/12/2026). Jamais de db push.
 -- =============================================================================
 -- INSEE-POP-2 — Alimentation de public.insee_socioeco_communes.evolution_population_5y
 --               à partir de public.insee_pop_historique, et correction de public.get_population_trend.
@@ -157,8 +160,8 @@ begin
 end
 $$;
 
--- 7. get_population_trend corrigée (même signature : CREATE OR REPLACE garde les droits — authenticated et
---    service_role, pas anon, cf. 20261022_durcissement_fonctions.sql).
+-- 7. get_population_trend corrigée (même signature : CREATE OR REPLACE garde les droits — service_role seul depuis
+--    SECURITY-DEFINER-1 du 14/12/2026).
 create or replace function public.get_population_trend(p_commune character varying, p_annees_recul integer default 10)
  returns jsonb
  language plpgsql
@@ -254,10 +257,11 @@ begin
   if position('INSEE-POP-2' in (select prosrc from pg_proc where oid = v_oid)) = 0 then
     raise exception 'INSEE-POP-2 : la nouvelle version de get_population_trend n''est pas en place — tout est annulé';
   end if;
-  if not has_function_privilege('authenticated', v_oid, 'execute')
+  -- Droits attendus depuis SECURITY-DEFINER-1 (14/12/2026) : service_role seul (ni authenticated, ni anon).
+  if has_function_privilege('authenticated', v_oid, 'execute')
      or not has_function_privilege('service_role', v_oid, 'execute')
      or has_function_privilege('anon', v_oid, 'execute') then
-    raise exception 'INSEE-POP-2 : droits de get_population_trend modifiés (attendu : authenticated et service_role, pas anon) — tout est annulé';
+    raise exception 'INSEE-POP-2 : droits de get_population_trend modifiés (attendu : service_role seul, ni authenticated ni anon) — tout est annulé';
   end if;
   raise notice 'INSEE-POP-2 : get_population_trend corrigée, droits inchangés';
 end

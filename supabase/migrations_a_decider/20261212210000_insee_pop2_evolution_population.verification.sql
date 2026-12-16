@@ -77,9 +77,12 @@ select case
  order by 1;
 
 -- 6. get_population_trend : version en place et droits
+--    Droits attendus depuis SECURITY-DEFINER-1 (14/12/2026) : service_role seul —
+--    authenticated_execute = false, service_role_execute = true, anon_execute = false.
 select position('INSEE-POP-2' in p.prosrc) > 0                         as version_insee_pop2,
        md5(replace(p.prosrc, chr(13), '')) = '92456a0dc9e9218b87214f8a9d0babb4' as version_origine,
        has_function_privilege('authenticated', p.oid, 'execute')         as authenticated_execute,
+       has_function_privilege('service_role', p.oid, 'execute')          as service_role_execute,
        has_function_privilege('anon', p.oid, 'execute')                  as anon_execute
   from pg_proc p
  where p.oid = to_regprocedure('public.get_population_trend(character varying, integer)');

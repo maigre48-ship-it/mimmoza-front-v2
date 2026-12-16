@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] dans la nuit du 15 au 16/12/2026 (DVF-SUITE-1 M2, version MODIFIÉE : surcharge en service_role seul, cf. SECURITY-DEFINER-1, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (nuit du 15 au 16/12/2026). Jamais de db push.
 -- =============================================================================
 -- DVF-SUITE-1 / M2 — get_dvf_market_stats_commune : département facultatif + code INSEE compris + fenêtre ancrée
 --                    + dvf_market_trend_commune_v1 : code INSEE compris + source dvf + fenêtre ancrée
@@ -192,7 +195,8 @@ comment on function public.get_dvf_market_stats_commune(text, text, integer, tex
   'DVF-SUITE-1 M2 : statistiques DVF d''une commune (suffixe DVF + département, ou code INSEE à 5 car.) ; fenêtre ancrée sur dvf_date_max().';
 revoke all on function public.get_dvf_market_stats_commune(text, text, integer, text) from public;
 revoke all on function public.get_dvf_market_stats_commune(text, text, integer, text) from anon;
-grant execute on function public.get_dvf_market_stats_commune(text, text, integer, text) to authenticated, service_role;
+revoke all on function public.get_dvf_market_stats_commune(text, text, integer, text) from authenticated;
+grant execute on function public.get_dvf_market_stats_commune(text, text, integer, text) to service_role;
 
 -- 4. Ancienne signature : délègue (département NULL = comportement actuel)
 create or replace function public.get_dvf_market_stats_commune(p_code_commune text, p_months integer default 24, p_type_local text default null::text)
