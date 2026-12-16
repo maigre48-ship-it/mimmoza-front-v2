@@ -186,7 +186,7 @@ export function constatBasePrix(t: string): string {
  * identique à celle de BANQUE-TRESORERIE-1.
  */
 /** BANQUE-REPRISE-1 — décision « repère ECLN par défaut » (À VALIDER PAR ALBÉ) : allumée par son propre commit ; faux = option d'avant (activé seulement sur demande). */
-export const DECISION_ECLN_PAR_DEFAUT: boolean = false;
+export const DECISION_ECLN_PAR_DEFAUT: boolean = true;
 
 export type OptionsDossierBanque = OptionsFinancement & {
   /**
