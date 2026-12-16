@@ -4,6 +4,7 @@ import { bilanProgramme, enEuros as enEurosChat, estIleDeFrance, type EntreesPro
 import type { LotTravaux } from './bilan/types.ts';
 import { calendrierEtFraisFinanciers } from './bilan/calendrier.ts';
 import { bilanHypothesesCoutActif, hypothesesCout, type ContexteDpgf } from './hypothesesCout.ts';
+import { chiffrageControleActif, controlerCoutTravaux, type GammeControle, type TypologieControle } from './controleCoutTravaux.ts';
 import { MARQUE_H } from '../texte/client.ts';
 
 export const COST_FIELDS = {
@@ -79,11 +80,23 @@ export const CHAT_BILAN_SCHEMA_DUREES = {
   properties: { ...CHAT_BILAN_SCHEMA.properties, ...CHAMPS_DUREES },
 };
 /**
+ * CHIFFRAGE-CONTROLE-1 — champs du contrôle du coût des travaux, ajoutés au schéma SEULEMENT quand l'interrupteur
+ * COPILOT_CHIFFRAGE_CONTROLE est « actif » (voir copilot-chat/agent/bilan-durees.ts). Tous facultatifs : absents, le
+ * contrôle suppose (et le dit) un collectif de gamme standard, zone et niveaux non connus.
+ */
+export const CHAMPS_CONTROLE_COUT = {
+  typologie_construction: { type: 'string', enum: ['collectif', 'individuel_groupe', 'maison_individuelle'], description: 'Mode programme : typologie des logements construits, si elle est connue (programme, variante retenue ou utilisateur).' },
+  niveaux: { type: 'integer', minimum: 1, maximum: 60, description: 'Mode programme : nombre de niveaux, rez-de-chaussée compris (R+2 = 3), si connu.' },
+  gamme_prestations: { type: 'string', enum: ['economique', 'standard', 'premium'], description: 'Mode programme : niveau de prestations, SEULEMENT si l’utilisateur l’a dit.' },
+  zone_abc: { type: 'string', enum: ['A bis', 'A', 'B1', 'B2', 'C'], description: 'Mode programme : zone ABC de la commune, si un outil ou l’utilisateur l’a donnée.' },
+  places_sous_sol: { type: 'integer', minimum: 0, maximum: 10000, description: 'Mode programme : nombre de places de stationnement en sous-sol prévues (programme, PLU ou utilisateur), si connu.' },
+} as const;
+/**
  * Options de calcul. Absentes : comportement d'avant.
  * `durees` (BILAN-DUREES-1) ; `hypothesesCout` (CHIFFRAGE-1, voir plus bas). Fusion BILAN-COUT-UI-1 : un seul type
  * pour les deux, sinon l'appel `{ durees: true }` de copilot-chat/index.ts aurait éteint les hypothèses de coût.
  */
-export interface OptionsBilan { readonly durees?: boolean; readonly hypothesesCout?: boolean }
+export interface OptionsBilan { readonly durees?: boolean; readonly hypothesesCout?: boolean; readonly controleCout?: boolean }
 const CLES_DUREES = [
   ['duree_acquisition_mois', 'dureeAcquisitionMois'], ['duree_permis_mois', 'dureePermisMois'], ['duree_purge_recours_mois', 'dureePurgeMois'],
   ['duree_travaux_mois', 'dureeTravauxMois'], ['duree_commercialisation_mois', 'dureeCommercialisationMois'],
@@ -117,7 +130,11 @@ export interface ComplementProgramme {
  * « à valider par un économiste ») à la sortie du mode programme. Absent ou faux : sortie d'avant, à l'octet près.
  */
 export type OptionsBilanChat = OptionsBilan;
-export const optionsBilanChat = (lire: (k: string) => string | undefined): OptionsBilanChat => (bilanHypothesesCoutActif(lire) ? { hypothesesCout: true } : {});
+export const optionsBilanChat = (lire: (k: string) => string | undefined): OptionsBilanChat => ({
+  ...(bilanHypothesesCoutActif(lire) ? { hypothesesCout: true } : {}),
+  // CHIFFRAGE-CONTROLE-1 (COPILOT_CHIFFRAGE_CONTROLE, éteint par défaut : clé absente, sortie d'avant).
+  ...(chiffrageControleActif(lire) ? { controleCout: true } : {}),
+});
 /**
  * Options lues dans l'environnement de la fonction Edge quand l'appelant n'en passe pas : `copilot-chat/index.ts` n'est
  * PAS modifié (ses deux appels restent tels quels). Hors Deno (site, tests sans variable) : {} → sortie d'avant.
@@ -251,9 +268,13 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
   // CHIFFRAGE-1 (interrupteur éteint : `cout` est null, rien n'est ajouté ni changé). Aucun montant du bilan n'est touché.
   // Fusion BILAN-COUT-UI-1 : option non précisée (ex. `{ durees: true }`) → interrupteur lu dans l'environnement ; `false` éteint.
   const cout = (options.hypothesesCout ?? optionsDeLEnvironnement().hypothesesCout) ? hypothesesCout({ programme: p, sansDpgf: p0, bilan: b, hypotheses: r.hypotheses, defautsMoteur: r.hypotheses_moteur_par_defaut ?? [], dpgf: p !== p0 ? complement?.dpgf ?? null : null }) : null;
+  // CHIFFRAGE-CONTROLE-1 (interrupteur éteint : `controle` est null, rien n'est ajouté ni changé). Aucun montant du bilan
+  // n'est touché : le coût retenu est comparé à une fourchette, et la marge est REJOUÉE par le même moteur au centre et en
+  // haut de la fourchette — seulement quand le coût vient d'un ratio au m² (une DPGF ou un montant donné ne sont pas rejoués).
+  const controle = (options.controleCout ?? optionsDeLEnvironnement().controleCout) ? controleDuBilan(input, p, b) : null;
   return {
     status: 'ok' as const, source: SOURCE_PROGRAMME,
-    message: (cout ? 'COÛT DES TRAVAUX : dis les phrases de « cout_travaux.phrases » telles quelles (source du coût, coefficient régional, aléas, écart éventuel, mention « à valider par un économiste de la construction »). ' : '') + 'BILAN PROGRAMME calculé par le moteur unique. Cite les montants de « a_citer » TELS QUELS (arrondis une seule fois par le moteur ; aucun recalcul, aucun autre arrondi). Dis que le prix de vente est retenu TTC et converti en HT (sauf base donnée), que le CA porte sur la SHAB (SDP × ratio), marque [H] chaque hypothèse par défaut, puis pose UNE question : question_unique s’il y en a une. Résultat avant impôt sur les sociétés.' + messageDurees,
+    message: (controle ? 'CONTRÔLE DU COÛT DES TRAVAUX : dis d’abord les phrases de « controle_cout.phrases » telles quelles (verdict face à la fourchette de référence, hypothèses du contrôle, marge rejouée, sous-sol), sans rien recalculer ; un verdict « sous_fourchette » se dit en premier, avant la marge. ' : '') + (cout ? 'COÛT DES TRAVAUX : dis les phrases de « cout_travaux.phrases » telles quelles (source du coût, coefficient régional, aléas, écart éventuel, mention « à valider par un économiste de la construction »). ' : '') + 'BILAN PROGRAMME calculé par le moteur unique. Cite les montants de « a_citer » TELS QUELS (arrondis une seule fois par le moteur ; aucun recalcul, aucun autre arrondi). Dis que le prix de vente est retenu TTC et converti en HT (sauf base donnée), que le CA porte sur la SHAB (SDP × ratio), marque [H] chaque hypothèse par défaut, puis pose UNE question : question_unique s’il y en a une. Résultat avant impôt sur les sociétés.' + messageDurees,
     data: {
       kind: 'chat_bilan_vente_v1', mode: 'programme', titre: p.titre,
       base_montants: 'HT', programme: r.programme,
@@ -284,8 +305,28 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
       ...travauxDpgf,
       ...(cal ? { calendrier: cal.calendrier, frais_financiers_detail: cal.frais_financiers, durees_supposees: cal.durees_supposees } : {}),
       ...(cout ? { cout_travaux: cout } : {}),
+      ...(controle ? { controle_cout: controle } : {}),
     },
   };
+}
+
+/** CHIFFRAGE-CONTROLE-1 — lecture sans confiance des champs du contrôle (valeur illisible : non connue) et contrôle. */
+function controleDuBilan(input: Record<string, unknown>, p: EntreesProgramme, b: NonNullable<ReturnType<typeof bilanProgramme>['bilan']>) {
+  const parmi = <T extends string>(v: unknown, admis: readonly T[]): T | null => (typeof v === 'string' && (admis as readonly string[]).includes(v) ? v as T : null);
+  const entier = (v: unknown, max: number): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max ? v : null);
+  const ratio = !(p.travauxParLot?.lots.length) && !(typeof p.travauxEur === 'number' && p.travauxEur > 0);
+  return controlerCoutTravaux({
+    sdpM2: p.sdpM2, bilan: b,
+    typologie: parmi<TypologieControle>(input.typologie_construction, ['collectif', 'individuel_groupe', 'maison_individuelle']),
+    niveaux: entier(input.niveaux, 60) || null,
+    gamme: parmi<GammeControle>(input.gamme_prestations, ['economique', 'standard', 'premium']),
+    zoneAbc: typeof input.zone_abc === 'string' ? input.zone_abc : null,
+    placesSousSol: entier(input.places_sous_sol, 10000),
+    rejouer: ratio ? (c) => {
+      const r = bilanProgramme({ ...p, coutTravauxEurM2Sdp: c });
+      return r.statut === 'ok' && r.bilan ? { resultat_eur: r.bilan.resultat_eur, marge_sur_ca_pct: r.bilan.marge_sur_ca_pct } : null;
+    } : null,
+  });
 }
 
 /**

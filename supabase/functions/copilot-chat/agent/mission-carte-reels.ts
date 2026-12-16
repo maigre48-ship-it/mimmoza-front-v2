@@ -94,10 +94,15 @@ import {
 // LIVRABLES-UX-1 (COPILOT_MISSION_COHERENCE_1, éteint : exécutants et préalables d'avant) : barème, mixité en tête, bâti, marge.
 import {
   LIGNE_BATI_ABSENT_COHERENTE, SUFFIXE_TITRE_MIXITE, avecCoutBaremeM13, avertissementMixiteEnTete, coherence1Active, coutBaremeDuPrealable,
-  provenanceMargeCible,
+  niveauxDuProgramme, provenanceMargeCible,
 } from './mission-coherence-1.ts';
 // TOUT-EN-LIGNE-1 : M07 = maquette 3D proposée (interrupteur COPILOT_M07_MAQUETTE, inerte sans COPILOT_MAQUETTE_3D).
 import { executeurM07Maquette, m07MaquetteActive } from './mission-m07-maquette.ts';
+// CHIFFRAGE-CONTROLE-1 : contrôle du coût des travaux de M13 (interrupteur COPILOT_CHIFFRAGE_CONTROLE, éteint par défaut).
+import { chiffrageControleM13Actif, controleCoutM13 } from './chiffrage-controle-m13.ts';
+// FIABILITE-M06-M13-1 (interrupteur COPILOT_MISSION_M06_M13_ROBUSTES, éteint par défaut) : cause exacte de la panne de
+// M06 et question « hauteur + emprise » quand d'autres règles sont lues mais ni l'une ni l'autre.
+import { avecReglesPartiellesM06, causePanneM06, m06M13RobustesActif } from './mission-m06-m13-robustes.ts';
 import { MESSAGE_TRACE_ILLISIBLE, communeDeLAdresse, lireTerrainCadastral, m01CommuneGardeeActif, verifierCommune } from '../../_shared/mission-carte/commune-gardee.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
@@ -576,7 +581,7 @@ function m06Declare(c: ContexteExecution, f: Foncier, u: Record<string, unknown>
   const md = [
     `### Programme et faisabilité — règles ${MENTION_DECLARE}`,
     bati ? `> **${TEXTE_TERRAIN_BATI}** Emprise bâtie existante : ${m2(nb(bati.emprise_batie_m2) ?? nb(bati.empriseBatieM2) ?? 0)} (${String(bati.source ?? 'cadastre')}). Les chiffres ci-dessous supposent un terrain nu.\n` : '',
-    `> **Synthèse d’urbanisme : aucune règle chiffrée lue, à compléter**${d.motif_m03 ? ` (${d.motif_m03})` : ''}. Hauteur et emprise ci-dessous **${MENTION_DECLARE}** : à vérifier au règlement applicable (${terrainNomme(c, f)}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
+    `> **Synthèse d’urbanisme : ${d.regles_partielles ? 'ni hauteur ni emprise au sol lues' : 'aucune règle chiffrée lue'}, à compléter**${d.motif_m03 ? ` (${d.motif_m03})` : ''}. Hauteur et emprise ci-dessous **${MENTION_DECLARE}** : à vérifier au règlement applicable (${terrainNomme(c, f)}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}).\n`,
     // MULTI-EMPRISE-1 : plusieurs parcelles désignées → surface du calcul dite (interrupteur éteint : '' , filtré).
     noteUnite(c, f) ? `> ${noteUnite(c, f)}\n` : '',
     '| Indicateur | Valeur | Formule |\n|---|---|---|',
@@ -660,7 +665,7 @@ function m06EmpriseDeclaree(c: ContexteExecution, f: Foncier, u: Record<string, 
   };
 }
 
-function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
+function m06(plafondSaisi = false, chiffres = false, garde = false, robustes = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const u = obj(c.livres.get('M03')?.donnees);
@@ -677,6 +682,8 @@ function m06(plafondSaisi = false, chiffres = false, garde = false): Executeur {
     const lue = (!saisi && chiffres ? c.prealable?.programme_lu ?? null : null) as ProgrammeHauteurLue | null;
     const sdp = saisi ? saisi.sdp_m2 : lue ? lue.sdp_m2 : nb(u.sdp_brute_m2);
     if (sdp === null || sdp <= 0) {
+      // FIABILITE-M06-M13-1 (interrupteur allumé) : la vraie règle limitante (emprise nulle, hauteur < 1 niveau, valeurs non lues).
+      if (robustes) throw new PanneModule(causePanneM06(u));
       const manque = (Array.isArray(u.manquants) ? (u.manquants as string[]) : []).slice(0, 3).join(' ; ');
       throw new PanneModule(`enveloppe constructible non calculée par la synthèse d’urbanisme${manque ? ` (${manque})` : ''} : aucun programme sans règle chiffrée`);
     }
@@ -858,7 +865,7 @@ export function bilanProgrammeAuPrixSaisi(p: EntreesProgramme, prix: number, adm
   };
 }
 
-function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
+function m13(chiffrage = false, mixite = false, coherence = false, controleCout = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const g = obj(c.livres.get('M06')?.donnees);
@@ -969,6 +976,12 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
     ] : [];
     // CHIFFRAGE-1 : source du coût et écart avec le ratio (null interrupteur éteint ou sans chiffrage).
     const ajout = cout ? ajoutsM13(cout, ecartAvecRatio(entreesProgramme, cout, x)) : null;
+    // CHIFFRAGE-CONTROLE-1 (interrupteur éteint : null, M13 d'avant) : coût retenu comparé à la fourchette de référence,
+    // marge rejouée au foncier affiché, charge foncière au centre de la fourchette. Aucun montant affiché ne change.
+    const ctrl = controleCout && !inatteignable ? controleCoutM13({
+      entrees: entreesMx, bilan: bb, foncierEur: bPa ? pa!.valeur_eur : x, rebours: !bPa,
+      niveaux: niveauxDuProgramme(c.livres as never), sourceCout: cb?.source ?? null, chiffrageParLot: !!cout,
+    }) : null;
     const bloc: BlocSyntheseFinanciere = {
       type: 'synthese_financiere',
       // CARTE-PROGRAMME-1 : programme souhaité dit « — 12 logements souhaités » (titre ≤ 120 caractères) ; variante : d'avant.
@@ -999,6 +1012,7 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
         // LIVRABLES-UX-1 : provenance de la marge cible (éteint : jamais) ; coût au barème dit avec sa source.
         ...(coherence ? [provenanceMargeCible(inv.margeCiblePctCa, inv.margeCibleSource)] : []),
         ...(cb ? [`Coût des travaux : ${String(Math.round(cb.valeur))} €/m² SDP HT — ${cb.source}.`] : []),
+        ...(ctrl ? [ctrl.avertissement] : []),
         ...avertissementsVariante,
         ...(avertissementMixite && !mixiteEnTete ? [avertissementMixite] : []),
         ...(ajout ? ajout.avertissements : []),
@@ -1036,6 +1050,7 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
       `\nFormule : ${inv.formule.replace('par dichotomie sur le moteur unique (tolérance 1 centime)', 'recherché par approximations successives, au centime près')}.`,
       `\n_${MENTION_PROFESSIONNEL}_ Les hypothèses marquées [H] sont des valeurs par défaut documentées, à remplacer par les vôtres.`,
       ...(ajout ? [`\n${ajout.markdown}`] : []),
+      ...(ctrl ? [`\n${ctrl.markdown}`] : []),
     ].join('\n');
     return {
       blocs: [bloc, texte(md, 'Hypothèses du bilan, avec leur source.')],
@@ -1058,6 +1073,7 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
         ...(mcs !== null ? { marge_cible_saisie: { pct_ca: mcs, source: SOURCE_MARGE_CIBLE_SAISIE } } : {}),
         ...(avertissementMixite ? { mixite_sociale: avertissementMixite } : {}),
         ...(ajout ? ajout.donnees : {}),
+        ...(ctrl ? { controle_cout: ctrl.controle, ...(ctrl.charge_fonciere_au_central_eur !== undefined ? { charge_fonciere_au_centre_fourchette_eur: ctrl.charge_fonciere_au_central_eur } : {}) } : {}),
       },
     } satisfies ResultatModule;
   });
@@ -1096,12 +1112,16 @@ export interface OptionsExecuteursReels {
   readonly m13Chiffrage?: boolean;
   /** LIVRABLES-UX-1 : défaut = interrupteur COPILOT_MISSION_COHERENCE_1 (éteint). */
   readonly coherence?: boolean;
+  /** CHIFFRAGE-CONTROLE-1 : défaut = interrupteur COPILOT_CHIFFRAGE_CONTROLE (éteint). */
+  readonly chiffrageControle?: boolean;
   /** M01-COMMUNE-1 : défaut = interrupteur COPILOT_M01_COMMUNE_GARDEE (éteint). */
   readonly communeGardee?: boolean;
   /** MIXITE-LLS-1 : défaut = interrupteur COPILOT_URBA_MIXITE (éteint). */
   readonly urbaMixite?: boolean;
   /** CARTE-PROGRAMME-1 : défaut = interrupteur COPILOT_CARTE_PROGRAMME (éteint : exécutant de M06 d'avant). */
   readonly carteProgramme?: boolean;
+  /** FIABILITE-M06-M13-1 : défaut = interrupteur COPILOT_MISSION_M06_M13_ROBUSTES (éteint : panne de M06 d'avant). */
+  readonly m06m13Robustes?: boolean;
 }
 
 /** MIXITE-LLS-1 — SEULE la valeur exacte « actif » allume la mixité lue dans M03 / M13. */
@@ -1236,7 +1256,7 @@ export function executeursLivrablesMoteur(lire?: (k: string) => string | undefin
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: (o.carteProgramme ?? carteProgrammeActif(o.lire)) ? avecProgrammeSouhaiteM06(m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif())) : m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire)) };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: (o.carteProgramme ?? carteProgrammeActif(o.lire)) ? avecProgrammeSouhaiteM06(m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire))) : m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire)), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire), o.chiffrageControle ?? chiffrageControleM13Actif(o.lire)) };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).
@@ -1252,7 +1272,7 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
  * PARCOURS-MISSION-1 : M06 demande la hauteur / les niveaux quand le PLU ne les donne pas (PC-C) ; M13 se replie sur la
  * moyenne départementale ECLN si `repliEcln` (PC-B, D-1) avant de demander le prix.
  */
-export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean; readonly urbaMixite?: boolean; readonly prixFoncier?: boolean; readonly coherence?: boolean; readonly carteProgramme?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
+export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean; readonly urbaMixite?: boolean; readonly prixFoncier?: boolean; readonly coherence?: boolean; readonly carteProgramme?: boolean; readonly m06m13Robustes?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
   // PARCOURS-INTEGRATION-2 : M06 utilise la hauteur / les niveaux LUS (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut).
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
   // MISSION-M06-1 : question quand aucune règle chiffrée n'est lue (interrupteur COPILOT_MISSION_M06_QUESTION, éteint par défaut).
@@ -1263,7 +1283,9 @@ export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?:
   // CARTE-FONCIER-1 (COPILOT_CARTE_PRIX_FONCIER, éteint : préalable d'avant, même fonction) : prix d'acquisition saisi rendu à M13.
   const m13f = (o.prixFoncier ?? cartePrixFoncierActif()) ? avecPrixFoncierPrealable(m13m) : m13m;
   // LIVRABLES-UX-1 (COPILOT_MISSION_COHERENCE_1, éteint : préalable d'avant, même fonction) : coût des travaux au barème.
-  const m06p = question ? prealableM06({ ...(chiffres ? { chiffres: true } : {}), question: true }) : chiffres ? prealableM06({ chiffres: true }) : prealableM06();
+  const m06p0 = question ? prealableM06({ ...(chiffres ? { chiffres: true } : {}), question: true }) : chiffres ? prealableM06({ chiffres: true }) : prealableM06();
+  // FIABILITE-M06-M13-1 (avec COPILOT_MISSION_M06_QUESTION ; éteint : même préalable qu'avant) : règles lues sans hauteur ni emprise → question.
+  const m06p = question && (o.m06m13Robustes ?? m06M13RobustesActif()) ? avecReglesPartiellesM06(m06p0) : m06p0;
   const m13c = (o.coherence ?? coherence1Active()) ? avecCoutBaremeM13(m13f, appeler) : m13f;
   // CARTE-PROGRAMME-1 (COPILOT_CARTE_PROGRAMME, éteint : préalables d'avant, mêmes fonctions) : programme souhaité (M06), marge cible (M13).
   if (!(o.carteProgramme ?? carteProgrammeActif())) return { M06: m06p, M13: m13c };
