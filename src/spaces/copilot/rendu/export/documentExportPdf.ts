@@ -26,7 +26,8 @@ const PW = 210, PH = 297, ML = 16, CW = PW - 2 * ML, HAUT = 22, BAS = PH - 16;
 
 /** Texte PDF : Σ en toutes lettres AVANT le nettoyage de police (sinon « ( lignes ci-dessus) »), puis typographie. */
 export const textePdfDocument = (s: string): string => typoRendu(textePdf(sansSigma(s)));
-const T = textePdfDocument;
+/** BANQUE-REPRISE-1 : variante « recette » (dossier banque : pluriels accordés, apostrophes typographiques). */
+export const textePdfRecette = (s: string): string => typoRendu(textePdf(sansSigma(s)), true);
 
 /** Colonnes de valeurs (montants, surfaces, taux) : jamais plus étroites que leur plus long nombre + unité. */
 export const RE_COLONNE_VALEUR = /^(?:valeur|montant|ca\b|co[uû]t|r[ée]sultat|marge|dur[ée]e|tva|part\b)/i;
@@ -48,7 +49,21 @@ export function alignerLargeurInsecable(doc: jsPDF): void {
   doc.setFont(avant.fontName, avant.fontStyle);
 }
 
+/** BANQUE-RECETTE-1 : hauteur (mm) d'un tableau rendu avec les mêmes réglages sur un brouillon, en haut de page. */
+function hauteurTableau(tete: string[][], corps: string[][], options: Record<string, unknown>): number {
+  const brouillon = new jsPDF({ unit: 'mm', format: 'a4' });
+  alignerLargeurInsecable(brouillon);
+  autoTable(brouillon, { startY: HAUT, head: tete, body: corps, ...options, rowPageBreak: 'auto' });
+  const pages = brouillon.getNumberOfPages();
+  const fin = (brouillon as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
+  return pages > 1 ? (BAS - HAUT) * pages : fin - HAUT;
+}
+
 export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<string, ImageResolue> = new Map()): jsPDF {
+  // BANQUE-REPRISE-1 : rendu BANQUE-RECETTE-1 (typographie, pagination des tableaux, encadrés) pour le dossier banque
+  // seulement (`typographieRecette`) ; tout autre document garde le rendu de main.
+  const recette = d.typographieRecette === true;
+  const T = recette ? textePdfRecette : textePdfDocument;
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   doc.setProperties({ title: T(d.titre), creator: 'Mimmoza', subject: T(d.sujet) });
   alignerLargeurInsecable(doc);
@@ -78,6 +93,9 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
     y += compact ? 0.8 : 1.5;
   };
   const encadre = (lignesBrutes: readonly string[], ton: 'alerte' | 'info') => {
+    // BANQUE-RECETTE-1 : la police du texte (9 pt) est posée AVANT le découpage ; sinon les lignes étaient coupées à la
+    // taille du texte précédent (titre de 12,5 à 19 pt) et n'occupaient que la moitié du cadre. (Dossier banque seulement.)
+    if (recette) police(9, 'normal', ton === 'alerte' ? ORANGE : NUIT);
     const lignes = lignesBrutes.flatMap((a) => doc.splitTextToSize(T(a), CW - 8) as string[]);
     const h = lignes.length * 3.9 + 5;
     place(Math.min(h, BAS - HAUT));
@@ -88,9 +106,9 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
     for (const l of lignes) { doc.text(l, ML + 4, yy); yy += 3.9; }
     y += h + 3;
   };
-  const tableau = (titre: string | undefined, tete: readonly string[], corps: readonly (readonly string[])[], total = false,
+  /** Réglages autotable d'un tableau (mêmes pour le rendu et pour la mesure de sa hauteur). */
+  const preparerTableau = (tete: readonly string[], corps: readonly (readonly string[])[], total = false,
     feux?: readonly (Feu | null)[], colonneFeu?: number) => {
-    if (titre) { place(compact ? 11 : 12); if (compact) y += 1.8; police(compact ? 9 : 10, 'bold', NUIT); doc.text(T(titre), ML, y); y += compact ? 3.2 : 4; }
     const n = corps.length;
     const taille = compact ? 7.6 : tete.length >= 5 ? 7.6 : 8.3, marge = compact ? 1.2 : 1.8;
     // Colonnes « Valeur / Montant… » : largeur minimale = plus long mot insécable (nombre + unité), bornée.
@@ -106,18 +124,43 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
     const avecFeux = !!feux && typeof colonneFeu === 'number' && colonneFeu >= 0 && colonneFeu < tete.length;
     const styleFeu = avecFeux ? { cellPadding: { top: marge, bottom: marge, right: marge, left: marge + 3 } } : {};
     if (avecFeux) columnStyles[colonneFeu!] = { ...(columnStyles[colonneFeu!] ?? { minCellWidth: 0 }), ...styleFeu } as { minCellWidth: number };
-    autoTable(doc, {
-      startY: y, head: [tete.map(T)], body: corps.map((l) => l.map(T)),
+    const tete2 = [tete.map(T)], corps2 = corps.map((l) => l.map(T));
+    const options = {
       margin: { left: ML, right: ML, top: HAUT, bottom: PH - BAS },
       columnStyles,
-      styles: { font: 'helvetica', fontSize: taille, cellPadding: marge, textColor: ENCRE, lineColor: TRAIT, lineWidth: 0.15, overflow: 'linebreak', valign: 'top' },
-      headStyles: { fillColor: NUIT, textColor: [255, 255, 255], fontStyle: 'bold' },
-      alternateRowStyles: { fillColor: [246, 245, 255] },
-      didParseCell: (c) => {
+      // BANQUE-RECETTE-1 : une ligne n'est jamais coupée entre deux pages (« Conditions / suspensives » coupée en deux).
+      ...(recette ? { rowPageBreak: 'avoid' as const } : {}),
+      styles: { font: 'helvetica' as const, fontSize: taille, cellPadding: marge, textColor: ENCRE, lineColor: TRAIT, lineWidth: 0.15, overflow: 'linebreak' as const, valign: 'top' as const },
+      headStyles: { fillColor: NUIT, textColor: [255, 255, 255] as RGB, fontStyle: 'bold' as const },
+      alternateRowStyles: { fillColor: [246, 245, 255] as RGB },
+      didParseCell: (c: { section: string; row: { index: number }; column: { index: number }; cell: { styles: { fontStyle: string; fillColor: unknown; textColor: unknown } } }) => {
         if (total && c.section === 'body' && c.row.index === n - 1) { c.cell.styles.fontStyle = 'bold'; c.cell.styles.fillColor = [232, 238, 246]; }
         const f = avecFeux && c.section === 'body' && c.column.index === colonneFeu ? feux![c.row.index] : null;
         if (f) { c.cell.styles.textColor = COULEUR_FEU[f]; c.cell.styles.fontStyle = 'bold'; }
       },
+    };
+    return { tete2, corps2, options, avecFeux, taille, marge };
+  };
+  /**
+   * BANQUE-RECETTE-1 : place à réserver avant un tableau, mesurée sur un brouillon (mêmes réglages). Un petit tableau
+   * (≤ 40 % de la page) est gardé entier : il ne commence jamais en bas de page pour finir à la suivante ; un grand
+   * tableau commence avec au moins son titre, son en-tête et sa première ligne (jamais d'en-tête seul en bas de page).
+   */
+  const placeTableau = (titre: string | undefined, prep: ReturnType<typeof preparerTableau>): number => {
+    const hTitre = titre ? 5 : 0;
+    const h = hauteurTableau(prep.tete2, prep.corps2, prep.options);
+    if (h <= (BAS - HAUT) * 0.4) return hTitre + h;
+    return hTitre + (prep.corps2.length > 1 ? hauteurTableau(prep.tete2, prep.corps2.slice(0, 1), prep.options) : h);
+  };
+  const tableau = (titre: string | undefined, tete: readonly string[], corps: readonly (readonly string[])[], total = false,
+    feux?: readonly (Feu | null)[], colonneFeu?: number) => {
+    const prep = preparerTableau(tete, corps, total, feux, colonneFeu);
+    const { tete2, corps2, options, avecFeux, taille, marge } = prep;
+    if (recette && !compact) { const besoin = placeTableau(titre, prep); if (y + besoin > BAS) place(BAS - HAUT); }
+    if (titre) { place(compact ? 11 : 12); if (compact) y += 1.8; police(compact ? 9 : 10, 'bold', NUIT); doc.text(T(titre), ML, y); y += compact ? 3.2 : 4; }
+    autoTable(doc, {
+      startY: y, head: tete2, body: corps2,
+      ...(options as Record<string, unknown>),
       didDrawCell: (c) => {
         const f = avecFeux && c.section === 'body' && c.column.index === colonneFeu ? feux![c.row.index] : null;
         if (f) { doc.setFillColor(...COULEUR_FEU[f]); doc.circle(c.cell.x + marge + 1.3, c.cell.y + marge + taille * 0.18, 1.1, 'F'); }
@@ -204,7 +247,8 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
     if (e.type === 'paragraphe') { const t = e.ton === 'discret' ? 8.5 : 9.5; police(t); return Math.min(3, (doc.splitTextToSize(T(e.texte), CW) as string[]).length) * t * 0.42; }
     if (e.type === 'puces') { police(9); return e.items.length ? 3.8 * Math.min(2, (doc.splitTextToSize(T(e.items[0]), CW - 5) as string[]).length) : 0; }
     if (e.type === 'encadre') { police(9); return e.lignes.flatMap((a) => doc.splitTextToSize(T(a), CW - 8) as string[]).length * 3.9 + 5; }
-    if (e.type === 'tableau') return (e.titre ? 12 : 0) + 16; // titre du tableau, en-tête et première ligne
+    // BANQUE-RECETTE-1 : même mesure que le rendu du tableau (petit tableau entier, sinon titre + en-tête + 1re ligne).
+    if (e.type === 'tableau') return recette ? placeTableau(e.titre, preparerTableau(e.tete, e.lignes, e.derniereLigneTotal, e.feux, e.colonneFeu)) + 6 : (e.titre ? 12 : 0) + 16;
     return 0; // visuel : il gère sa propre place
   };
   for (const s of d.sections) {

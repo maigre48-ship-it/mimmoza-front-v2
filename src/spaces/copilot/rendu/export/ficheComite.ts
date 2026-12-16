@@ -10,6 +10,10 @@
 // créé (3 à 5 sont repris de la section 11) ; seuils = « seuil de vigilance Mimmoza » (SEUILS_COMITE,
 // SEUILS_ECART_PRIX_SORTIE) ; jamais « conforme », « purgé » ni « norme bancaire » ; aucune question ouverte.
 // Le rendu est celui du modèle générique (champ `fiche` du DocumentExport : documentExportPdf.ts, documentExportWord.ts).
+// BANQUE-GARANTIES-1 : tableau « Porteur et références » (2 lignes : références de l'état des opérations, comptes du
+// dernier exercice, déclarés) ; ligne GFA de l'état des pièces complétée (forme, coût déclaré, attestation jointe, marge
+// indicative « hors bilan calculé ») ; point « prix de revient sous-estimé » de la section 11 repris en une ligne sous
+// les indicateurs (toujours visible, hors des 5 points, pour ne pas en évincer un autre ; la fiche tient sur une page).
 // =============================================================================
 import type { EcartPrixSortie, ReferenceEcln } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
 import { libelleReferenceEcart } from './etudeMarcheDocument.ts';
@@ -17,6 +21,7 @@ import { LIB_SEUIL_MIMMOZA, montantPrecommercialisationRetenu, SEUILS_COMITE, SE
 import {
   delaisRecours, etatCommercialisation, LIB_NATURE_FONCIER, LIB_STATUT_GFA, LIB_STATUT_PERMIS, LIB_STATUT_RECOURS, pieceRenseignee, type ClePiece, type PiecesDeclarees,
 } from './piecesDeclarees.ts';
+import type { ImpactGfa } from './dossierBanquePieces.ts';
 import {
   dateFr, estNonRenseigne, eur, grouper, nonRenseignePour, pct, sansConforme, type ElementDocument, type Feu, type SectionDocument,
 } from './documentExport.ts';
@@ -26,6 +31,8 @@ export const TITRE_FICHE_COMITE = 'Fiche de synthèse pour le comité de crédit
 export const POINTS_FICHE_MAX = 5;
 export const POINTS_FICHE_MIN = 3;
 export const LIB_DECLARE = 'déclaré';
+/** BANQUE-GARANTIES-1 : préfixe du point « postes non chiffrés » de la section 11 (même texte que dossierBanque.ts). */
+const PREFIXE_PRIX_REVIENT = 'Prix de revient sous-estimé';
 const NON_RENSEIGNE_LECTURE = 'non renseigné';
 const nonDeclare = (f = false, p = false) => `non déclaré${f ? 'e' : ''}${p ? 's' : ''}`;
 const declare = (f = false, p = false) => `${LIB_DECLARE}${f ? 'e' : ''}${p ? 's' : ''}`;
@@ -54,6 +61,10 @@ export interface EntreesFiche {
   readonly dateCalcul: string | null;
   /** Annexes A et B présentes (pièces déclarées). */
   readonly annexes: boolean;
+  /** BANQUE-GARANTIES-1 (facultatif) : renvoi aux annexes quand il diffère de « annexes A et B » (ex. « annexes A à C »). */
+  readonly renvoiAnnexes?: string;
+  /** BANQUE-GARANTIES-1 (facultatif) : attestation de GFA jointe (pièces jointes) et impact indicatif du coût de GFA déclaré. */
+  readonly garanties?: { readonly attestationGfaJointe: boolean; readonly impactGfa: ImpactGfa | null };
 }
 
 /** Valeur de la ligne `libelle` (début du libellé) du tableau de synthèse ; absente → forme accordée de « non renseigné ». */
@@ -122,6 +133,8 @@ export function ficheComite(e: EntreesFiche): SectionDocument {
   ];
   if (typeof duree === 'number' && Number.isFinite(duree) && duree > 0) demande.push(['Durée du crédit', `${grouper(duree)} mois (${declare(true)})`, '', '']);
   el.push({ type: 'tableau', titre: 'Demande et porteur', tete: ['Demande', 'Valeur', 'Porteur', 'Valeur déclarée'], lignes: demande });
+  // BANQUE-GARANTIES-1 (bloc H) : références et comptes du porteur, DÉCLARÉS (annexe B), deux lignes compactes (une page).
+  for (const [lib, val] of lignesPorteurFiche(p)) el.push({ type: 'paragraphe', ton: 'discret', texte: `${lib} : ${val}` });
 
   // ── Opération et chiffres clés (repris du tableau de synthèse, section 1) ──
   el.push({ type: 'tableau', titre: 'Opération et chiffres clés', tete: ['Opération', 'Valeur', 'Chiffres clés', 'Montant'], lignes: [
@@ -169,6 +182,9 @@ export function ficheComite(e: EntreesFiche): SectionDocument {
   }
   el.push({ type: 'tableau', titre: 'Indicateurs du comité', tete: ['Indicateur', 'Valeur', 'Seuil de vigilance Mimmoza', 'Lecture'], lignes: ind, feux, colonneFeu: 3 });
   el.push({ type: 'paragraphe', ton: 'discret', texte: `Prix de sortie retenu au bilan : ${e.prixRetenu ?? nonRenseignePour('prix')} ; marché (section 5) : ancien ${v('Prix de marché — ancien')}, neuf ${v('Prix de marché — neuf (VEFA)')}. Les seuils sont des seuils de vigilance Mimmoza, pas des exigences de la banque.` });
+  // BANQUE-GARANTIES-1 (bloc C) : postes attendus par la banque non chiffrés — point de la section 11 résumé en une ligne.
+  const prixRevient = e.vigilance.find((x) => x.startsWith(PREFIXE_PRIX_REVIENT));
+  if (prixRevient) el.push({ type: 'paragraphe', ton: 'fort', texte: resumePrixRevient(prixRevient) });
 
   // ── État des pièces (déclaré / non déclaré) ──
   const pieces: string[][] = [], feuxP: Feu[] = [];
@@ -186,7 +202,8 @@ export function ficheComite(e: EntreesFiche): SectionDocument {
       : p.permisStatut === 'obtenu' ? 'date indicative de fin des délais de recours non calculée (date d’affichage ou d’obtention non renseignée)' : null;
     return [statut, recours].filter(Boolean).join(' ; ');
   });
-  piece('Garantie financière d’achèvement', 'gfa', () => [p.gfaStatut ? LIB_STATUT_GFA[p.gfaStatut] : null, net(p.gfaGarant) || null].filter(Boolean).join(' — '), true);
+  // BANQUE-GARANTIES-1 (bloc I) : forme, coût déclaré, attestation jointe et marge indicative, seulement s'ils sont connus.
+  piece('Garantie financière d’achèvement', 'gfa', () => [p.gfaStatut ? LIB_STATUT_GFA[p.gfaStatut] : null, net(p.gfaGarant) || null, ...detailsGfaFiche(p, e.garanties)].filter(Boolean).join(' — '), true);
   // BANQUE-INTEGRATION-3 : avec une grille de prix déclarée, le détail reprend la grille (même montant que le taux de la
   // section 7) ; sans grille, inchangé (nombre et montant global déclarés).
   piece('Préventes (réservations)', 'precommercialisation', () => {
@@ -201,12 +218,64 @@ export function ficheComite(e: EntreesFiche): SectionDocument {
   el.push({ type: 'tableau', titre: 'État des pièces', tete: ['Pièce', 'État', 'Détail déclaré'], lignes: pieces, feux: feuxP, colonneFeu: 1 });
 
   // ── Principaux points de vigilance (repris de la section 11, aucun créé) ──
-  const points = pointsDeVigilanceFiche(e.vigilance);
-  el.push({ type: 'paragraphe', ton: 'fort', texte: `Principaux points de vigilance (${points.length} sur ${e.vigilance.length} ; liste complète en section 11)` });
+  // BANQUE-GARANTIES-1 : le point « prix de revient sous-estimé », déjà repris ci-dessus, n'occupe pas l'une des 5 places.
+  const points = pointsDeVigilanceFiche(e.vigilance.filter((x) => !x.startsWith(PREFIXE_PRIX_REVIENT)));
+  el.push({ type: 'paragraphe', ton: 'fort', texte: `Principaux points de vigilance (${points.length + (prixRevient ? 1 : 0)} sur ${e.vigilance.length} ; liste complète en section 11)` });
   el.push(points.length ? { type: 'puces', items: points } : { type: 'paragraphe', texte: 'Aucun point relevé automatiquement ; l’analyse du comité reste nécessaire.' });
 
-  el.push({ type: 'paragraphe', ton: 'discret', texte: `Montants : calcul Mimmoza${e.dateCalcul ? ` du ${e.dateCalcul}` : ''}, repris sans recalcul (sections 1, 7 et 8). Valeurs « déclarées » : saisies par l’utilisateur, non vérifiées par Mimmoza${e.annexes ? ' (justificatifs à joindre : annexes A et B)' : ''}.${points.some((x) => x.includes('[H]')) ? ' [H] = hypothèse par défaut, à remplacer par une donnée de l’opération.' : ''}` });
+  // BANQUE-RECETTE-1 : sans bilan complet, la fiche ne dit pas « montants repris des sections 7 et 8 » (il n'y en a pas).
+  const origine = e.indicateurs
+    ? `Montants : calcul Mimmoza${e.dateCalcul ? ` du ${e.dateCalcul}` : ''}, repris sans recalcul (sections 1, 7 et 8).`
+    : `Montants : calcul Mimmoza non abouti, aucun montant avancé${e.dateCalcul ? ` ; surfaces du calcul du ${e.dateCalcul} (sections 1 et 6)` : ''}.`;
+  el.push({ type: 'paragraphe', ton: 'discret', texte: `${origine} Valeurs « déclarées » : saisies par l’utilisateur, non vérifiées par Mimmoza${e.annexes ? ` (justificatifs à joindre : ${e.renvoiAnnexes ?? 'annexes A et B'})` : ''}.${points.some((x) => x.includes('[H]')) ? ' [H] = hypothèse par défaut, à remplacer par une donnée de l’opération.' : ''}` });
   return { titre: TITRE_FICHE_COMITE, elements: el };
+}
+
+/**
+ * BANQUE-GARANTIES-1 — deux lignes « Porteur et références » de la fiche : décompte de l'état des opérations DÉCLARÉ
+ * (logements des opérations réalisées, s'ils sont tous connus) et comptes du dernier exercice déclaré. Aucun calcul
+ * nouveau hors décompte ; absent : « non déclarées » / « non déclarés ». Pure.
+ */
+export function lignesPorteurFiche(p: PiecesDeclarees): [string, string][] {
+  const ops = p.operations ?? [];
+  let refs = nonDeclare(true, true);
+  if (ops.length) {
+    const n = (st: string) => ops.filter((o) => o.statut === st).length;
+    const real = ops.filter((o) => o.statut === 'realise');
+    const lg = real.length && real.every((o) => typeof o.logements === 'number') ? ` (${grouper(real.reduce((a, o) => a + (o.logements ?? 0), 0))} logements)` : '';
+    const sans = ops.length - n('realise') - n('en_cours') - n('projete');
+    refs = `${n('realise')} réalisée${n('realise') > 1 ? 's' : ''}${lg}, ${n('en_cours')} en cours, ${n('projete')} projetée${n('projete') > 1 ? 's' : ''}${sans ? `, ${sans} sans statut` : ''} (${declare(true, true)})`;
+  }
+  const dernier = [...(p.comptesSociete ?? [])].sort((a, b) => (b.exercice ?? 0) - (a.exercice ?? 0))[0];
+  let comptes = nonDeclare(false, true);
+  if (dernier) {
+    const m = (x: number | undefined, lib: string, nr: string) => (typeof x === 'number' && Number.isFinite(x) ? `${lib} ${eur(x)}` : `${lib} ${nr}`);
+    comptes = `${typeof dernier.exercice === 'number' ? `exercice ${dernier.exercice}` : 'exercice non renseigné'} : ${m(dernier.caEur, 'CA', 'non renseigné')}, ${m(dernier.resultatEur, 'résultat', 'non renseigné')}, ${m(dernier.fondsPropresEur, 'fonds propres', 'non renseignés')} (${declare(false, true)})`;
+  }
+  return [['Porteur — références (état des opérations)', refs], ['Porteur — comptes de la société (dernier exercice)', comptes]];
+}
+
+const FORME_GFA_COURTE = { ouverture_credit: 'ouverture de crédit', cautionnement: 'cautionnement' } as const;
+/** Détails GFA de la fiche (forme, coût déclaré, attestation jointe, marge indicative) : seulement ce qui est connu. Pure. */
+export function detailsGfaFiche(p: PiecesDeclarees, g: EntreesFiche['garanties']): string[] {
+  const d: string[] = [];
+  if (p.gfaForme) d.push(FORME_GFA_COURTE[p.gfaForme]);
+  // Montant déclaré prioritaire (c'est lui que retient l'information indicative) ; sinon le pourcentage déclaré.
+  const cout = typeof p.gfaCoutEur === 'number' ? eur(p.gfaCoutEur) : typeof p.gfaCoutPct === 'number' ? `${pct(p.gfaCoutPct)} du CA TTC` : '';
+  if (cout) d.push(`coût déclaré ${cout}${g?.impactGfa?.etat === 'calcule' ? ` (marge indicative ${pct(g.impactGfa.margeIndicativePct)}, hors bilan calculé)` : ''}`);
+  if (g?.attestationGfaJointe) d.push('attestation jointe');
+  return d;
+}
+
+/**
+ * BANQUE-GARANTIES-1 — résumé d'une ligne du point « prix de revient sous-estimé » de la section 11 (nombre de postes
+ * repris du texte, aucun nouveau calcul). Pure.
+ */
+export function resumePrixRevient(point: string): string {
+  const n = /^Prix de revient sous-estimé : (\d+) poste/.exec(point)?.[1];
+  if (!n) return sansQuestionOuverte(sansConforme(point));
+  const s = Number(n) > 1 ? 's' : '';
+  return `Prix de revient sous-estimé : ${n} poste${s} attendu${s} par la banque non chiffré${s} au bilan, marge surestimée d’autant (section 11).`;
 }
 
 /** Sous-titre de la fiche (nom du projet, mention pré-dossier, date d'édition). Pure. */

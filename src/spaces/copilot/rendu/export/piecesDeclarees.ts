@@ -15,6 +15,13 @@
 // le bilan (surfaces, prix moyen au m², taux) SIGNALÉS dans dossierBanquePieces.ts (qui seul charge le moteur de bilan :
 // ce module reste léger pour le formulaire). Stockage : même clé ; contenu versionné (v2), un contenu v1
 // (sans version) est relu sans perte puis réécrit en v2.
+// BANQUE-GARANTIES-1 (blocs H et I du barème) : porteur — SIREN de la société et de la SCCV, bénéficiaires effectifs,
+// rôle du porteur dans chaque opération de l'état des opérations, comptes des derniers exercices (CA, résultat, fonds
+// propres, déclaratifs, liasse fiscale à joindre) ; garanties — GFA (forme : ouverture de crédit ou cautionnement ;
+// coût déclaré en % du CA TTC ou en € ; statut « accord de principe » ajouté), garantie d'achèvement des VRD parmi les
+// sûretés proposées. Tout est DÉCLARATIF et facultatif ; aucun champ ajouté ne compte dans « N pièces sur 10 » (les 10
+// pièces et leurs champs principaux sont inchangés). Délais de recours : régime applicable selon la date de délivrance
+// (regimeDelaisRecours), le calcul de la date indicative est inchangé.
 // =============================================================================
 import { dateFr, eur, grouper, pct } from './documentExport.ts';
 
@@ -27,12 +34,26 @@ export interface AssocieSccv { readonly nom: string; readonly partsPct?: number 
 /** Ligne de l'état des opérations du porteur (déclarative). */
 export interface OperationReference {
   readonly nom: string; readonly commune?: string; readonly logements?: number; readonly caEur?: number; readonly anneeLivraison?: number; readonly statut?: StatutOperation;
+  /** BANQUE-GARANTIES-1 : rôle du porteur dans l'opération (déclaratif). */
+  readonly role?: RoleOperation;
 }
+/** BANQUE-GARANTIES-1 — rôle du porteur dans une opération de référence. */
+export type RoleOperation = 'promoteur' | 'co_promoteur' | 'associe' | 'mod' | 'autre';
 /** Garanties PROPOSÉES par le porteur (déclaratives). */
 export interface GarantiesProposees {
-  readonly hypotheque?: boolean; readonly nantissementParts?: boolean; readonly cautionDirigeants?: boolean; readonly autre?: string;
+  readonly hypotheque?: boolean; readonly nantissementParts?: boolean; readonly cautionDirigeants?: boolean;
+  /** BANQUE-GARANTIES-1 : garantie d'achèvement des voiries et réseaux divers (VRD). */
+  readonly garantieAchevementVrd?: boolean;
+  readonly autre?: string;
 }
-export type StatutGfa = 'non_demandee' | 'demandee' | 'obtenue';
+/** BANQUE-GARANTIES-1 — bénéficiaire effectif déclaré (personne physique ; part du capital ou des droits de vote facultative). */
+export interface BeneficiaireEffectif { readonly nom: string; readonly partPct?: number }
+/** BANQUE-GARANTIES-1 — comptes d'un exercice de la société de promotion (déclaratifs ; résultat et fonds propres peuvent être négatifs). */
+export interface ExerciceComptable { readonly exercice?: number; readonly caEur?: number; readonly resultatEur?: number; readonly fondsPropresEur?: number }
+/** `accord_principe` : BANQUE-GARANTIES-1. */
+export type StatutGfa = 'non_demandee' | 'demandee' | 'accord_principe' | 'obtenue';
+/** BANQUE-GARANTIES-1 — forme de la garantie financière d'achèvement. */
+export type FormeGfa = 'ouverture_credit' | 'cautionnement';
 /** BANQUE-LOTS-1 — statut commercial d'un lot (déclaratif). */
 export type StatutLot = 'libre' | 'optionne' | 'reserve' | 'acte';
 /** Financement de l'acquéreur obtenu (prêt accordé) : oui / non / inconnu. */
@@ -63,12 +84,22 @@ export interface PiecesDeclarees {
   readonly reservationsPctCa?: number;
   readonly gfaStatut?: StatutGfa;
   readonly gfaGarant?: string;
+  /** BANQUE-GARANTIES-1 : forme de la GFA, coût déclaré (% du CA TTC ou montant en €). */
+  readonly gfaForme?: FormeGfa;
+  readonly gfaCoutPct?: number;
+  readonly gfaCoutEur?: number;
   readonly promoteurSociete?: string;
+  /** BANQUE-GARANTIES-1 : SIREN (9 chiffres) de la société de promotion et de la SCCV. */
+  readonly promoteurSiren?: string;
   readonly promoteurForme?: string;
   readonly promoteurAnnees?: number;
   readonly promoteurDirigeants?: string;
   readonly sccvNom?: string;
+  readonly sccvSiren?: string;
   readonly sccvAssocies?: readonly AssocieSccv[];
+  /** BANQUE-GARANTIES-1 : bénéficiaires effectifs et comptes des derniers exercices (déclaratifs). */
+  readonly beneficiairesEffectifs?: readonly BeneficiaireEffectif[];
+  readonly comptesSociete?: readonly ExerciceComptable[];
   readonly operations?: readonly OperationReference[];
   readonly garanties?: GarantiesProposees;
   readonly contactNom?: string;
@@ -85,11 +116,11 @@ export interface PiecesDeclarees {
   readonly declareLe?: Readonly<Partial<Record<ClePiece, string>>>;
 }
 /** Champs structurés (listes, cases) : validés par leurs propres fonctions, hors CHAMPS_PIECES. */
-export type ChampStructure = 'sccvAssocies' | 'operations' | 'garanties' | 'lots';
+export type ChampStructure = 'sccvAssocies' | 'operations' | 'garanties' | 'lots' | 'beneficiairesEffectifs' | 'comptesSociete';
 export type ChampPiece = Exclude<keyof PiecesDeclarees, 'declareLe' | ChampStructure>;
 
 export type ClePiece = 'foncier' | 'permis' | 'recours' | 'precommercialisation' | 'gfa' | 'promoteur' | 'contact' | 'demarrage' | 'apport' | 'credit';
-type TypeChamp = 'texte' | 'date' | 'montant' | 'entier' | 'pourcentage' | 'choix';
+type TypeChamp = 'texte' | 'date' | 'montant' | 'entier' | 'pourcentage' | 'choix' | 'siren';
 
 export interface DefinitionChamp {
   readonly cle: ChampPiece; readonly piece: ClePiece; readonly libelle: string; readonly type: TypeChamp;
@@ -112,10 +143,17 @@ export const LIB_STATUT_RECOURS: Readonly<Record<StatutRecours, string>> = {
   recours: 'Recours déposé', retrait: 'Retrait engagé par l’administration',
 };
 export const LIB_STATUT_OPERATION: Readonly<Record<StatutOperation, string>> = { realise: 'Réalisée', en_cours: 'En cours', projete: 'Projetée' };
-export const LIB_GARANTIES: Readonly<Record<'hypotheque' | 'nantissementParts' | 'cautionDirigeants', string>> = {
+export const LIB_GARANTIES: Readonly<Record<'hypotheque' | 'nantissementParts' | 'cautionDirigeants' | 'garantieAchevementVrd', string>> = {
   hypotheque: 'Hypothèque ou promesse d’hypothèque', nantissementParts: 'Nantissement des parts de la SCCV', cautionDirigeants: 'Caution personnelle des dirigeants',
+  garantieAchevementVrd: 'Garantie d’achèvement des VRD (voiries et réseaux divers)',
 };
-export const LIB_STATUT_GFA: Readonly<Record<StatutGfa, string>> = { non_demandee: 'Non demandée', demandee: 'Demandée', obtenue: 'Obtenue' };
+/** Clés des sûretés à cocher, dans l'ordre d'affichage. */
+export const CLES_GARANTIES = Object.keys(LIB_GARANTIES) as readonly (keyof typeof LIB_GARANTIES)[];
+export const LIB_STATUT_GFA: Readonly<Record<StatutGfa, string>> = { non_demandee: 'À solliciter (non demandée)', demandee: 'Demandée', accord_principe: 'Accord de principe', obtenue: 'Obtenue' };
+export const LIB_FORME_GFA: Readonly<Record<FormeGfa, string>> = { ouverture_credit: 'Ouverture de crédit affectée à l’achèvement', cautionnement: 'Cautionnement (convention de caution)' };
+export const LIB_ROLE_OPERATION: Readonly<Record<RoleOperation, string>> = {
+  promoteur: 'Promoteur (gérant de la SCCV)', co_promoteur: 'Co-promoteur', associe: 'Associé non gérant', mod: 'Maître d’ouvrage délégué', autre: 'Autre',
+};
 export const LIB_STATUT_LOT: Readonly<Record<StatutLot, string>> = { libre: 'Libre', optionne: 'Optionné', reserve: 'Réservé', acte: 'Acte signé' };
 export const LIB_FINANCEMENT_ACQUEREUR: Readonly<Record<FinancementAcquereur, string>> = { oui: 'Obtenu', non: 'Non obtenu', inconnu: 'Inconnu' };
 const options = (r: Readonly<Record<string, string>>) => Object.entries(r).map(([valeur, libelle]) => ({ valeur, libelle }));
@@ -150,11 +188,17 @@ export const CHAMPS_PIECES: readonly DefinitionChamp[] = [
   { cle: 'reservationsPctCa', piece: 'precommercialisation', libelle: 'Part du chiffre d’affaires déclarée (%)', type: 'pourcentage', aide: 'facultatif : sert seulement sans bilan complet ; sinon le taux calculé sur le bilan fait foi' },
   { cle: 'gfaStatut', piece: 'gfa', libelle: 'Statut de la garantie', type: 'choix', choix: options(LIB_STATUT_GFA) },
   { cle: 'gfaGarant', piece: 'gfa', libelle: 'Garant (banque ou assureur)', type: 'texte' },
+  // BANQUE-GARANTIES-1 : forme et coût DÉCLARÉS (aucune valeur par défaut) ; le coût n'entre pas dans le bilan calculé.
+  { cle: 'gfaForme', piece: 'gfa', libelle: 'Forme de la garantie', type: 'choix', choix: options(LIB_FORME_GFA) },
+  { cle: 'gfaCoutPct', piece: 'gfa', libelle: 'Coût de la garantie, en % du CA TTC (%)', type: 'pourcentage', aide: 'tel que proposé par le garant ; ou le montant ci-dessous' },
+  { cle: 'gfaCoutEur', piece: 'gfa', libelle: 'Coût de la garantie (€)', type: 'montant', aide: 'montant total proposé par le garant' },
   { cle: 'promoteurSociete', piece: 'promoteur', libelle: 'Raison sociale de la société de promotion', type: 'texte' },
+  { cle: 'promoteurSiren', piece: 'promoteur', libelle: 'SIREN de la société de promotion', type: 'siren', aide: '9 chiffres' },
   { cle: 'promoteurForme', piece: 'promoteur', libelle: 'Forme juridique', type: 'texte', aide: 'ex. SAS, SARL' },
   { cle: 'promoteurAnnees', piece: 'promoteur', libelle: 'Années d’activité', type: 'entier' },
   { cle: 'promoteurDirigeants', piece: 'promoteur', libelle: 'Dirigeants', type: 'texte', aide: 'ex. Prénom Nom (président)' },
   { cle: 'sccvNom', piece: 'promoteur', libelle: 'SCCV dédiée à l’opération (nom)', type: 'texte' },
+  { cle: 'sccvSiren', piece: 'promoteur', libelle: 'SIREN de la SCCV', type: 'siren', aide: '9 chiffres (après immatriculation)' },
   { cle: 'contactNom', piece: 'contact', libelle: 'Nom du contact', type: 'texte' },
   { cle: 'contactTelephone', piece: 'contact', libelle: 'Téléphone', type: 'texte' },
   { cle: 'contactEmail', piece: 'contact', libelle: 'E-mail', type: 'texte' },
@@ -191,6 +235,10 @@ export function validerChamp(cle: ChampPiece, brut: unknown): { valeur: string |
     case 'texte': return typeof brut === 'string' ? { valeur: brut.trim().slice(0, 500) } : { erreur: `${lib} : texte attendu` };
     case 'choix': return typeof brut === 'string' && def.choix!.some((c) => c.valeur === brut) ? { valeur: brut } : { erreur: `${lib} : choix inconnu` };
     case 'date': return estDateIso(typeof brut === 'string' ? brut.trim() : brut) ? { valeur: (brut as string).trim() } : { erreur: `${lib} : date invalide (format attendu AAAA-MM-JJ) — non enregistrée` };
+    case 'siren': { // BANQUE-GARANTIES-1 : 9 chiffres (espaces tolérés) ; la clé de contrôle est vérifiée dans incoherences()
+      const s = typeof brut === 'string' ? brut.replace(/[\s\u00a0\u202f.]/g, '') : typeof brut === 'number' ? String(brut) : '';
+      return /^\d{9}$/.test(s) ? { valeur: s } : { erreur: `${lib} : 9 chiffres attendus — non enregistré` };
+    }
     default: {
       const n = typeof brut === 'number' ? brut : typeof brut === 'string' ? nombreSaisi(brut) : null;
       if (n === null || !Number.isFinite(n)) return { erreur: `${lib} : nombre illisible — non enregistré` };
@@ -220,6 +268,10 @@ export function lirePieces(brut: unknown): PiecesDeclarees {
   if (garanties) res.garanties = garanties;
   const lots = validerLots(src.lots).lots;
   if (lots.length) res.lots = lots;
+  const benef = validerBeneficiaires(src.beneficiairesEffectifs).beneficiaires;
+  if (benef.length) res.beneficiairesEffectifs = benef;
+  const comptes = validerComptes(src.comptesSociete).comptes;
+  if (comptes.length) res.comptesSociete = comptes;
   const dl = src.declareLe;
   if (dl && typeof dl === 'object' && !Array.isArray(dl)) {
     const dates: Record<string, string> = {};
@@ -269,6 +321,7 @@ export function validerAssocies(brut: unknown): { associes: AssocieSccv[]; erreu
   return { associes, erreurs };
 }
 const STATUTS_OPERATION = new Set(Object.keys(LIB_STATUT_OPERATION));
+const ROLES_OPERATION = new Set(Object.keys(LIB_ROLE_OPERATION));
 /** État des opérations : nom obligatoire par ligne ; logements entier ≥ 0, CA ≥ 0, année 1900-2100, statut connu. */
 export function validerOperations(brut: unknown): { operations: OperationReference[]; erreurs: string[] } {
   const operations: OperationReference[] = []; const erreurs: string[] = [];
@@ -277,7 +330,7 @@ export function validerOperations(brut: unknown): { operations: OperationReferen
     if (!x || typeof x !== 'object') return;
     const o = x as Record<string, unknown>;
     const nom = texteCourt(o.nom);
-    const autres = ['commune', 'logements', 'caEur', 'anneeLivraison', 'statut'].some((k) => o[k] !== undefined && o[k] !== null && o[k] !== '');
+    const autres = ['commune', 'logements', 'caEur', 'anneeLivraison', 'statut', 'role'].some((k) => o[k] !== undefined && o[k] !== null && o[k] !== '');
     if (!nom) { if (autres) erreurs.push(`Opération ${i + 1} : nom non renseigné — ligne non enregistrée`); return; }
     const op: { -readonly [K in keyof OperationReference]: OperationReference[K] } = { nom };
     const commune = texteCourt(o.commune); if (commune) op.commune = commune;
@@ -291,6 +344,9 @@ export function validerOperations(brut: unknown): { operations: OperationReferen
     if (o.statut !== undefined && o.statut !== '' && o.statut !== null) {
       if (typeof o.statut === 'string' && STATUTS_OPERATION.has(o.statut)) op.statut = o.statut as StatutOperation; else erreurs.push(`Opération « ${nom} » : statut inconnu — non enregistré`);
     }
+    if (o.role !== undefined && o.role !== '' && o.role !== null) {
+      if (typeof o.role === 'string' && ROLES_OPERATION.has(o.role)) op.role = o.role as RoleOperation; else erreurs.push(`Opération « ${nom} » : rôle inconnu — non enregistré`);
+    }
     operations.push(op);
   });
   return { operations, erreurs };
@@ -300,9 +356,46 @@ export function validerGaranties(brut: unknown): GarantiesProposees | null {
   if (!brut || typeof brut !== 'object' || Array.isArray(brut)) return null;
   const o = brut as Record<string, unknown>;
   const g: { -readonly [K in keyof GarantiesProposees]: GarantiesProposees[K] } = {};
-  for (const k of ['hypotheque', 'nantissementParts', 'cautionDirigeants'] as const) if (o[k] === true) g[k] = true;
+  for (const k of CLES_GARANTIES) if (o[k] === true) g[k] = true;
   const autre = texteCourt(o.autre); if (autre) g.autre = autre;
   return Object.keys(g).length ? g : null;
+}
+/** BANQUE-GARANTIES-1 — bénéficiaires effectifs : nom obligatoire par ligne ; part 0-100 % facultative. */
+export function validerBeneficiaires(brut: unknown): { beneficiaires: BeneficiaireEffectif[]; erreurs: string[] } {
+  const r = validerAssocies(versAssocies(brut));
+  return { beneficiaires: r.associes.map((a) => (typeof a.partsPct === 'number' ? { nom: a.nom, partPct: a.partsPct } : { nom: a.nom })),
+    erreurs: r.erreurs.map((e) => e.replace(/^Associé/, 'Bénéficiaire effectif').replace(/parts entre 0 et 100 % attendues/, 'part entre 0 et 100 % attendue').replace(/non enregistrées$/, 'non enregistrée')) };
+}
+/** Lecture des lignes « bénéficiaires effectifs » du formulaire (clé `partPct`) → forme commune avec les associés. */
+function versAssocies(brut: unknown): unknown {
+  return Array.isArray(brut) ? brut.map((x) => (x && typeof x === 'object' ? { nom: (x as Record<string, unknown>).nom, partsPct: (x as Record<string, unknown>).partPct } : x)) : brut;
+}
+/** Nombre maximal d'exercices déclarés (le dossier demande les deux dernières liasses ; trois tolérés). */
+export const EXERCICES_MAX = 3;
+/**
+ * BANQUE-GARANTIES-1 — comptes des derniers exercices : année sur 4 chiffres (1900-2100), CA ≥ 0, résultat et fonds
+ * propres de signe quelconque ; ligne vide ignorée ; valeur invalide non enregistrée et dite ; aucune valeur déduite.
+ */
+export function validerComptes(brut: unknown): { comptes: ExerciceComptable[]; erreurs: string[] } {
+  const comptes: ExerciceComptable[] = []; const erreurs: string[] = [];
+  if (!Array.isArray(brut)) return { comptes, erreurs };
+  if (brut.length > EXERCICES_MAX) erreurs.push(`Comptes : ${brut.length} exercices, seuls les ${EXERCICES_MAX} premiers sont enregistrés`);
+  brut.slice(0, EXERCICES_MAX).forEach((x, i) => {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return;
+    const o = x as Record<string, unknown>;
+    if (['exercice', 'caEur', 'resultatEur', 'fondsPropresEur'].every((k) => vide(o[k]))) return;
+    const nom = `Comptes, ligne ${i + 1}`;
+    const c: { -readonly [K in keyof ExerciceComptable]: ExerciceComptable[K] } = {};
+    if (!vide(o.exercice)) {
+      const n = nombreBrut(o.exercice);
+      if (n === null || !Number.isInteger(n) || n < 1900 || n > 2100) erreurs.push(`${nom} : année de l’exercice sur quatre chiffres attendue — non enregistrée`); else c.exercice = n;
+    }
+    if (!vide(o.caEur)) { const n = nombreBrut(o.caEur); if (n === null || n < 0) erreurs.push(`${nom} : chiffre d’affaires positif ou nul attendu — non enregistré`); else c.caEur = n; }
+    if (!vide(o.resultatEur)) { const n = nombreBrut(o.resultatEur); if (n === null) erreurs.push(`${nom} : résultat illisible — non enregistré`); else c.resultatEur = n; }
+    if (!vide(o.fondsPropresEur)) { const n = nombreBrut(o.fondsPropresEur); if (n === null) erreurs.push(`${nom} : fonds propres illisibles — non enregistrés`); else c.fondsPropresEur = n; }
+    if (Object.keys(c).length) comptes.push(c);
+  });
+  return { comptes, erreurs };
 }
 /** Saisie d'un champ structuré : liste ou cases validées, lignes invalides écartées et dites ; pièce datée du jour. */
 export function appliquerStructure(p: PiecesDeclarees, cle: ChampStructure, brut: unknown, aujourdhui: string): { pieces: PiecesDeclarees; erreurs: string[] } {
@@ -312,6 +405,8 @@ export function appliquerStructure(p: PiecesDeclarees, cle: ChampStructure, brut
   if (cle === 'sccvAssocies') { const r = validerAssocies(brut); valeur = r.associes.length ? r.associes : undefined; erreurs = r.erreurs; }
   else if (cle === 'operations') { const r = validerOperations(brut); valeur = r.operations.length ? r.operations : undefined; erreurs = r.erreurs; }
   else if (cle === 'lots') { const r = validerLots(brut); valeur = r.lots.length ? r.lots : undefined; erreurs = r.erreurs; }
+  else if (cle === 'beneficiairesEffectifs') { const r = validerBeneficiaires(brut); valeur = r.beneficiaires.length ? r.beneficiaires : undefined; erreurs = r.erreurs; }
+  else if (cle === 'comptesSociete') { const r = validerComptes(brut); valeur = r.comptes.length ? r.comptes : undefined; erreurs = r.erreurs; }
   else valeur = validerGaranties(brut) ?? undefined;
   if (valeur === undefined) delete suivant[cle]; else suivant[cle] = valeur;
   return { pieces: dater(suivant, declareLe, cle === 'lots' ? 'precommercialisation' : 'promoteur', aujourdhui), erreurs };
@@ -404,7 +499,54 @@ export function incoherences(p: PiecesDeclarees | null | undefined): string[] {
   if (p.reservationsNombre === 0 && ((p.reservationsMontant ?? 0) > 0 || (p.reservationsPctCa ?? 0) > 0)) r.push('Pré-commercialisation : aucune réservation déclarée mais un montant ou une part du chiffre d’affaires est déclaré.');
   if (p.gfaStatut === 'obtenue' && !p.gfaGarant) r.push('Garantie financière d’achèvement déclarée obtenue sans garant.');
   r.push(...incoherencesGrille(p));
+  r.push(...incoherencesPorteurGaranties(p));
   return r;
+}
+
+/** BANQUE-GARANTIES-1 — SIREN : 9 chiffres dont la clé (algorithme de Luhn) est juste. Pure. */
+export function sirenValide(siren: string | null | undefined): boolean {
+  if (typeof siren !== 'string' || !/^\d{9}$/.test(siren)) return false;
+  let somme = 0;
+  for (let i = 0; i < 9; i += 1) { let c = Number(siren[i]); if (i % 2 === 1) { c *= 2; if (c > 9) c -= 9; } somme += c; }
+  return somme % 10 === 0;
+}
+/** « 123 456 789 » (affichage). */
+export const sirenLisible = (s: string): string => (/^\d{9}$/.test(s) ? `${s.slice(0, 3)} ${s.slice(3, 6)} ${s.slice(6)}` : s);
+/**
+ * BANQUE-GARANTIES-1 — incohérences du porteur et des garanties (SIGNALÉES, jamais corrigées). Préfixes : « Société de
+ * promotion », « SCCV », « Comptes » → annexe B ; « Garantie financière » → annexe C (dossierBanquePieces.ts).
+ */
+export function incoherencesPorteurGaranties(p: PiecesDeclarees): string[] {
+  const r: string[] = [];
+  if (p.promoteurSiren && !sirenValide(p.promoteurSiren)) r.push(`Société de promotion : SIREN ${sirenLisible(p.promoteurSiren)} — clé de contrôle incorrecte, à vérifier sur l’extrait Kbis.`);
+  if (p.sccvSiren && !sirenValide(p.sccvSiren)) r.push(`SCCV : SIREN ${sirenLisible(p.sccvSiren)} — clé de contrôle incorrecte, à vérifier sur l’extrait Kbis.`);
+  if (p.sccvSiren && p.promoteurSiren && p.sccvSiren === p.promoteurSiren) r.push('SCCV : même SIREN que la société de promotion — la SCCV dédiée est une personne morale distincte, à vérifier.');
+  const annees = (p.comptesSociete ?? []).map((c) => c.exercice).filter((x): x is number => typeof x === 'number');
+  const doublons = [...new Set(annees.filter((a, i) => annees.indexOf(a) !== i))];
+  if (doublons.length) r.push(`Comptes de la société : exercice(s) ${doublons.join(', ')} déclaré(s) plusieurs fois.`);
+  if (p.gfaStatut === 'accord_principe' && !p.gfaGarant) r.push('Garantie financière d’achèvement : accord de principe déclaré sans garant.');
+  return r;
+}
+
+// ── BANQUE-GARANTIES-1 — Régime des délais de recours selon la date de délivrance du permis ──
+/** Entrée en vigueur de l'art. L. 600-12-2 C. urb. (loi n° 2025-1129 du 26/11/2025) : décisions intervenues à compter de cette date. */
+export const DATE_REGIME_RECOURS_2025 = '2025-11-28';
+export interface RegimeDelaisRecours {
+  /** `loi_2025` : permis délivré à compter du 28/11/2025 ; `anterieur` : avant ; null : date de délivrance non renseignée. */
+  readonly regime: 'loi_2025' | 'anterieur' | null;
+  readonly texte: string;
+}
+/**
+ * Régime applicable aux recours contre le permis, d'après la date d'obtention DÉCLARÉE (fiche 4 du ministère de la
+ * Transition écologique : le nouveau régime vaut pour les décisions intervenues à compter du 28/11/2025, même si la
+ * demande est antérieure). Le calcul de la date indicative (delaisRecours) est le même dans les deux régimes : il
+ * suppose qu'aucun recours (gracieux ou contentieux) n'a été formé — d'où l'attestation de non-recours à joindre.
+ */
+export function regimeDelaisRecours(p: PiecesDeclarees | null | undefined): RegimeDelaisRecours {
+  const d = p?.permisDateObtention;
+  if (!d || !estDateIso(d)) return { regime: null, texte: 'Régime des délais de recours non déterminé : date d’obtention du permis non renseignée.' };
+  if (d >= DATE_REGIME_RECOURS_2025) return { regime: 'loi_2025', texte: `Permis délivré le ${dateFr(d)}, à compter du 28/11/2025 : régime de l’art. L. 600-12-2 du code de l’urbanisme — un recours gracieux ou hiérarchique doit être formé dans le mois et ne proroge pas le délai de recours contentieux de deux mois ; la date indicative ne dépend donc pas d’un recours gracieux.` };
+  return { regime: 'anterieur', texte: `Permis délivré le ${dateFr(d)}, avant le 28/11/2025 : régime antérieur — un recours gracieux ou hiérarchique formé dans le délai de deux mois prorogeait le délai de recours contentieux ; la date indicative suppose qu’aucun recours gracieux n’a été formé.` };
 }
 
 // ── Affichage (dossier banque) ──
@@ -419,6 +561,7 @@ export function valeurLisible(p: PiecesDeclarees, c: ChampPiece): string | null 
     case 'pourcentage': return pct(v as number);
     case 'entier': return grouper(v as number);
     case 'choix': return def.choix!.find((x) => x.valeur === v)?.libelle ?? String(v);
+    case 'siren': return sirenLisible(String(v));
     default: return String(v);
   }
 }

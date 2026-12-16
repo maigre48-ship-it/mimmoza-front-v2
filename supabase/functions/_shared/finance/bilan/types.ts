@@ -361,4 +361,9 @@ export interface ResultatBilanUnique {
     readonly saisi: ResultatTri | null;
   };
   readonly tresorerie: readonly MoisTresorerie[];
+  /**
+   * BANQUE-MOTEUR-1 : décaissements mensuels hors financement, par nature (section du bilan), au centime. Présent
+   * SEULEMENT si `calculerBilanUnique(e, aj, { detailDecaissements: true })` ; absent par défaut.
+   */
+  readonly decaissementsParSection?: Readonly<Record<'foncier' | 'travaux' | 'honoraires' | 'taxes' | 'commercial' | 'structure', readonly number[]>>;
 }

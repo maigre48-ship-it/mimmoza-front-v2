@@ -9,21 +9,37 @@
 // BANQUE-LOTS-1 : pièce « Pré-commercialisation » — grille de prix par lot éditable (ajouter / supprimer une ligne,
 // pré-remplir depuis le programme de la conversation : typologie et surface SEULEMENT, prix et statut vides) et état de
 // commercialisation calculé par le code (taux et écarts avec le bilan : dans le dossier, annexe A).
+// BANQUE-GARANTIES-1 : porteur — SIREN (champs simples), bénéficiaires effectifs, rôle du porteur dans chaque opération,
+// comptes des deux derniers exercices ; GFA — forme et coût déclarés (champs simples) ; sûretés proposées (cases, dont la
+// garantie d'achèvement des VRD) déplacées dans la pièce « Garantie financière d'achèvement » ; régime des délais de
+// recours selon la date de délivrance. Tout reste déclaratif, dans ce navigateur.
 import { useMemo, useState } from 'react';
 import {
-  appliquerSaisie, appliquerStructure, CHAMPS_PIECES, completude, delaisRecours, etatCommercialisation, incoherences, LIB_FINANCEMENT_ACQUEREUR, LIB_GARANTIES,
-  LIB_STATUT_LOT, LIB_STATUT_OPERATION, lotsDepuisProgramme, MENTION_DATE_RECOURS, MENTION_ETAT_NOTARIE, PIECES, surfaceMoyenneProgramme,
+  appliquerSaisie, appliquerStructure, CHAMPS_PIECES, CLES_GARANTIES, completude, delaisRecours, etatCommercialisation, EXERCICES_MAX, incoherences, LIB_FINANCEMENT_ACQUEREUR, LIB_GARANTIES,
+  LIB_ROLE_OPERATION, LIB_STATUT_LOT, LIB_STATUT_OPERATION, lotsDepuisProgramme, MENTION_DATE_RECOURS, MENTION_ETAT_NOTARIE, PIECES, regimeDelaisRecours, surfaceMoyenneProgramme,
   type ChampPiece, type ChampStructure, type DefinitionChamp, type GarantiesProposees, type PiecesDeclarees,
 } from '../rendu/export/piecesDeclarees';
 import { dateFr, eur, grouper, pct } from '../rendu/export/documentExport';
+/** BANQUE-RECETTE-1 : valeur relue du stockage, affichée comme l'utilisateur l'a tapée (décimale « 45,5 », pas « 45.5 »). */
+const texteSaisi = (v: unknown): string => (typeof v === 'number' ? String(v).replace('.', ',') : String(v));
 
 const brutDe = (p: PiecesDeclarees): Partial<Record<ChampPiece, string>> =>
-  Object.fromEntries(CHAMPS_PIECES.map((c) => [c.cle, p[c.cle] === undefined ? '' : String(p[c.cle])])) as Partial<Record<ChampPiece, string>>;
+  Object.fromEntries(CHAMPS_PIECES.map((c) => [c.cle, p[c.cle] === undefined ? '' : texteSaisi(p[c.cle])])) as Partial<Record<ChampPiece, string>>;
 type LigneBrute = Record<string, string>;
 const ASSOCIE_VIDE: LigneBrute = { nom: '', partsPct: '' };
-const OPERATION_VIDE: LigneBrute = { nom: '', commune: '', logements: '', caEur: '', anneeLivraison: '', statut: '' };
+const OPERATION_VIDE: LigneBrute = { nom: '', commune: '', logements: '', caEur: '', anneeLivraison: '', statut: '', role: '' };
+// BANQUE-GARANTIES-1 — bénéficiaires effectifs et comptes des derniers exercices (saisie brute ; validation dans piecesDeclarees.ts).
+const BENEFICIAIRE_VIDE: LigneBrute = { nom: '', partPct: '' };
+const EXERCICE_VIDE: LigneBrute = { exercice: '', caEur: '', resultatEur: '', fondsPropresEur: '' };
+const COLONNES_EXERCICE: readonly { cle: string; libelle: string }[] = [
+  { cle: 'exercice', libelle: 'Exercice (année)' }, { cle: 'caEur', libelle: 'Chiffre d’affaires (€)' }, { cle: 'resultatEur', libelle: 'Résultat (€)' }, { cle: 'fondsPropresEur', libelle: 'Fonds propres (€)' },
+];
+const exercicesBruts = (l: PiecesDeclarees['comptesSociete']): LigneBrute[] => {
+  const lignes = lignesDe(l, EXERCICE_VIDE);
+  return lignes.length < 2 ? [...lignes, { ...EXERCICE_VIDE }] : lignes; // deux dernières liasses attendues : deux lignes d'emblée
+};
 const lignesDe = (l: readonly object[] | undefined, vide: LigneBrute): LigneBrute[] =>
-  l?.length ? l.map((x) => Object.fromEntries(Object.keys(vide).map((k) => [k, (x as Record<string, unknown>)[k] === undefined ? '' : String((x as Record<string, unknown>)[k])]))) : [{ ...vide }];
+  l?.length ? l.map((x) => Object.fromEntries(Object.keys(vide).map((k) => [k, (x as Record<string, unknown>)[k] === undefined ? '' : texteSaisi((x as Record<string, unknown>)[k])]))) : [{ ...vide }];
 const COLONNES_OPERATION: readonly { cle: string; libelle: string }[] = [
   { cle: 'nom', libelle: 'Opération' }, { cle: 'commune', libelle: 'Commune' }, { cle: 'logements', libelle: 'Logements' },
   { cle: 'caEur', libelle: 'CA (€)' }, { cle: 'anneeLivraison', libelle: 'Livraison (année)' },
@@ -36,7 +52,7 @@ const COLONNES_LOT: readonly { cle: string; libelle: string; largeur: number; ty
   { cle: 'prixTtc', libelle: 'Prix TTC (€)', largeur: 100, type: 'nombre' },
 ];
 const lotsBruts = (l: PiecesDeclarees['lots']): LigneBrute[] =>
-  (l ?? []).map((x) => Object.fromEntries(Object.keys(LOT_VIDE).map((k) => [k, (x as Record<string, unknown>)[k] === undefined ? '' : String((x as Record<string, unknown>)[k])])));
+  (l ?? []).map((x) => Object.fromEntries(Object.keys(LOT_VIDE).map((k) => [k, (x as Record<string, unknown>)[k] === undefined ? '' : texteSaisi((x as Record<string, unknown>)[k])])));
 const cellule = { padding: '2px 4px', borderBottom: '1px solid #e8ebf1', textAlign: 'left' as const, fontWeight: 400, verticalAlign: 'top' as const };
 const cadre = { border: '1px solid #e8ebf1', borderRadius: 8, padding: '6px 10px', display: 'grid', gap: 6, gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' } as const;
 const pleineLargeur = { gridColumn: '1 / -1' } as const;
@@ -51,6 +67,9 @@ export function PiecesBanque({ pieces, onChange, aujourdhui, programme = null }:
   const [associes, setAssocies] = useState(() => lignesDe(pieces.sccvAssocies, ASSOCIE_VIDE));
   const [operations, setOperations] = useState(() => lignesDe(pieces.operations, OPERATION_VIDE));
   const [lots, setLots] = useState(() => lotsBruts(pieces.lots));
+  const [beneficiaires, setBeneficiaires] = useState(() => lignesDe(pieces.beneficiairesEffectifs, BENEFICIAIRE_VIDE));
+  const [exercices, setExercices] = useState(() => exercicesBruts(pieces.comptesSociete));
+  const regime = useMemo(() => regimeDelaisRecours(pieces), [pieces]);
   const etatLots = useMemo(() => etatCommercialisation(pieces.lots), [pieces.lots]);
   const proposition = useMemo(() => lotsDepuisProgramme(programme), [programme]);
   const etat = useMemo(() => completude(pieces), [pieces]);
@@ -70,6 +89,8 @@ export function PiecesBanque({ pieces, onChange, aujourdhui, programme = null }:
   const changerAssocies = (l: LigneBrute[]) => { setAssocies(l); structure('sccvAssocies', l); };
   const changerOperations = (l: LigneBrute[]) => { setOperations(l); structure('operations', l); };
   const changerLots = (l: LigneBrute[]) => { setLots(l); structure('lots', l); };
+  const changerBeneficiaires = (l: LigneBrute[]) => { setBeneficiaires(l); structure('beneficiairesEffectifs', l); };
+  const changerExercices = (l: LigneBrute[]) => { setExercices(l); structure('comptesSociete', l); };
   const grilleVide = lots.every((l) => Object.values(l).every((v) => !v.trim()));
   // Pré-remplissage : seulement sur une grille vide (jamais d'écrasement) ; typologie et surface, prix et statut vides.
   const preRemplir = () => { if (grilleVide && proposition.length) changerLots(lotsBruts(proposition)); };
@@ -85,7 +106,7 @@ export function PiecesBanque({ pieces, onChange, aujourdhui, programme = null }:
               <option value="">Non renseigné</option>
               {c.choix!.map((o) => <option key={o.valeur} value={o.valeur}>{o.libelle}</option>)}
             </select>
-          : <input id={id} type={c.type === 'date' ? 'date' : 'text'} inputMode={c.type === 'texte' || c.type === 'date' ? undefined : 'decimal'}
+          : <input id={id} type={c.type === 'date' ? 'date' : 'text'} inputMode={c.type === 'texte' || c.type === 'date' ? undefined : c.type === 'siren' ? 'numeric' : 'decimal'}
               value={brut[c.cle] ?? ''} placeholder={c.aide} aria-invalid={err ? true : undefined} onChange={(e) => saisir(c.cle, e.target.value)} />}
         {c.type === 'date' && c.aide && <span style={{ color: '#5b5f78', fontSize: '0.85em' }}>{c.aide}</span>}
         {err && <span style={{ color: '#b91c1c', fontSize: '0.85em' }}>{err}</span>}
@@ -115,7 +136,24 @@ export function PiecesBanque({ pieces, onChange, aujourdhui, programme = null }:
               {delais.dateIndicative
                 ? `${dateFr(delais.dateIndicative)} : ${MENTION_DATE_RECOURS} (calcul indicatif : affichage + 2 mois, art. R. 600-2 ; délivrance + 3 mois, art. L. 424-5 du code de l’urbanisme).`
                 : `Date indicative de fin des délais de recours et de retrait : non calculée (${delais.manques.join(' ; ')}).`}
+              {` ${regime.texte}`}
             </p>
+          )}
+          {piece.cle === 'gfa' && (
+            <>
+              <p style={{ ...pleineLargeur, margin: 0, color: '#5b5f78', fontSize: '0.9em' }} role="note">
+                Coût de la garantie : aucune valeur par défaut. S’il est déclaré, le dossier affiche son impact sur la marge comme information indicative, hors bilan calculé (le bilan n’est pas modifié). L’attestation du garant se joint dans « Pièces jointes ».
+              </p>
+              <div style={{ ...pleineLargeur, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }} role="group" aria-label="Garanties proposées (déclaratives)">
+                <span style={{ color: '#0f172a' }}>Sûretés proposées au prêteur (déclaratives, aucune n’est présumée) :</span>
+                {CLES_GARANTIES.map((k) => (
+                  <label key={k} style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                    <input type="checkbox" checked={!!garanties[k]} onChange={(e) => structure('garanties', { ...garanties, [k]: e.target.checked })} /> {LIB_GARANTIES[k]}
+                  </label>
+                ))}
+                <input type="text" aria-label="Autre garantie proposée" placeholder="Autre garantie" defaultValue={garanties.autre ?? ''} onChange={(e) => structure('garanties', { ...garanties, autre: e.target.value })} />
+              </div>
+            </>
           )}
           {piece.cle === 'precommercialisation' && (
             <div style={{ ...pleineLargeur, display: 'grid', gap: 4 }} role="group" aria-label="Grille de prix par lot">
@@ -207,20 +245,41 @@ export function PiecesBanque({ pieces, onChange, aujourdhui, programme = null }:
                       <option value="">Statut</option>
                       {Object.entries(LIB_STATUT_OPERATION).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
+                    <select aria-label={`Rôle du porteur — ligne ${i + 1}`} value={o.role} onChange={(e) => changerOperations(operations.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)))}>
+                      <option value="">Rôle du porteur</option>
+                      {Object.entries(LIB_ROLE_OPERATION).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
                   </span>
                 ))}
                 <button type="button" style={{ justifySelf: 'start' }} onClick={() => setOperations([...operations, { ...OPERATION_VIDE }])}>Ajouter une opération</button>
                 {erreurStructure('operations')}
               </div>
-              <div style={{ ...pleineLargeur, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }} role="group" aria-label="Garanties proposées (déclaratives)">
-                <span style={{ color: '#0f172a' }}>Garanties proposées (déclaratives) :</span>
-                {(Object.keys(LIB_GARANTIES) as (keyof typeof LIB_GARANTIES)[]).map((k) => (
-                  <label key={k} style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-                    <input type="checkbox" checked={!!garanties[k]} onChange={(e) => structure('garanties', { ...garanties, [k]: e.target.checked })} /> {LIB_GARANTIES[k]}
-                  </label>
+              <div style={{ ...pleineLargeur, display: 'grid', gap: 4 }} role="group" aria-label="Bénéficiaires effectifs">
+                <span style={{ color: '#0f172a' }}>Bénéficiaires effectifs (personnes physiques détenant plus de 25 % du capital ou des droits de vote, ou exerçant le contrôle)</span>
+                {beneficiaires.map((b, i) => (
+                  <span key={i} style={{ display: 'flex', gap: 6 }}>
+                    <input type="text" aria-label={`Bénéficiaire effectif ${i + 1}`} placeholder="Prénom Nom" value={b.nom} onChange={(e) => changerBeneficiaires(beneficiaires.map((x, j) => (j === i ? { ...x, nom: e.target.value } : x)))} />
+                    <input type="text" inputMode="decimal" aria-label={`Part du bénéficiaire effectif ${i + 1} (%)`} placeholder="Part (%)" value={b.partPct} style={{ width: 90 }} onChange={(e) => changerBeneficiaires(beneficiaires.map((x, j) => (j === i ? { ...x, partPct: e.target.value } : x)))} />
+                  </span>
                 ))}
-                <input type="text" aria-label="Autre garantie proposée" placeholder="Autre garantie" defaultValue={garanties.autre ?? ''} onChange={(e) => structure('garanties', { ...garanties, autre: e.target.value })} />
+                <button type="button" style={{ justifySelf: 'start' }} onClick={() => setBeneficiaires([...beneficiaires, { ...BENEFICIAIRE_VIDE }])}>Ajouter un bénéficiaire effectif</button>
+                {erreurStructure('beneficiairesEffectifs')}
               </div>
+              <div style={{ ...pleineLargeur, display: 'grid', gap: 4 }} role="group" aria-label="Comptes de la société de promotion">
+                <span style={{ color: '#0f172a' }}>Comptes de la société de promotion — deux derniers exercices (déclaratifs ; liasses fiscales à joindre dans « Pièces jointes »)</span>
+                {exercices.map((x, i) => (
+                  <span key={i} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {COLONNES_EXERCICE.map((col) => (
+                      <input key={col.cle} type="text" inputMode={col.cle === 'exercice' ? 'numeric' : 'decimal'} aria-label={`${col.libelle} — exercice ${i + 1}`} placeholder={col.libelle}
+                        value={x[col.cle]} style={{ width: col.cle === 'exercice' ? 110 : 150 }}
+                        onChange={(e) => changerExercices(exercices.map((y, j) => (j === i ? { ...y, [col.cle]: e.target.value } : y)))} />
+                    ))}
+                  </span>
+                ))}
+                {exercices.length < EXERCICES_MAX && <button type="button" style={{ justifySelf: 'start' }} onClick={() => setExercices([...exercices, { ...EXERCICE_VIDE }])}>Ajouter un exercice</button>}
+                {erreurStructure('comptesSociete')}
+              </div>
+              <p style={{ ...pleineLargeur, margin: 0, color: '#5b5f78', fontSize: '0.9em' }}>Les sûretés proposées au prêteur se déclarent dans la pièce « Garantie financière d’achèvement ».</p>
             </>
           )}
         </fieldset>

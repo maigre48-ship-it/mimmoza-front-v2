@@ -100,6 +100,7 @@ import type {
 } from "@/spaces/shared/risques";
 import { messageErreur } from "@/components/ui/messageErreur";
 import { entetesAppelFonction } from "@/lib/supabase/entetesFonction";
+import { corpsAppelBanqueRisques } from "@/services/banqueRisques.service";
 
 // ─── Design tokens par défaut (Investisseur = bleu) ───────────────────────────
 const GRAD_PRO   = "linear-gradient(90deg, #2196f3 0%, #21cbf3 100%)";
@@ -563,15 +564,13 @@ export default function InvestisseurRisquesPanel() {
     const SUPABASE_URL      = import.meta.env.VITE_SUPABASE_URL || "";
     const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
     if (!SUPABASE_URL || !SUPABASE_ANON_KEY) { log('⚠️', 'Banque scoring skipped: missing Supabase config'); return; }
-    const payload: Record<string, unknown> = {};
-    if (params.dossierId) { payload.dossierId = params.dossierId; } else {
-      if (!Number.isNaN(params.lat) && !Number.isNaN(params.lon)) { payload.lat = params.lat; payload.lon = params.lon; }
-      if (params.commune_insee) payload.commune_insee = params.commune_insee;
-    }
-    if (!payload.dossierId && !payload.lat && !payload.commune_insee) { log('⚠️', 'Banque scoring skipped: no identifier available'); return; }
+    // BANQUE-RISQUES-1 : sans dossier, la fonction attend `lng` (et non `lon`) ; corps construit par le service.
+    const payload = corpsAppelBanqueRisques(params);
+    if (!payload) { log('⚠️', 'Banque scoring skipped: no identifier available'); return; }
     setIsBankScoringLoading(true); setBankScoringError(null); setBankScoring(null);
     try {
-      const response = await fetch(`${SUPABASE_URL}/functions/v1/banque-risques-v1`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${SUPABASE_ANON_KEY}`, apikey: SUPABASE_ANON_KEY }, body: JSON.stringify(payload) });
+      // BANQUE-RISQUES-1 : JWT de la session (la fonction refuse la clé anon seule).
+      const response = await fetch(`${SUPABASE_URL}/functions/v1/banque-risques-v1`, { method: "POST", headers: await entetesAppelFonction(SUPABASE_ANON_KEY), body: JSON.stringify(payload) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || `Erreur ${response.status}`);
       const scoring = result?.risks?.scoring;

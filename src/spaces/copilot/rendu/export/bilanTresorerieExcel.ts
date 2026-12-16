@@ -14,8 +14,10 @@
 import ExcelJS from 'exceljs';
 import type { BilanProjet, DonneesProjet } from './donneesProjet.ts';
 import { dateFr } from './etudeMarcheDocument.ts';
-import { NON_RENSEIGNE, SOURCE_CALCUL_MIMMOZA, sourceLisible } from './documentExport.ts';
-import { libProvenance } from './dossierBanque.ts';
+import { apostrophes, NON_RENSEIGNE, sansSigma, SOURCE_CALCUL_MIMMOZA, sourceLisible } from './documentExport.ts';
+import { libProvenance, valeurHyp } from './dossierBanque.ts';
+/** BANQUE-RECETTE-1 : libellés et formules du moteur, écrits comme dans le dossier PDF / Word (« d’acquisition », « somme des lignes »). */
+const lib = (t: string): string => apostrophes(sansSigma(t));
 import {
   LIB_SEUIL_MIMMOZA, NATURES_DECAISSEMENT, vigilanceVefaOutil, type IndicateursTresorerie, PLAFONDS_VEFA_R261_14, REFERENCE_R261_14, SEUILS_COMITE, periodeCourte, planFinancement, ratioPct,
   calculPrecommercialisation, montantPrecommercialisationRetenu, tauxPrecommercialisation, tresorerieMensuelle, type OptionsFinancement, type TresorerieMensuelleTableur,
@@ -106,7 +108,7 @@ function ongletBilan(wb: ExcelJS.Workbook, b: BilanProjet | null, t: TresorerieM
   texte(s, l++, 1, 'Chiffre d’affaires', { bold: true, color: { argb: TITRE } });
   const debCa = l;
   for (const r of b.recettes) {
-    texte(s, l, 1, r.libelle); texte(s, l, 2, 'Recette'); texte(s, l, 3, r.formule || '—'); montant(s, l, 4, r.montant_ht_eur); texte(s, l, 5, src); l++;
+    texte(s, l, 1, lib(r.libelle)); texte(s, l, 2, 'Recette'); texte(s, l, 3, lib(r.formule || '—')); montant(s, l, 4, r.montant_ht_eur); texte(s, l, 5, src); l++;
   }
   let caAdr: string;
   if (b.recettes.length) {
@@ -136,7 +138,7 @@ function ongletBilan(wb: ExcelJS.Workbook, b: BilanProjet | null, t: TresorerieM
       const postes = b.postes.filter((_, i) => sections[i] === k);
       if (!postes.length) continue;
       const deb = l;
-      for (const p of postes) { texte(s, l, 1, p.label); texte(s, l, 2, libNature[k]); texte(s, l, 3, p.formule || '—'); montant(s, l, 4, p.montant_eur); texte(s, l, 5, src); l++; }
+      for (const p of postes) { texte(s, l, 1, lib(p.label)); texte(s, l, 2, libNature[k]); texte(s, l, 3, lib(p.formule || '—')); montant(s, l, 4, p.montant_eur); texte(s, l, 5, src); l++; }
       texte(s, l, 1, `Total ${libNature[k].toLowerCase()}`, { bold: true }); texte(s, l, 2, libNature[k]); texte(s, l, 3, 'somme des postes de la nature');
       formule(s, l, 4, `SUM(D${deb}:D${l - 1})`, postes.reduce((x, p) => x + p.montant_eur, 0)); ligneTotal(s, l, 5);
       natures[k] = `D${l}`; sousTotaux.push(`D${l}`); l++;
@@ -145,7 +147,7 @@ function ongletBilan(wb: ExcelJS.Workbook, b: BilanProjet | null, t: TresorerieM
     formule(s, l, 4, sousTotaux.join('+'), b.coutTotal); ligneTotal(s, l, 5); coutAdr = `D${l}`; l++;
   } else if (b.postes.length) {
     const deb = l;
-    for (const p of b.postes) { texte(s, l, 1, p.label); texte(s, l, 2, '—'); texte(s, l, 3, p.formule || '—'); montant(s, l, 4, p.montant_eur); texte(s, l, 5, src); l++; }
+    for (const p of b.postes) { texte(s, l, 1, lib(p.label)); texte(s, l, 2, '—'); texte(s, l, 3, lib(p.formule || '—')); montant(s, l, 4, p.montant_eur); texte(s, l, 5, src); l++; }
     texte(s, l, 1, 'Coût total HT (prix de revient)', { bold: true }); texte(s, l, 3, 'somme des postes');
     formule(s, l, 4, `SUM(D${deb}:D${l - 1})`, b.postes.reduce((x, p) => x + p.montant_eur, 0)); ligneTotal(s, l, 5); coutAdr = `D${l}`; l++;
   } else {
@@ -380,7 +382,8 @@ function ongletHypotheses(wb: ExcelJS.Workbook, d: DonneesProjet, t: TresorerieM
   let l = 4;
   const bloc = (titre: string) => { l++; texte(s, l++, 1, titre, { bold: true, color: { argb: TITRE } }); };
   const b = d.bilan;
-  const val = (v: number | string | null, u: string) => (v === null || v === '' ? NON_RENSEIGNE : `${typeof v === 'number' ? String(v).replace('.', ',') : v}${u ? ` ${u}` : ''}`);
+  // BANQUE-RECETTE-1 : même écriture que la section 10 du dossier (« 1 200 m² », « 900 000 € », « 0,85 × »).
+  const val = (v: number | string | null, u: string) => valeurHyp({ valeur: v, unite: u });
   bloc('Date de démarrage');
   texte(s, l, 1, 'Date prévue de démarrage des travaux');
   const dem = t.etat === 'ok' ? t.demarrageTravaux : null;
@@ -389,12 +392,12 @@ function ongletHypotheses(wb: ExcelJS.Workbook, d: DonneesProjet, t: TresorerieM
   if (b && b.hypotheses.length) {
     bloc('Hypothèses du bilan');
     entete(s, l++, ['Hypothèse', 'Valeur', 'Provenance', 'Source']);
-    for (const h of b.hypotheses) { texte(s, l, 1, h.libelle); texte(s, l, 2, val(h.valeur, h.unite)); texte(s, l, 3, libProvenance(h.provenance, h.source)); texte(s, l, 4, sourceLisible(h.source)); l++; }
+    for (const h of b.hypotheses) { texte(s, l, 1, lib(h.libelle)); texte(s, l, 2, val(h.valeur, h.unite)); texte(s, l, 3, libProvenance(h.provenance, h.source)); texte(s, l, 4, sourceLisible(h.source)); l++; }
   }
   if (b && b.defautsMoteur.length) {
     bloc('Hypothèses par défaut du calcul (à confirmer)');
     entete(s, l++, ['Hypothèse', 'Valeur', 'Provenance', 'Source']);
-    for (const h of b.defautsMoteur) { texte(s, l, 1, h.libelle); texte(s, l, 2, val(h.valeur, h.unite)); texte(s, l, 3, libProvenance('defaut', h.source)); texte(s, l, 4, sourceLisible(h.source)); l++; }
+    for (const h of b.defautsMoteur) { texte(s, l, 1, lib(h.libelle)); texte(s, l, 2, val(h.valeur, h.unite)); texte(s, l, 3, libProvenance('defaut', h.source)); texte(s, l, 4, sourceLisible(h.source)); l++; }
   }
   /** Appels de fonds VEFA : plafonds légaux, puis contrôle du moteur s'il est transmis (BANQUE-MOTEUR-FRONT-1). */
   function blocVefa() {
@@ -418,7 +421,7 @@ function ongletHypotheses(wb: ExcelJS.Workbook, d: DonneesProjet, t: TresorerieM
       bloc('Hypothèses du calcul de trésorerie');
       entete(s, l++, ['Hypothèse', 'Valeur', 'Provenance', 'Source']);
       for (const h of t.resultat.hypotheses.filter((x) => /^(duree|taux|plafond|frais|garantie|commission)/.test(x.cle))) {
-        texte(s, l, 1, h.libelle); texte(s, l, 2, val(h.valeur, h.unite)); texte(s, l, 3, h.source === 'defaut' ? '[H] hypothèse par défaut' : h.source === 'saisi' ? 'donnée du porteur de projet' : 'calcul'); texte(s, l, 4, h.source === 'defaut' ? sourceLisible(`[H] défaut du moteur (${h.origine})`) : h.source === 'saisi' ? 'donnée du porteur de projet' : SRC_T); l++;
+        texte(s, l, 1, lib(h.libelle)); texte(s, l, 2, val(h.valeur, h.unite)); texte(s, l, 3, h.source === 'defaut' ? '[H] hypothèse par défaut' : h.source === 'saisi' ? 'donnée du porteur de projet' : 'calcul'); texte(s, l, 4, h.source === 'defaut' ? sourceLisible(`[H] défaut du moteur (${h.origine})`) : h.source === 'saisi' ? 'donnée du porteur de projet' : SRC_T); l++;
       }
     }
     blocVefa();

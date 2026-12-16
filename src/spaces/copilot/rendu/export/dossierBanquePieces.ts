@@ -15,10 +15,22 @@
 // (lots déclarés, totaux et taux CALCULÉS), « déclaré par l'utilisateur le … — état notarié des réservations à
 // joindre » ; avec une grille, le taux de la grille remplace celui du montant global déclaré (qui reste un repli) ;
 // écarts grille ↔ bilan (surfaces, prix moyen au m², taux) signalés au-delà du seuil de vigilance Mimmoza.
+// BANQUE-GARANTIES-1 (blocs H, I et C du barème) :
+//   · annexe B « Porteur et références » complétée : SIREN, bénéficiaires effectifs, rôle du porteur dans l'état des
+//     opérations, comptes des derniers exercices (déclarés ; liasse fiscale jointe ou à joindre, d'après les pièces
+//     jointes) ; les garanties proposées passent dans l'annexe C ;
+//   · « Annexe C — Garanties » (nouvelle, non numérotée, après B) : GFA (statut, garant, forme, coût déclaré, état de
+//     l'attestation dans les pièces jointes) et sûretés proposées, toutes DÉCLARATIVES, jamais présumées ; la GFA quitte
+//     l'annexe A ;
+//   · impact INDICATIF du coût de GFA déclaré sur la marge (impactIndicatifGfa) : ligne d'information séparée, « indicatif,
+//     hors bilan calculé » ; aucun montant du bilan calculé n'est modifié ; pas de double compte si le bilan porte déjà
+//     un poste de GFA.
 // =============================================================================
 import { dateFr, eur, grouper, pct, type ElementDocument, type SectionDocument } from './documentExport.ts';
 import { SEUIL_PRECOMMERCIALISATION_PCT, tauxPrecommercialisation } from './dossierBanqueFinancement.ts';
+import type { LigneAnnexe, TypePieceJointe } from './piecesJointes.ts';
 import {
+  CLES_GARANTIES, LIB_FORME_GFA, LIB_ROLE_OPERATION, LIB_STATUT_GFA, regimeDelaisRecours,
   etatCommercialisation, LIB_FINANCEMENT_ACQUEREUR, LIB_STATUT_LOT, mentionGrille, type LotDeclare,
   aucunePiece, champsDeLaPiece, definitionPiece, delaisRecours, detailsManquants, estDateIso, incoherences, LIB_GARANTIES, LIB_STATUT_OPERATION,
   MENTION_DATE_RECOURS, mentionDeclaration, PIECES, pieceRenseignee, REFERENCES_DELAIS_RECOURS, valeurLisible, type ClePiece, type PiecesDeclarees,
@@ -26,14 +38,20 @@ import {
 
 export const TITRE_SECTION_PIECES = 'Annexe A — Maîtrise foncière, autorisations et commercialisation';
 export const TITRE_SECTION_PORTEUR = 'Annexe B — Porteur et références';
+/** BANQUE-GARANTIES-1 : rubrique « Garanties » (GFA et sûretés proposées). */
+export const TITRE_SECTION_GARANTIES = 'Annexe C — Garanties';
+/** Libellé imposé de toute valeur indicative tirée du coût de GFA déclaré. */
+export const LIB_INDICATIF_HORS_BILAN = 'indicatif, hors bilan calculé';
 /**
  * Seuil de vigilance Mimmoza sur la pré-commercialisation (décision d'Albé du 08/12/2026) et taux calculé : RÉEXPORTS
  * de dossierBanqueFinancement.ts (SEUILS_COMITE.preCommercialisationSurCaTtcMinPct), seule définition.
  */
 export { SEUIL_PRECOMMERCIALISATION_PCT, tauxPrecommercialisation };
-const PIECES_ANNEXE: readonly ClePiece[] = ['foncier', 'permis', 'recours', 'precommercialisation', 'gfa', 'contact', 'demarrage'];
+// BANQUE-GARANTIES-1 : la GFA est présentée dans l'annexe C (rubrique « Garanties »), plus dans l'annexe A.
+const PIECES_ANNEXE: readonly ClePiece[] = ['foncier', 'permis', 'recours', 'precommercialisation', 'contact', 'demarrage'];
 const PIECES_MONTANTS: readonly ClePiece[] = ['apport', 'credit'];
-const estIncoherencePorteur = (x: string) => x.startsWith('SCCV');
+const estIncoherencePorteur = (x: string) => /^(?:SCCV|Société de promotion|Comptes de la société)/.test(x);
+const estIncoherenceGaranties = (x: string) => x.startsWith('Garantie financière');
 
 /** Pièces effectives : celles du formulaire, et la date de démarrage passée au constructeur si le formulaire n'en a pas. */
 export function piecesEffectives(pieces: PiecesDeclarees | null | undefined, dateDemarrage: string | null | undefined): PiecesDeclarees {
@@ -170,7 +188,8 @@ export function sectionPiecesDeclarees(p: PiecesDeclarees, ctx: ContexteCalcule 
       if (dl.finRetrait) lignes.push(['Fin indicative du délai de retrait', dateFr(dl.finRetrait), 'calcul Mimmoza : date d’obtention déclarée + 3 mois']);
       lignes.push(['Date indicative de fin des délais de recours et de retrait', dl.dateIndicative ? dateFr(dl.dateIndicative) : 'non calculée', dl.dateIndicative ? `calcul Mimmoza — ${MENTION_DATE_RECOURS}` : dl.manques.join(' ; ')]);
       el.push({ type: 'tableau', titre: def.libelle, tete: ['Élément', 'Valeur', 'Statut'], lignes });
-      el.push({ type: 'puces', discret: true, items: [...REFERENCES_DELAIS_RECOURS,
+      // BANQUE-GARANTIES-1 : régime applicable selon la date de délivrance déclarée (le calcul ne change pas).
+      el.push({ type: 'puces', discret: true, items: [regimeDelaisRecours(p).texte, ...REFERENCES_DELAIS_RECOURS,
         'Calcul indicatif : il ne tient compte ni d’un affichage interrompu ou irrégulier, ni des règles de computation des délais (jours fériés, délais francs), ni d’un recours éventuel ; seule une attestation de non-recours et de non-retrait fait foi.'] });
       if (def.justificatif) el.push({ type: 'paragraphe', ton: 'discret', texte: `Justificatif à joindre : ${def.justificatif}.` });
       continue;
@@ -204,13 +223,22 @@ export function sectionPiecesDeclarees(p: PiecesDeclarees, ctx: ContexteCalcule 
       : '.'}` });
   }
   if (alertes.length) el.push({ type: 'encadre', ton: 'alerte', lignes: alertes });
-  const inc = incoherences(p).filter((x) => !estIncoherencePorteur(x));
+  const inc = incoherences(p).filter((x) => !estIncoherencePorteur(x) && !estIncoherenceGaranties(x));
   if (inc.length) el.push({ type: 'encadre', ton: 'alerte', lignes: [`Incohérences signalées (${inc.length}), non corrigées — à vérifier avec les pièces :`, ...inc] });
   return { titre: TITRE_SECTION_PIECES, elements: el };
 }
 
+/** BANQUE-GARANTIES-1 — pièces jointes connues du dossier (table des annexes) : numéros d'annexe par type ; null = information absente. */
+export type PiecesJointesConnues = readonly Pick<LigneAnnexe, 'numero' | 'type'>[] | null | undefined;
+/** « annexe 3 » / « annexes 4 et 5 » si des fichiers de ce type sont joints, sinon null. Pure. */
+export function annexesJointesDuType(jointes: PiecesJointesConnues, type: TypePieceJointe): string | null {
+  const n = (jointes ?? []).filter((l) => l.type === type).map((l) => l.numero);
+  if (!n.length) return null;
+  return n.length === 1 ? `annexe ${n[0]}` : `annexes ${n.slice(0, -1).join(', ')} et ${n.at(-1)}`;
+}
+
 /** Annexe B « Porteur et références » (null si la pièce n'est pas déclarée). */
-export function sectionPorteur(p: PiecesDeclarees): SectionDocument | null {
+export function sectionPorteur(p: PiecesDeclarees, ctx: { readonly piecesJointes?: PiecesJointesConnues } = {}): SectionDocument | null {
   if (!pieceRenseignee(p, 'promoteur')) return null;
   const statut = statutLigne(p, 'promoteur');
   const el: ElementDocument[] = [{ type: 'encadre', ton: 'info', lignes: ['Informations déclarées par l’utilisateur, non vérifiées par Mimmoza : à justifier par les pièces indiquées.'] }];
@@ -218,20 +246,33 @@ export function sectionPorteur(p: PiecesDeclarees): SectionDocument | null {
   if (societe.length) el.push({ type: 'tableau', titre: 'Société de promotion et SCCV dédiée', tete: ['Élément', 'Valeur déclarée', 'Statut'], lignes: societe });
   if (p.sccvAssocies?.length) el.push({ type: 'tableau', titre: 'Associés de la SCCV', tete: ['Associé', 'Parts déclarées', 'Statut'],
     lignes: p.sccvAssocies.map((a) => [a.nom, typeof a.partsPct === 'number' ? pct(a.partsPct) : 'non renseignées', statut]) });
+  // BANQUE-GARANTIES-1 : bénéficiaires effectifs (déclarés), définition rappelée ; jamais déduits des associés.
+  if (p.beneficiairesEffectifs?.length) {
+    el.push({ type: 'tableau', titre: 'Bénéficiaires effectifs', tete: ['Bénéficiaire effectif', 'Part du capital ou des droits de vote', 'Statut'],
+      lignes: p.beneficiairesEffectifs.map((b) => [b.nom, typeof b.partPct === 'number' ? pct(b.partPct) : 'non renseignée', statut]) });
+    el.push({ type: 'paragraphe', ton: 'discret', texte: 'Bénéficiaire effectif : personne physique qui détient, directement ou indirectement, plus de 25 % du capital ou des droits de vote, ou qui exerce un pouvoir de contrôle par tout autre moyen (art. R. 561-1 du code monétaire et financier). Justificatif : extrait du registre des bénéficiaires effectifs.' });
+  } else el.push({ type: 'paragraphe', ton: 'discret', texte: 'Bénéficiaires effectifs (personnes physiques détenant plus de 25 % du capital ou des droits de vote) : non renseignés.' });
   const ops = p.operations ?? [];
   if (ops.length) {
-    el.push({ type: 'tableau', titre: 'État des opérations', tete: ['Opération', 'Commune', 'Logements', 'Chiffre d’affaires', 'Livraison', 'Statut'],
+    el.push({ type: 'tableau', titre: 'État des opérations', tete: ['Opération', 'Commune', 'Logements', 'Chiffre d’affaires', 'Livraison', 'Statut', 'Rôle du porteur'],
       lignes: ops.map((o) => [o.nom, o.commune ?? 'non renseignée', typeof o.logements === 'number' ? grouper(o.logements) : 'non renseigné',
-        typeof o.caEur === 'number' ? eur(o.caEur) : 'non renseigné', typeof o.anneeLivraison === 'number' ? String(o.anneeLivraison) : 'non renseignée', o.statut ? LIB_STATUT_OPERATION[o.statut] : 'non renseigné']) });
+        typeof o.caEur === 'number' ? eur(o.caEur) : 'non renseigné', typeof o.anneeLivraison === 'number' ? String(o.anneeLivraison) : 'non renseignée', o.statut ? LIB_STATUT_OPERATION[o.statut] : 'non renseigné',
+        o.role ? LIB_ROLE_OPERATION[o.role] : 'non renseigné']) });
     const n = (s: string) => ops.filter((o) => o.statut === s).length;
     const sansStatut = ops.filter((o) => !o.statut).length;
     el.push({ type: 'paragraphe', ton: 'discret', texte: `Décompte (calcul Mimmoza sur l’état déclaré) : ${n('realise')} opération(s) réalisée(s), ${n('en_cours')} en cours, ${n('projete')} projetée(s)${sansStatut ? `, ${sansStatut} sans statut` : ''} — ${statut}.` });
   }
-  const g = p.garanties;
-  if (g) {
-    const items = [...(['hypotheque', 'nantissementParts', 'cautionDirigeants'] as const).filter((k) => g[k]).map((k) => LIB_GARANTIES[k]), ...(g.autre ? [`Autre : ${g.autre}`] : [])];
-    el.push({ type: 'paragraphe', ton: 'fort', texte: 'Garanties proposées par le porteur (déclaratives, non constituées à ce stade) :' }, { type: 'puces', items });
-  }
+  // BANQUE-GARANTIES-1 : comptes des derniers exercices (déclarés), liasse fiscale jointe ou à joindre.
+  const liasses = annexesJointesDuType(ctx.piecesJointes, 'liasses_fiscales');
+  const etatLiasse = liasses ? `liasse fiscale jointe (${liasses})` : 'liasse fiscale à joindre';
+  const comptes = [...(p.comptesSociete ?? [])].sort((a, b) => (b.exercice ?? 0) - (a.exercice ?? 0));
+  if (comptes.length) {
+    el.push({ type: 'tableau', titre: 'Comptes de la société de promotion (derniers exercices)', tete: ['Exercice', 'Chiffre d’affaires', 'Résultat', 'Fonds propres', 'Statut'],
+      lignes: comptes.map((c) => [typeof c.exercice === 'number' ? String(c.exercice) : 'non renseigné', typeof c.caEur === 'number' ? eur(c.caEur) : 'non renseigné',
+        typeof c.resultatEur === 'number' ? eur(c.resultatEur) : 'non renseigné', typeof c.fondsPropresEur === 'number' ? eur(c.fondsPropresEur) : 'non renseignés', `${mentionDeclaration(p, 'promoteur')} — ${etatLiasse}`]) });
+    if (comptes.length < 2) el.push({ type: 'paragraphe', ton: 'discret', texte: `Comptes : ${comptes.length} exercice déclaré ; les deux derniers exercices sont attendus.` });
+  } else el.push({ type: 'paragraphe', ton: 'discret', texte: `Comptes de la société (chiffre d’affaires, résultat, fonds propres des deux derniers exercices) : non renseignés — ${etatLiasse}.` });
+  if (p.garanties) el.push({ type: 'paragraphe', ton: 'discret', texte: `Garanties proposées par le porteur : voir ${TITRE_SECTION_GARANTIES.replace(' — ', ' « ')} ».` });
   el.push({ type: 'paragraphe', ton: 'discret', texte: `Justificatif à joindre : ${definitionPiece('promoteur').justificatif}.` });
   const inc = incoherences(p).filter(estIncoherencePorteur);
   if (inc.length) el.push({ type: 'encadre', ton: 'alerte', lignes: [`Incohérences signalées (${inc.length}), non corrigées — à vérifier avec les pièces :`, ...inc] });
@@ -293,4 +334,124 @@ function elementsGrille(p: PiecesDeclarees, ctx: ContexteCalcule, lignes: string
   const def = definitionPiece('precommercialisation');
   if (def.justificatif) el.push({ type: 'paragraphe', ton: 'discret', texte: `Justificatif à joindre : ${def.justificatif}.` });
   return el;
+}
+
+// ── BANQUE-GARANTIES-1 — Annexe C « Garanties » et impact indicatif du coût de GFA déclaré ──
+
+/** Données du bilan Mimmoza utiles au coût de GFA (toutes facultatives ; absentes : impact « non calculé », dit). */
+export interface BilanPourGfa {
+  readonly caTtc?: number | null; readonly caHt?: number | null; readonly resultat?: number | null; readonly margePct?: number | null;
+  /** Montant du poste « Garantie financière d'achèvement » du bilan calculé (0 ou absent : poste non chiffré). */
+  readonly posteGfaEur?: number | null;
+}
+export type ImpactGfa =
+  | { readonly etat: 'sans_cout' }
+  | { readonly etat: 'non_calcule'; readonly coutEur: number | null; readonly origine: 'eur' | 'pct'; readonly motif: string }
+  | {
+    readonly etat: 'calcule'; readonly coutEur: number; readonly origine: 'eur' | 'pct';
+    readonly resultatBilan: number; readonly resultatIndicatif: number; readonly margeBilanPct: number; readonly margeIndicativePct: number; readonly ecartPoints: number;
+  };
+const fini = (x: number | null | undefined): x is number => typeof x === 'number' && Number.isFinite(x);
+const arrondi1 = (x: number) => Math.round(x * 10) / 10;
+/**
+ * Coût de GFA DÉCLARÉ → montant en € : le montant déclaré s'il existe, sinon le pourcentage déclaré × CA TTC du bilan
+ * (base demandée : CA TTC). null : aucun coût déclaré ou CA TTC absent. Pure.
+ */
+export function coutGfaDeclare(p: PiecesDeclarees | null | undefined, caTtc: number | null | undefined): { coutEur: number | null; origine: 'eur' | 'pct' | null } {
+  if (fini(p?.gfaCoutEur)) return { coutEur: p.gfaCoutEur, origine: 'eur' };
+  if (fini(p?.gfaCoutPct)) return { coutEur: fini(caTtc) && caTtc > 0 ? Math.round((p.gfaCoutPct * caTtc) / 100) : null, origine: 'pct' };
+  return { coutEur: null, origine: null };
+}
+/**
+ * Impact INDICATIF du coût de GFA déclaré sur la marge du bilan calculé : résultat − coût, rapporté au CA HT. Ne modifie
+ * aucun montant du bilan ; pas de double compte si le bilan porte déjà un poste de GFA chiffré. Pure.
+ */
+export function impactIndicatifGfa(p: PiecesDeclarees | null | undefined, b: BilanPourGfa = {}): ImpactGfa {
+  const c = coutGfaDeclare(p, b.caTtc);
+  if (c.origine === null) return { etat: 'sans_cout' };
+  if (c.coutEur === null) return { etat: 'non_calcule', coutEur: null, origine: c.origine, motif: 'coût déclaré en % du CA TTC, mais CA TTC du bilan non renseigné : montant non calculé' };
+  if (fini(b.posteGfaEur) && b.posteGfaEur !== 0) return { etat: 'non_calcule', coutEur: c.coutEur, origine: c.origine, motif: `le bilan calculé porte déjà un poste de garantie financière d’achèvement (${eur(b.posteGfaEur)}) : coût déclaré non ajouté, pour éviter un double compte` };
+  if (!fini(b.caHt) || b.caHt <= 0 || !fini(b.resultat)) return { etat: 'non_calcule', coutEur: c.coutEur, origine: c.origine, motif: 'bilan complet non calculé (CA HT ou résultat non renseigné)' };
+  const resultatIndicatif = b.resultat - c.coutEur;
+  const margeBilanPct = fini(b.margePct) ? b.margePct : arrondi1((b.resultat / b.caHt) * 100);
+  const margeIndicativePct = arrondi1((resultatIndicatif / b.caHt) * 100);
+  return { etat: 'calcule', coutEur: c.coutEur, origine: c.origine, resultatBilan: b.resultat, resultatIndicatif, margeBilanPct, margeIndicativePct, ecartPoints: arrondi1(margeIndicativePct - margeBilanPct) };
+}
+const points = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${grouper(Math.abs(x), Number.isInteger(x) ? 0 : 1)} point${Math.abs(x) > 1 ? 's' : ''}`;
+/** Ligne d'information de la section 7 (null sans impact calculé). Ne cite aucun montant non déclaré ou non calculé. */
+export function ligneInformationGfa(i: ImpactGfa): string | null {
+  if (i.etat !== 'calcule') return null;
+  return `Information (${LIB_INDICATIF_HORS_BILAN}) : avec le coût de garantie financière d’achèvement déclaré par l’utilisateur (${eur(i.coutEur)}${i.origine === 'pct' ? ', pourcentage déclaré appliqué au CA TTC du bilan' : ''}), le résultat passerait de ${eur(i.resultatBilan)} à ${eur(i.resultatIndicatif)} et la marge de ${pct(i.margeBilanPct)} à ${pct(i.margeIndicativePct)} du CA HT (${points(i.ecartPoints)}). Le bilan et les indicateurs ci-dessus n’intègrent pas ce coût (détail : annexe C).`;
+}
+/** Écart entre le coût déclaré en € et le coût déclaré en % du CA TTC (au-delà de 1 %), signalé. */
+function ecartCoutsDeclares(p: PiecesDeclarees, caTtc: number | null | undefined): string | null {
+  if (!fini(p.gfaCoutEur) || !fini(p.gfaCoutPct) || !fini(caTtc) || caTtc <= 0) return null;
+  const implicite = Math.round((p.gfaCoutPct * caTtc) / 100);
+  if (Math.abs(implicite - p.gfaCoutEur) <= Math.max(1, p.gfaCoutEur * 0.01)) return null;
+  return `Garantie financière d’achèvement : coût déclaré en euros (${eur(p.gfaCoutEur)}) différent du coût déclaré en pourcentage (${pct(p.gfaCoutPct)} du CA TTC du bilan, soit ${eur(implicite)}) — le montant en euros est retenu pour l’information indicative.`;
+}
+
+/** État de l'attestation de GFA dans les pièces jointes, selon le statut déclaré (jamais présumée). Pure. */
+export function etatAttestationGfa(p: PiecesDeclarees, jointes: PiecesJointesConnues): { jointe: boolean; texte: string } {
+  const a = annexesJointesDuType(jointes, 'attestation_gfa');
+  if (a) return { jointe: true, texte: `jointe au dossier (${a})` };
+  switch (p.gfaStatut) {
+    case 'obtenue': return { jointe: false, texte: 'non jointe — attestation du garant à joindre (garantie déclarée obtenue)' };
+    case 'accord_principe': return { jointe: false, texte: 'non jointe — accord de principe du garant à joindre ; attestation à joindre à l’obtention' };
+    default: return { jointe: false, texte: 'non jointe — à joindre une fois la garantie obtenue' };
+  }
+}
+
+export interface ContexteGaranties extends BilanPourGfa { readonly piecesJointes?: PiecesJointesConnues }
+/** La rubrique « Garanties » a-t-elle quelque chose à dire (GFA ou sûretés déclarées) ? */
+export const garantiesDeclarees = (p: PiecesDeclarees): boolean =>
+  !!(p.gfaStatut || p.gfaGarant || p.gfaForme || fini(p.gfaCoutPct) || fini(p.gfaCoutEur) || p.garanties);
+
+/** Annexe C « Garanties » : GFA et sûretés proposées, déclaratives (null : rien de déclaré). */
+export function sectionGaranties(p: PiecesDeclarees, ctx: ContexteGaranties = {}): SectionDocument | null {
+  if (!garantiesDeclarees(p)) return null;
+  const el: ElementDocument[] = [{ type: 'encadre', ton: 'info', lignes: [
+    'Garanties déclarées par l’utilisateur, non vérifiées par Mimmoza : aucune garantie n’est présumée ; chacune est à justifier par l’acte ou l’attestation correspondant.',
+  ] }];
+  const statut = pieceRenseignee(p, 'gfa') ? statutLigne(p, 'gfa') : 'déclaré par l’utilisateur — justificatif à joindre';
+  const gfa: string[][] = [
+    ['Statut de la garantie', p.gfaStatut ? LIB_STATUT_GFA[p.gfaStatut] : 'non renseigné', p.gfaStatut ? statut : '—'],
+    ['Garant (banque ou assureur)', p.gfaGarant ?? 'non renseigné', p.gfaGarant ? statut : '—'],
+    ['Forme de la garantie', p.gfaForme ? LIB_FORME_GFA[p.gfaForme] : 'non renseignée', p.gfaForme ? statut : '—'],
+  ];
+  if (fini(p.gfaCoutPct)) gfa.push(['Coût déclaré, en % du CA TTC', pct(p.gfaCoutPct), statut]);
+  if (fini(p.gfaCoutEur)) gfa.push(['Coût déclaré', eur(p.gfaCoutEur), statut]);
+  if (!fini(p.gfaCoutPct) && !fini(p.gfaCoutEur)) gfa.push(['Coût de la garantie', 'non renseigné', 'aucune valeur par défaut : coût à demander au garant']);
+  const c = coutGfaDeclare(p, ctx.caTtc);
+  if (c.origine === 'pct') gfa.push(['Coût correspondant en euros', c.coutEur === null ? 'non calculé' : eur(c.coutEur), c.coutEur === null ? 'CA TTC du bilan non renseigné' : `calcul Mimmoza : ${pct(p.gfaCoutPct)} déclaré × CA TTC du bilan (${eur(ctx.caTtc)})`]);
+  const att = etatAttestationGfa(p, ctx.piecesJointes);
+  gfa.push(['Attestation de garantie financière d’achèvement', att.texte, 'état des pièces jointes du dossier']);
+  el.push({ type: 'tableau', titre: 'Garantie financière d’achèvement (GFA)', tete: ['Élément', 'Valeur', 'Statut'], lignes: gfa });
+  // Impact indicatif sur la marge : ligne d'information séparée, jamais mêlée aux montants du bilan calculé.
+  const i = impactIndicatifGfa(p, ctx);
+  if (i.etat === 'calcule') {
+    el.push({ type: 'tableau', titre: `Impact du coût de GFA déclaré sur la marge (${LIB_INDICATIF_HORS_BILAN})`, tete: ['Élément', 'Valeur', 'Calcul'], lignes: [
+      ['Résultat avant impôt du bilan Mimmoza', eur(i.resultatBilan), 'calcul Mimmoza (bilan sans coût de GFA)'],
+      ['Coût de GFA déclaré', eur(i.coutEur), i.origine === 'eur' ? 'déclaré par l’utilisateur' : 'pourcentage déclaré × CA TTC du bilan'],
+      ['Résultat indicatif après coût de GFA', eur(i.resultatIndicatif), `${LIB_INDICATIF_HORS_BILAN} : résultat du bilan − coût déclaré`],
+      ['Marge sur CA HT : bilan → indicative', `${pct(i.margeBilanPct)} → ${pct(i.margeIndicativePct)} (${points(i.ecartPoints)})`, `${LIB_INDICATIF_HORS_BILAN} : résultat indicatif ÷ CA HT du bilan`],
+    ] });
+    el.push({ type: 'paragraphe', ton: 'discret', texte: 'Ligne d’information : le bilan calculé, ses indicateurs (section 7) et la fiche de synthèse gardent leurs montants ; pour intégrer ce coût au prix de revient, il doit être saisi dans le bilan.' });
+  } else if (i.etat === 'non_calcule') {
+    el.push({ type: 'paragraphe', ton: 'discret', texte: `Impact du coût de GFA déclaré sur la marge (${LIB_INDICATIF_HORS_BILAN}) : non calculé — ${i.motif}.` });
+  }
+  // Sûretés proposées (déclaratives) : celles cochées, et celles qui ne le sont pas (rien n'est présumé).
+  const g = p.garanties;
+  if (g) {
+    const items = [...CLES_GARANTIES.filter((k) => g[k]).map((k) => LIB_GARANTIES[k]), ...(g.autre ? [`Autre : ${g.autre}`] : [])];
+    el.push({ type: 'paragraphe', ton: 'fort', texte: 'Garanties proposées par le porteur (déclaratives, non constituées à ce stade) :' }, { type: 'puces', items });
+    const non = CLES_GARANTIES.filter((k) => !g[k]).map((k) => { const l = LIB_GARANTIES[k].replace(/ \(.*\)$/, ''); return l.charAt(0).toLowerCase() + l.slice(1); });
+    if (non.length) el.push({ type: 'paragraphe', ton: 'discret', texte: `Non proposées ou non déclarées : ${non.join(' ; ')}.` });
+  } else el.push({ type: 'paragraphe', ton: 'discret', texte: 'Sûretés proposées par le porteur (hypothèque, nantissement des parts de la SCCV, caution des dirigeants, garantie d’achèvement des VRD) : non renseignées — aucune n’est présumée.' });
+  const def = definitionPiece('gfa');
+  if (def.justificatif) el.push({ type: 'paragraphe', ton: 'discret', texte: `Justificatif à joindre : ${def.justificatif} ; pour chaque sûreté proposée, l’acte ou l’engagement correspondant.` });
+  const inc = [...incoherences(p).filter(estIncoherenceGaranties), ...[ecartCoutsDeclares(p, ctx.caTtc)].filter((x): x is string => !!x),
+    ...(att.jointe && p.gfaStatut && p.gfaStatut !== 'obtenue' ? [`Garantie financière d’achèvement : attestation jointe alors que la garantie est déclarée « ${LIB_STATUT_GFA[p.gfaStatut].toLowerCase()} » — statut à vérifier.`] : [])];
+  if (inc.length) el.push({ type: 'encadre', ton: 'alerte', lignes: [`Incohérences signalées (${inc.length}), non corrigées — à vérifier avec les pièces :`, ...inc] });
+  return { titre: TITRE_SECTION_GARANTIES, elements: el };
 }

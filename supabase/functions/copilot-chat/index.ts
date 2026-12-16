@@ -139,6 +139,7 @@ import {
 } from './agent/reponse-blocs.ts';
 // Intégration MPP 2 : outil analyser_plan (import de plans, Edge import-plans-v1), famille BIM-17.
 import { executerAnalyserPlanDistant, notePlansJoints, OUTIL_ANALYSER_PLAN, sortiePourModele } from './agent/outil-analyser-plan.ts';
+import { sansAffichage } from './agent/sortie-ecran.ts';
 // LECTURE-REPONSES-1 : réponses d'un plan lu dans le navigateur (bloc ```mimmoza-plan-reponses```), derrière COPILOT_LECTURE_REPONSES=actif.
 import { type BlocPlanReponses, completerSortieLectureReponses, depotLectureExisteSupabase, entreeAvecReponsesDuBloc, lectureReponsesActive, lireBlocPlanReponses } from './agent/lecture-reponses.ts';
 import { type BlocPlanNiveaux, entreeAvecNiveauxDuBloc, lireBlocPlanNiveaux } from './agent/plan-niveaux.ts';
@@ -11642,7 +11643,8 @@ async function buildPriorToolResultsBlock(conversationId: string): Promise<strin
 
       const entree = compactJson(row.tool_input, 200);
       // Intégration MPP 2 : la carte du plan (SVG) n'est jamais rappelée au modèle.
-      const sortie = compactJson(nom === OUTIL_ANALYSER_PLAN ? sortiePourModele(row.tool_output) : row.tool_output, PRIOR_RESULT_MAX_CHARS);
+      // BANQUE-CHAT-PREP-1 : la partie `affichage` (écran seulement) n'est jamais rappelée non plus.
+      const sortie = compactJson(nom === OUTIL_ANALYSER_PLAN ? sortiePourModele(row.tool_output) : sansAffichage(row.tool_output), PRIOR_RESULT_MAX_CHARS);
       const ligne = `### ${nom} ${entree}\n${sortie}`;
       if (ligne.length > budget) break;
       budget -= ligne.length;
@@ -12861,7 +12863,8 @@ async function runOrchestrator(params: {
         //
         // Le rapport factuel est suivi d'une analyse dans tous les modes.
         // En rapide, le tour suivant utilise ces faits sans autre outil.
-        let contenuResultat = tronquerSortieOutil(output, aExtraitReglement(output) ? TOOL_OUTPUT_REGLEMENT_MAX_CHARS : TOOL_OUTPUT_MAX_CHARS);
+        // BANQUE-CHAT-PREP-1 : la partie `affichage` d'une sortie va à l'écran, pas au modèle (agent/sortie-ecran.ts).
+        let contenuResultat = tronquerSortieOutil(sansAffichage(output), aExtraitReglement(output) ? TOOL_OUTPUT_REGLEMENT_MAX_CHARS : TOOL_OUTPUT_MAX_CHARS);
         // Intégration MPP 2 : la carte du plan (SVG) va à l'interface, pas au modèle.
         if (tu.name === OUTIL_ANALYSER_PLAN) contenuResultat = tronquerSortieOutil(sortiePourModele(output), TOOL_OUTPUT_MAX_CHARS);
 

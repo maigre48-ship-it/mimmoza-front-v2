@@ -19,9 +19,14 @@
 
 import { calculerBilanUnique } from './moteur.ts';
 import { DEFAUTS } from './defauts.ts';
-import type { Ajustements, EntreesBilan, LotTravaux, RecetteLot, ResultatBilanUnique } from './types.ts';
+import type { Ajustements, EntreesBilan, EntreesFinancement, LotTravaux, RecetteLot, ResultatBilanUnique } from './types.ts';
 // FAISA-SUITE-1 (F-6) : le nombre de logements par défaut se calcule à UN seul endroit (même formule, même résultat).
 import { logementsParSurfaceMoyenne } from '../../programme/nombreLogements.ts';
+import {
+  controleAppelsFondsVefa, postesAChiffrer, resoudreJalonsVefa, tresorerieCompacte, tresorerieMensuelle,
+  type AppelsFondsVefaSortie, type DemandeAppelsFondsVefa, type JalonsVefaResolus, type PosteAChiffrer, type PostesBancairesSaisis,
+  type TresorerieCompacte, type TresorerieMensuelle,
+} from './tresorerieProgramme.ts';
 
 /** Hypothèse par défaut du programme : valeur + source (« [H] » quand elle n'est pas une règle officielle). */
 interface DefautProgramme { readonly valeur: number | string; readonly unite: string; readonly libelle: string; readonly source: string; readonly h: boolean }
@@ -107,6 +112,11 @@ export interface EntreesProgramme {
   readonly provenances?: Partial<Record<string, ProvenanceProgramme>>;
   /** Libellé de la source d'une valeur venue d'un outil ou d'une étude (ex. « get_couts_construction, barème Mimmoza »). */
   readonly sources?: Partial<Record<string, string>>;
+  /** BANQUE-MOTEUR-1 : GFA, commission d'engagement, plafond du crédit, frais bancaires, frais de structure SAISIS.
+   *  Absents (défaut) : 0 € comme avant, signalés dans `postes_a_chiffrer`. */
+  readonly postesBancaires?: PostesBancairesSaisis;
+  /** BANQUE-MOTEUR-1 : appels de fonds VEFA. Absent (défaut) : mode « avancement » plafonné à 95 %, comme avant. */
+  readonly appelsFondsVefa?: DemandeAppelsFondsVefa;
 }
 
 export interface ProgrammeCalcule {
@@ -159,6 +169,8 @@ export interface EntreesResolues {
   readonly baseConfirmee: boolean;
   /** LLS demandés sans prix : bilan bloqué. */
   readonly llsSansPrix: boolean;
+  /** BANQUE-MOTEUR-1 : mode d'appels de fonds VEFA résolu. */
+  readonly jalonsVefa: JalonsVefaResolus;
 }
 
 /**
@@ -314,10 +326,32 @@ export function entreesDepuisProgramme(p: EntreesProgramme, prixLlsForce?: numbe
   const aPlanning = Object.keys(planningMoteur).length > 0;
   const aTaux = fini(p.tauxCreditPct) && p.tauxCreditPct >= 0;
   if (aTaux) fournie('tauxCreditPct', 'Taux annuel du crédit', p.tauxCreditPct!, '%/an');
-  const financement = {
-    ...(fini(p.fondsPropresEur) ? { fondsPropresEur: p.fondsPropresEur } : {}),
-    ...(aTaux ? { tauxCreditPct: p.tauxCreditPct } : {}),
-  };
+  // BANQUE-REPRISE-1 : un seul objet `financement` — fonds propres et taux du crédit (main, même ordre des clés),
+  // puis les postes bancaires saisis (BANQUE-MOTEUR-1).
+  const financement: { -readonly [K in keyof EntreesFinancement]?: EntreesFinancement[K] } = {};
+  if (fini(p.fondsPropresEur)) financement.fondsPropresEur = p.fondsPropresEur;
+  if (aTaux) financement.tauxCreditPct = p.tauxCreditPct;
+
+  // ── BANQUE-MOTEUR-1 : postes bancaires et de structure saisis (absents : rien n'est ajouté, 0 € comme avant) ──
+  const pb = p.postesBancaires ?? {};
+  for (const [k, cle, lib, unite] of [
+    ['garantiePct', 'garantieFinanciereAchevementPctCaHt', 'Garantie financière d’achèvement', '% CA HT'],
+    ['commissionEngagementPct', 'commissionEngagementPct', 'Commission d’engagement', '% du plafond du crédit'],
+    ['plafondCreditEur', 'plafondCreditEur', 'Plafond du crédit', '€'],
+    ['fraisBancairesEur', 'fraisBancairesEur', 'Frais bancaires', '€'],
+  ] as const) {
+    const v = pb[cle];
+    if (fini(v)) { financement[k] = v; fournie(`postesBancaires.${cle}`, lib, v, unite); }
+  }
+  const structure: { fraisStructureEur?: number; fraisStructurePctCa?: number } = {};
+  if (fini(pb.fraisStructureEur)) { structure.fraisStructureEur = pb.fraisStructureEur; fournie('postesBancaires.fraisStructureEur', 'Frais de structure (forfait)', pb.fraisStructureEur, '€'); }
+  if (fini(pb.fraisStructurePctCaHt)) { structure.fraisStructurePctCa = pb.fraisStructurePctCaHt; fournie('postesBancaires.fraisStructurePctCaHt', 'Frais de structure', pb.fraisStructurePctCaHt, '% CA HT'); }
+  // ── BANQUE-MOTEUR-1 : appels de fonds VEFA (jalons seulement si demandés ET avancements connus) ──
+  const jalonsVefa = resoudreJalonsVefa(p.appelsFondsVefa);
+  if (jalonsVefa.provenance === 'utilisateur') {
+    fournie('appelsFondsVefa.avancementFondationsPct', 'Achèvement des fondations', jalonsVefa.avancementFondationsPct!, '% de la durée des travaux');
+    fournie('appelsFondsVefa.avancementHorsEauPct', 'Mise hors d’eau', jalonsVefa.avancementHorsEauPct!, '% de la durée des travaux');
+  }
 
   const entrees: EntreesBilan = {
     titre: p.titre ?? 'Bilan promoteur',
@@ -328,13 +362,15 @@ export function entreesDepuisProgramme(p: EntreesProgramme, prixLlsForce?: numbe
     commercial: {
       ...(fini(tx.commercialisationPctCa) ? { commercialisationPctCa: tx.commercialisationPctCa } : {}),
       taxeAmenagement: { surfaceTaxableM2: sdp, surfaceAbattueM2: sdpLls, valeurForfaitaireEurM2: valeur, tauxCommunalPct: tc, tauxDepartementalPct: td, tauxRapPct: rap },
+      ...structure,
     },
     recettes,
     ...(aPlanning ? { planning: planningMoteur } : {}),
     ...(Object.keys(financement).length ? { financement } : {}),
     ...(fini(p.margeCiblePct) ? { margeCiblePctCa: p.margeCiblePct } : {}),
+    ...(jalonsVefa.jalonsMoteur ? { appelsFonds: { mode: 'jalons' as const, jalons: jalonsVefa.jalonsMoteur } } : {}),
   };
-  return { entrees, hypotheses: hyps, programme, avertissements, manques, baseConfirmee, llsSansPrix };
+  return { entrees, hypotheses: hyps, programme, avertissements, manques, baseConfirmee, llsSansPrix, jalonsVefa };
 }
 
 /* ───────────────────────── Bilan arrondi (une seule fois, à l'euro) ───────────────────────── */
@@ -411,7 +447,18 @@ export interface ResultatProgramme {
   readonly moteur_statut?: ResultatBilanUnique['statut'];
   /** Défauts documentés du moteur (page Bilan promoteur) appliqués aux postes non fournis, marqués [H]. */
   readonly hypotheses_moteur_par_defaut?: { readonly libelle: string; readonly valeur: number | string | null; readonly unite: string; readonly source: string }[];
+  /** BANQUE-MOTEUR-1 : indicateurs de trésorerie du scénario de base (compacts). */
+  readonly tresorerie?: TresorerieCompacte;
+  /** BANQUE-MOTEUR-1 : détail mensuel (réservé à l'affichage), seulement avec `{ tresorerieMensuelle: true }`. */
+  readonly tresorerie_mensuelle?: TresorerieMensuelle;
+  /** BANQUE-MOTEUR-1 : GFA, commission d'engagement, frais bancaires, frais de structure à 0 € sans saisie. */
+  readonly postes_a_chiffrer?: PosteAChiffrer[];
+  /** BANQUE-MOTEUR-1 : mode des appels de fonds VEFA et contrôle des plafonds de l'art. R261-14 du CCH. */
+  readonly appels_fonds_vefa?: AppelsFondsVefaSortie;
 }
+
+/** BANQUE-MOTEUR-1 : options de sortie (défaut : aucune, sortie sans détail mensuel). */
+export interface OptionsBilanProgramme { readonly tresorerieMensuelle?: boolean }
 
 export const LIBELLES_SCENARIOS = ['Base', 'Ventes −5 %', 'Travaux +10 % (honoraires, DO, aléas recalculés)', 'Ventes −5 % et travaux +10 %'] as const;
 const AJUSTEMENTS: readonly Ajustements[] = [{}, { prix: 0.95 }, { couts: 1.1 }, { prix: 0.95, couts: 1.1 }];
@@ -430,14 +477,15 @@ function prixLlsPourMarge(p: EntreesProgramme, margePct: number): number | null 
   return Math.ceil(hi - 1e-9);
 }
 
+const RESERVE_STRUCTURE = 'Résultat avant impôt sur les sociétés, frais de structure non comptés.';
 const RESERVES_FIXES = [
   'TVA : vente d’un immeuble neuf taxée sur le PRIX TOTAL (BOI-TVA-IMM-10-20-10) ; la TVA sur marge ne vise que les terrains à bâtir et les immeubles de plus de 5 ans. Le prix du terrain est compté sans TVA (vendeur non assujetti) : si le vendeur est assujetti (TVA sur le prix total ou sur la marge), saisir le prix HT ; la TVA éventuellement récupérable et son préfinancement ne sont pas modélisés.',
-  'Résultat avant impôt sur les sociétés, frais de structure non comptés.',
+  RESERVE_STRUCTURE,
   'Sensibilités : le moteur est rejoué pour chaque scénario ; commercialisation (% du CA), MOE, BET, DO, VRD et aléas (% des travaux) et intérêts sont recalculés.',
 ];
 
 /** Bilan promoteur complet d'un programme, par le moteur unique. Pure. */
-export function bilanProgramme(p: EntreesProgramme): ResultatProgramme {
+export function bilanProgramme(p: EntreesProgramme, options: OptionsBilanProgramme = {}): ResultatProgramme {
   const base = entreesDepuisProgramme(p);
   const reserves = [...base.avertissements];
   const marge = fini(p.margeCiblePct) ? p.margeCiblePct : 18;
@@ -469,7 +517,8 @@ export function bilanProgramme(p: EntreesProgramme): ResultatProgramme {
       reserves: [...reserves, ...RESERVES_FIXES], a_citer: {},
     };
   }
-  const resultats = AJUSTEMENTS.map((aj) => calculerBilanUnique(base.entrees, aj));
+  // BANQUE-MOTEUR-1 : le détail par nature (option du moteur) ne change aucun montant ; demandé pour la base seulement.
+  const resultats = AJUSTEMENTS.map((aj, i) => calculerBilanUnique(base.entrees, aj, i === 0 && options.tresorerieMensuelle ? { detailDecaissements: true } : {}));
   const r0 = resultats[0];
   const b0 = arrondirBilan(r0);
   const sec = (b: BilanArrondi, s: string) => b.totaux_sections_eur[s] ?? 0;
@@ -504,6 +553,8 @@ export function bilanProgramme(p: EntreesProgramme): ResultatProgramme {
   for (const [s, v] of Object.entries(b0.totaux_sections_eur)) a_citer[`total.${s}`] = enEuros(v);
   scenarios.forEach((s, i) => { a_citer[`scenario.${i}.resultat_eur`] = enEuros(s.resultat_eur); a_citer[`scenario.${i}.marge_sur_ca_pct`] = enPct(s.marge_sur_ca_pct); });
 
+  const structureSaisie = fini(p.postesBancaires?.fraisStructureEur) || fini(p.postesBancaires?.fraisStructurePctCaHt);
+  const reservesFixes = structureSaisie ? RESERVES_FIXES.map((x) => (x === RESERVE_STRUCTURE ? 'Résultat avant impôt sur les sociétés, frais de structure comptés (saisis).' : x)) : RESERVES_FIXES;
   const zeros = b0.postes_a_zero.length ? [`Postes à 0 € faute de donnée (à compléter si besoin) : ${b0.postes_a_zero.join(', ')}.`] : [];
   // Avertissements du moteur repris sans leurs montants à décimales (le complément de fonds propres est reformulé).
   const avertMoteur = r0.avertissements.filter((x) => !/TRI sur fonds propres|Complément de fonds propres/.test(x)).slice(0, 4);
@@ -514,6 +565,11 @@ export function bilanProgramme(p: EntreesProgramme): ResultatProgramme {
     statut: 'ok', manques: [], hypotheses: base.hypotheses, programme: prog, avertissements: base.avertissements,
     question_unique: base.baseConfirmee ? null
       : `Le prix de ${nombreFr(p.prixVenteEurM2 ?? 0)} €/m² est-il TTC (TVA ${nombreFr(tvaLibre)} %, retenu ici) ou HT ?`,
-    bilan: b0, seuil, scenarios, hypotheses_moteur_par_defaut: defautsMoteur, reserves: [...reserves, ...avertMoteur, ...zeros, ...RESERVES_FIXES], a_citer, moteur_statut: r0.statut,
+    bilan: b0, seuil, scenarios, hypotheses_moteur_par_defaut: defautsMoteur, reserves: [...reserves, ...avertMoteur, ...zeros, ...reservesFixes], a_citer, moteur_statut: r0.statut,
+    // BANQUE-MOTEUR-1 (champs ajoutés ; aucun montant existant ne change)
+    tresorerie: tresorerieCompacte(r0, b0.totaux_sections_eur.financier ?? 0, !!options.tresorerieMensuelle),
+    ...(options.tresorerieMensuelle ? { tresorerie_mensuelle: tresorerieMensuelle(r0) } : {}),
+    postes_a_chiffrer: postesAChiffrer(r0, p.postesBancaires),
+    appels_fonds_vefa: controleAppelsFondsVefa(r0, base.jalonsVefa),
   };
 }

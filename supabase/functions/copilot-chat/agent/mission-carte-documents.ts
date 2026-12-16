@@ -31,7 +31,7 @@ export const MODULES_DOCUMENTS: readonly CodeModule[] = ['M17', 'M18'];
  */
 export const PIECES_BANCAIRES_A_FOURNIR: readonly string[] = [
   'Maîtrise foncière (promesse ou compromis de vente, date, conditions suspensives) : non renseignée',
-  'Autorisation d’urbanisme (permis de construire : dépôt, obtention, affichage, purge des recours) : non renseignée',
+  'Autorisation d’urbanisme (permis de construire : dépôt, obtention, affichage, date indicative de fin des délais de recours et de retrait — attestation de non-recours à joindre) : non renseignée',
   'Taux de pré-commercialisation (réservations signées) : non renseigné',
   'Garantie financière d’achèvement (garant, conditions) : non renseignée',
   'Références et comptes de la société de promotion : non renseignés',

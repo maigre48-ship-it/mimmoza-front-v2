@@ -121,6 +121,7 @@ import type {
 } from "@/spaces/shared/risques";
 import { messageErreur } from "@/components/ui/messageErreur";
 import { entetesAppelFonction } from "@/lib/supabase/entetesFonction";
+import { corpsAppelBanqueRisques } from "@/services/banqueRisques.service";
 
 // ============================================
 // DEBUG
@@ -693,18 +694,10 @@ export function RisquesPage({ onStudyComplete: _onStudyComplete, theme: _theme }
       return;
     }
 
-    const payload: Record<string, unknown> = {};
-    if (params.dossierId) {
-      payload.dossierId = params.dossierId;
-    } else {
-      if (!Number.isNaN(params.lat) && !Number.isNaN(params.lon)) {
-        payload.lat = params.lat;
-        payload.lon = params.lon;
-      }
-      if (params.commune_insee) payload.commune_insee = params.commune_insee;
-    }
+    // BANQUE-RISQUES-1 : sans dossier, la fonction attend `lng` (et non `lon`) ; corps construit par le service.
+    const payload = corpsAppelBanqueRisques(params);
 
-    if (!payload.dossierId && !payload.lat && !payload.commune_insee) {
+    if (!payload) {
       log('⚠️', 'Banque scoring skipped: no identifier available');
       return;
     }
@@ -716,13 +709,10 @@ export function RisquesPage({ onStudyComplete: _onStudyComplete, theme: _theme }
     try {
       log('🏦', 'Calling banque-risques-v1', payload);
 
+      // BANQUE-RISQUES-1 : JWT de la session (la fonction refuse la clé anon seule).
       const response = await fetch(`${SUPABASE_URL}/functions/v1/banque-risques-v1`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-          apikey: SUPABASE_ANON_KEY,
-        },
+        headers: await entetesAppelFonction(SUPABASE_ANON_KEY),
         body: JSON.stringify(payload),
       });
 

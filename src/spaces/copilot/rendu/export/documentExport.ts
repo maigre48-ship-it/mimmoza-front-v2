@@ -63,6 +63,13 @@ export interface DocumentExport {
    * tête et du titre en pied (« Mimmoza · Fiche de relecture · À valider par un professionnel »). Absent = rendu inchangé.
    */
   readonly entetePied?: string;
+  /**
+   * BANQUE-REPRISE-1 : rendu « recette banque » (BANQUE-RECETTE-1) — pluriels « (s) » accordés, apostrophes
+   * typographiques, tableaux du PDF jamais coupés au milieu d'une ligne et petits tableaux gardés entiers, encadrés
+   * découpés à la taille de leur texte. Posé par le dossier banque SEULEMENT ; absent = rendu de main inchangé
+   * (brochure, dossier complet hors banque, fiche de relecture).
+   */
+  readonly typographieRecette?: boolean;
 }
 
 /** BANQUE-FORME-1 : légende de lecture (titre court + une ligne par marque ou source abrégée). */
@@ -240,15 +247,44 @@ const RE_URL = /\b(?:https?:\/\/|www\.)\S+/g;
  *   · l'espace entre un nombre et son unité devient insécable : « 1 020 m² », « 4,8 % », « 12 m » ;
  *   · l'espace des milliers devient insécable : « 1 020 », « 4 208 204 » (jamais de coupure dans un nombre).
  */
-export function typoRendu(t: string): string {
+export function typoRendu(t: string, recette = false): string {
   if (!t) return t;
   const morceaux: string[] = [];
   let dernier = 0;
-  for (const m of t.matchAll(RE_URL)) { morceaux.push(typoMorceau(t.slice(dernier, m.index)), m[0]); dernier = m.index! + m[0].length; }
-  morceaux.push(typoMorceau(t.slice(dernier)));
+  for (const m of t.matchAll(RE_URL)) { morceaux.push(typoMorceau(t.slice(dernier, m.index), recette), m[0]); dernier = m.index! + m[0].length; }
+  morceaux.push(typoMorceau(t.slice(dernier), recette));
   return morceaux.join('');
 }
-function typoMorceau(t: string): string {
+
+/**
+ * BANQUE-RECETTE-1 — accord au RENDU des pluriels abrégés « (s) » / « (aux) » derrière un nombre, comme un relecteur
+ * l'écrirait : « 1 point(s) non résolu(s) » → « 1 point non résolu » ; « 4 vente(s) » → « 4 ventes » ; « 3 réservé(s)
+ * ou acté(s) » → « 3 réservés ou actés » ; « 0 logement(s) social(aux) » → « 0 logement social » (français : pluriel
+ * à partir de 2). Le nombre qui commande l'accord est le DERNIER nombre lu dans la même proposition (une ponctuation
+ * forte, une parenthèse ou un tiret la ferme). Sans nombre dans la proposition, ou pour une forme « (e) » (genre
+ * inconnu), le texte est laissé tel quel. Ne touche ni aux chiffres ni aux mots sans marque. Pure, idempotente.
+ */
+const RE_JETON_ACCORD = /(?<![\p{L}\d,.])\d{1,3}(?:[   ]\d{3})+(?![\d,])|(?<![\p{L}\d,.])\d+(?:,\d+)?(?![\p{L}\d])|[\p{L}’'-]+(?:\((?:e|s|aux)\))+|[;:()[\]—–.!?]/gu;
+export function accordsPluriels(t: string): string {
+  if (!t || !/\((?:s|aux)\)/.test(t)) return t;
+  let pluriel: boolean | null = null;
+  return t.replace(RE_JETON_ACCORD, (j) => {
+    if (/^\d/.test(j)) { pluriel = Math.abs(Number(j.replace(/[   ]/g, '').replace(',', '.'))) >= 2; return j; }
+    if (j.length === 1 && !/\p{L}/u.test(j)) { pluriel = null; return j; }
+    if (pluriel === null || j.includes('(e)')) return j;
+    const base = j.replace(/(?:\((?:s|aux)\))+$/, '');
+    if (j.endsWith('(aux)')) return pluriel ? base.replace(/al$/, 'aux') : base;
+    return pluriel ? `${base}s` : base;
+  });
+}
+
+/** BANQUE-RECETTE-1 — apostrophe droite entre deux lettres (« Prix d'acquisition ») → apostrophe typographique. Pure. */
+export const apostrophes = (t: string): string => t.replace(/(?<=\p{L})'(?=\p{L})/gu, '’');
+
+function typoMorceau(t: string, recette = false): string {
+  // BANQUE-RECETTE-1 : apostrophes typographiques et pluriels accordés avant les espaces insécables.
+  // BANQUE-REPRISE-1 : seulement pour un document « recette » (dossier banque) ; sinon rendu de main inchangé.
+  if (recette) t = accordsPluriels(apostrophes(t));
   // Milliers : groupe de 1 à 3 chiffres (début de nombre) suivi de groupes de 3 séparés par une espace.
   let r = t.replace(/(?<![\d,.])\d{1,3}(?:[ \u202f\u00a0]\d{3})+(?![\d])/g, (n) => n.replace(/[ \u202f]/g, INSECABLE));
   // Nombre + unité : espace (ou aucune, pour % et €) → insécable.
@@ -257,4 +293,4 @@ function typoMorceau(t: string): string {
 }
 
 /** Texte d'une cellule ou d'un paragraphe prêt pour le Word : Σ en toutes lettres, puis typographie. Pure. */
-export const texteRendu = (t: string): string => typoRendu(sansSigma(t));
+export const texteRendu = (t: string, recette = false): string => typoRendu(sansSigma(t), recette);

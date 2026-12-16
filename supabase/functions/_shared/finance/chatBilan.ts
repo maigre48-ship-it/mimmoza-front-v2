@@ -1,12 +1,26 @@
 import { computeFinancialBalance } from './proForma.ts';
 import { empreinte, executerOmbre, ombreTchat, type MontantsTchat } from './bilan/ombre.ts';
 import { bilanProgramme, enEuros as enEurosChat, estIleDeFrance, type EntreesProgramme, type ProvenanceProgramme } from './bilan/programme.ts';
+import { lireEntreesBanque } from './bilan/tresorerieProgramme.ts';
 import type { LotTravaux } from './bilan/types.ts';
 import { calendrierEtFraisFinanciers } from './bilan/calendrier.ts';
 import { bilanHypothesesCoutActif, hypothesesCout, type ContexteDpgf } from './hypothesesCout.ts';
 import { chiffrageControleActif, controlerCoutTravaux, type GammeControle, type TypologieControle } from './controleCoutTravaux.ts';
 import { chiffrageSousSolActif, sousSolACompter } from './sousSolBilan.ts';
 import { MARQUE_H } from '../texte/client.ts';
+import { valeurInterrupteur } from '../config/interrupteurs.ts';
+
+/**
+ * BANQUE-REPRISE-1 — interrupteur COPILOT_BILAN_TRESORERIE (ÉTEINT par défaut ; seule la valeur exacte « actif »
+ * allume). BANQUE-MOTEUR-1 joignait À TOUT bilan programme trois champs nouveaux (`tresorerie`, `postes_a_chiffrer`,
+ * `appels_fonds_vefa`), y compris sans aucune donnée banque : la sortie lue par le modèle changeait pour tous les
+ * utilisateurs. Éteint : ces champs ne sortent QUE si l'utilisateur a donné une entrée banque (postes bancaires, frais
+ * de structure, appels de fonds VEFA) ou si l'écran demande le détail mensuel ; sinon, sortie de main à l'octet près.
+ * Le dossier banque du site sait lire les deux formes (sans trésorerie transmise : il rejoue le moteur).
+ */
+export const INTERRUPTEUR_BILAN_TRESORERIE = 'COPILOT_BILAN_TRESORERIE';
+export const bilanTresorerieActif = (lire: (k: string) => string | undefined): boolean =>
+  valeurInterrupteur(lire, INTERRUPTEUR_BILAN_TRESORERIE) === 'actif';
 
 export const COST_FIELDS = {
   foncier_eur: 'Foncier / acquisition',
@@ -47,6 +61,17 @@ export const CHAT_BILAN_SCHEMA = {
     assurance_do_pct: pctField('Assurance dommages-ouvrage en % des travaux, si l’utilisateur le donne.'),
     aleas_pct: pctField('Aléas en % des travaux, si l’utilisateur le donne.'),
     commercialisation_pct: pctField('Commercialisation en % du CA HT, si l’utilisateur le donne.'),
+    // ── BANQUE-MOTEUR-1 / BANQUE-FUSION-5 : postes bancaires, frais de structure, appels de fonds VEFA (mode programme) ──
+    // Absents : 0 € comme avant, signalés « à chiffrer » dans data.postes_a_chiffrer ; jamais de valeur par défaut.
+    garantie_financiere_achevement_pct_ca_ht: pctField('Mode programme : garantie financière d’achèvement en % du CA HT, SEULEMENT si l’utilisateur la donne.'),
+    commission_engagement_pct: pctField('Mode programme : commission d’engagement du crédit en % du plafond du crédit, SEULEMENT si l’utilisateur la donne (avec plafond_credit_eur).'),
+    plafond_credit_eur: { ...money, description: 'Mode programme : plafond du crédit d’accompagnement accordé ou demandé, SEULEMENT si l’utilisateur le donne.' },
+    frais_bancaires_eur: { ...money, description: 'Mode programme : frais bancaires (dossier, garanties) en total HT, SEULEMENT si l’utilisateur les donne ; 0 seulement s’il le confirme.' },
+    frais_structure_eur: { ...money, description: 'Mode programme : frais de structure du promoteur en forfait HT, SEULEMENT si l’utilisateur les donne.' },
+    frais_structure_pct_ca_ht: pctField('Mode programme : frais de structure en % du CA HT, SEULEMENT si l’utilisateur les donne.'),
+    appels_fonds_vefa: { type: 'string', enum: ['avancement', 'jalons'], description: 'Mode programme : appels de fonds VEFA. avancement (défaut) = au prorata des travaux ; jalons = paliers de l’art. R261-14 du CCH, seulement avec les deux avancements ci-dessous donnés par l’utilisateur.' },
+    avancement_fondations_pct_duree_travaux: pctField('Mode programme : avancement (en % de la durée des travaux) à l’achèvement des fondations, selon le planning donné par l’utilisateur.'),
+    avancement_hors_eau_pct_duree_travaux: pctField('Mode programme : avancement (en % de la durée des travaux) à la mise hors d’eau, selon le planning donné par l’utilisateur.'),
     // ── Mode déclaré (sans sdp_m2) : montants totaux fournis par l’utilisateur ──
     base_montants: { type: 'string', enum: ['HT', 'TTC'], description: 'Mode déclaré : base commune confirmée par l’utilisateur. Aucune conversion de TVA implicite des coûts.' },
     recettes_eur: { ...money, description: 'Mode déclaré : recettes totales de vente du programme, pas un revenu annuel d’exploitation.' },
@@ -97,7 +122,7 @@ export const CHAMPS_CONTROLE_COUT = {
  * `durees` (BILAN-DUREES-1) ; `hypothesesCout` (CHIFFRAGE-1, voir plus bas). Fusion BILAN-COUT-UI-1 : un seul type
  * pour les deux, sinon l'appel `{ durees: true }` de copilot-chat/index.ts aurait éteint les hypothèses de coût.
  */
-export interface OptionsBilan { readonly durees?: boolean; readonly hypothesesCout?: boolean; readonly controleCout?: boolean; readonly sousSol?: boolean }
+export interface OptionsBilan { readonly durees?: boolean; readonly hypothesesCout?: boolean; readonly controleCout?: boolean; readonly sousSol?: boolean; readonly tresorerie?: boolean }
 const CLES_DUREES = [
   ['duree_acquisition_mois', 'dureeAcquisitionMois'], ['duree_permis_mois', 'dureePermisMois'], ['duree_purge_recours_mois', 'dureePurgeMois'],
   ['duree_travaux_mois', 'dureeTravauxMois'], ['duree_commercialisation_mois', 'dureeCommercialisationMois'],
@@ -137,6 +162,8 @@ export const optionsBilanChat = (lire: (k: string) => string | undefined): Optio
   ...(chiffrageControleActif(lire) ? { controleCout: true } : {}),
   // CHIFFRAGE-2 (COPILOT_CHIFFRAGE_SOUS_SOL, éteint par défaut : clé absente, sortie d'avant).
   ...(chiffrageSousSolActif(lire) ? { sousSol: true } : {}),
+  // BANQUE-REPRISE-1 (COPILOT_BILAN_TRESORERIE, éteint par défaut : clé absente, sortie d'avant).
+  ...(bilanTresorerieActif(lire) ? { tresorerie: true } : {}),
 });
 /**
  * Options lues dans l'environnement de la fonction Edge quand l'appelant n'en passe pas : `copilot-chat/index.ts` n'est
@@ -162,8 +189,19 @@ function avecComplementProgramme(p: EntreesProgramme, c: ComplementProgramme | n
   };
 }
 
+/**
+ * BANQUE-MOTEUR-1 — entrées ADDITIVES du mode programme (6 postes bancaires / structure, 3 appels de fonds VEFA).
+ * BANQUE-FUSION-5 : définies et lues dans bilan/tresorerieProgramme.ts (même lecture pour l'outil et pour le rejeu du
+ * dossier de financement côté navigateur) ; réexportées ici sous le même nom. Déclarées dans CHAT_BILAN_SCHEMA.
+ */
+export { ENTREES_APPELS_FONDS, ENTREES_POSTES_BANCAIRES } from './bilan/tresorerieProgramme.ts';
+
+/** BANQUE-MOTEUR-1 — options de sortie. `tresorerieMensuelle` : joint `affichage.tresorerie_mensuelle` (réservé à l'écran). */
+export interface OptionsSortieBilan { readonly tresorerieMensuelle?: boolean }
+
 /** BILAN-2 — mode programme : tous les montants sortent du moteur unique (bilan/programme.ts). */
-export function calculerBilanProgramme(input: Record<string, unknown>, complement: ComplementProgramme | null = null, options: OptionsBilan = optionsDeLEnvironnement()) {
+// BANQUE-REPRISE-1 : les options de main (interrupteurs) et l'option de sortie de BANQUE-MOTEUR-1 se cumulent.
+export function calculerBilanProgramme(input: Record<string, unknown>, complement: ComplementProgramme | null = null, options: OptionsBilan & OptionsSortieBilan = optionsDeLEnvironnement()) {
   const invalid: string[] = [];
   const num = (k: string, max = 1e12): number | undefined => {
     const v = input[k];
@@ -198,6 +236,11 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
     const d = input.date_debut_operation;
     if (d !== undefined && d !== null) { if (typeof d === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(d)) debutOperation = d; else invalid.push('date_debut_operation (AAAA-MM)'); }
   }
+  // BANQUE-MOTEUR-1 : postes bancaires / structure et appels de fonds VEFA (absents : rien ne change).
+  // BANQUE-FUSION-5 : lecture partagée avec le rejeu du dossier de financement (même ordre, mêmes bornes, mêmes refus).
+  const { postesBancaires, appelsFondsVefa } = lireEntreesBanque(input, num, () => invalid.push('appels_fonds_vefa (avancement ou jalons)'));
+  // BANQUE-REPRISE-1 : champs banque de la sortie (voir INTERRUPTEUR_BILAN_TRESORERIE).
+  const sortieBanque = !!(options.tresorerie ?? optionsDeLEnvironnement().tresorerie) || !!options.tresorerieMensuelle || !!postesBancaires || !!appelsFondsVefa;
   if (!sdp || sdp <= 0) invalid.push('sdp_m2 strictement positive');
   if (e.autres !== undefined && e.autres > 0) invalid.push('autres_couts_eur (non pris en compte en mode programme : à signaler à l’utilisateur)');
   if (invalid.length) return { status: 'error' as const, source: SOURCE_PROGRAMME, message: 'Corriger les données avant de calculer.', data: { invalid, missing: [] } };
@@ -226,6 +269,8 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
     // les fait partir du mois 0, dès la promesse). Seulement interrupteur allumé.
     ...(options.durees ? { debutCommercialisation: 'permis' as const } : {}),
     ...(debutOperation ? { debut: debutOperation } : {}),
+    ...(postesBancaires ? { postesBancaires } : {}),
+    ...(appelsFondsVefa ? { appelsFondsVefa } : {}),
   };
   // CHIFFRAGE-2 (COPILOT_CHIFFRAGE_SOUS_SOL, éteint : `sousSol` est null et `p0` EST `pSaisi`, même objet) : places en
   // sous-sol déclarées et aucun poste de stationnement → poste « Stationnements » = places × coût par place [H].
@@ -242,7 +287,7 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
   if (p.foncierEur === null) {
     return { status: 'partial' as const, source: SOURCE_PROGRAMME, message: 'Demander uniquement le prix d’acquisition du terrain (ou proposer le bilan à rebours de projet_bilan). Aucun montant.', data: { missing: ['Prix d’acquisition du terrain'], question_unique: 'Quel prix d’acquisition du terrain retenez-vous ?', chiffres_recus: input } };
   }
-  const r = bilanProgramme(p);
+  const r = bilanProgramme(p, options.tresorerieMensuelle ? { tresorerieMensuelle: true } : {});
   const hypothesesTexte = [
     ...r.hypotheses.map((h) => `${h.libelle} : ${typeof h.valeur === 'number' ? String(h.valeur).replace('.', ',') : h.valeur}${h.unite ? ` ${h.unite}` : ''} — ${h.provenance === 'utilisateur' ? 'donnée utilisateur' : h.source}`),
     ...(Array.isArray(input.hypotheses) ? input.hypotheses.filter((x): x is string => typeof x === 'string') : []),
@@ -319,7 +364,31 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
       ...(cout ? { cout_travaux: cout } : {}),
       ...(controle ? { controle_cout: controle } : {}),
       ...(sousSol ? { sous_sol_compte: sousSol } : {}),
+      // BANQUE-MOTEUR-1 (champs ajoutés, compacts ; aucun montant existant ne change)
+      // BANQUE-REPRISE-1 : seulement interrupteur allumé, entrée banque saisie ou détail mensuel demandé (sortieBanque).
+      ...(sortieBanque && r.tresorerie ? { tresorerie: r.tresorerie } : {}),
+      ...(sortieBanque ? { postes_a_chiffrer: r.postes_a_chiffrer ?? [] } : {}),
+      ...(sortieBanque && r.appels_fonds_vefa ? { appels_fonds_vefa: r.appels_fonds_vefa } : {}),
     },
+    // BANQUE-MOTEUR-1 : réservé à l'écran, seulement sur demande (copilot-chat devra le retirer avant le modèle).
+    ...(r.tresorerie_mensuelle ? { affichage: { tresorerie_mensuelle: r.tresorerie_mensuelle } } : {}),
+  };
+}
+
+/**
+ * BANQUE-MOTEUR-1 — pour l'écran (dossier de financement, tableur) : rejoue l'outil sur ses données d'entrée
+ * (`data.chiffres_entree`) avec le détail mensuel. MÊME code et même lecture des champs que l'outil : pas de
+ * duplication côté front. null si le bilan n'est pas complet. `complement` : DPGF du contexte, si l'outil l'a reçue.
+ */
+export function tresorerieDepuisChiffresEntree(chiffres: Record<string, unknown>, complement: ComplementProgramme | null = null) {
+  if (chiffres.sdp_m2 === undefined || chiffres.sdp_m2 === null) return null;
+  // BANQUE-REPRISE-1 : mêmes interrupteurs que l'outil (environnement), plus le détail mensuel.
+  const s = calculerBilanProgramme(chiffres, complement, { ...optionsDeLEnvironnement(), tresorerieMensuelle: true });
+  if (s.status !== 'ok' || !('affichage' in s) || !s.affichage) return null;
+  const d = s.data as { tresorerie?: unknown; postes_a_chiffrer?: unknown; appels_fonds_vefa?: unknown; cout_total_eur: number; recettes_eur: number; resultat_eur: number };
+  return {
+    tresorerie: d.tresorerie, tresorerie_mensuelle: s.affichage.tresorerie_mensuelle, postes_a_chiffrer: d.postes_a_chiffrer, appels_fonds_vefa: d.appels_fonds_vefa,
+    controle: { recettes_eur: d.recettes_eur, cout_total_eur: d.cout_total_eur, resultat_eur: d.resultat_eur },
   };
 }
 

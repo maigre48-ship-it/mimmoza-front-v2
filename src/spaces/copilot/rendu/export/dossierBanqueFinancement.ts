@@ -30,6 +30,7 @@
 // =============================================================================
 import { entreesDepuisProgramme, arrondirBilan, estIleDeFrance, euro, type EntreesProgramme, type ProvenanceProgramme } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
 import { calculerBilanUnique, dateDuMois } from '../../../../../supabase/functions/_shared/finance/bilan/moteur.ts';
+import { lireEntreesBanque } from '../../../../../supabase/functions/_shared/finance/bilan/tresorerieProgramme.ts';
 import type { HypotheseResolue, MoisTresorerie, ResultatBilanUnique } from '../../../../../supabase/functions/_shared/finance/bilan/types.ts';
 import type { AppelsFondsVefaOutil, BilanProjet, PosteAChiffrerOutil, TresorerieOutil } from './donneesProjet.ts';
 import { estNonRenseigne, eur, grouper, NON_RENSEIGNE, nonRenseignePour, pct, sourceLisible, type ElementDocument } from './documentExport.ts';
@@ -176,6 +177,8 @@ export function periodeCourte(de: number, a: number, debut: string | null): stri
 /**
  * Données d'entrée de l'outil (`chiffres_entree`) → entrées du bilan programme, avec la MÊME lecture que
  * chatBilan.ts calculerBilanProgramme (l. 67-126 à a61e9c5b). L'égalité des montants est ensuite vérifiée.
+ * BANQUE-FUSION-5 : les 9 entrées BANQUE-MOTEUR-1 (postes bancaires, frais de structure, appels de fonds VEFA) sont lues
+ * par la fonction PARTAGÉE avec l'outil (lireEntreesBanque) : le rejeu reproduit aussi les bilans qui les portent.
  */
 export function entreesProgrammeDepuisChiffres(input: Readonly<Record<string, unknown>>): EntreesProgramme | null {
   const num = (k: string, max = 1e12): number | undefined => { const v = input[k]; return fini(v) && v >= 0 && v <= max ? v : undefined; };
@@ -187,6 +190,10 @@ export function entreesProgrammeDepuisChiffres(input: Readonly<Record<string, un
   const coutSource = typeof input.cout_travaux_source === 'string' && input.cout_travaux_source.trim() ? input.cout_travaux_source.trim().slice(0, 160) : null;
   const idf = estIleDeFrance(typeof input.commune_insee === 'string' ? input.commune_insee : null);
   const provenances: Partial<Record<string, ProvenanceProgramme>> = coutSource ? { coutTravauxEurM2Sdp: 'outil' } : {};
+  // Mode VEFA illisible : l'outil aurait refusé le calcul → pas de rejeu (jamais une valeur devinée).
+  let modeVefaIllisible = false;
+  const { postesBancaires, appelsFondsVefa } = lireEntreesBanque(input, num, () => { modeVefaIllisible = true; });
+  if (modeVefaIllisible) return null;
   return {
     titre: typeof input.titre === 'string' ? input.titre : 'Bilan promoteur',
     sdpM2: sdp, prixVenteEurM2: num('prix_vente_m2_eur') ?? null, basePrixVente: base, tvaVentePct: num('tva_vente_pct', 20),
@@ -198,6 +205,8 @@ export function entreesProgrammeDepuisChiffres(input: Readonly<Record<string, un
     taux: { moePct: num('moe_pct', 100), assuranceDoPct: num('assurance_do_pct', 100), aleasPct: num('aleas_pct', 100), commercialisationPctCa: num('commercialisation_pct', 100) },
     fondsPropresEur: num('fonds_propres_eur'), margeCiblePct: num('marge_cible_pct', 99.99),
     provenances, sources: coutSource ? { coutTravauxEurM2Sdp: coutSource } : {},
+    ...(postesBancaires ? { postesBancaires } : {}),
+    ...(appelsFondsVefa ? { appelsFondsVefa } : {}),
   };
 }
 
@@ -210,8 +219,6 @@ export function tresorerieDuBilan(b: BilanProjet): TresorerieMoteur {
   if (b.etat !== 'complet' || b.coutTotal === null || b.caHt === null || b.resultat === null) return { etat: 'indisponible', motif: 'bilan non calculé' };
   const ch = b.chiffresEntree;
   if (!estObj(ch)) return { etat: 'indisponible', motif: 'données d’entrée du bilan non transmises' };
-  // BANQUE-MOTEUR-FRONT-1 : entrées BANQUE-MOTEUR-1 inconnues du moteur importé ici → pas de rejeu (jamais un faux contrôle).
-  if (ENTREES_NON_REJOUEES.some((k) => ch[k] !== undefined && ch[k] !== null)) return { etat: 'indisponible', motif: MOTIF_ENTREES_NON_REJOUEES };
   const p = entreesProgrammeDepuisChiffres(ch);
   if (!p) return { etat: 'indisponible', motif: 'données d’entrée du bilan illisibles' };
   const res = entreesDepuisProgramme(p);
@@ -228,16 +235,11 @@ export function tresorerieDuBilan(b: BilanProjet): TresorerieMoteur {
 
 /* ───────────────────────── BANQUE-MOTEUR-FRONT-1 : trésorerie transmise par l'outil ───────────────────────── */
 
-/**
- * Entrées ajoutées par BANQUE-MOTEUR-1 (chatBilan.ts : ENTREES_POSTES_BANCAIRES, ENTREES_APPELS_FONDS). Le moteur partagé
- * importé par ce module est celui de la branche courante : il ne les connaît pas. Présentes dans `chiffres_entree`, le
- * rejeu ne reproduirait pas le calcul de l'outil → rejeu refusé (« non renseigné », jamais une valeur fausse).
+/*
+ * BANQUE-FUSION-5 : ENTREES_NON_REJOUEES / MOTIF_ENTREES_NON_REJOUEES (BANQUE-MOTEUR-FRONT-1) retirés. Le moteur partagé
+ * importé ici est désormais celui de BANQUE-MOTEUR-1 et `entreesProgrammeDepuisChiffres` lit ces 9 entrées avec le code
+ * de l'outil (lireEntreesBanque) : le rejeu n'est plus refusé, il CONTRÔLE à l'euro la trésorerie transmise.
  */
-export const ENTREES_NON_REJOUEES: readonly string[] = Object.freeze([
-  'garantie_financiere_achevement_pct_ca_ht', 'commission_engagement_pct', 'plafond_credit_eur', 'frais_bancaires_eur', 'frais_structure_eur',
-  'frais_structure_pct_ca_ht', 'appels_fonds_vefa', 'avancement_fondations_pct_duree_travaux', 'avancement_hors_eau_pct_duree_travaux',
-]);
-export const MOTIF_ENTREES_NON_REJOUEES = 'données d’entrée du bilan non relues par ce calcul (postes bancaires, frais de structure ou appels de fonds VEFA saisis)';
 
 /** Indicateurs de trésorerie retenus pour le dossier et le classeur : transmis par l'outil, sinon rejoués. */
 export interface IndicateursTresorerie {

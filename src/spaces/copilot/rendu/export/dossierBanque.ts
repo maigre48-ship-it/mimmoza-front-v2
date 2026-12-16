@@ -6,6 +6,9 @@
 // Règles : chaque chiffre porte sa source ; une donnée absente s'écrit « non renseignée », jamais estimée ; les règles
 // d'urbanisme sont citées avec article et page et restent « à vérifier par un professionnel » (jamais « conforme ») ;
 // les montants du bilan sont ceux du moteur de bilan unique (aucun recalcul : seules des SOMMES de contrôle).
+// BANQUE-GARANTIES-1 : annexe C « Garanties » (après A et B) ; ligne d'information « indicatif, hors bilan calculé » en
+// section 7 quand un coût de GFA est déclaré ; point de vigilance « prix de revient sous-estimé » quand des postes
+// attendus par la banque sont à 0 € (repris des points « poste à 0 € » du plan de financement, sans nouveau calcul).
 // =============================================================================
 import type { LigneContrainte, StatutContrainte } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { DEFAUTS_PROGRAMME } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
@@ -15,8 +18,11 @@ import type { EcartPrixSortie, ReferenceEcln } from '../../../../../supabase/fun
 import { referenceEcln } from '../../../../../supabase/functions/_shared/marche/ecln.ts';
 import { couvertureDossierBanque } from './couverture.ts';
 import { ficheComite, TITRE_FICHE_COMITE } from './ficheComite.ts';
-import { datesDeclareesPermisOuFoncier, LIB_SEUIL_MIMMOZA, planFinancement, SEUILS_ECART_PRIX_SORTIE, type OptionsFinancement } from './dossierBanqueFinancement.ts';
-import { justificatifsAJoindre, manquesAvecPieces, piecesEffectives, sectionPiecesDeclarees, sectionPorteur } from './dossierBanquePieces.ts';
+import { datesDeclareesPermisOuFoncier, LIB_SEUIL_MIMMOZA, planFinancement, POSTES_ATTENDUS_PAR_LA_BANQUE, SEUILS_ECART_PRIX_SORTIE, type OptionsFinancement } from './dossierBanqueFinancement.ts';
+import {
+  etatAttestationGfa, impactIndicatifGfa, justificatifsAJoindre, ligneInformationGfa, manquesAvecPieces, piecesEffectives, sectionGaranties, sectionPiecesDeclarees, sectionPorteur,
+  type ImpactGfa,
+} from './dossierBanquePieces.ts';
 import { aucunePiece } from './piecesDeclarees.ts';
 import { sectionTableDesAnnexes } from './piecesJointes.ts';
 import type { BilanProjet, DonneesProjet, HypotheseBilan } from './donneesProjet.ts';
@@ -45,7 +51,7 @@ export const LIB_PROVENANCE: Readonly<Record<string, string>> = {
 /** Pièces attendues par un comité de crédit que Mimmoza ne produit pas encore : toujours listées « non renseignées ». */
 export const PIECES_BANCAIRES_NON_PRODUITES: readonly string[] = [
   'Maîtrise foncière (promesse ou compromis de vente, date, conditions suspensives) : non renseignée',
-  'Autorisation d’urbanisme (permis de construire : dépôt, obtention, affichage, purge des recours) : non renseignée',
+  'Autorisation d’urbanisme (permis de construire : dépôt, obtention, affichage, date indicative de fin des délais de recours et de retrait — attestation de non-recours à joindre) : non renseignée',
   'Taux de pré-commercialisation (réservations signées) : non renseigné',
   'Garantie financière d’achèvement (garant, conditions) : non renseignée',
   'Références et comptes de la société de promotion : non renseignés',
@@ -141,6 +147,24 @@ export type OptionsDossierBanque = OptionsFinancement & {
    */
   readonly repereEcln?: boolean;
 };
+
+/** Préfixe du point de vigilance consolidé des postes non chiffrés (repris par la fiche, priorité haute). */
+export const PREFIXE_PRIX_REVIENT_SOUS_ESTIME = 'Prix de revient sous-estimé';
+/**
+ * BANQUE-GARANTIES-1 (bloc C) — point de vigilance consolidé : les postes attendus par la banque (GFA, commission
+ * d'engagement, frais bancaires, frais de structure) signalés « poste à 0 € » par le plan de financement (à 0 € ou
+ * absents du bilan) sont nommés ensemble avec la conséquence sur le prix de revient. Aucun montant n'est estimé. Avec un
+ * coût de GFA déclaré et un impact calculé, la ligne le rappelle (« indicatif, hors bilan calculé »). null : aucun poste. Pure.
+ */
+export function vigilancePostesNonChiffres(vigilanceFinancement: readonly string[], impact: ImpactGfa | null = null): string | null {
+  const postes = vigilanceFinancement.map((v) => /^Bilan : (.+?) — poste à 0 € dans le bilan/.exec(v)?.[1]).filter((x): x is string => !!x);
+  if (!postes.length) return null;
+  const n = postes.length, s = n > 1 ? 's' : '';
+  const liste = postes.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join(', ');
+  const gfa = impact?.etat === 'calcule' && postes.some((x) => POSTES_ATTENDUS_PAR_LA_BANQUE[0].motif.test(x))
+    ? ` Coût de garantie financière d’achèvement déclaré par l’utilisateur : ${eur(impact.coutEur)}, marge indicative de ${pct(impact.margeIndicativePct)} du CA HT (indicatif, hors bilan calculé).` : '';
+  return `${PREFIXE_PRIX_REVIENT_SOUS_ESTIME} : ${n} poste${s} attendu${s} par la banque non chiffré${s} dans le bilan (${liste}) — poste non chiffré : le prix de revient est sous-estimé et la marge surestimée d’autant.${gfa}`;
+}
 
 export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, options: OptionsDossierBanque = {}): DocumentExport {
   const sections: SectionDocument[] = [];
@@ -378,6 +402,13 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     manques.push('Bilan promoteur (CA, coûts, marge) : non renseigné');
   }
   bil.push(...fin.elementsBilan);
+  // BANQUE-GARANTIES-1 (bloc C) : coût de GFA DÉCLARÉ → ligne d'information séparée, « indicatif, hors bilan calculé » ;
+  // aucun montant du bilan n'est modifié (impact non calculé si le bilan porte déjà un poste de GFA chiffré).
+  const posteGfa = complet?.postes.find((x) => POSTES_ATTENDUS_PAR_LA_BANQUE[0].motif.test(x.label));
+  const piecesG = aucunePiece(options.pieces) ? null : options.pieces!;
+  const impactGfa = piecesG ? impactIndicatifGfa(piecesG, { caTtc: complet?.caTtc ?? null, caHt: complet?.caHt ?? null, resultat: complet?.resultat ?? null, margePct: complet?.margePct ?? null, posteGfaEur: posteGfa?.montant_eur ?? null }) : null;
+  const infoGfa = impactGfa ? ligneInformationGfa(impactGfa) : null;
+  if (infoGfa) bil.push({ type: 'encadre', ton: 'info', lignes: [infoGfa] });
   sections.push({ titre: '7. Bilan promoteur et plan de financement', elements: bil });
 
   // ── 8. Sensibilités ──
@@ -423,6 +454,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   if (nbH) vigilance.push(`Hypothèses : ${nbH} valeur(s) par défaut [H] dans le bilan (section 10), à remplacer par les données de l’opération.`);
 
   vigilance.push(...fin.vigilance);
+  const postesNonChiffres = vigilancePostesNonChiffres(fin.vigilance, impactGfa);
+  if (postesNonChiffres) vigilance.push(postesNonChiffres);
   if (constat) vigilance.unshift(constat);
 
   // ── 11. Points de vigilance ──
@@ -440,10 +473,18 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   const manquesFinancement = fin.manques.filter((m) => !/^Apport en fonds propres et plafond du crédit/.test(m) && !manques.includes(m));
   const tousManques = sansPieces ? [...manques, ...PIECES_BANCAIRES_NON_PRODUITES] : manquesAvecPieces([...manques, ...manquesFinancement], PIECES_BANCAIRES_NON_PRODUITES, pieces);
   const justificatifs = sansPieces ? [] : justificatifsAJoindre(pieces);
-  sections.push({ titre: '12. Données manquantes', elements: [{ type: 'puces', items: tousManques },
-    ...(justificatifs.length ? [{ type: 'paragraphe', ton: 'fort', texte: 'Justificatifs à joindre pour les pièces déclarées par l’utilisateur (annexes A et B) :' } as const, { type: 'puces', items: justificatifs } as const] : [])] });
   // BANQUE-INTEGRATION-3 (raccord BANQUE-LOTS-1 § 6.1) : SHAB du bilan transmise pour comparer la grille de prix au bilan.
-  if (!sansPieces) for (const annexe of [sectionPiecesDeclarees(pieces, { caTtc: complet?.caTtc ?? null, shabM2: complet?.programme?.shab_m2 ?? null, apportDeclareUtilise: fin.apportDeclareUtilise }), sectionPorteur(pieces)]) if (annexe) sections.push(annexe);
+  // BANQUE-GARANTIES-1 : annexe C « Garanties » ; pièces jointes (table des annexes) transmises aux annexes B et C.
+  const jointes = options.annexesJointes?.table ?? null;
+  const annexes = sansPieces ? [] : [sectionPiecesDeclarees(pieces, { caTtc: complet?.caTtc ?? null, shabM2: complet?.programme?.shab_m2 ?? null, apportDeclareUtilise: fin.apportDeclareUtilise }),
+    sectionPorteur(pieces, { piecesJointes: jointes }),
+    sectionGaranties(pieces, { caTtc: complet?.caTtc ?? null, caHt: complet?.caHt ?? null, resultat: complet?.resultat ?? null, margePct: complet?.margePct ?? null, posteGfaEur: posteGfa?.montant_eur ?? null, piecesJointes: jointes })]
+    .filter((x): x is SectionDocument => !!x);
+  const avecAnnexeC = annexes.some((x) => x.titre.startsWith('Annexe C'));
+  const renvoiAnnexes = avecAnnexeC ? 'annexes A à C' : 'annexes A et B';
+  sections.push({ titre: '12. Données manquantes', elements: [{ type: 'puces', items: tousManques },
+    ...(justificatifs.length ? [{ type: 'paragraphe', ton: 'fort', texte: `Justificatifs à joindre pour les pièces déclarées par l’utilisateur (${renvoiAnnexes}) :` } as const, { type: 'puces', items: justificatifs } as const] : [])] });
+  sections.push(...annexes);
   // BANQUE-INTEGRATION-3 (raccord BANQUE-PJ-1 § 6.2) : table des annexes (pièces jointes), en dernier, aussi dans le PDF
   // simple et le Word ; absente sans l'option (sortie inchangée).
   if (options.annexesJointes) sections.push(sectionTableDesAnnexes(options.annexesJointes.table, options.annexesJointes.nonJointes));
@@ -458,6 +499,9 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     ...(marche?.confrontation.ecln ? { ecln: marche.confrontation.ecln } : {}),
     prixRetenu: hPrixM ? `${valeurHyp(hPrixM)}${baseM ? ` ${baseM}` : ' (base non précisée)'}` : null,
     pieces, vigilance, dateCalcul: b?.calculeLe ? dateFr(b.calculeLe) : null, annexes: !sansPieces,
+    // BANQUE-GARANTIES-1 : renvoi aux annexes, état de l'attestation de GFA et impact indicatif (lignes porteur et GFA).
+    ...(avecAnnexeC ? { renvoiAnnexes } : {}),
+    garanties: { attestationGfaJointe: etatAttestationGfa(pieces, jointes).jointe, impactGfa },
   });
   const titreDoc = preDossier ? TITRE_PRE_DOSSIER : TITRE_DOSSIER;
   const couverture = couvertureDossierBanque(d, editeLe);
@@ -478,5 +522,7 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     couverture: preDossier ? { ...couverture, titre: TITRE_PRE_DOSSIER } : couverture,
     fiche,
     sommaire: [TITRE_FICHE_COMITE, ...sections.map((x) => x.titre)],
+    // BANQUE-REPRISE-1 : typographie et pagination BANQUE-RECETTE-1 réservées au dossier banque.
+    typographieRecette: true,
   };
 }

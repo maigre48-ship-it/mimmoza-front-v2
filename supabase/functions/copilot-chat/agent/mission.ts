@@ -66,6 +66,7 @@ import { garderRapportMission, hauteurLueDeSortie, prixNeufMission, type Hauteur
 // SUITE-1 : zonage PLU d'une assiette multi-parcelles (zone par parcelle, règle la plus contraignante).
 import { appliquerZonageAuxRegles, enregistrerLectureZone, lireZonageStocke, lireZonesAssiette, noterTentative, zoneALire, type ZonageAssiette } from './zonage-assiette.ts';
 import { normaliserCodeZone, plagesLisibles } from '../../_shared/documents/lectureCiblee.ts';
+import { sansAffichage } from './sortie-ecran.ts';
 import {
   ajouterZonages, alertesZonage, assemblerRapportV2, calculerChargeFonciere, chargerBrouillon, fusionnerHypotheses, lireHypothesesPartielles,
   normaliserContact, normaliserIdu, normaliserTerrainBrut, zonagesDepuisResultat,
@@ -1240,7 +1241,7 @@ async function executerOutilChat(c: CtxEtape, tu: { id: string; name: string; in
   await c.depot.journal(c.m.id, 'outil', tu.name, tu.input,
     `${tu.name} : ${resumeResultat(res)} (${Math.round((Date.now() - debut) / 100) / 10} s)`, 0);
   let s: string;
-  try { s = JSON.stringify(res); } catch { s = String(res?.message ?? res?.status); }
+  try { s = JSON.stringify(sansAffichage(res)); } catch { s = String(res?.message ?? res?.status); }   // BANQUE-CHAT-PREP-1 : `affichage` = écran seulement
   return s.length > RESULTAT_OUTIL_MAX_CARS
     ? `${s.slice(0, RESULTAT_OUTIL_MAX_CARS)}\n[…résultat tronqué : ne complète pas la suite de mémoire]`
     : s;

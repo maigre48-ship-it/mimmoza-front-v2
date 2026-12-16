@@ -8,11 +8,15 @@ import {
   AlignmentType, BorderStyle, Document, Footer, Header, HeadingLevel, ImageRun, PageNumber, Paragraph, ShadingType, Table, TableCell,
   TableLayoutType, TableRow, TextRun, WidthType,
 } from 'docx';
-import { texteRendu as R, type DocumentExport, type ElementDocument, type Feu, type ImageResolue } from './documentExport.ts';
+import { texteRendu, type DocumentExport, type ElementDocument, type Feu, type ImageResolue } from './documentExport.ts';
 import { ID_IMAGE_COUVERTURE } from './couverture.ts';
 import { sectionCouvertureWord } from './couvertureWord.ts';
 
 // BANQUE-FICHE-1 : couleurs des feux (favorable, vigilance, neutre).
+/** BANQUE-REPRISE-1 : typographie BANQUE-RECETTE-1 pendant la construction d'un document `typographieRecette` (dossier
+ *  banque) ; sinon rendu de main. construireWordDocument est synchrone : l'état est posé puis remis à faux. */
+let recetteEnCours = false;
+const R = (t: string): string => texteRendu(t, recetteEnCours);
 const COULEUR_FEU_WORD: Readonly<Record<Feu, string>> = { favorable: '15803D', vigilance: 'B45309', neutre: '5B5F78' };
 const LARGEUR = 9360, NUIT = '233451', GRIS = '5B5F78', ORANGE = 'B45309', ENCRE = '172238';
 const titre = (t: string) => new Paragraph({ text: R(t), heading: HeadingLevel.HEADING_2, keepNext: true, spacing: { before: 240, after: 120 } });
@@ -50,6 +54,12 @@ function table(teteBrute: readonly string[], lignesBrutes: readonly (readonly st
 }
 
 export function construireWordDocument(d: DocumentExport, images: ReadonlyMap<string, ImageResolue> = new Map()): Document {
+  const avant = recetteEnCours;
+  recetteEnCours = d.typographieRecette === true;
+  try { return construireWordDocumentInterne(d, images); } finally { recetteEnCours = avant; }
+}
+
+function construireWordDocumentInterne(d: DocumentExport, images: ReadonlyMap<string, ImageResolue>): Document {
   const c: (Paragraph | Table)[] = [];
   const elements = (els: readonly ElementDocument[]) => {
     for (const e of els) {

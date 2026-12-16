@@ -63,7 +63,16 @@ const LIBELLES_TYPE: Readonly<Record<TypeLot, string>> = {
 
 // ── Moteur ──────────────────────────────────────────────────────────────────
 
-export function calculerBilanUnique(e: EntreesBilan, aj: Ajustements = {}): ResultatBilanUnique {
+/**
+ * BANQUE-MOTEUR-1 : options de sortie, ADDITIVES. Absentes (défaut) : sortie strictement identique à avant.
+ * `detailDecaissements` : ajoute `decaissementsParSection` (décaissements mensuels hors financement, par nature).
+ */
+export interface OptionsCalculBilan { readonly detailDecaissements?: boolean }
+
+/** Natures de décaissement de l'échéancier (sections du bilan hors frais financiers). */
+export const SECTIONS_DECAISSEMENT = ['foncier', 'travaux', 'honoraires', 'taxes', 'commercial', 'structure'] as const;
+
+export function calculerBilanUnique(e: EntreesBilan, aj: Ajustements = {}, options: OptionsCalculBilan = {}): ResultatBilanUnique {
   const manques: string[] = [];
   const avertissements: string[] = [];
   const hypotheses: HypotheseResolue[] = [];
@@ -586,5 +595,20 @@ export function calculerBilanUnique(e: EntreesBilan, aj: Ajustements = {}): Resu
     },
     tri: { projet: triProjet, fondsPropres: triFP, saisi: triSaisi },
     tresorerie: mois,
+    // BANQUE-MOTEUR-1 : seulement sur demande (aucune clé ajoutée par défaut). Σ sections du mois = decaissementsOperation.
+    ...(options.detailDecaissements ? { decaissementsParSection: detailParSection() } : {}),
   };
+
+  function detailParSection(): Record<(typeof SECTIONS_DECAISSEMENT)[number], number[]> {
+    const sectionDe = new Map(couts.map((l) => [l.cle, l.section] as const));
+    const out = Object.fromEntries(SECTIONS_DECAISSEMENT.map((s) => [s, new Array<number>(T).fill(0)])) as Record<(typeof SECTIONS_DECAISSEMENT)[number], number[]>;
+    const brut = Object.fromEntries(SECTIONS_DECAISSEMENT.map((s) => [s, new Float64Array(T)])) as Record<string, Float64Array>;
+    for (const [cle, serie] of Object.entries(decSection)) {
+      const s = sectionDe.get(cle);
+      if (!s || !brut[s]) continue;
+      for (let t = 0; t < T; t++) brut[s][t] += serie[t];
+    }
+    for (const s of SECTIONS_DECAISSEMENT) for (let t = 0; t < T; t++) out[s][t] = arrondi2(brut[s][t]);
+    return out;
+  }
 }

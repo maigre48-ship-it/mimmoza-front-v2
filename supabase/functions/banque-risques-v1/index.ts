@@ -18,6 +18,9 @@ import { lireGeorisques, statutEffectif } from '../_shared/georisques/lecture.ts
 // RISQUES-4 : GASPAR est rattaché à la COMMUNE (75056, 69123, 13055), jamais à l'arrondissement (75116…).
 import { codesInseeGeorisques } from '../_shared/georisques/insee.ts';
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+// BANQUE-RISQUES-1 : contrat (avec ou sans dossier, `lon` = `lng`) et contrôle d'appelant / de propriétaire.
+import { identifierAppelant } from "../_shared/auth/appelant.ts";
+import { traiterBanqueRisques, type DossierLu, type ParamsAnalyse, type ResultatAnalyse } from "./contrat.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -30,24 +33,7 @@ const GEOCODE_BASE = "https://data.geopf.fr/geocodage";
 const CADASTRE_BASE =
   "https://cadastre.data.gouv.fr/bundler/cadastre-etalab/communes";
 
-type Input = {
-  dossierId: string;
-  adresse?: string;
-  parcel_id?: string;
-  lat?: number;
-  lng?: number;
-  rayon_m?: number;     // default 1000
-  persist?: boolean;    // default true
-  ttl_seconds?: number; // default 86400
-  debug?: boolean;      // default false
-};
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body, null, 2), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
+// BANQUE-RISQUES-1 : le corps accepté est décrit par `EntreeBanqueRisques` (./contrat.ts) — `dossierId` devenu facultatif.
 
 function cacheKey(parts: Record<string, unknown>) {
   return JSON.stringify(parts);
@@ -259,6 +245,20 @@ function buildCandidates(opts: {
     });
   }
 
+  return candidates;
+}
+
+// BANQUE-RISQUES-1 : appel SANS dossier ni point (commune seule). GASPAR interrogé par code commune
+// (`code_insee`, déjà utilisé par les sondes de débogage ci-dessus), radon par code INSEE, PPR à la commune.
+// Mêmes clés que buildCandidates : le scoring est inchangé ; le périmètre est la commune entière, pas un rayon.
+function buildCandidatesCommune(code_insee: string) {
+  const codeGaspar = codesInseeGeorisques(code_insee, 'gaspar')[0] ?? code_insee;
+  const candidates: Array<{ key: string; url: string }> = [
+    { key: "catnat", url: `${GEORISQUES_BASE}/gaspar/catnat?code_insee=${encodeURIComponent(codeGaspar)}` },
+    { key: "risques", url: `${GEORISQUES_BASE}/gaspar/risques?code_insee=${encodeURIComponent(codeGaspar)}` },
+    { key: "radon", url: `${GEORISQUES_BASE}/radon?code_insee=${encodeURIComponent(code_insee)}` },
+  ];
+  for (const f of FAMILLES_PPR) candidates.push({ key: `ppr_code_insee_${f}`, url: urlPprCommune(f, codeGaspar) });
   return candidates;
 }
 
@@ -544,41 +544,46 @@ function scoreRisksV1(risks: any): RisksScore {
   };
 }
 
-serve(async (req) => {
-  try {
-    if (req.method !== "POST") return json({ error: "POST only" }, 405);
+// BANQUE-RISQUES-1 : lecture du dossier (avec son propriétaire, contrôlé dans ./contrat.ts).
+async function chargerDossier(id: string): Promise<{ dossier: DossierLu | null; erreur?: unknown }> {
+  const { data, error } = await supabase
+    .from("banque_dossiers")
+    .select("id, lat, lng, adresse, commune_insee, parcelle_id, user_id")
+    .eq("id", id)
+    .single();
+  return { dossier: error || !data ? null : (data as DossierLu), erreur: error ?? undefined };
+}
 
-    const input = (await req.json()) as Input;
-    const dossierId = (input?.dossierId ?? "").trim();
-    if (!dossierId) return json({ error: "Missing dossierId" }, 400);
+async function enregistrer(dossierId: string, risksWithScore: unknown, commune_insee: string | null): Promise<{ erreur?: unknown }> {
+  const { error: upErr } = await supabase
+    .from("banque_dossiers")
+    .update({
+      risks_data: risksWithScore,
+      commune_insee,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", dossierId);
+  return { erreur: upErr ?? undefined };
+}
 
-    const persist = input.persist !== false;
-    const rayon_m = typeof input.rayon_m === "number" ? input.rayon_m : 1000;
-    const ttlSeconds = typeof input.ttl_seconds === "number" ? input.ttl_seconds : 86400;
-    const debug = input.debug === true;
+// Résolution du point / de la commune, cache, appels Géorisques et scoring — code inchangé, sorti du gestionnaire.
+// `base` = ligne du dossier (avec dossierId) ou, sans dossier, le seul code commune de l'appelant.
+async function analyserRisques(p: ParamsAnalyse): Promise<ResultatAnalyse> {
+    const { dossierId, base, entree: input, rayon_m, ttlSeconds, debug } = p;
+    const origine = p.origineBase;
 
-    const { data: dossier, error: dossierErr } = await supabase
-      .from("banque_dossiers")
-      .select("id, lat, lng, adresse, commune_insee, parcelle_id")
-      .eq("id", dossierId)
-      .single();
+    let lat: number | null = (typeof input.lat === "number" ? input.lat : base.lat) ?? null;
+    let lng: number | null = (typeof input.lng === "number" ? input.lng : base.lng) ?? null;
 
-    if (dossierErr || !dossier) {
-      return json({ error: "Dossier not found", details: dossierErr }, 404);
-    }
-
-    let lat: number | null = (typeof input.lat === "number" ? input.lat : dossier.lat) ?? null;
-    let lng: number | null = (typeof input.lng === "number" ? input.lng : dossier.lng) ?? null;
-
-    const adresse = (input.adresse ?? dossier.adresse ?? "").trim();
-    const parcel_id = (input.parcel_id ?? dossier.parcelle_id ?? "").trim();
+    const adresse = (input.adresse ?? base.adresse ?? "").trim();
+    const parcel_id = (input.parcel_id ?? base.parcelle_id ?? "").trim();
 
     const resolution: any = { mode: null };
     let code_insee: string | null = null;
 
-    const dossierInsee = safeInsee(dossier.commune_insee);
+    const dossierInsee = safeInsee(base.commune_insee);
     if (dossierInsee) {
-      resolution.insee_dossier = { source: "dossier", code_insee: dossierInsee };
+      resolution.insee_dossier = { source: origine, code_insee: dossierInsee };
     }
 
     if ((lat == null || lng == null || !code_insee) && adresse) {
@@ -642,27 +647,35 @@ serve(async (req) => {
 
     if (!code_insee && dossierInsee) {
       code_insee = dossierInsee;
-      resolution.insee = { source: "dossier_fallback", code_insee };
+      resolution.insee = { source: origine === "dossier" ? "dossier_fallback" : "entree", code_insee };
     }
 
-    if (lat == null || lng == null) {
-      return json(
-        { error: "Missing lat/lng. Provide lat/lng, or set adresse/parcel_id, or store them on dossier.", resolution },
-        400,
-      );
+    // BANQUE-RISQUES-1 : sans dossier ni point, mais avec une commune → analyse à l'échelle de la commune.
+    const communeSeule = (lat == null || lng == null) && p.communeSeuleAutorisee && Boolean(code_insee);
+
+    if ((lat == null || lng == null) && !communeSeule) {
+      return {
+        ok: false,
+        status: 400,
+        corps: { error: "Missing lat/lng. Provide lat/lng, or set adresse/parcel_id, or store them on dossier.", resolution },
+      };
     }
 
     const requestObj = { dossierId, lat, lng, rayon_m, code_insee };
     // RISQUES-3 : v 9 — les entrées v 8 pouvaient compter un 200 à corps vide comme « 0 arrêté », « aucun PPR ».
     // RISQUES-4 : v 10 — PPR à la commune pour un arrondissement PLM, libellés gaspar/risques lus dans risques_detail.
-    const key = cacheKey({ v: 10, lat, lng, rayon_m, code_insee });
+    const key = communeSeule
+      ? cacheKey({ v: 10, perimetre: "commune", code_insee })
+      : cacheKey({ v: 10, lat, lng, rayon_m, code_insee });
 
     const cached = await cacheGet("georisques", key);
     if (cached) {
-      return json({ dossierId, risks: cached, cached: true, persisted: false });
+      return { ok: true, risks: cached, cached: true, code_insee };
     }
 
-    const candidates = buildCandidates({ lat, lng, rayon_m, code_insee, debug });
+    const candidates = communeSeule
+      ? buildCandidatesCommune(code_insee as string)
+      : buildCandidates({ lat: lat as number, lng: lng as number, rayon_m, code_insee, debug });
 
     const results: Record<string, unknown> = {};
     const statusByKey: Record<string, number> = {};
@@ -683,7 +696,9 @@ serve(async (req) => {
     const risks = {
       provider: "georisques",
       mode: "resolved",
-      input: { lat, lng, rayon_m, adresse: adresse || null, parcel_id: parcel_id || null, code_insee },
+      input: communeSeule
+        ? { lat, lng, rayon_m: null, adresse: adresse || null, parcel_id: parcel_id || null, code_insee, perimetre: "commune" }
+        : { lat, lng, rayon_m, adresse: adresse || null, parcel_id: parcel_id || null, code_insee },
       resolution,
       endpoints: Object.fromEntries(candidates.map((c) => [c.key, c.url])),
       results,
@@ -699,21 +714,15 @@ serve(async (req) => {
 
     await cachePut("georisques", key, requestObj, risksWithScore, 200, ttlSeconds);
 
-    if (persist) {
-      const { error: upErr } = await supabase
-        .from("banque_dossiers")
-        .update({
-          risks_data: risksWithScore,
-          commune_insee: code_insee ?? dossier.commune_insee,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", dossierId);
+    return { ok: true, risks: risksWithScore, cached: false, code_insee };
+}
 
-      if (upErr) return json({ error: "Persist failed", details: upErr }, 500);
-    }
-
-    return json({ dossierId, risks: risksWithScore, cached: false, persisted: persist });
-  } catch (e) {
-    return json({ error: "Unhandled error", details: String(e) }, 500);
-  }
-});
+serve((req) =>
+  traiterBanqueRisques(req, {
+    // Compte connecté (JWT vérifié par GoTrue) ou appel serveur (clé de service) ; la clé anon seule est refusée.
+    identifier: (r) => identifierAppelant(r, ["service", "utilisateur"]),
+    chargerDossier,
+    analyser: analyserRisques,
+    enregistrer,
+  })
+);
