@@ -5,6 +5,7 @@ import type { LotTravaux } from './bilan/types.ts';
 import { calendrierEtFraisFinanciers } from './bilan/calendrier.ts';
 import { bilanHypothesesCoutActif, hypothesesCout, type ContexteDpgf } from './hypothesesCout.ts';
 import { chiffrageControleActif, controlerCoutTravaux, type GammeControle, type TypologieControle } from './controleCoutTravaux.ts';
+import { chiffrageSousSolActif, sousSolACompter } from './sousSolBilan.ts';
 import { MARQUE_H } from '../texte/client.ts';
 
 export const COST_FIELDS = {
@@ -96,7 +97,7 @@ export const CHAMPS_CONTROLE_COUT = {
  * `durees` (BILAN-DUREES-1) ; `hypothesesCout` (CHIFFRAGE-1, voir plus bas). Fusion BILAN-COUT-UI-1 : un seul type
  * pour les deux, sinon l'appel `{ durees: true }` de copilot-chat/index.ts aurait éteint les hypothèses de coût.
  */
-export interface OptionsBilan { readonly durees?: boolean; readonly hypothesesCout?: boolean; readonly controleCout?: boolean }
+export interface OptionsBilan { readonly durees?: boolean; readonly hypothesesCout?: boolean; readonly controleCout?: boolean; readonly sousSol?: boolean }
 const CLES_DUREES = [
   ['duree_acquisition_mois', 'dureeAcquisitionMois'], ['duree_permis_mois', 'dureePermisMois'], ['duree_purge_recours_mois', 'dureePurgeMois'],
   ['duree_travaux_mois', 'dureeTravauxMois'], ['duree_commercialisation_mois', 'dureeCommercialisationMois'],
@@ -134,6 +135,8 @@ export const optionsBilanChat = (lire: (k: string) => string | undefined): Optio
   ...(bilanHypothesesCoutActif(lire) ? { hypothesesCout: true } : {}),
   // CHIFFRAGE-CONTROLE-1 (COPILOT_CHIFFRAGE_CONTROLE, éteint par défaut : clé absente, sortie d'avant).
   ...(chiffrageControleActif(lire) ? { controleCout: true } : {}),
+  // CHIFFRAGE-2 (COPILOT_CHIFFRAGE_SOUS_SOL, éteint par défaut : clé absente, sortie d'avant).
+  ...(chiffrageSousSolActif(lire) ? { sousSol: true } : {}),
 });
 /**
  * Options lues dans l'environnement de la fonction Edge quand l'appelant n'en passe pas : `copilot-chat/index.ts` n'est
@@ -206,7 +209,7 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
   const vr = input._variante_retenue as { source?: unknown } | null | undefined;
   const srcVariante = vr && typeof vr === 'object' && typeof vr.source === 'string' && vr.source.trim() ? vr.source.trim().slice(0, 400) : null;
   if (srcVariante) { provenances.shabM2 = 'outil'; provenances.nombreLogements = 'outil'; }
-  const p0: EntreesProgramme = {
+  const pSaisi: EntreesProgramme = {
     titre: typeof input.titre === 'string' ? input.titre : 'Bilan promoteur',
     sdpM2: sdp!, prixVenteEurM2: e.prix ?? null, basePrixVente: base, tvaVentePct: e.tva,
     shabM2: e.shab, ratioShabSdp: e.ratio, nombreLogements: e.nb,
@@ -224,6 +227,15 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
     ...(options.durees ? { debutCommercialisation: 'permis' as const } : {}),
     ...(debutOperation ? { debut: debutOperation } : {}),
   };
+  // CHIFFRAGE-2 (COPILOT_CHIFFRAGE_SOUS_SOL, éteint : `sousSol` est null et `p0` EST `pSaisi`, même objet) : places en
+  // sous-sol déclarées et aucun poste de stationnement → poste « Stationnements » = places × coût par place [H].
+  // Jamais avec une DPGF de la maquette (le sous-sol peut déjà y être chiffré). Ajouté AVANT le complément : `p !== p0`
+  // continue de signifier « DPGF du contexte appliquée ».
+  const sousSol = (options.sousSol ?? optionsDeLEnvironnement().sousSol) ? sousSolACompter(input.places_sous_sol, !!complement?.travauxParLot.lots.length) : null;
+  const p0: EntreesProgramme = sousSol ? {
+    ...pSaisi, stationnementsEur: sousSol.montant_eur,
+    provenances: { ...pSaisi.provenances, stationnementsEur: 'defaut' }, sources: { ...pSaisi.sources, stationnementsEur: sousSol.source },
+  } : pSaisi;
   // BRANCHEMENTS-CHAT-1 : sans complément, `p` EST `p0` (même objet).
   const p = avecComplementProgramme(p0, complement);
   const travauxDpgf = p !== p0 && complement ? { travaux_dpgf: { corps_etat: complement.travauxParLot.lots.length, source: complement.travauxParLot.source, notes: [...(complement.notes ?? [])] } } : {};
@@ -274,7 +286,7 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
   const controle = (options.controleCout ?? optionsDeLEnvironnement().controleCout) ? controleDuBilan(input, p, b) : null;
   return {
     status: 'ok' as const, source: SOURCE_PROGRAMME,
-    message: (controle ? 'CONTRÔLE DU COÛT DES TRAVAUX : dis d’abord les phrases de « controle_cout.phrases » telles quelles (verdict face à la fourchette de référence, hypothèses du contrôle, marge rejouée, sous-sol), sans rien recalculer ; un verdict « sous_fourchette » se dit en premier, avant la marge. ' : '') + (cout ? 'COÛT DES TRAVAUX : dis les phrases de « cout_travaux.phrases » telles quelles (source du coût, coefficient régional, aléas, écart éventuel, mention « à valider par un économiste de la construction »). ' : '') + 'BILAN PROGRAMME calculé par le moteur unique. Cite les montants de « a_citer » TELS QUELS (arrondis une seule fois par le moteur ; aucun recalcul, aucun autre arrondi). Dis que le prix de vente est retenu TTC et converti en HT (sauf base donnée), que le CA porte sur la SHAB (SDP × ratio), marque [H] chaque hypothèse par défaut, puis pose UNE question : question_unique s’il y en a une. Résultat avant impôt sur les sociétés.' + messageDurees,
+    message: (sousSol ? `STATIONNEMENT EN SOUS-SOL : dis « sous_sol_compte.phrase » telle quelle (poste ajouté au bilan, hypothèse à valider). ` : '') + (controle ? 'CONTRÔLE DU COÛT DES TRAVAUX : dis d’abord les phrases de « controle_cout.phrases » telles quelles (verdict face à la fourchette de référence, hypothèses du contrôle, marge rejouée, sous-sol), sans rien recalculer ; un verdict « sous_fourchette » se dit en premier, avant la marge. ' : '') + (cout ? 'COÛT DES TRAVAUX : dis les phrases de « cout_travaux.phrases » telles quelles (source du coût, coefficient régional, aléas, écart éventuel, mention « à valider par un économiste de la construction »). ' : '') + 'BILAN PROGRAMME calculé par le moteur unique. Cite les montants de « a_citer » TELS QUELS (arrondis une seule fois par le moteur ; aucun recalcul, aucun autre arrondi). Dis que le prix de vente est retenu TTC et converti en HT (sauf base donnée), que le CA porte sur la SHAB (SDP × ratio), marque [H] chaque hypothèse par défaut, puis pose UNE question : question_unique s’il y en a une. Résultat avant impôt sur les sociétés.' + messageDurees,
     data: {
       kind: 'chat_bilan_vente_v1', mode: 'programme', titre: p.titre,
       base_montants: 'HT', programme: r.programme,
@@ -306,6 +318,7 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
       ...(cal ? { calendrier: cal.calendrier, frais_financiers_detail: cal.frais_financiers, durees_supposees: cal.durees_supposees } : {}),
       ...(cout ? { cout_travaux: cout } : {}),
       ...(controle ? { controle_cout: controle } : {}),
+      ...(sousSol ? { sous_sol_compte: sousSol } : {}),
     },
   };
 }

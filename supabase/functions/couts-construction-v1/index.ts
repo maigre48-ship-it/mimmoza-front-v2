@@ -32,6 +32,8 @@
 // =============================================================
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
+// CHIFFRAGE-2 : clé de zone ABC écrite comme dans la table (« Abis » et non « ABIS »).
+import { cleZoneAbc } from './zone.ts';
 
 const GEO_API = 'https://geo.api.gouv.fr/communes';
 
@@ -119,7 +121,8 @@ Deno.serve(async (req: Request) => {
   const typoBrute = normStr(body.typologie) ?? '';
   const gammeBrute = normStr(body.gamme) ?? 'standard';
   const surfaceSdp = num(body.surface_sdp);
-  let zone = normStr(body.zone_abc)?.toUpperCase();
+  // CHIFFRAGE-2 : avant, `normStr(body.zone_abc)?.toUpperCase()` donnait « ABIS », absent de la table (clé « Abis »).
+  let zone = cleZoneAbc(body.zone_abc);
   const codeInsee = normStr(body.code_insee);
   const commune = normStr(body.commune);
 
@@ -196,7 +199,8 @@ Deno.serve(async (req: Request) => {
       const { data: z } = await db
         .from('zonage_abc').select('zone').eq('code_insee', insee).maybeSingle();
       // ⚠️ nom de colonne 'zone' SUPPOSÉ — à aligner sur la vraie table zonage_abc.
-      if (z?.zone) { zone = String(z.zone).toUpperCase(); zoneSource = 'zonage_abc'; }
+      // CHIFFRAGE-2 : la table zonage_abc écrit « Abis » ; l'ancien toUpperCase() le rendait introuvable ensuite.
+      if (z?.zone) { zone = cleZoneAbc(String(z.zone)); zoneSource = 'zonage_abc'; }
     }
   }
 

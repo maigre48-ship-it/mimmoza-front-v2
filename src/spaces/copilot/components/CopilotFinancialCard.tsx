@@ -5,6 +5,9 @@ import { lireCalendrierBilan } from '../rendu/calendrierBilan';
 import { CalendrierBilan } from '../rendu/composants/CalendrierBilan';
 import { lireCoutTravauxBilan } from '../rendu/coutTravauxBilan';
 import { CoutTravauxBilan } from '../rendu/composants/CoutTravauxBilan';
+// CHIFFRAGE-2 : contrôle du coût des travaux (interrupteur du site VITE_CHIFFRAGE_CONTROLE, éteint par défaut).
+import { controleCoutSiteActif, lireControleCoutBilan } from '../rendu/controleCoutBilan';
+import { ControleCoutBilan } from '../rendu/composants/ControleCoutBilan';
 // Décisions n° 17 et 18 (partie 2), 14/12 : liste des hypothèses lisible (« hypothèse » en toutes lettres, sans jargon).
 import { hypotheseBilanLisible } from '../rendu/hypothesesBilanLisibles';
 
@@ -25,10 +28,11 @@ type Bilan = {
   scenarios: { label: string; recettes_eur: number; cout_total_eur: number; resultat_eur: number; marge_sur_ca_pct: number }[];
   hypotheses: string[]; reserves: string[];
 };
+const CONTROLE_COUT_SITE_ACTIF = controleCoutSiteActif((import.meta as { env?: Record<string, unknown> }).env);
 const euros = (v: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(v);
 const percent = (v: number) => `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(v)} %`;
 
-export function CopilotFinancialCard({ call, onSend }: { call: ActiveToolCall; onSend?: (text: string) => void }) {
+export function CopilotFinancialCard({ call, onSend, controleCoutActif = CONTROLE_COUT_SITE_ACTIF }: { call: ActiveToolCall; onSend?: (text: string) => void; controleCoutActif?: boolean }) {
   const output = call.output as { status?: string; data?: Bilan & { missing?: string[]; invalid?: string[] } } | undefined;
   const data = output?.data;
   if (output?.status === 'partial' && data?.missing) return <div style={{ padding: 12, border: `1px solid ${T.borderSoft}`, borderRadius: 12, color: T.text, margin: '8px 0' }}>
@@ -49,6 +53,8 @@ export function CopilotFinancialCard({ call, onSend }: { call: ActiveToolCall; o
   const calendrier = lireCalendrierBilan(data);
   // BILAN-COUT-UI-1 : hypothèses de coût des travaux (COPILOT_BILAN_HYPOTHESES_COUT actif) ; absentes → null, carte d'avant.
   const coutTravaux = lireCoutTravauxBilan(data);
+  // CHIFFRAGE-2 : contrôle du coût (data.controle_cout, COPILOT_CHIFFRAGE_CONTROLE côté serveur) ; site éteint ou absent → null.
+  const controleCout = controleCoutActif ? lireControleCoutBilan(data) : null;
   const cell = { padding: '7px 6px', borderBottom: `1px solid ${T.borderSoft}`, textAlign: 'right' as const, whiteSpace: 'nowrap' as const };
   return <section aria-label="Bilan financier calculé" style={{ padding: 14, border: `1px solid ${T.borderSoft}`, borderRadius: 12, color: T.text, margin: '8px 0', fontSize: 13 }}>
     <strong style={{ fontSize: 15 }}>{data.titre}</strong>
@@ -61,6 +67,7 @@ export function CopilotFinancialCard({ call, onSend }: { call: ActiveToolCall; o
         <dt>{poste.label}</dt><dd style={{ margin: 0 }}>{euros(poste.montant_eur)}</dd>
       </div>)}</dl>
     </details>
+    {controleCout && <ControleCoutBilan affiche={controleCout} />}
     {coutTravaux && <CoutTravauxBilan affiche={coutTravaux} />}
     {calendrier && <CalendrierBilan affiche={calendrier} />}
     <div style={{ overflowX: 'auto', marginTop: 12 }}>
