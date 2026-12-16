@@ -282,9 +282,13 @@ const FORME_GFA_COURTE = { ouverture_credit: 'ouverture de crédit', cautionneme
 export function detailsGfaFiche(p: PiecesDeclarees, g: EntreesFiche['garanties']): string[] {
   const d: string[] = [];
   if (p.gfaForme) d.push(FORME_GFA_COURTE[p.gfaForme]);
-  // Montant déclaré prioritaire (c'est lui que retient l'information indicative) ; sinon le pourcentage déclaré.
-  const cout = typeof p.gfaCoutEur === 'number' ? eur(p.gfaCoutEur) : typeof p.gfaCoutPct === 'number' ? `${pct(p.gfaCoutPct)} du CA TTC` : '';
-  if (cout) d.push(`coût déclaré ${cout}${g?.impactGfa?.etat === 'calcule' ? ` (marge indicative ${pct(g.impactGfa.margeIndicativePct)}, hors bilan calculé)` : ''}`);
+  // Montant déclaré prioritaire (c'est lui que retient l'information indicative) ; sinon le pourcentage déclaré du CA HT.
+  // BANQUE-GFA-CHAT-1 : l'ancienne saisie en % du CA TTC est dite « à ressaisir » ; coût dans le bilan → « déjà au bilan ».
+  const cout = typeof p.gfaCoutEur === 'number' ? eur(p.gfaCoutEur) : typeof p.gfaCoutPctCaHt === 'number' ? `${pct(p.gfaCoutPctCaHt)} du CA HT` : '';
+  const imp = g?.impactGfa;
+  if (cout) d.push(`coût déclaré ${cout}${imp?.etat === 'calcule' ? ` (marge indicative ${pct(imp.margeIndicativePct)}, hors bilan calculé)` : imp?.etat === 'deja_au_bilan' ? ' (déjà au bilan)' : ''}`);
+  else if (imp?.etat === 'deja_au_bilan') d.push(`coût ${eur(imp.posteGfaEur)} (déjà au bilan)`);
+  else if (typeof p.gfaCoutPct === 'number') d.push(`coût à ressaisir (ancienne saisie ${pct(p.gfaCoutPct)} du CA TTC)`);
   if (g?.attestationGfaJointe) d.push('attestation jointe');
   return d;
 }

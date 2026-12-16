@@ -538,7 +538,7 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   // BANQUE-INTEGRATION-3 (raccord BANQUE-LOTS-1 § 6.1) : SHAB du bilan transmise pour comparer la grille de prix au bilan.
   // BANQUE-GARANTIES-1 : annexe C « Garanties » ; pièces jointes (table des annexes) transmises aux annexes B et C.
   const jointes = options.annexesJointes?.table ?? null;
-  const annexes = sansPieces ? [] : [sectionPiecesDeclarees(pieces, { caTtc: complet?.caTtc ?? null, shabM2: complet?.programme?.shab_m2 ?? null, apportDeclareUtilise: fin.apportDeclareUtilise }),
+  const annexes = sansPieces ? [] : [sectionPiecesDeclarees(pieces, { caTtc: complet?.caTtc ?? null, shabM2: complet?.programme?.shab_m2 ?? null, apportDeclareUtilise: fin.apportDeclareUtilise, chiffresEntreeBilan: complet?.chiffresEntree ?? null }),
     sectionPorteur(pieces, { piecesJointes: jointes }),
     sectionGaranties(pieces, { caTtc: complet?.caTtc ?? null, caHt: complet?.caHt ?? null, resultat: complet?.resultat ?? null, margePct: complet?.margePct ?? null, posteGfaEur: posteGfa?.montant_eur ?? null, piecesJointes: jointes })]
     .filter((x): x is SectionDocument => !!x);

@@ -196,7 +196,7 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
         title={`Pièces du dossier banque déclarées : ${etatPieces.texte}`}>Compléter le dossier banque ({etatPieces.renseignees}/{etatPieces.total})</button>
       <button type="button" onClick={() => setFormulaire((v) => !v)} aria-expanded={formulaire}>Compléter la brochure</button>
       {info && <span role="status" style={{ flexBasis: '100%' }}>{info}</span>}
-      {formulairePieces && <PiecesBanque key={clePieces} pieces={pieces} onChange={modifierPieces} aujourdhui={new Date().toISOString().slice(0, 10)} programme={donnees.bilan?.programme ?? donnees.programme ?? null} />}
+      {formulairePieces && <PiecesBanque key={clePieces} pieces={pieces} onChange={modifierPieces} aujourdhui={new Date().toISOString().slice(0, 10)} programme={donnees.bilan?.programme ?? donnees.programme ?? null} chiffresEntreeBilan={donnees.bilan?.chiffresEntree ?? null} />}
       {formulairePieces && <PiecesJointesBanque key={`pj:${clePieces}`} messages={messages} complements={complements} optionsExport={{ illustration: illustrationDuChoix(illustration) }} />}
       {formulaire && (
         <form onSubmit={(e) => e.preventDefault()} aria-label="Compléter la brochure" style={{ flexBasis: '100%', display: 'grid', gap: 8, marginTop: 6, padding: 12, border: '1px solid #e8ebf1', borderRadius: 10, background: '#f7f6fc' }}>

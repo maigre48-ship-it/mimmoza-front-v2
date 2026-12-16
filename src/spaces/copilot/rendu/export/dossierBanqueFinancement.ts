@@ -190,10 +190,10 @@ export function entreesProgrammeDepuisChiffres(input: Readonly<Record<string, un
   const coutSource = typeof input.cout_travaux_source === 'string' && input.cout_travaux_source.trim() ? input.cout_travaux_source.trim().slice(0, 160) : null;
   const idf = estIleDeFrance(typeof input.commune_insee === 'string' ? input.commune_insee : null);
   const provenances: Partial<Record<string, ProvenanceProgramme>> = coutSource ? { coutTravauxEurM2Sdp: 'outil' } : {};
-  // Mode VEFA illisible : l'outil aurait refusé le calcul → pas de rejeu (jamais une valeur devinée).
-  let modeVefaIllisible = false;
-  const { postesBancaires, appelsFondsVefa } = lireEntreesBanque(input, num, () => { modeVefaIllisible = true; });
-  if (modeVefaIllisible) return null;
+  // Mode VEFA illisible (ou, BANQUE-GFA-CHAT-1, GFA en % ET en €) : l’outil aurait refusé le calcul → pas de rejeu (jamais une valeur devinée).
+  let entreeRefusee = false;
+  const { postesBancaires, appelsFondsVefa } = lireEntreesBanque(input, num, () => { entreeRefusee = true; }, () => { entreeRefusee = true; });
+  if (entreeRefusee) return null;
   return {
     titre: typeof input.titre === 'string' ? input.titre : 'Bilan promoteur',
     sdpM2: sdp, prixVenteEurM2: num('prix_vente_m2_eur') ?? null, basePrixVente: base, tvaVentePct: num('tva_vente_pct', 20),

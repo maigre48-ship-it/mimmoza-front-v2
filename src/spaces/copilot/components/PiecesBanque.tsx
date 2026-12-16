@@ -13,6 +13,11 @@
 // comptes des deux derniers exercices ; GFA — forme et coût déclarés (champs simples) ; sûretés proposées (cases, dont la
 // garantie d'achèvement des VRD) déplacées dans la pièce « Garantie financière d'achèvement » ; régime des délais de
 // recours selon la date de délivrance. Tout reste déclaratif, dans ce navigateur.
+// BANQUE-GFA-CHAT-1 : coût de GFA en % du CA HT OU en € (bases du moteur de bilan) ; ancienne saisie en % du CA TTC
+// affichée « à ressaisir » (jamais convertie), avec un bouton pour l'effacer ; pièce « crédit » : commission
+// d'engagement, frais bancaires, frais de structure ; bouton « Recalculer le bilan avec ces valeurs » : AUCUN calcul ici
+// (un seul moteur de bilan) — il place dans la zone de saisie du chat un message (recalculBilanBanque.ts), non envoyé,
+// qui demande à l'assistant de relancer le bilan avec les valeurs renseignées.
 import { useMemo, useState } from 'react';
 import {
   appliquerSaisie, appliquerStructure, CHAMPS_PIECES, CLES_GARANTIES, completude, delaisRecours, etatCommercialisation, EXERCICES_MAX, incoherences, LIB_FINANCEMENT_ACQUEREUR, LIB_GARANTIES,
@@ -20,6 +25,7 @@ import {
   type ChampPiece, type ChampStructure, type DefinitionChamp, type GarantiesProposees, type PiecesDeclarees,
 } from '../rendu/export/piecesDeclarees';
 import { dateFr, eur, grouper, pct } from '../rendu/export/documentExport';
+import { demanderPreremplissage, LIB_BOUTON_RECALCUL, messageRecalculBilan, valeursDejaAuBilan } from '../rendu/export/recalculBilanBanque';
 /** BANQUE-RECETTE-1 : valeur relue du stockage, affichée comme l'utilisateur l'a tapée (décimale « 45,5 », pas « 45.5 »). */
 const texteSaisi = (v: unknown): string => (typeof v === 'number' ? String(v).replace('.', ',') : String(v));
 
@@ -57,10 +63,12 @@ const cellule = { padding: '2px 4px', borderBottom: '1px solid #e8ebf1', textAli
 const cadre = { border: '1px solid #e8ebf1', borderRadius: 8, padding: '6px 10px', display: 'grid', gap: 6, gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' } as const;
 const pleineLargeur = { gridColumn: '1 / -1' } as const;
 
-export function PiecesBanque({ pieces, onChange, aujourdhui, programme = null }: {
+export function PiecesBanque({ pieces, onChange, aujourdhui, programme = null, chiffresEntreeBilan = null }: {
   readonly pieces: PiecesDeclarees; readonly onChange: (p: PiecesDeclarees) => void; readonly aujourdhui: string;
   /** BANQUE-LOTS-1 (facultatif) : programme de la conversation (donneesProjet : bilan.programme ?? programme), pour pré-remplir la grille. */
   readonly programme?: unknown;
+  /** BANQUE-GFA-CHAT-1 (facultatif) : données d'entrée du dernier bilan calculé, pour dire les valeurs qu'il reprend déjà. */
+  readonly chiffresEntreeBilan?: Readonly<Record<string, unknown>> | null;
 }) {
   const [brut, setBrut] = useState(() => brutDe(pieces));
   const [erreurs, setErreurs] = useState<Partial<Record<ChampPiece | ChampStructure, string>>>({});
@@ -75,16 +83,22 @@ export function PiecesBanque({ pieces, onChange, aujourdhui, programme = null }:
   const etat = useMemo(() => completude(pieces), [pieces]);
   const inc = useMemo(() => incoherences(pieces), [pieces]);
   const delais = useMemo(() => delaisRecours(pieces), [pieces]);
+  const recalcul = useMemo(() => messageRecalculBilan(pieces), [pieces]);
+  const dejaAuBilan = useMemo(() => valeursDejaAuBilan(pieces, chiffresEntreeBilan).libelles, [pieces, chiffresEntreeBilan]);
+  /** BANQUE-GFA-CHAT-1 : null = pas encore demandé ; 'saisie' = message placé dans le chat ; 'copie' = à copier (chat absent). */
+  const [envoiRecalcul, setEnvoiRecalcul] = useState<null | 'saisie' | 'copie'>(null);
+  const preparerRecalcul = () => { if (recalcul.texte) setEnvoiRecalcul(demanderPreremplissage(recalcul.texte) ? 'saisie' : 'copie'); };
   const saisir = (cle: ChampPiece, v: string) => {
     setBrut((b) => ({ ...b, [cle]: v }));
     const r = appliquerSaisie(pieces, cle, v, aujourdhui);
     setErreurs((e) => ({ ...e, [cle]: r.erreur ?? undefined }));
-    if (!r.erreur) onChange(r.pieces);
+    if (!r.erreur) { onChange(r.pieces); setEnvoiRecalcul(null); }
   };
   const structure = (cle: ChampStructure, valeur: unknown) => {
     const r = appliquerStructure(pieces, cle, valeur, aujourdhui);
     setErreurs((e) => ({ ...e, [cle]: r.erreurs.length ? r.erreurs.join(' ; ') : undefined }));
     onChange(r.pieces);
+    setEnvoiRecalcul(null);
   };
   const changerAssocies = (l: LigneBrute[]) => { setAssocies(l); structure('sccvAssocies', l); };
   const changerOperations = (l: LigneBrute[]) => { setOperations(l); structure('operations', l); };
@@ -98,6 +112,16 @@ export function PiecesBanque({ pieces, onChange, aujourdhui, programme = null }:
   const champ = (c: DefinitionChamp) => {
     const id = `pieces-banque-${c.cle}`;
     const err = erreurs[c.cle];
+    // BANQUE-GFA-CHAT-1 : champ ancien — seulement s'il a une valeur relue ; affiché « à ressaisir », effaçable, non modifiable.
+    if (c.aRessaisir) {
+      if (pieces[c.cle] === undefined) return null;
+      return (
+        <p key={c.cle} role="note" style={{ ...pleineLargeur, margin: 0, padding: 6, borderRadius: 6, background: '#fff7ed', border: '1px solid #fed7aa', color: '#7c2d12', fontSize: '0.9em' }}>
+          {`${c.libelle.replace(/\s*\(%\)$/, '')} : ${c.type === 'pourcentage' ? pct(pieces[c.cle] as number) : String(pieces[c.cle])} — à ressaisir (${c.aRessaisir}).`}{' '}
+          <button type="button" onClick={() => saisir(c.cle, '')}>Effacer l’ancienne saisie</button>
+        </p>
+      );
+    }
     return (
       <label key={c.cle} htmlFor={id} style={{ display: 'grid', gap: 2 }}>
         <span style={{ color: '#0f172a' }}>{c.libelle}</span>
@@ -142,7 +166,7 @@ export function PiecesBanque({ pieces, onChange, aujourdhui, programme = null }:
           {piece.cle === 'gfa' && (
             <>
               <p style={{ ...pleineLargeur, margin: 0, color: '#5b5f78', fontSize: '0.9em' }} role="note">
-                Coût de la garantie : aucune valeur par défaut. S’il est déclaré, le dossier affiche son impact sur la marge comme information indicative, hors bilan calculé (le bilan n’est pas modifié). L’attestation du garant se joint dans « Pièces jointes ».
+                Coût de la garantie, en % du CA HT ou en € (pas les deux) : aucune valeur par défaut. S’il est déclaré, le dossier affiche son impact sur la marge comme information indicative, hors bilan calculé (le bilan n’est pas modifié) ; pour l’intégrer au bilan : « {LIB_BOUTON_RECALCUL} », en bas du formulaire. L’attestation du garant se joint dans « Pièces jointes ».
               </p>
               <div style={{ ...pleineLargeur, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }} role="group" aria-label="Garanties proposées (déclaratives)">
                 <span style={{ color: '#0f172a' }}>Sûretés proposées au prêteur (déclaratives, aucune n’est présumée) :</span>
@@ -287,6 +311,29 @@ export function PiecesBanque({ pieces, onChange, aujourdhui, programme = null }:
       {etat.details.length > 0 && (
         <p style={{ margin: 0, color: '#5b5f78', fontSize: '0.9em' }}>Détails encore non renseignés : {etat.details.join(' ; ')}.</p>
       )}
+      <div role="group" aria-label="Reprendre ces valeurs dans le bilan" style={{ display: 'grid', gap: 4, padding: 8, border: '1px solid #e8ebf1', borderRadius: 8, background: '#fff' }}>
+        <span style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <button type="button" disabled={!recalcul.texte} onClick={preparerRecalcul}>{LIB_BOUTON_RECALCUL}</button>
+          <span style={{ color: '#5b5f78', fontSize: '0.9em' }}>
+            {recalcul.texte
+              ? `Prépare dans la zone de saisie du chat, sans l’envoyer, un message demandant à l’assistant de relancer le bilan avec : ${recalcul.valeurs.map((v) => v.texte).join(' ; ')}. Le dossier reprend ensuite le nouveau bilan.`
+              : 'Aucune valeur à reprendre dans le bilan : renseignez l’apport en fonds propres, le coût de la garantie financière d’achèvement, la commission d’engagement (avec le crédit sollicité), les frais bancaires ou les frais de structure.'}
+          </span>
+        </span>
+        {dejaAuBilan.length > 0 && (
+          <p style={{ margin: 0, color: '#5b5f78', fontSize: '0.9em' }} role="note">Le dernier bilan calculé reprend déjà : {dejaAuBilan.join(', ')}.</p>
+        )}
+        {recalcul.ecartees.length > 0 && (
+          <p style={{ margin: 0, color: '#7c2d12', fontSize: '0.9em' }} role="note">Non repris dans le message : {recalcul.ecartees.join(' ; ')}.</p>
+        )}
+        {envoiRecalcul === 'saisie' && <p style={{ margin: 0, color: '#0f172a', fontSize: '0.9em' }} role="status">Message placé dans la zone de saisie du chat : relisez-le puis envoyez-le.</p>}
+        {envoiRecalcul === 'copie' && recalcul.texte && (
+          <label style={{ display: 'grid', gap: 2, fontSize: '0.9em' }} role="status">
+            <span>La zone de saisie du chat n’est pas disponible ici : copiez ce message et envoyez-le à l’assistant.</span>
+            <textarea readOnly rows={Math.min(8, recalcul.texte.split('\n').length + 1)} value={recalcul.texte} />
+          </label>
+        )}
+      </div>
     </form>
   );
 }

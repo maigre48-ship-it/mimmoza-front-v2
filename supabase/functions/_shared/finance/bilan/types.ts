@@ -214,6 +214,12 @@ export interface EntreesFinancement {
   readonly fraisDossierEur?: number;
   /** Garantie financière d'achèvement, % du CA HT, payée au début des travaux. */
   readonly garantiePct?: number;
+  /**
+   * BANQUE-GFA-CHAT-1 : garantie financière d'achèvement en MONTANT forfaitaire (€), payée au début des travaux,
+   * exclusive de `garantiePct` (si les deux sont saisis, le montant est retenu et un avertissement le dit ; l'outil du
+   * chat refuse ce cas avant d'appeler le moteur). Absent : rien ne change.
+   */
+  readonly garantieEur?: number;
   readonly fraisBancairesEur?: number;
   /** Mode 'pctCa' : % du CA. */
   readonly pctCa?: number;

@@ -343,12 +343,17 @@ export function calculerBilanUnique(e: EntreesBilan, aj: Ajustements = {}, optio
   const taux = hyp('tauxCreditPct', fi.tauxCreditPct) * fTaux;
   const fraisDossier = hyp('fraisDossierEur', fi.fraisDossierEur);
   const commPct = hyp('commissionEngagementPct', fi.commissionEngagementPct);
-  const garPct = hyp('garantiePct', fi.garantiePct);
+  // BANQUE-GFA-CHAT-1 : montant forfaitaire saisi → il remplace le % du CA HT (résolu seulement sans montant : sortie
+  // identique à avant quand `garantieEur` est absent).
+  const garEurSaisi = fini(fi.garantieEur);
+  if (garEurSaisi && fini(fi.garantiePct)) avertissements.push('Garantie financière d\'achèvement saisie en € et en % du CA HT : seul le montant en € est retenu');
+  const garPct = garEurSaisi ? 0 : hyp('garantiePct', fi.garantiePct);
+  const garEur = garEurSaisi ? hyp('garantieEur', fi.garantieEur) : 0;
   const fraisBanc = hyp('fraisBancairesEur', fi.fraisBancairesEur);
   const plafond = fini(fi.plafondCreditEur) ? fi.plafondCreditEur : null;
   const commission = plafond !== null ? plafond * commPct / 100 : 0;
   if (plafond === null && commPct > 0) avertissements.push('Commission d\'engagement non calculée : plafond du crédit non saisi');
-  const garantie = caHT * garPct / 100;
+  const garantie = garEurSaisi ? garEur : caHT * garPct / 100;
 
   const sumSection = (s: LigneCout['section']) => couts.filter((x) => x.section === s).reduce((t, x) => t + (exact.get(x.cle) ?? 0), 0);
   const totalTravaux = sumSection('travaux');
@@ -519,7 +524,8 @@ export function calculerBilanUnique(e: EntreesBilan, aj: Ajustements = {}, optio
     poste('financier.interets', 'financier', 'Intérêts sur l\'encours', interetsTotal, `Σ encours de crédit en début de mois × ${fmt(taux)} % / 12`, 0, 'calcule', origineDe('tauxCreditPct'));
     poste('financier.dossier', 'financier', 'Frais de dossier / garanties', fraisDossier, `forfait ${fmt(fraisDossier)} €`, 0, sourceDe('fraisDossierEur'), origineDe('fraisDossierEur'));
     poste('financier.commission', 'financier', 'Commission d\'engagement', commission, plafond !== null ? `${fmt(commPct)} % × plafond ${fmt(plafond)} €` : 'plafond non saisi', 0);
-    poste('financier.garantie', 'financier', 'Garantie financière d\'achèvement', garantie, `${fmt(garPct)} % × CA HT`, 0, 'calcule', origineDe('garantiePct'));
+    if (garEurSaisi) poste('financier.garantie', 'financier', 'Garantie financière d\'achèvement', garantie, `forfait ${fmt(garantie)} €`, 0, sourceDe('garantieEur'), origineDe('garantieEur'));
+    else poste('financier.garantie', 'financier', 'Garantie financière d\'achèvement', garantie, `${fmt(garPct)} % × CA HT`, 0, 'calcule', origineDe('garantiePct'));
     poste('financier.bancaires', 'financier', 'Frais bancaires', fraisBanc, `forfait ${fmt(fraisBanc)} €`, 0, sourceDe('fraisBancairesEur'), origineDe('fraisBancairesEur'));
   } else {
     poste('financier.forfait', 'financier', 'Frais financiers (règle de compatibilité)', forfaitFin, forfaitFormule, 0);

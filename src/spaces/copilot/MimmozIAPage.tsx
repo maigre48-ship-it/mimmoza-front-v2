@@ -70,6 +70,7 @@ import { urlStudio3D } from '@/spaces/promoteur/shared/ouvrirStudio3D';
 import { StudioIntegre, type DemandeStudioIntegre } from './studio3d/StudioIntegre';
 // LOT D9 — « Préparer mon dossier » (carte Extension de maison) → Studio intégré, espace Dossier.
 import { blocDossierPourStudio, EVENEMENT_PREPARER_DOSSIER, rendusLivresPourDossier, verifierPreparationDossier } from './studio3d/dossierExtension';
+import { brouillonAvecMessage, EVENEMENT_PREREMPLIR_SAISIE, type DemandePreremplissage } from './rendu/export/recalculBilanBanque';
 // LOT G4 — « Modifier dans le Studio » depuis la carte des plans : même ouverture que « Préparer mon dossier ».
 import { EVENEMENT_OUVRIR_PLANS_STUDIO } from '@/lib/studio/plansExtension';
 import { derniereVueExtension } from './studio3d/extensionMaison';
@@ -1003,6 +1004,22 @@ export default function MimmozIAPage() {
       const el = inputRef.current;
       if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
     });
+  }, []);
+  // BANQUE-GFA-CHAT-1 : « Recalculer le bilan avec ces valeurs » (dossier banque) place un message dans la saisie, sans
+  // l'envoyer (même effet que le pré-remplissage de l'accueil ; un brouillon déjà tapé est conservé, le message s'y ajoute).
+  useEffect(() => {
+    const surPreremplir = (e: Event) => {
+      const d = (e as CustomEvent<DemandePreremplissage>).detail;
+      if (!d || typeof d.texte !== 'string' || !d.texte.trim()) return;
+      d.recu = true;
+      setDraft((b) => brouillonAvecMessage(b, d.texte));
+      window.requestAnimationFrame(() => {
+        const el = inputRef.current;
+        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      });
+    };
+    window.addEventListener(EVENEMENT_PREREMPLIR_SAISIE, surPreremplir);
+    return () => window.removeEventListener(EVENEMENT_PREREMPLIR_SAISIE, surPreremplir);
   }, []);
   const rendreFocusSaisie = useCallback(() => {
     window.requestAnimationFrame(() => inputRef.current?.focus());

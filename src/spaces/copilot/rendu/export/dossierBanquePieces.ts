@@ -25,10 +25,14 @@
 //   · impact INDICATIF du coût de GFA déclaré sur la marge (impactIndicatifGfa) : ligne d'information séparée, « indicatif,
 //     hors bilan calculé » ; aucun montant du bilan calculé n'est modifié ; pas de double compte si le bilan porte déjà
 //     un poste de GFA.
+// BANQUE-GFA-CHAT-1 : coût de GFA déclaré en % du CA HT (base du moteur de bilan) OU en € ; l'ancienne saisie en % du CA
+// TTC n'est plus convertie (base ambiguë) : « à ressaisir », sans impact calculé. Quand le bilan calculé porte un poste
+// de GFA (l'utilisateur a relancé le calcul avec ses valeurs), l'impact dit « déjà au bilan » (aucun double compte).
 // =============================================================================
 import { dateFr, eur, grouper, pct, type ElementDocument, type SectionDocument } from './documentExport.ts';
 import { SEUIL_PRECOMMERCIALISATION_PCT, tauxPrecommercialisation } from './dossierBanqueFinancement.ts';
 import type { LigneAnnexe, TypePieceJointe } from './piecesJointes.ts';
+import { valeursDejaAuBilan } from './recalculBilanBanque.ts';
 import {
   CLES_GARANTIES, LIB_FORME_GFA, LIB_ROLE_OPERATION, LIB_STATUT_GFA, regimeDelaisRecours,
   etatCommercialisation, LIB_FINANCEMENT_ACQUEREUR, LIB_STATUT_LOT, mentionGrille, type LotDeclare,
@@ -168,6 +172,8 @@ export interface ContexteCalcule {
   readonly shabM2?: number | null;
   /** BANQUE-INTEGRATION-1 : l'apport déclaré sert au ratio fonds propres / prix de revient de la section 7. */
   readonly apportDeclareUtilise?: boolean;
+  /** BANQUE-GFA-CHAT-1 : données d'entrée du dernier bilan calculé, pour dire quels montants déclarés y sont repris. */
+  readonly chiffresEntreeBilan?: Readonly<Record<string, unknown>> | null;
 }
 
 /** Annexe A (null sans aucune pièce de l'annexe : le dossier reste celui d'avant). */
@@ -218,7 +224,13 @@ export function sectionPiecesDeclarees(p: PiecesDeclarees, ctx: ContexteCalcule 
   const montants = PIECES_MONTANTS.filter((c) => pieceRenseignee(p, c)).flatMap((c) => lignesPiece(p, c));
   if (montants.length) {
     el.push({ type: 'tableau', titre: 'Financement demandé — montants DÉCLARÉS par l’utilisateur', tete: ['Élément', 'Montant déclaré', 'Statut'], lignes: montants });
-    el.push({ type: 'paragraphe', ton: 'discret', texte: `Montants déclarés par l’utilisateur : ils ne proviennent pas du moteur de bilan Mimmoza, n’y sont pas intégrés et ne sont additionnés ni comparés à aucun montant calculé du dossier${ctx.apportDeclareUtilise
+    // BANQUE-GFA-CHAT-1 : montants que le dernier bilan reprend À L'IDENTIQUE (bilan relancé par l'utilisateur avec ces valeurs).
+    const dejaAuBilan = valeursDejaAuBilan(p, ctx.chiffresEntreeBilan, new Set(PIECES_MONTANTS.flatMap((c) => champsDeLaPiece(c).map((f) => f.cle))));
+    const repris = dejaAuBilan.libelles;
+    const clesReprises = new Set<string>([...dejaAuBilan.cles, ...(dejaAuBilan.cles.includes('creditCommissionPct') ? ['creditSollicite'] : [])]);
+    const restants = PIECES_MONTANTS.filter((c) => pieceRenseignee(p, c)).flatMap((c) => champsDeLaPiece(c)).filter((f) => valeurLisible(p, f.cle) !== null && !clesReprises.has(f.cle));
+    if (repris.length) el.push({ type: 'paragraphe', ton: 'discret', texte: `Repris tels quels dans le bilan calculé (relancé par l’utilisateur avec ces valeurs) : ${repris.join(', ')}.` });
+    if (!repris.length || restants.length) el.push({ type: 'paragraphe', ton: 'discret', texte: `${repris.length ? 'Autres montants déclarés' : 'Montants déclarés par l’utilisateur'} : ils ne proviennent pas du moteur de bilan Mimmoza, n’y sont pas intégrés et ne sont additionnés ni comparés à aucun montant calculé du dossier${ctx.apportDeclareUtilise
       ? ', à une exception près : faute d’apport saisi dans le bilan, l’apport déclaré sert au seul ratio « fonds propres / prix de revient » des indicateurs du comité (section 7), marqué « déclaré », sans modifier le calcul de trésorerie.'
       : '.'}` });
   }
@@ -346,6 +358,10 @@ export interface BilanPourGfa {
 }
 export type ImpactGfa =
   | { readonly etat: 'sans_cout' }
+  /** BANQUE-GFA-CHAT-1 : seule l'ancienne saisie en % du CA TTC existe — non convertie, à ressaisir. */
+  | { readonly etat: 'a_ressaisir'; readonly ancienPctCaTtc: number }
+  /** BANQUE-GFA-CHAT-1 : le bilan calculé porte déjà un poste de GFA chiffré (coût déclaré éventuel, pour comparaison). */
+  | { readonly etat: 'deja_au_bilan'; readonly posteGfaEur: number; readonly coutEur: number | null; readonly origine: 'eur' | 'pct' | null }
   | { readonly etat: 'non_calcule'; readonly coutEur: number | null; readonly origine: 'eur' | 'pct'; readonly motif: string }
   | {
     readonly etat: 'calcule'; readonly coutEur: number; readonly origine: 'eur' | 'pct';
@@ -354,23 +370,24 @@ export type ImpactGfa =
 const fini = (x: number | null | undefined): x is number => typeof x === 'number' && Number.isFinite(x);
 const arrondi1 = (x: number) => Math.round(x * 10) / 10;
 /**
- * Coût de GFA DÉCLARÉ → montant en € : le montant déclaré s'il existe, sinon le pourcentage déclaré × CA TTC du bilan
- * (base demandée : CA TTC). null : aucun coût déclaré ou CA TTC absent. Pure.
+ * Coût de GFA DÉCLARÉ → montant en € : le montant déclaré s'il existe, sinon le pourcentage déclaré × CA HT du bilan
+ * (BANQUE-GFA-CHAT-1 : base du moteur de bilan). L'ancienne saisie en % du CA TTC n'est JAMAIS convertie (origine null).
+ * null : aucun coût déclaré utilisable, ou CA HT absent. Pure.
  */
-export function coutGfaDeclare(p: PiecesDeclarees | null | undefined, caTtc: number | null | undefined): { coutEur: number | null; origine: 'eur' | 'pct' | null } {
+export function coutGfaDeclare(p: PiecesDeclarees | null | undefined, caHt: number | null | undefined): { coutEur: number | null; origine: 'eur' | 'pct' | null } {
   if (fini(p?.gfaCoutEur)) return { coutEur: p.gfaCoutEur, origine: 'eur' };
-  if (fini(p?.gfaCoutPct)) return { coutEur: fini(caTtc) && caTtc > 0 ? Math.round((p.gfaCoutPct * caTtc) / 100) : null, origine: 'pct' };
+  if (fini(p?.gfaCoutPctCaHt)) return { coutEur: fini(caHt) && caHt > 0 ? Math.round((p.gfaCoutPctCaHt * caHt) / 100) : null, origine: 'pct' };
   return { coutEur: null, origine: null };
 }
 /**
  * Impact INDICATIF du coût de GFA déclaré sur la marge du bilan calculé : résultat − coût, rapporté au CA HT. Ne modifie
- * aucun montant du bilan ; pas de double compte si le bilan porte déjà un poste de GFA chiffré. Pure.
+ * aucun montant du bilan ; « déjà au bilan » si le bilan porte un poste de GFA chiffré (pas de double compte). Pure.
  */
 export function impactIndicatifGfa(p: PiecesDeclarees | null | undefined, b: BilanPourGfa = {}): ImpactGfa {
-  const c = coutGfaDeclare(p, b.caTtc);
-  if (c.origine === null) return { etat: 'sans_cout' };
-  if (c.coutEur === null) return { etat: 'non_calcule', coutEur: null, origine: c.origine, motif: 'coût déclaré en % du CA TTC, mais CA TTC du bilan non renseigné : montant non calculé' };
-  if (fini(b.posteGfaEur) && b.posteGfaEur !== 0) return { etat: 'non_calcule', coutEur: c.coutEur, origine: c.origine, motif: `le bilan calculé porte déjà un poste de garantie financière d’achèvement (${eur(b.posteGfaEur)}) : coût déclaré non ajouté, pour éviter un double compte` };
+  const c = coutGfaDeclare(p, b.caHt);
+  if (fini(b.posteGfaEur) && b.posteGfaEur !== 0) return { etat: 'deja_au_bilan', posteGfaEur: b.posteGfaEur, coutEur: c.coutEur, origine: c.origine };
+  if (c.origine === null) return fini(p?.gfaCoutPct) ? { etat: 'a_ressaisir', ancienPctCaTtc: p.gfaCoutPct } : { etat: 'sans_cout' };
+  if (c.coutEur === null) return { etat: 'non_calcule', coutEur: null, origine: c.origine, motif: 'coût déclaré en % du CA HT, mais CA HT du bilan non renseigné : montant non calculé' };
   if (!fini(b.caHt) || b.caHt <= 0 || !fini(b.resultat)) return { etat: 'non_calcule', coutEur: c.coutEur, origine: c.origine, motif: 'bilan complet non calculé (CA HT ou résultat non renseigné)' };
   const resultatIndicatif = b.resultat - c.coutEur;
   const margeBilanPct = fini(b.margePct) ? b.margePct : arrondi1((b.resultat / b.caHt) * 100);
@@ -378,17 +395,28 @@ export function impactIndicatifGfa(p: PiecesDeclarees | null | undefined, b: Bil
   return { etat: 'calcule', coutEur: c.coutEur, origine: c.origine, resultatBilan: b.resultat, resultatIndicatif, margeBilanPct, margeIndicativePct, ecartPoints: arrondi1(margeIndicativePct - margeBilanPct) };
 }
 const points = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${grouper(Math.abs(x), Number.isInteger(x) ? 0 : 1)} point${Math.abs(x) > 1 ? 's' : ''}`;
-/** Ligne d'information de la section 7 (null sans impact calculé). Ne cite aucun montant non déclaré ou non calculé. */
+/** BANQUE-GFA-CHAT-1 — libellé imposé quand le coût de GFA est déjà dans le bilan calculé. */
+export const LIB_DEJA_AU_BILAN = 'déjà au bilan';
+/** Écart (au-delà d'un euro et de 1 %) entre le poste de GFA du bilan et le coût déclaré, dit ; null sinon. */
+const ecartPosteDeclare = (i: Extract<ImpactGfa, { etat: 'deja_au_bilan' }>): string | null =>
+  i.coutEur !== null && Math.abs(i.coutEur - i.posteGfaEur) > Math.max(1, i.posteGfaEur * 0.01)
+    ? `coût déclaré par l’utilisateur ${eur(i.coutEur)}${i.origine === 'pct' ? ' (pourcentage déclaré × CA HT du bilan)' : ''}, différent du poste du bilan — à vérifier`
+    : null;
+/** Ligne d'information de la section 7 (null sans impact calculé ni coût déjà au bilan). Ne cite aucun montant non déclaré ou non calculé. */
 export function ligneInformationGfa(i: ImpactGfa): string | null {
+  if (i.etat === 'deja_au_bilan') {
+    const e = ecartPosteDeclare(i);
+    return `Information : coût de la garantie financière d’achèvement ${LIB_DEJA_AU_BILAN} calculé (poste de ${eur(i.posteGfaEur)} ci-dessus) — aucun impact indicatif à ajouter${e ? ` ; ${e}` : ''}.`;
+  }
   if (i.etat !== 'calcule') return null;
-  return `Information (${LIB_INDICATIF_HORS_BILAN}) : avec le coût de garantie financière d’achèvement déclaré par l’utilisateur (${eur(i.coutEur)}${i.origine === 'pct' ? ', pourcentage déclaré appliqué au CA TTC du bilan' : ''}), le résultat passerait de ${eur(i.resultatBilan)} à ${eur(i.resultatIndicatif)} et la marge de ${pct(i.margeBilanPct)} à ${pct(i.margeIndicativePct)} du CA HT (${points(i.ecartPoints)}). Le bilan et les indicateurs ci-dessus n’intègrent pas ce coût (détail : annexe C).`;
+  return `Information (${LIB_INDICATIF_HORS_BILAN}) : avec le coût de garantie financière d’achèvement déclaré par l’utilisateur (${eur(i.coutEur)}${i.origine === 'pct' ? ', pourcentage déclaré appliqué au CA HT du bilan' : ''}), le résultat passerait de ${eur(i.resultatBilan)} à ${eur(i.resultatIndicatif)} et la marge de ${pct(i.margeBilanPct)} à ${pct(i.margeIndicativePct)} du CA HT (${points(i.ecartPoints)}). Le bilan et les indicateurs ci-dessus n’intègrent pas ce coût (détail : annexe C).`;
 }
-/** Écart entre le coût déclaré en € et le coût déclaré en % du CA TTC (au-delà de 1 %), signalé. */
-function ecartCoutsDeclares(p: PiecesDeclarees, caTtc: number | null | undefined): string | null {
-  if (!fini(p.gfaCoutEur) || !fini(p.gfaCoutPct) || !fini(caTtc) || caTtc <= 0) return null;
-  const implicite = Math.round((p.gfaCoutPct * caTtc) / 100);
+/** Écart entre le coût déclaré en € et le coût déclaré en % du CA HT (au-delà de 1 %), signalé. */
+function ecartCoutsDeclares(p: PiecesDeclarees, caHt: number | null | undefined): string | null {
+  if (!fini(p.gfaCoutEur) || !fini(p.gfaCoutPctCaHt) || !fini(caHt) || caHt <= 0) return null;
+  const implicite = Math.round((p.gfaCoutPctCaHt * caHt) / 100);
   if (Math.abs(implicite - p.gfaCoutEur) <= Math.max(1, p.gfaCoutEur * 0.01)) return null;
-  return `Garantie financière d’achèvement : coût déclaré en euros (${eur(p.gfaCoutEur)}) différent du coût déclaré en pourcentage (${pct(p.gfaCoutPct)} du CA TTC du bilan, soit ${eur(implicite)}) — le montant en euros est retenu pour l’information indicative.`;
+  return `Garantie financière d’achèvement : coût déclaré en euros (${eur(p.gfaCoutEur)}) différent du coût déclaré en pourcentage (${pct(p.gfaCoutPctCaHt)} du CA HT du bilan, soit ${eur(implicite)}) — le montant en euros est retenu pour l’information indicative.`;
 }
 
 /** État de l'attestation de GFA dans les pièces jointes, selon le statut déclaré (jamais présumée). Pure. */
@@ -405,7 +433,7 @@ export function etatAttestationGfa(p: PiecesDeclarees, jointes: PiecesJointesCon
 export interface ContexteGaranties extends BilanPourGfa { readonly piecesJointes?: PiecesJointesConnues }
 /** La rubrique « Garanties » a-t-elle quelque chose à dire (GFA ou sûretés déclarées) ? */
 export const garantiesDeclarees = (p: PiecesDeclarees): boolean =>
-  !!(p.gfaStatut || p.gfaGarant || p.gfaForme || fini(p.gfaCoutPct) || fini(p.gfaCoutEur) || p.garanties);
+  !!(p.gfaStatut || p.gfaGarant || p.gfaForme || fini(p.gfaCoutPct) || fini(p.gfaCoutPctCaHt) || fini(p.gfaCoutEur) || p.garanties);
 
 /** Annexe C « Garanties » : GFA et sûretés proposées, déclaratives (null : rien de déclaré). */
 export function sectionGaranties(p: PiecesDeclarees, ctx: ContexteGaranties = {}): SectionDocument | null {
@@ -419,11 +447,13 @@ export function sectionGaranties(p: PiecesDeclarees, ctx: ContexteGaranties = {}
     ['Garant (banque ou assureur)', p.gfaGarant ?? 'non renseigné', p.gfaGarant ? statut : '—'],
     ['Forme de la garantie', p.gfaForme ? LIB_FORME_GFA[p.gfaForme] : 'non renseignée', p.gfaForme ? statut : '—'],
   ];
-  if (fini(p.gfaCoutPct)) gfa.push(['Coût déclaré, en % du CA TTC', pct(p.gfaCoutPct), statut]);
+  // BANQUE-GFA-CHAT-1 : % du CA HT ou € (bases du bilan) ; l'ancienne saisie en % du CA TTC est dite « à ressaisir », jamais convertie.
+  if (fini(p.gfaCoutPctCaHt)) gfa.push(['Coût déclaré, en % du CA HT', pct(p.gfaCoutPctCaHt), statut]);
   if (fini(p.gfaCoutEur)) gfa.push(['Coût déclaré', eur(p.gfaCoutEur), statut]);
-  if (!fini(p.gfaCoutPct) && !fini(p.gfaCoutEur)) gfa.push(['Coût de la garantie', 'non renseigné', 'aucune valeur par défaut : coût à demander au garant']);
-  const c = coutGfaDeclare(p, ctx.caTtc);
-  if (c.origine === 'pct') gfa.push(['Coût correspondant en euros', c.coutEur === null ? 'non calculé' : eur(c.coutEur), c.coutEur === null ? 'CA TTC du bilan non renseigné' : `calcul Mimmoza : ${pct(p.gfaCoutPct)} déclaré × CA TTC du bilan (${eur(ctx.caTtc)})`]);
+  if (fini(p.gfaCoutPct)) gfa.push(['Coût déclaré (ancienne saisie, en % du CA TTC)', `${pct(p.gfaCoutPct)} — à ressaisir`, 'base différente de celle du bilan (CA HT) : non convertie — à ressaisir en % du CA HT ou en € dans « Compléter le dossier banque »']);
+  if (!fini(p.gfaCoutPctCaHt) && !fini(p.gfaCoutEur) && !fini(p.gfaCoutPct)) gfa.push(['Coût de la garantie', 'non renseigné', 'aucune valeur par défaut : coût à demander au garant']);
+  const c = coutGfaDeclare(p, ctx.caHt);
+  if (c.origine === 'pct') gfa.push(['Coût correspondant en euros', c.coutEur === null ? 'non calculé' : eur(c.coutEur), c.coutEur === null ? 'CA HT du bilan non renseigné' : `calcul Mimmoza : ${pct(p.gfaCoutPctCaHt)} déclaré × CA HT du bilan (${eur(ctx.caHt)})`]);
   const att = etatAttestationGfa(p, ctx.piecesJointes);
   gfa.push(['Attestation de garantie financière d’achèvement', att.texte, 'état des pièces jointes du dossier']);
   el.push({ type: 'tableau', titre: 'Garantie financière d’achèvement (GFA)', tete: ['Élément', 'Valeur', 'Statut'], lignes: gfa });
@@ -432,13 +462,18 @@ export function sectionGaranties(p: PiecesDeclarees, ctx: ContexteGaranties = {}
   if (i.etat === 'calcule') {
     el.push({ type: 'tableau', titre: `Impact du coût de GFA déclaré sur la marge (${LIB_INDICATIF_HORS_BILAN})`, tete: ['Élément', 'Valeur', 'Calcul'], lignes: [
       ['Résultat avant impôt du bilan Mimmoza', eur(i.resultatBilan), 'calcul Mimmoza (bilan sans coût de GFA)'],
-      ['Coût de GFA déclaré', eur(i.coutEur), i.origine === 'eur' ? 'déclaré par l’utilisateur' : 'pourcentage déclaré × CA TTC du bilan'],
+      ['Coût de GFA déclaré', eur(i.coutEur), i.origine === 'eur' ? 'déclaré par l’utilisateur' : 'pourcentage déclaré × CA HT du bilan'],
       ['Résultat indicatif après coût de GFA', eur(i.resultatIndicatif), `${LIB_INDICATIF_HORS_BILAN} : résultat du bilan − coût déclaré`],
       ['Marge sur CA HT : bilan → indicative', `${pct(i.margeBilanPct)} → ${pct(i.margeIndicativePct)} (${points(i.ecartPoints)})`, `${LIB_INDICATIF_HORS_BILAN} : résultat indicatif ÷ CA HT du bilan`],
     ] });
-    el.push({ type: 'paragraphe', ton: 'discret', texte: 'Ligne d’information : le bilan calculé, ses indicateurs (section 7) et la fiche de synthèse gardent leurs montants ; pour intégrer ce coût au prix de revient, il doit être saisi dans le bilan.' });
+    el.push({ type: 'paragraphe', ton: 'discret', texte: 'Ligne d’information : le bilan calculé, ses indicateurs (section 7) et la fiche de synthèse gardent leurs montants ; pour intégrer ce coût au prix de revient, relancer le bilan avec ce coût (« Recalculer le bilan avec ces valeurs » dans « Compléter le dossier banque »).' });
   } else if (i.etat === 'non_calcule') {
     el.push({ type: 'paragraphe', ton: 'discret', texte: `Impact du coût de GFA déclaré sur la marge (${LIB_INDICATIF_HORS_BILAN}) : non calculé — ${i.motif}.` });
+  } else if (i.etat === 'deja_au_bilan') {
+    const e = ecartPosteDeclare(i);
+    el.push({ type: 'paragraphe', ton: 'discret', texte: `Impact du coût de GFA sur la marge : ${LIB_DEJA_AU_BILAN} — le bilan calculé porte déjà un poste de garantie financière d’achèvement (${eur(i.posteGfaEur)}) : coût déclaré non ajouté, pour éviter un double compte${e ? ` ; ${e}` : ''}.` });
+  } else if (i.etat === 'a_ressaisir') {
+    el.push({ type: 'paragraphe', ton: 'discret', texte: `Impact du coût de GFA déclaré sur la marge : non calculé — ancienne saisie en % du CA TTC (${pct(i.ancienPctCaTtc)}), à ressaisir en % du CA HT ou en €.` });
   }
   // Sûretés proposées (déclaratives) : celles cochées, et celles qui ne le sont pas (rien n'est présumé).
   const g = p.garanties;
@@ -450,7 +485,7 @@ export function sectionGaranties(p: PiecesDeclarees, ctx: ContexteGaranties = {}
   } else el.push({ type: 'paragraphe', ton: 'discret', texte: 'Sûretés proposées par le porteur (hypothèque, nantissement des parts de la SCCV, caution des dirigeants, garantie d’achèvement des VRD) : non renseignées — aucune n’est présumée.' });
   const def = definitionPiece('gfa');
   if (def.justificatif) el.push({ type: 'paragraphe', ton: 'discret', texte: `Justificatif à joindre : ${def.justificatif} ; pour chaque sûreté proposée, l’acte ou l’engagement correspondant.` });
-  const inc = [...incoherences(p).filter(estIncoherenceGaranties), ...[ecartCoutsDeclares(p, ctx.caTtc)].filter((x): x is string => !!x),
+  const inc = [...incoherences(p).filter(estIncoherenceGaranties), ...[ecartCoutsDeclares(p, ctx.caHt)].filter((x): x is string => !!x),
     ...(att.jointe && p.gfaStatut && p.gfaStatut !== 'obtenue' ? [`Garantie financière d’achèvement : attestation jointe alors que la garantie est déclarée « ${LIB_STATUT_GFA[p.gfaStatut].toLowerCase()} » — statut à vérifier.`] : [])];
   if (inc.length) el.push({ type: 'encadre', ton: 'alerte', lignes: [`Incohérences signalées (${inc.length}), non corrigées — à vérifier avec les pièces :`, ...inc] });
   return { titre: TITRE_SECTION_GARANTIES, elements: el };

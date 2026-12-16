@@ -57,6 +57,8 @@ export const DEFAUTS = {
   fraisDossierEur: { valeur: 8000, unite: '€', libelle: 'Frais de dossier / garanties (forfait)', origine: `${PAGE} financingFeesEur` },
   commissionEngagementPct: { valeur: 0, unite: '%', libelle: 'Commission d\'engagement', origine: NON_RENSEIGNE },
   garantiePct: { valeur: 0, unite: '% CA', libelle: 'Garantie financière d\'achèvement', origine: NON_RENSEIGNE },
+  // BANQUE-GFA-CHAT-1 : lu SEULEMENT quand un montant est saisi (jamais appliqué par défaut).
+  garantieEur: { valeur: 0, unite: '€', libelle: 'Garantie financière d\'achèvement (montant)', origine: NON_RENSEIGNE },
   fraisBancairesEur: { valeur: 0, unite: '€', libelle: 'Frais bancaires', origine: NON_RENSEIGNE },
   // ── Planning (ÉV.4 de la page) ──
   dureeAcquisitionMois: { valeur: 3, unite: 'mois', libelle: 'Durée d\'acquisition', origine: `${PAGE} dureeAcquisitionMois` },

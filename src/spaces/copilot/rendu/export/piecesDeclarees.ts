@@ -22,6 +22,11 @@
 // sûretés proposées. Tout est DÉCLARATIF et facultatif ; aucun champ ajouté ne compte dans « N pièces sur 10 » (les 10
 // pièces et leurs champs principaux sont inchangés). Délais de recours : régime applicable selon la date de délivrance
 // (regimeDelaisRecours), le calcul de la date indicative est inchangé.
+// BANQUE-GFA-CHAT-1 : coût de GFA saisi comme le moteur de bilan le lit — en % du CA HT (gfaCoutPctCaHt) OU en € ;
+// l'ancienne saisie en % du CA TTC (gfaCoutPct) est RELUE mais n'est plus saisissable ni convertie (base ambiguë) :
+// affichée « à ressaisir ». Pièce « crédit » : commission d'engagement (% du crédit sollicité), frais bancaires, frais de
+// structure (forfait HT et / ou % du CA HT), déclarés pour être repris dans le bilan À LA DEMANDE de l'utilisateur
+// (bouton « Recalculer le bilan avec ces valeurs » : message préparé pour le chat, aucun calcul dans le navigateur).
 // =============================================================================
 import { dateFr, eur, grouper, pct } from './documentExport.ts';
 
@@ -86,7 +91,10 @@ export interface PiecesDeclarees {
   readonly gfaGarant?: string;
   /** BANQUE-GARANTIES-1 : forme de la GFA, coût déclaré (% du CA TTC ou montant en €). */
   readonly gfaForme?: FormeGfa;
+  /** ANCIENNE saisie (BANQUE-GARANTIES-1), en % du CA TTC : relue, plus saisissable, jamais convertie — « à ressaisir ». */
   readonly gfaCoutPct?: number;
+  /** BANQUE-GFA-CHAT-1 : coût de la GFA en % du CA HT (même base que le moteur de bilan). */
+  readonly gfaCoutPctCaHt?: number;
   readonly gfaCoutEur?: number;
   readonly promoteurSociete?: string;
   /** BANQUE-GARANTIES-1 : SIREN (9 chiffres) de la société de promotion et de la SCCV. */
@@ -110,6 +118,11 @@ export interface PiecesDeclarees {
   readonly creditSollicite?: number;
   /** BANQUE-INTEGRATION-3 (raccord BANQUE-FICHE-1 n° 2) : durée du crédit sollicité, en mois, déclarée. */
   readonly creditDureeMois?: number;
+  /** BANQUE-GFA-CHAT-1 : commission d'engagement (% du crédit sollicité), frais bancaires (€ HT), frais de structure (€ HT, % du CA HT). */
+  readonly creditCommissionPct?: number;
+  readonly creditFraisBancairesEur?: number;
+  readonly fraisStructureEur?: number;
+  readonly fraisStructurePctCaHt?: number;
   /** BANQUE-LOTS-1 : grille de prix par lot déclarée (pièce « Pré-commercialisation »). */
   readonly lots?: readonly LotDeclare[];
   /** Date (AAAA-MM-JJ) de la dernière déclaration de chaque pièce. */
@@ -125,6 +138,8 @@ type TypeChamp = 'texte' | 'date' | 'montant' | 'entier' | 'pourcentage' | 'choi
 export interface DefinitionChamp {
   readonly cle: ChampPiece; readonly piece: ClePiece; readonly libelle: string; readonly type: TypeChamp;
   readonly choix?: readonly { readonly valeur: string; readonly libelle: string }[]; readonly aide?: string;
+  /** BANQUE-GFA-CHAT-1 : champ ANCIEN, relu du stockage mais plus saisissable (affiché « à ressaisir » ; texte dit). */
+  readonly aRessaisir?: string;
 }
 export interface DefinitionPiece {
   readonly cle: ClePiece; readonly libelle: string;
@@ -188,10 +203,13 @@ export const CHAMPS_PIECES: readonly DefinitionChamp[] = [
   { cle: 'reservationsPctCa', piece: 'precommercialisation', libelle: 'Part du chiffre d’affaires déclarée (%)', type: 'pourcentage', aide: 'facultatif : sert seulement sans bilan complet ; sinon le taux calculé sur le bilan fait foi' },
   { cle: 'gfaStatut', piece: 'gfa', libelle: 'Statut de la garantie', type: 'choix', choix: options(LIB_STATUT_GFA) },
   { cle: 'gfaGarant', piece: 'gfa', libelle: 'Garant (banque ou assureur)', type: 'texte' },
-  // BANQUE-GARANTIES-1 : forme et coût DÉCLARÉS (aucune valeur par défaut) ; le coût n'entre pas dans le bilan calculé.
+  // BANQUE-GARANTIES-1 : forme et coût DÉCLARÉS (aucune valeur par défaut). BANQUE-GFA-CHAT-1 : coût en % du CA HT OU en €
+  // (bases du moteur de bilan) ; il entre dans le bilan seulement quand l'utilisateur relance le calcul avec ces valeurs.
   { cle: 'gfaForme', piece: 'gfa', libelle: 'Forme de la garantie', type: 'choix', choix: options(LIB_FORME_GFA) },
-  { cle: 'gfaCoutPct', piece: 'gfa', libelle: 'Coût de la garantie, en % du CA TTC (%)', type: 'pourcentage', aide: 'tel que proposé par le garant ; ou le montant ci-dessous' },
+  { cle: 'gfaCoutPctCaHt', piece: 'gfa', libelle: 'Coût de la garantie, en % du CA HT (%)', type: 'pourcentage', aide: 'tel que proposé par le garant ; ou le montant ci-dessous, pas les deux' },
   { cle: 'gfaCoutEur', piece: 'gfa', libelle: 'Coût de la garantie (€)', type: 'montant', aide: 'montant total proposé par le garant' },
+  { cle: 'gfaCoutPct', piece: 'gfa', libelle: 'Coût de la garantie, ancienne saisie en % du CA TTC (%)', type: 'pourcentage',
+    aRessaisir: 'base différente de celle du bilan (CA HT) : non convertie — à ressaisir en % du CA HT ou en €' },
   { cle: 'promoteurSociete', piece: 'promoteur', libelle: 'Raison sociale de la société de promotion', type: 'texte' },
   { cle: 'promoteurSiren', piece: 'promoteur', libelle: 'SIREN de la société de promotion', type: 'siren', aide: '9 chiffres' },
   { cle: 'promoteurForme', piece: 'promoteur', libelle: 'Forme juridique', type: 'texte', aide: 'ex. SAS, SARL' },
@@ -207,6 +225,12 @@ export const CHAMPS_PIECES: readonly DefinitionChamp[] = [
   { cle: 'apportFondsPropres', piece: 'apport', libelle: 'Apport en fonds propres prévu (€)', type: 'montant' },
   { cle: 'creditSollicite', piece: 'credit', libelle: 'Montant de crédit sollicité (€)', type: 'montant' },
   { cle: 'creditDureeMois', piece: 'credit', libelle: 'Durée du crédit sollicité (mois)', type: 'entier' },
+  // BANQUE-GFA-CHAT-1 : postes attendus par la banque, DÉCLARÉS (aucune valeur par défaut) ; repris dans le bilan seulement
+  // quand l'utilisateur relance le calcul (« Recalculer le bilan avec ces valeurs »).
+  { cle: 'creditCommissionPct', piece: 'credit', libelle: 'Commission d’engagement, en % du crédit sollicité (%)', type: 'pourcentage', aide: 'proposée par la banque' },
+  { cle: 'creditFraisBancairesEur', piece: 'credit', libelle: 'Frais bancaires (dossier, garanties), total HT (€)', type: 'montant' },
+  { cle: 'fraisStructureEur', piece: 'credit', libelle: 'Frais de structure imputés à l’opération, forfait HT (€)', type: 'montant' },
+  { cle: 'fraisStructurePctCaHt', piece: 'credit', libelle: 'Frais de structure imputés à l’opération, en % du CA HT (%)', type: 'pourcentage', aide: 's’ajoute au forfait s’il y en a un' },
 ];
 const DEF_CHAMP = new Map(CHAMPS_PIECES.map((c) => [c.cle, c]));
 const DEF_PIECE = new Map(PIECES.map((p) => [p.cle, p]));
@@ -525,6 +549,9 @@ export function incoherencesPorteurGaranties(p: PiecesDeclarees): string[] {
   const doublons = [...new Set(annees.filter((a, i) => annees.indexOf(a) !== i))];
   if (doublons.length) r.push(`Comptes de la société : exercice(s) ${doublons.join(', ')} déclaré(s) plusieurs fois.`);
   if (p.gfaStatut === 'accord_principe' && !p.gfaGarant) r.push('Garantie financière d’achèvement : accord de principe déclaré sans garant.');
+  // BANQUE-GFA-CHAT-1 : le bilan prend la GFA en % du CA HT OU en € ; les deux déclarés : à trancher par l'utilisateur.
+  if (typeof p.gfaCoutEur === 'number' && typeof p.gfaCoutPctCaHt === 'number') r.push('Garantie financière d’achèvement : coût déclaré à la fois en euros et en % du CA HT — le bilan n’en prend qu’un : gardez une seule forme.');
+  if (typeof p.gfaCoutPct === 'number') r.push(`Garantie financière d’achèvement : ancienne saisie du coût en % du CA TTC (${pct(p.gfaCoutPct)}) — à ressaisir en % du CA HT ou en € (non convertie).`);
   return r;
 }
 

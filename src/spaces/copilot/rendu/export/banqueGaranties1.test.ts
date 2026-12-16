@@ -219,27 +219,32 @@ test('bloc C — coût de GFA déclaré : ligne d’information « indicatif, ho
   // Vigilance et fiche : le coût déclaré est rappelé, toujours « indicatif, hors bilan calculé ».
   assert.match(vigilance(avec).find((x) => x.startsWith(PREFIXE_PRIX_REVIENT_SOUS_ESTIME))!, /Coût de garantie financière d’achèvement déclaré par l’utilisateur : 45 000 €, marge indicative de .* \(indicatif, hors bilan calculé\)\.$/);
   assert.match(ligne(tab(avec.fiche!, 'État des pièces'), 'Garantie')[2], /coût déclaré 45 000 € \(marge indicative \d+,\d %, hors bilan calculé\)$/);
-  // Coût en % du CA TTC : appliqué au CA TTC du bilan ; écart € / % signalé.
-  assert.deepEqual(coutGfaDeclare({ gfaCoutPct: 1 }, 2000000), { coutEur: 20000, origine: 'pct' });
-  assert.deepEqual(coutGfaDeclare({ gfaCoutPct: 1 }, null), { coutEur: null, origine: 'pct' });
+  // BANQUE-GFA-CHAT-1 (changement voulu) : coût en % du CA HT, appliqué au CA HT du bilan (base du moteur) ; écart € / % signalé.
+  // L'ancienne saisie en % du CA TTC n'est plus convertie (base ambiguë) : aucun montant.
+  assert.deepEqual(coutGfaDeclare({ gfaCoutPctCaHt: 1 }, 2000000), { coutEur: 20000, origine: 'pct' });
+  assert.deepEqual(coutGfaDeclare({ gfaCoutPctCaHt: 1 }, null), { coutEur: null, origine: 'pct' });
+  assert.deepEqual(coutGfaDeclare({ gfaCoutPct: 1 }, 2000000), { coutEur: null, origine: null });
   assert.deepEqual(coutGfaDeclare({}, 2000000), { coutEur: null, origine: null });
-  const pctDoc = dossierBanqueDepuisProjet(p, EDITE, { pieces: { ...BASE, gfaCoutPct: 1.2, gfaCoutEur: 1000 } });
+  const pctDoc = dossierBanqueDepuisProjet(p, EDITE, { pieces: { ...BASE, gfaCoutPctCaHt: 1.2, gfaCoutEur: 1000 } });
   const tC = texte(pctDoc, section(pctDoc, TITRE_SECTION_GARANTIES));
-  assert.match(tC, /coût déclaré en euros \(1 000 €\) différent du coût déclaré en pourcentage \(1,2 % du CA TTC du bilan, soit .* €\)/);
+  assert.match(tC, /coût déclaré en euros \(1 000 €\) différent du coût déclaré en pourcentage \(1,2 % du CA HT du bilan, soit .* €\)/);
   // Pas de double compte : le bilan porte déjà un poste de GFA chiffré (saisi dans le moteur).
   const gfaMoteur = complet({ ...ENTREE, garantie_financiere_achevement_pct_ca_ht: 1 });
   const dm = dossierBanqueDepuisProjet(gfaMoteur, EDITE, { pieces: { ...BASE, gfaCoutEur: 45000 } });
   assert.ok(!section(dm, /^7\./).elements.some((e) => e.type === 'encadre' && e.lignes.some((x) => x.includes(LIB_INDICATIF_HORS_BILAN))));
-  assert.match(texte(dm, section(dm, TITRE_SECTION_GARANTIES)), /non calculé — le bilan calculé porte déjà un poste de garantie financière d’achèvement \(.* €\) : coût déclaré non ajouté, pour éviter un double compte/);
+  // BANQUE-GFA-CHAT-1 (changement voulu) : « déjà au bilan » au lieu de « non calculé » (même explication du non-ajout).
+  assert.match(texte(dm, section(dm, TITRE_SECTION_GARANTIES)), /déjà au bilan — le bilan calculé porte déjà un poste de garantie financière d’achèvement \(.* €\) : coût déclaré non ajouté, pour éviter un double compte/);
   // Projet incomplet : impact non calculé, aucun montant inventé dans les sections 1 à 11 ni dans la fiche.
-  const dp = dossierBanqueDepuisProjet(partiel(), EDITE, { pieces: { ...BASE, gfaCoutPct: 1 } });
-  assert.equal(impactIndicatifGfa({ gfaCoutPct: 1 }, {}).etat, 'non_calcule');
+  const dp = dossierBanqueDepuisProjet(partiel(), EDITE, { pieces: { ...BASE, gfaCoutPctCaHt: 1 } });
+  assert.equal(impactIndicatifGfa({ gfaCoutPctCaHt: 1 }, {}).etat, 'non_calcule');
+  assert.deepEqual(impactIndicatifGfa({ gfaCoutPct: 1 }, { caHt: 10, resultat: 5 }), { etat: 'a_ressaisir', ancienPctCaTtc: 1 });
   assert.equal(impactIndicatifGfa({ gfaCoutEur: 10 }, { caHt: null, resultat: 5 }).etat, 'non_calcule');
   assert.equal(impactIndicatifGfa({}, { caHt: 10, resultat: 5 }).etat, 'sans_cout');
   assert.equal(ligneInformationGfa({ etat: 'sans_cout' }), null);
   assert.doesNotMatch(textesDuDocument({ ...dp, sections: dp.sections.slice(0, 11), manques: [], legende: undefined }).join('\n'), /\d\s?€/);
-  assert.match(texte(dp, section(dp, TITRE_SECTION_GARANTIES)), /Coût correspondant en euros\nnon calculé\nCA TTC du bilan non renseigné/);
-  assert.deepEqual(detailsGfaFiche({ gfaCoutPct: 1 }, { attestationGfaJointe: false, impactGfa: null }), ['coût déclaré 1 % du CA TTC']);
+  assert.match(texte(dp, section(dp, TITRE_SECTION_GARANTIES)), /Coût correspondant en euros\nnon calculé\nCA HT du bilan non renseigné/);
+  assert.deepEqual(detailsGfaFiche({ gfaCoutPctCaHt: 1 }, { attestationGfaJointe: false, impactGfa: null }), ['coût déclaré 1 % du CA HT']);
+  assert.deepEqual(detailsGfaFiche({ gfaCoutPct: 1 }, { attestationGfaJointe: false, impactGfa: null }), ['coût à ressaisir (ancienne saisie 1 % du CA TTC)']);
   assert.doesNotMatch(textesFiche(dp.fiche!).join('\n'), /marge indicative/);
 });
 
@@ -288,7 +293,7 @@ test('rendu : PDF et Word portent les annexes B et C, la ligne indicative ; fich
   assert.equal(pdf.getNumberOfPages(), construirePdfDocument({ ...d, fiche: undefined }).getNumberOfPages() + 1, 'la fiche tient sur une page');
   assert.match(pages[1], /Montants : calcul Mimmoza/, 'dernière ligne de la fiche sur sa page');
   // Fiche « maximale » (toutes les lignes ajoutées renseignées, durée du crédit, coût en € et en %, 5 opérations) : une page.
-  const max = dossierBanqueDepuisProjet(complet(), EDITE, { annexesJointes: annexesJointes(), pieces: { ...BASE, gfaCoutEur: 45000, gfaCoutPct: 1.2, creditDureeMois: 24, creditSollicite: 3197531, apportFondsPropres: 802468,
+  const max = dossierBanqueDepuisProjet(complet(), EDITE, { annexesJointes: annexesJointes(), pieces: { ...BASE, gfaCoutEur: 45000, gfaCoutPctCaHt: 1.2, creditDureeMois: 24, creditSollicite: 3197531, apportFondsPropres: 802468,
     foncierNature: 'compromis', foncierDateSignature: '2026-10-15', reservationsNombre: 7, reservationsMontant: 1357911,
     operations: [...BASE.operations!, { nom: 'D', statut: 'projete' }, { nom: 'E' }], comptesSociete: [{ exercice: 2025, caEur: 12345678, resultatEur: -1234567, fondsPropresEur: 2345678 }] } });
   assert.equal(construirePdfDocument(max).getNumberOfPages(), construirePdfDocument({ ...max, fiche: undefined }).getNumberOfPages() + 1, 'fiche maximale sur une page');
@@ -297,7 +302,7 @@ test('rendu : PDF et Word portent les annexes B et C, la ligne indicative ; fich
   // Formulaire : champs et groupes ajoutés, sûretés dans la pièce GFA.
   const html = renderToStaticMarkup(h(PiecesBanque, { pieces: BASE, onChange: () => {}, aujourdhui: EDITE }));
   for (const x of ['SIREN de la société de promotion', 'SIREN de la SCCV', 'aria-label="Bénéficiaires effectifs"', 'aria-label="Comptes de la société de promotion"', 'Rôle du porteur — ligne 1',
-    'Forme de la garantie', 'Coût de la garantie, en % du CA TTC (%)', 'Coût de la garantie (€)', 'Accord de principe', 'Garantie d’achèvement des VRD', 'hors bilan calculé', 'régime de l’art. L. 600-12-2']) assert.ok(html.includes(x), x);
+    'Forme de la garantie', 'Coût de la garantie, en % du CA HT (%)', 'Coût de la garantie (€)', 'Accord de principe', 'Garantie d’achèvement des VRD', 'hors bilan calculé', 'régime de l’art. L. 600-12-2']) assert.ok(html.includes(x), x);
   const iGfa = html.indexOf('Garantie financière d’achèvement</legend>'), iSur = html.indexOf('aria-label="Garanties proposées (déclaratives)"'), iPorteur = html.indexOf('Porteur et références</legend>');
   assert.ok(iGfa > 0 && iSur > iGfa && iSur < iPorteur, 'sûretés dans la pièce GFA');
   assert.equal((html.match(/aria-label="Exercice \(année\) — exercice \d"/g) ?? []).length, 2, 'deux exercices');

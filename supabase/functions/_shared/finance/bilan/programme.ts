@@ -339,6 +339,8 @@ export function entreesDepuisProgramme(p: EntreesProgramme, prixLlsForce?: numbe
     ['commissionEngagementPct', 'commissionEngagementPct', 'Commission d’engagement', '% du plafond du crédit'],
     ['plafondCreditEur', 'plafondCreditEur', 'Plafond du crédit', '€'],
     ['fraisBancairesEur', 'fraisBancairesEur', 'Frais bancaires', '€'],
+    // BANQUE-GFA-CHAT-1 : GFA en montant forfaitaire (exclusive du % ; absente : rien ne change).
+    ['garantieEur', 'garantieFinanciereAchevementEur', 'Garantie financière d’achèvement (montant)', '€'],
   ] as const) {
     const v = pb[cle];
     if (fini(v)) { financement[k] = v; fournie(`postesBancaires.${cle}`, lib, v, unite); }

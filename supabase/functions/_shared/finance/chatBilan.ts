@@ -1,7 +1,7 @@
 import { computeFinancialBalance } from './proForma.ts';
 import { empreinte, executerOmbre, ombreTchat, type MontantsTchat } from './bilan/ombre.ts';
 import { bilanProgramme, enEuros as enEurosChat, estIleDeFrance, type EntreesProgramme, type ProvenanceProgramme } from './bilan/programme.ts';
-import { lireEntreesBanque } from './bilan/tresorerieProgramme.ts';
+import { lireEntreesBanque, MOTIF_GFA_DOUBLE } from './bilan/tresorerieProgramme.ts';
 import type { LotTravaux } from './bilan/types.ts';
 import { calendrierEtFraisFinanciers } from './bilan/calendrier.ts';
 import { bilanHypothesesCoutActif, hypothesesCout, type ContexteDpgf } from './hypothesesCout.ts';
@@ -64,6 +64,8 @@ export const CHAT_BILAN_SCHEMA = {
     // ── BANQUE-MOTEUR-1 / BANQUE-FUSION-5 : postes bancaires, frais de structure, appels de fonds VEFA (mode programme) ──
     // Absents : 0 € comme avant, signalés « à chiffrer » dans data.postes_a_chiffrer ; jamais de valeur par défaut.
     garantie_financiere_achevement_pct_ca_ht: pctField('Mode programme : garantie financière d’achèvement en % du CA HT, SEULEMENT si l’utilisateur la donne.'),
+    // BANQUE-GFA-CHAT-1 : montant forfaitaire, exclusif du % (les deux ensemble : refus).
+    garantie_financiere_achevement_eur: { ...money, description: 'Mode programme : garantie financière d’achèvement en MONTANT total (€), SEULEMENT si l’utilisateur la donne en euros ; jamais avec garantie_financiere_achevement_pct_ca_ht.' },
     commission_engagement_pct: pctField('Mode programme : commission d’engagement du crédit en % du plafond du crédit, SEULEMENT si l’utilisateur la donne (avec plafond_credit_eur).'),
     plafond_credit_eur: { ...money, description: 'Mode programme : plafond du crédit d’accompagnement accordé ou demandé, SEULEMENT si l’utilisateur le donne.' },
     frais_bancaires_eur: { ...money, description: 'Mode programme : frais bancaires (dossier, garanties) en total HT, SEULEMENT si l’utilisateur les donne ; 0 seulement s’il le confirme.' },
@@ -81,7 +83,8 @@ export const CHAT_BILAN_SCHEMA = {
       ? 'Prix d’acquisition du terrain (les deux modes).'
       : key === 'travaux_eur' ? `${label} : total HT donné par l’utilisateur (les deux modes ; en mode programme, remplace le coût au m²).`
       : `${label} (mode déclaré seulement) : total, sans double compte. Zéro uniquement si confirmé ou explicitement exclu par l’utilisateur.` }])),
-    fonds_propres_eur: { ...money, description: 'Facultatif, pour un ratio résultat / fonds propres ; ne permet pas un TRI.' },
+    // BANQUE-GFA-CHAT-1 (consigne À VALIDER PAR ALBÉ) : en mode programme, l'apport entre dans la trésorerie du moteur.
+    fonds_propres_eur: { ...money, description: 'Apport en fonds propres, SEULEMENT si l’utilisateur le donne. Mode programme : apport du porteur dans la trésorerie du moteur (le crédit finance le reste ; TRI des fonds propres calculé). Mode déclaré : ratio résultat / fonds propres seulement, sans TRI.' },
     marge_cible_pct: { type: 'number', minimum: 0, exclusiveMaximum: 100, description: 'Facultatif, cible sur chiffre d’affaires.' },
     hypotheses: { type: 'array', items: { type: 'string' }, description: 'Hypothèses, sources des montants et exclusions explicitement acceptées. N’invente aucun montant.' },
   },
@@ -194,7 +197,7 @@ function avecComplementProgramme(p: EntreesProgramme, c: ComplementProgramme | n
  * BANQUE-FUSION-5 : définies et lues dans bilan/tresorerieProgramme.ts (même lecture pour l'outil et pour le rejeu du
  * dossier de financement côté navigateur) ; réexportées ici sous le même nom. Déclarées dans CHAT_BILAN_SCHEMA.
  */
-export { ENTREES_APPELS_FONDS, ENTREES_POSTES_BANCAIRES } from './bilan/tresorerieProgramme.ts';
+export { ENTREE_GFA_MONTANT, ENTREES_APPELS_FONDS, ENTREES_POSTES_BANCAIRES } from './bilan/tresorerieProgramme.ts';
 
 /** BANQUE-MOTEUR-1 — options de sortie. `tresorerieMensuelle` : joint `affichage.tresorerie_mensuelle` (réservé à l'écran). */
 export interface OptionsSortieBilan { readonly tresorerieMensuelle?: boolean }
@@ -238,7 +241,8 @@ export function calculerBilanProgramme(input: Record<string, unknown>, complemen
   }
   // BANQUE-MOTEUR-1 : postes bancaires / structure et appels de fonds VEFA (absents : rien ne change).
   // BANQUE-FUSION-5 : lecture partagée avec le rejeu du dossier de financement (même ordre, mêmes bornes, mêmes refus).
-  const { postesBancaires, appelsFondsVefa } = lireEntreesBanque(input, num, () => invalid.push('appels_fonds_vefa (avancement ou jalons)'));
+  // BANQUE-GFA-CHAT-1 : GFA en % ET en € → refus clair (une seule forme).
+  const { postesBancaires, appelsFondsVefa } = lireEntreesBanque(input, num, () => invalid.push('appels_fonds_vefa (avancement ou jalons)'), () => invalid.push(MOTIF_GFA_DOUBLE));
   // BANQUE-REPRISE-1 : champs banque de la sortie (voir INTERRUPTEUR_BILAN_TRESORERIE).
   const sortieBanque = !!(options.tresorerie ?? optionsDeLEnvironnement().tresorerie) || !!options.tresorerieMensuelle || !!postesBancaires || !!appelsFondsVefa;
   if (!sdp || sdp <= 0) invalid.push('sdp_m2 strictement positive');

@@ -183,6 +183,8 @@ export function controleAppelsFondsVefa(r: ResultatBilanUnique, j: JalonsVefaRes
 export interface PostesBancairesSaisis {
   /** Garantie financière d'achèvement, en % du CA HT (règle du moteur : payée au début des travaux). */
   readonly garantieFinanciereAchevementPctCaHt?: number;
+  /** BANQUE-GFA-CHAT-1 : garantie financière d'achèvement en montant forfaitaire (€), exclusive du % du CA HT. */
+  readonly garantieFinanciereAchevementEur?: number;
   /** Commission d'engagement, en % du plafond du crédit (règle du moteur : payée à l'acte). */
   readonly commissionEngagementPct?: number;
   /** Plafond du crédit (€) : assiette de la commission ; au-delà, le moteur appelle un complément de fonds propres. */
@@ -208,6 +210,11 @@ export const ENTREES_POSTES_BANCAIRES = {
   frais_structure_eur: ['fraisStructureEur', 1e12],
   frais_structure_pct_ca_ht: ['fraisStructurePctCaHt', 100],
 } as const satisfies Record<string, readonly [keyof PostesBancairesSaisis, number]>;
+/**
+ * BANQUE-GFA-CHAT-1 — entrée ADDITIVE : garantie financière d'achèvement en MONTANT (€), exclusive du % du CA HT. Tenue à
+ * part des 6 postes BANQUE-MOTEUR-1 (leur liste et leur ordre de lecture sont inchangés) ; lue juste après eux.
+ */
+export const ENTREE_GFA_MONTANT = { cle: 'garantie_financiere_achevement_eur', champ: 'garantieFinanciereAchevementEur', max: 1e12 } as const;
 /** BANQUE-MOTEUR-1 — appels de fonds VEFA : `appels_fonds_vefa` ('avancement' | 'jalons') et avancements du chantier. */
 export const ENTREES_APPELS_FONDS = ['appels_fonds_vefa', 'avancement_fondations_pct_duree_travaux', 'avancement_hors_eau_pct_duree_travaux'] as const;
 
@@ -218,16 +225,25 @@ export interface EntreesBanqueLues {
   readonly appelsFondsVefa?: DemandeAppelsFondsVefa;
 }
 
+/** BANQUE-GFA-CHAT-1 — refus quand la GFA est donnée à la fois en % du CA HT et en montant (€). */
+export const MOTIF_GFA_DOUBLE = 'garantie_financiere_achevement_eur et garantie_financiere_achevement_pct_ca_ht : une seule forme de la garantie financière d’achèvement (montant en € OU % du CA HT), pas les deux';
+
 /**
- * Lecture des 9 entrées BANQUE-MOTEUR-1 (6 postes, 3 appels de fonds), dans cet ordre. `num` est le lecteur numérique de
- * l'appelant (borne max ; il peut noter les valeurs invalides) ; `modeVefaInvalide` est appelé, à sa place dans cet ordre,
- * si `appels_fonds_vefa` est présent sans valoir « avancement » ni « jalons ». Pure ; même résultat pour l'outil et le rejeu.
+ * Lecture des 10 entrées BANQUE-MOTEUR-1 / BANQUE-GFA-CHAT-1 (7 postes, 3 appels de fonds), dans cet ordre. `num` est le
+ * lecteur numérique de l'appelant (borne max ; il peut noter les valeurs invalides) ; `modeVefaInvalide` est appelé, à sa
+ * place dans cet ordre, si `appels_fonds_vefa` est présent sans valoir « avancement » ni « jalons » ; `gfaDouble` (BANQUE-
+ * GFA-CHAT-1) est appelé, juste après les postes, si la GFA est donnée en % ET en € (l'appelant refuse le calcul). Pure ;
+ * même résultat pour l'outil et le rejeu.
  */
 export function lireEntreesBanque(
   input: Readonly<Record<string, unknown>>, num: (cle: string, max: number) => number | undefined, modeVefaInvalide: () => void = () => {},
+  gfaDouble: () => void = () => {},
 ): EntreesBanqueLues {
   const postesBancaires: { -readonly [K in keyof PostesBancairesSaisis]?: number } = {};
   for (const [k, [champ, max]] of Object.entries(ENTREES_POSTES_BANCAIRES)) { const v = num(k, max); if (v !== undefined) postesBancaires[champ] = v; }
+  const gfaEur = num(ENTREE_GFA_MONTANT.cle, ENTREE_GFA_MONTANT.max);
+  if (gfaEur !== undefined) postesBancaires[ENTREE_GFA_MONTANT.champ] = gfaEur;
+  if (fini(postesBancaires.garantieFinanciereAchevementPctCaHt) && fini(postesBancaires.garantieFinanciereAchevementEur)) gfaDouble();
   const brut = input.appels_fonds_vefa;
   const modeVefa: 'jalons' | 'avancement' | undefined = brut === 'jalons' || brut === 'avancement' ? brut : undefined;
   if (brut !== undefined && brut !== null && !modeVefa) modeVefaInvalide();
@@ -259,7 +275,7 @@ export function postesAChiffrer(r: ResultatBilanUnique, s: PostesBancairesSaisis
   for (const p of POSTES_BANCAIRES_A_CHIFFRER) {
     if (euro(montant(p.cle)) !== 0) continue;
     let motif: string | null = null;
-    if (p.cle === 'financier.garantie') motif = fini(s?.garantieFinanciereAchevementPctCaHt) ? null : MOTIF_NON_SAISI;
+    if (p.cle === 'financier.garantie') motif = fini(s?.garantieFinanciereAchevementPctCaHt) || fini(s?.garantieFinanciereAchevementEur) ? null : MOTIF_NON_SAISI;
     else if (p.cle === 'financier.commission') {
       if (!fini(s?.commissionEngagementPct)) motif = MOTIF_NON_SAISI;
       else if (s!.commissionEngagementPct! > 0 && !fini(s?.plafondCreditEur)) motif = 'plafond du crédit non saisi : 0 € — à chiffrer';
