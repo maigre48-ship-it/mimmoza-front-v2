@@ -1269,6 +1269,62 @@
             "maximum": 100,
             "description": "Commercialisation en % du CA HT, si l’utilisateur le donne."
           },
+          "garantie_financiere_achevement_pct_ca_ht": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Mode programme : garantie financière d’achèvement en % du CA HT, SEULEMENT si l’utilisateur la donne."
+          },
+          "commission_engagement_pct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Mode programme : commission d’engagement du crédit en % du plafond du crédit, SEULEMENT si l’utilisateur la donne (avec plafond_credit_eur)."
+          },
+          "plafond_credit_eur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "Mode programme : plafond du crédit d’accompagnement accordé ou demandé, SEULEMENT si l’utilisateur le donne."
+          },
+          "frais_bancaires_eur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "Mode programme : frais bancaires (dossier, garanties) en total HT, SEULEMENT si l’utilisateur les donne ; 0 seulement s’il le confirme."
+          },
+          "frais_structure_eur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "description": "Mode programme : frais de structure du promoteur en forfait HT, SEULEMENT si l’utilisateur les donne."
+          },
+          "frais_structure_pct_ca_ht": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Mode programme : frais de structure en % du CA HT, SEULEMENT si l’utilisateur les donne."
+          },
+          "appels_fonds_vefa": {
+            "type": "string",
+            "enum": [
+              "avancement",
+              "jalons"
+            ],
+            "description": "Mode programme : appels de fonds VEFA. avancement (défaut) = au prorata des travaux ; jalons = paliers de l’art. R261-14 du CCH, seulement avec les deux avancements ci-dessous donnés par l’utilisateur."
+          },
+          "avancement_fondations_pct_duree_travaux": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Mode programme : avancement (en % de la durée des travaux) à l’achèvement des fondations, selon le planning donné par l’utilisateur."
+          },
+          "avancement_hors_eau_pct_duree_travaux": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Mode programme : avancement (en % de la durée des travaux) à la mise hors d’eau, selon le planning donné par l’utilisateur."
+          },
           "base_montants": {
             "type": "string",
             "enum": [
