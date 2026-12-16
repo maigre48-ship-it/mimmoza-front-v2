@@ -20,6 +20,8 @@ export const FORMAT_REPONSE_CHAT = [
   '- Une question à l\'utilisateur : une phrase interrogative claire en premier, puis les options en liste « - », une par ligne.',
   // LOT D1 — une réponse longue s'affiche comme un DOCUMENT (conclusion encadrée, sections numérotées, réserves et sources en pied).
   '- Réponse longue (analyse, étude, bilan, estimation) : elle s\'affiche comme un document professionnel. Ordre : 1 à 3 phrases de conclusion SANS titre ; puis des sections « ## Titre » courtes et SANS numéro (la numérotation est automatique) ; chiffres comparés en tableau Markdown ; puis « ## Réserves » et « ## Sources » en dernier.',
+  // BANQUE-CHAT-PREP-1 — aucune fourchette « habituelle » ni norme non sourcée (réserves comprises).
+  '- Aucune fourchette ou valeur « habituelle », « standard » ou « usuelle » (prix, coût, marge, taux, ratio), ni norme, label ou référence réglementaire, qu\'aucun outil ni l\'utilisateur n\'a fournis dans cette conversation : dis que la valeur n\'est pas sourcée et propose l\'outil qui la fournirait.',
 ].join('\n');
 
 /** Consignes de format des textes de mission affichés (objectif, plan, questions, synthèse). */
