@@ -6,6 +6,7 @@ import { sansBlocsChoix } from '../utils/choixCliquables.ts';
 import { texteExportable } from '../utils/exportCopilotPdf.ts';
 import { MENTION_CALENDRIER, lireCalendrierBilan, tableauxCalendrierBilan } from '../rendu/calendrierBilan.ts';
 import { lireCoutTravauxBilan, tableauCoutTravauxBilan } from '../rendu/coutTravauxBilan.ts';
+import { controleCoutSiteActif, lireControleCoutBilan, tableauxControleCoutBilan } from '../rendu/controleCoutBilan.ts';
 import { hypotheseBilanLisible } from '../rendu/hypothesesBilanLisibles.ts';
 
 export type ExportCell = string | number | boolean | null;
@@ -54,7 +55,10 @@ export function chartTable(chart: ReportChart): ReportTable {
 }
 const STATES = { running: 'Recherche en cours', ready: 'Résultats disponibles', partial: 'Données partielles', empty: 'Aucun résultat', error: 'Source indisponible' };
 
-export function buildResponseReport(params: { response: ChatMessage; question?: string | null }, exportedAt = new Date().toISOString()): ResponseReport {
+/** CHIFFRAGE-2 : interrupteur du site VITE_CHIFFRAGE_CONTROLE (éteint par défaut ; hors Vite, ex. tests Node : éteint). */
+const CONTROLE_COUT_SITE_ACTIF = controleCoutSiteActif((import.meta as { env?: Record<string, unknown> }).env);
+
+export function buildResponseReport(params: { response: ChatMessage; question?: string | null; controleCout?: boolean }, exportedAt = new Date().toISOString()): ResponseReport {
   // Intégration MPP 2 : blocs techniques (```mimmoza-blocs```, ```mimmoza-action```, marqueurs) retirés avant l'export.
   const texte = texteExportable(params.response.text);
   const report: ResponseReport = { title: 'Analyse immobilière Mimmoza', question: params.question ? texteExportable(params.question) : '', responseDate: params.response.createdAt, exportDate: exportedAt,
@@ -113,6 +117,9 @@ export function buildResponseReport(params: { response: ChatMessage; question?: 
       }
       // BILAN-CALENDRIER-UI-1 : calendrier et frais financiers (COPILOT_BILAN_DUREES actif) ; absents → rien d'ajouté.
       // BILAN-COUT-UI-1 : hypothèses de coût des travaux (COPILOT_BILAN_HYPOTHESES_COUT actif) et mentions « à valider » ; absentes → rien d'ajouté.
+      // CHIFFRAGE-2 : contrôle du coût des travaux (site allumé ET data.controle_cout présent) ; sinon rien d'ajouté.
+      const controleCout = (params.controleCout ?? CONTROLE_COUT_SITE_ACTIF) ? lireControleCoutBilan(d) : null;
+      if (controleCout) { section.tables.push(...tableauxControleCoutBilan(controleCout)); section.notes.push(`Contrôle du coût des travaux : ${controleCout.titreVerdict}. ${controleCout.mention}`); }
       const coutTravaux = lireCoutTravauxBilan(d);
       if (coutTravaux) { section.tables.push(tableauCoutTravauxBilan(coutTravaux)); section.notes.push(`Coût des travaux : ${coutTravaux.mention}`); }
       const calendrier = lireCalendrierBilan(d);
