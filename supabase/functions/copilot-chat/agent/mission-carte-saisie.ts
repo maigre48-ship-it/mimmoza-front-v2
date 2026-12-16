@@ -707,6 +707,8 @@ export interface ProgrammeReglesDeclarees {
   readonly surface_terrain_m2: number | null;
   readonly motif_m03: string | null;
   readonly source: string;
+  /** FIABILITE-M06-M13-1 : d'autres règles chiffrées sont lues, mais ni hauteur ni emprise (absent : aucune règle lue). */
+  readonly regles_partielles?: true;
 }
 
 type ContextePrealable = Parameters<Prealable>[0];
@@ -739,8 +741,20 @@ function empriseEnPctLue(lu: string, nom: string | null, terrain: number, empris
   return `${l} de ${m2(terrain)}, soit ${m2(emprise)}`;
 }
 
-/** Préalable de M06 quand M03 n'a lu aucune règle chiffrée (interrupteur allumé) : valeurs déclarées, panne motivée, ou question. */
-function reglesDeclareesOuQuestion(c: ContextePrealable, u: Obj): Readonly<Record<string, unknown>> {
+/**
+ * FIABILITE-M06-M13-1 (interrupteur COPILOT_MISSION_M06_M13_ROBUSTES) : M03 a lu des règles chiffrées (recul, pleine terre…)
+ * mais NI la hauteur (ou les niveaux) NI l'emprise au sol : même question que « aucune règle chiffrée », textes exacts.
+ */
+export const QUESTION_REGLES_M06_PARTIELLES = 'Mimmoza n’a lu ni la hauteur maximale (ou le nombre de niveaux) ni l’emprise au sol maximale pour ce terrain : quelle hauteur maximale (en mètres) ou quel nombre de niveaux, et quelle emprise au sol maximale (en % du terrain ou en m²) lisez-vous dans votre règlement ? Vous pouvez aussi répondre « je ne sais pas ».';
+const LU_PARTIEL = 'ni hauteur maximale (ou nombre de niveaux) ni emprise au sol maximale lues par Mimmoza';
+
+/**
+ * Préalable de M06 quand M03 n'a lu aucune règle chiffrée (interrupteur allumé) : valeurs déclarées, panne motivée, ou question.
+ * FIABILITE-M06-M13-1 : `o.partielle` (interrupteur COPILOT_MISSION_M06_M13_ROBUSTES seulement) — d'autres règles sont lues,
+ * mais ni la hauteur ni l'emprise ; absent : textes d'avant, à l'identique.
+ */
+export function reglesDeclareesOuQuestion(c: ContextePrealable, u: Obj, o: { readonly partielle?: boolean } = {}): Readonly<Record<string, unknown>> {
+  const partielle = o.partielle === true;
   const r = reglesDesSaisies(c.saisies[CHAMP_REGLES_DECLAREES]);
   const motif = typeof u.motif_a_completer === 'string' ? u.motif_a_completer : null;
   const { surface: terrain, nom: nomTerrain } = terrainDuPourcentage(c, u);
@@ -757,12 +771,12 @@ function reglesDeclareesOuQuestion(c: ContextePrealable, u: Obj): Readonly<Recor
     throw new PanneModule(`secteur réservé aux activités : logement non admis, à vérifier en mairie (carte communale${typeof u.rnu_secteur === 'string' ? `, ${u.rnu_secteur}` : ''} ; standard CNIG « Secteur réservé aux activités », art. R161-5 du code de l’urbanisme) : aucun programme de logements calculé ; un certificat d’urbanisme peut le confirmer`);
   }
   if (r?.inconnu) {
-    throw new PanneModule(`aucune règle chiffrée lue par Mimmoza${motif ? ` (${motif})` : ''} et règles non connues de l’utilisateur (« je ne sais pas ») : programme non calculé, aucune hauteur ni emprise n’est supposée ; les modules qui ne dépendent pas du programme continuent`);
+    throw new PanneModule(`${partielle ? LU_PARTIEL : 'aucune règle chiffrée lue par Mimmoza'}${motif ? ` (${motif})` : ''} et règles non connues de l’utilisateur (« je ne sais pas ») : programme non calculé, aucune hauteur ni emprise n’est supposée ; les modules qui ne dépendent pas du programme continuent`);
   }
   const graphiques = (Array.isArray(u.valeurs_graphiques) ? (u.valeurs_graphiques as unknown[]) : []).filter((x): x is string => typeof x === 'string').slice(0, 3);
   const question = (precision: string) => new SaisieRequise({
-    code: c.ligne.code, champ: CHAMP_REGLES_DECLAREES, question: QUESTION_REGLES_M06,
-    explication: `${precision}La synthèse d’urbanisme n’a lu aucune règle chiffrée pour ce terrain${typeof u.zone === 'string' ? ` (zone ${u.zone})` : ''} : à compléter${motif ? ` (${motif})` : ''}.` +
+    code: c.ligne.code, champ: CHAMP_REGLES_DECLAREES, question: partielle ? QUESTION_REGLES_M06_PARTIELLES : QUESTION_REGLES_M06,
+    explication: `${precision}La synthèse d’urbanisme n’a lu ${partielle ? 'ni hauteur maximale (ou nombre de niveaux) ni emprise au sol maximale' : 'aucune règle chiffrée'} pour ce terrain${typeof u.zone === 'string' ? ` (zone ${u.zone})` : ''} : à compléter${motif ? ` (${motif})` : ''}.` +
       (graphiques.length ? ` Valeur(s) lue(s) au document graphique, non reprises dans un calcul : ${graphiques.join(' ; ')}.` : '') +
       ` Aucune hauteur ni emprise n’est supposée. Répondez par exemple ${EXEMPLE_REGLES_M06} : le programme sera calculé avec vos valeurs, marquées « ${MENTION_DECLARE} », puis le bilan et les documents reprendront. Si vous répondez « je ne sais pas », le module « Programme et faisabilité » est remboursé et la mission continue avec les modules qui n’en dépendent pas.`,
   });
@@ -776,7 +790,8 @@ function reglesDeclareesOuQuestion(c: ContextePrealable, u: Obj): Readonly<Recor
     sdp_m2: Math.round(emprise * r.hauteur.niveaux), emprise_m2: emprise,
     emprise_lu: r.emprise.m2 !== null ? r.emprise.lu : empriseEnPctLue(r.emprise.lu, nomTerrain, terrain!, emprise),
     niveaux: r.hauteur.niveaux, hauteur_m: r.hauteur.hauteurM, hauteur_lu: r.hauteur.lu, surface_terrain_m2: terrain, motif_m03: motif,
-    source: `emprise ${m2(emprise)} × ${r.hauteur.niveaux} niveau(x) — hauteur et emprise ${MENTION_DECLARE} (aucune règle chiffrée lue par Mimmoza)`,
+    source: `emprise ${m2(emprise)} × ${r.hauteur.niveaux} niveau(x) — hauteur et emprise ${MENTION_DECLARE} (${partielle ? 'ni hauteur ni emprise lues par Mimmoza' : 'aucune règle chiffrée lue par Mimmoza'})`,
+    ...(partielle ? { regles_partielles: true as const } : {}),
   };
   return { programme_declare: programme };
 }
