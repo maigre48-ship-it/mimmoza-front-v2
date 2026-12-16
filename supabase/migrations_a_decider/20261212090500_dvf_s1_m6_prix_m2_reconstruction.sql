@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] dans la nuit du 15 au 16/12/2026 (DVF-SUITE-1 M6, en 8 blocs, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (nuit du 15 au 16/12/2026). Jamais de db push.
 -- =============================================================================
 -- DVF-SUITE-1 / M6 — Reconstruction de public.dvf_prix_m2 depuis la vue dvf propre (3 semestres) + recalcul de
 --                    market_cp_features_monthly (2025-01 → 2026-06)   (FACULTATIVE — voir « UTILITÉ »)

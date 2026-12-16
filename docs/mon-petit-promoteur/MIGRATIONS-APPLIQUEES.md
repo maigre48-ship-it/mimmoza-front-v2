@@ -1,6 +1,7 @@
 # Registre des migrations appliquées en production HORS `db push`
 
-Créé par MENAGE-1 le 09/12/2026, mis à jour par MENAGE-1B le 10/12/2026 (MEP 16 et 17) puis par l'intégration 19 le 10/12/2026 (MEP-18 et MENAGE-1) et par l'intégration 23 le 12/12/2026 (DVF-IMPORT-A2, MEP-22). Projet Supabase `fwvrqngbafqdaekbdfnm`.
+Créé par MENAGE-1 le 09/12/2026, mis à jour par MENAGE-1B le 10/12/2026 (MEP 16 et 17) puis par l'intégration 19 le 10/12/2026 (MEP-18 et MENAGE-1) et par l'intégration 23 le 12/12/2026 (DVF-IMPORT-A2, MEP-22), puis par ALIGNE-MIGRATIONS-1 le 16/12/2026 (DVF-SUITE-1 M2, M5, M6
+et INSEE-POP-2, nuit du 15 au 16/12/2026). Projet Supabase `fwvrqngbafqdaekbdfnm`.
 
 ## Pourquoi ce registre
 Les migrations de Mimmoza sont appliquées **à la main, par l'éditeur SQL de Supabase**, une à une, avec leur
@@ -141,16 +142,29 @@ Aucune migration (sites jusqu'à `1d7ffa5e`).
 | SECURITE-DEFINER-1 (≈ 16 h 10) | `20261212200000_securite_definer_1.sql` | `20261212200000_securite_definer_1_rollback.sql` | sur les 24 surcharges des 21 fonctions visées, seules restent exécutables par le navigateur `_revue_est_proprietaire(uuid)` (authenticated, voulu : liens de revue) et `plu_get_for_parcelle_any(text,text)` (surcharge non visée, non DEFINER) ; service_role garde l'accès partout |
 | SECU-APPORTEUR-1 étape 2 (≈ 16 h 11) | `20261212220100_secu_apporteur_1_etape2.sql` | section « ÉTAPE 2 » de `20261212220000_secu_apporteur_1_rollback.sql` | `apporteur_deals_update` = `(auth.uid() = user_id)` en USING et en WITH CHECK |
 
+## DVF-SUITE-1 et INSEE-POP-2 — nuit du 15 au 16/12/2026 (éditeur SQL, Albé ; inscrit par ALIGNE-MIGRATIONS-1)
+
+| Migration | Fichier (`supabase/migrations_a_decider/`) | Retour arrière | Preuve en base (16/12/2026, lecture seule) |
+|---|---|---|---|
+| DVF-SUITE-1 M2 (**version modifiée**) | `20261212090100_dvf_s1_m2_stats_commune_departement.sql` | `….rollback.sql` | les deux signatures de `get_dvf_market_stats_commune` présentes, SECURITY DEFINER, ACL `{postgres=X/postgres,service_role=X/postgres}` (ni authenticated ni anon). Modification à l'application : la nouvelle surcharge `(text, text, integer, text)` reçoit `revoke … from authenticated` + `grant execute … to service_role` au lieu de `grant execute … to authenticated, service_role` (sinon elle aurait rouvert au navigateur ce que SECURITY-DEFINER-1 a fermé le 14/12/2026). Le dépôt porte désormais la version appliquée |
+| DVF-SUITE-1 M5 | `20261212090400_dvf_s1_m5_depcom_v1.sql` | `….rollback.sql` | `dvf_market_kpis_depcom_v1` et `dvf_market_trend_depcom_v1` : version DVF-SUITE-1 en place |
+| DVF-SUITE-1 M6 (en 8 blocs) | `20261212090500_dvf_s1_m6_prix_m2_reconstruction.sql` | `….rollback.sql` | `dvf_prix_m2` reconstruite = 1 536 323 lignes ; `dvf_prix_m2_ancienne` conservée |
+| INSEE-POP-2 (**version modifiée**) | `20261212210000_insee_pop2_evolution_population.sql` (après import par `scripts/insee/importer-populations.mjs`) | `….rollback.sql` | `insee_pop_historique` = 628 254 lignes ; `insee_socioeco_communes` : 34 831 communes renseignées sur 34 930 ; Ascain (64065) `evolution_population_5y` = +9,14 % ; `get_population_trend` = version INSEE-POP-2, ACL `{postgres=X/postgres,service_role=X/postgres}`. Modification à l'application : le contrôle final (section 8) attend « service_role seul, ni authenticated ni anon » au lieu de « authenticated et service_role » |
+
+**DVF-SUITE-1 M4 `20261212090300_dvf_s1_m4_stats_code_postal.sql` : NON appliquée, par décision** (`get_dvf_stats` sans
+la version DVF-SUITE-1 au 16/12/2026). Elle reste dans la liste ci-dessous.
+Les 3 lignes de marquage ont été ajoutées en tête de M2, M5, M6 et INSEE-POP-2 (règle 2). Pas d'empreinte relevée :
+pour retrouver le texte d'avant marquage, `git show d499e9aa:supabase/migrations_a_decider/<fichier>` (M2 et
+INSEE-POP-2 : version d'AVANT la modification des droits).
+
 ## Migrations à décider, pas encore appliquées (pour mémoire, ne pas marquer)
-- `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : alimentation de
-  `insee_socioeco_communes.evolution_population_5y` ; pas encore faite au 10/12/2026 (34 930 lignes, 0 renseignée).
+- `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : non appliquée ;
+  **à ne plus appliquer telle quelle** — la colonne `evolution_population_5y` a été alimentée par INSEE-POP-2 dans la
+  nuit du 15 au 16/12/2026 (ci-dessus).
 - `20261211100300_dvf_a2_m4_suppression_s1_ancienne.*` (DVF-IMPORT-A2, branche `dvf-import-a`) : suppression de
   l'ancienne table `dvf_2025_s1_ancienne` (2 376 905 lignes, 403 Mo) ; **à décider, irréversible**.
-- `20261212090100_dvf_s1_m2_…`, `20261212090300_dvf_s1_m4_…`, `20261212090400_dvf_s1_m5_…`,
-  `20261212090500_dvf_s1_m6_…` (DVF-SUITE-1, entrés à la MEP 34) : à décider (journal `DVF-SUITE-1.md` § 8) ; aucun
-  code du site ni des fonctions Edge ne les suppose.
-- `20261212210000_insee_pop2_evolution_population.*` (INSEE-POP-2, entré à la MEP 34) : import des populations et
-  migration `evolution_population_5y` non faits ; aucun code ne les suppose.
+- `20261212090300_dvf_s1_m4_…` (DVF-SUITE-1, entré à la MEP 34) : **non appliquée par décision** (nuit du 15 au
+  16/12/2026). M2, M5 et M6 sont appliquées (voir ci-dessus).
 - À inscrire ici, avec leur preuve, le jour où elles sont appliquées.
 
 ## Option écartée : déplacer les fichiers vers `supabase/migrations/`
