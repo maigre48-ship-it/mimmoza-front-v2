@@ -22,6 +22,7 @@ import type { Maquette, MeublePlace } from "../../lib/maquette3d/modele";
 import type { Finitions } from "../../lib/maquette3d/finitions";
 import type { ReglagesExterieur } from "../../lib/maquette3d/exterieur";
 import { cheminsMaquette, empreinteSha256, idMaquetteSur, maquetteComplete } from "../../lib/maquette3d/maquetteComplete";
+import { avecDelaiDeGarde, DELAI_EXPORT_MAQUETTE_MS, MESSAGE_DELAI_EXPORT, suivreMontage } from "./gardesExport";
 import { placementPourRendu } from "../../lib/maquette3d/parcelle";
 import { ordreRoles, TAILLE_CIBLE_GLB, type ExportGlbMaquette } from "../../lib/maquette3d/exportGlb";
 import { construireMaquetteArchitecte, type MaquetteArchitecte } from "../../lib/studio/maquetteArchitecte";
@@ -113,7 +114,7 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
   const [bons, setBons] = useState<readonly BonRenduSite[]>(() => p.bons ?? lireBonsMaquette(visiteId));
   const [commandeFilm, setCommandeFilm] = useState<EtatCommande | null>(null);
   const monte = useRef(true);
-  useEffect(() => () => { monte.current = false; }, []);
+  useEffect(suivreMontage(monte), []);
 
   // Services du site, chargés à la demande (la visite publique ne les charge pas sans ce panneau).
   useEffect(() => {
@@ -146,7 +147,7 @@ export default function PanneauImagesFilmPro(p: ProprietesPanneauImagesFilmPro) 
   // ── export (commun à « Préparer » et « Télécharger ») ──
   const exporter = useCallback(async (creeLe: Date) => {
     setEtape("Export de la maquette 3D…");
-    const r = await p.exporter({ cree_le: creeLe.toISOString(), maquette_id: maquetteId });
+    const r = await avecDelaiDeGarde(p.exporter({ cree_le: creeLe.toISOString(), maquette_id: maquetteId }), DELAI_EXPORT_MAQUETTE_MS, MESSAGE_DELAI_EXPORT);
     const empreinte = await empreinteSha256(r.glb);
     const json = maquetteComplete({ maquette, meubles: p.meubles, finitions: p.finitions, exterieur: p.exterieur, cree_le: creeLe.toISOString(), empreinte_glb: empreinte });
     const roles = ordreRoles(r.bilan).map(([role, n]) => `${role} ${n}`).join(", ");

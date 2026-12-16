@@ -35,6 +35,7 @@ import {
 import { phraseSuiviTravail, type EtatTravailLu, type SuivreTravail } from '../../../lib/studio/suiviTravailRendu.ts';
 // IMAGES-FILM-1 (12/12/2026) — commande en cours retrouvée sur le compte quand le navigateur n'en a plus la mémoire.
 import { NOTE_COMMANDE_RETROUVEE } from '../../../lib/studio/commandeImageReprise.ts';
+import { suivreMontage } from '../../visite/gardesExport.ts';
 
 export interface ProprietesCarteCommandeImage {
   /** Aperçu d'image terminé dont la maquette 3D sera reprise. */
@@ -82,7 +83,7 @@ export function CarteCommandeImage({ source, client, lireSolde, conversationId, 
   const [erreur, setErreur] = useState<string | null>(null);
   const [annulationDemandee, setAnnulationDemandee] = useState(false);
   const monte = useRef(true);
-  useEffect(() => () => { monte.current = false; }, []);
+  useEffect(suivreMontage(monte), []);
 
   // Une commande finie reste mémorisée : à la réouverture, la livraison est relue (liens de téléchargement neufs).
   // « Nouvelle commande » l'oublie.
