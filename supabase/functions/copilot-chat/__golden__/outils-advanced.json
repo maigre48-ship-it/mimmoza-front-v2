@@ -1122,7 +1122,7 @@
   },
   {
     "name": "calculer_bilan_financier",
-    "description": "CALCULE un bilan de promotion / achat-travaux-revente directement dans le tchat, sans ouvrir de page, à partir des montants fournis ou expressément acceptés par l’utilisateur. Utilise le moteur financier unique de Mimmoza. MODE PROGRAMME dès qu’une SDP est connue : passe sdp_m2, prix_vente_m2_eur, foncier_eur et seulement ce que l’utilisateur a dit (base du prix, logements, LLS, coût des travaux) ; le moteur calcule TOUS les postes (SHAB, conversion TTC→HT, frais d’acquisition, taxe d’aménagement, sensibilités) : ne calcule aucun poste toi-même et cite « a_citer ». MODE DÉCLARÉ sans SDP : recettes de VENTE totales, dix postes de coûts, base HT ou TTC confirmée. Réutilise les chiffres déjà donnés dans l’échange ; lors d’une variante, conserve les autres données du dernier bilan du même projet. Ne transforme jamais un montant absent en zéro. L’outil retourne les données manquantes, ou le coût total, le solde avant fiscalité, la marge sur CA, le seuil d’équilibre et des sensibilités. Les chiffres issus des outils de coûts ou du marché restent des hypothèses à faire accepter. Ne remplace pas un business plan d’EXPLOITATION hôtelière, EHPAD ou locative par un bilan de vente ; clarifie si l’utilisateur souhaite vendre le bâtiment ou l’exploiter. Ne persiste pas de bilan dans l’opération et ne valide pas sa faisabilité.",
+    "description": "CALCULE un bilan de promotion / achat-travaux-revente directement dans le tchat, sans ouvrir de page, à partir des montants fournis ou expressément acceptés par l’utilisateur. Utilise le moteur financier unique de Mimmoza. MODE PROGRAMME dès qu’une SDP est connue : passe sdp_m2, prix_vente_m2_eur, foncier_eur et seulement ce que l’utilisateur a dit (base du prix, logements, LLS, coût des travaux ; pour le dossier banque : fonds propres, garantie financière d’achèvement en € ou en % du CA HT, commission d’engagement et plafond du crédit, frais bancaires, frais de structure) ; le moteur calcule TOUS les postes (SHAB, conversion TTC→HT, frais d’acquisition, taxe d’aménagement, sensibilités) : ne calcule aucun poste toi-même et cite « a_citer ». MODE DÉCLARÉ sans SDP : recettes de VENTE totales, dix postes de coûts, base HT ou TTC confirmée. Réutilise les chiffres déjà donnés dans l’échange ; lors d’une variante, conserve les autres données du dernier bilan du même projet. Ne transforme jamais un montant absent en zéro. L’outil retourne les données manquantes, ou le coût total, le solde avant fiscalité, la marge sur CA, le seuil d’équilibre et des sensibilités. Les chiffres issus des outils de coûts ou du marché restent des hypothèses à faire accepter. Ne remplace pas un business plan d’EXPLOITATION hôtelière, EHPAD ou locative par un bilan de vente ; clarifie si l’utilisateur souhaite vendre le bâtiment ou l’exploiter. Ne persiste pas de bilan dans l’opération et ne valide pas sa faisabilité.",
     "input_schema": {
       "type": "object",
       "properties": {
@@ -1255,6 +1255,12 @@
           "minimum": 0,
           "maximum": 100,
           "description": "Mode programme : garantie financière d’achèvement en % du CA HT, SEULEMENT si l’utilisateur la donne."
+        },
+        "garantie_financiere_achevement_eur": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000000000,
+          "description": "Mode programme : garantie financière d’achèvement en MONTANT total (€), SEULEMENT si l’utilisateur la donne en euros ; jamais avec garantie_financiere_achevement_pct_ca_ht."
         },
         "commission_engagement_pct": {
           "type": "number",
@@ -1396,7 +1402,7 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1000000000000,
-          "description": "Facultatif, pour un ratio résultat / fonds propres ; ne permet pas un TRI."
+          "description": "Apport en fonds propres, SEULEMENT si l’utilisateur le donne. Mode programme : apport du porteur dans la trésorerie du moteur (le crédit finance le reste ; TRI des fonds propres calculé). Mode déclaré : ratio résultat / fonds propres seulement, sans TRI."
         },
         "marge_cible_pct": {
           "type": "number",
