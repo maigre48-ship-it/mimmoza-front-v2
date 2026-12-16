@@ -94,10 +94,12 @@ import {
 // LIVRABLES-UX-1 (COPILOT_MISSION_COHERENCE_1, éteint : exécutants et préalables d'avant) : barème, mixité en tête, bâti, marge.
 import {
   LIGNE_BATI_ABSENT_COHERENTE, SUFFIXE_TITRE_MIXITE, avecCoutBaremeM13, avertissementMixiteEnTete, coherence1Active, coutBaremeDuPrealable,
-  provenanceMargeCible,
+  niveauxDuProgramme, provenanceMargeCible,
 } from './mission-coherence-1.ts';
 // TOUT-EN-LIGNE-1 : M07 = maquette 3D proposée (interrupteur COPILOT_M07_MAQUETTE, inerte sans COPILOT_MAQUETTE_3D).
 import { executeurM07Maquette, m07MaquetteActive } from './mission-m07-maquette.ts';
+// CHIFFRAGE-CONTROLE-1 : contrôle du coût des travaux de M13 (interrupteur COPILOT_CHIFFRAGE_CONTROLE, éteint par défaut).
+import { chiffrageControleM13Actif, controleCoutM13 } from './chiffrage-controle-m13.ts';
 import { MESSAGE_TRACE_ILLISIBLE, communeDeLAdresse, lireTerrainCadastral, m01CommuneGardeeActif, verifierCommune } from '../../_shared/mission-carte/commune-gardee.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
@@ -858,7 +860,7 @@ export function bilanProgrammeAuPrixSaisi(p: EntreesProgramme, prix: number, adm
   };
 }
 
-function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
+function m13(chiffrage = false, mixite = false, coherence = false, controleCout = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const g = obj(c.livres.get('M06')?.donnees);
@@ -969,6 +971,12 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
     ] : [];
     // CHIFFRAGE-1 : source du coût et écart avec le ratio (null interrupteur éteint ou sans chiffrage).
     const ajout = cout ? ajoutsM13(cout, ecartAvecRatio(entreesProgramme, cout, x)) : null;
+    // CHIFFRAGE-CONTROLE-1 (interrupteur éteint : null, M13 d'avant) : coût retenu comparé à la fourchette de référence,
+    // marge rejouée au foncier affiché, charge foncière au centre de la fourchette. Aucun montant affiché ne change.
+    const ctrl = controleCout && !inatteignable ? controleCoutM13({
+      entrees: entreesMx, bilan: bb, foncierEur: bPa ? pa!.valeur_eur : x, rebours: !bPa,
+      niveaux: niveauxDuProgramme(c.livres as never), sourceCout: cb?.source ?? null, chiffrageParLot: !!cout,
+    }) : null;
     const bloc: BlocSyntheseFinanciere = {
       type: 'synthese_financiere',
       // CARTE-PROGRAMME-1 : programme souhaité dit « — 12 logements souhaités » (titre ≤ 120 caractères) ; variante : d'avant.
@@ -999,6 +1007,7 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
         // LIVRABLES-UX-1 : provenance de la marge cible (éteint : jamais) ; coût au barème dit avec sa source.
         ...(coherence ? [provenanceMargeCible(inv.margeCiblePctCa, inv.margeCibleSource)] : []),
         ...(cb ? [`Coût des travaux : ${String(Math.round(cb.valeur))} €/m² SDP HT — ${cb.source}.`] : []),
+        ...(ctrl ? [ctrl.avertissement] : []),
         ...avertissementsVariante,
         ...(avertissementMixite && !mixiteEnTete ? [avertissementMixite] : []),
         ...(ajout ? ajout.avertissements : []),
@@ -1036,6 +1045,7 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
       `\nFormule : ${inv.formule.replace('par dichotomie sur le moteur unique (tolérance 1 centime)', 'recherché par approximations successives, au centime près')}.`,
       `\n_${MENTION_PROFESSIONNEL}_ Les hypothèses marquées [H] sont des valeurs par défaut documentées, à remplacer par les vôtres.`,
       ...(ajout ? [`\n${ajout.markdown}`] : []),
+      ...(ctrl ? [`\n${ctrl.markdown}`] : []),
     ].join('\n');
     return {
       blocs: [bloc, texte(md, 'Hypothèses du bilan, avec leur source.')],
@@ -1058,6 +1068,7 @@ function m13(chiffrage = false, mixite = false, coherence = false): Executeur {
         ...(mcs !== null ? { marge_cible_saisie: { pct_ca: mcs, source: SOURCE_MARGE_CIBLE_SAISIE } } : {}),
         ...(avertissementMixite ? { mixite_sociale: avertissementMixite } : {}),
         ...(ajout ? ajout.donnees : {}),
+        ...(ctrl ? { controle_cout: ctrl.controle, ...(ctrl.charge_fonciere_au_central_eur !== undefined ? { charge_fonciere_au_centre_fourchette_eur: ctrl.charge_fonciere_au_central_eur } : {}) } : {}),
       },
     } satisfies ResultatModule;
   });
@@ -1096,6 +1107,8 @@ export interface OptionsExecuteursReels {
   readonly m13Chiffrage?: boolean;
   /** LIVRABLES-UX-1 : défaut = interrupteur COPILOT_MISSION_COHERENCE_1 (éteint). */
   readonly coherence?: boolean;
+  /** CHIFFRAGE-CONTROLE-1 : défaut = interrupteur COPILOT_CHIFFRAGE_CONTROLE (éteint). */
+  readonly chiffrageControle?: boolean;
   /** M01-COMMUNE-1 : défaut = interrupteur COPILOT_M01_COMMUNE_GARDEE (éteint). */
   readonly communeGardee?: boolean;
   /** MIXITE-LLS-1 : défaut = interrupteur COPILOT_URBA_MIXITE (éteint). */
@@ -1236,7 +1249,7 @@ export function executeursLivrablesMoteur(lire?: (k: string) => string | undefin
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: (o.carteProgramme ?? carteProgrammeActif(o.lire)) ? avecProgrammeSouhaiteM06(m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif())) : m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire)) };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: (o.carteProgramme ?? carteProgrammeActif(o.lire)) ? avecProgrammeSouhaiteM06(m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif())) : m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif()), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire), o.chiffrageControle ?? chiffrageControleM13Actif(o.lire)) };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).
