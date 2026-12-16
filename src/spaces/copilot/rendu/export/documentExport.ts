@@ -181,7 +181,7 @@ export function sansConforme(t: string): string {
  * (dureePurgeMois, defauts.ts) ne changent pas. Pure, idempotente.
  */
 /** BANQUE-REPRISE-1 — décision « délais de recours » (À VALIDER PAR ALBÉ) : allumée par son propre commit ; faux = libellés d'avant. */
-export const DECISION_LIBELLE_RECOURS: boolean = false;
+export const DECISION_LIBELLE_RECOURS: boolean = true;
 
 export function libelleRecours(t: string): string {
   if (!DECISION_LIBELLE_RECOURS) return t;
