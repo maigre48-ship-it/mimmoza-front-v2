@@ -183,7 +183,9 @@ function ongletTresorerie(wb: ExcelJS.Workbook, t: TresorerieMensuelleTableur, t
     s.getColumn(1).width = 110;
     return null;
   }
-  const sous = t.debutOperation !== null
+  const sous = t.debutOperation !== null && t.origineDate === 'dates_declarees'
+    ? `Mois réels placés à partir des dates déclarées du foncier et du permis (annexe A du dossier), date prévue de démarrage des travaux non déclarée : affichage seulement (mêmes durées du calcul, mois translatés, montants inchangés). Montants HT en euros. Source : ${SRC_T}.`
+    : t.debutOperation !== null
     ? `Mois réels : premier mois des travaux = date prévue de démarrage des travaux ${t.origineDate === 'declaree' ? 'déclarée par l’utilisateur (annexe A du dossier)' : 'fournie'} ; phases antérieures remontées avec les durées du calcul. Montants HT en euros. Source : ${SRC_T}.`
     : `Mois relatifs (mois 1 = premier mois de l’opération) : date prévue de démarrage des travaux non renseignée. Montants HT en euros. Source : ${SRC_T}.`;
   type Col = { cle: string; titre: string; largeur: number };
@@ -366,6 +368,16 @@ function ongletSynthese(wb: ExcelJS.Workbook, d: DonneesProjet, t: TresorerieMen
   const retenu = montantPrecommercialisationRetenu(options.pieces);
   const preco = tauxPrecommercialisation(retenu.montant, b.caTtc);
   ind('Pré-commercialisation / CA TTC', null, preco, preco === null ? 'non modélisée par le calcul ; montant des réservations déclarées non renseigné' : calculPrecommercialisation(retenu.origine), S.preCommercialisationSurCaTtcMinPct, 'min', 'non renseignée');
+  // BANQUE-COHERENCE-1 : même ligne que la section 7 — hypothèse de rythme de ventes du calcul, distincte du constaté.
+  const lr = fin.elementsBilan.flatMap((e) => (e.type === 'tableau' && e.titre === 'Indicateurs du comité de crédit' ? e.lignes : [])).find((x) => x[0] === LIB_VENTES_SUPPOSEES);
+  const ry = fin.rythmeVentes;
+  if (lr && ry && ry.hypothesePct !== null) {
+    texte(s, l, 1, LIB_VENTES_SUPPOSEES);
+    const c = s.getCell(l, 2); c.value = ry.hypothesePct / 100; c.numFmt = FORMAT_PCT; c.font = police();
+    texte(s, l, 3, lr[2]);
+    texte(s, l, 4, libSeuilRythmeVentes());
+    texte(s, l, 5, lr[4]); l++;
+  }
   texte(s, l, 1, 'Ratios à une décimale, mêmes valeurs que le dossier PDF / Word. Les seuils indiqués sont des seuils de vigilance Mimmoza, pas des exigences de la banque : chaque établissement fixe les siennes.', { italic: true, color: { argb: GRIS } });
   s.mergeCells(l, 1, l, 5); l++;
   // ── Points de vigilance (mêmes textes que le dossier) ──
@@ -390,7 +402,8 @@ function ongletHypotheses(wb: ExcelJS.Workbook, d: DonneesProjet, t: TresorerieM
   texte(s, l, 1, 'Date prévue de démarrage des travaux');
   const dem = t.etat === 'ok' ? t.demarrageTravaux : null;
   texte(s, l, 2, dem ? `${dem.slice(5, 7)}/${dem.slice(0, 4)}` : 'non renseignée');
-  texte(s, l, 4, t.etat === 'ok' && t.debutOperation ? (t.origineDate === 'declaree' ? 'déclarée par l’utilisateur (« Compléter le dossier banque »)' : 'fournie à l’export') : 'mois relatifs dans la trésorerie'); l++;
+  texte(s, l, 4, t.etat === 'ok' && t.debutOperation ? (t.origineDate === 'declaree' ? 'déclarée par l’utilisateur (« Compléter le dossier banque »)'
+    : t.origineDate === 'dates_declarees' ? 'non déclarée : mois placés à partir des dates déclarées du foncier et du permis (affichage seulement)' : 'fournie à l’export') : 'mois relatifs dans la trésorerie'); l++;
   if (b && b.hypotheses.length) {
     bloc('Hypothèses du bilan');
     entete(s, l++, ['Hypothèse', 'Valeur', 'Provenance', 'Source']);
@@ -423,7 +436,12 @@ function ongletHypotheses(wb: ExcelJS.Workbook, d: DonneesProjet, t: TresorerieM
       bloc('Hypothèses du calcul de trésorerie');
       entete(s, l++, ['Hypothèse', 'Valeur', 'Provenance', 'Source']);
       for (const h of t.resultat.hypotheses.filter((x) => /^(duree|taux|plafond|frais|garantie|commission)/.test(x.cle))) {
-        texte(s, l, 1, lib(h.libelle)); texte(s, l, 2, val(h.valeur, h.unite)); texte(s, l, 3, h.source === 'defaut' ? '[H] hypothèse par défaut' : h.source === 'saisi' ? 'donnée du porteur de projet' : 'calcul'); texte(s, l, 4, h.source === 'defaut' ? sourceLisible(`[H] défaut du moteur (${h.origine})`) : h.source === 'saisi' ? 'donnée du porteur de projet' : SRC_T); l++;
+        // BANQUE-COHERENCE-1 : une hypothèse du calcul qui reprend une hypothèse du bilan en garde la provenance (AVANT : les
+        // frais de notaire à 1 % [H] du bilan sortaient « donnée du porteur de projet », car transmis au moteur comme saisis).
+        const hb = hypotheseBilanDuMoteur(h, b);
+        texte(s, l, 1, lib(h.libelle)); texte(s, l, 2, val(h.valeur, h.unite));
+        if (hb) { texte(s, l, 3, libProvenance(hb.provenance, hb.source)); texte(s, l, 4, sourceLisible(hb.source)); l++; continue; }
+        texte(s, l, 3, h.source === 'defaut' ? '[H] hypothèse par défaut' : h.source === 'saisi' ? 'donnée du porteur de projet' : 'calcul'); texte(s, l, 4, h.source === 'defaut' ? sourceLisible(`[H] défaut du moteur (${h.origine})`) : h.source === 'saisi' ? 'donnée du porteur de projet' : SRC_T); l++;
       }
     }
     blocVefa();

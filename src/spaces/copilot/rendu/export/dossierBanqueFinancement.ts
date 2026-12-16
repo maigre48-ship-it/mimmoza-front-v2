@@ -517,6 +517,213 @@ export function phasesDuMoteur(r: ResultatBilanUnique, debut: string | null): Ph
   return phases;
 }
 
+/* ───────────────────────── BANQUE-COHERENCE-1 : calendrier et dates déclarées ───────────────────────── */
+
+/** « 2026-10-15 » ou « 2026-10 » → rang absolu du mois (année × 12 + mois − 1) ; null sinon. Pure. */
+export function rangMois(v: string | null | undefined): number | null {
+  const m = typeof v === 'string' ? /^(\d{4})-(0[1-9]|1[0-2])/.exec(v.trim()) : null;
+  return m ? Number(m[1]) * 12 + Number(m[2]) - 1 : null;
+}
+const moisDuRang = (r: number): string => `${Math.floor(r / 12)}-${String((r % 12) + 1).padStart(2, '0')}`;
+const dateCourte = (iso: string): string => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : `${iso.slice(5, 7)}/${iso.slice(0, 4)}`);
+
+/** Une date déclarée (annexe A) rapprochée de la phase correspondante du calendrier du calcul. */
+export interface RapprochementDate {
+  readonly libelle: string;
+  /** Date déclarée (AAAA-MM-JJ). */
+  readonly date: string;
+  readonly phase: string;
+  /** Période de la phase dans le calendrier affiché (mois réels, ou relatifs si le calendrier n'est pas placé). */
+  readonly periodeCalcul: string;
+  /** true : la date tombe dans la phase ; false : contradiction ; null : calendrier non placé (mois relatifs). */
+  readonly coherente: boolean | null;
+  readonly lecture: string;
+}
+
+/**
+ * Calendrier retenu pour la section 9 et le classeur (une seule règle, BANQUE-COHERENCE-1) :
+ *  · `debutOp` : mois 1 de l'opération (AAAA-MM) ou null (mois relatifs) ;
+ *  · `origine` : date de démarrage des travaux déclarée / fournie (D3, inchangé), ou `dates_declarees` quand, SANS date de
+ *    démarrage, les dates déclarées du foncier et du permis placent à elles seules le calendrier (affichage : mêmes durées,
+ *    mois translatés, aucun montant recalculé) ;
+ *  · `rapprochement` : chaque date déclarée du foncier et du permis face à la phase du calcul ;
+ *  · `conclusion` : `coherent` (toutes les dates tombent dans leur phase), `decalage_affiche` (calendrier placé par les
+ *    dates déclarées), `decalage_deplacerait_demarrage` (un décalage de `decalageMois` concilierait les dates du foncier et
+ *    du permis mais déplacerait le démarrage des travaux déclaré), `recalcul_necessaire` (aucun décalage ne concilie les
+ *    dates : ce sont les DURÉES du calcul qui diffèrent de l'enchaînement déclaré), `non_verifiable` (durées du calcul non
+ *    connues), null (aucune date déclarée du foncier ni du permis).
+ */
+export interface CalendrierOperation {
+  readonly debutOp: string | null;
+  readonly origine: 'parametre' | 'declaree' | 'dates_declarees' | null;
+  /** Date de démarrage des travaux passée ou déclarée (AAAA-MM), telle que lue. */
+  readonly demarrage: string | null;
+  readonly rapprochement: readonly RapprochementDate[];
+  readonly conclusion: 'coherent' | 'decalage_affiche' | 'decalage_deplacerait_demarrage' | 'recalcul_necessaire' | 'non_verifiable' | null;
+  /** Décalage (mois, signé) qui concilierait les dates du foncier et du permis (decalage_deplacerait_demarrage). */
+  readonly decalageMois: number | null;
+}
+
+/**
+ * Rapproche les dates DÉCLARÉES du foncier et du permis (annexe A) des phases du calcul (durées du moteur, inchangées)
+ * et retient le calendrier affiché. Règles (au mois près) : la signature de la promesse ou du compromis tombe au plus tard
+ * dans la phase d'acquisition ; le dépôt et l'obtention du permis dans la phase d'instruction ; l'affichage du permis entre
+ * le début de l'instruction et le premier mois des délais de recours ; l'acte (premier mois des travaux du calcul) au plus
+ * tard à la date limite de réalisation. Aucune date n'est inventée ; aucun montant n'est recalculé. Pure.
+ */
+export function calendrierOperation(options: OptionsFinancement, mois: readonly MoisTresorerie[], r: ResultatBilanUnique | null): CalendrierOperation {
+  const { debut, origine } = demarrageEffectif(options);
+  const debutParDemarrage = moisUnOperation(debut, mois);
+  const p = options.pieces ?? null;
+  const base = { demarrage: debut, decalageMois: null };
+  const sansRapprochement = (conclusion: CalendrierOperation['conclusion']): CalendrierOperation => ({ ...base, debutOp: debutParDemarrage, origine: debutParDemarrage ? origine : null, rapprochement: [], conclusion });
+  if (!p || !datesDeclareesPermisOuFoncier(p)) return sansRapprochement(null);
+  const debTrav = mois.findIndex((m) => m.avancementTravauxPct > 0);
+  const h = (cle: string) => { const x = r ? hypMoteur(r, cle) : undefined; return x && fini(x.valeur) && Number.isInteger(x.valeur) && x.valeur >= 0 ? x.valeur : null; };
+  const a = h('dureeAcquisitionMois'), pc = h('dureePermisMois'), pu = h('dureePurgeMois');
+  if (a === null || pc === null || pu === null || pc <= 0 || debTrav < 0 || debTrav !== a + pc + pu) return sansRapprochement('non_verifiable');
+
+  // Contraintes sur M1 (rang absolu du mois 1) : intervalle [bas, haut] ; ±Infinity = sans borne.
+  interface Contrainte { libelle: string; date: string; phase: string; de: number; a: number; bas: number; haut: number; motif: (m1: number) => string }
+  const cs: Contrainte[] = [];
+  const nomActe = 'Acte d’acquisition et ouverture du chantier';
+  const rS = rangMois(p.foncierDateSignature);
+  if (rS !== null && p.foncierNature !== 'acte_authentique') {
+    cs.push({ libelle: 'Signature de la promesse ou du compromis', date: p.foncierDateSignature!, phase: 'Acquisition (maîtrise foncière)', de: 0, a: Math.max(0, a - 1), bas: rS - Math.max(0, a - 1), haut: Infinity,
+      motif: () => 'signée après la phase d’acquisition du calcul' });
+  }
+  const rD = rangMois(p.permisDateDepot), rO = rangMois(p.permisDateObtention), rA = rangMois(p.permisDateAffichage), rL = rangMois(p.foncierDateLimite);
+  const fenetre = (rang: number) => ({ bas: rang - (a + pc - 1), haut: rang - a });
+  const avantApres = (rang: number, de: number) => (m1: number) => (rang < m1 + de ? 'antérieure à la phase du calcul' : 'postérieure à la phase du calcul');
+  if (rD !== null) cs.push({ libelle: 'Dépôt du permis de construire', date: p.permisDateDepot!, phase: 'Permis de construire (instruction)', de: a, a: a + pc - 1, ...fenetre(rD), motif: avantApres(rD, a) });
+  if (rO !== null) cs.push({ libelle: 'Obtention du permis de construire', date: p.permisDateObtention!, phase: 'Permis de construire (instruction)', de: a, a: a + pc - 1, ...fenetre(rO), motif: avantApres(rO, a) });
+  if (rA !== null) cs.push({ libelle: 'Affichage du permis', date: p.permisDateAffichage!, phase: 'Instruction du permis, puis premier mois des délais de recours', de: a, a: a + pc, bas: rA - (a + pc), haut: rA - a, motif: avantApres(rA, a) });
+  if (rL !== null && p.foncierNature !== 'acte_authentique') {
+    cs.push({ libelle: 'Date limite de réalisation (promesse ou compromis)', date: p.foncierDateLimite!, phase: nomActe, de: debTrav, a: debTrav, bas: -Infinity, haut: rL - debTrav,
+      motif: () => 'l’acte du calcul tombe après cette date' });
+  }
+  if (!cs.length) return sansRapprochement(null);
+  const inter = cs.reduce((x, c) => ({ bas: Math.max(x.bas, c.bas), haut: Math.min(x.haut, c.haut) }), { bas: -Infinity, haut: Infinity });
+  const conciliable = inter.bas <= inter.haut;
+  const m1Demarrage = debutParDemarrage ? rangMois(debutParDemarrage) : null;
+  let m1: number | null = m1Demarrage;
+  let origineRetenue: CalendrierOperation['origine'] = m1 !== null ? origine : null;
+  let conclusion: CalendrierOperation['conclusion'];
+  let decalageMois: number | null = null;
+  const dans = (v: number, c: { bas: number; haut: number }) => v >= c.bas && v <= c.haut;
+  if (m1 !== null) {
+    if (cs.every((c) => dans(m1!, c))) conclusion = 'coherent';
+    else if (conciliable) {
+      conclusion = 'decalage_deplacerait_demarrage';
+      decalageMois = m1 < inter.bas ? inter.bas - m1 : inter.haut - m1;
+    } else conclusion = 'recalcul_necessaire';
+  } else if (conciliable) {
+    // Sans date de démarrage : le calendrier est placé par les dates déclarées (affichage seul). Mois 1 retenu, dans l'ordre :
+    // dépôt du permis = premier mois de l'instruction ; obtention = dernier mois de l'instruction ; borne basse ; borne haute.
+    const candidats = [rD !== null ? rD - a : null, rO !== null ? rO - (a + pc - 1) : null, Number.isFinite(inter.bas) ? inter.bas : null, Number.isFinite(inter.haut) ? inter.haut : null];
+    m1 = candidats.find((x): x is number => x !== null && dans(x, inter)) ?? null;
+    conclusion = m1 !== null ? 'decalage_affiche' : 'non_verifiable';
+    if (m1 !== null) origineRetenue = 'dates_declarees';
+  } else conclusion = 'recalcul_necessaire';
+  const debutOp = m1 !== null ? moisDuRang(m1) : null;
+  const per = (de: number, a2: number) => (de === a2 ? libelleMois(de, debutOp) : `${libelleMois(de, debutOp)} à ${libelleMois(a2, debutOp)}`);
+  const rapprochement = cs.map((c): RapprochementDate => {
+    const ok = m1 === null ? null : dans(m1, c);
+    return { libelle: c.libelle, date: c.date, phase: c.phase, periodeCalcul: per(c.de, c.a), coherente: ok,
+      lecture: ok === null ? 'calendrier non placé (mois relatifs)' : ok ? 'cohérente avec le calendrier du calcul' : `en contradiction : ${c.motif(m1!)}` };
+  });
+  return { debutOp, origine: origineRetenue, demarrage: debut, rapprochement, conclusion, decalageMois };
+}
+
+const PHASE_COURTE: Readonly<Record<string, string>> = {
+  'Acquisition (maîtrise foncière)': 'phase d’acquisition', 'Permis de construire (instruction)': 'instruction du permis',
+  'Instruction du permis, puis premier mois des délais de recours': 'instruction du permis et premier mois des délais de recours',
+  'Acte d’acquisition et ouverture du chantier': 'acte d’acquisition',
+};
+/** Texte du constat de rapprochement (section 9 et vigilance), sans « purge » ni conclusion juridique. Pure. */
+export function constatCalendrier(c: CalendrierOperation): string | null {
+  const contradictions = c.rapprochement.filter((x) => x.coherente === false);
+  const liste = contradictions.map((x) => `${x.libelle.charAt(0).toLowerCase()}${x.libelle.slice(1)} le ${dateCourte(x.date)} (${PHASE_COURTE[x.phase] ?? x.phase} du calcul : ${x.periodeCalcul})`).join(' ; ');
+  const mois = (n: number) => `${Math.abs(n)} mois`;
+  switch (c.conclusion) {
+    case 'coherent': return 'les dates déclarées du foncier et du permis (annexe A) tombent dans les phases correspondantes du calcul';
+    case 'decalage_affiche': return `calendrier placé à partir des dates déclarées du foncier et du permis (annexe A), la date prévue de démarrage des travaux n’étant pas déclarée : affichage seulement (mêmes durées du calcul, mois translatés, aucun montant recalculé), mois 1 = ${libelleMois(0, c.debutOp)}`;
+    case 'decalage_deplacerait_demarrage': return `dates déclarées en contradiction avec le calendrier du calcul : ${liste}. Un décalage de ${mois(c.decalageMois ?? 0)} ${c.decalageMois !== null && c.decalageMois < 0 ? 'plus tôt' : 'plus tard'} (mêmes durées) concilierait les dates du foncier et du permis, mais déplacerait le démarrage des travaux déclaré (${c.demarrage ? libelleMois(0, c.demarrage) : NON_RENSEIGNE}) : à trancher avec le porteur de projet`;
+    case 'recalcul_necessaire': return `dates déclarées en contradiction avec le calendrier du calcul : ${liste}. Aucun décalage des mois (mêmes durées) ne concilie toutes les dates déclarées : l’enchaînement déclaré diffère des durées du calcul (acquisition, instruction du permis, délais de recours, par défaut [H]) ; un nouveau calcul avec les durées réelles est nécessaire — l’outil de bilan du chat ne reçoit pas aujourd’hui ces durées`;
+    case 'non_verifiable': return 'dates déclarées du foncier et du permis (annexe A) non rapprochées : durées des phases du calcul non transmises';
+    default: return null;
+  }
+}
+
+/* ───────────────────────── BANQUE-COHERENCE-1 : rythme de ventes du calcul / pré-commercialisation constatée ───────────────────────── */
+
+/**
+ * À VALIDER PAR ALBÉ — écart, en points de chiffre d'affaires, au-delà duquel la part des ventes SUPPOSÉE par le calcul au
+ * démarrage des travaux (hypothèse de rythme de ventes) est signalée face aux réservations CONSTATÉES (taux de
+ * pré-commercialisation de la grille ou des réservations déclarées). 10 points : proposition de l'agent BANQUE-COHERENCE-1
+ * (aucune source publique), « seuil de vigilance Mimmoza ». null = aucun seuil : écart montré sans jugement, aucun point.
+ * Les lignes qui portent l'hypothèse disent « réservations constatées » : le dossier n'a qu'UN taux de
+ * pré-commercialisation (banqueIntegration3.test.ts).
+ */
+export const SEUIL_ECART_RYTHME_VENTES_POINTS: number | null = 10;
+
+export interface ComparaisonRythmeVentes {
+  /** Ventes cumulées du calcul au premier mois des travaux, en % du chiffre d'affaires (hypothèse). */
+  readonly hypothesePct: number | null;
+  /** Libellé du premier mois des travaux (« mars 2027 », « mois 13 »). */
+  readonly moisTravaux: string | null;
+  readonly dureeCommercialisationMois: number | null;
+  /** Pré-commercialisation constatée (% du CA TTC) et son origine ; null si non renseignée. */
+  readonly constatePct: number | null;
+  readonly origineConstate: 'grille' | 'declare' | 'part_declaree' | null;
+  /** hypothèse − constaté, en points (1 décimale) ; null si l'un manque. */
+  readonly ecartPoints: number | null;
+  readonly auDelaDuSeuil: boolean;
+}
+
+/** Compare l'hypothèse de rythme de ventes du calcul et la pré-commercialisation constatée. Pure. */
+export function comparaisonRythmeVentes(mois: readonly MoisTresorerie[] | null, debutOp: string | null, r: ResultatBilanUnique | null, pieces: PiecesDeclarees | null | undefined, caTtc: number | null): ComparaisonRythmeVentes {
+  const debTrav = mois ? mois.findIndex((m) => m.avancementTravauxPct > 0) : -1;
+  const hyp = mois && debTrav >= 0 ? Math.round(mois[debTrav].ventesCumuleesPct * 10) / 10 : null;
+  const hCom = r ? hypMoteur(r, 'dureeCommercialisationMois') : undefined;
+  const preco = montantPrecommercialisationRetenu(pieces);
+  const taux = tauxPrecommercialisation(preco.montant, caTtc);
+  const part = nombreDeclare(pieces?.reservationsPctCa);
+  const constate = taux ?? part;
+  const origine = taux !== null ? preco.origine : part !== null ? 'part_declaree' as const : null;
+  const ecart = hyp !== null && constate !== null ? Math.round((hyp - constate) * 10) / 10 : null;
+  return {
+    hypothesePct: hyp, moisTravaux: debTrav >= 0 ? libelleMois(debTrav, debutOp) : null, dureeCommercialisationMois: hCom && fini(hCom.valeur) ? hCom.valeur : null,
+    constatePct: constate, origineConstate: origine, ecartPoints: ecart, auDelaDuSeuil: ecart !== null && SEUIL_ECART_RYTHME_VENTES_POINTS !== null && ecart > SEUIL_ECART_RYTHME_VENTES_POINTS,
+  };
+}
+
+const LIB_ORIGINE_CONSTATE = { grille: 'grille de prix déclarée', declare: 'réservations déclarées', part_declaree: 'part du chiffre d’affaires déclarée' } as const;
+/** « 17,2 % du CA TTC (grille de prix déclarée) » ; « non renseignée ». Pure. */
+export const libelleConstate = (c: ComparaisonRythmeVentes): string => (c.constatePct === null || !c.origineConstate ? 'non renseignée'
+  : `${pct1(c.constatePct)} du CA${c.origineConstate === 'part_declaree' ? '' : ' TTC'} (${LIB_ORIGINE_CONSTATE[c.origineConstate]})`);
+
+/** Colonne « Seuil de lecture » de la ligne de l'hypothèse (section 7 et classeur). Pure. */
+export const libSeuilRythmeVentes = (): string => (SEUIL_ECART_RYTHME_VENTES_POINTS === null ? 'seuil non défini — présenté sans jugement'
+  : `${LIB_SEUIL_MIMMOZA} : alerte si plus de ${SEUIL_ECART_RYTHME_VENTES_POINTS} points au-dessus des réservations constatées`);
+/** Colonne « Lecture » : « écart de 37 points : au-delà du seuil de vigilance » ; sans seuil : « écart de 37 points » ; « — ». Pure. */
+export function lectureEcartRythme(c: ComparaisonRythmeVentes): string {
+  if (c.ecartPoints === null) return '—';
+  const e = `écart de ${grouper(c.ecartPoints, Number.isInteger(c.ecartPoints) ? 0 : 1)} points`;
+  return SEUIL_ECART_RYTHME_VENTES_POINTS === null ? e : `${e} : ${c.auDelaDuSeuil ? 'au-delà du seuil de vigilance' : 'en deçà du seuil de vigilance'}`;
+}
+
+/** Point de vigilance (section 11, fiche, classeur : même texte) quand l'hypothèse dépasse le constaté de plus du seuil. Pure. */
+export function vigilanceRythmeVentes(c: ComparaisonRythmeVentes): string | null {
+  if (!c.auDelaDuSeuil || c.hypothesePct === null || c.ecartPoints === null) return null;
+  return `Commercialisation : le calcul suppose ${pct1(c.hypothesePct)} du chiffre d’affaires vendu au démarrage des travaux (${c.moisTravaux ?? NON_RENSEIGNE}), hypothèse de rythme de ventes${c.dureeCommercialisationMois !== null ? ` sur ${grouper(c.dureeCommercialisationMois)} mois` : ''} [H], alors que les réservations constatées représentent ${libelleConstate(c)} — écart de ${grouper(c.ecartPoints, Number.isInteger(c.ecartPoints) ? 0 : 1)} points, au-delà du ${LIB_SEUIL_MIMMOZA} de ${SEUIL_ECART_RYTHME_VENTES_POINTS} points : encaissements et besoin de trésorerie du calcul à confirmer par le rythme réel des réservations.`;
+}
+
+/** Phrase de lecture (section 7, section 9, classeur) distinguant l'hypothèse du calcul et le constaté. Pure. */
+export function lectureRythmeVentes(c: ComparaisonRythmeVentes): string {
+  return `Ventes supposées par le calcul au démarrage des travaux (${c.moisTravaux ?? NON_RENSEIGNE}) : ${c.hypothesePct === null ? NON_RENSEIGNE : `${pct1(c.hypothesePct)} du chiffre d’affaires`} — hypothèse de rythme de ventes${c.dureeCommercialisationMois !== null ? ` (${grouper(c.dureeCommercialisationMois)} mois de commercialisation)` : ''}, à ne pas confondre avec les réservations constatées : ${libelleConstate(c)}${c.ecartPoints !== null ? ` ; écart de ${grouper(c.ecartPoints, Number.isInteger(c.ecartPoints) ? 0 : 1)} points` : ''}.`;
+}
+
 /* ───────────────────────── Assemblage pour le dossier ───────────────────────── */
 
 export interface PlanFinancementDossier {
@@ -535,6 +742,55 @@ export interface PlanFinancementDossier {
   /** BANQUE-MOTEUR-FRONT-1 : contrôle de la trésorerie transmise (null : rien de transmis) et origine des valeurs. */
   readonly controleTresorerie?: ControleTresorerieOutil | null;
   readonly origineTresorerie?: 'outil' | 'rejeu' | null;
+  /** BANQUE-DECISIONS-1 : encours maximal du crédit calculé (section 7), à l'euro ; null = trésorerie non calculée. */
+  readonly creditMaxCalcule?: number | null;
+  /** BANQUE-COHERENCE-1 : calendrier retenu et rapprochement des dates déclarées ; null sans détail mensuel. */
+  readonly calendrier?: CalendrierOperation | null;
+  /** BANQUE-COHERENCE-1 : hypothèse de rythme de ventes du calcul face au constaté ; null sans trésorerie. */
+  readonly rythmeVentes?: ComparaisonRythmeVentes | null;
+}
+
+/**
+ * BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) — écart, en % de l'encours maximal calculé, au-delà duquel le crédit SOLLICITÉ
+ * (déclaré, annexe A) fait l'objet d'un point de vigilance chiffré (section 11, fiche). Seuil de vigilance Mimmoza, pas
+ * une exigence de la banque. Proposition : 20 %.
+ */
+export const SEUIL_ECART_CREDIT_SOLLICITE_PCT = 20;
+/** BANQUE-REPRISE-1 — décision « rapprochement crédit sollicité / encours calculé » (À VALIDER PAR ALBÉ) : allumée par son
+ *  propre commit ; faux = aucun rapprochement (sortie d'avant : crédit sollicité déclaré seul). */
+export const DECISION_RAPPROCHEMENT_CREDIT: boolean = false;
+
+/** Rapprochement du crédit sollicité (déclaré) et de l'encours maximal calculé : constat chiffré, jamais un jugement. */
+export interface RapprochementCredit {
+  readonly sollicite: number;
+  readonly encoursMax: number;
+  /** (sollicité − encours maximal) ÷ encours maximal, en %, à une décimale ; null si l'encours maximal calculé est nul. */
+  readonly ecartPct: number | null;
+  /** Complément affiché à côté du montant déclaré (fiche et section 7). */
+  readonly texte: string;
+  /** Point de vigilance (section 11) si l'écart dépasse SEUIL_ECART_CREDIT_SOLLICITE_PCT ; sinon null. */
+  readonly vigilance: string | null;
+}
+
+/**
+ * Crédit sollicité DÉCLARÉ face à l'encours maximal du crédit CALCULÉ par la trésorerie (section 7) : aucun nouveau
+ * calcul, seulement l'écart entre deux montants existants. null si l'un des deux manque. Pure.
+ */
+export function rapprochementCredit(sollicite: unknown, encoursMax: number | null | undefined): RapprochementCredit | null {
+  if (!DECISION_RAPPROCHEMENT_CREDIT) return null;
+  const s = nombreDeclare(sollicite);
+  if (s === null || typeof encoursMax !== 'number' || !Number.isFinite(encoursMax) || encoursMax < 0) return null;
+  const e = Math.round(encoursMax);
+  const texte = `encours maximal calculé : ${eur(e)} (section 7)`;
+  if (e === 0) {
+    return { sollicite: s, encoursMax: e, ecartPct: null, texte,
+      vigilance: s > 0 ? `Financement : crédit sollicité (déclaré, montant en annexe A) alors que le calcul de trésorerie ne tire aucun crédit (encours maximal calculé : 0 €, section 7).` : null };
+  }
+  const ecartPct = Math.round(((s - e) / e) * 1000) / 10;
+  const vigilance = Math.abs(ecartPct) > SEUIL_ECART_CREDIT_SOLLICITE_PCT
+    ? `Financement : crédit sollicité (déclaré, montant en annexe A) ${ecartPct > 0 ? 'supérieur' : 'inférieur'} de ${pct1(Math.abs(ecartPct))} à l’encours maximal calculé de ${eur(e)} (section 7) — écart au-delà du ${LIB_SEUIL_MIMMOZA} de ${pct(SEUIL_ECART_CREDIT_SOLLICITE_PCT)}.`
+    : null;
+  return { sollicite: s, encoursMax: e, ecartPct, texte, vigilance };
 }
 
 export const datesDeclareesPermisOuFoncier = (p: PiecesDeclarees | null | undefined): boolean => !!p && !!(p.foncierDateSignature || p.permisDateDepot || p.permisDateObtention || p.permisDateAffichage);
@@ -558,6 +814,10 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
   }
   const src = sourceTresorerie(b);
   const t = src.rejeu;
+  // BANQUE-COHERENCE-1 : calendrier retenu (D3, puis rapprochement des dates déclarées) — même règle que le classeur.
+  const cal = src.mois ? calendrierOperation(options, src.mois, src.resultat) : null;
+  // BANQUE-COHERENCE-1 : hypothèse de rythme de ventes du calcul face à la pré-commercialisation constatée.
+  const rythme = src.indicateurs ? comparaisonRythmeVentes(src.mois, cal?.debutOp ?? null, src.resultat, pieces, b.caTtc) : null;
   const srcT = 'calcul de trésorerie mensuel Mimmoza'; // BANQUE-RACCORD-1 : sans « moteur de bilan » (jargon, BANQUE-FORME-1 § 4)
   const el: ElementDocument[] = [];
 
@@ -603,7 +863,10 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
       ['TRI de l’opération (flux hors financement, annualisé)', triTexte(i.triProjet), `taux annuel qui annule les flux mensuels de l’opération — ${srcT}`],
       ['TRI des fonds propres (annualisé)', triTexte(i.triFondsPropres), `flux des fonds propres (apports, restitution finale) — ${srcT}`],
       ['Durée de l’opération', `${i.dureeMois} mois`, `du premier décaissement au dernier encaissement — ${srcT}`],
-      ['Ventes réservées au démarrage des travaux', venteDemarrage === null ? NON_RENSEIGNE : pct1(Math.round(venteDemarrage * 10) / 10), `rythme de vente du calcul (${hCom && fini(hCom.valeur) ? `${hCom.valeur} mois de commercialisation` : 'durée non précisée'}) — ${sourceHyp(hCom)}`],
+      // BANQUE-COHERENCE-1 : AVANT « Ventes réservées au démarrage des travaux » — une HYPOTHÈSE de rythme de ventes du calcul,
+      // lue par un banquier comme un taux de réservation contredisant la pré-commercialisation constatée (indicateurs ci-dessous).
+      [LIB_VENTES_SUPPOSEES, rythme?.hypothesePct == null ? NON_RENSEIGNE : pct1(rythme.hypothesePct),
+        `hypothèse de rythme de ventes du calcul (${hCom && fini(hCom.valeur) ? `${hCom.valeur} mois de commercialisation` : 'durée non précisée'}), non constatée — ${sourceHyp(hCom)} ; réservations constatées : indicateurs du comité ci-dessous`],
       ['Préventes exigées pour la mise en place du crédit', NON_RENSEIGNE, 'non modélisées par le moteur (condition à fixer avec la banque)'],
     );
     el.push({ type: 'tableau', titre: 'Plan de financement — ressources et besoin de trésorerie', tete: ['Élément', 'Valeur', 'Source et calcul'], lignes: res.map(accorder) });
@@ -669,7 +932,7 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
   const preco = montantPrecommercialisationRetenu(pieces);
   const tauxPreco = tauxPrecommercialisation(preco.montant, b.caTtc);
   if (tauxPreco !== null) {
-    ligneRatio('Pré-commercialisation / CA TTC', tauxPreco, calculPrecommercialisation(preco.origine), S.preCommercialisationSurCaTtcMinPct, 'min');
+    ligneRatio(LIB_PRECO_CONSTATEE, tauxPreco, calculPrecommercialisation(preco.origine), S.preCommercialisationSurCaTtcMinPct, 'min');
     if (tauxPreco < S.preCommercialisationSurCaTtcMinPct) vigilance.push(`Indicateurs : pré-commercialisation de ${pct1(tauxPreco)} du CA TTC (${preco.origine === 'grille' ? 'grille de prix déclarée' : 'réservations déclarées'}), en dessous du ${LIB_SEUIL_MIMMOZA} de ${pct(S.preCommercialisationSurCaTtcMinPct)}.`);
     if (partDeclaree !== null && Math.abs(partDeclaree - tauxPreco) > 1) vigilance.push(`Indicateurs : part du chiffre d’affaires déclarée pour la pré-commercialisation (${pct1(partDeclaree)}) différente de plus d’un point du taux calculé sur le bilan (${pct1(tauxPreco)}) — le taux calculé fait foi.`);
   } else if (partDeclaree !== null) {
@@ -678,6 +941,13 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
     if (partDeclaree < S.preCommercialisationSurCaTtcMinPct) vigilance.push(`Indicateurs : pré-commercialisation de ${pct1(partDeclaree)} du CA (déclaré par l’utilisateur ; taux non calculable), en dessous du ${LIB_SEUIL_MIMMOZA} de ${pct(S.preCommercialisationSurCaTtcMinPct)}.`);
   } else {
     lignesInd.push(['Pré-commercialisation / CA TTC', NON_RENSEIGNE, 'non modélisée par le moteur ; taux déclaré non renseigné', libSeuil(S.preCommercialisationSurCaTtcMinPct, 'min'), '—']);
+  }
+  // BANQUE-COHERENCE-1 : l'hypothèse de rythme de ventes du calcul, à côté du constaté, avec son propre seuil (en points).
+  if (rythme && rythme.hypothesePct !== null) {
+    lignesInd.push([LIB_VENTES_SUPPOSEES, pct1(rythme.hypothesePct), `ventes cumulées du calcul au premier mois des travaux (${rythme.moisTravaux ?? NON_RENSEIGNE}) ; hypothèse, non constatée`,
+      libSeuilRythmeVentes(), lectureEcartRythme(rythme)]);
+    const vr = vigilanceRythmeVentes(rythme);
+    if (vr) vigilance.push(vr);
   }
   el.push({ type: 'tableau', titre: 'Indicateurs du comité de crédit', tete: ['Indicateur', 'Valeur', 'Calcul', 'Seuil de lecture', 'Lecture'], lignes: lignesInd.map(accorder) });
   el.push({ type: 'paragraphe', ton: 'discret', texte: `Ratios calculés à une décimale à partir des montants du bilan et du calcul de trésorerie ; source : ${srcBilan}. Les seuils indiqués sont des seuils de vigilance Mimmoza, pas des exigences de la banque : chaque établissement fixe les siennes.` });
@@ -702,32 +972,80 @@ export function planFinancement(b: BilanProjet | null, srcBilan: string, options
     const r = src.resultat ?? ({ hypotheses: [], tresorerie: mois } as unknown as ResultatBilanUnique);
     // D3 : `debut` = mois de démarrage des TRAVAUX ; le mois 1 de l'opération est remonté des durées du calcul.
     const debTrav = mois.findIndex((m) => m.avancementTravauxPct > 0);
-    const debutOp = moisUnOperation(debut, mois);
+    // BANQUE-COHERENCE-1 : calendrier retenu (date de démarrage des travaux, sinon dates déclarées du foncier et du permis).
+    const c9 = cal ?? calendrierOperation(options, mois, src.resultat);
+    const debutOp = c9.debutOp;
     const phases = phasesDuMoteur(r, debutOp);
     ech = echeancierTrimestriel(mois, b, debutOp);
     const remontee = debutOp
       ? `premier mois des travaux = ${libelleMois(debTrav, debutOp)} ; les phases antérieures du calcul (acquisition, permis, délais de recours) sont remontées avec leurs durées (mois 1 = ${libelleMois(0, debutOp)}, premier mois de l’opération)`
       : '';
+    const constat = constatCalendrier(c9);
     planning = [
-      { type: 'paragraphe', texte: debutOp && origineDebut === 'declaree'
-        ? `Dates calculées à partir de la date prévue de démarrage des travaux déclarée par l’utilisateur (annexe A) : ${remontee}. Durées du calcul de trésorerie [H] ; ${datesDeclareesPermisOuFoncier(pieces) ? 'les dates déclarées du foncier et du permis figurent en annexe A et ne sont pas reprises dans ce calendrier' : 'dates d’acte et de dépôt du permis réelles : non renseignées'}.`
+      { type: 'paragraphe', texte: debutOp && c9.origine === 'dates_declarees'
+        ? `Dates placées à partir des dates déclarées du foncier et du permis (annexe A) : ${constat}. Premier mois des travaux = ${libelleMois(debTrav, debutOp)} ; date prévue de démarrage des travaux : non déclarée. Durées du calcul de trésorerie [H].`
+        : debutOp && origineDebut === 'declaree'
+        ? `Dates calculées à partir de la date prévue de démarrage des travaux déclarée par l’utilisateur (annexe A) : ${remontee}. Durées du calcul de trésorerie [H] ; ${datesDeclareesPermisOuFoncier(pieces) ? (c9.rapprochement.length ? 'rapprochement avec les dates déclarées du foncier et du permis ci-dessous' : 'les dates déclarées du foncier et du permis figurent en annexe A et ne sont pas reprises dans ce calendrier') : 'dates d’acte et de dépôt du permis réelles : non renseignées'}.`
         : debutOp
         ? `Dates calculées à partir de la date prévue de démarrage des travaux fournie : ${remontee}. Durées du calcul de trésorerie ; dates d’acte et de dépôt du permis réelles : non renseignées.`
         : debut
         ? `Calendrier exprimé en mois relatifs (mois 1 = premier mois de l’opération) : la date prévue de démarrage des travaux (${libelleMois(0, debut)}) n’a pas pu être placée, le calcul ne comportant aucun mois de travaux. Durées du calcul de trésorerie ; dates d’acte, de dépôt du permis et d’ouverture de chantier : non renseignées.`
         : 'Calendrier exprimé en mois relatifs (mois 1 = premier mois de l’opération) : date de démarrage non renseignée (date prévue de démarrage des travaux). Durées du calcul de trésorerie ; dates d’acte, de dépôt du permis et d’ouverture de chantier : non renseignées.' },
       { type: 'tableau', titre: 'Phases de l’opération', tete: ['Phase', 'Durée', 'Période', 'Source'], lignes: phases.map((p) => [p.phase, p.duree, p.periode, p.source]) },
+      // BANQUE-COHERENCE-1 : dates déclarées (annexe A) face aux phases du calcul, et conclusion explicite.
+      ...(c9.rapprochement.length ? [
+        { type: 'tableau' as const, titre: 'Rapprochement avec les dates déclarées (annexe A)', tete: ['Date déclarée', 'Date', 'Phase du calcul', 'Période du calcul', 'Lecture'],
+          lignes: c9.rapprochement.map((x) => [x.libelle, dateCourte(x.date), x.phase, x.periodeCalcul, x.lecture]) },
+        ...(constat && c9.origine !== 'dates_declarees' ? [{ type: 'paragraphe' as const, ton: (c9.conclusion === 'coherent' ? 'discret' : 'fort') as 'discret' | 'fort', texte: `Rapprochement : ${constat}.` }] : []),
+      ] : []),
+      ...(rythme && rythme.hypothesePct !== null ? [{ type: 'paragraphe' as const, ton: 'discret' as const, texte: `Commercialisation (rythme de vente) : ${lectureRythmeVentes(rythme)}` }] : []),
       { type: 'tableau', titre: 'Échéancier de trésorerie par trimestre (HT)', tete: ['Trimestre', 'Encaissements', 'Décaissements', 'Frais financiers', 'Apports fonds propres', 'Tirages crédit', 'Remboursements crédit', 'Encours fin'],
         lignes: [...ech.trimestres.map((q) => [q.libelle, eur(q.encaissements), eur(q.decaissements), eur(q.fraisFinanciers), eur(q.apports), eur(q.tirages), eur(q.remboursements), eur(q.encoursFin)]),
           ['Total', eur(ech.totaux.encaissements), eur(ech.totaux.decaissements), eur(ech.totaux.fraisFinanciers), eur(ech.totaux.apports), eur(ech.totaux.tirages), eur(ech.totaux.remboursements), '—']], derniereLigneTotal: true },
       { type: 'paragraphe', ton: 'discret', texte: `Trimestres agrégés à partir des mois du ${srcT}. Sommes de contrôle : ${ech.controle.detail.map((x) => `${x.libelle} (${eur(x.somme)} pour ${eur(x.cible)})`).join(' ; ')}. Chaque trimestre est arrondi à l’euro, les arrondis étant répartis pour que les totaux égalent ceux du bilan.` },
     ];
-    if (datesDeclareesPermisOuFoncier(pieces)) vigilance.push(debutOp
-      ? 'Planning : les phases du calcul antérieures aux travaux (acquisition, permis, délais de recours) sont remontées depuis la date prévue de démarrage des travaux avec les durées par défaut [H] ; elles ne reprennent pas les dates déclarées du foncier et du permis (annexe A) — calendrier à rapprocher.'
-      : 'Planning : les phases du calcul (acquisition, permis, délais de recours) partent du mois 1 avec les durées par défaut [H] ; elles ne reprennent pas les dates déclarées du foncier et du permis (annexe A) — calendrier à rapprocher.');
+    if (datesDeclareesPermisOuFoncier(pieces)) vigilance.push(vigilanceCalendrier(c9));
     if (!ech.controle.ok) vigilance.push('Échéancier : les sommes de contrôle des trimestres ne retrouvent pas exactement les totaux du bilan — à faire vérifier.');
   }
-  return { elementsBilan: el, elementsPlanning: planning, vigilance, manques, tresorerie: t, echeancier: ech, apportDeclareUtilise: fpDeclare, controleTresorerie: src.controle, origineTresorerie: src.indicateurs?.origine ?? null };
+  return { elementsBilan: el, elementsPlanning: planning, vigilance, manques, tresorerie: t, echeancier: ech, apportDeclareUtilise: fpDeclare, controleTresorerie: src.controle, origineTresorerie: src.indicateurs?.origine ?? null, creditMaxCalcule: ind.credit, calendrier: cal, rythmeVentes: rythme };
+}
+
+/**
+ * BANQUE-COHERENCE-1 — hypothèses du calcul (moteur) qui REPRENNENT une hypothèse du bilan programme : la couche programme
+ * les transmet au moteur comme « saisies », leur vraie provenance est celle du bilan (même donnée, même source partout).
+ */
+export const HYPOTHESE_BILAN_DU_MOTEUR: Readonly<Record<string, string>> = Object.freeze({
+  fraisAcquisitionPct: 'fraisNotairePct', coutTravauxEurM2Sdp: 'coutTravauxEurM2Sdp', droitsPct: 'regimeAcquisition',
+});
+
+/** Hypothèse du bilan reprise par une hypothèse du calcul (HYPOTHESE_BILAN_DU_MOTEUR) ; undefined sinon. Pure. */
+export function hypotheseBilanDuMoteur(h: Pick<HypotheseResolue, 'cle'>, b: BilanProjet | null | undefined): BilanProjet['hypotheses'][number] | undefined {
+  const cleBilan = HYPOTHESE_BILAN_DU_MOTEUR[h.cle];
+  return cleBilan ? b?.hypotheses.find((x) => x.cle === cleBilan) : undefined;
+}
+
+/** BANQUE-COHERENCE-1 : libellés distincts du constaté et de l'hypothèse (section 7, fiche, classeur). */
+export const LIB_PRECO_CONSTATEE = 'Pré-commercialisation / CA TTC';
+export const LIB_VENTES_SUPPOSEES = 'Ventes supposées au démarrage des travaux (hypothèse de rythme du calcul)';
+
+/**
+ * Point de vigilance « Planning » (section 11, fiche, classeur). AVANT (BANQUE-RACCORD-1) : « … elles ne reprennent pas les
+ * dates déclarées du foncier et du permis (annexe A) — calendrier à rapprocher. » ; BANQUE-COHERENCE-1 : le rapprochement
+ * est fait (section 9) et son résultat est dit, dates à l'appui. Pure.
+ */
+export function vigilanceCalendrier(c: CalendrierOperation): string {
+  const tete = c.origine === 'declaree' || c.origine === 'parametre'
+    ? 'Planning : les phases du calcul antérieures aux travaux (acquisition, permis, délais de recours) sont remontées depuis la date prévue de démarrage des travaux avec les durées par défaut [H]'
+    : c.origine === 'dates_declarees'
+      ? 'Planning : date prévue de démarrage des travaux non déclarée ; les phases du calcul (durées par défaut [H]) sont placées sur les dates déclarées du foncier et du permis (affichage, montants inchangés)'
+      : 'Planning : les phases du calcul (acquisition, permis, délais de recours) partent du mois 1 avec les durées par défaut [H]';
+  switch (c.conclusion) {
+    case 'coherent': return `${tete} ; les dates déclarées du foncier et du permis (annexe A) tombent dans les phases correspondantes (section 9).`;
+    case 'decalage_affiche': return `${tete} — à confirmer par une date prévue de démarrage des travaux.`;
+    case 'decalage_deplacerait_demarrage':
+    case 'recalcul_necessaire': return `${tete} ; ${constatCalendrier(c)} (section 9).`;
+    default: return `${tete} ; elles ne reprennent pas les dates déclarées du foncier et du permis (annexe A) — calendrier à rapprocher.`;
+  }
 }
 
 /* ───────────────────────── BANQUE-TABLEUR-1 : appels de fonds VEFA ───────────────────────── */
@@ -891,7 +1209,7 @@ export type TresorerieMensuelleTableur =
     /** Mois 1 de l'opération (« AAAA-MM ») ou null ; origine de la date de démarrage des travaux. */
     readonly debutOperation: string | null;
     readonly demarrageTravaux: string | null;
-    readonly origineDate: 'parametre' | 'declaree' | null;
+    readonly origineDate: 'parametre' | 'declaree' | 'dates_declarees' | null;
     /** Calcul rejoué utilisable (null : trésorerie transmise par l'outil sans rejeu identique). */
     readonly resultat: ResultatBilanUnique | null;
     readonly apportSaisi: boolean;
@@ -920,8 +1238,10 @@ export function tresorerieMensuelle(b: BilanProjet | null, options: OptionsFinan
     return { etat: 'indisponible', motif: src.motif ?? 'trésorerie indisponible', ...(src.indicateurs ? { indicateurs: src.indicateurs } : {}) };
   }
   const r = src.resultat, m = src.mois;
-  const { debut, origine } = demarrageEffectif(options);
-  const debutOp = moisUnOperation(debut, m);
+  // BANQUE-COHERENCE-1 : même calendrier que la section 9 (translation éventuelle des mois : aucun montant ne change).
+  const cal = calendrierOperation(options, m, r);
+  const debut = cal.demarrage, origine = cal.origine;
+  const debutOp = cal.debutOp;
   const col = (f: (x: MoisTresorerie) => number) => m.map(f);
   const fin = b.totauxSections.financier ?? 0;
   const posteInterets = b.postes.find((p) => /^Int[ée]r[êe]ts sur l.encours/i.test(p.label));

@@ -16,8 +16,8 @@
 // les indicateurs (toujours visible, hors des 5 points, pour ne pas en évincer un autre ; la fiche tient sur une page).
 // =============================================================================
 import type { EcartPrixSortie, ReferenceEcln } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
-import { libelleReferenceEcart } from './etudeMarcheDocument.ts';
-import { LIB_SEUIL_MIMMOZA, montantPrecommercialisationRetenu, SEUILS_COMITE, SEUILS_ECART_PRIX_SORTIE } from './dossierBanqueFinancement.ts';
+import { libelleReferenceEcart, type TypeMarcheRetenu } from './etudeMarcheDocument.ts';
+import { LIB_SEUIL_MIMMOZA, LIB_VENTES_SUPPOSEES, montantPrecommercialisationRetenu, rapprochementCredit, SEUIL_ECART_CREDIT_SOLLICITE_PCT, SEUIL_ECART_RYTHME_VENTES_POINTS, SEUILS_COMITE, SEUILS_ECART_PRIX_SORTIE, type RapprochementCredit } from './dossierBanqueFinancement.ts';
 import {
   delaisRecours, etatCommercialisation, LIB_NATURE_FONCIER, LIB_STATUT_GFA, LIB_STATUT_PERMIS, LIB_STATUT_RECOURS, pieceRenseignee, type ClePiece, type PiecesDeclarees,
 } from './piecesDeclarees.ts';
@@ -51,6 +51,8 @@ export interface EntreesFiche {
   readonly alerteEcart: string | null;
   /** BANQUE-MARCHE-RACCORD-1 (facultatif) : repère départemental ECLN de la section 5, pour nommer la référence de l'écart. */
   readonly ecln?: ReferenceEcln | null;
+  /** BANQUE-COHERENCE-1 (facultatif) : type de bien retenu pour le marché et substitution éventuelle (dite dans la valeur). */
+  readonly typeMarche?: TypeMarcheRetenu | null;
   /** Prix de sortie retenu au bilan, déjà mis en forme (« 5 200 €/m² ») ; null = non renseigné. */
   readonly prixRetenu: string | null;
   /** Pièces effectives (déclarées par l'utilisateur ; objet vide = aucune). */
@@ -92,6 +94,7 @@ const PRIORITES: readonly RegExp[] = [
   /^(?:Indicateurs : pré-commercialisation|Pré-commercialisation)/,
   /^Marché : prix de sortie retenu/,
   /^Appels de fonds VEFA/, // BANQUE-INTEGRATION-3 : vigilance VEFA (BANQUE-TABLEUR-1), même texte que la section 11 et le classeur
+  /^Commercialisation : le calcul suppose/, // BANQUE-COHERENCE-1 : hypothèse de rythme de ventes ; aussi en ligne d'indicateur
   /^Sensibilités/,
   /^Financement/,
   /^Bilan : Garantie financière d’achèvement/,
@@ -175,12 +178,23 @@ export function ficheComite(e: EntreesFiche): SectionDocument {
     ind.push(['Pré-commercialisation / CA', `${pct(partDeclaree)} (${declare()}, taux non calculé)`, seuilMin(S.preCommercialisationSurCaTtcMinPct), sous ? `sous le ${LIB_SEUIL_MIMMOZA}` : `au-dessus du ${LIB_SEUIL_MIMMOZA}`]);
     feux.push(sous ? 'vigilance' : 'favorable');
   }
+  // BANQUE-COHERENCE-1 : hypothèse de rythme de ventes du calcul, à côté du constaté (ligne de la section 7, aucun calcul).
+  const rythme = e.indicateurs?.find((x) => x[0] === LIB_VENTES_SUPPOSEES);
+  if (rythme && /^écart de/.test(rythme[4] ?? '')) {
+    const au = / : au-delà du seuil de vigilance$/.test(rythme[4]), sous = / : en deçà du seuil de vigilance$/.test(rythme[4]);
+    ind.push(['Ventes supposées au démarrage des travaux (hypothèse du calcul)', rythme[1],
+      // Fusion BANQUE-DECISIONS-1 × BANQUE-COHERENCE-1 : la fiche doit tenir sur UNE page avec la ligne « Encours maximal
+      // calculé » ET cette ligne ; seuil compacté sur 2 lignes (AVANT : « +10 points maximum au-dessus du constaté », 4 lignes).
+      SEUIL_ECART_RYTHME_VENTES_POINTS === null ? 'aucun seuil défini' : `constaté + ${SEUIL_ECART_RYTHME_VENTES_POINTS} points maximum`,
+      rythme[4].replace(/ : au-delà du seuil de vigilance$/, ` : au-dessus du ${LIB_SEUIL_MIMMOZA}`).replace(/ : en deçà du seuil de vigilance$/, ` : sous le ${LIB_SEUIL_MIMMOZA}`)]);
+    feux.push(au ? 'vigilance' : sous ? 'favorable' : 'neutre');
+  }
   // Prix de sortie / marché (D2) : écart calculé en section 5 ; au-dessus du seuil = vigilance.
   const ec = e.ecart;
   if (ec && ec.statut === 'calcule' && ec.ecartPct !== null && ec.referenceUtilisee) {
     const neuf = ec.referenceUtilisee === 'neuf';
     const seuil = neuf ? SEUILS_ECART_PRIX_SORTIE.neufMaxPct : SEUILS_ECART_PRIX_SORTIE.ancienMaxPct;
-    ind.push(['Prix de sortie / marché', `${ec.ecartPct > 0 ? '+' : ''}${grouper(ec.ecartPct, 1)} % par rapport ${libelleReferenceEcart(ec, e.ecln)}${ec.baseRetenue === null ? ', base du prix non précisée' : ''}`,
+    ind.push(['Prix de sortie / marché', `${ec.ecartPct > 0 ? '+' : ''}${grouper(ec.ecartPct, 1)} % par rapport ${libelleReferenceEcart(ec, e.ecln, e.typeMarche)}${ec.baseRetenue === null ? ', base du prix non précisée' : ''}`,
       `+${seuil} % maximum (${neuf ? 'neuf' : 'ancien'})`, e.alerteEcart ? `au-dessus du ${LIB_SEUIL_MIMMOZA}` : `sous le ${LIB_SEUIL_MIMMOZA}`]);
     feux.push(e.alerteEcart ? 'vigilance' : 'favorable');
   } else {

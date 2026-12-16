@@ -75,6 +75,26 @@ export interface BilanProjet {
   readonly tresorerieMensuelleOutil?: TresorerieMensuelleOutil;
   readonly postesAChiffrer?: readonly PosteAChiffrerOutil[];
   readonly appelsFondsVefa?: AppelsFondsVefaOutil;
+  /**
+   * BANQUE-COHERENCE-1 — bilan PARTIEL seulement (pré-dossier) : provenance de chaque hypothèse lue dans les textes
+   * `data.hypotheses` (« Libellé : valeur — donnée utilisateur » ou « … — [H] … »), clé = libellé. La sortie partielle ne
+   * porte pas `hypotheses_detail` : sans ce champ, la SDP saisie était sourcée « calcul Mimmoza ». Absent : inchangé.
+   */
+  readonly provenancesTexte?: Readonly<Record<string, 'utilisateur' | 'defaut'>>;
+}
+
+/** BANQUE-COHERENCE-1 : « Libellé : valeur — source » → provenance (donnée utilisateur / [H]) ; autres sources ignorées. Pure. */
+export function provenancesDepuisTextes(v: unknown): Record<string, 'utilisateur' | 'defaut'> {
+  const out: Record<string, 'utilisateur' | 'defaut'> = {};
+  for (const x of Array.isArray(v) ? v : []) {
+    if (typeof x !== 'string') continue;
+    const i = x.indexOf(' : '), j = x.indexOf(' — ', i + 3);
+    if (i <= 0 || j < 0) continue;
+    const libelle = x.slice(0, i).trim(), source = x.slice(j + 3).trim();
+    if (/^donnée (de l’)?utilisateur\b/.test(source)) out[libelle] = 'utilisateur';
+    else if (/^\[H\]/.test(source)) out[libelle] = 'defaut';
+  }
+  return out;
 }
 
 /* ───────────── BANQUE-MOTEUR-FRONT-1 : sortie BANQUE-MOTEUR-1 (types locaux, lecture stricte) ───────────── */
@@ -250,6 +270,7 @@ export function bilanDepuisSortie(output: unknown, calculeLe: string | null = nu
       prixEquilibreLibreM2: null, fondsPropres: null, margeCiblePct: null, scenarios: [], hypotheses: [], defautsMoteur: [],
       reserves: Array.isArray(d.reserves) ? d.reserves.filter((x): x is string => typeof x === 'string') : [],
       manques: d.missing.filter((x): x is string => typeof x === 'string'), question: txt(d.question_unique),
+      ...(Array.isArray(d.hypotheses) && d.hypotheses.length ? { provenancesTexte: provenancesDepuisTextes(d.hypotheses) } : {}),
     };
   }
   return null;

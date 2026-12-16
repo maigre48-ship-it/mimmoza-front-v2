@@ -12,7 +12,7 @@
 // =============================================================================
 import type { LigneContrainte, StatutContrainte } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { DEFAUTS_PROGRAMME } from '../../../../../supabase/functions/_shared/finance/bilan/programme.ts';
-import { documentDepuisBloc, nomRepereEcln } from './etudeMarcheDocument.ts';
+import { documentDepuisBloc, nomRepereEcln, type TypeMarcheRetenu } from './etudeMarcheDocument.ts';
 import type { EcartPrixSortie, ReferenceEcln } from '../../../../../supabase/functions/_shared/marche/prixNeuf.ts';
 // BANQUE-MARCHE-RACCORD-1 : repère départemental du neuf (SDES, enquête ECLN), lu dans le fichier versionné.
 import { referenceEcln } from '../../../../../supabase/functions/_shared/marche/ecln.ts';
@@ -89,6 +89,34 @@ export const valeurHyp = (h: { valeur: number | string | null; unite: string }):
 export const hyp = (b: BilanProjet | null, cle: string): HypotheseBilan | undefined => b?.hypotheses.find((h) => h.cle === cle);
 const estDefaut = (h: HypotheseBilan | undefined) => !!h && (h.provenance === 'defaut' || /^\[H\]/.test(h.source));
 const provenance = (h: HypotheseBilan) => libProvenance(h.provenance, h.source);
+const PLURIEL_TYPE_BIEN = { Appartement: 'appartements', Maison: 'maisons' } as const;
+/** BANQUE-COHERENCE-1 : provenance d'une hypothèse d'un bilan PARTIEL, lue dans ses textes (`provenancesTexte`). Pure. */
+export const provenanceTexte = (b: BilanProjet | null, libelle: string): string | null => {
+  const p = b?.provenancesTexte?.[libelle];
+  return p ? libProvenance(p, p === 'defaut' ? '[H]' : '') : null;
+};
+
+/**
+ * BANQUE-COHERENCE-1 — type de bien du programme du bilan : le bilan programme raisonne en COLLECTIF (hypothèse « Ratio
+ * SHAB / SDP (collectif) », moteur unique) → appartements. Sans cette hypothèse : null (type non déduit). Pure.
+ */
+export function typeProgrammeDuBilan(b: BilanProjet | null): 'Appartement' | 'Maison' | null {
+  const h = hyp(b, 'ratioShabSdp');
+  if (h && /collectif/i.test(h.libelle)) return 'Appartement';
+  return null;
+}
+
+/**
+ * BANQUE-COHERENCE-1 — libellé du prix d'équilibre des logements libres avec sa base : le moteur l'exprime dans la base du
+ * prix de vente (programme.ts : TTC sauf prix donné HT). AVANT : « Prix d’équilibre des logements libres au m² » sans base,
+ * à côté d'une ligne « (HT) ». Pure.
+ */
+export function libellePrixEquilibreLibres(b: BilanProjet): string {
+  const h = hyp(b, 'basePrixVente');
+  const base = h && (h.valeur === 'HT' || h.valeur === 'TTC') ? h.valeur : 'TTC';
+  const hDef = !h || estDefaut(h);
+  return `Prix d’équilibre des logements libres au m² SHAB (${base}, base du prix de vente${hDef ? ' [H]' : ''})`;
+}
 /** Provenance affichée : un défaut issu d'un texte officiel (source sans [H]) n'est pas une hypothèse [H]. */
 export const libProvenance = (p: string, source: string): string =>
   p === 'defaut' && !/^\[H\]/.test(source.trim()) ? 'valeur réglementaire retenue par défaut' : LIB_PROVENANCE[p] ?? p;
@@ -119,7 +147,7 @@ export function controleTotaux(b: BilanProjet): { sommePostes: number; ecartCout
  * vigilance Mimmoza (+15 % au neuf du type du projet ; +30 % à l'ancien quand le neuf n'est pas disponible). Base du prix
  * non précisée : l'écart calculé tel quel est jugé et dit « base non précisée ». null = aucun point. Pure.
  */
-export function alerteEcartPrixSortie(ec: EcartPrixSortie | null | undefined, ecln?: ReferenceEcln | null): string | null {
+export function alerteEcartPrixSortie(ec: EcartPrixSortie | null | undefined, ecln?: ReferenceEcln | null, typeMarche?: TypeMarcheRetenu | null): string | null {
   if (!ec || ec.statut !== 'calcule' || ec.ecartPct === null || !ec.referenceUtilisee) return null;
   // Le repère départemental ECLN compte comme « neuf » (referenceUtilisee) : seuil +15 % (décision d'Albé).
   const neuf = ec.referenceUtilisee === 'neuf';
@@ -127,8 +155,27 @@ export function alerteEcartPrixSortie(ec: EcartPrixSortie | null | undefined, ec
   if (ec.ecartPct <= seuil) return null;
   // BANQUE-MARCHE-RACCORD-1 : libellé selon l'origine de la référence (neuf DVF et ancien : inchangés).
   const nomRef = ec.origineReference === 'ecln_departemental' ? `à la ${nomRepereEcln(ecln)}`
-    : `à la médiane ${neuf ? 'du neuf (VEFA) du type du projet' : 'de l’ancien (neuf non disponible)'}`;
-  return `Marché : prix de sortie retenu au bilan supérieur de ${grouper(ec.ecartPct, 1)} % ${nomRef}, au-delà du ${LIB_SEUIL_MIMMOZA} de +${seuil} %${neuf ? '' : ' applicable à l’ancien'}${ec.baseRetenue === null ? ' (base du prix retenu non précisée : TTC ou HT ? comparé tel quel)' : ''} — prix de sortie à justifier.`;
+    : typeMarche?.substitution && typeMarche.retenu && typeMarche.programme
+      // BANQUE-COHERENCE-1 : substitution de type dite (jamais silencieuse).
+      ? `à la médiane ${neuf ? 'du neuf (VEFA)' : 'de l’ancien'} des ${PLURIEL_TYPE_BIEN[typeMarche.retenu]}, faute de ventes d’${PLURIEL_TYPE_BIEN[typeMarche.programme]}${neuf ? '' : ' (neuf non disponible)'}`
+      : `à la médiane ${neuf ? 'du neuf (VEFA) du type du projet' : 'de l’ancien (neuf non disponible)'}`;
+  return `Marché : prix de sortie retenu au bilan supérieur de ${grouper(ec.ecartPct, 1)} % ${nomRef}, au-delà du ${LIB_SEUIL_MIMMOZA} de +${seuil} %${neuf ? '' : ' applicable à l’ancien'}${ec.baseRetenue === null ? ` (${DECISION_CONSTAT_BASE_PRIX ? CONSTAT_BASE_PRIX_VIGILANCE : 'base du prix retenu non précisée : TTC ou HT ? comparé tel quel'})` : ''} — prix de sortie à justifier.`;
+}
+
+/**
+ * BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) — la question du chat « TTC ou HT ? » devient un CONSTAT dans les sections du
+ * dossier, comme dans la fiche (sansQuestionOuverte) : aucun « ? » adressé au lecteur de la banque. Section 11 (et
+ * fiche, qui reprend le même texte) : base du prix non précisée, écart comparé tel quel. Section 5 : même constat, avec
+ * l'action « à confirmer avant envoi » (le point « Prix de vente … à confirmer avant envoi » de la section 11 la porte déjà).
+ */
+export const CONSTAT_BASE_PRIX_VIGILANCE = 'base HT ou TTC du prix retenu non précisée, comparé tel quel';
+export const CONSTAT_BASE_PRIX_MARCHE = 'base HT ou TTC non précisée — à confirmer avant envoi ; comparé tel quel, sans conversion';
+/** Texte de l'écart (moteur partagé avec le chat, où la question reste légitime) → constat pour le dossier. Pure, idempotente. */
+/** BANQUE-REPRISE-1 — décision « constat TTC / HT » (À VALIDER PAR ALBÉ) : allumée par son propre commit ; faux = question d'avant. */
+export const DECISION_CONSTAT_BASE_PRIX: boolean = false;
+export function constatBasePrix(t: string): string {
+  if (!DECISION_CONSTAT_BASE_PRIX) return t;
+  return t.replace(/\(base non précisée : TTC ou HT \? comparé tel quel, sans conversion\)/g, `(${CONSTAT_BASE_PRIX_MARCHE})`);
 }
 
 /**
@@ -219,7 +266,9 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   cle('Surface du terrain', m2(d.parcelle?.surfaceM2), srcCadastre);
   cle('Zone du document d’urbanisme', d.urbanisme?.zone ?? NON_RENSEIGNE, sourceUrba(d));
   const hSdp = hyp(b, 'sdpM2');
-  cle('Surface de plancher (SDP)', m2(prog?.sdp_m2), hSdp ? provenance(hSdp) : srcB);
+  // BANQUE-COHERENCE-1 : pré-dossier (bilan partiel, sans détail des hypothèses) → provenance lue dans les textes du bilan.
+  const srcSdp = hSdp ? provenance(hSdp) : provenanceTexte(b, 'Surface de plancher (SDP)') ?? srcB;
+  cle('Surface de plancher (SDP)', m2(prog?.sdp_m2), srcSdp);
   const hRatio = hyp(b, 'ratioShabSdp'), hShab = hyp(b, 'shabM2');
   const ratioTexte = prog ? grouper(prog.ratio_shab_sdp, 2).replace(/(,\d)0$/, '$1') : '';
   // Ratio par défaut du moteur : dit par l'hypothèse ; bilan partiel (sans détail des hypothèses) : ratio égal au défaut.
@@ -237,11 +286,14 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   cle('Marge sur chiffre d’affaires HT', pct(complet?.margePct), srcB);
   const ind = (re: RegExp) => marche?.indicateurs.find((i) => re.test(i.libelle));
   const anc = ind(/^Prix (médian|moyen) au m² — ancien/), neuf = ind(/^Prix médian au m² — neuf/);
-  cle('Prix de marché — ancien', anc?.valeur ?? NON_RENSEIGNE, anc ? sourceLisible(anc.source) : '—');
+  // BANQUE-COHERENCE-1 : prix de l'ancien d'un autre type que le programme → dit à côté de la valeur.
+  const subM = marche?.confrontation.typeMarche?.substitution ? marche.confrontation.typeMarche : null;
+  const precisionType = subM && subM.retenu && subM.programme ? ` (${PLURIEL_TYPE_BIEN[subM.retenu]}, faute de ventes d’${PLURIEL_TYPE_BIEN[subM.programme]})` : '';
+  cle('Prix de marché — ancien', anc ? `${anc.valeur}${precisionType}` : NON_RENSEIGNE, anc ? sourceLisible(anc.source) : '—');
   cle('Prix de marché — neuf (VEFA)', neuf?.valeur ?? NON_RENSEIGNE, neuf ? sourceLisible(neuf.source) : '—');
   // BANQUE-MARCHE-NEUF-1 § 5 + D2 : écart du prix de sortie retenu au neuf du type du projet (sinon à l'ancien, dit).
   const ecartM = ind(/^Écart du prix de sortie retenu au marché$/);
-  cle('Écart prix de sortie / marché', ecartM?.valeur ?? NON_RENSEIGNE, ecartM ? sourceLisible(ecartM.source) : '—');
+  cle('Écart prix de sortie / marché', ecartM?.valeur ?? NON_RENSEIGNE, ecartM ? sourceCellule(ecartM.source) : '—');
   const enTete: ElementDocument[] = [{ type: 'tableau', tete: ['Indicateur', 'Valeur', 'Source'], lignes: cles }];
   // BANQUE-FICHE-1 § 3 : plus de « Point à confirmer : … ? » en synthèse ; la question devient un constat (section 11).
   const constat = b ? constatDepuisQuestion(b) : null;
@@ -326,10 +378,10 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     if (hPrix) mar.push({ type: 'paragraphe', texte: `Prix de vente retenu au bilan : ${valeurHyp(hPrix)}${hBase ? ` (${hBase.valeur}${estDefaut(hBase) ? ' [H], base à confirmer' : ''})` : ''} — ${provenance(hPrix)}.` });
     // BANQUE-MARCHE-NEUF-1 § 5 + D2 : écart au neuf du type du projet (sinon à l'ancien, dit) et seuils de vigilance Mimmoza.
     const ec = marche.confrontation.ecart;
-    const alerteEcart = alerteEcartPrixSortie(ec, marche.confrontation.ecln);
-    if (ec) mar.push({ type: 'encadre', ton: ec.statut === 'calcule' && ec.referenceUtilisee === 'neuf' && !alerteEcart ? 'info' : 'alerte', lignes: [ec.texte, ...(alerteEcart ? [alerteEcart] : [])] });
+    const alerteEcart = alerteEcartPrixSortie(ec, marche.confrontation.ecln, marche.confrontation.typeMarche);
+    if (ec) mar.push({ type: 'encadre', ton: ec.statut === 'calcule' && ec.referenceUtilisee === 'neuf' && !alerteEcart ? 'info' : 'alerte', lignes: [constatBasePrix(ec.texte), ...(alerteEcart ? [alerteEcart] : [])] });
     if (alerteEcart) vigilance.push(alerteEcart);
-    if (marche.avertissements.length) mar.push({ type: 'encadre', ton: 'alerte', lignes: marche.avertissements });
+    if (marche.avertissements.length) mar.push({ type: 'encadre', ton: 'alerte', lignes: marche.avertissements.map(constatBasePrix) });
     if (d.marche.confiance === 'faible') vigilance.push('Marché : échantillon de ventes limité (confiance faible) — prix de sortie à étayer.');
     if (!neuf || /absent|non publié/.test(neuf.valeur)) vigilance.push('Marché : prix du neuf (VEFA) non disponible dans les données — le prix de sortie n’est pas confronté à des ventes neuves.');
     for (const m of marche.manques) manques.push(`Marché : ${m}`);
@@ -348,7 +400,7 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   const pg: ElementDocument[] = [];
   if (prog) {
     pg.push({ type: 'tableau', tete: ['Élément', 'Valeur', 'Source'], lignes: [
-      ['Surface de plancher (SDP)', m2(prog.sdp_m2), hSdp ? provenance(hSdp) : srcB],
+      ['Surface de plancher (SDP)', m2(prog.sdp_m2), srcSdp],
       ['Ratio SHAB / SDP', ratioTexte, hShab ? 'SHAB donnée ÷ SDP' : hRatio ? sourceLisible(hRatio.source) : ratioDefaut ? `[H] ratio par défaut du bilan — ${srcB}` : srcB],
       ['Surface habitable vendable (SHAB)', m2(prog.shab_m2, 1), srcShab],
       ['Nombre de logements', `${prog.logements}`, hNb ? provenance(hNb) : `[H] estimation : SHAB ÷ ${grouper(prog.surface_moyenne_logement_m2)} m² par logement`],
@@ -381,7 +433,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
       ['Chiffre d’affaires HT', eur(complet.caHt)], ['TVA collectée', eur(complet.tvaCollectee)], ['Chiffre d’affaires TTC', eur(complet.caTtc)],
       ['Coût total HT', eur(complet.coutTotal)], ['Résultat avant impôt (CA HT − coût total)', eur(complet.resultat)], ['Marge sur CA HT', pct(complet.margePct)],
       ['Chiffre d’affaires HT à l’équilibre', eur(complet.seuilCaHt)], ['Prix d’équilibre au m² SHAB (HT)', complet.prixEquilibreM2Ht === null ? NON_RENSEIGNE : `${grouper(complet.prixEquilibreM2Ht)} €/m²`],
-      ...(complet.prixEquilibreLibreM2 !== null ? [['Prix d’équilibre des logements libres au m²', `${grouper(complet.prixEquilibreLibreM2)} €/m²`]] : []),
+      // BANQUE-COHERENCE-1 : base dite (moteur : prix d'équilibre des libres dans la base du prix de vente, TTC par défaut).
+      ...(complet.prixEquilibreLibreM2 !== null ? [[libellePrixEquilibreLibres(complet), `${grouper(complet.prixEquilibreLibreM2)} €/m²`]] : []),
       ['Fonds propres', eur(complet.fondsPropres)],
       ...(complet.margeCiblePct !== null ? [['Marge cible', pct(complet.margeCiblePct)]] : []),
     ];
@@ -504,7 +557,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   const fiche = ficheComite({
     titreProjet, editeLe, preDossier, synthese: cles,
     indicateurs: tabInd && tabInd.type === 'tableau' ? tabInd.lignes : null,
-    ecart: marche?.confrontation.ecart ?? null, alerteEcart: alerteEcartPrixSortie(marche?.confrontation.ecart, marche?.confrontation.ecln),
+    ecart: marche?.confrontation.ecart ?? null, alerteEcart: alerteEcartPrixSortie(marche?.confrontation.ecart, marche?.confrontation.ecln, marche?.confrontation.typeMarche),
+    typeMarche: marche?.confrontation.typeMarche ?? null,
     ...(marche?.confrontation.ecln ? { ecln: marche.confrontation.ecln } : {}),
     prixRetenu: hPrixM ? `${valeurHyp(hPrixM)}${baseM ? ` ${baseM}` : ' (base non précisée)'}` : null,
     pieces, vigilance, dateCalcul: b?.calculeLe ? dateFr(b.calculeLe) : null, annexes: !sansPieces,

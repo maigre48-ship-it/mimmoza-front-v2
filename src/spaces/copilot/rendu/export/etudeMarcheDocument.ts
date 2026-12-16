@@ -40,9 +40,20 @@ export interface DocumentEtudeMarche {
   readonly mention: string;
   readonly nomFichier: string;
   /** BANQUE-007 : indicateur du neuf (type de référence) et, si un prix de sortie est transmis, son écart au marché. */
-  readonly confrontation: { readonly neuf: IndicateurNeuf; readonly ecart: EcartPrixSortie | null; readonly ecln?: ReferenceEcln | null };
+  readonly confrontation: { readonly neuf: IndicateurNeuf; readonly ecart: EcartPrixSortie | null; readonly ecln?: ReferenceEcln | null; readonly typeMarche?: TypeMarcheRetenu };
   /** MARCHE-UI-1 : type comparé et périmètre utilisé par segment. Champ ABSENT sans `selectionType` dans le bloc. */
   readonly selection?: readonly string[];
+}
+
+/**
+ * BANQUE-COHERENCE-1 — type de bien retenu pour le marché face au type du PROGRAMME : `retenu` = type des indicateurs et de
+ * l'écart ; `programme` = type du programme (null : non transmis) ; `substitution` = le programme est d'un autre type que
+ * celui retenu, faute de références publiées pour son type (dit dans l'écart, jamais silencieux).
+ */
+export interface TypeMarcheRetenu {
+  readonly retenu: 'Appartement' | 'Maison' | null;
+  readonly programme: 'Appartement' | 'Maison' | null;
+  readonly substitution: { readonly motif: string } | null;
 }
 
 /** BANQUE-007 : prix de sortie retenu au bilan (€/m²), avec sa base ; null = base non précisée (aucune conversion). */
@@ -60,6 +71,40 @@ export interface OptionsDocumentMarche {
    * code INSEE. Utilisé par `ecartPrixSortie` seulement si le neuf DVF manque. Absent : sortie identique à avant.
    */
   readonly ecln?: ReferenceEcln | null;
+  /**
+   * BANQUE-COHERENCE-1 : type de bien du PROGRAMME (appartements pour un programme collectif), lu par l'appelant dans le
+   * bilan. Le marché est alors lu pour ce type s'il porte une référence publiée (médiane de l'ancien, neuf VEFA publié, ou
+   * repère ECLN transmis de ce type) ; sinon le type de référence de l'étude est gardé ET la substitution est dite
+   * (« comparaison faite aux maisons faute de ventes d’appartements »). Absent : sortie identique à avant.
+   */
+  readonly typeProgramme?: 'Appartement' | 'Maison' | null;
+}
+
+const PLURIEL_TYPE = { Appartement: 'appartements', Maison: 'maisons' } as const;
+
+/**
+ * BANQUE-COHERENCE-1 — vue du bloc pour le type du programme : `typeReference`, `prixM2` et `fourchette` lus sur la ligne
+ * de l'ancien de ce type (prix principal de l'étude). Retourne le bloc inchangé et la substitution dite quand le type du
+ * programme n'a aucune référence publiée. Pure.
+ */
+export function blocPourTypeProgramme(bloc: BlocEtudeMarche, typeProgramme: 'Appartement' | 'Maison' | null | undefined, ecln?: ReferenceEcln | null): { readonly bloc: BlocEtudeMarche; readonly type: TypeMarcheRetenu } {
+  const ref = bloc.typeReference ?? null;
+  const prog = typeProgramme ?? null;
+  if (!prog || !ref || prog === ref) return { bloc, type: { retenu: ref, programme: prog, substitution: null } };
+  const segs = bloc.segments ?? [];
+  const anc = segs.find((s) => s.segment === 'ancien' && s.typeBien === prog) ?? null;
+  const neuf = segs.find((s) => s.segment === 'neuf' && s.typeBien === prog) ?? null;
+  const ancOk = !!anc?.mediane, neufOk = !!neuf?.mediane && neuf.transactions >= MIN_VENTES_NEUF;
+  const eclnOk = !!ecln && ecln.statut === 'disponible' && ecln.type === prog && ecln.valeurEurM2 !== null;
+  if (ancOk || neufOk || eclnOk) {
+    return {
+      bloc: { ...bloc, typeReference: prog, prixM2: anc?.mediane ? { statistique: 'median', chiffre: anc.mediane } : null, fourchette: anc?.fourchette ?? undefined },
+      type: { retenu: prog, programme: prog, substitution: null },
+    };
+  }
+  const ventes = (s: SegmentEtude | null) => (s ? `${grouper(s.transactions)} vente${s.transactions > 1 ? 's' : ''}` : 'aucune vente');
+  const motif = `comparaison faite aux ${PLURIEL_TYPE[ref]} faute de ventes d’${PLURIEL_TYPE[prog]} en nombre suffisant (programme : ${PLURIEL_TYPE[prog]} ; ancien, ${PLURIEL_TYPE[prog]} : ${ventes(anc)}, médiane non publiée ; neuf (VEFA), ${PLURIEL_TYPE[prog]} : ${ventes(neuf)})`;
+  return { bloc, type: { retenu: ref, programme: prog, substitution: { motif } } };
 }
 
 const NEUFS_RESERVES_ECLN = { Appartement: 'appartements neufs réservés', Maison: 'maisons neuves réservées' } as const;
@@ -70,9 +115,12 @@ const NEUFS_RESERVES_ECLN = { Appartement: 'appartements neufs réservés', Mais
  * neufs réservés — repère moins précis que des ventes autour de la parcelle » ; neuf DVF et ancien : libellés
  * inchangés (« au neuf (VEFA) », « à l’ancien (neuf non disponible) »). Pure.
  */
-export function libelleReferenceEcart(ec: Pick<EcartPrixSortie, 'referenceUtilisee' | 'origineReference'>, ecln?: ReferenceEcln | null): string {
+export function libelleReferenceEcart(ec: Pick<EcartPrixSortie, 'referenceUtilisee' | 'origineReference'>, ecln?: ReferenceEcln | null, typeMarche?: TypeMarcheRetenu | null): string {
   if (ec.origineReference === 'ecln_departemental') return `à la ${nomRepereEcln(ecln)}`;
-  return ec.referenceUtilisee === 'neuf' ? 'au neuf (VEFA)' : 'à l’ancien (neuf non disponible)';
+  // BANQUE-COHERENCE-1 : substitution de type dite dans la valeur même (jamais silencieuse).
+  const sub = typeMarche?.substitution && typeMarche.retenu && typeMarche.programme
+    ? `, ${PLURIEL_TYPE[typeMarche.retenu]} faute de ventes d’${PLURIEL_TYPE[typeMarche.programme]}` : '';
+  return ec.referenceUtilisee === 'neuf' ? `au neuf (VEFA)${sub}` : `à l’ancien${sub} (neuf non disponible)`;
 }
 
 /** « moyenne départementale ECLN 2026-T3, appartements neufs réservés — repère moins précis que des ventes autour de la parcelle ». Pure. */
@@ -114,8 +162,11 @@ export function projeter(centre: { lat: number; lon: number }, p: { lat: number;
 const nomSur = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'zone';
 
 export function documentDepuisBloc(blocRecu: BlocEtudeMarche, editeLe: string, options: OptionsDocumentMarche = {}): DocumentEtudeMarche {
+  // BANQUE-COHERENCE-1 : vue du bloc pour le type du programme (sans `typeProgramme` : bloc reçu inchangé, même objet).
+  const vue = blocPourTypeProgramme(blocRecu, options.typeProgramme, options.ecln);
+  const typeMarche = options.typeProgramme ? vue.type : null;
   // MARCHE-UI-1 : segment « insuffisant » → ses prix ne sont pas écrits. Sans `selectionType` : `bloc` EST le bloc reçu.
-  const bloc = blocPourAffichage(blocRecu);
+  const bloc = blocPourAffichage(vue.bloc);
   const selection = lignesSelectionDocument(bloc);
   const bandeauSelection = affichageSelection(bloc)?.bandeau ?? [];
   // MARCHE-UI-2 : sans `selectionType`, `retenus` est null et rien ne change ci-dessous.
@@ -172,9 +223,14 @@ export function documentDepuisBloc(blocRecu: BlocEtudeMarche, editeLe: string, o
   const ecln = options.ecln ?? null;
   // BANQUE-MARCHE-RACCORD-1 : le repère ECLN n'est transmis que s'il est fourni (sinon arguments identiques à avant).
   const refs = ecln ? { neuf: indNeuf, ancien: referenceAncienDepuisBloc(bloc), ecln } : { neuf: indNeuf, ancien: referenceAncienDepuisBloc(bloc) };
-  const ecart = prixSortie
+  const ecartBrut = prixSortie
     ? ecartPrixSortie(prixSortie.valeurEurM2, prixSortie.base, refs, { tauxTvaPct: prixSortie.tauxTvaPct ?? null })
     : null;
+  // BANQUE-COHERENCE-1 : substitution de type dite dans le texte de l'écart et ses limites.
+  const sub = typeMarche?.substitution ?? null;
+  const ecart: EcartPrixSortie | null = ecartBrut && sub && ecartBrut.origineReference !== 'ecln_departemental' && ecartBrut.referenceUtilisee
+    ? { ...ecartBrut, texte: `${ecartBrut.texte} Type de bien : ${sub.motif}.`, limites: [...ecartBrut.limites, `Type de bien : ${sub.motif} — écart à lire avec prudence.`] }
+    : ecartBrut;
   const parEcln = ecart?.origineReference === 'ecln_departemental' && !!ecln;
   if (parEcln) {
     // Repère départemental du neuf, sur sa propre ligne, avec sa source (SDES) : jamais présenté comme une vente DVF.
@@ -186,14 +242,15 @@ export function documentDepuisBloc(blocRecu: BlocEtudeMarche, editeLe: string, o
   }
   if (ecart) {
     const valeur = ecart.statut === 'calcule'
-      ? `${ecart.ecartPct! > 0 ? '+' : ''}${grouper(ecart.ecartPct!, 1)} % par rapport ${libelleReferenceEcart(ecart, ecln)}${ecart.baseRetenue === null ? ' — base du prix retenu non précisée' : ''}`
+      ? `${ecart.ecartPct! > 0 ? '+' : ''}${grouper(ecart.ecartPct!, 1)} % par rapport ${libelleReferenceEcart(ecart, ecln, typeMarche)}${ecart.baseRetenue === null ? ' — base du prix retenu non précisée' : ''}`
       : ecart.statut === 'bases_differentes' ? 'non calculé : prix retenu HT, prix DVF TTC (aucune conversion implicite)'
         : ecart.statut === 'sans_reference' ? 'non calculé : aucune référence de marché publiée' : 'non calculé : prix de sortie non renseigné';
     indicateurs.push({ libelle: 'Écart du prix de sortie retenu au marché', valeur,
       source: parEcln ? `${ecln!.source} ; prix de sortie : bilan du projet` : `${sourceDe(bloc, null)} ; prix de sortie : bilan du projet` });
   }
   if (ancienElargi) ajouter('Évolution des prix', 'non calculée sur le périmètre élargi');
-  else if (bloc.evolution) ajouter(`Évolution des prix (${bloc.evolution.periode})`, `${bloc.evolution.chiffre.valeur > 0 ? '+' : ''}${grouper(bloc.evolution.chiffre.valeur, 1)} %`, bloc.evolution.chiffre);
+  // BANQUE-COHERENCE-1 : l'évolution reste celle du type de référence de l'étude ; dite si le type retenu a changé.
+  else if (bloc.evolution) ajouter(`Évolution des prix (${bloc.evolution.periode}${blocRecu.typeReference && blocRecu.typeReference !== vue.bloc.typeReference ? `, ${lib(blocRecu.typeReference)}` : ''})`, `${bloc.evolution.chiffre.valeur > 0 ? '+' : ''}${grouper(bloc.evolution.chiffre.valeur, 1)} %`, bloc.evolution.chiffre);
   else ajouter('Évolution des prix', 'non calculée (voir données manquantes)');
 
   const segments = {
@@ -259,7 +316,7 @@ export function documentDepuisBloc(blocRecu: BlocEtudeMarche, editeLe: string, o
     ],
     mention: 'Document établi automatiquement par Mimmoza à partir de données publiques. Il ne constitue ni une expertise ni une estimation de la valeur d’un bien.',
     nomFichier: `etude-marche-${nomSur(zone)}-${editeLe.slice(0, 10)}`,
-    confrontation: ecln ? { neuf: indNeuf, ecart, ecln } : { neuf: indNeuf, ecart },
+    confrontation: { neuf: indNeuf, ecart, ...(ecln ? { ecln } : {}), ...(typeMarche ? { typeMarche } : {}) },
     ...(selection.length ? { selection } : {}),
   };
 }
