@@ -157,8 +157,8 @@ test('table des annexes : numérotée, triée par type puis date, nom d’archiv
   await joindreFichier(s, CONV, 'plans', fichier('plan.png', PNG), '2026-12-08T12:00:00Z');
   const table = tableDesAnnexes(await s.lister(CONV));
   assert.deepEqual(table.map((l) => [l.numero, l.libelleType, l.nom, l.nomArchive]), [
-    [1, 'Arrêté de permis de construire', 'Arrêté PC n°42.pdf', 'annexe-01-arrete-pc-Arrete-PC-n-42.pdf'],
-    [2, 'Extrait Kbis', 'Kbis SCCV.pdf', 'annexe-02-kbis-Kbis-SCCV.pdf'],
+    [1, 'Arrêté de permis de construire', 'Arrêté PC n°42.pdf', 'annexe-01-arrete-pc-n-42.pdf'],
+    [2, 'Extrait Kbis', 'Kbis SCCV.pdf', 'annexe-02-kbis-SCCV.pdf'],
     [3, 'Plans', 'plan.png', 'annexe-03-plans-plan.png'],
   ]);
   assert.equal(table[0].empreinteCourte, sha(pc).slice(0, 16)); assert.equal(table[0].empreinteSha256, sha(pc));
@@ -221,8 +221,8 @@ test('dossier complet (.zip) avec 2 pièces fictives : dossier PDF + table des a
   assert.deepEqual(d.sections, r.document.sections.slice(0, -1)); // dossier inchangé, table ajoutée à la fin
   const z = await JSZip.loadAsync(r.octets);
   const noms = Object.keys(z.files);
-  assert.deepEqual(noms, [`${d.nomFichier}.pdf`, 'table-des-annexes.pdf', 'annexe-01-promesse-compromis-compromis.pdf', 'annexe-02-plans-plan-masse.png', NOM_FICHIER_EMPREINTES]);
-  assert.deepEqual(await z.file('annexe-01-promesse-compromis-compromis.pdf')!.async('uint8array'), promesse);
+  assert.deepEqual(noms, [`${d.nomFichier}.pdf`, 'table-des-annexes.pdf', 'annexe-01-promesse-compromis.pdf', 'annexe-02-plans-plan-masse.png', NOM_FICHIER_EMPREINTES]);
+  assert.deepEqual(await z.file('annexe-01-promesse-compromis.pdf')!.async('uint8array'), promesse);
   assert.deepEqual(await z.file('annexe-02-plans-plan-masse.png')!.async('uint8array'), PNG);
   const dossierPdf = await z.file(`${d.nomFichier}.pdf`)!.async('uint8array');
   const tablePdf = await z.file('table-des-annexes.pdf')!.async('uint8array');

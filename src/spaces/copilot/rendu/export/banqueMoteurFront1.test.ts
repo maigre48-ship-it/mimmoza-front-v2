@@ -120,7 +120,8 @@ test('contrôle : écart de plus d’un euro signalé, valeurs transmises seules
   const res = tableau(f.elementsBilan, 'Plan de financement — ressources et besoin de trésorerie');
   assert.equal(ligne(res, 'Besoin maximal de trésorerie')[1], eur(1349988));
   assert.match(ligne(res, 'Taux du crédit')[1], /non renseign/); // hypothèse du rejeu non reprise
-  assert.match(ligne(res, 'Ventes réservées au démarrage')[1], /non renseign/);
+  // BANQUE-COHERENCE-1 : ligne renommée (AVANT « Ventes réservées au démarrage des travaux ») — c'est une hypothèse du calcul.
+  assert.match(ligne(res, 'Ventes supposées au démarrage des travaux (hypothèse de rythme du calcul)')[1], /non renseign/);
   assert.equal(f.elementsPlanning, null, 'aucun mois rejoué repris, aucun mois transmis');
   const v = f.vigilance.find((x) => x.startsWith('Trésorerie : le calcul rejoué pour contrôle'));
   assert.ok(v);

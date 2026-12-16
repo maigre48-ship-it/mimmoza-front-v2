@@ -16,7 +16,8 @@ import { validerBloc, type BlocEtudeMarche } from '../../../../../supabase/funct
 import { GRANDE_VILLE_FICTIVE, grandeVilleFictive, SOURCE_FICTIVE } from '../../../../../supabase/functions/_shared/marche/__fixtures__/dvf-fictif.ts';
 import { ASCAIN, extraitReel, SOURCE_REELLE } from '../../../../../supabase/functions/_shared/marche/__fixtures__/dvf-reel.ts';
 import { donneesProjetDepuisConversation, PROJET_VIDE, type DonneesProjet, type MessageProjet } from './donneesProjet.ts';
-import { alerteEcartPrixSortie, dossierBanqueDepuisProjet } from './dossierBanque.ts';
+import { alerteEcartPrixSortie, DECISION_CONSTAT_BASE_PRIX, dossierBanqueDepuisProjet } from './dossierBanque.ts';
+import { libelleRecours } from './documentExport.ts'; // BANQUE-REPRISE-1 : décisions vérifiées allumées et éteintes
 import { demarrageEffectif, moisUnOperation, SEUILS_ECART_PRIX_SORTIE } from './dossierBanqueFinancement.ts';
 import { brochureDepuisProjet } from './brochure.ts';
 import { couvertureAvecOptionsBanque, couvertureDossierBanque, couvertureSansVisuel, MENTION_ILLUSTRATION, NOTE_SANS_ILLUSTRATION, optionsCouvertureBanque, PRESENTE_PAR, textesCouverture } from './couverture.ts';
@@ -200,9 +201,11 @@ test('neuf en ÉCHANTILLON INSUFFISANT (Bayonne, réel) : aucune valeur, écart 
 });
 
 test('ANCIEN seul (Ascain, réel ; neuf absent) : écart à l’ancien dit comme tel, seuil +30 % (D2)', () => {
+  // BANQUE-COHERENCE-1 : le bilan programme est COLLECTIF → comparaison à l'ancien des APPARTEMENTS d'Ascain (17 ventes,
+  // médiane 4 458 €/m²), publiée ; AVANT : maisons, type majoritaire des ventes (26 ventes, 4 760 €/m², +9,2 % à 5 200 €).
   for (const [prix, alerte] of [[5200, false], [6500, true]] as const) {
     const d = dossierBanqueDepuisProjet(projet(ascain(), prix, 'TTC'), EDITE);
-    const e = ecartAttendu(prix, 4760);
+    const e = ecartAttendu(prix, 4458);
     const cles = tableau(d, /^1\./);
     assert.equal(ligne(cles, 'Prix de marché — neuf (VEFA)')[1].startsWith('absent des données'), true);
     assert.equal(ligne(cles, 'Écart prix de sortie / marché')[1], `${fr1(e)} par rapport à l’ancien (neuf non disponible)`);
@@ -210,7 +213,8 @@ test('ANCIEN seul (Ascain, réel ; neuf absent) : écart à l’ancien dit comme
     const v = vigilance(d).filter((x) => /^Marché : prix de sortie retenu au bilan supérieur/.test(x));
     assert.deepEqual(v, alerte ? [`Marché : prix de sortie retenu au bilan supérieur de ${fr1(e).slice(1)} à la médiane de l’ancien (neuf non disponible), au-delà du seuil de vigilance Mimmoza de +30 % applicable à l’ancien — prix de sortie à justifier.`] : []);
   }
-  assert.equal(ecartAttendu(5200, 4760), 9.2);
+  assert.equal(ecartAttendu(5200, 4458), 16.6);
+  assert.equal(ecartAttendu(5200, 4760), 9.2, 'référence des maisons d’avant, gardée pour mémoire');
 });
 
 test('base du prix non précisée (défaut [H]) : écart calculé tel quel et marqué ; base HT : TVA du bilan transmise et écrite', () => {
@@ -219,8 +223,16 @@ test('base du prix non précisée (défaut [H]) : écart calculé tel quel et ma
   const d = dossierBanqueDepuisProjet(projet(gv(), prix), EDITE);
   const cles = tableau(d, /^1\./);
   assert.equal(ligne(cles, 'Écart prix de sortie / marché')[1], `${fr1(ecartAttendu(prix, N))} par rapport au neuf (VEFA) — base du prix retenu non précisée`);
-  assert.ok(vigilance(d).some((x) => x.endsWith('au-delà du seuil de vigilance Mimmoza de +15 % (base du prix retenu non précisée : TTC ou HT ? comparé tel quel) — prix de sortie à justifier.')));
-  assert.ok(encadres5(d).some((x) => /base non précisée : TTC ou HT \? comparé tel quel, sans conversion/.test(x.lignes[0])));
+  // BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : la question « TTC ou HT ? » devient un constat (sections 11 et 5).
+  if (DECISION_CONSTAT_BASE_PRIX) {
+    assert.ok(vigilance(d).some((x) => x.endsWith('au-delà du seuil de vigilance Mimmoza de +15 % (base HT ou TTC du prix retenu non précisée, comparé tel quel) — prix de sortie à justifier.')));
+    assert.ok(encadres5(d).some((x) => x.lignes[0].includes('(base HT ou TTC non précisée — à confirmer avant envoi ; comparé tel quel, sans conversion)')));
+    assert.ok(!vigilance(d).some((x) => x.includes('?')) && !encadres5(d).some((x) => x.lignes.some((l) => l.includes('?'))), 'aucune question au lecteur');
+  } else {
+    // Décision non allumée : sortie d'avant (question « TTC ou HT ? »).
+    assert.ok(vigilance(d).some((x) => x.endsWith('au-delà du seuil de vigilance Mimmoza de +15 % (base du prix retenu non précisée : TTC ou HT ? comparé tel quel) — prix de sortie à justifier.')));
+    assert.ok(encadres5(d).some((x) => /base non précisée : TTC ou HT \? comparé tel quel, sans conversion/.test(x.lignes[0])));
+  }
   const ht = dossierBanqueDepuisProjet(projet(gv(), Math.round(N / 1.2), 'HT'), EDITE);
   assert.ok(encadres5(ht).some((x) => /HT, soit .* TTC au taux de TVA transmis de 20 %/.test(x.lignes[0])));
   // Seuils : strictement au-delà.
@@ -240,7 +252,7 @@ test('D3 : la date déclarée est le démarrage des TRAVAUX ; phases antérieure
   const ph = tableau(d, /^9\./, 'Phases de l’opération');
   assert.equal(ligne(ph, 'Acquisition')[2], 'mars 2026 à mai 2026');
   assert.equal(ligne(ph, 'Permis de construire')[2], 'juin 2026 à novembre 2026');
-  assert.equal(ligne(ph, 'Purge des recours')[2], 'décembre 2026 à février 2027', 'phase du moteur, durée 3 mois [H]');
+  assert.equal(ligne(ph, libelleRecours('Purge des recours'))[2], 'décembre 2026 à février 2027', 'phase du moteur, durée 3 mois [H] — libellé « Délais de recours » (BANQUE-DECISIONS-1, À VALIDER PAR ALBÉ ; avant « Purge des recours »)');
   assert.equal(ligne(ph, 'Acte d’acquisition et ouverture du chantier')[2], 'mars 2027', 'premier mois des travaux = date déclarée');
   assert.equal(ligne(ph, 'Travaux')[2], 'mars 2027 à août 2028');
   const ech = tableau(d, /^9\./, 'Échéancier de trésorerie par trimestre (HT)'), echSans = tableau(sans, /^9\./, 'Échéancier de trésorerie par trimestre (HT)');

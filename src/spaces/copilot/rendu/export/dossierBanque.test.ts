@@ -13,7 +13,7 @@ import { construireEtudeMarche } from '../../../../../supabase/functions/_shared
 import { SOURCE_FICTIVE, VILLE_MOYENNE_FICTIVE, villeMoyenneFictive } from '../../../../../supabase/functions/_shared/marche/__fixtures__/dvf-fictif.ts';
 import type { BlocContraintesReglementaires } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { donneesProjetDepuisConversation, projetExploitable, type MessageProjet } from './donneesProjet.ts';
-import { controleTotaux, dossierBanqueDepuisProjet } from './dossierBanque.ts';
+import { controleTotaux, DECISION_ECLN_PAR_DEFAUT, dossierBanqueDepuisProjet } from './dossierBanque.ts'; // BANQUE-REPRISE-1 : décision vérifiée allumée et éteinte
 import { brochureDepuisProjet } from './brochure.ts';
 import { sourceLisible, textesDuDocument, type DocumentExport } from './documentExport.ts';
 import { construirePdfDocument } from './documentExportPdf.ts';
@@ -125,7 +125,10 @@ test('dossier complet : chiffres sourcés, SHAB = SDP × 0,85 [H], commercialisa
   assert.match(textes, /accord de l’ABF/);
   // Marché : prix DVF avec source et date.
   const indic = tableauDe(d, /^5\./, 'Indicateurs de prix');
-  for (const l of indic.lignes) assert.match(l[2], /données jusqu’au \d{2}\/\d{2}\/\d{4}|date non précisée/);
+  // BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : repère ECLN par défaut → ligne « neuf, moyenne départementale ECLN » datée
+  // par sa publication SDES (au format français), les lignes DVF par « données jusqu’au ».
+  for (const l of indic.lignes) assert.match(l[2], /données jusqu’au \d{2}\/\d{2}\/\d{4}|publié le \d{2}\/\d{2}\/\d{4}|date non précisée/);
+  assert.equal(indic.lignes.some((l) => /ECLN/.test(l[0])), DECISION_ECLN_PAR_DEFAUT, 'repère ECLN présent par défaut si la décision est allumée');
   // Manques : pièces bancaires et typologies listées ; aucun manque inventé sur ce qui est fourni.
   assert.ok(d.manques.some((m) => /Maîtrise foncière/.test(m)));
   assert.ok(d.manques.some((m) => /Typologies/.test(m)));

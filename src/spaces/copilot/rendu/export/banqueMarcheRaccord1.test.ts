@@ -18,7 +18,7 @@ import type { BlocContraintesReglementaires } from '../../../../../supabase/func
 import { confrontationMarcheDepuisDvf, etudeMarcheDepuisDvf } from '../adaptateurs/marche.ts';
 import { documentDepuisBloc, libelleReferenceEcart, nomRepereEcln } from './etudeMarcheDocument.ts';
 import { donneesProjetDepuisConversation, type DonneesProjet, type MessageProjet } from './donneesProjet.ts';
-import { alerteEcartPrixSortie, dossierBanqueDepuisProjet } from './dossierBanque.ts';
+import { alerteEcartPrixSortie, DECISION_CONSTAT_BASE_PRIX, DECISION_ECLN_PAR_DEFAUT, dossierBanqueDepuisProjet } from './dossierBanque.ts'; // BANQUE-REPRISE-1 : décisions vérifiées allumées et éteintes
 import { textesDuDocument, type DocumentExport, type SectionDocument } from './documentExport.ts';
 
 const EDITE = '2026-12-09';
@@ -110,15 +110,22 @@ test('maisons sans ECLN publié (Calvados « secret ») → référence à l’a
   assert.equal(d.confrontation.ecart!.origineReference, 'dvf_ancien');
   assert.ok(!d.indicateurs.some((i) => /ECLN/.test(i.libelle)));
   assert.match(d.confrontation.ecart!.texte, /Repère départemental ECLN : ECLN 2026-T3, maisons neuves réservées, Calvados \(14\) : prix couvert par le secret statistique/);
-  // Même chaîne par le dossier banque (parcelle FICTIVE dans le Calvados, ventes d'Ascain) : ancien, libellés inchangés.
+  // Même chaîne par le dossier banque (parcelle FICTIVE dans le Calvados, ventes d'Ascain). BANQUE-COHERENCE-1 : le bilan
+  // programme est COLLECTIF → repère ECLN des APPARTEMENTS du Calvados (publié), plus celui des maisons (secret) ; AVANT :
+  // « +9,2 % par rapport à l’ancien (neuf non disponible) » (maisons, type majoritaire des ventes) et aucun ECLN.
   const dos = dossierBanqueDepuisProjet(projet('14118', 'Caen (FICTIF)', ascain()), EDITE, { repereEcln: true });
-  assert.equal(ligne(tab(section(dos, /^1\./)), 'Écart prix de sortie / marché')[1], '+9,2 % par rapport à l’ancien (neuf non disponible) — base du prix retenu non précisée');
-  assert.ok(!puces(section(dos, /^5\./)).some((p) => /ECLN/.test(p)));
+  const ecln14 = referenceEcln('14', 'Appartement');
+  const fr1 = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')} %`;
+  assert.equal(ecln14.statut, 'disponible');
+  assert.equal(ligne(tab(section(dos, /^1\./)), 'Écart prix de sortie / marché')[1], `${fr1(Math.round((5200 - ecln14.valeurEurM2!) / ecln14.valeurEurM2! * 1000) / 10)} par rapport à la ${nomRepereEcln(ecln14)} — base du prix retenu non précisée`);
+  assert.ok(puces(section(dos, /^5\./)).some((p) => /ECLN/.test(p)));
 });
 
 test('dossier banque, Ascain collectif → ECLN 64 : section 5, synthèse, fiche ; sous le seuil +15 % : aucune alerte', () => {
   const p = projet('64065', 'Ascain', ascain('collectif'));
-  const sans = dossierBanqueDepuisProjet(p, EDITE);
+  // BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : le repère ECLN est activé par défaut ; l'ancienne sortie se demande par repereEcln: false.
+  const sans = dossierBanqueDepuisProjet(p, EDITE, { repereEcln: false });
+  assert.deepEqual(dossierBanqueDepuisProjet(p, EDITE).sections, dossierBanqueDepuisProjet(p, EDITE, { repereEcln: DECISION_ECLN_PAR_DEFAUT }).sections, 'défaut = décision DECISION_ECLN_PAR_DEFAUT');
   assert.equal(ligne(tab(section(sans, /^1\./)), 'Écart prix de sortie / marché')[1], '+16,6 % par rapport à l’ancien (neuf non disponible) — base du prix retenu non précisée');
   const d = dossierBanqueDepuisProjet(p, EDITE, { repereEcln: true });
   const attendu = `+8,2 % par rapport à la ${NOM_APPART} — base du prix retenu non précisée`;
@@ -141,15 +148,16 @@ test('dossier banque, Lyon 3e → ECLN 69 : +17,1 %, alerte section 11 et fiche 
   const d = dossierBanqueDepuisProjet(projet('69383', 'Lyon 3e', lyon3()), EDITE, { repereEcln: true });
   const ec = /\+17,1 %/;
   assert.match(ligne(tab(section(d, /^1\./)), 'Écart prix de sortie / marché')[1], ec);
-  const alerte = 'Marché : prix de sortie retenu au bilan supérieur de 17,1 % à la moyenne départementale ECLN 2026-T3, appartements neufs réservés — repère moins précis que des ventes autour de la parcelle, au-delà du seuil de vigilance Mimmoza de +15 % (base du prix retenu non précisée : TTC ou HT ? comparé tel quel) — prix de sortie à justifier.';
+  const alerte = `Marché : prix de sortie retenu au bilan supérieur de 17,1 % à la moyenne départementale ECLN 2026-T3, appartements neufs réservés — repère moins précis que des ventes autour de la parcelle, au-delà du seuil de vigilance Mimmoza de +15 % (${DECISION_CONSTAT_BASE_PRIX ? 'base HT ou TTC du prix retenu non précisée, comparé tel quel' : 'base du prix retenu non précisée : TTC ou HT ? comparé tel quel'}) — prix de sortie à justifier.`; // BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : constat, plus de question
   assert.ok(vigilance(d).includes(alerte), 'alerte en section 11');
   const enc = encadres(section(d, /^5\./))[0];
   assert.equal(enc.ton, 'alerte');
   assert.equal(enc.lignes[1], alerte);
   const fiche = tab(d.fiche!, 'Indicateurs du comité');
   assert.deepEqual(ligne(fiche, 'Prix de sortie').slice(1), [`+17,1 % par rapport à la ${NOM_APPART}, base du prix non précisée`, '+15 % maximum (neuf)', 'au-dessus du seuil de vigilance Mimmoza']);
-  // Sans le repère : aucune référence (ni neuf DVF suffisant, ni ancien) → écart non renseigné, comme avant.
-  const sans = dossierBanqueDepuisProjet(projet('69383', 'Lyon 3e', lyon3()), EDITE);
+  // Sans le repère (repereEcln: false — BANQUE-DECISIONS-1 : activé par défaut) : aucune référence (ni neuf DVF suffisant, ni ancien) → écart non renseigné, comme avant.
+  const sans = dossierBanqueDepuisProjet(projet('69383', 'Lyon 3e', lyon3()), EDITE, { repereEcln: false });
+  assert.equal(vigilance(dossierBanqueDepuisProjet(projet('69383', 'Lyon 3e', lyon3()), EDITE)).includes(alerte), DECISION_ECLN_PAR_DEFAUT, 'défaut = décision DECISION_ECLN_PAR_DEFAUT');
   assert.ok(!vigilance(sans).some((v) => /^Marché : prix de sortie retenu/.test(v)));
 });
 
@@ -160,7 +168,8 @@ test('alerteEcartPrixSortie sans repère transmis : libellé ECLN sans trimestre
 
 test('neuf DVF suffisant (Grande-Ville fictive, parcelle FICTIVE dans le Rhône) : dossier strictement inchangé avec ou sans ECLN', () => {
   const p = projet('69383', 'Grande-Ville (FICTIF)', grandeVille());
-  const avec = dossierBanqueDepuisProjet(p, EDITE, { repereEcln: true }), sans = dossierBanqueDepuisProjet(p, EDITE);
+  const avec = dossierBanqueDepuisProjet(p, EDITE, { repereEcln: true }), sans = dossierBanqueDepuisProjet(p, EDITE, { repereEcln: false });
+  assert.deepEqual(dossierBanqueDepuisProjet(p, EDITE).sections, avec.sections, 'neuf DVF suffisant : même dossier quel que soit le défaut du repère ECLN');
   assert.match(ligne(tab(section(avec, /^1\./)), 'Écart prix de sortie / marché')[1], /par rapport au neuf \(VEFA\)/);
   assert.deepEqual(avec.sections, sans.sections);
   assert.deepEqual(avec.fiche, sans.fiche);

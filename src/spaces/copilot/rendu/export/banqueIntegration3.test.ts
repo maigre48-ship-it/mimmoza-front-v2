@@ -241,9 +241,9 @@ test('dossier complet (.zip) : table des annexes une seule fois, classeur Excel 
   assert.deepEqual(r.document.sommaire, d.sommaire);
   const z = await JSZip.loadAsync(r.octets);
   const noms = Object.keys(z.files);
-  assert.deepEqual(noms, [`${d.nomFichier}.pdf`, 'table-des-annexes.pdf', nomClasseur, 'annexe-01-promesse-compromis-compromis.pdf', 'annexe-02-plans-plan-masse.png', NOM_FICHIER_EMPREINTES]);
+  assert.deepEqual(noms, [`${d.nomFichier}.pdf`, 'table-des-annexes.pdf', nomClasseur, 'annexe-01-promesse-compromis.pdf', 'annexe-02-plans-plan-masse.png', NOM_FICHIER_EMPREINTES]);
   assert.deepEqual(await z.file(nomClasseur)!.async('uint8array'), classeur);
-  assert.deepEqual(await z.file('annexe-01-promesse-compromis-compromis.pdf')!.async('uint8array'), PROMESSE);
+  assert.deepEqual(await z.file('annexe-01-promesse-compromis.pdf')!.async('uint8array'), PROMESSE);
   assert.deepEqual(await z.file('annexe-02-plans-plan-masse.png')!.async('uint8array'), PNG);
   const relu = new ExcelJS.Workbook();
   await relu.xlsx.load((await z.file(nomClasseur)!.async('uint8array')).buffer as ArrayBuffer);

@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { calculateChatBilan } from '../../../../../supabase/functions/_shared/finance/chatBilan.ts';
 import { donneesProjetDepuisConversation, type DonneesProjet, type MessageProjet } from './donneesProjet.ts';
 import { PIECES_BANCAIRES_NON_PRODUITES, dossierBanqueDepuisProjet } from './dossierBanque.ts';
+import { DECISION_RAPPROCHEMENT_CREDIT } from './dossierBanqueFinancement.ts'; // BANQUE-REPRISE-1 : décision vérifiée allumée et éteinte
 import {
   demarrageEffectif, planFinancement, SEUIL_PRECOMMERCIALISATION_PCT as SEUIL_FIN, SEUILS_COMITE, tauxPrecommercialisation as tauxFin, tresorerieDuBilan,
 } from './dossierBanqueFinancement.ts';
@@ -90,7 +91,12 @@ test('projet complet + pièces complètes : indicateurs, préventes vs 40 %, app
   for (const m of ['802 468', '1 357 911', '3 197 531', '913 579']) assert.ok(!texteSections(d, 0, 11).includes(m), `montant déclaré hors annexe : ${m}`);
   // Trésorerie rejouée inchangée : toutes les autres lignes des ressources et l'échéancier (montants) identiques.
   const resSans = tableau(sans, /^7\./, 'Plan de financement — ressources et besoin de trésorerie');
-  assert.deepEqual(res.lignes.filter((l) => l[0] !== 'Fonds propres apportés'), resSans.lignes.filter((l) => l[0] !== 'Fonds propres apportés'));
+  // BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : ligne « Crédit sollicité » (montant en annexe A, rapproché de l'encours calculé) en plus.
+  if (DECISION_RAPPROCHEMENT_CREDIT) assert.deepEqual(ligne(res, 'Crédit sollicité'), ['Crédit sollicité', 'déclaré par l’utilisateur (montant en annexe A)', `rapproché de l’encours maximal calculé (${ligne(res, 'Crédit d’accompagnement — encours maximal')[1]}) : écart de +136,9 %`]);
+  else assert.ok(!res.lignes.some((l) => l[0] === 'Crédit sollicité'), 'décision non allumée : pas de ligne');
+  assert.ok(!resSans.lignes.some((l) => l[0] === 'Crédit sollicité'), 'sans pièces : pas de ligne');
+  const horsDeclare = (l: readonly string[]) => l[0] !== 'Fonds propres apportés' && l[0] !== 'Crédit sollicité';
+  assert.deepEqual(res.lignes.filter(horsDeclare), resSans.lignes.filter(horsDeclare));
   const ech = tableau(d, /^9\./, 'Échéancier de trésorerie par trimestre (HT)'), echSans = tableau(sans, /^9\./, 'Échéancier de trésorerie par trimestre (HT)');
   assert.deepEqual(ech.lignes.map((l) => l.slice(1)), echSans.lignes.map((l) => l.slice(1)), 'mêmes montants');
   assert.deepEqual(planFinancement(b, 's', { pieces: TOUTES }).echeancier!.totaux, planFinancement(b, 's', {}).echeancier!.totaux);
@@ -111,7 +117,10 @@ test('projet complet + pièces complètes : indicateurs, préventes vs 40 %, app
   assert.ok(!vig.some((v) => /aucun apport en fonds propres saisi/.test(v)));
   assert.ok(vigilance(sans).some((v) => /aucun apport en fonds propres saisi/.test(v)));
   assert.equal(vig.some((v) => /^Indicateurs : fonds propres de .* \(apport déclaré\) du prix de revient, en dessous/.test(v)), rFp < 10);
-  assert.ok(vig.some((v) => /^Planning : les phases du calcul .* ne reprennent pas les dates déclarées/.test(v)));
+  // BANQUE-COHERENCE-1 : le rapprochement avec les dates déclarées est FAIT (section 9) ; AVANT : « … ne reprennent pas les
+  // dates déclarées du foncier et du permis (annexe A) — calendrier à rapprocher ». Signature du 15/10/2026 après la phase
+  // d'acquisition du calcul (mars à mai 2026) : contradiction dite, dates à l'appui.
+  assert.ok(vig.some((v) => /^Planning : les phases du calcul .* remontées .* dates déclarées en contradiction avec le calendrier du calcul : signature de la promesse ou du compromis le 15\/10\/2026 \(phase d’acquisition du calcul : mars 2026 à mai 2026\)/.test(v)));
   assert.ok(!vig.some((v) => /aucune date d’acte ni de permis fournie/.test(v)), 'pas de contradiction avec les dates déclarées');
   assert.ok(vigilance(sans).some((v) => /aucune date d’acte ni de permis fournie/.test(v)));
   assert.ok(!vig.some((v) => /différente de plus d’un point/.test(v)), 'aucune part déclarée');

@@ -175,7 +175,7 @@ test('projet complet : cinq onglets, montants en nombres, formules recalculées 
   assert.match(textes, /35 % du prix/);
   assert.doesNotMatch(textes, INTERDITS);
   assert.doesNotMatch(textes, INTERNE);
-  assert.match(nomFichierBilanTresorerie(p, EDITE), /^dossier-banque-bilan-tresorerie-residence-des-tilleuls-fictif-2026-12-08\.xlsx$/);
+  assert.match(nomFichierBilanTresorerie(p, EDITE), /^dossier-banque-bilan-tresorerie-Residence-des-Tilleuls-FICTIF-2026-12-08\.xlsx$/);
 });
 
 test('dates réelles si la date de démarrage des travaux est déclarée, mois relatifs sinon', async () => {

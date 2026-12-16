@@ -12,7 +12,9 @@ import { construireEtudeMarche } from '../../../../../supabase/functions/_shared
 import { SOURCE_FICTIVE, VILLE_MOYENNE_FICTIVE, villeMoyenneFictive } from '../../../../../supabase/functions/_shared/marche/__fixtures__/dvf-fictif.ts';
 import type { BlocContraintesReglementaires } from '../../../../../supabase/functions/_shared/conversation/blocs.ts';
 import { donneesProjetDepuisConversation, type DonneesProjet, type MessageProjet } from './donneesProjet.ts';
-import { constatDepuisQuestion, dossierBanqueDepuisProjet, RENVOI_HYPOTHESES, TITRE_PRE_DOSSIER } from './dossierBanque.ts';
+import { CONSTAT_BASE_PRIX_MARCHE, CONSTAT_BASE_PRIX_VIGILANCE, constatDepuisQuestion, DECISION_CONSTAT_BASE_PRIX, DECISION_ECLN_PAR_DEFAUT, dossierBanqueDepuisProjet, RENVOI_HYPOTHESES, TITRE_PRE_DOSSIER } from './dossierBanque.ts';
+// BANQUE-REPRISE-1 : chaque décision « À VALIDER PAR ALBÉ » est vérifiée allumée ET éteinte (sortie d'avant).
+import { DECISION_RAPPROCHEMENT_CREDIT } from './dossierBanqueFinancement.ts';
 import { ficheComite, pointsDeVigilanceFiche, POINTS_FICHE_MAX, sansQuestionOuverte, textesFiche, TITRE_FICHE_COMITE } from './ficheComite.ts';
 import { textesDuDocument, textesDuDocumentComplet, type DocumentExport, type SectionDocument } from './documentExport.ts';
 import { construirePdfDocument, MARQUE_FICHE } from './documentExportPdf.ts';
@@ -80,7 +82,11 @@ test('fiche complète (avec pièces) : demande et porteur déclarés, chiffres r
   const dem = tab(f, 'Demande et porteur');
   assert.deepEqual(dem.lignes[0], ['Crédit sollicité', '3 197 531 € (déclaré)', 'Société de promotion', 'Promotion Fictive SAS (déclarée)'], 'forme SAS déjà dans la raison sociale : non répétée');
   assert.deepEqual(dem.lignes[1], ['Apport en fonds propres', '802 468 € (déclaré)', 'SCCV de l’opération', 'SCCV Les Tilleuls Fictifs (déclarée)']);
-  assert.equal(dem.lignes.length, 2, 'aucune durée déclarée : pas de ligne');
+  // BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : 3e ligne = encours maximal CALCULÉ (section 7) et écart au crédit sollicité.
+  if (DECISION_RAPPROCHEMENT_CREDIT) {
+    assert.deepEqual(dem.lignes[2], ['Encours maximal calculé', `${ligne(tab(section(d, /^7\./), 'Plan de financement — ressources et besoin de trésorerie'), 'Crédit d’accompagnement — encours maximal')[1]} (section 7)`, 'Écart au crédit sollicité', '+136,9 %, au-delà du seuil de 20 %']);
+    assert.equal(dem.lignes.length, 3, 'aucune durée déclarée : pas de ligne de durée');
+  } else assert.equal(dem.lignes.length, 2, 'aucune durée déclarée : pas de ligne');
   // Opération et chiffres clés : valeurs IDENTIQUES au tableau de synthèse (section 1) et au résultat de la section 7.
   const op = tab(f, 'Opération et chiffres clés'), syn = tab(section(d, /^1\./)), res = tab(section(d, /^7\./), 'Résultat');
   assert.deepEqual(op.lignes.map((l) => l[1]), ['Villefictive', '64999000AB0123', '1 200 m²', '1 020 m²', ligne(syn, 'Nombre de logements')[1]]);
@@ -96,9 +102,25 @@ test('fiche complète (avec pièces) : demande et porteur déclarés, chiffres r
   assert.deepEqual(ligne(ind, 'Marge').slice(1), [ligne(ind7, 'Marge')[1], '8 % minimum', 'sous le seuil de vigilance Mimmoza']);
   assert.deepEqual(ligne(ind, 'Fonds propres').slice(1), [ligne(ind7, 'Fonds propres')[1], '10 % minimum', 'au-dessus du seuil de vigilance Mimmoza']);
   assert.deepEqual(ligne(ind, 'Pré-commercialisation').slice(1), [ligne(ind7, 'Pré-commercialisation')[1], '40 % minimum', 'sous le seuil de vigilance Mimmoza']);
-  assert.equal(ligne(ind, 'Prix de sortie')[1], '+106,8 % par rapport à l’ancien (neuf non disponible), base du prix non précisée');
-  assert.deepEqual(ligne(ind, 'Prix de sortie').slice(2), ['+30 % maximum (ancien)', 'au-dessus du seuil de vigilance Mimmoza']);
-  assert.deepEqual(ind.feux, ['vigilance', 'favorable', 'vigilance', 'vigilance']);
+  // BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : repère ECLN par défaut — parcelle FICTIVE dans les Pyrénées-Atlantiques (64999),
+  // pas de neuf DVF : l'écart se lit au repère départemental du neuf, seuil +15 %. Fusion avec BANQUE-COHERENCE-1 : le repère
+  // est lu pour le type du PROGRAMME (collectif → appartements, ECLN 64) et non plus pour le type majoritaire des ventes
+  // (maisons : « +29,4 % … maisons neuves réservées », au-dessus du seuil) → +8,2 %, sous le seuil de +15 %.
+  const indEcln = DECISION_ECLN_PAR_DEFAUT ? ind : tab(dossierBanqueDepuisProjet(complet(), EDITE, { pieces: TOUTES, dateDemarrage: TOUTES.dateDemarrage, repereEcln: true }).fiche!, 'Indicateurs du comité');
+  assert.equal(ligne(indEcln, 'Prix de sortie')[1], '+8,2 % par rapport à la moyenne départementale ECLN 2026-T3, appartements neufs réservés — repère moins précis que des ventes autour de la parcelle, base du prix non précisée');
+  assert.deepEqual(ligne(indEcln, 'Prix de sortie').slice(2), ['+15 % maximum (neuf)', 'sous le seuil de vigilance Mimmoza']);
+  // Ancienne sortie (repère désactivé) : écart à l'ancien, seuil +30 %. BANQUE-COHERENCE-1 : programme collectif comparé aux
+  // maisons faute d'appartements publiés → substitution DITE (AVANT : « +106,8 % par rapport à l’ancien (neuf non
+  // disponible), base du prix non précisée », type de bien tu).
+  const indSans = tab(dossierBanqueDepuisProjet(complet(), EDITE, { pieces: TOUTES, dateDemarrage: TOUTES.dateDemarrage, repereEcln: false }).fiche!, 'Indicateurs du comité');
+  assert.equal(ligne(indSans, 'Prix de sortie')[1], '+106,8 % par rapport à l’ancien, maisons faute de ventes d’appartements (neuf non disponible), base du prix non précisée');
+  assert.deepEqual(ligne(indSans, 'Prix de sortie').slice(2), ['+30 % maximum (ancien)', 'au-dessus du seuil de vigilance Mimmoza']);
+  // BANQUE-COHERENCE-1 : ligne ajoutée (avant le prix de sortie) — hypothèse de rythme de ventes du calcul face aux réservations
+  // constatées (7 réservations, 25,6 % du CA TTC) : 54,2 % supposés au démarrage des travaux, écart de 28,6 points > 10.
+  assert.deepEqual(ligne(ind, 'Ventes supposées').slice(1), ['54,2 %', 'constaté + 10 points maximum', 'écart de 28,6 points : au-dessus du seuil de vigilance Mimmoza']);
+  assert.deepEqual(indEcln.feux, ['vigilance', 'favorable', 'vigilance', 'vigilance', 'favorable']);
+  if (!DECISION_ECLN_PAR_DEFAUT) assert.deepEqual(ind, indSans, 'défaut = sans repère ECLN (décision non allumée)');
+  assert.deepEqual(indSans.feux, ['vigilance', 'favorable', 'vigilance', 'vigilance', 'vigilance']);
   // Pièces : déclaré ; date indicative de fin des délais (affichage 05/11 + 2 mois ; obtention 02/11 + 3 mois → 02/02/2027).
   const pc = tab(f, 'État des pièces');
   assert.deepEqual(pc.lignes.map((l) => l[1]), ['déclarée', 'déclaré', 'déclarée', 'déclarées']);
@@ -128,7 +150,10 @@ test('fiche sans pièces : tout « non déclaré », indicateurs non renseignés
   const ind = tab(f, 'Indicateurs du comité');
   assert.deepEqual(ligne(ind, 'Fonds propres').slice(1), ['non renseignés', '10 % minimum', 'non renseigné']);
   assert.deepEqual(ligne(ind, 'Pré-commercialisation').slice(1), ['non renseignée', '40 % minimum', 'non renseigné']);
-  assert.deepEqual(ind.feux, ['vigilance', 'neutre', 'neutre', 'vigilance']);
+  // Fusion BANQUE-DECISIONS-1 × BANQUE-COHERENCE-1 : repère ECLN par défaut lu pour le type du programme (appartements) →
+  // écart de +8,2 %, sous le seuil de +15 % (AVANT : écart à l'ancien au-dessus du seuil, feu « vigilance »).
+  assert.deepEqual(ind.feux, DECISION_ECLN_PAR_DEFAUT ? ['vigilance', 'neutre', 'neutre', 'favorable'] : ['vigilance', 'neutre', 'neutre', 'vigilance']);
+  assert.deepEqual(tab(dossierBanqueDepuisProjet(complet(), EDITE, { repereEcln: false }).fiche!, 'Indicateurs du comité').feux, ['vigilance', 'neutre', 'neutre', 'vigilance']);
   const t = textesFiche(f).join('\n');
   assert.doesNotMatch(t, /annexe/i);
   assert.doesNotMatch(t, /\(déclaré/);
@@ -175,8 +200,21 @@ test('aucune question ouverte : ni « Point à confirmer » en synthèse, ni que
   assert.doesNotMatch(textesFiche(d.fiche!).join('\n'), /\?/);
   assert.equal(vigilance(d)[0], 'Prix de vente (5 200 €/m² SHAB) : base de prix non précisée — à confirmer avant envoi (le calcul le retient TTC, TVA 20 %).');
   assert.equal(constatDepuisQuestion(p.bilan!), vigilance(d)[0]);
-  // Seul « ? » restant : la phrase de l'écart de prix de sortie verrouillée par banqueIntegration2.test.ts (correctif proposé au journal).
-  for (const t of textesDuDocument(d).filter((x) => x.includes('?'))) assert.match(t, /TTC ou HT \?/, t);
+  // BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : l'ancien seul « ? » restant (écart de prix de sortie, « TTC ou HT ? ») est
+  // devenu un constat dans les sections 5 et 11 : plus AUCUN « ? » dans tout le dossier (sections, fiche, annexes), hors
+  // adresses web (un « ? » d'adresse, ex. la source SDES citée en section 5, n'est pas une question).
+  if (!DECISION_CONSTAT_BASE_PRIX) {
+    // Décision non allumée (sortie d'avant) : seul « ? » restant, la phrase de l'écart de prix de sortie (« TTC ou HT ? »).
+    for (const t of textesDuDocument(d).filter((x) => x.replace(/https?:\/\/\S+/g, '').includes('?'))) assert.match(t, /TTC ou HT \?/, t);
+  } else {
+    assert.ok(!textesDuDocumentComplet(d).some((t) => t.replace(/https?:\/\/\S+/g, '').includes('?')), 'aucun « ? » dans le dossier (hors adresses web)');
+    assert.ok(textesDuDocument(d).some((t) => t.includes(`(${CONSTAT_BASE_PRIX_MARCHE})`)), 'section 5 : constat');
+    // Fusion avec BANQUE-COHERENCE-1 : par défaut (repère ECLN des appartements) l'écart est sous le seuil, il n'y a pas de point
+    // de vigilance « prix de sortie » ; le constat de base s'y lit quand l'écart dépasse le seuil (repère désactivé : ancien).
+    const dAncien = dossierBanqueDepuisProjet(p, EDITE, { pieces: TOUTES, repereEcln: false });
+    assert.ok(vigilance(dAncien).some((t) => t.includes(`(${CONSTAT_BASE_PRIX_VIGILANCE})`)), 'section 11 : constat');
+    assert.ok(!textesDuDocumentComplet(dAncien).some((t) => t.replace(/https?:\/\/\S+/g, '').includes('?')), 'aucun « ? » (repère désactivé)');
+  }
   const dp = dossierBanqueDepuisProjet(partiel(), EDITE);
   assert.ok(!textesDuDocumentComplet(dp).some((t) => t.includes(partiel().bilan!.question!) || /\?/.test(t)));
   assert.ok(section(dp, /^7\./).elements.some((e) => e.type === 'encadre' && e.lignes.includes('Données à compléter avant envoi du dossier (section 11).')));
