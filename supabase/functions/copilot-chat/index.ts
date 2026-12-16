@@ -139,6 +139,8 @@ import {
 } from './agent/reponse-blocs.ts';
 // Intégration MPP 2 : outil analyser_plan (import de plans, Edge import-plans-v1), famille BIM-17.
 import { executerAnalyserPlanDistant, notePlansJoints, OUTIL_ANALYSER_PLAN, sortiePourModele } from './agent/outil-analyser-plan.ts';
+// LECTURE-M02-1 : M02 « Lecture du plan déposé » dans la mission à la carte (interrupteur COPILOT_MISSION_M02_LECTURE, éteint).
+import { avecMissionM02, sourcePlansConversation } from './agent/mission-m02.ts';
 import { sansAffichage } from './agent/sortie-ecran.ts';
 // LECTURE-REPONSES-1 : réponses d'un plan lu dans le navigateur (bloc ```mimmoza-plan-reponses```), derrière COPILOT_LECTURE_REPONSES=actif.
 import { type BlocPlanReponses, completerSortieLectureReponses, depotLectureExisteSupabase, entreeAvecReponsesDuBloc, lectureReponsesActive, lireBlocPlanReponses } from './agent/lecture-reponses.ts';
@@ -5301,7 +5303,7 @@ async function executeToolLieu(
   // chiffré dans la grille 2026-12-f et son scénario est choisi au devis parmi ceux du chat (lecture seule de la conversation).
   // IMAGES-MISSION-1 : `avecMissionImages` rend les dépendances telles quelles si COPILOT_MISSION_IMAGES est éteint ; allumé,
   // M14 est chiffré dans la grille 2026-12-g, PAR VUE choisie au devis parmi le catalogue des vues.
-  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>, avecMissionImages(avecMissionFilm(avecMissionM07(avecMissionDeFond(dependancesReelles({
+  if (name === OUTIL_MISSION_CARTE && missionCarteActive((k) => Deno.env.get(k))) return await executerOutilMissionCarte(input, ctx as unknown as Record<string, unknown>, avecMissionImages(avecMissionFilm(avecMissionM07(await avecMissionM02(avecMissionDeFond(dependancesReelles({
     // MISSION-CARTE-2 : identité = JWT vérifié ; facturation = client service_role (RPC MC-0) ; modules = outils EXISTANTS
     // appelés par executeTool (registre, coûts, même identité) ; pré-vol = services branchés sur ce serveur.
     userId: auth?.userId ?? null, admin: getAdmin, executer: executeTool, auth, ctx,
@@ -5314,6 +5316,16 @@ async function executeToolLieu(
     projetId: typeof (ctx as unknown as Record<string, unknown>).projet_id === 'string' ? (ctx as unknown as Record<string, unknown>).projet_id as string : null,
     // VARIANTE-M07-1 : variante retenue à ce tour (posée plus bas par le serveur, jamais par le modèle ; absente : rien).
     varianteRetenue: (ctx as unknown as Record<string, unknown>).variante_retenue_tour ?? null,
+  }), (k) => Deno.env.get(k), {
+    // LECTURE-M02-1 (interrupteur COPILOT_MISSION_M02_LECTURE, éteint : dépendances rendues telles quelles) : M02 lit le
+    // dernier plan joint à la conversation avec l'outil analyser_plan (executeTool, même contexte et même identité JWT
+    // que les autres modules ; sans enregistrer de version du projet).
+    executer: executeTool, ctx, auth,
+    plans: sourcePlansConversation(getAdmin, {
+      userId: auth?.userId ?? null,
+      conversationId: typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null,
+      texteDuTour: typeof (ctx as unknown as Record<string, unknown>).message_utilisateur === 'string' ? (ctx as unknown as Record<string, unknown>).message_utilisateur as string : null,
+    }),
   }), (k) => Deno.env.get(k)), (k) => Deno.env.get(k), {
     scenarios: () => sourceScenariosFilm(depotFilmsSupabase(getAdmin()), auth?.userId ?? null,
       typeof (ctx as unknown as Record<string, unknown>).conversation_id === 'string' ? (ctx as unknown as Record<string, unknown>).conversation_id as string : null),
