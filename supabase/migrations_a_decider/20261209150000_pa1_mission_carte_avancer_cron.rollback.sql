@@ -9,3 +9,6 @@ begin
   end if;
 end;
 $$;
+-- MISSION-ASYNC-1 — retour arrière COMPLET (facultatif, après le bloc ci-dessus et l'extinction de COPILOT_MISSION_ASYNC) :
+-- retirer aussi le secret Vault créé pour PA-1 (rien d'autre ne le lit). Décommenter pour l'exécuter :
+-- delete from vault.secrets where name = 'mission_fond_secret';
