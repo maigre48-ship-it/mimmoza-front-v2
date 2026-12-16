@@ -172,7 +172,7 @@ export const CONSTAT_BASE_PRIX_VIGILANCE = 'base HT ou TTC du prix retenu non pr
 export const CONSTAT_BASE_PRIX_MARCHE = 'base HT ou TTC non précisée — à confirmer avant envoi ; comparé tel quel, sans conversion';
 /** Texte de l'écart (moteur partagé avec le chat, où la question reste légitime) → constat pour le dossier. Pure, idempotente. */
 /** BANQUE-REPRISE-1 — décision « constat TTC / HT » (À VALIDER PAR ALBÉ) : allumée par son propre commit ; faux = question d'avant. */
-export const DECISION_CONSTAT_BASE_PRIX: boolean = false;
+export const DECISION_CONSTAT_BASE_PRIX: boolean = true;
 export function constatBasePrix(t: string): string {
   if (!DECISION_CONSTAT_BASE_PRIX) return t;
   return t.replace(/\(base non précisée : TTC ou HT \? comparé tel quel, sans conversion\)/g, `(${CONSTAT_BASE_PRIX_MARCHE})`);
