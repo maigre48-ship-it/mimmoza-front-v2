@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { cartesMaquette3D, demanderOuvertureMaquette, lireCarteMaquette3D } from './carteMaquette3D.ts';
-import { CarteMaquette3D, MESSAGE_SANS_ECOUTEUR } from './CarteMaquette3D.tsx';
+import { CarteMaquette3D, MESSAGE_SANS_ECOUTEUR } from './BoutonMaquette3D.tsx';
 import { CONVERGENCE_3D_SITE_ACTIF, EVENEMENT_OUVRIR_MAQUETTE_3D, entreeDepuisPropositionMission, lirePropositionMission, type DemandeOuvertureMaquette } from '../../../lib/maquette3d/convergence.ts';
 import { proposerPlan } from '../../../lib/maquette3d/planPropose.ts';
 import { parcelleReunie } from '../../visite/maquetteProposee.ts';
