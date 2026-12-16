@@ -117,7 +117,7 @@ export function construirePdfDocument(d: DocumentExport, images: ReadonlyMap<str
   const preparerTableau = (tete: readonly string[], corps: readonly (readonly string[])[], total = false,
     feux?: readonly (Feu | null)[], colonneFeu?: number) => {
     const n = corps.length;
-    const taille = compact ? 7.6 : tete.length >= 5 ? 7.6 : 8.3, marge = compact ? 1.2 : 1.8;
+    const taille = compact ? 7.6 : tete.length >= 5 ? 7.6 : 8.3, marge = compact ? 0.8 : 1.8;
     // Colonnes « Valeur / Montant… » : largeur minimale = plus long mot insécable (nombre + unité), bornée.
     const columnStyles: Record<number, { minCellWidth: number }> = {};
     tete.forEach((h, i) => {

@@ -238,9 +238,17 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   // (`parcelle.insee`, sortie de synthese_urbanisme ou de la mission), sinon dans les 5 premiers caractères de l'IDU
   // cadastral (code département + code commune). Aucun code : pas de repère ECLN (sortie identique à avant).
   const codeCommune = d.parcelle?.insee ?? (d.parcelle?.idu && /^(\d{5}|2[AB]\d{3})/i.test(d.parcelle.idu) ? d.parcelle.idu.slice(0, 5) : null);
-  const eclnM = options.repereEcln === true && d.marche && codeCommune && d.marche.typeReference ? referenceEcln(codeCommune, d.marche.typeReference) : null;
+  // BANQUE-COHERENCE-1 : type de bien du PROGRAMME (collectif → appartements) ; le marché et le repère ECLN sont lus pour
+  // ce type quand il est publié, sinon la substitution est dite (documentDepuisBloc). AVANT : type majoritaire des ventes.
+  // BANQUE-DECISIONS-1 (À VALIDER PAR ALBÉ) : repère ECLN ACTIVÉ PAR DÉFAUT (absent = vrai ; `false` = sortie d'avant).
+  const typeProg = typeProgrammeDuBilan(b);
+  // BANQUE-REPRISE-1 : l'option explicite l'emporte ; absente → décision (DECISION_ECLN_PAR_DEFAUT, faux = sortie d'avant).
+  const eclnActif = options.repereEcln ?? DECISION_ECLN_PAR_DEFAUT;
+  const typeEcln = typeProg ?? d.marche?.typeReference ?? null;
+  const eclnM = eclnActif && d.marche && codeCommune && typeEcln ? referenceEcln(codeCommune, typeEcln) : null;
   const marche = d.marche ? documentDepuisBloc(d.marche, editeLe, {
     ...(eclnM ? { ecln: eclnM } : {}),
+    ...(typeProg ? { typeProgramme: typeProg } : {}),
     prixSortie: hPrixM && typeof hPrixM.valeur === 'number'
       ? { valeurEurM2: hPrixM.valeur, base: baseM, tauxTvaPct: baseM === 'HT' && hTvaM && typeof hTvaM.valeur === 'number' ? hTvaM.valeur : null }
       : null,

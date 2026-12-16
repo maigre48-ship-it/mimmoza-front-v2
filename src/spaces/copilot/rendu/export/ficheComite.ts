@@ -201,7 +201,9 @@ export function ficheComite(e: EntreesFiche): SectionDocument {
     ind.push(['Prix de sortie / marché', nonRenseignePour('Écart'), `+${SEUILS_ECART_PRIX_SORTIE.neufMaxPct} % (neuf) ou +${SEUILS_ECART_PRIX_SORTIE.ancienMaxPct} % (ancien) maximum`, NON_RENSEIGNE_LECTURE]);
     feux.push('neutre');
   }
-  el.push({ type: 'tableau', titre: 'Indicateurs du comité', tete: ['Indicateur', 'Valeur', 'Seuil de vigilance Mimmoza', 'Lecture'], lignes: ind, feux, colonneFeu: 3 });
+  // BANQUE-INTEG-NUIT : en-tête court (« Seuil de vigilance Mimmoza » prenait 3 lignes dans une colonne étroite) ; la note
+  // sous le tableau dit que ce sont des seuils de vigilance Mimmoza. Marge pour que la fiche tienne sur UNE page.
+  el.push({ type: 'tableau', titre: 'Indicateurs du comité', tete: ['Indicateur', 'Valeur', 'Seuil Mimmoza', 'Lecture'], lignes: ind, feux, colonneFeu: 3 });
   el.push({ type: 'paragraphe', ton: 'discret', texte: `Prix de sortie retenu au bilan : ${e.prixRetenu ?? nonRenseignePour('prix')} ; marché (section 5) : ancien ${v('Prix de marché — ancien')}, neuf ${v('Prix de marché — neuf (VEFA)')}. Les seuils sont des seuils de vigilance Mimmoza, pas des exigences de la banque.` });
   // BANQUE-GARANTIES-1 (bloc C) : postes attendus par la banque non chiffrés — point de la section 11 résumé en une ligne.
   const prixRevient = e.vigilance.find((x) => x.startsWith(PREFIXE_PRIX_REVIENT));
