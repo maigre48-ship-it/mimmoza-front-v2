@@ -758,7 +758,7 @@ export interface PlanFinancementDossier {
 export const SEUIL_ECART_CREDIT_SOLLICITE_PCT = 20;
 /** BANQUE-REPRISE-1 — décision « rapprochement crédit sollicité / encours calculé » (À VALIDER PAR ALBÉ) : allumée par son
  *  propre commit ; faux = aucun rapprochement (sortie d'avant : crédit sollicité déclaré seul). */
-export const DECISION_RAPPROCHEMENT_CREDIT: boolean = false;
+export const DECISION_RAPPROCHEMENT_CREDIT: boolean = true;
 
 /** Rapprochement du crédit sollicité (déclaré) et de l'encours maximal calculé : constat chiffré, jamais un jugement. */
 export interface RapprochementCredit {
