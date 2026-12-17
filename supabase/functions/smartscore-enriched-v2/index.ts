@@ -1,35 +1,11 @@
 // supabase/functions/smartscore-enriched-v2/index.ts
 import { corsHeaders } from "../_shared/cors.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+// SECU-AUDIT-2 (17/12/2026) : verify_jwt = false en production → l'appelant est vérifié ICI (clé de service ou
+// compte connecté) ; l'ancien contrôle « x-api-key » laissait passer tout navigateur (en-tête Origin) : supprimé.
+import { exigerAppelant } from "../_shared/auth/exigerAppelant.ts";
 
 console.log("✅ smartscore-enriched-v2 – function loaded");
-
-// Petit helper pour vérifier la clé API
-function checkApiKey(req: Request) {
-  const headerKey = req.headers.get("x-api-key");
-  const secretKey = Deno.env.get("API_SECRET_KEY"); // à définir dans Supabase secrets
-  const origin = req.headers.get("origin") || "";
-
-  // 🔓 Mode "dev front" : requête venant d'un navigateur sans x-api-key → on autorise
-  if (origin && !headerKey) {
-    console.log(
-      "⚠️ smartscore-enriched-v2 – requête sans x-api-key mais avec Origin, on autorise temporairement. Origin:",
-      origin,
-    );
-    return true;
-  }
-
-  // Si pas de secret défini côté Supabase, on n'applique pas de contrôle strict
-  if (!secretKey) {
-    console.log(
-      "⚠️ smartscore-enriched-v2 – API_SECRET_KEY non défini, aucune vérification stricte appliquée.",
-    );
-    return true;
-  }
-
-  // Mode "secure" classique (scripts backend)
-  return headerKey === secretKey;
-}
 
 interface UserCriteriaScores {
   [key: string]: unknown;
@@ -65,14 +41,6 @@ export async function handlePost(req: Request): Promise<Response> {
     // CORS preflight
     if (req.method === "OPTIONS") {
       return new Response("ok", { headers: corsHeaders });
-    }
-
-    // Vérif clé API (assouplie pour le front)
-    if (!checkApiKey(req)) {
-      return new Response(
-        JSON.stringify({ success: false, error: "Unauthorized" }),
-        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
     }
 
     const body = (await req.json().catch(() => null)) as SmartscoreInput | null;
@@ -323,4 +291,4 @@ export async function handlePost(req: Request): Promise<Response> {
   }
 }
 
-Deno.serve(handlePost);
+Deno.serve(exigerAppelant(["service", "utilisateur"], corsHeaders, handlePost));
