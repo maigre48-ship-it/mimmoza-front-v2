@@ -313,6 +313,8 @@ const MODULES_MISSION_DU_CODE: ModuleMission[] = [
   { code: 'M10', libelle: 'Contrôle PMR', groupe: 'conception', prixHT: 49, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: true, dependances: [ob('M08')] },
   { code: 'M11', libelle: 'Structure (prédimensionnement)', groupe: 'conception', prixHT: 49, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: true, dependances: [ob('M09')] },
   { code: 'M12a', libelle: "Chiffrage par corps d'état", groupe: 'economie', prixHT: 79, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: true, dependances: [ob('M07')] },
+  // GRILLE-K-1 : dépendance par DÉFAUT (grilles a à j, grilles figées). La grille 2026-12-k (migration structurelle) porte
+  // M07 obligatoire au lieu de M09 : variante reconnue (grille-2026-12-k.ts), appliquée quand c'est la grille active.
   { code: 'M12b', libelle: 'DPGF', groupe: 'economie', prixHT: 149, statutOffre: 'bientot', nature: 'calcul', executant: 'moteur', mentionProfessionnel: true, dependances: [ob('M09'), co('M11')] },
   { code: 'M13', libelle: 'Bilan promoteur', groupe: 'economie', prixHT: 39, statutOffre: 'disponible', nature: 'calcul', executant: 'edge', mentionProfessionnel: false, dependances: [ob('M06'), su('M12a', 'ratio'), su('M05', 'saisie')] },
   { code: 'M13b', libelle: 'Trésorerie et TRI', groupe: 'economie', prixHT: 29, statutOffre: 'bientot', nature: 'calcul', executant: 'edge', mentionProfessionnel: false, dependances: [ob('M13')] },
