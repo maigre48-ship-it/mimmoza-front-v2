@@ -21,13 +21,13 @@
 import {
   aire, centre, dansPolygone, distance, estExterieure, estHumide, libelleCourtNiveau, troncons,
   type Maquette, type MeublePlace, type NatureMur, type PieceMaquette, type Pt, type Troncon,
-} from "../maquette3d/modele";
-import { cadresToit, EXTERIEUR_DEFAUT, FACADES, type Orientation, type ReglagesExterieur } from "../maquette3d/exterieur";
-import { solParId, type Finitions } from "../maquette3d/finitions";
-import { CATALOGUE_INTEGRE, type ArticleCatalogue } from "../maquette3d/catalogue";
-import type { RoleExport } from "../maquette3d/rolesExport";
-import type { CodeLot, SourceQuantite, Unite } from "../bim/contratChiffrage";
-import { GRILLE_STUDIO } from "./grilleReferenceStudio";
+} from "../maquette3d/modele.ts";
+import { cadresToit, EXTERIEUR_DEFAUT, FACADES, type Orientation, type ReglagesExterieur } from "../maquette3d/exterieur.ts";
+import { solParId, type Finitions } from "../maquette3d/finitions.ts";
+import { CATALOGUE_INTEGRE, type ArticleCatalogue } from "../maquette3d/catalogue.ts";
+import type { RoleExport } from "../maquette3d/rolesExport.ts";
+import type { CodeLot, SourceQuantite, Unite } from "../bim/contratChiffrage.ts";
+import { GRILLE_STUDIO } from "./grilleReferenceStudio.ts";
 
 /** Description d'objets de la scène (lue sur userData.mz et ses parents). Tous les champs présents doivent correspondre. */
 export interface CibleObjet {

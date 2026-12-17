@@ -13,7 +13,7 @@
 // mètres ; niveau 0 = rez-de-chaussée. Repère three.js : X = est, Z = −nord.
 // =============================================================================
 
-import { lireFinitions, type Finitions } from "./finitions";
+import { lireFinitions, type Finitions } from "./finitions.ts";
 
 export const FORMAT_MAQUETTE = "mimmozia.maquette-3d";
 export const FICHIER_MAQUETTE = "maquette-3d.json";

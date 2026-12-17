@@ -11,9 +11,9 @@
 // La toiture couvre l'emprise du niveau le plus haut (rectangle orienté) : sur un plan en L, elle est simplifiée.
 // =============================================================================
 
-import { aire, cadre, cadreMaquette, dansPolygone, estExterieure, niveauRez, type Maquette, type Pt } from "./modele";
-import type { FinitionMur } from "./finitions";
-import { contourPlace, lireParcelle, type ReglageParcelle } from "./parcelle";
+import { aire, cadre, cadreMaquette, dansPolygone, estExterieure, niveauRez, type Maquette, type Pt } from "./modele.ts";
+import type { FinitionMur } from "./finitions.ts";
+import { contourPlace, lireParcelle, type ReglageParcelle } from "./parcelle.ts";
 
 export type Orientation = "N" | "S" | "E" | "O";
 export const ORIENTATIONS: readonly Orientation[] = ["N", "S", "E", "O"];

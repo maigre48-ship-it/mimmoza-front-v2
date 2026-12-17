@@ -38,7 +38,7 @@
 // quart tournant, demi-tournant) avant de le placer.
 // =============================================================================
 
-import { centre, type Escalier, type Pt } from "./modele";
+import { centre, type Escalier, type Pt } from "./modele.ts";
 
 type Obj = Record<string, unknown>;
 

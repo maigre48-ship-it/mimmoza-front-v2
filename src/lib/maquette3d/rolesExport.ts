@@ -11,7 +11,7 @@
 // exportGlb.ts les lit.
 // =============================================================================
 
-import type { ArticleCatalogue } from "./catalogue";
+import type { ArticleCatalogue } from "./catalogue.ts";
 
 export const ROLES_EXPORT = [
   "facade", "soubassement", "mur_interieur", "cloison", "sol", "plafond", "dalle",

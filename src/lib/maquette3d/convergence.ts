@@ -11,8 +11,8 @@
 // planPropose.ts (« Mimmoza dessine »). Aucune I/O, aucun import du chat (types structurels).
 // =============================================================================
 
-import type { EntreePlanPropose, PointMesure, ProgrammePlanPropose, ReglesPlanPropose, Typo } from "./planPropose";
-import type { BonRenduSite } from "../studio/bonsRenduMission";
+import type { EntreePlanPropose, PointMesure, ProgrammePlanPropose, ReglesPlanPropose, Typo } from "./planPropose.ts";
+import type { BonRenduSite } from "../studio/bonsRenduMission.ts";
 
 /** Interrupteur unique du reroutage côté site. false = rien ne change. */
 export const CONVERGENCE_3D_SITE_ACTIF = true;

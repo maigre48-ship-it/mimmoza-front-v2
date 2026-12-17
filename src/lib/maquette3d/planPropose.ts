@@ -23,10 +23,10 @@
 // Tout est marqué « proposition indicative Mimmoza » : ce n'est ni un plan d'architecte, ni une étude de capacité.
 // =============================================================================
 
-import { maquetteDepuisPlanReconnu } from "./depuisPlan";
-import { aire, dansPolygone, type DalleMaquette, type Escalier, type Maquette, type Pt } from "./modele";
-import { contourDepuisGeoJSON, lireContour, surfacePolygone } from "./parcelle";
-import { distanceSignee } from "./placementParcelle";
+import { maquetteDepuisPlanReconnu } from "./depuisPlan.ts";
+import { aire, dansPolygone, type DalleMaquette, type Escalier, type Maquette, type Pt } from "./modele.ts";
+import { contourDepuisGeoJSON, lireContour, surfacePolygone } from "./parcelle.ts";
+import { distanceSignee } from "./placementParcelle.ts";
 
 export const MENTION_PROPOSITION = "Proposition indicative Mimmoza — ni plan d'architecte ni étude de capacité : à faire vérifier par un professionnel.";
 export const ORIGINE_PROPOSITION = "proposition-mimmoza";

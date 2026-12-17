@@ -9,7 +9,7 @@
 // Le jardin, ses haies et l'aménagement automatique suivent alors le contour de la parcelle.
 // =============================================================================
 
-import { cadre, dansPolygone, estExterieure, niveauRez, type Maquette, type Pt } from "./modele";
+import { cadre, dansPolygone, estExterieure, niveauRez, type Maquette, type Pt } from "./modele.ts";
 
 export interface ReglageParcelle {
   /** Contour en mètres. Source « mimmoza » : centré sur (0, 0), avant placement ; « maquette » : repère de la maquette. */

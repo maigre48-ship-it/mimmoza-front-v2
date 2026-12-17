@@ -14,13 +14,13 @@
 // montant de l'élément cliqué seul (au prix unitaire de sa ligne).
 // =============================================================================
 
-import { LOTS, type Chiffrage, type CodeLot, type LigneChiffree, type ProvenancePrix, type SourceQuantite, type TotalLot, type Unite } from "../bim/contratChiffrage";
-import { chiffragePourMaquette, construireDpgf, LIBELLES_PROVENANCE_PRIX, type Dpgf, type PrixGrilleSource } from "../bim/dpgf";
-import type { PrixGrille } from "../bim/prixUtilisateurBim";
-import { GRILLE_STUDIO, GRILLE_STUDIO_DATE_VALEUR, GRILLE_STUDIO_VERSION, type PrixBareme } from "./grilleReferenceStudio";
-import { COULEURS_LOTS } from "./lotsCouleurs";
-import { coefficientRegional, normaliserDepartement, type CoefficientRegional } from "./coefficientsRegionauxStudio";
-import type { PosteMaquette, QuantitatifMaquette } from "./quantitatifMaquette";
+import { LOTS, type Chiffrage, type CodeLot, type LigneChiffree, type ProvenancePrix, type SourceQuantite, type TotalLot, type Unite } from "../bim/contratChiffrage.ts";
+import { chiffragePourMaquette, construireDpgf, LIBELLES_PROVENANCE_PRIX, type Dpgf, type PrixGrilleSource } from "../bim/dpgf.ts";
+import type { PrixGrille } from "../bim/prixUtilisateurBim.ts";
+import { GRILLE_STUDIO, GRILLE_STUDIO_DATE_VALEUR, GRILLE_STUDIO_VERSION, type PrixBareme } from "./grilleReferenceStudio.ts";
+import { COULEURS_LOTS } from "./lotsCouleurs.ts";
+import { coefficientRegional, normaliserDepartement, type CoefficientRegional } from "./coefficientsRegionauxStudio.ts";
+import type { PosteMaquette, QuantitatifMaquette } from "./quantitatifMaquette.ts";
 
 export const MENTION_BIM = "Estimation — à valider par un professionnel";
 export type SourceMontant = "projet" | "bareme" | "non-chiffre";

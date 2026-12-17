@@ -21,8 +21,8 @@
 import {
   aire, cadre, libelleNiveau, type DalleMaquette, type Escalier, type Maquette, type MurMaquette, type NatureMur,
   type NiveauMaquette, type Ouverture, type PieceMaquette, type Pt, type TypeOuverture,
-} from "./modele";
-import { lireEscaliersListe, listeEscaliers, memeEmprise, translaterEscalier, type EscalierPlan, type LectureEscalier } from "./escaliersPlan";
+} from "./modele.ts";
+import { lireEscaliersListe, listeEscaliers, memeEmprise, translaterEscalier, type EscalierPlan, type LectureEscalier } from "./escaliersPlan.ts";
 
 type Obj = Record<string, unknown>;
 

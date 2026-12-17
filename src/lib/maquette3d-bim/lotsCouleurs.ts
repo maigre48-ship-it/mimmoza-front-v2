@@ -5,7 +5,7 @@
 // redéfini ici, seule la teinte d'affichage est propre à la vue.
 // =============================================================================
 
-import { LOTS, type CodeLot } from "../bim/contratChiffrage";
+import { LOTS, type CodeLot } from "../bim/contratChiffrage.ts";
 
 /** Teinte (#rrggbb) de chaque lot : voisins de DPGF bien distincts (gros œuvre, façades, menuiseries…). */
 export const COULEURS_LOTS: Readonly<Record<CodeLot, string>> = {

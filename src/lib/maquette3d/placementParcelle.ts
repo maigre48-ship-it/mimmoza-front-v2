@@ -12,8 +12,8 @@
 // La piscine n'entre pas dans l'emprise : « Aménager le jardin » la repose ensuite dans le contour.
 // =============================================================================
 
-import { dansPolygone, estExterieure, niveauRez, pieceSous, type Maquette, type Pt } from "./modele";
-import type { ReglageParcelle } from "./parcelle";
+import { dansPolygone, estExterieure, niveauRez, pieceSous, type Maquette, type Pt } from "./modele.ts";
+import type { ReglageParcelle } from "./parcelle.ts";
 
 export const RECUL_DEFAUT_M = 3;
 

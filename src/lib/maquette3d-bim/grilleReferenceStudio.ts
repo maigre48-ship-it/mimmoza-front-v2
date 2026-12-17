@@ -9,7 +9,7 @@
 // Régénération : voir le journal MAQUETTE-BIM-1 (script gen.mjs lancé avec scripts/crochets-tests.mjs).
 // =============================================================================
 
-import type { CodeLot, Unite } from "../bim/contratChiffrage";
+import type { CodeLot, Unite } from "../bim/contratChiffrage.ts";
 
 export const GRILLE_STUDIO_VERSION = "grille-mimmoza-2026-09-v3";
 export const GRILLE_STUDIO_DATE_VALEUR = "2026-09";
