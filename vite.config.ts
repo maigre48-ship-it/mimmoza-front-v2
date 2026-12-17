@@ -18,8 +18,9 @@ const STUDIO_PREVIEW = process.env.MIMMOZIA_STUDIO_PREVIEW_URL ?? "http://localh
 const RUNNER = `http://localhost:${process.env.RUNNER_PORT ?? 4820}`;
 /** /studio, /studio/… et /studio?… — jamais /studios ni /studio-xyz. */
 const CHEMIN_STUDIO = "^/studio(?:/|\\?|$)";
-/** Pages React du front rangées sous /api/ : servies par le front, jamais relayées au runner. */
-const PAGES_API_FRONT = /^\/api\/(?:keys|playground|developer|billing)(?:[/?#]|$)/;
+/** Pages React du front rangées sous /api (la page publique /api elle-même, puis /api/keys…) : servies par le front,
+ *  jamais relayées au runner. RECETTE-SITE-1 : /api seul partait au runner (500 en local sans Studio). */
+const PAGES_API_FRONT = /^\/api(?:[?#]|$)|^\/api\/(?:keys|playground|developer|billing)(?:[/?#]|$)/;
 
 const proxyStudio = (cible: string) => ({ target: cible, changeOrigin: true, ws: true });
 const proxyRunner = {
