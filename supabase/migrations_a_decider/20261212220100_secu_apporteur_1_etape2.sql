@@ -1,5 +1,8 @@
+-- [APPLIQUÉE EN PRODUCTION] le 14/12/2026 vers 16 h 11 (SECU-APPORTEUR-1 étape 2, mise en production n° 30, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (mise en production n° 30). Jamais de db push.
 -- =============================================================================
--- SECU-APPORTEUR-1 — ÉTAPE 2 sur 2 (12/12/2026) — À DÉCIDER. NON APPLIQUÉE.
+-- SECU-APPORTEUR-1 — ÉTAPE 2 sur 2 (12/12/2026) — appliquée le 14/12/2026 (marquage MENAGE-3 ci-dessus).
 -- Application : éditeur SQL de Supabase uniquement (jamais `supabase db push`).
 --
 -- PRÉ-REQUIS : étape 1 appliquée (20261212220000_secu_apporteur_1.sql) ET site de la branche

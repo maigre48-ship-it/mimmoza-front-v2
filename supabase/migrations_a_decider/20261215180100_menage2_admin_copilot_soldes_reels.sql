@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] entre le 16 et le 17/12/2026, date exacte non tracée (MENAGE-2 lot 1 ; constatée par MENAGE-3 le 17/12/2026 : corps identiques en base). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (constats MENAGE-3 du 17/12/2026). Jamais de db push.
 -- MENAGE-2 (15/12/2026) — écran Admin › Copilot : lire le VRAI solde (credit_accounts).
 --
 -- AVANT : admin_copilot_users() part de copilot_credits_balance (0 ligne en

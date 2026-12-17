@@ -1,6 +1,9 @@
+-- [APPLIQUÉE EN PRODUCTION] entre le 15 et le 17/12/2026, date exacte non tracée (MISSION-CHAT-1 ; constatée par MENAGE-3 le 17/12/2026 : corps identique en base). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (constats MENAGE-3 du 17/12/2026). Jamais de db push.
 -- supabase/migrations_a_decider/20261212120000_admin_missions_carte_tableau_bord.sql
 -- =============================================================================
--- MISSION-CHAT-1 (manque 3) — À DÉCIDER PAR ALBÉ : RPC en LECTURE SEULE du tableau de bord des missions à la carte
+-- MISSION-CHAT-1 (manque 3) — (appliquée, voir marquage ci-dessus) RPC en LECTURE SEULE du tableau de bord des missions à la carte
 -- (lot M-6 d'AUDIT-MODULES-1). Rien n'est écrit, aucune table n'est créée ni modifiée.
 --
 -- Rend les missions de type 'mission_carte' créées depuis p_depuis (2 000 au plus, les plus récentes) et leurs lignes

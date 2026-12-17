@@ -1,7 +1,8 @@
 # Registre des migrations appliquées en production HORS `db push`
 
 Créé par MENAGE-1 le 09/12/2026, mis à jour par MENAGE-1B le 10/12/2026 (MEP 16 et 17) puis par l'intégration 19 le 10/12/2026 (MEP-18 et MENAGE-1) et par l'intégration 23 le 12/12/2026 (DVF-IMPORT-A2, MEP-22), puis par ALIGNE-MIGRATIONS-1 le 16/12/2026 (DVF-SUITE-1 M2, M5, M6
-et INSEE-POP-2, nuit du 15 au 16/12/2026). Projet Supabase `fwvrqngbafqdaekbdfnm`.
+et INSEE-POP-2, nuit du 15 au 16/12/2026), puis par MENAGE-3 le 17/12/2026 (marquage de SECURITE-DEFINER-1,
+SECU-APPORTEUR-1 étapes 1 et 2, MENAGE-2 et du tableau de bord des missions). Projet Supabase `fwvrqngbafqdaekbdfnm`.
 
 ## Pourquoi ce registre
 Les migrations de Mimmoza sont appliquées **à la main, par l'éditeur SQL de Supabase**, une à une, avec leur
@@ -129,7 +130,9 @@ Aucune migration (site `1333ad25`). bpe-proxy v135 (branche `bpe-proxy-1`, 8d98e
 | DVF-SUITE-1 M3 (13 h 20) | `20261212090200_dvf_s1_m3_comparables_estimation.sql` (même branche) | — | `….rollback.sql` (définitions d'origine sauvegardées dans `dvf_suite_1_sauvegarde_fonctions`) | `get_dvf_estimate_v3` et `get_dvf_comps_v1` sur la vue `dvf` (3 semestres), fenêtre ancrée sur la dernière vente ; 12 mois appartement : Paris 16e 2 722 ventes, Ascain 41, Saint-Denis 974 1 020, Aix 2 051 |
 
 Fichiers DVF-SUITE-1 entrés dans le dépôt à la MEP 34 (INTEG-34, 15/12/2026) : marquage ajouté en tête de M1 et M3
-(règle 2). M2, M4, M5 et M6 restent **à décider, non appliquées** (voir ci-dessous).
+(règle 2). SECU-APPORTEUR-1 étape 1 : marquage ajouté par MENAGE-3 le 17/12/2026 (le fichier portait encore
+« À DÉCIDER. NON APPLIQUÉE. ») ; preuve revérifiée le 17/12/2026 (politiques, vue `security_invoker=false,security_barrier=true`,
+ACL `{postgres, service_role, authenticated=r}`, `own_unlocks_insert` absente). M2, M4, M5 et M6 restent **à décider, non appliquées** (voir ci-dessous).
 SECU-APPORTEUR-1 étape 2 et SECURITE-DEFINER-1 : appliquées le 14/12/2026 (voir « Mise en production n° 30 »).
 
 ## Mises en production n° 23 à 29 — 12 au 14/12/2026
@@ -141,6 +144,14 @@ Aucune migration (sites jusqu'à `1d7ffa5e`).
 |---|---|---|---|
 | SECURITE-DEFINER-1 (≈ 16 h 10) | `20261212200000_securite_definer_1.sql` | `20261212200000_securite_definer_1_rollback.sql` | sur les 24 surcharges des 21 fonctions visées, seules restent exécutables par le navigateur `_revue_est_proprietaire(uuid)` (authenticated, voulu : liens de revue) et `plu_get_for_parcelle_any(text,text)` (surcharge non visée, non DEFINER) ; service_role garde l'accès partout |
 | SECU-APPORTEUR-1 étape 2 (≈ 16 h 11) | `20261212220100_secu_apporteur_1_etape2.sql` | section « ÉTAPE 2 » de `20261212220000_secu_apporteur_1_rollback.sql` | `apporteur_deals_update` = `(auth.uid() = user_id)` en USING et en WITH CHECK |
+
+Marquage (règle 2) ajouté par MENAGE-3 le 17/12/2026 : les deux fichiers portaient encore « À DÉCIDER — NON APPLIQUÉE ».
+Empreintes SHA-256 avant marquage (12 car.) : `securite_definer_1.sql` `34ea7bdc2490`, `secu_apporteur_1_etape2.sql`
+`60457de34322` (`git show a9c3ab91:supabase/migrations_a_decider/<fichier> | sha256sum`). Preuve revérifiée le 17/12/2026
+(lecture seule) : les 22 surcharges retirées au navigateur (§ 1 du fichier) sont toutes en `{postgres=X, service_role=X}`
+(ni anon ni authenticated) ; `_revue_est_proprietaire(uuid)` = authenticated sans anon (voulu) ;
+corps de `spend_credits`, `apply_token_ledger_entry`, `moteur_job_avancer` = md5 du fichier (fin de ligne CRLF) :
+`1aacb5b5…`, `62859999…`, `e4bddaa9…` ; `apporteur_deals_update` = `(auth.uid() = user_id)` / `(auth.uid() = user_id)`.
 
 ## DVF-SUITE-1 et INSEE-POP-2 — nuit du 15 au 16/12/2026 (éditeur SQL, Albé ; inscrit par ALIGNE-MIGRATIONS-1)
 
@@ -157,6 +168,28 @@ Les 3 lignes de marquage ont été ajoutées en tête de M2, M5, M6 et INSEE-POP
 pour retrouver le texte d'avant marquage, `git show d499e9aa:supabase/migrations_a_decider/<fichier>` (M2 et
 INSEE-POP-2 : version d'AVANT la modification des droits).
 
+## Constats MENAGE-3 du 17/12/2026 — appliquées sans trace (éditeur SQL, date exacte inconnue)
+
+Relevé en lecture seule le 17/12/2026 : le corps de la fonction en base (`md5(pg_proc.prosrc)`) est **identique** à celui
+du fichier (fin de ligne CRLF, donc copié depuis le poste Windows), et l'ACL est celle du fichier. Aucune trace d'application
+dans les journaux du dépôt : ALIGNE-MIGRATIONS-1 (16/12/2026) donnait MENAGE-2 « non appliquée », TOUT-EN-LIGNE-1 (15/12/2026)
+donnait le tableau de bord « non appliqué ». Marquage (règle 2) ajouté par MENAGE-3.
+
+| Migration | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (17/12/2026, lecture seule) |
+|---|---|---|---|---|
+| MENAGE-2 lot 1 (entre le 16 et le 17/12/2026) | `20261215180000_menage2_admin_adjust_copilot_credits.sql` | `f3ab4fd7f95d` | `…_rollback.sql` | `admin_adjust_copilot_credits(uuid,integer,text)` : md5 `6ff06d28…` = fichier ; écrit dans `credit_accounts` ; ACL `{postgres, authenticated, service_role}` (voulu : écran d'administration, garde admin dans la fonction) |
+| MENAGE-2 lot 1 (idem) | `20261215180100_menage2_admin_copilot_soldes_reels.sql` | `e6bfe96f38ed` | `…_rollback.sql` | `admin_copilot_users()` md5 `6ea12888…`, `admin_copilot_stats()` md5 `0c4e76e1…` = fichier ; lisent `credit_accounts` ; ACL `{postgres, authenticated, service_role}` |
+| MISSION-CHAT-1 (entre le 15 et le 17/12/2026) | `20261212120000_admin_missions_carte_tableau_bord.sql` | `e854256cfe99` | `…_rollback.sql` | `admin_missions_carte_tableau_bord(timestamptz)` présente, md5 `2b6c270a…` = fichier, `search_path=public, pg_temp`, ACL `{postgres, authenticated, service_role}` (garde `is_current_user_admin()`) |
+
+Vérifiées **non appliquées** le 17/12/2026 (objet absent) : PA-1 (`mission-carte-avancer` absente de `cron.job`),
+BILAN-BASE-1 (`promoteur_bilan_etudes` absente), FILM-MISSION-1 (`studio_jobs_cle_mission_uidx` absent), IMAGES-MISSION-1
+(`mission_module_terminer_vues` absente), STRIPE-TARIFS-1 / STRIPE-SERVICE-1 (`billing_stripe_synchro`,
+`billing_stripe_mouvements`, `billing_abonnements_famille` absentes), GRILLE-UNIQUE-1 (`2026-12-h` absente).
+**Attention `20261210120000_offre_grille_2026_12_d.sql`** : une version `2026-12-d` EXISTE en base (empreinte `9437faad`,
+15/12/2026 16 h 50), mais elle a été publiée depuis Administration › Tarifs (`billing_grille_journal` n° 1 : M07 ouvert),
+PAS par ce fichier. Le fichier n'est donc pas marqué, mais il ne peut plus être appliqué tel quel (le nom `2026-12-d` est
+pris). Grille active au 17/12/2026 : `2026-12-i` (`ffabbe20`, publiée depuis l'administration le 15/12/2026 à 20 h 34).
+
 ## Migrations à décider, pas encore appliquées (pour mémoire, ne pas marquer)
 - `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : non appliquée ;
   **à ne plus appliquer telle quelle** — la colonne `evolution_population_5y` a été alimentée par INSEE-POP-2 dans la
@@ -165,6 +198,8 @@ INSEE-POP-2 : version d'AVANT la modification des droits).
   l'ancienne table `dvf_2025_s1_ancienne` (2 376 905 lignes, 403 Mo) ; **à décider, irréversible**.
 - `20261212090300_dvf_s1_m4_…` (DVF-SUITE-1, entré à la MEP 34) : **non appliquée par décision** (nuit du 15 au
   16/12/2026). M2, M5 et M6 sont appliquées (voir ci-dessus).
+- `20261217100000_menage3_purge_cron_historique.sql` et `20261217100100_menage3_index_cles_etrangeres.sql`
+  (MENAGE-3, 17/12/2026) : préparées, non appliquées (voir `MENAGE-3.md`).
 - À inscrire ici, avec leur preuve, le jour où elles sont appliquées.
 
 ## Option écartée : déplacer les fichiers vers `supabase/migrations/`

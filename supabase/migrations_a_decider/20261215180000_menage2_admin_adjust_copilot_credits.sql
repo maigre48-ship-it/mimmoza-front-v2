@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] entre le 16 et le 17/12/2026, date exacte non tracée (MENAGE-2 lot 1 ; constatée par MENAGE-3 le 17/12/2026 : corps identique en base). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (constats MENAGE-3 du 17/12/2026). Jamais de db push.
 -- MENAGE-2 (15/12/2026) — admin_adjust_copilot_credits crédite le VRAI solde.
 --
 -- AVANT : admin_adjust_copilot_credits (LANGUAGE sql) = garde admin + appel de

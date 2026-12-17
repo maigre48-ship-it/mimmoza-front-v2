@@ -1,5 +1,8 @@
+-- [APPLIQUÉE EN PRODUCTION] le 12/12/2026 (SECU-APPORTEUR-1 étape 1, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (Sécurité et DVF-SUITE-1 — 12/12/2026 après-midi). Jamais de db push.
 -- =============================================================================
--- SECU-APPORTEUR-1 — ÉTAPE 1 sur 2 (12/12/2026) — À DÉCIDER. NON APPLIQUÉE.
+-- SECU-APPORTEUR-1 — ÉTAPE 1 sur 2 (12/12/2026) — appliquée le 12/12/2026 (marquage MENAGE-3 ci-dessus).
 -- Application : éditeur SQL de Supabase uniquement (jamais `supabase db push`).
 -- Doc : docs/mon-petit-promoteur/SECU-APPORTEUR-1.md
 --
