@@ -7,6 +7,10 @@ import { lireReponseGeorisques } from '../_shared/georisques/lecture.ts';
 import { argilesDepuisLecture, listeV1, urlsRiskStudy } from '../risk-study-v1/georisques.ts';
 // RISQUES-4 : code d'arrondissement PLM ↔ code de commune selon le jeu Géorisques (radon : arrondissement ; GASPAR : commune).
 import { codesInseeGeorisques, premierCodeNonVide } from '../_shared/georisques/insee.ts';
+// BANQUE-SERVEUR-SECU-1 : appelant authentifié et dossier réservé à son propriétaire (gestionnaire testé sous Node).
+import { identifierAppelant } from '../_shared/auth/appelant.ts';
+import { depotSupabase } from '../_shared/banque/dossierProprietaire.ts';
+import { traiterRisksRefresh } from './gestionnaire.ts';
 
 /**
  * risks-refresh-v1 — Option 1 (audit strict)
@@ -36,14 +40,6 @@ const BAN_BASE = "https://api-adresse.data.gouv.fr";
 const GEORISQUES_TIMEOUT_MS = 6000;
 const GEORISQUES_RETRIES = 3;
 
-type Input = {
-  dossierId: string;
-  adresse?: string;
-  lat?: number;
-  lng?: number;
-  rayon_m?: number; // défaut 500
-  debug?: boolean;
-};
 
 type RiskLevel = "faible" | "moyen" | "fort" | "inconnu" | "non_concerne";
 
@@ -63,18 +59,7 @@ type RisksScoring = {
   rationale: string[];
 };
 
-function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "access-control-allow-origin": "*",
-      "access-control-allow-headers":
-        "authorization, x-client-info, apikey, content-type",
-      "access-control-allow-methods": "POST, OPTIONS",
-    },
-  });
-}
+// json() et le gestionnaire : ./gestionnaire.ts (BANQUE-SERVEUR-SECU-1).
 
 // -------------------------
 // Geocoding BAN (search + reverse)
@@ -526,108 +511,22 @@ function buildRisksScoring(
   };
 }
 
-serve(async (req) => {
-  if (req.method === "OPTIONS") return json({ ok: true });
+serve((req) =>
+  traiterRisksRefresh(req, {
+    // Compte connecté (JWT vérifié par GoTrue) ou appel serveur (clé de service) ; la clé anon seule est refusée.
+    identifier: (r) => identifierAppelant(r, ["service", "utilisateur"]),
+    depot: depotSupabase(supabase),
+    geocodeBan,
+    reverseBan,
+    analyser: async ({ lat, lng, rayon_m, code_insee }) => {
+      // 4) Fetch GeoRisques (endpoints existants)
+      const raw = await fetchGeoRisques({ lat, lng, rayon_m, code_insee });
+      const summary = buildStableSummary(raw);
 
-  try {
-    const input = (await req.json()) as Input;
-    if (!input?.dossierId) return json({ error: "dossierId required" }, 400);
-
-    const rayon_m = input.rayon_m ?? 500;
-
-    // 1) Charger dossier pour récupérer commune_insee (radon) + éventuelle adresse
-    const { data: dossier } = await supabase
-      .from("banque_dossiers")
-      .select("id, commune_insee, adresse")
-      .eq("id", input.dossierId)
-      .maybeSingle();
-
-    // 2) Résoudre lat/lng
-    let lat = input.lat ?? null;
-    let lng = input.lng ?? null;
-    let adresse_normalisee: string | null = null;
-
-    const adresse = (input.adresse ?? dossier?.adresse ?? "").trim();
-    if ((!lat || !lng) && adresse) {
-      const g = await geocodeBan(adresse);
-      lat = g.lat;
-      lng = g.lng;
-      adresse_normalisee = g.label;
-    }
-
-    if (!lat || !lng) return json({ error: "lat/lng missing (or adresse)" }, 400);
-
-    // 3) Résoudre code_insee (priorité: dossier.commune_insee, sinon BAN reverse)
-    let code_insee: string | null =
-      typeof dossier?.commune_insee === "string" && dossier.commune_insee.trim()
-        ? dossier.commune_insee.trim()
-        : null;
-
-    if (!code_insee) {
-      try {
-        const rev = await reverseBan(lat, lng);
-        if (rev.citycode) code_insee = rev.citycode;
-      } catch {
-        // ignore
-      }
-    }
-
-    // 4) Fetch GeoRisques (endpoints existants)
-    const raw = await fetchGeoRisques({ lat, lng, rayon_m, code_insee });
-    const summary = buildStableSummary(raw);
-
-    // 5) Normalisation + scoring
-    const { risks, unknownKeys } = buildRisks16(summary);
-    const scoring = buildRisksScoring(risks, summary?.risk_score, unknownKeys);
-
-    const risks_data = {
-      version: "v1",
-      computed_at: new Date().toISOString(),
-      location: { lat, lng, rayon_m, adresse_normalisee, code_insee },
-      summary,
-      risks,
-      scoring,
-      raw,
-      coverage: {
-        unknown_keys: unknownKeys,
-        known_layers: Object.keys(summary?.flags ?? {}),
-      },
-    };
-
-    // 6) Persist + pro: détecter si 0 row updated
-    const { data: updated, error: upErr } = await supabase
-      .from("banque_dossiers")
-      .update({
-        lat,
-        lng,
-        adresse_normalisee,
-        risks_data,
-        risks_updated_at: new Date().toISOString(),
-        risks_status: "ok",
-      })
-      .eq("id", input.dossierId)
-      .select("id")
-      .maybeSingle();
-
-    if (upErr) throw upErr;
-    if (!updated?.id) {
-      return json(
-        { ok: false, error: "Dossier introuvable (id non trouvé dans banque_dossiers)", dossierId: input.dossierId },
-        404,
-      );
-    }
-
-    return json({
-      ok: true,
-      dossierId: input.dossierId,
-      lat,
-      lng,
-      scoring,
-      summary: risks_data.summary,
-      coverage: risks_data.coverage,
-      ...(input.debug ? { raw: risks_data.raw, code_insee } : {}),
-    });
-  } catch (e) {
-    return json({ ok: false, error: (e as Error).message }, 500);
-  }
-});
+      // 5) Normalisation + scoring
+      const { risks, unknownKeys } = buildRisks16(summary);
+      const scoring = buildRisksScoring(risks, summary?.risk_score, unknownKeys);
+      return { raw, summary, risks, scoring, unknownKeys };
+    },
+  })
+);

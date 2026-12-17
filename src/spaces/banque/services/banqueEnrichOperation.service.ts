@@ -24,6 +24,7 @@
 
 import { supabase } from "@/lib/supabaseClient";
 import type { OperationProfile, OperationSummary } from "../types/operationSummary.types";
+import { ENRICHISSEMENT_SERVEUR_BANQUE, MESSAGE_ENRICHISSEMENT_SUSPENDU } from "../interrupteurs";
 
 // ── Types ─────────────────────────────────────────────────────────────
 
@@ -618,6 +619,10 @@ export async function enrichOperationForDossier(
   operation: OperationSummary,
   refresh = false
 ): Promise<{ data: EnrichResult | null; error: EnrichError | null }> {
+  // BANQUE-ESPACE-1 : aucun appel tant que banque-operation-enrich-v1 n'est pas sécurisée.
+  if (!ENRICHISSEMENT_SERVEUR_BANQUE) {
+    return { data: null, error: { message: MESSAGE_ENRICHISSEMENT_SUSPENDU } };
+  }
   const startMs = performance.now();
 
   try {

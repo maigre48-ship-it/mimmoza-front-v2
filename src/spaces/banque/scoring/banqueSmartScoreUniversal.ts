@@ -14,6 +14,7 @@ import type {
   MissingDataItem,
   OperationProfile,
   OperationSummary,
+  RiskItem,
 } from "../types/operationSummary.types";
 import {
   getScoreProfile,
@@ -343,13 +344,14 @@ function scoreRisques(op: OperationSummary): { raw: number; reasons: string[]; a
     return { raw: Math.min(100, Math.max(0, raw)), reasons, actions, hasData: true };
   }
 
-  // Format B: legacy array-based
-  if (!rk.geo?.length && !rk.environmental?.length) {
+  // Format B: legacy array-based (BANQUE-ESPACE-1 : `geo` est typé objet ; l'ancienne forme liste est lue en any)
+  const rkListe = rk as any;
+  if (!rkListe.geo?.length && !rk.environmental?.length) {
     return { raw: 0, reasons: ["Analyse de risques absente"], actions: ["Enrichir avec l'analyse Géorisques"], hasData: false };
   }
 
   let raw = 100;
-  const allRisks = [...(rk.geo ?? []), ...(rk.environmental ?? []), ...(rk.urbanism ?? [])];
+  const allRisks: RiskItem[] = [...(rkListe.geo ?? []), ...(rk.environmental ?? []), ...(rk.urbanism ?? [])];
   const highRisks = allRisks.filter(r => r.level === "élevé" || r.level === "très élevé");
   const mediumRisks = allRisks.filter(r => r.level === "moyen");
   const unknownRisks = allRisks.filter(r => r.status === "unknown");
@@ -628,7 +630,7 @@ function cleanMissing(operation: OperationSummary): MissingDataItem[] {
   if (has(cal?.acquisitionDate)) presentFields.add("calendar.acquisitionDate");
 
   return missing.filter((m) => {
-    const field = m.field ?? m.key ?? "";
+    const field = (m as MissingDataItem & { field?: string }).field ?? m.key ?? "";
     if (presentFields.has(field)) return false;
     // Partial match: "budget.purchasePrice" clears "budget" missing, etc.
     for (const present of presentFields) {

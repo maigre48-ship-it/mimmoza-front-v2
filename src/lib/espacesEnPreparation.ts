@@ -6,15 +6,18 @@
 //
 //   particulier      — 8 pages vides (projet, favoris, quartier…)
 //   assurance        — 7 pages vides
-//   banque           — hors build depuis la migration de types (_drafts/banque)
+//   banque           — BANQUE-ESPACE-1 : de retour dans le build (src/spaces/banque),
+//                      ouvert seulement si VITE_ESPACE_BANQUE=actif (éteint par défaut)
 //   promoteurExports — /promoteur/exports, page sans contenu
 //   apiDashboard     — /api/developer, alimenté par des données fictives
 //                      (src/features/api/member/apiMemberMock.ts)
 
+import { ESPACE_BANQUE_ACTIF } from "../spaces/banque/interrupteurs";
+
 export const ESPACES_VISIBLES = {
   particulier: false,
   assurance: false,
-  banque: false,
+  banque: ESPACE_BANQUE_ACTIF,
   promoteurExports: false,
   apiDashboard: false,
 } as const;

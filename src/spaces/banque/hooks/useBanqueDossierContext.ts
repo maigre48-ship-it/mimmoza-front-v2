@@ -63,8 +63,11 @@ export function useBanqueDossierContext() {
     // ✅ FIX: Préserver toutes les données existantes du dossier
     // Si le dossier dans le store est celui qu'on veut activer, on le garde tel quel
     // Sinon on crée un dossier minimal
+    // BANQUE-ESPACE-1 : un dossier rangé dans le classeur est repris tel quel.
     const existing =
-      snap.dossier?.id === dossierIdFromUrl ? snap.dossier : {};
+      snap.dossier?.id === dossierIdFromUrl
+        ? snap.dossier
+        : snap.classeur?.[dossierIdFromUrl]?.dossier ?? {};
 
     upsertDossier({
       ...existing,

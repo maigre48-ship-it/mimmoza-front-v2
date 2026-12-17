@@ -27,6 +27,7 @@ import {
 } from "../scoring/banqueSmartScoreUniversal";
 import { normalizeSmartScoreUniversal } from "../scoring/normalizeSmartScoreUniversal";
 import { enrichOperationForDossier } from "../services/banqueEnrichOperation.service";
+import { ENRICHISSEMENT_SERVEUR_BANQUE, MESSAGE_ENRICHISSEMENT_SUSPENDU } from "../interrupteurs";
 import { addEvent, readBanqueSnapshot, upsertDossier } from "../store/banqueSnapshot.store";
 import type { OperationProfile, OperationSummary } from "../types/operationSummary.types";
 import type {
@@ -1178,7 +1179,8 @@ export default function AnalysePage() {
         <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginTop: 4 }}>
           <button
             onClick={handleEnrich}
-            disabled={isEnriching}
+            disabled={isEnriching || !ENRICHISSEMENT_SERVEUR_BANQUE}
+            title={ENRICHISSEMENT_SERVEUR_BANQUE ? undefined : MESSAGE_ENRICHISSEMENT_SUSPENDU}
             style={{
               padding: "9px 16px",
               borderRadius: 10,
@@ -1187,8 +1189,8 @@ export default function AnalysePage() {
               color: ACCENT_FIN,
               fontWeight: 600,
               fontSize: 13,
-              cursor: isEnriching ? "not-allowed" : "pointer",
-              opacity: isEnriching ? 0.6 : 1,
+              cursor: isEnriching || !ENRICHISSEMENT_SERVEUR_BANQUE ? "not-allowed" : "pointer",
+              opacity: isEnriching || !ENRICHISSEMENT_SERVEUR_BANQUE ? 0.6 : 1,
               display: "flex",
               alignItems: "center",
               gap: 6,
@@ -1220,6 +1222,12 @@ export default function AnalysePage() {
       </div>
 
       {/* ══════════════ ENRICHMENT FEEDBACK ══════════════ */}
+      {/* BANQUE-ESPACE-1 : enrichissement serveur suspendu (interrupteurs.ts) */}
+      {!ENRICHISSEMENT_SERVEUR_BANQUE && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
+          {MESSAGE_ENRICHISSEMENT_SUSPENDU}
+        </div>
+      )}
       {enrichError && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
           <div className="flex items-start gap-2">

@@ -11,6 +11,8 @@
 //    dans RevenueStrategy pour couvrir les modes de revenus saisis.
 // ============================================================================
 
+import type { OperationUrbanism } from "./urbanismTypes";
+
 // ── Profile types ──
 
 export type OperationProfile =
@@ -171,6 +173,55 @@ export interface OperationMarket {
   notes?: string;
   sources?: string[];
   dataPoints?: MarketDataPoint[];
+  // BANQUE-ESPACE-1 : champs posés par normalizeEnrichedOperation / lus par AnalysePage
+  commune?: OperationCommune;
+  osmServices?: { count?: number; count1km?: number; [k: string]: unknown };
+  finess?: { count?: number; [k: string]: unknown };
+}
+
+/** Commune du projet (INSEE), posée par l'enrichissement. */
+export interface OperationCommune {
+  nom?: string;
+  codeInsee?: string;
+  departement?: string;
+  region?: string;
+  population?: number;
+  densiteHabKm2?: number;
+  [k: string]: unknown;
+}
+
+/** Synthèse DVF (transactions de la zone). */
+export interface OperationDvfStats {
+  transactions_count?: number;
+  price_median_eur_m2?: number;
+  price_mean_eur_m2?: number;
+  price_q1_eur_m2?: number;
+  price_q3_eur_m2?: number;
+  evolution_pct?: number;
+}
+
+export interface OperationDvfComparable {
+  date?: string;
+  price?: number;
+  surface?: number;
+  pricePerSqm?: number;
+  [k: string]: unknown;
+}
+
+export interface OperationDvf {
+  stats: OperationDvfStats;
+  comparables: OperationDvfComparable[];
+}
+
+/** Synthèse Géorisques (objet unique, forme posée par normalizeEnrichedOperation). */
+export interface GeoRiskSummary {
+  score: number;
+  nbRisques: number;
+  hasInondation?: boolean;
+  hasSismique?: boolean;
+  label?: string;
+  gaspar?: unknown;
+  georisquesUrl?: string;
 }
 
 export interface RiskItem {
@@ -183,7 +234,8 @@ export interface RiskItem {
 }
 
 export interface OperationRisks {
-  geo?: RiskItem[];
+  /** BANQUE-ESPACE-1 : synthèse objet (ancienne forme liste lue en `any` par le scoring). */
+  geo?: GeoRiskSummary;
   urbanism?: RiskItem[];       // PLU violations, servitudes
   execution?: RiskItem[];      // risques d'exécution
   environmental?: RiskItem[];
@@ -224,6 +276,9 @@ export interface OperationSummary {
   market?: OperationMarket;
   risks?: OperationRisks;
   kpis?: OperationKpis;
+  dvf?: OperationDvf;
+  /** Données d'urbanisme (forme : types/urbanismTypes.ts). */
+  urbanism?: OperationUrbanism;
   missing: MissingDataItem[];
 }
 

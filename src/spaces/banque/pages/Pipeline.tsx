@@ -3,10 +3,12 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  listerDossiers,
   readBanqueSnapshot,
   removeDossier,
   upsertDossier,
 } from "../store/banqueSnapshot.store";
+import { useBanqueSnapshotTick } from "../hooks/useBanqueSnapshotTick";
 
 // ── Gradient tokens Financeur ──────────────────────────────────────
 const GRAD_FIN = "linear-gradient(90deg, #26a69a 0%, #80cbc4 100%)";
@@ -45,11 +47,13 @@ export default function Pipeline() {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
 
+  // BANQUE-ESPACE-1 : relit le store à chaque changement ; liste = dossier actif + classeur.
+  const tick = useBanqueSnapshotTick();
   const snap = readBanqueSnapshot();
   const active = (snap as any)?.dossier ?? null;
 
   const dossiers = useMemo(() => {
-    const list = active ? [active] : [];
+    const list = listerDossiers(readBanqueSnapshot());
     const q = query.trim().toLowerCase();
     if (!q) return list;
 
@@ -58,11 +62,13 @@ export default function Pipeline() {
       const b = (d.sponsor || "").toLowerCase();
       return a.includes(q) || b.includes(q);
     });
-  }, [active, query]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick, query]);
 
   const goToDocuments = (id: string) => {
     setActiveDossierId(id);
-    navigate(`/banque/documents/${id}`);
+    // BANQUE-ESPACE-1 : la fiche opération porte les documents (route /banque/documents retirée).
+    navigate(`/banque/dossier/${id}`);
   };
 
   const goToRisque = (id: string) => {
@@ -122,7 +128,7 @@ export default function Pipeline() {
 
     if (isActive) {
       setActiveDossierId(null);
-      navigate(`/banque/pipeline`);
+      navigate(`/banque/dossiers`);
     }
   };
 
