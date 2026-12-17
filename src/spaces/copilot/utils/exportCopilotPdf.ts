@@ -508,7 +508,11 @@ export async function exportCopilotConversationToPdf(params: {
   };
 }
 
-export type ResponsePdfResult = 'opened' | 'popup_blocked';
+/** EXPORT-PDF-BILAN-1 : 'downloaded' = PDF de bilan téléchargé directement (interrupteur VITE_EXPORT_PDF_BILAN allumé). */
+export type ResponsePdfResult = 'opened' | 'popup_blocked' | 'downloaded';
+
+/** EXPORT-PDF-BILAN-1 : interrupteur du site (seule la valeur « actif » allume ; hors Vite, ex. tests Node : éteint). */
+const EXPORT_PDF_BILAN_ACTIF = (import.meta as { env?: Record<string, unknown> }).env?.VITE_EXPORT_PDF_BILAN === 'actif';
 
 interface ResponsePdfParams {
   response: ExportableMessage;
@@ -645,7 +649,16 @@ export function buildCopilotResponsePrintHtml(
 }
 
 /** Exporte une seule réponse assistant, indépendamment de la conversation. */
-export async function exportCopilotResponseToPdf(params: ResponsePdfParams): Promise<ResponsePdfResult> {
+export async function exportCopilotResponseToPdf(params: ResponsePdfParams, options: { pdfBilan?: boolean } = {}): Promise<ResponsePdfResult> {
+  // EXPORT-PDF-BILAN-1 : interrupteur allumé ET bilan calculé dans la réponse → vrai PDF de bilan (mêmes données que le
+  // Word : tableaux, hypothèses, contrôle du coût, mentions), téléchargé. Sinon : fenêtre d'impression d'avant, inchangée.
+  if (options.pdfBilan ?? EXPORT_PDF_BILAN_ACTIF) {
+    const bilan = await import('../exports/exportBilanPdf.ts');
+    if (bilan.reponseAvecBilan(params.response)) {
+      bilan.telechargerPdfBilan({ response: { ...params.response, toolCalls: params.response.toolCalls ?? [] } as never, question: params.question });
+      return 'downloaded';
+    }
+  }
   const printWindow = window.open('', '_blank');
   if (!printWindow) return 'popup_blocked';
 
