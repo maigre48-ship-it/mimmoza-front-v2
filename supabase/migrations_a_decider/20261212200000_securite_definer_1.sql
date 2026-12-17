@@ -1,4 +1,7 @@
--- [À DÉCIDER — NON APPLIQUÉE] SECURITE-DEFINER-1 (12/12/2026).
+-- [APPLIQUÉE EN PRODUCTION] le 14/12/2026 vers 16 h 10 (SECURITE-DEFINER-1, mise en production n° 30, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (mise en production n° 30). Jamais de db push.
+-- SECURITE-DEFINER-1 (préparée le 12/12/2026 ; appliquée le 14/12/2026, marquage MENAGE-3 ci-dessus).
 -- =============================================================================
 -- SECURITE-DEFINER-1 — fonctions SECURITY DEFINER exécutables depuis le navigateur (alertes Supabase « advisors »)
 -- -----------------------------------------------------------------------------
