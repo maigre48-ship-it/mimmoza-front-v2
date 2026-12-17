@@ -66,7 +66,10 @@ const j = (n: number) => `${n} jetons (${String(eurDepuisJetons(n)).replace('.',
 
 /** Blocs déjà montrés : seulement ceux des modules marqués « visibles » en base (jamais un résultat non facturable affiché en douce). */
 export function emissionsVisibles(point: PointMission, port: Pick<PortFacturationMission, 'etat'>): EmissionBlocs[] {
-  return point.emissions.filter((e) => !!port.etat(e.code)?.resultatVisibleLe);
+  // MISSION-FOND-2 : les blocs d'un bon remis (module réglé hors mission, jamais marqué visible) sont montrés, comme dans
+  // le chemin synchrone ; sans bon (`a_la_livraison` absent), filtre d'avant.
+  const bons = point.a_la_livraison;
+  return point.emissions.filter((e) => !!port.etat(e.code)?.resultatVisibleLe || (!!bons && !!bons[e.code] && !e.partiel));
 }
 
 /** Blocs d'une mission EN COURS de fond (statut « à suivre ») : avancement + résultats déjà montrés + texte honnête. */

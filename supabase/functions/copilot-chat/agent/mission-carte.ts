@@ -274,7 +274,11 @@ export interface ModeReelMissionCarte {
     readonly depuisMaquette?: true;
   };
   readonly fond?: {
-    lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>): Promise<IssueFond>;
+    /**
+     * MISSION-FOND-2 : `exterieur` = exécutants et préalables du mode réel COMPLET (enveloppes posées autour du mode fond :
+     * M02, bons de M14 / M15, préalables de M07 / M14 / M15), comme le chemin synchrone ; absent : ceux d'avant.
+     */
+    lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>, exterieur?: { readonly executeurs: Executeurs; readonly prealables?: Partial<Record<CodeModule, Prealable>> }): Promise<IssueFond>;
     reprendre(a: {
       port: PortFacturationMission; executeurs: Executeurs; prealables?: Partial<Record<CodeModule, Prealable>>;
       saisies: Readonly<Record<string, unknown>>; remplacements?: Partial<Record<CodeModule, ResultatModule>>; cle: string;
@@ -722,7 +726,9 @@ async function executerReel(
     const debut = o.maintenant;
     // PARCOURS-INTEGRATION-1 (COPILOT_MISSION_ASYNC) : réservation + première tranche, la suite en tâche de fond.
     const fond = reel.fond
-      ? await reel.fond.lancer(validation, devis, { ...(validation.prixVenteHtM2 !== undefined ? { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } : {}), ...saisieFilm, ...foncierValide, ...programmeValide })
+      ? await reel.fond.lancer(validation, devis, { ...(validation.prixVenteHtM2 !== undefined ? { [CHAMP_PRIX_SAISI]: validation.prixVenteHtM2 } : {}), ...saisieFilm, ...foncierValide, ...programmeValide },
+        // MISSION-FOND-2 (D-M02-4) : mêmes exécutants / préalables que le chemin synchrone ci-dessous (M02 lu dans cette tranche).
+        { executeurs: reel.executeurs(validation), ...(reel.prealables ? { prealables: reel.prealables(validation) } : {}) })
       : null;
     if (fond && fond.rapport.statut === 'a_suivre') return sortieMissionDeFond(fond, { missionId: validation.missionId, projetId: o.projetId, operation }) as Sortie;
     const rapport = fond ? fond.rapport : await executerMission({

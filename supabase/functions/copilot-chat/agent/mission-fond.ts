@@ -54,7 +54,12 @@ import { DELAIS_IMAGES, MODULE_IMAGES, executeurImages, missionImagesActive, reg
 import { prealablesImages } from './mission-images.ts';
 // MISSION-IMAGES-1 (COPILOT_MISSION_RENDUS_MAQUETTE + M07 maquette proposée ; éteint : rien ne change) : M14 / M15 = bons remis
 // (exécutants synchrones, réglés à la livraison hors mission) — jamais les exécutants longs de l'Atelier en même temps.
-import { executeursRendusMaquette, rendusMaquetteMission } from './mission-rendus-maquette.ts';
+import { bonsDuRapport, carteAvecBons, executeursRendusMaquette, rendusMaquetteMission } from './mission-rendus-maquette.ts';
+// MISSION-FOND-2 : carte « Ouvrir la maquette 3D » (M07 maquette proposée) de la publication de fin de mission.
+import { carteMaquetteDuRapport } from './mission-m07-maquette.ts';
+// MISSION-FOND-2 (D-M02-4) : M02 lu dans la PREMIÈRE tranche (chat, droits de la session) ; dans la route planifiée, panne dite.
+import { executeursM02DeFond } from './mission-m02.ts';
+import type { ProduirePlans } from './mission-plans-maquette.ts';
 import { SECRET_BON } from '../../_shared/rendu/bonMission.ts';
 // MISSION-FOND-PROJET-1 : `projet_mission` (parcelle, programme, bilan de M13) de la publication de fin de mission.
 import { projetMissionDuRapport, type ProjetMission } from './mission-carte-documents.ts';
@@ -97,6 +102,8 @@ export interface DepsRouteFond {
   readonly executer: ExecuterEnMission;
   readonly horloge?: () => number;
   readonly chercherCadastre?: Chercher;
+  /** MISSION-FOND-2 (tests) : service des plans de M08 / M12a / M12b (défaut : appel réel de mission-plans-v1). */
+  readonly produirePlans?: ProduirePlans;
 }
 
 /** Exécutants d'une mission de fond (mêmes moteurs que le chat), au nom de l'identité de mission revérifiée. */
@@ -111,17 +118,21 @@ export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond
     const { [MODULE_FILM]: _f, [MODULE_IMAGES]: _i, ...longs } = base.longs ?? {};
     const { [MODULE_FILM]: _pf, ...prealables } = base.prealables ?? {};
     return {
-      executeurs: { ...base.executeurs, ...executeursRendusMaquette({ images: missionImagesActive(d.lire), film: missionFilmActive(d.lire) }, { userId: id.userId, missionId: id.cleMission, conversationId: id.conversationId, secret: d.lire(SECRET_BON) }) },
+      executeurs: executeursM02DeFond({ ...base.executeurs, ...executeursRendusMaquette({ images: missionImagesActive(d.lire), film: missionFilmActive(d.lire) }, { userId: id.userId, missionId: id.cleMission, conversationId: id.conversationId, secret: d.lire(SECRET_BON) }) }, d.lire),
       prealables, ...(Object.keys(longs).length ? { longs } : {}),
     };
   }
-  return await construireMissionDeFondAvant(m, d, id, appeler, h);
+  const c = await construireMissionDeFondAvant(m, d, id, appeler, h);
+  // MISSION-FOND-2 (D-M02-4 ; COPILOT_MISSION_M02_LECTURE éteint : même objet) : M02 n'est jamais lu ici (pas de session).
+  const executeurs = executeursM02DeFond(c.executeurs, d.lire);
+  return executeurs === c.executeurs ? c : { ...c, executeurs };
 }
 
 /** Construction d'avant (MISSION-IMAGES-1 : extraite telle quelle). */
 async function construireMissionDeFondAvant(m: MissionDeFond, d: DepsRouteFond, id: IdentiteMission, appeler: AppelerOutil, h: () => number): Promise<ConstructionMission> {
   return {
-    executeurs: avecVarianteMission(executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau, plansMaquette: { userId: id.userId } }), lireVarianteMission(m.point.saisies), d.lire),
+    // MISSION-FOND-2 : `lire` = celui de la route (mêmes interrupteurs que l'environnement en production ; testables).
+    executeurs: avecVarianteMission(executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau, lire: d.lire, plansMaquette: { userId: id.userId, ...(d.produirePlans ? { produire: d.produirePlans } : {}) } }), lireVarianteMission(m.point.saisies), d.lire),
     prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire), ...prealablesFilm(d.lire), ...prealablesImages(d.lire) },
     ...(moteurDossierActif(d.lire) || missionFilmActive(d.lire) || missionImagesActive(d.lire) ? { longs: {
       ...(moteurDossierActif(d.lire) && !m07MaquetteActive(d.lire) ? { [MODULE_DOSSIER_PROJET]: avecVarianteM07(livrablesM07Filtres(executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }), d.lire, acheteDansDevis(m.point)), lireVarianteMission(m.point.saisies), d.lire) } : {}),
@@ -163,17 +174,31 @@ export function projetMissionDeLIssue(issue: Pick<IssueFond, 'rapport'>): Projet
  * colonnes que saveAssistantMessage (index.ts) ; aucun `mimmoza_blocs` (les blocs sont déjà dans le texte du message :
  * sinon ils s'afficheraient deux fois). Pure.
  */
-export function ligneOutilProjetMission(m: Pick<MissionDeFond, 'id' | 'user_id' | 'conversation_id'>, messageId: string, pm: ProjetMission): Record<string, unknown> {
+export function ligneOutilProjetMission(m: Pick<MissionDeFond, 'id' | 'user_id' | 'conversation_id'>, messageId: string, pm: ProjetMission | null, maquette?: MaquetteDeLIssue | null): Record<string, unknown> {
   return {
     message_id: messageId, conversation_id: m.conversation_id, user_id: m.user_id,
     tool_name: 'mission_carte', tool_input: { operation: 'fond', mission_id: m.id },
     tool_output: {
       status: 'ok', source: 'mission-fond',
       message: 'Mission à la carte terminée en tâche de fond : récapitulatif publié dans la conversation.',
-      data: { kind: 'mission_carte_v1', operation: 'fond', simulation: false, mission_id: m.id, projet_mission: pm },
+      // MISSION-FOND-2 : carte « Ouvrir la maquette 3D » (avec ses bons) en plus ; absente : données d'avant, à l'identique.
+      data: { kind: 'mission_carte_v1', operation: 'fond', simulation: false, mission_id: m.id, ...(pm ? { projet_mission: pm } : {}), ...(maquette ? { maquette_3d: maquette } : {}) },
     },
     status: 'success', error: null, duration_ms: 0,
   };
+}
+
+/** MISSION-FOND-2 : carte de M07 portée par la publication (même forme que `data.maquette_3d` du chemin synchrone). */
+export type MaquetteDeLIssue = NonNullable<ReturnType<typeof carteAvecBons>>;
+
+/**
+ * MISSION-FOND-2 (§ 5.2 de MISSION-ASYNC-1) — carte « Ouvrir la maquette 3D » d'une mission de fond TERMINÉE, avec les bons
+ * de M14 / M15 : même calcul que le chemin synchrone (mission-carte.ts), sur les données des modules livrés et les bons
+ * remis DANS TOUTES LES TRANCHES (tranche.ts les relit dans le point de reprise). null : mission non terminée, ou M07
+ * « maquette proposée » non livré (rien n'est alors écrit en plus). Pure.
+ */
+export function maquetteDeLIssue(issue: Pick<IssueFond, 'rapport'>): MaquetteDeLIssue | null {
+  return issue.rapport.statut === 'terminee' ? carteAvecBons(carteMaquetteDuRapport(issue.rapport.donneesLivrees), bonsDuRapport(issue.rapport.aLaLivraison)) : null;
 }
 
 /** Publie les blocs de fin (question ou récapitulatif) dans la conversation de la mission (propriétaire vérifié). */
@@ -185,18 +210,20 @@ export async function publierDansConversation(db: ClientMissionCarte, m: Mission
   const texte = `${titre}\n\n${encoderBlocsDansTexte({ version: 1, ...(estUuid(m.projet_id) ? { projetId: m.projet_id } : {}), blocs: issue.blocs as Bloc[] })}`;
   // MISSION-FOND-PROJET-1 : sans `projet_mission`, insertion strictement identique à avant (pas de `select`).
   const pm = projetMissionDeLIssue(issue);
+  // MISSION-FOND-2 : carte de M07 et ses bons (sans M07 maquette livré : null, insertion d'avant).
+  const maquette = maquetteDeLIssue(issue);
   const insertion = db.from('copilot_messages').insert({
     conversation_id: m.conversation_id, user_id: m.user_id, role: 'assistant',
     content: [{ type: 'text', text: texte }], mode: 'report', model: 'mission-file', credits_cost: 0,
   });
-  const r = pm ? await insertion.select('id').single() : await insertion;
+  const r = pm || maquette ? await insertion.select('id').single() : await insertion;
   if (r.error) throw new Error(`publication dans la conversation : ${r.error.message ?? 'erreur'}`);
-  if (!pm) return;
+  if (!pm && !maquette) return;
   // Jamais bloquant (comme saveAssistantMessage) : le message est publié ; une erreur ici ne doit pas le republier.
   const messageId = (r.data as { id?: unknown } | null)?.id;
   if (!estUuid(messageId)) { console.error('[mission-fond] projet_mission non écrit : identifiant du message illisible'); return; }
   try {
-    const t = await db.from('copilot_tool_calls').insert(ligneOutilProjetMission(m, messageId, pm));
+    const t = await db.from('copilot_tool_calls').insert(ligneOutilProjetMission(m, messageId, pm, maquette));
     if (t?.error) console.error('[mission-fond] projet_mission non écrit :', t.error.message ?? 'erreur');
   } catch (e) { console.error('[mission-fond] projet_mission non écrit :', e); }
 }
@@ -312,8 +339,12 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
     reel: {
       ...reel,
       fond: {
-        async lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>) {
+        async lancer(v: ValidationMission, devis: DevisMission, saisies: Readonly<Record<string, unknown>>, exterieur?: { readonly executeurs: Executeurs; readonly prealables?: Partial<Record<CodeModule, Prealable>> }) {
           const port = reel.creerPort(v) as PortFacturationSupabase;
+          // MISSION-FOND-2 (D-M02-4) : exécutants et préalables des enveloppes EXTÉRIEURES (M02, bons de M14 / M15, préalables
+          // de M07 / M14 / M15), passés par mission-carte.ts, comme le chemin synchrone ; absents : ceux d'avant.
+          const executeursLancement = exterieur ? exterieur.executeurs : reel.executeurs(v);
+          const prealablesLancement = exterieur ? exterieur.prealables : reel.prealables?.(v);
           // VARIANTE-M07-1 : variante retenue À LA VALIDATION, gardée dans les réponses de la mission (seulement
           // interrupteur allumé, M07 au devis et exécutant du moteur branché ; sinon `saisies`, le même objet).
           // VARIANTE-MISSION-2 (COPILOT_VARIANTE_MISSION) : gardée aussi dès que M06 est au devis, même sans M07 (sinon : la ligne d'avant).
@@ -323,7 +354,7 @@ export function avecMissionDeFond(deps: DependancesMissionCarte, o: {
           const l = longs(port, v.missionId, saisiesMission);
           const issue = await lancerMissionDeFond({
             db: o.admin(), port, validation: v, devis, horloge: h, saisies: saisiesMission,
-            construction: { executeurs: avecVarianteMission(reel.executeurs(v), gardee ? lireVarianteMission(gardee) : null, o.lire), ...(reel.prealables ? { prealables: reel.prealables(v) } : {}), ...(l ? { longs: l } : {}) },
+            construction: { executeurs: avecVarianteMission(executeursLancement, gardee ? lireVarianteMission(gardee) : null, o.lire), ...(prealablesLancement ? { prealables: prealablesLancement } : {}), ...(l ? { longs: l } : {}) },
           });
           const vg = gardee ? lireVarianteMission(gardee) : null;
           if (!vg || issue.rapport.statut === 'refusee') return issue;

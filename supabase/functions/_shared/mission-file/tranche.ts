@@ -31,6 +31,7 @@ import {
   type ContexteExecution, type Executeur, type Executeurs, type PortFacturationMission, type Prealable, type RapportExecution, type ResultatModule,
 } from '../mission-carte/execution.ts';
 import { PHRASE_DEPEND_DU_PC } from '../moteur/fileMoteur.ts';
+import { CLE_SANS_AMONT, type PoursuiteSansAmont } from '../mission-carte/sans-amont.ts';
 import { ajouterEmission, blocsLivres, bornerPoint, noter, suivi, type PointMission } from './point.ts';
 
 // ── Durées (fonction Edge, doc Supabase « Limits » lue le 09/12/2026 : horloge murale 150 s (Free) / 400 s (Pro),
@@ -149,6 +150,8 @@ export interface ParametresTranche {
   readonly lancement?: { readonly validation: ValidationMission };
   /** Réponses de l'utilisateur ajoutées par cette tranche (reprise après une question). */
   readonly saisies?: Readonly<Record<string, unknown>>;
+  /** MISSION-FOND-2 (tests) : poursuite sans amont ; défaut = interrupteur COPILOT_MISSION_M13_SANS_M06 (comme `executerMission`). */
+  readonly sansAmont?: PoursuiteSansAmont | null;
 }
 
 export interface ResultatTranche {
@@ -419,6 +422,22 @@ export async function avancerTranche(p: ParametresTranche): Promise<ResultatTran
       ajouterEmission(p.point, { code, blocs: res.blocs, partiel: false });
       await sauver(); // AVANT le marquage « visible » et le débit
     },
+    // MISSION-FOND-2 (D-MS1-6) : M13 démarré sans M06 → la poursuite est relue à la tranche suivante (même clé que la
+    // mise en attente du mode synchrone, CLE_SANS_AMONT) ; jamais appelé interrupteur COPILOT_MISSION_M13_SANS_M06 éteint.
+    poursuiteSansAmont: async (x: { readonly dependant: CodeModule; readonly amont: CodeModule; readonly raison: string }) => {
+      reserve = true;
+      p.point.saisies[CLE_SANS_AMONT] = { dependant: x.dependant, amont: x.amont, raison: x.raison };
+      noter(p.point, [`${x.dependant} : poursuite sans ${x.amont} gardée pour les tranches suivantes`]);
+      await sauver();
+    },
+    // MISSION-FOND-2 (§ 5.2 de MISSION-ASYNC-1) : bon remis gardé (blocs + données) pour la publication de fin de mission ;
+    // jamais appelé sans module réglé à la livraison (COPILOT_MISSION_RENDUS_MAQUETTE éteint).
+    bonRemis: async (code: CodeModule, blocs: readonly Bloc[], donnees: Readonly<Record<string, unknown>>) => {
+      reserve = true;
+      ajouterEmission(p.point, { code, blocs, partiel: false });
+      p.point.a_la_livraison = { ...(p.point.a_la_livraison ?? {}), [code]: donnees };
+      await sauver();
+    },
   };
   // IMAGES-MISSION-1 : port enveloppé SEULEMENT si un module long du devis se règle à l'unité ; sinon le même objet.
   const unite = p.point.devis.lignes.some((l) => !!p.longs?.[l.code]?.reglementPartiel);
@@ -426,6 +445,7 @@ export async function avancerTranche(p: ParametresTranche): Promise<ResultatTran
     devis: p.point.devis, executeurs, port: unite ? portReglementPartiel(p.port, p) : p.port, maintenant: debut, horloge: p.horloge,
     delaiModuleMs: p.delaiModuleMs ?? DELAI_MODULE_FOND_MS, echeance: debut + (p.budgetMs ?? BUDGET_TRANCHE_FOND_MS),
     ...(p.prealables ? { prealables: p.prealables } : {}), saisies: p.point.saisies, fond,
+    ...(p.sansAmont !== undefined ? { sansAmont: p.sansAmont } : {}),
   };
   let rapport: RapportExecution;
   if (p.lancement) {
@@ -446,6 +466,11 @@ export async function avancerTranche(p: ParametresTranche): Promise<ResultatTran
       livres.set(l.code, relus.has(l.code) ? { ...r, blocs } : r);
     }
     rapport = await reprendreMission({ ...commun, port: portSansBlocsRelus(commun.port, relus), livres });
+  }
+  // MISSION-FOND-2 : bons remis dans TOUTES les tranches (point de reprise), pour la carte de M07 de la fin de mission.
+  // Aucun bon : rapport d'avant (même objet).
+  if (p.point.a_la_livraison && Object.keys(p.point.a_la_livraison).length) {
+    rapport = { ...rapport, aLaLivraison: { ...p.point.a_la_livraison, ...(rapport.aLaLivraison ?? {}) } };
   }
   p.point.tranches += 1;
   p.point.statut = rapport.statut === 'a_suivre' ? 'a_suivre' : rapport.statut === 'en_attente_saisie' ? 'question' : 'terminee';

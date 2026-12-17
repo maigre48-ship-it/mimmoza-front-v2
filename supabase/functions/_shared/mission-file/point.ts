@@ -70,6 +70,11 @@ export interface PointMission {
   maj_le: string;
   /** Les blocs de fin (question ou récapitulatif) ont été publiés dans la conversation. */
   publie?: boolean;
+  /**
+   * MISSION-FOND-2 — bons remis par les modules réglés hors mission, à la livraison (M14 / M15 « depuis la maquette »,
+   * `RapportExecution.aLaLivraison`), toutes tranches confondues. Absent tant qu'aucun bon n'est remis (point d'avant).
+   */
+  a_la_livraison?: Partial<Record<CodeModule, Readonly<Record<string, unknown>>>>;
 }
 
 export function nouveauPoint(a: { cleMission: string; adresse: string | null; devis: DevisMission; maintenant: number; saisies?: Record<string, unknown> }): PointMission {

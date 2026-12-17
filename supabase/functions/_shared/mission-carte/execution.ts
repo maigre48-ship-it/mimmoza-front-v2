@@ -212,6 +212,18 @@ export interface AttenteFile {
  */
 export interface ExecutionDeFond {
   avantLivraison(code: CodeModule, resultat: ResultatModule): Promise<void>;
+  /**
+   * MISSION-FOND-2 — facultatif (absent : rien ne change). Un dépendant vient d'être démarré SANS son amont en panne
+   * (MISSION-SUITE-1, M13 sans M06) : la tranche range la poursuite dans le point de reprise, pour que la tranche suivante
+   * la relise (sinon M13, « à suivre », serait arrêté et remboursé à la reprise : D-MS1-6).
+   */
+  poursuiteSansAmont?(p: { readonly dependant: CodeModule; readonly amont: CodeModule; readonly raison: string }): Promise<void>;
+  /**
+   * MISSION-FOND-2 — facultatif (absent : rien ne change). Un module réglé hors mission a remis son BON (MISSION-IMAGES-1) :
+   * la tranche garde ses blocs (le bouton) et ses données dans le point de reprise, pour la publication de fin de mission
+   * (carte « Ouvrir la maquette 3D » avec ses bons), même s'il a été remis dans une tranche antérieure.
+   */
+  bonRemis?(code: CodeModule, blocs: readonly Bloc[], donnees: Readonly<Record<string, unknown>>): Promise<void>;
 }
 
 // ── Moteur ───────────────────────────────────────────────────────────────────
@@ -344,6 +356,12 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     }
     sansAmont.set(dep.code, { amont: code, raison, substitut: { blocs: [], artefacts: [], donnees: d } });
     journal.push(`${dep.code} : démarré sans ${code} (programme souhaité par l’utilisateur)`);
+    // MISSION-FOND-2 (mission de fond seulement) : poursuite rangée dans le point de reprise (relue à la tranche suivante).
+    if (p.fond?.poursuiteSansAmont) {
+      try { await p.fond.poursuiteSansAmont({ dependant: dep.code, amont: code, raison }); } catch (err) {
+        journal.push(`${dep.code} : poursuite sans ${code} non gardée pour la tranche suivante (${err instanceof Error ? err.message : 'erreur'})`);
+      }
+    }
   };
   for (const ligne of lignes) {
     const code = ligne.code;
@@ -443,6 +461,12 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
         emissions.push({ code, blocs: err.blocs, partiel: false });
         aLaLivraison[code] = err.donnees;
         journal.push(`${code} : réglé hors mission à la livraison (bon remis), ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus` : 'aucun débit dans la mission'}`);
+        // MISSION-FOND-2 (mission de fond seulement) : bon gardé dans le point de reprise (publication de fin de mission).
+        if (p.fond?.bonRemis) {
+          try { await p.fond.bonRemis(code, err.blocs, err.donnees); } catch (x) {
+            journal.push(`${code} : bon non gardé pour la publication de fin de mission (${x instanceof Error ? x.message : 'erreur'})`);
+          }
+        }
         continue;
       }
       const raison = err instanceof Error ? err.message : 'panne inconnue';

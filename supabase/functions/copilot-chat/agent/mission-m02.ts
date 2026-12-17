@@ -310,6 +310,33 @@ export function executeurM02(appeler: AppelerOutil, plans: SourcePlans): Execute
   };
 }
 
+// ── MISSION-FOND-2 : mission en tâche de fond (COPILOT_MISSION_ASYNC) ─────────
+
+/**
+ * D-M02-4 — la lecture du plan passe par import-plans-v1, qui exige le JWT de l'UTILISATEUR (jamais la clé de service) :
+ * elle ne peut se faire que dans une requête du chat. En mission de fond, M02 est donc lu dans la PREMIÈRE tranche (celle
+ * du chat, juste après M01 : l'exécutant de M02 passe au lancement, MISSION-FOND-2) ; la route planifiée, sans session,
+ * ne le lit jamais : si M02 n'a pas pu être fait dans la première tranche (coupure du serveur pendant la lecture), il
+ * tombe en panne AVANT tout affichage, avec cette raison (non débité, remboursé). Aucun droit nouveau n'est ouvert.
+ */
+export const RAISON_M02_FOND =
+  'M02 : la lecture du plan se fait au lancement de la mission, dans le chat (avec votre session) ; elle n’a pas pu se faire avant le passage en tâche de fond et n’est jamais refaite sans vous. ' +
+  'Module non débité, remboursé : redemandez « lis mon plan » dans le chat';
+
+/** Exécutant de M02 de la route planifiée : panne motivée, toujours (aucune lecture sans session). */
+export const executeurM02RouteFond: Executeur = async () => { throw new PanneModule(RAISON_M02_FOND); };
+
+/**
+ * Exécutants d'une tranche PLANIFIÉE (mission-fond.ts › construireMissionDeFond) : interrupteur COPILOT_MISSION_M02_LECTURE
+ * allumé, M02 reçoit l'exécutant ci-dessus (au lieu de « exécutant non branché ») et M06 la comparaison au plan lu
+ * (COPILOT_MISSION_M02_VERS_M06), comme dans le chat ; éteint : MÊME objet rendu.
+ */
+export function executeursM02DeFond(e: Executeurs, lire: Lire): Executeurs {
+  if (!m02LectureActive(lire)) return e;
+  const x: Executeurs = e[CODE_M02] ? e : { ...e, [CODE_M02]: executeurM02RouteFond };
+  return m02VersM06Actif(lire) && x.M06 ? { ...x, M06: avecPlanLuM06(x.M06) } : x;
+}
+
 // ── Branchement dans les dépendances réelles de mission_carte ────────────────
 
 /**
