@@ -84,8 +84,10 @@ afterEach(() => { revenirAuCatalogueDuCode(); oublierCacheGrille(); });
 // ── 1. Versions ──────────────────────────────────────────────────────────────
 
 test('versions réservées = grilles du code sans ligne en base (film, images, h) ; après 2026-12-e vient 2026-12-i', () => {
-  assert.deepEqual(VERSIONS_RESERVEES, [VERSION_GRILLE_FILM, VERSION_GRILLE_IMAGES, VERSION_GRILLE_H]);
-  assert.deepEqual(VERSIONS_RESERVEES, ['2026-12-f', '2026-12-g', '2026-12-h']);
+  // GRILLE-K-1 (À VALIDER PAR ALBÉ) : 2026-12-k, grille structurelle publiée par migration, est réservée À LA SUITE
+  // (grille-2026-12-k.test.ts) ; les trois numéros de GRILLE-H-1 restent les trois premiers, inchangés.
+  assert.deepEqual(VERSIONS_RESERVEES.slice(0, 3), [VERSION_GRILLE_FILM, VERSION_GRILLE_IMAGES, VERSION_GRILLE_H]);
+  assert.deepEqual(VERSIONS_RESERVEES.slice(0, 3), ['2026-12-f', '2026-12-g', '2026-12-h']);
   const t = new Date(T0);
   assert.equal(versionSuivante(EN_BASE, t), '2026-12-i');
   // Calcul d'avant inchangé hors des numéros réservés.
