@@ -27,6 +27,8 @@ import { normaliserDepartement } from "./coefficientsRegionauxStudio.ts";
 import type { Dpgf } from "../bim/dpgf.ts";
 import { dpgfEnCsv } from "../bim/dpgfCsv.ts";
 import { planMasseSvg, plancheNiveauSvg, type PlancheSvg } from "./plancheSvg.ts";
+// BAREMES-UNIQUES-1 : repère « barème au ratio » (même source que le contrôle du coût), seulement si l'appelant le demande.
+import { LOTS_HORS_BAREME, repereBareme, type RepereBareme } from "../../../supabase/functions/_shared/finance/baremeUnique.ts";
 
 export const INTERRUPTEUR_PLANS_MAQUETTE = "COPILOT_MISSION_PLANS_MAQUETTE";
 export const VERSION_DOSSIER_PROPOSITION = "plans-maquette/1";
@@ -66,6 +68,8 @@ export interface DossierProposition {
   /** Ce qui n'a pas été compté ou dessiné, et les choix faits : tout est dit. */
   readonly constats: readonly string[];
   readonly mention: string;
+  /** BAREMES-UNIQUES-1 : présent SEULEMENT avec l'option `repereBareme` (aucun appelant ne la passe encore). */
+  readonly repere_bareme?: RepereBareme;
 }
 
 export type ResultatDossier = { readonly ok: true; readonly dossier: DossierProposition } | { readonly ok: false; readonly raison: string };
@@ -80,6 +84,12 @@ export interface OptionsDossier {
    * Absente : une proposition à plusieurs parcelles est refusée (raison dite) plutôt que dessinée sur un seul morceau.
    */
   readonly reunir?: (geo: unknown) => unknown;
+  /**
+   * BAREMES-UNIQUES-1 (interrupteurs COPILOT_BAREME_UNIQUE / VITE_BAREME_UNIQUE, éteints : l'appelant ne passe alors
+   * RIEN) : place le chiffrage de la maquette dans la fourchette au ratio de `couts_construction_reference`, sur la même
+   * base de surface (SDP approchée et SHAB du dessin). Absente : dossier identique à l'octet (testé).
+   */
+  readonly repereBareme?: { readonly zone?: string | null; readonly gamme?: "economique" | "standard" | "premium" | null; readonly coefIndexation?: number | null } | null;
 }
 
 const cents = (v: number): number => Math.round(v * 100 + (v >= 0 ? 1e-7 : -1e-7));
@@ -151,11 +161,22 @@ export function dossierDepuisEntree(e: EntreePlanPropose, o: OptionsDossier): Re
     "Aléas non appliqués (comptés à part dans le bilan) ; meubles et décoration hors chiffrage.",
     "Chiffrage et plans de la maquette telle que Mimmoza l'a proposée : une maquette modifiée ensuite sur /maquette-3d n'est pas reprise ici.",
   );
+  // BAREMES-UNIQUES-1 : option absente → rien calculé, rien ajouté (sortie d'avant).
+  const repere = o.repereBareme ? repereBareme({
+    montantHT: chiffrage.total_ht,
+    lotsExclusHT: chiffrage.corps_etat.filter((l) => LOTS_HORS_BAREME.includes(l.lot)).reduce((s, l) => s + l.montant_ht, 0),
+    sdpM2: r.bilan.sdp_approchee_m2, shabM2: r.bilan.shab_m2,
+    typologie: q.typologie.typologie, niveaux: r.bilan.niveaux,
+    gamme: o.repereBareme.gamme ?? null, zone: o.repereBareme.zone ?? null, coefIndexation: o.repereBareme.coefIndexation ?? null,
+    nonChiffres,
+  }) : null;
+  if (repere) constats.push(...repere.phrases.slice(0, 2));
   return {
     ok: true,
     dossier: {
       version: VERSION_DOSSIER_PROPOSITION, empreinte, maquette, bilan: r.bilan, departement, chiffrage, dpgf,
       dpgfCsv: dpgfEnCsv(dpgf, { nom: titre }), planches, constats, mention: MENTION_PROPOSITION,
+      ...(repere ? { repere_bareme: repere } : {}),
     },
   };
 }
