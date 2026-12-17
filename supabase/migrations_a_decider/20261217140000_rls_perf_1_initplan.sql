@@ -1,5 +1,8 @@
+-- [APPLIQUÉE EN PRODUCTION] le 17/12/2026 vers 15 h 03 (RLS-PERF-1, MEP 51, par l'éditeur SQL ; incident table temporaire, vérifiée « réécrite | 125 », 325 politiques). NE PAS RÉAPPLIQUER.
+-- Incident : l'éditeur a renvoyé « relation rls_perf_1_attendu does not exist » (table temporaire « on commit drop » plus visible d'une instruction à l'autre) ; état final relu en base : réécrite | 125.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (MEP 51). Jamais de db push. Retour arrière : _rollback.sql (réécrit en UN bloc DO par SECU-ADMIN-1).
 -- =============================================================================
--- RLS-PERF-1 (17/12/2026) — À DÉCIDER PAR ALBÉ. NON APPLIQUÉE.
+-- RLS-PERF-1 (17/12/2026) — texte de la migration telle que relue et appliquée par Albé.
 -- Conseiller Supabase « auth_rls_initplan » (125 alertes WARN) : 125 politiques RLS sur 66 tables appellent
 -- auth.uid() pour CHAQUE ligne lue. On les réécrit en ( SELECT auth.uid() AS uid) : Postgres calcule alors
 -- l'identifiant UNE fois par requête (« InitPlan »). Le SENS ne change pas : même nom, même commande, mêmes

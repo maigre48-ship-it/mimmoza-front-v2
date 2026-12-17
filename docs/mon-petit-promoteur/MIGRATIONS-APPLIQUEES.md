@@ -3,7 +3,8 @@
 Créé par MENAGE-1 le 09/12/2026, mis à jour par MENAGE-1B le 10/12/2026 (MEP 16 et 17) puis par l'intégration 19 le 10/12/2026 (MEP-18 et MENAGE-1) et par l'intégration 23 le 12/12/2026 (DVF-IMPORT-A2, MEP-22), puis par ALIGNE-MIGRATIONS-1 le 16/12/2026 (DVF-SUITE-1 M2, M5, M6
 et INSEE-POP-2, nuit du 15 au 16/12/2026), puis par MENAGE-3 le 17/12/2026 (marquage de SECURITE-DEFINER-1,
 SECU-APPORTEUR-1 étapes 1 et 2, MENAGE-2 et du tableau de bord des missions), puis par PLANS-MOTEUR-2 le 17/12/2026
-(MEP 50 : MISSION-SUITE-1 lot 1 et MENAGE-3). Projet Supabase `fwvrqngbafqdaekbdfnm`.
+(MEP 50 : MISSION-SUITE-1 lot 1 et MENAGE-3), puis par SECU-ADMIN-1 le 17/12/2026 (MEP 51 : RLS-PERF-1).
+Projet Supabase `fwvrqngbafqdaekbdfnm`.
 
 ## Pourquoi ce registre
 Les migrations de Mimmoza sont appliquées **à la main, par l'éditeur SQL de Supabase**, une à une, avec leur
@@ -205,6 +206,18 @@ ont été ajoutées en tête des trois fichiers (règle 2, fin de ligne LF).
 
 L'interrupteur `COPILOT_MISSION_M13_SANS_M06` (MISSION-SUITE-1) reste à allumer séparément : la fonction seule ne change rien.
 
+## Mise en production n° 51 — 17/12/2026 (éditeur SQL, Albé ; inscrit par SECU-ADMIN-1)
+
+| Migration | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (17/12/2026, lecture seule) |
+|---|---|---|---|---|
+| RLS-PERF-1 (auth.uid() calculé une fois par requête, 125 politiques) — appliquée vers 15 h 03 | `20261217140000_rls_perf_1_initplan.sql` | `e9a96d3dea20` | `20261217140000_rls_perf_1_initplan_rollback.sql` (**réécrit le 17/12/2026 en UN bloc DO**, sans table temporaire, même effet, mêmes gardes) | vérification « réécrite \| 125 », 325 politiques dans `public` ; relu par SECU-ADMIN-1 vers 15 h 15 : les politiques de `admin_users`, `invoices`, `credit_accounts`… sont au format `( SELECT auth.uid() AS uid)` |
+
+**Incident à retenir** : l'éditeur SQL a renvoyé `relation "rls_perf_1_attendu" does not exist` : la table temporaire
+« on commit drop » créée par une instruction n'était plus visible dans l'instruction suivante. L'état final est
+pourtant bien « réécrite | 125 ». **Règle depuis** : chaque migration et chaque retour arrière = UN SEUL bloc
+`do $$ … $$;` (données en VALUES dans le bloc, gardes, changements et contrôle final dans le même bloc), et chaque
+`.verification.sql` = UNE seule requête (l'éditeur n'affiche que le dernier résultat).
+
 ## Migrations à décider, pas encore appliquées (pour mémoire, ne pas marquer)
 - `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : non appliquée ;
   **à ne plus appliquer telle quelle** — la colonne `evolution_population_5y` a été alimentée par INSEE-POP-2 dans la
@@ -215,6 +228,8 @@ L'interrupteur `COPILOT_MISSION_M13_SANS_M06` (MISSION-SUITE-1) reste à allumer
   16/12/2026). M2, M5 et M6 sont appliquées (voir ci-dessus).
 - (MENAGE-3 `20261217100000_…` et `20261217100100_…`, MISSION-SUITE-1 `20261217120000_…` : appliquées le 17/12/2026,
   voir « Mise en production n° 50 » ci-dessus.)
+- SECU-ADMIN-1 `20261217150000_…`, FACTURES-ADMIN-1 `20261217150100_…`, RLS-PERF-2 `20261217150200_…` (17/12/2026,
+  `SECU-ADMIN-1.md`) : à décider, non appliquées.
 - À inscrire ici, avec leur preuve, le jour où elles sont appliquées.
 
 ## Option écartée : déplacer les fichiers vers `supabase/migrations/`

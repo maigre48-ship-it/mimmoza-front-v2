@@ -1,6 +1,8 @@
--- RLS-PERF-1 — VÉRIFICATION (lecture seule). À lancer AVANT puis APRÈS la migration (ou le retour arrière).
--- Résultat attendu AVANT : 1 ligne « origine | 125 ».  APRÈS : 1 ligne « réécrite | 125 ».
--- Toute ligne « absente » ou « autre » : NE PAS appliquer, me le signaler.
+-- RLS-PERF-1 — VÉRIFICATION (lecture seule). UNE SEULE requête (l'éditeur SQL de Supabase n'affiche que le dernier résultat).
+-- Migration APPLIQUÉE EN PRODUCTION le 17/12/2026 : résultat attendu aujourd'hui : 1 ligne « réécrite | 125 | | 325 »
+-- (325 = politiques du schéma public au relevé du 17/12 ; ce total baisse si SECU-ADMIN-1 / FACTURES-ADMIN-1 / RLS-PERF-2
+-- sont appliquées : 303 après les trois, avec « absente | 10 » et « réécrite | 115 », c'est normal).
+-- Après le retour arrière : « origine | 125 ». Toute autre ligne « absente » ou « autre » : me le signaler.
 
 with brut (tbl, pol, cmd, roles, qual_avant, check_avant) as (values
   ($t$admin_users$t$, $t$admin_users_select_own_row$t$, $t$SELECT$t$, $t${authenticated}$t$, $t$(auth.uid() = user_id)$t$, null),
@@ -181,11 +183,9 @@ select case
          else 'autre'
        end as etat,
        count(*) as nb,
-       string_agg(case when p.policyname is null or p.cmd <> a.cmd or p.roles::text <> a.roles then a.tbl || '.' || a.pol end, ', ') as a_regarder
+       string_agg(case when p.policyname is null or p.cmd <> a.cmd or p.roles::text <> a.roles then a.tbl || '.' || a.pol end, ', ') as a_regarder,
+       (select count(*) from pg_policies where schemaname = 'public') as politiques_public
   from attendu a
   left join pg_policies p on p.schemaname = 'public' and p.tablename = a.tbl and p.policyname = a.pol
  group by 1
  order by 1;
-
--- Total des politiques du schéma public (doit être IDENTIQUE avant et après ; 325 au relevé du 17/12/2026).
-select count(*) as politiques_public from pg_policies where schemaname = 'public';

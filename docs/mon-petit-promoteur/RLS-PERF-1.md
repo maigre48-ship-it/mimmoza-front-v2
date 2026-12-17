@@ -1,5 +1,10 @@
 # RLS-PERF-1 — 17/12/2026
 
+> **17/12/2026 — APPLIQUÉE EN PRODUCTION vers 15 h 03** (vérifiée « réécrite | 125 », 325 politiques). Incident : l'éditeur
+> SQL a renvoyé « relation rls_perf_1_attendu does not exist » (table temporaire non partagée entre instructions). Le
+> retour arrière a été **réécrit en un seul bloc DO** et la vérification ramenée à **une seule requête** par SECU-ADMIN-1
+> (voir `SECU-ADMIN-1.md` et `MIGRATIONS-APPLIQUEES.md`, MEP 51). Les sections ci-dessous restent l'historique.
+
 Branche `rls-perf-1`, partie de `main` 27315dd4 (MEP 50). Base de production `fwvrqngbafqdaekbdfnm` : **lecture seule**
 (SELECT et conseillers Supabase). Aucune migration appliquée, aucun déploiement, aucun push, aucune installation.
 `supabase/functions/` non touché. Suite du classement MENAGE-3 (§ 4, alertes laissées « à décider »).
