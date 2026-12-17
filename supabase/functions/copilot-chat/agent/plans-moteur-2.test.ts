@@ -184,7 +184,7 @@ test('BOUT EN BOUT Ascain, 12 logements : M07 (proposition) → M12a, montants I
   const md8 = (p8.blocs[0] as { markdown: string }).markdown;
   assert.ok(md8.includes(MENTION_PLANS));
   assert.match(md8, /- Plan de masse \(215 × 166 mm\)/);
-  assert.deepEqual((p8.blocs[2] as { niveaux: { libelle: string }[] }).niveaux.map((n) => n.libelle), ['Rez-de-chaussée', 'R+1']);
+  assert.deepEqual((p8.blocs[2] as unknown as { niveaux: { libelle: string }[] }).niveaux.map((n) => n.libelle), ['Rez-de-chaussée', 'R+1']);
 
   // M12b : mêmes montants + classeur XLSX.
   const b = await ex.M12b!(ctx(livres));
