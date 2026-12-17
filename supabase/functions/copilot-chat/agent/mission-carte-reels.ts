@@ -103,6 +103,7 @@ import { chiffrageControleM13Actif, controleCoutM13 } from './chiffrage-controle
 // FIABILITE-M06-M13-1 (interrupteur COPILOT_MISSION_M06_M13_ROBUSTES, éteint par défaut) : cause exacte de la panne de
 // M06 et question « hauteur + emprise » quand d'autres règles sont lues mais ni l'une ni l'autre.
 import { avecReglesPartiellesM06, causePanneM06, m06M13RobustesActif } from './mission-m06-m13-robustes.ts';
+import { avertissementSansM06, markdownSansM06, sansM06De } from './mission-suite-1.ts';
 import { MESSAGE_TRACE_ILLISIBLE, communeDeLAdresse, lireTerrainCadastral, m01CommuneGardeeActif, verifierCommune } from '../../_shared/mission-carte/commune-gardee.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
@@ -970,7 +971,9 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
     // VARIANTE-MISSION-2 : « plafond » contre « retenu », dit dans les avertissements, le texte et les données.
     const plafondDit = vr ? `${vr.plafond.logements !== null ? `${vr.plafond.logements} logements, ` : ''}${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'SDP non calculée'} de SDP` : '';
     const souhaitRefuse = avertissementSouhaitNonRetenu(g);
-    const avertissementsVariante = souhaitRefuse ? [souhaitRefuse] : vr ? [
+    // MISSION-SUITE-1 (COPILOT_MISSION_M13_SANS_M06 ; éteint : jamais présent) : M06 non livré, programme souhaité seul.
+    const sm6 = vr ? sansM06De(g) : null;
+    const avertissementsVariante = sm6 ? [] : souhaitRefuse ? [souhaitRefuse] : vr ? [
       `Programme du bilan : ${vr.origine === 'souhaite' ? 'programme SOUHAITÉ par vous au configurateur' : `variante ${vr.code} RETENUE par vous`} (${r.programme.logements} logements, ${m2(r.programme.sdp_m2)} de SDP, ${m2(r.programme.shab_m2)} de SHAB vendue) — pas le plafond calculé par M06 (${plafondDit}).`,
       ...(vr.logements_sociaux > 0 && entreesMx === entreesBilan ? [mentionSociauxNonComptes(vr)] : []),
     ] : [];
@@ -985,7 +988,8 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
     const bloc: BlocSyntheseFinanciere = {
       type: 'synthese_financiere',
       // CARTE-PROGRAMME-1 : programme souhaité dit « — 12 logements souhaités » (titre ≤ 120 caractères) ; variante : d'avant.
-      titre: `${comparaison ? `Bilan promoteur au prix d’acquisition saisi, comparé à la charge foncière admissible${vr ? (vr.origine === 'souhaite' ? ` — ${vr.logements} logements souhaités` : ` — programme retenu : variante ${vr.code}`) : ''}`
+      titre: sm6 ? `${comparaison ? 'Bilan promoteur au prix d’acquisition saisi' : 'Bilan promoteur à rebours'} — votre programme (${vr!.logements} logements), non vérifié par la faisabilité`.slice(0, 200)
+        : `${comparaison ? `Bilan promoteur au prix d’acquisition saisi, comparé à la charge foncière admissible${vr ? (vr.origine === 'souhaite' ? ` — ${vr.logements} logements souhaités` : ` — programme retenu : variante ${vr.code}`) : ''}`
         : vr ? `Bilan promoteur à rebours (charge foncière admissible) — ${vr.origine === 'souhaite' ? `${vr.logements} logements souhaités` : `programme retenu : variante ${vr.code}`}` : 'Bilan promoteur à rebours (charge foncière admissible)'}${mixiteEnTete ? SUFFIXE_TITRE_MIXITE : ''}`.slice(0, 200),
       base: 'HT',
       ca: ch(bb.ca_ht_eur, 'ca_ht_eur'), prixRevient: ch(bb.cout_total_eur, 'cout_total_eur'), marge: ch(bb.resultat_eur, 'resultat_eur'),
@@ -996,6 +1000,7 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
       reference: { moteur: 'bilan-unique', ref, version: 1 },
       statut: 'brouillon',
       avertissements: [
+        ...(sm6 ? [avertissementSansM06(sm6)] : []),
         // LIVRABLES-UX-1 : mixité non chiffrée en PREMIER (éteint : jamais).
         ...(mixiteEnTete && avertissementMixite ? [avertissementMixite] : []),
         comparaison ? comparaison.avertissement
@@ -1035,7 +1040,7 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
     const hyps = r.hypotheses.filter((h) => h.provenance !== 'utilisateur');
     const md = [
       ...(comparaison ? [comparaison.markdown] : []),
-      ...(vr ? [
+      ...(sm6 ? [markdownSansM06(sm6, r.programme)] : vr ? [
         `### Programme du bilan : retenu (${libelleRetenu(vr)}), pas le plafond`,
         `| | Plafond calculé | Programme retenu (${libelleRetenu(vr)}) — base de ce bilan |\n|---|---|---|`,
         `| Surface de plancher (SDP) | ${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'non calculée'} | ${m2(r.programme.sdp_m2)} |`,
@@ -1074,6 +1079,7 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
         ...(avertissementMixite ? { mixite_sociale: avertissementMixite } : {}),
         ...(ajout ? ajout.donnees : {}),
         ...(ctrl ? { controle_cout: ctrl.controle, ...(ctrl.charge_fonciere_au_central_eur !== undefined ? { charge_fonciere_au_centre_fourchette_eur: ctrl.charge_fonciere_au_central_eur } : {}) } : {}),
+        ...(sm6 ? { programme_non_verifie: { sans_m06: true, raison_m06: sm6.raison } } : {}),
       },
     } satisfies ResultatModule;
   });

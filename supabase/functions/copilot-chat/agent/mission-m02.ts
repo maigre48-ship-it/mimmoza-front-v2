@@ -27,6 +27,7 @@ import { PanneModule, type Executeur, type Executeurs } from '../../_shared/miss
 import type { ClientMissionCarte } from '../../_shared/mission-carte/port-supabase.ts';
 import type { DependancesMissionCarte } from './mission-carte.ts';
 import type { AppelerOutil, SortieOutilChat } from './mission-carte-reels.ts';
+import { avecPlanLuM06, m02VersM06Actif } from './mission-suite-1.ts';
 
 export const INTERRUPTEUR_MISSION_M02_LECTURE = 'COPILOT_MISSION_M02_LECTURE';
 export const CODE_M02 = 'M02';
@@ -335,7 +336,10 @@ export async function avecMissionM02<C, A>(deps: DependancesMissionCarte, lire: 
   let memo: Promise<DepotPlans | null> | null = null;
   const plans: SourcePlans = () => (memo ??= o.plans().catch(() => null));
   const ex = executeurM02(appeler, plans);
-  const ajouter = (e: Executeurs): Executeurs => (e[CODE_M02] ? e : { ...e, [CODE_M02]: ex });
+  // MISSION-SUITE-1 (COPILOT_MISSION_M02_VERS_M06, éteint : exécutants d'avant) : M06 compare le plan lu à l'enveloppe.
+  const versM06 = m02VersM06Actif(lire);
+  const ajouter0 = (e: Executeurs): Executeurs => (e[CODE_M02] ? e : { ...e, [CODE_M02]: ex });
+  const ajouter = (e: Executeurs): Executeurs => { const x = ajouter0(e); return versM06 && x.M06 ? { ...x, M06: avecPlanLuM06(x.M06) } : x; };
   const vendable = moduleMission(CODE_M02)?.statutOffre === 'disponible';
   const sansPlan = vendable && !reel.impossibles.some((m) => m.code === CODE_M02) && !(await plans());
   const impossibles: readonly ModuleImpossible[] = sansPlan ? [...reel.impossibles, { code: CODE_M02, raison: RAISON_SANS_PLAN }] : reel.impossibles;

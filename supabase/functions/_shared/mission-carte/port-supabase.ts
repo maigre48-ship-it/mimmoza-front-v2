@@ -192,6 +192,13 @@ export class PortFacturationSupabase implements PortFacturationMission {
     x.e = { ...x.e, statut: 'en_cours' };
   }
 
+  /** MISSION-SUITE-1 — migration À DÉCIDER (20261217120000) : non appliquée, l'appel échoue → arrêt d'avant. */
+  async demarrerSansAmont(code: CodeModule, amont: CodeModule): Promise<void> {
+    await this.rpc('mission_module_demarrer_sans_amont', { p_module_id: this.idModule(code), p_amont: amont, p_job_type: 'mission', p_job_id: this.missionId });
+    const x = this.lignes.get(code)!;
+    x.e = { ...x.e, statut: 'en_cours' };
+  }
+
   async marquerVisible(code: CodeModule): Promise<void> {
     const le = await this.rpc('mission_module_marquer_visible', { p_module_id: this.idModule(code) });
     const x = this.lignes.get(code)!;

@@ -28,6 +28,7 @@ import { decisionModule, type DevisMission, type LigneDevis, type StatutModule }
 import type { CodeModule } from '../billing/catalogue.ts';
 import type { Bloc } from '../conversation/blocs.ts';
 import { verifierValidation, type ValidationMission } from './configurateur.ts';
+import { CLE_SANS_AMONT, poursuiteM13SansM06, type PoursuiteSansAmont } from './sans-amont.ts';
 
 // ── Ports ────────────────────────────────────────────────────────────────────
 
@@ -74,6 +75,12 @@ export interface PortFacturationMission {
    * livré qu'entier (une livraison partielle est alors remboursée en entier, sans rien montrer).
    */
   terminerPartiel?(code: CodeModule, jetons: number, artefacts: readonly string[], raison: string): Promise<EtatLigne>;
+  /**
+   * MISSION-SUITE-1 — facultatif : démarre `code` alors que son amont `amont` n'est pas livré (en panne, pas encore
+   * réglé), ses autres amonts étant livrés (`mission_module_demarrer_sans_amont`, migration À DÉCIDER). Démarré, il
+   * échappe à la cascade de retrait de l'amont. Absent, ou en erreur : arrêt d'avant.
+   */
+  demarrerSansAmont?(code: CodeModule, amont: CodeModule): Promise<void>;
 }
 
 /** BANQUE-DECLENCHEMENT-1 (phase 2) — donnée que seul l'utilisateur peut fournir (jamais inventée ni estimée). */
@@ -258,6 +265,8 @@ export interface ParametresExecution {
   readonly fond?: ExecutionDeFond;
   /** ARRET-DEPENDANTS-1 : défaut = interrupteur COPILOT_MISSION_ARRET_DEPENDANTS (éteint). */
   readonly arretDependants?: boolean;
+  /** MISSION-SUITE-1 : défaut = interrupteur COPILOT_MISSION_M13_SANS_M06 (éteint : undefined) ; null = jamais. */
+  readonly sansAmont?: PoursuiteSansAmont | null;
 }
 
 /** Délai dépassé d'un module : une panne comme une autre (aucun débit si rien n'a été montré). */
@@ -307,6 +316,35 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
   const arret = p.arretDependants ?? arretDependantsActif();
   const arretes: ArretDependant[] = [];
   const aLaLivraison: Partial<Record<CodeModule, Readonly<Record<string, unknown>>>> = {};
+  // MISSION-SUITE-1 (éteint : `poursuite` undefined, rien ne change) : dépendant démarré sans son amont en panne, avec
+  // les données qui en tiennent lieu (programme souhaité) ; reprise : relu dans les saisies (CLE_SANS_AMONT).
+  const poursuite = p.sansAmont === undefined ? poursuiteM13SansM06() : p.sansAmont ?? undefined;
+  const sansAmont = new Map<CodeModule, { amont: CodeModule; raison: string; substitut: ResultatModule }>();
+  if (poursuite) {
+    const s = p.saisies?.[CLE_SANS_AMONT] as { dependant?: unknown; amont?: unknown; raison?: unknown } | undefined;
+    const e = p.port.etat(poursuite.dependant);
+    if (s && s.dependant === poursuite.dependant && s.amont === poursuite.amont && typeof s.raison === 'string' && e && !e.regle && e.statut === 'en_cours') {
+      const d = poursuite.substitut(p.saisies ?? {}, s.raison);
+      if (d) sansAmont.set(poursuite.dependant, { amont: poursuite.amont, raison: s.raison, substitut: { blocs: [], artefacts: [], donnees: d } });
+    }
+  }
+  const tenterSansAmont = async (code: CodeModule, raison: string): Promise<void> => {
+    if (!poursuite || code !== poursuite.amont || !p.port.demarrerSansAmont) return;
+    const dep = lignes.find((l) => l.code === poursuite.dependant);
+    if (!dep || !dep.depend_de.includes(code) || dep.depend_de.some((d) => d !== code && !livres.has(d))) return;
+    const e = p.port.etat(dep.code);
+    if (!e || e.regle || !['devis', 'en_attente', 'attente_utilisateur'].includes(e.statut)) return;
+    const d = poursuite.substitut(p.saisies ?? {}, raison);
+    if (!d) return;
+    try {
+      await p.port.demarrerSansAmont(dep.code, code);
+    } catch (err) {
+      journal.push(`${dep.code} : poursuite sans ${code} impossible (${err instanceof Error ? err.message : 'erreur'}), arrêt d'avant`);
+      return;
+    }
+    sansAmont.set(dep.code, { amont: code, raison, substitut: { blocs: [], artefacts: [], donnees: d } });
+    journal.push(`${dep.code} : démarré sans ${code} (programme souhaité par l’utilisateur)`);
+  };
   for (const ligne of lignes) {
     const code = ligne.code;
     if (p.fond && p.echeance !== undefined && horloge() >= p.echeance && !p.port.etat(code)?.regle && !livres.has(code)) {
@@ -324,7 +362,10 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     // COPILOT_MISSION_M06_QUESTION allumé ; absente, rien ne change). Un module dont un amont requis est réglé SANS être
     // livré (M06 remboursé après « je ne sais pas ») est arrêté et remboursé AVANT son préalable : sinon M13, mis
     // « en attente » avec M06, demanderait un prix pour un programme qui n'existe pas.
-    if (arret) {
+    const sa = sansAmont.get(code);
+    if (sa) {
+      journal.push(`${code} : poursuivi sans ${sa.amont} (non livré)`);
+    } else if (arret) {
       // ARRET-DEPENDANTS-1 : même règle, généralisée à toute panne d'un amont requis (voir INTERRUPTEUR_ARRET_DEPENDANTS).
       const amontKo = ligne.depend_de.find((d) => !livres.has(d) && p.port.etat(d)?.regle === true && p.port.etat(d)?.statut !== 'livre');
       if (amontKo) {
@@ -351,9 +392,11 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     let donneesPrealable: Readonly<Record<string, unknown>> | undefined;
     let pannePrealable: string | null = null;
     const pre = p.prealables?.[code];
+    // MISSION-SUITE-1 : le dépendant poursuivi lit les données de substitution à la place de l'amont non livré.
+    const livresDe: ReadonlyMap<CodeModule, ResultatModule> = sa ? new Map([...livres, [sa.amont, sa.substitut]]) : livres;
     if (pre) {
       try {
-        donneesPrealable = await avecDelai(pre({ ligne, livres, saisies: p.saisies ?? {} }), p.delaiModuleMs, code);
+        donneesPrealable = await avecDelai(pre({ ligne, livres: livresDe, saisies: p.saisies ?? {} }), p.delaiModuleMs, code);
       } catch (err) {
         if (err instanceof SaisieRequise && p.port.mettreEnAttente) {
           attente.add(code);
@@ -365,8 +408,9 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
       }
     }
     const ex = p.executeurs[code];
-    await p.port.demarrer(code);
+    if (!sa) await p.port.demarrer(code);
     if (pannePrealable !== null) {
+      await tenterSansAmont(code, pannePrealable);
       const e = await p.port.terminer(code, 'echec', [], `Panne : ${pannePrealable}`);
       journal.push(`${code} : panne, ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus (résultat déjà montré)` : 'aucun débit, remboursé'}`);
       continue;
@@ -378,7 +422,7 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     }
     try {
       const res = await avecDelai(ex({
-        ligne, livres, ...(donneesPrealable ? { prealable: donneesPrealable } : {}),
+        ligne, livres: livresDe, ...(donneesPrealable ? { prealable: donneesPrealable } : {}),
         montrerPartiel: async (blocs) => {
           await p.port.marquerVisible(code); // AVANT l'envoi au chat (§ 8.1)
           emissions.push({ code, blocs, partiel: true });
@@ -402,6 +446,7 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
         continue;
       }
       const raison = err instanceof Error ? err.message : 'panne inconnue';
+      await tenterSansAmont(code, raison);
       const e = await p.port.terminer(code, 'echec', [], `Panne : ${raison}`);
       journal.push(`${code} : panne, ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus (résultat déjà montré)` : 'aucun débit, remboursé'}`);
     }
@@ -412,7 +457,9 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
   if (attente.size && demande && p.port.mettreEnAttente) {
     // Phase 2 : mission NON close ; la réservation reste posée ; les données de reprise sont les résultats livrés.
     const enAttente = lignes.map((l) => l.code).filter((c) => attente.has(c));
-    await p.port.mettreEnAttente(demande, { devis: p.devis, livres: Object.fromEntries(livres), en_attente: enAttente, saisie: demande, saisies: p.saisies ?? {} });
+    const saEnAttente = [...sansAmont].find(([c]) => attente.has(c));
+    const saisiesReprise = saEnAttente ? { ...(p.saisies ?? {}), [CLE_SANS_AMONT]: { dependant: saEnAttente[0], amont: saEnAttente[1].amont, raison: saEnAttente[1].raison } } : p.saisies ?? {};
+    await p.port.mettreEnAttente(demande, { devis: p.devis, livres: Object.fromEntries(livres), en_attente: enAttente, saisie: demande, saisies: saisiesReprise });
     const bilan = bilanProvisoire(p.devis, p.port, attente);
     journal.push(`attente : ${enAttente.join(', ')} non démarré(s), réservation conservée (${bilan.totalDebite} débités à ce stade)`);
     return { statut: 'en_attente_saisie', raison: null, emissions, bilan, journal, donneesLivrees, saisie: demande, enAttente, ...(arretes.length ? { arretes } : {}), ...bons };
@@ -507,6 +554,19 @@ export class PortFacturationMemoire implements PortFacturationMission {
     return Promise.resolve();
   }
 
+  /** MISSION-SUITE-1 — même règle que `mission_module_demarrer_sans_amont` (migration à décider). */
+  demarrerSansAmont(code: CodeModule, amont: CodeModule): Promise<void> {
+    const x = this.lignes.get(code);
+    if (!x || this.reserve === 0) return Promise.reject(new Error('MISSION_NON_RESERVEE'));
+    if (x.e.statut === 'en_cours') return Promise.resolve();
+    if (x.e.regle || !['devis', 'en_attente', 'attente_utilisateur'].includes(x.e.statut)) return Promise.reject(new Error(`MODULE_DEJA_TERMINE ${code}`));
+    if (!x.l.depend_de.includes(amont) || this.lignes.get(amont)?.e.statut === 'livre') return Promise.reject(new Error(`AMONT_INVALIDE ${code}`));
+    if (x.l.depend_de.some((a) => a !== amont && this.lignes.get(a)?.e.statut !== 'livre')) return Promise.reject(new Error(`AMONT_NON_LIVRE ${code}`));
+    this.maj(code, { statut: 'en_cours' });
+    this.operations.push({ op: 'demarrer', code });
+    return Promise.resolve();
+  }
+
   marquerVisible(code: CodeModule): Promise<void> {
     const x = this.lignes.get(code);
     if (!x) return Promise.reject(new Error('MODULE_INTROUVABLE'));
@@ -563,10 +623,13 @@ export class PortFacturationMemoire implements PortFacturationMission {
     }
     // Cascade : dépendants (obligatoires, transitifs) non démarrés → retirés et remboursés.
     const file: CodeModule[] = [code];
+    const vus = new Set<CodeModule>([code]);
     while (file.length) {
       const c = file.shift()!;
       for (const y of this.lignes.values()) {
         if (!y.l.depend_de.includes(c) || y.e.regle) continue;
+        // MISSION-SUITE-1 : comme la base (CTE récursive), la cascade traverse un dépendant démarré sans son amont.
+        if (y.e.statut === 'en_cours' && !vus.has(y.l.code)) { vus.add(y.l.code); file.push(y.l.code); }
         if (y.e.statut !== 'devis' && y.e.statut !== 'en_attente') continue;
         this.operations.push({ op: 'rembourser', code: y.l.code, jetons: y.l.prix_jetons });
         y.e = { ...y.e, statut: 'retire', jetonsRembourses: y.l.prix_jetons, raison: `Dépend de ${code}, arrêté : non démarré, remboursé.`, regle: true };
