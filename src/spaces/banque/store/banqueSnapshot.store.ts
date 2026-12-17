@@ -20,6 +20,7 @@ import type {
   BanqueCommittee,
   BanqueDocuments,
   BanqueDossier,
+  BanqueDossierRange,
   BanqueGuarantees,
   BanqueMarketData,
   BanqueModuleKey,
@@ -28,7 +29,7 @@ import type {
   BanqueSmartScore,
   BanqueSnapshot,
   MonitoringAlert,
-} from "../types/banque.types";
+} from "../shared/types/banque.types";
 
 // ============================================================================
 // Constants
@@ -166,7 +167,11 @@ export function patchModule<K extends BanqueModuleKey>(
  *   → conserve report + narrative (pas d'écrasement shallow).
  */
 export function upsertDossier(dossier: BanqueDossier): void {
-  const snap = readRaw();
+  let snap = readRaw();
+  // BANQUE-ESPACE-1 : changer de dossier range l'actif (dossier + modules) dans le classeur
+  // et ressort le dossier demandé s'il y est — avant, ses données se mélangeaient au précédent.
+  if (snap.dossier && snap.dossier.id !== dossier.id) snap = basculerDossierActif(snap, dossier.id);
+  else if (!snap.dossier && snap.classeur?.[dossier.id]) snap = basculerDossierActif(snap, dossier.id);
   const prev: any = snap.dossier ?? {};
   const incoming: any = dossier;
 
@@ -209,7 +214,7 @@ export function updateDossierStatut(
   const snap = readRaw();
   if (!assertDossier(snap, dossierId)) return;
   snap.dossier!.statut = statut;
-  snap.dossier!.dates.derniereMaj = now();
+  snap.dossier!.dates = { ...(snap.dossier!.dates ?? {}), derniereMaj: now() };
   writeSnapshot(snap);
 }
 
@@ -220,6 +225,18 @@ export function updateDossierStatut(
  */
 export function removeDossier(dossierId: string): void {
   const snap = readRaw();
+
+  // BANQUE-ESPACE-1 : un dossier rangé dans le classeur se supprime aussi.
+  if (snap.classeur?.[dossierId]) {
+    const classeur = { ...snap.classeur };
+    delete classeur[dossierId];
+    snap.classeur = classeur;
+    if (snap.dossier?.id !== dossierId) {
+      writeSnapshot(snap);
+      return;
+    }
+  }
+
   if (!snap.dossier) return;
 
   // Si la page appelle removeDossier sur un autre id, on ne fait rien
@@ -238,6 +255,50 @@ export function removeDossier(dossierId: string): void {
   delete snap.market;
 
   writeSnapshot(snap);
+}
+
+// ============================================================================
+// BANQUE-ESPACE-1 — Classeur : plusieurs dossiers, un seul actif
+// ============================================================================
+
+const CLES_MODULES: readonly BanqueModuleKey[] = [
+  "riskAnalysis", "guarantees", "documents", "committee", "monitoring", "smartScore", "market",
+];
+
+/**
+ * Range le dossier actif (et ses modules) dans le classeur, puis active `id`
+ * (ressorti du classeur s'il y est, sinon dossier vide). Pure : renvoie un nouveau snapshot.
+ */
+export function basculerDossierActif(snap: BanqueSnapshot, id: string): BanqueSnapshot {
+  const classeur: Record<string, BanqueDossierRange> = { ...(snap.classeur ?? {}) };
+  if (snap.dossier) {
+    const range: BanqueDossierRange = { dossier: snap.dossier };
+    for (const cle of CLES_MODULES) if (snap[cle] !== undefined) (range as any)[cle] = snap[cle];
+    classeur[snap.dossier.id] = range;
+  }
+  const cible = classeur[id];
+  delete classeur[id];
+  const next: BanqueSnapshot = { version: snap.version, updatedAt: snap.updatedAt, classeur };
+  if (snap.events) next.events = snap.events;
+  if (cible) {
+    next.dossier = cible.dossier;
+    next.activeDossierId = cible.dossier.id;
+    for (const cle of CLES_MODULES) if (cible[cle] !== undefined) (next as any)[cle] = cible[cle];
+  }
+  return next;
+}
+
+/** Tous les dossiers (actif d'abord, puis le classeur, du plus récent au plus ancien). */
+export function listerDossiers(snap: BanqueSnapshot): BanqueDossier[] {
+  const ranges = Object.values(snap.classeur ?? {}).map((r) => r.dossier);
+  ranges.sort((a, b) => String(b.dates?.derniereMaj ?? "").localeCompare(String(a.dates?.derniereMaj ?? "")));
+  return snap.dossier ? [snap.dossier, ...ranges] : ranges;
+}
+
+/** Dossier connu (actif ou rangé), sans changer l'actif. */
+export function trouverDossier(snap: BanqueSnapshot, id: string): BanqueDossier | null {
+  if (snap.dossier?.id === id) return snap.dossier;
+  return snap.classeur?.[id]?.dossier ?? null;
 }
 
 // ============================================================================
@@ -331,8 +392,7 @@ export function patchCommittee(
   // Si une décision est rendue, mettre à jour le statut dossier
   if (payload.decision && payload.decision !== "en_attente") {
     snap.dossier!.statut = "decision_rendue";
-    snap.dossier!.dates.decisionRendue = now();
-    snap.dossier!.dates.derniereMaj = now();
+    snap.dossier!.dates = { ...(snap.dossier!.dates ?? {}), decisionRendue: now(), derniereMaj: now() };
   }
   writeSnapshot(snap);
 }

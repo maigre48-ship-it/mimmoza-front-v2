@@ -194,11 +194,17 @@ const PromoteurSynthese = differer(() => import("./spaces/promoteur/pages/Synthe
 const PromoteurExports = differer(() => import("./spaces/promoteur/pages/Exports"), "default");
 
 /* ──────────────────────────────────────────────────────────────
-   ⚠️ Espace BANQUE mis hors-build (migration types inachevée).
-   Dossier déplacé dans _drafts/banque + exclu du tsconfig.
-   Pour le réactiver : restaurer les imports + le bloc <Route path="/banque">
-   depuis l'historique git, et remettre AppShell dans son état d'origine.
+   Espace BANQUE — BANQUE-ESPACE-1 (17/12/2026) : parcours de base revenu
+   dans le build (src/spaces/banque : dossiers, fiche opération, analyse,
+   comité), ouvert SEULEMENT si VITE_ESPACE_BANQUE=actif
+   (ESPACES_VISIBLES.banque). Éteint : /banque/* → « Bientôt disponible »,
+   comme avant. Le reste de l'ancien espace reste dans _drafts/banque.
    ────────────────────────────────────────────────────────────── */
+const BanqueLayout = differer(() => import("./spaces/banque/components/BanqueLayout"), "default");
+const BanquePipeline = differer(() => import("./spaces/banque/pages/Pipeline"), "default");
+const BanqueDossierPage = differer(() => import("./spaces/banque/pages/DossierPage"), "default");
+const BanqueAnalysePage = differer(() => import("./spaces/banque/pages/AnalysePage"), "default");
+const BanqueComitePage = differer(() => import("./spaces/banque/pages/ComitePage"), "default");
 
 /* ── Assurance ───────────────────────────────────────────────── */
 const AssuranceDashboard = differer(() => import("./spaces/assurance/pages/Dashboard"), "default");
@@ -635,6 +641,19 @@ function AppRoot() {
             <Route path="*" element={<Navigate to="/apporteur" replace />} />
           </Route>
 
+          {/* ═══ Banque (financeurs) ═══ — BANQUE-ESPACE-1 : VITE_ESPACE_BANQUE=actif seulement */}
+          {ESPACES_VISIBLES.banque && (
+          <Route path="/banque" element={<BanqueLayout />}>
+            <Route index element={<Navigate to="/banque/dossiers" replace />} />
+            <Route path="dossiers"       element={<BanquePipeline />} />
+            <Route path="dossier/:id"    element={<BanqueDossierPage />} />
+            <Route path="analyse/:id"    element={<BanqueAnalysePage />} />
+            <Route path="comite/:id"     element={<BanqueComitePage />} />
+            {/* sans identifiant (onglets du bandeau) ou anciens liens : liste des dossiers */}
+            <Route path="*"              element={<Navigate to="/banque/dossiers" replace />} />
+          </Route>
+          )}
+
           {/* ═══ Particulier ═══ — masqué (pages vides) : ESPACES_VISIBLES.particulier */}
           {!ESPACES_VISIBLES.particulier && (
             <Route path="/particulier/*" element={<BientotDisponiblePage titre="L'espace Particulier" />} />
@@ -785,8 +804,10 @@ function AppRoot() {
           </Route>{/* fin PrivateRoute (espaces métier) */}
 
           {/* ═══ Compatibility redirects ═══ */}
-          {/* ⚠️ Banque hors-build : toute ancienne route /banque/* → accueil */}
-          <Route path="/banque/*"    element={<BientotDisponiblePage titre="L'espace Banque" />} />
+          {/* Banque éteinte (VITE_ESPACE_BANQUE ≠ actif) : « Bientôt disponible », comme avant BANQUE-ESPACE-1 */}
+          {!ESPACES_VISIBLES.banque && (
+            <Route path="/banque/*"    element={<BientotDisponiblePage titre="L'espace Banque" />} />
+          )}
           <Route path="/audit/*"     element={<Navigate to="/" replace />} />
           <Route path="/agence"      element={<Navigate to="/apporteur" replace />} />
           <Route path="/marchand"    element={<Navigate to="/marchand-de-bien" replace />} />

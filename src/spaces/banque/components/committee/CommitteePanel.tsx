@@ -60,7 +60,7 @@ export default function CommitteePanel({
       {/* Top row: overview + settings */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1">
-          <CommitteeOverview committee={committee} />
+          <CommitteeOverview committee={committee} operation={operation} />
           {headerHint && (
             <p className="mt-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 inline-block">
               {headerHint}
@@ -92,7 +92,7 @@ export default function CommitteePanel({
 
       {/* DEV raw */}
       {import.meta.env.DEV && (
-        <CommitteeDevRaw operation={operation} committee={committee} />
+        <CommitteeDevRaw operation={operation} />
       )}
     </div>
   );

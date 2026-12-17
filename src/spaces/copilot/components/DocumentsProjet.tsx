@@ -30,6 +30,9 @@ import { clePiecesConversation, completude, complementsAvecContactDeclare, ecrir
 import { PiecesBanque } from './PiecesBanque';
 import { PiecesJointesBanque } from './PiecesJointesBanque';
 import { ECHEC_DOSSIER_COMPLET, LIBELLE_DOSSIER_COMPLET, texteDossierComplet, TITRE_DOSSIER_COMPLET } from './PiecesJointesBanque';
+// BANQUE-ESPACE-1 : passerelle vers l'espace Banque, rendue seulement si VITE_ESPACE_BANQUE=actif.
+import { ESPACE_BANQUE_ACTIF } from '../../banque/interrupteurs';
+import { OuvrirDansEspaceBanque } from '../../banque/OuvrirDansEspaceBanque';
 
 const LIBELLES: Readonly<Record<NatureDocumentProjet, string>> = { dossier_banque: 'Dossier banque', brochure: 'Brochure' };
 
@@ -195,6 +198,7 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
       <button type="button" onClick={() => setFormulairePieces((v) => !v)} aria-expanded={formulairePieces}
         title={`Pièces du dossier banque déclarées : ${etatPieces.texte}`}>Compléter le dossier banque ({etatPieces.renseignees}/{etatPieces.total})</button>
       <button type="button" onClick={() => setFormulaire((v) => !v)} aria-expanded={formulaire}>Compléter la brochure</button>
+      {ESPACE_BANQUE_ACTIF && <OuvrirDansEspaceBanque donnees={donnees} cleProjet={messages.find((m) => m.id)?.id ?? 'conversation'} />}
       {info && <span role="status" style={{ flexBasis: '100%' }}>{info}</span>}
       {formulairePieces && <PiecesBanque key={clePieces} pieces={pieces} onChange={modifierPieces} aujourdhui={new Date().toISOString().slice(0, 10)} programme={donnees.bilan?.programme ?? donnees.programme ?? null} chiffresEntreeBilan={donnees.bilan?.chiffresEntree ?? null} />}
       {formulairePieces && <PiecesJointesBanque key={`pj:${clePieces}`} messages={messages} complements={complements} optionsExport={{ illustration: illustrationDuChoix(illustration) }} />}

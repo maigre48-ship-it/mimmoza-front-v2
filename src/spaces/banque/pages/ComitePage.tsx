@@ -839,7 +839,7 @@ function buildCommitteePresentation(report: UniversalReport): CommitteePresentat
   }
   {
     const parts: string[] = [];
-    if (marketScore !== null) {
+    if (marketScore != null) {
       if (marketScore >= 75) parts.push(`Le marche local presente un profil tres favorable (score ${marketScore}/100).`);
       else if (marketScore >= 60) parts.push(`Le marche local est favorable (score ${marketScore}/100).`);
       else if (marketScore >= 40) parts.push(`Le marche local est dans une situation intermediaire (score ${marketScore}/100).`);
@@ -1012,7 +1012,7 @@ async function addComiteCover(
 
   const ss    = report.smartscore;
   const score = ss?.score ?? null;
-  const grade = ss?.grade ?? null;
+  const grade: string | null = ss?.grade ?? null;
 
   const scoreColor: [number, number, number] =
     score === null ? GRAY
@@ -1504,10 +1504,10 @@ async function exportReportPdf(report: UniversalReport, dossier: any, narrative?
     if (dvfKv.length > 0) { autoTable(doc, { ...tableDefaults, startY: y, body: dvfKv, showHead: false, columnStyles: { 0: { fontStyle: "bold" as const, cellWidth: 50 }, 1: { cellWidth: contentWidth - 50 } } }); y = doc.lastAutoTable.finalY + 4; }
     if (ms.dvf.topTransactions.length > 0) { checkPage(15 + ms.dvf.topTransactions.length * 5); doc.setFontSize(8); doc.setFont("helvetica", "italic"); doc.setTextColor(...PDF_COLORS.medium); doc.text(`Top ${ms.dvf.topTransactions.length} transactions`, margin + 2, y); y += 4; autoTable(doc, { ...tableDefaults, startY: y, head: [["Date", "Type", "Surface", "Valeur", "Prix/m2"]], body: ms.dvf.topTransactions.map((t) => [sanitize(t.date), sanitize(t.typeLocal), sanitize(t.surface), sanitize(t.valeur), sanitize(t.prixM2)]), styles: { ...tableDefaults.styles, fontSize: 7 }, columnStyles: { 0: { cellWidth: 25 }, 1: { cellWidth: 30 }, 2: { cellWidth: 28, halign: "right" as const }, 3: { cellWidth: 35, halign: "right" as const }, 4: { cellWidth: contentWidth - 118, halign: "right" as const } } }); y = doc.lastAutoTable.finalY + 6; }
     checkPage(45); subTitle("Donnees INSEE");
-    const inseeKv: [string, string][] = [["Commune", sanitize(ms.insee.commune)], ["Population", sanitize(ms.insee.population)], ["Densite", sanitize(ms.insee.densite)], ["Revenu median", sanitize(ms.insee.revenuMedian)], ["Taux de chomage", sanitize(ms.insee.tauxChomage)], ["Part proprietaires", sanitize(ms.insee.partProprietaires)], ["Part locataires", sanitize(ms.insee.partLocataires)], ["Taux de vacance", sanitize(ms.insee.tauxVacance)]].filter(([_, v]) => v && v !== "N/A" && v !== "-");
+    const inseeKv: [string, string][] = ([["Commune", sanitize(ms.insee.commune)], ["Population", sanitize(ms.insee.population)], ["Densite", sanitize(ms.insee.densite)], ["Revenu median", sanitize(ms.insee.revenuMedian)], ["Taux de chomage", sanitize(ms.insee.tauxChomage)], ["Part proprietaires", sanitize(ms.insee.partProprietaires)], ["Part locataires", sanitize(ms.insee.partLocataires)], ["Taux de vacance", sanitize(ms.insee.tauxVacance)]] as [string, string][]).filter(([_, v]) => v && v !== "N/A" && v !== "-");
     if (inseeKv.length > 0) { autoTable(doc, { ...tableDefaults, startY: y, body: inseeKv, showHead: false, columnStyles: { 0: { fontStyle: "bold" as const, cellWidth: 50 }, 1: { cellWidth: contentWidth - 50 } } }); y = doc.lastAutoTable.finalY + 6; } else { doc.setFontSize(8); doc.setFont("helvetica", "italic"); doc.setTextColor(...PDF_COLORS.medium); doc.text("Donnees INSEE non disponibles.", margin + 2, y); y += 6; }
     checkPage(45); subTitle("BPE - Equipements");
-    const bpeKv: [string, string][] = [["Total", sanitize(ms.bpe.totalEquipements)], ["Score BPE", sanitize(ms.bpe.score)], ["Commerces", sanitize(ms.bpe.commerce)], ["Sante", sanitize(ms.bpe.sante)], ["Education", sanitize(ms.bpe.education)], ["Services", sanitize(ms.bpe.services)]].filter(([_, v]) => v && v !== "N/A");
+    const bpeKv: [string, string][] = ([["Total", sanitize(ms.bpe.totalEquipements)], ["Score BPE", sanitize(ms.bpe.score)], ["Commerces", sanitize(ms.bpe.commerce)], ["Sante", sanitize(ms.bpe.sante)], ["Education", sanitize(ms.bpe.education)], ["Services", sanitize(ms.bpe.services)]] as [string, string][]).filter(([_, v]) => v && v !== "N/A");
     if (bpeKv.length > 0) { autoTable(doc, { ...tableDefaults, startY: y, body: bpeKv, showHead: false, columnStyles: { 0: { fontStyle: "bold" as const, cellWidth: 50 }, 1: { cellWidth: contentWidth - 50 } } }); y = doc.lastAutoTable.finalY + 4; }
     if (ms.bpe.topProches.length > 0) { autoTable(doc, { ...tableDefaults, startY: y, head: [["Nom", "Type", "Distance"]], body: ms.bpe.topProches.map((p) => [sanitize(p.nom), sanitize(p.type), sanitize(p.distance)]), styles: { ...tableDefaults.styles, fontSize: 7.5 } }); y = doc.lastAutoTable.finalY + 6; }
     checkPage(25); subTitle("Transports");
