@@ -108,7 +108,21 @@ export interface OptionsQuantitatif {
    * maquette (compterLogements). Sert aux équipements par logement des lots 14 à 16.
    */
   readonly logements?: number | null;
+  /**
+   * ECART-COLLECTIF-1 : postes du collectif déjà présents dans la grille mais sans règle de métré (portes palières et de
+   * hall, boîtes aux lettres, chape isophonique des étages, main courante et signalisation des escaliers communs,
+   * garde-corps des baies en étage, ascenseur obligatoire sans gaine). Défaut : QUANTITATIF_COLLECTIF_COMPLET (éteint).
+   * Sans effet sur une maison.
+   */
+  readonly collectifComplet?: boolean | null;
 }
+
+/**
+ * ECART-COLLECTIF-1 (17/12/2026) — INTERRUPTEUR ÉTEINT. Éteint : quantitatif identique au centime (testé). Allumé :
+ * postes du collectif ajoutés avec les ouvrages et les prix EXISTANTS de la grille (aucun prix nouveau). À allumer
+ * seulement après décision d'Albé (docs/mon-petit-promoteur/ECART-COLLECTIF-1.md).
+ */
+export const QUANTITATIF_COLLECTIF_COMPLET = false;
 
 // ───────────────────────── LOTS-TECHNIQUES-1 (17/12/2026) : logements de la maquette ─────────────────────────
 // Avant : « une maquette = un logement » (constante 1) : sur la maquette proposée d'Ascain (12 logements), les lots 14 à
@@ -273,6 +287,17 @@ export function faceDehors(t: Pick<Troncon, "a" | "b">, interieures: readonly Pi
   return Math.abs(nx) >= Math.abs(ny) ? (nx > 0 ? "E" : "O") : (ny > 0 ? "N" : "S");
 }
 
+/** ECART-COLLECTIF-1 : pièces de part et d'autre d'un tronçon (point à 0,30 m de son milieu, de chaque côté). */
+export function piecesDesCotes(t: Pick<Troncon, "a" | "b">, pieces: readonly PieceMaquette[]): readonly [PieceMaquette | undefined, PieceMaquette | undefined] {
+  const L = distance(t.a, t.b) || 1;
+  const nx = -(t.b[1] - t.a[1]) / L;
+  const ny = (t.b[0] - t.a[0]) / L;
+  const mx = (t.a[0] + t.b[0]) / 2;
+  const my = (t.a[1] + t.b[1]) / 2;
+  const cote = (s: number) => pieces.find((p) => dansPolygone(mx + s * nx * 0.3, my + s * ny * 0.3, p.polygone_m));
+  return [cote(1), cote(-1)];
+}
+
 /** Système de façade (règle du Studio, quantitatif/dessin.ts) selon le revêtement choisi dans « Extérieur ». */
 export function systemeFacade(dessin: string, maison: boolean): { ouvrage: string; doublage: boolean; regle: string } {
   switch (dessin) {
@@ -414,6 +439,10 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
   const lg = compterLogements(m, o.logements);
   const logements = lg.nombre;
   hyp.push(lg.regle);
+  // ECART-COLLECTIF-1 : éteint (défaut) ou maison → aucun des blocs « complet » ci-dessous ne s'exécute.
+  const complet = !maison && (o.collectifComplet ?? QUANTITATIF_COLLECTIF_COMPLET);
+  const HYP_COMPLET = "poste du collectif ajouté par ECART-COLLECTIF-1 (ouvrage et prix de la grille, règle de métré Mimmoza à valider)";
+  if (complet) hyp.push("Collectif complet (ECART-COLLECTIF-1) : portes palières et de hall, boîtes aux lettres, chape isophonique des étages, main courante et signalisation des escaliers communs, garde-corps des baies en étage, ascenseur obligatoire à partir de R+3.");
 
   const struct = maison ? "maconnerie-bloc-20" : "voile-beton-ext-20";
   const refend = maison ? "refend-maconne-20" : "voile-beton-refend-18";
@@ -483,6 +512,17 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
             regle: R.volets === "roulants" ? "un volet roulant par fenêtre ou baie de façade" : "une paire de volets battants par fenêtre ou baie de façade", niveau: n,
             element: el(`volet de la ${quoi} ${face} (${fr(L)} m)`),
             cibles: [{ roles: ["volet"], niveau: n, rang: 0 }] });
+          // ECART-COLLECTIF-1 : baie (porte-fenêtre, du sol) en étage sans balcon ni terrasse devant = garde-corps.
+          if (complet && t.type === "baie" && n >= 1 && !piecesDesCotes(t, pieces).some((p) => p && estExterieure(p))) {
+            const g = gc.lot === "08" ? gc : { lot: "08" as const, ouvrage: "garde-corps-metal", hyp: "garde-corps « plein » : garde-corps métallique compté devant une baie" };
+            acc.ajouter({ lot: g.lot, ouvrage: g.ouvrage, unite: "ml", quantite: L, regle: "largeur des baies (portes-fenêtres) en étage sans balcon devant", hypotheses: [HYP_COMPLET, g.hyp], niveau: n,
+              element: el(`garde-corps de la baie ${face} (${fr(L)} m)`), cibles: [{ roles: ["vitrage", "menuiserie"], niveau: n, details: ["baie"], rang: 2 }] });
+          }
+        } else if (t.type === "porte" && complet && piecesDesCotes(t, pieces).some((p) => p && estPartieCommune(p))) {
+          // ECART-COLLECTIF-1 : porte de façade d'un hall commun = porte de hall vitrée avec contrôle d'accès.
+          acc.ajouter({ lot: "07", ouvrage: "porte-hall", unite: "U", quantite: 1, regle: "portes de façade donnant sur un hall ou une partie commune", hypotheses: [HYP_COMPLET, "porte de hall aluminium vitrée, contrôle d’accès (interphone) compris"], niveau: n,
+            element: el(`porte de hall ${face} (${fr(L)} m)`),
+            cibles: [{ roles: ["porte_entree"], niveau: n, rang: 0 }, { roles: ["vitrage", "menuiserie"], niveau: n, details: ["porte"], facade: true, rang: 0 }] });
         } else if (t.type === "porte") {
           acc.ajouter({ lot: "07", ouvrage: "porte-entree", unite: "U", quantite: 1, regle: "portes posées sur une façade", hypotheses: ["toute porte de façade comptée comme porte d’entrée isolante"], niveau: n,
             element: el(`porte de façade ${face} (${fr(L)} m)`),
@@ -497,7 +537,15 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
           cibles: nature === "refend"
             ? [{ roles: ["mur_interieur"], niveau: n, rang: 0 }, { roles: ["cloison"], niveau: n, rang: 5 }]
             : [{ roles: ["cloison"], niveau: n, rang: 0 }, { roles: ["mur_interieur"], niveau: n, rang: 5 }] });
-        if (t.type === "porte") acc.ajouter({ lot: "10", ouvrage: "porte-interieure", unite: "U", quantite: 1, regle: "portes posées sur un mur intérieur", niveau: n, element: el(`porte intérieure de ${fr(L)} m`),
+        const palier = complet && t.type === "porte" && (() => {
+          const [A, B] = piecesDesCotes(t, pieces);
+          return !!A && !!B && !estExterieure(A) && !estExterieure(B) && estPartieCommune(A) !== estPartieCommune(B);
+        })();
+        // ECART-COLLECTIF-1 : porte entre une partie commune et un logement = porte palière (isophonique, EI30 si requis).
+        if (palier) acc.ajouter({ lot: "10", ouvrage: "porte-palliere", unite: "U", quantite: 1, regle: "portes entre une partie commune (hall, palier) et un logement", hypotheses: [HYP_COMPLET], niveau: n,
+          element: el(`porte palière de ${fr(L)} m`),
+          cibles: [{ roles: ["porte_interieure"], niveau: n, rang: 0 }, { roles: ["vitrage", "menuiserie"], niveau: n, details: ["porte"], facade: false, rang: 0 }] });
+        else if (t.type === "porte") acc.ajouter({ lot: "10", ouvrage: "porte-interieure", unite: "U", quantite: 1, regle: "portes posées sur un mur intérieur", niveau: n, element: el(`porte intérieure de ${fr(L)} m`),
           cibles: [{ roles: ["porte_interieure"], niveau: n, rang: 0 }, { roles: ["vitrage", "menuiserie"], niveau: n, details: ["porte"], facade: false, rang: 0 }] });
       }
     }
@@ -564,6 +612,9 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
       const elP: ElementAjout = { cle: `piece:${p.id}`, libelle: `pièce « ${p.titre} » (${fr(s)} m²)`, piece: p.id };
       acc.ajouter({ lot: rev.lot, ouvrage: rev.ouvrage, cle: rev.cle, unite: "m2", quantite: s, regle: "surface des pièces (à l’axe des murs)", hypotheses: [rev.regle], niveau: n, raison: rev.raison, element: elP,
         cibles: [{ roles: ["sol"], niveau: n, pieces: [p.id], rang: 0 }, { roles: ["autre"], niveau: n, details: ["plinthe"], pieces: [p.id], rang: 0 }] });
+      // ECART-COLLECTIF-1 : plancher d'étage d'un collectif = chape flottante sur sous-couche acoustique sous le revêtement.
+      if (complet && n >= 1) acc.ajouter({ lot: "11", ouvrage: "chape-isophonique", unite: "m2", quantite: s, regle: "surface des pièces des étages (chape flottante sous revêtement, isolement acoustique entre logements superposés)",
+        hypotheses: [HYP_COMPLET], niveau: n, element: elP, cibles: [{ roles: ["sol"], niveau: n, pieces: [p.id], rang: 5 }] });
       let faience = 0;
       if (RE_SALLE_EAU.test(t)) faience = per * 2.1 * 0.5;
       else if (RE_CUISINE.test(t)) faience = 1.8;
@@ -581,7 +632,21 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
     }
 
     // ── Escaliers (et trémies), gaines.
-    for (const e of m.escaliers.filter((x) => x.niveau === n)) ajouterEscalier(acc, n, n < niveauMax, maison, null, cleP(centre(e.polygone_m)));
+    for (const e of m.escaliers.filter((x) => x.niveau === n)) {
+      ajouterEscalier(acc, n, n < niveauMax, maison, null, cleP(centre(e.polygone_m)));
+      // ECART-COLLECTIF-1 : escalier commun (accessibilité) : main courante du second côté sur la longueur rampante de la
+      // volée (plus grande dimension en plan de l'escalier dessiné, montée de la hauteur d'étage) ; bande d'éveil et nez
+      // de marche contrastés, un ensemble par volée.
+      if (complet && n < niveauMax) {
+        const [x0, y0, x1, y1] = boite(e.polygone_m);
+        const rampant = Math.hypot(Math.max(x1 - x0, y1 - y0), H);
+        const elE: ElementAjout = { cle: `escalier:${n}:${cleP(centre(e.polygone_m))}`, libelle: `escalier du niveau ${libelleCourtNiveau(n)}` };
+        const cE: CibleObjet[] = [{ roles: ["garde_corps"], niveau: n, details: ["escalier", "main_courante"], rang: 3 }];
+        acc.ajouter({ lot: "08", ouvrage: "main-courante-escalier", unite: "ml", quantite: rampant, source: "estime", regle: "une main courante (second côté) par volée : longueur en plan de l’escalier dessiné et hauteur d’étage (rampant)",
+          hypotheses: [HYP_COMPLET], niveau: n, element: elE, cibles: cE });
+        acc.ajouter({ lot: "08", ouvrage: "signalisation-escalier-pmr", unite: "U", quantite: 1, regle: "un ensemble par volée d’escalier commun", hypotheses: [HYP_COMPLET], niveau: n, element: elE, cibles: cE });
+      }
+    }
     for (const g of (m.gaines ?? []).filter((x) => x.niveau === n)) {
       acc.ajouter({ lot: "03", ouvrage: "voile-beton-int-18", unite: "m2", quantite: perimetre(g.polygone_m) * H, regle: "parois de gaine : périmètre × hauteur d’étage", hypotheses: ["voile béton 18 cm supposé"], niveau: n,
         element: { cle: `gaine:${n}:${cleP(centre(g.polygone_m))}`, libelle: `parois de la gaine (${fr(perimetre(g.polygone_m))} m de pourtour)` },
@@ -601,8 +666,21 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
   }
   // COLLECTIF-1 : ascenseur obligatoire en logement collectif neuf à partir de R+3 ; la maquette n'en dessine pas :
   // signalé, jamais compté en silence ni inventé (aucune gaine, donc aucun nombre d'arrêts mesuré).
-  if (!maison && !colonnes.size && niveauMax >= 3) nonQ.push({ lot: "17", objet: "ascenseur",
+  if (!maison && !colonnes.size && niveauMax >= 3 && !complet) nonQ.push({ lot: "17", objet: "ascenseur",
     raison: `collectif R+${niveauMax} : ascenseur obligatoire à partir de R+3, mais aucune gaine dessinée sur la maquette` });
+  // ECART-COLLECTIF-1 : même cas, collectif complet : une cage d'escalier (colonne d'escaliers superposés) = un
+  // ascenseur desservant tous les niveaux hors sol ; parois de gaine non comptées (gaine non dessinée).
+  if (complet && !colonnes.size && niveauMax >= 3) {
+    const cages = new Set(m.escaliers.filter((e) => e.niveau >= 0).map((e) => { const [cx, cy] = centre(e.polygone_m); return `${Math.round(cx)}|${Math.round(cy)}`; }));
+    const arrets = m.niveaux.filter((x) => x.niveau >= 0).length;
+    const nb = Math.max(1, cages.size);
+    const hA = [HYP_COMPLET, `${nb} cage${nb > 1 ? "s" : ""} d’escalier : un ascenseur par cage, ${arrets} arrêts`, "gaine non dessinée : parois de gaine non comptées"];
+    acc.ajouter({ lot: "17", ouvrage: "ascenseur", unite: "U", quantite: nb, source: "estime", regle: `collectif R+${niveauMax} sans gaine dessinée : ascenseur obligatoire à partir de R+3, un par cage d’escalier`, hypotheses: hA, niveau: null, portee: "logement",
+      cibles: [{ roles: ["escalier"], rang: 4 }] });
+    if (arrets > 2) acc.ajouter({ lot: "17", ouvrage: "ascenseur-arret-supplementaire", unite: "U", quantite: nb * (arrets - 2), source: "estime", regle: "arrêts au-delà des deux premiers, par ascenseur", hypotheses: hA, niveau: null, portee: "logement",
+      cibles: [{ roles: ["escalier"], rang: 5 }] });
+    nonQ.push({ lot: "03", objet: "parois des gaines d’ascenseur", raison: "gaines non dessinées sur la maquette (ascenseurs comptés par cage d’escalier)" });
+  }
   for (const c of colonnes.values()) {
     if (c.reservee) {
       acc.ajouter({ lot: "17", ouvrage: null, cle: "ascenseur-reserve", designation: "Ascenseur (gaine réservée)", unite: "U", quantite: null, regle: "gaine réservée sans ascenseur posé", niveau: null, portee: "logement",
@@ -689,6 +767,9 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
     acc.ajouter({ ...commun, lot: "14", ouvrage: "plomberie-parties-communes" });
     acc.ajouter({ ...commun, lot: "16", ouvrage: "electricite-parties-communes" });
   }
+  // ECART-COLLECTIF-1 : une boîte aux lettres normalisée par logement.
+  if (complet) acc.ajouter({ ...base, lot: "08", ouvrage: "boites-aux-lettres", quantite: logements, regle: "une boîte aux lettres normalisée par logement", hypotheses: [HYP_COMPLET, lg.regle],
+    element: { cle: "operation", libelle: "ensemble du bâtiment" } });
 
   // ── Meubles posés : sanitaires, escaliers du catalogue, balcons rapportés, jardin.
   for (const mb of meubles) {
@@ -747,7 +828,9 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
     sdp: m.pieces.filter((p) => p.niveau >= 0 && !estExterieure(p)).reduce((s, p) => s + aire(p.polygone_m), 0),
     parcelleM2: R.parcelle && R.parcelle.surface_m2 > 0 ? R.parcelle.surface_m2 : null,
   });
-  nonQ.push({ lot: "08", objet: "garde-corps des baies en étage", raison: "non dessinés par la maquette" });
+  nonQ.push(complet
+    ? { lot: "08", objet: "garde-corps des fenêtres basses en étage", raison: "baies en étage comptées (ECART-COLLECTIF-1) ; fenêtres à allège basse non vérifiées" }
+    : { lot: "08", objet: "garde-corps des baies en étage", raison: "non dessinés par la maquette" });
 
   return { postes: acc.fin(), maison, typologie, logements, hypotheses: hyp, nonQuantifie: nonQ, empriseM2: r2(empriseBas), perimetreM: r2(perimetreBas) };
 }
