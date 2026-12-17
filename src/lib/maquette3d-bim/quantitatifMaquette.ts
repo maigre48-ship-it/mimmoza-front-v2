@@ -19,7 +19,7 @@
 // =============================================================================
 
 import {
-  aire, centre, dansPolygone, distance, estExterieure, estHumide, libelleCourtNiveau, troncons,
+  aire, centre, dansPolygone, distance, estExterieure, estHumide, estPartieCommune, libelleCourtNiveau, troncons,
   type Maquette, type MeublePlace, type NatureMur, type PieceMaquette, type Pt, type Troncon,
 } from "../maquette3d/modele.ts";
 import { cadresToit, EXTERIEUR_DEFAUT, FACADES, type Orientation, type ReglagesExterieur } from "../maquette3d/exterieur.ts";
@@ -101,6 +101,71 @@ export interface OptionsQuantitatif {
   /** Meubles posés (état courant de l'aménagement) ; défaut : ceux de la maquette. */
   readonly meubles?: readonly MeublePlace[] | null;
   readonly catalogue?: readonly ArticleCatalogue[] | null;
+  /**
+   * LOTS-TECHNIQUES-1 : nombre de logements connu de l'appelant (bilan de la proposition) ; défaut : compté sur la
+   * maquette (compterLogements). Sert aux équipements par logement des lots 14 à 16.
+   */
+  readonly logements?: number | null;
+}
+
+// ───────────────────────── LOTS-TECHNIQUES-1 (17/12/2026) : logements de la maquette ─────────────────────────
+// Avant : « une maquette = un logement » (constante 1) : sur la maquette proposée d'Ascain (12 logements), les lots 14 à
+// 16 ne comptaient qu'un ensemble chacun (25 k€, 2,3 % du total). Les équipements par logement sont désormais comptés
+// pour CHAQUE logement de la maquette, et les parties communes d'un bâtiment à plusieurs logements (colonnes,
+// comptage, éclairage) au m² de surface de plancher, avec les ouvrages et les prix de la grille de référence.
+
+export interface LogementMaquette {
+  readonly cle: string;
+  readonly libelle: string;
+  readonly niveau: number;
+  readonly pieces: readonly string[];
+}
+
+export interface LogementsMaquette {
+  readonly nombre: number;
+  /** Comment le nombre a été obtenu (dit dans les hypothèses des postes). */
+  readonly regle: string;
+  /** Logements repérés (vide quand le nombre est imposé ou supposé). */
+  readonly liste: readonly LogementMaquette[];
+}
+
+/** Repère de logement dans l'identifiant d'une pièce de la maquette proposée : « 0-b1n0/A01-sejour » → « A01 ». */
+const RE_ID_LOGEMENT = /\/([A-Za-z0-9]+)-[^/]+$/;
+
+/**
+ * Nombre de logements de la maquette. Ordre : nombre imposé par l'appelant ; logements repérés par l'identifiant des
+ * pièces (maquette proposée par Mimmoza : « …/A01-sejour ») ; une cuisine = un logement quand il y en a plusieurs ;
+ * sinon un seul logement (visite d'un logement, maison).
+ */
+export function compterLogements(m: Pick<Maquette, "pieces">, impose?: number | null): LogementsMaquette {
+  if (typeof impose === "number" && Number.isFinite(impose) && impose >= 1) {
+    const n = Math.round(impose);
+    return { nombre: n, regle: `${n} logement${n > 1 ? "s" : ""} (nombre donné par le programme de la proposition)`, liste: [] };
+  }
+  const privees = m.pieces.filter((p) => !estExterieure(p) && !estPartieCommune(p));
+  const parCle = new Map<string, { niveau: number; pieces: string[]; titre: string }>();
+  for (const p of privees) {
+    const k = RE_ID_LOGEMENT.exec(p.id)?.[1];
+    if (!k) continue;
+    const x = parCle.get(k) ?? { niveau: p.niveau, pieces: [], titre: p.titre };
+    x.pieces.push(p.id);
+    parCle.set(k, x);
+  }
+  if (parCle.size >= 2) {
+    const liste = [...parCle.entries()].map(([cle, x]) => {
+      const suite = x.titre.split(" · ")[1]?.trim();
+      return { cle, libelle: `logement ${suite && suite.startsWith(cle) ? suite : cle}`, niveau: x.niveau, pieces: x.pieces };
+    });
+    return { nombre: liste.length, regle: `${liste.length} logements repérés sur la maquette (pièces regroupées par logement)`, liste };
+  }
+  const cuisines = privees.filter((p) => RE_CUISINE.test(texteP(p)));
+  if (cuisines.length >= 2) {
+    return {
+      nombre: cuisines.length, regle: `${cuisines.length} logements supposés : une cuisine par logement`,
+      liste: cuisines.map((p) => ({ cle: p.id, libelle: `logement de la pièce « ${p.titre} »`, niveau: p.niveau, pieces: [p.id] })),
+    };
+  }
+  return { nombre: 1, regle: "La maquette d’une visite = un logement (équipements comptés par logement).", liste: [] };
 }
 
 // ───────────────────────── outils ─────────────────────────
@@ -274,8 +339,9 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
   hyp.push(maison
     ? "Maison individuelle supposée (pas de gaine d’ascenseur, au plus R+2) : maçonnerie de blocs 20 cm, escalier bois."
     : "Logement collectif supposé : voiles béton armé, escalier béton.");
-  const logements = 1;
-  hyp.push("La maquette d’une visite = un logement (équipements comptés par logement).");
+  const lg = compterLogements(m, o.logements);
+  const logements = lg.nombre;
+  hyp.push(lg.regle);
 
   const struct = maison ? "maconnerie-bloc-20" : "voile-beton-ext-20";
   const refend = maison ? "refend-maconne-20" : "voile-beton-refend-18";
@@ -524,11 +590,29 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
     element: { cle: "toit", libelle: "plancher haut entier" }, cibles: [{ roles: ["toiture"], details: ["sous_face"], rang: 2 }] });
 
   // ── Équipements par logement (aucun objet 3D ne les représente, sauf les appareils sanitaires).
+  // LOTS-TECHNIQUES-1 : un ensemble pour CHAQUE logement de la maquette (élément = le logement), et, pour un bâtiment
+  // de plusieurs logements, les parties communes des lots 14 et 16 au m² de surface de plancher (ouvrages de la grille).
+  const plusieurs = logements > 1;
   const base = { unite: "U" as const, source: "estime" as const, niveau: null, portee: "logement" as const };
-  acc.ajouter({ ...base, lot: "14", ouvrage: "plomberie-logement", quantite: logements, regle: "un ensemble par logement (appareils sanitaires et réseaux compris)" });
-  acc.ajouter({ ...base, lot: "15", ouvrage: "chauffage-logement", quantite: logements, regle: "un ensemble par logement", hypotheses: [maison ? "pompe à chaleur air / eau individuelle supposée (RE 2020)" : "production collective supposée (RE 2020)"] });
-  acc.ajouter({ ...base, lot: "15", ouvrage: "vmc-logement", quantite: logements, regle: "un ensemble par logement", hypotheses: ["VMC simple flux hygro B supposée"] });
-  acc.ajouter({ ...base, lot: "16", ouvrage: "electricite-logement", quantite: logements, regle: "un ensemble par logement", hypotheses: ["NF C 15-100, équipement selon la surface du logement"] });
+  const hypN = [lg.regle];
+  const parLogement = (a: Omit<Ajout, "quantite" | "element" | "unite" | "niveau" | "portee" | "source">): void => {
+    if (!lg.liste.length) { acc.ajouter({ ...base, ...a, quantite: logements }); return; }
+    for (const x of lg.liste) acc.ajouter({ ...base, ...a, quantite: 1, element: { cle: `logement:${x.cle}`, libelle: x.libelle } });
+  };
+  parLogement({ lot: "14", ouvrage: "plomberie-logement", regle: "un ensemble par logement (appareils sanitaires et réseaux compris)", hypotheses: hypN });
+  parLogement({ lot: "15", ouvrage: "chauffage-logement", regle: "un ensemble par logement", hypotheses: [...hypN, plusieurs
+    ? "plusieurs logements : production collective ou individuelle non définie par la maquette, prix moyen de la grille (part collective comprise, RE 2020)"
+    : maison ? "pompe à chaleur air / eau individuelle supposée (RE 2020)" : "production collective supposée (RE 2020)"] });
+  parLogement({ lot: "15", ouvrage: "vmc-logement", regle: "un ensemble par logement", hypotheses: [...hypN, "VMC simple flux hygro B supposée"] });
+  parLogement({ lot: "16", ouvrage: "electricite-logement", regle: "un ensemble par logement", hypotheses: [...hypN, "NF C 15-100, équipement selon la surface du logement"] });
+  const sdpTotale = m.pieces.filter((p) => p.niveau >= 0 && !estExterieure(p)).reduce((s, p) => s + aire(p.polygone_m), 0);
+  if (plusieurs && sdpTotale > 0) {
+    const commun = { ...base, unite: "m2" as const, quantite: sdpTotale, element: { cle: "operation", libelle: "ensemble du bâtiment" },
+      regle: "surface de plancher estimée = surface des pièces de tous les niveaux (prix de la grille rapporté au m² SDP)",
+      hypotheses: [`bâtiment de ${logements} logements : parties communes comptées`, "surfaces à l’axe des murs : légèrement supérieures à la SDP réglementaire (nu intérieur des façades)"] };
+    acc.ajouter({ ...commun, lot: "14", ouvrage: "plomberie-parties-communes" });
+    acc.ajouter({ ...commun, lot: "16", ouvrage: "electricite-parties-communes" });
+  }
 
   // ── Meubles posés : sanitaires, escaliers du catalogue, balcons rapportés, jardin.
   for (const mb of meubles) {
