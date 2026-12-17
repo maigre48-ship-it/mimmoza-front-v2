@@ -86,7 +86,9 @@ export interface VueBim {
   readonly dpgf: Dpgf | null;
 }
 
-const QUANTITATIF_VIDE: QuantitatifMaquette = { postes: [], maison: true, logements: 1, hypotheses: [], nonQuantifie: [], empriseM2: 0, perimetreM: 0 };
+const QUANTITATIF_VIDE: QuantitatifMaquette = {
+  postes: [], maison: true, logements: 1,
+  typologie: { typologie: "maison", regle: "maison", raison: "aucune maquette", logements: 1, niveauxLogements: [], superposes: false }, hypotheses: [], nonQuantifie: [], empriseM2: 0, perimetreM: 0 };
 
 function stockageParDefaut(): { getItem(k: string): string | null } | null {
   try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }

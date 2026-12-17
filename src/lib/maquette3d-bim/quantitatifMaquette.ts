@@ -86,6 +86,8 @@ export interface PosteMaquette {
 export interface QuantitatifMaquette {
   readonly postes: readonly PosteMaquette[];
   readonly maison: boolean;
+  /** COLLECTIF-1 : typologie constructive retenue pour le chiffrage (maison / collectif) et sa raison. */
+  readonly typologie: TypologieConstructive;
   readonly logements: number;
   /** Emprise (m², pièces intérieures ou dalle du rez-de-chaussée) et périmètre des façades du rez (ml), à l'axe. */
   readonly empriseM2: number;
@@ -166,6 +168,73 @@ export function compterLogements(m: Pick<Maquette, "pieces">, impose?: number | 
     };
   }
   return { nombre: 1, regle: "La maquette d’une visite = un logement (équipements comptés par logement).", liste: [] };
+}
+
+// ───────────────────────── COLLECTIF-1 (17/12/2026) : maison ou collectif ─────────────────────────
+// Avant : « collectif » seulement avec une gaine d'ascenseur ou plus de 3 niveaux. La maquette proposée d'Ascain
+// (12 logements superposés, R+1, sans gaine) était chiffrée comme une maison : maçonnerie de blocs, escalier bois,
+// branchements de maison, semelles de maison. Décision d'Albé (17/12, 18 h 30) : un programme est chiffré comme un
+// COLLECTIF dès qu'il compte au moins 3 logements ET des logements superposés (au moins 2 niveaux portant des
+// logements l'un au-dessus de l'autre). Sinon (maison, maisons en bande, visite d'un logement) : règle d'avant.
+
+export interface TypologieConstructive {
+  readonly typologie: "maison" | "collectif";
+  /** Pourquoi (dite dans les hypothèses du quantitatif). */
+  readonly raison: string;
+  /** Règle qui a décidé : celle d'avant (gaine, plus de 3 niveaux), celle d'Albé (logements superposés) ou aucune. */
+  readonly regle: "gaine-ou-niveaux" | "logements-superposes" | "maison";
+  readonly logements: number;
+  /** Niveaux portant au moins une pièce d'un logement repéré (vide : logements non repérés sur la maquette). */
+  readonly niveauxLogements: readonly number[];
+  readonly superposes: boolean;
+}
+
+/** Logements superposés à partir de ce nombre de logements (décision d'Albé du 17/12/2026). */
+export const LOGEMENTS_MIN_COLLECTIF = 3;
+/** Recouvrement en plan (m²) à partir duquel deux pièces de niveaux différents sont « l'une au-dessus de l'autre ». */
+const RECOUVREMENT_MIN_M2 = 0.5;
+
+type Boite = readonly [number, number, number, number];
+const boite = (poly: readonly Pt[]): Boite => [
+  Math.min(...poly.map((p) => p[0])), Math.min(...poly.map((p) => p[1])), Math.max(...poly.map((p) => p[0])), Math.max(...poly.map((p) => p[1])),
+];
+const recouvrement = (a: Boite, b: Boite): number =>
+  Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+
+/**
+ * Typologie constructive de la maquette (fonction pure) : « collectif » si la maquette a une gaine ou plus de 3
+ * niveaux (règle d'avant), ou si elle compte au moins 3 logements (compterLogements, nombre imposé compris) dont deux
+ * au moins sont l'un au-dessus de l'autre : une pièce d'un logement recouvre en plan (≥ 0,5 m², rectangles
+ * englobants) une pièce d'un AUTRE logement d'un niveau inférieur. Un duplex (un seul logement sur deux niveaux) ou
+ * des maisons en bande (logements côte à côte) ne sont pas superposés. Logements non repérés sur la maquette (nombre
+ * seulement imposé) : superposition non démontrée → règle d'avant.
+ */
+export function typologieConstructive(
+  m: Pick<Maquette, "pieces" | "niveaux" | "gaines">, logementsImposes?: number | null,
+): TypologieConstructive {
+  const lg = compterLogements(m, logementsImposes);
+  const liste = lg.liste.length ? lg.liste : compterLogements(m).liste;
+  const parId = new Map(m.pieces.map((p) => [p.id, p]));
+  const morceaux = liste.flatMap((x, i) => x.pieces.flatMap((id) => {
+    const p = parId.get(id);
+    return p ? [{ logement: i, niveau: p.niveau, b: boite(p.polygone_m) }] : [];
+  }));
+  const niveauxLogements = [...new Set(morceaux.map((x) => x.niveau))].sort((a, b) => a - b);
+  const superposes = morceaux.some((a) => morceaux.some((b) =>
+    b.logement !== a.logement && b.niveau > a.niveau && recouvrement(a.b, b.b) >= RECOUVREMENT_MIN_M2));
+  const base = { logements: lg.nombre, niveauxLogements, superposes };
+  if ((m.gaines ?? []).length || m.niveaux.length > 3) {
+    return { ...base, typologie: "collectif", regle: "gaine-ou-niveaux",
+      raison: (m.gaines ?? []).length ? "gaine d’ascenseur dessinée sur la maquette" : `${m.niveaux.length} niveaux (au-delà de R+2)` };
+  }
+  if (lg.nombre >= LOGEMENTS_MIN_COLLECTIF && superposes) {
+    return { ...base, typologie: "collectif", regle: "logements-superposes",
+      raison: `${lg.nombre} logements dont des logements superposés (niveaux ${niveauxLogements.map(libelleCourtNiveau).join(", ")}) : chiffré comme un collectif (règle Mimmoza : au moins ${LOGEMENTS_MIN_COLLECTIF} logements superposés)` };
+  }
+  return { ...base, typologie: "maison", regle: "maison",
+    raison: lg.nombre >= LOGEMENTS_MIN_COLLECTIF
+      ? `${lg.nombre} logements sans logement superposé à un autre${liste.length ? "" : " (logements non repérés sur la maquette)"} : chiffré comme des maisons`
+      : `${lg.nombre} logement${lg.nombre > 1 ? "s" : ""} : chiffré comme une maison` };
 }
 
 // ───────────────────────── outils ─────────────────────────
@@ -335,10 +404,13 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
   const nonQ: { lot: CodeLot; objet: string; raison: string }[] = [];
   const hyp: string[] = [...HYPOTHESES_GENERALES];
 
-  const maison = !(m.gaines ?? []).length && m.niveaux.length <= 3;
+  // COLLECTIF-1 : collectif aussi dès 3 logements superposés (décision d'Albé) ; maison : hypothèse d'avant inchangée.
+  const typologie = typologieConstructive(m, o.logements);
+  const maison = typologie.typologie === "maison";
   hyp.push(maison
     ? "Maison individuelle supposée (pas de gaine d’ascenseur, au plus R+2) : maçonnerie de blocs 20 cm, escalier bois."
     : "Logement collectif supposé : voiles béton armé, escalier béton.");
+  if (typologie.regle === "logements-superposes") hyp.push(`Collectif : ${typologie.raison}.`);
   const lg = compterLogements(m, o.logements);
   const logements = lg.nombre;
   hyp.push(lg.regle);
@@ -527,6 +599,10 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
     c.reservee = c.reservee || !!g.reservee;
     colonnes.set(k, c);
   }
+  // COLLECTIF-1 : ascenseur obligatoire en logement collectif neuf à partir de R+3 ; la maquette n'en dessine pas :
+  // signalé, jamais compté en silence ni inventé (aucune gaine, donc aucun nombre d'arrêts mesuré).
+  if (!maison && !colonnes.size && niveauMax >= 3) nonQ.push({ lot: "17", objet: "ascenseur",
+    raison: `collectif R+${niveauMax} : ascenseur obligatoire à partir de R+3, mais aucune gaine dessinée sur la maquette` });
   for (const c of colonnes.values()) {
     if (c.reservee) {
       acc.ajouter({ lot: "17", ouvrage: null, cle: "ascenseur-reserve", designation: "Ascenseur (gaine réservée)", unite: "U", quantite: null, regle: "gaine réservée sans ascenseur posé", niveau: null, portee: "logement",
@@ -673,7 +749,7 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
   });
   nonQ.push({ lot: "08", objet: "garde-corps des baies en étage", raison: "non dessinés par la maquette" });
 
-  return { postes: acc.fin(), maison, logements, hypotheses: hyp, nonQuantifie: nonQ, empriseM2: r2(empriseBas), perimetreM: r2(perimetreBas) };
+  return { postes: acc.fin(), maison, typologie, logements, hypotheses: hyp, nonQuantifie: nonQ, empriseM2: r2(empriseBas), perimetreM: r2(perimetreBas) };
 }
 
 /** Section des semelles filantes (règle du Studio, quantitatif/dessin.ts) : maison 0,50 × 0,35 m ; collectif 0,60 × 0,50 m. */
