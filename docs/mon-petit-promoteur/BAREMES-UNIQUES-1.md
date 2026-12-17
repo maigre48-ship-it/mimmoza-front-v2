@@ -256,7 +256,10 @@ c'est voulu ; le registre se met à jour dans un commit « À VALIDER PAR ALBÉ 
 - `npx tsc -b` : **0 erreur**.
 - Fonctions (Node) : controleCoutTravaux, mission-plans-v1/logique, plans-moteur-2, couts-construction-v1/zone,
   sousSolBilan → **35 / 35**.
-- `npx vite build` : VOIR_VITE
+- `npx vite build` : **non mené à terme ici** — tué 4 fois par le noyau (mémoire de la machine partagée avec les autres
+  agents de nuit). Sans effet attendu : aucun fichier modifié ou ajouté n'est importé par le site (`dossierProposition.ts`
+  n'est importé que par `mission-plans-v1` et les tests ; `src/lib/chiffrage/*` par les tests seulement). À relancer
+  sur le poste d'Albé (commande dans le script de vérification).
 - Tailles :
   - `mission-plans-v1 : sources 39 fichiers, 662681 octets -> copie 29 fichiers, 215773 octets (0.216 Mo ; plafond 4000000)`
     (avant : copie 26 fichiers, 207815 octets ; +3 fichiers : baremeUnique, controleCoutTravaux, interrupteurs).
