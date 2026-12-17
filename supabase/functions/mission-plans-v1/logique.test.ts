@@ -73,7 +73,7 @@ test('Ascain : fichiers déposés dans le dossier du propriétaire, empreintes S
   }
   assert.ok(!JSON.stringify(j).includes('"octets":{'), 'aucun contenu de fichier dans la réponse');
   assert.deepEqual(j.resultat.mentions.slice(0, 2), [MENTION_PLANS_CLIENT, MENTION_CHIFFRAGE_CLIENT]);
-  assert.equal(j.resultat.chiffrage.total_ht, 1_404_292.47); // LOTS-TECHNIQUES-1 : 1 093 813,08 avant (lots 14 à 16 comptés pour un seul logement)
+  assert.equal(j.resultat.chiffrage.total_ht, 1_599_341.19); // COLLECTIF-1 : 1 404 292,47 avant (chiffré comme une maison) ; 1 093 813,08 avant LOTS-TECHNIQUES-1
   // Même proposition → mêmes chemins, mêmes octets (redemander écrase à l'identique).
   const j2 = await (await traiterPlans(requete(corps()), deps())).json() as typeof j;
   assert.deepEqual(j2.resultat.fichiers, j.resultat.fichiers);

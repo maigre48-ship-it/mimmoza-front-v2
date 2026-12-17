@@ -58,7 +58,10 @@ describe("LOTS-TECHNIQUES-1 — maquette proposée d'Ascain (12 logements, R+1, 
 
   it("les lots autres que 14, 15 et 16 sont inchangés (au centime) par rapport à l'ancien comptage d'un seul logement", () => {
     const avant = chiffrerMaquette(quantifierMaquette(p.maquette, { meubles: [], logements: 1 }), { departement: "64" });
-    for (const l of ch.lots.filter((x) => !TECHNIQUES.includes(x.code))) {
+    // COLLECTIF-1 : un seul logement → chiffré comme une maison ; les lots qui dépendent de la typologie (01, 02, 03,
+    // 06, 08, 09, 10 : voir collectif.test.ts) ne se comparent plus ici.
+    const TYPOLOGIE = ["01", "02", "03", "06", "08", "09", "10"];
+    for (const l of ch.lots.filter((x) => !TECHNIQUES.includes(x.code) && !TYPOLOGIE.includes(x.code))) {
       const a = avant.lots.find((x) => x.code === l.code);
       assert.equal(Math.round((l.montantHT ?? 0) * 100), Math.round((a?.montantHT ?? 0) * 100), `lot ${l.code}`);
     }
@@ -79,7 +82,7 @@ describe("LOTS-TECHNIQUES-1 — maquette proposée d'Ascain (12 logements, R+1, 
     assert.equal(m("14"), 102759.5);
     assert.equal(m("15"), 129162);
     assert.equal(m("16"), 103535.39);
-    assert.equal(ch.totalHT, 1404292.47);
+    assert.equal(ch.totalHT, 1599341.19); // COLLECTIF-1 : 1 404 292,47 avant (Ascain chiffré comme une maison)
   });
 
   it("M12a (dossier de la proposition) donne les mêmes montants que la vue BIM", () => {

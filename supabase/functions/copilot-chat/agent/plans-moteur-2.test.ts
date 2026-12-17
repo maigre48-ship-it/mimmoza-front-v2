@@ -148,13 +148,13 @@ test('BOUT EN BOUT Ascain, 12 logements : M07 (proposition) → M12a, montants I
   assert.equal(Math.round(ch.total_ht * 100), Math.round(vue.totalHT * 100), 'total HT au centime');
   const parLotVue = new Map(vue.lots.filter((l) => (l.montantHT ?? 0) !== 0).map((l) => [l.code, Math.round(l.montantHT! * 100)]));
   assert.deepEqual(new Map(ch.corps_etat.map((l) => [l.lot, Math.round(l.montant_ht * 100)])), parLotVue, 'chaque lot au centime');
-  assert.equal(ch.total_ht, 1_404_292.47, 'Ascain 12 logements R+1 (64) : total après LOTS-TECHNIQUES-1 (lots 14 à 16 par logement)');
+  assert.equal(ch.total_ht, 1_599_341.19, 'Ascain 12 logements R+1 (64) : total après COLLECTIF-1 (chiffré comme un collectif ; 1 404 292,47 avant)');
   assert.ok(chiffrageAuBareme(ch.travail_id));
   assert.equal(ch.precision, '±20 %');
   assert.equal(ch.niveau, 'esquisse');
   const mdA = (a.blocs[0] as { markdown: string }).markdown;
   assert.ok(mdA.includes(MENTION_CHIFFRAGE));
-  assert.match(mdA, /\| \*\*Total travaux \(hors aléas\)\*\* \| \*\*1 404 292 € HT\*\* \| 100,0 % \|/);
+  assert.match(mdA, /\| \*\*Total travaux \(hors aléas\)\*\* \| \*\*1 599 341 € HT\*\* \| 100,0 % \|/);
   assert.doesNotMatch(mdA, /moteur|Studio/i, 'ni « moteur » ni « Studio » nommés au client');
 
   // Meubles posés comme sur /maquette-3d : même montant (PLANS-MOTEUR-1 : écart mesuré 0 €). Module du site chargé à la
