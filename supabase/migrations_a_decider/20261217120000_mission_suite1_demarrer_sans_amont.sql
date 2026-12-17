@@ -1,3 +1,6 @@
+-- [APPLIQUÉE EN PRODUCTION] le 17/12/2026 (MISSION-SUITE-1 lot 1, MEP 50, par l'éditeur SQL). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (MEP 50). Jamais de db push.
 -- MISSION-SUITE-1 (lot 1, « M13 sans M06 ») — À DÉCIDER, NON APPLIQUÉE.
 -- Démarre un module dont UN amont (p_amont) n'est pas livré — en panne, pas encore réglé, ou déjà réglé sans être
 -- livré — tous ses autres amonts étant livrés (ou « déjà faits »). Appelée par copilot-chat (interrupteur

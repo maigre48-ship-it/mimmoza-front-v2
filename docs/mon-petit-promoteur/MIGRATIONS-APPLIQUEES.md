@@ -2,7 +2,8 @@
 
 Créé par MENAGE-1 le 09/12/2026, mis à jour par MENAGE-1B le 10/12/2026 (MEP 16 et 17) puis par l'intégration 19 le 10/12/2026 (MEP-18 et MENAGE-1) et par l'intégration 23 le 12/12/2026 (DVF-IMPORT-A2, MEP-22), puis par ALIGNE-MIGRATIONS-1 le 16/12/2026 (DVF-SUITE-1 M2, M5, M6
 et INSEE-POP-2, nuit du 15 au 16/12/2026), puis par MENAGE-3 le 17/12/2026 (marquage de SECURITE-DEFINER-1,
-SECU-APPORTEUR-1 étapes 1 et 2, MENAGE-2 et du tableau de bord des missions). Projet Supabase `fwvrqngbafqdaekbdfnm`.
+SECU-APPORTEUR-1 étapes 1 et 2, MENAGE-2 et du tableau de bord des missions), puis par PLANS-MOTEUR-2 le 17/12/2026
+(MEP 50 : MISSION-SUITE-1 lot 1 et MENAGE-3). Projet Supabase `fwvrqngbafqdaekbdfnm`.
 
 ## Pourquoi ce registre
 Les migrations de Mimmoza sont appliquées **à la main, par l'éditeur SQL de Supabase**, une à une, avec leur
@@ -190,6 +191,20 @@ BILAN-BASE-1 (`promoteur_bilan_etudes` absente), FILM-MISSION-1 (`studio_jobs_cl
 PAS par ce fichier. Le fichier n'est donc pas marqué, mais il ne peut plus être appliqué tel quel (le nom `2026-12-d` est
 pris). Grille active au 17/12/2026 : `2026-12-i` (`ffabbe20`, publiée depuis l'administration le 15/12/2026 à 20 h 34).
 
+## Mise en production n° 50 — 17/12/2026 (éditeur SQL, Albé ; inscrit par PLANS-MOTEUR-2)
+
+Appliquées une à une par l'éditeur SQL (fichiers extraits de `mep-50` par `git show`), dans l'ordre ci-dessous ; preuve
+relevée par l'orchestrateur puis revérifiée en lecture seule par PLANS-MOTEUR-2 le 17/12/2026. Les 3 lignes de marquage
+ont été ajoutées en tête des trois fichiers (règle 2, fin de ligne LF).
+
+| Ordre | Migration | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (17/12/2026, lecture seule) |
+|---|---|---|---|---|---|
+| 1 | MISSION-SUITE-1 lot 1 (« M13 sans M06 ») | `20261217120000_mission_suite1_demarrer_sans_amont.sql` | `149664b348a3` | `20261217120000_mission_suite1_demarrer_sans_amont.rollback.sql` (copilot-chat retombe alors sur « M13 retiré et remboursé ») | `mission_module_demarrer_sans_amont(p_module_id uuid, p_amont text, p_job_type text, p_job_id uuid)` présente, ACL `{postgres=X/postgres,service_role=X/postgres}` (service_role seul, ni authenticated ni anon) |
+| 2 | MENAGE-3 purge de l'historique cron | `20261217100000_menage3_purge_cron_historique.sql` | `68f2c0195c9a` | `20261217100000_menage3_purge_cron_historique_rollback.sql` | `cron.job` : `menage3-purge-historique-cron`, jobid **11**, `23 4 * * *` |
+| 3 | MENAGE-3 index de clés étrangères | `20261217100100_menage3_index_cles_etrangeres.sql` | `9e2b8e128b2b` | `20261217100100_menage3_index_cles_etrangeres_rollback.sql` | `mobility_stops_dataset_id_idx`, `copilot_tool_calls_message_id_idx`, `copilot_tool_calls_user_id_idx` présents, `indisvalid = true` |
+
+L'interrupteur `COPILOT_MISSION_M13_SANS_M06` (MISSION-SUITE-1) reste à allumer séparément : la fonction seule ne change rien.
+
 ## Migrations à décider, pas encore appliquées (pour mémoire, ne pas marquer)
 - `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : non appliquée ;
   **à ne plus appliquer telle quelle** — la colonne `evolution_population_5y` a été alimentée par INSEE-POP-2 dans la
@@ -198,8 +213,8 @@ pris). Grille active au 17/12/2026 : `2026-12-i` (`ffabbe20`, publiée depuis l'
   l'ancienne table `dvf_2025_s1_ancienne` (2 376 905 lignes, 403 Mo) ; **à décider, irréversible**.
 - `20261212090300_dvf_s1_m4_…` (DVF-SUITE-1, entré à la MEP 34) : **non appliquée par décision** (nuit du 15 au
   16/12/2026). M2, M5 et M6 sont appliquées (voir ci-dessus).
-- `20261217100000_menage3_purge_cron_historique.sql` et `20261217100100_menage3_index_cles_etrangeres.sql`
-  (MENAGE-3, 17/12/2026) : préparées, non appliquées (voir `MENAGE-3.md`).
+- (MENAGE-3 `20261217100000_…` et `20261217100100_…`, MISSION-SUITE-1 `20261217120000_…` : appliquées le 17/12/2026,
+  voir « Mise en production n° 50 » ci-dessus.)
 - À inscrire ici, avec leur preuve, le jour où elles sont appliquées.
 
 ## Option écartée : déplacer les fichiers vers `supabase/migrations/`
