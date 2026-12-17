@@ -222,7 +222,18 @@ export function vigilancePostesNonChiffres(vigilanceFinancement: readonly string
  */
 export const sourceCellule = (brut: string | null | undefined): string => sourceLisible(brut).replace(/\s*—\s*https?:\/\/\S+/g, '');
 
+/** M17-RESERVE-1 — préfixe du point de vigilance « programme non vérifié » (repris EN PREMIER par la fiche du comité). */
+export const PREFIXE_PROGRAMME_NON_VERIFIE = 'Programme déclaré par le porteur, non vérifié par une étude de faisabilité';
+export const TEXTE_RESERVE_SUITE = 'Aucune règle d’urbanisme n’a vérifié que ce programme tient sur le terrain : le bilan, la trésorerie et les indicateurs de ce dossier reposent sur le programme déclaré. Étude de faisabilité à fournir avant tout engagement.';
+/** En-tête / pied de chaque page (≤ 90 caractères, coupé au rendu PDF). */
+export const ENTETE_RESERVE = 'Dossier de financement · Programme déclaré, non vérifié par une étude de faisabilité';
+/** Point de vigilance (section 11 et fiche du comité). Pure. */
+export const vigilanceProgrammeNonVerifie = (raison: string): string =>
+  `${PREFIXE_PROGRAMME_NON_VERIFIE} (M06 non livré : ${raison}) — à faire vérifier avant tout engagement.`;
+
 export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, options: OptionsDossierBanque = {}): DocumentExport {
+  // M17-RESERVE-1 : null sans programme non vérifié → aucune des lignes ci-dessous n'est ajoutée (dossier d'avant).
+  const pnv = d.programmeNonVerifie ?? null;
   const sections: SectionDocument[] = [];
   const manques: string[] = [];
   const vigilance: string[] = [];
@@ -406,6 +417,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
 
   // ── 6. Programme ──
   const pg: ElementDocument[] = [];
+  // M17-RESERVE-1 : programme déclaré par le porteur, non vérifié (absent : section d'avant).
+  if (pnv) pg.push({ type: 'encadre', ton: 'alerte', lignes: [`${pnv.reserve}.`, TEXTE_RESERVE_SUITE] });
   if (prog) {
     pg.push({ type: 'tableau', tete: ['Élément', 'Valeur', 'Source'], lignes: [
       ['Surface de plancher (SDP)', m2(prog.sdp_m2), srcSdp],
@@ -527,6 +540,8 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   const postesNonChiffres = vigilancePostesNonChiffres(fin.vigilance, impactGfa);
   if (postesNonChiffres) vigilance.push(postesNonChiffres);
   if (constat) vigilance.unshift(constat);
+  // M17-RESERVE-1 : la réserve passe EN PREMIER (section 11 et fiche du comité, priorité la plus haute).
+  if (pnv) vigilance.unshift(vigilanceProgrammeNonVerifie(pnv.raison));
 
   // ── 11. Points de vigilance ──
   sections.push({ titre: '11. Points de vigilance', elements: vigilance.length
@@ -579,6 +594,7 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
   const couverture = couvertureDossierBanque(d, editeLe);
 
   const bandeau = [
+    ...(pnv ? [`RÉSERVE — ${pnv.reserve}. ${TEXTE_RESERVE_SUITE}`] : []),
     `Statut du dossier : ${complet ? 'bilan calculé' : b ? 'bilan à compléter' : 'bilan non renseigné'} · urbanisme ${d.urbanisme ? LIB_STATUT_GLOBAL[d.urbanisme.statutGlobal].toLowerCase() : 'non renseigné'} · marché ${d.marche ? 'renseigné' : 'non renseigné'}.`,
     'Document de travail établi à partir des données produites par Mimmoza : chaque chiffre porte sa source ; une donnée absente est indiquée « non renseignée ».',
   ];
@@ -596,5 +612,7 @@ export function dossierBanqueDepuisProjet(d: DonneesProjet, editeLe: string, opt
     sommaire: [TITRE_FICHE_COMITE, ...sections.map((x) => x.titre)],
     // BANQUE-REPRISE-1 : typographie et pagination BANQUE-RECETTE-1 réservées au dossier banque.
     typographieRecette: true,
+    // M17-RESERVE-1 : réserve en tête et en pied de CHAQUE page (PDF et Word) ; absente : rendu d'avant.
+    ...(pnv ? { entetePied: ENTETE_RESERVE } : {}),
   };
 }

@@ -300,6 +300,8 @@ function ongletSynthese(wb: ExcelJS.Workbook, d: DonneesProjet, t: TresorerieMen
   const b = d.bilan;
   titreFeuille(s, `${TITRE_CLASSEUR} — ${titreProjet}`, `Édité le ${dateFr(editeLe)}. Chiffres issus du bilan promoteur et du calcul de trésorerie Mimmoza ; les valeurs liées aux autres onglets sont des formules.`, 5);
   let l = 4;
+  // M17-RESERVE-1 : programme déclaré, non vérifié — dit en tête du classeur (absent : onglet d'avant).
+  if (d.programmeNonVerifie) { texte(s, l, 1, `RÉSERVE — ${d.programmeNonVerifie.reserve}.`, { bold: true }); s.mergeCells(l, 1, l, 5); l += 2; }
   const B = ONGLETS.bilan;
   if (!b || b.etat !== 'complet' || b.caHt === null || b.coutTotal === null || b.resultat === null || !pb.caHt || !pb.coutTotal || !pb.resultat) {
     texte(s, l++, 1, TEXTE_BILAN_INDISPONIBLE, { bold: true });

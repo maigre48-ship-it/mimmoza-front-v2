@@ -31,7 +31,7 @@ import {
   type ContexteExecution, type Executeur, type Executeurs, type PortFacturationMission, type Prealable, type RapportExecution, type ResultatModule,
 } from '../mission-carte/execution.ts';
 import { PHRASE_DEPEND_DU_PC } from '../moteur/fileMoteur.ts';
-import { CLE_SANS_AMONT, type PoursuiteSansAmont } from '../mission-carte/sans-amont.ts';
+import { CLE_SANS_AMONT, CLE_SOUS_RESERVE, type PoursuiteSansAmont } from '../mission-carte/sans-amont.ts';
 import { ajouterEmission, blocsLivres, bornerPoint, noter, suivi, type PointMission } from './point.ts';
 
 // ── Durées (fonction Edge, doc Supabase « Limits » lue le 09/12/2026 : horloge murale 150 s (Free) / 400 s (Pro),
@@ -152,6 +152,8 @@ export interface ParametresTranche {
   readonly saisies?: Readonly<Record<string, unknown>>;
   /** MISSION-FOND-2 (tests) : poursuite sans amont ; défaut = interrupteur COPILOT_MISSION_M13_SANS_M06 (comme `executerMission`). */
   readonly sansAmont?: PoursuiteSansAmont | null;
+  /** M17-RESERVE-1 (tests) : défaut = interrupteurs, comme `executerMission`. */
+  readonly sousReserve?: readonly CodeModule[] | null;
 }
 
 export interface ResultatTranche {
@@ -430,6 +432,14 @@ export async function avancerTranche(p: ParametresTranche): Promise<ResultatTran
       noter(p.point, [`${x.dependant} : poursuite sans ${x.amont} gardée pour les tranches suivantes`]);
       await sauver();
     },
+    // M17-RESERVE-1 : M17 / M13b démarrés sous réserve derrière M13 poursuivi sans M06 → relus à la tranche suivante ;
+    // jamais appelé interrupteurs COPILOT_MISSION_M17_SOUS_RESERVE et COPILOT_MISSION_M13B_TRESORERIE éteints.
+    sousReserve: async (x: { readonly modules: readonly CodeModule[]; readonly amont: CodeModule; readonly origine: CodeModule; readonly raison: string }) => {
+      reserve = true;
+      p.point.saisies[CLE_SOUS_RESERVE] = { modules: [...x.modules], amont: x.amont, origine: x.origine, raison: x.raison };
+      noter(p.point, [`${x.modules.join(', ')} : démarré(s) sous réserve, gardé(s) pour les tranches suivantes`]);
+      await sauver();
+    },
     // MISSION-FOND-2 (§ 5.2 de MISSION-ASYNC-1) : bon remis gardé (blocs + données) pour la publication de fin de mission ;
     // jamais appelé sans module réglé à la livraison (COPILOT_MISSION_RENDUS_MAQUETTE éteint).
     bonRemis: async (code: CodeModule, blocs: readonly Bloc[], donnees: Readonly<Record<string, unknown>>) => {
@@ -446,6 +456,7 @@ export async function avancerTranche(p: ParametresTranche): Promise<ResultatTran
     delaiModuleMs: p.delaiModuleMs ?? DELAI_MODULE_FOND_MS, echeance: debut + (p.budgetMs ?? BUDGET_TRANCHE_FOND_MS),
     ...(p.prealables ? { prealables: p.prealables } : {}), saisies: p.point.saisies, fond,
     ...(p.sansAmont !== undefined ? { sansAmont: p.sansAmont } : {}),
+    ...(p.sousReserve !== undefined ? { sousReserve: p.sousReserve } : {}),
   };
   let rapport: RapportExecution;
   if (p.lancement) {

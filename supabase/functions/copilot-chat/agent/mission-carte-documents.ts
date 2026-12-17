@@ -61,6 +61,12 @@ export interface ProjetMission {
     readonly logements_sociaux: number; readonly logements_sociaux_au_prix_bailleur: false;
     readonly plafond: { readonly sdp_m2: number | null; readonly shab_m2: number | null; readonly logements: number | null };
   };
+  /**
+   * M17-RESERVE-1 (COPILOT_MISSION_M17_SOUS_RESERVE ; absent sinon) : dossier assemblé alors que M06 n'a pas été livré —
+   * `programme` est le programme DÉCLARÉ par le porteur (celui du bilan M13), non vérifié par une étude de faisabilité.
+   * Lu par le site : réserve en tête et sur chaque page du dossier, couverture, fiche comité, classeur.
+   */
+  readonly programme_non_verifie?: { readonly sans_m06: true; readonly raison_m06: string; readonly reserve: string };
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -144,14 +150,38 @@ const varianteDuProjet = (vr: ProgrammeRetenuM06): NonNullable<ProjetMission['va
   code: vr.code, nom: vr.nom, source: vr.source, logements_sociaux: vr.logements_sociaux, logements_sociaux_au_prix_bailleur: false, plafond: vr.plafond,
 });
 
+/** M17-RESERVE-1 : réserve dite en tête du dossier et sur chaque document (même texte côté site). */
+export function texteReserveProgramme(raisonM06: string): string {
+  return `Programme déclaré par le porteur, non vérifié par une étude de faisabilité (M06 non livré : ${raisonM06})`;
+}
+
+/**
+ * M17-RESERVE-1 — M06 NON livré et M13 calculé « sans M06 » (MISSION-SUITE-1, marque `programme_non_verifie`) : programme
+ * DÉCLARÉ du bilan (programme souhaité), recalculé par le MÊME moteur depuis le programme retenu de M13 (identique à
+ * l'octet, sinon null). null dans tout autre cas (M06 livré, M13 normal). Pure.
+ */
+export function programmeDeclareSansM06(c: Pick<ContexteExecution, 'livres'>): { programme: ProgrammeCalcule; raison: string } | null {
+  if (c.livres.has('M06')) return null;
+  const b13 = obj(c.livres.get('M13')?.donnees);
+  const pnv = obj(b13.programme_non_verifie), pr = obj(b13.programme_retenu);
+  const raison = tx(pnv.raison_m06, 400);
+  const sdp = nb(pr.sdp_m2), shab = nb(pr.shab_m2), log = nb(pr.logements);
+  if (pnv.sans_m06 !== true || !raison || sdp === null || sdp <= 0 || shab === null || shab <= 0 || log === null || !Number.isInteger(log) || log < 1) return null;
+  const q = entreesDepuisProgramme({ sdpM2: sdp, shabM2: shab, nombreLogements: log, foncierEur: null }).programme;
+  return q.logements === log && q.shab_m2 === shab && q.sdp_m2 === sdp ? { programme: q, raison } : null;
+}
+
 /** M17 — Dossier de financement assemblé depuis la mission. Exige parcelle, urbanisme, risques, marché, bilan. */
-function m17(): Executeur {
+function m17(sousReserve = false): Executeur {
   return (c) => Promise.resolve().then((): ResultatModule => {
     const p = parcelleDe(c);
     for (const [code, libelle] of [['M03', 'urbanisme'], ['M04', 'risques'], ['M05', 'étude de marché'], ['M13', 'bilan promoteur']] as const) {
       if (!c.livres.get(code)?.blocs.length) throw new PanneModule(`${libelle} non livré dans cette mission (${code}) : aucun dossier sans cette rubrique`);
     }
-    const programme = programmeDeLaMission(c);
+    // M17-RESERVE-1 (COPILOT_MISSION_M17_SOUS_RESERVE ; éteint : null, dossier d'avant) : programme déclaré, non vérifié.
+    const pnv = sousReserve ? programmeDeclareSansM06(c) : null;
+    const reserve = pnv ? texteReserveProgramme(pnv.raison) : null;
+    const programme = pnv ? pnv.programme : programmeDeLaMission(c);
     if (!programme) throw new PanneModule('programme (M06) absent ou incohérent : aucun dossier sans programme');
     const bilan = c.livres.get('M13')!.blocs.find((b): b is BlocSyntheseFinanciere => b.type === 'synthese_financiere');
     if (!bilan) throw new PanneModule('bilan promoteur sans synthèse chiffrée : aucun dossier');
@@ -181,15 +211,17 @@ function m17(): Executeur {
           : `${grouper(nb(b13.prix_vente_eur_m2) ?? 0)} €/m² HT, saisi par l’utilisateur`, b13.prix_vente_provenance === 'ecln' ? `${nomModule('M13')} — SDES, enquête ECLN` : `${nomModule('M13')} — saisie de l’utilisateur`]]
         : []),
       ...(vr ? [['Programme retenu', `${vr.origine === 'souhaite' ? 'programme souhaité au configurateur' : `variante ${vr.code}${vr.nom ? ` (« ${vr.nom} »)` : ''} retenue par vous`} : ${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, ${programme.logements} logements — plafond calculé par M06 : ${vr.plafond.sdp_m2 !== null ? m2(vr.plafond.sdp_m2) : 'SDP non calculée'} de SDP${vr.plafond.logements !== null ? `, ${vr.plafond.logements} logements` : ''} (non retenu)`, `${nomModule('M06')} — ${vr.source_logements.replace(/\|/g, '/').slice(0, 160)}`]] : []),
-      ...(vr ? [] : [['Programme', `${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, environ ${programme.logements} logements (hypothèses par défaut [H])${obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? ` — hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x))` : ''}${obj(c.livres.get('M06')?.donnees).regles_declarees === true ? ` — hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et emprise déclarées par l’utilisateur, non vérifiées (aucune règle chiffrée lue)` : ''}${programmeEmpriseDeclaree(obj(c.livres.get('M06')?.donnees))}`, `${nomModule('M06')} — calcul Mimmoza`]]),
+      ...(pnv ? [['Programme (sous réserve)', `déclaré par le porteur (nombre de logements souhaité au configurateur) : ${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, ${programme.logements} logements — NON VÉRIFIÉ par une étude de faisabilité (M06 non livré : ${pnv.raison.replace(/\|/g, '/')})`, `${nomModule('M13')} — programme déclaré, ratios [H]`]] : []),
+      ...(vr || pnv ? [] : [['Programme', `${m2(programme.sdp_m2)} de SDP, ${m2(programme.shab_m2)} SHAB, environ ${programme.logements} logements (hypothèses par défaut [H])${obj(c.livres.get('M06')?.donnees).hauteur_saisie === true ? ` — hauteur saisie par l’utilisateur (${String(obj(c.livres.get('M06')?.donnees).niveaux_saisis ?? '?')} niveau(x))` : ''}${obj(c.livres.get('M06')?.donnees).regles_declarees === true ? ` — hauteur (${String(obj(c.livres.get('M06')?.donnees).niveaux_declares ?? '?')} niveau(x)) et emprise déclarées par l’utilisateur, non vérifiées (aucune règle chiffrée lue)` : ''}${programmeEmpriseDeclaree(obj(c.livres.get('M06')?.donnees))}`, `${nomModule('M06')} — calcul Mimmoza`]]),
       // CARTE-FONCIER-1 (COPILOT_CARTE_PRIX_FONCIER ; sans prix saisi, `pa13` vide : ligne d'avant) : foncier au prix saisi.
       ...(paV !== null ? [
         ['Foncier', `${enEuros(paV)} HT — prix d’acquisition saisi par l’utilisateur${charge !== null ? ` ; charge foncière admissible ${enEuros(charge)} HT, écart ${enEuros(Math.round(charge - paV))}` : ''}`, `${nomModule('M13')} — saisie de l’utilisateur`],
-        ['Bilan au prix saisi', `${vr ? `sur le programme retenu (${libelleRetenu(vr)}) : ` : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT (foncier ${enEuros(paV)} HT compris), marge ${enEuros(bilan.marge.valeur)} HT`, `${nomModule('M13')} — calcul Mimmoza`],
-      ] : [['Bilan à rebours', `${vr ? `sur le programme retenu (${libelleRetenu(vr)}) : ` : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, `${nomModule('M13')} — calcul Mimmoza`]]),
+        ['Bilan au prix saisi', `${vr ? `sur le programme retenu (${libelleRetenu(vr)}) : ` : pnv ? 'sur le programme déclaré, non vérifié : ' : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT (foncier ${enEuros(paV)} HT compris), marge ${enEuros(bilan.marge.valeur)} HT`, `${nomModule('M13')} — calcul Mimmoza`],
+      ] : [['Bilan à rebours', `${vr ? `sur le programme retenu (${libelleRetenu(vr)}) : ` : pnv ? 'sur le programme déclaré, non vérifié : ' : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, `${nomModule('M13')} — calcul Mimmoza`]]),
     ];
     const md = [
-      '### Dossier de financement — prêt',
+      reserve ? '### Dossier de financement — prêt, SOUS RÉSERVE (programme non vérifié)' : '### Dossier de financement — prêt',
+      ...(reserve ? [`> **Réserve — ${reserve}.** Aucune règle d’urbanisme n’a vérifié que ce programme tient sur le terrain : le dossier le dit en tête, sur chaque page et dans la fiche du comité. Faites vérifier la faisabilité avant tout envoi à une banque.\n`] : []),
       `Assemblé depuis les résultats de cette mission${p.commune ? ` (${p.commune})` : ''}. Aucun chiffre nouveau : chaque rubrique reprend un module livré, avec sa source.`,
       '\n| Rubrique | Contenu repris | Module et source |\n|---|---|---|',
       ...lignes.map((l) => `| ${l.join(' | ')} |`),
@@ -199,9 +231,10 @@ function m17(): Executeur {
       '\nTéléchargez le dossier en PDF ou en Word avec le bouton « Dossier banque » sous la réponse (couverture, 12 rubriques, contrôle des totaux).',
       `\n_${MENTION_PROFESSIONNEL}_`,
     ].join('\n');
-    const projet: ProjetMission = { version: 1, parcelle: { idu: p.idu, commune: p.commune, insee: p.insee, surfaceM2: p.surfaceM2 }, adresse: p.adresse, programme, documents: ['dossier_banque'], ...(vr ? { variante: varianteDuProjet(vr) } : {}) };
+    const projet: ProjetMission = { version: 1, parcelle: { idu: p.idu, commune: p.commune, insee: p.insee, surfaceM2: p.surfaceM2 }, adresse: p.adresse, programme, documents: ['dossier_banque'], ...(vr ? { variante: varianteDuProjet(vr) } : {}),
+      ...(pnv && reserve ? { programme_non_verifie: { sans_m06: true as const, raison_m06: pnv.raison, reserve } } : {}) };
     return {
-      blocs: [texte(md, `Dossier de financement prêt (parcelle ${p.idu}).`)],
+      blocs: [texte(md, reserve ? `Dossier de financement prêt SOUS RÉSERVE : programme déclaré, non vérifié (parcelle ${p.idu}).` : `Dossier de financement prêt (parcelle ${p.idu}).`)],
       artefacts: [`dossier_banque:${p.idu}:${empreinte({ lignes, programme })}`],
       donnees: { projet },
     };
@@ -243,9 +276,9 @@ function m18(): Executeur {
   });
 }
 
-/** Exécutants des modules documents. */
-export function executeursDocuments(): Executeurs {
-  return { M17: m17(), M18: m18() };
+/** Exécutants des modules documents. `m17SousReserve` : M17-RESERVE-1 (défaut éteint : M17 d'avant). */
+export function executeursDocuments(m17SousReserve = false): Executeurs {
+  return { M17: m17(m17SousReserve), M18: m18() };
 }
 
 /** `projet_mission` de la sortie de l'outil : seulement si M17 ou M18 a été LIVRÉ (sinon rien ne change). */

@@ -105,6 +105,9 @@ import { chiffrageControleM13Actif, controleCoutM13 } from './chiffrage-controle
 // M06 et question « hauteur + emprise » quand d'autres règles sont lues mais ni l'une ni l'autre.
 import { avecReglesPartiellesM06, causePanneM06, m06M13RobustesActif } from './mission-m06-m13-robustes.ts';
 import { avertissementSansM06, markdownSansM06, sansM06De } from './mission-suite-1.ts';
+// M17-RESERVE-1 : M17 sous réserve, M13b préparé (interrupteurs éteints : exécutants et préalables d'avant).
+import { m13bTresorerieActif, m17SousReserveActif } from '../../_shared/mission-carte/sans-amont.ts';
+import { entreesTresorerieDeM13, executeurM13b, prealableM13b } from './mission-m13b.ts';
 import { MESSAGE_TRACE_ILLISIBLE, communeDeLAdresse, lireTerrainCadastral, m01CommuneGardeeActif, verifierCommune } from '../../_shared/mission-carte/commune-gardee.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
@@ -170,7 +173,13 @@ export function modulesImpossiblesServeur(s: ServicesMission, lire?: (k: string)
     const raison = raisonLivrableImpossible(code, lire);
     if (raison) raisons.set(code, raison);
   }
-  return [...MODULES_BRANCHES, ...MODULES_DOCUMENTS, ...MODULES_LIVRABLES_MOTEUR].filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
+  // M17-RESERVE-1 : M13b, seulement s'il est DISPONIBLE dans la grille active (« bientôt » aujourd'hui : rien d'ajouté) ;
+  // ouvert sans son interrupteur (ou sans M13) : « impossible ici », jamais vendu pour rien.
+  if (moduleMission('M13b')?.statutOffre === 'disponible') {
+    if (!m13bTresorerieActif(lire)) raisons.set('M13b', 'plan de trésorerie pas encore ouvert sur le serveur');
+    else if (raisons.has('M13')) raisons.set('M13b', `dépend de ${moduleMission('M13')?.libelle ?? 'M13'}, indisponible`);
+  }
+  return [...MODULES_BRANCHES, ...MODULES_DOCUMENTS, ...MODULES_LIVRABLES_MOTEUR, ...(raisons.has('M13b') ? ['M13b' as const] : [])].filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
 }
 
 // ── Exécutants ────────────────────────────────────────────────────────────────
@@ -867,7 +876,7 @@ export function bilanProgrammeAuPrixSaisi(p: EntreesProgramme, prix: number, adm
   };
 }
 
-function m13(chiffrage = false, mixite = false, coherence = false, controleCout = false): Executeur {
+function m13(chiffrage = false, mixite = false, coherence = false, controleCout = false, tresorerie = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const g = obj(c.livres.get('M06')?.donnees);
@@ -1087,6 +1096,8 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
         ...(ajout ? ajout.donnees : {}),
         ...(ctrl ? { controle_cout: ctrl.controle, ...(ctrl.charge_fonciere_au_central_eur !== undefined ? { charge_fonciere_au_centre_fourchette_eur: ctrl.charge_fonciere_au_central_eur } : {}) } : {}),
         ...(sm6 ? { programme_non_verifie: { sans_m06: true, raison_m06: sm6.raison } } : {}),
+        // M17-RESERVE-1 (COPILOT_MISSION_M13B_TRESORERIE ; éteint : clé absente) : entrées exactes du bilan transmis, pour M13b.
+        ...(tresorerie && !inatteignable ? entreesTresorerieDeM13(entreesMx, pa && bPa ? pa.valeur_eur : x, !!(pa && bPa)) : {}),
       },
     } satisfies ResultatModule;
   });
@@ -1137,6 +1148,10 @@ export interface OptionsExecuteursReels {
   readonly m06m13Robustes?: boolean;
   /** PLANS-MOTEUR-2 : propriétaire de la mission (dossier des fichiers) ; lu seulement COPILOT_MISSION_PLANS_MAQUETTE allumé. */
   readonly plansMaquette?: OptionsPlansMaquette;
+  /** M17-RESERVE-1 : défaut = interrupteur COPILOT_MISSION_M17_SOUS_RESERVE (éteint). */
+  readonly m17SousReserve?: boolean;
+  /** M17-RESERVE-1 : défaut = interrupteur COPILOT_MISSION_M13B_TRESORERIE (éteint). */
+  readonly m13bTresorerie?: boolean;
 }
 
 /** MIXITE-LLS-1 — SEULE la valeur exacte « actif » allume la mixité lue dans M03 / M13. */
@@ -1281,11 +1296,13 @@ export function executeursLivrablesMoteur(lire?: (k: string) => string | undefin
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: (o.carteProgramme ?? carteProgrammeActif(o.lire)) ? avecProgrammeSouhaiteM06(m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire))) : m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire)), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire), o.chiffrageControle ?? chiffrageControleM13Actif(o.lire)) };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: (o.carteProgramme ?? carteProgrammeActif(o.lire)) ? avecProgrammeSouhaiteM06(m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire))) : m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire)), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire), o.chiffrageControle ?? chiffrageControleM13Actif(o.lire), o.m13bTresorerie ?? m13bTresorerieActif(o.lire)) };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).
-  const tous0: Executeurs = { ...executeursDocuments(), ...executeursLivrablesMoteur(o.lire, o.plansMaquette), ...ext, ...base };
+  const tous00: Executeurs = { ...executeursDocuments(o.m17SousReserve ?? m17SousReserveActif(o.lire)), ...executeursLivrablesMoteur(o.lire, o.plansMaquette), ...ext, ...base };
+  // M17-RESERVE-1 (COPILOT_MISSION_M13B_TRESORERIE ; éteint : même objet) : M13b, jamais appelé tant que la grille le dit « bientôt ».
+  const tous0: Executeurs = (o.m13bTresorerie ?? m13bTresorerieActif(o.lire)) && !tous00.M13b ? { ...tous00, M13b: executeurM13b() } : tous00;
   // TOUT-EN-LIGNE-1 (COPILOT_M07_MAQUETTE avec COPILOT_MAQUETTE_3D ; éteints : même objet) : M07 = maquette 3D proposée.
   const tous: Executeurs = m07MaquetteActive(o.lire) ? { ...tous0, M07: executeurM07Maquette(o.chercherCadastre) } : tous0;
   // Phase 2 : pas de brochure tirée du plafond théorique d'un terrain déjà bâti.
@@ -1297,7 +1314,13 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
  * PARCOURS-MISSION-1 : M06 demande la hauteur / les niveaux quand le PLU ne les donne pas (PC-C) ; M13 se replie sur la
  * moyenne départementale ECLN si `repliEcln` (PC-B, D-1) avant de demander le prix.
  */
-export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean; readonly urbaMixite?: boolean; readonly prixFoncier?: boolean; readonly coherence?: boolean; readonly carteProgramme?: boolean; readonly m06m13Robustes?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
+export function prealablesReels(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean; readonly urbaMixite?: boolean; readonly prixFoncier?: boolean; readonly coherence?: boolean; readonly carteProgramme?: boolean; readonly m06m13Robustes?: boolean; readonly m13bTresorerie?: boolean } = {}): Partial<Record<CodeModule, Prealable>> {
+  const p = prealablesReels0(appeler, o);
+  // M17-RESERVE-1 (COPILOT_MISSION_M13B_TRESORERIE ; éteint : même objet) : entrées banque saisies, pour M13b.
+  return (o.m13bTresorerie ?? m13bTresorerieActif()) ? { ...p, M13b: prealableM13b } : p;
+}
+
+function prealablesReels0(appeler: AppelerOutil, o: { readonly repliEcln?: boolean; readonly urbaChiffres?: boolean; readonly m06Question?: boolean; readonly urbaMixite?: boolean; readonly prixFoncier?: boolean; readonly coherence?: boolean; readonly carteProgramme?: boolean; readonly m06m13Robustes?: boolean }): Partial<Record<CodeModule, Prealable>> {
   // PARCOURS-INTEGRATION-2 : M06 utilise la hauteur / les niveaux LUS (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut).
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
   // MISSION-M06-1 : question quand aucune règle chiffrée n'est lue (interrupteur COPILOT_MISSION_M06_QUESTION, éteint par défaut).

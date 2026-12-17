@@ -87,6 +87,7 @@ export function sansQuestionOuverte(t: string): string {
 
 /** Rang d'un point de vigilance pour la fiche (plus petit = plus important pour un comité). */
 const PRIORITES: readonly RegExp[] = [
+  /^Programme déclaré par le porteur, non vérifié/, // M17-RESERVE-1 : programme non vérifié par une faisabilité (absent sinon)
   /à confirmer avant envoi|à compléter avant envoi/,
   /^Indicateurs : marge/,
   /^Bilan : résultat prévisionnel/,

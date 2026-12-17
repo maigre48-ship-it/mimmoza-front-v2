@@ -28,7 +28,7 @@ import { decisionModule, type DevisMission, type LigneDevis, type StatutModule }
 import type { CodeModule } from '../billing/catalogue.ts';
 import type { Bloc } from '../conversation/blocs.ts';
 import { verifierValidation, type ValidationMission } from './configurateur.ts';
-import { CLE_SANS_AMONT, poursuiteM13SansM06, type PoursuiteSansAmont } from './sans-amont.ts';
+import { CLE_SANS_AMONT, CLE_SOUS_RESERVE, modulesSousReserve, poursuiteM13SansM06, sousReserveDesSaisies, type PoursuiteSansAmont, type SousReserve } from './sans-amont.ts';
 
 // ── Ports ────────────────────────────────────────────────────────────────────
 
@@ -224,6 +224,11 @@ export interface ExecutionDeFond {
    * (carte « Ouvrir la maquette 3D » avec ses bons), même s'il a été remis dans une tranche antérieure.
    */
   bonRemis?(code: CodeModule, blocs: readonly Bloc[], donnees: Readonly<Record<string, unknown>>): Promise<void>;
+  /**
+   * M17-RESERVE-1 — facultatif (absent : rien ne change). Des dépendants de M13 poursuivi sans M06 viennent d'être démarrés
+   * SOUS RÉSERVE (M17, M13b) : la tranche range la saisie `CLE_SOUS_RESERVE` dans le point de reprise (relue ensuite).
+   */
+  sousReserve?(p: { readonly modules: readonly CodeModule[]; readonly amont: CodeModule; readonly origine: CodeModule; readonly raison: string }): Promise<void>;
 }
 
 // ── Moteur ───────────────────────────────────────────────────────────────────
@@ -279,6 +284,8 @@ export interface ParametresExecution {
   readonly arretDependants?: boolean;
   /** MISSION-SUITE-1 : défaut = interrupteur COPILOT_MISSION_M13_SANS_M06 (éteint : undefined) ; null = jamais. */
   readonly sansAmont?: PoursuiteSansAmont | null;
+  /** M17-RESERVE-1 : défaut = interrupteurs COPILOT_MISSION_M17_SOUS_RESERVE / _M13B_TRESORERIE (éteints : undefined) ; null = jamais. */
+  readonly sousReserve?: readonly CodeModule[] | null;
 }
 
 /** Délai dépassé d'un module : une panne comme une autre (aucun débit si rien n'a été montré). */
@@ -340,6 +347,40 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
       if (d) sansAmont.set(poursuite.dependant, { amont: poursuite.amont, raison: s.raison, substitut: { blocs: [], artefacts: [], donnees: d } });
     }
   }
+  // M17-RESERVE-1 (éteint : `sousReserve` undefined, `reserve` reste vide, rien ne change) : dépendants de M13 démarrés sous
+  // réserve juste après lui ; reprise : relus dans les saisies (CLE_SOUS_RESERVE), seulement s'ils sont encore en cours.
+  const sousReserve = p.sansAmont === null ? undefined : p.sousReserve === undefined ? modulesSousReserve() : p.sousReserve ?? undefined;
+  const reserve = new Map<CodeModule, SousReserve>();
+  if (sousReserve?.length) {
+    const s = sousReserveDesSaisies(p.saisies?.[CLE_SOUS_RESERVE]);
+    for (const c of s?.modules ?? []) {
+      const e = p.port.etat(c);
+      if (sousReserve.includes(c) && e && !e.regle && e.statut === 'en_cours') reserve.set(c, { amont: s!.amont, origine: s!.origine, raison: s!.raison });
+    }
+  }
+  const demarrerSousReserve = async (amont: CodeModule, origine: CodeModule, raison: string): Promise<void> => {
+    if (!sousReserve?.length || !p.port.demarrerSansAmont) return;
+    const demarres: CodeModule[] = [];
+    for (const l of lignes) {
+      if (!sousReserve.includes(l.code) || !l.depend_de.includes(amont) || l.depend_de.some((d) => d !== amont && !livres.has(d))) continue;
+      const e = p.port.etat(l.code);
+      if (!e || e.regle || !['devis', 'en_attente', 'attente_utilisateur'].includes(e.statut)) continue;
+      try {
+        await p.port.demarrerSansAmont(l.code, amont);
+      } catch (err) {
+        journal.push(`${l.code} : démarrage sous réserve impossible (${err instanceof Error ? err.message : 'erreur'}), arrêt d'avant`);
+        continue;
+      }
+      reserve.set(l.code, { amont, origine, raison });
+      demarres.push(l.code);
+      journal.push(`${l.code} : démarré sous réserve (attend ${amont} ; programme non vérifié, ${origine} non livré)`);
+    }
+    if (demarres.length && p.fond?.sousReserve) {
+      try { await p.fond.sousReserve({ modules: demarres, amont, origine, raison }); } catch (err) {
+        journal.push(`${demarres.join(', ')} : réserve non gardée pour la tranche suivante (${err instanceof Error ? err.message : 'erreur'})`);
+      }
+    }
+  };
   const tenterSansAmont = async (code: CodeModule, raison: string): Promise<void> => {
     if (!poursuite || code !== poursuite.amont || !p.port.demarrerSansAmont) return;
     const dep = lignes.find((l) => l.code === poursuite.dependant);
@@ -356,6 +397,8 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     }
     sansAmont.set(dep.code, { amont: code, raison, substitut: { blocs: [], artefacts: [], donnees: d } });
     journal.push(`${dep.code} : démarré sans ${code} (programme souhaité par l’utilisateur)`);
+    // M17-RESERVE-1 : dépendants de M13 démarrés à leur tour AVANT l'enregistrement de la panne (sinon retirés par la cascade).
+    await demarrerSousReserve(dep.code, code, raison);
     // MISSION-FOND-2 (mission de fond seulement) : poursuite rangée dans le point de reprise (relue à la tranche suivante).
     if (p.fond?.poursuiteSansAmont) {
       try { await p.fond.poursuiteSansAmont({ dependant: dep.code, amont: code, raison }); } catch (err) {
@@ -376,6 +419,16 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     const avant = p.port.etat(code);
     if (avant?.regle) { journal.push(`${code} : ${avant.statut} (${avant.raison ?? ''})`); continue; }
     if (livres.has(code)) continue; // reprise : déjà livré
+    // M17-RESERVE-1 : module démarré sous réserve — il attend son amont (M13) ; non livré, il est arrêté et remboursé.
+    const rs = reserve.get(code);
+    if (rs && !livres.has(rs.amont)) {
+      if (attente.has(rs.amont)) { attente.add(code); journal.push(`${code} : en attente (dépend de ${rs.amont})`); continue; }
+      if (suite.has(rs.amont)) { suite.add(code); journal.push(`${code} : à suivre (dépend de ${rs.amont})`); continue; }
+      const e = await p.port.terminer(code, 'annule', [], `Dépend de ${rs.amont}, arrêté : non livré`);
+      journal.push(`${code} : arrêté (dépend de ${rs.amont}, non livré), ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus` : 'aucun débit, remboursé'}`);
+      continue;
+    }
+    if (rs) journal.push(`${code} : poursuivi sous réserve (programme non vérifié, ${rs.origine} non livré)`);
     // MISSION-M06-1 : seulement quand la mission porte une réponse à la question de M06 (clé posée interrupteur
     // COPILOT_MISSION_M06_QUESTION allumé ; absente, rien ne change). Un module dont un amont requis est réglé SANS être
     // livré (M06 remboursé après « je ne sais pas ») est arrêté et remboursé AVANT son préalable : sinon M13, mis
@@ -426,7 +479,7 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
       }
     }
     const ex = p.executeurs[code];
-    if (!sa) await p.port.demarrer(code);
+    if (!sa && !rs) await p.port.demarrer(code);
     if (pannePrealable !== null) {
       await tenterSansAmont(code, pannePrealable);
       const e = await p.port.terminer(code, 'echec', [], `Panne : ${pannePrealable}`);
@@ -482,7 +535,10 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
     // Phase 2 : mission NON close ; la réservation reste posée ; les données de reprise sont les résultats livrés.
     const enAttente = lignes.map((l) => l.code).filter((c) => attente.has(c));
     const saEnAttente = [...sansAmont].find(([c]) => attente.has(c));
-    const saisiesReprise = saEnAttente ? { ...(p.saisies ?? {}), [CLE_SANS_AMONT]: { dependant: saEnAttente[0], amont: saEnAttente[1].amont, raison: saEnAttente[1].raison } } : p.saisies ?? {};
+    const saisiesReprise0 = saEnAttente ? { ...(p.saisies ?? {}), [CLE_SANS_AMONT]: { dependant: saEnAttente[0], amont: saEnAttente[1].amont, raison: saEnAttente[1].raison } } : p.saisies ?? {};
+    // M17-RESERVE-1 : modules sous réserve gardés pour la reprise (aucun : saisies d'avant, même objet).
+    const rsAttente = [...reserve].filter(([c]) => attente.has(c));
+    const saisiesReprise = rsAttente.length ? { ...saisiesReprise0, [CLE_SOUS_RESERVE]: { modules: rsAttente.map(([c]) => c), amont: rsAttente[0]![1].amont, origine: rsAttente[0]![1].origine, raison: rsAttente[0]![1].raison } } : saisiesReprise0;
     await p.port.mettreEnAttente(demande, { devis: p.devis, livres: Object.fromEntries(livres), en_attente: enAttente, saisie: demande, saisies: saisiesReprise });
     const bilan = bilanProvisoire(p.devis, p.port, attente);
     journal.push(`attente : ${enAttente.join(', ')} non démarré(s), réservation conservée (${bilan.totalDebite} débités à ce stade)`);

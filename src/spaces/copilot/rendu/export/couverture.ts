@@ -167,6 +167,8 @@ export function couvertureDossierBanque(d: DonneesProjet, editeLe: string, o: Op
     { libelle: 'Adresse', valeur: adresse || 'non renseignée' },
     { libelle: 'Commune', valeur: commune ? `${commune}${dep ? ` (${dep})` : ''}` : 'non renseignée' },
     ...(d.parcelle?.idu ? [{ libelle: 'Référence cadastrale', valeur: d.parcelle.idu }] : []),
+    // M17-RESERVE-1 : programme déclaré, non vérifié (absent : couverture d'avant).
+    ...(d.programmeNonVerifie ? [{ libelle: 'Réserve', valeur: 'programme déclaré par le porteur, non vérifié par une étude de faisabilité' }] : []),
   ];
   const porteur = o.porteur?.replace(/\s+/g, ' ').trim();
   return {
