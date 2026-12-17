@@ -198,8 +198,8 @@ pris). Grille active au 17/12/2026 : `2026-12-i` (`ffabbe20`, publiée depuis l'
   l'ancienne table `dvf_2025_s1_ancienne` (2 376 905 lignes, 403 Mo) ; **à décider, irréversible**.
 - `20261212090300_dvf_s1_m4_…` (DVF-SUITE-1, entré à la MEP 34) : **non appliquée par décision** (nuit du 15 au
   16/12/2026). M2, M5 et M6 sont appliquées (voir ci-dessus).
-- `20261217100000_menage3_purge_cron_historique.sql`, `20261217100100_menage3_index_cles_etrangeres.sql`,
-  `20261217100200_menage3_dvf_date_max_service_role.sql` (MENAGE-3, 17/12/2026) : préparées, non appliquées.
+- `20261217100000_menage3_purge_cron_historique.sql` et `20261217100100_menage3_index_cles_etrangeres.sql`
+  (MENAGE-3, 17/12/2026) : préparées, non appliquées (voir `MENAGE-3.md`).
 - À inscrire ici, avec leur preuve, le jour où elles sont appliquées.
 
 ## Option écartée : déplacer les fichiers vers `supabase/migrations/`
