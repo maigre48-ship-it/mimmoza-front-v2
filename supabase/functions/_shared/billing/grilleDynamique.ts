@@ -15,6 +15,7 @@
 //     changements saisis, contrôle sa cohérence (un module ouvert n'exige pas de module fermé, etc.), SANS toucher au
 //     catalogue en mémoire (instantané puis restauration, dans le même tour synchrone).
 // Seule la STRUCTURE reste dans le code : ajouter un module, changer le contenu d'un pack ou une dépendance = code.
+// GRILLE-K-1 : exception bornée — une dépendance dont le code connaît la VARIANTE (grille-2026-12-k.ts) suit la grille.
 // =============================================================================
 
 import {
@@ -41,6 +42,7 @@ import {
 import { VERSION_GRILLE_FILM } from './grille-film.ts';
 import { VERSION_GRILLE_IMAGES } from './grille-images.ts';
 import { VERSION_GRILLE_H } from './grille-2026-12-h.ts';
+import { VERSION_GRILLE_K, varianteDependances } from './grille-2026-12-k.ts';
 
 export const GENRES_MODIFIABLES = ['acte_euros', 'acte_jetons', 'module_mission', 'pack_mission', 'pack_jetons', 'abonnement', 'parametre'] as const;
 export type GenreModifiable = (typeof GENRES_MODIFIABLES)[number];
@@ -190,6 +192,10 @@ function appliquerLigne(l: LigneServeur): boolean {
       poser(m, 'paliers', Array.isArray(p)
         ? p.map((x) => ({ quantite: nombre((x as Objet)['quantite']), prixHT: nombre((x as Objet)['prix_ht_eur']) }))
         : undefined);
+      // GRILLE-K-1 : la grille fait foi pour une variante STRUCTURELLE connue du code (M12b : M09 avant 2026-12-k, M07
+      // ensuite) ; toute autre dépendance lue n'est pas appliquée (l'empreinte ne se retrouve pas : grille refusée).
+      const variante = varianteDependances(m.code, d['dependances']);
+      if (variante) m.dependances = variante;
       return true;
     }
     case 'pack_mission': {
@@ -355,8 +361,10 @@ export function validerChangements(brut: unknown): Changement[] {
  * (images, grille-images.ts), grille unique 2026-12-h (grille-2026-12-h.ts et sa migration). Une publication depuis
  * Administration › Tarifs ne les reçoit jamais (deux contenus sous un même numéro sont interdits ; mission-carte.ts relit
  * un devis 2026-12-f / 2026-12-g dans la grille figée) : après 2026-12-e vient 2026-12-i. Concordance testée.
+ * GRILLE-K-1 : + 2026-12-k, publiée par la migration structurelle (M12b dépend de M07) : une publication d'administration
+ * faite avant cette migration ne prend jamais ce numéro (après 2026-12-j vient 2026-12-l).
  */
-export const VERSIONS_RESERVEES: readonly string[] = [VERSION_GRILLE_FILM, VERSION_GRILLE_IMAGES, VERSION_GRILLE_H];
+export const VERSIONS_RESERVEES: readonly string[] = [VERSION_GRILLE_FILM, VERSION_GRILLE_IMAGES, VERSION_GRILLE_H, VERSION_GRILLE_K];
 
 /** Version suivante : même mois → lettre suivante ; nouveau mois → « a ». Format imposé par la base : AAAA-MM-[a-z]. */
 export function versionSuivante(existantes: readonly string[], maintenant: Date): string {
