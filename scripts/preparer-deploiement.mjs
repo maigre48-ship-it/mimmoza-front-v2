@@ -57,6 +57,9 @@
 //          fichier se réanalyse sans erreur, aucun nom retiré ne subsiste dans son fichier, tout nom importé reste
 //          exporté par sa cible, mêmes fichiers atteints. Détail au manifeste (« elagues »).
 //          « --sans-elagage » génère la copie sans cette étape (comparaison, secours).
+//   · TAILLE-CHAT-1 (17/12), SEULEMENT avec « --noms-courts » (sans lui, la copie est la même octet pour octet) :
+//       7. NOMS COURTS : variables, paramètres et noms locaux d'import raccourcis, fichier par fichier ; jamais une
+//          fonction, une classe, un export, une propriété. Détail et contrôles : scripts/noms-courts-deploiement.mjs.
 //   · les sources ne sont JAMAIS modifiées. La copie est ignorée par git (.gitignore) et par ESLint.
 // supabase/config.toml fait pointer [functions.<f>] entrypoint vers cette copie : il faut donc la
 // (re)générer JUSTE AVANT chaque déploiement de la fonction (commande dans docs/mon-petit-promoteur/TAILLE-1-journal.md).
@@ -66,6 +69,8 @@
 //     node scripts/preparer-deploiement.mjs copilot-chat --verifier    contrôle que la copie sur disque est à jour
 //     node scripts/preparer-deploiement.mjs copilot-chat --max 4000000 refuse si la copie dépasse (défaut 4 000 000)
 //     node scripts/preparer-deploiement.mjs copilot-chat --sans-elagage  même copie, sans l'élagage (6)
+//     node scripts/preparer-deploiement.mjs copilot-chat --noms-courts   + noms courts (7, TAILLE-CHAT-1 : décision d'Albé ;
+//                                                                         à passer AUSSI avec --verifier)
 // Codes de sortie : 0 = bon ; 1 = copie absente / périmée / trop grosse ; 2 = contrôle d'équivalence en échec.
 // =============================================================================
 
@@ -77,6 +82,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import ts from "typescript";
 import { entreeSource, LIMITE_MIMMOZA, mesurerFonction, MOTIF_IMPORT } from "./taille-fonction.mjs";
+import { raccourcirNoms } from "./noms-courts-deploiement.mjs";
 
 export const DOSSIER_DEPLOIEMENT = "supabase/.deploiement";
 export const NOM_MANIFESTE = "MANIFESTE-DEPLOIEMENT.json";
@@ -867,6 +873,27 @@ export function genererCopie(racineDepot, nomFonction, options = {}) {
       throw new ControleEchoue("élagage : les fichiers atteints depuis index.ts ont changé");
     }
   }
+  // TAILLE-CHAT-1 : noms courts (variables et noms locaux d'import), SEULEMENT sur demande (options.nomsCourts === true).
+  let nomsCourts = null;
+  if (options.nomsCourts === true) {
+    const atteintsAvant = mesurerCopie().fichiers.map((f) => f.chemin).sort().join("\n");
+    nomsCourts = { fichiers: 0, renommes: 0, octets: 0, replis: [] };
+    for (const [k, b] of fichiers) {
+      if (!EST_ELAGABLE.test(k) || k.endsWith(".d.ts")) continue;
+      const chemin = k.slice(prefixe.length + 1);
+      try {
+        const r = raccourcirNoms(chemin, new TextDecoder().decode(b), cheminsSuivis);
+        if (r.renommes === 0) continue;
+        fichiers.set(k, Buffer.from(r.texte, "utf8"));
+        nomsCourts.fichiers++; nomsCourts.renommes += r.renommes; nomsCourts.octets += r.octets;
+      } catch (e) {
+        nomsCourts.replis.push(`${chemin} (${e.message})`); // contrôle en échec : le fichier garde ses noms
+      }
+    }
+    if (mesurerCopie().fichiers.map((f) => f.chemin).sort().join("\n") !== atteintsAvant) {
+      throw new ControleEchoue("noms courts : les fichiers atteints depuis index.ts ont changé");
+    }
+  }
   const copie = mesurerCopie();
   const manquants = copie.avertissements.filter((a) => a.startsWith("failed to read file") && a.includes(`${prefixe}/`));
   // ALLÈGEMENT-CHAT-1 : seuls les fichiers encore atteints depuis la copie partent (les fichiers de types
@@ -886,6 +913,7 @@ export function genererCopie(racineDepot, nomFonction, options = {}) {
       ...bilan,
       sources_non_envoyees: source.nombre - copie.nombre,
       elagage: elagage ? { declarations: elagage.declarations, imports_reduits: elagage.imports_reduits, exports_reduits: elagage.exports_reduits, octets: elagage.octets, fichiers: elagage.fichiers } : null,
+      ...(nomsCourts ? { noms_courts: nomsCourts } : {}),
     },
     sources: empreintes,
     elagues: elagage ? Object.fromEntries(Object.entries(elagage.noms).map(([k, v]) => [k.slice(prefixe.length + 1), v])) : {},
@@ -906,7 +934,7 @@ function principal() {
   }
   let g;
   try {
-    g = genererCopie(racine, nom, { elagage: !args.includes("--sans-elagage") });
+    g = genererCopie(racine, nom, { elagage: !args.includes("--sans-elagage"), nomsCourts: args.includes("--noms-courts") });
   } catch (e) {
     console.error(`ÉCHEC du contrôle d'équivalence : ${e.message}`);
     process.exit(2);
