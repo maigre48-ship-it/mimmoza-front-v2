@@ -14,6 +14,8 @@
 //  - Bloc Promoteur (`promoteur`) calculé quand des règles PLU sont fournies.
 // =============================================================================
 
+import { traiterAnalyseRapide } from './analyseRapide.ts';
+
 // =============================================================================
 // TYPES
 // =============================================================================
@@ -1220,16 +1222,28 @@ function validateInput(i: Partial<MimmozaValuationInput>): string | null {
   return null;
 }
 
+/** Traitement historique (validation + moteur) : 200 / 400 / 500, corps inchangés. */
+function evaluer(brut: unknown): { status: number; body: unknown } {
+  try {
+    const input = brut as MimmozaValuationInput;
+    const err = validateInput(input);
+    if (err) return { status: 400, body: { error: err } };
+    return { status: 200, body: computeMimmozaValuation(input) };
+  } catch (e) {
+    return { status: 500, body: { error: 'Erreur moteur de valorisation', detail: String(e) } };
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+  let input: unknown;
   try {
-    const input = (await req.json()) as MimmozaValuationInput;
-    const err = validateInput(input);
-    if (err) return json({ error: err }, 400);
-    const result = computeMimmozaValuation(input);
-    return json(result, 200);
+    input = await req.json();
   } catch (e) {
     return json({ error: 'Erreur moteur de valorisation', detail: String(e) }, 500);
   }
+  // ANALYSE-RAPIDE-SERVEUR-1 : interrupteurs éteints → evaluer(input) tel quel.
+  const r = await traiterAnalyseRapide(req, input, evaluer);
+  return json(r.body, r.status);
 });

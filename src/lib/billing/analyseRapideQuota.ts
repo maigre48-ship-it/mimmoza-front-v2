@@ -17,6 +17,7 @@
 import { supabase } from "@/lib/supabase";
 import { ACTION_COSTS } from "./actionCosts";
 import { spendCredits } from "./projectUnlock";
+import { REMBOURSEMENT_SERVEUR_ACTIF } from "./analyseRapideServeur";
 
 export type ReservationAnalyse =
   | {
@@ -112,6 +113,8 @@ export async function reserverAnalyseRapide(libelle: string): Promise<Reservatio
 
 /** Rend l'analyse (quota ou jetons) après un échec du moteur. Silencieux en cas d'erreur. */
 export async function rembourserAnalyseRapide(reservation: ReservationAnalyse): Promise<boolean> {
+  // ANALYSE-RAPIDE-SERVEUR-1 : interrupteur allumé → seul le serveur (valuation-engine) rembourse.
+  if (REMBOURSEMENT_SERVEUR_ACTIF) return false;
   if (!reservation.ok || !reservation.ticket) {
     if (reservation.ok && reservation.source === "jetons_sans_ticket") {
       console.warn("[analyse rapide] échec après débit : remboursement impossible tant que la migration 20261021_analyse_rapide_gratuite n'est pas appliquée.");
@@ -128,6 +131,8 @@ export async function rembourserAnalyseRapide(reservation: ReservationAnalyse): 
 
 /** Clôt le ticket après un succès (plus de remboursement possible). */
 export async function confirmerAnalyseRapide(reservation: ReservationAnalyse): Promise<void> {
+  // ANALYSE-RAPIDE-SERVEUR-1 : interrupteur allumé → le serveur clôt le ticket lui-même.
+  if (REMBOURSEMENT_SERVEUR_ACTIF) return;
   if (!reservation.ok || !reservation.ticket) return;
   const { error } = await supabase.rpc("confirm_quick_analysis", { p_ticket: reservation.ticket });
   if (error && !rpcAbsente(error)) console.warn("[analyse rapide] clôture du ticket :", error.message);

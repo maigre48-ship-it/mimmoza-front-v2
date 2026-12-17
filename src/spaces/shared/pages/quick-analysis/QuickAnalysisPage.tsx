@@ -46,7 +46,12 @@ import {
   memoriserAnalyseEnAttente,
   rembourserAnalyseRapide,
   reserverAnalyseRapide,
+  type ReservationAnalyse,
 } from "../../../../lib/billing/analyseRapideQuota";
+import {
+  REMBOURSEMENT_SERVEUR_ACTIF,
+  type ClotureServeur,
+} from "../../../../lib/billing/analyseRapideServeur";
 import { ANALYSES_RAPIDES_GRATUITES_MOIS } from "../../../../lib/billing/grille";
 import { dateLaPlusRecente, mentionSources } from "../../../../lib/sources/sourcesPubliques";
 import { userStorage } from "@/lib/storage/userScopedStorage";
@@ -325,6 +330,24 @@ const defaultForm: FormState = {
   expectedRent: "",
 };
 
+/** Entrée du moteur à partir du formulaire (bloc extrait tel quel de handleRun — ANALYSE-RAPIDE-SERVEUR-1). */
+function construireEntree(form: FormState): EngineInput {
+  return {
+    address:      form.address,
+    city:         form.city,
+    postalCode:   form.postalCode,
+    surface:      +form.surface,
+    askingPrice:  form.askingPrice ? +form.askingPrice : undefined,
+    propertyType: form.propertyType,
+    analysisType: "investisseur", // profil unique — analyse rapide générique
+    medianRentM2: form.expectedRent && form.surface ? +form.expectedRent / +form.surface : undefined,
+    landSurface:  form.landSurface ? +form.landSurface : undefined,
+    hasPool:      form.hasPool,
+    worksAmount:  undefined,
+    resaleTarget: undefined,
+  };
+}
+
 // Decoupe une saisie libre ("15 Rue de la Republique, 69002 Lyon") en
 // address / postalCode / city. Tout champ non detecte reste vide.
 function parsePrefillAddress(raw: string): Partial<FormState> {
@@ -505,6 +528,47 @@ const QuickAnalysisPage: React.FC = () => {
       return;
     }
 
+    // ANALYSE-RAPIDE-SERVEUR-1 (interrupteur VITE_ANALYSE_RAPIDE_REMBOURSEMENT_SERVEUR) : réservation après le
+    // géocodage, ticket confié à valuation-engine qui clôt ou rembourse lui-même ; le navigateur n'appelle plus
+    // ni refund_quick_analysis ni confirm_quick_analysis.
+    if (REMBOURSEMENT_SERVEUR_ACTIF) {
+      let reservationServeur: ReservationAnalyse | null = null;
+      let cloture: ClotureServeur | null = null;
+      const reussiServeur = await run(construireEntree(form), {
+        avantMoteur: async () => {
+          const r = await reserverAnalyseRapide(`Analyse rapide${form.address ? ` : ${form.address}` : ""}`);
+          reservationServeur = r;
+          if (!r.ok) return { continuer: false, ticket: null };
+          if (r.source === "gratuit" && r.gratuitesRestantes != null) {
+            setInfoQuota(
+              `Analyse offerte — il vous reste ${r.gratuitesRestantes} analyse(s) gratuite(s) ce mois-ci.`,
+            );
+          }
+          return { continuer: true, ticket: r.ticket };
+        },
+        surCloture: (c) => { cloture = c; },
+      });
+      const resa = reservationServeur as ReservationAnalyse | null;
+      if (resa && !resa.ok) {
+        if (resa.reason === "NOT_AUTHENTICATED") {
+          memoriserAnalyseEnAttente(form);
+          setCompteRequis(true);
+          return;
+        }
+        setTokenError(resa.message);
+        return;
+      }
+      const c = cloture as ClotureServeur | null;
+      if (!reussiServeur && resa?.ok && c?.rembourse) {
+        setInfoQuota(
+          resa.source === "gratuit"
+            ? "L'analyse a échoué : elle ne vous a pas été décomptée."
+            : "L'analyse a échoué : vos jetons ont été recrédités.",
+        );
+      }
+      return;
+    }
+
     const reservation = await reserverAnalyseRapide(
       `Analyse rapide${form.address ? ` : ${form.address}` : ""}`,
     );
@@ -523,20 +587,7 @@ const QuickAnalysisPage: React.FC = () => {
       );
     }
 
-    const input: EngineInput = {
-      address:      form.address,
-      city:         form.city,
-      postalCode:   form.postalCode,
-      surface:      +form.surface,
-      askingPrice:  form.askingPrice ? +form.askingPrice : undefined,
-      propertyType: form.propertyType,
-      analysisType: "investisseur", // profil unique — analyse rapide générique
-      medianRentM2: form.expectedRent && form.surface ? +form.expectedRent / +form.surface : undefined,
-      landSurface:  form.landSurface ? +form.landSurface : undefined,
-      hasPool:      form.hasPool,
-      worksAmount:  undefined,
-      resaleTarget: undefined,
-    };
+    const input: EngineInput = construireEntree(form);
     const reussi = await run(input);
     if (reussi) {
       void confirmerAnalyseRapide(reservation);

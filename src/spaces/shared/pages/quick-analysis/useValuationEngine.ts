@@ -3,6 +3,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { supabase } from "@/lib/supabaseClient";
+import {
+  corpsErreurFonction,
+  lireClotureServeur,
+  type ClotureServeur,
+} from "@/lib/billing/analyseRapideServeur";
 import { prixM2Plausible } from "@/lib/dvf/plausibility";
 import { choisirPrixReference } from "@/lib/dvf/referencePrice";
 import { useCallback, useState } from "react";
@@ -106,6 +111,14 @@ export interface EngineState {
     cadastre: "idle" | "loading" | "ok" | "error" | "empty";
     engine: "idle" | "loading" | "ok" | "error";
   };
+}
+
+/** ANALYSE-RAPIDE-SERVEUR-1 — options de `run` (absentes = parcours historique). */
+export interface OptionsRun {
+  /** Appelée après un géocodage réussi, avant le moteur : réserve l'analyse et fournit le ticket. */
+  avantMoteur?: () => Promise<{ continuer: boolean; ticket: string | null }>;
+  /** Décision du serveur sur le ticket (clos / remboursé), lue dans la réponse de valuation-engine. */
+  surCloture?: (cloture: ClotureServeur) => void;
 }
 
 async function geocode(address: string, city: string, postalCode: string) {
@@ -342,13 +355,15 @@ export function useValuationEngine() {
 
   // Renvoie true si un résultat a été produit, false sinon (sert au
   // remboursement de l'analyse en cas d'échec — audit du 21/10/2026).
-  const run = useCallback(async (input: EngineInput): Promise<boolean> => {
+  // ANALYSE-RAPIDE-SERVEUR-1 : `options` absent = comportement historique, identique.
+  const run = useCallback(async (input: EngineInput, options?: OptionsRun): Promise<boolean> => {
     setState({
       ...INITIAL, loading: true,
       steps: { ...INITIAL.steps, geocode: "loading" },
     });
 
     let loc: EngineState["location"] = null;
+    let ticketAnalyseRapide: string | null = null;
     try {
       loc = await geocode(input.address, input.city, input.postalCode);
       if (!loc) {
@@ -366,6 +381,16 @@ export function useValuationEngine() {
       setState((p) => ({ ...p, loading: false, error: "Erreur de géocodage.",
         steps: { ...p.steps, geocode: "error" } }));
       return false;
+    }
+
+    if (options?.avantMoteur) {
+      // Réservation APRÈS le géocodage : une adresse introuvable ne consomme rien.
+      const reservation = await options.avantMoteur();
+      if (!reservation.continuer) {
+        setState(INITIAL);
+        return false;
+      }
+      ticketAnalyseRapide = reservation.ticket;
     }
 
     const [dvfSales, ssResult, riskResult, pluCtx, sitadelCtx, cadastreCtx] = await Promise.all([
@@ -472,9 +497,16 @@ export function useValuationEngine() {
       };
 
       const { data, error } = await supabase.functions.invoke("valuation-engine", {
-        body: payload,
+        body: options?.avantMoteur && ticketAnalyseRapide
+          ? { ...payload, ticketAnalyseRapide }
+          : payload,
       });
 
+      if (options?.surCloture) {
+        // Le serveur a clos (réussite) ou remboursé (échec) le ticket : on relaie sa décision.
+        const cloture = lireClotureServeur(error ? await corpsErreurFonction(error) : data);
+        if (cloture) options.surCloture(cloture);
+      }
       if (error) throw new Error(error.message);
       if (!data || data.error) throw new Error(data?.error ?? "Réponse invalide du moteur");
 
