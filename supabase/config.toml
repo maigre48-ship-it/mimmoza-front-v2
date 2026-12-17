@@ -247,6 +247,11 @@ verify_jwt = true
 [functions.market-veille-v1]
 verify_jwt = true
 
+[functions.mission-plans-v1]
+# PLANS-MOTEUR-2 : plans / DPGF de la maquette proposée (M08, M12a, M12b), appelée par copilot-chat seulement.
+# Réservée au serveur : contrôle de la clé de service dans le code (_shared/auth/appelant.ts, estAppelService).
+verify_jwt = false
+
 [functions.oap-parser]
 verify_jwt = true
 

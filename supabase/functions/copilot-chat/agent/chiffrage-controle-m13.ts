@@ -9,7 +9,8 @@
 //   · marge rejouée par le MÊME moteur au foncier affiché (prix saisi, sinon charge foncière admissible) ;
 //   · bilan à rebours : charge foncière admissible recalculée au CENTRE de la fourchette (ce que le terrain vaudrait si
 //     le coût des travaux était au centre) — c'est la question du promoteur ;
-//   · rien n'est rejoué quand le coût vient d'un chiffrage par corps d'état (M12a / M12b) : il fait foi.
+//   · rien n'est rejoué quand le coût vient d'un chiffrage par corps d'état du service moteur (M12a / M12b) : il fait foi ;
+//     PLANS-MOTEUR-2 : un chiffrage de la maquette PROPOSÉE (barème, ±20 %) est contrôlé et rejoué comme un ratio.
 // Aucun montant de M13 n'est modifié. Module PUR.
 // =============================================================================
 
@@ -45,6 +46,11 @@ export interface EntreeControleM13 {
   readonly sourceCout: string | null;
   /** true : coût issu d'un chiffrage par corps d'état (rien n'est rejoué). */
   readonly chiffrageParLot: boolean;
+  /**
+   * PLANS-MOTEUR-2 : coût issu du chiffrage de la MAQUETTE PROPOSÉE (M12a / M12b au barème, ±20 %) : contrôlé comme un
+   * ratio (chiffrageParLot = false) et dit. Absent : texte d'avant.
+   */
+  readonly chiffrageAuBareme?: boolean;
 }
 
 export interface ControleM13 {
@@ -83,6 +89,7 @@ export function controleCoutM13(e: EntreeControleM13): ControleM13 | null {
   const ref = controle.reference;
   const markdown = [
     '### Contrôle du coût des travaux',
+    ...(e.chiffrageAuBareme ? ['- Le coût des travaux vient du chiffrage par corps d’état de la maquette proposée (M12, barème Mimmoza, précision ±20 %) : c’est une estimation, contrôlée ici comme un ratio — elle ne fait pas foi sans ce contrôle.'] : []),
     ...controle.phrases.slice(0, -1).map((p) => `- ${p}`),
     ...(phraseCf ? [`- ${phraseCf}`] : []),
     '',

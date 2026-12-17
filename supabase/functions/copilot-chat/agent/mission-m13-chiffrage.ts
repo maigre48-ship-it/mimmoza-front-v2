@@ -30,6 +30,9 @@ import { bilanAvecDpgfMoteur, controlerTotauxDpgf, noteVrdExterieursDpgf, type R
 import { prixRetenuParM13, sortiesAvecPrixM13 } from '../../_shared/mission-file/dossierMoteur.ts';
 import { CLE_LIVRABLES_MOTEUR } from '../../_shared/mission-file/livrablesMoteur.ts';
 
+/** PLANS-MOTEUR-2 : préfixe du travail des chiffrages tirés de la maquette proposée (= PREFIXE_TRAVAIL_MAQUETTE de mission-plans-maquette.ts, testé égal). */
+const PREFIXE_TRAVAIL_MAQUETTE = 'maquette:';
+
 export const INTERRUPTEUR_MISSION_M13_CHIFFRAGE = 'COPILOT_MISSION_M13_CHIFFRAGE';
 /** SEULE la valeur exacte « actif » allume. */
 export function m13ChiffrageActif(lire: (k: string) => string | undefined = (k) => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined)): boolean {
@@ -75,12 +78,15 @@ export function coutDepuisChiffrage(livres: Livres): CoutChiffre | null {
       .filter((l) => tx(l.lot, 8) && nb(l.montant_ht) !== null)
       .map((l) => ({ lot: tx(l.lot, 8)!, libelle: tx(l.libelle, 200) ?? `Lot ${tx(l.lot, 8)}`, montantHT: nb(l.montant_ht)! }));
     // Ouvrages non chiffrés : gardés dans les livrables du moteur que M07 a livrés (M12a ne les recopie pas dans ses données).
-    const nc = obj(obj(obj(livres.get('M07')?.donnees)[CLE_LIVRABLES_MOTEUR]).chiffrage).non_chiffres;
-    const nonChiffres = Array.isArray(nc) ? nc.map((x) => tx(x, 200)).filter((x): x is string => !!x) : [];
+    // PLANS-MOTEUR-2 : chiffrage tiré de la MAQUETTE PROPOSÉE (travail « maquette:<empreinte> », jamais produit interrupteur
+    // COPILOT_MISSION_PLANS_MAQUETTE éteint) : ouvrages non chiffrés portés par M12 lui-même, référence et source dites.
     const travail = tx(d.travail_id, 60) ?? 'dossier-projet';
+    const bareme = travail.startsWith(PREFIXE_TRAVAIL_MAQUETTE);
+    const nc = bareme ? d.non_chiffres : obj(obj(obj(livres.get('M07')?.donnees)[CLE_LIVRABLES_MOTEUR]).chiffrage).non_chiffres;
+    const nonChiffres = Array.isArray(nc) ? nc.map((x) => tx(x, 200)).filter((x): x is string => !!x) : [];
     const retour: RetourMoteur = {
       chiffrage: { niveau: tx(d.niveau, 20) ?? 'inconnu', totalHT: total, totalTTC: null, aleasHT: nb(d.aleas_ht), parLot, nonChiffres, precision: tx(d.precision, 40) },
-      reference: `moteur:${travail}#chiffrage.parLot`,
+      reference: bareme ? `${travail}#chiffrage.parLot` : `moteur:${travail}#chiffrage.parLot`,
     };
     const c = controlerTotauxDpgf(retour.chiffrage);
     if (!c.ok || !c.detailParLot) continue;
@@ -88,7 +94,7 @@ export function coutDepuisChiffrage(livres: Livres): CoutChiffre | null {
     const lots: LotTravaux[] = parLot.filter((l) => l.montantHT > 0).map((l) => ({ code: l.lot, libelle: l.libelle, montantHT: l.montantHT, origine: `chiffrage par corps d’état (${code}), lot ${l.lot}` }));
     if (!lots.length) continue;
     const aleasPct = ch.aleasHT !== null && ch.aleasHT >= 0 ? Math.round((ch.aleasHT / ch.totalHT) * 100000) / 1000 : null;
-    const source = `chiffrage par corps d’état de la mission (${code} : totaux par lot de la DPGF du service moteur, chiffrage ${ch.niveau}${ch.precision ? `, précision ${ch.precision}` : ''}, réf. ${retour.reference})${nonChiffres.length ? ` ; ${nonChiffres.length} ouvrage(s) non chiffré(s) : total partiel` : ''} — estimation à valider par un économiste de la construction`;
+    const source = `chiffrage par corps d’état de la mission (${code} : totaux par lot de la DPGF ${bareme ? 'de la maquette proposée, barème Mimmoza' : 'du service moteur'}, chiffrage ${ch.niveau}${ch.precision ? `, précision ${ch.precision}` : ''}, réf. ${retour.reference})${nonChiffres.length ? ` ; ${nonChiffres.length} ouvrage(s) non chiffré(s) : total partiel` : ''} — estimation à valider par un économiste de la construction`;
     return { code, retour, lots, aleasPct, source };
   }
   return null;
@@ -156,12 +162,12 @@ export function ajoutsM13(k: CoutChiffre, e: EcartCout | null): AjoutsM13 {
       ? `Coût des travaux : chiffrage par corps d’état (${k.code}) ${eur(e.baseChiffrageEur)} HT hors aléas, soit ${fr0(e.chiffrageEurM2Sdp)} €/m² SDP, à la place du ratio${e.ratioEurM2Sdp !== null ? ` de ${fr0(e.ratioEurM2Sdp)} €/m² SDP` : ''} (${eur(e.baseRatioEur)}) : écart ${signe(e.ecartEur)} (${pct1(e.ecartPct)}).`
       : `Coût des travaux : chiffrage par corps d’état (${k.code}) ${eur(ch.totalHT)} HT hors aléas, à la place du ratio (écart avec le ratio non calculé).`,
     ...(e && e.chargeFonciereRatioEur !== null ? [`Charge foncière admissible au ratio : ${eur(e.chargeFonciereRatioEur)} ; avec le chiffrage : ${eur(e.chargeFonciereChiffrageEur)} (${signe(e.chargeFonciereChiffrageEur - e.chargeFonciereRatioEur)}).`] : []),
-    ...(ch.nonChiffres.length ? [`${ch.nonChiffres.length} ouvrage(s) non chiffré(s) par le moteur : coût des travaux PARTIEL (sous-estimé).`] : []),
+    ...(ch.nonChiffres.length ? [`${ch.nonChiffres.length} ouvrage(s) non chiffré(s) ${k.retour.reference.startsWith(PREFIXE_TRAVAIL_MAQUETTE) ? 'au barème' : 'par le moteur'} : coût des travaux PARTIEL (sous-estimé).`] : []),
     MENTION_ECONOMISTE,
   ];
   const markdown = [
     '### Coût des travaux : source et écart avec le ratio',
-    `Source retenue : ${k.source}. Une seule source fait foi : le ratio n’est ni ajouté ni moyenné.`,
+    `Source retenue : ${k.source}. ${k.retour.reference.startsWith(PREFIXE_TRAVAIL_MAQUETTE) ? 'Une seule source est retenue (le ratio n’est ni ajouté ni moyenné), mais c’est une estimation au barème (±20 %) : elle ne fait pas foi sans le contrôle du coût des travaux.' : 'Une seule source fait foi : le ratio n’est ni ajouté ni moyenné.'}`,
     e ? [
       '\n| | Ratio (défaut du bilan) | Chiffrage par corps d’état | Écart |\n|---|---|---|---|',
       `| Base travaux HT (hors aléas) | ${eur(e.baseRatioEur)} | ${eur(e.baseChiffrageEur)} | ${signe(e.ecartEur)} (${pct1(e.ecartPct)}) |`,
@@ -172,7 +178,7 @@ export function ajoutsM13(k: CoutChiffre, e: EcartCout | null): AjoutsM13 {
     ].filter(Boolean).join('\n') : '',
     vrd ? `\n${vrd}` : '',
     k.aleasPct !== null ? `\nAléas travaux : ${String(k.aleasPct).replace('.', ',')} %, taux du chiffrage.` : '\nAléas travaux : le chiffrage ne transmet pas ses aléas ; le défaut du moteur de bilan est conservé ([H]).',
-    ch.nonChiffres.length ? `\n**Non chiffré par le moteur (coût des travaux partiel)**\n${ch.nonChiffres.map((x) => `- ${x}`).join('\n')}` : '',
+    ch.nonChiffres.length ? `\n**Non chiffré ${k.retour.reference.startsWith(PREFIXE_TRAVAIL_MAQUETTE) ? 'au barème' : 'par le moteur'} (coût des travaux partiel)**\n${ch.nonChiffres.map((x) => `- ${x}`).join('\n')}` : '',
     `\n_${MENTION_ECONOMISTE}_`,
   ].filter(Boolean).join('\n');
   return {

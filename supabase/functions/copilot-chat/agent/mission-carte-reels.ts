@@ -38,7 +38,8 @@ import { MODULES_DOCUMENTS, executeursDocuments, libelleRetenu, mentionSociauxNo
 import { MODULES_LIVRABLES_MOTEUR, livrableMoteurActif, raisonLivrableImpossible } from '../../_shared/mission-file/livrablesMoteur.ts';
 import { executeurM08 } from './mission-m08.ts';
 import { executeurM09 } from './mission-m09.ts';
-import { executeurM12a, executeurM12b, executeursM12AvecBilan } from './mission-m12.ts';
+import { avecEffetBilan, executeurM12a, executeurM12b, executeursM12AvecBilan } from './mission-m12.ts';
+import { chiffrageAuBareme, executeursPlansMaquette, plansMaquetteActive, type OptionsPlansMaquette } from './mission-plans-maquette.ts';
 // CHIFFRAGE-1 (interrupteur COPILOT_MISSION_M13_CHIFFRAGE, éteint par défaut) : le chiffrage par corps d'état alimente le bilan.
 import { ajoutsM13, coutDepuisChiffrage, ecartAvecRatio, entreesAvecChiffrage, m13ChiffrageActif } from './mission-m13-chiffrage.ts';
 // BANQUE-DECLENCHEMENT-1 phase 2 : prix du neuf « élargir puis demander », terrain déjà bâti.
@@ -983,7 +984,13 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
     // marge rejouée au foncier affiché, charge foncière au centre de la fourchette. Aucun montant affiché ne change.
     const ctrl = controleCout && !inatteignable ? controleCoutM13({
       entrees: entreesMx, bilan: bb, foncierEur: bPa ? pa!.valeur_eur : x, rebours: !bPa,
-      niveaux: niveauxDuProgramme(c.livres as never), sourceCout: cb?.source ?? null, chiffrageParLot: !!cout,
+      niveaux: niveauxDuProgramme(c.livres as never),
+      // PLANS-MOTEUR-2 : un chiffrage tiré de la maquette proposée est une estimation au BARÈME (±20 %) : il est contrôlé
+      // comme un ratio (marge rejouée, charge foncière au centre ; zone ABC lue dans le barème du préalable), il ne fait
+      // pas foi. Chiffrage du service moteur, ou aucun chiffrage : entrée d'avant.
+      ...(cout && chiffrageAuBareme(cout.retour.reference)
+        ? { sourceCout: (coherence ? coutBaremeDuPrealable(c.prealable)?.source : null) ?? null, chiffrageParLot: false, chiffrageAuBareme: true }
+        : { sourceCout: cb?.source ?? null, chiffrageParLot: !!cout }),
     }) : null;
     const bloc: BlocSyntheseFinanciere = {
       type: 'synthese_financiere',
@@ -1128,6 +1135,8 @@ export interface OptionsExecuteursReels {
   readonly carteProgramme?: boolean;
   /** FIABILITE-M06-M13-1 : défaut = interrupteur COPILOT_MISSION_M06_M13_ROBUSTES (éteint : panne de M06 d'avant). */
   readonly m06m13Robustes?: boolean;
+  /** PLANS-MOTEUR-2 : propriétaire de la mission (dossier des fichiers) ; lu seulement COPILOT_MISSION_PLANS_MAQUETTE allumé. */
+  readonly plansMaquette?: OptionsPlansMaquette;
 }
 
 /** MIXITE-LLS-1 — SEULE la valeur exacte « actif » allume la mixité lue dans M03 / M13. */
@@ -1251,7 +1260,17 @@ export function ficheRelectureDocumentActif(lire: (k: string) => string | undefi
  * MISSION-EXECUTANTS-1 — exécutants des livrables du service moteur, CHACUN derrière son interrupteur (éteint : absent,
  * le module reste « exécutant non branché », comme avant). Purs : ils lisent le résultat livré de M07.
  */
-export function executeursLivrablesMoteur(lire?: (k: string) => string | undefined): Executeurs {
+export function executeursLivrablesMoteur(lire?: (k: string) => string | undefined, plans?: OptionsPlansMaquette): Executeurs {
+  // PLANS-MOTEUR-2 (COPILOT_MISSION_PLANS_MAQUETTE, inerte sans M07 « maquette proposée » ; éteint : objet d'avant) :
+  // M08 / M12a / M12b tirés de la maquette proposée (mission-plans-v1) ; M09 reste au service moteur.
+  if (plansMaquetteActive(lire)) {
+    const m = executeursPlansMaquette(plans ?? { userId: null }, m13ChiffrageActif(lire) ? avecEffetBilan : undefined);
+    return {
+      ...(livrableMoteurActif('M08', lire) ? { M08: m.M08 } : {}),
+      ...(livrableMoteurActif('M09', lire) ? { M09: executeurM09 } : {}),
+      ...(livrableMoteurActif('M12a', lire) ? { M12a: m.M12a, M12b: m.M12b } : {}),
+    };
+  }
   return {
     ...(livrableMoteurActif('M08', lire) ? { M08: executeurM08 } : {}),
     ...(livrableMoteurActif('M09', lire) ? { M09: executeurM09 } : {}),
@@ -1266,7 +1285,7 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).
-  const tous0: Executeurs = { ...executeursDocuments(), ...executeursLivrablesMoteur(o.lire), ...ext, ...base };
+  const tous0: Executeurs = { ...executeursDocuments(), ...executeursLivrablesMoteur(o.lire, o.plansMaquette), ...ext, ...base };
   // TOUT-EN-LIGNE-1 (COPILOT_M07_MAQUETTE avec COPILOT_MAQUETTE_3D ; éteints : même objet) : M07 = maquette 3D proposée.
   const tous: Executeurs = m07MaquetteActive(o.lire) ? { ...tous0, M07: executeurM07Maquette(o.chercherCadastre) } : tous0;
   // Phase 2 : pas de brochure tirée du plafond théorique d'un terrain déjà bâti.
@@ -1418,7 +1437,7 @@ export function dependancesReelles<C extends object, A>(p: {
         userId: userId ?? '', cleMission: v.missionId, adresse: v.adresse ?? null, projetId, conversationId,
         objectif: `Mission à la carte${v.adresse ? ` — ${v.adresse}` : ''} (${v.selection.join(', ')})`,
       }),
-      executeurs: (v) => executeursReels({ appeler, adresse: v.adresse ?? null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre, multiParcelles, ...gardeOpt }),
+      executeurs: (v) => executeursReels({ appeler, adresse: v.adresse ?? null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre, multiParcelles, ...gardeOpt, plansMaquette: { userId } }),
       impossibles: modulesImpossiblesServeur(p.services),
       // MULTI-PARCELLES-1 : récapitulatif des parcelles AVANT le devis (absent interrupteur éteint : configurateur d'avant).
       // MULTI-PARCELLES-2 : le récapitulatif lit aussi la zone de chaque parcelle (outil synthese_urbanisme, lecture légère).
@@ -1430,7 +1449,7 @@ export function dependancesReelles<C extends object, A>(p: {
         if (!userId) return null;
         const r = await PortFacturationSupabase.rattacher(p.admin(), { userId, ...(filtre ?? {}) });
         if (!r) return null;
-        return { port: r.port, reprise: r.reprise, executeurs: executeursReels({ appeler, adresse: typeof r.reprise.adresse === 'string' ? r.reprise.adresse : null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre, multiParcelles, ...gardeOpt }) };
+        return { port: r.port, reprise: r.reprise, executeurs: executeursReels({ appeler, adresse: typeof r.reprise.adresse === 'string' ? r.reprise.adresse : null, extensions: p.extensions, lireBati: (idu) => lireBatiParcelle(p.admin(), idu), chercherCadastre, multiParcelles, ...gardeOpt, plansMaquette: { userId } }) };
       },
     },
   };

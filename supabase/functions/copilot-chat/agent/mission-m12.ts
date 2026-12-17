@@ -93,7 +93,7 @@ export const executeurM12b: Executeur = async (c) => {
 // M12a ne l'a pas déjà fait) ajoute le bilan recalculé avec le chiffrage à la place du ratio, à côté de celui de M13,
 // avec l'écart. Aucune panne nouvelle : sans M13 livré, ou si le rapprochement est refusé, le module est livré tel quel
 // (avec la raison dite). Le bilan de M13 n'est jamais remplacé.
-const avecEffetBilan = (ex: Executeur, code: 'M12a' | 'M12b'): Executeur => async (c) => {
+export const avecEffetBilan = (ex: Executeur, code: 'M12a' | 'M12b'): Executeur => async (c) => {
   const res = await ex(c);
   const k = coutDepuisChiffrage(new Map([...c.livres, [code, res]]));
   if (!k || k.code !== code) return res;

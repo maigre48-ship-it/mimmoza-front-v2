@@ -121,7 +121,7 @@ export async function construireMissionDeFond(m: MissionDeFond, d: DepsRouteFond
 /** Construction d'avant (MISSION-IMAGES-1 : extraite telle quelle). */
 async function construireMissionDeFondAvant(m: MissionDeFond, d: DepsRouteFond, id: IdentiteMission, appeler: AppelerOutil, h: () => number): Promise<ConstructionMission> {
   return {
-    executeurs: avecVarianteMission(executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau }), lireVarianteMission(m.point.saisies), d.lire),
+    executeurs: avecVarianteMission(executeursReels({ appeler, adresse: m.point.adresse, lireBati: (idu) => lireBatiParcelle(d.db, idu), chercherCadastre: d.chercherCadastre ?? chercherReseau, plansMaquette: { userId: id.userId } }), lireVarianteMission(m.point.saisies), d.lire),
     prealables: { ...prealablesReels(appeler, { repliEcln: repliEclnActif(d.lire) }), ...prealablesM07(d.lire), ...prealablesFilm(d.lire), ...prealablesImages(d.lire) },
     ...(moteurDossierActif(d.lire) || missionFilmActive(d.lire) || missionImagesActive(d.lire) ? { longs: {
       ...(moteurDossierActif(d.lire) && !m07MaquetteActive(d.lire) ? { [MODULE_DOSSIER_PROJET]: avecVarianteM07(livrablesM07Filtres(executeurDossierProjet({ db: d.db, identite: id, lire: d.lire, horloge: h }), d.lire, acheteDansDevis(m.point)), lireVarianteMission(m.point.saisies), d.lire) } : {}),
