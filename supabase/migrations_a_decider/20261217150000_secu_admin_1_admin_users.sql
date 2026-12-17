@@ -1,5 +1,8 @@
+-- [APPLIQUÉE EN PRODUCTION] le 17/12/2026 vers 15 h 30 (SECU-ADMIN-1, lot SECU-ADMIN-1, par l'éditeur SQL ; vérifiée à 15 h 33 : admin_users : 1 politique, authenticated sans UPDATE). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (SECU-ADMIN-1, 17/12/2026). Jamais de db push. Retour arrière : _rollback.sql.
 -- =============================================================================
--- SECU-ADMIN-1 (17/12/2026) — À DÉCIDER PAR ALBÉ. NON APPLIQUÉE.
+-- SECU-ADMIN-1 (17/12/2026) — texte de la migration telle que relue et appliquée par Albé.
 -- Décision d'Albé (17/12/2026, 15 h 07) : un administrateur NE DOIT PAS pouvoir ajouter, modifier ni supprimer un
 -- autre administrateur depuis le site ; seul le serveur (service_role : fonctions serveur, éditeur SQL) le fait.
 -- Aujourd'hui (relevé du 17/12/2026) : 13 politiques sur public.admin_users, dont admin_users_insert/update/delete_admin_only

@@ -3,7 +3,8 @@
 Créé par MENAGE-1 le 09/12/2026, mis à jour par MENAGE-1B le 10/12/2026 (MEP 16 et 17) puis par l'intégration 19 le 10/12/2026 (MEP-18 et MENAGE-1) et par l'intégration 23 le 12/12/2026 (DVF-IMPORT-A2, MEP-22), puis par ALIGNE-MIGRATIONS-1 le 16/12/2026 (DVF-SUITE-1 M2, M5, M6
 et INSEE-POP-2, nuit du 15 au 16/12/2026), puis par MENAGE-3 le 17/12/2026 (marquage de SECURITE-DEFINER-1,
 SECU-APPORTEUR-1 étapes 1 et 2, MENAGE-2 et du tableau de bord des missions), puis par PLANS-MOTEUR-2 le 17/12/2026
-(MEP 50 : MISSION-SUITE-1 lot 1 et MENAGE-3), puis par SECU-ADMIN-1 le 17/12/2026 (MEP 51 : RLS-PERF-1).
+(MEP 50 : MISSION-SUITE-1 lot 1 et MENAGE-3), puis par SECU-ADMIN-1 le 17/12/2026 (MEP 51 : RLS-PERF-1), puis par ADMIN-UI-1 le 17/12/2026 (SECU-ADMIN-1,
+FACTURES-ADMIN-1, RLS-PERF-2).
 Projet Supabase `fwvrqngbafqdaekbdfnm`.
 
 ## Pourquoi ce registre
@@ -218,6 +219,26 @@ pourtant bien « réécrite | 125 ». **Règle depuis** : chaque migration et ch
 `do $$ … $$;` (données en VALUES dans le bloc, gardes, changements et contrôle final dans le même bloc), et chaque
 `.verification.sql` = UNE seule requête (l'éditeur n'affiche que le dernier résultat).
 
+## SECU-ADMIN-1, FACTURES-ADMIN-1, RLS-PERF-2 — 17/12/2026 vers 15 h 30 (éditeur SQL, Albé ; inscrit par ADMIN-UI-1)
+
+Appliquées par l'éditeur SQL (fichiers de la branche `secu-admin-1`, commit `d371e2f4`), chacune en UN bloc DO avec son
+contrôle final ; « Success » confirmé par Albé. Preuve relevée en base par l'orchestrateur le 17/12/2026 à 15 h 33
+(lecture seule). Les 3 lignes de marquage ont été ajoutées en tête des trois fichiers (règle 2, fin de ligne LF).
+
+| Ordre | Migration | Fichier (`supabase/migrations_a_decider/`) | Empreinte SHA-256 avant marquage (12 car.) | Retour arrière | Preuve en base (17/12/2026, 15 h 33, lecture seule) |
+|---|---|---|---|---|---|
+| 1 | SECU-ADMIN-1 (`admin_users` en lecture seule pour le site) | `20261217150000_secu_admin_1_admin_users.sql` | `d56fda697746` | `20261217150000_secu_admin_1_admin_users_rollback.sql` | `admin_users` : **1 politique** (`admin_users_select_self_or_admin`) ; `authenticated` **sans UPDATE** (ni INSERT ni DELETE) sur `admin_users` |
+| 2 | FACTURES-ADMIN-1 (règle administrateur stricte) | `20261217150100_factures_admin_1_regle_stricte.sql` | `2252b1133d45` | `20261217150100_factures_admin_1_regle_stricte_rollback.sql` | **0 politique « admin full … »** ; **8 politiques** sur `invoices`, `invoice_lines`, `quotes`, `quote_lines` |
+| 3 | RLS-PERF-2 (doublons exacts) | `20261217150200_rls_perf_2_doublons.sql` | `3c0d3505e42e` | `20261217150200_rls_perf_2_doublons_rollback.sql` | **0 doublon** restant |
+
+Totaux après les trois : **303 politiques** dans `public` (325 − 12 − 4 − 6) ; conseiller Supabase
+`multiple_permissive_policies` **24** alertes (72 avant), `auth_rls_initplan` **0**.
+
+Côté site (ADMIN-UI-1, même jour) : bouton « Bloquer / Débloquer » retiré de l'écran Utilisateurs et code mort
+d'`adminStorage.ts` qui écrivait dans `admin_users` supprimé ; un test vérifie qu'aucun fichier de `src/` n'écrit plus
+dans `admin_users`. Pour bloquer un administrateur : `update public.admin_users set is_active = false where email = '…';`
+dans l'éditeur SQL (service_role).
+
 ## Migrations à décider, pas encore appliquées (pour mémoire, ne pas marquer)
 - `20261208230000_insee_pop1_evolution_population.*` (INSEE-POP-1, MEP-17 étape 7 facultative) : non appliquée ;
   **à ne plus appliquer telle quelle** — la colonne `evolution_population_5y` a été alimentée par INSEE-POP-2 dans la
@@ -228,8 +249,8 @@ pourtant bien « réécrite | 125 ». **Règle depuis** : chaque migration et ch
   16/12/2026). M2, M5 et M6 sont appliquées (voir ci-dessus).
 - (MENAGE-3 `20261217100000_…` et `20261217100100_…`, MISSION-SUITE-1 `20261217120000_…` : appliquées le 17/12/2026,
   voir « Mise en production n° 50 » ci-dessus.)
-- SECU-ADMIN-1 `20261217150000_…`, FACTURES-ADMIN-1 `20261217150100_…`, RLS-PERF-2 `20261217150200_…` (17/12/2026,
-  `SECU-ADMIN-1.md`) : à décider, non appliquées.
+- (SECU-ADMIN-1 `20261217150000_…`, FACTURES-ADMIN-1 `20261217150100_…`, RLS-PERF-2 `20261217150200_…` : appliquées
+  le 17/12/2026 vers 15 h 30, voir la section ci-dessus.)
 - À inscrire ici, avec leur preuve, le jour où elles sont appliquées.
 
 ## Option écartée : déplacer les fichiers vers `supabase/migrations/`

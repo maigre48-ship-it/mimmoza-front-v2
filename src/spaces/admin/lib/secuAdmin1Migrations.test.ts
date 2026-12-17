@@ -38,8 +38,13 @@ test('SECU-ADMIN-1 / FACTURES-ADMIN-1 / RLS-PERF-2 : migration et retour arrièr
     }
     unSeulBlocDo(`${base}.sql`);
     unSeulBlocDo(`${base}_rollback.sql`);
-    assert.match(lire(`${base}.sql`), /À DÉCIDER PAR ALBÉ\. NON APPLIQUÉE\./);
-    assert.doesNotMatch(lire(`${base}.sql`), /\[APPLIQUÉE EN PRODUCTION\]/);
+    // ADMIN-UI-1 (17/12/2026, À VALIDER PAR ALBÉ) : les trois migrations sont appliquées en production (vers 15 h 30,
+    // preuve relevée à 15 h 33) → marquage en tête (format du registre) au lieu de « À DÉCIDER PAR ALBÉ. NON APPLIQUÉE. »
+    const lignes = lire(`${base}.sql`).split('\n');
+    assert.match(lignes[0], /^-- \[APPLIQUÉE EN PRODUCTION\] le 17\/12\/2026 .*NE PAS RÉAPPLIQUER\.$/);
+    assert.match(lignes[2], /^-- Registre : docs\/mon-petit-promoteur\/MIGRATIONS-APPLIQUEES\.md/);
+    assert.doesNotMatch(lignes.slice(0, 8).join('\n'), /NON APPLIQUÉE/);
+    assert.match(lire('../../docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md'), new RegExp(`${base}\\.sql`));
     // garde + contrôle final dans le bloc
     assert.match(code(lire(`${base}.sql`)), /Rien n''est fait/);
     assert.match(code(lire(`${base}.sql`)), /Tout est annulé/);

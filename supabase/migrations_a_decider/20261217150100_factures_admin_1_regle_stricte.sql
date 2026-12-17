@@ -1,5 +1,8 @@
+-- [APPLIQUÉE EN PRODUCTION] le 17/12/2026 vers 15 h 30 (FACTURES-ADMIN-1, lot SECU-ADMIN-1, par l'éditeur SQL ; vérifiée à 15 h 33 : 0 politique « admin full », 8 politiques factures / devis). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (SECU-ADMIN-1, 17/12/2026). Jamais de db push. Retour arrière : _rollback.sql.
 -- =============================================================================
--- FACTURES-ADMIN-1 (17/12/2026) — À DÉCIDER PAR ALBÉ. NON APPLIQUÉE.
+-- FACTURES-ADMIN-1 (17/12/2026) — texte de la migration telle que relue et appliquée par Albé.
 -- Décision d'Albé (17/12/2026, 15 h 07) : factures et devis : garder la règle administrateur la plus stricte
 -- (is_active = true, comme is_current_user_admin()). invoices, invoice_lines, quotes, quote_lines avaient chacune DEUX
 -- politiques administrateur ALL : « admin full … » (is_active IS NOT FALSE) et « …_admin_all » (is_current_user_admin()).

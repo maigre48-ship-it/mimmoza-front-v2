@@ -1,5 +1,8 @@
+-- [APPLIQUÉE EN PRODUCTION] le 17/12/2026 vers 15 h 30 (RLS-PERF-2, lot SECU-ADMIN-1, par l'éditeur SQL ; vérifiée à 15 h 33 : 0 doublon, 303 politiques dans public). NE PAS RÉAPPLIQUER.
+-- Absente de supabase_migrations.schema_migrations ; laissée volontairement hors de supabase/migrations.
+-- Registre : docs/mon-petit-promoteur/MIGRATIONS-APPLIQUEES.md (SECU-ADMIN-1, 17/12/2026). Jamais de db push. Retour arrière : _rollback.sql.
 -- =============================================================================
--- RLS-PERF-2 (17/12/2026) — À DÉCIDER PAR ALBÉ. NON APPLIQUÉE.
+-- RLS-PERF-2 (17/12/2026) — texte de la migration telle que relue et appliquée par Albé.
 -- Conseiller Supabase « multiple_permissive_policies » : suppression des politiques en DOUBLON EXACT (décision d'Albé du
 -- 17/12/2026 : « nettoyer les doublons exacts ») sur credit_accounts, credit_transactions, promoteur_studies,
 -- logements_sociaux_sne, logements_sociaux_sru et sources_donnees_reference (SELECT inclus dans ALL). 6 politiques
