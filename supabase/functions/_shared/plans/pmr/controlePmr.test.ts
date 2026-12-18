@@ -83,13 +83,14 @@ test('ascenseur : R+3 sans ascenseur → non conforme et tous les logements conc
   assert.equal(controlerPmr({ maquette: immeuble({ niveaux: 3 }) }).logements.ascenseur_exige, false, 'R+2 : pas d’obligation');
 });
 
-test('plans de principe de la proposition d’essai (même dessin que M08) : escalier de 15 marches signalé', () => {
+// À VALIDER PAR ALBÉ (ESCALIER-1) : la proposition dessine désormais 16 marches de 16,9 cm, giron 28 cm (15 de 18 cm, giron 27 cm avant).
+test('plans de principe de la proposition d’essai (même dessin que M08) : escalier de 16 marches conforme (ESCALIER-1)', () => {
   const r = dossierDepuisProposition(lirePropositionMission(propositionEssai())!, { emisLe: '2026-12-18' });
   if (!r.ok) throw new Error(r.raison);
   const c = controlerPmr({ maquette: r.dossier.maquette, hauteurEtageM: r.dossier.bilan.hauteur_etage_m });
   const s = Object.fromEntries(c.points.map((p) => [p.id, p.statut]));
-  assert.equal(s.escalier_contremarche, 'non_conforme');
-  assert.equal(s.escalier_giron, 'non_conforme');
+  assert.equal(s.escalier_contremarche, 'conforme');
+  assert.equal(s.escalier_giron, 'conforme');
   assert.equal(s.portes_palieres, 'conforme');
   assert.equal(c.logements.total, r.dossier.bilan.logements_places);
 });

@@ -40,10 +40,10 @@ describe("ECART-COLLECTIF-1 — interrupteur QUANTITATIF_COLLECTIF_COMPLET", () 
     assert.equal(somme(on, "boites-aux-lettres"), 12);
     assert.equal(somme(on, "chape-isophonique"), 525.96);
     assert.equal(somme(on, "signalisation-escalier-pmr"), 3);
-    assert.equal(somme(on, "main-courante-escalier"), 14.33);
+    assert.equal(somme(on, "main-courante-escalier"), 15.45); // À VALIDER PAR ALBÉ (ESCALIER-1) : 14,33 ml avant (volées de 4,05 m)
     assert.equal(somme(on, "garde-corps-vitre"), 14.4);
     assert.equal(somme(on, "ascenseur"), 0, "R+1 : pas d'ascenseur");
-    assert.equal(total(on), 1655616.45);
+    assert.equal(total(on), 1655720.28); // À VALIDER PAR ALBÉ (ESCALIER-1) : 1 655 616,45 avant (main courante plus longue)
     // Aucun poste nouveau sans prix : tout ouvrage ajouté est dans la grille.
     const ch = chiffrerMaquette(on, { departement: "64" });
     const nouvelles = ch.lots.flatMap((l) => l.lignes).filter((l) => l.hypotheses.some((h) => /ECART-COLLECTIF-1/.test(h)));
@@ -61,6 +61,6 @@ describe("ECART-COLLECTIF-1 — interrupteur QUANTITATIF_COLLECTIF_COMPLET", () 
     assert.equal(somme(on, "ascenseur-arret-supplementaire"), 9);
     assert.equal(somme(on, "porte-palliere"), 30);
     assert.equal(somme(on, "boites-aux-lettres"), 30);
-    assert.equal(total(on), 3987335.59);
+    assert.equal(total(on), 3987747.15); // À VALIDER PAR ALBÉ (ESCALIER-1) : 3 987 335,59 avant (main courante plus longue)
   });
 });

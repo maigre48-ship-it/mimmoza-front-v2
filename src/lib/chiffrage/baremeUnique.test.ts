@@ -80,7 +80,7 @@ describe("BAREMES-UNIQUES-1 — dossier de la proposition (M12a / vue BIM)", () 
     assert.equal(apres.dossier.constats.length, avant.dossier.constats.length + 2);
     const r = apres.dossier.repere_bareme!;
     assert.equal(r.surfaces.source, "mesure");
-    assert.equal(r.cout_eur_m2_sdp, 1404.04);
+    assert.equal(r.cout_eur_m2_sdp, 1406.61); // À VALIDER PAR ALBÉ (ESCALIER-1) : 1 404,04 avant (SDP approchée 1 095 → 1 093 m², trémies de 4,48 m)
     assert.equal(r.lots_exclus_eur, 61917.62);
     assert.ok(r.phrases.some((p) => /Non compté dans le chiffrage détaillé/.test(p)));
   });

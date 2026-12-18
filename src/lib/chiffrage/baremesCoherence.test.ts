@@ -39,7 +39,7 @@ describe("BAREMES-UNIQUES-1 — cohérence des barèmes (4 cas types × 4 zones)
     assert.equal(LIGNES.length, 16);
     const un = (c: CleCas) => LIGNES.find((l) => l.cas === c && l.zone === "B1")!;
     assert.deepEqual([un("maison").shabM2, un("bande").shabM2, un("collectif_r1").shabM2, un("collectif_r4").shabM2], [110, 330, 855, 2136]);
-    assert.deepEqual([un("collectif_r1").sdpM2, un("collectif_r4").sdpM2], [1095, 2715]);
+    assert.deepEqual([un("collectif_r1").sdpM2, un("collectif_r4").sdpM2], [1093, 2708]); // À VALIDER PAR ALBÉ (ESCALIER-1) : [1095, 2715] avant (trémies de 4,48 m au lieu de 4,05 m)
     assert.deepEqual(LIGNES.map((l) => l.typologieMaquette).filter((t, i) => i % 4 === 0), ["maison", "maison", "collectif", "collectif"]);
   });
 
