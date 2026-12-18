@@ -53,6 +53,9 @@ import { EcranBimCout } from './bim/EcranBimCout';
 import { useEtapeBim, useEtapePlans } from './bim/useEtapeBim';
 import { EcranPlansArchitecte } from './bim/EcranPlansArchitecte'; // BIM-10
 import { ETAPE_BIM } from './bim/bimChat';
+// PANNEAU-PLANS-1 : onglets « BIM € » / « Plans » hérités de la mission à la carte livrée (même lecture que le chat).
+import { missionLivreeDesMessages, ongletMissionPanneau, TITRE_STUDIO_COUT, TITRE_STUDIO_PLANS } from './missionLivree';
+import { LivraisonMissionOnglet } from './bim/LivraisonMissionOnglet';
 // VIS-18b : petits réglages dans les étapes (cible, gamme sans étude ; fond de l'image).
 import { reglageDeLEtape } from './ReglagesParcours';
 import { COULEURS_ETAPE, type CibleParcours, type Parcours, type TypeParcours } from '@/lib/studio/parcours';
@@ -247,6 +250,12 @@ export function JarvisDraftPanel({ messages, conversationId, onOpenStudio, onPre
   const [etapeChoisie, setEtapeChoisie] = useState<string | null>(null);
   const etapeBimEcran = useEtapeBim(conversationId ?? null, parcours?.etapes.find((x) => x.cle === 'volume')?.statut ?? null);
   const etapePlansEcran = useEtapePlans(conversationId ?? null, parcours?.etapes.find((x) => x.cle === 'volume')?.statut ?? null); // BIM-10
+  // PANNEAU-PLANS-1 : mission à la carte du fil (null : onglets d'avant, à l'identique).
+  const missionFil = useMemo(() => missionLivreeDesMessages(messages as never), [messages]);
+  const ongletCout = ongletMissionPanneau(missionFil, 'cout', etapeBimEcran);
+  const ongletPlans = ongletMissionPanneau(missionFil, 'plans', etapePlansEcran);
+  const ecranBim = <EcranBimCout conversationId={conversationId ?? null} />;
+  const ecranPlans = <EcranPlansArchitecte conversationId={conversationId ?? null} />;
   const jetonEtape = etapeDemandee?.jeton ?? 0;
   // L'étape choisie retombe sur l'étape courante quand la conversation change ou que le parcours avance (pas au montage :
   // le panneau peut s'ouvrir justement parce qu'une étape vient d'être cliquée).
@@ -280,7 +289,14 @@ export function JarvisDraftPanel({ messages, conversationId, onOpenStudio, onPre
   // l'étape 1, quand le chat la demande (« Choisir sur la carte »).
   const parcoursUi = parcours ? <div ref={refParcours}>
     <ParcoursPanneau parcours={parcours} active={etapeActive} onChoisir={(cle) => setEtapeChoisie(cle)} notice={noticeParcours ?? null}
-      bim={{ etape: etapeBimEcran, ecran: <EcranBimCout conversationId={conversationId ?? null} />, plans: { etape: etapePlansEcran, ecran: <EcranPlansArchitecte conversationId={conversationId ?? null} /> } }}
+      bim={{
+        etape: ongletCout?.etape ?? etapeBimEcran,
+        ecran: ongletCout ? <LivraisonMissionOnglet livraison={ongletCout.livraison} titreStudio={TITRE_STUDIO_COUT} couleur={ongletCout.etape.couleur}>{ecranBim}</LivraisonMissionOnglet> : ecranBim,
+        plans: {
+          etape: ongletPlans?.etape ?? etapePlansEcran,
+          ecran: ongletPlans ? <LivraisonMissionOnglet livraison={ongletPlans.livraison} titreStudio={TITRE_STUDIO_PLANS} couleur={ongletPlans.etape.couleur}>{ecranPlans}</LivraisonMissionOnglet> : ecranPlans,
+        },
+      }}
       detail={(e) => (e.cle === 'terrain' && reglageOuvert?.cle === 'terrain' && reglageOuvert.carte
         ? reglageDeLEtape(e, { conversationId, messages: messages as never, onSend, ouvert: reglageOuvert }) : null)} />
     {noteParcours && <p role="status" className="jarvis-dossier__proposal">{noteParcours}</p>}

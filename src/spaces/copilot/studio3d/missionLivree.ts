@@ -17,6 +17,9 @@ import { extraireRendus, type MessageSource } from '../rendu/extraction.ts';
 import { codeModuleMission } from '../rendu/sectionsMission.ts';
 import { cartesMaquette3D, type CarteMaquette3D } from './carteMaquette3D.ts';
 import { terrainDesCriteres, type SourcesParcours } from '../../../lib/studio/parcours.ts';
+// PANNEAU-PLANS-1 : onglets « BIM € » / « Plans » du panneau latéral (Espace 3D) quand la mission a livré la maquette.
+import type { EtapeBim } from './bim/bimChat.ts';
+import { allerALaSection } from '../rendu/sectionsMission.ts';
 
 export type StatutModuleMission = 'en_attente' | 'en_cours' | 'attente_utilisateur' | 'termine' | 'echec' | 'annule';
 
@@ -39,7 +42,25 @@ export interface MissionLivree {
   readonly nbLogements: number | null;
   /** Carte de M07 (proposition dessinable, bons des rendus commandés), null : pas de maquette livrée dans le fil. */
   readonly carteMaquette: CarteMaquette3D | null;
+  /** PANNEAU-PLANS-1 — fichiers déjà listés dans la réponse (blocs `liste_documents`), rangés par onglet. */
+  readonly documents?: readonly DocumentMission[];
+  /** PANNEAU-PLANS-1 — titres des blocs de livrables (listes de fichiers, aperçus) : repères de défilement par onglet. */
+  readonly reperes?: readonly { readonly titre: string; readonly rubrique: RubriqueMission }[];
 }
+
+/** Onglet du panneau latéral qui montre un livrable de la mission : plans (M08) ou maquette et coût (M09, M12a, M12b). */
+export type RubriqueMission = 'plans' | 'cout';
+
+export interface DocumentMission {
+  readonly titre: string;
+  /** « PDF », « DXF », « IFC », « XLSX »… tel que reçu. */
+  readonly format: string;
+  /** Fichier du stockage Mimmoza (seaux du contrat des blocs), signé au clic ; null : pas de fichier téléchargeable. */
+  readonly media: { readonly seau: SeauMission; readonly chemin: string } | null;
+  readonly rubrique: RubriqueMission;
+}
+type SeauMission = 'studio-rendus' | 'bim-livrables' | 'visites';
+const SEAUX_MISSION: readonly SeauMission[] = ['studio-rendus', 'bim-livrables', 'visites'];
 
 type MessageMission = MessageSource & { readonly id?: string };
 
@@ -65,9 +86,15 @@ export function missionDuMessage(m: MessageMission): MissionLivree | null {
   try { rendus = extraireRendus(m).rendus; } catch { return null; }
   const modules: Record<string, ModuleMissionLu> = {};
   const textes: string[] = [];
+  const documents: DocumentMission[] = [];
+  const reperes: { titre: string; rubrique: RubriqueMission }[] = [];
   for (const r of rendus) {
     for (const b of r.blocs as readonly unknown[]) {
       if (!estObj(b)) continue;
+      if (b.type === 'liste_documents' || b.type === 'apercu_plan' || b.type === 'apercu_bim') {
+        lireBlocLivrable(b, documents, reperes);
+        continue;
+      }
       if (b.type === 'progression_taches' && Array.isArray(b.etapes)) {
         for (const e of b.etapes) {
           if (!estObj(e) || typeof e.id !== 'string') continue;
@@ -93,7 +120,37 @@ export function missionDuMessage(m: MessageMission): MissionLivree | null {
     modules, parcelles: lus, commune: p?.commune ?? null,
     nbLogements: p?.programme.nb_logements ?? null,
     carteMaquette: carte,
+    documents: documents.slice(0, 12), reperes: reperes.slice(0, 12),
   };
+}
+
+/** Onglet d'un livrable d'après le titre de son bloc, sinon son format (null : ni plans ni maquette / coût). */
+export function rubriqueLivrable(titreBloc: string, format: string | null): RubriqueMission | null {
+  const t = titreBloc.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (/\bplans?\b/.test(t)) return 'plans';
+  if (/\b(bim|ifc|dpgf|chiffrage|corps d.etat|cout)\b/.test(t)) return 'cout';
+  const f = (format ?? '').toUpperCase();
+  return f === 'DXF' ? 'plans' : f === 'IFC' || f === 'XLSX' ? 'cout' : null;
+}
+
+/** Fichiers et repère d'un bloc de livrable (liste de documents, aperçu de plan ou de maquette BIM). */
+function lireBlocLivrable(b: Record<string, unknown>, documents: DocumentMission[], reperes: { titre: string; rubrique: RubriqueMission }[]): void {
+  const titreBloc = typeof b.titre === 'string' ? b.titre.trim().slice(0, 160) : '';
+  const parDefaut = b.type === 'apercu_plan' ? 'plans' as const : b.type === 'apercu_bim' ? 'cout' as const : null;
+  let rubriqueBloc: RubriqueMission | null = parDefaut ?? (titreBloc ? rubriqueLivrable(titreBloc, null) : null);
+  if (b.type === 'liste_documents' && Array.isArray(b.documents)) {
+    for (const d of b.documents) {
+      if (!estObj(d) || typeof d.titre !== 'string' || d.statut !== 'pret') continue;
+      const format = typeof d.format === 'string' ? d.format.slice(0, 8) : '';
+      const rubrique = rubriqueLivrable(titreBloc, format) ?? rubriqueLivrable(d.titre, format);
+      if (!rubrique) continue;
+      rubriqueBloc ??= rubrique;
+      const seau = estObj(d.media) ? SEAUX_MISSION.find((x) => x === (d.media as Record<string, unknown>).seau) : undefined;
+      const m = seau && estObj(d.media) && typeof d.media.chemin === 'string' ? { seau, chemin: d.media.chemin } : null;
+      documents.push({ titre: d.titre.slice(0, 120), format, media: m, rubrique });
+    }
+  }
+  if (titreBloc && rubriqueBloc) reperes.push({ titre: titreBloc, rubrique: rubriqueBloc });
 }
 
 const CACHE = new WeakMap<object, MissionLivree | null>();
@@ -266,4 +323,64 @@ export function carteMaquetteMission(m: MissionLivree | null, pro: boolean): Car
   const c = m && moduleLivre(m, 'M07') && m.carteMaquette?.proposition ? m.carteMaquette : null;
   if (!c) return null;
   return pro ? { ...c, panneau: 'pro' } : c;
+}
+
+// ── PANNEAU-PLANS-1 : onglets du panneau latéral (Espace 3D) ────────────────
+
+/** Modules de la mission montrés par chaque onglet du panneau latéral. */
+export const MODULES_ONGLET: Readonly<Record<RubriqueMission, readonly string[]>> = { cout: ['M09', 'M12a', 'M12b'], plans: ['M08'] };
+export const TITRE_LIVRE_MISSION = 'Livré dans la mission';
+export const TITRE_STUDIO_PLANS = 'Dossier complet par le Studio (sur le PC)';
+export const TITRE_STUDIO_COUT = 'Chiffrage détaillé par le Studio (sur le PC)';
+
+export interface LivraisonOnglet {
+  readonly messageId: string | null;
+  /** Modules livrés montrés par l'onglet, dans l'ordre du catalogue. */
+  readonly modules: readonly { readonly code: string; readonly libelle: string }[];
+  /** Repères de la réponse à atteindre, dans l'ordre d'essai (libellés des modules, puis titres des blocs de fichiers). */
+  readonly sections: readonly string[];
+  readonly documents: readonly DocumentMission[];
+}
+
+export interface OngletMission {
+  readonly etape: EtapeBim;
+  /** Livrables de la mission montrés par l'onglet ; null : rien de livré (l'écran du Studio reste seul). */
+  readonly livraison: LivraisonOnglet | null;
+}
+
+/**
+ * Onglet « BIM € » / « Plans » du panneau latéral quand la mission a livré la maquette M07 (null : pas de maquette de
+ * mission → onglet d'avant, à l'identique). Titres « Maquette 3D et coût travaux » / « Plans de principe cotés » ;
+ * jamais « bloquée » ; module livré (M09 / M12a / M12b ; M08) → fait, « Livré dans la mission » ; sinon un chiffrage ou des
+ * plans déjà produits par le Studio gardent leur état, et à défaut l'étape dit ce qui manque (comme la carte du chat).
+ */
+export function ongletMissionPanneau(m: MissionLivree | null, quoi: RubriqueMission, avant: EtapeBim): OngletMission | null {
+  if (!m || !moduleLivre(m, 'M07') || !m.carteMaquette?.proposition) return null;
+  const titre = quoi === 'cout' ? TITRE_COUT_MISSION : TITRE_PLANS_MISSION;
+  const base = { ...avant, titre, libelleCourt: titre };
+  const livres = MODULES_ONGLET[quoi].filter((c) => moduleLivre(m, c)).map((code) => ({ code, libelle: m.modules[code]!.libelle }));
+  if (livres.length) {
+    const sections = [...new Set([...livres.map((l) => l.libelle), ...(m.reperes ?? []).filter((r) => r.rubrique === quoi).map((r) => r.titre)])];
+    return {
+      etape: { ...base, statut: 'fait', aRefaire: false, raison: null, resume: `${TITRE_LIVRE_MISSION} : ${livres.map((l) => l.libelle).join(', ')}.` },
+      livraison: { messageId: m.messageId, modules: livres, sections, documents: (m.documents ?? []).filter((d) => d.rubrique === quoi) },
+    };
+  }
+  if (avant.statut === 'fait' || avant.aRefaire) return { etape: base, livraison: null };
+  const chat = etapeMissionChat(m, quoi);
+  return { etape: { ...base, statut: 'a_faire', aRefaire: false, resume: chat?.resume ?? avant.resume, raison: chat?.raison ?? null }, livraison: null };
+}
+
+interface RacineMinimale { querySelector?: (s: string) => unknown }
+
+/**
+ * Fait défiler le fil jusqu'au livrable de la mission (dans la réponse de la mission si elle est affichée, sinon dans la
+ * page) : essaie chaque repère dans l'ordre. Rend true si un repère a été atteint. Ne lève jamais.
+ */
+export function allerAuLivrableMission(l: Pick<LivraisonOnglet, 'messageId' | 'sections'>, racine: RacineMinimale | null = typeof document !== 'undefined' ? document : null): boolean {
+  try {
+    const id = l.messageId?.replace(/["\\]/g, '') ?? '';
+    const message = id && racine?.querySelector ? racine.querySelector(`[data-message-id="${id}"]`) as Parameters<typeof allerALaSection>[0] : null;
+    return l.sections.some((s) => allerALaSection(message ?? null, s, (racine ?? null) as Parameters<typeof allerALaSection>[2]));
+  } catch { return false; }
 }
