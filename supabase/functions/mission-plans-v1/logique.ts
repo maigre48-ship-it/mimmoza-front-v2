@@ -8,6 +8,8 @@
 // `sb_secret_…` ne sont pas des JWT).
 //
 // Entrée (POST JSON) : { user_id: uuid, proposition: <m07-maquette/1>, livrables: ('plans'|'chiffrage'|'dpgf')[], emis_le }
+//   M09-M11-BIM-1 : + 'ifc' (COPILOT_MISSION_M09_IFC=actif) et 'structure' (COPILOT_MISSION_M11_STRUCTURE=actif) ;
+//   interrupteurs éteints : ignorés, comme avant.
 // Sortie : { ok: true, resultat: { …production sans les octets…, fichiers: [{ livrable, nature, nom, libelle, chemin,
 //            octets, sha256, niveau? }] } } — fichiers déposés dans `bim-livrables/<user_id>/missions/plans-maquette/
 //            <empreinte>/<nom>` (même maquette → même chemin : redemander écrase à l'identique) ;
@@ -15,7 +17,14 @@
 //            logements…), 502 (dépôt impossible).
 // =============================================================================
 
-import { produireLivrables, LIVRABLES_DEMANDABLES, MIME, type LivrableDemande, type NatureFichier } from './production.ts';
+import { produireLivrables, LIVRABLES_BIM, LIVRABLES_DEMANDABLES, MIME, type LivrableBim, type LivrableDemande, type NatureFichier } from './production.ts';
+import { lireEnv, valeurInterrupteur, type Lire } from '../_shared/config/interrupteurs.ts';
+
+// M09-M11-BIM-1 : livrables `ifc` (M09) et `structure` (M11) acceptés SEULEMENT interrupteur allumé (valeur « actif »,
+// secret individuel ou liste COPILOT_INTERRUPTEURS) ; éteints, ils sont ignorés comme avant (« livrables absents »).
+export const INTERRUPTEUR_M09_IFC = 'COPILOT_MISSION_M09_IFC';
+export const INTERRUPTEUR_M11_STRUCTURE = 'COPILOT_MISSION_M11_STRUCTURE';
+const INTERRUPTEUR_BIM: Readonly<Record<LivrableBim, string>> = { ifc: INTERRUPTEUR_M09_IFC, structure: INTERRUPTEUR_M11_STRUCTURE };
 
 export const SEAU_PLANS = 'bim-livrables' as const;
 export const DOSSIER_PLANS = 'missions/plans-maquette';
@@ -26,6 +35,8 @@ export interface DependancesPlans {
   readonly estService: (req: Request) => boolean;
   /** Dépose un fichier (upsert) dans le seau des livrables ; lève en cas d'échec. */
   readonly deposer: (chemin: string, octets: Uint8Array, mime: string) => Promise<void>;
+  /** M09-M11-BIM-1 : lecture des interrupteurs (défaut : environnement de la fonction). */
+  readonly lire?: Lire;
 }
 
 const json = (status: number, corps: unknown): Response => new Response(JSON.stringify(corps), { status, headers: { 'Content-Type': 'application/json' } });
@@ -53,7 +64,9 @@ export async function traiterPlans(req: Request, d: DependancesPlans): Promise<R
   }
   const userId = typeof corps.user_id === 'string' && RE_UUID.test(corps.user_id) ? corps.user_id.toLowerCase() : null;
   if (!userId) return json(400, { ok: false, raison: 'user_id absent ou illisible' });
-  const livrables = (Array.isArray(corps.livrables) ? corps.livrables : []).filter((x): x is LivrableDemande => (LIVRABLES_DEMANDABLES as readonly unknown[]).includes(x));
+  const lire = d.lire ?? lireEnv;
+  const bimOuverts = LIVRABLES_BIM.filter((x) => valeurInterrupteur(lire, INTERRUPTEUR_BIM[x]) === 'actif');
+  const livrables = (Array.isArray(corps.livrables) ? corps.livrables : []).filter((x): x is LivrableDemande | LivrableBim => (LIVRABLES_DEMANDABLES as readonly unknown[]).includes(x) || (bimOuverts as readonly unknown[]).includes(x));
   if (!livrables.length) return json(400, { ok: false, raison: 'livrables absents' });
   const emisLe = typeof corps.emis_le === 'string' ? corps.emis_le.slice(0, 40) : '';
   const t0 = Date.now();

@@ -23,6 +23,11 @@ import { pdfDesPlanches } from '../_shared/fichiers/pdfPlanches.ts';
 import { classeurXlsx, type Cellule } from '../_shared/fichiers/xlsxSimple.ts';
 // PLANS-MULTI-1 : MÊME réunion des parcelles que l'enveloppe d'urbanisme (M03, synthese_urbanisme) — pure, sans turf.
 import { calculerUniteFonciere, MENTION_UF, type GeometrieUF } from '../_shared/mission-carte/unite-fonciere.ts';
+// M09-M11-BIM-1 : maquette IFC (M09) et prédimensionnement de structure (M11), demandés SEULEMENT derrière leurs
+// interrupteurs (logique.ts : COPILOT_MISSION_M09_IFC, COPILOT_MISSION_M11_STRUCTURE) ; non demandés : sortie d'avant.
+import { ifcDepuisMaquette, NOM_FICHIER_IFC, RESERVE_IFC, type ResumeIfc } from '../../../src/lib/maquette3d-bim/ifcMaquette.ts';
+import { controlerIfc } from '../../../src/lib/maquette3d-bim/ifcControle.ts';
+import { predimensionner, type PredimStructure } from '../../../src/lib/maquette3d-bim/structureMaquette.ts';
 
 export const VERSION_PRODUCTION_PLANS = 'mission-plans/1' as const;
 export const MENTION_PLANS_CLIENT = 'Plans de principe — non contractuels, à reprendre par un architecte';
@@ -32,14 +37,19 @@ export { LOGEMENTS_MAX_DOSSIER, NIVEAUX_MAX_DOSSIER };
 /** Ce que le module acheté demande : M08 → plans ; M12a → chiffrage (aucun fichier) ; M12b → chiffrage + dpgf. */
 export type LivrableDemande = 'plans' | 'chiffrage' | 'dpgf';
 export const LIVRABLES_DEMANDABLES: readonly LivrableDemande[] = ['plans', 'chiffrage', 'dpgf'];
+/** M09-M11-BIM-1 : M09 → ifc (fichier IFC 4) ; M11 → structure (prédimensionnement, aucun fichier). */
+export type LivrableBim = 'ifc' | 'structure';
+export const LIVRABLES_BIM: readonly LivrableBim[] = ['ifc', 'structure'];
 
-export type NatureFichier = 'pdf' | 'svg' | 'xlsx';
+export type NatureFichier = 'pdf' | 'svg' | 'xlsx' | 'ifc';
 export const MIME: Readonly<Record<NatureFichier, string>> = {
   pdf: 'application/pdf', svg: 'image/svg+xml', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  // Type accepté par le seau bim-livrables (migration bim10 : application/x-step, model/ifc).
+  ifc: 'application/x-step',
 };
 
 export interface FichierProduit {
-  readonly livrable: 'plans' | 'dpgf';
+  readonly livrable: 'plans' | 'dpgf' | 'ifc';
   readonly nature: NatureFichier;
   /** Nom de fichier (sans dossier). */
   readonly nom: string;
@@ -67,6 +77,10 @@ export interface Production {
   readonly mentions: readonly string[];
   /** PLANS-MULTI-1 : présent SEULEMENT sur une unité foncière de plusieurs parcelles (une parcelle : champ absent). */
   readonly unite_fonciere?: { readonly parcelles: readonly string[]; readonly aire_contour_m2: number | null; readonly reserve: string };
+  /** M09-M11-BIM-1 : présent SEULEMENT si `ifc` est demandé (contrôle de syntaxe passé : sinon refus, rien déposé). */
+  readonly ifc?: ResumeIfc & { readonly valide: true; readonly guids: number; readonly reserve: string };
+  /** M09-M11-BIM-1 : présent SEULEMENT si `structure` est demandé. */
+  readonly structure?: PredimStructure;
 }
 
 export type ResultatProduction = { readonly ok: true; readonly production: Production } | { readonly ok: false; readonly raison: string };
@@ -208,11 +222,12 @@ export function terrainReuni(p: Pick<PropositionMission, 'parcelles' | 'parcelle
  * supposée) : proposition illisible, parcelles non contiguës ou non réunissables, au-delà de 40 logements / 7 niveaux,
  * dessin impossible. PLANS-MULTI-1 : plusieurs parcelles contiguës → dessinées sur leur contour réuni (terrainReuni).
  */
-export function produireLivrables(entree: { readonly proposition: unknown; readonly livrables: readonly LivrableDemande[]; readonly emisLe: string }): ResultatProduction {
+export function produireLivrables(entree: { readonly proposition: unknown; readonly livrables: readonly (LivrableDemande | LivrableBim)[]; readonly emisLe: string }): ResultatProduction {
   const p = lirePropositionMission(entree.proposition);
   if (!p) return { ok: false, raison: 'proposition de maquette (M07) illisible' };
   const livrables = LIVRABLES_DEMANDABLES.filter((x) => entree.livrables.includes(x));
-  if (!livrables.length) return { ok: false, raison: 'aucun livrable demandé' };
+  const bim = LIVRABLES_BIM.filter((x) => entree.livrables.includes(x));
+  if (!livrables.length && !bim.length) return { ok: false, raison: 'aucun livrable demandé' };
   if (!/^\d{4}-\d{2}-\d{2}/.test(entree.emisLe)) return { ok: false, raison: 'date d’émission illisible' };
   // PLANS-MULTI-1 : plusieurs parcelles → réunies par calculerUniteFonciere (même terrain que M03) ; une seule : inchangé.
   const t = terrainReuni(p);
@@ -227,6 +242,22 @@ export function produireLivrables(entree: { readonly proposition: unknown; reado
     constats: [...(terrain ? [terrain.constat] : []), ...d0.constats.map(sansStudio)],
   };
   const titre = p.titre.slice(0, 160);
+  // M09-M11-BIM-1 : IFC de la MÊME maquette que les plans et la DPGF, contrôlé avant tout dépôt.
+  let ifc: { fichier: FichierProduit; resume: NonNullable<Production['ifc']> } | null = null;
+  if (bim.includes('ifc')) {
+    let f: ReturnType<typeof ifcDepuisMaquette>;
+    try {
+      f = ifcDepuisMaquette(d.maquette, { empreinte: d.empreinte, emisLe: entree.emisLe, titre, reserves: terrain ? [RESERVE_PROPRIETAIRE_UF] : [] });
+    } catch (e) {
+      return { ok: false, raison: `maquette IFC non produite : ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}` };
+    }
+    const c = controlerIfc(f.texte, 'IFC4');
+    if (!c.valide) return { ok: false, raison: `maquette IFC refusée par son contrôle de syntaxe (${c.controles_en_echec.slice(0, 3).join(' ; ')})`.slice(0, 400) };
+    ifc = {
+      fichier: { livrable: 'ifc', nature: 'ifc', nom: NOM_FICHIER_IFC, libelle: 'Maquette BIM (IFC 4)', octets: new TextEncoder().encode(f.texte) },
+      resume: { ...f.resume, valide: true, guids: c.guids, reserve: RESERVE_IFC },
+    };
+  }
   const planches = d.planches.map((x) => ({ libelle: x.libelle, fichier: sansExtension(x.fichier), format: `${x.largeurMm} × ${x.hauteurMm} mm` }));
   return {
     ok: true,
@@ -238,9 +269,11 @@ export function produireLivrables(entree: { readonly proposition: unknown; reado
       },
       chiffrage: d.chiffrage,
       dpgf: { lignes: d.dpgf.lignesChiffrees + d.dpgf.lignesARenseigner, lignes_a_renseigner: d.dpgf.lignesARenseigner, complet: d.dpgf.complet, date_valeur: d.dpgf.dateValeur, coefficient_regional: d.dpgf.coefficientRegional },
-      planches, fichiers: fichiersDuDossier(d, livrables, titre), constats: d.constats,
+      planches, fichiers: [...fichiersDuDossier(d, livrables, titre), ...(ifc ? [ifc.fichier] : [])], constats: d.constats,
       mentions: [MENTION_PLANS_CLIENT, MENTION_CHIFFRAGE_CLIENT, d.mention],
       ...(terrain ? { unite_fonciere: { parcelles: terrain.parcelles, aire_contour_m2: terrain.aire_contour_m2, reserve: RESERVE_PROPRIETAIRE_UF } } : {}),
+      ...(ifc ? { ifc: ifc.resume } : {}),
+      ...(bim.includes('structure') ? { structure: predimensionner(d.maquette) } : {}),
     },
   };
 }

@@ -175,6 +175,8 @@ export const artefactFichier = (f: FichierMoteur): string => `${SEAU_LIVRABLES}:
 
 /** Raison pour laquelle un module de livrable ne peut pas être vendu ici (null : il le peut). Texte pour l'utilisateur. */
 export function raisonLivrableImpossible(code: CodeLivrableMoteur, lire: Lire = ENV): string | null {
+  // M09-M11-BIM-1 (COPILOT_MISSION_M09_IFC, éteint : texte d'avant) : M09 tiré de la maquette PROPOSÉE (mission-plans-v1).
+  if (code === 'M09' && valeurInterrupteur(lire, 'COPILOT_MISSION_M09_IFC') === 'actif' && valeurInterrupteur(lire, 'COPILOT_M07_MAQUETTE') === 'actif' && valeurInterrupteur(lire, 'COPILOT_MAQUETTE_3D') === 'actif') return null;
   if (!livrableMoteurActif(code, lire)) return 'livrable du service moteur non ouvert sur ce serveur';
   // TOUT-EN-LIGNE-1 : M07 livre la maquette 3D PROPOSÉE (COPILOT_M07_MAQUETTE avec COPILOT_MAQUETTE_3D), pas le dossier du moteur.
   if (valeurInterrupteur(lire, 'COPILOT_M07_MAQUETTE') === 'actif' && valeurInterrupteur(lire, 'COPILOT_MAQUETTE_3D') === 'actif') {
