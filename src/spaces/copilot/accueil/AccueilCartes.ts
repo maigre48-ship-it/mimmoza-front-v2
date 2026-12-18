@@ -10,7 +10,7 @@ import { createElement as h, useId, useState, type ReactElement } from 'react';
 import {
   Boxes, Calculator, ChevronDown, Clapperboard, ClipboardList, DraftingCompass, FileUp, LandPlot, LineChart, Ruler, type LucideIcon,
 } from 'lucide-react';
-import { activerCarte, cartesAccueil, nomAccessible, type CarteAccueil } from './cartesAccueil.ts';
+import { activerCarte, cartesAccueil, nomAccessible, type CarteAccueil, type ModuleGrilleAccueil } from './cartesAccueil.ts';
 
 const ICONES: Readonly<Record<string, LucideIcon>> = {
   'deposer-plan': FileUp, 'mission-complete': ClipboardList, 'etudier-terrain': LandPlot, 'etude-marche': LineChart,
@@ -21,6 +21,8 @@ export interface AnalyseHistorique { readonly title: string; readonly subtitle: 
 
 export interface AccueilCartesProps {
   readonly lecturePlans: boolean;
+  /** ACCUEIL-CARTES-1 : modules de la grille active publiée (état des cartes) ; absent/null = états du code. */
+  readonly grille?: readonly ModuleGrilleAccueil[] | null;
   readonly onPreremplir: (texte: string) => void;
   readonly onOuvrirFichiers: () => void;
   /** Anciennes entrées (estimer un bien, rentabilité, DPE, opportunités…), dépliées par « Voir toutes les analyses ». */
@@ -43,7 +45,7 @@ export function AccueilCartes(p: AccueilCartesProps): ReactElement {
   const [annonce, setAnnonce] = useState<string | null>(null);
   const [deplie, setDeplie] = useState(Boolean(p.deplieInitial));
   const idAutres = useId();
-  const cartes = cartesAccueil({ lecturePlans: p.lecturePlans });
+  const cartes = cartesAccueil({ lecturePlans: p.lecturePlans, grille: p.grille ?? null });
   const effets = { preremplir: p.onPreremplir, ouvrirFichiers: p.onOuvrirFichiers, annoncer: setAnnonce };
   return h('section', { className: 'mpp-accueil', 'aria-label': 'Ce que Mimmo peut faire' },
     h('ul', { className: 'mpp-accueil__grille', role: 'list' }, cartes.map((c) => h(Carte, { key: c.id, c, onClick: () => activerCarte(c, effets) }))),

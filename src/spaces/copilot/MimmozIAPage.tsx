@@ -19,6 +19,7 @@ import { phaseReponseEnFlux, reponseClairementNegative } from './components/orbR
 import { AccueilCartes } from './accueil/AccueilCartes';
 import { BoutonVisite3D } from './accueil/BoutonVisite3D';
 import { lecturePlansActive } from './accueil/cartesAccueil';
+import { grilleActive, grillePublieeEnVigueur } from '../../../supabase/functions/_shared/billing/catalogue.ts';
 import { MimmozIAStatus } from './components/MimmozIAStatus';
 import { libelleOutil } from './lib/libellesOutils';
 import { MimmozIASidebar } from './MimmozIASidebar';
@@ -1258,6 +1259,7 @@ export default function MimmozIAPage() {
           <div className="mzia-home-actions-heading">OU COMMENCEZ PAR UNE ANALYSE</div>
           <AccueilCartes
             lecturePlans={lecturePlansActive(import.meta.env as unknown as Record<string, unknown>)}
+            grille={grillePublieeEnVigueur() ? grilleActive().modules : null}
             onPreremplir={(texte) => handleQuickAction({ icon: MapPin, title: '', subtitle: '', side: 'left', prompt: texte })}
             onOuvrirFichiers={() => fileInputRef.current?.click()}
             analysesHistoriques={QUICK_ACTIONS.filter((qa) => qa.title !== 'Étudier un terrain').map((qa) => ({ title: qa.title, subtitle: qa.subtitle, icon: qa.icon, onClick: () => handleQuickAction(qa) }))}
