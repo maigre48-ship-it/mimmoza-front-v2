@@ -38,6 +38,8 @@ import { MODULES_DOCUMENTS, executeursDocuments, libelleRetenu, mentionSociauxNo
 import { MODULES_LIVRABLES_MOTEUR, livrableMoteurActif, raisonLivrableImpossible } from '../../_shared/mission-file/livrablesMoteur.ts';
 import { executeurM08 } from './mission-m08.ts';
 import { executeurM09 } from './mission-m09.ts';
+// M09-M11-BIM-1 (interrupteurs COPILOT_MISSION_M09_IFC / _M11_STRUCTURE, éteints : {}) : IFC et structure de la maquette proposée.
+import { executeursBimMaquette, m11StructureActif } from './mission-bim-maquette.ts';
 import { avecEffetBilan, executeurM12a, executeurM12b, executeursM12AvecBilan } from './mission-m12.ts';
 import { chiffrageAuBareme, executeursPlansMaquette, plansMaquetteActive, type OptionsPlansMaquette } from './mission-plans-maquette.ts';
 // CHIFFRAGE-1 (interrupteur COPILOT_MISSION_M13_CHIFFRAGE, éteint par défaut) : le chiffrage par corps d'état alimente le bilan.
@@ -173,13 +175,19 @@ export function modulesImpossiblesServeur(s: ServicesMission, lire?: (k: string)
     const raison = raisonLivrableImpossible(code, lire);
     if (raison) raisons.set(code, raison);
   }
+  // M09-M11-BIM-1 : M11, seulement s'il est DISPONIBLE dans la grille active (« bientôt » aujourd'hui : rien d'ajouté) ;
+  // ouvert sans son interrupteur (ou sans M09) : « impossible ici », jamais vendu pour rien.
+  if (moduleMission('M11')?.statutOffre === 'disponible') {
+    if (!m11StructureActif(lire)) raisons.set('M11', 'prédimensionnement de structure pas encore ouvert sur le serveur');
+    else if (raisons.has('M09')) raisons.set('M11', `dépend de ${moduleMission('M09')?.libelle ?? 'M09'}, indisponible`);
+  }
   // M17-RESERVE-1 : M13b, seulement s'il est DISPONIBLE dans la grille active (« bientôt » aujourd'hui : rien d'ajouté) ;
   // ouvert sans son interrupteur (ou sans M13) : « impossible ici », jamais vendu pour rien.
   if (moduleMission('M13b')?.statutOffre === 'disponible') {
     if (!m13bTresorerieActif(lire)) raisons.set('M13b', 'plan de trésorerie pas encore ouvert sur le serveur');
     else if (raisons.has('M13')) raisons.set('M13b', `dépend de ${moduleMission('M13')?.libelle ?? 'M13'}, indisponible`);
   }
-  return [...MODULES_BRANCHES, ...MODULES_DOCUMENTS, ...MODULES_LIVRABLES_MOTEUR, ...(raisons.has('M13b') ? ['M13b' as const] : [])].filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
+  return [...MODULES_BRANCHES, ...MODULES_DOCUMENTS, ...MODULES_LIVRABLES_MOTEUR, ...(raisons.has('M11') ? ['M11' as const] : []), ...(raisons.has('M13b') ? ['M13b' as const] : [])].filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
 }
 
 // ── Exécutants ────────────────────────────────────────────────────────────────
@@ -1299,6 +1307,11 @@ export function ficheRelectureDocumentActif(lire: (k: string) => string | undefi
  * le module reste « exécutant non branché », comme avant). Purs : ils lisent le résultat livré de M07.
  */
 export function executeursLivrablesMoteur(lire?: (k: string) => string | undefined, plans?: OptionsPlansMaquette): Executeurs {
+  // M09-M11-BIM-1 (éteints : {} → objet d'avant) : M09 / M11 tirés de la maquette proposée, prioritaires sur le service moteur.
+  const bim = executeursBimMaquette(lire, plans);
+  return Object.keys(bim).length ? { ...executeursLivrablesMoteurAvant(lire, plans), ...bim } : executeursLivrablesMoteurAvant(lire, plans);
+}
+function executeursLivrablesMoteurAvant(lire?: (k: string) => string | undefined, plans?: OptionsPlansMaquette): Executeurs {
   // PLANS-MOTEUR-2 (COPILOT_MISSION_PLANS_MAQUETTE, inerte sans M07 « maquette proposée » ; éteint : objet d'avant) :
   // M08 / M12a / M12b tirés de la maquette proposée (mission-plans-v1) ; M09 reste au service moteur.
   if (plansMaquetteActive(lire)) {
