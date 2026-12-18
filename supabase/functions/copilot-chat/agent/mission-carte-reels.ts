@@ -809,6 +809,24 @@ export function bilanProgrammeAuFoncierAdmissible(p: EntreesProgramme, chargeFon
  * CARTE-FONCIER-1 — comparaison du prix d'acquisition SAISI à la charge foncière admissible (bilan M13 de la mission). Pure.
  * `bPa` : bilan du moteur unique au foncier = prix saisi (mêmes entrées que le bilan à rebours).
  */
+/** Longueur maximale du titre d'un bloc `synthese_financiere` (contrat `_shared/conversation/blocs.ts`). */
+export const TITRE_SYNTHESE_MAX = 120;
+/**
+ * MISSION-ECARTS-1 (point 2) — titre du bilan M13 ramené dans la limite du contrat des blocs (120 caractères), sans quoi
+ * le bloc entier est refusé (« Ce contenu (synthèse financière) n'a pas pu être affiché »). Un titre qui tient est rendu
+ * TEL QUEL ; sinon : libellés de tête raccourcis, puis mention de mixité raccourcie, puis coupure avec « … ». Pur.
+ */
+export function titreSyntheseM13(titre: string): string {
+  if (titre.length <= TITRE_SYNTHESE_MAX) return titre;
+  let t = titre
+    .replace('Bilan promoteur au prix d’acquisition saisi, comparé à la charge foncière admissible', 'Bilan au prix d’acquisition saisi')
+    .replace('Bilan promoteur à rebours (charge foncière admissible)', 'Bilan à rebours (charge foncière admissible)')
+    .replace('Bilan promoteur au prix d’acquisition saisi', 'Bilan au prix d’acquisition saisi');
+  if (t.length > TITRE_SYNTHESE_MAX) t = t.replace(SUFFIXE_TITRE_MIXITE, ' — mixité sociale à vérifier');
+  if (t.length > TITRE_SYNTHESE_MAX) t = t.replace(', non vérifié par la faisabilité', ', non vérifié');
+  return t.length > TITRE_SYNTHESE_MAX ? `${t.slice(0, TITRE_SYNTHESE_MAX - 1)}…` : t;
+}
+
 export function comparaisonPrixFoncier(prix: number, admissible: number, margeCiblePct: number, bPa: { readonly ca_ht_eur: number; readonly cout_total_eur: number; readonly resultat_eur: number }, inatteignable: boolean): {
   avertissement: string; resume: string; markdown: string;
   donnees: { valeur_eur: number; source: string; charge_fonciere_admissible_eur: number; ecart_eur: number; resultat_eur: number; marge_sur_ca_pct: number; ca_ht_eur: number; cout_total_eur: number; marge_cible_pct: number };
@@ -817,8 +835,10 @@ export function comparaisonPrixFoncier(prix: number, admissible: number, margeCi
   const marge = arr2((bPa.resultat_eur / bPa.ca_ht_eur) * 100);
   const pct = (v: number) => `${String(v).replace('.', ',')} %`;
   const cible = pct(margeCiblePct);
+  // MISSION-ECARTS-1 (point 2) : phrase demandée par Albé, mot pour mot (« marge cible de 10 % inatteignable même avec un
+  // terrain gratuit »), la charge foncière admissible (0 €) étant dite à côté.
   const sens = inatteignable
-    ? `même avec un terrain gratuit, la marge cible de ${cible} du CA HT n’est pas atteinte`
+    ? `marge cible de ${cible} du CA HT inatteignable même avec un terrain gratuit (charge foncière admissible : ${enEuros(admissible)} HT)`
     : ecart >= 0 ? `prix saisi inférieur de ${enEuros(ecart)} HT à la charge foncière admissible (${enEuros(admissible)} HT, marge cible ${cible} du CA HT)`
     : `prix saisi SUPÉRIEUR de ${enEuros(-ecart)} HT à la charge foncière admissible (${enEuros(admissible)} HT, marge cible ${cible} du CA HT) : la marge cible n’est pas atteinte`;
   const avertissement = `Foncier retenu : ${enEuros(prix)} HT, prix d’acquisition saisi par l’utilisateur ; ${sens} ; marge réelle à ce prix : ${enEuros(bPa.resultat_eur)} HT, soit ${pct(marge)} du CA HT.`;
@@ -833,7 +853,7 @@ export function comparaisonPrixFoncier(prix: number, admissible: number, margeCi
   ].join('\n');
   return {
     avertissement, markdown,
-    resume: `Bilan au prix d’acquisition saisi (${enEuros(prix)} HT) : marge ${enEuros(bPa.resultat_eur)} HT (${pct(marge)} du CA) ; charge foncière admissible ${enEuros(admissible)} HT.`,
+    resume: `Bilan au prix d’acquisition saisi (${enEuros(prix)} HT) : marge ${enEuros(bPa.resultat_eur)} HT (${pct(marge)} du CA) ; charge foncière admissible ${enEuros(admissible)} HT${inatteignable ? ` — marge cible de ${cible} inatteignable même avec un terrain gratuit` : ''}.`,
     donnees: {
       valeur_eur: prix, source: 'saisi par l’utilisateur (configurateur de la mission)', charge_fonciere_admissible_eur: admissible, ecart_eur: ecart,
       resultat_eur: bPa.resultat_eur, marge_sur_ca_pct: marge, ca_ht_eur: bPa.ca_ht_eur, cout_total_eur: bPa.cout_total_eur, marge_cible_pct: margeCiblePct,
@@ -1004,9 +1024,12 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
     const bloc: BlocSyntheseFinanciere = {
       type: 'synthese_financiere',
       // CARTE-PROGRAMME-1 : programme souhaité dit « — 12 logements souhaités » (titre ≤ 120 caractères) ; variante : d'avant.
-      titre: sm6 ? `${comparaison ? 'Bilan promoteur au prix d’acquisition saisi' : 'Bilan promoteur à rebours'} — votre programme (${vr!.logements} logements), non vérifié par la faisabilité`.slice(0, 200)
+      // MISSION-ECARTS-1 (point 2) : le contrat du bloc limite le titre à 120 caractères ; au-delà (prix saisi + programme
+      // souhaité + mixité en tête : 175 caractères le 18/12 à Ascain), TOUT le bloc était refusé à l'affichage. Le titre est
+      // désormais resserré (titreSyntheseM13) ; un titre qui tenait déjà reste identique.
+      titre: titreSyntheseM13(sm6 ? `${comparaison ? 'Bilan promoteur au prix d’acquisition saisi' : 'Bilan promoteur à rebours'} — votre programme (${vr!.logements} logements), non vérifié par la faisabilité`.slice(0, 200)
         : `${comparaison ? `Bilan promoteur au prix d’acquisition saisi, comparé à la charge foncière admissible${vr ? (vr.origine === 'souhaite' ? ` — ${vr.logements} logements souhaités` : ` — programme retenu : variante ${vr.code}`) : ''}`
-        : vr ? `Bilan promoteur à rebours (charge foncière admissible) — ${vr.origine === 'souhaite' ? `${vr.logements} logements souhaités` : `programme retenu : variante ${vr.code}`}` : 'Bilan promoteur à rebours (charge foncière admissible)'}${mixiteEnTete ? SUFFIXE_TITRE_MIXITE : ''}`.slice(0, 200),
+        : vr ? `Bilan promoteur à rebours (charge foncière admissible) — ${vr.origine === 'souhaite' ? `${vr.logements} logements souhaités` : `programme retenu : variante ${vr.code}`}` : 'Bilan promoteur à rebours (charge foncière admissible)'}${mixiteEnTete ? SUFFIXE_TITRE_MIXITE : ''}`.slice(0, 200)),
       base: 'HT',
       ca: ch(bb.ca_ht_eur, 'ca_ht_eur'), prixRevient: ch(bb.cout_total_eur, 'cout_total_eur'), marge: ch(bb.resultat_eur, 'resultat_eur'),
       tauxMarge: ch(taux, 'marge_sur_ca_pct', 'PCT'),

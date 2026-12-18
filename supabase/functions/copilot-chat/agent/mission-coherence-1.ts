@@ -49,8 +49,24 @@ export function niveauxDuProgramme(livres: ReadonlyMap<string, { readonly donnee
   return pos(m06.niveaux_lus) ?? pos(m06.niveaux_saisis) ?? pos(m06.niveaux_declares) ?? pos(m06.niveaux) ?? pos(m03.niveaux);
 }
 
+/**
+ * MISSION-ECARTS-1 (point 3) — libellé de la ligne du barème dans la source du coût. Le barème (tableaux inchangés) n'a
+ * PAS de ligne « collectif R+1 » : un programme de 1 ou 2 niveaux prend la ligne la plus proche, « collectif jusqu'à
+ * R+2 », et la source le dit (constat du 18/12, Ascain : maquette et programme en R+1, bilan « collectif R+2 »).
+ * Niveaux inconnus (appel d'avant) ou 3 niveaux et plus : libellé d'avant, identique.
+ */
+export function libelleLigneBareme(typologie: string, niveaux?: number | null): string {
+  return typologie === 'collectif_r2' ? 'collectif R+2' : 'collectif R+4';
+}
+/** MISSION-ECARTS-1 (point 3) : précision ajoutée en fin de source pour 1 ou 2 niveaux ('' sinon : source d'avant). */
+export function precisionLigneBareme(typologie: string, niveaux?: number | null): string {
+  if (typologie !== 'collectif_r2' || typeof niveaux !== 'number' || niveaux < 1 || niveaux > 2) return '';
+  const gabarit = niveaux === 1 ? 'plain-pied (1 niveau)' : 'R+1 (2 niveaux)';
+  return ` — programme ${gabarit} : ligne « collectif jusqu’à R+2 », la plus proche, le barème n’ayant pas de ligne collectif R+1`;
+}
+
 /** Lecture sans confiance de la sortie de get_couts_construction (`data.stats.cout_m2_sdp_ht`). Pure. */
-export function lireCoutBareme(sortie: { status?: string; data?: Obj } | null | undefined, typologie: string): CoutBareme | null {
+export function lireCoutBareme(sortie: { status?: string; data?: Obj } | null | undefined, typologie: string, niveaux?: number | null): CoutBareme | null {
   if (!sortie || sortie.status !== 'ok') return null;
   const d = obj(sortie.data);
   if (d.empty === true) return null;
@@ -60,11 +76,11 @@ export function lireCoutBareme(sortie: { status?: string; data?: Obj } | null | 
   const zone = tx(calc.zone_abc, 4);
   const indexe = nb(calc.coefficient_indexation);
   const source = [
-    `barème Mimmoza (get_couts_construction) : ${typologie === 'collectif_r2' ? 'collectif R+2' : 'collectif R+4'}, gamme ${tx(st.gamme, 20) ?? 'standard'}`,
+    `barème Mimmoza (get_couts_construction) : ${libelleLigneBareme(typologie, niveaux)}, gamme ${tx(st.gamme, 20) ?? 'standard'}`,
     zone ? `zone ${zone}` : 'zone ABC non appliquée',
     indexe !== null && indexe !== 1 ? `indexé ${tx(calc.indice, 10) ?? 'BT01'}` : null,
     'ordre de grandeur à confirmer par devis',
-  ].filter(Boolean).join(', ');
+  ].filter(Boolean).join(', ') + precisionLigneBareme(typologie, niveaux);
   return { valeur: Math.round(valeur * 100) / 100, typologie, source };
 }
 
@@ -75,7 +91,8 @@ export function lireCoutBareme(sortie: { status?: string; data?: Obj } | null | 
 export function avecCoutBaremeM13(base: Prealable, appeler: AppelerOutil): Prealable {
   return async (c) => {
     const pre = await base(c);
-    const typologie = typologieBareme(niveauxDuProgramme(c.livres as never));
+    const niveaux = niveauxDuProgramme(c.livres as never);
+    const typologie = typologieBareme(niveaux);
     if (!typologie) return pre;
     const m01 = obj(c.livres.get('M01')?.donnees);
     const insee = tx(m01.code_insee, 5);
@@ -83,7 +100,7 @@ export function avecCoutBaremeM13(base: Prealable, appeler: AppelerOutil): Preal
     const sortie = await appeler('get_couts_construction', {
       typologie, gamme: 'standard', ...(insee ? { code_insee: insee } : {}), ...(tx(m01.commune, 80) ? { commune: tx(m01.commune, 80) } : {}), ...(sdp ? { surface_sdp: sdp } : {}),
     }).catch(() => null);
-    const cout = lireCoutBareme(sortie as never, typologie);
+    const cout = lireCoutBareme(sortie as never, typologie, niveaux);
     return cout ? { ...(pre ?? {}), [CLE_COUT_BAREME]: cout } : pre;
   };
 }
