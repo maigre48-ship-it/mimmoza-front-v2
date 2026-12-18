@@ -218,6 +218,8 @@ function m17(sousReserve = false): Executeur {
         ['Foncier', `${enEuros(paV)} HT — prix d’acquisition saisi par l’utilisateur${charge !== null ? ` ; charge foncière admissible ${enEuros(charge)} HT, écart ${enEuros(Math.round(charge - paV))}` : ''}`, `${nomModule('M13')} — saisie de l’utilisateur`],
         ['Bilan au prix saisi', `${vr ? `sur le programme retenu (${libelleRetenu(vr)}) : ` : pnv ? 'sur le programme déclaré, non vérifié : ' : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT (foncier ${enEuros(paV)} HT compris), marge ${enEuros(bilan.marge.valeur)} HT`, `${nomModule('M13')} — calcul Mimmoza`],
       ] : [['Bilan à rebours', `${vr ? `sur le programme retenu (${libelleRetenu(vr)}) : ` : pnv ? 'sur le programme déclaré, non vérifié : ' : ''}CA ${enEuros(bilan.ca.valeur)} HT, coût ${enEuros(bilan.prixRevient.valeur)} HT${charge !== null ? `, charge foncière admissible ${enEuros(charge)} HT` : ''}`, `${nomModule('M13')} — calcul Mimmoza`]]),
+      // M13B-TRESORERIE-1 : M13b (conseillé) LIVRÉ dans la mission → cité (sinon, toujours aujourd'hui : ligne absente).
+      ...ligneTresorerieM13b(c),
     ];
     const md = [
       reserve ? '### Dossier de financement — prêt, SOUS RÉSERVE (programme non vérifié)' : '### Dossier de financement — prêt',
@@ -239,6 +241,17 @@ function m17(sousReserve = false): Executeur {
       donnees: { projet },
     };
   });
+}
+
+/** M13B-TRESORERIE-1 — ligne « Trésorerie et TRI » du dossier, seulement si M13b est livré dans la mission. Pure. */
+export function ligneTresorerieM13b(c: Pick<ContexteExecution, 'livres'>): string[][] {
+  const l = c.livres.get('M13b');
+  const d = obj(l?.donnees);
+  const t = obj(d.tresorerie);
+  if (!l?.blocs.length || nb(t.besoin_max_tresorerie_eur) === null) return [];
+  const tri = (v: unknown) => { const x = nb(obj(v).valeur_pct); return x !== null ? `${String(x).replace('.', ',')} %` : 'non calculable'; };
+  const vop = obj(obj(d.van).operation);
+  return [['Trésorerie et TRI', `besoin maximal ${enEuros(nb(t.besoin_max_tresorerie_eur)!)}, encours maximal du crédit ${enEuros(nb(t.credit_max_encours_eur) ?? 0)}, fonds propres ${enEuros(nb(t.fonds_propres_apportes_eur) ?? 0)}, durée ${nb(t.duree_operation_mois) ?? '?'} mois ; TRI de l’opération ${tri(t.tri_operation)}, TRI des fonds propres ${tri(t.tri_fonds_propres)}${nb(vop.valeur_eur) !== null ? ` ; VAN de l’opération ${enEuros(nb(vop.valeur_eur)!)} à ${String(nb(vop.taux_pct) ?? '?').replace('.', ',')} % par an` : ''} (plan mensuel, calendrier et hypothèses [H] dans le module)`, `${nomModule('M13b')} — calcul Mimmoza`]];
 }
 
 /**

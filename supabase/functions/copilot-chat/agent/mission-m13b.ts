@@ -14,6 +14,11 @@
 // INTERRUPTEUR : COPILOT_MISSION_M13B_TRESORERIE=actif (ÉTEINT par défaut ; lu par _shared/mission-carte/sans-amont.ts).
 // Éteint : M13 ne garde rien de plus, M13b n'a pas d'exécutant (rien ne change). Allumé, M13b n'est JAMAIS appelé tant
 // que la grille active déclare M13b « bientôt » (le devis l'écarte, la base refuse tout devis qui le contient).
+// M13B-TRESORERIE-1 (18/12/2026) : M13b rendu livrable (même interrupteur) — calendrier calé sur les durées du bilan de M13
+// (acquisition, permis, purge, travaux, commercialisation ; source ou [H] par durée), dépenses par nature et recettes VEFA par
+// période, plan de financement (fonds propres, crédit, appels de fonds VEFA, GFA), frais financiers expliqués, VAN de
+// l'opération et des fonds propres (taux saisissables, sinon [H]), variante indicative d'apport [H] quand aucun apport n'est
+// saisi (bilan de M13 intact). M17 cite M13b s'il est livré dans la mission.
 // Module pur (aucune E/S).
 // =============================================================================
 
@@ -22,6 +27,8 @@ import type { Bloc } from '../../_shared/conversation/blocs.ts';
 import { PanneModule, type ContexteExecution, type Executeur, type Prealable, type ResultatModule } from '../../_shared/mission-carte/execution.ts';
 import { bilanProgramme, enEuros, type EntreesProgramme } from '../../_shared/finance/bilan/programme.ts';
 import { lireEntreesBanque, type EntreesBanqueLues } from '../../_shared/finance/bilan/tresorerieProgramme.ts';
+import { calendrierEtFraisFinanciers } from '../../_shared/finance/bilan/calendrier.ts';
+import { van } from '../../_shared/finance/bilan/tri.ts';
 import { texteReserveProgramme } from './mission-carte-documents.ts';
 
 type Obj = Record<string, unknown>;
@@ -47,6 +54,23 @@ export function entreesTresorerieDeM13(entrees: EntreesProgramme, foncierEur: nu
 export const CLE_FONDS_PROPRES = 'fonds_propres_eur';
 
 /**
+ * M13B-TRESORERIE-1 — taux d'actualisation de la VAN, saisissables (% par an) : opération et fonds propres. Sans saisie :
+ *   · opération : taux annuel du crédit RETENU par le bilan (même hypothèse que les intérêts, [H] si défaut du moteur) —
+ *     la VAN dit alors ce que l'opération crée au-delà du coût de son financement ;
+ *   · fonds propres : TAUX_ACTUALISATION_FP_A_VALIDER, hypothèse [H] À FIXER PAR ALBÉ (aucune source publique : rentabilité
+ *     exigée par l'investisseur, propre à chaque promoteur).
+ */
+export const CLE_TAUX_ACTUALISATION_PROJET = 'taux_actualisation_projet_pct';
+export const CLE_TAUX_ACTUALISATION_FP = 'taux_actualisation_fonds_propres_pct';
+export const TAUX_ACTUALISATION_FP_A_VALIDER = 15;
+/**
+ * M13B-TRESORERIE-1 — sans apport saisi, le moteur porte tout le besoin par le crédit (aucun TRI des fonds propres). M13b
+ * montre ALORS, à part et sans toucher au bilan de M13, une VARIANTE indicative où l'apport vaut cette part du coût total HT
+ * (hypothèse [H] À FIXER PAR ALBÉ : ordre de grandeur demandé par les banques, aucune source publique retenue).
+ */
+export const PART_FONDS_PROPRES_A_VALIDER = 10;
+
+/**
  * Préalable de M13b : entrées banque SAISIES par l'utilisateur (postes bancaires, appels de fonds VEFA, apport), lues
  * par la MÊME fonction que l'outil et le dossier du site (`lireEntreesBanque`). Rien de saisi : undefined. Une valeur
  * illisible est ignorée et dite (jamais corrigée). Pure.
@@ -62,10 +86,15 @@ export const prealableM13b: Prealable = ({ saisies }) => {
   let gfaDouble = false;
   const lues: EntreesBanqueLues = lireEntreesBanque(saisies, num, () => invalides.push('appels_fonds_vefa'), () => { gfaDouble = true; });
   const fp = num(CLE_FONDS_PROPRES, 1e12);
+  // M13B-TRESORERIE-1 : taux d'actualisation saisis (absents : clés absentes, préalable d'avant).
+  const tap = num(CLE_TAUX_ACTUALISATION_PROJET, 100);
+  const taf = num(CLE_TAUX_ACTUALISATION_FP, 100);
   const out: Obj = {
     ...(lues.postesBancaires && !gfaDouble ? { postesBancaires: lues.postesBancaires } : {}),
     ...(lues.appelsFondsVefa ? { appelsFondsVefa: lues.appelsFondsVefa } : {}),
     ...(fp !== undefined ? { fondsPropresEur: fp } : {}),
+    ...(tap !== undefined ? { tauxActualisationProjetPct: tap } : {}),
+    ...(taf !== undefined ? { tauxActualisationFpPct: taf } : {}),
     ...(invalides.length ? { invalides } : {}),
     ...(gfaDouble ? { gfa_double: true } : {}),
   };
@@ -76,6 +105,36 @@ const ligneMois = (m: Obj): string => {
   const n = (k: string) => nb(m[k]) ?? 0;
   return `| ${String(n('mois') + 1)}${tx(m.date, 10) ? ` (${tx(m.date, 10)})` : ''} | ${e0(n('encaissements'))} | ${e0(n('decaissementsOperation'))} | ${e0(n('fraisFinanciers'))} | ${e0(n('apportFondsPropres'))} | ${e0(n('tirageCredit'))} | ${e0(n('remboursementCredit'))} | ${e0(n('encoursCredit'))} | ${e0(n('tresorerieFinDeMois'))} | ${Math.round(n('ventesCumuleesPct'))} % | ${Math.round(n('avancementTravauxPct'))} % |`;
 };
+
+/** M13B-TRESORERIE-1 — VAN (€, arrondie) de flux MENSUELS à un taux ANNUEL (%) : mois 0 non actualisé, taux mensuel
+ *  équivalent (1 + a)^(1/12) − 1 — même convention que le TRI annualisé du moteur (tri.ts). Pure. */
+export function vanAnnuelle(flux: readonly number[], tauxAnnuelPct: number): number {
+  return Math.round(van(flux, Math.pow(1 + tauxAnnuelPct / 100, 1 / 12) - 1)) || 0;
+}
+/** Flux de l'opération (encaissements − décaissements, hors financement) et des fonds propres (distribution − apports). */
+const fluxOperation = (mois: readonly Obj[]) => mois.map((m) => nb(m.fluxOperation) ?? 0);
+const fluxFondsPropres = (mois: readonly Obj[]) => mois.map((m) => (nb(m.distributionFondsPropres) ?? 0) - (nb(m.apportFondsPropres) ?? 0));
+const aDesApports = (mois: readonly Obj[]) => mois.some((m) => (nb(m.apportFondsPropres) ?? 0) > 0.005);
+
+const NATURES = [['foncier', 'Foncier'], ['travaux', 'Travaux'], ['honoraires', 'Honoraires et études'], ['taxes', 'Taxes'], ['commercial', 'Commercialisation'], ['structure', 'Structure']] as const;
+const CLE_DUREE_PHASE: Readonly<Record<string, string>> = { acquisition: 'dureeAcquisitionMois', permis: 'dureePermisMois', purge: 'dureePurgeMois', travaux: 'dureeTravauxMois', commercialisation: 'dureeCommercialisationMois' };
+
+/** Dépenses (par nature) et recettes cumulées sur 3 périodes du calendrier : avant l'acte, acte → livraison, après. Pure. */
+export function depensesParPeriode(mois: readonly Obj[], moisActe: number, livraison: number): { libelle: string; de: number; a: number; encaissements_eur: number; frais_financiers_eur: number; natures_eur: Record<string, number> }[] {
+  const fin = mois.length;
+  const periodes = [
+    { libelle: 'Avant l’acte (promesse, permis, purge)', de: 0, a: Math.min(moisActe, fin) },
+    { libelle: 'De l’acte à la livraison (travaux)', de: Math.min(moisActe, fin), a: Math.min(livraison, fin) },
+    { libelle: 'Après la livraison (solde des ventes)', de: Math.min(livraison, fin), a: fin },
+  ];
+  return periodes.filter((x) => x.a > x.de).map((x) => {
+    const tranche = mois.slice(x.de, x.a);
+    const somme = (f: (m: Obj) => number) => Math.round(tranche.reduce((s, m) => s + f(m), 0));
+    const natures_eur: Record<string, number> = {};
+    for (const [k] of NATURES) natures_eur[k] = somme((m) => nb(obj(m.decaissementsParNature)[k]) ?? 0);
+    return { ...x, encaissements_eur: somme((m) => nb(m.encaissements) ?? 0), frais_financiers_eur: somme((m) => nb(m.fraisFinanciers) ?? 0), natures_eur };
+  });
+}
 
 /** M13b — plan de trésorerie mensuel du bilan de M13 (même moteur, mêmes entrées). */
 export function executeurM13b(): Executeur {
@@ -111,8 +170,43 @@ export function executeurM13b(): Executeur {
     const reserve = pnv.sans_m06 === true && tx(pnv.raison_m06) ? texteReserveProgramme(tx(pnv.raison_m06)!) : null;
     const tri = (x: { valeur_pct: number | null; motif: string | null }) => (x.valeur_pct !== null ? pctFr(x.valeur_pct) : `non calculable (${x.motif ?? 'motif non donné'})`);
     const av = r.appels_fonds_vefa;
-    const LIB_JALON = { fondations: 'achèvement des fondations', hors_eau: 'mise hors d’eau', achevement: 'achèvement' } as const;
+    const LIB_JALON = { fondations: 'à l’achèvement des fondations', hors_eau: 'à la mise hors d’eau', achevement: 'à l’achèvement' } as const; // M13B-TRESORERIE-1 : « à la mise » (avant : « à l’mise »)
     const postes = r.postes_a_chiffrer ?? [];
+
+    // ── M13B-TRESORERIE-1 : calendrier calé sur les durées du bilan de M13 (mêmes règles que le moteur), VAN, financement ──
+    const cf = calendrierEtFraisFinanciers(base);
+    if (!cf) throw new PanneModule('calendrier du bilan non calculable : aucune trésorerie');
+    const cal = cf.calendrier;
+    const phase = (k: string) => cal.phases.find((x) => x.cle === k);
+    const moisActe = phase('purge')?.fin_mois ?? 0;
+    const livraison = phase('travaux')?.fin_mois ?? mois.length;
+    const periodes = depensesParPeriode(mois, moisActe, livraison);
+    const tauxCredit = cf.frais_financiers.taux_credit_pct;
+    const tauxCreditH = cf.frais_financiers.taux_credit_provenance === 'defaut';
+    const tap = nb(pre.tauxActualisationProjetPct);
+    const taf = nb(pre.tauxActualisationFpPct);
+    const vanOp = { taux_pct: tap ?? tauxCredit, provenance: tap !== null ? 'utilisateur' : tauxCreditH ? 'defaut_taux_credit' : 'taux_credit', valeur_eur: vanAnnuelle(fluxOperation(mois), tap ?? tauxCredit) };
+    const tauxFp = taf ?? TAUX_ACTUALISATION_FP_A_VALIDER;
+    const vanFp = aDesApports(mois) ? { taux_pct: tauxFp, provenance: taf !== null ? 'utilisateur' : 'defaut', valeur_eur: vanAnnuelle(fluxFondsPropres(mois), tauxFp) } : null;
+    const srcVanOp = tap !== null ? 'taux saisi' : `taux du crédit du bilan${tauxCreditH ? ' [H]' : ''}`;
+    const srcVanFp = taf !== null ? 'taux saisi' : '[H] rentabilité exigée des fonds propres, à remplacer par la vôtre';
+    // Variante indicative : aucun apport SAISI → apport [H] = PART_FONDS_PROPRES_A_VALIDER % du coût total (bilan de M13 intact).
+    const sansApportSaisi = nb(entreesT.fondsPropresEur) === null;
+    const fpH = Math.round(r.bilan.cout_total_eur * PART_FONDS_PROPRES_A_VALIDER / 100);
+    const rv = sansApportSaisi && fpH > 0 ? bilanProgramme({ ...entreesT, fondsPropresEur: fpH }, { tresorerieMensuelle: true }) : null;
+    const moisV = rv?.tresorerie_mensuelle?.mois as unknown as readonly Obj[] | undefined;
+    const variante = rv && rv.statut === 'ok' && rv.bilan && rv.tresorerie && moisV ? {
+      part_cout_total_pct: PART_FONDS_PROPRES_A_VALIDER, apport_eur: fpH,
+      fonds_propres_apportes_eur: rv.tresorerie.fonds_propres_apportes_eur, credit_max_encours_eur: rv.tresorerie.credit_max_encours_eur,
+      frais_financiers_eur: rv.tresorerie.frais_financiers_eur, resultat_eur: rv.bilan.resultat_eur,
+      tri_fonds_propres: rv.tresorerie.tri_fonds_propres, van_fonds_propres: { taux_pct: tauxFp, valeur_eur: vanAnnuelle(fluxFondsPropres(moisV), tauxFp) },
+    } : null;
+    const gfa = r.bilan.postes.find((x) => x.cle === 'financier.garantie');
+    const gfaAChiffrer = postes.some((x) => x.cle === 'financier.garantie');
+    const vefaAvantLivraison = Math.round(mois.slice(0, livraison).reduce((s, m) => s + (nb(m.encaissements) ?? 0), 0));
+    const dureeDe = (k: string) => cal.durees.find((x) => x.cle === CLE_DUREE_PHASE[k]);
+    const moisDe = (de: number, a: number) => (a > de ? `mois ${de + 1} à ${a}` : '—');
+
     const md = [
       `### Plan de trésorerie mensuel${reserve ? ' — SOUS RÉSERVE (programme non vérifié)' : ''}`,
       ...(reserve ? [`> **Réserve — ${reserve}.**\n`] : []),
@@ -127,20 +221,51 @@ export function executeurM13b(): Executeur {
       `| Intérêts sur l’encours | ${e0(t.interets_eur)} |`,
       `| Frais financiers (total du bilan) | ${e0(t.frais_financiers_eur)} |`,
       `| TRI de l’opération | ${tri(t.tri_operation)} |`,
+      `| VAN de l’opération (à ${pctFr(vanOp.taux_pct)} par an, ${srcVanOp}) | ${e0(vanOp.valeur_eur)} |`,
       `| TRI des fonds propres | ${tri(t.tri_fonds_propres)} |`,
-      '\n**Mois par mois** (€ HT ; encaissements = appels de fonds VEFA des acquéreurs)',
-      '| Mois | Encaissements | Décaissements | Frais financiers | Apport FP | Tirage crédit | Remboursement | Encours crédit | Trésorerie fin de mois | Ventes cumulées | Travaux |\n|---|---|---|---|---|---|---|---|---|---|---|',
-      ...mois.slice(0, 120).map(ligneMois),
+      `| VAN des fonds propres | ${vanFp ? `${e0(vanFp.valeur_eur)} (à ${pctFr(vanFp.taux_pct)} par an, ${srcVanFp})` : 'non calculable (aucun apport en fonds propres) — voir la variante ci-dessous'} |`,
+      '\n**Plan de financement** (€ HT, au besoin maximal de l’opération)',
+      '| Ressource | Montant | Source |\n|---|---|---|',
+      `| Fonds propres | ${e0(t.fonds_propres_apportes_eur)} | ${sansApportSaisi ? '[H] aucun apport saisi (un déficit final serait comblé par les fonds propres)' : 'apport saisi'} |`,
+      `| Crédit promoteur (encours maximal) | ${e0(t.credit_max_encours_eur)} | taux de ${pctFr(tauxCredit)} par an${tauxCreditH ? ' [H]' : ''}, intérêts sur l’encours réel |`,
+      `| Appels de fonds VEFA encaissés avant la livraison | ${e0(vefaAvantLivraison)} | ventes au rythme du bilan [H], plafonds de l’art. R261-14 du CCH |`,
+      `| Garantie financière d’achèvement (coût) | ${gfaAChiffrer || !gfa ? 'à chiffrer (0 € compté)' : e0(gfa.montant_eur)} | ${gfaAChiffrer || !gfa ? 'non saisie : demandez le taux à votre banque ou à votre assureur' : 'saisie'} |`,
+      '\n**Calendrier** (durées du bilan de M13, mêmes règles que le moteur ; mois 1 = signature de la promesse)',
+      '| Phase | Période | Durée | Source |\n|---|---|---|---|',
+      ...cal.phases.map((x) => { const d = dureeDe(x.cle); return `| ${x.libelle} | ${moisDe(x.debut_mois, x.fin_mois)} | ${x.duree_mois} mois | ${d ? (d.provenance === 'utilisateur' ? 'donnée de l’utilisateur' : '[H] valeur par défaut du bilan Mimmoza') : 'calcul'} |`; }),
+      `Acte d’acquisition (foncier payé) au mois ${moisActe + 1}, livraison à la fin du mois ${livraison} (solde des ventes appelé le mois suivant). ${cal.legende_hypothese ?? ''}`.trim(),
+      '\n**Dépenses et recettes par période** (€ HT, sommes des mois arrondies à l’euro)',
+      `| Période | Mois | Recettes (VEFA) | ${NATURES.map(([, l]) => l).join(' | ')} | Frais financiers |\n|---|---|---|${NATURES.map(() => '---|').join('')}---|`,
+      ...periodes.map((x) => `| ${x.libelle} | ${moisDe(x.de, x.a)} | ${e0(x.encaissements_eur)} | ${NATURES.map(([k]) => e0(x.natures_eur[k])).join(' | ')} | ${e0(x.frais_financiers_eur)} |`),
+      ...(!saisie ? [`\n**Frais financiers expliqués** : ${cf.frais_financiers.explication}`] : []),
+      ...(variante ? [
+        `\n**Variante indicative — apport de fonds propres de ${PART_FONDS_PROPRES_A_VALIDER} % du coût total [H]** (ce n’est PAS le bilan de M13 : l’apport remplace une partie du crédit, donc moins d’intérêts ; saisissez votre apport réel pour le chiffre exact)`,
+        '| Indicateur | Variante |\n|---|---|',
+        `| Apport de fonds propres | ${e0(variante.fonds_propres_apportes_eur)} |`,
+        `| Encours maximal du crédit | ${e0(variante.credit_max_encours_eur)} |`,
+        `| Frais financiers | ${e0(variante.frais_financiers_eur)} |`,
+        `| Résultat | ${e0(variante.resultat_eur)} HT (M13 : ${e0(r0.bilan.resultat_eur)} HT) |`,
+        `| TRI des fonds propres | ${tri(variante.tri_fonds_propres)} |`,
+        `| VAN des fonds propres (à ${pctFr(tauxFp)} par an, ${srcVanFp}) | ${e0(variante.van_fonds_propres.valeur_eur)} |`,
+      ] : []),
       ...(av ? [
         `\n**Appels de fonds VEFA** (${av.reference}) : mode « ${av.mode === 'jalons' ? 'jalons du chantier' : 'à l’avancement des travaux'} »${av.jalons_indisponibles ? ` — jalons non calculés : ${av.jalons_indisponibles}` : ''}.`,
-        ...av.controles.map((x) => `- Plafond ${x.plafond_pct} % à l’${LIB_JALON[x.jalon]} : ${x.tenu === null ? 'non vérifiable' : `${x.tenu ? 'tenu' : 'DÉPASSÉ'} (au plus ${x.part_max_pct !== null ? pctFr(x.part_max_pct) : '?'} du prix encaissé)`}`),
+        ...av.controles.map((x) => `- Plafond ${x.plafond_pct} % ${LIB_JALON[x.jalon]} : ${x.tenu === null ? 'non vérifiable' : `${x.tenu ? 'tenu' : 'DÉPASSÉ'} (au plus ${x.part_max_pct !== null ? pctFr(x.part_max_pct) : '?'} du prix encaissé)`}`),
       ] : []),
       ...(postes.length ? ['\n**Postes attendus par la banque, comptés 0 € faute de saisie** (le prix de revient est sous-estimé d’autant) :', ...postes.map((x) => `- ${x.libelle} : ${x.motif}`)] : []),
       ...(Array.isArray(pre.invalides) && pre.invalides.length ? [`\nValeurs saisies illisibles, non prises : ${(pre.invalides as string[]).join(', ')}.`] : []),
       ...(pre.gfa_double ? ['\nGarantie financière d’achèvement donnée en % ET en € : aucune des deux n’est prise (une seule forme).'] : []),
-      `\nCalendrier, taux du crédit et rythme des ventes : valeurs [H] du moteur sauf saisie. _${MENTION_PROFESSIONNEL}_`,
+      '\n**Mois par mois** (€ HT ; encaissements = appels de fonds VEFA des acquéreurs)',
+      '| Mois | Encaissements | Décaissements | Frais financiers | Apport FP | Tirage crédit | Remboursement | Encours crédit | Trésorerie fin de mois | Ventes cumulées | Travaux |\n|---|---|---|---|---|---|---|---|---|---|---|',
     ].join('\n');
-    const bloc: Bloc = { type: 'texte', markdown: md.slice(0, 19_000), resume: `Trésorerie : besoin maximal ${e0(t.besoin_max_tresorerie_eur)}, TRI fonds propres ${tri(t.tri_fonds_propres)}${reserve ? ' (programme non vérifié)' : ''}.`.slice(0, 280) };
+    const pied = `\nCalendrier, taux du crédit, rythme des ventes et taux d’actualisation : valeurs [H] sauf saisie. _${MENTION_PROFESSIONNEL}_`;
+    // Le tableau mensuel vient en dernier ; il est coupé (et la coupure dite) s'il ne tient pas dans le bloc.
+    const lignes: string[] = [];
+    let taille = md.length + pied.length + 120;
+    for (const m of mois.slice(0, 120)) { const l = ligneMois(m); if (taille + l.length + 1 > 19_000) break; lignes.push(l); taille += l.length + 1; }
+    const coupe = lignes.length < mois.length ? [`\n_Tableau limité aux ${lignes.length} premiers mois sur ${mois.length} (indicateurs calculés sur toute la durée)._`] : [];
+    const markdown = [md, ...lignes, ...coupe, pied].join('\n');
+    const bloc: Bloc = { type: 'texte', markdown: markdown.slice(0, 19_000), resume: `Trésorerie : besoin maximal ${e0(t.besoin_max_tresorerie_eur)}, TRI opération ${tri(t.tri_operation)}, TRI fonds propres ${tri(t.tri_fonds_propres)}${reserve ? ' (programme non vérifié)' : ''}.`.slice(0, 280) };
     const idu = tx(obj(c.livres.get('M01')?.donnees).idu, 20) ?? 'parcelle';
     return {
       blocs: [bloc],
@@ -150,6 +275,12 @@ export function executeurM13b(): Executeur {
         ...(av ? { appels_fonds_vefa: av } : {}),
         postes_a_chiffrer: postes,
         saisies_banque: saisie,
+        // M13B-TRESORERIE-1 : VAN, calendrier, dépenses par période, financement, variante indicative (lus par M17).
+        van: { operation: vanOp, fonds_propres: vanFp },
+        calendrier: { mois_acte: moisActe, livraison_mois: livraison, phases: cal.phases.map((x) => ({ cle: x.cle, debut_mois: x.debut_mois, fin_mois: x.fin_mois, provenance: dureeDe(x.cle)?.provenance ?? null })) },
+        depenses_par_periode: periodes,
+        financement: { fonds_propres_eur: t.fonds_propres_apportes_eur, credit_max_encours_eur: t.credit_max_encours_eur, vefa_avant_livraison_eur: vefaAvantLivraison, gfa_eur: gfaAChiffrer || !gfa ? null : gfa.montant_eur, taux_credit_pct: tauxCredit, taux_credit_hypothese: tauxCreditH },
+        ...(variante ? { variante_fonds_propres: variante } : {}),
         ...(reserve ? { programme_non_verifie: { sans_m06: true, raison_m06: tx(pnv.raison_m06)! } } : {}),
       },
     };
