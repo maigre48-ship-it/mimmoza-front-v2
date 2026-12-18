@@ -85,14 +85,16 @@ test('M10 : tableau point par point avec la valeur mesurée, réserve, PDF ; jam
   const r = await executeurM10(OPT)(ctx(livres()));
   const t = md(r);
   assert.match(t, /\| Point \| Exigence \(texte\) \| Mesuré sur le plan \| Résultat \|/);
-  assert.match(t, /Escalier commun — giron .*≈ 27 cm.*\*\*non conforme\*\*/);
+  // À VALIDER PAR ALBÉ (ESCALIER-1) : giron 28 cm (16 marches), conforme ; ≈ 27 cm non conforme avant.
+  assert.match(t, /Escalier commun — giron .*≈ 28 cm.*\| conforme \|/);
   assert.match(t, /aucun verdict global/);
   assert.match(t, /contrôleur technique ou un architecte/);
   assert.doesNotMatch(t, /projet (est )?conforme|bâtiment (est )?conforme/i);
   const docs = r.blocs.find((b) => b.type === 'liste_documents') as unknown as { documents: { format: string; media: { chemin: string } }[] };
   assert.equal(docs.documents[0].format, 'PDF');
   assert.ok(depot.has(docs.documents[0].media.chemin));
-  assert.ok((r.donnees!.pmr as { compte: { non_conforme: number } }).compte.non_conforme >= 2);
+  // À VALIDER PAR ALBÉ (ESCALIER-1) : ≥ 2 avant (hauteur de marche et giron) ; plus aucun point mesuré non conforme.
+  assert.equal((r.donnees!.pmr as { compte: { non_conforme: number } }).compte.non_conforme, 0);
 });
 
 test('M10 : pannes AVANT affichage (remboursé) — M08 absent, plans du service moteur, plans changés, réponse illisible', async () => {

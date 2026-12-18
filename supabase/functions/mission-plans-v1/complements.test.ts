@@ -37,7 +37,7 @@ test('pmr : même dessin que les plans de M08 (même empreinte), contrôle et PD
   const j = (await r.json()) as Res;
   assert.equal(j.resultat.empreinte, plans.resultat.empreinte, 'le contrôle porte sur les plans livrés par M08');
   assert.equal(j.resultat.pmr.version, 'pmr-principe/1');
-  assert.ok(j.resultat.pmr.points.some((p: { id: string; statut: string }) => p.id === 'escalier_giron' && p.statut === 'non_conforme'));
+  assert.ok(j.resultat.pmr.points.some((p: { id: string; statut: string }) => p.id === 'escalier_giron' && p.statut === 'conforme')); // À VALIDER PAR ALBÉ (ESCALIER-1) : non_conforme avant (giron 27 cm)
   assert.equal(j.resultat.permis, undefined);
   assert.equal(j.resultat.fichiers.length, 1);
   const f = j.resultat.fichiers[0];

@@ -80,10 +80,24 @@ const LARGEUR_SDE_M = 2.4;
 const PROF_FOND_T1_M = 3;
 const LARGEUR_CHAMBRE_TRAVERSANT_M = 2.9;
 const SEJOUR_MIN_M = 4;
-/** Volée droite de la cage : marches de ≈ 17,5 cm (15 pour 2,70 m), giron 0,27 m, largeur 1,20 m. */
-const MARCHES_ETAGE = Math.max(12, Math.round(HAUTEUR_ETAGE_REFERENCE_M / 0.175));
-const LONGUEUR_VOLEE_M = Math.round(MARCHES_ETAGE * 0.27 * 100) / 100;
-const LARGEUR_VOLEE_M = 1.2;
+/**
+ * ESCALIER-1 (18/12/2026) — volée droite de la cage, escalier des parties communes (arrêté du 24/12/2015, bâtiments
+ * d'habitation collectifs neufs) : hauteur de marche ≤ 17 cm, giron ≥ 28 cm, largeur ≥ 1,00 m entre mains courantes.
+ *   · marches = ⌈hauteur d'étage ÷ 0,17⌉ : 16 pour 2,70 m, soit 16,875 cm (15 de 18 cm avant) ;
+ *   · giron 0,28 m (0,27 avant) ; Blondel 2h + g = 2 × 16,875 + 28 = 61,75 cm (fourchette usuelle 60–64) ;
+ *   · longueur dessinée = marches × giron = 4,48 m (convention du contrôle M10, de la 3D et de l'IFC : une marche par
+ *     giron, la dernière au nez du palier) ; elle tient dans la cage (11,70 m de profondeur utile) : cage inchangée ;
+ *   · largeur de volée 1,20 m = 1,00 m d'emmarchement entre deux mains courantes de 0,10 m.
+ */
+export const CONTREMARCHE_MAX_M = 0.17;
+export const GIRON_ESCALIER_M = 0.28;
+export const LARGEUR_VOLEE_M = 1.2;
+export const MAIN_COURANTE_M = 0.1;
+export const MARCHES_ETAGE = Math.max(12, Math.ceil(HAUTEUR_ETAGE_REFERENCE_M / CONTREMARCHE_MAX_M - 1e-9));
+export const LONGUEUR_VOLEE_M = Math.round(MARCHES_ETAGE * GIRON_ESCALIER_M * 100) / 100;
+/** Hauteur de marche (m) et formule de Blondel 2h + g (m) de l'escalier commun proposé. */
+export const HAUTEUR_MARCHE_M = HAUTEUR_ETAGE_REFERENCE_M / MARCHES_ETAGE;
+export const BLONDEL_M = 2 * HAUTEUR_MARCHE_M + GIRON_ESCALIER_M;
 /** Deux logements traversants par palier (un de chaque côté de la cage). */
 const MAX_PAR_PALIER = 2;
 
@@ -666,7 +680,9 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
       if (niv < niveauxUtiles - 1) {
         const xc = p.wA + LARGEUR_CAGE_M / 2;
         const marches = MARCHES_ETAGE;
-        // La volée (15 marches pour 2,70 m) s'arrête avant les portes palières des logements.
+        // ESCALIER-1 : 16 marches de 16,875 cm, giron 0,28 m (4,48 m) ; départ contre la façade arrière comme avant,
+        // arrivée à 7,27 m de la façade avant (7,70 m avant) : palier d'arrivée de toute la largeur de la cage. Les
+        // portes palières (6,55 à 7,45 m) longent désormais la trémie sur 0,18 m, côté passage latéral de 0,80 m.
         const long = LONGUEUR_VOLEE_M;
         const larg = LARGEUR_VOLEE_M;
         const y1 = PROFONDEUR_PLOT_M - 0.25;
@@ -733,6 +749,7 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
     `Recul : ${fr(margeMin)} m au plus près des limites (${fr(recul)} m exigés).`,
     `${logements.length} logements : surface habitable ${fr(shab, 0)} m² (pièces des logements au nu intérieur des murs, entrées et dégagements compris), hors ${fr(communs, 0)} m² de halls et paliers communs${libres > 0.5 ? ` et ${fr(libres, 0)} m² de plateaux non affectés` : ""} ; surface de plancher approchée ${fr(sdp, 0)} m² (nu intérieur des façades, trémies déduites, avant les autres déductions réglementaires).`,
     `Hypothèses validées par Albé le 15/12/2026 : hauteur d'étage de référence ${fr(HAUTEUR_ETAGE_REFERENCE_M, 2)} m ; combles non chiffrés (ni surface ni logement).`,
+    `Escalier commun : volée droite de ${MARCHES_ETAGE} marches de ${fr(HAUTEUR_MARCHE_M * 100, 1)} cm (≤ ${fr(CONTREMARCHE_MAX_M * 100, 0)} cm), giron ${fr(GIRON_ESCALIER_M * 100, 0)} cm (≥ 28 cm), ${fr(LARGEUR_VOLEE_M, 2)} m de large (${fr(LARGEUR_VOLEE_M - 2 * MAIN_COURANTE_M, 2)} m entre mains courantes) ; Blondel 2h + g = ${fr(BLONDEL_M * 100, 2)} cm.`,
     ...constatsConv,
     "Stationnement, locaux communs, accessibilité PMR détaillée et structure ne sont pas étudiés.",
     MENTION_PROPOSITION,
