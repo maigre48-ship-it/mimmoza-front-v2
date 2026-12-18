@@ -15,6 +15,9 @@ import {
 // VIS-34 : projet en vigueur (dessin validé) enregistré avec la 3D préparée.
 import { lireResumeProjet, resumeConceptionProjet, resumeVolumeProjet, type ResumeProjetEnVigueur } from '../../../../src/lib/studio/projetEnVigueur.ts';
 
+// MISSION-ECARTS-1 (point 6) : mission à la carte livrée dans le fil (terrain, programme, maquette M07, bons M14 / M15).
+import { consigneMissionLivree, heriterMissionServeur, type MissionLivreeServeur } from './parcours-mission.ts';
+
 // VIS-21 : mission de conception qui fait foi (une conception terminée n'est pas masquée par un devis postérieur).
 export { missionConceptionDeReference } from '../../../../src/lib/studio/parcours.ts';
 
@@ -35,6 +38,8 @@ export interface EntreeParcoursServeur {
   messageCourant: string;
   /** VIS-18b — ligne studio_temoins de la conversation (colonne `temoin`), s'il y en a une (table absente : null). */
   temoin?: unknown;
+  /** MISSION-ECARTS-1 — mission à la carte la plus récente du fil (copilot_tool_calls) ; absente / null : bloc d'avant. */
+  missionALaCarte?: MissionLivreeServeur | null;
 }
 
 /**
@@ -118,7 +123,7 @@ export function sourcesServeur(e: EntreeParcoursServeur): SourcesParcours {
   const s = sourcesDeLInstantane(instantane, type);
   const prep = resumePreparation(e.preparation);
   const habillageFil = textes.some((t) => /```mimmoza-brief/.test(t)) ? 'Habillage choisi dans la conversation.' : null;
-  return {
+  return heriterMissionServeur({
     ...s,
     type,
     terrain: prep.terrain ?? terrainDesCriteres(e.mission?.criteres),
@@ -132,7 +137,7 @@ export function sourcesServeur(e: EntreeParcoursServeur): SourcesParcours {
     travaux: e.travaux.map(travailParcours).filter((t): t is TravailParcours => t !== null),
     apercuValide: apercuValideDesMessages(textes),
     temoinStudio: temoinDeLaBase(e.temoin ?? null),
-  };
+  }, e.missionALaCarte ?? null);
 }
 
 /** Le bloc est-il utile à ce tour ? (projet en 3D, conception, rendus, ou demande d'image / film / visite) */
@@ -145,5 +150,6 @@ export function parcoursPertinent(e: EntreeParcoursServeur): boolean {
 export function blocParcoursServeur(e: EntreeParcoursServeur): { bloc: string; parcours: Parcours | null } {
   if (!parcoursPertinent(e)) return { bloc: '', parcours: null };
   const parcours = calculerParcours(sourcesServeur(e));
-  return { bloc: blocParcoursSysteme(parcours), parcours };
+  const mission = consigneMissionLivree(e.missionALaCarte ?? null);
+  return { bloc: mission ? `${blocParcoursSysteme(parcours)}\n${mission}` : blocParcoursSysteme(parcours), parcours };
 }

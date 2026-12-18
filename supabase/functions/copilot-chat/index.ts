@@ -155,6 +155,7 @@ import { m07LivrablesAchetesActif } from '../_shared/mission-file/livrablesM07.t
 import { lireAction } from '../_shared/conversation/blocs.ts';
 // MARCHE-1 : étude de marché DVF (dvf-comparables-v1 ≥ 2.1.0) relayée au modèle, bornée.
 import { etudePourChat } from '../_shared/marche/blocEtudeMarche.ts';
+import { etudeDvfAuJour } from '../_shared/marche/etudeAuJour.ts';
 // MARCHE-ETUDE-NEUF-1 : get_etude_marche par segment (interrupteur COPILOT_ETUDE_MARCHE_SEGMENTS ; éteint, rien ne change).
 import { etudeMarcheSegmentee, outilEtudeMarcheAvecSegments, segmentsEtudeMarcheActifs } from '../_shared/marche/etudeMarcheSegments.ts';
 // MARCHE-TYPE-1 : type de projet → comparables DVF du bon type, élargissement dit (module pur, sans le moteur).
@@ -270,6 +271,8 @@ const CONSIGNE_FILM_CHAT =
 // VIS-16 : « Préparer la plaquette » — état réel des missions, pack plaquette.
 import { blocEtatMissions, consignePlaquette, demandePlaquette, OUTILS_ETAT_VOLATIL, type MissionEtatReel } from './agent/plaquette.ts';
 import { etatMissionsUtile } from './agent/etat-missions.ts';
+// MISSION-ECARTS-1 (point 6) : mission à la carte livrée relue dans copilot_tool_calls pour le bloc du parcours.
+import { OUTIL_SORTIES_A_LA_CARTE, missionLivreeDesSorties } from './agent/parcours-mission.ts';
 // VIS-17 : parcours guidé (image / film / visite) — bloc « PARCOURS — FAIT FOI » relu à chaque message.
 // VIS-20 : sur la page MimmozIA, le parcours ne quitte jamais le chat (outils et pages retirés, consigne).
 import { CONSIGNE_RESTER_DANS_LE_CHAT, estPageMimmozIA, outilHorsChat, refusRouteHorsChat } from './agent/rester-dans-le-chat.ts';
@@ -6288,7 +6291,9 @@ async function toolDvfComparables(input: Record<string, unknown>, ctx: MimmozaCo
       };
       const brutCtx = ctx as unknown as Record<string, unknown>;
       const surfaceBien = surfaceBienDuMessage(brutCtx.message_utilisateur) ?? (typeof ctx.surface === 'number' ? ctx.surface : null);
-      const raw = annoterEtudeAncrage(await callInternalFunction(dedicated, body), ancrage);
+      // MISSION-ECARTS-1 (point 4) : étude relue dans le cache de 7 jours de dvf-comparables-v1 → décalage de publication
+      // recalculé à la date du jour (le 18/12, une étude du 15/12 écrivait « … avant le 15/12/2026 »).
+      const raw = annoterEtudeAncrage(etudeDvfAuJour(await callInternalFunction(dedicated, body), new Date().toISOString().slice(0, 10)), ancrage);
       const s = summarizeDvfDedicated(raw, { surfaceBien });
       const point_origine = ancrage.origine;
       // MARCHE-TYPE-1 : comparables du type du projet, élargissement (périmètre, puis autre type) DIT en toutes lettres.
@@ -11760,7 +11765,7 @@ async function buildEtatMissionsBlock(conversationId: string, userId: string, to
 async function buildParcoursBlock(conversationId: string, userId: string, instantane: unknown, messageCourant: string): Promise<string> {
   try {
     const admin = getAdmin();
-    const [missions, preparations, travaux, messagesUtilisateur, temoins, messagesBlocs] = await Promise.all([
+    const [missions, preparations, travaux, messagesUtilisateur, temoins, messagesBlocs, sortiesALaCarte] = await Promise.all([
       // VIS-21 : les 10 dernières conceptions — une conception terminée n'est pas masquée par un devis postérieur.
       admin.from('agent_missions').select('id, type, statut, criteres, cree_le').eq('conversation_id', conversationId).eq('user_id', userId)
         .eq('type', 'conception').order('cree_le', { ascending: false }).limit(10),
@@ -11778,6 +11783,9 @@ async function buildParcoursBlock(conversationId: string, userId: string, instan
       Promise.all(MOTIFS_BLOCS_PARCOURS.map((motif) => admin.from('copilot_messages').select('id, created_at, content')
         .eq('conversation_id', conversationId).eq('role', 'user').ilike('content->0->>text', motif)
         .order('created_at', { ascending: false }).limit(MESSAGES_BLOCS_PARCOURS))),
+      // MISSION-ECARTS-1 (point 6) : dernières sorties de la mission à la carte (progression, maquette M07, bons M14 / M15).
+      admin.from('copilot_tool_calls').select('tool_output').eq('conversation_id', conversationId).eq('user_id', userId)
+        .eq('tool_name', OUTIL_SORTIES_A_LA_CARTE).eq('status', 'success').order('created_at', { ascending: false }).limit(3),
     ]);
     const lignesDe = (r: { error: unknown; data: unknown }) => !r.error && Array.isArray(r.data)
       ? (r.data as { id?: unknown; created_at?: unknown; content: unknown }[]).map((m) => ({ id: m.id, created_at: m.created_at, texte: extractText(m.content) })) : [];
@@ -11796,6 +11804,8 @@ async function buildParcoursBlock(conversationId: string, userId: string, instan
       textesUtilisateur,
       messageCourant,
       temoin: !temoins.error && temoins.data ? temoins.data : null,
+      missionALaCarte: !sortiesALaCarte.error && Array.isArray(sortiesALaCarte.data)
+        ? missionLivreeDesSorties((sortiesALaCarte.data as { tool_output: unknown }[]).map((r) => r.tool_output)) : null,
     });
     // VIS-45 : derniers comptes rendus du Studio (rangés par le site, sans jetons) — un seul fil, une seule mémoire.
     const traces = await admin.from('copilot_action_runs').select('created_at, message, outcome, params')
