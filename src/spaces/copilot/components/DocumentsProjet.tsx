@@ -18,7 +18,8 @@
 // BANQUE-INTEGRATION-3 — le formulaire des pièces reçoit le programme (pré-remplissage de la grille de prix, BANQUE-LOTS-1) ;
 // les pièces jointes (PiecesJointesBanque.tsx, BANQUE-PJ-1, bouton « Dossier complet (.zip) ») s'ouvrent dessous.
 import { Download } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { EVENEMENT_DOCUMENTS_PROJET, type DemandeDocumentsProjet } from '../studio3d/missionLivree';
 import { donneesProjetDepuisConversation, projetExploitable, type MessageProjet } from '../rendu/export/donneesProjet';
 import { modeleBrochure, recapitulatifBrochure, typologiesDepuisTexte, type ComplementsBrochure } from '../rendu/export/brochure';
 import type { NatureDocumentProjet } from '../rendu/export/exporterDossierProjet';
@@ -107,6 +108,7 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
   const [enCours, setEnCours] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [formulaire, setFormulaire] = useState(false);
+  const racineRef = useRef<HTMLDivElement | null>(null);
   const cleIllu = useMemo(() => cleIllustration(messages), [messages]);
   const [illustrationLue, setIllustrationLue] = useState<{ readonly cle: string; readonly valeur: ChoixIllustrationCouverture }>(() => ({ cle: cleIllu, valeur: lireIllustration(cleIllu) }));
   if (illustrationLue.cle !== cleIllu) setIllustrationLue({ cle: cleIllu, valeur: lireIllustration(cleIllu) });
@@ -115,6 +117,33 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
   // BANQUE-RACCORD-1 : sans visuel réel et sans illustration choisie, le dossier banque n'a pas d'illustration (l'écran le dit).
   const noteIllustration = useMemo(() => (illustration === CHOIX_AUTOMATIQUE && !visuelDuProjet(donnees.visuels)
     ? NOTE_SANS_ILLUSTRATION : noteIllustrationCouverture(donnees, illustration)), [donnees, illustration]);
+  // MISSION-PARCOURS-1 : défini avant le retour anticipé pour servir aussi au bloc « Et maintenant ? » (même geste).
+  const exporter = async (nature: NatureDocumentProjet, format: 'pdf' | 'docx') => {
+    if (enCours) return;
+    setEnCours(`${nature}:${format}`); setInfo(null);
+    try {
+      const { exporterDossierProjet } = await import('../rendu/export/exporterDossierProjet');
+      const d = await exporterDossierProjet(nature, format, messages, complements, { illustration: illustrationDuChoix(illustration) });
+      if (nature === 'brochure') setInfo(recap);
+      else if (d.manques.length) setInfo(`${LIBELLES[nature]} : ${d.manques.length} donnée(s) non renseignée(s), listées dans le document.`);
+    } catch {
+      setInfo('Le document n’a pas pu être préparé. Réessayez dans quelques instants.');
+    } finally { setEnCours(null); }
+  };
+  // MISSION-PARCOURS-1 : « Télécharger le dossier banque » / « Compléter la brochure » du bloc « Et maintenant ? » de la
+  // réponse de mission → MÊMES gestes que les boutons ci-dessous (export PDF du dossier, formulaire de la brochure).
+  useEffect(() => {
+    const surDemande = (e: Event) => {
+      const d = (e as CustomEvent<DemandeDocumentsProjet>).detail;
+      if (!d || d.prise || !exploitable) return;
+      d.prise = true;
+      if (d.action === 'dossier-banque') void exporter('dossier_banque', 'pdf');
+      else setFormulaire(true);
+      try { racineRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }); } catch { /* défilement facultatif */ }
+    };
+    window.addEventListener(EVENEMENT_DOCUMENTS_PROJET, surDemande);
+    return () => window.removeEventListener(EVENEMENT_DOCUMENTS_PROJET, surDemande);
+  });
   if (!exploitable) return null;
   const modifierPieces = (p: PiecesDeclarees) => {
     setPieces(p);
@@ -128,18 +157,6 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
     const s = { ...saisie, [k]: v };
     setSaisie(s);
     try { window.localStorage.setItem(cle, JSON.stringify(s)); } catch { /* stockage indisponible : saisie gardée pour la session */ }
-  };
-  const exporter = async (nature: NatureDocumentProjet, format: 'pdf' | 'docx') => {
-    if (enCours) return;
-    setEnCours(`${nature}:${format}`); setInfo(null);
-    try {
-      const { exporterDossierProjet } = await import('../rendu/export/exporterDossierProjet');
-      const d = await exporterDossierProjet(nature, format, messages, complements, { illustration: illustrationDuChoix(illustration) });
-      if (nature === 'brochure') setInfo(recap);
-      else if (d.manques.length) setInfo(`${LIBELLES[nature]} : ${d.manques.length} donnée(s) non renseignée(s), listées dans le document.`);
-    } catch {
-      setInfo('Le document n’a pas pu être préparé. Réessayez dans quelques instants.');
-    } finally { setEnCours(null); }
   };
   const exporterTableur = async () => {
     if (enCours) return;
@@ -168,7 +185,7 @@ export function DocumentsProjet({ messages }: { readonly messages: readonly Mess
     } finally { setEnCours(null); }
   };
   return (
-    <div className="copilot-message-actions" aria-busy={enCours !== null} aria-label="Documents du projet" style={{ flexWrap: 'wrap' }}>
+    <div ref={racineRef} className="copilot-message-actions" aria-busy={enCours !== null} aria-label="Documents du projet" style={{ flexWrap: 'wrap' }}>
       {(['dossier_banque', 'brochure'] as const).map((nature) => (
         <span key={nature} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: 'inherit', fontSize: 'inherit' }}>
           <span className="copilot-message-export-label">{LIBELLES[nature]}</span>

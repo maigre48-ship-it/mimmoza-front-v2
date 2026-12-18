@@ -48,6 +48,10 @@ import { changementFil, doitSuivreLeBas, estEnBas, signatureFil, type SignatureF
 // CONVERGENCE-3D-1 : interrupteur allumé → les étapes qui ouvraient le Studio (bâtiment, intérieur, extérieurs, dimensions)
 // ouvrent la maquette 3D ; les feuilles Images / Film / Visite, son panneau « Images & film pro » (export .glb).
 import { CONVERGENCE_3D_SITE_ACTIF, EVENEMENT_OUVRIR_MAQUETTE_3D, type DemandeOuvertureMaquette } from '@/lib/maquette3d/convergence';
+// MISSION-PARCOURS-1 : maquette de la mission à la carte (M07 livré) ouverte par les étapes du parcours.
+import { carteMaquetteMission, cibleMaquetteMission } from '../studio3d/missionLivree';
+import { demanderOuvertureMaquette } from '../studio3d/carteMaquette3D';
+import { MESSAGE_SANS_ECOUTEUR } from '../studio3d/BoutonMaquette3D';
 
 export function CopilotChat({
   forceMode,
@@ -294,11 +298,21 @@ export function CopilotChat({
     montrerPanneau3D();
     setCommandeParcours((p) => ({ cible, type: parcoursEcran.parcours.type, jeton: (p?.jeton ?? 0) + 1, conversation: currentConversationId ?? null }));
   };
+  // MISSION-PARCOURS-1 : M07 livré dans le fil → la maquette de la MISSION (sa proposition, ses bons de rendu) s'ouvre par
+  // le même geste que son bouton « Ouvrir la maquette 3D ». false : pas de maquette de mission (geste d'avant).
+  const ouvrirMaquetteMission = (pro: boolean): boolean => {
+    const carte = CONVERGENCE_3D_SITE_ACTIF ? carteMaquetteMission(parcoursEcran.mission, pro) : null;
+    if (!carte) return false;
+    if (!demanderOuvertureMaquette(carte, setNoticeParcours)) setNoticeParcours(MESSAGE_SANS_ECOUTEUR);
+    return true;
+  };
   const actionHabituelle: ActionnerParcours = (etape, action) => {
     setNoticeParcours(null);
     // 23/11 : l'Espace 3D affiche l'écran de l'étape cliquée (et seulement celui-là).
     setEtapePanneau((p) => ({ cle: etape.cle, jeton: (p?.jeton ?? 0) + 1 }));
     if (action.cible === 'chat') { if (action.message) handleSend(action.message); return; }
+    { const vers = cibleMaquetteMission(parcoursEcran.mission, action.cible);
+      if (vers && ouvrirMaquetteMission(vers === 'pro')) return; }
     // VIS-21 : devis de mission en attente → la MÊME fonction que « Lancer la mission » de la carte du devis ; mission en
     // cours → son suivi. Jamais de message à Mimmo (qui reproposait une mission).
     if (action.cible === 'mission') {
@@ -529,12 +543,14 @@ export function CopilotChat({
                   color: T.textMuted, padding: '4px 10px', fontSize: 11, cursor: 'pointer' }}>Afficher votre parcours (images, film, visite)</button></Fragment>;
             return <Fragment key={m.id}>{message}<CarteParcours parcours={parcoursEcran.parcours} onAction={actionnerParcours} conversationId={currentConversationId ?? null}
               onType={parcoursEcran.choisirType} onDetail={CONVERGENCE_3D_SITE_ACTIF ? () => {
+                if (ouvrirMaquetteMission(false)) return;
                 const demande: DemandeOuvertureMaquette = { repondre: setNoticeParcours };
                 window.dispatchEvent(new CustomEvent(EVENEMENT_OUVRIR_MAQUETTE_3D, { detail: demande }));
                 if (!demande.prise) setNoticeParcours('La maquette 3D s’ouvre depuis la page MimmozIA.');
               } : () => commanderPanneau('parcours')}
               {...(CONVERGENCE_3D_SITE_ACTIF ? { libelleDetail: 'Voir la maquette 3D' } : {})} notice={noticeParcours}
-              bim={<EtapesBimChat conversationId={currentConversationId ?? null} statutVolume={parcoursEcran.parcours.etapes.find((x) => x.cle === 'volume')?.statut ?? null} />}
+              bim={<EtapesBimChat conversationId={currentConversationId ?? null} statutVolume={parcoursEcran.parcours.etapes.find((x) => x.cle === 'volume')?.statut ?? null}
+                mission={parcoursEcran.mission} onPreremplir={(texte) => remplirSaisie(() => texte)} />}
               reglage={(e, ouvert) => reglageDeLEtape(e, { conversationId: currentConversationId ?? null, messages: messages as never, onSend: (t) => handleSend(t), dansLeChat: true, onOuvrirCarte: () => commanderPanneau('terrain-carte'),
                 vuesEtape: parcoursEcran.sources.rendu.vues, onValiderVues: (vues) => { try { if (currentConversationId) champsBriefDeLaConversation(currentConversationId, { reglages: { vues } }); } catch { /* sans étude : mémoire du parcours */ } },
                 ouvert: ouvert ? { cle: ouvert.cle, carte: false, jeton: ouvert.jeton } : null })} /></Fragment>;
