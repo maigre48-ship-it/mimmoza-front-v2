@@ -10,13 +10,17 @@
 //
 // Sources (articles cités par numéro, aucun texte long recopié) :
 //   · service-public.gouv.fr, fiche F1986 « Permis de construire » ;
-//   · code de l'urbanisme : R.431-2 (recours à l'architecte, seuil de 150 m² de surface de plancher pour une personne
-//     physique), R.431-7 (plan de situation), R.431-8 (notice), R.431-9 (plan de masse), R.431-10 (façades et toitures,
-//     coupe, insertion, photographies), R.431-14 (notice en abords de monument historique ou en site), R.431-16 (pièces
-//     complémentaires : étude préalable exigée par un PPR, attestation de prise en compte de la RE2020 — PC16-1),
-//     R.425-1 (accord de l'architecte des Bâtiments de France en abords), R.425-30 (site inscrit), R.423-24 (délai
-//     d'instruction majoré) ;
-//   · loi n° 77-2 du 3 janvier 1977 sur l'architecture, art. 3 et 4 (personne morale : architecte toujours obligatoire).
+//   · code de l'urbanisme : R.431-2 a) (dispense d'architecte : personne physique construisant pour elle-même, au plus
+//     150 m² de surface de plancher), R.431-7 a) (plan de situation) et b) (projet architectural), R.431-8 (notice),
+//     R.431-9 (plan de masse), R.431-10 a) à d) (façades et toitures, coupe, insertion, photographies), R.431-14 (notice
+//     complétée : abords de monument historique, site patrimonial remarquable, site classé — pas le site inscrit),
+//     R.431-16 f) (attestation de l'étude préalable exigée par un PPR) et j) (attestation de prise en compte de la
+//     réglementation environnementale — PC16-1), R.425-1 (accord de l'architecte des Bâtiments de France en abords),
+//     R.425-30 (site inscrit : avis simple de l'ABF), R.423-24 (délai d'instruction majoré d'un mois en abords et en SPR),
+//     R.423-31 (délai porté à huit mois en site classé), R.111-22 (surface de plancher) ;
+//   · loi n° 77-2 du 3 janvier 1977 sur l'architecture, art. 3 (recours obligatoire) et 4 (dispenses) : personne morale
+//     autre qu'une exploitation agricole → architecte toujours obligatoire.
+//   Vérification des citations (sources, dates) : docs/mon-petit-promoteur/PMR-ARTICLES-1.md.
 // =============================================================================
 
 export const VERSION_PIECES_PERMIS = 'permis-preparatoire/1' as const;
@@ -24,7 +28,7 @@ export const MENTION_PERMIS = 'Dossier préparatoire — ce n’est pas une dema
 export const MENTION_ARCHITECTE_PERMIS = 'Le projet architectural et les pièces graphiques définitives sont établis par l’architecte : les brouillons Mimmoza (plans de principe, coupe de principe, notice pré-remplie) servent de point de départ, ils ne se déposent pas en l’état.';
 export const SOURCES_PERMIS: readonly { readonly titre: string; readonly url: string }[] = [
   { titre: 'Service-public.gouv.fr — Permis de construire (F1986)', url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F1986' },
-  { titre: 'Légifrance — Code de l’urbanisme, art. R.431-1 et suivants (contenu de la demande de permis de construire)', url: 'https://www.legifrance.gouv.fr/codes/id/LEGISCTA000006188190/' },
+  { titre: 'Légifrance — Code de l’urbanisme, art. R.431-1 et suivants (contenu de la demande de permis de construire)', url: 'https://www.legifrance.gouv.fr/codes/id/LEGISCTA000006143424' },
 ];
 
 /** État d'une servitude ou d'un risque relevé par M03 : constaté, à vérifier, non constaté, non vérifié. */
@@ -106,7 +110,7 @@ export function preparerPiecesPermis(e: EntreePiecesPermis): DossierPermis {
   const auDela = sdp !== null && sdp > SEUIL_ARCHITECTE_M2;
   const architecte = {
     obligatoire: auDela,
-    texte: `${auDela ? `Recours à l’architecte OBLIGATOIRE : surface de plancher approchée ${m2(sdp!)}, au-delà de ${SEUIL_ARCHITECTE_M2} m² (code de l’urbanisme, art. R.431-2).` : sdp !== null ? `Surface de plancher approchée ${m2(sdp)} : sous le seuil de ${SEUIL_ARCHITECTE_M2} m² (art. R.431-2), l’architecte n’est facultatif que pour une personne physique.` : `Surface de plancher non mesurée : le seuil de ${SEUIL_ARCHITECTE_M2} m² (art. R.431-2) n’est pas vérifiable.`} Pour une personne morale (société de promotion, SCI…), le recours à l’architecte est TOUJOURS obligatoire (loi n° 77-2 du 3 janvier 1977, art. 3 et 4).`,
+    texte: `${auDela ? `Recours à l’architecte OBLIGATOIRE : surface de plancher approchée ${m2(sdp!)}, au-delà de ${SEUIL_ARCHITECTE_M2} m² (code de l’urbanisme, art. R.431-2).` : sdp !== null ? `Surface de plancher approchée ${m2(sdp)} : sous le seuil de ${SEUIL_ARCHITECTE_M2} m² (art. R.431-2), l’architecte n’est facultatif que pour une personne physique qui construit pour elle-même.` : `Surface de plancher non mesurée : le seuil de ${SEUIL_ARCHITECTE_M2} m² (art. R.431-2) n’est pas vérifiable.`} Pour une personne morale (société de promotion, SCI… ; seules les exploitations agricoles y échappent), le recours à l’architecte est TOUJOURS obligatoire (loi n° 77-2 du 3 janvier 1977, art. 3 et 4).`,
   };
 
   // Notice (PC4) pré-remplie.
@@ -122,7 +126,7 @@ export function preparerPiecesPermis(e: EntreePiecesPermis): DossierPermis {
       `abords de monument historique (AC1) : ${etat(s.abords_mh)}`, `site classé ou inscrit (AC2) : ${etat(s.site)}`, `site patrimonial remarquable (AC4) : ${etat(s.spr)}`, `plan de prévention des risques (PPR / PPRI) : ${etat(s.ppr)}`,
     ].join(' ; '), source: 'M03 (Géoportail de l’urbanisme, Géorisques) — relevé non exhaustif' },
     { libelle: 'Accessibilité', valeur: e.pmr ? `contrôle indicatif M10 : ${e.pmr.conformes} point(s) conforme(s), ${e.pmr.non_conformes} non conforme(s), ${e.pmr.non_controlables} non contrôlable(s) sur plan de principe` : 'contrôle PMR (M10) non livré', source: 'M10' },
-    { libelle: 'À rédiger par l’architecte', valeur: `état initial du terrain et de ses abords, parti d’insertion, matériaux et couleurs, traitement des accès, des clôtures et des espaces libres${secteurProtege ? ' ; en secteur protégé, matériaux et modes d’exécution détaillés (art. R.431-14)' : ''}`, source: 'art. R.431-8' },
+    { libelle: 'À rédiger par l’architecte', valeur: `état initial du terrain et de ses abords, parti d’insertion, matériaux et couleurs, traitement des accès, des clôtures et des espaces libres${secteurProtege ? ' ; en abords de monument historique, en site patrimonial remarquable ou en site classé, matériaux et modalités d’exécution des travaux (art. R.431-14)' : ''}`, source: 'art. R.431-8' },
   ];
 
   const pieces: PiecePermis[] = [
@@ -134,12 +138,12 @@ export function preparerPiecesPermis(e: EntreePiecesPermis): DossierPermis {
     { code: 'PC6', intitule: 'Document graphique d’insertion', article: 'R.431-10 c)', statut: 'a_fournir', prepare: e.perspective ? 'la perspective photoréaliste de la mission (M14) peut servir de base' : null, a_faire: 'insertion du projet dans son environnement (photomontage depuis l’espace public)' },
     { code: 'PC7', intitule: 'Photographie de l’environnement proche', article: 'R.431-10 d)', statut: 'a_fournir', prepare: null, a_faire: 'photographie situant le terrain dans son environnement proche, points de prise de vue reportés sur le plan de situation et le plan de masse' },
     { code: 'PC8', intitule: 'Photographie de l’environnement lointain', article: 'R.431-10 d)', statut: 'a_fournir', prepare: null, a_faire: 'photographie situant le terrain dans le paysage lointain' },
-    { code: 'PC16-1', intitule: 'Attestation de prise en compte de la réglementation environnementale (RE2020)', article: 'R.431-16', statut: 'requise', prepare: null, a_faire: 'attestation établie à partir de l’étude thermique et environnementale du bureau d’études' },
+    { code: 'PC16-1', intitule: 'Attestation de prise en compte de la réglementation environnementale (RE2020)', article: 'R.431-16 j)', statut: 'requise', prepare: null, a_faire: 'attestation établie à partir de l’étude thermique et environnementale du bureau d’études' },
     { code: 'Étude PPR', intitule: 'Attestation de réalisation de l’étude préalable exigée par un plan de prévention des risques', article: 'R.431-16 f)', statut: present(s.ppr) ? 'a_verifier' : s.ppr === 'non_constate' ? 'sans_objet' : 'a_verifier',
       prepare: null, a_faire: present(s.ppr) ? 'PPR relevé sur le terrain : si son règlement exige une étude préalable, attestation de l’architecte ou d’un expert certifiant qu’elle a été réalisée et que le projet en tient compte' : 'à confirmer sur la carte réglementaire du PPR de la commune' },
     { code: 'Secteur protégé', intitule: 'Abords de monument historique, site classé ou inscrit, site patrimonial remarquable', article: 'R.425-1, R.425-30, R.431-14', statut: secteurProtege ? 'requise' : s.abords_mh === 'non_verifie' && s.site === 'non_verifie' ? 'a_verifier' : 'sans_objet',
       prepare: secteurProtege ? `servitudes relevées : ${[present(s.abords_mh) ? 'AC1 (abords de monument historique)' : '', present(s.site) ? 'AC2 (site)' : '', present(s.spr) ? 'AC4 (site patrimonial remarquable)' : ''].filter(Boolean).join(', ')}` : null,
-      a_faire: secteurProtege ? 'avis de l’architecte des Bâtiments de France (accord en abords et en site patrimonial remarquable, avis simple en site inscrit) ; notice complétée (matériaux, modes d’exécution) ; délai d’instruction majoré (art. R.423-24) — rencontrer l’UDAP avant le dépôt' : 'aucune servitude patrimoniale relevée (relevé non exhaustif)' },
+      a_faire: secteurProtege ? 'avis de l’architecte des Bâtiments de France (accord en abords et en site patrimonial remarquable, avis simple en site inscrit) ; en site classé, autorisation spéciale au titre du code de l’environnement (art. L.341-10) ; notice complétée (matériaux, modalités d’exécution) ; délai d’instruction majoré d’un mois en abords et en site patrimonial remarquable (art. R.423-24), porté à huit mois en site classé (art. R.423-31) — rencontrer l’UDAP avant le dépôt' : 'aucune servitude patrimoniale relevée (relevé non exhaustif)' },
     { code: 'Accessibilité', intitule: 'Accessibilité des logements', article: 'arrêté du 24 décembre 2015', statut: 'a_verifier',
       prepare: e.pmr ? 'contrôle indicatif des plans de principe (M10), joint à ce dossier' : null,
       a_faire: 'aucune notice d’accessibilité n’est demandée au dépôt pour des logements (les pièces PC39 / PC40 concernent les établissements recevant du public) ; une attestation de respect des règles d’accessibilité, établie par un contrôleur technique ou un architecte, est exigée à l’achèvement des travaux' },

@@ -40,7 +40,9 @@ test('géométrie : rectangle, cercle inscrit dans la pièce vide, lecture du lo
   assert.ok(Math.abs(diametreInscrit(rect(0, 0, 2.2, 1.9)) - 1.9) <= 0.06);
   assert.deepEqual(logementDe({ titre: 'Séjour · A01 (T4)' }), { id: 'A01', typo: 'T4' });
   assert.equal(logementDe({ titre: 'Hall d’entrée commun · bâtiment A' }), null);
-  assert.equal(chambreAccueilleLitEtCercle(2.75, 4.2), true);
+  // À VALIDER PAR ALBÉ (PMR-ARTICLES-1) : l'art. 13 exige un passage sur les DEUX grands côtés du lit (0,90 m, et 1,20 m
+  // au pied, ou l'inverse) ; 2,75 m de large ne loge plus 0,90 + 1,40 + 0,90 = 3,20 m.
+  assert.equal(chambreAccueilleLitEtCercle(2.75, 4.2), false);
   assert.equal(chambreAccueilleLitEtCercle(2.2, 2.8), false);
 });
 
