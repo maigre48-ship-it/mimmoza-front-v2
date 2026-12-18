@@ -386,7 +386,7 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
   const appelsAction = message.toolCalls.filter(estInteractif);
 
   return (
-    <div className="copilot-message copilot-message--assistant" style={{ margin: '10px 0' }}>
+    <div className="copilot-message copilot-message--assistant" data-message-id={message.id} style={{ margin: '10px 0' }}>
       {missionFil && etMaintenant.length >= 2 && <CopilotRenderBoundary label="Et maintenant ?"><EtMaintenantMission mission={missionFil} actions={etMaintenant} /></CopilotRenderBoundary>}
       {decisionLimits.length > 0 && <aside role="status" style={{ padding: 12, marginBottom: 12, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, color: '#9a3412', fontSize: 13 }}>
         <strong>Comparaison exploratoire · décision à confirmer</strong>

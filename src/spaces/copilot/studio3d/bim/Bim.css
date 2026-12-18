@@ -47,3 +47,19 @@
 .mzbim__table tr.mzbim__dpgf-saisie td { background: #f0f9ff; }
 .mzbim__unite { font: inherit; padding: 2px 4px; margin-left: 4px; border: 1px solid rgba(0,0,0,.18); border-radius: 6px; }
 .mzbim__dpgf-totaux { max-width: 480px; margin-left: auto; }
+
+/* PANNEAU-PLANS-1 — contraste du bouton principal dans le dossier de l'Espace 3D : `.jarvis-dossier button` (texte violet
+   !important, fond lavande au survol) rendait « Produire le dossier de plans » illisible (violet sur vert foncé).
+   Texte blanc sur la couleur de l'étape : 5,5:1 sur #0f766e (plans), 5,0:1 sur #4d7c0f (BIM) — WCAG AA. */
+.jarvis-dossier .mzbim__btn.is-primaire,
+.jarvis-dossier .mzbim__btn.is-primaire:hover,
+.mzia-fen3d .mzbim__btn.is-primaire,
+.mzia-fen3d .mzbim__btn.is-primaire:hover { background: var(--etape) !important; border-color: var(--etape) !important; color: #fff !important; }
+.jarvis-dossier .mzbim__btn.is-primaire *,
+.mzia-fen3d .mzbim__btn.is-primaire * { color: #fff !important; }
+.mzbim__btn.is-primaire:hover:not(:disabled) { filter: brightness(1.08); }
+.mzbim__btn.is-primaire:focus-visible { outline: 2px solid #0f172a; outline-offset: 2px; }
+/* PANNEAU-PLANS-1 — « Livré dans la mission » et intertitre du Studio. */
+.mzbim--mission .mzbim__titre { margin-bottom: 4px; }
+.mzbim__mission-modules { margin: 4px 0 2px; padding-left: 18px; font-size: 12.5px; }
+.mzbim__section--studio { margin-top: 14px; color: #334155; }

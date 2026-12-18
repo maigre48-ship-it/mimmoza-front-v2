@@ -120,3 +120,5 @@
 .mz-parcours__suivante small { flex-basis: 100%; font-weight: 400; color: #334155; }
 .mz-parcours__validation { display: flex; align-items: center; gap: 6px; margin: 8px 10px 0; padding: 6px 10px; border-radius: 8px;
   background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; font-size: 13px; }
+/* PANNEAU-PLANS-1 — onglets « Maquette 3D et coût travaux » / « Plans de principe cotés » : libellé sur deux lignes. */
+.mz-parcours__onglet-libelle.mz-parcours__onglet-libelle--long { white-space: normal; text-overflow: clip; overflow-wrap: anywhere; text-align: center; line-height: 1.05; font-size: 9.5px; }

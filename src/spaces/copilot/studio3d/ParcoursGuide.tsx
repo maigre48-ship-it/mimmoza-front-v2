@@ -80,7 +80,8 @@ export function ParcoursPanneau({ parcours, active, onChoisir, notice, detail, b
     className={`mz-parcours__onglet is-${x.statut}${active === cle ? ' is-actif' : ''}`} title={`${x.titre} — ${statutTexte(x)}`}
     aria-label={`Afficher l’étape ${x.titre}`} onClick={() => onChoisir?.(cle)}>
     <IconeStatut statut={x.statut} numero={0} />
-    <span className="mz-parcours__onglet-libelle" aria-hidden="true">{x.libelleCourt}{x.aRefaire ? ' ↻' : ''}</span>
+    {/* PANNEAU-PLANS-1 : libellé long (« Plans de principe cotés ») sur deux lignes plutôt que tronqué. */}
+    <span className={`mz-parcours__onglet-libelle${x.libelleCourt.length > 12 ? ' mz-parcours__onglet-libelle--long' : ''}`} aria-hidden="true">{x.libelleCourt}{x.aRefaire ? ' ↻' : ''}</span>
   </button>;
   const ongletBim = bim ? <>{ongletExtra(bim.etape, ETAPE_BIM)}{bim.plans ? ongletExtra(bim.plans.etape, 'plans') : null}</> : null;
   const apresVolume = parcours.etapes.some((x) => x.cle === 'volume');
