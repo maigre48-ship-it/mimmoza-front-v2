@@ -37,7 +37,7 @@
 // (M13 coché), PRÉREMPLIS avec les valeurs citées dans la conversation ; ils partent avec la validation (la surface moyenne
 // citée accompagne le nombre de logements). Bloc sans `programmeSouhaite` : affichage d'avant.
 // =============================================================================
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { BlocConfigurateurMission, PrixFoncierDevis, ValeurPreremplieDevis } from '@shared/conversation/blocs';
 import { MENTION_PROFESSIONNEL, eurDepuisJetons, jetonsDepuisEur, sommeModulesPackHT, type CodeModule } from '@shared/billing/catalogue';
 import {
@@ -48,6 +48,8 @@ import {
 } from '@shared/mission-carte/configurateur';
 import { PHRASE_MOTIF_CHOIX, choixUniteValide, demandeDuGroupe, enumerer, type VoieUnite } from '@shared/mission-carte/choix-unite';
 import { useRendu } from '../contexte';
+// MISSION-ECARTS-1 : validation de CE configurateur relue dans le fil (rechargement) → affiché validé, total réservé.
+import { ValidationsMissionDuFil } from '../validationsMission';
 // MISSION-UX-1 (D-FPA-2) : bouton « Ouvrir l'Atelier 3D » sous la consigne (seulement là où elle est montrée).
 import { LIBELLE_OUVRIR_ATELIER, demanderOuvertureAtelier } from '../ouvrirAtelier';
 import { TitreBloc } from './communs';
@@ -140,10 +142,13 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   const grille = useMemo(() => grilleDuBloc(bloc), [bloc]);
   const prixModuleJetons = (code: CodeModule) => prixModuleJetonsDeGrille(code, grille);
   const libelleModule = (code: string) => grille.modules.find((m) => m.code === code)?.libelle ?? code;
+  // MISSION-ECARTS-1 (point 1) : validation de ce configurateur déjà présente dans le fil (même missionId) → sélection, vues
+  // et total VALIDÉS, en lecture seule ; aucune : sélection du bloc, affichage d'avant.
+  const validee = useContext(ValidationsMissionDuFil).get(bloc.missionId) ?? null;
   const [selection, setSelection] = useState<CodeModule[]>(() =>
-    bloc.selection.filter((c): c is CodeModule => estCodeModule(c) && etatOffre(c, impossibles, grille).etat === 'disponible'));
+    (validee ? validee.selection : bloc.selection).filter((c): c is CodeModule => estCodeModule(c) && etatOffre(c, impossibles, grille).etat === 'disponible'));
   const [annonce, setAnnonce] = useState<{ code: string; textes: string[] } | null>(null);
-  const [phase, setPhase] = useState<'choix' | 'confirmation' | 'envoyee'>(bloc.statut === 'validee' ? 'envoyee' : 'choix');
+  const [phase, setPhase] = useState<'choix' | 'confirmation' | 'envoyee'>(validee || bloc.statut === 'validee' ? 'envoyee' : 'choix');
   // PARCOURS-MISSION-1 (PC-B, D-1) : prix de vente HT/m² du neuf, FACULTATIF, saisi par l'utilisateur (bilan M13 coché).
   const [prixSaisi, setPrixSaisi] = useState('');
   const prixVenteHtM2 = prixSaisiNet(prixSaisi);
@@ -166,7 +171,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
   // Horloge figée à l'affichage : le devis affiché est un aperçu, le serveur recalcule et date le sien.
   const [maintenant] = useState(() => Date.now());
   // IMAGES-MISSION-1 : vues de M14 (obligatoires quand M14 est coché et que le bloc en propose) ; quantité = nombre de vues.
-  const [vuesImages, setVuesImages] = useState<string[]>(() => vuesImagesParDefaut(bloc));
+  const [vuesImages, setVuesImages] = useState<string[]>(() => validee?.vuesImages ? [...validee.vuesImages] : vuesImagesParDefaut(bloc));
   const imagesRequises = vuesImagesRequises(selection, bloc);
   const nbVues = imagesRequises ? vuesImages.length : 0;
   const devis = useMemo(() => devisDeSelection(selection, { maintenant, impossibles, grille, ...(nbVues > 0 ? { quantites: { M14: nbVues } } : {}) }),
@@ -208,6 +213,8 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
     ctx.preRemplir(demandeDuGroupe(choixU.groupes[i].parcelles.map((p) => p.idu)));
     setGroupePrepare(i);
   };
+  // MISSION-ECARTS-1 : configurateur validé → le total CONFIRMÉ (celui que la validation a réservé), jamais un autre.
+  const totalAffiche = validee ? validee.totalJetons : devis.total_jetons;
   const peutValider = aJour && !!ctx.envoyer && devis.lignes.length > 0 && devis.erreurs.length === 0 && (!filmRequis || scenarioChoisi !== null)
     && (!versionRequise || versionChoisie !== null) && vuesOk && choixOk;
 
@@ -423,7 +430,7 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
 
       <div className="mzr-config__total" aria-live="polite">
         <div>
-          <strong>Total : {jetons(devis.total_jetons)}</strong> <span className="mzr-secondaire">({euros(devis.total_jetons)})</span>
+          <strong>{validee ? 'Total réservé' : 'Total'} : {jetons(totalAffiche)}</strong> <span className="mzr-secondaire">({euros(totalAffiche)})</span>
           {devis.economie_jetons > 0 && <span className="mzr-secondaire"> · {devis.packs_appliques.map((p) => p.libelle).join(', ')} : {jetons(devis.economie_jetons)} d’économie</span>}
           {typeof bloc.soldeJetons === 'number' && <span className="mzr-secondaire"> · Solde : {jetons(bloc.soldeJetons)}{bloc.fictif ? ' (fictif)' : ''}</span>}
         </div>
@@ -481,7 +488,9 @@ export function ConfigurateurMission({ bloc }: { bloc: BlocConfigurateurMission 
           </div>
         </div>
       )}
-      {phase === 'envoyee' && <p className="mzr-secondaire" role="status">Mission validée : Mimmo exécute les modules un par un.</p>}
+      {phase === 'envoyee' && <p className="mzr-secondaire" role="status">{validee
+        ? `Mission validée : ${validee.selection.length} module(s), ${jetons(validee.totalJetons)} (${euros(validee.totalJetons)}) réservés — ${devis.lignes.map((l) => `${libelleModule(l.code)} ${l.prix_jetons === 0 ? 'inclus' : jetons(l.prix_jetons)}`).join(' · ')}.`
+        : 'Mission validée : Mimmo exécute les modules un par un.'}</p>}
     </section>
   );
 }

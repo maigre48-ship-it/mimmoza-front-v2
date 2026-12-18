@@ -60,6 +60,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 // MARCHE-1 (v2.1.0) : le calcul passe par le moteur d'étude partagé (doublons, ventes groupées, neuf / ancien,
 // aberrants, élargissement déclaré, sources datées). `statsPrixM2` n'est plus appelée ici.
 import { construireEtudeMarche, type EtudeMarcheDvf } from "../_shared/marche/etudeMarche.ts";
+// MISSION-ECARTS-1 (point 4) : étude du cache ramenée à la date du jour.
+import { etudeAuJour } from "../_shared/marche/etudeAuJour.ts";
 // NEUF-CARREZ-1 : lecture geo-dvf communale partagée (déplacée d'ici, comportement inchangé).
 import { DVF_CSV_BASE, lireLignesGeoDvfCommune } from "../_shared/dvf/lectureCommuneGeoDvf.ts";
 // DVF-COMPARABLES-2 : ventes plus récentes de la commune (base Mimmoza), bloc distinct du rayon géolocalisé.
@@ -457,7 +459,8 @@ export async function getDvfComparables(input: {
     if (cached?.stats && cached?.etude) {
       stats = cached.stats;
       comps = cached.comps ?? [];
-      etude = cached.etude;
+      // MISSION-ECARTS-1 (point 4) : étude du cache (7 jours) → décalage de publication recalculé à la date du jour.
+      etude = etudeAuJour(cached.etude as EtudeMarcheDvf, new Date().toISOString().slice(0, 10));
     } else {
       const r = await fetchDvfLive({
         communeCode, refLat: lat, refLon: lon, pointSource,

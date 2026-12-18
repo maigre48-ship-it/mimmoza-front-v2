@@ -14,7 +14,9 @@
 //   · SIMULATION (CONFIG-1) : sans `deps.reel` — modules FICTIFS (simulation.ts), port EN MÉMOIRE ; tests et démonstration.
 // =============================================================================
 
-import { grilleUniqueActive, packMission } from '../../_shared/billing/catalogue.ts';
+import { grilleUniqueActive, moduleMission, packMission } from '../../_shared/billing/catalogue.ts';
+// MISSION-ECARTS-1 (point 1) : modules nommés dans le message reçu → cochés au configurateur (visuels seulement si nommés).
+import { CODES_VISUELS, modulesNommesDansMessage, noteModulesNommes, selectionNommee } from './modules-demandes.ts';
 import type { Bloc, BlocConfigurateurMission, ChoixUniteMission, MessageBlocs, ModuleImpossible } from '../../_shared/conversation/blocs.ts';
 import {
   PACK_PAR_DEFAUT, blocConfigurateur, devisDeSelection, lireValidation, selectionDuPack,
@@ -466,7 +468,7 @@ const SOURCE_REEL = 'mission-carte';
 
 async function executerReel(
   input: Record<string, unknown>,
-  ctx: { projet_id?: unknown; mission_carte_action?: unknown; mission_carte_document?: unknown; mission_carte_reprise?: unknown; mission_carte_commande?: unknown },
+  ctx: { projet_id?: unknown; mission_carte_action?: unknown; mission_carte_document?: unknown; mission_carte_reprise?: unknown; mission_carte_commande?: unknown; message_utilisateur?: unknown },
   reel: ModeReelMissionCarte,
   o: { maintenant: number; horloge: () => number; projetId: string | null; nouvelId: () => string; adresseBrute: string | null; prixFoncier: PrixFoncierDevis | null; foncierActif: boolean; programme?: ProgrammeSouhaiteDevis | null; programmeActif?: boolean },
 ): Promise<Sortie> {
@@ -547,9 +549,16 @@ async function executerReel(
     // MISSION-UX-1 : module demandé coché avec ses prérequis, dans la grille et avec les impossibles de son devis.
     const gCommande = commande ? grilleDe([commande.module]) : undefined;
     const cmd = commande ? selectionCommandeModule(commande, options(gCommande).impossibles, gCommande) : null;
+    // MISSION-ECARTS-1 (point 1) : modules NOMMÉS dans le message reçu (au moins deux) → cochés exactement, avec leurs
+    // prérequis ; visuels seulement s'ils sont nommés. Aucun nommé : sélection d'avant (documents, pack), à l'identique.
+    const nommes = operation === 'proposer' && !cmd ? selectionNommee(modulesNommesDansMessage(ctx.message_utilisateur), (sel) => {
+      const oN = options(grilleDe(sel));
+      return { impossibles: oN.impossibles, ...('grille' in oN && oN.grille ? { grille: oN.grille } : {}) };
+    }) : null;
     const selection = operation === 'devis' && Array.isArray(input.modules)
       ? input.modules.filter((x): x is string => typeof x === 'string')
       : cmd ? cmd.selection
+      : nommes ? nommes.selection
       : doc ? doc.selection
       : selectionDuPack(typeof input.pack === 'string' && packMission(input.pack) ? input.pack : PACK_PAR_DEFAUT);
     const solde = await reel.lireSolde();
@@ -572,7 +581,8 @@ async function executerReel(
       message: 'Configurateur affiché dans le chat. Les prix et le total viennent du catalogue et du calcul du devis : ne les recalcule pas. ' +
         'Invite l’utilisateur à cocher ses modules puis à cliquer « Valider la mission » ; rien n’est réservé ni débité avant sa confirmation explicite. ' +
         (impossibles.length ? `Modules indisponibles ici : ${impossibles.map((i) => `${i.code} (${i.raison})`).join(', ')}. ` : '') +
-        (doc?.refus.length ? `Document demandé non disponible ici : ${doc.refus.join(' ')} ` : '') +
+        (nommes ? noteModulesNommes({ nommes: nommes.nommes, libelle: (c) => moduleMission(c)?.libelle ?? c, refus: nommes.refus, visuelsNonDemandes: !nommes.nommes.some((c) => CODES_VISUELS.includes(c)) })
+          : doc?.refus.length ? `Document demandé non disponible ici : ${doc.refus.join(' ')} ` : '') +
         (cmd?.refus ? `Module demandé non commandable ici : ${cmd.refus} Dis-le ; rien n’est coché d’office. ` : cmd ? `Module ${commande?.module ?? ''} coché à la demande de l’utilisateur (bouton « Ajouter ce module »), avec ses prérequis. ` : '') +
         noteScenarioFilm(bloc) + noteVersionAtelier(bloc) + noteVuesImages(bloc) + (recap ? ` ${recap.note}` : '') + (o.prixFoncier ? notePrixFoncier(o.prixFoncier) : '') + (o.programme ? noteProgrammeSouhaite(o.programme) : ''),
       data: {
