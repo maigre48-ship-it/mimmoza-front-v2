@@ -34,6 +34,9 @@ import { phraseStudioSansConception } from '../agent/projet3DMission';
 import { CONVERGENCE_3D_SITE_ACTIF } from '@/lib/maquette3d/convergence';
 import { cartesMaquette3D } from '../studio3d/carteMaquette3D';
 import { CarteMaquette3D } from '../studio3d/BoutonMaquette3D';
+// MISSION-PARCOURS-1 : bloc « Et maintenant ? » en tête de la réponse de la mission à la carte la plus récente.
+import { actionsEtMaintenant, missionLivreeDesMessages } from '../studio3d/missionLivree';
+import { EtMaintenantMission } from '../studio3d/EtMaintenantMission';
 // LIVRABLES-UX-1 : bouton de la maquette proposée (M07) sous son bloc, dans le rendu riche (plus seulement en bas).
 import { carteMaquetteEnLigne } from '../rendu/sectionsMission';
 import { MaquettesDuMessage } from '../rendu/contexte';
@@ -374,11 +377,17 @@ function CopilotMessageContent({ message, question, conversationId, onSend, onVi
   // LIVRABLES-UX-1 : la carte de M07 rendue sous le bloc « Maquette 3D et volumétrie » n'est pas répétée en bas.
   const carteEnLigne = carteMaquetteEnLigne(rendus.rendus, cartesMaquette);
   const cartesMaquetteBas = carteEnLigne ? cartesMaquette.filter((c) => c !== carteEnLigne) : cartesMaquette;
+  // MISSION-PARCOURS-1 : seulement sous la réponse qui porte l'avancement de la mission la plus récente du fil ; les gestes
+  // de la maquette n'existent que si CONVERGENCE_3D_SITE_ACTIF (sinon ils sont retirés, et le bloc avec s'il reste < 2).
+  const missionFil = message.status === 'complete' ? missionLivreeDesMessages(messages as never) : null;
+  const etMaintenant = missionFil && missionFil.messageId === message.id
+    ? actionsEtMaintenant(missionFil).filter((a) => CONVERGENCE_3D_SITE_ACTIF || (a.id !== 'maquette' && a.id !== 'rendus')) : [];
   const appelsInfo = message.toolCalls.filter((tc) => !estInteractif(tc));
   const appelsAction = message.toolCalls.filter(estInteractif);
 
   return (
     <div className="copilot-message copilot-message--assistant" style={{ margin: '10px 0' }}>
+      {missionFil && etMaintenant.length >= 2 && <CopilotRenderBoundary label="Et maintenant ?"><EtMaintenantMission mission={missionFil} actions={etMaintenant} /></CopilotRenderBoundary>}
       {decisionLimits.length > 0 && <aside role="status" style={{ padding: 12, marginBottom: 12, background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 10, color: '#9a3412', fontSize: 13 }}>
         <strong>Comparaison exploratoire · décision à confirmer</strong>
         <ul>{decisionLimits.map(reason => <li key={reason}>{reason}</li>)}</ul>

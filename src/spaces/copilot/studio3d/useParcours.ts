@@ -21,6 +21,8 @@ import type { SourcesParcours } from '@/lib/studio/parcours';
 // VIS-18a / VIS-18b : logement témoin personnalisé dans le Studio (copie locale immédiate, puis base studio_temoins).
 import { supabase } from '@/lib/supabaseClient';
 import { etatTemoinConversation, EVENEMENT_TEMOIN_STUDIO, lireEchecBase, lireTemoinLocal, lireTemoinPersonnalise, type ClientTemoins, type EtatTemoinParcours } from './temoinStudio';
+// MISSION-PARCOURS-1 : mission à la carte livrée dans le fil (terrain, programme, maquette M07) → le parcours en hérite.
+import { heriterMission, missionLivreeDesMessages, type MissionLivree } from './missionLivree';
 
 export interface EtatParcoursEcran {
   parcours: Parcours;
@@ -32,6 +34,8 @@ export interface EtatParcoursEcran {
   /** 23/11 — missions de la conversation lues au moins une fois : avant, le parcours n'est pas fiable (étapes 1-2
    *  vues « à faire » le temps du chargement → champ terrain / programme proposés à tort). */
   charge: boolean;
+  /** MISSION-PARCOURS-1 — mission à la carte la plus récente du fil (null : aucune, parcours d'avant à l'identique). */
+  mission: MissionLivree | null;
 }
 
 function briefDe(conversationId: string | null): BriefProjet | null {
@@ -98,14 +102,15 @@ export function useParcours(messages: readonly ChatMessage[], conversationId: st
     return `${parcelId(r.parcel)}${commune ? ` · ${commune}` : r.adresse ? ` · ${r.adresse}` : ''}`;
   }, [conversationId, jeton]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sources = useMemo(() => assemblerSourcesEcran({
+  const mission = useMemo(() => missionLivreeDesMessages(messages as never), [messages]);
+  const sources = useMemo(() => heriterMission(assemblerSourcesEcran({
     messages: messages as never, conversationId, typeChoisi: memoire.type, missions, travaux, parcelle, brief, film: memoire.film, visite: memoire.visite,
     fond: memoire.fond ?? null, vues: memoire.vues ?? null, projet: memoire.projet ?? null, temoinStudio: temoin, preparationRef,
-  }), [messages, conversationId, memoire, missions, travaux, parcelle, brief, temoin, preparationRef]);
+  }), mission), [messages, conversationId, memoire, missions, travaux, parcelle, brief, temoin, preparationRef, mission]);
   const parcours = useMemo(() => calculerParcours(sources), [sources]);
 
   useEffect(() => { publierInstantaneParcours(conversationId, instantaneDepuisSources(sources, memoire.type, memoire.fond ?? null)); }, [conversationId, sources, memoire.type, memoire.fond]);
 
   const choisirType = useCallback((t: TypeParcours) => majMemoireParcours(conversationId, { type: t }), [conversationId]);
-  return { parcours, sources, typeChoisi: memoire.type, choisirType, rafraichir, charge: !conversationId || charge === conversationId };
+  return { parcours, sources, typeChoisi: memoire.type, choisirType, rafraichir, charge: !conversationId || charge === conversationId, mission };
 }
