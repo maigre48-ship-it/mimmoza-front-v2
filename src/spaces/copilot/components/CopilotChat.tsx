@@ -4,6 +4,8 @@ import { demanderOuvertureProjet3D } from '../agent/BoutonProjet3D';
 import type { Mission } from '../agent/agent.types';
 import { createElement, Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useCopilot } from '../hooks/useCopilot';
+// MISSION-ECARTS-1 : un configurateur déjà validé se réaffiche validé (sélection et total réservés), pas avec sa sélection de départ.
+import { ValidationsMissionDuFil, validationsMissionDuFil } from '../rendu/validationsMission';
 import { useCopilotContext } from '../hooks/useCopilotContext';
 import { getCopilotQuickQuestions } from '../utils/quickQuestions';
 import { useLocation } from 'react-router-dom';
@@ -257,6 +259,7 @@ export function CopilotChat({
 
   // VIS-17 — parcours guidé : mêmes étapes et mêmes actions dans le panneau et dans la carte du chat.
   const parcoursEcran = useParcours(messages, currentConversationId ?? null, showStudioDraft);
+  const validationsMission = useMemo(() => validationsMissionDuFil(messages as never), [messages]);
   const [commandeParcours, setCommandeParcours] = useState<CommandeParcours & { conversation: string | null } | null>(null);
   const [noticeParcours, setNoticeParcours] = useState<string | null>(null);
   const [etapePanneau, setEtapePanneau] = useState<{ cle: string; jeton: number } | null>(null);
@@ -485,6 +488,7 @@ export function CopilotChat({
           </div>
         </section>
       </div>}
+      <ValidationsMissionDuFil.Provider value={validationsMission}>
       <div ref={scrollRef} className="copilot-chat__messages">
         {avisDxf && <p role="status" className="jarvis-legacy-reply">{avisDxf}</p>}
         {studioRecoveryHint && <div role="status" className="jarvis-legacy-reply">
@@ -541,6 +545,7 @@ export function CopilotChat({
           })
         )}
       </div>
+      </ValidationsMissionDuFil.Provider>
       {!empty && strategyQuestions && <div aria-label="Questions pour cette étude" style={{ display: 'flex', gap: 6, overflowX: 'auto', padding: '9px 12px', borderTop: `1px solid ${T.borderSoft}` }}>
         {strategyQuestions.map((question) => <button key={question.label} type="button" onClick={() => handleSend(question.prompt)} disabled={isStreaming}
           style={{ flexShrink: 0, border: `1px solid ${T.border}`, borderRadius: 999, background: T.accentSoft,
