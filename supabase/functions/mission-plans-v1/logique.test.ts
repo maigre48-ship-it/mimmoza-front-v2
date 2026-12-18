@@ -51,7 +51,9 @@ test('refus motivés (422, rien déposé) : proposition illisible, plusieurs par
   const raison = async (c: unknown) => { const r = await traiterPlans(requete(c), d); assert.equal(r.status, 422); return ((await r.json()) as { raison: string }).raison; };
   assert.equal(await raison(corps({ proposition: { version: 'autre' } })), 'proposition de maquette (M07) illisible');
   const p2 = proposition({ parcelles: ['64065000AI0002', '64065000AI0001'], parcelles_geo: [proposition().parcelles_geo[0], proposition().parcelles_geo[0]] });
-  assert.equal(await raison(corps({ proposition: p2 })), 'plusieurs parcelles : leur réunion en un seul terrain n\'est pas disponible ici');
+  // PLANS-MULTI-1 (À VALIDER PAR ALBÉ) : p2 porte DEUX FOIS le contour de AI0002 pour deux parcelles désignées — toujours
+  // refusé, mais pour sa vraie raison (les parcelles contiguës sont désormais réunies, voir plans-multi-1.test.ts).
+  assert.equal(await raison(corps({ proposition: p2 })), 'plusieurs parcelles : les contours reçus ne correspondent pas une à une aux parcelles désignées — le terrain ne peut pas être réuni, plans et DPGF non produits');
   assert.match(await raison(corps({ proposition: proposition({ programme: { nb_logements: 41, typologies: null, niveaux: null, nb_lls: null } }) })), /programme de 41 logements : au-delà de 40/);
   assert.match(await raison(corps({ proposition: proposition({ programme: { nb_logements: 12, typologies: null, niveaux: 8, nb_lls: null } }) })), /8 niveaux : au-delà de 7/);
   assert.equal(d.depot.size, 0);
