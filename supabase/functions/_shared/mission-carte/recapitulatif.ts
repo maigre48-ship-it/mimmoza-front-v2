@@ -5,6 +5,16 @@ import type { DevisMission } from '../billing/mission.ts';
 import { eurDepuisJetons, type CodeModule } from '../billing/catalogue.ts';
 import type { Bloc, EtapeTache, Livrable, StatutEtape, TypeLivrable } from '../conversation/blocs.ts';
 import type { RapportExecution } from './execution.ts';
+import { lireEnv, valeurInterrupteur, type Lire } from '../config/interrupteurs.ts';
+
+/**
+ * MISSION-ECARTS-1 (point 5) — interrupteur de la ligne « Remise du pack » du récapitulatif (ÉTEINT par défaut ; seule la
+ * valeur « actif » l'allume). Éteint : récapitulatif d'avant, à l'octet (empreintes mep-27 / mep-28 inchangées).
+ */
+export const INTERRUPTEUR_RECAP_REMISE_PACK = 'COPILOT_RECAP_REMISE_PACK';
+export function recapRemisePackActif(lire?: Lire): boolean {
+  return (lire ? valeurInterrupteur(lire, INTERRUPTEUR_RECAP_REMISE_PACK) : lireEnv(INTERRUPTEUR_RECAP_REMISE_PACK)) === 'actif';
+}
 
 const ETAPE: Readonly<Record<string, StatutEtape>> = {
   devis: 'en_attente', en_attente: 'en_attente', en_cours: 'en_cours', attente_utilisateur: 'attente_utilisateur',
@@ -48,6 +58,8 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
   const recap = [
     `${prefixe}### Récapitulatif de la mission`,
     `Devis : ${j(devis.total_jetons)} réservés. Débité : ${j(b.totalDebite)}. Rendu à la clôture : ${j(b.rendu)}.`,
+    // MISSION-ECARTS-1 (point 5) : la remise du pack expliquée en une ligne (sans pack : rien, texte d'avant).
+    recapRemisePackActif() ? ligneRemisePack(devis, nom) : '',
     o.fictif ? '_Simulation : aucun jeton n’a été réellement réservé ni débité sur votre compte._' : '',
     debits.length ? `**Débités (module par module, au livrable)**\n${debits.join('\n')}` : '',
     rembourses.length ? `**Remboursés**\n${rembourses.join('\n')}` : '',
@@ -97,6 +109,19 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
     ...(livres.length ? [{ type: 'grille_livrables' as const, titre: `${prefixe}Livrables`.slice(0, 120), livrables: livres.slice(0, 24) }] : []),
     { type: 'texte', markdown: recap, resume: `Mission close : ${b.totalDebite} jetons débités, ${b.totalRembourse} remboursés.` },
   ];
+}
+
+/**
+ * MISSION-ECARTS-1 (point 5) — une ligne qui explique pourquoi les modules d'un pack sont débités moins que leur prix
+ * affiché au configurateur (« Identification foncière et cadastre 90 → 71 jetons »). Chaîne vide sans pack appliqué. Pure.
+ */
+export function ligneRemisePack(devis: Pick<DevisMission, 'lignes' | 'packs_appliques' | 'economie_jetons'>, nom: (code: string) => string = (c) => c): string {
+  if (!devis.packs_appliques?.length || !(devis.economie_jetons > 0)) return '';
+  return devis.packs_appliques.map((p) => {
+    const lignes = devis.lignes.filter((l) => l.pack === p.code && l.prix_base_jetons !== l.prix_jetons);
+    const base = p.somme_modules_jetons;
+    return `Remise du ${p.libelle} : ses modules coûtent ${p.prix_jetons} jetons au lieu de ${base}, prix du pack réparti entre eux au prorata — chaque module est compté une fois, à son prix remisé (${lignes.map((l) => `${nom(l.code)} ${l.prix_base_jetons} → ${l.prix_jetons}`).join(', ')}) ; économie : ${base - p.prix_jetons} jetons.`;
+  }).join(' ');
 }
 
 /**
