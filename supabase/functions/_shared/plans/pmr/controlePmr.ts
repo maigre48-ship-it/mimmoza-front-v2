@@ -6,14 +6,20 @@
 //
 // Textes (cités par numéro, jamais recopiés) :
 //   · arrêté du 24 décembre 2015 relatif à l'accessibilité aux personnes handicapées des bâtiments d'habitation
-//     collectifs et des maisons individuelles lors de leur construction : art. 2 (cheminements extérieurs), 3
+//     collectifs et des maisons individuelles lors de leur construction (Légifrance JORFTEXT000031692481, modifié par les
+//     arrêtés des 23 mars 2016, 11 octobre 2019 et 11 septembre 2020) : art. 2 (cheminements extérieurs), 3
 //     (stationnement), 4 (accès au bâtiment), 5 (circulations horizontales communes), 6 (circulations verticales :
-//     escaliers, ascenseurs), 8 (portes des parties communes), 11 (caractéristiques de base des logements), 13
-//     (logements au rez-de-chaussée ou desservis par ascenseur : unité de vie, chambre, salle d'eau, WC) ;
-//   · code de la construction et de l'habitation, art. R.162-1 et suivants (accessibilité des bâtiments d'habitation
-//     neufs) ; ascenseur obligatoire au-delà de deux étages de logements au-dessus du rez-de-chaussée (décret
-//     n° 2019-305 du 11 avril 2019, permis déposés depuis le 1er octobre 2019) ; loi ELAN : 20 % de logements
-//     accessibles (et au moins un), les autres « évolutifs ».
+//     6.1 escaliers, 6.2 ascenseurs), 8 (portes des parties communes), 11 (caractéristiques de base des logements), 13
+//     (logements au rez-de-chaussée ou desservis par ascenseur : unité de vie, chambre, salle d'eau, WC), annexe 2
+//     (espace de manœuvre avec possibilité de demi-tour : cercle de 1,50 m) ;
+//   · code de la construction et de l'habitation, numérotation en vigueur depuis le 1er juillet 2021 (décret
+//     n° 2021-872 du 30 juin 2021) : art. R.162-1 à R.162-4 (construction de bâtiments d'habitation collectifs) ;
+//     R.162-3 (ex-R.111-5) : ascenseur obligatoire dans les parties de bâtiment comportant plus de deux étages de
+//     logements au-dessus ou au-dessous du rez-de-chaussée (seuil abaissé par le décret n° 2019-305 du 11 avril 2019
+//     pour les permis déposés depuis le 1er octobre 2019) ; R.162-4 (ex-R.111-18-2) : parmi les logements du
+//     rez-de-chaussée ou desservis par ascenseur, 20 % (et au moins un) accessibles dès la construction, les autres
+//     logements desservis par ascenseur « évolutifs » (décret n° 2019-305, pris pour l'art. 64 de la loi ELAN
+//     n° 2018-1021 du 23 novembre 2018). Vérification des citations : docs/mon-petit-promoteur/PMR-ARTICLES-1.md.
 //
 // Pour chaque point : « conforme », « non conforme » ou « non contrôlable sur un plan de principe », avec la VALEUR
 // MESURÉE sur le dessin. Il n'y a JAMAIS de verdict « conforme » global : un plan de principe ne porte ni mobilier, ni
@@ -125,12 +131,34 @@ function natureDe(p: Pick<PieceMaquette, 'titre' | 'fonction'>): Nature {
   return 'autre';
 }
 
-/** Chambre : lit de 1,40 × 1,90 m + cercle libre de 1,50 m hors lit + passage de 0,90 m le long du lit (pièce rectangulaire). */
+/**
+ * Chambre (arrêté du 24 décembre 2015, art. 13 et annexe 2 ; PMR-ARTICLES-1) : lit de 1,40 × 1,90 m, tête contre un mur,
+ * avec SOIT des passages de 0,90 m sur les deux grands côtés et de 1,20 m sur le petit côté libre, SOIT 1,20 m sur les deux
+ * grands côtés et 0,90 m sur le petit côté libre ; plus, hors emprise du lit, un cercle de 1,50 m (demi-tour), qui peut
+ * empiéter sur les passages. Pièce rectangulaire VIDE (l ≤ L), les deux orientations du lit sont essayées ; les
+ * chevauchements admis par l'annexe 2 (débattement de porte, dessous d'un lavabo) ne sont pas comptés.
+ */
 export function chambreAccueilleLitEtCercle(l: number, L: number): boolean {
-  const auPied = L >= 1.9 + 1.5 - 1e-6 && l >= Math.max(1.5, 1.4 + 0.9) - 1e-6;
-  const aCote = l >= 1.4 + 1.5 - 1e-6 && L >= 1.9 - 1e-6;
-  const enTravers = L >= 1.4 + 1.5 - 1e-6 && l >= 1.9 && l >= 1.5 - 1e-6;
-  return auPied || aCote || enTravers;
+  const LIT = { l: 1.4, L: 1.9 }, R = 0.75, EPS = 1e-6;
+  const PASSAGES = [{ cotes: 0.9, pied: 1.2 }, { cotes: 1.2, pied: 0.9 }];
+  for (const [X, Y] of [[l, L], [L, l]]) {
+    if (X < 2 * R - EPS || Y < 2 * R - EPS) continue;
+    for (const p of PASSAGES) {
+      if (X < LIT.l + 2 * p.cotes - EPS || Y < LIT.L + p.pied - EPS) continue;
+      // Lit : x ∈ [x0, x0 + 1,40], y ∈ [0, 1,90] (tête contre le mur y = 0). Cercle : centre à ≥ 0,75 m des murs et du
+      // lit. La distance au lit est convexe en (centre, x0) : son maximum est atteint à un sommet du domaine, d'où le
+      // seul examen des positions extrêmes du lit et des coins du rectangle des centres possibles (exact, sans grille).
+      for (const x0 of [p.cotes, X - LIT.l - p.cotes]) {
+        for (const cx of [R, X - R]) {
+          for (const cy of [R, Y - R]) {
+            const dx = Math.max(x0 - cx, 0, cx - (x0 + LIT.l)), dy = Math.max(0, cy - LIT.L);
+            if (Math.hypot(dx, dy) >= R - EPS) return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
 }
 
 // ── Contrôle ─────────────────────────────────────────────────────────────────
@@ -174,7 +202,7 @@ export function controlerPmr(e: EntreeControlePmr): ControlePmr {
   pt({ id: 'acces_batiment', theme: 'Accès au bâtiment', article: art('2 et 4'), exigence: 'accès de plain-pied depuis le cheminement, commandes et interphonie entre 0,90 m et 1,30 m',
     mesure: 'niveau du rez-de-chaussée par rapport au terrain non connu', statut: 'non_controlable' });
   pt({ id: 'stationnement', theme: 'Places de stationnement adaptées', article: art('3'),
-    exigence: 'au moins 5 % des places des occupants et 5 % des places visiteurs (arrondi à l’unité supérieure), largeur ≥ 3,30 m',
+    exigence: 'au moins 5 % des places des occupants et 5 % des places visiteurs (arrondi à l’unité supérieure), largeur ≥ 3,30 m', // vérifié (PMR-ARTICLES-1) : 2 % est la règle des ERP, pas des logements
     mesure: `stationnement non dessiné ; à titre d’exemple, ${logements.length} place(s) (une par logement) → au moins ${Math.max(1, Math.ceil(logements.length * 0.05 - 1e-9))} place(s) adaptée(s)`,
     statut: 'non_controlable' });
 
@@ -247,13 +275,13 @@ export function controlerPmr(e: EntreeControlePmr): ControlePmr {
   }
 
   // 5. Ascenseur (règle des étages) et logements concernés.
-  pt({ id: 'ascenseur', theme: 'Ascenseur', article: `CCH, art. R.162-1 et suivants (décret n° 2019-305) ; ${art('6')}`,
-    exigence: 'ascenseur obligatoire quand plus de deux étages de logements sont au-dessus du rez-de-chaussée (R+3 et plus)',
+  pt({ id: 'ascenseur', theme: 'Ascenseur', article: `CCH, art. R.162-3 (ex-R.111-5 ; seuil du décret n° 2019-305, permis déposés depuis le 1er octobre 2019) ; ${art('6.2')} (caractéristiques)`,
+    exigence: 'ascenseur obligatoire dans les parties de bâtiment comportant plus de deux étages de logements au-dessus ou au-dessous du rez-de-chaussée (R+3 et plus)',
     mesure: `${etages === 0 ? 'logements au rez-de-chaussée seulement' : `logements jusqu’au ${etages === 1 ? '1er' : `${etages}e`} étage (R+${etages})`} ; ${ascenseurDessine ? 'ascenseur dessiné' : 'aucun ascenseur dessiné'}`,
     statut: ascenseurExige && !ascenseurDessine ? 'non_conforme' : 'conforme',
-    note: ascenseurExige ? undefined : 'Ascenseur non exigé à cette hauteur : seuls les logements du rez-de-chaussée relèvent alors des règles des logements accessibles.' });
-  pt({ id: 'logements_accessibles', theme: 'Logements accessibles et évolutifs', article: `${art('13')} ; loi ELAN (20 % accessibles, au moins un, les autres évolutifs)`,
-    exigence: 'logements du rez-de-chaussée et logements desservis par ascenseur : au moins 20 % (et au moins un) accessibles, les autres évolutifs',
+    note: ascenseurExige ? undefined : 'Ascenseur non exigé à cette hauteur (étages en sous-sol accueillant des logements non comptés sur un plan de principe) : seuls les logements du rez-de-chaussée relèvent alors des règles des logements accessibles.' });
+  pt({ id: 'logements_accessibles', theme: 'Logements accessibles et évolutifs', article: `CCH, art. R.162-4 (ex-R.111-18-2 ; décret n° 2019-305 pris pour l’art. 64 de la loi ELAN) ; ${art('13 et 16')}`,
+    exigence: 'parmi les logements du rez-de-chaussée ou desservis par ascenseur : au moins 20 % (et au moins un) accessibles dès la construction ; les autres logements desservis par ascenseur évolutifs (rendus accessibles par travaux simples)',
     mesure: `${logements.length} logement(s) dessiné(s), dont ${auRdc} au rez-de-chaussée ; ${concernes} concerné(s)${concernes ? ` → au moins ${accessiblesMin} accessible(s)` : ''}${desservis ? (ascenseurDessine ? '' : ' (tous, une fois l’ascenseur exigé ajouté)') : ` ; ${logements.length - auRdc} en étage sans ascenseur, non concerné(s)`}`,
     statut: 'non_controlable', note: 'La répartition accessible / évolutif est un choix de conception, à fixer avec l’architecte.' });
 
@@ -285,20 +313,20 @@ export function controlerPmr(e: EntreeControlePmr): ControlePmr {
   });
   const mesurables = chambres.filter((c) => c.best);
   if (!mesurables.length) {
-    pt({ id: 'chambre', theme: 'Chambre de l’unité de vie', article: art('13'), exigence: 'cercle libre de 1,50 m hors lit de 1,40 × 1,90 m, passage de 0,90 m le long du lit', mesure: 'aucune chambre rectangulaire mesurable', statut: 'non_controlable' });
+    pt({ id: 'chambre', theme: 'Chambre de l’unité de vie', article: art('13'), exigence: 'lit de 1,40 × 1,90 m avec passages de 0,90 m sur les deux grands côtés et 1,20 m au pied (ou 1,20 m sur les côtés et 0,90 m au pied), et cercle de 1,50 m hors lit', mesure: 'aucune chambre rectangulaire mesurable', statut: 'non_controlable' });
   } else {
     const ko = mesurables.filter((c) => !c.ok);
     const ref = (ko[0] ?? mesurables[0]).best!;
-    pt({ id: 'chambre', theme: 'Chambre de l’unité de vie', article: art('13'), exigence: 'cercle libre de 1,50 m hors lit de 1,40 × 1,90 m, passage de 0,90 m le long du lit',
+    pt({ id: 'chambre', theme: 'Chambre de l’unité de vie', article: art('13'), exigence: 'lit de 1,40 × 1,90 m avec passages de 0,90 m sur les deux grands côtés et 1,20 m au pied (ou 1,20 m sur les côtés et 0,90 m au pied), et cercle de 1,50 m hors lit',
       mesure: ko.length ? `${ko.length} logement(s) sans chambre assez grande (${ko.slice(0, 6).map((c) => c.id).join(', ')} : ${m(ref.l)} × ${m(ref.L)} au mieux)` : `${mesurables.length} logement(s) : une chambre d’au moins ${m(ref.l)} × ${m(ref.L)} accueille lit et cercle`,
-      statut: ko.length ? 'non_conforme' : 'conforme', note: 'Lit et cercle placés sur la chambre vide ; les autres passages autour du lit sont à vérifier sur un plan meublé.' });
+      statut: ko.length ? 'non_conforme' : 'conforme', note: 'Lit, passages et cercle placés sur la chambre vide ; porte et mobilier à vérifier sur un plan meublé.' });
   }
   const sde = cibles.flatMap((l) => l.pieces.filter((p) => natureDe(p) === 'sde').map((p) => ({ id: l.id, d: diametreInscrit(p.polygone_m) })));
   if (!sde.length) {
-    pt({ id: 'salle_d_eau', theme: 'Salle d’eau', article: art('13'), exigence: 'cercle libre de 1,50 m hors équipements et débattement de porte', mesure: 'aucune salle d’eau dessinée', statut: 'non_controlable' });
+    pt({ id: 'salle_d_eau', theme: 'Salle d’eau', article: art('13'), exigence: 'cercle de 1,50 m (demi-tour) hors équipements, chevauchements limités admis par l’annexe 2 (débattement de porte, dessous du lavabo)', mesure: 'aucune salle d’eau dessinée', statut: 'non_controlable' });
   } else {
     const mn = sde.reduce((a, b) => (b.d < a.d ? b : a));
-    pt({ id: 'salle_d_eau', theme: 'Salle d’eau', article: art('13'), exigence: 'cercle libre de 1,50 m hors équipements et débattement de porte',
+    pt({ id: 'salle_d_eau', theme: 'Salle d’eau', article: art('13'), exigence: 'cercle de 1,50 m (demi-tour) hors équipements, chevauchements limités admis par l’annexe 2 (débattement de porte, dessous du lavabo)',
       mesure: `pièce vide : ${m(mn.d)} de diamètre libre au plus petit (${mn.id})${mn.d >= 1.5 ? ' ; douche, lavabo et WC non posés' : ''}`,
       statut: mn.d < 1.5 - 1e-6 ? 'non_conforme' : 'non_controlable', note: mn.d < 1.5 - 1e-6 ? 'Même vide, la pièce ne contient pas le cercle.' : 'Le cercle tient dans la pièce vide ; avec les équipements, à vérifier sur un plan meublé.' });
   }
