@@ -111,6 +111,8 @@ import { avertissementSansM06, markdownSansM06, sansM06De } from './mission-suit
 import { m13bTresorerieActif, m17SousReserveActif } from '../../_shared/mission-carte/sans-amont.ts';
 import { entreesTresorerieDeM13, executeurM13b, prealableM13b } from './mission-m13b.ts';
 import { MESSAGE_TRACE_ILLISIBLE, communeDeLAdresse, lireTerrainCadastral, m01CommuneGardeeActif, verifierCommune } from '../../_shared/mission-carte/commune-gardee.ts';
+// M10-M19-PERMIS-1 (COPILOT_MISSION_M10_PMR / COPILOT_MISSION_M19_PERMIS, éteints : rien d'ajouté) : contrôle PMR et pièces du permis.
+import { MODULES_PERMIS, executeursPermis, raisonPermisImpossible } from './mission-m10-m19.ts';
 
 /** Sortie d'un outil du chat (forme de ToolResult). */
 export interface SortieOutilChat { status: string; source?: string; message?: string; data?: Record<string, unknown> }
@@ -187,7 +189,13 @@ export function modulesImpossiblesServeur(s: ServicesMission, lire?: (k: string)
     if (!m13bTresorerieActif(lire)) raisons.set('M13b', 'plan de trésorerie pas encore ouvert sur le serveur');
     else if (raisons.has('M13')) raisons.set('M13b', `dépend de ${moduleMission('M13')?.libelle ?? 'M13'}, indisponible`);
   }
-  return [...MODULES_BRANCHES, ...MODULES_DOCUMENTS, ...MODULES_LIVRABLES_MOTEUR, ...(raisons.has('M11') ? ['M11' as const] : []), ...(raisons.has('M13b') ? ['M13b' as const] : [])].filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
+  // M10-M19-PERMIS-1 : M10 / M19, seulement s'ils sont DISPONIBLES dans la grille active (« bientôt » aujourd'hui : rien d'ajouté).
+  for (const code of MODULES_PERMIS) {
+    if (moduleMission(code)?.statutOffre !== 'disponible') continue;
+    const raison = raisonPermisImpossible(code, raisons, lire);
+    if (raison) raisons.set(code, raison);
+  }
+  return [...MODULES_BRANCHES, ...MODULES_DOCUMENTS, ...MODULES_LIVRABLES_MOTEUR, ...(raisons.has('M11') ? ['M11' as const] : []), ...(raisons.has('M13b') ? ['M13b' as const] : []), ...MODULES_PERMIS].filter((c) => raisons.has(c)).map((code) => ({ code, raison: raisons.get(code)! }));
 }
 
 // ── Exécutants ────────────────────────────────────────────────────────────────
@@ -1336,7 +1344,8 @@ export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).
-  const tous00: Executeurs = { ...executeursDocuments(o.m17SousReserve ?? m17SousReserveActif(o.lire)), ...executeursLivrablesMoteur(o.lire, o.plansMaquette), ...ext, ...base };
+  // M10-M19-PERMIS-1 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).
+  const tous00: Executeurs = { ...executeursDocuments(o.m17SousReserve ?? m17SousReserveActif(o.lire)), ...executeursLivrablesMoteur(o.lire, o.plansMaquette), ...executeursPermis(o.lire, { userId: o.plansMaquette?.userId ?? null }), ...ext, ...base };
   // M17-RESERVE-1 (COPILOT_MISSION_M13B_TRESORERIE ; éteint : même objet) : M13b, jamais appelé tant que la grille le dit « bientôt ».
   const tous0: Executeurs = (o.m13bTresorerie ?? m13bTresorerieActif(o.lire)) && !tous00.M13b ? { ...tous00, M13b: executeurM13b() } : tous00;
   // TOUT-EN-LIGNE-1 (COPILOT_M07_MAQUETTE avec COPILOT_MAQUETTE_3D ; éteints : même objet) : M07 = maquette 3D proposée.

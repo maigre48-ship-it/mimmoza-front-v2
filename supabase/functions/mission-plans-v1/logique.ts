@@ -25,6 +25,8 @@ import { lireEnv, valeurInterrupteur, type Lire } from '../_shared/config/interr
 export const INTERRUPTEUR_M09_IFC = 'COPILOT_MISSION_M09_IFC';
 export const INTERRUPTEUR_M11_STRUCTURE = 'COPILOT_MISSION_M11_STRUCTURE';
 const INTERRUPTEUR_BIM: Readonly<Record<LivrableBim, string>> = { ifc: INTERRUPTEUR_M09_IFC, structure: INTERRUPTEUR_M11_STRUCTURE };
+// M10-M19-PERMIS-1 : livrables « pmr » (M10) et « permis » (M19), traités à part (complements.ts).
+import { demandeComplements, traiterComplements } from './complements.ts';
 
 export const SEAU_PLANS = 'bim-livrables' as const;
 export const DOSSIER_PLANS = 'missions/plans-maquette';
@@ -64,6 +66,7 @@ export async function traiterPlans(req: Request, d: DependancesPlans): Promise<R
   }
   const userId = typeof corps.user_id === 'string' && RE_UUID.test(corps.user_id) ? corps.user_id.toLowerCase() : null;
   if (!userId) return json(400, { ok: false, raison: 'user_id absent ou illisible' });
+  if (demandeComplements(corps.livrables)) return await traiterComplements(corps, userId, d.deposer);
   const lire = d.lire ?? lireEnv;
   const bimOuverts = LIVRABLES_BIM.filter((x) => valeurInterrupteur(lire, INTERRUPTEUR_BIM[x]) === 'actif');
   const livrables = (Array.isArray(corps.livrables) ? corps.livrables : []).filter((x): x is LivrableDemande | LivrableBim => (LIVRABLES_DEMANDABLES as readonly unknown[]).includes(x) || (bimOuverts as readonly unknown[]).includes(x));
