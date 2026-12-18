@@ -16,6 +16,8 @@
 // =============================================================================
 
 import { produireLivrables, LIVRABLES_DEMANDABLES, MIME, type LivrableDemande, type NatureFichier } from './production.ts';
+// M10-M19-PERMIS-1 : livrables « pmr » (M10) et « permis » (M19), traités à part (complements.ts).
+import { demandeComplements, traiterComplements } from './complements.ts';
 
 export const SEAU_PLANS = 'bim-livrables' as const;
 export const DOSSIER_PLANS = 'missions/plans-maquette';
@@ -53,6 +55,7 @@ export async function traiterPlans(req: Request, d: DependancesPlans): Promise<R
   }
   const userId = typeof corps.user_id === 'string' && RE_UUID.test(corps.user_id) ? corps.user_id.toLowerCase() : null;
   if (!userId) return json(400, { ok: false, raison: 'user_id absent ou illisible' });
+  if (demandeComplements(corps.livrables)) return await traiterComplements(corps, userId, d.deposer);
   const livrables = (Array.isArray(corps.livrables) ? corps.livrables : []).filter((x): x is LivrableDemande => (LIVRABLES_DEMANDABLES as readonly unknown[]).includes(x));
   if (!livrables.length) return json(400, { ok: false, raison: 'livrables absents' });
   const emisLe = typeof corps.emis_le === 'string' ? corps.emis_le.slice(0, 40) : '';
