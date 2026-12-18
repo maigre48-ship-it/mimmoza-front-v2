@@ -1136,7 +1136,8 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
         ...(ctrl ? { controle_cout: ctrl.controle, ...(ctrl.charge_fonciere_au_central_eur !== undefined ? { charge_fonciere_au_centre_fourchette_eur: ctrl.charge_fonciere_au_central_eur } : {}) } : {}),
         ...(sm6 ? { programme_non_verifie: { sans_m06: true, raison_m06: sm6.raison } } : {}),
         // M17-RESERVE-1 (COPILOT_MISSION_M13B_TRESORERIE ; éteint : clé absente) : entrées exactes du bilan transmis, pour M13b.
-        ...(tresorerie && !inatteignable ? entreesTresorerieDeM13(entreesMx, pa && bPa ? pa.valeur_eur : x, !!(pa && bPa)) : {}),
+        // M13B-FONCIER-1 : prix saisi → bilan AU PRIX SAISI transmis même si la charge admissible est 0 (avant : rien, M13b en panne).
+        ...(tresorerie && (pa && bPa ? true : !inatteignable) ? entreesTresorerieDeM13(entreesMx, pa && bPa ? pa.valeur_eur : x, !!(pa && bPa)) : {}),
       },
     } satisfies ResultatModule;
   });
