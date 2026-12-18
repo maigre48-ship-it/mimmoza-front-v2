@@ -14,13 +14,15 @@
 // fois compactée, copilot-chat n'avait plus que 120 ko de marge sous 4 000 000 octets (voir PLANS-MOTEUR-2.md).
 // =============================================================================
 
-import { lirePropositionMission } from '../../../src/lib/maquette3d/convergence.ts';
+import { lirePropositionMission, type PropositionMission } from '../../../src/lib/maquette3d/convergence.ts';
 import {
   dossierDepuisProposition, LOGEMENTS_MAX_DOSSIER, NIVEAUX_MAX_DOSSIER, type ChiffrageParLot, type DossierProposition,
 } from '../../../src/lib/maquette3d-bim/dossierProposition.ts';
 import { LIBELLES_PROVENANCE_PRIX, LIBELLES_SOURCE_QUANTITE, LIBELLES_STATUT, type Dpgf } from '../../../src/lib/bim/dpgf.ts';
 import { pdfDesPlanches } from '../_shared/fichiers/pdfPlanches.ts';
 import { classeurXlsx, type Cellule } from '../_shared/fichiers/xlsxSimple.ts';
+// PLANS-MULTI-1 : MÊME réunion des parcelles que l'enveloppe d'urbanisme (M03, synthese_urbanisme) — pure, sans turf.
+import { calculerUniteFonciere, MENTION_UF, type GeometrieUF } from '../_shared/mission-carte/unite-fonciere.ts';
 
 export const VERSION_PRODUCTION_PLANS = 'mission-plans/1' as const;
 export const MENTION_PLANS_CLIENT = 'Plans de principe — non contractuels, à reprendre par un architecte';
@@ -63,6 +65,8 @@ export interface Production {
   readonly fichiers: readonly FichierProduit[];
   readonly constats: readonly string[];
   readonly mentions: readonly string[];
+  /** PLANS-MULTI-1 : présent SEULEMENT sur une unité foncière de plusieurs parcelles (une parcelle : champ absent). */
+  readonly unite_fonciere?: { readonly parcelles: readonly string[]; readonly aire_contour_m2: number | null; readonly reserve: string };
 }
 
 export type ResultatProduction = { readonly ok: true; readonly production: Production } | { readonly ok: false; readonly raison: string };
@@ -142,9 +146,67 @@ export function fichiersDuDossier(d: DossierProposition, livrables: readonly Liv
   return f;
 }
 
+// ── PLANS-MULTI-1 (18/12/2026) : unité foncière de plusieurs parcelles contiguës ──────────────────────────────────
+
+/** Réserve portée par chaque livrable tiré d'une unité foncière (texte de reservesUnite, unite-fonciere.ts). */
+export const RESERVE_PROPRIETAIRE_UF = `Une unité foncière suppose un même propriétaire (ou une même indivision) : Mimmoza ne le vérifie pas — ${MENTION_UF}.`;
+
+export interface TerrainReuni {
+  /** Contour réuni (limites communes retirées), Feature WGS84 passée au dessin à la place du MultiPolygon. */
+  readonly geo: { readonly type: 'Feature'; readonly properties: { readonly idus: readonly string[] }; readonly geometry: GeometrieUF };
+  readonly parcelles: readonly string[];
+  readonly aire_contour_m2: number | null;
+  readonly constat: string;
+}
+
+const m2Texte = (v: number) => `${String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} m²`;
+
+/**
+ * Terrain d'une proposition à PLUSIEURS parcelles : union des contours du cadastre par calculerUniteFonciere — le MÊME
+ * calcul que l'enveloppe d'urbanisme de M03 (synthese_urbanisme, unité « appliquée ») et que le récapitulatif de M01.
+ * `terrain: null` : une seule parcelle (chemin d'avant, inchangé). Refus motivé (jamais de contour inventé) : contour
+ * manquant, parcelles non contiguës (un simple coin commun ne suffit pas), contours non raccordables. Pur.
+ * La zone du PLU n'est pas relue ici : copilot-chat ne demande les plans que si M03 a appliqué l'unité (même zone).
+ */
+export function terrainReuni(p: Pick<PropositionMission, 'parcelles' | 'parcelles_geo'>): { ok: true; terrain: TerrainReuni | null } | { ok: false; raison: string } {
+  if (p.parcelles.length <= 1 && p.parcelles_geo.length <= 1) return { ok: true, terrain: null };
+  const n = p.parcelles.length;
+  if (p.parcelles_geo.length !== n) {
+    return { ok: false, raison: `plusieurs parcelles : ${n} parcelle(s) désignée(s) mais ${p.parcelles_geo.length} contour(s) cadastral(aux) reçu(s) — le terrain ne peut pas être réuni, plans et DPGF non produits` };
+  }
+  const o = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
+  // Chaque contour doit être celui d'une parcelle désignée, une fois chacune (M07 pose `properties.idu` sur chaque contour).
+  const iduContour = p.parcelles_geo.map((g) => { const x = o(o(g).properties).idu; return typeof x === 'string' ? x.replace(/\s/g, '').toUpperCase() : null; });
+  const designees = new Set(p.parcelles);
+  if (designees.size !== n || (iduContour.every((x) => x !== null) && (new Set(iduContour).size !== n || iduContour.some((x) => !designees.has(x!))))) {
+    return { ok: false, raison: 'plusieurs parcelles : les contours reçus ne correspondent pas une à une aux parcelles désignées — le terrain ne peut pas être réuni, plans et DPGF non produits' };
+  }
+  const entree = p.parcelles_geo.map((g, i) => {
+    const f = o(g), geom = f.type === 'Feature' ? o(f.geometry) : f;
+    return { idu: iduContour[i] ?? p.parcelles[i], contenance_m2: null, geometrie: (geom.type === 'Polygon' || geom.type === 'MultiPolygon' ? geom : null) as GeometrieUF | null };
+  });
+  const u = calculerUniteFonciere(entree);
+  if (u.parcelles.length !== n) return { ok: false, raison: 'plusieurs parcelles : contours en double — le terrain ne peut pas être réuni, plans et DPGF non produits' };
+  if (u.contigue === null) return { ok: false, raison: 'plusieurs parcelles : contour cadastral illisible pour au moins une parcelle — contiguïté non vérifiable, plans et DPGF non produits' };
+  if (u.contigue === false) {
+    return { ok: false, raison: `plusieurs parcelles NON contiguës d’après les contours du cadastre (${u.groupes.map((g) => g.join(' + ')).join(' | ')}${u.distance_min_groupes_m !== null ? `, ${String(u.distance_min_groupes_m).replace('.', ',')} m au plus près` : ''}) : pas d’unité foncière d’un seul tenant, plans et DPGF non produits` };
+  }
+  if (!u.geometrie) return { ok: false, raison: 'plusieurs parcelles : elles se touchent, mais leurs contours ne se raccordent pas en un contour unique — plans et DPGF non produits' };
+  const parcelles = u.parcelles.map((x) => x.idu);
+  const aire = u.aire_contours_m2;
+  return {
+    ok: true,
+    terrain: {
+      geo: { type: 'Feature', properties: { idus: parcelles }, geometry: u.geometrie }, parcelles, aire_contour_m2: aire,
+      constat: `Terrain : unité foncière de ${parcelles.length} parcelles contiguës (${parcelles.join(' + ')}) réunies en un seul contour, limites communes retirées${aire !== null ? ` (${m2Texte(aire)} de contour)` : ''} — le même terrain que l’enveloppe d’urbanisme. ${RESERVE_PROPRIETAIRE_UF}`,
+    },
+  };
+}
+
 /**
  * Proposition de M07 (lue SANS confiance) → dossier + fichiers des livrables demandés. Refus motivés (jamais de valeur
- * supposée) : proposition illisible, plusieurs parcelles, au-delà de 40 logements / 7 niveaux, dessin impossible.
+ * supposée) : proposition illisible, parcelles non contiguës ou non réunissables, au-delà de 40 logements / 7 niveaux,
+ * dessin impossible. PLANS-MULTI-1 : plusieurs parcelles contiguës → dessinées sur leur contour réuni (terrainReuni).
  */
 export function produireLivrables(entree: { readonly proposition: unknown; readonly livrables: readonly LivrableDemande[]; readonly emisLe: string }): ResultatProduction {
   const p = lirePropositionMission(entree.proposition);
@@ -152,14 +214,17 @@ export function produireLivrables(entree: { readonly proposition: unknown; reado
   const livrables = LIVRABLES_DEMANDABLES.filter((x) => entree.livrables.includes(x));
   if (!livrables.length) return { ok: false, raison: 'aucun livrable demandé' };
   if (!/^\d{4}-\d{2}-\d{2}/.test(entree.emisLe)) return { ok: false, raison: 'date d’émission illisible' };
-  // Pas de réunion des parcelles côté serveur (turf non chargé ici, décision D6 de PLANS-MOTEUR-1) : refus motivé.
-  const r = dossierDepuisProposition(p, { emisLe: entree.emisLe });
+  // PLANS-MULTI-1 : plusieurs parcelles → réunies par calculerUniteFonciere (même terrain que M03) ; une seule : inchangé.
+  const t = terrainReuni(p);
+  if (!t.ok) return { ok: false, raison: t.raison };
+  const terrain = t.terrain;
+  const r = dossierDepuisProposition(p, { emisLe: entree.emisLe, ...(terrain ? { reunir: () => terrain.geo } : {}) });
   if (!r.ok) return { ok: false, raison: r.raison };
   const d0 = r.dossier;
   const d: DossierProposition = {
     ...d0,
     chiffrage: { ...d0.chiffrage, non_chiffres: d0.chiffrage.non_chiffres.map(sansStudio) },
-    constats: d0.constats.map(sansStudio),
+    constats: [...(terrain ? [terrain.constat] : []), ...d0.constats.map(sansStudio)],
   };
   const titre = p.titre.slice(0, 160);
   const planches = d.planches.map((x) => ({ libelle: x.libelle, fichier: sansExtension(x.fichier), format: `${x.largeurMm} × ${x.hauteurMm} mm` }));
@@ -175,6 +240,7 @@ export function produireLivrables(entree: { readonly proposition: unknown; reado
       dpgf: { lignes: d.dpgf.lignesChiffrees + d.dpgf.lignesARenseigner, lignes_a_renseigner: d.dpgf.lignesARenseigner, complet: d.dpgf.complet, date_valeur: d.dpgf.dateValeur, coefficient_regional: d.dpgf.coefficientRegional },
       planches, fichiers: fichiersDuDossier(d, livrables, titre), constats: d.constats,
       mentions: [MENTION_PLANS_CLIENT, MENTION_CHIFFRAGE_CLIENT, d.mention],
+      ...(terrain ? { unite_fonciere: { parcelles: terrain.parcelles, aire_contour_m2: terrain.aire_contour_m2, reserve: RESERVE_PROPRIETAIRE_UF } } : {}),
     },
   };
 }

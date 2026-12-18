@@ -11,7 +11,7 @@
 // Sortie : { ok: true, resultat: { …production sans les octets…, fichiers: [{ livrable, nature, nom, libelle, chemin,
 //            octets, sha256, niveau? }] } } — fichiers déposés dans `bim-livrables/<user_id>/missions/plans-maquette/
 //            <empreinte>/<nom>` (même maquette → même chemin : redemander écrase à l'identique) ;
-//          { ok: false, raison } avec 401 (appelant), 400 (entrée), 422 (refus motivé : plusieurs parcelles, > 40
+//          { ok: false, raison } avec 401 (appelant), 400 (entrée), 422 (refus motivé : parcelles non contiguës ou non réunissables — PLANS-MULTI-1 : contiguës, elles sont réunies —, > 40
 //            logements…), 502 (dépôt impossible).
 // =============================================================================
 

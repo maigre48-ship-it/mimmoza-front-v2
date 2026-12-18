@@ -13,8 +13,12 @@
 // taille de copilot-chat (4 000 000 octets). Elle rend le chiffrage par lot et dépose les fichiers (PDF des planches,
 // SVG d'aperçu, DPGF XLSX) dans le seau `bim-livrables` du propriétaire ; ce module relit sa réponse SANS confiance.
 //
-// Pannes AVANT tout affichage (→ module remboursé, règle R3) : M07 non livré ou sans proposition, plusieurs parcelles,
+// Pannes AVANT tout affichage (→ module remboursé, règle R3) : M07 non livré ou sans proposition, plusieurs parcelles
+// qui ne forment pas une unité foncière appliquée par M03 (non contiguës, plusieurs zones du PLU, zone non lue…),
 // plus de 40 logements ou de 7 niveaux, dessin impossible, service injoignable, réponse illisible, fichier absent.
+// PLANS-MULTI-1 (18/12/2026) : plusieurs parcelles CONTIGUËS dans une même zone (unité appliquée par M03) → plans et
+// DPGF dessinés sur le contour réuni (mission-plans-v1 : calculerUniteFonciere, le même calcul que M03), avec la
+// réserve « même propriétaire non vérifié ».
 // Le chiffrage est une ESTIMATION AU BARÈME (niveau esquisse, ±20 %) : dans le bilan M13 il est CONTRÔLÉ comme un ratio
 // (CHIFFRAGE-CONTROLE-1), il ne « fait pas foi » (voir chiffrageAuBareme).
 // =============================================================================
@@ -24,6 +28,7 @@ import { MENTION_PROFESSIONNEL } from '../../_shared/billing/catalogue.ts';
 import type { Bloc, DocumentProjet } from '../../_shared/conversation/blocs.ts';
 import { PanneModule, type ContexteExecution, type Executeur, type ResultatModule } from '../../_shared/mission-carte/execution.ts';
 import { SEAU_LIVRABLES, eurHT, taille, totauxParLot, type LivrablesMoteur } from '../../_shared/mission-file/livrablesMoteur.ts';
+import { MENTION_UF } from '../../_shared/mission-carte/unite-fonciere.ts';
 import { m07MaquetteActive } from './mission-m07-maquette.ts';
 import { clesServiceRole } from './interne.ts';
 
@@ -141,15 +146,41 @@ export function lireResultatPlans(v: unknown, userId: string): ResultatPlans | n
 
 // ── Proposition de M07 et garde ─────────────────────────────────────────────
 
-/** Proposition livrée par M07 ; panne motivée si absente, à plusieurs parcelles ou au-delà de la garde de taille. */
+/** Réserve dite dans M08 / M12a / M12b sur une unité foncière (même texte que reservesUnite, unite-fonciere.ts). */
+export const RESERVE_PROPRIETAIRE_PLANS = `Une unité foncière suppose un même propriétaire (ou une même indivision) : Mimmoza ne le vérifie pas — ${MENTION_UF}.`;
+
+/**
+ * PLANS-MULTI-1 — plusieurs parcelles : acceptées seulement si M03 a APPLIQUÉ l'unité foncière (un seul tenant, contour
+ * réuni, une même zone du PLU lue pour chacune : decisionUnite) et si M07 a lu un contour par parcelle. Sinon : motif
+ * de M03 dit tel quel. null : une seule parcelle, ou unité acceptée. Pur.
+ */
+export function refusUnitePlans(c: Pick<ContexteExecution, 'livres'>, p: Obj): string | null {
+  const parcelles = Array.isArray(p.parcelles) ? p.parcelles.length : 0;
+  const geo = Array.isArray(p.parcelles_geo) ? p.parcelles_geo.length : 0;
+  if (parcelles <= 1 && geo <= 1) return null;
+  if (geo !== parcelles) return `contour cadastral lu pour ${geo} parcelle(s) sur ${parcelles}`;
+  const u = obj(obj(c.livres.get('M03')?.donnees).unite_fonciere);
+  if (u.appliquee === true) return null;
+  return tx(u.motif, 200) ?? 'unité foncière non vérifiée par l’urbanisme (M03 ne l’a pas appliquée)';
+}
+
+/** Phrase « unité foncière » ajoutée aux livrables (null : une seule parcelle). */
+export function noteUnitePlans(c: Pick<ContexteExecution, 'livres'>): string | null {
+  const p = obj(obj(obj(c.livres.get('M07')?.donnees).maquette_3d).proposition);
+  const idus = textes(p.parcelles, 20, 8);
+  return idus.length > 1
+    ? `**Terrain : unité foncière de ${idus.length} parcelles contiguës** (${idus.map((x) => `\`${x}\``).join(' + ')}), réunies en un seul contour (limites communes retirées) — le même terrain que l’enveloppe d’urbanisme (M03) et la maquette (M07). ${RESERVE_PROPRIETAIRE_PLANS}`
+    : null;
+}
+
+/** Proposition livrée par M07 ; panne motivée si absente, à plusieurs parcelles hors unité foncière ou au-delà de la garde de taille. */
 export function propositionDeM07(c: Pick<ContexteExecution, 'livres'>, code: string): Obj {
   const m07 = c.livres.get('M07');
   if (!m07) throw new PanneModule(`${code} : la maquette proposée (M07) n’est pas livrée dans cette mission`);
   const p = obj(obj(obj(m07.donnees).maquette_3d).proposition);
   if (p.version !== 'm07-maquette/1') throw new PanneModule(`${code} : M07 n’a pas livré de maquette proposée lisible`);
-  const parcelles = Array.isArray(p.parcelles) ? p.parcelles.length : 0;
-  const geo = Array.isArray(p.parcelles_geo) ? p.parcelles_geo.length : 0;
-  if (parcelles > 1 || geo > 1) throw new PanneModule(`${code} impossible ici : plusieurs parcelles — leur réunion en un seul terrain n’est pas encore disponible pour les plans et la DPGF`);
+  const refus = refusUnitePlans(c, p);
+  if (refus) throw new PanneModule(`${code} impossible ici : plusieurs parcelles qui ne forment pas un terrain d’un seul tenant dans une même zone du PLU (${refus}) — les plans et la DPGF ne sont produits que sur une unité foncière contiguë, dans une seule zone`.slice(0, 400));
   const prog = obj(p.programme), regles = obj(p.regles);
   const n = nb(prog.nb_logements);
   if (n !== null && n > LOGEMENTS_MAX_PLANS) throw new PanneModule(`${code} impossible ici : programme de ${n} logements — au-delà de ${LOGEMENTS_MAX_PLANS}, les plans et la DPGF ne sont pas encore produits automatiquement`);
@@ -218,6 +249,7 @@ export function executeurM08Maquette(o: OptionsPlansMaquette): Executeur {
     const md = [
       '### Plans de principe cotés',
       `Planches tirées de la ${sourceMaquette(r)} : plan de masse au 1/500 (terrain, emprise, recul mesuré) et un plan par niveau au 1/100 (pièces nommées avec leur surface, logement et typologie, murs à leur épaisseur, fenêtres et portes, escaliers, cotes de chaque bâtiment, nord, cartouche).`,
+      noteUnitePlans(c) ? `\n${noteUnitePlans(c)}` : '',
       `\n**Planches** (PDF vectoriel, ${taille(pdf.octets)} ; imprimer à 100 %) :`,
       ...r.planches.map((p) => `- ${p.libelle}${p.format ? ` (${p.format})` : ''}`),
       r.constats.length ? `\n**À savoir**\n${r.constats.slice(0, 8).map((x) => `- ${x}`).join('\n')}` : '',
@@ -244,9 +276,10 @@ export function executeurM12aMaquette(o: OptionsPlansMaquette): Executeur {
     const md = [
       '### Chiffrage par corps d’état',
       `Montants par lot mesurés et chiffrés sur la ${sourceMaquette(r)} ; le détail par ouvrage (quantités, prix unitaires) est dans la DPGF (M12b).`,
+      noteUnitePlans(c) ? `\n${noteUnitePlans(c)}` : '',
       `\n${tableauChiffrageMaquette(r)}`,
       `\n${MENTION_FIN}`,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
     return {
       blocs: [{ type: 'texte', markdown: md.slice(0, 12_000), resume: `Chiffrage par corps d’état (barème, ±20 %) : ${eurHT(r.chiffrage.total_ht)} hors aléas, ${r.chiffrage.corps_etat.length} lots.`.slice(0, 280) }],
       artefacts: [`${PREFIXE_TRAVAIL_MAQUETTE}${r.empreinte}#chiffrage.parLot`],
@@ -263,10 +296,11 @@ export function executeurM12bMaquette(o: OptionsPlansMaquette): Executeur {
     const md = [
       '### DPGF (décomposition du prix global et forfaitaire)',
       `DPGF de la ${sourceMaquette(r)}${r.dpgf.lignes !== null ? ` : ${r.dpgf.lignes} lignes d’ouvrage${r.dpgf.lignes_a_renseigner ? `, dont ${r.dpgf.lignes_a_renseigner} à renseigner (total partiel)` : ''}` : ''}. Récapitulatif par lot :`,
+      noteUnitePlans(c) ? `\n${noteUnitePlans(c)}` : '',
       `\n${tableauChiffrageMaquette(r)}`,
       `\n**Classeur** : ${xlsx.nom} (${taille(xlsx.octets)}) — onglets « DPGF », « Récapitulatif par lot », « Constats ».`,
       `\n${MENTION_FIN}`,
-    ].join('\n');
+    ].filter(Boolean).join('\n');
     const blocs: Bloc[] = [
       { type: 'texte', markdown: md.slice(0, 12_000), resume: `DPGF (barème, ±20 %) : ${eurHT(r.chiffrage.total_ht)} hors aléas, ${r.chiffrage.corps_etat.length} lots, classeur XLSX.`.slice(0, 280) },
       { type: 'liste_documents', titre: 'DPGF — fichier', documents: [docProjet(r, xlsx, 'DPGF (classeur Excel)', 'XLSX')] },
