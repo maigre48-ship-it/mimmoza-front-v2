@@ -257,6 +257,8 @@ export function devisDeSelection(selection: readonly string[], options: {
   maintenant: number; impossibles?: readonly ModuleImpossible[]; grille?: GrilleMission;
   /** IMAGES-MISSION-1 : quantité d'un module coché (M14 : nombre de vues) ; absent → quantité 1, calcul d'avant. */
   quantites?: Partial<Record<CodeModule, number>>;
+  /** ORDRE-M12-M13-1 : dépendance substituable cochée = dépendance d'ordre (absent : calcul d'avant, identique). */
+  ordreSubstituables?: boolean;
 }): DevisMission {
   const etats: Partial<Record<CodeModule, EtatProjetModule>> = {};
   for (const i of options.impossibles ?? []) if (estCodeModule(i.code)) etats[i.code] = { etat: 'impossible', raison: i.raison };
@@ -264,7 +266,7 @@ export function devisDeSelection(selection: readonly string[], options: {
   const g = options.grille;
   const q = options.quantites;
   return calculerDevisMission(trier(selection.filter(estCodeModule)).map((code) => (q?.[code] !== undefined ? { code, quantite: q[code] } : { code })), {
-    maintenant: options.maintenant, etats,
+    maintenant: options.maintenant, etats, ...(options.ordreSubstituables ? { ordreSubstituables: true } : {}),
     // PARCOURS-INTEGRATION-7 (raccord TARIFS-ADMIN de main) : actes, abonnements et paramètres de la grille transmis, pour
     // que l'empreinte du devis soit celle de CETTE grille (une grille figée n'a ni abonnements ni paramètres).
     ...(g ? { catalogue: { modules: g.modules, packs: g.packs, version: g.version, actes: g.actes, abonnements: g.abonnements, parametres: g.parametres } } : {}),

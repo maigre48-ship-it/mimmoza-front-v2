@@ -108,7 +108,7 @@ import { chiffrageControleM13Actif, controleCoutM13 } from './chiffrage-controle
 import { avecReglesPartiellesM06, causePanneM06, m06M13RobustesActif } from './mission-m06-m13-robustes.ts';
 import { avertissementSansM06, markdownSansM06, sansM06De } from './mission-suite-1.ts';
 // M17-RESERVE-1 : M17 sous réserve, M13b préparé (interrupteurs éteints : exécutants et préalables d'avant).
-import { m13bTresorerieActif, m17SousReserveActif } from '../../_shared/mission-carte/sans-amont.ts';
+import { m13bTresorerieActif, m13DepuisM12aActif, m17SousReserveActif } from '../../_shared/mission-carte/sans-amont.ts';
 import { entreesTresorerieDeM13, executeurM13b, prealableM13b } from './mission-m13b.ts';
 import { MESSAGE_TRACE_ILLISIBLE, communeDeLAdresse, lireTerrainCadastral, m01CommuneGardeeActif, verifierCommune } from '../../_shared/mission-carte/commune-gardee.ts';
 // M10-M19-PERMIS-1 (COPILOT_MISSION_M10_PMR / COPILOT_MISSION_M19_PERMIS, éteints : rien d'ajouté) : contrôle PMR et pièces du permis.
@@ -912,7 +912,29 @@ export function bilanProgrammeAuPrixSaisi(p: EntreesProgramme, prix: number, adm
   };
 }
 
-function m13(chiffrage = false, mixite = false, coherence = false, controleCout = false, tresorerie = false): Executeur {
+/**
+ * ORDRE-M12-M13-1 — chiffrage lu par M13. Interrupteur COPILOT_MISSION_M13_DEPUIS_M12A éteint (`depuisM12a` faux) : celui
+ * de CHIFFRAGE-1 (M12a, sinon M12b ; rien interrupteur COPILOT_MISSION_M13_CHIFFRAGE éteint), à l'identique. Allumé :
+ * M12a SEUL (la dépendance substituable du catalogue) — M12b n'est pas une dépendance de M13 ; M12a en panne → barème.
+ */
+function chiffrageLuParM13(livres: ReadonlyMap<CodeModule, ResultatModule>, chiffrage: boolean, depuisM12a: boolean) {
+  if (depuisM12a) return coutDepuisChiffrage(new Map([...livres].filter(([k]) => k !== 'M12b')));
+  return chiffrage ? coutDepuisChiffrage(livres) : null;
+}
+
+/** ORDRE-M12-M13-1 — repli de M13 sur le barème quand M12a est commandé mais pas utilisable (null : rien à dire). Pure. */
+export function repliM13SansM12a(c: Pick<ContexteExecution, 'livres' | 'substituablesNonLivres'>): { avertissement: string; donnees: { module: 'M12a'; raison: string } } | null {
+  const panne = c.substituablesNonLivres?.find((x) => x.code === 'M12a');
+  const raison = panne ? `non livré (${couper(panne.raison.replace(/^Panne : /, '').replace(/ — Aucun résultat visible[\s\S]*$/, ''), 160)})`
+    : c.livres.has('M12a') ? 'livré mais inutilisable pour le bilan (aucun lot chiffré, ou somme des lots différente du total)' : null;
+  if (!raison) return null;
+  return {
+    avertissement: `Coût des travaux : le chiffrage par corps d’état (M12a) commandé dans cette mission est ${raison} — le bilan retombe sur le barème Mimmoza (ratio €/m² de SDP).`,
+    donnees: { module: 'M12a', raison },
+  };
+}
+
+function m13(chiffrage = false, mixite = false, coherence = false, controleCout = false, tresorerie = false, depuisM12a = false): Executeur {
   return (c) => Promise.resolve().then(() => {
     const f = foncierDe(c);
     const g = obj(c.livres.get('M06')?.donnees);
@@ -933,7 +955,9 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
     const vr = programmeRetenuDeM06(g);
     // LIVRABLES-UX-1 (COPILOT_MISSION_COHERENCE_1 ; éteint : null) : coût des travaux au BARÈME Mimmoza (get_couts_construction,
     // même outil que le chat), sauf chiffrage par corps d'état livré (CHIFFRAGE-1, qui fait foi).
-    const cb = coherence && !(chiffrage && coutDepuisChiffrage(c.livres)) ? coutBaremeDuPrealable(c.prealable) : null;
+    // ORDRE-M12-M13-1 : M12a seul quand COPILOT_MISSION_M13_DEPUIS_M12A est allumé (éteint : lecture d'avant, identique).
+    const coutLu = chiffrageLuParM13(c.livres, chiffrage, depuisM12a);
+    const cb = coherence && !coutLu ? coutBaremeDuPrealable(c.prealable) : null;
     // CARTE-PROGRAMME-1 (COPILOT_CARTE_PROGRAMME ; éteint, ou rien de saisi : null, entrées d'avant) : marge cible saisie au
     // configurateur ; programme souhaité (origine « souhaite ») compté comme une donnée de l'utilisateur.
     const mcs = margeCibleDuPrealable(c.prealable);
@@ -951,7 +975,9 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
     };
     // CHIFFRAGE-1 : un chiffrage par corps d'état DÉJÀ livré dans la mission (M12a, sinon M12b) remplace le ratio €/m².
     // Interrupteur éteint, ou aucun chiffrage utilisable : `cout` est null et le bilan est celui d'avant.
-    const cout = chiffrage ? coutDepuisChiffrage(c.livres) : null;
+    const cout = coutLu;
+    // ORDRE-M12-M13-1 (éteint : null) : M12a commandé mais en panne ou inutilisable → barème, et c'est dit.
+    const repli = depuisM12a && !cout ? repliM13SansM12a(c) : null;
     // MEP 25 : les MÊMES entrées servent au bilan de M13 et au bilan transmis au dossier banque (bilan_programme).
     const entreesBilan: EntreesProgramme = cout ? entreesAvecChiffrage(entreesProgramme, cout) : entreesProgramme;
     // MIXITE-LLS-1 (interrupteur éteint : `mx` null, code d'avant) : règle de mixité LUE par M03 et seuil atteint → les
@@ -1024,7 +1050,13 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
       ...(vr.logements_sociaux > 0 && entreesMx === entreesBilan ? [mentionSociauxNonComptes(vr)] : []),
     ] : [];
     // CHIFFRAGE-1 : source du coût et écart avec le ratio (null interrupteur éteint ou sans chiffrage).
-    const ajout = cout ? ajoutsM13(cout, ecartAvecRatio(entreesProgramme, cout, x)) : null;
+    // ORDRE-M12-M13-1 (allumé seulement) : l'écart est mesuré contre le BARÈME que M13 aurait pris sans M12a (même préalable),
+    // pas contre le ratio par défaut du moteur ; éteint : comparaison d'avant.
+    const cbEcart = depuisM12a && cout && coherence ? coutBaremeDuPrealable(c.prealable) : null;
+    const entreesRatio: EntreesProgramme = cbEcart
+      ? { ...entreesProgramme, coutTravauxEurM2Sdp: cbEcart.valeur, provenances: { ...entreesProgramme.provenances, coutTravauxEurM2Sdp: 'outil' as const }, sources: { ...entreesProgramme.sources, coutTravauxEurM2Sdp: cbEcart.source } }
+      : entreesProgramme;
+    const ajout = cout ? ajoutsM13(cout, ecartAvecRatio(entreesRatio, cout, x)) : null;
     // CHIFFRAGE-CONTROLE-1 (interrupteur éteint : null, M13 d'avant) : coût retenu comparé à la fourchette de référence,
     // marge rejouée au foncier affiché, charge foncière au centre de la fourchette. Aucun montant affiché ne change.
     const ctrl = controleCout && !inatteignable ? controleCoutM13({
@@ -1072,6 +1104,7 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
         // LIVRABLES-UX-1 : provenance de la marge cible (éteint : jamais) ; coût au barème dit avec sa source.
         ...(coherence ? [provenanceMargeCible(inv.margeCiblePctCa, inv.margeCibleSource)] : []),
         ...(cb ? [`Coût des travaux : ${String(Math.round(cb.valeur))} €/m² SDP HT — ${cb.source}.`] : []),
+        ...(repli ? [repli.avertissement] : []),
         ...(ctrl ? [ctrl.avertissement] : []),
         ...avertissementsVariante,
         ...(avertissementMixite && !mixiteEnTete ? [avertissementMixite] : []),
@@ -1133,6 +1166,7 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
         ...(mcs !== null ? { marge_cible_saisie: { pct_ca: mcs, source: SOURCE_MARGE_CIBLE_SAISIE } } : {}),
         ...(avertissementMixite ? { mixite_sociale: avertissementMixite } : {}),
         ...(ajout ? ajout.donnees : {}),
+        ...(repli ? { cout_travaux_repli: repli.donnees } : {}),
         ...(ctrl ? { controle_cout: ctrl.controle, ...(ctrl.charge_fonciere_au_central_eur !== undefined ? { charge_fonciere_au_centre_fourchette_eur: ctrl.charge_fonciere_au_central_eur } : {}) } : {}),
         ...(sm6 ? { programme_non_verifie: { sans_m06: true, raison_m06: sm6.raison } } : {}),
         // M17-RESERVE-1 (COPILOT_MISSION_M13B_TRESORERIE ; éteint : clé absente) : entrées exactes du bilan transmis, pour M13b.
@@ -1174,6 +1208,8 @@ export interface OptionsExecuteursReels {
   readonly lire?: (k: string) => string | undefined;
   /** CHIFFRAGE-1 : défaut = interrupteur COPILOT_MISSION_M13_CHIFFRAGE (éteint). */
   readonly m13Chiffrage?: boolean;
+  /** ORDRE-M12-M13-1 : défaut = interrupteur COPILOT_MISSION_M13_DEPUIS_M12A (éteint). */
+  readonly m13DepuisM12a?: boolean;
   /** LIVRABLES-UX-1 : défaut = interrupteur COPILOT_MISSION_COHERENCE_1 (éteint). */
   readonly coherence?: boolean;
   /** CHIFFRAGE-CONTROLE-1 : défaut = interrupteur COPILOT_CHIFFRAGE_CONTROLE (éteint). */
@@ -1341,7 +1377,7 @@ function executeursLivrablesMoteurAvant(lire?: (k: string) => string | undefined
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: (o.carteProgramme ?? carteProgrammeActif(o.lire)) ? avecProgrammeSouhaiteM06(m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire))) : m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire)), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire), o.chiffrageControle ?? chiffrageControleM13Actif(o.lire), o.m13bTresorerie ?? m13bTresorerieActif(o.lire)) };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: (o.carteProgramme ?? carteProgrammeActif(o.lire)) ? avecProgrammeSouhaiteM06(m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire))) : m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire)), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire), o.chiffrageControle ?? chiffrageControleM13Actif(o.lire), o.m13bTresorerie ?? m13bTresorerieActif(o.lire), o.m13DepuisM12a ?? m13DepuisM12aActif(o.lire)) };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).

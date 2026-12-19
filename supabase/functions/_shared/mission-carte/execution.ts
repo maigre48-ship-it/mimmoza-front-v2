@@ -25,10 +25,10 @@
 
 import { valeurInterrupteur } from '../config/interrupteurs.ts';
 import { decisionModule, type DevisMission, type LigneDevis, type StatutModule } from '../billing/mission.ts';
-import type { CodeModule } from '../billing/catalogue.ts';
+import { MODULES_MISSION, type CodeModule } from '../billing/catalogue.ts';
 import type { Bloc } from '../conversation/blocs.ts';
 import { verifierValidation, type ValidationMission } from './configurateur.ts';
-import { CLE_SANS_AMONT, CLE_SOUS_RESERVE, modulesSousReserve, poursuiteM13SansM06, sousReserveDesSaisies, type PoursuiteSansAmont, type SousReserve } from './sans-amont.ts';
+import { CLE_SANS_AMONT, CLE_SOUS_RESERVE, m13DepuisM12aActif, modulesSousReserve, poursuiteM13SansM06, sousReserveDesSaisies, type PoursuiteSansAmont, type SousReserve } from './sans-amont.ts';
 
 // ── Ports ────────────────────────────────────────────────────────────────────
 
@@ -113,6 +113,12 @@ export interface ContexteExecution {
   montrerPartiel(blocs: readonly Bloc[]): Promise<void>;
   /** BANQUE-DECLENCHEMENT-1 (phase 2) : données rendues par le préalable du module (absent sans préalable). */
   readonly prealable?: Readonly<Record<string, unknown>>;
+  /**
+   * ORDRE-M12-M13-1 (COPILOT_MISSION_M13_DEPUIS_M12A allumé ; sinon jamais présent) : dépendances substituables cochées
+   * dans le devis, réglées SANS être livrées (panne, arrêt) quand le module démarre — il reprend alors son substitut
+   * (M13 : coût des travaux au barème) et le dit. Absent quand il n'y en a aucune.
+   */
+  readonly substituablesNonLivres?: readonly { readonly code: CodeModule; readonly raison: string }[];
 }
 
 export type Executeur = (c: ContexteExecution) => Promise<ResultatModule>;
@@ -286,6 +292,17 @@ export interface ParametresExecution {
   readonly sansAmont?: PoursuiteSansAmont | null;
   /** M17-RESERVE-1 : défaut = interrupteurs COPILOT_MISSION_M17_SOUS_RESERVE / _M13B_TRESORERIE (éteints : undefined) ; null = jamais. */
   readonly sousReserve?: readonly CodeModule[] | null;
+  /** ORDRE-M12-M13-1 : défaut = interrupteur COPILOT_MISSION_M13_DEPUIS_M12A (éteint : exécution d'avant). */
+  readonly ordreSubstituables?: boolean;
+}
+
+/**
+ * ORDRE-M12-M13-1 — dépendances SUBSTITUABLES de `code` présentes dans le devis (ex. M12a pour M13) : dépendances
+ * d'ORDRE seulement (jamais de cascade de remboursement). Pure.
+ */
+export function amontsDOrdreDuDevis(code: CodeModule, codesDevis: ReadonlySet<CodeModule>): CodeModule[] {
+  return (MODULES_MISSION.find((m) => m.code === code)?.dependances ?? [])
+    .filter((d) => d.sorte === 'substituable' && d.code !== code && codesDevis.has(d.code)).map((d) => d.code);
 }
 
 /** Délai dépassé d'un module : une panne comme une autre (aucun débit si rien n'a été montré). */
@@ -333,6 +350,10 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
   const suite = new Set<CodeModule>(); // PARCOURS-ASYNC-1 : modules « à suivre » (file, ou tranche écoulée)
   const enFile: AttenteFile[] = [];
   const arret = p.arretDependants ?? arretDependantsActif();
+  // ORDRE-M12-M13-1 (éteint : aucune dépendance d'ordre, exécution d'avant à l'identique).
+  const ordreSub = p.ordreSubstituables ?? m13DepuisM12aActif();
+  const codesDevis = new Set<CodeModule>(lignes.map((l) => l.code));
+  const amontsOrdre = (code: CodeModule): CodeModule[] => (ordreSub ? amontsDOrdreDuDevis(code, codesDevis) : []);
   const arretes: ArretDependant[] = [];
   const aLaLivraison: Partial<Record<CodeModule, Readonly<Record<string, unknown>>>> = {};
   // MISSION-SUITE-1 (éteint : `poursuite` undefined, rien ne change) : dépendant démarré sans son amont en panne, avec
@@ -456,9 +477,11 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
       }
     }
     // Phase 2 : un dépendant d'un module en attente attend lui aussi (non démarré, rien de débité ni de remboursé).
-    const amontEnAttente = ligne.depend_de.find((d) => attente.has(d));
+    // ORDRE-M12-M13-1 : une dépendance d'ordre « en attente » ou « à suivre » (M12a au service moteur) retient aussi le module.
+    const ordre = amontsOrdre(code);
+    const amontEnAttente = ligne.depend_de.find((d) => attente.has(d)) ?? ordre.find((d) => attente.has(d));
     if (amontEnAttente) { attente.add(code); journal.push(`${code} : en attente (dépend de ${amontEnAttente})`); continue; }
-    const amontSuite = ligne.depend_de.find((d) => suite.has(d));
+    const amontSuite = ligne.depend_de.find((d) => suite.has(d)) ?? ordre.find((d) => suite.has(d));
     if (amontSuite) { suite.add(code); journal.push(`${code} : à suivre (dépend de ${amontSuite})`); continue; }
     let donneesPrealable: Readonly<Record<string, unknown>> | undefined;
     let pannePrealable: string | null = null;
@@ -492,8 +515,11 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
       continue;
     }
     try {
+      // ORDRE-M12-M13-1 : dépendances d'ordre réglées sans livraison (panne) → dites au module (repli sur son substitut).
+      const nonLivres = ordre.filter((a) => !livresDe.has(a) && p.port.etat(a)?.regle === true)
+        .map((a) => ({ code: a, raison: p.port.etat(a)?.raison ?? p.port.etat(a)?.statut ?? 'non livré' }));
       const res = await avecDelai(ex({
-        ligne, livres: livresDe, ...(donneesPrealable ? { prealable: donneesPrealable } : {}),
+        ligne, livres: livresDe, ...(donneesPrealable ? { prealable: donneesPrealable } : {}), ...(nonLivres.length ? { substituablesNonLivres: nonLivres } : {}),
         montrerPartiel: async (blocs) => {
           await p.port.marquerVisible(code); // AVANT l'envoi au chat (§ 8.1)
           emissions.push({ code, blocs, partiel: true });

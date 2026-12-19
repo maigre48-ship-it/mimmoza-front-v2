@@ -77,6 +77,7 @@ import { VERSION_N_M07 } from '../../_shared/mission-file/versionM07.ts';
 import { CODE_M14, VERSION_GRILLE_IMAGES, grilleImages } from '../../_shared/billing/grille-images.ts';
 import type { VueImageDevis } from '../../_shared/conversation/blocs.ts';
 import { quantitesDeValidation } from '../../_shared/mission-carte/configurateur.ts';
+import { m13DepuisM12aActif } from '../../_shared/mission-carte/sans-amont.ts';
 import { choixVuesImages } from './mission-images.ts';
 // CARTE-FONCIER-1 (interrupteur COPILOT_CARTE_PRIX_FONCIER, éteint par défaut) : prix d'acquisition du foncier au configurateur.
 import {
@@ -308,6 +309,8 @@ export interface DependancesMissionCarte {
   prixFoncier?: boolean;
   /** CARTE-PROGRAMME-1 : défaut : interrupteur COPILOT_CARTE_PROGRAMME (éteint : aucun champ, aucune saisie, comme avant). */
   carteProgramme?: boolean;
+  /** ORDRE-M12-M13-1 : défaut : interrupteur COPILOT_MISSION_M13_DEPUIS_M12A (éteint : ordre du devis d'avant). */
+  ordreSubstituables?: boolean;
 }
 
 /**
@@ -386,7 +389,9 @@ export async function executerOutilMissionCarte(
   // CARTE-PROGRAMME-1 (éteint : null partout, rien n'est lu ni ajouté) : logements souhaités et marge cible, préremplis.
   const programmeActif = deps.carteProgramme ?? carteProgrammeActif();
   const programme = programmeActif && (operation === 'proposer' || operation === 'devis') ? programmeSouhaitePrerempli(input, ctx.message_utilisateur) : null;
-  if (deps.reel) return await executerReel(input, ctx, deps.reel, { maintenant, horloge: deps.maintenant ?? Date.now, projetId, nouvelId, adresseBrute, prixFoncier, foncierActif, programme, programmeActif });
+  // ORDRE-M12-M13-1 (éteint : clé absente, devis d'avant) : dépendance substituable cochée (M12a) = dépendance d'ordre.
+  const ordreSub = deps.ordreSubstituables ?? m13DepuisM12aActif();
+  if (deps.reel) return await executerReel(input, ctx, deps.reel, { maintenant, horloge: deps.maintenant ?? Date.now, projetId, nouvelId, adresseBrute, prixFoncier, foncierActif, programme, programmeActif, ...(ordreSub ? { ordreSubstituables: true } : {}) });
 
   if (operation === 'proposer' || operation === 'devis') {
     const documents = operation === 'proposer' ? documentsDuContexte(ctx.mission_carte_document) : [];
@@ -470,7 +475,7 @@ async function executerReel(
   input: Record<string, unknown>,
   ctx: { projet_id?: unknown; mission_carte_action?: unknown; mission_carte_document?: unknown; mission_carte_reprise?: unknown; mission_carte_commande?: unknown; message_utilisateur?: unknown },
   reel: ModeReelMissionCarte,
-  o: { maintenant: number; horloge: () => number; projetId: string | null; nouvelId: () => string; adresseBrute: string | null; prixFoncier: PrixFoncierDevis | null; foncierActif: boolean; programme?: ProgrammeSouhaiteDevis | null; programmeActif?: boolean },
+  o: { maintenant: number; horloge: () => number; projetId: string | null; nouvelId: () => string; adresseBrute: string | null; prixFoncier: PrixFoncierDevis | null; foncierActif: boolean; programme?: ProgrammeSouhaiteDevis | null; programmeActif?: boolean; ordreSubstituables?: boolean },
 ): Promise<Sortie> {
   const operation = input.operation;
   if (!reel.userId) {
@@ -573,7 +578,7 @@ async function executerReel(
     const bloc1 = o.prixFoncier ? avecPrixFoncier(bloc0, o.prixFoncier) : bloc0;
     // CARTE-PROGRAMME-1 (éteint : `o.programme` null, bloc d'avant, même objet).
     const bloc = o.programme ? avecProgrammeSouhaite(bloc1, o.programme) : bloc1;
-    const devis = devisDeSelection(bloc.selection, { maintenant: o.maintenant, ...options(g) });
+    const devis = devisDeSelection(bloc.selection, { maintenant: o.maintenant, ...options(g), ...(o.ordreSubstituables ? { ordreSubstituables: true } : {}) });
     // MULTI-PARCELLES-1 : `reel.recapParcelles` absent (interrupteur éteint) → `recap` null, sortie d'avant à l'identique.
     const recap = operation === 'proposer' && reel.recapParcelles && o.adresseBrute ? await reel.recapParcelles(o.adresseBrute) : null;
     return {
@@ -620,7 +625,7 @@ async function executerReel(
       : reel.m07 && validation.versionGrille === VERSION_GRILLE_M07 ? grilleM07() : unique;
     // IMAGES-MISSION-1 : M14 × nombre de vues choisies (seulement `reel.images` présent ; sinon appel d'avant, identique).
     const quantites = reel.images ? quantitesDeValidation(validation) : undefined;
-    const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, ...options(gv), ...(quantites ? { quantites } : {}) });
+    const devis = devisDeSelection(validation.selection, { maintenant: o.maintenant, ...options(gv), ...(quantites ? { quantites } : {}), ...(o.ordreSubstituables ? { ordreSubstituables: true } : {}) });
     const nouveau0 = async (titre: string) => avecVuesImages(reel, avecVersionsAtelier(versionsFilm, versionM07, await avecScenariosFilm(reel, blocConfigurateur({
       missionId: o.nouvelId(), titre, adresse: validation.adresse ?? null, selection: validation.selection, soldeJetons: await reel.lireSolde(), ...options(grilleDe(validation.selection)),
     }))));

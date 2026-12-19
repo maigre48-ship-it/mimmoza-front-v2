@@ -79,6 +79,13 @@ export interface OptionsDevis {
   etats?: Partial<Record<CodeModule, EtatProjetModule>>;
   /** Dépendances substituables pour lesquelles l'utilisateur choisit l'amont complet (ex. M12a plutôt que le ratio). */
   amontComplet?: readonly CodeModule[];
+  /**
+   * ORDRE-M12-M13-1 (interrupteur COPILOT_MISSION_M13_DEPUIS_M12A, lu par l'appelant ; absent ou false : calcul d'avant) :
+   * une dépendance SUBSTITUABLE présente dans le devis (cochée, ex. M12a pour M13) compte pour le NIVEAU et l'ORDRE
+   * d'exécution — l'amont passe avant son dépendant. Elle n'entre PAS dans `depend_de` (pas de cascade de remboursement :
+   * l'amont en panne, le dépendant reprend son substitut, ex. le ratio du barème).
+   */
+  ordreSubstituables?: boolean;
   /** Horodatage du devis, en millisecondes. */
   maintenant: number;
 }
@@ -192,6 +199,11 @@ function amontsRequis(m: ModuleMission | undefined, complets: ReadonlySet<CodeMo
     .map((d) => d.code);
 }
 
+/** ORDRE-M12-M13-1 : amonts requis + dépendances substituables (comptées pour l'ordre seulement, si présentes dans le devis). */
+function amontsDOrdre(m: ModuleMission | undefined, complets: ReadonlySet<CodeModule>): CodeModule[] {
+  return [...amontsRequis(m, complets), ...(m?.dependances ?? []).filter((d) => d.sorte === 'substituable' && !complets.has(d.code)).map((d) => d.code)];
+}
+
 /** Répartit `total` entiers entre des poids, au plus fort reste (somme exacte, déterministe). */
 export function repartir(total: number, poids: readonly number[]): number[] {
   const somme = poids.reduce((s, p) => s + p, 0);
@@ -296,7 +308,7 @@ export function calculerDevisMission(selection: readonly ChoixModule[], options:
     if (niveaux.has(c)) return niveaux.get(c)!;
     if (pile.has(c)) throw new Error(`Cycle de dépendances autour de ${c}.`);
     pile.add(c);
-    const amonts = etats[c]?.etat === 'deja_fait' ? [] : amontsRequis(mod(c), complets).filter((a) => noeuds.has(a));
+    const amonts = etats[c]?.etat === 'deja_fait' ? [] : (options.ordreSubstituables ? amontsDOrdre(mod(c), complets) : amontsRequis(mod(c), complets)).filter((a) => noeuds.has(a));
     const n = amonts.length ? 1 + Math.max(...amonts.map((a) => niveau(a, pile))) : 0;
     pile.delete(c);
     niveaux.set(c, n);

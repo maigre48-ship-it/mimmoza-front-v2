@@ -111,6 +111,17 @@ export function m13bTresorerieActif(lire?: (k: string) => string | undefined): b
   return valeurInterrupteur(lireEnv(lire), INTERRUPTEUR_M13B_TRESORERIE) === 'actif';
 }
 
+/**
+ * ORDRE-M12-M13-1 — interrupteur COPILOT_MISSION_M13_DEPUIS_M12A=actif (ÉTEINT par défaut ; seule la valeur « actif »
+ * allume). Allumé : une dépendance SUBSTITUABLE cochée (M12a pour M13) devient une dépendance d'ORDRE (devis : niveau et
+ * ordre ; exécution : le dépendant attend son amont « à suivre » ou « en attente ») ; M13 prend le total de M12a livré,
+ * et dit le repli sur le barème quand M12a est en panne. Éteint : devis, exécution et M13 d'avant, à l'identique.
+ */
+export const INTERRUPTEUR_M13_DEPUIS_M12A = 'COPILOT_MISSION_M13_DEPUIS_M12A';
+export function m13DepuisM12aActif(lire?: (k: string) => string | undefined): boolean {
+  return valeurInterrupteur(lireEnv(lire), INTERRUPTEUR_M13_DEPUIS_M12A) === 'actif';
+}
+
 /** Modules à démarrer sous réserve derrière M13 poursuivi sans M06 (ordre du catalogue) ; undefined : aucun (éteints). */
 export function modulesSousReserve(lire?: (k: string) => string | undefined): readonly CodeModule[] | undefined {
   const l: CodeModule[] = [...(m13bTresorerieActif(lire) ? ['M13b' as const] : []), ...(m17SousReserveActif(lire) ? ['M17' as const] : [])];
