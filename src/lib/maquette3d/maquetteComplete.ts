@@ -117,7 +117,7 @@ export function maquetteVersFichier(m: Maquette): Record<string, unknown> {
       // Compléments (forme, hélice, quart tournant, marches, hauteurs) : relus par lireMaquette, gardés à l'export.
       ...(e.forme ? { forme: e.forme } : {}), ...(e.tournant ? { tournant: e.tournant } : {}),
       ...(e.largeur_m !== undefined ? { largeur_m: e.largeur_m } : {}), ...(e.rotation ? { rotation: e.rotation } : {}),
-      ...(e.marches !== undefined ? { marches: e.marches } : {}), ...(e.depart_m !== undefined ? { depart_m: e.depart_m } : {}),
+      ...(e.marches !== undefined ? { marches: e.marches } : {}), ...(e.palier_m !== undefined ? { palier_m: e.palier_m } : {}), ...(e.depart_m !== undefined ? { depart_m: e.depart_m } : {}),
       ...(e.arrivee_m !== undefined ? { arrivee_m: e.arrivee_m } : {}), ...(e.centre_m ? { centre_m: pt(e.centre_m) } : {}),
       ...(e.rayon_m !== undefined ? { rayon_m: e.rayon_m } : {}),
     })),

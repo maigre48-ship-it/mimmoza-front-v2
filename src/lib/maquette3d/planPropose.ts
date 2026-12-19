@@ -98,6 +98,39 @@ export const LONGUEUR_VOLEE_M = Math.round(MARCHES_ETAGE * GIRON_ESCALIER_M * 10
 /** Hauteur de marche (m) et formule de Blondel 2h + g (m) de l'escalier commun proposé. */
 export const HAUTEUR_MARCHE_M = HAUTEUR_ETAGE_REFERENCE_M / MARCHES_ETAGE;
 export const BLONDEL_M = 2 * HAUTEUR_MARCHE_M + GIRON_ESCALIER_M;
+/**
+ * PLANS-CONFORMES-2 (19/12/2026) — escalier DEMI-TOURNANT (option A d'ESCALIER-1) : deux volées droites parallèles de
+ * ⌈16 ÷ 2⌉ = 8 et 8 marches (même hauteur de marche 16,875 cm, giron 0,28 m : 2,24 m par volée), palier intermédiaire
+ * de 1,20 m (= largeur de volée) contre la façade arrière, volées de 1,20 m (1,00 m entre mains courantes) séparées par un
+ * jour de 0,20 m : bloc de 2,60 × 3,44 m au fond de la cage (2,80 × 11,70 m utiles), palier d'étage de toute la largeur
+ * devant (portes palières dégagées). Cage non agrandie : logements inchangés.
+ * ÉTEINT par défaut (`VARIANTE_ESCALIER` = "droit") : la trémie plus large change la surface de plancher approchée.
+ */
+export type VarianteEscalier = "droit" | "demi_tournant";
+export const VARIANTE_ESCALIER: VarianteEscalier = "droit";
+export const JOUR_ESCALIER_M = 0.2;
+export const PALIER_INTERMEDIAIRE_M = LARGEUR_VOLEE_M;
+export const MARCHES_VOLEE_1 = Math.ceil(MARCHES_ETAGE / 2);
+export const MARCHES_VOLEE_2 = MARCHES_ETAGE - MARCHES_VOLEE_1;
+export const LONGUEUR_VOLEE_DEMI_M = Math.round(Math.max(MARCHES_VOLEE_1, MARCHES_VOLEE_2) * GIRON_ESCALIER_M * 100) / 100;
+export const LARGEUR_DEMI_TOURNANT_M = Math.round((2 * LARGEUR_VOLEE_M + JOUR_ESCALIER_M) * 100) / 100;
+export const LONGUEUR_DEMI_TOURNANT_M = Math.round((LONGUEUR_VOLEE_DEMI_M + PALIER_INTERMEDIAIRE_M) * 100) / 100;
+
+/**
+ * PLANS-CONFORMES-2 — CHAMBRE ACCESSIBLE, variante ÉCONOME : le plan désigne ses logements accessibles (CCH R.162-4 :
+ * au moins 20 % et au moins un des logements du rez-de-chaussée, ou de tous si l'ascenseur est exigé — au-delà de R+2) et,
+ * dans ceux-là seulement, élargit la chambre principale (côté cage, près de l'entrée) à 3,00 m d'axe en axe, soit
+ * 2,85 × 4,20 m au nu intérieur (≥ 2,80 × 4,10 m : lit de 1,40 × 1,90 m, passages et cercle de 1,50 m, arrêté du
+ * 24/12/2015 art. 13 et annexe 2). Les autres chambres de ces logements se partagent le reste de la largeur : la largeur
+ * du logement, la trame des cages et les façades ne bougent pas (surfaces et chiffrage inchangés).
+ * ÉTEINT par défaut (`VARIANTE_CHAMBRE_ACCESSIBLE` = "aucune") : les chambres et le contrôle M10 changent.
+ */
+export type VarianteChambreAccessible = "aucune" | "econome";
+export const VARIANTE_CHAMBRE_ACCESSIBLE: VarianteChambreAccessible = "aucune";
+export const CHAMBRE_ACCESSIBLE_AXE_M = 3;
+export const PART_LOGEMENTS_ACCESSIBLES = 0.2;
+/** Au-delà de deux étages de logements au-dessus du rez-de-chaussée, l'ascenseur est exigé (CCH R.162-3). */
+const ETAGES_SANS_ASCENSEUR_MAX = 2;
 /** Deux logements traversants par palier (un de chaque côté de la cage). */
 const MAX_PAR_PALIER = 2;
 
@@ -130,6 +163,8 @@ export interface EntreePlanPropose {
   readonly titre?: string;
   readonly regles: ReglesPlanPropose;
   readonly programme: ProgrammePlanPropose;
+  /** PLANS-CONFORMES-2 : variantes (par défaut : VARIANTE_ESCALIER, VARIANTE_CHAMBRE_ACCESSIBLE, éteintes). */
+  readonly variantes?: { readonly escalier?: VarianteEscalier; readonly chambre_accessible?: VarianteChambreAccessible };
 }
 
 export interface LogementPropose {
@@ -141,6 +176,8 @@ export interface LogementPropose {
   readonly traversant: boolean;
   /** Surface mesurée sur le dessin (pièces, au nu intérieur approché). */
   readonly surface_m2: number;
+  /** PLANS-CONFORMES-2 (variante chambre accessible) : logement désigné accessible. Absent sinon. */
+  readonly accessible?: true;
 }
 
 export interface BilanPlanPropose {
@@ -177,6 +214,8 @@ export interface BilanPlanPropose {
   readonly sdp_approchee_m2: number;
   /** Hauteur d'étage de référence retenue (m). */
   readonly hauteur_etage_m: number;
+  /** PLANS-CONFORMES-2 (variante chambre accessible) : logements désignés accessibles. Absent sinon. */
+  readonly logements_accessibles?: readonly string[];
 }
 
 export type ResultatPlanPropose =
@@ -432,6 +471,7 @@ const rect = (x0: number, y0: number, x1: number, y1: number, r: { x0: number; x
 function dessinerLogement(
   d: Dessin, cle: string, titre: string, typo: Typo, w: number, prof: number,
   vers: (u: number, v: number) => Pt, murCage: string, murFacade: string, murFacadeArriere: string, murPignon: string,
+  accessible = false,
 ): void {
   const ch = CHAMBRES[typo];
   const cl = (id: string, a: Pt, b: Pt) => d.murs.push({ id: `${cle}/${id}`, a, b, ep: EP_CLOISON, nature: "cloison" });
@@ -481,10 +521,18 @@ function dessinerLogement(
   porte(murCage, 0, (C + N) / 2, 0.9);
   porte(`${cle}/coeur`, Math.max(0.6, Math.min(s0 / 2, s0 - 0.6)), C, 0.9);
   porte(`${cle}/coeur`, s0 + LARGEUR_SDE_M / 2, C, 0.8);
+  // Chambres côte à côte, de même largeur ; PLANS-CONFORMES-2 (logement désigné accessible) : la chambre 1 (côté cage)
+  // passe à CHAMBRE_ACCESSIBLE_AXE_M, les autres se partagent le reste (largeur du logement inchangée).
   const lc = w / ch;
+  const larg = Array.from({ length: ch }, () => lc);
+  if (accessible && ch >= 2 && lc < CHAMBRE_ACCESSIBLE_AXE_M) {
+    larg[0] = CHAMBRE_ACCESSIBLE_AXE_M;
+    for (let k = 1; k < ch; k++) larg[k] = (w - CHAMBRE_ACCESSIBLE_AXE_M) / (ch - 1);
+  }
+  let u1 = 0;
   for (let k = 0; k < ch; k++) {
-    const u0 = k * lc;
-    const u1 = u0 + lc;
+    const u0 = u1;
+    u1 = k === ch - 1 ? w : u0 + larg[k];
     piece(`ch${k + 1}`, ch > 1 ? `Chambre ${k + 1}` : "Chambre", u0, N, u1, prof);
     if (k < ch - 1) cl(`ch${k + 1}`, vers(u1, N), vers(u1, prof));
     fenetre(murFacadeArriere, (u0 + u1) / 2, prof, 1.2);
@@ -493,7 +541,7 @@ function dessinerLogement(
 }
 
 /** Dessin d'un niveau d'un plot, dans le repère du plot (x le long du plot, y en profondeur ; façade avant y = 0). */
-function dessinerNiveauPlot(p: PlotPlan, j: number, niv: number, nomsLogements: Map<number, string>, llsIdx: ReadonlySet<number>): Dessin {
+function dessinerNiveauPlot(p: PlotPlan, j: number, niv: number, nomsLogements: Map<number, string>, llsIdx: ReadonlySet<number>, accIdx: ReadonlySet<number> = new Set()): Dessin {
   const D = PROFONDEUR_PLOT_M;
   const L = longueurPlot(p);
   const xa = p.wA;
@@ -534,8 +582,9 @@ function dessinerNiveauPlot(p: PlotPlan, j: number, niv: number, nomsLogements: 
     }
     for (const s of slots) {
       const nom = nomsLogements.get(s.idx)!;
-      const titre = `${nom} (${s.typo}${llsIdx.has(s.idx) ? ", LLS" : ""})`;
-      dessinerLogement(d, `${k}/${nom}`, titre, s.typo, w, D, (u, v) => [r3(xc + sens * u), r3(v)], murCage, fAv, fAr, murPignon);
+      const acc = accIdx.has(s.idx);
+      const titre = `${nom} (${s.typo}${llsIdx.has(s.idx) ? ", LLS" : ""}${acc ? ", accessible PMR" : ""})`;
+      dessinerLogement(d, `${k}/${nom}`, titre, s.typo, w, D, (u, v) => [r3(xc + sens * u), r3(v)], murCage, fAv, fAr, murPignon, acc);
     }
   };
   const c = p.cotes[niv];
@@ -638,6 +687,25 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
     [...c.A, ...c.B].forEach((s, r) => noms.set(s.idx, `${String.fromCharCode(65 + j)}${niv}${r + 1}`));
   }));
 
+  // PLANS-CONFORMES-2 — logements accessibles (variante « économe ») : ≥ 20 % et au moins un des logements concernés
+  // (rez-de-chaussée sans ascenseur exigé, tous sinon), répartis d'un bâtiment à l'autre (A01, B01, C01, A02…), les
+  // studios en dernier (leur « chambre » est une partie de la pièce).
+  const varEscalier: VarianteEscalier = e.variantes?.escalier ?? VARIANTE_ESCALIER;
+  const varChambre: VarianteChambreAccessible = e.variantes?.chambre_accessible ?? VARIANTE_CHAMBRE_ACCESSIBLE;
+  const demi = varEscalier === "demi_tournant";
+  const accIdx = new Set<number>();
+  if (varChambre === "econome") {
+    const tous = niveauxUtiles - 1 > ETAGES_SANS_ASCENSEUR_MAX;
+    const concernes: { idx: number; typo: Typo; niv: number; r: number; j: number }[] = [];
+    plots.forEach((p, j) => p.cotes.forEach((c, niv) => {
+      if (niv >= niveauxUtiles || (!tous && niv > 0)) return;
+      [...c.A, ...c.B].forEach((s, r) => concernes.push({ idx: s.idx, typo: s.typo, niv, r, j }));
+    }));
+    concernes.sort((a, b) => Number(a.typo === "T1") - Number(b.typo === "T1") || a.niv - b.niv || a.r - b.r || a.j - b.j);
+    const n = concernes.length ? Math.max(1, Math.ceil(concernes.length * PART_LOGEMENTS_ACCESSIBLES - 1e-9)) : 0;
+    for (const c of concernes.slice(0, n)) accIdx.add(c.idx);
+  }
+
   // Dessin des niveaux, mis en place sur la parcelle.
   const th = pose.theta;
   const place = (o: Pt) => (q: Pt): Pt => { const g = rot([q[0] + o[0], q[1] + o[1]], th); return [r3(g[0] + pose!.tx), r3(g[1] + pose!.ty)]; };
@@ -656,7 +724,7 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
     const escaliersNiv: Record<string, unknown>[] = [];
     plots.forEach((p, j) => {
       const t = place(pose!.origines[j]);
-      const d = dessinerNiveauPlot(p, j, niv, noms, llsIdx);
+      const d = dessinerNiveauPlot(p, j, niv, noms, llsIdx, accIdx);
       for (const m of d.murs) murs.push({ id: m.id, a: { x: t(m.a)[0], y: t(m.a)[1] }, b: { x: t(m.b)[0], y: t(m.b)[1] }, epaisseur: { valeur: m.ep, nature: "propose", source: MENTION_PROPOSITION }, nature: { valeur: m.nature, nature: "propose", source: "proposition Mimmoza" } });
       for (const o of d.ouvertures) {
         const c = t(o.centre);
@@ -677,7 +745,21 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
       const coinsDalle: Pt[] = [[-h, -h], [L + h, -h], [L + h, PROFONDEUR_PLOT_M + h], [-h, PROFONDEUR_PLOT_M + h]];
       dalles.push({ niveau: niv, polygone_m: coinsDalle.map(t) });
       // Volée droite dans la cage, contre la façade arrière, qui monte vers l'avant (arrivée sur le palier).
-      if (niv < niveauxUtiles - 1) {
+      if (niv < niveauxUtiles - 1 && demi) {
+        // PLANS-CONFORMES-2 : demi-tournant au fond de la cage, contre la façade arrière (nu intérieur). Première volée
+        // (8 marches) côté bâtiment A de la cage, montant vers la façade arrière ; palier intermédiaire de 1,20 m ; seconde
+        // volée (8 marches) côté B, redescendant vers l'avant jusqu'au palier d'étage. Placé directement dans la maquette
+        // (tous les niveaux, rez compris) : le format plan-reconnu ne décrit pas un demi-tournant d'un seul tenant.
+        const xc = p.wA + LARGEUR_CAGE_M / 2;
+        const yFond = PROFONDEUR_PLOT_M - EP_FACADE / 2;
+        const lx = LARGEUR_DEMI_TOURNANT_M / 2;
+        const coins: Pt[] = [[xc - lx, yFond - LONGUEUR_DEMI_TOURNANT_M], [xc + lx, yFond - LONGUEUR_DEMI_TOURNANT_M], [xc + lx, yFond], [xc - lx, yFond]];
+        const montee = rot([0, 1], th);
+        escaliers.push({
+          niveau: niv, polygone_m: coins.map(t), montee: [r3(montee[0]), r3(montee[1])], forme: "demi_tournant", tournant: "droite",
+          largeur_m: LARGEUR_VOLEE_M, marches: MARCHES_ETAGE, palier_m: PALIER_INTERMEDIAIRE_M,
+        });
+      } else if (niv < niveauxUtiles - 1) {
         const xc = p.wA + LARGEUR_CAGE_M / 2;
         const marches = MARCHES_ETAGE;
         // ESCALIER-1 : 16 marches de 16,875 cm, giron 0,28 m (4,48 m) ; départ contre la façade arrière comme avant,
@@ -699,13 +781,13 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
       // Parties communes, plateaux libres, surface de plancher approchée (nu intérieur des façades, trémie déduite).
       communs += d.pieces.filter((pc) => pc.id === `b${j + 1}n${niv}-cage`).reduce((acc, pc) => acc + aire(pc.contour), 0);
       libres += d.pieces.filter((pc) => pc.id.endsWith("-libre")).reduce((acc, pc) => acc + aire(pc.contour), 0);
-      sdp += (L - EP_FACADE) * (PROFONDEUR_PLOT_M - EP_FACADE) - (niv > 0 ? LARGEUR_VOLEE_M * LONGUEUR_VOLEE_M : 0);
+      sdp += (L - EP_FACADE) * (PROFONDEUR_PLOT_M - EP_FACADE) - (niv > 0 ? (demi ? LARGEUR_DEMI_TOURNANT_M * LONGUEUR_DEMI_TOURNANT_M : LARGEUR_VOLEE_M * LONGUEUR_VOLEE_M) : 0);
       // Logements (surfaces mesurées).
       const c = p.cotes[niv];
       for (const s of [...c.A, ...c.B]) {
         const nom = noms.get(s.idx)!;
         const surf = d.pieces.filter((pc) => pc.id.startsWith(`b${j + 1}n${niv}/${nom}-`)).reduce((acc, pc) => acc + aire(pc.contour), 0);
-        logements.push({ id: nom, typologie: s.typo, niveau: niv, plot: j, lls: llsIdx.has(s.idx), traversant: true, surface_m2: r2(surf) });
+        logements.push({ id: nom, typologie: s.typo, niveau: niv, plot: j, lls: llsIdx.has(s.idx), traversant: true, surface_m2: r2(surf), ...(accIdx.has(s.idx) ? { accessible: true as const } : {}) });
       }
     });
     niveauxPlan.push({
@@ -749,7 +831,10 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
     `Recul : ${fr(margeMin)} m au plus près des limites (${fr(recul)} m exigés).`,
     `${logements.length} logements : surface habitable ${fr(shab, 0)} m² (pièces des logements au nu intérieur des murs, entrées et dégagements compris), hors ${fr(communs, 0)} m² de halls et paliers communs${libres > 0.5 ? ` et ${fr(libres, 0)} m² de plateaux non affectés` : ""} ; surface de plancher approchée ${fr(sdp, 0)} m² (nu intérieur des façades, trémies déduites, avant les autres déductions réglementaires).`,
     `Hypothèses validées par Albé le 15/12/2026 : hauteur d'étage de référence ${fr(HAUTEUR_ETAGE_REFERENCE_M, 2)} m ; combles non chiffrés (ni surface ni logement).`,
-    `Escalier commun : volée droite de ${MARCHES_ETAGE} marches de ${fr(HAUTEUR_MARCHE_M * 100, 1)} cm (≤ ${fr(CONTREMARCHE_MAX_M * 100, 0)} cm), giron ${fr(GIRON_ESCALIER_M * 100, 0)} cm (≥ 28 cm), ${fr(LARGEUR_VOLEE_M, 2)} m de large (${fr(LARGEUR_VOLEE_M - 2 * MAIN_COURANTE_M, 2)} m entre mains courantes) ; Blondel 2h + g = ${fr(BLONDEL_M * 100, 2)} cm.`,
+    demi
+      ? `Escalier commun : demi-tournant, deux volées de ${MARCHES_VOLEE_1} et ${MARCHES_VOLEE_2} marches de ${fr(HAUTEUR_MARCHE_M * 100, 1)} cm (≤ ${fr(CONTREMARCHE_MAX_M * 100, 0)} cm), giron ${fr(GIRON_ESCALIER_M * 100, 0)} cm (≥ 28 cm), ${fr(LARGEUR_VOLEE_M, 2)} m de large chacune (${fr(LARGEUR_VOLEE_M - 2 * MAIN_COURANTE_M, 2)} m entre mains courantes), jour de ${fr(JOUR_ESCALIER_M, 2)} m, palier intermédiaire de ${fr(PALIER_INTERMEDIAIRE_M, 2)} m ; bloc de ${fr(LARGEUR_DEMI_TOURNANT_M, 2)} × ${fr(LONGUEUR_DEMI_TOURNANT_M, 2)} m au fond de la cage, palier d'étage de toute la largeur devant ; Blondel 2h + g = ${fr(BLONDEL_M * 100, 2)} cm.`
+      : `Escalier commun : volée droite de ${MARCHES_ETAGE} marches de ${fr(HAUTEUR_MARCHE_M * 100, 1)} cm (≤ ${fr(CONTREMARCHE_MAX_M * 100, 0)} cm), giron ${fr(GIRON_ESCALIER_M * 100, 0)} cm (≥ 28 cm), ${fr(LARGEUR_VOLEE_M, 2)} m de large (${fr(LARGEUR_VOLEE_M - 2 * MAIN_COURANTE_M, 2)} m entre mains courantes) ; Blondel 2h + g = ${fr(BLONDEL_M * 100, 2)} cm.`,
+    ...(accIdx.size ? [`Logements accessibles (CCH R.162-4 : au moins 20 % et au moins un des logements ${niveauxUtiles - 1 > ETAGES_SANS_ASCENSEUR_MAX ? "desservis par l'ascenseur exigé" : "du rez-de-chaussée"}) : ${logements.filter((l) => l.accessible).map((l) => l.id).join(", ")} ; chambre principale de ${fr(CHAMBRE_ACCESSIBLE_AXE_M - 0.15, 2)} × ${fr(PROFONDEUR_PLOT_M - PROF_SEJOUR_M - PROF_COEUR_M - PROF_DEGAGEMENT_M - 0.2, 2)} m au moins (lit de 1,40 × 1,90 m, passages et cercle de 1,50 m : arrêté du 24/12/2015, art. 13) ; largeur des logements inchangée.`] : []),
     ...constatsConv,
     "Stationnement, locaux communs, accessibilité PMR détaillée et structure ne sont pas étudiés.",
     MENTION_PROPOSITION,
@@ -762,6 +847,7 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
       recul_applique_m: recul, recul_min_mesure_m: r2(margeMin), logements_demandes: demandes.length, logements_places: logements.length,
       lls: nLls, shab_m2: Math.round(shab), parties_communes_m2: Math.round(communs), plateaux_libres_m2: Math.round(libres),
       surface_pieces_m2: Math.round(shab + communs + libres), sdp_approchee_m2: Math.round(sdp), hauteur_etage_m: HAUTEUR_ETAGE_REFERENCE_M,
+      ...(accIdx.size ? { logements_accessibles: logements.filter((l) => l.accessible).map((l) => l.id) } : {}),
     },
   };
 }

@@ -10,7 +10,8 @@
 //     façades et refends porteurs, cloisons non porteuses — HYPOTHÈSE, la même que le prédimensionnement M11) ;
 //   · IfcSlab FLOOR (contour de la dalle extrudé vers le bas, trémies percées) et une IfcSlab ROOF au-dessus du dernier niveau ;
 //   · IfcOpeningElement + IfcDoor / IfcWindow (IfcRelVoidsElement / IfcRelFillsElement) posés dans le mur qui les porte ;
-//   · IfcStair (marches extrudées, volée droite ; autres formes : emprise seule, dite) ;
+//   · IfcStair (marches extrudées : volée droite, et demi-tournant — deux volées et palier intermédiaire,
+//     PLANS-CONFORMES-2 ; autres formes : emprise seule, dite) ;
 //   · IfcSpace par pièce (surface en Qto_SpaceBaseQuantities) et IfcZone par logement (A01, B12…).
 // Réserve écrite DANS le fichier (FILE_DESCRIPTION, description du projet, Pset « Mimmoza_Reserves ») :
 // « Maquette indicative, LOD 200, à reprendre par un BET / architecte ».
@@ -19,7 +20,7 @@
 // Contrôle de syntaxe : ifcControle.ts (en-tête, références, identifiants) — appelé par la production avant dépôt.
 // =============================================================================
 
-import type { DalleMaquette, Maquette, MurMaquette, Ouverture, Pt } from "../maquette3d/modele.ts";
+import { geometrieDemiTournant, type DalleMaquette, type Maquette, type MurMaquette, type Ouverture, type Pt } from "../maquette3d/modele.ts";
 
 export const SCHEMA_IFC = "IFC4" as const;
 export const VERSION_IFC_MAQUETTE = "ifc-maquette/1" as const;
@@ -360,12 +361,21 @@ export function ifcDepuisMaquette(m: Maquette, o: OptionsIfc): FichierIfc {
           const prof = w.e("IFCRECTANGLEPROFILEDEF", ".AREA.", $, w.e("IFCAXIS2PLACEMENT2D", pt2(cx, cy), dir2(Math.cos(ang), Math.sin(ang))), R(giron), R(larg));
           items.push(extrusion(prof, 0, hM * (j + 1)));
         }
+      } else if (es.forme === "demi_tournant" && es.tournant && p.length === 4) {
+        // PLANS-CONFORMES-2 : demi-tournant = marches des deux volées et palier intermédiaire, extrudés depuis le sol
+        // du niveau (géométrie partagée avec la 3D et le contrôle PMR : geometrieDemiTournant).
+        const g = geometrieDemiTournant(es, montee);
+        const hM = montee / g.contremarches;
+        for (const b of [...g.blocs, g.blocPalier]) {
+          const prof = w.e("IFCRECTANGLEPROFILEDEF", ".AREA.", $, w.e("IFCAXIS2PLACEMENT2D", pt2(b.centre[0], b.centre[1]), dir2(b.direction[0], b.direction[1])), R(b.giron), R(b.largeur));
+          items.push(extrusion(prof, 0, hM * b.rang));
+        }
       } else {
         items.push(extrusion(profil(p), 0, 0.05));
         constats.push(`${n.libelle} : escalier de forme « ${es.forme} » exporté par son emprise seule.`);
       }
       const esc = w.e("IFCSTAIR", w.guid(`escalier:${n.niveau}:${k}`), $, T(`Escalier ${n.libelle}`), $, $, placement(plN, 0, 0, 0), forme(items), $,
-        (es.forme ?? "droit") === "droit" ? ".STRAIGHT_RUN_STAIR." : ".NOTDEFINED.");
+        (es.forme ?? "droit") === "droit" ? ".STRAIGHT_RUN_STAIR." : es.forme === "demi_tournant" && es.tournant ? ".HALF_TURN_STAIR." : ".NOTDEFINED.");
       contenus.push(esc); parMateriau.get(beton)!.push(esc); nbEscaliers++;
     });
 

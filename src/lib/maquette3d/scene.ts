@@ -24,7 +24,7 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
-  arriveeEscalier, arrondi, cadre, cadreMaquette, centre, dansPolygone, emplacementLibre, emprise, estExterieure, estHumide, niveauRez, normaleDehors, normaliserAngle, nouvelIdMeuble, pieceSous, tremieDans, troncons,
+  arriveeEscalier, arrondi, cadre, geometrieDemiTournant, cadreMaquette, centre, dansPolygone, emplacementLibre, emprise, estExterieure, estHumide, niveauRez, normaleDehors, normaliserAngle, nouvelIdMeuble, pieceSous, tremieDans, troncons,
   type Maquette, type MeublePlace, type NiveauMaquette, type PieceMaquette, type Pt, type Troncon,
 } from "./modele";
 import { estArchitecture, estAuSol, estEscalier, estJardin, type ArticleCatalogue } from "./catalogue";
@@ -617,6 +617,7 @@ export class VisionneuseMaquette {
       const arrivee = e.arrivee_m ?? montee;
       if (e.forme === "helicoidal" && e.centre_m && e.rayon_m) this.construireHelice(groupe, e.centre_m, e.rayon_m, e.marches, e.montee, depart, arrivee, e.polygone_m, e.rotation);
       else if (e.forme === "quart_tournant" && e.tournant) this.construireQuart(groupe, e.polygone_m, e.montee, e.tournant, e.largeur_m, arrivee - depart, depart, e.marches);
+      else if (e.forme === "demi_tournant" && e.tournant && e.palier_m !== undefined) this.construireDemiDessine(groupe, e, arrivee - depart, depart);
       else if (e.forme === "demi_tournant" && e.tournant) this.construireDemi(groupe, e.polygone_m, e.montee, e.tournant, e.largeur_m, arrivee - depart, depart, e.marches);
       else this.construireEscalier(groupe, e.polygone_m, e.montee, arrivee - depart, depart, e.marches);
     }
@@ -1128,6 +1129,16 @@ export class VisionneuseMaquette {
    * bout ; seconde volée en sens inverse, du côté du virage. Emprise projetée sur (u, d) : u = montée, d = côté du virage.
    * Le palier compte pour une marche ; la seconde volée garde le giron de la première (elle peut être plus courte).
    */
+  /**
+   * PLANS-CONFORMES-2 — demi-tournant dessiné par la proposition Mimmoza (palier_m donné) : marches et palier de
+   * geometrieDemiTournant (modele.ts), la même géométrie que l'IFC et le contrôle PMR M10.
+   */
+  private construireDemiDessine(groupe: THREE.Group, e: Parameters<typeof geometrieDemiTournant>[0], hauteur: number, base: number): void {
+    const g = geometrieDemiTournant(e, hauteur);
+    const h = hauteur / g.contremarches;
+    for (const b of [...g.blocs, g.blocPalier]) this.blocMarche(groupe, b.centre, Math.atan2(b.direction[1], b.direction[0]), b.giron, b.largeur, base + b.rang * h);
+  }
+
   private construireDemi(
     groupe: THREE.Group, poly: readonly Pt[], montee: Pt, tournant: "gauche" | "droite", largeurVolee: number | undefined,
     hauteur: number, base = 0, marches?: number,

@@ -87,6 +87,13 @@ export interface Escalier {
   /** Hélice : sens de rotation en montant, vu de dessus (sinon déduit de `montee`). */
   readonly rotation?: "trigo" | "horaire";
   readonly marches?: number;
+  /**
+   * PLANS-CONFORMES-2 — demi-tournant DESSINÉ (proposition Mimmoza) : profondeur du palier intermédiaire (m). Présent, il
+   * fixe la convention « volées égales » (contremarches réparties moitié-moitié, le palier au niveau de la dernière
+   * marche de la première volée) ; absent, la convention de lecture des plans importés s'applique (voir
+   * geometrieDemiTournant).
+   */
+  readonly palier_m?: number;
   readonly depart_m?: number;
   readonly arrivee_m?: number;
   readonly centre_m?: Pt;
@@ -106,6 +113,90 @@ export function arriveeEscalier(e: Pick<Escalier, "montee" | "forme" | "tournant
     return e.tournant === "droite" ? [uy, 0 - ux] : [0 - uy, ux];
   }
   return e.montee;
+}
+
+/** Une marche (ou le palier) d'un escalier, en plan : bloc de `giron` × `largeur` centré, orienté selon `direction`. */
+export interface BlocEscalier {
+  readonly centre: Pt;
+  /** Direction (unitaire) de la montée sur ce bloc. */
+  readonly direction: Pt;
+  readonly giron: number;
+  readonly largeur: number;
+  /** Rang du bloc en contremarches depuis le départ : son dessus est à rang × (hauteur ÷ contremarches). */
+  readonly rang: number;
+}
+
+export interface GeometrieDemiTournant {
+  /** Largeur de chaque volée (m), profondeur du palier intermédiaire (m), longueur en plan de chaque volée (m). */
+  readonly largeurVolee: number;
+  readonly palier: number;
+  readonly longueurVolee: number;
+  /** Nombre de contremarches de l'étage (palier compris dans la convention des plans importés). */
+  readonly contremarches: number;
+  readonly marches1: number;
+  readonly marches2: number;
+  readonly giron1: number;
+  readonly giron2: number;
+  readonly blocs: readonly BlocEscalier[];
+  /** Le palier intermédiaire (bloc de `palier` × largeur totale). */
+  readonly blocPalier: BlocEscalier;
+  /** true : convention « volées égales » (palier_m donné) ; false : convention des plans importés. */
+  readonly explicite: boolean;
+}
+
+/**
+ * PLANS-CONFORMES-2 — géométrie d'un escalier DEMI-TOURNANT (deux volées parallèles de sens opposés, palier au bout de la
+ * première), lue par la 3D (scene.ts), l'IFC (ifcMaquette.ts) et le contrôle PMR M10 (controlePmr.ts) : une seule source.
+ * Emprise : `polygone_m` (rectangle), longueur L selon `montee`, largeur W ; première volée du côté opposé à `tournant`,
+ * seconde volée du côté `tournant` ; volées de largeur w = min(largeur_m ?? 1, W ÷ 2).
+ *   · `palier_m` donné (proposition Mimmoza) : palier de cette profondeur ; n contremarches réparties ⌈n/2⌉ + ⌊n/2⌋,
+ *     chaque volée de longueur L − palier ; une marche par giron, la dernière au nez du palier (même convention que la
+ *     volée droite d'ESCALIER-1) : 8 + 8 marches de 0,28 m pour 16 contremarches ;
+ *   · sinon (plans importés, comportement de la 3D d'avant) : palier = min(w, L ÷ 3) ; n1 = round((n − 1) ÷ 2) marches,
+ *     le palier compte pour une contremarche, n2 = n − 1 − n1, giron de la seconde volée borné à celui de la première.
+ */
+export function geometrieDemiTournant(
+  e: Pick<Escalier, "polygone_m" | "montee" | "tournant" | "largeur_m" | "marches" | "palier_m">, hauteur: number,
+): GeometrieDemiTournant {
+  const l = Math.hypot(e.montee[0], e.montee[1]) || 1;
+  const u: Pt = [e.montee[0] / l, e.montee[1] / l];
+  const d: Pt = e.tournant === "droite" ? [u[1], 0 - u[0]] : [0 - u[1], u[0]];
+  const s = e.polygone_m.map((p) => p[0] * u[0] + p[1] * u[1]);
+  const q = e.polygone_m.map((p) => p[0] * d[0] + p[1] * d[1]);
+  const [s0, s1, q0, q1] = [Math.min(...s), Math.max(...s), Math.min(...q), Math.max(...q)];
+  const L = s1 - s0;
+  const W = q1 - q0;
+  const w = Math.max(0.5, Math.min(e.largeur_m ?? 1, W / 2));
+  const vers = (sv: number, qv: number): Pt => [u[0] * sv + d[0] * qv, u[1] * sv + d[1] * qv];
+  const inv: Pt = [0 - u[0], 0 - u[1]];
+  const explicite = e.palier_m !== undefined && e.palier_m > 0 && e.palier_m < L - 0.5;
+  let wp: number, n: number, n1: number, n2: number, rangPalier: number, g1: number, g2: number;
+  if (explicite) {
+    wp = e.palier_m as number;
+    n = e.marches ?? Math.max(4, Math.ceil(hauteur / 0.17 - 1e-9));
+    n1 = Math.ceil(n / 2);
+    n2 = Math.max(1, n - n1);
+    rangPalier = n1;
+    g1 = (L - wp) / n1;
+    g2 = (L - wp) / n2;
+  } else {
+    wp = Math.min(w, L / 3);
+    n = e.marches ?? Math.max(6, Math.round(hauteur / 0.18));
+    n1 = Math.max(1, Math.round((n - 1) / 2));
+    n2 = Math.max(1, n - 1 - n1);
+    rangPalier = n1 + 1;
+    g1 = (L - wp) / n1;
+    g2 = Math.min(g1, (L - wp) / n2);
+  }
+  const lv = L - wp;
+  const blocs: BlocEscalier[] = [];
+  for (let i = 0; i < n1; i++) blocs.push({ centre: vers(s0 + (i + 0.5) * g1, q0 + w / 2), direction: u, giron: g1, largeur: w, rang: i + 1 });
+  const blocPalier: BlocEscalier = { centre: vers(s1 - wp / 2, (q0 + q1) / 2), direction: u, giron: wp, largeur: W, rang: rangPalier };
+  for (let j = 0; j < n2; j++) blocs.push({ centre: vers(s1 - wp - (j + 0.5) * g2, q1 - w / 2), direction: inv, giron: g2, largeur: w, rang: rangPalier + 1 + j });
+  return {
+    largeurVolee: w, palier: wp, longueurVolee: lv, contremarches: explicite ? n1 + n2 : n1 + 1 + n2, marches1: n1, marches2: n2,
+    giron1: g1, giron2: g2, blocs, blocPalier, explicite,
+  };
 }
 
 /** Gaine d'ascenseur (export du Studio) : vide vertical sur ce niveau. */
@@ -365,6 +456,7 @@ export function lireMaquette(brut: unknown): LectureMaquette {
           ? { forme: e["forme"] as "quart_tournant" | "demi_tournant", tournant: e["tournant"] as "gauche" | "droite", ...(estNombre(e["largeur_m"]) && e["largeur_m"] >= 0.5 && e["largeur_m"] <= 3 ? { largeur_m: e["largeur_m"] } : {}) }
           : e["forme"] === "droit" ? { forme: "droit" as const } : {}),
       ...(estNombre(e["marches"]) && e["marches"] >= 2 && e["marches"] <= 40 ? { marches: Math.round(e["marches"]) } : {}),
+      ...(quart && e["forme"] === "demi_tournant" && estNombre(e["palier_m"]) && e["palier_m"] >= 0.5 && e["palier_m"] <= 3 ? { palier_m: e["palier_m"] } : {}),
       ...(depart !== undefined ? { depart_m: depart } : {}),
       ...(arrivee !== undefined && arrivee > (depart ?? 0) + 0.2 ? { arrivee_m: arrivee } : {}),
     });
