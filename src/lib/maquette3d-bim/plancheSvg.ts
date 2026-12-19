@@ -33,6 +33,12 @@ export interface OptionsPlanche {
   readonly titre?: string;
   /** Date affichée dans le cartouche (AAAA-MM-JJ), fournie par l'appelant (module pur : pas d'horloge ici). */
   readonly date?: string | null;
+  /**
+   * PLANS-ORIENTATION-1 (interrupteur COPILOT_PLANS_REDRESSES, éteint : l'appelant ne passe rien) : plan de NIVEAU
+   * redressé selon l'axe dominant des façades (angleRedressement), flèche du nord tournée d'autant. Absent ou false :
+   * planche identique à l'octet (testé). Sans effet sur le plan de masse (nord en haut, superposable au cadastre).
+   */
+  readonly redresser?: boolean;
 }
 
 /** Texte sûr dans un SVG (contenu et attributs). */
@@ -47,9 +53,14 @@ export function metres(v: number): string {
 }
 const m2 = (v: number): string => `${(Math.round(v * 10) / 10).toFixed(1).replace(".", ",")} m²`;
 
-/** Repère papier : x à droite, y vers le bas (le plan est dessiné nord en haut, y de la maquette vers le haut). */
-interface Repere { readonly k: number; readonly x0: number; readonly y1: number; readonly marge: number }
-const px = (r: Repere, p: Pt): [number, number] => [r.marge + (p[0] - r.x0) * r.k, r.marge + (r.y1 - p[1]) * r.k];
+/**
+ * Repère papier : x à droite, y vers le bas (le plan est dessiné nord en haut, y de la maquette vers le haut).
+ * PLANS-ORIENTATION-1 : `cos` / `sin` (facultatifs) = rotation de MISE EN PAGE appliquée aux points de la maquette avant
+ * la mise à l'échelle (plan redressé) ; la maquette elle-même n'est jamais modifiée. Absents : repère d'avant.
+ */
+interface Repere { readonly k: number; readonly x0: number; readonly y1: number; readonly marge: number; readonly cos?: number; readonly sin?: number }
+const tourner = (r: Pick<Repere, "cos" | "sin">, p: Pt): Pt => (r.cos === undefined || r.sin === undefined ? p : [p[0] * r.cos - p[1] * r.sin, p[0] * r.sin + p[1] * r.cos]);
+const px = (r: Repere, p0: Pt): [number, number] => { const p = tourner(r, p0); return [r.marge + (p[0] - r.x0) * r.k, r.marge + (r.y1 - p[1]) * r.k]; };
 const pts = (r: Repere, poly: readonly Pt[]): string => poly.map((p) => px(r, p).map(n2).join(",")).join(" ");
 
 function texte(x: number, y: number, t: string, o: { taille?: number; ancre?: "start" | "middle" | "end"; gras?: boolean; rotation?: number } = {}): string {
@@ -61,7 +72,7 @@ function texte(x: number, y: number, t: string, o: { taille?: number; ancre?: "s
  * Cote parallèle au segment papier [a, b], décalée de `decalage` mm du côté opposé à `loin` (le centre du bâtiment) :
  * ligne, traits d'extrémité à 45°, longueur réelle écrite au milieu, dans le sens du segment.
  */
-function cote(a: [number, number], b: [number, number], longueurM: number, loin: [number, number], decalage = 7): string {
+function cote(a: [number, number], b: [number, number], longueurM: number, loin: [number, number], decalage = 7, iso = false): string {
   const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
   let nx = -dy / l, ny = dx / l;
   const mx0 = (a[0] + b[0]) / 2, my0 = (a[1] + b[1]) / 2;
@@ -70,8 +81,17 @@ function cote(a: [number, number], b: [number, number], longueurM: number, loin:
   const ux = dx / l, uy = dy / l, t = 1.2;
   const tick = (p: [number, number]) => `M${n2(p[0] - (ux + nx) * t)},${n2(p[1] - (uy + ny) * t)} L${n2(p[0] + (ux + nx) * t)},${n2(p[1] + (uy + ny) * t)}`;
   let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-  if (angle > 90) angle -= 180;
-  if (angle <= -90) angle += 180;
+  if (iso) {
+    // PLANS-ORIENTATION-1 (plan redressé) : angle arrondi au dixième PUIS ramené dans [−90°, 90°[ — une cote verticale
+    // se lit de la droite (de bas en haut, usage NF EN ISO 129), et toutes les cotes verticales dans le même sens
+    // (pas de 89,99° / −89,99° dus aux arrondis de la rotation).
+    angle = Math.round(angle * 10) / 10;
+    while (angle >= 90) angle -= 180;
+    while (angle < -90) angle += 180;
+  } else {
+    if (angle > 90) angle -= 180;
+    if (angle <= -90) angle += 180;
+  }
   const tx = (A[0] + B[0]) / 2 + nx * 1.4, ty = (A[1] + B[1]) / 2 + ny * 1.4;
   return `<g class="cote"><line x1="${n2(A[0])}" y1="${n2(A[1])}" x2="${n2(B[0])}" y2="${n2(B[1])}" stroke="#333" stroke-width="0.18"/>`
     + `<path d="${tick(A)} ${tick(B)}" stroke="#333" stroke-width="0.3"/>${texte(tx, ty + 0.8, metres(longueurM), { taille: 2.2, rotation: Math.round(angle * 10) / 10 })}</g>`;
@@ -102,9 +122,60 @@ export function nomPiece(titre: string): { nom: string; logement: string | null 
   return { nom: (nom || titre).slice(0, 40), logement: reste.length ? reste.join(" · ").slice(0, 30) : null };
 }
 
-function nord(x: number, y: number, suppose: boolean): string {
-  return `<g class="nord"><path d="M${n2(x)},${n2(y - 6)} l2.5,7 l-2.5,-1.8 l-2.5,1.8 z" fill="#1d1d1d"/>${texte(x, y - 7.5, "N", { taille: 3, gras: true })}`
-    + `${suppose ? texte(x, y + 4.5, "nord supposé", { taille: 1.8 }) : ""}</g>`;
+function nord(x: number, y: number, suppose: boolean, angleDeg = 0): string {
+  if (!angleDeg) {
+    return `<g class="nord"><path d="M${n2(x)},${n2(y - 6)} l2.5,7 l-2.5,-1.8 l-2.5,1.8 z" fill="#1d1d1d"/>${texte(x, y - 7.5, "N", { taille: 3, gras: true })}`
+      + `${suppose ? texte(x, y + 4.5, "nord supposé", { taille: 1.8 }) : ""}</g>`;
+  }
+  // PLANS-ORIENTATION-1 : même flèche, tournée de `angleDeg` (sens trigonométrique, 0 = nord en haut) autour de son
+  // centre ; le « N » reste droit (jamais à l'envers), posé au-delà de la pointe. Coordonnées absolues (M / L / Z) :
+  // le PDF n'a pas à lire de transformation.
+  const a = (angleDeg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), cy = y - 2.5;
+  // (dx, dy) papier (y vers le bas) → tourné de angleDeg sens trigo VU SUR LA FEUILLE.
+  const q = (dx: number, dy: number): string => `${n2(x + dx * c + dy * s)},${n2(cy - dx * s + dy * c)}`;
+  const [tx, ty] = [x - 6.3 * s, cy - 6.3 * c];
+  return `<g class="nord" data-angle="${n2(angleDeg)}"><path d="M${q(0, -3.5)} L${q(2.5, 3.5)} L${q(0, 1.7)} L${q(-2.5, 3.5)} Z" fill="#1d1d1d"/>`
+    + `${texte(tx, ty + 1, "N", { taille: 3, gras: true })}`
+    + texte(x, y + 4.5, `plan redressé de ${(Math.round(Math.abs(angleDeg) * 10) / 10).toFixed(1).replace(".", ",")}°`, { taille: 1.6 })
+    + `${suppose ? texte(x, y + 6.8, "nord supposé", { taille: 1.8 }) : ""}</g>`;
+}
+
+/** Seuils du redressement : en deçà, le plan reste nord en haut (sortie d'avant) ; au-delà de la dispersion, idem. */
+export const ANGLE_REDRESSEMENT_MIN_DEG = 0.05;
+export const COHERENCE_REDRESSEMENT_MIN = 0.6;
+
+/**
+ * PLANS-ORIENTATION-1 — angle (degrés, sens trigonométrique, dans ]−45°, 45°]) de l'axe dominant des façades : moyenne
+ * des directions des côtés des dalles (contour extérieur des bâtiments, tous niveaux, balcons exclus) pondérée par leur
+ * longueur, modulo 90° (un côté et son perpendiculaire votent pour le même axe ; calcul sur 4θ). Repli sur les murs de
+ * façade, puis sur tous les murs explicites. 0 si rien n'est mesurable, si l'écart est négligeable
+ * (< ANGLE_REDRESSEMENT_MIN_DEG) ou si les façades ne s'accordent pas sur un axe (cohérence < COHERENCE_REDRESSEMENT_MIN,
+ * plusieurs bâtiments orientés différemment : nord en haut, comme avant). Pur.
+ * Redresser le plan = le tourner de −angle : les façades deviennent horizontales / verticales sur la feuille.
+ */
+export function angleRedressement(m: Pick<Maquette, "dalles" | "murs">): number {
+  const segments: [Pt, Pt][] = [];
+  for (const d of (m.dalles ?? []).filter((x) => x.nature !== "balcon")) {
+    for (let i = 0; i < d.polygone_m.length; i++) segments.push([d.polygone_m[i], d.polygone_m[(i + 1) % d.polygone_m.length]]);
+  }
+  if (!segments.length) {
+    const murs = m.murs ?? [];
+    const facades = murs.filter((x) => x.nature === "facade");
+    for (const x of facades.length ? facades : murs) segments.push([x.a, x.b]);
+  }
+  let sx = 0, sy = 0, total = 0;
+  for (const [a, b] of segments) {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (!(l > 0.01)) continue;
+    const t4 = 4 * Math.atan2(b[1] - a[1], b[0] - a[0]);
+    sx += l * Math.cos(t4); sy += l * Math.sin(t4); total += l;
+  }
+  if (!(total > 0) || Math.hypot(sx, sy) / total < COHERENCE_REDRESSEMENT_MIN) return 0;
+  let deg = (Math.atan2(sy, sx) / 4) * (180 / Math.PI);
+  if (deg <= -45) deg += 90;
+  if (deg > 45) deg -= 90;
+  deg = Math.round(deg * 100) / 100;
+  return Math.abs(deg) < ANGLE_REDRESSEMENT_MIN_DEG ? 0 : deg;
 }
 
 function enveloppe(largeur: number, hauteur: number, corps: string, titreDoc: string): string {
@@ -129,6 +200,11 @@ export interface PlancheSvg {
   /** Format papier en mm (largeur, hauteur) — pour le choix A3 / A2 à l'impression. */
   readonly largeurMm: number;
   readonly hauteurMm: number;
+  /**
+   * PLANS-ORIENTATION-1 : présent SEULEMENT sur un plan redressé — angle (degrés, sens trigonométrique, 0 = nord en
+   * haut) de la flèche du nord sur la feuille ; un bâtiment tourné de +35° donne −35°.
+   */
+  readonly nordDeg?: number;
 }
 
 /** Plan d'un niveau au 1/100. Erreur si le niveau n'a ni pièce ni dalle. */
@@ -136,9 +212,12 @@ export function plancheNiveauSvg(m: Maquette, niveau: number, o: OptionsPlanche 
   const pieces = m.pieces.filter((p) => p.niveau === niveau);
   const dalles = (m.dalles ?? []).filter((d) => d.niveau === niveau && d.nature !== "balcon");
   if (!pieces.length && !dalles.length) throw new Error(`niveau ${niveau} absent de la maquette`);
-  const [x0, y0, x1, y1] = cadreMaquette(m, niveau);
+  // PLANS-ORIENTATION-1 : angle de redressement calculé sur TOUTE la maquette (même orientation pour chaque niveau).
+  const redressement = o.redresser ? angleRedressement(m) : 0;
+  const rot = redressement ? { cos: Math.cos((-redressement * Math.PI) / 180), sin: Math.sin((-redressement * Math.PI) / 180) } : null;
+  const [x0, y0, x1, y1] = rot ? cadre(pointsDuCadre(m, niveau).map((p) => tourner(rot, p))) : cadreMaquette(m, niveau);
   const k = ECHELLE_NIVEAU_MM_PAR_M;
-  const r: Repere = { k, x0, y1, marge: MARGE_MM };
+  const r: Repere = rot ? { k, x0, y1, marge: MARGE_MM, ...rot } : { k, x0, y1, marge: MARGE_MM };
   const largeur = (x1 - x0) * k + 2 * MARGE_MM;
   const hauteur = (y1 - y0) * k + 2 * MARGE_MM + CARTOUCHE_MM;
   const libelle = m.niveaux.find((n) => n.niveau === niveau)?.libelle ?? libelleNiveau(niveau);
@@ -173,10 +252,10 @@ export function plancheNiveauSvg(m: Maquette, niveau: number, o: OptionsPlanche 
     const c = px(r, centre(poly));
     for (const i of [0, 1]) {
       const a = poly[i], b = poly[(i + 1) % poly.length];
-      morceaux.push(cote(px(r, a), px(r, b), Math.hypot(b[0] - a[0], b[1] - a[1]), c));
+      morceaux.push(rot ? cote(px(r, a), px(r, b), Math.hypot(b[0] - a[0], b[1] - a[1]), c, 7, true) : cote(px(r, a), px(r, b), Math.hypot(b[0] - a[0], b[1] - a[1]), c));
     }
   }
-  morceaux.push(nord(largeur - 10, 14, !!m.nordSource));
+  morceaux.push(nord(largeur - 10, 14, !!m.nordSource, -redressement));
   const shab = surfaceHabitable(m, niveau), communs = surfacePartiesCommunes(m, niveau);
   const logements = new Set(pieces.filter((p) => !estPartieCommune(p) && !estExterieure(p)).map((p) => nomPiece(p.titre).logement).filter((x): x is string => !!x)).size;
   morceaux.push(cartouche(MARGE_MM, hauteur - CARTOUCHE_MM, Math.max(165, largeur - 2 * MARGE_MM), [
@@ -186,7 +265,18 @@ export function plancheNiveauSvg(m: Maquette, niveau: number, o: OptionsPlanche 
     MENTION_PLANCHE,
   ], titre));
   const fichier = `plan-${niveau === 0 ? "RDC" : niveau < 0 ? `SS${-niveau}` : `R+${niveau}`}.svg`;
-  return { niveau, libelle, fichier, svg: enveloppe(largeur, hauteur, morceaux.join(""), `${titre} — ${libelle}`), largeurMm: Math.round(largeur), hauteurMm: Math.round(hauteur) };
+  return { niveau, libelle, fichier, svg: enveloppe(largeur, hauteur, morceaux.join(""), `${titre} — ${libelle}`), largeurMm: Math.round(largeur), hauteurMm: Math.round(hauteur), ...(redressement ? { nordDeg: -redressement } : {}) };
+}
+
+/** Points servant au cadre d'un niveau : les mêmes que cadreMaquette (pièces, murs, dalles ; toute la maquette en repli). */
+function pointsDuCadre(m: Maquette, niveau: number): Pt[] {
+  const tous = (f: (n: number) => boolean): Pt[] => [
+    ...m.pieces.filter((p) => f(p.niveau)).flatMap((p) => p.polygone_m),
+    ...(m.murs ?? []).filter((x) => f(x.niveau)).flatMap((x) => [x.a, x.b]),
+    ...(m.dalles ?? []).filter((x) => f(x.niveau)).flatMap((x) => x.polygone_m),
+  ];
+  const pts = tous((n) => n === niveau);
+  return pts.length ? pts : tous(() => true);
 }
 
 /** Plus petit format ISO A (A4…A0, portrait ou paysage) qui contient la planche ; « hors A0 » sinon. */
