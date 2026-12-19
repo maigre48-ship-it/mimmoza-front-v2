@@ -251,6 +251,16 @@ export function ligneTresorerieM13b(c: Pick<ContexteExecution, 'livres'>): strin
   if (!l?.blocs.length || nb(t.besoin_max_tresorerie_eur) === null) return [];
   const tri = (v: unknown) => { const x = nb(obj(v).valeur_pct); return x !== null ? `${String(x).replace('.', ',')} %` : 'non calculable'; };
   const vop = obj(obj(d.van).operation);
+  // TRI-SIGNIFICATIF-1 : M13b livré avec sa lecture des TRI (COPILOT_TRI_SIGNIFICATIF allumé) → le dossier la suit ;
+  // sans elle (éteint, ou M13b livré avant) : ligne d'avant à l'octet.
+  const js = obj(d.tri_significatif);
+  const ir = obj(d.indicateurs_robustes);
+  if (js.operation && nb(ir.pic_credit_eur) !== null) {
+    const triJ = (v: unknown) => { const j = obj(v); if (j.significatif !== false) return tri(j.tri_brut); const m = Array.isArray(j.motifs) ? (j.motifs as unknown[]).filter((x): x is string => typeof x === 'string') : []; return `non significatif (${tri(j.tri_brut)} calculé${m.length ? ` : ${m.join(' ; ')}` : ''})`; };
+    const p = (v: unknown) => (nb(v) !== null ? `${String(nb(v)).replace('.', ',')} %` : '?');
+    const mult = nb(ir.multiple_resultat_sur_besoin_max);
+    return [['Trésorerie et TRI', `besoin maximal ${enEuros(nb(t.besoin_max_tresorerie_eur)!)}, pic de crédit ${enEuros(nb(ir.pic_credit_eur)!)}, fonds propres ${enEuros(nb(t.fonds_propres_apportes_eur) ?? 0)}, durée ${nb(t.duree_operation_mois) ?? '?'} mois dont ${nb(ir.duree_portage_mois) ?? '?'} mois de portage ; marge ${p(ir.marge_sur_ca_pct)} du CA HT et ${p(ir.marge_sur_prix_revient_pct)} du prix de revient, résultat ${mult !== null ? `${String(mult).replace('.', ',')} fois` : 'non rapporté (aucun besoin)'} le besoin maximal ; TRI de l’opération ${triJ(js.operation)}, TRI des fonds propres ${triJ(js.fonds_propres)}${nb(vop.valeur_eur) !== null ? ` ; VAN de l’opération ${enEuros(nb(vop.valeur_eur)!)} à ${String(nb(vop.taux_pct) ?? '?').replace('.', ',')} % par an` : ''} (plan mensuel, calendrier, règle de lecture du TRI et hypothèses [H] dans le module)`, `${nomModule('M13b')} — calcul Mimmoza`]];
+  }
   return [['Trésorerie et TRI', `besoin maximal ${enEuros(nb(t.besoin_max_tresorerie_eur)!)}, encours maximal du crédit ${enEuros(nb(t.credit_max_encours_eur) ?? 0)}, fonds propres ${enEuros(nb(t.fonds_propres_apportes_eur) ?? 0)}, durée ${nb(t.duree_operation_mois) ?? '?'} mois ; TRI de l’opération ${tri(t.tri_operation)}, TRI des fonds propres ${tri(t.tri_fonds_propres)}${nb(vop.valeur_eur) !== null ? ` ; VAN de l’opération ${enEuros(nb(vop.valeur_eur)!)} à ${String(nb(vop.taux_pct) ?? '?').replace('.', ',')} % par an` : ''} (plan mensuel, calendrier et hypothèses [H] dans le module)`, `${nomModule('M13b')} — calcul Mimmoza`]];
 }
 
