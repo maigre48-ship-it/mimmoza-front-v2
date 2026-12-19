@@ -39,6 +39,15 @@ export interface OptionsPlanche {
    * planche identique à l'octet (testé). Sans effet sur le plan de masse (nord en haut, superposable au cadastre).
    */
   readonly redresser?: boolean;
+  /**
+   * PLANCHES-FORMAT-1 (interrupteur COPILOT_PLANCHES_FORMAT_ISO, éteint : l'appelant ne passe rien) : planche posée sur
+   * une feuille ISO A normalisée (A3, puis A2, puis A1 ; paysage avant portrait), à l'échelle 1/100 si elle y tient,
+   * sinon 1/200 (plan de masse : 1/500, sinon 1/1000), écrite dans le cartouche. Plans de niveau : même cadre pour tous
+   * les niveaux (feuilles superposables, position relative réelle des bâtiments) ; avec `redresser`, le redressement
+   * retenu parmi les deux qui mettent les façades d'équerre (angle ou angle ± 90°) est celui qui tient sur la plus petite
+   * feuille (une rangée de bâtiments à l'horizontale plutôt qu'en colonne). Absent : planche identique à l'octet (testé).
+   */
+  readonly formatIso?: boolean;
 }
 
 /** Texte sûr dans un SVG (contenu et attributs). */
@@ -58,9 +67,10 @@ const m2 = (v: number): string => `${(Math.round(v * 10) / 10).toFixed(1).replac
  * PLANS-ORIENTATION-1 : `cos` / `sin` (facultatifs) = rotation de MISE EN PAGE appliquée aux points de la maquette avant
  * la mise à l'échelle (plan redressé) ; la maquette elle-même n'est jamais modifiée. Absents : repère d'avant.
  */
-interface Repere { readonly k: number; readonly x0: number; readonly y1: number; readonly marge: number; readonly cos?: number; readonly sin?: number }
+interface Repere { readonly k: number; readonly x0: number; readonly y1: number; readonly marge: number; readonly cos?: number; readonly sin?: number; readonly ox?: number; readonly oy?: number }
 const tourner = (r: Pick<Repere, "cos" | "sin">, p: Pt): Pt => (r.cos === undefined || r.sin === undefined ? p : [p[0] * r.cos - p[1] * r.sin, p[0] * r.sin + p[1] * r.cos]);
-const px = (r: Repere, p0: Pt): [number, number] => { const p = tourner(r, p0); return [r.marge + (p[0] - r.x0) * r.k, r.marge + (r.y1 - p[1]) * r.k]; };
+// PLANCHES-FORMAT-1 : `ox` / `oy` (facultatifs) = origine du dessin sur une feuille ISO (dessin centré) ; absents : marge.
+const px = (r: Repere, p0: Pt): [number, number] => { const p = tourner(r, p0); return [(r.ox ?? r.marge) + (p[0] - r.x0) * r.k, (r.oy ?? r.marge) + (r.y1 - p[1]) * r.k]; };
 const pts = (r: Repere, poly: readonly Pt[]): string => poly.map((p) => px(r, p).map(n2).join(",")).join(" ");
 
 function texte(x: number, y: number, t: string, o: { taille?: number; ancre?: "start" | "middle" | "end"; gras?: boolean; rotation?: number } = {}): string {
@@ -205,6 +215,81 @@ export interface PlancheSvg {
    * haut) de la flèche du nord sur la feuille ; un bâtiment tourné de +35° donne −35°.
    */
   readonly nordDeg?: number;
+  /** PLANCHES-FORMAT-1 : présent SEULEMENT avec `formatIso` — feuille ISO retenue et échelle (dénominateur : 100 → 1/100). */
+  readonly feuille?: FeuilleIso;
+}
+
+/** PLANCHES-FORMAT-1 — feuille normalisée retenue pour une planche. */
+export interface FeuilleIso {
+  readonly format: "A3" | "A2" | "A1";
+  readonly orientation: "paysage" | "portrait";
+  readonly largeurMm: number;
+  readonly hauteurMm: number;
+  /** Dénominateur de l'échelle (100 → 1/100). */
+  readonly echelle: number;
+}
+
+/** Feuilles essayées, dans l'ordre de préférence (A3 paysage d'abord). */
+export const FEUILLES_ISO: readonly Omit<FeuilleIso, "echelle">[] = [
+  { format: "A3", orientation: "paysage", largeurMm: 420, hauteurMm: 297 }, { format: "A3", orientation: "portrait", largeurMm: 297, hauteurMm: 420 },
+  { format: "A2", orientation: "paysage", largeurMm: 594, hauteurMm: 420 }, { format: "A2", orientation: "portrait", largeurMm: 420, hauteurMm: 594 },
+  { format: "A1", orientation: "paysage", largeurMm: 841, hauteurMm: 594 }, { format: "A1", orientation: "portrait", largeurMm: 594, hauteurMm: 841 },
+];
+/** Marge autour du dessin sur une feuille ISO (cotes à 7 mm du bâtiment + leur texte ; bandeau du PDF à 9 mm du haut). */
+export const MARGE_ISO_MM = 20;
+export const ECHELLES_NIVEAU_ISO: readonly number[] = [100, 200];
+export const ECHELLES_MASSE_ISO: readonly number[] = [500, 1000];
+
+/**
+ * PLANCHES-FORMAT-1 — plus petite feuille ISO (ordre de FEUILLES_ISO) où tient un dessin de `largeurM` × `hauteurM`
+ * mètres plus le cartouche, à la première échelle possible de `echelles` ; null si rien ne tient (A1 au 1/200 dépassé :
+ * la planche garde alors sa taille libre d'avant). Pur.
+ */
+export function choisirFeuilleIso(largeurM: number, hauteurM: number, echelles: readonly number[]): FeuilleIso | null {
+  for (const echelle of echelles) {
+    const k = 1000 / echelle;
+    for (const f of FEUILLES_ISO) {
+      if (largeurM * k + 2 * MARGE_ISO_MM <= f.largeurMm + 1e-6 && hauteurM * k + 2 * MARGE_ISO_MM + CARTOUCHE_MM <= f.hauteurMm + 1e-6) return { ...f, echelle };
+    }
+  }
+  return null;
+}
+
+/** Rang d'une feuille (échelle d'abord, puis format) : plus petit = meilleur. */
+const rangFeuille = (f: FeuilleIso | null, echelles: readonly number[]): number => (f ? echelles.indexOf(f.echelle) * 100 + FEUILLES_ISO.findIndex((x) => x.format === f.format && x.orientation === f.orientation) : Infinity);
+
+/** « A1 paysage, 1/100, 841 × 594 mm » (écrit dans le livrable M08). */
+export function libelleFeuille(f: FeuilleIso): string {
+  return `${f.format} ${f.orientation}, 1/${f.echelle}, ${f.largeurMm} × ${f.hauteurMm} mm`;
+}
+
+/** Origine papier d'un dessin centré dans la zone utile d'une feuille ISO (au-dessus du cartouche). */
+function origineCentree(f: FeuilleIso, largeurM: number, hauteurM: number): { ox: number; oy: number } {
+  const k = 1000 / f.echelle;
+  return {
+    ox: MARGE_ISO_MM + (f.largeurMm - 2 * MARGE_ISO_MM - largeurM * k) / 2,
+    oy: MARGE_ISO_MM + (f.hauteurMm - 2 * MARGE_ISO_MM - CARTOUCHE_MM - hauteurM * k) / 2,
+  };
+}
+
+/**
+ * PLANCHES-FORMAT-1 — mise en page COMMUNE à tous les niveaux : rotation de mise en page (degrés, sens trigonométrique ;
+ * 0 = nord en haut), cadre de TOUTE la maquette dans ce repère, feuille ISO. Avec `redresser` et un angle non nul, deux
+ * rotations mettent les façades d'équerre (−angle, et −angle ± 90° ramené dans [−90°, 90°]) : on garde celle qui tient
+ * sur la meilleure feuille (égalité : −angle, comme PLANS-ORIENTATION-1).
+ */
+function miseEnPageIso(m: Maquette, redresser: boolean): { rotDeg: number; cadre: [number, number, number, number]; feuille: FeuilleIso | null } {
+  const tousPts = pointsDuCadre(m, Number.NaN);
+  const angle = redresser ? angleRedressement(m) : 0;
+  const essais = angle ? [-angle, -angle + (angle > 0 ? 90 : -90)] : [0];
+  let meilleur: { rotDeg: number; cadre: [number, number, number, number]; feuille: FeuilleIso | null } | null = null;
+  for (const rotDeg of essais) {
+    const rot = rotDeg ? { cos: Math.cos((rotDeg * Math.PI) / 180), sin: Math.sin((rotDeg * Math.PI) / 180) } : null;
+    const c = cadre(rot ? tousPts.map((p) => tourner(rot, p)) : tousPts) as [number, number, number, number];
+    const feuille = choisirFeuilleIso(c[2] - c[0], c[3] - c[1], ECHELLES_NIVEAU_ISO);
+    if (!meilleur || rangFeuille(feuille, ECHELLES_NIVEAU_ISO) < rangFeuille(meilleur.feuille, ECHELLES_NIVEAU_ISO)) meilleur = { rotDeg, cadre: c, feuille };
+  }
+  return meilleur!;
 }
 
 /** Plan d'un niveau au 1/100. Erreur si le niveau n'a ni pièce ni dalle. */
@@ -212,14 +297,17 @@ export function plancheNiveauSvg(m: Maquette, niveau: number, o: OptionsPlanche 
   const pieces = m.pieces.filter((p) => p.niveau === niveau);
   const dalles = (m.dalles ?? []).filter((d) => d.niveau === niveau && d.nature !== "balcon");
   if (!pieces.length && !dalles.length) throw new Error(`niveau ${niveau} absent de la maquette`);
+  // PLANCHES-FORMAT-1 : feuille ISO et rotation communes à tous les niveaux (option absente : rien de calculé ici).
+  const iso = o.formatIso ? miseEnPageIso(m, !!o.redresser) : null;
+  const feuille = iso?.feuille ?? null;
   // PLANS-ORIENTATION-1 : angle de redressement calculé sur TOUTE la maquette (même orientation pour chaque niveau).
-  const redressement = o.redresser ? angleRedressement(m) : 0;
+  const redressement = iso ? -iso.rotDeg : o.redresser ? angleRedressement(m) : 0;
   const rot = redressement ? { cos: Math.cos((-redressement * Math.PI) / 180), sin: Math.sin((-redressement * Math.PI) / 180) } : null;
-  const [x0, y0, x1, y1] = rot ? cadre(pointsDuCadre(m, niveau).map((p) => tourner(rot, p))) : cadreMaquette(m, niveau);
-  const k = ECHELLE_NIVEAU_MM_PAR_M;
-  const r: Repere = rot ? { k, x0, y1, marge: MARGE_MM, ...rot } : { k, x0, y1, marge: MARGE_MM };
-  const largeur = (x1 - x0) * k + 2 * MARGE_MM;
-  const hauteur = (y1 - y0) * k + 2 * MARGE_MM + CARTOUCHE_MM;
+  const [x0, y0, x1, y1] = iso && feuille ? iso.cadre : rot ? cadre(pointsDuCadre(m, niveau).map((p) => tourner(rot, p))) : cadreMaquette(m, niveau);
+  const k = feuille ? 1000 / feuille.echelle : ECHELLE_NIVEAU_MM_PAR_M;
+  const r: Repere = { k, x0, y1, marge: MARGE_MM, ...(rot ?? {}), ...(feuille ? origineCentree(feuille, x1 - x0, y1 - y0) : {}) };
+  const largeur = feuille ? feuille.largeurMm : (x1 - x0) * k + 2 * MARGE_MM;
+  const hauteur = feuille ? feuille.hauteurMm : (y1 - y0) * k + 2 * MARGE_MM + CARTOUCHE_MM;
   const libelle = m.niveaux.find((n) => n.niveau === niveau)?.libelle ?? libelleNiveau(niveau);
   const titre = (o.titre ?? m.titre).slice(0, 120);
   const morceaux: string[] = [];
@@ -258,18 +346,22 @@ export function plancheNiveauSvg(m: Maquette, niveau: number, o: OptionsPlanche 
   morceaux.push(nord(largeur - 10, 14, !!m.nordSource, -redressement));
   const shab = surfaceHabitable(m, niveau), communs = surfacePartiesCommunes(m, niveau);
   const logements = new Set(pieces.filter((p) => !estPartieCommune(p) && !estExterieure(p)).map((p) => nomPiece(p.titre).logement).filter((x): x is string => !!x)).size;
-  morceaux.push(cartouche(MARGE_MM, hauteur - CARTOUCHE_MM, Math.max(165, largeur - 2 * MARGE_MM), [
-    `${libelle} — échelle 1/100 (imprimer à 100 %, format ${formatPapier(largeur, hauteur)})${o.date ? ` — ${o.date}` : ""}`,
+  const margeC = feuille ? MARGE_ISO_MM : MARGE_MM;
+  morceaux.push(cartouche(margeC, hauteur - CARTOUCHE_MM, Math.max(165, largeur - 2 * margeC), [
+    feuille
+      ? `${libelle} — échelle 1/${feuille.echelle} (imprimer à 100 %, format ${feuille.format} ${feuille.orientation})${o.date ? ` — ${o.date}` : ""}`
+      : `${libelle} — échelle 1/100 (imprimer à 100 %, format ${formatPapier(largeur, hauteur)})${o.date ? ` — ${o.date}` : ""}`,
     `Surface habitable du niveau ${m2(shab)}${communs > 0 ? ` ; parties communes ${m2(communs)}` : ""}${logements ? ` ; ${logements} logement(s)` : ""}`,
     "Surfaces mesurées au nu intérieur des murs sur la maquette ; cotes des bâtiments au nu extérieur des façades (contour de la dalle).",
     MENTION_PLANCHE,
   ], titre));
   const fichier = `plan-${niveau === 0 ? "RDC" : niveau < 0 ? `SS${-niveau}` : `R+${niveau}`}.svg`;
-  return { niveau, libelle, fichier, svg: enveloppe(largeur, hauteur, morceaux.join(""), `${titre} — ${libelle}`), largeurMm: Math.round(largeur), hauteurMm: Math.round(hauteur), ...(redressement ? { nordDeg: -redressement } : {}) };
+  return { niveau, libelle, fichier, svg: enveloppe(largeur, hauteur, morceaux.join(""), `${titre} — ${libelle}`), largeurMm: Math.round(largeur), hauteurMm: Math.round(hauteur), ...(redressement ? { nordDeg: -redressement } : {}), ...(feuille ? { feuille } : {}) };
 }
 
 /** Points servant au cadre d'un niveau : les mêmes que cadreMaquette (pièces, murs, dalles ; toute la maquette en repli). */
 function pointsDuCadre(m: Maquette, niveau: number): Pt[] {
+  // (niveau NaN : aucun niveau ne correspond → toute la maquette, utilisé par la mise en page ISO commune.)
   const tous = (f: (n: number) => boolean): Pt[] => [
     ...m.pieces.filter((p) => f(p.niveau)).flatMap((p) => p.polygone_m),
     ...(m.murs ?? []).filter((x) => f(x.niveau)).flatMap((x) => [x.a, x.b]),
@@ -310,10 +402,13 @@ export function planMasseSvg(m: Maquette, o: OptionsPlanche = {}): PlancheSvg {
   if (parc.length < 3) throw new Error("plan de masse impossible : la maquette ne porte pas le contour de la parcelle");
   const dalles = (m.dalles ?? []).filter((d) => d.niveau === 0 && d.nature !== "balcon");
   const [x0, y0, x1, y1] = cadre([...parc, ...dalles.flatMap((d) => d.polygone_m)]);
-  const k = ECHELLE_MASSE_MM_PAR_M;
-  const r: Repere = { k, x0, y1, marge: MARGE_MM };
-  const largeur = Math.max((x1 - x0) * k + 2 * MARGE_MM, 215);
-  const hauteur = (y1 - y0) * k + 2 * MARGE_MM + CARTOUCHE_MM;
+  // PLANCHES-FORMAT-1 : feuille ISO (1/500, sinon 1/1000) seulement avec l'option ; absente : taille libre d'avant.
+  const feuille = o.formatIso ? choisirFeuilleIso(x1 - x0, y1 - y0, ECHELLES_MASSE_ISO) : null;
+  const k = feuille ? 1000 / feuille.echelle : ECHELLE_MASSE_MM_PAR_M;
+  const r: Repere = feuille ? { k, x0, y1, marge: MARGE_MM, ...origineCentree(feuille, x1 - x0, y1 - y0) } : { k, x0, y1, marge: MARGE_MM };
+  const largeur = feuille ? feuille.largeurMm : Math.max((x1 - x0) * k + 2 * MARGE_MM, 215);
+  const hauteur = feuille ? feuille.hauteurMm : (y1 - y0) * k + 2 * MARGE_MM + CARTOUCHE_MM;
+  const margeC = feuille ? MARGE_ISO_MM : MARGE_MM;
   const titre = (o.titre ?? m.titre).slice(0, 120);
   const emprise = dalles.reduce((s, d) => s + aire(d.polygone_m), 0), terrain = aire(parc);
   const recul = reculMinimalMesure(m);
@@ -323,12 +418,14 @@ export function planMasseSvg(m: Maquette, o: OptionsPlanche = {}): PlancheSvg {
     ...dalles.map((d) => `<polygon points="${pts(r, d.polygone_m)}" fill="#d9d2c3" stroke="#1d1d1d" stroke-width="0.35"/>`),
     ...dalles.map((d, i) => { const [cx, cy] = px(r, centre(d.polygone_m)); return texte(cx, cy + 0.8, `Bât. ${i + 1} — R+${Math.max(0, niveaux - 1)}`, { taille: 2.2, gras: true }); }),
     nord(largeur - 10, 14, !!m.nordSource),
-    cartouche(MARGE_MM, hauteur - CARTOUCHE_MM, Math.max(165, largeur - 2 * MARGE_MM), [
-      `Plan de masse — échelle 1/500 (imprimer à 100 %, format ${formatPapier(largeur, hauteur)})${o.date ? ` — ${o.date}` : ""}`,
+    cartouche(margeC, hauteur - CARTOUCHE_MM, Math.max(165, largeur - 2 * margeC), [
+      feuille
+        ? `Plan de masse — échelle 1/${feuille.echelle} (imprimer à 100 %, format ${feuille.format} ${feuille.orientation})${o.date ? ` — ${o.date}` : ""}`
+        : `Plan de masse — échelle 1/500 (imprimer à 100 %, format ${formatPapier(largeur, hauteur)})${o.date ? ` — ${o.date}` : ""}`,
       `Terrain ${m2(terrain)} ; emprise des bâtiments ${m2(emprise)} (${terrain > 0 ? (Math.round((emprise / terrain) * 1000) / 10).toFixed(1).replace(".", ",") : "?"} %)${recul !== null ? ` ; recul mesuré le plus court ${metres(recul)}` : ""}`,
       "Voirie, stationnement, réseaux et accès non dessinés : à étudier.",
       MENTION_PLANCHE,
     ], titre),
   ].join("");
-  return { niveau: 0, libelle: "Plan de masse", fichier: "plan-de-masse.svg", svg: enveloppe(largeur, hauteur, corps, `${titre} — plan de masse`), largeurMm: Math.round(largeur), hauteurMm: Math.round(hauteur) };
+  return { niveau: 0, libelle: "Plan de masse", fichier: "plan-de-masse.svg", svg: enveloppe(largeur, hauteur, corps, `${titre} — plan de masse`), largeurMm: Math.round(largeur), hauteurMm: Math.round(hauteur), ...(feuille ? { feuille } : {}) };
 }
