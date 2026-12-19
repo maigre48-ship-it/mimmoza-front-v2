@@ -50,9 +50,6 @@ verify_jwt = false
 [functions.api-gateway]
 verify_jwt = false
 
-[functions.apiKeyAuth]
-verify_jwt = true
-
 [functions.appels-offres-v1]
 verify_jwt = true
 
@@ -84,9 +81,6 @@ verify_jwt = true
 [functions.bpe-proxy]
 # SÉCURITÉ P0 : contrôle de l'appelant dans le code (_shared/auth/appelant.ts ; auth-bridge : 410).
 verify_jwt = false
-
-[functions.bpe-score-v1]
-verify_jwt = true
 
 [functions.bpe-score-v2]
 verify_jwt = true
@@ -130,16 +124,10 @@ verify_jwt = false
 # déploiement : node scripts/preparer-deploiement.mjs copilot-chat   (voir docs/mon-petit-promoteur/TAILLE-1-journal.md)
 entrypoint = "./.deploiement/copilot-chat/supabase/functions/copilot-chat/index.ts"
 
-[functions.copilot-errors]
-verify_jwt = true
-
 [functions.copilot-fn-health]
 verify_jwt = true
 
 [functions.copilot-health-cases-v1]
-verify_jwt = true
-
-[functions.copilot-supabaseAdmin]
 verify_jwt = true
 
 [functions.couts-construction-v1]
@@ -152,9 +140,6 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.design-direction-v1]
-verify_jwt = true
-
-[functions.dossier-terrain-v1]
 verify_jwt = true
 
 [functions.dpe-ademe-v1]
@@ -238,12 +223,6 @@ verify_jwt = true
 [functions.market-study-v1]
 verify_jwt = true
 
-[functions.market-study-v2]
-verify_jwt = true
-
-[functions.market-trends-v1]
-verify_jwt = true
-
 [functions.market-veille-v1]
 verify_jwt = true
 
@@ -268,22 +247,13 @@ verify_jwt = true
 [functions.parcel-dossier-watch-v1]
 verify_jwt = false
 
-[functions.parcelle-from-id]
-verify_jwt = true
-
 [functions.patrimoine-merimee-v1]
 verify_jwt = true
 
 [functions.plu-documents-list-v1]
 verify_jwt = true
 
-[functions.plu-extract-article-v1]
-verify_jwt = true
-
 [functions.plu-extract-ruleset]
-verify_jwt = true
-
-[functions.plu-faisabilite-summary-v1]
 verify_jwt = true
 
 [functions.plu-from-address]
@@ -296,15 +266,6 @@ verify_jwt = true
 # SÉCURITÉ P0 : contrôle de l'appelant dans le code (_shared/auth/appelant.ts ; auth-bridge : 410).
 verify_jwt = false
 
-[functions.plu-get-rules-for-zone]
-verify_jwt = true
-
-[functions.plu-ingest-from-storage]
-verify_jwt = true
-
-[functions.plu-ingest-rulesets]
-verify_jwt = true
-
 [functions.plu-parser]
 verify_jwt = true
 
@@ -313,19 +274,10 @@ verify_jwt = true
 [functions.plu-reglement-v1]
 verify_jwt = false
 
-[functions.plu-rules-by-zone-v1]
-verify_jwt = true
-
-[functions.plu-rules-engine-v1]
-verify_jwt = true
-
 [functions.plu-rules-list-v1]
 verify_jwt = true
 
 [functions.plu-universal-parser]
-verify_jwt = true
-
-[functions.plu-upload]
 verify_jwt = true
 
 [functions.populate-commune-cp-map-v1]
@@ -340,16 +292,7 @@ verify_jwt = true
 [functions.project-recommendation-v1]
 verify_jwt = true
 
-[functions.promoteur-from-parcelle]
-verify_jwt = true
-
-[functions.promoteur-from-parcelle-v3]
-verify_jwt = true
-
 [functions.promoteur-permis-construire]
-verify_jwt = true
-
-[functions.promoteur-v1]
 verify_jwt = true
 
 [functions.quick-function]
@@ -393,9 +336,6 @@ verify_jwt = true
 [functions.smartscore-agent-v1]
 verify_jwt = true
 
-[functions.smartscore-agent-v2]
-verify_jwt = true
-
 [functions.smartscore-enriched-v2]
 verify_jwt = false
 
@@ -405,26 +345,8 @@ verify_jwt = true
 [functions.smartscore-enriched-v4]
 verify_jwt = true
 
-[functions.smartscore-manual-v1]
-verify_jwt = true
-
 [functions.smartscore-report-v1]
 verify_jwt = false
-
-[functions.smartscore-report-v2]
-verify_jwt = true
-
-[functions.smartscore-terrain-v1]
-verify_jwt = true
-
-[functions.smartscore-ultra-v1]
-verify_jwt = true
-
-[functions.smartscore-unified-v1]
-verify_jwt = true
-
-[functions.smartscore-v2]
-verify_jwt = true
 
 [functions.sncf-gares-ingest-v1]
 verify_jwt = true
@@ -436,9 +358,6 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.stream-estate-ingest-v1]
-verify_jwt = true
-
-[functions.stream-estate-test]
 verify_jwt = true
 
 [functions.studio-ai]
@@ -461,9 +380,6 @@ verify_jwt = true
 verify_jwt = true
 
 [functions.transport-score-gtfs-v1]
-verify_jwt = true
-
-[functions.transport-score-v1]
 verify_jwt = true
 
 [functions.trigger-create-user]
