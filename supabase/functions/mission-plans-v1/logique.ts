@@ -25,6 +25,9 @@ import { lireEnv, valeurInterrupteur, type Lire } from '../_shared/config/interr
 export const INTERRUPTEUR_M09_IFC = 'COPILOT_MISSION_M09_IFC';
 export const INTERRUPTEUR_M11_STRUCTURE = 'COPILOT_MISSION_M11_STRUCTURE';
 const INTERRUPTEUR_BIM: Readonly<Record<LivrableBim, string>> = { ifc: INTERRUPTEUR_M09_IFC, structure: INTERRUPTEUR_M11_STRUCTURE };
+// PLANS-ORIENTATION-1 : plans de niveau redressés selon l'axe des façades (flèche du nord tournée) SEULEMENT interrupteur
+// allumé ; éteint : planches identiques à l'octet (testé). Mise en page seulement : chiffrage et DPGF inchangés.
+export const INTERRUPTEUR_PLANS_REDRESSES = 'COPILOT_PLANS_REDRESSES';
 // M10-M19-PERMIS-1 : livrables « pmr » (M10) et « permis » (M19), traités à part (complements.ts).
 import { demandeComplements, traiterComplements } from './complements.ts';
 
@@ -73,7 +76,8 @@ export async function traiterPlans(req: Request, d: DependancesPlans): Promise<R
   if (!livrables.length) return json(400, { ok: false, raison: 'livrables absents' });
   const emisLe = typeof corps.emis_le === 'string' ? corps.emis_le.slice(0, 40) : '';
   const t0 = Date.now();
-  const r = produireLivrables({ proposition: corps.proposition, livrables, emisLe });
+  const redresser = valeurInterrupteur(lire, INTERRUPTEUR_PLANS_REDRESSES) === 'actif';
+  const r = produireLivrables({ proposition: corps.proposition, livrables, emisLe, ...(redresser ? { redresserPlans: true } : {}) });
   if (!r.ok) return json(422, { ok: false, raison: r.raison });
   const p = r.production;
   const fichiers: { livrable: string; nature: NatureFichier; nom: string; libelle: string; chemin: string; octets: number; sha256: string; niveau?: number }[] = [];

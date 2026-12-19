@@ -85,6 +85,12 @@ export interface OptionsDossier {
    */
   readonly reunir?: (geo: unknown) => unknown;
   /**
+   * PLANS-ORIENTATION-1 (interrupteur COPILOT_PLANS_REDRESSES, éteint : l'appelant ne passe rien) : plans de NIVEAU
+   * redressés selon l'axe des façades (flèche du nord tournée), plan de masse inchangé (nord en haut). Mise en page
+   * seulement : maquette, quantitatif, chiffrage, DPGF et empreinte identiques (testé). Absente : dossier d'avant.
+   */
+  readonly redresserPlans?: boolean;
+  /**
    * BAREMES-UNIQUES-1 (interrupteurs COPILOT_BAREME_UNIQUE / VITE_BAREME_UNIQUE, éteints : l'appelant ne passe alors
    * RIEN) : place le chiffrage de la maquette dans la fourchette au ratio de `couts_construction_reference`, sur la même
    * base de surface (SDP approchée et SHAB du dessin). Absente : dossier identique à l'octet (testé).
@@ -155,7 +161,8 @@ export function dossierDepuisEntree(e: EntreePlanPropose, o: OptionsDossier): Re
   const planches: PlancheSvg[] = [];
   const constats: string[] = [...r.constats.filter((c) => c !== MENTION_PROPOSITION).slice(0, 12)];
   try { planches.push(planMasseSvg(maquette, { titre, date })); } catch (err) { constats.push(err instanceof Error ? err.message : String(err)); }
-  for (const n of niveaux) planches.push(plancheNiveauSvg(maquette, n, { titre, date }));
+  for (const n of niveaux) planches.push(plancheNiveauSvg(maquette, n, o.redresserPlans ? { titre, date, redresser: true } : { titre, date }));
+  // (Le redressement est écrit SUR la planche, sous la flèche du nord : aucun constat ajouté, la DPGF reste identique.)
   constats.push(
     departement ? `Prix de la grille de référence Mimmoza (valeur ${ch.dateValeur}) × coefficient régional du département ${departement} (×${String(ch.coefficientRegional).replace(".", ",")}).` : `Prix de la grille de référence Mimmoza (valeur ${ch.dateValeur}) hors coefficient régional (département inconnu).`,
     "Aléas non appliqués (comptés à part dans le bilan) ; meubles et décoration hors chiffrage.",

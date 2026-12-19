@@ -222,7 +222,11 @@ export function terrainReuni(p: Pick<PropositionMission, 'parcelles' | 'parcelle
  * supposée) : proposition illisible, parcelles non contiguës ou non réunissables, au-delà de 40 logements / 7 niveaux,
  * dessin impossible. PLANS-MULTI-1 : plusieurs parcelles contiguës → dessinées sur leur contour réuni (terrainReuni).
  */
-export function produireLivrables(entree: { readonly proposition: unknown; readonly livrables: readonly (LivrableDemande | LivrableBim)[]; readonly emisLe: string }): ResultatProduction {
+export function produireLivrables(entree: {
+  readonly proposition: unknown; readonly livrables: readonly (LivrableDemande | LivrableBim)[]; readonly emisLe: string;
+  /** PLANS-ORIENTATION-1 : plans de niveau redressés (COPILOT_PLANS_REDRESSES=actif, lu par logique.ts) ; absent : comme avant. */
+  readonly redresserPlans?: boolean;
+}): ResultatProduction {
   const p = lirePropositionMission(entree.proposition);
   if (!p) return { ok: false, raison: 'proposition de maquette (M07) illisible' };
   const livrables = LIVRABLES_DEMANDABLES.filter((x) => entree.livrables.includes(x));
@@ -233,7 +237,7 @@ export function produireLivrables(entree: { readonly proposition: unknown; reado
   const t = terrainReuni(p);
   if (!t.ok) return { ok: false, raison: t.raison };
   const terrain = t.terrain;
-  const r = dossierDepuisProposition(p, { emisLe: entree.emisLe, ...(terrain ? { reunir: () => terrain.geo } : {}) });
+  const r = dossierDepuisProposition(p, { emisLe: entree.emisLe, ...(terrain ? { reunir: () => terrain.geo } : {}), ...(entree.redresserPlans ? { redresserPlans: true } : {}) });
   if (!r.ok) return { ok: false, raison: r.raison };
   const d0 = r.dossier;
   const d: DossierProposition = {
