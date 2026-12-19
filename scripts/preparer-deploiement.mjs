@@ -60,6 +60,9 @@
 //   · TAILLE-CHAT-1 (17/12), SEULEMENT avec « --noms-courts » (sans lui, la copie est la même octet pour octet) :
 //       7. NOMS COURTS : variables, paramètres et noms locaux d'import raccourcis, fichier par fichier ; jamais une
 //          fonction, une classe, un export, une propriété. Détail et contrôles : scripts/noms-courts-deploiement.mjs.
+//   · TAILLE-CHAT-2 (19/12), SEULEMENT avec « --fusion-declarations » (sans lui, la copie est la même octet pour octet) :
+//       8. FUSION DES DÉCLARATIONS VOISINES : « const a=1;const b=2 » → « const a=1,b=2 » (let, var de même), jamais
+//          export / declare / using ; un saut de ligne entre les deux est gardé. Contrôles : fusionnerDeclarations.
 //   · les sources ne sont JAMAIS modifiées. La copie est ignorée par git (.gitignore) et par ESLint.
 // supabase/config.toml fait pointer [functions.<f>] entrypoint vers cette copie : il faut donc la
 // (re)générer JUSTE AVANT chaque déploiement de la fonction (commande dans docs/mon-petit-promoteur/TAILLE-1-journal.md).
@@ -71,6 +74,9 @@
 //     node scripts/preparer-deploiement.mjs copilot-chat --sans-elagage  même copie, sans l'élagage (6)
 //     node scripts/preparer-deploiement.mjs copilot-chat --noms-courts   + noms courts (7, TAILLE-CHAT-1 : décision d'Albé ;
 //                                                                         à passer AUSSI avec --verifier)
+//     node scripts/preparer-deploiement.mjs copilot-chat --fusion-declarations   + fusion des déclarations (8, TAILLE-CHAT-2)
+//   Commande de déploiement recommandée (TAILLE-CHAT-2 ; garde à 3 900 000 octets, marge sous le plafond de 4 000 000) :
+//     node scripts/preparer-deploiement.mjs copilot-chat --noms-courts --fusion-declarations --max 3900000
 // Codes de sortie : 0 = bon ; 1 = copie absente / périmée / trop grosse ; 2 = contrôle d'équivalence en échec.
 // =============================================================================
 
@@ -837,6 +843,122 @@ export function elaguerCopie(fichiers, entree) {
   return { declarations, imports_reduits: importsReduits, exports_reduits: exportsReduits, octets, fichiers: touches, noms: Object.fromEntries([...retires].sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, v]) => [k, [...v].sort()])) };
 }
 
+// ── TAILLE-CHAT-2 : fusion des déclarations voisines (étape 8, SEULEMENT avec « --fusion-declarations ») ──────────
+/** Nature d'une instruction de déclaration fusionnable : "const" / "let" / "var", ou null (export, declare, using…). */
+function natureDeclaration(st) {
+  if (!ts.isVariableStatement(st) || (st.modifiers && st.modifiers.length > 0)) return null;
+  const f = st.declarationList.flags;
+  if (f & ts.NodeFlags.Using) return null; // « using » / « await using » : jamais touchés
+  if (f & ts.NodeFlags.Const) return "const";
+  if (f & ts.NodeFlags.Let) return "let";
+  return "var";
+}
+
+/** Pour chaque déclarateur d'une liste (dans l'ordre du texte) : le numéro de sa liste et son début. */
+function groupesDeclarateurs(sf) {
+  const sortie = [];
+  const numeros = new Map(); // liste → numéro, dans l'ordre du texte
+  const visiter = (x) => {
+    if (estJSDoc(x)) return;
+    if (ts.isVariableDeclarationList(x)) numeros.set(x, numeros.size + 1);
+    else if (ts.isVariableDeclaration(x) && numeros.has(x.parent)) sortie.push({ groupe: numeros.get(x.parent), debut: x.getStart(sf) });
+    ts.forEachChild(x, visiter);
+  };
+  visiter(sf);
+  return sortie;
+}
+
+/**
+ * TAILLE-CHAT-2 : deux instructions VOISINES de même nature, dans la même liste d'instructions, sont réunies en une :
+ * « const a=1;const b=2 » → « const a=1,b=2 » (de même let, var). JavaScript évalue les déclarateurs d'une liste un par
+ * un, dans l'ordre, exactement comme des instructions successives (mêmes liaisons, même zone morte temporelle, même nom
+ * déduit pour une fonction anonyme) : rien ne change à l'exécution. Jamais touchées : déclarations exportées, « declare »,
+ * « using », celles sans « ; » explicite. Un saut de ligne entre les deux est GARDÉ (« ,\n ») : mêmes numéros de ligne,
+ * même découpage en lignes pour l'expression de la CLI. Contrôles (sinon ControleEchoue) : réanalyse sans erreur ; jetons
+ * de la sortie = jetons de l'entrée où chaque « ; » fusionné devient « , » et le mot-clé suivant disparaît ; mêmes
+ * déclarateurs, regroupés exactement comme prévu ; mêmes chemins suivis par la CLI.
+ * Rend { texte, fusions, octets }.
+ */
+export function fusionnerDeclarations(chemin, texte) {
+  const { sf, jetons: a } = analyser(chemin, texte);
+  const fusions = []; // [début du « ; », début du premier déclarateur suivant]
+  const visiter = (n) => {
+    if (estJSDoc(n)) return;
+    const st = n.statements;
+    if (st) {
+      for (let i = 1; i < st.length; i++) {
+        const na = natureDeclaration(st[i - 1]);
+        if (na === null || na !== natureDeclaration(st[i]) || texte[st[i - 1].end - 1] !== ";") continue;
+        const debutMot = st[i].getStart(sf);
+        if (texte.slice(debutMot, debutMot + na.length) !== na) continue;
+        if (!/^\s*$/.test(texte.slice(st[i - 1].end, debutMot))) continue;
+        const precedents = st[i - 1].declarationList.declarations;
+        fusions.push([st[i - 1].end - 1, st[i].declarationList.declarations[0].getStart(sf), precedents[precedents.length - 1].getStart(sf)]);
+      }
+    }
+    ts.forEachChild(n, visiter);
+  };
+  visiter(sf);
+  if (fusions.length === 0) return { texte, fusions: 0, octets: 0 };
+  fusions.sort((x, y) => x[0] - y[0]);
+  let sortie = "";
+  let fin = 0;
+  for (const [pv, decl] of fusions) {
+    sortie += texte.slice(fin, pv) + "," + (aSautDeLigne(texte.slice(pv, decl)) ? "\n" : "");
+    fin = decl;
+  }
+  sortie += texte.slice(fin);
+  // Contrôle 1 : jetons attendus.
+  const pointsVirgules = new Set(fusions.map(([pv]) => pv));
+  const attendus = [];
+  for (let i = 0; i < a.length; i++) {
+    const j = a[i];
+    if (pointsVirgules.has(j.debut)) {
+      if (j.kind !== ts.SyntaxKind.SemicolonToken) throw new ControleEchoue(`${chemin} : fusion sur un jeton qui n'est pas « ; »`);
+      attendus.push({ kind: ts.SyntaxKind.CommaToken, texte: "," });
+      i++; // le mot-clé const / let / var qui suit disparaît
+      const mot = a[i];
+      if (!mot || ![ts.SyntaxKind.ConstKeyword, ts.SyntaxKind.LetKeyword, ts.SyntaxKind.VarKeyword].includes(mot.kind)) {
+        throw new ControleEchoue(`${chemin} : fusion non suivie d'un mot-clé de déclaration`);
+      }
+      continue;
+    }
+    attendus.push({ kind: j.kind, texte: texte.slice(j.debut, j.fin) });
+  }
+  const { sf: sf2, jetons: b } = analyser(chemin, sortie);
+  if (attendus.length !== b.length) throw new ControleEchoue(`${chemin} : ${attendus.length} jetons attendus après fusion, ${b.length} trouvés`);
+  for (let i = 0; i < b.length; i++) {
+    if (attendus[i].kind !== b[i].kind || attendus[i].texte !== sortie.slice(b[i].debut, b[i].fin)) {
+      throw new ControleEchoue(`${chemin} : jeton n° ${i} différent après fusion des déclarations`);
+    }
+  }
+  // Contrôle 2 : mêmes déclarateurs, regroupés comme prévu (chaque fusion réunit deux groupes voisins, rien d'autre).
+  const avant = groupesDeclarateurs(sf);
+  const apres = groupesDeclarateurs(sf2);
+  if (avant.length !== apres.length) throw new ControleEchoue(`${chemin} : ${avant.length} déclarateurs avant fusion, ${apres.length} après`);
+  // Groupes attendus : chaque fusion réunit le groupe du dernier déclarateur de l'instruction précédente et celui du
+  // premier déclarateur de l'instruction absorbée (union-find) ; la correspondance avec la sortie doit être une bijection.
+  const groupeDe = new Map(avant.map((d) => [d.debut, d.groupe]));
+  const parent = new Map();
+  const racine = (g) => { while (parent.has(g)) g = parent.get(g); return g; };
+  for (const [, absorbe, precedent] of fusions) {
+    const ga = groupeDe.get(precedent), gb = groupeDe.get(absorbe);
+    if (ga === undefined || gb === undefined) throw new ControleEchoue(`${chemin} : déclarateurs fusionnés introuvables`);
+    if (racine(gb) !== racine(ga)) parent.set(racine(gb), racine(ga));
+  }
+  const versSortie = new Map(), versEntree = new Map();
+  for (let i = 0; i < avant.length; i++) {
+    const g = racine(avant[i].groupe), h = apres[i].groupe;
+    if ((versSortie.has(g) && versSortie.get(g) !== h) || (versEntree.has(h) && versEntree.get(h) !== g)) {
+      throw new ControleEchoue(`${chemin} : regroupement inattendu au déclarateur n° ${i}`);
+    }
+    versSortie.set(g, h); versEntree.set(h, g);
+  }
+  // Contrôle 3 : la CLI suit les mêmes chemins.
+  if (cheminsSuivis(texte) !== cheminsSuivis(sortie)) throw new ControleEchoue(`${chemin} : chemins suivis par la CLI changés par la fusion`);
+  return { texte: sortie, fusions: fusions.length, octets: Buffer.byteLength(texte) - Buffer.byteLength(sortie) };
+}
+
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 
 /**
@@ -894,6 +1016,27 @@ export function genererCopie(racineDepot, nomFonction, options = {}) {
       throw new ControleEchoue("noms courts : les fichiers atteints depuis index.ts ont changé");
     }
   }
+  // TAILLE-CHAT-2 : fusion des déclarations voisines, SEULEMENT sur demande (options.fusionDeclarations === true).
+  let fusion = null;
+  if (options.fusionDeclarations === true) {
+    const atteintsAvant = mesurerCopie().fichiers.map((f) => f.chemin).sort().join("\n");
+    fusion = { fichiers: 0, fusions: 0, octets: 0, replis: [] };
+    for (const [k, b] of fichiers) {
+      if (!EST_ELAGABLE.test(k) || k.endsWith(".d.ts")) continue;
+      const chemin = k.slice(prefixe.length + 1);
+      try {
+        const r = fusionnerDeclarations(chemin, new TextDecoder().decode(b));
+        if (r.fusions === 0) continue;
+        fichiers.set(k, Buffer.from(r.texte, "utf8"));
+        fusion.fichiers++; fusion.fusions += r.fusions; fusion.octets += r.octets;
+      } catch (e) {
+        fusion.replis.push(`${chemin} (${e.message})`); // contrôle en échec : le fichier reste tel quel
+      }
+    }
+    if (mesurerCopie().fichiers.map((f) => f.chemin).sort().join("\n") !== atteintsAvant) {
+      throw new ControleEchoue("fusion des déclarations : les fichiers atteints depuis index.ts ont changé");
+    }
+  }
   const copie = mesurerCopie();
   const manquants = copie.avertissements.filter((a) => a.startsWith("failed to read file") && a.includes(`${prefixe}/`));
   // ALLÈGEMENT-CHAT-1 : seuls les fichiers encore atteints depuis la copie partent (les fichiers de types
@@ -914,6 +1057,7 @@ export function genererCopie(racineDepot, nomFonction, options = {}) {
       sources_non_envoyees: source.nombre - copie.nombre,
       elagage: elagage ? { declarations: elagage.declarations, imports_reduits: elagage.imports_reduits, exports_reduits: elagage.exports_reduits, octets: elagage.octets, fichiers: elagage.fichiers } : null,
       ...(nomsCourts ? { noms_courts: nomsCourts } : {}),
+      ...(fusion ? { fusion_declarations: fusion } : {}),
     },
     sources: empreintes,
     elagues: elagage ? Object.fromEntries(Object.entries(elagage.noms).map(([k, v]) => [k.slice(prefixe.length + 1), v])) : {},
@@ -934,7 +1078,7 @@ function principal() {
   }
   let g;
   try {
-    g = genererCopie(racine, nom, { elagage: !args.includes("--sans-elagage"), nomsCourts: args.includes("--noms-courts") });
+    g = genererCopie(racine, nom, { elagage: !args.includes("--sans-elagage"), nomsCourts: args.includes("--noms-courts"), fusionDeclarations: args.includes("--fusion-declarations") });
   } catch (e) {
     console.error(`ÉCHEC du contrôle d'équivalence : ${e.message}`);
     process.exit(2);
@@ -961,7 +1105,7 @@ function principal() {
     if (!existsSync(pm) || readFileSync(pm, "utf8") !== manifesteTexte) ecarts.push(`manifeste absent ou périmé : ${DOSSIER_DEPLOIEMENT}/${nom}/${NOM_MANIFESTE}`);
     if (ecarts.length > 0) {
       console.error(`Copie de déploiement NON à jour (${ecarts.length} écart(s)) :\n  ${ecarts.slice(0, 20).join("\n  ")}`);
-      console.error(`Régénérer : node scripts/preparer-deploiement.mjs ${nom}`);
+      console.error(`Régénérer : node scripts/preparer-deploiement.mjs ${args.filter((a) => a !== "--verifier").join(" ") || nom}`);
       process.exit(1);
     }
     console.log("Copie de déploiement à jour : 0 écart.");
