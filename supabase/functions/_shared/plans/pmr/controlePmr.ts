@@ -26,7 +26,7 @@
 // altimétrie, ni voirie. Réserve portée partout : à faire vérifier par un contrôleur technique ou un architecte.
 // =============================================================================
 
-import type { Maquette, PieceMaquette, Pt } from '../../../../../src/lib/maquette3d/modele.ts';
+import { geometrieDemiTournant, type Escalier, type Maquette, type PieceMaquette, type Pt } from '../../../../../src/lib/maquette3d/modele.ts';
 
 export const VERSION_CONTROLE_PMR = 'pmr-principe/1' as const;
 export const RESERVE_PMR = 'Contrôle indicatif sur des plans de principe : il ne vaut pas attestation d’accessibilité — à faire vérifier par un contrôleur technique ou un architecte.';
@@ -113,6 +113,13 @@ const centre = (p: readonly Pt[]): Pt => [p.reduce((s, q) => s + q[0], 0) / p.le
 // ── Lecture des pièces de la proposition ────────────────────────────────────
 
 const estCommun = (p: Pick<PieceMaquette, 'titre' | 'fonction'>) => /\bcommun/.test(sansAccents(`${p.titre} ${p.fonction}`));
+/**
+ * PLANS-CONFORMES-2 — logement DÉSIGNÉ accessible par le plan (« Chambre 1 · A01 (T4, LLS, accessible PMR) », variante
+ * « chambre accessible économe » de planPropose.ts). Sans aucune désignation, le contrôle reste celui d'avant.
+ */
+const RE_ACCESSIBLE = /\(T\d[^)]*\baccessible PMR\b[^)]*\)/;
+/** Demi-tournant lisible (rectangle, côté du virage connu) : géométrie partagée avec la 3D et l'IFC. */
+const estDemiTournant = (s: Escalier): boolean => s.forme === 'demi_tournant' && !!s.tournant && s.polygone_m.length === 4 && !!cotesRectangle(s.polygone_m);
 const RE_LOGEMENT = /·\s*([A-Z]\d{2,3})\s*\((T\d)/;
 /** Logement d'une pièce (« Séjour · A01 (T4) » → A01 / T4) ; null pour une partie commune ou un plateau libre. */
 export function logementDe(p: Pick<PieceMaquette, 'titre'>): { id: string; typo: string } | null {
@@ -195,6 +202,7 @@ export function controlerPmr(e: EntreeControlePmr): ControlePmr {
   const concernes = desservis ? logements.length : auRdc;
   const accessiblesMin = concernes > 0 ? Math.max(1, Math.ceil(concernes * 0.2 - 1e-9)) : 0;
   const communs = mq.pieces.filter(estCommun);
+  const designes = logements.filter((l) => (desservis || l.niveau <= 0) && l.pieces.some((p) => RE_ACCESSIBLE.test(p.titre)));
 
   // 1. Cheminement extérieur, accès, stationnement : non dessinés sur un plan de principe.
   pt({ id: 'cheminement_exterieur', theme: 'Cheminement extérieur', article: art('2'), exigence: 'largeur ≥ 1,20 m, pente ≤ 5 % (tolérances courtes), dévers ≤ 2 %, ressaut ≤ 2 cm',
@@ -211,15 +219,27 @@ export function controlerPmr(e: EntreeControlePmr): ControlePmr {
     pt({ id: 'circulations_communes', theme: 'Circulations communes (halls, paliers)', article: art('5 (renvoi à l’art. 2)'), exigence: 'largeur ≥ 1,20 m', mesure: 'aucun hall ni palier commun dessiné', statut: 'non_controlable' });
   } else {
     let min = Infinity;
+    let demi = false;
     for (const c of communs) {
       const r = cotesRectangle(c.polygone_m);
       const largeur = r ? r.l : diametreInscrit(c.polygone_m);
-      const volee = mq.escaliers.filter((s) => s.niveau === c.niveau && dansPoly(...centre(s.polygone_m), c.polygone_m))
-        .reduce((mx, s) => Math.max(mx, s.largeur_m ?? cotesRectangle(s.polygone_m)?.l ?? 0), 0);
-      min = Math.min(min, largeur - volee);
+      const dedans = mq.escaliers.filter((s) => s.niveau === c.niveau && dansPoly(...centre(s.polygone_m), c.polygone_m));
+      const volee = dedans.filter((s) => !estDemiTournant(s)).reduce((mx, s) => Math.max(mx, s.largeur_m ?? cotesRectangle(s.polygone_m)?.l ?? 0), 0);
+      // PLANS-CONFORMES-2 : un demi-tournant occupe le FOND de la cage (on n'y passe pas à côté) : le passage est le palier
+      // d'étage devant lui, de toute la largeur du hall, sur la longueur que l'escalier laisse libre.
+      let passage = largeur - volee;
+      for (const s of dedans.filter(estDemiTournant)) {
+        demi = true;
+        const e = cotesRectangle(s.polygone_m)!;
+        passage = Math.min(passage, r ? Math.min(r.l, r.L - e.L) : largeur);
+      }
+      min = Math.min(min, passage);
     }
     pt({ id: 'circulations_communes', theme: 'Circulations communes (halls, paliers)', article: art('5 (renvoi à l’art. 2)'), exigence: 'largeur ≥ 1,20 m',
-      mesure: `${m(min)} de passage libre au plus étroit (largeur du hall ou du palier, volée d’escalier déduite)`, statut: min >= 1.2 - 1e-6 ? 'conforme' : 'non_conforme' });
+      mesure: demi
+        ? `${m(min)} de passage libre au plus étroit (palier d’étage devant l’escalier demi-tournant, au fond de la cage)`
+        : `${m(min)} de passage libre au plus étroit (largeur du hall ou du palier, volée d’escalier déduite)`,
+      statut: min >= 1.2 - 1e-6 ? 'conforme' : 'non_conforme' });
   }
 
   // 3. Portes : entrée du bâtiment, portes palières (entrée des logements), portes intérieures.
@@ -252,11 +272,19 @@ export function controlerPmr(e: EntreeControlePmr): ControlePmr {
     const hEtage = (n: number) => { const a = alt.get(n), b = alt.get(n + 1); return a !== undefined && b !== undefined && b > a ? b - a : (e.hauteurEtageM ?? null); };
     const mesures = esc.map((s) => {
       const r = cotesRectangle(s.polygone_m);
-      const largeur = s.largeur_m ?? r?.l ?? null;
-      const longueur = r ? r.L : null;
       const h = hEtage(s.niveau);
       const n = s.marches ?? null;
-      return { largeur, contremarche: h !== null && n ? h / n : null, giron: longueur !== null && n ? longueur / n : null, n, h, longueur };
+      if (estDemiTournant(s)) {
+        // PLANS-CONFORMES-2 : deux volées parallèles et un palier intermédiaire (geometrieDemiTournant) : giron = longueur
+        // de chaque volée ÷ ses marches (le plus court des deux), contremarches de l'étage, largeur d'une volée.
+        const g = geometrieDemiTournant(s, h ?? 0);
+        const giron = n ? Math.min(g.giron1, g.giron2) : null;
+        return { largeur: g.largeurVolee, contremarche: h !== null && n ? h / g.contremarches : null, giron, n: n ? g.contremarches : null, h, longueur: g.longueurVolee,
+          demi: { m1: g.marches1, m2: g.marches2, palier: g.palier } };
+      }
+      const largeur = s.largeur_m ?? r?.l ?? null;
+      const longueur = r ? r.L : null;
+      return { largeur, contremarche: h !== null && n ? h / n : null, giron: longueur !== null && n ? longueur / n : null, n, h, longueur, demi: null };
     });
     const larg = mesures.map((x) => x.largeur).filter((x): x is number => x !== null);
     pt({ id: 'escalier_largeur', theme: 'Escalier commun — largeur', article: art('6'), exigence: 'largeur ≥ 1,00 m entre mains courantes',
@@ -270,8 +298,11 @@ export function controlerPmr(e: EntreeControlePmr): ControlePmr {
     const gi = mesures.filter((x) => x.giron !== null);
     const pireG = gi.length ? gi.reduce((a, b) => (b.giron! < a.giron! ? b : a)) : null;
     pt({ id: 'escalier_giron', theme: 'Escalier commun — giron', article: art('6'), exigence: 'giron ≥ 28 cm',
-      mesure: pireG ? `≈ ${cm(pireG.giron!)} (volée de ${m(pireG.longueur!)} ÷ ${pireG.n} marches)` : 'longueur de volée ou nombre de marches non dessiné',
-      statut: !pireG ? 'non_controlable' : pireG.giron! >= 0.28 - 0.005 ? 'conforme' : 'non_conforme' });
+      mesure: !pireG ? 'longueur de volée ou nombre de marches non dessiné'
+        : pireG.demi ? `≈ ${cm(pireG.giron!)} (demi-tournant : volées de ${m(pireG.longueur!)} pour ${pireG.demi.m1} et ${pireG.demi.m2} marches, palier intermédiaire de ${m(pireG.demi.palier)})`
+        : `≈ ${cm(pireG.giron!)} (volée de ${m(pireG.longueur!)} ÷ ${pireG.n} marches)`,
+      statut: !pireG ? 'non_controlable' : pireG.giron! >= 0.28 - 0.005 ? 'conforme' : 'non_conforme',
+      ...(pireG?.demi ? { note: `Palier intermédiaire de ${m(pireG.demi.palier)} pour des volées de ${m(pireG.largeur ?? 0)} de large${pireG.demi.palier >= (pireG.largeur ?? 0) - 1e-6 ? ' (au moins la largeur de la volée)' : ' : moins profond que la largeur de la volée'}.` } : {}) });
   }
 
   // 5. Ascenseur (règle des étages) et logements concernés.
@@ -282,7 +313,7 @@ export function controlerPmr(e: EntreeControlePmr): ControlePmr {
     note: ascenseurExige ? undefined : 'Ascenseur non exigé à cette hauteur (étages en sous-sol accueillant des logements non comptés sur un plan de principe) : seuls les logements du rez-de-chaussée relèvent alors des règles des logements accessibles.' });
   pt({ id: 'logements_accessibles', theme: 'Logements accessibles et évolutifs', article: `CCH, art. R.162-4 (ex-R.111-18-2 ; décret n° 2019-305 pris pour l’art. 64 de la loi ELAN) ; ${art('13 et 16')}`,
     exigence: 'parmi les logements du rez-de-chaussée ou desservis par ascenseur : au moins 20 % (et au moins un) accessibles dès la construction ; les autres logements desservis par ascenseur évolutifs (rendus accessibles par travaux simples)',
-    mesure: `${logements.length} logement(s) dessiné(s), dont ${auRdc} au rez-de-chaussée ; ${concernes} concerné(s)${concernes ? ` → au moins ${accessiblesMin} accessible(s)` : ''}${desservis ? (ascenseurDessine ? '' : ' (tous, une fois l’ascenseur exigé ajouté)') : ` ; ${logements.length - auRdc} en étage sans ascenseur, non concerné(s)`}`,
+    mesure: `${logements.length} logement(s) dessiné(s), dont ${auRdc} au rez-de-chaussée ; ${concernes} concerné(s)${concernes ? ` → au moins ${accessiblesMin} accessible(s)` : ''}${desservis ? (ascenseurDessine ? '' : ' (tous, une fois l’ascenseur exigé ajouté)') : ` ; ${logements.length - auRdc} en étage sans ascenseur, non concerné(s)`}${designes.length ? ` ; désigné(s) accessible(s) sur le plan : ${designes.slice(0, 8).map((l) => l.id).join(', ')}` : ''}`,
     statut: 'non_controlable', note: 'La répartition accessible / évolutif est un choix de conception, à fixer avec l’architecte.' });
 
   // 6. Intérieur des logements concernés (art. 11 et 13).
@@ -306,7 +337,10 @@ export function controlerPmr(e: EntreeControlePmr): ControlePmr {
   pt({ id: 'wc', theme: 'WC adapté', article: art('13'), exigence: 'espace libre de 0,80 × 1,30 m à côté de la cuvette, hors débattement de porte',
     mesure: wc.length ? `${wc.length} WC dessiné(s), appareils non posés` : 'WC non dessiné séparément (salle d’eau seule sur le plan de principe)', statut: 'non_controlable' });
   // Chambre : la meilleure chambre de chaque logement concerné doit accueillir lit + cercle (le studio n'en a pas).
-  const chambres = cibles.filter((l) => l.typo !== 'T1').map((l) => {
+  // PLANS-CONFORMES-2 : le plan désigne ses logements accessibles (≥ 20 % et au moins un des logements concernés) :
+  // seuls ceux-là doivent loger lit et cercle (CCH R.162-4 ; arrêté, art. 13). Sans désignation : tous les concernés.
+  const ciblesChambre = designes.length ? designes : cibles;
+  const chambres = ciblesChambre.filter((l) => l.typo !== 'T1').map((l) => {
     const dims = l.pieces.filter((p) => natureDe(p) === 'chambre').map((p) => cotesRectangle(p.polygone_m)).filter((x): x is { l: number; L: number } => !!x);
     const ok = dims.find((d) => chambreAccueilleLitEtCercle(d.l, d.L));
     return { id: l.id, ok: !!ok, best: ok ?? dims.sort((a, b) => b.l * b.L - a.l * a.L)[0] ?? null };
@@ -317,9 +351,11 @@ export function controlerPmr(e: EntreeControlePmr): ControlePmr {
   } else {
     const ko = mesurables.filter((c) => !c.ok);
     const ref = (ko[0] ?? mesurables[0]).best!;
+    const manquent = designes.length ? Math.max(0, accessiblesMin - designes.length) : 0;
+    const base = ko.length ? `${ko.length} logement(s) sans chambre assez grande (${ko.slice(0, 6).map((c) => c.id).join(', ')} : ${m(ref.l)} × ${m(ref.L)} au mieux)` : `${mesurables.length} logement(s) : une chambre d’au moins ${m(ref.l)} × ${m(ref.L)} accueille lit et cercle`;
     pt({ id: 'chambre', theme: 'Chambre de l’unité de vie', article: art('13'), exigence: 'lit de 1,40 × 1,90 m avec passages de 0,90 m sur les deux grands côtés et 1,20 m au pied (ou 1,20 m sur les côtés et 0,90 m au pied), et cercle de 1,50 m hors lit',
-      mesure: ko.length ? `${ko.length} logement(s) sans chambre assez grande (${ko.slice(0, 6).map((c) => c.id).join(', ')} : ${m(ref.l)} × ${m(ref.L)} au mieux)` : `${mesurables.length} logement(s) : une chambre d’au moins ${m(ref.l)} × ${m(ref.L)} accueille lit et cercle`,
-      statut: ko.length ? 'non_conforme' : 'conforme', note: 'Lit, passages et cercle placés sur la chambre vide ; porte et mobilier à vérifier sur un plan meublé.' });
+      mesure: designes.length ? `logements désignés accessibles (${designes.length} pour ${accessiblesMin} exigé(s) : ${designes.slice(0, 6).map((l) => l.id).join(', ')}) — ${base}` : base,
+      statut: ko.length || manquent ? 'non_conforme' : 'conforme', note: 'Lit, passages et cercle placés sur la chambre vide ; porte et mobilier à vérifier sur un plan meublé.' });
   }
   const sde = cibles.flatMap((l) => l.pieces.filter((p) => natureDe(p) === 'sde').map((p) => ({ id: l.id, d: diametreInscrit(p.polygone_m) })));
   if (!sde.length) {
