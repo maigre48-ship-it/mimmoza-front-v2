@@ -5,6 +5,7 @@
   "rewrites": [
     { "source": "/studio/", "destination": "https://mimmozia-studio.vercel.app/studio/" },
     { "source": "/studio/:chemin*", "destination": "https://mimmozia-studio.vercel.app/studio/:chemin*" },
-    { "source": "/((?!api/|studio/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|studio/).*)", "destination": "/index.html" },
+    { "source": "/(api/(?:keys|playground|developer|billing)(?:/.*)?)", "destination": "/index.html" }
   ]
 }
