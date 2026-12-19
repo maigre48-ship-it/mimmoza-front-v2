@@ -91,6 +91,12 @@ export interface OptionsDossier {
    */
   readonly redresserPlans?: boolean;
   /**
+   * PLANCHES-FORMAT-1 (interrupteur COPILOT_PLANCHES_FORMAT_ISO, éteint : l'appelant ne passe rien) : planches posées
+   * sur une feuille ISO A (A3 → A2 → A1, 1/100 sinon 1/200 ; plan de masse 1/500 sinon 1/1000), écrite dans le
+   * cartouche. Mise en page seulement : maquette, chiffrage, DPGF, empreinte identiques (testé). Absente : dossier d'avant.
+   */
+  readonly formatIso?: boolean;
+  /**
    * BAREMES-UNIQUES-1 (interrupteurs COPILOT_BAREME_UNIQUE / VITE_BAREME_UNIQUE, éteints : l'appelant ne passe alors
    * RIEN) : place le chiffrage de la maquette dans la fourchette au ratio de `couts_construction_reference`, sur la même
    * base de surface (SDP approchée et SHAB du dessin). Absente : dossier identique à l'octet (testé).
@@ -160,8 +166,10 @@ export function dossierDepuisEntree(e: EntreePlanPropose, o: OptionsDossier): Re
   const niveaux = [...new Set(maquette.pieces.map((p) => p.niveau))].sort((a, b) => a - b);
   const planches: PlancheSvg[] = [];
   const constats: string[] = [...r.constats.filter((c) => c !== MENTION_PROPOSITION).slice(0, 12)];
-  try { planches.push(planMasseSvg(maquette, { titre, date })); } catch (err) { constats.push(err instanceof Error ? err.message : String(err)); }
-  for (const n of niveaux) planches.push(plancheNiveauSvg(maquette, n, o.redresserPlans ? { titre, date, redresser: true } : { titre, date }));
+  // PLANCHES-FORMAT-1 : option absente → mêmes objets d'options qu'avant.
+  const iso = o.formatIso ? { formatIso: true } : {};
+  try { planches.push(planMasseSvg(maquette, { titre, date, ...iso })); } catch (err) { constats.push(err instanceof Error ? err.message : String(err)); }
+  for (const n of niveaux) planches.push(plancheNiveauSvg(maquette, n, o.redresserPlans ? { titre, date, redresser: true, ...iso } : { titre, date, ...iso }));
   // (Le redressement est écrit SUR la planche, sous la flèche du nord : aucun constat ajouté, la DPGF reste identique.)
   constats.push(
     departement ? `Prix de la grille de référence Mimmoza (valeur ${ch.dateValeur}) × coefficient régional du département ${departement} (×${String(ch.coefficientRegional).replace(".", ",")}).` : `Prix de la grille de référence Mimmoza (valeur ${ch.dateValeur}) hors coefficient régional (département inconnu).`,

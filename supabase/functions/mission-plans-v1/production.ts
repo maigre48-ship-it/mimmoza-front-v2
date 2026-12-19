@@ -28,6 +28,7 @@ import { calculerUniteFonciere, MENTION_UF, type GeometrieUF } from '../_shared/
 import { ifcDepuisMaquette, NOM_FICHIER_IFC, RESERVE_IFC, type ResumeIfc } from '../../../src/lib/maquette3d-bim/ifcMaquette.ts';
 import { controlerIfc } from '../../../src/lib/maquette3d-bim/ifcControle.ts';
 import { predimensionner, type PredimStructure } from '../../../src/lib/maquette3d-bim/structureMaquette.ts';
+import { libelleFeuille } from '../../../src/lib/maquette3d-bim/plancheSvg.ts';
 
 export const VERSION_PRODUCTION_PLANS = 'mission-plans/1' as const;
 export const MENTION_PLANS_CLIENT = 'Plans de principe — non contractuels, à reprendre par un architecte';
@@ -226,6 +227,8 @@ export function produireLivrables(entree: {
   readonly proposition: unknown; readonly livrables: readonly (LivrableDemande | LivrableBim)[]; readonly emisLe: string;
   /** PLANS-ORIENTATION-1 : plans de niveau redressés (COPILOT_PLANS_REDRESSES=actif, lu par logique.ts) ; absent : comme avant. */
   readonly redresserPlans?: boolean;
+  /** PLANCHES-FORMAT-1 : planches sur feuille ISO A (COPILOT_PLANCHES_FORMAT_ISO=actif, lu par logique.ts) ; absent : comme avant. */
+  readonly formatIso?: boolean;
 }): ResultatProduction {
   const p = lirePropositionMission(entree.proposition);
   if (!p) return { ok: false, raison: 'proposition de maquette (M07) illisible' };
@@ -237,7 +240,7 @@ export function produireLivrables(entree: {
   const t = terrainReuni(p);
   if (!t.ok) return { ok: false, raison: t.raison };
   const terrain = t.terrain;
-  const r = dossierDepuisProposition(p, { emisLe: entree.emisLe, ...(terrain ? { reunir: () => terrain.geo } : {}), ...(entree.redresserPlans ? { redresserPlans: true } : {}) });
+  const r = dossierDepuisProposition(p, { emisLe: entree.emisLe, ...(terrain ? { reunir: () => terrain.geo } : {}), ...(entree.redresserPlans ? { redresserPlans: true } : {}), ...(entree.formatIso ? { formatIso: true } : {}) });
   if (!r.ok) return { ok: false, raison: r.raison };
   const d0 = r.dossier;
   const d: DossierProposition = {
@@ -262,7 +265,8 @@ export function produireLivrables(entree: {
       resume: { ...f.resume, valide: true, guids: c.guids, reserve: RESERVE_IFC },
     };
   }
-  const planches = d.planches.map((x) => ({ libelle: x.libelle, fichier: sansExtension(x.fichier), format: `${x.largeurMm} × ${x.hauteurMm} mm` }));
+  // PLANCHES-FORMAT-1 : feuille ISO retenue → « A2 paysage, 1/100, 594 × 420 mm » (écrit tel quel dans le livrable M08).
+  const planches = d.planches.map((x) => ({ libelle: x.libelle, fichier: sansExtension(x.fichier), format: x.feuille ? libelleFeuille(x.feuille) : `${x.largeurMm} × ${x.hauteurMm} mm` }));
   return {
     ok: true,
     production: {
