@@ -14,6 +14,7 @@ import { Loader2, ShieldAlert } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { requireAdmin } from "../services/adminAccess";
+import { cheminConnexionAvecSuite } from "../../../lib/auth/redirectionConnexion";
 
 type GuardState = "loading" | "allowed" | "denied-auth" | "denied-admin";
 
@@ -84,7 +85,8 @@ export function AdminGuard({ children }: Props) {
 
   // ── Non authentifié → page de connexion ───────────────────────────────────
   if (state === "denied-auth") {
-    return <Navigate to="/connexion" replace state={{ from: location }} />;
+    // RECETTE-FIX-1 : ?suite= pour revenir à la page d'administration demandée après connexion (comme PrivateRoute).
+    return <Navigate to={cheminConnexionAvecSuite(location)} replace state={{ from: location }} />;
   }
 
   // ── Authentifié mais pas admin ─────────────────────────────────────────────

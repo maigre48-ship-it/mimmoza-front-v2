@@ -20,6 +20,7 @@ import {
 } from "./manifeste";
 import { Visionneuse, estMobile, webglDisponible } from "./visionneuse";
 import ChoixVisionneuse from "../../spaces/visite/ChoixVisionneuse";
+import { titreOngletVisite } from "./titreOnglet";
 import "./visite.css";
 
 // Maquette 3D « façon Bayut » (?vue=maquette) : chargée seulement quand on la demande.
@@ -89,11 +90,13 @@ export default function VisitePage() {
     return () => ctrl.abort();
   }, [visiteId, essai, refus]);
 
+  const vue = recherche.get("vue");
   useEffect(() => {
     const precedent = document.title;
-    document.title = etat.type === "pret" ? `${etat.manifeste.titre} — Visite 360° · Mimmoza` : "Visite 360° · Mimmoza";
+    // RECETTE-FIX-1 : plus de « — visite 360° — Visite 360° », et « Maquette 3D » en vue maquette.
+    document.title = titreOngletVisite(etat.type === "pret" ? etat.manifeste.titre : null, vue);
     return () => { document.title = precedent; };
-  }, [etat]);
+  }, [etat, vue]);
 
   if (refus) return <EcranVisite etat={{ type: "erreur", message: refus, reessayable: false }} />;
   if (etat.type === "pret") {

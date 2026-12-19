@@ -34,6 +34,7 @@ import {
   Sparkles,
   Target,
   TrendingUp,
+  UserRound,
   Users,
   Wand2,
   X,
@@ -52,6 +53,7 @@ import { unlockDealIfNeeded } from "../spaces/marchand/services/dealUnlock";
 import { ensureActiveDeal, type MarchandDeal } from "../spaces/marchand/shared/marchandSnapshot.store";
 import { extractStudyId, preserveStudyInPath } from "../utils/preserveStudyParam";
 import { setCurrentUserId, syncCurrentUserId } from "@/lib/auth/currentUser";
+import { initialesCompte } from "@/lib/auth/initialesCompte";
 // DEALS-BASE-2 : synchronisation des deals marchand avec la base (interrupteur VITE_DEALS_EN_BASE, éteint par défaut).
 import { demarrerSynchroDealsSiActive } from "../spaces/marchand/shared/marchandDealsSync.branchement";
 import IndicateurSynchroDeals from "../spaces/marchand/shared/ui/IndicateurSynchroDeals";
@@ -185,16 +187,9 @@ function getSpaceAccentColor(space: Space): string {
   return "#1a72c4";
 }
 
-function buildInitials(fullName: string | undefined, email: string | undefined): string {
-  const trimmed = (fullName ?? "").trim();
-  if (trimmed) {
-    const parts  = trimmed.split(/\s+/).filter(Boolean);
-    const first  = parts[0] ? parts[0][0] : "";
-    const second = parts[1] ? parts[1][0] : "";
-    const initials = (first + second).toUpperCase();
-    if (initials) return initials;
-  }
-  return (email ?? "M").trim().slice(0, 2).toUpperCase();
+// RECETTE-FIX-1 : initiales du compte connecté (nom, sinon e-mail) ; undefined = icône neutre, plus de « AM » codé en dur.
+function buildInitials(fullName: string | undefined, email: string | undefined): string | undefined {
+  return initialesCompte(fullName, email) ?? undefined;
 }
 
 // ── Compte synchronise avec l'auth Supabase (remplace le localStorage herite) ──
@@ -763,7 +758,7 @@ function TopNavigation(props: {
                 className="flex shrink-0 items-center gap-2.5 rounded-full border border-slate-200/80 bg-white px-2.5 py-1.5 shadow-sm transition-all hover:border-slate-300 hover:shadow-md"
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-slate-100 to-slate-200 text-[11px] font-semibold text-slate-600">
-                  {account && account.initials ? account.initials : "AM"}
+                  {account && account.isAuthenticated && account.initials ? account.initials : <UserRound className="h-4 w-4" aria-hidden="true" />}
                 </div>
                 <div className="hidden md:block leading-none pr-1 text-left">
                   <div className="text-xs font-medium text-slate-700">
@@ -1044,7 +1039,7 @@ function MobileDrawer(props: {
             className="mb-3 flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-left transition-all hover:bg-slate-100"
           >
             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-slate-100 to-slate-200 text-xs font-semibold text-slate-600">
-              {account && account.initials ? account.initials : "AM"}
+              {account && account.isAuthenticated && account.initials ? account.initials : <UserRound className="h-4 w-4" aria-hidden="true" />}
             </div>
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold text-slate-800">
