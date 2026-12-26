@@ -28,6 +28,7 @@ import { decisionModule, type DevisMission, type LigneDevis, type StatutModule }
 import { MODULES_MISSION, type CodeModule } from '../billing/catalogue.ts';
 import type { Bloc } from '../conversation/blocs.ts';
 import { verifierValidation, type ValidationMission } from './configurateur.ts';
+import { blocCouverturePartielle, blocRemboursementCouverture, cleRelance, evaluerCouverture, raisonCouverture, relanceCouvertureActive, remboursementCouvertureActif, type DecisionCouverture } from './couverture.ts';
 import { CLE_SANS_AMONT, CLE_SOUS_RESERVE, m13DepuisM12aActif, modulesSousReserve, poursuiteM13SansM06, sousReserveDesSaisies, type PoursuiteSansAmont, type SousReserve } from './sans-amont.ts';
 
 // ── Ports ────────────────────────────────────────────────────────────────────
@@ -81,6 +82,18 @@ export interface PortFacturationMission {
    * échappe à la cascade de retrait de l'amont. Absent, ou en erreur : arrêt d'avant.
    */
   demarrerSansAmont?(code: CodeModule, amont: CodeModule): Promise<void>;
+  /**
+   * FACTURE-SOURCE-1 — facultatif : ouvre une RELANCE GRATUITE (7 jours) pour le livrable `cle` de ce module, réglé
+   * dégradé par une source en panne (`mission_relance_couverture_ouvrir`, migration À DÉCIDER). Absent ou en erreur :
+   * aucune relance gratuite (la règle de remboursement s'applique quand même).
+   */
+  ouvrirRelance?(code: CodeModule, cle: string, motif: string): Promise<void>;
+  /**
+   * FACTURE-SOURCE-1 — facultatif : livre le module SANS DÉBIT si une relance gratuite ouverte (même compte, même
+   * module, même clé, non expirée, non consommée) existe, et la consomme (`mission_module_terminer_relance`). Rend null
+   * si aucune relance n'est ouverte (rien n'est écrit) : l'appelant livre alors normalement (`terminer('livre')`).
+   */
+  terminerRelance?(code: CodeModule, cle: string, artefacts: readonly string[], raison: string): Promise<EtatLigne | null>;
 }
 
 /** BANQUE-DECLENCHEMENT-1 (phase 2) — donnée que seul l'utilisateur peut fournir (jamais inventée ni estimée). */
@@ -264,6 +277,8 @@ export interface RapportExecution {
   readonly arretes?: readonly ArretDependant[];
   /** MISSION-IMAGES-1 : modules réglés hors mission, à la livraison (bons), par code. Absent sinon (rapport d'avant). */
   readonly aLaLivraison?: Readonly<Partial<Record<CodeModule, Readonly<Record<string, unknown>>>>>;
+  /** FACTURE-SOURCE-1 (interrupteur allumé, et seulement si un module a déclaré sa couverture) : décisions par module. */
+  readonly couvertures?: readonly DecisionCouverture[];
 }
 
 export interface ParametresExecution {
@@ -294,6 +309,10 @@ export interface ParametresExecution {
   readonly sousReserve?: readonly CodeModule[] | null;
   /** ORDRE-M12-M13-1 : défaut = interrupteur COPILOT_MISSION_M13_DEPUIS_M12A (éteint : exécution d'avant). */
   readonly ordreSubstituables?: boolean;
+  /** FACTURE-SOURCE-1 : défaut = interrupteur COPILOT_REMBOURSEMENT_COUVERTURE (éteint : aucune règle de couverture). */
+  readonly remboursementCouverture?: boolean;
+  /** FACTURE-SOURCE-1 : relances gratuites ; défaut = interrupteur COPILOT_RELANCE_COUVERTURE (éteint : aucune). */
+  readonly relancesCouverture?: boolean;
 }
 
 /**
@@ -356,6 +375,16 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
   const amontsOrdre = (code: CodeModule): CodeModule[] => (ordreSub ? amontsDOrdreDuDevis(code, codesDevis) : []);
   const arretes: ArretDependant[] = [];
   const aLaLivraison: Partial<Record<CodeModule, Readonly<Record<string, unknown>>>> = {};
+  // FACTURE-SOURCE-1 (éteint : `couverture` false, `couvertures` reste vide, rien ne change).
+  const couverture = p.remboursementCouverture ?? remboursementCouvertureActif();
+  const couvertures: DecisionCouverture[] = [];
+  const relances = couverture && (p.relancesCouverture ?? relanceCouvertureActive());
+  const ouvrirRelance = async (code: CodeModule, artefacts: readonly string[], d: DecisionCouverture): Promise<void> => {
+    if (!relances || !d.relanceJusquau || !p.port.ouvrirRelance) return;
+    try { await p.port.ouvrirRelance(code, cleRelance(artefacts), raisonCouverture(d)); } catch (err) {
+      journal.push(`${code} : relance gratuite non ouverte (${err instanceof Error ? err.message : 'erreur'})`);
+    }
+  };
   // MISSION-SUITE-1 (éteint : `poursuite` undefined, rien ne change) : dépendant démarré sans son amont en panne, avec
   // les données qui en tiennent lieu (programme souhaité) ; reprise : relu dans les saisies (CLE_SANS_AMONT).
   const poursuite = p.sansAmont === undefined ? poursuiteM13SansM06() : p.sansAmont ?? undefined;
@@ -526,12 +555,36 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
         },
       }), p.delaiModuleMs, code);
       if (!res.artefacts.length) throw new PanneModule('livrable sans artefact vérifié');
-      await p.fond?.avantLivraison(code, res);
+      // FACTURE-SOURCE-1 (interrupteur allumé, module qui déclare sa couverture ; sinon `cv` null : livraison d'avant).
+      const cv = couverture ? evaluerCouverture(code, res.donnees, horloge(), relances) : null;
+      if (cv?.issue === 'rembourse' && !p.port.etat(code)?.resultatVisibleLe) {
+        // Couverture sous le seuil, source en panne : NON livré, jamais marqué visible → remboursé (règle MC-0 intacte) ;
+        // seul l'avis de panne est montré ; ses dépendants non démarrés sont retirés (cascade du port / de la base).
+        const e = await p.port.terminer(code, 'echec', [], raisonCouverture(cv));
+        emissions.push({ code, blocs: [blocRemboursementCouverture(cv, ligne.libelle, e.jetonsRembourses)], partiel: false });
+        couvertures.push(cv);
+        if (e.jetonsRembourses > 0) await ouvrirRelance(code, res.artefacts, cv);
+        journal.push(`${code} : couverture ${cv.mesures}/${cv.attendus} (${cv.sourcesEnPanne.join(', ')} injoignable), ${e.jetonsDebites > 0 ? `${e.jetonsDebites} jetons dus` : 'aucun débit, remboursé'}`);
+        continue;
+      }
+      const montre: ResultatModule = cv?.issue === 'partielle' || cv?.issue === 'rembourse' ? { ...res, blocs: [...res.blocs, blocCouverturePartielle(cv)] } : res;
+      await p.fond?.avantLivraison(code, montre);
       await p.port.marquerVisible(code);
-      emissions.push({ code, blocs: res.blocs, partiel: false });
-      const e = await p.port.terminer(code, 'livre', res.artefacts);
-      livres.set(code, res);
-      journal.push(`${code} : livré, ${e.jetonsDebites} jetons débités`);
+      emissions.push({ code, blocs: montre.blocs, partiel: false });
+      let e: EtatLigne | null = null;
+      if (cv && relances && p.port.terminerRelance) {
+        try { e = await p.port.terminerRelance(code, cleRelance(res.artefacts), res.artefacts, `Relance gratuite après une panne de source : non débité. ${raisonCouverture(cv)}`); } catch (err) {
+          journal.push(`${code} : relance gratuite non lue (${err instanceof Error ? err.message : 'erreur'}), livraison d'avant`);
+        }
+      }
+      const gratuite = e !== null && e.statut === 'livre' && e.jetonsDebites === 0;
+      if (!e) e = cv && cv.issue !== 'complete' ? await p.port.terminer(code, 'livre', res.artefacts, raisonCouverture(cv)) : await p.port.terminer(code, 'livre', res.artefacts);
+      livres.set(code, montre);
+      if (cv) {
+        couvertures.push(gratuite ? { ...cv, relanceGratuite: true } : cv);
+        if (cv.issue !== 'complete' && e.statut === 'livre') await ouvrirRelance(code, res.artefacts, cv);
+      }
+      journal.push(`${code} : livré, ${e.jetonsDebites} jetons débités${gratuite ? ' (relance gratuite)' : cv && cv.issue !== 'complete' ? ` (couverture partielle ${cv.mesures}/${cv.attendus})` : ''}`);
     } catch (err) {
       if (err instanceof TravailEnFile && p.fond) { suite.add(code); enFile.push(err.attente); journal.push(`${code} : ${err.attente.libelle}`); continue; }
       if (err instanceof ReglementALaLivraison) {
@@ -556,7 +609,7 @@ async function executerLignes(p: ParametresExecution, journal: string[], livres:
   }
   const donneesLivrees: Partial<Record<CodeModule, Readonly<Record<string, unknown>>>> = {};
   for (const [code, res] of livres) if (res.donnees) donneesLivrees[code] = res.donnees;
-  const bons = Object.keys(aLaLivraison).length ? { aLaLivraison } : {};
+  const bons = { ...(Object.keys(aLaLivraison).length ? { aLaLivraison } : {}), ...(couvertures.length ? { couvertures } : {}) };
   if (attente.size && demande && p.port.mettreEnAttente) {
     // Phase 2 : mission NON close ; la réservation reste posée ; les données de reprise sont les résultats livrés.
     const enAttente = lignes.map((l) => l.code).filter((c) => attente.has(c));
@@ -598,6 +651,14 @@ function bilanProvisoire(devis: DevisMission, port: PortFacturationMission, atte
 
 export interface OperationPort { readonly op: 'reserver' | 'demarrer' | 'marquerVisible' | 'debiter' | 'rembourser' | 'cloturer'; readonly code?: CodeModule; readonly jetons?: number }
 
+/**
+ * FACTURE-SOURCE-1 — relances gratuites ouvertes, PARTAGÉES entre missions (miroir de la table
+ * mission_relances_couverture : un compte, un module, une clé ; 7 jours ; consommée une fois).
+ */
+export class RelancesMemoire {
+  readonly ouvertes = new Map<string, { expire: number; motif: string }>();
+}
+
 export class PortFacturationMemoire implements PortFacturationMission {
   /** Journal des opérations (les tests vérifient qu'aucun débit n'a lieu avant la validation, etc.). */
   readonly operations: OperationPort[] = [];
@@ -609,9 +670,35 @@ export class PortFacturationMemoire implements PortFacturationMission {
   private solde: number;
   private horloge: () => number;
   /** `solde` : jetons disponibles ; `horloge` : pour resultat_visible_le. */
-  constructor(solde: number, horloge: () => number = () => Date.now()) {
+  private relances: RelancesMemoire;
+  constructor(solde: number, horloge: () => number = () => Date.now(), relances?: RelancesMemoire) {
     this.solde = solde;
     this.horloge = horloge;
+    this.relances = relances ?? new RelancesMemoire();
+  }
+
+  /** FACTURE-SOURCE-1 — même règle que `mission_relance_couverture_ouvrir` (migration à décider). */
+  ouvrirRelance(code: CodeModule, cle: string, motif: string): Promise<void> {
+    const x = this.lignes.get(code);
+    if (!x) return Promise.reject(new Error('MODULE_INTROUVABLE'));
+    if (!x.e.regle || (x.e.statut !== 'rembourse' && x.e.statut !== 'livre')) return Promise.reject(new Error(`MODULE_NON_REGLE ${code}`));
+    this.relances.ouvertes.set(`${code}|${cle}`, { expire: this.horloge() + 7 * 86_400_000, motif });
+    return Promise.resolve();
+  }
+
+  /** FACTURE-SOURCE-1 — même règle que `mission_module_terminer_relance` : livré, 0 débité, relance consommée ; null sinon. */
+  terminerRelance(code: CodeModule, cle: string, artefacts: readonly string[], raison: string): Promise<EtatLigne | null> {
+    const x = this.lignes.get(code);
+    if (!x) return Promise.reject(new Error('MODULE_INTROUVABLE'));
+    if (x.e.regle) return Promise.resolve(x.e);
+    const k = `${code}|${cle}`;
+    const r = this.relances.ouvertes.get(k);
+    if (!r || r.expire <= this.horloge()) return Promise.resolve(null);
+    if (!artefacts.length) return Promise.reject(new Error(`LIVRE_SANS_ARTEFACT ${code}`));
+    if (x.e.statut !== 'en_cours' && x.e.statut !== 'attente_utilisateur') return Promise.reject(new Error(`MODULE_NON_DEMARRE ${code}`));
+    this.relances.ouvertes.delete(k);
+    if (!x.e.resultatVisibleLe) { this.maj(code, { resultatVisibleLe: new Date(this.horloge()).toISOString() }); this.operations.push({ op: 'marquerVisible', code }); }
+    return Promise.resolve(this.maj(code, { statut: 'livre', jetonsDebites: 0, jetonsRembourses: 0, raison, regle: true }));
   }
 
   get soldeRestant(): number { return this.solde; }

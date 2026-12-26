@@ -229,6 +229,26 @@ export class PortFacturationSupabase implements PortFacturationMission {
   }
 
   /**
+   * FACTURE-SOURCE-1 — relance gratuite (7 jours) d'un livrable réglé dégradé : `mission_relance_couverture_ouvrir`
+   * (migration À DÉCIDER supabase/migrations_a_decider/20261226120000_facture_source_1_relance_couverture.sql, NON
+   * appliquée). Appelée seulement interrupteur COPILOT_RELANCE_COUVERTURE allumé (à n'allumer qu'après la migration).
+   */
+  async ouvrirRelance(code: CodeModule, cle: string, motif: string): Promise<void> {
+    await this.rpc('mission_relance_couverture_ouvrir', { p_module_id: this.idModule(code), p_cle: cle, p_motif: motif.slice(0, 1000) });
+  }
+
+  /** FACTURE-SOURCE-1 — livré sans débit si une relance gratuite est ouverte (sinon null : rien n'est écrit). */
+  async terminerRelance(code: CodeModule, cle: string, artefacts: readonly string[], raison: string): Promise<EtatLigne | null> {
+    const ids = await Promise.all(artefacts.map((a) => uuidArtefact(this.missionId ?? '', code, a)));
+    const r = (await this.rpc('mission_module_terminer_relance', {
+      p_module_id: this.idModule(code), p_cle: cle, p_artefact_ids: ids, p_raison: raison.slice(0, 1500),
+    })) as { eligible?: boolean; deja_regle?: boolean } | null;
+    if (!r || (r.eligible !== true && r.deja_regle !== true)) return null;
+    await this.recharger();
+    return this.lignes.get(code)!.e;
+  }
+
+  /**
    * BANQUE-DECLENCHEMENT-1 (phase 2) — mission en attente d'une réponse : MÊME mécanisme que l'agent autonome
    * (agent/depot.ts) : statut `attente_utilisateur`, question_en_attente, bail levé. Le tick ne la reprend qu'après
    * 72 h (agent_mission_prendre), et la clôt alors (mission à la carte : modules non démarrés remboursés). Les données

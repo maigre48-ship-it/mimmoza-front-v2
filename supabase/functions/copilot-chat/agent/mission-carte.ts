@@ -40,6 +40,7 @@ import {
 } from './mission-carte-saisie.ts';
 import { MARQUE_FICTIF, executeursFictifs } from '../../_shared/mission-carte/simulation.ts';
 import { blocsDuRapport } from '../../_shared/mission-carte/recapitulatif.ts';
+import { noteCouvertures } from '../../_shared/mission-carte/couverture.ts';
 import { projetMissionDuRapport } from './mission-carte-documents.ts';
 // TOUT-EN-LIGNE-1 : carte de la maquette proposée par M07 (présente seulement si M07 « maquette » a été livré).
 import { carteMaquetteDuRapport } from './mission-m07-maquette.ts';
@@ -954,7 +955,7 @@ function noteTerrainBati(r: RapportExecution): string {
     : '';
   return (r.donneesLivrees?.M06?.terrain_bati === true || r.donneesLivrees?.M01?.terrain_bati === true
     ? ` IMPORTANT, à dire à l’utilisateur : « ${TEXTE_TERRAIN_BATI} » ; ne présente pas le nombre de logements comme un projet.`
-    : '') + plafond + vide + empriseDeclaree + noteArrets(r);
+    : '') + plafond + vide + empriseDeclaree + noteArrets(r) + (r.couvertures?.length ? noteCouvertures(r.couvertures) : '');
 }
 
 /**
