@@ -100,8 +100,10 @@ test('interrupteur ÉTEINT : fichiers identiques à l’octet à ceux de mep-59 
   const un = produireLivrables({ proposition: ASCAIN_1(), livrables: ['plans', 'chiffrage', 'dpgf'], emisLe: '2026-12-19' });
   assert.ok(un.ok && un.production.chiffrage.total_ht === 1_599_341.19);
   // Empreintes relevées sur la branche mep-59 (61cd179f), avant PLANS-ORIENTATION-1.
+  // À VALIDER PAR ALBÉ (PMR-OUVERTURE-1) : chambre accessible « économe » par défaut — plan du RDC (A01, B01 « accessible
+  // PMR », chambre 1 de 2,85 m), PDF et DPGF (feuille Constats) changent ; plan de masse et R+1 inchangés. Avant : journal.
   assert.deepEqual(empreintes(un), {
-    'plans-de-principe.pdf': '6320d0352cf0c346', 'plan-de-masse.svg': 'a5a13b25fd7c38fc', 'plan-RDC.svg': '5c8c85338965b79f', 'plan-R+1.svg': '78f3d7e98a68a480', 'dpgf.xlsx': '05e91695b27182d6',
+    'plans-de-principe.pdf': '79657c2c10801b0c', 'plan-de-masse.svg': 'a5a13b25fd7c38fc', 'plan-RDC.svg': 'ed7f225563991133', 'plan-R+1.svg': '78f3d7e98a68a480', 'dpgf.xlsx': 'c3f1ebfbe47ade9a',
   });
   // Par la requête HTTP : interrupteur absent ou à une autre valeur que « actif » → mêmes fichiers.
   for (const lire of [() => undefined, (k: string) => (k === INTERRUPTEUR_PLANS_REDRESSES ? 'oui' : undefined)]) {

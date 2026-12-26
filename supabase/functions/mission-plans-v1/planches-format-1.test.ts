@@ -184,9 +184,12 @@ test('par la requête HTTP : COPILOT_PLANCHES_FORMAT_ISO=actif (avec COPILOT_PLA
   for (const p of j.resultat.planches) assert.ok(p.format.length <= 40);
 });
 
+// À VALIDER PAR ALBÉ (PMR-OUVERTURE-1) : chambre accessible « économe » par défaut — changent le plan du RDC (titres
+// « accessible PMR », cloisons des chambres des logements désignés), le PDF qui le contient et la DPGF (une ligne de plus
+// dans la feuille Constats ; quantités et prix identiques). Plan de masse et R+1 : inchangés. Avant : PMR-OUVERTURE-1.md.
 const EMPREINTES_MEP60_OFF: Record<string, string> = {
-  'plans-de-principe.pdf': '8ab69120926efe32', 'plan-de-masse.svg': '35d9150e5b58524f', 'plan-RDC.svg': '803eb2c3f13e00f1', 'plan-R+1.svg': '619b9fd343573430', 'dpgf.xlsx': '9685fb0a79bbaec7',
+  'plans-de-principe.pdf': 'b746ac83c0e95d5a', 'plan-de-masse.svg': '35d9150e5b58524f', 'plan-RDC.svg': 'dae4fe49babaaaf1', 'plan-R+1.svg': '619b9fd343573430', 'dpgf.xlsx': '13ca3c0f51af05af',
 };
 const EMPREINTES_MEP60_REDRESSE: Record<string, string> = {
-  'plans-de-principe.pdf': '07011b4bbacf965d', 'plan-de-masse.svg': '35d9150e5b58524f', 'plan-RDC.svg': 'd94a0337ec0b3e2a', 'plan-R+1.svg': 'a34645275d563a57', 'dpgf.xlsx': '9685fb0a79bbaec7',
+  'plans-de-principe.pdf': '9ac650f7aa7810b1', 'plan-de-masse.svg': '35d9150e5b58524f', 'plan-RDC.svg': '4ad957a3c20efbda', 'plan-R+1.svg': 'a34645275d563a57', 'dpgf.xlsx': '13ca3c0f51af05af',
 };

@@ -21,13 +21,16 @@ test('chambre (arrêté du 24/12/2015, art. 13) : passages des DEUX grands côt�
   assert.equal(chambreAccueilleLitEtCercle(4.1, 6), true);
 });
 
-test('proposition d’essai : les chambres de 2,75 × 4,20 m deviennent non conformes (valeur réglementaire corrigée)', () => {
+// À VALIDER PAR ALBÉ (PMR-OUVERTURE-1) : avant, la proposition d'essai gardait des chambres de 2,75 × 4,20 m (non conforme,
+// mesure « 2,75 m × 4,20 m ») ; avec la chambre accessible « économe » par défaut, les logements désignés (A01, B01) ont une
+// chambre de 2,85 × 4,20 m : conforme. La valeur réglementaire reste testée ci-dessus (2,75 × 4,20 → faux).
+test('proposition d’essai : chambre accessible « économe » — logements désignés A01, B01, chambre de 2,85 × 4,20 m conforme', () => {
   const r = dossierDepuisProposition(lirePropositionMission(propositionEssai())!, { emisLe: '2026-12-18' });
   if (!r.ok) throw new Error(r.raison);
   const c = controlerPmr({ maquette: r.dossier.maquette, hauteurEtageM: r.dossier.bilan.hauteur_etage_m });
   const ch = c.points.find((p) => p.id === 'chambre')!;
-  assert.equal(ch.statut, 'non_conforme');
-  assert.match(ch.mesure, /2,75 m × 4,20 m/);
+  assert.equal(ch.statut, 'conforme');
+  assert.match(ch.mesure, /2 pour 2 exigé\(s\) : A01, B01.*2,85 m × 4,20 m/);
   assert.match(ch.exigence, /deux grands côtés et 1,20 m au pied/);
 });
 

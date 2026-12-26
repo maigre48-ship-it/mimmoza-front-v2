@@ -139,10 +139,10 @@ export function fondationSuggeree(r: RisquesSol, lineiqueElsKnM: number): { type
   let type: string;
   if (r.argiles === 'fort') {
     type = 'fondations profondes (pieux ou micropieux) ou radier, à arbitrer par l’étude géotechnique';
-    points.push('Aléa retrait-gonflement des argiles **fort** (M04) : fondations ancrées sous la zone de variation saisonnière de teneur en eau, plancher bas porté sur vide sanitaire, éloignement des arbres et gestion des eaux pluviales (dire d’expert ; pour une maison individuelle, les techniques particulières fixent un ancrage d’au moins 1,20 m — arrêté du 22 juillet 2020).');
+    points.push('Aléa retrait-gonflement des argiles **fort** (M04) : fondations ancrées sous la zone de variation saisonnière de teneur en eau, plancher bas porté sur vide sanitaire, éloignement des arbres et gestion des eaux pluviales (dire d’expert ; profondeur fixée par l’étude G2 — à titre d’ordre de grandeur seulement, l’arrêté du 22 juillet 2020, qui vise les constructions de deux logements au plus et non un collectif, fixe un ancrage d’au moins 1,20 m).');
   } else if (r.argiles === 'moyen') {
     type = 'semelles filantes sous voiles, ancrées en profondeur, plancher bas porté (vide sanitaire)';
-    points.push('Aléa retrait-gonflement des argiles **moyen** (M04) : ancrage d’au moins 0,80 m à titre d’ordre de grandeur (repris des techniques particulières prévues pour les maisons individuelles, arrêté du 22 juillet 2020 ; pour un collectif, profondeur fixée par l’étude G2), chaînages, plancher bas porté sur vide sanitaire conseillé (dire d’expert).');
+    points.push('Aléa retrait-gonflement des argiles **moyen** (M04) : profondeur d’ancrage fixée par l’étude G2 (à titre d’ordre de grandeur seulement : 0,80 m dans l’arrêté du 22 juillet 2020, qui vise les constructions de deux logements au plus et non un collectif), chaînages, plancher bas porté sur vide sanitaire conseillé (dire d’expert).');
   } else if (r.argiles === 'faible' || r.argiles === 'nul') {
     type = 'semelles filantes sous voiles, hors gel';
     points.push(`Aléa retrait-gonflement des argiles **${r.argiles}** (M04) : fondations superficielles courantes (NF DTU 13.1), sous réserve de l’étude de sol.`);
@@ -159,7 +159,7 @@ export function fondationSuggeree(r: RisquesSol, lineiqueElsKnM: number): { type
     points.push('Zone de sismicité **1** (M04) : pas de règle parasismique exigée pour ce type de bâtiment.');
   } else points.push('Zone de sismicité **non lue** dans cette mission : à vérifier avant toute conception.');
   points.push('Étude géotechnique de conception (mission G2 AVP puis PRO, norme NF P 94-500) à commander avant tout dimensionnement : la contrainte du sol retenue ici (0,20 MPa) n’est qu’une hypothèse.');
-  if (r.argiles === 'moyen' || r.argiles === 'fort') points.push('En aléa argiles moyen ou fort, le dispositif « argiles » de la loi ELAN (2018) impose en outre une étude géotechnique préalable dans les zones concernées.');
+  if (r.argiles === 'moyen' || r.argiles === 'fort') points.push('Aléa argiles moyen ou fort : la loi ELAN (2018, art. 68) impose au vendeur d’un terrain non bâti constructible une étude géotechnique préalable (G1) ; ses obligations de construction (étude de conception ou techniques particulières) visent les immeubles de deux logements au plus — pour un collectif, l’étude G2 reste indispensable sans être imposée par ce dispositif.');
   return { type, points };
 }
 

@@ -37,24 +37,29 @@ const interrupteurs = (redresser: number, iso: number, bim = true): Record<strin
 /**
  * Empreintes (sha256, 16 premiers caractères) relevées UNE fois sur la branche mep-61 (facf1dce), AVANT le correctif :
  * corps de la réponse (sans duree_ms) et chaque fichier déposé. R = COPILOT_PLANS_REDRESSES, F = COPILOT_PLANCHES_FORMAT_ISO.
+ * À VALIDER PAR ALBÉ (PMR-OUVERTURE-1) : chambre accessible « économe » par défaut — changent le plan du RDC (titres
+ * « accessible PMR », cloisons des chambres de A01 / B01), le PDF qui le contient, l'IFC (noms d'espaces, GlobalId tirés
+ * de l'empreinte), la DPGF (une ligne de plus dans la feuille Constats ; quantités et prix identiques), la réponse
+ * (constats, empreinte ; structure : constat « panneau porté sur ses quatre côtés »). Plan de masse et R+1 : inchangés.
+ * Valeurs d'avant : docs/mon-petit-promoteur/PMR-OUVERTURE-1.md.
  */
 const EMPREINTES_MEP61: Record<string, Record<string, string>> = {
-  'R0F0:plans': { reponse: 'dcdf0c5de6f0b22d', 'plans-de-principe.pdf': 'fd3903c6150280d7', 'plan-de-masse.svg': '46c13b789ed71255', 'plan-RDC.svg': 'b7d63ae9daf9cf43', 'plan-R+1.svg': 'a655f0c10325aecd' },
-  'R0F0:ifc': { reponse: '285cd3873103b1ed', 'maquette-bim.ifc': '5c71d5fb20e87491' },
-  'R0F0:structure': { reponse: '5335e5f38bb1c581' },
-  'R0F0:chiffrage+dpgf': { reponse: 'f5ce15882e483d02', 'dpgf.xlsx': '80ba4555c51d4a66' },
-  'R1F0:plans': { reponse: '21c1b54fc3b7c5e1', 'plans-de-principe.pdf': '5cdee87f29af8a19', 'plan-de-masse.svg': '46c13b789ed71255', 'plan-RDC.svg': '9af7a46633c26355', 'plan-R+1.svg': 'cf305d376eb4ad5e' },
-  'R1F0:ifc': { reponse: '9e7a20d80de778d2', 'maquette-bim.ifc': '5c71d5fb20e87491' },
-  'R1F0:structure': { reponse: 'a47323c66a89ca10' },
-  'R1F0:chiffrage+dpgf': { reponse: '4896c98e78927be0', 'dpgf.xlsx': '80ba4555c51d4a66' },
-  'R0F1:plans': { reponse: '79bbb938f9da2551', 'plans-de-principe.pdf': 'd7cf40a2b0155004', 'plan-de-masse.svg': 'fb427e7b7c557a99', 'plan-RDC.svg': 'cc3609c3657716d7', 'plan-R+1.svg': 'df6d9d6e21c08049' },
-  'R0F1:ifc': { reponse: 'e7ca39cd6c684927', 'maquette-bim.ifc': '5c71d5fb20e87491' },
-  'R0F1:structure': { reponse: '7d224d27a58113bb' },
-  'R0F1:chiffrage+dpgf': { reponse: 'a54b9c9e3bb680a4', 'dpgf.xlsx': '80ba4555c51d4a66' },
-  'R1F1:plans': { reponse: '3637c75db14b9a2c', 'plans-de-principe.pdf': '80752c4ffe72e4e8', 'plan-de-masse.svg': 'fb427e7b7c557a99', 'plan-RDC.svg': 'aba8a0a308d97c89', 'plan-R+1.svg': '1ead57ac8aa64117' },
-  'R1F1:ifc': { reponse: '4b28bf43b0735972', 'maquette-bim.ifc': '5c71d5fb20e87491' },
-  'R1F1:structure': { reponse: '0200a1095dc09460' },
-  'R1F1:chiffrage+dpgf': { reponse: 'f4ab8bd75dc2ae87', 'dpgf.xlsx': '80ba4555c51d4a66' },
+  'R0F0:plans': { reponse: '3ebae7b6b5f10cce', 'plans-de-principe.pdf': '557bca5352723db1', 'plan-de-masse.svg': '46c13b789ed71255', 'plan-RDC.svg': 'e675632d113a8396', 'plan-R+1.svg': 'a655f0c10325aecd' },
+  'R0F0:ifc': { reponse: '9a4c4fc5498a9e23', 'maquette-bim.ifc': 'd649a7f2f1b4f7ef' },
+  'R0F0:structure': { reponse: '6d689882c33c0737' },
+  'R0F0:chiffrage+dpgf': { reponse: '2cb01864c1cc03d3', 'dpgf.xlsx': '1134383d20bd6e85' },
+  'R1F0:plans': { reponse: '80db8189a4e17428', 'plans-de-principe.pdf': '23850f02c9ca3829', 'plan-de-masse.svg': '46c13b789ed71255', 'plan-RDC.svg': '8aa69dfcd337f5d4', 'plan-R+1.svg': 'cf305d376eb4ad5e' },
+  'R1F0:ifc': { reponse: '50041964712ffc1f', 'maquette-bim.ifc': 'd649a7f2f1b4f7ef' },
+  'R1F0:structure': { reponse: '4c7274d6688578e7' },
+  'R1F0:chiffrage+dpgf': { reponse: '43a2fab4090d3b2d', 'dpgf.xlsx': '1134383d20bd6e85' },
+  'R0F1:plans': { reponse: '5a7f50295c12bb4f', 'plans-de-principe.pdf': '20a3283921922baa', 'plan-de-masse.svg': 'fb427e7b7c557a99', 'plan-RDC.svg': 'ad7f84d6d6e8b4e7', 'plan-R+1.svg': 'df6d9d6e21c08049' },
+  'R0F1:ifc': { reponse: 'd1cebc4d61c5b759', 'maquette-bim.ifc': 'd649a7f2f1b4f7ef' },
+  'R0F1:structure': { reponse: '85777a2e59f6fc75' },
+  'R0F1:chiffrage+dpgf': { reponse: '1c3df940bf5e02f0', 'dpgf.xlsx': '1134383d20bd6e85' },
+  'R1F1:plans': { reponse: '8bed85638ef207de', 'plans-de-principe.pdf': 'ee75c7b8057ae811', 'plan-de-masse.svg': 'fb427e7b7c557a99', 'plan-RDC.svg': 'cde7e83dbbb78caf', 'plan-R+1.svg': '1ead57ac8aa64117' },
+  'R1F1:ifc': { reponse: '8c510e75ce04b9b0', 'maquette-bim.ifc': 'd649a7f2f1b4f7ef' },
+  'R1F1:structure': { reponse: 'cb10026df2260758' },
+  'R1F1:chiffrage+dpgf': { reponse: '50566e19817f16af', 'dpgf.xlsx': '1134383d20bd6e85' },
 };
 
 test('PLANCHES-CPU-1 : réponse et fichiers identiques à l’octet à mep-61, pour chaque livrable et chaque combinaison d’interrupteurs', async () => {

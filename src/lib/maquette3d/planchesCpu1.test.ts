@@ -38,7 +38,9 @@ test("proposerPlan : même maquette qu'avant le correctif sur la bande courbe (e
   const u = calculerUniteFonciere(p.parcelles_geo.map((g, i) => ({ idu: p.parcelles[i], contenance_m2: null, geometrie: (g as { geometry: GeometrieUF }).geometry })));
   assert.ok(u.contigue && u.geometrie);
   const e = entreeDepuisPropositionMission(p);
-  const r = proposerPlan({ ...e, parcelle: { type: "Feature", properties: { idus: u.parcelles.map((x) => x.idu) }, geometry: u.geometrie } });
+  // À VALIDER PAR ALBÉ (PMR-OUVERTURE-1) : variante « aucune » donnée explicitement (la chambre accessible « économe » est
+  // désormais le défaut) — l'empreinte relevée sur mep-61 reste la référence de la recherche de pose.
+  const r = proposerPlan({ ...e, parcelle: { type: "Feature", properties: { idus: u.parcelles.map((x) => x.idu) }, geometry: u.geometrie }, variantes: { chambre_accessible: "aucune" } });
   assert.ok(r.ok);
   assert.equal(createHash("sha256").update(JSON.stringify(r)).digest("hex").slice(0, 16), "3f63d05042e4c28a");
 });

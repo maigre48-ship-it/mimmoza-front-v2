@@ -123,10 +123,11 @@ export const LONGUEUR_DEMI_TOURNANT_M = Math.round((LONGUEUR_VOLEE_DEMI_M + PALI
  * 2,85 × 4,20 m au nu intérieur (≥ 2,80 × 4,10 m : lit de 1,40 × 1,90 m, passages et cercle de 1,50 m, arrêté du
  * 24/12/2015 art. 13 et annexe 2). Les autres chambres de ces logements se partagent le reste de la largeur : la largeur
  * du logement, la trame des cages et les façades ne bougent pas (surfaces et chiffrage inchangés).
- * ÉTEINT par défaut (`VARIANTE_CHAMBRE_ACCESSIBLE` = "aucune") : les chambres et le contrôle M10 changent.
+ * PMR-OUVERTURE-1 (26/12/2026) : ALLUMÉ par défaut (`VARIANTE_CHAMBRE_ACCESSIBLE` = "econome", avant "aucune") pour ouvrir
+ * M10 / M19 : titres « accessible PMR » et chambres des logements désignés ; surfaces et chiffrage d'Ascain inchangés.
  */
 export type VarianteChambreAccessible = "aucune" | "econome";
-export const VARIANTE_CHAMBRE_ACCESSIBLE: VarianteChambreAccessible = "aucune";
+export const VARIANTE_CHAMBRE_ACCESSIBLE: VarianteChambreAccessible = "econome";
 export const CHAMBRE_ACCESSIBLE_AXE_M = 3;
 export const PART_LOGEMENTS_ACCESSIBLES = 0.2;
 /** Au-delà de deux étages de logements au-dessus du rez-de-chaussée, l'ascenseur est exigé (CCH R.162-3). */
@@ -163,7 +164,7 @@ export interface EntreePlanPropose {
   readonly titre?: string;
   readonly regles: ReglesPlanPropose;
   readonly programme: ProgrammePlanPropose;
-  /** PLANS-CONFORMES-2 : variantes (par défaut : VARIANTE_ESCALIER, VARIANTE_CHAMBRE_ACCESSIBLE, éteintes). */
+  /** PLANS-CONFORMES-2 : variantes (par défaut : VARIANTE_ESCALIER, VARIANTE_CHAMBRE_ACCESSIBLE ; PMR-OUVERTURE-1 : chambre « econome » allumée, escalier « droit »). */
   readonly variantes?: { readonly escalier?: VarianteEscalier; readonly chambre_accessible?: VarianteChambreAccessible };
 }
 

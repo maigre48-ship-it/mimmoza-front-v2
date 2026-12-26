@@ -68,6 +68,8 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 const fr = (v: number, d = 2) => v.toFixed(d).replace('.', ',');
 const m = (v: number) => `${fr(v)} m`;
 const cm = (v: number) => `${Math.round(v * 100)} cm`;
+/** PMR-OUVERTURE-1 : hauteur de marche au millimètre (16,875 cm → « 16,9 cm », pas « 17 cm » qui se lit comme le maximum). */
+const cmMarche = (v: number) => `${(Math.round(v * 1000) / 10).toString().replace('.', ',')} cm`;
 const dist = (a: Pt, b: Pt) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 const sansAccents = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -293,7 +295,7 @@ export function controlerPmr(e: EntreeControlePmr): ControlePmr {
     const cm_ = mesures.filter((x) => x.contremarche !== null);
     const pire = cm_.length ? cm_.reduce((a, b) => (b.contremarche! > a.contremarche! ? b : a)) : null;
     pt({ id: 'escalier_contremarche', theme: 'Escalier commun — hauteur des marches', article: art('6'), exigence: 'hauteur de marche ≤ 17 cm',
-      mesure: pire ? `${cm(pire.contremarche!)} (${m(pire.h!)} d’étage ÷ ${pire.n} marches)` : 'nombre de marches non dessiné',
+      mesure: pire ? `${cmMarche(pire.contremarche!)} (${m(pire.h!)} d’étage ÷ ${pire.n} marches)` : 'nombre de marches non dessiné',
       statut: !pire ? 'non_controlable' : pire.contremarche! <= 0.17 + 1e-6 ? 'conforme' : 'non_conforme' });
     const gi = mesures.filter((x) => x.giron !== null);
     const pireG = gi.length ? gi.reduce((a, b) => (b.giron! < a.giron! ? b : a)) : null;
