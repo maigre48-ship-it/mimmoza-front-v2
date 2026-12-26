@@ -62,6 +62,7 @@ import {
 } from './mission-carte-saisie.ts';
 import { libelleSeuilSdp, logementsRehabilitation, rehabilitationNonAppliquee, seuilSdpAtteint, seuilSdpDe, trancheRehabilitationDe, type SeuilSdp, type TrancheRehabilitation } from './mixite-suite.ts';
 import { SaisieRequise } from '../../_shared/mission-carte/execution.ts';
+import { couvertureGeorisques, remboursementCouvertureActif, sommeCouvertures } from '../../_shared/mission-carte/couverture.ts';
 // PARCOURS-INTEGRATION-2 (interrupteur COPILOT_URBA_CHIFFRES, éteint par défaut) : chiffres lus et contrôle du programme.
 import { urbaChiffresActif } from './urbanisme.ts';
 import { blocControleGabarit, chiffresDeDonnees, controlerAvecChiffres, markdownControle } from '../../_shared/urbanisme/raccordementChiffres.ts';
@@ -518,7 +519,7 @@ function valeurLisible(v: unknown): string | null {
  * l'union. La parcelle de référence doit être lue (sinon panne, remboursée, comme pour une parcelle) ; une AUTRE
  * parcelle en échec est dite « non lue » dans le livrable, jamais « sans risque ».
  */
-async function m04Unite(appeler: AppelerOutil, f: Foncier, uf: DonneesUniteFonciere): Promise<ResultatModule> {
+async function m04Unite(appeler: AppelerOutil, f: Foncier, uf: DonneesUniteFonciere, couverture = false): Promise<ResultatModule> {
   const lectures = await Promise.all(uf.parcelles.map(async (p) => {
     const cible = p.idu === f.idu ? f : { ...f, idu: p.idu, lat: p.lat, lng: p.lng, code_insee: p.code_insee ?? f.code_insee };
     const sortie = await appeler('get_risks_georisques', refParcelle(cible)).catch((e): SortieOutilChat => ({ status: 'error', message: e instanceof Error ? e.message : String(e) }));
@@ -528,18 +529,20 @@ async function m04Unite(appeler: AppelerOutil, f: Foncier, uf: DonneesUniteFonci
   if (!ref || ref.sortie.status !== 'ok') throw new PanneModule(ref ? echec(ref.sortie, 'Géorisques indisponible') : 'Géorisques indisponible');
   const u = unionRisques(lectures, { mention: MENTION_PROFESSIONNEL });
   if (u.vide) throw new PanneModule('réponse Géorisques vide');
+  // FACTURE-SOURCE-1 (COPILOT_REMBOURSEMENT_COUVERTURE ; éteint : champ absent) : critères mesurés / attendus des parcelles lues.
+  const cv = couverture ? sommeCouvertures(lectures.filter((l) => l.sortie.status === 'ok').map((l) => couvertureGeorisques(l.sortie.data))) : null;
   return {
     blocs: [texte(u.markdown, u.resume)], artefacts: u.lues.map((i) => `risques:${i}`),
-    donnees: { parcelles_lues: [...u.lues], parcelles_non_lues: u.non_lues.map((x) => x.idu), differences_entre_parcelles: u.differences },
+    donnees: { parcelles_lues: [...u.lues], parcelles_non_lues: u.non_lues.map((x) => x.idu), differences_entre_parcelles: u.differences, ...(cv ? { couverture: cv } : {}) },
   };
 }
 
-function m04(appeler: AppelerOutil): Executeur {
+function m04(appeler: AppelerOutil, couverture = false): Executeur {
   return async (c) => {
     const f = foncierDe(c);
     // MULTI-PARCELLES-2 : `uf` n'existe que si M01 a identifié plusieurs parcelles (interrupteur allumé) ; sinon lecture d'avant.
     const uf = uniteDe(c);
-    if (uf) return await m04Unite(appeler, f, uf);
+    if (uf) return await m04Unite(appeler, f, uf, couverture);
     const s = await appeler('get_risks_georisques', refParcelle(f));
     if (s.status !== 'ok') throw new PanneModule(echec(s, 'Géorisques indisponible'));
     const d = obj(s.data);
@@ -561,7 +564,9 @@ function m04(appeler: AppelerOutil): Executeur {
       '\nUn critère non mesuré n’est ni « sûr » ni « risqué ». ' + MENTION_PROFESSIONNEL,
       `\nSource : Géorisques (${tx(s.source, 400) ? couper(tx(s.source, 400)!, 160) : 'georisques.gouv.fr'}).`,
     ].filter(Boolean).join('\n');
-    return { blocs: [texte(md, 'Fiche risques Géorisques.')], artefacts: [`risques:${f.idu}`] };
+    // FACTURE-SOURCE-1 (COPILOT_REMBOURSEMENT_COUVERTURE ; éteint : résultat d'avant, sans données) : couverture déclarée.
+    const cv = couverture ? couvertureGeorisques(d) : null;
+    return { blocs: [texte(md, 'Fiche risques Géorisques.')], artefacts: [`risques:${f.idu}`], ...(cv ? { donnees: { couverture: cv } } : {}) };
   };
 }
 
@@ -1206,6 +1211,8 @@ export interface OptionsExecuteursReels {
   readonly ficheDocument?: boolean;
   /** MISSION-EXECUTANTS-1 : lecture des interrupteurs de M08 / M09 / M12 ; défaut : environnement de la fonction. */
   readonly lire?: (k: string) => string | undefined;
+  /** FACTURE-SOURCE-1 : M04 déclare sa couverture (défaut : interrupteur COPILOT_REMBOURSEMENT_COUVERTURE, éteint). */
+  readonly remboursementCouverture?: boolean;
   /** CHIFFRAGE-1 : défaut = interrupteur COPILOT_MISSION_M13_CHIFFRAGE (éteint). */
   readonly m13Chiffrage?: boolean;
   /** ORDRE-M12-M13-1 : défaut = interrupteur COPILOT_MISSION_M13_DEPUIS_M12A (éteint). */
@@ -1377,7 +1384,7 @@ function executeursLivrablesMoteurAvant(lire?: (k: string) => string | undefined
 
 export function executeursReels(o: OptionsExecuteursReels): Executeurs {
   const chiffres = o.urbaChiffres ?? urbaChiffresActif();
-  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler), M05: m05(o.appeler), M06: (o.carteProgramme ?? carteProgrammeActif(o.lire)) ? avecProgrammeSouhaiteM06(m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire))) : m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire)), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire), o.chiffrageControle ?? chiffrageControleM13Actif(o.lire), o.m13bTresorerie ?? m13bTresorerieActif(o.lire), o.m13DepuisM12a ?? m13DepuisM12aActif(o.lire)) };
+  const base: Executeurs = { M01: m01(o.appeler, o.adresse, o.lireBati, o.chercherCadastre, o.multiParcelles ?? multiParcellesActif(), o.communeGardee ?? m01CommuneGardeeActif(o.lire), o.coherence ?? coherence1Active(o.lire)), M03: m03(o.appeler, chiffres, o.m06Question ?? m06QuestionActif(), o.ficheRelecture ?? ficheRelectureActif(), o.urbaMixite ?? urbaMixiteActif(o.lire), o.ficheDocument ?? ficheRelectureDocumentActif()), M04: m04(o.appeler, o.remboursementCouverture ?? remboursementCouvertureActif(o.lire)), M05: m05(o.appeler), M06: (o.carteProgramme ?? carteProgrammeActif(o.lire)) ? avecProgrammeSouhaiteM06(m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire))) : m06(o.plafondSaisi ?? plafondSaisiActif(), chiffres, o.gardeEmprise ?? gardeEmpriseActif(), o.m06m13Robustes ?? m06M13RobustesActif(o.lire)), M13: m13(o.m13Chiffrage ?? m13ChiffrageActif(o.lire), o.urbaMixite ?? urbaMixiteActif(o.lire), o.coherence ?? coherence1Active(o.lire), o.chiffrageControle ?? chiffrageControleM13Actif(o.lire), o.m13bTresorerie ?? m13bTresorerieActif(o.lire), o.m13DepuisM12a ?? m13DepuisM12aActif(o.lire)) };
   const ext = Object.fromEntries(Object.entries(o.extensions ?? {}).filter(([k]) => !(MODULES_BRANCHES as readonly string[]).includes(k)));
   // MISSION-CARTE-3 : documents M17 / M18 (une extension fournie pour eux garde la priorité ; un module branché jamais remplacé).
   // MISSION-EXECUTANTS-1 : M08 / M09 / M12 (interrupteurs éteints : {} → même objet qu'avant ; une extension garde la priorité).

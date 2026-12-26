@@ -21,6 +21,18 @@ const nomModule = (code: CodeModule) => moduleMission(code)?.libelle ?? code;
 import type { Bloc, BlocSyntheseFinanciere } from '../../_shared/conversation/blocs.ts';
 import { PanneModule, type ContexteExecution, type Executeur, type Executeurs, type ResultatModule } from '../../_shared/mission-carte/execution.ts';
 import { entreesDepuisProgramme, enEuros, type ProgrammeCalcule } from '../../_shared/finance/bilan/programme.ts';
+import { couvertureDeclaree } from '../../_shared/mission-carte/couverture.ts';
+
+/**
+ * FACTURE-SOURCE-1 — rubrique « Risques » du dossier : la fiche de M04 est dite INCOMPLÈTE quand M04 a déclaré une
+ * couverture partielle (interrupteur COPILOT_REMBOURSEMENT_COUVERTURE ; éteint : jamais déclarée, texte d'avant). Pure.
+ */
+export function contenuRisquesDossier(m04: ResultatModule | undefined): string {
+  const c = couvertureDeclaree(m04?.donnees);
+  if (!c || c.mesures >= c.attendus) return 'fiche Géorisques au point cadastral';
+  return `fiche Géorisques au point cadastral — **RISQUES INCOMPLETS** : ${c.mesures} critère${c.mesures > 1 ? 's' : ''} mesuré${c.mesures > 1 ? 's' : ''} sur ${c.attendus}` +
+    `${c.sources_en_panne.length ? ` (source ${c.sources_en_panne.join(', ')} injoignable)` : ''}, à compléter avant tout envoi à une banque`;
+}
 
 /** Modules documents branchés ici (après les modules de calcul). */
 export const MODULES_DOCUMENTS: readonly CodeModule[] = ['M17', 'M18'];
@@ -202,7 +214,7 @@ function m17(sousReserve = false): Executeur {
     const lignes: string[][] = [
       ['Parcelle', `\`${p.idu}\`${p.surfaceM2 !== null ? `, ${m2(p.surfaceM2)}` : ''}${p.commune ? `, ${p.commune}` : ''}`, `${nomModule('M01')} — cadastre`],
       ['Urbanisme', `statut ${LIB_STATUT_URBA[tx(u.statut_global, 60) ?? 'indicatif'] ?? tx(u.statut_global, 60)}${tx(u.zone, 40) ? `, zone ${tx(u.zone, 40)}` : ''}${u.a_completer === true ? ' — aucune règle chiffrée lue, à compléter' : ''}`, `${nomModule('M03')} — synthèse d’urbanisme`],
-      ['Risques', 'fiche Géorisques au point cadastral', `${nomModule('M04')} — Géorisques`],
+      ['Risques', contenuRisquesDossier(c.livres.get('M04')), `${nomModule('M04')} — Géorisques`],
       ['Marché', prixNeuf !== null ? `médiane du neuf ${grouper(prixNeuf)} €/m² (${nb(marche.transactionsNeuf) ?? '?'} ventes)` : 'étude DVF (pas de vente de neuf)', `${nomModule('M05')} — DVF`],
       // PARCOURS-MISSION-1 : prix de sortie qui ne vient pas d'une médiane DVF (repère ECLN, prix saisi) — dit tel quel.
       ...(b13.prix_vente_provenance === 'ecln' || b13.prix_vente_provenance === 'utilisateur'

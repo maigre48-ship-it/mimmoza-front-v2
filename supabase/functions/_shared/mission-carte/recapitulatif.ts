@@ -6,6 +6,7 @@ import { eurDepuisJetons, type CodeModule } from '../billing/catalogue.ts';
 import type { Bloc, EtapeTache, Livrable, StatutEtape, TypeLivrable } from '../conversation/blocs.ts';
 import type { RapportExecution } from './execution.ts';
 import { lireEnv, valeurInterrupteur, type Lire } from '../config/interrupteurs.ts';
+import { texteCouvertures } from './couverture.ts';
 
 /**
  * MISSION-ECARTS-1 (point 5) — interrupteur de la ligne « Remise du pack » du récapitulatif (ÉTEINT par défaut ; seule la
@@ -55,6 +56,9 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
   // ARRET-DEPENDANTS-1 (interrupteur allumé, et seulement si un dépendant a été arrêté ; sinon chaîne vide, texte d'avant) :
   // quel module n'a pas été livré (et pourquoi), quels modules qui en dépendent sont arrêtés sans démarrer, et remboursés.
   const arrets = texteArrets(rapport, b, nom, j);
+  // FACTURE-SOURCE-1 (interrupteur COPILOT_REMBOURSEMENT_COUVERTURE allumé, et seulement si un module a déclaré sa
+  // couverture ; sinon chaîne vide, texte d'avant) : panne de source, couverture partielle, relance gratuite.
+  const couv = rapport.couvertures?.length ? texteCouvertures(rapport.couvertures, nom) : '';
   const recap = [
     `${prefixe}### Récapitulatif de la mission`,
     `Devis : ${j(devis.total_jetons)} réservés. Débité : ${j(b.totalDebite)}. Rendu à la clôture : ${j(b.rendu)}.`,
@@ -64,6 +68,7 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
     debits.length ? `**Débités (module par module, au livrable)**\n${debits.join('\n')}` : '',
     rembourses.length ? `**Remboursés**\n${rembourses.join('\n')}` : '',
     arrets,
+    couv,
     b.perteAbsorbee > 0 ? `Dépassement absorbé par Mimmoza : ${j(b.perteAbsorbee)} (jamais facturé).` : '',
     devis.regle_remboursement,
   ].filter(Boolean).join('\n\n');
@@ -80,6 +85,7 @@ export function blocsDuRapport(devis: DevisMission, rapport: RapportExecution, o
       debits.length ? `**Débités (module par module, au livrable)**\n${debits.join('\n')}` : '',
       rembourses.length ? `**Remboursés**\n${rembourses.join('\n')}` : '',
       arrets,
+      couv,
     ].filter(Boolean).join('\n\n');
     return [
       { type: 'progression_taches', titre: `${prefixe}Avancement de la mission`.slice(0, 120), origine: 'gestionnaire_taches', etapes: etapes.slice(0, 20) },
