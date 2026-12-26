@@ -30,6 +30,11 @@
 .mzr-config__confirmation { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--mzr-accent); border-radius: var(--mzr-rayon); background: var(--mzr-fond); }
 .mzr-config__confirmation h4:focus-visible { outline: 2px solid var(--mzr-accent); outline-offset: 2px; }
 .mzr-config__recap { margin: 0; padding-left: 18px; font-size: 14px; }
+/* FACTURE-SOURCE-1 — contraste du bouton « Confirmer et lancer » (et des autres boutons principaux du configurateur) :
+   dans le fil, `.mzia-chat-content .copilot-chat__messages * { color: … !important }` (MimmozIAPage.css, bleu nuit)
+   écrasait le blanc de `.mzr-bouton--principal` : bleu nuit sur l'accent bleu = 2,3:1 (illisible). Sélecteur plus
+   spécifique (0,3,0), en !important : texte blanc sur l'accent = 7,7:1 (WCAG AA, et AAA). Aucune logique touchée. */
+.mzr-config .mzr-bouton.mzr-bouton--principal, .mzr-config .mzr-bouton.mzr-bouton--principal * { color: var(--mzr-sur-accent, #fff) !important; }
 /* MULTI-PARCELLES-UI-2 — choix explicite d'une mission sur plusieurs parcelles (rendu seulement si le bloc porte `choixUnite`). */
 .mzr-config__choix-unite { padding: 10px 12px; border: 1px solid var(--mzr-orange, #b45309); border-radius: var(--mzr-rayon-petit); background: var(--mpp-orange-doux, #FBF1E2); }
 .mzr-config__choix-motif { margin: 4px 0 0; font-size: 14px; }
