@@ -25,23 +25,26 @@ import { chambreAccueilleLitEtCercle, controlerPmr, cotesRectangle } from "../..
 const total = (m: Parameters<typeof quantifierMaquette>[0]) => chiffrerMaquette(quantifierMaquette(m, { meubles: [] }), { departement: "64" }).totalHT;
 const statuts = (m: Parameters<typeof controlerPmr>[0]["maquette"]) => Object.fromEntries(controlerPmr({ maquette: m, hauteurEtageM: 2.7 }).points.map((x) => [x.id, x.statut]));
 
+// À VALIDER PAR ALBÉ (PMR-OUVERTURE-1) : la chambre accessible « économe » est ALLUMÉE par défaut (avant : les deux
+// variantes éteintes, défaut = « droit » / « aucune ») ; l'escalier reste « droit ». « avant » = option explicite « aucune ».
 describe("PLANS-CONFORMES-2 — interrupteurs", () => {
-  it("les deux variantes sont éteintes : sortie identique à l'option explicite « droit » / « aucune »", () => {
+  it("escalier éteint (« droit ») ; chambre accessible allumée (« econome ») : défaut = option explicite « droit » / « econome »", () => {
     assert.equal(VARIANTE_ESCALIER, "droit");
-    assert.equal(VARIANTE_CHAMBRE_ACCESSIBLE, "aucune");
+    assert.equal(VARIANTE_CHAMBRE_ACCESSIBLE, "econome");
     const a = proposerPlan(ENTREE_ASCAIN);
-    const b = proposerPlan({ ...ENTREE_ASCAIN, variantes: { escalier: "droit", chambre_accessible: "aucune" } });
+    const b = proposerPlan({ ...ENTREE_ASCAIN, variantes: { escalier: "droit", chambre_accessible: "econome" } });
     assert.deepEqual(a, b);
-    assert.ok(a.ok);
-    if (!a.ok) return;
-    assert.ok(a.maquette.pieces.every((p) => !/accessible PMR/.test(p.titre)));
-    assert.equal(a.bilan.logements_accessibles, undefined);
-    assert.ok(a.logements.every((l) => l.accessible === undefined));
+    const z = proposerPlan({ ...ENTREE_ASCAIN, variantes: { chambre_accessible: "aucune" } });
+    assert.ok(z.ok);
+    if (!z.ok) return;
+    assert.ok(z.maquette.pieces.every((p) => !/accessible PMR/.test(p.titre)));
+    assert.equal(z.bilan.logements_accessibles, undefined);
+    assert.ok(z.logements.every((l) => l.accessible === undefined));
   });
 });
 
 describe("PLANS-CONFORMES-2 — chambre accessible, variante économe", () => {
-  const avant = proposerPlan(ENTREE_ASCAIN);
+  const avant = proposerPlan({ ...ENTREE_ASCAIN, variantes: { chambre_accessible: "aucune" } });
   const p = proposerPlan({ ...ENTREE_ASCAIN, variantes: { chambre_accessible: "econome" } });
   assert.ok(avant.ok && p.ok);
   if (!avant.ok || !p.ok) return;

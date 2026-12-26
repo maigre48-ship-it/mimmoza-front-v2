@@ -94,9 +94,11 @@ test('M10 : tableau point par point avec la valeur mesurée, réserve, PDF ; jam
   assert.equal(docs.documents[0].format, 'PDF');
   assert.ok(depot.has(docs.documents[0].media.chemin));
   // À VALIDER PAR ALBÉ (ESCALIER-1 + PMR-ARTICLES-1, fusion MEP 59) : ≥ 2 avant (hauteur de marche et giron) ; l'escalier
-  // est conforme, il reste 1 point non conforme : la chambre de l'unité de vie (art. 13, passage des deux côtés du lit).
-  assert.equal((r.donnees!.pmr as { compte: { non_conforme: number } }).compte.non_conforme, 1);
-  assert.match(t, /[Cc]hambre[^\n]*\*\*non conforme\*\*/);
+  // est conforme. À VALIDER PAR ALBÉ (PMR-OUVERTURE-1) : 1 point non conforme avant (la chambre de l'unité de vie) ; avec
+  // la chambre accessible « économe » par défaut (A01, B01 : 2,85 × 4,20 m), 0 point non conforme.
+  assert.equal((r.donnees!.pmr as { compte: { non_conforme: number } }).compte.non_conforme, 0);
+  assert.match(t, /\| Chambre de l’unité de vie \|[^\n]*A01, B01[^\n]*\| conforme \|/);
+  assert.match(t, /Escalier commun — hauteur des marches[^\n]*16,9 cm[^\n]*\| conforme \|/);
 });
 
 test('M10 : pannes AVANT affichage (remboursé) — M08 absent, plans du service moteur, plans changés, réponse illisible', async () => {
