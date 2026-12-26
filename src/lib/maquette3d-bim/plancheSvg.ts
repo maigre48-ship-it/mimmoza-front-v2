@@ -17,8 +17,8 @@
 // =============================================================================
 
 import {
-  aire, cadre, cadreMaquette, centre, estExterieure, estPartieCommune, libelleNiveau, surfaceHabitable, surfacePartiesCommunes, troncons,
-  type Maquette, type Pt, type Troncon,
+  aire, cadre, cadreMaquette, centre, estExterieure, geometrieDemiTournant, estPartieCommune, libelleNiveau, surfaceHabitable, surfacePartiesCommunes, troncons,
+  type Escalier, type Maquette, type Pt, type Troncon,
 } from "../maquette3d/modele.ts";
 
 export const MENTION_PLANCHE = "Plan de principe tiré de la proposition indicative Mimmoza — ni plan d'exécution ni pièce de permis : à faire reprendre par un architecte.";
@@ -292,6 +292,42 @@ function miseEnPageIso(m: Maquette, redresser: boolean): { rotDeg: number; cadre
   return meilleur!;
 }
 
+/**
+ * PMR-OUVERTURE-1 — symbole d'un escalier demi-tournant (géométrie partagée geometrieDemiTournant, la même que la 3D,
+ * l'IFC et M10) : contour, une ligne par marche sur chaque volée, palier intermédiaire, ligne de foulée (rond au départ,
+ * flèche de montée à l'arrivée) passant par le palier.
+ */
+function symboleDemiTournant(r: Repere, e: Escalier, hauteur: number): string {
+  const g = geometrieDemiTournant(e, hauteur);
+  const t = (c: Pt, v: Pt, k: number): Pt => [c[0] + v[0] * k, c[1] + v[1] * k];
+  const rect = (c: Pt, dir: Pt, giron: number, largeur: number): Pt[] => {
+    const q: Pt = [-dir[1], dir[0]];
+    return [t(t(c, dir, -giron / 2), q, -largeur / 2), t(t(c, dir, giron / 2), q, -largeur / 2), t(t(c, dir, giron / 2), q, largeur / 2), t(t(c, dir, -giron / 2), q, largeur / 2)];
+  };
+  const trait = "fill=\"none\" stroke=\"#555\"";
+  const out = [`<g class="escalier demi-tournant"><polygon points="${pts(r, e.polygone_m)}" ${trait} stroke-width="0.25"/>`];
+  for (const b of g.blocs) out.push(`<polygon points="${pts(r, rect(b.centre, b.direction, b.giron, b.largeur))}" ${trait} stroke-width="0.13"/>`);
+  const p = g.blocPalier;
+  out.push(`<polygon points="${pts(r, rect(p.centre, p.direction, p.giron, p.largeur))}" ${trait} stroke-width="0.2"/>`);
+  const v1 = g.blocs.slice(0, g.marches1), v2 = g.blocs.slice(g.marches1);
+  if (v1.length && v2.length) {
+    const u = v1[0].direction;
+    const depart = t(v1[0].centre, u, -v1[0].giron / 2);
+    const palier1 = t(v1[v1.length - 1].centre, u, v1[v1.length - 1].giron / 2 + g.palier / 2);
+    const palier2 = t(v2[0].centre, u, v2[0].giron / 2 + g.palier / 2);
+    const arrivee = t(v2[v2.length - 1].centre, v2[0].direction, v2[v2.length - 1].giron / 2);
+    const f = [depart, palier1, palier2, arrivee].map((x) => px(r, x));
+    out.push(`<polyline class="foulee" points="${f.map(([x, y]) => `${n2(x)},${n2(y)}`).join(" ")}" ${trait} stroke-width="0.25"/>`);
+    out.push(`<circle cx="${n2(f[0][0])}" cy="${n2(f[0][1])}" r="0.6" ${trait} stroke-width="0.25"/>`);
+    // Flèche de montée : pointe à l'arrivée, dans le sens de la seconde volée.
+    const [ax, ay] = f[3], [bx, by] = f[2], L = Math.hypot(ax - bx, ay - by) || 1, ux = (ax - bx) / L, uy = (ay - by) / L;
+    const a1: [number, number] = [ax - ux * 1.8 - uy * 0.9, ay - uy * 1.8 + ux * 0.9], a2: [number, number] = [ax - ux * 1.8 + uy * 0.9, ay - uy * 1.8 - ux * 0.9];
+    out.push(`<polygon class="montee" points="${n2(ax)},${n2(ay)} ${n2(a1[0])},${n2(a1[1])} ${n2(a2[0])},${n2(a2[1])}" fill="#555" stroke="none"/>`);
+  }
+  out.push("</g>");
+  return out.join("");
+}
+
 /** Plan d'un niveau au 1/100. Erreur si le niveau n'a ni pièce ni dalle. */
 export function plancheNiveauSvg(m: Maquette, niveau: number, o: OptionsPlanche = {}): PlancheSvg {
   const pieces = m.pieces.filter((p) => p.niveau === niveau);
@@ -317,6 +353,12 @@ export function plancheNiveauSvg(m: Maquette, niveau: number, o: OptionsPlanche 
   }
   // Escaliers : contour et ligne de foulée.
   for (const e of m.escaliers.filter((x) => x.niveau === niveau)) {
+    // PMR-OUVERTURE-1 : demi-tournant DESSINÉ (palier_m donné, variante de planPropose) : symbole à deux volées. Sinon
+    // (volée droite, demi-tournant importé sans palier_m) : dessin d'avant, inchangé.
+    if (e.forme === "demi_tournant" && e.palier_m !== undefined) {
+      morceaux.push(symboleDemiTournant(r, e, m.niveaux.find((n) => n.niveau === niveau)?.hauteur_m ?? 2.7));
+      continue;
+    }
     const c = centre(e.polygone_m);
     const [ax, ay] = px(r, [c[0] - e.montee[0] * 1.2, c[1] - e.montee[1] * 1.2]), [bx, by] = px(r, [c[0] + e.montee[0] * 1.2, c[1] + e.montee[1] * 1.2]);
     morceaux.push(`<polygon points="${pts(r, e.polygone_m)}" fill="none" stroke="#555" stroke-width="0.25"/><line x1="${n2(ax)}" y1="${n2(ay)}" x2="${n2(bx)}" y2="${n2(by)}" stroke="#555" stroke-width="0.25"/>`);

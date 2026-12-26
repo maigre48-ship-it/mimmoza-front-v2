@@ -36,7 +36,7 @@ export const HYPOTHESES_PREDIM: readonly Hypothese[] = [
   { cle: "voile_facade", libelle: "Voile de façade en béton armé (hors isolant)", valeur: 0.18, unite: "m", source: "dire d'expert" },
   { cle: "voile_refend", libelle: "Voile de refend séparatif entre logements", valeur: 0.2, unite: "m", source: "dire d'expert (acoustique entre logements)" },
   { cle: "sol_els", libelle: "Contrainte du sol supposée à l'ELS (À REMPLACER par l'étude géotechnique G2)", valeur: 0.2, unite: "MPa", source: "hypothèse de calcul (aucune étude de sol)" },
-  { cle: "semelle_min", libelle: "Largeur minimale de semelle filante", valeur: 0.5, unite: "m", source: "dire d'expert (NF DTU 13.1)" },
+  { cle: "semelle_min", libelle: "Largeur minimale de semelle filante", valeur: 0.5, unite: "m", source: "dire d'expert (largeur courante sous voile ; fondations superficielles : NF DTU 13.1)" },
   { cle: "coef_g_elu", libelle: "Coefficient des charges permanentes à l'ELU", valeur: 1.35, unite: "", source: "Eurocode 0 (NF EN 1990)" },
   { cle: "coef_q_elu", libelle: "Coefficient des charges d'exploitation à l'ELU", valeur: 1.5, unite: "", source: "Eurocode 0 (NF EN 1990)" },
 ];
@@ -119,6 +119,8 @@ export function predimensionner(m: Maquette): PredimStructure {
   if (!plots.length) constats.push("aucune dalle au rez-de-chaussée : prédimensionnement impossible.");
   const hall = m.pieces.filter((p) => /bâtiment\s+([A-Z])/i.test(p.titre));
   const batiments: PredimBatiment[] = [];
+  /** PMR-OUVERTURE-1 : bâtiments dont la portée déterminante est celle d'un panneau porté sur ses quatre côtés. */
+  const quatreCotes: { nom: string; lx: number; ly: number; dalle: number; conseille: boolean }[] = [];
   plots.forEach((d, k) => {
     const c = d.polygone_m;
     // Repère du bâtiment : son plus long côté.
@@ -151,6 +153,9 @@ export function predimensionner(m: Maquette): PredimStructure {
     const portee = r2(Math.min(Math.max(...pl), Math.max(...pc)));
     const dalle = epaisseurDalle(portee);
     const conseille = portee > PORTEE_DALLE_COURANTE_MAX_M;
+    // Panneau déterminant : petite portée × grande portée de l'autre sens (refends filants d'une façade à l'autre).
+    const ly = r2(Math.max(Math.max(...pl), Math.max(...pc)));
+    if (pl.length && pc.length && ly > 0 && portee / ly >= 0.5 && dalle > H.dalle_min) quatreCotes.push({ nom: "", lx: portee, ly, dalle, conseille });
     const longueurVoiles = (ws: readonly MurMaquette[]) => ws.reduce((s, w) => s + Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), 0);
     const emprise = aire(c);
     // Descente de charges, du haut vers le bas : le dernier niveau porte la toiture, chaque niveau son plancher
@@ -175,6 +180,7 @@ export function predimensionner(m: Maquette): PredimStructure {
     const els = r0(cg + cq), elu = r0(H.coef_g_elu * cg + H.coef_q_elu * cq);
     const qels = lv > 0 ? (cg + cq) / lv : 0;
     if (!murs0.length) constats.push(`${nom} : aucun mur porteur dessiné au rez-de-chaussée, trame et charge linéique non calculées.`);
+    if (quatreCotes.length && quatreCotes[quatreCotes.length - 1].nom === "") quatreCotes[quatreCotes.length - 1].nom = nom;
     batiments.push({
       nom, emprise_m2: r0(emprise), longueur_m: r2(umax - umin), largeur_m: r2(vmax - vmin), niveaux: nb.length,
       lignes_porteuses: { sens_long: pl.length + 1, sens_court: pc.length + 1 },
@@ -187,6 +193,17 @@ export function predimensionner(m: Maquette): PredimStructure {
       },
     });
   });
+  // PMR-OUVERTURE-1 (relecture de M11) : le ratio portée / 25 est celui d'une dalle portant dans UN sens ; sur un panneau
+  // porté par ses quatre côtés (façades et refends), c'est un MAJORANT — le dire, sans inventer d'autre chiffre.
+  if (quatreCotes.length) {
+    const fr = (v: number) => (Math.round(v * 100) / 100).toString().replace(".", ",");
+    const groupes = new Map<string, string[]>();
+    for (const q of quatreCotes) { const k = `${fr(q.lx)} × ${fr(q.ly)} m|${Math.round(q.dalle * 100)}|${q.conseille}`; groupes.set(k, [...(groupes.get(k) ?? []), q.nom]); }
+    for (const [k, noms] of groupes) {
+      const [dim, cm, cons] = k.split("|");
+      constats.push(`${noms.join(", ")} : panneau de ${dim} porté sur ses quatre côtés ; les ${cm} cm (portée / 25, dalle portant dans un sens) sont un majorant, réductible par un calcul en dalle portant dans les deux sens.${cons === "true" ? " L'appui conseillé recoupe le logement : sa place est à arrêter avec l'architecte." : ""}`);
+    }
+  }
   constats.push(
     "Murs porteurs supposés : façades et refends de la maquette ; cloisons non porteuses. Les murs sont supposés filants d'une façade à l'autre (trame lue sur le dessin, à confirmer).",
     "Charges réparties uniformément sur la longueur des voiles du rez-de-chaussée : les voiles les plus chargés (refends centraux) porteront davantage que la moyenne indiquée.",

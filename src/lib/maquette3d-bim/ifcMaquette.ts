@@ -170,11 +170,12 @@ export function murDeLOuverture(o: Ouverture, murs: readonly MurMaquette[]): { i
   return { index, debut, largeur };
 }
 
-/** Code du logement d'une pièce (« 0-b1n0/A01-sejour » → « A01 ») et sa typologie (« … · A01 (T4) » → « T4 »). */
+/** Code du logement d'une pièce (« 0-b1n0/A01-sejour » → « A01 ») et sa typologie (« … · A01 (T4) » → « T4 » ;
+ *  PMR-OUVERTURE-1 : aussi « … · A01 (T4, LLS, accessible PMR) » → « T4 »). */
 export function logementDeLaPiece(id: string, titre: string): { code: string; typologie: string | null } | null {
   const m = /\/([A-Z]{1,3}\d{2,3})-/.exec(id);
   if (!m) return null;
-  const t = /\((T\d+(?:\s?bis)?)\)/.exec(titre);
+  const t = /\((T\d+(?:\s?bis)?)[,)]/.exec(titre);
   return { code: m[1], typologie: t ? t[1] : null };
 }
 
