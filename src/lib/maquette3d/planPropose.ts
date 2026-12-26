@@ -26,7 +26,7 @@
 import { maquetteDepuisPlanReconnu } from "./depuisPlan.ts";
 import { aire, dansPolygone, type DalleMaquette, type Escalier, type Maquette, type Pt } from "./modele.ts";
 import { contourDepuisGeoJSON, lireContour, surfacePolygone } from "./parcelle.ts";
-import { distanceSignee } from "./placementParcelle.ts";
+import { preparerDistanceSignee } from "./placementParcelle.ts";
 
 export const MENTION_PROPOSITION = "Proposition indicative Mimmoza — ni plan d'architecte ni étude de capacité : à faire vérifier par un professionnel.";
 export const ORIGINE_PROPOSITION = "proposition-mimmoza";
@@ -358,8 +358,11 @@ function coinsExterieurs(o: Pt, p: PlotPlan): Pt[] {
   return [[o[0] - h, o[1] - h], [o[0] + L + h, o[1] - h], [o[0] + L + h, o[1] + PROFONDEUR_PLOT_M + h], [o[0] - h, o[1] + PROFONDEUR_PLOT_M + h]];
 }
 
-/** Distance minimale (signée) d'un rectangle posé au contour : échantillons du pourtour + sommets du contour dedans. */
-function marge(rect: readonly Pt[], contour: readonly Pt[]): number {
+/**
+ * Distance minimale (signée) d'un rectangle posé au contour : échantillons du pourtour + sommets du contour dedans.
+ * PLANCHES-CPU-1 : `ds` = distanceSignee préparée sur `contour` (même valeur au bit près).
+ */
+function marge(rect: readonly Pt[], contour: readonly Pt[], ds: (x: number, y: number) => number): number {
   let m = Infinity;
   for (let i = 0; i < 4; i++) {
     const a = rect[i];
@@ -368,7 +371,7 @@ function marge(rect: readonly Pt[], contour: readonly Pt[]): number {
     const n = Math.max(1, Math.ceil(L / 0.75));
     for (let k = 0; k < n; k++) {
       const t = k / n;
-      m = Math.min(m, distanceSignee([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], contour));
+      m = Math.min(m, ds(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t));
       if (m < -50) return m;
     }
   }
@@ -389,6 +392,8 @@ function chercherPose(plots: readonly PlotPlan[], contour: readonly Pt[], recul:
   const xs = contour.map((p) => p[0]);
   const ys = contour.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  // PLANCHES-CPU-1 : distance au contour préparée une fois (identique au bit près à distanceSignee).
+  const ds = preparerDistanceSignee(contour);
   let meilleur: Pose | null = null;
   for (const origines of dispositions(plots)) {
     const rectsLocaux = plots.map((p, j) => coinsExterieurs(origines[j], p));
@@ -398,19 +403,40 @@ function chercherPose(plots: readonly PlotPlan[], contour: readonly Pt[], recul:
     const centres = rectsLocaux.map((r) => r.map(([x, y]) => [x - cx, y - cy] as Pt));
     for (const th of angles) {
       const tournes = centres.map((r) => r.map((p) => rot(p, th)));
+      const coinsX = tournes.flat().map((c) => c[0]), coinsY = tournes.flat().map((c) => c[1]), nCoins = coinsX.length;
+      let premier = 0;
+      // PLANCHES-CPU-1 (perf, résultat identique) : la même propriété (1-lipschitzienne) dans les DEUX directions. Chaque
+      // case garde un MAJORANT de la distance des coins (valeur calculée, minimum partiel, ou voisin + 1 m) ; la case de
+      // la colonne suivante, à 1 m, est au plus à ce majorant + 1 : s'il est déjà sous le recul (ou sous la meilleure
+      // marge), elle échouerait au même test que ci-dessous, elle est rejetée sans calcul (marge 1e-7 pour les arrondis).
+      // Seules des positions REJETÉES sont sautées : celles qui passent sont toutes évaluées, dans le même ordre.
+      let haut: number[] = [];
       for (let tx = x0; tx <= x1; tx += 1) {
         // LIVRABLES-UX-1 (perf, résultat identique) : la distance signée au contour est 1-lipschitzienne. Un coin à la
         // distance d < recul l'est encore à moins de d + k après k pas de 1 m : ces positions échoueraient au même test,
         // elles sont sautées sans calcul (≈ 60 s → < 1 s sur l'unité foncière d'Ascain AI0001 + AI0002 du 15/12).
         let sauterJusqua = -Infinity;
+        const courant: number[] = [];
+        let j = -1;
         for (let ty = y0; ty <= y1; ty += 1) {
+          j++;
+          const borne = Math.min((haut[j] ?? Infinity) + 1, j > 0 ? courant[j - 1] + 1 : Infinity);
+          courant[j] = borne;
           if (ty < sauterJusqua) continue;
+          if (borne < recul - 1e-6 - 1e-7 || (meilleur && borne <= meilleur.marge + 1e-6 - 1e-7)) continue;
           // Coins d'abord (rapide), pourtour ensuite.
+          // PLANCHES-CPU-1 : en commençant par le coin le plus proche du bord à la position précédente, et en s'arrêtant
+          // dès que la position est perdue (sous le recul, ou sous la meilleure marge) : minimum partiel, donc plus
+          // grand — le rejet est le même, le saut ci-dessous seulement plus court. Une position qui passe a toujours
+          // ses 4 coins par bâtiment évalués : son minimum est exact (le minimum ne dépend pas de l'ordre).
           let coins = Infinity;
-          for (const r of tournes) {
-            for (const c of r) coins = Math.min(coins, distanceSignee([c[0] + tx, c[1] + ty], contour));
-            if (coins < recul - 1e-6) break;
+          for (let q = 0; q < nCoins; q++) {
+            const i = (q + premier) % nCoins;
+            const d = ds(coinsX[i] + tx, coinsY[i] + ty);
+            coins = Math.min(coins, d);
+            if (d < recul - 1e-6 || (meilleur && d <= meilleur.marge + 1e-6)) { premier = i; break; }
           }
+          courant[j] = Math.min(borne, coins);
           if (coins < recul - 1e-6) {
             const pas = Math.ceil(recul - 1e-6 - coins - 1e-7) - 1; // k tel que coins + k + 1e-7 < recul - 1e-6
             if (pas >= 1) sauterJusqua = ty + pas + 0.5;
@@ -423,12 +449,13 @@ function chercherPose(plots: readonly PlotPlan[], contour: readonly Pt[], recul:
             continue;
           }
           let mg = Infinity;
-          for (const r of tournes) mg = Math.min(mg, marge(r.map(([x, y]) => [x + tx, y + ty] as Pt), contour));
+          for (const r of tournes) mg = Math.min(mg, marge(r.map(([x, y]) => [x + tx, y + ty] as Pt), contour, ds));
           if (mg < recul - 1e-6) continue;
           if (!meilleur || mg > meilleur.marge + 1e-6) {
             meilleur = { theta: th, tx, ty, marge: mg, origines: origines.map(([x, y]) => [x - cx, y - cy] as Pt) };
           }
         }
+        haut = courant;
       }
     }
   }

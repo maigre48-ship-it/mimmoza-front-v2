@@ -64,6 +64,38 @@ export function distanceSignee(p: Pt, contour: readonly Pt[]): number {
   return dansPolygone(p[0], p[1], contour) ? d : -d;
 }
 
+/**
+ * PLANCHES-CPU-1 (26/12/2026) — `distanceSignee` PRÉPARÉE pour un contour fixe, résultat IDENTIQUE au bit près :
+ * mêmes expressions (projection, `Math.hypot` du même vecteur), mais `Math.hypot` (lent) n'est évalué que sur les côtés
+ * dont le carré de la distance est à 1e-6 près du plus petit — le seul qui puisse donner le minimum (hypot et le carré
+ * sont tous deux exacts à quelques ulp près, très en deçà de 1e-6). Valeur non finie rencontrée : calcul d'origine.
+ * Utilisée par la recherche de pose de planPropose.ts (des centaines de milliers d'appels sur le même contour).
+ */
+export function preparerDistanceSignee(contour: readonly Pt[]): (x: number, y: number) => number {
+  const n = contour.length;
+  const ax = new Float64Array(n), ay = new Float64Array(n), ex = new Float64Array(n), ey = new Float64Array(n), l2 = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = contour[i], [x1, y1] = contour[(i + 1) % n];
+    ax[i] = x0; ay[i] = y0; ex[i] = x1 - x0; ey[i] = y1 - y0;
+    l2[i] = (x1 - x0) ** 2 + (y1 - y0) ** 2 || 1e-12;
+  }
+  const rx = new Float64Array(n), ry = new Float64Array(n), q = new Float64Array(n);
+  return (x: number, y: number): number => {
+    let m2 = Infinity;
+    for (let i = 0; i < n; i++) {
+      const t = Math.max(0, Math.min(1, ((x - ax[i]) * ex[i] + (y - ay[i]) * ey[i]) / l2[i]));
+      const px = ax[i] + t * ex[i] - x, py = ay[i] + t * ey[i] - y, d2 = px * px + py * py;
+      if (!(d2 < Infinity)) return distanceSignee([x, y], contour);
+      rx[i] = px; ry[i] = py; q[i] = d2;
+      if (d2 < m2) m2 = d2;
+    }
+    const seuil = m2 * (1 + 1e-6) + 1e-300;
+    let d = Infinity;
+    for (let i = 0; i < n; i++) if (q[i] <= seuil) d = Math.min(d, Math.hypot(rx[i], ry[i]));
+    return dansPolygone(x, y, contour) ? d : -d;
+  };
+}
+
 /** Distance du point `o` au contour, le long de la direction `u` (rayon) ; Infinity si aucun bord. */
 function rayon(o: Pt, u: Pt, contour: readonly Pt[]): number {
   let best = Infinity;
