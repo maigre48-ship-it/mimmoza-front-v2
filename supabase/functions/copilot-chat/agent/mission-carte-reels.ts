@@ -102,7 +102,7 @@ import {
 // TOUT-EN-LIGNE-1 : M07 = maquette 3D proposée (interrupteur COPILOT_M07_MAQUETTE, inerte sans COPILOT_MAQUETTE_3D).
 import { executeurM07Maquette, m07MaquetteActive } from './mission-m07-maquette.ts';
 // CHIFFRAGE-CONTROLE-1 : contrôle du coût des travaux de M13 (interrupteur COPILOT_CHIFFRAGE_CONTROLE, éteint par défaut).
-import { chiffrageControleM13Actif, controleCoutM13 } from './chiffrage-controle-m13.ts';
+import { alignementM13, chiffrageControleM13Actif, controleCoutM13 } from './chiffrage-controle-m13.ts';
 // FIABILITE-M06-M13-1 (interrupteur COPILOT_MISSION_M06_M13_ROBUSTES, éteint par défaut) : cause exacte de la panne de
 // M06 et question « hauteur + emprise » quand d'autres règles sont lues mais ni l'une ni l'autre.
 import { avecReglesPartiellesM06, causePanneM06, m06M13RobustesActif } from './mission-m06-m13-robustes.ts';
@@ -1066,7 +1066,7 @@ function m13(chiffrage = false, mixite = false, coherence = false, controleCout 
       // comme un ratio (marge rejouée, charge foncière au centre ; zone ABC lue dans le barème du préalable), il ne fait
       // pas foi. Chiffrage du service moteur, ou aucun chiffrage : entrée d'avant.
       ...(cout && chiffrageAuBareme(cout.retour.reference)
-        ? { sourceCout: (coherence ? coutBaremeDuPrealable(c.prealable)?.source : null) ?? null, chiffrageParLot: false, chiffrageAuBareme: true }
+        ? { sourceCout: (coherence ? coutBaremeDuPrealable(c.prealable)?.source : null) ?? null, chiffrageParLot: false, chiffrageAuBareme: true, ...alignementM13(cout) }
         : { sourceCout: cb?.source ?? null, chiffrageParLot: !!cout }),
     }) : null;
     const bloc: BlocSyntheseFinanciere = {

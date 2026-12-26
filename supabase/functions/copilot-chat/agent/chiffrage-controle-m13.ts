@@ -14,7 +14,7 @@
 // Aucun montant de M13 n'est modifié. Module PUR.
 // =============================================================================
 
-import { chiffrageControleActif, controlerCoutTravaux, normaliserZone, type ControleCoutTravaux } from '../../_shared/finance/controleCoutTravaux.ts';
+import { DEDUCTION_SDP_PARTIES_COMMUNES, baremeAligneActif, chiffrageControleActif, controlerCoutTravaux, normaliserZone, type AlignementControle, type ControleCoutTravaux } from '../../_shared/finance/controleCoutTravaux.ts';
 import { calculerBilanUnique } from '../../_shared/finance/bilan/moteur.ts';
 import { chargeFonciereMaximale } from '../../_shared/finance/bilan/inversion.ts';
 import { arrondirBilan, enEuros, entreesDepuisProgramme, type BilanArrondi, type EntreesProgramme } from '../../_shared/finance/bilan/programme.ts';
@@ -51,6 +51,20 @@ export interface EntreeControleM13 {
    * ratio (chiffrageParLot = false) et dit. Absent : texte d'avant.
    */
   readonly chiffrageAuBareme?: boolean;
+  /**
+   * BAREME-UNIQUE-2 (COPILOT_BAREME_ALIGNE ; voir alignementM13) : bâtiment chiffré et base de prix du chiffrage de la
+   * maquette. Absent : contrôle d'avant. Présent : contrôle au même périmètre, rejeu « même bilan, seul le bâtiment change »
+   * (lots 01 et 18 du chiffrage gardés).
+   */
+  readonly alignement?: AlignementControle | null;
+}
+
+/**
+ * BAREME-UNIQUE-2 — champs à passer à controleCoutM13 pour un chiffrage au barème de la maquette : `{ alignement }` si
+ * l'interrupteur COPILOT_BAREME_ALIGNE est allumé ET si M12a a transmis le bâtiment chiffré ; sinon `{}` (entrée d'avant).
+ */
+export function alignementM13(cout: { readonly maquette?: AlignementControle | null } | null | undefined, lire: (k: string) => string | undefined = lireDeno): { alignement?: AlignementControle } {
+  return cout?.maquette && baremeAligneActif(lire) ? { alignement: cout.maquette } : {};
 }
 
 export interface ControleM13 {
@@ -65,9 +79,17 @@ const fr0 = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g
 /** Contrôle du coût de M13. Pure ; null si le contrôle n'a rien à dire (coût ou SDP absents). */
 export function controleCoutM13(e: EntreeControleM13): ControleM13 | null {
   const sdp = e.entrees.sdpM2;
-  const avecCout = (c: number) => entreesDepuisProgramme({ ...e.entrees, coutTravauxEurM2Sdp: c, travauxEur: undefined, travauxParLot: undefined });
+  // BAREME-UNIQUE-2 : aligné, `c` est un coût au m² de la SDP estimée du bâtiment chiffré ; seul le bâtiment change
+  // (lots 01 et 18 du chiffrage gardés, au lieu des VRD et extérieurs en % du ratio). Sinon : rejeu d'avant.
+  const al = e.alignement ?? null;
+  const sdpAl = al ? Math.round(al.sdpBatimentM2 * (1 - DEDUCTION_SDP_PARTIES_COMMUNES) * 100) / 100 : 0; // = sdp_reference_m2 du contrôle (typologie collectif supposée)
+  const lotsVrd = (e.entrees.travauxParLot?.lots ?? []).filter((l) => l.code === '01' || l.code === '18');
+  const avecCout = (c: number) => al && e.entrees.travauxParLot
+    ? entreesDepuisProgramme({ ...e.entrees, travauxParLot: { ...e.entrees.travauxParLot, lots: [...lotsVrd, { code: '00', libelle: 'Bâtiment au barème (contrôle)', montantHT: Math.round(c * sdpAl * 100) / 100, origine: 'contrôle du coût des travaux' }] } })
+    : entreesDepuisProgramme({ ...e.entrees, coutTravauxEurM2Sdp: c, travauxEur: undefined, travauxParLot: undefined });
   const controle = controlerCoutTravaux({
     sdpM2: sdp, bilan: e.bilan, typologie: null, niveaux: e.niveaux, gamme: null, zoneAbc: zoneDeLaSource(e.sourceCout), placesSousSol: null,
+    ...(al ? { alignement: al } : {}),
     rejouer: e.chiffrageParLot ? null : (c) => {
       const r = avecCout(c);
       if (r.manques.length) return null;

@@ -115,6 +115,12 @@ export interface OptionsQuantitatif {
    * Sans effet sur une maison.
    */
   readonly collectifComplet?: boolean | null;
+  /**
+   * BAREME-UNIQUE-2 : collectif « au périmètre du barème » = collectif complet (ECART-COLLECTIF-1) + façades isolées sur
+   * la hauteur d'étage (plancher compris) + garde-corps de trémie mesurés + un placard par chambre. Ouvrages et prix de
+   * la grille seulement. Défaut : QUANTITATIF_BAREME_ALIGNE (éteint). Sans effet sur une maison.
+   */
+  readonly baremeAligne?: boolean | null;
 }
 
 /**
@@ -123,6 +129,14 @@ export interface OptionsQuantitatif {
  * seulement après décision d'Albé (docs/mon-petit-promoteur/ECART-COLLECTIF-1.md).
  */
 export const QUANTITATIF_COLLECTIF_COMPLET = false;
+
+/**
+ * BAREME-UNIQUE-2 (26/12/2026) — INTERRUPTEUR ÉTEINT (constante du site et de mission-plans-v1 ; côté serveur,
+ * mission-plans-v1 passe l'option quand COPILOT_BAREME_ALIGNE=actif). Éteint : quantitatif identique au centime (testé).
+ */
+export const QUANTITATIF_BAREME_ALIGNE = false;
+/** BAREME-UNIQUE-2 : hypothèse dite sur chaque ligne ajoutée. */
+export const HYP_BAREME_ALIGNE = "poste du collectif ajouté par BAREME-UNIQUE-2 (ouvrage et prix de la grille, règle de métré Mimmoza [H] à valider)";
 
 // ───────────────────────── LOTS-TECHNIQUES-1 (17/12/2026) : logements de la maquette ─────────────────────────
 // Avant : « une maquette = un logement » (constante 1) : sur la maquette proposée d'Ascain (12 logements), les lots 14 à
@@ -440,9 +454,19 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
   const logements = lg.nombre;
   hyp.push(lg.regle);
   // ECART-COLLECTIF-1 : éteint (défaut) ou maison → aucun des blocs « complet » ci-dessous ne s'exécute.
-  const complet = !maison && (o.collectifComplet ?? QUANTITATIF_COLLECTIF_COMPLET);
+  // BAREME-UNIQUE-2 : éteint (défaut) ou maison → `aligne` faux, rien ne change.
+  const aligne = !maison && !!(o.baremeAligne ?? QUANTITATIF_BAREME_ALIGNE);
+  const complet = !maison && (aligne || (o.collectifComplet ?? QUANTITATIF_COLLECTIF_COMPLET));
   const HYP_COMPLET = "poste du collectif ajouté par ECART-COLLECTIF-1 (ouvrage et prix de la grille, règle de métré Mimmoza à valider)";
   if (complet) hyp.push("Collectif complet (ECART-COLLECTIF-1) : portes palières et de hall, boîtes aux lettres, chape isophonique des étages, main courante et signalisation des escaliers communs, garde-corps des baies en étage, ascenseur obligatoire à partir de R+3.");
+  if (aligne) hyp.push("Collectif au périmètre du barème (BAREME-UNIQUE-2) : isolation des façades sur la hauteur d’étage (rive de plancher comprise), garde-corps de trémie sur deux côtés de chaque trémie, un placard par chambre.");
+  // BAREME-UNIQUE-2 : hauteur d'étage = écart d'altitude au niveau suivant (dernier niveau : même écart que le précédent).
+  const altitudes = [...m.niveaux].sort((a, b) => a.niveau - b.niveau);
+  const hEtage = (n: number, H: number): number => {
+    const i = altitudes.findIndex((x) => x.niveau === n);
+    const pas = i >= 0 && i + 1 < altitudes.length ? altitudes[i + 1].altitude_m - altitudes[i].altitude_m : i > 0 ? altitudes[i].altitude_m - altitudes[i - 1].altitude_m : H;
+    return pas > H && pas < H + 1 ? pas : H;
+  };
 
   const struct = maison ? "maconnerie-bloc-20" : "voile-beton-ext-20";
   const refend = maison ? "refend-maconne-20" : "voile-beton-refend-18";
@@ -497,7 +521,9 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
         const elF = el(libMur(`morceau de façade ${face}`));
         acc.ajouter({ lot: "03", ouvrage: struct, unite: "m2", quantite: net, regle: "longueur des murs de façade × hauteur d’étage − ouvertures", hypotheses: [maison ? "maçonnerie de blocs béton 20 cm supposée" : "voile béton armé 20 cm supposé"], niveau: n, element: elF,
           cibles: [{ roles: ["facade", "soubassement"], niveau: n, saufDetails: ["pignon"], rang: 0 }] });
-        acc.ajouter({ lot: "06", ouvrage: sys.ouvrage, unite: "m2", quantite: net, regle: "surface nette des façades (ouvertures déduites)", hypotheses: [sys.regle, `revêtement « ${fin.nom} »`], niveau: n, element: elF,
+        // BAREME-UNIQUE-2 : l'isolant et l'enduit couvrent aussi la rive du plancher (hauteur d'étage, pas sous plafond).
+        const netF = aligne ? Math.max(0, L * hEtage(n, H) - vide) : net;
+        acc.ajouter({ lot: "06", ouvrage: sys.ouvrage, unite: "m2", quantite: netF, regle: aligne ? "surface nette des façades sur la hauteur d’étage, rive de plancher comprise (ouvertures déduites)" : "surface nette des façades (ouvertures déduites)", hypotheses: aligne ? [sys.regle, `revêtement « ${fin.nom} »`, HYP_BAREME_ALIGNE] : [sys.regle, `revêtement « ${fin.nom} »`], niveau: n, element: elF,
           cibles: [{ roles: ["facade", "soubassement"], niveau: n, saufDetails: ["pignon"], ...(parCote ? { faces: [face] } : {}), rang: 1 }] });
         if (sys.doublage) acc.ajouter({ lot: "09", ouvrage: "doublage-isolant", unite: "m2", quantite: net, regle: "face intérieure des murs de façade, nette des ouvertures", hypotheses: [sys.regle], niveau: n, element: elF,
           cibles: [{ roles: ["facade"], niveau: n, saufDetails: ["pignon"], rang: 2 }] });
@@ -633,7 +659,9 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
 
     // ── Escaliers (et trémies), gaines.
     for (const e of m.escaliers.filter((x) => x.niveau === n)) {
-      ajouterEscalier(acc, n, n < niveauMax, maison, null, cleP(centre(e.polygone_m)));
+      // BAREME-UNIQUE-2 : garde-corps de trémie = deux côtés de la boîte de l'escalier dessiné (les deux autres contre la cage) [H].
+      const bt = boite(e.polygone_m);
+      ajouterEscalier(acc, n, n < niveauMax, maison, null, cleP(centre(e.polygone_m)), aligne && n < niveauMax ? (bt[2] - bt[0]) + (bt[3] - bt[1]) : null);
       // ECART-COLLECTIF-1 : escalier commun (accessibilité) : main courante du second côté sur la longueur rampante de la
       // volée (plus grande dimension en plan de l'escalier dessiné, montée de la hauteur d'étage) ; bande d'éveil et nez
       // de marche contrastés, un ensemble par volée.
@@ -654,6 +682,12 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
     }
   }
 
+  // BAREME-UNIQUE-2 (option allumée seulement) : un placard par chambre [H] (notice descriptive courante d'un promoteur).
+  if (aligne) {
+    const chambres = m.pieces.filter((p) => p.niveau >= 0 && !estExterieure(p) && /chambre/i.test(`${p.fonction ?? ""} ${p.titre ?? ""}`)).length;
+    if (chambres > 0) acc.ajouter({ lot: "10", ouvrage: "placard", unite: "U", quantite: chambres, source: "estime", regle: "un placard par chambre dessinée", hypotheses: [HYP_BAREME_ALIGNE], niveau: null, portee: "logement",
+      element: { cle: "operation", libelle: `${chambres} chambre(s) de la maquette` } });
+  }
   // ── Ascenseurs : une colonne de gaines = un ascenseur (sauf gaine « réservée »).
   const colonnes = new Map<string, { niveaux: Set<number>; reservee: boolean }>();
   for (const g of m.gaines ?? []) {
@@ -870,7 +904,7 @@ function ajouterOperation(
   nonQ.push({ lot: "01", objet: "réseaux enterrés EU / EP / AEP", raison: "longueur jusqu’en limite de parcelle non déductible de la maquette (le Studio suppose 17 m : hypothèse non reprise ici)" });
 }
 
-function ajouterEscalier(acc: Accumulateur, n: number, dessus: boolean, maison: boolean, meuble: string | null, nom: string): void {
+function ajouterEscalier(acc: Accumulateur, n: number, dessus: boolean, maison: boolean, meuble: string | null, nom: string, gcTremieMl: number | null = null): void {
   const element: ElementAjout = meuble ? { cle: `meuble:${meuble}`, libelle: `« ${nom} »`, meuble } : { cle: `escalier:${n}:${nom}`, libelle: `escalier du niveau ${libelleCourtNiveau(n)}` };
   const cibles: CibleObjet[] = meuble
     ? [{ roles: ["escalier", "meuble", "garde_corps"], meubles: [meuble], rang: 0 }]
@@ -881,7 +915,11 @@ function ajouterEscalier(acc: Accumulateur, n: number, dessus: boolean, maison: 
     ];
   if (maison) acc.ajouter({ lot: "10", ouvrage: "escalier-bois", unite: "U", quantite: 1, regle: "un escalier par niveau desservi (départ)", hypotheses: ["escalier de maison supposé en bois, garde-corps compris (règle du Studio)"], niveau: n, cibles, element });
   else acc.ajouter({ lot: "03", ouvrage: "escalier-ba-volee", unite: "U", quantite: 1, regle: "une volée par niveau desservi (départ)", hypotheses: ["escalier béton armé supposé"], niveau: n, cibles, element });
-  if (!maison && !meuble) acc.ajouter({ lot: "08", ouvrage: null, cle: "garde-corps-tremie", designation: "Garde-corps de trémie d’escalier", unite: "ml", quantite: null, regle: "pourtour des trémies", niveau: n + 1,
+  // BAREME-UNIQUE-2 (option allumée seulement) : longueur mesurée, garde-corps métallique de la grille.
+  if (!maison && !meuble && gcTremieMl !== null) acc.ajouter({ lot: "08", ouvrage: "garde-corps-metal", cle: "garde-corps-tremie", designation: "Garde-corps de trémie d’escalier", unite: "ml", quantite: gcTremieMl, source: "estime",
+    regle: "deux côtés de la trémie (longueur et largeur de l’escalier dessiné ; les deux autres côtés contre les murs de la cage)", hypotheses: [HYP_BAREME_ALIGNE, "garde-corps métallique (barreaudage)"], niveau: n + 1,
+    element: { ...element, libelle: `garde-corps de la trémie (${fr(gcTremieMl)} ml)` }, cibles: [{ roles: ["garde_corps"], niveau: n + 1, details: ["tremie"], rang: 0 }] });
+  else if (!maison && !meuble) acc.ajouter({ lot: "08", ouvrage: null, cle: "garde-corps-tremie", designation: "Garde-corps de trémie d’escalier", unite: "ml", quantite: null, regle: "pourtour des trémies", niveau: n + 1,
     raison: "longueur des garde-corps de trémie non mesurée par la couche BIM", cibles: [{ roles: ["garde_corps"], niveau: n + 1, details: ["tremie"], rang: 0 }] });
   if (dessus) acc.ajouter({ lot: "03", ouvrage: "tremie-dalle", unite: "U", quantite: 1, regle: "une trémie par escalier menant à un étage", niveau: n, cibles: cibles.map((c) => ({ ...c, rang: 1 })),
     element: { ...element, libelle: `trémie au-dessus de l’escalier${meuble ? ` « ${nom} »` : ""}` } });

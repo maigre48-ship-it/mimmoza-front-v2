@@ -89,6 +89,36 @@ const POSTES_COMPLEMENT: readonly { readonly cle: string; readonly libelle: stri
 
 export const MENTION_CONTROLE = 'Fourchettes : barème interne Mimmoza 2026 (hypothèse d’ordre de grandeur, pas une donnée de marché publiée), valeur avril 2026 non réindexée. Estimation — à valider par un économiste de la construction.';
 
+// ── BAREME-UNIQUE-2 (26/12/2026) : contrôle AU MÊME PÉRIMÈTRE qu'un chiffrage au barème de la maquette ──────────────
+// INTERRUPTEUR : COPILOT_BAREME_ALIGNE=actif (ÉTEINT par défaut). Éteint, ou `alignement` absent : contrôle d'avant, à l'identique.
+// Allumé, quand le coût vient du chiffrage de la maquette proposée (M12a / M12b) : la fourchette et le coût retenu sont
+// ramenés à la MÊME base que le chiffrage — même bâtiment (SDP du bâtiment chiffré, pas celle du programme), même
+// géographie (coefficient du chiffrage, pas la zone ABC), même date de valeur (BT01). Rien d'autre n'est touché : les
+// fourchettes BAREME_2026 restent celles de la base.
+export const INTERRUPTEUR_BAREME_ALIGNE = 'COPILOT_BAREME_ALIGNE';
+export const baremeAligneActif = (lire: (k: string) => string | undefined): boolean => valeurInterrupteur(lire, INTERRUPTEUR_BAREME_ALIGNE) === 'actif';
+/**
+ * Indexation BT01 de la date de calibrage du barème (BT01 2026-04 = 137,5 : `indice_ref_periode` de
+ * `couts_construction_reference`) à la date de valeur de la grille de prix (2026-09 = 139,1) — table `indices_construction`,
+ * source INSEE BDM série 001710986, relue en lecture seule le 26/12/2026. Deux dates FIXES : le rapport ne bouge pas.
+ */
+export const BT01_GRILLE_SUR_BAREME = { coef: 139.1 / 137.5, source: 'BT01 2026-09 (139,1, valeur de la grille) / BT01 2026-04 (137,5, calibrage du barème) — INSEE, série 001710986' } as const;
+/** Code de l'urbanisme, art. R.111-22, 8° : −10 % des surfaces de plancher d'habitation desservies par des parties communes intérieures. */
+export const DEDUCTION_SDP_PARTIES_COMMUNES = 0.10;
+
+/** Bâtiment chiffré (maquette proposée) et base de prix du chiffrage. */
+export interface AlignementControle {
+  /** SDP APPROCHÉE du bâtiment dessiné et chiffré (nu intérieur, trémies déduites, avant les autres déductions R.111-22). */
+  readonly sdpBatimentM2: number;
+  /** Coefficient géographique appliqué par le chiffrage (département) et sa source. */
+  readonly coefGeographique: number;
+  readonly sourceGeographique: string;
+  /** Date de valeur du chiffrage (« 2026-09 »). */
+  readonly dateValeur: string | null;
+}
+
+export const MENTION_CONTROLE_ALIGNE = 'Fourchettes : barème interne Mimmoza 2026 (hypothèse d’ordre de grandeur, pas une donnée de marché publiée), ramené à la géographie et à la date de valeur du chiffrage. Estimation — à valider par un économiste de la construction.';
+
 export type VerdictCout = 'sous_fourchette' | 'bas_de_fourchette' | 'dans_fourchette' | 'au_dessus' | 'non_controle';
 
 export interface EntreeControleCout {
@@ -102,6 +132,11 @@ export interface EntreeControleCout {
   readonly placesSousSol?: number | null;
   /** Rejeu du MÊME moteur de bilan avec un autre coût au m² SDP (null : marge non rejouée, ex. DPGF ou montant donné). */
   readonly rejouer?: ((coutEurM2Sdp: number) => { readonly resultat_eur: number; readonly marge_sur_ca_pct: number } | null) | null;
+  /**
+   * BAREME-UNIQUE-2 (l'appelant ne le passe qu'interrupteur allumé) : contrôle au périmètre du chiffrage. Les €/m² sont
+   * alors ceux de la SDP estimée du bâtiment chiffré, et `rejouer` reçoit un coût au m² de CETTE surface.
+   */
+  readonly alignement?: AlignementControle | null;
 }
 
 export interface LigneVentilation {
@@ -135,6 +170,11 @@ export interface ControleCoutTravaux {
     readonly avec_sous_sol?: { readonly cout_eur_m2_sdp: number; readonly resultat_eur: number; readonly marge_sur_ca_pct: number };
   };
   readonly mention: string;
+  /** BAREME-UNIQUE-2 : présent seulement avec `alignement`. */
+  readonly alignement?: {
+    readonly sdp_reference_m2: number; readonly sdp_batiment_approchee_m2: number; readonly sdp_bilan_m2: number;
+    readonly coefficient_geographique: number; readonly coefficient_indexation: number; readonly cout_sur_sdp_bilan_eur_m2: number;
+  };
   /** Phrases prêtes à dire, dans l'ordre (la première dit le verdict). */
   readonly phrases: readonly string[];
 }
@@ -201,8 +241,14 @@ function baseBatiment(b: BilanArrondi): { base: number; vrdLots: number } {
 
 /** Contrôle du coût des travaux d'un bilan calculé. Pure ; ne modifie aucun montant. */
 export function controlerCoutTravaux(e: EntreeControleCout): ControleCoutTravaux {
-  const ref = fourchetteReference(e.typologie ?? null, e.niveaux ?? null, e.gamme ?? null, e.zoneAbc ?? null);
-  const sdp = fini(e.sdpM2) && e.sdpM2 > 0 ? e.sdpM2 : 0;
+  const al = e.alignement && fini(e.alignement.sdpBatimentM2) && e.alignement.sdpBatimentM2 > 0 && fini(e.alignement.coefGeographique) && e.alignement.coefGeographique >= 0.8 && e.alignement.coefGeographique <= 1.6 ? e.alignement : null;
+  const ref0 = fourchetteReference(e.typologie ?? null, e.niveaux ?? null, e.gamme ?? null, al ? 'B2' : e.zoneAbc ?? null);
+  // BAREME-UNIQUE-2 : base B2 (×1) × coefficient du chiffrage × BT01 ; zone ABC gardée pour mémoire.
+  const kAl = al ? al.coefGeographique * BT01_GRILLE_SUR_BAREME.coef : 1;
+  const ref = al ? { ...ref0, zone: normaliserZone(e.zoneAbc), coefficient_zone: al.coefGeographique, bas_eur_m2_sdp: r2(ref0.bas_eur_m2_sdp * kAl), central_eur_m2_sdp: r2(ref0.central_eur_m2_sdp * kAl), haut_eur_m2_sdp: r2(ref0.haut_eur_m2_sdp * kAl) } : ref0;
+  const sdpBilan = fini(e.sdpM2) && e.sdpM2 > 0 ? e.sdpM2 : 0;
+  const collectifRef = (e.typologie ?? 'collectif') === 'collectif';
+  const sdp = al ? r2(al.sdpBatimentM2 * (collectifRef ? 1 - DEDUCTION_SDP_PARTIES_COMMUNES : 1)) : sdpBilan;
   const { base, vrdLots } = baseBatiment(e.bilan);
   const m2 = sdp > 0 ? r2(base / sdp) : 0;
   const verdict: VerdictCout = !(sdp > 0 && base > 0) ? 'non_controle'
@@ -241,17 +287,21 @@ export function controlerCoutTravaux(e: EntreeControleCout): ControleCoutTravaux
   }
 
   const fourchetteTxt = `${eur(ref.bas_eur_m2_sdp)} – ${eur(ref.haut_eur_m2_sdp)}/m² SDP (centre ${eur(ref.central_eur_m2_sdp)})`;
-  const cadre = `${ref.typologie}, gamme ${ref.gamme === 'economique' ? 'économique' : ref.gamme}, ${ref.zone ? `zone ${ref.zone === 'Abis' ? 'A bis' : ref.zone} (×${String(ref.coefficient_zone).replace('.', ',')})` : 'zone non connue'}`;
+  const v2 = (x: number) => String(Math.round(x * 10000) / 10000).replace('.', ',');
+  const cadre = al ? `${ref.typologie}, gamme ${ref.gamme === 'economique' ? 'économique' : ref.gamme}, coefficient du chiffrage ×${v2(al.coefGeographique)}, BT01 ×${v2(BT01_GRILLE_SUR_BAREME.coef)}`
+    : `${ref.typologie}, gamme ${ref.gamme === 'economique' ? 'économique' : ref.gamme}, ${ref.zone ? `zone ${ref.zone === 'Abis' ? 'A bis' : ref.zone} (×${String(ref.coefficient_zone).replace('.', ',')})` : 'zone non connue'}`;
   const phrases: string[] = [];
   if (verdict === 'non_controle') phrases.push('Contrôle du coût des travaux : impossible (surface de plancher ou coût des travaux absents du bilan).');
   else {
-    const debut = `Coût bâtiment retenu : ${eur(m2)}/m² SDP HT. Fourchette de référence Mimmoza (${cadre}) : ${fourchetteTxt}.`;
+    const debut = `Coût bâtiment retenu : ${eur(m2)}/m² SDP HT${al ? ' (SDP estimée du bâtiment chiffré)' : ''}. Fourchette de référence Mimmoza (${cadre}) : ${fourchetteTxt}.`;
     phrases.push(verdict === 'sous_fourchette'
       ? `ATTENTION — coût des travaux SOUS la fourchette de référence. ${debut} La marge affichée est probablement surestimée : justifiez ce coût (devis, chiffrage par corps d’état) ou retenez au moins le centre de la fourchette.`
       : verdict === 'bas_de_fourchette'
         ? `Coût des travaux dans le BAS de la fourchette. ${debut} C’est tenable avec des prestations simples et une conception économe ; à confirmer par un chiffrage.`
         : verdict === 'dans_fourchette' ? `Coût des travaux dans la fourchette de référence. ${debut}`
         : `Coût des travaux AU-DESSUS de la fourchette de référence. ${debut} Vérifiez qu’aucun poste n’est compté deux fois (VRD, sous-sol, honoraires) ou que les prestations le justifient.`);
+    if (al) phrases.push(`Contrôle au périmètre du chiffrage (BAREME-UNIQUE-2) : même bâtiment — SDP estimée ${fr0(sdp)} m² (SDP approchée du dessin ${fr0(al.sdpBatimentM2)} m²${collectifRef ? ' − 10 % des surfaces d’habitation desservies par des parties communes intérieures, art. R.111-22 du code de l’urbanisme' : ''}) au lieu des ${fr0(sdpBilan)} m² du programme du bilan (${eur(sdpBilan > 0 ? base / sdpBilan : 0)}/m² sur cette surface) ; même géographie — coefficient du chiffrage ×${v2(al.coefGeographique)} (${al.sourceGeographique}) au lieu de la zone ABC${ref.zone ? ` ${ref.zone === 'Abis' ? 'A bis' : ref.zone} (×${String(COEFFICIENT_ZONE_2026[ref.zone]).replace('.', ',')})` : ''} ; même date — ${BT01_GRILLE_SUR_BAREME.source}.`);
+    if (al && sdpBilan > 0 && Math.abs(sdp / sdpBilan - 1) > 0.05) phrases.push(`Le bâtiment chiffré (${fr0(sdp)} m² de SDP estimée) ${sdp > sdpBilan ? 'dépasse' : 'est sous'} le programme du bilan (${fr0(sdpBilan)} m²) de ${pct((sdp / sdpBilan - 1) * 100)} : le coût des travaux du bilan est celui de CE bâtiment, pas du programme vendu.`);
     if (ref.suppositions.length) phrases.push(`Hypothèses du contrôle : ${ref.suppositions.join(' ; ')}. Précisez-les pour resserrer la fourchette.`);
     phrases.push(`Ce que couvre la fourchette : ${ref.note} ; hors VRD, aménagements extérieurs, aléas et honoraires, que le bilan compte à part. Coût de construction complet du bilan (bâtiment + ces postes) : ${eur(complet)} HT, soit ${eur(sdp > 0 ? complet / sdp : 0)}/m² SDP.`);
     if (marge?.au_central || marge?.au_haut) {
@@ -268,11 +318,13 @@ export function controlerCoutTravaux(e: EntreeControleCout): ControleCoutTravaux
       : `Stationnement en sous-sol : ${sousSol.places} place(s) déclarée(s) mais AUCUN poste dans le bilan. Ordre de grandeur : ${eur(sousSol.central_eur)} HT (${eur(COUT_PLACE_SOUS_SOL.central)} par place ; fourchette ${eur(sousSol.bas_eur)} – ${eur(sousSol.haut_eur)}), soit ${eur(sousSol.central_eur_m2_sdp)}/m² SDP en plus${marge?.avec_sous_sol ? ` ; marge avec ce sous-sol : ${pct(marge.avec_sous_sol.marge_sur_ca_pct)}` : ''}.`);
     if (!sousSol.compte_dans_bilan && ref.note.includes('enterré')) phrases.push('Le barème de cette typologie suppose déjà un parking partiellement enterré : ne comptez pas deux fois le même sous-sol.');
   }
-  phrases.push(MENTION_CONTROLE);
+  phrases.push(al ? MENTION_CONTROLE_ALIGNE : MENTION_CONTROLE);
 
   return {
     verdict, cout_retenu_eur_m2_sdp: m2, base_batiment_eur: r2(base), reference: ref, ventilation,
     cout_construction_complet_eur: complet, cout_construction_complet_eur_m2_sdp: sdp > 0 ? r2(complet / sdp) : 0,
-    ...(sousSol ? { sous_sol: sousSol } : {}), ...(marge ? { marge } : {}), mention: MENTION_CONTROLE, phrases,
+    ...(sousSol ? { sous_sol: sousSol } : {}), ...(marge ? { marge } : {}), mention: al ? MENTION_CONTROLE_ALIGNE : MENTION_CONTROLE,
+    ...(al ? { alignement: { sdp_reference_m2: sdp, sdp_batiment_approchee_m2: al.sdpBatimentM2, sdp_bilan_m2: sdpBilan, coefficient_geographique: al.coefGeographique, coefficient_indexation: r2(BT01_GRILLE_SUR_BAREME.coef * 10000) / 10000, cout_sur_sdp_bilan_eur_m2: sdpBilan > 0 ? r2(base / sdpBilan) : 0 } } : {}),
+    phrases,
   };
 }

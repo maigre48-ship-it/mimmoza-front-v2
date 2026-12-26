@@ -236,6 +236,8 @@ const artefact = (f: FichierPlans) => `${SEAU_LIVRABLES}:${f.chemin}#sha256=${f.
 const donneesChiffrage = (r: ResultatPlans) => ({
   travail_id: `${PREFIXE_TRAVAIL_MAQUETTE}${r.empreinte}`, niveau: r.chiffrage.niveau, total_ht: r.chiffrage.total_ht, aleas_ht: r.chiffrage.aleas_ht,
   precision: r.chiffrage.precision, corps_etat: r.chiffrage.corps_etat, non_chiffres: r.chiffrage.non_chiffres.slice(0, 12), source: 'bareme_maquette',
+  // BAREME-UNIQUE-2 (COPILOT_BAREME_ALIGNE ; éteint : absent, données d'avant) : bâtiment chiffré, pour le contrôle de M13.
+  ...(valeurInterrupteur(lireEnv, 'COPILOT_BAREME_ALIGNE') === 'actif' && r.bilan.sdp_approchee_m2 ? { maquette_chiffree: { sdp_approchee_m2: r.bilan.sdp_approchee_m2, shab_m2: r.bilan.shab_m2, niveaux: r.bilan.niveaux, coefficient_regional: r.dpgf.coefficient_regional, departement: r.departement, date_valeur: r.dpgf.date_valeur } } : {}),
 });
 
 // ── Exécutants ──────────────────────────────────────────────────────────────

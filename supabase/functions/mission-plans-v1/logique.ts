@@ -31,6 +31,9 @@ export const INTERRUPTEUR_PLANS_REDRESSES = 'COPILOT_PLANS_REDRESSES';
 // PLANCHES-FORMAT-1 : planches posées sur une feuille ISO A (A3 → A2 → A1 ; 1/100 sinon 1/200), format écrit dans le
 // cartouche et le livrable, SEULEMENT interrupteur allumé ; éteint : fichiers identiques à l'octet (testé).
 export const INTERRUPTEUR_PLANCHES_FORMAT_ISO = 'COPILOT_PLANCHES_FORMAT_ISO';
+// BAREME-UNIQUE-2 : quantitatif d'un collectif au périmètre du barème (postes de la grille sans règle de métré) SEULEMENT
+// interrupteur allumé ; éteint : chiffrage, DPGF et fichiers identiques à l'octet (testé). Même nom que côté copilot-chat.
+export const INTERRUPTEUR_BAREME_ALIGNE = 'COPILOT_BAREME_ALIGNE';
 // M10-M19-PERMIS-1 : livrables « pmr » (M10) et « permis » (M19), traités à part (complements.ts).
 import { demandeComplements, traiterComplements } from './complements.ts';
 
@@ -81,7 +84,8 @@ export async function traiterPlans(req: Request, d: DependancesPlans): Promise<R
   const t0 = Date.now();
   const redresser = valeurInterrupteur(lire, INTERRUPTEUR_PLANS_REDRESSES) === 'actif';
   const formatIso = valeurInterrupteur(lire, INTERRUPTEUR_PLANCHES_FORMAT_ISO) === 'actif';
-  const r = produireLivrables({ proposition: corps.proposition, livrables, emisLe, ...(redresser ? { redresserPlans: true } : {}), ...(formatIso ? { formatIso: true } : {}) });
+  const aligne = valeurInterrupteur(lire, INTERRUPTEUR_BAREME_ALIGNE) === 'actif';
+  const r = produireLivrables({ proposition: corps.proposition, livrables, emisLe, ...(redresser ? { redresserPlans: true } : {}), ...(formatIso ? { formatIso: true } : {}), ...(aligne ? { baremeAligne: true } : {}) });
   if (!r.ok) return json(422, { ok: false, raison: r.raison });
   const p = r.production;
   const fichiers: { livrable: string; nature: NatureFichier; nom: string; libelle: string; chemin: string; octets: number; sha256: string; niveau?: number }[] = [];

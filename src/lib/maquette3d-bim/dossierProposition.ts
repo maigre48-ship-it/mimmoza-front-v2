@@ -102,6 +102,11 @@ export interface OptionsDossier {
    * base de surface (SDP approchée et SHAB du dessin). Absente : dossier identique à l'octet (testé).
    */
   readonly repereBareme?: { readonly zone?: string | null; readonly gamme?: "economique" | "standard" | "premium" | null; readonly coefIndexation?: number | null } | null;
+  /**
+   * BAREME-UNIQUE-2 (interrupteur COPILOT_BAREME_ALIGNE, éteint : l'appelant ne passe rien) : quantitatif d'un collectif
+   * au périmètre du barème (option `baremeAligne` de quantifierMaquette). Absente : dossier identique à l'octet (testé).
+   */
+  readonly baremeAligne?: boolean;
 }
 
 const cents = (v: number): number => Math.round(v * 100 + (v >= 0 ? 1e-7 : -1e-7));
@@ -151,7 +156,7 @@ export function dossierDepuisEntree(e: EntreePlanPropose, o: OptionsDossier): Re
   if (r.bilan.niveaux > NIVEAUX_MAX_DOSSIER) return { ok: false, raison: `${r.bilan.niveaux} niveaux dessinés : au-delà de ${NIVEAUX_MAX_DOSSIER}, non produit automatiquement` };
   const maquette = r.maquette;
   const departement = o.departement ? normaliserDepartement(o.departement) : null;
-  const q = quantifierMaquette(maquette, { meubles: [] });
+  const q = quantifierMaquette(maquette, o.baremeAligne ? { meubles: [], baremeAligne: true } : { meubles: [] });
   const ch = chiffrerMaquette(q, { departement });
   const empreinte = empreinteTexte(JSON.stringify([maquette.pieces, maquette.ouvertures, maquette.murs ?? null]));
   const date = o.emisLe.slice(0, 10);

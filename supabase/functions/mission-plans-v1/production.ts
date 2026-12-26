@@ -229,6 +229,8 @@ export function produireLivrables(entree: {
   readonly redresserPlans?: boolean;
   /** PLANCHES-FORMAT-1 : planches sur feuille ISO A (COPILOT_PLANCHES_FORMAT_ISO=actif, lu par logique.ts) ; absent : comme avant. */
   readonly formatIso?: boolean;
+  /** BAREME-UNIQUE-2 (COPILOT_BAREME_ALIGNE) : quantitatif du collectif au périmètre du barème ; absent : d'avant. */
+  readonly baremeAligne?: boolean;
 }): ResultatProduction {
   const p = lirePropositionMission(entree.proposition);
   if (!p) return { ok: false, raison: 'proposition de maquette (M07) illisible' };
@@ -240,7 +242,7 @@ export function produireLivrables(entree: {
   const t = terrainReuni(p);
   if (!t.ok) return { ok: false, raison: t.raison };
   const terrain = t.terrain;
-  const r = dossierDepuisProposition(p, { emisLe: entree.emisLe, ...(terrain ? { reunir: () => terrain.geo } : {}), ...(entree.redresserPlans ? { redresserPlans: true } : {}), ...(entree.formatIso ? { formatIso: true } : {}) });
+  const r = dossierDepuisProposition(p, { emisLe: entree.emisLe, ...(terrain ? { reunir: () => terrain.geo } : {}), ...(entree.redresserPlans ? { redresserPlans: true } : {}), ...(entree.formatIso ? { formatIso: true } : {}), ...(entree.baremeAligne ? { baremeAligne: true } : {}) });
   if (!r.ok) return { ok: false, raison: r.raison };
   const d0 = r.dossier;
   const d: DossierProposition = {

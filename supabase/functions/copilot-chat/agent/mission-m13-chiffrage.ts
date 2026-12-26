@@ -62,6 +62,8 @@ export interface CoutChiffre {
   readonly aleasPct: number | null;
   /** Source affichée du coût des travaux. */
   readonly source: string;
+  /** BAREME-UNIQUE-2 : bâtiment chiffré (maquette proposée), seulement si M12a l'a transmis (COPILOT_BAREME_ALIGNE). */
+  readonly maquette?: { readonly sdpBatimentM2: number; readonly coefGeographique: number; readonly sourceGeographique: string; readonly dateValeur: string | null };
 }
 
 /**
@@ -95,7 +97,12 @@ export function coutDepuisChiffrage(livres: Livres): CoutChiffre | null {
     if (!lots.length) continue;
     const aleasPct = ch.aleasHT !== null && ch.aleasHT >= 0 ? Math.round((ch.aleasHT / ch.totalHT) * 100000) / 1000 : null;
     const source = `chiffrage par corps d’état de la mission (${code} : totaux par lot de la DPGF ${bareme ? 'de la maquette proposée, barème Mimmoza' : 'du service moteur'}, chiffrage ${ch.niveau}${ch.precision ? `, précision ${ch.precision}` : ''}, réf. ${retour.reference})${nonChiffres.length ? ` ; ${nonChiffres.length} ouvrage(s) non chiffré(s) : total partiel` : ''} — estimation à valider par un économiste de la construction`;
-    return { code, retour, lots, aleasPct, source };
+    // BAREME-UNIQUE-2 : lu sans confiance ; absent (interrupteur éteint côté M12a) → objet d'avant.
+    const mq = bareme ? obj(d.maquette_chiffree) : {};
+    const sdpB = nb(mq.sdp_approchee_m2), coefB = nb(mq.coefficient_regional);
+    const maquette = sdpB !== null && sdpB > 0 && coefB !== null && coefB > 0
+      ? { sdpBatimentM2: sdpB, coefGeographique: coefB, sourceGeographique: `coefficient régional Mimmoza du département ${tx(mq.departement, 3) ?? '?'}`, dateValeur: tx(mq.date_valeur, 20) } : null;
+    return { code, retour, lots, aleasPct, source, ...(maquette ? { maquette } : {}) };
   }
   return null;
 }
