@@ -96,6 +96,7 @@ Fonctions Edge = fonctions dont le code (fermeture des imports) lit l'interrupte
 | `COPILOT_M07_LIVRABLES_ACHETES` | `copilot-chat` | `actif` | éteint |
 | `COPILOT_M07_VERSION_ATELIER` | `copilot-chat` | `actif` | éteint |
 | `COPILOT_MAQUETTE_3D` | `copilot-chat` | `actif` | éteint |
+| `COPILOT_MAQUETTE_AU_PROGRAMME` | `copilot-chat` (lu par M07 ; `mission-plans-v1` et le site dessinent selon le champ `programme.shab_cible_m2` reçu) | `actif` | éteint — MAQUETTE-PROGRAMME-1 (28/12/2026), à poser dans la liste `COPILOT_INTERRUPTEURS` APRÈS le déploiement du site et de `mission-plans-v1` |
 | `COPILOT_MIMMO_BIM17` | `copilot-chat` | `actif` | allumé (secret individuel) |
 | `COPILOT_MISSION_ARRET_DEPENDANTS` | `copilot-chat` | `actif` | éteint |
 | `COPILOT_MISSION_ASYNC` | `copilot-chat` | `actif` | éteint |

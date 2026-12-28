@@ -155,6 +155,11 @@ export interface ProgrammePlanPropose {
   /** Nombre de niveaux voulu (R+1 = 2). */
   readonly niveaux?: number | null;
   readonly nb_lls?: number | null;
+  /**
+   * MAQUETTE-PROGRAMME-1 : surface habitable VENDUE du programme (M06), transmise par M07 derrière
+   * COPILOT_MAQUETTE_AU_PROGRAMME. Présente : la maquette est dessinée pour elle (mode « au programme »). Absente : dessin d'avant.
+   */
+  readonly shab_cible_m2?: number | null;
 }
 
 export interface EntreePlanPropose {
@@ -217,6 +222,12 @@ export interface BilanPlanPropose {
   readonly hauteur_etage_m: number;
   /** PLANS-CONFORMES-2 (variante chambre accessible) : logements désignés accessibles. Absent sinon. */
   readonly logements_accessibles?: readonly string[];
+  /**
+   * MAQUETTE-PROGRAMME-1 (mode « au programme » seulement ; absent sinon) : SHAB du programme pour les logements placés
+   * (m², arrondie) et écart de la maquette en % (signé, 1 décimale).
+   */
+  readonly shab_programme_m2?: number;
+  readonly ecart_programme_pct?: number;
 }
 
 export type ResultatPlanPropose =
@@ -328,6 +339,122 @@ function repartir(typos: readonly Typo[], niveaux: number): PlotPlan[] {
 }
 
 const longueurPlot = (p: PlotPlan): number => p.wA + LARGEUR_CAGE_M + p.wB;
+
+// ───────────────────────── MAQUETTE-PROGRAMME-1 : maquette au programme ─────────────────────────
+/**
+ * Décision D-BU2-2 d'Albé (28/12/2026) : « la maquette est dessinée pour la surface vendue ». Mode actif SEULEMENT si le
+ * programme porte `shab_cible_m2` (M07 le transmet derrière COPILOT_MAQUETTE_AU_PROGRAMME) ; sinon `repartir` d'avant.
+ * Cause des +111 m² d'Ascain (855 dessinés pour 744 vendus) corrigée ici :
+ *   · largeur d'un logement = la plus grande de son côté de cage sur TOUS les niveaux : un T3 posé sur un T4 avait la
+ *     largeur du T4 (B11 : 95,7 m²), un T2 sur un T3 celle du T3 (B12 : 63,1 m²) → les logements sont groupés par
+ *     COLONNE (même côté de cage, du RDC au dernier niveau), la plus grande typologie d'abord : les colonnes mêlées sont
+ *     réduites au minimum ;
+ *   · chambres côte à côte de 2,90 m d'axe : T4 de 8,70 m (95,3 m² pour 82 visés) → 2,50 m d'axe au moins
+ *     (LARGEUR_CHAMBRE_PROGRAMME_M, nu ≥ 2,30 × 4,20 m ≈ 9,7 m², [H]) ; chambre accessible inchangée (3,00 m) ;
+ *   · surfaces visées 45 / 65 / 82 m² (64,25 m² en moyenne pour 25 / 50 / 25 %) alors que le programme vend 62 m² en
+ *     moyenne → cibles ramenées proportionnellement à la SHAB du programme ;
+ *   · largeurs : un seul facteur λ appliqué aux largeurs visées, borné par les minimums, cherché par dichotomie pour que
+ *     la SHAB dessinée = SHAB du programme (surface d'un logement affine en sa largeur : mesurée sur le dessin).
+ * L'écart restant est écrit dans les constats (« maquette : X m² habitables pour Y m² au programme, écart Z % »).
+ */
+export const LARGEUR_CHAMBRE_PROGRAMME_M = 2.5;
+export const TOLERANCE_SHAB_PROGRAMME = 0.03;
+const LAMBDA_MAX_PROGRAMME = 1.5;
+
+const surfacesAffines = new Map<Typo, { a: number; b: number }>();
+/** Surface (au nu intérieur) d'un logement de largeur w = a + b·w : mesurée sur le dessin à 6 et 7 m (exactement affine). */
+function surfaceAffine(t: Typo): { a: number; b: number } {
+  const deja = surfacesAffines.get(t);
+  if (deja) return deja;
+  const s = (w: number): number => {
+    const d: Dessin = { murs: [], ouvertures: [], pieces: [] };
+    dessinerLogement(d, "x", "x", t, w, PROFONDEUR_PLOT_M, (u, v) => [u, v], "c", "f", "r", "p");
+    return d.pieces.reduce((acc, pc) => acc + aire(pc.contour), 0);
+  };
+  const s6 = s(6), s7 = s(7);
+  const r = { a: s6 - 6 * (s7 - s6), b: s7 - s6 };
+  surfacesAffines.set(t, r);
+  return r;
+}
+const surfaceLogement = (t: Typo, w: number): number => { const f = surfaceAffine(t); return f.a + f.b * w; };
+
+/** Largeur minimale (axe) d'un logement au programme : séjour, chambres de 2,50 m, chambre accessible de 3,00 m. */
+function largeurMinProgramme(t: Typo, accessible: boolean): number {
+  const ch = CHAMBRES[t];
+  const chambres = !ch ? 0 : accessible && ch >= 2 ? CHAMBRE_ACCESSIBLE_AXE_M + (ch - 1) * LARGEUR_CHAMBRE_PROGRAMME_M : ch * LARGEUR_CHAMBRE_PROGRAMME_M;
+  return Math.ceil(Math.max(SEJOUR_MIN_M + 0.5, chambres) * 10 - 1e-9) / 10;
+}
+
+/** SHAB visée par typologie : repères SURFACE_CIBLE ramenés à la SHAB du programme (même répartition). */
+export function ciblesProgramme(demandes: readonly Typo[], shabCible: number): Record<Typo, number> {
+  const somme = demandes.reduce((s, t) => s + SURFACE_CIBLE[t], 0);
+  const k = somme > 0 ? shabCible / somme : 1;
+  return Object.fromEntries(TYPOS.map((t) => [t, SURFACE_CIBLE[t] * k])) as Record<Typo, number>;
+}
+
+/**
+ * Logements désignés accessibles (PLANS-CONFORMES-2, variante « économe ») : ≥ 20 % et au moins un des logements
+ * concernés (rez-de-chaussée sans ascenseur exigé, tous sinon), répartis d'un bâtiment à l'autre, les studios en dernier.
+ */
+function designerAccessibles(plots: readonly PlotPlan[], niveauxUtiles: number): Set<number> {
+  const accIdx = new Set<number>();
+  const tous = niveauxUtiles - 1 > ETAGES_SANS_ASCENSEUR_MAX;
+  const concernes: { idx: number; typo: Typo; niv: number; r: number; j: number }[] = [];
+  plots.forEach((p, j) => p.cotes.forEach((c, niv) => {
+    if (niv >= niveauxUtiles || (!tous && niv > 0)) return;
+    [...c.A, ...c.B].forEach((s, r) => concernes.push({ idx: s.idx, typo: s.typo, niv, r, j }));
+  }));
+  concernes.sort((a, b) => Number(a.typo === "T1") - Number(b.typo === "T1") || a.niv - b.niv || a.r - b.r || a.j - b.j);
+  const n = concernes.length ? Math.max(1, Math.ceil(concernes.length * PART_LOGEMENTS_ACCESSIBLES - 1e-9)) : 0;
+  for (const c of concernes.slice(0, n)) accIdx.add(c.idx);
+  return accIdx;
+}
+
+/**
+ * Répartition « au programme » : colonnes (côté de cage × niveaux) remplies la plus grande typologie d'abord ; plot j =
+ * colonne j (côté A) + colonne 2P−1−j (côté B), longueurs équilibrées ; dans une colonne mêlée, l'ordre des niveaux qui
+ * demande la largeur minimale la plus faible (logement accessible au RDC) ; largeurs par dichotomie sur λ. Pur.
+ */
+function repartirProgramme(typos: readonly Typo[], niveaux: number, cibles: Readonly<Record<Typo, number>>, econome: boolean): PlotPlan[] {
+  const maxNiv = Math.ceil(typos.length / niveaux);
+  const nPlots = Math.max(1, Math.ceil(maxNiv / MAX_PAR_PALIER));
+  const C = 2 * nPlots;
+  const cols: Slot[][] = Array.from({ length: C }, () => []);
+  typos.forEach((typo, idx) => cols[Math.floor(idx / niveaux)].push({ typo, idx }));
+  const construire = (): PlotPlan[] => Array.from({ length: nPlots }, (_, j) => ({
+    wA: 0, wB: 0,
+    cotes: Array.from({ length: niveaux }, (_, niv) => ({ A: cols[j][niv] ? [cols[j][niv]] : [], B: cols[C - 1 - j][niv] ? [cols[C - 1 - j][niv]] : [] })),
+  }));
+  const minimums = (acc: ReadonlySet<number>): number[] => cols.map((c) => Math.max(SEJOUR_MIN_M + 0.5, ...c.map((s) => largeurMinProgramme(s.typo, acc.has(s.idx)))));
+  const surfaceMin = (): number => {
+    const acc = econome ? designerAccessibles(construire(), niveaux) : new Set<number>();
+    const m = minimums(acc);
+    return cols.reduce((s, c, i) => s + c.reduce((t, x) => t + surfaceLogement(x.typo, m[i]), 0), 0);
+  };
+  if (econome) {
+    for (const c of cols) {
+      if (new Set(c.map((s) => s.typo)).size < 2) continue;
+      const avant = surfaceMin();
+      c.reverse();
+      if (!(surfaceMin() < avant - 1e-9)) c.reverse();
+    }
+  }
+  const acc = econome ? designerAccessibles(construire(), niveaux) : new Set<number>();
+  const mins = minimums(acc);
+  const visee = cols.map((c) => (c.length ? c.reduce((s, x) => { const f = surfaceAffine(x.typo); return s + (cibles[x.typo] - f.a) / f.b; }, 0) / c.length : 0));
+  const largeurs = (l: number): number[] => cols.map((_, i) => Math.max(mins[i], l * visee[i]));
+  const total = (w: readonly number[]): number => cols.reduce((s, c, i) => s + c.reduce((t, x) => t + surfaceLogement(x.typo, w[i]), 0), 0);
+  const objectif = typos.reduce((s, t) => s + cibles[t], 0);
+  let lo = 0;
+  let hi = LAMBDA_MAX_PROGRAMME;
+  if (total(largeurs(lo)) >= objectif) hi = lo;
+  else if (total(largeurs(hi)) <= objectif) lo = hi;
+  else for (let k = 0; k < 50; k++) { const m = (lo + hi) / 2; if (total(largeurs(m)) < objectif) lo = m; else hi = m; }
+  const w = largeurs(hi).map((x, i) => Math.max(mins[i], Math.round(x * 10) / 10));
+  const plots = construire();
+  plots.forEach((p, j) => { p.wA = w[j]; p.wB = w[C - 1 - j]; });
+  return plots;
+}
 
 // ───────────────────────── Pose sur la parcelle ─────────────────────────
 
@@ -673,13 +800,18 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
   const demandes = listeTypologies(P, constats);
   if (!demandes.length) return { ok: false, erreur: "programme vide : nombre de logements ou typologies attendus", constats };
 
+  // MAQUETTE-PROGRAMME-1 : SHAB du programme transmise (COPILOT_MAQUETTE_AU_PROGRAMME) → maquette au programme ; sinon null.
+  const shabCible = fin(P.shab_cible_m2) && P.shab_cible_m2 > 0 ? P.shab_cible_m2 : null;
+  const cibles = shabCible !== null ? ciblesProgramme(demandes, shabCible) : null;
+  const econome = (e.variantes?.chambre_accessible ?? VARIANTE_CHAMBRE_ACCESSIBLE) === "econome";
+
   // Ajustement : on retire les plus petits logements tant que le programme ne tient pas.
   let typos = [...demandes];
   let plots: PlotPlan[] = [];
   let pose: Pose | null = null;
   let motif = "";
   while (typos.length) {
-    plots = repartir(typos, Math.min(niveaux, typos.length));
+    plots = cibles ? repartirProgramme(typos, Math.min(niveaux, typos.length), cibles, econome) : repartir(typos, Math.min(niveaux, typos.length));
     const emprise = plots.reduce((s, p) => s + (longueurPlot(p) + EP_FACADE) * (PROFONDEUR_PLOT_M + EP_FACADE), 0);
     const pct = (emprise / surface) * 100;
     if (empMax !== null && pct > empMax + 1e-9) motif = `emprise ${fr(pct)} % > ${fr(empMax)} %`;
@@ -721,18 +853,7 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
   const varEscalier: VarianteEscalier = e.variantes?.escalier ?? VARIANTE_ESCALIER;
   const varChambre: VarianteChambreAccessible = e.variantes?.chambre_accessible ?? VARIANTE_CHAMBRE_ACCESSIBLE;
   const demi = varEscalier === "demi_tournant";
-  const accIdx = new Set<number>();
-  if (varChambre === "econome") {
-    const tous = niveauxUtiles - 1 > ETAGES_SANS_ASCENSEUR_MAX;
-    const concernes: { idx: number; typo: Typo; niv: number; r: number; j: number }[] = [];
-    plots.forEach((p, j) => p.cotes.forEach((c, niv) => {
-      if (niv >= niveauxUtiles || (!tous && niv > 0)) return;
-      [...c.A, ...c.B].forEach((s, r) => concernes.push({ idx: s.idx, typo: s.typo, niv, r, j }));
-    }));
-    concernes.sort((a, b) => Number(a.typo === "T1") - Number(b.typo === "T1") || a.niv - b.niv || a.r - b.r || a.j - b.j);
-    const n = concernes.length ? Math.max(1, Math.ceil(concernes.length * PART_LOGEMENTS_ACCESSIBLES - 1e-9)) : 0;
-    for (const c of concernes.slice(0, n)) accIdx.add(c.idx);
-  }
+  const accIdx = varChambre === "econome" ? designerAccessibles(plots, niveauxUtiles) : new Set<number>();
 
   // Dessin des niveaux, mis en place sur la parcelle.
   const th = pose.theta;
@@ -842,6 +963,21 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
   const emprise = dalles.filter((x) => x.niveau === 0).reduce((s, x) => s + aire(x.polygone_m), 0);
   const empPct = (emprise / surface) * 100;
   const shab = logements.reduce((s, l) => s + l.surface_m2, 0);
+  // MAQUETTE-PROGRAMME-1 : écart de la maquette au programme (mode « au programme » seulement).
+  const auProgramme = cibles ? (() => {
+    const cible = typos.reduce((s, t) => s + cibles[t], 0);
+    const ecart = Math.round(((shab - cible) / cible) * 1000) / 10;
+    const parTypo = TYPOS.filter((t) => logements.some((l) => l.typologie === t)).map((t) => {
+      const v = logements.filter((l) => l.typologie === t).map((l) => Math.round(l.surface_m2));
+      const [a, b] = [Math.min(...v), Math.max(...v)];
+      return `${v.length} ${t} de ${a === b ? fr(a, 0) : `${fr(a, 0)} à ${fr(b, 0)}`} m²`;
+    }).join(", ");
+    const hors = Math.abs(ecart) > TOLERANCE_SHAB_PROGRAMME * 100 + 1e-9;
+    const phrase = `Maquette au programme : ${fr(shab, 0)} m² habitables pour ${fr(cible, 0)} m² au programme, écart ${ecart > 0 ? "+" : ""}${fr(ecart, 1)} % (tolérance ±${fr(TOLERANCE_SHAB_PROGRAMME * 100, 0)} %) ; ${parTypo}.`
+      + (hors && ecart > 0 ? ` Écart restant au-delà de la tolérance : les largeurs minimales sont atteintes (séjour ${fr(SEJOUR_MIN_M + 0.5, 2)} m, chambres de ${fr(LARGEUR_CHAMBRE_PROGRAMME_M, 2)} m d'axe, chambre accessible de ${fr(CHAMBRE_ACCESSIBLE_AXE_M, 2)} m) et un logement prend la largeur de sa colonne de niveaux.` : "")
+      + (hors && ecart < 0 ? ` Écart restant au-delà de la tolérance : largeurs plafonnées à ${fr(LAMBDA_MAX_PROGRAMME * 100, 0)} % des largeurs visées.` : "");
+    return { cible: Math.round(cible), ecart, phrase };
+  })() : null;
   const margeMin = pose.marge;
   const m0 = conv.maquette;
   const maquette: Maquette = {
@@ -867,6 +1003,8 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
     "Stationnement, locaux communs, accessibilité PMR détaillée et structure ne sont pas étudiés.",
     MENTION_PROPOSITION,
   );
+  // MAQUETTE-PROGRAMME-1 : l'écart au programme en TÊTE des constats (lu par M08 « À savoir », la DPGF et la maquette).
+  if (auProgramme) constats.unshift(auProgramme.phrase);
   return {
     ok: true, plan, maquette, logements, constats, mention: MENTION_PROPOSITION,
     bilan: {
@@ -876,6 +1014,7 @@ export function proposerPlan(e: EntreePlanPropose): ResultatPlanPropose {
       lls: nLls, shab_m2: Math.round(shab), parties_communes_m2: Math.round(communs), plateaux_libres_m2: Math.round(libres),
       surface_pieces_m2: Math.round(shab + communs + libres), sdp_approchee_m2: Math.round(sdp), hauteur_etage_m: HAUTEUR_ETAGE_REFERENCE_M,
       ...(accIdx.size ? { logements_accessibles: logements.filter((l) => l.accessible).map((l) => l.id) } : {}),
+      ...(auProgramme ? { shab_programme_m2: auProgramme.cible, ecart_programme_pct: auProgramme.ecart } : {}),
     },
   };
 }

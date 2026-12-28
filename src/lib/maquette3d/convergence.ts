@@ -223,6 +223,19 @@ const estObjet = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const nombreOuNul = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const POINTS: readonly PointMesure[] = ["egout", "faitage", "acrotere"];
 
+/** MAQUETTE-PROGRAMME-1 : typologies transmises par M07 (entiers > 0, T1 à T5) ; null si absentes ou illisibles (comme avant). */
+function typologiesLues(v: unknown): Partial<Record<Typo, number>> | null {
+  if (!estObjet(v)) return null;
+  const t: Partial<Record<Typo, number>> = {};
+  for (const k of ["T1", "T2", "T3", "T4", "T5"] as const) {
+    const n = v[k];
+    if (n === undefined) continue;
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 200) return null;
+    if (n > 0) t[k] = n;
+  }
+  return Object.keys(t).length ? t : null;
+}
+
 /** Lecture SANS confiance d'une proposition (sortie d'outil) ; null si elle n'a pas la forme attendue. Pur. */
 export function lirePropositionMission(v: unknown): PropositionMission | null {
   if (!estObjet(v) || v["version"] !== "m07-maquette/1" || !estObjet(v["regles"]) || !estObjet(v["programme"])) return null;
@@ -245,7 +258,11 @@ export function lirePropositionMission(v: unknown): PropositionMission | null {
       recul_limites_m: nombreOuNul(r["recul_limites_m"]), pleine_terre_min_pct: nombreOuNul(r["pleine_terre_min_pct"]),
       mixite_sociale_pct: nombreOuNul(r["mixite_sociale_pct"]),
     },
-    programme: { nb_logements: nombreOuNul(p["nb_logements"]), typologies: null, niveaux: nombreOuNul(p["niveaux"]), nb_lls: nombreOuNul(p["nb_lls"]) },
+    programme: {
+      nb_logements: nombreOuNul(p["nb_logements"]), typologies: typologiesLues(p["typologies"]), niveaux: nombreOuNul(p["niveaux"]), nb_lls: nombreOuNul(p["nb_lls"]),
+      // MAQUETTE-PROGRAMME-1 : SHAB vendue transmise par M07 (COPILOT_MAQUETTE_AU_PROGRAMME) ; absente : clé absente (sortie d'avant).
+      ...(typeof p["shab_cible_m2"] === "number" && Number.isFinite(p["shab_cible_m2"]) && p["shab_cible_m2"] > 0 ? { shab_cible_m2: p["shab_cible_m2"] } : {}),
+    },
     sources: Array.isArray(v["sources"]) ? v["sources"].filter((x): x is string => typeof x === "string").slice(0, 20) : [],
   };
 }

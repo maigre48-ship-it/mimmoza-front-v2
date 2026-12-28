@@ -34,6 +34,16 @@ export const CODE_M07_MAQUETTE: CodeModule = 'M07';
 
 const lireEnv = (k: string): string | undefined => (typeof Deno !== 'undefined' ? Deno.env.get(k) : undefined);
 
+/**
+ * MAQUETTE-PROGRAMME-1 (28/12/2026, décision D-BU2-2 d'Albé : « la maquette est dessinée pour la surface vendue ») :
+ * allumé, M07 transmet au dessin la SHAB vendue du programme de M06 (`shab_cible_m2`) et ses typologies ; planPropose.ts
+ * dessine alors la maquette pour cette surface (mode « au programme »). ÉTEINT par défaut : proposition d'avant, à l'octet.
+ */
+export const INTERRUPTEUR_MAQUETTE_AU_PROGRAMME = 'COPILOT_MAQUETTE_AU_PROGRAMME';
+export function maquetteAuProgrammeActive(lire: (k: string) => string | undefined = lireEnv): boolean {
+  return valeurInterrupteur(lire, INTERRUPTEUR_MAQUETTE_AU_PROGRAMME) === 'actif';
+}
+
 /** Allumé seulement avec COPILOT_MAQUETTE_3D (le site doit savoir ouvrir la maquette). */
 export function m07MaquetteActive(lire: (k: string) => string | undefined = lireEnv): boolean {
   return valeurInterrupteur(lire, INTERRUPTEUR_M07_MAQUETTE) === 'actif' && maquette3dActive(lire);
@@ -43,6 +53,7 @@ export function m07MaquetteActive(lire: (k: string) => string | undefined = lire
 export const MENTION_PROPOSITION_M07 = "Proposition indicative Mimmoza — ni plan d'architecte ni étude de capacité : à faire vérifier par un professionnel.";
 
 export type PointMesureM07 = 'egout' | 'faitage' | 'acrotere';
+export type TypoM07 = 'T1' | 'T2' | 'T3' | 'T4' | 'T5';
 /** Entrée de « Mimmoza dessine » (forme d'EntreePlanPropose du site ; `parcelles_geo` : contours WGS84 du cadastre). */
 export interface PropositionMaquetteM07 {
   readonly version: 'm07-maquette/1';
@@ -56,7 +67,11 @@ export interface PropositionMaquetteM07 {
     readonly emprise_sol_max_pct: number | null; readonly recul_voie_m: number | null; readonly recul_limites_m: number | null;
     readonly pleine_terre_min_pct: number | null; readonly mixite_sociale_pct: number | null;
   };
-  readonly programme: { readonly nb_logements: number | null; readonly typologies: null; readonly niveaux: number | null; readonly nb_lls: number | null };
+  readonly programme: {
+    readonly nb_logements: number | null; readonly typologies: Readonly<Partial<Record<TypoM07, number>>> | null; readonly niveaux: number | null; readonly nb_lls: number | null;
+    /** MAQUETTE-PROGRAMME-1 (COPILOT_MAQUETTE_AU_PROGRAMME ; absent sinon) : SHAB vendue du programme de M06. */
+    readonly shab_cible_m2?: number;
+  };
   /** D'où vient chaque valeur (affiché sous la carte et dans le rapport). */
   readonly sources: readonly string[];
 }
@@ -87,7 +102,7 @@ export function pointMesureDeReference(r: unknown): PointMesureM07 | null {
  * Entrée de la proposition à partir des modules LIVRÉS (pur). Erreur motivée si la parcelle, une hauteur (ou un nombre de
  * niveaux) ou le programme manquent : jamais de valeur supposée.
  */
-export function propositionDepuisLivres(livres: ReadonlyMap<CodeModule, ResultatModule>):
+export function propositionDepuisLivres(livres: ReadonlyMap<CodeModule, ResultatModule>, o: { readonly auProgramme?: boolean } = {}):
   { ok: true; proposition: Omit<PropositionMaquetteM07, 'parcelles_geo'> } | { ok: false; raison: string } {
   const m01 = obj(livres.get('M01')?.donnees), m03 = obj(livres.get('M03')?.donnees), m06d = livres.get('M06')?.donnees;
   const m06 = obj(m06d);
@@ -133,6 +148,9 @@ export function propositionDepuisLivres(livres: ReadonlyMap<CodeModule, Resultat
   }
   if (logements === null) return { ok: false, raison: 'nombre de logements du programme (M06) absent' };
   sources.push(`${logements} logement(s) du programme de M06${vr ? (vr.origine === 'souhaite' ? ` (programme souhaité au configurateur, retenu par M06 dans l’enveloppe — plafond calculé : ${vr.plafond.logements ?? '?'} logements)` : ` (variante ${vr.code} retenue)`) : m06.plafond_theorique === true || m06.logements_au_plus !== undefined ? ' (plafond théorique : réduit sur le dessin si la parcelle ne le permet pas)' : ''}`);
+  // MAQUETTE-PROGRAMME-1 (allumé seulement) : SHAB vendue (programme retenu, sinon M06) et typologies de M06 (somme = logements).
+  const auProg = o.auProgramme ? auProgrammeDeM06(m06, vr?.shab_m2 ?? pos(m06.shab_m2), logements) : null;
+  if (auProg) sources.push(`maquette dessinée pour la surface vendue : ${fr(auProg.shab_cible_m2)} m² habitables du programme de M06${auProg.typologies ? ` (${(['T1', 'T2', 'T3', 'T4', 'T5'] as const).filter((t) => auProg.typologies![t]).map((t) => `${auProg.typologies![t]} ${t}`).join(' + ')})` : ''} ; l’écart restant est dit sur la maquette`);
   const commune = tx(m01.commune, 120);
   return {
     ok: true,
@@ -144,10 +162,27 @@ export function propositionDepuisLivres(livres: ReadonlyMap<CodeModule, Resultat
         hauteur_max_m: hauteur, point_mesure: point, niveaux_max: niveauxMax, emprise_sol_max_pct: emprise, recul_voie_m: reculVoie,
         recul_limites_m: reculLim, pleine_terre_min_pct: pleineTerre, mixite_sociale_pct: mixite,
       },
-      programme: { nb_logements: logements, typologies: null, niveaux, nb_lls: vr && vr.logements_sociaux > 0 ? vr.logements_sociaux : null },
+      programme: {
+        nb_logements: logements, typologies: auProg?.typologies ?? null, niveaux, nb_lls: vr && vr.logements_sociaux > 0 ? vr.logements_sociaux : null,
+        ...(auProg ? { shab_cible_m2: auProg.shab_cible_m2 } : {}),
+      },
       sources,
     },
   };
+}
+
+/** MAQUETTE-PROGRAMME-1 — SHAB cible et typologies (entiers ≥ 0, somme = logements ; sinon null) lues dans M06. Pure. */
+export function auProgrammeDeM06(m06: Obj, shab: number | null, logements: number):
+  { shab_cible_m2: number; typologies: Partial<Record<TypoM07, number>> | null } | null {
+  if (shab === null) return null;
+  const t = obj(m06.typologies);
+  const typologies: Partial<Record<TypoM07, number>> = {};
+  let somme = 0;
+  for (const k of ['T1', 'T2', 'T3', 'T4', 'T5'] as const) {
+    const n = nb(t[k]);
+    if (n !== null && Number.isInteger(n) && n > 0) { typologies[k] = n; somme += n; }
+  }
+  return { shab_cible_m2: Math.round(shab * 100) / 100, typologies: somme === logements ? typologies : null };
 }
 
 /** Contours des parcelles au cadastre (API Carto) ; erreur motivée si l'un manque (rien n'est livré sans parcelle). */
@@ -186,9 +221,9 @@ function texteLivrable(p: PropositionMaquetteM07): Bloc {
 }
 
 /** Exécutant de M07 « maquette proposée » (cadastre injecté : tests sans réseau). */
-export function executeurM07Maquette(chercher: Chercher = chercherReseau): Executeur {
+export function executeurM07Maquette(chercher: Chercher = chercherReseau, lire: (k: string) => string | undefined = lireEnv): Executeur {
   return async (c: ContexteExecution): Promise<ResultatModule> => {
-    const e = propositionDepuisLivres(c.livres);
+    const e = propositionDepuisLivres(c.livres, maquetteAuProgrammeActive(lire) ? { auProgramme: true } : {});
     if (!e.ok) throw new PanneModule(`maquette 3D non proposée : ${e.raison}`);
     const g = await contoursParcelles(e.proposition.parcelles, chercher);
     if (!g.ok) throw new PanneModule(`maquette 3D non proposée : ${g.raison}`);
