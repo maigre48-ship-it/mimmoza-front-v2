@@ -120,14 +120,15 @@ test('allumé : la maquette est dessinée pour les 744 m² vendus (756 m², +1,7
   assert.equal(c.marge!.actuelle_pct, 25.9, 'marge 22,5 % → 25,9 % (fixture synthétique)');
 });
 
-test('allumé avec COPILOT_BAREME_ALIGNE : bâtiment chiffré 756 m² SHAB / 992 m² SDP, l’alerte « dépasse le programme » disparaît, marge 18,8 % → 22,3 %', async () => {
+test('allumé avec COPILOT_BAREME_ALIGNE (BAREME-UNIQUE-3) : bâtiment chiffré 756 m² SHAB / 992 m² SDP, ligne « petit collectif simple », bas de fourchette, l’alerte « dépasse le programme » disparaît, marge 20,9 %', async () => {
   const on = await mission(true, true);
-  assert.deepEqual(chiffrage(on).maquette_chiffree, { sdp_approchee_m2: 992, shab_m2: 756, niveaux: 2, coefficient_regional: 1.03, departement: '64', date_valeur: '2026-09' });
-  assert.equal(chiffrage(on).total_ht, 1_603_427.89);
+  assert.deepEqual(chiffrage(on).maquette_chiffree, { sdp_approchee_m2: 992, shab_m2: 756, niveaux: 2, coefficient_regional: 1.03, departement: '64', date_valeur: '2026-09', logements: 12, ascenseur: false, sous_sol: false });
+  assert.equal(chiffrage(on).total_ht, 1_637_572.39, 'volets roulants par défaut inclus (BAREME-UNIQUE-3, D-BU2-3)');
   const c = on.d.controle_cout!;
-  assert.equal(c.verdict, 'sous_fourchette', 'aucun chiffre forcé : le verdict reste celui de la base (D-BU2-1)');
-  assert.equal(Math.round(c.cout_retenu_eur_m2_sdp), 1729);
-  assert.equal(c.marge!.actuelle_pct, 22.3);
-  assert.equal(c.marge!.au_central!.marge_sur_ca_pct, 11.2);
+  assert.equal(c.verdict, 'bas_de_fourchette', 'ligne « petit collectif simple » de BAREME-UNIQUE-3 (D-BU2-1), aucun chiffre forcé');
+  assert.equal(Math.round(c.cout_retenu_eur_m2_sdp), 1767);
+  assert.equal(c.marge!.actuelle_pct, 20.9);
+  assert.equal(c.marge!.au_central!.marge_sur_ca_pct, 19.6);
+  assert.match(on.md, /petit collectif simple/);
   assert.doesNotMatch(on.md, /dépasse le programme du bilan/);
 });
