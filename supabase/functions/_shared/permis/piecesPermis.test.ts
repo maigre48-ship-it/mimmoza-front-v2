@@ -29,8 +29,10 @@ test('pièces du Cerfa : PC1 à PC8 et attestations, chacune préparée ou à fo
   assert.ok(d.sources.some((s) => s.url === 'https://www.service-public.gouv.fr/particuliers/vosdroits/F1986'));
   const notice = Object.fromEntries(d.notice.map((l) => [l.libelle, l.valeur]));
   assert.match(notice['Zonage du PLU'], /zone UC/);
-  assert.match(notice['Emprise au sol'], /605 m².*maximum lu au PLU : 939 m²/);
-  assert.match(notice['Hauteur'], /R\+1.*maximum lu au PLU : 7 m/);
+  // À VALIDER PAR ALBÉ (TEXTES-PERMIS-1) : « maximum lu au PLU : 939 m² » / « : 7 m » avant. `emprise_max_m2` et
+  // `hauteur_max_m` sont les plafonds CALCULÉS de l'enveloppe M03 : sans valeur lue transmise, ils ne sont plus dits « lus ».
+  assert.match(notice['Emprise au sol'], /605 m².*plafond calculé par Mimmoza : 939 m²/);
+  assert.match(notice['Hauteur'], /R\+1.*plafond calculé par Mimmoza : 7 m/);
   assert.match(notice['Stationnement'], /5 %/);
 });
 
