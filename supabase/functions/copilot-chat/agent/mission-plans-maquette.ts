@@ -213,6 +213,15 @@ async function appeler(c: ContexteExecution, code: 'M08' | 'M12a' | 'M12b', livr
 const pct = (v: number, total: number) => `${(Math.round((v / total) * 1000) / 10).toFixed(1).replace('.', ',')} %`;
 const m2 = (v: number | null) => (v === null ? '?' : `${String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} m²`);
 
+/**
+ * BAREME-UNIQUE-3 (D-BU2-3, COPILOT_BAREME_ALIGNE) : « volets roulants inclus par défaut », repris du constat de
+ * mission-plans-v1 (CONSTAT_VOLETS_DEFAUT de dossierProposition) ; éteint ou constat absent : '' (texte d'avant).
+ */
+const voletsParDefaut = (r: ResultatPlans): string => {
+  const v = valeurInterrupteur(lireEnv, 'COPILOT_BAREME_ALIGNE') === 'actif' ? r.constats.find((x) => x.startsWith('Volets roulants inclus par défaut')) : undefined;
+  return v ? `\n${v}` : '';
+};
+
 /** Tableau des montants par lot (barème, hors aléas). Pur. */
 export function tableauChiffrageMaquette(r: ResultatPlans): string {
   const ch = r.chiffrage;
@@ -222,6 +231,7 @@ export function tableauChiffrageMaquette(r: ResultatPlans): string {
     `| | **Total travaux (hors aléas)** | **${eurHT(ch.total_ht)}** | 100,0 % |`,
     r.bilan.shab_m2 ? `\nSoit ${eurHT(ch.total_ht / r.bilan.shab_m2).replace(' € HT', ' € HT / m² habitable')} (${m2(r.bilan.shab_m2)} habitables dessinés).` : '',
     ch.non_chiffres.length ? `\n**Non chiffré (à ajouter)**\n${ch.non_chiffres.slice(0, 12).map((x) => `- ${x}`).join('\n')}${ch.non_chiffres.length > 12 ? `\n- … et ${ch.non_chiffres.length - 12} autre(s), dans la DPGF` : ''}` : '',
+    voletsParDefaut(r),
     `\nNiveau du chiffrage : ${ch.niveau}${ch.precision ? `, précision ${ch.precision}` : ''} ; grille de référence Mimmoza${r.dpgf.date_valeur ? ` (valeur ${r.dpgf.date_valeur})` : ''}${r.departement && r.dpgf.coefficient_regional !== null ? ` × coefficient régional du département ${r.departement} (×${String(r.dpgf.coefficient_regional).replace('.', ',')})` : ''}. Aléas comptés à part dans le bilan.`,
   ].filter(Boolean).join('\n');
 }
@@ -237,7 +247,14 @@ const donneesChiffrage = (r: ResultatPlans) => ({
   travail_id: `${PREFIXE_TRAVAIL_MAQUETTE}${r.empreinte}`, niveau: r.chiffrage.niveau, total_ht: r.chiffrage.total_ht, aleas_ht: r.chiffrage.aleas_ht,
   precision: r.chiffrage.precision, corps_etat: r.chiffrage.corps_etat, non_chiffres: r.chiffrage.non_chiffres.slice(0, 12), source: 'bareme_maquette',
   // BAREME-UNIQUE-2 (COPILOT_BAREME_ALIGNE ; éteint : absent, données d'avant) : bâtiment chiffré, pour le contrôle de M13.
-  ...(valeurInterrupteur(lireEnv, 'COPILOT_BAREME_ALIGNE') === 'actif' && r.bilan.sdp_approchee_m2 ? { maquette_chiffree: { sdp_approchee_m2: r.bilan.sdp_approchee_m2, shab_m2: r.bilan.shab_m2, niveaux: r.bilan.niveaux, coefficient_regional: r.dpgf.coefficient_regional, departement: r.departement, date_valeur: r.dpgf.date_valeur } } : {}),
+  ...(valeurInterrupteur(lireEnv, 'COPILOT_BAREME_ALIGNE') === 'actif' && r.bilan.sdp_approchee_m2 ? { maquette_chiffree: { sdp_approchee_m2: r.bilan.sdp_approchee_m2, shab_m2: r.bilan.shab_m2, niveaux: r.bilan.niveaux, coefficient_regional: r.dpgf.coefficient_regional, departement: r.departement, date_valeur: r.dpgf.date_valeur, ...programmeChiffre(r) } } : {}),
+});
+/**
+ * BAREME-UNIQUE-3 (allumé seulement) : programme du bâtiment chiffré, pour la ligne de référence du contrôle — logements
+ * dessinés, ascenseur = lot 17 chiffré, sous-sol : la maquette PROPOSÉE (planPropose) ne dessine aucun niveau enterré.
+ */
+const programmeChiffre = (r: ResultatPlans) => ({
+  logements: r.bilan.logements, ascenseur: r.chiffrage.corps_etat.some((x) => x.lot === '17' && x.montant_ht > 0), sous_sol: false,
 });
 
 // ── Exécutants ──────────────────────────────────────────────────────────────

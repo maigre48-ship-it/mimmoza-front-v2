@@ -63,7 +63,7 @@ export interface CoutChiffre {
   /** Source affichée du coût des travaux. */
   readonly source: string;
   /** BAREME-UNIQUE-2 : bâtiment chiffré (maquette proposée), seulement si M12a l'a transmis (COPILOT_BAREME_ALIGNE). */
-  readonly maquette?: { readonly sdpBatimentM2: number; readonly coefGeographique: number; readonly sourceGeographique: string; readonly dateValeur: string | null };
+  readonly maquette?: { readonly sdpBatimentM2: number; readonly coefGeographique: number; readonly sourceGeographique: string; readonly dateValeur: string | null; readonly logements?: number | null; readonly ascenseur?: boolean | null; readonly sousSol?: boolean | null };
 }
 
 /**
@@ -101,10 +101,20 @@ export function coutDepuisChiffrage(livres: Livres): CoutChiffre | null {
     const mq = bareme ? obj(d.maquette_chiffree) : {};
     const sdpB = nb(mq.sdp_approchee_m2), coefB = nb(mq.coefficient_regional);
     const maquette = sdpB !== null && sdpB > 0 && coefB !== null && coefB > 0
-      ? { sdpBatimentM2: sdpB, coefGeographique: coefB, sourceGeographique: `coefficient régional Mimmoza du département ${tx(mq.departement, 3) ?? '?'}`, dateValeur: tx(mq.date_valeur, 20) } : null;
+      ? { sdpBatimentM2: sdpB, coefGeographique: coefB, sourceGeographique: `coefficient régional Mimmoza du département ${tx(mq.departement, 3) ?? '?'}`, dateValeur: tx(mq.date_valeur, 20), ...programmeDuChiffrage(mq) } : null;
     return { code, retour, lots, aleasPct, source, ...(maquette ? { maquette } : {}) };
   }
   return null;
+}
+
+/** BAREME-UNIQUE-3 : programme du bâtiment chiffré, lu sans confiance ; champ absent ou illisible → non transmis (ligne d'avant). */
+function programmeDuChiffrage(mq: Record<string, unknown>): { logements?: number; ascenseur?: boolean; sousSol?: boolean } {
+  const lg = nb(mq.logements);
+  return {
+    ...(lg !== null && Number.isInteger(lg) && lg > 0 && lg < 10_000 ? { logements: lg } : {}),
+    ...(typeof mq.ascenseur === 'boolean' ? { ascenseur: mq.ascenseur } : {}),
+    ...(typeof mq.sous_sol === 'boolean' ? { sousSol: mq.sous_sol } : {}),
+  };
 }
 
 /** Entrées du bilan de M13 où le chiffrage remplace le ratio (une seule source de coût ; aléas du chiffrage s'il les donne). Pure. */

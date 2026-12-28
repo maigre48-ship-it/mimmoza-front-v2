@@ -21,7 +21,9 @@
 import { entreeDepuisPropositionMission, type PropositionMission } from "../maquette3d/convergence.ts";
 import { proposerPlan, MENTION_PROPOSITION, type BilanPlanPropose, type EntreePlanPropose } from "../maquette3d/planPropose.ts";
 import type { Maquette } from "../maquette3d/modele.ts";
-import { quantifierMaquette } from "./quantitatifMaquette.ts";
+import { HYP_VOLETS_DEFAUT, quantifierMaquette } from "./quantitatifMaquette.ts";
+/** BAREME-UNIQUE-3 : début du constat des volets par défaut (relu par M12a dans copilot-chat). */
+export const CONSTAT_VOLETS_DEFAUT = "Volets roulants inclus par défaut";
 import { chiffrerMaquette, dpgfDeLaMaquette, empreinteTexte } from "./chiffrageMaquetteBim.ts";
 import { normaliserDepartement } from "./coefficientsRegionauxStudio.ts";
 import type { Dpgf } from "../bim/dpgf.ts";
@@ -156,7 +158,8 @@ export function dossierDepuisEntree(e: EntreePlanPropose, o: OptionsDossier): Re
   if (r.bilan.niveaux > NIVEAUX_MAX_DOSSIER) return { ok: false, raison: `${r.bilan.niveaux} niveaux dessinés : au-delà de ${NIVEAUX_MAX_DOSSIER}, non produit automatiquement` };
   const maquette = r.maquette;
   const departement = o.departement ? normaliserDepartement(o.departement) : null;
-  const q = quantifierMaquette(maquette, o.baremeAligne ? { meubles: [], baremeAligne: true } : { meubles: [] });
+  // BAREME-UNIQUE-3 (D-BU2-3) : avec `baremeAligne`, volets roulants par défaut dans un collectif proposé.
+  const q = quantifierMaquette(maquette, o.baremeAligne ? { meubles: [], baremeAligne: true, voletsParDefaut: "roulants" } : { meubles: [] });
   const ch = chiffrerMaquette(q, { departement });
   const empreinte = empreinteTexte(JSON.stringify([maquette.pieces, maquette.ouvertures, maquette.murs ?? null]));
   const date = o.emisLe.slice(0, 10);
@@ -181,6 +184,13 @@ export function dossierDepuisEntree(e: EntreePlanPropose, o: OptionsDossier): Re
     "Aléas non appliqués (comptés à part dans le bilan) ; meubles et décoration hors chiffrage.",
     "Chiffrage et plans de la maquette telle que Mimmoza l'a proposée : une maquette modifiée ensuite sur /maquette-3d n'est pas reprise ici.",
   );
+  // BAREME-UNIQUE-3 : dit seulement quand des volets ont été ajoutés par défaut (option `baremeAligne`, collectif).
+  const voletsDefaut = q.postes.filter((p) => p.ouvrage === "volet-roulant" && p.hypotheses.includes(HYP_VOLETS_DEFAUT));
+  if (voletsDefaut.length) {
+    const nbV = Math.round(voletsDefaut.reduce((t, p) => t + (p.quantite ?? 0), 0));
+    const mtV = ch.lots.flatMap((l) => l.lignes).filter((x) => x.ouvrage === "volet-roulant").reduce((t, x) => t + (x.montantHT ?? 0), 0);
+    constats.push(`${CONSTAT_VOLETS_DEFAUT} : ${nbV} (un par fenêtre ou baie de façade), ${String(Math.round(mtV)).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} € HT ; modifiables (réglages « Extérieur »).`);
+  }
   // BAREMES-UNIQUES-1 : option absente → rien calculé, rien ajouté (sortie d'avant).
   const repere = o.repereBareme ? repereBareme({
     montantHT: chiffrage.total_ht,
