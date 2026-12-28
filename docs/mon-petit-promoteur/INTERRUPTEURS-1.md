@@ -119,6 +119,7 @@ Fonctions Edge = fonctions dont le code (fermeture des imports) lit l'interrupte
 | `COPILOT_REPONSE_BLOCS` | `copilot-chat` | `actif` | allumé (secret individuel) |
 | `COPILOT_ROUTAGE` | `copilot-chat` | `par-tache` | éteint |
 | `COPILOT_SECOND_BILAN_PRIX_M13` | `copilot-chat` | `actif` | **à allumer** (liste) |
+| `COPILOT_SURFACE_TERRAIN_UNIQUE` | `copilot-chat` (lu par M19 ; `mission-plans-v1` applique le champ `permis.surface_terrain` reçu) | `actif` | éteint — SURFACE-TERRAIN-1 (28/12/2026), à poser dans la liste `COPILOT_INTERRUPTEURS` |
 | `COPILOT_SYNTHESE_URBANISME` | `copilot-chat` | `actif` | allumé (secret individuel) |
 | `COPILOT_URBA_CHIFFRES` | `copilot-chat`, `plu-reglement-v1` | `actif` | allumé (secret individuel) |
 | `COPILOT_URBA_FICHE_RELECTURE` | `copilot-chat` | `actif` | allumé (secret individuel) |

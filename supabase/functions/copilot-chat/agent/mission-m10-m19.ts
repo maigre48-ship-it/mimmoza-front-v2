@@ -6,6 +6,8 @@
 // COPILOT_INTERRUPTEURS) : COPILOT_MISSION_M10_PMR, COPILOT_MISSION_M19_PERMIS. Inertes sans les plans de principe tirés
 // de la maquette proposée (COPILOT_MISSION_PLANS_MAQUETTE, M08 ouvert). Éteints : aucun exécutant, aucun module ajouté
 // aux « impossibles ici » — sortie identique. Tant que la grille active déclare M10 / M19 « bientôt », rien n'est vendu.
+// SURFACE-TERRAIN-1 : COPILOT_SURFACE_TERRAIN_UNIQUE (éteint) — M19 transmet la surface de référence de M03
+// (`permis.surface_terrain`) : notice PC4 et plan de masse PC2 sur UNE surface du terrain. Éteint : requête d'avant.
 //
 // Le calcul tourne dans mission-plans-v1 (livrables « pmr » / « permis », complements.ts) : même proposition de M07 →
 // même dessin que M08 (empreinte vérifiée), contrôle PMR indicatif et dossier préparatoire en PDF dans le seau
@@ -22,6 +24,7 @@ import { SEAU_LIVRABLES, raisonLivrableImpossible, taille } from '../../_shared/
 import { FONCTION_PLANS, PREFIXE_TRAVAIL_MAQUETTE, plansMaquetteActive, propositionDeM07 } from './mission-plans-maquette.ts';
 import { clesServiceRole } from './interne.ts';
 import { chiffresDeDonnees, empriseDepuisChiffres, referenceDe } from '../../_shared/urbanisme/raccordementChiffres.ts';
+import { surfaceReferenceDeMission, surfaceTerrainUniqueActif } from '../../_shared/urbanisme/surfaceTerrain.ts';
 
 export const INTERRUPTEUR_MISSION_M10 = 'COPILOT_MISSION_M10_PMR';
 export const INTERRUPTEUR_MISSION_M19 = 'COPILOT_MISSION_M19_PERMIS';
@@ -150,7 +153,11 @@ export function situationsDeM03(c: Pick<ContexteExecution, 'livres'>): { abords_
 
 // ── Exécutants ───────────────────────────────────────────────────────────────
 
-export interface OptionsComplements { readonly userId: string | null; readonly produire?: ProduireComplements; readonly horloge?: () => number }
+export interface OptionsComplements {
+  readonly userId: string | null; readonly produire?: ProduireComplements; readonly horloge?: () => number;
+  /** SURFACE-TERRAIN-1 (COPILOT_SURFACE_TERRAIN_UNIQUE ; défaut : interrupteur lu par executeursPermis) : surface de M03 transmise à M19. */
+  readonly surfaceUnique?: boolean;
+}
 
 async function appeler(c: ContexteExecution, code: CodePermis, livrables: DemandeComplements['livrables'], o: OptionsComplements, permis?: Obj): Promise<ComplementsLus> {
   if (!c.livres.has('M08')) throw new PanneModule(`${code} : les plans de principe (M08) ne sont pas livrés dans cette mission`);
@@ -242,7 +249,9 @@ export function executeurM19(o: OptionsComplements): Executeur {
     if (!c.livres.has('M10')) throw new PanneModule('M19 : le contrôle PMR (M10) n’est pas livré dans cette mission');
     const u = obj(c.livres.get('M03')?.donnees);
     if (!c.livres.has('M03')) throw new PanneModule('M19 : la synthèse d’urbanisme (M03) n’est pas livrée dans cette mission');
-    const permis = { ...urbanismePermisDeM03(u), situations: situationsDeM03(c), perspective: c.livres.has('M14') };
+    // SURFACE-TERRAIN-1 (interrupteur éteint : champ absent, requête d'avant) : UNE surface du terrain, celle de M03.
+    const surface = o.surfaceUnique ? surfaceReferenceDeMission(u, c.livres.get('M01')?.donnees) : null;
+    const permis = { ...urbanismePermisDeM03(u), situations: situationsDeM03(c), perspective: c.livres.has('M14'), ...(surface ? { surface_terrain: surface } : {}) };
     const r = await appeler(c, 'M19', ['permis'], o, permis);
     const f = fichierDe(r, 'permis', 'M19');
     const d = r.permis;
@@ -273,6 +282,7 @@ export function executeurM19(o: OptionsComplements): Executeur {
 /** Exécutants M10 / M19, chacun derrière son interrupteur et seulement avec les plans tirés de la maquette proposée. */
 export function executeursPermis(lire?: Lire, o?: OptionsComplements): Executeurs {
   if (!plansMaquetteActive(lire)) return {};
-  const opt = o ?? { userId: null };
+  const o0 = o ?? { userId: null };
+  const opt: OptionsComplements = o0.surfaceUnique === undefined && surfaceTerrainUniqueActif(lire) ? { ...o0, surfaceUnique: true } : o0;
   return { ...(m10Actif(lire) ? { M10: executeurM10(opt) } : {}), ...(m19Actif(lire) ? { M19: executeurM19(opt) } : {}) };
 }
