@@ -23,6 +23,8 @@
 //   Vérification des citations (sources, dates) : docs/mon-petit-promoteur/PMR-ARTICLES-1.md.
 // =============================================================================
 
+import { noteSurfaceMesuree, pctDuTerrain, type SurfaceReference } from '../urbanisme/surfaceTerrain.ts';
+
 export const VERSION_PIECES_PERMIS = 'permis-preparatoire/1' as const;
 export const MENTION_PERMIS = 'Dossier préparatoire — ce n’est pas une demande de permis : aucune pièce n’est déposée et aucun formulaire Cerfa n’est rempli au nom du demandeur.';
 export const MENTION_ARCHITECTE_PERMIS = 'Le projet architectural et les pièces graphiques définitives sont établis par l’architecte : les brouillons Mimmoza (plans de principe, coupe de principe, notice pré-remplie) servent de point de départ, ils ne se déposent pas en l’état.';
@@ -70,6 +72,13 @@ export interface EntreePiecesPermis {
   readonly pmr: { readonly conformes: number; readonly non_conformes: number; readonly non_controlables: number; readonly points_non_conformes: readonly string[] } | null;
   /** Perspective photoréaliste (M14) livrée dans la mission. */
   readonly perspective: boolean;
+  /**
+   * SURFACE-TERRAIN-1 (interrupteur COPILOT_SURFACE_TERRAIN_UNIQUE, lu par copilot-chat ; éteint : absent) : surface de
+   * référence de la mission (celle de M03, contenance cadastrale). Présente : la ligne « Terrain » la donne, le % d'emprise
+   * se calcule sur elle et la surface mesurée sur le contour (`bilan.surface_parcelle_m2`) n'est dite qu'une fois, en
+   * note, si l'écart dépasse 2 %. Absente : notice identique à l'octet.
+   */
+  readonly surface_reference?: SurfaceReference | null;
 }
 
 export type StatutPiece = 'preparee' | 'a_fournir' | 'requise' | 'a_verifier' | 'sans_objet';
@@ -155,11 +164,21 @@ export function preparerPiecesPermis(e: EntreePiecesPermis): DossierPermis {
   };
 
   // Notice (PC4) pré-remplie.
+  // SURFACE-TERRAIN-1 : avec une surface de référence, UNE surface du terrain (celle de M03) ; sans : lignes d'avant.
+  const ref = e.surface_reference ?? null;
+  const designation = `${e.parcelles.length > 1 ? `unité foncière de ${e.parcelles.length} parcelles` : 'parcelle'} ${e.parcelles.join(', ')}${e.commune ? ` à ${e.commune}` : ''}`;
+  const noteMesure = ref ? noteSurfaceMesuree(ref, b.surface_parcelle_m2) : null;
+  const ligneTerrain: LigneNotice = ref
+    ? { libelle: 'Terrain', valeur: `${designation} — ${m2(ref.m2)} (${ref.source}), surface de référence de toute la mission${noteMesure ? ` ; ${noteMesure}` : ''}`, source: 'M01 / M03 (cadastre)' }
+    : { libelle: 'Terrain', valeur: `${designation}${b.surface_parcelle_m2 ? ` — ${m2(b.surface_parcelle_m2)} mesurés sur le contour cadastral` : ''}`, source: 'M01 / cadastre' };
+  const empriseTexte = b.emprise_m2 === null ? 'non mesurée'
+    : ref ? `${m2(b.emprise_m2)} (${fr(pctDuTerrain(b.emprise_m2, ref.m2))} % des ${m2(ref.m2)} du terrain)`
+    : `${m2(b.emprise_m2)}${b.emprise_pct !== null ? ` (${fr(b.emprise_pct)} % du terrain)` : ''}`;
   const notice: LigneNotice[] = [
-    { libelle: 'Terrain', valeur: `${e.parcelles.length > 1 ? `unité foncière de ${e.parcelles.length} parcelles` : 'parcelle'} ${e.parcelles.join(', ')}${e.commune ? ` à ${e.commune}` : ''}${b.surface_parcelle_m2 ? ` — ${m2(b.surface_parcelle_m2)} mesurés sur le contour cadastral` : ''}`, source: 'M01 / cadastre' },
+    ligneTerrain,
     { libelle: 'Zonage du PLU', valeur: u.zone ? `zone ${u.zone}` : 'non lu par Mimmoza — à compléter', source: 'M03 (lecture du PLU)' },
     { libelle: 'Programme', valeur: `${b.logements} logement(s), ${niveauTexte(b.niveaux)}${b.shab_m2 ? `, ${m2(b.shab_m2)} habitables` : ''}${sdp !== null ? `, surface de plancher approchée ${m2(sdp)} (à recalculer selon l’art. R.111-22)` : ''}`, source: 'M08 (plans de principe)' },
-    { libelle: 'Emprise au sol', valeur: `${b.emprise_m2 !== null ? `${m2(b.emprise_m2)}${b.emprise_pct !== null ? ` (${fr(b.emprise_pct)} % du terrain)` : ''}` : 'non mesurée'}${maximaUrbanisme(u, 'emprise')}`, source: 'M08 / M03' },
+    { libelle: 'Emprise au sol', valeur: `${empriseTexte}${maximaUrbanisme(u, 'emprise')}`, source: 'M08 / M03' },
     { libelle: 'Hauteur', valeur: `${niveauTexte(b.niveaux)}${b.hauteur_egout_m !== null ? `, environ ${fr(b.hauteur_egout_m, 2)} m à l’égout (hauteur d’étage de référence)` : ''}${maximaUrbanisme(u, 'hauteur')}`, source: 'M08 / M03' },
     { libelle: 'Implantation', valeur: b.recul_min_mesure_m !== null ? `recul de ${fr(b.recul_min_mesure_m, 2)} m au plus près des limites (mesuré sur le plan de masse)` : 'recul non mesuré', source: 'M08 (plan de masse)' },
     { libelle: 'Stationnement', valeur: 'règle du PLU non reprise par Mimmoza : nombre de places, dont au moins 5 % de places adaptées (arrêté du 24 décembre 2015, art. 3), à préciser par l’architecte', source: 'à compléter' },

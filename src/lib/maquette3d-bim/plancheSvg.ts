@@ -48,6 +48,12 @@ export interface OptionsPlanche {
    * feuille (une rangée de bâtiments à l'horizontale plutôt qu'en colonne). Absent : planche identique à l'octet (testé).
    */
   readonly formatIso?: boolean;
+  /**
+   * SURFACE-TERRAIN-1 (interrupteur COPILOT_SURFACE_TERRAIN_UNIQUE, éteint : l'appelant ne passe rien) — plan de masse
+   * seulement : « Terrain » = surface de référence de la mission (contenance cadastrale, celle de M03), % d'emprise calculé
+   * sur elle, et `note` (surface mesurée sur le plan, écart > 2 %) sur une ligne à part. Absent : planche identique à l'octet.
+   */
+  readonly terrainReference?: { readonly m2: number; readonly libelle: string; readonly note: string | null };
 }
 
 /** Texte sûr dans un SVG (contenu et attributs). */
@@ -464,7 +470,10 @@ export function planMasseSvg(m: Maquette, o: OptionsPlanche = {}): PlancheSvg {
       feuille
         ? `Plan de masse — échelle 1/${feuille.echelle} (imprimer à 100 %, format ${feuille.format} ${feuille.orientation})${o.date ? ` — ${o.date}` : ""}`
         : `Plan de masse — échelle 1/500 (imprimer à 100 %, format ${formatPapier(largeur, hauteur)})${o.date ? ` — ${o.date}` : ""}`,
-      `Terrain ${m2(terrain)} ; emprise des bâtiments ${m2(emprise)} (${terrain > 0 ? (Math.round((emprise / terrain) * 1000) / 10).toFixed(1).replace(".", ",") : "?"} %)${recul !== null ? ` ; recul mesuré le plus court ${metres(recul)}` : ""}`,
+      ...(o.terrainReference ? [
+        `Terrain ${m2(o.terrainReference.m2)} (${o.terrainReference.libelle}) ; emprise des bâtiments ${m2(emprise)} (${(Math.round((emprise / o.terrainReference.m2) * 1000) / 10).toFixed(1).replace(".", ",")} % du terrain)${recul !== null ? ` ; recul mesuré le plus court ${metres(recul)}` : ""}`,
+        ...(o.terrainReference.note ? [o.terrainReference.note.charAt(0).toUpperCase() + o.terrainReference.note.slice(1)] : []),
+      ] : [`Terrain ${m2(terrain)} ; emprise des bâtiments ${m2(emprise)} (${terrain > 0 ? (Math.round((emprise / terrain) * 1000) / 10).toFixed(1).replace(".", ",") : "?"} %)${recul !== null ? ` ; recul mesuré le plus court ${metres(recul)}` : ""}`]),
       "Voirie, stationnement, réseaux et accès non dessinés : à étudier.",
       MENTION_PLANCHE,
     ], titre),

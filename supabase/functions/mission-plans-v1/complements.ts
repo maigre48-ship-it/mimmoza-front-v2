@@ -19,6 +19,8 @@ import { cotesRectangle, controlerPmr, LIBELLE_STATUT_PMR, RESERVE_PMR, type Con
 import { LIBELLE_STATUT_PIECE, preparerPiecesPermis, type DossierPermis, type EtatSituation, type SituationsPermis } from '../_shared/permis/piecesPermis.ts';
 import { coupeDePrincipe, pagesTexte, type Paragraphe } from '../_shared/permis/pagesPermis.ts';
 import { terrainReuni } from './production.ts';
+import { lireSurfaceReference, noteSurfaceMesuree } from '../_shared/urbanisme/surfaceTerrain.ts';
+import { planMasseSvg } from '../../../src/lib/maquette3d-bim/plancheSvg.ts';
 
 export const LIVRABLES_COMPLEMENTS = ['pmr', 'permis'] as const;
 export type LivrableComplement = typeof LIVRABLES_COMPLEMENTS[number];
@@ -153,6 +155,9 @@ export async function traiterComplements(corps: Obj, userId: string, deposer: (c
     const e = obj(corps.permis);
     const b = d.bilan;
     const urbanisme = lireUrbanismePermis(e, p.regles.hauteur_max_m ?? null);
+    // SURFACE-TERRAIN-1 : surface de référence transmise par copilot-chat (interrupteur COPILOT_SURFACE_TERRAIN_UNIQUE) ;
+    // absente (interrupteur éteint, copilot-chat plus ancien) : notice et plan de masse d'avant, à l'octet.
+    const surfaceRef = lireSurfaceReference(e.surface_terrain);
     permis = preparerPiecesPermis({
       titre, commune: tx(e.commune, 80) ?? p.commune ?? null, parcelles: terrain ? terrain.parcelles : p.parcelles,
       bilan: {
@@ -163,6 +168,7 @@ export async function traiterComplements(corps: Obj, userId: string, deposer: (c
       situations: lireSituations(e.situations),
       pmr: { conformes: pmr.compte.conforme, non_conformes: pmr.compte.non_conforme, non_controlables: pmr.compte.non_controlable, points_non_conformes: pmr.points.filter((x) => x.statut === 'non_conforme').map((x) => `${x.theme} : ${x.mesure}`) },
       perspective: e.perspective === true,
+      ...(surfaceRef ? { surface_reference: surfaceRef } : {}),
     });
     const texte = pagesTexte(paragraphesPermis(permis, pmr), { titre: `Pièces préparatoires au permis — ${titre}`, pied: PIED_PERMIS });
     // Coupe de principe : niveaux de la maquette, profondeur lue sur la dalle du rez-de-chaussée.
@@ -172,7 +178,11 @@ export async function traiterComplements(corps: Obj, userId: string, deposer: (c
       libelle: n.libelle, altitude_m: n.altitude_m, hauteur_etage_m: i + 1 < tous.length ? tous[i + 1].altitude_m - n.altitude_m : b.hauteur_etage_m,
     }));
     const coupe = coupeDePrincipe({ titre, niveaux: niv, profondeur_m: prof ?? 12, hauteur_max_plu_m: urbanisme.hauteur_max_m, libelle_hauteur_max: libelleHauteurCoupe(urbanisme), pied: PIED_PERMIS, numero: texte.length + 1 });
-    const masse = d.planches.find((x) => x.libelle === 'Plan de masse');
+    // SURFACE-TERRAIN-1 : plan de masse PC2 redessiné avec la surface de référence (mêmes titre et date que M08).
+    const masseM08 = d.planches.find((x) => x.libelle === 'Plan de masse');
+    const masse = surfaceRef && masseM08
+      ? planMasseSvg(d.maquette, { titre: p.titre, date: emisLe.slice(0, 10), terrainReference: { m2: surfaceRef.m2, libelle: surfaceRef.contenance ? 'contenance cadastrale' : 'surface de référence M03', note: noteSurfaceMesuree(surfaceRef, b.surface_parcelle_m2) } })
+      : masseM08;
     const pdf = pdfDesPlanches([...texte.map((svg) => ({ svg })), { svg: coupe, titre: 'PC3 — Coupe de principe' }, ...(masse ? [{ svg: masse.svg, titre: 'PC2 — Plan de masse de principe' }] : [])],
       { titre: `Pièces préparatoires au permis — ${titre}`, bandeau: 'Dossier préparatoire — pas une demande de permis ; à reprendre par l’architecte' });
     produits.push({ livrable: 'permis', nom: 'pieces-preparatoires-permis.pdf', libelle: 'Pièces préparatoires au permis (PDF)', octets: pdf.octets, pages: pdf.pages });
