@@ -21,6 +21,7 @@ import { PanneModule, type ContexteExecution, type Executeur, type Executeurs, t
 import { SEAU_LIVRABLES, raisonLivrableImpossible, taille } from '../../_shared/mission-file/livrablesMoteur.ts';
 import { FONCTION_PLANS, PREFIXE_TRAVAIL_MAQUETTE, plansMaquetteActive, propositionDeM07 } from './mission-plans-maquette.ts';
 import { clesServiceRole } from './interne.ts';
+import { chiffresDeDonnees, empriseDepuisChiffres, referenceDe } from '../../_shared/urbanisme/raccordementChiffres.ts';
 
 export const INTERRUPTEUR_MISSION_M10 = 'COPILOT_MISSION_M10_PMR';
 export const INTERRUPTEUR_MISSION_M19 = 'COPILOT_MISSION_M19_PERMIS';
@@ -202,13 +203,46 @@ export function executeurM10(o: OptionsComplements): Executeur {
   };
 }
 
+/**
+ * TEXTES-PERMIS-1 — règle qui fixe un plafond de l'enveloppe M03, relue dans `donnees.limites` (phrases de
+ * l'enveloppe : « La hauteur est plafonnée à 6 m par « … » »). Rendue seulement si le plafond écrit est celui transmis ;
+ * sinon null (le texte dira « plafond calculé », sans détail). Pure.
+ */
+export function limitanteDeM03(limites: unknown, quoi: 'emprise' | 'hauteur', plafond: number | null): string | null {
+  if (plafond === null || !Array.isArray(limites)) return null;
+  const motif = quoi === 'emprise' ? /^L'emprise bâtie est plafonnée à ([\d.]+) m² par la règle « (.+?) »(?= \(autres plafonds|\.$|$)/ : /^La hauteur est plafonnée à ([\d.]+) m par « (.+?) »(?= \(autre plafond|\.$|$)/;
+  for (const l of limites) {
+    const m = typeof l === 'string' ? motif.exec(l) : null;
+    if (m && Math.abs(Number(m[1]) - plafond) < 0.005) return m[2].slice(0, 240);
+  }
+  return null;
+}
+
+/**
+ * TEXTES-PERMIS-1 — urbanisme transmis à M19 : plafonds calculés par M03 (enveloppe) ET, à part, valeurs LUES au
+ * règlement (`donnees.chiffres`, interrupteur COPILOT_URBA_CHIFFRES ; absentes : rien n'est dit « lu »). Aucun calcul
+ * nouveau : l'emprise lue en m² est celle de `empriseDepuisChiffres` (pourcentage lu × surface, arrondi inférieur). Pure.
+ */
+export function urbanismePermisDeM03(u: Obj): Obj {
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const hauteur = num(u.hauteur_max_m), emprise = num(u.emprise_max_m2);
+  const ch = chiffresDeDonnees(u.chiffres);
+  const h = ch?.hauteur_max_m ?? null, e = ch?.emprise_max_pct ?? null;
+  const hl = limitanteDeM03(u.limites, 'hauteur', hauteur), el = limitanteDeM03(u.limites, 'emprise', emprise);
+  return {
+    zone: tx(u.zone, 40), hauteur_max_m: hauteur, emprise_max_m2: emprise,
+    ...(h ? { regle_hauteur: { valeur_m: h.valeur, mesure: tx(h.mesure_citee, 80), reference: referenceDe(h.source) } } : {}),
+    ...(e ? { regle_emprise: { pct: e.valeur, m2: empriseDepuisChiffres(ch!, num(u.surface_terrain_m2))?.emprise_m2 ?? null, reference: referenceDe(e.source) } } : {}),
+    ...(hl ? { hauteur_limitante: hl } : {}), ...(el ? { emprise_limitante: el } : {}),
+  };
+}
+
 export function executeurM19(o: OptionsComplements): Executeur {
   return async (c) => {
     if (!c.livres.has('M10')) throw new PanneModule('M19 : le contrôle PMR (M10) n’est pas livré dans cette mission');
     const u = obj(c.livres.get('M03')?.donnees);
     if (!c.livres.has('M03')) throw new PanneModule('M19 : la synthèse d’urbanisme (M03) n’est pas livrée dans cette mission');
-    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-    const permis = { zone: tx(u.zone, 40), hauteur_max_m: num(u.hauteur_max_m), emprise_max_m2: num(u.emprise_max_m2), situations: situationsDeM03(c), perspective: c.livres.has('M14') };
+    const permis = { ...urbanismePermisDeM03(u), situations: situationsDeM03(c), perspective: c.livres.has('M14') };
     const r = await appeler(c, 'M19', ['permis'], o, permis);
     const f = fichierDe(r, 'permis', 'M19');
     const d = r.permis;
@@ -217,7 +251,8 @@ export function executeurM19(o: OptionsComplements): Executeur {
       '### Pièces préparatoires au permis de construire',
       d.mentions[0] ?? '',
       d.alertes.length ? `\n**À signaler**\n${d.alertes.map((a) => `- ${a}`).join('\n')}` : '',
-      `\n**Recours à l’architecte** — ${d.architecte}`,
+      // TEXTES-PERMIS-1 : seule occurrence (plus répétée dans « À signaler ») ; « Recours à l’architecte » non redit.
+      `\n**Recours à l’architecte** — ${d.architecte.replace(/^Recours à l’architecte OBLIGATOIRE/, '**OBLIGATOIRE**')}`,
       '\n| Pièce | Article (code de l’urbanisme) | État | Préparé par Mimmoza | À fournir par vous / l’architecte |\n|---|---|---|---|---|',
       ...d.pieces.map((p) => `| ${cel(p.code)} — ${cel(p.intitule)} | ${cel(p.article)} | ${STATUTS_PIECE[p.statut]} | ${p.prepare ? cel(p.prepare) : '—'} | ${cel(p.a_faire)} |`),
       d.notice.length ? `\n**Notice (PC4) pré-remplie**\n${d.notice.map((l) => `- ${l.libelle} : ${l.valeur}`).join('\n')}` : '',

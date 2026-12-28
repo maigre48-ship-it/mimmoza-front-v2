@@ -6,7 +6,7 @@
 //   · pagesTexte : mise en page de paragraphes (titres, texte, puces, lignes « libellé : valeur ») avec coupure aux
 //     mots selon les métriques Helvetica et passage à la page ;
 //   · coupeDePrincipe : coupe schématique (terrain supposé plat, niveaux à la hauteur d'étage de référence, hauteur à
-//     l'égout, hauteur maximale lue au PLU en pointillé) — brouillon de la pièce PC3, jamais une coupe cotée d'architecte.
+//     l'égout, hauteur maximale — lue ou plafond calculé, selon le libellé passé — en pointillé) — brouillon de la pièce PC3, jamais une coupe cotée d'architecte.
 // =============================================================================
 
 import { enWinAnsi, largeurTexte } from '../fichiers/pdfPlanches.ts';
@@ -92,6 +92,11 @@ export interface EntreeCoupe {
   /** Profondeur du bâtiment dans la coupe (m). */
   readonly profondeur_m: number;
   readonly hauteur_max_plu_m: number | null;
+  /**
+   * TEXTES-PERMIS-1 : libellé de la ligne de hauteur maximale (même position : `hauteur_max_plu_m`). Absent : libellé
+   * d'avant (« hauteur maximale lue au PLU : … »), réservé à une valeur LUE ; un plafond calculé passe son propre libellé.
+   */
+  readonly libelle_hauteur_max?: string;
   readonly pied: string;
   readonly numero: number;
 }
@@ -128,7 +133,7 @@ export function coupeDePrincipe(e: EntreeCoupe): string {
   if (e.hauteur_max_plu_m !== null) {
     const yp = Y(e.hauteur_max_plu_m);
     s += `<line x1="${n2(x0 - 20)}" y1="${n2(yp)}" x2="${n2(x1 + 40)}" y2="${n2(yp)}" stroke="#b0001f" stroke-width="0.3" stroke-dasharray="2 1.2"/>`;
-    s += `<text x="${n2(x1 + 40)}" y="${n2(yp - 1.2)}" font-size="2.6" fill="#b0001f" text-anchor="end">${echappe(`hauteur maximale lue au PLU : ${e.hauteur_max_plu_m.toFixed(2).replace('.', ',')} m`)}</text>`;
+    s += `<text x="${n2(x1 + 40)}" y="${n2(yp - 1.2)}" font-size="2.6" fill="#b0001f" text-anchor="end">${echappe(e.libelle_hauteur_max ?? `hauteur maximale lue au PLU : ${e.hauteur_max_plu_m.toFixed(2).replace('.', ',')} m`)}</text>`;
   }
   s += `<text x="${n2((x0 + x1) / 2)}" y="${sol + 7}" font-size="2.4" fill="#333333" text-anchor="middle">${echappe(`profondeur ${e.profondeur_m.toFixed(2).replace('.', ',')} m`)}</text>`;
   s += `<text x="15" y="192" font-size="2.4" fill="#555555">${echappe('Coupe schématique tirée des plans de principe : hauteur d’étage de référence, toiture et profil du terrain non dessinés. Brouillon à reprendre par l’architecte (profil du terrain naturel et fini, implantation altimétrique).')}</text>`;

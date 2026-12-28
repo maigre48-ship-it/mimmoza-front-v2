@@ -53,8 +53,18 @@ export interface EntreePiecesPermis {
     readonly emprise_pct: number | null; readonly surface_parcelle_m2: number | null; readonly sdp_approchee_m2: number | null;
     readonly shab_m2: number | null; readonly recul_min_mesure_m: number | null;
   };
-  /** Lu par M03 (null : non lu). */
-  readonly urbanisme: { readonly zone: string | null; readonly hauteur_max_m: number | null; readonly emprise_max_m2: number | null };
+  /**
+   * Urbanisme de M03. TEXTES-PERMIS-1 : `hauteur_max_m` / `emprise_max_m2` sont les PLAFONDS CALCULÉS par l'enveloppe de
+   * M03 (règles combinées : reculs, prospect…), pas des valeurs lues ; les valeurs LUES au règlement (article, page)
+   * viennent à part dans `regle_hauteur` / `regle_emprise` (absentes : rien n'est dit « lu »). `*_limitante` : la règle
+   * qui fixe le plafond, telle que M03 l'écrit (« Prospect sur limites séparatives « (H - 3) » avec 3 m de recul… »).
+   */
+  readonly urbanisme: {
+    readonly zone: string | null; readonly hauteur_max_m: number | null; readonly emprise_max_m2: number | null;
+    readonly regle_hauteur?: { readonly valeur_m: number; readonly mesure: string | null; readonly reference: string | null } | null;
+    readonly regle_emprise?: { readonly pct: number; readonly m2: number | null; readonly reference: string | null } | null;
+    readonly hauteur_limitante?: string | null; readonly emprise_limitante?: string | null;
+  };
   readonly situations: SituationsPermis;
   /** Résumé de M10 (null : M10 non livré). */
   readonly pmr: { readonly conformes: number; readonly non_conformes: number; readonly non_controlables: number; readonly points_non_conformes: readonly string[] } | null;
@@ -98,6 +108,37 @@ const fr = (v: number, d = 1) => v.toFixed(d).replace('.', ',').replace(/,0+$/, 
 const niveauTexte = (n: number) => (n <= 1 ? 'RDC' : `R+${n - 1}`);
 const present = (e: EtatSituation) => e === 'constate' || e === 'a_verifier';
 const SEUIL_ARCHITECTE_M2 = 150;
+const minusculeInitiale = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+
+/**
+ * TEXTES-PERMIS-1 — « règle lue au PLU : … ; plafond calculé par Mimmoza … : … » (emprise ou hauteur). Le mot « lu »
+ * n'est écrit que pour une valeur lue (article, page) ; le plafond calculé est toujours dit « calculé ». Pure.
+ */
+function maximaUrbanisme(u: EntreePiecesPermis['urbanisme'], quoi: 'emprise' | 'hauteur'): string {
+  const ref = (r: string | null) => (r ? ` (${r})` : '');
+  let lu: string | null = null, luValeur: number | null = null;
+  if (quoi === 'emprise' && u.regle_emprise) {
+    const r = u.regle_emprise;
+    lu = `${fr(r.pct)} % du terrain${r.m2 !== null ? `, soit ${m2(r.m2)}` : ''}${ref(r.reference)}`;
+    luValeur = r.m2 !== null ? Math.round(r.m2) : null;
+  }
+  if (quoi === 'hauteur' && u.regle_hauteur) {
+    const r = u.regle_hauteur;
+    lu = `${fr(r.valeur_m, 2)} m${r.mesure ? ` (${r.mesure})` : ''}${ref(r.reference)}`;
+    luValeur = r.valeur_m;
+  }
+  const plafond = quoi === 'emprise' ? u.emprise_max_m2 : u.hauteur_max_m;
+  const limitante = (quoi === 'emprise' ? u.emprise_limitante : u.hauteur_limitante) ?? null;
+  const plafondTexte = plafond === null ? null : quoi === 'emprise' ? m2(plafond) : `${fr(plafond, 2)} m`;
+  if (lu === null) {
+    if (plafondTexte === null) return ` ; maximum du PLU non lu`;
+    return ` ; plafond calculé par Mimmoza : ${plafondTexte}${limitante ? ` — ${minusculeInitiale(limitante)}` : ' (synthèse d’urbanisme, règles combinées)'} ; valeur calculée, ce n’est pas la règle écrite du PLU`;
+  }
+  if (plafondTexte === null) return ` ; règle lue au PLU : ${lu} ; plafond non calculé par Mimmoza`;
+  const egal = luValeur !== null && (quoi === 'emprise' ? Math.round(plafond!) === luValeur : Math.abs(plafond! - luValeur) < 0.005);
+  if (egal) return ` ; règle lue au PLU : ${lu} — c’est aussi le plafond retenu par Mimmoza`;
+  return ` ; règle lue au PLU : ${lu} ; plafond calculé par Mimmoza : ${plafondTexte}${limitante ? ` — ${minusculeInitiale(limitante)}` : ' (règles combinées : reculs, prospect…)'}`;
+}
 
 /** Dossier préparatoire (pur). */
 export function preparerPiecesPermis(e: EntreePiecesPermis): DossierPermis {
@@ -118,8 +159,8 @@ export function preparerPiecesPermis(e: EntreePiecesPermis): DossierPermis {
     { libelle: 'Terrain', valeur: `${e.parcelles.length > 1 ? `unité foncière de ${e.parcelles.length} parcelles` : 'parcelle'} ${e.parcelles.join(', ')}${e.commune ? ` à ${e.commune}` : ''}${b.surface_parcelle_m2 ? ` — ${m2(b.surface_parcelle_m2)} mesurés sur le contour cadastral` : ''}`, source: 'M01 / cadastre' },
     { libelle: 'Zonage du PLU', valeur: u.zone ? `zone ${u.zone}` : 'non lu par Mimmoza — à compléter', source: 'M03 (lecture du PLU)' },
     { libelle: 'Programme', valeur: `${b.logements} logement(s), ${niveauTexte(b.niveaux)}${b.shab_m2 ? `, ${m2(b.shab_m2)} habitables` : ''}${sdp !== null ? `, surface de plancher approchée ${m2(sdp)} (à recalculer selon l’art. R.111-22)` : ''}`, source: 'M08 (plans de principe)' },
-    { libelle: 'Emprise au sol', valeur: `${b.emprise_m2 !== null ? `${m2(b.emprise_m2)}${b.emprise_pct !== null ? ` (${fr(b.emprise_pct)} % du terrain)` : ''}` : 'non mesurée'}${u.emprise_max_m2 !== null ? ` ; maximum lu au PLU : ${m2(u.emprise_max_m2)}` : ' ; maximum du PLU non lu'}`, source: 'M08 / M03' },
-    { libelle: 'Hauteur', valeur: `${niveauTexte(b.niveaux)}${b.hauteur_egout_m !== null ? `, environ ${fr(b.hauteur_egout_m, 2)} m à l’égout (hauteur d’étage de référence)` : ''}${u.hauteur_max_m !== null ? ` ; maximum lu au PLU : ${fr(u.hauteur_max_m, 2)} m` : ' ; maximum du PLU non lu'}`, source: 'M08 / M03' },
+    { libelle: 'Emprise au sol', valeur: `${b.emprise_m2 !== null ? `${m2(b.emprise_m2)}${b.emprise_pct !== null ? ` (${fr(b.emprise_pct)} % du terrain)` : ''}` : 'non mesurée'}${maximaUrbanisme(u, 'emprise')}`, source: 'M08 / M03' },
+    { libelle: 'Hauteur', valeur: `${niveauTexte(b.niveaux)}${b.hauteur_egout_m !== null ? `, environ ${fr(b.hauteur_egout_m, 2)} m à l’égout (hauteur d’étage de référence)` : ''}${maximaUrbanisme(u, 'hauteur')}`, source: 'M08 / M03' },
     { libelle: 'Implantation', valeur: b.recul_min_mesure_m !== null ? `recul de ${fr(b.recul_min_mesure_m, 2)} m au plus près des limites (mesuré sur le plan de masse)` : 'recul non mesuré', source: 'M08 (plan de masse)' },
     { libelle: 'Stationnement', valeur: 'règle du PLU non reprise par Mimmoza : nombre de places, dont au moins 5 % de places adaptées (arrêté du 24 décembre 2015, art. 3), à préciser par l’architecte', source: 'à compléter' },
     { libelle: 'Servitudes et risques relevés', valeur: [
@@ -132,7 +173,7 @@ export function preparerPiecesPermis(e: EntreePiecesPermis): DossierPermis {
   const pieces: PiecePermis[] = [
     { code: 'PC1', intitule: 'Plan de situation du terrain', article: 'R.431-7 a)', statut: 'a_fournir', prepare: `références cadastrales : ${e.parcelles.join(', ')}`, a_faire: 'extrait de carte ou de plan situant le terrain dans la commune (échelle et orientation indiquées)' },
     { code: 'PC2', intitule: 'Plan de masse', article: 'R.431-9', statut: 'preparee', prepare: 'plan de masse de principe au 1/500 (contour du terrain, emprise, recul mesuré, nord) — planche du dossier M08, reprise dans ce dossier', a_faire: 'cotes en trois dimensions, raccordements aux réseaux, accès et stationnement, plantations, constructions à démolir ou conserver' },
-    { code: 'PC3', intitule: 'Plan en coupe du terrain et de la construction', article: 'R.431-10 b)', statut: 'preparee', prepare: `coupe de principe : ${niveauTexte(b.niveaux)}, hauteur à l’égout${u.hauteur_max_m !== null ? ' et hauteur maximale du PLU' : ''} — dans ce dossier`, a_faire: 'profil du terrain naturel et du terrain fini, implantation altimétrique réelle, toiture' },
+    { code: 'PC3', intitule: 'Plan en coupe du terrain et de la construction', article: 'R.431-10 b)', statut: 'preparee', prepare: `coupe de principe : ${niveauTexte(b.niveaux)}, hauteur à l’égout${u.hauteur_max_m !== null ? ' et hauteur maximale retenue' : ''} — dans ce dossier`, a_faire: 'profil du terrain naturel et du terrain fini, implantation altimétrique réelle, toiture' },
     { code: 'PC4', intitule: 'Notice décrivant le terrain et présentant le projet', article: 'R.431-8', statut: 'preparee', prepare: 'notice pré-remplie (zonage, programme, emprise, hauteur, implantation, servitudes relevées, accessibilité) — dans ce dossier', a_faire: 'parties à rédiger par l’architecte (état initial, insertion, matériaux, accès, espaces libres)' },
     { code: 'PC5', intitule: 'Plans des façades et des toitures', article: 'R.431-10 a)', statut: 'a_fournir', prepare: null, a_faire: 'façades et toitures dessinées par l’architecte (les plans de principe n’en comportent pas)' },
     { code: 'PC6', intitule: 'Document graphique d’insertion', article: 'R.431-10 c)', statut: 'a_fournir', prepare: e.perspective ? 'la perspective photoréaliste de la mission (M14) peut servir de base' : null, a_faire: 'insertion du projet dans son environnement (photomontage depuis l’espace public)' },
@@ -153,7 +194,8 @@ export function preparerPiecesPermis(e: EntreePiecesPermis): DossierPermis {
   if (secteurProtege) alertes.push(`Secteur protégé relevé (${[present(s.abords_mh) ? 'abords de monument historique — AC1' : '', present(s.site) ? 'site — AC2' : '', present(s.spr) ? 'site patrimonial remarquable — AC4' : ''].filter(Boolean).join(', ')}) : le permis sera soumis à l’avis de l’architecte des Bâtiments de France ; prévoir un échange avec l’UDAP avant le dépôt et un délai d’instruction majoré.`);
   if (present(s.ppr)) alertes.push('Plan de prévention des risques relevé sur le terrain : le règlement de sa zone (rouge, bleue…) peut interdire ou conditionner la construction et exiger une étude préalable (art. R.431-16 f) — à lire avant toute esquisse définitive.');
   if (e.pmr && e.pmr.non_conformes > 0) alertes.push(`Contrôle PMR indicatif : ${e.pmr.non_conformes} point(s) non conforme(s) sur les plans de principe (${e.pmr.points_non_conformes.slice(0, 4).join(' ; ')}) — à corriger par l’architecte.`);
-  if (auDela) alertes.push(architecte.texte.split(' Pour une personne morale')[0]);
+  // TEXTES-PERMIS-1 : le recours à l'architecte n'est plus répété ici (une seule occurrence complète : `architecte.texte`,
+  // mise en évidence par l'appelant quand il est obligatoire).
 
   return {
     version: VERSION_PIECES_PERMIS, titre: e.titre.slice(0, 160), pieces, notice, architecte, alertes,

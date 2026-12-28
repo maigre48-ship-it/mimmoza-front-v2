@@ -51,6 +51,34 @@ export function lireSituations(v: unknown): SituationsPermis {
   return { abords_mh: etat(s.abords_mh), site: etat(s.site), spr: etat(s.spr), ppr: etat(s.ppr) };
 }
 
+/**
+ * TEXTES-PERMIS-1 — urbanisme transmis par copilot-chat (M03), lu sans confiance. `hauteur_max_m` / `emprise_max_m2` :
+ * plafonds CALCULÉS de l'enveloppe M03 ; `regle_hauteur` / `regle_emprise` : valeurs LUES au règlement (article, page),
+ * absentes d'un copilot-chat plus ancien (rien n'est alors dit « lu »). Repli hauteur d'avant : celle de la maquette (M07).
+ */
+export function lireUrbanismePermis(e: Obj, hauteurMaquette: number | null): Parameters<typeof preparerPiecesPermis>[0]['urbanisme'] {
+  const rh = obj(e.regle_hauteur), re = obj(e.regle_emprise);
+  const hauteurTransmise = nb(e.hauteur_max_m);
+  const valeurH = nb(rh.valeur_m), pct = nb(re.pct);
+  return {
+    zone: tx(e.zone, 40), hauteur_max_m: hauteurTransmise ?? hauteurMaquette ?? null, emprise_max_m2: nb(e.emprise_max_m2),
+    regle_hauteur: valeurH !== null && valeurH > 0 ? { valeur_m: valeurH, mesure: tx(rh.mesure, 80), reference: tx(rh.reference, 120) } : null,
+    regle_emprise: pct !== null && pct > 0 && pct <= 100 ? { pct, m2: nb(re.m2), reference: tx(re.reference, 120) } : null,
+    hauteur_limitante: tx(e.hauteur_limitante, 240) ?? (hauteurTransmise === null && hauteurMaquette !== null ? 'Hauteur retenue par la maquette proposée (M07)' : null),
+    emprise_limitante: tx(e.emprise_limitante, 240),
+  };
+}
+
+/** TEXTES-PERMIS-1 — libellé de la ligne de hauteur maximale de la coupe : « lue » seulement si c'est la valeur lue. */
+export function libelleHauteurCoupe(u: ReturnType<typeof lireUrbanismePermis>): string | undefined {
+  const h = u.hauteur_max_m;
+  if (h === null) return undefined;
+  const f = (v: number) => `${v.toFixed(2).replace('.', ',')} m`;
+  const lu = u.regle_hauteur?.valeur_m ?? null;
+  if (lu !== null && Math.abs(lu - h) < 0.005) return `hauteur maximale lue au PLU : ${f(h)}`;
+  return `hauteur maximale calculée par Mimmoza : ${f(h)}${lu !== null ? ` (règle lue au PLU : ${f(lu)})` : ''}`;
+}
+
 const PIED_PMR = 'Contrôle PMR indicatif (M10) — plans de principe Mimmoza — à faire vérifier par un contrôleur technique ou un architecte';
 const PIED_PERMIS = 'Pièces préparatoires au permis (M19) — dossier préparatoire Mimmoza, pas une demande de permis';
 
@@ -75,7 +103,8 @@ export function paragraphesPermis(d: DossierPermis, c: ControlePmr): Paragraphe[
     ...d.mentions.map((t): Paragraphe => ({ style: 'petit', texte: t })),
     ...(d.alertes.length ? [{ style: 'sous_titre' as const, texte: 'À signaler avant tout' }, ...d.alertes.map((t): Paragraphe => ({ style: 'alerte', texte: t }))] : []),
     { style: 'sous_titre', texte: 'Recours à l’architecte' },
-    { style: 'texte', texte: d.architecte.texte },
+    // TEXTES-PERMIS-1 : seule occurrence (plus répétée dans « À signaler ») ; en rouge quand il est obligatoire.
+    { style: d.architecte.obligatoire ? 'alerte' : 'texte', texte: d.architecte.texte },
     { style: 'titre', texte: 'Pièces du dossier (formulaire Cerfa n° 13409)' },
     ...d.pieces.flatMap((p): Paragraphe[] => [
       { style: 'sous_titre', texte: `${p.code} — ${p.intitule} (art. ${p.article}) : ${LIBELLE_STATUT_PIECE[p.statut]}` },
@@ -123,13 +152,14 @@ export async function traiterComplements(corps: Obj, userId: string, deposer: (c
   if (livrables.includes('permis')) {
     const e = obj(corps.permis);
     const b = d.bilan;
+    const urbanisme = lireUrbanismePermis(e, p.regles.hauteur_max_m ?? null);
     permis = preparerPiecesPermis({
       titre, commune: tx(e.commune, 80) ?? p.commune ?? null, parcelles: terrain ? terrain.parcelles : p.parcelles,
       bilan: {
         logements: b.logements_places, niveaux: b.niveaux, hauteur_egout_m: b.hauteur_egout_m, emprise_m2: b.emprise_m2, emprise_pct: b.emprise_pct,
         surface_parcelle_m2: b.surface_parcelle_m2, sdp_approchee_m2: b.sdp_approchee_m2, shab_m2: b.shab_m2, recul_min_mesure_m: b.recul_min_mesure_m,
       },
-      urbanisme: { zone: tx(e.zone, 40), hauteur_max_m: nb(e.hauteur_max_m) ?? p.regles.hauteur_max_m ?? null, emprise_max_m2: nb(e.emprise_max_m2) },
+      urbanisme,
       situations: lireSituations(e.situations),
       pmr: { conformes: pmr.compte.conforme, non_conformes: pmr.compte.non_conforme, non_controlables: pmr.compte.non_controlable, points_non_conformes: pmr.points.filter((x) => x.statut === 'non_conforme').map((x) => `${x.theme} : ${x.mesure}`) },
       perspective: e.perspective === true,
@@ -141,7 +171,7 @@ export async function traiterComplements(corps: Obj, userId: string, deposer: (c
     const niv = [...d.maquette.niveaux].sort((a, z) => a.niveau - z.niveau).map((n, i, tous) => ({
       libelle: n.libelle, altitude_m: n.altitude_m, hauteur_etage_m: i + 1 < tous.length ? tous[i + 1].altitude_m - n.altitude_m : b.hauteur_etage_m,
     }));
-    const coupe = coupeDePrincipe({ titre, niveaux: niv, profondeur_m: prof ?? 12, hauteur_max_plu_m: nb(e.hauteur_max_m) ?? p.regles.hauteur_max_m ?? null, pied: PIED_PERMIS, numero: texte.length + 1 });
+    const coupe = coupeDePrincipe({ titre, niveaux: niv, profondeur_m: prof ?? 12, hauteur_max_plu_m: urbanisme.hauteur_max_m, libelle_hauteur_max: libelleHauteurCoupe(urbanisme), pied: PIED_PERMIS, numero: texte.length + 1 });
     const masse = d.planches.find((x) => x.libelle === 'Plan de masse');
     const pdf = pdfDesPlanches([...texte.map((svg) => ({ svg })), { svg: coupe, titre: 'PC3 — Coupe de principe' }, ...(masse ? [{ svg: masse.svg, titre: 'PC2 — Plan de masse de principe' }] : [])],
       { titre: `Pièces préparatoires au permis — ${titre}`, bandeau: 'Dossier préparatoire — pas une demande de permis ; à reprendre par l’architecte' });

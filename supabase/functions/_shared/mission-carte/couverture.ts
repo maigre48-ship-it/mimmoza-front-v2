@@ -145,15 +145,25 @@ export function blocCouverturePartielle(d: DecisionCouverture): Bloc {
   return { type: 'texte', markdown: md, resume: `Couverture partielle : ${d.mesures}/${d.attendus} critères mesurés.` };
 }
 
-/** Paragraphe du récapitulatif de mission (vide sans décision à dire). Pure. */
-export function texteCouvertures(decisions: readonly DecisionCouverture[], nom: (code: string) => string): string {
+/**
+ * Relances gratuites en vigueur pour ces décisions : une date de relance n'est posée (et une relance gratuite consommée)
+ * que si COPILOT_RELANCE_COUVERTURE est allumé (`evaluerCouverture(…, relance)`). TEXTES-PERMIS-1. Pure.
+ */
+export const relancesDites = (decisions: readonly DecisionCouverture[]): boolean => decisions.some((d) => d.relanceJusquau !== null || d.relanceGratuite === true);
+
+/**
+ * Paragraphe du récapitulatif de mission (vide sans décision à dire). Pure.
+ * TEXTES-PERMIS-1 : la promesse « une relance réussie dans les 7 jours n'est pas refacturée » n'est écrite que si les
+ * relances gratuites sont en vigueur (`relance`, défaut : déduit des décisions) ; sinon « relancez le module plus tard ».
+ */
+export function texteCouvertures(decisions: readonly DecisionCouverture[], nom: (code: string) => string, relance = relancesDites(decisions)): string {
   const l = decisions.flatMap((d) => {
     if (d.issue === 'rembourse') return [`- « ${nom(d.code)} » : remboursé — source ${d.sourcesEnPanne.join(', ')} injoignable le ${d.constatLe} (${criteres(d)}). Relancez le module plus tard${d.relanceJusquau ? ` : gratuit jusqu’au ${d.relanceJusquau}` : ''}.`];
     if (d.issue === 'partielle') return [`- « ${nom(d.code)} » : couverture partielle (${criteres(d)}), ${d.relanceGratuite ? 'livré sur une relance gratuite : 0 jeton débité' : 'débité'}${d.relanceJusquau ? ` ; relance gratuite jusqu’au ${d.relanceJusquau}` : ''}.`];
     return d.relanceGratuite ? [`- « ${nom(d.code)} » : livré sur une relance gratuite (après une panne de source) — 0 jeton débité.`] : [];
   });
   if (!l.length) return '';
-  return `**Couverture des sources**\n${l.join('\n')}\nRègle : un module livré avec moins de ${Math.round(SEUIL_COUVERTURE * 100)} % de ses critères mesurés parce qu’une source était injoignable est remboursé ; une relance réussie dans les ${DUREE_RELANCE_JOURS} jours n’est pas refacturée.`;
+  return `**Couverture des sources**\n${l.join('\n')}\nRègle : un module livré avec moins de ${Math.round(SEUIL_COUVERTURE * 100)} % de ses critères mesurés parce qu’une source était injoignable est remboursé ; ${relance ? `une relance réussie dans les ${DUREE_RELANCE_JOURS} jours n’est pas refacturée` : 'relancez le module plus tard'}.`;
 }
 
 /** Consigne au modèle (message de l'outil) : vide sans décision dégradée. Pure. */
@@ -161,7 +171,7 @@ export function noteCouvertures(decisions: readonly DecisionCouverture[]): strin
   const deg = decisions.filter((d) => d.issue !== 'complete');
   if (!deg.length) return '';
   return ' IMPORTANT : ' + deg.map((d) => d.issue === 'rembourse'
-    ? `${d.code} n’a PAS été livré (source ${d.sourcesEnPanne.join(', ')} injoignable le ${d.constatLe}, ${d.mesures}/${d.attendus} critères) et a été remboursé : n’en cite aucun résultat, dis que les risques ne sont pas établis et propose de relancer le module plus tard (gratuit${d.relanceJusquau ? ` jusqu’au ${d.relanceJusquau}` : ''})`
+    ? `${d.code} n’a PAS été livré (source ${d.sourcesEnPanne.join(', ')} injoignable le ${d.constatLe}, ${d.mesures}/${d.attendus} critères) et a été remboursé : n’en cite aucun résultat, dis que les risques ne sont pas établis et propose de relancer le module plus tard${d.relanceJusquau ? ` (gratuit jusqu’au ${d.relanceJusquau})` : ' (ne promets pas de relance gratuite)'}`
     : `${d.code} est livré avec une COUVERTURE PARTIELLE (${d.mesures}/${d.attendus} critères mesurés) : partout où tu cites ces résultats (bilan, dossier banque), dis qu’ils sont incomplets`).join(' ; ') + '.';
 }
 
