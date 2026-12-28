@@ -125,28 +125,9 @@ export interface AlignementControle {
 
 export const MENTION_CONTROLE_ALIGNE = 'Fourchettes : barème interne Mimmoza 2026 (hypothèse d’ordre de grandeur, pas une donnée de marché publiée), ramené à la géographie et à la date de valeur du chiffrage. Estimation — à valider par un économiste de la construction.';
 
-// ── BAREME-UNIQUE-3 (28/12/2026) : décisions d'Albé D-BU2-1 et D-BU2-4, AU SEUL contrôle aligné (`alignement` présent,
-// donc COPILOT_BAREME_ALIGNE=actif chez l'appelant). Sans `alignement` : rien de ce bloc n'est lu (sortie d'avant).
-// Gamme standard seulement (la gamme par défaut) ; économique / premium : lignes de la base, inchangées.
-//
-// D-BU2-1 — ligne « petit collectif simple » [H] (hypothèse à valider par Albé), € HT/m² SDP, base B2 (×1), avril 2026 :
-//   centre = repère PUBLIC : Banque des Territoires, Éclairages n° 33 (2024), logements sociaux en maîtrise d'ouvrage
-//   directe, poste « construction » 1 790 €/m² de SURFACE UTILE en 2023 (France entière ; foncier = terrain + VRD,
-//   honoraires et taxes à part ; HT/TTC non précisé par la source) ;
-//   conversion SU → SDP : SU = SHAB + ½ annexes (arrêté du 9 mai 1995) ; SU/SHAB = 1,05 [H] ; SDP/SHAB = 1,15 [H]
-//   (mesuré sur les maquettes Mimmoza après l'art. R.111-22 : Ascain 984 / 855 = 1,151 ; R+4 2 437 / 2 136 = 1,141) ;
-//   indexation BT01 moyenne 2023 (130,125 : INSEE, 12 valeurs mensuelles) → avril 2026 (137,5, date du barème) ;
-//   1 790 × 1,05 / 1,15 × 137,5 / 130,125 = 1 727 → 1 730 ; bas et haut : MÊME largeur relative que la ligne
-//   « collectif R+2 standard » de la base (1 750 / 1 950 et 2 200 / 1 950) [H] → 1 550 – 1 730 – 1 950.
-//   Règle de choix (testée) : collectif, gamme standard, au plus 3 niveaux (R+2), nombre de logements CONNU et au plus
-//   SEUIL_LOGEMENTS_PETIT_COLLECTIF (20 ≈ taille moyenne d'une opération de l'échantillon d'Éclairages n° 33 :
-//   334 500 logements / 16 800 opérations), ascenseur ABSENT (false) et sous-sol ABSENT (false), aucun parking enterré.
-//   Une donnée inconnue → ligne « collectif R+2 standard » (collectif courant), comme avant.
-// D-BU2-4 — à partir de R+3, la comparaison se fait sur la ligne R+4 standard SANS parking [H] : la ligne de la base
-//   (« parking partiellement enterré ») moins la moitié des places [H] en semi-enterré à 18 000 € HT la place
-//   (COUT_PLACE_SOUS_SOL.bas, hypothèse Mimmoza ; Cerema / Sareco 2019 : 20 à 40 k€ HT la place en souterrain), une place
-//   par logement [H], 66 m² de SU par logement (Éclairages n° 33) × 1,15 / 1,05 = 72,3 m² SDP : 9 000 / 72,3 = 125 €/m².
-//   Le stationnement du programme, s'il y en a, est un POSTE À PART (COUT_PLACE_PARKING_ALIGNE), jamais dans le bâtiment comparé.
+// ── BAREME-UNIQUE-3 (28/12/2026) : décisions D-BU2-1 et D-BU2-4, au SEUL contrôle aligné (`alignement` présent, donc
+// COPILOT_BAREME_ALIGNE=actif) ; gamme standard seulement. Sources, conversions SU → SDP et dérivations [H] :
+// docs/mon-petit-promoteur/BAREME-UNIQUE-3.md (testées dans src/lib/chiffrage/baremeUnique3.test.ts).
 export const SEUIL_LOGEMENTS_PETIT_COLLECTIF = 20;
 export const DERIVATION_PETIT_COLLECTIF = {
   construction_eur_m2_su_2023: 1790, su_sur_shab: 1.05, sdp_sur_shab: 1.15, bt01_moyenne_2023: 130.125, bt01_2026_04: 137.5,
