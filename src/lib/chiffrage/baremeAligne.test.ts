@@ -69,7 +69,8 @@ describe("BAREME-UNIQUE-2 — quantitatif", () => {
     assert.ok(a.ok && b.ok && c.ok);
     assert.equal(JSON.stringify(b.dossier), JSON.stringify(a.dossier));
     assert.equal(a.dossier.chiffrage.total_ht, 1_599_341.19);
-    assert.equal(c.dossier.chiffrage.total_ht, 1_688_840.45);
+    // BAREME-UNIQUE-3 (À VALIDER PAR ALBÉ) : + 51 volets roulants par défaut (D-BU2-3), 34 144,50 € HT.
+    assert.equal(c.dossier.chiffrage.total_ht, 1_722_984.95);
   });
 });
 

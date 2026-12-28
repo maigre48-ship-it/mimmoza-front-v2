@@ -94,17 +94,19 @@ test('éteint : M12a et M13 d’avant — constat de production reproduit (sous 
 test('allumé : M12a chiffre le collectif au périmètre du barème ; M13 contrôle au même périmètre (même bâtiment, même géographie, même date)', async () => {
   const on = await mission(true);
   const ch = (on.m12a.donnees as { chiffrage: Record<string, unknown> }).chiffrage;
-  assert.deepEqual(ch.maquette_chiffree, { sdp_approchee_m2: 1093, shab_m2: 855, niveaux: 2, coefficient_regional: 1.03, departement: '64', date_valeur: '2026-09' });
-  assert.equal(ch.total_ht, 1_688_840.45);
+  // BAREME-UNIQUE-3 (À VALIDER PAR ALBÉ) : programme du bâtiment chiffré transmis, volets roulants par défaut (+34 144,50 €).
+  assert.deepEqual(ch.maquette_chiffree, { sdp_approchee_m2: 1093, shab_m2: 855, niveaux: 2, coefficient_regional: 1.03, departement: '64', date_valeur: '2026-09', logements: 12, ascenseur: false, sous_sol: false });
+  assert.equal(ch.total_ht, 1_722_984.95);
   const c = on.d.controle_cout!;
   assert.equal(c.alignement!.sdp_reference_m2, 983.7);
-  assert.deepEqual([c.reference.bas_eur_m2_sdp, c.reference.central_eur_m2_sdp, c.reference.haut_eur_m2_sdp], [1823.47, 2031.87, 2292.37]);
-  assert.equal(Math.round(c.cout_retenu_eur_m2_sdp), 1654);
-  assert.equal(c.verdict, 'sous_fourchette', 'le verdict reste « sous la fourchette » : aucun chiffre n’est forcé');
+  // BAREME-UNIQUE-3 (À VALIDER PAR ALBÉ) : ligne « petit collectif simple » (D-BU2-1) → bas de la fourchette.
+  assert.deepEqual([c.reference.bas_eur_m2_sdp, c.reference.central_eur_m2_sdp, c.reference.haut_eur_m2_sdp], [1615.08, 1802.63, 2031.87]);
+  assert.equal(Math.round(c.cout_retenu_eur_m2_sdp), 1689);
+  assert.equal(c.verdict, 'bas_de_fourchette', 'aucun chiffre n’est forcé : ligne sourcée [H] choisie par la règle du programme');
   assert.match(on.md, /Contrôle au périmètre du chiffrage \(BAREME-UNIQUE-2\)/);
   assert.match(on.md, /dépasse le programme du bilan \(875 m²\) de 12,4 %/);
-  assert.equal(c.marge!.actuelle_pct, 18.8);
-  assert.equal(c.marge!.au_central!.marge_sur_ca_pct, 3.4);
+  assert.equal(c.marge!.actuelle_pct, 17.4);
+  assert.equal(c.marge!.au_central!.marge_sur_ca_pct, 12.8);
 });
 
 test('allumé côté copilot-chat seulement (M12a sans bâtiment chiffré) : contrôle d’avant ; éteint avec bâtiment transmis : rien d’aligné', async () => {

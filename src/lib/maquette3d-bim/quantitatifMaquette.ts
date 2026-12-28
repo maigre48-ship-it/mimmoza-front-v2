@@ -121,6 +121,12 @@ export interface OptionsQuantitatif {
    * la grille seulement. Défaut : QUANTITATIF_BAREME_ALIGNE (éteint). Sans effet sur une maison.
    */
   readonly baremeAligne?: boolean | null;
+  /**
+   * BAREME-UNIQUE-3 (décision D-BU2-3) : volets d'un COLLECTIF quand l'appelant ne donne pas de réglages « Extérieur »
+   * (`exterieur` absent : maquette proposée). dossierProposition passe « roulants » avec `baremeAligne`. Absent : défaut
+   * des réglages (« aucun »), comme avant. Sans effet sur une maison ni quand `exterieur` est donné (choix de l'utilisateur).
+   */
+  readonly voletsParDefaut?: ReglagesExterieur["volets"] | null;
 }
 
 /**
@@ -136,6 +142,8 @@ export const QUANTITATIF_COLLECTIF_COMPLET = false;
  */
 export const QUANTITATIF_BAREME_ALIGNE = false;
 /** BAREME-UNIQUE-2 : hypothèse dite sur chaque ligne ajoutée. */
+/** BAREME-UNIQUE-3 : dit sur chaque volet ajouté par défaut. */
+export const HYP_VOLETS_DEFAUT = "volets roulants inclus par défaut (collectif proposé, décision D-BU2-3), modifiables dans les réglages « Extérieur »";
 export const HYP_BAREME_ALIGNE = "poste du collectif ajouté par BAREME-UNIQUE-2 (ouvrage et prix de la grille, règle de métré Mimmoza [H] à valider)";
 
 // ───────────────────────── LOTS-TECHNIQUES-1 (17/12/2026) : logements de la maquette ─────────────────────────
@@ -436,7 +444,6 @@ export const HYPOTHESES_GENERALES: readonly string[] = [
 ];
 
 export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): QuantitatifMaquette {
-  const R = o.exterieur ?? EXTERIEUR_DEFAUT;
   const catalogue = new Map((o.catalogue ?? CATALOGUE_INTEGRE).map((a) => [a.id, a]));
   const meubles = o.meubles ?? m.meubles;
   const acc = new Accumulateur();
@@ -446,6 +453,9 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
   // COLLECTIF-1 : collectif aussi dès 3 logements superposés (décision d'Albé) ; maison : hypothèse d'avant inchangée.
   const typologie = typologieConstructive(m, o.logements);
   const maison = typologie.typologie === "maison";
+  // BAREME-UNIQUE-3 : option absente, maison ou réglages donnés → réglages d'avant (R identique).
+  const voletsDefaut = !maison && !o.exterieur && o.voletsParDefaut && o.voletsParDefaut !== EXTERIEUR_DEFAUT.volets ? o.voletsParDefaut : null;
+  const R = voletsDefaut ? { ...EXTERIEUR_DEFAUT, volets: voletsDefaut } : o.exterieur ?? EXTERIEUR_DEFAUT;
   hyp.push(maison
     ? "Maison individuelle supposée (pas de gaine d’ascenseur, au plus R+2) : maçonnerie de blocs 20 cm, escalier bois."
     : "Logement collectif supposé : voiles béton armé, escalier béton.");
@@ -459,6 +469,7 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
   const complet = !maison && (aligne || (o.collectifComplet ?? QUANTITATIF_COLLECTIF_COMPLET));
   const HYP_COMPLET = "poste du collectif ajouté par ECART-COLLECTIF-1 (ouvrage et prix de la grille, règle de métré Mimmoza à valider)";
   if (complet) hyp.push("Collectif complet (ECART-COLLECTIF-1) : portes palières et de hall, boîtes aux lettres, chape isophonique des étages, main courante et signalisation des escaliers communs, garde-corps des baies en étage, ascenseur obligatoire à partir de R+3.");
+  if (voletsDefaut === "roulants") hyp.push("Volets roulants inclus par défaut : un par fenêtre ou baie de façade (modifiable dans les réglages « Extérieur »).");
   if (aligne) hyp.push("Collectif au périmètre du barème (BAREME-UNIQUE-2) : isolation des façades sur la hauteur d’étage (rive de plancher comprise), garde-corps de trémie sur deux côtés de chaque trémie, un placard par chambre.");
   // BAREME-UNIQUE-2 : hauteur d'étage = écart d'altitude au niveau suivant (dernier niveau : même écart que le précédent).
   const altitudes = [...m.niveaux].sort((a, b) => a.niveau - b.niveau);
@@ -535,7 +546,7 @@ export function quantifierMaquette(m: Maquette, o: OptionsQuantitatif = {}): Qua
           if (t.type === "fenetre") acc.ajouter({ lot: "06", ouvrage: "appui-fenetre", unite: "ml", quantite: L, regle: "largeur des fenêtres", niveau: n, element: el(`appui de la fenêtre ${face} (${fr(L)} m)`),
             cibles: [{ roles: ["vitrage", "menuiserie"], niveau: n, details: ["fenetre"], rang: 1 }] });
           if (R.volets !== "aucun") acc.ajouter({ lot: "07", ouvrage: R.volets === "roulants" ? "volet-roulant" : "volet-battant", unite: "U", quantite: 1,
-            regle: R.volets === "roulants" ? "un volet roulant par fenêtre ou baie de façade" : "une paire de volets battants par fenêtre ou baie de façade", niveau: n,
+            regle: R.volets === "roulants" ? "un volet roulant par fenêtre ou baie de façade" : "une paire de volets battants par fenêtre ou baie de façade", ...(voletsDefaut ? { hypotheses: [HYP_VOLETS_DEFAUT] } : {}), niveau: n,
             element: el(`volet de la ${quoi} ${face} (${fr(L)} m)`),
             cibles: [{ roles: ["volet"], niveau: n, rang: 0 }] });
           // ECART-COLLECTIF-1 : baie (porte-fenêtre, du sol) en étage sans balcon ni terrasse devant = garde-corps.

@@ -115,9 +115,56 @@ export interface AlignementControle {
   readonly sourceGeographique: string;
   /** Date de valeur du chiffrage (« 2026-09 »). */
   readonly dateValeur: string | null;
+  /** BAREME-UNIQUE-3 (absents : ligne d'avant) — programme du bâtiment chiffré, pour le choix de la ligne. */
+  readonly logements?: number | null;
+  readonly ascenseur?: boolean | null;
+  readonly sousSol?: boolean | null;
+  /** Stationnement du programme : poste à part (jamais dans le bâtiment comparé). */
+  readonly parking?: { readonly places: number; readonly type: TypeParking } | null;
 }
 
 export const MENTION_CONTROLE_ALIGNE = 'Fourchettes : barème interne Mimmoza 2026 (hypothèse d’ordre de grandeur, pas une donnée de marché publiée), ramené à la géographie et à la date de valeur du chiffrage. Estimation — à valider par un économiste de la construction.';
+
+// ── BAREME-UNIQUE-3 (28/12/2026) : décisions D-BU2-1 et D-BU2-4, au SEUL contrôle aligné (`alignement` présent, donc
+// COPILOT_BAREME_ALIGNE=actif) ; gamme standard seulement. Sources, conversions SU → SDP et dérivations [H] :
+// docs/mon-petit-promoteur/BAREME-UNIQUE-3.md (testées dans src/lib/chiffrage/baremeUnique3.test.ts).
+export const SEUIL_LOGEMENTS_PETIT_COLLECTIF = 20;
+export const DERIVATION_PETIT_COLLECTIF = {
+  construction_eur_m2_su_2023: 1790, su_sur_shab: 1.05, sdp_sur_shab: 1.15, bt01_moyenne_2023: 130.125, bt01_2026_04: 137.5,
+  source: 'Banque des Territoires, Éclairages n° 33 (2024) — construction des logements sociaux en maîtrise d’ouvrage directe, 1 790 €/m² de surface utile en 2023',
+} as const;
+export const DEDUCTION_PARKING_R4 = {
+  part_places_semi_enterrees: 0.5, places_par_logement: 1, cout_place_eur: 18_000, su_par_logement_m2: 66, eur_m2_sdp: 125,
+} as const;
+type LigneAlignee = 'collectif_petit_simple' | 'collectif_r4_sans_parking';
+/** HYPOTHÈSES [H] À VALIDER PAR ALBÉ — € HT/m² SDP, base B2 (×1), avril 2026 ; dérivation ci-dessus (testée). */
+export const BAREME_ALIGNE_3: Readonly<Record<LigneAlignee, Fourchette>> = {
+  collectif_petit_simple: { bas: 1550, central: 1730, haut: 1950, note: 'petit collectif simple (R+1 / R+2, au plus 20 logements, sans sous-sol ni ascenseur) [H] — centre tiré du coût de construction public des logements sociaux (Banque des Territoires, Éclairages n° 33), converti en m² SDP' },
+  collectif_r4_sans_parking: { bas: 1775, central: 1975, haut: 2275, note: 'collectif urbain courant SANS stationnement [H] (ligne R+3 et plus de la base, moins son parking) ; le stationnement est un poste à part' },
+};
+const LIBELLE_ALIGNEE: Record<LigneAlignee, string> = { collectif_petit_simple: 'petit collectif simple (R+1 / R+2)', collectif_r4_sans_parking: 'collectif R+3 et plus, sans parking' };
+export type TypeParking = 'aerien' | 'semi_enterre' | 'sous_sol';
+/** € HT par place, POSTE À PART du contrôle aligné. */
+export const COUT_PLACE_PARKING_ALIGNE: Readonly<Record<TypeParking, { readonly bas: number; readonly central: number; readonly haut: number; readonly libelle: string; readonly source: string }>> = {
+  aerien: { bas: 2000, central: 3500, haut: 5000, libelle: 'en surface', source: 'Cerema / Sareco (Réseau national des aménageurs, 4/07/2019) : 2 à 5 k€ HT la place pour un parc au sol ; centre [H]' },
+  semi_enterre: { bas: 18_000, central: 18_000, haut: 25_000, libelle: 'semi-enterré', source: 'hypothèse Mimmoza [H] (semi-enterré 18 000 €, sous-sol 25 000 € HT la place) ; aucun prix public trouvé pour le semi-enterré' },
+  sous_sol: { bas: 20_000, central: 25_000, haut: 40_000, libelle: 'en sous-sol', source: 'Cerema / Sareco (Réseau national des aménageurs, 4/07/2019) : 20 à 40 k€ HT la place en souterrain hors très grandes villes ; centre : hypothèse Mimmoza [H]' },
+};
+
+/** BAREME-UNIQUE-3 — ligne du contrôle aligné (pure) ; null : ligne de la base, inchangée. */
+export function ligneAlignee(typo: TypologieControle, gamme: GammeControle, niveaux: number | null, al: AlignementControle): { ligne: LigneAlignee | null; raison: string } {
+  if (typo !== 'collectif' || gamme !== 'standard' || niveaux === null) return { ligne: null, raison: '' };
+  if (niveaux >= 4) return { ligne: 'collectif_r4_sans_parking', raison: 'R+3 et plus : ligne sans parking, le stationnement éventuel est un poste à part' };
+  const enterre = !!al.parking && al.parking.places > 0 && al.parking.type !== 'aerien';
+  const manque = [
+    !(fini(al.logements) && al.logements > 0) ? 'nombre de logements non connu' : al.logements > SEUIL_LOGEMENTS_PETIT_COLLECTIF ? `${Math.round(al.logements)} logements (plus de ${SEUIL_LOGEMENTS_PETIT_COLLECTIF})` : null,
+    al.ascenseur === true ? 'ascenseur' : al.ascenseur !== false ? 'ascenseur non connu' : null,
+    al.sousSol === true || enterre ? 'sous-sol ou parking enterré' : al.sousSol !== false ? 'sous-sol non connu' : null,
+  ].filter((x): x is string => !!x);
+  return manque.length
+    ? { ligne: null, raison: `ligne « collectif R+2 standard » (collectif courant) gardée : ${manque.join(', ')}` }
+    : { ligne: 'collectif_petit_simple', raison: `ligne « petit collectif simple » : ${Math.round(al.logements!)} logements, R+${niveaux - 1}, ni sous-sol ni ascenseur (règle : au plus R+2, au plus ${SEUIL_LOGEMENTS_PETIT_COLLECTIF} logements, sans sous-sol ni ascenseur)` };
+}
 
 export type VerdictCout = 'sous_fourchette' | 'bas_de_fourchette' | 'dans_fourchette' | 'au_dessus' | 'non_controle';
 
@@ -174,6 +221,11 @@ export interface ControleCoutTravaux {
   readonly alignement?: {
     readonly sdp_reference_m2: number; readonly sdp_batiment_approchee_m2: number; readonly sdp_bilan_m2: number;
     readonly coefficient_geographique: number; readonly coefficient_indexation: number; readonly cout_sur_sdp_bilan_eur_m2: number;
+  };
+  /** BAREME-UNIQUE-3 : stationnement chiffré à part (contrôle aligné, programme avec parking). */
+  readonly parking_a_part?: {
+    readonly places: number; readonly type: TypeParking; readonly compte_dans_bilan: boolean;
+    readonly bas_eur: number; readonly central_eur: number; readonly haut_eur: number; readonly central_eur_m2_sdp: number; readonly source: string;
   };
   /** Phrases prêtes à dire, dans l'ordre (la première dit le verdict). */
   readonly phrases: readonly string[];
@@ -242,7 +294,11 @@ function baseBatiment(b: BilanArrondi): { base: number; vrdLots: number } {
 /** Contrôle du coût des travaux d'un bilan calculé. Pure ; ne modifie aucun montant. */
 export function controlerCoutTravaux(e: EntreeControleCout): ControleCoutTravaux {
   const al = e.alignement && fini(e.alignement.sdpBatimentM2) && e.alignement.sdpBatimentM2 > 0 && fini(e.alignement.coefGeographique) && e.alignement.coefGeographique >= 0.8 && e.alignement.coefGeographique <= 1.6 ? e.alignement : null;
-  const ref0 = fourchetteReference(e.typologie ?? null, e.niveaux ?? null, e.gamme ?? null, al ? 'B2' : e.zoneAbc ?? null);
+  const refB = fourchetteReference(e.typologie ?? null, e.niveaux ?? null, e.gamme ?? null, al ? 'B2' : e.zoneAbc ?? null);
+  // BAREME-UNIQUE-3 : aligné seulement — ligne « petit collectif simple » ou « R+4 sans parking » selon le programme.
+  const nivA = fini(e.niveaux) && e.niveaux > 0 ? Math.round(e.niveaux) : null;
+  const choix = al ? ligneAlignee(e.typologie ?? 'collectif', refB.gamme, nivA, al) : null;
+  const ref0 = choix?.ligne ? { ...refB, typologie: LIBELLE_ALIGNEE[choix.ligne], bas_eur_m2_sdp: BAREME_ALIGNE_3[choix.ligne].bas, central_eur_m2_sdp: BAREME_ALIGNE_3[choix.ligne].central, haut_eur_m2_sdp: BAREME_ALIGNE_3[choix.ligne].haut, note: BAREME_ALIGNE_3[choix.ligne].note } : refB;
   // BAREME-UNIQUE-2 : base B2 (×1) × coefficient du chiffrage × BT01 ; zone ABC gardée pour mémoire.
   const kAl = al ? al.coefGeographique * BT01_GRILLE_SUR_BAREME.coef : 1;
   const ref = al ? { ...ref0, zone: normaliserZone(e.zoneAbc), coefficient_zone: al.coefGeographique, bas_eur_m2_sdp: r2(ref0.bas_eur_m2_sdp * kAl), central_eur_m2_sdp: r2(ref0.central_eur_m2_sdp * kAl), haut_eur_m2_sdp: r2(ref0.haut_eur_m2_sdp * kAl) } : ref0;
@@ -276,6 +332,15 @@ export function controlerCoutTravaux(e: EntreeControleCout): ControleCoutTravaux
     central_eur_m2_sdp: sdp > 0 ? r2((places * COUT_PLACE_SOUS_SOL.central) / sdp) : 0,
   } : undefined;
 
+  // BAREME-UNIQUE-3 : stationnement du programme = poste à part (aligné seulement) ; places en sous-sol déclarées comprises.
+  const pk = al ? (al.parking && fini(al.parking.places) && al.parking.places > 0 ? { places: Math.round(al.parking.places), type: al.parking.type } : places > 0 ? { places, type: 'sous_sol' as const } : null) : null;
+  const prixPk = pk ? COUT_PLACE_PARKING_ALIGNE[pk.type] : null;
+  const parkingAPart = pk && prixPk ? {
+    places: pk.places, type: pk.type, compte_dans_bilan: compte,
+    bas_eur: pk.places * prixPk.bas, central_eur: pk.places * prixPk.central, haut_eur: pk.places * prixPk.haut,
+    central_eur_m2_sdp: sdp > 0 ? r2((pk.places * prixPk.central) / sdp) : 0, source: prixPk.source,
+  } : undefined;
+
   // Marge rejouée par le MÊME moteur (seulement quand l'appelant fournit le rejeu, c.-à-d. coût au ratio).
   let marge: ControleCoutTravaux['marge'];
   if (verdict !== 'non_controle' && e.bilan.ca_ht_eur > 0) {
@@ -302,6 +367,7 @@ export function controlerCoutTravaux(e: EntreeControleCout): ControleCoutTravaux
         : `Coût des travaux AU-DESSUS de la fourchette de référence. ${debut} Vérifiez qu’aucun poste n’est compté deux fois (VRD, sous-sol, honoraires) ou que les prestations le justifient.`);
     if (al) phrases.push(`Contrôle au périmètre du chiffrage (BAREME-UNIQUE-2) : même bâtiment — SDP estimée ${fr0(sdp)} m² (SDP approchée du dessin ${fr0(al.sdpBatimentM2)} m²${collectifRef ? ' − 10 % des surfaces d’habitation desservies par des parties communes intérieures, art. R.111-22 du code de l’urbanisme' : ''}) au lieu des ${fr0(sdpBilan)} m² du programme du bilan (${eur(sdpBilan > 0 ? base / sdpBilan : 0)}/m² sur cette surface) ; même géographie — coefficient du chiffrage ×${v2(al.coefGeographique)} (${al.sourceGeographique}) au lieu de la zone ABC${ref.zone ? ` ${ref.zone === 'Abis' ? 'A bis' : ref.zone} (×${String(COEFFICIENT_ZONE_2026[ref.zone]).replace('.', ',')})` : ''} ; même date — ${BT01_GRILLE_SUR_BAREME.source}.`);
     if (al && sdpBilan > 0 && Math.abs(sdp / sdpBilan - 1) > 0.05) phrases.push(`Le bâtiment chiffré (${fr0(sdp)} m² de SDP estimée) ${sdp > sdpBilan ? 'dépasse' : 'est sous'} le programme du bilan (${fr0(sdpBilan)} m²) de ${pct((sdp / sdpBilan - 1) * 100)} : le coût des travaux du bilan est celui de CE bâtiment, pas du programme vendu.`);
+    if (choix?.raison) phrases.push(`Ligne de référence (BAREME-UNIQUE-3) : ${choix.raison}.`);
     if (ref.suppositions.length) phrases.push(`Hypothèses du contrôle : ${ref.suppositions.join(' ; ')}. Précisez-les pour resserrer la fourchette.`);
     phrases.push(`Ce que couvre la fourchette : ${ref.note} ; hors VRD, aménagements extérieurs, aléas et honoraires, que le bilan compte à part. Coût de construction complet du bilan (bâtiment + ces postes) : ${eur(complet)} HT, soit ${eur(sdp > 0 ? complet / sdp : 0)}/m² SDP.`);
     if (marge?.au_central || marge?.au_haut) {
@@ -312,7 +378,12 @@ export function controlerCoutTravaux(e: EntreeControleCout): ControleCoutTravaux
       phrases.push(`Marge actuelle : ${pct(marge.actuelle_pct)} du CA HT. Même bilan, seul le coût des travaux change — ${parts.join(' ; ')}.`);
     }
   }
-  if (sousSol) {
+  if (parkingAPart) {
+    const lib = COUT_PLACE_PARKING_ALIGNE[parkingAPart.type].libelle;
+    phrases.push(parkingAPart.compte_dans_bilan
+      ? `Stationnement : ${parkingAPart.places} place(s) ${lib}, poste à part déjà compté dans le bilan ; la fourchette de référence est sans parking, il n’est pas dans le coût du bâtiment comparé.`
+      : `Stationnement : ${parkingAPart.places} place(s) ${lib}, poste à part NON compté dans le bilan : ordre de grandeur ${eur(parkingAPart.central_eur)} HT (fourchette ${eur(parkingAPart.bas_eur)} – ${eur(parkingAPart.haut_eur)} ; ${parkingAPart.source}), soit ${eur(parkingAPart.central_eur_m2_sdp)}/m² SDP en plus du bâtiment. La fourchette de référence est sans parking.`);
+  } else if (sousSol) {
     phrases.push(sousSol.compte_dans_bilan
       ? `Stationnement en sous-sol : ${sousSol.places} place(s) déclarée(s), un poste stationnement / sous-sol est compté dans le bilan.`
       : `Stationnement en sous-sol : ${sousSol.places} place(s) déclarée(s) mais AUCUN poste dans le bilan. Ordre de grandeur : ${eur(sousSol.central_eur)} HT (${eur(COUT_PLACE_SOUS_SOL.central)} par place ; fourchette ${eur(sousSol.bas_eur)} – ${eur(sousSol.haut_eur)}), soit ${eur(sousSol.central_eur_m2_sdp)}/m² SDP en plus${marge?.avec_sous_sol ? ` ; marge avec ce sous-sol : ${pct(marge.avec_sous_sol.marge_sur_ca_pct)}` : ''}.`);
@@ -323,7 +394,7 @@ export function controlerCoutTravaux(e: EntreeControleCout): ControleCoutTravaux
   return {
     verdict, cout_retenu_eur_m2_sdp: m2, base_batiment_eur: r2(base), reference: ref, ventilation,
     cout_construction_complet_eur: complet, cout_construction_complet_eur_m2_sdp: sdp > 0 ? r2(complet / sdp) : 0,
-    ...(sousSol ? { sous_sol: sousSol } : {}), ...(marge ? { marge } : {}), mention: al ? MENTION_CONTROLE_ALIGNE : MENTION_CONTROLE,
+    ...(sousSol ? { sous_sol: sousSol } : {}), ...(marge ? { marge } : {}), ...(parkingAPart ? { parking_a_part: parkingAPart } : {}), mention: al ? MENTION_CONTROLE_ALIGNE : MENTION_CONTROLE,
     ...(al ? { alignement: { sdp_reference_m2: sdp, sdp_batiment_approchee_m2: al.sdpBatimentM2, sdp_bilan_m2: sdpBilan, coefficient_geographique: al.coefGeographique, coefficient_indexation: r2(BT01_GRILLE_SUR_BAREME.coef * 10000) / 10000, cout_sur_sdp_bilan_eur_m2: sdpBilan > 0 ? r2(base / sdpBilan) : 0 } } : {}),
     phrases,
   };
